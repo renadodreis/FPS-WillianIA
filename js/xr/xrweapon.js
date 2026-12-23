@@ -434,6 +434,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     return {
       eye, bore, qAlinha,
       grip: new THREE.Vector3().fromArray(anchors.gripR || [0, 0, 0]),
+      tubo: anchors.tubo || null,
       apoio: anchors.supportHand ? new THREE.Vector3().fromArray(anchors.supportHand) : null,
       /* A BOCA, em espaço local do modelo. É ela que dá o SEGMENTO em que a mão
          de apoio pode pousar — e é por isso que a arma nunca estica: o ponto de
@@ -870,6 +871,14 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     _ocular.copy(geo.eye).applyQuaternion(weaponRoot.quaternion).add(weaponRoot.position)
       .applyMatrix4(weaponRoot.parent.matrixWorld);
     naCara = !!cabeca && _ocular.distanceTo(cabeca) < CABECA_RAIO;
+    /* LANÇADOR NO OMBRO: a luneta encosta no rosto e é ali que ela deve estar.
+       O que não pode é a cabeça entrar no TUBO — é a ele que se mede. */
+    if (cabeca && geo.tubo) {
+      _v1.copy(cabeca).applyMatrix4(_mInv).sub(weaponRoot.position)
+        .applyQuaternion(_qCant.copy(weaponRoot.quaternion).invert());
+      const [x, y, z0, z1] = geo.tubo;
+      naCara = _v1.z > z0 && _v1.z < z1 && Math.hypot(_v1.x - x, _v1.y - y) < CABECA_RAIO;
+    }
     weaponRoot.visible = !oculto && !naCara;
 
     /* ---- o SEGMENTO da arma no MUNDO, para o engate da próxima passada ----

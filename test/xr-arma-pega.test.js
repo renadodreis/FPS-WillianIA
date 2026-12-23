@@ -188,6 +188,32 @@ describe('segurar a arma: a mão fecha no cabo desenhado', { skip: !CHROME && 'C
     assert.ok(m.pior < 0.01, `o coice arrancou o cabo ${m.pior.toFixed(3)} m da mão`);
   });
 
+  it('a bazuca no OMBRO continua na mão, e só some com a cabeça dentro do tubo', async () => {
+    const m = await h.play(async () => {
+      const Q = window.__Q, { G, T, V } = Q, d = window.__xrEmulado;
+      await Q.trocar(3);
+      const visivelCom = async alvo => {           // alvo da palma, a partir do olho
+        for (let k = 0; k < 6; k++) {
+          const rig = G.XR.rig.getWorldQuaternion(new T.Quaternion()), c = d.controllers.right;
+          const palma = V().setFromMatrixPosition(G.XR.punho('right').matrixWorld);
+          const olho = V().setFromMatrixPosition(G.camera.matrixWorld);
+          const falta = palma.sub(olho).applyQuaternion(rig.invert()).sub(V(...alvo));
+          c.quaternion.set(0, 0, 0, 1);
+          c.position.set(c.position.x - falta.x, c.position.y - falta.y, c.position.z - falta.z);
+          await Q.espera(90);
+        }
+        return window.__MP.weaponRoot.visible;
+      };
+      const ombro = [];
+      for (const z of [-0.2, -0.25, -0.3, -0.35]) ombro.push(await visivelCom([0.12, -0.2, z]));
+      const g = Q.ancora('gripR'), b = Q.ancora('muzzle');
+      const dentro = await visivelCom([g.x - b.x, g.y - b.y, -0.25]);
+      return { ombro, dentro };
+    });
+    assert.deepEqual(m.ombro, [true, true, true, true], 'a bazuca sumiu com a mão a 20/25/30/35 cm do rosto');
+    assert.equal(m.dentro, false, 'cabeça dentro do tubo e o interior do modelo na tela');
+  });
+
   it('dá para ver o alvo POR DENTRO da luneta da DMR e da AGULHA', async () => {
     for (const i of [2, 6]) {
       const m = await h.play(async k => {

@@ -75,8 +75,10 @@ export function createWeaponRig(deps) {
         { id: 'launcher', label: 'Visor do lançador', type: 'launcher', eye: [-0.072, 0.075, 0.3], front: [-0.072, 0.075, -0.3], eyeRelief: 0.34, fov: 55, reticle: 'launcher',
           fb: { eye: [0.055, 0.096, 0.25], front: [0.055, 0.096, -0.4] } },
       ],
-      anchors: { muzzle: [0.0575, 0.04, -0.35], gripR: [0.0575, -0.11, 0.037], supportHand: [0.0575, -0.075, -0.234],
-        fb: { gripR: [0, -0.1, 0.13], supportHand: [0, -0.09, -0.16], muzzle: [0, 0.02, -0.82] } },
+      /* `tubo` = eixo do lançador [x, y, da boca, à traseira]: a luneta fica 13 cm ao LADO dele e
+         26 cm atrás do punho, então com a arma no ombro ela encosta no rosto */
+      anchors: { tubo: [0.0575, 0.04, -0.35, 0.6], muzzle: [0.0575, 0.04, -0.35], gripR: [0.0575, -0.11, 0.037], supportHand: [0.0575, -0.075, -0.234],
+        fb: { tubo: [0, 0.02, -0.82, 0.5], gripR: [0, -0.1, 0.13], supportHand: [0, -0.09, -0.16], muzzle: [0, 0.02, -0.82] } },
       empunha: { r: { inclina: 84, meia: 0.0145 }, l: { inclina: 90, meia: 0.0125 } },
       mechanisms: { trigger: { pos: [0.0575, -0.056, -0.006] },
         loadedRocket: { pos: [0.0575, 0.04, -0.27] } } },
