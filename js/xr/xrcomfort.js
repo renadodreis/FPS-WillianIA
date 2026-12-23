@@ -210,12 +210,17 @@ function excecaoDe(criterio, plano, lista) {
 const VERT = `
 varying vec3 vDir;
 void main() {
-  vDir = normalize(position);
+  /* do OLHO, não do centro da cabeça: a esfera tem 35 cm, e os 3 cm entre um e
+     outro punham o túnel ~5° para fora em cada olho */
+  vDir = (modelViewMatrix * vec4(position, 1.0)).xyz;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
 /* O alpha cresce com o ângulo em relação ao centro da vista. `abertura` é o
-   cosseno do ângulo onde o escuro começa: 1 = fecha tudo, -1 = aberto.
+   ÂNGULO, em graus, onde o escuro começa, e PENUMBRA graus depois ele é preto.
+   Era um cosseno, com 1 = "fecha tudo", e o `update` escrevia 1 para dizer
+   "aberto": parado, a vista ia a preto em 49° e só abria quem corresse. Em
+   graus não há sinal para trocar (test/xr-vinheta-pixel.test.js mede a tela).
 
    TRÊS CANAIS NA MESMA MALHA, e eles são três porque são três coisas
    diferentes acontecendo com o jogador:
@@ -238,7 +243,14 @@ void main() {
    Quest já sabe ler sem manual. O alpha continua 1 (o mundo continua ocluso;
    integridade não muda); só a COR deixa de ser preto liso. A grade acende
    com a cortina e SÓ com ela: túnel e piscada são conforto, não barreira. */
+/* ABERTO fica além do canto da lente do Quest 3 (~61°). FECHADO deixa 64° de
+   vista limpa no meio: fechar mais é "disorienting or claustrophobic" (Meta,
+   Reduce Optic Flow). Os dois números são decisão desta base: a Meta não
+   publica os dela (docs/vr/referencia-locomocao.md). */
+const ABERTO = 75, FECHADO = 32, PENUMBRA = 24;
+
 const FRAG = `
+#define PENUMBRA ${PENUMBRA.toFixed(1)}
 varying vec3 vDir;
 uniform float abertura;
 uniform float escuro;
@@ -248,7 +260,7 @@ uniform vec3 ladoParede;
 void main() {
   vec3 d = normalize(vDir);
   float c = -d.z;                               // 1 no centro da vista
-  float borda = smoothstep(abertura, abertura - 0.35, c);
+  float borda = smoothstep(abertura, abertura + PENUMBRA, degrees(acos(clamp(c, -1.0, 1.0))));
 
   // frente de escuro: +1.4 = nada; -1.4 = esfera inteira
   float ll = dot(ladoParede, ladoParede);
@@ -553,9 +565,9 @@ export function createXrComfort({ THREE, camera }) {
 
   function anexar() {
     ligada = true;
-    if (malha) { malha.visible = true; return; }
+    if (malha) return;               // quem acende é o `update`, se houver o que escurecer
     uni = {
-      abertura: { value: -1 }, escuro: { value: 0 },
+      abertura: { value: ABERTO }, escuro: { value: 0 },
       parede: { value: 0 }, grade: { value: 0 },
       ladoParede: { value: new THREE.Vector3(0, 0, 0) },
     };
@@ -581,12 +593,17 @@ export function createXrComfort({ THREE, camera }) {
     ligada = false;
     tunelAtual = 0;
     piscada = 0;
-    if (uni) { uni.abertura.value = 1; uni.escuro.value = 0; uni.parede.value = fora; }
+    if (uni) { uni.abertura.value = ABERTO; uni.escuro.value = 0; uni.parede.value = fora; }
     /* A INTRUSÃO NÃO É PREFERÊNCIA. Desligar a vinheta é escolha do jogador;
        ver e atirar do outro lado da parede depois de andar fisicamente para
        dentro dela não é opção de conforto, é integridade do mundo. Por isso a
        malha continua desenhada enquanto houver intrusão acesa. */
     if (malha) malha.visible = fora > 0;
+  }
+
+  // nada a escurecer = nada a desenhar: é uma camada transparente de tela cheia
+  function acender() {
+    malha.visible = fora > 0 || (ligada && (tunelAtual > 0 || piscada > 0));
   }
 
   /* Chamado quando o giro em passo acontece. */
@@ -605,8 +622,8 @@ export function createXrComfort({ THREE, camera }) {
     // some por completo parado: a vinheta só cobra preço enquanto há movimento
     tunelAtual = passoTunel(tunelAtual, alvoDoTunel(vel, vmax, velGiro), dt);
     piscada = Math.max(0, piscada - dt / PISCADA_S);
-    malha.visible = ligada || fora > 0;
-    uni.abertura.value = 1 - tunelAtual * 0.55;   // 1 = aberto, 0.45 = túnel fechado
+    acender();
+    uni.abertura.value = ABERTO - tunelAtual * (ABERTO - FECHADO);
     /* A PISCADA É SÓ A PISCADA. Ela morava no mesmo uniform da cortina de
        intrusão, e misturar os dois impedia a cortina de ter direção e grade
        próprias — e fazia o túnel de corrida "herdar" a barreira. */
@@ -668,7 +685,7 @@ export function createXrComfort({ THREE, camera }) {
         _vLado.set(sx, 0, sz).applyQuaternion(_qCam);
         if (_vLado.lengthSq() > 1e-9) uni.ladoParede.value.copy(_vLado).normalize();
       } else if (fora <= 0) uni.ladoParede.value.set(0, 0, 0);
-      malha.visible = ligada || fora > 0;
+      acender();
       uni.parede.value = fora;
       uni.grade.value = Math.min(1, Math.max(0, (fora - 0.15) / 0.45));
       uni.escuro.value = piscada;

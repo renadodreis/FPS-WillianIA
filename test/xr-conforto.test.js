@@ -360,6 +360,11 @@ describe('a vinheta de túnel chega a ZERO', () => {
     c.malha.visible = false;                       // a cinemática, sem avisar ninguém
     rodar(c, 1.5, 0, 2.8);
     assert.equal(c.tunel, 0, `escondida, a vinheta congelou em ${c.tunel.toFixed(4)}`);
+    /* A malha só é desenhada quando há o que escurecer (é uma camada de tela
+       cheia): parada fica APAGADA, e andando o módulo a acende por cima de
+       quem a escondeu. Este caso cobrava "sempre visível". */
+    assert.equal(c.malha.visible, false, 'parado, a vinheta continua no caminho do render');
+    rodar(c, 1, 2.8, 2.8);
     assert.equal(c.malha.visible, true, 'a visibilidade da vinheta não é decidida pelo módulo');
   });
 
