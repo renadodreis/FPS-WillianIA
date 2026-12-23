@@ -786,3 +786,38 @@ ombro/quadril do `corpo` (não um dublê de coordenada arbitrária — ler
 `corpo.position`/`guinada` de dentro da sessão), grip pressionado, medir
 que o verbo certo dispara e que apoio/pente/mundo continuam funcionando
 fora dessas duas zonas (não regredir a árvore de decisão existente).
+
+---
+
+## 13. Comer e trocar a mira: o que faltava na §12 (2026-12-23)
+
+A §12 deixou os dois de fora por falta de fonte. A busca desta rodada achou:
+
+- **Comida vai à boca.** POPULATION: ONE, o battle royale de VR: *"you can heal
+  your character by peeling a virtual banana and raising it to your face to
+  eat"* ([The Stranger, 2021](https://www.thestranger.com/slog/2021/11/12/62762286/i-went-looking-for-the-metaverse-and-wound-up-punching-myself-in-the-face)).
+  A mesma página avisa do risco: *"The first time I tried this mechanic, I
+  punched myself."* Por isso a zona fica 11 cm **à frente** do olho, e não no rosto.
+- **Acessório se mexe com a mão livre, nele, pelo grip.** Zero Caliber, dito por
+  um jogador no fórum oficial: *"Since the Grand Update all interaction is done
+  using the Grip"* ([Steam](https://steamcommunity.com/app/877200/discussions/0/3808408747686573787)).
+  O mesmo tópico traz o defeito a evitar: *"there's no reliable way to
+  distinguish between whether you want to grab the pointer or the
+  fore-grip/-guard"*. Aqui ganha a zona mais perto em fração do raio, e a mira
+  só troca com a arma parada (sem recarga, sem segunda mão, sem mirar).
+
+**O que NÃO foi encontrado:** distância publicada para nenhuma das duas zonas
+(12 cm na boca, 10 cm na mira são nossos), nem página oficial de controles de
+Onward, Pavlov ou Contractors dizendo como trocam a mira.
+
+**Zona sem trabalho não existe.** Cada gesto só vale quando faria alguma coisa
+(`pode`, em `js/xr/xrweapon.js`): com a vida cheia o quadril volta a agarrar o
+mundo. É o que permite sete lugares num botão só sem que um roube do outro.
+
+### A faca pelo braço
+
+The Walking Dead: Saints & Sinners começa a estocada quando o volume da lâmina
+encosta *"with enough velocity"* (paráfrase do resumo de busca; a página da
+Epic recusou a leitura direta, então a frase NÃO foi conferida na fonte). Daqui
+sai só o princípio: velocidade da mão, medida no espaço do rig. Os limiares
+(2,2 m/s golpeia, 1,0 m/s rearma) são nossos, e o gatilho continua valendo.
