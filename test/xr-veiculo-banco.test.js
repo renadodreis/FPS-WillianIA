@@ -67,7 +67,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
           g.traverse(m => { if (m.isMesh && m.visible && !m.material.transparent) ms.push(m); });
           const raio = (x, y, z) => {
             R.set(o, new T.Vector3(x, y, z).normalize().applyQuaternion(g.quaternion));
-            const k = R.intersectObjects(ms, false).find(i => i.object.visible); return k ? k.distance : Infinity;
+            const k = R.intersectObjects(ms, false).find(i => i.object.visible); return k ? k.distance : 99;
           };
           let livre = 0, n = 0;
           for (let a = -30; a <= 30; a += 5) for (let b = -5; b <= 5; b += 5) {
