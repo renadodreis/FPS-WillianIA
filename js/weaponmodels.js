@@ -7,6 +7,7 @@
      encaixadas na duração de recarga/ciclo da arma;
    - reposiciona o muzzleAnchor pra boca real do cano. */
 import * as THREE from 'three';
+import { acabarArma } from './acabamento.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export function createWeaponModels(deps) {
@@ -24,7 +25,19 @@ export function createWeaponModels(deps) {
      posição da boca do cano e (opcional) nós do GLB pra religar nas âncoras */
   const DEFS = [
     { idx: 0, url: '/assets/models/Armas/low_poly_m4_rifle.glb',
-      len: 0.98, pos: [0, -0.012, 0.02], muzzle: [0, 0.033, -0.47] },
+      len: 0.98, pos: [0, -0.012, 0.02], muzzle: [0, 0.033, -0.47],
+      /* a malha é uma só, com 43 peças soltas; no arquivo o cano aponta para
+         +Y e Z é a altura. A luneta é a outra malha. */
+      acabamento: (cx, nome) => {
+        const y = (cx.min.y + cx.max.y) / 2, z = (cx.min.z + cx.max.z) / 2;
+        if (/^Cylinder/.test(nome)) return 'aluminio';
+        if (cx.max.y < -0.2 && cx.max.z - cx.min.z > 0.2) return 'polimero';           // coronha
+        if (y > 0.4 && y < 0.7 && cx.max.y - cx.min.y > 0.3) return 'polimero';        // guarda-mão
+        if (z < -0.05 && y < 0) return 'polimero';                                     // punho
+        if (y > 0.7) return 'aco';                                                     // cano, massa de mira
+        if (z < 0 && cx.min.y > 0.1) return 'aco';                                     // carregador
+        return 'aluminio';                                                             // caixa e trilho
+      } },
     { idx: 1, url: '/assets/models/Armas/shotgun_Shotgun_lenta_forte.glb',
       len: 1.06, pos: [0, 0.01, 0.04], muzzle: [0, 0.045, -0.5],
       strip: /^(Light|Camera)$/ },
@@ -83,6 +96,35 @@ export function createWeaponModels(deps) {
     });
   }
 
+  /* `KHR_materials_pbrSpecularGlossiness`: o three deixou de ler, e a cor de
+     fábrica ia embora com ele — a escopeta de rajada, toda preta e cinza no
+     arquivo, era desenhada como metal BRANCO. */
+  function corDoFormatoAntigo(root) {
+    root.traverse(o => {
+      const e = o.isMesh && o.material.userData.gltfExtensions
+        && o.material.userData.gltfExtensions.KHR_materials_pbrSpecularGlossiness;
+      if (!e || e.diffuseTexture) return;
+      const m = o.material = o.material.clone();
+      m.color.fromArray(e.diffuseFactor || [1, 1, 1]);
+      m.metalness = 0.55;
+      m.roughness = 0.5;
+    });
+  }
+
+  /* arma sem textura ganha o acabamento tirado da geometria (js/acabamento.js) */
+  function acabar(root, def, metros) {
+    root.traverse(o => {
+      if (!o.isMesh || Array.isArray(o.material) || o.material.map || o.material.normalMap
+        || o.material.transparent || o.material.roughness < 0.12 || def.glow) return;   // < 0,12 é lente
+      const m = o.material;
+      acabarArma(o, {
+        metros: metros * o.matrixWorld.getMaxScaleOnAxis(),
+        porIlha: def.acabamento ? cx => def.acabamento(cx, o.name) : null,
+        material: { cor: m.color.toArray(), metal: m.metalness, rug: m.roughness, gasto: m.metalness > 0.3 ? 0.55 : 0.15 },
+      });
+    });
+  }
+
   function normalized(gltf, def) {
     const imported = gltf.scene.clone(true);
     const doomed = [];
@@ -91,6 +133,7 @@ export function createWeaponModels(deps) {
     });
     for (const o of doomed) o.parent && o.parent.remove(o);
     tuneMaterials(imported, def);
+    corDoFormatoAntigo(imported);
 
     // auto-orientação: deita o eixo mais COMPRIDO do modelo em Z (cano no eixo
     // da mira); def.flip resolve o 180° (modelos que nascem de costas)
@@ -106,6 +149,7 @@ export function createWeaponModels(deps) {
     const size = raw.getSize(new THREE.Vector3());
     if (size.z < 1e-4) throw new Error('modelo de arma sem volume: ' + def.url);
     const s = def.len / size.z;
+    acabar(oriented, def, s);
     const scaled = new THREE.Group();
     scaled.scale.setScalar(s);
     scaled.add(oriented);

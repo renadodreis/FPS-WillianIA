@@ -11,6 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { pularLuzSemAlcance, pularBrilhoDeFosco } from './js/luzpontual.js';
 import { ambienteDoCeu } from './js/ceuambiente.js';
+import { soloDetalhado } from './js/solo.js';
 import { nuvensPorTextura } from './js/nuvens.js';
 import { CFG, SETTINGS, persistSettings, applyMobileCfg, MOBILE_RES_FLOOR,
   MOBILE_PHYSICS_MAX_STEPS, MOBILE_GRASS_REBUILD_BUDGET } from './js/config.js';
@@ -799,7 +800,7 @@ let terrainMesh;
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   g.computeVertexNormals();
-  const m = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 }));
+  const m = soloDetalhado(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 })));
   terrainMesh = new THREE.Mesh(g, m);
   terrainMesh.receiveShadow = true;
   scene.add(terrainMesh);

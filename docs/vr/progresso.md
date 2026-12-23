@@ -2214,3 +2214,39 @@ passavam, por isso "flake"). Produto correto (arma automática dispara
 enquanto o gatilho está apertado); régua com janela de 3 ms. Aperto de
 40 ms, abaixo do intervalo de tiro: um aperto é um tiro por construção.
 3/3 isolado, 8 pulsos = 3 tiros + 5 secos nas três.
+
+## Rodada 43 — Desempenho no shader, ambiente do céu, ajustes no headset · 2026-12-23
+
+**Vinheta invertida.** Parado, o jogador via 17 % da luz a 40° do centro e 1 %
+a 50°: um túnel preto permanente. Agora ela só existe quando há o que
+escurecer (`test/xr-vinheta-pixel.test.js`, medido em pixel, por olho).
+
+**Escala do framebuffer.** O preset de 0,9 era escrito com a sessão já aberta e
+o three só lê o valor ao adotá-la: nunca valeu. Vai antes do `setSession`.
+
+**SOM E IMAGEM** no painel de VR: volume, sombras, ping, força da vinheta e
+nitidez (esta vale na próxima entrada em VR). RECENTRAR é a vizinha de SAIR de
+propósito: em queda livre o toque escorrega para a linha ao lado.
+
+**GPU** (`scripts/vr-gpu.js`, PC, 3360 × 1760, janelas alternadas, quadro barato
+p15, controle nulo em 1 %; NÃO é tempo de Quest):
+
+| corte | cidade | nascimento | diferença no quadro |
+|---|--:|--:|--:|
+| fosco sem especular (`js/luzpontual.js`) | −16 % | −14 % | 0,39 e 0,55 nível de 255 |
+| nuvem por textura (`js/nuvens.js`) | — | −10 % | brilho e contraste iguais |
+
+**Ambiente do céu** (`js/ceuambiente.js`) no lugar do `RoomEnvironment`. Com o
+azul do céu desenhado o asfalto saía azul-marinho; o azul do ambiente é menor.
+
+**Falta medir no aparelho**: nenhum número de fps desta rodada é do Quest.
+
+**Armas** (`js/acabamento.js`). O fuzil inicial era um material só, preto a 2 %,
+em 8 135 triângulos; a escopeta de rajada saía metal BRANCO porque o three não
+lê mais `KHR_materials_pbrSpecularGlossiness` e a cor ia embora com a extensão.
+O acabamento sai do ângulo entre as faces: quina gasta, sulco escuro, material
+por peça solta da malha. Sem textura e sem draw call a mais.
+
+**Chão** (`js/solo.js`). O verde entre as folhas era mais claro que a raiz da
+grama. De perto virou sombra com terra e grão; de longe não mudou. Custo dentro
+do ruído da sonda (controle nulo de 3 a 11 % com vizinho na GPU).

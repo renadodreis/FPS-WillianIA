@@ -102,6 +102,12 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
           for (const k of ['lights_physical_pars_fragment', 'lights_fragment_maps']) C[k] = C[k].replaceAll('roughness >= 0.7', 'roughness >= 9.7');
           return () => { for (const k of ['lights_physical_pars_fragment', 'lights_fragment_maps']) C[k] = a[k]; };
         }),
+        soloLiso: () => {
+          const m = G.terrainMesh.material, f = m.onBeforeCompile, k = m.customProgramCacheKey;
+          m.onBeforeCompile = function (sh, r) { f.call(this, sh, r); sh.fragmentShader = sh.fragmentShader.replace(/float graoSolo[\s\S]*?verdeSolo \* pertoSolo \);/, ''); };
+          m.customProgramCacheKey = () => k.call(m) + '|liso'; m.needsUpdate = true;
+          return () => { m.onBeforeCompile = f; m.customProgramCacheKey = k; m.needsUpdate = true; };
+        },
         nuvem3js: () => {
           let m; S.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.uRuido) m = o.material; });
           const novo = m.fragmentShader;

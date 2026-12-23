@@ -96,6 +96,40 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
     assert.ok(Math.abs(r.tex.dp - r.calc.dp) < 4, `contraste ${r.tex.dp.toFixed(1)} contra ${r.calc.dp.toFixed(1)}`);
   });
 
+  it('chão: de perto o verde é sombra de grama com grão; de longe segue a cor da copa', async t => {
+    const r = await h.play(() => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, chao = G.terrainMesh;
+      // o vértice de grama mais longe de areia e barranco: 3 x 3 vértices verdes em volta
+      const P = chao.geometry.attributes.position, K = chao.geometry.attributes.color, lado = Math.round(Math.sqrt(P.count));
+      const verde = i => K.getY(i) - Math.max(K.getX(i), K.getZ(i));
+      let onde = -1, melhor = 0;
+      for (let i = lado * 2; i < P.count - lado * 2; i++) {
+        let v = 1; for (const d of [-lado - 1, -lado, -lado + 1, -1, 0, 1, lado - 1, lado, lado + 1]) v = Math.min(v, verde(i + d));
+        if (v > melhor) { melhor = v; onde = i; }
+      }
+      const px = P.getX(onde), pz = P.getZ(onde);
+      MP.setTimeScale(0);
+      const l = []; MP.scene.traverse(o => { if (o.visible && o !== chao && (o.isMesh || o.isPoints || o.isSprite)) { l.push(o); o.visible = false; } });
+      const c = new T.PerspectiveCamera(20, 1, 0.1, 500);
+      const olhar = alto => {
+        c.position.set(px, G.heightAt(px, pz) + alto, pz); c.lookAt(px, -50, pz + 0.001); c.updateMatrixWorld(true);
+        const R = MP.renderer, gl = R.getContext(); R.setRenderTarget(null); R.render(MP.scene, c);
+        const w = gl.drawingBufferWidth, a = gl.drawingBufferHeight, b = new Uint8Array(200 * 200 * 4);
+        gl.readPixels((w - 200) >> 1, (a - 200) >> 1, 200, 200, gl.RGBA, gl.UNSIGNED_BYTE, b);
+        let s = 0, s2 = 0; const n = b.length / 4;
+        for (let i = 0; i < b.length; i += 4) { const v = b[i] * 0.2126 + b[i + 1] * 0.7152 + b[i + 2] * 0.0722; s += v; s2 += v * v; }
+        return { luz: +(s / n).toFixed(1), dp: +Math.sqrt(s2 / n - (s / n) ** 2).toFixed(2) };
+      };
+      const r = { perto: olhar(5), longe: olhar(90) };
+      l.forEach(o => { o.visible = true; });
+      return { ...r, melhor };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.melhor > 0.1, 'cenário: não achei um pedaço de grama');
+    assert.ok(r.perto.luz < r.longe.luz * 0.8, `debaixo da grama devia ser sombra: ${r.perto.luz} contra ${r.longe.luz}`);
+    assert.ok(r.perto.dp > r.perto.luz * 0.06, `chão liso de perto: desvio ${r.perto.dp} em ${r.perto.luz}`);
+  });
+
   it('ambiente: o metal reflete céu em cima e chão embaixo, e não um estúdio cinza', async t => {
     const r = await h.play(() => {
       const MP = window.__MP, T = MP.THREE, R = MP.renderer;
