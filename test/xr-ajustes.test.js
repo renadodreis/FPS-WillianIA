@@ -80,6 +80,17 @@ describe('configurações do app no painel de VR', { skip: !CHROME && 'Chrome n�
     assert.deepEqual([...new Set(r.t.filter(s => s !== 'SALA'))], [], 'texto sem sentido antes da partida');
   });
 
+  it('a vizinha de SAIR é inofensiva: o toque que escorrega não abre outra tela', async () => {
+    const ids = await h.play(async () => {
+      const G = window.__game;
+      G.XRUI.abrir('pausa'); await window.__A.espera(300);
+      const r = G.XRUI.estado().linhas.map(l => l.id);
+      G.XRUI.fechar(); await window.__A.espera(200);
+      return r;
+    });
+    assert.equal(ids[ids.indexOf('sair') - 1], 'recentrar', `ordem do painel: ${ids.join(', ')}`);
+  });
+
   it('SOM E IMAGEM abre uma subtela legível, e VOLTAR devolve a lista', async t => {
     const r = await h.play(async () => {
       const T = window.__T;

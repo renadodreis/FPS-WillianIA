@@ -10,7 +10,8 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSM } from 'three/addons/csm/CSM.js';
-import { pularLuzSemAlcance } from './js/luzpontual.js';
+import { pularLuzSemAlcance, pularBrilhoDeFosco } from './js/luzpontual.js';
+import { nuvensPorTextura } from './js/nuvens.js';
 import { CFG, SETTINGS, persistSettings, applyMobileCfg, MOBILE_RES_FLOOR,
   MOBILE_PHYSICS_MAX_STEPS, MOBILE_GRASS_REBUILD_BUDGET } from './js/config.js';
 import { isMobileEnv } from './js/mobile.js';
@@ -513,6 +514,7 @@ const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.deg
      uma área enorme acima desse valor: o horizonte inteiro virava um borrão
      branco. Agora k é uniform e acompanha o próprio mie — quanto maior o
      halo, mais apertada a compressão. Fora do golden hour nada muda. */
+  noSeed(() => nuvensPorTextura(THREE, sky.material));
   u.uGlare = { value: CFG.GLARE_BASE };
   sky.material.fragmentShader = sky.material.fragmentShader
     .replace('void main() {', 'uniform float uGlare;\nvoid main() {')
@@ -540,6 +542,7 @@ const csm = new CSM({
   lightIntensity: 1.8,
 });
 csm.fade = true;
+pularBrilhoDeFosco(THREE.ShaderChunk);
 pularLuzSemAlcance(THREE.ShaderChunk);   // depois do CSM: é ele que troca o trecho de luz do three
 for (const l of csm.lights) {
   l.color.setHex(0xffe7c0);

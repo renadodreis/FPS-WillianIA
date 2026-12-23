@@ -343,8 +343,12 @@ export function createXrUi({
       l.push({ id: 'andarPerfil', tipo: 'escolha', txt: 'VELOCIDADE', val: rot });
     }
     l.push({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
-    l.push({ id: 'recentrar', tipo: 'botao', txt: 'RECENTRAR A VISTA' });
     l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'SOM E IMAGEM' });
+    /* RECENTRAR É A VIZINHA DE "SAIR", de propósito: em queda livre o painel
+       ainda anda entre mirar e apertar, e o toque cai na linha ao lado.
+       Recentrar por engano não custa nada; abrir a subtela tirava SAIR da
+       frente do jogador, e o caso I4 da queda livre ficava preso na pausa. */
+    l.push({ id: 'recentrar', tipo: 'botao', txt: 'RECENTRAR A VISTA' });
     return l;
   }
 
