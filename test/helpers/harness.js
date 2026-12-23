@@ -141,6 +141,8 @@ async function bootGame({
   // query da URL do jogo (ex.: '?mobile=1' pro modo celular, '?tier=baixo').
   // Vazio = comportamento histórico, byte por byte.
   query = '',
+  // bandeiras a mais do Chrome (ex.: extensão WebGL em rascunho). Vazio = o histórico.
+  chromeArgs = [],
   /* viewport do page (ex.: paisagem de celular com hasTouch). Aplicado ANTES
      do goto de propósito: chamar setViewport depois do boot RECRIA o contexto
      de execução e apaga o window.QA injetado aqui. null = não chama nada. */
@@ -199,7 +201,7 @@ async function bootGame({
       headless: 'new',
       protocolTimeout,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio',
-        '--window-size=800,600', ...backendArgs()],
+        '--window-size=800,600', ...backendArgs(), ...chromeArgs],
     });
     const page = await browser.newPage();
     // antes de tudo: runtime emulado, polyfill, o que o chamador precisar
