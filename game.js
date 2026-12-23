@@ -64,6 +64,10 @@ import { autoTierSettings } from './js/gputier.js';
 import { createPerfHud } from './js/perfhud.js';
 import { createXrBoot } from './js/xr/xrboot.js';
 import { criarEntradaXR } from './js/xr/xrinput.js';
+import { criarOlhoDoMundo } from './js/xr/xrolho.js';
+import { createXrGolpe } from './js/xr/xrgolpe.js';
+import { textoVR, chaveDoAviso } from './js/xr/xrtexto.js';
+import { criarAssento } from './js/xr/xrassento.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
 import { createXrButton, xrButtonState } from './js/xr/xrbutton.js';
 import { createXrWeapon } from './js/xr/xrweapon.js';
@@ -466,7 +470,7 @@ const XR = createXrBoot({ THREE, renderer, scene, camera,
      pausado e sem nenhum caminho de fechar. E o gatilho era a própria pausa
      por perda de foco: tirar o aparelho abria o painel sozinho. */
   onEnter: () => { XRAndar.aplicar(); aoMudarSessaoXr(); },
-  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); entradaXR.reset(); aoMudarSessaoXr(); } });
+  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
 /* FOVEAÇÃO: o three nasce em 1.0 — o MÁXIMO ("Set default foveation to
    maximum", WebXRManager.js:46). Foveação máxima manda o compositor renderizar
    a PERIFERIA em resolução baixa; no Quest isso é um borrão que acompanha a
@@ -1309,7 +1313,11 @@ let cactiMesh = null;   // QA: a malha que se VÊ (test/cacto-colisor.test.js)
   scene.add(cacti);
 }
 
-const FX = createFX({ rand, _v1, scene, camera });
+/* Quem lê posição ou giro DA VISTA lê daqui, não de `camera`: em XR a câmera é
+   filha do rig e `camera.position` vale uns (0; 1,6; 0) no mapa inteiro. Som,
+   chuva, neve, estrelas e granada nasciam na origem do mundo (js/xr/xrolho.js). */
+const olhoMundo = criarOlhoDoMundo({ THREE, camera, presente: () => XR.presenting });
+const FX = createFX({ rand, _v1, scene, camera: olhoMundo });
 
 /* ================== HUD: helpers ================== */
 const $ = id => document.getElementById(id);
@@ -1332,11 +1340,27 @@ function showBanner(html, dur = 3500) {
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
+  if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500));
+}
+const BOAS_VINDAS = /^CALL OF AI/;   // em VR esse instante é das dicas de controle
+/* O MESMO AVISO DO DOM, DENTRO DO MUNDO e na língua do Touch. Banner, dica do BR
+   ("na nave", "caindo"), fim de partida: nada disso existia no headset. */
+let _avisoVRChave = '', _avisoVREm = -1e9;
+function avisoVR(html, ms = 3500) {
+  if (!XR.presenting) return false;
+  const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
+  if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
+  _avisoVRChave = chave; _avisoVREm = agora;
+  cancelarDicasVR();
+  XRHud.mensagem(txt, ms);
+  return true;
 }
 
 /* camada de tela do game feel: DOM/CSS/FX próprios (index.html e style.css
    não são desta rodada) — ver js/hitfeel.js */
-const HitFeel = createHitFeel({ ui, SFX, FX, camera });
+const XRGolpe = createXrGolpe({ THREE, scene, camera, olho: olhoMundo, conforto: XR.conforto, noSeed });
+const golpeXR = () => (XR.presenting ? XRGolpe : null);   // acerto, número e direção do dano no mundo
+const HitFeel = createHitFeel({ ui, SFX, FX, camera, xr: golpeXR });
 /* aceita sabor ('hit' | 'head' | 'kill') e o booleano antigo (compat) */
 function showHitmarker(flavor) {
   const sabor = flavor === true ? 'kill' : flavor === false || !flavor ? 'hit' : flavor;
@@ -1369,17 +1393,18 @@ function centerMsg(text, dur = 1800) {
      decide se o jogador sai da cidade a tempo (medido na suíte: a mensagem
      da cidade virava "B: TROCAR ARMA" e um pedido de 1,2 s durava 3,5 s).
      Qualquer mensagem de verdade cancela o que restava do tutorial. */
+  if (XR.presenting && !textoVR(text)) return;   // só fala de mouse: no headset não existe
   cancelarDicasVR();
   /* O MESMO AVISO DENTRO DO MUNDO. A sessão `immersive-vr` sem `dom-overlay`
      não desenha DOM: sem esta linha "⚠ MÍSSEIS SE APROXIMANDO DA CIDADE"
      simplesmente não existe no headset, e quem está de costas para a cidade
      não recebe sinal nenhum. `XRHud` é declarado bem mais abaixo, mas o ramo
      só é avaliado com sessão viva — muito depois do módulo terminar. */
-  if (XR.presenting) XRHud.mensagem(text, dur);
+  if (XR.presenting) XRHud.mensagem(textoVR(text), dur);
 }
 
 /* números de dano flutuantes (pool de divs) */
-const DmgNums = createDmgNums({ rand, _v1, camera });
+const DmgNums = createDmgNums({ rand, _v1, camera, xr: golpeXR });
 
 /* ================================================================
    ARMA EM PRIMEIRA PESSOA — modelo procedural + sway/bob/ADS/recoil
@@ -1868,6 +1893,9 @@ function playerUpdate(dt, t) {
   const _qv = vistaMundo();
   _v1.set(0, 0, -1).applyQuaternion(_qv); _v1.y = 0; _v1.normalize();
   _v2.set(1, 0, 0).applyQuaternion(_qv);  _v2.y = 0; _v2.normalize();
+  /* a cabeça inclina de lado, o monitor não: olhando 60° para baixo com 20° de
+     inclinação, a "direita" da câmera sai 17° do lado. Perpendicular à frente. */
+  if (XR.presenting) _v2.set(-_v1.z, 0, _v1.x);
   _v3.set(0, 0, 0).addScaledVector(_v1, fwd).addScaledVector(_v2, str);
   if (_v3.lengthSq() > 1) _v3.normalize();
 
@@ -2284,17 +2312,24 @@ function applyTouchLook(dt) {
    VISTA porque o veículo guinou é enjoo, não imersão. Medido: o helicóptero
    guinou 126,96° e o rig girou 0,0000°.
 
-   O CARRO NÃO ENTRA AQUI de propósito: `carCameraUpdate` põe `player.pos`
-   no chassi com a cota do terreno, e o carro anda NO chão — medido, o olho
-   fica 1,70 m acima do piso do veículo, que é onde a cabeça do motorista
-   está. Não há defeito para consertar, e mexer nele seria mexer no que não
-   foi medido. */
+   O CARRO TAMBÉM TEM BANCO (js/xr/xrassento.js). `player.pos` é o meio do
+   chassi com a cota do terreno, e no caminhão isso é dentro da carroceria. */
 const _assentoXR = new THREE.Vector3();
+const AssentoXR = criarAssento({ THREE, camera });   // caminhão
+let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
   if (state.flying) {
     Heli.assentoXR(_assentoXR);
     XR.place(_assentoXR.x, _assentoXR.y, _assentoXR.z, xrYaw);
-  } else XR.place(player.pos.x, player.pos.y, player.pos.z, xrYaw);
+    return;
+  }
+  const banco = state.driving ? AssentoXR.de(Car) : (AssentoXR.sair(), null);
+  if (banco) XR.place(banco.x, banco.y, banco.z, xrYaw);
+  else XR.place(player.pos.x, player.pos.y, player.pos.z, xrYaw,
+    /* a pé no chão a cota pode ser suavizada (degrau); no ar, no carro, na nave
+       e na queda ela é a trajetória e vai crua. E o botão de agachar BAIXA a vista */
+    player.onGround && !state.driving && !player.dead && !window.__BR_freeze,
+    _xrAgacha);
 }
 
 /* ================================================================
@@ -2805,9 +2840,9 @@ function primeiroSobOTeto(origin, dir, ta, tb) {
    folha de grama, nunca por som que já morreu na distância. */
 const _occFrom = new THREE.Vector3(), _occDir = new THREE.Vector3();
 SFX.setSpatial({
-  camera,
+  camera: olhoMundo,
   occluded(pos) {
-    _occFrom.copy(camera.position);
+    _occFrom.copy(olhoMundo.position);
     _occDir.set(pos.x - _occFrom.x, (pos.y || 0) - _occFrom.y, pos.z - _occFrom.z);
     const len = _occDir.length();
     if (len < 0.5) return false;
@@ -3307,7 +3342,7 @@ function playerDamage(dmg, fromPos, cause) {
   // "quanto eu tomei?", "ainda tenho escudo?", "o próximo me mata?" —
   // as três respostas saem juntas, no mesmo instante do golpe
   const lethalNext = HitCore.lethalThreat(player.health, dmg);
-  if (dmg > 0 || shield.absorbed > 0) HitFeel.tookHit(dmg, shield.absorbed, lethalNext);
+  if (dmg > 0 || shield.absorbed > 0) HitFeel.tookHit(dmg, shield.absorbed, lethalNext, fromPos);
   if (shield.broke) HitFeel.armorBreak();
   player.lastDamageT = state.gameTime;
   const causeType = cause && typeof cause.type === 'string' ? cause.type : 'environment';
@@ -3528,11 +3563,15 @@ function carCameraUpdate(dt) {
   chaseLook.y = damp(chaseLook.y, _v2.y, 9, dt);
   chaseLook.z = damp(chaseLook.z, _v2.z, 9, dt);
 
-  // mistura posição e rotação entre FPS e perseguição
-  camera.position.lerp(chaseCamPos, driveBlend);
-  _lookM.lookAt(camera.position, chaseLook, _v3.set(0, 1, 0));
-  _camQ.setFromRotationMatrix(_lookM);
-  camera.quaternion.slerp(_camQ, driveBlend);
+  /* em XR quem escreve a câmera é o aparelho; a pose de perseguição (de MUNDO)
+     gravada nela deixava HUD, som e arma lendo um olho a dezenas de metros */
+  if (!XR.presenting) {
+    // mistura posição e rotação entre FPS e perseguição
+    camera.position.lerp(chaseCamPos, driveBlend);
+    _lookM.lookAt(camera.position, chaseLook, _v3.set(0, 1, 0));
+    _camQ.setFromRotationMatrix(_lookM);
+    camera.quaternion.slerp(_camQ, driveBlend);
+  }
 
   // enquanto dirige, o "player" acompanha o veículo (recentra a grama etc.)
   if (state.driving) {
@@ -3559,7 +3598,7 @@ const extraTargets = [];
 const Bosses = [];
 const MFlags = { colosso: false, alien: false, night: false }; // marcos de missão
 
-const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets });
+const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets });
 
 
 
@@ -3615,7 +3654,7 @@ Structures.city.onStateChange = st => {
   }
 };
 
-const Env = createEnv({ CFG, clamp, lerp, damp, rand, TAU, SFX, scene, camera, renderer, csm, sky, sunDir, hemiLight, ambLight, Water, Grass, Structures, _euler,
+const Env = createEnv({ CFG, clamp, lerp, damp, rand, TAU, SFX, scene, camera: olhoMundo, renderer, csm, sky, sunDir, hemiLight, ambLight, Water, Grass, Structures, _euler,
   worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
   coverAt: (x, y, z) => Cover.coverAt(x, y, z),
   // por gota/floco: booleano, sem objeto por consulta (js/cover.js)
@@ -3680,6 +3719,8 @@ const Missions = (() => {
   function refresh() {
     ui.missionText.textContent = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
   }
+  // o painel da missão é DOM: em VR ela é dita depois das dicas e a cada troca
+  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000);
   function update() {
     if (idx >= list.length) return;
     if (list[idx].ok()) {
@@ -3689,10 +3730,11 @@ const Missions = (() => {
       SFX.unlock();
       idx++;
       refresh();
+      if (XR.presenting) setTimeout(() => { if (state.started && !player.dead) dizer(); }, 4400);
     }
   }
   refresh();
-  return { update, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
+  return { update, dizer, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
 })();
 await bootFase('criaturas e missões');
 
@@ -4345,6 +4387,7 @@ function tick(forceDt) {
      sozinho no desktop — o mesmo defeito que `soltarTeclasXR()` evita nas
      teclas. */
   if (!xrOn) _xrAndar.ativo = false;
+  if (xrOn && window.__BR_quadro) window.__BR_quadro();   // o BR anda no quadro da sessão (br-game.js)
   if (xrOn) {
     const sessao = renderer.xr.getSession && renderer.xr.getSession();
     const fontes = sessao ? sessao.inputSources : null;
@@ -4383,6 +4426,11 @@ function tick(forceDt) {
        ARMA, a 0,55–0,64 m dali e fora do alcance do braço. XR.corpo repassa por
        `userData` para js/fpbody.js (mesmo canal de `encurtar`/`pernaDobra`). */
     XR.corpo.update(dt, XR.punho('left') || XR.mao('left'));
+    _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
+      && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
+    // a vista desceu com o rig: a perna do boneco dobra o mesmo tanto e o pé fica no chão
+    const dobra = FpBody.bodyRoot.userData;
+    if (Number.isFinite(dobra.encurtar)) dobra.encurtar = Math.max(0, dobra.encurtar + XR.rebaixo);
 
     /* O COLISOR SEGUE A CABEÇA. Andar pelo cômodo movia a vista e deixava a
        cápsula parada: o jogador atravessava parede andando de verdade e a cota
@@ -4491,7 +4539,9 @@ function tick(forceDt) {
          com a velocidade de VR (2,8 m/s) e o teto do PC (8,6), a periferia
          mal fechava e o túnel virava enfeite. */
       XR.conforto.update(dt, Math.hypot(player.vel.x, player.vel.z), XRAndar.correr,
-        giroXR.velocidade);
+        giroXR.velocidade,
+        // caindo, dirigindo e voando `player.vel` é zero e a vista corre
+        state.driving || state.flying || window.__BR_freeze || !player.onGround ? XR.velocidadeVista : 0);
     }
     /* A CABEÇA ENTROU NO SÓLIDO — e esta linha fica FORA do `if` da vinheta de
        propósito. Desligar a vinheta é escolha do jogador; ver e atirar do outro
@@ -4510,6 +4560,7 @@ function tick(forceDt) {
        carro de enfiar a cabeça no prédio. Ver `alvoDaCortina` em
        js/xr/xrcomfort.js. */
     XR.conforto.intrusao(dt, XR.separacao, sondaDeSolidoXR(), XR.foraDoCorpo);
+    XRGolpe.quadro(dt);
     /* PAINEL ABERTO NÃO JOGA. Sem esta guarda, o gatilho que escolhe "SAIR DA
        PARTIDA" dispara um tiro no mesmo frame, e o analógico do menu anda com o
        jogador no mundo. Soltar as teclas presas é parte do acordo: sair da
@@ -4617,7 +4668,7 @@ function tick(forceDt) {
        do passeio (que salta ~800 m a cada corte) enfileiraria os 169 chunks a
        cada troca de plano e o REBUILD_BUDGET (6/frame) pagaria isso por meio
        segundo. Ancorada, o custo é zero e a grama já nasce pronta pro início. */
-    Grass.update(state.started ? camera.position : player.pos,
+    Grass.update(state.started ? olhoMundo.position : player.pos,
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
     Car.update(dt, menuT);
@@ -4672,7 +4723,7 @@ function tick(forceDt) {
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
   if (!heliAntesDoTiro) Heli.update(dt, t);
-  Veiculos.update(dt, camera.position); // fumaça, fogo e o relógio da queima no solo
+  Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (!window.__BR_active) Enemies.update(dt, t); // BR: sem inimigos comuns
   if (!window.__BR_active || (window.__BR_debug && window.__BR_debug.S.phase === 'PLAY')) Skeletons.update(dt, t);
   Animals.update(dt, t);
@@ -4905,7 +4956,13 @@ function mostrarDicasVR() {
     dicasVREmissoes++;
     XRHud.mensagem(txt, DICA_MS);
   }, DICA_ATRASO_MS + i * DICA_MS));
+  if (!window.__MP_active && !window.__BR_active) dicasVRTimers.push(setTimeout(() => {
+    if (XR.presenting && state.started) Missions.dizer();
+  }, DICA_ATRASO_MS + DICAS_VR.length * DICA_MS));
 }
+/* No BR as dicas esperam o POUSO: na nave só um botão interessa (saltar), e uma
+   dica em cima da outra perderia as duas. */
+function adiarDicasVR() { cancelarDicasVR(); dicasVRMostradas = false; }
 
 function startGame(trusted) {
   if (state.started) return;
@@ -5593,7 +5650,7 @@ window.__game = {
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
-  XRArma, XRInterage, XRUI, XRHud, XRTato, XRTaxa, XRAndar,
+  XRArma, XRInterage, XRUI, XRHud, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
   /* QA + menu de VR: a preferência de empunhadura (`apertar`/`manter`) e os
      getters `mirando()`/`apoiando()`. Sem isto não há como um teste — nem o
      jogador — trocar o modo que a Xbox Accessibility Guideline 107 exige que
@@ -5604,6 +5661,7 @@ window.__game = {
   dicasVR: {
     lista: DICAS_VR, ms: DICA_MS, atraso: DICA_ATRASO_MS,
     emissoes: () => dicasVREmissoes, pendentes: () => dicasVRTimers.length,
+    mostrar: mostrarDicasVR, adiar: adiarDicasVR,
   },
   MenuGate, // QA: progresso honesto do boot (bootLabel/bootFases) e estado do portão do menu
   // QA: qual arma está na mão. `gun` é `let` de módulo, e sem isto não há como

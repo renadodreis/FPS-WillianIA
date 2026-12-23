@@ -27,6 +27,9 @@
        anunciar tecla que o aparelho não tem é o mesmo defeito que o
        js/interact.js já resolveu para USAR/✚/●. */
     const PULO = G.isMobile ? 'botão ⇧' : '[ESPAÇO]';
+    // a dica do BR também aparece dentro do headset (o rótulo do baú já é do mundo)
+    const dicaDaTela = UI.hint;
+    UI.hint = (html, ms) => { dicaDaTela(html, ms); if (html && !html.includes('ABRIR BAÚ')) G.avisoVR(html, 4500); };
     /* e a de USAR: no celular o baú abre pelo botão USAR (o mesmo `KeyE` do
        teclado, emitido pelo cluster) — "E — ABRIR BAÚ" era tecla que o
        aparelho não tem (laudo `7515734`, C4) */
@@ -1093,6 +1096,7 @@
         window.__FP_pose = null;
         UI.hint('');
         MP.centerMsg('Boa sorte. Ache um baú!', 2200);
+        if (G.XR.presenting) setTimeout(() => { if (S.phase === 'PLAY') G.dicasVR.mostrar(); }, 1400);
       }
     }
     function jumpFromShip() {
@@ -1613,6 +1617,7 @@
       UI.spectBar.innerHTML = cur
         ? `👁 ESPECTANDO <b>${esc(cur.nick)}</b> · ${PULO} troca · ${list.length} vivos`
         : '👁 ESPECTADOR · aguardando o fim da partida';
+      if (S.phase === 'SPECT') G.avisoVR(UI.spectBar.innerHTML, 4000);
     }
     function spectStep() {
       const list = aliveTargets();
@@ -1701,6 +1706,7 @@
         <div style="text-align:center;font-size:15px;opacity:.85">
           colocação <b style="color:#ffd76a">#${S.myPlacement || '—'}</b> · suas kills: <b>${S.myKills}</b></div>
         <div style="text-align:center;font-size:12px;opacity:.6;margin-top:14px">entrando como espectador...</div>`);
+      G.avisoVR(`${who} · #${S.myPlacement || '—'}`, 4000);
       setTimeout(() => { if (S.phase !== 'ENDED') enterSpectator(); }, 4200);
     }
 
@@ -1741,6 +1747,7 @@
       window.__BR_active = true;
       LOBBY.hide();
       if (!MP.state.started) G.forceStart();
+      G.dicasVR.adiar();
       disableSoloAI();
       try { G.Animals.setEnabled(!S.flags || S.flags.animais !== false); }
       catch (e) { /* módulo ausente: segue */ }
@@ -1778,7 +1785,7 @@
     }
     function hintLock() {
       // celular não tem pointer lock: o controle é o toque (js/touchcontrols.js)
-      if (G.isMobile) return;
+      if (G.isMobile || G.XR.presenting) return;
       if (!MP.state.pointerLocked) MP.centerMsg('clique na tela pra capturar o mouse', 2600);
     }
     document.addEventListener('click', e => {
@@ -2092,6 +2099,7 @@
       const finish = () => {
         MP.setTimeScale(1);
         showResults();
+        G.avisoVR(`${won ? 'VITÓRIA' : 'FIM DE PARTIDA'} · venceu ${d.winner ? esc(d.winner.nick) : '—'} · você: #${S.myPlacement || (won ? 1 : '—')}`, 8000);
         LOBBY.renderGlobal(d.globalTop);
       };
       if (won) {
@@ -2391,8 +2399,7 @@
 
     /* =============== loop principal do BR =============== */
     let lastT = performance.now(), hudAcc = 0, dmgAcc = 0, promptAcc = 0, crateCullAcc = 0;
-    (function brTick() {
-      requestAnimationFrame(brTick);
+    function brTick() {
       const nowMs = performance.now();
       const bruto = (nowMs - lastT) / 1000;
       const dt = Math.min(bruto, 0.1);
@@ -2744,6 +2751,17 @@
         UI.pillZone.className = 'pill' + (zc.shrinking ? ' warn' : '');
         drawZoneMap();
       }
+    }
+    /* QUEM MARCA O QUADRO. Em VR a cadência é da SESSÃO (72 Hz, com a pose da
+       cabeça junto) e a do rAF da janela é outra coisa: o navegador pode
+       desacelerá-la ou parar de chamá-la com a sessão imersiva aberta. Nave,
+       queda, espectador, gás, balas do BR e os outros jogadores andavam nela:
+       no melhor caso tremendo contra a cabeça, no pior parados. Em VR quem
+       chama é o tick do jogo (game.js); fora dela nada muda. */
+    window.__BR_quadro = brTick;
+    (function brLaco() {
+      requestAnimationFrame(brLaco);
+      if (!(G.XR && G.XR.presenting)) brTick();
     })();
 
     /* =============== estado inicial (conforme a fase do servidor) =============== */
