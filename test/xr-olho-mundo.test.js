@@ -89,15 +89,20 @@ describe('em VR o mundo acontece em volta do jogador', { skip: !CHROME && 'Chrom
       G.tryToggleCar();
       if (!G.state.driving) return null;
       await new Promise(r => setTimeout(r, 1500));   // a mistura da perseguição já fechou
-      // no meio do tick (depois da câmera do carro) o HUD lê a pose da câmera
-      let pior = 0;
+      // no meio do tick, depois da câmera do carro: é o olho que som e chuva leem
+      let pior = 0, n = 0;
+      /* o olho DESENHADO é congelado depois do render: dentro do tick a
+         matrixWorld já foi refeita com a pose sob teste, e mediria a si mesma */
+      const MP = window.__MP, desenha = MP.renderer.render; let visto = null;
+      MP.renderer.render = function (s, c) { const r = desenha.apply(this, arguments); if (s === MP.scene && c === MP.camera) visto = window.__cab(); return r; };
       const o = G.XRHud.update;
-      G.XRHud.update = function (a) { pior = Math.max(pior, a.cabeca.distanceTo(window.__cab())); return o.call(this, a); };
+      G.XRHud.update = function (a) { if (visto) { n++; pior = Math.max(pior, G.olhoMundo.position.distanceTo(visto)); } return o.call(this, a); };
       await new Promise(r => setTimeout(r, 500));
-      G.XRHud.update = o; G.tryToggleCar();
-      return pior;
+      G.XRHud.update = o; MP.renderer.render = desenha; G.tryToggleCar();
+      return { pior, n, blend: G.state.driving };
     });
     assert.ok(d !== null, 'não entrou no carro');
-    assert.ok(d < 0.5, `dirigindo, o HUD lê um olho a ${d.toFixed(1)} m do olho desenhado`);
+    assert.ok(d.n > 5, `só ${d.n} quadros medidos`);
+    assert.ok(d.pior < 0.5, `dirigindo, o som ouve de um ponto a ${d.pior.toFixed(1)} m do olho desenhado`);
   });
 });
