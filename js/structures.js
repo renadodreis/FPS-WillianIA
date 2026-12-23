@@ -267,7 +267,7 @@ function criarEstruturas(deps, noSeed) {
   // vertexColors: tint por prédio multiplica o map (variação de cor, 1 draw call).
   const cityMat = csmMat(new THREE.MeshStandardMaterial({
     map: fMap, emissiveMap: fEmis, emissive: 0xffffff, emissiveIntensity: 0.25,
-    roughness: 0.75, metalness: 0.12, vertexColors: true }));
+    roughness: 0.75, metalness: 0.1, vertexColors: true }));   // ≤ 0,1: caminho fosco (js/luzpontual.js)
   const cityGeos = [];
   const cityTrimGeos = [];        // detalhes urbanos vertex-color (some no evento)
   const cityInteriorGeos = [];    // INTERIOR da Torre Nexus (lajes/escada/corrimãos/pilares):

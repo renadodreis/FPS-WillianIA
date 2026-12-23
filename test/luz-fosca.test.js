@@ -17,7 +17,8 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
   let h;
   before(async () => {
     h = await bootGame({ port: PORT, viewport: { width: 960, height: 540 } });
-    await h.play(() => {
+    await h.play(async () => {
+      const { ORIGINAIS } = await import('/js/luzpontual.js');
       const G = window.__game, MP = window.__MP, R = MP.renderer, S = MP.scene, cam = MP.camera, C = MP.THREE.ShaderChunk;
       const gl = R.getContext();
       const quadro = () => {
@@ -29,11 +30,12 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
       window.__F = {
         quadro,
         pose: (x, z, alto) => { window.QA.reset(x, z); window.QA.tick(30); cam.position.y += alto; cam.lookAt(x + 30, cam.position.y - 4, z + 30); cam.updateMatrixWorld(true); MP.setTimeScale(0); },
-        /* o shader original: o limiar do fosco sobe para onde ninguém chega */
+        /* o shader original: todo trecho que js/luzpontual.js trocou volta ao
+           texto do three (com o CSM), de uma vez */
         original: f => {
-          const nomes = ['lights_physical_pars_fragment', 'lights_fragment_maps'], a = nomes.map(n => C[n]);
-          const trocou = nomes.every(n => C[n].includes('roughness >= 0.7'));
-          nomes.forEach(n => { C[n] = C[n].replaceAll('roughness >= 0.7', 'roughness >= 9.7'); });
+          const nomes = Object.keys(ORIGINAIS), a = nomes.map(n => C[n]);
+          const trocou = nomes.length;
+          nomes.forEach(n => { C[n] = ORIGINAIS[n]; });
           const ms = new Set(); S.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) ms.add(m); });
           const k = new Map();
           for (const m of ms) { const o = m.customProgramCacheKey.bind(m); k.set(m, m.customProgramCacheKey); m.customProgramCacheKey = () => o() + '|orig'; m.needsUpdate = true; }
@@ -41,6 +43,11 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
           nomes.forEach((n, i) => { C[n] = a[i]; });
           for (const m of ms) { m.customProgramCacheKey = k.get(m); m.needsUpdate = true; }
           return { r, trocou, materiais: ms.size };
+        },
+        acender: () => {
+          let luz = null; S.traverseVisible(o => { if (o.isPointLight && o.distance > 0 && !luz) luz = o; });
+          const d = new MP.THREE.Vector3(); cam.getWorldDirection(d); d.multiplyScalar(4).add(cam.position);
+          luz.parent.worldToLocal(d); luz.position.copy(d); luz.intensity = 60; luz.updateMatrixWorld(true);
         },
         dif: (p, q) => {
           const d = []; let soma = 0;
@@ -54,17 +61,19 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
   });
   after(async () => { if (h) await h.close(); });
 
-  for (const pose of ['campo', 'cidade']) {
+  // 'clarão': a luz do tiro acesa a 4 m, que é quando a pontual tem o que somar
+  for (const pose of ['campo', 'cidade', 'clarão']) {
     it(`fosco (${pose}): o quadro é o do three, a menos de 2 níveis em média`, async t => {
       const r = await h.play(pose => {
         const F = window.__F, c = F.cidade;
         if (pose === 'campo') F.pose(30, 30, 0); else F.pose(c.x, c.z, 0);
+        if (pose === 'clarão') F.acender();
         const a = F.quadro(), b = F.quadro();
         const o = F.original(() => F.quadro());
         return { ruido: F.dif(a, b), dif: F.dif(b, o.r), trocou: o.trocou, materiais: o.materiais };
       }, pose);
       t.diagnostic(JSON.stringify(r));
-      assert.ok(r.trocou && r.materiais > 20, 'cenário: o shader original não chegou a ser desenhado');
+      assert.ok(r.trocou === 6 && r.materiais > 20, 'cenário: o shader original não chegou a ser desenhado');
       assert.ok(r.dif.media > r.ruido.media, 'cenário: os dois caminhos deram o mesmo quadro bit a bit, então o atalho não está ligado');
       assert.ok(r.dif.media < 2, `o quadro mudou ${r.dif.media} níveis em média`);
       assert.ok(r.dif.p99 <= 10, `1 % dos pixels mudou mais de ${r.dif.p99} níveis`);
