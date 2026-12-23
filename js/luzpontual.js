@@ -126,7 +126,9 @@ function sombraDoSol(chunks) {
    pixel. No Quest o jogo é limitado por GPU, e trocar o material por um plano
    derruba o quadro em 67–78 % (scripts/vr-gpu.js): o custo é este.
 
-   Aqui o fosco recebe esses 5 % como uma constante somada ao difuso. É desvio
+   Aqui o fosco recebe esses 5 % como uma constante somada ao difuso, mais o
+   brilho rasante do céu e do sol de frente: sem ele o asfalto (mais escuro que
+   os 4 % de reflexo) perdia até 19 níveis de 255 ao longe e ficava um borrão. É desvio
    por PIXEL, e não material novo: vale para tudo o que carregar depois, sem
    recompilar nada ao entrar em VR. Metal, vidro, água e arma seguem no
    caminho completo.
@@ -143,7 +145,11 @@ export function pularBrilhoDeFosco(chunks) {
   const trocas = [
     ['lights_physical_pars_fragment',
       /reflectedLight\.directSpecular \+= irradiance \* BRDF_GGX_Multiscatter\([^;]*;/,
-      m => `if ( ${FOSCO} ) reflectedLight.directDiffuse += irradiance * material.specularColor * 0.15;
+      m => `if ( ${FOSCO} ) {
+		// contra o sol, rente ao chão, até o asfalto brilha: ajuste do GGX em 0,7–1
+		float rente = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), contra = pow4( 0.5 - 0.5 * dot( geometryViewDir, directLight.direction ) );
+		reflectedLight.directDiffuse += irradiance * material.specularColorBlended * ( 0.15 + max( 18.0 - 65.0 * ( material.roughness - 0.75 ), 1.5 ) * rente * rente * contra * contra );
+	}
 	else if ( dotNL > 0.0 ) {
 		if ( material.metalness > 0.3 && material.roughness > 0.3 ) ${m}
 		else reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
@@ -156,7 +162,12 @@ export function pularBrilhoDeFosco(chunks) {
     ['lights_physical_pars_fragment',
       /\tvec3 singleScatteringDielectric = vec3\( 0\.0 \);/,
       m => `\tif ( ${FOSCO} ) {
-\t\treflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * ( material.diffuseContribution * 0.97 + material.specularColor * 0.7 );
+\t\t// rente à superfície o fosco também espelha o céu: ajuste da tabela DFG em 0,7–1
+\t\tfloat rente = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), r2 = rente * rente;
+\t\t// a parede espelha o horizonte, mais claro que a média que ilumina ela; o chão, o alto do céu
+\t\tfloat deitado = abs( dot( geometryNormal, viewMatrix[ 1 ].xyz ) );
+\t\tvec3 brilho = material.specularColorBlended * ( 0.9 - 0.6 * deitado + 0.4 * r2 ) + 0.05 * r2 * rente * ( 3.55 - 3.0 * material.roughness );
+\t\treflectedLight.indirectDiffuse += irradiance * RECIPROCAL_PI * ( material.diffuseContribution * 0.97 + brilho );
 \t\treturn;
 \t}
 ${m}`],

@@ -16,7 +16,8 @@ const PORT = 4182;
 describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
   before(async () => {
-    h = await bootGame({ port: PORT, viewport: { width: 960, height: 540 } });
+    h = await bootGame({ port: PORT, viewport: { width: 960, height: 540 },
+      query: '?tier=alto' });
     await h.play(async () => {
       const { ORIGINAIS } = await import('/js/luzpontual.js');
       const G = window.__game, MP = window.__MP, R = MP.renderer, S = MP.scene, cam = MP.camera, C = MP.THREE.ShaderChunk;
@@ -49,6 +50,10 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
           const d = new MP.THREE.Vector3(); cam.getWorldDirection(d); d.multiplyScalar(4).add(cam.position);
           luz.parent.worldToLocal(d); luz.position.copy(d); luz.intensity = 60; luz.updateMatrixWorld(true);
         },
+        semSombra: f => {
+          const l = []; S.traverse(o => { if (o.isMesh && o.receiveShadow) { l.push(o); o.receiveShadow = false; } });
+          const r = f(); l.forEach(o => { o.receiveShadow = true; }); return r;
+        },
         dif: (p, q) => {
           const d = []; let soma = 0;
           for (let i = 0; i < p.b.length; i += 4) { const x = Math.max(Math.abs(p.b[i] - q.b[i]), Math.abs(p.b[i + 1] - q.b[i + 1]), Math.abs(p.b[i + 2] - q.b[i + 2])); d.push(x); soma += x; }
@@ -61,19 +66,22 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
   });
   after(async () => { if (h) await h.close(); });
 
-  // 'clarão': a luz do tiro acesa a 4 m, que é quando a pontual tem o que somar
-  for (const pose of ['campo', 'cidade', 'clarão']) {
+  // 'clarão': a luz do tiro acesa a 4 m, que é quando a pontual tem o que somar.
+  // 'sombra': na rua, com a sombra da torre atravessada na vista
+  for (const pose of ['campo', 'cidade', 'clarão', 'sombra']) {
     it(`fosco (${pose}): o quadro é o do three, a menos de 2 níveis em média`, async t => {
       const r = await h.play(pose => {
         const F = window.__F, c = F.cidade;
-        if (pose === 'campo') F.pose(30, 30, 0); else F.pose(c.x, c.z, 0);
+        if (pose === 'campo') F.pose(30, 30, 0); else if (pose === 'sombra') F.pose(c.x + 6, c.z + 20, 0); else F.pose(c.x, c.z, 0);
         if (pose === 'clarão') F.acender();
         const a = F.quadro(), b = F.quadro();
         const o = F.original(() => F.quadro());
-        return { ruido: F.dif(a, b), dif: F.dif(b, o.r), trocou: o.trocou, materiais: o.materiais };
+        const claras = F.semSombra(() => F.quadro());
+        return { sombra: F.dif(b, claras), ruido: F.dif(a, b), dif: F.dif(b, o.r), trocou: o.trocou, materiais: o.materiais };
       }, pose);
       t.diagnostic(JSON.stringify(r));
       assert.ok(r.trocou === 6 && r.materiais > 20, 'cenário: o shader original não chegou a ser desenhado');
+      if (pose === 'sombra') assert.ok(r.sombra.media > 4, 'cenário: não há sombra na vista');
       assert.ok(r.dif.media > r.ruido.media, 'cenário: os dois caminhos deram o mesmo quadro bit a bit, então o atalho não está ligado');
       assert.ok(r.dif.media < 2, `o quadro mudou ${r.dif.media} níveis em média`);
       assert.ok(r.dif.p99 <= 10, `1 % dos pixels mudou mais de ${r.dif.p99} níveis`);
