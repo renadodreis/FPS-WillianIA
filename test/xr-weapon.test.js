@@ -281,38 +281,48 @@ describe('arma e mira em VR (IWER, sessão imersiva real)', { skip: !CHROME && '
       `o cano aponta ${ang.toFixed(2)}° fora da direção do controle: apontar o controle deixou de mirar`);
   });
 
-  it('DUAS MÃOS: a direção passa a ser a linha entre as mãos (Onward/Pavlov)', async () => {
+  /* TROCA DE GRANDEZA (2026-12-23). Este caso cobrava o cano a < 6° da LINHA
+     ENTRE AS MÃOS. No modelo desenhado o guarda-mão fica acima do punho (16° no
+     fuzil), então cumprir aquilo empinava a arma nesse tanto toda vez que a mão
+     encostava — o "aim shift when gripping with the off-hand" que a referência
+     de empunhadura §2.2 lista como defeito. O que o jogador precisa são três
+     coisas, e as três estão aqui: engatar não mexe na mira, depois disso a
+     linha entre as mãos comanda 1:1, e soltar devolve a arma ao controle. */
+  it('DUAS MÃOS: engatar não mexe na mira, a linha entre as mãos manda 1:1, soltar devolve ao controle', async () => {
     const r = await h.play(async () => {
-      const W = window.__W, T = window.__MP.THREE;
+      const W = window.__W, T = window.__MP.THREE, mira = () => window.__game.mira().direcao;
       const c = W.cabeca();
       await W.solta();
       const q = new T.Quaternion().setFromEuler(new T.Euler(-0.1, 0.25, 0, 'YXZ')).toArray();
       W.porControle('right', [c.pos[0] + 0.15, c.pos[1] - 0.35, c.pos[2] - 0.35], q);
-      await window.__A.espera(220);
-      // mão de apoio sobe DEPOIS, no guarda-mão da arma, e desviada do eixo
-      for (let i = 0; i < 4; i++) {
-        const alvo = W.ancora('supportHand');
-        if (!alvo) return null;
-        W.porControle('left', [alvo[0] - 0.09, alvo[1] + 0.05, alvo[2] - 0.02], q);
-        await window.__A.espera(140);
-      }
-      return {
-        mira: window.__game.mira(),
-        estado: window.__game.XRArma.estado(),
-        maoP: W.punho('right'), maoA: W.punho('left'),
-        raio: W.raio('right'),
-      };
+      await window.__A.espera(400);
+      const antes = mira();
+      const alvo = W.ancora('supportHand');
+      if (!alvo) return null;
+      const por = dx => W.porControle('left', [alvo[0] + dx, alvo[1] - 0.02, alvo[2]], q);
+      por(0); await window.__A.espera(160);
+      const engate = mira(), engatou = window.__game.XRArma.estado().duasMaos;
+      const mao0 = W.punho('left'), maoP = W.punho('right');
+      por(-0.10); await window.__A.espera(80);
+      const movida = mira(), mao1 = W.punho('left');
+      W.porControle('left', [c.pos[0] - 0.35, c.pos[1] - 0.8, c.pos[2]], q);
+      await window.__A.espera(640);
+      return { antes, engate, engatou, mao0, mao1, maoP, movida, fim: mira(), solta: window.__game.XRArma.estado().duasMaos };
     });
     assert.ok(r, 'o perfil da arma não tem âncora supportHand');
-    assert.equal(r.estado.duasMaos, true,
+    assert.equal(r.engatou, true,
       'a mão de apoio encostou no guarda-mão e a arma não engatou as duas mãos');
-    const entreMaos = sub(r.maoA, r.maoP);
-    const angEntreMaos = anguloEntre(r.mira.direcao, entreMaos);
-    const angControle = anguloEntre(r.mira.direcao, r.raio.frente);
-    assert.ok(angEntreMaos < 6,
-      `com as duas mãos o cano ficou ${angEntreMaos.toFixed(2)}° fora da linha entre as mãos`);
-    assert.ok(angControle > angEntreMaos,
-      `a segunda mão não mudou nada: ${angControle.toFixed(2)}° do controle contra ${angEntreMaos.toFixed(2)}° da linha entre as mãos`);
+    const salto = anguloEntre(r.antes, r.engate);
+    assert.ok(salto < 1, `engatar a segunda mão girou o cano ${salto.toFixed(2)}°`);
+    const pedido = anguloEntre(sub(r.mao0, r.maoP), sub(r.mao1, r.maoP));
+    const dado = anguloEntre(r.engate, r.movida);
+    console.log(`    [duas mãos] salto ${salto.toFixed(3)}° · pedido ${pedido.toFixed(2)}° · girou ${dado.toFixed(2)}°`);
+    assert.ok(pedido > 8, `a mão só girou a linha ${pedido.toFixed(2)}°: o caso não exercita nada`);
+    assert.ok(Math.abs(dado - pedido) < 3,
+      `a linha entre as mãos girou ${pedido.toFixed(2)}° e o cano ${dado.toFixed(2)}°, 80 ms depois`);
+    assert.equal(r.solta, false, 'a mão desceu para o lado do corpo e a arma continuou presa nela');
+    const volta = anguloEntre(r.antes, r.fim);
+    assert.ok(volta < 1, `640 ms depois de soltar, o cano ainda está a ${volta.toFixed(2)}° do controle`);
   });
 
   it('mirar é FÍSICO: trazer a arma ao olho liga o ADS; braço estendido desliga', async () => {
