@@ -60,6 +60,8 @@ import { createInteract } from './js/interact.js';
 import { createPrewarm } from './js/prewarm.js';
 import { createResolutionScaler } from './js/adaptivequality.js';
 import { installFastSAP } from './js/sapbroadphase.js';
+import { aliviarMundo, ordenarSoSeMudou } from './js/fisicaleve.js';
+import { matrizesLeves } from './js/matrizes.js';
 import { autoTierSettings } from './js/gputier.js';
 import { createPerfHud } from './js/perfhud.js';
 import { createXrBoot } from './js/xr/xrboot.js';
@@ -403,6 +405,7 @@ renderer.toneMappingExposure = CFG.EXPOSURE; // ~0.6 (ACES)
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
+matrizesLeves(scene);   // a varredura do render só refaz quem se mexeu
 const FOG_COLOR = new THREE.Color(0xb9d1e4);
 scene.fog = new THREE.Fog(FOG_COLOR, CFG.VIEW_DIST * 0.5, CFG.VIEW_DIST);
 
@@ -719,7 +722,8 @@ const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
    era 47% da CPU do cliente. installFastSAP troca só a varredura por uma
    equivalente O(N × ativos) — mesmos pares, mesma ordem (js/sapbroadphase.js,
    equivalência provada em test/sap-broadphase.test.js). */
-world.broadphase = installFastSAP(new CANNON.SAPBroadphase(world));
+world.broadphase = ordenarSoSeMudou(installFastSAP(new CANNON.SAPBroadphase(world)));
+aliviarMundo(world);
 world.allowSleep = true;
 world.defaultContactMaterial.friction = 0.3;
 world.defaultContactMaterial.restitution = 0.05;
