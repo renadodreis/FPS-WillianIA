@@ -36,9 +36,11 @@
       todas cabem numa linha legível), e nenhuma é texto do jogador (logo não
       há nada para sanear além do que o servidor já sanea).
 
-      O teclado do sistema continua sendo o caminho certo FORA da partida
-      (apelido, lobby, tela de morte), onde congelar não custa nada. Isso é
-      outra rodada. Fontes, números e a receita em docs/vr/referencia-social-vr.md.
+      FORA da partida se digita UMA coisa: o código do anfitrião, num teclado
+      deste painel apontado pelo raio (`zonasTeclado`). Sem ele, quem entrava
+      em VR direto chegava a uma sala que mandava tirar o aparelho. São até 12
+      letras, uma vez: o teclado do sistema, que apaga as mãos e troca de foco,
+      não se paga. Fontes e números em docs/vr/referencia-social-vr.md.
 
    2. NÃO EXISTE PING NEM MARCADOR NO MUNDO, e isso é ANTI-CHEAT, não escopo.
       A tentação óbvia num battle royale é o ping do Apex ("inimigo aqui"), que
@@ -158,8 +160,15 @@ export const INTERVALO_MS = 1300;
 /* Capacidades por página, derivadas do orçamento angular (ver cabeçalho). */
 export const LINHAS_PLACAR = 7;     // por coluna; 2 colunas = 14 por página
 export const LINHAS_SALA = 6;       // por coluna; 2 colunas = 12 por página
+export const LINHAS_SALA_AVISO = 5; // idem, com o aviso de "falta o anfitrião"
 export const LINHAS_LOG = 4;        // mensagens visíveis na aba de conversa
 export const MAX_LOG = 40;          // memória do histórico, em mensagens
+
+/* O TECLADO DO CÓDIGO. Dez teclas por linha dão 100 × 80 px = 3,4° × 2,7° por
+   tecla a um metro: o tremor da mão estendida é de fração de grau. O teto de
+   letras é o do campo da página (multiplayer-client.js, #brHostCode). */
+export const TECLAS = ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+export const MAX_CODIGO = 12;
 
 /* O VISUAL DOS PAINÉIS DE VR, UM LUGAR SÓ. O js/xr/xrui.js pinta as linhas dele
    com isto; duas paletas fariam o painel mudar de cara ao trocar de aba. O
@@ -237,6 +246,9 @@ export function createXrSocial({
   /* altura da faixa de abas, em px de canvas. Vem do painel (ver o cabeçalho):
      é ele que reserva o espaço, então é ele que diz quanto. */
   faixa = FAIXA_ABAS,
+  /* `{ pode, ir }` de JOGAR SOLO. É do menu do painel (js/xr/xrui.js): aqui só
+     se oferece, para a sala sem anfitrião nunca ser um beco. */
+  solo = null,
 } = {}) {
   const FAIXA = Math.max(1, Math.round(num(faixa) || FAIXA_ABAS));
   let _ler = typeof ler === 'function' ? ler : () => ({});
@@ -249,6 +261,8 @@ export function createXrSocial({
   let hostId = '', fase = '', vivos = 0;
   let conta = 0, contaEm = -1e9;        // contagem para a partida, e quando chegou
   const log = [];                       // { nick, msg, sys }
+  let teclado = false, codigo = '';     // digitando o código do anfitrião
+  let pedido = '', esperaAte = 0;       // '', 'indo', 'errado', 'mudo' — e a espera do servidor
   let ultimoEnvio = -1e9;
   let zonasCache = null, zonasChave = '';
 
@@ -317,6 +331,15 @@ export function createXrSocial({
     return (e && txt(e.id)) || '';
   };
   const souAnfitriao = () => !!hostId && hostId === eu();
+  /* na sala, parado, e sem o posto: é quem precisa saber o que falta */
+  const semPosto = d => !d.jogando && !contando() && !souAnfitriao();
+  const foraDaSala = d => d.naSala === false;          // saiu para o solo: não há a quem pedir
+  const podeDigitar = d => semPosto(d) && !foraDaSala(d) && typeof _acoes.reivindicar === 'function';
+  const digitando = () => aba === 'sala' && teclado && podeDigitar(_ler() || {});
+  const podeSolo = d => semPosto(d) && !!solo && !!solo.pode();
+  const falta = () => Math.max(0, Math.ceil((esperaAte - agora()) / 1000));   // espera, em s
+  /* 5 linhas por coluna quando o aviso precisa do espaço da sexta */
+  const linhasSala = () => (semPosto(_ler() || {}) ? LINHAS_SALA_AVISO : LINHAS_SALA);
   const bloqueado = () => (agora() - ultimoEnvio) < INTERVALO_MS;
 
   /* placar: vivos na frente, e entre eles quem tem mais abates. É a mesma
@@ -423,10 +446,67 @@ export function createXrSocial({
     return out;
   }
 
+  /* O TECLADO DO CÓDIGO, no lugar da sala enquanto se digita. */
+  function zonasTeclado() {
+    const s = falta();
+    const out = zonasCabecalho('CÓDIGO DO ANFITRIÃO');
+    out.push({ id: 'campo', tipo: 'campo', dados: null, txt: codigo, x0: 24, y0: 176, x1: CV_W - 24, y1: 252 });
+    out.push({
+      id: 'nota', tipo: 'nota', dados: null, alerta: !!s || pedido === 'errado' || pedido === 'mudo',
+      txt: s ? `Muitas tentativas erradas nesta rede: espere ${s} s`
+        : pedido === 'indo' ? 'Conferindo…'
+          : pedido === 'errado' ? 'Código errado. Confira e tente de novo'
+            : pedido === 'mudo' ? 'A sala não respondeu. Tente de novo'
+              : 'Quem cuida do servidor tem o código',
+      x0: 24, y0: 258, x1: CV_W - 24, y1: 314,
+    });
+    TECLAS.forEach((fila, l) => {
+      const apaga = l === TECLAS.length - 1 ? 2 : 0;      // APAGAR vale duas teclas
+      let x = (CV_W - (fila.length + apaga) * 100) / 2;
+      const y0 = 320 + l * 80;
+      for (const t of fila) {
+        out.push({ id: 'tecla:' + t, tipo: 'tecla', txt: t, dados: null, x0: x, y0, x1: x + 100, y1: y0 + 80 });
+        x += 100;
+      }
+      if (apaga) out.push({ id: 'apagar', tipo: 'tecla', txt: 'APAGAR', dados: null, x0: x, y0, x1: x + 200, y1: y0 + 80 });
+    });
+    const colL = (CV_W - 36) / 2;
+    out.push({ id: 'voltar', tipo: 'botao', txt: 'VOLTAR', dados: null, x0: 12, y0: 660, x1: 12 + colL, y1: 756 });
+    /* sem o que confirmar (vazio, esperando a resposta ou de castigo) o botão some:
+       botão que recusa é pior que botão ausente */
+    if (codigo && !s && pedido !== 'indo') {
+      out.push({ id: 'confirmar', tipo: 'botao', peso: 'principal', txt: 'CONFIRMAR', dados: null,
+        x0: 24 + colL, y0: 660, x1: 24 + colL * 2, y1: 756 });
+    }
+    return out;
+  }
+
+  /* A resposta do servidor ao código, a MESMA que a página recebe. */
+  function respondeu(erro, res) {
+    pedido = '';
+    if (!erro && res && res.ok) { teclado = false; codigo = ''; esperaAte = 0; }
+    else if (!erro && res && res.esfriando) esperaAte = agora() + Math.max(1, num(+res.faltam)) * 1000;
+    else pedido = erro ? 'mudo' : 'errado';
+    zonasCache = null;
+  }
+  function confirmar() {
+    if (!codigo || falta() || pedido === 'indo') return false;
+    pedido = 'indo';
+    try { _acoes.reivindicar(codigo, respondeu); } catch { respondeu(true); return false; }
+    return true;
+  }
+  function digitar(t) {
+    if (t === 'apagar') codigo = codigo.slice(0, -1);
+    else if (codigo.length < MAX_CODIGO) codigo += t;
+    if (pedido !== 'indo') pedido = '';
+  }
+
   function zonasSala() {
+    if (digitando()) return zonasTeclado();
     const d = _ler() || {};
     const lista = jogadores.slice();
-    const porPagina = LINHAS_SALA * 2;
+    const nLinhas = linhasSala();
+    const porPagina = nLinhas * 2;
     const nPag = paginas(lista.length, porPagina);
     const p = Math.min(pagina, nPag - 1);
     const fatia = lista.slice(p * porPagina, (p + 1) * porPagina);
@@ -435,25 +515,40 @@ export function createXrSocial({
       contando() ? 'COMEÇA EM ' + contando()
         : souAnfitriao() ? 'VOCÊ É O ANFITRIÃO'
           : (hostId ? 'AGUARDANDO O ANFITRIÃO' : 'SALA SEM ANFITRIÃO'));
-    /* O QUE FAZER AGORA. Quem não é anfitrião chegava aqui a uma tela vazia
-       sem botão nenhum: parecia travada. */
-    if (!d.jogando && !contando() && !souAnfitriao()) {
-      out.push({
-        id: 'nota', tipo: 'nota', dados: null,
-        txt: hostId ? 'A partida começa quando o anfitrião mandar'
-          : 'O código de anfitrião se digita fora do VR',
-        x0: 24, y0: 684, x1: CV_W - 24, y1: 756,
-      });
+    const colL = (CV_W - 36) / 2;
+    /* O QUE FALTA E O QUE FAZER AGORA. Quem não é anfitrião chegava aqui a uma
+       tela sem botão nenhum, que mandava digitar o código fora do VR. */
+    if (semPosto(d)) {
+      const fora = foraDaSala(d), codigoAqui = podeDigitar(d), soloAqui = podeSolo(d);
+      const nota = (id, txt, y0, forte) => out.push({ id, tipo: 'nota', txt, forte, dados: null,
+        x0: 24, y0, x1: CV_W - 24, y1: y0 + 48 });
+      const alto = nPag > 1 ? 536 : 566;             // com página, o aviso sobe
+      nota('nota', fora ? 'Você está fora da sala' : hostId ? 'A partida começa quando o anfitrião mandar'
+        : 'Falta o anfitrião: só ele começa a partida', alto, true);
+      if (nPag === 1) {
+        nota('nota2', fora ? 'Volte por MULTIJOGADOR, na aba MENU'
+          : hostId ? 'Fique nesta tela: ela começa sozinha'
+            : (codigoAqui ? 'Tem o código? Digite aqui. Se não, espere' : 'Espere ele entrar')
+              + (soloAqui ? ' ou jogue SOLO' : ''), alto + 52, false);
+      }
+      if (codigoAqui) {
+        out.push({ id: 'codigo', tipo: 'botao', peso: hostId ? '' : 'principal', txt: 'DIGITAR O CÓDIGO', dados: null,
+          x0: 12, y0: 684, x1: 12 + colL, y1: 756 });
+      }
+      if (soloAqui) {
+        out.push({ id: 'solo', tipo: 'botao', txt: 'JOGAR SOLO', dados: null,
+          x0: 24 + colL, y0: 684, x1: 24 + colL * 2, y1: 756 });
+      }
     }
     out.push(...grade(fatia, {
-      y0: 180, linhas: LINHAS_SALA, altura: 72,
+      y0: 180, linhas: nLinhas, altura: 70,
       faz: (j, i) => ({
         id: 'sala:' + (p * porPagina + i), tipo: 'jogador',
         txt: j.nick + (j.id === hostId ? ' ♛' : '') + (j.spectator ? ' (espectador)' : ''),
         dados: j,
       }),
     }));
-    if (nPag > 1) out.push(zonaPagina(p, nPag, 616, 676));
+    if (nPag > 1) out.push(zonaPagina(p, nPag, 612, 676));
     /* COMEÇAR PARTIDA só para o anfitrião, e é a mesma regra do lobby de DOM
        (`btn.disabled = !isHost`). Botão que recusa é pior que botão ausente:
        na rodada passada a tela de morte oferecia JOGAR DE NOVO em partida
@@ -461,10 +556,9 @@ export function createXrSocial({
 
        72 px de altura NÃO é enfeite: a 1,0 m isso é 4,4 cm = 2,5° de alvo, e
        apontar com o raio da mão a um metro tem tremor de fração de grau. */
-    const colL = (CV_W - 36) / 2;
     if (souAnfitriao() && !contando() && !d.jogando) {
       out.push({
-        id: 'comecar', tipo: 'botao', txt: 'COMEÇAR PARTIDA', dados: null,
+        id: 'comecar', tipo: 'botao', peso: 'principal', txt: 'COMEÇAR PARTIDA', dados: null,
         x0: 12, y0: 684, x1: 12 + colL, y1: 756,
       });
     }
@@ -482,6 +576,10 @@ export function createXrSocial({
     return out;
   }
 
+  /* o que o código do anfitrião muda na aba SALA */
+  const chaveCodigo = d => (digitando() ? `t${codigo}/${pedido}/${falta()}` : '')
+    + (podeDigitar(d) ? 'c' : '.') + (podeSolo(d) ? 's' : '.') + (foraDaSala(d) ? 'f' : '.');
+
   /* Chave do LAYOUT — de propósito mais estreita que a assinatura de pintura:
      passar o ponteiro por cima muda a tela, mas não muda onde as coisas
      ficam, e refazer a lista a cada frame de hover seria lixo por nada. */
@@ -496,7 +594,7 @@ export function createXrSocial({
        e este muda. */
     return aba + '|' + pagina + '|' + hostId + '|' + eu() + '|' + vivos + '|' + fase +
       '|' + txt(d.tempo) + '|' + txt(d.partida) + '|' + (d.jogando ? 'j' : '.') +
-      '|' + (bloqueado() ? 'x' : '.') + '|' + contando() +
+      '|' + (bloqueado() ? 'x' : '.') + '|' + contando() + '|' + chaveCodigo(d) +
       '|' + jogadores.map(p =>
       p.nick + ':' + p.kills + (p.alive ? 'v' : 'm') + (p.spectator ? 'e' : '')).join(',') +
       '|' + log.slice(-LINHAS_LOG).map(m => (m.sys ? '!' : m.nick) + ':' + m.msg).join('/');
@@ -587,20 +685,25 @@ export function createXrSocial({
     }
     if (sob.tipo === 'pagina') {
       const lista = aba === 'sala' ? jogadores : ordenados();
-      const porPagina = (aba === 'sala' ? LINHAS_SALA : LINHAS_PLACAR) * 2;
+      const porPagina = (aba === 'sala' ? linhasSala() : LINHAS_PLACAR) * 2;
       pagina = (pagina + 1) % paginas(lista.length, porPagina);
       zonasCache = null;
       return id;
     }
     if (id === 'comecar') return chamar('comecar') ? id : null;
     if (id === 'sair') return chamar('sair') ? id : null;
+    if (id === 'solo') return solo && solo.ir() ? id : null;
+    if (id === 'codigo') { teclado = true; pedido = ''; return id; }
+    if (id === 'voltar') { teclado = false; sob = null; return id; }
+    if (id === 'confirmar') return confirmar() ? id : null;
+    if (sob.tipo === 'tecla') { digitar(id === 'apagar' ? id : id.slice(6)); return id; }
     return null;    // linha de leitura (log, jogador, nota): não faz nada
   }
 
   function selecionar(qual) {
     const achou = ABAS.find(a => a.id === qual);
     if (!achou) return false;
-    if (aba !== achou.id) { aba = achou.id; pagina = 0; sob = null; zonasCache = null; }
+    if (aba !== achou.id) { aba = achou.id; pagina = 0; sob = null; zonasCache = null; teclado = false; }
     return true;
   }
 
@@ -622,7 +725,7 @@ export function createXrSocial({
       return base + '|' + vivos + '|' + fase + '|' + txt(d.tempo) + '|' + gente;
     }
     return base + '|' + fase + '|' + hostId + '|' + txt(d.partida) + '|' + contando() +
-      '|' + (d.jogando ? 'j' : '.') + '|' + gente;
+      '|' + (d.jogando ? 'j' : '.') + '|' + chaveCodigo(d) + '|' + gente;
   }
 
   /* ---------------------------------------------------------------- */
@@ -718,15 +821,38 @@ export function createXrSocial({
   }
 
   function pintarBotao(ctx, z) {
-    const foco = caixa(ctx, z, z.id === 'comecar');
-    if (z.id === 'comecar') {
+    const cheio = z.peso === 'principal', foco = caixa(ctx, z, cheio);
+    if (cheio) {
       cartao(ctx, z.x0, z.y0 + 3, z.x1 - z.x0, z.y1 - z.y0 - 6,
         { fundo: foco ? COR.principalFoco : COR.principal, borda: foco ? '#ffffff' : null });
     }
     ctx.font = `bold 38px ${FONTE}`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = z.id === 'comecar' ? COR.noPrincipal : z.id === 'sair' ? COR.perigo : COR.texto;
+    ctx.fillStyle = cheio ? COR.noPrincipal : z.id === 'sair' ? COR.perigo : COR.texto;
     ctx.fillText(z.txt, (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0 - 20);
+  }
+
+  function pintarTecla(ctx, z) {
+    const foco = !!sob && sob.id === z.id;
+    cartao(ctx, z.x0 + 4, z.y0 + 4, z.x1 - z.x0 - 8, z.y1 - z.y0 - 8,
+      { fundo: foco ? COR.aperta : COR.botao, borda: foco ? COR.titulo : COR.fio });
+    ctx.font = `bold ${z.id === 'apagar' ? 36 : 44}px ${FONTE}`;
+    ctx.textAlign = 'center'; ctx.fillStyle = foco ? '#ffffff' : COR.texto;
+    ctx.fillText(z.txt, (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2 + 2, z.x1 - z.x0 - 20);
+  }
+
+  /* o que já foi digitado, com o cursor: letras largas e separadas, para conferir */
+  function pintarCampo(ctx, z) {
+    cartao(ctx, z.x0, z.y0, z.x1 - z.x0, z.y1 - z.y0, { fundo: 'rgba(0,0,0,0.45)', borda: COR.titulo });
+    ctx.font = `bold 52px ${FONTE}`;
+    ctx.textAlign = 'center'; ctx.fillStyle = COR.destaque;
+    ctx.fillText([...codigo].join(' ') + (codigo.length < MAX_CODIGO ? ' _' : ''), (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2 + 2, z.x1 - z.x0 - 30);
+  }
+
+  function pintarNota(ctx, z) {
+    ctx.font = `${z.forte ? 'bold ' : ''}${z.forte ? 40 : 36}px ${FONTE}`; ctx.textAlign = 'center';
+    ctx.fillStyle = z.alerta ? COR.perigo : z.forte ? COR.texto : COR.fraco;
+    ctx.fillText(z.txt, CV_W / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0);
   }
 
   /* Uma passagem só sobre as zonas: o que está desenhado é EXATAMENTE o que
@@ -755,10 +881,9 @@ export function createXrSocial({
       else if (z.tipo === 'jogador') pintarLinhaJogador(ctx, z, aba === 'placar');
       else if (z.tipo === 'pagina') pintarPagina(ctx, z);
       else if (z.tipo === 'botao') pintarBotao(ctx, z);
-      else if (z.tipo === 'nota') {
-        ctx.font = `36px ${FONTE}`; ctx.textAlign = 'center'; ctx.fillStyle = COR.fraco;
-        ctx.fillText(z.txt, CV_W / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0);
-      }
+      else if (z.tipo === 'nota') pintarNota(ctx, z);
+      else if (z.tipo === 'tecla') pintarTecla(ctx, z);
+      else if (z.tipo === 'campo') pintarCampo(ctx, z);
     }
     return true;
   }
@@ -782,6 +907,7 @@ export function createXrSocial({
         aba, pagina, vivos, fase, anfitriao: souAnfitriao(),
         jogadores: jogadores.length, mensagens: log.length,
         bloqueado: bloqueado(),
+        digitando: digitando(), codigo, pedido, espera: falta(),
       };
     },
   };

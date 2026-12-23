@@ -131,7 +131,7 @@
    ================================================================ */
 import { CHAVE, MODOS } from './xrturn.js';
 import { createXrSocial, COR, FONTE, cartao, moldura } from './xrsocial.js';
-import { createXrMenu } from './xrmenu.js';
+import { createXrMenu, ID_SOLO, ID_SAIR_VR } from './xrmenu.js';
 
 /* Distância e tamanho: ver o cabeçalho (Meta MR design guidelines + Oculus BP).
    ALT sai de LARG pelo aspecto do canvas — esticar textura é borrão de graça. */
@@ -327,8 +327,13 @@ export function createXrUi({
      Criar aqui é seguro porque o módulo social não cria `Object3D` nenhum e
      não gasta `Math.random` — há teste cravando as duas coisas. */
   let soc = null;
+  /* JOGAR SOLO a partir da sala é a MESMA linha do menu: só existe quando ela existe */
+  const soloDaSala = {
+    pode: () => modo === 'menu' && !!men && men.linhas().some(l => l.id === ID_SOLO),
+    ir() { if (!men.acionar(ID_SOLO)) return false; fechar(); return true; },
+  };
   function conectarSocial(cfg) {
-    if (!soc) soc = createXrSocial({ faixa: TITULO_PX, ...(cfg || {}) });
+    if (!soc) soc = createXrSocial({ faixa: TITULO_PX, solo: soloDaSala, ...(cfg || {}) });
     else if (cfg) soc.conectar(cfg);
     pintado = '';
     return soc;
@@ -411,9 +416,9 @@ export function createXrUi({
        tinha como pedir mais velocidade. Opção sem caminho até ela é o mesmo
        que não existir. */
     if (andar) {
-      const perfil = (andar.plano && andar.plano.perfil) || 'conforto';
+      const perfil = (andar.plano && andar.plano.perfil) || '';
       const rot = (rotulosAndar && rotulosAndar[perfil]) || perfil.toUpperCase();
-      l.push({ id: 'andarPerfil', tipo: 'escolha', txt: 'VELOCIDADE', val: rot });
+      l.push({ id: 'andarPerfil', tipo: 'escolha', txt: 'VELOCIDADE DE ANDAR', val: rot });
     }
     l.push({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
     l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'SOM E IMAGEM' });
@@ -453,6 +458,9 @@ export function createXrUi({
       { id: 'retomar', tipo: 'botao', peso: 'principal', txt: 'RETOMAR' },
       ...opcoes(),
       { id: 'sair', tipo: 'botao', txt: 'SAIR DA PARTIDA' },
+      /* tirar o aparelho não pode exigir largar a partida: o jogo fica pausado na
+         página. A ação é a do menu principal. */
+      ...(men ? [{ id: ID_SAIR_VR, tipo: 'botao', txt: 'SAIR DO VR' }] : []),
     ];
   }
 
@@ -812,6 +820,7 @@ export function createXrUi({
     if (l.id === 'andarPerfil') { if (andar && andar.proximo) andar.proximo(); return true; }
     if (l.id === 'retomar') { fechar(); return true; }
     if (l.id === 'sair') { fechar(); return chamar('sair'); }
+    if (l.id === ID_SAIR_VR) return !!(men && men.acionar(ID_SAIR_VR));   // sem fechar: fechar retomaria o jogo
     if (l.id === 'reaparecer') { fechar(); return chamar('reaparecer'); }
     if (l.id === 'recentrar') return chamar('recentrar');
     if (l.id === 'dicas') { if (acoes.dicas.falta()) acoes.dicas.pular(); else acoes.dicas.rever(); return true; }
