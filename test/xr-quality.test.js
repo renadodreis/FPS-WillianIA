@@ -549,11 +549,21 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
         for (const [nome, x, z] of [['spawn', 0, 4], ['canhao', -90, 380], ['cidade', -340, 109]]) {
           MP.setTimeScale(1); G.player.pos.set(x, G.groundAt(x, z, 999) + 1, z); G.player.vel.set(0, 0, 0); await quadros(90);
           MP.setTimeScale(0); await quadros(60);
-          const com = await ciclos();
-          G.XR.qualidade.restaurar(); await quadros(20);
-          const sem = await ciclos();
-          G.XR.qualidade.aplicar(); await quadros(20);
-          sai[nome] = { com, sem, altura: R.xr.getCamera().cameras[0].viewport.w };
+          const par = async () => {
+            const com = await ciclos();
+            G.XR.qualidade.restaurar(); await quadros(20);
+            const sem = await ciclos();
+            G.XR.qualidade.aplicar(); await quadros(20);
+            return { com, sem };
+          };
+          /* O corte é medido peça por peça, a cena para a qual ele existe; com os
+             lotes (js/lotecena.js) quase toda peça miúda já saiu junta, e o que se
+             cobra do jogo inteiro é que o preset nunca aumente a conta. */
+          const jogo = await par();
+          G.LoteCena.debugLote(false); G.Grass.debugTapete(false); await quadros(20);
+          const { com, sem } = await par();
+          G.LoteCena.debugLote(true); G.Grass.debugTapete(true); await quadros(20);
+          sai[nome] = { com, sem, jogo, altura: R.xr.getCamera().cameras[0].viewport.w };
         }
       } finally {
         [tela.width, tela.height] = tam; MP.setTimeScale(1); G.player.pos.copy(voltar); G.player.vel.set(0, 0, 0); falar();
@@ -561,10 +571,11 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
       return sai;
     });
     t.diagnostic(JSON.stringify(r));
-    for (const [nome, { com, sem, altura }] of Object.entries(r)) {
+    for (const [nome, { com, sem, jogo, altura }] of Object.entries(r)) {
       assert.equal(altura, 1584, 'o olho não ficou do tamanho do Quest');
       assert.equal(new Set(com).size, 1, `${nome}: o mundo não estava parado (${com})`);
       assert.equal(new Set(sem).size, 1, `${nome}: o mundo não estava parado (${sem})`);
+      assert.ok(jogo.com[0] < jogo.sem[0] && jogo.sem[0] < sem[0] * 0.6, `${nome}: com os lotes, ${jogo.com[0]} com o preset, ${jogo.sem[0]} sem; peça por peça ${sem[0]}`);
       assert.ok(com[0] <= sem[0] * 0.95, `${nome}: o preset não baixou o custo: ${com[0]} comandos por quadro contra ${sem[0]} sem ele`);
     }
   });

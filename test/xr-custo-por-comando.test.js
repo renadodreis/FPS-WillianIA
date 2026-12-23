@@ -35,11 +35,15 @@ describe('Custo por comando em VR', () => {
       const G = window.__game, x = -90, z = 380;   // o canhão: o pior lugar medido no Quest
       G.player.invulnUntil = Infinity; G.player.pos.set(x, G.groundAt(x, z, 999) + 1, z); G.player.vel.set(0, 0, 0);
     });
+    /* Peça por peça, sem os lotes: é o que a ordem e o corte enxergam. Com os
+       lotes do cenário (js/lotecena.js) as peças miúdas já saem juntas e não
+       sobra o que contar aqui. */
+    await h.play(() => { window.__game.LoteCena.debugLote(false); window.__game.Grass.debugTapete(false); });
     await new Promise(r => setTimeout(r, 2500));
   }, { timeout: 180000 });
   after(async () => { if (h) await h.close(); });
 
-  test('ao menos um quarto a menos de trocas de programa, com a mesma imagem', { timeout: 120000 }, async t => {
+  test('ao menos 15 % a menos de trocas de programa, com a mesma imagem', { timeout: 120000 }, async t => {
     const r = await h.play(async () => {
       const R = window.__MP.renderer, C = window.__camadas, gl = window.__gl;
       const { criarOrdemDeDesenho, daFrentePraTras: antiga } = await import('/js/xr/xrquality.js');
@@ -55,7 +59,9 @@ describe('Custo por comando em VR', () => {
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.comandos > 300 && r.claro > 20, `cenário: ${r.comandos} comandos, brilho ${r.claro}`);
-    assert.ok(r.doProduto < r.comAntiga * 0.75, `trocas de programa: ${r.doProduto.toFixed(0)} contra ${r.comAntiga.toFixed(0)} só por distância`);
+    /* Era um quarto (102 contra 162) com o boneco em 7 a 9 malhas; desde que ele é uma
+       só (js/meshutils.js), sobra menos o que agrupar: 117 contra 146. */
+    assert.ok(r.doProduto < r.comAntiga * 0.85, `trocas de programa: ${r.doProduto.toFixed(0)} contra ${r.comAntiga.toFixed(0)} só por distância`);
     assert.ok(Math.max(...r.dif) <= 0.05, `a ordem mudou a imagem: ${r.dif} % dos pixels`);
   });
 

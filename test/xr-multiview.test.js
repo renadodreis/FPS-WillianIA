@@ -35,7 +35,7 @@ describe('Multiview: sem a extensão, ou sem a chave', () => {
   });
 
   test('sem a chave o three servido é o original; com ela, outro endereço, imutável', async () => {
-    const pega = async u => { const r = await fetch(`http://127.0.0.1:27811${u}`); return { r, t: await r.text() }; };
+    const pega = async u => { const r = await fetch(`http://127.0.0.1:${h.port}${u}`); return { r, t: await r.text() }; };
     const url = t => t.match(/"three": "([^"]+)"/)[1];
     const [sem, com] = [url((await pega('/')).t), url((await pega('/?multiview=1')).t)];
     assert.strictEqual(sem, '/vendor/three@0.184.0/build/three.module.js');
@@ -43,7 +43,7 @@ describe('Multiview: sem a extensão, ou sem a chave', () => {
     assert.strictEqual((await pega(sem)).t, fs.readFileSync(THREE, 'utf8'));
     const { r } = await pega(com);
     assert.match(r.headers.get('cache-control'), /immutable/);
-    const velho = await fetch(`http://127.0.0.1:27811${com.replace(/mv\.\w+/, 'mv.0000000000')}`);
+    const velho = await fetch(`http://127.0.0.1:${h.port}${com.replace(/mv\.\w+/, 'mv.0000000000')}`);
     assert.strictEqual(velho.status, 404);
     assert.match(velho.headers.get('cache-control'), /no-store/);
   });

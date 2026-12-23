@@ -60,7 +60,7 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
         out.push([assinatura(), r.info.programs.length, window.__BR_debug.S.phase]);
       })();
     });
-    dono = io(`http://localhost:${PORT}`, { transports: ['websocket'] });
+    dono = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(res => dono.once('init', res));
     dono.emit('hello', { nick: 'Dono' });
     await sleep(300);
