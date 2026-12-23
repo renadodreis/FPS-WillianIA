@@ -7,7 +7,7 @@
    DUAS formas (`texture` lado a lado e `texture-array`), e no fim do quadro copia
    os olhos para o canvas: a foto da página é o que o headset veria.
 
-   O contexto diz `antialias: false` porque a extensão do PC (rascunho do Khronos)
+   O contexto diz `antialias: false` porque a extensão do PC (a do Khronos)
    não tem a versão multiamostrada; os dois caminhos ficam sem serrilhado
    tratado, e comparar pixel vira justo.
 
@@ -15,8 +15,6 @@
    desenho dos olhos: no Quest isso encerra o passe e perde a profundidade.
    ================================================================ */
 'use strict';
-
-const CHROME_MULTIVIEW = ['--enable-webgl-draft-extensions'];
 
 const CAMADAS = `(() => {
   const Base = globalThis.XRWebGLBinding, C = globalThis.__camadas = { tipo: null, envios: [], desenhos: 0, limpa() { C.envios.length = 0; C.desenhos = 0; } };
@@ -87,10 +85,20 @@ const CAMADAS = `(() => {
   /* O MESMO INSTANTE desenhado de dois jeitos: pelo alvo dos dois olhos e pelos
      dois passes do próprio three (a régua), sem passar um quadro no meio. Devolve
      a diferença por olho e os comandos de cada um. */
+  const lePixels = (x, W, h) => { const G = C.camada.gl, b = new Uint8Array(W * h * 4); G.readPixels(x, 0, W, h, G.RGBA, G.UNSIGNED_BYTE, b); return b; };
+  // desenha a cena AGORA no alvo da sessão e devolve os pixels de cada olho
+  C.olhos = () => {
+    const MP = globalThis.__MP, R = MP.renderer, k = C.camada, alvo = R.getRenderTarget();
+    R.setRenderTarget(alvo); R.render(MP.scene || globalThis.__game.scene, MP.camera);
+    const r = k.le.map((f, i) => { lig.call(k.gl, k.gl.READ_FRAMEBUFFER, f); return lePixels(k.array ? 0 : i * k.w, k.w, k.h); });
+    lig.call(k.gl, k.gl.READ_FRAMEBUFFER, null); R.resetState(); R.setRenderTarget(alvo);
+    return r;
+  };
+  C.diferenca = (p, q, corte = 8) => { let n = 0; for (let a = 0; a < p.length; a += 4) if (Math.max(Math.abs(p[a] - q[a]), Math.abs(p[a + 1] - q[a + 1]), Math.abs(p[a + 2] - q[a + 2])) > corte) n++; return 400 * n / p.length; };
   C.comparar = ({ guarda = false } = {}) => {
     const MP = globalThis.__MP, R = MP.renderer, T = MP.THREE, G = R.getContext(), k = C.camada, { w, h } = k;
     const cena = MP.scene || globalThis.__game.scene, alvo = R.getRenderTarget(), cams = R.xr.getCamera().cameras;
-    const le = (x, W) => { const b = new Uint8Array(W * h * 4); G.readPixels(x, 0, W, h, G.RGBA, G.UNSIGNED_BYTE, b); return b; };
+    const le = (x, W) => lePixels(x, W, h);
     R.render(cena, MP.camera); const comandos = R.info.render.calls;
     const mv = k.le.map((f, i) => { lig.call(G, G.READ_FRAMEBUFFER, f); return le(k.array ? 0 : i * w, w); });
     const lado = C.lado || (C.lado = new T.WebGLRenderTarget(w * 2, h, { colorSpace: T.SRGBColorSpace, internalFormat: 'RGBA8' }));
@@ -143,4 +151,4 @@ const CAMADAS = `(() => {
   };
 })();`;
 
-module.exports = { CAMADAS, CHROME_MULTIVIEW };
+module.exports = { CAMADAS };

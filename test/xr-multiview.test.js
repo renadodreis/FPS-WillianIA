@@ -1,0 +1,90 @@
+/* MULTIVIEW (js/xr/multiview.js): um comando desenha os dois olhos, atrás de
+   `?multiview=1`. A régua é o próprio three: o MESMO instante desenhado pelos dois
+   passes dele, comparado pixel a pixel com o que saiu do comando único. */
+'use strict';
+const { test, describe, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { bootGame } = require('./helpers/harness');
+const { bootEmVR } = require('./helpers/iwer');
+const { CAMADAS } = require('./helpers/camadas');
+
+const THREE = path.join(__dirname, '..', 'node_modules', 'three-cliente', 'build', 'three.module.js');
+const SEM_EXTENSAO = `(() => { const P = WebGL2RenderingContext.prototype, o = P.getExtension; P.getExtension = function (n) { return /multiview/.test(n) ? null : o.call(this, n); }; })();`;
+const LUGARES = { inicio: [0, 4], cidade: [-340, 109], castelo: [-153, -257], canhao: [-90, 380] };
+
+describe('Multiview: o remendo', () => {
+  test('casa com o three instalado, e se recusa inteiro se uma âncora sumir', async () => {
+    const { remendarThree } = await import('../js/xr/multiview.js');
+    const fonte = fs.readFileSync(THREE, 'utf8');
+    assert.ok(remendarThree(fonte).length > fonte.length);
+    assert.throws(() => remendarThree(fonte.replace('if ( camera.isArrayCamera ) {', 'if ( camera.isArrayCamera2 ) {')), /âncora/);
+    assert.throws(() => remendarThree(remendarThree(fonte)), /âncora/, 'aplicado duas vezes tem de recusar');
+  });
+});
+
+describe('Multiview: sem a extensão, ou sem a chave', () => {
+  let h;
+  before(async () => { h = await bootEmVR(bootGame, { port: 27811, query: '?multiview=1', initScripts: [CAMADAS, SEM_EXTENSAO] }); }, { timeout: 180000 });
+  after(async () => { if (h) await h.close(); });
+
+  test('navegador sem OVR_multiview2 segue em dois passes, sem erro', async () => {
+    const r = await h.play(() => { const R = window.__MP.renderer; return { olhos: R.xr.doisOlhos, tipo: window.__camadas.tipo, erro: R.getContext().getError(), calls: R.info.render.calls }; });
+    assert.deepStrictEqual({ ...r, calls: r.calls > 100 }, { olhos: false, tipo: 'texture', erro: 0, calls: true });
+  });
+
+  test('sem a chave o three servido é o original; com ela, outro endereço, imutável', async () => {
+    const pega = async u => { const r = await fetch(`http://127.0.0.1:27811${u}`); return { r, t: await r.text() }; };
+    const url = t => t.match(/"three": "([^"]+)"/)[1];
+    const [sem, com] = [url((await pega('/')).t), url((await pega('/?multiview=1')).t)];
+    assert.strictEqual(sem, '/vendor/three@0.184.0/build/three.module.js');
+    assert.match(com, /^\/vendor\/three@0\.184\.0-mv\.[0-9a-f]{10}\/build\/three\.module\.js$/);
+    assert.strictEqual((await pega(sem)).t, fs.readFileSync(THREE, 'utf8'));
+    const { r } = await pega(com);
+    assert.match(r.headers.get('cache-control'), /immutable/);
+    const velho = await fetch(`http://127.0.0.1:27811${com.replace(/mv\.\w+/, 'mv.0000000000')}`);
+    assert.strictEqual(velho.status, 404);
+    assert.match(velho.headers.get('cache-control'), /no-store/);
+  });
+});
+
+describe('Multiview: a cena real, nos dois olhos', () => {
+  let h;
+  before(async () => {
+    h = await bootEmVR(bootGame, { port: 27812, query: '?multiview=1', initScripts: [CAMADAS] });
+    if (!await h.play(() => window.__MP.renderer.xr.doisOlhos)) throw new Error('o Chrome daqui não tem OVR_multiview2');
+  }, { timeout: 180000 });
+  after(async () => { if (h) await h.close(); });
+
+  for (const [nome, lugar] of Object.entries(LUGARES)) {
+    test(`${nome}: metade dos comandos, mesma imagem, nenhum envio no meio do passe`, { timeout: 60000 }, async t => {
+      const r = await h.play(async ([x, z]) => {
+        const G = window.__game, C = window.__camadas;
+        G.player.invulnUntil = Infinity; G.player.pos.set(x, G.groundAt(x, z, 999) + 1, z); G.player.vel.set(0, 0, 0);
+        await new Promise(ok => setTimeout(ok, 2000));
+        C.limpa(); await new Promise(ok => setTimeout(ok, 500));
+        const envios = C.envios.length, desenhos = C.desenhos;
+        return { envios, desenhos, ...C.comparar() };
+      }, lugar);
+      t.diagnostic(JSON.stringify(r));
+      assert.ok(r.desenhos > 100 && r.olhos.every(o => o.claro > 20), 'cenário vazio');
+      assert.ok(r.entreOlhos > 5, `os dois olhos saíram iguais (${r.entreOlhos} %): não há estéreo`);
+      assert.strictEqual(r.comandos * 2, r.comandosTres);
+      assert.strictEqual(r.envios, 0, 'textura enviada ou alvo trocado no meio do passe: no Quest isso perde a profundidade');
+      assert.strictEqual(r.erro, 0);
+      for (const [i, o] of r.olhos.entries()) assert.ok(o.fora <= 0.1 && o.media <= 0.1, `olho ${i}: ${o.fora} % dos pixels, média ${o.media}`);
+    });
+  }
+
+  test('sair e entrar de novo: monitor no caminho do three, sessão nova outra vez em par', { timeout: 60000 }, async () => {
+    const r = await h.play(async () => {
+      const G = window.__game, R = window.__MP.renderer, ms = n => new Promise(ok => setTimeout(ok, n));
+      await G.XR.exit(); await ms(700);
+      const fora = { olhos: R.xr.doisOlhos, erro: R.getContext().getError() };
+      await G.XR.enter(); await ms(1500);
+      return { fora, dentro: { olhos: R.xr.doisOlhos, erro: R.getContext().getError(), iguais: window.__camadas.comparar().olhos.every(o => o.fora <= 0.1) } };
+    });
+    assert.deepStrictEqual(r, { fora: { olhos: false, erro: 0 }, dentro: { olhos: true, erro: 0, iguais: true } });
+  });
+});
