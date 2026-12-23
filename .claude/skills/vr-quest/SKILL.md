@@ -450,13 +450,32 @@ tempo é do aparelho.
   não chegam na câmera. Arrastar a vista de quem está com o aparelho na cara é
   enjoo, não game feel.
 
-### Multiview não existe aqui
+### Multiview existe aqui, atrás de `?multiview=1`
 
-No three r0.185 o multiview só vive no stack do `WebGPURenderer`
-(`src/renderers/common/XRManager.js`). O `WebXRManager.js` do `WebGLRenderer` —
-que é o que este jogo usa — tem **zero** ocorrência. Usar exigiria migrar de
-renderer e quebraria CSM, EffectComposer, o addon Sky e a injeção de shader da
-grama. Decidido: não usar. Cortar draw calls paga melhor e ajuda os dois olhos.
+O `WebGLRenderer` do three não tem multiview (só o stack do `WebGPURenderer`), e
+esta skill concluía daí que usar exigia trocar de renderizador. Não exige:
+`js/xr/multiview.js` remenda o texto do `three.module.js` na hora de servir. Um
+comando desenha os dois olhos; desligado por padrão.
+
+- **O Quest 3 tem a extensão** (medido 2026-12-23, OculusBrowser 158):
+  `OVR_multiview2` e `OCULUS_multiview`, com
+  `framebufferTextureMultisampleMultiviewOVR`, 4 amostras.
+- **O espaço de câmera é UM, o do olho esquerdo**; a diferença entre os olhos vai
+  na projeção (`P(olho)·V(olho)·V(esq)⁻¹`). Shader próprio que usa
+  `projectionMatrix`/`cameraPosition` do prefixo do three funciona sem mudança.
+  `RawShaderMaterial` NÃO funciona (não recebe o prefixo), e transmissão usa a
+  imagem de um olho só. O jogo não tem nenhum dos dois.
+- **Nada de textura nem troca de alvo no meio do passe**: no aparelho encerra o
+  passe e perde a profundidade (é a cintilação da three.js #32151). O remendo sobe
+  osso e textura nova antes; o resto espera o fim do quadro. O teste conta isso.
+- **Trocou a versão do three? Rode `test/xr-multiview.test.js`**: âncora que não
+  casa faz o servidor entregar o three original e gritar `[MULTIVIEW]` no log.
+- **Testar camada de projeção no PC:** `test/helpers/camadas.js` põe uma
+  `XRProjectionLayer` sobre o IWER. `__camadas.comparar()` desenha o MESMO instante
+  pelo multiview e pelos dois passes do three.
+
+`renderer.info.render.calls` NÃO inclui a sombra: o three zera o contador depois
+do passe dela.
 
 ## Controles Touch (js/xr/xrinput.js)
 
@@ -700,7 +719,7 @@ textura nos esqueletos.
 aparelho mede (`adb logcat -s VrApi`). Contagem é proxy — um proxy que agora
 passa, o que autoriza medir tempo, não substitui a medida.
 
-E a ressalva que impede o otimismo: **o three não usa multiview aqui**, então o
+E a ressalva que impede o otimismo: **sem `?multiview=1` o three desenha cada olho à parte**, então o
 segundo olho custa de verdade. Um teto "por olho" só é honesto porque é a régua
 de comparação com o gênero — o que a GPU paga é o dobro, e é por isso que o
 critério real é o tempo de frame, não a contagem. Contagem é proxy.
