@@ -429,6 +429,13 @@ async function runQuest(cfg) {
   // que é o que o WebXR exige da Fase 1 em diante. Vem ANTES do intent, senão
   // o navegador abre a URL antes de existir rota pra ela.
   adb(['reverse', `tcp:${cfg.port}`, `tcp:${cfg.port}`]);
+  /* ACORDADO ANTES do intent: fora da cabeça o aparelho dorme, o navegador não
+     termina de subir e o socket de depuração nunca nasce (2026-12-23: 30 s de
+     espera e "nenhum socket devtools"; acordado, 2 s). */
+  if (cfg.immersive) {
+    try { adb(['shell', 'am', 'broadcast', '-a', 'com.oculus.vrpowermanager.prox_close'], { quiet: true }); } catch { /* sem automação: segue */ }
+    await new Promise(r => setTimeout(r, 3000));
+  }
   /* O intent serve só pra ACORDAR o navegador. A URL vai sem query de
      propósito: `adb shell` entrega a linha ao shell do aparelho, que come `?`
      e `&` — quem navega de verdade é o CDP, logo abaixo, sem shell no meio. */
