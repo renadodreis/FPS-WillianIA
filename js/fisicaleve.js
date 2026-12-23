@@ -1,0 +1,64 @@
+/* ================================================================
+   A FÍSICA SÓ ANDA NO QUE ANDA.
+
+   O mundo tem ~1 370 corpos e só os veículos se movem: o resto é parede,
+   tronco e pedra. O cannon-es percorre os 1 370 umas oito vezes por passo
+   (gravidade, solver, integração, sono, interpolação) para não fazer nada em
+   cada um, e zera uma matriz de colisão de N²/2 posições: 940 mil escritas por
+   passo, até três passos por quadro. Medido no Quest 3: 1,5 ms por quadro com
+   os veículos parados.
+
+   Três trocas, todas com a mesma resposta (test/fisica-leve.test.js compara
+   número a número com o cannon-es de fábrica):
+
+     - durante o `step`, `world.bodies` é a lista dos que podem se mexer.
+       Colisão e raio não passam por ela: usam a lista do broadphase;
+     - a matriz de colisão vira o dicionário do próprio cannon-es
+       (`ObjectCollisionMatrix`), que só guarda par que encostou;
+     - o broadphase só reordena quando alguma caixa saiu do lugar.
+   ================================================================ */
+import * as CANNON from 'cannon-es';
+
+const EIXO = ['x', 'y', 'z'];
+
+export function ordenarSoSeMudou(broadphase) {
+  const ordenar = broadphase.sortList;
+  let lista = null, n = -1, eixo = -1, ultimo = null;
+  broadphase.sortList = function sortList() {
+    const L = this.axisList, N = L.length, k = EIXO[this.axisIndex];
+    let fora = L !== lista || N !== n || this.axisIndex !== eixo || L[N - 1] !== ultimo;
+    for (let i = 0; i !== N; i++) {
+      const b = L[i];
+      if (b.aabbNeedsUpdate) b.updateAABB();
+      else if (b.type === CANNON.Body.STATIC) continue;
+      if (fora) continue;
+      const v = b.aabb.lowerBound[k];
+      if ((i > 0 && L[i - 1].aabb.lowerBound[k] > v)
+        || (i < N - 1 && !(v <= L[i + 1].aabb.lowerBound[k]))) fora = true;
+    }
+    if (fora) ordenar.call(this);
+    lista = L; n = N; eixo = this.axisIndex; ultimo = L[N - 1];
+  };
+  return broadphase;
+}
+
+export function aliviarMundo(world) {
+  const parado = b => b.type === CANNON.Body.STATIC;
+  const moveis = world.bodies.filter(b => !parado(b));
+  world.addEventListener('addBody', e => { if (!parado(e.body)) moveis.push(e.body); });
+  world.addEventListener('removeBody', e => {
+    const i = moveis.indexOf(e.body);
+    if (i !== -1) moveis.splice(i, 1);
+  });
+  world.collisionMatrix = new CANNON.ObjectCollisionMatrix();
+  world.collisionMatrixPrevious = new CANNON.ObjectCollisionMatrix();
+
+  const passo = world.step;
+  world.step = function step(...a) {
+    const todos = this.bodies;
+    this.bodies = moveis;
+    try { return passo.apply(this, a); } finally { this.bodies = todos; }
+  };
+  world.moveis = moveis;   // QA
+  return world;
+}
