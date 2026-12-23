@@ -418,7 +418,13 @@ export function createXrInteract({
     ctx.fillStyle = 'rgba(8,12,18,0.72)';
     ctx.fillRect(0, 24, 512, 80);
     ctx.fillStyle = podeUsar ? '#9dffb8' : '#ffd7a0';
-    ctx.fillText(txt, 256, 64, 480);
+    /* O BOTÃO VEM NO RÓTULO. "ABRIR BAÚ" dizia o quê e não dizia como, e o Touch
+       não tem tecla impressa: o X (mão esquerda) abre sem abaixar nem esticar. */
+    if (podeUsar) {
+      ctx.beginPath(); ctx.arc(44, 64, 28, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#0b1420'; ctx.fillText('X', 44, 66);
+      ctx.fillStyle = '#9dffb8'; ctx.fillText(txt, 288, 64, 420);
+    } else ctx.fillText(txt, 256, 64, 480);
     if (textura) textura.needsUpdate = true;
   }
 
