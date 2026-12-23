@@ -13,6 +13,9 @@
    Cada vértice guarda a distância, em metros, até as arestas vivas do seu
    triângulo; interpolada, ela é exata em qualquer pixel. Uma malha, uma draw
    call, nenhuma leitura de textura.
+
+   `acabarPano` faz o mesmo pelas mangas e luvas do jogador, que ficam a um
+   palmo da arma: trama ripstop na manga, grão de couro na luva.
    ================================================================ */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
@@ -28,6 +31,13 @@ export const MATERIAIS = {
   polimero:  { cor: [0.205, 0.165, 0.105], metal: 0.0,  rug: 0.78, gasto: 0.12 },
   borracha:  { cor: [0.030, 0.031, 0.034], metal: 0.0,  rug: 0.88, gasto: 0.05 },
 };
+
+const RUIDO = `float hashArma( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float ruidoArma( vec3 p ) {
+	vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( mix( hashArma( i ), hashArma( i + vec3( 1, 0, 0 ) ), f.x ), mix( hashArma( i + vec3( 0, 1, 0 ) ), hashArma( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+		mix( mix( hashArma( i + vec3( 0, 0, 1 ) ), hashArma( i + vec3( 1, 0, 1 ) ), f.x ), mix( hashArma( i + vec3( 0, 1, 1 ) ), hashArma( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}`;
 
 /* As ILHAS da malha (peças soltas entre si) e as arestas vivas, por posição:
    vértice de face dura vem duplicado no arquivo, então o índice não serve. */
@@ -132,12 +142,7 @@ vAcab = aAcab; vQuina = aQuina; vSulco = aSulco; vPeca = position * uMetros;`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform vec3 uAco; varying vec3 vAcab, vQuina, vSulco, vPeca;
-float hashArma( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
-float ruidoArma( vec3 p ) {
-	vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );
-	return mix( mix( mix( hashArma( i ), hashArma( i + vec3( 1, 0, 0 ) ), f.x ), mix( hashArma( i + vec3( 0, 1, 0 ) ), hashArma( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
-		mix( mix( hashArma( i + vec3( 0, 0, 1 ) ), hashArma( i + vec3( 1, 0, 1 ) ), f.x ), mix( hashArma( i + vec3( 0, 1, 1 ) ), hashArma( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
-}`)
+${RUIDO}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
 float nArma = ruidoArma( vPeca * 260.0 );
 float dQuina = min( vQuina.x, min( vQuina.y, vQuina.z ) ), dSulco = min( vSulco.x, min( vSulco.y, vSulco.z ) );
@@ -154,4 +159,51 @@ diffuseColor.rgb = mix( diffuseColor.rgb, uAco, gasto );`)
     mesh.material = mat;
     return mesh;
   });
+}
+
+/* Pano e couro sobre a malha SKINADA do corpo. Só muda o shader do material que
+   ela já tem: mesmos vértices, mesmo mapa, mesma draw call. O desenho mora na
+   posição de REPOUSO, então dobra junto com o braço. `ehLuva(osso)` separa a
+   luva da manga pelo peso do vértice; `metros` = metros por unidade da malha. */
+export function acabarPano(mesh, { metros = 1, ehLuva = () => false } = {}) {
+  const geo = mesh.geometry, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+  if (!mesh.skeleton || !si || !sw || geo.attributes.aLuva) return mesh;
+  const daLuva = mesh.skeleton.bones.map(o => (ehLuva(o) ? 1 : 0));
+  const luva = new Float32Array(geo.attributes.position.count);
+  for (let i = 0; i < luva.length; i++)
+    for (let k = 0; k < 4; k++) luva[i] += daLuva[si.getComponent(i, k)] * sw.getComponent(i, k);
+  geo.setAttribute('aLuva', new THREE.BufferAttribute(luva, 1));
+  const mat = mesh.material;
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uMetros = { value: metros };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute float aLuva; uniform float uMetros; varying float vLuva; varying vec3 vPano, vPanoN;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vLuva = aLuva; vPano = position * uMetros; vPanoN = normal;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vLuva; varying vec3 vPano, vPanoN;
+${RUIDO}
+// fio que alarga até o pixel e some quando não cabe mais nele: nada cintila
+float fioPano( float x ) {
+	float w = fwidth( x ), d = abs( fract( x ) - 0.5 );
+	return ( 1.0 - smoothstep( 0.05, 0.05 + max( w, 0.06 ), d ) ) * ( 1.0 - smoothstep( 0.25, 0.6, w ) );
+}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+vec3 nPano = abs( vPanoN );
+vec2 qPano = nPano.x > nPano.y && nPano.x > nPano.z ? vPano.yz : ( nPano.y > nPano.z ? vPano.xz : vPano.xy );
+float luvaP = smoothstep( 0.45, 0.55, vLuva );
+float usoP = ruidoArma( vPano * 38.0 ), graoP = ruidoArma( vPano * 420.0 );
+graoP = mix( graoP, 0.5, smoothstep( 0.4, 1.0, length( fwidth( vPano ) ) * 420.0 ) );
+float tramaP = max( fioPano( qPano.x * 180.0 ), fioPano( qPano.y * 180.0 ) );
+diffuseColor.rgb *= mix( ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP ),
+	( 0.50 + 0.22 * usoP ) * ( 0.72 + 0.56 * graoP ), luvaP );`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = mix( 0.94 - 0.10 * tramaP, 0.50 + 0.22 * graoP + 0.12 * usoP, luvaP );`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+metalnessFactor = 0.0;`);
+  };
+  mat.customProgramCacheKey = () => 'acabamentoPano';
+  return mesh;
 }

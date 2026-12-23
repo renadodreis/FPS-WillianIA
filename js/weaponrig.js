@@ -5,8 +5,28 @@
    validação do servidor não passam por este módulo.
    Coordenadas dos perfis: espaço local do gun.group, calibradas contra os
    GLBs reais (scripts/inspect-glb-spatial.js → output/weapon-spatial.json).
-   `fb` = coordenadas de FALLBACK pro modelo procedural (GLB falhou). */
+   `fb` = coordenadas de FALLBACK pro modelo procedural (GLB falhou).
+
+   A EMPUNHADURA (`empunha`) diz como cada mão fecha na arma DESENHADA:
+     gripR / supportHand (em `anchors`) = o CENTRO do punho fechado, que é a
+       definição do `gripSpace` do WebXR — nunca o osso do pulso;
+     inclina = graus do eixo do punho acima da horizontal (90 = vertical);
+     meia    = meia espessura do que a mão envolve (m);
+     trilho  = de onde a onde (z) a mão de apoio desliza no guarda-mão.
+   Até 2026-12 estes números eram os dos modelos PROCEDURAIS: no fuzil a mão
+   agarrava o ar 5 cm à frente do punho, e na AGULHA segurava o carregador. */
 import * as THREE from 'three';
+import { noSeed } from './meshutils.js';
+import { acabarArma, MATERIAIS } from './acabamento.js';
+
+/* Do CENTRO do punho fechado ao OSSO do pulso, em metros, no quadro do grip
+   (−Y = dedos, X = normal da palma). Medido na malha do helldiver em escala 1:
+   o cabo assenta a 9,2 cm do pulso, rente aos nós (10,7 cm), e a superfície da palma
+   fica a 3,1 cm do osso. */
+export const PULSO = { dedos: 0.092, palma: 0.031 };
+/* Mão de apoio por baixo do guarda-mão: dedos para a direita, para a frente e
+   um pouco para cima; a palma olha para cima, contra a arma. */
+const DEDOS_NO_GUARDA = [0.75, 0.25, -0.6];
 
 export function createWeaponRig(deps) {
   const { arsenal, camera } = deps;
@@ -23,65 +43,85 @@ export function createWeaponRig(deps) {
         { id: 'scope2x', label: 'Luneta 2x', type: 'scope', eye: [0, 0.19, 0.16], front: [0, 0.19, -0.4], eyeRelief: 0.24, fov: 36, reticle: 'overlay',
           mountY: 0.15, mountZ: 0.05 },
       ],
-      anchors: { muzzle: [0, 0.033, -0.47], gripR: [0.02, -0.1, 0.17], supportHand: [0, -0.078, -0.38], ejection: [0.045, 0.02, 0.03] },
-      mechanisms: { trigger: { pos: [0, -0.058, 0.095] }, boltHandle: { pos: [0.045, 0.05, 0.06] },
-        magazine: { size: [0.048, 0.16, 0.085], off: [0, -0.05, 0] }, shellPort: true } },
+      anchors: { muzzle: [-0.004, 0.047, -0.47], gripR: [-0.0045, -0.045, 0.203], supportHand: [-0.004, 0.047, -0.115], ejection: [0.03, 0.04, 0.06],
+        fb: { gripR: [0, -0.115, 0.17], supportHand: [0, 0.004, -0.38], muzzle: [0, 0.028, -0.94] } },
+      empunha: { r: { inclina: 64, meia: 0.012 }, l: { meia: 0.033, trilho: [-0.165, -0.085] } },
+      // gatilho e carregador são peças SOLTAS do próprio modelo (weaponmodels)
+      mechanisms: { trigger: { parte: 'gatilho' }, boltHandle: { pos: [0.028, 0.05, 0.12] },
+        mag: { pos: [-0.004, -0.06, 0.05] }, shellPort: true } },
     { idx: 1, sights: [
         // o GLB tem uma lâmina de alça alta (z≈0.09, topo 0.221): mira POR CIMA dela
         { id: 'bead', label: 'Lâmina de alça', type: 'iron', eye: [0, 0.226, 0.2], front: [0, 0.226, -0.49], eyeRelief: 0.3, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
-      anchors: { muzzle: [0, 0.045, -0.5], gripR: [0.02, -0.09, 0.22], supportHand: [0, -0.052, -0.38], ejection: [0.04, -0.01, 0.04] },
-      mechanisms: { trigger: { pos: [0, -0.05, 0.12] }, pumpSleeve: { size: [0.08, 0.07, 0.16], off: [0, 0.018, 0] },
-        loadShell: { pos: [0.045, -0.01, 0.04] }, shellPort: true } },
+      anchors: { muzzle: [0, 0.113, -0.49], gripR: [0, -0.035, 0.218], supportHand: [0, 0.006, -0.18], ejection: [0.045, 0.07, 0.05],
+        fb: { gripR: [0, -0.1, 0.21], supportHand: [0, -0.008, -0.38], muzzle: [0, 0.045, -0.73] } },
+      empunha: { r: { inclina: 84, meia: 0.017 }, l: { meia: 0.045, trilho: [-0.21, -0.12] } },
+      // a bomba é a peça azul do próprio modelo (weaponmodels, `partes`)
+      mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.045, 0.07, 0.05] }, shellPort: true } },
     { idx: 2, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.1, 0.18], front: [0, 0.1, -0.2], eyeRelief: 0.2, fov: 26, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.106, 0.222], front: [0, 0.106, -0.25], eyeRelief: 0.2, fov: 26, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
-      anchors: { muzzle: [0, 0.03, -0.6], gripR: [0.02, -0.095, 0.22], supportHand: [0, -0.062, -0.42], ejection: [0.045, 0.03, 0.1] },
-      mechanisms: { trigger: { pos: [0, -0.05, 0.12] }, boltHandle: { pos: [0.035, 0.05, 0.12] },
-        magazine: { size: [0.046, 0.12, 0.08], off: [0, -0.04, 0] }, shellPort: true } },
+      anchors: { muzzle: [0, 0.044, -0.74], gripR: [0, -0.085, 0.215], supportHand: [0, 0.004, -0.17], ejection: [0.036, 0.04, 0.19],
+        fb: { gripR: [0, -0.11, 0.2], supportHand: [0, 0, -0.42], muzzle: [0, 0.026, -1.12] } },
+      empunha: { r: { inclina: 62, meia: 0.019 }, l: { meia: 0.036, trilho: [-0.22, 0] } },
+      mechanisms: { trigger: { pos: [0, -0.012, 0.112] }, boltHandle: { pos: [0.036, 0.035, 0.19] },
+        // o modelo não tem carregador: este encaixa na barriga dele, à frente do guarda-mato
+        mag: { pos: [0, -0.05, 0.03] }, magazine: { size: [0.036, 0.085, 0.075], off: [0, 0, 0] }, shellPort: true } },
     { idx: 3, sights: [
-        // scope LATERAL real do GLB (materiais Scope/Glass em x≈+0.07): a câmera
+        // scope LATERAL real do GLB (materiais Scope/Glass em x≈−0.07): a câmera
         // olha POR ELE; o tubo fica deslocado — centralizar o tubo seria errado
-        { id: 'launcher', label: 'Visor do lançador', type: 'launcher', eye: [0.072, 0.075, 0.3], front: [0.072, 0.075, -0.4], eyeRelief: 0.34, fov: 55, reticle: 'launcher',
+        { id: 'launcher', label: 'Visor do lançador', type: 'launcher', eye: [-0.072, 0.075, 0.3], front: [-0.072, 0.075, -0.3], eyeRelief: 0.34, fov: 55, reticle: 'launcher',
           fb: { eye: [0.055, 0.096, 0.25], front: [0.055, 0.096, -0.4] } },
       ],
-      anchors: { muzzle: [-0.058, 0.06, -0.6], gripR: [0.02, -0.16, 0.14], supportHand: [0.02, -0.15, -0.15] },
-      mechanisms: { trigger: { pos: [-0.03, -0.1, 0.09] },
-        loadedRocket: { pos: [-0.058, 0.06, -0.5] } } },
+      /* `tubo` = eixo do lançador [x, y, da boca, à traseira]: a luneta fica 13 cm ao LADO dele e
+         26 cm atrás do punho, então com a arma no ombro ela encosta no rosto */
+      anchors: { tubo: [0.0575, 0.04, -0.35, 0.6], muzzle: [0.0575, 0.04, -0.35], gripR: [0.0575, -0.11, 0.037], supportHand: [0.0575, -0.075, -0.234],
+        fb: { tubo: [0, 0.02, -0.82, 0.5], gripR: [0, -0.1, 0.13], supportHand: [0, -0.09, -0.16], muzzle: [0, 0.02, -0.82] } },
+      empunha: { r: { inclina: 84, meia: 0.0145 }, l: { inclina: 90, meia: 0.0125 } },
+      mechanisms: { trigger: { pos: [0.0575, -0.056, -0.006] },
+        loadedRocket: { pos: [0.0575, 0.04, -0.27] } } },
     { idx: 4, sights: [
-        // corpo do alien sobe até y≈0.19 na traseira (scan): janela holo em 0.21
-        { id: 'holo', label: 'Mira holográfica', type: 'holo', eye: [0, 0.21, 0.15], front: [0, 0.21, -0.5], eyeRelief: 0.36, fov: 58, reticle: 'holo',
-          mountY: 0.17, mountZ: 0.15 },
+        // corpo do alien sobe até y≈0.152 na traseira (scan): janela holo em 0.185
+        { id: 'holo', label: 'Mira holográfica', type: 'holo', eye: [0, 0.185, 0.12], front: [0, 0.185, -0.3], eyeRelief: 0.36, fov: 58, reticle: 'holo',
+          mountY: 0.145, mountZ: 0.12 },
       ],
-      anchors: { muzzle: [0, 0.01, -0.44], gripR: [0.02, -0.095, 0.19], supportHand: [0, -0.075, -0.3] },
+      anchors: { muzzle: [0, 0.041, -0.31], gripR: [0, -0.03, 0.168], supportHand: [0, 0.034, -0.06],
+        fb: { gripR: [0, -0.1, 0.17], supportHand: [0, 0.01, -0.3], muzzle: [0, 0.01, -0.6] } },
+      empunha: { r: { inclina: 70, meia: 0.024 }, l: { meia: 0.04, trilho: [-0.075, -0.04] } },
       // célula de energia (sem estojo balístico!) + emissor que pulsa no tiro
-      mechanisms: { trigger: { pos: [0, -0.06, 0.14] },
-        energyCell: { size: [0.05, 0.1, 0.08], off: [0, -0.03, 0] },
-        emitter: { pos: [0, 0.01, -0.47] } } },
+      mechanisms: { trigger: { pos: [0, 0.03, 0.088] }, mag: { pos: [0, -0.115, 0.205] },
+        energyCell: { size: [0.034, 0.045, 0.05], off: [0, 0, 0] },
+        emitter: { pos: [0, 0.041, -0.29] } } },
     { idx: 5, melee: true, sights: [],
       // botão direito = pose de guarda (ex-adsV da faca), NUNCA scope/retículo
       guard: { pos: [0.16, -0.19, -0.4], roll: 0.1 },
-      anchors: { muzzle: [0, 0.02, -0.4], gripR: [0.015, -0.055, 0.03], supportHand: [-0.24, -0.16, 0.28] },
+      anchors: { muzzle: [0, 0.02, -0.4], gripR: [0, -0.004, 0.02], supportHand: [-0.24, -0.16, 0.28] },
+      // o cabo cruza a palma em diagonal, como se segura faca de ponta para a frente
+      empunha: { r: { inclina: 45, meia: 0.017 } },
       mechanisms: {} },
     { idx: 6, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [-0.015, 0.085, 0.22], front: [-0.015, 0.085, -0.3], eyeRelief: 0.22, fov: 30, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [-0.0165, 0.072, 0.17], front: [-0.0165, 0.072, -0.3], lente: 0.021, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
-      anchors: { muzzle: [0, 0.028, -0.55], gripR: [0.02, -0.095, 0.22], supportHand: [0, -0.062, -0.42], ejection: [0.045, 0.03, 0.08] },
+      anchors: { muzzle: [-0.0165, 0.025, -0.75], gripR: [-0.016, -0.062, 0.238], supportHand: [-0.0165, 0, -0.15], ejection: [0.01, 0.02, 0.05],
+        fb: { gripR: [0, -0.11, 0.2], supportHand: [0, 0, -0.42], muzzle: [0, 0.026, -1.12] } },
+      empunha: { r: { inclina: 78, meia: 0.008 }, l: { meia: 0.036, trilho: [-0.2, -0.07] } },
       // mag_4/bolt_6 são AUTORIDADE DO CLIP (AnimationMixer) — o rig só anima
       // o gatilho real (trigger_2), que nenhum clip toca
       mechanisms: { trigger: { node: /^trigger_2$/ }, shellPort: true } },
     { idx: 7, sights: [
         // alça traseira do GLB termina em y≈0.112 e tem um decal fino (Plane_0)
         // até y 0.1192: linha de mira em 0.122 passa limpa por cima
-        { id: 'bead', label: 'Mira aberta', type: 'iron', eye: [0, 0.122, 0.02], front: [0, 0.122, -0.43], eyeRelief: 0.32, fov: 62, reticle: 'none',
+        { id: 'bead', label: 'Mira aberta', type: 'iron', eye: [0, 0.122, 0.12], front: [0, 0.122, -0.33], eyeRelief: 0.32, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
-      anchors: { muzzle: [0, 0.03, -0.45], gripR: [0.02, -0.09, 0.22], supportHand: [0, -0.052, -0.34], ejection: [0.04, -0.01, 0.04] },
+      anchors: { muzzle: [0, 0.046, -0.35], gripR: [0, -0.06, 0.224], supportHand: [0, -0.033, -0.165], ejection: [0.03, 0.03, 0.15],
+        fb: { gripR: [0, -0.1, 0.21], supportHand: [0, -0.008, -0.38], muzzle: [0, 0.045, -0.73] } },
+      empunha: { r: { inclina: 76, meia: 0.019 }, l: { inclina: 86, meia: 0.017 } },
       // bomba REAL do GLB (Cube.010) religada na âncora pump pelo weaponmodels
-      mechanisms: { trigger: { pos: [0, -0.045, -0.1] }, loadShell: { pos: [0.04, -0.01, 0.04] }, shellPort: true } },
+      mechanisms: { trigger: { node: /^Cube003$/ }, loadShell: { pos: [0.035, 0.03, 0.15] }, shellPort: true } },
   ];
 
   const byGun = new Map(); // gun -> { profile, sightIdx, poseCache, reticles, built }
@@ -95,6 +135,33 @@ export function createWeaponRig(deps) {
   function sightCoords(gun, sight) {
     if (gun.modelStatus === 'fallback' && sight.fb) return sight.fb;
     return sight;
+  }
+
+  /* âncoras efetivas: as do modelo desenhado, ou as do procedural se o GLB falhou */
+  function ancoras(gun) {
+    const st = stateOf(gun);
+    const A = st ? st.profile.anchors : {};
+    return gun.modelStatus === 'fallback' && A.fb ? { ...A, ...A.fb } : A;
+  }
+
+  /* A pose da mão na arma, no espaço do `gun.group`: `q` é o quadro do grip
+     (−Z = do mindinho ao polegar, −Y = dedos, X = normal da palma) e `pulso` é
+     onde o OSSO tem de ficar para o CENTRO do punho cair em `centro`. */
+  function poeMao(gun, no, centro, e, lado) {
+    const q = new THREE.Quaternion();
+    if (e.inclina !== undefined) q.setFromAxisAngle(_xAxis, THREE.MathUtils.degToRad(e.inclina));
+    else {
+      const f = new THREE.Vector3().fromArray(DEDOS_NO_GUARDA).normalize();
+      const n = new THREE.Vector3(0, 1, 0).addScaledVector(f, -f.y).normalize();
+      f.negate();
+      q.setFromRotationMatrix(_m.makeBasis(n, f, new THREE.Vector3().crossVectors(n, f)));
+    }
+    const pulso = new THREE.Vector3(lado * (PULSO.palma + e.meia), PULSO.dedos, 0).applyQuaternion(q);
+    no.userData.empunha = { q, pulso, vertical: e.inclina !== undefined, trilho: e.trilho || null, centro: centro.clone() };
+    no.position.copy(centro).add(pulso);
+    // handL pode morar num grupo de mecanismo (bomba), que não tem rotação
+    if (no.parent && no.parent !== gun.group) no.position.sub(no.parent.position);
+    if (no.userData.base) no.userData.base.p.copy(no.position);
   }
 
   /* mapeia o eixo óptico (eye→front, up de referência) pro eixo da câmera:
@@ -217,6 +284,14 @@ export function createWeaponRig(deps) {
       v.position.set(ex, ey, mz - 0.001);
       g.add(h, v);
       st.reticles.push({ sight, mat });
+    } else if (sight.type === 'scope') { // luneta do próprio GLB: só a cruz, na ocular
+      const mat = reticleMat(0x0a0a0a), r = sight.lente || 0.026;
+      for (const [w, h] of [[r * 2, 0.0005], [0.0005, r * 2]]) {
+        const fio = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat));
+        fio.position.set(ex, ey, c.eye[2] - 0.006);
+        g.add(fio);
+      }
+      st.reticles.push({ sight, mat, grupo: g });
     } else if (sight.type === 'holo') {
       const mz = sight.mountZ ?? 0.1;
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.014, 0.07), MAT.steel);
@@ -261,13 +336,21 @@ export function createWeaponRig(deps) {
   }
 
   /* ---------- mecanismos visuais (bind pose salvo; delta por frame) ---------- */
+  /* ESTE GASTO É CONTRATO: aqui nascia o material dos blocos pretos que viraram
+     peça do modelo. Isto roda no boot, com o `Math.random` seedado, e o UUID
+     dele levava 4 números: sem eles, inimigos e alien nascem em outro lugar. */
+  THREE.MathUtils.generateUUID();
   const MECH_MAT = {
-    dark: new THREE.MeshStandardMaterial({ color: 0x22262c, metalness: 0.55, roughness: 0.42 }),
     brass: new THREE.MeshStandardMaterial({ color: 0xc9a04e, metalness: 0.85, roughness: 0.35 }),
     shell: new THREE.MeshStandardMaterial({ color: 0xb3474e, roughness: 0.5 }),
     rocket: new THREE.MeshStandardMaterial({ color: 0x3a3f3a, roughness: 0.5 }),
     rocketTip: new THREE.MeshStandardMaterial({ color: 0x2a1500, emissive: 0xff9a2e, emissiveIntensity: 1.2, roughness: 0.4 }),
   };
+  /* peça de mecanismo com o mesmo acabamento da arma (quina gasta, ruído de
+     superfície): uma malha, uma draw call, como a caixa lisa que ela substitui */
+  function peca(w, h, d, material) {
+    return acabarArma(new THREE.Mesh(new THREE.BoxGeometry(w, h, d)), { material: MATERIAIS[material] });
+  }
   function findNode(root, re) {
     let hit = null;
     root.traverse(o => { if (!hit && re.test(o.name)) hit = o; });
@@ -279,13 +362,14 @@ export function createWeaponRig(deps) {
     if (M.trigger) {
       let obj;
       if (M.trigger.node && gun.modelRoot) obj = findNode(gun.modelRoot, M.trigger.node);
+      if (M.trigger.parte && gun.pecas) obj = gun.pecas[M.trigger.parte];
       // fallback procedural SÓ quando o perfil dá uma posição: perfil node-only
       // (ex.: sniper idx6, node trigger_2 sem pos) num GLB em fallback não achava
       // o nó e fazia fromArray(undefined) → TypeError que derrubava o attach das
       // armas seguintes. Sem pos e sem nó = simplesmente sem gatilho animado.
       if (!obj && Array.isArray(M.trigger.pos)) {
         obj = new THREE.Group();
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.011), MECH_MAT.dark);
+        const blade = peca(0.006, 0.026, 0.009, 'aco');
         blade.position.y = -0.014; // pivô no topo: gatilho gira pra trás
         obj.add(blade);
         obj.position.fromArray(M.trigger.pos);
@@ -294,13 +378,13 @@ export function createWeaponRig(deps) {
       if (obj) reg.trigger = { obj, baseQ: obj.quaternion.clone() }; // update()/mechState já guardam m.trigger?
     }
     if (M.boltHandle && gun.parts.bolt && gun.parts.bolt.userData.authority !== 'clip') {
-      const obj = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.015, 0.042), MECH_MAT.dark);
+      const obj = peca(0.024, 0.012, 0.03, 'aco');
       obj.position.fromArray(M.boltHandle.pos);
       gun.group.add(obj);
       reg.bolt = { obj, baseZ: obj.position.z, anchor: gun.parts.bolt };
     }
     if (M.magazine && gun.parts.mag) { // réplica visível presa na âncora animada
-      const obj = new THREE.Mesh(new THREE.BoxGeometry(...M.magazine.size), MECH_MAT.dark);
+      const obj = peca(...M.magazine.size, 'aluminio');
       obj.position.fromArray(M.magazine.off || [0, 0, 0]);
       gun.parts.mag.add(obj);
       reg.mag = { obj };
@@ -311,12 +395,6 @@ export function createWeaponRig(deps) {
       obj.position.fromArray(M.energyCell.off || [0, 0, 0]);
       gun.parts.mag.add(obj);
       reg.cell = { obj };
-    }
-    if (M.pumpSleeve && gun.parts.pump) { // luva visível na âncora da bomba
-      const obj = new THREE.Mesh(new THREE.BoxGeometry(...M.pumpSleeve.size), MECH_MAT.dark);
-      obj.position.fromArray(M.pumpSleeve.off || [0, 0, 0]);
-      gun.parts.pump.add(obj);
-      reg.pump = { obj };
     }
     if (M.loadShell) { // cartucho que aparece na mão/porta durante a recarga
       const obj = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.05, 8), MECH_MAT.shell);
@@ -393,21 +471,27 @@ export function createWeaponRig(deps) {
     }
   }
 
-  function attachComplements(gun) {
+  function attachComplements(gun) { noSeed(() => montarComplementos(gun)); }
+  function montarComplementos(gun) {
     const st = stateOf(gun);
     if (!st || st.built) return;
     st.built = true;
-    // empunhadura: as âncoras das mãos (alvos do IK do fpbody) vêm do perfil.
-    // handL pode morar dentro de um grupo de mecanismo (bomba da escopeta) —
-    // converte pro espaço do pai assumindo grupos sem rotação (convenção atual)
-    const A = st.profile.anchors;
-    if (gun.parts.handR && A.gripR) gun.parts.handR.position.fromArray(A.gripR);
-    if (gun.parts.handL && A.supportHand) {
-      const hl = gun.parts.handL;
-      _v3.fromArray(A.supportHand);
-      if (hl.parent && hl.parent !== gun.group) _v3.sub(hl.parent.position);
-      hl.position.copy(_v3);
-      if (hl.userData.base) hl.userData.base.p.copy(_v3);
+    // empunhadura: as âncoras das mãos (alvos do IK do fpbody) vêm do perfil
+    const A = ancoras(gun), E = st.profile.empunha || {}, P = gun.parts;
+    if (P.handR && E.r) poeMao(gun, P.handR, _v3.fromArray(A.gripR), E.r, 1);
+    if (P.handL && E.l) poeMao(gun, P.handL, _v3.fromArray(A.supportHand), E.l, -1);
+    /* o nó do carregador vai para o POÇO do modelo desenhado: é dele que o
+       pente sai e é nele que a mão de recarga tem de chegar (MAGWELL_MAX). O
+       que o weaponmodels já pendurou ali fica parado no mundo. */
+    const poco = (st.profile.mechanisms || {}).mag;
+    if (poco && P.mag && gun.modelStatus !== 'fallback') {
+      const presos = P.mag.children.filter(o => o.userData.importedWeaponModel);
+      for (const o of presos) gun.group.attach(o);
+      P.mag.position.fromArray(poco.pos);
+      P.mag.rotation.set(0, 0, 0);
+      P.mag.userData.base = { y: poco.pos[1], rx: 0 };
+      P.mag.updateMatrixWorld(true);
+      for (const o of presos) P.mag.attach(o);
     }
     for (const s of st.profile.sights) {
       const mesh = buildSightAttachment(gun, s, st);
@@ -440,7 +524,10 @@ export function createWeaponRig(deps) {
     if (!st) return;
     const act = activeSight(gun);
     const k = sightRefK(gun, adsT);
-    for (const r of st.reticles) r.mat.opacity = r.sight === act ? k * 0.95 : 0;
+    for (const r of st.reticles) {
+      r.mat.opacity = r.sight === act ? k * 0.95 : 0;
+      if (r.grupo) r.grupo.visible = r.mat.opacity > 0;   // a cruz da luneta só existe mirando
+    }
     const mech = st.mech;
     if (!mech) return;
     const fireK = THREE.MathUtils.clamp(1 - (t - gun.lastShot) / 0.12, 0, 1);
@@ -524,7 +611,7 @@ export function createWeaponRig(deps) {
 
   return {
     adsPose, hipPose, activeSight, cycleSight, invalidatePose, sightRefK,
-    status, inspect, mechState, getAlignmentMetrics,
+    status, inspect, ancoras, mechState, getAlignmentMetrics,
     attachComplements, applySightVisibility, update, ejectShell,
     get shellsAlive() { return SHELLS.filter(s => s.live).length; }, // QA/pool
     shellMax: SHELL_MAX,

@@ -81,6 +81,8 @@ export const PRIORIDADE = {
   cartucho: 12,
   pegar: 10,
   coldre: 10,
+  apoio: 10,
+  troca: 10,
   vazio: 9,
   'ui-toque': 6,
   mira: 4,
@@ -184,6 +186,13 @@ export function planoDePulso(evento, ctx = {}) {
        o jogador precisa saber que ficou de mãos vazias sem tirar os olhos do
        inimigo. */
     case 'coldre': return [pulso(mao, 0.55, 55, 'coldre')];
+    /* A SEGUNDA MÃO FIRMOU A ARMA: um por mão, 0,3 / 20 ms (referência de
+       empunhadura §4.4). É como o jogador sabe, sem olhar, que as duas mãos
+       passaram a apontar. */
+    case 'apoio': return [pulso(mao, 0.30, 20, 'apoio')];
+    /* TROCOU DE ARMA: o mesmo peso de `pegar`, mais curto. A troca é por botão
+       e a mão não se mexe; sem o tique ela só existe para quem está olhando. */
+    case 'troca': return [pulso(mao, 0.40, 25, 'troca')];
     /* GATILHO SECO. Fraco e curtíssimo DE PROPÓSITO, e o número tem de ficar
        abaixo do pulso de tiro mais leve do arsenal: `tiro` sai em
        0,25 + peso·1,25, ou seja NUNCA abaixo de 0,25 (js/hitfeel-core.js

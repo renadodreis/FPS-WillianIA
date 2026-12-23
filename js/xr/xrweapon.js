@@ -52,12 +52,12 @@
       recusou ponto e circle-dot — "a arma já tem mira... quando mirar
       deveríamos ver por ELE". A mira é a do modelo.
 
-   DUAS MÃOS (Onward/Pavlov): quando a mão de apoio chega perto da âncora
-   `supportHand`, a direção do cano passa a ser a LINHA ENTRE AS MÃOS. A
-   transição é SUAVE de propósito: com controles, "a direção que cada mão
-   aponta" e "a linha entre as mãos" não coincidem como no mundo real, e o
-   engate seco faz a mira SALTAR — é a reclamação clássica do gênero. Engate e
-   solta têm histerese, como o "break distance" do Pavlov.
+   DUAS MÃOS: quando a mão de apoio chega perto da linha do cano, quem gira a
+   arma passa a ser a LINHA ENTRE AS MÃOS, 1:1 e sem filtro — pelo quanto ela
+   girou DESDE O ENGATE. Usar a linha em valor absoluto fazia a mira saltar no
+   engate (o guarda-mão fica acima do punho), e o amortecimento que escondia o
+   salto atrasava a mão. Engate e solta têm histerese, como o "break distance"
+   do Pavlov; só a SOLTA é suavizada, porque ali há uma diferença a devolver.
 
    NADA AQUI É CRIADO NO BOOT: o objeto da linha de mira nasce no primeiro
    frame DENTRO da sessão. Todo `Object3D` gasta 4 números do `Math.random`
@@ -85,6 +85,14 @@ export const PERP_MAX = 0.085;   // desvio lateral do olho até o eixo óptico
    quando a mão de apoio fica na fronteira. */
 export const APOIO_PEGA = 0.20;
 export const APOIO_SOLTA = 0.32;
+/* Distância mínima entre as mãos para a linha entre elas mandar na arma. Com
+   8 cm, 1 cm de tremor já são 7° de cano; uma mão amparando a outra no punho
+   não é apoio de guarda-mão. */
+export const VAO_MIN = 0.12;
+/* Quanto do coice sobra com as duas mãos na arma (referência §4.4, a mecânica
+   publicada do POPULATION: ONE). Só o que se VÊ: dano e espalhamento são do
+   game.js. */
+export const COICE_DUAS_MAOS = 0.65;
 
 /* A CULATRA NA CARA: a arma SOME, ela não é empurrada. Empurrar seria a
    correção intuitiva e é a errada — ela desgruda a arma da mão, que é
@@ -281,7 +289,7 @@ export const MAO_ALCANCE = 0.55;
 export const MIRA_CARENCIA_MS = 900;
 
 const SUAVIZA_ADS = 14;    // 1/s — sobe rápido, mas não pisca com tremor de mão
-const SUAVIZA_MAOS = 12;   // 1/s — transição de uma para duas mãos
+const SUAVIZA_MAOS = 12;   // 1/s — ao SOLTAR a mão de apoio, a volta ao controle
 
 const damp = (a, b, lambda, dt) => a + (b - a) * (1 - Math.exp(-lambda * Math.max(0, dt || 0)));
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -290,7 +298,7 @@ const suave = (v, a, b) => { const k = clamp01((v - a) / (b - a || 1)); return k
 export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* temporários: nada de alocar por frame dentro do loop de render */
   const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
-  const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3();
+  const _u = new THREE.Vector3(), _r = new THREE.Vector3();
   const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
   const _m = new THREE.Matrix4(), _mInv = new THREE.Matrix4();
   const _ocular = new THREE.Vector3(), _eixo = new THREE.Vector3();
@@ -321,9 +329,15 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   const _qVista = new THREE.Quaternion();
 
   let adsT = 0;
-  let mistura = 0;            // 0 = uma mão, 1 = duas mãos
+  /* DUAS MÃOS SEM SALTO. `_apoioRef` é a direção palma → mão de apoio no
+     instante do engate, no quadro da arma; dali em diante a arma gira
+     exatamente o que essa linha girar (1:1, sem filtro). O que sobra de desvio
+     quando a mão solta fica em `_residuo` e some em ~0,25 s. */
+  const _apoioRef = new THREE.Vector3(), _residuo = new THREE.Quaternion();
+  const _qBase = new THREE.Quaternion(), _qVira = new THREE.Quaternion(), _dirMaos = new THREE.Vector3();
+  let refValida = false;
   let engatado = false;
-  let temApoio = false;
+  let temApoio = false, apoiavaAntes = false;
   let medida = { recuo: 0, desvio: 1 };
   let naCara = false;
   let vivo = false;
@@ -393,7 +407,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   function geometria(gun) {
     const idx = arsenal ? arsenal.indexOf(gun) : -1;
     const perfil = idx >= 0 && WeaponRig.inspect ? WeaponRig.inspect(idx) : null;
-    const anchors = (perfil && perfil.anchors) || {};
+    const anchors = (WeaponRig.ancoras && WeaponRig.ancoras(gun)) || (perfil && perfil.anchors) || {};
     const sight = WeaponRig.activeSight ? WeaponRig.activeSight(gun) : null;
     const c = coordsDaMira(gun, sight);
 
@@ -420,6 +434,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     return {
       eye, bore, qAlinha,
       grip: new THREE.Vector3().fromArray(anchors.gripR || [0, 0, 0]),
+      tubo: anchors.tubo || null,
       apoio: anchors.supportHand ? new THREE.Vector3().fromArray(anchors.supportHand) : null,
       /* A BOCA, em espaço local do modelo. É ela que dá o SEGMENTO em que a mão
          de apoio pode pousar — e é por isso que a arma nunca estica: o ponto de
@@ -683,6 +698,10 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
     vivo = true;
     tAgora = t;
+    if (gunAtual && gunAtual !== gun) {
+      if (tato) tato.emitir('troca', { mao: 'right' });
+      if (gunAtual.abrirLuneta) gunAtual.abrirLuneta(false);
+    }
     gunAtual = gun;
     const geo = geometriaDe(gun);
     ajustarMiraNo(gun, geo);
@@ -707,9 +726,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     mao.getWorldPosition(_punhoMundo);
 
     /* ---- direção do cano ---- */
-    raio.getWorldQuaternion(_q1);
-    _f.set(0, 0, -1).applyQuaternion(_q1);            // para onde o controle aponta
-    _u.set(0, 1, 0).applyQuaternion(_q1);             // o "em cima" do punho: o roll segue o pulso
+    raio.getWorldQuaternion(_q1);                     // -Z = para onde o controle aponta; o roll segue o pulso
 
     temApoio = false;
     /* ================================================================
@@ -771,28 +788,36 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     }
     if (apoio && temSegmento && podeApoiar) {
       const d = gripDApoio;
-      if (!engatado && d <= APOIO_PEGA) engatado = true;
-      else if (engatado && d >= APOIO_SOLTA) engatado = false;
+      const vao = _apoioMao.distanceTo(_punhoMundo);
+      if (!engatado && d <= APOIO_PEGA && vao >= VAO_MIN) engatado = true;
+      else if (engatado && (d >= APOIO_SOLTA || vao < VAO_MIN * 0.7)) engatado = false;
       temApoio = engatado;
-      if (engatado) {
-        _v2.copy(_apoioMao).sub(_punhoMundo);
-        if (_v2.lengthSq() > 0.0025) {                // < 5 cm entre as mãos não define direção
-          _v2.normalize();
-          mistura = damp(mistura, 1, SUAVIZA_MAOS, dt);
-          _f.lerp(_v2, mistura).normalize();
-        }
-      }
     }
-    if (!temApoio) mistura = damp(mistura, 0, SUAVIZA_MAOS, dt);
-
-    /* ---- rotação de mundo do quadro óptico (-Z = cano, +Y ≈ topo da mão) ---- */
-    _r.crossVectors(_f, _u);
-    if (_r.lengthSq() < 1e-8) _r.crossVectors(_f, _v3.set(0, 1, 0));
-    if (_r.lengthSq() < 1e-8) _r.set(1, 0, 0);
-    _r.normalize();
-    _v3.crossVectors(_r, _f).normalize();
-    _m.makeBasis(_r, _v3, _v1.copy(_f).negate());
-    _q2.setFromRotationMatrix(_m);                    // rotação de MUNDO do quadro óptico
+    if (temApoio !== apoiavaAntes) {
+      apoiavaAntes = temApoio;
+      if (temApoio && tato) { tato.emitir('apoio', { mao: 'left' }); tato.emitir('apoio', { mao: 'right' }); }
+      if (!temApoio && refValida) _residuo.copy(_q1).invert().multiply(_qBase);   // onde a arma estava
+      refValida = false;
+    }
+    /* ---- rotação de mundo do quadro óptico (-Z = cano, +Y ≈ topo da mão) ----
+       A LINHA ENTRE AS MÃOS manda na arma pelo quanto ela GIROU desde o engate,
+       não pelo valor absoluto. O guarda-mão desenhado fica acima do punho (19°
+       no fuzil), então igualar o cano à linha empinava a arma nesse tanto toda
+       vez que a mão encostava — o "aim shift when gripping with the off-hand"
+       da referência §2.2 — e o filtro que disfarçava o salto deixava a arma
+       120 ms atrás da mão, contra B2. */
+    _residuo.slerp(_qVira.identity(), 1 - Math.exp(-SUAVIZA_MAOS * Math.max(0, dt)));
+    _qBase.copy(_q1).multiply(_residuo);
+    if (temApoio) {
+      _dirMaos.copy(_apoioMao).sub(_punhoMundo).normalize();
+      if (!refValida) {
+        _apoioRef.copy(_dirMaos).applyQuaternion(_qVira.copy(_qBase).invert());
+        refValida = true;
+      }
+      _v2.copy(_apoioRef).applyQuaternion(_qBase);
+      _qBase.premultiply(_qVira.setFromUnitVectors(_v2, _dirMaos));
+    }
+    _q2.copy(_qBase);
 
     /* ---- para o espaço do pai (o punho, ou o raio se não houver grip) ---- */
     weaponRoot.parent.getWorldQuaternion(_q1);
@@ -846,6 +871,14 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     _ocular.copy(geo.eye).applyQuaternion(weaponRoot.quaternion).add(weaponRoot.position)
       .applyMatrix4(weaponRoot.parent.matrixWorld);
     naCara = !!cabeca && _ocular.distanceTo(cabeca) < CABECA_RAIO;
+    /* LANÇADOR NO OMBRO: a luneta encosta no rosto e é ali que ela deve estar.
+       O que não pode é a cabeça entrar no TUBO — é a ele que se mede. */
+    if (cabeca && geo.tubo) {
+      _v1.copy(cabeca).applyMatrix4(_mInv).sub(weaponRoot.position)
+        .applyQuaternion(_qCant.copy(weaponRoot.quaternion).invert());
+      const [x, y, z0, z1] = geo.tubo;
+      naCara = _v1.z > z0 && _v1.z < z1 && Math.hypot(_v1.x - x, _v1.y - y) < CABECA_RAIO;
+    }
     weaponRoot.visible = !oculto && !naCara;
 
     /* ---- o SEGMENTO da arma no MUNDO, para o engate da próxima passada ----
@@ -861,7 +894,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     } else temSegmento = false;
 
     /* ---- ADS FÍSICO: o olho está atrás da ocular e perto do eixo? ----
-       O EIXO SAI DA POSE FINAL, não de `_f`. `_f` é a direção ANTES da
+       O EIXO SAI DA POSE FINAL, não de `_qBase`. `_qBase` é a direção ANTES da
        inclinação da recarga e antes do coldre; medir por ele diria que o
        jogador está mirando por um eixo óptico que não é o que está desenhado
        na tela. É o mesmo erro de classe de ler o cano depois do disparo e
@@ -940,6 +973,19 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       weaponRoot.parent.worldToLocal(_v8);  // ambas convertidas pro espaço do PAI de
       weaponRoot.parent.worldToLocal(_v7);  // weaponRoot — o mesmo espaço de weaponRoot.position
       weaponRoot.position.addScaledVector(_v9.copy(_v7).sub(_v8), adsT);
+    }
+
+    if (gun.abrirLuneta) gun.abrirLuneta(adsT > 0.3 && coldreK < 0.5);
+
+    /* O COICE GIRA EM TORNO DA PALMA. O game.js o escreve no `weaponKick`, cuja
+       origem é a do modelo: a 21 cm do punho do fuzil, então cada tiro
+       arrancava a arma da mão além do recuo. */
+    const kick = gun.group.parent;
+    if (kick && kick !== weaponRoot) {
+      const f = temApoio ? COICE_DUAS_MAOS : 1;
+      kick.rotation.x *= f;
+      _v2.copy(geo.grip).applyEuler(kick.rotation);
+      kick.position.multiplyScalar(f).add(geo.grip).sub(_v2);
     }
 
     /* As matrizes de mundo da arma acabaram de ficar velhas (mudamos a pose do
@@ -1112,18 +1158,16 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     if (gun.parts && gun.parts.handL && gun.parts.handL.userData && gun.parts.handL.userData.base) {
       const hb = gun.parts.handL.userData.base;
       if (temApoio && geo.muzzle) {
-        /* A PROJEÇÃO SOBRE O CANO, LIMITADA AO SEGMENTO `gripR → muzzle`. É o
-           que garante que a arma nunca estica e que o cotovelo nunca fica
-           impossível: o alvo da mão está SEMPRE dentro do comprimento da arma. */
-        gun.parts.handL.parent.updateWorldMatrix(true, false);
-        _mInv.copy(gun.parts.handL.parent.matrixWorld).invert();
-        maoApoio.getWorldPosition(_v4);
-        _v4.applyMatrix4(_mInv);                       // a mão real, no espaço do nó
-        _eixoLocal.copy(geo.muzzle).sub(geo.grip);
-        const comp = _eixoLocal.length() || 1;
-        _eixoLocal.multiplyScalar(1 / comp);
-        const s = Math.max(0, Math.min(comp, _v5.copy(_v4).sub(geo.grip).dot(_eixoLocal)));
-        gun.parts.handL.position.copy(geo.grip).addScaledVector(_eixoLocal, s);
+        /* A mão do modelo pousa no GUARDA-MÃO desenhado e desliza com a real,
+           limitada ao trecho em que há onde segurar (`trilho` do perfil): o
+           alvo fica sempre dentro da arma, e a arma nunca estica. */
+        const no = gun.parts.handL, e = no.userData.empunha;
+        no.position.copy(hb.p);
+        if (e && e.trilho) {
+          maoApoio.getWorldPosition(_v4);
+          gun.group.worldToLocal(_v4);
+          no.position.z += Math.min(e.trilho[1], Math.max(e.trilho[0], _v4.z)) - e.centro.z;
+        }
       } else if ((recPenteNaMao || carregandoCartucho) && maoApoio) {
         /* A MÃO DO MODELO SEGUE A MÃO DO JOGADOR — no gesto do pente E no da
            escopeta. Sem o segundo termo, o jogador leva a mão à porta de
@@ -1149,6 +1193,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* Sessão acabou (headset tirado, botão do sistema, bateria): o desktop tem
      que voltar intacto, incluindo o objeto da mira saindo do caminho. */
   function exit() {
+    if (gunAtual && gunAtual.abrirLuneta) gunAtual.abrirLuneta(false);
     if (miraNo && miraNo.parent) miraNo.parent.remove(miraNo);
     /* SAIR DA SESSÃO EMPUNHANDO. Aro, ponto e pente saem do grafo — deixá-los
        pendurados mostraria um pente flutuante e um ponto vermelho no MONITOR
@@ -1157,8 +1202,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        com o botão no meio do caminho. */
     if (penteFantasma && penteFantasma.parent) penteFantasma.parent.remove(penteFantasma);
     armaDoNo = null;
-    vivo = false;
-    adsT = 0; mistura = 0; engatado = false; temApoio = false; naCara = false;
+    vivo = false; gunAtual = null;
+    adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = false; _residuo.identity(); naCara = false;
     coldreK = 0; empunhadaAntes = true; temSegmento = false;
     guiaPerto = 0; miraDentroAntes = false; miraUltimoPulso = -1e9;
     recEvento = null;
@@ -1269,7 +1314,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       mirando: vivo && adsT > 0.5,
       duasMaos: temApoio,
       naCara,
-      mistura,
+      mistura: temApoio ? 1 : 0,
       coldre: coldreK,
       empunhada: coldreK < 0.5,
       recarga: recEstado,

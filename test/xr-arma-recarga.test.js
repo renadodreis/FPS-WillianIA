@@ -89,8 +89,10 @@ function instalarSonda() {
       angCanoControle = Math.acos(Math.max(-1, Math.min(1, cano.dot(eixo)))) * 180 / Math.PI;
     }
 
+    /* `parts.handR` é onde fica o OSSO do pulso do boneco (2026-12-23); o ponto da
+       arma que tem de cair na palma é o centro do cabo, `gripR` do perfil. */
     const gripR = gun && gun.parts && gun.parts.handR
-      ? gun.parts.handR.getWorldPosition(new T.Vector3()) : null;
+      ? gun.group.localToWorld(new T.Vector3().fromArray(G.WeaponRig.inspect(G.gunIndex).anchors.gripR)) : null;
     const punho = G.XR.punho('right');
     let gripNaPalma = null;
     if (punho && gripR) {
