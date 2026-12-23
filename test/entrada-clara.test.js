@@ -122,7 +122,13 @@ describe('entrada no Quest', { skip: !CHROME && 'Chrome não encontrado' }, () =
     const espera = await le();
     await h.play(async () => { window.__recusa(); await new Promise(r => setTimeout(r, 200)); });
     const recusado = await le();
-    await h.play(() => { navigator.xr.requestSession = window.__xrReal; });
+    // permissão já concedida: o defeito é do navegador, e a tela não culpa a permissão
+    await h.play(() => { window.__q = navigator.permissions.query; navigator.permissions.query = async () => ({ state: 'granted' }); });
+    await h.page.click('#btnVR');
+    await h.play(async () => { window.__recusa(); await new Promise(r => setTimeout(r, 200)); });
+    const preso = await le();
+    await h.play(() => { navigator.permissions.query = window.__q; navigator.xr.requestSession = window.__xrReal; });
+    assert.ok(preso.visto && /Feche o navegador/.test(preso.txt) && !/Libere/.test(preso.txt), `com a permissão concedida, a tela diz: "${preso.txt}"`);
     assert.ok(espera.visto && /PERMITIR/.test(espera.txt), `esperando a permissão, a tela diz: "${espera.txt}"`);
     assert.ok(recusado.visto && /não abriu o VR/.test(recusado.txt), `recusado, a tela diz: "${recusado.txt}"`);
   });

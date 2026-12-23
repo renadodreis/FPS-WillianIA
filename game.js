@@ -5528,7 +5528,13 @@ await cederVezNoBoot();
          uma recusa ele nega na hora, calado. O motivo era descartado aqui. */
       avisoXr('Abrindo o VR... Se o navegador perguntar, escolha PERMITIR.');
       const r = await XR.enter();
-      avisoXr(r.ok ? '' : 'O navegador não abriu o VR. Libere a realidade virtual para este site no ícone ao lado do endereço, recarregue a página e tente de novo.', !r.ok);
+      /* Duas causas, dois consertos. Medido no Quest (23/12/2026): o navegador
+         ficou preso achando que já estava em VR e recusava na hora, com a
+         permissão CONCEDIDA; mandar mexer na permissão não resolvia nada. */
+      const livre = !r.ok && await navigator.permissions.query({ name: 'xr' }).then(p => p.state === 'granted', () => false);
+      avisoXr(r.ok ? '' : livre
+        ? 'O navegador ficou preso e não abre o VR. Feche o navegador por completo, abra de novo e volte aqui.'
+        : 'O navegador não abriu o VR. Libere a realidade virtual para este site no ícone ao lado do endereço, recarregue a página e tente de novo.', !r.ok);
       pintarXr();
     },
   });
