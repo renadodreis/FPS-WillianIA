@@ -284,7 +284,7 @@ describe('a vinheta de túnel chega a ZERO', () => {
     /* Andar 2 s, parar 1,5 s, ler. Falha com a abertura exponencial pura,
        que era o HEAD: 0,00654 · 0,01074 · 0,01148 (conforto · alcance ·
        paridade), os dois últimos acima do teto de 0,0100. */
-    const perfis = { conforto: 2.8 / 8.6, alcance: 6.0 / 8.6, paridade: 1 };
+    const perfis = { conforto: 2.8 / 8.6, normal: 4 / 8.6, alcance: 6.0 / 8.6, paridade: 1 };
     for (const [nome, k] of Object.entries(perfis)) {
       const { c } = novo();
       const pico = rodar(c, 2, PC.andar * k, PC.correr * k);

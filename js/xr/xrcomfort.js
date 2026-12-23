@@ -213,6 +213,11 @@ void main() {
   /* do OLHO, não do centro da cabeça: a esfera tem 35 cm, e os 3 cm entre um e
      outro punham o túnel ~5° para fora em cada olho */
   vDir = (modelViewMatrix * vec4(position, 1.0)).xyz;
+#ifdef DOIS_OLHOS
+  /* no comando único (js/xr/multiview.js) essa matriz é a do olho ESQUERDO para
+     os dois: sem o desconto o túnel e o vermelho saíam tortos no direito */
+  vDir -= desvioDosOlhos[ gl_ViewID_OVR ];
+#endif
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 

@@ -777,3 +777,28 @@ pé, cinemática, painel aberto), porque um número colhido num estado só não 
 resposta: o `XR.place()` mora dentro do `applyFpsCamera`, que roda em **um** ramo
 do `tick`. Se alguém quebrar o 1:1 em qualquer um dos três, ou fizer a resposta
 variar entre eles, o arquivo fica vermelho com o número na mão.
+
+## 10. A velocidade de andar — o padrão, e de onde ele saiu
+
+O dono pediu caminhada confortável e achou o jogo lento de jogar. O padrão era
+1,69 m/s andando e 2,80 correndo; o monitor dá 5,2 e 8,6, e o baú mais perto do
+pouso fica a 55–148 m.
+
+| fonte | número | o que é |
+|---|--:|---|
+| Meta, [Reduce Optic Flow](https://developers.meta.com/horizon/resources/locomotion-design-reduce-optic-flow/) | 1,4 e 2,8 m/s | passo e corrida humanos; correr é "about twice that speed" |
+| nDreams, [The Assembly](https://ndreams.com/news/delivering-free-movement-in-first-person-vr) | 1,5 m/s | velocidade de caminhada do jogo |
+| Godot XR Tools, `functions/movement_direct.gd` e `movement_sprint.gd` | 3,0 m/s, sprint ×2 | valor de fábrica do componente |
+| Meta, IWSDK, [docs/concepts/locomotion](https://github.com/facebook/immersive-web-sdk/blob/main/docs/concepts/locomotion/index.md) | 5 m/s de fábrica; "moderate (4–6 m/s)" | deslize contínuo em WebXR |
+
+**Escolha: andar 2,0 e correr 4,0 m/s (`normal`).** A caminhada vai ao teto que
+o critério A3 permite ao padrão; a corrida é o dobro dela, a razão da Meta e do
+Godot, e cai no piso da faixa do IWSDK. `conforto` (1,69 / 2,80), `alcance`
+(3,63 / 6,00) e `paridade` seguem no painel, e a preferência gravada manda.
+
+**O que isto não resolve:** a 4,0 m/s ainda se perde do gás da fase 1 (5,50 m/s);
+só `alcance` e `paridade` escapam. Fazer do padrão um deles pede mudar A3.
+
+**Não encontrado:** a velocidade de fábrica de Pavlov, Onward, Contractors,
+Population: One e Half-Life: Alyx. Nenhum publica o número em página que eu
+tenha conseguido ler; nada aqui se apoia neles.

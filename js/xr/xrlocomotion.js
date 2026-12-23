@@ -20,7 +20,7 @@
    este porte ainda tinha.
 
    O QUE A PESQUISA DISSE — E ONDE ELA DIVERGE
-   (citações, números e links em docs/vr/referencia-velocidade.md)
+   (citações, números e links em docs/vr/referencia-locomocao.md)
 
    1. ACELERAÇÃO: é onde as fontes CONVERGEM, e é a mudança com melhor
       lastro aqui. Oculus BPG (2017, p.17): "Instantaneous accelerations
@@ -66,7 +66,7 @@
       confortável. Por isso `paridade` existe e devolve os quatro números
       do PC exatos — o critério de aceite deste porte pede "velocidade de
       PC disponível como opção declarada". O custo de cada perfil está
-      medido em docs/vr/referencia-velocidade.md §5.
+      medido em docs/vr/referencia-locomocao.md, seção da velocidade.
    ================================================================ */
 
 /* MESMA CHAVE do giro e da vinheta (js/xr/xrturn.js, js/xr/xrui.js): a
@@ -87,8 +87,8 @@ export const FUGA_DO_GAS = 6.0;
 
 /* OS PERFIS SÃO ESCALAS DO CONJUNTO DO PC, não quatro números soltos.
 
-   Escalar preserva as razões que o jogo já usa (correr = 1,654× andar,
-   agachado = 0,50×, mirando = 0,654×). Isso importa por dois motivos: a
+   Escalar preserva as razões que o jogo já usa (correr = 1,654× andar — menos
+   em `normal`, ver lá —, agachado = 0,50×, mirando = 0,654×). Isso importa por dois motivos: a
    mecânica continua significando a mesma coisa — mirar ainda custa
    mobilidade, agachar ainda é lento — e o efeito competitivo vira UM
    número verificável, em vez de quatro ajustes independentes que podem,
@@ -107,6 +107,15 @@ export const PERFIS = {
      caminhada cai em 1,69 m/s, 21 % acima do 1,4 de referência e abaixo
      do teto de 2,0 m/s que o critério de aceite cobra. */
   conforto: { correr: CORRIDA_HUMANA },
+  /* O PADRÃO. O dono achou o jogo lento de jogar: a 1,69 / 2,80 m/s o baú mais
+     perto do pouso (55 a 148 m) custa 20 a 53 s correndo. Aqui a caminhada fica
+     em escala humana, no teto do critério A3, e a corrida é o DOBRO dela — a
+     razão que a Meta publica (1,4 → 2,8) e a do sprint do Godot XR Tools —, o
+     que a põe no piso da faixa "moderate (4–6 m/s)" do IWSDK. É o único perfil
+     em que correr/andar não é a razão do PC (2,00 contra 1,65): presa nela, a
+     corrida parava em 3,31 m/s com a caminhada já no teto. Agachar e mirar
+     seguem custando o mesmo. Fontes em docs/vr/referencia-locomocao.md. */
+  normal: { andar: 2, correr: 4 },
   /* CORRER passa a fuga do gás. Existe porque velocidade aqui não é só
      conforto, é sobrevivência: é o degrau para quem aguenta mais fluxo
      óptico e quer disputar a zona sem abrir mão de andar devagar. */
@@ -126,17 +135,19 @@ export const PERFIS = {
   paridade: { escala: 1, rampaDoPc: true },
 };
 
-export const PADRAO = { perfil: 'conforto' };
+/* vale para quem NUNCA escolheu: a preferência gravada manda sempre */
+export const PADRAO = { perfil: 'normal' };
 
 /* Ordem em que o painel do headset cicla, do mais confortável ao mais
    rápido. Exportada para o painel (js/xr/xrui.js) não repetir a lista:
    painel com um perfil a mais ou a menos que o módulo é controle que não
    faz nada. */
-export const ORDEM = ['conforto', 'alcance', 'paridade'];
+export const ORDEM = ['conforto', 'normal', 'alcance', 'paridade'];
 
 export const ROTULOS = {
   conforto: 'CONFORTO',
-  alcance: 'ALCANCE',
+  normal: 'NORMAL',
+  alcance: 'RÁPIDA',
   paridade: 'IGUAL AO PC',
 };
 
@@ -178,14 +189,16 @@ export function politicaDeVelocidade(base = {}, perfil = PADRAO.perfil) {
   let k = escalaDe(base, nome);
   if (k === null) { nome = PADRAO.perfil; k = escalaDe(base, nome); }
   if (k === null) k = 1;                      // base degenerada: não inventa número
+  /* a caminhada tem escala própria só no perfil que a ancora (`normal`) */
+  const p = PERFIS[nome], kPasso = p && p.andar && num(base.andar) > 0 ? p.andar / base.andar : k;
   const rampaDoPc = !!(PERFIS[nome] && PERFIS[nome].rampaDoPc);
   return {
     perfil: nome,
     escala: k,
-    andar: num(base.andar) * k,
+    andar: num(base.andar) * kPasso,
     correr: num(base.correr) * k,
-    agachar: num(base.agachar) * k,
-    mirar: num(base.mirar) * k,
+    agachar: num(base.agachar) * kPasso,
+    mirar: num(base.mirar) * kPasso,
     aceleraSolo: rampaDoPc ? num(base.aceleraSolo) : ACEL_XR_SOLO,
     aceleraAr: num(base.aceleraAr),
     /* A BASE VIAJA JUNTO — e não é enfeite de depuração: é o que torna a
