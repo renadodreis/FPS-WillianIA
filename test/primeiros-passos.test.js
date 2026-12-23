@@ -124,6 +124,44 @@ describe('primeiros passos — a regra', () => {
     assert.equal(m.anda(1300).id, 'atirar', 'a arma do baú chegou e o passo de atirar não veio');
   });
 
+  /* os gestos sem botão do headset: na hora em que servem, um por vez, com folga */
+  const veterano = extra => {
+    const m = mesa(memoria({ [M.CHAVE]: JSON.stringify({ quest: M.passosDe('quest', 'solo').map(p => p.id) }) }));
+    Object.assign(m.e, { plataforma: 'quest', vida: 1, kits: 1, granadas: 3, duasMaos: false, penteNaMao: false, inimigoDist: 90, ...extra });
+    return m;
+  };
+  it('dica de ocasião: só depois da lição, na hora certa, e não segura a missão', () => {
+    const m = veterano({ inimigoDist: 20 });
+    assert.equal(m.motor.falta('quest', 'solo'), false, 'dica de ocasião não pode contar como lição pendente');
+    assert.equal(m.anda(M.DESCANSO_MS - 1000), null, 'falou logo ao nascer');
+    assert.equal(m.anda(2000).id, 'granada', 'inimigo a 20 m e três granadas');
+    m.e.granadas = 2; assert.equal(m.anda(50).fase, 'feito');
+    m.e.pente = 6;
+    assert.equal(m.anda(M.DESCANSO_MS - 1000), null, 'duas dicas de ocasião seguidas');
+    assert.equal(m.anda(2500).id, 'pente');
+    m.e.penteNaMao = true; assert.equal(m.anda(50).fase, 'feito'); m.e.penteNaMao = false; m.e.pente = 30;
+    assert.equal(m.anda(M.DESCANSO_MS + 1500).id, 'apoio');
+    m.e.duasMaos = true; assert.equal(m.anda(50).fase, 'feito');
+    m.e.duasMaos = false; assert.equal(m.anda(60000), null, 'tudo ensinado e ainda há dica');
+  });
+  it('ferido, a dica do kit não espera; quem já usou o kit sozinho não a vê', () => {
+    const m = veterano({ vida: 0.4 });
+    assert.equal(m.anda(1500).id, 'kit');
+    m.e.vida = 0.7; assert.equal(m.anda(1000).id, 'kit', 'a vida subiu sozinha e a dica piscou');
+    m.e.kits = 0; assert.equal(m.anda(50).fase, 'feito');
+    const n = veterano({ vida: 0.9 });
+    n.anda(1500); n.e.kits = 0; n.anda(100); Object.assign(n.e, { kits: 1, vida: 0.3 });
+    assert.equal(n.anda(5000), null);
+    const novato = mesa(); Object.assign(novato.e, { plataforma: 'quest', vida: 0.4, kits: 0 });
+    assert.equal(novato.anda(1500).id, 'olhar', 'sem kit na mochila não há o que ensinar');
+    novato.e.kits = 1;
+    assert.equal(novato.anda(100).id, 'kit', 'ferido no meio da lição, o kit espera a vez');
+    novato.e.kits = 0; novato.anda(50);
+    assert.equal(novato.anda(1300).id, 'olhar', 'o passo interrompido não voltou');
+    const pc = mesa(); Object.assign(pc.e, { vida: 0.4, kits: 1 });
+    assert.equal(pc.anda(1500).id, 'olhar', 'gesto do headset ensinado no monitor');
+  });
+
   it('o giro desligado no headset tira o passo de virar', () => {
     const m = mesa(); Object.assign(m.e, { plataforma: 'quest', giroLigado: false });
     assert.equal(m.anda(1500).id, 'andar');
@@ -134,7 +172,7 @@ describe('primeiros passos — a regra', () => {
     const p = id => M.PASSOS.find(x => x.id === id);
     assert.match(p('andar').pc(c), /\[I\]/);
     assert.match(p('recarregar').pc(c), /\[P\]/);
-    for (const x of M.PASSOS) if (x.quest) {
+    for (const x of [...M.PASSOS, ...M.OCASIOES]) if (x.quest) {
       const t = typeof x.quest === 'function' ? x.quest(c) : x.quest;
       assert.ok(t.length <= 52, `"${t}" tem ${t.length} letras: não cabe em duas linhas`);
       assert.doesNotMatch(t, /mouse|tecla|\[/i);

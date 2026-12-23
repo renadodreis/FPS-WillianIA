@@ -21,6 +21,7 @@ export const CHAVE = 'callofai_passos';
 export const TETO_MS = 15000;      // sem fazer nada, o passo desiste e vem o próximo
 export const FEITO_MS = 1100;      // o ✓ fica este tempo
 export const INICIO_MS = 1200;     // folga depois de nascer: a vista ainda está assentando
+export const DESCANSO_MS = 20000;  // entre uma dica de ocasião e a anterior
 const VOLTA_MS = 6000;             // passo interrompido volta com pelo menos isto de tela
 const GRAU = Math.PI / 180;
 
@@ -98,6 +99,34 @@ export const PASSOS = Object.freeze([
     pode: e => e.missaoDist > 0 },
 ]);
 
+/* DICAS DE OCASIÃO, só no headset: os gestos que não têm botão nem aparecem em
+   lugar nenhum. Cada uma espera a hora em que serve, nunca duas seguidas, e
+   nenhuma entra na conta da lição (`falta`): o começo não fica mais longo. A
+   ordem é a de quem perde mais por não saber; `urgente` não espera o descanso.
+   Quem fez o gesto sozinho nunca vê a dica dele. */
+export const OCASIOES = Object.freeze([
+  { id: 'kit', nome: 'Kit médico', urgente: true,
+    quest: 'Ferido? Mão esquerda no quadril + GRIP: kit médico',
+    pode: e => e.vida < 0.6 && e.kits > 0,
+    // a vida sobe sozinha 5 s depois do tiro: pela régua de cima a dica piscava
+    segue: e => e.vida < 0.98 && e.kits > 0,
+    feito: f => f.kits > 0 },
+  { id: 'granada', nome: 'Granada',
+    quest: 'Mão esquerda no ombro esquerdo + GRIP: granada',
+    pode: e => e.granadas > 0 && e.inimigoDist > 8 && e.inimigoDist < 35,
+    feito: f => f.granadas > 0 },
+  { id: 'pente', nome: 'Pente na mão',
+    quest: 'GRIP esquerdo no peito pega o pente: leve à arma',
+    pode: e => !e.corpoACorpo && e.pente < e.penteMax / 2 && e.reserva > 0,
+    feito: f => f.pegouPente },
+  { id: 'apoio', nome: 'Duas mãos',
+    quest: 'GRIP esquerdo no cano segura com as duas mãos',
+    pode: e => !e.corpoACorpo && e.duasMaos === false,
+    feito: f => f.duasMaos },
+]);
+const NENHUMA = [];
+const ocasioesDe = plataforma => (plataforma === 'quest' ? OCASIOES : NENHUMA);
+
 const listas = {};   // lida a cada quadro: uma por par, montada uma vez
 export function passosDe(plataforma, modo) {
   const k = plataforma + modo;
@@ -111,9 +140,9 @@ export function passosDe(plataforma, modo) {
    ================================================================ */
 export function criarMedidor() {
   const zero = () => ({ plataforma: '', olhou: 0, girou: 0, andou: 0, tiros: 0, recargas: 0, trocas: 0,
-    baus: 0, mirou: false, correuMs: 0, pulou: false, agachou: false });
+    baus: 0, kits: 0, granadas: 0, pegouPente: false, duasMaos: false, mirou: false, correuMs: 0, pulou: false, agachou: false });
   let f = zero();
-  const a = { ok: false, x: 0, z: 0, yaw: 0, giro: 0, arma: -1, armas: 0, pente: 0, recarregando: false, baus: 0 };
+  const a = { ok: false, x: 0, z: 0, yaw: 0, giro: 0, arma: -1, armas: 0, pente: 0, recarregando: false, baus: 0, kits: 0, granadas: 0 };
   const volta = r => Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) / GRAU;
   function ler(e, dtMs) {
     f.plataforma = e.plataforma;
@@ -135,10 +164,15 @@ export function criarMedidor() {
         if (e.recarregando && !a.recarregando && !e.tiroSeco) f.recargas++;
       } else if (e.armas === a.armas) f.trocas++;   // baú que já põe a arma na mão não é troca
       f.baus += Math.max(0, e.baus - a.baus);
+      if (e.kits < a.kits) f.kits++;
+      if (e.granadas < a.granadas) f.granadas++;
+      if (e.penteNaMao) f.pegouPente = true;
+      if (e.duasMaos) f.duasMaos = true;
     }
     a.ok = true;
     a.x = e.x; a.z = e.z; a.yaw = e.yaw; a.giro = e.giro; a.arma = e.arma; a.armas = e.armas;
     a.pente = e.pente; a.recarregando = e.recarregando; a.baus = e.baus;
+    a.kits = e.kits; a.granadas = e.granadas;
     return f;
   }
   return { ler, corta() { a.ok = false; }, zerar() { f = zero(); a.ok = false; }, get fatos() { return f; } };
@@ -152,7 +186,7 @@ export function criarMotor({ armazem = null } = {}) {
   const medidor = criarMedidor();
   let vistos = carregar();       // plataforma -> Set de ids
   let atual = null, fase = 'pede', gasto = 0, feitoEm = 0;
-  let chave = '', ultimo = NaN, vivo = 0, caladoAte = -Infinity;
+  let chave = '', ultimo = NaN, vivo = 0, caladoAte = -Infinity, saiu = -Infinity;
   const saida = { id: '', fase: 'pede', passo: null, n: 0, total: 0, resta: 0 };
 
   function carregar() {
@@ -169,6 +203,7 @@ export function criarMotor({ armazem = null } = {}) {
     } catch { /* sem armazenamento: vale só nesta visita */ }
   }
   const falta = (plataforma, modo) => passosDe(plataforma, modo).some(p => !vistos[plataforma].has(p.id));
+  const pendente = (plataforma, modo) => falta(plataforma, modo) || ocasioesDe(plataforma).some(p => !vistos[plataforma].has(p.id));
   function ver(e, p) { vistos[e.plataforma].add(p.id); salvar(); }
   const interrompe = () => { if (atual) gasto = Math.min(gasto, (atual.info || atual.teto || TETO_MS) - VOLTA_MS); };
 
@@ -180,25 +215,31 @@ export function criarMotor({ armazem = null } = {}) {
     if (k !== chave) { chave = k; atual = null; vivo = 0; }
     const f = medidor.ler(e, dt);
     if (!e.ativo || !e.modo) { interrompe(); if (fase === 'feito') { atual = null; fase = 'pede'; } return null; }
-    const lista = passosDe(e.plataforma, e.modo), v = vistos[e.plataforma];
-    for (const p of lista) {
+    const lista = passosDe(e.plataforma, e.modo), ocasioes = ocasioesDe(e.plataforma), v = vistos[e.plataforma];
+    for (const l of [lista, ocasioes]) for (const p of l) {
       if (v.has(p.id) || !p.feito || !p.feito(f)) continue;
       ver(e, p);
       if (p === atual) { fase = 'feito'; feitoEm = agora; }
     }
+    if (atual) saiu = agora;
     vivo += dt;
     if (vivo < INICIO_MS) return null;
     if (agora < caladoAte || e.ocupado) { interrompe(); if (fase === 'feito') { atual = null; fase = 'pede'; } return null; }
     if (fase === 'feito' && agora - feitoEm >= FEITO_MS) { atual = null; fase = 'pede'; }
     if (atual && fase === 'pede') {
       gasto += dt;
-      const some = v.has(atual.id) || (atual.pode && !atual.pode(e));
+      const vale = atual.segue || atual.pode;
+      const some = v.has(atual.id) || (vale && !vale(e));
       const teto = gasto >= (atual.info || atual.teto || TETO_MS);
       if (teto && !some) ver(e, atual);
       if (teto || some) atual = null;
     }
+    const cabe = p => !v.has(p.id) && (!p.pode || p.pode(e));
+    const urgente = fase === 'pede' && ocasioes.find(p => p.urgente && cabe(p));
+    if (urgente && atual !== urgente) atual = null;   // o passo que estava na tela volta depois
     if (!atual) {
-      atual = lista.find(p => !v.has(p.id) && (!p.pode || p.pode(e))) || null;
+      atual = urgente || lista.find(cabe)
+        || (Math.min(vivo, agora - saiu) >= DESCANSO_MS && ocasioes.find(cabe)) || null;
       gasto = 0;
       if (!atual) return null;
     }
@@ -208,9 +249,9 @@ export function criarMotor({ armazem = null } = {}) {
     return saida;
   }
   return {
-    quadro, falta,
+    quadro, falta, pendente,
     calar(agora, ms) { caladoAte = Math.max(caladoAte, agora + ms + 300); },
-    pular(plataforma) { for (const p of PASSOS) vistos[plataforma].add(p.id); atual = null; fase = 'pede'; salvar(); },
+    pular(plataforma) { for (const l of [PASSOS, ocasioesDe(plataforma)]) for (const p of l) vistos[plataforma].add(p.id); atual = null; fase = 'pede'; salvar(); },
     rever() {
       for (const k in vistos) vistos[k].clear();
       medidor.zerar(); atual = null; fase = 'pede'; vivo = 0; caladoAte = -Infinity;
@@ -387,7 +428,7 @@ export function criarPrimeirosPassos({
     quadro(qual, modo) {
       plataforma = qual;
       // lição completa: só segue enquanto o último ✓ está na tela
-      if ((!modo || !motor.falta(qual, modo)) && !naTela) return;
+      if ((!modo || !motor.pendente(qual, modo)) && !naTela) return;
       const e = ler(qual, modo), v = motor.quadro(e, agora());
       if (v) mostrar(v, e); else esconder();
     },

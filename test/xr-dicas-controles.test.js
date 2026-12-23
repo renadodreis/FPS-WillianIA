@@ -111,14 +111,48 @@ describe('primeiros passos no headset', { skip: !CHROME && 'Chrome não encontra
       MP.playerDamage(9999, null, { type: 'test' });
       await window.__A.espera(1000);
       G.restartMatch();
+      G.XRUI.fechar();   // o painel da morte, que o botão dele fecharia: aberto, cala toda dica
       await window.__A.espera(3500);
       const a = window.__aviso();
-      return { falta, antes, depois: P.mostrados, dead: MP.player.dead, dica: !!(a && a.dica) };
+      return { falta, antes, depois: P.mostrados, dead: MP.player.dead, painel: G.XRUI.aberto, dica: !!(a && a.dica) };
     });
     assert.equal(r.falta, false, 'os passos não terminaram: nada foi medido');
     assert.equal(r.dead, false, 'JOGAR DE NOVO não reviveu — o cenário não mediu o reinício');
+    assert.equal(r.painel, false, 'com o painel aberto nenhuma dica sairia: nada foi medido');
     assert.equal(r.depois, r.antes, 'JOGAR DE NOVO repetiu os passos');
     assert.equal(r.dica, false);
+  });
+
+  /* Os gestos sem botão não eram ditos em lugar nenhum. A dica do kit vem com a
+     ferida; e cada gesto, feito com a mão, é reconhecido (a leitura do jogo). */
+  it('ferido, a dica diz como usar o kit; e os quatro gestos da mão esquerda são reconhecidos', async t => {
+    const r = await h.play(async () => {
+      const A = window.__A, G = window.__game, P = G.player, d = window.__xrEmulado, c = d.controllers.left;
+      const gesto = async (x, y, z, ms = 250) => {
+        c.position.set(d.position.x + x, d.position.y + y, d.position.z + z); await A.espera(250);
+        A.botao('left', 'squeeze', 1); await A.espera(ms); A.botao('left', 'squeeze', 0); await A.espera(200);
+      };
+      d.quaternion.set(0, 0, 0, 1); c.quaternion.set(0, 0, 0, 1);
+      G.inventory.medkits = 1; G.inventory.nades = 3;
+      P.invulnUntil = 0; P.armor = 0; P.health = 100; window.__MP.playerDamage(65, null, { type: 'test' }); P.invulnUntil = 1e9;
+      const pede = await window.__ate(/kit/);
+      await gesto(-0.40, -0.72, 0.02);
+      const ok = await window.__ate(/✓/, 3000);
+      await gesto(-0.34, -0.12, -0.05);                       // ombro: granada
+      G.switchWeapon(0); await A.espera(900); G.gun.mag = 5;
+      await gesto(0, -0.45, -0.15, 500);                      // peito: pente
+      await A.espera(4000);
+      const R = d.controllers.right;                          // cano: 35 cm à frente da mão da arma
+      R.position.set(d.position.x + 0.12, d.position.y - 0.3, d.position.z - 0.3); R.quaternion.set(0, 0, 0, 1); await A.espera(500);
+      await gesto(0.12, -0.27, -0.65, 500);
+      return { pede, ok: ok.texto, fatos: { ...G.Passos.fatos }, kits: G.inventory.medkits, nades: G.inventory.nades };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.match(r.pede.texto, /quadril \+ GRIP/);
+    assert.equal(r.pede.dica, true);
+    assert.equal(r.kits, 0, 'cenário: o gesto não gastou o kit');
+    const { kits, granadas, pegouPente, duasMaos } = r.fatos;
+    assert.deepEqual({ kits, granadas, pegouPente, duasMaos }, { kits: 1, granadas: 1, pegouPente: true, duasMaos: true });
   });
 });
 
