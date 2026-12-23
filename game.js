@@ -3868,6 +3868,7 @@ const XRUI = createXrUi({
     reaparecer: () => restartMatch(),
     // em partida online o morto fica morto até a rodada acabar
     podeReaparecer: () => !window.__BR_active,
+    morto: () => Morte.naTela,
   },
 });
 /* CONVERSA, PLACAR E SALA DENTRO DO MUNDO. As três telas sociais do BR são DOM,
@@ -3899,7 +3900,8 @@ XRUI.conectarSocial({
     /* mesmo evento do botão do lobby de DOM: o servidor recusa quem não é
        anfitrião, e o painel só oferece o botão a quem é. FECHA porque quem
        manda começar quer jogar — painel aberto mantém o jogo pausado. */
-    comecar: () => { if (__mpSocket) __mpSocket.emit('requestStart'); XRUI.fechar(); },
+    comecar: () => { if (__mpSocket) __mpSocket.emit('requestStart'); if (state.started) XRUI.fechar(); },
+    // (na sala o painel fica: é nele que a contagem aparece)
     // ...e daqui também se sai para o menu DENTRO do mundo, não para o desktop
     sair: () => { voltarAoMenu(); },
   },
@@ -3909,6 +3911,10 @@ XRUI.conectarSocial({
 if (__mpSocket) {
   __mpSocket.on('roster', d => XRUI.social.roster(d));
   __mpSocket.on('chat', d => XRUI.social.receber(d));
+  // contagem, quem me matou e o resultado: também só existiam no DOM
+  __mpSocket.on('countdown', d => XRUI.social.contagem(d.n));
+  __mpSocket.on('playerKilled', d => XRUI.social.morreu(d));
+  __mpSocket.on('matchEnd', d => XRUI.social.acabou(d));
 }
 /* O MENU PRINCIPAL DENTRO DO MUNDO — o que vem ANTES da partida. Entrar em VR
    começava a partida à força porque o menu é DOM: sem tela no headset,
@@ -3924,6 +3930,7 @@ XRUI.conectarMenu({
     solo: emSolo(),
     voltando: MenuGate.voltando,
     quebrado: brQuebrado(),
+    contando: XRUI.social.contando,
   }),
   acoes: {
     /* o MESMO caminho do #btnNew: sai da sala, fecha o painel de DOM e começa.
@@ -3936,10 +3943,20 @@ XRUI.conectarMenu({
     sairVR: () => { XR.exit(); },
   },
 });
+/* a barra "ESPECTANDO FULANO" do br-game.js, com o botão do controle */
+const legendaDoEspectador = () => {
+  const D = window.__BR_debug;
+  if (!D || !D.S || D.S.phase !== 'SPECT') return '';
+  return ($('brSpect').textContent || '').replace(/^[^A-ZÀ-Ú]+/, '').replace(/\[ESPAÇO\] troca/, 'A: TROCAR');
+};
 const XRHud = createXrHud({
   THREE,
   ler: () => ({
-    oculto: state.driving || state.flying || !state.started || state.paused,
+    oculto: state.driving || state.flying || !state.started || state.paused || XRUI.aberto,
+    painel: XRUI.aberto,
+    pulsoSempre: XRUI.prefs.pulso === 'sempre',
+    apoiando: XRArma.duasMaos(),
+    fixo: legendaDoEspectador(),
     ads: mouse.aiming,
     vida: player.health / player.maxHealth,
     armadura: player.armor / player.armorMax,
@@ -4612,7 +4629,12 @@ function tick(forceDt) {
        rig SEGUIR o corpo — inclusive na COTA, que muda enquanto o jogador
        caminha pelo quarto e sem a qual a vista cai de uma vez ao fechar
        (medido na encosta mais íngreme do mapa: 0,7009 m num frame). */
-    if (xrOn) placeRigXR();
+    if (xrOn) {
+      placeRigXR();
+      /* o HUD parava no estado do último quadro jogado: munição e dica ficavam
+         acesas por cima da pausa */
+      atualizarHudXR(dt);
+    }
     /* A grade de grama fica ANCORADA no spawn durante o menu. Seguir a câmera
        do passeio (que salta ~800 m a cada corte) enfileiraria os 169 chunks a
        cada troca de plano e o REBUILD_BUDGET (6/frame) pagaria isso por meio
@@ -4780,13 +4802,7 @@ function tick(forceDt) {
   if (xrOn) FpBody.update(dt, t);
   /* DEPOIS da arma, e isso é contrato: o painel de munição é filho do
      `weaponRoot`, e ler antes deixaria o número um frame atrás da arma. */
-  if (xrOn) XRHud.update({
-    arma: weaponRoot, pulso: XR.punho('left') || XR.mao('left'),
-    cabeca: camera.getWorldPosition(_xrCabeca),
-    /* o aviso central mora no espaço do RIG e persegue a cabeça amortecido:
-       precisa dos dois e do passo de tempo (ver o cabeçalho de js/xr/xrhud.js) */
-    rig: XR.rig, camera, dt,
-  });
+  if (xrOn) atualizarHudXR(dt);
   if (window.__CityDestruction) window.__CityDestruction.tick(dt);
 
   /* grama reativa: player E carro dobram as lâminas */
@@ -4867,6 +4883,19 @@ function ligarOnboardingSeForCaso() {
   if (XR.presenting && !window.__MP_active && !window.__BR_active) Skeletons.iniciarOnboarding();
 }
 
+function atualizarHudXR(dt) {
+  /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
+     pausa e na morte), e o espectador flutuava com uma pistola na mão. */
+  if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
+  XRHud.update({
+    arma: weaponRoot, pulso: XR.punho('left') || XR.mao('left'),
+    cabeca: camera.getWorldPosition(_xrCabeca),
+    /* o aviso central mora no espaço do RIG e persegue a cabeça amortecido:
+       precisa dos dois e do passo de tempo (ver o cabeçalho de js/xr/xrhud.js) */
+    rig: XR.rig, camera, dt,
+  });
+}
+
 /* DICAS DE CONTROLE NO HEADSET. O dono, no aparelho (2026-08-30): "cadê o
    botão de mira? como eu corro? cadê o botão de correr? ... como trocar de
    arma". Os verbos existiam; o que não existia era um lugar DENTRO da sessão
@@ -4903,7 +4932,7 @@ function mostrarDicasVR() {
   dicasVRTimers = DICAS_VR.map((txt, i) => setTimeout(() => {
     if (!XR.presenting || !state.started) return;
     dicasVREmissoes++;
-    XRHud.mensagem(txt, DICA_MS);
+    XRHud.mensagem(txt, DICA_MS, { dica: true });
   }, DICA_ATRASO_MS + i * DICA_MS));
 }
 

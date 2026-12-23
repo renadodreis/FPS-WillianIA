@@ -1778,7 +1778,8 @@
     }
     function hintLock() {
       // celular não tem pointer lock: o controle é o toque (js/touchcontrols.js)
-      if (G.isMobile) return;
+      // e no headset não há tela nem mouse: a instrução aparecia flutuando no VR
+      if (G.isMobile || (G.XR && G.XR.presenting)) return;
       if (!MP.state.pointerLocked) MP.centerMsg('clique na tela pra capturar o mouse', 2600);
     }
     document.addEventListener('click', e => {
