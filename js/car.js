@@ -3,8 +3,22 @@ import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
 
+/* O ANALÓGICO COMO VOLANTE E PEDAL (headset). Virado em tecla ele só sabia
+   esterço cheio ou nenhum: encostar o polegar jogava o carro na curva inteira, e
+   com a vista acompanhando o carro isso é solavanco no jogador.
+   O curso do polegar é um círculo e o pedido é um quadrado: na diagonal cheia o
+   jogador quer acelerar tudo E virar tudo, como nas teclas. O centro do esterço é
+   mais fino que a ponta, e virar de lado não freia (faixa morta do pedal). */
+export function volanteAnalogico(px, py) {
+  const m = Math.max(Math.abs(px), Math.abs(py));
+  if (m < 1e-3) return { esterco: 0, pedal: 0 };
+  const k = Math.min(1, Math.hypot(px, py)) / m, x = px * k, y = py * k, morta = 0.25;
+  const p = Math.max(0, (Math.abs(y) - morta) / (1 - morta));
+  return { esterco: -Math.sign(x) * Math.abs(x) ** 1.5, pedal: Math.sign(y) * p };
+}
+
 export function createCar(deps) {
-  const { damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null } = deps;
+  const { getMove = () => null, damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null } = deps;
   const DRIVE_SIGN = 1; // sinal do engineForce p/ andar pra frente (validado em teste)
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
@@ -404,8 +418,9 @@ export function createCar(deps) {
         }
       }
       if (driven) {
-        const fwdIn = (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
-        const steerIn = (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0); // +steer vira à esquerda
+        const move = getMove(), analogico = move && move.active ? volanteAnalogico(move.px, move.py) : null;
+        const fwdIn = analogico ? analogico.pedal : (keys['KeyW'] ? 1 : 0) - (keys['KeyS'] ? 1 : 0);
+        const steerIn = analogico ? analogico.esterco : (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0); // +steer vira à esquerda
         v.chassisBody.quaternion.vmult(_cv1.set(1, 0, 0), _cv1);
         const fwdSpeed = v.chassisBody.velocity.dot(_cv1);
         const kmh = Math.abs(fwdSpeed) * 3.6;
@@ -416,10 +431,10 @@ export function createCar(deps) {
         v.vehicle.setSteeringValue(v.steerCur, 0);
         v.vehicle.setSteeringValue(v.steerCur, 1);
         let force = 0, brake = 0;
-        if (fwdIn > 0 && kmh < (v.cfg.maxKmh || 100)) force = v.cfg.force;
+        if (fwdIn > 0 && kmh < (v.cfg.maxKmh || 100)) force = v.cfg.force * fwdIn;
         else if (fwdIn < 0) {
-          if (fwdSpeed > 2) brake = v.cfg.brake;       // freia antes de dar ré
-          else force = -v.cfg.force * 0.55;
+          if (fwdSpeed > 2) brake = -v.cfg.brake * fwdIn; // freia antes de dar ré
+          else force = v.cfg.force * 0.55 * fwdIn;
         }
         // vida em zero: "engines are now disabled and set on fire" (PUBG 7.3)
         // — o freio continua, o motor não empurra mais
