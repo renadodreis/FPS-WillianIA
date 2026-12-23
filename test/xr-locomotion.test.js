@@ -34,7 +34,7 @@
    resposta seria "não pode", o caso não existe.
 
    Referência, números e a divergência das fontes:
-   docs/vr/referencia-velocidade.md
+   docs/vr/referencia-locomocao.md
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -65,13 +65,26 @@ describe('política de velocidade em XR (unidade)', () => {
   let M;
   before(async () => { M = await import('../js/xr/xrlocomotion.js'); });
 
-  it('o perfil padrão pousa a CORRIDA na corrida humana que a Meta publica', () => {
+  it('o perfil de conforto pousa a CORRIDA na corrida humana que a Meta publica', () => {
     /* Falha se alguém trocar a âncora de `conforto` ou passar a escalar por
        um multiplicador solto: o número deixa de cair em 2,8. */
     const p = M.politicaDeVelocidade(PC, 'conforto');
-    assert.equal(M.PADRAO.perfil, 'conforto');
     assert.ok(Math.abs(p.correr - 2.8) < 1e-9,
       `corrida do perfil de conforto: ${p.correr.toFixed(3)} m/s — a referência da Meta é 2,8`);
+  });
+
+  it('o padrão é NORMAL: anda a 2,0 e corre ao dobro; quem já escolheu fica no que escolheu', () => {
+    /* Falha se o padrão voltar a 1,69 / 2,80 (o jogo que o dono achou lento) ou
+       se a troca do padrão passar por cima da preferência gravada. */
+    const com = v => M.criarLocomocaoXR({ base: PC, apresentando: () => true,
+      armazem: { getItem: () => JSON.stringify(v), setItem() {} } });
+    const novo = com({ giro: 'passos' });
+    assert.deepEqual([novo.prefs.velocidade, novo.andar, novo.correr], ['normal', 2, 4]);
+    for (const [perfil, correr] of [['conforto', 2.8], ['alcance', 6], ['paridade', 8.6]]) {
+      const L = com({ velocidade: perfil });
+      assert.equal(L.prefs.velocidade, perfil);
+      assert.ok(Math.abs(L.correr - correr) < 1e-9, `quem escolheu ${perfil} passou a correr ${L.correr}`);
+    }
   });
 
   it('o padrão cabe no teto do critério: andar ≤ 2,0 e correr ≤ 4,0 m/s', () => {
@@ -82,17 +95,21 @@ describe('política de velocidade em XR (unidade)', () => {
     assert.ok(p.correr <= 4.0, `correr ${p.correr.toFixed(3)} m/s passa do teto de 4,0`);
   });
 
-  it('os três perfis preservam as RAZÕES do jogo (mirar custa, agachar é lento)', () => {
+  it('os perfis preservam as RAZÕES do jogo (mirar custa, agachar é lento)', () => {
     /* Falha no instante em que alguém ajustar um dos quatro números sozinho —
        por exemplo tirar a penalidade de mira "porque em VR mirar é físico".
-       Mexer numa razão é mudar balanceamento, não conforto. */
+       Mexer numa razão é mudar balanceamento, não conforto. A exceção é uma só
+       e declarada: `normal` corre ao DOBRO da caminhada (2,0 → 4,0 m/s, a razão
+       da Meta), porque com 1,654 a corrida parava em 3,31 com a caminhada já
+       no teto de A3. Agachar e mirar não têm exceção. */
     const razoes = o => [o.correr / o.andar, o.agachar / o.andar, o.mirar / o.andar];
     const base = razoes(PC);
     for (const nome of M.ORDEM) {
       const r = razoes(M.politicaDeVelocidade(PC, nome));
+      const certo = nome === 'normal' ? [2, base[1], base[2]] : base;
       for (let i = 0; i < 3; i++) {
-        assert.ok(Math.abs(r[i] - base[i]) < 1e-9,
-          `perfil ${nome}: razão ${i} virou ${r[i].toFixed(4)} (PC: ${base[i].toFixed(4)})`);
+        assert.ok(Math.abs(r[i] - certo[i]) < 1e-9,
+          `perfil ${nome}: razão ${i} virou ${r[i].toFixed(4)} (esperada: ${certo[i].toFixed(4)})`);
       }
     }
   });
@@ -337,7 +354,7 @@ describe('andar dentro do headset (sessão imersiva real)', { skip: !CHROME && '
   });
   after(async () => { if (h) await h.close(); });
 
-  it('a fiação existe: o jogo tem a política aplicada e o perfil é o de conforto', async () => {
+  it('a fiação existe: o jogo tem a política aplicada e o perfil é o padrão', async () => {
     /* Falha enquanto o game.js não consultar o módulo (`aplicar()` no
        onEnter). É o caso que separa "módulo existe" de "módulo está no ar". */
     const r = await h.play(() => {
@@ -346,7 +363,7 @@ describe('andar dentro do headset (sessão imersiva real)', { skip: !CHROME && '
     });
     assert.ok(r, 'o game.js não expõe XRAndar: a fiação não entrou');
     assert.equal(r.dentro, true, '`aplicar()` não foi chamado ao entrar na sessão');
-    assert.equal(r.perfil, 'conforto');
+    assert.equal(r.perfil, 'normal');
     console.log(`      plano da sessão: andar ${r.plano.andar.toFixed(3)} · correr ` +
       `${r.plano.correr.toFixed(3)} · agachado ${r.plano.agachar.toFixed(3)} · ` +
       `mirando ${r.plano.mirar.toFixed(3)} m/s`);
@@ -369,18 +386,18 @@ describe('andar dentro do headset (sessão imersiva real)', { skip: !CHROME && '
     const v = regime(am);
     console.log(`      andar: ${v.toFixed(3)} m/s em ${frames(am)} frames de render`);
     assert.ok(frames(am) > 20, `só ${frames(am)} frames de render na janela: sessão parada`);
-    assert.ok(Math.abs(v - 1.693) < 0.06,
-      `andar em VR deu ${v.toFixed(3)} m/s (esperado ≈ 1,693; no HEAD era 5,200)`);
+    assert.ok(Math.abs(v - 2) < 0.06,
+      `andar em VR deu ${v.toFixed(3)} m/s (esperado ≈ 2,000; no monitor 5,200)`);
   });
 
-  it('CORRER estabiliza na corrida humana da Meta', async () => {
-    /* Falha se `RUN_SPEED` voltar à linha do sprint. 8,600 → 2,800. */
+  it('CORRER estabiliza no dobro da caminhada', async () => {
+    /* Falha se `RUN_SPEED` voltar à linha do sprint. 8,600 → 4,000. */
     const am = await h.play(() => window.__VEL.perfil(
       [['stick', 'left', 0, -1]], 1800));
     const v = regime(am);
     console.log(`      correr: ${v.toFixed(3)} m/s`);
-    assert.ok(Math.abs(v - 2.8) < 0.08,
-      `correr em VR deu ${v.toFixed(3)} m/s (esperado ≈ 2,800; no HEAD era 8,600)`);
+    assert.ok(Math.abs(v - 4) < 0.08,
+      `correr em VR deu ${v.toFixed(3)} m/s (esperado ≈ 4,000; no monitor 8,600)`);
   });
 
   it('AGACHADO e MIRANDO também escalam — os quatro números, não dois', async () => {
@@ -446,10 +463,10 @@ describe('andar dentro do headset (sessão imersiva real)', { skip: !CHROME && '
     assert.ok(!mi.erro, `${mi.erro} (ads ${mi.ads === undefined ? '?' : mi.ads.toFixed(3)}) — sem ADS não há o que medir`);
     const vAg = regime(ag), vMi = regime(mi);
     console.log(`      agachado: ${vAg.toFixed(3)} m/s · mirando: ${vMi.toFixed(3)} m/s`);
-    assert.ok(Math.abs(vAg - 0.846) < 0.05,
-      `agachado deu ${vAg.toFixed(3)} m/s (esperado ≈ 0,846; no HEAD 2,600)`);
-    assert.ok(Math.abs(vMi - 1.107) < 0.05,
-      `mirando deu ${vMi.toFixed(3)} m/s (esperado ≈ 1,107; no HEAD 3,400)`);
+    assert.ok(Math.abs(vAg - 1) < 0.05,
+      `agachado deu ${vAg.toFixed(3)} m/s (esperado ≈ 1,000; no monitor 2,600)`);
+    assert.ok(Math.abs(vMi - 1.308) < 0.05,
+      `mirando deu ${vMi.toFixed(3)} m/s (esperado ≈ 1,308; no monitor 3,400)`);
   });
 
   it('a RAMPA é praticamente instantânea: ≤ 150 ms até 95 %', async () => {
@@ -587,7 +604,7 @@ describe('sair do headset não pode mudar o PC', { skip: !CHROME && 'Chrome não
           acelSolo: L.aceleracao(true), acelAr: L.aceleracao(false), dentro: L.dentro },
       };
     });
-    assert.ok(r.emSessao.andar < 2.0, `dentro da sessão o andar era ${r.emSessao.andar}: o caso não mediu troca`);
+    assert.ok(r.emSessao.andar <= 2.0, `dentro da sessão o andar era ${r.emSessao.andar}: o caso não mediu troca`);
     assert.equal(r.presenting, false, 'a sessão não terminou — o caso não mediu a saída');
     assert.equal(r.depois.andar, PC.andar, `no monitor o andar ficou em ${r.depois.andar} m/s`);
     assert.equal(r.depois.correr, PC.correr);
@@ -643,6 +660,8 @@ describe('a velocidade é ESCOLHÍVEL pelo painel — senão não existe', { ski
     });
     assert.ok(r.linha, `o painel de pausa não tem linha de velocidade: ${r.ids.join(', ')}`);
     assert.equal(r.linha.tipo, 'escolha');
+    /* há DUAS velocidades no painel (a do giro é a outra): o rótulo diz qual */
+    assert.equal(r.linha.txt, 'VELOCIDADE DE ANDAR');
     assert.ok(r.linha.val && r.linha.val.length > 0, 'a linha não mostra o perfil em vigor');
   });
 
@@ -695,7 +714,7 @@ describe('a velocidade é ESCOLHÍVEL pelo painel — senão não existe', { ski
     });
     assert.ok(!r.erro, r.erro);
     const perfis = new Set(r.vistos.map(v => v.perfil));
-    assert.ok(perfis.size >= 3,
+    assert.ok(perfis.size >= 4,
       `apontar e acionar a linha só alcançou ${[...perfis].join(', ')} — ` +
       'se ficou num perfil só, o painel não está ligado à política');
     const corridas = r.vistos.map(v => v.correr);
