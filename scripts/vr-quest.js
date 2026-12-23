@@ -12,7 +12,7 @@
    abre em localhost, que pede a permissão de VR ao dono; o endereço publicado já
    tem a dele. As lições estão na skill vr-quest, "Medir no aparelho".
    ================================================================ */
-/* global __game, __MP, __xrl, __mede, __q, __sc */
+/* global __game, __MP, __xrl */
 'use strict';
 const espera=ms=>new Promise(r=>setTimeout(r,ms));const fs=require('fs'),path=require('path');
 const {execFileSync,spawn}=require('child_process');const adb=(...a)=>execFileSync('adb',a,{encoding:'utf8',maxBuffer:1e8}).trim();
@@ -54,7 +54,7 @@ const linhas=[];lc=spawn('adb',['logcat','-T','1','-s','VrApi:V']);lc.stdout.on(
  const vai=async n=>{await p.evaluate(n=>{const G=__game,a={inicio:[0,4],cidade:[-340,109],castelo:[-153,-257],canhao:[-90,380]}[n];G.player.pos.set(a[0],G.groundAt(a[0],a[1],999)+1,a[1]);G.player.vel.set(0,0,0)},n);await espera(3000)};
  for(const n of ['inicio','cidade','castelo','canhao']){await vai(n);await janela(n);if(ops.includes('--foto')&&await p.evaluate('__MP.renderer.xr.getSession()?.visibilityState==="visible"'))fs.writeFileSync(path.join(__dirname,'foto-'+n+'.png'),execFileSync('adb',['exec-out','screencap','-p'],{maxBuffer:1e8}))}
  for(const o of ops.filter(x=>x.startsWith('--variante='))){const [,n,c]=/^--variante=([^=]+)=(.*)$/s.exec(o);const [l1,d]=c.split(';;');await p.evaluate(l1+';0');await janela('~'+n);await p.evaluate((d||'0')+';0');await janela('~sem '+n)}
- if(ops.includes('--cpu')){const c=await p.createCDPSession();await c.send('Profiler.enable');await c.send('Profiler.setSamplingInterval',{interval:500});await p.evaluate(()=>{window.__q=0;const s=__MP.renderer.xr.getSession(),f=()=>{__q++;s.requestAnimationFrame(f)};s.requestAnimationFrame(f)});await c.send('Profiler.start');await espera(5000);const {profile}=await c.send('Profiler.stop');const q=await p.evaluate('__q');
+ if(ops.includes('--cpu')){const c=await p.createCDPSession();await c.send('Profiler.enable');await c.send('Profiler.setSamplingInterval',{interval:500});await p.evaluate(()=>{window.__q=0;const s=__MP.renderer.xr.getSession(),f=()=>{window.__q++;s.requestAnimationFrame(f)};s.requestAnimationFrame(f)});await c.send('Profiler.start');await espera(5000);const {profile}=await c.send('Profiler.stop');const q=await p.evaluate('window.__q');
   const N=new Map(profile.nodes.map(n=>[n.id,n])),self=new Map(),pai=new Map();profile.samples.forEach((s,i)=>self.set(s,(self.get(s)||0)+profile.timeDeltas[i]/1000));for(const n of profile.nodes)for(const k of n.children||[])pai.set(k,n.id);
   const nome=n=>n.callFrame.functionName+' '+n.callFrame.url.split('/').pop().slice(0,28)+':'+(n.callFrame.lineNumber+1),P={},T={};for(const [id,ms] of self){const m0=nome(N.get(id));P[m0]=(P[m0]||0)+ms;const v=new Set();for(let k=id;k;k=pai.get(k)){const m=nome(N.get(k));if(!v.has(m)){v.add(m);T[m]=(T[m]||0)+ms}}}
   const top=(o,k)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,k).map(([n,m])=>(m/q).toFixed(2).padStart(6)+' '+n).join('\n');console.log('== PROCESSADOR (canhao), ms por quadro, PROPRIO\n'+top(P,22)+'\n== TOTAL\n'+top(T,45))}
