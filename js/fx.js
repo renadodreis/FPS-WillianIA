@@ -81,6 +81,7 @@ export function createFX(deps) {
       t.mesh.material.opacity = Math.max(0, t.life / t.max) * 0.9;
       if (t.life <= 0) t.mesh.visible = false;
     }
+    const vista = camera.quaternion;   // uma leitura por quadro: em VR ela é composta (js/xr/xrolho.js)
     for (const p of parts) {
       if (!p.mesh.visible) continue;
       p.life -= dt;
@@ -90,7 +91,7 @@ export function createFX(deps) {
       const k = p.life / p.max;
       p.mesh.material.opacity = Math.min(1, k * 2);
       p.mesh.scale.setScalar(p.size * (0.6 + 0.4 * k));
-      p.mesh.quaternion.copy(camera.quaternion); // billboard
+      p.mesh.quaternion.copy(vista); // billboard
     }
   }
   return { spawnTracer, spawnParticle, burst, confetti, update };
