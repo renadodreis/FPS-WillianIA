@@ -103,7 +103,10 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
        (ver js/xr/xrhands.js). Criado depois, o controle nunca recebe pose. */
     enter: () => { hands.criar(); return session.enter(); },
     exit: () => session.exit(),
-    place: (x, y, z, yaw, noChao, agachado) => rig.place(x, y, z, yaw, noChao, agachado),
+    place(x, y, z, yaw, noChao, agachado) {
+      rig.place(x, y, z, yaw, noChao, agachado);
+      if (rig.saltou()) comfort.piscar(3);   // ~0,24 s: some, e abre no lugar novo
+    },
     get velocidadeVista() { return rig.velocidadeVista; },
     get rebaixo() { return rig.rebaixo; },
     /* passo físico do jogador que o jogo ainda não absorveu (ver js/xr/xrrig.js):

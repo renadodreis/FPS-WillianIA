@@ -623,7 +623,13 @@ export function createXrComfort({ THREE, camera }) {
   }
 
   /* Chamado quando o giro em passo acontece. */
-  function piscar() { piscada = 1; }
+  /* `n` piscadas de duração: 1 no giro por passos; mais num salto de cenário.
+     Escurece JÁ: o salto pode chegar depois do `update` do quadro, e um quadro
+     claro no lugar novo é exatamente o corte que a piscada existe para tapar. */
+  function piscar(n = 1) {
+    piscada = Math.max(piscada, n);
+    if (malha && ligada) { uni.escuro.value = 1; acender(); }
+  }
 
   /* `vel` é a velocidade horizontal em m/s; `vmax` a de corrida; `velGiro` é
      a velocidade do giro ARTIFICIAL em rad/s (0 quando o jogador está girando
@@ -643,7 +649,7 @@ export function createXrComfort({ THREE, camera }) {
     /* A PISCADA É SÓ A PISCADA. Ela morava no mesmo uniform da cortina de
        intrusão, e misturar os dois impedia a cortina de ter direção e grade
        próprias — e fazia o túnel de corrida "herdar" a barreira. */
-    uni.escuro.value = piscada;
+    uni.escuro.value = Math.min(1, piscada);
   }
 
   /* A CABEÇA ENTROU NO SÓLIDO — `metros` é a separação cabeça↔corpo
@@ -708,7 +714,7 @@ export function createXrComfort({ THREE, camera }) {
       uni.parede.value = fora;
       uni.golpe.value = golpeAtual;
       uni.grade.value = Math.min(1, Math.max(0, (fora - 0.15) / 0.45));
-      uni.escuro.value = piscada;
+      uni.escuro.value = Math.min(1, piscada);
     }
     return fora;
   }
@@ -721,7 +727,7 @@ export function createXrComfort({ THREE, camera }) {
     get tunel() { return tunelAtual; },
     get forca() { return forca; },
     set forca(v) { forca = Number.isFinite(v) ? Math.min(1, Math.max(0.2, v)) : 1; },
-    get piscando() { return piscada; },
+    get piscando() { return Math.min(1, piscada); },
     get intrusaoAtual() { return fora; },
   };
 }

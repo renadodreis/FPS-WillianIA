@@ -78,4 +78,19 @@ describe('a cota da vista em VR', () => {
     for (let i = 0; i < 100; i++) c.update(1 / 72, 0, 2.8, 0, 0);
     assert.equal(c.tunel, 0, 'pousou e a periferia não voltou');
   });
+  it('salto de cenário é avisado uma vez; queda livre com engasgo de quadro não é salto', () => {
+    const salto = corre(seq(i => ({ x: i < 30 ? 0 : 864, y: 0 })));
+    assert.equal(salto.rig.saltou(), true);
+    assert.equal(salto.rig.saltou(), false, 'avisou duas vezes');
+    assert.equal(corre(seq(i => ({ y: 200 - 46 * i * DT / 1000, chao: false }))).rig.saltou(), false);
+  });
+  it('a piscada do salto escurece no mesmo quadro e abre em menos de 0,3 s', () => {
+    const c = alvoTunel({ THREE, camera: new THREE.PerspectiveCamera() });
+    c.anexar(); c.update(1 / 72, 0, 2.8);
+    c.piscar(3);
+    assert.equal(c.piscando, 1);
+    let n = 0;
+    while (c.piscando > 0 && n < 99) { c.update(1 / 72, 0, 2.8); n++; }
+    assert.ok(n / 72 > 0.15 && n / 72 < 0.3, `durou ${(n / 72).toFixed(2)} s`);
+  });
 });

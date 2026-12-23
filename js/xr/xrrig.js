@@ -106,7 +106,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
     temBase = false; pedidoRebase = 0;
     yawAtual = 0; rastreado = false; temCorpo = false;
     saltoDescartado = 0; saltosDescartados = 0;
-    resto = 0; baixo = 0; antesT = 0; velT = 0; velVista = 0;
+    resto = 0; baixo = 0; saltou = false; antesT = 0; velT = 0; velVista = 0;
     dentro = true;
     return rig;
   }
@@ -377,6 +377,10 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
      Quem joga sentado desce na proporção da própria altura. */
   const AGACHAR_DESCE = 0.38, AGACHAR_FRACAO = 0.24;
   let resto = 0, baixo = 0, antesX = 0, antesY = 0, antesZ = 0, antesT = 0, antesNoChao = false;
+  /* SALTO DE CENÁRIO (virar espectador, trocar de quem se assiste, renascer):
+     medido 864 m num quadro, às claras. O xrboot.js pisca a vista com isto. */
+  const SALTO_M = 12, SALTO_MS = 90;
+  let saltou = false;
   let velVista = 0, velX = 0, velY = 0, velZ = 0, velT = 0;
   const agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   function cotaDaVista(x, y, z, noChao) {
@@ -392,6 +396,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
       } else if (!noChao) resto *= 0.8;
       resto = Math.min(DEGRAU_TETO, Math.max(-DEGRAU_TETO, resto));
     }
+    if (antesT && Math.hypot(h, dy) > Math.max(SALTO_M, SALTO_MS * (t - antesT) / 1000)) saltou = true;
     antesX = x; antesY = y; antesZ = z; antesT = t; antesNoChao = noChao;
     /* Velocidade com que o JOGO leva a vista. Amostra própria, a cada 50 ms:
        `place` roda mais de uma vez por quadro. Salto de cenário não é velocidade. */
@@ -629,6 +634,8 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
     atualizarPose,
     get rig() { return rig; },
     get velocidadeVista() { return velVista; },
+    /* consome: true uma vez por salto */
+    saltou() { const s = saltou; saltou = false; return s; },
     /* quanto a vista está ABAIXO de onde o corpo de pé a poria (agachar por
        botão, degrau sendo alcançado): é o tanto que a perna do boneco dobra */
     get rebaixo() { return baixo - resto; },
