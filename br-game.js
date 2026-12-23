@@ -633,6 +633,15 @@
     }
 
     /* =============== faca (melee) =============== */
+    /* A LÂMINA NÃO ATRAVESSA PAREDE: do punho até a pele do alvo (o raio dele,
+       não a folga de 0,25 m do golpe) o caminho tem de estar livre, com a MESMA
+       régua do tiro. O alcance de 2,6 m não muda. */
+    const _lamina = new THREE.Vector3();
+    function laminaChega(origin, s) {
+      const L = _lamina.copy(s.c).sub(origin).length();
+      if (L <= s.r) return true;
+      return MP.rayBlockedAt(origin, _lamina.multiplyScalar(1 / L), L - s.r) >= L - s.r;
+    }
     window.__BR_melee = function (origin, dir, dmg) {
       let bestD = Infinity, bestMeta = null, bestPart = null;
       for (const meta of combatTargets()) {
@@ -642,7 +651,7 @@
         if (pos && pos.distanceToSquared(origin) > 5.2 * 5.2) continue;
         for (const s of target.hitSpheres()) {
           const d = segSphere(origin, dir, 2.6, s.c, s.r + 0.25);
-          if (d >= 0 && d < bestD) { bestD = d; bestMeta = meta; bestPart = s.part; }
+          if (d >= 0 && d < bestD && laminaChega(origin, s)) { bestD = d; bestMeta = meta; bestPart = s.part; }
         }
       }
       if (bestMeta) {
