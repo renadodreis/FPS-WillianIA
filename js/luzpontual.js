@@ -146,9 +146,10 @@ export function pularBrilhoDeFosco(chunks) {
     ['lights_physical_pars_fragment',
       /reflectedLight\.directSpecular \+= irradiance \* BRDF_GGX_Multiscatter\([^;]*;/,
       m => `if ( ${FOSCO} ) {
-		// contra o sol, rente ao chão, até o asfalto brilha: ajuste do GGX em 0,7–1
-		float rente = 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), contra = pow4( 0.5 - 0.5 * dot( geometryViewDir, directLight.direction ) );
-		reflectedLight.directDiffuse += irradiance * material.specularColorBlended * ( 0.15 + max( 18.0 - 65.0 * ( material.roughness - 0.75 ), 1.5 ) * rente * rente * contra * contra );
+		// contra a luz até o asfalto e a manga brilham: aí vale a conta do three; no resto, a constante
+		float contra = dot( geometryViewDir, directLight.direction );
+		if ( contra < -0.2 && dotNL > 0.0 ) reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+		else reflectedLight.directDiffuse += irradiance * material.specularColorBlended * ( 0.15 + 0.25 * ( 1.0 - contra ) * ( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ) ) );
 	}
 	else if ( dotNL > 0.0 ) {
 		if ( material.metalness > 0.3 && material.roughness > 0.3 ) ${m}
