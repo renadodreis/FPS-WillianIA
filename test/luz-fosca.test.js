@@ -95,4 +95,27 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
     assert.ok(Math.abs(r.tex.media - r.calc.media) < 4, `brilho do céu ${r.tex.media.toFixed(1)} contra ${r.calc.media.toFixed(1)}`);
     assert.ok(Math.abs(r.tex.dp - r.calc.dp) < 4, `contraste ${r.tex.dp.toFixed(1)} contra ${r.calc.dp.toFixed(1)}`);
   });
+
+  it('ambiente: o metal reflete céu em cima e chão embaixo, e não um estúdio cinza', async t => {
+    const r = await h.play(() => {
+      const MP = window.__MP, T = MP.THREE, R = MP.renderer;
+      const s = new T.Scene(); s.environment = MP.scene.environment;
+      s.add(new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 1 })));
+      const c = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 10); c.position.z = 4;
+      const rt = new T.WebGLRenderTarget(64, 64, { type: T.FloatType }), b = new Float32Array(64 * 64 * 4);
+      R.setRenderTarget(rt); R.render(s, c); R.readRenderTargetPixels(rt, 0, 0, 64, 64, b); R.setRenderTarget(null);
+      const px = y => { const i = (y * 64 + 32) * 4; return [b[i], b[i + 1], b[i + 2]].map(v => +v.toFixed(3)); };
+      return { cima: px(58), baixo: px(5) };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.cima[2] > r.cima[0] * 1.2, `em cima devia vir azul do céu: ${r.cima}`);
+    assert.ok(r.baixo[0] > r.baixo[2] * 1.2, `embaixo devia vir a cor da terra: ${r.baixo}`);
+  });
+
+  /* O estúdio antigo gastava 236 números do sorteio ANTES do mundo. As casas
+     dos inimigos abaixo são as do mundo de antes da troca, na semente do QA. */
+  it('trocar o ambiente não mudou o mundo: os inimigos nascem onde nasciam', async () => {
+    const casas = await h.play(() => window.__game.Enemies.list.slice(0, 3).map(e => { const p = e.home || e.spawn || e.pos || e.group.position; return [+p.x.toFixed(2), +p.z.toFixed(2)]; }));
+    assert.deepEqual(casas, [[282.01, 67.33], [293.88, -40.17], [-28.02, -359.7]]);
+  });
 });

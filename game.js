@@ -8,9 +8,9 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { pularLuzSemAlcance, pularBrilhoDeFosco } from './js/luzpontual.js';
+import { ambienteDoCeu } from './js/ceuambiente.js';
 import { nuvensPorTextura } from './js/nuvens.js';
 import { CFG, SETTINGS, persistSettings, applyMobileCfg, MOBILE_RES_FLOOR,
   MOBILE_PHYSICS_MAX_STEPS, MOBILE_GRASS_REBUILD_BUDGET } from './js/config.js';
@@ -475,15 +475,12 @@ const XR = createXrBoot({ THREE, renderer, scene, camera,
    borda; 0 seria resolução cheia em todo o campo. */
 renderer.xr.setFoveation(0.2);
 
-// ambiente PMREM para os MeshStandardMaterial não ficarem chapados
-{
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.38;
-  pmrem.dispose();
-}
-
 /* ---- céu + sol ---- */
+/* O estúdio que servia de ambiente (RoomEnvironment) gastava 236 números do
+   sorteio seedado nos UUIDs dele, ANTES do mundo ser gerado. A ordem é
+   contrato (inimigos e bichos vêm depois): o ambiente novo nasce em noSeed e
+   o gasto antigo fica aqui, contado. */
+for (let i = 0; i < 236; i++) Math.random();
 const sky = new Sky();
 sky.scale.setScalar(45000);
 /* POR ÚLTIMO entre os opacos. O three ordena opaco pela distância da ORIGEM do
@@ -494,6 +491,9 @@ sky.renderOrder = 1;
 scene.add(sky);
 const SUN_ELEV = 27, SUN_AZIM = 155; // fim de tarde dourado
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZIM));
+// ambiente PMREM: o que metal, vidro e sombra recebem do céu e do chão
+scene.environment = noSeed(() => ambienteDoCeu(THREE, renderer, sunDir));
+scene.environmentIntensity = 0.38;
 {
   const u = sky.material.uniforms;
   u.turbidity.value = 1.8;
