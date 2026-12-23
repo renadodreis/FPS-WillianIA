@@ -245,6 +245,9 @@ export function createBonecos({ scene }) {
 
     /* ---------------- quem está no quadro ---------------- */
     const planosM = new THREE.Matrix4(), frustum = new THREE.Frustum(), esfera = new THREE.Sphere(), naTela = [];
+    /* de noite o visor baixa junto com o mundo: com o brilho do dia, quem se
+       esconde no mato apareceria MAIS no escuro */
+    let visorK = 1;
     const naCena = o => {
       for (let n = o; n; n = n.parent) { if (n === scene) return true; if (!n.visible) return false; }
       return false;
@@ -264,7 +267,7 @@ export function createBonecos({ scene }) {
       }
       const naMao = c.chute.visible && c.classe === FACA ? 0 : c.classe;    // de paraquedas, a mão é das cordas
       for (let i = 0; i < TINTAS; i++) {
-        const { color, emissive, emissiveIntensity: f } = c.tintas[i], a = d + i * 4, b = a + TINTAS * 4;
+        const { color, emissive, emissiveIntensity } = c.tintas[i], f = emissiveIntensity * (i === VISOR ? visorK : 1), a = d + i * 4, b = a + TINTAS * 4;
         dados[a] = color.r; dados[a + 1] = color.g; dados[a + 2] = color.b; dados[a + 3] = naMao;
         dados[b] = emissive.r * f; dados[b + 1] = emissive.g * f; dados[b + 2] = emissive.b * f;
       }
@@ -272,6 +275,7 @@ export function createBonecos({ scene }) {
     raiz.update = camera => {
       let n = 0, m = 0, algumVelame = false;
       naTela.length = 0;
+      visorK = 1 - 0.7 * (scene.userData.noite || 0);
       if (presentes.length) {
         planosM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         frustum.setFromProjectionMatrix(planosM, camera.coordinateSystem, camera.reversedDepth);
