@@ -3564,7 +3564,7 @@ function carCameraUpdate(dt) {
   chaseLook.z = damp(chaseLook.z, _v2.z, 9, dt);
 
   /* em XR quem escreve a câmera é o aparelho; a pose de perseguição (de MUNDO)
-     gravada nela deixava HUD, som e arma lendo um olho a dezenas de metros */
+     gravada nela punha o ouvido e o HUD a 7,5 m do olho desenhado */
   if (!XR.presenting) {
     // mistura posição e rotação entre FPS e perseguição
     camera.position.lerp(chaseCamPos, driveBlend);
