@@ -61,7 +61,10 @@ describe('cano na parede: o tiro fica do lado de quem atira', { skip: !CHROME &&
         await V.esp(via === 'foguete' ? 700 : 350);
         window.__BR_ballistics = bal;
         const w = minhas[0], alem = p => (w ? +(w.z1 - p.z).toFixed(2) : null);   // > 0 = passou da face de cá
-        return { via, gastou: m0 - g.mag, levou: Math.round(alvo.levou), boca: +(c.z - boca.z).toFixed(2),
+        /* a reta cabeça → ocular cruza a 1ª caixa? (conta própria, na face de cá) */
+        const k = w ? (c.z - w.z1) / (c.z - F.z) : 9, xk = c.x + (F.x - c.x) * k;
+        const tapa = !!w && k > 0 && k < 1 && xk > w.x0 && xk < w.x1;
+        return { tapa, via, gastou: m0 - g.mag, levou: Math.round(alvo.levou), boca: +(c.z - boca.z).toFixed(2),
           oculoAlem: alem(F), cabecaAlem: alem(c), boomAlem: boom && alem(boom),
           boom: boom && +(c.z - boom.z).toFixed(2) };
       };
@@ -135,9 +138,11 @@ describe('cano na parede: o tiro fica do lado de quem atira', { skip: !CHROME &&
     'pela janela': { caixas: [[-3, 3, -2, -0.55, 0.45, 0.71], [-3, 3, 0.35, 2, 0.45, 0.71], [-3, -0.4, -2, 2, 0.45, 0.71], [0.6, 3, -2, 2, 0.45, 0.71]], mao: [0.17, -0.30, -0.38] },
     'pela fresta de 30 cm': { caixas: [[-3, 0.02, -2, 2, 0.45, 0.71], [0.32, 3, -2, 2, 0.45, 0.71]], mao: [0.17, -0.30, -0.38] },
     'pela quina, com a cabeça atrás da parede': { caixas: [[-3, 0.20, -2, 2, 0.25, 0.51]], mao: [0.42, -0.25, -0.42] },
+    /* a ocular está TAPADA para a cabeça; quem está à vista é a culatra */
+    'pela quina, de braço estendido': { caixas: [[-3, 0.28, -2, 2, 0.44, 0.60]], mao: [0.42, -0.25, -0.70], tapada: true },
     'às cegas por cima, com a cabeça abaixo do topo': { caixas: [[-3, 3, -2, 0.12, 0.18, 0.44]], mao: [0.12, 0.22, -0.34] },
   };
-  for (const [nome, { caixas, mao }] of Object.entries(ABERTOS)) {
+  for (const [nome, { caixas, mao, tapada }] of Object.entries(ABERTOS)) {
     it(`${nome}: continua atirando, nos três caminhos`, async () => {
       const r = await h.play(async (c, m) => {
         const V = window.__V; await V.preparar();
@@ -146,6 +151,7 @@ describe('cano na parede: o tiro fica do lado de quem atira', { skip: !CHROME &&
       }, caixas, mao);
       console.log('      ' + JSON.stringify(r));
       for (const t of r) {
+        if (tapada && t.via !== 'foguete') assert.ok(t.tapa, 'a cabeça via a ocular: a culatra não foi exercitada');
         if (t.via === 'foguete') assert.ok(t.boom > 3, `o foguete explodiu a ${t.boom} m`);
         else assert.ok(t.levou > 0, `${t.via}: o tiro com caminho livre foi barrado`);
       }
