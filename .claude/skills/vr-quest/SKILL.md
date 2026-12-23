@@ -125,6 +125,27 @@ As três fontes, e o que cada uma vale:
 | `npm run vr:censo` | de quem são os draw calls, por subtração | escolher o que cortar |
 | `npm run vr:controles` | estado real dos controles, camada a camada | "os controles não funcionam" |
 
+### Medir no aparelho: `npm run vr:quest -- https://endereco-publicado/ --cpu`
+
+O que a primeira medição real (23/12/2026) ensinou:
+
+- **O gargalo era o PROCESSADOR, não a placa de vídeo.** ≈ 0,027 ms por comando
+  de desenho (dois olhos + sombra). Foveação de 0,2 a 1 não mudou nada; escondendo
+  a cena deu 72 fps. Rodadas inteiras cortaram GPU às cegas. Cortados os comandos:
+  34–58 fps → 71, e aí a GPU passou a ~80 % de uso: a folga dela acabou.
+- **VR recusado na hora, `NotSupportedError`, com a permissão `xr` em `granted`, é
+  o navegador PRESO**, não permissão. Custou ~1 h ao dono, que foi mandado caçar
+  uma permissão já concedida. `adb shell am force-stop com.oculus.browser`.
+- **Depois de medir, confirme que o VR abre DE NOVO** antes de devolver o aparelho.
+- O aparelho dorme fora da cabeça e só abre o canal de depuração acordado:
+  `prox_close` vem ANTES de abrir o navegador. Nunca `adb reconnect` nem
+  `kill-server`: some o pedido de autorização que só o dono aceita.
+- `screencap` fora da sessão fotografa a casa de quem usa. Só dentro do jogo.
+- Alguém jogando já é medição: `adb logcat -s VrApi` é só leitura.
+
+**Teste ao lado da suíte:** `QA_PORTAS=12000 node --test test/X.test.js` desloca as
+portas do harness. Quem abre socket ou URL usa `h.port`, nunca a constante.
+
 ### Painel 2D do navegador trava em 30 Hz
 
 FPS medido com o jogo numa aba comum **não mede nada**: o p50 dá 33,3 ms em

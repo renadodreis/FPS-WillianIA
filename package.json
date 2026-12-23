@@ -22,6 +22,7 @@
     "soak": "node scripts/soak.js",
     "vr:baseline": "node scripts/vr-baseline.js",
     "vr:emulado": "node scripts/vr-emulado.js",
+    "vr:quest": "node scripts/vr-quest.js",
     "vr:censo": "node scripts/vr-censo.js",
     "vr:controles": "node scripts/vr-controles.js",
     "vr:sessao": "node scripts/vr-sessao.js",

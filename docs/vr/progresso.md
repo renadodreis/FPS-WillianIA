@@ -2285,3 +2285,20 @@ as mãos) não cabe junto de "sem salto", decisão do dono; no buggy e no esport
 a cabeça passa do teto; `csmLastCameraPos` lê a câmera local ao rig; interior da
 Torre desenhado sem ninguém dentro; ângulo de olhar o pulso (28°/38°) a
 confirmar em pessoa.
+
+## 2026-12-23 (noite) — medido no Quest 3 real
+
+| lugar | antes (c2b1833) | a2d0dd4, 1ª | a2d0dd4, 2ª |
+|---|--:|--:|--:|
+| início | 45,7 fps | 71,5 | 70,8 |
+| cidade | 52,6 | 71,5 | 71,1 |
+| castelo | 57,9 | 71,3 | 70,4 |
+| canhão | 33,8 | 71,5 | 59,0 |
+
+Solo, parado, tela a 72 Hz, aparelho a 46–48 °C. Veio de comandos de desenho:
+boneco numa malha (`js/meshutils.js` `unir`), cenário em lotes (`js/lotecena.js`),
+grama em três comandos por olho, matriz só de quem se mexeu (`js/matrizes.js`).
+`?multiview=1` desenha os dois olhos num comando; desligado até ser medido.
+
+**Aberto:** o canhão caiu a 59 na segunda volta; falta medir andando, atirando e
+em partida online.
