@@ -96,7 +96,7 @@ describe('Helicóptero: câmera, toque e rede no jogo real', { skip: !CHROME && 
   });
 
   it('receptor multiplayer desenha inclinação a partir de poses remotas', async () => {
-    host = await startBRMatch(h, { serverPort: 4111, flags: { golem: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { golem: false } });
     // Inicializa sessão real; injeta playerUpdate no receptor existente.
     // Fase de nave é encerrada no cliente para medir só o desenho remoto.
     await h.play(() => {
