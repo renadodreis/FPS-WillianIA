@@ -21,9 +21,9 @@
 import { hitmarkerDuration } from '../hitfeel-core.js';
 
 const GRAU = Math.PI / 180;
-export const MARCA_GRAUS = { hit: 1.7, head: 2.1, kill: 2.7 };
+export const MARCA_GRAUS = { hit: 1.9, head: 2.4, kill: 3 };
 export const MARCA_COR = { hit: 0xffffff, head: 0xffd23f, kill: 0xff3b30 };
-export const NUM_GRAUS = 1.5;      // altura do quadro do número
+export const NUM_GRAUS = 2.2;      // altura do quadro do número
 export const NUM_S = 0.75;
 export const ARCO_S = 1.2;
 export const ARCO_DIST = 1.0, ARCO_RAIO_GRAUS = 15;
