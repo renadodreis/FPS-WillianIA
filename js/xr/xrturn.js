@@ -139,14 +139,24 @@ function comoLista(v) {
 
 /* O X CRU do analógico direito. Cru de propósito: o modo em passos mede os
    limiares de armar/rearmar no valor de fábrica, como sempre mediu.
-   Índice 2, não 0 — o par 0/1 é de touchpad, que o Touch não tem. */
+   Índice 2, não 0 — o par 0/1 é de touchpad, que o Touch não tem.
+
+   O MESMO ANALÓGICO AGACHA (para baixo), e polegar nenhum desce reto: 28° fora
+   do eixo (0,50; 0,95) girava a vista 29° no gesto de agachar. Quando o eixo
+   vertical domina, o lado não é pedido de giro. A passagem é contínua: girando
+   com o polegar um pouco caído (até ~42° do horizontal) nada muda. */
+const LADO_MANDA = 0.9, FAIXA = 0.2;
+function ladoPedido(x, y) {
+  const sobra = (Math.abs(y) - LADO_MANDA * Math.abs(x)) / FAIXA;
+  return x * (1 - Math.min(1, Math.max(0, sobra)));
+}
 export function eixoDeGiro(fontes) {
   for (const f of comoLista(fontes)) {
     if (!f || f.handedness !== 'right') continue;
     const g = f.gamepad;
     if (!g || !g.axes) return 0;
     const a = Array.isArray(g.axes) ? g.axes : Array.from(g.axes);
-    return a.length >= 4 ? num(a[2]) : 0;
+    return a.length >= 4 ? ladoPedido(num(a[2]), num(a[3])) : 0;
   }
   return 0;
 }

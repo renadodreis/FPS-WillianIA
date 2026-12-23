@@ -353,6 +353,7 @@ export function criarRadialXR() {
    e o eixo vertical do analógico direito estava livre — o giro em passos só
    lê o X. Agachar FÍSICO (abaixar o corpo) continua sendo lido pelo
    `XR.corpo.agachado` no game.js e não passa por aqui. */
+const AGACHAR_CONE = 0.7;   // até ~35° fora do eixo ainda é "para baixo" (com |x| < 0,35 fixo, 25° já falhava)
 const AGACHAR_ON = 0.7;    // inclinada pra baixo que alterna o agachar
 const AGACHAR_OFF = 0.35;  // e quanto precisa voltar pra rearmar
 
@@ -511,7 +512,7 @@ export function criarEntradaXR({ empunhadura = 'apertar' } = {}) {
          baixo não pode ficar alternando a 72 Hz. Pular (A) levanta: é o que
          o jogador espera, e é o que Onward faz. */
       const baixo = num(d.y);
-      if (agacharArmado && baixo >= AGACHAR_ON && Math.abs(lado) < SNAP_OFF) {
+      if (agacharArmado && baixo >= AGACHAR_ON && Math.abs(lado) < baixo * AGACHAR_CONE) {
         agachado = !agachado;
         agacharArmado = false;
       } else if (baixo <= AGACHAR_OFF) {
