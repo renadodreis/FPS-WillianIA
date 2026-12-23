@@ -49,6 +49,7 @@ import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
 import { createLoteCena } from './js/lotecena.js';
+import { createBonecos } from './js/bonecos.js';
 import { createVolcano } from './js/volcano.js';
 import { createEnemies } from './js/enemies.js';
 import { createBoss } from './js/boss.js';
@@ -2146,8 +2147,8 @@ const _aaLists = [_aaVazio, _aaVazio, _aaVazio, _aaVazio];
 const _aaGiro = { yaw: 0, pitch: 0 };
 const Oclusao = createOclusao({
   raiz: scene, heightAt,
-  // não é parede: a arma e o corpo presos à câmera, e o chão (marcha própria)
-  ignorar: o => o === camera || o === terrainMesh,
+  // não é parede: a arma e o corpo presos à câmera, o chão (marcha própria) e a sala online (é alvo)
+  ignorar: o => o === camera || o === terrainMesh || o.name === 'bonecos',
   // a grama: camada própria (cada lâmina desenhada, como o shader a põe) — cobre, mas não é parede
   grama: o => o.material === Grass.material,
   // alvo não tampa a si mesmo: as MESMAS listas que a assistência percorre
@@ -5962,6 +5963,7 @@ window.__MP = {
   HitCore, HitFeel,
   // boneco dos outros desenhado entre os pacotes (br-game.js; js/interp-rede.js)
   InterpRede,
+  criarBonecos: createBonecos,   // a sala inteira num comando (js/bonecos.js)
   FX, DmgNums, SFX, rayBlockedAt, weaponRoot, centerMsg, showBanner,
   WATER_LEVEL, slopeAt, justPressed, world,
   socket: __mpSocket, spawn: __mpSpawn,
