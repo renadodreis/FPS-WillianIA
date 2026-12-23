@@ -32,9 +32,10 @@
       const n = nomeDoControle('jump'), onde = aparelho();
       return onde === 'pc' ? `[${n}]` : onde === 'toque' ? `botão ${n}` : n;
     };
-    // a dica do BR também aparece dentro do headset (o rótulo do baú já é do mundo)
+    // a dica do BR também aparece dentro do headset (o rótulo do baú já é do mundo;
+    // a da nave conta os segundos e é legenda fixa lá: game.js, legendaDoEspectador)
     const dicaDaTela = UI.hint;
-    UI.hint = (html, ms) => { dicaDaTela(html, ms); if (html && !html.includes('ABRIR BAÚ')) G.avisoVR(html, 4500); };
+    UI.hint = (html, ms) => { dicaDaTela(html, ms); if (html && !/ABRIR BAÚ|NA NAVE/.test(html)) G.avisoVR(html, 4500); };
     // Quem entra durante PLAYING recebe apenas `init`, não `matchStart`.
     // Aplicar as flags aqui mantém o mesmo PvE para late join e participantes.
     window.__BR_zumbis = !!(S.flags && S.flags.zumbis);
@@ -1456,11 +1457,13 @@
 
     /* =============== espectador =============== */
     let spectIdx = 0;
+    let spectDe = null, spectDesvio = 0;   // só no headset: ver spectStep
     function aliveTargets() {
       return [...remotes.values()].filter(r => r.alive && !r.isBoss);
     }
     function enterSpectator() {
       S.phase = 'SPECT';
+      spectDe = null;
       window.__BR_freeze = true;
       window.__FP_pose = null;
       const P = MP.player;
@@ -1488,6 +1491,7 @@
       const P = MP.player;
       if (!list.length) { // ninguém pra assistir: paira sobre a zona
         P.pos.set(zc.x, Math.max(MP.heightAt(zc.x, zc.z) + 40, 40), zc.z + zc.r * 0.4);
+        spectDe = null;
         return;
       }
       const cur = list[spectIdx % list.length];
@@ -1502,10 +1506,22 @@
          comandada — e é o "modifying tracking" que a Meta desaconselha
          (design/head). Em XR a órbita passa a seguir o yaw do RIG, que é o giro
          artificial do analógico: comando do jogador, com a vinheta de conforto
-         no caminho. Girar o pescoço deixa de mover o mundo. */
+         no caminho. Girar o pescoço deixa de mover o mundo.
+
+         MAS A FRENTE DE QUEM ASSISTE É A CABEÇA, não o rig: quem morreu virado
+         para trás ficava de costas para o assistido (a 130° dele). O lado da
+         órbita é tirado da cabeça UMA vez, no corte (entrada, troca de quem se
+         assiste, ou o botão de trocar); dali em diante só o giro artificial a move. */
       const rigXR = G.XR && G.XR.presenting && G.XR.rig;
-      if (rigXR) _fw.set(-Math.sin(rigXR.rotation.y), 0, -Math.cos(rigXR.rotation.y));
-      else MP.camera.getWorldDirection(_fw);
+      if (rigXR) {
+        if (spectDe !== cur) {
+          spectDe = cur;
+          MP.camera.getWorldDirection(_fw);
+          spectDesvio = Math.atan2(-_fw.x, -_fw.z) - rigXR.rotation.y;
+        }
+        const y = rigXR.rotation.y + spectDesvio;
+        _fw.set(-Math.sin(y), 0, -Math.cos(y));
+      } else MP.camera.getWorldDirection(_fw);
       P.pos.copy(cur.group.position);
       P.pos.y += 1.1;
       P.pos.addScaledVector(_fw, -5.5);
@@ -2017,7 +2033,7 @@
       if (e.code === 'Space') {
         if (S.phase === 'SHIP') jumpFromShip();
         else if (S.phase === 'FALL' && !S.chuteOpen) { S.chuteOpen = true; window.__FP_pose = 'chute'; UI.hint('🪂 paraquedas aberto', 1800); }
-        else if (S.phase === 'SPECT') { spectIdx++; updateSpectBar(); }
+        else if (S.phase === 'SPECT') { spectIdx++; spectDe = null; updateSpectBar(); }   // mesmo sendo o único, volta à frente
       }
       if (e.code === 'KeyE' && S.phase === 'PLAY' && !MP.player.dead && !MP.state.paused) tryOpenCrate();
       if (S.phase === 'PLAY') {
