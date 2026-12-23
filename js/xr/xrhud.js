@@ -93,6 +93,8 @@
    tipografia em MR da Microsoft e o Android XR convergem —, com piso absoluto
    de 0,35–0,4°. Medido em sessão: 2,52° na arma e 1,57° no pulso, ambos com
    folga larga (ver docs/vr/referencia-ui.md). */
+import { COR, FONTE, cartao } from './xrsocial.js';
+
 export const ARMA_W = 0.16, ARMA_H = 0.08;
 export const PULSO_W = 0.14, PULSO_H = 0.105;
 export const ARMA_CV_W = 512, ARMA_CV_H = 256;
@@ -263,12 +265,26 @@ export const AVISO_CONE_PARA = 8 * Math.PI / 180;
    "minimum comfortable distance, 75 cm" do Oculus BP; o teto é a folga que
    evita ficar repondo o painel a cada passo do jogador. */
 export const AVISO_PERTO = 0.75, AVISO_LONGE = 1.35;
+/* DICA E LEGENDA (tutorial, "ASSISTINDO FULANO") não são alarme: sobem mais e
+   encolhem. A 13,5° as dicas de botão ficavam coladas na linha de mira durante
+   os primeiros 13 s de partida, que é quando se aprende a atirar. A 20° e a
+   0,72 da escala o texto ainda tem 0,95° de maiúscula (o alvo é 0,7°). */
+export const DICA_SOBE = 0.37, DICA_ESCALA = 0.72;
 const AVISO_TAU = 0.22;      // constante de tempo do amortecimento, em s
 const AVISO_FADE = 0.25;     // esmaecimento no fim da mensagem, em s
 const AVISO_PX = 60;         // corpo da fonte no canvas
 const AVISO_LINHAS = 2;
 
 const GRAU = Math.PI / 180;
+
+/* O PULSO SÓ APARECE PARA QUEM OLHA PARA ELE. Sempre aceso, ele tomava um pedaço
+   da vista a partida inteira e se sobrepunha ao painel da arma. O gesto é o do
+   relógio: a vista se vira para o pulso (cone de entrada), e o painel só some
+   quando ela sai de um cone maior. A permanência evita que a mão passando na
+   frente do rosto o acenda. Quem prefere o de antes escolhe SEMPRE no menu. */
+/* 28° e não menos: com a mão a 0,30 m à frente e 0,23 m abaixo do olho o painel
+   está a 51° do horizonte, e a cabeça desce uns 28° (o resto é do olho). */
+export const PULSO_ENTRA = 28 * GRAU, PULSO_SAI = 38 * GRAU, PULSO_ESPERA_MS = 120;
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const pct = v => Math.max(0, Math.min(1, num(v)));
 const trava = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -293,12 +309,42 @@ export function createXrHud({
   const CHAVES = ['arma', 'pulso', 'mapa'];
   let visto = { arma: false, pulso: false, mapa: false };
   let ultima = {};
+  let olhando = false, olhaDesde = 0;
+  const _fr = new THREE.Vector3(), _qc = new THREE.Quaternion(), _inv = new THREE.Matrix4();
+
+  /* `ancora` = posição de mundo do painel do pulso, ainda no braço. Sem câmera
+     não há olhar a medir, e o painel fica (é o caso de quem usa o módulo solto). */
+  function olhaOPulso(d, camera, olho, ancora) {
+    if (d.pulsoSempre || !camera || !olho) return true;
+    camera.getWorldQuaternion(_qc);
+    _fr.set(0, 0, -1).applyQuaternion(_qc);
+    const ang = _fr.angleTo(_p.copy(ancora).sub(olho));
+    /* com a mão esquerda no guarda-mão ou mirando, o pulso passa na frente da
+       vista sem que ninguém o esteja consultando */
+    const quer = !d.apoiando && !d.ads && ang < (olhando ? PULSO_SAI : PULSO_ENTRA);
+    const t = agora();
+    if (!quer) { olhando = false; olhaDesde = 0; } else if (!olhaDesde) olhaDesde = t;
+    if (quer && t - olhaDesde >= PULSO_ESPERA_MS) olhando = true;
+    return olhando;
+  }
+
+  /* dois painéis se cobrem na vista? (retângulos no plano da câmera) */
+  function cobre(a, b, camera) {
+    _inv.copy(camera.matrixWorld).invert();
+    const ret = o => {
+      const v = o.getWorldPosition(new THREE.Vector3()).applyMatrix4(_inv), z = Math.max(0.05, -v.z);
+      const g = o.geometry.parameters, k = o.scale.x;
+      return [v.x / z, v.y / z, g.width * k / 2 / z, g.height * k / 2 / z];
+    };
+    const A = ret(a), B = ret(b);
+    return Math.abs(A[0] - B[0]) < A[2] + B[2] && Math.abs(A[1] - B[1]) < A[3] + B[3];
+  }
 
   /* ---------------------------------------------------------------- */
   /* AVISO CENTRAL (ver o cabeçalho da seção). Estado próprio: o painel tem
      ciclo de vida de MENSAGEM, não de frame. */
   const aviso = {
-    obj: null, ctx: null, tex: null, texto: '', pintado: '',
+    obj: null, ctx: null, tex: null, texto: '', pintado: '', dica: false, fixo: false,
     fim: 0, dur: 0, emissoes: 0, repondo: false, relogio: 0,
     /* posição em espaço LOCAL DO RIG, e não em mundo: o rig é o corpo do
        jogador, então guardar aqui faz o painel viajar com quem anda de
@@ -357,14 +403,10 @@ export function createXrHud({
     if (!ctx || aviso.pintado === aviso.texto) return;
     aviso.pintado = aviso.texto;
     ctx.clearRect(0, 0, AVISO_CV_W, AVISO_CV_H);
-    ctx.fillStyle = 'rgba(8,12,18,0.86)';
-    ctx.fillRect(0, 0, AVISO_CV_W, AVISO_CV_H);
-    ctx.strokeStyle = 'rgba(255,190,120,0.55)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, AVISO_CV_W - 4, AVISO_CV_H - 4);
+    cartao(ctx, 3, 3, AVISO_CV_W - 6, AVISO_CV_H - 6, { fundo: 'rgba(9,14,22,0.90)', borda: COR.borda, raio: 40 });
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
-    ctx.font = `bold ${AVISO_PX}px system-ui, sans-serif`;
+    ctx.font = `bold ${AVISO_PX}px ${FONTE}`;
     ctx.fillStyle = '#ffe6c2';
     const margem = 36;
     const linhas = linhasDe(ctx, aviso.texto, AVISO_CV_W - margem * 2);
@@ -378,9 +420,10 @@ export function createXrHud({
 
   /* A MENSAGEM. Espelha o `centerMsg` do game.js: mesmo texto, mesma
      duração. Só aqui o painel é criado — nunca no boot, nunca no update. */
-  function mensagem(texto, ms = 1800) {
+  function mensagem(texto, ms = 1800, { dica = false } = {}) {
     const t = String(texto == null ? '' : texto);
     if (!t) return false;
+    aviso.dica = !!dica; aviso.fixo = false;
     criarAviso();
     aviso.texto = t;
     aviso.dur = Math.max(1, num(ms, 1800));
@@ -425,14 +468,27 @@ export function createXrHud({
        olhar para cima"). Olhando reto o termo é zero e a altura volta a
        ser a de sempre. `horiz` no denominador (não `cosθ` cru) evita
        divisão por quase-zero olhando quase reto para cima/baixo. */
-    _aAlvo.y = _olhoL.y + DIST_AVISO * pitchY / Math.max(0.2, horiz) + AVISO_SOBE;
+    _aAlvo.y = _olhoL.y + DIST_AVISO * pitchY / Math.max(0.2, horiz) + (aviso.dica ? DICA_SOBE : AVISO_SOBE);
     return _aAlvo;
   }
 
-  function atualizarAviso(rig, camera, olho, dt) {
-    if (!aviso.obj) return false;
+  function atualizarAviso(rig, camera, olho, dt, d) {
     const t = agora();
-    if (!aviso.texto || t >= aviso.fim) {
+    /* LEGENDA PERMANENTE (`d.fixo`): quem está sendo assistido. Só ocupa o
+       lugar quando não há mensagem viva, e não conta como emissão. */
+    if (aviso.fixo || !aviso.texto || t >= aviso.fim) {
+      const fixo = d.fixo ? String(d.fixo) : '';
+      if (fixo) {
+        criarAviso();
+        if (!aviso.fixo) aviso.temPos = false;
+        aviso.fixo = aviso.dica = true; aviso.texto = fixo; aviso.fim = t + 1000;
+        pintarAviso();
+      } else if (aviso.fixo) { aviso.fixo = false; aviso.texto = ''; }
+    }
+    if (!aviso.obj) return false;
+    /* a dica cede para o que o jogador está fazendo: mirando, ela sai da
+       frente; com o painel aberto, ela falaria por cima dele */
+    if (!aviso.texto || t >= aviso.fim || (aviso.dica && (d.ads || d.painel))) {
       aviso.obj.visible = false;
       aviso.relogio = t;
       return false;
@@ -496,6 +552,7 @@ export function createXrHud({
     }
 
     aviso.obj.position.copy(aviso.pos);
+    aviso.obj.scale.setScalar(aviso.dica ? DICA_ESCALA : 1);
     aviso.obj.visible = true;
     /* esmaecer no fim: corte seco em VR lê como falha de render, e o
        movimento residual chama atenção para o que já foi lido */
@@ -569,11 +626,7 @@ export function createXrHud({
     p.assin = assin;
 
     ctx.clearRect(0, 0, ARMA_CV_W, ARMA_CV_H);
-    ctx.fillStyle = 'rgba(8,12,18,0.82)';
-    ctx.fillRect(0, 0, ARMA_CV_W, ARMA_CV_H);
-    ctx.strokeStyle = 'rgba(157,216,255,0.45)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1.5, 1.5, ARMA_CV_W - 3, ARMA_CV_H - 3);
+    cartao(ctx, 3, 3, ARMA_CV_W - 6, ARMA_CV_H - 6, { fundo: 'rgba(9,14,22,0.86)', borda: COR.fio, raio: 26 });
 
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
@@ -582,12 +635,12 @@ export function createXrHud({
     ctx.fillText(pente, 22, 92);
     if (reserva) {
       ctx.font = 'bold 52px system-ui, sans-serif';
-      ctx.fillStyle = '#9fb3c8';
+      ctx.fillStyle = COR.fraco;
       ctx.fillText('| ' + reserva, 26 + ctx.measureText(pente).width + 128, 104);
     }
     ctx.textAlign = 'right';
     ctx.font = 'bold 40px system-ui, sans-serif';
-    ctx.fillStyle = d.recarregando ? '#ffd7a0' : '#9dd8ff';
+    ctx.fillStyle = d.recarregando ? COR.valor : COR.titulo;
     ctx.fillText(d.recarregando ? 'RECARREGANDO' : String(d.arma || ''), ARMA_CV_W - 22, 44, 300);
 
     barra(ctx, 22, 168, ARMA_CV_W - 44, 26, d.vida, '#5ce27a', 'rgba(255,255,255,0.12)');
@@ -606,24 +659,20 @@ export function createXrHud({
     p.assin = assin;
 
     ctx.clearRect(0, 0, PULSO_CV_W, PULSO_CV_H);
-    ctx.fillStyle = 'rgba(8,12,18,0.82)';
-    ctx.fillRect(0, 0, PULSO_CV_W, PULSO_CV_H);
-    ctx.strokeStyle = 'rgba(157,216,255,0.45)';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1.5, 1.5, PULSO_CV_W - 3, PULSO_CV_H - 3);
+    cartao(ctx, 3, 3, PULSO_CV_W - 6, PULSO_CV_H - 6, { fundo: 'rgba(9,14,22,0.86)', borda: COR.fio, raio: 26 });
 
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.font = 'bold 44px system-ui, sans-serif';
-    ctx.fillStyle = '#9dd8ff';
+    ctx.fillStyle = COR.titulo;
     ctx.fillText(br ? String(br.fase || 'BR') : 'SOLO', 20, 38);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#ffd7a0';
+    ctx.fillStyle = COR.valor;
     ctx.fillText(br ? (br.vivos === null ? '' : num(br.vivos) + ' VIVOS') : (num(d.abates) + ' ABATES'), PULSO_CV_W - 20, 38);
 
     ctx.textAlign = 'left';
     ctx.font = 'bold 36px system-ui, sans-serif';
-    ctx.fillStyle = '#e6eef7';
+    ctx.fillStyle = COR.texto;
     if (br) {
       ctx.fillText(String(br.zona || ''), 20, 96, 300);
       ctx.textAlign = 'right';
@@ -639,7 +688,7 @@ export function createXrHud({
     }
 
     ctx.font = '32px system-ui, sans-serif';
-    ctx.fillStyle = '#9fb3c8';
+    ctx.fillStyle = COR.fraco;
     for (let i = 0; i < feed.length; i++) {
       ctx.fillText(String(feed[i]).slice(0, 34), 20, 258 + i * 40, PULSO_CV_W - 40);
     }
@@ -662,7 +711,7 @@ export function createXrHud({
        precisa da mensagem do mesmo jeito, e é dirigindo que ele mais precisa
        (o carro leva para dentro da cidade). Fica ANTES do laço dos painéis
        diegéticos para que uma saída antecipada de lá nunca o cale. */
-    atualizarAviso(rig, camera, olho, dt);
+    atualizarAviso(rig, camera, olho, dt, d);
 
     criar('arma', ARMA_W, ARMA_H, ARMA_CV_W, ARMA_CV_H, 'xrHudArma');
     criar('pulso', PULSO_W, PULSO_H, PULSO_CV_W, PULSO_CV_H, 'xrHudPulso');
@@ -675,12 +724,16 @@ export function createXrHud({
        mira de ferro é o HUD naquele momento — é o que o gênero faz. */
     const armaOk = pendurar('arma', arma, ARMA_OFF) &&
       !d.oculto && !d.ads && (!arma || arma.visible !== false);
-    const pulsoOk = pendurar('pulso', pulso, PULSO_OFF) && !d.oculto;
+    let pulsoOk = pendurar('pulso', pulso, PULSO_OFF) && !d.oculto;
+    if (pulsoOk) {
+      paineis.pulso.obj.updateWorldMatrix(true, false);
+      pulsoOk = olhaOPulso(d, camera, olho, paineis.pulso.obj.getWorldPosition(_alvo));
+    } else { olhando = false; olhaDesde = 0; }
     /* o mapa acompanha o painel do pulso: mesma mão, mesma regra de sumiço.
        `oculto` cobre dirigir e voar — no carro o mapa some junto com o resto,
        que é o que o critério H1 pede (a informação existe onde o jogador
        está), não "um mapa flutuando dentro do painel do carro". */
-    const mapaOk = paineis.mapa.obj ? (pendurar('mapa', pulso, MAPA_OFF) && !d.oculto) : false;
+    const mapaOk = paineis.mapa.obj ? (pendurar('mapa', pulso, MAPA_OFF) && pulsoOk) : false;
 
     visto = { arma: false, pulso: false, mapa: false };
     for (const [chave, ok] of [['arma', armaOk], ['pulso', pulsoOk], ['mapa', mapaOk]]) {
@@ -721,6 +774,16 @@ export function createXrHud({
       visto[chave] = true;
     }
 
+    /* quem levantou o pulso está lendo o pulso: a munição cede o lugar */
+    if (visto.arma && camera) {
+      for (const outro of ['pulso', 'mapa']) {
+        if (visto[outro] && cobre(paineis.arma.obj, paineis[outro].obj, camera)) {
+          visto.arma = paineis.arma.obj.visible = false;
+          break;
+        }
+      }
+    }
+
     if (visto.arma) pintarArma(d);
     if (visto.pulso) pintarPulso(d);
     /* O MAPA NÃO É PINTADO AQUI. O jogo já o desenhou uma vez, para o monitor
@@ -750,6 +813,7 @@ export function createXrHud({
       aviso.obj.visible = false;
       if (aviso.obj.parent) aviso.obj.parent.remove(aviso.obj);
     }
+    olhando = false; olhaDesde = 0; aviso.fixo = false;
     aviso.texto = ''; aviso.fim = 0; aviso.temPos = false; aviso.repondo = false;
   }
 
@@ -791,10 +855,11 @@ export function createXrHud({
         }
         /* altura de MAIÚSCULA do glifo, em metros: 0,72 do corpo da fonte,
            a mesma razão usada nos painéis diegéticos deste arquivo */
-        const glifoM = AVISO_H * (AVISO_PX * 0.72) / AVISO_CV_H;
+        const k = aviso.obj.scale.x || 1;
+        const glifoM = AVISO_H * k * (AVISO_PX * 0.72) / AVISO_CV_H;
         out.aviso = {
           nome: aviso.obj.name,
-          texto: aviso.texto,
+          texto: aviso.texto, dica: aviso.dica,
           visivel: !!(aviso.obj.visible && aviso.obj.parent),
           naCena: !!aviso.obj.parent,
           paiNome: aviso.obj.parent ? aviso.obj.parent.name : null,
@@ -804,8 +869,8 @@ export function createXrHud({
           repondo: aviso.repondo,
           restaMs: Math.max(0, aviso.fim - agora()),
           anguloEncara: encara,
-          grausH: d === null ? null : graus(AVISO_W, d),
-          grausV: d === null ? null : graus(AVISO_H, d),
+          grausH: d === null ? null : graus(AVISO_W * k, d),
+          grausV: d === null ? null : graus(AVISO_H * k, d),
           grausTexto: d === null ? null : graus(glifoM, d),
         };
       }
