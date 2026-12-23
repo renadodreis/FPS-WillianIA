@@ -807,6 +807,7 @@ let terrainMesh;
   const m = soloDetalhado(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 })));
   terrainMesh = new THREE.Mesh(g, m);
   terrainMesh.receiveShadow = true;
+  terrainMesh.renderOrder = 0.9;   // último dos opacos, antes do céu: não colore o que grama e prédio tapam
   scene.add(terrainMesh);
 }
 

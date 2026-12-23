@@ -14,6 +14,7 @@
 import { noSeed } from './meshutils.js';
 
 const LADO = 256;
+export const LADO_RUIDO = LADO;
 
 function texturaDeRuido(THREE) {
   const d = new Uint8Array(LADO * LADO);
@@ -28,10 +29,14 @@ function texturaDeRuido(THREE) {
   return t;
 }
 
+/* uma textura só para o mundo inteiro: campo e cidade (js/urbano.js) leem a mesma */
+let ruido = null;
+export const ruidoDoSolo = THREE => ruido || (ruido = noSeed(() => texturaDeRuido(THREE)));
+
 /* Chame DEPOIS do csmMat: o CSM instala o `onBeforeCompile` dele, e este entra
    por cima sem o tirar. */
 export function soloDetalhado(THREE, mat) {
-  const uSolo = { value: noSeed(() => texturaDeRuido(THREE)) };
+  const uSolo = { value: ruidoDoSolo(THREE) };
   const doCsm = mat.onBeforeCompile;
   mat.onBeforeCompile = function (sh, r) {
     doCsm.call(this, sh, r);

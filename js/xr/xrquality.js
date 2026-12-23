@@ -129,6 +129,15 @@ export function planoDeQualidade({ cascatas = 4, agressivo = false } = {}) {
   };
 }
 
+/* DA FRENTE PARA TRÁS. O three agrupa os opacos por material antes de olhar a
+   distância, para trocar menos de programa; no headset quem falta é GPU, e cada
+   pixel que um prédio vai tapar depois já pagou luz e sombra. O chão é uma
+   malha só, do tamanho do mapa: fica por último (`renderOrder` em game.js).
+   Medido em scripts/vr-gpu.js (`padraoDoThree`), sessão emulada, GPU AMD: rua
+   −18 %, spawn −21 %, com o controle nulo em 1 %. */
+export const daFrentePraTras = (a, b) =>
+  a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+
 export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
   let salvo = null;
   let nitidez = null;   // escala escolhida pelo jogador; null = a do preset
@@ -209,6 +218,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
       CFG.GRASS_LOD_RING_FAR = p.anelGramaMinima;
     }
     if (renderer.xr.setFoveation) renderer.xr.setFoveation(p.foveacao);
+    if (renderer.setOpaqueSort) renderer.setOpaqueSort(daFrentePraTras);
     return { ...p, aplicado: true };
   }
 
@@ -234,6 +244,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
       else delete CFG.GRASS_LOD_RING_FAR;   // volta a NÃO EXISTIR, que é o desktop
     }
     if (renderer.xr.setFoveation && salvo.foveacao !== null) renderer.xr.setFoveation(salvo.foveacao);
+    if (renderer.setOpaqueSort) renderer.setOpaqueSort(null);   // a do three
     salvo = null;
     return true;
   }
