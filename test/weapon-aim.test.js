@@ -248,7 +248,7 @@ describe('Mira e balística visual (Chrome headless)', { skip: !CHROME && 'Chrom
 
   it('dado um remoto com DMR, então a silhueta da classe certa aparece — e nome malicioso vira FACA', async () => {
     const { io } = require('socket.io-client');
-    const bot = io('http://localhost:3224', { transports: ['websocket'] });
+    const bot = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     try {
       await new Promise((res, rej) => {
         bot.once('init', res);

@@ -157,7 +157,7 @@ describe('BR no celular: o tiro sai pela retícula do quadro desenhado', { skip:
     /* sala sem golem, visitante, bichos, gás nem cinemática da cidade: nada
        pode andar até a frente da cruz, parar a bala ou tomar a câmera no meio
        da medida (o golem vagando até o jogador parava a bala do caso em voo) */
-    host = await startBRMatch(h, { serverPort: PORT,
+    host = await startBRMatch(h, { serverPort: h.port,
       flags: { golem: false, alien: false, animais: false, cidade: false, gas: 'off' } });
     await h.play(async () => {
       const G = window.QA.G;
