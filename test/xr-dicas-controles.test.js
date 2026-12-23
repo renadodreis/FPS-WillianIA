@@ -12,18 +12,26 @@
    O canal é o AVISO CENTRAL que já existe (js/xr/xrhud.js `mensagem`, o
    mesmo dos mísseis): nasce onde o jogador olha, 13,5° ACIMA da linha de
    mira, a 1 m — fora da linha de tiro por construção (H1/I3 já medidos em
-   test/xr-aviso.test.js). Uma sequência curta, só na PRIMEIRA partida da
-   sessão de navegador, só dentro de XR.
+   test/xr-aviso.test.js).
 
-   O QUE ESTE ARQUIVO MEDE:
-     · dentro da sessão, começar a partida faz o aviso central passar por
-       TODAS as dicas declaradas, na ordem, cada uma com o texto exato;
-     · a dica de TROCAR ARMA e a de CORRER estão entre elas (são as duas
-       perguntas literais do dono);
-     · terminada a sequência o aviso SOME (não vira HUD permanente);
-     · JOGAR DE NOVO na mesma sessão NÃO repete a sequência.
+   O CONTRATO MUDOU (2026-12-23), a pedido do dono: "o onboarding do jogo é
+   muito confuso". As quatro dicas passavam sozinhas, 3,2 s cada, começavam por
+   MIRAR e nunca diziam andar, virar nem atirar. Agora é um passo por vez, na
+   ordem de quem está aprendendo, e ele SÓ avança quando o jogador faz
+   (js/primeirospassos.js). Por isso saíram daqui a lista em ordem de relógio e
+   a contagem de dicas agendadas: não há mais agenda. O que era garantia
+   continua: as perguntas do dono respondidas, nada repetido em JOGAR DE NOVO,
+   e a mensagem do jogo inteira na tela, sem dica por cima.
 
-   PORTA 3880 (livre — a mais alta em uso antes desta era 3878).
+   O QUE ESTE ARQUIVO MEDE, lendo o painel do mundo e movendo os controles do
+   kit emulado:
+     · o primeiro passo fica na tela enquanto o jogador não faz;
+     · cada verbo feito no controle troca o passo, com o ✓ no meio;
+     · TROCAR DE ARMA, CORRER e MIRAR (as perguntas literais do dono) estão lá;
+     · JOGAR DE NOVO não repete o que já foi feito;
+     · a mensagem do jogo dura o tempo pedido, sozinha, e só depois o passo volta.
+
+   PORTA 3880.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -33,114 +41,119 @@ const { bootEmVR } = require('./helpers/iwer');
 
 const PORT = 3880;
 
-describe('dicas de controle ao começar a partida em VR',
-  { skip: !CHROME && 'Chrome não encontrado' }, () => {
-    let h;
-    before(async () => {
-      /* `emJogo: false`: a sonda de amostragem tem de estar instalada ANTES
-         de a partida começar — as dicas nascem no `startGame`. */
-      h = await bootEmVR(bootGame, { port: PORT, emJogo: false });
-      await h.play(() => window.__A.espera(600));
-    });
-    after(async () => { if (h) await h.close(); });
+/* sessão de VR no SOLO: o harness liga as bandeiras da partida online, e online
+   os passos esperam o pouso */
+async function subir() {
+  const h = await bootEmVR(bootGame, { port: PORT, emJogo: false });
+  await h.play(async () => {
+    await window.__A.espera(600);
+    window.__BR_active = false; window.__MP_active = false;
+    const G = window.__game;
+    G.player.invulnUntil = 1e9;
+    window.__aviso = () => { const a = (G.XRHud.estado() || {}).aviso; return a && a.visivel && a.opacidade > 0.5 ? { texto: a.texto, dica: a.dica } : null; };
+    // 8 s, menos que o teto de um passo: o próximo só chega a tempo se o anterior foi FEITO
+    window.__ate = async (re, ms = 8000) => {
+      let a = null;
+      for (const t0 = performance.now(); performance.now() - t0 < ms;) { a = window.__aviso(); if (a && re.test(a.texto)) return a; await window.__A.espera(60); }
+      throw new Error(`esperava ${re} no painel; está ${JSON.stringify(a)}`);
+    };
+  });
+  return h;
+}
 
-    it('começar a partida mostra as dicas, na ordem, e depois some', async () => {
-      const r = await h.play(async () => {
-        const G = window.__game;
-        const lista = G.dicasVR.lista.slice();
-        const vistos = [];
-        let ultimo = null;
-        const t0 = performance.now();
-        G.forceStart();
-        /* amostra a 10 Hz por toda a janela declarada + folga: cada dica dura
-           `ms`, e o aviso esmaece no fim */
-        const total = G.dicasVR.atraso + lista.length * G.dicasVR.ms + 1500;
-        while (performance.now() - t0 < total) {
-          await window.__A.espera(100);
-          const e = G.XRHud.estado();
-          const a = e && e.aviso;
-          const txt = a && a.visivel && a.opacidade > 0.5 ? a.texto : null;
-          if (txt !== ultimo) { vistos.push({ t: Math.round(performance.now() - t0), txt }); ultimo = txt; }
-        }
-        const fim = G.XRHud.estado();
-        return { lista, vistos, fimVisivel: !!(fim && fim.aviso && fim.aviso.visivel), started: G.state.started };
-      });
-      const textos = r.vistos.map(v => v.txt).filter(Boolean);
-      console.log('      dicas declaradas: ' + JSON.stringify(r.lista));
-      console.log('      vistas no aviso:  ' + r.vistos.map(v => `${v.t}ms=${v.txt === null ? '(nada)' : JSON.stringify(v.txt)}`).join(' | '));
-      assert.equal(r.started, true, 'a partida não começou — nada foi medido');
-      assert.ok(r.lista.length >= 3, `poucas dicas declaradas (${r.lista.length})`);
-      assert.deepEqual(textos, r.lista,
-        'o aviso central não passou por TODAS as dicas na ordem declarada');
-      /* as duas perguntas literais do dono */
-      assert.ok(r.lista.some(t => /TROCAR ARMA/.test(t)), 'nenhuma dica diz como TROCAR ARMA');
-      assert.ok(r.lista.some(t => /CORRER/.test(t)), 'nenhuma dica diz como CORRER');
-      assert.ok(r.lista.some(t => /MIRAR/.test(t)), 'nenhuma dica diz como MIRAR');
-      assert.equal(r.fimVisivel, false, 'terminada a sequência o aviso tinha de sumir — virou HUD permanente');
-    });
+describe('primeiros passos no headset', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  let h;
+  before(async () => { h = await subir(); });
+  after(async () => { if (h) await h.close(); });
 
-    it('JOGAR DE NOVO na mesma sessão não repete as dicas', async () => {
-      const r = await h.play(async () => {
-        const G = window.__game, MP = window.__MP;
-        window.__BR_active = false; window.__MP_active = false;
-        MP.player.health = 100; MP.player.dead = false; MP.player.armor = 0;
-        MP.playerDamage(9999, null, { type: 'test' });
-        await window.__A.espera(1000);
-        const antes = G.dicasVR.emissoes();
-        G.restartMatch();
-        await window.__A.espera(G.dicasVR.atraso + 800);
-        const e = G.XRHud.estado();
-        return { antes, depois: G.dicasVR.emissoes(), dead: MP.player.dead, aviso: e && e.aviso && e.aviso.visivel ? e.aviso.texto : null };
-      });
-      console.log(`      emissões antes ${r.antes} · depois ${r.depois} · aviso agora: ${r.aviso === null ? '(nada)' : JSON.stringify(r.aviso)}`);
-      assert.equal(r.dead, false, 'JOGAR DE NOVO não reviveu — o cenário não mediu o reinício');
-      assert.equal(r.depois, r.antes, 'JOGAR DE NOVO repetiu as dicas — a sequência é uma vez por sessão');
+  it('o primeiro passo ensina a virar, e fica até o jogador virar', async () => {
+    const r = await h.play(async () => {
+      window.__game.forceStart();
+      const a = await window.__ate(/virar/);
+      await window.__A.espera(5000);
+      const b = window.__aviso();
+      window.__A.stick('right', 1, 0); await window.__A.espera(600); window.__A.stick('right', 0, 0);
+      const ok = await window.__ate(/✓/);
+      const c = await window.__ate(/andar/);
+      return { a, b, ok, c };
     });
+    assert.match(r.a.texto, /analógico direito/);
+    assert.equal(r.a.dica, true, 'o passo tem de sair como DICA: sobe da linha de mira e cede ao ADS');
+    assert.equal(r.b && r.b.texto, r.a.texto, 'o passo avançou sozinho, sem o jogador virar');
+    assert.match(r.c.texto, /analógico esquerdo/);
   });
 
-describe('uma mensagem DO JOGO manda nas dicas — mísseis não perdem pro tutorial',
+  it('andar, atirar, mirar, recarregar, trocar de arma e correr: cada um pelo controle', async () => {
+    const textos = await h.play(async () => {
+      const A = window.__A, vistos = [];
+      const aperta = async (mao, b, ms = 200) => { A.botao(mao, b, 1); await A.espera(ms); A.botao(mao, b, 0); };
+      const passo = async (re, fazer) => { vistos.push((await window.__ate(re)).texto); await fazer(); };
+      await passo(/andar/, async () => { A.stick('left', 0, -0.7); await A.espera(2600); A.stick('left', 0, 0); });
+      await passo(/atirar/, () => aperta('right', 'trigger'));
+      await passo(/mirar/, () => aperta('left', 'trigger', 1000));
+      await passo(/recarregar/, () => aperta('left', 'y-button'));
+      await passo(/trocar de arma/, () => aperta('right', 'b-button'));
+      await passo(/correr/, async () => { A.stick('left', 0, -0.85); await aperta('left', 'thumbstick'); await A.espera(1500); A.stick('left', 0, 0); });
+      await passo(/agacha/, () => aperta('right', 'a-button'));
+      vistos.push((await window.__ate(/MISSÃO/)).texto);
+      return vistos;
+    });
+    console.log('      ' + textos.join(' | '));
+    assert.match(textos[7], /Elimine 6 inimigos/);
+  });
+
+  it('JOGAR DE NOVO na mesma sessão não repete os passos', async () => {
+    const r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, P = G.Passos;
+      await window.__A.espera(9000 + 7000 + 1500);   // missão e radar saem no tempo de leitura
+      const falta = P.falta('quest', 'solo'), antes = P.mostrados;
+      MP.player.invulnUntil = 0; MP.player.health = 100; MP.player.armor = 0;
+      MP.playerDamage(9999, null, { type: 'test' });
+      await window.__A.espera(1000);
+      G.restartMatch();
+      await window.__A.espera(3500);
+      const a = window.__aviso();
+      return { falta, antes, depois: P.mostrados, dead: MP.player.dead, dica: !!(a && a.dica) };
+    });
+    assert.equal(r.falta, false, 'os passos não terminaram: nada foi medido');
+    assert.equal(r.dead, false, 'JOGAR DE NOVO não reviveu — o cenário não mediu o reinício');
+    assert.equal(r.depois, r.antes, 'JOGAR DE NOVO repetiu os passos');
+    assert.equal(r.dica, false);
+  });
+});
+
+describe('a mensagem DO JOGO manda nos passos — mísseis não perdem pro tutorial',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h;
-    before(async () => {
-      h = await bootEmVR(bootGame, { port: PORT, emJogo: false });
-      await h.play(() => window.__A.espera(600));
-    });
+    before(async () => { h = await subir(); });
     after(async () => { if (h) await h.close(); });
 
-    it('a mensagem da cidade cancela as dicas pendentes e fica na tela pelo tempo pedido', async () => {
-      /* Medido na suíte antes desta correção: a mensagem da cidade virava
-         "B: TROCAR ARMA" no tick seguinte, e um pedido de 1,2 s durava 3,5 s.
-         Reinjetando (tirar o `cancelarDicasVR()` de `centerMsg`), a primeira
-         asserção abaixo morre com o texto da dica no lugar do aviso. */
+    it('com um passo na tela, o aviso da cidade entra na hora, dura o pedido e só depois o passo volta', async () => {
+      /* Reinjetando (tirar o `calarPassos` de `centerMsg`), o passo volta por
+         cima do aviso assim que o tempo dele no painel vence. */
       const AVISO = '⚠ MÍSSEIS SE APROXIMANDO DA CIDADE';
-      const r = await h.play(async ([AVISO]) => {
-        const G = window.__game, MP = window.__MP;
-        G.forceStart();
-        await window.__A.espera(400);                 // antes da 1ª dica (1200 ms)
-        const pendentesAntes = G.dicasVR.pendentes();
-        MP.centerMsg(AVISO, 2500);
-        const pendentesDepois = G.dicasVR.pendentes();
-        const vistos = [];
-        let ultimo = null;
-        const t0 = performance.now();
-        while (performance.now() - t0 < G.dicasVR.atraso + G.dicasVR.lista.length * G.dicasVR.ms + 500) {
-          await window.__A.espera(100);
-          const e = G.XRHud.estado();
-          const a = e && e.aviso;
-          const txt = a && a.visivel && a.opacidade > 0.5 ? a.texto : null;
+      const r = await h.play(async AVISO => {
+        window.__game.forceStart();
+        await window.__ate(/virar/);
+        const vistos = [], t0 = performance.now();
+        window.__MP.centerMsg(AVISO, 2500);
+        /* no meio do aviso o jogador vira: o passo está feito, e nem o ✓ pode
+           entrar por cima dos mísseis */
+        setTimeout(() => window.__A.stick('right', 1, 0), 500);
+        setTimeout(() => window.__A.stick('right', 0, 0), 1100);
+        let ultimo;
+        while (performance.now() - t0 < 5000) {
+          await window.__A.espera(80);
+          const a = window.__aviso(), txt = a ? a.texto : null;
           if (txt !== ultimo) { vistos.push({ t: Math.round(performance.now() - t0), txt }); ultimo = txt; }
         }
-        return { pendentesAntes, pendentesDepois, vistos, emissoes: G.dicasVR.emissoes() };
-      }, [AVISO]);
-      console.log(`      pendentes: ${r.pendentesAntes} → ${r.pendentesDepois} · emissões de dica: ${r.emissoes}`);
-      console.log('      vistos: ' + r.vistos.map(v => `${v.t}ms=${v.txt === null ? '(nada)' : JSON.stringify(v.txt)}`).join(' | '));
-      const textos = r.vistos.map(v => v.txt).filter(Boolean);
-      assert.ok(r.pendentesAntes >= 3, `o cenário não pegou as dicas ainda agendadas (${r.pendentesAntes})`);
-      assert.equal(r.pendentesDepois, 0, 'a mensagem do jogo não cancelou as dicas pendentes');
-      assert.deepEqual(textos, [AVISO],
-        'depois da mensagem da cidade o painel mostrou outra coisa — uma dica sobrescreveu o aviso');
-      const some = r.vistos.find(v => v.txt === null && v.t > 0);
-      assert.ok(some && some.t >= 2300 && some.t <= 3300,
-        `o aviso da cidade tinha de durar ~2,5 s: sumiu em ${some ? some.t : '?'} ms`);
+        return vistos;
+      }, AVISO);
+      console.log('      ' + r.map(v => `${v.t}ms=${v.txt === null ? '(nada)' : JSON.stringify(v.txt)}`).join(' | '));
+      assert.equal(r[0].txt, AVISO, 'o aviso da cidade não entrou na hora');
+      const some = r[1];
+      assert.ok(some && some.txt === null && some.t >= 2100 && some.t <= 3300,
+        `o aviso tinha de ficar ~2,5 s, sozinho: ${JSON.stringify(some)}`);
+      assert.ok(r.slice(2).some(v => v.txt && /andar/.test(v.txt)), 'o passo seguinte não veio depois do aviso');
     });
   });

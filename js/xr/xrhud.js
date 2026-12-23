@@ -438,6 +438,11 @@ export function createXrHud({
     return true;
   }
 
+  /* tira a DICA da vista antes da hora; aviso do jogo e legenda não são dela */
+  function calarDica() {
+    if (aviso.dica && !aviso.fixo) { aviso.texto = ''; aviso.fim = 0; }
+  }
+
   /* Onde o painel deveria estar AGORA, em espaço local do rig. */
   function alvoDoAviso(rig, camera, olho) {
     _olhoL.copy(olho);
@@ -824,7 +829,7 @@ export function createXrHud({
   }
 
   return {
-    update, exit, mensagem,
+    update, exit, mensagem, calarDica,
     get arma() { return paineis.arma.obj; },
     get pulso() { return paineis.pulso.obj; },
     get mapa() { return paineis.mapa.obj; },

@@ -1096,7 +1096,6 @@
         window.__FP_pose = null;
         UI.hint('');
         MP.centerMsg('Boa sorte. Ache um baú!', 2200);
-        if (G.XR.presenting) setTimeout(() => { if (S.phase === 'PLAY') G.dicasVR.mostrar(); }, 1400);
       }
     }
     function jumpFromShip() {
@@ -1746,7 +1745,6 @@
       window.__BR_active = true;
       LOBBY.hide();
       if (!MP.state.started) G.forceStart();
-      G.dicasVR.adiar();
       disableSoloAI();
       try { G.Animals.setEnabled(!S.flags || S.flags.animais !== false); }
       catch (e) { /* módulo ausente: segue */ }
