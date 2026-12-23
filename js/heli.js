@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TIPOS } from './veiculo-vida.js';
+import { OLHO } from './cabines.js';
 
 export function createHeli(deps) {
   const { CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos,
@@ -98,23 +99,11 @@ export function createHeli(deps) {
      MONITOR para consertar o headset. O rig ganha uma fonte própria; o
      resto do jogo continua lendo o que sempre leu.
 
-     A ORIGEM DO GRUPO É O PISO DO RIG (y local 0), e não o piso desenhado
-     da fuselagem (0,40) nem o da cabine de vidro (0,65): em `local-floor`
-     quem dá a altura do olho é o APARELHO, e o piso tem de ficar abaixo
-     dela o bastante para caber tanto quem pilota SENTADO (olho ~1,15 m,
-     que cai no centro da cabine, 1,20) quanto quem pilota DE PÉ (olho
-     ~1,70 m, ainda dentro da fuselagem, que vai até 1,90). Subir o piso
-     para o piso desenhado jogaria a cabeça de quem está de pé para fora
-     do teto.
-
-     x = 1,50 põe o piloto DENTRO da cabine de vidro (que vai de 1,15 a
-     2,05 no eixo do nariz), e o deslocamento gira pelo `quaternion`
-     INTEIRO do grupo — o assento é parafusado na fuselagem, então ele
-     acompanha guinada, rolagem e arfagem. O que NÃO acompanha é a
-     ROTAÇÃO DA VISTA: em XR o yaw do rig é do jogador (giro artificial e
-     pescoço), e girar a vista dele porque o veículo girou é a rotação
-     imposta que D5 proíbe em 0 rad. */
-  const ASSENTO = new THREE.Vector3(1.5, 0, 0);
+     É O PONTO DO OLHO (`OLHO.HELI`, js/cabines.js), não o piso: parafusado na
+     fuselagem, gira com guinada, rolagem e arfagem. Com o piso no assento e a
+     cabeça sempre na vertical dele, baixar o nariz 32° tirava o olho 0,7 m de
+     dentro da cabine. Quem desconta a altura da cabeça é js/xr/xrveiculo.js. */
+  const ASSENTO = new THREE.Vector3().fromArray(OLHO.HELI);
   const _assento = new THREE.Vector3();
   function assentoXR(out) {
     return (out || _assento).copy(ASSENTO)
