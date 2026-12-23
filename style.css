@@ -444,6 +444,8 @@
   .soHeadset, html:not(:has(#btnVR.principal)) #descVR { display: none; }
   html.headset span.soHeadset { display: inline; }
   html.headset #btnVR.principal ~ #descVR { display: block; margin-bottom: 10px; }
+  #menuBtns #descVR.falando { display: block; color: #ffd76a; }
+  #menuBtns #descVR.falhou { color: #ffb3a0; font-weight: 600; }
   .mopt { display: flex; flex-direction: column; gap: 5px; max-width: 100%; }
   .mdesc { margin: 0; max-width: clamp(250px, 33vw, 430px); font-size: clamp(12.5px, .95vw, 15px); line-height: 1.4;
     color: #dbe6f5; text-shadow: 0 1px 4px rgba(0,0,0,.9); }

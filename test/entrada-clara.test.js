@@ -114,6 +114,19 @@ describe('entrada no Quest', { skip: !CHROME && 'Chrome não encontrado' }, () =
     assert.deepEqual(r, { acima: true, visto: true, explica: true, vrCheio: true, soloCheio: false, teclado: false });
   });
 
+  it('VR esperando permissão ou recusado: a tela diz, em vez de não fazer nada', async () => {
+    await h.play(() => { window.__xrReal = navigator.xr.requestSession;
+      navigator.xr.requestSession = () => new Promise((ok, nao) => { window.__recusa = () => nao(new DOMException('The specified session configuration is not supported.', 'NotSupportedError')); }); });
+    await h.page.click('#btnVR');
+    const le = () => h.play(() => ({ visto: window.__visto('#descVR'), txt: document.getElementById('descVR').textContent }));
+    const espera = await le();
+    await h.play(async () => { window.__recusa(); await new Promise(r => setTimeout(r, 200)); });
+    const recusado = await le();
+    await h.play(() => { navigator.xr.requestSession = window.__xrReal; });
+    assert.ok(espera.visto && /PERMITIR/.test(espera.txt), `esperando a permissão, a tela diz: "${espera.txt}"`);
+    assert.ok(recusado.visto && /não abriu o VR/.test(recusado.txt), `recusado, a tela diz: "${recusado.txt}"`);
+  });
+
   it('os controles da sala são os do Touch', async () => {
     await h.page.click('#btnMulti');
     await h.play(() => { document.getElementById('brDobraTeclas').open = true; document.getElementById('brDobraTeclas').scrollIntoView(); });

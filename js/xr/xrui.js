@@ -417,6 +417,7 @@ export function createXrUi({
     }
     l.push({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
     l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'SOM E IMAGEM' });
+    if (acoes.dicas) l.push({ id: 'dicas', tipo: 'botao', txt: acoes.dicas.falta() ? 'PULAR AS DICAS' : 'REVER AS DICAS' });
     /* RECENTRAR É A VIZINHA DE "SAIR", de propósito: em queda livre o painel
        ainda anda entre mirar e apertar, e o toque cai na linha ao lado.
        Recentrar por engano não custa nada; abrir a subtela tirava SAIR da
@@ -813,6 +814,7 @@ export function createXrUi({
     if (l.id === 'sair') { fechar(); return chamar('sair'); }
     if (l.id === 'reaparecer') { fechar(); return chamar('reaparecer'); }
     if (l.id === 'recentrar') return chamar('recentrar');
+    if (l.id === 'dicas') { if (acoes.dicas.falta()) acoes.dicas.pular(); else acoes.dicas.rever(); return true; }
     if (l.id === 'giroModo') {
       /* RODA PELOS TRÊS, NA ORDEM DO MÓDULO. Era um interruptor de dois
          estados; virou ciclo porque o giro artificial ganhou `desligado` — que

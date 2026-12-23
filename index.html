@@ -116,7 +116,7 @@
          tela, e quem chegava não sabia o que apertar. O botão de VR entra
          aqui em cima quando o navegador é de headset (js/xr/xrbutton.js). -->
     <div id="menuBtns">
-      <p class="mdesc soHeadset" id="descVR">Pegue os dois controles. Lá dentro você escolhe solo ou multijogador.</p>
+      <p class="mdesc soHeadset" id="descVR" role="status">Pegue os dois controles. Lá dentro você escolhe solo ou multijogador.</p>
       <div class="mopt"><div class="mbtn disabled" id="btnNew" role="button" tabindex="0" aria-disabled="true"
         aria-describedby="descSolo">CARREGANDO O MUNDO...</div>
         <p class="mdesc" id="descSolo">Mapa aberto com missões, bichos e chefes. Começa na hora.<span class="soHeadset"> Na tela do navegador, sem VR.</span></p></div>
@@ -233,6 +233,7 @@
              não ajuste: fica fora das linhas .srow (que são os ajustes). -->
         <div class="sfim"><button type="button" id="setTReset">Restaurar padrão</button></div>
       </div>
+      <div class="mbtn sec" id="btnDicas" role="button" tabindex="0" style="margin-top:14px">REVER AS DICAS DO COMEÇO</div>
       <div class="mbtn sec" id="btnBack" role="button" tabindex="0" style="margin-top:14px">VOLTAR</div>
     </div>
     <!-- #menuNotice: linha de aviso do menu (sala online caiu / não carregou).

@@ -3902,6 +3902,7 @@ const XRUI = createXrUi({
   acoes: {
     pausar: () => setPaused(true),
     retomar: () => setPaused(false),
+    dicas: { falta: () => Passos.falta('quest', window.__BR_active ? 'br' : 'solo'), pular: () => Passos.pular(), rever: () => Passos.rever() },
     // recentrar zera o giro artificial e replanta o rig SEM mover o jogador no mundo
     /* `calibrar()` junto: a referência de altura do corpo não desce sozinha
        (ela só sobe, com sustentação), e recentrar é o gesto que o jogador já
@@ -5445,6 +5446,7 @@ $('btnMulti').addEventListener('click', e => {
   if (window.__MP_lobby) window.__MP_lobby.show();
   else MENU.open('mp');
 });
+$('btnDicas').addEventListener('click', e => { e.stopPropagation(); Passos.rever(); $('btnDicas').textContent = 'AS DICAS VOLTAM NA PRÓXIMA PARTIDA'; });
 $('btnMpBack').addEventListener('click', e => { e.stopPropagation(); if (window.__MP_lobby) window.__MP_lobby.lembrar(false); MENU.close(); });
 $('btnSettings').addEventListener('click', e => { e.stopPropagation(); MENU.open('settings'); });
 $('btnBack').addEventListener('click', e => { e.stopPropagation(); MENU.voltar(); });
@@ -5509,11 +5511,23 @@ await cederVezNoBoot();
   const pintarXr = () => xrBtn.apply(xrButtonState({
     env: XR.env, supported: xrSuportado, presenting: XR.presenting,
   }));
+  const avisoXr = (txt, falhou = false) => {
+    const e = document.getElementById('descVR');
+    if (!e.dataset.texto) e.dataset.texto = e.textContent;
+    e.textContent = txt || e.dataset.texto;
+    e.classList.toggle('falhou', falhou);
+    e.classList.toggle('falando', !!txt);
+  };
   const xrBtn = createXrButton({
     parent: document.getElementById('menuBtns'),
     onClick: async () => {
-      if (XR.presenting) await XR.exit();
-      else await XR.enter();
+      if (XR.presenting) { await XR.exit(); pintarXr(); return; }
+      /* O navegador do Quest pergunta antes de abrir o VR, numa faixa fora da
+         página. Quem não a visse apertava o botão e nada acontecia; e depois de
+         uma recusa ele nega na hora, calado. O motivo era descartado aqui. */
+      avisoXr('Abrindo o VR... Se o navegador perguntar, escolha PERMITIR.');
+      const r = await XR.enter();
+      avisoXr(r.ok ? '' : 'O navegador não abriu o VR. Libere a realidade virtual para este site no ícone ao lado do endereço, recarregue a página e tente de novo.', !r.ok);
       pintarXr();
     },
   });
