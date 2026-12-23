@@ -1228,12 +1228,14 @@
       MP.SFX.pickup();
       if (sourceLabel) MP.centerMsg(sourceLabel, 900);
     }
+    let bausMeus = 0;   // os que EU abri: é o que risca o passo do baú (game.js, lerPassos)
     function tryOpenCrate() {
       const c = nearestCrate();
       if (!c) return;
       socket.timeout(3000).emit('openChest', { key: c.key }, (err, res) => {
         if (err || !res || !res.ok) { if (res && res.opened) markOpened(c.key); return; }
         markOpened(c.key);
+        bausMeus++;
         applyItems(res.items, 'baú aberto');
       });
     }
@@ -2635,7 +2637,7 @@
     window.__BR_debug = {
       S, zc, crates, remotes, drops, LOBBY, buildBody: buildVoxelBody, Bonecos, // buildBody: preview 3D do lobby
       cullCrates: updateCrateVisibility,
-      get ship() { return ship; },
+      get ship() { return ship; }, get bausMeus() { return bausMeus; },
       /* nave: dimensões/estado local pros testes (window.__BR_shipManual=true
          desliga o passo automático e step(dt) pilota determinístico) */
       shipDebug: {
