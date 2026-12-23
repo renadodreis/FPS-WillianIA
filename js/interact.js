@@ -138,6 +138,10 @@ export function createInteract(deps) {
        pontos de medida diferentes fariam o aviso citar um alvo e a ação
        resolver outro. */
     const P = alcanceDe();
+    /* UM APERTO, UMA COISA. O baú do BR abre no ouvinte de teclado do br-game.js
+       e este módulo não sabia: com um carro a 4,5 m, a mesma tecla abria o baú E
+       entrava no carro. Quem está na tela é o baú, então o aperto é dele. */
+    if (window.__BR_bauPerto) return null;
     // Canhão de Circo: vale no solo E no BR (a pé, longe de veículo/baú)
     const cannon = getCannon && getCannon();
     if (cannon) { const cp = cannon.prompt(P); if (cp) return cp; }
