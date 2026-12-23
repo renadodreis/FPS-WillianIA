@@ -100,6 +100,8 @@ async function instalarSondas() {
       await window.__A.espera(260);
     },
     calls: () => MP.renderer.info.render.calls,
+    /* Some pela CAMADA, não por `visible`: o XRHud reescreve `visible` a cada
+       quadro, e a diferença maior que zero vinha só da oscilação da cena. */
     /* custo em draw calls por diferença pareada, no mesmo molde do
        test/xr-hud.test.js: a cena está viva e a contagem oscila entre frames,
        então o que vale é a MEDIANA de leituras próximas */
@@ -107,12 +109,12 @@ async function instalarSondas() {
       const hud = G.XRHud, dif = [];
       if (!hud || !hud.mapa) return null;
       for (let i = 0; i < n; i++) {
-        hud.mapa.visible = true; await window.__A.espera(70);
+        hud.mapa.layers.set(0); await window.__A.espera(70);
         const com = MP.renderer.info.render.calls;
-        hud.mapa.visible = false; await window.__A.espera(70);
+        hud.mapa.layers.set(31); await window.__A.espera(70);
         dif.push(com - MP.renderer.info.render.calls);
       }
-      hud.mapa.visible = true;
+      hud.mapa.layers.set(0);
       return dif;
     },
   };

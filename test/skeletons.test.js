@@ -263,7 +263,7 @@ describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chro
       sk.group.visible = true;
       const antes = sk.pos().distanceTo(QA.MP.player.pos);
       window.__BR_active = true;
-      window.__BR_debug = { S: { phase: 'PLAY' } };
+      window.__BR_debug = { S: { phase: 'PLAY' }, crates: [] };
       QA.tick(30);
       delete window.__BR_debug;
       return { antes, depois: sk.pos().distanceTo(QA.MP.player.pos) };
