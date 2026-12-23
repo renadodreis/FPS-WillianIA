@@ -2,6 +2,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness');
+const { LER_BONECO } = require('./helpers/boneco.js');
 
 describe('BR — representação visual de bot armado', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, host, pageId, playerPos;
@@ -9,7 +10,7 @@ describe('BR — representação visual de bot armado', { skip: !CHROME && 'Chro
 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h);
     ({ pageId, playerPos } = await h.play(() => ({
       pageId: window.__MP_init.id,
       playerPos: window.__MP.player.pos.toArray(),
@@ -153,8 +154,8 @@ describe('BR — representação visual de bot armado', { skip: !CHROME && 'Chro
       'sem frames intermediários de encolhimento (pop instantâneo)');
   });
 
-  /* troca a arma do remoto e devolve a assinatura da silhueta (nº de meshes,
-     maior dimensão do Box3 e z do focinho) — DMR e SNIPER precisam divergir */
+  /* troca a arma do remoto e devolve a assinatura da silhueta (nº de
+     vértices, maior dimensão e z do focinho) — DMR e SNIPER precisam divergir */
   const silhouetteOf = async code => {
     const st = {
       pos: [playerPos[0] + 3, playerPos[1], playerPos[2]],
@@ -168,22 +169,22 @@ describe('BR — representação visual de bot armado', { skip: !CHROME && 'Chro
         return rp && rp.body.weapon.userData.weaponClass === c && rp.body.weapon.visible;
       }, { timeout: 8000, polling: 20 }, code);
     } finally { clearInterval(retry); }
+    await h.play(`window.__lerBoneco = ${LER_BONECO}`);
     return h.play(() => {
       const rp = [...window.__BR_debug.remotes.values()][0];
       const THREE = window.__MP.THREE;
-      const sil = rp.body.weapon.children.find(c => c !== rp.body.muzzle);
-      let meshes = 0;
-      sil.traverse(o => { if (o.isMesh) meshes++; });
-      const size = new THREE.Box3().setFromObject(sil).getSize(new THREE.Vector3());
-      return { meshes, len: Math.max(size.x, size.y, size.z), muzzleZ: rp.body.muzzle.position.z };
+      const { caixa, vertices } = window.__lerBoneco(THREE)(rp, p => p.osso === 'weapon', true);
+      const size = caixa.getSize(new THREE.Vector3());
+      return { vertices, len: Math.max(size.x, size.y, size.z), muzzleZ: rp.body.muzzle.position.z };
     });
   };
 
   it('sniper remoto tem silhueta própria, distinta da DMR', async () => {
     const dmr = await silhouetteOf('DMR');
     const sniper = await silhouetteOf('SNIPER');
-    assert.notEqual(sniper.meshes, dmr.meshes,
-      `sniper e DMR remotos compartilham a mesma silhueta (${dmr.meshes} meshes)`);
+    assert.ok(dmr.vertices > 0 && sniper.vertices > 0, 'silhueta sem geometria');
+    assert.notEqual(sniper.vertices, dmr.vertices,
+      `sniper e DMR remotos compartilham a mesma silhueta (${dmr.vertices} vértices)`);
     assert.ok(sniper.len > dmr.len + 0.08,
       `cano da sniper remota não é mais longo (sniper=${sniper.len.toFixed(3)} vs dmr=${dmr.len.toFixed(3)})`);
     assert.ok(sniper.muzzleZ < dmr.muzzleZ - 0.05,
