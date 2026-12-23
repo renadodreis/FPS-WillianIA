@@ -106,6 +106,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
     temBase = false; pedidoRebase = 0;
     yawAtual = 0; rastreado = false; temCorpo = false;
     saltoDescartado = 0; saltosDescartados = 0;
+    resto = 0; baixo = 0; antesT = 0; velT = 0; velVista = 0;
     dentro = true;
     return rig;
   }
@@ -361,8 +362,52 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
      `atualizarPose()` de novo é de graça e é idempotente (ver o cabeçalho):
      `rastrear()` já a chamou, mas `place()` não pode depender de quem passou
      antes — é a mesma razão pela qual o `sync()` chama e ela continua aqui. */
-  function place(x, y, z, yaw) {
-    if (!dentro || !rig) return; // fora do XR não existe rig — e criar um custaria rand
+  /* DEGRAU NÃO É ELEVADOR. O corpo do jogo sobe o degrau inteiro num quadro
+     (medido no castelo: 0,28 m), e num monitor isso é um tranco; no headset é o
+     chão saltando debaixo de quem está parado. A cota da VISTA alcança a do corpo
+     em ~0,1 s ("avoid sudden camera height changes; gentle step handling", IWSDK).
+     Só o EXCESSO sobre uma rampa andável entra no resíduo: encosta segue crua.
+     Só no chão, nos dois quadros: pulo, queda e pouso são trajetória, e suavizar
+     o pouso afundaria a vista. O resíduo tem teto porque C1 cobra a folga
+     cabeça–chão entre 1,20 e 2,10 m em todo quadro. */
+  const DEGRAU_RAMPA = 1.2, DEGRAU_MIN = 0.03, DEGRAU_TETO = 0.32, DEGRAU_TAU = 0.075;
+  /* AGACHAR PELO BOTÃO BAIXA A VISTA ("allows users to lower their viewpoint",
+     Meta): antes o corpo agachava para os outros e o jogador seguia vendo de pé.
+     Desloca a origem, nunca a escala. 0,38 m: de 1,60 fica 1,22, dentro de C1.
+     Quem joga sentado desce na proporção da própria altura. */
+  const AGACHAR_DESCE = 0.38, AGACHAR_FRACAO = 0.24;
+  let resto = 0, baixo = 0, antesX = 0, antesY = 0, antesZ = 0, antesT = 0, antesNoChao = false;
+  let velVista = 0, velX = 0, velY = 0, velZ = 0, velT = 0;
+  const agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+  function cotaDaVista(x, y, z, noChao) {
+    const t = agora();
+    const dt = antesT ? Math.min(0.1, (t - antesT) / 1000) : 0;
+    const dx = x - antesX, dy = y - antesY, dz = z - antesZ, h = Math.hypot(dx, dz);
+    if (dt > 0) {
+      resto *= Math.exp(-dt / DEGRAU_TAU);
+      if (noChao && antesNoChao && h < 1.5) {
+        const sobra = Math.abs(dy) - DEGRAU_RAMPA * h;
+        if (sobra > DEGRAU_MIN) resto -= Math.sign(dy) * sobra;
+        if (Math.abs(dy) > 1) resto = 0;     // teleporte
+      } else if (!noChao) resto *= 0.8;
+      resto = Math.min(DEGRAU_TETO, Math.max(-DEGRAU_TETO, resto));
+    }
+    antesX = x; antesY = y; antesZ = z; antesT = t; antesNoChao = noChao;
+    /* Velocidade com que o JOGO leva a vista. Amostra própria, a cada 50 ms:
+       `place` roda mais de uma vez por quadro. Salto de cenário não é velocidade. */
+    const dv = (t - velT) / 1000;
+    if (dv >= 0.05) {
+      const v = Math.hypot(x - velX, y - velY, z - velZ) / dv;
+      velVista += ((velT && v < 90 ? v : 0) - velVista) * Math.min(1, dv / 0.15);
+      velX = x; velY = y; velZ = z; velT = t;
+    }
+    return y + resto;
+  }
+
+  function place(x, y, z, yaw, noChao = false, agachado = 0) {
+    if (!dentro || !rig) return;
+    baixo = Math.min(AGACHAR_DESCE, AGACHAR_FRACAO * Math.max(0, camera.position.y)) * Math.min(1, Math.max(0, agachado));
+    // fora do XR não existe rig — e criar um custaria rand
     yawAtual = yaw;
     if (!rastreado) { rastrear(); rastreado = false; }
     atualizarPose();
@@ -375,7 +420,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
        onde o corpo do jogador realmente está, com o colisor parado na parede. */
     rig.position.set(
       x + passoX + foraX - (hx * c + hz * s),
-      y,
+      cotaDaVista(x, y, z, noChao === true) - baixo,
       z + passoZ + foraZ - (-hx * s + hz * c),
     );
   }
@@ -583,6 +628,10 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
        resto (corpo, alcance de interação, HUD, mira) lia a mesma pose velha. */
     atualizarPose,
     get rig() { return rig; },
+    get velocidadeVista() { return velVista; },
+    /* quanto a vista está ABAIXO de onde o corpo de pé a poria (agachar por
+       botão, degrau sendo alcançado): é o tanto que a perna do boneco dobra */
+    get rebaixo() { return baixo - resto; },
     get entered() { return dentro; },
     get passoPendente() { return { x: passoX, z: passoZ }; },
     /* SEPARAÇÃO CABEÇA↔CORPO que o mundo recusou, em metros e em MUNDO.

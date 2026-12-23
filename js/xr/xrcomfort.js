@@ -258,6 +258,7 @@ uniform float abertura;
 uniform float escuro;
 uniform float parede;
 uniform float grade;
+uniform float golpe;
 uniform vec3 ladoParede;
 void main() {
   vec3 d = normalize(vDir);
@@ -273,6 +274,9 @@ void main() {
   float cortina = mix(parede, smoothstep(frente - 0.30, frente + 0.30, lado), temLado);
 
   float a = max(max(borda, escuro), cortina);
+  // golpe recebido: a periferia avermelha; o centro da vista fica limpo
+  float sangue = golpe * 0.55 * smoothstep(24.0, 58.0, degrees(acos(clamp(c, -1.0, 1.0))));
+  a = max(a, sangue);
   if (a <= 0.001) discard;
 
   // grade de limite: meridianos e paralelos finos sobre o escuro da cortina
@@ -281,6 +285,7 @@ void main() {
   float linha = 1.0 - smoothstep(0.03, 0.09, min(gg.x, gg.y));
   vec3 cor = vec3(0.10, 0.55, 0.75) * (linha * grade * cortina);
 
+  cor += vec3(0.75, 0.03, 0.02) * (sangue / a);
   gl_FragColor = vec4(cor, a);
 }`;
 
@@ -293,6 +298,7 @@ const GIRO_MIN = 45, GIRO_MAX = 180, GIRO_TETO = 0.85;
    passo físico do jogador pelo cômodo ficam abaixo dela de propósito. */
 const ANDAR_MIN = 1.2;
 
+const GOLPE_S = 0.42;     // o vermelho do golpe some neste tempo
 const PISCADA_S = 0.08;   // ~80 ms, o tempo de um piscar de olhos
 
 /* ================================================================
@@ -426,12 +432,18 @@ const FECHA_K = 6, ABRE_K = 2.5, ABRE_MIN = 0.8, ZERO = 1e-4;
 /* Quanto a periferia deveria estar fechada AGORA, dados velocidade linear e
    angular. Separado de `passoTunel` porque a auditoria precisa do alvo sem
    precisar de uma malha. */
-function alvoDoTunel(vel, vmax, velGiro) {
+/* TRANSPORTE — queda, carro, helicóptero: a vista corre sem o jogador andar. A
+   46 m/s de queda livre a periferia ficava ABERTA (túnel 0,00 medido), porque a
+   conta só lia a velocidade de caminhada. Fecha menos que a corrida: quem cai
+   está escolhendo onde pousar. */
+const TRANSP_MIN = 3, TRANSP_MAX = 16, TRANSP_TETO = 0.7;
+function alvoDoTunel(vel, vmax, velGiro, velVista = 0) {
   const teto = Math.max(1, (vmax || 0) - ANDAR_MIN);
   const andar = Math.min(1, Math.max(0, ((vel || 0) - ANDAR_MIN) / teto));
   const graus = Math.abs(velGiro || 0) * 180 / Math.PI;
   const girar = Math.min(1, Math.max(0, (graus - GIRO_MIN) / (GIRO_MAX - GIRO_MIN)));
-  return Math.max(andar, girar * GIRO_TETO);
+  const levado = clamp01((velVista - TRANSP_MIN) / (TRANSP_MAX - TRANSP_MIN));
+  return Math.max(andar, girar * GIRO_TETO, levado * TRANSP_TETO);
 }
 
 /* UM PASSO DA VINHETA — e a causa de raiz do A5 mora aqui.
@@ -548,6 +560,7 @@ export function auditarIntrusao({ raioColisor = 0.42, near = 0.08 } = {}) {
 
 export function createXrComfort({ THREE, camera }) {
   let malha = null, uni = null;
+  let golpeAtual = 0;       // 1 = acabou de apanhar
   let piscada = 0;          // 1 = totalmente escuro, decai sozinho
   let tunelAtual = 0;
   let forca = 1;            // 0,2 a 1: escolha do jogador no painel
@@ -571,7 +584,7 @@ export function createXrComfort({ THREE, camera }) {
     if (malha) return;               // quem acende é o `update`, se houver o que escurecer
     uni = {
       abertura: { value: ABERTO }, escuro: { value: 0 },
-      parede: { value: 0 }, grade: { value: 0 },
+      parede: { value: 0 }, grade: { value: 0 }, golpe: { value: 0 },
       ladoParede: { value: new THREE.Vector3(0, 0, 0) },
     };
     const geo = new THREE.SphereGeometry(0.35, 24, 16);
@@ -601,12 +614,12 @@ export function createXrComfort({ THREE, camera }) {
        ver e atirar do outro lado da parede depois de andar fisicamente para
        dentro dela não é opção de conforto, é integridade do mundo. Por isso a
        malha continua desenhada enquanto houver intrusão acesa. */
-    if (malha) malha.visible = fora > 0;
+    if (malha) malha.visible = fora > 0 || golpeAtual > 0;
   }
 
   // nada a escurecer = nada a desenhar: é uma camada transparente de tela cheia
   function acender() {
-    malha.visible = fora > 0 || (ligada && (tunelAtual > 0 || piscada > 0));
+    malha.visible = fora > 0 || golpeAtual > 0 || (ligada && (tunelAtual > 0 || piscada > 0));
   }
 
   /* Chamado quando o giro em passo acontece. */
@@ -615,7 +628,7 @@ export function createXrComfort({ THREE, camera }) {
   /* `vel` é a velocidade horizontal em m/s; `vmax` a de corrida; `velGiro` é
      a velocidade do giro ARTIFICIAL em rad/s (0 quando o jogador está girando
      o próprio corpo — giro físico não precisa de vinheta, não há conflito). */
-  function update(dt, vel, vmax, velGiro = 0) {
+  function update(dt, vel, vmax, velGiro = 0, velVista = 0) {
     /* NÃO desiste com a malha invisível. Desistir era delegar o estado da
        vinheta a quem tivesse escondido a malha: durante a cinemática da
        cidade o túnel ficava congelado no valor de antes e voltava FECHADO
@@ -623,7 +636,7 @@ export function createXrComfort({ THREE, camera }) {
        depende de mais ninguém. */
     if (!malha) return;
     // some por completo parado: a vinheta só cobra preço enquanto há movimento
-    tunelAtual = passoTunel(tunelAtual, alvoDoTunel(vel, vmax, velGiro), dt);
+    tunelAtual = passoTunel(tunelAtual, alvoDoTunel(vel, vmax, velGiro, velVista), dt);
     piscada = Math.max(0, piscada - dt / PISCADA_S);
     acender();
     uni.abertura.value = ABERTO - tunelAtual * (ABERTO - FECHADO - (1 - forca) * FOLGA);
@@ -678,7 +691,10 @@ export function createXrComfort({ THREE, camera }) {
        ficou com resíduo permanente e derrubou A5 por três rodadas. */
     if (alvo >= fora) fora = alvo;
     else fora = Math.max(alvo, fora - FORA_K * passoDt);
-    if (fora > 0 && !malha) { anexar(); ligada = false; }
+    /* O vermelho do golpe decai AQUI porque esta chamada roda em todo quadro,
+       com a vinheta ligada ou não: saber que apanhou não é opção de conforto. */
+    golpeAtual = Math.max(0, golpeAtual - passoDt / GOLPE_S);
+    if ((fora > 0 || golpeAtual > 0) && !malha) { anexar(); ligada = false; }
     if (malha) {
       /* A DIREÇÃO só é reescrita quando a sonda tem uma para dar, e é zerada
          quando a cortina fecha por completo — direção velha presa numa cortina
@@ -690,6 +706,7 @@ export function createXrComfort({ THREE, camera }) {
       } else if (fora <= 0) uni.ladoParede.value.set(0, 0, 0);
       acender();
       uni.parede.value = fora;
+      uni.golpe.value = golpeAtual;
       uni.grade.value = Math.min(1, Math.max(0, (fora - 0.15) / 0.45));
       uni.escuro.value = piscada;
     }
@@ -698,6 +715,8 @@ export function createXrComfort({ THREE, camera }) {
 
   return {
     anexar, soltar, piscar, update, intrusao,
+    golpe(f) { golpeAtual = Math.max(golpeAtual, clamp01(f)); },
+    get golpeAtual() { return golpeAtual; },
     get malha() { return malha; },
     get tunel() { return tunelAtual; },
     get forca() { return forca; },
