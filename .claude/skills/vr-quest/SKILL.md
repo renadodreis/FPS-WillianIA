@@ -477,6 +477,16 @@ comando desenha os dois olhos; desligado por padrão.
 `renderer.info.render.calls` NÃO inclui a sombra: o three zera o contador depois
 do passe dela.
 
+- **`setOpaqueSort` recebe `z` em METROS** (profundidade antes de dividir por w;
+  negativo = centro atrás da câmera), não em −1..1. Tratar como −1..1 põe tudo na
+  mesma faixa, e a contagem de trocas até melhora: só o teste de ordem viu.
+- **`setTimeScale(0)` não congela o aviso do visor**: ele vence em tempo de relógio
+  e tira 2 comandos e 4 triângulos no meio da medição. Cale o `XRHud.mensagem` e
+  espere o `xrHudAviso` sumir (`__calaOVisor` em test/xr-quality).
+- **Corte por tamanho na tela depende da resolução do olho.** No emulador a janela
+  é quatro vezes menor que a do Quest e o corte parece quatro vezes melhor: meça
+  com `window.__tamanhoDoOlho = [1512, 1584]`.
+
 ## Controles Touch (js/xr/xrinput.js)
 
 ### `session.inputSources` NÃO é um Array — e essa foi a armadilha mais cara
