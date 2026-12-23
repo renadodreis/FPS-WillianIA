@@ -125,6 +125,7 @@ export function createFpBody(deps) {
        `olhoLivre` de propósito: são duas medidas de coisas diferentes, e
        fundi-las é como o guarda deixou de disparar em primeiro lugar. */
     bracoLivre: 0.26,
+    antebracoMin: 0.26,   // eixo do antebraço ao meio dos olhos: 3,5 cm até o olho + ~7 cm de manga + 0,15 (I3)
     /* ...E A CLAVÍCULA TEM JUNTA: ELA NÃO PASSA POR DENTRO DA CABEÇA.
        Medido em sessão, com a arma trazida ao rosto: a clavícula ESQUERDA
        terminava em (0,225; −0,195; −0,337) no espaço da raiz, tendo saído de
@@ -976,24 +977,43 @@ export function createFpBody(deps) {
   function desviarCotovelo(up, L, alvo, polo) {
     if (!bodyRoot.parent || bodyRoot.parent === camera) return;
     camera.getWorldPosition(_olhoW);
-    up.getWorldPosition(_segA);
-    _segB.copy(alvo).sub(_segA);
-    const d = _segB.length(), a = L.a, b = L.b;
-    if (d < 1e-4 || d >= a + b || d <= Math.abs(a - b)) return;
-    _segB.multiplyScalar(1 / d);
-    polo.addScaledVector(_segB, -polo.dot(_segB)).normalize();
-    const cosA = (a * a + d * d - b * b) / (2 * a * d);
-    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-    /* cotovelo → alvo: a que distância do olho passa? */
-    _segA.addScaledVector(_segB, a * cosA).addScaledVector(polo, a * sinA);
-    _segC.copy(alvo).sub(_segA);
-    const t = Math.min(1, Math.max(0, _v.copy(_olhoW).sub(_segA).dot(_segC) / Math.max(_segC.lengthSq(), 1e-8)));
-    _segA.addScaledVector(_segC, t).sub(_olhoW);
-    const falta = TUNE.bracoLivre - _segA.length();
-    if (falta <= 0) return;
+    const falta = TUNE.bracoLivre - antebracoAoOlho(up, L, alvo, polo);
+    if (!(falta > 0)) return;
     _segA.addScaledVector(_segB, -_segA.dot(_segB));
     if (_segA.lengthSq() < 1e-6) return;
     polo.addScaledVector(_segA.normalize(), falta * 40).normalize();
+    /* E QUANDO GIRAR NÃO BASTA (as duas mãos na arma, erguida atravessada: o
+       pulso já está perto do rosto), a mão desenhada cede para fora, como já
+       cede em `foraDoOlho`. Medido: 0,1228 m da malha ao olho sem isto. */
+    for (let i = 0; i < 5; i++) {
+      const perto = TUNE.antebracoMin - antebracoAoOlho(up, L, alvo, polo);
+      if (!(perto > 1e-3) || _segA.lengthSq() < 1e-6) return;
+      alvo.addScaledVector(_segA.normalize(), perto * 2 / (1 + _segT));
+    }
+  }
+
+  /* Distância do olho (`_olhoW`) à reta cotovelo → pulso que o solver vai
+     desenhar. Deixa em `_segA` o vetor olho → ponto mais perto, em `_segB` a
+     direção ombro → pulso e em `_segT` onde na reta (0 cotovelo, 1 pulso). */
+  let _segT = 0;
+  const _alvoBraco = new THREE.Vector3();
+  function antebracoAoOlho(up, L, alvo, polo) {
+    up.getWorldPosition(_segA);
+    _segB.copy(alvo).sub(_segA);
+    const a = L.a, b = L.b, longe = _segB.length();
+    if (longe < 1e-4 || longe <= Math.abs(a - b)) return Infinity;
+    _segB.multiplyScalar(1 / longe);
+    const d = Math.min(longe, (a + b) * 0.999);      // fora de alcance: braço reto, a mão para antes
+    polo.addScaledVector(_segB, -polo.dot(_segB)).normalize();
+    const cosA = (a * a + d * d - b * b) / (2 * a * d);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    if (longe > d) alvo.copy(_segA).addScaledVector(_segB, d);     // onde o pulso fica
+    _segC.copy(alvo);
+    _segA.addScaledVector(_segB, a * cosA).addScaledVector(polo, a * sinA);
+    _segC.sub(_segA);
+    _segT = Math.min(1, Math.max(0, _v.copy(_olhoW).sub(_segA).dot(_segC) / Math.max(_segC.lengthSq(), 1e-8)));
+    _segA.addScaledVector(_segC, _segT).sub(_olhoW);
+    return _segA.length();
   }
 
   /* IK analítico de 2 ossos com dobra guiada por "pole" (cotovelo) */
@@ -1013,7 +1033,7 @@ export function createFpBody(deps) {
     /* a bolha do olho entra ANTES da clavícula: os dois olham para o mesmo
        alvo, e mirar em pontos diferentes deixaria o ombro indo para um lugar
        onde a mão não vai */
-    const alvo = foraDoOlho(targetPos);
+    const alvo = _alvoBraco.copy(foraDoOlho(targetPos));   // cópia: o desvio do olho pode movê-lo
     const clavLado = sideSign > 0 ? 'r' : 'l';
     clavDelta[clavLado] = 0;
     if (sh) {

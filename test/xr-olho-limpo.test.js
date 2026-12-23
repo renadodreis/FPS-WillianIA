@@ -135,6 +135,7 @@ function instalarSondaOlho() {
         olhoRaiz = olhos[melhor.olho].clone().applyMatrix4(inv).toArray().map(v => +v.toFixed(4));
       }
       window.__O.amostra = {
+        duas: G.XRArma.duasMaos(),
         vertRaiz, olhoRaiz,
         min: melhor ? melhor.d : null,
         idx: melhor ? melhor.idx : null,
@@ -245,6 +246,23 @@ describe('nada do corpo em 1ª pessoa entra no olho (I3)',
       console.log(`\n[I3] geometria mais perto do olho, malha SKINADA, 10 poses:\n${tabela}\n`);
     });
     after(async () => { if (h) await h.close(); });
+
+    /* AS DUAS MÃOS SOBEM JUNTAS. As dez poses saltam as mãos, e no salto o apoio
+       solta; erguendo a arma de verdade ele fica, e o antebraço de apoio passava a
+       0,1228 m. Era também o "flake" de "braço para cima" (0,1021 m), quando um
+       quadro caía entre mover uma mão e a outra. */
+    it('erguendo a arma com as duas mãos nela, o antebraço também não entra no olho', async () => {
+      const P = n => POSES.find(p => p.nome === n), de = P('braço estendido'), para = P('braço para cima');
+      const mix = (x, y, k) => x.map((v, j) => v + (y[j] - v) * k);
+      await pose(h, P('arma no olho')); await pose(h, de);
+      const visto = [];
+      for (let k = 1; k <= 12; k++) {
+        visto.push(await pose(h, { ...para, voltas: k === 12 ? 6 : 1, oR: mix(de.oR, para.oR, k / 12), oL: mix(de.oL, para.oL, k / 12) }));
+      }
+      assert.ok(visto.filter(v => v.duas).length >= 10, 'cenário: a segunda mão soltou a arma na subida');
+      const pior = visto.reduce((x, y) => (y.min < x.min ? y : x));
+      assert.ok(pior.min >= TETO_OLHO, `subindo, a malha chegou a ${pior.min.toFixed(4)} m do olho (${pior.osso && pior.osso.nome})`);
+    });
 
     it('nenhuma das dez poses põe geometria a menos de 0,15 m do olho', () => {
       const ruins = medido.filter(({ a }) => !(a.min >= TETO_OLHO));
