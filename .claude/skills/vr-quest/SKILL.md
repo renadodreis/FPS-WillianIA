@@ -140,6 +140,8 @@ O que a primeira medição real (23/12/2026) ensinou:
 - O aparelho dorme fora da cabeça e só abre o canal de depuração acordado:
   `prox_close` vem ANTES de abrir o navegador. Nunca `adb reconnect` nem
   `kill-server`: some o pedido de autorização que só o dono aceita.
+- **Sala escura para tudo.** De noite, sem luz, o aviso do Guardian fica na frente e
+  o navegador nem abre o canal. A ferramenta diz; não feche o aviso por fora.
 - `screencap` fora da sessão fotografa a casa de quem usa. Só dentro do jogo.
 - Alguém jogando já é medição: `adb logcat -s VrApi` é só leitura.
 

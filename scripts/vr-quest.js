@@ -19,10 +19,13 @@ const {execFileSync,spawn}=require('child_process');const adb=(...a)=>execFileSy
 const lim=(p,ms,n)=>Promise.race([p,espera(ms).then(()=>{throw new Error('tempo: '+n)})]);const med=a=>a.length?a.sort((x,y)=>x-y)[a.length>>1]:null;
 const pp=require('puppeteer-core');
 const T0=Date.now(),etapa=n=>process.env.ETAPAS&&console.log('  +'+((Date.now()-T0)/1000).toFixed(1)+' s',n);
-const alvo=process.argv[2],ops=process.argv.slice(3),PORTA=5271;let srv,b,lc,mexeu=false;
-const fim=async c=>{try{if(b){const p=(await b.pages())[0];await lim(p.evaluate(()=>window.__game&&window.__game.XR.presenting&&window.__game.XR.exit()),4000,'sair');await lim(p.goto('about:blank'),5000,'vazia');}}catch{}
+const alvo=process.argv[2],ops=process.argv.slice(3),PORTA=5271;let srv,b,lc,mexeu=false,acabou=false;
+const fim=async c=>{acabou=true;try{if(b){const p=(await b.pages())[0];await lim(p.evaluate(()=>window.__game&&window.__game.XR.presenting&&window.__game.XR.exit()),4000,'sair');await lim(p.goto('about:blank'),5000,'vazia');}}catch{}
  try{b&&await b.disconnect()}catch{};try{lc&&lc.kill()}catch{};try{srv&&srv.kill()}catch{};for(const a of [['forward','--remove','tcp:9333'],['reverse','--remove','tcp:'+PORTA]])try{execFileSync('adb',a,{stdio:'ignore'})}catch{}
  if(mexeu)try{adb('shell','am','broadcast','-a','com.oculus.vrpowermanager.automation_disable')}catch{};process.exit(c)};
+/* Morrer calado (navegador que fecha no meio da conexão deixa a espera sem dono)
+   largava o aparelho acordado para sempre: a saída desfaz, venha de onde vier. */
+process.on('exit',()=>{if(!acabou){console.log('ERRO a medição parou no meio, sem resposta do navegador');process.exitCode=1}if(mexeu)try{execFileSync('adb',['shell','am','broadcast','-a','com.oculus.vrpowermanager.automation_disable'],{stdio:'ignore'})}catch{}});
 process.on('SIGTERM',()=>fim(143));process.on('SIGINT',()=>fim(130));
 (async()=>{
  const MEU={test:u=>u.startsWith(alvo)||/localhost:5271|about:blank|panel-app-nav/.test(u)};
@@ -34,11 +37,13 @@ process.on('SIGTERM',()=>fim(143));process.on('SIGINT',()=>fim(130));
   for(let i=0;i<80;i++){if(await fetch('http://127.0.0.1:'+PORTA).then(r=>r.ok).catch(()=>0))break;await espera(250)}adb('reverse','tcp:'+PORTA,'tcp:'+PORTA);url='http://localhost:'+PORTA+'/';}
  mexeu=true;adb('shell','am','broadcast','-a','com.oculus.vrpowermanager.prox_close');await espera(3000);
  const tem=()=>/@chrome_devtools_remote/.test(adb('shell','cat /proc/net/unix'));
- const frente=()=>adb('shell','am','start','-n','com.oculus.browser/.OculusLauncherActivity');frente();for(let i=0;i<15&&!tem();i++)await espera(1000);await espera(1500);
+ const frente=()=>adb('shell','am','start','-n','com.oculus.browser/.OculusLauncherActivity');frente();for(let i=0;i<15&&!tem();i++)await espera(1000);
+ if(!tem()){const t=(/topResumedActivity.*?(\S+\/\S+)/.exec(adb('shell','dumpsys activity activities | grep topResumedActivity || true'))||[])[1]||'?';throw new Error(/guardian/i.test(t)?'o Quest está com um aviso de segurança na frente (sala escura ou limite): acenda a luz; quem responde é quem está com ele':'o navegador do Quest não abriu o canal de medição; na frente: '+t)}
+ await espera(1500);
  adb('forward','tcp:9333','localabstract:chrome_devtools_remote');
  const l=(await (await fetch('http://127.0.0.1:9333/json/list')).json()).filter(t=>t.type==='page');
  etapa('abas '+l.map(t=>t.url.slice(0,40)).join(' '));const meu=l.filter(t=>MEU.test(t.url));for(const t of meu.slice(1))await fetch('http://127.0.0.1:9333/json/close/'+t.id);
- b=await pp.connect({browserURL:'http://127.0.0.1:9333',protocolTimeout:60000,defaultViewport:null});
+ b=await lim(pp.connect({browserURL:'http://127.0.0.1:9333',protocolTimeout:60000,defaultViewport:null}),20000,'conectar ao navegador');
  const p=(await b.pages()).find(x=>MEU.test(x.url()));if(!p)throw new Error('sem aba livre no navegador do Quest');
  etapa('conectado '+p.url());p.on('pageerror',e=>console.log('ERRO DE PAGINA',e.message.slice(0,200)));await lim(p.bringToFront(),5000,'frente').catch(()=>{});
  await lim(p.goto(url,{waitUntil:'domcontentloaded',timeout:40000}),42000,'abrir');await p.waitForFunction('window.__game&&window.__game.XR&&document.querySelector("#btnVR.principal")&&!document.getElementById("btnNew").classList.contains("disabled")',{timeout:45000,polling:300});
