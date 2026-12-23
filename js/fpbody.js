@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepRiggedMesh } from './meshutils.js';
+import { PULSO } from './weaponrig.js';
 
 export function createFpBody(deps) {
   const { camera, player, getGun, weaponRoot } = deps;
@@ -90,6 +91,10 @@ export function createFpBody(deps) {
        6 cm é o teto, e o preço é a mão parar curta em vez de o ombro sair do
        lugar — que é o defeito visível. */
     clavMao: 0.06,
+    /* Com a mão POUSADA no guarda-mão o ombro acompanha mais: quem empunha arma
+       longa avança o ombro de apoio, e o braço deste boneco (0,59 m em VR) é
+       mais curto que o de um adulto. Sem isso a mão parava no ar, curta. */
+    clavApoio: 0.24,
     /* ...E A ESCÁPULA ABDUZ QUANDO O BRAÇO SOBE. Este é o custo, medido, de
        consertar a mão: enquanto o braço mirava uma âncora inalcançável 0,9 m à
        frente, o úmero apontava PARA A FRENTE e passava longe da cara. Com a
@@ -283,7 +288,9 @@ export function createFpBody(deps) {
 
      E as duas direções saem do MODELO DESENHADO, não de calibração no olho: o
      eixo dos dedos é a média das falanges base (já usado por `alignHand`) e o
-     POLEGAR é o osso de falange base que nasce mais perto do punho — neste rig
+     LADO do polegar é o da fileira dos nós, do mindinho ao indicador (a falange
+     do polegar em si nasce 0,59 para dentro da palma e torcia a base 23,7°). O
+     polegar é o osso de falange base que nasce mais perto do punho — neste rig
      `Finger_1.L/R`, a 1,25 unidades do osso da mão contra 3,56–3,63 dos outros
      quatro, e o único deslocado no eixo lateral (∓0,586 contra ~0,05). Ou
      seja: quem decide a orientação é a geometria do GLB.
@@ -294,6 +301,8 @@ export function createFpBody(deps) {
      mede em graus.
      ================================================================ */
   const qPunho = { r: null, l: null };
+  /* do centro do punho ao osso do pulso com a mão livre, segurando um Touch */
+  const PULSO_LIVRE = { dedos: PULSO.dedos, palma: PULSO.palma + 0.016 };
   /* buffers DEDICADOS do rig (não podem ser _v/_v2/_v3: esses são
      consumidos entre a escrita e a leitura). update() roda todo frame —
      tudo aqui era `new THREE.Vector3()` ou `.clone()` por frame. */
@@ -342,23 +351,25 @@ export function createFpBody(deps) {
   let recorteNaVista = 0;   // quantos desses o desktop enxergava (ver recortarOlho)
   let olhoMin = Infinity; // menor distância malha↔olho vista neste frame — QA
 
-  /* dedos: [curl base, curl ponta] por estado; indicador direito no gatilho */
+  /* dedos: [dobra da base, dobra da ponta] por estado, em radianos; `trigR` é
+     o indicador direito, estendido até o gatilho. O punho fecha em volta de um
+     cabo fino; o guarda-mão é grosso e a mão o abraça mais aberta. */
   const GRIP = {
-    default: { r: [0.85, 0.9], l: [0.8, 0.85], trigR: 0.35 },
-    knife:   { r: [1.0, 1.05], l: [0.35, 0.4], trigR: 1.0 },
-    pump:    { r: [0.85, 0.9], l: [0.95, 1.0], trigR: 0.35 },
-    bazooka: { r: [0.9, 0.95], l: [0.9, 0.95], trigR: 0.6 },
-    open:    { r: [0.12, 0.15], l: [0.12, 0.15], trigR: 0.12 },
-    straps:  { r: [1.05, 1.1], l: [1.05, 1.1], trigR: 1.05 },
+    default: { r: [0.95, 1.45], l: [0.85, 1.0], trigR: [0.15, 0.6] },
+    punho:   { r: [0.95, 1.45], l: [0.95, 1.45], trigR: [0.15, 0.6] },
+    knife:   { r: [0.95, 1.45], l: [0.3, 0.45], trigR: [0.95, 1.45] },
+    open:    { r: [0.05, 0.1], l: [0.05, 0.1], trigR: [0.05, 0.1] },
+    straps:  { r: [0.75, 1.4], l: [0.75, 1.4], trigR: [0.75, 1.4] },
   };
+  /* mão esquerda LIVRE em VR: meio aberta, como a de quem não segura nada */
+  const MAO_LIVRE = [0.3, 0.5];
   function gripFor(gun) {
     if (window.__FP_pose === 'chute') return GRIP.straps;
     if (window.__FP_pose === 'fall') return GRIP.open;
     if (!gun) return GRIP.default;
     if (gun.melee) return GRIP.knife;
-    if (gun.parts && gun.parts.pump) return GRIP.pump;
-    if (gun.rocket) return GRIP.bazooka;
-    return GRIP.default;
+    return gun.parts && gun.parts.handL && gun.parts.handL.userData.empunha
+      && gun.parts.handL.userData.empunha.vertical ? GRIP.punho : GRIP.default;
   }
 
   /* ================================================================
@@ -687,7 +698,10 @@ export function createFpBody(deps) {
             const d = f.position.dot(fingerAxis[key]);
             if (d < min) { min = d; pol = f; }
           }
-          const t = new THREE.Vector3().copy(pol.position);
+          /* do nó mais longe do polegar (mindinho) ao mais perto (indicador) */
+          const nos = base.filter(f => f !== pol)
+            .sort((a, b) => a.position.distanceTo(pol.position) - b.position.distanceTo(pol.position));
+          const t = new THREE.Vector3().copy(nos[0].position).sub(nos[nos.length - 1].position);
           t.addScaledVector(fingerAxis[key], -t.dot(fingerAxis[key]));
           if (t.lengthSq() > 1e-8) {
             t.normalize();
@@ -701,6 +715,7 @@ export function createFpBody(deps) {
             qPunho[key] = new THREE.Quaternion()
               .setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, gy, gz))
               .invert();
+            eixosDosDedos(hand, base, pol, gx.multiplyScalar(key === 'r' ? -1 : 1), t);
           }
         }
       }
@@ -716,6 +731,29 @@ export function createFpBody(deps) {
       failed = true;
       console.error('FP body falhou — mantendo mãos procedurais:', err);
     });
+
+  /* O EIXO EM QUE CADA DEDO DOBRA, tirado do modelo: perpendicular ao dedo e à
+     normal da palma, levado ao espaço do osso. A dobra era em torno do X local
+     de todos, e o X deste rig não é o da junta: os dedos fechavam DE LADO, para
+     o mindinho, com as costas da mão viradas para o punho da arma — e o
+     "indicador no gatilho" mexia o polegar (`Finger_1`). */
+  function eixosDosDedos(mao, bases, polegar, palma, paraIndicador) {
+    const qm = mao.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const ordem = bases.filter(f => f !== polegar)
+      .sort((a, b) => b.position.dot(paraIndicador) - a.position.dot(paraIndicador));
+    const poe = (raiz, digito, eixo) => {
+      let ponta = false;
+      for (let f = raiz; f; f = f.children.find(c => c.isBone), ponta = true) {
+        const q = f.getWorldQuaternion(new THREE.Quaternion()).premultiply(qm).invert();
+        f.userData.dobra = { digito, ponta, eixo: eixo.clone().applyQuaternion(q) };
+      }
+    };
+    const dedos = new THREE.Vector3(0, 1, 0);
+    ordem.forEach((f, i) => poe(f, i + 1, new THREE.Vector3().crossVectors(dedos, palma)));
+    // o polegar cruza a palma por cima do cabo, na direção do mindinho
+    const d = new THREE.Vector3().copy(paraIndicador).multiplyScalar(0.6).addScaledVector(dedos, 0.7);
+    poe(polegar, 0, new THREE.Vector3().crossVectors(d, palma).normalize());
+  }
 
   /* gira um osso no MUNDO de forma que a direção atual `from` aponte pra `to`.
      Escratch PRÓPRIO (_af/_at): fromDir/toDir chegam nos registradores
@@ -926,6 +964,33 @@ export function createFpBody(deps) {
     up.updateWorldMatrix(true, true);
   }
 
+  /* COM O COTOVELO DOBRADO quem passa na cara é o ANTEBRAÇO, e o ombro parado
+     não resolve: mão erguida ao lado da cabeça, cotovelo caindo para dentro. A
+     saída é girar o cotovelo em volta da reta ombro→mão, para longe do olho, na
+     medida em que falta espaço — contínuo, para não haver estalo. */
+  function desviarCotovelo(up, L, alvo, polo) {
+    if (!bodyRoot.parent || bodyRoot.parent === camera) return;
+    camera.getWorldPosition(_olhoW);
+    up.getWorldPosition(_segA);
+    _segB.copy(alvo).sub(_segA);
+    const d = _segB.length(), a = L.a, b = L.b;
+    if (d < 1e-4 || d >= a + b || d <= Math.abs(a - b)) return;
+    _segB.multiplyScalar(1 / d);
+    polo.addScaledVector(_segB, -polo.dot(_segB)).normalize();
+    const cosA = (a * a + d * d - b * b) / (2 * a * d);
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    /* cotovelo → alvo: a que distância do olho passa? */
+    _segA.addScaledVector(_segB, a * cosA).addScaledVector(polo, a * sinA);
+    _segC.copy(alvo).sub(_segA);
+    const t = Math.min(1, Math.max(0, _v.copy(_olhoW).sub(_segA).dot(_segC) / Math.max(_segC.lengthSq(), 1e-8)));
+    _segA.addScaledVector(_segC, t).sub(_olhoW);
+    const falta = TUNE.bracoLivre - _segA.length();
+    if (falta <= 0) return;
+    _segA.addScaledVector(_segB, -_segA.dot(_segB));
+    if (_segA.lengthSq() < 1e-6) return;
+    polo.addScaledVector(_segA.normalize(), falta * 40).normalize();
+  }
+
   /* IK analítico de 2 ossos com dobra guiada por "pole" (cotovelo) */
   function solveArm(sh, up, fore, hand, len, targetPos, sideSign, tetoClav) {
     /* O COMPRIMENTO QUE ENTRA NO SOLVER É O DESTE FRAME, não o do
@@ -973,6 +1038,7 @@ export function createFpBody(deps) {
        tronco; quem manda nele é o ombro, não o pescoço. */
     bodyRoot.getWorldQuaternion(_tq);
     _poloA.set(sideSign * TUNE.elbowOut, -TUNE.elbowDown, 0.05).applyQuaternion(_tq);
+    if (sh) desviarCotovelo(up, L, alvo, _poloA);
     dobrar2Ossos(up, fore, hand, L, alvo, _poloA);
     // (o punho é alinhado depois por alignHand — eixo dos dedos + rolagem)
   }
@@ -1581,22 +1647,14 @@ export function createFpBody(deps) {
     return k;
   }
 
-  /* curl dos dedos: cada dedo tem 2 falanges (Finger_1..10 = 5 dedos × 2) */
-  function curlFingers(bones, base, tip, trig, isRight, k) {
+  /* dobra dos dedos: cada um tem 2 falanges; `trig` é o indicador (dígito 1) */
+  function curlFingers(bones, dobra, trig, k) {
     for (const b of bones) {
-      const bd = bind.get(b);
-      if (!bd) continue;
-      // o índice do dedo vem do NOME do osso e nunca muda: a regex rodava
-      // ~40 vezes por frame (e cada match aloca um array)
-      let idx = b.userData.fingerIdx;
-      if (idx === undefined) idx = b.userData.fingerIdx = parseInt(b.name.match(/^Finger_(\d+)/)[1], 10);
-      const isTip = idx % 2 === 0;       // pares = segunda falange
-      const digit = Math.ceil(idx / 2);  // 1..5
-      let amt = isTip ? tip : base;
-      if (isRight && digit === 1) amt = trig;      // indicador no gatilho
-      if (digit === 5) amt *= 0.75;                // polegar fecha menos
-      _q.setFromAxisAngle(_v.set(1, 0, 0), amt); // + fecha a mão neste rig
-      b.quaternion.copy(bd.q).multiply(_q);
+      const bd = bind.get(b), e = b.userData.dobra;
+      if (!bd || !e) continue;
+      const par = e.digito === 1 && trig ? trig : dobra;
+      const amt = e.digito === 0 ? par[e.ponta ? 1 : 0] * 0.5 : par[e.ponta ? 1 : 0];
+      b.quaternion.copy(bd.q).multiply(_q.setFromAxisAngle(e.eixo, amt));
       // suaviza: mistura com a pose anterior pra não "teleportar" o dedo
       if (b.userData.prevQ) b.quaternion.slerp(b.userData.prevQ, Math.max(0, 1 - k));
       b.userData.prevQ = (b.userData.prevQ || new THREE.Quaternion()).copy(b.quaternion);
@@ -1607,7 +1665,14 @@ export function createFpBody(deps) {
      `update`). É estado de mistura, não de decisão: quem decide é
      `XRArma.duasMaos()`. */
   let punhoLivre = 0;
-  const _qMao = new THREE.Quaternion();
+  const _qMao = new THREE.Quaternion(), _qR = new THREE.Quaternion(), _qL = new THREE.Quaternion();
+  const _off = new THREE.Vector3(), _livre = new THREE.Vector3(), _dobraL = [0, 0];
+  /* Põe o osso da mão com a orientação `qMundo` (a do punho completa). */
+  function orientar(mao, qMundo) {
+    mao.parent.getWorldQuaternion(_q).invert();
+    mao.quaternion.copy(_q.multiply(qMundo));
+    mao.updateWorldMatrix(true, true);
+  }
   let walkPh = 0, gunHiddenByPose = null;
   function update(dt, t) {
     if (!readyFlag || failed) return;
@@ -1651,7 +1716,8 @@ export function createFpBody(deps) {
 
     /* alvos das mãos (posição) + direção dos dedos (empunhadura) */
     const emXR = !!(bodyRoot.parent && bodyRoot.parent !== camera);
-    let alvoDaMaoDoJogador = false;
+    let alvoDaMaoDoJogador = false, eR = null, eL = null, temL = false;
+    const escalaMao = bodyRoot.scale.x || 1;
     const pose = window.__FP_pose;
     camera.getWorldQuaternion(_tq);
     const camPos = camera.getWorldPosition(_camPos);
@@ -1667,12 +1733,25 @@ export function createFpBody(deps) {
       gun.parts.handR.getWorldPosition(rp);
       gun.group.getWorldQuaternion(_q2);
       dirR.set(TUNE.fingersR[0], TUNE.fingersR[1], TUNE.fingersR[2]).applyQuaternion(_q2);
+      /* `empunha` (js/weaponrig.js) dá o punho completo na arma desenhada: o nó
+         já é o lugar do OSSO para o boneco em escala 1; em VR ele é menor, e o
+         pulso recua a diferença para o CENTRO do punho não sair do cabo. */
+      eR = gun.parts.handR.userData.empunha;
+      if (eR) {
+        rp.add(_off.copy(eR.pulso).multiplyScalar(escalaMao - 1).applyQuaternion(_q2));
+        _qR.copy(_q2).multiply(eR.q).multiply(qPunho.r);
+      }
       if (gun.melee) { // faca: mão esquerda relaxada ao lado do corpo
         lp.set(-0.28, -0.52, -0.02).applyQuaternion(_tq).add(camPos);
         dirL.set(-0.1, -0.65, -0.75).applyQuaternion(_tq);
       } else {
         gun.parts.handL.getWorldPosition(lp);
         dirL.set(TUNE.fingersL[0], TUNE.fingersL[1], TUNE.fingersL[2]).applyQuaternion(_q2);
+        eL = gun.parts.handL.userData.empunha;
+        if (eL) {
+          lp.add(_off.copy(eL.pulso).multiplyScalar(escalaMao - 1).applyQuaternion(_q2));
+          _qL.copy(_q2).multiply(eL.q).multiply(qPunho.l);
+        }
       }
       /* ================================================================
          EM VR A MÃO ESQUERDA DO BONECO É A MÃO ESQUERDA DO JOGADOR.
@@ -1705,54 +1784,38 @@ export function createFpBody(deps) {
          VALE TAMBÉM PARA A FACA: com o alvo escrito à mão ao lado do corpo, o
          jogador movia o braço esquerdo e o do boneco ficava parado. */
       const maoJog = emXR ? bodyRoot.userData.maoEsq : null;
-      if (maoJog) { lp.copy(maoJog); alvoDaMaoDoJogador = true; }
+      const qJog = emXR ? bodyRoot.userData.maoEsqQ : null;
+      if (maoJog) {
+        /* APOIADA, a mão fica NO GUARDA-MÃO (o nó desliza com a mão real, ver
+           `XRArma`); livre, no controle. O gripSpace é o CENTRO do punho: o
+           osso do pulso recua dele, senão a mão desenhada sai 8 cm à frente. */
+        const apoiado = !!eL && typeof deps.apoiando === 'function' && deps.apoiando();
+        const kp = dt > 0 ? 1 - Math.exp(-TUNE.punhoSuaviza * Math.min(dt, 0.1)) : 1;
+        punhoLivre += ((apoiado ? 0 : 1) - punhoLivre) * kp;
+        if (Math.abs((apoiado ? 0 : 1) - punhoLivre) < 0.01) punhoLivre = apoiado ? 0 : 1;
+        _livre.copy(maoJog);
+        if (qJog) {
+          _livre.add(_off.set(-PULSO_LIVRE.palma, PULSO_LIVRE.dedos, 0).multiplyScalar(escalaMao).applyQuaternion(qJog));
+          _qMao.copy(qJog).multiply(qPunho.l);
+          if (eL) _qL.slerp(_qMao, punhoLivre); else _qL.copy(_qMao);
+          temL = true;
+        }
+        lp.lerp(_livre, eL ? punhoLivre : 1);
+        alvoDaMaoDoJogador = true;
+      } else { punhoLivre = 0; temL = !!eL; }
     } else return;
 
     solveArm(B.shR, B.upR, B.foR, B.haR, armLen.r, rp, 1, TUNE.clavMax);
     solveArm(B.shL, B.upL, B.foL, B.haL, armLen.l, lp, -1,
-      alvoDaMaoDoJogador ? TUNE.clavMao : TUNE.clavMax);
-    alignHand(B.haR, fingerAxis.r, dirR, TUNE.rollR);
-    alignHand(B.haL, fingerAxis.l, dirL, TUNE.rollL);
-    /* ================================================================
-       E O PUNHO ESQUERDO, QUANDO A MÃO ESTÁ LIVRE, É A MÃO DO JOGADOR.
-
-       A POSIÇÃO da mão esquerda já ia para o `gripSpace` do controle. A
-       ORIENTAÇÃO continuava saindo de `gun.group` (`TUNE.fingersL` +
-       `TUNE.rollL`), de modo que o jogador soltava o guarda-mão e o punho do
-       boneco ficava torcido abraçando um guarda-mão que não estava ali. Medido
-       no osso, no render, com a mão solta ao lado do corpo: girar o controle
-       75,00° girava o punho 0,27°; e girar a ARMA 28,94°, com a mão do jogador
-       PARADA, girava o punho 28,54°.
-
-       `alignHand` não serve para isto e o motivo é geométrico: ela alinha UM
-       eixo (os dedos) e rola em volta dele, então uma rotação do controle EM
-       VOLTA do próprio eixo dos dedos não mexeria no punho — o mesmo giro de
-       75° daria 0°. Punho rígido na mão é orientação COMPLETA:
-
-           q_mundo_da_mão = q_mundo_do_grip · qPunho
-
-       com `qPunho` deduzido da geometria do GLB (ver o bloco de `qPunho`).
-
-       DOIS DONOS, E A TROCA É SUAVE. Com a mão de apoio NA ARMA
-       (`XRArma.duasMaos()`), quem manda continua sendo a arma: o jogador está
-       segurando um guarda-mão, e girar o pulso em volta de um cilindro não gira
-       a mão que o segura. `punhoLivre` mistura os dois em `TUNE.punhoSuaviza`,
-       sem histerese própria — a histerese do engate mora em js/xr/xrweapon.js e
-       duplicá-la aqui criaria dois estados que discordam. ================ */
-    const qGrip = emXR ? bodyRoot.userData.maoEsqQ : null;
-    if (qGrip && qPunho.l) {
-      const apoiado = typeof deps.apoiando === 'function' && deps.apoiando();
-      const kp = dt > 0 ? 1 - Math.exp(-TUNE.punhoSuaviza * Math.min(dt, 0.1)) : 1;
-      punhoLivre += ((apoiado ? 0 : 1) - punhoLivre) * kp;
-      if (punhoLivre > 1e-3) {
-        _qMao.copy(qGrip).multiply(qPunho.l);
-        B.haL.getWorldQuaternion(_q2).slerp(_qMao, punhoLivre);
-        B.haL.parent.getWorldQuaternion(_q).invert();
-        B.haL.quaternion.copy(_q.multiply(_q2));
-        B.haL.updateWorldMatrix(true, true);
-      }
-    } else punhoLivre = 0;
-
+      alvoDaMaoDoJogador ? TUNE.clavMao + (1 - punhoLivre) * (TUNE.clavApoio - TUNE.clavMao) : TUNE.clavMax);
+    /* O PUNHO É ORIENTAÇÃO COMPLETA (`q_mundo = q_mundo_do_grip · qPunho`, com
+       `qPunho` deduzido do GLB): `alignHand` alinha UM eixo e não vê a rolagem.
+       A esquerda tem DOIS DONOS: a arma, com a mão no guarda-mão (girar o pulso
+       em volta de um cilindro não gira a mão que o segura), e o controle, com
+       ela livre. `punhoLivre` mistura posição e rotação dos dois, sem histerese
+       própria: a do engate mora em js/xr/xrweapon.js. */
+    if (eR) orientar(B.haR, _qR); else alignHand(B.haR, fingerAxis.r, dirR, TUNE.rollR);
+    if (temL) orientar(B.haL, _qL); else alignHand(B.haL, fingerAxis.l, dirL, TUNE.rollL);
     /* dedos: preset da arma; na recarga a mão que viaja abre um pouco */
     const g = gripFor(gun);
     let reachK = 0;
@@ -1760,8 +1823,12 @@ export function createFpBody(deps) {
       const k = Math.min(Math.max(1 - (gun.reloadEnd - t) / gun.reloadTime, 0), 1);
       reachK = Math.sin(Math.min(k / 0.2, 1) * Math.PI) * 0.5 + (k > 0.4 && k < 0.7 ? 0.4 : 0);
     }
-    curlFingers(B.fingersR, g.r[0], g.r[1], g.trigR, true, 0.65);
-    curlFingers(B.fingersL, Math.max(0.15, g.l[0] - reachK), Math.max(0.2, g.l[1] - reachK), g.l[0], false, 0.65);
+    curlFingers(B.fingersR, g.r, g.trigR, 0.65);
+    for (let i = 0; i < 2; i++) {
+      _dobraL[i] = Math.max(0.1, g.l[i] - reachK);
+      if (alvoDaMaoDoJogador) _dobraL[i] += (MAO_LIVRE[i] - _dobraL[i]) * punhoLivre;
+    }
+    curlFingers(B.fingersL, _dobraL, null, 0.65);
 
     /* POR ÚLTIMO, e tem de ser por último: mede a malha já resolvida deste
        frame e recua o corpo se algo ainda estiver dentro do olho (I3). */

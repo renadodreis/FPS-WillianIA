@@ -18,7 +18,7 @@
        dono; o B4 antigo, "grip não move a arma", virou exceção declarada);
      · munição em PENTE e RESERVA ao coldrear no meio da recarga.
 
-   DUAS ÂNCORAS INDEPENDENTES, de propósito. `gripR` vem de `gun.parts.handR`,
+   DUAS ÂNCORAS INDEPENDENTES, de propósito. `gripR` vem do perfil (`WeaponRig.inspect`),
    que é posicionado por js/weaponrig.js a partir do perfil calibrado contra os
    GLBs — não por js/xr/xrweapon.js, que é o código sob teste. A palma vem do
    `getControllerGrip` do three, ou seja, do runtime. Nenhuma das duas é gerada
@@ -121,8 +121,10 @@ function instalarSonda() {
 
     /* A ÂNCORA `gripR`, escrita por js/weaponrig.js (perfil calibrado contra o
        GLB) — NÃO por quem está sendo medido. */
+    /* `parts.handR` é onde fica o OSSO do pulso do boneco (2026-12-23); o ponto da
+       arma que tem de cair na palma é o centro do cabo, `gripR` do perfil. */
     const gripR = gun && gun.parts && gun.parts.handR
-      ? gun.parts.handR.getWorldPosition(new T.Vector3()) : null;
+      ? gun.group.localToWorld(new T.Vector3().fromArray(G.WeaponRig.inspect(G.gunIndex).anchors.gripR)) : null;
     const punho = G.XR.punho('right');
     let palma = null;
     if (punho) { punho.updateWorldMatrix(true, false); palma = punho.getWorldPosition(new T.Vector3()); }
@@ -202,7 +204,7 @@ function instalarSonda() {
         const pd = G.XR.punho('right'), pe = G.XR.punho('left');
         if (!gun || !gun.parts || !gun.parts.handR || !pd || !pe) break;
         pe.updateWorldMatrix(true, false);
-        const grip = gun.parts.handR.getWorldPosition(new T.Vector3());
+        const grip = gun.group.localToWorld(new T.Vector3().fromArray(G.WeaponRig.inspect(G.gunIndex).anchors.gripR));
         const eixo = new T.Vector3().fromArray(G.direcaoDoCano()).normalize();
         const dir = new T.Vector3().crossVectors(eixo, new T.Vector3(0, 1, 0)).normalize();
         const alvo = grip.clone().addScaledVector(eixo, dist).addScaledVector(dir, lado);

@@ -41,8 +41,17 @@
    contrário.
 
    COMO ESTE ARQUIVO MEDE:
-   - POSIÇÃO DE OSSO (`bone.getWorldPosition`) contra POSIÇÃO DO PUNHO
-     (`XR.punho(lado)`), em metros de mundo. Nunca `Box3` num SkinnedMesh.
+   - O CENTRO DA MÃO DESENHADA (média dos vértices skinados da mão e dos dedos)
+     contra o PUNHO (`XR.punho(lado)`), em metros de mundo. Nunca `Box3` num
+     SkinnedMesh.
+
+     TROCA DE GRANDEZA (2026-12-23), com o teto intocado. Até aqui se media o
+     OSSO `haR`/`haL` contra o gripSpace, e esse osso é o PULSO. A definição
+     citada acima põe o gripSpace no centro do PUNHO FECHADO: cobrar o pulso ali
+     empurrava a mão desenhada inteira 8 cm para a frente do controle — palma
+     solta do cabo, dedos no ar —, que é parte do "segurar a arma é ruim". A
+     distância do osso ao controle não some do teste: ela tem de ser a de um
+     pulso (ver `PULSO_MIN`/`PULSO_MAX`), e não zero.
    - No instante do `renderer.render`, DEPOIS de `XRArma.aplicar`.
    - Com o controle POSTO onde se quer, e conferido: cada caso afirma que o
      punho chegou ao alvo pedido, senão o resíduo pequeno seria o de dois
@@ -64,6 +73,9 @@ const MAO_NA_ARMA = 0.03;
 /* A mão de apoio é a mão do jogador: mesma régua, com folga para a suavização
    da arma e para o servo anti-olho (teto 0,015 m em js/fpbody.js). */
 const MAO_NO_CONTROLE = 0.05;
+/* E o pulso fica ATRÁS do punho fechado: 6 a 11 cm num adulto. Zero é a mão
+   inteira à frente do controle; mais que isso é a mão que não chegou. */
+const PULSO_MIN = 0.06, PULSO_MAX = 0.11;
 
 async function esperarCorpo() {
   const G = window.__game;
@@ -82,6 +94,27 @@ function instalarSonda() {
     const a = wp(p).sub(wp(q)), b = wp(r).sub(wp(q));
     if (a.lengthSq() < 1e-9 || b.lengthSq() < 1e-9) return null;
     return Math.acos(Math.min(1, Math.max(-1, a.normalize().dot(b.normalize())))) * 180 / Math.PI;
+  };
+  /* os vértices que pertencem à mão e aos dedos de cada lado (peso ≥ 0,5) */
+  const vertices = { l: [], r: [] };
+  const deQuem = new Map([[B.haR, 'r'], [B.haL, 'l'],
+    ...B.fingersR.map(b => [b, 'r']), ...B.fingersL.map(b => [b, 'l'])]);
+  raiz.traverse(o => {
+    if (!o.isSkinnedMesh) return;
+    const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+    for (let i = 0; i < si.count; i++) {
+      const w = { l: 0, r: 0 };
+      for (let k = 0; k < 4; k++) {
+        const lado = deQuem.get(o.skeleton.bones[si.getComponent(i, k)]);
+        if (lado) w[lado] += sw.getComponent(i, k);
+      }
+      for (const lado of ['l', 'r']) if (w[lado] >= 0.5) vertices[lado].push([o, i]);
+    }
+  });
+  const centroDaMao = lado => {
+    const c = new T.Vector3(), v = new T.Vector3();
+    for (const [o, i] of vertices[lado]) c.add(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld));
+    return c.divideScalar(vertices[lado].length);
   };
   function amostrar() {
     const g = G.arsenal[G.gunIndex];
@@ -102,8 +135,10 @@ function instalarSonda() {
           G.XR.mao('right').getWorldQuaternion(new T.Quaternion())).toArray() : null,
       maoDirNaArma: ancR ? maoR.distanceTo(ancR) : null,
       maoEsqNaArma: ancL ? maoL.distanceTo(ancL) : null,
-      maoDirNoControle: pR ? maoR.distanceTo(pR) : null,
-      maoEsqNoControle: pL ? maoL.distanceTo(pL) : null,
+      maoDirNoControle: pR ? centroDaMao('r').distanceTo(pR) : null,
+      maoEsqNoControle: pL ? centroDaMao('l').distanceTo(pL) : null,
+      pulsoDir: pR ? maoR.distanceTo(pR) : null,
+      pulsoEsq: pL ? maoL.distanceTo(pL) : null,
       /* separação entre as duas hipóteses: se for pequena, o caso não decide
          nada (mirar a âncora e mirar o controle dariam o mesmo número) */
       ancEsqAoControle: ancL && pL ? ancL.distanceTo(pL) : null,
@@ -276,8 +311,16 @@ describe('em VR a mão do boneco fica no CONTROLE do jogador',
         `a mão DIREITA do boneco ficou a ${m.maoDirNaArma.toFixed(4)} m da empunhadura ` +
         `da arma que é desenhada (cotovelo ${m.cotoveloR.toFixed(1)}°). Dentro do ` +
         'FpBody.update esse número dá 0,0000 m — e é ele que três laudos publicaram');
+      console.log(`    [centro da mão → controle] dir ${m.maoDirNoControle.toFixed(4)} m, ` +
+        `esq ${m.maoEsqNoControle.toFixed(4)} m · pulso dir ${m.pulsoDir.toFixed(4)} m, ` +
+        `esq ${m.pulsoEsq.toFixed(4)} m`);
       assert.ok(m.maoDirNoControle < MAO_NA_ARMA,
         `a mão DIREITA ficou a ${m.maoDirNoControle.toFixed(4)} m do punho do controle`);
+      for (const [lado, d] of [['direito', m.pulsoDir], ['esquerdo', m.pulsoEsq]]) {
+        assert.ok(d > PULSO_MIN && d < PULSO_MAX,
+          `o pulso ${lado} ficou a ${d.toFixed(4)} m do centro do punho: a mão desenhada ` +
+          'não está fechada em volta do controle');
+      }
     });
 
     it('a mão ESQUERDA fica no CONTROLE do jogador, com a mão de apoio à frente', async () => {

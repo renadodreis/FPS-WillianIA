@@ -8,6 +8,7 @@
    - reposiciona o muzzleAnchor pra boca real do cano. */
 import * as THREE from 'three';
 import { acabarArma } from './acabamento.js';
+import { noSeed } from './meshutils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export function createWeaponModels(deps) {
@@ -22,10 +23,19 @@ export function createWeaponModels(deps) {
   }
 
   /* calibração por arma: rotação de fábrica, comprimento alvo (m), offset fino,
-     posição da boca do cano e (opcional) nós do GLB pra religar nas âncoras */
+     posição da boca do cano e (opcional) nós do GLB pra religar nas âncoras.
+     `flip`/`yaw`: DMR, bazuca e plasma nascem no arquivo com a coronha para a
+     frente (e o plasma ainda torto 30°): o jogador apontava o cano para si.
+     `partes`: peças SOLTAS de uma malha única que viram mecanismo de verdade
+     (carregador, bomba, gatilho). O teste recebe a caixa da peça no espaço da
+     arma; os vértices são os mesmos, só o índice é repartido. */
   const DEFS = [
     { idx: 0, url: '/assets/models/Armas/low_poly_m4_rifle.glb',
-      len: 0.98, pos: [0, -0.012, 0.02], muzzle: [0, 0.033, -0.47],
+      len: 0.98, pos: [0, -0.012, 0.02], muzzle: [-0.004, 0.047, -0.47],
+      partes: {
+        mag: cx => cx.min.y < -0.14 && cx.max.z < 0.1,
+        gatilho: cx => cx.min.z > 0.125 && cx.max.z < 0.16 && cx.min.y > -0.05 && cx.max.y < 0.012,
+      },
       /* a malha é uma só, com 43 peças soltas; no arquivo o cano aponta para
          +Y e Z é a altura. A luneta é a outra malha. */
       acabamento: (cx, nome) => {
@@ -39,17 +49,22 @@ export function createWeaponModels(deps) {
         return 'aluminio';                                                             // caixa e trilho
       } },
     { idx: 1, url: '/assets/models/Armas/shotgun_Shotgun_lenta_forte.glb',
-      len: 1.06, pos: [0, 0.01, 0.04], muzzle: [0, 0.045, -0.5],
+      len: 1.06, pos: [0, 0.01, 0.04], muzzle: [0, 0.113, -0.49],
+      partes: {
+        pump: cx => cx.min.z > -0.3 && cx.max.z < -0.06 && cx.max.y < 0.06,
+        gatilho: cx => cx.min.z > 0.15 && cx.max.z < 0.2 && cx.min.y > -0.005 && cx.max.y < 0.05,
+      },
       strip: /^(Light|Camera)$/ },
     // ("Magazine_2" deste GLB é na verdade a mira frontal — fica onde está;
     //  o pente visível da recarga é complemento do weaponrig na âncora mag)
     { idx: 2, url: '/assets/models/Armas/low-poly_Sniper_lenta_forte.glb',
-      len: 1.28, pos: [0, -0.005, 0.06], muzzle: [0, 0.03, -0.6] },
+      len: 1.28, flip: true, pos: [0, -0.005, -0.10], muzzle: [0, 0.044, -0.74],
+      luneta: { x: 0, y: 0.106, r: 0.026, z: [-0.27, 0.24] } },
     { idx: 3, url: '/assets/models/Armas/bazooka.optimized.glb',
-      len: 1.3, pos: [0, 0.02, 0.05], muzzle: [-0.058, 0.06, -0.6],
+      len: 1.3, flip: true, pos: [0, 0.02, 0.30], muzzle: [0.0575, 0.04, -0.35],
       sightGlass: /glass/i }, // vidro do scope lateral: a mira olha ATRAVÉS dele
     { idx: 4, url: '/assets/models/Armas/low-poly_Arma_do_Alien.glb',
-      len: 0.92, pos: [0, -0.01, 0.02], muzzle: [0, 0.01, -0.44],
+      len: 0.62, flip: true, yaw: -0.525, pos: [0, 0, 0], muzzle: [0, 0.041, -0.31],
       glow: 0x2ee6c8 },
     // armas NOVAS (índices 6/7 do arsenal): sniper leve com animações embutidas
     // e escopeta de rajada — os modelos "rápida fraca" da pasta de assets.
@@ -57,10 +72,11 @@ export function createWeaponModels(deps) {
     // reparentar quebraria o PropertyBinding do mixer (raiz = root do GLB) e a
     // pose dos tracks — clipOwned marca as âncoras procedurais como cedidas.
     { idx: 6, url: '/assets/models/Armas/low-poly_sniper_Rápida_Fraca.glb',
-      len: 1.16, pos: [0, -0.005, 0.04], muzzle: [0, 0.028, -0.55],
+      len: 1.16, pos: [0, -0.005, -0.17], muzzle: [-0.0165, 0.025, -0.75],
+      luneta: { x: -0.0165, y: 0.072, r: 0.021, z: [-0.12, 0.18] },
       clipOwned: ['mag', 'bolt'], anims: true },
     { idx: 7, url: '/assets/models/Armas/low-poly_Shotgun_rápida_fraca.glb',
-      len: 0.96, pos: [0, 0.005, 0.03], muzzle: [0, 0.03, -0.45],
+      len: 0.96, pos: [0, 0.005, 0.13], muzzle: [0, 0.046, -0.35],
       strip: /^Lamp/, bind: { pump: /^Cube010$/ } }, // guarda-mão REAL vira a bomba
   ];
 
@@ -165,6 +181,119 @@ export function createWeaponModels(deps) {
     return scaled;
   }
 
+  /* A LUNETA DO MODELO É MACIÇA: lentes pintadas, anéis e degraus por dentro do
+     tubo. No monitor o overlay 2D cobre isso; no headset quem punha o olho na
+     ocular via um disco preto (DMR) ou vermelho (AGULHA) e nada do alvo. Cada
+     malha ganha um segundo ÍNDICE, sem as faces que atravessam o caminho da
+     luz: `abrirLuneta` troca um pelo outro — mesmos vértices, mesmo material,
+     mesma draw call. As paredes do tubo somem sozinhas (só a frente desenha). */
+  function prepararLuneta(gun, root, { x, y, r, z }) {
+    gun.luneta = [];
+    const chapa = new THREE.Triangle(), ZERO = new THREE.Vector3();
+    root.updateWorldMatrix(true, true);
+    const m = new THREE.Matrix4(), inv = new THREE.Matrix4().copy(gun.group.matrixWorld).invert();
+    const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], n = new THREE.Vector3(), e = new THREE.Vector3();
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry, pos = g.attributes.position, idx = g.index, fica = [];
+      const total = idx ? idx.count : pos.count;
+      m.multiplyMatrices(inv, o.matrixWorld);
+      for (let i = 0; i < total; i += 3) {
+        const v = [0, 1, 2].map(k => (idx ? idx.getX(i + k) : i + k));
+        v.forEach((q, k) => p[k].fromBufferAttribute(pos, q).applyMatrix4(m));
+        n.copy(p[1]).sub(p[0]).cross(e.copy(p[2]).sub(p[0])).normalize();
+        let tapa = Math.abs(n.z) > 0.12 && p.every(q => q.z > z[0] && q.z < z[1]
+          && Math.hypot(q.x - x, q.y - y) < r * 1.8);
+        if (tapa) {                                   // e a face chega perto do eixo?
+          for (const q of p) q.set(q.x - x, q.y - y, 0);
+          tapa = chapa.set(...p).closestPointToPoint(ZERO, e).length() < r * 0.85;
+        }
+        if (!tapa) fica.push(...v);
+      }
+      o.material.side = THREE.FrontSide;
+      if (fica.length === total) return;
+      const aberta = new THREE.BufferGeometry();
+      for (const k of Object.keys(g.attributes)) aberta.setAttribute(k, g.attributes[k]);
+      aberta.setIndex(fica);
+      gun.luneta.push({ malha: o, cheia: g, aberta });
+    });
+  }
+  function abrirLuneta(gun, abre) {
+    if (!gun || !gun.luneta || gun.lunetaAberta === abre) return;
+    gun.lunetaAberta = abre;
+    for (const l of gun.luneta) l.malha.geometry = abre ? l.aberta : l.cheia;
+  }
+
+  /* reparte uma malha única em peças: cada ilha (faces ligadas por posição) cuja
+     caixa passa no teste vai para a peça; o resto fica. Os atributos são
+     COMPARTILHADOS — a placa recebe um índice a mais, não vértices a mais. */
+  function repartir(gun, root, partes) {
+    gun.pecas = {};
+    root.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(gun.group.matrixWorld).invert();
+    const malhas = [];
+    root.traverse(o => { if (o.isMesh) malhas.push(o); });
+    const v = new THREE.Vector3(), m = new THREE.Matrix4();
+    for (const o of malhas) {
+      const pos = o.geometry.attributes.position, idx = o.geometry.index;
+      const n = idx ? idx.count : pos.count, vert = i => (idx ? idx.getX(i) : i);
+      m.multiplyMatrices(inv, o.matrixWorld);
+      const ids = new Map(), pai = [], id = new Int32Array(pos.count);
+      const raiz = x => { while (pai[x] !== x) x = pai[x] = pai[pai[x]]; return x; };
+      const P = [];
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m);
+        const k = `${Math.round(v.x * 2e4)},${Math.round(v.y * 2e4)},${Math.round(v.z * 2e4)}`;
+        if (!ids.has(k)) { ids.set(k, pai.length); pai.push(pai.length); P.push(v.clone()); }
+        id[i] = ids.get(k);
+      }
+      for (let i = 0; i < n; i += 3) {
+        const a = raiz(id[vert(i)]);
+        pai[raiz(id[vert(i + 1)])] = a; pai[raiz(id[vert(i + 2)])] = a;
+      }
+      const caixas = new Map();
+      P.forEach((p, i) => {
+        const r = raiz(i);
+        if (!caixas.has(r)) caixas.set(r, new THREE.Box3());
+        caixas.get(r).expandByPoint(p);
+      });
+      const dono = new Map(), listas = { resto: [] }, alcance = {};
+      for (const [r, cx] of caixas) {
+        const nome = Object.keys(partes).find(k => partes[k](cx)) || 'resto';
+        dono.set(r, nome);
+        (alcance[nome] = alcance[nome] || new THREE.Box3()).union(cx);
+      }
+      for (let i = 0; i < n; i += 3) {
+        const nome = dono.get(raiz(id[vert(i)]));
+        (listas[nome] = listas[nome] || []).push(vert(i), vert(i + 1), vert(i + 2));
+      }
+      if (Object.keys(listas).length === 1) continue;
+      const so = lista => {
+        const g = new THREE.BufferGeometry();
+        for (const k of Object.keys(o.geometry.attributes)) g.setAttribute(k, o.geometry.attributes[k]);
+        g.setIndex(lista);
+        return g;
+      };
+      for (const nome of Object.keys(listas)) {
+        if (nome === 'resto') continue;
+        const peca = o.clone(false);
+        peca.geometry = so(listas[nome]);
+        o.parent.add(peca);
+        // o gatilho gira em torno do topo; carregador e bomba já têm nó no rig
+        let no = gun.parts[nome];
+        if (!no) {
+          no = new THREE.Group();
+          alcance[nome].getCenter(no.position).setY(alcance[nome].max.y);
+          gun.group.add(no);
+        }
+        no.updateWorldMatrix(true, false);
+        no.attach(peca);
+        gun.pecas[nome] = no;
+      }
+      o.geometry = so(listas.resto);
+    }
+  }
+
   function findNode(root, re) {
     let hit = null;
     root.traverse(o => { if (!hit && re.test(o.name)) hit = o; });
@@ -187,6 +316,10 @@ export function createWeaponModels(deps) {
       gun.group.add(root);
       gun.modelRoot = root;
       gun.modelStatus = 'ready';
+      gun.abrirLuneta = abre => abrirLuneta(gun, abre);
+
+      if (def.luneta) noSeed(() => prepararLuneta(gun, root, def.luneta));
+      if (def.partes) noSeed(() => repartir(gun, root, def.partes));
 
       // religa nós reais do GLB nas âncoras animadas (pente sai de verdade) —
       // SÓ em modelos sem clips; nós de clip ficam sob a raiz do mixer
