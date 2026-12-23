@@ -20,7 +20,7 @@ describe('Nave — cabine caminhável (browser)', { skip: !CHROME && 'sem Chrome
     h = await bootGame({ port: 3167, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '120', FLY_TIME: '300' } });
     // peer real (socket) entra ANTES do início: vira remoto dentro da nave
     const { io } = require('socket.io-client');
-    peer = io('http://localhost:3167', { transports: ['websocket'] });
+    peer = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(r => peer.once('init', d => { peer.__id = d.id; r(); }));
     peer.emit('hello', { nick: 'PeerNave' });
     const gotPlan = new Promise(r => peer.once('matchStart', d => r(d.plan)));
