@@ -129,6 +129,7 @@
    monta (`opcoes()`). Sem `menu`, `abrir('menu')` cai em `pausa` e este
    arquivo se comporta byte por byte como antes.
    ================================================================ */
+import { ROTULOS_VISTA } from './xrveiculo.js';
 import { CHAVE, MODOS } from './xrturn.js';
 import { createXrSocial, COR, FONTE, cartao, moldura } from './xrsocial.js';
 import { createXrMenu } from './xrmenu.js';
@@ -271,6 +272,7 @@ const RAIO_I = (() => {
 })();
 
 export function createXrUi({
+  veiculo = null,                 // vista no carro e no helicóptero (js/xr/xrveiculo.js)
   THREE, scene, camera, giro = null, acoes = {},
   /* Política de velocidade de locomoção (js/xr/xrlocomotion.js). Sem ela a
      linha simplesmente não aparece — o painel é o de antes. */
@@ -317,7 +319,7 @@ export function createXrUi({
   extra.pulso = extra.pulso === 'sempre' ? 'sempre' : 'olhar';
   extra.forcaVinheta = passoDe(extra.forcaVinheta, 20, 100, 100);
   if (!NITIDEZ.some(n => n.v === extra.nitidez)) extra.nitidez = NITIDEZ[1].v;
-  /* A SUBTELA "SOM E IMAGEM". Na lista principal ela não cabe: com mais de 11
+  /* A SUBTELA "MAIS AJUSTES". Na lista principal ela não cabe: com mais de 11
      linhas cada uma fica abaixo de 2° e o raio da mão erra. */
   let subtela = false;
 
@@ -383,6 +385,7 @@ export function createXrUi({
     l.push({ id: 'pulso', tipo: 'escolha', txt: 'PAINEL DO PULSO', val: extra.pulso === 'sempre' ? 'SEMPRE' : 'AO OLHAR' });
     // sem vinheta não há força a ajustar: seria botão morto
     if (extra.vinheta) l.push({ id: 'forcaVinheta', tipo: 'valor', txt: 'FORÇA DA VINHETA', val: extra.forcaVinheta + '%' });
+    if (veiculo) l.push({ id: 'vistaVeiculo', tipo: 'escolha', txt: 'VISTA NO VEÍCULO', val: ROTULOS_VISTA[veiculo.modo] });
     l.push({ id: 'nitidez', tipo: 'escolha', txt: 'NITIDEZ', val: NITIDEZ.find(n => n.v === extra.nitidez).txt });
     l.push({ id: 'notaNitidez', tipo: 'nota', txt: 'Nitidez nova: ao entrar em VR de novo' });
     l.push({ id: 'voltarAjustes', tipo: 'botao', grupo: true, txt: 'VOLTAR' });
@@ -416,7 +419,7 @@ export function createXrUi({
       l.push({ id: 'andarPerfil', tipo: 'escolha', txt: 'VELOCIDADE', val: rot });
     }
     l.push({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
-    l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'SOM E IMAGEM' });
+    l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'MAIS AJUSTES' });
     if (acoes.dicas) l.push({ id: 'dicas', tipo: 'botao', txt: acoes.dicas.falta() ? 'PULAR AS DICAS' : 'REVER AS DICAS' });
     /* RECENTRAR É A VIZINHA DE "SAIR", de propósito: em queda livre o painel
        ainda anda entre mirar e apertar, e o toque cai na linha ao lado.
@@ -809,6 +812,7 @@ export function createXrUi({
       gravarExtra(armazem, { forcaVinheta: extra.forcaVinheta });
       return true;
     }
+    if (l.id === 'vistaVeiculo') { veiculo.proximo(); return true; }
     if (l.id === 'andarPerfil') { if (andar && andar.proximo) andar.proximo(); return true; }
     if (l.id === 'retomar') { fechar(); return true; }
     if (l.id === 'sair') { fechar(); return chamar('sair'); }

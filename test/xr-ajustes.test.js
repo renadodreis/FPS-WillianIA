@@ -101,7 +101,7 @@ describe('configurações do app no painel de VR', { skip: !CHROME && 'Chrome n�
     assert.equal(ids[ids.indexOf('sair') - 1], 'recentrar', `ordem do painel: ${ids.join(', ')}`);
   });
 
-  it('SOM E IMAGEM abre uma subtela legível, e VOLTAR devolve a lista', async t => {
+  it('MAIS AJUSTES abre uma subtela legível, e VOLTAR devolve a lista', async t => {
     const r = await h.play(async () => {
       const T = window.__T;
       await T.menu();
