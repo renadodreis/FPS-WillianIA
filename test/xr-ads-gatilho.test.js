@@ -89,6 +89,15 @@ async function instalarSonda() {
     return { ocular: a, eixo: b.sub(a).normalize() };
   }
 
+  /* O OLHO DIREITO, da câmera dele na sessão (2026-12-23). Era o centro da
+     cabeça, de onde ninguém vê: com a mira ali o teste dava 0,000 e cada olho
+     do jogador estava 3,2 cm fora dela. */
+  function olhoDireito() {
+    const cs = MP.renderer.xr.getCamera().cameras;
+    const x = new T.Vector3().setFromMatrixColumn(MP.camera.matrixWorld, 0);
+    return cs.map(c => new T.Vector3().setFromMatrixPosition(c.matrixWorld)).sort((a, b) => b.dot(x) - a.dot(x))[0];
+  }
+
   const rOrig = MP.renderer.render.bind(MP.renderer);
   MP.renderer.render = (cena, cam) => {
     const v = rOrig(cena, cam);
@@ -111,7 +120,7 @@ async function instalarSonda() {
     let recuoReal = null, desvioReal = null;
     const ref = gun ? eixoDoModelo(gun) : null;
     if (ref) {
-      const olho = new T.Vector3().setFromMatrixPosition(MP.camera.matrixWorld);
+      const olho = olhoDireito();
       const d = olho.clone().sub(ref.ocular);
       const proj = d.dot(ref.eixo);
       recuoReal = -proj;

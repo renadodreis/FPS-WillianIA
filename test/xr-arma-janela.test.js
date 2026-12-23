@@ -77,6 +77,15 @@ function instalarSonda() {
     return { ocular: a, eixo: b.sub(a).normalize() };
   }
 
+  /* O OLHO DIREITO, da câmera dele na sessão (2026-12-23). Era o centro da
+     cabeça, de onde ninguém vê: com a mira ali o teste dava 0,000 e cada olho
+     do jogador estava 3,2 cm fora dela. */
+  function olhoDireito() {
+    const cs = MP.renderer.xr.getCamera().cameras;
+    const x = new T.Vector3().setFromMatrixColumn(MP.camera.matrixWorld, 0);
+    return cs.map(c => new T.Vector3().setFromMatrixPosition(c.matrixWorld)).sort((a, b) => b.dot(x) - a.dot(x))[0];
+  }
+
   const rOrig = MP.renderer.render.bind(MP.renderer);
   MP.renderer.render = (cena, cam) => {
     const antesCalls = MP.renderer.info.render.calls;
@@ -85,7 +94,7 @@ function instalarSonda() {
     const e = G.XRArma.estado();
     const g = G.XRArma.guia();
     const gun = G.arsenal[G.gunIndex];
-    const olho = new T.Vector3().setFromMatrixPosition(MP.camera.matrixWorld);
+    const olho = olhoDireito();
     const ref = gun ? eixoDoModelo(gun) : null;
 
     /* O ÂNGULO DO COLIMADOR: entre olho→ponto e o eixo óptico DO MODELO. */
@@ -158,7 +167,7 @@ function instalarSonda() {
       const alvo = new T.Vector3();
       for (let i = 0; i < passos; i++) {
         const e = G.XRArma.estado();
-        const olho = new T.Vector3().setFromMatrixPosition(MP.camera.matrixWorld);
+        const olho = olhoDireito();
         const oc = new T.Vector3().fromArray(e.ocular);
         const eixo = new T.Vector3().fromArray(e.eixo).normalize();
         /* o "direita" do eixo, para deslocar lateralmente de forma controlada */
