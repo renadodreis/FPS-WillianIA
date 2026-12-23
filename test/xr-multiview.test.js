@@ -52,7 +52,7 @@ describe('Multiview: sem a extensão, ou sem a chave', () => {
 describe('Multiview: a cena real, nos dois olhos', () => {
   let h;
   before(async () => {
-    h = await bootEmVR(bootGame, { port: 27812, query: '?multiview=1', initScripts: [CAMADAS] });
+    h = await bootEmVR(bootGame, { port: 27812, query: '?multiview=1', initScripts: [CAMADAS], extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '45' } });
     if (!await h.play(() => window.__MP.renderer.xr.doisOlhos)) throw new Error('o Chrome daqui não tem OVR_multiview2');
   }, { timeout: 180000 });
   after(async () => { if (h) await h.close(); });
@@ -87,4 +87,33 @@ describe('Multiview: a cena real, nos dois olhos', () => {
     });
     assert.deepStrictEqual(r, { fora: { olhos: false, erro: 0 }, dentro: { olhos: true, erro: 0, iguais: true } });
   });
+
+  /* A VINHETA tira a direção de `modelViewMatrix`, que no comando único é a do olho
+     esquerdo para os dois: correndo, apanhando e na nave o escuro e o vermelho saíam
+     tortos SÓ no olho direito. O cenário só vale com o efeito aceso. */
+  const EFEITOS = {
+    'correndo (túnel)': async () => { window.__A.stick('left', 0, -1); await window.__A.espera(1200); return window.__game.XR.conforto.tunel; },
+    'levando dano (vermelho)': async () => {
+      const P = window.__MP.player; window.__A.solta(); await window.__A.espera(1500);
+      P.invulnUntil = 0; window.__MP.playerDamage(30, { x: P.pos.x + 10, y: P.pos.y + 1, z: P.pos.z }, { type: 'enemy' });
+      await window.__A.espera(60); P.invulnUntil = Infinity; return window.__game.XR.conforto.golpeAtual;
+    },
+    'na nave (transporte)': async () => {
+      const s = window.__MP.socket, B = window.__BR_debug; window.__A.solta();
+      await new Promise(r => s.emit('claimHost', { code: 'QUEDALIVRE' }, r)); s.emit('requestStart');
+      for (let i = 0; i < 100 && B.S.phase !== 'SHIP'; i++) await window.__A.espera(100);
+      await window.__A.espera(2500); return B.S.phase === 'SHIP' ? window.__game.XR.conforto.tunel : -1;
+    },
+  };
+  for (const [nome, preparar] of Object.entries(EFEITOS)) {
+    test(`${nome}: o escuro cai no mesmo lugar nos dois olhos`, { timeout: 60000 }, async t => {
+      const aceso = await h.play(preparar);
+      const r = await h.play(() => window.__camadas.comparar());
+      await h.play(() => window.__A.solta());
+      t.diagnostic(JSON.stringify({ aceso, ...r }));
+      assert.ok(aceso > 0.3, `cenário: o efeito não estava aceso (${aceso})`);
+      assert.strictEqual(r.comandos * 2, r.comandosTres);
+      for (const [i, o] of r.olhos.entries()) assert.ok(o.fora <= 0.1 && o.media <= 0.1, `olho ${i}: ${o.fora.toFixed(2)} % dos pixels, média ${o.media.toFixed(2)}`);
+    });
+  }
 });

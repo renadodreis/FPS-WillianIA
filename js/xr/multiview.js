@@ -20,7 +20,11 @@
 
    É a mesma posição na tela, por álgebra. O que depende de ONDE está o olho é a
    direção da vista (brilho): `cameraPosition` vira par, e
-   `normalize( vViewPosition )` recebe o desvio do olho.
+   `normalize( vViewPosition )` recebe o desvio do olho. Shader NOSSO que tira
+   direção de `modelViewMatrix` tem de descontar o desvio por conta própria, sob
+   `#ifdef DOIS_OLHOS` (a vinheta, js/xr/xrcomfort.js): `modelViewMatrix` é a do
+   olho esquerdo nos dois. Os olhos são tomados como PARALELOS, que é o caso do
+   Quest: com olhos convergentes faltaria também a rotação.
 
    ENVIO DE TEXTURA NO MEIO DO DESENHO É PROIBIDO: no framebuffer multiamostrado
    implícito ele encerra o passe e joga fora a profundidade
@@ -37,7 +41,7 @@ const GLSL_DOS_OLHOS = `
 /* [multiview] o texto final do shader, com projeção e posição do olho em par */
 function paraOsDoisOlhos( glsl, vertice ) {
 
-	glsl = glsl.replace( '#version 300 es\\n', '#version 300 es\\n#extension GL_OVR_multiview2 : require\\n' );
+	glsl = glsl.replace( '#version 300 es\\n', '#version 300 es\\n#extension GL_OVR_multiview2 : require\\n#define DOIS_OLHOS\\n' );
 
 	if ( vertice ) glsl = glsl.replace( '#define attribute in\\n', 'layout(num_views = 2) in;\\n#define attribute in\\n' );
 
