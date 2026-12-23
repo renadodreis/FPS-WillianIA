@@ -36,9 +36,9 @@ if (process.argv.includes('--gpu=amd')) {
 const { bootGame } = require('../test/helpers/harness.js');
 const { bootEmVR } = require('../test/helpers/iwer.js');
 
-const cfg = { port: 3277, pose: '', n: 16, out: '', var: '', pares: 3, censo: 0, foto: '' };
+const cfg = { port: 3277, pose: '', n: 16, out: '', var: '', pares: 3, censo: 0 };
 for (const a of process.argv.slice(2)) {
-  const m = /^--(port|pose|n|out|var|pares|censo|foto)=(.*)$/.exec(a);
+  const m = /^--(port|pose|n|out|var|pares|censo)=(.*)$/.exec(a);
   if (m) cfg[m[1]] = typeof cfg[m[1]] === 'number' ? +m[2] : m[2];
 }
 const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/baseline.md)
@@ -51,6 +51,7 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
       const G = window.__game, MP = window.__MP, R = MP.renderer, S = MP.scene;
       const gl = R.getContext();
       const { ORIGINAIS } = await import('/js/luzpontual.js');
+      const { daFrentePraTras } = await import('/js/xr/xrquality.js');
       const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       if (!ext) return { erro: 'sem EXT_disjoint_timer_query_webgl2' };
       const espera = ms => new Promise(f => setTimeout(f, ms));
@@ -107,7 +108,7 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
         semSombra: () => { const e = R.shadowMap.enabled; R.shadowMap.enabled = false; const c = sois.map(l => l.castShadow); sois.forEach(l => { l.castShadow = false; });
           return () => { R.shadowMap.enabled = e; sois.forEach((l, i) => { l.castShadow = c[i]; }); }; },
         semGrama: esconder(o => o.isInstancedMesh && o.geometry && o.geometry.attributes.aTrack),
-        semCeu: esconder(o => o.material && o.material.isShaderMaterial && o.geometry && o.geometry.type === 'BoxGeometry'),
+        semCeu: esconder(o => o.isSky),
         // de que o quadro é feito: PIXEL (cai com o tamanho) ou VÉRTICE (não cai)
         quartoDosPixels: () => { R.domElement.width = LARG / 2; R.domElement.height = ALT / 2;
           return () => { R.domElement.width = LARG; R.domElement.height = ALT; }; },
@@ -140,6 +141,10 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
           m.needsUpdate = true;
           return () => { m.fragmentShader = novo; m.needsUpdate = true; };
         },
+        // a ordem de antes: o three agrupa por material e o chão sai entre os primeiros
+        padraoDoThree: () => { const o = G.terrainMesh.renderOrder; G.terrainMesh.renderOrder = 0; R.setOpaqueSort(null);
+          return () => { G.terrainMesh.renderOrder = o; R.setOpaqueSort(daFrentePraTras); }; },
+        semSolo: esconder(o => o === G.terrainMesh),
         semAmbiente: () => { const e = S.environment; S.environment = null; return () => { S.environment = e; }; },
         nada: () => () => {},   // CONTROLE: a variante que não muda nada tem de dar 0 %
         semNada: esconder(o => o.isMesh || o.isPoints || o.isSprite || o.isLine),
