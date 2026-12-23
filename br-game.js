@@ -2838,7 +2838,7 @@
       LOBBY.overlay(`<div class="brTitle">⏳ PARTIDA ACABANDO</div>
         <div style="text-align:center;margin-top:12px;opacity:.8">a próxima começa em instantes...</div>`);
     } else {
-      LOBBY.show();
+      LOBBY.abertura();
     }
   }
 

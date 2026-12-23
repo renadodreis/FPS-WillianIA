@@ -5346,6 +5346,7 @@ function entrarEmSolo() {
        morte (#deathBtns nasce hidden) e faria o restartMatch recusar: o
        jogador morreria sem saída. Quem religa é a volta pra sala. */
     window.__MP_active = false;
+    document.documentElement.classList.remove('brsala');   // missão e pontos são do solo
     try { __mpSocket.disconnect(); } catch (e) {}
   }
   paintMenu();
@@ -5390,6 +5391,7 @@ function voltarParaSala() {
 }
 function chegouNaSala() {
   MenuGate.voltando = false;
+  document.documentElement.classList.toggle('brsala', !!window.__MP_lobby);
   clearTimeout(__voltaTimer);
   /* O lobby só existe depois que br-game.js carrega e boota. Quando o jogador
      escolhe solo ANTES disso, o multiplayer-client.js segue esperando (o poll
@@ -5403,6 +5405,7 @@ function chegouNaSala() {
 $('btnNew').addEventListener('click', e => {
   e.stopPropagation();
   if (state.started) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
+  if (window.__MP_lobby) window.__MP_lobby.lembrar(false);
   entrarEmSolo();
   MENU.close();
   startGame(e.isTrusted);
@@ -5417,7 +5420,7 @@ $('btnMulti').addEventListener('click', e => {
   if (window.__MP_lobby) window.__MP_lobby.show();
   else MENU.open('mp');
 });
-$('btnMpBack').addEventListener('click', e => { e.stopPropagation(); MENU.close(); });
+$('btnMpBack').addEventListener('click', e => { e.stopPropagation(); if (window.__MP_lobby) window.__MP_lobby.lembrar(false); MENU.close(); });
 $('btnSettings').addEventListener('click', e => { e.stopPropagation(); MENU.open('settings'); });
 $('btnBack').addEventListener('click', e => { e.stopPropagation(); MENU.voltar(); });
 $('settings').addEventListener('click', e => e.stopPropagation());

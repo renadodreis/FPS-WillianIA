@@ -167,6 +167,12 @@ async function bootGame({
      testes de diagnóstico de rede. Padrão: stdio ignorado, como sempre foi. */
   captureServerLog = false,
 }) {
+  /* QA_PORTAS=12000 desloca as portas fixas deste processo: dá para rodar um
+     arquivo enquanto a suíte completa roda os mesmos. Vale para quem lê a porta
+     em `h.port`; arquivo que abre socket na constante dele falha ALTO. */
+  const desloca = +process.env.QA_PORTAS || 0;
+  port += desloca;
+  if (serverPort) serverPort += desloca;
   const puppeteer = require('puppeteer-core');
   const rankFile = extraEnv.RANK_FILE || path.join(os.tmpdir(),
     `fps-harness-rank-${process.pid}-${serverPort || port}-${Date.now()}.json`);

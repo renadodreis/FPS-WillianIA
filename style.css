@@ -440,6 +440,28 @@
   .mbtn.sec:hover, .mbtn.sec:focus-visible { opacity: 1; }
   .mbtn.disabled { pointer-events: none; opacity: .45; cursor: default; letter-spacing: .12em; }
 
+  /* o que é cada modo, dito embaixo do botão: some quando um painel abre */
+  .soHeadset, html:not(:has(#btnVR.principal)) #descVR { display: none; }
+  html.headset span.soHeadset { display: inline; }
+  html.headset #btnVR.principal ~ #descVR { display: block; margin-bottom: 10px; }
+  .mopt { display: flex; flex-direction: column; gap: 5px; max-width: 100%; }
+  .mdesc { margin: 0; max-width: clamp(250px, 33vw, 430px); font-size: clamp(12.5px, .95vw, 15px); line-height: 1.4;
+    color: #dbe6f5; text-shadow: 0 1px 4px rgba(0,0,0,.9); }
+  #salaAgora { color: #ffd76a; }
+  #overlay.paused .mdesc, #overlay:has(#mpPanel:not([hidden])) .mdesc, #overlay:has(#settings.open) .mdesc { display: none !important; }
+  /* no headset a porta é o VR: ele fica cheio e o SOLO na tela plana, contornado */
+  #btnVR.principal { min-width: clamp(250px, 33vw, 430px); padding: clamp(15px, 2.3vh, 25px) clamp(24px, 3vw, 46px);
+    font-size: clamp(16px, 1.4vw, 26px); letter-spacing: .3em; color: #180d02; text-shadow: 0 1px 0 rgba(255,236,190,0.45);
+    background: linear-gradient(100deg, #ffd97e 0%, #ffab4a 52%, #ff8c22 100%); border-color: rgba(255,236,190,0.85);
+    border-radius: 12px; box-shadow: 0 0 34px rgba(255,150,50,0.30), 0 10px 26px rgba(0,0,0,0.42); }
+  #btnVR.principal ~ .mopt #btnNew:not(.disabled) { color: #ffe9c4; text-shadow: 0 1px 3px #000; box-shadow: none;
+    font-size: clamp(11px, .92vw, 16px); letter-spacing: .3em; padding: clamp(9px, 1.4vh, 15px) clamp(18px, 2.4vw, 32px);
+    border-color: rgba(255,200,120,0.55); background: linear-gradient(100deg, rgba(255,154,61,0.20), rgba(255,215,106,0.06)); }
+  html.headset #ctlBox { display: none; }
+  html.headset #loadingMsg { font-size: 0; margin-top: 0; }
+  html.headset #menuNotice { font-size: 13px; letter-spacing: .04em; }
+  html.brsala #mission, html.brsala #score { display: none; }
+
   /* ===== MULTIJOGADOR é a SEGUNDA PORTA, não um item de lista =====
      O jogo tem dois modos, e o menu tinha um botão gigante (SOLO) e um
      item de lista do tamanho de CONTROLES. Agora os dois têm a MESMA
@@ -587,13 +609,29 @@
     background: linear-gradient(180deg, rgba(13,21,33,0.92), rgba(7,12,20,0.88));
     border: 1px solid rgba(255,205,120,0.18); border-radius: 14px;
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 14px 34px rgba(0,0,0,0.34); }
-  #mpPanel .brTitle { font-size: clamp(17px, 1.6vw, 24px); font-weight: 800; letter-spacing: .3em;
+  #mpPanel .brTitle { font-size: clamp(17px, 1.6vw, 24px); font-weight: 800; letter-spacing: .12em;
     color: #ffd76a; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
-  #mpPanel .brSub { font-size: clamp(9px, .72vw, 11.5px); letter-spacing: .28em;
-    opacity: .6; margin: 5px 0 14px; }
-  #mpPanel .brH { font-size: 9.5px; font-weight: 700; letter-spacing: .34em; text-transform: uppercase;
-    color: #ffb257; opacity: 1; padding-bottom: 5px; margin: 14px 0 8px;
-    border-bottom: 1px solid rgba(255,180,90,0.18); }
+  #mpPanel .brSub { font-size: clamp(12.5px, .95vw, 14.5px); letter-spacing: 0; line-height: 1.45;
+    max-width: 62ch; opacity: .85; margin: 6px auto 14px; }
+  #mpPanel .brAgora { display: flex; align-items: center; gap: 16px; padding: 12px 14px; border-radius: 10px;
+    background: rgba(255,171,74,0.10); border: 1px solid rgba(255,200,120,0.30); text-align: left; }
+  #mpPanel #brEstado { flex: 1 1 0; min-width: 0; font-size: clamp(13px, 1vw, 15.5px); line-height: 1.4; color: #fff1d6; }
+  #mpPanel .brAgora .brBtn { width: auto; flex: none; margin: 0; padding: 13px 20px; letter-spacing: .12em; font-size: 14px; }
+  /* sem ser anfitrião não há o que apertar: um botão apagado do tamanho da tela
+     lia como defeito, e a frase ao lado já diz o que falta */
+  #mpPanel .brAgora .brBtn:disabled { display: none; }
+  #mpPanel .brPresets { display: flex; flex-wrap: wrap; gap: 6px; }
+  #mpPanel .brPreset, #mpPanel #brRandom { font: inherit; font-size: 12.5px; padding: 6px 11px; border-radius: 7px; cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); color: #e8f1f8; }
+  #mpPanel .brPreset:hover, #mpPanel #brRandom:hover { border-color: #ffd76a; }
+  #mpPanel #brPreview { width: 110px; height: 150px; flex: none; border-radius: 9px;
+    background: linear-gradient(160deg, #1b2536, #0c1017); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08); }
+  #mpPanel .brDobra { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 4px; text-align: left; }
+  #mpPanel .brDobra > summary { cursor: pointer; padding: 8px 2px; font-size: 13.5px; color: #ffd9a0; }
+  #mpPanel .brDobra > summary:hover, #mpPanel .brDobra > summary:focus-visible { color: #fff6de; }
+  #mpPanel .brDobra > summary:focus-visible { outline: 2px solid #ffd76a; outline-offset: 2px; }
+  #mpPanel .brH { display: block; font-size: 12px; font-weight: 700; letter-spacing: .08em;
+    color: #ffb257; opacity: 1; margin: 14px 0 7px; text-align: left; }
   #mpPanel .brInput { background: #1a2434; color: #fff;
     border: 1px solid rgba(255,255,255,0.3); border-radius: 6px; transition: border-color .15s ease; }
   #mpPanel .brInput:hover, #mpPanel .brInput:focus-visible { border-color: #ffd76a; outline: none; }
@@ -609,9 +647,8 @@
   #mpPanel .brBtn:focus-visible { outline: 2px solid #ffd76a; outline-offset: 3px; }
   #mpPanel .brBtn:disabled { color: rgba(226,238,255,0.55); text-shadow: none;
     background: rgba(20,28,40,0.5); border-color: rgba(255,255,255,0.16); box-shadow: none; }
-  /* GRÁFICOS & ÁUDIO é secundário e já traz a cor no `style=` (inline vence
-     tudo daqui): só a moldura precisa parar de prometer ação principal. */
-  #mpPanel #brCfgBtn { border-color: rgba(255,255,255,0.22); box-shadow: none;
+  /* GRÁFICOS & ÁUDIO é secundário: não promete ação principal */
+  #mpPanel #brCfgBtn { background: rgba(255,255,255,0.08); font-size: 12.5px; letter-spacing: .08em; padding: 10px; border-color: rgba(255,255,255,0.22); box-shadow: none;
     color: #e8f1f8; text-shadow: none; }
   #mpPanel .brCount { color: #ffd76a; }
   #mpPanel .brKeys b { background: rgba(255,255,255,.09); border-color: rgba(178,205,242,0.26);
@@ -1367,8 +1404,13 @@
      `width: min(94vw, 880px)` saiu junto com a mudança: dentro do #panel
      (660 px no máximo) aquele número transbordava o painel. */
   html.mobile #mpPanel .brCard { min-width: 0; width: 100%; padding: 12px 14px; max-height: 84vh; }
-  html.mobile #mpPanel .brTitle { font-size: 17px; letter-spacing: .18em; }
-  html.mobile #mpPanel .brSub { font-size: 10px; letter-spacing: .18em; margin: 3px 0 10px; }
+  html.mobile #mpPanel .brTitle { font-size: 17px; letter-spacing: .1em; }
+  html.mobile #mpPanel .brSub { font-size: 12.5px; margin: 3px auto 10px; }
+  html.mobile #mpPanel .brDobra > summary { min-height: 44px; line-height: 28px; }
+  html.mobile #btnNew:not(.disabled) { display: flex; align-items: center; justify-content: center; }
+  /* deitado, o título do jogo comia um terço da tela da sala */
+  html.mobile #overlay:has(#mpPanel:not([hidden])) #titleWrap { display: none; }
+  html.mobile #menuBtns .mdesc { font-size: 12.5px; }
   html.mobile #mpPanel .brH { margin: 10px 0 6px; }
   html.mobile #mpPanel .brRow { gap: 12px; }
   html.mobile #mpPanel .brCount { font-size: 40px; }

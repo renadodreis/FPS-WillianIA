@@ -242,17 +242,21 @@ describe('C2/C3 — alvos de toque e a barra de armas', { skip: !CHROME && 'Chro
         if (retrato) G.Orient.allowPortrait();
         G.setPaused(true);
         window.__MP_lobby.show();
-        const m = window.TQA_alvo.medir('#brLobby input, #brLobby select, #brLobby button, #btnMpBack', true);
+        // cores, regras e código nascem dobrados: o título da dobra é alvo, e o que ela abre também
+        const dobras = window.TQA_alvo.medir('#brLobby summary', true);
+        for (const d of document.querySelectorAll('#brLobby details')) d.open = true;
+        const m = dobras.concat(window.TQA_alvo.medir('#brLobby input, #brLobby select, #brLobby button:not(:disabled), #btnMpBack', true));
         const tipos = {
           preset: m.filter(x => /brPreset/.test(x.nome)).length,
           cor: m.filter(x => /brCol4/.test(x.nome)).length,
           regra: m.filter(x => /^#fg/.test(x.nome)).length,
+          dobra: dobras.length,
         };
         G.MENU.close();
         document.getElementById('overlay').click();
         return { m, tipos };
       }, nomeVp === 'VR');
-      assert.ok(r.tipos.preset >= 6 && r.tipos.cor === 4 && r.tipos.regra >= 5,
+      assert.ok(r.tipos.preset >= 6 && r.tipos.cor === 4 && r.tipos.regra >= 5 && r.tipos.dobra >= 5,
         `${nomeVp}: cenário inválido — lobby sem paletas/cores/regras (${JSON.stringify(r.tipos)})`);
       const min = r.m.reduce((a, x) => (x.px < a.px ? x : a));
       console.log(`  [C2] lobby ${nomeVp}: ${r.m.length} alvos, menor ${min.px} px (${min.nome})`);

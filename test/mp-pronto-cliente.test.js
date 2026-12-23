@@ -37,7 +37,7 @@ describe('quem carrega quando a partida começa vira espectador, não fantasma',
 
   it('br-game.js preso até o matchStart: o servidor não o conta vivo, e a tela dele cai na partida como espectador', async t => {
     // o anfitrião: um socket que se apresenta e segura o posto
-    dono = io(`http://localhost:${PORT}`, { transports: ['websocket'] });
+    dono = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     const ini = await evento(dono, 'init');
     dono.emit('hello', { nick: 'Dono' });
     await new Promise((res, rej) => dono.timeout(4000).emit('claimHost', { code: 'QA123' }, (e, d) => (e || !d || !d.ok ? rej(new Error('claimHost')) : res())));
@@ -59,7 +59,7 @@ describe('quem carrega quando a partida começa vira espectador, não fantasma',
       const presos = [];
       await page.setRequestInterception(true);
       page.on('request', req => (/\/br-game\.js/.test(req.url()) ? presos.push(req) : req.continue()));
-      page.goto(`http://localhost:${PORT}/?tier=baixo`, { timeout: 120000 }).catch(() => {});
+      page.goto(`http://localhost:${h.port}/?tier=baixo`, { timeout: 120000 }).catch(() => {});
       // o socket dele conectou (aparece no servidor, ainda sem hello)
       let carregando = null;
       for (let i = 0; i < 200 && !carregando; i++) {

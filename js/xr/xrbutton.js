@@ -24,6 +24,7 @@ export function xrButtonState({ env, supported = false, presenting = false } = {
       show: true, enabled: true,
       label: presenting ? XR_LABEL_SAIR : XR_LABEL_ENTRAR,
       reason: e.reason || '',
+      principal: e.device === true,   // de headset na cara, é por aqui que se joga
     };
   }
   if (e.device === true) {
@@ -87,6 +88,13 @@ export function createXrButton({ doc = document, parent, onClick } = {}) {
       return null;
     }
     const node = ensure();
+    /* No Quest este era o 4º botão, cinza, depois de CONFIGURAÇÕES: quem abria o
+       jogo no aparelho apertava JOGAR SOLO e caía numa tela plana. */
+    const principal = !!state.principal;
+    node.classList.toggle('principal', principal);
+    node.classList.toggle('sec', !principal);
+    const pai = node.parentNode;
+    if (principal && pai && pai.firstChild !== node && pai.insertBefore) pai.insertBefore(node, pai.firstChild);
     node.textContent = state.label;
     node.title = state.reason || '';
     node.classList.toggle('disabled', !state.enabled);

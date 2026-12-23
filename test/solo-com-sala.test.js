@@ -219,7 +219,7 @@ describe('menu: SOLO com a sala no ar (Chrome headless)', { skip: !CHROME && 'Ch
       window.__qaSites = n;
       return estavel && n > 5;
     }, { timeout: 60000, polling: 1500 });
-    espiao = io(`http://localhost:${PORT}`, { transports: ['websocket'], reconnection: false });
+    espiao = io(`http://localhost:${h.port}`, { transports: ['websocket'], reconnection: false });
     await new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('espião sem init')), 8000);
       espiao.once('init', () => { clearTimeout(to); res(); });

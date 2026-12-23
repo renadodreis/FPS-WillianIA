@@ -32,6 +32,9 @@
         || /android|iphone|ipad|ipod|windows phone|iemobile|blackberry|opera mini/i.test(ua)
         || (touch > 0 && grosso && lado > 0 && lado < 900);
     if (celular) document.documentElement.classList.add('mobile');
+    // navegador de headset: VR é a porta principal e teclado não existe (paridade: js/xr/xrenv.js)
+    var x = /[?&]xr=([01])(?:&|$)/i.exec(String((window.location && window.location.search) || ''));
+    if (x ? x[1] === '1' : /oculusbrowser|quest \d|pico browser|\bwolvic\b/i.test(ua)) document.documentElement.classList.add('headset');
   } catch (e) { /* sem detecção cedo, o módulo põe a classe quando rodar */ }
 })();
 </script>
@@ -108,10 +111,18 @@
          CSS, mas NENHUM listener existe ainda: clicar não fazia nada e nada
          avisava. Quem destrava é o próprio game.js, depois de ligar os
          handlers (procure por MenuGate/paintMenu). -->
+    <!-- CADA MODO DIZ O QUE É. O jogo abria direto na sala do multijogador,
+         com nick, cores, ranking, regras e código de anfitrião na primeira
+         tela, e quem chegava não sabia o que apertar. O botão de VR entra
+         aqui em cima quando o navegador é de headset (js/xr/xrbutton.js). -->
     <div id="menuBtns">
-      <div class="mbtn disabled" id="btnNew" role="button" tabindex="0" aria-disabled="true">CARREGANDO O MUNDO...</div>
-      <div class="mbtn sec disabled" id="btnMulti" role="button" tabindex="0" aria-disabled="true"
-        aria-controls="mpPanel" aria-expanded="false">🌐 &nbsp;MULTIJOGADOR</div>
+      <p class="mdesc soHeadset" id="descVR">Pegue os dois controles. Lá dentro você escolhe solo ou multijogador.</p>
+      <div class="mopt"><div class="mbtn disabled" id="btnNew" role="button" tabindex="0" aria-disabled="true"
+        aria-describedby="descSolo">CARREGANDO O MUNDO...</div>
+        <p class="mdesc" id="descSolo">Mapa aberto com missões, bichos e chefes. Começa na hora.<span class="soHeadset"> Na tela do navegador, sem VR.</span></p></div>
+      <div class="mopt"><div class="mbtn sec disabled" id="btnMulti" role="button" tabindex="0" aria-disabled="true"
+        aria-controls="mpPanel" aria-expanded="false" aria-describedby="descMulti">🌐 &nbsp;MULTIJOGADOR</div>
+        <p class="mdesc" id="descMulti">Battle royale: caia da nave, ache armas e seja o último vivo.<span id="salaAgora" role="status"></span></p></div>
       <div class="mbtn sec disabled" id="btnSettings" role="button" tabindex="0" aria-disabled="true"
         aria-controls="settings" aria-expanded="false">⚙ &nbsp;CONFIGURAÇÕES</div>
     </div>

@@ -155,7 +155,7 @@ describe('BR no celular pelo caminho real — nave, pouso, analógico, USAR', { 
     await h.page.waitForFunction('window.__MP && window.__MP.socket && window.__MP.socket.connected', { timeout: 30000 });
     await h.page.waitForFunction('window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === "LOBBY"' +
       ' && window.__MP_init && window.__MP_init.id === window.__MP.socket.id', { timeout: 60000 });
-    bot = io(`http://localhost:${PORT_BR}`, { transports: ['websocket'] });
+    bot = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(r => bot.once('init', r));
     bot.emit('hello', { nick: 'BotHost' });
     await new Promise((res, rej) => bot.timeout(4000).emit('claimHost', { code: 'QUEDALIVRE' },

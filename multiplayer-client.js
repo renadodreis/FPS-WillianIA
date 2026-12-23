@@ -181,7 +181,8 @@
         border-radius: 4px; padding: 0 6px; font-weight: 700; }
       /* a lista certa é a do APARELHO: no celular não existe WASD/SHIFT/ENTER.
          \`html.mobile\` é escrita por js/touchcontrols.js no boot. */
-      .brKeysToque, html.mobile .brKeysDesk { display: none; }
+      .brKeysToque, .brKeysVr, html.mobile .brKeysDesk, html.headset .brKeysDesk { display: none; }
+      html.headset .brKeysVr { display: grid; }
       html.mobile .brKeysToque { display: grid; }
       #gasTint { position: fixed; inset: 0; pointer-events: none; z-index: 35; opacity: 0;
         transition: opacity .6s; background: radial-gradient(ellipse at center,
@@ -304,7 +305,9 @@
     };
 
     /* esconde HUD solo que não faz sentido no BR */
-    for (const id of ['mission', 'score']) { const e = document.getElementById(id); if (e) e.style.display = 'none'; }
+    /* por CLASSE, e não `style`: o inline nunca voltava, e quem ia da sala para o
+       SOLO (todo mundo, em produção) jogava sem ver a missão nem os pontos */
+    if (!window.__MP_soloOnly) document.documentElement.classList.add('brsala');
     const deathSub = document.getElementById('deathSub');
     if (deathSub) deathSub.textContent = 'calculando colocação...';
 
@@ -322,79 +325,50 @@
     })();
     lobby.style.display = 'none';
 
+    /* A SALA RESPONDE TRÊS PERGUNTAS, NESTA ORDEM: o que acontece agora, quem está
+       aqui e quem sou eu. Todo o resto (código, regras, controles, ranking) é
+       consulta e nasce fechado: aberto junto, ninguém achava o que apertar. */
+    const dobra = (id, titulo, corpo) =>
+      `<details class="brDobra" id="${id}"><summary>${titulo}</summary>${corpo}</details>`;
     function lobbyHtml(extra) {
       return `<div class="brCard">
-        <div class="brTitle">☄ QUEDA LIVRE</div>
-        <div class="brSub">BATTLE ROYALE · PARTIDA #${S.matchNum + 1} · mapa novo a cada rodada</div>
+        <div class="brTitle">SALA DO MULTIJOGADOR</div>
+        <div class="brSub">Todos caem da nave no mesmo mapa, só com a faca. Abra baús para achar armas, fuja do gás e seja o último vivo.</div>
         ${extra || ''}
+        <div class="brAgora">
+          <div id="brEstado" role="status"></div>
+          <button class="brBtn" id="brStartBtn" disabled>AGUARDANDO O ANFITRIÃO...</button>
+        </div>
         <div class="brRow">
           <div class="brCol">
-            <div class="brH">SEU NICK</div>
+            <label class="brH" for="brNick">SEU NOME NA PARTIDA</label>
             <input id="brNick" class="brInput" maxlength="14" value="${esc(S.nick)}">
-            <div class="brH">CORES DO PERSONAGEM</div>
+            <div class="brH">SEU PERSONAGEM</div>
             <div class="brCoresRow">
               <div class="brCoresCol">
-                <div style="display:flex;gap:8px">
+                <div class="brPresets">
+                  ${PRESETS.map((p, i) => `<button class="brPreset" data-p="${i}">${esc(p.n)}</button>`).join('')}
+                  <button id="brRandom">🎲 aleatório</button>
+                </div>
+                ${dobra('brDobraCores', 'Escolher cada cor', `<div style="display:flex;gap:8px;margin-top:8px">
                   ${['corpo', 'roupa', 'detalhe', 'visor'].map((l, i) =>
-                    `<label style="font-size:10px;text-align:center;opacity:.8">${l}<br>
+                    `<label style="font-size:12px;text-align:center">${l}<br>
                      <input type="color" class="brCol4" data-i="${i}" value="${esc(S.myColors[i])}"></label>`).join('')}
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:9px">
-                  ${PRESETS.map((p, i) =>
-                    `<button class="brPreset" data-p="${i}" style="font-size:10.5px;padding:4px 9px;border-radius:6px;border:1px solid #ffffff22;background:#ffffff14;color:#dfe7f2;cursor:pointer">${esc(p.n)}</button>`).join('')}
-                  <button id="brRandom" style="font-size:10.5px;padding:4px 9px;border-radius:6px;border:1px solid #ffffff22;background:#ffffff14;color:#dfe7f2;cursor:pointer">🎲 aleatório</button>
-                </div>
+                </div>`)}
               </div>
-              <canvas id="brPreview" width="132" height="168"
-                style="width:110px;height:150px;border-radius:9px;background:linear-gradient(160deg,#1b2536,#0c1017);flex:none;box-shadow:inset 0 0 0 1px #ffffff14"></canvas>
+              <canvas id="brPreview" width="132" height="168"></canvas>
             </div>
-            <div class="brH">NA SALA</div>
-            <div class="brPlayers" id="brLobbyList">—</div>
-            <button class="brBtn" id="brStartBtn" disabled>AGUARDANDO O ANFITRIÃO...</button>
-            <div class="brH">ANFITRIÃO</div>
-            <div style="display:flex;gap:6px">
-              <input id="brHostCode" class="brInput" type="password" maxlength="12" placeholder="código do anfitrião"
-                autocomplete="new-password" spellcheck="false" style="flex:1">
-              <button class="brBtn" id="brHostBtn" style="width:auto;margin-top:0;padding:8px 14px;font-size:12px">OK</button>
-            </div>
-            <div id="brHostMsg" style="font-size:11px;opacity:.75;margin-top:4px"></div>
-            <button class="brBtn" id="brCfgBtn"
-              style="background:#3a4250;color:#e8f1f8;margin-top:10px">⚙ GRÁFICOS &amp; ÁUDIO</button>
           </div>
           <div class="brCol">
-            <div class="brH">🏆 RANKING GLOBAL</div>
-            <table class="brTable" id="brGlobalTable"></table>
-            <div class="brH">COMO FUNCIONA</div>
-            <div style="font-size:12px;opacity:.8;line-height:1.6">
-              Todos caem da <b>nave</b> no mesmo mapa. Você começa só com a <b>faca</b> —
-              abra <b>baús</b> pra achar armas (comum → lendária), derrote o <b>GOLEM</b>
-              pro loot lendário, fuja do <b>gás</b> e seja o último vivo. 🏆
+            <div class="brH">QUEM ESTÁ NA SALA</div>
+            <div class="brPlayers" id="brLobbyList">—</div>
+            ${dobra('brDobraHost', 'Sou o anfitrião', `<div style="display:flex;gap:6px;margin-top:8px">
+              <input id="brHostCode" class="brInput" type="password" maxlength="12" placeholder="código do anfitrião"
+                aria-label="Código do anfitrião" autocomplete="new-password" spellcheck="false" style="flex:1">
+              <button class="brBtn" id="brHostBtn" style="width:auto;margin-top:0;padding:8px 14px;font-size:12px">OK</button>
             </div>
-            <div class="brH">CONTROLES</div>
-            <div class="brKeys brKeysDesk">
-              <span><b>WASD</b> mover</span><span><b>SHIFT</b> correr</span>
-              <span><b>ESPAÇO</b> pular/paraquedas</span><span><b>CTRL</b> agachar/deslizar</span>
-              <span><b>🖱</b> atirar · dir. mirar</span><span><b>R</b> recarregar</span>
-              <span><b>1-6</b> armas (ou scroll)</span><span><b>G</b> granada</span>
-              <span><b>Q</b> kit médico</span><span><b>F</b> comer carne</span>
-              <span><b>E</b> veículo / baú</span><span><b>T</b> troca de mira</span>
-              <span><b>TAB</b> inventário</span><span><b>ENTER</b> chat da sala</span>
-            </div>
-            <div class="brKeys brKeysToque">
-              <span><b>analógico</b> mover · no talo corre</span><span><b>⇈</b> arraste acima dele: trava a corrida</span>
-              <span><b>arrastar</b> à direita mira</span><span><b>◉</b> atirar (arrastando, mira)</span>
-              <span><b>MIRA</b> liga/desliga mira</span><span><b>1–8</b> no topo: toque a arma</span>
-              <span><b>⇧</b> pular/paraquedas</span><span><b>⇩</b> agachar (segure)</span>
-              <span><b>⟳</b> recarregar</span><span><b>⇄</b> próxima arma</span>
-              <span><b>●</b> granada</span><span><b>✚</b> kit médico</span>
-              <span><b>🍖</b> comer carne</span><span><b>🔭</b> troca de mira</span>
-              <span><b>USAR</b> veículo / baú</span><span><b>INV</b> inventário</span>
-              <span><b>💬</b> chat da sala</span><span><b>≡</b> pausa</span>
-            </div>
-            <div class="brKeysToque" style="font-size:11px;opacity:.7;margin-top:4px">
-              USAR, granada, kit e carne só aparecem quando há o que usar.</div>
-            <div class="brH">REGRAS DA SALA <span style="opacity:.5">(só o anfitrião altera)</span></div>
-            <div id="brFlags" style="font-size:12.5px;line-height:1.9">
+            <div id="brHostMsg" role="status" style="font-size:12px;margin-top:4px"></div>`)}
+            ${dobra('brDobraRegras', 'Regras da partida', `<div id="brFlags" style="font-size:12.5px;line-height:1.9">
               <label><input type="checkbox" id="fgGolem"> GOLEM da fortaleza</label>
               <label><input type="checkbox" id="fgAnimais"> Animais no mapa</label>
               <label><input type="checkbox" id="fgZumbis"> Zumbis à noite ☠</label>
@@ -428,7 +402,37 @@
                   <option value="longa">Longa (~12 min)</option>
                   <option value="maratona">Maratona (~18 min)</option>
                 </select></label>
+            </div>`)}
+            ${dobra('brDobraTeclas', 'Controles', `<div class="brKeys brKeysDesk">
+              <span><b>WASD</b> mover</span><span><b>SHIFT</b> correr</span>
+              <span><b>ESPAÇO</b> pular/paraquedas</span><span><b>CTRL</b> agachar/deslizar</span>
+              <span><b>🖱</b> atirar · dir. mirar</span><span><b>R</b> recarregar</span>
+              <span><b>1-6</b> armas (ou scroll)</span><span><b>G</b> granada</span>
+              <span><b>Q</b> kit médico</span><span><b>F</b> comer carne</span>
+              <span><b>E</b> veículo / baú</span><span><b>T</b> troca de mira</span>
+              <span><b>TAB</b> inventário</span><span><b>ENTER</b> chat da sala</span>
             </div>
+            <div class="brKeys brKeysToque">
+              <span><b>analógico</b> mover · no talo corre</span><span><b>⇈</b> arraste acima dele: trava a corrida</span>
+              <span><b>arrastar</b> à direita mira</span><span><b>◉</b> atirar (arrastando, mira)</span>
+              <span><b>MIRA</b> liga/desliga mira</span><span><b>1–8</b> no topo: toque a arma</span>
+              <span><b>⇧</b> pular/paraquedas</span><span><b>⇩</b> agachar (segure)</span>
+              <span><b>⟳</b> recarregar</span><span><b>⇄</b> próxima arma</span>
+              <span><b>●</b> granada</span><span><b>✚</b> kit médico</span>
+              <span><b>🍖</b> comer carne</span><span><b>🔭</b> troca de mira</span>
+              <span><b>USAR</b> veículo / baú</span><span><b>INV</b> inventário</span>
+              <span><b>💬</b> chat da sala</span><span><b>≡</b> pausa</span>
+            </div>
+            <div class="brKeysToque" style="font-size:11px;opacity:.7;margin-top:4px">
+              USAR, granada, kit e carne só aparecem quando há o que usar.</div>
+            <div class="brKeys brKeysVr">
+              <span><b>analógico esq.</b> andar · clique corre</span><span><b>analógico dir.</b> girar · para baixo agacha</span>
+              <span><b>gatilho dir.</b> atirar</span><span><b>gatilho esq.</b> mirar</span>
+              <span><b>A</b> pular / paraquedas</span><span><b>B</b> trocar de arma</span>
+              <span><b>X</b> usar: baú, veículo</span><span><b>Y</b> recarregar</span>
+            </div>`)}
+            ${dobra('brDobraRank', 'Ranking global', '<table class="brTable" id="brGlobalTable"></table>')}
+            <button class="brBtn" id="brCfgBtn">⚙ GRÁFICOS &amp; ÁUDIO</button>
           </div>
         </div>
       </div>`;
@@ -453,8 +457,18 @@
       if (btn) {
         btn.disabled = !isHost;
         btn.textContent = isHost ? '▶ COMEÇAR PARTIDA'
-          : (S.hostId ? 'AGUARDANDO O ANFITRIÃO...' : 'SEM ANFITRIÃO — use o código abaixo');
+          : (S.hostId ? 'AGUARDANDO O ANFITRIÃO...' : 'SALA SEM ANFITRIÃO');
       }
+      const n = Math.max(1, lastRosterList.length), gente = n === 1 ? 'Só você na sala.' : `${n} pessoas na sala.`;
+      const est = document.getElementById('brEstado');
+      if (est) est.textContent = isHost ? `${gente} Você é o anfitrião: comece quando todos estiverem prontos.`
+        : S.hostId ? `${gente} O anfitrião começa a partida. Fique nesta tela: ela começa sozinha.`
+          : `${gente} Só um anfitrião pode começar a partida, e ele ainda não chegou. Enquanto espera, dá para jogar SOLO.`;
+      const agora = document.getElementById('salaAgora');   // tela inicial (index.html)
+      if (agora) agora.textContent = n > 1 ? ` ${n} pessoas na sala agora.` : '';
+      const dh = document.getElementById('brDobraHost'), dr = document.getElementById('brDobraRegras');
+      if (isHost && dr && !dr.dataset.visto) { dr.dataset.visto = '1'; dr.open = true; }
+      if (isHost && dh) dh.open = true;
       const hm = document.getElementById('brHostMsg');
       if (hm && isHost) hm.textContent = '👑 você é o anfitrião — só você inicia a partida';
       // virar host depois do render precisa reabilitar as regras da sala
@@ -571,7 +585,7 @@
       for (const b of lobby.querySelectorAll('.brPreset')) b.addEventListener('click', () => applyColors(PRESETS[+b.dataset.p].c));
       const rnd = document.getElementById('brRandom');
       if (rnd) rnd.addEventListener('click', () => applyColors([randColor(), randColor(), randColor(), randColor()]));
-      initPreview();
+      if (lobby.offsetParent) initPreview();
       const btn = document.getElementById('brStartBtn');
       if (btn) btn.addEventListener('click', () => socket.emit('requestStart'));
       const fg = { golem: document.getElementById('fgGolem'),
@@ -635,10 +649,26 @@
     /* O jogador já escolheu jogo SOLO: o BR não pode tomar a tela quando o
        servidor volta ou quando uma partida começa sem ele. */
     const soloEscolhido = () => !!window.__MP_soloOnly;
+    /* A página abre na ESCOLHA DE MODO. Direto na sala só para quem já estava
+       nela (a partida seguinte recarrega a página) ou veio por um link de
+       anfitrião. Vale por aba: visita nova começa pela escolha. */
+    const naSala = () => {
+      if (new URLSearchParams(location.search).get('host')) return true;
+      try { return sessionStorage.getItem('br_sala') === '1'; } catch (e) { return false; }
+    };
     const LOBBY = {
+      lembrar(sim) { try { if (sim) sessionStorage.setItem('br_sala', '1'); else sessionStorage.removeItem('br_sala'); } catch (e) { /* sem armazenamento: abre na escolha */ } },
+      abertura() {
+        if (soloEscolhido()) return;
+        if (naSala()) { LOBBY.show(); return; }
+        setLobbyHtml(lobbyHtml());   // pronta por trás; a prévia 3D nasce quando a sala abre
+        lobby.style.display = 'flex';
+        wireLobby();
+      },
       show(extra) {
         if (soloEscolhido()) return;
         soltarMouse();
+        LOBBY.lembrar(true);
         setLobbyHtml(lobbyHtml(extra));
         lobby.style.display = 'flex';
         /* NÃO chama MENU.mostrar(): o lobby nunca interrompe uma partida em
@@ -648,6 +678,7 @@
         wireLobby();
       },
       hide() {
+        LOBBY.lembrar(true);   // a partida começou: a próxima recarrega e volta para a sala
         lobby.style.display = 'none';
         if (G.MENU.painel === 'mp') G.MENU.close();
         G.MENU.esconder(); // devolve a tela se a pausa tiver sido do painel
@@ -655,6 +686,8 @@
       setRoster(list) { lastRosterList = list; refreshLobbyRoster(); },
       renderGlobal,
       countdown(n) {
+        // quem ainda estava na escolha de modo cai junto: a contagem não pode chegar calada
+        if (!soloEscolhido() && G.MENU.painel !== 'mp') LOBBY.show();
         const card = lobby.querySelector('.brCard');
         if (!card) return;
         let c = document.getElementById('brCountBig');

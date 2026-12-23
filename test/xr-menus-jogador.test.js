@@ -234,7 +234,7 @@ describe('menus do headset usados por uma pessoa: da sala ao fim da partida', { 
     await h.play(instalar);
     await h.page.waitForFunction('window.__MP.socket&&window.__MP.socket.connected&&window.__BR_debug', { timeout: 20000 });
     for (const nick of ['Marreta', 'Zeca']) {
-      const b = io('http://localhost:' + PORT_SALA, { transports: ['websocket'] });
+      const b = io('http://localhost:' + h.port, { transports: ['websocket'] });
       await ev(b, 'init'); b.emit('hello', { nick }); bots.push(b);
     }
     await new Promise((r, j) => bots[0].timeout(4000).emit('claimHost', { code: 'QUEDALIVRE' }, (e, d) => (e || !d.ok ? j(new Error('host')) : r())));
