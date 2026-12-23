@@ -609,6 +609,12 @@ mexer no repositório de outra pessoa — só com pedido explícito.
   Onde ela cai depende de quanto o setup demorou: `aim-visibilidade` passava ou
   não conforme a cinemática pegasse a varredura (61 de 130 casos com a câmera
   a 200 m de altura). Se o teste não é sobre o evento, `flags: { cidade: false }`.
+  **E teste que conta PIXEL fixa também a hora: `ciclo: 'dia'`.** No `auto` o
+  relógio anda com a partida, e à noite o boneco some no limiar de cor
+  (`postura-avatar`: 102 px de dia, 0 à noite — lido como regressão).
+- **Suíte em paralelo:** `node scripts/run-tests.js --grupos=3` (trava por
+  porta, triagem isolada no fim). Com 4 a máquina passou de carga 24 em 12
+  núcleos e testes de tempo caíram.
 - **Flake ≠ bug.** Testes de browser (puppeteer-core + Chrome/swiftshader) têm
   portas fixas e o boot da página pode passar de 60 s sob carga. Antes de chamar
   uma falha de regressão: re-rode SÓ aquele arquivo isolado 2–3×. O runner exige

@@ -190,6 +190,13 @@ function eixo(fonte, i) {
   return num(a[i]);
 }
 
+/* número inteiro na faixa, com um padrão para lixo do armazém */
+const passoDe = (v, a, b, padrao) => (Number.isFinite(v) ? trava(Math.round(v), a, b) : padrao);
+
+/* Escala do framebuffer da sessão (por eixo: 0,8 desenha 64 % dos pixels de
+   1,0). Teto em 1,1 porque a GPU do aparelho já é o gargalo medido. */
+const NITIDEZ = [{ v: 0.8, txt: 'LEVE' }, { v: 0.9, txt: 'NORMAL' }, { v: 1, txt: 'ALTA' }, { v: 1.1, txt: 'MÁXIMA' }];
+
 /* Preferências que NÃO são do giro (a vinheta) moram na MESMA chave que
    js/xr/xrturn.js usa, e o `preferir()` de lá grava com spread do que já
    existe — então as duas convivem sem uma pisar na outra. */
@@ -212,6 +219,9 @@ export function createXrUi({
   /* Política de velocidade de locomoção (js/xr/xrlocomotion.js). Sem ela a
      linha simplesmente não aparece — o painel é o de antes. */
   andar = null, rotulosAndar = null,
+  /* `{ ler, mudar }` dos ajustes que o app tem na tela de CONFIGURAÇÕES
+     (volume, sombras, ping). O dono continua sendo ela; aqui é só outra tela. */
+  ajustes = null,
   win = typeof window === 'undefined' ? null : window,
   armazem = null,
   /* `{ ler, enviar, acoes }` da conversa/placar/sala. `null` = sem abas, que é
@@ -240,6 +250,11 @@ export function createXrUi({
 
   const extra = { vinheta: true, ...lerExtra(armazem) };
   extra.vinheta = extra.vinheta !== false;
+  extra.forcaVinheta = passoDe(extra.forcaVinheta, 20, 100, 100);
+  if (!NITIDEZ.some(n => n.v === extra.nitidez)) extra.nitidez = NITIDEZ[1].v;
+  /* A SUBTELA "SOM E IMAGEM". Na lista principal ela não cabe: com mais de 11
+     linhas cada uma fica abaixo de 2° e o raio da mão erra. */
+  let subtela = false;
 
   /* UMA instância, sempre. `conectarSocial` chamado de novo RECONFIGURA a que
      já existe em vez de criar outra: duas instâncias na mesma superfície é a
@@ -285,6 +300,22 @@ export function createXrUi({
      precisa das MESMAS: duas listas divergem no primeiro ajuste, e a ordem
      aqui é exatamente a que a pausa tinha antes (giro, ajuste do giro,
      velocidade, vinheta, recentrar). */
+  function linhasDeAjuste() {
+    const a = (ajustes && ajustes.ler && ajustes.ler()) || {};
+    const l = [];
+    if (ajustes) {
+      l.push({ id: 'volume', tipo: 'valor', txt: 'VOLUME', val: Math.round(num(a.volume) * 100) + '%' });
+      l.push({ id: 'sombras', tipo: 'escolha', txt: 'SOMBRAS', val: a.sombras ? 'LIGADAS' : 'DESLIGADAS' });
+      l.push({ id: 'ping', tipo: 'escolha', txt: 'PING NO PULSO', val: a.ping ? 'LIGADO' : 'DESLIGADO' });
+    }
+    // sem vinheta não há força a ajustar: seria botão morto
+    if (extra.vinheta) l.push({ id: 'forcaVinheta', tipo: 'valor', txt: 'FORÇA DA VINHETA', val: extra.forcaVinheta + '%' });
+    l.push({ id: 'nitidez', tipo: 'escolha', txt: 'NITIDEZ', val: NITIDEZ.find(n => n.v === extra.nitidez).txt });
+    l.push({ id: 'notaNitidez', tipo: 'nota', txt: 'Nitidez nova: ao entrar em VR de novo' });
+    l.push({ id: 'voltarAjustes', tipo: 'botao', txt: 'VOLTAR' });
+    return l;
+  }
+
   function opcoes() {
     const p = prefsGiro();
     const l = [
@@ -313,10 +344,12 @@ export function createXrUi({
     }
     l.push({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
     l.push({ id: 'recentrar', tipo: 'botao', txt: 'RECENTRAR A VISTA' });
+    l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'SOM E IMAGEM' });
     return l;
   }
 
   function linhas() {
+    if (subtela && modo !== 'morte') return linhasDeAjuste();
     /* O MENU PRINCIPAL monta a ordem, e as opções vão prontas para ele: quem
        decide onde SOLO e MULTIJOGADOR ficam em relação ao conforto é o menu. */
     if (modo === 'menu' && men) return men.linhas({ opcoes: opcoes() });
@@ -559,6 +592,12 @@ export function createXrUi({
     return true;
   }
 
+  function mudarAjuste(id, v) {
+    if (!ajustes || typeof ajustes.mudar !== 'function') return false;
+    ajustes.mudar(id, v);
+    return true;
+  }
+
   function acionar(l, zona) {
     ultimoAcionado = l.id;
     /* AS LINHAS DO MENU PRINCIPAL são do js/xr/xrmenu.js — e só elas se
@@ -571,6 +610,25 @@ export function createXrUi({
       if (!men.acionar(l.id)) return false;
       if (l.aba && soc) soc.selecionar(l.aba);
       if (l.fecha) fechar();
+      return true;
+    }
+    if (l.id === 'abrirAjustes') { subtela = true; return true; }
+    if (l.id === 'voltarAjustes') { subtela = false; return true; }
+    if (l.id === 'sombras' || l.id === 'ping') return mudarAjuste(l.id, !ajustes.ler()[l.id]);
+    if (l.id === 'nitidez') {
+      const i = NITIDEZ.findIndex(n => n.v === extra.nitidez);
+      extra.nitidez = NITIDEZ[(i + 1) % NITIDEZ.length].v;
+      gravarExtra(armazem, { nitidez: extra.nitidez });
+      return true;
+    }
+    if (l.id === 'volume' || l.id === 'forcaVinheta') {
+      const sinal = zona === 'menos' ? -1 : zona === 'mais' ? 1 : 0;
+      if (!sinal) return false;
+      if (l.id === 'volume') {
+        return mudarAjuste('volume', passoDe(num(ajustes.ler().volume) * 100 + sinal * 10, 0, 100, 50) / 100);
+      }
+      extra.forcaVinheta = passoDe(extra.forcaVinheta + sinal * 20, 20, 100, 100);
+      gravarExtra(armazem, { forcaVinheta: extra.forcaVinheta });
       return true;
     }
     if (l.id === 'andarPerfil') { if (andar && andar.proximo) andar.proximo(); return true; }
@@ -625,6 +683,7 @@ export function createXrUi({
     montar();
     if (!aberto) {
       aberto = true;
+      subtela = false;
       painel.visible = true;
       if (raioLinha) raioLinha.visible = true;
       hoverLinha = -1; hoverZona = 'linha'; pintado = '';

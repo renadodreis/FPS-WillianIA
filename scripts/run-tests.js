@@ -50,6 +50,13 @@ function portasDe(arquivo) {
   const p = new Set([...src.matchAll(/port\w*\s*[:=]\s*(?:process\.env\.\w+\s*\|\|\s*)?(\d{4,5})\b/gi)].map(m => +m[1]));
   const soma = Math.max(0, ...[...src.matchAll(/PORT\w*\s*\+\s*(\d)\b/g)].map(m => +m[1]));
   for (const base of [...p]) for (let i = 1; i <= soma; i++) p.add(base + i);
+  /* PORTA QUE ANDA: `4120 + (porta++ % 10)` ocupa a faixa inteira, e
+     `nextPort++` sobe um servidor por caso. Só a base reservada dava
+     EADDRINUSE com o arquivo vizinho. */
+  for (const m of src.matchAll(/(\d{4,5})\s*\+\s*\(\w+\+\+\s*%\s*(\d+)\)/g)) for (let i = 0; i < +m[2]; i++) p.add(+m[1] + i);
+  for (const m of src.matchAll(/let\s+(\w*port\w*)\s*=\s*(\d{4,5})\b/gi)) {
+    if (src.includes(`${m[1]}++`)) for (let i = 0; i < 80; i++) p.add(+m[2] + i);
+  }
   return p;
 }
 

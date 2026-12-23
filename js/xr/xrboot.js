@@ -28,10 +28,11 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
   onEnter = () => {}, onExit = () => {}, onVisibility = () => {} } = {}) {
   const env = xrEnv(win);
   const rig = createXrRig({ THREE, scene, camera, renderer });
-  const session = createXrSession({ renderer, navigator: nav, onEnter, onExit, onVisibility });
   const hands = createXrHands({ renderer });
   const comfort = createXrComfort({ THREE, camera });
   const quality = createXrQuality({ renderer, getCsm, CFG });
+  const session = createXrSession({ renderer, navigator: nav, onEnter, onExit, onVisibility,
+    antes: () => quality.prepararSessao() });
   /* `localStorage` não é só "pode estar cheio": em iframe com sandbox o próprio
      ACESSO à propriedade lança. Sem preferência salva o giro cai no padrão. */
   let armazem;

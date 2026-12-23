@@ -131,7 +131,7 @@ export function planoDeQualidade({ cascatas = 4, agressivo = false } = {}) {
 
 export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
   let salvo = null;
-  let fbAplicado = 1;   // espelho local: o three não expõe getter dessa escala
+  let nitidez = null;   // escala escolhida pelo jogador; null = a do preset
   /* PREGUIÇOSO de propósito: o CSM do jogo nasce depois desta fábrica, e
      receber o objeto pronto cairia na zona morta do `const`. */
   const oCsm = () => (typeof getCsm === 'function' ? getCsm() : null);
@@ -165,6 +165,16 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
     recontarCascatas(csm);
   }
 
+  /* A ESCALA DO FRAMEBUFFER vale para a sessão que VAI abrir: o three a lê
+     dentro do `setSession`. Ela era escrita em `aplicar()`, com a sessão já no
+     ar, e nunca valeu — o headset desenhava em 1,0 e o preset dizia 0,9. */
+  function prepararSessao() {
+    if (!renderer.xr.setFramebufferScaleFactor) return null;
+    const f = nitidez || planoDeQualidade().framebuffer;
+    renderer.xr.setFramebufferScaleFactor(f);
+    return f;
+  }
+
   function aplicar(opts = {}) {
     if (salvo) return salvo;                      // já dentro: não empilha
     const csm = oCsm();
@@ -173,12 +183,6 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
       castShadow: luzes.map(l => l.castShadow),
       maxFar: csm ? csm.maxFar : null,
       csmMaxFarCfg: CFG ? CFG.CSM_MAX_FAR : null,
-      /* NÃO EXISTE getter de escala de framebuffer no three r185 — só o
-         setter. Guardar "o que eu mesmo apliquei" é a única leitura honesta;
-         perguntar ao renderer devolvia `undefined` e caía num literal, o que
-         fazia a asserção do teste passar sempre. Um valor que não pode falhar
-         não é uma verificação, é enfeite. */
-      framebuffer: fbAplicado,
       foveacao: renderer.xr.getFoveation ? renderer.xr.getFoveation() : null,
       /* O QUE ESTAVA VALENDO, não o padrão de desktop: num celular o
          `applyMobileCfg` já deixou 1 aqui antes de a grama nascer, e devolver
@@ -203,10 +207,6 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
     if (CFG) {
       CFG.GRASS_LOD_RING = p.anelGrama;
       CFG.GRASS_LOD_RING_FAR = p.anelGramaMinima;
-    }
-    if (renderer.xr.setFramebufferScaleFactor) {
-      renderer.xr.setFramebufferScaleFactor(p.framebuffer);
-      fbAplicado = p.framebuffer;
     }
     if (renderer.xr.setFoveation) renderer.xr.setFoveation(p.foveacao);
     return { ...p, aplicado: true };
@@ -233,14 +233,15 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
       if (salvo.grassLodFarTinha) CFG.GRASS_LOD_RING_FAR = salvo.grassLodFarCfg;
       else delete CFG.GRASS_LOD_RING_FAR;   // volta a NÃO EXISTIR, que é o desktop
     }
-    if (renderer.xr.setFramebufferScaleFactor) {
-      renderer.xr.setFramebufferScaleFactor(salvo.framebuffer);
-      fbAplicado = salvo.framebuffer;
-    }
     if (renderer.xr.setFoveation && salvo.foveacao !== null) renderer.xr.setFoveation(salvo.foveacao);
     salvo = null;
     return true;
   }
 
-  return { aplicar, restaurar, get dentro() { return !!salvo; } };
+  return {
+    aplicar, restaurar, prepararSessao,
+    /* só vale na PRÓXIMA entrada, e o painel diz isso ao jogador */
+    preferirNitidez(v) { nitidez = Number.isFinite(v) && v >= 0.7 && v <= 1.3 ? v : null; },
+    get dentro() { return !!salvo; },
+  };
 }

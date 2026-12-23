@@ -3823,9 +3823,25 @@ function sondaDeSolidoXR() {
 /* PAINEL E HUD DENTRO DO MUNDO. O menu, as opções e o HUD são DOM, e DOM não
    existe dentro de uma sessão imersiva: com o aparelho na cara não havia como
    pausar, mudar o conforto ou sair da partida. */
+const FASE_XR = { LOBBY: 'SALA', COUNTDOWN: 'COMEÇANDO', SHIP: 'NA NAVE', FALL: 'EM QUEDA',
+  PLAY: 'EM JOGO', SPECT: 'ASSISTINDO', ENDED: 'FIM' };
 const XRUI = createXrUi({
   THREE, scene, camera, giro: XR.giro,
   andar: XRAndar, rotulosAndar: ROTULOS_ANDAR,
+  /* os ajustes do app, pela MESMA porta do app: escreve no campo da tela de
+     CONFIGURAÇÕES e dispara o evento dela, que aplica e grava. Um dono só. */
+  ajustes: {
+    ler: () => ({ volume: SETTINGS.vol, sombras: +SETTINGS.shadow !== 0, ping: +SETTINGS.ping !== 0 }),
+    mudar: (id, v) => {
+      const [campo, evento, valor] = {
+        volume: ['setVol', 'input', Math.round(v * 100)],
+        sombras: ['setShadow', 'change', v ? 1 : 0],
+        ping: ['setPing', 'change', v ? 1 : 0],
+      }[id];
+      $(campo).value = String(valor);
+      $(campo).dispatchEvent(new Event(evento));
+    },
+  },
   armazem: (() => { try { return window.localStorage; } catch { return null; } })(),
   acoes: {
     pausar: () => setPaused(true),
@@ -3859,6 +3875,7 @@ const XRUI = createXrUi({
    usa (o servidor já limita a cadência e já corta o tamanho), e o placar lê o
    `roster` que o servidor já transmite — que de propósito NÃO carrega posição,
    porque transmitir posição seria wallhack. */
+XR.qualidade.preferirNitidez(XRUI.prefs.nitidez);   // a 1ª sessão abre antes do 1º quadro em VR
 XRUI.conectarSocial({
   ler: () => {
     const D = window.__BR_debug;
@@ -3935,10 +3952,14 @@ const XRHud = createXrHud({
          HUD estavam cabeados e cegos. O relógio da partida é `S.matchT()` e o
          estado do gás é o rótulo do controlador de zona. */
       const D = window.__BR_debug, t = Math.max(0, Math.floor(D.S.matchT ? D.S.matchT() : 0));
+      /* antes da partida não há relógio nem vivos: o painel mostrava
+         "29967232:35" e "0 VIVOS" a quem esperava na sala */
+      const naSala = D.S.phase === 'LOBBY' || D.S.phase === 'COUNTDOWN';
       const mm = String(Math.floor(t / 60)).padStart(2, '0'), ss = String(t % 60).padStart(2, '0');
       return {
-        fase: D.S.phase, vivos: D.S.alive,
-        tempo: `${mm}:${ss}`,
+        fase: FASE_XR[D.S.phase] || D.S.phase, vivos: naSala ? null : D.S.alive,
+        tempo: naSala ? '' : `${mm}:${ss}`,
+        ping: +SETTINGS.ping !== 0 && window.__MP_ping != null ? window.__MP_ping : null,
         zona: D.zc ? (D.zc.label || (D.zc.closesIn > 0 ? `zona fecha em ${Math.ceil(D.zc.closesIn)}s` : '')) : '',
       };
     })() : null,
@@ -4451,14 +4472,17 @@ function tick(forceDt) {
     xrYaw = XR.giro.yaw;
     /* A vinheta tem que ser DESLIGÁVEL, e desligar de verdade: zerar as
        entradas não bastaria, porque a esfera continuaria no caminho do render. */
-    if (XRUI.prefs.vinheta) {
+    const prefsXR = XRUI.prefs;
+    XR.conforto.forca = prefsXR.forcaVinheta / 100;
+    XR.qualidade.preferirNitidez(prefsXR.nitidez);
+    if (prefsXR.vinheta) {
       XR.conforto.anexar();                    // idempotente: só reacende
       if (giroXR.passo) XR.conforto.piscar();  // só o modo em passos pisca
     } else XR.conforto.soltar();
     /* VINHETA: a periferia fecha ao andar E ao girar. A vinheta da Meta reage a
        três eventos separados (Movement, Rotation, Acceleration), não só a andar;
        o túnel de giro só começa acima de 45°/s pra não piscar na mira fina. */
-    if (XRUI.prefs.vinheta) {
+    if (prefsXR.vinheta) {
       /* O teto da vinheta é a corrida QUE VALE na sessão, não a do monitor:
          com a velocidade de VR (2,8 m/s) e o teto do PC (8,6), a periferia
          mal fechava e o túnel virava enfeite. */

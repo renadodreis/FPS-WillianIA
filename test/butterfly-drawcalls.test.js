@@ -175,10 +175,15 @@ describe('Borboletas — asas fundidas sem mudar o que aparece',
           frustumCulled: asas.map(o => o.frustumCulled),
           renderOrder: asas.map(o => o.renderOrder),
           /* quem MAIS no projeto usa renderOrder: se alguém passar a usar, o
-             -1 das asas deixa de ser "o primeiro da fila" em silêncio. */
+             -1 das asas deixa de ser "o primeiro da fila" em silêncio. Só os
+             TRANSPARENTES: o three desenha os opacos antes, noutra fila (é onde
+             o céu usa renderOrder = 1). */
           outrosRenderOrder: (() => {
             let n = 0;
-            MP.scene.traverse(o => { if (!alvo.has(o) && (o.renderOrder || 0) !== 0) n++; });
+            MP.scene.traverse(o => {
+              const transparente = o.material && [].concat(o.material).some(m => m.transparent);
+              if (!alvo.has(o) && transparente && (o.renderOrder || 0) !== 0) n++;
+            });
             return n;
           })(),
           materiais: mats,

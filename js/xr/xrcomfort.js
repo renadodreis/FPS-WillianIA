@@ -248,6 +248,8 @@ void main() {
    Reduce Optic Flow). Os dois números são decisão desta base: a Meta não
    publica os dela (docs/vr/referencia-locomocao.md). */
 const ABERTO = 75, FECHADO = 32, PENUMBRA = 24;
+/* Na força mínima o túnel fecha até 32 + 0,8·25 = 52°: só a borda da lente. */
+const FOLGA = 25;
 
 const FRAG = `
 #define PENUMBRA ${PENUMBRA.toFixed(1)}
@@ -548,6 +550,7 @@ export function createXrComfort({ THREE, camera }) {
   let malha = null, uni = null;
   let piscada = 0;          // 1 = totalmente escuro, decai sozinho
   let tunelAtual = 0;
+  let forca = 1;            // 0,2 a 1: escolha do jogador no painel
   let fora = 0;             // escurecimento de intrusão (ver FORA_MIN/FORA_MAX)
   /* A VISIBILIDADE É DAQUI, e é reafirmada em todo `update`.
      `city-destruction-client.js:154-157` salva `camera.children[i].visible` e
@@ -623,7 +626,7 @@ export function createXrComfort({ THREE, camera }) {
     tunelAtual = passoTunel(tunelAtual, alvoDoTunel(vel, vmax, velGiro), dt);
     piscada = Math.max(0, piscada - dt / PISCADA_S);
     acender();
-    uni.abertura.value = ABERTO - tunelAtual * (ABERTO - FECHADO);
+    uni.abertura.value = ABERTO - tunelAtual * (ABERTO - FECHADO - (1 - forca) * FOLGA);
     /* A PISCADA É SÓ A PISCADA. Ela morava no mesmo uniform da cortina de
        intrusão, e misturar os dois impedia a cortina de ter direção e grade
        próprias — e fazia o túnel de corrida "herdar" a barreira. */
@@ -697,6 +700,8 @@ export function createXrComfort({ THREE, camera }) {
     anexar, soltar, piscar, update, intrusao,
     get malha() { return malha; },
     get tunel() { return tunelAtual; },
+    get forca() { return forca; },
+    set forca(v) { forca = Number.isFinite(v) ? Math.min(1, Math.max(0.2, v)) : 1; },
     get piscando() { return piscada; },
     get intrusaoAtual() { return fora; },
   };

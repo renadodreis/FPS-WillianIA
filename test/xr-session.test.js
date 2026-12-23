@@ -124,6 +124,14 @@ describe('entrar em VR', () => {
     assert.equal(renderer.chamadas[iRef], 'ref:local-floor');
   });
 
+  it('`antes` roda com a sessão ainda não adotada: é onde a escala do framebuffer vale', async () => {
+    const x = createXrSession({ renderer, navigator: nav, antes: () => renderer.chamadas.push('antes') });
+    await x.enter();
+    assert.ok(renderer.chamadas.indexOf('antes') < renderer.chamadas.indexOf('setSession'),
+      JSON.stringify(renderer.chamadas));
+    assert.ok(renderer.chamadas.includes('antes'));
+  });
+
   it('liga renderer.xr.enabled', async () => {
     await xs.enter();
     assert.equal(renderer.xr.enabled, true);

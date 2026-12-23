@@ -195,7 +195,7 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
   before(async () => {
     h = await bootGame({ port: PORT, query: '?mobile=1', viewport: V3,
       extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '900', GAS_DEFAULT: 'off' } });
-    host = await startBRMatch(h, { serverPort: PORT, flags: { golem: false } });
+    host = await startBRMatch(h, { serverPort: PORT, flags: { golem: false, ciclo: 'dia', cidade: false } });
     await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;

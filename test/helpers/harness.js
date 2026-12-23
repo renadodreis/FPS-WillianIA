@@ -220,6 +220,18 @@ async function bootGame({
         window.__MP_active = true;
         window.__BR_active = true;
         window.__QA_neutralizarMorte();
+        /* E DE NOVO quando o br-game sobe: ele publica os ganchos REAIS depois
+           do bootGame devolver a página, e quem morria sem `startBRMatch`
+           (gameplay) levava o resumo da partida 3,6 s de relógio depois — a
+           tela pausava o jogo no meio de outro caso. `__BR_debug` é publicado
+           no fim do mesmo bloco: neutraliza ali, no mesmo instante. */
+        Object.defineProperty(window, '__BR_debug', {
+          configurable: true, enumerable: true, get: () => undefined,
+          set(v) {
+            Object.defineProperty(window, '__BR_debug', { value: v, writable: true, configurable: true, enumerable: true });
+            window.__QA_neutralizarMorte();
+          },
+        });
       } else {
         /* SOLO DE VERDADE. O servidor de QA está no ar (ele serve a página),
            então sem esta bandeira o cliente BR bootaria e publicaria

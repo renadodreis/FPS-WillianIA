@@ -28,7 +28,7 @@
    ================================================================ */
 
 export function createXrSession({ renderer, navigator: nav,
-  onEnter = () => {}, onExit = () => {}, onVisibility = () => {} } = {}) {
+  onEnter = () => {}, onExit = () => {}, onVisibility = () => {}, antes = () => {} } = {}) {
   let sessao = null;
   let abrindo = null;          // promessa em voo: dois cliques, uma sessão
   let visibilidade = 'visible';
@@ -77,6 +77,9 @@ export function createXrSession({ renderer, navigator: nav,
         });
         // ORDEM: referência primeiro, sessão depois (ver cabeçalho)
         renderer.xr.setReferenceSpaceType('local-floor');
+        /* e o que o three só lê AO ADOTAR a sessão: a escala do framebuffer.
+           Escrita depois, ele avisa no console e segue na escala antiga. */
+        antes();
         renderer.xr.enabled = true;
         await renderer.xr.setSession(s);
         sessao = s;

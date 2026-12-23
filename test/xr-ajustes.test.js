@@ -1,0 +1,163 @@
+/* ================================================================
+   QA — AS CONFIGURAÇÕES DO APP, DENTRO DO HEADSET.
+
+   A tela de CONFIGURAÇÕES é DOM e não existe na sessão imersiva: em VR não
+   havia como mexer em volume, sombra, ping, na força da vinheta nem na
+   resolução. Aqui o jogador APONTA e APERTA (runtime emulado, sem chamar o
+   módulo), e o que se lê é o EFEITO: o ganho gravado, o renderer, a camada que
+   o three pediu ao navegador, o texto pintado no pulso.
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame } = require('./helpers/harness');
+const { bootEmVR } = require('./helpers/iwer');
+
+const PORT = 4180;
+
+/* Antes de qualquer script: o que o canvas escreve, e a escala que o three
+   REALMENTE pede ao criar a camada da sessão. */
+const ESPIAO = `(() => {
+  window.__escrito = [];
+  const orig = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (t, ...r) {
+    if (window.__escrito.length < 5000) window.__escrito.push(String(t));
+    return orig.call(this, t, ...r);
+  };
+  window.__escalas = [];
+  const Real = window.XRWebGLLayer;
+  window.XRWebGLLayer = new Proxy(Real, { construct(alvo, args) {
+    window.__escalas.push((args[2] || {}).framebufferScaleFactor);
+    return Reflect.construct(alvo, args);
+  } });
+})();`;
+
+describe('configurações do app no painel de VR', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  let h;
+  before(async () => {
+    h = await bootEmVR(bootGame, { port: PORT, initScripts: [ESPIAO] });
+    await h.play(async () => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, A = window.__A;
+      const estado = () => G.XRUI.estado();
+      const linha = id => (estado().linhas || []).find(l => l.id === id) || null;
+      const apontar = alvo => {
+        const c = window.__xrEmulado.controllers.right, rig = G.XR.rig;
+        rig.updateWorldMatrix(true, false); MP.camera.updateWorldMatrix(true, false);
+        const mao = MP.camera.getWorldPosition(new T.Vector3()).add(new T.Vector3(0.1, -0.3, 0));
+        const q = new T.Quaternion().setFromRotationMatrix(
+          new T.Matrix4().lookAt(mao, new T.Vector3(...alvo), new T.Vector3(0, 1, 0)));
+        q.premultiply(rig.getWorldQuaternion(new T.Quaternion()).invert());
+        rig.worldToLocal(mao);
+        c.position.set(mao.x, mao.y, mao.z); c.quaternion.set(q.x, q.y, q.z, q.w);
+      };
+      const toque = async (botao) => {
+        A.botao('right', botao, 1); await A.espera(150);
+        A.botao('right', botao, 0); await A.espera(200);
+      };
+      window.__T = {
+        estado, linha,
+        usar: async (id, onde = 'centro') => {
+          const l = linha(id);
+          if (!l) throw new Error(`sem a linha ${id}: ${(estado().linhas || []).map(x => x.id)}`);
+          apontar(l[onde]); await A.espera(220); await toque('trigger');
+        },
+        menu: () => toque('thumbstick'),
+        app: () => JSON.parse(localStorage.getItem('callofai_cfg') || '{}'),
+        vr: () => JSON.parse(localStorage.getItem('callofai_vr') || '{}'),
+      };
+      await A.espera(800);
+    });
+  });
+  after(async () => { if (h) await h.close(); });
+
+  it('na SALA o pulso não inventa relógio nem conta "0 VIVOS"', async () => {
+    const r = await h.play(() => ({
+      fase: window.__BR_debug.S.phase,
+      t: window.__escrito.filter(s => /^\d+:\d\d$|VIVOS$|^SALA$|^LOBBY$/.test(s)),
+    }));
+    assert.equal(r.fase, 'LOBBY', 'cenário: a partida já começou, este caso é sobre a espera');
+    assert.ok(r.t.includes('SALA'), `o pulso não diz que o jogador está na sala: ${[...new Set(r.t)]}`);
+    assert.deepEqual([...new Set(r.t.filter(s => s !== 'SALA'))], [], 'texto sem sentido antes da partida');
+  });
+
+  it('SOM E IMAGEM abre uma subtela legível, e VOLTAR devolve a lista', async t => {
+    const r = await h.play(async () => {
+      const T = window.__T;
+      await T.menu();
+      const antes = T.estado();
+      await T.usar('abrirAjustes');
+      const dentro = T.estado();
+      await T.usar('voltarAjustes');
+      return { antes: antes.linhas.map(l => l.id), dentro: dentro.linhas.map(l => l.id),
+        graus: [antes.grausLinha, dentro.grausLinha], volta: T.estado().linhas.map(l => l.id) };
+    });
+    t.diagnostic(`${r.dentro.join(' · ')} · ${r.graus.map(g => g.toFixed(2))}° por linha`);
+    for (const id of ['volume', 'sombras', 'ping', 'forcaVinheta', 'nitidez']) assert.ok(r.dentro.includes(id), `falta ${id}`);
+    for (const g of r.graus) assert.ok(g >= 2, `linha de ${g.toFixed(2)}°: pequena demais para o raio da mão`);
+    assert.deepEqual(r.volta, r.antes);
+  });
+
+  it('volume, sombras e ping mexem no JOGO e ficam gravados no mesmo lugar do app', async () => {
+    const r = await h.play(async () => {
+      const T = window.__T, R = window.__MP.renderer, el = id => document.getElementById(id).value;
+      await T.usar('abrirAjustes');
+      const v0 = T.linha('volume').val, s0 = R.shadowMap.enabled;
+      await T.usar('volume', 'mais');
+      const v1 = T.linha('volume').val, tela = el('setVol');
+      await T.usar('sombras');
+      const s1 = R.shadowMap.enabled, cfg1 = T.app();
+      await T.usar('sombras');
+      await T.usar('ping');
+      const cfg2 = T.app();
+      await T.usar('ping'); await T.usar('volume', 'menos');
+      return { v0, v1, tela, s0, s1, s2: R.shadowMap.enabled, cfg1, cfg2, fim: T.linha('volume').val };
+    });
+    assert.deepEqual([r.v0, r.v1, r.tela, r.cfg1.vol, r.fim], ['50%', '60%', '60', 0.6, '50%']);
+    assert.deepEqual([r.s0, r.s1, r.s2], [true, false, true], 'SOMBRAS não chegou no renderer');
+    assert.equal(r.cfg1.shadow, 0);
+    assert.equal(r.cfg2.ping, 0);
+  });
+
+  it('a FORÇA DA VINHETA muda onde o túnel fecha ao andar', async t => {
+    const r = await h.play(async () => {
+      const T = window.__T, A = window.__A, c = window.__game.XR.conforto;
+      const andar = async () => {
+        A.stick('left', 0, -1); await A.espera(1500);
+        const v = { tunel: c.tunel, graus: c.malha.material.uniforms.abertura.value };
+        A.stick('left', 0, 0); await A.espera(1200);
+        return v;
+      };
+      await T.menu();
+      const cheia = await andar();
+      await T.menu(); await T.usar('abrirAjustes');
+      for (let i = 0; i < 5; i++) await T.usar('forcaVinheta', 'menos');
+      const val = T.linha('forcaVinheta').val, salvo = T.vr().forcaVinheta;
+      await T.menu();
+      const fraca = await andar();
+      return { cheia, fraca, val, salvo };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.deepEqual([r.val, r.salvo], ['20%', 20], 'o piso é 20 %: abaixo disso é DESLIGAR, que tem linha própria');
+    assert.ok(r.cheia.tunel > 0.9 && r.fraca.tunel > 0.9, 'cenário: o jogador não chegou a andar');
+    assert.ok(r.fraca.graus - r.cheia.graus > 15, `o túnel fechou a ${r.cheia.graus.toFixed(0)}° e a ${r.fraca.graus.toFixed(0)}°`);
+  });
+
+  it('a NITIDEZ chega na camada que o navegador cria: 0,9 de fábrica e a escolhida na volta', async t => {
+    const r = await h.play(async () => {
+      const T = window.__T, A = window.__A, XR = window.__game.XR;
+      const fabrica = window.__escalas.slice();
+      await T.menu(); await T.usar('abrirAjustes');
+      await T.usar('nitidez');
+      const val = T.linha('nitidez').val;
+      await T.menu(); await A.espera(200);
+      await XR.exit(); await A.espera(600);
+      const e = await XR.enter(); await A.espera(600);
+      return { fabrica, val, volta: window.__escalas.slice(fabrica.length), ok: e.ok };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.ok, 'cenário: não voltou para o VR');
+    assert.deepEqual(r.fabrica, [0.9], 'o preset da sessão não chegou na camada');
+    assert.equal(r.val, 'ALTA');
+    assert.deepEqual(r.volta, [1]);
+  });
+});

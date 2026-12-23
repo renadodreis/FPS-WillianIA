@@ -69,6 +69,7 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
         return () => l.forEach(o => { o.visible = true; });
       };
       const sois = []; S.traverse(o => { if (o.isDirectionalLight) sois.push(o); });
+      const plano = new MP.THREE.MeshBasicMaterial({ color: 0x888888 });
       const variantes = {
         semPontuais: esconder(o => o.isPointLight),
         umSol: esconder(o => o.isDirectionalLight && o !== sois[0]),
@@ -77,6 +78,11 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
           return () => { R.shadowMap.enabled = e; sois.forEach((l, i) => { l.castShadow = c[i]; }); }; },
         semGrama: esconder(o => o.isInstancedMesh && o.geometry && o.geometry.attributes.aTrack),
         semCeu: esconder(o => o.material && o.material.isShaderMaterial && o.geometry && o.geometry.type === 'BoxGeometry'),
+        // de que o quadro é feito: PIXEL (cai com o tamanho) ou VÉRTICE (não cai)
+        quartoDosPixels: () => { R.domElement.width = LARG / 2; R.domElement.height = ALT / 2;
+          return () => { R.domElement.width = LARG; R.domElement.height = ALT; }; },
+        materialPlano: () => { S.overrideMaterial = plano; return () => { S.overrideMaterial = null; }; },
+        semAmbiente: () => { const e = S.environment; S.environment = null; return () => { S.environment = e; }; },
         semNada: esconder(o => o.isMesh || o.isPoints || o.isSprite || o.isLine),
       };
       const F = G.Structures;

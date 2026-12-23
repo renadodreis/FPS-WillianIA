@@ -393,6 +393,27 @@ tempo é do aparelho.
   âncora PERFEITA. A régua que sobrevive é o CENTRO DA CABEÇA do boneco, com as
   referências colhidas numa pose já agachada mas antes do engate da coluna.
 
+### Preset de sessão que chega tarde, ou ao contrário (2026-12-23)
+
+- **`setFramebufferScaleFactor` só vale ANTES do `setSession`.** O three lê a
+  escala ao criar a camada; depois disso ele avisa no console e ignora. O preset
+  dizia 0,9 desde o começo e o headset desenhou em 1,0. O teste cobrava a chamada
+  num dublê. A régua que pega é o argumento do `XRWebGLLayer`
+  (`test/xr-ajustes.test.js`).
+- **Vinheta se mede em PIXEL.** `conforto.tunel` valia 0 parado, como devia, e a
+  tela escurecia a 40° do centro (17 % da luz) porque o uniform estava com o
+  sentido trocado. `test/xr-vinheta-pixel.test.js` desenha o mesmo quadro com e
+  sem a malha.
+- **`castShadow = false` numa cascata do CSM não apaga a cascata:** vira um sol
+  extra, sem sombra, sobre o mundo inteiro (2,1–2,25× de luz). Encurte
+  `csm.lights` e `CSM_CASCADES` juntos (`js/xr/xrquality.js`).
+- **Sem estéreo ligado o IWER dá a tela toda ao olho esquerdo e largura ZERO ao
+  direito.** Sonda de pixel usa o viewport com largura maior que zero.
+- **Tempo de GPU sem aparelho:** `node scripts/vr-gpu.js` (ablação com timer
+  query, ~50 s). Compare só dentro da mesma execução, com a máquina livre.
+- **Suíte em paralelo:** `node scripts/run-tests.js --grupos=N`, com trava por
+  porta e triagem isolada no fim. Rode numa worktree para seguir editando.
+
 ## Contratos do código (js/xr/)
 
 - **`scene > xrRig > camera`.** Em XR o three SOBRESCREVE `camera.position`,

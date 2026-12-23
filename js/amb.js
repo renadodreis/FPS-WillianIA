@@ -68,8 +68,8 @@ export function createAmb(deps) {
        profundidade com alpha 0,95, o resto do passe se resolve pelo depth test
        (efeito aditivo atrás some, efeito na frente soma por cima). Medido: com
        a origem decidindo, um quadro aditivo à frente das asas mudava até 71 de
-       255; com renderOrder = -1 o mesmo quadro dá zero. Nada mais no projeto
-       usa renderOrder (tudo é 0), então -1 é o primeiro da fila e só isso. */
+       255; com renderOrder = -1 o mesmo quadro dá zero. Nenhum outro
+       transparente usa renderOrder (tudo é 0), então -1 é o primeiro da fila e só isso. */
     m.renderOrder = -1;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     bflies.forEach((b, i) => {

@@ -600,7 +600,7 @@ export function createXrHud({
     if (!ctx) return;
     const br = d.br || null;
     const feed = Array.isArray(d.feed) ? d.feed.slice(-3) : [];
-    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona].join('/') : 'solo',
+    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : 'solo',
       num(d.granadas), num(d.medkits), num(d.abates), feed.join('~')].join('|');
     if (assin === p.assin) return;
     p.assin = assin;
@@ -619,7 +619,7 @@ export function createXrHud({
     ctx.fillText(br ? String(br.fase || 'BR') : 'SOLO', 20, 38);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#ffd7a0';
-    ctx.fillText(br ? (num(br.vivos) + ' VIVOS') : (num(d.abates) + ' ABATES'), PULSO_CV_W - 20, 38);
+    ctx.fillText(br ? (br.vivos === null ? '' : num(br.vivos) + ' VIVOS') : (num(d.abates) + ' ABATES'), PULSO_CV_W - 20, 38);
 
     ctx.textAlign = 'left';
     ctx.font = 'bold 36px system-ui, sans-serif';
@@ -632,6 +632,11 @@ export function createXrHud({
     }
     ctx.fillText('GRANADAS  ' + num(d.granadas), 20, 152);
     ctx.fillText('KITS  ' + num(d.medkits), 20, 200);
+    if (br && Number.isFinite(br.ping)) {
+      ctx.textAlign = 'right';
+      ctx.fillText(br.ping + ' ms', PULSO_CV_W - 20, 200);
+      ctx.textAlign = 'left';
+    }
 
     ctx.font = '32px system-ui, sans-serif';
     ctx.fillStyle = '#9fb3c8';
