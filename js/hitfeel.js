@@ -47,7 +47,8 @@ const CSS = `
 `;
 
 export function createHitFeel(deps) {
-  const { ui, SFX, FX, camera, doc = typeof document === 'undefined' ? null : document } = deps;
+  // `xr()` devolve o retorno de combate do headset (js/xr/xrgolpe.js) ou null
+  const { ui, SFX, FX, camera, xr = () => null, doc = typeof document === 'undefined' ? null : document } = deps;
   // sem DOM (import fora do navegador) a camada de tela vira no-op em vez de
   // null: quem chama nunca precisa checar
   if (!doc) return { hitmarker() {}, tookHit() {}, armorBreak() {} };
@@ -61,6 +62,8 @@ export function createHitFeel(deps) {
   const marker = ui.hitmarker;
   let markerTimer = null;
   function hitmarker(flavor) {
+    const g = xr();
+    if (g) { g.acerto(flavor); return; }   // DOM não aparece em VR
     if (!marker) return;
     marker.classList.remove('head', 'kill');
     if (flavor === 'head' || flavor === 'kill') marker.classList.add(flavor);
@@ -83,7 +86,9 @@ export function createHitFeel(deps) {
   const BURST_MS = 650;
   let accHp = 0, accAr = 0, accAt = 0, tookTimer = null;
 
-  function tookHit(dmg, absorbed, lethal) {
+  function tookHit(dmg, absorbed, lethal, de = null) {
+    const g = xr();
+    if (g) { g.dano(de, dmg + absorbed, lethal); return; }
     const now = Date.now();
     if (now - accAt > BURST_MS) { accHp = 0; accAr = 0; }
     accAt = now;

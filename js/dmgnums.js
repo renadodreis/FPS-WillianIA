@@ -1,5 +1,6 @@
 export function createDmgNums(deps) {
-  const { rand, _v1, camera } = deps;
+  // `xr()` devolve o retorno de combate do headset (js/xr/xrgolpe.js) ou null
+  const { rand, _v1, camera, xr = () => null } = deps;
   const N = 16, pool = [];
   for (let i = 0; i < N; i++) {
     const d = document.createElement('div');
@@ -9,6 +10,8 @@ export function createDmgNums(deps) {
   }
   let idx = 0;
   function spawn(worldPos, amount, head) {
+    const g = xr();
+    if (g) { g.numero(worldPos, amount, head); return; }   // DOM não aparece em VR
     const p = pool[idx]; idx = (idx + 1) % N;
     _v1.copy(worldPos).project(camera);
     if (_v1.z > 1) return;
