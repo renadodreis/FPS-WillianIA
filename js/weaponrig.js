@@ -336,6 +336,10 @@ export function createWeaponRig(deps) {
   }
 
   /* ---------- mecanismos visuais (bind pose salvo; delta por frame) ---------- */
+  /* ESTE GASTO É CONTRATO: aqui nascia o material dos blocos pretos que viraram
+     peça do modelo. Isto roda no boot, com o `Math.random` seedado, e o UUID
+     dele levava 4 números: sem eles, inimigos e alien nascem em outro lugar. */
+  THREE.MathUtils.generateUUID();
   const MECH_MAT = {
     brass: new THREE.MeshStandardMaterial({ color: 0xc9a04e, metalness: 0.85, roughness: 0.35 }),
     shell: new THREE.MeshStandardMaterial({ color: 0xb3474e, roughness: 0.5 }),
