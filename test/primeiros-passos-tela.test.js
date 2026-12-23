@@ -164,6 +164,11 @@ describe('primeiros passos na partida online', { skip: pular }, () => {
   async function pousar(dx) {
     await h.page.keyboard.press('Space', { delay: 60 });
     await h.page.waitForFunction('window.__BR_debug.S.phase === "FALL"', { timeout: 5000 });
+    /* na nave o aviso da partida já cala a dica; na QUEDA ele some em 3 s, e
+       daí em diante só a fase segura (sem isto, tirar a fase passava verde) */
+    await h.page.waitForFunction('document.getElementById("brHint").style.display !== "block"', { timeout: 8000 });
+    for (let i = 0; i < 20; i++) { assert.equal(await cartao(h), null, 'a dica falou na queda'); await dorme(100); }
+    assert.equal(await h.play(() => window.__BR_debug.S.phase), 'FALL', 'pousou antes da medida: a queda não foi medida');
     await h.play(dx => {
       const D = window.__BR_debug, c = D.crates.find(k => !k.opened), P = window.__game.player;
       window.__bau = c; P.invulnUntil = 1e9;
@@ -189,6 +194,11 @@ describe('primeiros passos na partida online', { skip: pular }, () => {
     await dorme(500);
     assert.match(await cartao(h), /Ache um baú/);
     await h.play(() => { const c = window.__bau; window.QA.reset(c.x + 1.2, c.z); });
+    // ANTES de abrir: é o único momento em que os dois teriam o que dizer
+    await h.page.waitForFunction('/ABRIR BAÚ/.test(document.getElementById("brHint").innerText)', { timeout: 8000 });
+    await dorme(400);
+    assert.equal(await h.play(() => document.getElementById('brHint').style.display), 'block', 'sem o aviso da partida não há o que comparar');
+    assert.equal(await cartao(h), null, 'a dica do tutorial brigou com a da partida');
     for (let i = 0; i < 15 && !await h.play(() => window.__bau.opened); i++) {
       await h.page.keyboard.press('e', { delay: 50 }); await dorme(700);
       const t = await cartao(h);
