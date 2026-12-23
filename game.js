@@ -3946,6 +3946,7 @@ XRUI.conectarSocial({
       // sem partida em andamento não existe "sair da partida": botão morto é
       // pior que botão ausente, e chegava-se nele em dois cliques do menu
       jogando: state.started,
+      naSala: salaNoAr(),
       partida: (D && D.S && D.S.matchNum) || '',
       tempo: (D && D.S && D.S.phase === 'PLAY') ? `${mm}:${ss}` : '',
     };
@@ -3957,6 +3958,8 @@ XRUI.conectarSocial({
        manda começar quer jogar — painel aberto mantém o jogo pausado. */
     comecar: () => { if (__mpSocket) __mpSocket.emit('requestStart'); if (state.started) XRUI.fechar(); },
     // (na sala o painel fica: é nele que a contagem aparece)
+    /* o MESMO pedido do campo da página: guarda o código e respeita a espera */
+    reivindicar: (codigo, cb) => (window.__BR_claimHost ? window.__BR_claimHost(codigo, false, cb) : cb(true)),
     // ...e daqui também se sai para o menu DENTRO do mundo, não para o desktop
     sair: () => { voltarAoMenu(); },
   },
@@ -3998,9 +4001,11 @@ XRUI.conectarMenu({
     sairVR: () => { XR.exit(); },
   },
 });
-/* a barra "ESPECTANDO FULANO" do br-game.js, com o botão do controle */
+/* a barra "ESPECTANDO FULANO" do br-game.js, com o botão do controle; na nave, a
+   dica com a contagem do salto, que como aviso ficava parada no primeiro número */
 const legendaDoEspectador = () => {
   const D = window.__BR_debug;
+  if (D && D.S && D.S.phase === 'SHIP') return textoVR($('brHint').innerHTML);
   if (!D || !D.S || D.S.phase !== 'SPECT') return '';
   return ($('brSpect').textContent || '').replace(/^[^A-ZÀ-Ú]+/, '').replace(/\[ESPAÇO\] troca/, 'A: TROCAR');
 };
@@ -4033,7 +4038,7 @@ const XRHud = createXrHud({
       const naSala = D.S.phase === 'LOBBY' || D.S.phase === 'COUNTDOWN';
       const mm = String(Math.floor(t / 60)).padStart(2, '0'), ss = String(t % 60).padStart(2, '0');
       return {
-        fase: FASE_XR[D.S.phase] || D.S.phase, vivos: naSala ? null : D.S.alive,
+        fase: FASE_XR[D.S.phase] || D.S.phase, vivos: naSala ? null : D.S.aliveCount,
         tempo: naSala ? '' : `${mm}:${ss}`,
         ping: +SETTINGS.ping !== 0 && window.__MP_ping != null ? window.__MP_ping : null,
         zona: D.zc ? (D.zc.label || (D.zc.closesIn > 0 ? `zona fecha em ${Math.ceil(D.zc.closesIn)}s` : '')) : '',
@@ -4991,6 +4996,13 @@ function lerPassos(plataforma, modo) {
   e.recarregando = !!gun.reloading; e.tiroSeco = gun.mag === 0 && gun.lastShot === state.gameTime;
   e.baus = br ? D.bausMeus : 0;   // só os que EU abri, contados no "sim" do servidor
   e.gas = br && !!D.S.plan && D.S.plan.gas !== 'off'; e.gasInverso = e.gas && D.S.plan.gas === 'inversa';
+  if (plataforma === 'quest') {   // o que as dicas de ocasião perguntam
+    e.vida = player.health / player.maxHealth; e.kits = inventory.medkits; e.granadas = inventory.nades;
+    e.duasMaos = XRArma.duasMaos(); e.penteNaMao = XRArma.recarga().penteNaMao;
+    e.inimigoDist = Infinity;
+    for (const o of br ? window.__MP_remotePlayers || [] : Enemies.list)
+      if (o.alive) e.inimigoDist = Math.min(e.inimigoDist, o.group.position.distanceTo(player.pos));
+  }
   e.missao = br ? '' : Missions.texto;
   e.missaoDist = alvoMissao ? Math.hypot(alvoMissao.x - e.x, alvoMissao.z - e.z) : 0;
   return e;

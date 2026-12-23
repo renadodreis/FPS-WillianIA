@@ -476,10 +476,11 @@
     }
     /* vira anfitrião com o código impresso no console do servidor;
        fica salvo no navegador e é re-enviado a cada reload (nextMatch recarrega a página) */
-    function claimHost(code, silent) {
+    function claimHost(code, silent, aoResponder) {
       code = String(code || '').trim();
       if (!code) return;
       socket.timeout(3000).emit('claimHost', { code }, (err, res) => {
+        if (aoResponder) aoResponder(err, res);   // a sala do headset (js/xr/xrsocial.js) lê a mesma resposta
         const hm = document.getElementById('brHostMsg');
         if (!err && res && res.ok) {
           try { localStorage.setItem('br_hostcode', code); } catch (e) {}
@@ -497,6 +498,7 @@
         }
       });
     }
+    window.__BR_claimHost = claimHost;
     /* debounce do hello (R2): antes emitia a CADA tecla/arraste e cada hello faz
        broadcastRoster O(N) no servidor. Coalesce em ~250ms mandando o último estado. */
     let _helloT = null;
