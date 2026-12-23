@@ -55,6 +55,9 @@
     /* corpo, arma, paraquedas e nome de TODOS num comando de desenho cada
        (js/bonecos.js); aqui ficam a pose, as cores e as regras */
     const Bonecos = MP.criarBonecos({ scene: MP.scene });
+    /* o molde das armas remotas gastava 216 números do Math.random semeado aqui;
+       sem gastá-los, todo sorteio seguinte da partida sai do lugar */
+    for (let i = 0; i < 216; i++) Math.random();
 
     /* ================================================================
        POSTURA DO BONECO REMOTO — agachar de verdade.
