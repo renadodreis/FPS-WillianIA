@@ -21,7 +21,8 @@ const ESPIAO = `(() => {
   window.__escrito = [];
   const orig = CanvasRenderingContext2D.prototype.fillText;
   CanvasRenderingContext2D.prototype.fillText = function (t, ...r) {
-    if (window.__escrito.length < 5000) window.__escrito.push(String(t));
+    /* só o canvas do PULSO (512 × 384): a aba SALA do menu escreve a mesma palavra */
+    if (this.canvas.width === 512 && this.canvas.height === 384) window.__escrito.push(String(t));
     return orig.call(this, t, ...r);
   };
   window.__escalas = [];
@@ -71,10 +72,19 @@ describe('configurações do app no painel de VR', { skip: !CHROME && 'Chrome n�
   after(async () => { if (h) await h.close(); });
 
   it('na SALA o pulso não inventa relógio nem conta "0 VIVOS"', async () => {
-    const r = await h.play(() => ({
-      fase: window.__BR_debug.S.phase,
-      t: window.__escrito.filter(s => /^\d+:\d\d$|VIVOS$|^SALA$|^LOBBY$/.test(s)),
-    }));
+    const r = await h.play(async () => {
+      /* olhar para o pulso: é só aí que o painel é desenhado */
+      const dev = window.__xrEmulado, T = window.__MP.THREE, p = dev.position;
+      const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -28 * Math.PI / 180);
+      dev.quaternion.set(q.x, q.y, q.z, q.w);
+      dev.controllers.left.position.set(p.x - 0.05, p.y - 0.22, p.z - 0.35);
+      await window.__A.espera(700);
+      dev.quaternion.set(0, 0, 0, 1);
+      return {
+        fase: window.__BR_debug.S.phase,
+        t: window.__escrito.filter(s => /^\d+:\d\d$|VIVOS$|^SALA$|^LOBBY$/.test(s)),
+      };
+    });
     assert.equal(r.fase, 'LOBBY', 'cenário: a partida já começou, este caso é sobre a espera');
     assert.ok(r.t.includes('SALA'), `o pulso não diz que o jogador está na sala: ${[...new Set(r.t)]}`);
     assert.deepEqual([...new Set(r.t.filter(s => s !== 'SALA'))], [], 'texto sem sentido antes da partida');

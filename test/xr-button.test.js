@@ -85,3 +85,36 @@ describe('robustez', () => {
     }
   });
 });
+
+/* A partida seguinte recarrega a página. O navegador do headset avisa com
+   `sessiongranted`, CEDO, que pode reabrir a sessão sem gesto. */
+describe('volta ao VR sozinho depois do recarregamento da partida', () => {
+  const doc = () => {
+    const el = { classList: { toggle() {}, contains: () => false }, setAttribute() {}, addEventListener() {} };
+    return { createElement: () => ({ ...el }), body: { appendChild() {} } };
+  };
+  const PODE = { show: true, enabled: true };
+
+  it('o recado chega antes do botão e é cumprido uma vez, quando ele pode entrar', async () => {
+    const m = await import('../js/xr/xrbutton.js');
+    const xr = new EventTarget();
+    assert.equal(m.ouvirSessaoConcedida(xr), true);
+    xr.dispatchEvent(new Event('sessiongranted'));
+    let entrou = 0;
+    const b = m.createXrButton({ doc: doc(), onClick: () => { entrou++; } });
+    b.apply({ show: false, enabled: false, label: m.XR_LABEL_ENTRAR });
+    assert.equal(entrou, 0, 'entrou antes de saber se o aparelho suporta');
+    b.apply({ ...PODE, label: m.XR_LABEL_ENTRAR });
+    b.apply({ ...PODE, label: m.XR_LABEL_SAIR });
+    b.apply({ ...PODE, label: m.XR_LABEL_ENTRAR });
+    assert.equal(entrou, 1);
+  });
+
+  it('sem o recado o botão nunca entra sozinho', async () => {
+    const m = await import('../js/xr/xrbutton.js');
+    let entrou = 0;
+    m.createXrButton({ doc: doc(), onClick: () => { entrou++; } }).apply({ ...PODE, label: m.XR_LABEL_ENTRAR });
+    assert.equal(entrou, 0);
+    assert.equal(m.ouvirSessaoConcedida(undefined), false);
+  });
+});

@@ -177,7 +177,11 @@ export function createXrGolpe({ THREE, scene, camera, olho, conforto = null, noS
     for (const a of arcos) { a.t0 = -9; a.m.visible = false; if (a.m.parent) a.m.parent.remove(a.m); }
   }
 
-  return { numero, acerto, dano, quadro, sair, anguloDe,
+  /* Monta antes da partida e devolve um de cada para o js/prewarm.js compilar:
+     nascendo no primeiro acerto, o shader compilava no meio do tiroteio. */
+  const preparar = () => (montar() ? [marca.s, nums[0].s, arcos[0].m] : []);
+
+  return { numero, acerto, dano, quadro, sair, anguloDe, preparar,
     get marca() { return marca && marca.s; }, get numeros() { return nums ? nums.map(n => n.s) : []; },
     get arcos() { return arcos ? arcos.map(a => a.m) : []; } };
 }

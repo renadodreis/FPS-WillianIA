@@ -124,7 +124,17 @@ describe('minimapa dentro do mundo em VR (IWER, sessão imersiva real)', { skip:
   before(async () => {
     h = await bootEmVR(bootGame, { port: PORT });
     await h.play(instalarSondas);
-    await h.play(() => window.__A.espera(800));
+    /* O PULSO SÓ APARECE PARA QUEM OLHA PARA ELE: a mão esquerda sobe e a
+       cabeça baixa até ela, em todos os casos — inclusive no do custo, que
+       mediria zero com o painel apagado. */
+    await h.play(async () => {
+      const dev = window.__xrEmulado, T = window.__MP.THREE;
+      const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -28 * Math.PI / 180);
+      dev.quaternion.set(q.x, q.y, q.z, q.w);
+      const p = dev.position;
+      dev.controllers.left.position.set(p.x - 0.05, p.y - 0.25, p.z - 0.45);
+      await window.__A.espera(900);
+    });
   });
   after(async () => { if (h) await h.close(); });
 
@@ -169,6 +179,7 @@ describe('minimapa dentro do mundo em VR (IWER, sessão imersiva real)', { skip:
 
   it('o mapa custa poucas draw calls', async () => {
     const dif = await h.play(() => window.__M.custo(7));
+    assert.ok(dif && dif.some(d => d > 0), `o mapa não estava sendo desenhado: ${JSON.stringify(dif)}`);
     assert.ok(Array.isArray(dif) && dif.length === 7, 'não deu para medir o custo');
     const m = mediana(dif);
     assert.ok(m <= 2, `o painel do mapa custa ${m} draw calls por olho (mediana de ${JSON.stringify(dif)}); um quad texturizado tem que custar 1`);

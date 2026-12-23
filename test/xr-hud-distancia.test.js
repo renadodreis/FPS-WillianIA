@@ -118,12 +118,19 @@ describe('a UI em VR fica na profundidade de conforto e continua legível (H2)',
         dev.position.set(0, 1.70, 0);
         dev.quaternion.set(0, 0, 0, 1);
         await new Promise(r => setTimeout(r, 900));
+        for (let i = 0; i < 4; i++) { window.__H.armaPronta(); await new Promise(r => setTimeout(r, 150)); }
+        const { arma } = window.__H.estado();
+        /* o painel do pulso só existe para quem OLHA para ele (o de fábrica), e
+           a munição cede o lugar quando os dois se cobrem: cada um é medido no
+           gesto dele. Aqui a cabeça baixa 25°, como quem consulta um relógio. */
+        const q = new window.__MP.THREE.Quaternion()
+          .setFromAxisAngle(new window.__MP.THREE.Vector3(1, 0, 0), -25 * Math.PI / 180);
+        dev.quaternion.set(q.x, q.y, q.z, q.w);
         for (let i = 0; i < 8; i++) {
-          window.__H.armaPronta();
-          window.__H.pulsoNaVista();
+          window.__H.pulsoNaVista(0.35, 0.05);
           await new Promise(r => setTimeout(r, 150));
         }
-        return window.__H.estado();
+        return { ...window.__H.estado(), arma };
       });
       pais = await h.play(() => window.__H.pais());
       const linha = c => {

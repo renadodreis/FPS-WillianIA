@@ -37,6 +37,20 @@ export function xrButtonState({ env, supported = false, presenting = false } = {
   return { show: false, enabled: false, label: XR_LABEL_ENTRAR, reason: e.reason || '' };
 }
 
+/* A PARTIDA SEGUINTE RECARREGA A PÁGINA (mapa novo), e recarregar derruba a
+   sessão: a cada fim de partida o jogador caía na página 2D do navegador, com o
+   aparelho na cabeça. O navegador do headset avisa com `sessiongranted` que a
+   navegação veio de dentro do VR e deixa abrir a sessão SEM gesto. O evento sai
+   cedo, antes de o jogo existir: por isso o ouvinte mora aqui, na carga do
+   módulo, e só guarda o recado para o botão usar quando nascer. */
+let concedida = false, aoConceder = null;
+export function ouvirSessaoConcedida(xr) {
+  if (!xr || typeof xr.addEventListener !== 'function') return false;
+  xr.addEventListener('sessiongranted', () => { concedida = true; if (aoConceder) aoConceder(); });
+  return true;
+}
+if (typeof navigator !== 'undefined') ouvirSessaoConcedida(navigator.xr);
+
 /* ---- camada fina de DOM ----
    Nasce sob demanda e some quando a política diz que não é pra estar lá.
    Estilo inline pelo mesmo motivo do perfhud: o botão não pode depender
@@ -56,7 +70,17 @@ export function createXrButton({ doc = document, parent, onClick } = {}) {
     return el;
   }
 
+  let pronto = false;                  // já dá para entrar, e ainda não entrou
+  const entrarSeConcedida = () => {
+    if (!concedida || !pronto || !onClick) return;
+    concedida = false;
+    onClick();
+  };
+  aoConceder = entrarSeConcedida;
+
   function apply(state) {
+    pronto = !!(state.show && state.enabled && state.label === XR_LABEL_ENTRAR);
+    entrarSeConcedida();
     if (!state.show) {
       if (el && el.parentNode) el.parentNode.removeChild(el);
       el = null;
