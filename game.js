@@ -48,6 +48,7 @@ import { createPickups } from './js/pickups.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
+import { createLoteCena } from './js/lotecena.js';
 import { createVolcano } from './js/volcano.js';
 import { createEnemies } from './js/enemies.js';
 import { createBoss } from './js/boss.js';
@@ -834,7 +835,8 @@ const Grass = createGrass({ CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simp
   // celular: menos chunks re-preenchidos por frame. É só PACING — o conteúdo
   // de cada chunk é determinístico por (cx,cz) no RNG local da grama, então
   // QUANDO ele é preenchido não muda um byte do mundo.
-  rebuildBudget: __mobile ? MOBILE_GRASS_REBUILD_BUDGET : undefined });
+  rebuildBudget: __mobile ? MOBILE_GRASS_REBUILD_BUDGET : undefined,
+  emXR: () => XR.presenting });
 await bootFase('terreno e grama');
 
 /* ================================================================
@@ -5652,6 +5654,9 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
     return b;
   } });
 
+/* em VR, as peças pequenas do cenário saem em poucos comandos (js/lotecena.js) */
+const LoteCena = createLoteCena({ scene, csmMat, emXR: () => XR.presenting, fora: () => [XR.rig] });
+
 /* PRIMEIRO FRAME ANTECIPADO — daqui pra trás já rodou TODO o worldgen
    sensível à seed (terreno, grama, construções, criaturas, Canhão/atrações/
    segredos, que são noSeed — comentário do Canhão, js/cannon.js:28); daqui
@@ -5700,7 +5705,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, Volcano, Skeletons,
+  state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

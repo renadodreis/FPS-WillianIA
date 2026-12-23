@@ -1,9 +1,11 @@
 /* grama instanciada com vento no vertex shader — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
+import { noSeed } from './meshutils.js';
 
 export function createGrass(deps) {
   const { CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings = [],
-    cityGrassFactor = null, worldSeed = 424242, rebuildBudget = 6 } = deps;
+    cityGrassFactor = null, worldSeed = 424242, rebuildBudget = 6,
+    emXR = () => false } = deps;   // sessão de VR: o tapete inteiro em até 3 comandos (ver tapeteUnico)
   /* RNG LOCAL por chunk: (seed, cx, cz) → mesmo conteúdo SEMPRE — preencher,
      reciclar, sair e voltar produz exatamente as mesmas matrizes/fases/cores,
      sem depender da ordem global do Math.random. */
@@ -175,9 +177,18 @@ export function createGrass(deps) {
       uniform float uWind;
       uniform vec2  uWindDir;
       uniform float uPatchRadius;
-      attribute float aPhase;
-      attribute vec3  aTint;
-      attribute float aTrack;
+      #ifdef TAPETE_UNICO
+        /* x = camada do pedaço na textura, y = desconto para gl_InstanceID virar
+           o índice da lâmina DENTRO do pedaço (o atributo anda de pedaço em
+           pedaço, não de lâmina em lâmina) */
+        attribute vec2 aPedaco;
+        uniform highp usampler2DArray uLaminas;
+        float aPhase, aTrack; vec3 aTint;
+      #else
+        attribute float aPhase;
+        attribute vec3  aTint;
+        attribute float aTrack;
+      #endif
       uniform float uTrackFade;
       varying vec2 vUv;
       varying vec3 vTint;
@@ -202,6 +213,20 @@ export function createGrass(deps) {
       }
 
       void main() {
+        #ifdef TAPETE_UNICO
+          int lamina = (gl_InstanceID + int(aPedaco.y)) * 2;
+          ivec3 onde = ivec3(lamina & 63, lamina >> 6, int(aPedaco.x));
+          uvec4 l0 = texelFetch(uLaminas, onde, 0), l1 = texelFetch(uLaminas, onde + ivec3(1, 0, 0), 0);
+          vec2 m0 = unpackHalf2x16(l1.x), m1 = unpackHalf2x16(l1.y), m2 = unpackHalf2x16(l1.z);
+          vec3 eixoX = vec3(m0, m1.x), eixoY = vec3(m1.y, m2) / 16.0;
+          mat4 instanceWorld = mat4(vec4(eixoX, 0.0), vec4(eixoY, 0.0),
+            vec4(normalize(cross(eixoX, eixoY * 1024.0)), 0.0), vec4(uintBitsToFloat(l0.xyz), 1.0));
+          aTrack = uintBitsToFloat(l0.w);
+          aTint = vec3(l1.w & 255u, (l1.w >> 8) & 255u, (l1.w >> 16) & 255u) / 204.0;
+          aPhase = float(l1.w >> 24) / 256.0;
+        #else
+          mat4 instanceWorld = modelMatrix * instanceMatrix;
+        #endif
         vUv = uv;
         vTint = aTint;
         vec3 transformed = position;
@@ -213,7 +238,6 @@ export function createGrass(deps) {
         transformed.y *= 1.0 - trackK * 0.85;
 
         // some suavemente perto da borda do patch (esconde o recorte)
-        mat4 instanceWorld = modelMatrix * instanceMatrix;
         float dCam = distance((instanceWorld * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition);
         float edgeFade = 1.0 - smoothstep(uPatchRadius * 0.72, uPatchRadius * 0.97, dCam);
         transformed.y *= edgeFade;
@@ -268,6 +292,7 @@ export function createGrass(deps) {
 
   // chunks: cada um e um InstancedMesh com bounding sphere propria p/ frustum culling
   const chunks = [];
+  let tapete = null;            // desenho único da sessão de VR; nasce na primeira entrada
   const dummy = new THREE.Object3D();
   const tintCol = new THREE.Color();
 
@@ -369,6 +394,7 @@ export function createGrass(deps) {
       (chunk.mesh.boundingSphere = new THREE.Sphere());
     esfera.center.set(0, (yBase + yTopo) / 2, 0);
     esfera.radius = Math.hypot(ALCANCE, (yTopo - yBase) / 2);
+    if (tapete) tapete.copiar(chunk);
   }
 
   /* ================= CORTE DO QUE NÃO PINTA PIXEL =====================
@@ -420,9 +446,10 @@ export function createGrass(deps) {
        E é exatamente o vetor que o shader lê: o three preenche o uniform
        `cameraPosition` com `setFromMatrixPosition(camera.matrixWorld)`. */
     _camMundo.setFromMatrixPosition(camera.matrixWorld);
-    const dx = Math.max(0, Math.abs(_camMundo.x - mesh.position.x) - SIZE / 2);
-    const dz = Math.max(0, Math.abs(_camMundo.z - mesh.position.z) - SIZE / 2);
-    return Math.hypot(dx, dz) > CORTE_FADE;
+    return distanciaAoPedaco(mesh.position, _camMundo.x, _camMundo.z) > CORTE_FADE;
+  }
+  function distanciaAoPedaco(p, x, z) {
+    return Math.hypot(Math.max(0, Math.abs(x - p.x) - SIZE / 2), Math.max(0, Math.abs(z - p.z) - SIZE / 2));
   }
   function instalarCorteDeFade(mesh) {
     mesh.onBeforeRender = (renderer, cena, camera) => {
@@ -483,6 +510,139 @@ export function createGrass(deps) {
   }
   atualizarLods();
 
+  /* ================= O TAPETE EM UM COMANDO (SÓ EM VR) =====================
+     Cada pedaço é um comando por olho: ~60 no quadro, 120 nos dois, e no Quest
+     o que falta é processador (~0,027 ms por comando). Aqui os mesmos pedaços
+     saem em até TRÊS comandos, um por degrau de lâmina.
+
+     As lâminas dos 169 pedaços moram numa textura, uma camada por pedaço; o
+     desenho é instanciado e só com os pedaços do quadro: `aPedaco` anda de
+     PER_CHUNK em PER_CHUNK lâminas (o divisor do atributo) e diz a camada. Quem
+     entra na lista é decidido pela MESMA esfera e pelo MESMO corte de borda dos
+     pedaços soltos — mesma grama, mesma altura, mesmo alcance, mesma sombra de
+     vento. Lâmina a menos aqui seria wallhack contra quem está agachado, e
+     test/grama-tapete.test.js compara as duas pixel a pixel.
+
+     Os pedaços continuam na cena, visíveis, e são a fonte da verdade: a oclusão
+     da retícula e os testes leem deles. Em VR só a camada (`layers`) muda. */
+  function criarTapete() {
+    const LARG = 64, ALT = Math.ceil(PER_CHUNK * 2 / LARG), T = LARG * ALT * 4;
+    const dados = new Uint32Array(T * chunks.length), flut = new Float32Array(dados.buffer);
+    const tex = new THREE.DataArrayTexture(dados, LARG, ALT, chunks.length);
+    tex.format = THREE.RGBAIntegerFormat; tex.type = THREE.UnsignedIntType; tex.internalFormat = 'RGBA32UI';
+    tex.needsUpdate = true;
+    const mat = new THREE.ShaderMaterial({
+      fog: true, side: THREE.DoubleSide, defines: { TAPETE_UNICO: 1 },
+      vertexShader: material.vertexShader, fragmentShader: material.fragmentShader,
+    });
+    // os MESMOS uniforms (clima, sol e vento escrevem nos do material dos pedaços)
+    mat.uniforms = { ...uniforms, uLaminas: { value: tex } };
+    const meia = THREE.DataUtils.toHalfFloat, par = (a, b) => (meia(a) | (meia(b) << 16)) >>> 0;
+    const byte = v => Math.max(0, Math.min(255, Math.round(v * 204)));   // tint vai até 1,2
+    let parcial = false;
+    function subir(k) {
+      if (parcial) tex.addLayerUpdate(k);
+      tex.needsUpdate = true;
+    }
+    function copiar(ch) {
+      const k = chunks.indexOf(ch), M = ch.mesh.instanceMatrix.array, g = ch.mesh.geometry.attributes;
+      const F = g.aPhase.array, C = g.aTint.array, R = g.aTrack.array, ox = ch.mesh.position.x, oz = ch.mesh.position.z;
+      for (let i = 0, m = 0, d = T * k; i < PER_CHUNK; i++, m += 16, d += 8) {
+        flut[d] = M[m + 12] + ox; flut[d + 1] = M[m + 13]; flut[d + 2] = M[m + 14] + oz; flut[d + 3] = R[i];
+        // o eixo Y vai ×16: a lâmina colapsada tem 0,0001 m e cairia no subnormal da meia precisão
+        dados[d + 4] = par(M[m], M[m + 1]);
+        dados[d + 5] = par(M[m + 2], M[m + 4] * 16);
+        dados[d + 6] = par(M[m + 5] * 16, M[m + 6] * 16);
+        dados[d + 7] = (byte(C[i * 3]) | byte(C[i * 3 + 1]) << 8 | byte(C[i * 3 + 2]) << 16 |
+          Math.min(255, F[i] * 256 | 0) << 24) >>> 0;
+      }
+      subir(k);
+    }
+    function copiarTrilha(ch) {
+      const k = chunks.indexOf(ch), R = ch.mesh.geometry.attributes.aTrack.array;
+      for (let i = 0, d = T * k + 3; i < PER_CHUNK; i++, d += 8) flut[d] = R[i];
+      subir(k);
+    }
+    for (const ch of chunks) copiar(ch);
+    parcial = true;
+
+    const raiz = new THREE.Object3D();
+    raiz.name = 'tapeteDeGrama';
+    const niveis = NIVEIS.map(lamina => {
+      const src = lamina(), geo = new THREE.InstancedBufferGeometry();
+      geo.setIndex(src.index);
+      geo.setAttribute('position', src.attributes.position);
+      geo.setAttribute('uv', src.attributes.uv);
+      const pedaco = new THREE.InstancedBufferAttribute(new Float32Array(chunks.length * 2), 2, false, PER_CHUNK);
+      pedaco.setUsage(THREE.DynamicDrawUsage);
+      geo.setAttribute('aPedaco', pedaco);
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+      const malha = new THREE.Mesh(geo, mat);
+      malha.name = 'tapeteDeGrama';
+      malha.frustumCulled = false;
+      raiz.add(malha);
+      return { malha, geo, pedaco, lista: [] };
+    });
+    scene.add(raiz);
+    raiz.updateMatrixWorld(true);
+
+    const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), esf = new THREE.Sphere();
+    /* quem entra no quadro, de perto para longe: a grama da frente tapa a de
+       trás antes de ela pagar o pixel, como o three fazia com os pedaços */
+    function listar(camera) {
+      pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      fr.setFromProjectionMatrix(pm, camera.coordinateSystem, camera.reversedDepth);
+      _camMundo.setFromMatrixPosition(camera.matrixWorld);
+      const cx = _camMundo.x, cz = _camMundo.z;
+      for (const n of niveis) n.lista.length = 0;
+      for (let k = 0; k < chunks.length; k++) {
+        const ch = chunks[k], p = ch.mesh.position;
+        if (!ch.mesh.visible) continue;
+        // 0,2 m: a câmera que envolve os dois olhos fica um pouco atrás deles
+        if (corteLigado && distanciaAoPedaco(p, cx, cz) > CORTE_FADE + 0.2) { cortesNoFrame++; continue; }
+        esf.center.copy(ch.mesh.boundingSphere.center).add(p); esf.radius = ch.mesh.boundingSphere.radius;
+        if (!fr.intersectsSphere(esf)) continue;
+        ch.perto = (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz);
+        ch.fatia = k;
+        niveis[ch.nivel].lista.push(ch);
+      }
+      for (const n of niveis) {
+        n.lista.sort((a, b) => a.perto - b.perto);
+        const A = n.pedaco.array;
+        let mudou = false;
+        for (let i = 0; i < n.lista.length; i++) {
+          const f = n.lista[i].fatia;
+          if (A[i * 2] !== f || A[i * 2 + 1] !== -i * PER_CHUNK) { A[i * 2] = f; A[i * 2 + 1] = -i * PER_CHUNK; mudou = true; }
+        }
+        if (mudou) n.pedaco.needsUpdate = true;
+        n.geo.instanceCount = n.lista.length * PER_CHUNK;
+        n.malha.visible = n.lista.length > 0;
+      }
+    }
+    return { raiz, copiar, copiarTrilha, listar, niveis };
+  }
+  const CAMADA_NO_TAPETE = 1 << 20;     // nenhuma câmera do jogo liga esta camada
+  let tapeteLigado = false;
+  let tapeteLiberado = true;            // QA: debugTapete(false) compara com os pedaços soltos
+  function ligarTapete(sim) {
+    if (sim && !tapete) tapete = noSeed(criarTapete);
+    tapeteLigado = sim;
+    tapete.raiz.visible = sim;
+    for (const ch of chunks) ch.mesh.layers.mask = sim ? CAMADA_NO_TAPETE : 1;
+  }
+  /* O three chama `update(câmera)` de todo `isLOD` ao montar a lista do quadro,
+     com a câmera que envolve os dois olhos e as matrizes já do quadro. */
+  const vigia = noSeed(() => new THREE.Object3D());
+  vigia.name = 'vigiaDaGrama';
+  vigia.isLOD = true;
+  vigia.autoUpdate = true;
+  vigia.update = camera => {
+    const quer = tapeteLiberado && emXR();
+    if (quer !== tapeteLigado) ligarTapete(quer);
+    if (quer) tapete.listar(camera);
+  };
+  scene.add(vigia);
+
   function update(playerPos, carPos, time) {
     uniforms.uTime.value = time;
     uniforms.uPlayerPos.value.copy(playerPos);
@@ -502,7 +662,10 @@ export function createGrass(deps) {
         if (tx !== ch.cx || tz !== ch.cz) pending.push([ch, tx, tz]);
       }
     }
-    let budget = REBUILD_BUDGET;
+    /* Em VR, UM pedaço por quadro: refazer 6 no mesmo quadro é um soluço no
+       headset, e o pedaço que entra nasce na borda, onde a lâmina ainda tem
+       altura zero (`edgeFade`). A fila comprida (salto, queda) usa o ritmo cheio. */
+    let budget = emXR() && pending.length <= 3 * N ? 1 : REBUILD_BUDGET;
     while (pending.length && budget-- > 0) {
       const [ch, tx, tz] = pending.shift();
       fillChunk(ch, tx, tz);
@@ -590,7 +753,7 @@ export function createGrass(deps) {
         track.setX(i, uniforms.uTime.value);
         dirty = true;
       }
-      if (dirty) track.needsUpdate = true;
+      if (dirty) { track.needsUpdate = true; if (tapete) tapete.copiarTrilha(ch); }
     }
   }
 
@@ -648,5 +811,8 @@ export function createGrass(deps) {
     /* QA: chunks ainda na fila de refazer — teste que salta o jogador espera
        zerar antes de medir o que a grama cobre (senão mede grama velha) */
     get pendentes() { return pending.length; },
-    debugLod, debugAneis, debugBladeShapes, debugForceLod, debugCorteDeFade, debugCortes };
+    debugLod, debugAneis, debugBladeShapes, debugForceLod, debugCorteDeFade, debugCortes,
+    /* QA: `false` volta aos pedaços soltos dentro da sessão, para o A/B */
+    debugTapete(sim) { tapeteLiberado = sim !== false; },
+    get tapete() { return tapete && { ligado: tapeteLigado, niveis: tapete.niveis.map(n => n.lista.length) }; } };
 }
