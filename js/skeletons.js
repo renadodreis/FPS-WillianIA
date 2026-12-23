@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
 import { meleeBlocked, noHelicoptero } from './aihelpers.js';
 import { fundirPorAtlas, noSeed } from './meshutils.js';
+import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 
 /* Mapa de eixos do rig (Sketchfab exporta em T-pose; tudo abaixo foi
    validado EMPIRICAMENTE com capturas por eixo — não confiar em intuição):
@@ -282,7 +283,7 @@ export function createSkeletons(deps) {
   function makeSkeleton() {
     const g = new THREE.Group();
     g.visible = false;
-    scene.add(g);
+    scene.add(pularEscondido(g));
     const sk = {
       group: g, alive: false, enabled, hp: 0, yaw: 0, phase: rand(TAU), idlePhase: rand(TAU),
       side: list.length % 2 ? 1 : -1, // lado fixo do contorno (metade pra cada)
@@ -393,6 +394,7 @@ export function createSkeletons(deps) {
       sk.modelBaseY = root.position.y;
       sk.modelBaseQuaternion.copy(root.quaternion);
       sk.bones = collectBones(root);
+      ossosSoNoDesenho(root);
       rememberRestPose(sk);
       sk.group.add(root);
 

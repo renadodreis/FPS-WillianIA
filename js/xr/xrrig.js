@@ -172,7 +172,29 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
        `updateCamera` cairia no ramo de câmera única e zeraria a pose. */
     const xrCam = typeof xr.getCamera === 'function' ? xr.getCamera() : null;
     if (!xrCam || !xrCam.cameras || xrCam.cameras.length === 0) return false;
+    /* Pedida de 2 a 4 vezes por quadro (`sync`, `place`, vistas). Com o mesmo
+       quadro do aparelho e as mesmas entradas, a saída é a que já está escrita:
+       0,9 ms do Quest iam em refazê-la. Qualquer entrada diferente refaz. */
+    const quadro = typeof xr.getFrame === 'function' ? xr.getFrame() : null;
+    if (quadro && quadro === poseQuadro && mesmaPose()) return true;
     xr.updateCamera(camera);
+    poseQuadro = quadro;
+    guardarPose();
+    return true;
+  }
+  let poseQuadro = null;
+  const _poseVista = new Float64Array(26);
+  const _poseAgora = new Float64Array(26);
+  function lerPose(v) {
+    const p = camera.position, q = camera.quaternion, e = camera.parent ? camera.parent.matrixWorld.elements : null;
+    v[0] = p.x; v[1] = p.y; v[2] = p.z; v[3] = q.x; v[4] = q.y; v[5] = q.z; v[6] = q.w;
+    v[7] = camera.near; v[8] = camera.far; v[9] = camera.layers.mask;
+    for (let i = 0; i < 16; i++) v[10 + i] = e ? e[i] : 0;
+  }
+  const guardarPose = () => lerPose(_poseVista);
+  function mesmaPose() {
+    lerPose(_poseAgora);
+    for (let i = 0; i < 26; i++) if (_poseAgora[i] !== _poseVista[i]) return false;
     return true;
   }
 

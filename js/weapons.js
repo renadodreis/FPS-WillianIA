@@ -1,5 +1,6 @@
 /* arsenal em primeira pessoa: materiais, modelos procedurais e registro */
 import * as THREE from 'three';
+import { pularEscondido } from './matrizes.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export function createWeapons(deps) {
@@ -247,7 +248,7 @@ function buildKnife() {
 /* ---- registro do arsenal ---- */
 function makeWeapon(def, buildFn) {
   const { group, parts, muzzleAnchor } = buildFn();
-  group.visible = false;
+  pularEscondido(group).visible = false; // guardada: nem a matriz anda
   weaponKick.add(group);
   if (parts.mag) parts.mag.userData.base = { y: parts.mag.position.y, rx: parts.mag.rotation.x };
   if (parts.bolt) parts.bolt.userData.z0 = parts.bolt.position.z;

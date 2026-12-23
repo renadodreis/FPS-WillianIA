@@ -1,6 +1,7 @@
 /* VISITANTE — boss alienígena — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { noHelicoptero } from './aihelpers.js';
+import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 
 export function createAlien(deps) {
   const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, unlockWeapon, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null } = deps;
@@ -71,11 +72,11 @@ export function createAlien(deps) {
   // altura no PONTO DELE (sy é a altura do disco, 6m ao lado — numa duna
   // inclinada o Visitante nascia até 2m enterrado)
   group.position.set(SITE.x + 6, heightAt(SITE.x + 6, SITE.z + 6), SITE.z + 6);
-  scene.add(group);
+  scene.add(pularEscondido(group));
 
   /* pele nova: alien rigado (alien.optimized.glb) com a animação embutida
      "Take 001" em loop — FSM/hitbox/dano continuam os mesmos */
-  let mixer = null, hasModel = false;
+  let mixer = null, hasModel = false, animT = 0, animLeve = false;
   if (Chars) Chars.character('/assets/models/Personagens/alien.optimized.glb', { height: 3.7 })
     .then(mold => {
       const inst = mold.build();
@@ -83,6 +84,7 @@ export function createAlien(deps) {
       group.add(inst.root);
       mixer = inst.mixer;
       hasModel = true;
+      animLeve = ossosSoNoDesenho(inst.root, () => { if (animT > 0) { mixer.update(animT); animT = 0; } });
       const take = Object.values(inst.actions)[0];
       if (take) take.play();
     })
@@ -230,7 +232,7 @@ export function createAlien(deps) {
     group.rotation.y = B.yaw;
     group.position.y = heightAt(group.position.x, group.position.z) + 0.25 + Math.sin(B.phase * 2) * 0.15;
     if (hasModel) {
-      mixer.update(dt); // "Take 001" em loop dá vida ao corpo inteiro
+      if (animLeve) animT += dt; else mixer.update(dt); // "Take 001" em loop dá vida ao corpo inteiro
     } else {
       parts.armR.rotation.x = -1.2; // mão erguida disparando
       parts.armL.rotation.x = Math.sin(B.phase * 1.5) * 0.3;
