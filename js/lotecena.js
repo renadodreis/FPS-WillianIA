@@ -262,22 +262,24 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
     return false;
   }
 
+  const f = Math.fround;      // f32 da textura contra f64 da matriz: compara o que foi gravado
   function sincronizar(l) {
     const D = l.dados;
-    let mudou = false;
+    let mudou = false, pai = null, paiNaCena = false, algumaVisivel = false, algumaSombra = false;
     for (const p of l.partes) {
       if (p.fora) continue;
-      if (!naCena(p.o)) { p.vis = false; continue; }
+      // peças irmãs vêm em seguida: a subida até a cena é uma por pai, não uma por peça
+      if (p.o.parent !== pai) { pai = p.o.parent; paiNaCena = naCena(pai); }
+      if (!paiNaCena || !p.o.visible) { p.vis = false; continue; }
       const m = p.o.material;
       if (m !== p.mat || p.o.geometry !== p.geo || !m.visible || m.transparent !== l.translucido ||
           (!l.translucido && m.opacity < 1)) {
         if (p.o.geometry !== p.geo || !p.chave.startsWith(chaveDoMaterial(m) || '?')) { devolver(p); continue; }
         p.mat = m;
       }
-      p.vis = true;
+      p.vis = algumaVisivel = true;
+      if (p.o.castShadow) algumaSombra = true;
       const e = p.o.matrixWorld.elements, d = p.d;
-      // f32 da textura contra f64 da matriz: compara o que foi gravado
-      const f = Math.fround;
       if (!p.pronta || D[d + 3] !== f(e[12]) || D[d + 7] !== f(e[13]) || D[d + 11] !== f(e[14]) ||
           D[d] !== f(e[0]) || D[d + 4] !== f(e[1]) || D[d + 8] !== f(e[2]) ||
           D[d + 1] !== f(e[4]) || D[d + 5] !== f(e[5]) || D[d + 9] !== f(e[6]) ||
@@ -310,6 +312,8 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       }
     }
     if (mudou) l.tex.needsUpdate = true;
+    l.malha.visible = algumaVisivel;
+    l.malha.castShadow = algumaSombra;
   }
 
   /* faixas das peças dentro do recorte; vizinhas na geometria viram uma só */
@@ -381,8 +385,6 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       sincronizar(l);
       listar(l, l.malha.vista, frustum, false, c[12], c[13], c[14]);
       l.malha.usar(l.malha.vista);
-      l.malha.visible = l.partes.some(p => p.vis);
-      l.malha.castShadow = l.partes.some(p => p.vis && p.o.castShadow);
     }
   };
   scene.add(raiz);
