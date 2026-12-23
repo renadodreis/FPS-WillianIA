@@ -1,7 +1,8 @@
 /* IA dos soldados inimigos (FSM patrulha/persegue/ataca) — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { fuseBody } from './meshutils.js';
+import { fuseBody, corpoComSombra } from './meshutils.js';
+import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 import { meleeBlocked, noHelicoptero, primeiroObstaculo, linhaLivre } from './aihelpers.js';
 
 export function createEnemies(deps) {
@@ -130,14 +131,14 @@ export function createEnemies(deps) {
     /* PERF: até aqui o boneco são ~32 (executivo) a 38 (soldado) meshes soltos,
        ou seja, uma draw call cada. Medido no viewport de celular, os 8
        executivos da Torre Nexus custavam 256 das 560 draw calls do frame.
-       fuseBody junta tudo em 7–9 malhas — uma por (material, castShadow) —
-       usando os membros como ossos rígidos. Material, cor, sombra e pose ficam
-       idênticos; o flash fica de fora porque tem material próprio e é ligado/
+       fuseBody junta tudo em UMA malha (`unir`: cor, rugosidade, metal e brilho
+       viram atributo do vértice), usando os membros como ossos rígidos. Cor,
+       sombra e pose ficam idênticas; o flash fica de fora porque tem material próprio e é ligado/
        desligado no tiro. O corpo tem que estar na origem e em repouso aqui,
        que é onde o esqueleto tira as inversas. */
     const { skeleton } = fuseBody(g, {
       bones: [g, parts.head, parts.armL, parts.armR, parts.legL, parts.legR],
-      keep: [flash],
+      keep: [flash], unir: corpoComSombra(csmMat),
       cache: bodyCache, cacheKey: suit ? 'executivo' : heavy ? 'pesado' : 'padrao',
     });
     return { g, parts, flash, skeleton };
@@ -273,7 +274,7 @@ export function createEnemies(deps) {
     const { g, parts, flash, skeleton } = buildBody(heavy, suit);
     // escala real fica em respawn() (chamado no fim deste construtor) — ele
     // sobrescreve qualquer scale posto aqui antes de existir `e`
-    scene.add(g);
+    scene.add(pularEscondido(g));
     const e = {
       id: idx,
       heavy, suit, plan: plan || null,
@@ -372,6 +373,8 @@ export function createEnemies(deps) {
         e.hasModel = true;
         e.mixer = mixer;
         e.actions = actions;
+        e.animT = 0; // tempo de animação à espera de alguém ver (js/matrizes.js)
+        e.animLeve = ossosSoNoDesenho(root, () => { if (e.animT > 0) { mixer.update(e.animT); e.animT = 0; } });
         if (actions.Walk) { actions.Walk.play(); actions.Walk.setEffectiveWeight(1); }
         if (actions.Shoot) { actions.Shoot.setLoop(THREE.LoopOnce, 1); actions.Shoot.clampWhenFinished = false; }
         if (actions.Punch) { actions.Punch.setLoop(THREE.LoopOnce, 1); }
@@ -592,7 +595,8 @@ export function createEnemies(deps) {
       if (e.hasModel) {
         /* GUARDIÃO rigado: Walk embutida com passo no ritmo da velocidade;
            Punch quando o player cola (dano corpo-a-corpo novo, justo e telegrafado) */
-        e.mixer.update(dt * (0.35 + e.speedF * 1.4));
+        const passo = dt * (0.35 + e.speedF * 1.4);
+        if (e.animLeve) e.animT += passo; else e.mixer.update(passo);
         if (e.actions.Walk) e.actions.Walk.setEffectiveWeight(0.25 + e.speedF * 0.75);
         if (aiming && dPlayer < 2.7 && t >= (e.nextMelee || 0) && e.actions.Punch &&
             alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {

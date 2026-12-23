@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { noHelicoptero } from './aihelpers.js';
+import { fuseBody, corpoComSombra } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 
 export function createBoss(deps) {
   const { clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, ui, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state = null } = deps;
@@ -29,7 +31,7 @@ export function createBoss(deps) {
     plate.position.set(0, 3.1, 0.42); group.add(plate);
     parts.core = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 12), mCore);
     parts.core.position.set(0, 3.05, 0.82); group.add(parts.core);
-    parts.head = new THREE.Group(); parts.head.position.y = 4.35;
+    parts.head = new THREE.Bone(); parts.head.position.y = 4.35;
     parts.head.add(cast(new THREE.Mesh(new THREE.SphereGeometry(0.48, 18, 14), mArmor)));
     const visor = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.16, 0.2, 2, 0.06), mEye);
     visor.position.set(0, 0.05, 0.4); parts.head.add(visor);
@@ -39,13 +41,13 @@ export function createBoss(deps) {
     for (const s of [-1, 1]) {
       const pad = cast(new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 10), mDark));
       pad.position.set(s * 1.25, 3.85, 0); pad.scale.y = 0.8; group.add(pad);
-      const arm = new THREE.Group(); arm.position.set(s * 1.3, 3.7, 0);
+      const arm = new THREE.Bone(); arm.position.set(s * 1.3, 3.7, 0);
       const upper = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.9, 5, 12), mArmor));
       upper.position.y = -0.6; arm.add(upper);
       const fist = cast(new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 9), mDark));
       fist.position.y = -1.35; arm.add(fist);
       parts[s < 0 ? 'armL' : 'armR'] = arm; group.add(arm);
-      const leg = new THREE.Group(); leg.position.set(s * 0.55, 1.95, 0);
+      const leg = new THREE.Bone(); leg.position.set(s * 0.55, 1.95, 0);
       const thigh = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.9, 5, 12), mArmor));
       thigh.position.y = -0.65; leg.add(thigh);
       const boot = cast(new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.5, 1, 2, 0.14), mDark));
@@ -78,10 +80,16 @@ export function createBoss(deps) {
     kw1.position.set(-0.25, 4.95, 0.25); kw1.rotation.z = 0.45; group.add(kw1);
     const kw2 = new THREE.Mesh(new RoundedBoxGeometry(0.08, 0.85, 0.18, 1, 0.03), mGold);
     kw2.position.set(0.25, 4.95, 0.25); kw2.rotation.z = -0.45; group.add(kw2);
+    /* PERF: eram 31 malhas, 62 comandos por quadro em VR, e o castelo dele se
+       vê do ponto de nascimento. Vira uma; núcleo e visor ficam de fora porque
+       o brilho deles muda em jogo (dano, fúria). Os membros eram Group e viraram
+       Bone: mesmo consumo do `Math.random` seedado. */
+    fuseBody(group, { bones: [group, parts.head, parts.armL, parts.armR, parts.legL, parts.legR],
+      keep: [parts.core, visor], unir: corpoComSombra(csmMat), boundsFactor: 1.35 });
     group.scale.setScalar(1.18); // ~5.5m de altura
   }
   group.position.set(HOME.x, supportAt(HOME.x, HOME.z), HOME.z);
-  scene.add(group);
+  scene.add(pularEscondido(group));
 
   const B = {
     alive: true, active: false, enraged: false,

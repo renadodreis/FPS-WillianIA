@@ -1,7 +1,8 @@
 /* animais (veados, lobos) — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
-import { fuseBody } from './meshutils.js';
+import { fuseBody, corpoComSombra } from './meshutils.js';
 import { noHelicoptero } from './aihelpers.js';
+import { pularEscondido } from './matrizes.js';
 
 export function createAnimals(deps) {
   const { clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups,
@@ -77,14 +78,12 @@ export function createAnimals(deps) {
        draw call cada. Medido no viewport de celular (844×390 @2, ?mobile=1,
        seed 424242), os 13 animais custavam 44 das 365 draw calls do frame — e
        esse custo é PERMANENTE, porque eles estão espalhados pelo mapa inteiro.
-       fuseBody junta tudo em 4 (cervo) ou 2 (lobo) malhas — uma por
-       (material, castShadow) — usando as PERNAS como ossos rígidos de peso 1.
+       fuseBody junta tudo em UMA malha (`unir`), usando as PERNAS como ossos
+       rígidos de peso 1.
        Material, cor, sombra e pose ficam idênticos; o corpo continua sendo a
        única peça com castShadow, então o passe de sombra não muda de tamanho.
-       Os dois chifres do cervo ficam em baldes separados porque cada um nasce
-       com material PRÓPRIO (o `new MeshStandardMaterial` está dentro do laço):
-       unificar mexeria em quantos objetos o worldgen cria, ou seja, no
-       contrato do `Math.random` seedado.
+       Cada chifre do cervo nasce com material PRÓPRIO (o `new` está dentro do
+       laço): tirar um mudaria o consumo do `Math.random` seedado, que é contrato.
        O corpo tem que estar na origem e em repouso aqui, que é onde o
        esqueleto tira as inversas.
        boundsFactor 1,08 é medido, não chutado: varrendo todo vértice em 13
@@ -96,7 +95,7 @@ export function createAnimals(deps) {
        precisa de 1,5 porque o braço de mira se estica pra frente; repetir
        esse número aqui compraria ~0,4 m de esfera à toa, e cada centímetro é
        animal desenhado depois de sair da tela. */
-    const { skeleton } = fuseBody(g, { bones: [g, ...legs], boundsFactor: 1.08 });
+    const { skeleton } = fuseBody(g, { bones: [g, ...legs], boundsFactor: 1.08, unir: corpoComSombra(csmMat) });
     return { g, legs, skeleton };
   }
   function spawnPos() {
@@ -110,7 +109,7 @@ export function createAnimals(deps) {
   function makeAnimal(predator) {
     const size = predator ? 0.85 : rand(0.9, 1.15);
     const { g, legs, skeleton } = quadruped(predator ? 0x4a4a52 : 0x9a6b42, size, predator);
-    scene.add(g);
+    scene.add(pularEscondido(g));
     const s = spawnPos();
     g.position.set(s.x, heightAt(s.x, s.z), s.z);
     const a = {

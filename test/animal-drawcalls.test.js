@@ -9,8 +9,8 @@
    animais estão espalhados pelo mapa inteiro e sempre há alguns no frustum.
 
    js/animals.js chama js/meshutils.js:fuseBody, que junta as peças em uma
-   malha por (material, castShadow) usando as PERNAS como ossos rígidos de
-   peso 1 — mesmo caminho da fusão dos inimigos (d06609f). Este arquivo é a
+   malha só (a superfície de cada peça vai no vértice) usando as PERNAS como
+   ossos rígidos de peso 1 — mesmo caminho da fusão dos inimigos (d06609f). Este arquivo é a
    rede de proteção do que NÃO pode mudar junto:
 
      1. draw calls caem de verdade (medição pelo renderer, não contagem de
@@ -35,6 +35,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
+const { LER_PECAS } = require('./helpers/pecas');
 
 /* Amplitude máxima do balanço das pernas em js/animals.js:
    sw = sin(...) * 0.55 * clamp(spd/4, 0.12, 1)  =>  |sw| <= 0.55.
@@ -42,16 +43,10 @@ const { CHROME, bootGame } = require('./helpers/harness');
    legs[1]=legs[2]=-sw, e só em rotation.x. */
 const SW = 0.55;
 
-/* Teto de draw calls de COR por animal, depois da fusão. Uma malha por
-   (material, castShadow):
-     - lobo:  corpo (castShadow) + resto                      = 2  (era 10)
-     - cervo: corpo (castShadow) + resto + 2 chifres          = 4  (era 12)
-   Cada chifre nasce com material PRÓPRIO (js/animals.js cria o material
-   dentro do laço dos dois chifres), então cai em balde separado. Unificar
-   isso mexeria em quantos materiais o worldgen cria, ou seja, no contrato do
-   `Math.random` seedado — fora do escopo desta rodada. */
-const TETO = { cervo: 4, lobo: 2 };
-const TETO_TOTAL = 42; // 8 cervos × 4 + 5 lobos × 2 (146 antes)
+/* Teto de draw calls de COR por animal: uma malha (`unir`, js/meshutils.js).
+   Eram 4 (cervo) e 2 (lobo) com uma por material. */
+const TETO = { cervo: 1, lobo: 1 };
+const TETO_TOTAL = 13; // um por animal (146 antes de qualquer fusão)
 /* O passe de sombra é medido à parte: só o corpo projeta, antes e depois, e
    é UMA peça — então continua custando 1 draw por cascata que atualizar. */
 const TETO_SOMBRA = 1;
@@ -206,8 +201,9 @@ describe('Animais — corpo fundido sem mudar o que aparece',
     let h, r;
     before(async () => {
       h = await bootGame({ port: 3249, protocolTimeout: 600000 });
-      r = await h.play(SW => {
+      r = await h.play((SW, LER) => {
         const G = window.__game, MP = window.__MP, THREE = MP.THREE, R = MP.renderer;
+        const ler = (0, eval)('(' + LER + ')')(THREE);
         const rd = v => +v.toFixed(3);
 
         /* semente colhida ANTES de mexer em qualquer animal */
@@ -229,13 +225,14 @@ describe('Animais — corpo fundido sem mudar o que aparece',
             if (o.isSkinnedMesh && o.skeleton) o.skeleton.update();
           });
         };
-        const vertsLocal = (mesh, cb) => {
+        const vertsLocal = (mesh, cb, indices = null) => {
           const v = new THREE.Vector3();
           const pos = mesh.geometry.attributes.position;
-          for (let i = 0; i < pos.count; i++) {
+          for (let k = 0; k < (indices ? indices.length : pos.count); k++) {
+            const i = indices ? indices[k] : k;
             if (mesh.isSkinnedMesh) mesh.getVertexPosition(i, v);
             else v.fromBufferAttribute(pos, i);
-            cb(v);
+            cb(v, i);
           }
         };
 
@@ -292,16 +289,18 @@ describe('Animais — corpo fundido sem mudar o que aparece',
             if (o.castShadow) sombras++;
             if (o.isSkinnedMesh) fundidas++;
             const m = o.material;
-            const key = `${m.color.getHexString()}|r${m.roughness}|m${m.metalness}`;
-            const box = porMat[key] ? new THREE.Box3(
-              new THREE.Vector3(...porMat[key][0]), new THREE.Vector3(...porMat[key][1])) : new THREE.Box3();
-            vertsLocal(o, v => {
-              w.copy(v).applyMatrix4(o.matrixWorld);
-              box.expandByPoint(w);
-              if (o.castShadow) caixaSombra.expandByPoint(w);
-            });
-            porMat[key] = [box.min.toArray().map(rd), box.max.toArray().map(rd)];
-            if (m.isMeshStandardMaterial && !G.csmDebug.hasMaterial(m)) semCsm.push(key);
+            const { pecas, sombra } = ler(o, (cor, tipo, rug, met) => `${cor}|r${rug}|m${met}`);
+            for (const { chave: key, indices } of pecas) {
+              const box = porMat[key] ? new THREE.Box3(
+                new THREE.Vector3(...porMat[key][0]), new THREE.Vector3(...porMat[key][1])) : new THREE.Box3();
+              vertsLocal(o, (v, i) => {
+                w.copy(v).applyMatrix4(o.matrixWorld);
+                box.expandByPoint(w);
+                if (sombra.has(i)) caixaSombra.expandByPoint(w);
+              }, indices);
+              porMat[key] = [box.min.toArray().map(rd), box.max.toArray().map(rd)];
+              if (m.isMeshStandardMaterial && !G.csmDebug.hasMaterial(m)) semCsm.push(key);
+            }
           });
 
           /* ESFERA (r185): fuseBody dá a MESMA esfera às malhas de um animal
@@ -354,7 +353,7 @@ describe('Animais — corpo fundido sem mudar o que aparece',
             ...draws(a) };
         });
         return { semente, perfis };
-      }, SW);
+      }, SW, LER_PECAS);
     });
     after(async () => { if (h) await h.close(); });
 

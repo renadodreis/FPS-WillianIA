@@ -1,7 +1,8 @@
 /* criaturas da noite (zumbis/fantasmas) — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { meleeBlocked, noHelicoptero, corpoEmSolido } from './aihelpers.js';
-import { fuseBody } from './meshutils.js';
+import { fuseBody, corpoComSombra } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 
 export function createNight(deps) {
   const { rand, TAU, heightAt, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags } = deps;
@@ -27,9 +28,9 @@ export function createNight(deps) {
       leg.position.set(s * 0.16, 0.45, 0); g.add(leg);
     }
     /* PERF: o zumbi não articula nada (só cambaleia o grupo inteiro), então as
-       9 peças viram 4 malhas — uma por (material, castShadow). Sem ossos:
+       9 peças viram UMA malha (`unir`). Sem ossos:
        nenhuma parte gira sozinha. Ver fuseBody() em js/meshutils.js. */
-    fuseBody(g, { cache: bodyCache, cacheKey: 'zumbi' });
+    fuseBody(g, { cache: bodyCache, cacheKey: 'zumbi', unir: corpoComSombra(csmMat) });
     return g;
   }
   function makeGhost() {
@@ -50,7 +51,7 @@ export function createNight(deps) {
     const feito = ghost ? makeGhost() : { g: makeZombie(), veu: null };
     const g = feito.g;
     g.visible = false;
-    scene.add(g);
+    scene.add(pularEscondido(g));
     const c = {
       ghost, group: g, veu: feito.veu, // o véu pulsa a opacidade (era children[0])
       alive: false, hp: 0, yaw: 0, phase: rand(TAU), hitT: 0, groanT: rand(4),

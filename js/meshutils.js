@@ -91,6 +91,72 @@ function pieceGeometry(piece, boneIndex) {
 }
 
 /* ================================================================
+   UM MATERIAL PARA O CORPO INTEIRO (`unir` do fuseBody).
+
+   Uma malha por material ainda são 7 a 9 comandos por boneco, vezes dois olhos.
+   No Quest 3 cada comando custa ~0,027 ms de processador, e os 8 executivos da
+   Torre somavam 149 deles vistos do outro lado do mapa. O que separa os
+   materiais de um boneco são NÚMEROS (cor, rugosidade, metal, brilho próprio),
+   então eles viram atributo do vértice e o corpo inteiro sai num comando só.
+
+   `flat`: o número do vértice chega ao pixel sem interpolar. Interpolado, 0,7
+   vira 0,69999 e o fosco (js/luzpontual.js, limiar em 0,7) muda de conta.
+   ================================================================ */
+export function materialDeCorpo(csmMat = null, params = {}) {
+  return noSeed(() => {
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, ...params });
+    mat.name = 'corpoUnico';
+    if (csmMat) csmMat(mat);
+    const doCsm = mat.onBeforeCompile;
+    mat.onBeforeCompile = function (sh, r) {
+      doCsm.call(this, sh, r);
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 aSup; attribute vec3 aBrilho;\nflat varying vec2 vSup; flat varying vec3 vBrilho;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSup = aSup; vBrilho = aBrilho;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nflat varying vec2 vSup; flat varying vec3 vBrilho;')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSup.x;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSup.y;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vBrilho;');
+    };
+    return mat;
+  });
+}
+const _corpoDoCsm = new WeakMap();
+/* o material compartilhado por todo boneco sob a sombra do sol (csmMat) */
+export function corpoComSombra(csmMat) {
+  if (!_corpoDoCsm.has(csmMat)) _corpoDoCsm.set(csmMat, materialDeCorpo(csmMat));
+  return _corpoDoCsm.get(csmMat);
+}
+const uniavel = m => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.transparent
+  && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.aoMap
+  && !m.vertexColors && !m.flatShading && m.side === THREE.FrontSide && m.visible;
+
+/* pinta `n` vértices a partir de `ini` com os números do material */
+export function pintarPeca(geo, ini, n, m) {
+  const c = geo.attributes.color, s = geo.attributes.aSup, b = geo.attributes.aBrilho, k = m.emissiveIntensity;
+  for (let i = ini; i < ini + n; i++) {
+    c.setXYZ(i, m.color.r, m.color.g, m.color.b);
+    s.setXY(i, m.roughness, m.metalness);
+    b.setXYZ(i, m.emissive.r * k, m.emissive.g * k, m.emissive.b * k);
+  }
+  c.needsUpdate = s.needsUpdate = b.needsUpdate = true;
+}
+function darTinta(g, m) {
+  const n = g.attributes.position.count;
+  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('aSup', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+  g.setAttribute('aBrilho', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  pintarPeca(g, 0, n, m);
+}
+/* a sombra continua sendo só das peças que já a tinham: elas vêm primeiro no
+   índice, e o passe de sombra desenha até ali */
+function sombraAteAqui(mesh, n) {
+  mesh.onBeforeShadow = (r, o, cam, sc, geo) => geo.setDrawRange(0, n);
+  mesh.onAfterShadow = (r, o, cam, sc, geo) => geo.setDrawRange(0, Infinity);
+}
+
+/* ================================================================
    FUSÃO DE CORPO PROCEDURAL
 
    Por que existe: os bonecos procedurais (inimigos, zumbis) eram dezenas de
@@ -125,7 +191,7 @@ function pieceGeometry(piece, boneIndex) {
    Sem isso a fusão custaria +5,1 MB de atributo de vértice em vez de −5,8 MB.
    ================================================================ */
 export function fuseBody(root, {
-  bones = null, keep = [], boundsFactor = 1.5, cache = null, cacheKey = null } = {}) {
+  bones = null, keep = [], boundsFactor = 1.5, cache = null, cacheKey = null, unir = null } = {}) {
   return noSeed(() => {
     root.updateMatrixWorld(true);
     _toRoot.copy(root.matrixWorld).invert();
@@ -150,10 +216,13 @@ export function fuseBody(root, {
           if (boneIdx.has(n)) { bi = boneIdx.get(n); break; }
       }
       const flags = renderFlags(o);
-      const key = `${o.material.uuid}|${flagKey(flags)}`;
-      const entry = buckets.get(key) || { material: o.material, flags, geos: [] };
-      entry.geos.push(pieceGeometry(
-        { mesh: o, matrix: new THREE.Matrix4().multiplyMatrices(_toRoot, o.matrixWorld) }, bi));
+      const junta = unir && uniavel(o.material);
+      const key = junta ? `unido|${flagKey({ ...flags, castShadow: false })}` : `${o.material.uuid}|${flagKey(flags)}`;
+      const entry = buckets.get(key) || { material: junta ? unir : o.material, flags, geos: [], pecas: junta ? [] : null };
+      const geo = pieceGeometry(
+        { mesh: o, matrix: new THREE.Matrix4().multiplyMatrices(_toRoot, o.matrixWorld) }, bi);
+      if (junta) { darTinta(geo, o.material); entry.pecas.push({ material: o.material, sombra: flags.castShadow, geo }); }
+      entry.geos.push(geo);
       buckets.set(key, entry);
     });
     for (const o of originais) { o.removeFromParent(); o.geometry.dispose(); }
@@ -163,6 +232,18 @@ export function fuseBody(root, {
       const bounds = new THREE.Box3();
       receita = { partes: [], esfera: new THREE.Sphere() };
       for (const g of buckets.values()) {
+        let sombraN = 0;
+        if (g.pecas) {
+          g.pecas.sort((a, b) => b.sombra - a.sombra);   // estável: quem faz sombra vem antes
+          g.geos = g.pecas.map(p => p.geo);
+          let v = 0;
+          for (const p of g.pecas) {
+            p.ini = v; p.n = p.geo.attributes.position.count; v += p.n;
+            if (p.sombra) sombraN += p.geo.index.count;
+            delete p.geo;
+          }
+          g.flags = { ...g.flags, castShadow: sombraN > 0 };
+        }
         const merged = mergeGeometries(g.geos);
         for (const x of g.geos) x.dispose();
         if (!merged) { // atributos incompatíveis: some a peça em vez de desenhar torto
@@ -171,7 +252,9 @@ export function fuseBody(root, {
         }
         merged.computeBoundingBox();
         bounds.union(merged.boundingBox);
-        receita.partes.push({ geometry: merged, material: g.material, flags: g.flags });
+        // quem é cada faixa de vértices: retinta (br-game.js) e régua dos testes
+        if (g.pecas) merged.userData.pecas = g.pecas;
+        receita.partes.push({ geometry: merged, material: g.material, flags: g.flags, sombraN });
       }
       /* Esfera do corpo em repouso. O centro é o da caixa, mas o raio é a
          MAIOR distância real a um vértice — Box3.getBoundingSphere devolve a
@@ -202,6 +285,7 @@ export function fuseBody(root, {
       const mesh = bones ? new THREE.SkinnedMesh(p.geometry, p.material)
         : new THREE.Mesh(p.geometry, p.material);
       applyFlags(mesh, p.flags);
+      if (p.sombraN && p.sombraN < p.geometry.index.count) sombraAteAqui(mesh, p.sombraN);
       root.add(mesh);
       meshes.push(mesh);
     }

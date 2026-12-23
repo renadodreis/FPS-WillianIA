@@ -29,6 +29,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
+const { LER_PECAS } = require('./helpers/pecas');
 
 /* pose fixa de mira: braços à frente, cabeça virada, pernas em passo */
 const POSE = {
@@ -82,17 +83,16 @@ const OURO = {
   },
 };
 
-/* teto de draw calls por inimigo procedural: uma malha por (material +
-   bandeiras de render). Valores MEDIDOS, sem folga: um balde a mais por corpo
-   é regressão e tem que falhar aqui. Executivo/pesado usam 6 materiais,
-   soldado 5; o que passa de 6 são os materiais que aparecem com e sem sombra. */
-const TETO = { executivo: 9, soldado: 7, pesado: 9 };
+/* teto de draw calls por inimigo procedural: o corpo inteiro numa malha, com a
+   superfície de cada peça no vértice (`unir`, js/meshutils.js). Eram 9/7/9 com
+   uma malha por material, e em VR isso vale por dois olhos. */
+const TETO = { executivo: 1, soldado: 1, pesado: 1 };
 
 /* ---- esfera delimitadora ----------------------------------------------
-   O corpo fundido tem UMA esfera para as 7-9 malhas, calculada em repouso e
+   O corpo fundido tem UMA esfera para o corpo todo, calculada em repouso e
    inflada por `boundsFactor` (js/meshutils.js). Cada centímetro de raio é
    culling perdido: um inimigo parado logo fora da borda da tela passa a
-   custar as 7-9 draw calls MAIS `skeleton.update()` e o reupload da bone
+   custar a draw call MAIS `skeleton.update()` e o reupload da bone
    texture, nas 4 cascatas do CSM. Teto MEDIDO com a varredura de pose
    abaixo (pior distância a um vértice: 1,4407 / 1,4270 / 1,3396 m). */
 const TETO_ESFERA = { executivo: 1.65, soldado: 1.66, pesado: 1.78 };
@@ -100,16 +100,10 @@ const TETO_ESFERA = { executivo: 1.65, soldado: 1.66, pesado: 1.78 };
    futura cresce. Mínimo de 8 % de folga sobre a varredura. */
 const FOLGA_MINIMA = 1.08;
 
-/* Materiais standard do corpo que NÃO estão registrados no CSM — estado de
-   HEAD, reproduzido aqui pra a fusão não mexer nele sem querer (nem pra mais
-   nem pra menos). O visor é emissivo de propósito; os óculos do executivo
-   usam o material do soco das mãos em 1ª pessoa (js/weapons.js), que vive
-   fora do CSM. Não é do escopo desta rodada consertar. */
-const OURO_SEM_CSM = {
-  executivo: ['151712|MeshStandardMaterial|r0.6|m0'],
-  soldado: ['200505|MeshStandardMaterial|r0.3|m0'],
-  pesado: ['200505|MeshStandardMaterial|r0.3|m0'],
-};
+/* Todo o corpo está no CSM. Até a fusão numa malha só, o visor e os óculos
+   ficavam de fora (material das mãos em 1ª pessoa) e somavam o sol das quatro
+   cascatas: quatro sóis sobre uma peça quase preta. */
+const OURO_SEM_CSM = { executivo: [], soldado: [], pesado: [] };
 
 /* stream seedado LOGO A JUSANTE do buildBody: se a fusão consumir um
    `Math.random` a mais ou a menos, isto anda (e o mapa inteiro atrás).
@@ -149,16 +143,17 @@ describe('Inimigos — corpo fundido sem mudar o que aparece', { skip: !CHROME &
        corpo procedural. Bloqueá-lo deixa os três tipos procedurais na mesa e
        tira a corrida de carregamento do caminho do teste. */
     h = await bootGame({ port: 3246, blockRequests: ['Guardiao'] });
-    perfis = await h.play(pose => {
+    perfis = await h.play((pose, LER) => {
       const G = window.QA.G, MP = window.QA.MP, THREE = MP.THREE;
+      const ler = (0, eval)('(' + LER + ')')(THREE);
       const rd = v => +v.toFixed(3);
-      const vertsWorld = (mesh, cb) => {
+      const vertsWorld = (mesh, indices, cb) => {
         const v = new THREE.Vector3();
         const pos = mesh.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) {
+        for (const i of indices) {
           if (mesh.isSkinnedMesh) mesh.getVertexPosition(i, v);
           else v.fromBufferAttribute(pos, i);
-          cb(v.applyMatrix4(mesh.matrixWorld));
+          cb(v.applyMatrix4(mesh.matrixWorld), i);
         }
       };
       const perfil = e => {
@@ -173,17 +168,19 @@ describe('Inimigos — corpo fundido sem mudar o que aparece', { skip: !CHROME &
           if (!(o.isMesh || o.isSkinnedMesh) || !o.visible) return;
           malhas++;
           const m = Array.isArray(o.material) ? o.material[0] : o.material;
-          const key = `${m.color.getHexString()}|${m.type}|r${m.roughness}|m${m.metalness}`;
-          const box = porMat[key] ? new THREE.Box3(
-            new THREE.Vector3(...porMat[key][0]), new THREE.Vector3(...porMat[key][1])) : new THREE.Box3();
           const esfera = o.boundingSphere && o.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-          vertsWorld(o, v => {
-            box.expandByPoint(v);
-            if (o.castShadow) caixaSombra.expandByPoint(v);
-            if (esfera && v.distanceTo(esfera.center) > esfera.radius + 1e-4) foraDaEsfera++;
-          });
-          porMat[key] = [box.min.toArray().map(rd), box.max.toArray().map(rd)];
-          if (m.isMeshStandardMaterial && !G.csmDebug.hasMaterial(m)) semCsm.push(key);
+          const { pecas, sombra } = ler(o, (cor, tipo, rug, met) => `${cor}|${tipo}|r${rug}|m${met}`);
+          for (const { chave: key, indices } of pecas) {
+            const box = porMat[key] ? new THREE.Box3(
+              new THREE.Vector3(...porMat[key][0]), new THREE.Vector3(...porMat[key][1])) : new THREE.Box3();
+            vertsWorld(o, indices, (v, i) => {
+              box.expandByPoint(v);
+              if (sombra.has(i)) caixaSombra.expandByPoint(v);
+              if (esfera && v.distanceTo(esfera.center) > esfera.radius + 1e-4) foraDaEsfera++;
+            });
+            porMat[key] = [box.min.toArray().map(rd), box.max.toArray().map(rd)];
+            if (m.isMeshStandardMaterial && !G.csmDebug.hasMaterial(m)) semCsm.push(key);
+          }
         });
         return { malhas, foraDaEsfera, semCsm,
           caixaSombra: [caixaSombra.min.toArray().map(rd), caixaSombra.max.toArray().map(rd)],
@@ -221,7 +218,7 @@ describe('Inimigos — corpo fundido sem mudar o que aparece', { skip: !CHROME &
         out[nome].drawCalls = draws(e);
       }
       return out;
-    }, POSE);
+    }, POSE, LER_PECAS);
 
     /* ---- varredura da FAIXA de pose, não de UMA pose ------------------
        O teste da esfera acima usa a pose fixa de mira. Isso não prova nada
@@ -561,7 +558,7 @@ describe('Inimigos — caminho do GLB do Guardião', { skip: !CHROME && 'Chrome 
         `inimigo com GLB gastou ${p.drawCalls} draw calls (${p.doGlb} malhas no rig)`);
       assert.equal(p.fundidoVisivel, 0,
         'malha do corpo fundido continua desenhando por baixo do GLB (draw call dobrada)');
-      assert.ok(p.fundidoOculto >= 7,
+      assert.ok(p.fundidoOculto >= 1,
         `só ${p.fundidoOculto} malhas fundidas escondidas — a fusão não rodou nesse corpo`);
       assert.ok(p.temEsqueletoFundido,
         'esqueleto do corpo fundido sumiu: a hitbox e as âncoras de mira dependem dos ossos');
@@ -849,22 +846,23 @@ describe('Criaturas da noite — zumbi e fantasma fundidos', { skip: !CHROME && 
   before(async () => { h = await bootGame({ port: 3248 }); });
   after(async () => { if (h) await h.close(); });
 
-  it('zumbi vira 4 malhas e fantasma 2, com as mesmas cores', async () => {
-    const r = await h.play(() => {
+  it('zumbi vira 1 malha e fantasma 2, com as mesmas cores', async () => {
+    const r = await h.play(LER => {
       const G = window.QA.G;
+      const ler = (0, eval)('(' + LER + ')')(window.QA.MP.THREE);
       const conta = c => {
         const cores = new Set(); let n = 0;
         c.group.traverse(o => {
           if (!o.isMesh) return;
-          n++; cores.add(o.material.color.getHexString());
+          n++; for (const p of ler(o, cor => cor).pecas) cores.add(p.chave);
         });
         return { n, cores: [...cores].sort() };
       };
       const z = G.Night.list.find(c => !c.ghost), f = G.Night.list.find(c => c.ghost);
       return { zumbi: conta(z), fantasma: conta(f), temVeu: !!f.veu };
-    });
-    // zumbi: zRag(cast)+zRag+zMat+olhos ; fantasma: véu + olhos
-    assert.equal(r.zumbi.n, 4, 'zumbi não fundiu como esperado');
+    }, LER_PECAS);
+    // fantasma: o véu é translúcido e pulsa, então não entra na malha única
+    assert.equal(r.zumbi.n, 1, 'zumbi não fundiu como esperado');
     assert.deepEqual(r.zumbi.cores, ['100000', '3c3a30', '5a7a3e']);
     assert.equal(r.fantasma.n, 2, 'fantasma não fundiu como esperado');
     assert.deepEqual(r.fantasma.cores, ['100000', 'bfe8ff']);
