@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepRiggedMesh } from './meshutils.js';
 import { PULSO } from './weaponrig.js';
+import { acabarPano } from './acabamento.js';
 
 export function createFpBody(deps) {
   const { camera, player, getGun, weaponRoot } = deps;
@@ -654,6 +655,10 @@ export function createFpBody(deps) {
       /* E a bolha do olho, DEPOIS da cabeça (menos vértice para varrer). */
       vertsApagados += recortarOlho(model, bodyRoot);
       sentinelas = listarVertices(model);
+      const maos = new Set([B.haR, B.haL, ...B.fingersR, ...B.fingersL]);
+      model.traverse(o => {
+        if (o.isSkinnedMesh) acabarPano(o, { metros: 0.0297, ehLuva: b => maos.has(b) });
+      });
 
       // guarda a pose de descanso de tudo que vamos mexer
       const track = [B.chest, B.torso, B.shR, B.upR, B.foR, B.haR, B.shL, B.upL, B.foL, B.haL,
