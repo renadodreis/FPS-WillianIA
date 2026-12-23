@@ -36,7 +36,7 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300', FLY_TIME: '40', VEICULO_QUEIMA_S: '1' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
     hostId = host.id;
     pageId = await h.play(() => window.__MP.socket.id);
     await h.play(() => window.__game.Car.ready);

@@ -31,7 +31,7 @@ describe('o carro solto (rola depois que o motorista sai)', { skip: !CHROME && '
   let h, host, pageId;
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300', FLY_TIME: '40' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
     pageId = await h.play(() => window.__MP.socket.id);
     await h.play(() => window.__game.Car.ready);
   });

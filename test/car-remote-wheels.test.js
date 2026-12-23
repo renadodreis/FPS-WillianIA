@@ -20,7 +20,7 @@ describe('Rodas de carros remotos (BR)', { skip: !CHROME && 'Chrome não encontr
   let h, bot;
   before(async () => {
     h = await bootGame({ port: 3190 });
-    bot = await startBRMatch(h, { serverPort: 3190 });
+    bot = await startBRMatch(h, { serverPort: h.port });
     await h.play(async () => { await window.QA.G.Car.ready; window.QA.tick(120); });
   });
   after(async () => {

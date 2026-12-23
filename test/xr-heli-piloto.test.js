@@ -298,6 +298,7 @@ describe('D5 · o piloto do helicóptero dentro do headset (sessão imersiva rea
     before(async () => {
       h = await bootEmVR(bootGame, { port: PORT });
       await h.play(instalarSonda);
+      await h.play(() => window.__game.VistaVeiculo.preferir('fixa'));
       await h.play(() => window.__A.espera(700));
       campo = await h.play(() => window.__HELI.acharCampoAberto());
       assert.ok(campo, 'não achei campo aberto para o helicóptero decolar');
@@ -338,8 +339,13 @@ describe('D5 · o piloto do helicóptero dentro do headset (sessão imersiva rea
     });
 
     /* ============================================================
-       D5, segunda oração: "nada gira a vista … 0 rad de rotação imposta". */
-    it('dado o helicóptero GUINANDO sob comando do jogador, então a vista dele não '
+       D5, segunda oração: "nada gira a vista … 0 rad de rotação imposta".
+
+       Desde js/xr/xrveiculo.js isso é o modo FIXA, que o jogador escolhe; o
+       padrão acompanha a curva (o dono reprovou a vista parada, e é o padrão
+       do Half-Life 2 VR) e é medido em test/xr-veiculo-banco.test.js. Aqui a
+       letra de D5 continua cobrada no modo que a promete. */
+    it('no modo FIXA, dado o helicóptero GUINANDO sob comando do jogador, então a vista dele não '
       + 'é girada por isso (0 rad imposta) e o olho continua na cabine', async () => {
       const r = await h.play(async c => {
         await window.__HELI.limpar();

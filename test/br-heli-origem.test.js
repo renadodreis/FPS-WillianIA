@@ -30,7 +30,7 @@ describe('BR — acerto dado do helicóptero chega ao servidor', { skip: !CHROME
   const hits = [];
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '600', GAS_DEFAULT: 'off' } });
-    host = await startBRMatch(h, { serverPort: PORT, flags: { golem: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { golem: false } });
     host.on('youWereHit', d => hits.push(d));
     pageId = await h.play(() => window.__MP.socket.id);
     await h.play(async () => {

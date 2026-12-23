@@ -22,6 +22,7 @@ describe('a vista do caminhão em VR', { skip: !CHROME && 'Chrome não encontrad
     const G = window.__game, MP = window.__MP, T = MP.THREE, g = G.Car.group;
     g.updateWorldMatrix(true, true);
     const c = new T.Vector3().setFromMatrixPosition(MP.camera.matrixWorld), R = new T.Raycaster(), ms = [];
+    R.layers.enableAll();   // na sessão as peças moram na camada do lote: sem isto o raio não acha nada e tudo parece livre
     g.traverse(o => { if (o.isMesh && o.visible) ms.push(o); });
     let livre = 0, n = 0;
     for (let a = -40; a <= 40; a += 5) for (let e = -10; e <= 10; e += 5) {

@@ -70,7 +70,7 @@ import { criarEntradaXR } from './js/xr/xrinput.js';
 import { criarOlhoDoMundo } from './js/xr/xrolho.js';
 import { createXrGolpe } from './js/xr/xrgolpe.js';
 import { textoVR, chaveDoAviso } from './js/xr/xrtexto.js';
-import { criarAssento } from './js/xr/xrassento.js';
+import { criarVistaVeiculo } from './js/xr/xrveiculo.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
 import { createXrButton, xrButtonState } from './js/xr/xrbutton.js';
 import { createXrWeapon } from './js/xr/xrweapon.js';
@@ -1859,6 +1859,9 @@ const _eulerVista = new THREE.Euler(0, 0, 0, 'YXZ');
    `playerUpdate`. Objeto simples e reusado: alocar por frame num Snapdragon é
    lixo de GC dentro do orçamento de 13,9 ms. */
 const _xrAndar = { x: 0, y: 0, ativo: false };
+/* o mesmo polegar, na forma que carro e helicóptero leem (a do toque) */
+const _xrMove = { active: true, get px() { return _xrAndar.x; }, get py() { return _xrAndar.y; } };
+const moveDoHeadset = () => (_xrAndar.ativo ? _xrMove : null);
 const vistaMundo = () => (XR.presenting ? camera.getWorldQuaternion(_qVista) : camera.quaternion);
 
 function playerUpdate(dt, t) {
@@ -2317,25 +2320,15 @@ function applyTouchLook(dt) {
    sempre foi para o resto do jogo — mira dos inimigos, dano da zona e o
    estado mandado ao servidor, que tem anti-teleporte.
 
-   O YAW CONTINUA SENDO `xrYaw`, e isso é D5 na letra: "nada gira a vista …
-   0 rad de rotação imposta". O ASSENTO acompanha a fuselagem em POSIÇÃO (o
-   deslocamento gira pelo quaternion do grupo, lá em js/heli.js); girar a
-   VISTA porque o veículo guinou é enjoo, não imersão. Medido: o helicóptero
-   guinou 126,96° e o rig girou 0,0000°.
-
-   O CARRO TAMBÉM TEM BANCO (js/xr/xrassento.js). `player.pos` é o meio do
-   chassi com a cota do terreno, e no caminhão isso é dentro da carroceria. */
-const _assentoXR = new THREE.Vector3();
-const AssentoXR = criarAssento({ THREE, camera });   // caminhão
+   DENTRO DE VEÍCULO quem responde é js/xr/xrveiculo.js: o olho no banco, a
+   vista acompanhando a curva (ou não, por preferência) e a cabine em volta. O
+   giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
+const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat,
+  armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
-  if (state.flying) {
-    Heli.assentoXR(_assentoXR);
-    XR.place(_assentoXR.x, _assentoXR.y, _assentoXR.z, xrYaw);
-    return;
-  }
-  const banco = state.driving ? AssentoXR.de(Car) : (AssentoXR.sair(), null);
-  if (banco) XR.place(banco.x, banco.y, banco.z, xrYaw);
+  const banco = VistaVeiculo.quadro();
+  if (banco) { xrYaw = XR.giro.yaw; XR.place(banco.x, banco.y, banco.z, xrYaw); }
   else XR.place(player.pos.x, player.pos.y, player.pos.z, xrYaw,
     /* a pé no chão a cota pode ser suavizada (degrau); no ar, no carro, na nave
        e na queda ela é a trajetória e vai crua. E o botão de agachar BAIXA a vista */
@@ -3402,10 +3395,10 @@ function playerDamage(dmg, fromPos, cause) {
 
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
-const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack });
+const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset });
 
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
-  getMove: Touch.getMove,
+  getMove: () => moveDoHeadset() || Touch.getMove(),
   aoTrocar: soltarToqueDaTroca });
 
 /* VEÍCULO SEGURA BALA — MAS NÃO PRA SEMPRE (decisão do dono, 2026-09-28).
@@ -3908,7 +3901,7 @@ const XRUI = createXrUi({
     /* `calibrar()` junto: a referência de altura do corpo não desce sozinha
        (ela só sobe, com sustentação), e recentrar é o gesto que o jogador já
        usa quando alguma coisa ficou fora do lugar. */
-    recentrar: () => { XR.giro.zerar(); xrYaw = 0; XR.corpo.calibrar(); placeRigXR(); },
+    recentrar: () => { XR.giro.zerar(); xrYaw = 0; XR.corpo.calibrar(); VistaVeiculo.recentrar(); placeRigXR(); },
     /* SAIR encerra a sessão junto, e é deliberado: `voltarAoMenu()` aterrissa
        no menu principal, que ainda é DOM. Sair da partida sem sair do VR
        deixaria o jogador de pé no mundo sem menu — o beco que esta rodada veio
@@ -4417,7 +4410,7 @@ function tick(forceDt) {
      com o polegar empurrado deixaria o vetor congelado e o jogador andando
      sozinho no desktop — o mesmo defeito que `soltarTeclasXR()` evita nas
      teclas. */
-  if (!xrOn) _xrAndar.ativo = false;
+  if (!xrOn) { _xrAndar.ativo = false; VistaVeiculo.sair(); }
   if (xrOn && window.__BR_quadro) window.__BR_quadro();   // o BR anda no quadro da sessão (br-game.js)
   if (xrOn) {
     const sessao = renderer.xr.getSession && renderer.xr.getSession();
@@ -4570,7 +4563,7 @@ function tick(forceDt) {
          com a velocidade de VR (2,8 m/s) e o teto do PC (8,6), a periferia
          mal fechava e o túnel virava enfeite. */
       XR.conforto.update(dt, Math.hypot(player.vel.x, player.vel.z), XRAndar.correr,
-        giroXR.velocidade,
+        Math.max(giroXR.velocidade, VistaVeiculo.velocidade),
         // caindo, dirigindo e voando `player.vel` é zero e a vista corre
         state.driving || state.flying || window.__BR_freeze || !player.onGround ? XR.velocidadeVista : 0);
     }
@@ -5726,7 +5719,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, Volcano, Skeletons,
+  state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
