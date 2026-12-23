@@ -14,119 +14,24 @@
    matriz de cada osso, as cores e a classe da arma.
 
    O boneco segue sendo os mesmos nós na cena (`g`, `upper`, `armR`, `weapon`...)
-   e quem anima escreve neles como antes. Vale a regra do three: nó com
-   `visible = false`, ou fora da cena, não é desenhado — nem o que pende dele.
+   e quem anima escreve neles como antes; cotovelo, joelho e a mão na arma saem
+   daí (`posar`, js/bonecoforma.js, que também tem a forma do soldado). Vale a
+   regra do three: nó com `visible = false`, ou fora da cena, não é desenhado —
+   nem o que pende dele.
    ================================================================ */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { CAMADA_NO_LOTE } from './lotecena.js';
+import { montarPecas, montarCordas, posar, QUADRIL, PESCOCO, OSSOS, CLASSES, BOCA_Z, ARMA_NO_BRACO,
+  CORPO, DETALHE, VISOR, VELAME, TINTAS } from './bonecoforma.js';
 
-export const QUADRIL = 0.78, PESCOCO = 1.41;     // em pé: topo da perna, topo do tronco
-export const OSSOS = Object.freeze(['legL', 'legR', 'upper', 'armL', 'armR', 'head', 'weapon', 'muzzle', 'chute']);
-export const CLASSES = Object.freeze(['FUZIL', 'ESCOPETA', 'DMR', 'SNIPER', 'BAZUCA', 'PLASMA']);
-export const BOCA_Z = Object.freeze({ FUZIL: -0.9, ESCOPETA: -0.82, DMR: -1.05, SNIPER: -1.3, BAZUCA: -0.98, PLASMA: -0.68 });
-const CORPO = 0, ROUPA = 1, DETALHE = 2, VISOR = 3, VELAME = 4, TINTAS = 5;   // o que muda de jogador para jogador
+const DOBRADOS = OSSOS.indexOf('head');          // daqui para trás, osso calculado
+const FACA = CLASSES.indexOf('FACA') + 1;
 const COR = OSSOS.length * 3, BRILHO = COR + TINTAS;                          // colunas da linha
 export const COLUNAS = BRILHO + TINTAS;
 const RAIO = 2.2, RAIO_VELAME = 5.4;             // do meio do corpo à ponta do que se desenha, em qualquer pose
 const NOME_L = 256, NOME_A = 64, NOME_X = 2.6, NOME_Y = 0.65, MAX_NOMES = 128;
 
-/* ---------------- a geometria: todas as peças, no espaço do osso delas ---------------- */
-function montarPecas() {
-  const partes = [], m4 = new THREE.Matrix4(), c = new THREE.Color();
-  const fixa = (cor, rug, metal = 0, brilho = 0, forca = 0) => ({ cor, rug, metal, brilho, forca });
-  const ESCURO = fixa(0x2b2f36, 0.6, 0.35), MADEIRA = fixa(0x6e4c2c, 0.7);
-  const VERDE = fixa(0x05201f, 1, 0, 0x2ee6c8, 1.2), AMBAR = fixa(0x2a1500, 1, 0, 0xff9a2e, 1.2);
-  const CLARAO = fixa(0xffb347, 0.3, 0, 0xff7a18, 4);
-  const RUGOSIDADE = [0.65, 0.8, 0.7, 0.3, 0.9];
-  /* `tinta`: número = cor do jogador; objeto = cor fixa da peça */
-  function peca(geo, osso, tinta, x, y, z, rx = 0, classe = '') {
-    geo.applyMatrix4(m4.makeRotationX(rx).setPosition(x, y, z));
-    geo.deleteAttribute('uv'); geo.clearGroups();
-    const n = geo.attributes.position.count, doJogador = typeof tinta === 'number';
-    const enche = (nome, ...v) => {
-      const a = new Float32Array(n * v.length);
-      for (let i = 0; i < a.length; i++) a[i] = v[i % v.length];
-      geo.setAttribute(nome, new THREE.BufferAttribute(a, v.length));
-    };
-    enche('aPeca', OSSOS.indexOf(osso), doJogador ? tinta : -1, CLASSES.indexOf(classe) + 1);
-    enche('aSup', doJogador ? RUGOSIDADE[tinta] : tinta.rug, doJogador ? 0 : tinta.metal);
-    c.setHex(doJogador ? 0 : tinta.cor); enche('aCor', c.r, c.g, c.b);
-    c.setHex(doJogador ? 0 : tinta.brilho).multiplyScalar(doJogador ? 0 : tinta.forca); enche('aBrilho', c.r, c.g, c.b);
-    partes.push(geo);
-  }
-  const caixa = (osso, tinta, w, h, d, x, y, z, rx, classe) => peca(new THREE.BoxGeometry(w, h, d), osso, tinta, x, y, z, rx, classe);
-
-  for (const perna of ['legL', 'legR']) {
-    caixa(perna, ROUPA, 0.22, 0.78, 0.26, 0, -0.39, 0);
-    caixa(perna, DETALHE, 0.24, 0.14, 0.3, 0, -0.72, 0.02);              // bota
-  }
-  caixa('upper', CORPO, 0.56, 0.62, 0.32, 0, 1.1 - QUADRIL, 0);          // tronco (em pé, centro a 1,10)
-  caixa('upper', ROUPA, 0.58, 0.24, 0.34, 0, 0.92 - QUADRIL, 0);         // cinto
-  for (const braco of ['armL', 'armR']) caixa(braco, CORPO, 0.16, 0.6, 0.2, 0, -0.26, 0);
-  caixa('head', CORPO, 0.4, 0.38, 0.38, 0, 1.66 - PESCOCO, 0);
-  caixa('head', VISOR, 0.3, 0.09, 0.06, 0, 1.7 - PESCOCO, -0.21);
-  caixa('head', DETALHE, 0.44, 0.08, 0.42, 0, 1.87 - PESCOCO, 0);        // capacete
-
-  /* silhueta da arma por CLASSE: só visual, nunca autoridade de dano */
-  const arma = classe => ({
-    cx: (t, w, h, d, x, y, z, rx = 0) => caixa('weapon', t, w, h, d, x, y, z, rx, classe),
-    cil: (t, r, len, x, y, z) => peca(new THREE.CylinderGeometry(r, r, len, 8), 'weapon', t, x, y, z, Math.PI / 2, classe),
-  });
-  let a = arma('FUZIL');
-  a.cx(ESCURO, 0.16, 0.15, 0.5, 0, 0, -0.2);
-  a.cil(ESCURO, 0.03, 0.38, 0, 0.01, -0.62);
-  a.cx(ESCURO, 0.08, 0.18, 0.1, 0, -0.14, -0.12, 0.2);
-  a = arma('ESCOPETA');
-  a.cx(MADEIRA, 0.16, 0.16, 0.44, 0, 0, -0.16);
-  a.cil(ESCURO, 0.045, 0.42, 0, 0.03, -0.58);
-  a.cx(MADEIRA, 0.1, 0.09, 0.16, 0, -0.05, -0.5);
-  a = arma('DMR');
-  a.cx(ESCURO, 0.14, 0.14, 0.55, 0, 0, -0.22);
-  a.cil(ESCURO, 0.025, 0.55, 0, 0.01, -0.75);
-  a.cil(ESCURO, 0.045, 0.24, 0, 0.13, -0.18);
-  a = arma('SNIPER');   // cano bem mais longo, luneta fechada maior e bipé: inconfundível com a DMR
-  a.cx(ESCURO, 0.13, 0.13, 0.6, 0, 0, -0.24);
-  a.cil(ESCURO, 0.02, 0.75, 0, 0.02, -0.92);
-  a.cil(ESCURO, 0.055, 0.28, 0, 0.14, -0.16);
-  a.cil(ESCURO, 0.065, 0.05, 0, 0.14, -0.31);
-  a.cil(ESCURO, 0.06, 0.04, 0, 0.14, -0.01);
-  a.cx(ESCURO, 0.024, 0.16, 0.024, 0.055, -0.1, -0.55, 0.35);
-  a.cx(ESCURO, 0.024, 0.16, 0.024, -0.055, -0.1, -0.55, 0.35);
-  a = arma('BAZUCA');
-  a.cil(ESCURO, 0.09, 1.0, 0, 0.09, -0.3);
-  peca(new THREE.ConeGeometry(0.07, 0.16, 8), 'weapon', AMBAR, 0, 0.09, -0.86, -Math.PI / 2, 'BAZUCA');
-  a.cx(ESCURO, 0.08, 0.14, 0.08, 0, -0.06, -0.1);
-  a = arma('PLASMA');
-  a.cx(ESCURO, 0.18, 0.18, 0.5, 0, 0, -0.18);
-  a.cx(VERDE, 0.19, 0.03, 0.36, 0, 0.06, -0.2);
-  a.cil(VERDE, 0.035, 0.2, 0, 0, -0.53);
-  peca(new THREE.SphereGeometry(0.09, 6, 4), 'muzzle', CLARAO, 0, 0, 0);
-
-  /* o velame se vê por dentro e por fora: em vez de um material de dois lados
-     (que seria outro comando), o avesso é desenhado virado */
-  const velame = () => new THREE.SphereGeometry(1.7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-  peca(velame(), 'chute', VELAME, 0, 4.4, 0);
-  const avesso = velame(), ix = avesso.index, nor = avesso.attributes.normal;
-  for (let i = 0; i < ix.count; i += 3) { const t = ix.getX(i); ix.setX(i, ix.getX(i + 2)); ix.setX(i + 2, t); }
-  for (let i = 0; i < nor.count; i++) nor.setXYZ(i, -nor.getX(i), -nor.getY(i), -nor.getZ(i));
-  peca(avesso, 'chute', VELAME, 0, 4.4, 0);
-
-  const junta = mergeGeometries(partes);
-  for (const p of partes) p.dispose();
-  return junta;
-}
-function montarCordas() {
-  const v = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) v.push(sx * 0.3, 1.8, sz * 0.15, sx * 1.2, 4.2, sz * 0.8);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
-  const n = v.length / 3, peca = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) peca.set([OSSOS.indexOf('chute'), -1, 0], i * 3);
-  g.setAttribute('aPeca', new THREE.BufferAttribute(peca, 3));
-  return g;
-}
 function instanciar(g) {
   const i = new THREE.InstancedBufferGeometry();
   for (const k of Object.keys(g.attributes)) i.setAttribute(k, g.attributes[k]);
@@ -154,18 +59,18 @@ const troca = (sh, onde, de, por) => {
 function shaderDoCorpo(sh) {
   troca(sh, 'vertexShader', '#include <common>', `#include <common>${PARS}
     attribute vec2 aSup; attribute vec3 aCor; attribute vec3 aBrilho;
-    flat varying vec2 vSup; flat varying vec3 vCorDaPeca; flat varying vec3 vBrilho;`);
+    flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;`);
   troca(sh, 'vertexShader', '#include <beginnormal_vertex>', `#include <beginnormal_vertex>
     mat4 osso = _ossoDoBoneco();
     objectNormal = mat3(osso) * objectNormal;
     vSup = aSup; vCorDaPeca = aCor; vBrilho = aBrilho;
     if (aPeca.y > -0.5) {
       int tinta = int(aPeca.y + 0.5);
-      vCorDaPeca = _doBoneco(${COR} + tinta).rgb; vBrilho = _doBoneco(${BRILHO} + tinta).rgb;
+      vCorDaPeca *= _doBoneco(${COR} + tinta).rgb; vBrilho = _doBoneco(${BRILHO} + tinta).rgb;
     }`);
   troca(sh, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n    transformed = (osso * vec4(transformed, 1.0)).xyz;');
   troca(sh, 'fragmentShader', '#include <common>',
-    '#include <common>\n  flat varying vec2 vSup; flat varying vec3 vCorDaPeca; flat varying vec3 vBrilho;');
+    '#include <common>\n  flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;');
   troca(sh, 'fragmentShader', '#include <color_fragment>', 'diffuseColor.rgb = vCorDaPeca;');
   troca(sh, 'fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor = vSup.x;');
   troca(sh, 'fragmentShader', '#include <metalnessmap_fragment>', 'float metalnessFactor = vSup.y;');
@@ -287,7 +192,7 @@ export function createBonecos({ scene }) {
         const upper = no(g, 0, QUADRIL, 0);
         const armL = no(upper, -0.38, 1.36 - QUADRIL, 0), armR = no(upper, 0.38, 1.36 - QUADRIL, 0);
         const head = no(upper, 0, PESCOCO - QUADRIL, 0);
-        const weapon = no(armR, 0, -0.18, -0.18), muzzle = no(weapon, 0, 0.01, -0.9);
+        const weapon = no(armR, ...ARMA_NO_BRACO), muzzle = no(weapon, 0, 0.01, -0.9);
         const chute = no(g, 0, 0, 0);
         weapon.visible = muzzle.visible = chute.visible = false;
         const tintas = [tinta(), tinta(), tinta(), tinta(), tinta()], cVisor = new THREE.Color();
@@ -304,7 +209,11 @@ export function createBonecos({ scene }) {
             tintas[VISOR].emissive.set(novas[3]); cVisor.set(novas[3]);
             tintas[VELAME].color.set(novas[0]);
           } };
-        c.ossos = OSSOS.map(k => c[k]);
+        /* a matriz de cada osso desenhado, na ordem de OSSOS, e o nó de quem ele
+           herda o `visible`. As dos membros quem escreve é `posar` */
+        c.nos = OSSOS.map(k => c[k] || c[k.replace('shin', 'leg').replace('fore', 'arm')]);
+        c.ossos = OSSOS.map((k, i) => i < DOBRADOS ? new THREE.Matrix4() : c[k].matrixWorld);
+        c.posar = () => posar(c);
         c.retint(cores);
         return c;
       });
@@ -342,19 +251,21 @@ export function createBonecos({ scene }) {
     };
     function gravar(c, linha) {
       let d = linha * COLUNAS * 4;
-      for (const o of c.ossos) {
+      posar(c);
+      for (let i = 0; i < c.ossos.length; i++) {
         let mostra = true;
-        for (let n = o; n !== c.g && mostra; n = n.parent) mostra = n.visible;
+        for (let n = c.nos[i]; n !== c.g && mostra; n = n.parent) mostra = n.visible;
         if (!mostra) dados.fill(0, d, d + 12);
         else {
-          const e = o.matrixWorld.elements;
+          const e = c.ossos[i].elements;
           for (let k = 0; k < 3; k++) { dados[d + k * 4] = e[k]; dados[d + k * 4 + 1] = e[4 + k]; dados[d + k * 4 + 2] = e[8 + k]; dados[d + k * 4 + 3] = e[12 + k]; }
         }
         d += 12;
       }
+      const naMao = c.chute.visible && c.classe === FACA ? 0 : c.classe;    // de paraquedas, a mão é das cordas
       for (let i = 0; i < TINTAS; i++) {
         const { color, emissive, emissiveIntensity: f } = c.tintas[i], a = d + i * 4, b = a + TINTAS * 4;
-        dados[a] = color.r; dados[a + 1] = color.g; dados[a + 2] = color.b; dados[a + 3] = c.classe;
+        dados[a] = color.r; dados[a + 1] = color.g; dados[a + 2] = color.b; dados[a + 3] = naMao;
         dados[b] = emissive.r * f; dados[b + 1] = emissive.g * f; dados[b + 2] = emissive.b * f;
       }
     }
