@@ -86,6 +86,8 @@ export const PRIORIDADE = {
   vazio: 9,
   'ui-toque': 6,
   mira: 4,
+  zona: 4,
+  coracao: 3,
   'ui-foco': 2,
 };
 
@@ -207,6 +209,11 @@ export function planoDePulso(evento, ctx = {}) {
        carência. Sozinho ele seria ruído; com a affordance visual junto ele é o
        "synchronize multimodal feedback" da mesma página. */
     case 'mira': return [pulso(mao, 0.18, 12, 'mira')];
+    /* A MÃO CHEGOU a um lugar do corpo que faz alguma coisa agora: o "until you
+       feel a vibration" dos coldres do Alyx. Fica abaixo do tiro mais leve. */
+    case 'zona': return [pulso(mao, 0.22, 16, 'zona')];
+    /* VIDA BAIXA: um batimento, na mão de apoio. Cede a tudo que é ação. */
+    case 'coracao': return [pulso(mao, 0.24, 45, 'coracao')];
     case 'ui-foco': return [pulso(mao, 0.15, 10, 'ui-foco')];
     case 'ui-toque': return [pulso(mao, 0.50, 18, 'ui-toque')];
     default: return [];
