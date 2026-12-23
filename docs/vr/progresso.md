@@ -2250,3 +2250,38 @@ por peça solta da malha. Sem textura e sem draw call a mais.
 **Chão** (`js/solo.js`). O verde entre as folhas era mais claro que a raiz da
 grama. De perto virou sombra com terra e grão; de longe não mudou. Custo dentro
 do ruído da sonda (controle nulo de 3 a 11 % com vizinho na GPU).
+
+## Rodada 44 — Quatro frentes: menus, mão na arma, jogar e peso · 2026-12-23
+
+Relato do dono: "menus quebrados, segurar a arma está ruim, jogo ruim, precisa
+ser mais leve e mais bonito". Quatro construtores em worktrees, integrados aqui.
+
+**Menus.** O gatilho que escolhia no menu também atirava; o painel não
+acompanhava o jogador; contagem, morte, fim e espectador não tinham tela dentro
+do headset. O painel do pulso aparece AO OLHAR (ou SEMPRE, no ajuste).
+
+**Arma.** A palma fechava no cabo em 0 de 7 armas; hoje em 7. DMR, bazuca e
+plasma estavam de trás para a frente. A segunda mão não salta mais e o coice
+gira em torno da palma. Com as duas mãos na arma, erguê-la punha o antebraço a
+0,1228 m do olho: era também a falha solta de "braço para cima" no
+`xr-olho-limpo` (um quadro caía entre mover uma mão e a outra). Hoje ≥ 0,155 m.
+
+**Jogar.** O som, a chuva e a granada saíam do CENTRO DO MAPA (`camera.position`
+é local ao rig). Acertar e apanhar aparecem no headset; avisos dizem o botão do
+Touch; degrau sem tranco; agachar com o polegar torto não gira.
+
+**Peso** (`scripts/vr-gpu.js --gpu=amd`, sessão emulada; NÃO é tempo de Quest;
+controle nulo até 4 %): cidade −47 %, rua −43 %, nascimento −32 %, castelo
+−50 %. Vem de luz avaliada uma vez, opacos da frente para trás e o chão por
+último. A cidade ganhou asfalto, calçada e janela em escala de gente
+(`js/urbano.js`).
+
+**Achado na junção:** o brilho rasante aproximado era ajuste do asfalto contra o
+sol; na manga nova, com o clarão do tiro, errava 22 níveis em 1 % da tela.
+Contra a luz vale a conta do three: 6 níveis, mesmo tempo de GPU.
+
+**Aberto:** tempo no aparelho (bateria do Quest acabou); B5 (≤ 2° da linha entre
+as mãos) não cabe junto de "sem salto", decisão do dono; no buggy e no esportivo
+a cabeça passa do teto; `csmLastCameraPos` lê a câmera local ao rig; interior da
+Torre desenhado sem ninguém dentro; ângulo de olhar o pulso (28°/38°) a
+confirmar em pessoa.

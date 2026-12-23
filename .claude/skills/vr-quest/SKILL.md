@@ -411,6 +411,15 @@ tempo é do aparelho.
   direito.** Sonda de pixel usa o viewport com largura maior que zero.
 - **Tempo de GPU sem aparelho:** `node scripts/vr-gpu.js` (ablação com timer
   query, ~50 s). Compare só dentro da mesma execução, com a máquina livre.
+  `--gpu=amd` mede na GPU integrada, que ninguém disputa: controle nulo de 1–4 %.
+- **No IWER qualquer valor de gatilho acima de 0 conta como APERTADO.** O meio
+  curso (0,3 para "encostar o dedo") já dispara.
+- **As duas mãos sobem JUNTAS.** Sonda que salta as mãos de uma pose à outra
+  solta o apoio, e o braço que atrapalha a vista nunca aparece: ande em passos
+  (`test/xr-olho-limpo.test.js`, "erguendo a arma com as duas mãos").
+- **Ajuste de brilho vale para a superfície em que foi feito.** A luz barata do
+  fosco (`js/luzpontual.js`) saiu do asfalto e errava na manga. Confira
+  `test/luz-fosca.test.js` a cada material novo perto da câmera.
 - **Suíte em paralelo:** `node scripts/run-tests.js --grupos=N`, com trava por
   porta e triagem isolada no fim. Rode numa worktree para seguir editando.
 
