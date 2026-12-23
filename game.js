@@ -2891,6 +2891,7 @@ const _direcaoDoTiro = new THREE.Vector3();  // QA: e para onde, ANTES do spread
    quando a sonda chega. B3 pergunta se o tiro sai por onde a alça apontava
    NAQUELE instante, e é isto que responde. */
 const _miraOrigDoTiro = new THREE.Vector3(), _miraDirDoTiro = new THREE.Vector3();
+const _rumoDoTiro = new THREE.Vector3();   // para onde o tiro vai, antes do spread
 /* QA: para onde o CANO apontava no instante do tiro. Ler o cano depois do
    disparo mede o RECUO — numa automática ele já subiu quase um grau quando a
    sonda chega, e 0,88° a 10 m são 15 cm de "defeito" que não existe. */
@@ -2921,6 +2922,17 @@ function marcarMiraQA(orig, dir) {
 function marcarTiroQA(orig, dir) {
   _origemDoTiro.copy(orig); _direcaoDoTiro.copy(dir);
   marcarCanoQA();
+}
+/* EM VR A ARMA ENTRA NA PAREDE, O TIRO NÃO. Os três caminhos (projétil,
+   hitscan e foguete) perguntam aqui; a regra é `saidaDoTiro`, em
+   js/xr/xrweapon.js. `null` = caminho livre. */
+const _corpoTiro = new THREE.Vector3(), _cabecaTiro = new THREE.Vector3();
+const bloqueioDoTiro = (o, d, max) => rayBlockedAt(o, d, max, Veiculos.meu());
+function tiroPreso(ocular, dir, boca) {
+  if (!XR.presenting || state.flying) return null;
+  XR.headWorldPosition(_cabecaTiro);
+  _corpoTiro.set(player.pos.x, _cabecaTiro.y, player.pos.z);
+  return XRArma.saidaDoTiro({ corpo: _corpoTiro, cabeca: _cabecaTiro, ocular, dir, boca, bloqueio: bloqueioDoTiro });
 }
 function fire(t) {
   /* TATO DO TIRO, antes de qualquer ramo: vale pra faca, foguete, laser e
@@ -2996,6 +3008,8 @@ function fire(t) {
        centímetros constantes não decidem nada; o que decidia era a deriva.
        `_v1` é só o ponto de 120 m da linha de mira, para o `shotFired`
        replicado (o mesmo que o XR já mandava). */
+    const preso = tiroPreso(_rayOrig, _rayDir, _v3);
+    if (preso) { _v3.copy(preso.boca); _rayDir.copy(preso.rumo); }
     _v1.copy(_rayOrig).addScaledVector(_rayDir, 120);
     // BR: até aqui a bazuca do outro jogador era INVISÍVEL E MUDA — o
     // lançamento não gerava evento nenhum (o shotHit só nasce no acerto).
@@ -3022,9 +3036,10 @@ function fire(t) {
        nenhuma (que era o defeito original), e o resíduo é um deslocamento
        CONSTANTE do tamanho da altura da alça — irrelevante num projétil com
        7,5 m de estilhaço. É o que o gênero faz com projétil visível. */
-    const origemFoguete = _v3;
+    const origemFoguete = _v3;   // preso na parede, já é o lado de cá dela
     Rockets.fire(origemFoguete, _rayDir);
     marcarTiroQA(origemFoguete, _rayDir);
+    if (preso) _canoPosDoTiro.copy(_v3);
     return;
   }
 
@@ -3076,7 +3091,12 @@ function fire(t) {
   _miraOrigDoTiro.copy(_rayOrig);
   miraDirecao(_miraDirDoTiro);
   marcarCanoQA();
-  if (XR.presenting) {
+  _rumoDoTiro.copy(_miraDirDoTiro);
+  const preso = tiroPreso(_rayOrig, _rumoDoTiro, _v3);
+  if (preso) {
+    _rayOrig.copy(preso.origem); _rumoDoTiro.copy(preso.rumo);
+    _v3.copy(preso.boca); _canoPosDoTiro.copy(_v3);   // o traçante também fica do lado de cá
+  } else if (XR.presenting) {
     _rayDir.copy(_miraDirDoTiro);
     /* projeção do cano sobre a linha de mira, sem alocar: quanto o cano
        avançou ao longo da direção da mira */
@@ -3126,8 +3146,8 @@ function fire(t) {
   let hitAny = false, killAny = false, headAny = false, totalDmg = 0;
   let remoteHit = false, missEndSet = false;
   for (let p = 0; p < gun.pellets; p++) {
-    // a direção é a da MIRA, sempre: a origem já foi levada para a linha dela
-    miraDirecao(_rayDir);
+    // a direção é a da MIRA (salvo tiro preso na parede): a origem já está na linha dela
+    _rayDir.copy(_rumoDoTiro);
     /* QA: a direção do PRIMEIRO projétil, antes do spread. Sem isto não há como
        medir de fora o que B3 cobra — a distância entre o raio disparado e a
        linha de mira. A suíte media a direção da MIRA e a chamava de "direção do
@@ -4843,6 +4863,7 @@ function tick(forceDt) {
     gun, weaponRoot, punho: XR.punho('right'), raio: XR.mao('right'),
     apoio: XR.punho('left') || XR.mao('left'),
     cabeca: camera.getWorldPosition(_xrCabeca), dt, t,
+    olhos: renderer.xr.getCamera().cameras, rig: XR.rig,   // mira-se com um OLHO, não com o centro da cabeça
     /* O YAW DA VISTA, e não `camera.quaternion`: o coldre e a zona do peito
        moram no espaço do CORPO, e em XR a pose da câmera é relativa ao rig —
        ler direto dá erro de até 180°. */

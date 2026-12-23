@@ -331,13 +331,23 @@ describe('segurar e guardar a arma, medido no headset',
          travado em 176,0°. Com o engate por PONTO, o modo de duas mãos
          praticamente nunca acontecia. Agora o guarda-mão DESLIZA sobre o eixo
          do cano, e o que este caso cobra é a FAIXA: três separações de mão
-         diferentes, todas confortáveis, todas engatando. */
+         diferentes, todas confortáveis, todas engatando.
+
+         COM O GRIP APERTADO (2026-12-23): o caso cobrava o engate sem botão, e
+         era ele que fazia a arma ir atrás de qualquer mão que passasse perto.
+         Sem apertar, as mesmas três separações não engatam. */
       const linhas = [];
       for (const d of [0.22, 0.34, 0.46]) {
         const r = await h.play(async dist => {
           window.__AR.cabeca(1.70);
           window.__AR.mao(0.25, 1.25, -0.30);
-          return window.__AR.maoEnoCano(dist);
+          const sem = await window.__AR.maoEnoCano(dist);
+          window.__A.botao('left', 'squeeze', 1);
+          await window.__A.espera(150);
+          const com = window.__AR.ler();
+          window.__A.botao('left', 'squeeze', 0);
+          await window.__A.espera(150);
+          return { ...com, semBotao: sem.duasMaos };
         }, d);
         linhas.push({ d, ...r });
         console.log(`  mão a ${f3(d)} m da empunhadura → mãos separadas` +
@@ -345,10 +355,17 @@ describe('segurar e guardar a arma, medido no headset',
       }
       const solto = await h.play(async () => {
         window.__AR.cabeca(1.70);
-        return window.__AR.maoEnoCano(0.34, 0.75);   // mão bem fora da linha
+        window.__A.botao('left', 'squeeze', 0);
+        await window.__AR.maoEnoCano(0.34, 0.75);    // mão bem fora da linha
+        window.__A.botao('left', 'squeeze', 1);
+        await window.__A.espera(150);
+        const r = window.__AR.ler();
+        window.__A.botao('left', 'squeeze', 0);
+        return r;
       });
       console.log(`  mão 0,75 m FORA da linha → separação ${f3(solto.maosSeparadas)} m` +
         ` · duas mãos ${solto.duasMaos}`);
+      assert.ok(linhas.every(l => !l.semBotao), 'a arma engatou na segunda mão sem ninguém apertar');
       assert.ok(linhas.every(l => l.duasMaos),
         `as três separações confortáveis tinham de engatar: ${JSON.stringify(
           linhas.map(l => [f3(l.d), l.duasMaos]))}`);
@@ -358,7 +375,7 @@ describe('segurar e guardar a arma, medido no headset',
       /* A OUTRA PONTA DO LIMIAR, sem a qual este caso passaria com o engate
          preso em `true` para sempre. */
       assert.equal(solto.duasMaos, false,
-        'com a mão longe da linha do cano o apoio tinha de DESENGATAR');
+        'apertar com a mão longe da linha do cano não pode engatar');
     });
 
     /* SUSPENSO EM 2026-08-30: a arma nunca mais holstera (ver o teste acima,

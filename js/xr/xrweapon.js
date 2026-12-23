@@ -52,12 +52,13 @@
       recusou ponto e circle-dot — "a arma já tem mira... quando mirar
       deveríamos ver por ELE". A mira é a do modelo.
 
-   DUAS MÃOS: quando a mão de apoio chega perto da linha do cano, quem gira a
-   arma passa a ser a LINHA ENTRE AS MÃOS, 1:1 e sem filtro — pelo quanto ela
-   girou DESDE O ENGATE. Usar a linha em valor absoluto fazia a mira saltar no
-   engate (o guarda-mão fica acima do punho), e o amortecimento que escondia o
-   salto atrasava a mão. Engate e solta têm histerese, como o "break distance"
-   do Pavlov; só a SOLTA é suavizada, porque ali há uma diferença a devolver.
+   DUAS MÃOS: a mão de apoio pega a arma quando o jogador APERTA o grip com a
+   mão no guarda-mão, e larga quando ele solta (ver "O GRIP ESQUERDO" em
+   `createXrWeapon`). Dali quem gira a arma é a LINHA ENTRE AS MÃOS, 1:1 e sem
+   filtro — pelo quanto ela girou DESDE O ENGATE. Usar a linha em valor
+   absoluto fazia a mira saltar no engate (o guarda-mão fica acima do punho), e
+   o amortecimento que escondia o salto atrasava a mão. Só a SOLTA é suavizada,
+   porque ali há uma diferença a devolver.
 
    NADA AQUI É CRIADO NO BOOT: o objeto da linha de mira nasce no primeiro
    frame DENTRO da sessão. Todo `Object3D` gasta 4 números do `Math.random`
@@ -81,10 +82,16 @@ export const RECUO_MIN = 0.14;   // colado demais: a ocular estaria na pupila
 export const RECUO_MAX = 0.45;   // além disso a arma está no quadril
 export const PERP_MAX = 0.085;   // desvio lateral do olho até o eixo óptico
 
-/* Guarda-mão: engata perto, solta longe. A histerese impede o liga-desliga
-   quando a mão de apoio fica na fronteira. */
+/* Guarda-mão: o aperto vale a até `APOIO_PEGA` da linha do cano; a arma escapa
+   da mão a `APOIO_SOLTA`. */
 export const APOIO_PEGA = 0.20;
 export const APOIO_SOLTA = 0.32;
+/* E escapa também quando a segunda mão tenta levá-la a mais que isto de onde o
+   controle direito aponta. A distância à linha do cano não basta: essa linha é
+   girada pela própria mão, então a mão está SEMPRE em cima dela — medido, a arma
+   ia junto até o peito (104°) e nunca soltava. A 40 cm do punho, 50° são os
+   mesmos ~32 cm do `APOIO_SOLTA`, medidos contra o controle, que não foge. */
+export const APOIO_ANGULO = 50 * Math.PI / 180;
 /* Distância mínima entre as mãos para a linha entre elas mandar na arma. Com
    8 cm, 1 cm de tremor já são 7° de cano; uma mão amparando a outra no punho
    não é apoio de guarda-mão. */
@@ -168,10 +175,8 @@ export const JANELAS_SEPARADAS = RECUO_MIN > CABECA_RAIO;
      `gun.reloadPerShell` — o gesto nunca é mais rápido que o relógio. O
      cancelamento e o parcial continuam sendo do game.js: uma regra só para
      desktop e VR.
-   · O GRIP ESQUERDO GANHA ORDEM: PENTE → APOIO → AGARRAR, decidida na borda de
-     subida e TRAVADA até soltar. A ordem resolve o empate (as duas zonas se
-     sobrepõem de verdade) e a trava fecha a porta do agarre à distância, que
-     ficava aberta durante o gesto do pente.
+   · O GRIP ESQUERDO FAZ UMA COISA POR APERTO, escolhida pelo LUGAR da mão na
+     borda de subida e TRAVADA até soltar (ver `decidirGrip`).
 
    NADA AQUI NASCE NO BOOT. Aro, ponto e pente-fantasma são criados no primeiro
    frame DENTRO da sessão, pelo mesmo motivo do `miraNo`: todo `Object3D` — e
@@ -254,7 +259,7 @@ export const QUADRIL_RAIO = 0.20;
    isso é o mesmo número: um significado, uma medida. `PORTA_REARME` é a
    histerese que transforma FICAR na porta em CHEGAR à porta; sem ela, a mão
    parada na porta pediria um cartucho por frame, que a 72 Hz enche a escopeta
-   em 83 ms. É o mesmo rearme do `peitoArmado` e do giro em passos.
+   em 83 ms. É o mesmo rearme do giro em passos.
    Os dois são ergonomia SEM LASTRO EXTERNO — nenhum jogo publicou o próprio
    limiar (referência §3, item 9) — e ficam marcados como tal. */
 export const PORTA_MAX = 0.12;
@@ -287,6 +292,10 @@ export const MAO_ALCANCE = 0.55;
    então ele existe, é o pulso mais fraco do vocabulário (0,18 / 12 ms) e só sai
    uma vez a cada `MIRA_CARENCIA_MS`. */
 export const MIRA_CARENCIA_MS = 900;
+
+/* Quanto da arma existe ATRÁS da ocular: é o trecho que ainda pode estar do
+   lado de cá quando a ocular já passou da parede (ver `saidaDoTiro`). */
+export const CULATRA = 0.35;
 
 const SUAVIZA_ADS = 14;    // 1/s — sobe rápido, mas não pisca com tremor de mão
 const SUAVIZA_MAOS = 12;   // 1/s — ao SOLTAR a mão de apoio, a volta ao controle
@@ -357,10 +366,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let recPenteNaMao = false;
   let penteFantasma = null;
   let pedeRecargaPulso = false;
-  let peitoArmado = true;     // a mão precisa SAIR do peito para pedir de novo
   let pedidoT = -1e9;         // quando o peito pediu: decide a ORIGEM da recarga
   let pedeGranadaPulso = false, pedeKitMedicoPulso = false;
-  let ombroArmado = true, quadrilArmado = true;   // mesma histerese do peito
   let gripDOmbro = Infinity, gripDQuadril = Infinity;
 
   /* ---- recarga CARTUCHO A CARTUCHO (escopeta) ---- */
@@ -372,12 +379,22 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let cartuchoPulso = false;  // UM frame: há um cartucho a creditar agora
   let recEventoCartucho = null;   // CONGELADO no frame do crédito
 
-  /* ---- prioridade do grip ESQUERDO (referência §4.3) ---- */
-  let gripModo = 'livre';     // 'livre' | 'pente' | 'apoio' | 'agarrar'
+  /* O que o jogador escolhe (o menu escreve aqui; padrão = o do gênero):
+       apoio  'manter' — segura enquanto aperta; 'alternar' — um toque pega,
+              outro larga, para quem cansa de apertar. A Meta manda considerar
+              ("consider a toggle to grip option to alleviate hand fatigue"), e
+              é opção em Hitman, Sniper Elite VR e AC Nexus.
+       olho   o olho da mira por botão: 'direito' ou 'esquerdo'. */
+  const prefs = { apoio: 'manter', olho: 'direito' };
+
+  /* ---- O GRIP ESQUERDO: um aperto, um trabalho, decidido pelo LUGAR ---- */
+  let gripModo = 'livre';     // 'livre' | 'pente' | 'granada' | 'kit' | 'apoio' | 'agarrar'
+  let gripLugar = 'agarrar';  // o que um aperto AGORA faria, com a mão onde está
   let gripAntes = false;
   let gripDesdeT = 0;
   let gripDPeito = Infinity;  // mão de apoio ↔ zona do carregador, em metros
   let gripDApoio = Infinity;  // mão de apoio ↔ linha do cano, em metros
+  let querApoio = false;      // o jogador está pedindo a segunda mão na arma
 
   /* Um relógio de jogo só é confiável enquanto o jogo o passa; guardamos o
      último para que `recarga()` responda coerente entre frames. */
@@ -387,6 +404,28 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
      a mão de apoio pega (ver o bloco do apoio em `aplicar`). */
   const _gripMundo = new THREE.Vector3(), _muzzleMundo = new THREE.Vector3();
   let temSegmento = false;
+  /* O quanto a mira por botão deslocou a arma no último quadro: a mão que
+     procura o guarda-mão procura o DESENHADO. */
+  const _puxao = new THREE.Vector3();
+  const _olhos = [new THREE.Vector3(), new THREE.Vector3()];
+  const _tA = new THREE.Vector3(), _tB = new THREE.Vector3(), _tD = new THREE.Vector3();
+
+  /* OS OLHOS DE VERDADE, no mundo, em [esquerdo, direito]. Ninguém vê do centro
+     da cabeça: cada câmera da sessão está a ~3 cm dele, e a mira posta no meio
+     ficava 10,6° fora de AMBOS os olhos. A pose local de cada câmera já é a
+     deste quadro quando o jogo roda; a de mundo só é escrita no `render()`.
+     Quem é quem sai da geometria (ao longo do +X da cabeça), não da ordem da
+     lista, que a especificação não promete. Sem câmeras, os dois são a cabeça. */
+  function lerOlhos(cams, rig, cabeca) {
+    if (!cams || !cams.length || !rig) { _olhos[0].copy(cabeca); _olhos[1].copy(cabeca); return; }
+    const a = cams[0], b = cams[1] || a;
+    _olhos[0].setFromMatrixPosition(a.matrix);
+    _olhos[1].setFromMatrixPosition(b.matrix);
+    _v1.setFromMatrixColumn(a.matrix, 0);
+    if (_olhos[0].dot(_v1) > _olhos[1].dot(_v1)) _olhos.reverse();
+    _olhos[0].applyMatrix4(rig.matrixWorld);
+    _olhos[1].applyMatrix4(rig.matrixWorld);
+  }
 
   /* Coordenadas efetivas da mira: o perfil traz um conjunto calibrado contra o
      GLB e outro de fallback pro modelo procedural. Mesma regra do
@@ -682,6 +721,120 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   }
 
   /* ---------------------------------------------------------------- */
+  /* As três zonas do CORPO (peito, ombro, quadril) contra a mão de apoio.
+     Medidas sempre, recarregando ou não: é delas que sai a decisão do grip. */
+  function lerZonas(apoio, cabeca, vista) {
+    gripDPeito = Infinity; gripDOmbro = Infinity; gripDQuadril = Infinity;
+    if (!apoio || !cabeca) return;
+    let yaw = 0;
+    if (vista) { _eYaw.setFromQuaternion(_qVista.copy(vista), 'YXZ'); yaw = _eYaw.y; }
+    const zona = (alvo, off) => alvo.fromArray(off).applyAxisAngle(_v5.set(0, 1, 0), yaw).add(cabeca);
+    gripDPeito = _apoioMao.distanceTo(zona(_peito, PEITO_OFF));
+    gripDOmbro = _apoioMao.distanceTo(zona(_ombro, OMBRO_OFF));
+    gripDQuadril = _apoioMao.distanceTo(zona(_quadril, QUADRIL_OFF));
+  }
+
+  /* ================================================================
+     O GRIP ESQUERDO TEM CINCO TRABALHOS, E QUEM ESCOLHE É O LUGAR DA MÃO.
+
+     Decide UMA vez, no quadro em que o dedo desce, e vale até ele subir:
+
+     · O LUGAR. Peito = pente (se há o que carregar), ombro = granada, quadril =
+       kit, guarda-mão = segurar a arma, resto = agarrar o mundo. As zonas se
+       sobrepõem de verdade (arma atravessada no peito), e ganha a mais PERTO em
+       fração do próprio raio: a mão pousada no guarda-mão segura a arma mesmo
+       que ele esteja na beira do peito. Empate exato, a ordem da lista.
+
+     · A BORDA. Só o aperto que COMEÇA na zona pede o que ela dá. Aceitar o que
+       já vinha apertado recarregava quem recolhia a arma ao peito com as duas
+       mãos (0,24 m, 20 balas no pente) e gastava granada de quem passava o
+       ombro segurando a arma.
+
+     · A TRAVA. `js/xr/xrinteract.js` conta o tempo do grip para agarrar de
+       longe; um modo que mudasse no meio do aperto abriria a porta com a
+       contagem estourada, e recarregar apontado para um baú abria o baú.
+     ================================================================ */
+  function decidirGrip(gun, aperta) {
+    pedeRecargaPulso = pedeGranadaPulso = pedeKitMedicoPulso = false;
+    const naMao = coldreK < 0.5;
+    /* "Há trabalho de carregador": a MESMA pergunta do `startReload` do game.js.
+       Sem ela, a mão no peito com o pente cheio travaria o agarre por nada. */
+    const temTrabalho = recEstado === 'aguardando-pente' || recEstado === 'cartucho-espera'
+      || (recEstado === 'ociosa' && gun.mag < gun.magSize && gun.reserve > 0);
+    let perto = 1 + 1e-9;   // na borda exata ainda é dentro
+    gripLugar = 'agarrar';
+    const zona = (nome, d, raio) => { if (d / raio < perto) { perto = d / raio; gripLugar = nome; } };
+    if (naMao && temTrabalho) zona('pente', gripDPeito, PEITO_RAIO);
+    zona('granada', gripDOmbro, OMBRO_RAIO);
+    zona('kit', gripDQuadril, QUADRIL_RAIO);
+    if (naMao) zona('apoio', gripDApoio, APOIO_PEGA);
+
+    if (aperta && !gripAntes) {
+      gripDesdeT = tAgora;
+      if (prefs.apoio === 'alternar' && engatado) {   // a mão já está na arma: o toque larga
+        gripModo = 'apoio'; querApoio = false;
+      } else {
+        gripModo = gripLugar;
+        querApoio = gripModo === 'apoio';
+        if (gripModo === 'granada') pedeGranadaPulso = true;
+        else if (gripModo === 'kit') pedeKitMedicoPulso = true;
+        else if (gripModo === 'pente' && recEstado === 'ociosa') {
+          pedeRecargaPulso = true;
+          /* CARIMBO DA ORIGEM. O game.js só transforma este pulso em `KeyR` no
+             quadro seguinte; quando `gun.reloading` acende, o pulso já morreu, e
+             na escopeta a origem é a diferença entre "a mão manda" e "o relógio
+             manda". */
+          pedidoT = tAgora;
+        }
+      }
+    } else if (!aperta) {
+      gripModo = 'livre';
+      if (prefs.apoio !== 'alternar' || !engatado) querApoio = false;
+    }
+    gripAntes = aperta;
+  }
+
+  /* ================================================================
+     DE ONDE O TIRO SAI QUANDO A ARMA ESTÁ ENFIADA NA PAREDE.
+
+     Em VR nada segura a mão do jogador: a 0,5 m de uma parede de 26 cm a boca
+     do fuzil fica do outro lado, e o tiro, que nasce na estação da boca,
+     matava quem estava atrás. A regra: o tiro só parte de onde se chega, sem
+     furar nada, a partir do CORPO — corpo → cabeça → ocular → ao longo da LINHA
+     DE MIRA até a boca. O primeiro sólido nesse caminho é onde ele bate.
+
+     É a linha de mira que se testa, não o cano: a alça fica 6 a 20 cm acima
+     dele, e quem vê o alvo por cima da mureta acerta mesmo com o cano roçando
+     nela. E quando só a ocular está tapada (cabeça atrás da quina ou abaixo do
+     topo), basta a CULATRA estar à vista.
+
+     `null` = caminho livre: o tiro sai como sempre. Senão, de onde o raio
+     parte, para onde, e a `boca` visível (traçante, foguete) do lado de cá.
+     ================================================================ */
+  function saidaDoTiro({ corpo, cabeca, ocular, dir, boca, bloqueio }) {
+    const barra = (a, b) => {   // distância até o sólido entre a e b, ou -1
+      const L = _tD.copy(b).sub(a).length();
+      if (L < 1e-4) return -1;
+      const h = bloqueio(a, _tD.multiplyScalar(1 / L), L);
+      return h < L ? h : -1;
+    };
+    const preso = (de, rumo, h) => ({ origem: de.clone(), rumo: rumo.clone(),
+      boca: de.clone().addScaledVector(rumo, Math.max(0, h - 0.05)) });
+    let h = barra(corpo, cabeca);
+    if (h >= 0) return preso(corpo, _tD, h);
+    _tA.copy(ocular);
+    let alcance = Math.max(0, _tB.copy(boca).sub(ocular).dot(dir));
+    h = barra(cabeca, _tA);
+    if (h >= 0) {
+      _tB.copy(_tD);
+      _tA.addScaledVector(dir, -CULATRA); alcance += CULATRA;
+      if (barra(cabeca, _tA) >= 0) return preso(cabeca, _tB, h);
+    }
+    if (!(alcance > 1e-4)) return null;
+    h = bloqueio(_tA, dir, alcance);
+    return h < alcance ? preso(_tA, dir, h) : null;
+  }
+
   /* Uma passada por frame, DEPOIS do applyFpsCamera (que escreve a pose de
      desktop no mesmo objeto). Tudo é calculado em mundo e convertido para o
      espaço do PAI no fim — assim funciona com a arma pendurada no punho ou,
@@ -692,6 +845,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        módulo se comporta exatamente como antes (arma sempre na mão, sem guia,
        sem coreografia de recarga). Fiação pela metade não pode piorar o jogo. */
     t = 0, vista = null, empunhar, apoioBotao, mirarBotao = false, tato = null,
+    /* as câmeras da sessão (`renderer.xr.getCamera().cameras`) e o pai delas */
+    olhos = null, rig = null,
   } = {}) {
     const mao = punho || raio;
     if (!gun || !gun.group || !weaponRoot || !weaponRoot.parent || !mao || !raio) return null;
@@ -728,71 +883,55 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     /* ---- direção do cano ---- */
     raio.getWorldQuaternion(_q1);                     // -Z = para onde o controle aponta; o roll segue o pulso
 
-    temApoio = false;
     /* ================================================================
-       O APOIO ENGATA NA LINHA DO CANO, NÃO NUM PONTO.
+       A SEGUNDA MÃO.
 
-       O engate era por proximidade da âncora `supportHand`, e outra frente
-       mediu que essa âncora é INALCANÇÁVEL por um braço humano: ombro→âncora
-       0,9443 m no fuzil (pior na escopeta e na DMR) contra 0,5881 m de braço
-       do boneco em escala de VR — resíduo de 0,3924 m, com o cotovelo travado
-       em 176,0°. Com `APOIO_PEGA` em 0,20 m, o jogador teria de pôr a mão da
-       frente a 0,9–1,07 m do próprio ombro para as duas mãos engatarem. Ou
-       seja: B5 estava inalcançável por GEOMETRIA, não por defeito de estado —
-       o modo de duas mãos praticamente nunca engatava.
+       ONDE: na LINHA do cano, não num ponto. A âncora `supportHand` fica a
+       0,94 m do ombro no fuzil e o braço tem 0,59 m: num ponto só, ninguém
+       pega. O pé da perpendicular corre pelo segmento `gripR → muzzle`, e a
+       mão segura onde alcança.
 
-       A saída NÃO é baixar a âncora: ela é geometria do modelo desenhado e tem
-       outros leitores (js/weaponrig.js posiciona `gun.parts.handL` nela para o
-       desktop). A saída é o guarda-mão DESLIZAR: o que engata é a distância
-       PERPENDICULAR da mão ao eixo do cano, com o pé da perpendicular limitado
-       ao segmento `gripR → muzzle`. O jogador põe a mão em qualquer ponto
-       alcançável da arma e ela pega ali — que é o que a mão faz numa arma de
-       verdade, e é o que sobra quando o braço não alcança a ponta.
+       QUANDO: só com o grip apertado ali. Pegava a 0,20 m da linha SEM botão,
+       e a mão que ia ao peito, ao ombro ou ao relógio passava por essa faixa e
+       levava a arma. É o verbo do POPULATION: ONE ("Reach forward and use your
+       grab button to two hand your gun").
 
-       O botão NÃO é exigido. O Onward documenta os dois modos ("There are two
-       grip options. Proximity and clicking"), e exigir o clique aqui quebraria
-       o contrato já verde de `test/xr-weapon.test.js` — que engata só pela
-       pose — trocando um defeito por uma regressão. `apoioBotao` continua
-       servindo ao GESTO DA RECARGA, que é outra coisa.
+       UMA MÃO, UM TRABALHO: carregando pente ou cartucho ela não segura a arma
+       (senão o apoio gira a arma, a arma move a porta e a mão persegue um alvo
+       que foge dela).
        ================================================================ */
-    /* UMA MÃO, UM TRABALHO. Enquanto ela carrega o pente ela NÃO está apoiando
-       a arma — e sem esta condição as duas coisas disputavam a mesma mão: o
-       apoio (que agora engata na LINHA do cano, e por isso alcança muito mais
-       pose) prendia a mão do boneco ao guarda-mão no meio da recarga, e o
-       gesto do pente voltava a ser mentira. Medido: a mão do modelo ficava a
-       0,259 m do controle real em vez de 0,089 m. */
-    /* A ESCOPETA CARREGANDO TAMBÉM OCUPA A MÃO. É a mesma regra do pente, e
-       pelo mesmo motivo: a mão que leva cartucho à porta não está segurando o
-       guarda-mão. Sem esta condição há ainda um efeito pior que o boneco
-       mentindo — o apoio muda a direção do cano, o cano move a arma, a arma
-       move a PORTA, e a mão persegue um alvo que foge dela. */
     const carregandoCartucho = recPorCartucho && recOrigem === 'gesto'
       && (recEstado === 'cartucho-espera' || recEstado === 'cartucho-entrando');
     const podeApoiar = coldreK < 0.5 && !recPenteNaMao && !carregandoCartucho;
-    /* A DISTÂNCIA À LINHA DO CANO É MEDIDA SEMPRE, mesmo quando o apoio não
-       pode engatar: é ela que a máquina de prioridade do grip esquerdo lê na
-       borda de subida, e medir só quando o apoio está liberado deixaria a
-       decisão cega justamente durante a recarga. Medir não engata nada — quem
-       engata é o `if` de baixo. */
     gripDApoio = Infinity;
-    if (apoio && temSegmento) {
+    if (apoio) {
       apoio.updateWorldMatrix(true, false);
       apoio.getWorldPosition(_apoioMao);
+    }
+    if (apoio && temSegmento) {
       _eixoLocal.copy(_muzzleMundo).sub(_gripMundo);
       const comp = _eixoLocal.length() || 1;
       _eixoLocal.multiplyScalar(1 / comp);
-      const s = Math.max(0, Math.min(comp,
-        _v5.copy(_apoioMao).sub(_gripMundo).dot(_eixoLocal)));
-      _apoioMundo.copy(_gripMundo).addScaledVector(_eixoLocal, s);
-      gripDApoio = _apoioMao.distanceTo(_apoioMundo);
+      /* a arma na mão e, mirando pelo botão, a arma DESENHADA */
+      for (let i = _puxao.lengthSq() > 1e-6 ? 1 : 0; i >= 0; i--) {
+        _v6.copy(_gripMundo).addScaledVector(_puxao, i);
+        const s = Math.max(0, Math.min(comp, _v5.copy(_apoioMao).sub(_v6).dot(_eixoLocal)));
+        _v6.addScaledVector(_eixoLocal, s);
+        const d = _apoioMao.distanceTo(_v6);
+        if (d < gripDApoio) { gripDApoio = d; _apoioMundo.copy(_v6); }
+      }
     }
-    if (apoio && temSegmento && podeApoiar) {
-      const d = gripDApoio;
-      const vao = _apoioMao.distanceTo(_punhoMundo);
-      if (!engatado && d <= APOIO_PEGA && vao >= VAO_MIN) engatado = true;
-      else if (engatado && (d >= APOIO_SOLTA || vao < VAO_MIN * 0.7)) engatado = false;
-      temApoio = engatado;
+    lerZonas(apoio, cabeca, vista);
+    decidirGrip(gun, !!apoioBotao);
+
+    const vao = apoio ? _apoioMao.distanceTo(_punhoMundo) : 0;
+    if (querApoio && podeApoiar && !engatado && gripDApoio <= APOIO_PEGA && vao >= VAO_MIN) engatado = true;
+    else if (engatado && (!querApoio || !podeApoiar || gripDApoio >= APOIO_SOLTA
+        || vao < VAO_MIN * 0.7 || (refValida && _qBase.angleTo(_q1) > APOIO_ANGULO))) {
+      engatado = false;
+      querApoio = querApoio && !podeApoiar && prefs.apoio !== 'alternar';   // escapou da mão: só outro aperto pega de novo
     }
+    temApoio = engatado;
     if (temApoio !== apoiavaAntes) {
       apoiavaAntes = temApoio;
       if (temApoio && tato) { tato.emitir('apoio', { mao: 'left' }); tato.emitir('apoio', { mao: 'right' }); }
@@ -894,20 +1033,23 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     } else temSegmento = false;
 
     /* ---- ADS FÍSICO: o olho está atrás da ocular e perto do eixo? ----
-       O EIXO SAI DA POSE FINAL, não de `_qBase`. `_qBase` é a direção ANTES da
-       inclinação da recarga e antes do coldre; medir por ele diria que o
-       jogador está mirando por um eixo óptico que não é o que está desenhado
-       na tela. É o mesmo erro de classe de ler o cano depois do disparo e
-       medir o recuo — só que aqui o descasamento é de até 13°. */
+       O EIXO SAI DA POSE FINAL, não de `_qBase`, que é a direção ANTES da
+       inclinação da recarga e do coldre: o descasamento é de até 13°.
+       E O OLHO É UM DOS DOIS, o que estiver mais perto do eixo: medido do
+       centro da cabeça, quem punha o olho exatamente na mira ficava com 3 cm
+       de desvio e o ADS parava em 0,63. */
     _qPai.copy(_q1).invert();
     _eixo.copy(geo.bore).applyQuaternion(weaponRoot.quaternion).applyQuaternion(_qPai).normalize();
     let alvo = 0;
+    if (cabeca) lerOlhos(olhos, rig, cabeca);
     if (cabeca && geo.temMira) {
-      _v1.copy(cabeca).sub(_ocular);
-      const proj = _v1.dot(_eixo);
-      const recuo = -proj;                            // positivo = olho ATRÁS da ocular
-      _v2.copy(_v1).addScaledVector(_eixo, -proj);
-      const desvio = _v2.length();
+      let recuo = 0, desvio = Infinity;
+      for (const olho of _olhos) {
+        _v1.copy(olho).sub(_ocular);
+        const proj = _v1.dot(_eixo);
+        const d = _v2.copy(_v1).addScaledVector(_eixo, -proj).length();
+        if (d < desvio) { desvio = d; recuo = -proj; }  // positivo = olho ATRÁS da ocular
+      }
       medida = { recuo, desvio };
       if (recuo >= RECUO_MIN && recuo <= RECUO_MAX) {
         /* borda suave nas duas pontas da janela: nada de ADS piscando quando o
@@ -956,6 +1098,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        da linha do olho: o jogador via a ÓPTICA acima da vista e o ponto
        vermelho desenhado no corpo da arma, abaixo dela (fotografado no kit
        emulado, 2026-09-03). Era exatamente "vejo a arma, não a mira".
+       O OLHO É O DOMINANTE (`prefs.olho`), não o centro da cabeça: no meio do
+       nariz nenhum dos dois vê pela mira, e a massa cobria um ponto a 0,9–1,3 m
+       de onde o tiro caía a 25 m.
        Nunca converge NO olho (ficaria `naCara`, que SOME a arma — o oposto
        do pedido).
        SÓ COM `mirarBotao`, NUNCA só por `adsT > 0`. O gesto físico sozinho já
@@ -967,9 +1112,12 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        não aperta botão nenhum. E só com MIRA (`geo.temMira`): a faca não tem
        ocular, e puxar o eixo punho→boca dela pro olho seria uma lâmina na
        cara. */
+    _puxao.set(0, 0, 0);
     if (mirarBotao && geo.temMira && cabeca && adsT > 0.001) {
-      _v7.copy(cabeca).addScaledVector(_eixo, RECUO_ALVO_BOTAO);   // ocular ALVO, no mundo
+      _v7.copy(_olhos[prefs.olho === 'esquerdo' ? 0 : 1])
+        .addScaledVector(_eixo, RECUO_ALVO_BOTAO);   // ocular ALVO, no mundo
       _v8.copy(_ocular);                    // ocular NATURAL (calculada linhas acima), no mundo
+      _puxao.copy(_v7).sub(_v8).multiplyScalar(adsT);
       weaponRoot.parent.worldToLocal(_v8);  // ambas convertidas pro espaço do PAI de
       weaponRoot.parent.worldToLocal(_v7);  // weaponRoot — o mesmo espaço de weaponRoot.position
       weaponRoot.position.addScaledVector(_v9.copy(_v7).sub(_v8), adsT);
@@ -1026,117 +1174,6 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     /* ---- A RECARGA, COM A MÃO DE VERDADE ---- */
     const maoApoio = apoio || null;
     passoRecarga(gun, t, maoApoio, tato);
-
-    /* A ZONA DO PEITO É MEDIDA SEMPRE, e isso mudou nesta rodada. Ela vivia
-       DENTRO do `if (recEstado === 'ociosa')` abaixo, então a distância só
-       existia quando não havia recarga rolando — e a máquina de prioridade do
-       grip esquerdo, que precisa dela em TODO frame para decidir na borda,
-       lia `Infinity` justamente durante a recarga, que é quando a decisão
-       importa. */
-    gripDPeito = Infinity; gripDOmbro = Infinity; gripDQuadril = Infinity;
-    if (maoApoio && cabeca) {
-      let yaw = 0;
-      if (vista) { _eYaw.setFromQuaternion(_qVista.copy(vista), 'YXZ'); yaw = _eYaw.y; }
-      _peito.fromArray(PEITO_OFF).applyAxisAngle(_v5.set(0, 1, 0), yaw).add(cabeca);
-      _ombro.fromArray(OMBRO_OFF).applyAxisAngle(_v5.set(0, 1, 0), yaw).add(cabeca);
-      _quadril.fromArray(QUADRIL_OFF).applyAxisAngle(_v5.set(0, 1, 0), yaw).add(cabeca);
-      maoApoio.getWorldPosition(_v4);
-      gripDPeito = _v4.distanceTo(_peito);
-      gripDOmbro = _v4.distanceTo(_ombro);
-      gripDQuadril = _v4.distanceTo(_quadril);
-    }
-
-    /* PEDIDO DE RECARGA POR GESTO: a mão de apoio no peito, com o grip. O
-       rearme (`peitoArmado`) existe pelo mesmo motivo do giro em passos —
-       manter a mão no peito a 72 Hz pediria uma recarga por frame. */
-    pedeRecargaPulso = false;
-    if (maoApoio && cabeca && recEstado === 'ociosa' && coldreK < 0.5) {
-      const noPeito = gripDPeito <= PEITO_RAIO;
-      if (!noPeito) peitoArmado = true;
-      else if (peitoArmado && apoioBotao) {
-        pedeRecargaPulso = true; peitoArmado = false;
-        /* CARIMBO DA ORIGEM. O game.js só transforma este pulso em `KeyR` no
-           frame seguinte; quando `gun.reloading` acende aqui, o pulso já
-           morreu. Sem o carimbo não há como a recarga saber se nasceu do GESTO
-           ou do BOTÃO — e na escopeta essa é a diferença entre "a mão manda"
-           e "o relógio manda". */
-        pedidoT = tAgora;
-      }
-    }
-
-    /* GRANADA e KIT MÉDICO POR GESTO — mesma receita do peito acima
-       (zona corporal fixa + grip da mão de apoio + rearme por histerese),
-       independentes de `recEstado`: pedir uma granada não tem nada a ver
-       com o estado da recarga. Cada zona tem o PRÓPRIO armado/rearme —
-       segurar o grip e passar do ombro pro quadril no mesmo aperto não pode
-       disparar as duas, então cada uma só acende com o grip SUBINDO dentro
-       da própria zona (não basta reentrar; `apoioBotao` tem de estar ativo
-       nesse instante, do mesmo jeito que o peito exige). */
-    pedeGranadaPulso = false;
-    if (maoApoio && cabeca) {
-      const noOmbro = gripDOmbro <= OMBRO_RAIO;
-      if (!noOmbro) ombroArmado = true;
-      else if (ombroArmado && apoioBotao) { pedeGranadaPulso = true; ombroArmado = false; }
-    }
-    pedeKitMedicoPulso = false;
-    if (maoApoio && cabeca) {
-      const noQuadril = gripDQuadril <= QUADRIL_RAIO;
-      if (!noQuadril) quadrilArmado = true;
-      else if (quadrilArmado && apoioBotao) { pedeKitMedicoPulso = true; quadrilArmado = false; }
-    }
-
-    /* ================================================================
-       O GRIP ESQUERDO TEM TRÊS TRABALHOS E UMA ORDEM (referência §4.3).
-
-       PENTE → APOIO → AGARRAR, avaliada UMA vez na borda de subida, e o modo
-       escolhido vale ATÉ SOLTAR. As duas metades dessa frase são o conserto, e
-       cada uma paga uma dívida diferente:
-
-       · A ORDEM paga o EMPATE. Buscar o pente e apoiar a arma decidiam cada um
-         por conta, por frame, e as duas zonas se sobrepõem de verdade — basta o
-         jogador atravessar a arma no peito para a mão estar a menos de
-         `PEITO_RAIO` do carregador E a menos de `APOIO_PEGA` da linha do cano
-         ao mesmo tempo. Sem ordem declarada, quem ganhava era quem o código
-         testasse primeiro, o que é uma decisão de projeto tomada por acidente
-         de digitação.
-
-       · A TRAVA paga a PORTA DO AGARRE. `js/xr/xrinteract.js` acumula
-         `gripSeguraT` enquanto o grip está apertado e dispara o agarre à
-         distância em `HOLD_LONGE`; o bloqueio que ele recebe (`apoiando`) é
-         lido por frame, mas o TEMPORIZADOR não é zerado enquanto bloqueia. Um
-         modo que troca no meio do aperto faz o bloqueio cair com o
-         temporizador já estourado, e o agarre dispara no frame seguinte —
-         medido antes desta rodada: buscando o pente com a mão a 0,000 m do
-         peito, a porta chegou fechada em 0,0 % de 36 frames de aperto, ou seja,
-         recarregar apontado para um baú abria o baú. Travando o modo na borda,
-         `gripOcupado()` não pode cair enquanto o dedo não subir.
-
-       `livre` é estado de primeira classe, e não "nenhum": ele é o que o
-       game.js precisa ler para NÃO fechar a porta com o botão solto.
-       ================================================================ */
-    const gripAgora = !!apoioBotao;
-    if (gripAgora && !gripAntes) {
-      const naZonaDoPente = gripDPeito <= PEITO_RAIO;
-      /* "Há trabalho de carregador" é `mag < magSize && reserve > 0` — a MESMA
-         pergunta que o `startReload` do game.js faz antes de aceitar a recarga.
-         Repetida e não importada porque lá ela é local; se um dia virar função
-         exportada, esta some. Sem ela, levar a mão ao peito com o pente cheio
-         travaria o agarre por nada. */
-      const temTrabalho = gun.mag < gun.magSize && gun.reserve > 0;
-      const buscandoPente = recEstado === 'aguardando-pente' || recEstado === 'cartucho-espera';
-      const empunhada2 = coldreK < 0.5;
-      if (empunhada2 && naZonaDoPente && (buscandoPente || (recEstado === 'ociosa' && temTrabalho))) {
-        gripModo = 'pente';
-      } else if (empunhada2 && gripDApoio <= APOIO_PEGA) {
-        gripModo = 'apoio';
-      } else {
-        gripModo = 'agarrar';
-      }
-      gripDesdeT = tAgora;
-    } else if (!gripAgora) {
-      gripModo = 'livre';
-    }
-    gripAntes = gripAgora;
 
     /* O PENTE-FANTASMA na mão de apoio, e a MÃO DO MODELO parando de mentir.
        Enquanto o jogador carrega o pente, a mão esquerda do boneco vai para
@@ -1208,18 +1245,17 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     guiaPerto = 0; miraDentroAntes = false; miraUltimoPulso = -1e9;
     recEvento = null;
     zerarRecarga();
-    pedeRecargaPulso = false; peitoArmado = true; pedidoT = -1e9;
-    pedeGranadaPulso = false; ombroArmado = true;
-    pedeKitMedicoPulso = false; quadrilArmado = true;
+    pedeRecargaPulso = false; pedidoT = -1e9;
+    pedeGranadaPulso = pedeKitMedicoPulso = false;
     recUltimoCartuchoT = -1e9;
     /* O grip esquerdo volta a `livre`: a próxima sessão não pode nascer com o
        modo travado pelo aperto em que o jogador tirou o headset. */
-    gripModo = 'livre'; gripAntes = false; gripDesdeT = 0;
+    gripModo = 'livre'; gripLugar = 'agarrar'; gripAntes = querApoio = false; gripDesdeT = 0; _puxao.set(0, 0, 0);
     gripDPeito = Infinity; gripDApoio = Infinity; gripDOmbro = Infinity; gripDQuadril = Infinity;
   }
 
   return {
-    aplicar, exit,
+    aplicar, exit, prefs, saidaDoTiro,
     /* O objeto que o game.js usa como `fonteDaMira()`: `getWorldPosition` dá a
        ocular e o -Z do quaternion de mundo dá o eixo óptico — exatamente o que
        `miraOrigem`/`miraDirecao` já fazem, sem mudar uma linha da conta. */
@@ -1286,21 +1322,23 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       return v;
     },
     /* ================================================================
-       QUAL DOS TRÊS TRABALHOS O GRIP ESQUERDO ESTÁ FAZENDO NESTE FRAME.
+       QUAL DOS TRABALHOS O GRIP ESQUERDO ESTÁ FAZENDO NESTE FRAME.
 
        `gripOcupado()` é o que o game.js passa como `apoiando` para
-       js/xr/xrinteract.js: quando o botão está buscando pente ou apoiando a
-       arma, ele NÃO agarra o mundo. E `gripEsquerdo()` publica a decisão
-       inteira com as duas distâncias que a produziram, para que um teste possa
-       provar que o caso exercitava mesmo o empate (as duas dentro dos
-       limiares) em vez de só ter caído no ramo certo por sorte de geometria.
+       js/xr/xrinteract.js: a mão que tem outro trabalho não agarra o mundo. Com
+       o botão SOLTO ela já responde pela mão pousada no guarda-mão ou no peito:
+       a interação roda antes desta função e o agarre direto dispara no PRIMEIRO
+       quadro do aperto, então fechar a porta só no aperto fecharia tarde.
        ================================================================ */
-    gripOcupado: () => vivo && (gripModo === 'pente' || gripModo === 'apoio'),
+    gripOcupado: () => vivo && (temApoio || (gripAntes ? gripModo !== 'agarrar'
+      : gripLugar === 'pente' || gripLugar === 'apoio')),
     gripEsquerdo: () => ({
       modo: gripModo,
       desde: gripDesdeT,
       dPeito: gripDPeito,
       dApoio: gripDApoio,
+      dOmbro: gripDOmbro,
+      dQuadril: gripDQuadril,
     }),
     /* A mira, medível de fora: a proximidade CONTÍNUA da janela (só alimenta
        o háptico) e — por contrato — NENHUM objeto: `aro` e `ponto` são `null`
