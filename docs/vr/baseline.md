@@ -213,6 +213,11 @@ Ou seja, multiview exigiria migrar de `WebGLRenderer` para `WebGPURenderer`
 customizado, e a injeção de shader da grama. É reescrever a camada de renderização
 inteira.
 
+> **Reaberto em 2026-12-23.** O motivo novo: no Quest 3 real o limite é o
+> processador mandando desenhar, e multiview coube como remendo pequeno sobre o
+> `WebGLRenderer` (`js/xr/multiview.js`, `?multiview=1`), sem trocar de
+> renderizador. O texto abaixo fica como registro da decisão antiga.
+
 **Decisão: não usar multiview.** O ganho típico (20–40 % do custo de submissão)
 sai mais barato e com menos risco cortando 463 → 120 draw calls, que ajuda os
 dois olhos e também o desktop. Registrado aqui para não ser reaberto sem motivo

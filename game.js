@@ -598,6 +598,7 @@ function scheduleCsmShadows() {
   if (csm.lights.length <= 1) return;
   // a sessão de VR encurta a lista (js/xr/xrquality.js) com o cursor no meio dela
   if (csmFarCursor >= csm.lights.length) csmFarCursor = 1;
+  if (XR.qualidade.cascataPodeEsperar(camera)) return;   // em VR, um quadro em três
   csm.lights[csmFarCursor].shadow.needsUpdate = true;
   csmLastUpdateMask = 1 << csmFarCursor;
   csmFarCursor = csmFarCursor + 1 < csm.lights.length ? csmFarCursor + 1 : 1;

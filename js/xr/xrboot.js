@@ -30,7 +30,7 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
   const rig = createXrRig({ THREE, scene, camera, renderer });
   const hands = createXrHands({ renderer });
   const comfort = createXrComfort({ THREE, camera });
-  const quality = createXrQuality({ renderer, getCsm, CFG });
+  const quality = createXrQuality({ renderer, getCsm, CFG, scene, THREE });
   const session = createXrSession({ renderer, navigator: nav, onEnter, onExit, onVisibility,
     antes: () => quality.prepararSessao() });
   /* `localStorage` não é só "pode estar cheio": em iframe com sandbox o próprio

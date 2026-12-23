@@ -51,7 +51,8 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
       const G = window.__game, MP = window.__MP, R = MP.renderer, S = MP.scene;
       const gl = R.getContext();
       const { ORIGINAIS } = await import('/js/luzpontual.js');
-      const { daFrentePraTras } = await import('/js/xr/xrquality.js');
+      const { daFrentePraTras, criarOrdemDeDesenho } = await import('/js/xr/xrquality.js');
+      const doProduto = criarOrdemDeDesenho(m => { const p = R.properties.get(m).currentProgram; return p ? p.id : 0; });
       const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       if (!ext) return { erro: 'sem EXT_disjoint_timer_query_webgl2' };
       const espera = ms => new Promise(f => setTimeout(f, ms));
@@ -143,7 +144,8 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
         },
         // a ordem de antes: o three agrupa por material e o chão sai entre os primeiros
         padraoDoThree: () => { const o = G.terrainMesh.renderOrder; G.terrainMesh.renderOrder = 0; R.setOpaqueSort(null);
-          return () => { G.terrainMesh.renderOrder = o; R.setOpaqueSort(daFrentePraTras); }; },
+          return () => { G.terrainMesh.renderOrder = o; R.setOpaqueSort(doProduto); }; },
+        soDistancia: () => { R.setOpaqueSort(daFrentePraTras); return () => R.setOpaqueSort(doProduto); },
         semSolo: esconder(o => o === G.terrainMesh),
         semAmbiente: () => { const e = S.environment; S.environment = null; return () => { S.environment = e; }; },
         nada: () => () => {},   // CONTROLE: a variante que não muda nada tem de dar 0 %

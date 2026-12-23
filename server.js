@@ -82,6 +82,39 @@ for (const [rota, pacote, sub, versao] of BIBLIOTECAS_DO_CLIENTE) {
     tipo: 'application/javascript; charset=UTF-8', cache: VENDOR_IMUTAVEL }).middleware);
   app.use(rota, express.static(dir, { index: false, redirect: false, setHeaders: res => res.set('Cache-Control', VENDOR_IMUTAVEL) }));
 }
+/* MULTIVIEW NO HEADSET, atrás de `?multiview=1` (js/xr/multiview.js explica).
+   O arquivo do three sai remendado de um endereço PRÓPRIO, com o hash dos bytes
+   no caminho: o cache das bibliotecas é imutável, e byte novo pede URL nova. Sem
+   a chave, ninguém chega aqui e o remendo nem é calculado. Se o three instalado
+   não casar com o remendo, a página sai com o three de sempre e o log grita. */
+const THREE_BUILD = path.join(__dirname, 'node_modules', 'three-cliente', 'build');
+let threeMultiview = null;
+function threeComMultiview() {
+  threeMultiview ||= import(require('url').pathToFileURL(path.join(__dirname, 'js', 'xr', 'multiview.js')).href).then(({ remendarThree }) => {
+    // o núcleo não muda: aponta para o de sempre, que o navegador talvez já tenha
+    const js = Buffer.from(remendarThree(fs.readFileSync(path.join(THREE_BUILD, 'three.module.js'), 'utf8'))
+      .replaceAll("'./three.core.js'", "'/vendor/three@0.184.0/build/three.core.js'"));
+    const hash = require('crypto').createHash('sha256').update(js).digest('hex').slice(0, 10);
+    return { js, gz: zlib.gzipSync(js, { level: 9 }), rota: `/vendor/three@0.184.0-mv.${hash}/build/` };
+  }).catch(e => { console.error('[MULTIVIEW] remendo recusado, servindo o three original:', e.message); return null; });
+  return threeMultiview;
+}
+app.get('/', (req, res, next) => {
+  if (req.query.multiview !== '1') return next();
+  threeComMultiview().then(m => {
+    if (!m) return next();
+    res.type('html').send(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')
+      .replace('/vendor/three@0.184.0/build/', () => m.rota));
+  }).catch(next);
+});
+app.get(/^\/vendor\/three@0\.184\.0-mv\.[0-9a-f]+\/build\/three\.module\.js$/, (req, res, next) => {
+  threeComMultiview().then(m => {
+    if (!m || !req.path.startsWith(m.rota)) return next();
+    res.set('Cache-Control', VENDOR_IMUTAVEL);
+    res.vary('Accept-Encoding').type('application/javascript');
+    return /\bgzip\b/i.test(req.headers['accept-encoding'] || '') ? res.set('Content-Encoding', 'gzip').end(m.gz) : res.end(m.js);
+  }).catch(next);
+});
 app.use('/vendor', (req, res) => res.status(404).set('Cache-Control', 'no-store').end());
 // whitelist explícita: nada de server.js/node_modules baixável por qualquer um
 const PUBLIC = ['index.html', 'style.css', 'game.js', 'multiplayer-client.js', 'br-game.js',

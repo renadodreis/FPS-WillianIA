@@ -3,7 +3,13 @@
 
    O pixel que um prédio tapa não pode ter pago luz e sombra antes. A régua é a
    ordem em que a placa RECEBE os desenhos (`renderBufferDirect` embrulhado), e a
-   distância sai da matriz de cada objeto e da câmera, não da lista do three.
+   distância sai do centro de cada malha e da câmera, não da lista do three. (Do
+   CENTRO: malha fundida e instanciada tem o pivô na origem do mapa.)
+
+   A ordem é por FAIXA de distância, quatro vezes maior a cada uma (2026-12-23): no
+   Quest real falta processador, e só por distância trocava de programa 60 % mais
+   no canhão. Fora de ordem é, então, desenhar algo a menos de UM QUARTO da
+   distância de quem veio antes. O outro lado da conta está em test/xr-custo-por-comando.test.js.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -30,7 +36,7 @@ describe('ordem de desenho na sessão de VR', { skip: !CHROME && 'Chrome não en
           // fora do passe de sombra (lá o material é de profundidade) e uma vista só
           if (lista && !m.isMeshDepthMaterial && !m.isMeshDistanceMaterial && !m.transparent && s === S)
             lista.push({ o, ro: o.renderOrder, chao: o === G.terrainMesh, ceu: !!o.isSky, m: m.id, cam: c,
-              z: v.setFromMatrixPosition(o.matrixWorld).applyMatrix4(c.matrixWorldInverse).z * -1 });
+              z: v.copy((o.boundingSphere || g.boundingSphere).center).applyMatrix4(o.matrixWorld).applyMatrix4(c.matrixWorldInverse).z * -1 });
           return rbd.call(R, c, s, g, m, o, k);
         };
         // fora de XR o harness desliga o composer: o quadro é pedido aqui
@@ -39,8 +45,10 @@ describe('ordem de desenho na sessão de VR', { skip: !CHROME && 'Chrome não en
         R.render = orig; R.renderBufferDirect = rbd;
         const cam = pronta[0].cam, l = pronta.filter(d => d.cam === cam), i = l.findIndex(d => d.chao), ceu = l.findIndex(d => d.ceu);
         const base = l.filter(d => d.ro === 0);
-        let trocas = 0; for (let k = 1; k < base.length; k++) if (base[k].z < base[k - 1].z - 0.5) trocas++;
-        return { n: l.length, base: base.length, trocas, chao: i, opacosDepoisDoChao: l.slice(i + 1).filter(d => d.ro === 0).length, ceu };
+        const perto = d => Math.max(0, d.z);   // centro atrás da câmera: é quem cerca o jogador
+        const conta = fora => { let n = 0; for (let k = 1; k < base.length; k++) if (fora(perto(base[k - 1]), perto(base[k]))) n++; return n; };
+        const foraDeOrdem = conta((antes, z) => z < antes - 0.5), trocas = conta((antes, z) => z < antes / 4 - 0.5);
+        return { n: l.length, base: base.length, foraDeOrdem, trocas, chao: i, opacosDepoisDoChao: l.slice(i + 1).filter(d => d.ro === 0).length, ceu };
       };
       const vr = await medir();
       await G.XR.exit(); await espera(800);
@@ -50,7 +58,7 @@ describe('ordem de desenho na sessão de VR', { skip: !CHROME && 'Chrome não en
     assert.ok(r.vr.base > 50 && r.vr.chao >= 0, 'cenário: quase nada na vista');
     assert.equal(r.vr.opacosDepoisDoChao, 0, 'o chão saiu antes de quem o tapa');
     assert.ok(r.vr.ceu < 0 || r.vr.ceu > r.vr.chao, 'o céu tem de vir depois do chão');
-    assert.ok(r.vr.trocas <= r.vr.base * 0.03, `${r.vr.trocas} de ${r.vr.base} desenhos fora da ordem de distância`);
-    assert.ok(r.monitor.trocas > r.monitor.base * 0.1, 'fora da sessão a ordem do three não voltou');
+    assert.ok(r.vr.trocas === 0, `${r.vr.trocas} de ${r.vr.base} desenhos fora da faixa de distância`);
+    assert.ok(r.monitor.foraDeOrdem > r.monitor.base * 0.1 && r.monitor.trocas > 0, 'fora da sessão a ordem do three não voltou');
   });
 });
