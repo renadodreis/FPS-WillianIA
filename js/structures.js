@@ -17,6 +17,7 @@ import { createCastle } from './castle.js';
 import { towerPlatforms, towerSurfaces, towerSteps } from './watchtower.js';
 import * as CityInterior from './cityinterior.js';
 import * as Paredes from './paredes.js';
+import { peleUrbana, telhaDeFachada, uvDeFachada } from './urbano.js';
 
 // Altura da porta de FACHADA (moldura/vão recuado/marquise, prédio maciço
 // sem interior) — decoração, sem relação com CityInterior.INT.DOOR_H (porta
@@ -235,39 +236,13 @@ function criarEstruturas(deps, noSeed) {
   const chestSpots = [];    // baús
   let heliSpot, bazookaSpot, towerTopY, NEXUS_INTERIOR;
 
-  // fachada: parede + janelas com moldura/peitoril geradas por canvas. Só o VIDRO
-  // vai pro emissiveMap (janelas acendem à noite; a parede fica apagada).
-  // Janela acesa/cor saem do Math.random PRIVADO (noSeed): mesma fachada em
-  // todos os clientes, sem encostar no stream seedado. Só o lado visual tem
-  // canvas — js/paredes.js não sabe o que é fachada.
-  function facadeTex() {
-    const c1 = document.createElement('canvas'); c1.width = 64; c1.height = 128;
-    const c2 = document.createElement('canvas'); c2.width = 64; c2.height = 128;
-    const a = c1.getContext('2d'), b = c2.getContext('2d');
-    a.fillStyle = '#5b626d'; a.fillRect(0, 0, 64, 128);      // concreto claro
-    b.fillStyle = '#000'; b.fillRect(0, 0, 64, 128);
-    const warm = ['#ffd27a', '#ffe9b0', '#bcd8ff', '#ffc2a0'];
-    for (let wy = 5; wy < 122; wy += 13) {
-      a.fillStyle = '#6b727d'; a.fillRect(0, wy - 3, 64, 2); // faixa de laje entre andares
-      for (let wx = 5; wx < 58; wx += 13) {
-        const lit = Math.random() < 0.4;
-        a.fillStyle = '#39404a'; a.fillRect(wx - 1, wy - 1, 11, 10);        // moldura recuada
-        a.fillStyle = lit ? '#2f3a48' : '#161b22'; a.fillRect(wx, wy, 9, 8); // vidro
-        a.fillStyle = '#7a828d'; a.fillRect(wx - 1, wy + 8, 11, 1.5);       // peitoril
-        if (lit) { b.fillStyle = warm[(Math.random() * warm.length) | 0]; b.fillRect(wx, wy, 9, 8); }
-      }
-    }
-    const t1 = new THREE.CanvasTexture(c1); t1.colorSpace = THREE.SRGBColorSpace;
-    const t2 = new THREE.CanvasTexture(c2); t2.colorSpace = THREE.SRGBColorSpace;
-    t1.wrapS = t1.wrapT = t2.wrapS = t2.wrapT = THREE.RepeatWrapping;
-    t1.anisotropy = 4;
-    return [t1, t2];
-  }
-  const [fMap, fEmis] = facadeTex();
+  // fachada: a telha (cor + máscara de vidro) e o shader moram em js/urbano.js.
   // vertexColors: tint por prédio multiplica o map (variação de cor, 1 draw call).
-  const cityMat = csmMat(new THREE.MeshStandardMaterial({
-    map: fMap, emissiveMap: fEmis, emissive: 0xffffff, emissiveIntensity: 0.25,
-    roughness: 0.75, metalness: 0.1, vertexColors: true }));   // ≤ 0,1: caminho fosco (js/luzpontual.js)
+  // `emissiveIntensity` é o quanto as janelas acesas brilham (js/env.js).
+  const cityGY = mundo.cidade.gy;
+  const cityMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({
+    map: telhaDeFachada(THREE), emissive: 0xffffff, emissiveIntensity: 0.25,
+    roughness: 0.75, metalness: 0.1, vertexColors: true })), { gy: cityGY, fachada: true });   // metal ≤ 0,1: caminho fosco (js/luzpontual.js)
   const cityGeos = [];
   const cityTrimGeos = [];        // detalhes urbanos vertex-color (some no evento)
   const cityInteriorGeos = [];    // INTERIOR da Torre Nexus (lajes/escada/corrimãos/pilares):
@@ -278,18 +253,17 @@ function criarEstruturas(deps, noSeed) {
   // o detalhe arquitetônico (e o sorteio dele, de semente constante) é DADO
   // em js/paredes.js (acabamentoDaCidade): o que se desenha é o que segura bala
   const _white = new THREE.Color(1, 1, 1);
-  /* caixa texturizada (UV ~ por andar). A parede urbana já está em `walls`
+  /* caixa texturizada (UV em metros, alinhada ao prédio: ox, oz). A parede urbana já está em `walls`
      (js/paredes.js); aqui fica o desenho e o telhado pisável.
      `roof=false`: parede do TÉRREO OCO. `groundAt` varre `platforms`
      inteiro a cada consulta (jogador + todo bicho, por frame), então as
      ~44 paredes internas não podem virar 44 lajes pisáveis — ainda mais
      porque o topo delas fica DENTRO do bloco maciço de cima. */
-  function cityBox(b, tint, roof = true) {
+  function cityBox(b, tint, roof = true, ox = b.x, oz = b.z) {
     const { w, h, d, x, y, z } = b;
     const g = new THREE.BoxGeometry(w, h, d);
-    const uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(w, d) / 9, uv.getY(i) * h / 7);
     g.translate(x, y, z);
+    uvDeFachada(g, ox, oz, cityGY);
     paintGeometry(g, tint || _white); // tint por prédio (vertexColors * map)
     cityGeos.push(g);
     // telhado pisável: pousar de paraquedas/pular em prédio da cidade funciona
@@ -360,19 +334,19 @@ function criarEstruturas(deps, noSeed) {
       // (dentro da torre fica por baixo do piso do saguão, js/paredes.js)
       const pg = new THREE.CylinderGeometry(CityLayout.PLAZA.r, CityLayout.PLAZA.r, 0.1, 40);
       pg.translate(cx, gy + 0.03, cz);
-      paintGeometry(pg, _sc.setHex(0x565b63));
+      paintGeometry(pg, _sc.setHex(0x66645f));
       cityTrimGeos.push(pg);
     }
     for (const r of CityLayout.ROADS) {
-      paveRect(r.x0 - SW, r.x1 + SW, r.z0 - SW, r.z1 + SW, 0.05, 0x6b7079); // calçada
-      paveRect(r.x0, r.x1, r.z0, r.z1, 0.08, 0x23252a);                     // asfalto
+      paveRect(r.x0 - SW, r.x1 + SW, r.z0 - SW, r.z1 + SW, 0.05, 0x75736d); // calçada
+      paveRect(r.x0, r.x1, r.z0, r.z1, 0.08, 0x2c2c2d);                     // asfalto
       // meio-fio (lip decorativo baixo nas bordas longas; sem física)
       if (r.x1 - r.x0 > r.z1 - r.z0) {
-        paveRect(r.x0 - SW, r.x1 + SW, r.z0 - 0.22, r.z0, 0.15, 0x585d65, 0.18);
-        paveRect(r.x0 - SW, r.x1 + SW, r.z1, r.z1 + 0.22, 0.15, 0x585d65, 0.18);
+        paveRect(r.x0 - SW, r.x1 + SW, r.z0 - 0.22, r.z0, 0.15, 0x63625e, 0.18);
+        paveRect(r.x0 - SW, r.x1 + SW, r.z1, r.z1 + 0.22, 0.15, 0x63625e, 0.18);
       } else {
-        paveRect(r.x0 - 0.22, r.x0, r.z0 - SW, r.z1 + SW, 0.15, 0x585d65, 0.18);
-        paveRect(r.x1, r.x1 + 0.22, r.z0 - SW, r.z1 + SW, 0.15, 0x585d65, 0.18);
+        paveRect(r.x0 - 0.22, r.x0, r.z0 - SW, r.z1 + SW, 0.15, 0x63625e, 0.18);
+        paveRect(r.x1, r.x1 + 0.22, r.z0 - SW, r.z1 + SW, 0.15, 0x63625e, 0.18);
       }
     }
     const av = CityLayout.ROADS[0], cr = CityLayout.ROADS[1];
@@ -395,7 +369,7 @@ function criarEstruturas(deps, noSeed) {
        luzes vão pro cityInteriorMesh, que some junto no evento de destruição. */
     function hollowGroundFloor(L, tint) {
       const { bx, bz } = L, { plan, paredes, cobertura } = L.interior;
-      for (const s of paredes) cityBox(s, tint, false);
+      for (const s of paredes) cityBox(s, tint, false, bx, bz);
       // SEM laje de piso: o cityInteriorMesh tem auto-iluminação forte
       // (emissive 0x3b4552 @1.5 — é o que impede a Torre Nexus de ficar
       // preta à noite), e uma laje grande dentro dele virava um espelho
@@ -475,7 +449,7 @@ function criarEstruturas(deps, noSeed) {
     const nexus = mundo.cidade.nexus;
     NEXUS_INTERIOR = nexus.info;
     towerTopY = nexus.info.towerTopY;
-    for (const b of mundo.cidade.casca) cityBox(b); // casca externa texturizada (porta ao sul)
+    for (const b of mundo.cidade.casca) cityBox(b, null, true, cx, cz); // casca externa texturizada (porta ao sul)
     // ---- acabamento externo da torre (pilares de canto, moldura de entrada,
     //      marquise, faixa do térreo): barra bala, não bloqueia porta nem
     //      navegação (lajes noCollide em js/paredes.js) ----
@@ -652,7 +626,7 @@ function criarEstruturas(deps, noSeed) {
   scene.add(cityMesh);
   // trim urbano (térreos, entradas, parapeitos, coberturas, mobiliário): mesh
   // vertex-color própria pra sumir junto no evento de destruição.
-  const cityTrimMat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 }));
+  const cityTrimMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 })), { gy: cityGY });
   const cityTrimMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityTrimGeos), cityTrimMat);
   cityTrimMesh.name = 'cityTrimMesh'; // QA: pavimento e detalhe urbano
   cityTrimMesh.castShadow = cityTrimMesh.receiveShadow = true;
