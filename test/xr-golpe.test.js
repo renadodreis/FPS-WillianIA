@@ -46,17 +46,18 @@ describe('retorno do combate dentro do headset', { skip: !CHROME && 'Chrome não
         await window.__A.espera(1400);
         P.health = P.maxHealth; P.invulnUntil = 0; P.armor = 0;
         MP.playerDamage(12, window.__q.em(graus, 20), { type: 'environment' });
+        const golpe = G.XR.conforto.golpeAtual;   // no instante: some em 0,42 s, e com a máquina cheia a espera passa disso
         await window.__A.espera(120);
         const a = G.XRGolpe.arcos.filter(m => window.__q.naCena(m));
         if (a.length !== 1) return { n: a.length };
         const topo = a[0].localToWorld(new T.Vector3(0, 0.3, 0)).applyMatrix4(MP.camera.matrixWorldInverse);
         const meio = new T.Vector3().setFromMatrixPosition(a[0].matrixWorld).applyMatrix4(MP.camera.matrixWorldInverse);
-        return { n: 1, ang: Math.atan2(topo.x - meio.x, topo.y - meio.y) * 180 / Math.PI, golpe: G.XR.conforto.golpeAtual };
+        return { n: 1, ang: Math.atan2(topo.x - meio.x, topo.y - meio.y) * 180 / Math.PI, golpe };
       }, graus);
       assert.equal(r.n, 1, `${r.n} arcos na cena`);
       const erro = Math.abs(((r.ang - graus + 540) % 360) - 180);
       assert.ok(erro < 3, `o arco aponta ${r.ang.toFixed(1)}° para um golpe de ${graus}°`);
-      assert.ok(r.golpe > 0.2, 'a periferia não avermelhou');
+      assert.ok(r.golpe > 0.5, 'a periferia não avermelhou');
     });
   }
 
