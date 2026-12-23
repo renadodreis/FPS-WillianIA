@@ -548,7 +548,7 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
       try {
         for (const [nome, x, z] of [['spawn', 0, 4], ['canhao', -90, 380], ['cidade', -340, 109]]) {
           MP.setTimeScale(1); G.player.pos.set(x, G.groundAt(x, z, 999) + 1, z); G.player.vel.set(0, 0, 0); await quadros(90);
-          MP.setTimeScale(0); await quadros(20);
+          MP.setTimeScale(0); await quadros(60);
           const com = await ciclos();
           G.XR.qualidade.restaurar(); await quadros(20);
           const sem = await ciclos();
