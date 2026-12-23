@@ -1,0 +1,217 @@
+/* ================================================================
+   DIRIGIR EM VR: o olho no banco e a vista acompanhando a curva.
+
+   O que havia, medido em sessão imersiva: no buggy e no esportivo o olho 15 a
+   50 cm acima do teto, até 57 cm atrás do lugar a 119 km/h (um quadro de
+   atraso) e DENTRO do assoalho com o carro no ar; e o carro virava 47° (o
+   helicóptero 115°) com a vista parada, olhando para o lado.
+
+   ÂNCORAS, nenhuma sai do módulo sob teste: a malha DESENHADA do veículo (raio
+   para cima acha o teto dele; raios à frente acham o que tapa a estrada; o vidro
+   do helicóptero) e a `matrixWorld` da câmera lida DEPOIS do render.  Porta 27905.
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame } = require('./helpers/harness.js');
+const { bootEmVR } = require('./helpers/iwer.js');
+
+const CARROS = ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR'];
+
+describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado', timeout: 400000 }, () => {
+  let h;
+  before(async () => {
+    h = await bootEmVR(bootGame, { port: 27905 });
+    await h.play(async () => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, A = window.__A, dev = window.__xrEmulado;
+      await G.Car.ready;
+      MP.player.invulnUntil = 1e9;
+      const graus = r => r * 180 / Math.PI, volta = a => Math.atan2(Math.sin(a), Math.cos(a));
+      const grupo = n => (n === 'HELI' ? G.Heli.group : G.Car.vehicles.find(v => v.cfg.name === n).group);
+      let g = null, fita = null;
+      const pouso = G.Heli.group.position.clone();
+      const orig = MP.renderer.render.bind(MP.renderer), c = new T.Vector3(), d = new T.Vector3();
+      MP.renderer.render = (s, cam) => {
+        orig(s, cam);
+        if (!fita || s !== MP.scene) return;
+        c.setFromMatrixPosition(MP.camera.matrixWorld);
+        const e = MP.camera.matrixWorld.elements, vista = Math.atan2(-e[8], -e[10]);   // rumo de −Z
+        d.set(1, 0, 0).applyQuaternion(g.quaternion);
+        const l = g.worldToLocal(c.clone()), r = G.XR.rig.rotation;
+        fita.push({ x: l.x, y: l.y, z: l.z, vista, carro: Math.atan2(d.x, d.z), tomba: Math.abs(r.x) + Math.abs(r.z),
+          rig: r.y, vel: (g === G.Heli.group ? G.Heli.vel.length() : G.Car.speedKmh() / 3.6) });
+      };
+      window.__v = {
+        grupo, graus, volta,
+        gravar() { fita = []; }, parar() { const f = fita; fita = null; return f; },
+        async entrar(n, cabeca = 1.6, giro = 0.7) {
+          A.solta();
+          dev.position.set(0, cabeca, 0);
+          dev.quaternion.set(0, Math.sin(giro / 2), 0, Math.cos(giro / 2));   // o pescoço virado de propósito
+          g = grupo(n);
+          if (n === 'HELI') { g.position.copy(pouso); g.rotation.set(0, 0, 0); G.Heli.vel.set(0, 0, 0); }
+          const v = g.position;
+          MP.player.pos.set(v.x + 2.6, n === 'HELI' ? v.y + 0.5 : G.groundAt(v.x + 2.6, v.z, 999), v.z);
+          MP.player.vel.set(0, 0, 0);
+          await A.espera(700);
+          G.tryToggleCar();
+          await A.espera(700);
+          return G.state.driving || G.state.flying;
+        },
+        async sair() { A.solta(); await A.espera(150); G.tryToggleCar(); await A.espera(500); },
+        /* o que o olho vê do próprio veículo, por raio na malha desenhada */
+        cabine() {
+          g.updateWorldMatrix(true, true);
+          const o = new T.Vector3().setFromMatrixPosition(MP.camera.matrixWorld), R = new T.Raycaster(), ms = [];
+          R.layers.enableAll();      // dentro da sessão as peças moram na camada do lote (js/lotecena.js)
+          g.traverse(m => { if (m.isMesh && m.visible && !m.material.transparent) ms.push(m); });
+          const raio = (x, y, z) => {
+            R.set(o, new T.Vector3(x, y, z).normalize().applyQuaternion(g.quaternion));
+            const k = R.intersectObjects(ms, false).find(i => i.object.visible); return k ? k.distance : Infinity;
+          };
+          let livre = 0, n = 0;
+          for (let a = -30; a <= 30; a += 5) for (let b = -5; b <= 5; b += 5) {
+            const A1 = a * Math.PI / 180, B = b * Math.PI / 180; n++;
+            if (raio(Math.cos(A1) * Math.cos(B), Math.sin(B), Math.sin(A1) * Math.cos(B)) > 4) livre++;
+          }
+          return { teto: raio(0, 1, 0), painel: raio(1, -0.55, 0), livre: livre / n };
+        },
+      };
+    });
+  });
+  after(async () => { if (h) await h.close(); });
+
+  for (const nome of CARROS) {
+    it(`${nome}: sentado sob o teto, de frente, vendo o painel e a estrada`, async () => {
+      for (const altura of [1.65, 1.2]) {
+        const r = await h.play(async (nome, altura) => {
+          const v = window.__v;
+          if (!await v.entrar(nome, altura)) return null;
+          v.gravar(); await window.__A.espera(200);
+          const f = v.parar().pop(), c = v.cabine();
+          await v.sair();
+          return { ...c, desvio: v.graus(v.volta(f.vista - f.carro)) };
+        }, nome, altura);
+        assert.ok(r, `não entrou no ${nome}`);
+        assert.ok(r.teto > 0.12 && r.teto < 0.5, `cabeça a ${altura} m: o teto está a ${r.teto.toFixed(2)} m acima do olho`);
+        assert.ok(r.painel < 1.2, `nada do carro à frente e abaixo do olho (${r.painel.toFixed(2)} m)`);
+        assert.ok(r.livre > 0.7, `só ${(r.livre * 100).toFixed(0)} % da estrada aparece`);
+        assert.ok(Math.abs(r.desvio) < 3, `sentou olhando ${r.desvio.toFixed(1)}° para fora da frente`);
+      }
+    });
+  }
+
+  for (const nome of [...CARROS, 'HELI']) {
+    it(`${nome} andando e virando: o olho não sai do banco e a vista faz a curva`, async () => {
+      const r = await h.play(async nome => {
+        const v = window.__v, A = window.__A;
+        if (!await v.entrar(nome)) return null;
+        if (nome === 'HELI') { A.botao('right', 'a-button', 1); await A.espera(1500); A.botao('right', 'a-button', 0); }
+        v.gravar();
+        A.stick('left', 0, -1); await A.espera(1100);
+        A.stick('left', 0.8, -0.8); await A.espera(1500);
+        const f = v.parar();
+        await v.sair();
+        const faixa = k => Math.max(...f.map(q => q[k])) - Math.min(...f.map(q => q[k]));
+        let curva = 0, sobra = 0;
+        for (let i = 1; i < f.length; i++) curva += v.volta(f[i].carro - f[i - 1].carro);
+        for (const q of f) sobra = Math.max(sobra, Math.abs(v.volta(q.vista - q.carro)));
+        return { n: f.length, vel: Math.max(...f.map(q => q.vel)), dx: faixa('x'), dy: faixa('y'), dz: faixa('z'),
+          curva: Math.abs(v.graus(curva)), sobra: v.graus(sobra), tomba: Math.max(...f.map(q => q.tomba)) };
+      }, nome);
+      assert.ok(r && r.n > 30, `sonda cega: ${JSON.stringify(r)}`);
+      console.log(`      ${nome}: ${(r.vel * 3.6).toFixed(0)} km/h, curva ${r.curva.toFixed(0)}°, vista fora da frente ${r.sobra.toFixed(2)}°, olho andou ${(Math.hypot(r.dx, r.dy, r.dz) * 100).toFixed(1)} cm`);
+      assert.ok(r.vel > 6, `o veículo não andou (${r.vel.toFixed(1)} m/s)`);
+      assert.ok(Math.hypot(r.dx, r.dy, r.dz) < 0.03, `o olho andou ${JSON.stringify(r)} dentro do veículo`);
+      assert.ok(r.sobra < 3, `a vista ficou ${r.sobra.toFixed(1)}° para trás da frente do veículo`);
+      assert.equal(r.tomba, 0, 'o horizonte do jogador inclinou');
+      if (nome === 'HELI' || nome === 'BUGGY') assert.ok(r.curva > 25, `a curva foi de ${r.curva.toFixed(0)}°: não prova nada`);
+    });
+  }
+
+  it('o analógico é volante: meio curso vira pouco, a diagonal cheia vira e acelera tudo', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, A = window.__A, G = window.__game, saida = {};
+      await v.entrar('ESPORTIVO GT');
+      const carro = G.Car.vehicles.find(c => c.group === G.Car.group);
+      const info = () => ({ esterco: carro.steerCur * (1 + G.Car.speedKmh() / 75) / carro.cfg.steer, forca: carro.vehicle.wheelInfos[2].engineForce / (carro.cfg.force * 0.5) });
+      for (const [n, x, y] of [['meio', 0.5, 0], ['lado', 1, 0], ['ladoCaido', 0.98, 0.17], ['diagonal', 0.71, -0.71]]) {
+        A.stick('left', x, y); await A.espera(900); saida[n] = info();
+        A.solta(); await A.espera(900);
+      }
+      await v.sair();
+      return saida;
+    });
+    const e = n => Math.abs(r[n].esterco);
+    assert.ok(e('lado') > 0.9, `talo de lado: ${JSON.stringify(r)}`);
+    assert.ok(e('meio') > 0.05 && e('meio') < 0.5, `meio curso virou ${(e('meio') * 100).toFixed(0)} % do esterço`);
+    assert.ok(e('diagonal') > 0.9 && Math.abs(r.diagonal.forca) > 0.9, `diagonal: ${JSON.stringify(r.diagonal)}`);
+    assert.ok(Math.abs(r.ladoCaido.forca) < 0.01, `virar de lado com o polegar caído deu ré: ${r.ladoCaido.forca}`);
+  });
+
+  it('debruçado para a esquerda, continua debruçado para a esquerda depois da curva', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, A = window.__A, dev = window.__xrEmulado, G = window.__game;
+      if (!await v.entrar('HELI')) return null;
+      A.botao('right', 'a-button', 1); await A.espera(1500); A.botao('right', 'a-button', 0);
+      const olho = () => { v.gravar(); return A.espera(120).then(() => v.parar().pop()); };
+      const a = await olho();
+      // 0,3 m para a esquerda de quem está sentado: a direção sai da vista, em passos de gente
+      const y = 0.7, dx = -Math.cos(y) * 0.3, dz = Math.sin(y) * 0.3;
+      for (let i = 1; i <= 15; i++) { dev.position.set(dx * i / 15, 1.6, dz * i / 15); await A.espera(30); }
+      await A.espera(150);
+      const b = await olho();
+      A.stick('left', 1, 0); await A.espera(1500); A.solta(); await A.espera(700);
+      const c = await olho();
+      await v.sair();
+      const p = q => [q.x - a.x, q.z - a.z];
+      return { b: p(b), c: p(c), curva: Math.abs(v.graus(v.volta(c.carro - b.carro))), voa: G.state.flying };
+    });
+    assert.ok(r && r.curva > 60, `sem curva o caso não mede: ${JSON.stringify(r)}`);
+    assert.ok(Math.abs(r.b[1] + 0.3) < 0.03 && Math.abs(r.b[0]) < 0.03, `debruçar não foi 1:1 para a esquerda: ${r.b}`);
+    assert.ok(Math.hypot(r.c[0] - r.b[0], r.c[1] - r.b[1]) < 0.03, `depois de ${r.curva.toFixed(0)}° o corpo foi parar em ${r.c}`);
+  });
+
+  it('FIXA não gira nada, EM PASSOS gira em degraus, e a escolha fica gravada', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, A = window.__A, G = window.__game, V = G.VistaVeiculo, saida = {};
+      for (const m of ['fixa', 'passos']) {
+        V.preferir(m);
+        const antes = G.XR.rig.rotation.y;
+        await v.entrar('HELI');
+        v.gravar();
+        A.botao('right', 'a-button', 1); await A.espera(900); A.botao('right', 'a-button', 0);
+        A.stick('left', 1, 0); await A.espera(1700); A.solta(); await A.espera(300);
+        const f = v.parar(); await v.sair();
+        const saltos = [];
+        for (let i = 1; i < f.length; i++) { const d = v.volta(f[i].rig - f[i - 1].rig); if (Math.abs(d) > 1e-4) saltos.push(v.graus(d)); }
+        saida[m] = { antes, depois: G.XR.rig.rotation.y, saltos, curva: Math.abs(v.graus(v.volta(f[f.length - 1].carro - f[0].carro))) };
+      }
+      saida.gravado = JSON.parse(localStorage.getItem('callofai_vr')).vistaVeiculo;
+      V.preferir('acompanha');
+      return saida;
+    });
+    assert.ok(r.fixa.curva > 60 && r.passos.curva > 60, `sem curva o caso não mede: ${JSON.stringify(r)}`);
+    assert.equal(r.fixa.saltos.length, 0, 'no modo FIXA a vista girou');
+    assert.ok(Math.abs(r.fixa.antes - r.fixa.depois) < 1e-6, 'no modo FIXA entrar ou sair girou a vista');
+    assert.ok(r.passos.saltos.length >= 1 && r.passos.saltos.every(s => Math.abs(Math.abs(s) - 45) < 0.1), `degraus: ${r.passos.saltos}`);
+    assert.equal(r.gravado, 'passos');
+  });
+
+  it('quem desce devolve o carro como era: vidro no lugar e cabine guardada', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v;
+      const vista = (m, g) => { for (let n = m; n !== g; n = n.parent) if (!n.visible) return false; return true; };
+      const foto = g => { const o = []; g.traverse(m => { if (m.isMesh) o.push([m.uuid, vista(m, g)]); }); return o; };
+      const saida = {};
+      for (const n of ['ESPORTIVO GT', 'CAMINHÃO MILITAR', 'HELI']) {
+        await v.entrar(n); const dentro = foto(v.grupo(n));
+        await v.sair(); const fora = foto(v.grupo(n));
+        saida[n] = { some: dentro.filter(([u, s]) => !s && fora.find(f => f[0] === u)[1]).length,
+          entra: dentro.filter(([u, s]) => s && !fora.find(f => f[0] === u)[1]).length };
+      }
+      return saida;
+    });
+    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 3 }, 'CAMINHÃO MILITAR': { some: 1, entra: 2 }, 'HELI': { some: 0, entra: 1 } });
+  });
+});

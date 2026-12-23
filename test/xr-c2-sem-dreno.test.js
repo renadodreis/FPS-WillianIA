@@ -147,10 +147,13 @@ async function instalarSonda() {
 
      A régua é que envelheceu, não o produto: com esta função os números de voo
      voltam EXATAMENTE aos publicados na rodada 18 (campo 1,0000 m, parede
-     3,5000 m), o que é confirmação independente. */
+     3,5000 m), o que é confirmação independente.
+
+     DIRIGINDO vale o mesmo desde que o carro ganhou banco (js/xr/xrveiculo.js):
+     o corpo está sentado ao volante, e não no meio do chassi. */
   const _v = new T.Vector3(), _corpo = new T.Vector3();
-  const corpoDoJogo = () => ((MP.state.flying && G.Heli && G.Heli.assentoXR)
-    ? G.Heli.assentoXR(_corpo) : MP.player.pos);
+  const corpoDoJogo = () => ((MP.state.flying || MP.state.driving)
+    ? G.VistaVeiculo.banco(_corpo) : MP.player.pos);
   MP.renderer.render = (cena, cam) => {
     const r = rOrig(cena, cam);
     if (S.on) {
@@ -415,6 +418,9 @@ describe('C2 nos estados sem dreno: morto, dirigindo e voando (sessão imersiva 
     before(async () => {
       h = await bootEmVR(bootGame, { port: PORT });
       await h.play(instalarSonda);
+      /* a bancada caminha em +x do QUARTO contra parede em +x do MUNDO: a vista
+         não pode ir para a frente do veículo ao sentar */
+      await h.play(() => window.__game.VistaVeiculo.preferir('fixa'));
       await h.play(() => window.__A.espera(700));
       parede = await h.play(() => window.__C2.acharParede());
       campo = await h.play(() => window.__C2.acharCampoAberto());
