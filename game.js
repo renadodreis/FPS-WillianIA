@@ -4975,14 +4975,6 @@ function mirarMissao() {
   }, alvoMissao);
 }
 const _passo = { plataforma: 'pc', modo: null };
-let _bauPerto = null, _bausMeus = 0;
-/* só o baú que EU abri: o fechado ao meu alcance que apareceu aberto */
-function contarBau(D) {
-  if (_bauPerto && _bauPerto.opened) { _bausMeus++; _bauPerto = null; }
-  const P = player.pos;
-  _bauPerto = D.crates.find(c => !c.opened && Math.hypot(c.x - P.x, c.z - P.z) < 2.4) || null;
-  return _bausMeus;
-}
 function lerPassos(plataforma, modo) {
   const e = _passo, D = window.__BR_debug, br = modo === 'br', bh = $('brHint');
   e.plataforma = plataforma; e.modo = modo;
@@ -4997,7 +4989,7 @@ function lerPassos(plataforma, modo) {
   e.arma = arsenal.indexOf(gun); e.armas = arsenal.reduce((n, w) => n + (w.locked ? 0 : 1), 0);
   e.corpoACorpo = !!gun.melee; e.pente = gun.mag; e.penteMax = gun.magSize; e.reserva = gun.reserve;
   e.recarregando = !!gun.reloading; e.tiroSeco = gun.mag === 0 && gun.lastShot === state.gameTime;
-  e.baus = br ? contarBau(D) : 0;
+  e.baus = br ? D.bausMeus : 0;   // só os que EU abri, contados no "sim" do servidor
   e.gas = br && !!D.S.plan && D.S.plan.gas !== 'off'; e.gasInverso = e.gas && D.S.plan.gas === 'inversa';
   e.missao = br ? '' : Missions.texto;
   e.missaoDist = alvoMissao ? Math.hypot(alvoMissao.x - e.x, alvoMissao.z - e.z) : 0;
