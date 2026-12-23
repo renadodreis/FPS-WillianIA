@@ -161,19 +161,47 @@ export const LINHAS_SALA = 6;       // por coluna; 2 colunas = 12 por página
 export const LINHAS_LOG = 4;        // mensagens visíveis na aba de conversa
 export const MAX_LOG = 40;          // memória do histórico, em mensagens
 
-const COR = {
-  fundo: 'rgba(8,12,18,0.90)',
-  borda: 'rgba(157,216,255,0.55)',
-  titulo: '#9dd8ff',
-  texto: '#e6eef7',
-  fraco: '#8fa3b8',
-  destaque: '#9dffb8',
-  valor: '#ffd7a0',
+/* O VISUAL DOS PAINÉIS DE VR, UM LUGAR SÓ. O js/xr/xrui.js pinta as linhas dele
+   com isto; duas paletas fariam o painel mudar de cara ao trocar de aba. O
+   laranja é o do menu do monitor (o jogo é um só), e só ele quer dizer "aqui é
+   onde se clica": texto de leitura é claro, estado é apagado. */
+export const FONTE = 'system-ui, sans-serif';
+export const COR = {
+  fundo: 'rgba(9,14,22,0.95)',
+  borda: 'rgba(255,190,110,0.45)',
+  fio: 'rgba(170,200,230,0.16)',
+  cartao: 'rgba(120,160,200,0.10)',
+  botao: 'rgba(120,160,200,0.20)',
+  titulo: '#ffb95e',
+  texto: '#eef4fa',
+  fraco: '#a3b4c6',
+  destaque: '#ffd9a0',
+  valor: '#ffd08a',
   eu: '#ffd76a',
-  morto: '#7c8794',
-  realce: 'rgba(92,226,122,0.16)',
-  abaAtiva: 'rgba(157,216,255,0.18)',
+  morto: '#7f8b98',
+  perigo: '#ff9d8c',
+  realce: 'rgba(255,170,70,0.26)',
+  aperta: 'rgba(255,170,70,0.55)',
+  principal: '#f09a35',
+  principalFoco: '#ffbd63',
+  principalAperta: '#ffe0ae',
+  noPrincipal: '#1d1002',
 };
+
+function caminho(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+}
+export function cartao(ctx, x, y, w, h, { fundo, borda, raio = 14 }) {
+  caminho(ctx, x, y, w, h, raio);
+  ctx.fillStyle = fundo; ctx.fill();
+  if (borda) { ctx.strokeStyle = borda; ctx.lineWidth = 3; ctx.stroke(); }
+}
+/* o corpo do painel: cantos redondos e a borda por dentro */
+export function moldura(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  cartao(ctx, 3, 3, w - 6, h - 6, { fundo: COR.fundo, borda: COR.borda, raio: 30 });
+}
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const txt = v => (typeof v === 'string' ? v : v == null ? '' : String(v));
@@ -219,6 +247,7 @@ export function createXrSocial({
   let sob = null;                       // zona sob o ponteiro
   let jogadores = [];                   // já saneados
   let hostId = '', fase = '', vivos = 0;
+  let conta = 0, contaEm = -1e9;        // contagem para a partida, e quando chegou
   const log = [];                       // { nick, msg, sys }
   let ultimoEnvio = -1e9;
   let zonasCache = null, zonasChave = '';
@@ -235,6 +264,42 @@ export function createXrSocial({
       : jogadores.filter(p => p.alive).length;
     pagina = 0;
     zonasCache = null;
+  }
+
+  /* A CONTAGEM só existia no DOM: quem esperava na sala de headset era jogado
+     na nave sem aviso. O servidor manda um número por segundo; número velho
+     (a contagem foi cancelada) deixa de valer sozinho. */
+  function contagem(n) { conta = Math.max(0, Math.round(num(n))); contaEm = agora(); }
+  const contando = () => (conta > 0 && agora() - contaEm < 2500 ? conta : 0);
+
+  /* A MORTE E O FIM DA PARTIDA só eram contados no DOM: no headset o painel de
+     morte não dizia quem matou, e o fim não aparecia. Estes dois guardam o
+     evento do servidor; `resumo` diz em palavras. */
+  let morte = null, fim = null, fimEm = 0;
+  function morreu(d) {
+    const eu = (_ler() || {}).eu || {};
+    if (d && eu.id && txt(d.victimId) === txt(eu.id)) morte = d;
+  }
+  function acabou(d) { fim = d || null; fimEm = agora(); if (!d) morte = null; }
+  const venci = () => !!(fim && fim.winner && txt(fim.winner.id) === txt(((_ler() || {}).eu || {}).id));
+  const colocado = n => (num(n) > 0 ? num(n) + 'º LUGAR' : '');
+  function resumo(modo) {
+    if (modo === 'fim' && fim) {
+      const w = fim.winner, seg = Math.max(0, Math.ceil(num(fim.nextIn) - (agora() - fimEm) / 1000));
+      return {
+        titulo: venci() ? 'VITÓRIA!' : 'FIM DE PARTIDA',
+        linhas: [w ? 'Vencedor: ' + txt(w.nick) + ' · ' + num(w.kills) + ' abates' : 'Sem vencedor',
+          ...(Array.isArray(fim.ranking) ? fim.ranking : []).slice(0, 4)
+            .map(j => num(j.placement) + 'º  ' + txt(j.nick) + '  ·  ' + num(j.kills)),
+          'Próxima partida em ' + seg + ' s'],
+      };
+    }
+    if (modo !== 'morte') return null;
+    const d = (_ler() || {}), m = morte && d.jogando ? morte : null;
+    if (!m) return null;
+    const causa = m.byCity ? 'Mísseis atingiram a cidade' : m.byZone ? 'O gás te alcançou'
+      : m.killerNick ? 'Eliminado por ' + txt(m.killerNick) + (m.weapon ? ' · ' + txt(m.weapon) : '') : 'Você caiu em combate';
+    return { titulo: 'VOCÊ MORREU', linhas: [causa, colocado(m.placement)].filter(Boolean) };
   }
 
   function receber(d) {
@@ -300,10 +365,10 @@ export function createXrSocial({
      atrás de texto grande na hora de medir a altura angular. */
   function zonasCabecalho(esq, dir) {
     const out = [{ id: 'cab', tipo: 'cabecalho', txt: esq, dados: null,
-      x0: 24, y0: 110, x1: 640, y1: 172 }];
+      x0: 24, y0: 110, x1: dir ? 540 : CV_W - 24, y1: 172 }];
     if (dir) {
       out.push({ id: 'cabDir', tipo: 'cabecalho', txt: dir, dados: null,
-        x0: 660, y0: 110, x1: CV_W - 24, y1: 172 });
+        x0: 552, y0: 110, x1: CV_W - 24, y1: 172 });
     }
     return out;
   }
@@ -344,12 +409,13 @@ export function createXrSocial({
     const p = Math.min(pagina, nPag - 1);
     const fatia = lista.slice(p * porPagina, (p + 1) * porPagina);
     const meu = eu();
-    const out = zonasCabecalho(vivos + ' VIVOS' + (fase ? ' · ' + fase : ''), txt(d.tempo));
+    const out = zonasCabecalho(naSala() ? lista.length + ' NA SALA'
+      : vivos + ' VIVOS' + (fase ? ' · ' + (FASES[fase] || fase) : ''), txt(d.tempo));
     out.push(...grade(fatia, {
       y0: 180, linhas: LINHAS_PLACAR, altura: 72,
       faz: (j, i) => ({
         id: 'jog:' + (p * porPagina + i), tipo: 'jogador',
-        txt: (j.alive ? '' : '† ') + j.nick + (j.id === meu ? ' (você)' : ''),
+        txt: (j.alive || naSala() ? '' : '† ') + j.nick + (j.id === meu ? ' (você)' : ''),
         dados: j,
       }),
     }));
@@ -366,8 +432,19 @@ export function createXrSocial({
     const fatia = lista.slice(p * porPagina, (p + 1) * porPagina);
     const out = zonasCabecalho(
       'SALA' + (d.partida ? ' #' + d.partida : '') + ' · ' + lista.length + ' AQUI',
-      souAnfitriao() ? 'VOCÊ É O ANFITRIÃO'
-        : (hostId ? 'AGUARDANDO O ANFITRIÃO' : 'SALA SEM ANFITRIÃO'));
+      contando() ? 'COMEÇA EM ' + contando()
+        : souAnfitriao() ? 'VOCÊ É O ANFITRIÃO'
+          : (hostId ? 'AGUARDANDO O ANFITRIÃO' : 'SALA SEM ANFITRIÃO'));
+    /* O QUE FAZER AGORA. Quem não é anfitrião chegava aqui a uma tela vazia
+       sem botão nenhum: parecia travada. */
+    if (!d.jogando && !contando() && !souAnfitriao()) {
+      out.push({
+        id: 'nota', tipo: 'nota', dados: null,
+        txt: hostId ? 'A partida começa quando o anfitrião mandar'
+          : 'O código de anfitrião se digita fora do VR',
+        x0: 24, y0: 684, x1: CV_W - 24, y1: 756,
+      });
+    }
     out.push(...grade(fatia, {
       y0: 180, linhas: LINHAS_SALA, altura: 72,
       faz: (j, i) => ({
@@ -385,7 +462,7 @@ export function createXrSocial({
        72 px de altura NÃO é enfeite: a 1,0 m isso é 4,4 cm = 2,5° de alvo, e
        apontar com o raio da mão a um metro tem tremor de fração de grau. */
     const colL = (CV_W - 36) / 2;
-    if (souAnfitriao()) {
+    if (souAnfitriao() && !contando() && !d.jogando) {
       out.push({
         id: 'comecar', tipo: 'botao', txt: 'COMEÇAR PARTIDA', dados: null,
         x0: 12, y0: 684, x1: 12 + colL, y1: 756,
@@ -419,7 +496,7 @@ export function createXrSocial({
        e este muda. */
     return aba + '|' + pagina + '|' + hostId + '|' + eu() + '|' + vivos + '|' + fase +
       '|' + txt(d.tempo) + '|' + txt(d.partida) + '|' + (d.jogando ? 'j' : '.') +
-      '|' + (bloqueado() ? 'x' : '.') +
+      '|' + (bloqueado() ? 'x' : '.') + '|' + contando() +
       '|' + jogadores.map(p =>
       p.nick + ':' + p.kills + (p.alive ? 'v' : 'm') + (p.spectator ? 'e' : '')).join(',') +
       '|' + log.slice(-LINHAS_LOG).map(m => (m.sys ? '!' : m.nick) + ':' + m.msg).join('/');
@@ -455,6 +532,12 @@ export function createXrSocial({
       return sob;
     }
     if (aba === 'pausa') { sob = null; return null; }
+    /* histerese: a zona acesa só cede com o raio 10 px fora dela (ver FOLGA_PX
+       em js/xr/xrui.js) */
+    const antes = sob && zonas().find(z => z.id === sob.id && z.tipo !== 'aba');
+    if (antes && x > antes.x0 - 10 && x < antes.x1 + 10 && y > antes.y0 - 10 && y < antes.y1 + 10) {
+      sob = antes; return sob;
+    }
     sob = zonas().find(z => z.tipo !== 'aba' &&
       x >= z.x0 && x <= z.x1 && y >= z.y0 && y <= z.y1) || FUNDO;
     return sob;
@@ -538,7 +621,8 @@ export function createXrSocial({
     if (aba === 'placar') {
       return base + '|' + vivos + '|' + fase + '|' + txt(d.tempo) + '|' + gente;
     }
-    return base + '|' + fase + '|' + hostId + '|' + txt(d.partida) + '|' + gente;
+    return base + '|' + fase + '|' + hostId + '|' + txt(d.partida) + '|' + contando() +
+      '|' + (d.jogando ? 'j' : '.') + '|' + gente;
   }
 
   /* ---------------------------------------------------------------- */
@@ -553,102 +637,95 @@ export function createXrSocial({
     for (let i = 0; i < ABAS.length; i++) {
       const x = i * larg, ativa = ABAS[i].id === aba;
       const focada = sob && sob.id === 'aba:' + ABAS[i].id;
-      if (ativa) { ctx.fillStyle = COR.abaAtiva; ctx.fillRect(x + 3, 3, larg - 6, faixa - 6); }
-      else if (focada) { ctx.fillStyle = COR.realce; ctx.fillRect(x + 3, 3, larg - 6, faixa - 6); }
-      ctx.font = 'bold 40px system-ui, sans-serif';
+      /* a aba aberta leva o sublinhado; a apontada, o cartão aceso */
+      if (focada) cartao(ctx, x + 10, 12, larg - 20, faixa - 22, { fundo: COR.realce });
+      if (ativa) { ctx.fillStyle = COR.titulo; ctx.fillRect(x + 34, faixa - 9, larg - 68, 7); }
+      ctx.font = `bold 40px ${FONTE}`;
       ctx.fillStyle = ativa ? COR.titulo : focada ? COR.destaque : COR.fraco;
       /* o rótulo da PRIMEIRA aba é do painel, não nosso: morto, ela deixa de
          ser "PAUSA" e vira a tela de morte. Quem sabe disso é o xrui.js. */
       ctx.fillText((i === 0 && titulo) ? titulo : ABAS[i].titulo,
         x + larg / 2, faixa / 2, larg - 24);
-      if (i > 0) {
-        ctx.strokeStyle = 'rgba(157,216,255,0.22)';
-        ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.moveTo(x, 14); ctx.lineTo(x, faixa - 14); ctx.stroke();
-      }
     }
-    ctx.strokeStyle = COR.borda;
-    ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(0, faixa); ctx.lineTo(w, faixa); ctx.stroke();
+    ctx.strokeStyle = COR.fio;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(24, faixa); ctx.lineTo(w - 24, faixa); ctx.stroke();
   }
 
-  function fundo(ctx, w, h) {
-    ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = COR.fundo;
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = COR.borda;
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, w - 4, h - 4);
-  }
-
-  function realce(ctx, z) {
-    if (!sob || sob.id !== z.id) return;
-    ctx.fillStyle = COR.realce;
-    ctx.fillRect(z.x0, z.y0 + 2, z.x1 - z.x0, z.y1 - z.y0 - 4);
+  /* o cartão de uma zona: aceso quando o raio está nela */
+  function caixa(ctx, z, soFoco) {
+    const foco = !!sob && sob.id === z.id;
+    if (foco || !soFoco) {
+      cartao(ctx, z.x0, z.y0 + 3, z.x1 - z.x0, z.y1 - z.y0 - 6,
+        { fundo: foco ? COR.realce : COR.botao, borda: foco ? COR.titulo : COR.fio });
+    }
+    return foco;
   }
 
   function pintarCabecalho(ctx, z) {
     const meio = (z.y0 + z.y1) / 2;
     if (z.id === 'cab') {
-      ctx.font = 'bold 42px system-ui, sans-serif';
+      ctx.font = `bold 42px ${FONTE}`;
       ctx.textAlign = 'left'; ctx.fillStyle = COR.titulo;
       ctx.fillText(z.txt, z.x0, meio, z.x1 - z.x0);
     } else {
-      ctx.font = 'bold 34px system-ui, sans-serif';
+      ctx.font = `bold 34px ${FONTE}`;
       ctx.textAlign = 'right'; ctx.fillStyle = COR.valor;
       ctx.fillText(z.txt, z.x1, meio, z.x1 - z.x0);
     }
   }
 
   function pintarLog(ctx, z) {
-    ctx.font = '40px system-ui, sans-serif';
+    ctx.font = `40px ${FONTE}`;
     ctx.textAlign = 'left';
     ctx.fillStyle = z.sys ? COR.valor : COR.texto;
     ctx.fillText(corta(z.txt, 46), z.x0 + 4, (z.y0 + z.y1) / 2, z.x1 - z.x0 - 8);
   }
 
   function pintarRapida(ctx, z) {
-    realce(ctx, z);
-    ctx.strokeStyle = 'rgba(157,216,255,0.28)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(z.x0, z.y0 + 2, z.x1 - z.x0, z.y1 - z.y0 - 4);
-    ctx.font = 'bold 38px system-ui, sans-serif';
+    caixa(ctx, z);
+    ctx.font = `bold 38px ${FONTE}`;
     ctx.textAlign = 'center';
     ctx.fillStyle = bloqueado() ? COR.morto
       : (sob && sob.id === z.id) ? COR.destaque : COR.texto;
     ctx.fillText(z.txt, (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0 - 24);
   }
 
+  /* na sala ninguém nasceu ainda: o servidor manda `alive: false` e o painel
+     punha todo mundo apagado, com cruz, sob "0 VIVOS · LOBBY" */
+  const FASES = { PLAYING: 'EM JOGO', ENDED: 'FIM' };
+  const naSala = () => fase === 'LOBBY' || fase === 'COUNTDOWN';
   function pintarLinhaJogador(ctx, z, comAbates) {
-    realce(ctx, z);
-    const j = z.dados;
-    ctx.font = 'bold 38px system-ui, sans-serif';
+    /* linha de leitura: não acende (acender prometeria um clique) */
+    const j = z.dados, vivo = j.alive || naSala();
+    ctx.font = `bold 38px ${FONTE}`;
     ctx.textAlign = 'left';
-    ctx.fillStyle = j.id === eu() ? COR.eu : j.alive ? COR.texto : COR.morto;
+    ctx.fillStyle = j.id === eu() ? COR.eu : vivo ? COR.texto : COR.morto;
     ctx.fillText(z.txt, z.x0 + 8, (z.y0 + z.y1) / 2, (z.x1 - z.x0) - (comAbates ? 130 : 16));
     if (comAbates) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = j.alive ? COR.valor : COR.morto;
+      ctx.fillStyle = vivo ? COR.valor : COR.morto;
       ctx.fillText('☠ ' + j.kills, z.x1 - 8, (z.y0 + z.y1) / 2, 120);
     }
   }
 
   function pintarPagina(ctx, z) {
-    realce(ctx, z);
-    ctx.font = 'bold 38px system-ui, sans-serif';
+    caixa(ctx, z);
+    ctx.font = `bold 38px ${FONTE}`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = (sob && sob.id === z.id) ? COR.destaque : COR.fraco;
+    ctx.fillStyle = COR.texto;
     ctx.fillText(z.txt, (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0);
   }
 
   function pintarBotao(ctx, z) {
-    realce(ctx, z);
-    ctx.strokeStyle = 'rgba(157,216,255,0.45)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(z.x0, z.y0 + 2, z.x1 - z.x0, z.y1 - z.y0 - 4);
-    ctx.font = 'bold 38px system-ui, sans-serif';
+    const foco = caixa(ctx, z, z.id === 'comecar');
+    if (z.id === 'comecar') {
+      cartao(ctx, z.x0, z.y0 + 3, z.x1 - z.x0, z.y1 - z.y0 - 6,
+        { fundo: foco ? COR.principalFoco : COR.principal, borda: foco ? '#ffffff' : null });
+    }
+    ctx.font = `bold 38px ${FONTE}`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = (sob && sob.id === z.id) ? COR.destaque : COR.texto;
+    ctx.fillStyle = z.id === 'comecar' ? COR.noPrincipal : z.id === 'sair' ? COR.perigo : COR.texto;
     ctx.fillText(z.txt, (z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0 - 20);
   }
 
@@ -658,16 +735,16 @@ export function createXrSocial({
   function pintar(ctx, { w = CV_W, h = CV_H, titulo = '' } = {}) {
     if (!ctx) return false;
     const zs = zonas();
-    fundo(ctx, w, h);
+    moldura(ctx, w, h);
     pintarAbas(ctx, { w, faixa: FAIXA, titulo });
     ctx.textBaseline = 'middle';
     if (aba === 'chat' && !log.length) {
-      ctx.font = '38px system-ui, sans-serif';
+      ctx.font = `38px ${FONTE}`;
       ctx.textAlign = 'left'; ctx.fillStyle = COR.fraco;
       ctx.fillText('ninguém falou nada ainda', 28, 214, CV_W - 56);
     }
     if (aba === 'chat') {
-      ctx.strokeStyle = 'rgba(157,216,255,0.30)';
+      ctx.strokeStyle = COR.fio;
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(24, 452); ctx.lineTo(CV_W - 24, 452); ctx.stroke();
     }
@@ -678,13 +755,23 @@ export function createXrSocial({
       else if (z.tipo === 'jogador') pintarLinhaJogador(ctx, z, aba === 'placar');
       else if (z.tipo === 'pagina') pintarPagina(ctx, z);
       else if (z.tipo === 'botao') pintarBotao(ctx, z);
+      else if (z.tipo === 'nota') {
+        ctx.font = `36px ${FONTE}`; ctx.textAlign = 'center'; ctx.fillStyle = COR.fraco;
+        ctx.fillText(z.txt, CV_W / 2, (z.y0 + z.y1) / 2, z.x1 - z.x0);
+      }
     }
     return true;
   }
 
   return {
     roster, receber, apontar, soltar, acionar, selecionar, zonas, assinatura,
-    conectar, pintar, pintarAbas,
+    conectar, pintar, pintarAbas, contagem, morreu, acabou, resumo,
+    /* há resultado a mostrar (com o respiro da câmera lenta do fim) */
+    terminou() {
+      if (fim && !(_ler() || {}).jogando) fim = null;          // saiu da partida: o resultado foi junto
+      return !!fim && agora() - fimEm > 1200;
+    },
+    get contando() { return contando(); },
     get aba() { return aba; },
     get pagina() { return pagina; },
     get sob() { return sob; },

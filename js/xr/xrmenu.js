@@ -99,6 +99,7 @@ export function createXrMenu({ ler = () => ({}), acoes = {} } = {}) {
       solo: !!d.solo,                  // o jogador escolheu solo e saiu da sala
       voltando: !!d.voltando,          // MenuGate.voltando: reconectando
       quebrado: d.quebrado ? txt(d.quebrado) : null,
+      contando: +d.contando || 0,      // segundos para a partida da sala começar
     };
   }
 
@@ -119,10 +120,10 @@ export function createXrMenu({ ler = () => ({}), acoes = {} } = {}) {
        wiring fecha o menu quando `started` sobe). Se ele acontecer mesmo
        assim, a primeira linha tem que ser a VOLTA — nunca um "novo jogo" que
        o `startGame` recusaria em silêncio. */
-    if (s.jogando) return { id: ID_JOGO, tipo: 'botao', txt: 'VOLTAR AO JOGO', fecha: true };
+    if (s.jogando) return { id: ID_JOGO, tipo: 'botao', peso: 'principal', txt: 'VOLTAR AO JOGO', fecha: true };
     if (!s.pronto) return { id: 'carregando', tipo: 'nota', txt: 'CARREGANDO O MUNDO…' };
     return {
-      id: ID_SOLO, tipo: 'botao', dono: 'menu', txt: 'JOGAR SOLO',
+      id: ID_SOLO, tipo: 'botao', dono: 'menu', peso: 'principal', txt: 'JOGAR SOLO',
       /* mesma informação que o aviso do menu de DOM dá: em solo o jogador NÃO
          está na sala online, e é bom saber disso antes de escolher */
       val: (s.solo && s.sala) ? 'FORA DA SALA' : '',
@@ -139,8 +140,11 @@ export function createXrMenu({ ler = () => ({}), acoes = {} } = {}) {
     /* `aba: 'sala'` é o que leva ao LOBBY que já existe (item 3 do cabeçalho):
        o painel troca para a aba social depois de a ação passar. */
     return {
-      id: ID_MULTI, tipo: 'botao', dono: 'menu', aba: 'sala',
+      id: ID_MULTI, tipo: 'botao', dono: 'menu', aba: 'sala', peso: 'principal',
       txt: s.solo ? 'VOLTAR PRA SALA' : 'MULTIJOGADOR',
+      /* a contagem entra como VALOR desta linha, e não como linha nova: linha
+         nova empurraria as outras debaixo do raio de quem está escolhendo */
+      val: s.contando && !s.solo ? 'COMEÇA EM ' + s.contando : '',
     };
   }
 
@@ -175,7 +179,7 @@ export function createXrMenu({ ler = () => ({}), acoes = {} } = {}) {
     const s = lido();
     return [s.pronto ? 'p' : '.', s.jogando ? 'j' : '.', s.sala ? 's' : '.',
       s.caiu ? 'c' : '.', s.solo ? '1' : '.', s.voltando ? 'v' : '.',
-      s.quebrado || ''].join('|');
+      s.quebrado || '', s.contando].join('|');
   }
 
   /* A fiação pode chegar depois (a sala do BR só existe quando o socket

@@ -37,6 +37,13 @@
       onde o olho está. Girar a cabeça não move o olho, então girar a cabeça
       não gira o painel — o painel continua sendo um objeto do mundo.
 
+      O PAI É O RIG (o corpo do jogador), NÃO A CENA. Ancorado na cena, o
+      painel ficava para trás de quem é LEVADO pelo jogo: em queda livre ele
+      sumia da vista (até 10 m acima da cabeça) e na nave encolhia. O jogador
+      abria a pausa e só via o raio. Filho do rig ele viaja junto, e continua
+      parado para quem vira a cabeça ou anda pelo quarto, porque o rig não
+      acompanha a cabeça. É a mesma escolha do aviso central (xrhud.js).
+
    2. A DISTÂNCIA É 1,0 m, E O NÚMERO TEM DONO. A diretriz de UI da Meta dá
       três distâncias: ~0,45 m para manipulação direta com a mão, ~0,70 m para
       mão + controle, ~1,0 m para tela grande com interação indireta (raio) —
@@ -65,7 +72,8 @@
 
    CUSTO: **duas draw calls por olho, e só com o painel ABERTO** — uma malha
    para o painel (uma textura de canvas só: fundo, título, linhas e destaque
-   são pintados no mesmo canvas) e uma linha para o raio da mão. Fechado, os
+   são pintados no mesmo canvas) e uma para o raio da mão, com o cursor na
+   ponta (a mesma geometria). Fechado, os
    dois ficam `visible = false` e o three nem os visita. O orçamento de XR
    deste jogo é apertado (docs/vr/perf-xr.md: 775 draw calls contra teto de
    180) e menu não é lugar de gastar.
@@ -122,7 +130,7 @@
    arquivo se comporta byte por byte como antes.
    ================================================================ */
 import { CHAVE, MODOS } from './xrturn.js';
-import { createXrSocial } from './xrsocial.js';
+import { createXrSocial, COR, FONTE, cartao, moldura } from './xrsocial.js';
 import { createXrMenu } from './xrmenu.js';
 
 /* Distância e tamanho: ver o cabeçalho (Meta MR design guidelines + Oculus BP).
@@ -140,19 +148,12 @@ export const QUEDA = 0.09;
 /* Histerese do reposicionamento: começa a voltar aos 35°, para aos 8°. */
 export const CONE_SOLTA = 35 * Math.PI / 180;
 export const CONE_PARA = 8 * Math.PI / 180;
-/* Histerese VERTICAL, em metros — mesma família de defeito da Rodada 22
-   (`js/xr/xrhud.js`, o aviso central que ignorava pitch): `erroDeVista()`
-   zera `_v.y` de propósito (é cone de GIRO, não de altura), então um
-   deslocamento vertical do olho sem giro nunca cruzava `CONE_SOLTA` e o
-   painel nunca reposicionava. Medido em queda livre real (BR, `S.phase ===
-   'FALL'`): o painel ficava travado ~41,6 m ACIMA do olho — SAIR
-   inalcançável, o beco que I4 proíbe. 0,50 m é maior que o pior agachamento
-   medido nesta base (0,90 m de olho — ver `docs/vr/progresso.md`, Rodada
-   18 — seria falso positivo NÃO IR ATÉ LÁ; mas qualquer coisa daí pra cima
-   já é queda, elevador ou salto, não postura). Histerese na mesma proporção
-   da do cone (35°/8° ≈ 4,4×): PARA em 0,50/4,4 ≈ 0,11 m. */
-export const QUEDA_SOLTA = 0.50;
-export const QUEDA_PARA = 0.11;
+/* Histerese VERTICAL, em metros: `erroDeVista()` é cone de GIRO e ignora a
+   altura. Queda, nave e elevador não chegam aqui (o painel é filho do rig); o
+   que chega é o CORPO: quem senta com o painel aberto. Eram 0,50 m, e sentar
+   (0,45 m) deixava o menu 20° ACIMA do olho, para sempre. */
+export const QUEDA_SOLTA = 0.22;
+export const QUEDA_PARA = 0.05;
 const TAU = 0.22;              // constante de tempo do amortecimento, em s
 
 const BOTAO_MENU = 3;          // clique do analógico DIREITO: o único livre
@@ -160,6 +161,28 @@ const BOTAO_SELECIONA = 0;     // gatilho da mão que aponta (o `select` da plat
 const MENU_EIXO_MAX = 0.5;     // clicar o analógico girado não abre menu
 
 const TITULO_PX = 104;         // faixa do título, no canvas
+/* CLIQUE QUE O JOGADOR NÃO DEU. O painel de morte abre no meio do tiroteio: o
+   gatilho já está apertado e o dedo continua batendo, e a morte escolhia
+   sozinha VOLTAR AO MENU. A tela só aceita clique depois deste tempo E (na
+   morte e no fim) com os gatilhos soltos por `SOLTO_MS`. */
+const ARMA_MS = { morte: 500, fim: 500, pausa: 0, menu: 0 };
+const SOLTO_MS = 300;
+/* folga, em px de canvas, para o realce trocar de linha: 14 px = 0,48°, o
+   tremor de uma mão estendida. Sem ela, mirar perto da divisa trocava de
+   linha 24 vezes em 2 s. */
+export const FOLGA_PX = 14;
+/* ao começar a puxar o gatilho a mão gira um pouco: o alvo fica o de antes */
+const PUXANDO = 0.12, PUXANDO_MS = 250;
+/* quanto o ponto de uma mão anda no painel (fração da largura) para contar como
+   apontar, e não como mão parada: 4 % = 1,4° */
+const PASSEIO = 0.04;
+
+/* A ALTURA DE CADA LINHA tem teto: com poucas linhas (morte, fim) elas eram
+   esticadas até a tela inteira virar um botão só. */
+const LINHA_MAX = 92, LINHA_FONTE = 44;
+const RESPIRO = 14;            // entre grupos de linhas
+const pesoDe = l => (l.peso === 'principal' ? 1.22 : l.tipo === 'nota' ? 0.72 : 1);
+const U_MENOS = 0.66, U_VALOR = 0.795, U_MAIS = 0.93;   // colunas do − valor +
 const GRAU = Math.PI / 180;
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
@@ -197,6 +220,27 @@ const passoDe = (v, a, b, padrao) => (Number.isFinite(v) ? trava(Math.round(v), 
    1,0). Teto em 1,1 porque a GPU do aparelho já é o gargalo medido. */
 const NITIDEZ = [{ v: 0.8, txt: 'LEVE' }, { v: 0.9, txt: 'NORMAL' }, { v: 1, txt: 'ALTA' }, { v: 1.1, txt: 'MÁXIMA' }];
 
+/* O MAPA DAS LINHAS NO CANVAS: a pintura, o clique e a sonda de QA leem daqui.
+   `y0`/`y1` é o que se VÊ; `t0`/`t1` é o que se CLICA, e os alvos são
+   contíguos — respiro entre botões não pode ser lugar onde o gatilho morre. */
+function disporLinhas(ls, noFim) {
+  const respiros = ls.filter((l, i) => i && l.grupo).length * RESPIRO;
+  const pesos = ls.reduce((n, l) => n + pesoDe(l), 0) || 1;
+  const un = Math.min(LINHA_MAX, (CANVAS_H - TITULO_PX - 24 - respiros) / pesos);
+  let y = noFim ? CANVAS_H - 14 - un * pesos - respiros : TITULO_PX + 12;
+  const out = ls.map((l, i) => {
+    if (i && l.grupo) y += RESPIRO;
+    const y0 = y;
+    y += un * pesoDe(l);
+    return { y0, y1: y };
+  });
+  out.forEach((o, i) => {
+    o.t0 = i ? (out[i - 1].y1 + o.y0) / 2 : o.y0 - 6;
+    o.t1 = i < out.length - 1 ? (o.y1 + out[i + 1].y0) / 2 : o.y1 + 12;
+  });
+  return out;
+}
+
 /* Preferências que NÃO são do giro (a vinheta) moram na MESMA chave que
    js/xr/xrturn.js usa, e o `preferir()` de lá grava com spread do que já
    existe — então as duas convivem sem uma pisar na outra. */
@@ -213,6 +257,18 @@ function gravarExtra(armazem, campos) {
     armazem.setItem(CHAVE, JSON.stringify({ ...lerExtra(armazem), ...campos }));
   } catch { /* modo privado / cota: vale só nesta sessão */ }
 }
+
+/* a malha do raio: 4 vértices de fita + 2 anéis de N para o disco do cursor */
+const RAIO_N = 18, RAIO_V = 4 + 2 * RAIO_N;
+const RAIO_I = (() => {
+  const t = [0, 1, 2, 2, 1, 3];
+  for (let i = 0; i < RAIO_N; i++) {
+    const j = (i + 1) % RAIO_N, a = 4 + i, b = 4 + j, c = a + RAIO_N, d = b + RAIO_N;
+    t.push(a, c, b, b, c, d);
+    if (i > 0 && i < RAIO_N - 1) t.push(4, a, b);
+  }
+  return t;
+})();
 
 export function createXrUi({
   THREE, scene, camera, giro = null, acoes = {},
@@ -236,20 +292,29 @@ export function createXrUi({
   const _q = new THREE.Quaternion(), _alvo = new THREE.Vector3();
   const _maoPos = new THREE.Vector3(), _maoDir = new THREE.Vector3();
   const _local = new THREE.Vector3(), _mInv = new THREE.Matrix4();
-  const _pontas = new Float32Array(6);
+  const _lado = new THREE.Vector3(), _cima = new THREE.Vector3();
 
   let painel = null, raioLinha = null, ctx = null, textura = null;
   let aberto = false, modo = 'pausa';
   let reposicionando = true;
   let hoverLinha = -1, hoverZona = 'linha';
   let pintado = '';                    // assinatura do último desenho
-  let menuAntes = false, selAntes = false, pausamos = false;
+  let menuAntes = false, pausamos = false;
+  /* o gatilho de CADA mão, lido em todo quadro — inclusive com o painel
+     fechado: é o que distingue apertar de já estar segurando */
+  const gatilho = { left: { on: false, borda: false, puxou: 0, puxando: false, sobre: null, mexeu: 0 },
+    right: { on: false, borda: false, puxou: 0, puxando: false, sobre: null, mexeu: 0 } };
+  let engolir = false;                 // fechou com gatilho apertado: ainda é nosso
+  let abriuEm = 0, soltoDesde = 0, armada = false, assentando = 0;
+  let apertada = false;                // o clique aceito ainda está apertado
+  let morteVista = false;              // online, o morto escolheu ASSISTIR
   let maoAtiva = null;                 // 'left' | 'right' | null
   let ultimoAcionado = null;
   let sobSocial = null;                // zona do módulo social sob o raio
 
   const extra = { vinheta: true, ...lerExtra(armazem) };
   extra.vinheta = extra.vinheta !== false;
+  extra.pulso = extra.pulso === 'sempre' ? 'sempre' : 'olhar';
   extra.forcaVinheta = passoDe(extra.forcaVinheta, 20, 100, 100);
   if (!NITIDEZ.some(n => n.v === extra.nitidez)) extra.nitidez = NITIDEZ[1].v;
   /* A SUBTELA "SOM E IMAGEM". Na lista principal ela não cabe: com mais de 11
@@ -282,7 +347,14 @@ export function createXrUi({
   }
   if (menu) conectarMenu(menu);
 
-  const tituloAba = () => (modo === 'morte' ? 'MORTE' : modo === 'menu' ? 'MENU' : 'PAUSA');
+  const tituloAba = () => ({ morte: 'MORTE', menu: 'MENU', fim: 'FIM' }[modo] || 'PAUSA');
+  const agora = () => (win && win.performance ? win.performance.now() : Date.now());
+  /* o que a tela de morte e a de fim CONTAM: { titulo, linhas: [texto] } */
+  const resumo = () => ((modo === 'morte' || modo === 'fim') &&
+    ((soc && soc.resumo(modo)) ||
+      { titulo: modo === 'morte' ? 'VOCÊ MORREU' : 'FIM DE PARTIDA', linhas: [] })) || null;
+  const morteDoServidor = () => !!acoes.podeReaparecer && !acoes.podeReaparecer();
+  const morto = () => !!acoes.morto && !!acoes.morto();
 
   /* ---------------------------------------------------------------- */
   /* LINHAS. Montadas a cada leitura porque o slider que aparece depende do
@@ -308,18 +380,19 @@ export function createXrUi({
       l.push({ id: 'sombras', tipo: 'escolha', txt: 'SOMBRAS', val: a.sombras ? 'LIGADAS' : 'DESLIGADAS' });
       l.push({ id: 'ping', tipo: 'escolha', txt: 'PING NO PULSO', val: a.ping ? 'LIGADO' : 'DESLIGADO' });
     }
+    l.push({ id: 'pulso', tipo: 'escolha', txt: 'PAINEL DO PULSO', val: extra.pulso === 'sempre' ? 'SEMPRE' : 'AO OLHAR' });
     // sem vinheta não há força a ajustar: seria botão morto
     if (extra.vinheta) l.push({ id: 'forcaVinheta', tipo: 'valor', txt: 'FORÇA DA VINHETA', val: extra.forcaVinheta + '%' });
     l.push({ id: 'nitidez', tipo: 'escolha', txt: 'NITIDEZ', val: NITIDEZ.find(n => n.v === extra.nitidez).txt });
     l.push({ id: 'notaNitidez', tipo: 'nota', txt: 'Nitidez nova: ao entrar em VR de novo' });
-    l.push({ id: 'voltarAjustes', tipo: 'botao', txt: 'VOLTAR' });
+    l.push({ id: 'voltarAjustes', tipo: 'botao', grupo: true, txt: 'VOLTAR' });
     return l;
   }
 
   function opcoes() {
     const p = prefsGiro();
     const l = [
-      { id: 'giroModo', tipo: 'escolha', txt: 'GIRO', val: ROTULO_GIRO[p.modo] || ROTULO_GIRO.suave },
+      { id: 'giroModo', tipo: 'escolha', grupo: true, txt: 'GIRO', val: ROTULO_GIRO[p.modo] || ROTULO_GIRO.suave },
     ];
     /* O SLIDER DEPENDE DO MODO, E EM `desligado` NÃO EXISTE. Mostrar
        "velocidade do giro" com o giro desligado é botão morto — a regra desta
@@ -348,12 +421,13 @@ export function createXrUi({
        ainda anda entre mirar e apertar, e o toque cai na linha ao lado.
        Recentrar por engano não custa nada; abrir a subtela tirava SAIR da
        frente do jogador, e o caso I4 da queda livre ficava preso na pausa. */
-    l.push({ id: 'recentrar', tipo: 'botao', txt: 'RECENTRAR A VISTA' });
+    l.push({ id: 'recentrar', tipo: 'botao', grupo: true, txt: 'RECENTRAR A VISTA' });
     return l;
   }
 
   function linhas() {
-    if (subtela && modo !== 'morte') return linhasDeAjuste();
+    if (subtela && (modo === 'pausa' || modo === 'menu')) return linhasDeAjuste();
+    if (modo === 'fim') return [{ id: 'sair', tipo: 'botao', txt: 'VOLTAR AO MENU' }];
     /* O MENU PRINCIPAL monta a ordem, e as opções vão prontas para ele: quem
        decide onde SOLO e MULTIJOGADOR ficam em relação ao conforto é o menu. */
     if (modo === 'menu' && men) return men.linhas({ opcoes: opcoes() });
@@ -365,13 +439,17 @@ export function createXrUi({
          que botão ausente. */
       const l = [];
       if (!acoes.podeReaparecer || acoes.podeReaparecer()) {
-        l.push({ id: 'reaparecer', tipo: 'botao', txt: 'JOGAR DE NOVO' });
+        l.push({ id: 'reaparecer', tipo: 'botao', peso: 'principal', txt: 'JOGAR DE NOVO' });
+      } else {
+        /* ONLINE O MORTO ASSISTE. A única linha era VOLTAR AO MENU, e nada
+           dizia que dava para fechar o painel e ficar. */
+        l.push({ id: 'assistir', tipo: 'botao', peso: 'principal', txt: 'ASSISTIR A PARTIDA' });
       }
       l.push({ id: 'sair', tipo: 'botao', txt: 'VOLTAR AO MENU' });
       return l;
     }
     return [
-      { id: 'retomar', tipo: 'botao', txt: 'RETOMAR' },
+      { id: 'retomar', tipo: 'botao', peso: 'principal', txt: 'RETOMAR' },
       ...opcoes(),
       { id: 'sair', tipo: 'botao', txt: 'SAIR DA PARTIDA' },
     ];
@@ -403,17 +481,59 @@ export function createXrUi({
     painel.renderOrder = 9990;        // informação não fica atrás de parede
     painel.material.depthTest = false;
     painel.frustumCulled = false;
-    scene.add(painel);
 
+    /* O RAIO E O CURSOR NUMA MALHA SÓ. Era uma `Line`: um pixel de largura no
+       Quest, e nada marcando onde ela encosta no painel. Agora é uma fita de
+       2 a 4 mm virada para o olho e um disco na ponta. A geometria é escrita
+       em `pintarRaio`; o alfa vem do vértice. */
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(_pontas, 3));
-    raioLinha = new THREE.Line(geo, new THREE.LineBasicMaterial({
-      color: 0x9dd8ff, transparent: true, opacity: 0.75, depthTest: false,
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(RAIO_V * 3), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RAIO_V * 4), 4));
+    geo.setIndex(RAIO_I);
+    raioLinha = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, depthTest: false, depthWrite: false,
+      toneMapped: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true,
     }));
     raioLinha.name = 'xrUiRaio';
     raioLinha.renderOrder = 9991;
     raioLinha.frustumCulled = false;
-    scene.add(raioLinha);
+  }
+
+  /* o rig só existe dentro da sessão, e o painel sobrevive a ela */
+  function prender() {
+    const pai = camera.parent || scene;
+    if (painel.parent !== pai) { pai.add(painel); pai.add(raioLinha); }
+    return pai;
+  }
+
+  /* fita da mão até a ponta e, tocando o painel, o disco do cursor. Tudo no
+     espaço do rig, que é o pai. */
+  function pintarRaio(alvo) {
+    const pos = raioLinha.geometry.attributes.position, cor = raioLinha.geometry.attributes.color;
+    const comp = alvo ? alvo.t : 0.7;
+    _v.copy(_maoDir).multiplyScalar(comp).add(_maoPos);            // a ponta
+    _lado.copy(_olho).sub(_v).cross(_maoDir);
+    if (_lado.lengthSq() < 1e-8) _lado.set(1, 0, 0); else _lado.normalize();
+    const por = (i, p, k, a) => {
+      pos.setXYZ(i, p.x + _lado.x * k, p.y + _lado.y * k, p.z + _lado.z * k);
+      cor.setXYZW(i, 1, 0.80, 0.50, a);
+    };
+    por(0, _maoPos, -0.002, 0.15); por(1, _maoPos, 0.002, 0.15);
+    por(2, _v, -0.001, alvo ? 0.95 : 0); por(3, _v, 0.001, alvo ? 0.95 : 0);
+    /* disco no plano do painel, com contorno escuro para aparecer também em
+       cima do botão laranja */
+    _lado.set(1, 0, 0).applyQuaternion(painel.quaternion);
+    _cima.set(0, 1, 0).applyQuaternion(painel.quaternion);
+    const raio = alvo ? (apertada ? 0.006 : 0.009) : 0;
+    for (let i = 0; i < 2 * RAIO_N; i++) {
+      const fora = i >= RAIO_N, a = (i % RAIO_N) / RAIO_N * Math.PI * 2;
+      const k = fora ? raio : raio * 0.68, x = Math.cos(a) * k, y = Math.sin(a) * k;
+      pos.setXYZ(4 + i, _v.x + _lado.x * x + _cima.x * y,
+        _v.y + _lado.y * x + _cima.y * y, _v.z + _lado.z * x + _cima.z * y);
+      if (fora) cor.setXYZW(4 + i, 0.02, 0.03, 0.05, 0.9);
+      else cor.setXYZW(4 + i, 1, apertada ? 0.72 : 1, apertada ? 0.3 : 1, 1);
+    }
+    pos.needsUpdate = true; cor.needsUpdate = true;
   }
 
   /* ---------------------------------------------------------------- */
@@ -425,8 +545,10 @@ export function createXrUi({
     /* o TEXTO entra na assinatura, e não só o id: a linha do multijogador
        troca de rótulo sem trocar de id ("MULTIJOGADOR" ↔ "VOLTAR PRA SALA"), e
        sem isto a tela ficaria mentindo até alguma outra coisa mudar */
-    const assin = modo + '|' + hoverLinha + '|' + hoverZona + '|' +
+    const res = resumo();
+    const assin = modo + '|' + hoverLinha + '|' + hoverZona + '|' + (apertada ? 'a' : '') + (armada ? 'p' : '') + '|' +
       ls.map(l => l.id + ':' + l.txt + ':' + (l.val || '')).join(',') +
+      (res ? '|' + res.titulo + '|' + res.linhas.join('|') : '') +
       (soc ? '|' + soc.assinatura() : '');
     if (assin === pintado) return;
     pintado = assin;
@@ -439,79 +561,107 @@ export function createXrUi({
       return;
     }
 
-    ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.fillStyle = 'rgba(8,12,18,0.90)';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-    ctx.strokeStyle = 'rgba(157,216,255,0.55)';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, CANVAS_W - 4, CANVAS_H - 4);
-
+    moldura(ctx, CANVAS_W, CANVAS_H);
     /* A FAIXA DO TÍTULO É A MESMA FAIXA DAS ABAS. Com a fiação social o título
        não some: ele vira o rótulo da primeira aba (PAUSA / MORTE), e o corpo
        do painel não muda de altura — as linhas continuam onde estavam. */
     if (soc) soc.pintarAbas(ctx, { w: CANVAS_W, faixa: TITULO_PX, titulo: tituloAba() });
-    else {
-      ctx.textBaseline = 'middle';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#9dd8ff';
-      ctx.font = 'bold 56px system-ui, sans-serif';
-      ctx.fillText(modo === 'morte' ? 'VOCÊ MORREU' : 'PAUSA', 44, TITULO_PX / 2 + 6);
-    }
     ctx.textBaseline = 'middle';
+    if (!soc) {
+      ctx.textAlign = 'left'; ctx.fillStyle = COR.titulo; ctx.font = `bold 56px ${FONTE}`;
+      ctx.fillText(tituloAba(), 44, TITULO_PX / 2 + 6);
+    }
+    if (res) pintarResumo(res);
+    const mapa = disporLinhas(ls, !!res);
+    /* antes de aceitar clique, a tela que abriu sozinha fica apagada: o
+       jogador vê que o gatilho dele ainda não escolhe nada */
+    ctx.globalAlpha = res && !armada ? 0.45 : 1;
+    ls.forEach((l, i) => pintarLinha(l, mapa[i], i === hoverLinha));
+    ctx.globalAlpha = 1;
+    if (textura) textura.needsUpdate = true;
+  }
 
-    const alturaLinha = (CANVAS_H - TITULO_PX) / Math.max(1, ls.length);
-    for (let i = 0; i < ls.length; i++) {
-      const l = ls[i];
-      const y = TITULO_PX + i * alturaLinha;
-      const meio = y + alturaLinha / 2;
-      if (i === hoverLinha) {
-        ctx.fillStyle = 'rgba(92,226,122,0.16)';
-        ctx.fillRect(16, y + 6, CANVAS_W - 32, alturaLinha - 12);
-      }
-      /* NOTA DE ESTADO: explica por que a opção não está aqui (sala fora do
-         ar, mundo carregando). Pintada apagada e menor, de propósito — o raio
-         nem a marca, e o jogador não perde tempo clicando nela. Botão que
-         recusa é pior que botão ausente. */
-      if (l.tipo === 'nota') {
-        ctx.font = '42px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#8fa3b8';
-        ctx.fillText(l.txt, 44, meio, CANVAS_W - 88);
-        continue;
-      }
-      ctx.font = 'bold 52px system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = i === hoverLinha ? '#9dffb8' : '#e6eef7';
-      ctx.fillText(l.txt, 44, meio, 560);
-      if (l.tipo === 'valor') {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = hoverZona === 'menos' && i === hoverLinha ? '#9dffb8' : '#8fa3b8';
-        ctx.fillText('−', CANVAS_W * 0.665, meio);
-        ctx.fillStyle = hoverZona === 'mais' && i === hoverLinha ? '#9dffb8' : '#8fa3b8';
-        ctx.fillText('+', CANVAS_W * 0.945, meio);
-      }
-      if (l.val) {
-        ctx.textAlign = 'center';
-        ctx.fillStyle = '#ffd7a0';
-        ctx.font = 'bold 50px system-ui, sans-serif';
-        ctx.fillText(l.val, CANVAS_W * 0.805, meio, 230);
+  function pintarResumo({ titulo, linhas: txts }) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = modo === 'morte' ? COR.perigo : COR.titulo;
+    ctx.font = `bold 62px ${FONTE}`;
+    ctx.fillText(titulo, CANVAS_W / 2, TITULO_PX + 74, CANVAS_W - 80);
+    ctx.font = `38px ${FONTE}`;
+    txts.slice(0, 7).forEach((t, i) => {
+      ctx.fillStyle = i ? COR.fraco : COR.texto;
+      ctx.fillText(t, CANVAS_W / 2, TITULO_PX + 152 + i * 56, CANVAS_W - 80);
+    });
+  }
+
+  /* UMA LINHA. Botão principal cheio de cor, o resto em cartão escuro; sob o
+     raio, borda e fundo acesos; apertado, mais aceso ainda. */
+  function pintarLinha(l, { y0, y1 }, foco) {
+    const x = 20, w = CANVAS_W - 40, y = y0 + 3, h = y1 - y0 - 6, meio = (y0 + y1) / 2;
+    ctx.font = `${l.tipo === 'nota' ? '' : 'bold '}${l.tipo === 'nota' ? 36 : LINHA_FONTE}px ${FONTE}`;
+    ctx.textAlign = 'left';
+    /* NOTA DE ESTADO: explica por que a opção não está aqui (sala fora do ar,
+       mundo carregando). Sem cartão, de propósito — não é botão, o raio nem a
+       marca. Botão que recusa é pior que botão ausente. */
+    if (l.tipo === 'nota') {
+      ctx.fillStyle = COR.fraco;
+      ctx.fillText(l.txt, 48, meio, CANVAS_W - 96);
+      return;
+    }
+    const botaoCheio = l.peso === 'principal';
+    /* a linha de − e + só responde nos dois botões: o cartão não acende */
+    const aceso = foco && l.tipo !== 'valor';
+    cartao(ctx, x, y, w, h, botaoCheio
+      ? { fundo: aceso ? (apertada ? COR.principalAperta : COR.principalFoco) : COR.principal, borda: aceso ? '#ffffff' : null }
+      : { fundo: aceso ? (apertada ? COR.aperta : COR.realce) : COR.cartao, borda: aceso ? COR.titulo : COR.fio });
+    ctx.fillStyle = botaoCheio ? COR.noPrincipal : l.id === 'sair' || l.id === 'sairVR' ? COR.perigo : COR.texto;
+    ctx.fillText(l.txt, 48, meio + 2, l.val || l.tipo === 'valor' ? 540 : CANVAS_W - 160);
+    if (l.tipo === 'valor') {
+      for (const [zona, u, sinal] of [['menos', U_MENOS, '−'], ['mais', U_MAIS, '+']]) {
+        const sob = foco && hoverZona === zona;
+        cartao(ctx, u * CANVAS_W - 42, y + 5, 84, h - 10,
+          { fundo: sob ? (apertada ? COR.aperta : COR.realce) : COR.botao, borda: sob ? COR.titulo : COR.fio });
+        ctx.textAlign = 'center'; ctx.fillStyle = sob ? COR.destaque : COR.texto;
+        ctx.fillText(sinal, u * CANVAS_W, meio + 2);
       }
     }
-    if (textura) textura.needsUpdate = true;
+    if (l.val) {
+      const abre = l.tipo === 'escolha';
+      ctx.textAlign = abre || l.tipo === 'botao' ? 'right' : 'center';
+      ctx.fillStyle = botaoCheio ? COR.noPrincipal : COR.valor;
+      ctx.font = `bold 42px ${FONTE}`;
+      ctx.fillText(l.val, l.tipo === 'valor' ? U_VALOR * CANVAS_W : CANVAS_W - (abre ? 88 : 48), meio + 2,
+        l.tipo === 'valor' ? 170 : 360);
+    }
+    /* a seta diz o que o toque faz: próxima opção, ou outra tela */
+    if (l.tipo === 'escolha' || l.id === 'abrirAjustes') {
+      ctx.textAlign = 'center'; ctx.fillStyle = aceso ? COR.destaque : COR.fraco;
+      ctx.fillText('›', CANVAS_W - 58, meio);
+    }
   }
 
   /* ---------------------------------------------------------------- */
   /* POSE. Ancorada no mundo com amortecimento (ver o cabeçalho). */
+  /* A cabeça no espaço do PAI (o rig): `_olho` e `_fwd` valem nele daqui em
+     diante, como `painel.position`, `_maoPos` e a malha do raio. */
   function pousar(forcar) {
+    const pai = prender();
+    pai.updateWorldMatrix(true, false);
     camera.updateWorldMatrix(true, false);
-    camera.getWorldPosition(_olho);
+    _mInv.copy(pai.matrixWorld).invert();
+    camera.getWorldPosition(_olho).applyMatrix4(_mInv);
     camera.getWorldQuaternion(_q);
-    _fwd.set(0, 0, -1).applyQuaternion(_q); _fwd.y = 0;
+    _fwd.set(0, 0, -1).applyQuaternion(_q).transformDirection(_mInv); _fwd.y = 0;
     if (_fwd.lengthSq() < 1e-6) _fwd.set(0, 0, -1); else _fwd.normalize();
     _alvo.copy(_fwd).multiplyScalar(DIST).add(_olho);
     _alvo.y = _olho.y - QUEDA;
     if (forcar) { painel.position.copy(_alvo); reposicionando = false; }
     return _alvo;
+  }
+
+  /* encara a POSIÇÃO do olho (o `lookAt` do three quer o alvo no mundo) */
+  function encarar() {
+    camera.getWorldPosition(_v);
+    painel.lookAt(_v);
   }
 
   function erroDeVista() {
@@ -529,7 +679,10 @@ export function createXrUi({
   }
 
   function seguir(dt) {
-    const alvo = pousar(false);
+    /* os primeiros quadros assentam de uma vez: a sessão entrega a pose da
+       cabeça depois de o painel abrir, e ele nascia no chão e subia deslizando */
+    const alvo = pousar(assentando > 0);
+    if (assentando > 0) assentando--;
     const erro = erroDeVista();
     if (!reposicionando && (erro > CONE_SOLTA || erroVertical(alvo) > QUEDA_SOLTA)) reposicionando = true;
     if (reposicionando) {
@@ -550,23 +703,24 @@ export function createXrUi({
     /* Encara a POSIÇÃO do olho, não a orientação: girar a cabeça não move o
        olho, então girar a cabeça não mexe no painel. É a diferença entre
        objeto do mundo e objeto colado na cara. */
-    painel.lookAt(_olho);
+    encarar();
   }
 
   /* ---------------------------------------------------------------- */
   /* APONTAR. Interseção raio↔plano do painel, em coordenada LOCAL dele. */
   function pontaDaMao(fonte3d) {
     fonte3d.updateWorldMatrix(true, false);
-    fonte3d.getWorldPosition(_maoPos);
+    _mInv.copy(painel.parent.matrixWorld).invert();
+    fonte3d.getWorldPosition(_maoPos).applyMatrix4(_mInv);
     fonte3d.getWorldQuaternion(_q);
     /* `getWorldDirection` devolve o +Z do objeto (só `Camera` devolve -Z):
        usado direto aqui, o raio sairia para trás da mão. */
-    _maoDir.set(0, 0, -1).applyQuaternion(_q);
+    _maoDir.set(0, 0, -1).applyQuaternion(_q).transformDirection(_mInv);
   }
 
   function bater() {
-    painel.updateWorldMatrix(true, false);
-    _mInv.copy(painel.matrixWorld).invert();
+    painel.updateMatrix();
+    _mInv.copy(painel.matrix).invert();
     _local.copy(_maoPos).applyMatrix4(_mInv);
     _v.copy(_maoPos).add(_maoDir).applyMatrix4(_mInv);
     const dz = _v.z - _local.z;
@@ -580,10 +734,23 @@ export function createXrUi({
   }
 
   function zonaDe(l, u) {
-    if (l.tipo !== 'valor') return 'linha';
-    if (u > 0.60 && u < 0.73) return 'menos';
-    if (u > 0.88) return 'mais';
-    return 'linha';
+    if (l.tipo !== 'valor' || u < 0.60) return 'linha';
+    /* os dois lados se encostam no meio: entre o − e o + havia uma faixa morta
+       de 9 cm onde o gatilho não fazia nada. A folga evita trocar no tremor. */
+    const meio = U_VALOR + (hoverZona === 'mais' ? -0.015 : hoverZona === 'menos' ? 0.015 : 0);
+    return u < meio ? 'menos' : 'mais';
+  }
+
+  /* a linha sob o ponto, com histerese: a que está acesa só cede quando o raio
+     sai dela por mais de `FOLGA_PX` */
+  function linhaEm(ls, y) {
+    const mapa = disporLinhas(ls, !!resumo());
+    const vale = i => i >= 0 && i < ls.length && ls[i].tipo !== 'nota';
+    const h = hoverLinha;
+    if (vale(h) && y > mapa[h].t0 - FOLGA_PX && y < mapa[h].t1 + FOLGA_PX) return h;
+    const i = mapa.findIndex(m => y >= m.t0 && y < m.t1);
+    /* nota de estado não vira alvo: ela existe para ser lida */
+    return vale(i) ? i : -1;
   }
 
   /* ---------------------------------------------------------------- */
@@ -614,6 +781,12 @@ export function createXrUi({
       if (!men.acionar(l.id)) return false;
       if (l.aba && soc) soc.selecionar(l.aba);
       if (l.fecha) fechar();
+      return true;
+    }
+    if (l.id === 'assistir') { morteVista = true; fechar(); return true; }
+    if (l.id === 'pulso') {
+      extra.pulso = extra.pulso === 'sempre' ? 'olhar' : 'sempre';
+      gravarExtra(armazem, { pulso: extra.pulso });
       return true;
     }
     if (l.id === 'abrirAjustes') { subtela = true; return true; }
@@ -672,27 +845,34 @@ export function createXrUi({
     /* `menu` sem fiação cai em `pausa` de propósito: um painel de menu sem
        linhas de menu seria uma tela morta, e a pausa é o comportamento que
        este arquivo sempre teve. */
-    modo = qual === 'morte' ? 'morte' : (qual === 'menu' && men) ? 'menu' : 'pausa';
+    if (qual === 'morte' && morteVista) return false;    // escolheu assistir
+    const novo = qual === 'morte' || qual === 'fim' ? qual : (qual === 'menu' && men) ? 'menu' : 'pausa';
+    if (!aberto || novo !== modo) {
+      abriuEm = soltoDesde = agora(); armada = false; apertada = false;
+      hoverLinha = -1; hoverZona = 'linha';
+    }
+    modo = novo;
     /* MORRER NUNCA PODE ESCONDER A SAÍDA. Quem morre com o PLACAR aberto
        receberia a tela de morte por baixo da tabela: as opções de morte moram
        no corpo da primeira aba, e ninguém adivinha que precisa clicar numa aba
        para achar como sair. É o mesmo critério I4 ("nenhum estado sem saída")
        que fez este painel existir. */
-    if (modo === 'morte' && soc) soc.selecionar('pausa');
+    if ((modo === 'morte' || modo === 'fim') && soc) soc.selecionar('pausa');
     /* mesma razão, na entrada do menu principal: abrir com o PLACAR na frente
        esconderia SOLO e MULTIJOGADOR atrás de uma aba que ninguém adivinha.
        Só na ABERTURA — depois de aberto, a escolha de aba é do jogador (é
        assim que MULTIJOGADOR consegue levar até o lobby). */
-    else if (modo === 'menu' && !aberto && soc) soc.selecionar('pausa');
+    else if (!aberto && soc) soc.selecionar('pausa');
     montar();
     if (!aberto) {
       aberto = true;
       subtela = false;
       painel.visible = true;
       if (raioLinha) raioLinha.visible = true;
-      hoverLinha = -1; hoverZona = 'linha'; pintado = '';
+      pintado = '';
+      assentando = 4;
       pousar(true);
-      painel.lookAt(_olho);
+      encarar();
       /* a tela de morte já vem com o jogo parado por outro dono: pausar de
          novo faria o `retomar` do fechamento despausar algo que não era nosso */
       pausamos = modo === 'pausa' && chamar('pausar');
@@ -706,11 +886,33 @@ export function createXrUi({
     aberto = false;
     if (painel) painel.visible = false;
     if (raioLinha) raioLinha.visible = false;
-    hoverLinha = -1; maoAtiva = null;
+    hoverLinha = -1; apertada = false;
     sobSocial = null;
+    /* O GATILHO QUE FECHOU O PAINEL AINDA ESTÁ APERTADO: até ele soltar, a
+       entrada continua nossa. Sem isto, escolher JOGAR SOLO ou RETOMAR dava um
+       tiro (medido: pente de 30 em 29). */
+    engolir = gatilho.left.on || gatilho.right.on;
     if (soc) soc.soltar();
     if (pausamos) { pausamos = false; chamar('retomar'); }
     return true;
+  }
+
+  function lerGatilhos(fontes, t) {
+    let algum = false;
+    for (const qual of ['left', 'right']) {
+      const g = gatilho[qual], b = ((fonteDe(fontes, qual) || {}).gamepad || {}).buttons;
+      const v = (b && b[BOTAO_SELECIONA]) || null;
+      const on = !!(v && v.pressed), puxando = on || !!(v && v.value > PUXANDO);
+      g.borda = on && !g.on;
+      g.on = on;
+      /* `segura` vale a partir do quadro SEGUINTE ao começo do aperto: naquele
+         o alvo ainda é lido de novo */
+      g.segura = puxando && g.puxando && t - g.puxou < PUXANDO_MS;
+      if (puxando && !g.puxando) g.puxou = t;
+      g.puxando = puxando;
+      algum = algum || on;
+    }
+    if (algum) soltoDesde = t; else { engolir = false; apertada = false; }
   }
 
   /* `maos` traz os RAIOS DE MIRA (`targetRaySpace`) das duas mãos — é o espaço
@@ -718,6 +920,14 @@ export function createXrUi({
      isto e `punho(qual)` para pendurar objeto. */
   function update({ dt = 0, maos = null, fontes = null, permitirAbrir = true } = {}) {
     const dir = fonteDe(fontes, 'right');
+    const t = agora();
+    lerGatilhos(fontes, t);
+    if (morteVista && !morto()) morteVista = false;
+    if (soc) {
+      const terminou = soc.terminou();
+      if (terminou && !(aberto && modo === 'fim')) abrir('fim');
+      else if (!terminou && aberto && modo === 'fim') fechar();
+    }
 
     /* MENU: clique do analógico direito, e só com o analógico perto do centro
        — clicar enquanto se gira é acidente, não intenção. */
@@ -730,78 +940,72 @@ export function createXrUi({
          onde voltar: fechar deixaria o jogador de pé no mundo sem tela nenhuma
          e sem nada para apertar — exatamente o beco (critério I4) que este
          painel veio fechar. */
-      if (aberto) { if (modo !== 'menu') fechar(); }
-      else if (permitirAbrir) abrir('pausa');
+      /* idem na morte do SOLO e no fim de partida. Na morte online fechar é
+         assistir, que é uma escolha da própria tela. */
+      if (aberto) {
+        if (modo === 'pausa') fechar();
+        else if (modo === 'morte' && (!acoes.morto || morteDoServidor())) { morteVista = morto(); fechar(); }
+      } else if (permitirAbrir) abrir('pausa');
     }
 
     if (!aberto || !painel) {
-      return { aberto: false, capturando: false, item: null, acionou: null, mao: null };
+      return { aberto: false, capturando: engolir, item: null, acionou: null, mao: null };
     }
 
     seguir(dt);
 
-    /* Aponta com a mão que ACERTAR o painel. A direita tem preferência (é a
-       mão que já aponta neste jogo); a esquerda serve quando o jogador troca
-       ou quando só um controle está na sessão. */
-    let alvo = null, maoHit = null;
-    for (const qual of ['right', 'left']) {
-      const n = maos && maos[qual];
-      if (!n) continue;
-      pontaDaMao(n);
-      const h = bater();
-      if (h) { alvo = h; maoHit = qual; break; }
+    /* QUEM APONTA É A MÃO QUE ESTÁ APONTANDO. A direita tinha preferência
+       fixa: com ela parada na frente do painel, o canhoto apontava e puxava o
+       gatilho e nada respondia. A vez passa para a mão que entra no painel,
+       que passeia por ele enquanto a outra está parada, ou que aperta. */
+    const maoVale = q => !!(maos && maos[q]);
+    const bate = q => { if (!maoVale(q)) return null; pontaDaMao(maos[q]); return bater(); };
+    const mexeu = (g, h) => {
+      const novo = h && (!g.sobre || Math.hypot(h.u - g.sobre.u, h.v - g.sobre.v) > PASSEIO);
+      if (novo || !h) g.sobre = h && { u: h.u, v: h.v };
+      if (novo) g.mexeu = t;
+      return novo;
+    };
+    let atual = maoVale(maoAtiva) ? maoAtiva : 'right';
+    const outra = atual === 'right' ? 'left' : 'right', gO = gatilho[outra], gA = gatilho[atual];
+    const hOutra = bate(outra), veio = mexeu(gO, hOutra);
+    let alvo = bate(atual);
+    mexeu(gA, alvo);
+    if (!maoVale(atual) || (hOutra && (!alvo || gO.borda || (veio && !gA.puxando && t - gA.mexeu > 300)))) {
+      atual = outra;
+      alvo = bate(atual);
     }
-    if (maoHit) maoAtiva = maoHit;
-    else {
-      /* ninguém acertou: o raio sai da mão preferida que EXISTE, e a pose
-         precisa ser relida (o laço acima terminou na última consultada) */
-      maoAtiva = (maos && maos.right) ? 'right' : (maos && maos.left) ? 'left' : null;
-      if (maoAtiva) pontaDaMao(maos[maoAtiva]);
-    }
-    if (raioLinha) {
-      const temMao = !!(maos && (maos.right || maos.left));
-      raioLinha.visible = temMao;
-      if (temMao) {
-        const comp = alvo ? alvo.t : 1.4;
-        _v.copy(_maoDir).multiplyScalar(comp).add(_maoPos);
-        _pontas[0] = _maoPos.x; _pontas[1] = _maoPos.y; _pontas[2] = _maoPos.z;
-        _pontas[3] = _v.x; _pontas[4] = _v.y; _pontas[5] = _v.z;
-        raioLinha.geometry.attributes.position.needsUpdate = true;
-        raioLinha.geometry.computeBoundingSphere();
-      }
-    }
+    const trocou = atual !== maoAtiva;
+    maoAtiva = maoVale(atual) ? atual : null;
+    const g = gatilho[atual];
+    raioLinha.visible = !!maoAtiva;
+    if (maoAtiva) pintarRaio(alvo);
 
     /* QUEM É O DONO DO PONTO. O módulo social responde primeiro: se ele
        reivindica (faixa de abas, ou qualquer ponto do corpo enquanto uma aba
        social está aberta), o painel NÃO marca linha própria — senão o placar
        desenhado por cima teria RETOMAR e SAIR DA PARTIDA escondidos atrás. */
-    sobSocial = null;
-    if (soc) {
-      if (alvo) sobSocial = soc.apontar(alvo.u, alvo.v);
-      else soc.soltar();
-    }
-
     const ls = linhas();
-    let novaLinha = -1, novaZona = 'linha';
-    if (alvo && !sobSocial) {
-      const iy = (0.5 - alvo.y / ALT) * CANVAS_H;
-      if (iy >= TITULO_PX) {
-        const idx = Math.floor((iy - TITULO_PX) / ((CANVAS_H - TITULO_PX) / ls.length));
-        /* nota de estado não vira alvo: ela existe para ser lida, e marcá-la
-           daria ao jogador um botão que não responde */
-        if (idx >= 0 && idx < ls.length && ls[idx].tipo !== 'nota') {
-          novaLinha = idx; novaZona = zonaDe(ls[idx], alvo.u);
-        }
+    /* o aperto não muda de alvo no meio (ver PUXANDO) */
+    if (g.segura && !trocou && (sobSocial || hoverLinha >= 0)) { /* fica o de antes */ }
+    else {
+      sobSocial = null;
+      if (soc) {
+        if (alvo) sobSocial = soc.apontar(alvo.u, alvo.v);
+        else soc.soltar();
       }
+      const y = alvo ? alvo.v * CANVAS_H : -1;
+      hoverLinha = alvo && !sobSocial && y >= TITULO_PX ? linhaEm(ls, y) : -1;
+      hoverZona = hoverLinha >= 0 ? zonaDe(ls[hoverLinha], alvo.u) : 'linha';
     }
-    hoverLinha = novaLinha; hoverZona = novaZona;
+    if (hoverLinha >= ls.length) hoverLinha = -1;
 
-    const fonteMao = fonteDe(fontes, maoAtiva || 'right');
-    const selAgora = botao(fonteMao, BOTAO_SELECIONA);
-    const bordaSel = selAgora && !selAntes;
-    selAntes = selAgora;
+    if (!armada && t - abriuEm >= ARMA_MS[modo] &&
+      (modo === 'pausa' || modo === 'menu' || t - soltoDesde >= SOLTO_MS)) armada = true;
+    const bordaSel = g.borda && armada && !!maoAtiva;
 
     let acionou = null;
+    apertada = apertada || (bordaSel && (!!sobSocial || hoverLinha >= 0));
     if (bordaSel && sobSocial) {
       acionou = soc.acionar();
       if (acionou) ultimoAcionado = acionou;
@@ -833,7 +1037,9 @@ export function createXrUi({
     if (painel) { painel.visible = false; if (painel.parent) painel.parent.remove(painel); }
     if (raioLinha) { raioLinha.visible = false; if (raioLinha.parent) raioLinha.parent.remove(raioLinha); }
     painel = null; raioLinha = null; ctx = null; textura = null;
-    hoverLinha = -1; menuAntes = false; selAntes = false; pintado = '';
+    hoverLinha = -1; menuAntes = false; pintado = ''; maoAtiva = null;
+    engolir = false; apertada = false; morteVista = false; pausamos = false;
+    for (const q of ['left', 'right']) gatilho[q].on = gatilho[q].puxando = false;
     /* o módulo social SOBREVIVE à sessão: ele é só dado (conversa recebida,
        roster, aba escolhida) e recriá-lo jogaria fora o histórico a cada vez
        que o jogador tira o aparelho. O que não pode sobreviver é o ALVO. */
@@ -866,7 +1072,9 @@ export function createXrUi({
       const pos = painel.getWorldPosition(new THREE.Vector3());
       const d = pos.distanceTo(_olho);
       const ls = linhas();
-      const alturaLinha = (CANVAS_H - TITULO_PX) / ls.length;
+      const mapa = disporLinhas(ls, !!resumo());
+      /* a MENOR linha clicável: é a que decide se o raio acerta */
+      const alturaLinha = Math.min(...mapa.filter((m, i) => ls[i].tipo !== 'nota').map(m => m.y1 - m.y0));
       return {
         montado: true, aberto, modo,
         visivel: !!painel.visible,
@@ -878,17 +1086,18 @@ export function createXrUi({
         grausV: 2 * Math.atan((ALT / 2) / Math.max(1e-6, d)) / GRAU,
         /* altura angular da MAIÚSCULA de uma linha: o número que decide se dá
            pra ler (ver docs/vr/referencia-ui.md) */
-        grausTexto: 2 * Math.atan((ALT * (52 * 0.72 / CANVAS_H) / 2) / Math.max(1e-6, d)) / GRAU,
+        grausTexto: 2 * Math.atan((ALT * (LINHA_FONTE * 0.72 / CANVAS_H) / 2) / Math.max(1e-6, d)) / GRAU,
         grausLinha: 2 * Math.atan((ALT * (alturaLinha / CANVAS_H) / 2) / Math.max(1e-6, d)) / GRAU,
-        reposicionando,
+        reposicionando, armada,
+        resumo: resumo(),
         /* o menu principal, para QA: o que ele LEU do portão do menu do jogo.
            Nada aqui aciona nada. */
         menu: men ? men.estado() : null,
         linhas: ls.map((l, i) => {
-          const y = ALT / 2 - (TITULO_PX + (i + 0.5) * alturaLinha) / CANVAS_H * ALT;
+          const y = ALT / 2 - (mapa[i].y0 + mapa[i].y1) / 2 / CANVAS_H * ALT;
           const centro = new THREE.Vector3(0, y, 0).applyMatrix4(painel.matrixWorld);
-          const menos = new THREE.Vector3((0.665 - 0.5) * LARG, y, 0).applyMatrix4(painel.matrixWorld);
-          const mais = new THREE.Vector3((0.945 - 0.5) * LARG, y, 0).applyMatrix4(painel.matrixWorld);
+          const menos = new THREE.Vector3((U_MENOS - 0.5) * LARG, y, 0).applyMatrix4(painel.matrixWorld);
+          const mais = new THREE.Vector3((U_MAIS - 0.5) * LARG, y, 0).applyMatrix4(painel.matrixWorld);
           return {
             id: l.id, tipo: l.tipo, txt: l.txt, val: l.val || null,
             centro: centro.toArray(), menos: menos.toArray(), mais: mais.toArray(),
