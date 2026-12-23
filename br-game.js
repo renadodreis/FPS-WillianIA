@@ -51,22 +51,9 @@
     const remotes = new Map();
     window.__MP_remotePlayers = []; // varrido pelo fire() do jogo (inclui o boss)
 
-    function nickSprite(name, cssColor) {
-      const cv = document.createElement('canvas');
-      cv.width = 256; cv.height = 64;
-      const c2 = cv.getContext('2d');
-      c2.font = 'bold 32px system-ui, sans-serif';
-      c2.textAlign = 'center'; c2.textBaseline = 'middle';
-      c2.shadowColor = 'rgba(0,0,0,.9)'; c2.shadowBlur = 8;
-      c2.fillStyle = cssColor;
-      c2.fillText(name.slice(0, 14), 128, 32);
-      const tex = new THREE.CanvasTexture(cv);
-      // depthTest LIGADO: nome não vaza por teto/casco da nave nem por parede
-      const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, transparent: true }));
-      spr.scale.set(2.6, 0.65, 1);
-      spr.position.y = 2.35;
-      return spr;
-    }
+    /* corpo, arma, paraquedas e nome de TODOS num comando de desenho cada
+       (js/bonecos.js); aqui ficam a pose, as cores e as regras */
+    const Bonecos = MP.criarBonecos({ scene: MP.scene });
 
     /* ================================================================
        POSTURA DO BONECO REMOTO — agachar de verdade.
@@ -85,7 +72,7 @@
        números soltos: quem agacha fica menor para quem atira, e a esfera não
        sai de dentro da peça desenhada. */
     const AGACHA = (() => {
-      const QUADRIL = 0.78, PESCOCO = 1.41;         // em pé: topo da perna, topo do tronco
+      const { QUADRIL, PESCOCO } = MP.criarBonecos;  // em pé: topo da perna, topo do tronco
       const CABECA = 1.66 - PESCOCO;                 // centro da cabeça acima do pescoço
       const TRONCO = 1.1 - QUADRIL;                  // centro do tronco acima do quadril
       const QUEDA = 1.62 - 1.04;                     // quanto o olho desce (game.js eyeH)
@@ -120,68 +107,10 @@
       };
     }
 
-    /* boneco voxel low-poly: cabeça, tronco, braços, pernas + visor */
-    /* silhuetas LEVES por classe de arma remota: geometrias e materiais criados
-       UMA vez; cada jogador recebe um clone (clone compartilha geometria).
-       Estado 100% visual — heldWeapon continua sanitizado por weaponCode() e
-       nunca vira autoridade de dano. */
-    const SIL = (() => {
-      const mDark = new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.6, metalness: 0.35 });
-      const mWood = new THREE.MeshStandardMaterial({ color: 0x6e4c2c, roughness: 0.7 });
-      const mTeal = new THREE.MeshStandardMaterial({ color: 0x05201f, emissive: 0x2ee6c8, emissiveIntensity: 1.2 });
-      const mAmber = new THREE.MeshStandardMaterial({ color: 0x2a1500, emissive: 0xff9a2e, emissiveIntensity: 1.2 });
-      const box = (parent, m, w, h, d, x, y, z, rx = 0) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-        b.position.set(x, y, z); b.rotation.x = rx; parent.add(b); return b;
-      };
-      const cyl = (parent, m, r, len, x, y, z) => {
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 8), m);
-        c.rotation.x = Math.PI / 2; c.position.set(x, y, z); parent.add(c); return c;
-      };
-      const t = {};
-      t.FUZIL = new THREE.Group();
-      box(t.FUZIL, mDark, 0.16, 0.15, 0.5, 0, 0, -0.2);
-      cyl(t.FUZIL, mDark, 0.03, 0.38, 0, 0.01, -0.62);
-      box(t.FUZIL, mDark, 0.08, 0.18, 0.1, 0, -0.14, -0.12, 0.2);
-      t.ESCOPETA = new THREE.Group();
-      box(t.ESCOPETA, mWood, 0.16, 0.16, 0.44, 0, 0, -0.16);
-      cyl(t.ESCOPETA, mDark, 0.045, 0.42, 0, 0.03, -0.58);
-      box(t.ESCOPETA, mWood, 0.1, 0.09, 0.16, 0, -0.05, -0.5);
-      t.DMR = new THREE.Group();
-      box(t.DMR, mDark, 0.14, 0.14, 0.55, 0, 0, -0.22);
-      cyl(t.DMR, mDark, 0.025, 0.55, 0, 0.01, -0.75);
-      cyl(t.DMR, mDark, 0.045, 0.24, 0, 0.13, -0.18);
-      // SNIPER: irmã da DMR mas inconfundível à distância — cano bem mais
-      // longo, luneta FECHADA maior (tubo grosso + oculares) e bipé curto
-      t.SNIPER = new THREE.Group();
-      box(t.SNIPER, mDark, 0.13, 0.13, 0.6, 0, 0, -0.24);
-      cyl(t.SNIPER, mDark, 0.02, 0.75, 0, 0.02, -0.92);
-      cyl(t.SNIPER, mDark, 0.055, 0.28, 0, 0.14, -0.16);
-      cyl(t.SNIPER, mDark, 0.065, 0.05, 0, 0.14, -0.31);
-      cyl(t.SNIPER, mDark, 0.06, 0.04, 0, 0.14, -0.01);
-      box(t.SNIPER, mDark, 0.024, 0.16, 0.024, 0.055, -0.1, -0.55, 0.35);
-      box(t.SNIPER, mDark, 0.024, 0.16, 0.024, -0.055, -0.1, -0.55, 0.35);
-      t.BAZUCA = new THREE.Group();
-      cyl(t.BAZUCA, mDark, 0.09, 1.0, 0, 0.09, -0.3);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 8), mAmber);
-      tip.rotation.x = -Math.PI / 2; tip.position.set(0, 0.09, -0.86); t.BAZUCA.add(tip);
-      box(t.BAZUCA, mDark, 0.08, 0.14, 0.08, 0, -0.06, -0.1);
-      t.PLASMA = new THREE.Group();
-      box(t.PLASMA, mDark, 0.18, 0.18, 0.5, 0, 0, -0.18);
-      box(t.PLASMA, mTeal, 0.19, 0.03, 0.36, 0, 0.06, -0.2);
-      cyl(t.PLASMA, mTeal, 0.035, 0.2, 0, 0, -0.53);
-      const MUZZLE_Z = { FUZIL: -0.9, ESCOPETA: -0.82, DMR: -1.05, SNIPER: -1.3, BAZUCA: -0.98, PLASMA: -0.68 };
-      return { t, MUZZLE_Z };
-    })();
+    /* silhueta da arma remota por classe. Estado 100% visual — heldWeapon
+       continua sanitizado por weaponCode() e nunca vira autoridade de dano. */
     function applyRemoteWeapon(rp) {
-      const code = rp.heldWeapon;
-      const w = rp.body.weapon;
-      if (w.userData.weaponClass === code) return;
-      w.userData.weaponClass = code;
-      for (const c of [...w.children]) if (c !== rp.body.muzzle) w.remove(c);
-      const tpl = SIL.t[code];
-      if (tpl) w.add(tpl.clone());
-      rp.body.muzzle.position.z = SIL.MUZZLE_Z[code] || -0.9;
+      if (rp.body.weapon.userData.weaponClass !== rp.heldWeapon) rp.body.empunhar(rp.heldWeapon);
     }
     /* saque/coldre da arma remota: rampa curta de escala no lugar do pop
        instantâneo (nave/queda/faca). dt clampado ⇒ a transição dura no
@@ -192,88 +121,22 @@
       return cur < tgt ? Math.min(tgt, cur + step) : Math.max(tgt, cur - step);
     }
 
-    function buildVoxelBody(colors) {
-      const [cBody, cCloth, cDetail, cVisor] = window.BRColors.sanitizeColors(colors) // hex válido → nunca branco
-        .map(c => new THREE.Color(c));
-      const mBody = new THREE.MeshStandardMaterial({ color: cBody, roughness: 0.65 });
-      const mCloth = new THREE.MeshStandardMaterial({ color: cCloth, roughness: 0.8 });
-      const mDetail = new THREE.MeshStandardMaterial({ color: cDetail, roughness: 0.7 });
-      const mVisor = new THREE.MeshStandardMaterial({ color: cVisor, emissive: cVisor, emissiveIntensity: 0.7, roughness: 0.3 });
-      const g = new THREE.Group();
-      const box = (m, w, h, d, x, y, z, parent) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-        b.position.set(x, y, z); (parent || g).add(b); return b;
-      };
-      const legL = new THREE.Group(), legR = new THREE.Group();
-      legL.position.set(-0.15, AGACHA.QUADRIL, 0); legR.position.set(0.15, AGACHA.QUADRIL, 0);
-      box(mCloth, 0.22, 0.78, 0.26, 0, -0.39, 0, legL);
-      box(mCloth, 0.22, 0.78, 0.26, 0, -0.39, 0, legR);
-      box(mDetail, 0.24, 0.14, 0.3, 0, -0.72, 0.02, legL); // bota
-      box(mDetail, 0.24, 0.14, 0.3, 0, -0.72, 0.02, legR);
-      g.add(legL, legR);
-      /* tronco para cima pivotando no QUADRIL, cabeça pivotando no PESCOÇO:
-         é o que deixa o boneco agachar (poseAgachado). Em pé, as peças caem
-         exatamente onde sempre estiveram (alturas no comentário). */
-      const upper = new THREE.Group();
-      upper.position.y = AGACHA.QUADRIL;
-      g.add(upper);
-      const Q = AGACHA.QUADRIL, N = AGACHA.PESCOCO;
-      box(mBody, 0.56, 0.62, 0.32, 0, 1.1 - Q, 0, upper);            // tronco (1,10)
-      box(mCloth, 0.58, 0.24, 0.34, 0, 0.92 - Q, 0, upper);          // cinto/roupa (0,92)
-      const armL = new THREE.Group(), armR = new THREE.Group();
-      armL.position.set(-0.38, 1.36 - Q, 0); armR.position.set(0.38, 1.36 - Q, 0);
-      box(mBody, 0.16, 0.6, 0.2, 0, -0.26, 0, armL);
-      box(mBody, 0.16, 0.6, 0.2, 0, -0.26, 0, armR);
-      upper.add(armL, armR);
-      const head = new THREE.Group();
-      head.position.y = N - Q;
-      upper.add(head);
-      box(mBody, 0.4, 0.38, 0.38, 0, 1.66 - N, 0, head);            // cabeça (1,66)
-      box(mVisor, 0.3, 0.09, 0.06, 0, 1.7 - N, -0.21, head);        // visor (1,70)
-      box(mDetail, 0.44, 0.08, 0.42, 0, 1.87 - N, 0, head);         // "capacete" (1,87)
-      // arma remota por CLASSE (silhueta SIL aplicada por applyRemoteWeapon);
-      // o estado de rede escolhe quando ela aparece.
-      const weapon = new THREE.Group();
-      weapon.position.set(0, -0.18, -0.18);
-      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), mVisor.clone());
-      muzzle.material.color.setHex(0xffb347);
-      muzzle.material.emissive.setHex(0xff7a18);
-      muzzle.material.emissiveIntensity = 4;
-      muzzle.position.set(0, 0.01, -0.9);
-      muzzle.visible = false;
-      weapon.add(muzzle);
-      weapon.visible = false;
-      armR.add(weapon);
-      // paraquedas (escondido por padrão)
-      const chute = new THREE.Group();
-      const canopy = new THREE.Mesh(new THREE.SphereGeometry(1.7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: cBody, roughness: 0.9, side: THREE.DoubleSide }));
-      canopy.position.y = 4.4; chute.add(canopy);
-      const lineMat = new THREE.LineBasicMaterial({ color: 0x222222 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        const geo = new THREE.BufferGeometry().setFromPoints(
-          [new THREE.Vector3(sx * 0.3, 1.8, sz * 0.15), new THREE.Vector3(sx * 1.2, 4.2, sz * 0.8)]);
-        chute.add(new THREE.Line(geo, lineMat));
-      }
-      chute.visible = false;
-      g.add(chute);
-      // re-tingir o boneco JÁ criado quando as cores mudam (R5 + preview do lobby),
-      // sem recriar geometria. Só é chamado na MUDANÇA (guarda por colorsKey).
-      function retint(colors) {
-        const [a, b, c, d] = window.BRColors.sanitizeColors(colors).map(x => new THREE.Color(x));
-        mBody.color.copy(a); mCloth.color.copy(b); mDetail.color.copy(c);
-        mVisor.color.copy(d); mVisor.emissive.copy(d); cVisor.copy(d);
-        canopy.material.color.copy(a);
-      }
-      return { g, legL, legR, armL, armR, upper, head, chute, weapon, muzzle,
-        mats: [mBody, mCloth, mDetail], mVisor, cVisor, canopy, retint };
+    /* boneco voxel low-poly: cabeça, tronco, braços, pernas + visor. `fabrica`:
+       a do retrato do lobby é outra cena (multiplayer-client.js) */
+    function buildVoxelBody(colors, fabrica = Bonecos) {
+      const limpas = c => window.BRColors.sanitizeColors(c);   // hex válido → nunca branco
+      const body = fabrica.corpo(limpas(colors));
+      // re-tingir o boneco JÁ criado quando as cores mudam (R5 + preview do lobby).
+      // Só é chamado na MUDANÇA (guarda por colorsKey).
+      const { retint } = body;
+      body.retint = c => retint(limpas(c));
+      return body;
     }
 
     function makeRemote(id, nk, colors, pos) {
       const body = buildVoxelBody(colors);
       const group = body.g;
-      const nome = nickSprite(nk || '???', '#ffffff');
-      group.add(nome);
+      const nome = Bonecos.entra(body, { nome: (nk || '???').slice(0, 14) });
       if (Array.isArray(pos)) group.position.set(pos[0], pos[1], pos[2]);
       MP.scene.add(group);
       const rp = {
@@ -324,8 +187,8 @@
       window.__MP_remotePlayers.push(rp);
       return rp;
     }
-    /* GPU: geometrias/materiais/texturas são POR avatar — sem dispose, cada
-       jogador que entra e sai da sala vazava memória de vídeo pra sempre */
+    /* GPU: geometria e material de drop são só dele — sem dispose, cada um que
+       some vazava memória de vídeo pra sempre */
     function disposeGroup(g) {
       g.traverse(o => {
         if (o.geometry) o.geometry.dispose();
@@ -337,7 +200,7 @@
       const rp = remotes.get(id);
       if (!rp) return;
       MP.scene.remove(rp.group);
-      disposeGroup(rp.group);
+      Bonecos.sai(rp.body);
       remotes.delete(id);
       const i = window.__MP_remotePlayers.indexOf(rp);
       if (i >= 0) window.__MP_remotePlayers.splice(i, 1);
@@ -2769,7 +2632,7 @@
 
     /* hook de depuração/testes (inofensivo em produção) */
     window.__BR_debug = {
-      S, zc, crates, remotes, drops, LOBBY, buildBody: buildVoxelBody, // buildBody: preview 3D do lobby
+      S, zc, crates, remotes, drops, LOBBY, buildBody: buildVoxelBody, Bonecos, // buildBody: preview 3D do lobby
       cullCrates: updateCrateVisibility,
       get ship() { return ship; },
       /* nave: dimensões/estado local pros testes (window.__BR_shipManual=true

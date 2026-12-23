@@ -535,8 +535,10 @@
       cam.position.set(0, 1.05, 4.6); cam.lookAt(0, 0.95, 0);
       scene.add(new THREE.HemisphereLight(0xdfefff, 0x2a2f38, 1.15));
       const key = new THREE.DirectionalLight(0xffffff, 1.25); key.position.set(2.5, 4, 3.5); scene.add(key);
-      const body = dbg.buildBody(S.myColors);
+      const bonecos = window.__MP.criarBonecos({ scene });   // o MESMO desenho da partida, nesta cena
+      const body = dbg.buildBody(S.myColors, bonecos);
       scene.add(body.g);
+      bonecos.entra(body);
       let raf = 0, t = 0, live = true;
       function loop() {
         if (!live) return;
@@ -551,10 +553,7 @@
         retint(colors) { body.retint(colors); },
         dispose() {
           live = false; cancelAnimationFrame(raf);
-          scene.traverse(o => {
-            if (o.geometry) o.geometry.dispose();
-            if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose());
-          });
+          bonecos.descartar();
           renderer.dispose();
         },
       };

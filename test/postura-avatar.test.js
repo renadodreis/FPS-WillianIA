@@ -20,6 +20,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness.js');
+const { LER_BONECO } = require('./helpers/boneco.js');
 
 const PORT = 4050;
 const V3 = { width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
@@ -35,25 +36,12 @@ function instalar() {
   const cw = renderer.domElement.width, ch = renderer.domElement.height;
   const buf1 = new Uint8Array(cw * ch * 4), buf2 = new Uint8Array(cw * ch * 4);
   const gramas = () => { const o = []; scene.traverse(m => { if (m.isInstancedMesh && m.material === G.Grass.material) o.push(m); }); return o; };
-  /* as malhas do CORPO (sem nome flutuante, paraquedas e silhueta da arma) */
-  const corpo = t => {
-    const out = [];
-    t.group.traverse(o => {
-      if (!o.isMesh || o.isSprite) return;
-      for (let p = o; p && p !== t.group; p = p.parent) if (p === t.body.chute || p === t.body.weapon) return;
-      out.push(o);
-    });
-    return out;
-  };
-  const caixaDe = (malhas) => {
-    const b = new THREE.Box3(), tmp = new THREE.Box3();
-    for (const m of malhas) { m.updateWorldMatrix(true, false); if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); tmp.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); b.union(tmp); }
-    return b;
-  };
-  /* a CABEÇA desenhada: a caixa 0,40 × 0,38 × 0,38 do boneco voxel */
-  const cabeca = t => corpo(t).find(m => m.geometry.parameters && Math.abs(m.geometry.parameters.width - 0.4) < 1e-6
-    && Math.abs(m.geometry.parameters.height - 0.38) < 1e-6);
-  const tronco = t => corpo(t).find(m => m.geometry.parameters && Math.abs(m.geometry.parameters.width - 0.56) < 1e-6);
+  /* o CORPO desenhado (sem nome flutuante, paraquedas e silhueta da arma); a
+     cabeça e o tronco são as peças da cor do corpo (tinta 0) presas ao osso */
+  const ler = window.__lerBoneco(THREE);
+  const corpo = t => ler(t, p => !['chute', 'weapon', 'muzzle'].includes(p.osso)).caixa;
+  const cabeca = t => ler(t, p => p.osso === 'head' && p.tinta === 0).caixa;
+  const tronco = t => ler(t, p => p.osso === 'upper' && p.tinta === 0).caixa;
 
   /* O SERVIDOR NÃO ACEITA O TELEPORTE DO TESTE: cada salto de dezenas de
      metros vira ~11 `state` recusados e 11 "strikes" do anti-teleporte — e
@@ -70,9 +58,8 @@ function instalar() {
       const t = alvo();
       t.group.updateMatrixWorld(true);
       const pe = t.group.position.y;
-      const cab = new THREE.Box3().setFromObject(cabeca(t));
-      const tro = new THREE.Box3().setFromObject(tronco(t));
-      const topo = caixaDe(corpo(t)).max.y - pe;
+      const cab = cabeca(t), tro = tronco(t);
+      const topo = corpo(t).max.y - pe;
       const sph = t.hitSpheres().map(s => ({ c: s.c.clone(), r: s.r, part: s.part }));
       const dentro = (p, b, folga) => p.x >= b.min.x - folga && p.x <= b.max.x + folga && p.y >= b.min.y - folga
         && p.y <= b.max.y + folga && p.z >= b.min.z - folga && p.z <= b.max.z + folga;
@@ -98,7 +85,7 @@ function instalar() {
       if (!nome) t.group.traverse(o => { if (o.isSprite && o.visible) { sprites.push(o); o.visible = false; } });
       cam.updateMatrixWorld(true);
       t.group.updateMatrixWorld(true);
-      const b = caixaDe(corpo(t));
+      const b = corpo(t);
       if (nome) b.expandByPoint(new THREE.Vector3(t.group.position.x, t.group.position.y + 2.5, t.group.position.z));
       b.expandByScalar(0.3);
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -195,13 +182,14 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
   before(async () => {
     h = await bootGame({ port: PORT, query: '?mobile=1', viewport: V3,
       extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '900', GAS_DEFAULT: 'off' } });
-    host = await startBRMatch(h, { serverPort: PORT, flags: { golem: false, ciclo: 'dia', cidade: false } });
+    host = await startBRMatch(h, { flags: { golem: false, ciclo: 'dia', cidade: false } });
     await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;
       for (let i = 0; i < 100 && !(window.__MP_remotePlayers || []).some(r => r.nick === 'BotHost'); i++) await new Promise(r => setTimeout(r, 100));
       await new Promise(r => setTimeout(r, 2000));
     });
+    await h.play(`window.__lerBoneco = ${LER_BONECO}`);
     await h.play(instalar);
     T = await h.play(() => window.POSTURA.acharCampo());
     assert.ok(T, 'nenhum campo aberto com grama cheia encontrado');
