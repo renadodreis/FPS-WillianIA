@@ -287,7 +287,11 @@ describe('arma e mira em VR (IWER, sessão imersiva real)', { skip: !CHROME && '
      encostava — o "aim shift when gripping with the off-hand" que a referência
      de empunhadura §2.2 lista como defeito. O que o jogador precisa são três
      coisas, e as três estão aqui: engatar não mexe na mira, depois disso a
-     linha entre as mãos comanda 1:1, e soltar devolve a arma ao controle. */
+     linha entre as mãos comanda 1:1, e soltar devolve a arma ao controle.
+
+     E ENGATAR É APERTAR (2026-12-23). O caso cobrava engate só pela POSE, sem
+     botão, e era esse o defeito do dono: a mão que ia ao peito ou ao relógio
+     passava perto do cano e levava a arma junto (test/xr-segunda-mao.test.js). */
   it('DUAS MÃOS: engatar não mexe na mira, a linha entre as mãos manda 1:1, soltar devolve ao controle', async () => {
     const r = await h.play(async () => {
       const W = window.__W, T = window.__MP.THREE, mira = () => window.__game.mira().direcao;
@@ -301,17 +305,21 @@ describe('arma e mira em VR (IWER, sessão imersiva real)', { skip: !CHROME && '
       if (!alvo) return null;
       const por = dx => W.porControle('left', [alvo[0] + dx, alvo[1] - 0.02, alvo[2]], q);
       por(0); await window.__A.espera(160);
+      const semBotao = window.__game.XRArma.estado().duasMaos;
+      window.__A.botao('left', 'squeeze', 1); await window.__A.espera(120);
       const engate = mira(), engatou = window.__game.XRArma.estado().duasMaos;
       const mao0 = W.punho('left'), maoP = W.punho('right');
       por(-0.10); await window.__A.espera(80);
       const movida = mira(), mao1 = W.punho('left');
+      window.__A.botao('left', 'squeeze', 0);
       W.porControle('left', [c.pos[0] - 0.35, c.pos[1] - 0.8, c.pos[2]], q);
       await window.__A.espera(640);
-      return { antes, engate, engatou, mao0, mao1, maoP, movida, fim: mira(), solta: window.__game.XRArma.estado().duasMaos };
+      return { antes, semBotao, engate, engatou, mao0, mao1, maoP, movida, fim: mira(), solta: window.__game.XRArma.estado().duasMaos };
     });
     assert.ok(r, 'o perfil da arma não tem âncora supportHand');
+    assert.equal(r.semBotao, false, 'a mão só encostou, sem apertar, e a arma já engatou');
     assert.equal(r.engatou, true,
-      'a mão de apoio encostou no guarda-mão e a arma não engatou as duas mãos');
+      'a mão de apoio apertou o grip no guarda-mão e a arma não engatou as duas mãos');
     const salto = anguloEntre(r.antes, r.engate);
     assert.ok(salto < 1, `engatar a segunda mão girou o cano ${salto.toFixed(2)}°`);
     const pedido = anguloEntre(sub(r.mao0, r.maoP), sub(r.mao1, r.maoP));

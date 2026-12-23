@@ -249,16 +249,26 @@ describe('nada do corpo em 1ª pessoa entra no olho (I3)',
 
     /* AS DUAS MÃOS SOBEM JUNTAS. As dez poses saltam as mãos, e no salto o apoio
        solta; erguendo a arma de verdade ele fica, e o antebraço de apoio passava a
-       0,1228 m. Era também o "flake" de "braço para cima" (0,1021 m), quando um
+       0,1228 m. A segunda mão segura com o GRIP apertado e a arma aponta para
+       ela, atravessada na frente do corpo (2026-12-23): antes o caso contava com
+       o engate por proximidade, que mantinha a mão "na arma" a 87° dela. Era também o "flake" de "braço para cima" (0,1021 m), quando um
        quadro caía entre mover uma mão e a outra. */
     it('erguendo a arma com as duas mãos nela, o antebraço também não entra no olho', async () => {
       const P = n => POSES.find(p => p.nome === n), de = P('braço estendido'), para = P('braço para cima');
       const mix = (x, y, k) => x.map((v, j) => v + (y[j] - v) * k);
       await pose(h, P('arma no olho')); await pose(h, de);
+      await h.play(async () => {
+        const T = window.__MP.THREE, q = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 83 * Math.PI / 180);
+        window.__xrEmulado.controllers.right.quaternion.set(q.x, q.y, q.z, q.w);
+        await window.__A.espera(300);
+        window.__A.botao('left', 'squeeze', 1);
+        await window.__A.espera(150);
+      });
       const visto = [];
       for (let k = 1; k <= 12; k++) {
         visto.push(await pose(h, { ...para, voltas: k === 12 ? 6 : 1, oR: mix(de.oR, para.oR, k / 12), oL: mix(de.oL, para.oL, k / 12) }));
       }
+      await h.play(() => { window.__A.botao('left', 'squeeze', 0); window.__xrEmulado.controllers.right.quaternion.set(0, 0, 0, 1); });
       assert.ok(visto.filter(v => v.duas).length >= 10, 'cenário: a segunda mão soltou a arma na subida');
       const pior = visto.reduce((x, y) => (y.min < x.min ? y : x));
       assert.ok(pior.min >= TETO_OLHO, `subindo, a malha chegou a ${pior.min.toFixed(4)} m do olho (${pior.osso && pior.osso.nome})`);

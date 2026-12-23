@@ -355,7 +355,8 @@ describe('em VR o punho esquerdo do boneco gira com a MÃO, não com a arma',
     after(async () => { if (h) await h.close(); });
 
     const SOLTA = [-0.34, -0.55, -0.12];   // mão livre, ao lado do corpo
-    /* Mão de apoio SOBRE A LINHA DO CANO — é ela que engata as duas mãos
+    /* Mão de apoio SOBRE A LINHA DO CANO e com o GRIP apertado (desde
+       2026-12-23 só perto não engata; `pose` aperta) — é o que pega a arma
        (`APOIO_PEGA` = 0,20 m de distância PERPENDICULAR ao eixo
        `gripR → muzzle`, js/xr/xrweapon.js). Uma mão "à frente do peito" mas
        0,38 m ao lado do cano não engata nada, e o caso mediria o estado
@@ -367,18 +368,20 @@ describe('em VR o punho esquerdo do boneco gira com a MÃO, não com a arma',
        são aplicadas ANTES de posicionar os punhos, porque girar o controle move
        o grip (ele fica ~5 cm e 45,4° do targetRay). E tudo parte de `nivelar()`,
        senão a rotação de um caso vaza para o seguinte. */
-    const pose = async (offL, giroL, giroR) => await h.play(async (oL, gL, gR) => {
+    const pose = async (offL, giroL, giroR) => await h.play(async (oL, gL, gR, segura) => {
+      window.__A.botao('left', 'squeeze', 0);
       window.__C.nivelar();
       if (gL) window.__C.girar('left', gL.eixo, gL.graus);
       if (gR) window.__C.girar('right', gR.eixo, gR.graus);
       const c = window.__C.cabeca();
       await window.__C.porPunho('right', [c[0] + 0.16, c[1] - 0.32, c[2] - 0.30]);
       await window.__C.porPunho('left', [c[0] + oL[0], c[1] + oL[1], c[2] + oL[2]]);
+      if (segura) window.__A.botao('left', 'squeeze', 1);
       await new Promise(r => setTimeout(r, 700));
       const m = await window.__M.ler();
       m.alvoL = [c[0] + oL[0], c[1] + oL[1], c[2] + oL[2]];
       return m;
-    }, offL, giroL || null, giroR || null);
+    }, offL, giroL || null, giroR || null, offL === APOIO);
     void PUNHO_DIR;
 
     const condicao = (m, alvoDuasMaos) => {
