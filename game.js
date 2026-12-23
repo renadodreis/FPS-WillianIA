@@ -3919,6 +3919,7 @@ const XRUI = createXrUi({
     pausar: () => setPaused(true),
     retomar: () => setPaused(false),
     dicas: { falta: () => Passos.falta('quest', window.__BR_active ? 'br' : 'solo'), pular: () => Passos.pular(), rever: () => Passos.rever() },
+    arma: p => { XRArma.prefs.olho = p.olhoMira; XRArma.prefs.apoio = p.segundaMao; },
     // recentrar zera o giro artificial e replanta o rig SEM mover o jogador no mundo
     /* `calibrar()` junto: a referência de altura do corpo não desce sozinha
        (ela só sobe, com sustentação), e recentrar é o gesto que o jogador já
@@ -3949,6 +3950,7 @@ const XRUI = createXrUi({
    usa (o servidor já limita a cadência e já corta o tamanho), e o placar lê o
    `roster` que o servidor já transmite — que de propósito NÃO carrega posição,
    porque transmitir posição seria wallhack. */
+XRArma.prefs.olho = XRUI.prefs.olhoMira; XRArma.prefs.apoio = XRUI.prefs.segundaMao;
 XR.qualidade.preferirNitidez(XRUI.prefs.nitidez);   // a 1ª sessão abre antes do 1º quadro em VR
 XRUI.conectarSocial({
   ler: () => {

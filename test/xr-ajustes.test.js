@@ -139,6 +139,19 @@ describe('configurações do app no painel de VR', { skip: !CHROME && 'Chrome n�
     assert.equal(r.cfg2.ping, 0);
   });
 
+  it('OLHO DA MIRA e SEGUNDA MÃO chegam na arma e ficam gravados', async () => {
+    const r = await h.play(async () => {
+      const T = window.__T, A = window.__game.XRArma, le = () => [A.prefs.olho, A.prefs.apoio];
+      const gravado = () => { for (const k of Object.keys(localStorage)) { const v = localStorage.getItem(k); if (/olhoMira/.test(v)) { const o = JSON.parse(v); return [o.olhoMira, o.segundaMao]; } } return null; };
+      const antes = le();   // a subtela já está aberta, do caso anterior
+      await T.usar('olhoMira'); await T.usar('segundaMao'); await window.__A.espera(200);
+      const depois = le(), disco = gravado();
+      await T.usar('olhoMira'); await T.usar('segundaMao'); await window.__A.espera(200);
+      return { antes, depois, disco, fim: le() };
+    });
+    assert.deepEqual(r, { antes: ['direito', 'manter'], depois: ['esquerdo', 'alternar'], disco: ['esquerdo', 'alternar'], fim: ['direito', 'manter'] });
+  });
+
   it('a FORÇA DA VINHETA muda onde o túnel fecha ao andar', async t => {
     const r = await h.play(async () => {
       const T = window.__T, A = window.__A, c = window.__game.XR.conforto;

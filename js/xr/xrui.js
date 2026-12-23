@@ -317,6 +317,8 @@ export function createXrUi({
   const extra = { vinheta: true, ...lerExtra(armazem) };
   extra.vinheta = extra.vinheta !== false;
   extra.pulso = extra.pulso === 'sempre' ? 'sempre' : 'olhar';
+  extra.olhoMira = extra.olhoMira === 'esquerdo' ? 'esquerdo' : 'direito';
+  extra.segundaMao = extra.segundaMao === 'alternar' ? 'alternar' : 'manter';
   extra.forcaVinheta = passoDe(extra.forcaVinheta, 20, 100, 100);
   if (!NITIDEZ.some(n => n.v === extra.nitidez)) extra.nitidez = NITIDEZ[1].v;
   /* A SUBTELA "MAIS AJUSTES". Na lista principal ela não cabe: com mais de 11
@@ -382,6 +384,9 @@ export function createXrUi({
       l.push({ id: 'sombras', tipo: 'escolha', txt: 'SOMBRAS', val: a.sombras ? 'LIGADAS' : 'DESLIGADAS' });
       l.push({ id: 'ping', tipo: 'escolha', txt: 'PING NO PULSO', val: a.ping ? 'LIGADO' : 'DESLIGADO' });
     }
+    // a arma: em que olho a mira do botão cai, e se a segunda mão segura ou alterna
+    l.push({ id: 'olhoMira', tipo: 'escolha', txt: 'OLHO DA MIRA', val: extra.olhoMira.toUpperCase() });
+    l.push({ id: 'segundaMao', tipo: 'escolha', txt: 'SEGUNDA MÃO', val: extra.segundaMao === 'alternar' ? 'UM TOQUE' : 'SEGURAR' });
     l.push({ id: 'pulso', tipo: 'escolha', txt: 'PAINEL DO PULSO', val: extra.pulso === 'sempre' ? 'SEMPRE' : 'AO OLHAR' });
     // sem vinheta não há força a ajustar: seria botão morto
     if (extra.vinheta) l.push({ id: 'forcaVinheta', tipo: 'valor', txt: 'FORÇA DA VINHETA', val: extra.forcaVinheta + '%' });
@@ -788,6 +793,13 @@ export function createXrUi({
       return true;
     }
     if (l.id === 'assistir') { morteVista = true; fechar(); return true; }
+    if (l.id === 'olhoMira' || l.id === 'segundaMao') {
+      const [a, b] = l.id === 'olhoMira' ? ['direito', 'esquerdo'] : ['manter', 'alternar'];
+      extra[l.id] = extra[l.id] === a ? b : a;
+      gravarExtra(armazem, { [l.id]: extra[l.id] });
+      if (acoes.arma) acoes.arma(extra);
+      return true;
+    }
     if (l.id === 'pulso') {
       extra.pulso = extra.pulso === 'sempre' ? 'olhar' : 'sempre';
       gravarExtra(armazem, { pulso: extra.pulso });
