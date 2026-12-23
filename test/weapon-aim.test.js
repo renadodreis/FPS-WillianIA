@@ -10,6 +10,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
 const { CHROME, bootGame } = require('./helpers/harness.js');
+const { LER_BONECO } = require('./helpers/boneco.js');
 
 describe('Mira e balística visual (Chrome headless)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
@@ -248,13 +249,14 @@ describe('Mira e balística visual (Chrome headless)', { skip: !CHROME && 'Chrom
 
   it('dado um remoto com DMR, então a silhueta da classe certa aparece — e nome malicioso vira FACA', async () => {
     const { io } = require('socket.io-client');
-    const bot = io('http://localhost:3224', { transports: ['websocket'] });
+    const bot = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     try {
       await new Promise((res, rej) => {
         bot.once('init', res);
         setTimeout(() => rej(new Error('init não chegou')), 8000);
       });
       bot.emit('hello', { nick: 'SilBot' });
+      await h.play(`window.__lerBoneco = ${LER_BONECO}`);
       const P = await h.play(() => window.QA.pos()); // [x, z, y]
       const send = held => bot.emit('state', { pos: [P[0] + 3, P[2] + 1.2, P[1] + 3], heldWeapon: held });
       for (let k = 0; k < 8; k++) { send('DMR "FALCÃO"'); await new Promise(r => setTimeout(r, 80)); }
@@ -262,19 +264,18 @@ describe('Mira e balística visual (Chrome headless)', { skip: !CHROME && 'Chrom
         window.QA.tick(10);
         const rp = (window.__MP_remotePlayers || []).find(x => x.nick === 'SilBot');
         if (!rp) return { missing: true };
-        let meshes = 0;
-        rp.body.weapon.traverse(o => { if (o.isMesh) meshes++; });
+        const { vertices } = window.__lerBoneco(window.__MP.THREE)(rp, p => p.osso === 'weapon');
         return {
           classe: rp.body.weapon.userData.weaponClass,
           muzzleZ: +rp.body.muzzle.position.z.toFixed(2),
-          visible: rp.body.weapon.visible, meshes,
+          visible: rp.body.weapon.visible, vertices,
         };
       });
       assert.ok(!r1.missing, 'remoto SilBot não apareceu na cena');
       assert.equal(r1.classe, 'DMR', 'silhueta não é da classe DMR');
       assert.equal(r1.muzzleZ, -1.05, 'muzzle da silhueta DMR na posição errada');
       assert.equal(r1.visible, true, 'arma remota DMR deveria estar visível');
-      assert.ok(r1.meshes >= 3, 'silhueta DMR sem geometria própria');
+      assert.ok(r1.vertices >= 100, `silhueta DMR sem geometria própria (${r1.vertices} vértices)`);   // caixa + cano + luneta
       // arma inexistente/maliciosa: o SERVIDOR sanitiza (weaponCode) e mantém a
       // última arma VÁLIDA — o lixo nunca chega ao cliente nem gera exceção
       for (let k = 0; k < 8; k++) { send('<script>alert(1)</script>'); await new Promise(r => setTimeout(r, 80)); }

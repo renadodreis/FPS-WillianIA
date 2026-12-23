@@ -24,6 +24,9 @@ export const INICIO_MS = 1200;     // folga depois de nascer: a vista ainda est�
 const VOLTA_MS = 6000;             // passo interrompido volta com pelo menos isto de tela
 const GRAU = Math.PI / 180;
 
+/* o botão do Touch que faz cada coisa (js/xr/xrinput.js) */
+export const NO_TOUCH = Object.freeze({ jump: 'A', use: 'X', reload: 'Y', mover: 'ANALÓGICO ESQ.' });
+
 /* `quest`/`pc`/`toque`: o texto na língua de cada controle (string ou função de
    `c` = { tecla(id), botao(act), e }). Sem texto = o passo não existe ali.
    `[X]` vira tecla desenhada. No headset cabem 2 linhas de ~26 letras.
@@ -43,7 +46,7 @@ export const PASSOS = Object.freeze([
     toque: 'Empurre o analógico da esquerda para andar',
     feito: f => f.andou >= 3 },
   { id: 'bau', nome: 'Baú aberto', modos: ['br'], teto: 30000, alvo: '[data-act="use"]',
-    quest: 'Ache um baú e aperte X para abrir',
+    quest: `Ache um baú e aperte ${NO_TOUCH.use} para abrir`,
     pc: c => `Ache um baú e aperte [${c.tecla('use')}] para abrir: é dele que saem as armas`,
     toque: c => `Ache um baú e toque em [${c.botao('use')}]: é dele que saem as armas`,
     feito: f => f.baus > 0 },
@@ -65,7 +68,7 @@ export const PASSOS = Object.freeze([
     pode: e => !e.corpoACorpo,
     feito: f => f.mirou },
   { id: 'recarregar', nome: 'Recarregar', modos: ['solo', 'br'], alvo: '[data-act="reload"]',
-    quest: 'Aperte Y para recarregar',
+    quest: `Aperte ${NO_TOUCH.reload} para recarregar`,
     pc: c => `Aperte [${c.tecla('reload')}] para recarregar`,
     toque: c => `Toque em [${c.botao('reload')}] para recarregar`,
     pode: e => !e.corpoACorpo && e.pente < e.penteMax && e.reserva > 0,
@@ -82,7 +85,7 @@ export const PASSOS = Object.freeze([
     toque: c => `Analógico até o fim corre · [${c.botao('jump')}] pula · [${c.botao('crouch')}] agacha`,
     feito: f => f.correuMs >= 500 || (f.plataforma !== 'quest' && (f.pulou || f.agachou)) },
   { id: 'pular', nome: 'Pular e agachar', modos: ['solo', 'br'], teto: 10000,
-    quest: 'A pula · analógico direito para baixo agacha',
+    quest: `${NO_TOUCH.jump} pula · analógico direito para baixo agacha`,
     feito: f => f.pulou || f.agachou },
   { id: 'missao', nome: 'Missão', modos: ['solo'], info: 9000,
     quest: c => `MISSÃO: ${c.e.missao}`,
@@ -293,6 +296,22 @@ export function criarPrimeirosPassos({
   const motor = criarMotor({ armazem });
   let el = null, naTela = '', emVR = false, vrAte = 0, aceso = [], plataforma = 'pc', mostrados = 0;
   const botao = act => { const b = doc.querySelector(`#touchUI [data-act="${act}"]`); return b ? b.textContent.trim() : ''; };
+  /* COMO SE CHAMA o controle que faz `acao` no aparelho que está na mão: a tecla
+     que o jogador escolheu, o botão da tela ou o do Touch. É daqui que saem as
+     dicas da partida (br-game.js). `mover` são as quatro direções juntas.
+     Guardado por meio segundo: a dica da nave pergunta a cada quadro. */
+  const nomes = {};
+  function controle(acao, qual = plataforma) {
+    const k = qual + acao, t = agora(), n = nomes[k] || (nomes[k] = { ate: -Infinity, nome: '' });
+    if (t < n.ate) return n.nome;
+    n.ate = t + 500;
+    if (qual === 'quest') n.nome = NO_TOUCH[acao] || '';
+    else if (acao === 'mover') {
+      const q = qual === 'toque' ? ['analógico'] : ['moveForward', 'moveLeft', 'moveBack', 'moveRight'].map(tecla);
+      n.nome = q.join(q.some(x => x.length > 1) ? ' ' : '');
+    } else n.nome = qual === 'toque' ? botao(acao) : tecla(acao);
+    return n.nome;
+  }
   const teclaPular = () => TECLAS_PULAR.find(([code]) => teclaLivre(code)) || TECLAS_PULAR[0];
 
   function criarCartao() {
@@ -372,7 +391,7 @@ export function criarPrimeirosPassos({
       const e = ler(qual, modo), v = motor.quadro(e, agora());
       if (v) mostrar(v, e); else esconder();
     },
-    esconder, pular,
+    esconder, pular, controle,
     calar(ms) { motor.calar(agora(), ms); esconder(); },
     rever() { esconder(); motor.rever(); },
     falta: motor.falta,
