@@ -4952,7 +4952,7 @@ function mostrarDicasVR() {
   if (dicasVRMostradas) return;
   dicasVRMostradas = true;
   dicasVRTimers = DICAS_VR.map((txt, i) => setTimeout(() => {
-    if (!XR.presenting || !state.started) return;
+    if (!XR.presenting || !state.started || player.dead) return;
     dicasVREmissoes++;
     XRHud.mensagem(txt, DICA_MS);
   }, DICA_ATRASO_MS + i * DICA_MS));
