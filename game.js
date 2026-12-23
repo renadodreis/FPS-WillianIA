@@ -84,6 +84,8 @@ import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarVeiculos } from './js/veiculos.js';
+import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
+import { loadBindings, describeCode } from './js/keybinds.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
 // o que o alarme mudou: sem isto o aviso de rotação sumia a sessão inteira (laudo cbfb44a)
@@ -1342,8 +1344,11 @@ function showBanner(html, dur = 3500) {
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
   if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500));
+  if (!XR.presenting) calarPassos(dur);
 }
-const BOAS_VINDAS = /^CALL OF AI/;   // em VR esse instante é das dicas de controle
+const BOAS_VINDAS = /^CALL OF AI/;   // em VR esse instante é dos primeiros passos
+/* a mensagem do jogo tira a dica da tela; ela volta quando a mensagem acabar */
+const calarPassos = ms => { if (state.started) Passos.calar(ms); };
 /* O MESMO AVISO DO DOM, DENTRO DO MUNDO e na língua do Touch. Banner, dica do BR
    ("na nave", "caindo"), fim de partida: nada disso existia no headset. */
 let _avisoVRChave = '', _avisoVREm = -1e9;
@@ -1352,7 +1357,7 @@ function avisoVR(html, ms = 3500) {
   const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
   if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
   _avisoVRChave = chave; _avisoVREm = agora;
-  cancelarDicasVR();
+  calarPassos(ms);
   XRHud.mensagem(txt, ms);
   return true;
 }
@@ -1388,14 +1393,12 @@ function centerMsg(text, dur = 1800) {
   ui.centerMsg.style.opacity = '1';
   clearTimeout(msgTimer);
   msgTimer = setTimeout(() => ui.centerMsg.style.opacity = '0', dur);
-  /* MENSAGEM DO JOGO MANDA. As dicas de controle (`mostrarDicasVR`) usam o
-     mesmo painel, e `XRHud.mensagem` SUBSTITUI o texto: uma dica agendada
-     em cima de "⚠ MÍSSEIS SE APROXIMANDO DA CIDADE" apagaria o aviso que
-     decide se o jogador sai da cidade a tempo (medido na suíte: a mensagem
-     da cidade virava "B: TROCAR ARMA" e um pedido de 1,2 s durava 3,5 s).
-     Qualquer mensagem de verdade cancela o que restava do tutorial. */
+  /* MENSAGEM DO JOGO MANDA. Os primeiros passos usam o mesmo painel, e
+     `XRHud.mensagem` SUBSTITUI o texto: uma dica em cima de "⚠ MÍSSEIS SE
+     APROXIMANDO DA CIDADE" apagaria o aviso que decide se o jogador sai da
+     cidade a tempo. A dica se cala pelo tempo da mensagem inteira. */
   if (XR.presenting && !textoVR(text)) return;   // só fala de mouse: no headset não existe
-  cancelarDicasVR();
+  calarPassos(dur);
   /* O MESMO AVISO DENTRO DO MUNDO. A sessão `immersive-vr` sem `dom-overlay`
      não desenha DOM: sem esta linha "⚠ MÍSSEIS SE APROXIMANDO DA CIDADE"
      simplesmente não existe no headset, e quem está de costas para a cidade
@@ -3720,7 +3723,7 @@ const Missions = (() => {
   function refresh() {
     ui.missionText.textContent = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
   }
-  // o painel da missão é DOM: em VR ela é dita depois das dicas e a cada troca
+  // o painel da missão é DOM: em VR ela é dita no começo e a cada troca
   const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000);
   function update() {
     if (idx >= list.length) return;
@@ -3735,7 +3738,7 @@ const Missions = (() => {
     }
   }
   refresh();
-  return { update, dizer, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
+  return { update, dizer, get texto() { return idx < list.length ? list[idx].text : ''; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
 })();
 await bootFase('criaturas e missões');
 
@@ -4198,6 +4201,7 @@ const ToysRadar = (() => {
      camada) e o mapa do pulso em VR (que NÃO limpa — o minimapa acabou de
      pintar a base ali). Mesmo yaw de mundo do MiniMap, pela mesma razão. */
   function draw() {
+    mirarMissao();
     pinta(ctx, S, true);
     if (XR.presenting) pinta(MiniMap.ctxXR(), MiniMap.S_XR, false);
   }
@@ -4219,6 +4223,7 @@ const ToysRadar = (() => {
       ctx.beginPath(); ctx.arc(x, y, far ? 2.6 : 3.8, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.stroke();
     }
+    if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw);
     ctx.restore();
   }
   return { draw };
@@ -4649,6 +4654,7 @@ function tick(forceDt) {
   }
 
   if (!state.started || state.paused) {
+    Passos.esconder();
     // menu / pausa: mundo vivo ao fundo, câmera passeando pelo mapa
     menuT += dt;
     if (!state.started) {
@@ -4783,6 +4789,7 @@ function tick(forceDt) {
     apoiando: XRArma.duasMaos() || XRArma.gripOcupado(),
   });
   Interact.update(dt, t);
+  passosDoQuadro();
   if (Cannon) Cannon.update(dt, t);
   if (MapToys) MapToys.update(dt, t);
   if (Secrets) Secrets.update(dt, t);
@@ -4931,7 +4938,6 @@ const MenuUI = wireMenuUI({ SFX });
    de inimigos"), medido e reproduzido em test/xr-onboarding-inimigos.test.js
    ("JOGAR DE NOVO em solo VR rearma a graça"). */
 function ligarOnboardingSeForCaso() {
-  if (XR.presenting) mostrarDicasVR();
   if (XR.presenting && !window.__MP_active && !window.__BR_active) Skeletons.iniciarOnboarding();
 }
 
@@ -4948,51 +4954,61 @@ function atualizarHudXR(dt) {
   });
 }
 
-/* DICAS DE CONTROLE NO HEADSET. O dono, no aparelho (2026-08-30): "cadê o
-   botão de mira? como eu corro? cadê o botão de correr? ... como trocar de
-   arma". Os verbos existiam; o que não existia era um lugar DENTRO da sessão
-   que dissesse qual botão é qual — o Touch não tem tecla impressa, e o
-   jogador descobre por acidente ou não descobre. Pavlov e Onward mostram o
-   mapa de botões nos primeiros segundos da primeira partida; aqui é o AVISO
-   CENTRAL que já existe (js/xr/xrhud.js `mensagem`: nasce onde o jogador
-   olha, 13,5° ACIMA da linha de mira, a 1 m — fora da linha de tiro por
-   construção, medido em test/xr-aviso.test.js), uma dica por vez, e SÓ NA
-   PRIMEIRA partida da sessão de navegador: repetir a cada JOGAR DE NOVO
-   viraria ruído em cima de quem já sabe. Cada texto cabe em 2 linhas do
-   painel (quebra por palavra, `AVISO_LINHAS`). Guardado por `XR.presenting`
-   e `state.started` na hora de MOSTRAR, não só na de agendar: sair da
-   sessão no meio da sequência não pode deixar avisos agendados pra uma
-   sessão que não existe mais. Medido em test/xr-dicas-controles.test.js. */
-const DICAS_VR = [
-  'MIRAR: GATILHO ESQ. OU GRIP DIR.',
-  'B: TROCAR ARMA  ·  Y: RECARREGAR',
-  'CORRER: CLIQUE DO ANALÓGICO ESQ.',
-  'A: PULAR  ·  ANALÓGICO DIR. PRA BAIXO: AGACHAR',
-];
-const DICA_MS = 3200;         // cada dica fica este tempo na tela
-const DICA_ATRASO_MS = 1200;  // folga depois do spawn: o jogador ainda está assentando a vista
-let dicasVRMostradas = false;
-let dicasVREmissoes = 0;
-let dicasVRTimers = [];
-function cancelarDicasVR() {
-  for (const t of dicasVRTimers) clearTimeout(t);
-  dicasVRTimers = [];
+/* PRIMEIROS PASSOS (js/primeirospassos.js): um por vez, e só avança quando o
+   jogador faz. O dono: "o onboarding do jogo é muito confuso" — e, antes, "cadê
+   o botão de mira? como eu corro?". Aqui fica só a leitura do jogo. */
+let alvoMissao = null;   // onde a missão está (a estrela do radar); null = sem lugar
+function mirarMissao() {
+  if (window.__BR_active || window.__MP_active) { alvoMissao = null; return; }
+  alvoMissao = alvoDaMissao(Missions.idx, {
+    eu: player.pos, inimigos: Missions.idx ? [] : Enemies.list.filter(e => e.alive).map(e => e.group.position),
+    bases: Structures.baseSites, torre: Structures.heliSpot, colosso: Boss.pos(), visitante: Alien.pos(),
+  }, alvoMissao);
 }
-function mostrarDicasVR() {
-  if (dicasVRMostradas) return;
-  dicasVRMostradas = true;
-  dicasVRTimers = DICAS_VR.map((txt, i) => setTimeout(() => {
-    if (!XR.presenting || !state.started || player.dead) return;
-    dicasVREmissoes++;
-    XRHud.mensagem(txt, DICA_MS, { dica: true });
-  }, DICA_ATRASO_MS + i * DICA_MS));
-  if (!window.__MP_active && !window.__BR_active) dicasVRTimers.push(setTimeout(() => {
-    if (XR.presenting && state.started) Missions.dizer();
-  }, DICA_ATRASO_MS + DICAS_VR.length * DICA_MS));
+const _passo = { plataforma: 'pc', modo: null };
+let _bauPerto = null, _bausMeus = 0;
+/* só o baú que EU abri: o fechado ao meu alcance que apareceu aberto */
+function contarBau(D) {
+  if (_bauPerto && _bauPerto.opened) { _bausMeus++; _bauPerto = null; }
+  const P = player.pos;
+  _bauPerto = D.crates.find(c => !c.opened && Math.hypot(c.x - P.x, c.z - P.z) < 2.4) || null;
+  return _bausMeus;
 }
-/* No BR as dicas esperam o POUSO: na nave só um botão interessa (saltar), e uma
-   dica em cima da outra perderia as duas. */
-function adiarDicasVR() { cancelarDicasVR(); dicasVRMostradas = false; }
+function lerPassos(plataforma, modo) {
+  const e = _passo, D = window.__BR_debug, br = modo === 'br', bh = $('brHint');
+  e.plataforma = plataforma; e.modo = modo;
+  e.ativo = !player.dead && !state.driving && !state.flying && !state.cinematic && !window.__BR_freeze && !XRUI.aberto;
+  // levando tiro, ou com a dica da partida na tela: a do tutorial espera
+  e.ocupado = state.gameTime - player.lastDamageT < 3
+    || (plataforma !== 'quest' && !!bh && bh.style.display === 'block');
+  e.x = player.pos.x; e.z = player.pos.z; e.velY = player.vel.y; e.noChao = player.onGround;
+  e.vel = Math.hypot(player.vel.x, player.vel.z); e.velCorrer = XRAndar.correr;
+  e.yaw = _eulerVista.setFromQuaternion(vistaMundo(), 'YXZ').y; e.giro = XR.giro.yaw; e.giroLigado = XR.giro.prefs.modo !== 'desligado';
+  e.agachado = player.crouchT; e.mira = adsT;
+  e.arma = arsenal.indexOf(gun); e.armas = arsenal.reduce((n, w) => n + (w.locked ? 0 : 1), 0);
+  e.corpoACorpo = !!gun.melee; e.pente = gun.mag; e.penteMax = gun.magSize; e.reserva = gun.reserve;
+  e.recarregando = !!gun.reloading; e.tiroSeco = gun.mag === 0 && gun.lastShot === state.gameTime;
+  e.baus = br ? contarBau(D) : 0;
+  e.gas = br && !!D.S.plan && D.S.plan.gas !== 'off'; e.gasInverso = e.gas && D.S.plan.gas === 'inversa';
+  e.missao = br ? '' : Missions.texto;
+  e.missaoDist = alvoMissao ? Math.hypot(alvoMissao.x - e.x, alvoMissao.z - e.z) : 0;
+  return e;
+}
+const _armazem = (() => { try { return window.localStorage; } catch { return null; } })();
+const Passos = criarPrimeirosPassos({
+  ler: lerPassos, vr: { mensagem: (t, ms) => XRHud.mensagem(t, ms, { dica: true }), calarDica: XRHud.calarDica },
+  tecla: id => describeCode(loadBindings(_armazem)[id]),
+  teclaLivre: code => !Object.values(loadBindings(_armazem)).includes(code),
+  aoFazer: () => { SFX.uiClick(); if (XR.presenting) XRTato.emitir('ui-toque', { mao: 'right' }); },
+  armazem: _armazem,
+});
+/* Na partida online só depois do POUSO: na nave e na queda quem fala é o
+   br-game.js (saltar, abrir o paraquedas). */
+function passosDoQuadro() {
+  const D = window.__BR_debug;
+  const modo = window.__BR_active ? (D && D.S.phase === 'PLAY' ? 'br' : null) : window.__MP_active ? null : 'solo';
+  Passos.quadro(XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc', modo);
+}
 
 function startGame(trusted) {
   if (state.started) return;
@@ -5019,6 +5035,9 @@ function startGame(trusted) {
   updateHealthHUD(); updateAmmoHUD(); updateInvHUD(); updateSlotsHUD(); updateArmorHUD();
   // banner de boas-vindas é do modo solo; no BR o lobby já anuncia a partida
   setTimeout(() => { if (!window.__BR_active) showBanner('CALL OF AI<small>siga as missões · cuidado com a noite</small>', 5200); }, 700);
+  // quem já fez os passos ainda precisa ouvir a missão: no headset o painel dela não existe
+  if (XR.presenting && !window.__MP_active && !window.__BR_active && !Passos.falta('quest', 'solo'))
+    setTimeout(() => { if (XR.presenting && state.started) Missions.dizer(); }, 1500);
   setPaused(false);
   /* CELULAR NUNCA TRAVA O PONTEIRO: não existe pointer lock em toque, e pedir
      dispara o `pointerlockerror`. `lockFailed = true` entra no modo degradado
@@ -5686,13 +5705,7 @@ window.__game = {
      jogador — trocar o modo que a Xbox Accessibility Guideline 107 exige que
      seja trocável. */
   entradaXR,
-  /* QA das dicas de controle no headset: lista declarada, cadência e quantas
-     vezes o aviso foi de fato emitido (uma vez por sessão de navegador). */
-  dicasVR: {
-    lista: DICAS_VR, ms: DICA_MS, atraso: DICA_ATRASO_MS,
-    emissoes: () => dicasVREmissoes, pendentes: () => dicasVRTimers.length,
-    mostrar: mostrarDicasVR, adiar: adiarDicasVR,
-  },
+  Passos,   // js/primeirospassos.js: rever(), pular(), falta(plataforma, modo)
   MenuGate, // QA: progresso honesto do boot (bootLabel/bootFases) e estado do portão do menu
   // QA: qual arma está na mão. `gun` é `let` de módulo, e sem isto não há como
   // verificar de fora que a troca de arma do headset chegou a trocar alguma coisa.
