@@ -468,9 +468,30 @@ describe('LOD de lâmina não abre wallhack (pixels, Chrome headless)',
   });
 });
 
+/* TODO comando que chega à placa, sombra inclusive. `renderer.info.render.calls`
+   não serve para o preset: o three o zera DEPOIS do passe de sombra, que é onde
+   as cascatas tiradas custavam. */
+const CONTA_COMANDOS = `(() => {
+  const P = WebGL2RenderingContext.prototype; window.__comandos = 0;
+  for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+    const o = P[n]; P[n] = function (...a) { window.__comandos++; return o.apply(this, a); };
+  }
+  /* Mundo parado de verdade: \`setTimeScale(0)\` não para o aviso do visor, que
+     vence em tempo de RELÓGIO. Um quad nos dois olhos = 4 triângulos e 2 comandos
+     no meio da medição, conforme a carga da máquina. */
+  window.__calaOVisor = async () => {
+    const H = window.__game.XRHud, fala = H.mensagem, cena = window.__MP.scene;
+    H.mensagem = () => false;
+    const a = () => cena.getObjectByName('xrHudAviso');
+    for (let i = 0; i < 400 && a() && a().visible; i++) await new Promise(f => setTimeout(f, 25));
+    if (a() && a().visible) throw new Error('o aviso do visor não saiu: a medição não seria estável');
+    return () => { H.mensagem = fala; };
+  };
+})();`;
+
 describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT }); });
+  before(async () => { h = await bootEmVR(bootGame, { port: PORT, initScripts: [CONTA_COMANDOS] }); });
   after(async () => { if (h) await h.close(); });
 
   it('entrar na sessão APAGA as cascatas distantes', async () => {
@@ -507,31 +528,45 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
       `dentro da sessão as cascatas ficaram ${JSON.stringify(r.cascatas)} — só as duas PRÓXIMAS existem`);
   });
 
-  it('o quadro fica MAIS BARATO com o preset — medido, não suposto', async () => {
+  it('o quadro fica MAIS BARATO com o preset — medido, não suposto', { timeout: 120000 }, async t => {
+    /* A versão anterior comparava duas medianas do contador do three com o mundo
+       ANDANDO: 372 contra 374–380, oscilando ±4 — passava e caía na mesma versão.
+       Aqui nada anda (mundo, visor) e a janela é o ciclo inteiro das sombras:
+       seis quadros contêm duas voltas de três (as cascatas distantes, com e sem
+       o preset). O olho tem o tamanho do Quest 3: o corte do que não chega a um
+       pixel depende dele. */
     const r = await h.play(async () => {
-      const G = window.__game, MP = window.__MP, R = MP.renderer;
-      const esperaFrames = n => new Promise(res => {
-        const alvo = R.info.render.frame + n;
-        const olha = () => (R.info.render.frame >= alvo ? res() : setTimeout(olha, 6));
-        olha();
-      });
-      const med = a => a.slice().sort((x, y) => x - y)[a.length >> 1] || 0;
-      const amostra = async () => {
-        const c = [];
-        for (let i = 0; i < 9; i++) { await esperaFrames(1); c.push(R.info.render.calls); }
-        return med(c);
+      const G = window.__game, MP = window.__MP, R = MP.renderer, s = R.xr.getSession(), tela = R.domElement;
+      const quadros = n => new Promise(ok => { const q = () => (--n > 0 ? s.requestAnimationFrame(q) : ok()); s.requestAnimationFrame(q); });
+      const falar = await window.__calaOVisor(), tam = [tela.width, tela.height], voltar = G.player.pos.clone(), sai = {};
+      tela.width = 3024; tela.height = 1584;
+      const ciclos = async () => {
+        const c = []; await quadros(4);
+        for (let i = 0; i < 3; i++) { const a = window.__comandos, f = R.info.render.frame; await quadros(6); c.push((window.__comandos - a) / (R.info.render.frame - f)); }
+        return c;
       };
-      await esperaFrames(20);
-      const comPreset = await amostra();
-      G.XR.qualidade.restaurar();                 // volta ao quadro cheio
-      await esperaFrames(20);
-      const semPreset = await amostra();
-      G.XR.qualidade.aplicar();                   // e devolve o preset
-      await esperaFrames(10);
-      return { comPreset, semPreset };
+      try {
+        for (const [nome, x, z] of [['spawn', 0, 4], ['canhao', -90, 380], ['cidade', -340, 109]]) {
+          MP.setTimeScale(1); G.player.pos.set(x, G.groundAt(x, z, 999) + 1, z); G.player.vel.set(0, 0, 0); await quadros(90);
+          MP.setTimeScale(0); await quadros(20);
+          const com = await ciclos();
+          G.XR.qualidade.restaurar(); await quadros(20);
+          const sem = await ciclos();
+          G.XR.qualidade.aplicar(); await quadros(20);
+          sai[nome] = { com, sem, altura: R.xr.getCamera().cameras[0].viewport.w };
+        }
+      } finally {
+        [tela.width, tela.height] = tam; MP.setTimeScale(1); G.player.pos.copy(voltar); G.player.vel.set(0, 0, 0); falar();
+      }
+      return sai;
     });
-    assert.ok(r.comPreset < r.semPreset,
-      `o preset não baixou o custo: ${r.comPreset} draw calls contra ${r.semPreset} sem ele`);
+    t.diagnostic(JSON.stringify(r));
+    for (const [nome, { com, sem, altura }] of Object.entries(r)) {
+      assert.equal(altura, 1584, 'o olho não ficou do tamanho do Quest');
+      assert.equal(new Set(com).size, 1, `${nome}: o mundo não estava parado (${com})`);
+      assert.equal(new Set(sem).size, 1, `${nome}: o mundo não estava parado (${sem})`);
+      assert.ok(com[0] <= sem[0] * 0.95, `${nome}: o preset não baixou o custo: ${com[0]} comandos por quadro contra ${sem[0]} sem ele`);
+    }
   });
 
   /* ================================================================
@@ -583,6 +618,7 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
     const sombraSalva = R.shadowMap.enabled;
     R.shadowMap.enabled = false;      // o CSM escalona uma cascata por frame
     MP.setTimeScale(0);               // MUNDO CONGELADO: sem isso o stream anda entre amostras
+    const falar = await window.__calaOVisor();
     await esperaFrames(60);
 
     const trisDaGrama = async () => {
@@ -696,6 +732,7 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
 
     R.shadowMap.enabled = sombraSalva;
     MP.setTimeScale(1);
+    falar();
     MP.scene.onBeforeRender = antesDaCena;
     mostrar();
 

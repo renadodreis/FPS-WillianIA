@@ -129,16 +129,104 @@ export function planoDeQualidade({ cascatas = 4, agressivo = false } = {}) {
   };
 }
 
-/* DA FRENTE PARA TRÁS. O three agrupa os opacos por material antes de olhar a
-   distância, para trocar menos de programa; no headset quem falta é GPU, e cada
-   pixel que um prédio vai tapar depois já pagou luz e sombra. O chão é uma
-   malha só, do tamanho do mapa: fica por último (`renderOrder` em game.js).
-   Medido em scripts/vr-gpu.js (`padraoDoThree`), sessão emulada, GPU AMD: rua
-   −18 %, spawn −21 %, com o controle nulo em 1 %. */
+/* DA FRENTE PARA TRÁS POR FAIXAS, e dentro da faixa POR PROGRAMA.
+
+   A versão anterior era só da frente para trás, para poupar pixel que um prédio
+   vai tapar. Medido no Quest 3 de verdade, quem falta é o PROCESSADOR, e aquela
+   ordem intercalava materiais: a cada troca de programa o three reenvia as luzes,
+   as matrizes de sombra e as cascatas.
+
+   A faixa é quatro vezes maior a cada uma: a arma e a parede da frente continuam
+   vindo antes do que tapam. Dentro dela a ordem é programa, material, com/sem cor
+   por instância (o mesmo material nas duas formas troca de programa a cada
+   objeto) e só então a distância. Trocas de programa por quadro contra a ordem só
+   por distância: canhão 162 → 102, spawn 111 → 87, cidade 97 → 87, castelo
+   62 → 56. Na placa não perdeu nada (scripts/vr-gpu.js: só por distância custa
+   −1 % a +14 % em relação a esta).
+
+   `z` é o do three: profundidade em METROS (sem dividir por w); negativo é centro
+   atrás da câmera, de quem cerca o jogador, e sai primeiro. O chão é uma malha
+   só, do tamanho do mapa: fica por último (`renderOrder` em game.js). */
+/* só por distância: a régua de scripts/vr-gpu.js e dos testes */
 export const daFrentePraTras = (a, b) =>
   a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
+const faixaDe = z => (z < 1 ? 0 : (33 - Math.clz32(z)) >> 1);   // < 1 m, 1–4, 4–16, 16–64, 64–256, 256–1024
+export function criarOrdemDeDesenho(programaDoMaterial, faixa = faixaDe) {
+  const programa = [];   // id do material → id do programa; perguntar ao three a cada comparação custaria mais que a troca
+  const de = m => {
+    const p = programa[m.id];
+    return p === undefined ? (programa[m.id] = programaDoMaterial(m) || undefined) || 0 : p;
+  };
+  return (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+    || faixa(a.z) - faixa(b.z)
+    || (a.material === b.material ? 0 : de(a.material) - de(b.material) || a.material.id - b.material.id)
+    || (a.object.instanceColor ? 1 : 0) - (b.object.instanceColor ? 1 : 0)
+    || a.z - b.z || a.id - b.id;
+}
 
-export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
+/* A CASCATA DISTANTE ESPERA. Com duas cascatas em VR, a segunda (dos ~30 m em
+   diante) era refeita em TODO quadro; no monitor, com três distantes em rodízio,
+   cada uma é refeita a cada três. Aqui vale a mesma cadência, e virar a cabeça ou
+   andar antecipa: a sombra guardada não treme (mapa e matriz são do mesmo
+   instante), mas só cobre o que a câmera via, com uma sobra. */
+const ESPERA_QUADROS = 3, GIRO_COS = Math.cos(4 * Math.PI / 180), ANDOU_M2 = 0.5 * 0.5;
+export function criarEsperaDaCascata() {
+  const u = { n: Infinity, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0 };
+  return m => {   // m = os 16 números da matriz de mundo da câmera; true = pode esperar
+    const girou = m[8] * u.fx + m[9] * u.fy + m[10] * u.fz < GIRO_COS;
+    const dx = m[12] - u.x, dy = m[13] - u.y, dz = m[14] - u.z;
+    if (++u.n < ESPERA_QUADROS && !girou && dx * dx + dy * dy + dz * dz < ANDOU_M2) return true;
+    u.n = 0; u.x = m[12]; u.y = m[13]; u.z = m[14]; u.fx = m[8]; u.fy = m[9]; u.fz = m[10];
+    return false;
+  };
+}
+
+/* O QUE NÃO PASSA DE DOIS PIXELS DE LARGURA NÃO VIRA COMANDO. Roda, farol e parafuso de carro a
+   400 m eram desenhados um a um, duas vezes por quadro. O corte mora no teste que
+   o three já faz para cada malha (`Frustum.intersectsObject`): nenhum percurso a
+   mais no grafo e nada escrito no objeto, então raio, bala e quem lê `visible`
+   não percebem. Vale também para a sombra do mesmo objeto.
+
+   Medido no tamanho de olho do Quest 3 (1512 × 1584): canhão 575 → 503 comandos
+   por quadro, cidade 314 → 290, spawn 387 → 373, e nenhum pixel diferente.
+
+   GENTE NUNCA ENTRA NO CORTE: quem tem esqueleto na família (jogador, inimigo,
+   bicho e a arma na mão deles) é desenhado inteiro a qualquer distância. */
+const RAIO_MINIMO_PX = 1;
+export function criarCorteDoMiudo({ Frustum, Sphere }, renderer, raioPx = RAIO_MINIMO_PX) {
+  const proto = Frustum.prototype, original = proto.intersectsObject, esfera = new Sphere();
+  const gente = new WeakMap();   // raiz na cena → { sim, ate }; o modelo chega depois da raiz, então o "não" vence
+  let quadro = -1, x = 0, y = 0, z = 0, k2 = 0;
+  const raizDe = o => { while (o.parent && o.parent.parent) o = o.parent; return o; };
+  function ehGente(o) {
+    const raiz = raizDe(o), g = gente.get(raiz);
+    if (g && (g.sim || quadro < g.ate)) return g.sim;
+    let sim = false; raiz.traverse(f => { if (f.isSkinnedMesh || f.isBone) sim = true; });
+    gente.set(raiz, { sim, ate: quadro + 120 });
+    return sim;
+  }
+  function olhar() {
+    quadro = renderer.info.render.frame;
+    const olho = renderer.xr.getCamera().cameras[0];
+    if (!olho || !olho.viewport) { k2 = 0; return; }
+    const m = olho.matrixWorld.elements, k = olho.projectionMatrix.elements[5] * olho.viewport.w / 2 / raioPx;
+    x = m[12]; y = m[13]; z = m[14]; k2 = k * k;
+  }
+  proto.intersectsObject = function (objeto) {
+    if (objeto.count === 0 && objeto.isInstancedMesh) return false;   // nenhuma instância: preparava o material para desenhar nada
+    if (!original.call(this, objeto)) return false;
+    if (quadro !== renderer.info.render.frame) olhar();
+    if (!k2) return true;
+    esfera.copy(objeto.boundingSphere || objeto.geometry.boundingSphere).applyMatrix4(objeto.matrixWorld);
+    const c = esfera.center, dx = c.x - x, dy = c.y - y, dz = c.z - z;
+    return esfera.radius < 0 || esfera.radius * esfera.radius * k2 >= dx * dx + dy * dy + dz * dz || ehGente(objeto);
+  };
+  return () => { proto.intersectsObject = original; };
+}
+
+export function createXrQuality({ renderer, getCsm = () => null, CFG = null, scene = null, THREE = null }) {
+  let devolverMiudo = null;
+  const cascataEspera = criarEsperaDaCascata();
   let salvo = null;
   let nitidez = null;   // escala escolhida pelo jogador; null = a do preset
   /* PREGUIÇOSO de propósito: o CSM do jogo nasce depois desta fábrica, e
@@ -172,6 +260,21 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
     for (const l of foraDaSessao) { l.visible = true; csm.lights.push(l); }
     foraDaSessao = [];
     recontarCascatas(csm);
+  }
+
+  /* VIDRO DOS DOIS LADOS, UM PASSE. Transparente com as duas faces, o three
+     desenha duas vezes (costas e frente) e marca o material como NOVO a cada uma:
+     a chave do programa é remontada quatro vezes por quadro em VR, por objeto. Só
+     o vidro do carro cai nisso. */
+  let vidros = [];
+  function vidroNumPasseSo(liga) {
+    if (!liga) { for (const m of vidros) m.forceSinglePass = false; vidros = []; return; }
+    if (!scene) return;
+    scene.traverse(o => {
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m && m.transparent && m.side === 2 && m.forceSinglePass === false) { m.forceSinglePass = true; vidros.push(m); }
+      }
+    });
   }
 
   /* A ESCALA DO FRAMEBUFFER vale para a sessão que VAI abrir: o three a lê
@@ -218,7 +321,12 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
       CFG.GRASS_LOD_RING_FAR = p.anelGramaMinima;
     }
     if (renderer.xr.setFoveation) renderer.xr.setFoveation(p.foveacao);
-    if (renderer.setOpaqueSort) renderer.setOpaqueSort(daFrentePraTras);
+    if (renderer.setOpaqueSort) {
+      const doThree = m => { const p = renderer.properties && renderer.properties.get(m).currentProgram; return p ? p.id : 0; };
+      renderer.setOpaqueSort(criarOrdemDeDesenho(doThree));
+    }
+    vidroNumPasseSo(true);
+    if (THREE) devolverMiudo = criarCorteDoMiudo(THREE, renderer);
     return { ...p, aplicado: true };
   }
 
@@ -245,6 +353,8 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
     }
     if (renderer.xr.setFoveation && salvo.foveacao !== null) renderer.xr.setFoveation(salvo.foveacao);
     if (renderer.setOpaqueSort) renderer.setOpaqueSort(null);   // a do three
+    vidroNumPasseSo(false);
+    if (devolverMiudo) { devolverMiudo(); devolverMiudo = null; }
     salvo = null;
     return true;
   }
@@ -254,5 +364,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
     /* só vale na PRÓXIMA entrada, e o painel diz isso ao jogador */
     preferirNitidez(v) { nitidez = Number.isFinite(v) && v >= 0.7 && v <= 1.3 ? v : null; },
     get dentro() { return !!salvo; },
+    /* game.js pergunta antes de refazer a cascata distante; fora da sessão, nunca espera */
+    cascataPodeEsperar: camera => !!salvo && cascataEspera(camera.matrixWorld.elements),
   };
 }

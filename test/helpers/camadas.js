@@ -9,7 +9,8 @@
 
    O contexto diz `antialias: false` porque a extensão do PC (a do Khronos)
    não tem a versão multiamostrada; os dois caminhos ficam sem serrilhado
-   tratado, e comparar pixel vira justo.
+   tratado, e comparar pixel vira justo. O olho tem o tamanho da janela; quem mede
+   pixel do aparelho põe antes `window.__tamanhoDoOlho = [largura, altura]`.
 
    `__camadas.envios` conta o que NÃO pode acontecer entre o primeiro e o último
    desenho dos olhos: no Quest isso encerra o passe e perde a profundidade.
@@ -41,7 +42,7 @@ const CAMADAS = `(() => {
     constructor(gl, init) {
       super();
       this.gl = gl; C.camada = this; this.array = init.textureType === 'texture-array'; C.tipo = init.textureType || 'texture';
-      const w = this.w = innerWidth >> 1, h = this.h = innerHeight, G = gl;
+      const [w, h] = globalThis.__tamanhoDoOlho || [innerWidth >> 1, innerHeight], G = gl; this.w = w; this.h = h;
       const faz = fmt => {
         const t = G.createTexture(), alvo = this.array ? G.TEXTURE_2D_ARRAY : G.TEXTURE_2D;
         G.bindTexture(alvo, t);
