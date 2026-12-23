@@ -23,7 +23,8 @@ export function textoVR(html) {
     .replace(/<small[^>]*>/gi, ' · ').replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   for (const [de, para] of TROCAS) t = t.replace(de, para);
-  return t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]|\u{FE0F}/gu, '').replace(/\s+/g, ' ')
+  // o ⚠ fica: desenha em qualquer fonte e já é a marca de perigo do jogo
+  return t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{269F}\u{26A1}-\u{27BF}]|\u{FE0F}/gu, '').replace(/\s+/g, ' ')
     .replace(/^[\s·—-]+|[\s·—-]+$/g, '').trim();
 }
 

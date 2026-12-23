@@ -16,7 +16,7 @@ it('troca tecla por botão e tira a marcação', () => {
     ['+ carne (F para comer)', '+ carne'],
     ['🏆 <b>VITÓRIA</b><small>último de pé</small>', 'VITÓRIA · último de pé'],
     ['BAZUCA DESBLOQUEADA<small>tecla 4 para equipar</small>', 'BAZUCA DESBLOQUEADA · B: trocar de arma'],
-    ['⚠ MÍSSEIS SE APROXIMANDO DA CIDADE', 'MÍSSEIS SE APROXIMANDO DA CIDADE'],
+    ['⚠ MÍSSEIS SE APROXIMANDO DA CIDADE', '⚠ MÍSSEIS SE APROXIMANDO DA CIDADE'],
     ['Elimine 6 inimigos', 'Elimine 6 inimigos'],
   ]) assert.equal(textoVR(de), para);
 });
