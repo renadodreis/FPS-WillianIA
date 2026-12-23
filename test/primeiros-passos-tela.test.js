@@ -164,8 +164,9 @@ describe('primeiros passos na partida online', { skip: pular }, () => {
   async function pousar(dx) {
     await h.page.keyboard.press('Space', { delay: 60 });
     await h.page.waitForFunction('window.__BR_debug.S.phase === "FALL"', { timeout: 5000 });
-    /* na nave o aviso da partida já cala a dica; na QUEDA ele some em 3 s, e
-       daí em diante só a fase segura (sem isto, tirar a fase passava verde) */
+    /* na nave o aviso da partida também cala a dica; na QUEDA ele some em 3 s, e
+       daí em diante seguram a fase e o __BR_freeze. São duas travas: o caso só
+       fica vermelho sem AS DUAS (tirar uma não muda a tela) */
     await h.page.waitForFunction('document.getElementById("brHint").style.display !== "block"', { timeout: 8000 });
     for (let i = 0; i < 20; i++) { assert.equal(await cartao(h), null, 'a dica falou na queda'); await dorme(100); }
     assert.equal(await h.play(() => window.__BR_debug.S.phase), 'FALL', 'pousou antes da medida: a queda não foi medida');
