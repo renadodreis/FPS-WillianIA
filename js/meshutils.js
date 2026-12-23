@@ -122,32 +122,34 @@ export function materialDeCorpo(csmMat = null, params = {}) {
     return mat;
   });
 }
-const _corpoDoCsm = new WeakMap();
-/* o material compartilhado por todo boneco sob a sombra do sol (csmMat) */
+const _corpoDoCsm = new WeakMap(), _soltar = new WeakMap();
+/* o material compartilhado por todo boneco sob a sombra do sol (csmMat).
+   O material de cada peça vira só a receita da cor: sai da lista do CSM, senão
+   fica registrado para sempre sem ninguém desenhar com ele. */
 export function corpoComSombra(csmMat) {
-  if (!_corpoDoCsm.has(csmMat)) _corpoDoCsm.set(csmMat, materialDeCorpo(csmMat));
+  if (!_corpoDoCsm.has(csmMat)) {
+    const mat = materialDeCorpo(csmMat);
+    _corpoDoCsm.set(csmMat, mat);
+    if (csmMat && csmMat.unregister) _soltar.set(mat, csmMat.unregister);
+  }
   return _corpoDoCsm.get(csmMat);
 }
 const uniavel = m => m.isMeshStandardMaterial && !m.isMeshPhysicalMaterial && !m.transparent
   && !m.map && !m.normalMap && !m.roughnessMap && !m.metalnessMap && !m.emissiveMap && !m.aoMap
   && !m.vertexColors && !m.flatShading && m.side === THREE.FrontSide && m.visible;
 
-/* pinta `n` vértices a partir de `ini` com os números do material */
-export function pintarPeca(geo, ini, n, m) {
-  const c = geo.attributes.color, s = geo.attributes.aSup, b = geo.attributes.aBrilho, k = m.emissiveIntensity;
-  for (let i = ini; i < ini + n; i++) {
+/* grava em cada vértice da peça os números do material dela */
+function darTinta(g, m) {
+  const n = g.attributes.position.count, k = m.emissiveIntensity;
+  const c = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+  const s = new THREE.BufferAttribute(new Float32Array(n * 2), 2);
+  const b = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+  for (let i = 0; i < n; i++) {
     c.setXYZ(i, m.color.r, m.color.g, m.color.b);
     s.setXY(i, m.roughness, m.metalness);
     b.setXYZ(i, m.emissive.r * k, m.emissive.g * k, m.emissive.b * k);
   }
-  c.needsUpdate = s.needsUpdate = b.needsUpdate = true;
-}
-function darTinta(g, m) {
-  const n = g.attributes.position.count;
-  g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  g.setAttribute('aSup', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-  g.setAttribute('aBrilho', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-  pintarPeca(g, 0, n, m);
+  g.setAttribute('color', c); g.setAttribute('aSup', s); g.setAttribute('aBrilho', b);
 }
 /* a sombra continua sendo só das peças que já a tinham: elas vêm primeiro no
    índice, e o passe de sombra desenha até ali */
@@ -221,7 +223,7 @@ export function fuseBody(root, {
       const entry = buckets.get(key) || { material: junta ? unir : o.material, flags, geos: [], pecas: junta ? [] : null };
       const geo = pieceGeometry(
         { mesh: o, matrix: new THREE.Matrix4().multiplyMatrices(_toRoot, o.matrixWorld) }, bi);
-      if (junta) { darTinta(geo, o.material); entry.pecas.push({ material: o.material, sombra: flags.castShadow, geo }); }
+      if (junta) { darTinta(geo, o.material); _soltar.get(unir)?.(o.material); entry.pecas.push({ sombra: flags.castShadow, geo }); }
       entry.geos.push(geo);
       buckets.set(key, entry);
     });
@@ -236,12 +238,7 @@ export function fuseBody(root, {
         if (g.pecas) {
           g.pecas.sort((a, b) => b.sombra - a.sombra);   // estável: quem faz sombra vem antes
           g.geos = g.pecas.map(p => p.geo);
-          let v = 0;
-          for (const p of g.pecas) {
-            p.ini = v; p.n = p.geo.attributes.position.count; v += p.n;
-            if (p.sombra) sombraN += p.geo.index.count;
-            delete p.geo;
-          }
+          for (const p of g.pecas) if (p.sombra) sombraN += p.geo.index.count;
           g.flags = { ...g.flags, castShadow: sombraN > 0 };
         }
         const merged = mergeGeometries(g.geos);
@@ -252,8 +249,6 @@ export function fuseBody(root, {
         }
         merged.computeBoundingBox();
         bounds.union(merged.boundingBox);
-        // quem é cada faixa de vértices: retinta (br-game.js) e régua dos testes
-        if (g.pecas) merged.userData.pecas = g.pecas;
         receita.partes.push({ geometry: merged, material: g.material, flags: g.flags, sombraN });
       }
       /* Esfera do corpo em repouso. O centro é o da caixa, mas o raio é a
