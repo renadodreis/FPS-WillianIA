@@ -33,9 +33,66 @@ function runNode(args, tee) {
   });
 }
 
+/* `--grupos=N`: N arquivos ao mesmo tempo, cada um no seu `node --test`.
+   A suíte era sequencial por causa das PORTAS FIXAS por arquivo; aqui dois
+   arquivos que citam a mesma porta nunca rodam juntos, que é a mesma garantia.
+   A triagem abaixo continua um arquivo por vez, depois que todos terminaram:
+   flake se julga com a máquina livre. `--so=regex` filtra pelo nome. */
+const opcao = nome => (process.argv.find(a => a.startsWith(`--${nome}=`)) || '').split('=')[1];
+const grupos = Math.max(1, Math.floor(+opcao('grupos')) || 1);
+const extras = process.argv.slice(2).filter(a => !/^--(grupos|so)=/.test(a));
+const so = opcao('so');
+if (so) files.splice(0, files.length, ...files.filter(f => new RegExp(so).test(path.basename(f))));
+if (!files.length) { console.error('nenhum arquivo casa com --so=' + so); process.exit(1); }
+
+function portasDe(arquivo) {
+  const src = fs.readFileSync(arquivo, 'utf8');
+  const p = new Set([...src.matchAll(/port\w*\s*[:=]\s*(?:process\.env\.\w+\s*\|\|\s*)?(\d{4,5})\b/gi)].map(m => +m[1]));
+  const soma = Math.max(0, ...[...src.matchAll(/PORT\w*\s*\+\s*(\d)\b/g)].map(m => +m[1]));
+  for (const base of [...p]) for (let i = 1; i <= soma; i++) p.add(base + i);
+  return p;
+}
+
+async function emGrupos(base) {
+  // os demorados primeiro: um arquivo longo pego por último segura o fim da fila sozinho
+  const arqDuracoes = path.join(__dirname, '..', 'output', 'test-duracoes.json');
+  let duracoes = {};
+  try { duracoes = JSON.parse(fs.readFileSync(arqDuracoes, 'utf8')); } catch { /* 1ª rodada: ordem alfabética */ }
+  const dur = f => duracoes[path.basename(f)] ?? Infinity;
+  const fila = files.map(f => ({ f, portas: portasDe(f) })).sort((a, b) => (dur(b.f) > dur(a.f) ? 1 : dur(b.f) < dur(a.f) ? -1 : 0));
+  const ocupadas = new Set(), placar = { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0 };
+  const t0 = Date.now();
+  let saida = '', code = 0, feitos = 0, acordar = [];
+  const trabalhador = async () => {
+    while (fila.length) {
+      const i = fila.findIndex(x => ![...x.portas].some(p => ocupadas.has(p)));
+      if (i < 0) { await new Promise(r => acordar.push(r)); continue; }
+      const { f, portas } = fila.splice(i, 1)[0];
+      portas.forEach(p => ocupadas.add(p));
+      const inicio = Date.now();
+      const r = await runNode([...base, f, ...extras], false);
+      duracoes[path.basename(f)] = Date.now() - inicio;
+      portas.forEach(p => ocupadas.delete(p));
+      acordar.splice(0).forEach(fn => fn());
+      for (const k in placar) placar[k] += +((new RegExp(`^# ${k} (\\d+)`, 'm').exec(r.out) || [])[1] || 0);
+      feitos++;
+      if (r.code) { code = 1; process.stdout.write(r.out); saida += r.out + `\nlocation: '${f}:1:1'\n`; }
+      console.log(`[${feitos}/${files.length}] ${r.code ? 'FALHOU' : 'ok'} ${path.basename(f)}`);
+    }
+  };
+  await Promise.all(Array.from({ length: grupos }, trabalhador));
+  try {
+    fs.mkdirSync(path.dirname(arqDuracoes), { recursive: true });
+    fs.writeFileSync(arqDuracoes, JSON.stringify(duracoes, null, 1));
+  } catch { /* só a ordem da próxima rodada depende disto */ }
+  console.log(`\nPLACAR (${grupos} por vez, ${Math.round((Date.now() - t0) / 1000)} s): ` +
+    Object.entries(placar).map(([k, v]) => `${k} ${v}`).join(' · '));
+  return { code, out: saida };
+}
+
 (async () => {
   const base = ['--test', '--test-concurrency=1'];
-  const main = await runNode([...base, ...files, ...process.argv.slice(2)], true);
+  const main = grupos > 1 ? await emGrupos(base) : await runNode([...base, ...files, ...extras], true);
   if (main.code === 0) process.exit(0);
 
   // atribuição de falha por arquivo: linhas "location: '/abs/x.test.js:l:c'"

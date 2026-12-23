@@ -10,6 +10,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSM } from 'three/addons/csm/CSM.js';
+import { pularLuzSemAlcance } from './js/luzpontual.js';
 import { CFG, SETTINGS, persistSettings, applyMobileCfg, MOBILE_RES_FLOOR,
   MOBILE_PHYSICS_MAX_STEPS, MOBILE_GRASS_REBUILD_BUDGET } from './js/config.js';
 import { isMobileEnv } from './js/mobile.js';
@@ -484,6 +485,11 @@ renderer.xr.setFoveation(0.2);
 /* ---- céu + sol ---- */
 const sky = new Sky();
 sky.scale.setScalar(45000);
+/* POR ÚLTIMO entre os opacos. O three ordena opaco pela distância da ORIGEM do
+   objeto, e a do céu é (0,0,0): perto do spawn ele era o primeiro e pagava as
+   nuvens (ruído de 5 oitavas por pixel) na tela inteira, que o terreno cobria
+   em seguida. Com z = w ele só pinta onde nada escreveu profundidade. */
+sky.renderOrder = 1;
 scene.add(sky);
 const SUN_ELEV = 27, SUN_AZIM = 155; // fim de tarde dourado
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZIM));
@@ -534,6 +540,7 @@ const csm = new CSM({
   lightIntensity: 1.8,
 });
 csm.fade = true;
+pularLuzSemAlcance(THREE.ShaderChunk);   // depois do CSM: é ele que troca o trecho de luz do three
 for (const l of csm.lights) {
   l.color.setHex(0xffe7c0);
   l.shadow.bias = -0.00022;
@@ -575,6 +582,8 @@ function scheduleCsmShadows() {
     return;
   }
   if (csm.lights.length <= 1) return;
+  // a sessão de VR encurta a lista (js/xr/xrquality.js) com o cursor no meio dela
+  if (csmFarCursor >= csm.lights.length) csmFarCursor = 1;
   csm.lights[csmFarCursor].shadow.needsUpdate = true;
   csmLastUpdateMask = 1 << csmFarCursor;
   csmFarCursor = csmFarCursor + 1 < csm.lights.length ? csmFarCursor + 1 : 1;

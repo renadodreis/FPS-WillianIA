@@ -500,10 +500,11 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
     });
     assert.equal(r.presenting, true, 'a sessão nem estava de pé — o caso não mediu o preset');
     assert.equal(r.dentro, true, 'o preset não foi aplicado ao entrar na sessão');
-    assert.ok(r.cascatas.length >= 3, `só ${r.cascatas.length} cascatas: o CSM não é o do jogo`);
-    assert.deepEqual(r.cascatas, r.cascatas.map((_, i) => i < 2),
-      `dentro da sessão as cascatas ficaram ${JSON.stringify(r.cascatas)} — ` +
-      'as duas PRÓXIMAS acesas e as distantes apagadas é o corte inteiro do preset de sombra');
+    /* Este caso cobrava `[true, true, false, false]`, e era o DEFEITO: luz sem
+       sombra o shader do CSM soma como um sol a mais (o sol entrava 2,25× no
+       headset, test/xr-luz-do-quadro.test.js). As distantes saem da lista. */
+    assert.deepEqual(r.cascatas, [true, true],
+      `dentro da sessão as cascatas ficaram ${JSON.stringify(r.cascatas)} — só as duas PRÓXIMAS existem`);
   });
 
   it('o quadro fica MAIS BARATO com o preset — medido, não suposto', async () => {
@@ -891,7 +892,7 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
     assert.equal(r.fora.presenting, false, 'a sessão não terminou — o teste não mediu a saída');
     assert.equal(r.fora.dentro, false,
       'saiu da sessão e o preset continua marcado como aplicado');
-    assert.deepEqual(r.fora.cascatas, r.dentro.cascatas.map(() => true),
+    assert.deepEqual(r.fora.cascatas, [true, true, true, true],
       `as cascatas de sombra ficaram ${JSON.stringify(r.fora.cascatas)} no monitor depois de sair do VR`);
     assert.equal(r.fora.cfgFar, 160,
       `CFG.CSM_MAX_FAR ficou em ${r.fora.cfgFar} fora da sessão — o desktop herdou o corte do headset`);

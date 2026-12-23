@@ -136,6 +136,35 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
      receber o objeto pronto cairia na zona morta do `const`. */
   const oCsm = () => (typeof getCsm === 'function' ? getCsm() : null);
 
+  /* CASCATA A MENOS É SOL A MENOS, não sol sem sombra. Apagar só o
+     `castShadow` das distantes fazia o shader do CSM tratá-las como luz
+     direcional comum: iluminavam o mundo inteiro, sem sombra, e o sol do
+     headset valia 2,25× (test/xr-luz-do-quadro.test.js). A lista encurta de
+     verdade, e `CSM_CASCADES` junto: é ele que diz ao shader qual cascata é a
+     ÚLTIMA, a que ilumina dali até o fim do mundo. */
+  let foraDaSessao = [];
+  function recontarCascatas(csm) {
+    if (typeof csm.updateFrustums !== 'function') return;   // dublê de teste
+    csm.cascades = csm.lights.length;
+    for (const m of csm.shaders.keys()) {
+      m.defines.CSM_CASCADES = csm.cascades;
+      m.needsUpdate = true;
+    }
+    csm.updateFrustums();
+  }
+  function tirarCascatas(csm, luzes, n) {
+    if (!csm || luzes.length <= n) return;
+    foraDaSessao = luzes.splice(Math.max(1, n));
+    for (const l of foraDaSessao) l.visible = false;
+    recontarCascatas(csm);
+  }
+  function devolverCascatas(csm) {
+    if (!csm || !foraDaSessao.length) return;
+    for (const l of foraDaSessao) { l.visible = true; csm.lights.push(l); }
+    foraDaSessao = [];
+    recontarCascatas(csm);
+  }
+
   function aplicar(opts = {}) {
     if (salvo) return salvo;                      // já dentro: não empilha
     const csm = oCsm();
@@ -163,8 +192,8 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
       grassLodFarCfg: CFG ? CFG.GRASS_LOD_RING_FAR : undefined,
     };
     const p = planoDeQualidade({ cascatas: luzes.length, ...opts });
-    for (let i = 0; i < luzes.length; i++) luzes[i].castShadow = i < p.cascatasLigadas;
-    if (csm) csm.maxFar = p.maxFar;
+    if (csm) csm.maxFar = p.maxFar;               // antes: os frustums saem dele
+    tirarCascatas(csm, luzes, p.cascatasLigadas);
     if (CFG) CFG.CSM_MAX_FAR = p.maxFar;          // quem recalcula lê daqui
     /* GRAMA: sem fiação nova. `js/grass.js` relê `CFG.GRASS_LOD_RING` a cada
        `atualizarLods()`, que roda dentro do `Grass.update()` que o game.js já
@@ -188,11 +217,12 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null }) {
   function restaurar() {
     if (!salvo) return false;
     const csm = oCsm();
+    if (csm && salvo.maxFar !== null) csm.maxFar = salvo.maxFar;
+    devolverCascatas(csm);
     const luzes = (csm && csm.lights) || [];
     for (let i = 0; i < luzes.length; i++) {
       if (salvo.castShadow[i] !== undefined) luzes[i].castShadow = salvo.castShadow[i];
     }
-    if (csm && salvo.maxFar !== null) csm.maxFar = salvo.maxFar;
     if (CFG && salvo.csmMaxFarCfg !== null) CFG.CSM_MAX_FAR = salvo.csmMaxFarCfg;
     /* O vazamento da grama é o mais silencioso dos três: o monitor ficaria com
        a lâmina de 2 segmentos a partir do primeiro anel PARA SEMPRE, e nada no
