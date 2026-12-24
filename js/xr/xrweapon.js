@@ -373,6 +373,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let temApoio = false, apoiavaAntes = false;
   let medida = { recuo: 0, desvio: 1 };
   let naCara = false;
+  const _desenhadaP = new THREE.Vector3(), _desenhadaQ = new THREE.Quaternion();   // a arma como foi para a tela
+  let temDesenhada = false;
   let vivo = false;
 
   /* ---- empunhadura ---- */
@@ -425,7 +427,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* Um relógio de jogo só é confiável enquanto o jogo o passa; guardamos o
      último para que `recarga()` responda coerente entre frames. */
   let tAgora = 0;
-  let gunAtual = null;
+  let gunAtual = null, peloBotao = false;
   /* O segmento `gripR → muzzle` no mundo, do frame anterior: é a LINHA em que
      a mão de apoio pega (ver o bloco do apoio em `aplicar`). */
   const _gripMundo = new THREE.Vector3(), _muzzleMundo = new THREE.Vector3();
@@ -433,7 +435,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* O quanto a mira por botão deslocou a arma no último quadro: a mão que
      procura o guarda-mão procura o DESENHADO. */
   const _puxao = new THREE.Vector3();
-  const _olhos = [new THREE.Vector3(), new THREE.Vector3()];
+  const _olhos = [new THREE.Vector3(), new THREE.Vector3()], _massa = new THREE.Vector3();
   const _tA = new THREE.Vector3(), _tB = new THREE.Vector3(), _tD = new THREE.Vector3();
 
   /* OS OLHOS DE VERDADE, no mundo, em [esquerdo, direito]. Ninguém vê do centro
@@ -930,13 +932,14 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     const mao = punho || raio;
     if (!gun || !gun.group || !weaponRoot || !weaponRoot.parent || !mao || !raio) return null;
 
+    if (!vivo && WeaponRig.colimar) WeaponRig.colimar(true);
     vivo = true;
     tAgora = t;
     if (gunAtual && gunAtual !== gun) {
       if (tato) tato.emitir('troca', { mao: 'right' });
       devolverPente(gunAtual);
     }
-    gunAtual = gun;
+    gunAtual = gun; peloBotao = !!mirarBotao;
     const geo = geometriaDe(gun);
     ajustarMiraNo(gun, geo);
 
@@ -1225,6 +1228,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        o poço do carregador, a mão do modelo — e ler antes de atualizar mediria
        a pose do frame passado. */
     weaponRoot.updateWorldMatrix(false, true);
+    weaponRoot.getWorldPosition(_desenhadaP); weaponRoot.getWorldQuaternion(_desenhadaQ); temDesenhada = true;
 
     /* ---- o poço do carregador, no mundo ----
        Âncora INDEPENDENTE deste módulo: é o nó `mag` do modelo desenhado. Onde
@@ -1327,6 +1331,21 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     };
   }
 
+  /* O TIRO SAI DA ARMA QUE O JOGADOR VIU. O gatilho é lido ANTES do `aplicar`:
+     nessa hora o punho já é o deste quadro e a pose da arma na mão ainda é a do
+     quadro passado, e as duas juntas davam uma arma que nunca foi desenhada, com
+     o tremor cru da mão que a firmeza tinha acabado de tirar. Medido a 72 quadros:
+     0,29° em média entre a cruz e a bala, 25 cm a 50 m. */
+  function segurar(weaponRoot) {
+    if (!vivo || !temDesenhada || !weaponRoot || !weaponRoot.parent) return;
+    const pai = weaponRoot.parent;
+    weaponRoot.updateWorldMatrix(true, false);
+    if (_v1.setFromMatrixPosition(weaponRoot.matrixWorld).distanceTo(_desenhadaP) > 1) return;   // teleporte
+    weaponRoot.position.copy(pai.worldToLocal(_v1.copy(_desenhadaP)));
+    weaponRoot.quaternion.copy(pai.getWorldQuaternion(_qCant).invert().multiply(_desenhadaQ));
+    weaponRoot.updateWorldMatrix(false, true);
+  }
+
   /* Sessão acabou (headset tirado, botão do sistema, bateria): o desktop tem
      que voltar intacto, incluindo o objeto da mira saindo do caminho. */
   function exit() {
@@ -1338,7 +1357,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        sessão não pode nascer com a arma coldreada porque a anterior terminou
        com o botão no meio do caminho. */
     if (penteFantasma && penteFantasma.parent) penteFantasma.parent.remove(penteFantasma);
-    armaDoNo = null;
+    armaDoNo = null; temDesenhada = false;
+    if (WeaponRig.colimar) WeaponRig.colimar(false);
     vivo = false; gunAtual = null; Firmeza.reset(); Coice.reset();
     adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = false; _residuo.identity(); naCara = false;
     coldreK = 0; empunhadaAntes = true; temSegmento = false;
@@ -1356,7 +1376,15 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   }
 
   return {
-    aplicar, exit, prefs, saidaDoTiro,
+    aplicar, segurar, exit, prefs, saidaDoTiro,
+    /* mirando pelo BOTÃO: a massa de mira e os dois olhos, no mundo, para saber
+       por qual deles o jogador mira (js/xr/xrima.js). null = não está mirando assim */
+    vistas: () => {
+      const s = vivo && temDesenhada && peloBotao && adsT > 0.9 && gunAtual && WeaponRig.activeSight && coordsDaMira(gunAtual, WeaponRig.activeSight(gunAtual));
+      if (!s) return null;
+      const e = prefs.olho === 'esquerdo' ? 0 : 1;
+      return { massa: _massa.fromArray(s.front).applyMatrix4(gunAtual.group.matrixWorld), usado: _olhos[e], outro: _olhos[1 - e] };
+    },
     /* o game.js avisa que o tiro saiu: é daqui que o coice nasce */
     disparou: gun => Coice.tiro(arsenal.indexOf(gun)),
     firmeza: () => ({ ...Firmeza.estado(), coice: Coice.k }),
