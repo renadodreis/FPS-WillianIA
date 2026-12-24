@@ -3780,6 +3780,8 @@ const Night = createNight({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastSho
 
 const Skeletons = createSkeletons({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
 
+for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo) Corpo.esferas(a);   // o molde de acerto na carga, não no 1º tiro
+
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
