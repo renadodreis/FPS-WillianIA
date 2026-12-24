@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
+import { criarPisos } from './pisos.js';
+import { criarDinamica } from './fisicacarro.js';
+import { cityCategory } from './citylayout.js';
 
 /* O ANALÓGICO COMO VOLANTE E PEDAL (headset). Virado em tecla ele só sabia
    esterço cheio ou nenhum: encostar o polegar jogava o carro na curva inteira, e
@@ -18,8 +21,9 @@ export function volanteAnalogico(px, py) {
 }
 
 export function createCar(deps) {
-  const { getMove = () => null, damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null } = deps;
-  const DRIVE_SIGN = 1; // sinal do engineForce p/ andar pra frente (validado em teste)
+  const { getMove = () => null, damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
+    surfaceAt = null, molhado = () => 0 } = deps;
+  const Pisos = criarPisos({ surfaceAt, cidade: cityCategory });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
      barranco em rampas laterais — raio nascia DENTRO do terreno, o contato
@@ -328,6 +332,47 @@ export function createCar(deps) {
   }
   /* ---- frota ---- */
   const vehicles = [];
+  /* ONDE O CARRO ESTÁ NESTE QUADRO. A física anda em passos de 1/60 s e a tela do
+     Quest em 1/72: um quadro em seis não tinha passo nenhum, e a 100 km/h o mundo
+     inteiro parava e saltava 46 cm, doze vezes por segundo, na cara de quem está
+     sentado ali. O que sobrou no acumulador vira pose: posição e giro seguem na
+     velocidade que têm. Com passo exato (sobra zero) é a pose da física. */
+  const _wv3 = new THREE.Vector3(), _wq3 = new THREE.Quaternion();
+  function poseDoQuadro(v) {
+    const b = v.chassisBody, sobra = Math.min(world.accumulator || 0, 1 / 60);
+    v.group.position.copy(b.position);
+    v.group.quaternion.copy(b.quaternion);
+    if (sobra < 1e-5 || !(state.driving && v === cur)) return;
+    v.group.position.addScaledVector(b.velocity, sobra);
+    const w = b.angularVelocity, a = Math.hypot(w.x, w.y, w.z);
+    if (a > 1e-4) v.group.quaternion.premultiply(_wq3.setFromAxisAngle(_wv3.set(w.x / a, w.y / a, w.z / a), a * sobra));
+  }
+
+  /* O VOLANTE. O esterço cheio é menor em velocidade (parado, tudo; no talo,
+     ~40 %). E a direção tem CASTER: com a traseira escapando, a roda da frente
+     quer apontar para onde o carro VAI, e devolve sozinha parte do contra-esterço;
+     é o que deixa segurar a derrapagem com um polegar. */
+  const CASTER = 0.7, DERIVA_LIVRE = 0.09;
+  function esterco(v, pedido, dt, direto) {
+    const T = v.din.tele, kmh = Math.abs(T.vf) * 3.6, max = v.cfg.steer / (1 + kmh / 75);
+    let alvo = pedido * max;
+    if (!direto && T.vf > 4 && Math.abs(T.deriva) > DERIVA_LIVRE)
+      alvo -= CASTER * (T.deriva - Math.sign(T.deriva) * DERIVA_LIVRE);
+    alvo = Math.max(-v.cfg.steer, Math.min(v.cfg.steer, alvo));
+    v.steerCur = damp(v.steerCur, alvo, direto ? 30 : v.cfg.volante || 7, dt);
+    v.vehicle.setSteeringValue(v.steerCur, 0);
+    v.vehicle.setSteeringValue(v.steerCur, 1);
+  }
+
+  /* os pedais: para trás freia enquanto anda para a frente, e só então dá ré */
+  function pedais(v, y, mao) {
+    const c = v.din.cmd, vf = v.din.tele.vf;
+    c.re = y < 0 ? vf < 1.2 : y > 0 ? false : c.re && vf < 0.5;
+    c.gas = y > 0 ? (vf < -1.2 ? 0 : y) : c.re ? -y : 0;
+    c.freio = y < 0 && !c.re ? -y : y > 0 && vf < -1.2 ? y : 0;
+    c.mao = mao;
+  }
+
   function resumeSuspension(v) {
     if (v._suspensionActive) return;
     world.addEventListener('preStep', v.vehicle.preStepCallback);
@@ -357,6 +402,7 @@ export function createCar(deps) {
       steerCur: 0, lastThrottle: 0, modelStatus: 'loading', modelUrl: cfg.modelUrl, modelMetrics: null,
       _parkedT: 0, _suspensionActive: true,
     };
+    v.din = criarDinamica(v, { pisoEm: Pisos.pisoEm, molhado });
     chassisBody.addEventListener('wakeup', () => resumeSuspension(v));
     vehicles.push(v);
     return v;
@@ -408,6 +454,7 @@ export function createCar(deps) {
       if (v.destruido) continue; // explodiu: fora do mundo (js/veiculos.js)
       const hasDriver = state.driving && v === cur;
       const driven = hasDriver && !state.paused;
+      v.din.dirigido = driven;
       const remoteActive = !!(v.remoteHint && v.remoteHint.ttl > 0);
       if (hasDriver || remoteActive) {
         if (!v._suspensionActive ||
@@ -423,30 +470,11 @@ export function createCar(deps) {
         const steerIn = analogico ? analogico.esterco : (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0); // +steer vira à esquerda
         v.chassisBody.quaternion.vmult(_cv1.set(1, 0, 0), _cv1);
         const fwdSpeed = v.chassisBody.velocity.dot(_cv1);
-        const kmh = Math.abs(fwdSpeed) * 3.6;
-        // direção sensível à velocidade: esterço cheio parado, ~40% no talo —
-        // sem isto o carro rodopiava em alta e "não virava" (esterço saturado)
-        const steerK = 1 / (1 + kmh / 75);
-        v.steerCur = damp(v.steerCur, steerIn * v.cfg.steer * steerK, 6, dt);
-        v.vehicle.setSteeringValue(v.steerCur, 0);
-        v.vehicle.setSteeringValue(v.steerCur, 1);
-        let force = 0, brake = 0;
-        if (fwdIn > 0 && kmh < (v.cfg.maxKmh || 100)) force = v.cfg.force * fwdIn;
-        else if (fwdIn < 0) {
-          if (fwdSpeed > 2) brake = -v.cfg.brake * fwdIn; // freia antes de dar ré
-          else force = v.cfg.force * 0.55 * fwdIn;
-        }
-        // vida em zero: "engines are now disabled and set on fire" (PUBG 7.3)
-        // — o freio continua, o motor não empurra mais
-        if (v.semMotor) force = 0;
-        if (keys['Space']) { brake = v.cfg.brake; force = 0; } // freio de mão
-        for (let i = 0; i < 4; i++) v.vehicle.setBrake(brake, i);
-        if (v.cfg.awd) { // tração integral: divide a força nas 4 rodas
-          for (let i = 0; i < 4; i++) v.vehicle.applyEngineForce(DRIVE_SIGN * force * 0.5, i);
-        } else {
-          v.vehicle.applyEngineForce(DRIVE_SIGN * force, 2);
-          v.vehicle.applyEngineForce(DRIVE_SIGN * force, 3);
-        }
+        esterco(v, steerIn, dt, false);
+        pedais(v, fwdIn, !!keys['Space']);
+        /* o que o pedal pede, na unidade de sempre (telemetria do QA; quem anda
+           é js/fisicacarro.js) */
+        for (let i = 0; i < 4; i++) v.vehicle.applyEngineForce(v.cfg.force * 0.5 * v.din.cmd.gas * (v.din.cmd.re ? -1 : 1), i);
         /* trilha na grama: segmento anterior→atual de cada roda TRASEIRA em
            contato real, só em movimento (>2 m/s). Onde não há lâmina
            (asfalto/água/deserto: escala ~0 na geração) a marca é inócua. */
@@ -488,9 +516,8 @@ export function createCar(deps) {
       /* visual = física, sem retoque: o grupo segue o chassi e cada pivô de
          roda segue o worldTransform do RaycastVehicle (suspensão + esterço +
          giro), convertido pro espaço local do grupo (escala unitária). */
-      v.group.position.copy(v.chassisBody.position);
-      v.group.quaternion.copy(v.chassisBody.quaternion);
-      _wq.copy(v.group.quaternion).invert();
+      poseDoQuadro(v);
+      _wq.copy(v.chassisBody.quaternion).invert();
       /* NO MENU A FÍSICA NÃO RODA — e sem ela a pose do RaycastVehicle é
          mentira. `stepPhysics` só existe no caminho de jogo (game.js); no
          menu cada módulo se atualiza sozinho, sem simulação. Com zero passo,
@@ -526,9 +553,8 @@ export function createCar(deps) {
         if (!v.visualWheels) continue;
         const wt = v.vehicle.wheelInfos[i].worldTransform;
         const pivot = v.visualWheels[i];
-        _wv.set(wt.position.x - v.group.position.x,
-          wt.position.y - v.group.position.y,
-          wt.position.z - v.group.position.z).applyQuaternion(_wq);
+        const o = v.chassisBody.position;
+        _wv.set(wt.position.x - o.x, wt.position.y - o.y, wt.position.z - o.z).applyQuaternion(_wq);
         pivot.position.copy(_wv);
         _wq2.set(wt.quaternion.x, wt.quaternion.y, wt.quaternion.z, wt.quaternion.w);
         pivot.quaternion.copy(_wq).multiply(_wq2);
@@ -609,12 +635,13 @@ export function createCar(deps) {
   }
 
   return {
-    vehicles, nearest, update, speedKmh, ready, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);
     },
     get cfg() { return cur.cfg; },
+    get atual() { return cur; },
     get vehicle() { return cur.vehicle; },
     get chassisBody() { return cur.chassisBody; },
     get group() { return cur.group; },

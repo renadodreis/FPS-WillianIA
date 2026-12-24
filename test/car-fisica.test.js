@@ -1,0 +1,120 @@
+/* A FÍSICA QUE SE SENTE, na pista de provas (test/helpers/pista.js), sem
+   navegador. Os números de "antes" são do RaycastVehicle de fábrica, medidos na
+   mesma pista: 0–106 km/h em 1,9 s, 70→0 em 8 m, 1,8 g de curva com 0,2° de
+   inclinação, mesmo tudo na areia e no asfalto, e a 72 Hz um quadro em seis
+   parado. As faixas vêm de carro de verdade (fontes em js/fisicacarro.js). */
+'use strict';
+const { it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { pista } = require('./helpers/pista.js');
+const NOMES = ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR'];
+const mx = (f, k) => Math.max(...f.map(q => Math.abs(q[k])));
+const reta = { x: -500, z: 120 };
+let P;
+before(async () => { P = await pista({ pisoFixo: 'asfalto' }); });
+const no = async (piso, f) => { const Q = await pista({ pisoFixo: piso }); return f(Q); };
+const ate = (f, k) => { const q = f.find(q => q.kmh >= k); return q ? q.t : Infinity; };
+const para = (Q, n, kmh = 70) => {
+  const f = Q.roda(Q.por(n, { x: -300, z: 120, kmh }), 8, () => ({ freio: 1 })), i = f.findIndex(q => q.vf < 0.5);
+  assert.ok(i > 0, `${n} não parou em 8 s`);
+  return { m: f[i].x + 300, mergulho: Math.min(...f.slice(0, i).map(q => q.arfa)), f: f.slice(0, i) };
+};
+
+it('arranque: ninguém passa de 1,1 g, e cada carro tem o seu', () => {
+  const t = NOMES.map(n => {
+    const v = P.por(n, reta), f = P.roda(v, 14, () => ({ gas: 1 }));
+    assert.ok(Math.max(...f.slice(5).map(q => q.ax)) / 9.8 < 1.1, `${n} arranca a ${(mx(f, 'ax') / 9.8).toFixed(2)} g`);
+    assert.ok(mx(f, 'kmh') > v.cfg.maxKmh * 0.95, `${n} só chega a ${mx(f, 'kmh').toFixed(0)}`);
+    assert.ok(mx(f, 'kmh') < v.cfg.maxKmh * 1.03, `${n} passou da velocidade máxima dele`);
+    return { n, t50: ate(f, 50), t100: ate(f, 100), senta: Math.max(...f.map(q => q.arfa)) };
+  });
+  assert.ok(t[1].t100 > 4.5 && t[1].t100 < 8, `esportivo 0–100 em ${t[1].t100.toFixed(1)} s`);
+  assert.ok(t[1].t50 < t[0].t50 && t[0].t50 < t[2].t50, `ordem de arranque: ${JSON.stringify(t)}`);
+  for (const q of t) assert.ok(q.senta > 1.2, `${q.n}: a frente não sobe na arrancada (${q.senta.toFixed(2)}°)`);
+});
+
+it('freada: distância de carro, frente que mergulha, e areia não é asfalto', async () => {
+  const seco = NOMES.map(n => para(P, n));
+  seco.forEach((q, i) => {
+    assert.ok(q.m > 17 && q.m < 34, `${NOMES[i]}: 70→0 em ${q.m.toFixed(1)} m`);
+    assert.ok(q.mergulho < -1.2, `${NOMES[i]}: a frente não mergulha (${q.mergulho.toFixed(2)}°)`);
+  });
+  const areia = await no('areia', Q => para(Q, 'ESPORTIVO GT'));
+  assert.ok(areia.m > seco[1].m * 1.5, `esportivo na areia para em ${areia.m.toFixed(1)} m, no asfalto em ${seco[1].m.toFixed(1)}`);
+});
+
+it('curva: a carroceria inclina para FORA, na medida do carro, e o pneu tem limite', () => {
+  const r = NOMES.map(n => {
+    const f = P.roda(P.por(n, { x: -300, z: 120, kmh: 60 }), 5, t => ({ gas: t % 0.3 < 0.15 ? 1 : 0, dir: 1 })).slice(180);
+    const g = f.reduce((s, q) => s + Math.abs(q.wy) * q.kmh / 3.6, 0) / f.length / 9.8;
+    // virando à direita o corpo cai para a ESQUERDA: tombo negativo em torno de +X
+    const tomba = f.reduce((s, q) => s + q.tomba, 0) / f.length;
+    return { n, g, tomba };
+  });
+  for (const q of r) {
+    assert.ok(q.g > 0.45 && q.g < 1.05, `${q.n}: ${q.g.toFixed(2)} g de curva`);
+    assert.ok(q.tomba < -1 && q.tomba > -6, `${q.n} inclina ${q.tomba.toFixed(2)}° (para fora é negativo)`);
+  }
+  assert.ok(r[1].g > r[0].g && r[0].g > r[2].g, `quem segura mais: ${JSON.stringify(r)}`);
+});
+
+it('freio de mão solta a traseira, e o polegar traz de volta', () => {
+  for (const n of NOMES) {
+    const v = P.por(n, { x: -300, z: 120, kmh: 55 });
+    let d = 0; const f = [];
+    for (let i = 0; i < 300; i++) {
+      const t = i / 60, c = t < 0.4 ? { px: 0.8, py: -0.2, mao: true } : { px: t > 2.5 ? 0 : Math.max(-1, Math.min(1, (d + 15) / 25)) * -1 * Math.sign(-d || 1), py: -0.8 };
+      f.push(P.roda(v, 1 / 60, () => c)[0]); d = f[i].deriva;
+    }
+    const pior = mx(f.filter(q => q.kmh > 12), 'deriva');
+    assert.ok(pior > 14, `${n}: a traseira não saiu (${pior.toFixed(0)}°)`);
+    assert.ok(pior < 65, `${n}: virou pião (${pior.toFixed(0)}°)`);
+    assert.ok(mx(f.slice(-30), 'deriva') < 5, `${n}: não voltou (${f[299].deriva.toFixed(0)}°)`);
+  }
+});
+
+it('ladeira de 16,5° na grama: parado fica, e sobe', async () => {
+  const t = Math.tan(16.5 * Math.PI / 180);
+  const Q = await pista({ pisoFixo: 'grama', altura: x => Math.max(0, Math.min(60, (x + 100) * t)) });
+  for (const n of NOMES) {
+    const v = Q.por(n, { x: -60, z: 120 }), p = Q.roda(v, 3), f = Q.roda(v, 6, () => ({ gas: 1 }));
+    assert.ok(Math.abs(p[179].x - p[0].x) < 0.4, `${n} escorreu ${(p[179].x - p[0].x).toFixed(2)} m sem pedal`);
+    assert.ok(f[359].x - f[0].x > 10, `${n} subiu só ${(f[359].x - f[0].x).toFixed(1)} m`);
+  }
+});
+
+it('salto: voa, pousa de pé e segue andando', async () => {
+  const Q = await pista({ pisoFixo: 'terra', altura: x => (x < 0 || x > 30 ? 0 : x < 25 ? x * 0.16 : 4 * (30 - x) / 5) });
+  for (const n of NOMES) {
+    const f = Q.roda(Q.por(n, { x: -90, z: 120, kmh: 60 }), 9, () => ({ gas: 1 }));
+    assert.ok(f.filter(q => !q.chao).length > 30, `${n} não voou`);
+    assert.ok(mx(f, 'tomba') < 35 && mx(f, 'arfa') < 45, `${n} capotou: tomba ${mx(f, 'tomba').toFixed(0)}° arfa ${mx(f, 'arfa').toFixed(0)}°`);
+    // o pouso MORRE: caindo de 5 m, o corpo volta 0,11–0,16 m (batente elástico: 0,45–0,62)
+    const alto = Math.max(...f.map(q => q.y)), pico = f.findIndex(q => q.y === alto), toca = f.findIndex((q, i) => i > pico && q.chao >= 2);
+    const quique = Math.max(...f.slice(toca + 6).map(q => q.y)) - 0.5;
+    assert.ok(quique < 0.35, `${n} quicou a ${quique.toFixed(1)} m depois de cair de ${(alto - 0.5).toFixed(1)}`);
+    assert.ok(f[f.length - 1].chao >= 3, `${n} não terminou nas rodas`);
+  }
+});
+
+it('72 Hz: o carro anda em TODO quadro, e a física não muda com a tela', async () => {
+  const fim = [];
+  for (const hz of [60, 72, 90]) {
+    const Q = await pista({ pisoFixo: 'asfalto', hz }), f = Q.roda(Q.por('ESPORTIVO GT', reta), 6, () => ({ gas: 1 }));
+    let pior = 0;
+    for (let i = hz * 3; i < f.length; i++) { const e = f[i].kmh / 3.6 / hz; pior = Math.max(pior, Math.abs(f[i].x - f[i - 1].x - e) / e); }
+    assert.ok(pior < 0.05, `a ${hz} Hz o passo do quadro erra ${(pior * 100).toFixed(0)} %`);
+    fim.push(f[f.length - 1].x);
+  }
+  assert.ok(Math.max(...fim) - Math.min(...fim) < 1.5, `chegou a lugares diferentes: ${fim.map(x => x.toFixed(1))}`);
+});
+
+it('sem motorista a conta é a de fábrica: é a que o servidor confere no carro solto', () => {
+  const v = P.por('ESPORTIVO GT', { x: -300, z: 120, kmh: 60 });
+  P.state.driving = false;
+  P.quadro(1 / 60);
+  assert.equal(v.din.dirigido, false);
+  const f = P.roda(v, 1), meu = v.vehicle.wheelInfos.map(w => w.brake);
+  assert.ok(f[59].kmh < f[0].kmh, 'solto não freou');
+  assert.ok(meu.every(b => b > 0), `o freio de estacionamento do carro solto sumiu: ${meu}`);
+});
