@@ -10,7 +10,7 @@
              EVENTO espera a vez (e quem está na tela sai em LEITURA_S).
      NOTA    resposta a um botão e dica da partida: a mais nova vale sobre a
              outra; com EVENTO na tela, espera.
-     ITEM    "+45 munição", "COLETE LEVE · segura 50": linha pequena própria,
+     ITEM    "+45 munição", "COLETE LEVE +50": linha pequena própria,
              em cima do painel. Não disputa lugar com ninguém.
 
    Espera tem VALIDADE: passou, não aparece mais (um "Veículo ocupado!" de três
@@ -24,18 +24,19 @@ export const NIVEL = Object.freeze({ ITEM: 0, NOTA: 1, EVENTO: 2, PERIGO: 3 });
 export const LEITURA_S = 2.5, CORTE_S = 1.2, FILA_MAX = 4, ITENS = 3;
 export const VALIDADE_S = Object.freeze({ [NIVEL.NOTA]: 2.5, [NIVEL.EVENTO]: 8, [NIVEL.PERIGO]: 4 });
 const PERIGO = /⚠|EM CHAMAS|SEM MUNIÇÃO|COLETE QUEBROU/, ITEM = /^\+\s?\S|· segura \d+ de dano$/;
-const LINHA_DE_ITEM = 36, ITEM_MS = 1600;   // letras e tempo: o que passa disto é o resumo de um baú, resposta a um botão, e vai para o painel
+const ITEM_MS = 1600, ITEM_S = 1;   // o que dura mais que isto é o resumo de um baú, resposta a um botão, e vai para o painel
+const curto = t => t.replace(/ · segura (\d+) de dano$/, ' +$1');   // na linha pequena, com letra que se lê
 
 export function nivelDe(texto, base = NIVEL.NOTA, ms = 0) {
   if (PERIGO.test(texto)) return NIVEL.PERIGO;
-  return base === NIVEL.NOTA && ITEM.test(texto) && texto.length <= LINHA_DE_ITEM && ms <= ITEM_MS ? NIVEL.ITEM : base;
+  return base === NIVEL.NOTA && ITEM.test(texto) && ms <= ITEM_MS ? NIVEL.ITEM : base;
 }
 
 /* `mostrar(texto, ms, opcoes)` põe no painel e devolve o número desta emissão;
    `emissao()` diz qual foi a última: se outro mexeu no painel, o lugar não é
    mais nosso. `mostrarItem(texto, ms)` pinta a linha pequena. */
-export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () => {} }) {
-  let atual = null, fila = [], itens = [], fora = 0;
+export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () => {}, itemCabe = t => t.length <= 24 }) {
+  let atual = null, fila = [], fora = 0, chegando = [], linha = { itens: [], desde: 0, fim: 0 };
   const seg = () => agora() / 1000;
   const noAr = t => !!atual && t < atual.fim && (!emissao || emissao() === atual.emissao);
 
@@ -50,25 +51,29 @@ export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () =
     fila.sort((a, b) => b.nivel - a.nivel || a.nasceu - b.nasceu);
     fila.length = Math.min(fila.length, FILA_MAX);
   }
-  function item(texto, ms, t) {
-    itens = itens.filter(i => i.fim > t);
-    itens.push({ texto, fim: t + Math.max(1.6, ms / 1000) });
-    /* os últimos, enquanto couberem na linha */
-    while (itens.length > 1 && (itens.length > ITENS || itens.map(i => i.texto).join(' · ').length > LINHA_DE_ITEM)) itens.shift();
-    mostrarItem(itens.map(i => i.texto).join(' · '), (itens[itens.length - 1].fim - t) * 1000);
+  /* quem cabe junto sai junto; quem não cabe entra quando a linha já deu para ler */
+  function andarItens(t) {
+    while (chegando.length) {
+      const viva = t < linha.fim, junto = viva ? [...linha.itens, chegando[0]] : [chegando[0]];
+      const cabe = junto.length <= ITENS && itemCabe(junto.join(' · '));
+      if (viva && !cabe && t - linha.desde < ITEM_S) return;
+      linha = { itens: cabe ? junto : [chegando[0]], desde: t, fim: t + ITEM_MS / 1000 };
+      chegando.shift();
+      mostrarItem(linha.itens.join(' · '), ITEM_MS);
+    }
   }
 
   function dizer(texto, ms = 1800, { nivel, canal = null, validade, vale = null, opcoes } = {}) {
     if (!texto) return null;
     const t = seg(), n = nivelDe(texto, nivel, ms);
-    if (n === NIVEL.ITEM) { item(texto, ms, t); return 'item'; }
-    const m = { texto, ms, nivel: n, canal, chave: chaveDoAviso(texto), nasceu: t, ate: t + (validade || Math.max(VALIDADE_S[n], n === NIVEL.NOTA ? ms / 1000 : 0)), vale, opcoes };
+    if (n === NIVEL.ITEM && itemCabe(curto(texto))) { if (chegando.length < 6) chegando.push(curto(texto)); andarItens(t); return 'item'; }
+    const m = { texto, ms, nivel: n || NIVEL.NOTA, canal, chave: chaveDoAviso(texto), nasceu: t, ate: t + (validade || Math.max(VALIDADE_S[n || NIVEL.NOTA], n <= NIVEL.NOTA ? ms / 1000 : 0)), vale, opcoes };
     if (!noAr(t)) { if (!fila.length) { por(m, t); return 'tela'; } esperar(m); andar(t); return 'fila'; }
     const mesmo = canal ? canal === atual.canal : m.chave === atual.chave;
-    if (mesmo || n > atual.nivel || (n === atual.nivel && n !== NIVEL.EVENTO)) {
+    if (mesmo || m.nivel > atual.nivel || (m.nivel === atual.nivel && n !== NIVEL.EVENTO)) {
       const a = atual;
       por(m, t);
-      if (!mesmo && n > a.nivel && t - a.desde < CORTE_S && a.ate > t) esperar(a);
+      if (!mesmo && m.nivel > a.nivel && t - a.desde < CORTE_S && a.ate > t) esperar(a);
       return 'tela';
     }
     esperar(m);
@@ -85,12 +90,12 @@ export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () =
   }
 
   return {
-    dizer, update() { if (fila.length) andar(seg()); },
+    dizer, update() { if (fila.length) andar(seg()); if (chegando.length) andarItens(seg()); },
     /* quem pode esperar pergunta antes (js/voltadapista.js) */
     ocupada: () => fila.length > 0 || noAr(seg()) || seg() < fora,
     /* o banner do computador e do celular, que não passa por este painel */
     ocupar(ms) { fora = seg() + ms / 1000; },
-    limpar() { atual = null; fila = []; itens = []; fora = 0; },
-    estado: () => ({ atual: atual && { texto: atual.texto, nivel: atual.nivel }, fila: fila.map(f => f.texto), itens: itens.map(i => i.texto) }),
+    limpar() { atual = null; fila = []; chegando = []; linha.fim = 0; fora = 0; },
+    estado: () => ({ atual: atual && { texto: atual.texto, nivel: atual.nivel }, fila: fila.map(f => f.texto), itens: [...linha.itens] }),
   };
 }

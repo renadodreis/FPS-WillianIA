@@ -53,9 +53,14 @@ test('mesmo assunto substitui; quem esperou e deixou de valer não entra; emiss�
 test('os itens de uma caixa cabem numa linha, e o resumo de um baú vai para o painel', async () => {
   const p = await painel(), { nivelDe, NIVEL } = await importar('xr/xravisos.js');
   for (const x of ['COLETE PESADO · segura 150 de dano', '+30 munição', '+ kit médico', '+2 granadas']) p.A.dizer(x, 900);
-  for (const i of p.itens) assert.ok(i.texto.length <= 36, i.texto);
-  assert.equal(p.itens.at(-1).texto, '+ kit médico · +2 granadas');
+  p.anda(4);                                     // os quatro de uma caixa chegam juntos: nenhum se perde
+  for (const i of p.itens) assert.ok(i.texto.length <= 24, i.texto);
+  assert.equal(p.itens[0].texto, 'COLETE PESADO +150');
+  assert.deepEqual(p.itens.map(i => i.texto), ['COLETE PESADO +150', '+30 munição', '+ kit médico', '+2 granadas']);
+  for (let i = 1; i < 4; i++) assert.ok(p.itens[i].t - p.itens[i - 1].t >= 0.99, 'trocou antes de dar para ler');
+  p.A.dizer('+ carne', 900); assert.equal(p.itens.at(-1).texto, '+2 granadas · + carne');
   assert.equal(p.tela.length, 0);
+  p.A.dizer('+10 munição · +1 kit médico · +2 granadas', 900); assert.equal(p.tela.length, 1, 'não cabe na linha: vai para o painel');
   assert.equal(nivelDe('DMR "FALCÃO" · kit médico · +24 munição'), NIVEL.NOTA);
   assert.equal(nivelDe('+50 armadura', undefined, 4000), NIVEL.NOTA, 'baú só com armadura: 4 s, no painel');
   assert.equal(nivelDe('COLETE QUEBROU'), NIVEL.PERIGO);

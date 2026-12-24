@@ -19,10 +19,17 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
     await h.play(() => {
       const G = window.__game, P = window.__MP.player; G.forceStart(); P.invulnUntil = 1e9; G.Passos.pular();
       const T = window.__MP.THREE, E = window.__E = { G, P, esp: ms => new Promise(f => setTimeout(f, ms)) };
-      const ang = (o, cam) => { const v = o.getWorldPosition(new T.Vector3()).applyMatrix4(cam.matrixWorld.clone().invert()), z = -v.z, g = o.geometry.parameters, k = o.scale.x; return { y0: (v.y - g.height * k / 2) / z, y1: (v.y + g.height * k / 2) / z }; };
+      const ang = (o, cam) => { const v = o.getWorldPosition(new T.Vector3()).applyMatrix4(cam.matrixWorld.clone().invert()), z = -v.z, g = o.geometry.parameters, k = o.scale.x; return { y0: (v.y - g.height * k / 2) / z, dist: Math.hypot(v.x, v.y, v.z), y1: (v.y + g.height * k / 2) / z }; };
+      /* altura da letra DESENHADA: linhas acesas do "N" no canvas, contra o tamanho da malha e a distância */
+      const letra = () => {
+        const i = G.XRHud.item, cv = i.material.map.image, c = cv.getContext('2d'), w = Math.floor(cv.width / 2), d = c.getImageData(0, 0, cv.width, cv.height).data; let a = 1e9, b = -1;
+        const n = Math.round(c.measureText('+75 MU').width), x0 = Math.round(w - c.measureText('+75 MUNIÇÃO').width / 2 + n);
+        for (let y = 0; y < cv.height; y++) for (let x = x0 + 4; x < x0 + 18; x++) { const k = (y * cv.width + x) * 4; if (d[k] > 180 && d[k + 1] > 200) { a = Math.min(a, y); b = Math.max(b, y); } }
+        return b < 0 ? 0 : (b - a + 1) / cv.height * i.geometry.parameters.height / ang(i, window.__MP.camera).dist * 57.3;
+      };
       E.le = () => {
         const a = G.XRHud.aviso, i = G.XRHud.item, cam = window.__MP.camera, e = G.XRHud.estado(G.olhoMundo.position), va = !!(a && a.visible && a.parent), vi = !!(i && i.visible && i.parent);
-        return { a: va ? e.aviso.texto : '', i: vi ? e.item.texto : '', cobre: va && vi ? ang(i, cam).y0 < ang(a, cam).y1 : false, graus: vi ? e.item.grausTexto : null };
+        return { a: va ? e.aviso.texto : '', i: vi ? e.item.texto : '', cobre: va && vi ? ang(i, cam).y0 < ang(a, cam).y1 + 0.017 : false, graus: vi ? letra() : null };
       };
       /* o que se vê, em trechos: [texto, início, fim] em segundos */
       E.filma = async s => {
@@ -52,9 +59,9 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
     assert.ok(r.abriu); const [a, b] = r.painel, i = r.item[0];
     assert.match(a.t, /^SUPRIMENTO NO AR/); assert.ok(a.fim - a.de >= 2.2, `o evento ficou ${(a.fim - a.de).toFixed(2)} s na tela`);
     assert.match(b.t, /^MISSÃO CONCLUÍDA/); assert.ok(b.fim - b.de >= 2.2, `a missão ficou ${(b.fim - b.de).toFixed(2)} s`);
-    assert.ok(i && /munição/.test(i.t), 'a munição pega não foi dita'); assert.ok(i.de < a.fim && i.fim - i.de >= 1.2, 'a linha do item não saiu junto');
-    assert.equal(r.painel.some(x => /munição/.test(x.t)), false, 'item no lugar do evento');
-    assert.equal(r.cobriu, 0, 'a linha do item cobre o aviso'); assert.ok(r.graus >= 0.7, `letra de ${r.graus}°`);
+    assert.ok(i && /munição/i.test(i.t), 'a munição pega não foi dita'); assert.ok(i.de < a.fim && i.fim - i.de >= 1.2, 'a linha do item não saiu junto');
+    assert.equal(r.painel.some(x => /munição/i.test(x.t)), false, 'item no lugar do evento');
+    assert.equal(r.cobriu, 0, 'a linha do item a menos de 1 grau do aviso'); assert.ok(r.graus >= 1 && r.graus < 1.6, `letra de ${r.graus}°`);
   });
 
   it('perigo entra na frente do evento, e a linha do item sozinha também aparece', async t => {
@@ -62,10 +69,12 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
       const { G, P, esp, filma } = window.__E, MP = window.__MP; G.Passos.calar(60000);   // o tutorial é outro assunto
       await esp(4500); MP.showBanner('COLOSSO DESPERTOU<small>núcleo no peito</small>', 3400); await esp(200);
       MP.centerMsg('⚠ MÍSSEIS SE APROXIMANDO DA CIDADE', 2000); const f = await filma(1.2); await esp(6000);
-      G.gun.reserve = 0; G.Pickups.spawn({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, 'ammo', 1); const so = await filma(1.5); return { f, so };
+      G.gun.reserve = 0; G.Pickups.spawn({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, 'ammo', 1); const so = await filma(1.5);
+      return { f, so, cabem: ['+128 munição', '+ kit médico', '+1 kit médico · + vida', '+2 granadas', '+ granada', '+ carne', 'COLETE LEVE +50', 'COLETE TÁTICO +100', 'COLETE PESADO +150', '+75 munição · + granada'].filter(x => !G.XRHud.itemCabe(x)) };
     });
     t.diagnostic(JSON.stringify(r));
     assert.match(r.f.painel[0].t, /^⚠/); assert.equal(r.f.painel.length, 1);
-    assert.ok(r.so.item.length === 1 && /munição/.test(r.so.item[0].t)); assert.equal(r.so.painel.length, 0);
+    assert.deepEqual(r.cabem, [], 'item do jogo que não cabe na linha dele');
+    assert.ok(r.so.item.length === 1 && /munição/i.test(r.so.item[0].t)); assert.equal(r.so.painel.length, 0);
   });
 });
