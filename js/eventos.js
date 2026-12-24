@@ -268,14 +268,15 @@ export function criarEventos(deps) {
     const q = Estrada.pontoEm(s), tx = q.tx * dir, tz = q.tz * dir;
     return { x: q.x - tz * COMBOIO.FAIXA, z: q.z + tx * COMBOIO.FAIXA, tx, tz, y: q.y };
   }
-  const alturaNaPista = (x, z, y) => { const h = heightAt(x, z); return y - h > 0.6 ? y : h; };   // em cima da ponte vale o tabuleiro
+  /* em cima da ponte vale o tabuleiro; no resto, o chão que a roda pisa */
+  const alturaNaPista = (x, z) => { const h = heightAt(x, z), q = Estrada.em(x, z); return q && q.vao ? Math.max(h, q.y) : h; };
   function assentar(c, s, dir) {
     const a = faixa(s + 1.5 * dir, dir), b = faixa(s - 1.5 * dir, dir), m = faixa(s, dir);
-    _f.set(a.x - b.x, alturaNaPista(a.x, a.z, a.y) - alturaNaPista(b.x, b.z, b.y), a.z - b.z).normalize();
-    const e = alturaNaPista(m.x - m.tz * 0.8, m.z + m.tx * 0.8, m.y), d = alturaNaPista(m.x + m.tz * 0.8, m.z - m.tx * 0.8, m.y);
+    _f.set(a.x - b.x, alturaNaPista(a.x, a.z) - alturaNaPista(b.x, b.z), a.z - b.z).normalize();
+    const e = alturaNaPista(m.x - m.tz * 0.8, m.z + m.tx * 0.8), d = alturaNaPista(m.x + m.tz * 0.8, m.z - m.tx * 0.8);
     _r.set(-m.tz * 1.6, e - d, m.tx * 1.6).normalize();     // direita de quem dirige
     _u.crossVectors(_r, _f).normalize(); _r.crossVectors(_f, _u);
-    c.position.set(m.x, alturaNaPista(m.x, m.z, m.y) + 0.554, m.z);
+    c.position.set(m.x, alturaNaPista(m.x, m.z) + 0.554, m.z);
     c.quaternion.setFromRotationMatrix(_m.makeBasis(_f, _u, _r));
   }
   /* a rota inteira é assentada uma vez, na saída: andando, só se interpola (a

@@ -127,3 +127,35 @@ test('dez minutos indo a tudo, perto da pista: os três tipos, com prêmio, sem 
   }
   assert.deepEqual([...tipos].sort(), ['comboio', 'invasao', 'suprimento']);
 });
+
+test('de qualquer ponto da pista o comboio abre, e ninguém vê caminhão aparecer', async t => {
+  let abriu = 0, tentou = 0, vistos = 0, perto = Infinity, inclina = 0, fora = 0, onde = '', degrau = 0;
+  for (const semente of [424242, 777, 1]) {
+    const { jogo, Ev, E } = await montar(semente), P = jogo.player.pos;
+    for (let k = 0; k < 14; k++) {
+      const q = E.pontoEm(E.comprimento * k / 14), l = 26;                 // no campo ao lado, a 26 m do eixo
+      P.set(q.x - q.tz * l, 0, q.z + q.tx * l); P.y = jogo.t.heightAt(P.x, P.z);
+      for (const e of jogo.Enemies.list) if (e.plan === null) e.fsm = 'PATRULHA';
+      Ev.recomecar(); tentou++;
+      const ev = Ev.comecar('comboio');
+      if (!ev) continue;
+      abriu++;
+      for (const c of Ev.cena.carros) {
+        const p = c.position, d = Math.hypot(p.x - P.x, p.z - P.z);
+        perto = Math.min(perto, d);
+        if (d < 300 && enxerga(jogo, p.x, p.y + 1.6, p.z)) vistos++;
+        /* apoiado na pista, na mão direita e com as rodas no chão */
+        const r = E.em(p.x, p.z); if (!r || r.d > 3.4) fora++;
+      }
+      for (let i = 0, R = ev.rota; i < R.length; i += 7) {       // a rota inteira: sem tombo nem degrau
+        const y = 2 * (R[i + 3] ** 2 + R[i + 5] ** 2);           // 1 − (altura do eixo vertical do caminhão)
+        if (y > inclina) { inclina = y; onde = `${semente} (${R[i].toFixed(0)}, ${R[i + 2].toFixed(0)})`; }
+        if (i) degrau = Math.max(degrau, Math.abs(R[i + 1] - R[i - 6]));
+      }
+    }
+  }
+  t.diagnostic(`abriu ${abriu}/${tentou}, caminhões à vista ${vistos}, o mais perto a ${perto.toFixed(0)} m, fora da faixa ${fora}, inclinação ${(Math.acos(1 - inclina) * 57.3).toFixed(1)}° em ${onde}, sobe até ${(degrau * 100).toFixed(0)} cm em 2 m`);
+  assert.ok(abriu >= tentou * 0.85, `abriu ${abriu} de ${tentou}`);
+  assert.equal(vistos, 0); assert.equal(fora, 0);
+  assert.ok(perto > 130 && inclina < 0.03 && degrau < 0.4);
+});
