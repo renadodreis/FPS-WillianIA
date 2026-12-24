@@ -116,9 +116,7 @@ export function createHitFeel(deps) {
       clearTimeout(breakTimer);
       breakTimer = setTimeout(() => ui.armorFill.classList.remove('hfBreak'), 460);
     }
-    // estalo seco + clique metálico: composto de sons que já existem
-    // (js/sfx.js é de outro agente nesta rodada — só chamamos)
-    if (SFX) { SFX.pop(); SFX.empty(); }
+    SFX?.armorBreak();
     // estilhaços azuis à frente do rosto, no pool do FX (zero alocação e
     // zero geometria nova — o worldgen seedado não pode ser tocado)
     if (FX && camera) {

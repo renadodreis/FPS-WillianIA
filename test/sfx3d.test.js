@@ -240,3 +240,14 @@ it('Doppler eleva o tom na aproximação, baixa na saída e ignora saltos de red
   assert.equal(S3.doppler(10, 10, 0), 1);
   assert.equal(S3.doppler(8, 10, 1), 1);
 });
+
+it('esforço cresce com a corrida, recupera em repouso e zera fora de combate', () => {
+  let f = S3.esforco(0, 0.1, 1, 1);
+  assert.ok(f < 0.1);
+  for (let i = 0; i < 60; i++) f = S3.esforco(f, 0.1, 1, 1);
+  assert.ok(f > 0.9);
+  const recupera = S3.esforco(f, 1, 0, 1);
+  assert.ok(recupera > 0 && recupera < f);
+  assert.ok(S3.esforco(0, 2, 0, 0.1) > 0.3);
+  assert.equal(S3.esforco(f, 0.1, 1, 0), 0);
+});

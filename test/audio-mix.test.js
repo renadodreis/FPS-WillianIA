@@ -151,6 +151,34 @@ describe('Mix da partida', () => {
     assert.ok(r.dir > r.esq * 3 && r.dir > 0.005 && r.fim < 0.00001, JSON.stringify(r));
   });
 
+  it('coleta, cura, comida, colete e os dois tipos de acerto têm sons próprios', async () => {
+    const r = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      return ['pickup', 'medkit', 'eat', 'armorBreak', 'hit', 'headshot'].map(nome => {
+        window.fontes.length = 0;
+        S[nome]();
+        return window.fontes[0];
+      });
+    });
+    assert.ok(r.every(f => f?.offset > 0 && !f.loop));
+    assert.equal(new Set(r.map(f => f.id + '/' + f.offset)).size, r.length);
+  });
+
+  it('a respiração só entra após esforço e usa uma única fonte', async () => {
+    const r = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      window.fontes.length = 0;
+      S.esforco(0.12, 1, 1);
+      const antes = window.fontes.length;
+      for (let i = 0; i < 300; i++) S.esforco(1 / 60, 1, 1);
+      S.esforco(1 / 60, 0, 0);
+      return { antes, fontes: window.fontes };
+    });
+    assert.equal(r.antes, 0);
+    assert.equal(r.fontes.length, 1);
+    assert.ok(r.fontes[0].loop);
+  });
+
   it('renderiza chuva em estéreo, passos, rajada e pausa sem saturar ou vazar som', async () => {
     const r = await h.play(async () => {
       const { createSFX } = await import('/js/sfx.js');
@@ -178,7 +206,7 @@ describe('Mix da partida', () => {
         pico: l.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(d[i])), 0),
       };
     });
-    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'impactos', 'mundo', 'passos', 'veiculos']);
+    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'corpo', 'impactos', 'mundo', 'passos', 'veiculos']);
     assert.ok(r.estereo && r.clima > 0.001 && r.passo > r.clima * 1.5 && r.tiro > r.passo, JSON.stringify(r));
     assert.ok(r.pico < 1 && r.pausa < 0.0001, JSON.stringify(r));
   });

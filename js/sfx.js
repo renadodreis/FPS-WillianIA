@@ -26,6 +26,7 @@ export function createSFX(deps) {
   let amostras, partida, ambiente, rotor;
   let vento = 0, ventoAlvo = 0, chuva, brisa;
   let ultimoImpacto = -1, ultimaPassagem = -1;
+  let folego, cansaco = 0;
   let disparo = 0, passada = 0;
   // Pequenas variações independentes da sequência seedada do mapa.
   const taxas = [1, 0.968, 1.023, 0.988, 1.039, 0.978, 1.012];
@@ -78,6 +79,7 @@ export function createSFX(deps) {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       amostras = criarAmostras(ctx);
+      folego = amostras.camada('folego', partida);
       rotor = amostras.camada('heli', BUS.world);
       return amostras.pronto;
     } catch (e) { ctx = null; }
@@ -403,8 +405,25 @@ export function createSFX(deps) {
       if (efeito('click', 0.18, null, 'small', BUS.weapons, 0.84)) return;
       spat(null, 'small', BUS.weapons, 0.05, () => blip(900, 0.04, 'square', 0.07));
     },
-    hit()       { spat(null, 'small', BUS.ui, 0.06, () => { blip(1150, 0.055, 'triangle', 0.17); blip(760, 0.045, 'sine', 0.08); }); },
-    headshot()  { spat(null, 'small', BUS.ui, 0.11, () => { blip(1500, 0.07, 'triangle', 0.22); blip(2100, 0.1, 'sine', 0.14); blip(980, 0.05, 'sine', 0.08); }); },
+    esforco(dt, corrida, vida) {
+      if (!ctx || (!cansaco && !corrida && vida >= 0.35)) return;
+      const anterior = cansaco;
+      cansaco = S3.esforco(cansaco, dt, corrida, vida);
+      if (cansaco < 0.001) cansaco = 0;
+      if (cansaco <= 0.35 && anterior <= 0.35) return;
+      folego(Math.max(0, cansaco - 0.35) * 0.068, 0.86 + 0.24 * cansaco, vida > 0 ? 0.33 : 0.055);
+    },
+    armorBreak() {
+      if (!efeito('colete', 0.39, null, 'small', BUS.ui, variar())) { this.pop(); this.empty(); }
+    },
+    hit() {
+      if (efeito('acerto', 0.39, null, 'small', BUS.ui, variar())) return;
+      spat(null, 'small', BUS.ui, 0.06, () => { blip(1150, 0.055, 'triangle', 0.17); blip(760, 0.045, 'sine', 0.08); });
+    },
+    headshot() {
+      if (efeito('cabeca', 0.47, null, 'small', BUS.ui, variar())) return;
+      spat(null, 'small', BUS.ui, 0.11, () => { blip(1500, 0.07, 'triangle', 0.22); blip(2100, 0.1, 'sine', 0.14); blip(980, 0.05, 'sine', 0.08); });
+    },
     kill()      { spat(null, 'small', BUS.ui, 0.32, () => { blip(740, 0.09, 'triangle', 0.17); later(70, () => blip(1180, 0.14, 'triangle', 0.19)); later(150, () => blip(1560, 0.16, 'sine', 0.1)); }); },
     hurt() {
       if (efeito('punch', 0.59, null, 'small', BUS.ui, 0.86)) return;
@@ -475,6 +494,7 @@ export function createSFX(deps) {
       spat(null, 'small', BUS.ui, 0.18, () => { blip(880, 0.06, 'triangle', 0.11); later(80, () => blip(1320, 0.08, 'triangle', 0.12)); });
     },
     medkit() {
+      if (efeito('bandagem', 0.27, null, 'small', BUS.ui, variar())) return;
       if (efeito('gear', 0.21, null, 'small', BUS.ui, 0.64)) return;
       spat(null, 'small', BUS.ui, 0.28, () => { blip(620, 0.08, 'sine', 0.12); later(140, () => blip(930, 0.12, 'sine', 0.12)); });
     },
@@ -515,6 +535,7 @@ export function createSFX(deps) {
     whisper(pos)   { spat(pos, 'creature', BUS.world, 1.05, () => noise(1.0, 0.07, 2200, 500, 0.2)); },
     deathSting(){ spat(null, 'small', BUS.ui, 1.3, () => [220, 174, 146, 110].forEach((f, i) => later(i * 230, () => blip(f, 0.55, 'triangle', 0.15)))); },
     eat() {
+      if (efeito('mordida', 0.19, null, 'small', BUS.ui, variar())) return;
       if (efeito('gear', 0.2, null, 'small', BUS.ui, 0.88)) return;
       spat(null, 'small', BUS.ui, 0.14, () => { noise(0.12, 0.16, 1200, 280, 1); blip(300, 0.09, 'sine', 0.1); });
     },

@@ -156,3 +156,12 @@ export function doppler(anterior, atual, dt) {
   const radial = (atual - anterior) / dt;
   return Math.abs(radial) <= 75 ? 343 / (343 + radial) : 1;
 }
+
+// O fôlego leva alguns segundos para acelerar e mais tempo para recuperar.
+// Vida zero também representa um estado sem respiração audível (veículo).
+export function esforco(anterior, dt, corrida, vida) {
+  if (vida <= 0) return 0;
+  const alvo = Math.max(clamp01(corrida), clamp01(1 - vida / 0.35) * 0.86);
+  const constante = alvo > anterior ? 1.45 : 2.6;
+  return alvo + (anterior - alvo) * Math.exp(-dt / constante);
+}

@@ -5103,6 +5103,8 @@ function tick(forceDt) {
 
   /* áudio: listener na câmera (sai barato — parado não reagenda nada) + clima */
   SFX.updateListener();
+  const aPe = !player.dead && !state.driving && !state.flying && !state.cinematic;
+  SFX.esforco(dt, aPe ? sprintT : 0, aPe ? player.health / player.maxHealth : 0);
   SFX.musicUpdate();
 
   /* câmera + arma + HUD dinâmico (a cinemática assume a câmera sozinha) */
