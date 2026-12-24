@@ -4,6 +4,8 @@
    (desert/forest/prairie). Pesos ∈ [0,1] somando 1; transições por smoothstep.
    `biomeAt` (simplex cru) segue vivo no terrain como adaptador de IA/spawns. */
 
+import { pistaDoRelevo } from './estrada.js';
+
 export function createBiomes(deps) {
   // slopeAt: gradiente SUAVIZADO (diferença central) — contínuo entre células;
   // o slope triangular exato fica pra física, aqui daria degrau de peso na
@@ -11,6 +13,7 @@ export function createBiomes(deps) {
   const { simplex, heightAt, slopeAt, WATER_LEVEL, CITY, VOLCANO, cityCategory,
     smoothstep, GRASS_FADE1 = 82, CORE_RADIUS = 58 } = deps;
   const RAD2DEG = 180 / Math.PI;
+  const pista = pistaDoRelevo(heightAt);
 
   // mesmos limiares do código antigo (paridade visual garantida):
   // deserto: smoothstep(-bio, 0.18, 0.45) | floresta: smoothstep(bio, 0.34, 0.62)
@@ -35,7 +38,8 @@ export function createBiomes(deps) {
     const cat = dc < GRASS_FADE1 + 6 ? cityCategory(x, z) : null;
     take('urban', cat && cat !== 'green' ? 1 : 1 - smoothstep(dc, CORE_RADIUS, GRASS_FADE1));
 
-    take('alpine', Math.max(smoothstep(h, 17, 26), smoothstep(slope, 38, 52)));
+    const hPico = pista ? h - pista.serra(x, z) : h;   // a serra da estrada é morro verde
+    take('alpine', Math.max(smoothstep(hPico, 17, 26), smoothstep(slope, 38, 52)));
 
     const desertK = smoothstep(-bio, 0.18, 0.45);
     const forestK = smoothstep(bio, 0.34, 0.62);
@@ -65,9 +69,18 @@ export function createBiomes(deps) {
       dv < VOLCANO.r * 0.95 ? 0 :
       Math.max(0, 1 - w.alpine * 0.9);
 
+    // beira da estrada e terreno das paradas: o chão batido entre o asfalto e o
+    // mato (1 no pavimento, some em 6 m). Só cor: não muda bioma nem peso.
+    let beiraK = 0;
+    if (pista) {
+      const q = pista.em(x, z);
+      if (q && !q.vao) beiraK = 1 - smoothstep(q.d, pista.PISTA.MEIA, pista.PISTA.MEIA + 6);
+      if (pista.naParada(x, z, 2)) beiraK = 1;
+    }
+
     const driveable = w.water < 0.5 && surfaceType !== 'building' && slope <= 20;
 
-    return { id, weights: w, surfaceType, vegetationFactor, driveable, desertK, forestK };
+    return { id, weights: w, surfaceType, vegetationFactor, driveable, desertK, forestK, beiraK };
   }
 
   return { classifyAt };

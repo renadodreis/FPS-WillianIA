@@ -12,6 +12,8 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { pularLuzSemAlcance, pularBrilhoDeFosco } from './js/luzpontual.js';
 import { ambienteDoCeu } from './js/ceuambiente.js';
 import { soloDetalhado } from './js/solo.js';
+import { createEstrada } from './js/estradadesenho.js';
+import { eixosParaMapa } from './js/estrada.js';
 import { nuvensPorTextura } from './js/nuvens.js';
 import { CFG, SETTINGS, persistSettings, applyMobileCfg, MOBILE_RES_FLOOR,
   MOBILE_PHYSICS_MAX_STEPS, MOBILE_GRASS_REBUILD_BUDGET } from './js/config.js';
@@ -21,7 +23,7 @@ import { createTouchControls, createOrientationGate, clampPitch, lookRadians,
 import { createAimAssist, weaponClass, createReticula, alcanceUtil } from './js/aimassist.js';
 import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
-import { createTerrain } from './js/terrain.js';
+import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes } from './js/biomes.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
@@ -346,7 +348,7 @@ if (window.io) {
 
 const { simplex, heightAt, retaNoRelevo, buildHeightGrid, groundAt, slopeAt, terrainNormal, biomeAt,
   sampleAt, geometricNormalAt, slopeDegreesAt, surfaceAt, setBiomes,
-  platforms, WATER_LEVEL, addObstacle, obstaclesNear, CITY, VOLCANO } = createTerrain({ lerp, clamp });
+  platforms, WATER_LEVEL, addObstacle, obstaclesNear, CITY, VOLCANO, estrada: Estrada } = createTerrain({ lerp, clamp });
 // grade CANÔNICA construída AQUI, antes de QUALQUER consumidor: malha visual,
 // heightfield do Cannon, grama, spawns e consultas leem a MESMA superfície
 // triangulada — a semântica de heightAt nunca troca durante a execução.
@@ -750,7 +752,7 @@ world.defaultContactMaterial.restitution = 0.05;
       data[i].push(heightAt(-half + j * elem, -half + i * elem));
     }
   }
-  const hfShape = new CANNON.Heightfield(data, { elementSize: elem });
+  const hfShape = acertarCaixaDaCelula(new CANNON.Heightfield(data, { elementSize: elem }));
   const hfBody = new CANNON.Body({ mass: 0 });
   hfBody.addShape(hfShape);
   /* eixos locais x→+Z, y→+X, z→+Y (rotação de -120° em torno de (1,1,1)):
@@ -792,10 +794,12 @@ let terrainMesh;
     c.lerp(COL_SAND, cls.desertK);    // bioma deserto
     c.lerp(COL_FOREST, cls.forestK);  // bioma floresta
     if (h < 0.9) c.lerp(COL_SAND, THREE.MathUtils.smoothstep(0.9 - h, 0, 1.4));       // baixadas arenosas
+    if (cls.beiraK) c.lerp(COL_DIRT, 0.8 * cls.beiraK);   // chão batido na beira da estrada e nas paradas
     if (slope > 0.45) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
     if (slope > 0.7) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
-    if (h > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(h, 17, 26));               // topos rochosos
-    if (h > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(h, 21, 28));               // picos nevados
+    const hPico = h - Estrada.serra(x, z);   // a serra da estrada é morro verde, não pico
+    if (hPico > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(hPico, 17, 26));               // topos rochosos
+    if (hPico > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(hPico, 21, 28));               // picos nevados
     // vulcão: basalto escuro cobre neve/rocha clara (casa com o modelo 3D)
     const dVol = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
     if (dVol < VOLCANO.r * 1.15)
@@ -822,6 +826,14 @@ let terrainMesh;
   terrainMesh.renderOrder = 0.9;   // último dos opacos, antes do céu: não colore o que grama e prédio tapam
   scene.add(terrainMesh);
 }
+
+/* ================== a estrada (js/estrada.js): pavimento e olhos de gato ================== */
+noSeed(() => createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, pista: Estrada,
+  // a poeira da beira é da cor do chão ao lado: o vértice do terreno mais perto
+  corDoChao(x, z, out) {
+    const n = CFG.TERRAIN_SEGS + 1, k = v => clamp(Math.round((v / CFG.WORLD_SIZE + 0.5) * (n - 1)), 0, n - 1);
+    return out.fromBufferAttribute(terrainMesh.geometry.attributes.color, k(z) * n + k(x));
+  } }));
 
 /* ================== água: lagos nas bacias do terreno ================== */
 const Water = createWater({ CFG, WATER_LEVEL, scene, sunDir });
@@ -1246,6 +1258,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     }
   }
   registrarObstaculos('rock');
+  registrarObstaculos('pista');         // guarda-corpo, placas, postes e telhados da estrada (só bala)
+  registrarObstaculos('pista-corpo');   // poste e linha do guarda-corpo (só corpo)
   rocks.count = placed;
   scene.add(rocks);
 }
@@ -1270,7 +1284,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     if (simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue; // em manchas
     const isExcluded = (CITY && Math.hypot(x - CITY.x, z - CITY.z) < 92) ||
                        (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
-                       Structures.castle.excludesDecoration(x, z);
+                       Structures.castle.excludesDecoration(x, z) ||
+                       Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z);   // nem no asfalto
     const rot = rand(TAU);
     const scaleRand = rand(0.7, 1.5);
     const scale = isExcluded ? 0.0001 : scaleRand;
@@ -2094,7 +2109,8 @@ function playerUpdate(dt, t) {
   player.landDip += player.landDipVel * dt;
   // passos sincronizados com o bob
   if (moving) {
-    player.stepAcc += spdXZ * dt;
+    // no headset o pé pisa nesta conta: vale o chão andado, que raspando na parede é menos que o pedido
+    player.stepAcc += XR.presenting ? Math.min(spdXZ * dt, Math.hypot(player.pos.x - _px, player.pos.z - _pz)) : spdXZ * dt;
     /* no headset o passo é de gente (o pé do boneco pisa neste compasso, js/fpbody.js);
        no monitor, 1,9 e 2,6 m, que é o ritmo de sempre */
     const stride = player.passoM = !XR.presenting ? (sprinting ? 2.6 : 1.9)
@@ -2379,8 +2395,12 @@ function applyTouchLook(dt) {
    DENTRO DE VEÍCULO quem responde é js/xr/xrveiculo.js: o olho no banco, a
    vista acompanhando a curva (ou não, por preferência) e a cabine em volta. O
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
-const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat,
+const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, tato: XRTato,
+  fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
+  ocupados: () => window.__BR_takenCars,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
+let quadrosDeJogo = 0;
+function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
 let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
@@ -2650,6 +2670,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   muzzleMatFlash.opacity = mk * 0.95;
   muzzleLight.intensity = mk > 0 && naCenaVisivel(muzzle) ? mk * 26 : 0;
   if (muzzleLight.intensity > 0) muzzle.getWorldPosition(muzzleLight.position);
+  Car.farol(muzzleLight, Env.nightK);   // dirigindo de noite, o clarão vira farol
 
   // ---- luneta: overlay + sensibilidade do mouse reduzida no zoom ----
   setOpacityOnce(ui.scope, scopedK.toFixed(2));
@@ -2657,7 +2678,8 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
 
   // ---- FOV: 75 base, 85 correndo, ADS por arma (55 / 62 / 26) ----
   // faca: botão direito é pose de guarda, sem zoom de arma de fogo
-  let fovTarget = state.driving ? 72 : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
+  // em VR o fov não chega aos olhos, e cada mudança dele refaz as cascatas de sombra
+  let fovTarget = state.driving ? (XR.presenting ? 72 : Car.visao()) : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
   const newFov = damp(fovCur, fovTarget, 11, dt);
   if (Math.abs(newFov - fovCur) > 0.001) {
     fovCur = newFov;
@@ -2746,9 +2768,11 @@ function updateAmmoHUD() {
    paraquedas/espectador do BR (`__BR_freeze`) e a cinemática da cidade. É
    lido pelo `shootUpdate` e pela retícula — retícula visível com o tiro
    travado é a tela mentindo (M6). No helicóptero PODE atirar (porta aberta);
-   dirigindo não — as mãos estão no volante. */
+   dirigindo não — as mãos estão no volante. DE HEADSET o piloto também não: a
+   arma, a mira e a munição ficam ocultas na cabine, e o gatilho gastava bala às
+   cegas. */
 function tiroBloqueado() {
-  return state.driving || state.paused || player.dead || !!window.__BR_freeze || state.cinematic;
+  return state.driving || (state.flying && XR.presenting) || state.paused || player.dead || !!window.__BR_freeze || state.cinematic;
 }
 function reloadBlocked() { // mesma condição do gate de tiro: morto/dirigindo/pausado/nave/cinemática
   return player.dead || state.driving || state.paused || window.__BR_freeze || state.cinematic
@@ -3083,6 +3107,15 @@ function fire(t) {
     const preso = tiroPreso(_rayOrig, _rayDir, _v3);
     if (preso) { _v3.copy(preso.boca); _rayDir.copy(preso.rumo); }
     else if (XR.presenting && !state.flying) puxarTiro(_v3, _rayDir, 0, 0);
+    else if (!state.flying) {
+      /* No monitor e no celular a boca fica 0,84 m à frente do olho e o corpo
+         para a 0,42 m da parede: encostado, o foguete nascia DENTRO do caminhão
+         (ou do outro lado da parede fina) e seguia. Ele nasce na boca, ou do
+         lado de cá do que estiver entre o olho e ela. */
+      const ate = _v1.copy(_v3).sub(_rayOrig).length();
+      const livre = bloqueioDoTiro(_rayOrig, _v1.divideScalar(ate || 1), ate);
+      if (livre < ate) _v3.copy(_rayOrig).addScaledVector(_v1, Math.max(0, livre - 0.06));
+    }
     _v1.copy(_rayOrig).addScaledVector(_rayDir, 120);
     // BR: até aqui a bazuca do outro jogador era INVISÍVEL E MUDA — o
     // lançamento não gerava evento nenhum (o shotHit só nasce no acerto).
@@ -3499,7 +3532,8 @@ function playerDamage(dmg, fromPos, cause) {
 
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
-const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset });
+const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
+  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });
 
 const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
@@ -3594,7 +3628,7 @@ function tryToggleCar() {
     state.driving = false;
     ui.speedo.style.display = 'none';
     ui.ammoWrap.style.display = '';
-    SFX.carDoor();
+    Car.desembarcar();
     soltarToqueDaTroca();
   } else {
     if (Heli.tryEnter()) return;
@@ -3620,8 +3654,7 @@ function tryToggleCar() {
       ui.speedo.style.display = 'block';
       ui.ammoWrap.style.display = 'none';
       mouse.shooting = false; mouse.aiming = false;
-      SFX.carDoor();
-      SFX.engineStart();
+      Car.embarcar();
       chaseCamPos.copy(camera.position); // a câmera parte de onde está (lerp suave)
       soltarToqueDaTroca(true);
     }
@@ -3681,6 +3714,7 @@ function carCameraUpdate(dt) {
     _lookM.lookAt(camera.position, chaseLook, _v3.set(0, 1, 0));
     _camQ.setFromRotationMatrix(_lookM);
     camera.quaternion.slerp(_camQ, driveBlend);
+    if (driveBlend > 0.5) { camera.position.x += _shakeX * 3; camera.position.y += _shakeY * 3; }   // batida e pouso
   }
 
   // enquanto dirige, o "player" acompanha o veículo (recentra a grama etc.)
@@ -3982,7 +4016,7 @@ function sondaDeSolidoXR() {
 const FASE_XR = { LOBBY: 'SALA', COUNTDOWN: 'COMEÇANDO', SHIP: 'NA NAVE', FALL: 'EM QUEDA',
   PLAY: 'EM JOGO', SPECT: 'ASSISTINDO', ENDED: 'FIM' };
 const XRUI = createXrUi({
-  veiculo: VistaVeiculo,
+  veiculo: VistaVeiculo, altura: XR.altura, noVeiculo: () => state.driving || state.flying,
   THREE, scene, camera, giro: XR.giro,
   andar: XRAndar, rotulosAndar: ROTULOS_ANDAR,
   /* os ajustes do app, pela MESMA porta do app: escreve no campo da tela de
@@ -4162,6 +4196,7 @@ const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
 const MiniMap = (() => {
   const S = 168, C = S / 2, RANGE = 95;
   const S_XR = 256;   // o mapa do pulso é lido a ~35 cm; 168 px ficaria serrilhado
+  const VIAS = eixosParaMapa(Estrada);   // a estrada, no mapa da tela e no do pulso
   const cv = ui.minimap;
   let worker = null, legacyCtx = null;
   /* Canvas SÓ do headset. Dentro de uma sessão imersiva o `<canvas>` do DOM
@@ -4187,7 +4222,7 @@ const MiniMap = (() => {
       const off = cv.transferControlToOffscreen();
       worker = new Worker('js/minimap-worker.js');
       worker.postMessage({ type: 'init', canvas: off,
-        sites: Structures.sites.flatMap(s => [s.x, s.z]) }, [off]);
+        sites: Structures.sites.flatMap(s => [s.x, s.z]), vias: VIAS }, [off]);
       worker.onerror = e => console.warn('[minimap] worker falhou:', e.message);
     } catch (e) { worker = null; }
   }
@@ -4230,6 +4265,24 @@ const MiniMap = (() => {
     /* o mapa do pulso: mesma função, mesmo frame, outra superfície */
     if (XR.presenting) { drawLegacy(ctxXR(), S_XR); versao++; }
   }
+  /* a estrada no mapa: o mesmo traço do js/minimap-worker.js, recortado no
+     círculo do radar (só entra o trecho que passa perto) */
+  function tracarVias(ctx, put) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, C * 0.96, 0, TAU); ctx.clip();
+    ctx.strokeStyle = 'rgba(214,206,186,0.5)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const v of VIAS) {
+      let dentro = false;
+      for (let k = 0; k < v.length; k += 2) {
+        const [x, y] = put(v[k], v[k + 1]), perto = Math.abs(x) < C * 1.3 && Math.abs(y) < C * 1.3;
+        if (perto && !dentro && k) ctx.moveTo(...put(v[k - 2], v[k - 1])); else if (perto && !k) ctx.moveTo(x, y);
+        if (perto || dentro) ctx.lineTo(x, y);
+        dentro = perto;
+      }
+    }
+    ctx.stroke(); ctx.restore();
+  }
   function drawLegacy(ctx, Spx) {
     /* TUDO abaixo desta linha desenha em coordenadas de 168 px — que é como o
        radar foi desenhado, com espessuras e raios escolhidos nessa escala. O
@@ -4247,6 +4300,7 @@ const MiniMap = (() => {
     ctx.rotate(yaw);
     const px = player.pos.x, pz = player.pos.z;
     const put = (wx, wz) => [ (wx - px) / RANGE * C, (wz - pz) / RANGE * C ];
+    tracarVias(ctx, put);
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('N', 0, -C + 14);
@@ -4833,6 +4887,7 @@ function tick(forceDt) {
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
     Car.update(dt, menuT);
+    prepararVeiculos();
     Heli.update(dt, menuT);
     Animals.update(dt, menuT);
     FX.update(dt);
@@ -4883,6 +4938,9 @@ function tick(forceDt) {
   shootUpdate(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
+  if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
+  if (!(++quadrosDeJogo % 12)) prepararVeiculos();   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
+  VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (!window.__BR_active) Enemies.update(dt, t); // BR: sem inimigos comuns
@@ -5864,7 +5922,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

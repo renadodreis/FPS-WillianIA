@@ -54,6 +54,8 @@
    ================================================================ */
 import { mulberry32, sementeNormalizada } from './paredes.js';
 import { planejarAtracoes } from './maptoys-core.js';
+import { pistaDoRelevo } from './estrada.js';
+import { paradasDe, moveisDe } from './paradas.js';
 
 const TAU = Math.PI * 2;
 
@@ -78,6 +80,7 @@ const sorteador = rng => (a = 1, b) => (b === undefined ? rng() * a : a + rng() 
 /* ---------------- constantes ---------------- */
 export const VEGETACAO = Object.freeze({
   LIMITE: 0.47,            // × WORLD_SIZE: faixa onde árvore/pedra/cacto nascem
+  PISTA_LIVRE_M: 4,        // do asfalto e das paradas ao tronco mais perto
   CIDADE_LIVRE_M: 92,      // nada de vegetação no distrito urbano
   CACTOS_MAX: 160,         // capacidade da InstancedMesh dos cactos (game.js)
 });
@@ -393,7 +396,7 @@ export function planejarPois({ worldSeed, heightAt, slopeAt, biomeAt, WATER_LEVE
   const mx = cidade ? cidade.x + cidade.r + 16 : 60, mz = cidade ? cidade.z - 18 : 60;
   const mercado = { x: mx, z: mz, ry: 0.4, meia: medidas.mercado.meia };
   mercado.sitio = sitioDoProp(mx, mz, mercado.meia, 'mercado');
-  const ocupados = sitios.concat([mercado.sitio]);
+  const ocupados = sitios.concat([mercado.sitio], sitiosDaPista(heightAt));
 
   // refúgio na árvore: primeiro canto de floresta plano que achar
   let tx = 0, tz = 0;
@@ -415,13 +418,29 @@ export function planejarPois({ worldSeed, heightAt, slopeAt, biomeAt, WATER_LEVE
   return { mercado, refugio, barris, sitios: refugio ? [mercado.sitio, refugio.sitio] : [mercado.sitio] };
 }
 
+function solidoDaMalha({ tris, pecas }) {
+  const t = new Float64Array(tris.length * 3);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  tris.forEach((v, i) => {
+    t.set(v, i * 3);
+    x0 = Math.min(x0, v[0]); x1 = Math.max(x1, v[0]); y0 = Math.min(y0, v[1]); y1 = Math.max(y1, v[1]); z0 = Math.min(z0, v[2]); z1 = Math.max(z1, v[2]);
+  });
+  const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
+  let r = 0;
+  for (const v of tris) r = Math.max(r, Math.hypot(v[0] - x, v[2] - z));
+  return { x, z, r: r + 1e-6, category: 'rigid', sourceId: 'pista', corpo: false, pista: true, malha: t, ...(pecas ? { pecas } : {}), y0, y1 };
+}
+/* a estrada como lista de sítios: refúgio, canhão e atrações fogem dela */
+const sitiosDaPista = heightAt => { const p = pistaDoRelevo(heightAt); return p ? p.sitios : []; };
+
 /* ---------------- vegetação ---------------- */
 
 /* cidade, vulcão e rota do castelo: o lugar conta no teto do laço, mas nada
    nasce ali (antes nascia com escala 0,0001 a 100 m debaixo do chão) */
-function criarExclusao({ CITY, VOLCANO, sitios }) {
+function criarExclusao({ CITY, VOLCANO, sitios, pista }) {
   const forte = sitios.find(s => s.type === 'forte');
-  return (x, z) => (CITY && Math.hypot(x - CITY.x, z - CITY.z) < VEGETACAO.CIDADE_LIVRE_M) ||
+  return (x, z) => (!!pista && pista.dentro(x, z, VEGETACAO.PISTA_LIVRE_M)) ||
+    (CITY && Math.hypot(x - CITY.x, z - CITY.z) < VEGETACAO.CIDADE_LIVRE_M) ||
     (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
     (!!forte && Math.hypot(x - forte.x, z - forte.z) <= CASTELO_ROTA_LIVRE_M);
 }
@@ -520,7 +539,7 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   const semente = sementeNormalizada(worldSeed);
   const construcoes = sitios.map(s => ({ x: s.x, z: s.z, r: s.r, type: s.type }));
   const pois = planejarPois({ worldSeed: semente, heightAt, slopeAt, biomeAt, WATER_LEVEL, sitios: construcoes, rng: rngs.pois });
-  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes });
+  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista: pistaDoRelevo(heightAt) });
   const arvores = planejarArvores({ rng: rngs.arvores || rngArvores(semente), heightAt, slopeAt, biomeAt, noise,
     sitios: construcoes.concat(pois.sitios), exclui, WORLD_SIZE, TREE_COUNT });
   const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, WORLD_SIZE, ROCK_COUNT });
@@ -561,9 +580,19 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
     const chao = heightAt(b.x, b.z);
     solidos.push({ x: b.x, z: b.z, r: PROPS.barril.r, category: 'rigid', sourceId: 'barrel', y0: chao - 50, y1: chao + PROPS.barril.altura });
   }
+  // a estrada: guarda-corpo, placa, poste e telhado inclinado são a malha
+  // desenhada (só bala); o corpo bate no poste e na linha do guarda-corpo, que
+  // se PULA (`corpoAte` baixo: acima de 0,7 m do pé dele o corpo passa)
+  const pista = pistaDoRelevo(heightAt);
+  if (pista) {
+    const moveis = moveisDe(pista, heightAt);
+    for (const m of [...paradasDe(pista, heightAt).malhas, ...moveis.malhas]) solidos.push(solidoDaMalha(m));
+    for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista-corpo', bala: false, pista: true,
+      y0: c.y0, y1: c.y1, ...(c.y1 - c.y0 < 3 ? { corpoAte: c.y0 } : {}) });
+  }
   // canhão e atrações: evitam construções E POIs (os sítios da semente, não os
   // de `Structures.sites`, que ganham o mercado quando o GLB dele chega)
-  const atracoes = planejarAtracoes({ sitios: construcoes.concat(pois.sitios), heightAt, slopeAt, WATER_LEVEL, CITY });
+  const atracoes = planejarAtracoes({ sitios: construcoes.concat(pois.sitios, sitiosDaPista(heightAt)), heightAt, slopeAt, WATER_LEVEL, CITY });
   return { semente, pois, arvores, pedras, cactos, solidos, atracoes };
 }
 
@@ -572,7 +601,7 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
 export function atracoesDaSemente({ worldSeed, heightAt, slopeAt, biomeAt, WATER_LEVEL, CITY, sitios }) {
   const construcoes = sitios.map(s => ({ x: s.x, z: s.z, r: s.r, type: s.type }));
   const pois = planejarPois({ worldSeed: sementeNormalizada(worldSeed), heightAt, slopeAt, biomeAt, WATER_LEVEL, sitios: construcoes });
-  return planejarAtracoes({ sitios: construcoes.concat(pois.sitios), heightAt, slopeAt, WATER_LEVEL, CITY });
+  return planejarAtracoes({ sitios: construcoes.concat(pois.sitios, sitiosDaPista(heightAt)), heightAt, slopeAt, WATER_LEVEL, CITY });
 }
 
 /* ---------------- consulta: segmento × cilindros ----------------

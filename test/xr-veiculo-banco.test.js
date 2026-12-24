@@ -107,16 +107,19 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
         const v = window.__v, A = window.__A;
         if (!await v.entrar(nome)) return null;
         if (nome === 'HELI') { A.botao('right', 'a-button', 1); await A.espera(1500); A.botao('right', 'a-button', 0); }
+        await A.espera(500);
+        const cam = window.__MP.camera, refaz = cam.updateProjectionMatrix; let lentes = 0;
+        cam.updateProjectionMatrix = function () { lentes++; return refaz.call(this); };
         v.gravar();
         A.stick('left', 0, -1); await A.espera(1100);
         A.stick('left', 0.8, -0.8); await A.espera(1500);
-        const f = v.parar();
+        const f = v.parar(); cam.updateProjectionMatrix = refaz;
         await v.sair();
         const faixa = k => Math.max(...f.map(q => q[k])) - Math.min(...f.map(q => q[k]));
         let curva = 0, sobra = 0;
         for (let i = 1; i < f.length; i++) curva += v.volta(f[i].carro - f[i - 1].carro);
         for (const q of f) sobra = Math.max(sobra, Math.abs(v.volta(q.vista - q.carro)));
-        return { n: f.length, vel: Math.max(...f.map(q => q.vel)), dx: faixa('x'), dy: faixa('y'), dz: faixa('z'),
+        return { n: f.length, lentes, vel: Math.max(...f.map(q => q.vel)), dx: faixa('x'), dy: faixa('y'), dz: faixa('z'),
           curva: Math.abs(v.graus(curva)), sobra: v.graus(sobra), tomba: Math.max(...f.map(q => q.tomba)) };
       }, nome);
       assert.ok(r && r.n > 30, `sonda cega: ${JSON.stringify(r)}`);
@@ -125,6 +128,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       assert.ok(Math.hypot(r.dx, r.dy, r.dz) < 0.03, `o olho andou ${JSON.stringify(r)} dentro do veículo`);
       assert.ok(r.sobra < 3, `a vista ficou ${r.sobra.toFixed(1)}° para trás da frente do veículo`);
       assert.equal(r.tomba, 0, 'o horizonte do jogador inclinou');
+      if (nome !== 'HELI') assert.ok(r.lentes < 5, `acelerando de headset o campo de visão mudou ${r.lentes} vezes em ${r.n} quadros (cada uma refaz as sombras)`);
       if (nome === 'HELI' || nome === 'BUGGY') assert.ok(r.curva > 25, `a curva foi de ${r.curva.toFixed(0)}°: não prova nada`);
     });
   }
@@ -212,7 +216,82 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       }
       return saida;
     });
-    // a última que entra em cada um é o velocímetro (2026-12-23); também ela some ao descer
-    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 4 }, 'CAMINHÃO MILITAR': { some: 1, entra: 3 }, 'HELI': { some: 0, entra: 2 } });
+    /* painel, volante, vidro aberto e velocímetro (4, 3 e 2), mais os ponteiros
+       (2, 2 e 3); nos carros senta ainda o corpo do motorista: 8 peças (sem a cabeça, que é a do jogador) */
+    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 14 }, 'CAMINHÃO MILITAR': { some: 1, entra: 13 }, 'HELI': { some: 0, entra: 5 } });
+  });
+
+  it('pilotando o helicóptero o gatilho não gasta bala às cegas; a pé, gasta', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, G = window.__game, A = window.__A, conta = async () => {
+        const g = G.gun, antes = g.mag; A.botao('right', 'trigger', 1); await A.espera(700); A.botao('right', 'trigger', 0); await A.espera(200);
+        return antes - g.mag;
+      };
+      await A.espera(300); const pe = await conta();
+      await v.entrar('HELI'); const voando = G.state.flying, heli = await conta();
+      await v.sair();
+      return { pe, voando, heli };
+    });
+    console.log('      gatilho: ' + JSON.stringify(r));
+    assert.ok(r.voando && r.pe > 0, `sonda cega: ${JSON.stringify(r)}`);
+    assert.equal(r.heli, 0, `gastou ${r.heli} balas sem arma nem mira na tela`);
+  });
+
+  /* AS MÃOS. Âncora: a PALMA do controle emulado levada ao mundo pelo rig do quadro
+     desenhado. A pose que o emulador aceita é a do raio de mira, e a palma (`gripSpace`,
+     "the centroid of the user's fist", MDN) fica a 5,2 cm dela: `PALMA` é o deslocamento
+     do Touch Plus na tabela do IWER, sem passar pelo jogo. Contra a mão desenhada (matriz
+     de mundo da malha), lidas depois do render. A 60 km/h um quadro de defasagem entre as duas já são 23 cm. */
+  it('com a mão no volante e o carro correndo, a mão desenhada está onde está o controle, e o carro vira', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, G = window.__game, MP = window.__MP, T = MP.THREE, A = window.__A, dev = window.__xrEmulado, V = G.VistaVeiculo;
+      if (!await v.entrar('BUGGY')) return null;
+      const carro = G.Car.atual, c = V.motoristas.de(carro), M = new T.Matrix4(), p = new T.Vector3();
+      const PALMA = { left: [-0.00398, -0.01586, 0.04964], right: [0.00398, -0.01586, 0.04964] };
+      const palma = (m, out) => out.fromArray(PALMA[m]).applyQuaternion(dev.controllers[m].quaternion);
+      const mao = (m, ang, grip) => {     // leva a palma ao aro, no espaço do rig
+        M.copy(G.XR.rig.matrixWorld).invert().multiply(carro.group.matrixWorld).multiply(c.aroM);
+        p.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0).applyMatrix4(M);
+        p.sub(palma(m, new T.Vector3())); dev.controllers[m].position.set(p.x, p.y, p.z); A.botao(m, 'squeeze', grip);
+      };
+      A.botao('right', 'trigger', 1); await A.espera(2600);
+      mao('left', Math.PI, 0); mao('right', 0, 0); await A.espera(200);
+      mao('left', Math.PI, 1); mao('right', 0, 1); await A.espera(150);
+      const seguro = V.volante.seguro, rumo = () => { const d = new T.Vector3(1, 0, 0).applyQuaternion(carro.group.quaternion); return Math.atan2(-d.z, d.x); };
+      const orig = MP.renderer.render, parada = [], junto = [], w = new T.Vector3(), q = new T.Vector3();
+      const a0 = rumo();
+      let kmh = 0, erros = parada;
+      MP.renderer.render = (s, cam) => {
+        orig.call(MP.renderer, s, cam);
+        if (s !== MP.scene) return;
+        kmh = Math.max(kmh, G.Car.speedKmh());
+        c.lados.forEach((L, i) => {
+          w.setFromMatrixPosition(L.mao.matrixWorld);
+          palma(i ? 'right' : 'left', q).add(dev.controllers[i ? 'right' : 'left'].position).applyMatrix4(G.XR.rig.matrixWorld);
+          erros.push(w.distanceTo(q));
+        });
+      };
+      for (let k = 0; k <= 30; k++) { mao('left', Math.PI + k * 0.03, 1); mao('right', k * 0.03, 1); await A.espera(30); }
+      const giro = V.volante.giro;
+      await A.espera(500);                                  // a mão PARADA no ar, o carro arfando: é o que o jogador vive
+      erros = junto;                                        // extra: a mão que acompanha o aro com os olhos
+      for (const t = performance.now(); performance.now() - t < 500;) { mao('left', Math.PI + 0.9, 1); mao('right', 0.9, 1); await A.espera(16); }
+      MP.renderer.render = orig;
+      const virou = v.volta(rumo() - a0) * 57.3;
+      for (const m of ['left', 'right']) A.botao(m, 'squeeze', 0);
+      A.botao('right', 'trigger', 0); await A.espera(400);
+      const solto = V.volante.seguro;
+      await v.sair();
+      const pc = (l, k) => l.sort((x, y) => x - y)[Math.floor(l.length * k)];
+      return { seguro, solto, giro, virou, kmh, n: parada.length, meio: pc(parada, 0.5), p90: pc(parada, 0.9), junto: pc(junto, 0.9) };
+    });
+    console.log('      mãos no volante: ' + JSON.stringify(r));
+    assert.ok(r && r.n > 40, `sonda cega: ${JSON.stringify(r)}`);
+    assert.ok(r.seguro && !r.solto, 'o grip não segurou ou não soltou o aro');
+    assert.ok(r.kmh > 30, `só ${r.kmh.toFixed(0)} km/h no gatilho`);
+    assert.ok(r.giro > 0.75 && r.giro < 1.05, `a mão andou 0,90 rad e o aro ${r.giro.toFixed(2)}`);
+    assert.ok(r.virou > 10, `o carro virou ${r.virou.toFixed(0)}° (positivo = esquerda)`);
+    assert.ok(r.p90 < 0.045, `mão desenhada a ${(r.p90 * 100).toFixed(1)} cm do controle a ${r.kmh.toFixed(0)} km/h`);
+    assert.ok(r.junto < 0.045, `acompanhando o aro, a mão desenhada ficou a ${(r.junto * 100).toFixed(1)} cm do controle`);
   });
 });

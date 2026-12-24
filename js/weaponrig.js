@@ -23,6 +23,15 @@ import { forjarEstojo } from './armaria.js';
    o cabo assenta a 9,2 cm do pulso, rente aos nós (10,7 cm), e a superfície da palma
    fica a 3,1 cm do osso. */
 export const PULSO = { dedos: 0.092, palma: 0.031 };
+/* DO EIXO DO CABO AO CENTRO DA MÃO DESENHADA (média dos vértices dela), no mesmo
+   quadro. O `gripSpace` é o centro do punho fechado, e o meio da mão deste
+   boneco fica 1,4 cm para o lado dos nós e 0,7 cm para o do polegar: com o
+   `gripR` no eixo do cabo, sete das oito armas punham a mão a 3,06–3,37 cm do
+   controle (teto 3,00). Ao longo do cabo desconta tudo; na direção dos dedos,
+   a metade, para o cabo da arma não sair de cima do cabo de verdade. O `gripR`
+   dos perfis já vem deslocado disto, e o pulso volta o mesmo tanto: a mão não
+   anda na arma, é a arma que anda na mão do jogador. */
+const CENTRO_DA_MAO = { dedos: 0.007, cabo: 0.0078 };
 /* Mão de apoio por baixo do guarda-mão: dedos para a direita, para a frente e
    um pouco para cima; a palma olha para cima, contra a arma. */
 const DEDOS_NO_GUARDA = [0.75, 0.25, -0.6];
@@ -45,7 +54,7 @@ export function createWeaponRig(deps) {
         { id: 'scope2x', label: 'Luneta 2x', type: 'scope', eye: [0, 0.148, 0.12], front: [0, 0.148, -0.4], eyeRelief: 0.24, fov: 36, reticle: 'overlay',
           mountY: 0.072, mountZ: 0.03 },
       ],
-      anchors: { muzzle: [0, 0.045, -0.510], gripR: [0, -0.052, 0.206], supportHand: [0, 0.045, -0.150], ejection: [0.018, 0.044, 0.050],
+      anchors: { muzzle: [0, 0.045, -0.510], gripR: [0, -0.0467, 0.1969], supportHand: [0, 0.045, -0.150], ejection: [0.018, 0.044, 0.050],
         fb: { gripR: [0, -0.115, 0.17], supportHand: [0, 0.004, -0.38], muzzle: [0, 0.028, -0.94] } },
       empunha: { r: { inclina: 72, meia: 0.014 }, l: { meia: 0.025, trilho: [-0.29, -0.12] } },
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.05, 0.043] }, shellPort: true } },
@@ -54,17 +63,17 @@ export function createWeaponRig(deps) {
         { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.100, 0.140], front: [0, 0.100, -0.507], eyeRelief: 0.3, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
-      anchors: { muzzle: [0, 0.055, -0.525], gripR: [0, -0.052, 0.222], supportHand: [0, 0.015, -0.205], ejection: [0.022, 0.05, 0.045],
+      anchors: { muzzle: [0, 0.055, -0.525], gripR: [0, -0.0467, 0.2129], supportHand: [0, 0.015, -0.205], ejection: [0.022, 0.05, 0.045],
         fb: { gripR: [0, -0.1, 0.21], supportHand: [0, -0.008, -0.38], muzzle: [0, 0.045, -0.73] } },
-      empunha: { r: { inclina: 72, meia: 0.018 }, l: { meia: 0.024, trilho: [-0.30, -0.20] } },
+      empunha: { r: { inclina: 72, meia: 0.015 }, l: { meia: 0.024, trilho: [-0.30, -0.20] } },
       mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.03, 0.05, 0.045] }, shellPort: true } },
     { idx: 2, sights: [
         { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.112, 0.140], front: [0, 0.112, -0.110], lente: 0.0202, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
-      anchors: { muzzle: [0, 0.045, -0.722], gripR: [0, -0.058, 0.212], supportHand: [0, 0.032, -0.175], ejection: [0.021, 0.05, 0.040],
+      anchors: { muzzle: [0, 0.045, -0.722], gripR: [0, -0.0542, 0.2022], supportHand: [0, 0.032, -0.175], ejection: [0.021, 0.05, 0.040],
         fb: { gripR: [0, -0.11, 0.2], supportHand: [0, 0, -0.42], muzzle: [0, 0.026, -1.12] } },
-      empunha: { r: { inclina: 63, meia: 0.0175 }, l: { meia: 0.025, trilho: [-0.33, -0.13] } },
+      empunha: { r: { inclina: 63, meia: 0.0155 }, l: { meia: 0.025, trilho: [-0.33, -0.13] } },
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.02, 0.022] }, shellPort: true } },
     { idx: 3, sights: [
         // alça e massa num braço à esquerda do tubo, em quadro aberto
@@ -72,7 +81,7 @@ export function createWeaponRig(deps) {
           fb: { eye: [0.055, 0.096, 0.25], front: [0.055, 0.096, -0.4] } },
       ],
       /* `tubo` = eixo do lançador [x, y, da boca, à traseira]: a mira fica 13 cm ao LADO dele */
-      anchors: { tubo: [0.0575, 0.04, -0.40, 0.241], muzzle: [0.0575, 0.04, -0.40], gripR: [0.0575, -0.088, 0.042], supportHand: [0.0575, -0.078, -0.231],
+      anchors: { tubo: [0.0575, 0.04, -0.40, 0.241], muzzle: [0.0575, 0.04, -0.40], gripR: [0.0575, -0.0808, 0.0343], supportHand: [0.0575, -0.078, -0.231],
         fb: { tubo: [0, 0.02, -0.82, 0.5], gripR: [0, -0.1, 0.13], supportHand: [0, -0.09, -0.16], muzzle: [0, 0.02, -0.82] } },
       empunha: { r: { inclina: 85, meia: 0.0145 }, l: { inclina: 90, meia: 0.013 } },
       mechanisms: { trigger: { parte: 'gatilho' }, loadedRocket: { parte: 'foguete' } } },
@@ -80,9 +89,9 @@ export function createWeaponRig(deps) {
         { id: 'holo', label: 'Anel de osso', type: 'iron', eye: [0, 0.110, 0.105], front: [0, 0.110, -0.2295], eyeRelief: 0.32, fov: 58, reticle: 'none',
           fb: { eye: [0, 0.110, 0.12], front: [0, 0.110, -0.3] } },
       ],
-      anchors: { muzzle: [0, 0.040, -0.305], gripR: [0, -0.045, 0.186], supportHand: [0, 0.020, -0.070],
+      anchors: { muzzle: [0, 0.040, -0.305], gripR: [0, -0.0409, 0.1764], supportHand: [0, 0.020, -0.070],
         fb: { gripR: [0, -0.1, 0.17], supportHand: [0, 0.01, -0.3], muzzle: [0, 0.01, -0.6] } },
-      empunha: { r: { inclina: 65, meia: 0.017 }, l: { meia: 0.030, trilho: [-0.10, -0.04] } },
+      empunha: { r: { inclina: 65, meia: 0.015 }, l: { meia: 0.030, trilho: [-0.10, -0.04] } },
       // célula de energia (sem estojo balístico!) + emissor que pulsa no tiro
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.128, 0.216] },
         energyCell: { size: [0.026, 0.030, 0.036], off: [0, 0, 0] },
@@ -90,7 +99,7 @@ export function createWeaponRig(deps) {
     { idx: 5, melee: true, sights: [],
       // botão direito = pose de guarda (ex-adsV da faca), NUNCA scope/retículo
       guard: { pos: [0.16, -0.19, -0.4], roll: 0.1 },
-      anchors: { muzzle: [0, 0.012, -0.262], gripR: [0, 0.008, 0.022], supportHand: [-0.24, -0.16, 0.28] },
+      anchors: { muzzle: [0, 0.012, -0.262], gripR: [0, 0.0086, 0.0115], supportHand: [-0.24, -0.16, 0.28] },
       // o cabo cruza a palma em diagonal, como se segura faca de ponta para a frente
       empunha: { r: { inclina: 45, meia: 0.013 } },
       mechanisms: {} },
@@ -98,7 +107,7 @@ export function createWeaponRig(deps) {
         { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, -0.140], lente: 0.0207, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
-      anchors: { muzzle: [0, 0.045, -0.725], gripR: [0, -0.052, 0.196], supportHand: [0, 0.026, -0.155], ejection: [0.021, 0.05, 0.030],
+      anchors: { muzzle: [0, 0.045, -0.725], gripR: [0, -0.0464, 0.1871], supportHand: [0, 0.026, -0.155], ejection: [0.021, 0.05, 0.030],
         fb: { gripR: [0, -0.11, 0.2], supportHand: [0, 0, -0.42], muzzle: [0, 0.026, -1.12] } },
       empunha: { r: { inclina: 74, meia: 0.014 }, l: { meia: 0.020, trilho: [-0.31, -0.10] } },
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.03, 0.026] }, shellPort: true } },
@@ -106,7 +115,7 @@ export function createWeaponRig(deps) {
         { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.104, 0.128], front: [0, 0.104, -0.4045], eyeRelief: 0.32, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
-      anchors: { muzzle: [0, 0.050, -0.450], gripR: [0, -0.054, 0.202], supportHand: [0, -0.055, -0.169], ejection: [0.024, 0.046, 0.030],
+      anchors: { muzzle: [0, 0.050, -0.450], gripR: [0, -0.0487, 0.1929], supportHand: [0, -0.055, -0.169], ejection: [0.024, 0.046, 0.030],
         fb: { gripR: [0, -0.1, 0.21], supportHand: [0, -0.008, -0.38], muzzle: [0, 0.045, -0.73] } },
       empunha: { r: { inclina: 72, meia: 0.015 }, l: { inclina: 87, meia: 0.016 } },
       mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.03, 0.046, 0.03] }, shellPort: true } },
@@ -144,7 +153,8 @@ export function createWeaponRig(deps) {
       f.negate();
       q.setFromRotationMatrix(_m.makeBasis(n, f, new THREE.Vector3().crossVectors(n, f)));
     }
-    const pulso = new THREE.Vector3(lado * (PULSO.palma + e.meia), PULSO.dedos, 0).applyQuaternion(q);
+    const C = lado > 0 ? CENTRO_DA_MAO : { dedos: 0, cabo: 0 };
+    const pulso = new THREE.Vector3(lado * (PULSO.palma + e.meia), PULSO.dedos + C.dedos, C.cabo).applyQuaternion(q);
     no.userData.empunha = { q, pulso, vertical: e.inclina !== undefined, trilho: e.trilho || null, centro: centro.clone() };
     no.position.copy(centro).add(pulso);
     // handL pode morar num grupo de mecanismo (bomba), que não tem rotação
