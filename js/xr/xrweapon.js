@@ -254,6 +254,21 @@ export const OMBRO_RAIO = 0.18;
 export const QUADRIL_OFF = [-0.40, -0.72, 0.02];
 export const QUADRIL_RAIO = 0.20;
 
+/* COMER e TROCAR A MIRA. A comida vai à BOCA (POPULATION: ONE: "you can heal your
+   character by peeling a virtual banana and raising it to your face to eat"), e o
+   acessório da arma se troca com a mão livre NELE, pelo grip (Zero Caliber:
+   "all interaction is done using the Grip"). Fontes em
+   docs/vr/referencia-interacao.md §13. As duas só existem quando há o que fazer
+   (`pode`, em `aplicar`): com o bolso vazio, coçar o queixo não gasta aperto.
+   Boca: fora do peito e do ombro com folga. Raios sem lastro externo. */
+export const BOCA_OFF = [0, -0.07, -0.11];
+export const BOCA_RAIO = 0.12;
+export const LUNETA_RAIO = 0.10;
+const LUNETA_FRENTE = 0.05;          // o corpo da mira fica à frente da ocular
+/* O tique de "a mão chegou aonde há algo" (Alyx: "until you feel a vibration").
+   Só nas zonas em que o aperto faria alguma coisa AGORA. */
+export const ZONA_CARENCIA = 2.5;
+
 /* A ESCOPETA, CARTUCHO A CARTUCHO. `PORTA_MAX` é a mesma grandeza do
    `MAGWELL_MAX` — "a mão chegou ao ponto em que a arma recebe munição" — e por
    isso é o mesmo número: um significado, uma medida. `PORTA_REARME` é a
@@ -296,6 +311,15 @@ export const MIRA_CARENCIA_MS = 900;
 /* Quanto da arma existe ATRÁS da ocular: é o trecho que ainda pode estar do
    lado de cá quando a ocular já passou da parede (ver `saidaDoTiro`). */
 export const CULATRA = 0.35;
+
+/* A FACA GOLPEIA COM O BRAÇO. O golpe sai quando a mão passa de `GOLPE_VEL` e só
+   rearma quando ela desacelera; a cadência, o alcance e o dano continuam sendo os
+   do botão. A velocidade é medida no espaço do RIG: andar, girar e dirigir não são
+   braço. Os números são nossos: gesto de conversa fica abaixo de 1,5 m/s, estocada
+   passa de 3 (docs/vr/referencia-interacao.md §13). */
+export const GOLPE_VEL = 2.2, GOLPE_REARME = 1.0;
+const GOLPE_TAU = 0.03, GOLPE_SALTO = 12;      // s de alisamento; m/s que só rastreio perdido dá
+const GOLPE_VISTA = Math.cos(35 * Math.PI / 180);
 
 const SUAVIZA_ADS = 14;    // 1/s — sobe rápido, mas não pisca com tremor de mão
 const SUAVIZA_MAOS = 12;   // 1/s — ao SOLTAR a mão de apoio, a volta ao controle
@@ -367,7 +391,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let penteFantasma = null;
   let pedeRecargaPulso = false;
   let pedidoT = -1e9;         // quando o peito pediu: decide a ORIGEM da recarga
-  let pedeGranadaPulso = false, pedeKitMedicoPulso = false;
+  let pedeGranadaPulso = false, pedeKitMedicoPulso = false, pedeComerPulso = false, pedeMiraPulso = false;
+  let zonaSentida = 'agarrar', zonaT = -1e9;
   let gripDOmbro = Infinity, gripDQuadril = Infinity;
 
   /* ---- recarga CARTUCHO A CARTUCHO (escopeta) ---- */
@@ -388,12 +413,13 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   const prefs = { apoio: 'manter', olho: 'direito' };
 
   /* ---- O GRIP ESQUERDO: um aperto, um trabalho, decidido pelo LUGAR ---- */
-  let gripModo = 'livre';     // 'livre' | 'pente' | 'granada' | 'kit' | 'apoio' | 'agarrar'
+  let gripModo = 'livre';     // 'livre' | 'pente' | 'granada' | 'kit' | 'boca' | 'mira' | 'apoio' | 'agarrar'
   let gripLugar = 'agarrar';  // o que um aperto AGORA faria, com a mão onde está
   let gripAntes = false;
   let gripDesdeT = 0;
   let gripDPeito = Infinity;  // mão de apoio ↔ zona do carregador, em metros
   let gripDApoio = Infinity;  // mão de apoio ↔ linha do cano, em metros
+  let gripDBoca = Infinity, gripDMira = Infinity;
   let querApoio = false;      // o jogador está pedindo a segunda mão na arma
 
   /* Um relógio de jogo só é confiável enquanto o jogo o passa; guardamos o
@@ -724,7 +750,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* As três zonas do CORPO (peito, ombro, quadril) contra a mão de apoio.
      Medidas sempre, recarregando ou não: é delas que sai a decisão do grip. */
   function lerZonas(apoio, cabeca, vista) {
-    gripDPeito = Infinity; gripDOmbro = Infinity; gripDQuadril = Infinity;
+    gripDPeito = gripDOmbro = gripDQuadril = gripDBoca = gripDMira = Infinity;
     if (!apoio || !cabeca) return;
     let yaw = 0;
     if (vista) { _eYaw.setFromQuaternion(_qVista.copy(vista), 'YXZ'); yaw = _eYaw.y; }
@@ -732,15 +758,19 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     gripDPeito = _apoioMao.distanceTo(zona(_peito, PEITO_OFF));
     gripDOmbro = _apoioMao.distanceTo(zona(_ombro, OMBRO_OFF));
     gripDQuadril = _apoioMao.distanceTo(zona(_quadril, QUADRIL_OFF));
+    gripDBoca = _apoioMao.distanceTo(zona(_quadril, BOCA_OFF));
+    if (temSegmento) gripDMira = _apoioMao.distanceTo(_quadril.copy(_ocular).addScaledVector(_eixo, LUNETA_FRENTE));
   }
 
   /* ================================================================
-     O GRIP ESQUERDO TEM CINCO TRABALHOS, E QUEM ESCOLHE É O LUGAR DA MÃO.
+     O GRIP ESQUERDO TEM VÁRIOS TRABALHOS, E QUEM ESCOLHE É O LUGAR DA MÃO.
 
      Decide UMA vez, no quadro em que o dedo desce, e vale até ele subir:
 
      · O LUGAR. Peito = pente (se há o que carregar), ombro = granada, quadril =
-       kit, guarda-mão = segurar a arma, resto = agarrar o mundo. As zonas se
+       kit, boca = comer, a mira da arma = trocar a mira, guarda-mão = segurar a
+       arma, resto = agarrar o mundo. Zona sem trabalho (`pode`) não existe: com
+       a vida cheia o quadril agarra o mundo como qualquer outro lugar. As zonas se
        sobrepõem de verdade (arma atravessada no peito), e ganha a mais PERTO em
        fração do próprio raio: a mão pousada no guarda-mão segura a arma mesmo
        que ele esteja na beira do peito. Empate exato, a ordem da lista.
@@ -754,8 +784,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        longe; um modo que mudasse no meio do aperto abriria a porta com a
        contagem estourada, e recarregar apontado para um baú abria o baú.
      ================================================================ */
-  function decidirGrip(gun, aperta) {
-    pedeRecargaPulso = pedeGranadaPulso = pedeKitMedicoPulso = false;
+  function decidirGrip(gun, aperta, pode, mirarBotao, tato) {
+    pedeRecargaPulso = pedeGranadaPulso = pedeKitMedicoPulso = pedeComerPulso = pedeMiraPulso = false;
     const naMao = coldreK < 0.5;
     /* "Há trabalho de carregador": a MESMA pergunta do `startReload` do game.js.
        Sem ela, a mão no peito com o pente cheio travaria o agarre por nada. */
@@ -765,9 +795,20 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     gripLugar = 'agarrar';
     const zona = (nome, d, raio) => { if (d / raio < perto) { perto = d / raio; gripLugar = nome; } };
     if (naMao && temTrabalho) zona('pente', gripDPeito, PEITO_RAIO);
-    zona('granada', gripDOmbro, OMBRO_RAIO);
-    zona('kit', gripDQuadril, QUADRIL_RAIO);
+    if (!pode || pode.granada) zona('granada', gripDOmbro, OMBRO_RAIO);
+    if (!pode || pode.kit) zona('kit', gripDQuadril, QUADRIL_RAIO);
+    if (pode && pode.comer) zona('boca', gripDBoca, BOCA_RAIO);
     if (naMao) zona('apoio', gripDApoio, APOIO_PEGA);
+    if (naMao && pode && pode.mira && recEstado === 'ociosa' && !engatado && !mirarBotao) zona('mira', gripDMira, LUNETA_RAIO);
+
+    /* a mão solta que CHEGA a uma zona útil sente que chegou */
+    if (gripLugar !== zonaSentida) {
+      zonaSentida = gripLugar;
+      if (tato && !aperta && gripLugar !== 'agarrar' && gripLugar !== 'apoio' && tAgora - zonaT >= ZONA_CARENCIA
+          && (gripLugar !== 'pente' || gun.mag * 3 <= gun.magSize)) {   // no peito, só com o pente no fim
+        zonaT = tAgora; tato.emitir('zona', { mao: 'left' });
+      }
+    }
 
     if (aperta && !gripAntes) {
       gripDesdeT = tAgora;
@@ -778,6 +819,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
         querApoio = gripModo === 'apoio';
         if (gripModo === 'granada') pedeGranadaPulso = true;
         else if (gripModo === 'kit') pedeKitMedicoPulso = true;
+        else if (gripModo === 'boca') pedeComerPulso = true;
+        else if (gripModo === 'mira') pedeMiraPulso = true;
         else if (gripModo === 'pente' && recEstado === 'ociosa') {
           pedeRecargaPulso = true;
           /* CARIMBO DA ORIGEM. O game.js só transforma este pulso em `KeyR` no
@@ -792,6 +835,26 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       if (prefs.apoio !== 'alternar' || !engatado) querApoio = false;
     }
     gripAntes = aperta;
+  }
+
+  /* No corte a lâmina começa apontada para o lado: o golpe espera ela cruzar a
+     frente da vista, e sai de qualquer jeito quando o braço para. */
+  const _mAntes = new THREE.Vector3(), _mAgora = new THREE.Vector3(), _lamina = new THREE.Vector3();
+  let golpePulso = false, golpeEm = 'pronto', golpeV = 0, temMao = false;
+  function lerGolpe(gun, mao, dt, vista, livre) {
+    golpePulso = false;
+    _mAgora.setFromMatrixPosition(mao.matrix);
+    const v = temMao && dt > 0 ? _mAgora.distanceTo(_mAntes) / dt : 0;
+    _mAntes.copy(_mAgora); temMao = true;
+    if (!gun.melee || !livre) { golpeV = 0; golpeEm = 'pronto'; return; }
+    if (v < GOLPE_SALTO) golpeV += (v - golpeV) * (1 - Math.exp(-dt / GOLPE_TAU));
+    if (golpeEm === 'pronto' && golpeV >= GOLPE_VEL) golpeEm = 'indo';
+    if (golpeEm === 'indo') {
+      _lamina.copy(_muzzleMundo).sub(_gripMundo).normalize();
+      const naFrente = !vista || _lamina.dot(_v5.set(0, 0, -1).applyQuaternion(vista)) >= GOLPE_VISTA;
+      if (naFrente || golpeV < GOLPE_VEL) { golpePulso = true; golpeEm = 'foi'; }
+    }
+    if (golpeEm === 'foi' && golpeV < GOLPE_REARME) golpeEm = 'pronto';
   }
 
   /* ================================================================
@@ -847,6 +910,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     t = 0, vista = null, empunhar, apoioBotao, mirarBotao = false, tato = null,
     /* as câmeras da sessão (`renderer.xr.getCamera().cameras`) e o pai delas */
     olhos = null, rig = null,
+    /* { kit, granada, comer, mira }: o que o aperto faria AGORA. Sem ele, kit e
+       granada valem sempre e as outras duas não existem. */
+    pode = null,
   } = {}) {
     const mao = punho || raio;
     if (!gun || !gun.group || !weaponRoot || !weaponRoot.parent || !mao || !raio) return null;
@@ -922,7 +988,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       }
     }
     lerZonas(apoio, cabeca, vista);
-    decidirGrip(gun, !!apoioBotao);
+    decidirGrip(gun, !!apoioBotao, pode, mirarBotao, tato);
+    lerGolpe(gun, mao, dt, vista, coldreK < 0.5 && !oculto && temSegmento);
 
     const vao = apoio ? _apoioMao.distanceTo(_punhoMundo) : 0;
     if (querApoio && podeApoiar && !engatado && gripDApoio <= APOIO_PEGA && vao >= VAO_MIN) engatado = true;
@@ -1246,12 +1313,13 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     recEvento = null;
     zerarRecarga();
     pedeRecargaPulso = false; pedidoT = -1e9;
-    pedeGranadaPulso = pedeKitMedicoPulso = false;
+    pedeGranadaPulso = pedeKitMedicoPulso = pedeComerPulso = pedeMiraPulso = false; zonaSentida = 'agarrar'; zonaT = -1e9;
+    golpePulso = temMao = false; golpeEm = 'pronto'; golpeV = 0;
     recUltimoCartuchoT = -1e9;
     /* O grip esquerdo volta a `livre`: a próxima sessão não pode nascer com o
        modo travado pelo aperto em que o jogador tirou o headset. */
     gripModo = 'livre'; gripLugar = 'agarrar'; gripAntes = querApoio = false; gripDesdeT = 0; _puxao.set(0, 0, 0);
-    gripDPeito = Infinity; gripDApoio = Infinity; gripDOmbro = Infinity; gripDQuadril = Infinity;
+    gripDPeito = gripDApoio = gripDOmbro = gripDQuadril = gripDBoca = gripDMira = Infinity;
   }
 
   return {
@@ -1277,6 +1345,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        validação de inventário/uso continua sendo a mesma de sempre. */
     pedeGranada: () => pedeGranadaPulso,
     pedeKitMedico: () => pedeKitMedicoPulso,
+    pedeComer: () => pedeComerPulso,     // `KeyF`
+    pedeMira: () => pedeMiraPulso,       // `KeyT`
+    golpeou: () => golpePulso,           // a faca cortou: vale por um clique
     /* O ESTADO DA RECARGA, e o registro CONGELADO da transição. `poll` não
        serve: a 72 Hz o frame em que o pente encaixa escapa da amostragem, e um
        teste que amostra mede outra coisa. */
@@ -1326,12 +1397,12 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
        `gripOcupado()` é o que o game.js passa como `apoiando` para
        js/xr/xrinteract.js: a mão que tem outro trabalho não agarra o mundo. Com
-       o botão SOLTO ela já responde pela mão pousada no guarda-mão ou no peito:
-       a interação roda antes desta função e o agarre direto dispara no PRIMEIRO
-       quadro do aperto, então fechar a porta só no aperto fecharia tarde.
+       o botão SOLTO ela já responde pela mão pousada em QUALQUER zona: a
+       interação roda antes desta função e o agarre direto dispara no PRIMEIRO
+       quadro do aperto, então fechar a porta só no aperto fecharia tarde. Kit e
+       granada ficavam de fora, e o kit usado ao lado do carro entrava nele.
        ================================================================ */
-    gripOcupado: () => vivo && (temApoio || (gripAntes ? gripModo !== 'agarrar'
-      : gripLugar === 'pente' || gripLugar === 'apoio')),
+    gripOcupado: () => vivo && (temApoio || (gripAntes ? gripModo : gripLugar) !== 'agarrar'),
     gripEsquerdo: () => ({
       modo: gripModo,
       desde: gripDesdeT,
@@ -1339,6 +1410,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       dApoio: gripDApoio,
       dOmbro: gripDOmbro,
       dQuadril: gripDQuadril,
+      dBoca: gripDBoca,
+      dMira: gripDMira,
+      lugar: gripLugar,
     }),
     /* A mira, medível de fora: a proximidade CONTÍNUA da janela (só alimenta
        o háptico) e — por contrato — NENHUM objeto: `aro` e `ponto` são `null`

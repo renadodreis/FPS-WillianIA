@@ -95,6 +95,7 @@
    folga larga (ver docs/vr/referencia-ui.md). */
 import { COR, FONTE, cartao } from './xrsocial.js';
 
+export const VIDA_BAIXA = 0.35;   // o mesmo limiar do aviso vermelho do monitor
 export const ARMA_W = 0.16, ARMA_H = 0.08;
 export const PULSO_W = 0.14, PULSO_H = 0.105;
 export const ARMA_CV_W = 512, ARMA_CV_H = 256;
@@ -285,6 +286,7 @@ const GRAU = Math.PI / 180;
 /* 28° e não menos: com a mão a 0,30 m à frente e 0,23 m abaixo do olho o painel
    está a 51° do horizonte, e a cabeça desce uns 28° (o resto é do olho). */
 export const PULSO_ENTRA = 28 * GRAU, PULSO_SAI = 38 * GRAU, PULSO_ESPERA_MS = 120;
+export const PULSO_DORSO = Math.cos(50 * GRAU);
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const pct = v => Math.max(0, Math.min(1, num(v)));
 const trava = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -310,18 +312,26 @@ export function createXrHud({
   let visto = { arma: false, pulso: false, mapa: false };
   let ultima = {};
   let olhando = false, olhaDesde = 0;
-  const _fr = new THREE.Vector3(), _qc = new THREE.Quaternion(), _inv = new THREE.Matrix4();
+  const _fr = new THREE.Vector3(), _dorso = new THREE.Vector3(), _qc = new THREE.Quaternion(), _inv = new THREE.Matrix4();
 
   /* `ancora` = posição de mundo do painel do pulso, ainda no braço. Sem câmera
      não há olhar a medir, e o painel fica (é o caso de quem usa o módulo solto). */
-  function olhaOPulso(d, camera, olho, ancora) {
+  function olhaOPulso(d, camera, olho, ancora, mao) {
     if (d.pulsoSempre || !camera || !olho) return true;
     camera.getWorldQuaternion(_qc);
     _fr.set(0, 0, -1).applyQuaternion(_qc);
     const ang = _fr.angleTo(_p.copy(ancora).sub(olho));
     /* com a mão esquerda no guarda-mão ou mirando, o pulso passa na frente da
        vista sem que ninguém o esteja consultando */
-    const quer = !d.apoiando && !d.ads && ang < (olhando ? PULSO_SAI : PULSO_ENTRA);
+    let quer = !d.apoiando && !d.ads && ang < (olhando ? PULSO_SAI : PULSO_ENTRA);
+    /* PERTO DO CANO O CONE NÃO BASTA. A mão espera ali, a 12° de quem olha por
+       cima da arma, e o painel acendia o tempo todo. Ali só conta o gesto do
+       relógio: o DORSO do pulso virado para o olho (−X do grip esquerdo; quem
+       vai segurar a arma mostra a palma ou o lado do polegar). */
+    if (quer && d.noCano && mao) {
+      _dorso.set(-1, 0, 0).applyQuaternion(mao.getWorldQuaternion(_qc));
+      quer = _dorso.dot(_p.copy(olho).sub(ancora).normalize()) > PULSO_DORSO;
+    }
     const t = agora();
     if (!quer) { olhando = false; olhaDesde = 0; } else if (!olhaDesde) olhaDesde = t;
     if (quer && t - olhaDesde >= PULSO_ESPERA_MS) olhando = true;
@@ -648,7 +658,7 @@ export function createXrHud({
     ctx.fillStyle = d.recarregando ? COR.valor : COR.titulo;
     ctx.fillText(d.recarregando ? 'RECARREGANDO' : String(d.arma || ''), ARMA_CV_W - 22, 44, 300);
 
-    barra(ctx, 22, 168, ARMA_CV_W - 44, 26, d.vida, '#5ce27a', 'rgba(255,255,255,0.12)');
+    barra(ctx, 22, 168, ARMA_CV_W - 44, 26, d.vida, pct(d.vida) < VIDA_BAIXA ? '#ff5a4d' : '#5ce27a', 'rgba(255,255,255,0.12)');
     barra(ctx, 22, 204, ARMA_CV_W - 44, 18, d.armadura, '#6db8ff', 'rgba(255,255,255,0.10)');
     if (p.tex) p.tex.needsUpdate = true;
   }
@@ -659,7 +669,7 @@ export function createXrHud({
     const br = d.br || null;
     const feed = Array.isArray(d.feed) ? d.feed.slice(-3) : [];
     const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : 'solo',
-      num(d.granadas), num(d.medkits), num(d.abates), feed.join('~')].join('|');
+      num(d.granadas), num(d.medkits), num(d.carne), num(d.abates), feed.join('~')].join('|');
     if (assin === p.assin) return;
     p.assin = assin;
 
@@ -686,6 +696,7 @@ export function createXrHud({
     }
     ctx.fillText('GRANADAS  ' + num(d.granadas), 20, 152);
     ctx.fillText('KITS  ' + num(d.medkits), 20, 200);
+    if (num(d.carne)) ctx.fillText('CARNE  ' + num(d.carne), 172, 200);
     if (br && Number.isFinite(br.ping)) {
       ctx.textAlign = 'right';
       ctx.fillText(br.ping + ' ms', PULSO_CV_W - 20, 200);
@@ -732,7 +743,7 @@ export function createXrHud({
     let pulsoOk = pendurar('pulso', pulso, PULSO_OFF) && !d.oculto;
     if (pulsoOk) {
       paineis.pulso.obj.updateWorldMatrix(true, false);
-      pulsoOk = olhaOPulso(d, camera, olho, paineis.pulso.obj.getWorldPosition(_alvo));
+      pulsoOk = olhaOPulso(d, camera, olho, paineis.pulso.obj.getWorldPosition(_alvo), pulso);
     } else { olhando = false; olhaDesde = 0; }
     /* o mapa acompanha o painel do pulso: mesma mão, mesma regra de sumiço.
        `oculto` cobre dirigir e voar — no carro o mapa some junto com o resto,

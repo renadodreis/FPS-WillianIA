@@ -9,6 +9,10 @@ import { OLHO } from './cabines.js';
 export function createHeli(deps) {
   const { CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos,
     isMobile = false,
+    /* o nome do controle que faz `acao` no aparelho em uso, e qual aparelho é
+       (js/primeirospassos.js, `controle`): a dica cita a tecla que o jogador
+       escolheu, o botão da tela ou o do Touch */
+    controle = acao => ({ mover: 'WASD', jump: 'ESPAÇO', crouch: 'CTRL' }[acao] || ''), aparelho = () => (isMobile ? 'toque' : 'pc'),
     getMove = () => null,
     /* chamado a cada ENTRADA e SAÍDA (game.js: solta o toque — C10). Aqui e
        não em quem chama: a saída pelo USAR vem de js/interact.js direto em
@@ -126,7 +130,10 @@ export function createHeli(deps) {
     SFX.carDoor();
     chaseCamPos.copy(camera.position);
     // celular: ⇧/⇩ são os botões de pular/agachar, que emitem o mesmo Space/Ctrl
-    centerMsg(isMobile ? 'Analógico voa · arrasto direito mira · ⇧/⇩ altura' : 'WASD voa · mouse mira · ESPAÇO/CTRL altura', 3500);
+    centerMsg({
+      toque: 'Analógico voa · arrasto direito mira · ⇧/⇩ altura',
+      quest: `${controle('mover')}: voa · ${controle('jump')}: sobe · ANALÓGICO DIR. ↓: desce`,
+    }[aparelho()] || `${controle('mover')} voa · mouse mira · ${controle('jump')}/${controle('crouch')} altura`, 3500);
     aoTrocar(true);   // entrando: o analógico já voa (decisão do dono)
     return true;
   }
@@ -250,6 +257,8 @@ export function createHeli(deps) {
     if (group.position.y < -1000) group.position.set(hs.x, hs.y + 0.05, hs.z);
   }
   const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, profundidadeNaFuselagem, setRemotePose,
-    destruido: false, semSustentacao: false, get vel() { return vel; } };
+    destruido: false, semSustentacao: false, get vel() { return vel; },
+    /* metros do trem de pouso até o que há embaixo (telhado inclusive) */
+    altura: () => Math.max(0, group.position.y - groundAt(group.position.x, group.position.z, group.position.y) - 0.55) };
   return api;
 }

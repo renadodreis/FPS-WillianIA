@@ -611,6 +611,7 @@ export function createWeaponRig(deps) {
 
   return {
     adsPose, hipPose, activeSight, cycleSight, invalidatePose, sightRefK,
+    miras: gun => (stateOf(gun) ? stateOf(gun).profile.sights.length : 0),
     status, inspect, ancoras, mechState, getAlignmentMetrics,
     attachComplements, applySightVisibility, update, ejectShell,
     get shellsAlive() { return SHELLS.filter(s => s.live).length; }, // QA/pool

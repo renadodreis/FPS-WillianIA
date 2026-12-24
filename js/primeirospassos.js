@@ -26,7 +26,7 @@ const VOLTA_MS = 6000;             // passo interrompido volta com pelo menos is
 const GRAU = Math.PI / 180;
 
 /* o botão do Touch que faz cada coisa (js/xr/xrinput.js) */
-export const NO_TOUCH = Object.freeze({ jump: 'A', use: 'X', reload: 'Y', mover: 'ANALÓGICO ESQ.' });
+export const NO_TOUCH = Object.freeze({ jump: 'A', use: 'X', reload: 'Y', trocar: 'B', mover: 'ANALÓGICO ESQ.' });
 
 /* `quest`/`pc`/`toque`: o texto na língua de cada controle (string ou função de
    `c` = { tecla(id), botao(act), e }). Sem texto = o passo não existe ali.
@@ -123,6 +123,15 @@ export const OCASIOES = Object.freeze([
     quest: 'GRIP esquerdo no cano segura com as duas mãos',
     pode: e => !e.corpoACorpo && e.duasMaos === false,
     feito: f => f.duasMaos },
+  { id: 'comer', nome: 'Comer',
+    quest: 'Mão esquerda na boca + GRIP: come a carne',
+    pode: e => e.vida < 0.8 && e.carne > 0,
+    segue: e => e.vida < 0.98 && e.carne > 0,
+    feito: f => f.comidas > 0 },
+  { id: 'mira', nome: 'Trocar a mira',
+    quest: 'GRIP esquerdo em cima da mira troca a mira',
+    pode: e => e.miras > 1,
+    feito: f => f.miras > 0 },
 ]);
 const NENHUMA = [];
 const ocasioesDe = plataforma => (plataforma === 'quest' ? OCASIOES : NENHUMA);
@@ -140,9 +149,9 @@ export function passosDe(plataforma, modo) {
    ================================================================ */
 export function criarMedidor() {
   const zero = () => ({ plataforma: '', olhou: 0, girou: 0, andou: 0, tiros: 0, recargas: 0, trocas: 0,
-    baus: 0, kits: 0, granadas: 0, pegouPente: false, duasMaos: false, mirou: false, correuMs: 0, pulou: false, agachou: false });
+    baus: 0, kits: 0, granadas: 0, comidas: 0, miras: 0, pegouPente: false, duasMaos: false, mirou: false, correuMs: 0, pulou: false, agachou: false });
   let f = zero();
-  const a = { ok: false, x: 0, z: 0, yaw: 0, giro: 0, arma: -1, armas: 0, pente: 0, recarregando: false, baus: 0, kits: 0, granadas: 0 };
+  const a = { ok: false, x: 0, z: 0, yaw: 0, giro: 0, arma: -1, armas: 0, pente: 0, recarregando: false, baus: 0, kits: 0, granadas: 0, carne: 0, miraId: '' };
   const volta = r => Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) / GRAU;
   function ler(e, dtMs) {
     f.plataforma = e.plataforma;
@@ -166,13 +175,15 @@ export function criarMedidor() {
       f.baus += Math.max(0, e.baus - a.baus);
       if (e.kits < a.kits) f.kits++;
       if (e.granadas < a.granadas) f.granadas++;
+      if (e.carne < a.carne) f.comidas++;
+      if (e.arma === a.arma && e.miraId !== a.miraId) f.miras++;
       if (e.penteNaMao) f.pegouPente = true;
       if (e.duasMaos) f.duasMaos = true;
     }
     a.ok = true;
     a.x = e.x; a.z = e.z; a.yaw = e.yaw; a.giro = e.giro; a.arma = e.arma; a.armas = e.armas;
     a.pente = e.pente; a.recarregando = e.recarregando; a.baus = e.baus;
-    a.kits = e.kits; a.granadas = e.granadas;
+    a.kits = e.kits; a.granadas = e.granadas; a.carne = e.carne; a.miraId = e.miraId;
     return f;
   }
   return { ler, corta() { a.ok = false; }, zerar() { f = zero(); a.ok = false; }, get fatos() { return f; } };

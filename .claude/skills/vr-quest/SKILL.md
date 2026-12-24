@@ -636,6 +636,28 @@ Medidas em 2026-09-03 com a sonda de screenshot do kit emulado (bootEmVR +
   navegador do Quest (seção "Abas duplicadas matam a interação") e o
   passo-a-passo exato do dono.
 
+### O grip esquerdo tem sete lugares, e zona sem trabalho não existe
+
+Peito = pente, ombro = granada, quadril = kit, boca = comer, a mira da arma =
+trocar a mira, guarda-mão = segunda mão, resto = agarrar o mundo. Quem decide é
+`decidirGrip` (js/xr/xrweapon.js), uma vez por aperto, pela zona mais perto em
+fração do raio. Regras que já quebraram:
+
+- **`pode` diz o que o aperto faria AGORA** (`podeAgora()` no game.js: kit com
+  vida cheia é `false`). Ação nova num lugar do corpo entra ali também, senão a
+  zona engole o agarre do mundo por nada.
+- **`gripOcupado()` vale para TODA zona, com o botão ainda solto.** A interação
+  roda antes da arma no quadro, e o agarre direto dispara no 1º quadro do
+  aperto: só o pente e o guarda-mão fechavam a porta, e o kit no quadril ao
+  lado do helicóptero curava E embarcava.
+- **A faca corta com o braço** (`golpeou()`): velocidade da mão no espaço do
+  RIG. Teste de golpe move o controle em poucos passos; `levar` lento não golpeia.
+- **Painel do pulso:** perto do cano (`noCano`) só acende com o DORSO da mão
+  esquerda (−X do gripSpace) virado ao olho. Teste que põe a mão esquerda com
+  orientação identidade ao lado da arma já não vê o painel.
+- **Peça da cabine se mede no espaço da CARROCERIA**, que fica `comDrop` acima
+  do grupo do carro (0,65 m no buggy).
+
 ### A mira sai da ARMA, não do controle
 
 Hierarquia: linha de mira da arma (a ocular do perfil, onde o jogador põe o
