@@ -46,8 +46,15 @@ function instalar() {
       dev.quaternion.set(q.x, q.y, q.z, q.w);
     },
     repouso() { S.mao('right', [0.2, -0.35, -0.3]); S.mao('left', [-0.25, -0.6, -0.1]); },
-    async toque(id, q = 'right') { A.botao(q, id, 1); await A.espera(120); A.botao(q, id, 0); await A.espera(200); },
-    async mira(alvo, q = 'right') { S.mao(q, [q === 'left' ? -0.2 : 0.2, -0.35, -0.25], alvo); await A.espera(200); },
+    /* tempo E quadros: com a máquina cheia um quadro passa de 120 ms, e o aperto inteiro
+       cabia entre duas leituras do controle. O clique sumia e a falha parecia do menu. */
+    async quadros(ms, n) {
+      const sessao = MP.renderer.xr.getSession();
+      await A.espera(ms);
+      for (let i = 0; i < n; i++) await new Promise(f => sessao.requestAnimationFrame(f));
+    },
+    async toque(id, q = 'right') { A.botao(q, id, 1); await S.quadros(120, 2); A.botao(q, id, 0); await S.quadros(200, 2); },
+    async mira(alvo, q = 'right') { S.mao(q, [q === 'left' ? -0.2 : 0.2, -0.35, -0.25], alvo); await S.quadros(200, 2); },
     async usar(id, onde = 'centro', q = 'right') {
       const l = S.linha(id);
       if (!l) throw new Error(`sem a linha ${id}: ${S.est().linhas.map(x => x.id)}`);

@@ -38,10 +38,51 @@ export const IMA = Object.freeze({
   TENTA: 4,
 });
 
+/* ================================================================
+   POR QUAL OLHO ELE MIRA — a arma aprende, sem perguntar.
+
+   O DEFEITO. Mirar pelo botão põe a arma no olho direito (`prefs.olho`). Um
+   terço das pessoas mira com o esquerdo, e com os dois olhos abertos a mira de
+   perto aparece DUAS vezes: quem cobre o inimigo com a imagem do outro olho
+   atira 4,9° para o lado, 2,7 m a 37 m. Medido: 0 de 42 tiros no corpo contra
+   48 de 48 pelo olho certo, com a mesma mão. A opção existe no menu, mas quem
+   erra assim não tem como adivinhar que é isso.
+
+   A PROVA É A TELA: no instante do tiro, a reta que sai do OUTRO olho e passa
+   na massa de mira entra no corpo, e a do olho usado passa longe dele. Seis
+   tiros assim, em dois apertos ou mais, trocam o olho. Um tiro mirado certo pelo olho de
+   sempre zera a conta, e cada troca dobra a prova que a próxima exige. Quem
+   escolheu no menu manda: `escolheu()` desliga o aprendizado.
+   Nada aqui mexe no tiro: ele continua saindo por onde a arma aponta.
+   ================================================================ */
+export const OLHO = Object.freeze({ DENTRO: 0.4, FORA: 1.5, TIROS: 6, APERTO_MS: 250 });
+export function criarOlhoAprendido({ trocar }) {
+  let votos = 0, apertos = 0, ultimo = -1e9, exige = OLHO.TIROS, manual = false;
+  const graus = m => (m ? Math.atan2(m.falta, m.d) * 180 / Math.PI : Infinity);
+  return {
+    /* `usado` e `outro`: o `Ima.mede` da reta de cada olho pela massa de mira */
+    tiro(usado, outro, agora) {
+      const u = graus(usado), o = graus(outro);
+      const peloOutro = o < OLHO.DENTRO && u > OLHO.FORA;
+      if (!manual) {
+        if (u < OLHO.DENTRO) votos = apertos = 0;
+        else if (peloOutro) {
+          votos++; if (agora - ultimo > OLHO.APERTO_MS || !apertos) apertos++;
+          if (votos >= exige && apertos >= 2) { votos = apertos = 0; exige *= 2; trocar(); }
+        }
+      }
+      ultimo = agora;
+      return peloOutro;
+    },
+    escolheu() { manual = true; votos = apertos = 0; },
+    estado: () => ({ votos, apertos, exige, manual }),
+  };
+}
+
 export function criarIma(THREE, { corpo, visivel, listas, combate }) {
   const v = new THREE.Vector3(), c = new THREE.Vector3(), eixo = new THREE.Vector3();
   const antes = new THREE.Vector3(), vel = new THREE.Vector3();
-  let seguido = null, ultimo = null;
+  let seguido = null, ultimo = null, recusou = false;   // recusou: havia corpo no cone, e a visada disse não
   const cand = [];
   const entra = r => Math.max(0, Math.min(r * IMA.FUNDO, r - IMA.MARGEM));   // a esta distância do centro
   const gira = (d, D, r, ang) => { eixo.crossVectors(d, v); if (eixo.lengthSq() < 1e-14) return false; d.applyAxisAngle(eixo.normalize(), ang - Math.asin(Math.min(1, entra(r) / D))).normalize(); return true; };
@@ -71,6 +112,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
      projétil (0 = instantâneo) e `queda` = m/s²: a esfera é a do instante em
      que a bala chega. Devolve o alvo, ou null se o tiro ficou como estava. */
   function puxa(o, d, { olho, frente, alcance = 200, bala = 0, queda = 0 }) {
+    recusou = false;
     ultimo = null;
     cand.length = 0;
     let fundo = -1, fx = 0, fy = 0, fz = 0, fr = 0, fD = 0, fAng = 0;   // a esfera em que a reta já entra mais
@@ -116,7 +158,37 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
       ultimo = { alvo: k.a, graus: k.falta * 180 / Math.PI };
       return k.a;
     }
+    recusou = cand.length > 0;
     return null;
   }
-  return { quadro, puxa, get ultimo() { return ultimo; }, get seguido() { return seguido; }, vel };
+  /* PARA O DIÁRIO: por onde a linha de mira passou, medido do inimigo mais perto
+     dela. `d` = distância; `falta` = m entre a reta e a pele (0 = dentro);
+     `lado`/`alto` = ° da mira à direita/acima do MEIO do corpo. Erro que se
+     repete para um lado é defeito (o olho errado na mira, o cano torto); espalhado
+     é mão. null = ninguém a menos de 15° */
+  function mede(o, d, alcance = 200) {
+    let menor = 15 * Math.PI / 180, r = null;
+    for (const l of listas()) for (const a of l) {
+      if (!vale(a)) continue;
+      const base = a.hitSpheres();
+      if (!base.length) continue;
+      let pe = Infinity, topo = -Infinity;
+      for (const s of base) { pe = Math.min(pe, s.c.y - s.r); topo = Math.max(topo, s.c.y + s.r); }
+      const meio = (Math.min(pe, a.group.position.y) + topo) / 2;
+      v.set(a.group.position.x, meio, a.group.position.z).sub(o);
+      const D = v.length(), ang = v.angleTo(d);
+      if (D > alcance || D < 0.5 || ang >= menor) continue;
+      menor = ang;
+      const plano = Math.hypot(d.x, d.z) || 1e-6, V = Math.hypot(v.x, v.z) || 1e-6;
+      r = { a, d: D, lado: Math.asin((d.z * v.x - d.x * v.z) / (plano * V)), alto: Math.atan2(d.y, plano) - Math.atan2(v.y, V) };
+    }
+    if (!r) return null;
+    let falta = Infinity;
+    for (const s of listas()[0].includes(r.a) ? r.a.hitSpheres() : corpo.naReta(r.a, o, d, alcance)) {
+      v.copy(s.c).sub(o);
+      falta = Math.min(falta, v.addScaledVector(d, -Math.max(0, v.dot(d))).length() - s.r);
+    }
+    return { d: r.d, falta: Math.max(0, falta), lado: r.lado * 180 / Math.PI, alto: r.alto * 180 / Math.PI };
+  }
+  return { quadro, puxa, mede, get ultimo() { return ultimo; }, get recusou() { return recusou; }, get seguido() { return seguido; }, vel };
 }

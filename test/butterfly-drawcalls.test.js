@@ -36,6 +36,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
+const { contarSorteio } = require('./helpers/sorteio');
 
 /* paleta de js/amb.js:11, na ordem — a borboleta i usa bColors[i % 5] */
 const PALETA = [0xffd24d, 0xff8ac2, 0x9ad9ff, 0xfff3c4, 0xcf9aff];
@@ -56,28 +57,11 @@ const OURO_TRIS = N_ASAS * 2;
    ou seja [0,3 ; 1,3]: 1,0 rad de amplitude. */
 const FLAP_AMPLITUDE = 1.0;
 
-/* stream seedado A JUSANTE de createAmb (game.js:2267). Animais (2272) e
-   esqueletos (2279) nascem DEPOIS das borboletas: se a fusão consumir um
-   `Math.random` a mais ou a menos, estes andam — e o mapa inteiro atrás.
-   Os dois canários são imutáveis depois do worldgen: `size` é sorteado dentro
-   do laço de criação (js/animals.js) e `idlePhase` (js/skeletons.js:268) só é
-   LIDO pela animação, nunca reescrito. Posição não serve: bicho e esqueleto
-   renascem, e aí o valor vira função do relógio, não da semente.
-   RECAPTURADO em 2026-09-28: as construções passaram a sortear num PRNG
-   próprio (js/paredes.js) e o stream seedado depois delas encurtou 5.923
-   sorteios na seed 424242 (borboletas, animais e esqueletos são a jusante).
-   `animais` bate com o que test/animal-drawcalls.test.js colheu por conta
-   própria; os anteriores estão no histórico deste arquivo.
-   RECAPTURADO de novo em 2026-09-28: árvores, pedras e cactos passaram a
-   sortear num PRNG próprio (js/obstaculos.js) para os bots os enxergarem
-   (B7), e o stream seedado depois da vegetação encurtou 7.756 sorteios na
-   seed 424242 — tudo aqui é a jusante. `animais` bate de novo com o que
-   test/animal-drawcalls.test.js colheu por conta própria. */
-const OURO_SEED = {
-  animais: [1.0784, 1.094, 0.995, 1.0415, 0.9101, 1.1069, 1.0152, 1.0936,
-    0.85, 0.85, 0.85, 0.85, 0.85],
-  esqueletos: [1.581, 2.9857, 4.4827, 5.9104, 1.425, 0.9081, 1.3044],
-};
+/* Quantos sorteios semeados o js/amb.js gasta no boot. js/amb.js roda no MEIO do
+   worldgen: um objeto do three criado fora do `noSeed` são 4 a mais, e o mapa inteiro
+   depois dele anda. O valor sorteado a jusante (tamanho de cervo, fase de esqueleto)
+   era o vigia e reprovava a cada mudança de relevo (test/helpers/sorteio.js). */
+const SORTEIOS = 1019;
 
 /* CSM. O número absoluto de csmMaterials NÃO é asserção aqui de propósito: ele
    é o total do jogo inteiro e sobe legitimamente quando qualquer outro módulo
@@ -96,9 +80,9 @@ const OURO_SEED = {
 
 describe('Borboletas — asas fundidas sem mudar o que aparece',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
-    let h, perfil, batida, semente;
+    let h, perfil, batida, sorteio;
     before(async () => {
-      h = await bootGame({ port: 3252 });
+      h = await bootGame({ port: 3252, initScripts: [contarSorteio] });
 
       perfil = await h.play((paleta, nAsas) => {
         const MP = window.QA.MP, G = window.QA.G;
@@ -175,14 +159,15 @@ describe('Borboletas — asas fundidas sem mudar o que aparece',
           frustumCulled: asas.map(o => o.frustumCulled),
           renderOrder: asas.map(o => o.renderOrder),
           /* quem MAIS no projeto usa renderOrder: se alguém passar a usar, o
-             -1 das asas deixa de ser "o primeiro da fila" em silêncio. Só os
-             TRANSPARENTES: o three desenha os opacos antes, noutra fila (é onde
-             o céu usa renderOrder = 1). */
+             -1 das asas deixa de ser "o primeiro da fila" em silêncio. Só quem
+             passa na FRENTE (≤ -1): vir depois não tira o lugar delas, e os
+             olhos de gato da pista vêm (2, js/estradadesenho.js). Só os
+             TRANSPARENTES: o three desenha os opacos antes, noutra fila. */
           outrosRenderOrder: (() => {
             let n = 0;
             MP.scene.traverse(o => {
               const transparente = o.material && [].concat(o.material).some(m => m.transparent);
-              if (!alvo.has(o) && transparente && (o.renderOrder || 0) !== 0) n++;
+              if (!alvo.has(o) && transparente && (o.renderOrder || 0) <= -1) n++;
             });
             return n;
           })(),
@@ -237,10 +222,7 @@ describe('Borboletas — asas fundidas sem mudar o que aparece',
         return { nAsas: quadros[0].length, quadros };
       });
 
-      semente = await h.play(() => ({
-        animais: window.QA.G.Animals.list.map(a => +a.size.toFixed(4)),
-        esqueletos: window.QA.G.Skeletons.list.map(k => +k.idlePhase.toFixed(4)),
-      }));
+      sorteio = await h.play(() => window.__sorteio);
     });
     after(async () => { if (h) await h.close(); });
 
@@ -314,14 +296,12 @@ describe('Borboletas — asas fundidas sem mudar o que aparece',
     it('5b) as asas desenham primeiro entre os transparentes (renderOrder -1)', () => {
       assert.deepEqual(perfil.renderOrder, [-1]);
       assert.equal(perfil.outrosRenderOrder, 0,
-        'alguém passou a usar renderOrder: o -1 das asas não é mais o primeiro da fila');
+        'outro transparente usa renderOrder ≤ -1: as asas não são mais as primeiras da fila');
     });
 
-    it('6) o stream seedado não andou (animais e esqueletos são a jusante)', () => {
-      assert.deepEqual(semente.animais, OURO_SEED.animais,
-        'animais: ' + JSON.stringify(semente.animais));
-      assert.deepEqual(semente.esqueletos, OURO_SEED.esqueletos,
-        'esqueletos: ' + JSON.stringify(semente.esqueletos));
+    it('6) a fusão não gasta sorteio semeado: a conta do js/amb.js é a de sempre', () => {
+      const amb = Object.entries(sorteio).filter(([k]) => /^amb\.js:/.test(k));
+      assert.equal(amb.reduce((a, [, v]) => a + v, 0), SORTEIOS, `js/amb.js gastou ${JSON.stringify(amb)}`);
     });
 
     it('7) nenhuma asa entra no CSM e nenhum material registrado ficou sem shader', () => {

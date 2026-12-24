@@ -233,8 +233,29 @@ export function createWeaponRig(deps) {
     steel: new THREE.MeshStandardMaterial({ color: 0x343a42, metalness: 0.82, roughness: 0.3 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x0a1013, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.4, depthWrite: false }),
   };
-  function reticleMat(color) {
-    return new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+  /* A CRUZ É COLIMADA, como a de uma luneta de verdade: o vidro a mostra na
+     DIREÇÃO do cano, de onde quer que o olho a veja, e ela corre no vidro quando
+     a cabeça sai do centro. Pintada no tubo, cada milímetro de olho fora do eixo
+     a punha 18 cm longe do ponto de impacto a 50 m. Só no headset: no monitor o
+     tiro sai do centro da tela. Cada fio nasce no centro do vidro, com o -Z dele
+     no eixo da mira; `vidro` é o raio em que o desenho é recortado. */
+  const colimada = { value: 0 };
+  function reticleMat(color, vidro) {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.uColimada = colimada; sh.uniforms.uVidro = { value: vidro };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uColimada;\nvarying vec2 vNoVidro;')
+        .replace('#include <project_vertex>', `
+          vec3 centro = modelViewMatrix[3].xyz, eixo = -normalize(modelViewMatrix[2].xyz);
+          vec3 corre = (eixo * dot(centro, eixo) - centro) * uColimada;   // zero com o olho no eixo
+          transformed.xy += vec2(dot(corre, modelViewMatrix[0].xyz), dot(corre, modelViewMatrix[1].xyz));
+          vNoVidro = transformed.xy;
+          #include <project_vertex>`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uVidro;\nvarying vec2 vNoVidro;')
+        .replace('#include <clipping_planes_fragment>', 'if (dot(vNoVidro, vNoVidro) > uVidro * uVidro) discard;\n#include <clipping_planes_fragment>');
+    };
+    mat.customProgramCacheKey = () => 'reticuloColimado';
+    return mat;
   }
   function markGlass(obj) { obj.userData.sightGlass = true; return obj; }
 
@@ -254,7 +275,7 @@ export function createWeaponRig(deps) {
       const lens = markGlass(new THREE.Mesh(new THREE.CircleGeometry(0.024, 16), MAT.glass));
       lens.position.set(ex, ey, mz);
       g.add(lens);
-      const mat = reticleMat(0xff2222);
+      const mat = reticleMat(0xff2222, 0.024);
       const dot = markGlass(new THREE.Mesh(new THREE.CircleGeometry(0.0035, 8), mat));
       dot.position.set(ex, ey, mz - 0.003);
       g.add(dot);
@@ -275,19 +296,17 @@ export function createWeaponRig(deps) {
         ring.position.set(ex, ey, mz + dz);
         g.add(ring);
       }
-      const mat = reticleMat(0x111111);
-      const h = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(0.044, 0.0016), mat));
+      const mat = reticleMat(0x111111, 0.027);
+      const h = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(0.108, 0.0016), mat));
       h.position.set(ex, ey, mz);
-      const v = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(0.0016, 0.044), mat));
+      const v = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(0.0016, 0.108), mat));
       v.position.set(ex, ey, mz - 0.001);
       g.add(h, v);
       st.reticles.push({ sight, mat });
     } else if (sight.type === 'scope') {
-      /* luneta do próprio modelo: só a cruz, na PONTA DA FRENTE do tubo. Na
-         ocular, a 19 cm do olho, cada milímetro de cabeça fora do eixo tirava a
-         cruz 13 cm do ponto de impacto a 25 m; na frente, 9 */
-      const mat = reticleMat(0x0a0a0a), r = sight.lente || 0.026, z = c === sight ? c.front[2] : c.eye[2] - 0.006;
-      for (const [w, h] of [[r * 2, 0.0007], [0.0007, r * 2]]) {
+      /* luneta do próprio modelo: só a cruz, na PONTA DA FRENTE do tubo */
+      const r = sight.lente || 0.026, mat = reticleMat(0x0a0a0a, r), z = c === sight ? c.front[2] : c.eye[2] - 0.006;
+      for (const [w, h] of [[r * 4, 0.0007], [0.0007, r * 4]]) {
         const fio = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat));
         fio.position.set(ex, ey, z);
         g.add(fio);
@@ -532,6 +551,7 @@ export function createWeaponRig(deps) {
   }
 
   return {
+    colimar: sim => { colimada.value = sim ? 1 : 0; },
     adsPose, hipPose, activeSight, cycleSight, invalidatePose, sightRefK,
     miras: gun => (stateOf(gun) ? stateOf(gun).profile.sights.length : 0),
     status, inspect, ancoras, mechState, getAlignmentMetrics,
