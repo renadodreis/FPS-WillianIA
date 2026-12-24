@@ -306,7 +306,7 @@ export function createXrInteract({
       if (lista.length) fora.push(lista);
     }
 
-    if (Heli && Heli.group) {
+    if (Heli && Heli.group && !window.__BR_heliTaken) {
       const d = P.distanceTo(Heli.group.position);
       if (d < OLHAR_LONGE) {
         fora.push([{ id: 'heli', txt: 'PILOTAR HELICÓPTERO', pos: _pto(Heli.group.position.x, Heli.group.position.y, Heli.group.position.z), raio: 5, casca: CASCA.heli, acionavel: d < 5 }]);
@@ -316,7 +316,7 @@ export function createXrInteract({
     /* O VEÍCULO é sempre o `nearest` do JOGO, nunca o que a mão apontar: quem
        entra no carro é `tryToggleCar`, e marcar outro seria mentir. */
     if (Car && Car.nearest) {
-      const near = Car.nearest(P);
+      const near = Car.nearest(P, true);
       if (near && near.v && near.v.group && near.d < OLHAR_LONGE) {
         const nome = (near.v.cfg && near.v.cfg.name) || 'VEÍCULO';
         fora.push([{ id: 'carro', txt: 'ENTRAR — ' + nome, pos: _pto(near.v.group.position.x, near.v.group.position.y, near.v.group.position.z), raio: 4.5, casca: CASCA.carro, acionavel: near.d < 4.5 }]);
