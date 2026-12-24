@@ -115,6 +115,30 @@ describe('Corpo dos inimigos', () => {
     assert.ok(brilho(1) > brilho(0) * 3, `olho ${brilho(0)} → ${brilho(1)}`);
   });
 
+  /* o canhão do robô flutuava a 11 cm do cotovelo e os ombros, a 6 cm do tórax:
+     ninguém media se as peças encostam. Vão da superfície de cada osso à do que o
+     segura (amostra de um lado, triângulo do outro) */
+  for (const esp of Object.keys(ESPECIES)) it(`${esp}: nenhuma peça solta do corpo, parado, andando ou mirando`, () => {
+    const T = P.THREE, tr = new T.Triangle(), q = new T.Vector3(), p = new T.Vector3(), vec = v => new T.Vector3(v.x, v.y, v.z);
+    const SEGURA = [[1, 0], [2, 1], [3, 1], [4, 3], [5, 1], [6, 5], [7, 0], [8, 7], [9, 8], [10, 0], [11, 10], [12, 11], ...(esp === 'robo' ? [[13, 6]] : [])];
+    const vao = (A, B) => {
+      let m = 0.3; const caixas = B.map(t => new T.Box3().setFromPoints(t));
+      for (const t of A) for (let i = 0; i <= 3; i++) for (let k = 0; i + k <= 3; k++) {
+        p.set(0, 0, 0).addScaledVector(t[0], i / 3).addScaledVector(t[1], k / 3).addScaledVector(t[2], 1 - (i + k) / 3);
+        for (let j = 0; j < B.length && m > 0.01; j++) if (caixas[j].distanceToPoint(p) < m) m = Math.min(m, tr.set(...B[j]).closestPointToPoint(p, q).distanceTo(p));
+      }
+      return m;
+    };
+    for (const [modo, vel, mira] of [['parado', 0, 0], ['andando', VEL[esp][0], 0], ['mirando', 0, 1]]) {
+      const c = P.por(esp, { escala: ESPECIES[esp], classe: P.CLASSE.SOLDADO }); c.pose.mira = mira; andar(c, 0, vel);
+      for (let i = 0; i < (vel ? 4 : 1); i++) {
+        andar(c, 0, vel, 9); const G = {};
+        for (const t of P.desenho(c).tri) { const x = t.map(vec); if (tr.set(...x).getArea() > 1e-7) (G[t[0].osso] = G[t[0].osso] || []).push(x); }
+        for (const [o, pai] of SEGURA) { const d = Math.min(vao(G[o], G[pai]), vao(G[pai], G[o])); assert.ok(d < 0.025, `${modo}: osso ${o} a ${(d * 100).toFixed(1)} cm do osso ${pai}`); }
+      }
+    }
+  });
+
   it('doze soldados são um comando de desenho, e nada disso gasta o Math.random semeado', async () => {
     const { THREE } = P, { corposDe } = await import('../js/corpos.js');
     const r = Math.random; let n = 0; Math.random = () => { n++; return r(); };
