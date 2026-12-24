@@ -74,7 +74,9 @@ export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, 
       ligado = true; antesGas = 0;
       partida = quente ? null : agora();
       vai(V.tudo.gain, 1, 0.02);
-      if (!quente) for (let i = 0; i < 4; i++) estalo(0.02 + i * 0.115, 0.1, 0.07, 420, 160);
+      if (!quente && !amostras?.tocar('starter', V.tudo, 0.29, perfil === 'truck' ? 0.85 : perfil === 'sport' ? 1.13 : 1)) {
+        for (let i = 0; i < 4; i++) estalo(0.02 + i * 0.115, 0.1, 0.07, 420, 160);
+      }
     },
     desligar() {
       if (!V || !ligado) return;

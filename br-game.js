@@ -2535,6 +2535,7 @@
                 rp.carHintT = 0;
               }
             }
+            if (rp.alive) MP.SFX.motorRemoto(rp.id, gp, v.cfg.engine, v.remoteHint?.ttl > 0 ? v.remoteHint.speed : 0);
             G.Car.wake(v); // callback de suspensão + AABB antes da pose direta
             v.chassisBody.position.set(gp.x, gp.y, gp.z);
             v.chassisBody.velocity.set(0, 0, 0);
@@ -2552,6 +2553,7 @@
           const hm = rp.heliMotion;
           if (nowMs - hm.at > 500) { hm.speed = 0; hm.turn = 0; }
           G.Heli.setRemotePose(rp.group.position, rp.yaw, dt, hm);
+          if (rp.alive) MP.SFX.motorRemoto(rp.id, rp.group.position, 'heli', hm.speed);
         }
       }
       // carro solto de outro (carRola): persegue a pose repassada e assenta

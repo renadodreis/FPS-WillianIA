@@ -148,3 +148,11 @@ export function passagem(de, ate, ouvido) {
   const d2 = (px - ouvido.x) ** 2 + (py - ouvido.y) ** 2 + (pz - ouvido.z) ** 2;
   return d2 < 0.25 ** 2 || d2 > 3.5 ** 2 ? null : { x: px, y: py, z: pz };
 }
+
+// Velocidade radial positiva quando se afasta. Não afinar a partir de
+// teleporte, retomada de aba ou correção brusca da posição de rede.
+export function doppler(anterior, atual, dt) {
+  if (!(dt > 0 && dt < 0.3)) return 1;
+  const radial = (atual - anterior) / dt;
+  return Math.abs(radial) <= 75 ? 343 / (343 + radial) : 1;
+}

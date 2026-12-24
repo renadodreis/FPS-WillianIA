@@ -111,6 +111,46 @@ describe('Mix da partida', () => {
     assert.equal(r.fontes.length, r.total);
   });
 
+  it('a chave só gira na partida a frio', async () => {
+    const n = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      return [false, true].map(quente => {
+        window.fontes.length = 0;
+        S.engineStart('normal', quente);
+        S.engineUpdate(0, false);
+        return window.fontes.filter(f => !f.loop && f.offset > 0).length;
+      });
+    });
+    assert.deepEqual(n, [1, 0]);
+  });
+
+  it('um motor por piloto audível, com corte por distância e parada sem atualização', async () => {
+    const r = await h.play(async () => {
+      const { createSFX } = await import('/js/sfx.js');
+      const ctx = new OfflineAudioContext(2, 44100, 44100), original = window.AudioContext;
+      const S = createSFX({ SETTINGS: { vol: 1 } });
+      try {
+        window.AudioContext = function () { return ctx; };
+        await S.init();
+      } finally { window.AudioContext = original; }
+      S.setSpatial({ camera: { position: { x: 0, y: 0, z: 0 } } });
+      window.fontes.length = 0;
+      for (let i = 0; i < 100; i++) {
+        S.motorRemoto('a', { x: 8, y: 0, z: -1 }, 'truck', 14);
+        S.motorRemoto('b', { x: 10, y: 4, z: 0 }, 'heli', 16);
+        S.motorRemoto('c', { x: 240, y: 0, z: 0 }, 'normal', 10);
+      }
+      const fontes = window.fontes.filter(f => f.loop).length, antes = S.debugAudio().active;
+      const mix = await ctx.startRendering();
+      const pico = (c, t) => mix.getChannelData(c).slice(t * 44100).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      return { fontes, antes, depois: S.debugAudio().active, esq: pico(0, 0), dir: pico(1, 0), fim: pico(1, 0.8) };
+    });
+    assert.equal(r.fontes, 2);
+    assert.equal(r.antes, 2);
+    assert.equal(r.depois, 0);
+    assert.ok(r.dir > r.esq * 3 && r.dir > 0.005 && r.fim < 0.00001, JSON.stringify(r));
+  });
+
   it('renderiza chuva em estéreo, passos, rajada e pausa sem saturar ou vazar som', async () => {
     const r = await h.play(async () => {
       const { createSFX } = await import('/js/sfx.js');
@@ -138,7 +178,7 @@ describe('Mix da partida', () => {
         pico: l.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(d[i])), 0),
       };
     });
-    assert.deepEqual(r.bancos, ['clima', 'combate', 'impactos', 'mundo', 'passos', 'veiculos']);
+    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'impactos', 'mundo', 'passos', 'veiculos']);
     assert.ok(r.estereo && r.clima > 0.001 && r.passo > r.clima * 1.5 && r.tiro > r.passo, JSON.stringify(r));
     assert.ok(r.pico < 1 && r.pausa < 0.0001, JSON.stringify(r));
   });

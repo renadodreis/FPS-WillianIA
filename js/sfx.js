@@ -186,6 +186,11 @@ export function createSFX(deps) {
     input.connect(lp); lp.connect(panner); panner.connect(BUS.world);
     return { input, lp, panner, cat: 'small', dist: 0, dur: 0, t0: 0, freeAt: 0 };
   }
+  function posicionar(pn, pos) {
+    if (pn.positionX) {
+      pn.positionX.value = pos.x; pn.positionY.value = pos.y || 0; pn.positionZ.value = pos.z;
+    } else pn.setPosition(pos.x, pos.y || 0, pos.z);
+  }
   function claim(pos, cat, dur) {
     if (!ctx || !cam || !pos) return null;
     if (!readCam()) return null;
@@ -204,9 +209,8 @@ export function createSFX(deps) {
     if (v.fonte) { v.fonte.stop(); v.fonte = null; }
     const pn = v.panner;
     pn.refDistance = c.ref; pn.rolloffFactor = c.roll; pn.maxDistance = c.max;
-    if (pn.positionX) {
-      pn.positionX.value = pos.x; pn.positionY.value = pos.y || 0; pn.positionZ.value = pos.z;
-    } else pn.setPosition(pos.x, pos.y || 0, pos.z);
+    v.motor = null;
+    posicionar(pn, pos);
     // oclusão barata: só o que importa, só perto, e dentro do orçamento
     let occ = 0;
     if (c.occl && occludedFn && d < S3.OCCL_MAX_DIST && S3.takeToken(occlBudget, now)) {
@@ -586,6 +590,40 @@ export function createSFX(deps) {
       if (!c) return;
       if (!on) c.desligar();
       else { if (!c.ligado) c.ligar(perfil, true); c.quadro(tele, kmh, chuva); }
+    },
+    // A posição interpolada dá a direção e o Doppler. O giro vem da
+    // velocidade validada que já anima as rodas, sem acelerar em teleporte.
+    motorRemoto(id, pos, perfil, velocidade) {
+      if (!ctx || !readCam() || !amostras.disponivel(perfil)) return;
+      const agora = ctx.currentTime, dx = pos.x - camPos.x, dy = pos.y - camPos.y, dz = pos.z - camPos.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (!S3.audible('vehicle', d)) return;
+      let v = voices.find(v => v.motor?.id === id && v.motor.perfil === perfil && v.freeAt > agora);
+      if (v && agora - v.motor.t < 0.03) return;
+      if (!v) {
+        v = claim(pos, 'vehicle', 0.5);
+        if (!v) return;
+        const loop = amostras.repetir(perfil, v.input);
+        if (!loop) return;
+        v.fonte = loop.src;
+        v.motor = { id, perfil, ganho: loop.g.gain, t: agora };
+      }
+      const m = v.motor, giro = S3.clamp01(Math.abs(velocidade) / 32);
+      const rotor = perfil === 'heli';
+      const tom = (rotor ? 0.94 + 0.09 * giro : 0.76 + 0.7 * giro) * S3.doppler(v.dist, d, agora - m.t);
+      const volume = (rotor ? 0.32 : 0.15 + 0.13 * giro) * S3.clamp01((S3.CATS.vehicle.cull - d) / 35);
+      const frente = (dx * camFwd.x + dy * camFwd.y + dz * camFwd.z) / Math.max(d, 0.001);
+      v.lp.frequency.value = Math.min(S3.backLowpass(frente), 19000 / (1 + d / 33));
+      v.dist = d; m.t = agora;
+      posicionar(v.panner, pos);
+      v.fonte.playbackRate.setTargetAtTime(tom, agora, 0.09);
+      // Cada atualização adia o fade e a parada. Vale também em desconexão,
+      // morte ou troca de condutor sem um evento explícito de saída.
+      m.ganho.cancelScheduledValues(agora);
+      m.ganho.setTargetAtTime(volume, agora, 0.045);
+      m.ganho.setTargetAtTime(0, agora + 0.23, 0.04);
+      v.freeAt = agora + v.dur;
+      v.fonte.stop(v.freeAt);
     },
     heliUpdate(on, lift) {
       if (!ctx) return;

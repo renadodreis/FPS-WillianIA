@@ -232,3 +232,11 @@ describe('Passagem de projétil', () => {
       assert.equal(S3.passagem(de, ate, p), null);
   });
 });
+
+it('Doppler eleva o tom na aproximação, baixa na saída e ignora saltos de rede', () => {
+  assert.ok(S3.doppler(18, 16, 0.1) > 1.04);
+  assert.ok(S3.doppler(16, 18, 0.1) < 0.96);
+  assert.equal(S3.doppler(0, 90, 0.01), 1);
+  assert.equal(S3.doppler(10, 10, 0), 1);
+  assert.equal(S3.doppler(8, 10, 1), 1);
+});

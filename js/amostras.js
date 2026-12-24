@@ -2,6 +2,7 @@
    cortes. Início e duração em segundos no PCM, independentes do sampleRate do
    aparelho. Nos loops a emenda já tem crossfade no arquivo. */
 const CORTES = {
+  starter: ['arranque', 0.05, 0.7725],
   metal: ['impactos', 0.05, 0.616313],
   madeira: ['impactos', 0.716313, 0.461719],
   pedra: ['impactos', 1.228031, 0.786937],
@@ -104,6 +105,7 @@ export function criarAmostras(ctx) {
 
   return {
     pronto, camada,
+    repetir: (id, saida) => fonte(id, saida, 0, 1, true),
     disponivel: id => bancos.has(CORTES[id][0]),
     duracao: id => CORTES[id][2],
     tocar: (id, saida, volume, taxa = 1) => fonte(id, saida, volume, taxa, false)?.src,
