@@ -1,0 +1,121 @@
+/* A ESTRADA, em Node puro: traçado, rampa, continuidade do relevo, nada em
+   cima dela, e o Math.random semeado intocado. */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert');
+
+function semear(seed) {
+  let s = seed >>> 0, n = 0;
+  const orig = Math.random;
+  Math.random = () => {
+    n++; s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  return () => { Math.random = orig; return n; };
+}
+const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const SEMENTES = [424242, 987654, 1, 777, 205895, 934443, 102948, 95029];
+
+describe('A estrada em volta do mapa', () => {
+  let createTerrain, M, P, O, CFG;
+  const cache = new Map();
+  const mundo = seed => {
+    if (!cache.has(seed)) {
+      const solta = semear(seed), T = createTerrain({ lerp, clamp });
+      const sorteios = solta();
+      T.buildHeightGrid(1100, 220);
+      cache.set(seed, { T, E: T.estrada, sorteios });
+    }
+    return cache.get(seed);
+  };
+  before(async () => {
+    ({ createTerrain } = await import('../js/terrain.js'));
+    M = await import('../js/estrada.js'); P = await import('../js/paredes.js'); O = await import('../js/obstaculos.js');
+    ({ CFG } = await import('../js/config.js'));
+  });
+
+  it('não consome o Math.random semeado: só os 256 números do simplex', () => {
+    assert.equal(mundo(424242).sorteios, 256);
+  });
+
+  it('fecha a volta, dentro do mundo, com raio, rampa e crista de estrada', () => {
+    for (const s of SEMENTES) {
+      const { E } = mundo(s);
+      assert.ok(E.comprimento > 3300 && E.comprimento < 3900, `${s}: volta de ${E.comprimento}`);
+      for (const via of E.vias) {
+        const V = via.pontos, n = V.length;
+        for (let i = 0; i < n; i++) {
+          if (!via.fechado && (i < 1 || i > n - 2)) continue;
+          const p = V[i], a = V[(i + n - 1) % n], b = V[(i + 1) % n];
+          assert.ok(Math.max(Math.abs(p.x), Math.abs(p.z)) < 515, `${s}: pista em ${p.x},${p.z}, fora do alcance do jogador`);
+          assert.ok(Math.abs(p.k) < 1 / 42, `${s}: raio ${(1 / Math.abs(p.k)).toFixed(1)} m em ${p.x | 0},${p.z | 0}`);
+          const rampa = Math.abs(b.y - a.y) / (2 * via.passo), crista = Math.abs(b.y - 2 * p.y + a.y) / via.passo ** 2;
+          assert.ok(rampa < 0.125, `${s}: rampa de ${(rampa * 100).toFixed(1)} % em ${p.x | 0},${p.z | 0}`);
+          // a 118 km/h (o carro mais veloz) crista de R < v²/g = 110 m tira a roda do chão
+          assert.ok(crista < 1 / 200, `${s}: crista de ${(1 / crista).toFixed(0)} m em ${p.x | 0},${p.z | 0}`);
+          assert.ok(p.y > -5 + 2, `${s}: pista a ${(p.y + 5).toFixed(2)} m da água`);
+        }
+      }
+    }
+  });
+
+  it('a grade de 5 m carrega a pista: o chão sob o pneu é o do projeto, e nenhum triângulo fura o asfalto', () => {
+    for (const s of SEMENTES) {
+      const { T, E } = mundo(s);
+      let pior = 0;
+      for (const p of E.circuito.pontos) {
+        if (Math.abs(p.x - (E.ponte.x0 + E.ponte.x1) / 2) < 75 && p.z < -480) continue;   // vão da ponte
+        if (E.ramais.some(r => { const f = r.pontos[r.pontos.length - 1]; return Math.hypot(p.x - f.x, p.z - f.z) < 40; })) continue;
+        for (const l of [-5, -2.5, 0, 2.5, 5]) pior = Math.max(pior, Math.abs(T.heightAt(p.x - p.tz * l, p.z + p.tx * l) - (p.y - p.e * l)));
+      }
+      assert.ok(pior < 0.12, `${s}: o relevo desvia ${pior.toFixed(3)} m do perfil`);
+      const m = M.malhaDaPista(E, T.heightAt);
+      let folga = Infinity;
+      for (let t = 0; t < m.idx.length; t += 3) {
+        const [a, b, c] = [m.idx[t] * 3, m.idx[t + 1] * 3, m.idx[t + 2] * 3];
+        for (const [u, v] of [[1 / 3, 1 / 3], [0.5, 0], [0, 0.5], [0.5, 0.5]]) {
+          const w = 1 - u - v, q = k => m.pos[a + k] * w + m.pos[b + k] * u + m.pos[c + k] * v;
+          const E2 = E.em(q(0), q(2));
+          if (!E2 || E2.d > 4.9) continue;
+          folga = Math.min(folga, q(1) - T.heightAt(q(0), q(2)));
+        }
+      }
+      assert.ok(folga > 0.005, `${s}: o chão chega a ${folga.toFixed(3)} m do asfalto`);
+    }
+  });
+
+  it('nada nasce na pista nem nas paradas, e o ramal entra na transversal da cidade', () => {
+    for (const s of SEMENTES) {
+      const { T, E } = mundo(s);
+      const a = { worldSeed: s, heightAt: T.heightAt, slopeAt: T.slopeAt, WATER_LEVEL: T.WATER_LEVEL, CITY: T.CITY };
+      const W = P.construirMundoSolido(a);
+      W.paredes.forEach((p, i) => {
+        if (p.city || /^(ponte|parada)/.test(W.origens[i])) return;
+        for (const x of [p.x0, p.x1]) for (const z of [p.z0, p.z1])
+          assert.ok(!E.dentro(x, z, 1), `${s}: ${W.origens[i]} na pista (${x | 0}, ${z | 0})`);
+      });
+      const Ob = O.construirObstaculos({ ...a, biomeAt: T.biomeAt, noise: (x, z) => T.simplex.noise(x, z), VOLCANO: T.VOLCANO,
+        sitios: W.plano.sites, WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT });
+      for (const o of Ob.solidos) if (!o.pista) assert.ok(!E.dentro(o.x, o.z, 0.5), `${s}: ${o.sourceId} na pista (${o.x | 0}, ${o.z | 0})`);
+      const rua = T.heightAt(T.CITY.x, T.CITY.z) + 0.14;
+      for (const r of E.ramais) {
+        const p = r.pontos[0];
+        assert.ok(Math.abs(p.y + 0.05 - rua) < 0.02, `${s}: ramal a ${(p.y + 0.05 - rua).toFixed(2)} m do asfalto da cidade`);
+      }
+    }
+  });
+
+  it('a pista passa por mais de um bioma, sobe a serra e tem a ponte sobre água', () => {
+    for (const s of SEMENTES) {
+      const { T, E } = mundo(s);
+      const b = new Set(E.circuito.pontos.map(p => { const v = T.biomeAt(p.x, p.z); return v < -0.2 ? 'deserto' : v > 0.34 ? 'floresta' : 'campo'; }));
+      assert.ok(b.size >= 2, `${s}: só ${[...b]}`);
+      const ys = E.circuito.pontos.map(p => p.y);
+      assert.ok(Math.max(...ys) - Math.min(...ys) > 15, `${s}: desnível de ${(Math.max(...ys) - Math.min(...ys)).toFixed(1)} m`);
+      const x = (E.ponte.x0 + E.ponte.x1) / 2;
+      assert.ok(T.heightAt(x, E.ponte.z) < T.WATER_LEVEL - 2, `${s}: a ponte está sobre chão seco (${T.heightAt(x, E.ponte.z).toFixed(1)})`);
+    }
+  });
+});

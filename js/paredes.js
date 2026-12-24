@@ -50,6 +50,8 @@
 import * as CityLayout from './citylayout.js';
 import * as CityInterior from './cityinterior.js';
 import { pickVaultInterior } from './secrets-core.js';
+import { pistaDoRelevo } from './estrada.js';
+import { pecasDaPonte, paradasDe } from './paradas.js';
 
 const TAU = Math.PI * 2;
 
@@ -348,21 +350,23 @@ export function planejarEstruturas({ rng, heightAt, slopeAt, WATER_LEVEL, CITY }
   const rand = (a = 1, b) => (b === undefined ? rng() * a : a + rng() * (b - a));
   const sites = [];   // {x, z, r, type} — mesma ordem de Structures.sites
 
-  function clearOf(x, z, need = 16, cityNeed = 100) {
+  const pista = pistaDoRelevo(heightAt);
+  function clearOf(x, z, need = 16, cityNeed = 100, longeDaPista = 9) {
     if (Math.hypot(x, z) < 42) return false;
     if (Math.hypot(x - CITY.x, z - CITY.z) < cityNeed) return false;
     if (heightAt(x, z) < WATER_LEVEL + 1.5) return false; // nada construído dentro de lago
     for (const s of sites) if (Math.hypot(x - s.x, z - s.z) < s.r + need) return false;
+    if (pista && pista.dentro(x, z, longeDaPista)) return false;   // nada nasce no asfalto nem numa parada
     return true;
   }
   /* acha pontos planos e sem sobreposição: consome SEMPRE 2 × tries */
   function flatSpot(rMin, rMax, tries = 70, options = {}) {
-    const { need = 16, cityNeed = 100, accept = null } = options;
+    const { need = 16, cityNeed = 100, longeDaPista = 9, accept = null } = options;
     let best = null, bestS = 1e9;
     for (let i = 0; i < tries; i++) {
       const a = rand(TAU), r = rand(rMin, rMax);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (!clearOf(x, z, need, cityNeed)) continue;
+      if (!clearOf(x, z, need, cityNeed, longeDaPista)) continue;
       const s = slopeAt(x, z) + slopeAt(x + 6, z) + slopeAt(x, z + 6) + slopeAt(x - 6, z) + slopeAt(x, z - 6);
       if (s >= bestS) continue;
       const candidate = { x, z };
@@ -377,9 +381,9 @@ export function planejarEstruturas({ rng, heightAt, slopeAt, WATER_LEVEL, CITY }
   // (1,5 m) exigem 119,5 m. Rampa acima de 30° também é recusada, com a
   // mesma medida que monta os colisores do castelo.
   const forte = flatSpot(290, 410, 70, {
-    cityNeed: 120,
+    cityNeed: 120, longeDaPista: 40,   // a rampa e a órbita do Golem não cruzam a estrada
     accept: c => medirSitioCastelo({ center: c, heightAt }).rampMaxSlopeDegrees <= MAX_RAMPA_CASTELO_GRAUS,
-  }) || { x: 330, z: -280 };
+  }) || { x: 235, z: -215 };
   sites.push({ x: forte.x, z: forte.z, r: 28, type: 'forte' });
 
   const torres = [], cabanas = [], ruinas = [], bases = [];
@@ -415,12 +419,19 @@ export function planejarEstruturas({ rng, heightAt, slopeAt, WATER_LEVEL, CITY }
   // fort.r (28) + need (30) = 58 m: cobre a órbita e o envelope máximo
   // ±21 × ±15 m das paredes da base.
   for (let i = 0; i < 2; i++) {
-    const p = flatSpot(130, 380, 70, { need: 30 });
+    const p = flatSpot(130, 380, 70, { need: 30, longeDaPista: 26 });
     if (!p) continue;
     sites.push({ x: p.x, z: p.z, r: 22, type: 'base' });
     const guardas = [];
     for (let g = 0; g < 4; g++) guardas.push({ x: p.x + rand(-12, 12), z: p.z + rand(-8, 8) });
     bases.push({ x: p.x, z: p.z, y: heightAt(p.x, p.z), guardas, caminhaoRy: rand(TAU) });
+  }
+
+  // as paradas da estrada entram por ÚLTIMO: quem lê a lista pela ordem não muda
+  // (`bau`: onde o baú da partida fica, dentro da construção)
+  if (pista) {
+    const lugares = paradasDe(pista, heightAt).lugares;
+    pista.paradas.forEach((p, i) => sites.push({ x: p.x, z: p.z, r: Math.min(p.hx, p.hz), type: 'parada', parada: p.tipo, bau: lugares[i].bau || null }));
   }
 
   return { forte, torres, cabanas, ruinas, cidade: { x: cx, z: cz, gy }, campsNexus, bases, sites };
@@ -1031,6 +1042,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   if (!CITY || !Number.isFinite(CITY.x) || !Number.isFinite(CITY.z)) throw new Error('construirMundoSolido: CITY ausente');
   const semente = sementeNormalizada(worldSeed);
   const plano = planejarEstruturas({ rng: rng || rngEstruturas(semente), heightAt, slopeAt, WATER_LEVEL, CITY });
+  const pista = pistaDoRelevo(heightAt);
   const paredes = [], origens = [];
   const add = (parede, origem) => { paredes.push(parede); origens.push(origem); };
   const solidas = (pecas, origem) => { for (const p of pecas) if (p.solida) add(caixaDaPeca(p), origem); };
@@ -1040,6 +1052,8 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
     cabanas: plano.cabanas.map(c => pecasCabana(c.x, c.z, c.y, c.flip, heightAt)),
     ruinas: plano.ruinas.map(r => pecasRuina(r.x, r.z, r.y, r.alturas, heightAt)),
     bases: plano.bases.map(b => pecasBase(b.x, b.z, b.y, heightAt)),
+    ponte: pista ? pecasDaPonte(pista.ponte, heightAt) : [],
+    paradas: pista ? paradasDe(pista, heightAt).pecas : [],
   };
   pecas.torres.forEach((p, i) => solidas(p, `torre#${i}`));
   pecas.cabanas.forEach((p, i) => solidas(p, `cabana#${i}`));
@@ -1066,6 +1080,8 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   for (const b of acabamento.solidos) add(b, `acabamento/${b.acabamento}`);
 
   pecas.bases.forEach((p, i) => solidas(p, `base#${i}`));
+  solidas(pecas.ponte, 'ponte');
+  for (const p of pecas.paradas) if (p.solida) add(caixaDaPeca(p, p.laje ? { noCollide: true } : null), 'parada');
 
   const castelo = medirSitioCastelo({ center: plano.forte, heightAt });
   for (const w of paredesDoCastelo(castelo)) add(w, `castelo/${w.part}`);

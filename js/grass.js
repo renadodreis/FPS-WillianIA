@@ -1,6 +1,7 @@
 /* grama instanciada com vento no vertex shader — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
+import { pistaDoRelevo } from './estrada.js';
 
 export function createGrass(deps) {
   const { CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings = [],
@@ -17,6 +18,7 @@ export function createGrass(deps) {
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
+  const pista = pistaDoRelevo(heightAt);
   const chunkRng = (cx, cz) =>
     mulberry32((worldSeed ^ Math.imul(cx + 31337, 0x9E3779B1) ^ Math.imul(cz + 7331, 0x85EBCA77)) >>> 0);
   const N = CFG.GRASS_CHUNKS;                       // grade NxN
@@ -355,6 +357,13 @@ export function createGrass(deps) {
         if (gf < 0.999) s = gf < 0.02 ? 0.0001 : s * gf;
       } else if (CITY && Math.hypot(wx + lx - CITY.x, wz + lz - CITY.z) < 92) {
         s = 0.0001; // fallback antigo se a máscara não for injetada
+      }
+      // a estrada: asfalto e terreno de parada pelados, acostamento ralo, e a
+      // beira volta ao mato em 3,5 m (js/estrada.js)
+      if (pista) {
+        const q = pista.em(wx + lx, wz + lz);
+        if (q && q.d < pista.PISTA.MEIA + 3.5) s = q.d < pista.PISTA.MEIA + 0.35 ? 0.0001 : s * Math.min(1, (q.d - pista.PISTA.MEIA) / 3.5);
+        if (pista.naParada(wx + lx, wz + lz)) s = 0.0001;
       }
       // cone do vulcão é rocha nua: grama não brota na encosta
       if (VOLCANO && Math.hypot(wx + lx - VOLCANO.x, wz + lz - VOLCANO.z) < VOLCANO.r * 0.95) s = 0.0001;

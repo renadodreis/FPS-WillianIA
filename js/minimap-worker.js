@@ -5,13 +5,13 @@
 'use strict';
 const TAU = Math.PI * 2;
 const S = 168, C = S / 2, RANGE = 95;
-let ctx = null, sites = [];
+let ctx = null, sites = [], vias = [];
 
 onmessage = (ev) => {
   const d = ev.data;
   if (d.type === 'init') {
     ctx = d.canvas.getContext('2d');
-    sites = d.sites;
+    sites = d.sites; vias = d.vias || [];
     return;
   }
   if (!ctx || d.type !== 'draw') return;
@@ -27,6 +27,20 @@ onmessage = (ev) => {
   ctx.beginPath(); ctx.moveTo(-C, 0); ctx.lineTo(C, 0); ctx.moveTo(0, -C); ctx.lineTo(0, C); ctx.stroke();
   ctx.rotate(yaw); // gira o mundo: "pra cima" = direção do olhar
   const put = (wx, wz) => [(wx - px) / RANGE * C, (wz - pz) / RANGE * C];
+  // a estrada: só o que passa perto, em faixas [x, z, x, z...] recebidas no init
+  ctx.strokeStyle = 'rgba(214,206,186,0.5)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, C * 0.96, 0, TAU); ctx.clip();
+  ctx.beginPath();
+  for (const v of vias) {
+    let dentro = false;
+    for (let k = 0; k < v.length; k += 2) {
+      const [x, y] = put(v[k], v[k + 1]), perto = Math.abs(x) < C * 1.3 && Math.abs(y) < C * 1.3;
+      if (perto && !dentro && k) ctx.moveTo(...put(v[k - 2], v[k - 1])); else if (perto && !k) ctx.moveTo(x, y);
+      if (perto || dentro) ctx.lineTo(x, y);
+      dentro = perto;
+    }
+  }
+  ctx.stroke(); ctx.restore();
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
   ctx.fillText('N', 0, -C + 14);
