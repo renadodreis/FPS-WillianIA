@@ -213,7 +213,7 @@ describe('retícula vermelha na tela (desktop) — acende no inimigo que a tela 
   before(async () => {
     h = await bootGame({ port: PORT, viewport: VIEW,
       extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '900', GAS_DEFAULT: 'off' } });
-    host = await startBRMatch(h, { serverPort: PORT, flags: { golem: false, ciclo: 'dia', cidade: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { golem: false, ciclo: 'dia', cidade: false } });
     await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;
@@ -221,6 +221,7 @@ describe('retícula vermelha na tela (desktop) — acende no inimigo que a tela 
       for (let i = 0; i < 100 && !(window.__MP_remotePlayers || []).some(r => r.nick === 'BotHost'); i++) await new Promise(r => setTimeout(r, 100));
       await new Promise(r => setTimeout(r, 3000));
     });
+    await h.fixarResolucao();
     await h.play(instalar);
     /* A OCLUSÃO ASSENTADA — pelo JOGO: só `tick`. No desktop quem chama o
        `Oclusao.atualizar` é a fiação da retícula; se ela não chamasse, o
@@ -694,7 +695,7 @@ describe('retícula vermelha na tela (celular) — mesma régua, oclusão uma ve
   before(async () => {
     h = await bootGame({ port: PORT_CEL, query: '?mobile=1', viewport: V3,
       extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '900', GAS_DEFAULT: 'off' } });
-    host = await startBRMatch(h, { serverPort: PORT_CEL, flags: { golem: false, ciclo: 'dia', cidade: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { golem: false, ciclo: 'dia', cidade: false } });
     await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;
@@ -702,6 +703,7 @@ describe('retícula vermelha na tela (celular) — mesma régua, oclusão uma ve
       for (let i = 0; i < 100 && !(window.__MP_remotePlayers || []).some(r => r.nick === 'BotHost'); i++) await new Promise(r => setTimeout(r, 100));
       await new Promise(r => setTimeout(r, 3000));
     });
+    await h.fixarResolucao();
     await h.play(instalar);
     await h.play(async () => {
       const O = window.QA.G.Oclusao;
