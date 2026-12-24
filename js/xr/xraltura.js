@@ -129,7 +129,7 @@ export function criarAlturaXR({ armazem = null } = {}) {
     if (y <= ref) { altoT = 0; return; }
     altoMin = altoT > 0 ? Math.min(altoMin, y) : y;
     altoT += dt;
-    const levantou = altoMin - ref >= LEVANTOU && altoMin >= LIMIAR_EM_PE - 0.08;
+    const levantou = ref < LIMIAR_EM_PE && altoMin - ref >= LEVANTOU && altoMin >= LIMIAR_EM_PE - 0.08;
     if (altoT >= (levantou ? SUSTENTA_LEVANTOU : SUSTENTA)) adotar(altoMin);
   }
 

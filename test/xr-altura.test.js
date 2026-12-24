@@ -69,7 +69,8 @@ describe('jogar sentado em VR', { skip: !CHROME && 'Chrome não encontrado' }, (
   it('entra sentado: olho a 1,62 m, perna esticada, sola no chão, mão no controle', async () => {
     const m = await h.play(() => window.__L.m());
     assert.ok(Math.abs(m.olho - 1.62) < 0.03, `olho a ${m.olho.toFixed(3)} m do chão`);
-    assert.ok(m.joelho > 160, `joelho a ${m.joelho.toFixed(0)}°: corpo dobrado com a pessoa parada`);
+    /* 1 cm de respiração já dobra 10° (perna reta: 169°); o defeito dava 83° */
+    assert.ok(m.joelho > 150, `joelho a ${m.joelho.toFixed(0)}°: corpo dobrado com a pessoa parada`);
     assert.ok(Math.abs(m.sola) < 0.04, `sola a ${m.sola.toFixed(3)} m do chão`);
     assert.ok(m.ombro < -0.10, `ombro ${m.ombro.toFixed(3)} m em relação ao olho`);
     assert.ok(m.maoD < 0.12, `mão a ${m.maoD.toFixed(3)} m do controle`);
