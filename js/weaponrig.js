@@ -46,7 +46,7 @@ export function createWeaponRig(deps) {
      nas de luneta. Nada flutua no ar: nem ponto, nem retículo projetado. */
   const PROFILES = [
     { idx: 0, sights: [
-        { id: 'iron', label: 'Anel e poste', type: 'iron', eye: [0, 0.105, 0.138], front: [0, 0.105, -0.3785], eyeRelief: 0.28, fov: 55, reticle: 'none',
+        { id: 'iron', label: 'Anel e poste', type: 'iron', eye: [0, 0.112, 0.138], front: [0, 0.112, -0.3785], eyeRelief: 0.28, fov: 55, reticle: 'none',
           fb: { eye: [0, 0.0915, 0.0], front: [0, 0.0915, -0.8] } },
         // acessórios da tecla T, por cima do anel
         { id: 'reddot', label: 'Red Dot', type: 'redDot', eye: [0, 0.142, 0.07], front: [0, 0.142, -0.6], eyeRelief: 0.3, fov: 48, reticle: 'dot',
