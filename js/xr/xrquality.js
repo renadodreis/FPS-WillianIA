@@ -230,7 +230,7 @@ export function criarCorteDoMiudo({ Frustum, Sphere }, renderer, raioPx = RAIO_M
   return () => { proto.intersectsObject = original; };
 }
 
-export function createXrQuality({ renderer, getCsm = () => null, CFG = null, scene = null, THREE = null }) {
+export function createXrQuality({ renderer, getCsm = () => null, CFG = null, scene = null, THREE = null, foveacao = null }) {
   let devolverMiudo = null;
   const cascataEspera = criarEsperaDaCascata();
   let salvo = null;
@@ -326,7 +326,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null, sce
       CFG.GRASS_LOD_RING = p.anelGrama;
       CFG.GRASS_LOD_RING_FAR = p.anelGramaMinima;
     }
-    if (renderer.xr.setFoveation) renderer.xr.setFoveation(p.foveacao);
+    if (renderer.xr.setFoveation) renderer.xr.setFoveation(foveacao || p.foveacao);
     if (renderer.setOpaqueSort) {
       const doThree = m => { const p = renderer.properties && renderer.properties.get(m).currentProgram; return p ? p.id : 0; };
       renderer.setOpaqueSort(criarOrdemDeDesenho(doThree));
