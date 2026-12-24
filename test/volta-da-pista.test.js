@@ -65,7 +65,8 @@ describe('Itens na pista', () => {
     const [p] = M.Pickups.actives().filter(q => !q.fixo && q.live);
     assert.ok(p && de(p) > normal * 2, `escala ${p && de(p)}`);
     M.ir(M.E.comprimento * 3, 90); M.state.driving = false; M.esperar(1);
-    for (let i = 0; i < 40; i++) M.Pickups.drop({ x: 0, y: 0, z: 0 });      // a volta inteira do pool
+    for (let i = 0; i < 40; i++) M.Pickups.drop({ x: 0, y: 0, z: 0 });      // a volta inteira do pool, com item da pista ainda vivo nela
+    M.esperar(0.05);
     const errados = M.Pickups.actives().filter(q => q.root.position.x === 0 && Math.abs(de(q) - normal) > 1e-6);
     assert.equal(errados.length, 0, 'item de inimigo saiu gigante');
   });

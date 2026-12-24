@@ -34,7 +34,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
   recorde = { ler: () => 0, gravar() {} } }) {
   const TOTAL = Estrada.comprimento, paradas = Estrada.paradas;
   let vistas, falta, item, volta, fila;
-  const grandes = [];                             // { p, era }: o item é emprestado do pool e volta ao tamanho dele
+  const grandes = [];                             // { p, era, idade }: o item é emprestado do pool e volta ao tamanho dele
   const intervalo = () => NA_PISTA.CADA[0] + sorte() * (NA_PISTA.CADA[1] - NA_PISTA.CADA[0]);
   const zerarVolta = () => { volta = { s: null, soma: 0, t: 0, fora: 0, dita: false }; };
   function recomecar() { vistas = new Set(); falta = 160; item = null; fila = []; devolver(true); zerarVolta(); }
@@ -52,14 +52,15 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
     Pickups.drop({ x, y: q.y, z }, false, 'executivo');
     item = Pickups.actives().find(p => Math.hypot(p.root.position.x - x, p.root.position.z - z) < 0.01) || null;
     if (!item) return;
-    grandes.push({ p: item, era: item.root.scale.x });
+    grandes.push({ p: item, era: item.root.scale.x, idade: 0 });
     item.root.scale.setScalar(item.root.scale.x * NA_PISTA.PORTE);
     item.y += NA_PISTA.SOBE; item.root.position.y = item.y;
   }
   function devolver(todos = false) {
     for (let i = grandes.length - 1; i >= 0; i--) {
-      const { p, era } = grandes[i];
-      if (todos || !p.live) { p.root.scale.setScalar(era); grandes.splice(i, 1); }
+      const g = grandes[i];
+      // idade que anda para trás: o pool deu a peça, ainda viva, a um inimigo que morreu
+      if (todos || !g.p.live || g.p.age < g.idade) { g.p.root.scale.setScalar(g.era); if (item === g.p) item = null; grandes.splice(i, 1); } else g.idade = g.p.age;
     }
   }
   /* o ímã de js/pickups.js é de quem está a pé: puxa devagar, e o carro já passou.
