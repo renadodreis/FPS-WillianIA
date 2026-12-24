@@ -4,7 +4,7 @@
    Parapeito de telhado, pódio, cornija, batente, marquise, pilastras,
    casa de máquinas, caixa d'água, ar-condicionado, antena, bancos,
    floreira, hidrante, lixeira, postes e o acabamento de fora da Torre
-   Nexus eram SÓ desenho (cityTrimMesh / cityProps): a bala e a visada do
+   Nexus eram SÓ desenho (cityTrimMesh): a bala e a visada do
    bot atravessavam, e o parapeito de todo telhado pisável não protegia
    ninguém (laudo de 2224bf5, §2c: bot vendo o jogador atrás de floreira e
    lixeira). Agora são dado em js/paredes.js (`acabamentoDaCidade`) e o
@@ -36,13 +36,14 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
     h = await bootGame({ port: PORT });
     r = await h.play((n, tol) => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, scene = MP.scene;
-      const trim = scene.getObjectByName('cityTrimMesh'), props = scene.getObjectByName('cityProps');
+      const trim = scene.getObjectByName('cityTrimMesh'), fachada = scene.getObjectByName('cityMesh');
       // tudo o que a cidade desenha e segura bala — inclusive os carros parados nela
-      const desenho = ['cityMesh', 'cityTrimMesh', 'cityProps', 'cityInteriorMesh'].map(nm => scene.getObjectByName(nm)).filter(Boolean)
+      const desenho = ['cityMesh', 'cityTrimMesh', 'cityInteriorMesh'].map(nm => scene.getObjectByName(nm)).filter(Boolean)
         .concat((G.Car && G.Car.vehicles || []).map(v => v.group), G.Heli && G.Heli.group ? [G.Heli.group] : []);
       const interior = scene.getObjectByName('cityInteriorMesh');
-      const eAcab = (o, pt) => {
-        for (let p = o; p; p = p.parent) if (p === trim || p === props) return true;
+      const ePiso = uv => uv && uv.x > 8;                 // a quadra: piso rente ao relevo, marcado no U
+      const eAcab = (o, pt, uv) => {
+        if ((o === trim && !ePiso(uv)) || o === fachada) return true;   // o pódio da loja mora na malha da fachada
         return o === interior && pt.y > TOPO_TORRE + 0.2 && cobertura(pt) && !vazado(pt);   // parapeito e caixote do heliponto
       };
       // LCG própria: o sorteio do teste não mexe no do jogo
@@ -53,20 +54,21 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
          gy − 0,02). O platô guarda um pouco do relevo, então o `heightAt`
          fica abaixo do asfalto — medir "acima do relevo" contava calçada e
          meio-fio como acabamento */
-      const pos = trim.geometry.attributes.position, idx = trim.geometry.index;
-      let chaoCidade = Infinity;
-      for (let i = 0; i < pos.count; i++) chaoCidade = Math.min(chaoCidade, pos.getY(i));
+      const pos = trim.geometry.attributes.position, idx = trim.geometry.index, uvs = trim.geometry.attributes.uv;
+      const chaoCidade = G.Structures.NEXUS_INTERIOR.gy - 0.02;   // a quadra e a saia da calçada descem com o relevo
       const PAVIMENTO = chaoCidade + 0.32;              // topo do meio-fio: gy + 0,24
       /* triângulos do acabamento, por área, fora do pavimento */
       const nTri = (idx ? idx.count : pos.count) / 3;
       const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), nrm = new T.Vector3();
-      const tris = [];
+      const tris = [], postes = [];
       let area = 0;
       for (let t = 0; t < nTri; t++) {
         const i0 = idx ? idx.getX(3 * t) : 3 * t, i1 = idx ? idx.getX(3 * t + 1) : 3 * t + 1, i2 = idx ? idx.getX(3 * t + 2) : 3 * t + 2;
         a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
         const cy = (a.y + b.y + c.y) / 3;
-        if (cy < PAVIMENTO) continue;                                       // pavimento, meio-fio
+        const alto = Math.max(a.y, b.y, c.y) - Math.min(a.y, b.y, c.y), gordo = Math.max(Math.abs(a.x - b.x), Math.abs(b.x - c.x), Math.abs(a.z - b.z), Math.abs(b.z - c.z));
+        if (alto > 4.1 && alto < 4.3 && gordo < 0.2) postes.push(a.clone().add(b).add(c).multiplyScalar(1 / 3));   // face da haste
+        if (cy < PAVIMENTO || uvs.getX(i0) > 8) continue;                   // pavimento, meio-fio, quadra
         const ar = nrm.subVectors(b, a).cross(c.clone().sub(a)).length() / 2;
         if (ar < 1e-4) continue;
         area += ar; tris.push({ i0, i1, i2, acc: area });
@@ -117,20 +119,17 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
         return { p: a.clone().addScaledVector(b.clone().sub(a), u).addScaledVector(c.clone().sub(a), v),
           n: b.clone().sub(a).cross(c.clone().sub(a)).normalize() };
       };
-      /* postes: pontos na haste (instâncias do cityProps) */
-      const hastes = props.children.find(o => o.isInstancedMesh && o.geometry.type === 'CylinderGeometry');
-      const mi = new T.Matrix4(), mp = new T.Vector3();
+      /* postes: pontos na haste (as faces de 4,2 m de altura) */
       const pontoNoPoste = () => {
-        hastes.getMatrixAt(Math.floor(rnd() * hastes.count), mi);
-        mp.setFromMatrixPosition(mi);
+        const mp = postes[Math.floor(rnd() * postes.length)];
         const ang = rnd() * Math.PI * 2;
-        return { p: new T.Vector3(mp.x, mp.y - 1.5 + rnd() * 3, mp.z), n: new T.Vector3(Math.cos(ang), 0, Math.sin(ang)) };
+        return { p: new T.Vector3(mp.x, chaoCidade + 0.6 + rnd() * 3, mp.z), n: new T.Vector3(Math.cos(ang), 0, Math.sin(ang)) };
       };
 
       const rc = new T.Raycaster();
       const dentroDeParede = p => G.Structures.walls.some(w => !w.noCollide && p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.z > w.z0 && p.z < w.z1);
       const out = { retas: 0, noAcab: 0, atravessou: [], noAr: 0, retasAr: 0, exAr: null, noArJusto: 0, retasArJusto: 0, exArJusto: null,
-        rua: 0, alto: 0, topo: 0, trisTopo: trisTopo.length };
+        rua: 0, alto: 0, topo: 0, fachada: 0, postes: postes.length / 12, trisTopo: trisTopo.length };
       for (let k = 0; k < n; k++) {
         const { p, n: nn } = (k % 7 === 6) ? pontoNoPoste() : (k % 7 >= 4) ? pontoNoTopo() : pontoNoAcab();
         // origem do lado de FORA da face, a 6–20 m, subindo ou descendo até 30°
@@ -147,9 +146,10 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
         if (!hits.length) continue;
         out.retas++;
         const h0 = hits[0];
-        if (!eAcab(h0.object, h0.point) || h0.point.y < PAVIMENTO) continue;
+        if (!eAcab(h0.object, h0.point, h0.uv) || h0.point.y < PAVIMENTO) continue;
         out.noAcab++;
         if (h0.object === interior) out.topo++;
+        if (h0.object === fachada) out.fachada++;
         if (h0.point.y - chaoCidade > 4) out.alto++; else out.rua++;
         const tB = MP.rayBlockedAt(o, dir, len + 1);
         if (!(Math.abs(tB - h0.distance) <= tol))
@@ -187,9 +187,9 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
   after(async () => { if (h) await h.close(); });
 
   it('reta que bate no acabamento desenhado: a bala para nele (±15 cm)', t => {
-    t.diagnostic(`${r.retas} retas, ${r.noAcab} com o acabamento na frente (${r.rua} até 4 m do chão, ${r.alto} no alto, ${r.topo} no topo da Torre); ` +
+    t.diagnostic(`${r.retas} retas, ${r.noAcab} com o acabamento na frente (${r.rua} até 4 m do chão, ${r.alto} no alto, ${r.topo} no topo da Torre, ${r.fachada} em fachada e pódio, ${r.postes} postes); ` +
       `a bala atravessou ${r.atravessou.length}` + (r.atravessou[0] ? ` — ex.: ${JSON.stringify(r.atravessou[0])}` : ''));
-    assert.ok(r.noAcab >= 200 && r.rua >= 60 && r.alto >= 60 && r.topo >= 15,
+    assert.ok(r.noAcab >= 200 && r.rua >= 60 && r.alto >= 60 && r.topo >= 15 && r.fachada >= 20 && r.postes === 28,
       `cenário não exercita o acabamento: ${r.noAcab} (${r.rua} na rua, ${r.alto} no alto, ${r.topo} no topo da Torre)`);
     assert.ok(r.atravessou.length <= r.noAcab * 0.03, `a bala atravessou o acabamento em ${r.atravessou.length} de ${r.noAcab} retas`);
   });
