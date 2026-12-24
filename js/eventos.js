@@ -195,9 +195,10 @@ export function criarEventos(deps) {
       if (gente.length < 2) return null;
       const P = player.pos, f = frente(), pista = Estrada ? pistaPerto(P) : null;
       let melhor = null, nota = -9;
-      for (let i = 0; i < 70; i++) {
+      for (let i = 0, bons = 0; i < 70 && bons < 8; i++) {       // oito lugares que servem já dão escolha; os 70 custavam um quadro do headset
         const a = sorte(TAU), r = sorte(SUPRIMENTO.PERTO, SUPRIMENTO.LONGE), x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
         if (!limpo(x, z)) continue;
+        bons++;
         let n = sorte(0.4) + 0.3 * (Math.sin(a) * f.x + Math.cos(a) * f.z);
         if (avista(x, heightAt(x, z) + 9, z)) n += 1;                                  // a fumaça se vê daqui
         if (pista) n += 0.5 * (longe(P, pista) - Math.hypot(x - pista.x, z - pista.z)) / r;   // puxa para a pista
