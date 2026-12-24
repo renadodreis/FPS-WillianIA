@@ -248,3 +248,20 @@ test('toda malha dos eventos passa pelo recorte do renderizador e tem o que o sh
     if (/\buv\b/.test(vs)) assert.ok(m.geometry.attributes.uv, `${m.name}: o shader lê uv e a geometria não tem`);
   }
 });
+
+test('a sombra se aquece no menu, de novo quando a conta de luzes muda, e nunca sobra ligada', async () => {
+  const { jogo, Ev } = await montar(424242), T = jogo.THREE;
+  const { criarDesenhoDosEventos } = await importar('eventosdesenho.js');
+  const roda = () => new T.Mesh(new T.BoxGeometry(0.2, 0.9, 0.9), new T.MeshStandardMaterial());
+  const corpo = new T.Group(); corpo.add(new T.Mesh(new T.BoxGeometry(5, 1, 2), new T.MeshStandardMaterial()));
+  const V = criarDesenhoDosEventos({ scene: new T.Scene(), csmMat: m => m, cena: Ev.cena, vista: { position: new T.Vector3() },
+    modelo: () => ({ cfg: { wheelsVis: [[1, 0, 1], [1, 0, -1], [-1, 0, 1], [-1, 0, -1]] }, bodyRoot: corpo, visualWheels: [roda(), roda(), roda(), roda()] }) });
+  const naSombra = () => V.malhas.filter(m => m.visible && m.castShadow && !m.frustumCulled).length;
+  V.aquecer(4); assert.equal(naSombra(), 0, 'sem o caminhão ainda não é hora');
+  assert.ok(V.prepararCaminhao());
+  let n = 0; for (let i = 0; i < 30; i++) { V.aquecer(4); if (naSombra() === 2) n++; }
+  assert.equal(n, 8); assert.equal(naSombra(), 0);
+  V.aquecer(2); assert.equal(naSombra(), 2, 'entrou em VR: 4 luzes viraram 2');
+  V.update(0.05, 1, 1);                                       // a partida começou no meio
+  assert.deepEqual(V.malhas.map(m => [m.visible, m.frustumCulled]), V.malhas.map(() => [false, true]));
+});

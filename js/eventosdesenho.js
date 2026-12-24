@@ -327,15 +327,17 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
      de profundidade (js/prewarm.js), e malha com osso que só entra em cena no
      meio da partida o ligava ali: 2 programas no 1º paraquedas. Por 8 quadros de
      menu as peças passam pelo mapa de sombra encolhidas (nada aparece). */
+  /* a chave do programa conta as luzes: em VR as cascatas do sol caem de 4 para 2 e
+     o que se aqueceu no monitor não serve. Mudou a conta, aquece de novo. */
   const AQUECE = 8;
-  let quente = 0;
+  let quente = 0, comLuzes = -1;
   function noMapaDeSombra(liga) {
     for (const m of [soltas, lataria, rodas]) { m.visible = liga; m.frustumCulled = !liga; if (m !== rodas) m.castShadow = liga; }
     if (liga) lataria.count = rodas.count = 0;
   }
 
   const api = {
-    aquecer() { if (lataria && quente <= AQUECE) noMapaDeSombra(++quente <= AQUECE); },
+    aquecer(luzes = 0) { if (luzes !== comLuzes) { comLuzes = luzes; quente = 0; } if (lataria && quente <= AQUECE) noMapaDeSombra(++quente <= AQUECE); },
     malhas: [soltas, fumaca], raiz, prepararCaminhao,
     get pronto() { return !!lataria; },
     update(dt, t, luz = 1) {
