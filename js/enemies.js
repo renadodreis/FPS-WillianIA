@@ -8,7 +8,7 @@ import { fuseBody, corpoComSombra } from './meshutils.js';
 import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 import { meleeBlocked, noHelicoptero, primeiroObstaculo, linhaLivre } from './aihelpers.js';
 import { diretorDe, sorteador, noCampo, tempoDeNotar, anguloCurto, PESO } from './mente.js';
-import { criarPasso, novoPasso } from './passo.js';
+import { criarPasso, novoPasso, faseDaPassada } from './passo.js';
 
 export function createEnemies(deps) {
   const { Chars, state = null } = deps;
@@ -317,7 +317,9 @@ export function createEnemies(deps) {
                  { c: new THREE.Vector3(), r: 0.36, part: 'body' }],
       hitSpheres() {
         const p = this.group.position, s = this.group.scale.y;
-        this.sphCache[0].c.set(p.x, p.y + 1.8 * s, p.z);  this.sphCache[0].r = 0.3 * s;
+        // o Guardião leva a cabeça à frente do corpo: a esfera vai aonde ela está desenhada
+        const f = this.hasModel ? 0.13 * s : 0;
+        this.sphCache[0].c.set(p.x + Math.sin(this.yaw) * f, p.y + (f ? 1.84 : 1.8) * s, p.z + Math.cos(this.yaw) * f); this.sphCache[0].r = 0.3 * s;
         this.sphCache[1].c.set(p.x, p.y + 1.22 * s, p.z); this.sphCache[1].r = 0.43 * s;
         this.sphCache[2].c.set(p.x, p.y + 0.78 * s, p.z); this.sphCache[2].r = 0.4 * s;
         this.sphCache[3].c.set(p.x, p.y + 0.36 * s, p.z); this.sphCache[3].r = 0.36 * s;
@@ -378,7 +380,13 @@ export function createEnemies(deps) {
   /* ---- pele nova: GUARDIÃO mutante rigado (Guardiao.glb, anims Punch/Shoot/Walk).
      Troca só o VISUAL: FSM, hitbox e balanceamento continuam idênticos.
      Executivos (suit) mantêm o corpo procedural — são civis, não mutantes. */
-  if (Chars) Chars.character('/assets/models/Personagens/Guardiao.glb', { height: 1.92 })
+  /* ALTURA: o Guardião anda CURVADO. Com 1,92 m de modelo e a escala de humano
+     por cima, o soldado que o jogador via tinha de 1,50 a 1,62 m, "sempre
+     agachando no solo", com a esfera da cabeça até 1,75 m: um palmo de ar que
+     valia tiro na cabeça. 2,16 leva o topo desenhado a 1,75 m na média da
+     passada; esferas, mira e dano não mudam. test/enemy-escala-c4.test.js mede
+     o vértice. */
+  if (Chars) Chars.character('/assets/models/Personagens/Guardiao.glb', { height: 2.16 })
     .then(mold => {
       for (const e of list) {
         if (e.suit) continue;
@@ -398,7 +406,7 @@ export function createEnemies(deps) {
         e.actions = actions;
         e.animT = 0; // tempo de animação à espera de alguém ver (js/matrizes.js)
         e.animLeve = ossosSoNoDesenho(root, () => { if (e.animT > 0) { mixer.update(e.animT); e.animT = 0; } });
-        if (actions.Walk) { actions.Walk.play(); actions.Walk.setEffectiveWeight(1); }
+        if (actions.Walk) { actions.Walk.play(); actions.Walk.setEffectiveWeight(1); actions.Walk.timeScale = 0; }
         if (actions.Shoot) { actions.Shoot.setLoop(THREE.LoopOnce, 1); actions.Shoot.clampWhenFinished = false; }
         if (actions.Punch) { actions.Punch.setLoop(THREE.LoopOnce, 1); }
         const barrel = findNode('MuzzleFlash') || findNode('GunBarrel');
@@ -635,17 +643,24 @@ export function createEnemies(deps) {
       e.speedF = damp(e.speedF, clamp(spd / 4.2, 0, 1), 8, q);
       g.rotation.y = e.yaw;
 
-      e.walkPhase += e.passo.andou * 1.75; e.passo.andou = 0;     // a passada sai do chão andado
+      const andou = e.passo.andou; e.passo.andou = 0;
+      e.walkPhase += andou * 1.75;                              // a passada sai do chão andado
       const swing = Math.sin(e.walkPhase * 2) * 0.6 * e.speedF;
       e.flinchT = Math.max(0, e.flinchT - dt * 3.2);
       g.rotation.x = e.speedF * 0.14 - e.flinchT * 0.3;        // inclina pra frente ao correr, recua no flinch
       g.rotation.z = Math.sin(e.walkPhase) * 0.045 * e.speedF; // gingado lateral
       if (e.hasModel) {
-        /* GUARDIÃO rigado: Walk embutida com passo no ritmo da velocidade;
-           Punch quando o player cola (dano corpo-a-corpo novo, justo e telegrafado) */
-        const passo = dt * (0.35 + e.speedF * 1.4);
-        if (e.animLeve) e.animT += passo; else e.mixer.update(passo);
-        if (e.actions.Walk) e.actions.Walk.setEffectiveWeight(0.25 + e.speedF * 0.75);
+        /* GUARDIÃO rigado: Walk na fase do CHÃO ANDADO (era o relógio: marchava
+           parado e patinava andando); Punch quando o player cola */
+        const W = e.actions.Walk;
+        if (W && W.getClip) {
+          const deRe = e.passo.vx * Math.sin(e.yaw) + e.passo.vz * Math.cos(e.yaw) < 0;
+          e.chao = (e.chao || 0) + (deRe ? -andou : andou) / g.scale.y;
+          W.time = faseDaPassada(e.chao) * W.getClip().duration;
+          e.pesoW = damp(e.pesoW ?? 0.25, clamp(spd / 0.6, 0.25, 1), 10, dt);
+          W.setEffectiveWeight(e.pesoW);
+        }
+        if (e.animLeve) e.animT += dt; else e.mixer.update(dt);
         if (aiming && dPlayer < 2.7 && t >= (e.nextMelee || 0) && e.actions.Punch &&
             alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
           e.nextMelee = t + 2.4;

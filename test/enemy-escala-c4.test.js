@@ -62,3 +62,81 @@ describe('Inimigos — escala de humano (C4)', { skip: !CHROME && 'Chrome não e
       `heavy mudou de altura (${altura.toFixed(4)} m) — a correção de C4 não deveria tocar o Brutamontes`);
   });
 });
+
+/* ================================================================
+   O MODELO QUE O JOGADOR VÊ. O bloco de cima bloqueia o Guardiao.glb e mede só
+   as esferas, e por isso ficou verde com o soldado de fuzil desenhado a 1,55 m
+   (curvado, a grama o cobria até o peito) debaixo de uma esfera de cabeça que ia
+   até 1,75 m. Aqui a âncora é o VÉRTICE skinado, na passada inteira.
+   ================================================================ */
+describe('Soldado de fuzil — o que se vê é o que se acerta', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  let h;
+  before(async () => {
+    h = await bootGame({ port: 3873 });
+    await h.page.waitForFunction('window.__game.Enemies.list.some(e => e.hasModel)', { timeout: 60000, polling: 200 });
+  });
+  after(async () => { if (h) await h.close(); });
+
+  it('de pé tem altura de gente, e a cabeça desenhada está dentro da esfera da cabeça', async () => {
+    const r = await h.play(() => {
+      const T = window.__MP.THREE, e = window.__game.Enemies.list.find(x => x.hasModel && !x.heavy), g = e.group, W = e.actions.Walk;
+      const v = new T.Vector3(), topos = [], pes = []; let cabeca = 0, dentro = 0;
+      const esf = e.hitSpheres()[0];
+      g.rotation.set(0, e.yaw, 0);
+      for (let k = 0; k < 12; k++) {
+        W.setEffectiveWeight(1); W.time = W.getClip().duration * k / 12; e.mixer.update(0); g.parent.updateMatrixWorld(true);
+        let topo = -9, pe = 9;
+        g.traverseVisible(o => {
+          if (!o.isSkinnedMesh) return;
+          const { position: p, skinIndex: si, skinWeight: sw } = o.geometry.attributes;
+          for (let i = 0; i < p.count; i++) {
+            o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld);
+            topo = Math.max(topo, v.y - g.position.y); pe = Math.min(pe, v.y - g.position.y);
+            let m = 0; for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, m)) m = j;
+            if (!/Head/.test(o.skeleton.bones[si.getComponent(i, m)].name)) continue;
+            cabeca++; if (v.distanceTo(esf.c) <= esf.r) dentro++;
+          }
+        });
+        topos.push(topo); pes.push(pe);
+      }
+      return { topo: topos.reduce((a, b) => a + b) / 12, min: Math.min(...topos), max: Math.max(...topos), pe: Math.min(...pes), cabeca, naEsfera: dentro / cabeca, esfera: esf.c.y + esf.r - g.position.y };
+    });
+    console.log(`      desenhado: ${r.min.toFixed(3)}–${r.max.toFixed(3)} m (média ${r.topo.toFixed(3)}), topo da esfera ${r.esfera.toFixed(3)} m, cabeça na esfera ${(r.naEsfera * 100).toFixed(0)} %, pé ${r.pe.toFixed(3)}`);
+    assert.ok(r.cabeca > 500, 'pré-condição: achou os vértices da cabeça');
+    assert.ok(Math.abs(r.topo - ALVO) <= ALVO * TOL, `soldado desenhado com ${r.topo.toFixed(3)} m de média`);
+    assert.ok(r.esfera - r.topo < 0.08, `${((r.esfera - r.topo) * 100).toFixed(0)} cm de ar acima da cabeça valem tiro na cabeça`);
+    // o capacete é quadrado e o raio é o de sempre: crescer a esfera seria dar tiro na cabeça de graça. Recuada no eixo do corpo ela pegava 54 %
+    assert.ok(r.naEsfera > 0.75, `só ${(r.naEsfera * 100).toFixed(0)} % da cabeça desenhada está na esfera dela`);
+  });
+
+  it('andando, o pé de apoio fica onde pisou; parado, não marcha', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, T = window.__MP.THREE, E = G.Enemies, P = window.QA.MP.player;
+      window.QA.reset(30, 30);
+      const e = E.list.find(x => x.hasModel && !x.heavy && !x.plan), g = e.group, pes = [];
+      g.traverse(o => { if (o.isBone && /^Foot/.test(o.name)) pes.push(o); });
+      for (const o of E.list) if (o !== e) o.alive = false;
+      P.dead = true;   // ninguém o provoca; e perto, que de longe ele é atualizado em saltos
+      e.alive = true; g.position.x = P.pos.x; g.position.z = P.pos.z + 25; g.position.y = G.heightAt(g.position.x, g.position.z);
+      e.home = { x: g.position.x, z: g.position.z };
+      e.waypoints = [0, 1, 2, 3].map(i => ({ x: g.position.x + (i % 2 ? 9 : -9), z: g.position.z }));
+      const v = new T.Vector3(), antes = pes.map(() => new T.Vector3());
+      const passo = (t) => { E.update(1 / 60, t); if (e.animLeve) { e.mixer.update(e.animT); e.animT = 0; } g.parent.updateMatrixWorld(true); };
+      let t = 500, chao = 0, escorrega = 0, quadros = 0, parado = 0, nParado = 0;
+      for (let i = 0; i < 60 * 100; i++) {
+        const x0 = g.position.x, z0 = g.position.z, y0 = e.yaw; passo(t += 1 / 60);
+        const anda = Math.hypot(g.position.x - x0, g.position.z - z0), alt = [];
+        const des = pes.map((o, k) => { o.getWorldPosition(v); alt.push(v.y - g.position.y); const d = Math.hypot(v.x - antes[k].x, v.z - antes[k].z); antes[k].copy(v); return d; });
+        if (i < 60) continue;
+        if (e.passo.vel > 1.5 && anda > 0.015 && anda < 0.09 && Math.abs(e.yaw - y0) < 0.002) { chao += anda; escorrega += Math.min(...des); quadros++; }   // o pé de apoio é o que menos anda
+        if (anda < 1e-4 && e.passo.vel < 0.02 && Math.abs(e.yaw - y0) < 1e-4) { parado += Math.max(...des); nParado++; }
+      }
+      P.dead = false;
+      return { quadros, chao, razao: escorrega / chao, nParado, parado: parado / Math.max(1, nParado / 60), fsm: e.fsm };
+    });
+    console.log(`      ${r.quadros} quadros, ${r.chao.toFixed(1)} m: o pé de apoio escorrega ${(r.razao * 100).toFixed(0)} % do chão; parado (${r.nParado} quadros) mexe ${(r.parado * 100).toFixed(1)} cm/s [${r.fsm}]`);
+    assert.ok(r.quadros > 200 && r.nParado > 60, `pré-condição: andou ${r.quadros} e ficou parado ${r.nParado} quadros`);
+    assert.ok(r.razao < 0.25, `o pé de apoio patina ${(r.razao * 100).toFixed(0)} % do que o corpo anda`);
+    assert.ok(r.parado < 0.05, `parado, os pés andam ${(r.parado * 100).toFixed(1)} cm por segundo`);
+  });
+});
