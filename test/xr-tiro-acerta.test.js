@@ -46,6 +46,7 @@ function instalarAlvos() {
   D.poe = () => {
     const a = D.a; if (!a) return;
     const x = D.lugar.x + D.x, z = D.lugar.z - D.dist;
+    a.group.scale.y = 1;      // de dia, em solo, o zumbi derrete (js/night.js): o alvo murchava no meio do caso
     a.alive = true; a.group.visible = true; a.group.position.set(x, G.groundAt(x, z, 999), z); a.group.updateMatrixWorld(true);
   };
   D.peito = () => D.a.group.position.clone().add(new T.Vector3(0, 1.2, 0));

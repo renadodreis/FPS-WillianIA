@@ -141,12 +141,18 @@ describe('Criaturas da noite — zumbi e fantasma fundidos', { skip: !CHROME && 
         return { n, cores: [...cores].sort() };
       };
       const z = G.Night.list.find(c => !c.ghost), f = G.Night.list.find(c => c.ghost);
-      return { zumbi: conta(z), fantasma: conta(f), temVeu: !!f.veu };
+      const C = f.veu && f.veu.geometry.attributes.color, alfas = [], tons = new Set();
+      for (let i = 0; C && i < C.count; i++) { alfas.push(C.getW(i)); tons.add([C.getX(i), C.getY(i), C.getZ(i)].map(v => v.toFixed(1)).join()); }
+      return { zumbi: conta(z), fantasma: conta(f), temVeu: !!f.veu, noVertice: !!(C && f.veu.material.vertexColors), tons: tons.size,
+        barra: Math.min(...alfas), peito: Math.max(...alfas) };
     }, LER_PECAS);
     // fantasma: o véu é translúcido e pulsa, então não entra na malha única
     assert.equal(r.zumbi.n, 0, 'o zumbi voltou a ter malha só dele');
     assert.equal(r.fantasma.n, 2, 'fantasma não fundiu como esperado');
-    assert.deepEqual(r.fantasma.cores, ['100000', 'bfe8ff']);
+    // olhos, e a mortalha: material branco, com a cor e a barra que se desfaz no vértice
+    assert.deepEqual(r.fantasma.cores, ['100000', 'ffffff']);
+    assert.ok(r.noVertice && r.tons > 3, `a mortalha perdeu a cor do vértice (${r.tons} tons)`);
+    assert.ok(r.barra < 0.1 && r.peito > 0.9, `a barra não se desfaz: opacidade de ${r.barra} a ${r.peito}`);
     assert.ok(r.temVeu, 'fantasma sem referência do véu: a pulsação de opacidade quebra');
   });
 

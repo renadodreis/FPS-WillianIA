@@ -16,7 +16,7 @@ describe('Ataques autônomos — direção e cobertura', { skip: !CHROME && 'Chr
       const enemy = G.Enemies.list[0];
       for (const other of G.Enemies.list) other.alive = other === enemy;
       enemy.group.position.set(30, G.heightAt(30, 42), 42);
-      enemy.fsm = 'ATAQUE';
+      enemy.fsm = 'ATACAR';
       enemy.lastKnown.copy(MP.player.pos);
       enemy.burstLeft = 0; enemy.avisoAte = 0;
       enemy.nextBurst = 0;
