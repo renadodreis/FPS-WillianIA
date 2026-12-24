@@ -136,6 +136,11 @@ function instalarSonda() {
       maoDirNaArma: ancR ? maoR.distanceTo(ancR) : null,
       maoEsqNaArma: ancL ? maoL.distanceTo(ancL) : null,
       maoDirNoControle: pR ? centroDaMao('r').distanceTo(pR) : null,
+      /* o mesmo resíduo no quadro do PUNHO na arma: X = normal da palma,
+         Y = dedos para trás, Z = ao longo do cabo (diz qual eixo está errado) */
+      eixosDir: pR && g.parts.handR.userData.empunha ? centroDaMao('r').sub(pR).applyQuaternion(
+        g.group.getWorldQuaternion(new T.Quaternion()).multiply(g.parts.handR.userData.empunha.q).invert())
+        .toArray() : null,
       maoEsqNoControle: pL ? centroDaMao('l').distanceTo(pL) : null,
       pulsoDir: pR ? maoR.distanceTo(pR) : null,
       pulsoEsq: pL ? maoL.distanceTo(pL) : null,
@@ -477,6 +482,35 @@ describe('em VR a mão do boneco fica no CONTROLE do jogador',
           `${m.maoEsqNoControle.toFixed(4)} m do controle, dir ` +
           `${m.maoDirNaArma.toFixed(4)} m da empunhadura`);
       assert.deepEqual(fora, [], `armas com a mão fora do lugar: ${fora.join(' | ')}`);
+    });
+
+    it('a mão DIREITA fecha no controle com QUALQUER das oito armas', async () => {
+      /* O primeiro caso só olha o fuzil, e foi assim que sete armas passaram do
+         teto sem ninguém ver: o pulso recua a meia espessura do cabo, e cada
+         arma tem a sua. Mesma medida, mesmo teto. */
+      const linhas = [];
+      for (let i = 0; i < 8; i++) {
+        const m = await h.play(async (i, oL) => {
+          const G = window.__game;
+          for (const w of G.arsenal) w.locked = false;
+          if (G.gunIndex !== i) G.switchWeapon(i);
+          await new Promise(r => setTimeout(r, 900));
+          window.__C.nivelar();
+          const c = window.__C.cabeca();
+          await window.__C.porPunho('right', [c[0] + 0.16, c[1] - 0.32, c[2] - 0.30]);
+          await window.__C.porPunho('left', [c[0] + oL[0], c[1] + oL[1], c[2] + oL[2]]);
+          await new Promise(r => setTimeout(r, 400));
+          return await window.__M.ler();
+        }, i, APOIO);
+        linhas.push(m);
+        console.log(`    [${i}] ${m.arma}: mão dir → controle ${(m.maoDirNoControle * 100).toFixed(2)} cm ` +
+          `(palma ${(m.eixosDir[0] * 100).toFixed(2)}, dedos ${(m.eixosDir[1] * 100).toFixed(2)}, ` +
+          `cabo ${(m.eixosDir[2] * 100).toFixed(2)}) · empunhadura ${(m.maoDirNaArma * 100).toFixed(2)} cm`);
+      }
+      assert.deepEqual(linhas.map(m => m.indice), [0, 1, 2, 3, 4, 5, 6, 7], 'o caso não trocou de arma');
+      const fora = linhas.filter(m => !(m.maoDirNoControle < MAO_NA_ARMA && m.maoDirNaArma < MAO_NA_ARMA))
+        .map(m => `${m.arma}: ${(m.maoDirNoControle * 100).toFixed(2)} cm do controle`);
+      assert.deepEqual(fora, []);
     });
   });
 

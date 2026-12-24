@@ -3,6 +3,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { origemDoEstilhaco } from './estilhaco.js';
 
 export function createGrenades(deps) {
   const { clamp, rand, _v1, heightAt, terrainNormal, rayBlockedAt, Structures = null, SFX, FX, scene, camera, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, groundAt } = deps;
@@ -51,7 +52,7 @@ export function createGrenades(deps) {
   const _nadePrev = new THREE.Vector3(), _nadeDir = new THREE.Vector3();
   function blastClear(p, target, targetLift = 1) {
     if (typeof rayBlockedAt !== 'function') return true;
-    _blastOrigin.copy(p); _blastOrigin.y += 0.2;
+    origemDoEstilhaco(p, _blastOrigin, rayBlockedAt);
     _blastDir.copy(target); _blastDir.y += targetLift; _blastDir.sub(_blastOrigin);
     const len = _blastDir.length();
     if (len < 0.01) return true;
@@ -183,6 +184,7 @@ export function createGrenades(deps) {
   }
   return {
     throwNade, update, explode, explodeFx, clear,
+    origemDoEstilhaco: (p, out) => origemDoEstilhaco(p, out, rayBlockedAt),
     // hooks de QA: onde e por quanto tempo o clarão está aceso
     boomLight,
     get boomT() { return boomT; },

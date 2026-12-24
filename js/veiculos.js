@@ -22,6 +22,7 @@
    No solo (sem sala) a mesma regra roda aqui, localmente.
    ================================================================ */
 import * as VV from './veiculo-vida.js';
+import { origemDoEstilhaco } from './estilhaco.js';
 
 /* o tipo de vida de cada modelo de js/car.js */
 const TIPO_DO_CFG = { BUGGY: 'buggy', 'ESPORTIVO GT': 'esportivo', 'CAMINHÃO MILITAR': 'caminhao' };
@@ -115,7 +116,7 @@ export function criarVeiculos(deps) {
   function estilhacoAlcanca(p, it, d) {
     if (!rayBlockedAt || d < 0.5) return true;
     const cx = VV.TIPOS[it.tipo].caixas[0];
-    const o = { x: p.x, y: p.y + 0.2, z: p.z };
+    const o = origemDoEstilhaco(p, {}, rayBlockedAt, it);
     const alvo = { x: it.pose.x, y: it.pose.y + (cx.min[1] + cx.max[1]) / 2, z: it.pose.z };
     const dx = alvo.x - o.x, dy = alvo.y - o.y, dz = alvo.z - o.z, len = Math.hypot(dx, dy, dz);
     if (len < 0.01) return true;

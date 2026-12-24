@@ -3083,6 +3083,15 @@ function fire(t) {
     const preso = tiroPreso(_rayOrig, _rayDir, _v3);
     if (preso) { _v3.copy(preso.boca); _rayDir.copy(preso.rumo); }
     else if (XR.presenting && !state.flying) puxarTiro(_v3, _rayDir, 0, 0);
+    else if (!state.flying) {
+      /* No monitor e no celular a boca fica 0,84 m à frente do olho e o corpo
+         para a 0,42 m da parede: encostado, o foguete nascia DENTRO do caminhão
+         (ou do outro lado da parede fina) e seguia. Ele nasce na boca, ou do
+         lado de cá do que estiver entre o olho e ela. */
+      const ate = _v1.copy(_v3).sub(_rayOrig).length();
+      const livre = bloqueioDoTiro(_rayOrig, _v1.divideScalar(ate || 1), ate);
+      if (livre < ate) _v3.copy(_rayOrig).addScaledVector(_v1, Math.max(0, livre - 0.06));
+    }
     _v1.copy(_rayOrig).addScaledVector(_rayDir, 120);
     // BR: até aqui a bazuca do outro jogador era INVISÍVEL E MUDA — o
     // lançamento não gerava evento nenhum (o shotHit só nasce no acerto).
