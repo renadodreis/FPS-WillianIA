@@ -21,6 +21,7 @@ import { createXrComfort } from './xrcomfort.js';
 import { createXrQuality } from './xrquality.js';
 import { criarGiroXR } from './xrturn.js';
 import { criarCorpoXR } from './xrbody.js';
+import { criarAlturaXR } from './xraltura.js';
 
 /* PARA MEDIR NO APARELHO: `?ffr=low|medium|high`. O registro do Quest diz `Fov=0`
    em todos os 482 segundos gravados, com 0,2 pedido: a foveação nunca ligou. O
@@ -42,7 +43,9 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
   const comfort = createXrComfort({ THREE, camera });
   const ffr = ffrPedida(win && win.location && win.location.search);
   const quality = createXrQuality({ renderer, getCsm, CFG, scene, THREE, foveacao: ffr && ffr.valor });
-  const session = createXrSession({ renderer, navigator: nav, onEnter, onExit, onVisibility,
+  const session = createXrSession({ renderer, navigator: nav, onEnter, onExit,
+    /* o aparelho voltou à cabeça: a pessoa pode ter sentado ou levantado */
+    onVisibility: v => { if (v === 'visible') altura.remedir(0.8); onVisibility(v); },
     antes: () => quality.prepararSessao(), recursos: ffr ? [ffr.recurso] : [] });
   /* `localStorage` não é só "pode estar cheio": em iframe com sandbox o próprio
      ACESSO à propriedade lança. Sem preferência salva o giro cai no padrão. */
@@ -51,7 +54,8 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
   /* Nenhum dos dois aloca `Object3D` — só números e matrizes. É o que permite
      nascerem aqui, no boot, sem tocar no fluxo seedado do worldgen. */
   const giro = criarGiroXR({ armazem });
-  const corpo = criarCorpoXR({ THREE, camera });
+  const altura = criarAlturaXR({ armazem });
+  const corpo = criarCorpoXR({ THREE, camera, altura });
 
   const apresentando = () => !!(renderer.xr && renderer.xr.isPresenting === true);
 
@@ -67,7 +71,7 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
     const esp = renderer.xr.getReferenceSpace && renderer.xr.getReferenceSpace();
     if (!esp || esp === espacoOuvido || typeof esp.addEventListener !== 'function') return;
     espacoOuvido = esp;
-    esp.addEventListener('reset', () => { resets++; rig.rebasear(); });
+    esp.addEventListener('reset', () => { resets++; rig.rebasear(); altura.remedir(); });
   }
 
   /* Chamado uma vez por frame, ANTES de qualquer código mexer em câmera.
@@ -102,7 +106,7 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
        reescreveu o mesmo `else if`. O sintoma era mudo — o jogador tirava o
        headset e seguia no monitor com duas cascatas de sombra apagadas e o
        alcance da sombra em 90 m, para sempre. Regressão de PC nascida de VR. */
-    else if (!p && rig.entered) { espacoOuvido = null; quality.restaurar(); comfort.soltar(); hands.exit(); corpo.soltar(); rig.exit(); }
+    else if (!p && rig.entered) { espacoOuvido = null; quality.restaurar(); comfort.soltar(); hands.exit(); corpo.soltar(); altura.zerar(); rig.exit(); }
     return p;
   }
 
@@ -114,9 +118,13 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
        (ver js/xr/xrhands.js). Criado depois, o controle nunca recebe pose. */
     enter: () => { hands.criar(); return session.enter(); },
     exit: () => session.exit(),
-    place(x, y, z, yaw, noChao, agachado) {
-      rig.place(x, y, z, yaw, noChao, agachado);
-      if (rig.saltou()) comfort.piscar(3);   // ~0,24 s: some, e abre no lugar novo
+    /* `noBanco`: no veículo o olho já vai para o banco, venha a cabeça de onde
+       vier (js/xr/xrveiculo.js); erguer de novo poria a pessoa no teto. */
+    place(x, y, z, yaw, noChao, agachado, noBanco = false) {
+      rig.place(x, y, z, yaw, noChao, agachado, noBanco ? 0 : altura.desloc);
+      corpo.assentar(rig.rebaixo);
+      const trocou = altura.saltou();
+      if (rig.saltou() || trocou) comfort.piscar(3);   // ~0,24 s: some, e abre no lugar novo
     },
     get velocidadeVista() { return rig.velocidadeVista; },
     get rebaixo() { return rig.rebaixo; },
@@ -144,6 +152,7 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
     conforto: comfort,
     qualidade: quality,
     giro,        // política de giro (js/xr/xrturn.js): suave, passos, preferência
+    altura,      // sentado, em pé, ajuste fino (js/xr/xraltura.js)
     corpo,       // altura, postura e o boneco (js/xr/xrbody.js)
     get visibility() { return session.visibility; },
     get resetsRecebidos() { return resets; },

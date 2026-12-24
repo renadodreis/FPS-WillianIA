@@ -117,8 +117,14 @@ export const OCASIOES = Object.freeze([
     feito: f => f.granadas > 0 },
   { id: 'pente', nome: 'Pente na mão',
     quest: 'GRIP esquerdo no peito pega o pente: leve à arma',
-    pode: e => !e.corpoACorpo && e.pente < e.penteMax / 2 && e.reserva > 0,
+    pode: e => !e.corpoACorpo && !e.porCartucho && e.pente < e.penteMax / 2 && e.reserva > 0,
     feito: f => f.pegouPente },
+  /* a escopeta não tem pente: o ✓ é do cartucho que ENTROU, porque pegar e não
+     levar à arma deixa a recarga parada esperando a mão */
+  { id: 'cartucho', nome: 'Cartucho na mão',
+    quest: 'GRIP esquerdo no peito, mão à arma: põe cartucho',
+    pode: e => !e.corpoACorpo && e.porCartucho && e.pente < e.penteMax / 2 && e.reserva > 0,
+    feito: f => f.pusCartucho },
   { id: 'apoio', nome: 'Duas mãos',
     quest: 'GRIP esquerdo no cano segura com as duas mãos',
     pode: e => !e.corpoACorpo && e.duasMaos === false,
@@ -149,7 +155,7 @@ export function passosDe(plataforma, modo) {
    ================================================================ */
 export function criarMedidor() {
   const zero = () => ({ plataforma: '', olhou: 0, girou: 0, andou: 0, tiros: 0, recargas: 0, trocas: 0,
-    baus: 0, kits: 0, granadas: 0, comidas: 0, miras: 0, pegouPente: false, duasMaos: false, mirou: false, correuMs: 0, pulou: false, agachou: false });
+    baus: 0, kits: 0, granadas: 0, comidas: 0, miras: 0, pegouPente: false, pusCartucho: false, duasMaos: false, mirou: false, correuMs: 0, pulou: false, agachou: false });
   let f = zero();
   const a = { ok: false, x: 0, z: 0, yaw: 0, giro: 0, arma: -1, armas: 0, pente: 0, recarregando: false, baus: 0, kits: 0, granadas: 0, carne: 0, miraId: '' };
   const volta = r => Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) / GRAU;
@@ -178,6 +184,7 @@ export function criarMedidor() {
       if (e.carne < a.carne) f.comidas++;
       if (e.arma === a.arma && e.miraId !== a.miraId) f.miras++;
       if (e.penteNaMao) f.pegouPente = true;
+      if (e.pusCartucho) f.pusCartucho = true;
       if (e.duasMaos) f.duasMaos = true;
     }
     a.ok = true;
