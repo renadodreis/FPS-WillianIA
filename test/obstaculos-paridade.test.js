@@ -372,16 +372,25 @@ describe('obstáculos: sensibilidade da comparação (um sorteio a mais num lado
   for (const [fam, sid] of [['arvores', 'tree'], ['pedras', 'rock'], ['cactos', 'cactus']]) {
     it(`um consumo extra do sorteio das ${fam} move ${sid} e só ${sid}`, async () => {
       const Ob = await importar('obstaculos.js');
-      const certo = (await doNode('424242')).ob;
-      const rng = Ob[`rng${fam[0].toUpperCase()}${fam.slice(1)}`]('424242');
-      rng();
-      const torto = (await doNode('424242', { [fam]: rng })).ob;
-      const r = comparar(certo.solidos, torto.solidos);
-      // rejeição re-sincroniza o stream (o cacto aceita pouco e consome 2 por
-      // recusa, 5 por aceite): 1 sorteio a mais mexe ~25 cactos, não todos
-      assert.ok(r.diferentes >= 10, `só ${r.diferentes} obstáculos mudaram com 1 sorteio a mais — ${laudo(r)}`);
-      const outros = l => l.filter(o => o.sourceId !== sid);
-      assert.equal(comparar(outros(certo.solidos), outros(torto.solidos)).diferentes, 0, `mexer nas ${fam} moveu outra família`);
+      /* rejeição re-sincroniza o stream (o cacto aceita pouco e consome 2 por
+         recusa, 5 por aceite): 1 sorteio a mais mexe os que vêm antes do
+         reencontro, e onde ele cai é sorte da semente (com a estrada: 2 a 10
+         por semente). O teto de 10 vale para a soma das sementes, e em cada
+         uma a comparação tem de acusar alguma coisa. */
+      const sementes = sid === 'cactus' ? ['424242', '1', '138', '150', '987654'] : ['424242'];
+      let total = 0;
+      for (const semente of sementes) {
+        const certo = (await doNode(semente)).ob;
+        const rng = Ob[`rng${fam[0].toUpperCase()}${fam.slice(1)}`](semente);
+        rng();
+        const torto = (await doNode(semente, { [fam]: rng })).ob;
+        const r = comparar(certo.solidos, torto.solidos);
+        assert.ok(r.diferentes >= 1, `semente ${semente}: 1 sorteio a mais e nada mudou`);
+        total += r.diferentes;
+        const outros = l => l.filter(o => o.sourceId !== sid);
+        assert.equal(comparar(outros(certo.solidos), outros(torto.solidos)).diferentes, 0, `mexer nas ${fam} moveu outra família`);
+      }
+      assert.ok(total >= 10, `só ${total} obstáculos mudaram com 1 sorteio a mais em ${sementes.length} semente(s)`);
     });
   }
   it('um consumo extra do sorteio dos POIs move o refúgio', async () => {

@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noSeed } from './meshutils.js';
+import { criarPisos } from './pisos.js';
+import { criarDinamica } from './fisicacarro.js';
+import { criarRastro } from './rastrocarro.js';
+import { cityCategory } from './citylayout.js';
 
 /* O ANALÓGICO COMO VOLANTE E PEDAL (headset). Virado em tecla ele só sabia
    esterço cheio ou nenhum: encostar o polegar jogava o carro na curva inteira, e
@@ -18,8 +24,9 @@ export function volanteAnalogico(px, py) {
 }
 
 export function createCar(deps) {
-  const { getMove = () => null, damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null } = deps;
-  const DRIVE_SIGN = 1; // sinal do engineForce p/ andar pra frente (validado em teste)
+  const { getMove = () => null, damp, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
+    surfaceAt = null, molhado = () => 0 } = deps;
+  const Pisos = criarPisos({ surfaceAt, cidade: cityCategory });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
      barranco em rampas laterais — raio nascia DENTRO do terreno, o contato
@@ -328,6 +335,136 @@ export function createCar(deps) {
   }
   /* ---- frota ---- */
   const vehicles = [];
+  /* ONDE O CARRO ESTÁ NESTE QUADRO. A física anda em passos de 1/60 s e a tela do
+     Quest em 1/72: um quadro em seis não tinha passo nenhum, e a 100 km/h o mundo
+     inteiro parava e saltava 46 cm, doze vezes por segundo, na cara de quem está
+     sentado ali. O que sobrou no acumulador vira pose: posição e giro seguem na
+     velocidade que têm. Com passo exato (sobra zero) é a pose da física. */
+  const _bat = new THREE.Vector3(), _batN = new THREE.Vector3();
+  const _wv3 = new THREE.Vector3(), _wq3 = new THREE.Quaternion();
+  function poseDoQuadro(v) {
+    const b = v.chassisBody, sobra = Math.min(world.accumulator || 0, 1 / 60);
+    v.group.position.copy(b.position);
+    v.group.quaternion.copy(b.quaternion);
+    if (sobra < 1e-5 || !(state.driving && v === cur)) return;
+    v.group.position.addScaledVector(b.velocity, sobra);
+    const w = b.angularVelocity, a = Math.hypot(w.x, w.y, w.z);
+    if (a > 1e-4) v.group.quaternion.premultiply(_wq3.setFromAxisAngle(_wv3.set(w.x / a, w.y / a, w.z / a), a * sobra));
+  }
+
+  /* O VOLANTE. O esterço cheio é o que o pneu da frente APROVEITA naquela
+     velocidade: a curva mais fechada que o piso segura (entre-eixos · µg / v²) mais a
+     deriva do pico do pneu. Além disso a roda só arrasta, e quem dirige por tecla ou
+     polegar, que é tudo ou nada, jogava o carro de um lado ao outro: na estrada, o
+     esportivo saía a 88 km/h numa curva de 80 m. Freio de mão puxado: esterço livre,
+     derrapar é o pedido. E a direção tem CASTER: com a traseira escapando, a roda da frente
+     quer apontar para onde o carro VAI, e devolve sozinha parte do contra-esterço;
+     é o que deixa segurar a derrapagem com um polegar. */
+  const CASTER = 0.7, DERIVA_LIVRE = 0.09, ENTRE_EIXOS = 2.2, DERIVA_PICO = 0.12;
+  function esterco(v, pedido, dt, direto) {
+    const T = v.din.tele, vel = Math.max(1, Math.abs(T.vf)), s = T.piso;
+    const max = keys.Space ? v.cfg.steer : Math.min(v.cfg.steer, ENTRE_EIXOS * s.pico * 9.82 / (vel * vel) + DERIVA_PICO * s.cede);
+    let alvo = pedido * max;
+    if (!direto && T.vf > 4 && Math.abs(T.deriva) > DERIVA_LIVRE)
+      alvo -= CASTER * (T.deriva - Math.sign(T.deriva) * DERIVA_LIVRE);
+    alvo = Math.max(-v.cfg.steer, Math.min(v.cfg.steer, alvo));
+    v.steerCur = damp(v.steerCur, alvo, direto ? 30 : v.cfg.volante || 7, dt);
+    v.vehicle.setSteeringValue(v.steerCur, 0);
+    v.vehicle.setSteeringValue(v.steerCur, 1);
+  }
+
+  /* os pedais: para trás freia enquanto anda para a frente, e só então dá ré */
+  function pedais(v, y, mao) {
+    const c = v.din.cmd, vf = v.din.tele.vf;
+    c.re = y < 0 ? vf < 1.2 : y > 0 ? false : c.re && vf < 0.5;
+    c.gas = y > 0 ? (vf < -1.2 ? 0 : y) : c.re ? -y : 0;
+    c.freio = y < 0 && !c.re ? -y : y > 0 && vf < -1.2 ? y : 0;
+    c.mao = mao;
+  }
+
+  /* ENTRAR E SAIR: porta, banco que cede, porta que fecha, chave e motor. Tudo em
+     0,8 s, no som e no banco, e sem tomar o comando de ninguém: "já entra dirigindo"
+     (decisão do dono). Quem senta com o pedal no fundo pula a chave e sai andando
+     (test/veiculo-toque: 0,2 km/h em meio segundo quando o motor esperava). A vista não balança com isso (em VR ela pisca e abre sentada). */
+  const PORTA_FECHA = 0.28, CHAVE = 0.36, MOTOR_PEGA = 0.8, PESO_DE_GENTE = 80;
+  function banco(v, sinal) {   // o peso de quem senta, no lado dele
+    const b = v.chassisBody, lado = new CANNON.Vec3(0, 0, -0.35);
+    b.vectorToWorldFrame(lado, lado);
+    b.wakeUp();
+    b.applyImpulse(new CANNON.Vec3(0, -sinal * Math.min(PESO_DE_GENTE * 1.6, b.mass * 0.45), 0), lado);
+  }
+  function embarcar() {
+    const v = cur, som = SFX.carro ? SFX.carro() : null;
+    v.embarque = 0;
+    if (som) som.porta(false);
+    banco(v, 1);
+  }
+  function embarcando(v, dt) {
+    const a = v.embarque, d = v.embarque = v.din.cmd.gas > 0.05 && a < CHAVE ? CHAVE : a + dt, som = SFX.carro ? SFX.carro() : null;
+    if (som && a < PORTA_FECHA && d >= PORTA_FECHA) som.porta(true);
+    if (a < CHAVE && d >= CHAVE) SFX.engineStart(v.cfg.engine);
+    if (d > MOTOR_PEGA) v.embarque = null;
+  }
+  function desembarcar() {
+    const som = SFX.carro ? SFX.carro() : null;
+    cur.embarque = null;
+    if (som) { som.porta(false); setTimeout(() => som.porta(true), 260); }
+    if (cur.chassisBody.velocity.lengthSquared() < 4) banco(cur, -1);
+  }
+
+  /* FARÓIS E LUZ DE FREIO, sem luz nova: contagem de luz que muda recompila tudo.
+     Dirigindo não se atira, e a luz do clarão da arma está à toa: de noite ela vai
+     para o chão à frente do carro. As lentes são discos acesos colados na lataria,
+     achados por raio na malha do modelo, um lado por vez (`prepararLentes`, no menu). */
+  const LENTE = { 'BUGGY': [0.62, 0.05], 'ESPORTIVO GT': [0.66, 0.0], 'CAMINHÃO MILITAR': [0.72, 0.42] };   // [fração da meia-largura, altura]
+  let clarao = null, noiteK = 0;
+  const lentes = v => { while (prepararLentes(v)); return v.lentes || null; };
+  function prepararLentes(v) {
+    if (!v.bodyRoot || (v.lentes && v.lentes.tras !== undefined)) return false;
+    v.group.updateWorldMatrix(true, true);
+    const R = new THREE.Raycaster(), ms = [], o = new THREE.Vector3(), d = new THREE.Vector3(), [fz, y] = LENTE[v.cfg.name], z = fz * v.cfg.half[2];
+    R.layers.enableAll();
+    v.bodyRoot.traverse(m => { if (m.isMesh) ms.push(m); });
+    const lado = (sinal, cor, raio) => {
+      const pecas = [];
+      for (const l of [-1, 1]) {
+        o.set(sinal * 5, y, l * z).applyMatrix4(v.group.matrixWorld);
+        d.set(-sinal, 0, 0).applyQuaternion(v.group.quaternion);
+        R.set(o, d);
+        const h = R.intersectObjects(ms, false)[0];
+        if (!h) continue;
+        const p = v.group.worldToLocal(h.point);
+        pecas.push(new THREE.CircleGeometry(raio, 12).rotateY(sinal * Math.PI / 2).translate(p.x + sinal * 0.02, p.y, p.z));
+      }
+      if (!pecas.length) return null;
+      const m = new THREE.Mesh(mergeGeometries(pecas), new THREE.MeshBasicMaterial({ color: cor }));
+      m.visible = false; v.group.add(m);
+      return m;
+    };
+    if (!v.lentes) v.lentes = { frente: noSeed(() => lado(1, 0xfff2cf, 0.075)), tras: undefined };
+    else v.lentes.tras = noSeed(() => lado(-1, 0xff2a1a, 0.06));
+    return true;
+  }
+  function farol(luz, noite) {
+    noiteK = noite;
+    const aceso = state.driving && noite > 0.35 && cur.embarque === null;
+    for (const v of vehicles) {
+      const L = v === cur && state.driving ? lentes(v) : v.lentes;
+      if (!L) continue;
+      const eu = v === cur && state.driving, freia = eu && (v.din.cmd.freio > 0.05 || v.din.cmd.mao);
+      if (L.frente) L.frente.visible = eu && aceso;
+      if (L.tras) { L.tras.visible = freia || (eu && aceso); L.tras.material.color.setHex(freia ? 0xff2a1a : 0x7a140c); }
+    }
+    if (!luz) return;
+    if (!aceso) { if (clarao) { luz.distance = clarao.distance; luz.decay = clarao.decay; clarao = null; } return; }
+    clarao ||= { distance: luz.distance, decay: luz.decay };
+    luz.distance = 30; luz.decay = 1.4; luz.intensity = 42 * noite;
+    luz.position.set(cur.cfg.half[0] + 4.2, 0.9, 0).applyQuaternion(cur.group.quaternion).add(cur.group.position);
+  }
+  /* no monitor a vista abre com a velocidade: 68° parado, 84° no talo (em graus
+     inteiros, porque cada mudança refaz as cascatas de sombra) */
+  const visao = () => Math.round(68 + 16 * Math.min(1, (speedKmh() / 115) ** 1.5));
+
   function resumeSuspension(v) {
     if (v._suspensionActive) return;
     world.addEventListener('preStep', v.vehicle.preStepCallback);
@@ -357,6 +494,21 @@ export function createCar(deps) {
       steerCur: 0, lastThrottle: 0, modelStatus: 'loading', modelUrl: cfg.modelUrl, modelMetrics: null,
       _parkedT: 0, _suspensionActive: true,
     };
+    v.din = criarDinamica(v, { pisoEm: Pisos.pisoEm, molhado, aoTrocar: sobe => { v.din.tele.trocou = sobe ? 1 : -1; } });
+    /* BATIDA: a velocidade PERDIDA contra coisa sólida. O motor engasga na medida,
+       e quem sente é o som, o controle e a lataria (faísca). Vida de veículo e de
+       gente é do servidor: batida não mexe nela. */
+    v.chassisBody.addEventListener('collide', e => {
+      if (!v.din.dirigido || !e.contact) return;
+      const f = Math.abs(e.contact.getImpactVelocityAlongNormal()), T = v.din.tele;
+      // raspar no chão não é batida: a normal tem de ser de parede
+      if (f < 2 || Math.abs(e.contact.ni.y) > 0.7 || f <= T.batida) return;
+      T.batida = f;
+      if (f > 6) { v.engasga = Math.max(v.engasga, Math.min(1.4, f * 0.09)); T.trocando = Math.max(T.trocando, 0.3); }
+      const p = e.contact.bi === v.chassisBody ? e.contact.ri : e.contact.rj, n = e.contact.ni, b = v.chassisBody.position;
+      if (f > 4) FX.burst(_bat.set(p.x + b.x, p.y + b.y, p.z + b.z), _batN.set(n.x, n.y, n.z), 'spark');
+    });
+    v.engasga = 0; v.embarque = null; v.maos = null; v.eventos = { trocou: 0, batida: 0, pouso: 0 };
     chassisBody.addEventListener('wakeup', () => resumeSuspension(v));
     vehicles.push(v);
     return v;
@@ -401,13 +553,14 @@ export function createCar(deps) {
     else makeVehicle(mkSport(s.type === 'sport2' ? 0x2a6de8 : 0xd61f30), s.x, s.z, s.ry);
   }
   const ready = Promise.all(vehicles.map(attachModel));
-  let dustAcc = 0;
+  const Rastro = criarRastro({ scene, heightAt });
 
   function update(dt) {
     for (const v of vehicles) {
       if (v.destruido) continue; // explodiu: fora do mundo (js/veiculos.js)
       const hasDriver = state.driving && v === cur;
       const driven = hasDriver && !state.paused;
+      v.din.dirigido = driven;
       const remoteActive = !!(v.remoteHint && v.remoteHint.ttl > 0);
       if (hasDriver || remoteActive) {
         if (!v._suspensionActive ||
@@ -423,30 +576,18 @@ export function createCar(deps) {
         const steerIn = analogico ? analogico.esterco : (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0); // +steer vira à esquerda
         v.chassisBody.quaternion.vmult(_cv1.set(1, 0, 0), _cv1);
         const fwdSpeed = v.chassisBody.velocity.dot(_cv1);
-        const kmh = Math.abs(fwdSpeed) * 3.6;
-        // direção sensível à velocidade: esterço cheio parado, ~40% no talo —
-        // sem isto o carro rodopiava em alta e "não virava" (esterço saturado)
-        const steerK = 1 / (1 + kmh / 75);
-        v.steerCur = damp(v.steerCur, steerIn * v.cfg.steer * steerK, 6, dt);
-        v.vehicle.setSteeringValue(v.steerCur, 0);
-        v.vehicle.setSteeringValue(v.steerCur, 1);
-        let force = 0, brake = 0;
-        if (fwdIn > 0 && kmh < (v.cfg.maxKmh || 100)) force = v.cfg.force * fwdIn;
-        else if (fwdIn < 0) {
-          if (fwdSpeed > 2) brake = -v.cfg.brake * fwdIn; // freia antes de dar ré
-          else force = v.cfg.force * 0.55 * fwdIn;
-        }
-        // vida em zero: "engines are now disabled and set on fire" (PUBG 7.3)
-        // — o freio continua, o motor não empurra mais
-        if (v.semMotor) force = 0;
-        if (keys['Space']) { brake = v.cfg.brake; force = 0; } // freio de mão
-        for (let i = 0; i < 4; i++) v.vehicle.setBrake(brake, i);
-        if (v.cfg.awd) { // tração integral: divide a força nas 4 rodas
-          for (let i = 0; i < 4; i++) v.vehicle.applyEngineForce(DRIVE_SIGN * force * 0.5, i);
-        } else {
-          v.vehicle.applyEngineForce(DRIVE_SIGN * force, 2);
-          v.vehicle.applyEngineForce(DRIVE_SIGN * force, 3);
-        }
+        v.engasga = Math.max(0, v.engasga - dt);
+        if (v.embarque !== null) embarcando(v, dt);
+        v.potencia = v.engasga > 0 ? 0.15 : 1;
+        /* as mãos no volante e nos gatilhos (headset, js/xr/xrveiculo.js): o aro
+           seguro manda no esterço; o gatilho soma com o analógico, vale o maior */
+        const M = v.maos;
+        const naMao = M && M.volante !== null;
+        esterco(v, naMao ? M.volante : steerIn, dt, naMao);
+        pedais(v, M && M.freio > 0.02 ? -M.freio : M && M.gas > Math.abs(fwdIn) ? M.gas : fwdIn, !!keys['Space']);
+        /* o que o pedal pede, na unidade de sempre (telemetria do QA; quem anda
+           é js/fisicacarro.js) */
+        for (let i = 0; i < 4; i++) v.vehicle.applyEngineForce(v.cfg.force * 0.5 * v.din.cmd.gas * (v.din.cmd.re ? -1 : 1), i);
         /* trilha na grama: segmento anterior→atual de cada roda TRASEIRA em
            contato real, só em movimento (>2 m/s). Onde não há lâmina
            (asfalto/água/deserto: escala ~0 na geração) a marca é inócua. */
@@ -488,9 +629,8 @@ export function createCar(deps) {
       /* visual = física, sem retoque: o grupo segue o chassi e cada pivô de
          roda segue o worldTransform do RaycastVehicle (suspensão + esterço +
          giro), convertido pro espaço local do grupo (escala unitária). */
-      v.group.position.copy(v.chassisBody.position);
-      v.group.quaternion.copy(v.chassisBody.quaternion);
-      _wq.copy(v.group.quaternion).invert();
+      poseDoQuadro(v);
+      _wq.copy(v.chassisBody.quaternion).invert();
       /* NO MENU A FÍSICA NÃO RODA — e sem ela a pose do RaycastVehicle é
          mentira. `stepPhysics` só existe no caminho de jogo (game.js); no
          menu cada módulo se atualiza sozinho, sem simulação. Com zero passo,
@@ -526,9 +666,8 @@ export function createCar(deps) {
         if (!v.visualWheels) continue;
         const wt = v.vehicle.wheelInfos[i].worldTransform;
         const pivot = v.visualWheels[i];
-        _wv.set(wt.position.x - v.group.position.x,
-          wt.position.y - v.group.position.y,
-          wt.position.z - v.group.position.z).applyQuaternion(_wq);
+        const o = v.chassisBody.position;
+        _wv.set(wt.position.x - o.x, wt.position.y - o.y, wt.position.z - o.z).applyQuaternion(_wq);
         pivot.position.copy(_wv);
         _wq2.set(wt.quaternion.x, wt.quaternion.y, wt.quaternion.z, wt.quaternion.w);
         pivot.quaternion.copy(_wq).multiply(_wq2);
@@ -546,35 +685,32 @@ export function createCar(deps) {
         }
       }
     }
-    // poeira + áudio do veículo atual
+    // o que o veículo atual faz ouvir e deixa para trás
     const kmh = speedKmh();
-    if (state.driving && kmh > 24) {
-      dustAcc += dt;
-      if (dustAcc > 0.06) {
-        dustAcc = 0;
-        const wi = 2 + ((Math.random() * 2) | 0);
-        const wt = cur.vehicle.wheelInfos[wi].worldTransform;
-        _v1.set(wt.position.x, wt.position.y - 0.3, wt.position.z);
-        _v2.set(rand(-1, 1), rand(2, 3.4), rand(-1, 1));
-        FX.spawnParticle(_v1, _v2, 0xb9a77c, rand(0.25, 0.5), rand(0.5, 0.9), 3.2);
-      }
+    /* o que ACONTECEU nos passos deste quadro: som, controle e câmera leem daqui */
+    const T = cur.din.tele, E = cur.eventos, som = SFX.carro ? SFX.carro() : null;
+    E.trocou = T.trocou; E.batida = T.batida; E.pouso = T.pouso > 2.5 ? T.pouso : 0;
+    T.trocou = T.batida = T.pouso = 0;
+    if (state.driving && som) {
+      if (E.trocou) som.trocou(E.trocou > 0);
+      if (E.batida) som.batida(E.batida);
+      if (E.pouso) som.pouso(E.pouso);
     }
-    const throttle = state.driving && (keys['KeyW'] || keys['KeyS']) ? 1 : 0;
-    if (state.driving && cur.cfg.engine === 'sport' && cur.lastThrottle && !throttle && kmh > 40) {
-      setTimeout(() => SFX.pop(), 50);  // pipoco do escapamento
-      setTimeout(() => SFX.pop(), 170);
-      if (Math.random() < 0.5) setTimeout(() => SFX.pop(), 300);
-    }
-    cur.lastThrottle = throttle;
-    SFX.engineUpdate(kmh, state.driving, throttle, cur.cfg.engine);
+    if (state.driving && !state.paused) Rastro.rodar(cur, dt);
+    Rastro.quadro(dt);
+    SFX.engineUpdate(kmh, state.driving && !state.paused && !(cur.embarque < CHAVE && cur.embarque !== null), T.gas, cur.cfg.engine, T, molhado());
     if (state.driving) ui.speedVal.textContent = Math.round(kmh);
   }
 
   function speedKmh() { return cur.chassisBody.velocity.length() * 3.6; }
-  function nearest(p) {
+  /* `soLivre`: pula o carro em que outro jogador já está. É o que os convites
+     de ENTRAR leem; sem isso o convite boiava em cima de quem estava dirigindo */
+  function nearest(p, soLivre = false) {
+    const cheios = soLivre && typeof window !== 'undefined' ? window.__BR_takenCars : null;
     let best = vehicles[0], bd = 1e9;
-    for (const v of vehicles) {
-      if (v.destruido) continue; // explodiu: não se entra no que não existe
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (v.destruido || (cheios && cheios.has(i))) continue; // explodiu: não se entra no que não existe
       const d = p.distanceTo(v.group.position);
       if (d < bd) { bd = d; best = v; }
     }
@@ -609,12 +745,13 @@ export function createCar(deps) {
   }
 
   return {
-    vehicles, nearest, update, speedKmh, ready, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);
     },
     get cfg() { return cur.cfg; },
+    get atual() { return cur; },
     get vehicle() { return cur.vehicle; },
     get chassisBody() { return cur.chassisBody; },
     get group() { return cur.group; },

@@ -15,8 +15,10 @@
    E o VELOCÍMETRO: o do monitor é DOM, que o headset não desenha. Aqui ele é um
    mostrador no painel do veículo, uma malha só, repintada quando o número muda.
 
-   Quem está de fora vê o carro de sempre, e as caixas de bala
-   (js/veiculo-vida.js) não sabem que isto existe. Nada nasce no boot: a cabine é
+   VEÍCULO OCUPADO SE VÊ POR DENTRO DE FORA TAMBÉM (`ocupar`): com alguém ao
+   volante a chapa do vidro vira vidro fumê e o painel aparece, para se ver quem
+   dirige (js/motorista.js). O vidro continua lá porque a bala continua parando
+   ali: as caixas de js/veiculo-vida.js não sabem que isto existe. Nada nasce no boot: a cabine é
    montada na primeira vez que alguém se senta, sem tocar no sorteio do mundo.
    ================================================================ */
 import * as THREE from 'three';
@@ -46,10 +48,28 @@ const caixa = (cor, x, y, z, sx, sy, sz, rz = 0, r = 0.02) => ({
 const tubo = (cor, x, y, z, r, h, eixo = 'z') => ({ g: new THREE.CylinderGeometry(r, r, h, 14), cor, x, y, z,
   rx: eixo === 'z' ? Math.PI / 2 : 0, rz: eixo === 'x' ? Math.PI / 2 : 0 });
 
-/* mostrador: fundo escuro, aro claro e ponteiro, de frente para o banco */
+/* mostrador: fundo escuro, aro claro e riscos, de frente para o banco. O ponteiro
+   é peça à parte (`PONTEIROS`), porque anda: varre 270° no sentido do relógio */
+const GIRO_DO_PONTEIRO = k => (-225 + 270 * Math.max(0, Math.min(1, k))) * Math.PI / 180;
 const relogio = (x, y, z, r) => [tubo(FUNDO, x, y, z, r, 0.01, 'x'),
   { g: new THREE.TorusGeometry(r, 0.005, 6, 24).rotateY(Math.PI / 2), cor: MOSTRADOR, x: x - 0.005, y, z },
-  { g: new THREE.BoxGeometry(0.004, 0.007, r * 0.85).translate(0, 0, r * 0.35).rotateX(0.8), cor: LARANJA, x: x - 0.008, y, z }];
+  ...[0, 1, 2, 3, 4, 5, 6].map(i => ({ g: new THREE.BoxGeometry(0.003, 0.004, r * 0.2).translate(0, 0, r * 0.8).rotateX(GIRO_DO_PONTEIRO(i / 6)),
+    cor: i > 4 ? LARANJA : MOSTRADOR, x: x - 0.006, y, z }))];
+/* [x, y, z, raio, o que marca, fundo de escala]. A ordem é a do painel, da esquerda */
+const PONTEIROS = {
+  'ESPORTIVO GT': [[0.268, 0.165, -0.41, 0.045, 'kmh', 160], [0.268, 0.165, -0.25, 0.045, 'rpm', 1.1]],
+  'CAMINHÃO MILITAR': [[0.922, 0.96, -0.27, 0.045, 'kmh', 120], [0.922, 0.96, -0.13, 0.045, 'rpm', 1.1]],
+  'HELI': [[1.744, 0.87, -0.26, 0.055, 'kmh', 160], [1.744, 0.87, 0, 0.055, 'altura', 120], [1.744, 0.87, 0.26, 0.055, 'sobe', 1]],
+};
+/* DESCENDO O MORRO o carro aponta para baixo e a cabeça do jogador continua
+   nivelada: a borda do teto cobria a pista (buggy a 20°: 4° acima do horizonte).
+   O olho faz o que qualquer motorista faz, chega à frente e abaixa: metros por
+   metro, no espaço do carro, na ladeira cheia. O caminhão tem para-brisa alto. */
+const ESPIAR = { 'BUGGY': [0.12, -0.1], 'ESPORTIVO GT': [0.14, -0.1] };
+export function espiar(nome, descida, out) {
+  const e = ESPIAR[nome], k = e ? Math.max(0, Math.min(1, (descida - 0.07) / 0.24)) : 0;   // de 4° a 18°
+  return out.set(e ? e[0] * k : 0, e ? e[1] * k : 0, 0);
+}
 
 /* o volante que já vem modelado (buggy): a caixa que o contém, no espaço da
    carroceria. Medido nas ilhas da malha: aro, raios e cubo cabem aqui; a coluna,
@@ -58,14 +78,16 @@ const VOLANTE_DO_MODELO = {
   'BUGGY': { min: [0.42, -0.79, -0.48], max: [0.512, -0.52, -0.18] },
 };
 
-/* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. */
+/* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. No esportivo
+   é uma FAIXA: entre o capô e o aro do volante só sobram 2,4 cm, e o quadro inteiro
+   ficava com metade do número atrás do aro. O giro ele já mostra no ponteiro. */
 export const VELOCIMETRO = {
   'BUGGY': [0.6, 0.14, -0.33, 0.13],
-  'ESPORTIVO GT': [0.258, 0.165, -0.33, 0.07],
+  'ESPORTIVO GT': [0.3, 0.276, -0.33, 0.13, true],
   'CAMINHÃO MILITAR': [0.92, 1.08, -0.2, 0.13],
   'HELI': [1.76, 1.025, 0, 0.2],
 };
-const VEL_CV = [256, 102], VEL_MS = 120;   // repinta no máximo ~8 vezes por segundo
+const VEL_CV = [256, 102], FAIXA_CV = [256, 44], VEL_MS = 120;   // repinta no máximo ~8 vezes por segundo
 
 const FUNDO = 0x0b0c0e, LARANJA = 0xff7a1a, PRETO = 0x17191c, GRAFITE = 0x2c3036, MOSTRADOR = 0xd9dde2;
 const RECEITA = {
@@ -149,6 +171,21 @@ function semVidro(malha, cores) {
   return nova;
 }
 
+/* só os triângulos do vidro, com os mesmos vértices */
+function soVidro(malha, cores) {
+  const g = malha.geometry, ix = g.index, sai = [];
+  let k = 0;
+  for (const f of malha.userData.carFontes || []) {
+    if (cores.includes(f.hex)) for (let i = k * 3; i < (k + f.tris) * 3; i++) sai.push(ix ? ix.getX(i) : i);
+    k += f.tris;
+  }
+  if (!sai.length) return null;
+  const nova = new THREE.BufferGeometry();
+  for (const n of ['position', 'normal']) nova.setAttribute(n, g.attributes[n]);
+  nova.setIndex(sai);
+  return nova;
+}
+
 /* Separa da malha os triângulos inteiros dentro da caixa. Devolve o que fica (os
    mesmos vértices) e o que sai (vértices próprios), ou null se nada cabe nela. */
 function separar(malha, { min, max }) {
@@ -185,15 +222,19 @@ function eixoDoAro(g) {
   return { centro, eixo: new THREE.Vector3(-1, sxy / syy, 0).normalize() };
 }
 
-export function criarCabines({ csmMat = m => m, doc = typeof document === 'undefined' ? null : document } = {}) {
-  let material = null, dentro = null;   // { raiz, volante, mostrador, some, entra }
+/* Fora das cascatas de sombra, como o resto do carro (test/car-drawcalls): cada material
+   lá dentro é uniforme a mais por quadro. Fora delas o sol soma uma vez por cascata;
+   `SOL` devolve o tom que a peça teria. */
+export const SOL = 0.5;
+export function criarCabines({ doc = typeof document === 'undefined' ? null : document } = {}) {
+  let material = null, fume = null, antesP = 0, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
   const prontas = new WeakMap();        // grupo do veículo -> peças montadas
 
   function montar(nome, grupo, corpo) {
     const receita = RECEITA[nome], vidro = VIDRO[nome];
-    const c = { raiz: null, volante: null, some: [], entra: [] };
+    const c = { raiz: null, volante: null, aro: null, some: [], entra: [], vidros: [], pedidos: new Set() };
     if (receita) {
-      material ||= csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 }));
+      material ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(SOL, SOL, SOL), vertexColors: true, roughness: 0.75, metalness: 0.1 });
       c.raiz = new THREE.Group();
       c.raiz.name = 'cabineDoPiloto';
       c.raiz.add(new THREE.Mesh(fundir(receita.pecas()), material));
@@ -206,25 +247,44 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
         c.volante = new THREE.Mesh(geometriaDoVolante(r), material);
         coluna.add(c.volante);
         c.raiz.add(coluna);
+        c.aro = { no: coluna, r };
       }
       c.raiz.visible = false;
       grupo.add(c.raiz);
     }
     if (vidro && corpo) corpo.traverse(m => {
       if (!m.isMesh) return;
-      if (vidro.material) { if (m.material.name === vidro.material) c.some.push(m); return; }
+      if (vidro.material) { if (m.material.name === vidro.material) { c.some.push(m); vidracar(c, m, m.geometry); } return; }
       const g = semVidro(m, vidro.cores);
       if (!g) return;
       const aberta = new THREE.Mesh(g, m.material);
       aberta.name = 'semVidro';
       aberta.visible = false;
       c.some.push(m); c.entra.push(aberta);
+      vidracar(c, m, soVidro(m, vidro.cores));
     });
     const caixaV = corpo && VOLANTE_DO_MODELO[nome];
     if (caixaV) separarVolante(c, corpo, caixaV);
     for (const m of c.entra) corpo.add(m);
+    for (const m of c.vidros) { corpo.add(m); }
     montarMostrador(c, nome, grupo);
+    c.ponteiros = (PONTEIROS[nome] || []).map(([x, y, z, r, mede, cheio]) => {
+      const m = new THREE.Mesh(fundir([{ g: new THREE.BoxGeometry(0.004, 0.007, r * 0.95).translate(0, 0, r * 0.32), cor: LARANJA }]), material);
+      m.name = 'ponteiro'; m.position.set(x - 0.009, y, z); m.rotation.x = GIRO_DO_PONTEIRO(0);
+      c.raiz.add(m);
+      return { m, mede, cheio, k: 0 };
+    });
     return c;
+  }
+
+  /* o vidro visto de fora com gente dentro: fumê, na mesma chapa */
+  function vidracar(c, m, geo) {
+    if (!geo) return;
+    fume ||= new THREE.MeshStandardMaterial({ color: 0x1b242b, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.38, depthWrite: false });
+    const w = new THREE.Mesh(geo, fume);
+    w.name = 'vidroFume'; w.position.copy(m.position); w.quaternion.copy(m.quaternion); w.scale.copy(m.scale);
+    w.visible = false;
+    c.vidros.push(w);
   }
 
   function separarVolante(c, corpo, caixaV) {
@@ -244,6 +304,9 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     const volta = coluna.matrix.clone().invert();
     const resto = new THREE.Mesh(p.resto, p.m.material);
     c.volante = new THREE.Mesh(p.solta.applyMatrix4(volta), p.m.material);
+    c.volante.geometry.computeBoundingBox();
+    const bb = c.volante.geometry.boundingBox;
+    c.aro = { no: coluna, r: (bb.max.x - bb.min.x) / 2 - 0.012 };
     coluna.add(c.volante);
     resto.visible = coluna.visible = false;
     c.some.push(p.m); c.entra.push(resto, coluna);
@@ -253,11 +316,11 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     const onde = VELOCIMETRO[nome];
     if (!onde || !doc) return;
     const cv = doc.createElement('canvas');
-    [cv.width, cv.height] = VEL_CV;
+    const [x, y, z, w, faixa] = onde, tam = faixa ? FAIXA_CV : VEL_CV;
+    [cv.width, cv.height] = tam;
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const [x, y, z, w] = onde;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * VEL_CV[1] / VEL_CV[0]),
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * tam[1] / tam[0]),
       new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
     m.name = 'velocimetroDaCabine';
     m.position.set(x, y, z);
@@ -268,58 +331,99 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     m.visible = false;
     grupo.add(m);
     c.mostrador = m;
-    c.vel = { ctx: cv.getContext('2d'), tex, texto: '', em: -Infinity };
+    c.vel = { ctx: cv.getContext('2d'), tex, faixa, texto: '', em: -Infinity };
   }
 
+  /* quem pediu a cabine aberta: 'piloto' (VR, sem vidro e com mostrador) ou 'fora' */
+  function aplicar(c) {
+    const on = c.pedidos.size > 0, piloto = c.pedidos.has('piloto');
+    if (c.raiz) c.raiz.visible = on;
+    if (c.mostrador) c.mostrador.visible = piloto;
+    for (const m of c.some) m.visible = !on;
+    for (const m of c.entra) m.visible = on;
+    for (const m of c.vidros) m.visible = on && !piloto;
+  }
+  function pedir(c, quem, sim) {
+    if (c.pedidos.has(quem) === sim) return;
+    if (sim) c.pedidos.add(quem); else c.pedidos.delete(quem);
+    aplicar(c);
+  }
   function sair() {
-    if (!dentro) return;
-    if (dentro.raiz) dentro.raiz.visible = false;
-    if (dentro.mostrador) dentro.mostrador.visible = false;
-    for (const m of dentro.some) m.visible = true;
-    for (const m of dentro.entra) m.visible = false;
+    if (dentro) pedir(dentro, 'piloto', false);
     dentro = null;
+  }
+  function pronta(nome, grupo, corpo) {
+    let c = prontas.get(grupo);
+    if (c || (nome !== 'HELI' && !corpo)) return c || null;
+    prontas.set(grupo, c = noSeed(() => montar(nome, grupo, corpo)));
+    return c;
   }
 
   return {
+    /* monta antes da hora; false = já estava, ou não dá ainda */
+    preparar(nome, grupo, corpo) { return !prontas.has(grupo) && !!pronta(nome, grupo, corpo); },
+    aroDe(grupo) { const c = prontas.get(grupo); return c ? c.aro : null; },
     /* `corpo` nulo = o modelo ainda não chegou da rede: tenta de novo depois */
     entrar(nome, grupo, corpo) {
-      let c = prontas.get(grupo);
-      if (!c) {
-        if (nome !== 'HELI' && !corpo) { sair(); return; }
-        c = noSeed(() => montar(nome, grupo, corpo));
-        prontas.set(grupo, c);
-      }
+      const c = pronta(nome, grupo, corpo);
+      if (!c) { sair(); return; }
       if (c === dentro) return;
       sair();
       dentro = c;
-      if (c.raiz) c.raiz.visible = true;
-      if (c.mostrador) c.mostrador.visible = true;
-      for (const m of c.some) m.visible = false;
-      for (const m of c.entra) m.visible = true;
+      pedir(c, 'piloto', true);
     },
-    /* `esterco` em radianos na roda, positivo à esquerda; volante ~6:1 */
-    volante(esterco) { if (dentro && dentro.volante) dentro.volante.rotation.z = esterco * 4; },
-    /* km/h no mostrador; `altura` (m) só no helicóptero */
-    velocidade(kmh, altura = null) {
+    /* alguém dirige este veículo (eu no monitor, ou outro jogador): devolve o aro */
+    ocupar(nome, grupo, corpo, sim) {
+      const c = sim ? pronta(nome, grupo, corpo) : prontas.get(grupo);
+      if (c) pedir(c, 'fora', sim);
+      return c ? c.aro : null;
+    },
+    girar(grupo, ang) { const c = prontas.get(grupo); if (c && c.volante) c.volante.rotation.z = ang; },
+    /* km/h no mostrador; `altura` (m) só no helicóptero; `T` (carro) traz rotação
+       e marcha: a barra enche com o giro e fica vermelha na hora de trocar */
+    velocidade(kmh, altura = null, T = null, sobe = 0) {
+      const agora = performance.now();
+      if (dentro) {
+        const segue = 1 - Math.exp(-Math.min(0.1, (agora - antesP) / 1000) * 9), le = { kmh, altura: altura || 0, rpm: T ? T.rpm : 0, sobe: 0.5 + sobe / 16 };
+        for (const p of dentro.ponteiros) { p.k += (le[p.mede] / p.cheio - p.k) * segue; p.m.rotation.x = GIRO_DO_PONTEIRO(p.k); }
+        antesP = agora;
+      }
       const v = dentro && dentro.vel;
       if (!v) return;
+      const barra = T ? Math.round(Math.min(1, T.rpm) * 20) : 0, marcha = T ? (T.vf < -0.5 ? 'R' : String(T.marcha)) : '';
       const texto = altura === null ? String(Math.round(kmh)) : `${Math.round(kmh)}|${Math.round(altura)}`;
-      const t = performance.now();
-      if (texto === v.texto || t - v.em < VEL_MS) return;
-      v.texto = texto; v.em = t;
-      const { ctx } = v, [w, h] = VEL_CV;
+      const chave = texto + '/' + barra + marcha, t = performance.now();
+      if (chave === v.texto || t - v.em < VEL_MS) return;
+      v.texto = chave; v.em = t;
+      const { ctx } = v, [w, h] = v.faixa ? FAIXA_CV : VEL_CV;
       ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, w, h);
       ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      if (v.faixa) {                                     // número, unidade e marcha numa linha só
+        for (const [n, x, px, cor] of [[texto, 62, 50, '#ffffff'], ['km/h', 146, 26, '#ffb35c'], [marcha, 226, 46, barra > 17 ? '#ff4a3a' : '#7fd4ff']]) {
+          ctx.fillStyle = cor; ctx.font = `bold ${px}px system-ui, sans-serif`; ctx.fillText(n, x, h / 2 + 2);
+        }
+        v.tex.needsUpdate = true;
+        return;
+      }
+      const lado = T ? 64 : 0;                           // a marcha mora à direita
       texto.split('|').forEach((n, i, l) => {
-        const x = w * (i + 0.5) / l.length;
-        ctx.fillStyle = '#ffffff'; ctx.font = `bold ${l.length > 1 ? 58 : 74}px system-ui, sans-serif`;
-        ctx.fillText(n, x, 40);
-        ctx.fillStyle = '#ffb35c'; ctx.font = 'bold 24px system-ui, sans-serif';
-        ctx.fillText(i ? 'm de altura' : 'km/h', x, 86, w / l.length - 8);
+        const x = (w - lado) * (i + 0.5) / l.length;
+        ctx.fillStyle = '#ffffff'; ctx.font = `bold ${l.length > 1 ? 58 : T ? 64 : 74}px system-ui, sans-serif`;
+        ctx.fillText(n, x, T ? 33 : 36);
+        ctx.fillStyle = '#ffb35c'; ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.fillText(i ? 'm de altura' : 'km/h', x, T ? 73 : 84, w / l.length - 8);
       });
+      if (T) {
+        ctx.fillStyle = '#7fd4ff'; ctx.font = 'bold 56px system-ui, sans-serif'; ctx.fillText(marcha, w - 38, 42);
+        for (let i = 0; i < 20; i++) {
+          ctx.fillStyle = i < barra ? (i > 16 ? '#ff4a3a' : '#ffb35c') : '#26303a';
+          ctx.fillRect(8 + i * 12, h - 13, 9, 9);
+        }
+      }
       v.tex.needsUpdate = true;
     },
     sair,
+    get aro() { return dentro ? dentro.aro : null; },
     get dentro() { return !!dentro; },
   };
 }

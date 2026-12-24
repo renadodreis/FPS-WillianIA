@@ -24,7 +24,14 @@ export function planejarAtracoes({ sitios, heightAt, slopeAt, WATER_LEVEL, CITY 
   const sampler = (x, z) => ({ h: heightAt(x, z), slope: slopeAt ? slopeAt(x, z) : 0 });
   const noChao = p => ({ x: p.x, z: p.z, y: heightAt(p.x, p.z) });
   // canhão: o lugar mais vazio do anel; sem nada seco, 220 m a leste da cidade
-  const canhao = noChao(pickSpot({ sites: sitios, cx, cz, sampler, waterLevel: WATER_LEVEL }) || { x: cx + 220, z: cz });
+  /* E plano na PEGADA (carreta e rodas: 6 m para cada lado), não só no ponto: a
+     inclinação do ponto deixava passar 4 m de desnível em 12, com a carreta no barranco. */
+  const pegada = (x, z) => {
+    let mn = Infinity, mx = -Infinity;
+    for (let i = 0; i < 8; i++) { const h = heightAt(x + 6 * Math.cos(i * Math.PI / 4), z + 6 * Math.sin(i * Math.PI / 4)); mn = Math.min(mn, h); mx = Math.max(mx, h); }
+    return { h: heightAt(x, z), slope: (mx - mn) / 6 };   // cada metro de desnível vale 50 m de vazio
+  };
+  const canhao = noChao(pickSpot({ sites: sitios, cx, cz, sampler: pegada, waterLevel: WATER_LEVEL, maxSlope: 0.16 }) || { x: cx + 220, z: cz });
   const evita = [{ x: canhao.x, z: canhao.z, r: 40 }];
   const lugar = angulo => {
     const p = pickSpot({ sites: sitios, avoid: evita.slice(), cx, cz, sampler, waterLevel: WATER_LEVEL })

@@ -80,13 +80,23 @@ describe('o carro solto (rola depois que o motorista sai)', { skip: !CHROME && '
     await paginaEm(car.px, car.pz);
     const entrou = await h.play(() => { window.__game.tryToggleCar(); window.QA.tick(2); return window.__game.state.driving; });
     assert.ok(entrou, 'não entrou no esportivo');
-    // acelera de verdade (tecla), em tempo real, até ~100 km/h
+    /* sai da vaga na tecla e, ainda na avenida, é levado a 100 km/h. O carro
+       chegava lá sozinho em 40 m porque arrancava a 2,5 g; com arranque de carro
+       (test/car-fisica) a avenida acaba antes. O que este caso mede é o carro
+       SOLTO a 100 km/h, e a velocidade e o rolamento exigidos são os mesmos. */
     let kmh = 0;
-    for (let k = 0; k < 80 && kmh < 100; k++) {
+    for (let k = 0; k < 80 && kmh < 45; k++) {
       await h.play(() => { window.__game.keys.KeyW = true; });
       await quadro();
       kmh = await h.play(i => window.__game.Car.vehicles[i].chassisBody.velocity.length() * 3.6, car.i);
     }
+    kmh = await h.play(async i => {
+      const b = window.__game.Car.vehicles[i].chassisBody, k = 100 / 3.6 / b.velocity.length();
+      b.velocity.x *= k; b.velocity.z *= k;
+      await new Promise(r => setTimeout(r, 200));      // o servidor vê o motorista a essa velocidade
+      return b.velocity.length() * 3.6;
+    }, car.i);
+    assert.ok(kmh > 90, `cenário: o carro ia a ${kmh.toFixed(0)} km/h na saída`);
     const rola = collect(host, 'carRola');
     /* o ex-motorista continua EXISTINDO para os outros enquanto o carro rola
        (laudo afb1ae8, §4.1: o `carSolto` normal e o `state` volátil no mesmo
