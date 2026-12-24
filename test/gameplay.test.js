@@ -659,19 +659,33 @@ describe('Jogabilidade (Chrome headless + tick manual)', { skip: !CHROME && 'Chr
          MP.setPaused — a asserção não mudou. */
       const pausar = v => (typeof MP.setPaused === 'function'
         ? MP.setPaused(v) : (MP.state.paused = v));
+      // a tela de morte que o caso da morte letal deixou (600 ms de relógio) é o SEGUNDO
+      // cenário, posto de propósito: aqui o jogador está vivo e sem ela
+      const morte = document.getElementById('deathScreen');
+      morte.classList.remove('show');
       pausar(false);
       mockLock(document.body);   // jogador clicou: lock OK (controls usam body)
       const lockou = MP.state.pointerLocked === true;
       mockLock(null);            // apertou ESC: lock caiu
       const pausou = MP.state.paused === true;
       const overlayPausa = !document.getElementById('overlay').classList.contains('hidden');
+      // MORTO ONLINE: clicou na tela (o jogo prende o mouse de novo) e apertou ESC
+      pausar(false);
+      morte.classList.add('show');
+      mockLock(document.body);
+      const presoMorto = MP.state.pointerLocked === true && morte.classList.contains('show');
+      mockLock(null);
+      const morto = { preso: presoMorto, pausou: MP.state.paused === true, naTela: morte.classList.contains('show') };
       // limpa: despausa pro resto da suite
+      morte.classList.remove('show');
       pausar(false);
       document.getElementById('overlay').classList.add('hidden');
-      return { lockou, pausou, overlayPausa };
+      return { lockou, pausou, overlayPausa, morto };
     });
     assert.ok(r.lockou, 'evento de lock não registrou');
     assert.ok(r.pausou, 'ESC não pausou a partida iniciada via socket');
+    assert.ok(r.morto.preso, 'cenário: morto com o mouse preso');
+    assert.deepEqual([r.morto.pausou, r.morto.naTela], [true, false], 'morto online, o ESC não abriu o menu');
     assert.ok(r.overlayPausa, 'menu de pausa não apareceu no ESC');
   });
 
