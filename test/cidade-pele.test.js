@@ -50,7 +50,7 @@ describe('pele da cidade', { skip: !CHROME && 'Chrome não encontrado' }, () => 
         alt.push(+(dy / ((Math.max(...us) - Math.min(...us)) * 2)).toFixed(3));
         // centro de uma folha de vidro desta face: vão m, andar k
         const n = new T.Vector3().fromBufferAttribute(N, v[0]), A = new T.Vector3().fromBufferAttribute(P, v[0]), eixo = Math.abs(n.x) > 0.5 ? 'z' : 'x';
-        const u0 = U.getX(v[0]), a0 = A[eixo], v0 = U.getY(v[0]), y0 = A.y, lados = v.map(k => P.getX(k) * (eixo === 'x') + P.getZ(k) * (eixo === 'z'));
+        const u0 = U.getX(v[0]) - 64 * Math.round(U.getX(v[0]) / 64), a0 = A[eixo], v0 = U.getY(v[0]), y0 = A.y, lados = v.map(k => P.getX(k) * (eixo === 'x') + P.getZ(k) * (eixo === 'z'));
         let daFace = 0;
         for (let m = -3; m <= 3; m++) for (let k = 2; k < 6; k++) {
           const p = A.clone(); p[eixo] = a0 + (m / 3 + 0.98 / 9 - u0 + 0) * 9; p.y = y0 + (k / 2 + 1.7 / 6.8 - v0) * 6.8;

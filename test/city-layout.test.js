@@ -97,3 +97,58 @@ test('lotes espelham o protocolo do evento (contrato de destruição)', () => {
   assert.strictEqual(L.CITY_CENTER.z, proto.CITY_CENTER.z);
   void protoLots;
 });
+
+/* ---------- a quadra: piso da calçada à parede ---------- */
+const dentro = (p, x, z) => {          // polígono convexo, qualquer sentido
+  let pos = 0, neg = 0;
+  p.forEach(([ax, az], i) => { const [bx, bz] = p[(i + 1) % p.length], c = (bx - ax) * (z - az) - (bz - az) * (x - ax); if (c > 1e-9) pos++; if (c < -1e-9) neg++; });
+  return !pos || !neg;
+};
+test('quadra: todo chão sem categoria entre a rua e os prédios tem piso, uma vez só, e nada cai na rua nem no prédio', () => {
+  const polis = L.ladrilhosDaQuadra(5);
+  let vazios = 0, dobrados = 0, intrusos = 0, n = 0;
+  for (let x = L.QUADRA.x0 + 0.13; x < L.QUADRA.x1; x += 0.5) for (let z = L.QUADRA.z0 + 0.17; z < L.QUADRA.z1; z += 0.5) {
+    const c = L.cityCategory(...W(x, z)), k = polis.filter(p => dentro(p, x, z)).length;
+    n++;
+    if (L.naQuadra(x, z) && !k) vazios++;
+    if (k > 1) dobrados++;
+    if (k && c && c !== 'plaza') { if (c !== 'footprint' || !L.LOTS.every(l => { const r = L.footprintRect(l); return x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1; })) intrusos++; }
+  }
+  assert.ok(n > 30000, `cenário: ${n} pontos`);
+  assert.deepStrictEqual({ vazios, dobrados, intrusos }, { vazios: 0, dobrados: 0, intrusos: 0 });
+});
+
+test('quadra: o piso desenhado é o relevo em que se pisa', async () => {
+  const { CFG } = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'config.js')).href);
+  const { createBotTerrain } = require('../scripts/bots.js');
+  const polis = L.ladrilhosDaQuadra(CFG.WORLD_SIZE / CFG.TERRAIN_SEGS);
+  for (const semente of [424242, 99, 1234]) {
+    const t = await createBotTerrain(semente), H = (x, z) => t.heightAt(...W(x, z));
+    let pior = 0;
+    for (const p of polis) for (let k = 2; k < p.length; k++) {
+      const v = [p[0], p[k - 1], p[k]], m = q => v.reduce((s, c) => s + c[q], 0) / 3;
+      pior = Math.max(pior, Math.abs(v.reduce((s, c) => s + H(...c), 0) / 3 - H(m(0), m(1))));
+    }
+    assert.ok(pior < 0.002, `semente ${semente}: piso a ${pior.toFixed(4)} m do relevo`);
+  }
+});
+
+test('térreo: vitrine, toldo e testeira não entram na faixa de rolamento, e o que avança sobre o pé fica acima da cabeça', async () => {
+  const P = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'paredes.js')).href);
+  const { x: cx, z: cz } = L.CITY_CENTER;
+  const lotes = L.LOTS.map((l, i) => P.lote(l, i, cx, cz, 0));
+  const { predios } = P.acabamentoDaCidade({ lotes, cx, cz, gy: 0, towerTopY: 34.25 });
+  let lojas = 0;
+  predios.forEach((pr, i) => {
+    const { lot, bx, bz, d } = lotes[i];
+    if (pr.pecas.some(p => p.pele === 'loja')) lojas++;
+    for (const p of pr.pecas) {
+      if (p.y - p.h / 2 > 6) continue;
+      for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1])
+        assert.notStrictEqual(L.cityCategory(p.x + sx * p.w / 2, p.z + sz * p.d / 2), 'road', `lote ${i} na rua`);
+      const avanca = Math.max(Math.abs(p.x - bx) + p.w / 2 - lot.w / 2, Math.abs(p.z - bz) + p.d / 2 - d / 2);
+      if (avanca > 0.4) assert.ok(p.y - p.h / 2 > 2.2, `lote ${i}: peça a ${(p.y - p.h / 2).toFixed(2)} m do chão avança ${avanca.toFixed(2)} m`);
+    }
+  });
+  assert.ok(lojas >= 6, `só ${lojas} térreos comerciais`);
+});

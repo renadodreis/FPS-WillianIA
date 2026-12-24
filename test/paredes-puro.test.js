@@ -203,7 +203,10 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // entra um bloqueio só de corpo (`noBullet`, laudo afb1ae8 §4.6) — 11 caixas
     // 1144 → 1143: a 2ª base saiu do caminho da estrada, de (278, −71) para
     // (244, −207), e o muro dela desce a encosta em um trecho a menos
-    assert.equal(contagem - daEstrada, 1143, 'a semente 424242 devia ter 1143 paredes fora da estrada (sem o cofre)');
+    // 1143 → 1176: a frente dos térreos sem sala (pilares, testeira, toldo: 44
+    // lajes) no lugar das 16 da porta, que ficavam DENTRO do pódio e ninguém
+    // via, e de 3 marquises; mais 8 testeiras nos 4 térreos que se atravessam
+    assert.equal(contagem - daEstrada, 1176, 'a semente 424242 devia ter 1176 paredes fora da estrada (sem o cofre)');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
     assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');
   });
