@@ -1813,6 +1813,7 @@ const FpBody = createFpBody({
 });
 
 let fovCur = 75;
+let lenteX = 0, lenteY = 0;   // a projeção da lente nas últimas cascatas (0 = fora de VR)
 let adsT = 0;          // 0 = hip, 1 = mirando
 let sprintT = 0;
 const swayPos = new THREE.Vector3(), swayRot = new THREE.Vector3();
@@ -2689,7 +2690,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   muzzleMatFlash.opacity = mk * 0.95;
   muzzleLight.intensity = mk > 0 && naCenaVisivel(muzzle) ? mk * 26 : 0;
   if (muzzleLight.intensity > 0) muzzle.getWorldPosition(muzzleLight.position);
-  Car.farol(muzzleLight, Env.nightK);   // dirigindo de noite, o clarão vira farol
+  Car.farol(muzzleLight, Env.nightK, olhoMundo.position);   // dirigindo de noite, o clarão vira farol
 
   // ---- luneta: overlay + sensibilidade do mouse reduzida no zoom ----
   setOpacityOnce(ui.scope, scopedK.toFixed(2));
@@ -2697,14 +2698,22 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
 
   // ---- FOV: 75 base, 85 correndo, ADS por arma (55 / 62 / 26) ----
   // faca: botão direito é pose de guarda, sem zoom de arma de fogo
-  // em VR o fov não chega aos olhos, e cada mudança dele refaz as cascatas de sombra
-  let fovTarget = state.driving ? (XR.presenting ? 72 : Car.visao()) : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
-  const newFov = damp(fovCur, fovTarget, 11, dt);
-  if (Math.abs(newFov - fovCur) > 0.001) {
-    fovCur = newFov;
-    camera.fov = fovCur;
-    camera.updateProjectionMatrix();
-    csmDirty = true;
+  if (XR.presenting) {
+    /* Em VR quem manda na vista é a LENTE: o three reescreve a projeção a cada quadro.
+       Escrever o fov daqui não mudava a imagem e refazia as sombras a cada mirada e
+       corrida; pior, refazia para o cone da luneta (26°) e o resto do olho ficava sem.
+       As cascatas se refazem só quando a lente muda (a tolerância é o tremor da pose). */
+    const P = camera.projectionMatrix.elements;
+    if (Math.abs(P[0] - lenteX) > 1e-3 || Math.abs(P[5] - lenteY) > 1e-3) { lenteX = P[0]; lenteY = P[5]; csmDirty = true; }
+  } else {
+    const fovTarget = state.driving ? Car.visao() : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
+    const newFov = damp(fovCur, fovTarget, 11, dt);
+    if (Math.abs(newFov - fovCur) > 0.001 || lenteX) {   // lenteX: a sessão acabou e o fov ainda é o da lente
+      fovCur = newFov; lenteX = lenteY = 0;
+      camera.fov = fovCur;
+      camera.updateProjectionMatrix();
+      csmDirty = true;
+    }
   }
 
   // ---- mira dinâmica (abre com movimento, some no ADS) ----

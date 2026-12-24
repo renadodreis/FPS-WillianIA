@@ -95,6 +95,47 @@ describe('motorista visto de fora', { skip: !CHROME && 'Chrome não encontrado',
     assert.equal(r.depois.alcance, 11, 'o clarão da arma não voltou ao alcance dele');
     assert.equal(r.depois.sentado, false);
   });
+  /* comandos = malhas do carro que a câmera desenha, de dia e de noite */
+  it('de noite o carro dos outros acende dos dois lados, sem comando a mais e sem luz nova', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, QA = window.QA, o = {};
+      const S = window.__BR_takenCars = window.__BR_takenCars || new Set(), olho = new T.Vector3();
+      const luzes = () => { let n = 0; MP.scene.traverse(l => { if (l.isLight && l.visible) n++; }); return n; };
+      for (const nome of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
+        const v = G.Car.vehicles.find(x => x.cfg.name === nome), i = G.Car.vehicles.indexOf(v);
+        S.add(i); QA.tick(20);
+        const le = (noite, x, vel = 8) => {
+          v.remoteHint = { speed: vel, steer: 0, ttl: 0.35 };
+          olho.set(x, 1, 0).applyQuaternion(v.group.quaternion).add(v.group.position);
+          G.Car.farol(null, noite, olho); G.VistaVeiculo.ocupantes(1 / 60);
+          const L = v.lentes || {}, acesa = m => !!m && m.visible;
+          return { malhas: window.__estado(nome).split(',').length, frente: acesa(L.frente), tras: acesa(L.tras) };
+        };
+        const n0 = luzes(); o[nome] = { dia: [le(0, 12), le(0, -12)], noite: [le(1, 12), le(1, -12)], luz: luzes() - n0 };
+        S.delete(i); QA.tick(5); const L = v.lentes;
+        // o disco fica na ponta do carro, não no meio dele (o do buggy nascia no pé do para-brisa)
+        const cx = new T.Box3();
+        v.bodyRoot.traverse(m => { if (m.isMesh) { m.geometry.computeBoundingBox(); cx.union(m.geometry.boundingBox); } });
+        const ponta = m => { if (!m) return null; m.geometry.computeBoundingBox(); return (m.geometry.boundingBox.min.x + m.geometry.boundingBox.max.x) / 2; };
+        const pecas = []; v.bodyRoot.traverse(m => { if (/^(colunaFina|retrovisor)$/.test(m.name)) pecas.push(m.name + (m.visible ? ' à vista' : '')); });
+        o[nome].pecas = pecas.sort().join();
+        o[nome].ponta = [ponta(L.frente) / cx.max.x, ponta(L.tras) / cx.min.x];
+        o[nome].apagou = !!L.frente && !!L.tras && !L.frente.visible && !L.tras.visible;
+      }
+      return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    for (const n in r) {
+      const { dia, noite, luz, apagou, ponta } = r[n];
+      if (n === 'ESPORTIVO GT') assert.equal(r[n].pecas, 'colunaFina,colunaFina,retrovisor,retrovisor', 'as peças do piloto não casaram com o modelo, ou aparecem para quem está de fora');
+      assert.ok(ponta.every(k => k > 0.75), `${n}: lanterna fora da ponta do carro: ${ponta}`);
+      assert.ok(!dia.some(q => q.frente || q.tras), `${n}: farol aceso de dia`);
+      assert.deepEqual(noite.map(q => [q.frente, q.tras]), [[true, false], [false, true]], `${n}: de frente e de trás`);
+      noite.forEach((q, i) => assert.ok(q.malhas <= dia[i].malhas, `${n}: ${dia[i].malhas} → ${q.malhas} malhas`));
+      assert.equal(luz, 0, 'nasceu luz'); assert.ok(apagou, `${n}: vago e aceso`);
+    }
+  });
+
   it('o convite de ENTRAR não aparece em cima de quem já está dirigindo', async () => {
     const r = await h.play(() => {
       const G = window.__game, MP = window.__MP, QA = window.QA, T = window.__BR_takenCars = window.__BR_takenCars || new Set(), txt = () => (document.querySelector('#prompt').style.opacity === '0' ? '' : document.querySelector('#prompt').textContent);
