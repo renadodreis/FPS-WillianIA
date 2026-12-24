@@ -2329,7 +2329,7 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
   const banco = VistaVeiculo.quadro();
-  if (banco) { xrYaw = XR.giro.yaw; XR.place(banco.x, banco.y, banco.z, xrYaw); }
+  if (banco) { xrYaw = XR.giro.yaw; XR.place(banco.x, banco.y, banco.z, xrYaw, false, 0, true); }
   else XR.place(player.pos.x, player.pos.y, player.pos.z, xrYaw,
     /* a pé no chão a cota pode ser suavizada (degrau); no ar, no carro, na nave
        e na queda ela é a trajetória e vai crua. E o botão de agachar BAIXA a vista */
@@ -4498,12 +4498,13 @@ function tick(forceDt) {
        mass — of the user's fist"), e o boneco mirava a âncora do guarda-mão da
        ARMA, a 0,55–0,64 m dali e fora do alcance do braço. XR.corpo repassa por
        `userData` para js/fpbody.js (mesmo canal de `encurtar`/`pernaDobra`). */
-    XR.corpo.update(dt, XR.punho('left') || XR.mao('left'));
+    /* e o que distingue AGACHOU de SENTOU (js/xr/xraltura.js) */
+    XR.corpo.update(dt, XR.punho('left') || XR.mao('left'), {
+      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular,
+      calmo: !state.started || state.paused || XRUI.aberto || player.dead || state.driving || state.flying || !!window.__BR_espectador,
+    });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
-    // a vista desceu com o rig: a perna do boneco dobra o mesmo tanto e o pé fica no chão
-    const dobra = FpBody.bodyRoot.userData;
-    if (Number.isFinite(dobra.encurtar)) dobra.encurtar = Math.max(0, dobra.encurtar + XR.rebaixo);
 
     /* O COLISOR SEGUE A CABEÇA. Andar pelo cômodo movia a vista e deixava a
        cápsula parada: o jogador atravessava parede andando de verdade e a cota
