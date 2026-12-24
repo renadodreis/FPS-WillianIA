@@ -58,15 +58,23 @@ const SEED = '424242';
    guardas, boss e `heightSamples` NÃO mudaram — o prefixo do stream até a
    vegetação (terreno + grama, 1.588.093 sorteios) saiu idêntico chave a
    chave (sonda do relatório). Três capturas seguidas: mesmo retrato byte a
-   byte. */
+   byte.
+
+   RECAPTURADO em 2026-12-24, com a estrada em volta do mapa (pedido do dono).
+   A estrada não consome sorteio do stream, mas muda o CHÃO, e o que nasce no
+   mundo recusa asfalto, parada e inclinação: o castelo (e o boss), 2 torres,
+   1 ruína e 1 base caíram no sorteio seguinte; as recusas das flores mudaram
+   de número, e com elas os 12 inimigos de patrulha e o alien; as 7 paradas
+   entraram na lista de sítios. Cidade, Torre e a outra base não mudaram. Três
+   capturas seguidas: mesmo retrato byte a byte. */
 const ANTES = {
-  castle: { x: 279.78, z: -248.04 },
-  sitesCount: 21,
+  castle: { x: -213.69, z: -288.33 },
+  sitesCount: 28,
   sites: [
-    { type: 'forte', x: 279.78, z: -248.04, r: 28 },
-    { type: 'torre', x: -453.26, z: -3.94, r: 5 },
+    { type: 'forte', x: -213.69, z: -288.33, r: 28 },
+    { type: 'torre', x: 85.49, z: 333.15, r: 5 },
     { type: 'torre', x: 335.91, z: 181.43, r: 5 },
-    { type: 'torre', x: -10.98, z: 430.47, r: 5 },
+    { type: 'torre', x: 61.29, z: -93.43, r: 5 },
     { type: 'torre', x: -253.9, z: -269.21, r: 5 },
     { type: 'torre', x: -87.33, z: 319.02, r: 5 },
     { type: 'torre', x: 235.84, z: -91.04, r: 5 },
@@ -76,19 +84,26 @@ const ANTES = {
     { type: 'cabana', x: -92.51, z: 61.42, r: 6.5 },
     { type: 'cabana', x: 21.67, z: -181.53, r: 6.5 },
     { type: 'cabana', x: 259.73, z: 301.78, r: 6.5 },
-    { type: 'ruína', x: -339.07, z: -91.39, r: 5.5 },
+    { type: 'ruína', x: 368.05, z: 108.57, r: 5.5 },
     { type: 'ruína', x: 266.21, z: -20.37, r: 5.5 },
     { type: 'ruína', x: -166.87, z: -7.76, r: 5.5 },
     { type: 'ruína', x: -226.95, z: -107.38, r: 5.5 },
     { type: 'ruína', x: 175.05, z: 387.77, r: 5.5 },
     { type: 'cidade', x: -340, z: 130, r: 88 },
     { type: 'base', x: -102.17, z: -284.21, r: 22 },
-    { type: 'base', x: 278.08, z: -71.61, r: 22 },
+    { type: 'base', x: 244.9, z: -207.38, r: 22 },
+    { type: 'parada', x: 150, z: 458, r: 17 },
+    { type: 'parada', x: -20, z: 460, r: 15 },
+    { type: 'parada', x: 330, z: 458, r: 17 },
+    { type: 'parada', x: -462, z: 250, r: 17 },
+    { type: 'parada', x: 80, z: -468, r: 17 },
+    { type: 'parada', x: -240, z: -468, r: 15 },
+    { type: 'parada', x: 452.26, z: 128, r: 13 },
   ],
   towerClearings: [
-    { x: -450.66, z: -4.54 },
+    { x: 88.09, z: 332.55 },
     { x: 338.51, z: 180.83 },
-    { x: -8.38, z: 429.87 },
+    { x: 63.89, z: -94.03 },
     { x: -251.3, z: -269.81 },
     { x: -84.73, z: 318.42 },
     { x: 238.44, z: -91.64 },
@@ -98,22 +113,22 @@ const ANTES = {
     { type: 'sport2', x: -348, z: 156 },
     { type: 'sport', x: -314, z: 114 },
     { type: 'truck', x: -102.17, z: -288.21 },
-    { type: 'truck', x: 278.08, z: -75.61 },
+    { type: 'truck', x: 244.9, z: -211.38 },
   ],
   enemiesCount: 28,
   enemies: [
-    { x: 282.01, z: 67.33, fsm: 'PATRULHA', alive: true },
-    { x: 293.88, z: -40.17, fsm: 'PATRULHA', alive: true },
-    { x: -28.02, z: -359.7, fsm: 'PATRULHA', alive: true },
-    { x: 129.94, z: 172.25, fsm: 'PATRULHA', alive: true },
-    { x: 38.92, z: -344.67, fsm: 'PATRULHA', alive: true },
-    { x: 105.29, z: 233.46, fsm: 'PATRULHA', alive: true },
-    { x: -36.35, z: -146.02, fsm: 'PATRULHA', alive: true },
-    { x: -426.96, z: -169.8, fsm: 'PATRULHA', alive: true },
-    { x: -84.63, z: -407.7, fsm: 'PATRULHA', alive: true },
-    { x: -90.61, z: 221.26, fsm: 'PATRULHA', alive: true },
-    { x: 128.77, z: 47.73, fsm: 'PATRULHA', alive: true },
-    { x: 84.23, z: 258.65, fsm: 'PATRULHA', alive: true },
+    { x: 140.75, z: 374.4, fsm: 'PATRULHA', alive: true },
+    { x: -271.19, z: 327.09, fsm: 'PATRULHA', alive: true },
+    { x: 213.02, z: 374.24, fsm: 'PATRULHA', alive: true },
+    { x: -260.34, z: -79.69, fsm: 'PATRULHA', alive: true },
+    { x: 123.23, z: 319.47, fsm: 'PATRULHA', alive: true },
+    { x: 71.24, z: -184.55, fsm: 'PATRULHA', alive: true },
+    { x: 195.86, z: -37.74, fsm: 'PATRULHA', alive: true },
+    { x: -141.86, z: -327.36, fsm: 'PATRULHA', alive: true },
+    { x: 139.02, z: 300.19, fsm: 'PATRULHA', alive: true },
+    { x: -240.69, z: 386.16, fsm: 'PATRULHA', alive: true },
+    { x: 173.73, z: -94.29, fsm: 'PATRULHA', alive: true },
+    { x: -429.12, z: -82.23, fsm: 'PATRULHA', alive: true },
     { x: -337, z: 126.31, fsm: 'PATRULHA', alive: true },
     { x: -335.37, z: 131.44, fsm: 'PATRULHA', alive: true },
     { x: -337, z: 128.28, fsm: 'PATRULHA', alive: true },
@@ -126,15 +141,15 @@ const ANTES = {
     { x: -107.48, z: -286.14, fsm: 'PATRULHA', alive: true },
     { x: -100, z: -283.35, fsm: 'PATRULHA', alive: true },
     { x: -101.16, z: -290.11, fsm: 'PATRULHA', alive: true },
-    { x: 286.37, z: -67.37, fsm: 'PATRULHA', alive: true },
-    { x: 272.18, z: -73.02, fsm: 'PATRULHA', alive: true },
-    { x: 268.11, z: -73.98, fsm: 'PATRULHA', alive: true },
-    { x: 274.46, z: -70.37, fsm: 'PATRULHA', alive: true },
+    { x: 253.19, z: -203.14, fsm: 'PATRULHA', alive: true },
+    { x: 239, z: -208.8, fsm: 'PATRULHA', alive: true },
+    { x: 234.93, z: -209.75, fsm: 'PATRULHA', alive: true },
+    { x: 241.28, z: -206.15, fsm: 'PATRULHA', alive: true },
   ],
-  boss: { x: 279.78, z: -248.04 },
-  alien: { x: -335.45, z: 20.37 },
-  // idênticas às do retrato de 36022f1: o relevo nasce antes e não mudou
-  heightSamples: [2.53, 4.4, 0.74, -1.1, 40.49],
+  boss: { x: -213.69, z: -288.33 },
+  alien: { x: -356.76, z: -149.41 },
+  // as duas últimas sobem 2 e 5 cm: a beira larga da serra (js/estrada.js, `serra`)
+  heightSamples: [2.53, 4.4, 0.74, -1.08, 40.54],
 };
 
 /* AUTOCONTIDA de propósito (ver test/boot-robustez.test.js): o puppeteer

@@ -273,6 +273,7 @@ const RAIO_I = (() => {
 
 export function createXrUi({
   veiculo = null,                 // vista no carro e no helicóptero (js/xr/xrveiculo.js)
+  altura = null,                  // sentado, em pé e ajuste fino (js/xr/xraltura.js)
   THREE, scene, camera, giro = null, acoes = {},
   /* Política de velocidade de locomoção (js/xr/xrlocomotion.js). Sem ela a
      linha simplesmente não aparece — o painel é o de antes. */
@@ -323,7 +324,7 @@ export function createXrUi({
   if (!NITIDEZ.some(n => n.v === extra.nitidez)) extra.nitidez = NITIDEZ[1].v;
   /* A SUBTELA "MAIS AJUSTES". Na lista principal ela não cabe: com mais de 11
      linhas cada uma fica abaixo de 2° e o raio da mão erra. */
-  let subtela = false;
+  let subtela = false;             // false | 'ajustes' | 'altura' (a segunda abre da primeira)
 
   /* UMA instância, sempre. `conectarSocial` chamado de novo RECONFIGURA a que
      já existe em vez de criar outra: duas instâncias na mesma superfície é a
@@ -381,9 +382,23 @@ export function createXrUi({
      precisa das MESMAS: duas listas divergem no primeiro ajuste, e a ordem
      aqui é exatamente a que a pausa tinha antes (giro, ajuste do giro,
      velocidade, vinheta, recentrar). */
+  /* ALTURA mora numa segunda tela: com ela na primeira, a linha caía para 1,7° */
+  function linhasDeAltura() {
+    const l = [
+      { id: 'altura', tipo: 'escolha', txt: 'ALTURA', val: altura.rotulo },
+      { id: 'notaAltura', tipo: 'nota', txt: 'Escolha na postura em que você vai jogar' },
+      { id: 'alturaAjuste', tipo: 'valor', txt: 'AJUSTE DE ALTURA', val: (altura.ajuste >= 0 ? '+' : '−') + Math.round(Math.abs(altura.ajuste) * 100) + ' cm' },
+    ];
+    if (veiculo) l.push(linhaDoVeiculo());
+    l.push({ id: 'voltarAltura', tipo: 'botao', grupo: true, txt: 'VOLTAR' });
+    return l;
+  }
+  const linhaDoVeiculo = () => ({ id: 'vistaVeiculo', tipo: 'escolha', txt: 'VISTA NO VEÍCULO', val: ROTULOS_VISTA[veiculo.modo] });
+
   function linhasDeAjuste() {
     const a = (ajustes && ajustes.ler && ajustes.ler()) || {};
     const l = [];
+    if (altura) l.push({ id: 'abrirAltura', tipo: 'botao', txt: veiculo ? 'ALTURA E VEÍCULO' : 'ALTURA' });
     if (ajustes) {
       l.push({ id: 'volume', tipo: 'valor', txt: 'VOLUME', val: Math.round(num(a.volume) * 100) + '%' });
       l.push({ id: 'sombras', tipo: 'escolha', txt: 'SOMBRAS', val: a.sombras ? 'LIGADAS' : 'DESLIGADAS' });
@@ -395,7 +410,7 @@ export function createXrUi({
     l.push({ id: 'pulso', tipo: 'escolha', txt: 'PAINEL DO PULSO', val: extra.pulso === 'sempre' ? 'SEMPRE' : 'AO OLHAR' });
     // sem vinheta não há força a ajustar: seria botão morto
     if (extra.vinheta) l.push({ id: 'forcaVinheta', tipo: 'valor', txt: 'FORÇA DA VINHETA', val: extra.forcaVinheta + '%' });
-    if (veiculo) l.push({ id: 'vistaVeiculo', tipo: 'escolha', txt: 'VISTA NO VEÍCULO', val: ROTULOS_VISTA[veiculo.modo] });
+    if (veiculo && !altura) l.push(linhaDoVeiculo());
     l.push({ id: 'nitidez', tipo: 'escolha', txt: 'NITIDEZ', val: NITIDEZ.find(n => n.v === extra.nitidez).txt });
     l.push({ id: 'notaNitidez', tipo: 'nota', txt: 'Nitidez nova: ao entrar em VR de novo' });
     l.push({ id: 'voltarAjustes', tipo: 'botao', grupo: true, txt: 'VOLTAR' });
@@ -440,7 +455,7 @@ export function createXrUi({
   }
 
   function linhas() {
-    if (subtela && (modo === 'pausa' || modo === 'menu')) return linhasDeAjuste();
+    if (subtela && (modo === 'pausa' || modo === 'menu')) return subtela === 'altura' ? linhasDeAltura() : linhasDeAjuste();
     if (modo === 'fim') return [{ id: 'sair', tipo: 'botao', txt: 'VOLTAR AO MENU' }];
     /* O MENU PRINCIPAL monta a ordem, e as opções vão prontas para ele: quem
        decide onde SOLO e MULTIJOGADOR ficam em relação ao conforto é o menu. */
@@ -650,7 +665,7 @@ export function createXrUi({
         l.tipo === 'valor' ? 170 : 360);
     }
     /* a seta diz o que o toque faz: próxima opção, ou outra tela */
-    if (l.tipo === 'escolha' || l.id === 'abrirAjustes') {
+    if (l.tipo === 'escolha' || l.id === 'abrirAjustes' || l.id === 'abrirAltura') {
       ctx.textAlign = 'center'; ctx.fillStyle = aceso ? COR.destaque : COR.fraco;
       ctx.fillText('›', CANVAS_W - 58, meio);
     }
@@ -813,7 +828,9 @@ export function createXrUi({
       gravarExtra(armazem, { pulso: extra.pulso });
       return true;
     }
-    if (l.id === 'abrirAjustes') { subtela = true; return true; }
+    if (l.id === 'abrirAjustes') { subtela = 'ajustes'; return true; }
+    if (l.id === 'abrirAltura') { subtela = 'altura'; return true; }
+    if (l.id === 'voltarAltura') { subtela = 'ajustes'; return true; }
     if (l.id === 'voltarAjustes') { subtela = false; return true; }
     if (l.id === 'sombras' || l.id === 'ping') return mudarAjuste(l.id, !ajustes.ler()[l.id]);
     if (l.id === 'nitidez') {
@@ -830,6 +847,13 @@ export function createXrUi({
       }
       extra.forcaVinheta = passoDe(extra.forcaVinheta + sinal * 20, 20, 100, 100);
       gravarExtra(armazem, { forcaVinheta: extra.forcaVinheta });
+      return true;
+    }
+    if (l.id === 'altura') { altura.proximo(); return true; }
+    if (l.id === 'alturaAjuste') {
+      const sinal = zona === 'menos' ? -1 : zona === 'mais' ? 1 : 0;
+      if (!sinal) return false;
+      altura.ajustar(sinal);
       return true;
     }
     if (l.id === 'vistaVeiculo') { veiculo.proximo(); return true; }

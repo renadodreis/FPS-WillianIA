@@ -28,9 +28,11 @@ const ASFALTO = `
 	asf *= 1.0 + 0.3 * smoothstep( 3.6, 3.9, al );
 	float trilha = smoothstep( 0.55, 0.0, abs( abs( al - 1.8 ) - 0.8 ) );
 	asf *= 1.0 - 0.2 * trilha;
-	// remendo: trechos de 7 m em que uma faixa foi refeita
+	// remendo: trechos de 7 m em que uma faixa escureceu, com a borda gasta (0,9 m, torta)
 	float bloco = floor( s / 7.0 ), quem = fract( sin( bloco * 12.9898 + sign( lado ) * 4.7 ) * 43758.5453 );
-	if ( quem > 0.88 && al < 3.4 ) asf *= 0.7;
+	float torta = 1.1 * ( largo - 0.5 ) + 0.5 * ( fino - 0.5 );
+	asf *= 1.0 - 0.2 * step( 0.88, quem ) * ( 1.0 - smoothstep( 1.8, 2.7, abs( mod( s, 7.0 ) - 3.5 ) + torta ) )
+		* smoothstep( 0.2, 0.9, al + 0.5 * torta ) * ( 1.0 - smoothstep( 2.6, 3.4, al + 0.5 * torta ) );
 	// tinta: borda branca, eixo amarelo (tracejado 4 m por 8 m; dupla na curva)
 	float borda = ( 1.0 - smoothstep( 0.07, 0.07 + fl, abs( al - 3.6 ) ) ) * ( lado < 0.0 ? vMarca.x : vMarca.y );
 	float traco = smoothstep( 0.5 * fs, -0.5 * fs, abs( mod( s, 12.0 ) - 6.0 ) - 2.0 );

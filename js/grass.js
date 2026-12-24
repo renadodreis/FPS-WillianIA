@@ -361,6 +361,13 @@ export function createGrass(deps) {
       // deserto: quase sem grama (lâminas colapsam) e mais baixa nas bordas
       if (desert > 0.05) s *= rng() < desert * 0.85 ? 0.02 : (1 - desert * 0.45);
       if (y < WATER_LEVEL + 0.25) s = 0.015; // nada de grama dentro dos lagos
+      /* pico nevado: o capim rareia de 20 a 25 m, onde a rocha vira neve (as cotas
+         da cor do chão, sem a serra da estrada, que é morro verde). A sorte sai da
+         posição da lâmina: nenhum sorteio a mais, e o resto do pedaço não muda. */
+      if (y > 20) {
+        const neve = THREE.MathUtils.smoothstep(pista ? y - pista.serra(wx + lx, wz + lz) : y, 20, 25);
+        s *= Math.abs(lx * 12.9898 + lz * 78.233) % 1 < neve * 0.96 ? 0.0001 : 1 - 0.6 * neve;
+      }
       // distrito urbano: máscara espacial (ruas/calçadas/praça/footprints = sem
       // grama; canteiros verdes = cheia; borda volta suave). Barato: só retângulos.
       if (cityGrassFactor) {
