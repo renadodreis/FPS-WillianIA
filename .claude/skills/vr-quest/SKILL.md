@@ -451,9 +451,10 @@ tempo é do aparelho.
 - **Mão emulada não treme, e por isso a mira media 0 m de erro com o dono errando
   tudo.** Teste de tiro em VR precisa de tremor (0,21/0,24°, 4 a 12 Hz) e do dedo
   que levanta o controle 0,65° no aperto: `test/xr-tiro-acerta.test.js`.
-- **Lugar de teste de tiro se escolhe com `rayBlockedAt`.** Escolhido só por
-  relevo e obstáculo, o alvo a 25 m caiu atrás de uma parede: 0 acertos em 72
-  tiros que passavam pela malha, e parecia defeito do jogo.
+- **Lugar de teste de tiro se escolhe com `MP.rayBlockedAt`** (é do `__MP`, não do
+  `__game`). Escolhido só por relevo e obstáculo, o alvo a 25 m ficou atrás de uma
+  cabana e o de 10 m dentro da parede dela: 0 acertos registrados a 25 m com a
+  bala passando pela malha, e parecia defeito do jogo.
 - **O que a arma tapa se mede em Node, sem navegador:** `test/xr-arma-vista`
   rasteriza a malha desenhada de cada olho em ~1 s. Arma nova ou mexida em
   `js/armaria.js` roda esse e o `arma-mecanica` antes de qualquer outra coisa.

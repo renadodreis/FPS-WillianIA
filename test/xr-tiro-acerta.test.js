@@ -28,7 +28,7 @@ function instalarAlvos() {
      jogo: só pelo relevo, os 25 m caíam atrás de uma parede e nada contava */
   const livre = (x, z, y0) => [0.5, 1.2, 1.7].every(h => {
     const o = new T.Vector3(x, y0 + 1.5, z), d = new T.Vector3(x, G.groundAt(x, z - 53, 999) + h, z - 53).sub(o), L = d.length();
-    return !(G.rayBlockedAt(o, d.normalize(), L) < L);
+    return !(MP.rayBlockedAt(o, d.normalize(), L) < L);
   });
   let melhor = null;
   for (let x = -300; x <= 300; x += 20) for (let z = -300; z <= 300; z += 20) {
