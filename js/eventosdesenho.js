@@ -214,7 +214,7 @@ function assar(raiz) {
 
 /* ---------------- fumaça ---------------- */
 function criarFumaca() {
-  const N = 30, quad = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
+  const N = 40, quad = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
   g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('uv', quad.attributes.uv);
   const s = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) s.set([i / N, (i * 0.618034) % 1, (i * 0.754878) % 1], i * 3);
@@ -228,16 +228,16 @@ function criarFumaca() {
       #include <fog_pars_vertex>
       void main() {
         float k = fract(semente.x + t / 11.0), a = semente.y * 6.2832 + k * 2.0;
-        float sobe = 34.0 * (1.0 - pow(1.0 - k, 1.35)) * (0.35 + 0.65 * forca);
-        vec3 c = vec3(cos(a) * (0.12 + 2.1 * k) + vento.x * 9.0 * k * k, 0.35 + sobe, sin(a) * (0.12 + 2.1 * k) + vento.y * 9.0 * k * k);
+        float sobe = 38.0 * pow(k, 1.3) * (0.35 + 0.65 * forca);   // devagar no pé: os rolos se cobrem
+        vec3 c = vec3(cos(a) * (0.1 + 2.6 * k) + vento.x * 9.0 * k * k, 0.35 + sobe, sin(a) * (0.1 + 2.6 * k) + vento.y * 9.0 * k * k);
         vec4 w = modelMatrix * vec4(c, 1.0);
         vec3 ao = cameraPosition - w.xyz; float d = length(ao);
         vec3 r = normalize(vec3(ao.z, 0.0, -ao.x)), u = normalize(cross(ao, r));   // de pe: nao gira com a cabeca
-        float tam = (0.7 + 7.2 * pow(k, 0.72)) * (0.8 + 0.4 * semente.z), g = semente.z * 6.2832 + k * 1.4;
+        float tam = (1.3 + 13.0 * pow(k, 0.75)) * (0.8 + 0.4 * semente.z), g = semente.z * 6.2832 + k * 1.4;
         vec2 p = mat2(cos(g), sin(g), -sin(g), cos(g)) * position.xy * tam;
         w.xyz += r * p.x + u * p.y;
         vUv = uv * 2.0 - 1.0; vK = k; vS = semente.z;
-        vA = forca * smoothstep(0.0, 0.05, k) * pow(1.0 - k, 1.15) * smoothstep(1.2, 5.0, d);
+        vA = forca * smoothstep(0.0, 0.03, k) * (1.0 - k * k) * smoothstep(1.2, 5.0, d);
         vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
@@ -246,8 +246,8 @@ function criarFumaca() {
       #include <fog_pars_fragment>
       void main() {
         float r = length(vUv), b = atan(vUv.y, vUv.x);
-        float borda = 0.74 + 0.12 * sin(b * 3.0 + vS * 19.0) + 0.08 * sin(b * 7.0 - vS * 31.0);
-        float a = vA * (1.0 - smoothstep(borda * 0.35, borda, r)) * 0.78;
+        float borda = 0.86 + 0.07 * sin(b * 2.0 + vS * 19.0) + 0.05 * sin(b * 3.0 - vS * 31.0);   // rolo macio: ponta fina parecia folha
+        float a = vA * (1.0 - smoothstep(0.12, borda, r)) * 0.6;
         if (a < 0.004) discard;
         float claro = 0.5 + 0.38 * vUv.y - 0.18 * r;
         vec3 cor = mix(vec3(0.62, 0.035, 0.02), vec3(0.95, 0.24, 0.16), claro) * luz;
@@ -260,7 +260,7 @@ function criarFumaca() {
   });
   const m = new THREE.Mesh(g, mat);
   m.name = 'evento-fumaca'; m.renderOrder = 2;
-  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 17, 1.5), 23);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(5, 19, 2), 27);
   return m;
 }
 
@@ -308,6 +308,10 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
 
   const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _um = new THREE.Vector3(1, 1, 1), _cx = new THREE.Box3(), _y = new THREE.Vector3(0, 1, 0), _x90 = new THREE.Quaternion().setFromAxisAngle(_y, Math.PI);
   const esconder = b => b.scale.setScalar(1e-6);
+  /* às costas e a mais de 12 m a sombra não entra na vista (o mais alto tem 7 m e
+     é um mastro): sem isto o evento que não se vê custava até 1,6 comando */
+  const _frente = new THREE.Vector3(0, 0, -1);
+  const atras = p => (p.x - olho.x) * _frente.x + (p.z - olho.z) * _frente.z < -12;
   let R2 = 0;                                          // quadrado da distância ao mais próximo
   function osso(b, k, raio, alto = 0) {
     if (!k.on) { esconder(b); return false; }
@@ -336,7 +340,8 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     get pronto() { return !!lataria; },
     update(dt, t, luz = 1) {
       if (quente && quente <= AQUECE) { quente = AQUECE + 1; noMapaDeSombra(false); }   // começou antes de acabar
-      olho = vista.position; _cx.makeEmpty(); R2 = Infinity;
+      olho = vista.position; if (vista.getWorldDirection) vista.getWorldDirection(_frente);
+      _cx.makeEmpty(); R2 = Infinity;
       let ha = false;
       if (osso(O.aviao, cena.aviao, 14, 8)) { ha = true; O.aviao.rotation.z = Math.sin(t * 0.7) * 0.03; for (const h of O.helices) h.rotation.z += dt * 23; }
       const Q = cena.paraquedas;
@@ -391,11 +396,11 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
         if (n) {
           lataria.count = n; rodas.count = n * 4; lataria.instanceMatrix.needsUpdate = rodas.instanceMatrix.needsUpdate = true;
           lataria.boundingSphere.radius += 3; rodas.boundingSphere.copy(lataria.boundingSphere);
-          lataria.castShadow = dMin < SOMBRA_M;
+          lataria.castShadow = dMin < SOMBRA_M && !atras(lataria.boundingSphere.center);
         }
       }
       soltas.visible = ha;
-      if (ha) { _cx.getBoundingSphere(soltas.boundingSphere); soltas.boundingSphere.radius += 2; soltas.castShadow = R2 < SOMBRA_M; }
+      if (ha) { _cx.getBoundingSphere(soltas.boundingSphere); soltas.boundingSphere.radius += 2; soltas.castShadow = R2 < SOMBRA_M && !atras(soltas.boundingSphere.center); }
 
       const F = cena.fumaca, u = fumaca.material.uniforms;
       fumaca.visible = F.on && F.forca > 0.01 && Math.hypot(F.x - olho.x, F.z - olho.z) < NEVOA;

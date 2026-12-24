@@ -529,16 +529,18 @@ export function criarEventos(deps) {
     }
   }
 
-  /* bala e visada: as caixas do chão (os caminhões entram pela frota) */
-  const MEIO = 0.78, ALTO = 1.12;
+  /* bala e visada: as caixas do chão (os caminhões entram pela frota), GIRADAS
+     como o desenho: alinhada aos eixos, a bala parava a 20 cm da chapa */
+  const MEIO = 0.77, ALTO = 1.13;
   function raio(o, d, max) {
     let best = max;
     for (const C of cena.caixas) {
       if (!C.on) continue;
       let a = 0, b = best;
+      const s = Math.sin(C.yaw), c = Math.cos(C.yaw), x = o.x - C.x, z = o.z - C.z;
       for (let k = 0; k < 3 && a <= b; k++) {
-        const O = k === 0 ? o.x : k === 1 ? o.y : o.z, V = k === 0 ? d.x : k === 1 ? d.y : d.z;
-        const lo = k === 0 ? C.x - MEIO : k === 1 ? C.y : C.z - MEIO, hi = k === 0 ? C.x + MEIO : k === 1 ? C.y + ALTO : C.z + MEIO;
+        const O = k === 0 ? x * c - z * s : k === 1 ? o.y - C.y : x * s + z * c, V = k === 0 ? d.x * c - d.z * s : k === 1 ? d.y : d.x * s + d.z * c;
+        const lo = k === 1 ? 0 : -MEIO, hi = k === 1 ? ALTO : MEIO;
         if (Math.abs(V) < 1e-9) { if (O < lo || O > hi) a = Infinity; continue; }
         const t0 = (lo - O) / V, t1 = (hi - O) / V;
         a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1));
