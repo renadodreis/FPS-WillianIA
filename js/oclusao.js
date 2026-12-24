@@ -48,11 +48,11 @@
    test/aim-visibilidade.test.js): 9 raios por quadro — o teto da assistência,
    3 candidatos × 3 partes — custam 0,03–0,10 ms (campo, floresta, castelo,
    centro da cidade); `atualizar` parado, 0,02 ms; as grades congeladas,
-   ~5 MB; a montagem inteira, ~0,5 s de CPU espalhado em quadros de 2 ms.
+   ~5 MB; a montagem inteira, ~0,25 s de CPU espalhado em quadros de 2 ms.
    ================================================================ */
 
 export const OCL = Object.freeze({
-  CEL: 0.25,            // m (no mundo): célula das malhas pequenas
+  CEL: 0.25,            // m (no mundo): a MENOR célula (ver `registrar`)
   CEL_GRANDE: 0.5,      // m: malhas com mais de GRANDE m de lado
   GRANDE: 24,
   PULO_OLHO: 0.08,      // m: o plano próximo da câmera (game.js): o que está mais perto nem é desenhado
@@ -582,7 +582,14 @@ export function createOclusao(deps) {
     // e nunca mais de 2048 células por lado: um triângulo do tamanho da malha
     // recortado célula a célula travaria o quadro (e uma geometria quantizada
     // lida sem desnormalizar vira uma malha de 130 km)
-    r.grade = gradeDe(Math.max(1e-3, ladoL / 2048, Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
+    /* E uns quatro triângulos por célula, no lugar de célula de tamanho fixo:
+       as construções (22 936 triângulos em 993 m) em células de 0,5 m custavam
+       147 ms para montar; em células de 13 m, 8 ms, e o raio sai mais barato. A
+       resposta é a mesma — quem decide é o triângulo, a célula só escolhe quais
+       testar: o mapa inteiro foi de 1 376 para 234 ms sem uma resposta diferente
+       em 163 mil raios. Com a grade fina, a cidade e as construções passavam os
+       primeiros tiros da partida pendentes, e pendente tampa todo alvo */
+    r.grade = gradeDe(Math.max(1e-3, ladoL / 2048, 2 * ladoL / Math.sqrt(r.ntris), Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
     regs.set(o, r);
     fila.push(r);
     return r;
@@ -758,7 +765,7 @@ export function createOclusao(deps) {
     if (g.feito) return true;                 // outra malha da mesma forma já montou
     for (; g.prog < total; g.prog++) {
       addTri(g, g.prog);
-      if ((g.prog & 63) === 63 && agora() > limite) { g.prog++; return false; }
+      if ((g.prog & 31) === 31 && agora() > limite) { g.prog++; return false; }
     }
     congelarGrade(g);
     g.feito = true;
