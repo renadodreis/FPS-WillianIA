@@ -192,3 +192,39 @@ it('raspar no guarda-corpo faz deslizar; bater de frente para; de teto, arrasta'
     assert.ok(toque < 60 && b.velocity.x > v0 * 0.6 && b.velocity.x < v0 * 0.98, `${n} de teto: ${v0} → ${b.velocity.x} m/s`);
   }
 });
+
+/* A estrada do jogo (relevo da semente), 1 km de curvas e descida, com o volante nas
+   mãos: piloto que reage 0,2 s depois e gira o braço a 4,5 rad/s, como gente. Sem força
+   de retorno, o buggy e o caminhão serpenteavam até escapar. */
+it('com as mãos no volante, o carro fica na estrada; e o freio de mão ainda faz derrapar', async () => {
+  const { mundoReal } = require('./helpers/pve-mundo');
+  const { t } = await mundoReal(424242), E = t.estrada, V = E.circuito, L = E.comprimento, P = s => E.pontoEm(((s % L) + L) % L, V), HZ = 72;
+  const Q = await pista({ altura: (x, z) => (Math.abs(x) > 550 || Math.abs(z) > 550 ? 0 : t.heightAt(x, z)), hz: HZ });
+  Q.Car.pisos.ligar((x, z) => { const q = E.em(x, z); return q && q.d <= E.PISTA.MEIA ? 'pista' : 'grama'; });
+  for (const n of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
+    let s = 1000, giro = 0, pior = 0, soma = 0, k = 0, vmax = 0; const fila = [], a = P(s), v = Q.por(n, { x: a.x, z: a.z, yaw: Math.atan2(-a.tz, a.tx), kmh: 30 }), b = v.chassisBody;
+    for (; s < 2150 && k < HZ * 120; k++) {
+      const q = E.em(b.position.x, b.position.z);
+      if (!q || q.d > 12) { pior = 99; break; }
+      if (q.via === 0) s = q.s;
+      pior = Math.max(pior, q.d); soma += q.d * q.d;
+      const vel = Math.hypot(b.velocity.x, b.velocity.z), o = P(s + 5 + vel * 0.55), g = b.quaternion; vmax = Math.max(vmax, vel * 3.6);
+      let lim = 80 / 3.6; for (let d = 0; d < 170; d += 6) lim = Math.min(lim, Math.sqrt(4.5 / Math.max(Math.abs(P(s + d).curva), 1e-4) + 6 * Math.max(0, d - 8)));
+      const fx = 1 - 2 * (g.y * g.y + g.z * g.z), fz = 2 * (g.x * g.z - g.w * g.y), dx = o.x - b.position.x, dz = o.z - b.position.z;
+      fila.push(-Math.atan(5.72 * Math.sin(Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz)) / Math.hypot(dx, dz)) / Math.min(v.cfg.steer, 18.4 / (vel * vel) + 0.12));
+      const quer = fila.length > 0.2 * HZ ? fila.shift() : 0;
+      giro = Math.max(-1, Math.min(1, giro + Math.max(-2.25 / HZ, Math.min(2.25 / HZ, quer - giro))));
+      v.maos = { volante: giro, gas: vel < lim ? Math.min(1, 0.35 + (lim - vel) * 0.4) : 0, freio: vel > lim * 1.05 ? Math.min(1, (vel - lim) * 0.35) : 0 };
+      Q.roda(v, 1 / HZ);
+    }
+    console.log(`      ${n}: até ${vmax.toFixed(0)} km/h, ${Math.sqrt(soma / k).toFixed(2)} m do eixo em média, pior ${pior.toFixed(1)} m`);
+    assert.ok(pior < 3.5 && Math.sqrt(soma / k) < 0.9, `${n}: ${pior} m do eixo`);
+    v.maos = null;
+  }
+  const R = await pista({ pisoFixo: 'asfalto' }), v = R.por('BUGGY', { x: -300, z: 0, kmh: 60 });
+  let deriva = 0;
+  for (let i = 0; i < 90; i++) { v.maos = { volante: 1, gas: 0, freio: 0 }; deriva = Math.max(deriva, Math.abs(R.roda(v, 1 / 60, () => ({ mao: 1 }))[0].deriva)); }
+  v.maos = null;
+  console.log(`      freio de mão no talo do volante: ${deriva.toFixed(0)}° de deriva`);
+  assert.ok(deriva > 20, `não derrapa: ${deriva}°`);
+});

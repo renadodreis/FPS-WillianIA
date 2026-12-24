@@ -395,7 +395,11 @@ export function createCar(deps) {
      esportivo saía a 88 km/h numa curva de 80 m. Freio de mão puxado: esterço livre,
      derrapar é o pedido. E a direção tem CASTER: com a traseira escapando, a roda da frente
      quer apontar para onde o carro VAI, e devolve sozinha parte do contra-esterço;
-     é o que deixa segurar a derrapagem com um polegar. */
+     é o que deixa segurar a derrapagem com um polegar.
+     Com o ARO NA MÃO (headset) nenhuma força volta para o braço, e quem corrige 0,2 s
+     depois serpenteia até sair: o buggy a 70 km/h e o caminhão a 65, na estrada. As
+     rodas da frente descontam a guinada que passa da que o volante pede, até 0,1 rad;
+     o aro não se mexe na mão, e o freio de mão solta tudo. */
   const CASTER = 0.7, DERIVA_LIVRE = 0.09, ENTRE_EIXOS = 2.2, DERIVA_PICO = 0.12;
   function esterco(v, pedido, dt, direto) {
     const T = v.din.tele, vel = Math.max(1, Math.abs(T.vf)), s = T.piso;
@@ -403,6 +407,10 @@ export function createCar(deps) {
     let alvo = pedido * max;
     if (!direto && T.vf > 4 && Math.abs(T.deriva) > DERIVA_LIVRE)
       alvo -= CASTER * (T.deriva - Math.sign(T.deriva) * DERIVA_LIVRE);
+    if (direto && T.vf > 4 && !keys.Space) {
+      const segura = s.pico * 9.82 / vel, quer = T.vf * alvo / (ENTRE_EIXOS * (1 + 0.003 * vel * vel));
+      alvo += limita((limita(quer, segura) - v.chassisBody.angularVelocity.y) * 0.15, 0.1);
+    }
     alvo = Math.max(-v.cfg.steer, Math.min(v.cfg.steer, alvo));
     v.steerCur = damp(v.steerCur, alvo, direto ? 30 : v.cfg.volante || 7, dt);
     v.vehicle.setSteeringValue(v.steerCur, 0);
