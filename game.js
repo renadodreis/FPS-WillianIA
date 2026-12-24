@@ -2323,6 +2323,7 @@ function puxarTiro(orig, dir, bala, queda) {
   }
   DiarioVR.linha(m);
   Ima.puxa(orig, dir, _imaTiro);
+  if (m) m.recusado = Ima.recusou;
 }
 
 const Reticula = createReticula({
