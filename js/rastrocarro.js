@@ -29,9 +29,7 @@ function macio() {
   m.customProgramCacheKey = () => 'poeiraDoCarro';
   return m;
 }
-/* a rua da cidade é desenhada por cima do chão em que o pneu pisa (`paveRect`,
-   js/structures.js): marca no nível do pneu ficaria debaixo dela */
-const NO_CHAO = 0.025, NA_RUA = 0.095;
+const ACIMA = 0.018;         // a marca, por cima do que está desenhado
 
 export function criarRastro({ scene, heightAt }) {
   return noSeed(() => {
@@ -87,7 +85,7 @@ export function criarRastro({ scene, heightAt }) {
         if (!q.chao) { antes.delete(w); continue; }
         const s = q.piso, h = w.raycastResult.hitPointWorld, larg = Math.min(0.16, w.radius * 0.36);
         const canta = Math.min(1, Math.max(0, q.r - 0.9) / 1.2);
-        marca(w, larg, s.nome === 'agua' ? 0 : s.solto > 0.3 ? (vel > 1.5 ? 0.2 + 0.3 * canta : 0) : canta * 0.7, s.solto > 0.3 ? SULCO : BORRACHA, s.nome === 'asfalto' ? NA_RUA : NO_CHAO);
+        marca(w, larg, s.nome === 'agua' ? 0 : s.solto > 0.3 ? (vel > 1.5 ? 0.2 + 0.3 * canta : 0) : canta * 0.7, s.solto > 0.3 ? SULCO : BORRACHA, (s.capa || 0) + ACIMA);
         // poeira: quanto a roda raspa e quanto o piso solta
         const forca = s.po * (Math.min(1, vel / 22) * 0.5 + canta * 0.9) + (s.solto < 0.2 ? canta * 0.7 : 0);
         if (forca > 0.12 && Math.random() < forca * dt * (i > 1 ? 16 : 6)) {

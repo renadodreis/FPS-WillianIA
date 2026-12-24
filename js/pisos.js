@@ -21,8 +21,13 @@
    rodas sobe. `cede`: em piso solto o pneu atinge o pico com mais deslize, e
    por isso avisa antes de soltar. `aspero`: altura da ondulação miúda, em m.
    ================================================================ */
+const ASFALTO = { nome: 'asfalto', pico: 0.85, desliza: 0.75, rola: 0.013, cede: 1.0, aspero: 0.0015, solto: 0, po: 0, cor: 0x8d8f94 };
+/* `capa`: quanto o pavimento DESENHADO fica acima do chão em que o pneu pisa. A
+   marca do pneu nasce por cima dele. Rua da cidade: `paveRect` (js/structures.js);
+   estrada: `malhaDaPista` (js/estrada.js) */
 export const PISOS = Object.freeze({
-  asfalto:  Object.freeze({ nome: 'asfalto',  pico: 0.85, desliza: 0.75, rola: 0.013, cede: 1.0, aspero: 0.0015, solto: 0,    po: 0,    cor: 0x8d8f94 }),
+  asfalto:  Object.freeze({ ...ASFALTO, capa: 0.08 }),
+  pista:    Object.freeze({ ...ASFALTO, capa: 0.055 }),
   pedra:    Object.freeze({ nome: 'pedra',    pico: 0.80, desliza: 0.70, rola: 0.015, cede: 1.0, aspero: 0.004,  solto: 0,    po: 0.1,  cor: 0x9a958c }),
   terra:    Object.freeze({ nome: 'terra',    pico: 0.68, desliza: 0.65, rola: 0.05,  cede: 1.6, aspero: 0.012,  solto: 0.7,  po: 0.8,  cor: 0xa98a5e }),
   cascalho: Object.freeze({ nome: 'cascalho', pico: 0.60, desliza: 0.55, rola: 0.03,  cede: 1.8, aspero: 0.010,  solto: 1,    po: 0.7,  cor: 0xa39a8a }),
@@ -46,6 +51,7 @@ export function criarPisos({ surfaceAt = null, cidade = null } = {}) {
     if (naCidade === 'road' || naCidade === 'sidewalk' || naCidade === 'plaza' || naCidade === 'footprint') return 'asfalto';
     const s = surfaceAt && surfaceAt(x, z);
     if (!s) return 'terra';
+    if (s.surfaceType === 'asfalto') return 'pista';     // a estrada, e a ponte por cima do rio
     if (s.waterDepth > 0.15) return 'agua';
     if (s.surfaceType === 'street' || s.surfaceType === 'building') return 'asfalto';
     const w = s.biomeWeights || {};
