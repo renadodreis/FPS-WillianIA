@@ -212,6 +212,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       }
       return saida;
     });
-    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 3 }, 'CAMINHÃO MILITAR': { some: 1, entra: 2 }, 'HELI': { some: 0, entra: 1 } });
+    // a última que entra em cada um é o velocímetro (2026-12-23); também ela some ao descer
+    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 4 }, 'CAMINHÃO MILITAR': { some: 1, entra: 3 }, 'HELI': { some: 0, entra: 2 } });
   });
 });

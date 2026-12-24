@@ -350,6 +350,13 @@ async function bootGame({
     browser, page, srv, port, pageErrors, consoleErrors, requestFailures,
     serverLog: () => serverLog,
     play: (fn, ...args) => page.evaluate(fn, ...args),
+    /* Quem lê PIXEL chama isto antes: com a máquina cheia o jogo baixa a resolução
+       sozinho, e a leitura no tamanho antigo cai fora do alvo (0 px, medido em
+       postura-avatar). É a opção do menu, então o teto escolhido volta junto. */
+    fixarResolucao: () => page.evaluate(() => {
+      const s = document.getElementById('setAutoRes');
+      s.value = '0'; s.onchange();
+    }),
     async close() {
       if (closed) return;
       closed = true;

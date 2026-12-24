@@ -129,7 +129,8 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
       sentar(grupo, m);
     } else { debrucar(); acompanhar(m); }
     cabines.entrar(nome, grupo, v && v.bodyRoot);
-    if (v) cabines.volante(v.steerCur);
+    if (v) { cabines.volante(v.steerCur); cabines.velocidade(carro().speedKmh()); }
+    else { const h = heli(); cabines.velocidade(Math.hypot(h.vel.x, h.vel.z) * 3.6, h.altura()); }
     banco();
     alvo.y -= cabeca;
     const c = Math.cos(seguido), s = Math.sin(seguido);

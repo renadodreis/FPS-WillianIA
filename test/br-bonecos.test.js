@@ -2,9 +2,9 @@
    QA — os jogadores da sala num comando só (js/bonecos.js).
 
    O que não pode mudar é a IMAGEM. A régua é o pixel, e a âncora é
-   independente: as mesmas peças montadas aqui, caixa por caixa, com os
-   materiais do three, penduradas nos ossos do boneco (é como o boneco era
-   desenhado). Mesmo quadro, mundo parado, pelos dois caminhos.
+   independente do desenho junto: cada peça vira aqui uma malha comum, com o
+   material do three, na matriz do osso dela. Mesmo quadro, mundo parado, pelos
+   dois caminhos. (A FORMA do soldado quem mede é test/boneco-silhueta.)
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -44,42 +44,45 @@ function instalar() {
     contar: async desenha => { conta = []; await desenha(); const l = conta; conta = null; return l.filter(([o]) => daSala(o)).reduce((t, [, n]) => t + n, 0); } };
 }
 
-/* as peças do boneco como sempre foram: uma malha por peça, material do three */
+/* o boneco peça por peça: uma malha e um material do three para cada uma */
 function referencia() {
   const { T, D } = window.__b;
   const std = o => new T.MeshStandardMaterial(o);
-  const caixa = (m, w, h, d, x, y, z, rx = 0) => { const b = new T.Mesh(new T.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; return b; };
-  const cil = (m, r, len, x, y, z) => { const c = new T.Mesh(new T.CylinderGeometry(r, r, len, 8), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); return c; };
-  const esc = std({ color: 0x2b2f36, roughness: 0.6, metalness: 0.35 }), mad = std({ color: 0x6e4c2c, roughness: 0.7 });
-  const verde = std({ color: 0x05201f, emissive: 0x2ee6c8, emissiveIntensity: 1.2 }), ambar = std({ color: 0x2a1500, emissive: 0xff9a2e, emissiveIntensity: 1.2 });
-  const ponta = new T.Mesh(new T.ConeGeometry(0.07, 0.16, 8), ambar); ponta.rotation.x = -Math.PI / 2; ponta.position.set(0, 0.09, -0.86);
-  const ARMA = {
-    FACA: [],
-    FUZIL: [caixa(esc, 0.16, 0.15, 0.5, 0, 0, -0.2), cil(esc, 0.03, 0.38, 0, 0.01, -0.62), caixa(esc, 0.08, 0.18, 0.1, 0, -0.14, -0.12, 0.2)],
-    ESCOPETA: [caixa(mad, 0.16, 0.16, 0.44, 0, 0, -0.16), cil(esc, 0.045, 0.42, 0, 0.03, -0.58), caixa(mad, 0.1, 0.09, 0.16, 0, -0.05, -0.5)],
-    DMR: [caixa(esc, 0.14, 0.14, 0.55, 0, 0, -0.22), cil(esc, 0.025, 0.55, 0, 0.01, -0.75), cil(esc, 0.045, 0.24, 0, 0.13, -0.18)],
-    SNIPER: [caixa(esc, 0.13, 0.13, 0.6, 0, 0, -0.24), cil(esc, 0.02, 0.75, 0, 0.02, -0.92), cil(esc, 0.055, 0.28, 0, 0.14, -0.16), cil(esc, 0.065, 0.05, 0, 0.14, -0.31),
-      cil(esc, 0.06, 0.04, 0, 0.14, -0.01), caixa(esc, 0.024, 0.16, 0.024, 0.055, -0.1, -0.55, 0.35), caixa(esc, 0.024, 0.16, 0.024, -0.055, -0.1, -0.55, 0.35)],
-    BAZUCA: [cil(esc, 0.09, 1.0, 0, 0.09, -0.3), ponta, caixa(esc, 0.08, 0.14, 0.08, 0, -0.06, -0.1)],
-    PLASMA: [caixa(esc, 0.18, 0.18, 0.5, 0, 0, -0.18), caixa(verde, 0.19, 0.03, 0.36, 0, 0.06, -0.2), cil(verde, 0.035, 0.2, 0, 0, -0.53)],
-  };
+  const NOMES = ['legL', 'legR', 'shinL', 'shinR', 'upper', 'armL', 'armR', 'foreL', 'foreR', 'head', 'weapon', 'muzzle', 'chute'];
+  const CLASSES = ['', 'FUZIL', 'ESCOPETA', 'DMR', 'SNIPER', 'BAZUCA', 'PLASMA', 'FACA'], RUG = [0.72, 0.85, 0.62, 0.3, 0.9];
+  // as peças: triângulos de mesmo osso, tinta, classe e superfície
+  const g = D.Bonecos.malha.geometry, A = g.attributes, grupos = new Map();
+  for (let t = 0; t < g.index.count; t += 3) {
+    const i = g.index.getX(t), sup = [A.aSup.getX(i), A.aSup.getY(i)], bri = [A.aBrilho.getX(i), A.aBrilho.getY(i), A.aBrilho.getZ(i)];
+    const k = [A.aPeca.getX(i), A.aPeca.getY(i), A.aPeca.getZ(i), sup, bri].join();
+    if (!grupos.has(k)) grupos.set(k, { osso: A.aPeca.getX(i), tinta: A.aPeca.getY(i), classe: CLASSES[A.aPeca.getZ(i)], sup, bri, ix: [] });
+    grupos.get(k).ix.push(i, g.index.getX(t + 1), g.index.getX(t + 2));
+  }
+  const pecas = [...grupos.values()].map(q => {
+    const pg = new T.BufferGeometry();
+    pg.setAttribute('position', A.position); pg.setAttribute('normal', A.normal); pg.setAttribute('color', A.aCor); pg.setIndex(q.ix);
+    return { ...q, pg };
+  });
   const soltas = [], pende = (no, ...ms) => { for (const m of ms) { no.add(m); soltas.push(m); } };
   for (const [id, rp] of D.remotes) {
     if (!/^falso/.test(id)) continue;
-    const i = +id.slice(5), b = rp.body, [a, r, d, v] = window.__b.cores(i);
+    const i = +id.slice(5), b = rp.body, [a, r, d, v] = window.__b.cores(i), naMao = window.__b.ARMAS[i % 8];
     const bate = rp.batendo || 0, liga = { emissive: 0xff2222, emissiveIntensity: bate };
-    const mc = std({ color: a, roughness: 0.65, ...liga }), mr = std({ color: r, roughness: 0.8, ...liga }), md = std({ color: d, roughness: 0.7, ...liga });
-    const mv = std({ color: v, emissive: bate ? 0xff2222 : v, emissiveIntensity: 0.7 + bate, roughness: 0.3 });
-    for (const p of [b.legL, b.legR]) pende(p, caixa(mr, 0.22, 0.78, 0.26, 0, -0.39, 0), caixa(md, 0.24, 0.14, 0.3, 0, -0.72, 0.02));
-    pende(b.upper, caixa(mc, 0.56, 0.62, 0.32, 0, 0.32, 0), caixa(mr, 0.58, 0.24, 0.34, 0, 0.14, 0));
-    for (const p of [b.armL, b.armR]) pende(p, caixa(mc, 0.16, 0.6, 0.2, 0, -0.26, 0));
-    pende(b.head, caixa(mc, 0.4, 0.38, 0.38, 0, 0.25, 0), caixa(mv, 0.3, 0.09, 0.06, 0, 0.29, -0.21), caixa(md, 0.44, 0.08, 0.42, 0, 0.46, 0));
-    pende(b.weapon, ...ARMA[window.__b.ARMAS[i % 8]].map(m => m.clone()));
-    pende(b.muzzle, new T.Mesh(new T.SphereGeometry(0.09, 6, 4), std({ color: 0xffb347, emissive: 0xff7a18, emissiveIntensity: 4, roughness: 0.3 })));
-    const velame = new T.Mesh(new T.SphereGeometry(1.7, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), std({ color: a, roughness: 0.9, side: T.DoubleSide }));
-    velame.position.y = 4.4; pende(b.chute, velame);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1])
-      pende(b.chute, new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(sx * 0.3, 1.8, sz * 0.15), new T.Vector3(sx * 1.2, 4.2, sz * 0.8)]), new T.LineBasicMaterial({ color: 0x222222 })));
+    const mats = [a, r, d].map((color, k) => std({ color, vertexColors: true, roughness: RUG[k], ...liga }));
+    mats.push(std({ color: v, vertexColors: true, emissive: bate ? 0xff2222 : v, emissiveIntensity: 0.7 + bate, roughness: RUG[3] }), std({ color: a, vertexColors: true, roughness: RUG[4] }));
+    const no = { weapon: b.weapon, muzzle: b.muzzle, chute: b.chute };
+    for (const q of pecas) {
+      const osso = NOMES[q.osso];
+      if (q.classe && q.classe !== naMao || q.classe === 'FACA' && b.chute.visible) continue;
+      const mat = q.tinta >= 0 ? mats[q.tinta] : std({ color: 0xffffff, vertexColors: true, roughness: q.sup[0], metalness: q.sup[1], emissive: new T.Color(...q.bri) });
+      const m = new T.Mesh(q.pg, mat);
+      if (no[osso]) { pende(no[osso], m); continue; }
+      // osso dobrado: a matriz de mundo dele, presa ao grupo (que some e aparece com o boneco)
+      m.matrixAutoUpdate = false; m.matrix.copy(rp.group.matrixWorld).invert().multiply(b.ossos[q.osso]);
+      m.frustumCulled = false; pende(rp.group, m);
+    }
+    for (const [x0, z0, x1, z1] of [[0.37, 0.03, 1.36, 0.99], [0.37, 0.03, 0.52, 1.6]]) for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      pende(b.chute, new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(sx * x0, 1.83, sz * z0), new T.Vector3(sx * x1, 4.4, sz * z1)]), new T.LineBasicMaterial({ color: 0x222222 })));
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64;
     const c2 = cv.getContext('2d');
     c2.font = 'bold 32px system-ui, sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle';

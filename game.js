@@ -70,6 +70,7 @@ import { createXrBoot } from './js/xr/xrboot.js';
 import { criarEntradaXR } from './js/xr/xrinput.js';
 import { criarOlhoDoMundo } from './js/xr/xrolho.js';
 import { createXrGolpe } from './js/xr/xrgolpe.js';
+import { createXrDiario } from './js/xr/xrdiario.js';
 import { textoVR, chaveDoAviso } from './js/xr/xrtexto.js';
 import { criarVistaVeiculo } from './js/xr/xrveiculo.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
@@ -1376,9 +1377,16 @@ const XRGolpe = createXrGolpe({ THREE, scene, camera, olho: olhoMundo, conforto:
 const golpeXR = () => (XR.presenting ? XRGolpe : null);   // acerto, número e direção do dano no mundo
 const HitFeel = createHitFeel({ ui, SFX, FX, camera, xr: golpeXR });
 /* aceita sabor ('hit' | 'head' | 'kill') e o booleano antigo (compat) */
+/* quem joga sem cabo também vira medida (js/xr/xrdiario.js) */
+const DiarioVR = createXrDiario({
+  enviar: d => navigator.sendBeacon?.('/diag/vr', JSON.stringify(d)),
+  contexto: () => ({ online: !!window.__MP_active, dir: state.driving ? 1 : 0, voo: state.flying ? 1 : 0, vida: Math.round(player.health) }),
+});
+window.addEventListener('pagehide', () => DiarioVR.fechar(performance.now(), true));
 function showHitmarker(flavor) {
   const sabor = flavor === true ? 'kill' : flavor === false || !flavor ? 'hit' : flavor;
   HitFeel.hitmarker(sabor);
+  DiarioVR.acerto(performance.now());
   // o tato conta a MESMA história que a tela: hit < head < kill
   XRTato.emitir('acerto', { sabor, mao: 'right' });
 }
@@ -2662,6 +2670,17 @@ function useMedkit(t) {
   SFX.medkit();
   updateInvHUD();
 }
+/* o que cada gesto do corpo faria NESTE instante (js/xr/xrweapon.js, `pode`): as
+   mesmas condições das funções acima e abaixo */
+const _pode = { kit: false, granada: false, comer: false, mira: false };
+function podeAgora() {
+  const dentro = state.driving || state.flying, ferido = player.health < player.maxHealth - 1;
+  _pode.kit = ferido && inventory.medkits > 0;
+  _pode.comer = ferido && inventory.meat > 0;
+  _pode.granada = !dentro && inventory.nades > 0;
+  _pode.mira = !dentro && WeaponRig.miras(gun) > 1;
+  return _pode;
+}
 function eatMeat() {
   if (inventory.meat <= 0 || player.dead || player.health >= player.maxHealth - 1) return;
   inventory.meat--;
@@ -2940,6 +2959,7 @@ function fire(t) {
      dentro do módulo — o MESMO número do screenshake, então arma pesada pesa
      nos dois sentidos. */
   XRTato.emitir('tiro', { arma: gun, mao: 'right' });
+  DiarioVR.tiro(gun.name, adsT > 0.5, performance.now());
   // faca (melee): golpe curto, sem munição/flash/som de tiro
   if (gun.melee) {
     gun.cycleT = 0.34; gun.cycleDur = 0.34;
@@ -2959,6 +2979,9 @@ function fire(t) {
        Fora de XR nada muda: lá o eixo vem da câmera, e a faca já golpeia para
        onde o jogador olha. */
     if (XR.presenting) { marcarCanoQA(); _rayDir.copy(_canoDirDoTiro); }
+    // a mão do headset atravessa a parede; o golpe parte do lado de cá dela
+    const preso = tiroPreso(_rayOrig, _rayDir, _rayOrig);
+    if (preso) { _rayOrig.copy(preso.origem); _rayDir.copy(preso.rumo); }
     if (window.__BR_melee) window.__BR_melee(_rayOrig, _rayDir, gun.dmg);
     marcarMiraQA(_rayOrig, _rayDir);
     marcarTiroQA(_rayOrig, _rayDir);
@@ -3337,6 +3360,8 @@ function shootUpdate(dt, t) {
            confundir "acabou a munição" com "saiu tiro" faria o jogador
            continuar puxando o gatilho achando que está atirando. */
         gun.lastShot = t; SFX.empty(); XRTato.emitir('vazio', { mao: 'right' }); startReload(t);
+        // fora do headset o número da munição está sempre na tela
+        if (XR.presenting && gun.reserve <= 0) avisoVR(`SEM MUNIÇÃO · ${Passos.controle('trocar', 'quest')}: trocar de arma`, 1600);
       }
     }
   }
@@ -3418,8 +3443,10 @@ const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, pl
 
 const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset });
 
+const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
   getMove: () => moveDoHeadset() || Touch.getMove(),
+  controle: acao => Passos.controle(acao, aparelhoEmUso()), aparelho: aparelhoEmUso,
   aoTrocar: soltarToqueDaTroca });
 
 /* VEÍCULO SEGURA BALA — MAS NÃO PRA SEMPRE (decisão do dono, 2026-09-28).
@@ -4032,6 +4059,7 @@ const XRHud = createXrHud({
     painel: XRUI.aberto,
     pulsoSempre: XRUI.prefs.pulso === 'sempre',
     apoiando: XRArma.duasMaos(),
+    noCano: XRArma.gripEsquerdo().dApoio < 0.24,
     fixo: legendaDoEspectador(),
     ads: mouse.aiming,
     vida: player.health / player.maxHealth,
@@ -4043,6 +4071,7 @@ const XRHud = createXrHud({
     recarregando: !!(gun && gun.reloading),
     granadas: inventory.nades,
     medkits: inventory.medkits,
+    carne: inventory.meat,
     abates: kills,
     br: (window.__BR_active && window.__BR_debug) ? (() => {
       /* `tempo` e `zona` chegavam como string vazia literal: dois dos itens do
@@ -4390,6 +4419,9 @@ function tick(forceDt) {
   _quadroN++;   // a oclusão se atualiza uma vez por quadro (oclusaoDoQuadro)
   const frameDt = forceDt !== undefined ? forceDt : (now - lastNow) / 1000;
   const simFrameDt = forceDt !== undefined ? frameDt : Math.min(frameDt, 0.05);
+  // em XR `camera.position.y` é a cabeça acima do chão do aparelho
+  if (!XR.presenting) DiarioVR.fechar(now, true);
+  else if (state.started && !state.paused) DiarioVR.quadro(frameDt * 1000, camera.position.y, now);
   const dt = simFrameDt * timeScale;
   const intendedDt = frameDt * timeScale;
   lastNow = now;
@@ -4463,7 +4495,10 @@ function tick(forceDt) {
     /* Headset tirado ou menu do sistema aberto = sessão 'visible-blurred' ou
        'hidden'. A loja exige que o app pause sozinho nesse caso, e não só no
        botão. */
-    if (XR.visibility !== 'visible' && !XRUI.aberto && state.started) XRUI.abrir('pausa');
+    /* E PAUSADO SEM PAINEL NÃO EXISTE: quem saía do VR pela pausa e voltava
+       achava o mundo congelado, sem arma nem aviso, até adivinhar o botão. Morto
+       não: a tela de morte é que manda, e quem escolheu ASSISTIR não quer painel. */
+    if ((XR.visibility !== 'visible' || (state.paused && !player.dead)) && !XRUI.aberto && state.started) XRUI.abrir('pausa');
     // a tela de morte de DOM não é desenhada no headset
     if (Morte.naTela && !XRUI.aberto) XRUI.abrir('morte');
     const cmd = entradaXR.ler(fontes);
@@ -4666,19 +4701,20 @@ function tick(forceDt) {
          segundo caminho, TRÊS CAMINHOS UMA TECLA do mesmo jeito que `KeyR`
          acima: gesto de corpo (ombro/quadril + grip, `js/xr/xrweapon.js`)
          OU o radial se um dia for reposto — nunca os dois ao mesmo tempo no
-         mesmo frame. COMER e TROCAR DE MIRA ficam sem gesto ainda (dívida
-         registrada em docs/vr/progresso.md, sem lugar corporal com
-         precedente de gênero — não inventado). */
+         mesmo frame. COMER (mão na boca) e TROCAR DE MIRA (mão na mira da
+         arma) seguem o mesmo caminho. */
       teclaXR('KeyG', cmd.radial.confirmou === 'KeyG' || XRArma.pedeGranada());
       teclaXR('KeyQ', cmd.radial.confirmou === 'KeyQ' || XRArma.pedeKitMedico());
-      for (const c of ['KeyF', 'KeyT']) teclaXR(c, cmd.radial.confirmou === c);
+      teclaXR('KeyF', cmd.radial.confirmou === 'KeyF' || XRArma.pedeComer());
+      teclaXR('KeyT', cmd.radial.confirmou === 'KeyT' || XRArma.pedeMira());
+      if (XRArma.pedeGranada() || XRArma.pedeKitMedico() || XRArma.pedeComer() || XRArma.pedeMira()) XRTato.emitir('pegar', { mao: 'left' });
       mouse.shooting = cmd.atirar;
       /* SEMI-AUTOMÁTICA LÊ O CLIQUE, não o segurar (`gun.auto ? mouse.shooting :
          mouse.clicked`, logo abaixo em shootUpdate). Sem esta linha a pistola, a
          sniper e a escopeta ficavam MUDAS em VR — o gatilho acendia `shooting` e
          nada mais, sem erro e sem console. `clicked` é consumido e zerado a cada
          frame, então só a borda de subida pode escrevê-lo. */
-      if (cmd.atirarAgora) mouse.clicked = true;
+      if (cmd.atirarAgora || XRArma.golpeou()) mouse.clicked = true;   // a faca corta pelo gatilho ou pelo braço
       mouse.aiming = cmd.mirar || XRArma.mirando();   // botão OU arma trazida ao olho
     }
   }
@@ -4882,6 +4918,7 @@ function tick(forceDt) {
     mirarBotao: entradaXR.mirando(),
     tato: XRTato,
     oculto: state.driving || state.flying,
+    pode: podeAgora(),
   });
   /* E O CORPO DEPOIS DA ARMA, que é o outro lado do mesmo contrato: em XR a
      arma só chega ao punho do jogador na linha acima, e o IK do braço tem de
@@ -4972,7 +5009,19 @@ function ligarOnboardingSeForCaso() {
   if (XR.presenting && !window.__MP_active && !window.__BR_active) Skeletons.iniciarOnboarding();
 }
 
+/* VIDA BAIXA NO HEADSET. A borda vermelha do monitor é DOM; pintar a periferia o
+   tempo todo cansa. O coração bate na mão, e a periferia pisca só ao cruzar. */
+let _coracao = 0, _fraco = false;
+function sinalDeVida(dt) {
+  const f = player.health / player.maxHealth, fraco = !player.dead && state.started && !state.paused && f < 0.35;
+  if (fraco && !_fraco) { XR.conforto.golpe(0.8); _coracao = 0; }
+  _fraco = fraco;
+  if (!fraco || (_coracao -= dt) > 0) return;
+  _coracao = 0.7 + f * 1.4;   // quanto menos vida, mais depressa
+  XRTato.emitir('coracao', { mao: 'left' });
+}
 function atualizarHudXR(dt) {
+  sinalDeVida(dt);
   /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
@@ -5014,7 +5063,8 @@ function lerPassos(plataforma, modo) {
   e.baus = br ? D.bausMeus : 0;   // só os que EU abri, contados no "sim" do servidor
   e.gas = br && !!D.S.plan && D.S.plan.gas !== 'off'; e.gasInverso = e.gas && D.S.plan.gas === 'inversa';
   if (plataforma === 'quest') {   // o que as dicas de ocasião perguntam
-    e.vida = player.health / player.maxHealth; e.kits = inventory.medkits; e.granadas = inventory.nades;
+    e.vida = player.health / player.maxHealth; e.kits = inventory.medkits; e.granadas = inventory.nades; e.carne = inventory.meat;
+    e.miras = WeaponRig.miras(gun); e.miraId = (WeaponRig.activeSight(gun) || {}).id;
     e.duasMaos = XRArma.duasMaos(); e.penteNaMao = XRArma.recarga().penteNaMao;
     e.inimigoDist = Infinity;
     for (const o of br ? window.__MP_remotePlayers || [] : Enemies.list)
@@ -5037,7 +5087,7 @@ const Passos = criarPrimeirosPassos({
 function passosDoQuadro() {
   const D = window.__BR_debug;
   const modo = window.__BR_active ? (D && D.S.phase === 'PLAY' ? 'br' : null) : window.__MP_active ? null : 'solo';
-  Passos.quadro(XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc', modo);
+  Passos.quadro(aparelhoEmUso(), modo);
 }
 
 function startGame(trusted) {
@@ -5681,7 +5731,8 @@ for (const w of paredesDasAtracoes(Obstaculos.atracoes, heightAt)) {
    viram prêmio de exploração. Depende de MapToys (xilofone) e das torres
    subíveis, então vem por último; geometria em noSeed, como o resto. */
 Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, CITY,
-  centerMsg, showBanner, extraTargets, arsenal, unlockWeapon, state, MapToys, platforms, isMobile: __mobile,
+  centerMsg, showBanner, extraTargets, arsenal, unlockWeapon, state, MapToys, platforms,
+  usar: () => { const n = Passos.controle('use', aparelhoEmUso()); return aparelhoEmUso() === 'pc' ? `[${n}]` : n; },
   /* props urbanos criados DEPOIS do laço de corpos do boot precisam do seu
      próprio corpo CANNON — sem ele o jogador e a bala param, mas o CARRO
      ATRAVESSA. updateAABB() é obrigatório: o CANNON calcula o AABB no

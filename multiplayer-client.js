@@ -430,6 +430,9 @@
               <span><b>gatilho dir.</b> atirar</span><span><b>gatilho esq.</b> mirar</span>
               <span><b>A</b> pular / paraquedas</span><span><b>B</b> trocar de arma</span>
               <span><b>X</b> usar: baú, veículo</span><span><b>Y</b> recarregar</span>
+              <span><b>grip esq.</b> pegar · no cano: duas mãos</span><span><b>grip esq. no peito</b> pente na mão</span>
+              <span><b>grip esq. no ombro</b> granada</span><span><b>grip esq. no quadril</b> kit médico</span>
+              <span><b>grip esq. na boca</b> comer carne</span><span><b>grip esq. na mira</b> troca a mira</span>
             </div>`)}
             ${dobra('brDobraRank', 'Ranking global', '<table class="brTable" id="brGlobalTable"></table>')}
             <button class="brBtn" id="brCfgBtn">⚙ GRÁFICOS &amp; ÁUDIO</button>
@@ -492,6 +495,9 @@
           const s = Math.max(1, +res.faltam || 1);
           if (hm) hm.textContent = `⏳ muitas tentativas erradas nesta rede — tente de novo em ${s}s`;
           if (silent) setTimeout(() => claimHost(code, true), s * 1000 + 300);
+        } else if (err || !res) {
+          /* sem resposta em 3 s é rede, não recusa: o código salvo fica */
+          if (hm && !silent) hm.textContent = '⏳ a sala não respondeu — tente de novo';
         } else {
           try { localStorage.removeItem('br_hostcode'); } catch (e) {}
           if (hm && !silent) hm.textContent = '✖ código errado';
