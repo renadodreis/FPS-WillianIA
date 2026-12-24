@@ -5,6 +5,21 @@
 import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
+/* O RAIO DA RODA CONTRA O RELEVO. O cannon-es pula a célula cuja caixa o raio não
+   toca, e monta a caixa só com dois cantos dela (o de baixo e o oposto): com o
+   chão mais alto ou mais baixo nos outros dois, a caixa sai torta e o raio passa
+   direto. Uma roda em 16 ficava sem chão (2 561 de 40 000 raios), e um buggy
+   parado num desses pontos tombava 26° e não saía. Aqui a caixa tem os quatro. */
+export function acertarCaixaDaCelula(hf) {
+  hf.getAabbAtIndex = function (i, j, caixa) {
+    const d = this.data, e = this.elementSize, a = d[i][j], b = d[i + 1][j], c = d[i][j + 1], f = d[i + 1][j + 1];
+    // 1 m para baixo: a roda que já entrou um pouco no chão ainda acha a célula
+    caixa.lowerBound.set(i * e, j * e, Math.min(a, b, c, f) - 1);
+    caixa.upperBound.set((i + 1) * e, (j + 1) * e, Math.max(a, b, c, f));
+  };
+  return hf;
+}
+
 export function createTerrain(deps) {
   const { lerp, clamp } = deps;
 const simplex = new SimplexNoise();

@@ -81,6 +81,10 @@ export const PRIORIDADE = {
   cartucho: 12,
   pegar: 10,
   coldre: 10,
+  batida: 28,          // carro: parede, e pouso de salto
+  volante: 10,         // a mão fechou no aro
+  marcha: 8,
+  estrada: 1,          // o chão debaixo do carro: qualquer outra coisa passa por cima
   apoio: 10,
   troca: 10,
   vazio: 9,
@@ -223,6 +227,22 @@ export function planoDePulso(evento, ctx = {}) {
     case 'coracao': return [pulso(mao, 0.24, 45, 'coracao')];
     case 'ui-foco': return [pulso(mao, 0.15, 10, 'ui-foco')];
     case 'ui-toque': return [pulso(mao, 0.50, 18, 'ui-toque')];
+    case 'volante': return [pulso(mao, 0.45, 22, 'volante')];
+    case 'marcha': return [pulso(mao, 0.3, 24, 'marcha')];
+    case 'batida': {
+      const k = clamp((c.forca || 0) / 14, 0.15, 1);
+      return ['left', 'right'].map(m => pulso(m, 0.25 + 0.75 * k, 60 + 150 * k, 'batida'));
+    }
+    /* A ESTRADA: um pulso a cada 90 ms, mais curto que o intervalo. Constante e
+       forte, a mão se acostuma e para de sentir; por isso é fraco no asfalto
+       liso e só cresce com o que muda: piso, giro alto e pneu soltando. */
+    case 'estrada': {
+      const chao = clamp((c.aspero || 0) * 45, 0, 0.75) * clamp((c.vel || 0) / 14, 0, 1);
+      const solto = clamp((c.deslize || 0) - 0.9, 0, 1) * 0.3 * clamp((c.vel || 0) / 5, 0, 1);
+      const forca = clamp(0.03 + 0.05 * (c.rpm || 0) + 0.32 * chao + solto, 0, 0.55);
+      if (forca < 0.05) return [];
+      return ['left', 'right'].map(m => pulso(m, forca, 30 + 30 * Math.min(1, forca * 2), 'estrada'));
+    }
     default: return [];
   }
 }

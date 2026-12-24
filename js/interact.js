@@ -158,8 +158,8 @@ export function createInteract(deps) {
       for (const s of Structures.chestSpots)
         if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return { txt: 'USAR BAÚ', fn: chestSwap };
     }
-    if (P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
-    const near = Car.nearest(P);
+    if (!window.__BR_heliTaken && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
+    const near = Car.nearest(P, true);
     if (near.d < 4.5) return { txt: 'ENTRAR — ' + near.v.cfg.name, fn: tryToggleCar };
     return null;
   }

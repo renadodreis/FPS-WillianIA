@@ -12,15 +12,15 @@
    As vozes espaciais desembocam SEMPRE no barramento world: assim um tiroteio
    de 100 jogadores se auto-comprime sem abafar a sua arma nem o seu dano.
    ============================================================================= */
+import { criarSomCarro } from './somcarro.js';
 import * as S3 from './sfx3d.js';
 
 export function createSFX(deps) {
-  const { SETTINGS, clamp, rand } = deps;
+  const { SETTINGS, rand } = deps;
   let ctx = null, master = null, noiseBuf = null;
   const BUS = { weapons: null, world: null, ui: null, music: null };
   let dest = null;              // destino corrente de blip()/noise()
-  // motor do carro (2 osciladores dessintonizados + sub + escape com ruído)
-  let engineOsc = null, engineOsc2 = null, engineSub = null, engineGain = null, engineFilter = null, engineLfo = null, exhGain = null;
+  let somCarro = null;
   let heliGain = null, heliLfo = null;
   // sem música/vento no jogo: só a camada de chuva reage ao clima.
   // Mixagem da chuva: ganho-teto MUITO abaixo do antigo 0.13 (mascarava passos/
@@ -417,44 +417,19 @@ export function createSFX(deps) {
       });
     },
     setVolumes() { if (master) master.gain.setTargetAtTime(SETTINGS.vol, ctx.currentTime, 0.1); },
-    engineStart() {
-      if (!ctx || engineOsc) return;
-      engineOsc = ctx.createOscillator(); engineOsc.type = 'sawtooth'; engineOsc.frequency.value = 48;
-      engineOsc2 = ctx.createOscillator(); engineOsc2.type = 'sawtooth'; engineOsc2.frequency.value = 48.6;
-      engineSub = ctx.createOscillator(); engineSub.type = 'sine'; engineSub.frequency.value = 24;
-      engineLfo = ctx.createOscillator(); engineLfo.type = 'sine'; engineLfo.frequency.value = 26;
-      const lfoG = ctx.createGain(); lfoG.gain.value = 5;
-      engineLfo.connect(lfoG); lfoG.connect(engineOsc.frequency);
-      engineFilter = ctx.createBiquadFilter(); engineFilter.type = 'lowpass'; engineFilter.frequency.value = 320; engineFilter.Q.value = 1.6;
-      engineGain = ctx.createGain(); engineGain.gain.value = 0.0;
-      const g1 = ctx.createGain(); g1.gain.value = 0.5;
-      const g2 = ctx.createGain(); g2.gain.value = 0.38;
-      const g3 = ctx.createGain(); g3.gain.value = 0.55;
-      engineOsc.connect(g1); engineOsc2.connect(g2); engineSub.connect(g3);
-      g1.connect(engineFilter); g2.connect(engineFilter); g3.connect(engineFilter);
-      engineFilter.connect(engineGain); engineGain.connect(BUS.world);
-      // escape: ruído grave borbulhando junto do acelerador
-      const exh = ctx.createBufferSource(); exh.buffer = noiseBuf; exh.loop = true;
-      const exhF = ctx.createBiquadFilter(); exhF.type = 'bandpass'; exhF.frequency.value = 130; exhF.Q.value = 1.1;
-      exhGain = ctx.createGain(); exhGain.gain.value = 0;
-      exh.connect(exhF); exhF.connect(exhGain); exhGain.connect(BUS.world);
-      engineOsc.start(); engineOsc2.start(); engineSub.start(); engineLfo.start(); exh.start();
+    /* o carro de quem dirige: js/somcarro.js (nasce na primeira vez, com contexto) */
+    carro() {
+      if (!ctx) return null;
+      return somCarro ||= criarSomCarro({ ctx, saida: BUS.world, ruido: noiseBuf,
+        estalo: (em, dur, vol, de, ate) => setTimeout(() => { dest = BUS.world; noise(dur, vol, de, ate, 0.8); }, em * 1000),
+        golpe: (f, dur, vol) => { dest = BUS.world; blip(f, dur, 'sine', vol, -f * 0.5); } });
     },
-    engineUpdate(speedKmh, on, throttle = 0, profile = 'normal') {
-      if (!ctx || !engineOsc) return;
-      const t = ctx.currentTime;
-      // caixa de marchas: o RPM sobe dentro da marcha e cai na troca (vrum-vrum)
-      const gearLen = profile === 'sport' ? 32 : 26;
-      const gear = Math.min(5, Math.floor(speedKmh / gearLen));
-      const frac = clamp((speedKmh - gear * gearLen) / gearLen, 0, 1);
-      const pm = profile === 'sport' ? 1.6 : profile === 'truck' ? 0.68 : 1;
-      const rpm = (46 + frac * 74 + gear * 7 + throttle * 6) * pm;
-      engineOsc.frequency.setTargetAtTime(rpm, t, 0.07);
-      engineOsc2.frequency.setTargetAtTime(rpm * 1.013, t, 0.07);
-      engineSub.frequency.setTargetAtTime(rpm / 2, t, 0.08);
-      engineFilter.frequency.setTargetAtTime((250 + frac * 680 + throttle * 420) * (profile === 'sport' ? 1.5 : 1), t, 0.1);
-      engineGain.gain.setTargetAtTime(on ? 0.1 + throttle * 0.05 : 0, t, on ? 0.12 : 0.25);
-      exhGain.gain.setTargetAtTime(on ? (profile === 'truck' ? 0.05 : 0.018) + throttle * (profile === 'sport' ? 0.08 : 0.05) : 0, t, 0.15);
+    engineStart(perfil, quente) { const c = this.carro(); if (c) c.ligar(perfil, quente); },
+    engineUpdate(kmh, on, throttle = 0, perfil = 'normal', tele = undefined, chuva = 0) {
+      const c = somCarro;
+      if (!c) return;
+      if (!on) c.desligar();
+      else { if (!c.ligado) c.ligar(perfil, true); c.quadro(tele, kmh, chuva); }
     },
     heliUpdate(on, lift) {
       if (!ctx) return;

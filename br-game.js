@@ -455,7 +455,7 @@
         if (!rp.alive) continue;
         const d = rp.group.position.distanceTo(p);
         if (d < radius) {
-          _bv.copy(p); _bv.y += 0.2;
+          G.Grenades.origemDoEstilhaco(p, _bv);   // js/estilhaco.js
           _bp.copy(rp.group.position); _bp.y += 1; _bp.sub(_bv);
           const len = _bp.length();
           if (len > 0.01 && MP.rayBlockedAt(_bv, _bp.multiplyScalar(1 / len), len) < len - 0.15) continue;

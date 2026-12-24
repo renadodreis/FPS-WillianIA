@@ -21,7 +21,7 @@ import { createTouchControls, createOrientationGate, clampPitch, lookRadians,
 import { createAimAssist, weaponClass, createReticula, alcanceUtil } from './js/aimassist.js';
 import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
-import { createTerrain } from './js/terrain.js';
+import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes } from './js/biomes.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
@@ -750,7 +750,7 @@ world.defaultContactMaterial.restitution = 0.05;
       data[i].push(heightAt(-half + j * elem, -half + i * elem));
     }
   }
-  const hfShape = new CANNON.Heightfield(data, { elementSize: elem });
+  const hfShape = acertarCaixaDaCelula(new CANNON.Heightfield(data, { elementSize: elem }));
   const hfBody = new CANNON.Body({ mass: 0 });
   hfBody.addShape(hfShape);
   /* eixos locais x→+Z, y→+X, z→+Y (rotação de -120° em torno de (1,1,1)):
@@ -2372,8 +2372,12 @@ function applyTouchLook(dt) {
    DENTRO DE VEÍCULO quem responde é js/xr/xrveiculo.js: o olho no banco, a
    vista acompanhando a curva (ou não, por preferência) e a cabine em volta. O
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
-const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat,
+const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, tato: XRTato,
+  fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
+  ocupados: () => window.__BR_takenCars,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
+let quadrosDeJogo = 0;
+function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
 let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
@@ -2643,6 +2647,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   muzzleMatFlash.opacity = mk * 0.95;
   muzzleLight.intensity = mk > 0 && naCenaVisivel(muzzle) ? mk * 26 : 0;
   if (muzzleLight.intensity > 0) muzzle.getWorldPosition(muzzleLight.position);
+  Car.farol(muzzleLight, Env.nightK);   // dirigindo de noite, o clarão vira farol
 
   // ---- luneta: overlay + sensibilidade do mouse reduzida no zoom ----
   setOpacityOnce(ui.scope, scopedK.toFixed(2));
@@ -2650,7 +2655,8 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
 
   // ---- FOV: 75 base, 85 correndo, ADS por arma (55 / 62 / 26) ----
   // faca: botão direito é pose de guarda, sem zoom de arma de fogo
-  let fovTarget = state.driving ? 72 : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
+  // em VR o fov não chega aos olhos, e cada mudança dele refaz as cascatas de sombra
+  let fovTarget = state.driving ? (XR.presenting ? 72 : Car.visao()) : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
   const newFov = damp(fovCur, fovTarget, 11, dt);
   if (Math.abs(newFov - fovCur) > 0.001) {
     fovCur = newFov;
@@ -2739,9 +2745,11 @@ function updateAmmoHUD() {
    paraquedas/espectador do BR (`__BR_freeze`) e a cinemática da cidade. É
    lido pelo `shootUpdate` e pela retícula — retícula visível com o tiro
    travado é a tela mentindo (M6). No helicóptero PODE atirar (porta aberta);
-   dirigindo não — as mãos estão no volante. */
+   dirigindo não — as mãos estão no volante. DE HEADSET o piloto também não: a
+   arma, a mira e a munição ficam ocultas na cabine, e o gatilho gastava bala às
+   cegas. */
 function tiroBloqueado() {
-  return state.driving || state.paused || player.dead || !!window.__BR_freeze || state.cinematic;
+  return state.driving || (state.flying && XR.presenting) || state.paused || player.dead || !!window.__BR_freeze || state.cinematic;
 }
 function reloadBlocked() { // mesma condição do gate de tiro: morto/dirigindo/pausado/nave/cinemática
   return player.dead || state.driving || state.paused || window.__BR_freeze || state.cinematic
@@ -3076,6 +3084,15 @@ function fire(t) {
     const preso = tiroPreso(_rayOrig, _rayDir, _v3);
     if (preso) { _v3.copy(preso.boca); _rayDir.copy(preso.rumo); }
     else if (XR.presenting && !state.flying) puxarTiro(_v3, _rayDir, 0, 0);
+    else if (!state.flying) {
+      /* No monitor e no celular a boca fica 0,84 m à frente do olho e o corpo
+         para a 0,42 m da parede: encostado, o foguete nascia DENTRO do caminhão
+         (ou do outro lado da parede fina) e seguia. Ele nasce na boca, ou do
+         lado de cá do que estiver entre o olho e ela. */
+      const ate = _v1.copy(_v3).sub(_rayOrig).length();
+      const livre = bloqueioDoTiro(_rayOrig, _v1.divideScalar(ate || 1), ate);
+      if (livre < ate) _v3.copy(_rayOrig).addScaledVector(_v1, Math.max(0, livre - 0.06));
+    }
     _v1.copy(_rayOrig).addScaledVector(_rayDir, 120);
     // BR: até aqui a bazuca do outro jogador era INVISÍVEL E MUDA — o
     // lançamento não gerava evento nenhum (o shotHit só nasce no acerto).
@@ -3492,7 +3509,8 @@ function playerDamage(dmg, fromPos, cause) {
 
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
-const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset });
+const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
+  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });
 
 const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
@@ -3587,7 +3605,7 @@ function tryToggleCar() {
     state.driving = false;
     ui.speedo.style.display = 'none';
     ui.ammoWrap.style.display = '';
-    SFX.carDoor();
+    Car.desembarcar();
     soltarToqueDaTroca();
   } else {
     if (Heli.tryEnter()) return;
@@ -3613,8 +3631,7 @@ function tryToggleCar() {
       ui.speedo.style.display = 'block';
       ui.ammoWrap.style.display = 'none';
       mouse.shooting = false; mouse.aiming = false;
-      SFX.carDoor();
-      SFX.engineStart();
+      Car.embarcar();
       chaseCamPos.copy(camera.position); // a câmera parte de onde está (lerp suave)
       soltarToqueDaTroca(true);
     }
@@ -3674,6 +3691,7 @@ function carCameraUpdate(dt) {
     _lookM.lookAt(camera.position, chaseLook, _v3.set(0, 1, 0));
     _camQ.setFromRotationMatrix(_lookM);
     camera.quaternion.slerp(_camQ, driveBlend);
+    if (driveBlend > 0.5) { camera.position.x += _shakeX * 3; camera.position.y += _shakeY * 3; }   // batida e pouso
   }
 
   // enquanto dirige, o "player" acompanha o veículo (recentra a grama etc.)
@@ -4825,6 +4843,7 @@ function tick(forceDt) {
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
     Car.update(dt, menuT);
+    prepararVeiculos();
     Heli.update(dt, menuT);
     Animals.update(dt, menuT);
     FX.update(dt);
@@ -4875,6 +4894,9 @@ function tick(forceDt) {
   shootUpdate(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
+  if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
+  if (!(++quadrosDeJogo % 12)) prepararVeiculos();   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
+  VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (!window.__BR_active) Enemies.update(dt, t); // BR: sem inimigos comuns
