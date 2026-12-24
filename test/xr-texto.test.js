@@ -10,7 +10,8 @@ it('troca tecla por botão e tira a marcação', () => {
   for (const [de, para] of [
     ['🛸 NA NAVE — [ESPAÇO] pra pular · auto em 41s', 'NA NAVE — A pra pular · auto em 41s'],
     ['🪂 paraquedas aberto — WASD pra planar', 'paraquedas aberto — ANALÓGICO ESQ. pra planar'],
-    ['WASD voa · mouse mira · ESPAÇO/CTRL altura', 'ANALÓGICO ESQ.: voa · A: sobe · ANALÓGICO DIR. ↓: desce'],
+    ['WASD voa · mouse mira · ESPAÇO/CTRL altura', 'Esquerdo: voa · A: sobe · Direito ↓: desce · X: sai'],
+    ['ANALÓGICO ESQ.: voa · A: sobe · ANALÓGICO DIR. ↓: desce', 'Esquerdo: voa · A: sobe · Direito ↓: desce · X: sai'],
     ['clique na tela pra capturar o mouse', ''],
     ['Pointer lock indisponível — rodando sem travar o mouse', ''],
     ['+ carne (F para comer)', '+ carne'],

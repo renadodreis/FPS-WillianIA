@@ -8,7 +8,9 @@
    (js/xr/xrinput.js). Texto sem tecla passa intacto.
    ================================================================ */
 const TROCAS = [
-  [/WASD voa · mouse mira · ESPAÇO\/CTRL altura/g, 'ANALÓGICO ESQ.: voa · A: sobe · ANALÓGICO DIR. ↓: desce'],
+  // curta porque o aviso tem duas linhas, e diz como SAIR (js/heli.js manda uma das duas)
+  [/WASD voa · mouse mira · ESPAÇO\/CTRL altura|ANALÓGICO ESQ\.: voa · A: sobe · ANALÓGICO DIR\. ↓: desce/g,
+    'Esquerdo: voa · A: sobe · Direito ↓: desce · X: sai'],
   [/clique na tela pra capturar o mouse/gi, ''],
   [/pointer lock[^·]*/gi, ''],
   [/\[?ESPAÇO\]?/g, 'A'],
