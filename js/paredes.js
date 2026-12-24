@@ -673,7 +673,7 @@ export const NEXUS = Object.freeze({ W: 18, FH: 3.4, NF: 10 });
    pilastras, casa de máquinas, caixa d'água, ar-condicionado e antena no
    telhado, bancos, floreira, hidrante e lixeira da praça, postes, e
    pilares/batentes/verga/marquise/faixas da Torre Nexus eram SÓ desenho
-   (cityTrimMesh e cityProps em js/structures.js): a bala e a visada do bot
+   (cityTrimMesh em js/structures.js): a bala e a visada do bot
    atravessavam — o parapeito de todo telhado pisável não protegia ninguém,
    e o validador mediu bot vendo o jogador atrás de floreira e lixeira
    (laudo de 2224bf5, §2c). "Desenho sólido barra bala."
@@ -724,6 +724,34 @@ export function caixasDeBala(p) {
   return CILINDRO.map(([fx, fz]) => ({ x0: p.x - p.r * fx, x1: p.x + p.r * fx, y0, y1, z0: p.z - p.r * fz, z1: p.z + p.r * fz }));
 }
 
+/* a pedra que acompanha cada pele: pilastra, cornija, parapeito */
+const PEDRA = { concreto: [0xb0aba2, 0xa39e95, 0x8d8980], tijolo: [0xb9ab90, 0xc2b59b, 0x8d5445], reboco: [0xcfc6b2, 0xe0d8c6, 0xb3aa96], vidro: [0x59636d, 0x6d7780, 0x3f474f] };
+/* a FRENTE do térreo sem sala: pódio com a vitrine (ou a porta de enrolar)
+   pintada na telha, pilares de canto, testeira e toldo por cima. Tudo rente à
+   parede ou acima da cabeça: bala para, corpo não esbarra. */
+const BEIRA = 0.25;                          // o pódio passa isto da fachada
+function frenteDoTerreo(L, gy) {
+  const { lot, bx, bz, d, gfH } = L, { w, face, terreo, acento } = lot;
+  const fo = faceDaFachada(face, w, d), larg = fo.axis === 'x' ? w : d, out = [];
+  // u ao longo da fachada, `fora` a partir da face do pódio
+  const na = (comp, alt, prof, u, y, fora, cor) => {
+    const q = BEIRA + fora + prof / 2;
+    out.push(fo.axis === 'x' ? acab(comp, alt, prof, bx + u, gy + y, bz + fo.oz + fo.nz * q, cor) : acab(prof, alt, comp, bx + fo.ox + fo.nx * q, gy + y, bz + u, cor));
+  };
+  const podio = acab(w + 2 * BEIRA, gfH, d + 2 * BEIRA, bx, gy + gfH / 2, bz, 0xffffff);
+  out.push(Object.assign(podio, terreo === 'saguao' ? { pele: 'vidro' } : { pele: 'loja', frente: terreo === 'loja' ? face : null }));
+  for (const s of [-1, 1]) na(0.42, gfH - 0.14, 0.1, s * (larg / 2 + BEIRA - 0.21), (gfH - 0.14) / 2, 0, PEDRA[lot.pele][1]);
+  if (terreo === 'saguao') {
+    na(3.5, 2.6, 0.06, 0, 1.3, 0, 0x8a909a); na(2.8, 2.3, 0.05, 0, 1.15, 0.05, 0x14161a);
+    na(5.2, 0.2, 1.5, 0, 2.85, 0, acento);
+    return out;
+  }
+  na(larg - 0.5, 0.52, 0.14, 0, gfH - 0.42, 0, acento);
+  if (terreo === 'loja') for (const u of larg > 11 ? [-larg / 4 - 0.55, larg / 4 + 0.55] : [0])
+    for (let k = 0; k < 3; k++) na(larg > 11 ? larg / 2 - 1.7 : larg - 1, 0.1, 0.36, u, gfH - 0.74 - k * 0.09, k * 0.36, k === 1 ? 0xe6dfcf : acento);
+  return out;
+}
+
 export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
   const brand = sorteioDoDetalhe();
   const predios = lotes.map(L => {
@@ -732,35 +760,30 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
     // a tinta sorteia ANTES do telhado (a ordem de sempre do structures.js)
     const tinta = [brand(-0.02, 0.02), brand(0, 0.05), brand(-0.05, 0.12)];
     const pecas = [];
-    if (!oco) pecas.push(acab(w + 0.5, gfH, d + 0.5, bx, gy + gfH / 2, bz, arch === 'commerc' ? 0x2b2f36 : 0x4a4f58)); // térreo/pódio
-    pecas.push(acab(w + 0.7, 0.28, d + 0.7, bx, gy + gfH, bz, 0x6c727b));                                        // cornija do térreo
+    const [cPilastra, cCornija, cParapeito] = PEDRA[lot.pele];
+    if (!oco) pecas.push(...frenteDoTerreo(L, gy));
+    pecas.push(acab(w + 0.7, 0.28, d + 0.7, bx, gy + gfH, bz, cCornija));                                        // cornija do térreo
     const fo = faceDaFachada(face, w, d);
     const doorW = Math.min(2.8, w * 0.42), doorH = ACABAMENTO.PORTA_H;
     const fx = bx + fo.ox, fz = bz + fo.oz;
-    if (fo.axis === 'x') {
-      if (!oco) {
-        pecas.push(acab(doorW + 0.7, doorH + 0.4, 0.22, fx, gy + (doorH + 0.4) / 2, fz + fo.nz * 0.02, 0x8a909a)); // moldura
-        pecas.push(acab(doorW, doorH, 0.16, fx, gy + doorH / 2, fz + fo.nz * 0.1, 0x14161a));                     // vão recuado
-      }
-      if (arch === 'commerc' || arch === 'corner')
-        pecas.push(acab(doorW + 1.6, 0.16, 1.2, fx, gy + doorH + 0.35, fz + fo.nz * 0.55, 0x2c3038));            // marquise
-    } else {
-      if (!oco) {
-        pecas.push(acab(0.22, doorH + 0.4, doorW + 0.7, fx + fo.nx * 0.02, gy + (doorH + 0.4) / 2, fz, 0x8a909a));
-        pecas.push(acab(0.16, doorH, doorW, fx + fo.nx * 0.1, gy + doorH / 2, fz, 0x14161a));
-      }
-      if (arch === 'commerc' || arch === 'corner')
-        pecas.push(acab(1.2, 0.16, doorW + 1.6, fx + fo.nx * 0.55, gy + doorH + 0.35, fz, 0x2c3038));
+    // o térreo que se atravessa: a testeira da casa por cima de cada porta
+    if (oco) for (const f of [face, CityInterior.oppositeFace(face)]) {
+      const o = faceDaFachada(f, w, d);
+      pecas.push(o.axis === 'x' ? acab(w - 0.8, 0.6, 0.14, bx, gy + 3.75, bz + o.oz + o.nz * 0.07, lot.acento) : acab(0.14, 0.6, d - 0.8, bx + o.ox + o.nx * 0.07, gy + 3.75, bz, lot.acento));
     }
+    // marquise do térreo que se atravessa
+    if (oco && (arch === 'commerc' || arch === 'corner')) pecas.push(fo.axis === 'x'
+      ? acab(doorW + 1.6, 0.16, 1.2, fx, gy + doorH + 0.35, fz + fo.nz * 0.55, 0x2c3038)
+      : acab(1.2, 0.16, doorW + 1.6, fx + fo.nx * 0.55, gy + doorH + 0.35, fz, 0x2c3038));
     // pilastras de canto
     for (const sx of [-1, 1]) for (const sz of [-1, 1])
-      pecas.push(acab(0.5, h - gfH, 0.5, bx + sx * (w / 2 - 0.05), gy + gfH + (h - gfH) / 2, bz + sz * (d / 2 - 0.05), 0x565c66));
+      pecas.push(acab(0.5, h - gfH, 0.5, bx + sx * (w / 2 - 0.05), gy + gfH + (h - gfH) / 2, bz + sz * (d / 2 - 0.05), cPilastra));
     // parapeito: 4 murinhos na borda do telhado (o telhado segue pisável)
     const py = gy + h;
-    pecas.push(acab(w + 0.4, 0.7, 0.3, bx, py + 0.35, bz - d / 2, 0x3a3f48));
-    pecas.push(acab(w + 0.4, 0.7, 0.3, bx, py + 0.35, bz + d / 2, 0x3a3f48));
-    pecas.push(acab(0.3, 0.7, d + 0.4, bx - w / 2, py + 0.35, bz, 0x3a3f48));
-    pecas.push(acab(0.3, 0.7, d + 0.4, bx + w / 2, py + 0.35, bz, 0x3a3f48));
+    pecas.push(acab(w + 0.4, 0.7, 0.3, bx, py + 0.35, bz - d / 2, cParapeito));
+    pecas.push(acab(w + 0.4, 0.7, 0.3, bx, py + 0.35, bz + d / 2, cParapeito));
+    pecas.push(acab(0.3, 0.7, d + 0.4, bx - w / 2, py + 0.35, bz, cParapeito));
+    pecas.push(acab(0.3, 0.7, d + 0.4, bx + w / 2, py + 0.35, bz, cParapeito));
     // telhado: casa de máquinas, caixa d'água, ar-condicionado, antena
     // (argumentos na ordem de avaliação do structures.js: o sorteio é posicional)
     {

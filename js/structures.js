@@ -19,7 +19,8 @@ import * as CityInterior from './cityinterior.js';
 import * as Paredes from './paredes.js';
 import { pistaDoRelevo } from './estrada.js';
 import { pisoDaPonte, paradasDe, moveisDe } from './paradas.js';
-import { peleUrbana, telhaDeFachada, uvDeFachada } from './urbano.js';
+import { peleUrbana, mapaVazio, uvDeFachada, U_PISO } from './urbano.js';
+import { CFG } from './config.js';
 
 // Altura da porta de FACHADA (moldura/vão recuado/marquise, prédio maciço
 // sem interior) — decoração, sem relação com CityInterior.INT.DOOR_H (porta
@@ -254,15 +255,15 @@ function criarEstruturas(deps, noSeed) {
   // `emissiveIntensity` é o quanto as janelas acesas brilham (js/env.js).
   const cityGY = mundo.cidade.gy;
   const cityMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({
-    map: telhaDeFachada(THREE), emissive: 0xffffff, emissiveIntensity: 0.25,
+    map: mapaVazio(THREE), emissive: 0xffffff, emissiveIntensity: 0.25,
     roughness: 0.75, metalness: 0.1, vertexColors: true })), { gy: cityGY, fachada: true });   // metal ≤ 0,1: caminho fosco (js/luzpontual.js)
   const cityGeos = [];
   const cityTrimGeos = [];        // detalhes urbanos vertex-color (some no evento)
   const cityInteriorGeos = [];    // INTERIOR da Torre Nexus (lajes/escada/corrimãos/pilares):
   const cityInteriorLampGeos = []; // luminárias emissivas do interior (mesh própria)
+  const LUZ_FRIA = 0xcfe9ff, LUZ_DO_POSTE = 0xb89c63;   // a do poste brilha menos que a de sala
   const cityInteriorSignGeos = []; // numeração dos andares (atlas em CanvasTexture)
   let cityInteriorSignTex;         // textura-atlas dos números (setada na geração da torre)
-  const cityProps = new THREE.Group(); cityProps.name = 'cityProps';
   // o detalhe arquitetônico (e o sorteio dele, de semente constante) é DADO
   // em js/paredes.js (acabamentoDaCidade): o que se desenha é o que segura bala
   const _white = new THREE.Color(1, 1, 1);
@@ -272,11 +273,11 @@ function criarEstruturas(deps, noSeed) {
      inteiro a cada consulta (jogador + todo bicho, por frame), então as
      ~44 paredes internas não podem virar 44 lajes pisáveis — ainda mais
      porque o topo delas fica DENTRO do bloco maciço de cima. */
-  function cityBox(b, tint, roof = true, ox = b.x, oz = b.z) {
+  function cityBox(b, tint, roof = true, ox = b.x, oz = b.z, pele = 'vidro', frente = null) {
     const { w, h, d, x, y, z } = b;
     const g = new THREE.BoxGeometry(w, h, d);
     g.translate(x, y, z);
-    uvDeFachada(g, ox, oz, cityGY);
+    uvDeFachada(g, ox, oz, cityGY, pele, frente);
     paintGeometry(g, tint || _white); // tint por prédio (vertexColors * map)
     cityGeos.push(g);
     // telhado pisável: pousar de paraquedas/pular em prédio da cidade funciona
@@ -296,6 +297,7 @@ function criarEstruturas(deps, noSeed) {
   function interiorLamp(w, d, x, y, z) { // mesh emissiva própria (luz de teto/placa)
     const g = new THREE.BoxGeometry(w, 0.1, d);
     g.translate(x, y, z);
+    paintGeometry(g, _sc.setHex(LUZ_FRIA));
     cityInteriorLampGeos.push(g);
   }
   // trim urbano vertex-color: some no evento (vai pro cityTrimMesh). Só
@@ -351,7 +353,7 @@ function criarEstruturas(deps, noSeed) {
       cityTrimGeos.push(pg);
     }
     for (const r of CityLayout.ROADS) {
-      paveRect(r.x0 - SW, r.x1 + SW, r.z0 - SW, r.z1 + SW, 0.05, 0x75736d); // calçada
+      paveRect(r.x0 - SW, r.x1 + SW, r.z0 - SW, r.z1 + SW, -0.14, 0x75736d, 0.5); // calçada (a saia desce até o chão)
       paveRect(r.x0, r.x1, r.z0, r.z1, 0.08, 0x2c2c2d);                     // asfalto
       // meio-fio (lip decorativo baixo nas bordas longas; sem física)
       if (r.x1 - r.x0 > r.z1 - r.z0) {
@@ -361,6 +363,23 @@ function criarEstruturas(deps, noSeed) {
         paveRect(r.x0 - 0.22, r.x0, r.z0 - SW, r.z1 + SW, 0.15, 0x63625e, 0.18);
         paveRect(r.x1, r.x1 + 0.22, r.z0 - SW, r.z1 + SW, 0.15, 0x63625e, 0.18);
       }
+    }
+    /* a QUADRA: da calçada à parede. Segue os triângulos do relevo, 4 cm acima,
+       que é onde o pé pisa (js/citylayout.js: ladrilhosDaQuadra) */
+    {
+      const P = [], N = [], I = [];
+      for (const poli of CityLayout.ladrilhosDaQuadra(CFG.WORLD_SIZE / CFG.TERRAIN_SEGS)) {
+        const b = P.length / 3;
+        for (const [x, z] of poli) { P.push(cx + x, heightAt(cx + x, cz + z) + 0.04, cz + z); N.push(0, 1, 0); }
+        for (let k = 2; k < poli.length; k++) I.push(b, b + k - 1, b + k);
+      }
+      const g = new THREE.BufferGeometry(), n = P.length / 3;
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(2 * n).fill(U_PISO), 2));
+      g.setIndex(I);
+      paintGeometry(g, _sc.setHex(0x6b675f));
+      cityTrimGeos.push(g);
     }
     const av = CityLayout.ROADS[0], cr = CityLayout.ROADS[1];
     const avz = (av.z0 + av.z1) / 2, crx = (cr.x0 + cr.x1) / 2;
@@ -382,7 +401,7 @@ function criarEstruturas(deps, noSeed) {
        luzes vão pro cityInteriorMesh, que some junto no evento de destruição. */
     function hollowGroundFloor(L, tint) {
       const { bx, bz } = L, { plan, paredes, cobertura } = L.interior;
-      for (const s of paredes) cityBox(s, tint, false, bx, bz);
+      for (const s of paredes) cityBox(s, tint, false, bx, bz, 'liso');
       // SEM laje de piso: o cityInteriorMesh tem auto-iluminação forte
       // (emissive 0x3b4552 @1.5 — é o que impede a Torre Nexus de ficar
       // preta à noite), e uma laje grande dentro dele virava um espelho
@@ -414,17 +433,20 @@ function criarEstruturas(deps, noSeed) {
 
     function building(L, i) {
       const { lot, oco } = L;
-      const { arch } = lot, pr = Acab.predios[i];
-      const hue = arch === 'resid' ? 0.07 : arch === 'commerc' ? 0.55 : 0.6;
-      const tint = new THREE.Color().setHSL(hue + pr.tinta[0], 0.06 + pr.tinta[1], 0.6 + pr.tinta[2]);
+      const pr = Acab.predios[i];
+      // o tom do prédio é dele (js/citylayout.js); o sorteio só o envelhece
+      const tint = new THREE.Color().setHex(lot.cor).multiplyScalar(0.9 + pr.tinta[2]);
       // o térreo OCO é sala e precisa de pé-direito de sala (ver cityinterior.js):
       // sem isso a cabeça de quem pula entra no bloco maciço e collide() cospe
       // o jogador pela fachada. O telhado NÃO se move (segue em gy + h).
       // `L.volume` já é o bloco maciço certo: no oco começa ACIMA do térreo.
-      cityBox(L.volume, tint);                          // volume principal (fachada + telhado)
-      if (oco) hollowGroundFloor(L, tint);
+      cityBox(L.volume, tint, true, L.bx, L.bz, lot.pele);                          // volume principal (fachada + telhado)
+      if (oco) hollowGroundFloor(L, null);
       // pódio, cornija, porta, pilastras, parapeito e telhado: js/paredes.js
-      pr.pecas.forEach(desenhar);
+      for (const p of pr.pecas) {
+        if (p.pele) cityBox(p, _sc.setHex(p.cor), false, L.bx, L.bz, p.pele, p.frente);
+        else desenhar(p);
+      }
     }
     mundo.cidade.lotes.forEach(building);
 
@@ -437,20 +459,18 @@ function criarEstruturas(deps, noSeed) {
     /* ---------- PROPS urbanos (postes instanciados + mobiliário) ---------- */
     const lampPos = Acab.postes;   // js/paredes.js (e as caixas de bala deles)
     const NL = lampPos.length;
-    const poles = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1, 0.13, 4.2, 6),
-      csmMat(new THREE.MeshStandardMaterial({ color: 0x3a3e44, roughness: 0.7, metalness: 0.5 })), NL);
-    const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.22, 0.9),
-      new THREE.MeshStandardMaterial({ color: 0x2a2d33, emissive: 0xffd98a, emissiveIntensity: 1.0, roughness: 0.5 }), NL);
-    const _o = new THREE.Object3D();
+    // haste no acabamento e lâmpada na malha das luminárias: dois comandos a menos por olho
     for (let i = 0; i < NL; i++) {
       const L = lampPos[i], wx = cx + L.x, wz = cz + L.z;
-      _o.position.set(wx, gy + 2.1, wz); _o.rotation.set(0, 0, 0); _o.scale.set(1, 1, 1); _o.updateMatrix();
-      poles.setMatrixAt(i, _o.matrix);
-      _o.position.set(wx + L.hx, gy + 4.15, wz + L.hz); _o.updateMatrix();
-      heads.setMatrixAt(i, _o.matrix);
+      const haste = new THREE.CylinderGeometry(0.1, 0.13, 4.2, 6);
+      haste.translate(wx, gy + 2.1, wz);
+      paintGeometry(haste, _sc.setHex(0x3a3e44));
+      cityTrimGeos.push(haste);
+      const lampada = new THREE.BoxGeometry(0.5, 0.22, 0.9);
+      lampada.translate(wx + L.hx, gy + 4.15, wz + L.hz);
+      paintGeometry(lampada, _sc.setHex(LUZ_DO_POSTE));
+      cityInteriorLampGeos.push(lampada);
     }
-    poles.castShadow = heads.castShadow = false;
-    cityProps.add(poles, heads);
     // mobiliário da praça (trim: some no evento junto com os prédios)
     Acab.praca.forEach(desenhar);   // bancos, floreira, hidrante, lixeira
 
@@ -480,6 +500,7 @@ function criarEstruturas(deps, noSeed) {
     };
     const iLamp = (w, d, x, y, z) => { // luminária emissiva (mesh separada)
       const g = new THREE.BoxGeometry(w, 0.1, d); g.translate(cx + x, y, cz + z);
+      paintGeometry(g, _sc.setHex(LUZ_FRIA));
       cityInteriorLampGeos.push(g);
     };
     // laje/patamar: desenho + plataforma pisável (a parede noCollide já está em walls)
@@ -659,7 +680,6 @@ function criarEstruturas(deps, noSeed) {
   cityTrimMesh.name = 'cityTrimMesh'; // QA: pavimento e detalhe urbano
   cityTrimMesh.castShadow = cityTrimMesh.receiveShadow = true;
   scene.add(cityTrimMesh);
-  scene.add(cityProps);
   // INTERIOR intacto da Torre Nexus (lajes, degraus, patamares, corrimãos, pilares,
   // painéis, heliponto): meshes próprias pra sumir junto no evento de destruição
   // (antes o visual ia pro `mesh` global e ficava FLUTUANDO após city.destroy()).
@@ -671,14 +691,14 @@ function criarEstruturas(deps, noSeed) {
   cityInteriorMesh.name = 'cityInteriorMesh';
   cityInteriorMesh.castShadow = cityInteriorMesh.receiveShadow = true;
   const cityInteriorLampMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityInteriorLampGeos),
-    new THREE.MeshStandardMaterial({ color: 0x0e1218, emissive: 0xcfe9ff, emissiveIntensity: 2.4, roughness: 0.5 }));
+    new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 2.4, 2.4) }));   // só luz: não paga iluminação
   cityInteriorLampMesh.name = 'cityInteriorLampMesh';
   const cityInteriorSignMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityInteriorSignGeos),
     new THREE.MeshBasicMaterial({ map: cityInteriorSignTex, transparent: false }));
   cityInteriorSignMesh.name = 'cityInteriorSignMesh';
   scene.add(cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh);
   // visuais urbanos escondidos/mostrados atomicamente no evento
-  const cityVisual = [cityMesh, cityTrimMesh, cityProps,
+  const cityVisual = [cityMesh, cityTrimMesh,
     cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh];
 
   /* ---- caixas empacotadas: MESMA ordem, MESMOS números ----
