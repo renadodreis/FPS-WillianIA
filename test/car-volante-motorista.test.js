@@ -80,9 +80,15 @@ it('o corpo: punho chega na mão em toda volta, a mão anda COM o aro, e o pé f
         assert.ok(Math.abs(Math.hypot(l.x, l.y) - r) < 1e-3 && Math.abs(l.z) < 1e-3, `${nome}: mão fora do aro`);
         assert.ok(L.cotovelo > 35 && L.cotovelo < 172, `${nome} giro ${giro}: cotovelo a ${L.cotovelo.toFixed(0)}°`);
       }
-      const d = c.lados[1].ang;
-      if (antes !== null && giro <= 1.4 && giro > -1.8) assert.ok(d > antes, 'a mão direita não acompanhou o aro');
-      antes = d;
+      // quem desce acompanha até o fim; quem sobe acompanha e para antes do alto do aro,
+      // onde tapava o velocímetro (test/car-vista-painel)
+      const [e, d] = c.lados.map(L => L.ang);
+      if (antes) {
+        if (giro > -1) assert.ok(e > antes[0], 'a mão esquerda não acompanhou o aro');
+        if (giro < 1) assert.ok(d > antes[1], 'a mão direita não acompanhou o aro');
+      }
+      assert.ok(d < 0.9 && e > Math.PI - 0.9, `${nome} giro ${giro}: mão no alto do volante, na frente do visor`);
+      antes = [e, d];
     }
     const c = M.de(v), z0 = c.pe.position.z;
     for (let i = 0; i < 60; i++) M.pousar(v, { no: aro, r }, { freio: 1 });
