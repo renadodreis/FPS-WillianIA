@@ -185,7 +185,8 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
   });
 
   /* aqui se prova a fiação: `emulatedPosition` sai do XRFrame da sessão. O emulador diz
-     sempre `true`, e por isso o caso primeiro lhe faz dizer que vê as mãos */
+     sempre `true`: o caso lhe faz dizer que vê as mãos, e deixa assim, porque aparelho que
+     já viu e passa a adivinhar é o próprio defeito, e valeria nos casos seguintes */
   it('o aparelho perde a mão de vista e adivinha 6 cm errado: o cano não vai junto', async () => {
     const r = await h.play(async () => {
       const V = window.__V, G = window.__game, T = window.__MP.THREE, out = {};
@@ -202,7 +203,6 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
         adivinha = false; V.grip(0); await V.quadros(3);
         out[cego ? 'cego' : 'vendo'] = { pior: +pior.toFixed(2), duas };
       }
-      P.getPose = pega;
       return out;
     });
     console.log('      ' + JSON.stringify(r));
