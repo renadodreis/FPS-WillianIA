@@ -45,7 +45,7 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
       const s = window.__MP.socket;
       window.__envios = [];
       const orig = s.emit.bind(s);
-      s.emit = (ev, ...a) => { if (/^(vehicle|shotHit|explosionHit)/.test(ev)) window.__envios.push({ ev, d: a[0] }); return orig(ev, ...a); };
+      s.emit = (ev, ...a) => { if (/^(vehicle|shotHit|explosionHit)/.test(ev)) window.__envios.push({ ev, d: a[0] }); return ev === 'vehicleBlast' && window.__segura ? s : orig(ev, ...a); };
     });
   });
   after(async () => { if (host) host.close(); if (h) await h.close(); });
@@ -236,6 +236,35 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
     const livre = await disparar(1, 5, c.host);
     await h.play(id => { window.__game.Veiculos.porId(id).inteiro = true; }, c.id);
     assert.ok(livre.some(e => e.ev === 'shotHit' && e.d.targetId === hostId), `controle: sem o caminhão a escopeta não acertou o host (${JSON.stringify(livre.map(e => e.ev))})`);
+  });
+
+  it('ENCOSTADO no caminhão, o foguete não nasce dentro dele nem fere quem está atrás', async t => {
+    const c = await cenaDoCaminhao();
+    /* pela PONTA: o corpo é barrado por um círculo em volta do caminhão, que na
+       lateral para o jogador a mais de 1 m da lataria e na ponta a 0,2 m */
+    const p = await h.play(cc => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, v = G.Veiculos.porId(cc.id), g = v.grupo, cx = G.Veiculos.TIPOS.caminhao.caixas[0];
+      const M = new T.Matrix4().compose(g.position, g.quaternion, g.scale), inv = M.clone().invert();
+      window.__dentro = q => { const l = new T.Vector3(...q).applyMatrix4(inv); return [0, 1, 2].every(k => l.getComponent(k) > cx.min[k] && l.getComponent(k) < cx.max[k]); };
+      const r = Math.max(v.ref.cfg.half[0], v.ref.cfg.half[2]) * 0.9 + MP.player.radius + 0.02;
+      const mundo = x => new T.Vector3(x, 0.5, 0).applyMatrix4(M).toArray();
+      const pe = mundo(r), alvo = mundo(-4.3);
+      return { pe, alvo: [alvo[0], MP.groundAt(alvo[0], alvo[2], 999), alvo[2]] };
+    }, c);
+    await paginaEm(p.pe[0], p.pe[2]);
+    await hostEm(p.alvo);
+    // o caminhão não perde vida aqui (os casos seguintes precisam dele inteiro)
+    await h.play(() => { window.__segura = true; const P = window.__MP.player; P.health = 100; P.invulnUntil = 1e12; });
+    const envios = await disparar(3, 60, p.alvo);
+    const r = await h.play(() => {
+      window.__segura = false; window.__MP.player.invulnUntil = 0;
+      const G = window.__game; return { boca: window.__dentro(G.canoPosDoTiro()), nasce: window.__dentro(G.origemDoTiro()) };
+    });
+    t.diagnostic(`boca desenhada dentro do caminhão: ${r.boca} · foguete nasceu dentro: ${r.nasce} · ${JSON.stringify(envios.map(e => e.ev))}`);
+    assert.ok(r.boca, 'cenário inválido: a boca não entrou na lataria, o caso não mediu nada');
+    assert.equal(r.nasce, false, 'o foguete nasceu dentro do caminhão');
+    assert.deepEqual(envios.filter(e => e.ev === 'explosionHit'), [], 'o foguete feriu quem estava atrás do caminhão');
+    assert.ok(envios.some(e => e.ev === 'vehicleBlast' && e.d.v === c.id), 'o foguete não estourou no caminhão');
   });
 
   it('a vítima recusa tiro e estilhaço com veículo inteiro no caminho', async () => {
