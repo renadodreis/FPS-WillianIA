@@ -105,6 +105,30 @@ function dobrar(M1, M2, A, T, l1, l2, polo, frente) {
 }
 const _T2 = new THREE.Vector3();
 
+const moldes = {}, _bolas = [], _saida = [];
+/* pontos da superfície, por osso e peça de vestir, no referencial do osso
+   -> [osso, x, y, z, r, classe]. Uma vez por espécie, na carga (game.js) */
+function moldar(especie, g, repartir) {
+  const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
+  for (let t = 0; t < ix.length; t += 3) {
+    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 64 + cl;
+    if ((cl & CLASSE.FOGO) || (o === O.arma && (especie === 'esqueleto' || especie === 'zumbi'))) continue;
+    let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
+    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+    const lado = Math.max(Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1], P[c + 2] - P[b + 2]), Math.hypot(P[a] - P[c], P[a + 1] - P[c + 1], P[a + 2] - P[c + 2]));
+    const n = Math.min(12, Math.max(1, Math.ceil(lado / L)));
+    for (let i = 0; i <= n; i++) for (let k = 0; i + k <= n; k++) {
+      const u = i / n, v = k / n, w = 1 - u - v, x = P[a] * u + P[b] * v + P[c] * w, y = P[a + 1] * u + P[b + 1] * v + P[c + 1] * w, z = P[a + 2] * u + P[b + 2] * v + P[c + 2] * w;
+      const casa = (q(x) * 512 + q(y)) * 512 + q(z);        // um ponto por cubo de 2 cm: o resto é repetido
+      if (!G.visto.has(casa)) { G.visto.add(casa); G.pts.push([x, y, z]); }
+    }
+  }
+  const out = [];
+  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 6, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 63); }
+  return out;
+}
+const GRAO_M = 0.2;
+
 /* ================= O INDIVÍDUO ================= */
 function criarIndividuo(especie, group, semente) {
   const md = MEDIDAS[especie];
@@ -168,6 +192,24 @@ function criarIndividuo(especie, group, semente) {
         q.c.set(p.x + x * C + z * S, p.y + y * k, p.z - x * S + z * C); q.r = a.r * k;
       }
       return this.acerto;
+    },
+    /* AS MIÚDAS: a superfície desenhada repartida em bolas (js/corpo.js, que as pede
+       só quando a reta do tiro passa rente ao bicho). O fuzil do soldado
+       e o canhão do robô contam, como contavam; a espada do esqueleto não. O vetor é reaproveitado. */
+    miudas(repartir) {
+      const lote = moldes[especie] || (moldes[especie] = moldar(especie, this.geometria, repartir));
+      this.esferas();                                // garante a pose de agora
+      const g = this.group, k = g.scale.y, S = Math.sin(g.rotation.y) * k, C = Math.cos(g.rotation.y) * k, p = g.position;
+      let n = 0;
+      for (const [o, a, b, c, r, cl] of lote) {
+        if (cl && !(cl & this.classe)) continue;
+        const e = this.ossos[o].elements, q = _bolas[n] || (_bolas[n] = { c: new THREE.Vector3(), r: 0, part: '' });
+        const x = e[0] * a + e[4] * b + e[8] * c + e[12], y = e[1] * a + e[5] * b + e[9] * c + e[13], z = e[2] * a + e[6] * b + e[10] * c + e[14];
+        q.c.set(p.x + x * C + z * S, p.y + y * k, p.z - x * S + z * C); q.r = r * k; q.part = o === O.cabeca ? 'head' : 'body';
+        _saida[n++] = q;
+      }
+      _saida.length = n;
+      return _saida;
     },
     get caido() { return this.morte >= 0; },
   };
@@ -384,7 +426,7 @@ function criar(scene, csmMat) {
     function corpo(especie, group, { classe = 0, tinta = 0xffffff, chao = null, fica = false } = {}) {
       return noSeed(() => {
         const E = abrir(especie), c = criarIndividuo(especie, group, ++n);
-        c.classe = classe; c.tinta.setHex(tinta); c.chao = chao; c.fica = fica;
+        c.geometria = E.malha.geometry; c.classe = classe; c.tinta.setHex(tinta); c.chao = chao; c.fica = fica;
         E.lista.push(c); crescer(E);
         return c;
       });

@@ -18,6 +18,7 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { bootEmVR } = require('./helpers/iwer');
 const { instalarMaos } = require('./helpers/maosxr');
+const { instalarCorpo } = require('./helpers/corpo-pagina');
 
 /* roda DENTRO da página */
 function instalarAlvos() {
@@ -67,13 +68,7 @@ function instalarAlvos() {
   const desenha = MP.renderer.render; MP.renderer.render = function (...a) { D.poe(); return desenha.apply(this, a); };
   const raio = new T.Raycaster();
   D.noDesenho = (o, d) => {
-    const ms = [];
-    D.a.group.traverse(m => {
-      for (let q = m; q; q = q.parent) if (!q.visible) return;
-      if (!m.isMesh || m.material.transparent) return;
-      if (m.isSkinnedMesh) { m.skeleton.update(); m.boundingBox = m.boundingSphere = null; m.computeBoundingSphere(); }
-      ms.push(m);
-    });
+    const ms = window.__malhasDoCorpo(D.a);
     raio.set(o, d); raio.near = 0; raio.far = 200;
     return raio.intersectObjects(ms, false).length > 0;
   };
@@ -132,6 +127,7 @@ if (require.main === module || process.env.NODE_TEST_CONTEXT) describe('em VR, m
     h = await bootEmVR(bootGame, { port: 28423, online: false });
     await h.play(instalarMaos);
     await new Promise(r => setTimeout(r, 4000));      // os modelos dos bichos chegam
+    await h.play(instalarCorpo);
     await h.play(instalarAlvos);
   });
   after(async () => { if (h) await h.close(); });
@@ -151,6 +147,7 @@ if (require.main === module || process.env.NODE_TEST_CONTEXT) describe('em VR, m
       console.log(`      ${ac}/${r.length} acertos · ${pas} passaram pelo desenho · ${orfaos} passaram e NÃO contaram · mira a ${erro.toFixed(2)}° do peito`);
       assert.ok(erro > 0.02, 'a mão não tremeu: o caso não exercita o defeito');
       assert.ok(ac / r.length >= min, `${ac} de ${r.length} tiros acertaram`);
+      assert.ok(pas >= n * 0.5, `só ${pas} balas passaram pelo corpo desenhado: a âncora não está medindo`);
       assert.ok(orfaos <= Math.ceil(r.length * 0.1), `${orfaos} balas atravessaram o corpo desenhado sem contar`);
     });
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));

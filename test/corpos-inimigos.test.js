@@ -63,6 +63,23 @@ describe('Corpo dos inimigos', () => {
     assert.equal(c.esferas()[0].part, 'head');
   });
 
+  /* O que o tiro consulta quando passa rente (js/corpo.js): as de cima mais as
+     miúdas. Sem elas, 8 a 16 % do corpo que se vê deixava a bala passar. */
+  for (const esp of ['soldado', 'esqueleto', 'zumbi', 'robo']) it(`${esp}: o tiro que passa pelo desenho acerta`, async () => {
+    const { criarCorpo } = await import('../js/corpo.js'), Corpo = criarCorpo(P.THREE);
+    const c = P.por(esp, { escala: ESPECIES[esp], classe: P.CLASSE.SOLDADO }), alvo = { corpo: c, group: c.group, hitSpheres: () => c.esferas() };
+    let pior = 0, sobra = 0;
+    for (const mira of [0, 1]) {
+      c.pose.mira = mira; andar(c, 0, mira ? 0 : VEL[esp][0], 100);
+      const esf = Corpo.esferas(alvo).map(e => ({ c: e.c.clone(), r: e.r, part: e.part }));
+      assert.ok(esf.some(e => e.part === 'head') && esf.length > 60);
+      const { tri } = P.desenho(c, esp === 'soldado' || esp === 'robo' ? {} : { ossos: o => o !== 13 });
+      for (let a = 0; a < 8; a++) { const f = folga(tri, esf, a * Math.PI / 4); pior = Math.max(pior, f.fura); sobra = Math.max(sobra, f.sobra); }
+    }
+    assert.ok(pior < 0.03, `${(pior * 100).toFixed(1)} % do desenho não acerta`);
+    assert.ok(sobra <= 0.16, `acerta ${(sobra * 100).toFixed(0)} cm fora do desenho`);
+  });
+
   it('quatro silhuetas que se distinguem de longe', () => {
     const S = Object.fromEntries(Object.entries(ESPECIES).map(([e, escala]) => { const c = P.por(e, { escala, classe: P.CLASSE.SOLDADO }); c.quadro(1 / 60); return [e, silhueta(P.desenho(c).tri, 0.4, 0.04)]; }));
     const nomes = Object.keys(S);

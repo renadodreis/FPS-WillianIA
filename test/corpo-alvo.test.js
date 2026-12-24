@@ -21,18 +21,21 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
+const { instalarCorpo } = require('./helpers/corpo-pagina');
 
 describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, r;
   before(async () => {
     h = await bootGame({ port: 28422, online: false, autoStart: true });
     await new Promise(k => setTimeout(k, 4000));
+    await h.play(instalarCorpo);
     r = await h.play(() => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, out = {};
       MP.player.invulnUntil = 1e12;
       const E = G.Enemies.list, alvos = {
         esqueleto: G.Skeletons.list[0], zumbi: G.Night.list.find(c => !c.ghost),
         soldado: E.find(e => e.plan && e.plan.army) || E.find(e => !e.heavy), robo: E.find(e => !e.suit && !e.heavy), brutamontes: E.find(e => e.heavy),
+        executivo: E.find(e => e.suit),
       };
       for (const b of G.Bosses) alvos[b.name] = b;
       const ray = new T.Raycaster(), chefe = a => G.Bosses.includes(a);
@@ -41,19 +44,13 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
         const g = a.group; a.alive = true; g.visible = true;
         if (!chefe(a)) g.position.set(30, G.groundAt(30, 30, 999), 30);
         g.updateMatrixWorld(true);
-        const ms = [];
-        g.traverse(o => {
+        const ms = a.corpo ? window.__malhasDoCorpo(a) : [];
+        if (!a.corpo) g.traverse(o => {
           let v = true; for (let q = o; q; q = q.parent) if (!q.visible) v = false;
           if (v && o.isMesh && !o.material.transparent) ms.push(o);
           if (v && o.isSkinnedMesh) { o.skeleton.update(); o.boundingBox = null; o.boundingSphere = null; o.computeBoundingSphere(); }
         });
-        // o osso dono do triângulo é a mão da arma do esqueleto?
-        const daEspada = i => {
-          const m = i.object, w = m.geometry.attributes.skinWeight, q = m.geometry.attributes.skinIndex;
-          if (nome !== 'esqueleto' || !m.isSkinnedMesh) return false;
-          let k = 0; for (let j = 1; j < 4; j++) if (w.getComponent(i.face.a, j) > w.getComponent(i.face.a, k)) k = j;
-          return /^Hand\.?R/i.test(m.skeleton.bones[q.getComponent(i.face.a, k)].name);
-        };
+        const daEspada = i => !!i.object.userData.espada;      // a mão da arma do esqueleto
         const passo = chefe(a) ? 0.14 : 0.06, H = chefe(a) ? 7 : 2.7, W = chefe(a) ? 3 : 1.2, res = {};
         for (const [lado, ang] of [['frente', 0], ['lado', Math.PI / 2]]) {
           const yaw = (a.yaw || g.rotation.y) + ang, d = new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), u = new T.Vector3(d.z, 0, -d.x);
@@ -86,7 +83,7 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
       if (m.ar - m.arVelho > 0.22) ruins.push(`${nome}/${lado}: +${p(m.ar - m.arVelho)} de tiros no ar viraram acerto (máximo +22 %)`);
     }
     assert.ok(r.esqueleto.lado.espada > 0, 'a cimitarra não foi achada: o osso da mão mudou de nome?');
-    assert.ok(r.esqueleto && r.zumbi && (r.soldado || r.robo), 'faltou bicho para medir: ' + Object.keys(r));
+    assert.ok(r.esqueleto && r.zumbi && r.executivo && r.brutamontes && (r.soldado || r.robo), 'faltou bicho para medir: ' + Object.keys(r));
     assert.deepEqual(ruins, []);
   });
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
