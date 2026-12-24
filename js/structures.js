@@ -258,6 +258,7 @@ function criarEstruturas(deps, noSeed) {
     map: mapaVazio(THREE), emissive: 0xffffff, emissiveIntensity: 0.25,
     roughness: 0.75, metalness: 0.1, vertexColors: true })), { gy: cityGY, fachada: true });   // metal ≤ 0,1: caminho fosco (js/luzpontual.js)
   const cityGeos = [];
+  let pecasDeChao;
   const cityTrimGeos = [];        // detalhes urbanos vertex-color (some no evento)
   const cityInteriorGeos = [];    // INTERIOR da Torre Nexus (lajes/escada/corrimãos/pilares):
   const cityInteriorLampGeos = []; // luminárias emissivas do interior (mesh própria)
@@ -388,6 +389,7 @@ function criarEstruturas(deps, noSeed) {
     // faixas de pedestres junto do cruzamento
     for (let i = 0; i < 5; i++) { const x = cr.x0 - 5 + i; paveRect(x, x + 0.55, av.z0 + 0.4, av.z1 - 0.4, 0.1, 0xdfe3e8); }
     for (let i = 0; i < 5; i++) { const z = av.z0 - 5 + i; paveRect(cr.x0 + 0.4, cr.x1 - 0.4, z, z + 0.55, 0.1, 0xdfe3e8); }
+    pecasDeChao = cityTrimGeos.length;
 
     /* ---------- PRÉDIOS: arquétipos com térreo, entrada, cobertura ---------- */
     const Acab = mundo.cidade.acabamento;
@@ -676,7 +678,10 @@ function criarEstruturas(deps, noSeed) {
   // trim urbano (térreos, entradas, parapeitos, coberturas, mobiliário): mesh
   // vertex-color própria pra sumir junto no evento de destruição.
   const cityTrimMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 })), { gy: cityGY });
-  const cityTrimMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityTrimGeos), cityTrimMat);
+  /* o chão vai para o FIM da malha, faixa antes de asfalto antes de calçada: no
+     começo, o Quest sombreava as três camadas debaixo do prédio que as cobre */
+  const chao = cityTrimGeos.splice(0, pecasDeChao).reverse();
+  const cityTrimMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries([...cityTrimGeos, ...chao]), cityTrimMat);
   cityTrimMesh.name = 'cityTrimMesh'; // QA: pavimento e detalhe urbano
   cityTrimMesh.castShadow = cityTrimMesh.receiveShadow = true;
   scene.add(cityTrimMesh);
