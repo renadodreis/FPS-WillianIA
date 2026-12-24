@@ -593,7 +593,9 @@
           MP.FX.spawnTracer(b.vis, _bv, col);   // DESENHO: parte da boca no 1º passo
           // parou numa lataria: o veículo leva o dano (o servidor desconta)
           const vh = VEI.raio(b.p, _bp, blockD + 1e-3, b.ignorar);
-          if (vh && vh.t <= blockD + 1e-6) VEI.acertarBala(vh.alvo, b.dmg, b.weapon, _bv);
+          const lataria = vh && vh.t <= blockD + 1e-6;
+          MP.somImpacto(_bv, lataria);
+          if (lataria) VEI.acertarBala(vh.alvo, b.dmg, b.weapon, _bv);
           else MP.FX.burst(_bv, _bp.clone().negate(), 'dirt');
           window.__BR_shotMiss(b.from, _bv, b.weapon);
           bullets.splice(i, 1);
@@ -1843,7 +1845,10 @@
         if (len > 1e-4) {
           _bp.multiplyScalar(1 / len);
           const blockD = MP.rayBlockedAt(from, _bp, len);
-          if (blockD < len) to.copy(from).addScaledVector(_bp, blockD);
+          if (blockD < len) {
+            to.copy(from).addScaledVector(_bp, blockD);
+            if (rp.heldWeapon !== 'BAZUCA') MP.somImpacto(to);
+          }
         }
         // ATÉ AQUI TIRO DE OUTRO JOGADOR ERA MUDO: agora sai do cano dele,
         // com distância e oclusão — é assim que se lê um tiroteio.
@@ -1855,6 +1860,7 @@
           scheduleRemoteBlast(from, to);
         } else {
           MP.FX.spawnTracer(from, to, 0xffe9a8);
+          if (rp.heldWeapon !== 'PLASMA') MP.SFX.passagem(from, to);
           if (rp.heldWeapon === 'PLASMA') MP.SFX.laser(from);
           else MP.SFX.shot(REMOTE_SHOT[rp.heldWeapon] || 'rifle', from);
         }

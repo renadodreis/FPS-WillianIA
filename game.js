@@ -2915,6 +2915,20 @@ function updateReload(t) {
   }
 }
 
+// Reaproveita o ponto que já bloqueou a bala, sem lançar outro raio.
+function somImpacto(pos, lataria = false) {
+  if (pos.distanceToSquared(olhoMundo.position) > 45 * 45) return;
+  if (lataria) return SFX.impacto(pos, 'metal');
+  const { x, y, z } = pos;
+  for (const o of obstaclesNear(x, z)) {
+    if (o.y1 === undefined || o.bala === false || y < o.y0 - 0.01 || y > o.y1 + 0.01) continue;
+    if ((x - o.x) ** 2 + (z - o.z) ** 2 <= o.r ** 2) return SFX.impacto(pos, 'madeira');
+  }
+  const piso = pisoDoPe(pos);
+  const duro = piso === 'asfalto' || piso === 'pedra' || piso === 'rocha';
+  SFX.impacto(pos, duro ? 'pedra' : piso === 'agua' ? 'wet0' : 'terra');
+}
+
 /* marcha ao longo do raio testando terreno e troncos (LOS barato em heightfield).
    `ignorar`: um veículo que não conta (ver `Veiculos`, depois do Heli) */
 function rayBlockedAt(origin, dir, maxDist, ignorar = null) {
@@ -3442,7 +3456,9 @@ function fire(t) {
       _hitPos.copy(_rayOrig).addScaledVector(_rayDir, blockT);
       // parou numa LATARIA: o veículo leva o dano (a vida é do servidor no BR)
       const vh = Veiculos.raio(_rayOrig, _rayDir, blockT + 1e-3, meuVeiculo);
-      if (vh && vh.t <= blockT + 1e-6) Veiculos.acertarBala(vh.alvo, gun.dmg, gun, _hitPos);
+      const lataria = vh && vh.t <= blockT + 1e-6;
+      somImpacto(_hitPos, lataria);
+      if (lataria) Veiculos.acertarBala(vh.alvo, gun.dmg, gun, _hitPos);
       else {
         terrainNormal(_hitPos.x, _hitPos.z, _v1);
         FX.burst(_hitPos, _v1, p % 2 ? 'spark' : 'dirt');
@@ -3814,7 +3830,7 @@ const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
 function setTimeScale(v) { timeScale = v; }
 const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
-const Enemies = createEnemies({ somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
+const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
 
 /* registro do último tiro do player (os inimigos "ouvem") */
 /* alvos extras (animais, zumbis, fantasmas) e lista de bosses */
@@ -6286,7 +6302,7 @@ window.__MP = {
   THREE, scene, camera, renderer, composer, player, state, CFG,
   setPaused, // pausa é do menu: escritor único (ver o acessor de state.paused)
   MENU,      // menu único: painéis do #panel (o lobby do BR mora num deles)
-  heightAt, groundAt, addKillFeed, showHitmarker, playerDamage,
+  heightAt, groundAt, somImpacto, addKillFeed, showHitmarker, playerDamage,
   updateHealthHUD, updateArmorHUD, updateAmmoHUD, updateInvHUD, updateSlotsHUD,
   setTimeScale,
   // game feel: br-game.js é script clássico e não importa ESM — o núcleo puro

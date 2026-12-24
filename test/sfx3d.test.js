@@ -220,3 +220,15 @@ describe('Catálogo sem AudioContext — silêncio, nunca exceção', () => {
     assert.ok(SFX.rainLevel() > 0.03);
   });
 });
+
+describe('Passagem de projétil', () => {
+  const a = { x: 1, y: 2, z: -20 }, b = { ...a, z: 20 }, ouvido = { x: 0, y: 2, z: 0 };
+  it('localiza a passagem no lado certo da cabeça', () => {
+    assert.deepEqual(S3.passagem(a, b, ouvido), { x: 1, y: 2, z: 0 });
+  });
+  it('ignora tiro bloqueado antes, afastando, longe, direto ou de comprimento zero', () => {
+    for (const [de, ate, p] of [[a, { ...a, z: -1 }, ouvido], [b, { ...a, z: 40 }, ouvido],
+      [a, b, { ...ouvido, y: 8 }], [a, b, { ...ouvido, x: 1 }], [a, a, ouvido]])
+      assert.equal(S3.passagem(de, ate, p), null);
+  });
+});

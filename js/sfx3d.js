@@ -135,3 +135,16 @@ export function takeToken(b, now) {
   b.tokens -= 1;
   return true;
 }
+
+// O som nasce no ponto mais próximo da cabeça dentro da trajetória visível.
+// A extensão da reta além de uma parede não é parte do tiro.
+export function passagem(de, ate, ouvido) {
+  const x = ate.x - de.x, y = ate.y - de.y, z = ate.z - de.z;
+  const len2 = x * x + y * y + z * z;
+  if (len2 < 1) return null;
+  const t = ((ouvido.x - de.x) * x + (ouvido.y - de.y) * y + (ouvido.z - de.z) * z) / len2;
+  if (t <= 0 || t >= 1) return null;
+  const px = de.x + x * t, py = de.y + y * t, pz = de.z + z * t;
+  const d2 = (px - ouvido.x) ** 2 + (py - ouvido.y) ** 2 + (pz - ouvido.z) ** 2;
+  return d2 < 0.25 ** 2 || d2 > 3.5 ** 2 ? null : { x: px, y: py, z: pz };
+}

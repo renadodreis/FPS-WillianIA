@@ -288,6 +288,8 @@ export function createEnemies(deps) {
     if (bate < ate || (acerta && bate < range)) {
       _eFim.copy(_eFrom).addScaledVector(_eDir, bate);
       FX.spawnTracer(_eFrom, _eFim, 0xff8866);
+      SFX.passagem?.(_eFrom, _eFim);
+      deps.somImpacto?.(_eFim);
       FX.burst(_eFim, _eN.copy(_eDir).negate(), 'spark');
       return;
     }
@@ -298,7 +300,11 @@ export function createEnemies(deps) {
       _eFim.copy(_eFrom).addScaledVector(_eDir, ate);
       _eFim.y = Math.max(_eFim.y, heightAt(_eFim.x, _eFim.z));
       FX.spawnTracer(_eFrom, _eFim, 0xff8866);
-      if (_eFim.y <= heightAt(_eFim.x, _eFim.z) + 0.1) { terrainNormal(_eFim.x, _eFim.z, _eN); FX.burst(_eFim, _eN, 'dirt'); }
+      SFX.passagem?.(_eFrom, _eFim);
+      if (_eFim.y <= heightAt(_eFim.x, _eFim.z) + 0.1) {
+        deps.somImpacto?.(_eFim);
+        terrainNormal(_eFim.x, _eFim.z, _eN); FX.burst(_eFim, _eN, 'dirt');
+      }
     }
   }
 

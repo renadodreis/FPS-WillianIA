@@ -2,6 +2,11 @@
    cortes. Início e duração em segundos no PCM, independentes do sampleRate do
    aparelho. Nos loops a emenda já tem crossfade no arquivo. */
 const CORTES = {
+  metal: ['impactos', 0.05, 0.616313],
+  madeira: ['impactos', 0.716313, 0.461719],
+  pedra: ['impactos', 1.228031, 0.786937],
+  terra: ['impactos', 2.064969, 0.736],
+  rasante: ['impactos', 2.850969, 0.308688],
   rifle0: ['combate', 0.05, 0.63],
   rifle1: ['combate', 0.73, 0.63],
   rifle2: ['combate', 1.41, 0.63],

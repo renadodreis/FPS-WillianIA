@@ -25,6 +25,7 @@ export function createSFX(deps) {
   let heliGain = null, heliLfo = null;
   let amostras, partida, ambiente, rotor;
   let vento = 0, ventoAlvo = 0, chuva, brisa;
+  let ultimoImpacto = -1, ultimaPassagem = -1;
   let disparo = 0, passada = 0;
   // Pequenas variações independentes da sequência seedada do mapa.
   const taxas = [1, 0.968, 1.023, 0.988, 1.039, 0.978, 1.012];
@@ -346,6 +347,20 @@ export function createSFX(deps) {
     setSpatial(o) { cam = (o && o.camera) || null; occludedFn = (o && o.occluded) || null; },
     updateListener,
 
+    impacto(pos, material) {
+      if (!ctx || !cam || !amostras.disponivel(material) || ctx.currentTime - ultimoImpacto < 0.04) return;
+      const voz = claim(pos, 'small', amostras.duracao(material) / 0.95);
+      if (!voz) return;
+      ultimoImpacto = ctx.currentTime;
+      voz.fonte = amostras.tocar(material, voz.input, 0.31, variar());
+    },
+    passagem(de, ate) {
+      if (!ctx || !readCam() || ctx.currentTime - ultimaPassagem < 0.09) return;
+      const ponto = S3.passagem(de, ate, camPos);
+      if (!ponto) return;
+      ultimaPassagem = ctx.currentTime;
+      efeito('rasante', 0.28, ponto, 'gun', BUS.world, variar());
+    },
     shot(kind, pos) {
       const id = kind === 'shotgun' || kind === 'dmr' || kind === 'sniper' ? kind : 'rifle' + disparo++ % 3;
       if (efeito(id, pos ? 0.48 : 0.68, pos, 'gun', BUS.weapons, variar())) return;

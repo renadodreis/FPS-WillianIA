@@ -34,6 +34,20 @@ describe('Mix da partida', () => {
     for (const t of tiros) assert.ok(t.dur > 0.2 && t.offset + t.dur <= t.segundos);
   });
 
+  it('uma rajada de chumbos no mesmo quadro produz um impacto e uma passagem', async () => {
+    const r = await h.play(() => {
+      const S = window.QA.MP.SFX, p = window.QA.MP.camera.position;
+      window.fontes.length = 0;
+      for (let i = 0; i < 8; i++) {
+        S.impacto(p, 'metal');
+        S.passagem({ x: p.x + 1, y: p.y, z: p.z - 12 }, { x: p.x + 1, y: p.y, z: p.z + 10 });
+      }
+      return window.fontes;
+    });
+    assert.equal(r.length, 2);
+    assert.notEqual(r[0].offset, r[1].offset);
+  });
+
   it('plasma, avião e comboio tocam amostras próprias e sem sobrepor recargas de cartucho', async () => {
     const cortes = await h.play(() => {
       const S = window.QA.MP.SFX;
@@ -124,7 +138,7 @@ describe('Mix da partida', () => {
         pico: l.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(d[i])), 0),
       };
     });
-    assert.deepEqual(r.bancos, ['clima', 'combate', 'mundo', 'passos', 'veiculos']);
+    assert.deepEqual(r.bancos, ['clima', 'combate', 'impactos', 'mundo', 'passos', 'veiculos']);
     assert.ok(r.estereo && r.clima > 0.001 && r.passo > r.clima * 1.5 && r.tiro > r.passo, JSON.stringify(r));
     assert.ok(r.pico < 1 && r.pausa < 0.0001, JSON.stringify(r));
   });
