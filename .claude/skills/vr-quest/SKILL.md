@@ -741,6 +741,23 @@ o produto escalar entre o deslocamento e a vista: 1 é pra frente, **-1 é o bug
   sozinho; sem zona morta o jogador anda sem querer, e andar sem querer em VR é
   enjoo na veia.
 
+### Sentado num veículo: três defasagens que a foto parada não mostra (2026-12-23)
+
+- **Física a 60 Hz, tela a 72.** A pose do último passo dá quadros com zero ou dois
+  passos: a 100 km/h o mundo anda 0 ou 46 cm, e a cabine treme. `js/car.js` desenha
+  a pose avançada pelo resto (`world.accumulator`). Mede-se pelo passo entre quadros,
+  nunca pela posição num quadro (`test/car-fisica`, a 72, 90 e 120 Hz).
+- **A pose da mão é do quadro PASSADO** (o three escreve dentro do `render`), a do
+  carro já é deste. Misturar as duas erra 23 cm por quadro a 60 km/h: leve a mão ao
+  espaço do carro com a matriz do carro do quadro passado (`antesG`, xrveiculo.js).
+- **A cabeça fica nivelada e o carro não.** Descendo 20° a borda do teto do buggy cai
+  a 4° do horizonte. O que se move é o olho no banco (`espiar`), devagar; inclinar a
+  vista com o carro é enjoo.
+
+Nos comandos do carro `move.py` POSITIVO acelera: trocado, a bancada mede freada e
+chama de derrapagem. E peça nova da cabine que se mexe vai em `MeshStandardMaterial`
+opaco com normais: entra no `LoteCena` e não custa comando de desenho próprio.
+
 ## Orçamento por frame — E A RÉGUA É POR OLHO, declarada
 
 Esta tabela dizia "por olho" no título e mostrava o medido **em estéreo** na
