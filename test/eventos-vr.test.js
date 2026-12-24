@@ -18,7 +18,7 @@ const COMANDOS = 6;   // o teto do pedido, por olho
 describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', timeout: 170000 }, () => {
   let h;
   before(async () => {
-    h = await bootEmVR(bootGame, { port: 28510, emJogo: false });
+    h = await bootEmVR(o => bootGame({ ...o, online: false }), { port: 28510, emJogo: false });   // solo de verdade: online, o evento se cancela
     await h.page.waitForFunction('window.__game.EventosVista.pronto', { timeout: 60000 });
     await new Promise(f => setTimeout(f, 4000));                 // o menu é a janela segura do prewarm
     await h.play(() => {
@@ -45,7 +45,8 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
         return { olho: +(V.olhos / n / 2).toFixed(2), sombra: +(V.sombra / n).toFixed(2) };
       };
       V.anda = (s, f) => { for (let i = 0; i < s * 20; i++) { E.update(0.05); if (f && f()) return true; } return !f; };
-      V.comeca = tipo => { E.recomecar(); let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = E.comecar(tipo); return ev; };
+      /* do zero, como o JOGAR DE NOVO: soldado solto do evento anterior volta a nascer longe */
+      V.comeca = tipo => { E.recomecar(); for (const e of G.Enemies.list) if (!e.plan) e.respawn(); let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = E.comecar(tipo); return ev; };
       V.mata = ev => { for (const e of ev.gente.slice()) e.damage(9999, e.group.position, { x: 1, y: 0, z: 0 }, false); };
       V.programas = () => R.info.programs.map(p => p.name || p.type);
     });
@@ -109,11 +110,11 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
     assert.ok(r.gente >= 2 && r.gente <= 6, `${r.gente} defensores`);
     assert.equal(r.vivosDepois, 0, 'nasceu inimigo a mais');
     assert.ok(r.premio >= 3, `prêmio de ${r.premio} itens`);
-    assert.deepEqual([r.antes.olho, r.depois.olho, r.costas.olho], [0, 0, 0], 'fora de cena ou de costas o evento não pode desenhar');
+    assert.deepEqual([r.antes, r.depois, r.costas].map(c => c.olho + c.sombra), [0, 0, 0], 'fora de cena ou de costas o evento não pode desenhar, nem sombra');
     assert.ok(r.durante.olho >= 1, 'cenário: o evento não foi desenhado');
     for (const c of [r.durante, r.queda].filter(Boolean)) assert.ok(c.olho + c.sombra <= COMANDOS, `${c.olho} comandos por olho e ${c.sombra} de sombra`);
     assert.deepEqual(r.programas, [], `compilou ${r.programas.length} programas no meio da partida`);
-    if (r.bala) for (const x of r.bala) assert.ok(Math.abs(x) < 0.16, `a bala para a ${x} m do que se vê`);
+    if (r.bala) for (const x of r.bala) assert.ok(Math.abs(x) < 0.08, `a bala para a ${x} m do que se vê`);
     if (r.livre) assert.deepEqual(r.livre, ['livre', true, 1]);
   });
 
