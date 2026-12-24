@@ -96,7 +96,17 @@ const CAMADAS = `(() => {
     return r;
   };
   C.diferenca = (p, q, corte = 8) => { let n = 0; for (let a = 0; a < p.length; a += 4) if (Math.max(Math.abs(p[a] - q[a]), Math.abs(p[a + 1] - q[a + 1]), Math.abs(p[a + 2] - q[a + 2])) > corte) n++; return 400 * n / p.length; };
-  C.comparar = ({ guarda = false } = {}) => {
+  /* O LOTE DO CENÁRIO SE MONTA DENTRO DO DESENHO (js/lotecena.js): quatro peças soltas
+     viram um comando só. Se isso cai entre os dois lados, são duas cenas, e a conta
+     acusa o multiview: mede de novo, com a mesma cena nos dois. */
+  const lotesAgora = () => { const L = globalThis.__game && globalThis.__game.LoteCena; return L ? L.lotes.map(l => l.malha.id + ':' + l.partes.length).join() : ''; };
+  C.comparar = o => {
+    for (let i = 0; ; i++) {
+      const antes = lotesAgora(), r = umaComparacao(o);
+      if (lotesAgora() === antes || i >= 60) return r;
+    }
+  };
+  const umaComparacao = ({ guarda = false } = {}) => {
     const MP = globalThis.__MP, R = MP.renderer, T = MP.THREE, G = R.getContext(), k = C.camada, { w, h } = k;
     const cena = MP.scene || globalThis.__game.scene, alvo = R.getRenderTarget(), cams = R.xr.getCamera().cameras;
     const le = (x, W) => lePixels(x, W, h);
