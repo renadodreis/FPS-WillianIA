@@ -7,6 +7,11 @@
    sem ninguém ver no monitor. Aqui se anda pelo caminho do jogador — menu,
    partida, cada arma na mão e um tiro — no monitor e dentro do VR, e quem conta
    é o three (`renderer.info.programs`).
+
+   São duas proteções, e cada uma tem a sua régua: o aquecimento (troca e tiro
+   sem programa novo) e o material dividido. Só com a primeira, uma peça com
+   material próprio passa: o menu compila tudo antes, e a conta vai para o
+   carregamento (medido: 102 programas a mais, 216 → 318).
    ================================================================ */
 'use strict';
 const { describe, it, after } = require('node:test');
@@ -60,11 +65,14 @@ describe('trocar de arma não compila shader', { skip: !CHROME && 'Chrome não e
         saida.push({ arma: G.gun.name, naMao: G.gun === G.arsenal[i], desenhos, atirou, troca, tiro: novos(p1), geometrias: R.info.memory.geometries - g0 });
       }
       R.renderBufferDirect = d;
-      return { vr: G.XR.presenting, total: R.info.programs.length, saida };
+      const materiais = new Set();
+      for (const a of G.arsenal) a.group.traverse(o => { if (o.userData.importedWeaponModel && o.material) materiais.add(o.material.uuid); });
+      return { materiais: materiais.size, vr: G.XR.presenting, total: R.info.programs.length, saida };
     });
     t.diagnostic(JSON.stringify(r));
     assert.equal(r.vr, vr, 'cenário: a sessão não é a que o caso mede');
     assert.ok(r.saida.length >= 8, `cenário: só ${r.saida.length} armas`);
+    assert.ok(r.materiais > 0 && r.materiais <= 2, `as peças das armas usam ${r.materiais} materiais: cada um é programa a mais no carregamento`);
     for (const a of r.saida) {
       assert.ok(a.naMao && a.desenhos > 0, `cenário: ${a.arma} não foi desenhada`);
       assert.ok(a.atirou, `cenário: ${a.arma} não atirou`);
