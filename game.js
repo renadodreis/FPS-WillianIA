@@ -12,6 +12,8 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { pularLuzSemAlcance, pularBrilhoDeFosco } from './js/luzpontual.js';
 import { ambienteDoCeu } from './js/ceuambiente.js';
 import { soloDetalhado } from './js/solo.js';
+import { createEstrada } from './js/estradadesenho.js';
+import { eixosParaMapa } from './js/estrada.js';
 import { nuvensPorTextura } from './js/nuvens.js';
 import { CFG, SETTINGS, persistSettings, applyMobileCfg, MOBILE_RES_FLOOR,
   MOBILE_PHYSICS_MAX_STEPS, MOBILE_GRASS_REBUILD_BUDGET } from './js/config.js';
@@ -346,7 +348,7 @@ if (window.io) {
 
 const { simplex, heightAt, retaNoRelevo, buildHeightGrid, groundAt, slopeAt, terrainNormal, biomeAt,
   sampleAt, geometricNormalAt, slopeDegreesAt, surfaceAt, setBiomes,
-  platforms, WATER_LEVEL, addObstacle, obstaclesNear, CITY, VOLCANO } = createTerrain({ lerp, clamp });
+  platforms, WATER_LEVEL, addObstacle, obstaclesNear, CITY, VOLCANO, estrada: Estrada } = createTerrain({ lerp, clamp });
 // grade CANÔNICA construída AQUI, antes de QUALQUER consumidor: malha visual,
 // heightfield do Cannon, grama, spawns e consultas leem a MESMA superfície
 // triangulada — a semântica de heightAt nunca troca durante a execução.
@@ -792,10 +794,12 @@ let terrainMesh;
     c.lerp(COL_SAND, cls.desertK);    // bioma deserto
     c.lerp(COL_FOREST, cls.forestK);  // bioma floresta
     if (h < 0.9) c.lerp(COL_SAND, THREE.MathUtils.smoothstep(0.9 - h, 0, 1.4));       // baixadas arenosas
+    if (cls.beiraK) c.lerp(COL_DIRT, 0.8 * cls.beiraK);   // chão batido na beira da estrada e nas paradas
     if (slope > 0.45) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
     if (slope > 0.7) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
-    if (h > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(h, 17, 26));               // topos rochosos
-    if (h > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(h, 21, 28));               // picos nevados
+    const hPico = h - Estrada.serra(x, z);   // a serra da estrada é morro verde, não pico
+    if (hPico > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(hPico, 17, 26));               // topos rochosos
+    if (hPico > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(hPico, 21, 28));               // picos nevados
     // vulcão: basalto escuro cobre neve/rocha clara (casa com o modelo 3D)
     const dVol = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
     if (dVol < VOLCANO.r * 1.15)
@@ -822,6 +826,14 @@ let terrainMesh;
   terrainMesh.renderOrder = 0.9;   // último dos opacos, antes do céu: não colore o que grama e prédio tapam
   scene.add(terrainMesh);
 }
+
+/* ================== a estrada (js/estrada.js): pavimento e olhos de gato ================== */
+noSeed(() => createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, pista: Estrada,
+  // a poeira da beira é da cor do chão ao lado: o vértice do terreno mais perto
+  corDoChao(x, z, out) {
+    const n = CFG.TERRAIN_SEGS + 1, k = v => clamp(Math.round((v / CFG.WORLD_SIZE + 0.5) * (n - 1)), 0, n - 1);
+    return out.fromBufferAttribute(terrainMesh.geometry.attributes.color, k(z) * n + k(x));
+  } }));
 
 /* ================== água: lagos nas bacias do terreno ================== */
 const Water = createWater({ CFG, WATER_LEVEL, scene, sunDir });
@@ -1246,6 +1258,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     }
   }
   registrarObstaculos('rock');
+  registrarObstaculos('pista');         // guarda-corpo, placas, postes e telhados da estrada (só bala)
+  registrarObstaculos('pista-corpo');   // poste e linha do guarda-corpo (só corpo)
   rocks.count = placed;
   scene.add(rocks);
 }
@@ -1270,7 +1284,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     if (simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue; // em manchas
     const isExcluded = (CITY && Math.hypot(x - CITY.x, z - CITY.z) < 92) ||
                        (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
-                       Structures.castle.excludesDecoration(x, z);
+                       Structures.castle.excludesDecoration(x, z) ||
+                       Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z);   // nem no asfalto
     const rot = rand(TAU);
     const scaleRand = rand(0.7, 1.5);
     const scale = isExcluded ? 0.0001 : scaleRand;
@@ -3993,7 +4008,7 @@ function sondaDeSolidoXR() {
 const FASE_XR = { LOBBY: 'SALA', COUNTDOWN: 'COMEÇANDO', SHIP: 'NA NAVE', FALL: 'EM QUEDA',
   PLAY: 'EM JOGO', SPECT: 'ASSISTINDO', ENDED: 'FIM' };
 const XRUI = createXrUi({
-  veiculo: VistaVeiculo,
+  veiculo: VistaVeiculo, altura: XR.altura,
   THREE, scene, camera, giro: XR.giro,
   andar: XRAndar, rotulosAndar: ROTULOS_ANDAR,
   /* os ajustes do app, pela MESMA porta do app: escreve no campo da tela de
@@ -4172,6 +4187,7 @@ const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
 const MiniMap = (() => {
   const S = 168, C = S / 2, RANGE = 95;
   const S_XR = 256;   // o mapa do pulso é lido a ~35 cm; 168 px ficaria serrilhado
+  const VIAS = eixosParaMapa(Estrada);   // a estrada, no mapa da tela e no do pulso
   const cv = ui.minimap;
   let worker = null, legacyCtx = null;
   /* Canvas SÓ do headset. Dentro de uma sessão imersiva o `<canvas>` do DOM
@@ -4197,7 +4213,7 @@ const MiniMap = (() => {
       const off = cv.transferControlToOffscreen();
       worker = new Worker('js/minimap-worker.js');
       worker.postMessage({ type: 'init', canvas: off,
-        sites: Structures.sites.flatMap(s => [s.x, s.z]) }, [off]);
+        sites: Structures.sites.flatMap(s => [s.x, s.z]), vias: VIAS }, [off]);
       worker.onerror = e => console.warn('[minimap] worker falhou:', e.message);
     } catch (e) { worker = null; }
   }
@@ -4240,6 +4256,24 @@ const MiniMap = (() => {
     /* o mapa do pulso: mesma função, mesmo frame, outra superfície */
     if (XR.presenting) { drawLegacy(ctxXR(), S_XR); versao++; }
   }
+  /* a estrada no mapa: o mesmo traço do js/minimap-worker.js, recortado no
+     círculo do radar (só entra o trecho que passa perto) */
+  function tracarVias(ctx, put) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, C * 0.96, 0, TAU); ctx.clip();
+    ctx.strokeStyle = 'rgba(214,206,186,0.5)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const v of VIAS) {
+      let dentro = false;
+      for (let k = 0; k < v.length; k += 2) {
+        const [x, y] = put(v[k], v[k + 1]), perto = Math.abs(x) < C * 1.3 && Math.abs(y) < C * 1.3;
+        if (perto && !dentro && k) ctx.moveTo(...put(v[k - 2], v[k - 1])); else if (perto && !k) ctx.moveTo(x, y);
+        if (perto || dentro) ctx.lineTo(x, y);
+        dentro = perto;
+      }
+    }
+    ctx.stroke(); ctx.restore();
+  }
   function drawLegacy(ctx, Spx) {
     /* TUDO abaixo desta linha desenha em coordenadas de 168 px — que é como o
        radar foi desenhado, com espessuras e raios escolhidos nessa escala. O
@@ -4257,6 +4291,7 @@ const MiniMap = (() => {
     ctx.rotate(yaw);
     const px = player.pos.x, pz = player.pos.z;
     const put = (wx, wz) => [ (wx - px) / RANGE * C, (wz - pz) / RANGE * C ];
+    tracarVias(ctx, put);
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('N', 0, -C + 14);
@@ -5876,7 +5911,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

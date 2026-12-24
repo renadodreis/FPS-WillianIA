@@ -60,6 +60,16 @@ describe('atrações pela semente', () => {
     }
   });
 
+  it('o canhão fica em chão plano: até 2,5 m de desnível na pegada de 12 m', () => {
+    for (const [seed, { terrain: t, plano }] of mundos) {
+      const { canhao: c } = Ob.atracoesDaSemente({ worldSeed: seed, heightAt: t.heightAt, slopeAt: t.slopeAt, biomeAt: t.biomeAt,
+        WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, sitios: plano.sites });
+      const hs = Array.from({ length: 24 }, (_, i) => t.heightAt(c.x + 6 * Math.cos(i * Math.PI / 12), c.z + 6 * Math.sin(i * Math.PI / 12)));
+      const desnivel = Math.max(...hs) - Math.min(...hs);
+      assert.ok(desnivel <= 2.5, `semente ${seed}: ${desnivel.toFixed(2)} m de desnível debaixo do canhão`);
+    }
+  });
+
   it('o painel: 9 × 0,4 m, topo 3,4 m acima do ponto, base enterrada abaixo do chão mais baixo da pegada', () => {
     for (const [seed, { terrain: t }] of mundos) {
       const a = Ob.atracoesDaSemente({ worldSeed: seed, heightAt: t.heightAt, slopeAt: t.slopeAt, biomeAt: t.biomeAt,

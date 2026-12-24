@@ -1182,7 +1182,7 @@
       // garantidos nos pontos de interesse (cidade, base, cabanas…)
       let si = 0;
       for (const s of (G.Structures.sites || [])) {
-        const o1 = openSpot(s.x, s.z, s.r || 4);       // baú garantido em cada POI, fora de parede
+        const o1 = s.bau || openSpot(s.x, s.z, s.r || 4);   // baú garantido em cada POI, fora de parede (parada da estrada: dentro da construção)
         if (o1) addCrate('s' + si++, o1.x, o1.z);
         if (rng() < 0.4) { const o2 = openSpot(s.x, s.z, (s.r || 4) + 7); if (o2) addCrate('s' + si++, o2.x, o2.z); }
       }

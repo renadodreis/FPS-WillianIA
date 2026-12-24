@@ -2,6 +2,7 @@
    grade de obstaculos e nivel da agua — a UNICA fonte de verdade do chao.
    Factory: a permutacao do SimplexNoise consome Math.random, que precisa
    estar SEEDADO (multiplayer) antes — por isso nao roda no import. */
+import { criarEstrada, sementeDoRuido } from './estrada.js';
 import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
@@ -28,6 +29,7 @@ function fbm(x, z, oct, freq, amp, lac = 2.0, gain = 0.5) {
   for (let i = 0; i < oct; i++) { s += simplex.noise(x * f, z * f) * a; f *= lac; a *= gain; }
   return s;
 }
+const WATER_LEVEL = -5;
 const CITY = { x: -340, z: 130 }; // distrito urbano (terreno aplainado)
 /* VULCÃO no canto NE: montanha caminhável com poço de lava na cratera.
    O terreno segue um heightmap 2D rasterizado do próprio GLB (envelope
@@ -55,7 +57,7 @@ function volcanoHeightMap(x, z) {
   const b = VMAP[r1] + (VMAP[r1 + 1] - VMAP[r1]) * tx;
   return VOLCANO.baseY + ((a + (b - a) * tz) / 255 - VBASE) * VOLCANO.h;
 }
-function heightAnalytic(x, z) {
+function relevoNatural(x, z) {
   let h = fbm(x, z, 4, 0.0042, 9.5);          // colinas largas
   // detalhe médio: 2 oitavas (λ ~62/31 m). A 3ª oitava (λ ~15 m, ±0.5 m)
   // criava cristas mais curtas que o entre-eixos: rodas dianteiras perdiam
@@ -81,6 +83,12 @@ function heightAnalytic(x, z) {
   }
   return h;
 }
+/* A ESTRADA MOLDA O RELEVO (js/estrada.js): corte, aterro, a serra do leste e o
+   lago do norte entram aqui, antes da grade, e por isso a malha, a roda, o pé, a
+   bala, o servidor e os bots pisam na mesma pista. A semente dela sai da
+   permutação do simplex: nada consome o Math.random. */
+const estrada = criarEstrada({ natural: relevoNatural, semente: sementeDoRuido(simplex), WATER_LEVEL, CITY });
+const heightAnalytic = estrada.altura;
 /* Grade CANÔNICA do terreno: as MESMAS (SEGS+1)² amostras alimentam a malha
    visual, o CANNON.Heightfield e heightAt() — que interpola o TRIÂNGULO REAL
    da célula (diagonal b–d do PlaneGeometry, a mesma do Cannon). É construída
@@ -124,6 +132,7 @@ function heightAt(x, z) {
     ? c.ha + (c.hd - c.ha) * c.tx + (c.hb - c.ha) * c.tz
     : c.hc + (c.hb - c.hc) * (1 - c.tx) + (c.hd - c.hc) * (1 - c.tz);
 }
+heightAt.pista = estrada;   // quem recebe o relevo recebe a pista (pistaDoRelevo)
 /* RETA × RELEVO, EXATA: a distância em que a reta (origem o, versor d) ENTRA
    no relevo desenhado até `lim`, ou Infinity. O relevo é a grade canônica —
    plano por triângulo —, então ao longo da reta, entre dois cruzamentos de
@@ -221,6 +230,8 @@ function surfaceAt(x, z) {
     out.driveable = out.driveable && b.driveable;
     out.desertK = b.desertK; out.forestK = b.forestK; // curvas cruas p/ grama/cores
   }
+  const pista = estrada.em(x, z);
+  if (pista && pista.d <= estrada.PISTA.MEIA) { out.surfaceType = 'asfalto'; out.vegetationFactor = 0; }
   return out;
 }
 /* plataformas pisáveis (andares e rampas de prédios) além do terreno */
@@ -265,7 +276,6 @@ function biomeAt(x, z) {
   return simplex.noise(x * 0.0016 + 41.7, z * 0.0016 - 12.3);
 }
 
-  const WATER_LEVEL = -5;
 
 
 /* colisores círculo (árvores/pedras/cactos) num hash espacial.
@@ -305,5 +315,5 @@ function obstaclesNear(x, z) {
   return { simplex, fbm, heightAt, retaNoRelevo, heightAnalytic, buildHeightGrid, groundAt,
     slopeAt, terrainNormal, biomeAt,
     sampleAt, geometricNormalAt, slopeDegreesAt, surfaceAt, setBiomes,
-    platforms, WATER_LEVEL, addObstacle, obstaclesNear, CITY, VOLCANO };
+    platforms, WATER_LEVEL, addObstacle, obstaclesNear, CITY, VOLCANO, estrada };
 }

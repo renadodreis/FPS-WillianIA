@@ -176,6 +176,42 @@ describe('configurações do app no painel de VR', { skip: !CHROME && 'Chrome n�
     assert.ok(r.fraca.graus - r.cheia.graus > 15, `o túnel fechou a ${r.cheia.graus.toFixed(0)}° e a ${r.fraca.graus.toFixed(0)}°`);
   });
 
+  /* a régua é o olho DESENHADO acima do chão do jogador, não o que o módulo diz */
+  it('ALTURA: − e + sobem a vista na hora, e o modo troca a altura de quem está sentado', async t => {
+    const r = await h.play(async () => {
+      const T = window.__T, A = window.__A, MP = window.__MP, dev = window.__xrEmulado;
+      const olho = async () => { await A.espera(1300); return MP.camera.getWorldPosition(new MP.THREE.Vector3()).y - MP.player.pos.y; };
+      const y0 = dev.position.y;
+      await T.menu(); await T.usar('abrirAjustes'); await T.usar('abrirAltura');
+      const tela = T.estado(), out = { ids: tela.linhas.map(l => l.id), graus: tela.grausLinha, passos: [] };
+      const anota = async () => out.passos.push([T.linha('altura').val, T.linha('alturaAjuste').val, await olho()]);
+      await anota();
+      for (let i = 0; i < 4; i++) await T.usar('alturaAjuste', 'mais');
+      await anota(); out.salvo = T.vr().alturaAjuste;
+      for (let i = 0; i < 6; i++) await T.usar('alturaAjuste', 'menos');
+      await anota();
+      for (let i = 0; i < 2; i++) await T.usar('alturaAjuste', 'mais');
+      dev.position.y = 1.15;            // sentou com o menu aberto, e escolhe a postura
+      await A.espera(500);
+      for (let i = 0; i < 3; i++) { await T.usar('altura'); await anota(); out.modo = [...(out.modo || []), T.vr().altura]; }
+      dev.position.y = y0; await A.espera(1200);
+      await T.usar('voltarAltura'); out.volta = T.estado().linhas.map(l => l.id);
+      await T.usar('voltarAjustes'); await T.menu();
+      return out;
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.deepEqual(r.ids, ['altura', 'notaAltura', 'alturaAjuste', 'vistaVeiculo', 'voltarAltura']);
+    assert.ok(r.graus >= 2, `linha de ${r.graus.toFixed(2)}°`);
+    const [base, mais, menos, sentado, empe, auto] = r.passos, perto = (a, b) => Math.abs(a - b) < 0.02;
+    assert.deepEqual([base, mais, menos].map(p => p[1]), ['+0 cm', '+8 cm', '−4 cm']);
+    assert.ok(perto(mais[2] - base[2], 0.08) && perto(menos[2] - base[2], -0.04), `o olho foi de ${base[2].toFixed(3)} a ${mais[2].toFixed(3)} e ${menos[2].toFixed(3)} m`);
+    assert.equal(r.salvo, 0.08);
+    assert.deepEqual([sentado, empe, auto].map(p => p[0]), ['SENTADO', 'EM PÉ', 'AUTOMÁTICA']);
+    assert.deepEqual(r.modo, ['sentado', 'empe', 'auto']);
+    assert.ok(perto(sentado[2], 1.62) && perto(empe[2], 1.15) && perto(auto[2], 1.62), `sentado ${sentado[2].toFixed(3)}, em pé ${empe[2].toFixed(3)}, automática ${auto[2].toFixed(3)} m`);
+    assert.ok(r.volta.includes('volume'), 'VOLTAR não devolveu a MAIS AJUSTES');
+  });
+
   it('a NITIDEZ chega na camada que o navegador cria: 0,9 de fábrica e a escolhida na volta', async t => {
     const r = await h.play(async () => {
       const T = window.__T, A = window.__A, XR = window.__game.XR;
