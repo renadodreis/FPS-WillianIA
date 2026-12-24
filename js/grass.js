@@ -1,6 +1,7 @@
 /* grama instanciada com vento no vertex shader — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
+import { pistaDoRelevo } from './estrada.js';
 
 export function createGrass(deps) {
   const { CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings = [],
@@ -17,6 +18,7 @@ export function createGrass(deps) {
       return ((t ^ t >>> 14) >>> 0) / 4294967296;
     };
   }
+  const pista = pistaDoRelevo(heightAt);
   const chunkRng = (cx, cz) =>
     mulberry32((worldSeed ^ Math.imul(cx + 31337, 0x9E3779B1) ^ Math.imul(cz + 7331, 0x85EBCA77)) >>> 0);
   const N = CFG.GRASS_CHUNKS;                       // grade NxN
@@ -327,6 +329,8 @@ export function createGrass(deps) {
   function fillChunk(chunk, cx, cz) {
     chunk.cx = cx; chunk.cz = cz;
     const wx = cx * SIZE, wz = cz * SIZE;
+    // a pista e as paradas que tocam ESTE pedaço (null na maior parte do mapa)
+    const beira = pista && pista.pedaco(wx, wz, SIZE / 2, pista.PISTA.MEIA + 3.5);
     chunk.mesh.position.set(wx, 0, wz);
     const phase = chunk.mesh.geometry.attributes.aPhase;
     const tint = chunk.mesh.geometry.attributes.aTint;
@@ -357,6 +361,13 @@ export function createGrass(deps) {
       // deserto: quase sem grama (lâminas colapsam) e mais baixa nas bordas
       if (desert > 0.05) s *= rng() < desert * 0.85 ? 0.02 : (1 - desert * 0.45);
       if (y < WATER_LEVEL + 0.25) s = 0.015; // nada de grama dentro dos lagos
+      /* pico nevado: o capim rareia de 20 a 25 m, onde a rocha vira neve (as cotas
+         da cor do chão, sem a serra da estrada, que é morro verde). A sorte sai da
+         posição da lâmina: nenhum sorteio a mais, e o resto do pedaço não muda. */
+      if (y > 20) {
+        const neve = THREE.MathUtils.smoothstep(pista ? y - pista.serra(wx + lx, wz + lz) : y, 20, 25);
+        s *= Math.abs(lx * 12.9898 + lz * 78.233) % 1 < neve * 0.96 ? 0.0001 : 1 - 0.6 * neve;
+      }
       // distrito urbano: máscara espacial (ruas/calçadas/praça/footprints = sem
       // grama; canteiros verdes = cheia; borda volta suave). Barato: só retângulos.
       if (cityGrassFactor) {
@@ -364,6 +375,14 @@ export function createGrass(deps) {
         if (gf < 0.999) s = gf < 0.02 ? 0.0001 : s * gf;
       } else if (CITY && Math.hypot(wx + lx - CITY.x, wz + lz - CITY.z) < 92) {
         s = 0.0001; // fallback antigo se a máscara não for injetada
+      }
+      // a estrada: asfalto e terreno de parada pelados, acostamento ralo, e a
+      // beira volta ao mato em 3,5 m (js/estrada.js)
+      if (beira) {
+        const d = beira.d(wx + lx, wz + lz);
+        if (d < pista.PISTA.MEIA + 3.5) s = d < pista.PISTA.MEIA + 0.35 ? 0.0001 : s * Math.min(1, (d - pista.PISTA.MEIA) / 3.5);
+        // lâmina de altura zero ainda deita com o vento e risca o chão batido: vai para baixo dele
+        if (beira.semMato(wx + lx, wz + lz)) { s = 0.0001; dummy.position.y = y - 2; }
       }
       // cone do vulcão é rocha nua: grama não brota na encosta
       if (VOLCANO && Math.hypot(wx + lx - VOLCANO.x, wz + lz - VOLCANO.z) < VOLCANO.r * 0.95) s = 0.0001;

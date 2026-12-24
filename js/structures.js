@@ -17,6 +17,8 @@ import { createCastle } from './castle.js';
 import { towerPlatforms, towerSurfaces, towerSteps } from './watchtower.js';
 import * as CityInterior from './cityinterior.js';
 import * as Paredes from './paredes.js';
+import { pistaDoRelevo } from './estrada.js';
+import { pisoDaPonte, paradasDe, moveisDe } from './paradas.js';
 import { peleUrbana, telhaDeFachada, uvDeFachada } from './urbano.js';
 
 // Altura da porta de FACHADA (moldura/vão recuado/marquise, prédio maciço
@@ -81,6 +83,17 @@ function criarEstruturas(deps, noSeed) {
     g.translate(x, y, z);
     paintGeometry(g, _sc.setHex(color));
     (buildingFort ? fortGeos : geos).push(g);
+  }
+  /* triângulos soltos no mundo (telhado de duas águas, guarda-corpo, placa):
+     os MESMOS que seguram a bala em js/obstaculos.js */
+  function malhaCrua(tris, color) {
+    const g = new THREE.BufferGeometry(), n = tris.length;
+    g.setAttribute('position', new THREE.Float32BufferAttribute(tris.flat(), 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(n * 2), 2));
+    g.setIndex([...Array(n).keys()]);
+    g.computeVertexNormals();
+    paintGeometry(g, _sc.setHex(color));
+    geos.push(g);
   }
   const desenhar = pecas => { for (const p of pecas) sbox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor); };
   function scone(r, h, x, y, z, color) {
@@ -583,6 +596,21 @@ function criarEstruturas(deps, noSeed) {
     chestSpots.push({ x: cx - 5, z: cz - 8 });
   }
   plano.bases.forEach((b, i) => mbase(b, mundo.pecas.bases[i]));
+  // a ponte da estrada: desenho e piso (as paredes já vieram do dado)
+  const pista = pistaDoRelevo(heightAt);
+  if (pista) {
+    desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
+    // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
+    const paradas = paradasDe(pista, heightAt), moveis = moveisDe(pista, heightAt);
+    desenhar(mundo.pecas.paradas);
+    for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
+    for (const p of paradas.pisos) platforms.push(p);
+    for (const t of paradas.telhados) fieldRoofs.push({ x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, roofY: t.y });
+    for (const l of paradas.lugares) if (l.bau) {
+      chestSpots.push({ x: l.bau.x, z: l.bau.z });
+      poiMarks.push({ x: l.x, z: l.z, color: 0xffc14d, kind: 'parada' });
+    }
+  }
   chestSpots.push({ x: 5, z: 0.5 });
 
   const merged = BufferGeometryUtils.mergeGeometries(geos);
@@ -678,10 +706,13 @@ function criarEstruturas(deps, noSeed) {
      que não cruza a caixa do bloco não cruza nenhuma dele: o rayHit pula o
      bloco inteiro com um teste. Mesmo resultado por construção; o acabamento
      da cidade (js/paredes.js) dobrou a lista, e a varredura linear dobrava o
-     custo de toda bala e de toda linha de visada. `collide` segue linear (ele
-     muta a posição no meio do laço — ver acima). */
+     custo de toda bala e de toda linha de visada.
+     `collide` pula por bloco também, com a caixa-união do que segura CORPO
+     (`cbox`), e o resultado é exatamente o da varredura linear: a posição só
+     muda quando uma parede toca o corpo, e um bloco cuja união está a mais de
+     um raio dele não tem parede que toque. A ordem das paredes é a mesma. */
   const BLOCO = 16;
-  let wbox = new Float64Array(0);
+  let wbox = new Float64Array(0), cbox = new Float64Array(0);
   let wpackLen = -1, wpackLast;
   function packWalls() {
     const n = walls.length;
@@ -690,6 +721,7 @@ function criarEstruturas(deps, noSeed) {
       wnc = new Uint8Array(n + 128);
       wnb = new Uint8Array(n + 128);
       wbox = new Float64Array(Math.ceil((n + 128) / BLOCO) * 6);
+      cbox = new Float64Array(wbox.length);
     }
     for (let i = 0, o = 0; i < n; i++, o += 6) {
       const b = walls[i];
@@ -708,6 +740,11 @@ function criarEstruturas(deps, noSeed) {
         if (wpack[o + 4] < z0) z0 = wpack[o + 4]; if (wpack[o + 5] > z1) z1 = wpack[o + 5];
       }
       const q = k * 6;
+      cbox[q] = cbox[q + 2] = cbox[q + 4] = Infinity; cbox[q + 1] = cbox[q + 3] = cbox[q + 5] = -Infinity;
+      for (let i = i0, o = i0 * 6; i < Math.min(n, i0 + BLOCO); i++, o += 6) {
+        if (wnc[i]) continue;
+        for (let e = 0; e < 6; e += 2) { cbox[q + e] = Math.min(cbox[q + e], wpack[o + e]); cbox[q + e + 1] = Math.max(cbox[q + e + 1], wpack[o + e + 1]); }
+      }
       wbox[q] = x0; wbox[q + 1] = x1; wbox[q + 2] = y0; wbox[q + 3] = y1; wbox[q + 4] = z0; wbox[q + 5] = z1;
     }
     wpackLen = n;
@@ -764,6 +801,11 @@ function criarEstruturas(deps, noSeed) {
   function collide(pos, radius, height) {
     const n = syncWalls(), w = wpack;
     for (let i = 0, p = 0; i < n; i++, p += 6) {
+      if (i % BLOCO === 0) {
+        const q = (i / BLOCO) * 6;
+        if (pos.x + radius <= cbox[q] || pos.x - radius >= cbox[q + 1] || pos.z + radius <= cbox[q + 4] || pos.z - radius >= cbox[q + 5] ||
+            pos.y + height < cbox[q + 2] || pos.y >= cbox[q + 3] - 0.12) { i += BLOCO - 1; p += (BLOCO - 1) * 6; continue; }
+      }
       if (wnc[i]) continue; // lajes: pisáveis, não empurram
       // pés no nível do topo = está PISANDO no bloco (telhado) — não expulsa
       const by0 = w[p + 2], by1 = w[p + 3];

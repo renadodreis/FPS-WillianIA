@@ -157,7 +157,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
   it('120 sementes: tudo construído, rampa ≤ 30°, órbita do Golem livre de cidade e de base', async () => {
     const P = await importar('paredes.js');
     const falhas = [];
-    let ms = 0, contagem = null;
+    let ms = 0, contagem = null, daEstrada = 0;
     for (let s = 0; s < 120; s++) {
       const semente = s === 0 ? 424242 : (Math.imul(s, 2654435761) >>> 0);
       const t = await Bots.createBotTerrain(semente);
@@ -170,7 +170,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
       const pb = [];
       if (pl.torres.length !== 6 || pl.cabanas.length !== 6 || pl.ruinas.length !== 5 || pl.bases.length !== 2)
         pb.push(`construído ${pl.torres.length}/${pl.cabanas.length}/${pl.ruinas.length}/${pl.bases.length}`);
-      if (pl.forte.x === 330 && pl.forte.z === -280) pb.push('forte no ponto de reserva');
+      if (pl.forte.x === P.FORTE_RESERVA.x && pl.forte.z === P.FORTE_RESERVA.z) pb.push('forte no ponto de reserva');
       else if (m.castelo.rampMaxSlopeDegrees > 30) pb.push(`rampa ${m.castelo.rampMaxSlopeDegrees.toFixed(2)}°`);
       const cidade = Math.hypot(pl.forte.x - t.CITY.x, pl.forte.z - t.CITY.z) - 88 - guarda;
       if (cidade < -1e-6) pb.push(`cidade invade a órbita (${cidade.toFixed(2)} m)`);
@@ -180,7 +180,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
       }
       for (const st of pl.sites) if (st.type !== 'cidade' && t.heightAt(st.x, st.z) < t.WATER_LEVEL + 1.5)
         pb.push(`${st.type} dentro d'água`);
-      if (contagem === null) contagem = m.paredes.length;
+      if (contagem === null) { contagem = m.paredes.length; daEstrada = m.origens.filter(o => o === 'ponte' || o === 'parada').length; }
       if (pb.length) falhas.push(`${semente}: ${pb.join('; ')}`);
     }
     assert.deepEqual(falhas, []);
@@ -201,7 +201,11 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // do pátio (test/acabamento-bala, test/castelo-piso-bala).
     // 1133 → 1144: debaixo dos degraus baixos da escada que nasce do saguão
     // entra um bloqueio só de corpo (`noBullet`, laudo afb1ae8 §4.6) — 11 caixas
-    assert.equal(contagem, 1144, 'a semente 424242 devia ter 1144 paredes (sem o cofre)');
+    // 1144 → 1143: a 2ª base saiu do caminho da estrada, de (278, −71) para
+    // (244, −207), e o muro dela desce a encosta em um trecho a menos
+    assert.equal(contagem - daEstrada, 1143, 'a semente 424242 devia ter 1143 paredes fora da estrada (sem o cofre)');
+    // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
+    assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');
   });
 });
 
