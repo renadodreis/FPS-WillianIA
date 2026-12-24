@@ -768,9 +768,14 @@ export function createOclusao(deps) {
   /* a malha do tamanho do mapa (cidade, cenário, pista) tampa QUALQUER alvo enquanto
      pende; a pequena, só quem está atrás dela. As instâncias já contam uma a uma */
   const chaoDa = r => (r.inst ? 0 : (r.caixa[3] - r.caixa[0]) * (r.caixa[5] - r.caixa[2]) || 0);
+  /* a malha que acabou de tampar um alvo SEM ESTAR PRONTA passa à frente de todas:
+     é por ela que o próximo tiro espera (o poste da cidade ficava no fim da fila
+     mais de um minuto, com o processador do headset) */
+  const pedir = r => { r.pedida = true; };
+  const vez = r => (r.pedida ? Infinity : chaoDa(r));
   function maiorPrimeiro() {
     let m = 0;
-    for (let i = 1; i < fila.length; i++) if (chaoDa(fila[i]) > chaoDa(fila[m])) m = i;
+    for (let i = 1; i < fila.length; i++) if (vez(fila[i]) > vez(fila[m])) m = i;
     if (m) { const r = fila[m]; fila[m] = fila[0]; fila[0] = r; }
   }
 
@@ -806,7 +811,7 @@ export function createOclusao(deps) {
          malha pendente tampa o alvo inteiro */
       const t1 = agora(), limite = t1 + OCL.ORCAMENTO_MS * fatia;
       while (fila.length && agora() <= limite) {
-        if (!fila[0].prog) maiorPrimeiro();
+        maiorPrimeiro();
         const r = fila[0];
         if (rasterizar(r, limite)) fila.shift(); else break;
       }
@@ -1316,7 +1321,7 @@ export function createOclusao(deps) {
        árvores chegam por GLB depois do boot), e enquanto a grade se monta —
        dezenas de quadros — nenhum alvo seria assistido em lugar nenhum. Ele
        conta pela esfera de cada instância, que também contém tudo. */
-    if (!r.grade.feito && !r.inst) { stats.bloqueios.pendente++; return true; }
+    if (!r.grade.feito && !r.inst) { stats.bloqueios.pendente++; pedir(r); return true; }
     if (!r.inst) {
       const v = r.inv;
       const lx = v[0] * ex + v[1] * ey + v[2] * ez + v[9], ly = v[3] * ex + v[4] * ey + v[5] * ez + v[10], lz = v[6] * ex + v[7] * ey + v[8] * ez + v[11];
@@ -1342,7 +1347,7 @@ export function createOclusao(deps) {
           lz = v[o + 6] * ex + v[o + 7] * ey + v[o + 8] * ez + v[o + 11];
         const ldx = v[o] * dx + v[o + 1] * dy + v[o + 2] * dz, ldy = v[o + 3] * dx + v[o + 4] * dy + v[o + 5] * dz,
           ldz = v[o + 6] * dx + v[o + 7] * dy + v[o + 8] * dz;
-        if (!r.grade.feito) { stats.bloqueios.pendente++; ultimoInst = q; return true; }
+        if (!r.grade.feito) { stats.bloqueios.pendente++; pedir(r); ultimoInst = q; return true; }
         if (gradeCorta(r.grade, lx, ly, lz, ldx, ldy, ldz, ta, tb)) { ultimoInst = q; return true; }
       }
     }

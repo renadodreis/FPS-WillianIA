@@ -14,6 +14,11 @@
      mirando   ≤ 10 % da vista de cada olho
      o alvo    olho dominante vê ≥ 85 % do tronco a 10 e a 25 m;
                o outro olho, ≥ 85 % também (é ele que mantém o alvo à vista)
+               e, da cabeça aos pés a 25 m, ≥ 75 %: o pé da massa, com 8 mm,
+               cobria as duas pernas (eram 65 % com qualquer mira aberta)
+     miolo     mirando com mira aberta, ≤ 15 % do círculo central de 20° do
+               olho que mira: a caixa da 12, 4,5 cm abaixo da linha, tapava 21,7 %
+               (com luneta não vale: ela é o miolo, e quem a mede é o furo)
      inteira   nada de coronha cortada pelo plano próximo, com o chão aparecendo
                por dentro (com a 12 no olho direito eram 2,2 % da vista; o
                0,15 % é a fresta de chanfro do guarda-mato, não corte)
@@ -26,7 +31,7 @@ const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { montar } = require('./helpers/vista-arma');
 
-const TETO = { quadril: 6, miolo: 0, mirando: 10, tronco: 85, oca: 0.15 }, NO_OMBRO = { ...TETO, quadril: 6.5, mirando: 12 };
+const TETO = { quadril: 6, miolo: 0, mirando: 10, tronco: 85, corpo: 75, miolo20: 15, oca: 0.15 }, NO_OMBRO = { ...TETO, quadril: 6.5, mirando: 12 };
 const ARMAS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 describe('a arma não tampa a visão', () => {
@@ -43,11 +48,13 @@ describe('a arma não tampa a visão', () => {
         if (q.vista > teto.quadril) ruins.push(`${olho}: no quadril tapa ${f(q.vista)} % da vista`);
         if (q.centro > teto.miolo) ruins.push(`${olho}: no quadril entra ${f(q.centro)} % no miolo`);
         if (m.vista > teto.mirando) ruins.push(`${olho}: mirando tapa ${f(m.vista)} % da vista`);
+        if (e === 1 && ![2, 6].includes(i) && m.centro > teto.miolo20) ruins.push(`${olho}: mirando tapa ${f(m.centro)} % do miolo`);
         const oc = B.oca(mirando, e);
         if (oc > teto.oca) ruins.push(`${olho}: mirando, a arma aparece cortada e oca em ${f(oc)} % da vista`);
         for (const D of g.melee ? [] : [10, 25]) {
           const a = B.alvo(mirando, e, D);
           console.log(`        alvo a ${D} m: vê ${f(a.tronco)} % do tronco, ${f(a.corpo)} % do corpo`);
+          if (D === 25 && a.corpo < teto.corpo) ruins.push(`${olho}: a 25 m vê só ${f(a.corpo)} % do corpo do alvo`);
           if (a.tronco < teto.tronco) ruins.push(`${olho}: a ${D} m vê só ${f(a.tronco)} % do tronco do alvo`);
         }
       });
