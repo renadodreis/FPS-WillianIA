@@ -26,6 +26,10 @@ import { corpoEmSolido, linhaLivre } from './aihelpers.js';
 
 export const RITMO_EVENTO = Object.freeze({
   PRIMEIRO_S: [28, 42],    // do começo da partida ao primeiro
+  /* quem está nos primeiros passos aprende sem evento: o relógio do primeiro começa
+     quando eles acabam. Mas não para sempre: no headset, quem ignora tudo leva 112 s
+     para ver os passos passarem, e o de recarregar nem aparece a quem não atira */
+  APRENDE_ATE_S: 120,
   RESPIRO_S: [60, 95],     // do fim de um ao começo do outro
   VOLTA_S: 18,             // depois de morte, voo, cinemática
   TENTA_S: 5,              // não havia lugar: olha de novo
@@ -44,14 +48,18 @@ const FRENTE = { N: [0, -1], S: [0, 1], L: [1, 0], O: [-1, 0] };
 
 /* ---------------- quando e qual ---------------- */
 export function criarDiretorDeEventos(sorte) {
+  const primeiro = sorte(...RITMO_EVENTO.PRIMEIRO_S);
   const D = {
-    ativo: null, ultimo: null, relogio: 0, proximo: sorte(...RITMO_EVENTO.PRIMEIRO_S), feitos: 0,
-    /* `tentar(tipo)` monta o evento e diz se deu */
-    passo(dt, livre, tentar) {
+    ativo: null, ultimo: null, relogio: 0, proximo: primeiro, feitos: 0, primeiro, esperou: false,
+    /* `tentar(tipo)` monta o evento e diz se deu; `aprendendo()`: ainda há passo do tutorial por mostrar */
+    passo(dt, livre, tentar, aprendendo = null) {
       D.relogio += dt;
       if (D.ativo) return null;
+      const aprende = !D.feitos && !!aprendendo && aprendendo();
+      if (aprende && D.relogio < RITMO_EVENTO.APRENDE_ATE_S) D.esperou = true;
+      else if (D.esperou) { D.esperou = false; if (!aprende) D.proximo = Math.max(D.proximo, D.relogio + D.primeiro); }
       if (!livre) { D.proximo = Math.max(D.proximo, D.relogio + RITMO_EVENTO.VOLTA_S); return null; }
-      if (D.relogio < D.proximo) return null;
+      if (D.esperou || D.relogio < D.proximo) return null;
       /* o primeiro é o avião, que se vê de qualquer lugar; depois, sorteio sem repetir enquanto der */
       const fila = TIPOS_DE_EVENTO.map(tipo => ({ tipo, k: !D.feitos ? (tipo === 'suprimento' ? 0 : 1) : tipo === D.ultimo ? 2 : sorte() })).sort((a, b) => a.k - b.k);
       for (const { tipo } of fila) if (tentar(tipo)) { D.ativo = D.ultimo = tipo; D.feitos++; return tipo; }
@@ -95,7 +103,7 @@ export function apoioDaCaixa(heightAt, x, z, out = {}) {
 export function criarEventos(deps) {
   const { player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo = null, Estrada = null, lugares = [], atracoes = [],
     Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, calar = () => {}, addScore = () => {},
-    frente = () => ({ x: 0, z: -1 }), ocupado = () => false, altoDoOlho = 1.6,
+    frente = () => ({ x: 0, z: -1 }), ocupado = () => false, aprendendo = null, altoDoOlho = 1.6,
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
   const sorte = sorteador(semente ^ 0xE7E9705), combate = diretorDe(player);
   const diretor = criarDiretorDeEventos(sorte);
@@ -660,7 +668,7 @@ export function criarEventos(deps) {
       if (!state.started || !(dt > 0)) return;
       const ev = api.atual;
       api.livre = !ocupado() && !player.dead && !state.flying && !state.cinematic && (!combate.emGraca || api.abrigado) && combate.atacantes === 0 && combate.intensidade < 0.7;   // o abrigo protege, não cala o mapa
-      diretor.passo(dt, api.livre, tentar);
+      diretor.passo(dt, api.livre, tentar, aprendendo);
       if (ev) {
         ev.t += dt;
         cuidarDaGente(dt);
