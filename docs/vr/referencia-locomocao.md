@@ -259,7 +259,7 @@ documenta o problema: quem senta é tratado como agachado, e a saída dele é o 
 sentado escolhido à mão
 ([docs](https://docs.engagevr.io/engage/avatars/seated-and-standing-vr-modes), por
 resumo de busca). Não achei jogo nem documentação que separe os dois sozinho. A altura
-não separa (de joelhos e na cadeira a cabeça fica na mesma faixa) e o tempo também não
+sozinha não separa (de joelhos e na cadeira a cabeça fica na mesma faixa) e o tempo também não
 (quem se esconde fica parado 30 s). A regra daqui é de equilíbrio: de cócoras o peso
 fica sobre os pés e a cabeça desce reta; na cadeira o quadril passa para trás do
 calcanhar e leva a cabeça junto.
@@ -269,7 +269,35 @@ calcanhar e leva a cabeça junto.
 | recuou 18 cm ou mais, e parou entre 0,95 e 1,38 m | sentado | 5 s sem mirar nem atirar |
 | não recuou | agachado | pelo tempo que for |
 | não recuou e apertou PULAR | em pé no jogo | na hora |
-| não recuou e somou 45 s andando no analógico | em pé no jogo | nos 45 s |
+| desceu reto, **anda** no analógico e o tronco está firme | em pé no jogo | 9 s andando |
+| foi para a frente 10 a 30 cm (ajoelhou), ou desceu a menos de 63 % da altura (cócoras) | agachado | a firmeza não vale |
+| nenhum dos acima e somou 45 s andando no analógico | em pé no jogo | nos 45 s |
+
+**Tronco firme (2026-12-24).** Os casos de quem senta sem recuar e o de EM PÉ guardado:
+
+- **Meta**: *"Expect that approximately half of players will play sitting down, while the
+  other half will prefer standing."* e *"Players may also alternate between the two as they
+  tire"*; se a pessoa muda de posição, *"the game should provide a quick way to recalibrate
+  the player's height"*.
+  [Seven design decisions](https://developers.meta.com/horizon/resources/seven-design-decisions/)
+- **Balanço da cabeça, medido pelo headset** (Fujimoto e Ashida, 2020): *"the SD was larger
+  in the standing than in the sitting posture"* e *"standing posture is less stable than the
+  sitting posture"*. O artigo compara sentado com EM PÉ, e não com agachado; os valores em
+  milímetros não estão no texto.
+  [Frontiers](https://www.frontiersin.org/articles/10.3389/fpsyg.2020.577305/full)
+- **Não encontrado:** jogo, SDK ou estudo que separe sentado de agachado só com headset e
+  controles, e número de balanço de cabeça de cócoras. O que existe é altura sozinha ou
+  botão de recalibrar.
+
+O balanço é medido no pescoço (10 cm atrás do olho), em blocos de 3 s, e só com a pessoa
+andando no analógico: quem se esconde fica parado. Três blocos com menos de 4,5 cm de
+diagonal erguem a vista, no mesmo deslize de 0,9 s. **Os 4,5 cm, os 3 blocos e os 63 % são
+estimativa desta base, não medida em gente.** Se a pessoa ficar em pé até 60 s depois de
+erguida assim, a sessão volta à regra dos 45 s. Os controles não entram na conta: descem
+junto com a cabeça tanto ao sentar quanto ao agachar.
+
+No modo EM PÉ o jogo não muda nada sozinho: 30 s com a cabeça entre 0,95 e 1,38 m e o visor
+pergunta, uma vez por sessão; segurar A por 0,8 s troca para AUTOMÁTICA.
 
 Os 18 cm e os segundos são estimativa, não medida em gente. Caso que continua ambíguo:
 quem dá um passo para trás **enquanto** agacha é lido como sentado 5 s depois, se não

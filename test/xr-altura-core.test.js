@@ -23,15 +23,17 @@ function sessao(armazem, rumo = 0.7) {
   const fx = -Math.sin(rumo), fz = -Math.cos(rumo);
   const S = {
     A, olho: () => y + A.desloc, max: 0, min: 9, saltos: 0, passo: 0, tr: 0,
-    ir(alvo, s, sinais, { re: re1 = re, lado: lado1 = lado, balanco = 0 } = {}) {
+    ir(alvo, s, sinais, { re: re1 = re, lado: lado1 = lado, balanco = 0, olha = 0, tronco = 0.012 } = {}) {
       const y0 = y === null ? alvo : y - S.tr, r0 = re, l0 = lado, n = Math.max(1, Math.round(s / DT));
       for (let i = 1; i <= n; i++) {
         t += DT; S.tr = treme(t) + balanco * 0.03 * Math.sin(t * 0.9);
         const k = i / n, e = k * k * (3 - 2 * k), antes = y === null ? null : S.olho();
         y = y0 + (alvo - y0) * e + S.tr; re = r0 + (re1 - r0) * e; lado = l0 + (lado1 - l0) * e;
-        const b = 0.012 * Math.sin(t * 1.1) + balanco * 0.05 * Math.sin(t * 0.7), c = 0.012 * Math.sin(t * 0.8) + balanco * 0.12 * Math.sin(t * 0.5);
+        const b = tronco * Math.sin(t * 1.1) + balanco * 0.05 * Math.sin(t * 0.7), c = tronco * Math.sin(t * 0.8) + balanco * 0.12 * Math.sin(t * 0.5);
+        /* virar a cabeça (`olha` rad para cada lado) leva o aparelho em volta do pescoço */
+        const g = rumo + olha * Math.sin(t * 1.3), gx = -Math.sin(g), gz = -Math.cos(g);
         const tras = re + b, l = lado + c;
-        A.medir(DT, y, sinais, { x: 3 - fx * tras - fz * l, z: -2 - fz * tras + fx * l, fx, fz });
+        A.medir(DT, y, sinais, { x: 3 - fx * tras - fz * l + 0.1 * (gx - fx), z: -2 - fz * tras + fx * l + 0.1 * (gz - fz), fx: gx, fz: gz });
         if (A.saltou()) S.saltos++;
         if (antes !== null) S.passo = Math.max(S.passo, Math.abs(S.olho() - antes));
         S.max = Math.max(S.max, S.olho()); S.min = Math.min(S.min, S.olho());
@@ -121,6 +123,62 @@ describe('trocar de postura no meio da partida, sem menu e sem salto', () => {
   });
 });
 
+/* O dono (24/12): "boneco aparece sempre agachando"; joga sentado E em pé. Entrou em
+   pé, a cabeça desceu reta, e o jogo o deixava agachado até apertar PULAR. */
+describe('sentou sem recuar a cabeça: o jogo percebe sozinho', () => {
+  for (const [de, para, re] of [[1.65, 1.21, 0], [1.65, 1.05, 0.06], [1.75, 1.30, 0.10], [1.58, 1.02, 0.05]]) {
+    it(`de ${de} a ${para} m, joga olhando para os lados: em pé no jogo em até 15 s andando, sem salto`, () => {
+      const S = sessao().ir(de, 2).ir(para, 0.9, undefined, { re }).limpa();
+      let s = 0; while (S.A.agachado && s < 60) { S.ficar(0.5, ANDANDO, { olha: 0.8 }); s += 0.5; }
+      assert.ok(s <= 15, `levou ${s} s andando`);
+      S.ficar(1.2, ANDANDO, { olha: 0.8 });
+      assert.ok(Math.abs(S.olho() - 1.62) < 0.04, `olho a ${S.olho().toFixed(3)} m`);
+      assert.ok(S.passo < PASSO_MAX, `a vista saltou ${(S.passo * 100).toFixed(1)} cm num quadro`);
+      assert.equal(S.saltos, 0, 'piscou a tela numa troca que ninguém pediu');
+    });
+  }
+  it('anda aos poucos, 2 s de cada vez, atirando no meio', () => {
+    const S = sessao().ir(1.65, 2).ir(1.21, 0.9);
+    for (let i = 0; i < 9; i++) S.ficar(2, ANDANDO, { olha: 0.6 }).ficar(1.5, { ocupado: true }, { olha: 0.3 });
+    assert.equal(S.A.agachado, false);
+  });
+  it('ergueu quem estava agachado: levantou em seguida, e a sessão não repete o erro', () => {
+    const S = sessao().ir(1.65, 2).ir(1.21, 0.5).ficar(12, ANDANDO).ir(1.65, 0.6).ficar(2).ir(1.21, 0.5).limpa().ficar(35, ANDANDO);
+    assert.equal(S.A.agachado, true);
+    assert.ok(S.max < 1.27, `a vista subiu a ${S.max.toFixed(2)} m`);
+  });
+});
+
+describe('modo EM PÉ guardado, e a pessoa sentada', () => {
+  const emPe = () => { const g = armazem(); g.setItem('callofai_vr', JSON.stringify({ altura: 'empe', modo: 'passos' })); return g; };
+  const conta = (S, s, sinais) => { let n = 0; for (let i = 0; i < s * 4; i++) { S.ficar(0.25, sinais); if (S.A.ofereceu()) n++; } return n; };
+  for (const [como, S0] of [['entrou sentada', g => sessao(g).ir(1.05, 1)], ['entrou em pé e sentou', g => sessao(g).ir(1.65, 2).sentar(1.10)]]) {
+    it(`${como}: pergunta uma vez por sessão, e sem resposta nada muda`, () => {
+      const g = emPe(), S = S0(g);
+      assert.equal(conta(S, 20, ANDANDO), 0, 'perguntou cedo demais');
+      assert.equal(conta(S, 200, ANDANDO), 1);
+      assert.equal(S.A.modo, 'empe'); assert.equal(JSON.parse(g.getItem('callofai_vr')).altura, 'empe');
+      assert.ok(S.olho() < 1.14, `ergueu sem perguntar: ${S.olho().toFixed(2)} m`);
+    });
+  }
+  it('um toque é pulo e não troca nada; segurar troca, guarda e ergue sem salto', () => {
+    const g = emPe(), S = sessao(g).ir(1.05, 1);
+    conta(S, 31); S.ficar(0.3, { levanta: true, aceita: true }).ficar(0.5);
+    assert.equal(S.A.modo, 'empe', 'um toque trocou a escolha');
+    S.limpa().ficar(1, { levanta: true, aceita: true }).ficar(1.5);
+    assert.equal(S.A.trocouPorOferta(), true); assert.equal(S.A.modo, 'auto');
+    assert.deepEqual(JSON.parse(g.getItem('callofai_vr')), { altura: 'auto', modo: 'passos' });
+    assert.ok(Math.abs(S.olho() - 1.62) < 0.03, `olho a ${S.olho().toFixed(3)} m`);
+    assert.ok(S.passo < PASSO_MAX && S.saltos === 0, `a vista saltou ${(S.passo * 100).toFixed(1)} cm`);
+  });
+  it('de pé, ou agachando 20 s de cada vez, ninguém é perguntado; e segurar PULAR sem pergunta não troca', () => {
+    const S = sessao(emPe()).ir(1.65, 1); let n = conta(S, 60);
+    for (let i = 0; i < 6; i++) { S.ir(1.15, 0.5); n += conta(S, 20); S.ir(1.65, 0.5); n += conta(S, 2); }
+    S.ficar(3, { levanta: true, aceita: true });
+    assert.equal(n, 0); assert.equal(S.A.modo, 'empe');
+  });
+});
+
 describe('agachar de verdade nunca vira sentar', () => {
   /* onde a cabeça vai, medido do lugar onde a pessoa estava em pé */
   const JEITOS = {
@@ -149,6 +207,18 @@ describe('agachar de verdade nunca vira sentar', () => {
   it('atravessar o mato agachado, 40 s no analógico', () => {
     const S = sessao().ir(1.65, 2).ir(1.15, 0.5).limpa().ficar(40, ANDANDO, { balanco: 1 });
     assert.ok(S.max < 1.21, `a vista subiu a ${S.max.toFixed(2)} m`);
+  });
+  /* o outro lado da firmeza: quem se esconde não pode ser erguido na frente da mira */
+  for (const [nome, h, re, o] of [['de cócoras até o calcanhar, imóvel', 1.00, 0.04, {}], ['um joelho no chão, imóvel', 1.18, -0.15, {}], ['de joelhos, imóvel', 1.20, -0.25, {}],
+    ['meio agachado, balançando 5 cm', 1.25, 0.08, { tronco: 0.05 }], ['meio agachado, balançando 3 cm', 1.25, 0.08, { tronco: 0.03 }]]) {
+    it(`${nome}: 40 s andando no mato, olhando em volta`, () => {
+      const S = sessao().ir(1.65, 2).ir(h, 0.5, undefined, { re, ...o }).limpa().ficar(40, ANDANDO, { olha: 0.8, ...o });
+      assert.equal(S.A.agachado, true); assert.ok(S.max < h + 0.08, `a vista subiu a ${S.max.toFixed(2)} m`);
+    });
+  }
+  it('desceu reto e ficou imóvel no esconderijo, 5 min sem andar', () => {
+    const S = sessao().ir(1.65, 2).ir(1.20, 0.5).limpa().ficar(300, undefined, { olha: 0.8 });
+    assert.equal(S.A.agachado, true); assert.ok(S.max < 1.26);
   });
   it('sentado, debruçar 35 cm agacha pelo tempo que for, e voltar levanta', () => {
     const S = sessao().ir(1.18, 1).ir(0.83, 0.5, undefined, { re: -0.2 }).ficar(60);
