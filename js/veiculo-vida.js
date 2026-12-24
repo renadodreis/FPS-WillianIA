@@ -21,15 +21,18 @@
    (scripts/bots.js) e o cliente (js/veiculos.js) importam ESTE arquivo.
    ================================================================ */
 import { NEXUS } from './paredes.js';
+import { CAIXAS_DOS_CARROS } from './caixas-carros.js';
 
 /* ---------------- tipos ----------------
    `caixas`: o casco que segura bala, no referencial do CHASSI — origem na
    origem do grupo do veículo (o centro de massa do cannon, para os carros;
    o pé do trem de pouso, para o helicóptero), +X é a frente, +Y para cima.
-   Planta = a do modelo desenhado (js/car.js normaliza o GLB para 98 % da
-   caixa física em X/Z); altura = a do modelo, sem o vão livre debaixo do
-   assoalho [INFERÊNCIA no vão]. Medido contra o desenho em
-   test/veiculo-vida-jogo.test.js.
+   São o DESENHO, em peças: as dos carros saem do modelo
+   (scripts/caixas-dos-carros.mjs), as do helicóptero das medidas dele. A 1ª é
+   a principal: a fumaça e o alvo do estilhaço (js/veiculos.js) leem só ela.
+   `casco`: a caixa que envolve todas; quem não a cruza não testa as peças.
+   `planta`: meio comprimento e meia largura do carro para o servidor conferir
+   o carro solto contra parede (não é caixa de bala: não acompanha as peças).
    `acimaDoChao`: altura da origem sobre o chão com o veículo parado (a
    conta de spawn do js/car.js: apoio + raio da roda − centro da roda + 3 cm
    − comDrop) — é o que o servidor e os bots usam para quem nunca andou.
@@ -43,10 +46,9 @@ import { NEXUS } from './paredes.js';
    [INFERÊNCIA] a escala em tiros de fuzil: buggy 30, esportivo 45 (o sedã
    do PUBG), caminhão ×1,5 do esportivo (a razão caminhão/sedã do Fortnite)
    = 68, helicóptero ×1,875 (Choppa/sedã) = 84. */
-/* Caixas CALIBRADAS pelo desenho (test/veiculo-vida-jogo.test.js mede os
-   vértices da lataria no referencial do chassi, percentis 0,5–99,5 % em
-   planta e 99,5 % no teto): buggy x ±1,73 z ±0,73 teto 0,54; esportivo
-   x −1,82…1,81 z ±0,74 teto 0,52; caminhão x −2,47…2,54 z ±1,03 teto 2,14. */
+/* OS CARROS ERAM UMA CAIXA SÓ, do para-choque ao teto: a do caminhão tinha 2,14 m
+   de altura até em cima do capô, que para em 0,4. A retícula ficava branca num
+   inimigo inteiro à vista e a bala parava no ar (test/carros-caixas-bala). */
 /* AS CAIXAS DO HELICÓPTERO SÃO AS PEÇAS DESENHADAS (js/heli.js — os números
    são os de lá; test/heli-caixas-bala). Eram duas: o leme passava 40 cm da
    caixa da cauda, e mastro, esquis e suportes não tinham caixa — a bala
@@ -79,22 +81,30 @@ function caixasDoHeli() {
   return c.map(b => Object.freeze({ min: Object.freeze(b.min.map(v => +v.toFixed(4))), max: Object.freeze(b.max.map(v => +v.toFixed(4))) }));
 }
 
+function casco(caixas) {
+  const lado = (e, f) => [0, 1, 2].map(k => f(...caixas.map(c => c[e][k])));
+  return Object.freeze({ min: Object.freeze(lado('min', Math.min)), max: Object.freeze(lado('max', Math.max)) });
+}
+const pecas = caixas => ({ caixas: Object.freeze(caixas), casco: casco(caixas) });
+const doCarro = tipo => pecas(CAIXAS_DOS_CARROS[tipo].map(c =>
+  Object.freeze({ min: Object.freeze(c.slice(0, 3)), max: Object.freeze(c.slice(3)) })));
+
 export const TIPOS = Object.freeze({
   buggy: Object.freeze({
     nome: 'BUGGY', vida: 780, acimaDoChao: 0.58, raio: 1.95,
-    caixas: Object.freeze([{ min: [-1.73, -0.40, -0.73], max: [1.73, 0.54, 0.73] }]),
+    planta: Object.freeze([1.73, 0.73]), ...doCarro('buggy'),
   }),
   esportivo: Object.freeze({
     nome: 'ESPORTIVO GT', vida: 1170, acimaDoChao: 0.555, raio: 2.05,
-    caixas: Object.freeze([{ min: [-1.82, -0.42, -0.74], max: [1.81, 0.52, 0.74] }]),
+    planta: Object.freeze([1.82, 0.74]), ...doCarro('esportivo'),
   }),
   caminhao: Object.freeze({
     nome: 'CAMINHÃO MILITAR', vida: 1760, acimaDoChao: 0.554, raio: 2.84,
-    caixas: Object.freeze([{ min: [-2.47, -0.20, -1.03], max: [2.54, 2.14, 1.03] }]),
+    planta: Object.freeze([2.54, 1.03]), ...doCarro('caminhao'),
   }),
   heli: Object.freeze({
     nome: 'HELICÓPTERO', vida: 2180, acimaDoChao: 0, raio: 3.66,
-    caixas: Object.freeze(caixasDoHeli()),
+    planta: Object.freeze([3.65, 0.8634]), ...pecas(caixasDoHeli()),
   }),
 });
 export const HELI = 'heli';
@@ -198,6 +208,17 @@ function paraLocal(vx, vy, vz, pose, out) {
 }
 const _o = [0, 0, 0], _d = [0, 0, 0];
 
+function cruza(o, d, best, cx) {   // passa pela caixa antes de `best` (nascer dentro conta)
+  let t0 = 0, t1 = best;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(d[k]) < 1e-12) { if (o[k] < cx.min[k] || o[k] > cx.max[k]) return false; continue; }
+    const a = (cx.min[k] - o[k]) / d[k], b = (cx.max[k] - o[k]) / d[k];
+    t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+const contem = (cx, o) => o[0] > cx.min[0] && o[0] < cx.max[0] && o[1] > cx.min[1] && o[1] < cx.max[1] && o[2] > cx.min[2] && o[2] < cx.max[2];
 /* slab test no referencial local; a mesma regra do `Structures.rayHit`:
    origem DENTRO da caixa não conta (t0 fica em 0) */
 function slabLocal(o, d, best, cx) {
@@ -220,6 +241,9 @@ export function raioNoVeiculo(o, d, maxDist, pose, tipo) {
   if (!T) return Infinity;
   paraLocal(o.x - pose.x, o.y - pose.y, o.z - pose.z, pose, _o);
   paraLocal(d.x, d.y, d.z, pose, _d);
+  if (!cruza(_o, _d, maxDist, T.casco)) return Infinity;
+  // nascer dentro do veículo não conta, e as peças se sobrepõem: dentro de uma, nenhuma barra
+  for (const cx of T.caixas) if (contem(cx, _o)) return Infinity;
   let best = maxDist;
   for (const cx of T.caixas) best = slabLocal(_o, _d, best, cx);
   return best < maxDist ? best : Infinity;

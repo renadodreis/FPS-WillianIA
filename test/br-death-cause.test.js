@@ -10,10 +10,10 @@ describe('Dano — causa explícita e compatível', { skip: !CHROME && 'Chrome n
 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    lateAttacker = io(`http://localhost:${PORT}`, { transports: ['websocket'] });
+    lateAttacker = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(resolve => lateAttacker.once('init', resolve));
     lateAttacker.emit('hello', { nick: 'TiroTardio' });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
   });
   after(async () => {
     if (host) host.close();

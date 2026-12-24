@@ -18,7 +18,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { acabarArma, materialAcabado, MATERIAIS } from './acabamento.js';
+import { acabarArma, materialAcabado, MATERIAIS, DOBRA } from './acabamento.js';
 
 const VINCO = 0.62;                     // rad: abaixo disto a dobra é curva, não quina
 
@@ -61,7 +61,10 @@ function arredonda(pts, rc) {
 export function perfil(pts, larg, { x = 0, ch = 0.002, voltas = 1, furos = [], rc = 0 } = {}) {
   pts = arredonda(pts, rc);
   furos = furos.map(f => arredonda(f, rc));
-  const forma = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  /* o ExtrudeGeometry só acerta o sentido dos FUROS quando o contorno de fora
+     vem anti-horário: no outro, a parede do furo sai do avesso e não se desenha */
+  const fora = pts.map(([z, y]) => new THREE.Vector2(z, y));
+  const forma = new THREE.Shape(THREE.ShapeUtils.isClockWise(fora) ? fora.reverse() : fora);
   for (const f of furos) forma.holes.push(new THREE.Path(f.map(([z, y]) => new THREE.Vector2(z, y))));
   const c = Math.min(ch, larg * 0.49);
   const g = new THREE.ExtrudeGeometry(forma, { depth: larg - 2 * c, steps: 1, curveSegments: 4,
@@ -102,6 +105,43 @@ export const anel = (r, e, d, x, y, z, seg = 24) =>
   torno([[z - d / 2, r], [z - d / 2, r + e * 0.7], [z - d / 4, r + e], [z + d / 4, r + e], [z + d / 2, r + e * 0.7], [z + d / 2, r]], x, y, { seg, fecha: false });
 export const gira = (g, rx, ry, rz, cx = 0, cy = 0, cz = 0) => g.translate(-cx, -cy, -cz)
   .applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))).translate(cx, cy, cz);
+
+/* A `dobra` da coronha (js/acabamento.js) anda por VÉRTICE: o triângulo que vai
+   do punho à soleira atravessava a zona que curva sem vértice nela, e a face
+   dobrava por cima de si mesma. Onde há FURO junto dela isso abre a madeira
+   (2,4 % da vista na DMR). Aqui a peça ganha vértices nos planos dessa zona; a
+   forma não muda. Só a DMR usa: nas outras a folga já está dentro do teto. */
+const FATIAS = [0, 1 / 3, 2 / 3, 1].map(t => DOBRA.Z0 + (DOBRA.Z1 - DOBRA.Z0) * t);
+function fatiar(g) {
+  const P = g.attributes.position.array, N = g.attributes.normal.array;
+  let tris = [];
+  for (let i = 0; i < P.length; i += 9) tris.push([0, 3, 6].map(k => [P[i + k], P[i + k + 1], P[i + k + 2], N[i + k], N[i + k + 1], N[i + k + 2]]));
+  if (!tris.some(t => t.some(v => v[2] > DOBRA.Z0) && t.some(v => v[2] < DOBRA.Z1))) return g;
+  for (const z of FATIAS) {
+    const novo = [];
+    for (const t of tris) {
+      const lado = t.map(v => (Math.abs(v[2] - z) < 1e-6 ? 0 : Math.sign(v[2] - z)));
+      if (!(lado.includes(1) && lado.includes(-1))) { novo.push(t); continue; }
+      const partes = { '1': [], '-1': [] };
+      for (let k = 0; k < 3; k++) {
+        const a = t[k], b = t[(k + 1) % 3], la = lado[k], lb = lado[(k + 1) % 3];
+        if (la >= 0) partes[1].push(a);
+        if (la <= 0) partes[-1].push(a);
+        if (la * lb < 0) {
+          // sempre do lado de menor z: a aresta vizinha acha o mesmo ponto, sem fresta
+          const [u, v] = a[2] < b[2] ? [a, b] : [b, a], f = (z - u[2]) / (v[2] - u[2]), m = u.map((x, j) => x + (v[j] - x) * f);
+          m[2] = z; partes[1].push(m); partes[-1].push(m);
+        }
+      }
+      for (const q of Object.values(partes)) for (let k = 1; k + 1 < q.length; k++) novo.push([q[0], q[k], q[k + 1]]);
+    }
+    tris = novo;
+  }
+  const f = tris.flat();
+  return new THREE.BufferGeometry()
+    .setAttribute('position', new THREE.Float32BufferAttribute(f.flatMap(v => v.slice(0, 3)), 3))
+    .setAttribute('normal', new THREE.Float32BufferAttribute(f.flatMap(v => v.slice(3)), 3));
+}
 
 /* junta as peças [geometria, material] numa malha só, já com o acabamento */
 export function forjarPeca(lista, nome) {
@@ -170,18 +210,24 @@ function trovao() {
   return { corpo, pecas: { pump: { lista: telha }, gatilho: { lista: gatilho, eixo: [0, 0.004, 0.138] } }, muzzle: [0, Y, -0.525] };
 }
 
-/* tubo de luneta aberto de ponta a ponta: parede de 2 mm, e o miolo é ar */
-function luneta(y, z0, z1, rOc, rOb, { x = 0, base = 0.07, larg = 0.012, mat = 'acoFosco' } = {}) {
-  const m = z0 + (z1 - z0) * 0.30, n = z0 + (z1 - z0) * 0.62, e = 0.0022, c = Math.min(rOc, rOb) - 0.0015;
-  const casca = torno([[z1, rOb], [z1, rOb + e], [n - 0.03, rOb + e], [n, c + e], [m, c + e], [m + 0.02, rOc + e], [z0, rOc + e], [z0, rOc],
-    [m + 0.02, rOc], [m, c], [n, c], [n - 0.03, rOb]], x, y, { seg: 24, fecha: false });
-  const out = [[casca, mat]];
-  // torres de ajuste: baixas, e a de cima fica de lado para não furar a vista
-  const zt = (m + n) / 2;
-  out.push([gira(torno([[0, 0.0075], [0.009, 0.0075], [0.010, 0.006]], 0, 0, { seg: 14 }), 0, Math.PI / 2, 0).translate(x + c + e - 0.001, y, zt), mat]);
-  for (const z of [m - 0.012, n + 0.012]) {
-    out.push([anel(c + e - 0.0006, 0.0032, 0.013, x, y, z, 20), 'aco']);
-    out.push([caixa(larg, y - c - e - base + 0.003, 0.013, x, (y - c - e + base) / 2, z), 'aco']);
+/* LUNETA EM CONE. O olho que mira para a `OLHO` da ocular (é o recuo de
+   js/xr/xrweapon.js e o `eyeRelief` do perfil), e dali um tubo reto fecha sobre si mesmo: com
+   25 cm sobravam 47 % do diâmetro para ver o alvo. Aqui as duas paredes abrem
+   junto com a linha do olho: a de dentro a 88-91 % do cone que passa pela borda
+   da ocular (de fio para quem mira, não aparece) e a de fora abaixo de 100 %
+   (some atrás da ocular). `r` é o raio de FORA da ocular, `comp` o comprimento. */
+const OLHO = 0.20;
+function luneta(y, z0, r, comp, { base = 0.07, larg = 0.012, mat = 'acoFosco' } = {}) {
+  const cone = (z, f) => [z, f * r * (OLHO + z0 - z) / OLHO], z1 = z0 - comp, zi = t => z0 - comp * t;
+  const casca = torno([cone(z1, 0.910), cone(z1, 0.985), cone(zi(0.80), 0.985), cone(zi(0.72), 0.955), cone(zi(0.24), 0.955), cone(zi(0.17), 0.990), [z0, r], [z0, 0.88 * r]],
+    0, y, { seg: 28, fecha: false });
+  const out = [[casca, mat]], raio = z => cone(z, 1)[1];
+  for (const t of [0.34, 0.62]) {
+    const z = zi(t), R = raio(z);
+    out.push([torno([[z - 0.0055, R * 0.95], [z - 0.0055, R * 0.985], [z + 0.0055, R * 0.985], [z + 0.0055, R * 0.95]], 0, y, { seg: 28, fecha: false }), 'aco']);
+    out.push([caixa(larg, y - R * 0.95 - base + 0.003, 0.011, 0, (y - R * 0.95 + base) / 2, z), 'aco']);
+    // ajuste no pé, e não no tubo: a parede tem 2 mm, e ele furaria a vista por dentro
+    out.push([gira(torno([[0, 0.0052], [0.0045, 0.0052], [0.0055, 0.0040]], 0, 0, { seg: 12 }), 0, Math.PI / 2, 0).translate(larg / 2, base + 0.006, z), mat]);
   }
   return out;
 }
@@ -249,12 +295,12 @@ function falcao() {
     [perfil([[-0.385, 0.032], [-0.412, 0.032], [-0.412, 0.074], [-0.385, 0.074]], 0.020, { ch: 0.004, voltas: 2 }), 'aco'],
     // guarda-mão ventilado
     [perfil([[-0.088, 0.010], [-0.088, 0.058], [-0.368, 0.054], [-0.374, 0.046], [-0.374, 0.026], [-0.360, 0.018], [-0.120, 0.006]], 0.043, { ch: 0.009, voltas: 3, rc: 0.008 }), 'oliva'],
-    // coronha com furo de polegar; a barriga começa ACIMA da palma (era na altura dela: 5,7 cm de cabo atrás da mão)
-    [perfil([[0.158, 0.054, 0], [0.200, 0.046], [0.300, 0.040], [0.330, 0.052], [0.450, 0.050, 0], [0.450, -0.080, 0], [0.430, -0.080], [0.330, -0.046], [0.282, -0.034], [0.250, -0.033], [0.241, -0.046], [0.243, -0.106], [0.236, -0.116], [0.214, -0.112], [0.204, -0.090], [0.190, -0.046], [0.174, -0.016], [0.158, -0.004, 0]], 0.031, { ch: 0.009, voltas: 3, rc: 0.016,
-      furos: [[[0.246, 0.020], [0.312, 0.016], [0.318, -0.010], [0.288, -0.016], [0.248, -0.014]]] }), 'oliva'],
+    // coronha com furo de polegar, onde o polegar do boneco passa (z 0,21-0,24); a barriga começa ACIMA da palma (era na altura dela: 5,7 cm de cabo atrás da mão)
+    [fatiar(perfil([[0.158, 0.054, 0], [0.186, 0.038], [0.300, 0.029], [0.330, 0.040], [0.450, 0.042, 0], [0.450, -0.080, 0], [0.430, -0.080], [0.330, -0.046], [0.282, -0.034], [0.250, -0.033], [0.241, -0.046], [0.243, -0.106], [0.236, -0.116], [0.214, -0.112], [0.204, -0.090], [0.190, -0.046], [0.174, -0.016], [0.158, -0.004, 0]], 0.031, { ch: 0.009, voltas: 2, rc: 0.016,
+      furos: [[[0.205, 0.013], [0.246, 0.013], [0.248, -0.016], [0.236, -0.021], [0.209, -0.020]]] })), 'oliva'],
     [caixa(0.037, 0.134, 0.018, 0, -0.015, 0.458, { ch: 0.005, voltas: 2 }), 'borracha'],
     guardaMato(0.094, 0.180, -0.002, 0.034, 0.010, 'aco'),
-    ...luneta(MIRA, 0.140, -0.110, 0.0205, 0.0255, { base: 0.064 }),
+    ...luneta(MIRA, 0.140, 0.0227, 0.088, { base: 0.064 }),
     [caixa(0.018, 0.006, 0.180, 0, 0.0675, 0.010), 'aluminio'],
   ];
   for (let i = 0; i < 5; i++) for (const x of [-1, 1]) corpo.push([caixa(0.004, 0.012, 0.030, x * 0.0205, 0.034, -0.125 - i * 0.048, { ch: 0.0014 }), 'fosco']);
@@ -343,7 +389,7 @@ function agulha() {
     [caixa(0.030, 0.138, 0.014, 0, -0.020, 0.456, { ch: 0.004, voltas: 2 }), 'borracha'],
     [perfil([[0.290, 0.030], [0.400, 0.034], [0.396, 0.050], [0.296, 0.048]], 0.030, { ch: 0.007, voltas: 2, rc: 0.006 }), 'borracha'],
     guardaMato(0.094, 0.170, -0.012, 0.032, 0.009, 'gelo'),
-    ...luneta(MIRA, 0.150, -0.140, 0.0210, 0.0280, { base: 0.062 }),
+    ...luneta(MIRA, 0.150, 0.0232, 0.100, { base: 0.062 }),
   ];
   for (let i = 0; i < 6; i++) for (const x of [-1, 1]) corpo.push([caixa(0.003, 0.008, 0.026, x * 0.0175, 0.022, -0.100 - i * 0.038, { ch: 0.001 }), 'fosco']);
   const mag = [[perfil([[0.066, -0.010], [0.064, -0.074], [-0.014, -0.070], [-0.012, -0.010]], 0.022, { ch: 0.003 }), 'aco'], [caixa(0.026, 0.009, 0.084, 0, -0.075, 0.025, { ch: 0.002 }), 'borracha']];

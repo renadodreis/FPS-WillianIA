@@ -207,7 +207,7 @@ export function acabarArma(mesh, { metros = 1, porIlha = null, material = MATERI
 /* O colete (js/fpcolete.js) é peça da malha do corpo: x = nível, y = resto de
    proteção. A peça que o jogador não tem vira um ponto, e o tecido queima do ruído
    para fora conforme o resto cai. Uniformes, e não material: nada recompila. */
-export const NO_CORPO = { uColete: { value: new THREE.Vector2() }, uColeteCor: { value: new THREE.Color() } };
+export const NO_CORPO = { uColete: { value: new THREE.Vector2() }, uColeteCor: { value: new THREE.Color() }, uColetePano: { value: new THREE.Color() } };
 
 /* Pano e couro sobre a malha SKINADA do corpo. Só muda o shader do material que
    ela já tem: mesmos vértices, mesmo mapa, mesma draw call. O desenho mora na
@@ -236,7 +236,7 @@ if ( aColete.x > uColete.x + 0.5 || aColete.y > uColete.y ) transformed = vec3( 
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying float vLuva; varying vec3 vPano, vPanoN; varying vec2 vColete;
-uniform vec2 uColete; uniform vec3 uColeteCor;
+uniform vec2 uColete; uniform vec3 uColeteCor, uColetePano;
 ${RUIDO}
 // fio que alarga até o pixel e some quando não cabe mais nele: nada cintila
 float fioPano( float x ) {
@@ -254,14 +254,17 @@ diffuseColor.rgb *= mix( ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP ),
 	( 0.50 + 0.22 * usoP ) * ( 0.72 + 0.56 * graoP ), luvaP );
 float danoP = 1.0 - uColete.y, limiarP = 0.20 * smoothstep( 0.0, 0.1, danoP ) + 0.42 * danoP;
 float rasgoP = ruidoArma( vPano * 34.0 ) * 0.7 + ruidoArma( vPano * 110.0 ) * 0.3 - limiarP;
-vec3 coleteP = mix( vec3( 0.028, 0.030, 0.033 ), uColeteCor, vColete.y ) * ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP );
+vec3 coleteP = ( vColete.y > 1.5 ? uColeteCor : mix( vec3( 0.028, 0.030, 0.033 ), uColetePano, vColete.y ) ) * ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP );
 coleteP = mix( coleteP, vec3( 0.30, 0.25, 0.17 ), ( 1.0 - smoothstep( 0.0, 0.05, abs( rasgoP ) ) ) * step( 0.001, danoP ) );  // fibra à mostra na beira
 coleteP = mix( vec3( 0.010, 0.009, 0.008 ), coleteP, max( smoothstep( -0.02, 0.02, rasgoP ), step( danoP, 0.001 ) ) );
 diffuseColor.rgb = mix( diffuseColor.rgb, coleteP, vColete.x );`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix( 0.94 - 0.10 * tramaP, 0.50 + 0.22 * graoP + 0.12 * usoP, luvaP );`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor = 0.0;`);
+metalnessFactor = 0.0;`)
+      // o friso do colete é fita refletiva: à noite o pano some e é nele que se lê o nível
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+totalEmissiveRadiance += coleteP * 0.2 * vColete.x * step( 1.5, vColete.y );`);
   };
   mat.customProgramCacheKey = () => 'acabamentoPano';
   return mesh;

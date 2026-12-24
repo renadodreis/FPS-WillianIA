@@ -42,6 +42,18 @@ it('as peças do tronco ficam fora da vista do monitor', () => {
   assert.equal(v.length, 0, `${v.length} vértices na frente da câmera do monitor`);
 });
 
+/* L* do CIE: a claridade é o que sobra para quem não separa verde de amarelo */
+const claridade = c => { const y = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y; };
+it('o pano é sóbrio e a claridade separa os três; a cor viva é do friso', async () => {
+  const { mostrarColete } = await import('../js/fpcolete.js');
+  const { NO_CORPO } = await import('../js/acabamento.js');
+  const sat = c => { const h = {}; c.getHSL(h); return h.s; };
+  const n = [50, 100, 150].map(m => { mostrarColete(m, m); const p = NO_CORPO.uColetePano.value, f = NO_CORPO.uColeteCor.value; return { L: claridade(p), pano: sat(p), friso: sat(f), Lf: claridade(f) }; });
+  const [verde, azul, areia] = n;
+  assert.ok(verde.L - azul.L > 15 && areia.L - verde.L > 15, `claridades juntas: ${n.map(x => x.L.toFixed(0))}`);
+  for (const x of [azul, areia]) assert.ok(x.pano < x.friso * 0.75, `pano vivo demais: ${x.pano.toFixed(2)} contra ${x.friso.toFixed(2)} do friso`);
+});
+
 it('o nível sai do tamanho do colete, e zerado não há nenhum', async () => {
   const { mostrarColete } = await import('../js/fpcolete.js');
   const { NO_CORPO } = await import('../js/acabamento.js');

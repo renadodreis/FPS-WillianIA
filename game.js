@@ -53,6 +53,7 @@ import { createGrass } from './js/grass.js';
 import { createLoteCena } from './js/lotecena.js';
 import { createBonecos } from './js/bonecos.js';
 import { createVolcano } from './js/volcano.js';
+import { assentarSombra } from './js/sombra.js';
 import { createEnemies } from './js/enemies.js';
 import { createBoss } from './js/boss.js';
 import { createAmb } from './js/amb.js';
@@ -563,9 +564,9 @@ pularBrilhoDeFosco(THREE.ShaderChunk);
 pularLuzSemAlcance(THREE.ShaderChunk);   // depois do CSM: é ele que troca o trecho de luz do three
 for (const l of csm.lights) {
   l.color.setHex(0xffe7c0);
-  l.shadow.bias = -0.00022;
   l.shadow.normalBias = 0.02;
 }
+assentarSombra(csm, { emXR: () => renderer.xr.isPresenting });   // a sombra encosta no pé (js/sombra.js)
 let csmFarCursor = 1, csmFullRefresh = true, csmLastUpdateMask = 0;
 for (let i = 0; i < csm.lights.length; i++)
   csm.lights[i].shadow.autoUpdate = i === 0;
@@ -1361,7 +1362,7 @@ const ui = {
   bossWrap: $('bossWrap'), bossFill: $('bossFill'), dmgDir: $('dmgDir'), banner: $('banner'),
   scope: $('scope'), waterTint: $('waterTint'), healFx: $('healFx'), armorFill: $('armorFill'),
   missionText: $('missionText'), invPanel: $('invPanel'), invList: $('invList'), deathScreen: $('deathScreen'),
-  deathSub: $('deathSub'), deathBtns: $('deathBtns'),
+  deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
 let bannerTimer = null;
 function showBanner(html, dur = 3500) {
@@ -1600,7 +1601,8 @@ controls.addEventListener('lock', () => {
 });
 controls.addEventListener('unlock', () => {
   state.pointerLocked = false;
-  if (state.started && !state.lockFailed) setPaused(true);
+  // a tela de morte soltou o mouse para o ASSISTIR ser clicável: não é pausa
+  if (state.started && !state.lockFailed && !Morte.naTela) setPaused(true);
 });
 
 /* ================================================================
@@ -1658,12 +1660,18 @@ const Morte = {
     if (state.paused) setPaused(false);
     MENU.close();
     if (ui.deathBtns) ui.deathBtns.hidden = !solo;
+    /* ONLINE a saída é ASSISTIR, e ela responde na hora (br-game.js). O mouse
+       sai da trava como no solo: preso, ele não alcança botão nenhum. */
+    const podeAssistir = !solo && !!window.__BR_assistir;
+    ui.btnAssistir.hidden = !podeAssistir;
+    if (podeAssistir && !__mobile) ui.btnAssistir.textContent = `👁 \u00a0ASSISTIR A PARTIDA · ${Passos.controle('jump', 'pc')}`;
     if (ui.deathSub) {
       ui.deathSub.textContent = solo
         ? 'o mundo continua o mesmo — escolha como seguir'
-        : 'reiniciando...';
+        : 'a partida continua sem você';
     }
     ui.deathScreen.classList.add('show');
+    if (podeAssistir) try { controls.unlock(); } catch (e) {}
     if (!solo) return;
     /* SOLTA O PONTEIRO. Nada soltava o pointer lock na morte: o jogador
        seguia olhando (e, até o gate do playerUpdate, andando e pulando) por
@@ -1678,6 +1686,7 @@ const Morte = {
   esconder() {
     ui.deathScreen.classList.remove('show');
     if (ui.deathBtns) ui.deathBtns.hidden = true;
+    ui.btnAssistir.hidden = true;
   },
 };
 
@@ -4050,6 +4059,7 @@ const XRUI = createXrUi({
     // em partida online o morto fica morto até a rodada acabar
     podeReaparecer: () => !window.__BR_active,
     morto: () => Morte.naTela,
+    assistir: () => window.__BR_assistir && window.__BR_assistir(),
   },
 });
 /* CONVERSA, PLACAR E SALA DENTRO DO MUNDO. As três telas sociais do BR são DOM,
@@ -5509,6 +5519,7 @@ $('btnRetry').addEventListener('click', e => {
     try { controls.lock(); } catch (err) { state.lockFailed = true; }
   }
 });
+$('btnAssistir').addEventListener('click', e => { e.stopPropagation(); if (window.__BR_assistir) window.__BR_assistir(); });
 $('btnDeathMenu').addEventListener('click', e => { e.stopPropagation(); voltarAoMenu(); });
 /* ENTER/ESPAÇO nos botões da morte. A navegação por teclado do menu
    (js/menuscene.js) tem escopo no #panel e só vale com o #overlay na tela —
@@ -5519,6 +5530,7 @@ ui.deathScreen.addEventListener('keydown', e => {
   const b = e.target && e.target.closest ? e.target.closest('.mbtn') : null;
   if (!b) return;
   e.preventDefault();
+  e.stopPropagation(); // o mesmo aperto não troca de assistido nem abre a conversa
   b.click();
 });
 /* ================================================================
@@ -5985,6 +5997,7 @@ window.__game = {
        verificação já falhou uma vez por não existir. */
     get castShadow() { return csm.lights.map(l => l.castShadow); },
     get maxFar() { return csm.maxFar; },
+    get sombras() { return csm.lights.map(l => l.shadow); },   // o viés em metros (js/sombra.js)
     get cfgMaxFar() { return CFG.CSM_MAX_FAR; },
   },
   switchWeapon, unlockWeapon, startGame, tryToggleCar,
