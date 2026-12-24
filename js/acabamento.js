@@ -204,6 +204,11 @@ export function acabarArma(mesh, { metros = 1, porIlha = null, material = MATERI
   });
 }
 
+/* O colete (js/fpcolete.js) é peça da malha do corpo: x = nível, y = resto de
+   proteção. A peça que o jogador não tem vira um ponto, e o tecido queima do ruído
+   para fora conforme o resto cai. Uniformes, e não material: nada recompila. */
+export const NO_CORPO = { uColete: { value: new THREE.Vector2() }, uColeteCor: { value: new THREE.Color() } };
+
 /* Pano e couro sobre a malha SKINADA do corpo. Só muda o shader do material que
    ela já tem: mesmos vértices, mesmo mapa, mesma draw call. O desenho mora na
    posição de REPOUSO, então dobra junto com o braço. `ehLuva(osso)` separa a
@@ -219,14 +224,19 @@ export function acabarPano(mesh, { metros = 1, ehLuva = () => false } = {}) {
   const mat = mesh.material;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uMetros = { value: metros };
+    Object.assign(sh.uniforms, NO_CORPO);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute float aLuva; uniform float uMetros; varying float vLuva; varying vec3 vPano, vPanoN;`)
+attribute float aLuva; attribute vec3 aColete; uniform float uMetros; uniform vec2 uColete;
+varying float vLuva; varying vec3 vPano, vPanoN; varying vec2 vColete;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vLuva = aLuva; vPano = position * uMetros; vPanoN = normal;`);
+vLuva = aLuva; vPano = position * uMetros; vPanoN = normal;
+vColete = vec2( step( 0.5, aColete.x ), aColete.z );
+if ( aColete.x > uColete.x + 0.5 || aColete.y > uColete.y ) transformed = vec3( 0.0 );`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-varying float vLuva; varying vec3 vPano, vPanoN;
+varying float vLuva; varying vec3 vPano, vPanoN; varying vec2 vColete;
+uniform vec2 uColete; uniform vec3 uColeteCor;
 ${RUIDO}
 // fio que alarga até o pixel e some quando não cabe mais nele: nada cintila
 float fioPano( float x ) {
@@ -241,7 +251,12 @@ float usoP = ruidoArma( vPano * 38.0 ), graoP = ruidoArma( vPano * 420.0 );
 graoP = mix( graoP, 0.5, smoothstep( 0.4, 1.0, length( fwidth( vPano ) ) * 420.0 ) );
 float tramaP = max( fioPano( qPano.x * 180.0 ), fioPano( qPano.y * 180.0 ) );
 diffuseColor.rgb *= mix( ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP ),
-	( 0.50 + 0.22 * usoP ) * ( 0.72 + 0.56 * graoP ), luvaP );`)
+	( 0.50 + 0.22 * usoP ) * ( 0.72 + 0.56 * graoP ), luvaP );
+float danoP = 1.0 - uColete.y, rasgoP = ruidoArma( vPano * 21.0 ) * 0.7 + ruidoArma( vPano * 83.0 ) * 0.3;
+vec3 coleteP = mix( vec3( 0.028, 0.030, 0.033 ), uColeteCor, vColete.y ) * ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP );
+coleteP = mix( coleteP, vec3( 0.30, 0.25, 0.17 ), 1.0 - smoothstep( 0.0, 0.05, abs( rasgoP - danoP * 0.72 ) ) );  // fibra à mostra na beira
+coleteP = mix( vec3( 0.010, 0.009, 0.008 ), coleteP, smoothstep( -0.02, 0.02, rasgoP - danoP * 0.72 ) );
+diffuseColor.rgb = mix( diffuseColor.rgb, coleteP, vColete.x );`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix( 0.94 - 0.10 * tramaP, 0.50 + 0.22 * graoP + 0.12 * usoP, luvaP );`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>

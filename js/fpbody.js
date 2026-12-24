@@ -11,6 +11,7 @@ import { prepRiggedMesh } from './meshutils.js';
 import { PULSO } from './weaponrig.js';
 import { acabarPano } from './acabamento.js';
 import { fecharGola } from './fpgola.js';
+import { costurarColete, mostrarColete } from './fpcolete.js';
 
 export function createFpBody(deps) {
   const { camera, player, getGun, weaponRoot } = deps;
@@ -451,6 +452,13 @@ export function createFpBody(deps) {
     });
   }
 
+  /* onde um osso descansa, em espaço da raiz (só matrizes locais: ver acima) */
+  function naRaiz(osso) {
+    const p = new THREE.Vector3();
+    for (let k = osso; k && k !== bodyRoot; k = k.parent) { k.updateMatrix(); p.applyMatrix4(k.matrix); }
+    return p;
+  }
+
   /* A LISTA DE TODOS OS VÉRTICES QUE SOBRARAM, para a varredura rolante.
 
      TENTEI A VERSÃO CURTA PRIMEIRO e ela não serve, então fica registrado: a
@@ -629,6 +637,10 @@ export function createFpBody(deps) {
       /* E a bolha do olho, DEPOIS da cabeça (menos vértice para varrer). */
       recortarOlho(model, bodyRoot);
       sentinelas = listarVertices(model);
+      /* DEPOIS das sentinelas: quem vigia o olho é o corpo, e não um colete que na
+         maior parte do tempo está escondido (as peças nascem fora da bolha). */
+      costurarColete({ model, raiz: bodyRoot, peito: B.chest,
+        bracos: [[B.foR, B.haR], [B.foL, B.haL]].map(([osso, mao]) => ({ osso, cotovelo: naRaiz(osso), punho: naRaiz(mao) })) });
       const maos = new Set([B.haR, B.haL, ...B.fingersR, ...B.fingersL]);
       model.traverse(o => {
         if (o.isSkinnedMesh) acabarPano(o, { metros: 0.0297, ehLuva: b => maos.has(b) });
@@ -1728,6 +1740,7 @@ export function createFpBody(deps) {
     if (poseNow && gun && gun.group.visible) { gun.group.visible = false; gunHiddenByPose = gun; }
     else if (!poseNow && gunHiddenByPose) { gunHiddenByPose.group.visible = gunHiddenByPose === gun; gunHiddenByPose = null; }
     if (!bodyRoot.visible) return;
+    mostrarColete(player.armor, player.armorMax);
 
     // reset pra pose de descanso (deltas de IK não podem acumular)
     for (const [b, bd] of bind) { b.position.copy(bd.p); b.quaternion.copy(bd.q); }
