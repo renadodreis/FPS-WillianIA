@@ -68,14 +68,14 @@ describe('o ímã de VR no corpo novo', () => {
      60 cm) a 12 m e 3° o soldado caía de 90 para 53. E a 3° de longe continua
      errando: é perdão, não mira automática. */
   const HOJE = {
-    soldado: { 12: { 1.5: 100, 2: 99, 3: 90 }, 25: { 1.5: 91, 2: 89, 3: 23 } },
-    esqueleto: { 12: { 1.5: 100, 2: 98, 3: 87 }, 25: { 1.5: 88, 2: 78, 3: 27 } },
-    zumbi: { 12: { 1.5: 100, 2: 99, 3: 97 }, 25: { 1.5: 95, 2: 87, 3: 19 } },
-    robo: { 12: { 1.5: 100, 2: 99, 3: 100 }, 25: { 1.5: 98, 2: 98, 3: 64 } } };
+    soldado: { 12: { 1.5: 100, 2: 100, 2.5: 96, 3: 92 }, 25: { 1.5: 92, 2: 89, 2.5: 43, 3: 23 } },
+    esqueleto: { 12: { 1.5: 100, 2: 98, 2.5: 98, 3: 87 }, 25: { 1.5: 88, 2: 78, 2.5: 50, 3: 27 } },
+    zumbi: { 12: { 1.5: 100, 2: 99, 2.5: 98, 3: 97 }, 25: { 1.5: 95, 2: 87, 2.5: 26, 3: 19 } },
+    robo: { 12: { 1.5: 100, 2: 99, 2.5: 99, 3: 100 }, 25: { 1.5: 98, 2: 98, 2.5: 87, 3: 64 } } };
   for (const especie of Object.keys(HOJE))
     it(`${especie}: o boneco novo não perdoa menos que o antigo, nem vira mira automática`, () => {
       const L = [], ruim = [];
-      for (const dist of [12, 25]) for (const g of [1.5, 2, 3]) {
+      for (const dist of [12, 25]) for (const g of [1.5, 2, 2.5, 3]) {
         const v = atira(especie, g, 300, { dist }).acertou / 3, hoje = HOJE[especie][dist][g], teto = dist === 25 && g === 3 ? (especie === 'robo' ? 90 : 48) : 100;
         L.push(`${g}° a ${dist} m: ${v.toFixed(0)} % (antigo ${hoje})`);
         if (v < hoje || v > teto) ruim.push(L.at(-1));
