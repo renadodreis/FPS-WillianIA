@@ -92,6 +92,8 @@ import { createMapToys } from './js/maptoys.js';
 import { paredesDasAtracoes } from './js/maptoys-core.js';
 import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
+import { criarVoltaDaPista } from './js/voltadapista.js';
+import { sorteador } from './js/mente.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
@@ -3898,6 +3900,7 @@ const Interact = createInteract({ heightAt, SFX, scene, csmMat, Structures, ui, 
      altura do olho com bob — mudança de gameplay no monitor. */
   cabecaXR: alvo => (XR.presenting ? XR.headWorldPosition(alvo) : null),
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
+  Pickups,
 });
 /* A arma na mão e o alvo de interação marcado no MUNDO: em VR não existe centro
    de tela onde pendurar retículo nem dica de "aperte E". */
@@ -4950,6 +4953,7 @@ function tick(forceDt) {
   if (!window.__BR_active || window.__BR_zumbis) Night.update(dt, t); // BR: zumbis só se a sala ligar
   Grenades.update(dt, t);
   Rockets.update(dt, t);
+  VoltaDaPista.update(dt);
   Pickups.update(dt, t);
   if (!window.__BR_active) { Boss.update(dt, t); Missions.update(); }
   // Visitante volta ao BR quando a sala permite (playtest: "o alien sumiu")
@@ -5436,6 +5440,7 @@ function resetarPartida() {
   for (const c of Night.list) { c.alive = false; c.hp = 0; c.group.visible = false; c.group.scale.y = 1; }
   // memória, golpe e casa: cada módulo repõe o que é dele, sem gastar o sorteio semeado
   Enemies.recomecar(); Skeletons.recomecar();
+  Interact.recomecar(); VoltaDaPista.recomecar();
 
   /* ---- bosses ---- */
   Object.assign(Boss.state, I.boss);
@@ -5872,6 +5877,13 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
     return b;
   } });
 
+/* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
+const RECORDE_DA_VOLTA = 'callofai_volta';
+const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, addScore, sorte: sorteador(Date.now() >>> 0),
+  ativo: () => !window.__BR_active && !window.__MP_active,
+  recorde: { ler: () => { try { return Number(localStorage.getItem(RECORDE_DA_VOLTA)) || 0; } catch { return 0; } },
+    gravar: v => { try { localStorage.setItem(RECORDE_DA_VOLTA, v.toFixed(2)); } catch { /* sem armazenamento: vale a sessão */ } } } });
+
 /* em VR, as peças pequenas do cenário saem em poucos comandos (js/lotecena.js) */
 const LoteCena = createLoteCena({ scene, csmMat, emXR: () => XR.presenting, fora: () => [XR.rig] });
 
@@ -5923,7 +5935,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Estrada, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, VoltaDaPista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
