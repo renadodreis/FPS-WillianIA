@@ -313,6 +313,19 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     assert.equal(oc.tampa(P(0, 1.6, 0), P(0, 1.6, -40), 0.2), false, 'o vão do mapa tem de estar livre já no primeiro quadro');
   });
 
+  it('dada a malha que tampou um alvo sem estar pronta, então ela é a próxima: o tiro seguinte já sabe', () => {
+    const raiz = cena(); let relogio = 0;
+    for (let i = 0; i < 12; i++) malha(raiz, trisCaixa(200 + i * 20, 0, 0, 215 + i * 20, 2, 15));   // maiores, e longe
+    malha(raiz, [...trisCaixa(-3, 0, -1, 3, 0.2, 1), ...trisCaixa(-3, 3.8, -1, 3, 4.0, 1)]);        // vazada, na frente do alvo
+    const oc = createOclusao({ raiz, agora: () => (relogio += 0.3) });      // cabe uma malha por quadro
+    oc.atualizar(0.25);
+    const ve = () => !oc.tampa(P(0, 1.62, 15), P(0, 1.66, -2.2), 0.28);
+    assert.equal(ve(), false, 'cenário: a malha da frente devia estar pendente');
+    oc.atualizar(0.25); oc.atualizar(0.25);
+    assert.ok(oc.pendentes > 5, `cenário: a fila acabou sozinha (${oc.pendentes})`);
+    assert.equal(ve(), true, 'dois quadros depois do pedido o vão ainda conta como parede');
+  });
+
   it('dada uma malha ainda NÃO rasterizada, então conta a caixa inteira (na dúvida, não assiste)', () => {
     const raiz = cena();
     // "L": laje fina lá em cima; a caixa dela cobre o raio, a malha não
