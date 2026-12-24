@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { sorteador, diretorDe } from './mente.js';
 import { corpoEmSolido, linhaLivre } from './aihelpers.js';
+import { criarEventosDoVolante, VOLANTE, BLOQUEIO } from './eventosvolante.js';
 
 export const RITMO_EVENTO = Object.freeze({
   PRIMEIRO_S: [28, 42],    // do começo da partida ao primeiro
@@ -31,6 +32,8 @@ export const RITMO_EVENTO = Object.freeze({
      para ver os passos passarem, e o de recarregar nem aparece a quem não atira */
   APRENDE_ATE_S: 120,
   RESPIRO_S: [60, 95],     // do fim de um ao começo do outro
+  RESPIRO_VOLANTE_S: [20, 35],   // dirigindo não há inimigo nem prédio entre um e outro: o mesmo intervalo rende metade
+  LARGA_M: 300, LARGA_S: 6,      // dirigindo, passou longe do evento de quem está a pé: não volta, e o próximo não espera por ele
   VOLTA_S: 18,             // depois de morte, voo, cinemática
   TENTA_S: 5,              // não havia lugar: olha de novo
   CALMA_S: 20,             // do fim do assalto ao morro (ou de tomado) ao próximo
@@ -75,23 +78,35 @@ const FRENTE = { N: [0, -1], S: [0, 1], L: [1, 0], O: [-1, 0] };
 export function criarDiretorDeEventos(sorte) {
   const primeiro = sorte(...RITMO_EVENTO.PRIMEIRO_S);
   const D = {
-    ativo: null, ultimo: null, relogio: 0, proximo: primeiro, feitos: 0, primeiro, esperou: false,
+    ativo: null, ultimo: null, relogio: 0, proximo: primeiro, feitos: 0, primeiro, esperou: false, cedo: 0,
     /* `tentar(tipo)` monta o evento e diz se deu; `aprendendo()`: ainda há passo do tutorial por mostrar */
-    passo(dt, livre, tentar, aprendendo = null) {
+    passo(dt, livre, tentar, aprendendo = null, dirige = false) {
       D.relogio += dt;
       if (D.ativo) return null;
       const aprende = !D.feitos && !!aprendendo && aprendendo();
       if (aprende && D.relogio < RITMO_EVENTO.APRENDE_ATE_S) D.esperou = true;
       else if (D.esperou) { D.esperou = false; if (!aprende) D.proximo = Math.max(D.proximo, D.relogio + D.primeiro); }
-      if (!livre) { D.proximo = Math.max(D.proximo, D.relogio + RITMO_EVENTO.VOLTA_S); return null; }
-      if (D.esperou || D.relogio < D.proximo) return null;
+      if (!livre) { D.adiar(RITMO_EVENTO.VOLTA_S); return null; }
+      if (D.esperou || D.relogio < D.proximo - (dirige ? D.cedo : 0)) return null;
       /* o primeiro é o avião, que se vê de qualquer lugar; depois, sorteio sem repetir enquanto der */
+      const doVolante = tipo => VOLANTE.includes(tipo);
+      if (dirige && D.feitos) {      // ao volante, os da pista primeiro; os outros, só se nenhum couber
+        for (const { tipo } of [...VOLANTE, ...TIPOS_DE_EVENTO].map(tipo => ({ tipo, k: tipo === D.ultimo ? 3 : (doVolante(tipo) ? 0 : 1) + sorte() })).sort((a, b) => a.k - b.k))
+          if (tentar(tipo)) { D.ativo = D.ultimo = tipo; D.feitos++; return tipo; }
+        D.proximo = D.relogio + RITMO_EVENTO.TENTA_S; D.cedo = 0;
+        return null;
+      }
       const fila = TIPOS_DE_EVENTO.map(tipo => ({ tipo, k: !D.feitos ? (tipo === 'suprimento' ? 0 : 1) : tipo === D.ultimo ? 2 : sorte() })).sort((a, b) => a.k - b.k);
       for (const { tipo } of fila) if (tentar(tipo)) { D.ativo = D.ultimo = tipo; D.feitos++; return tipo; }
-      D.proximo = D.relogio + RITMO_EVENTO.TENTA_S;
+      D.proximo = D.relogio + RITMO_EVENTO.TENTA_S; D.cedo = 0;
       return null;
     },
-    acabou() { D.ativo = null; D.proximo = D.relogio + sorte(...RITMO_EVENTO.RESPIRO_S); },
+    /* nenhum antes de `s` segundos, nem dirigindo (o `cedo` também encolhe): é a volta da morte e a calma do morro */
+    adiar(s) { if (D.proximo - D.cedo < D.relogio + s) { D.proximo = Math.max(D.proximo, D.relogio + s); D.cedo = Math.max(0, D.proximo - D.relogio - s); } },
+    acabou() {
+      const [a, b] = RITMO_EVENTO.RESPIRO_S, [c, d] = RITMO_EVENTO.RESPIRO_VOLANTE_S, r = sorte(a, b);
+      D.ativo = null; D.proximo = D.relogio + r; D.cedo = r - c - (r - a) / (b - a) * (d - c);   // quanto antes sai, se ele estiver dirigindo
+    },
   };
   return D;
 }
@@ -131,6 +146,7 @@ export function criarEventos(deps) {
     frente = () => ({ x: 0, z: -1 }), ocupado = () => false, aprendendo = null, altoDoOlho = 1.6,
     emLuta = () => false,                               // no assalto ao Morro do Vagalume
     explodir = null, rastro = null,                     // o avião abatido: o estouro no chão e a fumaça da queda
+    naPista = (x, z, tipo, q) => Pickups.spawn({ x, y: heightAt(x, z), z }, tipo, q),   // item grande na faixa (js/voltadapista.js)
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
   const sorte = sorteador(semente ^ 0xE7E9705), combate = diretorDe(player);
   const diretor = criarDiretorDeEventos(sorte);
@@ -143,6 +159,8 @@ export function criarEventos(deps) {
     /* 0 suprimento, 1 posto, 2 carga do comboio. `q` é a pose inteira, a mesma para o desenho e para a bala */
     caixas: [1, 1, 0.78].map(escala => ({ ...pose(), aberta: 0, escala, q: new THREE.Quaternion() })),
     bandeira: { ...pose(), livre: 0 },
+    /* a madeira do bloqueio; `quebrou`: segundos desde a batida (0: em pé) */
+    barreira: { ...pose(), q: new THREE.Quaternion(), quebrou: 0, vel: 0, vai: 1 },
     carros: Array.from({ length: COMBOIO.CARROS }, () => ({ on: false, position: new V3(), quaternion: new THREE.Quaternion(), giro: 0, aberta: 0, yaw: 0, item: null })),
   };
 
@@ -512,21 +530,28 @@ export function criarEventos(deps) {
   const alturaNaPista = (x, z) => { const h = heightAt(x, z), q = Estrada.em(x, z); return q && q.vao ? Math.max(h, q.y) : h; };
   function assentar(c, s, dir) {
     const a = faixa(s + 1.5 * dir, dir), b = faixa(s - 1.5 * dir, dir), m = faixa(s, dir);
+    apoiar(c, m.x, m.z, m.tx, m.tz, a, b);
+  }
+  /* parado em (x, z), de frente para (fx, fz), fora ou dentro da pista */
+  const pousar = (c, x, z, fx, fz) => { apoiar(c, x, z, fx, fz, { x: x + fx * 1.5, z: z + fz * 1.5 }, { x: x - fx * 1.5, z: z - fz * 1.5 }); c.yaw = Math.atan2(fx, fz); };
+  function apoiar(c, x, z, tx, tz, a, b) {
     _f.set(a.x - b.x, alturaNaPista(a.x, a.z) - alturaNaPista(b.x, b.z), a.z - b.z).normalize();
-    const e = alturaNaPista(m.x - m.tz * 0.8, m.z + m.tx * 0.8), d = alturaNaPista(m.x + m.tz * 0.8, m.z - m.tx * 0.8);
-    _r.set(-m.tz * 1.6, e - d, m.tx * 1.6).normalize();     // direita de quem dirige
+    const e = alturaNaPista(x - tz * 0.8, z + tx * 0.8), d = alturaNaPista(x + tz * 0.8, z - tx * 0.8);
+    _r.set(-tz * 1.6, e - d, tx * 1.6).normalize();     // direita de quem dirige
     _u.crossVectors(_r, _f).normalize(); _r.crossVectors(_f, _u);
-    c.position.set(m.x, alturaNaPista(m.x, m.z) + 0.554, m.z);
+    c.position.set(x, alturaNaPista(x, z) + 0.554, z);
     c.quaternion.setFromRotationMatrix(_m.makeBasis(_f, _u, _r));
   }
   /* a rota inteira é assentada uma vez, na saída: andando, só se interpola (a
      consulta da pista cria objeto, e por quadro nada pode ser criado) */
   const PASSO_ROTA = 2;
   function tracar(s0, dir, metros) {
-    const n = Math.ceil(metros / PASSO_ROTA) + 1, R = new Float32Array(n * 7), c = { position: new V3(), quaternion: new THREE.Quaternion() };
-    for (let i = 0; i < n; i++) { assentar(c, s0 + dir * i * PASSO_ROTA, dir); c.position.toArray(R, i * 7); c.quaternion.toArray(R, i * 7 + 3); }
+    const n = Math.ceil(metros / PASSO_ROTA) + 1, R = new Float32Array(n * 7);
+    for (let i = 0; i < n; i++) tracarEm(R, i, s0 + dir * i * PASSO_ROTA, dir);
     return R;
   }
+  const _c = { position: new V3(), quaternion: new THREE.Quaternion() };
+  function tracarEm(R, i, s, dir) { assentar(_c, s, dir); _c.position.toArray(R, i * 7); _c.quaternion.toArray(R, i * 7 + 3); }
   const _q2 = new THREE.Quaternion();
   function porNaRota(c, R, u) {
     const n = R.length / 7, k = Math.max(0, Math.min(n - 1.001, u / PASSO_ROTA)), i = Math.floor(k), t = k - i, a = i * 7, b = a + 7;
@@ -757,7 +782,9 @@ export function criarEventos(deps) {
       if (C.on && some(C.x, C.y, C.z, 0.8, 60)) C.on = false;
       if (F.on && (!C.on || F.forca <= 0)) F.on = false;
     }
-    if (tipo !== 'comboio') for (const c of cena.carros) if (c.on && some(c.position.x, c.position.y, c.position.z, 1.2, 80)) c.on = false;
+    const M = cena.barreira;
+    if (tipo !== 'bloqueio' && M.on && some(M.x, M.y, M.z, 1, 60)) M.on = false;
+    if (tipo !== 'comboio' && !VOLANTE.includes(tipo)) for (const c of cena.carros) if (c.on && some(c.position.x, c.position.y, c.position.z, 1.2, 80)) c.on = false;
     for (const c of cena.carros) if (!c.on && c.item) { frota.tirar(c.item); c.item = null; }
     if (tipo !== 'invasao' && !api.seguro) for (const k of [cena.bandeira, cena.caixas[1]]) if (k.on && some(k.x, k.y, k.z, 2, 60)) k.on = false;
   }
@@ -770,21 +797,22 @@ export function criarEventos(deps) {
       const dx = p.x - C.x, dz = p.z - C.z, d = Math.hypot(dx, dz), m = 0.95 + r;
       if (d < m && d > 1e-4) { p.x = C.x + dx / d * m; p.z = C.z + dz / d * m; }
     }
-    for (const c of cena.carros) {
-      if (!c.on || Math.abs(p.y - c.position.y) > 2.6) continue;
-      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), dx = p.x - c.position.x, dz = p.z - c.position.z;
-      const u = dx * fx + dz * fz, w = -dx * fz + dz * fx, a = 2.5 + r, b = 1.05 + r;
-      if (Math.abs(u) >= a || Math.abs(w) >= b) continue;
-      if (a - Math.abs(u) < b - Math.abs(w)) { const k = Math.sign(u || 1) * a - u; p.x += fx * k; p.z += fz * k; }
-      else { const k = Math.sign(w || 1) * b - w; p.x -= fz * k; p.z += fx * k; }
-    }
+    for (const c of cena.carros) if (c.on && Math.abs(p.y - c.position.y) <= 2.6) foraDaCaixa(p, c.position.x, c.position.z, c.yaw, 2.5 + r, 1.05 + r);
+    const M = cena.barreira;
+    if (M.on && !M.quebrou && Math.abs(p.y - M.y) < BLOQUEIO.ALTO) foraDaCaixa(p, M.x, M.z, M.yaw, 0.12 + r, BLOQUEIO.LARGO / 2 + r);
+  }
+  function foraDaCaixa(p, x, z, yaw, a, b) {
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), dx = p.x - x, dz = p.z - z, u = dx * fx + dz * fz, w = -dx * fz + dz * fx;
+    if (Math.abs(u) >= a || Math.abs(w) >= b) return;
+    if (a - Math.abs(u) < b - Math.abs(w)) { const k = Math.sign(u || 1) * a - u; p.x += fx * k; p.z += fz * k; }
+    else { const k = Math.sign(w || 1) * b - w; p.x -= fz * k; p.z += fx * k; }
   }
 
   /* bala e visada: as caixas do chão e a carga (os caminhões entram pela frota),
      na pose do desenho: alinhada aos eixos, a bala parava a 20 cm da chapa */
   const MEIO = 0.77, ALTO = 1.13, _ol = new V3(), _dl = new V3(), _qi = new THREE.Quaternion();
   function raio(o, d, max) {
-    let best = max;
+    let best = Math.min(max, doVolante.raio(o, d, max));
     for (const C of cena.caixas) {
       if (!C.on) continue;
       let a = 0, b = best;
@@ -822,9 +850,18 @@ export function criarEventos(deps) {
     ctx.fill(); ctx.stroke(); ctx.restore();
   }
 
-  const EVENTOS = { suprimento, comboio, invasao };
+  /* o carro do jogador, medido na posição: serve a carro e a qualquer veículo */
+  const volante = { x: 0, z: 0, vx: 0, vz: 0, on: false };
+  function medirVolante(dt) {
+    const P = player.pos, V = volante, k = Math.min(1, dt * 6);
+    if (state.driving && V.on && Math.hypot(P.x - V.x, P.z - V.z) < 60 * dt + 0.5) { V.vx += ((P.x - V.x) / dt - V.vx) * k; V.vz += ((P.z - V.z) / dt - V.vz) * k; } else V.vx = V.vz = 0;
+    V.on = !!state.driving; V.x = P.x; V.z = P.z;
+  }
+  const doVolante = criarEventosDoVolante({ cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, porSoldado: por, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
+    linhaDeVista: (ax, ay, az, bx, by, bz) => linhaLivre(_olho.set(ax, ay, az), _p.set(bx, by, bz), mundo) });
+  const EVENTOS = { suprimento, comboio, invasao, ...doVolante.eventos };
   const api = {
-    cena, diretor, atual: null, premios: 0, seguro: null, abrigado: false, ultimoPosto: null, historia: [], emprestados, raio, segmento, pintar, nasceu: null, livre: false,
+    cena, diretor, volante, atual: null, premios: 0, seguro: null, abrigado: false, ultimoPosto: null, historia: [], emprestados, raio, segmento, pintar, nasceu: null, livre: false,
     explosao, distanciaAoAviao,
     /* a forma DESENHADA do avião (sem ela, as cápsulas e caixas por dentro dele) */
     usarFormaDoAviao(T) { triangulos = T && T.length ? T : null; },
@@ -838,14 +875,18 @@ export function criarEventos(deps) {
     update(dt) {
       if (!state.started || !(dt > 0)) return;
       const ev = api.atual, luta = emLuta();
+      medirVolante(dt);
+      if (cena.barreira.quebrou) cena.barreira.quebrou += dt;
       calma = luta ? RITMO_EVENTO.CALMA_S : Math.max(0, calma - dt);
-      if (calma) diretor.proximo = Math.max(diretor.proximo, diretor.relogio + calma);
+      if (calma) diretor.adiar(calma);
       api.livre = !luta && !ocupado() && !player.dead && !state.flying && !state.cinematic && (!combate.emGraca || api.abrigado) && combate.atacantes === 0 && combate.intensidade < 0.7;   // o abrigo protege, não cala o mapa
-      diretor.passo(dt, api.livre, tentar, aprendendo);
+      diretor.passo(dt, api.livre, tentar, aprendendo, !!state.driving);
       if (ev) {
         ev.t += dt;
         cuidarDaGente(dt);
         EVENTOS[ev.tipo].passo(ev, dt);
+        ev.largando = state.driving && !VOLANTE.includes(ev.tipo) && longe(ev, player.pos) > RITMO_EVENTO.LARGA_M && volante.vx * (ev.x - player.pos.x) + volante.vz * (ev.z - player.pos.z) < 0 ? (ev.largando || 0) + dt : 0;
+        if (!ev.fim && ev.largando > RITMO_EVENTO.LARGA_S) ev.fim = 'ignorado';
         if (ev.fim) { api.atual = null; diretor.acabou(); }
       } else cuidarDaGente(dt);
       vigiarAviso(dt, ev);
@@ -863,10 +904,10 @@ export function criarEventos(deps) {
     recomecar() {
       api.atual = api.seguro = api.ultimoPosto = null; api.abrigado = false; av = null; calma = 0; api.premios = 0; api.historia.length = 0;
       emprestados.clear();
-      for (const k of [cena.aviao, cena.paraquedas, cena.fumaca, cena.bandeira, ...cena.caixas, ...cena.carros]) k.on = false;
+      for (const k of [cena.aviao, cena.paraquedas, cena.fumaca, cena.bandeira, cena.barreira, ...cena.caixas, ...cena.carros]) k.on = false;
       cena.aviao.pitch = cena.aviao.roll = 0;
       for (const c of cena.carros) if (c.item) { frota.tirar(c.item); c.item = null; }
-      Object.assign(diretor, criarDiretorDeEventos(sorte), { passo: diretor.passo, acabou: diretor.acabou });
+      Object.assign(diretor, criarDiretorDeEventos(sorte), { passo: diretor.passo, adiar: diretor.adiar, acabou: diretor.acabou });
     },
   };
   return api;

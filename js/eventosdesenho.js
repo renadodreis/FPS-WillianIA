@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CALCO } from './eventos.js';
+import { BLOQUEIO, TABUAS } from './eventosvolante.js';
 import { fuseBody, corpoComSombra, materialDeCorpo } from './meshutils.js';
 
 const NEVOA = 425, SOMBRA_M = 75, TAU = Math.PI * 2;
@@ -164,6 +165,34 @@ function montarBandeira(mastro, inimigo, livre) {
   pano(livre, 2.6, 1.55, 1.3, 0, verde); pano(livre, 2.6, 0.3, 1.3, 0, osso, 0.004); pano(livre, 0.34, 1.55, 0.7, 0, osso, 0.004);
 }
 
+/* O CAVALETE DO BLOQUEIO (js/eventosvolante.js): duas tábuas listradas em três pés,
+   partido ao meio. Cada pedaço é um osso com a origem no centro dele: inteiro,
+   `voo` não existe; furado, cada um tem para onde ir (m/s de lado e para cima,
+   parte da velocidade do carro) e cai DEITADO. */
+function montarCavalete(base) {
+  const branca = tinta(0xe6e0d0, 0.85), verm = tinta(0xb8281c, 0.85), pau = tinta(0x7d5c38, 0.95), luz = tinta(0x2a1a08, 0.4, 0, 0xffa22a, 3), pedacos = [];
+  const novo = (x, y, z, voo) => { const b = new THREE.Bone(); b.position.set(x, y, z); base.add(b); pedacos.push({ b, x, y, z, voo }); return b; };
+  TABUAS.forEach((y, j) => { for (const s of [-1, 1]) {
+    const t = novo(s * BLOQUEIO.LARGO / 4, y, 0, { x: s * (3.4 + j), y: 2.6 + 1.5 * j, z: 0.42 + 0.1 * s * (j ? 1 : -1), giro: Math.PI * (1.5 + j), rumo: s * (0.7 + j) });
+    for (let i = 0; i < 4; i++) peca(t, caixa(0.55, 0.26, 0.05), (i + j + (s > 0 ? 0 : 1)) % 2 ? branca : verm, (i - 1.5) * 0.55, 0, 0);
+  } });
+  for (const x of [-1.75, 0, 1.75]) {
+    const p = novo(x, 0.56, 0, { x: x ? x * 1.5 : 1.2, y: 2 + Math.abs(x) * 0.5, z: x ? 0.3 : 0.55, giro: Math.PI / 2, rumo: x + 0.6 });
+    for (const s of [-1, 1]) peca(p, caixa(0.08, 1.2, 0.07), pau, 0, -0.02, s * 0.2, s * 0.3);
+    peca(p, caixa(0.06, 0.07, 0.5), pau, 0, -0.3, 0);
+    if (x) peca(p, cano(0.09, 0.14, 8), luz, 0, 0.66, 0);
+  }
+  return pedacos;
+}
+const _eu = new THREE.Euler();
+function voar(p, M) {
+  const { b, voo } = p, t = M.quebrou;
+  if (!t) { b.position.set(p.x, p.y, p.z); b.rotation.set(0, 0, 0); return; }
+  const G = 9.8, cai = (voo.y + Math.sqrt(voo.y * voo.y + 2 * G * (p.y - 0.05))) / G, q = Math.min(t, cai), k = q / cai;
+  b.position.set(p.x + voo.x * q, p.y + voo.y * q - G * q * q / 2, p.z + voo.z * M.vel * M.vai * q);
+  b.quaternion.setFromEuler(_eu.set(voo.giro * k * M.vai, voo.rumo * k, 0, 'YXZ'));
+}
+
 /* ---------------- o caminhão do jogo (js/car.js já o pintou de guerra) ---------------- */
 const _c = new THREE.Color();
 function lerPaleta(tex) {
@@ -266,7 +295,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   let olho = vista.position;
   const raiz = new THREE.Group(); raiz.name = 'eventos';
   const novo = () => { const b = new THREE.Bone(); raiz.add(b); return b; };
-  const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone() };
+  const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone(), cavalete: novo() };
   montarAviao(O.aviao, O.helices); montarParaquedas(O.pano);
   O.aviao.rotation.order = 'YXZ';   // rumo, mergulho, giro: a ordem do js/eventos.js
   /* suprimento, posto e a carga do comboio */
@@ -277,7 +306,8 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   }
   O.mastro.add(O.inimigo, O.livre); O.inimigo.position.set(0.05, 6.3, 0); O.livre.position.copy(O.inimigo.position);
   montarBandeira(O.mastro, O.inimigo, O.livre);
-  const ossos = [O.aviao, ...O.helices, O.pano, ...O.caixas.flatMap(c => [c.base, c.tampa]), O.mastro, O.inimigo, O.livre];
+  const pedacos = montarCavalete(O.cavalete);
+  const ossos = [O.aviao, ...O.helices, O.pano, ...O.caixas.flatMap(c => [c.base, c.tampa]), O.mastro, O.inimigo, O.livre, O.cavalete, ...pedacos.map(p => p.b)];
   const corpo = fuseBody(raiz, { bones: ossos, unir: corpoComSombra(csmMat) });
   const soltas = corpo.meshes[0];
   soltas.name = 'evento-pecas'; soltas.receiveShadow = true;
@@ -370,6 +400,11 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
         ha = true; c.tampa.rotation.x = -1.95 * k.aberta * (2 - k.aberta);
         c.base.quaternion.copy(k.q); if (k.escala !== 1) c.base.scale.setScalar(k.escala);
         if (i === 0 && Q.on && !cena.fumaca.on) c.base.quaternion.multiply(_q.setFromEuler(_e.set(Math.sin(t * 1.3) * 0.08, 0, Math.cos(t * 1.1) * 0.08)));
+      }
+      const M = cena.barreira;
+      if (osso(O.cavalete, M, M.quebrou ? 16 : 2.4, 1.3)) {
+        ha = true; O.cavalete.quaternion.copy(M.q);
+        for (let i = 0; i < pedacos.length; i++) voar(pedacos[i], M);
       }
       const B = cena.bandeira;
       if (osso(O.mastro, B, 3, 8)) {
