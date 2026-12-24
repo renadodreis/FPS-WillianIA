@@ -31,6 +31,7 @@ export function criarGolem({ THREE, scene, heightAt, csmMat = null }) {
     pose.ergue = 0;
 
     function hitSpheres() {
+      g.position.copy(group.position);             // a âncora manda: quem a moveu neste instante já é alvo no lugar novo
       const l = corpo.esferas(), e = corpo.ossos[1].elements, S = Math.sin(g.rotation.y), C = Math.cos(g.rotation.y);
       // o meio do núcleo, no osso do tronco (js/corpoforma.js, `golem`)
       const x = e[4] * 0.96 + e[8] * 0.78 + e[12], y = e[5] * 0.96 + e[9] * 0.78 + e[13], z = e[6] * 0.96 + e[10] * 0.78 + e[14];
