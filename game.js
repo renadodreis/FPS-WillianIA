@@ -12,6 +12,7 @@ import { CSM } from 'three/addons/csm/CSM.js';
 import { pularLuzSemAlcance, pularBrilhoDeFosco } from './js/luzpontual.js';
 import { ambienteDoCeu } from './js/ceuambiente.js';
 import { soloDetalhado } from './js/solo.js';
+import { manchaNoChao } from './js/urbano.js';
 import { createEstrada } from './js/estradadesenho.js';
 import { eixosParaMapa } from './js/estrada.js';
 import { nuvensPorTextura } from './js/nuvens.js';
@@ -827,7 +828,8 @@ let terrainMesh;
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   g.computeVertexNormals();
-  const m = soloDetalhado(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 })));
+  const m = soloDetalhado(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 })),
+    sh => manchaNoChao(sh, scene.userData.luzDaRua, 'vSolo.xy'));   // a luz dos postes da cidade (js/structures.js, montado antes do 1º quadro)
   terrainMesh = new THREE.Mesh(g, m);
   terrainMesh.receiveShadow = true;
   terrainMesh.renderOrder = 0.9;   // último dos opacos, antes do céu: não colore o que grama e prédio tapam
