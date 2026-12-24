@@ -198,7 +198,7 @@ export function createEnemies(deps) {
         // o robô tem o reator nas costas: vale a pena dar a volta
         if (this.heavy && dir && dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw) > 0.5) dmg *= 1.6;
         this.health -= dmg;
-        this.flinchT = this.corpo.pose.impacto = 1; // reação de impacto
+        this.flinchT = 1; this.corpo.sentir(hitPos, dir, dmg); // a parte atingida reage (js/reacao.js)
         // levar tiro acorda o inimigo
         this.lastKnown.copy(player.pos); this.medo = 1; this.provocadoAte = D.relogio + 10; this.losT = this.agora;
         if (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA') this.fsm = 'PERSEGUIR';

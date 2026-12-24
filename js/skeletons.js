@@ -102,7 +102,7 @@ export function createSkeletons(deps) {
       damage(dmg, onde, dir) {
         if (!this.alive || !this.enabled) return false;
         this.hp -= dmg;
-        this.corpo.pose.impacto = 1;
+        this.corpo.sentir(onde, dir, dmg);
         provocar(this.mente, player, D);
         if (this.hp <= 0) {
           this.alive = false;

@@ -67,7 +67,7 @@ export function createNight(deps) {
       damage(dmg, onde, dir) {
         if (!this.alive) return false;
         this.hp -= dmg;
-        if (this.corpo) this.corpo.pose.impacto = 1;
+        if (this.corpo) this.corpo.sentir(onde, dir, dmg);
         provocar(this.mente, player, D);
         if (this.hp <= 0) {
           this.alive = false;

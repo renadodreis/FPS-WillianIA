@@ -464,6 +464,12 @@ function freeCarsOf(id) {
   }
 }
 
+/* Com 3600 e o núcleo contando como ponto fraco (js/golem.js; antes a esfera do
+   corpo ficava na frente dele), o GOLEM caía 28 a 33 % mais rápido para quem mira
+   no núcleo. Em 4200 a média das três miras (núcleo, cabeça, peito) volta à de
+   antes: fuzil 16,4→16,6 s, 12 39,5→39,1 s, DMR 26,2→26,2 s, uma pessoa só. */
+const GOLEM_HP = 4200;
+
 function buildPlan(seed, gasMode = 'classica', tempo = 'normal') {
   const rng = mulberry32(seed ^ 0x9E3779B9);
   const tScale = TEMPO_SCALE[tempo] || 1; // escala a duração da zona pelo preset
@@ -484,7 +490,7 @@ function buildPlan(seed, gasMode = 'classica', tempo = 'normal') {
   // flag da sala: gás pode ser sorteado, invertido ou desligado (playtest:
   // "fechando de fora pra dentro sempre fica chato" + vulcão no canto)
   const gas = gasMode === 'auto' ? (rng() < 0.55 ? 'classica' : 'inversa') : gasMode;
-  if (gas === 'off') return { ship, zone: [], gas, tempo, boss: { hp: 3600 } };
+  if (gas === 'off') return { ship, zone: [], gas, tempo, boss: { hp: GOLEM_HP } };
   // ritmo folgado: dá pra explorar o mapa antes do gás apertar (escalado por tempo)
   const waits = [110, 80, 65, 50, 40].map(w => Math.round(w * tScale));  // s parado antes de mexer
   const shrinks = [40, 32, 26, 22, 18].map(s => Math.round(s * tScale)); // s em movimento
@@ -501,7 +507,7 @@ function buildPlan(seed, gasMode = 'classica', tempo = 'normal') {
         tWaitEnd: t + waits[i], tShrinkEnd: t + waits[i] + shrinks[i], dps: dps[i] });
       t += waits[i] + shrinks[i];
     }
-    return { ship, zone: phases, gas, tempo, boss: { hp: 3600 } };
+    return { ship, zone: phases, gas, tempo, boss: { hp: GOLEM_HP } };
   }
   // clássica: 5 fases encolhendo; cada centro cabe dentro do círculo anterior
   const radii = [560, 340, 200, 110, 55, 24];
@@ -515,7 +521,7 @@ function buildPlan(seed, gasMode = 'classica', tempo = 'normal') {
     t += waits[i] + shrinks[i];
     cx = nx; cz = nz;
   }
-  return { ship, zone: phases, gas, tempo, boss: { hp: 3600 } };
+  return { ship, zone: phases, gas, tempo, boss: { hp: GOLEM_HP } };
 }
 
 /* loot dos baús — rolado no servidor (anti-trapaça leve) */

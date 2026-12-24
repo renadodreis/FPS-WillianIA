@@ -61,6 +61,8 @@ export function criarGolem({ THREE, scene, heightAt, csmMat = null }) {
         corpo.quadro(dt);
         hitSpheres(); group.updateMatrixWorld(true); core.position.copy(group.worldToLocal(v.copy(nucleo.c)));
       },
+      /* levou um tiro: a pedra atingida cede um pouco, sem o corpo sair do lugar */
+      sentir(onde, dir, dano) { corpo.sentir(onde, dir, dano); },
       /* desmonta e afunda; o tempo dele é o de js/corpos.js */
       morrer() { corpo.morrer(Math.sin(g.rotation.y), Math.cos(g.rotation.y)); },
       queda(dt) { corpo.quadro(dt); },
