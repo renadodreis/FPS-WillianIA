@@ -212,8 +212,26 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       }
       return saida;
     });
-    // nos carros, além da cabine, senta o corpo do motorista: 8 peças (sem a cabeça, que é a do jogador)
-    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 11 }, 'CAMINHÃO MILITAR': { some: 1, entra: 10 }, 'HELI': { some: 0, entra: 1 } });
+    /* painel, volante e vidro aberto (3, 2 e 1), mais o velocímetro, que chegou depois
+       deste caso e nunca foi contado aqui, e os ponteiros (2, 2 e 3); nos carros senta ainda o corpo do motorista:
+       8 peças (sem a cabeça, que é a do jogador) */
+    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 14 }, 'CAMINHÃO MILITAR': { some: 1, entra: 13 }, 'HELI': { some: 0, entra: 5 } });
+  });
+
+  it('pilotando o helicóptero o gatilho não gasta bala às cegas; a pé, gasta', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, G = window.__game, A = window.__A, conta = async () => {
+        const g = G.gun, antes = g.mag; A.botao('right', 'trigger', 1); await A.espera(700); A.botao('right', 'trigger', 0); await A.espera(200);
+        return antes - g.mag;
+      };
+      await A.espera(300); const pe = await conta();
+      await v.entrar('HELI'); const voando = G.state.flying, heli = await conta();
+      await v.sair();
+      return { pe, voando, heli };
+    });
+    console.log('      gatilho: ' + JSON.stringify(r));
+    assert.ok(r.voando && r.pe > 0, `sonda cega: ${JSON.stringify(r)}`);
+    assert.equal(r.heli, 0, `gastou ${r.heli} balas sem arma nem mira na tela`);
   });
 
   /* AS MÃOS. Âncora: a pose do CONTROLE emulado levada ao mundo pelo rig do quadro
