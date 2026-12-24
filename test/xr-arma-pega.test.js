@@ -209,7 +209,10 @@ describe('segurar a arma: a mão fecha no cabo desenhado', { skip: !CHROME && 'C
       const ombro = [];
       for (const z of [-0.2, -0.25, -0.3, -0.35]) ombro.push(await visivelCom([0.12, -0.2, z]));
       const g = Q.ancora('gripR'), b = Q.ancora('muzzle');
-      const dentro = await visivelCom([g.x - b.x, g.y - b.y, -0.25]);
+      /* 5 cm para DENTRO da culatra do tubo. Era "palma a 25 cm": valia para o
+         lançador de 95 cm; o de agora tem 64, e ali a cabeça já está atrás dele */
+      const tras = G.WeaponRig.inspect(3).anchors.tubo[3];
+      const dentro = await visivelCom([g.x - b.x, g.y - b.y, g.z - (tras - 0.05)]);
       return { ombro, dentro };
     });
     assert.deepEqual(m.ombro, [true, true, true, true], 'a bazuca sumiu com a mão a 20/25/30/35 cm do rosto');
