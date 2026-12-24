@@ -547,7 +547,7 @@ const BRACOS = [O.bracoE, O.antebracoE, O.bracoD, O.antebracoD, O.arma], _q2 = n
 /* M = de `antes` (k = 0) até M (k = 1): sem isto a arma pulava da mão no quadro da morte */
 function misturar(M, antes, k) {
   M.decompose(_p, _q, _k); antes.decompose(_p2, _q2, _k);
-  M.compose(_p.lerpVectors(_p2, _p, k), _q.slerpQuaternions(_q2, _q, k), _um);
+  M.compose(_p2.lerp(_p, k), _q2.slerp(_q, k), _um);    // `_q.slerpQuaternions(_q2, _q, k)` copia _q2 por cima de _q e nunca chega
 }
 function cair(c) {
   const p = c.group.position;

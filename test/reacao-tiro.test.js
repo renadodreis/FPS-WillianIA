@@ -110,14 +110,14 @@ describe('cai no rumo da bala', () => {
     }
   });
 
-  /* os ossos do esqueleto voam a até 6 m/s: 8 cm por quadro já é o voo */
-  it('no quadro em que ele morre nada pula: a arma e as mãos saem de onde estavam', t => {
+  /* a cabeça de quem tomba bate no chão a uns 9 m/s: 12 cm por quadro já é a queda */
+  it('da morte ao chão nada pula: a arma e as mãos saem de onde estavam', t => {
     for (const esp of Object.keys(GENTE)) for (const mira of [0, 1]) {
       const c = novo(esp), d = new T.Vector3(0, 0, -1); c.pose.mira = mira; for (let i = 0; i < 60; i++) c.quadro(DT);
       const pos = () => Array.from({ length: 14 }, (_, o) => o).filter(o => o !== 13 || esp === 'soldado' || esp === 'robo').map(o => centro(c, o));
       let A = pos(), pior = 0; c.sentir(entrada(c, 1, d), d, 26); c.morrer(0, -1);
-      for (let i = 0; i < 5; i++) { c.quadro(DT); const B = pos(); B.forEach((p, k) => { pior = Math.max(pior, p.distanceTo(A[k])); }); A = B; }
-      t.diagnostic(`${esp}, mira ${mira}: ${(pior * 100).toFixed(1)} cm num quadro`); assert.ok(pior < (esp === 'esqueleto' ? 0.12 : 0.09), `${esp}: uma peça pulou ${(pior * 100).toFixed(0)} cm num quadro de 1/72 s`);
+      for (let i = 0; i < 90; i++) { c.quadro(DT); const B = pos(); B.forEach((p, k) => { pior = Math.max(pior, p.distanceTo(A[k])); }); A = B; }
+      t.diagnostic(`${esp}, mira ${mira}: ${(pior * 100).toFixed(1)} cm num quadro`); assert.ok(pior < 0.16, `${esp}: uma peça pulou ${(pior * 100).toFixed(0)} cm num quadro de 1/72 s`);
     }
   });
 
