@@ -866,7 +866,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   const _relMao = new THREE.Vector3(), _velMao = new THREE.Vector3();
   /* o pulso, no referencial do rig: girar o mundo pelo analógico não gasta o resíduo */
   const _pulsoAntes = new THREE.Quaternion(), _velPulso = new THREE.Vector3();
-  let temPulso = false, fugiu = false;
+  let temPulso = false, fugiu = false, semVer = 0;   // semVer: s com as duas mãos na arma e o aparelho sem ver uma delas
   let linha = 'chega', forcaMax = 0, linhaT = 0, temRel = false;
   function soltarLinha() {
     if (refValida) _residuo.copy(_q1).invert().multiply(_qBase);   // a arma fica onde estava
@@ -934,6 +934,22 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     return h < alcance ? preso(_tA, dir, h) : null;
   }
 
+  /* O aparelho ainda VÊ as mãos? `emulatedPosition` é a resposta do WebXR para a
+     posição inferida, e pose nula é mão sem pose nenhuma. Fora do quadro da sessão
+     (teste que roda o laço à mão) o `getPose` lança: vale o normal. */
+  function semRastreio(xr) {
+    const quadro = xr && xr.getFrame && xr.getFrame(), ref = quadro && xr.getReferenceSpace(), s = ref && xr.getSession();
+    if (!s) return false;
+    try {
+      for (const f of s.inputSources) {
+        if (!f.gripSpace || f.handedness === 'none') continue;
+        const pose = quadro.getPose(f.gripSpace, ref);
+        if (!pose || pose.emulatedPosition) return true;
+      }
+    } catch { return false; }
+    return false;
+  }
+
   /* Uma passada por frame, DEPOIS do applyFpsCamera (que escreve a pose de
      desktop no mesmo objeto). Tudo é calculado em mundo e convertido para o
      espaço do PAI no fim — assim funciona com a arma pendurada no punho ou,
@@ -946,6 +962,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     t = 0, vista = null, empunhar, apoioBotao, mirarBotao = false, tato = null,
     /* quanto o grip esquerdo está apertado, 0..1: os dedos abrem antes de o botão largar */
     apoioForca,
+    /* `renderer.xr`: diz quando o aparelho está adivinhando a posição da mão */
+    xr = null,
     /* as câmeras da sessão (`renderer.xr.getCamera().cameras`) e o pai delas */
     olhos = null, rig = null,
     /* { kit, granada, comer, mira }: o que o aperto faria AGORA. Sem ele, kit e
@@ -1033,9 +1051,15 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     lerGolpe(gun, mao, dt, vista, coldreK < 0.5 && !oculto && temSegmento);
 
     const vao = apoio ? _apoioMao.distanceTo(_punhoMundo) : 0;
+    /* RASTREIO PERDIDO. Uma mão tampa a outra das câmeras do headset e o aparelho
+       passa a ADIVINHAR onde ela está: escorrega uns centímetros e volta num
+       quadro. Dela ainda se sabe o giro e o botão; a posição não gira a arma nem
+       a tira da mão até o aparelho voltar a ver. */
+    const perdida = engatado && semRastreio(xr);
+    if (perdida) semVer += dt;
     if (querApoio && podeApoiar && !engatado && gripDApoio <= APOIO_PEGA && vao >= VAO_MIN) { engatado = true; fugiu = false; }
-    else if (engatado && (!querApoio || !podeApoiar || gripDApoio >= APOIO_SOLTA
-        || vao < VAO_MIN * 0.7 || (refValida && _qBase.angleTo(_q1) > APOIO_ANGULO))) {
+    else if (engatado && (!querApoio || !podeApoiar || (!perdida && (gripDApoio >= APOIO_SOLTA
+        || vao < VAO_MIN * 0.7 || (refValida && _qBase.angleTo(_q1) > APOIO_ANGULO))))) {
       engatado = false;
       fugiu = querApoio && podeApoiar && vao >= VAO_MIN * 0.7;   // a mão foi embora com o grip apertado
       querApoio = querApoio && !podeApoiar && prefs.apoio !== 'alternar';   // escapou da mão: só outro aperto pega de novo
@@ -1060,6 +1084,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     const forca = apoioForca === undefined || prefs.apoio === 'alternar' ? 1 : apoioForca;
     forcaMax = Math.max(forcaMax - LINHA_AFROUXA * Math.max(0, dt), forca); linhaT += Math.max(0, dt);
     if (!temApoio) linha = 'chega';
+    else if (perdida) { if (linha !== 'sai') soltarLinha(); linha = 'sai'; linhaT = 0; }
     else if (forca < forcaMax * LINHA_DEDOS) { soltarLinha(); linha = 'sai'; linhaT = 0; }
     else if (linha !== 'vale' && (_velMao.length() < LINHA_PARA || linhaT > LINHA_ESPERA)) linha = 'vale';
     /* ---- rotação de mundo do quadro óptico (-Z = cano, +Y ≈ topo da mão) ----
@@ -1405,7 +1430,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     }
 
     return {
-      ads: adsT, mirando: adsT > 0.5 && coldreK < 0.5, duasMaos: temApoio, naCara,
+      ads: adsT, mirando: adsT > 0.5 && coldreK < 0.5, duasMaos: temApoio, semVer, naCara,
       empunhada, coldre: coldreK, recarga: recEstado,
     };
   }

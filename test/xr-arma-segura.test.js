@@ -52,7 +52,8 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
       esq.punho.position.set(...c.esq).add(cab).add(new T.Vector3(trem(t, 2), trem(t, 3), trem(t, 4)).multiplyScalar(0.001)); esq.punho.quaternion.copy(gq);
       rig.updateMatrixWorld(true);
       X.aplicar({ gun, weaponRoot: W.weaponRoot, punho: dir.punho, raio: dir.raio, apoio: esq.punho, cabeca: cab, dt: 1 / HZ, t: t + 2, vista: new T.Quaternion(),
-        olhos, rig, apoioBotao: !!c.aperta && n > -40, apoioForca: c.forca === undefined ? (c.aperta ? 1 : 0) : c.forca });
+        olhos, rig, apoioBotao: !!c.aperta && n > -40, apoioForca: c.forca === undefined ? (c.aperta ? 1 : 0) : c.forca,
+        xr: { getSession: () => ({ inputSources: [{ handedness: 'left', gripSpace: 1 }] }), getReferenceSpace: () => 1, getFrame: () => ({ getPose: () => ({ emulatedPosition: !!c.cego }) }) } });
       W.weaponRoot.updateMatrixWorld(true);
       const s = WR.activeSight(gun), u = new T.Vector3(...s.front).applyMatrix4(gun.group.matrixWorld).sub(new T.Vector3(...s.eye).applyMatrix4(gun.group.matrixWorld)).normalize();
       out.push({ t, yaw: Math.atan2(-u.x, -u.z) / G, fora: Math.acos(Math.min(1, -u.z)) / G, duas: X.duasMaos() });
@@ -116,6 +117,17 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
       assert.ok(sobra < 1.5, `o pulso virou 40° e a arma ainda está ${sobra.toFixed(1)}° fora dele`);
     });
   }
+  /* uma mão tampa a outra das câmeras do headset: o aparelho inventa a posição por
+     0,25 s, ela escorrega 3 cm e volta num quadro. O cano levava 5,4° e um tranco a 240°/s */
+  it('rastreio perdido por 0,25 s: o cano fica, a arma não sai da mão, e depois a linha volta a mandar', t => {
+    const o = roda(s => { const cego = s > 0.8 && s < 1.05, g = guarda(0.28, 20 * curva((s - 1.6) / 0.35));
+      return { esq: [g[0] + (cego ? (s - 0.8) / 0.25 * 0.03 : 0), g[1], g[2]], aperta: true, cego }; }, 2.4);
+    const p = Math.max(...o.filter(q => q.t >= 0.8 && q.t < 1.6).map(q => q.fora)), fim = o[o.length - 1];
+    t.diagnostic(`pico ${p.toFixed(2)}°; depois virou ${fim.yaw.toFixed(1)}°`);
+    assert.ok(o.every(q => q.t < 0 || q.duas), 'a arma saiu da mão');
+    assert.ok(p < 2, `o rastreio perdido girou o cano ${p.toFixed(1)}°`);
+    assert.ok(Math.abs(fim.yaw - 20) < 2.5, `as mãos viraram 20° e o cano ${fim.yaw.toFixed(1)}°`);
+  });
   it('a mão que vai embora com o grip apertado leva a arma só até escapar', t => {
     const o = roda(s => ({ esq: mistura(guarda(0.28), [0, -0.45, -0.15], curva((s - 0.8) / 0.4)), aperta: true }), 2.4), u = o[o.length - 1];
     t.diagnostic(`pico ${pico(o, 0.8).toFixed(0)}°, no fim ${u.fora.toFixed(1)}°`);
