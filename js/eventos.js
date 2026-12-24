@@ -61,10 +61,11 @@ export function criarDiretorDeEventos(sorte) {
   return D;
 }
 
-/* "à esquerda", para quem está olhando para `frente` */
+/* "à esquerda", para quem está olhando para `frente`. Aviso no headset são duas
+   linhas de uns 25 caracteres: título e onde */
 export function ladoDe(frente, dx, dz) {
   const a = Math.atan2(frente.x * dz - frente.z * dx, frente.x * dx + frente.z * dz);
-  return Math.abs(a) < 0.6 ? 'à frente' : Math.abs(a) > 2.5 ? 'atrás de você' : a > 0 ? 'à direita' : 'à esquerda';
+  return Math.abs(a) < 0.6 ? 'à frente' : Math.abs(a) > 2.5 ? 'atrás' : a > 0 ? 'à direita' : 'à esquerda';
 }
 
 export function criarEventos(deps) {
@@ -208,7 +209,7 @@ export function criarEventos(deps) {
       ev.dx = -sz * m; ev.dz = sx * m; ev.yaw = Math.atan2(ev.dx, ev.dz); ev.alto = ev.y + SUPRIMENTO.ALTO;
       ev.u = -430;
       mudar(ev, 'aviao');
-      avisar(`AVIÃO DE SUPRIMENTO<small>vai soltar uma caixa ${onde(ev)}</small>`, 4500);
+      avisar(`SUPRIMENTO NO AR<small>${onde(ev)}</small>`, 4500);
       return ev;
     },
     passo(ev, dt) {
@@ -236,7 +237,7 @@ export function criarEventos(deps) {
         if (y <= ev.y) {
           C.x = ev.x; C.z = ev.z; mudar(ev, 'chao');
           F.on = true; F.forca = 0; F.x = ev.x; F.z = ev.z; F.y = ev.y;
-          avisar(`CAIXA NO CHÃO<small>fumaça vermelha, ${onde(ev)}</small>`, 4500);
+          avisar(`CAIXA NO CHÃO<small>fumaça a ${onde(ev)}</small>`, 4500);
         }
       } else if (Q.on) { Q.abre -= dt / 1.6; if (Q.abre <= 0) Q.on = false; }     // o pano murcha
       if (ev.fase === 'chao') {
@@ -317,7 +318,7 @@ export function criarEventos(deps) {
           c.vida0 = c.item ? c.item.vida : 0;
         });
         mudar(ev, 'indo');
-        avisar(`COMBOIO NA PISTA<small>${longe(ev, player.pos) < 60 ? 'vem para cá' : `vai parar a ${onde(ev)}`}; a carga é no último caminhão</small>`, 5000);
+        avisar(`COMBOIO NA PISTA<small>${longe(ev, player.pos) < 60 ? 'vem para cá' : `para a ${onde(ev)}`}</small>`, 4500);
         return ev;
       }
       return null;
@@ -346,7 +347,7 @@ export function criarEventos(deps) {
         ev.visto = d < COMBOIO.PERCEBE && !player.dead && !state.flying && !combate.emGraca ? ev.visto + dt : 0;
         if (feriu || tiro || ev.visto > 1 || (ev.preso > 4 && d < 60)) {
           mudar(ev, 'briga');
-          avisar(`COMBOIO PAROU<small>a carga está no último caminhão</small>`, 3500);
+          avisar(`COMBOIO PAROU<small>carga no último carro</small>`, 3500);
         } else if (todosSomem) ev.fim = 'ignorado';
         else if (ev.preso > 60) ev.fim = 'ignorado';
       } else {
@@ -366,7 +367,7 @@ export function criarEventos(deps) {
         }
         if (!ev.limpou && ev.desceu >= COMBOIO.SOLDADOS && !ev.gente.length) {
           ev.limpou = true; mudar(ev, 'briga');
-          avisar(`COMBOIO DOMINADO<small>pegue a carga atrás do último caminhão</small>`, 4000);
+          avisar(`COMBOIO DOMINADO<small>carga no último carro</small>`, 4000);
         }
         for (const e of ev.gente) d = Math.min(d, longe(e.group.position, P) + 50);
         ev.semJogador = d > 170 ? ev.semJogador + dt : 0;
@@ -451,7 +452,7 @@ export function criarEventos(deps) {
         C.on = true; C.aberta = 0; C.sobra = false; C.x = mastro.x - fx * 2.4; C.z = mastro.z - fz * 2.4; C.y = heightAt(C.x, C.z); C.yaw = B.yaw;
         api.ultimoPosto = l;
         mudar(ev, 'tomado');
-        avisar(`${ev.nome} INVADID${/A$|E$/.test(ev.nome) ? 'A' : 'O'}<small>${ev.gente.length} inimigos, ${onde(l)}</small>`, 4500);
+        avisar(`${ev.nome} INVADID${/A$|E$/.test(ev.nome) ? 'A' : 'O'}<small>${onde(l)}</small>`, 4500);
         return ev;
       }
       return null;
@@ -464,7 +465,7 @@ export function criarEventos(deps) {
           if (!ev.mortos) { ev.fim = 'ignorado'; return; }
           mudar(ev, 'livre');
           api.seguro = { x: ev.x, z: ev.z, ate: diretor.relogio + INVASAO.SEGURO_S, avisou: false };
-          avisar(`${ev.nome} LIVRE<small>caixa aberta junto da bandeira; seguro por ${INVASAO.SEGURO_S / 60} min</small>`, 5000);
+          avisar(`${ev.nome} LIVRE<small>caixa junto da bandeira</small>`, 5000);
         } else {
           ev.semJogador = d > 200 ? ev.semJogador + dt : 0;
           if (!ev.chegou ? ev.t > INVASAO.ESPERA_S : ev.semJogador > 40) ev.fim = 'ignorado';
@@ -489,6 +490,7 @@ export function criarEventos(deps) {
     if (diretor.relogio > S.ate) { api.seguro = null; return; }
     api.abrigado = longe(S, player.pos) < INVASAO.SEGURO_M && !combate.atacantes && state.gameTime - lastShotInfo.t > 12;
     if (api.abrigado) combate.graca(0.5);
+    if (api.abrigado && !api.atual && !S.avisou) { S.avisou = true; avisar('LUGAR SEGURO<small>até você atirar</small>', 3500); }
   }
 
   /* ---------------- sobras: só saem de cena sem ninguém ver ---------------- */

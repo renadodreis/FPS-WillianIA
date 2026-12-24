@@ -2400,7 +2400,7 @@ function prepararEventos() {
   if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) prewarm.schedule(m);
 }
 function eventosDoQuadro(dt, t) {
-  if (window.__BR_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);
+  if (window.__BR_active || window.__MP_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);
   FrotaDeEvento.seguir(Eventos.cena, dt);
   EventosVista.update(dt, t, 1 - 0.62 * (scene.userData.noite || 0));
 }
@@ -5887,7 +5887,7 @@ noSeed(() => {
     avisar: showBanner, addScore, frota: FrotaDeEvento,
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
-    ocupado: () => !!window.__BR_active || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
+    ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
       || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104) });
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, olho: olhoMundo.position,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });

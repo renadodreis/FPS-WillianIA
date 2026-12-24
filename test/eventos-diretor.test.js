@@ -120,6 +120,7 @@ test('dez minutos indo a tudo, perto da pista: os três tipos, com prêmio, sem 
     assert.ok(r.eventos.length >= 3, r.resumo);
     assert.ok(r.eventos.filter(e => e.ev.fim === 'ganhou').length >= 2, r.resumo);
     assert.ok(r.atacantesMax <= 2, r.resumo);
+    for (const h of r.m.avisos) for (const l of h.replace('</small>', '').split('<small>')) assert.ok(l.length <= (l === l.toUpperCase() ? 19 : 26), `não cabe na linha do headset: "${l}"`);
     assert.ok(r.vivosMax <= r.antes, r.resumo);
     assert.equal(r.nasceuVisto, 0, r.resumo);
     assert.equal(r.m.frota.postos, r.m.frota.tirados + r.m.Ev.cena.carros.filter(c => c.item).length, 'caminhão que entrou e não saiu');

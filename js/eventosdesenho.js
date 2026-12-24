@@ -89,6 +89,7 @@ function montarParaquedas(osso) {
     const g = new THREE.BufferGeometry(), a = [];
     for (let i = 0; i < pts.length; i += 3) for (const k of avesso ? [0, 1, 2] : [0, 2, 1]) a.push(pts[i + k].x, pts[i + k].y, pts[i + k].z);
     g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(pts.length * 2), 2));   // a fusão pede os mesmos atributos
     g.computeVertexNormals();
     return g;
   };
