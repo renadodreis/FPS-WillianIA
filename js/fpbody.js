@@ -438,14 +438,15 @@ export function createFpBody(deps) {
     const tanH = tanV * (camera.aspect || 1);
     /* No desktop o corpo é filho da câmera e a raiz É o olho: o ponto já está em
        coordenadas de câmera. Conta quem estava ou passou a estar no frustum do
-       monitor, que não pode mudar por causa do VR. */
+       monitor, que não pode mudar por causa do VR. O pescoço só conta no destino:
+       onde ele estava, a 4 cm do olho, nunca foi desenhado (saía com a cabeça). */
     const naVista = p => -p.z > camera.near && Math.abs(p.y) <= tanV * -p.z && Math.abs(p.x) <= tanH * -p.z;
     fecharGola({
       model, raiz, cabeca: B.head, peito: B.chest, raio: TUNE.eyeCut,
       olho: new THREE.Vector3(0, 0, -TUNE.eyeCutZ),
-      mudou: (antes, depois) => {
+      mudou: (antes, depois, pescoco) => {
         recorteCaixa.expandByPoint(antes);
-        if (naVista(antes) || naVista(depois)) recorteNaVista++;
+        if ((!pescoco && naVista(antes)) || naVista(depois)) recorteNaVista++;
       },
     });
   }

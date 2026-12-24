@@ -23,7 +23,7 @@ const FOLGA_CORPO = 0.03;
 const FOLGA_ALTURA = 0.012;
 
 /** @param {{model:THREE.Object3D, raiz:THREE.Object3D, cabeca:THREE.Bone, peito:THREE.Bone,
- *   olho:THREE.Vector3, raio:number, mudou?:(antes:THREE.Vector3, depois:THREE.Vector3)=>void}} o
+ *   olho:THREE.Vector3, raio:number, mudou?:(antes:THREE.Vector3, depois:THREE.Vector3, pescoco:boolean)=>void}} o
  *  `olho` e `raio` no espaço da raiz. Devolve quantos vértices desceram. */
 export function fecharGola({ model, raiz, cabeca, peito, olho, raio, mudou = null }) {
   const p = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3();
@@ -57,7 +57,7 @@ export function fecharGola({ model, raiz, cabeca, peito, olho, raio, mudou = nul
       const alto = Math.min(1, Math.max(0, (p.y - olho.y + R) / R));       // 1 = na altura do olho
       const r = R + FOLGA_ALTURA * (1 - alto);
       q.set(p.x, olho.y - Math.sqrt(Math.max(0, r * r - rho2)), p.z);
-      if (mudou) mudou(p, q);
+      if (mudou) mudou(p, q, !!pescoco[v]);
       n.copy(olho).sub(q).applyMatrix4(m2dir(inv)).normalize();
       nor.setXYZ(v, n.x, n.y, n.z);
       q.applyMatrix4(inv);
