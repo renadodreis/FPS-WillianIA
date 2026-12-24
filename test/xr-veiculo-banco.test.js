@@ -135,7 +135,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       assert.ok(r.naPancada < 25, `na pancada a vista ficou ${r.naPancada.toFixed(1)}° para trás`);
       assert.ok(r.sobra < 3, `a vista ficou ${r.sobra.toFixed(1)}° para trás da frente do veículo`);
       assert.equal(r.tomba, 0, 'o horizonte do jogador inclinou');
-      if (nome !== 'HELI') assert.ok(r.lentes < 5, `acelerando de headset o campo de visão mudou ${r.lentes} vezes em ${r.n} quadros (cada uma refaz as sombras)`);
+      if (nome !== 'HELI') assert.equal(r.lentes, 0, `acelerando de headset o campo de visão mudou ${r.lentes} vezes em ${r.n} quadros (cada uma refaz as sombras)`);
       if (nome === 'HELI' || nome === 'BUGGY') assert.ok(r.curva > 25, `a curva foi de ${r.curva.toFixed(0)}°: não prova nada`);
     });
   }
