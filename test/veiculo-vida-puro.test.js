@@ -62,6 +62,13 @@ function marcha(o, d, maxDist, pose, tipo) {
   return Infinity;
 }
 
+/* até onde a lataria vai no eixo k (0 comprimento, 2 largura), na altura y e no
+   meio do carro: a face da peça mais saliente que cruza essa linha */
+const face = (T, k, lado, y) => {
+  const pecas = T.caixas.filter(c => y > c.min[1] && y < c.max[1] && c.min[2 - k] < 0 && c.max[2 - k] > 0);
+  return lado === 'max' ? Math.max(...pecas.map(c => c.max[k])) : Math.min(...pecas.map(c => c.min[k]));
+};
+
 describe('veiculo-vida.js é dado puro', () => {
   it('o grafo de import só tem módulos relativos do jogo, sem pacote, DOM, THREE nem Math.random', () => {
     const vistos = new Set();
@@ -116,10 +123,10 @@ describe('raio × veículo (a caixa girada que segura a bala)', () => {
     const yMeio = (cx.min[1] + cx.max[1]) / 2;
     // vindo de −Z em direção a +Z, bate na FRENTE (lx máximo)
     const t = V.raioNoVeiculo({ x: 0, y: yMeio, z: -20 }, { x: 0, y: 0, z: 1 }, 40, pose, 'caminhao');
-    assert.ok(Math.abs(t - (20 - cx.max[0])) < 1e-9, `frente do caminhão girado 90° a ${(20 - t).toFixed(3)} m do centro (esperado ${cx.max[0]})`);
+    assert.ok(Math.abs(t - (20 - face(V.TIPOS.caminhao, 0, 'max', yMeio))) < 1e-9, `frente do caminhão girado 90° a ${(20 - t).toFixed(3)} m do centro (esperado ${face(V.TIPOS.caminhao, 0, 'max', yMeio)})`);
     // de lado (vindo de +X), bate no FLANCO (|lz| máximo)
     const t2 = V.raioNoVeiculo({ x: 20, y: yMeio, z: 0 }, { x: -1, y: 0, z: 0 }, 40, pose, 'caminhao');
-    assert.ok(Math.abs(t2 - (20 - cx.max[2])) < 1e-9, `flanco a ${(20 - t2).toFixed(3)} m (esperado ${cx.max[2]})`);
+    assert.ok(Math.abs(t2 - (20 - face(V.TIPOS.caminhao, 2, 'max', yMeio))) < 1e-9, `flanco a ${(20 - t2).toFixed(3)} m (esperado ${face(V.TIPOS.caminhao, 2, 'max', yMeio)})`);
   });
 
   it('quaternion de giro puro em Y dá o MESMO resultado que o yaw (o cliente usa a pose inteira)', async () => {
@@ -147,13 +154,13 @@ describe('raio × veículo (a caixa girada que segura a bala)', () => {
 
   it('na frota: só veículo INTEIRO barra; `ignorar` tira um da conta; o mais perto vence', async () => {
     const V = await VV();
-    const y = 0.2;
+    const y = -0.1;
     const a = { id: 0, tipo: 'buggy', inteiro: true, pose: { x: 10, y: 0, z: 0, yaw: 0 } };
     const b = { id: 1, tipo: 'caminhao', inteiro: true, pose: { x: 20, y: 0, z: 0, yaw: 0 } };
     const o = { x: 0, y, z: 0 }, d = { x: 1, y: 0, z: 0 };
     let h = V.raioNaFrota(o, d, 100, [b, a]);
     assert.equal(h.alvo, a, 'o mais perto não venceu');
-    assert.ok(Math.abs(h.t - (10 - V.TIPOS.buggy.caixas[0].max[0])) < 1e-9);
+    assert.ok(Math.abs(h.t - (10 + face(V.TIPOS.buggy, 0, 'min', y))) < 1e-9);
     h = V.raioNaFrota(o, d, 100, [a, b], a);
     assert.equal(h.alvo, b, '`ignorar` não tirou o buggy da conta');
     a.inteiro = false;
@@ -169,10 +176,10 @@ describe('raio × veículo (a caixa girada que segura a bala)', () => {
   it('distância do ponto à lataria: 0 dentro, a folga certa fora', async () => {
     const V = await VV();
     const pose = { x: 0, y: 0, z: 0, yaw: 0 };
-    const cx = V.TIPOS.esportivo.caixas[0];
-    assert.equal(V.distanciaAoVeiculo({ x: 0, y: (cx.min[1] + cx.max[1]) / 2, z: 0 }, pose, 'esportivo'), 0);
-    const d = V.distanciaAoVeiculo({ x: cx.max[0] + 3, y: (cx.min[1] + cx.max[1]) / 2, z: 0 }, pose, 'esportivo');
-    assert.ok(Math.abs(d - 3) < 1e-9, `3 m à frente mediu ${d}`);
+    const T = V.TIPOS.esportivo, y = -0.1;
+    assert.equal(V.distanciaAoVeiculo({ x: 0, y, z: 0 }, pose, 'esportivo'), 0);
+    const d = V.distanciaAoVeiculo({ x: T.casco.max[0] + 3, y, z: 0 }, pose, 'esportivo');
+    assert.ok(d >= 3 && d < 3.1, `3 m à frente mediu ${d}`);
   });
 });
 

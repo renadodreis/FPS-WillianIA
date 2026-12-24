@@ -226,10 +226,41 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     const r2 = cena();
     const arma = malha(r2, trisCaixa(-2.65, 0.5, -1, 2.65, 3.0, 1));
     assert.equal(pronta(r2, { ignorar: o => o === arma }).tampa(P(0, 1.62, 15), P(0, 1.66, -2.2), 0.28), false, 'ignorada');
+    // pele do chão (o asfalto da estrada): o relevo já responde por ela
+    const r4 = cena();
+    malha(r4, trisCaixa(-2.65, 0.5, -1, 2.65, 3.0, 1)).userData = { peleDoChao: true };
+    const pele = pronta(r4);
+    assert.equal(pele.tampa(P(0, 1.62, 15), P(0, 1.66, -2.2), 0.28), false, 'pele do chão');
+    assert.equal(pele.estado().kb, 0, 'a pele do chão ocupou grade');
     // controle: a MESMA caixa, opaca e sem regra nenhuma, tampa (os casos acima exercitam as regras)
     const r3 = cena();
     malha(r3, trisCaixa(-2.65, 0.5, -1, 2.65, 3.0, 1));
     assert.equal(pronta(r3).tampa(P(0, 1.62, 15), P(0, 1.66, -2.2), 0.28), true, 'controle');
+  });
+
+  it('dadas 60 malhas da MESMA forma, então dividem uma grade só, cada uma tampa no lugar dela, e consultar não gasta memória', () => {
+    const raiz = cena(), T = trisCaixa(-1, 0, -0.2, 1, 3, 0.2), pecas = [];
+    for (let i = 0; i < 60; i++) pecas.push(malha(raiz, T, { matriz: trs([i * 10, 0, 0]) }));   // cada uma com o SEU array
+    const outra = malha(raiz, trisCaixa(-1, 0, -0.2, 1, 3, 0.25), { matriz: trs([-10, 0, 0]) }); // 5 cm mais funda: outra forma
+    let relogio = 0;
+    const oc = pronta(raiz, { agora: () => relogio });
+    const uma = pronta((() => { const r = cena(); malha(r, T); return r; })()).estado();
+    assert.equal(oc.estado().malhas, 61);
+    assert.equal(oc.estado().formas, 2, 'formas distintas');
+    assert.ok(oc.estado().kb <= 3 * Math.max(1, uma.kb), `${oc.estado().kb} KB para 61 malhas de 2 formas (uma: ${uma.kb} KB)`);
+    const kb = oc.estado().kb, ve = x => oc.tampa(P(x, 1.62, 8), P(x, 1.66, -8), 0.28);
+    for (let i = -1; i < 60; i++) {
+      assert.equal(ve(i * 10), true, `a peça em x = ${i * 10} não tampou`);
+      assert.equal(ve(i * 10 + 3), false, `tampou 2 m ao lado da peça em x = ${i * 10}`);
+    }
+    assert.ok(oc.estado().kb <= kb + 1, `as consultas fizeram a memória ir de ${kb} para ${oc.estado().kb} KB`);
+    // some uma cópia: as outras seguem tampando; somem todas: a forma sai da memória
+    raiz.children.splice(raiz.children.indexOf(pecas[0]), 1); pecas[0].parent = null;
+    relogio += 1e6; oc.prontoJa();
+    assert.equal(ve(0), false, 'a cópia que saiu ainda tampa'); assert.equal(ve(10), true, 'a cópia que ficou parou de tampar');
+    raiz.children = [outra];
+    relogio += 1e6; oc.prontoJa();
+    assert.equal(oc.estado().formas, 1, 'a forma sem dono ficou na memória');
   });
 
   it('dado o corpo do PRÓPRIO alvo (ou de qualquer alvo da lista), então ele não tampa a si mesmo', () => {
@@ -436,7 +467,8 @@ describe('oclusão — a GRAMA desenhada (camada própria)', () => {
     tem(/\(w1 - 0\.5\) \* 1\.7 \+ \(w2 - 0\.5\) \* 0\.55/, 'amplitude do vento');
     tem(/float w1 = vnoise\(wpos\.xz \* 0\.08 \+ vec2\(uTime \* 0\.85, uTime \* 0\.55\)\);/, 'oitava 1 do vento (ventoGrama)');
     tem(/float w2 = vnoise\(wpos\.xz \* 0\.33 - vec2\(uTime \* 1\.6, uTime \* 0\.2\)\);/, 'oitava 2 do vento (ventoGrama)');
-    tem(/float hash12\(vec2 p\)\{ vec3 p3 = fract\(vec3\(p\.xyx\) \* 0\.1031\); p3 \+= dot\(p3, p3\.yzx \+ 33\.33\); return fract\(\(p3\.x \+ p3\.y\) \* p3\.z\); \}/, 'hash12');
+    tem(/float mod289\(float x\)\{ return x - floor\(\(x \+ 0\.5\) \* \(1\.0 \/ 289\.0\)\) \* 289\.0; \}/, 'mod289');
+    tem(/float hash12\(vec2 p\)\{ float a = mod289\(p\.x\); a = mod289\(\(34\.0 \* a \+ 1\.0\) \* a \+ p\.y\); return mod289\(\(34\.0 \* a \+ 1\.0\) \* a\) \* \(1\.0 \/ 289\.0\); \}/, 'hash12');
     tem(/f = f \* f \* \(3\.0 - 2\.0 \* f\);/, 'vnoise (smoothstep)');
     tem(/sin\(uTime \* 2\.3 \+ aPhase \* 6\.2831\) \* 0\.055/, 'balanço 0,055');
     tem(/wpos\.x \+= windDir\.x \* \(wind \* uWind \+ sway\) \* hh;/, 'vento só ao longo de windDir, × h²');

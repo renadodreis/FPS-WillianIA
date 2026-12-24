@@ -280,7 +280,10 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
       let seed = 12345;
       const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
       const casos = [];
-      for (let i = 0; i < 160; i++) {
+      /* 240 tentativas, e não 160: com 160 o controle dava 19 ou 20 para um
+         mínimo de 20, conforme UM alvo de 193–197 px passasse ou não dos 200
+         com o balanço do boneco (o mesmo com e sem mudança na oclusão) */
+      for (let i = 0; i < 240; i++) {
         const px = (rnd() * 2 - 1) * 480, pz = (rnd() * 2 - 1) * 480;
         if (G.heightAt(px, pz) < 0.5) continue;
         const a = rnd() * Math.PI * 2, d = 8 + rnd() * 70;
@@ -317,6 +320,7 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
     const zero = r.filter(c => c.px === 0), vaz = r.filter(vaza);
     const vazSemGrama = r.filter(c => c.px === 0 && (c.ageSemGrama || c.fireSemGrama));
     // CONTROLE: visível (> 200 px) e assistido com a grama ignorada → continua
+    const visiveis = r.filter(c => c.px > 200);
     const base = r.filter(c => c.px > 200 && c.ageSemGrama), perdidos = base.filter(c => !c.age);
     // A8(e) na fiação do jogo: o jogador remoto é alvo de COMBATE — o automático dispara nele
     const tiroVisivel = r.filter(c => c.px > 200 && c.dist <= 60 && c.age && c.fire);
@@ -332,6 +336,8 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
        o caso do AGACHADO no mato, abaixo, e os casos de núcleo */
     assert.deepEqual(vaz, [], `a assistência/automático agiu em quem a tela não mostra:\n${resumo(vaz)}`);
     assert.ok(base.length >= 20, `cenário: só ${base.length} alvos visíveis assistidos`);
+    // com mais casos, o mínimo sozinho toleraria perder alvo visível: a PROPORÇÃO é que segura (medido: todos)
+    assert.ok(base.length >= visiveis.length * 0.9, `a assistência ignorou ${visiveis.length - base.length} de ${visiveis.length} alvos VISÍVEIS`);
     assert.ok(perdidos.length <= base.length * LIMITE_PERDA_GRAMA,
       `a camada de grama tirou a assistência de ${perdidos.length} de ${base.length} alvos VISÍVEIS:\n${resumo(perdidos)}`);
     assert.ok(tiroVisivel.length >= 10, `o automático disparou em só ${tiroVisivel.length} jogadores remotos visíveis (fiação do combate)`);
@@ -423,21 +429,28 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
      instante. Se a conta divergir do GPU, a camada erra de lugar — e erro de
      lugar é vazamento. A régua é o PRÓPRIO texto do shader do material da
      grama, compilado de novo aqui num shader de fragmento, lido de volta em
-     float32: 256 pontos do mapa e instantes. */
+     float32.
+     INSTANTES FIXOS, de 0 a 3 600 s de jogo (4 096 pontos), e não o relógio: um
+     quarto dos 256 pontos de antes saía da hora em que o caso rodava, e o
+     resultado mudava com a duração dos casos de cima. Os seis primeiros são os
+     PIORES do sorteio antigo numa NVIDIA (4,2 milhões de pontos: 0,18 % acima
+     de 0,02, até 1,70). */
   it('dado o vento da grama, então a conta em JS bate com o GPU (o texto do shader do material)', async () => {
     const r = await h.play(() => {
       const G = window.QA.G, MP = window.QA.MP, THREE = MP.THREE, R = MP.renderer;
       const src = G.Grass.material.vertexShader;
-      const fns = src.slice(src.indexOf('float hash12'), src.indexOf('// dobra a lamina'));
+      const fns = src.slice(src.indexOf('float mod289'), src.indexOf('// dobra a lamina'));
       const w1 = /float w1 = [^;]+;/.exec(src)[0].replace('wpos.xz', 'wxz');
       const w2 = /float w2 = [^;]+;/.exec(src)[0].replace('wpos.xz', 'wxz');
-      const N = 16, data = new Float32Array(N * N * 4);
+      const N = 64, data = new Float32Array(N * N * 4);
       let seed = 99;
       const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-      const tJogo = G.Grass.material.uniforms.uTime.value;
+      const piores = [[-381.06396484375, 493.9449462890625, 1750], [-146.61639404296875, 485.2233581542969, 2838.5],
+        [294.19781494140625, 63.84078598022461, 2505.25], [68.97966766357422, -393.19482421875, 113.5],
+        [157.17010498046875, -241.03050231933594, 120.5], [268.2203369140625, -264.3455810546875, 94.75]];
       for (let i = 0; i < N * N; i++) {
-        data[4 * i] = (rnd() * 2 - 1) * 480; data[4 * i + 1] = (rnd() * 2 - 1) * 480;
-        data[4 * i + 2] = i % 4 === 0 ? tJogo + rnd() * 5 : rnd() * 3000;
+        const p = piores[i] || [(rnd() * 2 - 1) * 480, (rnd() * 2 - 1) * 480, 3600 * i / (N * N)];
+        for (let k = 0; k < 3; k++) data[4 * i + k] = p[k];
       }
       const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.FloatType);
       tex.needsUpdate = true;
@@ -459,9 +472,9 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
         if (d > max) { max = d; pior = [data[4 * i], data[4 * i + 1], data[4 * i + 2], out[4 * i], js]; }
       }
       rt.dispose(); tex.dispose(); mat.dispose();
-      return { max, pior, amostra: [out[0], G.Oclusao.ventoGrama(data[0], data[1], data[2])], faixa: [Math.min(...out.filter((_, i) => i % 4 === 0)), Math.max(...out.filter((_, i) => i % 4 === 0))] };
+      return { max, pior, amostra: [out[0], G.Oclusao.ventoGrama(data[0], data[1], data[2])], faixa: [Math.min(...out.filter((_, i) => i % 4 === 0)), Math.max(...out.filter((_, i) => i % 4 === 0))], n: N * N };
     });
-    console.log(`  [vento] GPU × JS em 256 pontos: diferença máxima ${r.max.toExponential(2)} (faixa do vento no GPU ${r.faixa.map(n => n.toFixed(3)).join(' a ')})` +
+    console.log(`  [vento] GPU × JS em ${r.n} pontos: diferença máxima ${r.max.toExponential(2)} (faixa do vento no GPU ${r.faixa.map(n => n.toFixed(3)).join(' a ')})` +
       (r.pior ? ` · pior em ${JSON.stringify(r.pior.map(n => +n.toFixed(4)))}` : ''));
     assert.ok(r.faixa[1] - r.faixa[0] > 0.5, `cenário: o GPU devolveu um vento sem variação (${r.faixa})`);
     assert.ok(r.max <= 0.01, `a conta do vento em JS diverge do GPU em ${r.max} (a folga de js/oclusao.js é 0,02)`);
@@ -596,6 +609,28 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
     assert.ok(r.msQuadro < 1, `${r.msQuadro} ms por quadro de 9 raios`);
     assert.ok(r.atualizarMs < 0.5, `${r.atualizarMs} ms por atualizar parado`);
     assert.ok(r.kb < 8192, `${r.kb} KB de grade`);
+    /* O PIOR CASO, e não o que os casos de cima calharam de visitar: a grade
+       cresce com cada malha que aparece pela primeira vez, então o jogador
+       passa pelo mapa inteiro (80 em 80 m, consultando em volta) antes da conta. */
+    let mapa = null;
+    for (let gx = -480; gx <= 480; gx += 80) {
+      mapa = await h.play(gx => {
+        const G = window.QA.G, O = G.Oclusao, cam = window.QA.MP.camera.position;
+        for (let gz = -480; gz <= 480; gz += 80) {
+          window.QA.reset(gx, gz); window.QA.tick(6);
+          for (let i = 0; i < 24; i++) {
+            const x = cam.x + Math.cos(i * 2.399) * (10 + i * 4), z = cam.z + Math.sin(i * 2.399) * (10 + i * 4);
+            O.tampa(cam, { x, y: G.heightAt(x, z) + 1.6, z }, 0.28);
+          }
+        }
+        O.prontoJa();
+        const e = O.estado();
+        return { kb: e.kb, malhas: e.malhas, formas: e.formas };
+      }, gx);
+    }
+    console.log(`  [mapa inteiro] 169 lugares: ${mapa.malhas} malhas, ${mapa.formas} formas, ${mapa.kb} KB de grade`);
+    assert.ok(mapa.malhas > 450, `cenário: só ${mapa.malhas} malhas registradas no mapa inteiro`);
+    assert.ok(mapa.kb < 8192, `${mapa.kb} KB de grade com o mapa inteiro visitado`);
   });
 
   it('dado o caminho, então nenhum erro de página', () => {
