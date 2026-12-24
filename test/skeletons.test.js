@@ -328,7 +328,11 @@ describe('Esqueletos — servidor serve e cacheia o modelo', () => {
     srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
       { env: { ...process.env, PORT: String(PORT),
         RANK_FILE: path.join(os.tmpdir(), `fps-skeleton-rank-${process.pid}.json`) }, stdio: 'ignore' });
-    await new Promise(r => setTimeout(r, 700));
+    // espera o servidor ATENDER: 700 ms fixos não bastavam com a máquina carregada
+    for (const t0 = Date.now(); Date.now() - t0 < 20000;) {
+      if (await fetch(`http://localhost:${PORT}/`).then(() => true, () => false)) break;
+      await new Promise(r => setTimeout(r, 100));
+    }
   });
   after(() => { if (srv) srv.kill(); });
 
