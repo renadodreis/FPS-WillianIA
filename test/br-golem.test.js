@@ -9,7 +9,7 @@ describe('BR — geometria e combate do Golem', { skip: !CHROME && 'Chrome não 
 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
     await h.page.waitForFunction('window.__BR_debug && window.__BR_debug.boss', { timeout: 30000 });
   });
   after(async () => {

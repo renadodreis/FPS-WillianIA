@@ -46,13 +46,25 @@ async function makeNight({ segBlocked = () => false, obstaclesNear = () => [] } 
   return { night, player, damage, activate };
 }
 
+/* o golpe tem anúncio (0,35 a 0,6 s): 3 s de jogo parado ao lado bastam para levar */
+function tresSegundos(night) { for (let i = 1; i <= 180; i++) night.update(1 / 60, i / 60); }
+
 describe('Criaturas da noite — contato físico', () => {
+  it('controle: sem nada no meio, zumbi e fantasma acertam quem fica parado', async () => {
+    for (const ghost of [false, true]) {
+      const { night, damage, activate } = await makeNight();
+      activate(ghost);
+      tresSegundos(night);
+      assert.ok(damage.length > 0, `${ghost ? 'fantasma' : 'zumbi'} não acertou nem de perto`);
+    }
+  });
+
   it('zumbi e fantasma não acertam através de uma estrutura', async () => {
     for (const ghost of [false, true]) {
       const { night, damage, activate } = await makeNight({ segBlocked: () => true });
       activate(ghost);
 
-      night.update(0, 0);
+      tresSegundos(night);
 
       assert.equal(damage.length, 0, `${ghost ? 'fantasma' : 'zumbi'} atravessou a estrutura`);
     }
@@ -65,7 +77,7 @@ describe('Criaturas da noite — contato físico', () => {
       });
       activate(ghost);
 
-      night.update(0, 0);
+      tresSegundos(night);
 
       assert.equal(damage.length, 0, `${ghost ? 'fantasma' : 'zumbi'} atravessou o obstáculo`);
     }

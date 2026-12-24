@@ -89,6 +89,7 @@ export const PRIORIDADE = {
   troca: 10,
   vazio: 9,
   'ui-toque': 6,
+  pouso: 5,
   mira: 4,
   zona: 4,
   coracao: 3,
@@ -216,6 +217,12 @@ export function planoDePulso(evento, ctx = {}) {
     /* A MÃO CHEGOU a um lugar do corpo que faz alguma coisa agora: o "until you
        feel a vibration" dos coldres do Alyx. Fica abaixo do tiro mais leve. */
     case 'zona': return [pulso(mao, 0.22, 16, 'zona')];
+    /* O CHÃO CHEGOU. A vista do jogador não pode mergulhar no pouso (é a cabeça
+       dele), então o peso da queda chega pelas mãos, e pelo joelho do boneco. */
+    case 'pouso': {
+      const i = clamp(0.2 + (Number(c.velocidade) || 0) * 0.02, 0.3, 0.7);
+      return [pulso('left', i, 40, 'pouso'), pulso('right', i, 40, 'pouso')];
+    }
     /* VIDA BAIXA: um batimento, na mão de apoio. Cede a tudo que é ação. */
     case 'coracao': return [pulso(mao, 0.24, 45, 'coracao')];
     case 'ui-foco': return [pulso(mao, 0.15, 10, 'ui-foco')];
