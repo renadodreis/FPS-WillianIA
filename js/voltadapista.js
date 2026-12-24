@@ -21,6 +21,7 @@
    ================================================================ */
 export const NA_PISTA = Object.freeze({
   CADA: [380, 520], ADIANTE: 140, FAIXA: 1.9,   // m entre itens; m à frente; m à direita do eixo
+  PORTE: 2.6, SOBE: 0.35,                       // quantas vezes o item a pé, e quanto acima: a 24 m, do volante, o normal é um ponto
   PEGA: 2.6, NO_EIXO: 9, KMH_MIN: 15,           // m do centro do carro ao item; m do eixo que ainda é pista
   CORTE: 45, FORA_S: 75, VALENDO: 150,          // salto que é atalho; s fora da pista que cancelam; m até anunciar
   ESPERA_S: 8, PAGO_S: 20,                      // s que o aviso espera a tela; o que dá prêmio espera mais
@@ -33,9 +34,10 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
   recorde = { ler: () => 0, gravar() {} } }) {
   const TOTAL = Estrada.comprimento, paradas = Estrada.paradas;
   let vistas, falta, item, volta, fila;
+  const grandes = [];                             // { p, era }: o item é emprestado do pool e volta ao tamanho dele
   const intervalo = () => NA_PISTA.CADA[0] + sorte() * (NA_PISTA.CADA[1] - NA_PISTA.CADA[0]);
   const zerarVolta = () => { volta = { s: null, soma: 0, t: 0, fora: 0, dita: false }; };
-  function recomecar() { vistas = new Set(); falta = 160; item = null; fila = []; zerarVolta(); }
+  function recomecar() { vistas = new Set(); falta = 160; item = null; fila = []; devolver(true); zerarVolta(); }
   recomecar();
 
   const dizer = (html, ms, espera = NA_PISTA.ESPERA_S) => fila.push({ html, ms, resta: espera });
@@ -49,6 +51,16 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
     const x = q.x - q.tz * l, z = q.z + q.tx * l;
     Pickups.drop({ x, y: q.y, z }, false, 'executivo');
     item = Pickups.actives().find(p => Math.hypot(p.root.position.x - x, p.root.position.z - z) < 0.01) || null;
+    if (!item) return;
+    grandes.push({ p: item, era: item.root.scale.x });
+    item.root.scale.setScalar(item.root.scale.x * NA_PISTA.PORTE);
+    item.y += NA_PISTA.SOBE; item.root.position.y = item.y;
+  }
+  function devolver(todos = false) {
+    for (let i = grandes.length - 1; i >= 0; i--) {
+      const { p, era } = grandes[i];
+      if (todos || !p.live) { p.root.scale.setScalar(era); grandes.splice(i, 1); }
+    }
   }
   /* o ímã de js/pickups.js é de quem está a pé: puxa devagar, e o carro já passou.
      Aqui, passou por cima, entrou */
@@ -94,6 +106,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
   }
 
   function update(dt) {
+    if (grandes.length) devolver();
     if (!ativo() || player.dead) return;
     if (fila.length) falar(dt);
     const { x, z } = player.pos, dirige = !!state.driving;

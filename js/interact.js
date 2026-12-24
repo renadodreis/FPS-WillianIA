@@ -117,8 +117,11 @@ export function createInteract(deps) {
   }
   function abrirBau(s) {
     porCheio(s, false); s.encheEm = agora + BAU_CHEIO_S;
-    const p = { x: s.x, y: player.pos.y + 0.5, z: s.z };   // na altura de quem abriu: o piso da parada é mais alto que o relevo
-    Pickups.drop(p, true, 'executivo'); Pickups.drop(p, false, 'esqueleto');
+    /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
+       mais alto que o relevo, e no mesmo ponto um item escondia o outro */
+    const dx = s.x - player.pos.x, dz = s.z - player.pos.z, k = 0.42 / (Math.hypot(dx, dz) || 1), y = player.pos.y + 0.75;
+    Pickups.drop({ x: s.x - dz * k, y, z: s.z + dx * k }, true, 'executivo');
+    Pickups.drop({ x: s.x + dz * k, y, z: s.z - dx * k }, false, 'esqueleto');
     SFX.unlock();
   }
   function encherBaus() { for (const s of Structures.chestSpots) if (!s.cheio && agora >= s.encheEm) porCheio(s, true); }

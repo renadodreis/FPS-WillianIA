@@ -59,6 +59,16 @@ describe('Itens na pista', () => {
     M.ir(2500, 118, { sentido: -1, dt: 1 / 36 });
     assert.ok(M.pegos.length >= 4 && M.pegos.length >= M.nasceuA.length - 1, `${M.pegos.length} de ${M.nasceuA.length}`);
   });
+  it('é grande para se ver do volante, e a peça volta ao pool do tamanho que era', async () => {
+    const M = await montar(), de = p => p.root.scale.x, normal = 1.3;
+    M.ir(200, 80);
+    const [p] = M.Pickups.actives().filter(q => !q.fixo && q.live);
+    assert.ok(p && de(p) > normal * 2, `escala ${p && de(p)}`);
+    M.ir(M.E.comprimento * 3, 90); M.state.driving = false; M.esperar(1);
+    for (let i = 0; i < 40; i++) M.Pickups.drop({ x: 0, y: 0, z: 0 });      // a volta inteira do pool
+    const errados = M.Pickups.actives().filter(q => q.root.position.x === 0 && Math.abs(de(q) - normal) > 1e-6);
+    assert.equal(errados.length, 0, 'item de inimigo saiu gigante');
+  });
   it('na contramão o item fica para trás: quem não passa por ele não o ganha', async () => {
     const M = await montar();
     M.ir(2500, 80, { lado: -3.4 });

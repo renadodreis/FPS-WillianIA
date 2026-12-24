@@ -46,7 +46,7 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
   });
 
   it('dirigindo 1,3 km de pista: itens pegos, parada contada e a volta valendo', async () => {
-    const r = await h.play(() => {
+    const r = await h.play(async () => {
       const G = window.QA.G, Q = window.QA, E = G.Estrada, b0 = document.getElementById('banner');
       const bug = G.Car.vehicles.find(v => v.cfg.name === 'BUGGY'), b = bug.chassisBody, falas = [];
       const posto = E.paradas.find(p => p.tipo === 'posto');
@@ -57,8 +57,12 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
       G.tryToggleCar(); const dirigindo = G.state.driving;
       G.inventory.medkits = 0; G.inventory.nades = 0; G.arsenal[G.gunIndex].reserve = 0; Q.MP.player.armor = 0;
       const antes = window.TEM(); let ganhos = 0, ultimo = JSON.stringify(antes);
-      for (let i = 0; i < 1300 / (24 / 60); i++) {
-        s += 24 / 60; por(24); Q.tick(1);
+      /* no laço do próprio jogo, em tempo de relógio: é ele que diz se a tela está
+         ocupada, e com QA.tick por cima 54 s de pista cabiam dentro do banner de boas-vindas */
+      const quadro = () => new Promise(f => requestAnimationFrame(f)), s0 = s, V = 30;
+      for (let t = performance.now(); s - s0 < 1300;) {
+        const a0 = performance.now(), dt = Math.min(0.05, (a0 - t) / 1000); t = a0;
+        s += V * dt; por(V); await quadro();
         const a = JSON.stringify(window.TEM()); if (a !== ultimo) { ganhos++; ultimo = a; }
         const m = b0.textContent; if (m && falas[falas.length - 1] !== m) falas.push(m);
       }
