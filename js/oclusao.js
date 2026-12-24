@@ -723,6 +723,15 @@ export function createOclusao(deps) {
     return true;
   }
 
+  /* a malha do tamanho do mapa (cidade, cenário, pista) tampa QUALQUER alvo enquanto
+     pende; a pequena, só quem está atrás dela. As instâncias já contam uma a uma */
+  const chaoDa = r => (r.inst ? 0 : (r.caixa[3] - r.caixa[0]) * (r.caixa[5] - r.caixa[2]) || 0);
+  function maiorPrimeiro() {
+    let m = 0;
+    for (let i = 1; i < fila.length; i++) if (chaoDa(fila[i]) > chaoDa(fila[m])) m = i;
+    if (m) { const r = fila[m]; fila[m] = fila[0]; fila[0] = r; }
+  }
+
   /* `fatia` encolhe os dois orçamentos: em VR o quadro tem 13,9 ms */
   function atualizar(fatia = 1) {
     const t0 = agora();
@@ -750,8 +759,12 @@ export function createOclusao(deps) {
       }
     }
     if (fila.length) {
-      const t1 = agora(), limite = t0 + OCL.ORCAMENTO_MS * fatia;
+      /* contado DAQUI, como o da grama: com a fatia de VR (0,5 ms) a varredura e
+         as poses acima já tinham gastado tudo, a malha nunca ficava pronta, e
+         malha pendente tampa o alvo inteiro */
+      const t1 = agora(), limite = t1 + OCL.ORCAMENTO_MS * fatia;
       while (fila.length && agora() <= limite) {
+        if (!fila[0].prog) maiorPrimeiro();
         const r = fila[0];
         if (rasterizar(r, limite)) fila.shift(); else break;
       }

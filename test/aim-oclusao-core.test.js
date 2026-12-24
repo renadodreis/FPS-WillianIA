@@ -257,6 +257,31 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     assert.equal(oc.tampa(olho, alvo, 0.28), false, 'fora da cena');
   });
 
+
+  it('dada a fatia de VR (0,5 ms) e poses que custam mais que ela, então a malha AINDA fica pronta', () => {
+    /* o prazo era contado do começo do `atualizar`: a volta das poses o gastava
+       inteiro, a malha ficava pendente a partida toda, e pendente tampa tudo */
+    const raiz = cena(); let relogio = 0;
+    const m = malha(raiz, trisCaixa(5, 0, -2, 5.2, 3, 2)), el = m.matrixWorld.elements;
+    m.matrixWorld = { get elements() { relogio += 1; return el; } };     // ler a pose custa 1 ms
+    const oc = createOclusao({ raiz, agora: () => (relogio += 0.001) });
+    for (let i = 0; i < 20; i++) oc.atualizar(0.25);
+    assert.equal(oc.pendentes, 0, 'a malha nunca foi rasterizada');
+    assert.equal(oc.tampa(P(0, 3.5, 0), P(10, 3.5, 0), 0.1), false, 'meio metro acima da parede tem de estar livre');
+    assert.equal(oc.tampa(P(0, 1.5, 0), P(10, 1.5, 0), 0.1), true, 'e a parede continua tampando');
+  });
+
+  it('dada a fila de malhas, então a do tamanho do mapa fica pronta primeiro (pendente, ela tampa todo alvo)', () => {
+    const raiz = cena(); let relogio = 0;
+    for (let i = 0; i < 6; i++) malha(raiz, trisCaixa(200 + i * 5, 0, 0, 202 + i * 5, 2, 2));       // pequenas, longe, registradas antes ou depois
+    malha(raiz, [...trisCaixa(-100, 0, -100, -98, 3, 100), ...trisCaixa(98, 0, -100, 100, 3, 100)]);  // o mapa: a caixa cobre tudo, o meio é vazio
+    for (let i = 0; i < 6; i++) malha(raiz, trisCaixa(-200 - i * 5, 0, 0, -198 - i * 5, 2, 2));
+    const oc = createOclusao({ raiz, agora: () => (relogio += 0.3) });      // cabe uma malha por quadro
+    oc.atualizar(0.25);
+    assert.ok(oc.pendentes > 5, `cenário: sobraram ${oc.pendentes} na fila`);
+    assert.equal(oc.tampa(P(0, 1.6, 0), P(0, 1.6, -40), 0.2), false, 'o vão do mapa tem de estar livre já no primeiro quadro');
+  });
+
   it('dada uma malha ainda NÃO rasterizada, então conta a caixa inteira (na dúvida, não assiste)', () => {
     const raiz = cena();
     // "L": laje fina lá em cima; a caixa dela cobre o raio, a malha não
