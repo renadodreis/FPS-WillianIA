@@ -1367,14 +1367,21 @@ const ui = {
   missionText: $('missionText'), invPanel: $('invPanel'), invList: $('invList'), deathScreen: $('deathScreen'),
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
-let bannerTimer = null;
+let bannerTimer = null, bannerHtml = '';
 function showBanner(html, dur = 3500) {
+  bannerHtml = html;
   ui.banner.innerHTML = html;
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
   if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500));
   if (!XR.presenting) calarPassos(dur);
+}
+/* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
+   se outra mensagem já tomou o lugar, não mexe nela */
+function calarBanner(html) {
+  if (bannerHtml === html) { clearTimeout(bannerTimer); ui.banner.classList.remove('show'); }
+  if (XR.presenting) { const a = XRHud.estado().aviso; if (a && a.visivel && a.texto === textoVR(html)) XRHud.mensagem(' ', 1); }
 }
 const BOAS_VINDAS = /^CALL OF AI/;   // em VR esse instante é dos primeiros passos
 /* a mensagem do jogo tira a dica da tela; ela volta quando a mensagem acabar */
@@ -5898,7 +5905,7 @@ noSeed(() => {
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
     lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
-    avisar: showBanner, addScore, frota: FrotaDeEvento,
+    avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento,
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
     ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
