@@ -106,7 +106,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
     temBase = false; pedidoRebase = 0;
     yawAtual = 0; rastreado = false; temCorpo = false;
     saltoDescartado = 0; saltosDescartados = 0;
-    resto = 0; baixo = 0; saltou = false; antesT = 0; velT = 0; velVista = 0;
+    resto = 0; baixo = 0; erguido = 0; saltou = false; antesT = 0; velT = 0; velVista = 0;
     dentro = true;
     return rig;
   }
@@ -398,7 +398,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
      Desloca a origem, nunca a escala. 0,38 m: de 1,60 fica 1,22, dentro de C1.
      Quem joga sentado desce na proporção da própria altura. */
   const AGACHAR_DESCE = 0.38, AGACHAR_FRACAO = 0.24;
-  let resto = 0, baixo = 0, antesX = 0, antesY = 0, antesZ = 0, antesT = 0, antesNoChao = false;
+  let resto = 0, baixo = 0, erguido = 0, antesX = 0, antesY = 0, antesZ = 0, antesT = 0, antesNoChao = false;
   /* SALTO DE CENÁRIO (virar espectador, trocar de quem se assiste, renascer):
      medido 864 m num quadro, às claras. O xrboot.js pisca a vista com isto. */
   const SALTO_M = 12, SALTO_MS = 90;
@@ -431,9 +431,12 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
     return y + resto;
   }
 
-  function place(x, y, z, yaw, noChao = false, agachado = 0) {
+  /* `desloc`: quanto a ORIGEM sobe para quem joga sentado (js/xr/xraltura.js).
+     A cabeça continua 1:1; o chão do jogo é que fica abaixo do chão do aparelho. */
+  function place(x, y, z, yaw, noChao = false, agachado = 0, desloc = 0) {
     if (!dentro || !rig) return;
-    baixo = Math.min(AGACHAR_DESCE, AGACHAR_FRACAO * Math.max(0, camera.position.y)) * Math.min(1, Math.max(0, agachado));
+    erguido = desloc;
+    baixo = Math.min(AGACHAR_DESCE, AGACHAR_FRACAO * Math.max(0, camera.position.y + desloc)) * Math.min(1, Math.max(0, agachado));
     // fora do XR não existe rig — e criar um custaria rand
     yawAtual = yaw;
     if (!rastreado) { rastrear(); rastreado = false; }
@@ -447,7 +450,7 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
        onde o corpo do jogador realmente está, com o colisor parado na parede. */
     rig.position.set(
       x + passoX + foraX - (hx * c + hz * s),
-      cotaDaVista(x, y, z, noChao === true) - baixo,
+      cotaDaVista(x, y, z, noChao === true) + erguido - baixo,
       z + passoZ + foraZ - (-hx * s + hz * c),
     );
   }
@@ -658,9 +661,9 @@ export function createXrRig({ THREE, scene, camera, renderer = null }) {
     get velocidadeVista() { return velVista; },
     /* consome: true uma vez por salto */
     saltou() { const s = saltou; saltou = false; return s; },
-    /* quanto a vista está ABAIXO de onde o corpo de pé a poria (agachar por
-       botão, degrau sendo alcançado): é o tanto que a perna do boneco dobra */
-    get rebaixo() { return baixo - resto; },
+    /* onde está o CHÃO DO JOGO, a partir da origem do rig: acima dela no agachar
+       por botão, abaixo com a vista erguida de quem joga sentado */
+    get rebaixo() { return baixo - resto - erguido; },
     get entered() { return dentro; },
     get passoPendente() { return { x: passoX, z: passoZ }; },
     /* SEPARAÇÃO CABEÇA↔CORPO que o mundo recusou, em metros e em MUNDO.
