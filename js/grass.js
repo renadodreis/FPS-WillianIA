@@ -323,6 +323,8 @@ export function createGrass(deps) {
   function fillChunk(chunk, cx, cz) {
     chunk.cx = cx; chunk.cz = cz;
     const wx = cx * SIZE, wz = cz * SIZE;
+    // a pista e as paradas que tocam ESTE pedaço (null na maior parte do mapa)
+    const beira = pista && pista.pedaco(wx, wz, SIZE / 2, pista.PISTA.MEIA + 3.5);
     chunk.mesh.position.set(wx, 0, wz);
     const phase = chunk.mesh.geometry.attributes.aPhase;
     const tint = chunk.mesh.geometry.attributes.aTint;
@@ -333,8 +335,6 @@ export function createGrass(deps) {
     track.needsUpdate = true;
     const rng = chunkRng(cx, cz);                      // determinístico por chunk
     const r = (a, b) => a + rng() * (b - a);
-    // a pista e as paradas que tocam ESTE pedaço (null na maior parte do mapa)
-    const beira = pista && pista.pedaco(wx, wz, SIZE / 2, pista.PISTA.MEIA + 3.5);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < PER_CHUNK; i++) {
       const lx = r(-SIZE / 2, SIZE / 2);
