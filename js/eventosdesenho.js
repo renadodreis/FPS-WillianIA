@@ -319,10 +319,23 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     return true;
   }
 
+  /* A SOMBRA TAMBÉM COMPILA NO MENU. `renderer.compile` não prepara o programa
+     de profundidade (js/prewarm.js), e malha com osso que só entra em cena no
+     meio da partida o ligava ali: 2 programas no 1º paraquedas. Por 8 quadros de
+     menu as peças passam pelo mapa de sombra encolhidas (nada aparece). */
+  const AQUECE = 8;
+  let quente = 0;
+  function noMapaDeSombra(liga) {
+    for (const m of [soltas, lataria, rodas]) { m.visible = liga; m.frustumCulled = !liga; if (m !== rodas) m.castShadow = liga; }
+    if (liga) lataria.count = rodas.count = 0;
+  }
+
   const api = {
+    aquecer() { if (lataria && quente <= AQUECE) noMapaDeSombra(++quente <= AQUECE); },
     malhas: [soltas, fumaca], raiz, prepararCaminhao,
     get pronto() { return !!lataria; },
     update(dt, t, luz = 1) {
+      if (quente && quente <= AQUECE) { quente = AQUECE + 1; noMapaDeSombra(false); }   // começou antes de acabar
       olho = vista.position; _cx.makeEmpty(); R2 = Infinity;
       let ha = false;
       if (osso(O.aviao, cena.aviao, 14, 8)) { ha = true; O.aviao.rotation.z = Math.sin(t * 0.7) * 0.03; for (const h of O.helices) h.rotation.z += dt * 23; }
