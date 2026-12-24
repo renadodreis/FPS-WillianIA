@@ -47,9 +47,9 @@ export function rumoDe(q) {
 const CEDE = 0.04, FOLGA = 0.03;
 const GIRO_DO_ARO = 4;       // volta do volante por volta da roda: 4 × 0,5 rad = 115° de ponta a ponta
 
-export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMat, armazem = null,
+export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armazem = null,
   fontes = () => null, tato = null, ocupados = () => null }) {
-  const cabines = criarCabines({ csmMat }), motoristas = criarMotoristas({ csmMat }), Volante = criarVolanteXR(), assento = criarAssento();
+  const cabines = criarCabines(), motoristas = criarMotoristas(), Volante = criarVolanteXR(), assento = criarAssento();
   /* pose do carro no quadro PASSADO: é com ela que casa a pose das mãos, que
      também é do quadro passado. Misturar os dois erra 40 cm a 100 km/h. */
   const antesG = new THREE.Matrix4(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();

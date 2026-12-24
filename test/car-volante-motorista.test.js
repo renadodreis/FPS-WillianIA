@@ -146,7 +146,7 @@ async function maoParada(nome, altura, maos) {
   const botoes = { left: 0, right: 0 }, fontes = ['left', 'right'].map(handedness => ({ handedness, gamepad: { get buttons() { return [{ value: handedness === 'right' ? 1 : 0 }, { pressed: !!botoes[handedness] }]; } } }));
   const agora = performance.now; let t = 1000; performance.now = () => t;
   try {
-    const V = criarVistaVeiculo({ THREE: T, camera, XR, carro: () => ({ vehicles: P.Car.vehicles, group: v.group, cfg: v.cfg, atual: v, speedKmh: () => P.Car.speedKmh() }), heli: () => null, state: P.state, csmMat: m => m, fontes: () => fontes });
+    const V = criarVistaVeiculo({ THREE: T, camera, XR, carro: () => ({ vehicles: P.Car.vehicles, group: v.group, cfg: v.cfg, atual: v, speedKmh: () => P.Car.speedKmh() }), heli: () => null, state: P.state, fontes: () => fontes });
     const quadro = () => { P.roda(v, 1 / 72); t += 1000 / 72; const a = V.quadro(); rig.position.copy(a); rig.rotation.y = XR.giro.yaw; rig.updateMatrixWorld(true); v.group.updateMatrixWorld(true); };
     for (let i = 0; i < 30; i++) quadro();
     const c = V.motoristas.de(v), noAro = (m, ang) => { const M = new T.Matrix4().copy(rig.matrixWorld).invert().multiply(v.group.matrixWorld).multiply(c.aroM); punhos[m].position.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0).applyMatrix4(M); };

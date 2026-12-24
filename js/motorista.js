@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { noSeed } from './meshutils.js';
-import { OLHO } from './cabines.js';
+import { OLHO, SOL } from './cabines.js';
 
 const FARDA = 0x59613f, FARDA2 = 0x4a5136, COLETE = 0x33372b, LUVA = 0x24272b, SOLA = 0x1a1816, BOTA = 0x2f2822, CASCO = 0x3f4632, VISEIRA = 0x11151a, PELE = 0xb9835a;
 const BRACO = 0.285, ANTE = 0.265;                 // ombro–cotovelo, cotovelo–punho
@@ -120,17 +120,17 @@ const PE = v3(0.45, -0.88, 0.12);
 /* teto a 15 cm do olho, capacete com 17,6: sem isto ele furava a lataria */
 const BAIXA = { 'ESPORTIVO GT': 0.05 };
 
-export function criarMotoristas({ csmMat = m => m } = {}) {
+export function criarMotoristas() {
   let material = null;
   const gente = new WeakMap();           // veículo -> corpo montado
   const S = v3(), H = v3(), D = v3(), P = v3(), C = v3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), Z = v3(0, 0, 1);
 
   function montar(v, aro) {
     return noSeed(() => {
-      material ||= csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 }));
+      material ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(SOL, SOL, SOL), vertexColors: true, roughness: 0.86, metalness: 0.02 });
       const g = geometrias(), raiz = new THREE.Group(), olho = v3(...OLHO[v.cfg.name]);
       raiz.name = 'motorista';
-      const malha = (geo, nome) => { const m = new THREE.Mesh(geo, material); m.name = nome; m.castShadow = false; m.receiveShadow = true; raiz.add(m); return m; };
+      const malha = (geo, nome) => { const m = new THREE.Mesh(geo, material); m.name = nome; m.castShadow = m.receiveShadow = false; raiz.add(m); return m; };
       const c = { raiz, olho, aro, corpo: malha(g.corpo, 'corpoSentado'), cabeca: malha(g.cabeca, 'cabecaDoMotorista'), pe: malha(g.pe, 'peDireito'), lados: [], gas: 0, freio: 0, giro: 0 };
       c.corpo.position.copy(olho); c.cabeca.position.copy(olho); c.cabeca.position.y -= BAIXA[v.cfg.name] || 0; c.pe.position.copy(olho).add(PE);
       for (const l of [-1, 1]) c.lados.push({ l, ombro: v3(OMBRO.x, OMBRO.y, OMBRO.z * l).add(olho), braco: malha(g.braco, 'braco'), ante: malha(g.ante, 'antebraco'),

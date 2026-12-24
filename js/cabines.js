@@ -222,7 +222,11 @@ function eixoDoAro(g) {
   return { centro, eixo: new THREE.Vector3(-1, sxy / syy, 0).normalize() };
 }
 
-export function criarCabines({ csmMat = m => m, doc = typeof document === 'undefined' ? null : document } = {}) {
+/* Fora das cascatas de sombra, como o resto do carro (test/car-drawcalls): cada material
+   lá dentro é uniforme a mais por quadro. Fora delas o sol soma uma vez por cascata;
+   `SOL` devolve o tom que a peça teria. */
+export const SOL = 0.5;
+export function criarCabines({ doc = typeof document === 'undefined' ? null : document } = {}) {
   let material = null, fume = null, antesP = 0, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
   const prontas = new WeakMap();        // grupo do veículo -> peças montadas
 
@@ -230,7 +234,7 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     const receita = RECEITA[nome], vidro = VIDRO[nome];
     const c = { raiz: null, volante: null, aro: null, some: [], entra: [], vidros: [], pedidos: new Set() };
     if (receita) {
-      material ||= csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.1 }));
+      material ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(SOL, SOL, SOL), vertexColors: true, roughness: 0.75, metalness: 0.1 });
       c.raiz = new THREE.Group();
       c.raiz.name = 'cabineDoPiloto';
       c.raiz.add(new THREE.Mesh(fundir(receita.pecas()), material));
