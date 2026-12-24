@@ -138,6 +138,10 @@ describe('faca e botão de usar na partida (sessão imersiva)', { skip: !CHROME 
       if (G.state.driving) { G.tryToggleCar(); await V.esp(300); }
       await V.descanso(); const mod = await import('/js/xr/xrweapon.js');
       const c = window.__BR_debug.crates.filter(x => !x.opened).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z))[0];
+      /* o buggy do caso anterior ficou a 1,6 m deste baú: o corpo nascia dentro dele e
+         era cuspido para o outro lado, com a mão a 0,9 m da tampa */
+      for (const v of G.Car.vehicles) { const b = v.chassisBody; if (Math.hypot(b.position.x - c.x, b.position.z - c.z) < 8) { b.position.x += 30; b.position.y = G.groundAt(b.position.x, b.position.z, 999) + 1.3; b.velocity.set(0, 0, 0); b.wakeUp(); } }
+      await V.esp(200);
       G.XR.giro.yaw = 0; P.pos.set(c.x + 0.72, G.groundAt(c.x + 0.72, c.z, 999), c.z); P.vel.set(0, 0, 0); dev.position.set(0, 0.98, 0); await V.esp(500);
       G.inventory.medkits = 2; P.health = 40; P.healPool = 0; P.lastDamageT = G.state.gameTime;
       const alvo = () => new T.Vector3().fromArray(mod.QUADRIL_OFF).applyAxisAngle(new T.Vector3(0, 1, 0), G.yawDaVista()).add(V.cabeca());

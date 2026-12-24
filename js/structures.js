@@ -701,14 +701,19 @@ function criarEstruturas(deps, noSeed) {
   fortFallbackMesh.position.y = fortLift;
   for (const obj of flags) obj.position.y += fortLift;
   for (const obj of flames) obj.position.y += fortLift;
-  const cityMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityGeos), cityMat);
+  /* O QUE TAPA VEM ANTES NA MALHA. O chão é o primeiro da lista; desenhado na ordem
+     dela, calçada, asfalto e faixa eram sombreados debaixo do prédio que os cobre, e
+     a parede debaixo da loja. Ao contrário, em 16 olhares, cada pixel é sombreado
+     1,54 vez em média, não 1,80 (no cruzamento, 1,13 e não 1,92). */
+  const deTrasParaAFrente = lista => BufferGeometryUtils.mergeGeometries([...lista].reverse());
+  const cityMesh = new THREE.Mesh(deTrasParaAFrente(cityGeos), cityMat);
   cityMesh.name = 'cityMesh'; // QA: fachadas texturizadas
   cityMesh.castShadow = cityMesh.receiveShadow = true;
   scene.add(cityMesh);
   // trim urbano (térreos, entradas, parapeitos, coberturas, mobiliário): mesh
   // vertex-color própria pra sumir junto no evento de destruição.
   const cityTrimMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05 })), { gy: cityGY, luz: luzDaRua });
-  const cityTrimMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityTrimGeos), cityTrimMat);
+  const cityTrimMesh = new THREE.Mesh(deTrasParaAFrente(cityTrimGeos), cityTrimMat);
   cityTrimMesh.name = 'cityTrimMesh'; // QA: pavimento e detalhe urbano
   cityTrimMesh.castShadow = cityTrimMesh.receiveShadow = true;
   scene.add(cityTrimMesh);
@@ -717,7 +722,7 @@ function criarEstruturas(deps, noSeed) {
   // (antes o visual ia pro `mesh` global e ficava FLUTUANDO após city.destroy()).
   // emissive baixo de auto-iluminação: o interior fechado quase não recebe luz à
   // noite; sem isto ficava preto. Sutil de dia, legível à noite.
-  const cityInteriorMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityInteriorGeos),
+  const cityInteriorMesh = new THREE.Mesh(deTrasParaAFrente(cityInteriorGeos),
     csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04,
       emissive: 0x3b4552, emissiveIntensity: 1.5 })));
   cityInteriorMesh.name = 'cityInteriorMesh';

@@ -1165,11 +1165,7 @@ function cantosDoCarro(tipo) {
   let c = cantosDoTipo.get(tipo);
   if (c) return c;
   const T = VV.TIPOS[tipo];
-  let hl = 1.5, hw = 0.7;
-  if (T && T.caixas) {
-    hl = Math.max(...T.caixas.flatMap(b => [Math.abs(b.min[0]), Math.abs(b.max[0])]));
-    hw = Math.max(...T.caixas.flatMap(b => [Math.abs(b.min[2]), Math.abs(b.max[2])]));
-  }
+  const [hl, hw] = T ? T.planta : [1.5, 0.7];
   /* grade 3 × 5 (comprimento × largura): só os cantos deixavam passar, entre
      as duas linhas, obstáculo mais estreito que a largura (o pilar de 0,5 m
      do saguão da Torre, laudo f672d81) — as linhas ficam a ≤ 0,3 m */

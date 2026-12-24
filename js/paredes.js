@@ -740,7 +740,8 @@ function frenteDoTerreo(L, gy) {
   };
   const podio = acab(w + 2 * BEIRA, gfH, d + 2 * BEIRA, bx, gy + gfH / 2, bz, 0xffffff);
   out.push(Object.assign(podio, terreo === 'saguao' ? { pele: 'vidro' } : { pele: 'loja', frente: terreo === 'loja' ? face : null }));
-  for (const s of [-1, 1]) na(0.42, gfH - 0.14, 0.1, s * (larg / 2 + BEIRA - 0.21), (gfH - 0.14) / 2, 0, PEDRA[lot.pele][1]);
+  // 6 cm, não 10: a quina tem de caber no raio do corpo (0,42 m da parede), senão o olho entra no pilar
+  for (const s of [-1, 1]) na(0.42, gfH - 0.14, 0.06, s * (larg / 2 + BEIRA - 0.21), (gfH - 0.14) / 2, 0, PEDRA[lot.pele][1]);
   if (terreo === 'saguao') {
     na(3.5, 2.6, 0.06, 0, 1.3, 0, 0x8a909a); na(2.8, 2.3, 0.05, 0, 1.15, 0.05, 0x14161a);
     na(5.2, 0.2, 1.5, 0, 2.85, 0, acento);

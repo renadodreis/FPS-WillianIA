@@ -34,7 +34,7 @@ describe('cidade destruída: bots e servidor', () => {
       const soEscombros = Par.criarConsultaParedes(mundo.escombros);
       // a mesma lista que o server.js indexa em `montarSolo` (destruida)
       const servidor = Par.criarConsultaParedes(Par.paredesComCidadeDestruida(mundo));
-      assert.equal(Par.paredesComCidadeDestruida(mundo).filter(w => w.city || w.acabamento).length, 0, 'sobrou caixa urbana');
+      assert.equal(Par.paredesComCidadeDestruida(mundo).filter(w => w.city || (w.acabamento && !w.atracao)).length, 0, 'sobrou caixa urbana');
       let antes = 0, retas = 0; const noAr = [];
       for (const p of pecas) for (const [a, b] of retasDaPeca(p)) {
         retas++;
@@ -89,7 +89,7 @@ describe('cidade destruída: a tela e a bala do jogador', { skip: !CHROME && 'Ch
       };
       const nomes = () => { const l = []; MP.scene.traverse(o => { if (o.isMesh && /^city/.test(o.name) && visivel(o)) l.push(o.name); }); return l; };
       const dePe = varrer(); S.city.destroy();
-      const caida = varrer(), sobrou = nomes(), paredes = S.walls.filter(w => w.city || w.acabamento).length, telhados = MP.platforms ? MP.platforms.filter(p => p.city).length : 0;
+      const caida = varrer(), sobrou = nomes(), paredes = S.walls.filter(w => w.city || (w.acabamento && !w.atracao)).length, telhados = MP.platforms ? MP.platforms.filter(p => p.city).length : 0;
       S.city.restore();
       return { dePe, caida, sobrou, paredes, telhados, volta: nomes() };
     });

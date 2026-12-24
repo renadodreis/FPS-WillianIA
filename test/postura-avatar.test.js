@@ -154,7 +154,7 @@ function instalar() {
       // visada livre do olho ao alvo (tronco): sem árvore/rocha/estrutura no meio
       const dir = new THREE.Vector3(T.x, y + 1.0, T.z).sub(o), len = dir.length();
       const livre = MP.rayBlockedAt(o, dir.normalize(), len) >= len - 0.3;
-      const gs = gramas(), relogio = G.Grass.uniforms.uTime, agora = relogio.value;
+      const gs = gramas(), relogio = (gs[0].material.uniforms || gs[0].material.userData.uniforms).uTime, agora = relogio.value;
       // a soma do corpo em todos os instantes; e o pior caso da assistência
       let somaCorpo = 0;
       const porInstante = [];

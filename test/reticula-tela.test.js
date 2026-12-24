@@ -340,6 +340,14 @@ describe('retícula vermelha na tela (desktop) — acende no inimigo que a tela 
     const r = await h.play(() => {
       const V = window.RET, G = window.QA.G;
       const casos = [], controles = [];
+      /* SEM A GRAMA: este caso mede o caminhão. Com ele parado num capinzal, a
+         lâmina na linha deixava o controle branco ou vermelho conforme o vento, e
+         isso escondia o defeito que era dele (a bala parando no ar em cima do capô).
+         A grama tem o caso dela, na varredura do campo. */
+      const tapete = new Set();
+      window.QA.MP.scene.traverse(o => { if (o.material === G.Grass.material) tapete.add(o.parent === window.QA.MP.scene ? o : o.parent); });
+      const cobrir = new Map([...tapete].map(o => [o, o.parent]));
+      for (const o of tapete) o.removeFromParent();
       for (const v of G.Car.vehicles) {
         if (!/CAMINH/.test(v.cfg.name)) continue;
         const c = v.group.position;
@@ -348,11 +356,11 @@ describe('retícula vermelha na tela (desktop) — acende no inimigo que a tela 
           for (const altura of [1.1, 1.66]) {
             const cs = V.caso('caminhao', { sx: c.x - ca * 15, sz: c.z - sa * 15, tx: c.x + ca * 2.2, tz: c.z + sa * 2.2, arma: 'fuzil', altura });
             casos.push(cs);
-            if (cs.px !== 0 || altura !== 1.1) continue;
+            if (cs.px !== 0) continue;
             for (const lado of [1, -1]) {
               let achou = null;
               for (let d = 3; d <= 12 && !achou; d += 1) {
-                const k2 = V.caso('controle', { sx: c.x - ca * 15, sz: c.z - sa * 15, arma: 'fuzil', quadros: 2,
+                const k2 = V.caso('controle', { sx: c.x - ca * 15, sz: c.z - sa * 15, arma: 'fuzil', quadros: 2, altura,
                   tx: c.x + ca * 2.2 - sa * lado * d, tz: c.z + sa * 2.2 + ca * lado * d });
                 if (sobACruz(k2) && k2.px > 150) achou = k2;
               }
@@ -361,6 +369,7 @@ describe('retícula vermelha na tela (desktop) — acende no inimigo que a tela 
           }
         }
       }
+      for (const [o, pai] of cobrir) pai.add(o);
       return { casos, controles };
     });
     const zero = r.casos.filter(c => c.px === 0), vaz = r.casos.filter(vaza);
@@ -371,8 +380,7 @@ describe('retícula vermelha na tela (desktop) — acende no inimigo que a tela 
     assert.ok(zero.length >= 10, `cenário inválido: só ${zero.length} casos com o alvo escondido pelo caminhão`);
     assert.deepEqual(vaz, [], `a retícula avermelhou sobre quem a tela não mostra:\n${resumo(vaz)}`);
     assert.ok(r.controles.length >= 6, `cenário: só ${r.controles.length} controles visíveis`);
-    assert.ok(perdidos.length <= r.controles.length * 0.25,
-      `a retícula não avermelhou em ${perdidos.length} de ${r.controles.length} inimigos VISÍVEIS sob a cruz ao lado do caminhão:\n${resumo(perdidos)}`);
+    assert.deepEqual(perdidos, [], `a retícula não avermelhou em ${perdidos.length} de ${r.controles.length} inimigos VISÍVEIS sob a cruz ao lado do caminhão:\n${resumo(perdidos)}`);
   });
 
   it('dado o alvo atrás de uma PAREDE da cidade, então 0 px ⇒ branca', async () => {
