@@ -174,10 +174,10 @@ export function criarMotoristas() {
     /* `giro`: quanto o ARO girou (rad, + à esquerda). `maos` (VR): por lado,
        { ang } segura o aro naquele ângulo, com `fora` (m, no espaço do aro) de folga
        da mão para ele; { pos, quat } é a mão solta no ar */
-    pousar(v, aro, { giro = 0, gas = 0, freio = 0, cabeca = true, maos = null, dt = 1 / 60 } = {}) {
+    pousar(v, aro, { giro = 0, gas = 0, freio = 0, cabeca = true, pe = true, maos = null, dt = 1 / 60 } = {}) {
       let c = gente.get(v);
       if (!c) { if (!aro || !OLHO[v.cfg.name]) return null; gente.set(v, c = montar(v, aro)); }
-      c.raiz.visible = true; c.cabeca.visible = cabeca;
+      c.raiz.visible = true; c.cabeca.visible = cabeca; c.pe.visible = pe;
       const k = 1 - Math.exp(-14 * dt);
       c.gas += (gas - c.gas) * k; c.freio += (freio - c.freio) * k; c.giro = giro;
       // o pé: roda no calcanhar para acelerar, e atravessa para o freio
