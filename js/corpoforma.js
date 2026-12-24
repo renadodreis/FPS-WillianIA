@@ -461,6 +461,9 @@ export function montarFantasma() {
   const f = oficina();
   for (const s of [-1, 1]) f.bloco(o, pano, 0.042, 0.022, 0.016, { x: s * 0.047, y: 1.612, z: 0.158, rz: s * 0.32, chanfro: 0.007 });
   const olhos = f.fechar(); for (const k of ['aPeca', 'aSup', 'aCor', 'aBrilho']) olhos.deleteAttribute(k);
+  const ix = olhos.index.array, nz = olhos.attributes.normal, frente = [];       // só a face da frente: de costas eles não brilham pela nuca
+  for (let t = 0; t < ix.length; t += 3) if (nz.getZ(ix[t]) + nz.getZ(ix[t + 1]) + nz.getZ(ix[t + 2]) > 0.5) frente.push(ix[t], ix[t + 1], ix[t + 2]);
+  olhos.setIndex(frente);
   return { manto, olhos };
 }
 

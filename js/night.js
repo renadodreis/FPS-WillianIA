@@ -17,7 +17,7 @@ import { pularEscondido } from './matrizes.js';
 export function createNight(deps) {
   const { rand, TAU, heightAt, groundAt = null, retaNoRelevo = null, lastShotInfo = null, worldSeed = 424242, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags } = deps;
   for (let i = 0; i < 8; i++) Math.random();      // os dois materiais do zumbi de cápsulas
-  const gMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false });
+  const gMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.7 })   // grava profundidade: sem ela o rosto aparecia pela nuca;
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x100000, emissive: 0xff3214, emissiveIntensity: 3 });
   const list = [];
   const Corpos = corposDe(scene, csmMat);
