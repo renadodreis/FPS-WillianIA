@@ -308,11 +308,20 @@ describe('painel de sessão em VR (IWER, sessão imersiva real)', { skip: !CHROM
   it('a vinheta de conforto é desligável pela tela e a escolha fica salva', async () => {
     const r = await h.play(async () => {
       const antes = window.__UI.prefs.vinheta;
+      if (!window.__U.linha('vinheta')) {   // com a altura na primeira tela, a vinheta mora em MAIS AJUSTES
+        window.__U.apontar('right', window.__U.linha('abrirAjustes').centro);
+        await window.__A.espera(220); await window.__U.clique('right'); await window.__A.espera(250);
+      }
       window.__U.apontar('right', window.__U.linha('vinheta').centro);
       await window.__A.espera(220);
       await window.__U.clique('right');
       await window.__A.espera(250);
-      return { antes, depois: window.__UI.prefs.vinheta, salvo: window.__U.salvo().vinheta };
+      const depois = window.__UI.prefs.vinheta;
+      if (window.__U.linha('voltarAjustes')) {
+        window.__U.apontar('right', window.__U.linha('voltarAjustes').centro);
+        await window.__A.espera(220); await window.__U.clique('right'); await window.__A.espera(250);
+      }
+      return { antes, depois, salvo: window.__U.salvo().vinheta };
     });
     assert.notEqual(r.depois, r.antes, 'a vinheta não alternou');
     assert.equal(r.salvo, r.depois, 'a escolha da vinheta não foi persistida');

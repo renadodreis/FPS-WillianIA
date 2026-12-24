@@ -73,7 +73,7 @@ describe('menus do headset usados por uma pessoa: solo', { skip: !CHROME && 'Chr
 
   it('a mão que treme perto da divisa não fica trocando de linha', async t => {
     const trocas = await h.play(async () => {
-      const S = window.__S, a = S.linha('vinheta').centro, b = S.linha('abrirAjustes').centro;
+      const S = window.__S, a = S.linha('andarPerfil').centro, b = S.linha('abrirAjustes').centro;
       const alvo = a.map((v, i) => v + (b[i] - v) * 0.4), r = 0.5 * Math.PI / 180;
       let n = 0, antes = null;
       for (let i = 0; i < 60; i++) {
@@ -92,13 +92,13 @@ describe('menus do headset usados por uma pessoa: solo', { skip: !CHROME && 'Chr
 
   it('a mão esquerda usa o painel com a direita parada em cima dele', async () => {
     const r = await h.play(async () => {
-      const S = window.__S, antes = S.linha('vinheta').val;
+      const S = window.__S, antes = S.linha('andarPerfil').val;
       S.mao('right', [0.2, -0.35, -0.25], S.linha('recentrar').centro);
       await window.__A.espera(200);
-      await S.usar('vinheta', 'centro', 'left');
-      const depois = S.linha('vinheta').val, mao = S.est().mao;
-      await S.usar('vinheta', 'centro', 'left');
-      return { antes, depois, mao, volta: S.linha('vinheta').val };
+      await S.usar('andarPerfil', 'centro', 'left');
+      const depois = S.linha('andarPerfil').val, mao = S.est().mao;
+      for (let i = 0; i < 6 && S.linha('andarPerfil').val !== antes; i++) await S.usar('andarPerfil', 'centro', 'left');
+      return { antes, depois, mao, volta: S.linha('andarPerfil').val };
     });
     assert.notEqual(r.depois, r.antes, 'o canhoto apontou, apertou e nada aconteceu');
     assert.equal(r.mao, 'left');

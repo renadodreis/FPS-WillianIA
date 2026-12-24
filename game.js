@@ -2101,7 +2101,8 @@ function playerUpdate(dt, t) {
   player.landDip += player.landDipVel * dt;
   // passos sincronizados com o bob
   if (moving) {
-    player.stepAcc += spdXZ * dt;
+    // no headset o pé pisa nesta conta: vale o chão andado, que raspando na parede é menos que o pedido
+    player.stepAcc += XR.presenting ? Math.min(spdXZ * dt, Math.hypot(player.pos.x - _px, player.pos.z - _pz)) : spdXZ * dt;
     /* no headset o passo é de gente (o pé do boneco pisa neste compasso, js/fpbody.js);
        no monitor, 1,9 e 2,6 m, que é o ritmo de sempre */
     const stride = player.passoM = !XR.presenting ? (sprinting ? 2.6 : 1.9)
@@ -4007,7 +4008,7 @@ function sondaDeSolidoXR() {
 const FASE_XR = { LOBBY: 'SALA', COUNTDOWN: 'COMEÇANDO', SHIP: 'NA NAVE', FALL: 'EM QUEDA',
   PLAY: 'EM JOGO', SPECT: 'ASSISTINDO', ENDED: 'FIM' };
 const XRUI = createXrUi({
-  veiculo: VistaVeiculo, altura: XR.altura,
+  veiculo: VistaVeiculo, altura: XR.altura, noVeiculo: () => state.driving || state.flying,
   THREE, scene, camera, giro: XR.giro,
   andar: XRAndar, rotulosAndar: ROTULOS_ANDAR,
   /* os ajustes do app, pela MESMA porta do app: escreve no campo da tela de
