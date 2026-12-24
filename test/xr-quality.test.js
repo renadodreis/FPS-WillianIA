@@ -529,6 +529,20 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
   });
 
   it('o quadro fica MAIS BARATO com o preset — medido, não suposto', { timeout: 120000 }, async t => {
+    /* A CONDIÇÃO MUDOU EM 24/12/2026, OS 5 % NÃO. A conta peça por peça desligava
+       também o tapete de grama, e ele ligado é como o jogo roda. Eram uns 140
+       comandos de grama solta nos dois lados, em que o preset não mexe, afogando o
+       que ele corta. No spawn, f9151ea dava 363,3 contra 385,0 (5,6 %) e c74f8f6,
+       354,7 contra 370,3 (4,2 %), sem ninguém tocar no preset: dois kits médicos,
+       a 180 e a 380 m, viraram coletes, que não existem online, e levaram 6 dos
+       comandos cortáveis. Por isso:
+         · o tapete fica ligado nos dois lados. Com o preset ele custa 6 comandos e
+           sem, 4 (a terceira lâmina): entra na conta CONTRA o preset;
+         · item de chão é contado à parte e fica fora: loot distante não decide;
+         · peça e sombra são cobradas uma a uma. Com o corte do miúdo desligado o total
+           ainda dava 5,6 % no spawn e 10,2 % na cidade: a sombra pagava por ele. A
+           peça se conta por OBJETO desenhado, porque o vidro do carro num passe só
+           tira comando sem tirar objeto. */
     /* A versão anterior comparava duas medianas do contador do three com o mundo
        ANDANDO: 372 contra 374–380, oscilando ±4 — passava e caía na mesma versão.
        Aqui nada anda (mundo, visor) e a janela é o ciclo inteiro das sombras:
@@ -540,9 +554,27 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
       const quadros = n => new Promise(ok => { const q = () => (--n > 0 ? s.requestAnimationFrame(q) : ok()); s.requestAnimationFrame(q); });
       const falar = await window.__calaOVisor(), tam = [tela.width, tela.height], voltar = G.player.pos.clone(), sai = {};
       tela.width = 3024; tela.height = 1584;
+      /* de quem é cada comando: sombra, grama, item de chão ou peça */
+      let conta = null, chao = new Set(); const vistas = new Set();
+      const desenhar = R.renderBufferDirect;
+      R.renderBufferDirect = function (cam, cena, geo, mat, obj, grupo) {
+        const antes = window.__comandos; desenhar.call(this, cam, cena, geo, mat, obj, grupo);
+        if (!conta) return;
+        let raiz = obj; while (raiz.parent && raiz.parent.parent) raiz = raiz.parent;
+        const tipo = chao.has(raiz) || raiz.name === 'fachos-de-loot' ? 'chao' : mat.isMeshDepthMaterial || mat.isMeshDistanceMaterial ? 'sombra'
+          : mat === G.Grass.material || raiz.name === 'tapeteDeGrama' ? 'grama' : 'peca';
+        conta[tipo] += window.__comandos - antes;
+        if (tipo === 'peca') vistas.add(obj.id);
+      };
       const ciclos = async () => {
         const c = []; await quadros(4);
-        for (let i = 0; i < 3; i++) { const a = window.__comandos, f = R.info.render.frame; await quadros(6); c.push((window.__comandos - a) / (R.info.render.frame - f)); }
+        chao = new Set(G.Pickups.actives().map(p => p.root));
+        for (let i = 0; i < 3; i++) {
+          const a = window.__comandos, f = R.info.render.frame; conta = { peca: 0, sombra: 0, grama: 0, chao: 0 }; vistas.clear(); await quadros(6);
+          const n = R.info.render.frame - f, total = window.__comandos - a, m = conta; conta = null;
+          for (const k in m) m[k] /= n;
+          c.push({ ...m, total: (total - m.chao * n) / n, vistas: vistas.size, tapete: G.Grass.tapete.ligado });
+        }
         return c;
       };
       try {
@@ -560,23 +592,31 @@ describe('preset aplicado na sessão de verdade', { skip: !CHROME && 'Chrome nã
              lotes (js/lotecena.js) quase toda peça miúda já saiu junta, e o que se
              cobra do jogo inteiro é que o preset nunca aumente a conta. */
           const jogo = await par();
-          G.LoteCena.debugLote(false); G.Grass.debugTapete(false); await quadros(20);
+          G.LoteCena.debugLote(false); await quadros(20);
           const { com, sem } = await par();
-          G.LoteCena.debugLote(true); G.Grass.debugTapete(true); await quadros(20);
+          G.LoteCena.debugLote(true); await quadros(20);
           sai[nome] = { com, sem, jogo, altura: R.xr.getCamera().cameras[0].viewport.w };
         }
       } finally {
+        R.renderBufferDirect = desenhar;
         [tela.width, tela.height] = tam; MP.setTimeScale(1); G.player.pos.copy(voltar); G.player.vel.set(0, 0, 0); falar();
       }
       return sai;
     });
-    t.diagnostic(JSON.stringify(r));
+    const linha = c => ['total', 'peca', 'vistas', 'sombra', 'grama', 'chao'].map(k => `${k} ${c[k].toFixed(1)}`).join(' ');
+    for (const [nome, { com, sem, jogo }] of Object.entries(r)) {
+      t.diagnostic(`${nome}: corte ${(100 * (1 - com[0].total / sem[0].total)).toFixed(1)} % | com ${linha(com[0])} | sem ${linha(sem[0])} | lotes ${jogo.com[0].total.toFixed(1)} contra ${jogo.sem[0].total.toFixed(1)}`);
+    }
     for (const [nome, { com, sem, jogo, altura }] of Object.entries(r)) {
       assert.equal(altura, 1584, 'o olho não ficou do tamanho do Quest');
-      assert.equal(new Set(com).size, 1, `${nome}: o mundo não estava parado (${com})`);
-      assert.equal(new Set(sem).size, 1, `${nome}: o mundo não estava parado (${sem})`);
-      assert.ok(jogo.com[0] < jogo.sem[0] && jogo.sem[0] < sem[0] * 0.6, `${nome}: com os lotes, ${jogo.com[0]} com o preset, ${jogo.sem[0]} sem; peça por peça ${sem[0]}`);
-      assert.ok(com[0] <= sem[0] * 0.95, `${nome}: o preset não baixou o custo: ${com[0]} comandos por quadro contra ${sem[0]} sem ele`);
+      for (const c of [com, sem]) assert.equal(new Set(c.map(x => x.total.toFixed(3))).size, 1, `${nome}: o mundo não estava parado (${c.map(x => x.total)})`);
+      const [a, b] = [com[0], sem[0]];
+      assert.ok(com.concat(sem).every(c => c.tapete), `${nome}: o tapete não estava ligado nos dois lados`);
+      assert.ok(a.grama >= b.grama, `${nome}: o tapete passou por ganho do preset (${a.grama} contra ${b.grama})`);
+      assert.ok(jogo.com[0].total < jogo.sem[0].total && jogo.sem[0].total < b.total * 0.6, `${nome}: com os lotes, ${jogo.com[0].total} com o preset, ${jogo.sem[0].total} sem; peça por peça ${b.total}`);
+      assert.ok(a.total <= b.total * 0.95, `${nome}: o preset não baixou o custo: ${a.total} comandos por quadro contra ${b.total} sem ele`);
+      assert.ok(a.vistas < b.vistas, `${nome}: o corte do miúdo não tirou peça nenhuma (${a.vistas} objetos contra ${b.vistas})`);
+      assert.ok(a.sombra <= b.sombra * 0.95, `${nome}: a sombra não ficou mais barata (${a.sombra} contra ${b.sombra})`);
     }
   });
 

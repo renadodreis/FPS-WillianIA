@@ -68,7 +68,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 72, meia: 0.015 }, l: { meia: 0.024, trilho: [-0.30, -0.20] } },
       mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.03, 0.05, 0.045] }, shellPort: true } },
     { idx: 2, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.112, 0.140], front: [0, 0.112, -0.110], lente: 0.0202, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.112, 0.140], front: [0, 0.112, 0.052], lente: 0.0296, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
       anchors: { muzzle: [0, 0.045, -0.722], gripR: [0, -0.0542, 0.2022], supportHand: [0, 0.032, -0.175], ejection: [0.021, 0.05, 0.040],
@@ -104,7 +104,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 45, meia: 0.013 } },
       mechanisms: {} },
     { idx: 6, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, -0.140], lente: 0.0207, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, 0.050], lente: 0.0315, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
       anchors: { muzzle: [0, 0.045, -0.725], gripR: [0, -0.0464, 0.1871], supportHand: [0, 0.026, -0.155], ejection: [0.021, 0.05, 0.030],
@@ -282,11 +282,14 @@ export function createWeaponRig(deps) {
       v.position.set(ex, ey, mz - 0.001);
       g.add(h, v);
       st.reticles.push({ sight, mat });
-    } else if (sight.type === 'scope') { // luneta do próprio GLB: só a cruz, na ocular
-      const mat = reticleMat(0x0a0a0a), r = sight.lente || 0.026;
-      for (const [w, h] of [[r * 2, 0.0005], [0.0005, r * 2]]) {
+    } else if (sight.type === 'scope') {
+      /* luneta do próprio modelo: só a cruz, na PONTA DA FRENTE do tubo. Na
+         ocular, a 19 cm do olho, cada milímetro de cabeça fora do eixo tirava a
+         cruz 13 cm do ponto de impacto a 25 m; na frente, 9 */
+      const mat = reticleMat(0x0a0a0a), r = sight.lente || 0.026, z = c === sight ? c.front[2] : c.eye[2] - 0.006;
+      for (const [w, h] of [[r * 2, 0.0007], [0.0007, r * 2]]) {
         const fio = markGlass(new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat));
-        fio.position.set(ex, ey, c.eye[2] - 0.006);
+        fio.position.set(ex, ey, z);
         g.add(fio);
       }
       st.reticles.push({ sight, mat, grupo: g });

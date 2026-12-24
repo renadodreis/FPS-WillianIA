@@ -51,8 +51,8 @@ describe('Morte online — o servidor sabe na hora', { skip: !CHROME && 'Chrome 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
     // um terceiro vivo: a morte da página NÃO encerra a partida neste caso
-    terceiro = await conectar(PORT, 'Terceiro');
-    host = await startBRMatch(h, { serverPort: PORT });
+    terceiro = await conectar(h.port, 'Terceiro');   // a porta real: QA_PORTAS a desloca
+    host = await startBRMatch(h, { serverPort: h.port });
   });
   after(async () => {
     if (host) host.close();
@@ -82,7 +82,7 @@ describe('Morte que encerra a partida — o perdedor vê a própria queda antes 
     const PORT = 3698;
     before(async () => {
       h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-      host = await startBRMatch(h, { serverPort: PORT });
+      host = await startBRMatch(h, { serverPort: h.port });
     });
     after(async () => {
       if (host) host.close();
