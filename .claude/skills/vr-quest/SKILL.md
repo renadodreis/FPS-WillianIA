@@ -777,6 +777,14 @@ o produto escalar entre o deslocamento e a vista: 1 é pra frente, **-1 é o bug
 - **A cabeça fica nivelada e o carro não.** Descendo 20° a borda do teto do buggy cai
   a 4° do horizonte. O que se move é o olho no banco (`espiar`), devagar; inclinar a
   vista com o carro é enjoo.
+- **A mão do jogador fica parada no ar; o carro é que arfa.** Quem segura um volante
+  virtual não o sente subir. Ângulo da mão medido em volta do aro de AGORA vira volante
+  sozinho: 54° no morro com uma mão só (`js/xr/xrvolante.js` mede em volta do aro de
+  quando ela pegou). Teste que faz o controle emulado acompanhar o aro esconde
+  exatamente isso: o caso principal é o controle PARADO.
+- **Visor em cabine se confere pela reta de cada OLHO contra o que está desenhado**
+  (`test/car-vista-painel`). O velocímetro do esportivo passava em tudo com 56 % dele
+  atrás do aro do volante; só a foto mostrou.
 
 Nos comandos do carro `move.py` POSITIVO acelera: trocado, a bancada mede freada e
 chama de derrapagem. E peça nova da cabine que se mexe vai em `MeshStandardMaterial`
