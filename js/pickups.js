@@ -140,8 +140,15 @@ export function createPickups(deps) {
     por(p, pos, type, q);
   }
   /* um inimigo, um item. `quem` diz o que ele carrega (js/recompensa.js) */
+  /* NA PARTIDA ONLINE NÃO HÁ COLETE DAQUI. Lá o escudo é de 50, sai dos baús e
+     quem confere o dano é o servidor; um de 150 largado por esqueleto só no
+     aparelho de um jogador viraria vantagem que ninguém combinou */
+  const naPartida = () => typeof window !== 'undefined' && !!window.__BR_active;
+  const VESTIDO = { armor: 1e3 };
   function drop(pos, farto = false, quem = farto ? 'chefe' : 'soldado') {
-    const { tipo, q } = escolher(quem, { player, inventory, gun: getGun() }, sorte, farto);
+    const corpo = naPartida() ? { ...VESTIDO, health: player.health, maxHealth: player.maxHealth } : player;
+    let { tipo, q } = escolher(quem, { player: corpo, inventory, gun: getGun() }, sorte, farto);
+    if (naPartida() && coleteDe(tipo)) tipo = 'ammo';
     spawn(pos, tipo, q);
   }
 
@@ -200,14 +207,17 @@ export function createPickups(deps) {
     p.root.visible = false;
     return true;
   }
+  const ESCUDO = player.armorMax;                  // o escudo de sempre: é o que vale online
   let vestia = 0;
   function update(dt, t) {
     /* o colete acabou: o estalo e os estilhaços são de js/hitfeel.js; a palavra é daqui */
     if (vestia > 0 && player.armor <= 0 && !player.dead) centerMsg('COLETE QUEBROU', 1500);
     vestia = player.armor;
-    let n = 0;
+    const online = naPartida(); let n = 0;
+    if (online && player.armorMax > ESCUDO) { player.armorMax = ESCUDO; player.armor = Math.min(player.armor, ESCUDO); updateArmorHUD(); }
     for (const p of pool) {
       if (!p.live) continue;
+      if (online && coleteDe(p.type)) { p.root.visible = false; continue; }
       if (!p.fixo) p.age += dt;
       const o = p.root.position, dx = player.pos.x - o.x, dy = player.pos.y + 0.9 - o.y, dz = player.pos.z - o.z, d = Math.hypot(dx, dy, dz);
       p.root.rotation.y += dt * 1.6;

@@ -120,6 +120,22 @@ describe('Colete', () => {
     const n = [0, 50, 100, 150].map(tiros);
     assert.deepEqual(n, [9, 13, 17, 21], `tiros até cair: ${n}`);
   });
+  it('na partida online nada disso existe: escudo de 50, e nenhum colete no chão', async () => {
+    const B = await bolsa({ sites: [{ type: 'forte', x: 0, z: 0 }] });
+    B.player.pos.set(2, 0, 2); B.passar(1);
+    assert.equal(B.player.armor, 150, 'controle: no solo ele veste o do forte');
+    global.window = { __BR_active: true };
+    try {
+      B.passar(0.1);
+      assert.deepEqual([B.player.armor, B.player.armorMax], [50, 50]);
+      B.player.armor = 0; B.P.spawn({ x: 2, z: 2 }, 'colete3'); B.passar(3);
+      assert.equal(B.player.armor, 0, 'vestiu colete do solo na partida');
+      const antes = B.P.actives().length;
+      for (let i = 0; i < 20; i++) B.P.drop({ x: 90 + i, y: 0, z: 90 }, false, 'executivo');
+      assert.ok(B.P.actives().length > antes, 'pré-condição: largou alguma coisa');
+      assert.equal(B.P.actives().filter(p => /colete|armor/.test(p.type) && p.root.position.x > 80).length, 0);
+    } finally { delete global.window; }
+  });
   it('quebrou: avisa por escrito, uma vez', async () => {
     const B = await bolsa();
     B.player.armor = 20; B.passar(0.2); B.player.armor = 0; B.passar(1);
