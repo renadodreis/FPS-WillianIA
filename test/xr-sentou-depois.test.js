@@ -71,7 +71,11 @@ describe('entrou de pé e depois sentou', { skip: !CHROME && 'Chrome não encont
     r = await h.play(async () => {
       const S = window.__S, o = {};
       await S.esp(1500); o.emPe = await S.med();
-      await S.ir(1.18, 0.34, 900); await S.esp(5500); o.recuou = await S.med();
+      await S.ir(1.18, 0.34, 900);
+      /* espera o corpo levantar sozinho, sem mexer em nada: o relógio do jogo anda mais
+         devagar que o da parede com a máquina carregada, e 5,5 s fixos mediam no meio */
+      const t = performance.now(); while (window.__MP.player.crouchT > 0.01 && performance.now() - t < 12000) await S.esp(100);
+      o.levou = +((performance.now() - t) / 1000).toFixed(1); await S.esp(1000); o.recuou = await S.med();
       await S.ir(1.65, 0, 800); await S.esp(1500); o.dePe = await S.med();
       await S.ir(1.18); await S.esp(1500); o.reto = await S.med();
       await S.botao('a-button'); o.A = await S.med();
@@ -90,7 +94,10 @@ describe('entrou de pé e depois sentou', { skip: !CHROME && 'Chrome não encont
   it('a régua vale: de pé anda e corre no ritmo de sempre', () => {
     assert.ok(r.emPe.anda > 1.8 && r.emPe.corre > 3.6 && Math.abs(r.emPe.olho - 1.65) < 0.03, JSON.stringify(r.emPe));
   });
-  it('sentou na cadeira: volta sozinho, sem botão e sem menu', () => dePe(r.recuou, 'sentado'));
+  it('sentou na cadeira: volta sozinho, sem botão e sem menu', () => {
+    dePe(r.recuou, 'sentado');
+    assert.ok(r.levou > 2 && r.levou < 12, `levou ${r.levou} s`);
+  });
   it('levantou: a altura é a dele de novo', () => assert.ok(Math.abs(r.dePe.olho - 1.65) < 0.03 && r.dePe.corre > 3.6, JSON.stringify(r.dePe)));
   it('desceu reto, que é como quem se agacha: fica agachado', () => assert.ok(r.reto.olho < 1.25 && r.reto.corre < 1.3, JSON.stringify(r.reto)));
   it('...e A levanta', () => dePe(r.A, 'depois do A'));
