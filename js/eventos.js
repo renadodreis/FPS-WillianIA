@@ -276,10 +276,25 @@ export function criarEventos(deps) {
     _u.crossVectors(_r, _f).normalize(); _r.crossVectors(_f, _u);
     c.position.set(m.x, alturaNaPista(m.x, m.z, m.y) + 0.554, m.z);
     c.quaternion.setFromRotationMatrix(_m.makeBasis(_f, _u, _r));
-    c.yaw = Math.atan2(_f.x, _f.z);
+  }
+  /* a rota inteira é assentada uma vez, na saída: andando, só se interpola (a
+     consulta da pista cria objeto, e por quadro nada pode ser criado) */
+  const PASSO_ROTA = 2;
+  function tracar(s0, dir, metros) {
+    const n = Math.ceil(metros / PASSO_ROTA) + 1, R = new Float32Array(n * 7), c = { position: new V3(), quaternion: new THREE.Quaternion() };
+    for (let i = 0; i < n; i++) { assentar(c, s0 + dir * i * PASSO_ROTA, dir); c.position.toArray(R, i * 7); c.quaternion.toArray(R, i * 7 + 3); }
+    return R;
+  }
+  const _q2 = new THREE.Quaternion();
+  function porNaRota(c, R, u) {
+    const n = R.length / 7, k = Math.max(0, Math.min(n - 1.001, u / PASSO_ROTA)), i = Math.floor(k), t = k - i, a = i * 7, b = a + 7;
+    c.position.set(R[a] + (R[b] - R[a]) * t, R[a + 1] + (R[b + 1] - R[a + 1]) * t, R[a + 2] + (R[b + 2] - R[a + 2]) * t);
+    c.quaternion.fromArray(R, a + 3).slerp(_q2.fromArray(R, b + 3), t);
+    _f.set(1, 0, 0).applyQuaternion(c.quaternion); c.yaw = Math.atan2(_f.x, _f.z);
   }
   /* o para-choque de trás do último caminhão, onde fica a carga */
   const traseira = c => _p.set(c.position.x - Math.sin(c.yaw) * 3.3, c.position.y - 0.5, c.position.z - Math.cos(c.yaw) * 3.3);
+  const FILA = (COMBOIO.CARROS - 1) * COMBOIO.VAO;
   const comboio = {
     iniciar() {
       if (!Estrada || cena.carros.some(c => c.on)) return null;
@@ -294,10 +309,10 @@ export function criarEventos(deps) {
         if (Math.abs(dif(s, perto.s)) < 60) continue;
         const oculto = cena.carros.every((_, i) => { const q = faixa(s - dir * i * COMBOIO.VAO, dir); return some(q.x, q.y, q.z, 2.2, 130); });
         if (!oculto) continue;
-        const q = faixa(alvo, dir), ev = novo('comboio', q.x, q.z, { s, dir, alvo, v: COMBOIO.VEL, resta: r, preso: 0, visto: 0, desceu: 0, tiroVisto: lastShotInfo.t });
+        const q = faixa(alvo, dir), ev = novo('comboio', q.x, q.z, { rota: tracar(s - dir * FILA, dir, FILA + r + 520), u: FILA, v: COMBOIO.VEL, resta: r, preso: 0, visto: 0, desceu: 0, tiroVisto: lastShotInfo.t });
         cena.carros.forEach((c, i) => {
           c.on = true; c.giro = 0; c.aberta = 0; c.motorista = true;
-          assentar(c, s - dir * i * COMBOIO.VAO, dir);
+          porNaRota(c, ev.rota, ev.u - i * COMBOIO.VAO);
           c.item = frota.por(i, c, () => { c.on = false; });
           c.vida0 = c.item ? c.item.vida : 0;
         });
@@ -308,7 +323,16 @@ export function criarEventos(deps) {
       return null;
     },
     passo(ev, dt) {
-      const cs = cena.carros, vivos = cs.filter(c => c.on), P = player.pos, ultimo = cs[cs.length - 1];
+      const cs = cena.carros, P = player.pos, ultimo = cs[cs.length - 1];
+      let vivos = 0, d = Infinity, feriu = false, tiro = false, todosSomem = ev.fase === 'embora', primeiro = null;
+      const novoTiro = lastShotInfo.t > ev.tiroVisto;
+      for (const c of cs) {
+        if (!c.on) { feriu = true; continue; }
+        vivos++; primeiro = primeiro || c; d = Math.min(d, longe(c.position, P));
+        if (c.item && c.item.vida < c.vida0) feriu = true;
+        if (novoTiro && longe(c.position, lastShotInfo.pos) < COMBOIO.OUVE_TIRO) tiro = true;
+        if (todosSomem && !some(c.position.x, c.position.y, c.position.z, 1.6, 150)) todosSomem = false;
+      }
       if (ev.fase !== 'briga') {
         const freio = ev.fase === 'indo' ? Math.max(0, ev.resta) : Infinity;
         let quer = ev.fase === 'parado' ? 0 : Math.min(COMBOIO.VEL, Math.sqrt(2 * 2.2 * freio));
@@ -318,22 +342,19 @@ export function criarEventos(deps) {
         if (ev.fase === 'indo' && (ev.resta < 0.4 || (ev.v < 0.15 && ev.resta < 2))) { mudar(ev, 'parado'); ev.v = 0; }
         if (ev.fase === 'parado' && ev.t - ev.desde > COMBOIO.PARADA_S) mudar(ev, 'embora');
         /* atacado? */
-        const d = Math.min(...vivos.map(c => longe(c.position, P)));
-        const feriu = vivos.some(c => c.item && c.item.vida < c.vida0) || vivos.length < cs.length;
-        const tiro = lastShotInfo.t > ev.tiroVisto && vivos.some(c => longe(c.position, lastShotInfo.pos) < COMBOIO.OUVE_TIRO);
         ev.tiroVisto = lastShotInfo.t;
         ev.visto = d < COMBOIO.PERCEBE && !player.dead && !state.flying && !combate.emGraca ? ev.visto + dt : 0;
         if (feriu || tiro || ev.visto > 1 || (ev.preso > 4 && d < 60)) {
           mudar(ev, 'briga');
           avisar(`COMBOIO PAROU<small>a carga está no último caminhão</small>`, 3500);
-        } else if (ev.fase === 'embora' && vivos.every(c => some(c.position.x, c.position.y, c.position.z, 1.6, 150))) ev.fim = 'ignorado';
+        } else if (todosSomem) ev.fim = 'ignorado';
         else if (ev.preso > 60) ev.fim = 'ignorado';
       } else {
         ev.v = Math.max(0, ev.v - 6 * dt);
         /* descem um a um, pelo lado que o caminhão esconde do jogador */
-        if (ev.v === 0 && ev.desceu < COMBOIO.SOLDADOS && ev.t - (ev.ultimaDescida || 0) > 0.45 && vivos.length) {
+        if (ev.v === 0 && ev.desceu < COMBOIO.SOLDADOS && ev.t - (ev.ultimaDescida || 0) > 0.45 && vivos) {
           ev.ultimaDescida = ev.t;
-          const e = livres()[0], c = vivos[ev.desceu % vivos.length];
+          const e = livres()[0], de = cs.filter(k => k.on), c = de[ev.desceu % de.length];
           ev.x = c.position.x; ev.z = c.position.z;
           const p = e && ladoCoberto(c, ev.desceu);
           ev.desceu = e ? ev.desceu + 1 : COMBOIO.SOLDADOS;
@@ -347,13 +368,15 @@ export function criarEventos(deps) {
           ev.limpou = true; mudar(ev, 'briga');
           avisar(`COMBOIO DOMINADO<small>pegue a carga atrás do último caminhão</small>`, 4000);
         }
-        ev.semJogador = vivos.every(c => longe(c.position, P) > 170) && !(ev.gente.some(e => longe(e.group.position, P) < 120)) ? ev.semJogador + dt : 0;
+        for (const e of ev.gente) d = Math.min(d, longe(e.group.position, P) + 50);
+        ev.semJogador = d > 170 ? ev.semJogador + dt : 0;
         if (ev.semJogador > 30 || (ev.limpou && ev.t - ev.desde > 120 && longe(ev, P) > 60)) ev.fim = 'largado';
       }
       if (ev.v > 0) {
-        ev.s += ev.dir * ev.v * dt; ev.resta -= ev.v * dt;
-        cs.forEach((c, i) => { if (c.on) { assentar(c, ev.s - ev.dir * i * COMBOIO.VAO, ev.dir); c.giro += ev.v * dt / 0.5; } });
-        const m = vivos[0] || cs[0]; ev.x = m.position.x; ev.z = m.position.z;
+        ev.u += ev.v * dt; ev.resta -= ev.v * dt;
+        for (let i = 0; i < cs.length; i++) if (cs[i].on) { porNaRota(cs[i], ev.rota, ev.u - i * COMBOIO.VAO); cs[i].giro += ev.v * dt / 0.46; }
+        const m = primeiro || cs[0]; ev.x = m.position.x; ev.z = m.position.z;
+        if (ev.u > (ev.rota.length / 7 - 2) * PASSO_ROTA) ev.fim = 'ignorado';
       } else { ev.x = ultimo.position.x; ev.z = ultimo.position.z; }
       ev.som = (ev.som || 0) - dt;
       if (ev.som <= 0 && ev.v > 1 && SFX.motorLonge) { ev.som = 0.45; SFX.motorLonge(cs[1].position); }
@@ -376,11 +399,13 @@ export function criarEventos(deps) {
   /* gente ou carro no caminho do primeiro caminhão */
   function naFrente(c) {
     if (!c.on) return false;
-    const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw);
-    const no = p => { const dx = p.x - c.position.x, dz = p.z - c.position.z, u = dx * sx + dz * sz; return u > 1 && u < 13 && Math.abs(dx * sz - dz * sx) < 2.6 && Math.abs(p.y - c.position.y) < 4; };
-    if (!state.flying && no(player.pos)) return true;
-    for (const v of carros) if (!v.destruido && no(v.group.position)) return true;
+    if (!state.flying && noCaminho(c, player.pos)) return true;
+    for (const v of carros) if (!v.destruido && noCaminho(c, v.group.position)) return true;
     return false;
+  }
+  function noCaminho(c, p) {
+    const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), dx = p.x - c.position.x, dz = p.z - c.position.z, u = dx * sx + dz * sz;
+    return u > 1 && u < 13 && Math.abs(dx * sz - dz * sx) < 2.6 && Math.abs(p.y - c.position.y) < 4;
   }
   function ladoCoberto(c, i) {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), dx = player.pos.x - c.position.x, dz = player.pos.z - c.position.z;
@@ -500,16 +525,17 @@ export function criarEventos(deps) {
   }
 
   /* bala e visada: as caixas do chão (os caminhões entram pela frota) */
-  const MEIA = [0.78, 1.12, 0.78];
+  const MEIO = 0.78, ALTO = 1.12;
   function raio(o, d, max) {
     let best = max;
     for (const C of cena.caixas) {
       if (!C.on) continue;
-      const lo = [C.x - MEIA[0], C.y, C.z - MEIA[2]], hi = [C.x + MEIA[0], C.y + MEIA[1], C.z + MEIA[2]], O = [o.x, o.y, o.z], V = [d.x, d.y, d.z];
       let a = 0, b = best;
       for (let k = 0; k < 3 && a <= b; k++) {
-        if (Math.abs(V[k]) < 1e-9) { if (O[k] < lo[k] || O[k] > hi[k]) a = Infinity; continue; }
-        const t0 = (lo[k] - O[k]) / V[k], t1 = (hi[k] - O[k]) / V[k];
+        const O = k === 0 ? o.x : k === 1 ? o.y : o.z, V = k === 0 ? d.x : k === 1 ? d.y : d.z;
+        const lo = k === 0 ? C.x - MEIO : k === 1 ? C.y : C.z - MEIO, hi = k === 0 ? C.x + MEIO : k === 1 ? C.y + ALTO : C.z + MEIO;
+        if (Math.abs(V) < 1e-9) { if (O < lo || O > hi) a = Infinity; continue; }
+        const t0 = (lo - O) / V, t1 = (hi - O) / V;
         a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1));
       }
       if (a <= b && a < best) best = a;
