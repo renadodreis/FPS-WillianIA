@@ -1284,7 +1284,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     if (simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue; // em manchas
     const isExcluded = (CITY && Math.hypot(x - CITY.x, z - CITY.z) < 92) ||
                        (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
-                       Structures.castle.excludesDecoration(x, z);
+                       Structures.castle.excludesDecoration(x, z) ||
+                       Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z);   // nem no asfalto
     const rot = rand(TAU);
     const scaleRand = rand(0.7, 1.5);
     const scale = isExcluded ? 0.0001 : scaleRand;
