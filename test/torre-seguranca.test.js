@@ -230,7 +230,7 @@ describe('Executivo não renasce à vista (regra do Left 4 Dead: nasce onde ning
     assert.equal(e.alive, true, 'o guarda não renasceu com o jogador além da névoa (450 m)');
   });
 
-  it('soldado comum (sem posto) segue o ciclo de sempre: renasce longe, em 7–12 s', async () => {
+  it('soldado comum (sem posto) renasce longe e devagar: entre 60 e 120 s, a mais de 110 m', async () => {
     const THREE = await import('three');
     const U = await importar('utils.js');
     const { createEnemies } = await importar('enemies.js');
@@ -247,8 +247,13 @@ describe('Executivo não renasce à vista (regra do Left 4 Dead: nasce onde ning
     const e = E.list[0];
     e.damage(999, e.group.position.clone(), new THREE.Vector3(1, 0, 0), false);
     let tt = 0, voltou = -1;
-    for (let i = 0; i < 20 * 60 && voltou < 0; i++) { tt += 1 / 60; E.update(1 / 60, tt); if (e.alive) voltou = tt; }
-    assert.ok(voltou > 7 && voltou < 13.6, `soldado comum mudou de ciclo: voltou em ${voltou.toFixed(2)} s`);
+    for (let i = 0; i < 130 * 60 && voltou < 0; i++) { tt += 1 / 60; E.update(1 / 60, tt); if (e.alive) voltou = tt; }
+    /* A regra era 7–12 s, a partir de 45 m. O dono (2026-12-23): "vai vindo em
+       enxames, já está ficando chato" — matar não esvaziava lugar nenhum. O teto
+       continua existindo: sem ele o mapa ficaria vazio. */
+    assert.ok(voltou > 60 && voltou < 120, `soldado comum fora do ciclo: voltou em ${voltou.toFixed(2)} s`);
+    const d = Math.hypot(e.group.position.x, e.group.position.z);
+    assert.ok(d > 110, `renasceu a ${d.toFixed(0)} m do jogador`);
   });
 });
 
