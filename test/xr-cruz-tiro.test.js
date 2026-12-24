@@ -170,5 +170,29 @@ describe('a cruz e a bala na mesma reta', { skip: !CHROME && 'Chrome não encont
     }
   });
 
+  /* O lote do cenário (js/lotecena.js) guarda as peças em coordenada LOCAL e o
+     shader as põe no lugar. Lido como malha comum era uma pilha invisível na
+     origem do mapa, que é onde a partida solo nasce: ali o ímã não puxava. */
+  it('no ponto de nascer, só tampa o que está desenhado: o lote do cenário não é uma pilha invisível na origem', async () => {
+    const r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, V = window.__V;
+      MP.player.pos.set(0, G.groundAt(0, 4, 999), 4); MP.player.vel.set(0, 0, 0);
+      const lotes = () => { const l = []; MP.scene.traverse(o => { if (o.name === 'loteCena') l.push(o); }); return l; };
+      for (let k = 0; k < 60 && !lotes().length; k++) await V.esp(250);
+      await V.esp(2600); G.Oclusao.atualizar(1); G.Oclusao.prontoJa();
+      let n = 0, fantasma = 0, outros = 0;
+      for (let i = 0; i < 24; i++) for (const alto of [0.5, 1.2, 1.8]) {     // de 12 m, através da origem
+        const a = i / 24 * 2 * Math.PI, y = G.heightAt(0, 0);
+        const o = new T.Vector3(Math.cos(a) * 12, y + 1.6, Math.sin(a) * 12), p = new T.Vector3(-Math.cos(a) * 12, y + alto, -Math.sin(a) * 12);
+        n++;
+        if (G.Oclusao.tampa(o, p, 0.15, null)) { if (JSON.stringify(G.Oclusao.quemTampou()).includes('loteCena')) fantasma++; else outros++; }
+      }
+      return { lotes: lotes().length, n, fantasma, outros };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.lotes > 0, 'sem lote na cena: nada foi medido');
+    assert.equal(r.fantasma, 0, `${r.fantasma} de ${r.n} retas tampadas por um lote que ali não desenha nada`);
+  });
+
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
 });
