@@ -71,21 +71,30 @@ function instalarSombra() {
     });
   }
 
-  /* listras: quanto da superfície `malha`, vista do lado do sol a `dist` metros,
-     escurece por causa dela mesma. `ponto`, no mundo, é o centro do que se olha */
-  function listras(malhas, ponto, dist, abre = 40) {
+  /* listras: de tudo o que o sol ilumina em `malhas`, visto do lado dele a `dist`
+     metros de `ponto`, quanto o mapa escurece sem sombra de verdade ali. A régua é
+     a mesma cena com o mapa fechado em volta do que se vê (ponto de 1 a 2 cm) */
+  function listras(malhas, ponto, dist, abre = 30) {
     return palco(malhas, ponto, d => {
-      const cam = new T.PerspectiveCamera(abre, 1, 0.5, 600); cam.position.copy(ponto).addScaledVector(d, dist); cam.lookAt(ponto); cam.updateMatrixWorld();
-      const fundo = S.background, nevoa = S.fog; S.background = null;
+      const cam = new T.PerspectiveCamera(abre, 1, 0.5, 600), fundo = S.background, L = luzes(); cam.position.copy(ponto).addScaledVector(d, dist); cam.lookAt(ponto); cam.updateMatrixWorld(); S.background = null;
+      const caixa = L.map(l => { const c = l.shadow.camera; return [c.right, l.shadow.bias, l.intensity]; }), quem = [];
+      const por = (l, w, b) => { const c = l.shadow.camera; c.right = c.top = w; c.left = c.bottom = -w; l.shadow.bias = b; c.updateProjectionMatrix(); };
       try {
-        const com = foto(cam), quem = []; for (const r of malhas) r.traverse(o => { if (o.castShadow) { quem.push(o); o.castShadow = false; } });
-        const sem = foto(cam); for (const o of quem) o.castShadow = true;
-        let n = 0, listra = 0; for (let i = 0; i < LADO * LADO; i++) { const s = sem[i * 4 + 1]; if (s < 1e-3) continue; n++; if (com[i * 4 + 1] < s * 0.85) listra++; }
-        return { vista: n / LADO / LADO, listra: listra / n };
-      } finally { S.background = fundo; S.fog = nevoa; }
+        const com = foto(cam); L.forEach((l, i) => por(l, dist * 0.4, caixa[i][1] * dist * 0.4 / caixa[i][0])); const fino = foto(cam); L.forEach((l, i) => por(l, caixa[i][0], caixa[i][1]));
+        for (const r of malhas) r.traverse(o => { if (o.castShadow) { quem.push(o); o.castShadow = false; } });
+        const sem = foto(cam); for (const l of L) l.intensity = 0; const noite = foto(cam);
+        let n = 0, listra = 0, real = 0; for (let i = 0; i < LADO * LADO; i++) { const k = i * 4 + 1, sol = sem[k] - noite[k]; if (sol < sem[k] * 0.04 || sol < 1e-4) continue; n++; const e = (sem[k] - com[k]) / sol, f = (sem[k] - fino[k]) / sol; if (f > 0.3) real++; else if (e > 0.3) listra++; }
+        return { vista: n / LADO / LADO, listra: listra / n, real: real / n };
+      } finally { S.background = fundo; L.forEach((l, i) => { l.intensity = caixa[i][2]; por(l, caixa[i][0], caixa[i][1]); }); for (const o of quem) o.castShadow = true; }
     });
   }
-  window.__sombra = { pe, gente, listras, luzes, dirSol,
+  /* o ponto da malha, em volta de (x, z), mais perto de receber o sol a `rasante` (n·l) */
+  function rasante(malha, x, z, r, alvoNL = 0.4) {
+    const raio = new T.Raycaster(), d = dirSol(); let m = null; malha.updateWorldMatrix(true, true);
+    for (let a = 0; a < 40; a++) for (const k of [0.45, 0.6, 0.75]) { raio.set(new T.Vector3(x + Math.cos(a / 40 * 6.283) * r * k, 500, z + Math.sin(a / 40 * 6.283) * r * k), new T.Vector3(0, -1, 0)); const h = raio.intersectObject(malha)[0]; if (!h) continue; const nl = h.face.normal.clone().transformDirection(malha.matrixWorld).dot(d); if (!m || Math.abs(nl - alvoNL) < Math.abs(m.nl - alvoNL)) m = { p: h.point, nl }; }
+    return m;
+  }
+  window.__sombra = { pe, gente, listras, rasante, luzes, dirSol,
     metros: () => luzes().map(l => ({ vies: -l.shadow.bias * (l.shadow.camera.far - l.shadow.camera.near), ponto: (l.shadow.camera.right - l.shadow.camera.left) / l.shadow.mapSize.width })),
     projetam: () => { const o = []; S.traverse(m => { if (m.isMesh && m.castShadow) for (const x of [].concat(m.material)) o.push([m.name || (m.parent && m.parent.name) || '?', x.side, x.shadowSide, m.receiveShadow, m.visible, m.isInstancedMesh ? m.count : 1].join('|')); }); return [...new Set(o)]; } };
 }
