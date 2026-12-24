@@ -20,6 +20,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { CALCO } from './eventos.js';
 import { fuseBody, corpoComSombra, materialDeCorpo } from './meshutils.js';
 
 const NEVOA = 425, SOMBRA_M = 75, TAU = Math.PI * 2;
@@ -107,13 +108,13 @@ function montarParaquedas(osso) {
 }
 
 /* caixa militar de 1,56 m, com cantoneira, travessa, patim, etiqueta e tampa */
-function montarCaixa(base, tampa, { chapa, moldura, marca, luz }) {
+function montarCaixa(base, tampa, { chapa, moldura, marca, luz, calco = CALCO }) {
   const P = tinta(chapa, 0.72, 0.15), M = tinta(moldura, 0.55, 0.45), F = tinta(marca, 0.7), E = tinta(0x1a1b19, 0.9), B = tinta(0x6d5335, 0.95), C = tinta(0xe6dfc8, 0.9);
   const L = 1.5, H = 0.86, y0 = 0.14, h = L / 2;
   for (const s of [-1, 1]) {
     peca(base, caixa(L - 0.06, H, 0.06), P, 0, y0 + H / 2, s * (h - 0.05));
     peca(base, caixa(0.06, H, L - 0.06), P, s * (h - 0.05), y0 + H / 2, 0);
-    peca(base, caixa(0.2, 0.14, L), B, s * 0.48, 0.07, 0);                                   // patim
+    peca(base, caixa(0.2, y0 + calco, L), B, s * 0.48, (y0 - calco) / 2, 0);                 // patim, que entra no chão
     for (const t of [-1, 1]) peca(base, caixa(0.12, H + 0.02, 0.12), M, s * (h - 0.03), y0 + H / 2, t * (h - 0.03));
     for (const y of [y0 + 0.05, y0 + H - 0.05]) {
       peca(base, caixa(L, 0.09, 0.07), M, 0, y, s * (h - 0.01));
@@ -126,6 +127,7 @@ function montarCaixa(base, tampa, { chapa, moldura, marca, luz }) {
     peca(base, caixa(0.05, 0.14, 0.14), E, s * h, y0 + H / 2, -0.12);
     for (const z of [-0.42, 0.42]) peca(base, caixa(0.1, 0.06, 0.16), E, s * (h + 0.03), y0 + H * 0.78, z);   // alça
   }
+  peca(base, caixa(L - 0.12, y0 + calco, L - 0.12), tinta(0x4a3a26, 0.95), 0, (y0 - calco) / 2 - 0.004, 0);   // estrado cheio: por baixo não se vê o céu
   peca(base, caixa(L - 0.14, 0.04, L - 0.14), E, 0, y0 + 0.46, 0);
   /* o que se vê ao abrir: munição, maleta e o brilho */
   peca(base, caixa(0.5, 0.2, 0.34), tinta(0x55603c, 0.7), -0.34, y0 + 0.56, 0.3);
@@ -275,7 +277,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone() };
   montarAviao(O.aviao, O.helices); montarParaquedas(O.pano);
   /* suprimento, posto e a carga do comboio */
-  for (const tintas of [{ chapa: 0x56633f, moldura: 0x333d2a, marca: 0xd2582a, luz: 0xff2a18 }, { chapa: 0x8a7a55, moldura: 0x4b4433, marca: 0xd8b13a, luz: 0xffa52a }, { chapa: 0x4a5252, moldura: 0x282d2e, marca: 0xd8b13a, luz: 0xffa52a }]) {
+  for (const tintas of [{ chapa: 0x56633f, moldura: 0x333d2a, marca: 0xd2582a, luz: 0xff2a18 }, { chapa: 0x8a7a55, moldura: 0x4b4433, marca: 0xd8b13a, luz: 0xffa52a }, { chapa: 0x4a5252, moldura: 0x282d2e, marca: 0xd8b13a, luz: 0xffa52a, calco: 0 }]) {
     const base = novo(), tampa = new THREE.Bone();
     tampa.position.set(0, 1, -0.75); base.add(tampa);
     montarCaixa(base, tampa, tintas); O.caixas.push({ base, tampa });
@@ -357,9 +359,11 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
       }
       for (let i = 0; i < cena.caixas.length; i++) {       // laço comum: função nova por quadro é lixo por quadro
         const k = cena.caixas[i], c = O.caixas[i];
+        if (k.escala !== 1 && !lataria) { esconder(c.base); continue; }      // carga sem caminhão
         if (!osso(c.base, k, 1.2, 2)) continue;
         ha = true; c.tampa.rotation.x = -1.95 * k.aberta * (2 - k.aberta);
-        if (i === 0 && Q.on && !cena.fumaca.on) { c.base.rotation.x = Math.sin(t * 1.3) * 0.08; c.base.rotation.z = Math.cos(t * 1.1) * 0.08; }
+        c.base.quaternion.copy(k.q); if (k.escala !== 1) c.base.scale.setScalar(k.escala);
+        if (i === 0 && Q.on && !cena.fumaca.on) c.base.quaternion.multiply(_q.setFromEuler(_e.set(Math.sin(t * 1.3) * 0.08, 0, Math.cos(t * 1.1) * 0.08)));
       }
       const B = cena.bandeira;
       if (osso(O.mastro, B, 3, 8)) {
@@ -373,10 +377,10 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
       /* caminhões */
       let n = 0, dMin = Infinity;
       for (let i = 0; i < N; i++) {
-        const c = cena.carros[i], cg = O.caixas[2], ultimo = i === N - 1;
+        const c = cena.carros[i];
         const d = c.on ? Math.hypot(c.position.x - olho.x, c.position.z - olho.z) : Infinity;
         const mostra = c.on && !!lataria && d < NEVOA;
-        if (!mostra) { if (ultimo) esconder(cg.base); continue; }
+        if (!mostra) continue;
         dMin = Math.min(dMin, d);
         _m.compose(c.position, c.quaternion, _um);
         lataria.setMatrixAt(n, _m);
@@ -387,11 +391,6 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
         }
         (n ? lataria.boundingSphere : lataria.boundingSphere.set(c.position, 4)).expandByPoint(c.position); lataria.boundingSphere.radius = Math.max(4, lataria.boundingSphere.radius);
         n++;
-        if (ultimo) {        // a carga vai no estrado de trás
-          cg.base.scale.setScalar(0.78); cg.base.position.set(-3.02, 0.12, 0).applyMatrix4(_m); cg.base.quaternion.copy(c.quaternion).multiply(_q.setFromAxisAngle(_y, -Math.PI / 2));
-          cg.tampa.rotation.x = -1.95 * c.aberta * (2 - c.aberta);
-          _cx.expandByPoint(cg.base.position); ha = true; R2 = Math.min(R2, d);
-        }
       }
       if (lataria) {
         lataria.visible = rodas.visible = n > 0;

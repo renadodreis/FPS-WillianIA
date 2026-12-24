@@ -20,16 +20,16 @@ async function montar(semente, { em = null, sorteio = 7 } = {}) {
   const { criarEventos, RITMO_EVENTO } = await importar('eventos.js');
   const E = pistaDoRelevo(jogo.t.heightAt), P = paradasDe(E, jogo.t.heightAt).lugares;
   const lugares = E.paradas.map((p, i) => ({ ...P[i], hx: p.hx, hz: p.hz }));
-  const avisos = [], itens = [];
+  const avisos = [], itens = [], calados = [];
   const frota = { postos: 0, tirados: 0,
     por(i, c, sumiu) { frota.postos++; return { vida: 100, estado: 'inteiro', c, sumiu }; }, tirar() { frota.tirados++; } };
   const atracoes = (await importar('obstaculos.js')).atracoesDaSemente({ worldSeed: semente, heightAt: jogo.t.heightAt, slopeAt: jogo.t.slopeAt, biomeAt: jogo.t.biomeAt, WATER_LEVEL: jogo.t.WATER_LEVEL, CITY: jogo.t.CITY, sitios: jogo.S.sites });
-  const deps = { ...jogo.comum, atracoes: Object.values(atracoes), Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h),
+  const deps = { ...jogo.comum, atracoes: Object.values(atracoes), Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h), calar: h => calados.push({ h, t: jogo.state.gameTime }),
     frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
   const Ev = criarEventos(deps);
   if (em) jogo.player.pos.set(em[0], jogo.t.heightAt(em[0], em[1]), em[1]);
   const passo = dt => { jogo.passo(dt); Ev.update(dt); };
-  return { jogo, Ev, E, lugares, atracoes, avisos, itens, frota, passo, RITMO_EVENTO };
+  return { jogo, Ev, E, lugares, atracoes, avisos, calados, itens, frota, passo, RITMO_EVENTO };
 }
 
 /* reta própria do teste, contra o relevo cru e as caixas: não usa a visada do módulo */
@@ -281,4 +281,74 @@ test('a caixa abre com o lado de dentro para quem a abriu', async () => {
     const hx = C.x - 0.75 * Math.sin(C.yaw), hz = C.z - 0.75 * Math.cos(C.yaw);
     assert.ok(Math.hypot(hx - P.x, hz - P.z) >= Math.hypot(2 * C.x - hx - P.x, 2 * C.z - hz - P.z) - 0.01, `de (${dx}, ${dz}) a tampa tapa a vista`);
   }
+});
+
+/* a base DESENHADA contra o relevo: vértices da malha, na pose do osso */
+test('na encosta mais íngreme que o sorteio aceita, a caixa encosta no chão em toda a volta', async t => {
+  const { apoioDaCaixa } = await importar('eventos.js'), { criarDesenhoDosEventos } = await importar('eventosdesenho.js');
+  const r = { caixas: 0, tombo: 0, noAr: -9, chapa: 0, entra: 0 };
+  for (const semente of [424242, 777, 1]) {
+    const { jogo, Ev } = await montar(semente), T = jogo.THREE, P = jogo.player.pos, H = jogo.t.heightAt, cena = new T.Scene();
+    const V = criarDesenhoDosEventos({ scene: cena, csmMat: m => m, cena: Ev.cena, vista: { position: P } }), malha = V.malhas[0], v = new T.Vector3();
+    /* onde o sorteio põe: 150 quedas em cada mapa; ficam as 12 mais tombadas, e todo posto */
+    const quedas = [];
+    for (let i = 0; i < 150; i++) {
+      const x = ((i * 137) % 700) - 350, z = ((i * 211) % 700) - 350;
+      P.set(x, H(x, z), z); Ev.recomecar(); const ev = Ev.comecar('suprimento'); if (ev) quedas.push({ x: ev.x, z: ev.z, px: x, pz: z, g: apoioDaCaixa(H, ev.x, ev.z).tombo });
+    }
+    quedas.sort((a, b) => b.g - a.g);
+    const medir = C => {
+      P.set(C.x + 8, H(C.x + 8, C.z), C.z); V.update(0.05, 1, 1); cena.updateMatrixWorld(true);
+      r.caixas++; r.tombo = Math.max(r.tombo, Math.hypot(C.nx, C.nz));
+      const p = malha.geometry.attributes.position, qual = new T.Vector3(), inv = C.q.clone().invert();
+      for (let i = 0; i < p.count; i++) {
+        malha.getVertexPosition(i, v).applyMatrix4(malha.matrixWorld);
+        if (Math.abs(v.x - C.x) > 1.2 || Math.abs(v.z - C.z) > 1.2 || Math.abs(v.y - C.y) > 1.6) continue;
+        qual.set(v.x - C.x, v.y - C.y, v.z - C.z).applyQuaternion(inv);
+        const ar = v.y - H(v.x, v.z);
+        if (qual.y < 0) r.noAr = Math.max(r.noAr, ar);                               // sola do calço
+        else if (qual.y < 0.16) { r.chapa = Math.max(r.chapa, ar); r.entra = Math.max(r.entra, -ar); }  // borda de baixo da chapa
+      }
+    };
+    for (const q of quedas.slice(0, 12)) {
+      const C = Ev.cena.caixas[0]; Ev.recomecar(); P.set(q.px, H(q.px, q.pz), q.pz);
+      let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = Ev.comecar('suprimento'); if (!ev) continue;
+      ev.x = q.x; ev.z = q.z; ev.y = H(q.x, q.z); ev.alto = ev.y + 78;              // a mesma queda, até o chão
+      for (let i = 0; i < 1200 && ev.fase !== 'chao'; i++) Ev.update(DT);
+      assert.equal(ev.fase, 'chao'); medir(C);
+    }
+    Ev.recomecar(); P.set(150, H(150, 300), 300); if (Ev.comecar('invasao')) medir(Ev.cena.caixas[1]);
+  }
+  t.diagnostic(`${r.caixas} caixas, tombo até ${(Math.asin(r.tombo) * 57.3).toFixed(1)}°, sola do calço a ${(r.noAr * 100).toFixed(1)} cm do chão (negativo = enterrada), borda da chapa até ${(r.chapa * 100).toFixed(1)} cm, enterra ${(r.entra * 100).toFixed(1)} cm`);
+  assert.ok(r.noAr <= 0, `calço a ${(r.noAr * 100).toFixed(1)} cm do chão`);
+  assert.ok(r.caixas >= 36 && r.tombo > Math.sin(9 / 57.3), 'cenário: faltou encosta');
+  assert.ok(r.chapa < 0.26 && r.entra < 0.05);
+});
+
+test('o aviso sai quando deixa de valer, e não tapa a briga', async t => {
+  const m = await montar(777), { jogo, Ev, avisos, calados } = m, P = jogo.player.pos, H = jogo.t.heightAt, G = Ev.diretor;
+  const vai = (x, z) => P.set(x, H(x, z), z), olha = p => { const d = Math.hypot(p.x - P.x, p.z - P.z); jogo.olhar = { x: (p.x - P.x) / d, z: (p.z - P.z) / d }; };
+  const roda = s => { for (let i = 0; i < Math.round(s / DT); i++) Ev.update(DT); };
+  const abre = tipo => { Ev.recomecar(); calados.length = 0; let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = Ev.comecar(tipo); assert.ok(ev, tipo); return ev; };
+  const r = {};
+  vai(0, 40); let ev = abre('suprimento'); olha(ev); ev = abre('suprimento');
+  /* o texto nasceu para onde ele olhava; fica se nada muda */
+  roda(1.5); r.quieto = calados.length;
+  vai(ev.x + 14, ev.z); roda(DT); r.perto = calados.length;                               // chegou a 14 m
+  vai(0, 40); ev = abre('suprimento'); olha(ev); vai(0, 40);
+  const lado = /à frente|atrás|à direita|à esquerda/.exec(avisos[avisos.length - 1])[0];
+  const vira = { 'à frente': 1.4, 'atrás': 0, 'à direita': 0, 'à esquerda': 0 }[lado], a0 = Math.atan2(ev.z - P.z, ev.x - P.x);
+  jogo.olhar = { x: Math.cos(a0 + vira), z: Math.sin(a0 + vira) }; roda(1); r.lendo = calados.length;
+  roda(0.4); r.virou = calados.length;
+  /* briga: 2 s com guarda à vista */
+  vai(150, 400); ev = abre('comboio'); for (let i = 0; i < 2400 && ev.fase !== 'parado'; i++) Ev.update(DT);
+  const k = Ev.cena.carros[1]; vai(k.position.x + Math.cos(k.yaw) * 20, k.position.z - Math.sin(k.yaw) * 20); calados.length = 0;
+  k.item.vida -= 15; Ev.update(DT); assert.match(avisos[avisos.length - 1], /COMBOIO PAROU/);
+  const t0 = G.relogio; while (!calados.length && G.relogio - t0 < 6) Ev.update(DT);
+  r.briga = +(G.relogio - t0).toFixed(2);
+  t.diagnostic(JSON.stringify({ ...r, lado }));
+  assert.deepEqual([r.quieto, r.perto, r.lendo, r.virou], [0, 1, 0, 1]);
+  assert.ok(r.briga <= 2.05 && r.briga > 1.5, `COMBOIO PAROU ficou ${r.briga} s`);
+  /* e nenhum texto se lê como direção ou estoura a linha */
+  for (const h of avisos) assert.doesNotMatch(h, />para a /);
 });

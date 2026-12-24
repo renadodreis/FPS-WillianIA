@@ -48,6 +48,15 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
       /* do zero, como o JOGAR DE NOVO: soldado solto do evento anterior volta a nascer longe */
       V.comeca = tipo => { E.recomecar(); for (const e of G.Enemies.list) if (!e.plan) e.respawn(); let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = E.comecar(tipo); return ev; };
       V.mata = ev => { for (const e of ev.gente.slice()) e.damage(9999, e.group.position, { x: 1, y: 0, z: 0 }, false); };
+      /* reta de `o` a `alvo`: onde o desenho começa e onde a bala para (diferença em metros) */
+      const raio = new T.Raycaster();
+      V.bala = (malha, o, alvo) => {
+        const d = alvo.clone().sub(o).normalize(); raio.set(o, d); raio.far = 40;
+        if (malha.isSkinnedMesh) { malha.computeBoundingSphere(); malha.boundingBox = null; }
+        const tela = raio.intersectObject(malha, false)[0], bala = G.Structures.rayHit(o, d, 40);
+        return { tela: tela ? tela.distance : null, bala, d };
+      };
+      V.aviso = () => { const a = G.XRHud.estado().aviso; return a && a.visivel ? a.texto : ''; };
       V.programas = () => R.info.programs.map(p => p.name || p.type);
     });
     await new Promise(f => setTimeout(f, 2500));
@@ -71,12 +80,11 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
         V.olhar(ev.x + 32, ev.z + 14, ev, true); s.costas = await V.custo();
         s.gente = ev.gente.length;
         /* a bala para onde a caixa está desenhada */
-        const T = V.T, malha = G.EventosVista.malhas[0], raio = new T.Raycaster(), o = new T.Vector3(), d = new T.Vector3(), alvo = new T.Vector3(ev.x, ev.y + 0.6, ev.z);
-        malha.computeBoundingSphere(); malha.boundingBox = null; s.bala = [];
+        const T = V.T, malha = G.EventosVista.malhas[0], K = C.caixas[0], em = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(K.q).add(new T.Vector3(K.x, K.y, K.z));
+        s.bala = []; s.tombo = +(Math.hypot(K.nx, K.nz) * 57.3).toFixed(1);
         for (let i = 0; i < 8; i++) {
-          const a = i / 8 * 6.283 + 0.2; o.set(ev.x + Math.sin(a) * 5, ev.y + 1.3, ev.z + Math.cos(a) * 5); d.copy(alvo).sub(o).normalize(); raio.set(o, d); raio.far = 8;
-          const tela = raio.intersectObject(malha, false)[0], bala = G.Structures.rayHit(o, d, 8);
-          s.bala.push(tela ? +(bala - tela.distance).toFixed(3) : 9);
+          const a = i / 8 * 6.283 + 0.2, b = V.bala(malha, em(Math.sin(a) * 5, 1.5, Math.cos(a) * 5), em(0, 0.6, 0));
+          s.bala.push(b.tela === null ? 9 : +(b.bala - b.tela).toFixed(3));
         }
         P.pos.set(ev.x + 1.9, ev.y, ev.z + 1); V.anda(3, () => ev.fim);
       }
@@ -86,6 +94,22 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
         V.olhar(k.x + 4, k.z - 34, k); s.durante = await V.custo();
         V.olhar(k.x + 4, k.z - 34, k, true); s.costas = await V.custo();
         s.frota = G.Veiculos.itens.length;
+        /* a bala no caminhão é a de todo veículo (js/veiculo-vida.js), na pose do que está desenhado; e a carga também a segura */
+        const VV = await import('/js/veiculo-vida.js'), T = V.T, lata = G.EventosVista.malhas[2], c1 = C.carros[1], G2 = C.caixas[2];
+        const doCarro = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(c1.quaternion).add(c1.position);
+        const pose = { x: c1.position.x, y: c1.position.y, z: c1.position.z, qx: c1.quaternion.x, qy: c1.quaternion.y, qz: c1.quaternion.z, qw: c1.quaternion.w };
+        s.regra = 0; s.lata = []; s.carga = [];
+        for (let i = 0; i < 24; i++) {
+          const a = i / 24 * 6.283 + 0.1, o = doCarro(Math.sin(a) * 6, 0.3 + (i % 4) * 0.5, Math.cos(a) * 6), b = V.bala(lata, o, doCarro(Math.sin(a) * 1.2, 0.2 + (i % 3) * 0.5, 0));
+          const r = VV.raioNoVeiculo(o, b.d, 40, c1.item.pose || pose, 'caminhao');
+          if (Math.abs(r - b.bala) > 1e-6 && !(r === Infinity && b.bala === Infinity)) s.regra++;
+          if (b.tela !== null && b.tela < 8) s.lata.push(b.bala === Infinity ? 9 : +(b.bala - b.tela).toFixed(2));
+        }
+        for (const [px, pz] of [[-3, 3], [-7, 0.2], [-3, -3]]) {      // dos dois lados e de trás
+          const u = C.carros[2], w = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(u.quaternion).add(u.position);
+          const b = V.bala(G.EventosVista.malhas[0], w(px, 0.9, pz), new T.Vector3(G2.x, G2.y + 0.5, G2.z));
+          s.carga.push(b.tela === null ? 9 : +(b.bala - b.tela).toFixed(3));
+        }
         G.Veiculos.aplicarVida('comboio0', C.carros[0].item.vida - 15);
         V.anda(12, () => ev.desceu >= 5); s.gente = ev.gente.length; s.briga = ev.fase;
         V.mata(ev); V.anda(2);
@@ -115,7 +139,27 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
     for (const c of [r.durante, r.queda].filter(Boolean)) assert.ok(c.olho + c.sombra <= COMANDOS, `${c.olho} comandos por olho e ${c.sombra} de sombra`);
     assert.deepEqual(r.programas, [], `compilou ${r.programas.length} programas no meio da partida`);
     if (r.bala) for (const x of r.bala) assert.ok(Math.abs(x) < 0.08, `a bala para a ${x} m do que se vê`);
+    if (r.carga) { assert.equal(r.regra, 0, 'o caminhão do comboio não usa a caixa de bala dos veículos'); for (const x of r.carga) assert.ok(Math.abs(x) < 0.08, `carga: a bala para a ${x} m do que se vê`); }
     if (r.livre) assert.deepEqual(r.livre, ['livre', true, 1]);
+  });
+
+  it('no headset, o aviso sai a menos de 15 m do alvo e em 2 s na briga', async t => {
+    const r = await h.play(async () => {
+      const V = window.__V, { E, G } = V, C = E.cena, s = {};
+      E.recomecar(); await V.espera(12200);                      // o mesmo aviso não se repete em 12 s (avisoVR do game.js)
+      V.olhar(0, 40, { x: 0, z: 0 }); let ev = V.comeca('suprimento'); await V.espera(300); s.longe = V.aviso();
+      V.olhar(ev.x + 9, ev.z, ev); await V.espera(300); s.perto = V.aviso();
+      V.olhar(150, 400, { x: 150, z: 390 }); ev = V.comeca('comboio'); V.anda(90, () => ev.fase === 'parado'); await V.espera(200);
+      const k = C.carros[1], a = k.yaw + 1.57; V.olhar(k.position.x + Math.sin(a) * 20, k.position.z + Math.cos(a) * 20, k.position);
+      G.Veiculos.aplicarVida('comboio0', C.carros[0].item.vida - 15);
+      const t0 = performance.now(); let nasceu = 0;
+      while (performance.now() - t0 < 6000) { const x = /COMBOIO PAROU/.test(V.aviso()); if (x && !nasceu) nasceu = performance.now(); if (!x && nasceu) break; await V.espera(20); }
+      s.briga = nasceu ? +((performance.now() - nasceu) / 1000).toFixed(2) : null; E.recomecar();
+      return s;
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.match(r.longe, /SUPRIMENTO NO AR/); assert.equal(r.perto, '');
+    assert.ok(r.briga > 0.5 && r.briga < 2.45, `COMBOIO PAROU ficou ${r.briga} s no headset`);
   });
 
   it('dez eventos seguidos não deixam sobra', async t => {

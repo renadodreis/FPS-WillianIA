@@ -36,6 +36,8 @@ export const COMBOIO = Object.freeze({ CARROS: 3, VAO: 15, VEL: 9.5, PISTA_ATE: 
 export const INVASAO = Object.freeze({ PERTO: 120, LONGE: 560, GENTE: 6, ESPERA_S: 150, SEGURO_S: 240, SEGURO_M: 42, TIPOS: ['posto', 'oficina', 'celeiro', 'lanchonete'] });
 const NASCE_VISTO_M = 160;   // a mais disto uma pessoa some na paisagem
 const NOME_DO_LUGAR = { posto: 'POSTO', oficina: 'OFICINA', celeiro: 'CELEIRO', lanchonete: 'LANCHONETE' };
+/* até onde o aviso ainda ajuda, e quanto dura com inimigo à vista */
+export const AVISO = Object.freeze({ PERTO: 15, BRIGA: 60, BRIGA_S: 2, LEITURA_S: 1.2 });
 const TAU = Math.PI * 2, V3 = THREE.Vector3;
 const longe = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const FRENTE = { N: [0, -1], S: [0, 1], L: [1, 0], O: [-1, 0] };
@@ -64,13 +66,35 @@ export function criarDiretorDeEventos(sorte) {
 /* "à esquerda", para quem está olhando para `frente`. Aviso no headset são duas
    linhas de uns 25 caracteres: título e onde */
 export function ladoDe(frente, dx, dz) {
-  const a = Math.atan2(frente.x * dz - frente.z * dx, frente.x * dx + frente.z * dz);
-  return Math.abs(a) < 0.6 ? 'à frente' : Math.abs(a) > 2.5 ? 'atrás' : a > 0 ? 'à direita' : 'à esquerda';
+  return setorDe(Math.atan2(frente.x * dz - frente.z * dx, frente.x * dx + frente.z * dz));
+}
+/* `folga` estreita a frente e o atrás (ou alarga, negativa): é a histerese do aviso */
+const setorDe = (a, folga = 0) => Math.abs(a) < 0.6 - folga ? 'à frente' : Math.abs(a) > 2.5 + folga ? 'atrás' : a > 0 ? 'à direita' : 'à esquerda';
+
+/* COMO A CAIXA ASSENTA EM (x, z): inclinada com o terreno e enterrada 3 cm no
+   ponto mais alto da pegada. Nivelada, na encosta, o lado de baixo aparecia no
+   ar. `folga` é o que ainda sobra debaixo dela no ponto mais baixo; o calço
+   desce CALCO abaixo da base e a cobre. A roda de pontos vale para todo giro. */
+export const CALCO = 0.12, TOMBO_MAX = Math.tan(15 * Math.PI / 180);
+export function apoioDaCaixa(heightAt, x, z, out = {}) {
+  const R = 1.06, N = 8;                       // até a quina
+  let h = heightAt(x, z), gx = 0, gz = 0;
+  for (let i = 0; i < N; i++) { const s = Math.sin(i / N * TAU), c = Math.cos(i / N * TAU), y = heightAt(x + s * R, z + c * R); h += y; gx += y * s; gz += y * c; }
+  h /= N + 1; gx *= 2 / (N * R); gz *= 2 / (N * R);
+  const g = Math.hypot(gx, gz), k = g > TOMBO_MAX ? TOMBO_MAX / g : 1; gx *= k; gz *= k;
+  let hi = -Infinity, lo = Infinity;
+  for (let i = 0; i <= N * 2; i++) {           // quinas, e a meia distância
+    const r = i === N * 2 ? 0 : i < N ? R : R * 0.55, a = i / N * TAU, dx = Math.sin(a) * r, dz = Math.cos(a) * r, e = heightAt(x + dx, z + dz) - h - gx * dx - gz * dz;
+    if (e > hi) hi = e; if (e < lo) lo = e;
+  }
+  const n = 1 / Math.hypot(gx, 1, gz);
+  out.y = h + hi - 0.03; out.nx = -gx * n; out.nz = -gz * n; out.folga = hi - 0.03 - lo; out.tombo = g;
+  return out;
 }
 
 export function criarEventos(deps) {
   const { player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo = null, Estrada = null, lugares = [], atracoes = [],
-    Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, addScore = () => {},
+    Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, calar = () => {}, addScore = () => {},
     frente = () => ({ x: 0, z: -1 }), ocupado = () => false, altoDoOlho = 1.6,
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
   const sorte = sorteador(semente ^ 0xE7E9705), combate = diretorDe(player);
@@ -81,10 +105,17 @@ export function criarEventos(deps) {
   const pose = () => ({ on: false, x: 0, y: 0, z: 0, yaw: 0 });
   const cena = {
     aviao: pose(), paraquedas: { ...pose(), abre: 0 }, fumaca: { ...pose(), forca: 0 },
-    caixas: [0, 1].map(() => ({ ...pose(), aberta: 0 })),              // 0 suprimento, 1 posto
+    /* 0 suprimento, 1 posto, 2 carga do comboio. `q` é a pose inteira, a mesma para o desenho e para a bala */
+    caixas: [1, 1, 0.78].map(escala => ({ ...pose(), aberta: 0, escala, q: new THREE.Quaternion() })),
     bandeira: { ...pose(), livre: 0 },
     carros: Array.from({ length: COMBOIO.CARROS }, () => ({ on: false, position: new V3(), quaternion: new THREE.Quaternion(), giro: 0, aberta: 0, yaw: 0, item: null })),
   };
+
+  const _cima = new V3(0, 1, 0), _n = new V3(), _qy = new THREE.Quaternion(), _apoio = {};
+  /* giro em torno do prumo da própria caixa, já tombada para (nx, nz) */
+  const girar = (C, nx = 0, nz = 0) => C.q.setFromUnitVectors(_cima, _n.set(nx, Math.sqrt(1 - nx * nx - nz * nz), nz)).multiply(_qy.setFromAxisAngle(_cima, C.yaw));
+  const assenta = (x, z) => { apoioDaCaixa(heightAt, x, z, _apoio); return _apoio.tombo <= TOMBO_MAX && _apoio.folga <= CALCO - 0.02; };
+  function assentarCaixa(C) { apoioDaCaixa(heightAt, C.x, C.z, _apoio); C.y = _apoio.y; girar(C, C.nx = _apoio.nx, C.nz = _apoio.nz); }
 
   /* ---------------- o que o jogador vê ---------------- */
   const _olho = new V3(), _p = new V3();
@@ -92,6 +123,32 @@ export function criarEventos(deps) {
   const avista = (x, y, z) => { _p.set(x, y, z); return olho().distanceTo(_p) < 420 && linhaLivre(_olho, _p, mundo); };
   const some = (x, y, z, alto = 1.5, minimo = 90) => { const d = Math.hypot(x - player.pos.x, z - player.pos.z); return d > 300 || (d > minimo && !avista(x, y + alto, z)); };
   const onde = p => `${Math.max(10, Math.round(longe(p, player.pos) / 10) * 10)} m ${ladoDe(frente(), p.x - player.pos.x, p.z - player.pos.z)}`;
+
+  /* O AVISO NÃO ENVELHECE NA TELA. "40 m à frente" sai quando a frase deixa de ser
+     verdade: chegou perto, ou o lugar mudou de lado (quem se vira para olhar já
+     leu; o mínimo é para quem estava girando a cabeça quando ele nasceu). E com
+     inimigo à vista a menos de 60 m qualquer aviso daqui dura no máximo 2 s. */
+  let av = null;
+  function dizer(html, ms, alvo = null, comLado = false) {
+    const d = alvo ? longe(alvo, player.pos) : 0;
+    if (comLado && d < AVISO.PERTO) return;
+    const a = comLado ? angulo(alvo) : 0;
+    av = { html, t: 0, fim: ms / 1000, alvo: alvo && { x: alvo.x, z: alvo.z }, chega: d >= AVISO.PERTO, setor: comLado ? setorDe(a) : null, olhar: 0, briga: false };
+    avisar(html, ms);
+  }
+  const angulo = p => { const f = frente(), dx = p.x - player.pos.x, dz = p.z - player.pos.z; return Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz); };
+  function calarAviso() { if (av) { calar(av.html); av = null; } }
+  function vigiarAviso(dt, ev) {
+    if (!av) return;
+    if ((av.t += dt) >= av.fim) { calarAviso(); return; }     // o painel do headset segura no mínimo 2,5 s sozinho
+    if ((ev && ev.fim) || (av.chega && longe(av.alvo, player.pos) < AVISO.PERTO)) { calarAviso(); return; }
+    if (av.setor && av.t > AVISO.LEITURA_S) { const a = angulo(av.alvo); if (setorDe(a) !== av.setor && setorDe(a, 0.2) !== av.setor && setorDe(a, -0.2) !== av.setor) { calarAviso(); return; } }
+    if (!av.briga && ev && (av.olhar -= dt) <= 0) {
+      av.olhar = 0.2;
+      for (const e of ev.gente) { const p = e.group.position; if (e.alive && longe(p, player.pos) < AVISO.BRIGA && avista(p.x, p.y + 1.4, p.z)) { av.briga = true; break; } }
+    }
+    if (av.briga && av.t >= AVISO.BRIGA_S) calarAviso();
+  }
 
   /* ---------------- chão que serve ---------------- */
   function andavel(x, z, folga = 0.6) {
@@ -103,7 +160,7 @@ export function criarEventos(deps) {
   }
   const _abaixo = new V3(0, -1, 0);
   function limpo(x, z) {        // caixa que cai do céu: plano, aberto, sem teto, fora da pista e das construções
-    if (!andavel(x, z, 5.5)) return false;
+    if (!andavel(x, z, 5.5) || !assenta(x, z)) return false;
     const y = heightAt(x, z);
     for (let i = 0; i < 6; i++) if (Math.abs(heightAt(x + Math.cos(i) * 3.5, z + Math.sin(i) * 3.5) - y) > 0.9) return false;
     if (Estrada && Estrada.dentro(x, z, 4)) return false;
@@ -191,7 +248,7 @@ export function criarEventos(deps) {
   /* a tampa abre PARA o jogador ver dentro. A caixa é igual dos dois lados: virar
      180° antes de a tampa subir não se nota (a dobradiça fica em −z dela) */
   function abrir(C, k) {
-    if (!C.aberta && (player.pos.x - C.x) * Math.sin(C.yaw) + (player.pos.z - C.z) * Math.cos(C.yaw) < 0) C.yaw += Math.PI;
+    if (!C.aberta && (player.pos.x - C.x) * Math.sin(C.yaw) + (player.pos.z - C.z) * Math.cos(C.yaw) < 0) { C.yaw += Math.PI; girar(C, C.nx, C.nz); }
     C.aberta = Math.min(1, C.aberta + k);
   }
 
@@ -218,7 +275,7 @@ export function criarEventos(deps) {
       ev.dx = -sz * m; ev.dz = sx * m; ev.yaw = Math.atan2(ev.dx, ev.dz); ev.alto = ev.y + SUPRIMENTO.ALTO;
       ev.u = -430;
       mudar(ev, 'aviao');
-      avisar(`SUPRIMENTO NO AR<small>${onde(ev)}</small>`, 4500);
+      dizer(`SUPRIMENTO NO AR<small>${onde(ev)}</small>`, 4500, ev, true);
       return ev;
     },
     passo(ev, dt) {
@@ -241,12 +298,12 @@ export function criarEventos(deps) {
       }
       if (ev.fase === 'caindo') {
         const q = ev.t - ev.desde, solta = Math.min(q, 1.1), y = ev.alto - 2.5 - 4.2 * solta * solta - Math.max(0, q - 1.1) * SUPRIMENTO.DESCE, k = 16 * Math.exp(-q * 1.4);
-        C.on = true; C.aberta = 0; C.x = ev.x - ev.dx * k; C.z = ev.z - ev.dz * k; C.y = Math.max(ev.y, y); C.yaw = ev.yaw;
+        C.on = true; C.aberta = 0; C.x = ev.x - ev.dx * k; C.z = ev.z - ev.dz * k; C.y = Math.max(ev.y, y); C.yaw = ev.yaw; girar(C);
         Q.on = q > 0.5; Q.abre = Math.min(1, Math.max(0, (q - 0.5) / 0.9)); Q.x = C.x; Q.y = C.y; Q.z = C.z; Q.yaw = ev.yaw;
         if (y <= ev.y) {
-          C.x = ev.x; C.z = ev.z; mudar(ev, 'chao');
+          C.x = ev.x; C.z = ev.z; assentarCaixa(C); mudar(ev, 'chao');
           F.on = true; F.forca = 0; F.x = ev.x; F.z = ev.z; F.y = ev.y;
-          avisar(`CAIXA NO CHÃO<small>fumaça a ${onde(ev)}</small>`, 4500);
+          dizer(`CAIXA NO CHÃO<small>fumaça a ${onde(ev)}</small>`, 4500, ev, true);
         }
       } else if (Q.on) { Q.abre -= dt / 1.6; if (Q.abre <= 0) Q.on = false; }     // o pano murcha
       if (ev.fase === 'chao') {
@@ -305,6 +362,14 @@ export function criarEventos(deps) {
   }
   /* o para-choque de trás do último caminhão, onde fica a carga */
   const traseira = c => _p.set(c.position.x - Math.sin(c.yaw) * 3.3, c.position.y - 0.5, c.position.z - Math.cos(c.yaw) * 3.3);
+  /* a carga vai no estrado do último: a pose é daqui, e o desenho e a bala a leem */
+  const _noEstrado = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), -Math.PI / 2);
+  function porCarga() {
+    const c = cena.carros[cena.carros.length - 1], G = cena.caixas[2];
+    G.on = c.on; if (!c.on) return;
+    _f.set(-3.02, 0.12, 0).applyQuaternion(c.quaternion).add(c.position);
+    G.x = _f.x; G.y = _f.y; G.z = _f.z; G.q.copy(c.quaternion).multiply(_noEstrado); G.aberta = c.aberta;
+  }
   const FILA = (COMBOIO.CARROS - 1) * COMBOIO.VAO;
   const comboio = {
     iniciar() {
@@ -328,7 +393,9 @@ export function criarEventos(deps) {
           c.vida0 = c.item ? c.item.vida : 0;
         });
         mudar(ev, 'indo');
-        avisar(`COMBOIO NA PISTA<small>${longe(ev, player.pos) < 60 ? 'vem para cá' : `para a ${onde(ev)}`}</small>`, 4500);
+        /* "vai parar a 160 m à esquerda" não cabe na linha do headset (859 px de 824): o verbo vai no título */
+        if (longe(ev, player.pos) < 60) dizer('COMBOIO NA PISTA<small>vem para cá</small>', 4500);
+        else dizer(`COMBOIO VAI PARAR<small>a ${onde(ev)}</small>`, 4500, ev, true);
         return ev;
       }
       return null;
@@ -357,7 +424,7 @@ export function criarEventos(deps) {
         ev.visto = d < COMBOIO.PERCEBE && !player.dead && !state.flying && !combate.emGraca ? ev.visto + dt : 0;
         if (feriu || tiro || ev.visto > 1 || (ev.preso > 4 && d < 60)) {
           mudar(ev, 'briga');
-          avisar(`COMBOIO PAROU<small>carga no último carro</small>`, 3500);
+          dizer('COMBOIO PAROU<small>carga no último carro</small>', d < AVISO.BRIGA ? AVISO.BRIGA_S * 1000 : 3500, ultimo.position);
         } else if (todosSomem) ev.fim = 'ignorado';
         else if (ev.preso > 60) ev.fim = 'ignorado';
       } else {
@@ -376,7 +443,7 @@ export function criarEventos(deps) {
         }
         if (!ev.limpou && ev.desceu >= COMBOIO.SOLDADOS && !ev.gente.length) {
           ev.limpou = true; mudar(ev, 'briga');
-          avisar(`COMBOIO DOMINADO<small>carga no último carro</small>`, 4000);
+          dizer('COMBOIO DOMINADO<small>carga no último carro</small>', 4000, ultimo.position);
         }
         for (const e of ev.gente) d = Math.min(d, longe(e.group.position, P) + 50);
         ev.semJogador = d > 170 ? ev.semJogador + dt : 0;
@@ -441,7 +508,7 @@ export function criarEventos(deps) {
         let mastro = null;
         for (let i = 0; i < 40 && !mastro; i++) {       // no pátio, à vista da pista
           const u = prof - 2 - (i % 5) * 1.2, w = (i % 2 ? 1 : -1) * Math.floor(i / 10 + 1) * larg * 0.22, x = l.x + fx * u - fz * w, z = l.z + fz * u + fx * w;
-          if (andavel(x, z, 1.6) && andavel(x - fx * 2.4, z - fz * 2.4, 1.3)) mastro = { x, z };
+          if (andavel(x, z, 1.6) && andavel(x - fx * 2.4, z - fz * 2.4, 1.3) && assenta(x - fx * 2.4, z - fz * 2.4)) mastro = { x, z };
         }
         if (!mastro) continue;
         const ev = novo('invasao', l.x, l.z, { lugar: l, nome: NOME_DO_LUGAR[l.tipo] });
@@ -458,10 +525,10 @@ export function criarEventos(deps) {
         if (ev.gente.length < 3) { for (const e of ev.gente) emprestados.get(e).ev = null; continue; }
         const B = cena.bandeira, C = cena.caixas[1];
         B.on = true; B.livre = 0; B.x = mastro.x; B.z = mastro.z; B.y = heightAt(B.x, B.z); B.yaw = Math.atan2(fx, fz);
-        C.on = true; C.aberta = 0; C.sobra = false; C.x = mastro.x - fx * 2.4; C.z = mastro.z - fz * 2.4; C.y = heightAt(C.x, C.z); C.yaw = B.yaw;
+        C.on = true; C.aberta = 0; C.sobra = false; C.x = mastro.x - fx * 2.4; C.z = mastro.z - fz * 2.4; C.yaw = B.yaw; assentarCaixa(C);
         api.ultimoPosto = l;
         mudar(ev, 'tomado');
-        avisar(`${ev.nome} INVADID${/A$|E$/.test(ev.nome) ? 'A' : 'O'}<small>${onde(l)}</small>`, 4500);
+        dizer(`${ev.nome} INVADID${/A$|E$/.test(ev.nome) ? 'A' : 'O'}<small>${onde(l)}</small>`, 4500, l, true);
         return ev;
       }
       return null;
@@ -474,7 +541,7 @@ export function criarEventos(deps) {
           if (!ev.mortos) { ev.fim = 'ignorado'; return; }
           mudar(ev, 'livre');
           api.seguro = { x: ev.x, z: ev.z, ate: diretor.relogio + INVASAO.SEGURO_S, avisou: false };
-          avisar(`${ev.nome} LIVRE<small>caixa junto da bandeira</small>`, 5000);
+          dizer(`${ev.nome} LIVRE<small>caixa junto da bandeira</small>`, 5000, C);
         } else {
           ev.semJogador = d > 200 ? ev.semJogador + dt : 0;
           if (!ev.chegou ? ev.t > INVASAO.ESPERA_S : ev.semJogador > 40) ev.fim = 'ignorado';
@@ -499,7 +566,7 @@ export function criarEventos(deps) {
     if (diretor.relogio > S.ate) { api.seguro = null; api.abrigado = false; return; }
     api.abrigado = longe(S, player.pos) < INVASAO.SEGURO_M && !combate.atacantes && state.gameTime - lastShotInfo.t > 12;
     if (api.abrigado) combate.graca(0.5);
-    if (api.abrigado && !api.atual && !S.avisou) { S.avisou = true; avisar('LUGAR SEGURO<small>até você atirar</small>', 3500); }
+    if (api.abrigado && !api.atual && !S.avisou) { S.avisou = true; dizer('LUGAR SEGURO<small>até você atirar</small>', 3500); }
   }
 
   /* ---------------- sobras: só saem de cena sem ninguém ver ---------------- */
@@ -522,7 +589,9 @@ export function criarEventos(deps) {
 
   /* o corpo não entra em caixa nem em caminhão */
   function empurrar(p, r) {
-    for (const C of cena.caixas) if (C.on && Math.abs(p.y - C.y) < 1.2) {
+    for (let i = 0; i < 2; i++) {
+      const C = cena.caixas[i];
+      if (!C.on || Math.abs(p.y - C.y) >= 1.2) continue;
       const dx = p.x - C.x, dz = p.z - C.z, d = Math.hypot(dx, dz), m = 0.95 + r;
       if (d < m && d > 1e-4) { p.x = C.x + dx / d * m; p.z = C.z + dz / d * m; }
     }
@@ -536,18 +605,17 @@ export function criarEventos(deps) {
     }
   }
 
-  /* bala e visada: as caixas do chão (os caminhões entram pela frota), GIRADAS
-     como o desenho: alinhada aos eixos, a bala parava a 20 cm da chapa */
-  const MEIO = 0.77, ALTO = 1.13;
+  /* bala e visada: as caixas do chão e a carga (os caminhões entram pela frota),
+     na pose do desenho: alinhada aos eixos, a bala parava a 20 cm da chapa */
+  const MEIO = 0.77, ALTO = 1.13, _ol = new V3(), _dl = new V3(), _qi = new THREE.Quaternion();
   function raio(o, d, max) {
     let best = max;
     for (const C of cena.caixas) {
       if (!C.on) continue;
       let a = 0, b = best;
-      const s = Math.sin(C.yaw), c = Math.cos(C.yaw), x = o.x - C.x, z = o.z - C.z;
+      _qi.copy(C.q).invert(); _ol.set(o.x - C.x, o.y - C.y, o.z - C.z).applyQuaternion(_qi); _dl.copy(d).applyQuaternion(_qi);
       for (let k = 0; k < 3 && a <= b; k++) {
-        const O = k === 0 ? x * c - z * s : k === 1 ? o.y - C.y : x * s + z * c, V = k === 0 ? d.x * c - d.z * s : k === 1 ? d.y : d.x * s + d.z * c;
-        const lo = k === 1 ? 0 : -MEIO, hi = k === 1 ? ALTO : MEIO;
+        const O = _ol.getComponent(k), V = _dl.getComponent(k), lo = (k === 1 ? 0 : -MEIO) * C.escala, hi = (k === 1 ? ALTO : MEIO) * C.escala;
         if (Math.abs(V) < 1e-9) { if (O < lo || O > hi) a = Infinity; continue; }
         const t0 = (lo - O) / V, t1 = (hi - O) / V;
         a = Math.max(a, Math.min(t0, t1)); b = Math.min(b, Math.max(t0, t1));
@@ -599,16 +667,18 @@ export function criarEventos(deps) {
         EVENTOS[ev.tipo].passo(ev, dt);
         if (ev.fim) { api.atual = null; diretor.acabou(); }
       } else cuidarDaGente(dt);
+      vigiarAviso(dt, ev);
       const F = cena.fumaca;
       if (F.on && !(api.atual && api.atual.tipo === 'suprimento')) F.forca = Math.max(0, F.forca - dt / 8);
       if (!state.driving && !state.flying) empurrar(player.pos, player.radius || 0.42);
       for (const e of emprestados.keys()) if (e.alive) empurrar(e.group.position, 0.4);
       abrigo();
       varrer(dt);
+      porCarga();
     },
     /* JOGAR DE NOVO: tudo sai de cena; a casa de cada soldado volta pelo instantâneo do game.js */
     recomecar() {
-      api.atual = api.seguro = api.ultimoPosto = null; api.abrigado = false; api.premios = 0; api.historia.length = 0;
+      api.atual = api.seguro = api.ultimoPosto = null; api.abrigado = false; av = null; api.premios = 0; api.historia.length = 0;
       emprestados.clear();
       for (const k of [cena.aviao, cena.paraquedas, cena.fumaca, cena.bandeira, ...cena.caixas, ...cena.carros]) k.on = false;
       for (const c of cena.carros) if (c.item) { frota.tirar(c.item); c.item = null; }
