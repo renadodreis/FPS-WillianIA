@@ -48,10 +48,28 @@ const caixa = (cor, x, y, z, sx, sy, sz, rz = 0, r = 0.02) => ({
 const tubo = (cor, x, y, z, r, h, eixo = 'z') => ({ g: new THREE.CylinderGeometry(r, r, h, 14), cor, x, y, z,
   rx: eixo === 'z' ? Math.PI / 2 : 0, rz: eixo === 'x' ? Math.PI / 2 : 0 });
 
-/* mostrador: fundo escuro, aro claro e ponteiro, de frente para o banco */
+/* mostrador: fundo escuro, aro claro e riscos, de frente para o banco. O ponteiro
+   é peça à parte (`PONTEIROS`), porque anda: varre 270° no sentido do relógio */
+const GIRO_DO_PONTEIRO = k => (-225 + 270 * Math.max(0, Math.min(1, k))) * Math.PI / 180;
 const relogio = (x, y, z, r) => [tubo(FUNDO, x, y, z, r, 0.01, 'x'),
   { g: new THREE.TorusGeometry(r, 0.005, 6, 24).rotateY(Math.PI / 2), cor: MOSTRADOR, x: x - 0.005, y, z },
-  { g: new THREE.BoxGeometry(0.004, 0.007, r * 0.85).translate(0, 0, r * 0.35).rotateX(0.8), cor: LARANJA, x: x - 0.008, y, z }];
+  ...[0, 1, 2, 3, 4, 5, 6].map(i => ({ g: new THREE.BoxGeometry(0.003, 0.004, r * 0.2).translate(0, 0, r * 0.8).rotateX(GIRO_DO_PONTEIRO(i / 6)),
+    cor: i > 4 ? LARANJA : MOSTRADOR, x: x - 0.006, y, z }))];
+/* [x, y, z, raio, o que marca, fundo de escala]. A ordem é a do painel, da esquerda */
+const PONTEIROS = {
+  'ESPORTIVO GT': [[0.268, 0.165, -0.41, 0.045, 'kmh', 160], [0.268, 0.165, -0.25, 0.045, 'rpm', 1.1]],
+  'CAMINHÃO MILITAR': [[0.922, 0.96, -0.27, 0.045, 'kmh', 120], [0.922, 0.96, -0.13, 0.045, 'rpm', 1.1]],
+  'HELI': [[1.744, 0.87, -0.26, 0.055, 'kmh', 160], [1.744, 0.87, 0, 0.055, 'altura', 120], [1.744, 0.87, 0.26, 0.055, 'sobe', 1]],
+};
+/* DESCENDO O MORRO o carro aponta para baixo e a cabeça do jogador continua
+   nivelada: a borda do teto cobria a pista (buggy a 20°: 4° acima do horizonte).
+   O olho faz o que qualquer motorista faz, chega à frente e abaixa: metros por
+   metro, no espaço do carro, na ladeira cheia. O caminhão tem para-brisa alto. */
+const ESPIAR = { 'BUGGY': [0.12, -0.1], 'ESPORTIVO GT': [0.14, -0.1] };
+export function espiar(nome, descida, out) {
+  const e = ESPIAR[nome], k = e ? Math.max(0, Math.min(1, (descida - 0.07) / 0.24)) : 0;   // de 4° a 18°
+  return out.set(e ? e[0] * k : 0, e ? e[1] * k : 0, 0);
+}
 
 /* o volante que já vem modelado (buggy): a caixa que o contém, no espaço da
    carroceria. Medido nas ilhas da malha: aro, raios e cubo cabem aqui; a coluna,
@@ -63,7 +81,7 @@ const VOLANTE_DO_MODELO = {
 /* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. */
 export const VELOCIMETRO = {
   'BUGGY': [0.6, 0.14, -0.33, 0.13],
-  'ESPORTIVO GT': [0.258, 0.165, -0.33, 0.07],
+  'ESPORTIVO GT': [0.3, 0.25, -0.33, 0.13],
   'CAMINHÃO MILITAR': [0.92, 1.08, -0.2, 0.13],
   'HELI': [1.76, 1.025, 0, 0.2],
 };
@@ -203,7 +221,7 @@ function eixoDoAro(g) {
 }
 
 export function criarCabines({ csmMat = m => m, doc = typeof document === 'undefined' ? null : document } = {}) {
-  let material = null, fume = null, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
+  let material = null, fume = null, antesP = 0, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
   const prontas = new WeakMap();        // grupo do veículo -> peças montadas
 
   function montar(nome, grupo, corpo) {
@@ -244,6 +262,12 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     for (const m of c.entra) corpo.add(m);
     for (const m of c.vidros) { corpo.add(m); }
     montarMostrador(c, nome, grupo);
+    c.ponteiros = (PONTEIROS[nome] || []).map(([x, y, z, r, mede, cheio]) => {
+      const m = new THREE.Mesh(fundir([{ g: new THREE.BoxGeometry(0.004, 0.007, r * 0.95).translate(0, 0, r * 0.32), cor: LARANJA }]), material);
+      m.name = 'ponteiro'; m.position.set(x - 0.009, y, z); m.rotation.x = GIRO_DO_PONTEIRO(0);
+      c.raiz.add(m);
+      return { m, mede, cheio, k: 0 };
+    });
     return c;
   }
 
@@ -348,7 +372,13 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     girar(grupo, ang) { const c = prontas.get(grupo); if (c && c.volante) c.volante.rotation.z = ang; },
     /* km/h no mostrador; `altura` (m) só no helicóptero; `T` (carro) traz rotação
        e marcha: a barra enche com o giro e fica vermelha na hora de trocar */
-    velocidade(kmh, altura = null, T = null) {
+    velocidade(kmh, altura = null, T = null, sobe = 0) {
+      const agora = performance.now();
+      if (dentro) {
+        const segue = 1 - Math.exp(-Math.min(0.1, (agora - antesP) / 1000) * 9), le = { kmh, altura: altura || 0, rpm: T ? T.rpm : 0, sobe: 0.5 + sobe / 16 };
+        for (const p of dentro.ponteiros) { p.k += (le[p.mede] / p.cheio - p.k) * segue; p.m.rotation.x = GIRO_DO_PONTEIRO(p.k); }
+        antesP = agora;
+      }
       const v = dentro && dentro.vel;
       if (!v) return;
       const barra = T ? Math.round(Math.min(1, T.rpm) * 20) : 0, marcha = T ? (T.vf < -0.5 ? 'R' : String(T.marcha)) : '';
@@ -363,9 +393,9 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
       texto.split('|').forEach((n, i, l) => {
         const x = (w - lado) * (i + 0.5) / l.length;
         ctx.fillStyle = '#ffffff'; ctx.font = `bold ${l.length > 1 ? 58 : T ? 64 : 74}px system-ui, sans-serif`;
-        ctx.fillText(n, x, T ? 36 : 40);
-        ctx.fillStyle = '#ffb35c'; ctx.font = `bold ${T ? 20 : 24}px system-ui, sans-serif`;
-        ctx.fillText(i ? 'm de altura' : 'km/h', x, T ? 74 : 86, w / l.length - 8);
+        ctx.fillText(n, x, T ? 33 : 36);
+        ctx.fillStyle = '#ffb35c'; ctx.font = 'bold 28px system-ui, sans-serif';
+        ctx.fillText(i ? 'm de altura' : 'km/h', x, T ? 73 : 84, w / l.length - 8);
       });
       if (T) {
         ctx.fillStyle = '#7fd4ff'; ctx.font = 'bold 56px system-ui, sans-serif'; ctx.fillText(marcha, w - 38, 42);

@@ -23,9 +23,10 @@
    O giro entra em `XR.giro.yaw`, o MESMO acumulador do analógico: quem lê o
    rumo da vista continua lendo um número só, e ao descer a vista fica onde está.
    ================================================================ */
-import { criarCabines, OLHO } from '../cabines.js';
+import { criarCabines, OLHO, espiar } from '../cabines.js';
 import { criarMotoristas } from '../motorista.js';
 import { criarVolanteXR } from './xrvolante.js';
+import { criarAssento } from './xrassento.js';
 import { CHAVE } from './xrturn.js';
 
 export const MODOS_VISTA = ['acompanha', 'passos', 'fixa'];
@@ -44,7 +45,7 @@ const GIRO_DO_ARO = 4;       // volta do volante por volta da roda: 4 × 0,5 rad
 
 export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMat, armazem = null,
   fontes = () => null, tato = null, ocupados = () => null }) {
-  const cabines = criarCabines({ csmMat }), motoristas = criarMotoristas({ csmMat }), Volante = criarVolanteXR();
+  const cabines = criarCabines({ csmMat }), motoristas = criarMotoristas({ csmMat }), Volante = criarVolanteXR(), assento = criarAssento();
   /* pose do carro no quadro PASSADO: é com ela que casa a pose das mãos, que
      também é do quadro passado. Misturar os dois erra 40 cm a 100 km/h. */
   const antesG = new THREE.Matrix4(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
@@ -55,7 +56,8 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
   let temG = false, ronca = 0, conduzindo = null;
   const alvo = new THREE.Vector3(), _e = new THREE.Euler();
   let quem = null, cabeca = 0, rumo = 0, seguido = 0, antesT = 0, velocidade = 0;
-  let antesQ = 0;
+  let antesQ = 0, balanco = 0, descida = 0;        // `descida`: o quanto o nariz aponta para baixo, em rad e sem pressa
+  const _d = new THREE.Vector3();
   let lx = 0, lz = 0;                    // o quanto o jogador saiu do banco, no espaço do veículo
   let px = 0, pz = 0, temP = false, tx = 0, tz = 0;
 
@@ -72,7 +74,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
   }
 
   function sentar(grupo, m) {
-    quem = grupo; cabeca = camera.position.y;
+    quem = grupo; cabeca = camera.position.y; assento.zerar(); balanco = descida = 0;
     lx = lz = seguido = velocidade = 0; temP = false;
     antesT = performance.now();
     const r = rumoDe(grupo.quaternion);
@@ -195,7 +197,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
   function banco(out = alvo) {
     if (state.flying) return heli().assentoXR(out);
     const v = carro();
-    return out.fromArray(OLHO[v.cfg.name]).applyQuaternion(v.group.quaternion).add(v.group.position);
+    return out.fromArray(OLHO[v.cfg.name]).add(espiar(v.cfg.name, descida, _d)).applyQuaternion(v.group.quaternion).add(v.group.position);
   }
 
   /* Uma vez por quadro, DEPOIS da física. Devolve o piso do rig, ou null a pé. */
@@ -213,13 +215,21 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
     cabines.entrar(nome, grupo, v && v.bodyRoot);
     if (v) {
       const t = performance.now(), dq = Math.min(0.05, (t - antesQ) / 1000);
-      if (dq > 1e-3) { antesQ = t; conduzir(v, dq); }
+      if (dq > 1e-3) {
+        antesQ = t; conduzir(v, dq);
+        const q = grupo.quaternion;                       // -y do nariz (+X)
+        descida += (Math.asin(Math.max(-1, Math.min(1, -2 * (q.x * q.y + q.w * q.z)))) - descida) * (1 - Math.exp(-dq * 2));
+        balanco = assento.quadro(banco().y, dq);
+        /* pouso e batida fortes param a cabine em dois quadros: nenhuma mola
+           disfarça isso, e é a aceleração que enjoa. A vista pisca (0,16 s) */
+        if (v.eventos.pouso > 6 || v.eventos.batida > 7) XR.conforto.piscar(2);
+      }
       cabines.velocidade(carro().speedKmh(), null, v.din.tele);
       antesG.compose(v.group.position, v.group.quaternion, v.group.scale); temG = true;
     }
-    else { const h = heli(); cabines.velocidade(Math.hypot(h.vel.x, h.vel.z) * 3.6, h.altura()); }
+    else { const h = heli(); cabines.velocidade(Math.hypot(h.vel.x, h.vel.z) * 3.6, h.altura(), null, h.vel.y); }
     banco();
-    alvo.y -= cabeca;
+    alvo.y += (v ? balanco : 0) - cabeca;
     const c = Math.cos(seguido), s = Math.sin(seguido);
     if (temP) { alvo.x += lx * c + lz * s - px; alvo.z += -lx * s + lz * c - pz; }
     tx = alvo.x; tz = alvo.z;

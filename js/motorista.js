@@ -105,6 +105,8 @@ function bota(p) {
   return junta([bloco(p.x + 0.055, p.y - 0.035, p.z, 0.25, 0.085, 0.095, BOTA, 0.42), bloco(p.x + 0.065, p.y - 0.078, p.z, 0.265, 0.026, 0.1, SOLA, 0.42)]);
 }
 const PE = v3(0.45, -0.88, 0.12);
+/* teto a 15 cm do olho, capacete com 17,6: sem isto ele furava a lataria */
+const BAIXA = { 'ESPORTIVO GT': 0.05 };
 
 export function criarMotoristas({ csmMat = m => m } = {}) {
   let material = null;
@@ -118,7 +120,7 @@ export function criarMotoristas({ csmMat = m => m } = {}) {
       raiz.name = 'motorista';
       const malha = (geo, nome) => { const m = new THREE.Mesh(geo, material); m.name = nome; m.castShadow = false; m.receiveShadow = true; raiz.add(m); return m; };
       const c = { raiz, olho, aro, corpo: malha(g.corpo, 'corpoSentado'), cabeca: malha(g.cabeca, 'cabecaDoMotorista'), pe: malha(g.pe, 'peDireito'), lados: [], gas: 0, freio: 0, giro: 0 };
-      c.corpo.position.copy(olho); c.cabeca.position.copy(olho); c.pe.position.copy(olho).add(PE);
+      c.corpo.position.copy(olho); c.cabeca.position.copy(olho); c.cabeca.position.y -= BAIXA[v.cfg.name] || 0; c.pe.position.copy(olho).add(PE);
       for (const l of [-1, 1]) c.lados.push({ l, ombro: v3(OMBRO.x, OMBRO.y, OMBRO.z * l).add(olho), braco: malha(g.braco, 'braco'), ante: malha(g.ante, 'antebraco'),
         mao: malha(l < 0 ? g.maoE : g.maoD, l < 0 ? 'maoEsquerda' : 'maoDireita'), base: l < 0 ? Math.PI - 0.12 : 0.12, livre: null });
       // o aro no espaço do veículo: fixo, porque quem gira é a malha dentro dele
