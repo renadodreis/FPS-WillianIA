@@ -20,7 +20,7 @@ describe('Boneco remoto — velocidade desenhada = velocidade de quem anda',
     let h, host;
     before(async () => {
       h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-      host = await startBRMatch(h, { serverPort: PORT });
+      host = await startBRMatch(h, { serverPort: h.port });
     });
     after(async () => {
       if (host) host.close();

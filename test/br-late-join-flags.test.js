@@ -11,7 +11,7 @@ describe('BR — flags para quem entra no meio da partida', { skip: !CHROME && '
 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = io(`http://localhost:${PORT}`, { transports: ['websocket'] });
+    host = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(resolve => host.once('init', resolve));
     host.emit('hello', { nick: 'HostFlags' });
     await new Promise((resolve, reject) => host.timeout(4000).emit(

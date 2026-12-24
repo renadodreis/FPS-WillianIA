@@ -23,7 +23,7 @@ describe('Caixa-preta — a aba que morre conta na volta', { skip: !CHROME && 'C
   let h, host, p2;
   before(async () => {
     h = await bootGame({ port: PORT, captureServerLog: true, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = await startBRMatch(h, { serverPort: PORT, flags: { cidade: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { cidade: false } });
   });
   after(async () => {
     if (p2) await p2.close().catch(() => {});

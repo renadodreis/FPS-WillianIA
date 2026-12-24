@@ -18,7 +18,7 @@ describe('Correções de personagem/armas — lote 1', { skip: !CHROME && 'Chrom
   before(async () => {
     // bloqueia só a sniper "Rápida" (idx6, minúsculo 'sniper_R') — idx2 é 'Sniper_l'
     h = await bootGame({ port: PORT, blockRequests: ['low-poly_sniper_R'], extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
   });
   after(async () => { if (host) host.close(); if (h) await h.close(); });
 

@@ -13,7 +13,7 @@ describe('Baús do BR — modelo e placement', { skip: !CHROME && 'Chrome não e
 
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
   });
   after(async () => { if (host) host.close(); if (h) await h.close(); });
 
