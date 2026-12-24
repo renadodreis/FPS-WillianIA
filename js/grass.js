@@ -195,7 +195,13 @@ export function createGrass(deps) {
       varying vec2 vUv;
       varying vec3 vTint;
 
-      float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+      float mod289(float x){ return x - floor((x + 0.5) * (1.0 / 289.0)) * 289.0; }
+      /* sorteio por célula (p INTEIRO), só com inteiros abaixo de 2^23: exato em
+         float32 em qualquer placa. O js/oclusao.js refaz esta conta para saber
+         onde a lâmina está; a anterior (fract de produtos grandes) dava outro
+         número conforme a placa arredonda — medido numa NVIDIA: 0,18 % dos pontos
+         com o vento errado, até 1,70, contra a folga de 0,02 da oclusão. */
+      float hash12(vec2 p){ float a = mod289(p.x); a = mod289((34.0 * a + 1.0) * a + p.y); return mod289((34.0 * a + 1.0) * a) * (1.0 / 289.0); }
       float vnoise(vec2 p){
         vec2 i = floor(p), f = fract(p);
         f = f * f * (3.0 - 2.0 * f);

@@ -278,6 +278,10 @@ describe('menus do headset usados por uma pessoa: da sala ao fim da partida', { 
   });
 
   it('a morte online diz quem matou e a colocação, e deixa ASSISTIR sem reabrir', async () => {
+    /* sem posição não há boneco, e a legenda só diria "aguardando o fim da partida" */
+    const chao = await h.play(() => window.__MP.heightAt(60, 60));
+    for (const b of bots) b.emit('state', { pos: [60, chao, 60], rotY: 0 });
+    await h.play(() => window.__A.espera(500));
     await pintado();
     const r = await h.play(async () => {
       const S = window.__S, A = window.__A, MP = window.__MP, G = window.__game;
@@ -296,13 +300,12 @@ describe('menus do headset usados por uma pessoa: da sala ao fim da partida', { 
     assert.equal(r.arma, false, 'a arma ficou na frente da tela de morte');
     assert.ok(txt.includes('VOCÊ MORREU') && txt.some(s => /º LUGAR/.test(s)), `a morte não conta o que houve: ${[...new Set(txt)].join(' | ')}`);
     assert.deepEqual([r.fechou, r.reabriu], [true, false], 'ASSISTIR não ficou fora da frente');
+    /* o aperto passa a assistir NA HORA: a legenda é pintada já aqui, não 7 s depois */
+    assert.ok(txt.some(s => /^aviso:.*ESPECTANDO.*(Marreta|Zeca)/.test(s)), `apertou ASSISTIR e a legenda não veio: ${[...new Set(txt)].join(' | ')}`);
   });
 
-  it('o espectador sabe quem assiste, e o fim da partida chega ao headset', async () => {
-    await h.page.waitForFunction('window.__BR_debug.S.phase==="SPECT"', { timeout: 20000 });
-    await h.play(() => window.__A.espera(700));
-    const esp = await pintado();
-    assert.ok(esp.some(s => /^aviso:.*ESPECTA/.test(s)), `espectador sem legenda no headset: ${[...new Set(esp)].join(' | ')}`);
+  it('assistindo, o fim da partida chega ao headset', async () => {
+    assert.equal(await h.play(() => window.__BR_debug.S.phase), 'SPECT', 'cenário: ninguém estava assistindo');
     bots[1].close();
     await h.play(() => window.__A.espera(3000));
     const r = await h.play(() => ({ modo: window.__game.XRUI.aberto && window.__game.XRUI.modo, fase: window.__BR_debug.S.phase }));
