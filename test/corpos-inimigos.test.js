@@ -19,9 +19,10 @@ describe('Corpo dos inimigos', () => {
 
   /* o pé que encosta no chão não pode andar junto com o corpo. Mede o ponto MAIS
      BAIXO de cada pé, no mundo, entre dois quadros em que ele está pousado */
-  for (const [esp, vels] of Object.entries(VEL)) for (const vel of vels) for (const [modo, rumo] of [['de frente', 0], ['de lado', Math.PI / 2], ['de costas', Math.PI]])
-    it(`${esp} ${modo} a ${vel} m/s: o pé de apoio não patina e não fura o chão`, () => {
-      const c = P.por(esp, { escala: ESPECIES[esp] }), dx = Math.sin(rumo) * vel, dz = Math.cos(rumo) * vel;
+  // a bota é da farda e o sapato, do terno: os dois calçados são medidos
+  for (const [esp, vels, roupa = 'SOLDADO'] of [...Object.entries(VEL), ['soldado', VEL.soldado, 'EXECUTIVO']]) for (const vel of vels) for (const [modo, rumo] of [['de frente', 0], ['de lado', Math.PI / 2], ['de costas', Math.PI]])
+    it(`${esp}${roupa === 'EXECUTIVO' ? ' de terno' : ''} ${modo} a ${vel} m/s: o pé de apoio não patina e não fura o chão`, () => {
+      const c = P.por(esp, { escala: ESPECIES[esp], classe: P.CLASSE[roupa] }), dx = Math.sin(rumo) * vel, dz = Math.cos(rumo) * vel;
       andar(c, dx, dz);
       let anda = 0, escorrega = 0, fundo = 0, pousado = 0; const antes = {};
       for (let q = 0; q < 120; q++) {
