@@ -2,6 +2,10 @@
    cortes. Início e duração em segundos no PCM, independentes do sampleRate do
    aparelho. Nos loops a emenda já tem crossfade no arquivo. */
 const CORTES = {
+  grilos: ['natureza', 0.05, 8.74],
+  mata: ['natureza', 8.84, 7.65],
+  margem: ['natureza', 16.54, 5.41],
+  submerso: ['natureza', 22.0, 5.2],
   bandagem: ['corpo', 0.05, 1.082542],
   mordida: ['corpo', 1.182542, 0.9],
   colete: ['corpo', 2.132542, 0.715917],

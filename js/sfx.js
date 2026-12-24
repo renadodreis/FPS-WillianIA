@@ -26,6 +26,7 @@ export function createSFX(deps) {
   let amostras, partida, ambiente, rotor;
   let vento = 0, ventoAlvo = 0, chuva, brisa;
   let ultimoImpacto = -1, ultimaPassagem = -1;
+  let mata, grilos, margem, bolhas, filtroAgua, mergulhou = false, noite = 0;
   let folego, cansaco = 0;
   let disparo = 0, passada = 0;
   // Pequenas variações independentes da sequência seedada do mapa.
@@ -51,7 +52,11 @@ export function createSFX(deps) {
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       master = ctx.createGain(); master.gain.value = SETTINGS.vol;
-      partida = ctx.createGain(); partida.connect(master);
+      partida = ctx.createGain();
+      filtroAgua = ctx.createBiquadFilter();
+      filtroAgua.type = 'lowpass'; filtroAgua.Q.value = -3;
+      filtroAgua.frequency.value = Math.min(20000, ctx.sampleRate / 2);
+      partida.connect(filtroAgua); filtroAgua.connect(master);
       ambiente = ctx.createGain(); ambiente.connect(partida);
       // rede de proteção final: nada clipa mesmo com 24 vozes + sua arma juntas
       const lim = ctx.createDynamicsCompressor();
@@ -385,6 +390,7 @@ export function createSFX(deps) {
       });
     },
     chirp(pos) {
+      if (noite > 0.6 || mergulhou) return;
       if (efeito('chirp', 0.085, pos, 'small', BUS.world, variar())) return;
       if (!ctx) return;
       spat(pos, 'small', BUS.world, 0.55, () => {
@@ -678,13 +684,30 @@ export function createSFX(deps) {
       r.connect(rF); rF.connect(rainGain); rainGain.connect(rainLp); rainLp.connect(ambiente);
       chuva = amostras.camada('rain', rainLp);
       brisa = amostras.camada('wind', rainLp);
+      mata = amostras.camada('mata', rainLp);
+      grilos = amostras.camada('grilos', rainLp);
+      margem = amostras.camada('margem', rainLp);
+      bolhas = amostras.camada('submerso', ambiente);
       r.start();
+    },
+    paisagem(pesos, altura, sobreAgua, escuro) {
+      if (!musicOn || !pesos) return;
+      noite = escuro;
+      const n = S3.natureza(pesos, altura, sobreAgua, noite, rainExposure, rainAmt);
+      if (mergulhou !== (sobreAgua < 0)) {
+        mergulhou = sobreAgua < 0;
+        filtroAgua.frequency.setTargetAtTime(mergulhou ? 670 : Math.min(20000, ctx.sampleRate / 2), ctx.currentTime, 0.042);
+      }
+      mata(n.mata, 0.96 + 0.1 * vento, 0.72);
+      grilos(n.grilos, 1, 0.85);
+      margem(n.margem, 0.92 + 0.13 * vento, 0.31);
+      bolhas(n.submerso, 1, 0.11);
     },
     musicUpdate() {
       if (!ctx || !musicOn || !rainGain) return;
       // interior: −85% de volume e timbre abafado; transições sem clique
-      const nivel = rainLevelNow();
-      ventoAlvo = (0.08 + 0.92 * rainExposure) * vento * vento * 0.037;
+      const nivel = mergulhou ? 0 : rainLevelNow();
+      ventoAlvo = mergulhou ? 0 : (0.08 + 0.92 * rainExposure) * vento * vento * 0.037;
       brisa(ventoAlvo, 0.86 + 0.18 * vento, 0.5);
       const comChuva = chuva(nivel, 0.94 + 0.07 * vento, 0.42);
       rainGain.gain.setTargetAtTime(comChuva ? 0 : nivel * 0.45, ctx.currentTime, 0.32);

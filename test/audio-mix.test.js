@@ -11,6 +11,18 @@ describe('Mix da partida', () => {
     await h.play(async () => {
       const S = window.QA.MP.SFX;
       await S.init();
+      window.mixOffline = async segundos => {
+        const { createSFX } = await import('/js/sfx.js');
+        const hz = 44100, ctx = new OfflineAudioContext(2, hz * segundos, hz);
+        const original = window.AudioContext;
+        const S = createSFX({ SETTINGS: { vol: 1 }, rand: (a, b) => (a + b) / 2 });
+        try {
+          window.AudioContext = function () { return ctx; };
+          await S.init();
+        } finally { window.AudioContext = original; }
+        S.setSpatial({ camera: { position: { x: 0, y: 0, z: 0 } } });
+        return { S, ctx, hz };
+      };
       const buffers = new Map();
       const proto = AudioBufferSourceNode.prototype, start = proto.start;
       window.fontes = [];
@@ -126,14 +138,7 @@ describe('Mix da partida', () => {
 
   it('um motor por piloto audível, com corte por distância e parada sem atualização', async () => {
     const r = await h.play(async () => {
-      const { createSFX } = await import('/js/sfx.js');
-      const ctx = new OfflineAudioContext(2, 44100, 44100), original = window.AudioContext;
-      const S = createSFX({ SETTINGS: { vol: 1 } });
-      try {
-        window.AudioContext = function () { return ctx; };
-        await S.init();
-      } finally { window.AudioContext = original; }
-      S.setSpatial({ camera: { position: { x: 0, y: 0, z: 0 } } });
+      const { S, ctx } = await window.mixOffline(1);
       window.fontes.length = 0;
       for (let i = 0; i < 100; i++) {
         S.motorRemoto('a', { x: 8, y: 0, z: -1 }, 'truck', 14);
@@ -179,18 +184,34 @@ describe('Mix da partida', () => {
     assert.ok(r.fontes[0].loop);
   });
 
+  it('a paisagem reutiliza as quatro camadas e não consome vozes de combate', async () => {
+    const r = await h.play(async () => {
+      const { S } = await window.mixOffline(1);
+      S.musicStart();
+      const antes = S.debugAudio().voices;
+      window.fontes.length = 0;
+      for (let i = 0; i < 20; i++) {
+        S.paisagem({ forest: 1 }, 1, 5, 0);
+        S.paisagem({ forest: 1 }, 1, 5, 1);
+        S.paisagem({ water: 1 }, 1, 1, 0);
+        S.paisagem({ water: 1 }, 1, -1, 0);
+      }
+      const fontes = window.fontes.slice();
+      S.paisagem({ urban: 1 }, 2, 6, 1);
+      window.fontes.length = 0;
+      S.chirp();
+      return { antes, depois: S.debugAudio().voices, fontes, aves: window.fontes.length };
+    });
+    assert.equal(r.antes, r.depois);
+    assert.equal(r.aves, 0);
+    assert.equal(r.fontes.length, 4);
+    assert.ok(r.fontes.every(f => f.loop && f.offset > 0));
+  });
+
   it('renderiza chuva em estéreo, passos, rajada e pausa sem saturar ou vazar som', async () => {
     const r = await h.play(async () => {
-      const { createSFX } = await import('/js/sfx.js');
-      const hz = 44100, ctx = new OfflineAudioContext(2, hz * 6, hz);
-      const original = window.AudioContext;
-      const S = createSFX({ SETTINGS: { vol: 1 }, rand: (a, b) => (a + b) / 2 });
-      try {
-        window.AudioContext = function () { return ctx; };
-        await S.init();
-      } finally { window.AudioContext = original; }
+      const { S, ctx, hz } = await window.mixOffline(6);
       S.musicStart();
-      S.setSpatial({ camera: { position: { x: 0, y: 0, z: 0 } } });
       S.setRain({ intensity: 1, exposure: 1, wind: 1 });
       S.musicUpdate();
       const eventos = [[2, () => S.step(true, null, 'grama')], [3, () => {
@@ -206,7 +227,7 @@ describe('Mix da partida', () => {
         pico: l.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(d[i])), 0),
       };
     });
-    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'corpo', 'impactos', 'mundo', 'passos', 'veiculos']);
+    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'corpo', 'impactos', 'mundo', 'natureza', 'passos', 'veiculos']);
     assert.ok(r.estereo && r.clima > 0.001 && r.passo > r.clima * 1.5 && r.tiro > r.passo, JSON.stringify(r));
     assert.ok(r.pico < 1 && r.pausa < 0.0001, JSON.stringify(r));
   });

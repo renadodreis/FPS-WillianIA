@@ -165,3 +165,18 @@ export function esforco(anterior, dt, corrida, vida) {
   const constante = alvo > anterior ? 1.45 : 2.6;
   return alvo + (anterior - alvo) * Math.exp(-dt / constante);
 }
+
+// Pesos normalizados do terreno sob o ouvido. Alturas em metros, relativas
+// ao solo e à lâmina d'água. No alto de uma torre ou em voo o chão recua.
+export function natureza(pesos, altura, sobreAgua, noite, exposicao, chuva) {
+  const mergulho = sobreAgua < 0;
+  const perto = clamp01((20 - altura) / 17);
+  const ar = mergulho ? 0 : (0.08 + 0.92 * exposicao) * (1 - 0.84 * chuva);
+  const mata = pesos.forest || 0, campo = pesos.prairie || 0, praia = pesos.shore || 0;
+  return {
+    mata: ar * perto * mata * (1 - noite) * 0.032,
+    grilos: ar * perto * (mata + 0.74 * campo + 0.45 * praia) * noite * 0.047,
+    margem: mergulho ? 0 : (praia + (pesos.water || 0)) * clamp01((9 - sobreAgua) / 6) * (0.15 + 0.85 * exposicao) * 0.073,
+    submerso: mergulho ? 0.107 : 0,
+  };
+}

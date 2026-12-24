@@ -1835,6 +1835,7 @@ let fovCur = 75;
 let lenteX = 0, lenteY = 0;   // a projeção da lente nas últimas cascatas (0 = fora de VR)
 let adsT = 0;          // 0 = hip, 1 = mirando
 let sprintT = 0;
+let proximaPaisagem = 0;
 const swayPos = new THREE.Vector3(), swayRot = new THREE.Vector3();
 let trauma = 0;        // screen shake 0..1
 function addTrauma(t) { trauma = Math.min(1, trauma + t); }
@@ -5105,6 +5106,14 @@ function tick(forceDt) {
   SFX.updateListener();
   const aPe = !player.dead && !state.driving && !state.flying && !state.cinematic;
   SFX.esforco(dt, aPe ? sprintT : 0, aPe ? player.health / player.maxHealth : 0);
+  // A classificação do bioma é mais cara que atualizar o listener. Cinco
+  // leituras por segundo bastam para as transições contínuas do ambiente.
+  if ((proximaPaisagem -= dt) <= 0) {
+    proximaPaisagem = 0.2;
+    const { x, y, z } = olhoMundo.position;
+    const solo = surfaceAt(x, z);
+    SFX.paisagem(solo.biomeWeights, y - solo.height, y - WATER_LEVEL, Env.nightK);
+  }
   SFX.musicUpdate();
 
   /* câmera + arma + HUD dinâmico (a cinemática assume a câmera sozinha) */

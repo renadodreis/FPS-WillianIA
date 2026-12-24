@@ -251,3 +251,20 @@ it('esforço cresce com a corrida, recupera em repouso e zera fora de combate', 
   assert.ok(S3.esforco(0, 2, 0, 0.1) > 0.3);
   assert.equal(S3.esforco(f, 0.1, 1, 0), 0);
 });
+
+it('mata e grilos se revezam com o sol e recuam em temporal ou sob teto', () => {
+  const floresta = { forest: 1 };
+  const dia = S3.natureza(floresta, 1, 5, 0, 1, 0);
+  const noite = S3.natureza(floresta, 1, 5, 1, 1, 0);
+  assert.ok(dia.mata > 0 && !dia.grilos && noite.grilos > 0 && !noite.mata);
+  assert.ok(S3.natureza(floresta, 1, 5, 1, 1, 1).grilos < noite.grilos / 3);
+  assert.ok(S3.natureza(floresta, 1, 5, 0, 0, 0).mata < dia.mata / 4);
+  assert.equal(S3.natureza({ urban: 1 }, 1, 5, 1, 1, 0).grilos, 0);
+});
+
+it('margem e mergulho dependem da altura do ouvido sobre a água', () => {
+  const margem = y => S3.natureza({ water: 1 }, 3, y, 1, 1, 0);
+  assert.ok(margem(1).margem > 0 && !margem(1).submerso);
+  assert.equal(margem(40).margem, 0);
+  assert.ok(!margem(-1).margem && margem(-1).submerso > 0);
+});
