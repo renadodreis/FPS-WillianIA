@@ -119,7 +119,7 @@ export function criarCorpo(THREE) {
      (origem `o`, versor `d`, até `max`) passa a menos de um corpo do bicho. */
   function naReta(alvo, o, d, max = Infinity) {
     const g = alvo.group;
-    if (!g || !g.position || alvo.semCorpo) return alvo.hitSpheres();
+    if (!g || !g.isObject3D || alvo.semCorpo) return alvo.hitSpheres();   // alvo sem desenho: vale o que ele declara
     const base = alvo.hitSpheres();
     if (!base.length) return base;
     let topo = -Infinity, pe = g.position.y;

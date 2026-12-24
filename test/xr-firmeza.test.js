@@ -112,4 +112,11 @@ describe('firmeza da arma em VR', () => {
       assert.ok(!r.pego && r.d.x === 0);
     });
   });
+
+  it('alvo que só tem posição (sem objeto desenhado) vale o que declara, e o tiro não quebra', async () => {
+    const { criarCorpo } = await import('../js/corpo.js');
+    const esf = [{ c: new T.Vector3(0, 1, -5), r: 0.4, part: 'body' }];
+    const r = criarCorpo(T).naReta({ group: { position: new T.Vector3(0, 0, -5) }, hitSpheres: () => esf }, new T.Vector3(0, 1, 0), new T.Vector3(0, 0, -1), 50);
+    assert.equal(r, esf);
+  });
 });
