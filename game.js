@@ -3992,7 +3992,7 @@ function sondaDeSolidoXR() {
 const FASE_XR = { LOBBY: 'SALA', COUNTDOWN: 'COMEÇANDO', SHIP: 'NA NAVE', FALL: 'EM QUEDA',
   PLAY: 'EM JOGO', SPECT: 'ASSISTINDO', ENDED: 'FIM' };
 const XRUI = createXrUi({
-  veiculo: VistaVeiculo,
+  veiculo: VistaVeiculo, altura: XR.altura,
   THREE, scene, camera, giro: XR.giro,
   andar: XRAndar, rotulosAndar: ROTULOS_ANDAR,
   /* os ajustes do app, pela MESMA porta do app: escreve no campo da tela de
