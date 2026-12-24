@@ -723,7 +723,8 @@ export function createOclusao(deps) {
     return true;
   }
 
-  function atualizar() {
+  /* `fatia` encolhe os dois orçamentos: em VR o quadro tem 13,9 ms */
+  function atualizar(fatia = 1) {
     const t0 = agora();
     if (t0 - ultimaVarredura >= OCL.REVARRER_S * 1000) { ultimaVarredura = t0; varrer(); }
     for (const r of regs.values()) atualizaPose(r);
@@ -745,11 +746,11 @@ export function createOclusao(deps) {
         }
         if (!alvo) break;
         montarGrama(alvo, true);
-        if (agora() - tg > OCL.ORCAMENTO_GRAMA_MS) break;
+        if (agora() - tg > OCL.ORCAMENTO_GRAMA_MS * fatia) break;
       }
     }
     if (fila.length) {
-      const t1 = agora(), limite = t0 + OCL.ORCAMENTO_MS;
+      const t1 = agora(), limite = t0 + OCL.ORCAMENTO_MS * fatia;
       while (fila.length && agora() <= limite) {
         const r = fila[0];
         if (rasterizar(r, limite)) fila.shift(); else break;
