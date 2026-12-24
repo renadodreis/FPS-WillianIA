@@ -265,7 +265,11 @@ function criarFumaca() {
 }
 
 /* ================================================================ */
-export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () => null }) {
+export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = () => null }) {
+  /* `vista.position` é lida a CADA quadro: em XR é um getter (olhoMundo do game.js), e
+     guardada na criação virava a cabeça dentro do quarto — só se via evento perto
+     da origem do mapa */
+  let olho = vista.position;
   const raiz = new THREE.Group(); raiz.name = 'eventos';
   const novo = () => { const b = new THREE.Bone(); raiz.add(b); return b; };
   const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone() };
@@ -319,7 +323,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
     malhas: [soltas, fumaca], raiz, prepararCaminhao,
     get pronto() { return !!lataria; },
     update(dt, t, luz = 1) {
-      _cx.makeEmpty(); R2 = Infinity;
+      olho = vista.position; _cx.makeEmpty(); R2 = Infinity;
       let ha = false;
       if (osso(O.aviao, cena.aviao, 14, 8)) { ha = true; O.aviao.rotation.z = Math.sin(t * 0.7) * 0.03; for (const h of O.helices) h.rotation.z += dt * 23; }
       const Q = cena.paraquedas;
