@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /* Portão e aterro da rampa: fonte ÚNICA em js/paredes.js (o servidor e os
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
 import { medirAterroDaRampa, fundacaoDoPortaoEAterro } from './paredes.js';
+import { soCostas } from './sombra.js';
 
 const MODEL_URL = '/assets/models/boss-castle.v2.optimized.glb';
 const FOOTPRINT_HALF = 19.18;
@@ -565,6 +566,7 @@ function prepareModel(root, csmMat) {
       material.side = /flag|heraldic/i.test(material.name || '')
         ? THREE.DoubleSide
         : THREE.FrontSide;
+      if (material.side === THREE.DoubleSide) soCostas(material);   // bandeira e brasão têm espessura
       material.needsUpdate = true;
       if (csmMat) csmMat(material);
     }
