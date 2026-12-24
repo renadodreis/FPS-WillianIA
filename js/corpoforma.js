@@ -136,7 +136,9 @@ function soldado({ tubo, bloco }) {
   const farda = { cor: 0xffffff, rug: 0.88, tinge: 1 }, couro = { cor: 0x2a2620, rug: 0.7 }, borracha = { cor: 0x17181a, rug: 0.9 };
   /* o COLETE se reconhece a 15 m, de dia e de noite: pano no verde do colete que ele
      larga (COLETES.colete1, js/recompensa.js) e faixa de lona clara dando a volta no
-     tronco. É cor que a luz mostra, sem `brilho`: no escuro ela apaga com o resto */
+     tronco. É cor que a luz mostra, sem `brilho`: no escuro ela apaga com o resto.
+     A 15 m, à noite, o colete tinha a claridade da farda (L* 4,2 contra 4,3 no
+     headset emulado); agora tem 9,1, e o mato atrás dele, 15 */
   const placa = { cor: 0x5d6b4a, rug: 0.68, metal: 0.05 }, pano = { cor: 0x6f8f5a, rug: 0.72, metal: 0.03 }, faixa = { cor: 0xdfe3c4, rug: 0.8 }, aco = { cor: 0x2b2f36, rug: 0.42, metal: 0.6 }, pele = { cor: 0xb98a68, rug: 0.7 };
   const luva = { cor: 0x24262a, rug: 0.85 }, lente = { cor: 0x1a0505, rug: 0.25, brilho: 0xff2a14, forca: 2.2 };
   const terno = { cor: 0x2a3042, rug: 0.7 }, sapato = { cor: 0x120f0e, rug: 0.35 }, camisa = { cor: 0xe6e8ec, rug: 0.7 }, gravata = { cor: 0x8a1620, rug: 0.6 }, cabelo = { cor: 0x1d1612, rug: 0.8 };
