@@ -1138,6 +1138,9 @@ export function createXrUi({
     /* preferências que não são do giro; o wiring lê `vinheta` para zerar a
        entrada da vinheta de js/xr/xrcomfort.js quando o jogador desliga */
     get prefs() { return { ...extra }; },
+    /* a mira aprendeu o outro olho (js/xr/xrima.js): sem gravar, o próximo ajuste
+       do menu ou a próxima entrada devolvia a arma ao olho errado */
+    guardarOlho(lado) { extra.olhoMira = lado; gravarExtra(armazem, { olhoMira: lado }); },
     /* leitura para QA: o que o painel É, medido em metros e graus. Nada aqui
        ACIONA nada — sonda que aciona mede a si mesma. */
     estado() {

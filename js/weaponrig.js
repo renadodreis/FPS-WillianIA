@@ -46,7 +46,7 @@ export function createWeaponRig(deps) {
      nas de luneta. Nada flutua no ar: nem ponto, nem retículo projetado. */
   const PROFILES = [
     { idx: 0, sights: [
-        { id: 'iron', label: 'Anel e poste', type: 'iron', eye: [0, 0.105, 0.138], front: [0, 0.105, -0.3785], eyeRelief: 0.28, fov: 55, reticle: 'none',
+        { id: 'iron', label: 'Anel e poste', type: 'iron', eye: [0, 0.112, 0.138], front: [0, 0.112, -0.3785], eyeRelief: 0.28, fov: 55, reticle: 'none',
           fb: { eye: [0, 0.0915, 0.0], front: [0, 0.0915, -0.8] } },
         // acessórios da tecla T, por cima do anel
         { id: 'reddot', label: 'Red Dot', type: 'redDot', eye: [0, 0.142, 0.07], front: [0, 0.142, -0.6], eyeRelief: 0.3, fov: 48, reticle: 'dot',
@@ -60,7 +60,7 @@ export function createWeaponRig(deps) {
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.05, 0.043] }, shellPort: true } },
     { idx: 1, sights: [
         // anel fantasma de 17,6 mm e poste de 2,6 mm (js/armaria.js, `trovao`)
-        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.100, 0.140], front: [0, 0.100, -0.507], eyeRelief: 0.3, fov: 62, reticle: 'none',
+        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.116, 0.140], front: [0, 0.116, -0.507], eyeRelief: 0.3, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
       anchors: { muzzle: [0, 0.055, -0.525], gripR: [0, -0.0467, 0.2129], supportHand: [0, 0.015, -0.205], ejection: [0.022, 0.05, 0.045],
@@ -68,7 +68,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 72, meia: 0.015 }, l: { meia: 0.024, trilho: [-0.30, -0.20] } },
       mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.03, 0.05, 0.045] }, shellPort: true } },
     { idx: 2, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.112, 0.140], front: [0, 0.112, 0.052], lente: 0.0296, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.124, 0.140], front: [0, 0.124, 0.085], lente: 0.0274, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
       anchors: { muzzle: [0, 0.045, -0.722], gripR: [0, -0.0542, 0.2022], supportHand: [0, 0.032, -0.175], ejection: [0.021, 0.05, 0.040],
@@ -104,7 +104,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 45, meia: 0.013 } },
       mechanisms: {} },
     { idx: 6, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, 0.050], lente: 0.0315, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, 0.050], lente: 0.0329, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
       anchors: { muzzle: [0, 0.045, -0.725], gripR: [0, -0.0464, 0.1871], supportHand: [0, 0.026, -0.155], ejection: [0.021, 0.05, 0.030],
@@ -112,7 +112,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 74, meia: 0.014 }, l: { meia: 0.020, trilho: [-0.31, -0.10] } },
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.03, 0.026] }, shellPort: true } },
     { idx: 7, sights: [
-        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.104, 0.128], front: [0, 0.104, -0.4045], eyeRelief: 0.32, fov: 62, reticle: 'none',
+        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.116, 0.128], front: [0, 0.116, -0.4045], eyeRelief: 0.32, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
       anchors: { muzzle: [0, 0.050, -0.450], gripR: [0, -0.0487, 0.1929], supportHand: [0, -0.055, -0.169], ejection: [0.024, 0.046, 0.030],

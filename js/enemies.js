@@ -3,153 +3,26 @@
    posto. Quem sabe o quê e quantos atiram juntos é js/mente.js; o passo é
    js/passo.js. deps explícitas. */
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { fuseBody, corpoComSombra } from './meshutils.js';
-import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
+import { pularEscondido } from './matrizes.js';
+import { corposDe, CLASSE } from './corpos.js';
 import { meleeBlocked, noHelicoptero, primeiroObstaculo, linhaLivre } from './aihelpers.js';
 import { diretorDe, sorteador, noCampo, tempoDeNotar, anguloCurto, PESO } from './mente.js';
-import { criarPasso, novoPasso, faseDaPassada } from './passo.js';
+import { criarPasso, novoPasso } from './passo.js';
 
 export function createEnemies(deps) {
-  const { Chars, state = null } = deps;
-  const { CFG, clamp, lerp, damp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, worldSeed = 424242 } = deps;
+  const { state = null } = deps;
+  const { CFG, clamp, lerp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, lastShotInfo, worldSeed = 424242 } = deps;
   const D = diretorDe(player), sorte = sorteador(worldSeed ^ 0x501DAD);
   const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
-  // dois esquadrões: padrão (verde-oliva) e pesado (cinza-escuro com detalhe laranja)
-  const clothG  = csmMat(new THREE.MeshStandardMaterial({ color: 0x4a5240, roughness: 0.75, metalness: 0.05 }));
-  const clothH  = csmMat(new THREE.MeshStandardMaterial({ color: 0x363b46, roughness: 0.7, metalness: 0.1 }));
-  const armorG  = csmMat(new THREE.MeshStandardMaterial({ color: 0x59626f, roughness: 0.45, metalness: 0.45 }));
-  const armorH  = csmMat(new THREE.MeshStandardMaterial({ color: 0x272b34, roughness: 0.4, metalness: 0.55 }));
-  const trimH   = csmMat(new THREE.MeshStandardMaterial({ color: 0x9c5018, roughness: 0.5, metalness: 0.3 }));
-  const jointMat = csmMat(new THREE.MeshStandardMaterial({ color: 0x22252d, roughness: 0.6, metalness: 0.3 }));
-  const visorMat = new THREE.MeshStandardMaterial({ color: 0x200505, emissive: 0xff2417, emissiveIntensity: 2.8, roughness: 0.3 });
-  const gunMat   = csmMat(new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5, metalness: 0.5 }));
-
-  const suitMat  = csmMat(new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.55, metalness: 0.1 }));
-  const shirtMat = csmMat(new THREE.MeshStandardMaterial({ color: 0xe8e8ea, roughness: 0.7 }));
-  const tieMat   = csmMat(new THREE.MeshStandardMaterial({ color: 0x8a1620, roughness: 0.6 }));
-  const skinMat  = csmMat(new THREE.MeshStandardMaterial({ color: 0xc9a182, roughness: 0.75 }));
-  /* 28 inimigos, 3 receitas de corpo: a geometria fundida é compartilhada
-     (esqueleto e esfera continuam por boneco). Ver fuseBody(). */
-  const bodyCache = new Map();
-  function buildBody(heavy, suit) {
-    const cloth = suit ? suitMat : heavy ? clothH : clothG;
-    const armor = suit ? suitMat : heavy ? armorH : armorG;
-    const g = new THREE.Group();
-    const cast = m => { m.castShadow = true; return m; };
-    /* Os membros eram Group e viraram Bone: mesmo Object3D, mesmo consumo de
-       UUID (contrato do Math.random seedado intacto) e as MESMAS rotações lidas
-       pelo FSM lá embaixo. A diferença é que agora o membro pode ser um osso da
-       fusão em vez de um galho da cena — ver fuseBody() em js/meshutils.js. */
-    const parts = { armL: new THREE.Bone(), armR: new THREE.Bone(), legL: new THREE.Bone(), legR: new THREE.Bone(), head: new THREE.Bone() };
-
-    // tronco
-    const torso = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.31, 0.52, 6, 14), cloth));
-    torso.position.y = 1.12; g.add(torso);
-    if (suit) { // paletó aberto: camisa branca + gravata
-      const shirt = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.46, 0.1, 1, 0.03), shirtMat);
-      shirt.position.set(0, 1.22, 0.26); g.add(shirt);
-      const tie = new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.34, 0.04, 1, 0.015), tieMat);
-      tie.position.set(0, 1.18, 0.31); tie.rotation.x = 0.06; g.add(tie);
-    } else {
-      const vest = cast(new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.52, 0.42, 2, 0.1), armor));
-      vest.position.set(0, 1.22, 0.02); g.add(vest);
-      for (let i = 0; i < 3; i++) {
-        const pk = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.14, 0.06, 1, 0.02), jointMat);
-        pk.position.set(-0.14 + i * 0.14, 1.1, 0.25); g.add(pk);
-      }
-      const pack = cast(new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.46, 0.2, 2, 0.06), heavy ? trimH : jointMat));
-      pack.position.set(0, 1.3, -0.3); g.add(pack);
-    }
-    const belt = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.12, 0.4, 2, 0.04), jointMat);
-    belt.position.set(0, 0.88, 0); g.add(belt);
-
-    // cabeça articulada
-    parts.head.position.y = 1.78;
-    const skull = cast(new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), suit ? skinMat : jointMat));
-    parts.head.add(skull);
-    if (suit) { // cabelo + óculos escuros
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.25, 14, 10, 0, TAU, 0, Math.PI * 0.5), suitMat);
-      hair.position.y = 0.05; parts.head.add(hair);
-      const shades = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.07, 0.1, 1, 0.02), knuckleMat);
-      shades.position.set(0, 0.03, 0.19); parts.head.add(shades);
-    } else {
-      const helmet = cast(new THREE.Mesh(new THREE.SphereGeometry(0.285, 16, 12, 0, TAU, 0, Math.PI * 0.58), armor));
-      helmet.position.y = 0.04; parts.head.add(helmet);
-      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.035, 6, 16), armor);
-      brim.rotation.x = Math.PI / 2; brim.position.y = 0.03; parts.head.add(brim);
-      const visor = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.09, 0.12, 1, 0.03), visorMat);
-      visor.position.set(0, 0.0, 0.2); parts.head.add(visor);
-      if (heavy) {
-        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.3, 6), trimH);
-        crest.position.y = 0.36; parts.head.add(crest);
-      }
-    }
-    g.add(parts.head);
-
-    // braços: ombreira + braço + cotovelo + antebraço dobrado + mão
-    for (const [k, s] of [['armL', -1], ['armR', 1]]) {
-      const p = parts[k];
-      p.position.set(s * 0.42, 1.5, 0);
-      const pad = cast(new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 9), armor));
-      pad.scale.y = 0.85; p.add(pad);
-      const upper = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.26, 5, 10), cloth));
-      upper.position.y = -0.22; p.add(upper);
-      const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), jointMat);
-      elbow.position.y = -0.4; p.add(elbow);
-      const fore = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.24, 5, 10), jointMat);
-      fore.position.set(0, -0.56, 0.07); fore.rotation.x = -0.28; p.add(fore);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), jointMat);
-      hand.position.set(0, -0.7, 0.14); p.add(hand);
-      g.add(p);
-    }
-    // pernas: coxa + joelheira + canela + bota
-    for (const [k, s] of [['legL', -1], ['legR', 1]]) {
-      const p = parts[k];
-      p.position.set(s * 0.17, 0.82, 0);
-      p.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), jointMat));
-      const thigh = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.26, 5, 10), cloth));
-      thigh.position.y = -0.2; p.add(thigh);
-      const knee = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), armor);
-      knee.position.set(0, -0.38, 0.03); p.add(knee);
-      const shin = cast(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.24, 5, 10), jointMat));
-      shin.position.y = -0.56; p.add(shin);
-      const boot = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.12, 0.3, 1, 0.04), jointMat);
-      boot.position.set(0, -0.74, 0.06); p.add(boot);
-      g.add(p);
-    }
-    // arma do inimigo: receiver + cano + carregador + coronha
-    const w = new THREE.Group();
-    w.position.set(0.02, -0.62, 0.22);
-    const recv = new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.1, 0.4, 1, 0.02), gunMat); w.add(recv);
-    const barr = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 8), gunMat);
-    barr.rotation.x = Math.PI / 2; barr.position.set(0, 0.02, 0.32); w.add(barr);
-    const mg = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.14, 0.07, 1, 0.02), gunMat);
-    mg.position.set(0, -0.1, 0.05); mg.rotation.x = -0.15; w.add(mg);
-    const stk = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.07, 0.16, 1, 0.02), gunMat);
-    stk.position.set(0, -0.01, -0.26); w.add(stk);
-    parts.armR.add(w);
-    const flash = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.3), new THREE.MeshBasicMaterial({
-      color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
-    flash.position.set(0.02, -0.62, 0.72); parts.armR.add(flash);
-    // opacidade 0 NÃO evita a draw call: o plano só existe nos 60 ms do tiro
-    flash.visible = false;
-
-    /* PERF: até aqui o boneco são ~32 (executivo) a 38 (soldado) meshes soltos,
-       ou seja, uma draw call cada. Medido no viewport de celular, os 8
-       executivos da Torre Nexus custavam 256 das 560 draw calls do frame.
-       fuseBody junta tudo em UMA malha (`unir`: cor, rugosidade, metal e brilho
-       viram atributo do vértice), usando os membros como ossos rígidos. Cor,
-       sombra e pose ficam idênticas; o flash fica de fora porque tem material próprio e é ligado/
-       desligado no tiro. O corpo tem que estar na origem e em repouso aqui,
-       que é onde o esqueleto tira as inversas. */
-    const { skeleton } = fuseBody(g, {
-      bones: [g, parts.head, parts.armL, parts.armR, parts.legL, parts.legR],
-      keep: [flash], unir: corpoComSombra(csmMat),
-      cache: bodyCache, cacheKey: suit ? 'executivo' : heavy ? 'pesado' : 'padrao',
-    });
-    return { g, parts, flash, skeleton };
-  }
+  /* O CORPO é de js/corpos.js: soldado, Executivo e robô, um comando de desenho
+     por espécie. Aqui moravam 12 materiais e ~37 malhas por boneco, e o GLB do
+     Guardião por cima. O Math.random semeado que aquela montagem consumia
+     continua sendo gasto, na mesma conta: bichos e alien nascem depois. */
+  const gastar = n => { while (n-- > 0) Math.random(); };
+  gastar(48);
+  const Corpos = corposDe(scene, csmMat);
+  // farda do guarda da base, e as dos que patrulham o mapa
+  const AREIA = 0x9a8a62, FARDAS = [0x5f6f45, 0x4c5a4e, 0x6b6243];
 
   /* LINHA DE VISÃO e LINHA DE TIRO são a mesma regra da bala do jogador:
      parede, chão e tronco (js/aihelpers.js:primeiroObstaculo). Antes a visão
@@ -261,7 +134,7 @@ export function createEnemies(deps) {
     return !avista(olho, _corpo);
   }
 
-  const NAMES = ['Sentinela', 'Vigia', 'Caçador', 'Lâmina', 'Falcão', 'Brutamontes'];
+  const NAMES = ['Sentinela', 'Vigia', 'Caçador', 'Lâmina', 'Falcão', 'Batedor'];
   const list = [];
 
   /* o soldado sem posto patrulhava o mapa e voltava em 7–12 s, a 45 m: matar não
@@ -289,17 +162,21 @@ export function createEnemies(deps) {
   function makeEnemy(idx, plan) {
     const heavy = !plan && idx % 4 === 3;
     const suit = !!(plan && plan.suit);
-    const { g, parts, flash, skeleton } = buildBody(heavy, suit);
-    // escala real fica em respawn() (chamado no fim deste construtor) — ele
-    // sobrescreve qualquer scale posto aqui antes de existir `e`
+    const g = new THREE.Group();
+    gastar(suit ? 320 : heavy ? 372 : 364);
+    const comColete = !suit && !heavy && idx % 3 === 1;
     scene.add(pularEscondido(g));
     const e = {
       id: idx,
       heavy, suit, plan: plan || null,
       maxHp: heavy ? 180 : suit ? 120 : 100,
       flinchT: 0,
-      name: (suit ? 'Executivo' : plan && plan.army ? 'Soldado' : heavy ? 'Brutamontes' : NAMES[idx % NAMES.length]) + '-' + String(idx + 1).padStart(2, '0'),
-      group: g, parts, flash, skeleton, // skeleton: hook de QA do corpo fundido
+      name: (suit ? 'Executivo' : plan && plan.army ? 'Soldado' : heavy ? 'Robô' : NAMES[idx % NAMES.length]) + '-' + String(idx + 1).padStart(2, '0'),
+      group: g,
+      corpo: Corpos.corpo(heavy ? 'robo' : 'soldado', g, { fica: !!plan, chao: plan && plan.floorY !== undefined ? null : heightAt,
+        classe: suit ? CLASSE.EXECUTIVO : CLASSE.SOLDADO | (idx % 2 ? CLASSE.MOCHILA : 0),
+        tinta: heavy ? 0x7d8791 : plan ? AREIA : FARDAS[idx % 3] }),
+      colete: 0, comColete, socoT: -1, socou: false, nextMelee: 0,
       alive: true, health: 100,
       fsm: 'PATRULHA',
       home: { x: 0, z: 0 }, waypoints: [], wpIdx: 0,
@@ -307,28 +184,21 @@ export function createEnemies(deps) {
       lastKnown: new THREE.Vector3(),
       // losT -99: com 0 o soldado "via" o jogador nos 0,25 s iniciais do relógio
       senseAcc: rand(0.15), losT: -99, alertT: 0, agora: 0,
-      burstLeft: 0, nextBurst: rand(1, 2), nextShot: 0, flashT: 0,
-      ragVel: new THREE.Vector3(), ragSpin: 0, deadT: 0, respawnT: 0,
+      avisoS: AVISO_S, burstLeft: 0, nextBurst: rand(1, 2), nextShot: 0, flashT: 0,
+      ragVel: new THREE.Vector3(), deadT: 0, respawnT: 0,
       passo: novoPasso(), medo: 0, avisoAte: 0, provocadoAte: -99, posto: null, postoAte: 0, olharBase: 0, paradoAte: 0, chegouEm: 0, tiroOuvido: -99,
       mira: new THREE.Vector3(), miraEm: -99, espera: 0, preso: false,
-      sphCache: [{ c: new THREE.Vector3(), r: 0.3, part: 'head' },
-                 { c: new THREE.Vector3(), r: 0.43, part: 'body' },
-                 { c: new THREE.Vector3(), r: 0.4, part: 'body' },
-                 { c: new THREE.Vector3(), r: 0.36, part: 'body' }],
-      hitSpheres() {
-        const p = this.group.position, s = this.group.scale.y;
-        // o Guardião leva a cabeça à frente do corpo: a esfera vai aonde ela está desenhada
-        const f = this.hasModel ? 0.13 * s : 0;
-        this.sphCache[0].c.set(p.x + Math.sin(this.yaw) * f, p.y + (f ? 1.84 : 1.8) * s, p.z + Math.cos(this.yaw) * f); this.sphCache[0].r = 0.3 * s;
-        this.sphCache[1].c.set(p.x, p.y + 1.22 * s, p.z); this.sphCache[1].r = 0.43 * s;
-        this.sphCache[2].c.set(p.x, p.y + 0.78 * s, p.z); this.sphCache[2].r = 0.4 * s;
-        this.sphCache[3].c.set(p.x, p.y + 0.36 * s, p.z); this.sphCache[3].r = 0.36 * s;
-        return this.sphCache;
-      },
+      hitSpheres() { return this.corpo.esferas(); },
       damage(dmg, hitPos, dir, head) {
         if (!this.alive) return false;
+        if (this.colete > 0) {                    // placa: segura metade até quebrar, e some do corpo
+          const seg = Math.min(this.colete, dmg * 0.5); this.colete -= seg; dmg -= seg;
+          if (this.colete <= 0) { this.corpo.classe &= ~CLASSE.COLETE; if (SFX.pop) SFX.pop(); }
+        }
+        // o robô tem o reator nas costas: vale a pena dar a volta
+        if (this.heavy && dir && dir.x * Math.sin(this.yaw) + dir.z * Math.cos(this.yaw) > 0.5) dmg *= 1.6;
         this.health -= dmg;
-        this.flinchT = 1; // reação de impacto
+        this.flinchT = this.corpo.pose.impacto = 1; // reação de impacto
         // levar tiro acorda o inimigo
         this.lastKnown.copy(player.pos); this.medo = 1; this.provocadoAte = D.relogio + 10; this.losT = this.agora;
         if (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA') this.fsm = 'PERSEGUIR';
@@ -339,12 +209,12 @@ export function createEnemies(deps) {
         this.alive = false;
         this.fsm = 'MORTO';
         this.deadT = 0;
-        if (this.mixer) this.mixer.timeScale = 0; // congela a pose no tombo
+        this.corpo.morrer(dir.x, dir.z);
         this.respawnT = this.plan ? rand(7, 12) : sorte(...VOLTA_S);
         D.morreu(this, this.group.position.distanceTo(player.pos));
-        this.ragVel.set(dir.x, 0, dir.z).normalize().multiplyScalar(rand(5, 8));
-        this.ragVel.y = rand(3, 4.6);
-        this.ragSpin = rand(-1, 1) > 0 ? 1 : -1;
+        // empurrão de tiro, não de explosão: voava 7 m
+        this.ragVel.set(dir.x, 0, dir.z).normalize().multiplyScalar((this.heavy ? 0.4 : 1) * sorte(1.2, 2.4));
+        this.ragVel.y = this.heavy ? 0 : sorte(0.4, 1.2);
         addKillFeed(`<b>Você</b> ▸ ${this.name}${headTag ? ' <b>· ' + headTag + '</b>' : ''}`);
         addScore(headTag ? 150 : 100, true);
         Pickups.drop(this.group.position, false, this.suit ? 'executivo' : this.heavy ? 'pesado' : 'soldado');   // todo inimigo entrega (js/recompensa.js)
@@ -367,7 +237,9 @@ export function createEnemies(deps) {
         this.health = this.maxHp;
         this.alive = true;
         this.fsm = 'PATRULHA';
-        if (this.mixer) this.mixer.timeScale = 1;
+        this.colete = this.comColete ? 40 : 0;
+        if (this.comColete) this.corpo.classe |= CLASSE.COLETE;
+        this.corpo.viver(); this.socoT = -1;
       },
     };
     e.respawn();
@@ -377,51 +249,11 @@ export function createEnemies(deps) {
   for (let i = 0; i < CFG.ENEMY_COUNT; i++) makeEnemy(i);
   for (const c of Structures.enemyCamps) makeEnemy(list.length, c); // torre + bases militares
 
-  /* ---- pele nova: GUARDIÃO mutante rigado (Guardiao.glb, anims Punch/Shoot/Walk).
-     Troca só o VISUAL: FSM, hitbox e balanceamento continuam idênticos.
-     Executivos (suit) mantêm o corpo procedural — são civis, não mutantes. */
-  /* ALTURA: o Guardião anda CURVADO. Com 1,92 m de modelo e a escala de humano
-     por cima, o soldado que o jogador via tinha de 1,50 a 1,62 m, "sempre
-     agachando no solo", com a esfera da cabeça até 1,75 m: um palmo de ar que
-     valia tiro na cabeça. 2,16 leva o topo desenhado a 1,75 m na média da
-     passada; esferas, mira e dano não mudam. test/enemy-escala-c4.test.js mede
-     o vértice. */
-  if (Chars) Chars.character('/assets/models/Personagens/Guardiao.glb', { height: 2.16 })
-    .then(mold => {
-      for (const e of list) {
-        if (e.suit) continue;
-        const { root, mixer, actions, findNode } = mold.build();
-        // esconde o boneco procedural, mas mantém os grupos (o FSM anima
-        // parts.* e a lógica de mira/flash usa as âncoras)
-        e.group.traverse(o => { if (o.isMesh) o.visible = false; });
-        /* NOTA (comportamento PRÉ-EXISTENTE, não mexido nesta rodada): o
-           traverse acima também apaga o plano do flash e nada o reacende — o
-           inimigo com o GLB do Guardião nunca mostra fogo de cano. Marcar aqui
-           impede que a troca de visibilidade nova (update) "conserte" isso por
-           acidente e mude o visual sem pedido. */
-        e.flashMuted = true;
-        e.group.add(root);
-        e.hasModel = true;
-        e.mixer = mixer;
-        e.actions = actions;
-        e.animT = 0; // tempo de animação à espera de alguém ver (js/matrizes.js)
-        e.animLeve = ossosSoNoDesenho(root, () => { if (e.animT > 0) { mixer.update(e.animT); e.animT = 0; } });
-        if (actions.Walk) { actions.Walk.play(); actions.Walk.setEffectiveWeight(1); actions.Walk.timeScale = 0; }
-        if (actions.Shoot) { actions.Shoot.setLoop(THREE.LoopOnce, 1); actions.Shoot.clampWhenFinished = false; }
-        if (actions.Punch) { actions.Punch.setLoop(THREE.LoopOnce, 1); }
-        const barrel = findNode('MuzzleFlash') || findNode('GunBarrel');
-        if (barrel && e.flash) { barrel.add(e.flash); e.flash.position.set(0, 0, 0); }
-        e.nextMelee = 0;
-      }
-    })
-    .catch(err => console.error('Guardião GLB falhou — inimigos seguem procedurais:', err));
-
   /* tiro do inimigo: hitscan com spread, tracer e chance de errar */
   const _eFrom = new THREE.Vector3(), _eTo = new THREE.Vector3(), _eDir = new THREE.Vector3();
   function enemyFire(e) {
     e.flashT = 0.06;
-    if (e.actions && e.actions.Shoot) e.actions.Shoot.reset().play();
-    _eFrom.copy(e.group.position); _eFrom.y += 1.45 * e.group.scale.y;
+    _eFrom.copy(e.group.position); _eFrom.y += (e.heavy ? 1.2 : 1.45) * e.group.scale.y;   // a altura do cano desenhado
     SFX.enemyShot(_eFrom); // som sai do cano: dá pra achar de onde levou tiro
     // mira no peito; se o peito está coberto e a cabeça não (quem espia por
     // cima da cobertura), mira na cabeça
@@ -461,7 +293,7 @@ export function createEnemies(deps) {
     }
     if (acerta) {
       FX.spawnTracer(_eFrom, _eTo, 0xff8866);
-      playerDamage((e.heavy ? rand(9, 14) : rand(6, 11)) | 0, _eFrom, { type: 'enemy' });
+      playerDamage((e.heavy ? rand(5, 9) : rand(6, 11)) | 0, _eFrom, { type: 'enemy' });
     } else {
       _eFim.copy(_eFrom).addScaledVector(_eDir, ate);
       _eFim.y = Math.max(_eFim.y, heightAt(_eFim.x, _eFim.z));
@@ -488,11 +320,10 @@ export function createEnemies(deps) {
       /* ---------- morto: ragdoll falso ----------
          O corpo cai no chão EM QUE MORREU e bate em parede: antes ele só
          conhecia o terreno — o executivo do 3º andar voava 7,6 m, passava
-         pela fachada e caía 6,8 m até a rua. Soldado sem posto encolhe e
-         some (renasce sorteado longe); o de posto fica caído até poder
-         renascer fora da vista (podeRenascer). */
+         pela fachada e caía 6,8 m até a rua. O tombo é de js/corpos.js; o de
+         posto fica caído até poder renascer fora da vista (podeRenascer). */
       if (!e.alive) {
-        e.deadT += dt;
+        e.deadT += dt; if (!e.corpo.caido) e.corpo.morrer(0, 1); e.corpo.quadro(dt);
         if (e.deadT < 1.5) {
           const px = g.position.x, pz = g.position.z;
           e.ragVel.y -= 18 * dt;
@@ -501,14 +332,7 @@ export function createEnemies(deps) {
           const naLaje = prenderNaLaje(e, px, pz);
           const gy = pisoDe(e, naLaje);
           if (g.position.y < gy) { g.position.y = gy; e.ragVel.multiplyScalar(0.6); e.ragVel.y = 0; }
-          g.rotation.x = Math.min(Math.PI / 2, g.rotation.x + dt * 5) * 1;
-          g.rotation.z += e.ragSpin * dt * 2.4;
-          if (!e.plan && e.deadT > 1.1) {
-            const k = 1 - (e.deadT - 1.1) / 0.4;
-            g.scale.setScalar(Math.max(0.001, k));
-          }
         } else {
-          if (!e.plan) g.scale.setScalar(0.001);
           e.respawnT -= dt;
           if (e.respawnT <= 0) {
             if (podeRenascer(e)) { g.rotation.set(0, 0, 0); e.respawn(); }
@@ -625,104 +449,72 @@ export function createEnemies(deps) {
       }
 
       /* ---------- locomoção ---------- */
-      moveSpeed *= e.heavy ? 0.78 : 1;
+      moveSpeed *= e.heavy ? 0.62 : 1;           // o robô é lento e não para de vir
       const px = g.position.x, pz = g.position.z, py = g.position.y, naLaje0 = !!(e.plan && e.plan.floorY !== undefined);
       e.passo.yaw = e.yaw;
       passo.andar(e.passo, g.position, moveTarget, moveSpeed, q, { olhar: aiming || sees ? rumoP : olhar, r: 0.42, h: 1.9,
-        giro: e.fsm === 'PATRULHA' ? 3 : 6, chega: e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null });
+        giro: e.heavy ? 1.9 : e.fsm === 'PATRULHA' ? 3 : 6, chega: e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null });
       e.preso = e.passo.preso;
       if (naLaje0) g.position.y = pisoDe(e, prenderNaLaje(e, px, pz));
       e.yaw = e.passo.yaw;
       if (aiming) {     // a mira persegue o corpo com atraso
-        if (e.miraEm < t - 0.5) e.mira.copy(player.pos); else e.mira.lerp(player.pos, 1 - Math.exp(-q / MIRA_ATRASO));
+        if (e.miraEm < t - 0.5) e.mira.copy(player.pos); else e.mira.lerp(player.pos, 1 - Math.exp(-q / (e.heavy ? MIRA_ATRASO * 1.8 : MIRA_ATRASO)));
         e.miraEm = t;
       }
 
       /* ---------- orientação + animação procedural ---------- */
-      const spd = e.passo.vel;
-      e.speedF = damp(e.speedF, clamp(spd / 4.2, 0, 1), 8, q);
-      g.rotation.y = e.yaw;
-
-      const andou = e.passo.andou; e.passo.andou = 0;
-      e.walkPhase += andou * 1.75;                              // a passada sai do chão andado
-      const swing = Math.sin(e.walkPhase * 2) * 0.6 * e.speedF;
+      e.speedF = clamp(e.passo.vel / 4.2, 0, 1);
       e.flinchT = Math.max(0, e.flinchT - dt * 3.2);
-      g.rotation.x = e.speedF * 0.14 - e.flinchT * 0.3;        // inclina pra frente ao correr, recua no flinch
-      g.rotation.z = Math.sin(e.walkPhase) * 0.045 * e.speedF; // gingado lateral
-      if (e.hasModel) {
-        /* GUARDIÃO rigado: Walk na fase do CHÃO ANDADO (era o relógio: marchava
-           parado e patinava andando); Punch quando o player cola */
-        const W = e.actions.Walk;
-        if (W && W.getClip) {
-          const deRe = e.passo.vx * Math.sin(e.yaw) + e.passo.vz * Math.cos(e.yaw) < 0;
-          e.chao = (e.chao || 0) + (deRe ? -andou : andou) / g.scale.y;
-          W.time = faseDaPassada(e.chao) * W.getClip().duration;
-          e.pesoW = damp(e.pesoW ?? 0.25, clamp(spd / 0.6, 0.25, 1), 10, dt);
-          W.setEffectiveWeight(e.pesoW);
+      e.passo.andou = 0;
+      g.rotation.set(0, e.yaw, 0);
+      const C = e.corpo, pose = C.pose, atirando = e.avisoAte || e.burstLeft > 0;
+      pose.mira = aiming ? (atirando ? 1 : 0.7) : e.fsm === 'ALERTA' ? 0.35 : 0;
+      pose.alto = aiming ? clamp(Math.atan2(player.pos.y + 1.3 - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, 0.6) : 0;
+      const desvio = e.fsm === 'PATRULHA' ? Math.sin(t * 0.6 + e.id) * 0.35 : clamp(anguloCurto(rumoP - e.yaw), -0.9, 0.9);
+      pose.cabeca += (desvio - pose.cabeca) * Math.min(1, q * 5);
+      pose.aviso = e.avisoAte ? clamp(1 - (e.avisoAte - t) / e.avisoS, 0, 1) : 0;
+      C.quadro(q);
+
+      /* ---------- colou nele: coronhada (o robô, o punho) ----------
+         recolhe por meio segundo e só então estica. Era um setTimeout de
+         380 ms: corria com o jogo pausado. */
+      if (e.socoT >= 0) {
+        e.socoT += q / 0.95; pose.golpe = e.socoT;
+        if (!e.socou && e.socoT > 0.55) {
+          e.socou = true;
+          if (alcancavel() && dPlayer < 2.5 && Math.abs(anguloCurto(rumoP - e.yaw)) < 0.8 && !meleeBlocked(g, player.pos, Structures, obstaclesNear))
+            playerDamage(e.heavy ? 16 : 9, g.position, { type: 'enemy' });
         }
-        if (e.animLeve) e.animT += dt; else e.mixer.update(dt);
-        if (aiming && dPlayer < 2.7 && t >= (e.nextMelee || 0) && e.actions.Punch &&
-            alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
-          e.nextMelee = t + 2.4;
-          e.actions.Punch.reset().play();
-          /* o soco conecta no meio da animação — e o mundo pode ter mudado em
-             380 ms: quem entrou atrás da parede ou no helicóptero não leva. Era
-             sem checagem nenhuma: 9 de dano através da parede da cabana. */
-          setTimeout(() => {
-            if (e.alive && alcancavel() && g.position.distanceTo(player.pos) < 3 &&
-                !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
-              playerDamage(9, g.position, { type: 'enemy' });
-            }
-          }, 380);
-        }
-      } else {
-        e.parts.legL.rotation.x = swing;
-        e.parts.legR.rotation.x = -swing;
-        // cabeça vasculha no estado de alerta
-        if (e.fsm === 'ALERTA') e.parts.head.rotation.y = Math.sin(t * 2.2 + e.id * 1.7) * 0.7;
-        else e.parts.head.rotation.y = damp(e.parts.head.rotation.y, 0, 6, dt);
-        if (aiming) {
-          // as DUAS mãos seguram a arma apontada pro player
-          const dyAim = (player.pos.y + 1.4) - (g.position.y + 1.5);
-          const pitch = Math.atan2(dyAim, dPlayer);
-          const aimX = -Math.PI / 2 + clamp(-pitch, -0.6, 0.6);
-          e.parts.armR.rotation.x = damp(e.parts.armR.rotation.x, aimX, 10, dt);
-          e.parts.armL.rotation.x = damp(e.parts.armL.rotation.x, aimX + 0.14, 10, dt);
-          e.parts.armL.rotation.z = damp(e.parts.armL.rotation.z, 0.6, 10, dt);
-        } else {
-          e.parts.armR.rotation.x = swing * 0.8;
-          e.parts.armL.rotation.x = -swing * 0.8;
-          e.parts.armL.rotation.z = damp(e.parts.armL.rotation.z, 0, 8, dt);
-        }
+        if (e.socoT >= 1) { e.socoT = pose.golpe = -1; }
+      } else if (aiming && !e.suit && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
+        e.nextMelee = t + 2.4; e.socoT = 0; e.socou = false;
       }
-      g.position.y += Math.abs(Math.sin(e.walkPhase)) * 0.06 * e.speedF; // quica ao andar
 
       /* ---------- ataque em rajadas ---------- */
-      if (aiming) {
+      if (aiming && e.socoT < 0) {
         if (e.burstLeft > 0) {
-          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + 0.13; enemyFire(e); if (!e.burstLeft) D.soltar(e); }
+          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + (e.heavy ? 0.11 : 0.13); enemyFire(e); if (!e.burstLeft) D.soltar(e); }
         } else if (e.avisoAte) {
           D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, true);
-          if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = 3; e.nextShot = t; e.nextBurst = t + rand(1.4, 2.4); }
+          if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = e.heavy ? 5 : 3; e.nextShot = t; e.nextBurst = t + rand(1.4, 2.4); }
         } else if (t >= e.nextBurst) {
           // só ergue a arma quem tem a vez; os outros se mexem e esperam
-          if (D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, D.relogio < e.provocadoAte || dPlayer < 26)) { e.avisoAte = t + AVISO_S; if (SFX.enemyAim) SFX.enemyAim(g.position); }
+          if (D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, D.relogio < e.provocadoAte || dPlayer < 26)) { e.avisoS = e.heavy ? AVISO_S * 2 : AVISO_S; e.avisoAte = t + e.avisoS; if (SFX.enemyAim) SFX.enemyAim(g.position); }
           else e.nextBurst = t + 0.35;
         }
       } else e.avisoAte = 0;
       e.flashT = Math.max(0, e.flashT - dt);
-      e.flash.visible = e.flashT > 0 && !e.flashMuted;
-      e.flash.material.opacity = e.flashT > 0 ? 0.95 : 0;
-      if (e.flashT > 0) e.flash.rotation.z = rand(TAU);
+      pose.fogo = e.flashT > 0;
     }
   }
 
   /* partida nova sem recarregar a página (game.js): o instantâneo repõe vida,
-     posto e posição; a memória e o golpe são daqui */
+     posto e posição; isto repõe o que é daqui — memória, golpe, placa e corpo */
   function recomecar() {
     for (const e of list) {
-      Object.assign(e.passo, novoPasso());
-      e.medo = e.avisoAte = e.paradoAte = 0; e.miraEm = e.provocadoAte = e.tiroOuvido = e.losT = -99; e.posto = null;
+      Object.assign(e.passo, novoPasso()); e.corpo.viver();
+      e.medo = e.avisoAte = e.paradoAte = e.nextMelee = e.miraEm = 0; e.provocadoAte = e.tiroOuvido = e.losT = -99; e.socoT = -1; e.posto = null;
+      e.colete = e.comColete ? 40 : 0; if (e.comColete) e.corpo.classe |= CLASSE.COLETE;
     }
   }
 

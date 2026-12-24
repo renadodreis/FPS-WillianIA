@@ -75,6 +75,7 @@ import { criarOlhoDoMundo } from './js/xr/xrolho.js';
 import { createXrGolpe } from './js/xr/xrgolpe.js';
 import { createXrDiario } from './js/xr/xrdiario.js';
 import { textoVR, chaveDoAviso } from './js/xr/xrtexto.js';
+import { criarAvisos, NIVEL } from './js/xr/xravisos.js';
 import { criarVistaVeiculo } from './js/xr/xrveiculo.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
 import { createXrButton, xrButtonState } from './js/xr/xrbutton.js';
@@ -95,6 +96,8 @@ import { createSecrets } from './js/secrets.js';
 import { criarEventos } from './js/eventos.js';
 import { criarDesenhoDosEventos, criarFrota } from './js/eventosdesenho.js';
 import { paradasDe } from './js/paradas.js';
+import { criarVoltaDaPista } from './js/voltadapista.js';
+import { sorteador } from './js/mente.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
@@ -486,7 +489,7 @@ const XR = createXrBoot({ THREE, renderer, scene, camera,
      pausado e sem nenhum caminho de fechar. E o gatilho era a própria pausa
      por perda de foco: tirar o aparelho abria o painel sozinho. */
   onEnter: () => { XRAndar.aplicar(); for (const o of XRGolpe.preparar()) prewarm.schedule(o); aoMudarSessaoXr(); },
-  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
+  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); Avisos.limpar(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
 /* FOVEAÇÃO: o three nasce em 1.0 — o MÁXIMO ("Set default foveation to
    maximum", WebXRManager.js:46). Foveação máxima manda o compositor renderizar
    a PERIFERIA em resolução baixa; no Quest isso é um borrão que acompanha a
@@ -1368,14 +1371,14 @@ const ui = {
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
 let bannerTimer = null, bannerHtml = '';
-function showBanner(html, dur = 3500) {
+function showBanner(html, dur = 3500, regra = null) {
   bannerHtml = html;
   ui.banner.innerHTML = html;
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
-  if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500));
-  if (!XR.presenting) calarPassos(dur);
+  if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500), { nivel: NIVEL.EVENTO, ...regra });
+  if (!XR.presenting) { Avisos.ocupar(dur); calarPassos(dur); }
 }
 /* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
    se outra mensagem já tomou o lugar, não mexe nela */
@@ -1389,13 +1392,13 @@ const calarPassos = ms => { if (state.started) Passos.calar(ms); };
 /* O MESMO AVISO DO DOM, DENTRO DO MUNDO e na língua do Touch. Banner, dica do BR
    ("na nave", "caindo"), fim de partida: nada disso existia no headset. */
 let _avisoVRChave = '', _avisoVREm = -1e9;
-function avisoVR(html, ms = 3500) {
+function avisoVR(html, ms = 3500, regra = undefined) {
   if (!XR.presenting) return false;
   const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
   if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
   _avisoVRChave = chave; _avisoVREm = agora;
   calarPassos(ms);
-  XRHud.mensagem(txt, ms);
+  Avisos.dizer(txt, ms, regra);
   return true;
 }
 
@@ -1449,7 +1452,7 @@ function centerMsg(text, dur = 1800) {
      simplesmente não existe no headset, e quem está de costas para a cidade
      não recebe sinal nenhum. `XRHud` é declarado bem mais abaixo, mas o ramo
      só é avaliado com sessão viva — muito depois do módulo terminar. */
-  if (XR.presenting) XRHud.mensagem(textoVR(text), dur);
+  if (XR.presenting) Avisos.dizer(textoVR(text), dur);
 }
 
 /* números de dano flutuantes (pool de divs) */
@@ -2204,8 +2207,9 @@ const Oclusao = createOclusao({
      Em VR a arma e o corpo são filhos do RIG: mirando pelo tubo, a própria arma "tampava" o alvo.
      O lote do cenário guarda cada peça em coordenada LOCAL e a põe no lugar pelo shader: lido como
      malha comum ele é uma pilha de peças na origem do mapa, invisível, que tampava tudo por ali.
-     Quem conta são as peças soltas, que continuam na cena */
-  ignorar: o => o === camera || o === XR.rig || o === terrainMesh || o.name === 'bonecos' || o.name === 'loteCena',
+     Quem conta são as peças soltas, que continuam na cena.
+     Bonecos e inimigos são instanciados: o raio leria a geometria crua */
+  ignorar: o => o === camera || o === XR.rig || o === terrainMesh || o.name === 'bonecos' || o.name === 'inimigos' || o.name === 'loteCena',
   // a grama: camada própria (cada lâmina desenhada, como o shader a põe) — cobre, mas não é parede
   grama: o => o.material === Grass.material,
   // alvo não tampa a si mesmo: as MESMAS listas que a assistência percorre
@@ -2303,10 +2307,10 @@ function imaDoQuadro(dt) {   // VR, com a arma na mão: a grade de oclusão se m
   miraOrigem(_imaO); miraDirecao(_imaD);
   Ima.quadro(_imaO, _imaD, dt, alcanceDoIma());
 }
-/* quanto o gatilho direito está afundado (0..1): o dedo levanta a arma */
-function gatilhoXR() {
+/* quanto o gatilho direito (0) ou o grip esquerdo (1) está afundado, 0..1: o dedo que aperta levanta a arma, e o que abre avisa que a mão vai sair */
+function forcaXR(mao, i) {
   const ss = renderer.xr.getSession();
-  if (ss) for (const f of ss.inputSources) if (f.handedness === 'right' && f.gamepad && f.gamepad.buttons[0]) return f.gamepad.buttons[0].value;
+  if (ss) for (const f of ss.inputSources) if (f.handedness === mao && f.gamepad && f.gamepad.buttons[i]) return f.gamepad.buttons[i].value;
   return 0;
 }
 function puxarTiro(orig, dir, bala, queda) {
@@ -3872,6 +3876,8 @@ const Night = createNight({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastSho
 
 const Skeletons = createSkeletons({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
 
+for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo) Corpo.esferas(a);   // o molde de acerto na carga, não no 1º tiro
+
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
@@ -3914,7 +3920,7 @@ const Missions = (() => {
     ui.missionText.textContent = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
   }
   // o painel da missão é DOM: em VR ela é dita no começo e a cada troca
-  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000);
+  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12 });
   function update() {
     if (idx >= list.length) return;
     if (list[idx].ok()) {
@@ -3948,6 +3954,7 @@ const Interact = createInteract({ heightAt, SFX, scene, csmMat, Structures, ui, 
      altura do olho com bob — mudança de gameplay no monitor. */
   cabecaXR: alvo => (XR.presenting ? XR.headWorldPosition(alvo) : null),
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
+  Pickups,
 });
 /* A arma na mão e o alvo de interação marcado no MUNDO: em VR não existe centro
    de tela onde pendurar retículo nem dica de "aperte E". */
@@ -4241,6 +4248,9 @@ const XRHud = createXrHud({
     mapa: { canvas: MiniMap.canvasXR(), versao: MiniMap.versao },
   }),
 });
+/* quem fala no painel, quando e por quanto tempo (js/xr/xravisos.js) */
+const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHud.avisoEmissoes, mostrarItem: XRHud.itemPego, itemCabe: XRHud.itemCabe,
+  mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, o); return XRHud.avisoEmissoes; } });
 
 /* ================== minimapa / radar (canvas 2D) ================== */
 const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -4687,10 +4697,13 @@ function tick(forceDt) {
     if (pedeDePe) { entradaXR.levantar(); cmd.agachar = false; }
     _xrAgachaBotao = cmd.agachar;
     XR.corpo.update(dt, XR.punho('left') || XR.mao('left'), {
-      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe,
+      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe, aceita: cmd.pular,
       calmo: !state.started || player.dead || state.driving || state.flying || !!window.__BR_espectador,
     });
-    if (XR.altura.duvida()) XRHud.mensagem('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { dica: true });
+    /* a pergunta é de um assunto só (`canal`): a resposta e a dúvida a substituem, e um evento do mapa não a apaga */
+    if (XR.altura.ofereceu()) { calarPassos(8000); Avisos.dizer('JOGANDO SENTADO? SEGURE A PARA A VISTA FICAR DE PÉ', 8000, { nivel: NIVEL.EVENTO, canal: 'altura' }); }
+    if (XR.altura.trocouPorOferta()) Avisos.dizer('ALTURA: AUTOMÁTICA', 2500, { nivel: NIVEL.EVENTO, canal: 'altura' });
+    if (XR.altura.duvida()) Avisos.dizer('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { canal: 'altura', validade: 8, opcoes: { dica: true } });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
 
@@ -4932,6 +4945,7 @@ function tick(forceDt) {
       /* o HUD parava no estado do último quadro jogado: munição e dica ficavam
          acesas por cima da pausa */
       atualizarHudXR(dt);
+      oclusaoDoQuadro();   // o mapa se monta aqui: no primeiro tiro ele já está pronto (pendente, tampa todo alvo)
     }
     /* A grade de grama fica ANCORADA no spawn durante o menu. Seguir a câmera
        do passeio (que salta ~800 m a cada corte) enfileiraria os 169 chunks a
@@ -5004,6 +5018,7 @@ function tick(forceDt) {
   if (!window.__BR_active || window.__BR_zumbis) Night.update(dt, t); // BR: zumbis só se a sala ligar
   Grenades.update(dt, t);
   Rockets.update(dt, t);
+  VoltaDaPista.update(dt);
   Pickups.update(dt, t);
   if (!window.__BR_active) { Boss.update(dt, t); Missions.update(); }
   // Visitante volta ao BR quando a sala permite (playtest: "o alien sumiu")
@@ -5099,7 +5114,7 @@ function tick(forceDt) {
     tato: XRTato,
     oculto: state.driving || state.flying,
     pode: podeAgora(),
-    gatilho: gatilhoXR(),
+    gatilho: forcaXR('right', 0), apoioForca: forcaXR('left', 1),
   });
   if (xrOn && !state.driving && !state.flying && !player.dead && !gun.melee) imaDoQuadro(dt);
   /* a grade de oclusão se monta também na nave e com a FACA na mão, que é como o BR começa: montada
@@ -5210,6 +5225,7 @@ function atualizarHudXR(dt) {
   /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
+  Avisos.update();
   XRHud.update({
     arma: weaponRoot, pulso: XR.punho('left') || XR.mao('left'),
     cabeca: camera.getWorldPosition(_xrCabeca),
@@ -5478,11 +5494,10 @@ function resetarPartida() {
     e.waypoints = s.waypoints.map(w => ({ x: w.x, z: w.z }));
     e.deadT = 0; e.respawnT = 0; e.flinchT = 0; e.losT = 0; e.alertT = 0;
     e.burstLeft = 0; e.nextShot = 0; e.flashT = 0;
-    e.ragVel.set(0, 0, 0); e.ragSpin = 0;
+    e.ragVel.set(0, 0, 0);
     e.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
     e.group.rotation.set(0, s.yaw, 0);
     e.group.scale.setScalar(s.escala);
-    if (e.mixer) e.mixer.timeScale = 1;
   }
   for (let i = 0; i < Animals.list.length; i++) {
     const a = Animals.list[i], s = I.animals[i];
@@ -5495,6 +5510,7 @@ function resetarPartida() {
   for (const c of Night.list) { c.alive = false; c.hp = 0; c.group.visible = false; c.group.scale.y = 1; }
   // memória, golpe e casa: cada módulo repõe o que é dele, sem gastar o sorteio semeado
   Enemies.recomecar(); Skeletons.recomecar();
+  Interact.recomecar(); VoltaDaPista.recomecar();
 
   /* ---- bosses ---- */
   Object.assign(Boss.state, I.boss);
@@ -5534,6 +5550,7 @@ function resetarPartida() {
   updateHealthHUD(); updateArmorHUD(); updateAmmoHUD(); updateInvHUD(); updateSlotsHUD();
   addScore(0); // repinta pontos/abates zerados
   ui.killfeed.innerHTML = '';
+  Avisos.limpar();
   clearTimeout(bannerTimer);
   ui.banner.classList.remove('show');
   clearTimeout(msgTimer);
@@ -5941,6 +5958,7 @@ noSeed(() => {
     lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
     avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento,
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
+    aprendendo: () => Passos.falta(aparelhoEmUso(), 'solo'),   // o primeiro evento espera os primeiros passos
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
     ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
       || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104) });
@@ -5948,6 +5966,12 @@ noSeed(() => {
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
 });
+/* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
+const RECORDE_DA_VOLTA = 'callofai_volta';
+const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: Avisos.ocupada, addScore, sorte: sorteador(Date.now() >>> 0),
+  ativo: () => !window.__BR_active && !window.__MP_active,
+  recorde: { ler: () => { try { return Number(localStorage.getItem(RECORDE_DA_VOLTA)) || 0; } catch { return 0; } },
+    gravar: v => { try { localStorage.setItem(RECORDE_DA_VOLTA, v.toFixed(2)); } catch { /* sem armazenamento: vale a sessão */ } } } });
 
 /* em VR, as peças pequenas do cenário saem em poucos comandos (js/lotecena.js) */
 const LoteCena = createLoteCena({ scene, csmMat, emXR: () => XR.presenting, fora: () => [XR.rig] });
@@ -6000,14 +6024,14 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Estrada, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, VoltaDaPista, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
   Corpo, Ima,   // js/corpo.js (também o br-game.js) e js/xr/xrima.js
-  XRArma, XRInterage, XRUI, XRHud, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
+  XRArma, XRInterage, XRUI, XRHud, Avisos, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
   /* QA + menu de VR: a preferência de empunhadura (`apertar`/`manter`) e os
      getters `mirando()`/`apoiando()`. Sem isto não há como um teste — nem o
      jogador — trocar o modo que a Xbox Accessibility Guideline 107 exige que

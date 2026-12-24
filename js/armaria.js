@@ -168,9 +168,10 @@ const RASO = 0.0004;
 
 /* ---------------- 12 "TROVÃO": bomba, 18 pol, anel fantasma ----------------
    Proporções de uma 590 de serviço: 99 cm, cano de 46 cm, caixa de 21,5 × 7 ×
-   3,8 cm. A linha de mira passa 4,5 cm acima do cano (eram 11,3). */
+   3,8 cm. A linha de mira passa 6,1 cm acima do cano, como no fuzil: com 4,5 a
+   caixa subia até o miolo da vista e tapava as pernas do alvo a 25 m. */
 function trovao() {
-  const Y = 0.055, MIRA = 0.100;                      // eixo do cano e linha de mira
+  const Y = 0.055, MIRA = 0.116;                      // eixo do cano e linha de mira
   const corpo = [
     // caixa de culatra: fundo reto, topo arredondado, ombro na frente
     [perfil([[0.158, 0.012], [0.158, 0.064], [0.148, 0.075], [-0.050, 0.075], [-0.062, 0.068], [-0.062, 0.004], [0.078, 0.002], [0.140, 0.004]], 0.038, { ch: 0.006, voltas: 3 }), 'aco'],
@@ -191,11 +192,11 @@ function trovao() {
     [perfil([[0.178, 0.008], [0.182, -0.022], [0.172, -0.034], [0.110, -0.034], [0.094, -0.022], [0.082, 0.008]], 0.010, { ch: 0.0015, rc: 0.008,
       furos: [[[0.171, 0.004], [0.175, -0.021], [0.168, -0.029], [0.113, -0.029], [0.100, -0.020], [0.091, 0.004]]] }), 'aco'],
     // MASSA: rampa baixa e um poste de 2,6 mm; o topo dele é a linha de mira
-    [perfil([[-0.470, Y + 0.009], [-0.512, Y + 0.009], [-0.512, 0.0805], [-0.500, 0.0805]], 0.009, { ch: 0.0015 }), 'aco'],
-    [perfil([[-0.500, 0.079], [-0.509, 0.079], [-0.509, MIRA - RASO], [-0.505, MIRA - RASO]], 0.0026, { ch: 0.0003 }), 'marfim'],
-    // ALÇA: anel fino e largo num pé de 5 mm, com o parafuso de regulagem baixo
+    [perfil([[-0.462, Y + 0.009], [-0.512, Y + 0.009], [-0.512, MIRA - 0.0175], [-0.500, MIRA - 0.0175]], 0.0042, { ch: 0.0009 }), 'aco'],
+    [perfil([[-0.500, MIRA - 0.019], [-0.509, MIRA - 0.019], [-0.509, MIRA - RASO], [-0.505, MIRA - RASO]], 0.0026, { ch: 0.0003 }), 'marfim'],
+    // ALÇA: anel fino e largo num pé de 3 mm, com o parafuso de regulagem baixo
     [anel(0.0088, 0.0017, 0.005, 0, MIRA, 0.140), 'aco'],
-    [perfil([[0.124, 0.073], [0.150, 0.073], [0.1425, 0.0897], [0.1375, 0.0897]], 0.005, { ch: 0.0008 }), 'aco'],
+    [perfil([[0.124, 0.073], [0.150, 0.073], [0.1425, MIRA - 0.0103], [0.1375, MIRA - 0.0103]], 0.0028, { ch: 0.0006 }), 'aco'],
     [caixa(0.016, 0.005, 0.030, 0, 0.0765, 0.137), 'aco'],
     // porta-cartuchos na lateral ESQUERDA: a face que o jogador vê
     [caixa(0.004, 0.030, 0.118, -0.0205, 0.034, 0.030), 'borracha'],
@@ -213,13 +214,13 @@ function trovao() {
 /* LUNETA EM CONE. O olho que mira para a `OLHO` da ocular (é o recuo de
    js/xr/xrweapon.js e o `eyeRelief` do perfil), e dali um tubo reto fecha sobre si mesmo: com
    25 cm sobravam 47 % do diâmetro para ver o alvo. Aqui as duas paredes abrem
-   junto com a linha do olho: a de dentro a 88-91 % do cone que passa pela borda
+   junto com a linha do olho: a de dentro a 93-95 % do cone que passa pela borda
    da ocular (de fio para quem mira, não aparece) e a de fora abaixo de 100 %
    (some atrás da ocular). `r` é o raio de FORA da ocular, `comp` o comprimento. */
 const OLHO = 0.20;
 function luneta(y, z0, r, comp, { base = 0.07, larg = 0.012, mat = 'acoFosco' } = {}) {
   const cone = (z, f) => [z, f * r * (OLHO + z0 - z) / OLHO], z1 = z0 - comp, zi = t => z0 - comp * t;
-  const casca = torno([cone(z1, 0.910), cone(z1, 0.985), cone(zi(0.80), 0.985), cone(zi(0.72), 0.955), cone(zi(0.24), 0.955), cone(zi(0.17), 0.990), [z0, r], [z0, 0.88 * r]],
+  const casca = torno([cone(z1, 0.950), cone(z1, 0.990), cone(zi(0.80), 0.985), cone(zi(0.72), 0.975), cone(zi(0.24), 0.975), cone(zi(0.17), 0.990), [z0, r], [z0, 0.93 * r]],
     0, y, { seg: 28, fecha: false });
   const out = [[casca, mat]], raio = z => cone(z, 1)[1];
   for (const t of [0.34, 0.62]) {
@@ -240,17 +241,18 @@ function trilho(z0, z1, y, larg = 0.017) {
 const guardaMato = (z0, z1, y, h, w = 0.009, mat = 'aluminio') => [perfil([[z1, y], [z1 + 0.003, y - h * 0.7], [z1 - 0.008, y - h], [z0 + 0.012, y - h], [z0, y - h * 0.6], [z0 - 0.004, y]], w, { ch: 0.0014, rc: 0.008,
   furos: [[[z1 - 0.005, y - 0.002], [z1 - 0.002, y - h * 0.68], [z1 - 0.010, y - h + 0.0045], [z0 + 0.014, y - h + 0.0045], [z0 + 0.005, y - h * 0.55], [z0 + 0.002, y - 0.002]]] }), mat];
 const lingua = (z, y, mat = 'acoClaro') => ({ lista: [[perfil([[z - 0.004, y], [z + 0.005, y], [z + 0.004, y - 0.013], [z - 0.002, y - 0.025], [z - 0.006, y - 0.0245], [z - 0.0025, y - 0.013]], 0.006, { ch: 0.001 }), mat]], eixo: [0, y, z] });
-/* anel de mira num pé fino, e a massa em poste */
+/* anel de mira num pé fino, e a massa em poste. Os dois pés são LÂMINAS: ficam
+   bem embaixo do ponto de mira, e com 8 mm o da massa cobria as pernas do alvo a 25 m */
 const alca = (r, y, z, base, mat = 'aco') => [
   [anel(r, 0.0013, 0.0045, 0, y, z), mat],
-  [perfil([[z - 0.014, base - 0.001], [z + 0.010, base - 0.001], [z + 0.0025, y - r - 0.0012], [z - 0.0025, y - r - 0.0012]], 0.0045, { ch: 0.0008 }), mat]];
+  [perfil([[z - 0.014, base - 0.001], [z + 0.010, base - 0.001], [z + 0.0025, y - r - 0.0012], [z - 0.0025, y - r - 0.0012]], 0.0028, { ch: 0.0006 }), mat]];
 const massa = (y, z, base, mat = 'aco', ponta = 'marfim') => [
-  [perfil([[z + 0.030, base], [z - 0.006, base], [z - 0.006, y - 0.016], [z + 0.006, y - 0.016]], 0.008, { ch: 0.0013 }), mat],
+  [perfil([[z + 0.030, base], [z - 0.006, base], [z - 0.006, y - 0.016], [z + 0.006, y - 0.016]], 0.0042, { ch: 0.0009 }), mat],
   [perfil([[z + 0.004, y - 0.018], [z - 0.0045, y - 0.018], [z - 0.0045, y - RASO], [z - 0.001, y - RASO]], 0.0025, { ch: 0.0003 }), ponta]];
 
 /* ---------------- FUZIL "VAGALUME": carabina de assalto, 5,56 ---------------- */
 function vagalume() {
-  const Y = 0.045, MIRA = 0.105;
+  const Y = 0.045, MIRA = 0.112;
   const corpo = [
     [perfil([[0.168, 0.012], [0.168, 0.062], [0.160, 0.068], [-0.058, 0.068], [-0.062, 0.062], [-0.062, 0.014], [-0.050, 0.010]], 0.030, { ch: 0.005, voltas: 2 }), 'aluminio'],
     [perfil([[0.172, 0.018], [0.205, 0.010], [0.212, -0.006], [0.196, -0.016], [0.165, -0.016], [0.082, -0.014], [0.080, -0.046], [0.010, -0.050], [0.006, 0.014]], 0.026, { ch: 0.003, voltas: 2, rc: 0.006 }), 'aluminio'],
@@ -259,7 +261,7 @@ function vagalume() {
     [caixa(0.0016, 0.021, 0.062, 0.0148, 0.044, 0.052), 'fosco'],
     [perfil([[0.086, 0.036], [0.100, 0.036], [0.090, 0.058], [0.084, 0.058]], 0.008, { x: 0.017, ch: 0.002 }), 'aluminio'],
     [torno([[0.108, 0.006], [0.130, 0.006], [0.133, 0.0045]], 0.0165, 0.050, { seg: 14 }), 'aco'],
-    [caixa(0.052, 0.006, 0.012, 0, 0.0635, 0.176, { ch: 0.0018 }), 'aco'],                 // alavanca de armar
+    [caixa(0.036, 0.006, 0.012, 0, 0.0635, 0.176, { ch: 0.0018 }), 'aco'],                 // alavanca de armar
     [torno([[-0.055, 0.021], [-0.062, 0.023], [-0.070, 0.023], [-0.074, 0.018]], 0, Y, { seg: 18 }), 'aco'],
     // cano, bloco de gás e quebra-chamas de três janelas
     [torno([[-0.300, 0.0100], [-0.400, 0.0100], [-0.404, 0.0082], [-0.462, 0.0082], [-0.464, 0.0108], [-0.508, 0.0108], [-0.510, 0.0092], [-0.510, 0.0060], [-0.470, 0.0060]], 0, Y, { seg: 16 }), 'aco'],
@@ -286,13 +288,13 @@ function vagalume() {
 
 /* ---------------- DMR "FALCÃO": semi de precisão, cano longo, coronha vazada ---------------- */
 function falcao() {
-  const Y = 0.045, MIRA = 0.112;
+  const Y = 0.045, MIRA = 0.124;
   const corpo = [
     [perfil([[0.166, 0.004], [0.166, 0.058], [0.150, 0.068], [-0.070, 0.066], [-0.086, 0.058], [-0.086, 0.006], [-0.050, -0.002], [0.140, -0.004]], 0.036, { ch: 0.006, voltas: 2 }), 'aco'],
     [caixa(0.0016, 0.018, 0.078, 0.0178, 0.050, 0.040), 'fosco'],
     [torno([[-0.080, 0.0125], [-0.330, 0.0105], [-0.640, 0.0085], [-0.642, 0.0115], [-0.722, 0.0100], [-0.7225, 0.0062], [-0.660, 0.0062]], 0, Y, { seg: 16 }), 'aco'],
-    [torno([[-0.080, 0.0085], [-0.395, 0.0085], [-0.400, 0.0070]], 0, Y + 0.021, { seg: 14 }), 'aco'],            // tubo de gás
-    [perfil([[-0.385, 0.032], [-0.412, 0.032], [-0.412, 0.074], [-0.385, 0.074]], 0.020, { ch: 0.004, voltas: 2 }), 'aco'],
+    [torno([[-0.080, 0.0060], [-0.395, 0.0060], [-0.400, 0.0050]], 0, Y + 0.014, { seg: 14 }), 'aco'],            // tubo de gás
+    [perfil([[-0.385, 0.032], [-0.412, 0.032], [-0.412, 0.063], [-0.385, 0.063]], 0.020, { ch: 0.004, voltas: 2 }), 'aco'],
     // guarda-mão ventilado
     [perfil([[-0.088, 0.010], [-0.088, 0.058], [-0.368, 0.054], [-0.374, 0.046], [-0.374, 0.026], [-0.360, 0.018], [-0.120, 0.006]], 0.043, { ch: 0.009, voltas: 3, rc: 0.008 }), 'oliva'],
     // coronha com furo de polegar, onde o polegar do boneco passa (z 0,21-0,24); a barriga começa ACIMA da palma (era na altura dela: 5,7 cm de cabo atrás da mão)
@@ -300,7 +302,7 @@ function falcao() {
       furos: [[[0.205, 0.013], [0.246, 0.013], [0.248, -0.016], [0.236, -0.021], [0.209, -0.020]]] })), 'oliva'],
     [caixa(0.037, 0.134, 0.018, 0, -0.015, 0.458, { ch: 0.005, voltas: 2 }), 'borracha'],
     guardaMato(0.094, 0.180, -0.002, 0.034, 0.010, 'aco'),
-    ...luneta(MIRA, 0.140, 0.0227, 0.088, { base: 0.064 }),
+    ...luneta(MIRA, 0.140, 0.0227, 0.055, { base: 0.064, larg: 0.008 }),
     [caixa(0.018, 0.006, 0.180, 0, 0.0675, 0.010), 'aluminio'],
   ];
   for (let i = 0; i < 5; i++) for (const x of [-1, 1]) corpo.push([caixa(0.004, 0.012, 0.030, x * 0.0205, 0.034, -0.125 - i * 0.048, { ch: 0.0014 }), 'fosco']);
@@ -401,7 +403,7 @@ function agulha() {
 
 /* ---------------- 12 "RAJADA": automática curta, dois tubos e camisa furada ---------------- */
 function rajada() {
-  const Y = 0.050, MIRA = 0.104;
+  const Y = 0.050, MIRA = 0.116;
   const corpo = [
     [perfil([[0.164, 0.006], [0.164, 0.060], [0.150, 0.072], [-0.070, 0.072], [-0.080, 0.064], [-0.080, -0.010], [0.060, -0.012], [0.140, -0.004]], 0.044, { ch: 0.005, voltas: 2 }), 'polimeroPreto'],
     [caixa(0.0016, 0.024, 0.074, 0.0218, 0.046, 0.030), 'fosco'],

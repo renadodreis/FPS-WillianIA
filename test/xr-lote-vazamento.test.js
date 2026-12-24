@@ -102,11 +102,9 @@ describe('lote do cenário refeito no jogo, em VR', { skip: !CHROME && 'Chrome n
     const r = await h.play(async () => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, R = MP.renderer, S = MP.scene, gl = R.getContext();
       G.player.invulnUntil = Infinity; G.Animals.setEnabled(false);
-      const espera = ms => new Promise(f => setTimeout(f, ms));
       const quadros = n => new Promise(ok => { const s = R.xr.getSession(), q = () => (n-- ? s.requestAnimationFrame(q) : ok()); s.requestAnimationFrame(q); });
       const P = G.player.pos, faz = (dx, dz) => window.__caixa(T, S, P.x + dx, G.groundAt(P.x + dx, P.z + dz, 999), P.z + dz);
       const coleta = async () => { window.__pula(10001); await quadros(40); };   // a coleta anda aos poucos
-      for (let i = 0; i < 40 && G.Enemies.list.filter(e => e.hasModel).length < 10; i++) await espera(250);
       for (let i = 0; i < 5; i++) await coleta();
       let pedido = null; const orig = R.render.bind(R);
       R.render = (s, c) => {

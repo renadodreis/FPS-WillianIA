@@ -85,10 +85,6 @@ function soldadoEm(E, x, z) {
   e.waypoints = [{ x, z }, { x, z }, { x, z }, { x, z }];
   return e;
 }
-function guardiao(e) { // pele GLB do Guardião (a que dá o soco); FSM, hitbox e dano iguais
-  e.hasModel = true; e.mixer = { update() {} }; e.nextMelee = 0;
-  e.actions = { Walk: { setEffectiveWeight() {} }, Punch: { reset() { return this; }, play() {} } };
-}
 async function visitante({ THREE, U, S, player, state, playerDamage }) {
   const { createAlien } = await importar('alien.js');
   return createAlien({ rand: randMeio, TAU: U.TAU, _v1: U._v1, _v2: U._v2, heightAt: () => 0, biomeAt: () => -1,
@@ -160,6 +156,7 @@ describe('No helicóptero nenhum PvE fere nem persegue', () => {
       const K = await esqueletos(b);
       const sk = K.list[0];
       sk.alive = true; sk.hp = 90; sk.group.position.set(8, 0, 0);
+      Object.assign(sk.mente, { casa: { x: 8, z: 0 }, px: 8, pz: 0, ate: 1e9, base: -Math.PI / 2 }); sk.passo.yaw = -Math.PI / 2; // em casa, de vigia, de frente para ele: se andar, é atrás do jogador
       return correr(K.update, b.player.pos, sk.group.position, 5 * 60, b.state);
     });
     exigir('esqueleto', r);
@@ -189,17 +186,15 @@ describe('No helicóptero nenhum PvE fere nem persegue', () => {
     exigir('soldado', r);
   });
 
-  it('Guardião (soco)', async () => {
+  it('soldado colado (coronhada)', async () => {
     const r = await cenario(async b => {
       const E = await inimigos(b);
       const e = soldadoEm(E, 2, 0);
-      guardiao(e);
+      e.yaw = -Math.PI / 2;
       e.fsm = 'ATACAR'; e.losT = 0; e.lastKnown.copy(b.player.pos); e.burstLeft = 0; e.nextBurst = 99;
-      E.update(1 / 60, 0);
-      await new Promise(res => setTimeout(res, 450));
-      return { aproximou: 0 };
+      return correr(E.update, b.player.pos, e.group.position, 60, b.state);
     });
-    exigir('Guardião', r, { aproxima: false });
+    exigir('coronhada', r, { aproxima: false });
   });
 
   it('Visitante', async () => {
@@ -246,7 +241,6 @@ async function embarque(armar, segundos) {
     const antes = b.dano.length;
     b.state.flying = embarca;
     for (let i = 0; i < segundos * 60; i++) { b.state.gameTime += 1 / 60; update(1 / 60, b.state.gameTime); }
-    await new Promise(res => setTimeout(res, 450)); // golpe com atraso (soco do Guardião)
     out[embarca ? 'embarcou' : 'aPe'] = soma(b.dano.slice(antes));
   }
   return out;
@@ -266,14 +260,14 @@ describe('Embarcou no helicóptero com o ataque já saindo: o golpe não chega',
     }, 1));
   });
 
-  it('Guardião com o soco no ar', async () => {
-    exigirEmbarque('Guardião', await embarque(async b => {
+  it('soldado com a coronhada armada', async () => {
+    exigirEmbarque('coronhada', await embarque(async b => {
       const E = await inimigos(b);
       const e = soldadoEm(E, 2, 0);
-      guardiao(e);
+      e.yaw = -Math.PI / 2;
       e.fsm = 'ATACAR'; e.losT = 0; e.lastKnown.copy(b.player.pos); e.burstLeft = 0; e.nextBurst = 99;
-      return { update: E.update, pronto: () => e.nextMelee > 0 };
-    }, 0));
+      return { update: E.update, pronto: () => e.socoT > 0 };
+    }, 1));
   });
 
   it('soldado no meio da rajada', async () => {

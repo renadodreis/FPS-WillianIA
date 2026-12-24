@@ -65,12 +65,13 @@ function runtimeEmulado() {
    O botão de VR só nasce depois que `isSessionSupported` resolve — por isso a
    espera por condição em vez de timeout. */
 async function bootEmVR(bootGame, {
-  port, autoStart = false, emJogo = true, initScripts = [], extraEnv = {}, query, captureServerLog,
+  port, autoStart = false, emJogo = true, initScripts = [], extraEnv = {}, query, captureServerLog, online,
 } = {}) {
   const h = await bootGame({
     // o runtime PRIMEIRO: scripts extras podem depender de já haver navigator.xr
     port, autoStart, initScripts: [runtimeEmulado(), ...initScripts], protocolTimeout: 300000,
     extraEnv, query, captureServerLog,
+    online,          // `undefined` = o padrão do harness; era descartada, e quem pedia solo media online
   });
   const erro = await h.play(() => window.__xrEmuladoErro || null);
   if (erro) { await h.close(); throw new Error(`IWER não instalou: ${erro}`); }

@@ -56,7 +56,7 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
       const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
       if (!ext) return { erro: 'sem EXT_disjoint_timer_query_webgl2' };
       const espera = ms => new Promise(f => setTimeout(f, ms));
-      for (let i = 0; i < 60 && G.Enemies.list.filter(e => e.hasModel).length < 10; i++) await espera(250);
+      await espera(4000);                        // os modelos que entram por promessa
       R.domElement.width = LARG; R.domElement.height = ALT;
 
       let coleta = null;

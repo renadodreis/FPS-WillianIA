@@ -62,7 +62,7 @@ function instalarFerramentas() {
     MP.player.vel.set(0, 0, 0);
     G.Car.group.position.set(x + 70, G.heightAt(x + 70, z), z);
     G.Heli.group.position.set(x + 90, G.heightAt(x + 90, z) + 30, z);
-    G.Structures.chestSpots.forEach(s => { s.x = 900; s.z = 900; });
+    G.Structures.chestSpots.forEach(s => { s.x = 900; s.z = 900; s.cheio = false; s.encheEm = Infinity; });   // já abertos: mede-se o alcance pelo que se guarda
   }
 
   /* Põe UM baú a `d` metros do CORPO, na direção `(ux,uz)`. Mexe no SPOT (é o

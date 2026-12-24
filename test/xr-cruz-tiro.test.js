@@ -143,7 +143,7 @@ describe('a cruz e a bala na mesma reta', { skip: !CHROME && 'Chrome não encont
       for (let x = -300; x <= 300 && !campo; x += 20) for (let z = -300; z <= 300 && !campo; z += 20) {
         const y = G.heightAt(x, z), o = new T.Vector3(x, y + 1.6, z); if (y < 2) continue;
         if ([[0, 0.5], [0.2, 0.5], [-0.2, 0.5], [0, 0.35], [0, 0.65]].every(([a, b]) => {
-          const d = new T.Vector3(a, b, -1).normalize(), q = new T.Raycaster(o, d, 0.1, 60);
+          const d = new T.Vector3(a, b, -1).normalize(), q = new T.Raycaster(o, d, 0.1, 60); q.camera = MP.camera;   // sem câmera, o raio num Sprite lança erro
           return q.intersectObjects(MP.scene.children.filter(k => k !== G.XR.rig && k.visible), true).length === 0;
         })) campo = [x, z];
       }
