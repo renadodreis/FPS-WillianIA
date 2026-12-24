@@ -342,6 +342,25 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
    para corpo de `latarias`, o teto é o de Coulomb: µ vezes o impulso contra a parede (o
    da chegada ou o que ela fez no passo anterior, o maior), dividido pelos contatos. */
 const _n = new CANNON.Vec3(), _a = new CANNON.Vec3(), _b = new CANNON.Vec3();
+
+/* A EMENDA DO GUARDA-CORPO. A barra é feita de caixas de 6 m, uma encostada na outra, e
+   cada uma tem duas pontas que ninguém vê. Deslizando, o carro afunda uns centímetros e o
+   bico achava a ponta da peça SEGUINTE: em 17 % das raspadas ele parava seco no meio da
+   barra lisa. Quem já encosta numa peça não bate na ponta da vizinha; a ponta de verdade,
+   onde a barra começa, continua lá. */
+const comprida = o => o.userData && o.userData.sourceId === 'pista' && o.shapes[0].halfExtents && o.shapes[0].halfExtents.x > 1;
+const naPonta = (c, o) => { o.quaternion.vmult(CANNON.Vec3.UNIT_X, _a); return Math.abs(_a.dot(c.ni)) > 0.6; };
+function semEmendas(contatos, atritos, chave, outro) {
+  for (const c of contatos) {
+    const eu = chave(c), o = eu && outro(c, eu);
+    if (!eu || !comprida(o) || !naPonta(c, o)) continue;
+    if (contatos.some(d => { const p = chave(d) === eu && outro(d, eu); return p && p !== o && comprida(p) && !naPonta(d, p); })) {
+      c.enabled = false;
+      for (const f of atritos) if (f.ri.almostEquals(c.ri) && f.rj.almostEquals(c.rj)) f.enabled = false;
+    }
+  }
+}
+
 export function atritoDaLataria(world, latarias) {
   const fase = world.narrowphase, original = fase.getContacts, conta = new Map(), meus = [];
   const chave = e => (latarias.has(e.bi) ? e.bi : latarias.has(e.bj) ? e.bj : null);
@@ -357,12 +376,12 @@ export function atritoDaLataria(world, latarias) {
     // também estão os que sobraram de passos bem mais antigos
     for (const c of meus) { const eu = chave(c); if (eu) ficha(eu, outro(c, eu), true).antes += Math.max(0, c.multiplier || 0) * w.dt; }
     original.call(this, p1, p2, w, result, velhos, atritos, pool);
-    meus.length = 0;
+    meus.length = 0; semEmendas(result, atritos, chave, outro);
     for (const c of result) if (chave(c)) { c.multiplier = 0; meus.push(c); }
-    for (const f of atritos) { const eu = chave(f); if (eu) ficha(eu, outro(f, eu), true).n += 0.5; }   // duas tangentes por contato
+    for (const f of atritos) { const eu = chave(f); if (eu && f.enabled) ficha(eu, outro(f, eu), true).n += 0.5; }   // duas tangentes por contato
     for (let i = 0; i + 1 < atritos.length; i += 2) {
       const f = atritos[i], g = atritos[i + 1], eu = chave(f);
-      if (!eu) continue;
+      if (!eu || !f.enabled) continue;
       f.t.cross(g.t, _n);
       f.bi.angularVelocity.cross(f.ri, _a); _a.vadd(f.bi.velocity, _a);
       f.bj.angularVelocity.cross(f.rj, _b); _b.vadd(f.bj.velocity, _b);

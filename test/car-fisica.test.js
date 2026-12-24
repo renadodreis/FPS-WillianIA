@@ -193,6 +193,64 @@ it('raspar no guarda-corpo faz deslizar; bater de frente para; de teto, arrasta'
   }
 });
 
+/* A barra do jogo é feita de caixas de 6 m. Régua: a MESMA raspada numa barra inteira, sem
+   emenda nenhuma. Em 17 % delas o bico achava a ponta escondida da peça seguinte e o carro
+   parava seco no meio da barra lisa. A ponta DE VERDADE continua parando. */
+it('na emenda do guarda-corpo o carro não engancha, e não atravessa', async () => {
+  const fita = {}, barra = async n => {
+    const Q = await pista({ pisoFixo: 'asfalto' }), C = Q.CANNON, L = 144 / n;
+    for (let i = 0; i < n; i++) { const b = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(L / 2 + (n > 1 ? 0.05 : 0), 0.6, 0.09)) }); b.userData = { sourceId: 'pista' }; b.position.set(-303 + L * (i + 0.5), 0.6, 106); b.updateAABB(); Q.world.addBody(b); }
+    return Q;
+  };
+  const pecas = await barra(24);
+  for (const [nome, Q] of [['pecas', pecas], ['inteira', await barra(1)]]) {
+    fita[nome] = [];
+    for (const n of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) for (const g of [8, 15, 20, 25]) for (const kmh of [60, 80, 95, 110]) for (const dx of [0, 2, 4]) {
+      const f = Q.roda(Q.por(n, { x: -297 + dx, z: 102.5, yaw: -g / 180 * Math.PI, kmh }), 1, () => ({ px: 0.4, py: 0.5 }));
+      fita[nome].push({ caso: `${n} a ${g}° e ${kmh} km/h`, min: Math.min(...f.map(q => q.kmh)), z: Math.max(...f.map(q => q.z)) });
+    }
+  }
+  const ruim = fita.pecas.filter((q, i) => q.min < fita.inteira[i].min * 0.6), fora = fita.pecas.filter(q => q.z > 106);
+  const pior = fita.pecas.map((q, i) => q.min / fita.inteira[i].min).sort((a, b) => a - b)[0];
+  console.log(`      ${fita.pecas.length} raspadas: ${ruim.length} engancharam, ${fora.length} atravessaram; a pior guarda ${(pior * 100).toFixed(0)} % da velocidade da barra inteira`);
+  assert.equal(ruim.length, 0, ruim.slice(0, 5).map(q => `${q.caso}: ${q.min.toFixed(0)}`).join('; '));
+  assert.equal(fora.length, 0);
+  const f = pecas.roda(pecas.por('BUGGY', { x: -318, z: 106, kmh: 60 }), 1.5, () => ({ gas: 1 }));
+  assert.ok(f.at(-1).x < -303 && f.at(-1).kmh < 20, `de frente na ponta da barra passou: x ${f.at(-1).x}, ${f.at(-1).kmh} km/h`);
+});
+
+/* A tela de quem dirige de headset (js/xr/xrveiculo.js). Uma piscada por toque, com o
+   carro deslizando na barra a 80 km/h, é dirigir às cegas. */
+it('raspar não apaga a vista; de frente apaga uma vez, e só de novo depois de solto', async () => {
+  const { criarPiscaDoTranco } = await import('../js/xr/xrveiculo.js');
+  const Q = await pista({ pisoFixo: 'asfalto' }), C = Q.CANNON;
+  // a barra do jogo é feita de peças: cada uma é um corpo, e cada corpo avisa o toque
+  for (let i = 0; i < 24; i++) { const b = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(3, 0.6, 0.09)) }); b.userData = { sourceId: 'pista' }; b.position.set(-300 + i * 6, 0.6, 106); b.updateAABB(); Q.world.addBody(b); }
+  const muro = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(0.3, 2, 20)) }); muro.position.set(-240, 1, -100); muro.updateAABB(); Q.world.addBody(muro);
+  // a trava: dez pancadas em 3 s sem desgrudar, e dez pousos de duna, são UMA piscada; solto 1 s, arma de novo
+  for (const forte of [{ batida: 12, frente: 1, pouso: 0, encosta: true }, { batida: 0, frente: 0, pouso: 9, encosta: false }]) {
+    const pisca = criarPiscaDoTranco(), nada = { batida: 0, frente: 0, pouso: 0, encosta: forte.encosta }; let n = 0;
+    for (let i = 0; i < 216; i++) if (pisca(i % 21 ? nada : forte, 1 / 72)) n++;
+    assert.equal(n, 1, `${n} piscadas em 3 s de pancadas seguidas`);
+    for (let i = 0; i < 80; i++) pisca({ ...nada, encosta: false }, 1 / 72);
+    assert.ok(pisca(forte, 1 / 72), 'solto por 1,1 s, a pancada nova não piscou');
+  }
+  const roda = (v, s, f) => { const pisca = criarPiscaDoTranco(); let n = 0, toques = 0, maior = 0;
+    for (let i = 0; i < s * 60; i++) { Q.roda(v, 1 / 60, () => f(i / 60)); const E = v.eventos; if (E.batida) toques++; maior = Math.max(maior, E.batida); if (pisca(E, 1 / 60)) n++; }
+    return { n, toques, maior }; };
+  for (const n of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
+    for (const [g, kmh] of [[8, 110], [15, 110], [25, 80]]) {
+      const t = g / 180 * Math.PI, r = roda(Q.por(n, { x: -297, z: 103, yaw: -t, kmh }), 3, () => ({ px: 0.4, py: 0.5 }));
+      console.log(`      ${n} raspando a ${g}°: ${r.toques} toques, o maior de ${r.maior.toFixed(1)} m/s, ${r.n} piscadas`);
+      assert.ok(r.toques > 0, `${n} a ${g}° não encostou`); assert.equal(r.n, 0, `${n} raspando a ${g}°: ${r.n} piscadas`);
+    }
+    const f = roda(Q.por(n, { x: -262, z: -100, kmh: 60 }), 3, () => ({ gas: 1 }));
+    const dois = roda(Q.por(n, { x: -262, z: -100, kmh: 60 }), 12, s => (s < 1.5 ? { gas: 1 } : s < 5 ? { freio: 1 } : { gas: 1 }));
+    console.log(`      ${n} de frente: ${f.n} piscada; dá ré e bate outra vez: ${dois.n}`);
+    assert.equal(f.n, 1); assert.equal(dois.n, 2, `${n}: ré e nova pancada piscaram ${dois.n} vezes`);
+  }
+});
+
 /* A estrada do jogo (relevo da semente), 1 km de curvas e descida, com o volante nas
    mãos: piloto que reage 0,2 s depois e gira o braço a 4,5 rad/s, como gente. Sem força
    de retorno, o buggy e o caminhão serpenteavam até escapar. */

@@ -47,9 +47,27 @@ export function rumoDe(q) {
 const CEDE = 0.04, FOLGA = 0.03;
 const GIRO_DO_ARO = 4;       // volta do volante por volta da roda: 4 × 0,5 rad = 115° de ponta a ponta
 
+/* QUANDO A VISTA PISCA NO TRANCO. Pancada de frente e pouso forte param a cabine em dois
+   quadros: nenhuma mola disfarça isso, e é a aceleração que enjoa. RASPAR não pisca: o
+   carro desliza na parede e quem dirige precisa ver a pista. De frente = mais de 45° com a
+   parede (raspando a 7,6 m/s contra ela, a 88 km/h, a tela apagava no meio da curva). Pisca
+   UMA vez, e só arma de novo com o carro solto por SOLTO segundos: encostado, quicando na
+   barra ou pulando de duna em duna, não repete. */
+const SOLTO = 1, PISCA = 1.7;    // s; e 1,7 × 80 ms = 0,14 s
+export function criarPiscaDoTranco() {
+  let presa = false, livre = 0;
+  return (E, dt) => {
+    const forte = E.pouso > 6 || (E.batida > 7 && E.frente > 0.7);
+    if (!presa) { presa = forte; livre = 0; return forte; }
+    livre = forte || E.encosta ? 0 : livre + dt;
+    if (livre > SOLTO) presa = false;
+    return false;
+  };
+}
+
 export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armazem = null,
   fontes = () => null, tato = null, ocupados = () => null }) {
-  const cabines = criarCabines(), motoristas = criarMotoristas(), Volante = criarVolanteXR(), assento = criarAssento();
+  const cabines = criarCabines(), motoristas = criarMotoristas(), Volante = criarVolanteXR(), assento = criarAssento(), tranco = criarPiscaDoTranco();
   /* pose do carro no quadro PASSADO: é com ela que casa a pose das mãos, que
      também é do quadro passado. Misturar os dois erra 40 cm a 100 km/h. */
   const antesG = new THREE.Matrix4(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
@@ -237,9 +255,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
         const q = grupo.quaternion;                       // -y do nariz (+X)
         descida += (Math.asin(Math.max(-1, Math.min(1, -2 * (q.x * q.y + q.w * q.z)))) - descida) * (1 - Math.exp(-dq * 2));
         balanco = assento.quadro(banco().y, dq);
-        /* pouso e batida fortes param a cabine em dois quadros: nenhuma mola
-           disfarça isso, e é a aceleração que enjoa. A vista pisca (0,16 s) */
-        if (v.eventos.pouso > 6 || v.eventos.batida > 7) XR.conforto.piscar(2);
+        if (tranco(v.eventos, dq)) XR.conforto.piscar(PISCA);
       }
       cabines.velocidade(carro().speedKmh(), null, v.din.tele);
       antesG.compose(v.group.position, v.group.quaternion, v.group.scale); temG = true;

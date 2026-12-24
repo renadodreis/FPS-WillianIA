@@ -556,16 +556,16 @@ export function createCar(deps) {
        e quem sente é o som, o controle e a lataria (faísca). Vida de veículo e de
        gente é do servidor: batida não mexe nela. */
     v.chassisBody.addEventListener('collide', e => {
-      if (!v.din.dirigido || !e.contact) return;
+      if (!v.din.dirigido || !e.contact || !e.contact.enabled) return;
       const f = Math.abs(e.contact.getImpactVelocityAlongNormal()), T = v.din.tele;
       // raspar no chão não é batida: a normal tem de ser de parede
       if (f < 2 || Math.abs(e.contact.ni.y) > 0.7 || f <= T.batida) return;
-      T.batida = f;
+      T.batida = f; T.frente = f / Math.max(f, v.chassisBody.velocity.length());   // 1 = de frente, 0 = raspando
       if (f > 6) { v.engasga = Math.max(v.engasga, Math.min(1.4, f * 0.09)); T.trocando = Math.max(T.trocando, 0.3); }
       const p = e.contact.bi === v.chassisBody ? e.contact.ri : e.contact.rj, n = e.contact.ni, b = v.chassisBody.position;
       if (f > 4) FX.burst(_bat.set(p.x + b.x, p.y + b.y, p.z + b.z), _batN.set(n.x, n.y, n.z), 'spark');
     });
-    v.engasga = 0; v.embarque = null; v.maos = null; v.eventos = { trocou: 0, batida: 0, pouso: 0 };
+    v.engasga = 0; v.embarque = null; v.maos = null; v.eventos = { trocou: 0, batida: 0, pouso: 0, frente: 0, encosta: false };
     chassisBody.addEventListener('wakeup', () => resumeSuspension(v));
     vehicles.push(v);
     return v;
@@ -749,6 +749,8 @@ export function createCar(deps) {
     /* o que ACONTECEU nos passos deste quadro: som, controle e câmera leem daqui */
     const T = cur.din.tele, E = cur.eventos, som = SFX.carro ? SFX.carro() : null;
     E.trocou = T.trocou; E.batida = T.batida; E.pouso = T.pouso > 2.5 ? T.pouso : 0;
+    E.frente = T.batida ? T.frente : 0;
+    E.encosta = world.contacts.some(c => (c.bi === cur.chassisBody || c.bj === cur.chassisBody) && Math.abs(c.ni.y) <= 0.7);
     T.trocou = T.batida = T.pouso = 0;
     if (state.driving && som) {
       if (E.trocou) som.trocou(E.trocou > 0);
