@@ -271,7 +271,9 @@
      dono. Mesmo padrão do #btnMpBack aqui em cima. -->
 <div id="deathScreen">
   <div id="deathTitle">VOCÊ MORREU</div>
-  <div id="deathSub">reiniciando...</div>
+  <div id="deathSub"></div>
+  <!-- só online: assiste na hora, sem esperar o resumo (br-game.js, __BR_assistir) -->
+  <div class="mbtn" id="btnAssistir" role="button" tabindex="0" hidden>👁 &nbsp;ASSISTIR A PARTIDA</div>
   <div id="deathBtns" hidden style="margin-top:34px">
     <div class="mbtn" id="btnRetry" role="button" tabindex="0">▶ &nbsp;JOGAR DE NOVO</div>
     <div class="mbtn sec" id="btnDeathMenu" role="button" tabindex="0" style="margin:12px auto 0">VOLTAR AO MENU</div>

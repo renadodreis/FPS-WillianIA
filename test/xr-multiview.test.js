@@ -88,6 +88,31 @@ describe('Multiview: a cena real, nos dois olhos', () => {
     assert.deepStrictEqual(r, { fora: { olhos: false, erro: 0 }, dentro: { olhos: true, erro: 0, iguais: true } });
   });
 
+  /* Na nave a suíte leu 53 comandos contra 100: quatro peças soltas viraram um lote
+     do cenário entre os dois desenhos. Aqui o lote nasce DENTRO das comparações, uma
+     vez em cada metade delas (a coleta anda um tanto por desenho). */
+  test('lote que se monta no meio da medida não vira diferença entre os dois caminhos', { timeout: 60000 }, async t => {
+    const r = await h.play(async () => {
+      const G = window.__game, { scene: S, camera, THREE: T } = window.__MP, L = G.LoteCena, C = window.__camadas, voltas = [];
+      for (const adianta of [0, 1]) {
+        const p = camera.getWorldPosition(new T.Vector3()), f = camera.getWorldDirection(new T.Vector3());
+        const pecas = [-1, 0, 1, 2].map(i => { const m = new T.Mesh(new T.BoxGeometry(0.3, 0.3, 0.3), new T.MeshStandardMaterial({ roughness: 0.123 + adianta / 10 }));
+          m.position.copy(p).addScaledVector(f, 5); m.position.x += i * 0.5; S.add(m); return m; });
+        const noLote = () => L.lotes.some(l => l.partes.some(q => q.o === pecas[0]));
+        L.debugLote(false); await window.__A.espera(200); L.debugLote(true);   // a coleta recomeça no próximo desenho
+        if (adianta) C.olhos();
+        const ruins = [], soltas = !noLote(); let n = 0;
+        for (; n < 60 && !noLote(); n++) { const c = C.comparar(); if (c.comandos * 2 !== c.comandosTres) ruins.push([c.comandos, c.comandosTres]); }
+        voltas.push({ n, montou: soltas && noLote(), ruins });
+        for (const m of pecas) S.remove(m);
+      }
+      return voltas;
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.every(v => v.montou), 'cenário: o lote não nasceu durante as comparações');
+    assert.deepStrictEqual(r.flatMap(v => v.ruins), []);
+  });
+
   /* A VINHETA tira a direção de `modelViewMatrix`, que no comando único é a do olho
      esquerdo para os dois: correndo, apanhando e na nave o escuro e o vermelho saíam
      tortos SÓ no olho direito. O cenário só vale com o efeito aceso. */
