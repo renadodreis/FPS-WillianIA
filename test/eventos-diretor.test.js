@@ -159,3 +159,26 @@ test('de qualquer ponto da pista o comboio abre, e ninguém vê caminhão aparec
   assert.equal(vistos, 0); assert.equal(fora, 0);
   assert.ok(perto > 130 && inclina < 0.03 && degrau < 0.4);
 });
+
+test('evento acabado vai embora: caminhão, caixa, bandeira e soldado emprestado', async t => {
+  const m = await montar(777), { jogo, Ev, frota } = m, P = jogo.player.pos, C = Ev.cena;
+  const vai = (x, z) => P.set(x, jogo.t.heightAt(x, z), z);
+  const naCena = () => [C.aviao, C.paraquedas, C.bandeira, ...C.caixas, ...C.carros].filter(p => p.on).length;
+  const roda = (s, f) => { for (let i = 0; i < s / DT; i++) { jogo.player.health = 100; m.passo(DT); if (f && f()) return true; } return false; };
+  const r = {};
+  for (const [tipo, x, z] of [['comboio', 150, 400], ['suprimento', 0, 40], ['invasao', 150, 300]]) {
+    vai(x, z); Ev.recomecar();
+    let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = Ev.comecar(tipo);
+    assert.ok(ev, `${tipo} não abriu`);
+    roda(tipo === 'suprimento' ? 45 : 10);
+    const durante = naCena();
+    vai(-x - 150, -z - 100);                                  // larga tudo e vai para o outro lado do mapa
+    Ev.diretor.proximo = 1e9;                                 // nenhum evento novo no meio da conta
+    const s0 = jogo.state.gameTime, foi = roda(420, () => { Ev.diretor.proximo = 1e9; return !Ev.atual && !naCena() && !Ev.emprestados.size; });
+    r[tipo] = { durante, sobrou: naCena(), emprestados: Ev.emprestados.size, s: +(jogo.state.gameTime - s0).toFixed(0), frota: frota.postos - frota.tirados };
+    assert.ok(durante >= 1, `cenário: ${tipo} não pôs nada na cena`);
+    assert.ok(foi, `${tipo} deixou sobra: ${JSON.stringify(r[tipo])}`);
+    assert.equal(frota.postos, frota.tirados, `${tipo}: caminhão preso na frota`);
+  }
+  t.diagnostic(JSON.stringify(r));
+});
