@@ -85,6 +85,7 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
   mat.customProgramCacheKey = () => 'estrada';
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'pistaMesh';
+  mesh.userData.peleDoChao = true; // fora da grade da oclusão da mira (js/oclusao.js)
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;      // dá a volta no mapa: está sempre no quadro
   mesh.renderOrder = 0.7;          // antes da grama (0,8 no VR, js/xr/xrquality.js) e do terreno (0,9): o z corta o que está debaixo dela

@@ -47,6 +47,13 @@ function montar(opts = {}) {
 }
 const X = { x: 1, y: 0, z: 0 };
 
+/* até onde a lataria vai no eixo k (0 comprimento, 2 largura), na altura y e no
+   meio do carro: a face da peça mais saliente que cruza essa linha */
+const face = (T, k, lado, y) => {
+  const pecas = T.caixas.filter(c => y > c.min[1] && y < c.max[1] && c.min[2 - k] < 0 && c.max[2 - k] > 0);
+  return lado === 'max' ? Math.max(...pecas.map(c => c.max[k])) : Math.min(...pecas.map(c => c.min[k]));
+};
+
 describe('js/veiculos.js — o cliente da vida do veículo', () => {
   let V, VV;
   beforeEach(async () => {
@@ -60,14 +67,14 @@ describe('js/veiculos.js — o cliente da vida do veículo', () => {
     const m = montar();
     const F = V.criarVeiculos(m.deps);
     const o = { x: 0, y: 0.1, z: 0 };
-    assert.ok(Math.abs(F.raio(o, X, 100).t - (10 - VV.TIPOS.buggy.caixas[0].max[0])) < 1e-9);
+    assert.ok(Math.abs(F.raio(o, X, 100).t - (10 + face(VV.TIPOS.buggy, 0, 'min', 0.1))) < 1e-9);
     m.vehicles[0].group.position.x = 20; // andou depois de criado
-    assert.ok(Math.abs(F.raio(o, X, 100).t - (20 - VV.TIPOS.buggy.caixas[0].max[0])) < 1e-9, 'pose congelada na criação');
+    assert.ok(Math.abs(F.raio(o, X, 100).t - (20 + face(VV.TIPOS.buggy, 0, 'min', 0.1))) < 1e-9, 'pose congelada na criação');
     // caminhão girado 90°: pelo lado X ele mostra a LARGURA
     m.vehicles[0].group.position.x = 500; m.vehicles[1].group.position.x = 500;
     const h = F.raio({ x: 60, y: 0.5, z: 0 }, X, 100);
     assert.equal(h.alvo.tipo, 'caminhao');
-    assert.ok(Math.abs(h.t - (20 - VV.TIPOS.caminhao.caixas[0].max[2])) < 1e-9, `giro ignorado: ${h.t}`);
+    assert.ok(Math.abs(h.t - (20 - face(VV.TIPOS.caminhao, 2, 'max', 0.5))) < 1e-9, `giro ignorado: ${h.t}`);
   });
 
   it('"meu veículo": o que eu dirijo ou piloto — e `ignorar` o tira da conta', () => {
@@ -76,7 +83,7 @@ describe('js/veiculos.js — o cliente da vida do veículo', () => {
     assert.equal(F.meu(), null);
     m.state.driving = true;
     assert.equal(F.meu().id, 0);
-    assert.ok(Math.abs(F.bloqueio({ x: 0, y: 0.1, z: 0 }, X, 100, F.meu()) - (40 + VV.TIPOS.esportivo.caixas[0].min[0])) < 1e-9);
+    assert.ok(Math.abs(F.bloqueio({ x: 0, y: 0.1, z: 0 }, X, 100, F.meu()) - (40 + face(VV.TIPOS.esportivo, 0, 'min', 0.1))) < 1e-9);
     m.state.driving = false; m.state.flying = true;
     assert.equal(F.meu().id, 'heli');
   });
@@ -109,7 +116,7 @@ describe('js/veiculos.js — o cliente da vida do veículo', () => {
     const F = V.criarVeiculos(m.deps);
     F.acertarBala(F.porId(0), 34, { codigo: 'FACA' }, null);
     assert.equal(F.porId(0).vida, 780);
-    F.explosao({ x: 10 - VV.TIPOS.buggy.caixas[0].max[0], y: 0, z: 0 }, 'BAZUCA', 7.5, 110);
+    F.explosao({ x: 10 + face(VV.TIPOS.buggy, 0, 'min', 0), y: 0, z: 0 }, 'BAZUCA', 7.5, 110);
     assert.equal(F.porId(0).estado, 'queimando');
   });
 
@@ -137,12 +144,14 @@ describe('js/veiculos.js — o cliente da vida do veículo', () => {
     let bloqueado = true;
     const m = montar({ rayBlockedAt: (o, d, len) => (bloqueado ? len * 0.5 : Infinity) });
     const F = V.criarVeiculos(m.deps);
-    const lat = 40 + VV.TIPOS.esportivo.caixas[0].min[0];
+    const lat = 40 + face(VV.TIPOS.esportivo, 0, 'min', 0);
     F.explosao({ x: lat - 3, y: 0, z: 0 }, 'GRANADA', 7.5, 110);
     assert.equal(F.porId(1).vida, 1170, 'estilhaço atravessou a parede');
     bloqueado = false;
     F.explosao({ x: lat - 3, y: 0, z: 0 }, 'GRANADA', 7.5, 110);
-    const esperado = VV.danoExplosivoNoVeiculo('GRANADA', Math.round(110 * (1 - 3 / 7.5) + 20));
+    const dist = VV.distanciaAoVeiculo({ x: lat - 3, y: 0, z: 0 }, { x: 40, y: 0, z: 0, yaw: 0 }, 'esportivo');
+    assert.ok(dist > 2.8 && dist <= 3, `a lataria mais perto está a ${dist} m`);
+    const esperado = VV.danoExplosivoNoVeiculo('GRANADA', Math.round(110 * (1 - dist / 7.5) + 20));
     assert.ok(Math.abs(1170 - F.porId(1).vida - esperado) < 1e-9, `dano ${1170 - F.porId(1).vida} × ${esperado}`);
   });
 
