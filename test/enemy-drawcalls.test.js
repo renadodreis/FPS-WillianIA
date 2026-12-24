@@ -36,13 +36,16 @@ const { LER_PECAS } = require('./helpers/pecas');
    (B7), e o stream seedado depois da vegetação encurtou 7.756 sorteios na
    seed 424242 — tudo aqui é a jusante. De novo, `casas` e `animais` batem com
    os que carregamento-determinismo e animal-drawcalls colheram por conta
-   própria (três boots independentes). */
+   própria (três boots independentes).
+   RECAPTURADO em 2026-12-24: a estrada em volta do mapa mudou o chão, e com
+   ele quantas vezes cada lugar é recusado. Os mesmos números saem da árvore SEM
+   os bonecos novos (c37ec4e), e as casas são as de carregamento-determinismo. */
 const OURO_SEED = {
-  casas: [[282.0061, 67.3333], [293.8766, -40.1685], [-28.0209, -359.6991]],
-  waypoints: [[296.755, 69.0576], [306.3085, -34.7652], [-17.3012, -353.6826]],
-  yaws: [3.3886, 1.096, 2.3368],
+  casas: [[140.7524, 374.4036], [-271.1927, 327.0949], [213.0201, 374.241]],
+  waypoints: [[151.7632, 378.1091], [-256.3823, 327.3808], [229.987, 374.821]],
+  yaws: [5.9281, 1.3135, 2.2144],
   // 8 herbívoros com tamanho sorteado + 5 predadores de tamanho fixo (0,85)
-  animais: [1.0784, 1.094, 0.995, 1.0415, 0.9101, 1.1069, 1.0152, 1.0936,
+  animais: [1.114, 0.9614, 1.04, 1.1126, 0.9815, 0.9279, 0.984, 1.0348,
     0.85, 0.85, 0.85, 0.85, 0.85],
 };
 
