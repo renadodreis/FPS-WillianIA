@@ -2326,6 +2326,7 @@ function applyTouchLook(dt) {
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
 const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
+let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
   const banco = VistaVeiculo.quadro();
@@ -3942,7 +3943,7 @@ const XRUI = createXrUi({
     /* `calibrar()` junto: a referência de altura do corpo não desce sozinha
        (ela só sobe, com sustentação), e recentrar é o gesto que o jogador já
        usa quando alguma coisa ficou fora do lugar. */
-    recentrar: () => { XR.giro.zerar(); xrYaw = 0; XR.corpo.calibrar(); VistaVeiculo.recentrar(); placeRigXR(); },
+    recentrar: () => { XR.giro.zerar(); xrYaw = 0; XR.corpo.calibrar(); entradaXR.levantar(); VistaVeiculo.recentrar(); placeRigXR(); },
     /* SAIR encerra a sessão junto, e é deliberado: `voltarAoMenu()` aterrissa
        no menu principal, que ainda é DOM. Sair da partida sem sair do VR
        deixaria o jogador de pé no mundo sem menu — o beco que esta rodada veio
@@ -4498,11 +4499,17 @@ function tick(forceDt) {
        mass — of the user's fist"), e o boneco mirava a âncora do guarda-mão da
        ARMA, a 0,55–0,64 m dali e fora do alcance do braço. XR.corpo repassa por
        `userData` para js/fpbody.js (mesmo canal de `encurtar`/`pernaDobra`). */
-    /* e o que distingue AGACHOU de SENTOU (js/xr/xraltura.js) */
+    /* e o que distingue AGACHOU de SENTOU (js/xr/xraltura.js). Com o corpo já baixo, o
+       analógico de agachar só pode querer dizer "levanta": travado como agachar, ele
+       segurava a pessoa no chão depois de tudo (laudo do revisor 2, defeito 2). */
+    const pedeDePe = XR.corpo.agachado && cmd.agachar && !_xrAgachaBotao;
+    if (pedeDePe) { entradaXR.levantar(); cmd.agachar = false; }
+    _xrAgachaBotao = cmd.agachar;
     XR.corpo.update(dt, XR.punho('left') || XR.mao('left'), {
-      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular,
+      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe,
       calmo: !state.started || player.dead || state.driving || state.flying || !!window.__BR_espectador,
     });
+    if (XR.altura.duvida()) XRHud.mensagem('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { dica: true });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
 
