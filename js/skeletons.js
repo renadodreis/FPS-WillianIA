@@ -1,13 +1,16 @@
-/* esqueletos caçadores: vários espalhados pelo mapa, caçam o player
-   sem parar, DESVIANDO de árvores, pedras e paredes (têm corpo: a
-   colisão empurra pra fora e o excesso vira deslize tangencial, então
-   eles contornam e seguem a caça). Batem de perto, morrem com tiro
-   (extraTargets) e renascem longe. Modelo GLB com rig — caminhada,
-   empunhadura e ataque são animados proceduralmente nos ossos. */
+/* ESQUELETOS: moram em ruína, torre e cabana, e guardam o lugar deles. Um por
+   lugar. Percebem por visão e som, vêm até dois de cada vez, erram o golpe em
+   quem sai da frente, perdem o rastro e voltam para casa (js/mente.js decide,
+   js/passo.js anda). Até 23/12/2026 os sete sabiam onde o jogador estava, de
+   qualquer distância, e voltavam 20 s depois de morrer: era o enxame.
+   Modelo GLB com rig — caminhada, empunhadura e ataque são animados
+   proceduralmente nos ossos. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js';
-import { meleeBlocked, noHelicoptero } from './aihelpers.js';
+import { meleeBlocked, noHelicoptero, linhaLivre, corpoEmSolido } from './aihelpers.js';
+import { diretorDe, sorteador, novaMente, pensar, provocar, anguloCurto, PESO } from './mente.js';
+import { criarPasso, novoPasso } from './passo.js';
 import { fundirPorAtlas, noSeed } from './meshutils.js';
 import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 
@@ -127,7 +130,10 @@ function animateSkeleton(sk, dt, t, moving) {
   const b = sk.bones;
   const targetMove = moving && !sk.attacking ? 1 : 0;
   sk.moveBlend += (targetMove - sk.moveBlend) * (1 - Math.exp(-10 * dt));
-  if (moving && !sk.attacking) sk.phase += dt * 9;
+  /* a passada sai da DISTÂNCIA andada, não do relógio: com relógio o pé
+     patinava a cada mudança de velocidade. 2,16 m por ciclo é o que o balanço
+     do pé deste rig cobre no chão. */
+  sk.phase += sk.passo.andou * Math.PI * 2 / 2.16; sk.passo.andou = 0;
 
   const walk = sk.moveBlend;
   const stride = Math.sin(sk.phase); // >0: perna E à frente
@@ -222,33 +228,40 @@ function animateSkeleton(sk, dt, t, moving) {
 }
 
 export function createSkeletons(deps) {
-  const { rand, TAU, heightAt, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed,
-    player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state = null } = deps;
+  const { rand, TAU, heightAt, groundAt = null, retaNoRelevo = null, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed,
+    player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state = null, lastShotInfo = null, worldSeed = 424242 } = deps;
 
-  const COUNT = 7, HP = 90, SPEED = 3.1, MELEE_DMG = 12, MELEE_RANGE = 1.8, MELEE_CD = 1.15;
-  const ATTACK_DURATION = 0.9, HIT_AT = 0.48;
+  const COUNT = 7, HP = 90, MELEE_DMG = 12, MELEE_RANGE = 1.8;
+  /* o golpe se anuncia: a espada sobe, range, e só desce aos 0,55 s. A mira
+     trava na subida, então um passo para o lado ou para trás sai dele */
+  const ATTACK_DURATION = 1.15, HIT_AT = 0.48, TRAVA_AT = 0.3;
   const MIN_SPAWN_SEPARATION = 24;
+  const CEREBRO = { alcance: 38, ouve: 45, anda: 1.35, corre: 3.3, peso: PESO.esqueleto, golpe: MELEE_RANGE,
+    cerco: 7.5, coleira: 60, procura: 11, passeio: 6 };
+  const VOLTA_S = [150, 210], LONGE_M = 70;      // lugar limpo fica limpo
   const list = [];
+  const sorte = sorteador(worldSeed ^ 0x5E1E70);
+  const D = diretorDe(player);
+  const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
   let enabled = true;
 
-  /* ONBOARDING (P0 item 5 da missão) — SÓ liga quando o game.js chama
-     `iniciarOnboarding()`, e ele só faz isso em solo dentro de sessão XR
-     (ver o call site em `startGame`/`restartMatch`). Fora daí este bloco
-     inteiro é `onboardingAtivo === false` e o comportamento é IDÊNTICO ao
-     de sempre — os 7 perseguem de qualquer distância desde o frame 1, que é
-     o que test/skeletons.test.js já tranca como intencional.
+  const mundo3 = { Structures, heightAt, retaNoRelevo, obstaclesNear };
+  const _de = new THREE.Vector3(), _ate = new THREE.Vector3();
+  const veJogador = p => {
+    _de.set(p.x, p.y + 1.75, p.z);
+    _ate.copy(player.pos); _ate.y += 1.55 - 0.55 * (player.crouchT || 0);
+    return linhaLivre(_de, _ate, mundo3);
+  };
+  const mundo = { player, ve: veJogador, alcancavel: true, escuro: 0, tiro: lastShotInfo, agora: 0 };
 
-     GRAÇA (15s): nenhum ataque começa, então nenhum dano sai — sem tocar em
-     `playerDamage` nem no dano de outra fonte.
-     JANELA (60s): só os `ONBOARD_MAX_ATIVOS` esqueletos mais PRÓXIMOS podem
-     perseguir; o resto fica parado (passivo) até a janela fechar ou até um
-     dos ativos morrer e abrir vaga no próximo frame. É "entrada gradual",
-     não "menos esqueletos" — os 7 continuam existindo e vivos. */
-  const ONBOARD_GRACE = 15, ONBOARD_JANELA = 60, ONBOARD_MAX_ATIVOS = 2;
-  let onboardingAtivo = false, onboardingT = 0;
-  function iniciarOnboarding() { onboardingAtivo = true; onboardingT = 0; }
+  /* nascer e renascer (js/game.js chama no solo em VR, na entrada e no JOGAR DE
+     NOVO): 15 s em que ninguém percebe nem ataca, e quem vinha atrás desiste */
+  function iniciarOnboarding() {
+    D.graca(15);
+    for (const sk of list) { sk.mente.medo = 0; if (sk.mente.casa) { sk.mente.estado = 'VOLTA'; sk.mente.desde = D.relogio; } }
+  }
 
-  const api = { list, update, setEnabled, iniciarOnboarding, modelReady: false };
+  const api = { list, update, setEnabled, iniciarOnboarding, modelReady: false, diretor: D };
 
   function setEnabled(value) {
     enabled = !!value;
@@ -258,26 +271,33 @@ export function createSkeletons(deps) {
     }
   }
 
-  // ponto de chão firme (fora de lago) — pra spawn e respawn
-  function drySpot(cx, cz, rMin, rMax) {
-    const valid = (x, z) => heightAt(x, z) > WATER_LEVEL + 0.5 && list.every(sk =>
-      !sk.alive || Math.hypot(x - sk.group.position.x, z - sk.group.position.z) >= MIN_SPAWN_SEPARATION);
-    for (let i = 0; i < 24; i++) {
-      const a = rand(TAU), r = rand(rMin, rMax);
-      const x = THREE.MathUtils.clamp(cx + Math.cos(a) * r, -520, 520);
-      const z = THREE.MathUtils.clamp(cz + Math.sin(a) * r, -520, 520);
-      if (valid(x, z)) return { x, z };
-    }
-    // RNG pode repetir a mesma amostra; varredura determinística mantém a separação.
-    for (const r of [rMin, (rMin + rMax) / 2, rMax]) {
-      for (let i = 0; i < 48; i++) {
-        const a = i / 48 * TAU;
-        const x = THREE.MathUtils.clamp(cx + Math.cos(a) * r, -520, 520);
-        const z = THREE.MathUtils.clamp(cz + Math.sin(a) * r, -520, 520);
-        if (valid(x, z)) return { x, z };
+  const serve = (x, z) => Math.abs(x) < 520 && Math.abs(z) < 520 && heightAt(x, z) > WATER_LEVEL + 0.5 &&
+    list.every(sk => !sk.mente.casa || Math.hypot(x - sk.mente.casa.x, z - sk.mente.casa.z) >= MIN_SPAWN_SEPARATION) &&
+    !corpoEmSolido(_de.set(x, heightAt(x, z), z), 0.6, 1.9, Structures) &&
+    !(typeof obstaclesNear === 'function' && obstaclesNear(x, z).some(o => o.corpo !== false && Math.hypot(o.x - x, o.z - z) < o.r + 0.6));
+  /* A CASA de cada um: ruína, torre ou cabana do mapa, a mais afastada das que
+     já têm dono; sem construção que sirva, um ponto seco qualquer */
+  function acharCasa(cx, cz) {
+    const sitios = ((Structures && Structures.sites) || []).filter(s => (s.type === 'ruína' || s.type === 'torre' || s.type === 'cabana')
+      && Math.hypot(s.x - cx, s.z - cz) > 75);
+    const folga = s => Math.min(...list.map(sk => (sk.mente.casa ? Math.hypot(s.x - sk.mente.casa.x, s.z - sk.mente.casa.z) : 1e4)), 1e4);
+    sitios.sort((a, b) => folga(b) - folga(a) || a.x - b.x);
+    for (const s of sitios) {
+      if (folga(s) < MIN_SPAWN_SEPARATION + 12) break;
+      for (let i = 0; i < 16; i++) {
+        const a = sorte(TAU), r = s.r + 1 + (i % 4), x = s.x + Math.cos(a) * r, z = s.z + Math.sin(a) * r;
+        if (serve(x, z)) return { x, z };
       }
     }
-    return { x: cx + rMin, z: cz };
+    for (let i = 0; i < 24; i++) {
+      const a = sorte(TAU), r = sorte(90, 460), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      if (serve(x, z)) return { x, z };
+    }
+    for (const r of [90, 275, 460]) for (let i = 0; i < 48; i++) {
+      const a = i / 48 * TAU, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      if (serve(x, z)) return { x, z };
+    }
+    return { x: cx + 90, z: cz };
   }
 
   function makeSkeleton() {
@@ -288,6 +308,8 @@ export function createSkeletons(deps) {
       group: g, alive: false, enabled, hp: 0, yaw: 0, phase: rand(TAU), idlePhase: rand(TAU),
       side: list.length % 2 ? 1 : -1, // lado fixo do contorno (metade pra cada)
       hitT: 0, respawnT: 0, groanT: rand(6), bones: null, rest: null,
+      mente: novaMente(sorte), passo: novoPasso(), casa: null, espera: 0,
+      get estado() { return this.mente.estado; },
       model: null, modelBaseY: 0, modelBaseQuaternion: new THREE.Quaternion(),
       moveBlend: 0, attacking: false, attackT: 0, attackHit: false,
       attackDuration: ATTACK_DURATION, targetDistance: Infinity,
@@ -301,14 +323,16 @@ export function createSkeletons(deps) {
       damage(dmg) {
         if (!this.alive || !this.enabled) return false;
         this.hp -= dmg;
+        provocar(this.mente, player, D);
         if (this.hp <= 0) {
           this.alive = false;
           this.attacking = false;
           this.group.visible = false;
-          this.respawnT = rand(18, 22); // volta pra caça logo, mas longe
+          this.respawnT = sorte(...VOLTA_S);
+          D.morreu(this.mente, this.targetDistance);
           addScore(90, true);
           addKillFeed('<b>Você</b> ▸ Esqueleto');
-          if (Math.random() < 0.3) Pickups.drop(g.position);
+          Pickups.drop(g.position, false, 'esqueleto');   // todo inimigo entrega (js/recompensa.js)
           return true;
         }
         return false;
@@ -404,115 +428,95 @@ export function createSkeletons(deps) {
         if (missing.length) console.warn('[esqueletos] ossos não encontrados:', missing.join(', '));
       }
 
-      // nasce espalhado pelo mapa, longe do acampamento inicial
-      const p = drySpot(player.pos.x, player.pos.z, 90, 460);
-      sk.group.position.set(p.x, heightAt(p.x, p.z), p.z);
-      sk.hp = HP;
-      sk.alive = true;
-      sk.group.visible = enabled && sk.alive;
+      nascer(sk);
     }
     api.modelReady = true;
   }, undefined, e => console.warn('[esqueletos] modelo não carregou', e));
 
+  function nascer(sk) {
+    if (!sk.casa) { sk.casa = acharCasa(player.pos.x, player.pos.z); sk.mente.casa = { ...sk.casa }; }
+    const { x, z } = sk.casa, m = sk.mente;
+    sk.group.position.set(x, heightAt(x, z), z);
+    m.casa = { x, z }; m.px = x; m.pz = z; m.estado = 'POSTO'; m.medo = 0; m.vendo = false; m.voltas = 0; m.ate = D.relogio + sorte(1, 8); m.base = sorte(TAU);
+    Object.assign(sk.passo, novoPasso()); sk.passo.yaw = sk.yaw = m.base;
+    sk.hp = HP; sk.alive = true;
+    sk.attacking = false; sk.attackT = 0; sk.attackHit = false; sk.moveBlend = 0; sk.hitT = 0;
+    sk.group.visible = enabled;
+  }
+  // a casa fora da vista e longe: ninguém brota na frente do jogador
+  function podeVoltar(sk) {
+    const d = Math.hypot(player.pos.x - sk.casa.x, player.pos.z - sk.casa.z);
+    if (d < LONGE_M) return false;
+    if (d > 150) return true;
+    return !veJogador(_ate2.set(sk.casa.x, heightAt(sk.casa.x, sk.casa.z), sk.casa.z));
+  }
+  const _ate2 = new THREE.Vector3();
+
   function update(dt, t) {
     if (!enabled) return;
-    if (onboardingAtivo) onboardingT += dt;
-    const emGraca = onboardingAtivo && onboardingT < ONBOARD_GRACE;
+    D.passo(t);
     // no helicóptero ninguém caça nem acerta (js/aihelpers.js:noHelicoptero)
-    const alcancavel = !player.dead && !noHelicoptero(state);
-    /* Só recalcula "quem tem vaga pra perseguir" enquanto a janela vale —
-       fora do onboarding isto fica `null` e ninguém é passivo, que é o
-       comportamento de sempre. */
-    let ativosPermitidos = null;
-    if (onboardingAtivo && onboardingT < ONBOARD_JANELA) {
-      ativosPermitidos = new Set(
-        list.filter(sk => sk.alive)
-          .sort((a, b) => {
-            const da = (player.pos.x - a.group.position.x) ** 2 + (player.pos.z - a.group.position.z) ** 2;
-            const db = (player.pos.x - b.group.position.x) ** 2 + (player.pos.z - b.group.position.z) ** 2;
-            return da - db;
-          })
-          .slice(0, ONBOARD_MAX_ATIVOS));
-    }
+    const alcancavel = mundo.alcancavel = !player.dead && !noHelicoptero(state);
+    mundo.agora = t; mundo.escuro = (scene.userData && scene.userData.noite) || 0;
     for (const sk of list) {
-      const passivo = !!(ativosPermitidos && !ativosPermitidos.has(sk));
       const g = sk.group;
       if (!sk.alive) {
         if (!api.modelReady) continue;
         sk.respawnT -= dt;
-        if (sk.respawnT <= 0 && !player.dead) {
-          const p = drySpot(player.pos.x, player.pos.z, 60, 140);
-          g.position.set(p.x, heightAt(p.x, p.z), p.z);
-          sk.hp = HP;
-          sk.alive = true;
-          sk.attacking = false;
-          sk.attackT = 0;
-          sk.attackHit = false;
-          sk.moveBlend = 0;
-          g.visible = true;
-        }
+        if (sk.respawnT <= 0 && !player.dead) { if (!sk.casa || podeVoltar(sk)) nascer(sk); else sk.respawnT = 3; }
         continue;
       }
+      const p = g.position, m = sk.mente, c = sk.passo;
+      /* longe de todo mundo o passo é mais grosso: a névoa fecha em 300 m */
+      let q = dt;
+      const dP = sk.targetDistance = Math.hypot(player.pos.x - p.x, player.pos.z - p.z);
+      if (dP > 140 && dt > 0) { sk.espera += dt; if (sk.espera < 0.1) continue; q = sk.espera; sk.espera = 0; }
+      pensar(m, CEREBRO, p, c.yaw, q, D, mundo, sorte);
 
-      const dx = player.pos.x - g.position.x, dz = player.pos.z - g.position.z;
-      const dP = Math.hypot(dx, dz);
-      sk.targetDistance = dP;
-      const moveStartX = g.position.x, moveStartZ = g.position.z;
-      if (!passivo && dP > 1.5 && alcancavel && !sk.attacking) {
-        g.position.x += dx / dP * SPEED * dt;
-        g.position.z += dz / dP * SPEED * dt;
-        sk.yaw = Math.atan2(dx, dz);
-      }
-
-      // árvore/pedra empurra pra fora, com deslize tangencial pra contornar.
-      for (const o of obstaclesNear(g.position.x, g.position.z)) {
-        if (o.corpo === false) continue;           // fatia de bala não empurra
-        const ox = g.position.x - o.x, oz = g.position.z - o.z;
-        const d = Math.hypot(ox, oz), rr = o.r + 0.35;
-        if (d >= rr || d < 1e-4) continue;
-        const push = rr - d;
-        g.position.x += (ox / d) * push + (-oz / d) * push * sk.side;
-        g.position.z += (oz / d) * push + (ox / d) * push * sk.side;
-      }
-      Structures.collide(g.position, 0.35, 1.8); // paredes/ruínas também seguram
-      g.position.y = heightAt(g.position.x, g.position.z);
-      const movedX = g.position.x - moveStartX, movedZ = g.position.z - moveStartZ;
-      const movedSq = movedX * movedX + movedZ * movedZ;
-      if (movedSq > 1e-8) sk.yaw = Math.atan2(movedX, movedZ);
-      else if (dP > 1e-4) sk.yaw = Math.atan2(dx, dz);
-      g.rotation.y = sk.yaw;
-
-      sk.hitT = Math.max(0, sk.hitT - dt);
       if (sk.attacking) {
-        sk.attackT += dt;
+        const k = sk.attackT / ATTACK_DURATION, trava = k > TRAVA_AT;
+        // vira devagar enquanto ergue; na descida avança meio passo e não corrige mais
+        const x = p.x + Math.sin(c.yaw), z = p.z + Math.cos(c.yaw);
+        passo.andar(c, p, trava && k < HIT_AT && dP > 1.1 ? { x, z } : null, 2.2, q,
+          { olhar: trava ? c.yaw : Math.atan2(player.pos.x - p.x, player.pos.z - p.z), giro: 3.2, vizinhos: list, eu: sk });
+      } else {
+        passo.andar(c, p, m.destino, m.vel, q, { olhar: m.olhar, giro: m.estado === 'CACA' ? 6 : 3.2, vizinhos: list, eu: sk,
+          chega: m.estado === 'CACA' ? 1.1 : 0.7 });
+        m.preso = c.preso;
+      }
+      sk.yaw = c.yaw; g.rotation.y = sk.yaw;
+
+      sk.hitT = Math.max(0, sk.hitT - q);
+      if (sk.attacking) {
+        sk.attackT += q;
         const attackP = sk.attackT / ATTACK_DURATION;
         if (!sk.attackHit && attackP >= HIT_AT) {
           sk.attackHit = true;
-          const hitDx = player.pos.x - g.position.x, hitDz = player.pos.z - g.position.z;
-          const hitDistance = Math.hypot(hitDx, hitDz);
-          if (alcancavel && hitDistance < MELEE_RANGE + 0.25 &&
+          const hitDx = player.pos.x - p.x, hitDz = player.pos.z - p.z, hd = Math.hypot(hitDx, hitDz);
+          // a lâmina desce na frente dele: quem saiu do caminho não leva
+          const naFrente = hd < 0.6 || Math.abs(anguloCurto(Math.atan2(hitDx, hitDz) - c.yaw)) < 0.75;
+          if (alcancavel && naFrente && hd < MELEE_RANGE + 0.25 &&
               !meleeBlocked(sk.group, player.pos, Structures, obstaclesNear)) {
-            playerDamage(MELEE_DMG, g.position, { type: 'skeleton' });
+            playerDamage(MELEE_DMG, p, { type: 'skeleton' });
           }
         }
         if (attackP >= 1) {
-          sk.attacking = false;
-          sk.attackT = 0;
-          sk.attackHit = false;
+          sk.attacking = false; sk.attackT = 0; sk.attackHit = false;
+          // bateu ou errou, sai do meio e cede a vez
+          m.folgaAte = D.relogio + sorte(1.0, 1.8); D.soltar(m); m.vez = false;
         }
-      } else if (!passivo && !emGraca && dP < MELEE_RANGE && sk.hitT <= 0 && alcancavel &&
+      } else if (m.vez && dP < MELEE_RANGE && sk.hitT <= 0 && alcancavel && !D.emGraca &&
+                 Math.abs(anguloCurto(Math.atan2(player.pos.x - p.x, player.pos.z - p.z) - c.yaw)) < 0.6 &&
                  !meleeBlocked(sk.group, player.pos, Structures, obstaclesNear)) {
-        sk.attacking = true;
-        sk.attackT = 0;
-        sk.attackHit = false;
-        sk.hitT = MELEE_CD;
+        sk.attacking = true; sk.attackT = 0; sk.attackHit = false; sk.hitT = ATTACK_DURATION;
+        SFX.groan(p);
       }
 
-      animateSkeleton(sk, dt, t, movedSq > 1e-7);
-      sk.groanT -= dt;
+      animateSkeleton(sk, q, t, c.vel > 0.15);
+      sk.groanT -= q;
       if (sk.groanT <= 0 && dP < 28) {
-        sk.groanT = rand(5, 11);
-        SFX.groan(sk.group.position);
+        sk.groanT = m.estado === 'CACA' ? sorte(4, 8) : sorte(9, 18);
+        SFX.groan(p);
       }
     }
   }

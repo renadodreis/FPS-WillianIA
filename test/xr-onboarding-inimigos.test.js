@@ -7,11 +7,8 @@
    Como aceite inicial: pelo menos 15s sem dano [...] no máximo dois
    atacantes próximos durante o primeiro minuto."
 
-   ANTES DESTA RODADA, js/skeletons.js não tinha isso: os 7 esqueletos
-   perseguem o jogador de QUALQUER distância desde o primeiro frame —
-   test/skeletons.test.js já cobre isso como comportamento INTENCIONAL do
-   jogo normal ("um esqueleto longe, então ele caça o player sem desistir").
-   Este arquivo não mexe nisso: mede um modo NOVO, opt-in, que só liga quando
+   O teto de dois virou regra do jogo inteiro em 2026-12-23 (js/mente.js,
+   test/ritmo-solo). O que sobra daqui é a GRAÇA de 15 s, que só liga quando
    o game.js chama `Skeletons.iniciarOnboarding()` — e isso só pode
    acontecer em solo (`!__MP_active`, `!__BR_active`) dentro de sessão XR.
 
@@ -130,132 +127,47 @@ describe('onboarding de inimigos — comportamento (Skeletons.update direto)',
         `${r.maxAtivosSimultaneos} esqueletos ativos ao mesmo tempo — o teto pedido é 2`);
     });
 
-    it('sem onboarding (comportamento de sempre): o teto de 2 NÃO se aplica', async () => {
+    /* ATÉ 2026-12-23 este caso cobrava o contrário ("sem onboarding mais de 2
+       devem perseguir juntos"): o teto era só do primeiro minuto em VR. O dono
+       jogou e disse "vai vindo em enxames, já está ficando chato", e o teto
+       virou regra do jogo inteiro (js/mente.js). O que o onboarding dá a mais é
+       a graça de 15 s. */
+    it('sem onboarding: não há graça, mas o teto de 2 continua', async () => {
       const r = await h.play(() => {
         const G = window.__game;
         window.QA.reset(30, 30);
-        // sem iniciarOnboarding(): é o estado padrão do jogo hoje
+        for (let i = 0; i < 20 * 60; i++) G.Skeletons.update(1 / 60, i / 60); // gasta a graça do caso anterior
         window.__ONB.empilhar(G);
+        window.QA.MP.player.health = 100;
         return window.__ONB.medir(G);
       });
-      assert.ok(r.maxAtivosSimultaneos > 2,
-        'sem onboarding mais de 2 esqueletos devem perseguir juntos — senão o teto virou permanente ' +
-        'e deixou de ser um modo opt-in isolado');
+      assert.ok(r.primeiroDanoEm !== null && r.primeiroDanoEm < 15, `sem graça, o 1º golpe saiu em ${r.primeiroDanoEm} s`);
+      assert.ok(r.maxAtivosSimultaneos <= 2, `${r.maxAtivosSimultaneos} esqueletos ativos ao mesmo tempo`);
     });
 
-    /* ÚLTIMO da bateria de propósito: `iniciarOnboarding()` não tem "desligar"
-       (é opt-in de uma via, por construção), e `onboardingT` some, não zera,
-       entre chamadas de `update()` — outro `it()` depois deste herdaria o
-       relógio já rearmado e a suposição de "onboarding desligado" do caso
-       acima quebraria. Ver o comentário da Rodada 21 em docs/vr/progresso.md. */
-    it('matar os 2 ativos libera vaga pro próximo mais próximo NO PRÓXIMO FRAME — sem fantasma, sem enxame',
-      async () => {
-        /* O ACEITE PEDE "eliminar 3 inimigos sem enxame ou spawn injusto".
-           Os dois casos acima medem o TETO parado; nenhum mede o que acontece
-           DEPOIS de matar — é aí que um esqueleto morto poderia continuar
-           contando pra vaga (fantasma) ou nenhum substituto assumir (o
-           jogador ficaria livre demais, o que também não é o pedido: entrada
-           GRADUAL, não zero depois da graça).
-
-           "ATIVO" É DISTÂNCIA CAINDO ABAIXO DO SPAWN, não "chegou ao alcance
-           de ataque". Primeira versão deste teste cobrava `attacking ||
-           targetDistance<1.6` e morreu num falso-negativo: a régua de
-           NAVEGAÇÃO (desviar de obstáculo/estrutura perto do spawn de teste)
-           é outro assunto, já coberto em test/skeletons.test.js ("dado um
-           obstáculo no caminho, então o esqueleto DESVIA"). O que ESTE teste
-           garante é elegibilidade (a vaga abriu e foi ocupada), não a
-           geometria do trajeto até o corpo a corpo — medido: o candidato a
-           9 m andou 9,00→6,78 m em 1 s e depois ficou preso contra algo perto
-           de (30,30) pelo resto da janela; exigir alcance de ataque ali
-           reprovava um onboarding correto por causa do mapa, não da lógica.
-           Um esqueleto PASSIVO nunca sai do lugar (o ramo de movimento nem
-           roda), então `targetDistance` dele fica EXATAMENTE igual ao spawn
-           — a régua abaixo não empata por acidente. */
-        const r = await h.play(() => {
-          const G = window.__game, S = G.Skeletons, P = window.QA.MP.player;
-          window.QA.reset(30, 30);
-          G.Skeletons.iniciarOnboarding();
-          // distâncias conhecidas: índice 0 é o mais próximo, 6 o mais longe
-          const dists = [5, 6, 7, 8, 9, 10, 11];
-          window.__ONB.espalharDistancias(G, dists);
-          const dt = 1 / 60;
-          let t = 0;
-          const passo = () => { S.update(dt, t); t += dt; };
-          const EPS = 0.05;
-          /* `sk.alive` entra na régua: morto não anda (o loop de `update`
-             desvia pro ramo de respawn e nem toca `targetDistance`), mas o
-             campo fica com o valor STALE de antes da morte — sem o
-             `sk.alive`, um morto que já tinha andado mediria "ativo" pra
-             sempre. */
-          const ativo = (sk, i) => sk.alive && sk.targetDistance < dists[i] - EPS;
-          // passa da graça (15s) com folga pra quem tem vaga começar a andar
-          for (let i = 0; i < Math.ceil(17 / dt); i++) passo();
-          const ativosPosGraca = S.list.map(ativo);
-
-          // mata os DOIS mais próximos (índices 0 e 1) pelo caminho real de dano
-          const morreu0 = S.list[0].damage(S.list[0].hp);
-          const morreu1 = S.list[1].damage(S.list[1].hp);
-          const aliveAposKill = S.list.map(sk => sk.alive);
-          const visibleAposKill = S.list.map(sk => sk.group.visible);
-
-          passo();   // UM frame depois da morte — a vaga já tem que estar livre
-          const ativosImediatoPosKill = S.list.map(ativo);
-          // 1 s basta pra provar elegibilidade (2,7 m ≈ SPEED), sem depender
-          // de terreno pra terminar a viagem inteira até o corpo a corpo
-          for (let i = 0; i < Math.ceil(1 / dt); i++) passo();
-          const ativosPosKill = S.list.map(ativo);
-
-          // mata um terceiro (o novo mais próximo vivo, índice 2) — "eliminar 3" completo
-          const morreu2 = S.list[2].damage(S.list[2].hp);
-          for (let i = 0; i < Math.ceil(1 / dt); i++) passo();
-          const ativosPos3Kills = S.list.map(ativo);
-
-          return {
-            morreu0, morreu1, morreu2, aliveAposKill, visibleAposKill,
-            ativosPosGraca, ativosImediatoPosKill, ativosPosKill, ativosPos3Kills,
-            vidaFinal: P.health,
-          };
-        });
-
-        assert.ok(r.morreu0 && r.morreu1 && r.morreu2, 'damage(hp) não matou algum dos três — teto não fica provado');
-
-        // ANTES de matar: só os dois mais próximos (0,1) perseguem — o resto passivo
-        const contagemGraca = r.ativosPosGraca.filter(Boolean).length;
-        assert.equal(contagemGraca, 2,
-          `depois da graça, ${contagemGraca} ativos (${JSON.stringify(r.ativosPosGraca)}) — esperado 2`);
-        assert.ok(r.ativosPosGraca[0] && r.ativosPosGraca[1],
-          `os dois mais próximos (0,1) deveriam estar ativos: ${JSON.stringify(r.ativosPosGraca)}`);
-
-        // os dois mortos não viram fantasma: nem vivos, nem visíveis
-        assert.equal(r.aliveAposKill[0], false, 'esqueleto 0 morto continua alive=true — fantasma');
-        assert.equal(r.aliveAposKill[1], false, 'esqueleto 1 morto continua alive=true — fantasma');
-        assert.equal(r.visibleAposKill[0], false, 'esqueleto 0 morto continua visível — fantasma');
-        assert.equal(r.visibleAposKill[1], false, 'esqueleto 1 morto continua visível — fantasma');
-
-        // a vaga libera NO FRAME SEGUINTE (não espera um ciclo de re-cálculo
-        // qualquer): os mortos somem da lista de "quem pode ser ativo" na
-        // mesma passada que os filtra por `alive`
-        assert.equal(r.ativosImediatoPosKill[0], false, 'morto 0 não pode continuar ativo');
-        assert.equal(r.ativosImediatoPosKill[1], false, 'morto 1 não pode continuar ativo');
-
-        // com 1s pra provar elegibilidade: exatamente 2 ativos de novo — os
-        // dois novos mais próximos VIVOS (índices 2 e 3), nunca enxame,
-        // nunca vaga presa (0 ativos depois da graça seria bug oposto)
-        const contagemPosKill = r.ativosPosKill.filter(Boolean).length;
-        assert.equal(contagemPosKill, 2,
-          `depois de matar os 2 ativos, ${contagemPosKill} ativos (${JSON.stringify(r.ativosPosKill)}) ` +
-          '— esperado exatamente 2 (a vaga liberada e ocupada pelos próximos mais próximos)');
-        assert.ok(r.ativosPosKill[2] && r.ativosPosKill[3],
-          `deveriam ser os índices 2 e 3 a assumir: ${JSON.stringify(r.ativosPosKill)}`);
-        assert.ok(!r.ativosPosKill[4] && !r.ativosPosKill[5] && !r.ativosPosKill[6],
-          `os mais distantes (4,5,6) não podiam virar ativos ainda: ${JSON.stringify(r.ativosPosKill)}`);
-
-        // depois do 3º kill: de novo exatamente 2, nunca mais — "eliminar 3"
-        // completo sem que o jogador seja cercado em nenhum momento da cadeia
-        const contagem3 = r.ativosPos3Kills.filter(Boolean).length;
-        assert.equal(contagem3, 2,
-          `depois do 3º kill, ${contagem3} ativos (${JSON.stringify(r.ativosPos3Kills)}) — esperado 2, nunca enxame`);
+    it('matar os 2 da vez abre a vaga: outro entra, e nunca são três', async () => {
+      const r = await h.play(() => {
+        const G = window.__game, S = G.Skeletons, P = window.QA.MP.player, dt = 1 / 60;
+        window.QA.reset(30, 30);
+        window.__ONB.espalharDistancias(G, [5, 6, 7, 8, 9, 10, 11]);
+        for (const sk of S.list) sk.damage(1);            // todos sabem do jogador
+        let t = 0, max = 0;
+        const naVez = () => S.list.filter(sk => sk.alive && (sk.attacking || sk.mente.vez));
+        const ate = (s, fim) => { for (let i = 0; i < s / dt; i++) { P.health = 100; S.update(dt, t += dt); max = Math.max(max, naVez().length); if (fim()) return i * dt; } return -1; };
+        const passos = [];
+        for (let k = 0; k < 3; k++) {
+          const em = ate(20, () => S.list.some(sk => sk.attacking));
+          const v = naVez(); for (const sk of v) sk.damage(999);
+          passos.push({ em, mortos: v.length, visiveis: v.filter(sk => sk.alive || sk.group.visible).length });
+        }
+        return { max, passos };
       });
+      assert.ok(r.max <= 2, `${r.max} na vez ao mesmo tempo`);
+      for (const p of r.passos) {
+        assert.ok(p.em >= 0 && p.mortos >= 1, `a vaga abriu e ninguém entrou em 20 s: ${JSON.stringify(r.passos)}`);
+        assert.equal(p.visiveis, 0, 'morto continua em pé');
+      }
+    });
   });
 
 describe('onboarding de inimigos — fiação (quando o game.js liga)',
