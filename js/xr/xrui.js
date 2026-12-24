@@ -773,6 +773,10 @@ export function createXrUi({
   /* ---------------------------------------------------------------- */
   /* AÇÕES. Nada de gameplay mora aqui: quem sabe pausar, recentrar e sair é
      o game.js, e chega por `acoes`. Este módulo só sabe de painel. */
+  /* fecha e passa a assistir JÁ: só fechar deixava quem morreu parado no lugar,
+     de faca na mão, por mais 7 s */
+  function assistir() { morteVista = morto(); fechar(); chamar('assistir'); }
+
   function chamar(nome) {
     const f = acoes && acoes[nome];
     if (typeof f !== 'function') return false;
@@ -800,7 +804,7 @@ export function createXrUi({
       if (l.fecha) fechar();
       return true;
     }
-    if (l.id === 'assistir') { morteVista = true; fechar(); return true; }
+    if (l.id === 'assistir') { assistir(); return true; }
     if (l.id === 'olhoMira' || l.id === 'segundaMao') {
       const [a, b] = l.id === 'olhoMira' ? ['direito', 'esquerdo'] : ['manter', 'alternar'];
       extra[l.id] = extra[l.id] === a ? b : a;
@@ -971,7 +975,7 @@ export function createXrUi({
          assistir, que é uma escolha da própria tela. */
       if (aberto) {
         if (modo === 'pausa') fechar();
-        else if (modo === 'morte' && (!acoes.morto || morteDoServidor())) { morteVista = morto(); fechar(); }
+        else if (modo === 'morte' && (!acoes.morto || morteDoServidor())) assistir();
       } else if (permitirAbrir) abrir('pausa');
     }
 

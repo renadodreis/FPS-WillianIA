@@ -1589,32 +1589,58 @@
         },
         (err, res) => { if (!err && res && res.placement) S.myPlacement = res.placement; });
     };
+    // morreu dirigindo/voando: sai do veículo, senão a câmera fica presa no carro no espectador
+    const sairDoVeiculo = () => { try { if (G.state.driving || G.state.flying) G.tryToggleCar(); } catch (e) {} };
     window.__MP_respawn = function () { // chamado pelo jogo 3.6s após a morte
+      if (S.phase === 'SPECT') return;  // já apertou ASSISTIR: nada de resumo por cima
       MP.setTimeScale(1);
-      // morreu dirigindo/voando: sai do veículo, senão a câmera fica presa no carro no espectador
-      try { if (G.state.driving || G.state.flying) G.tryToggleCar(); } catch (e) {}
+      sairDoVeiculo();
       showRecap();
+    };
+    /* ASSISTIR RESPONDE NA HORA (laudo do revisor 2, defeito 8). O aperto só
+       fechava o painel: a pessoa ficava parada, de faca na mão, até o resumo
+       (3,6 s) e a espera dele (4,2 s) acabarem. O tombo e o resumo seguem
+       iguais para quem não aperta; o servidor já soube da morte no `died`. */
+    let verPlacar = null;   // a partida acabou com esta morte: o aperto traz o placar
+    window.__BR_assistir = function () {
+      if (!window.__BR_active || !MP.player.dead) return false;
+      if (S.phase === 'ENDED') { if (!verPlacar) return false; verPlacar(); return true; }
+      const resumo = quemMatou();
+      sairDoVeiculo();
+      enterSpectator();
+      // no headset o painel da morte já disse quem foi e a colocação
+      if (aparelho() !== 'quest') UI.hint(`${resumo} · #${S.myPlacement || '—'}`, 4000);
+      if (aparelho() === 'pc' && !MP.state.pointerLocked) {
+        try { document.body.requestPointerLock(); } catch (e) { /* sem mouse preso: o clique na tela prende */ }
+      }
+      return true;
     };
     // o jogo checa esta flag na morte: sem ela, cairia no location.reload() do solo
     // e a morte nunca seria reportada ao servidor (kill perdida + fantasma na partida)
     window.__MP_active = true;
     let recapShown = false;
+    function quemMatou() {
+      const di = myDeathInfo;
+      return di && di.killerNick
+        ? `eliminado por <b style="color:#ffd76a">${esc(di.killerNick)}</b> com <b>${esc(di.weapon)}</b> (${di.killerKills} kills)`
+        : (di && di.byZone ? 'o <b style="color:#7ee081">GÁS</b> te pegou' : 'você caiu em combate');
+    }
     function showRecap() {
       if (recapShown || S.phase === 'ENDED') return;
       recapShown = true;
-      const di = myDeathInfo;
-      const who = di && di.killerNick
-        ? `eliminado por <b style="color:#ffd76a">${esc(di.killerNick)}</b> com <b>${esc(di.weapon)}</b> (${di.killerKills} kills)`
-        : (di && di.byZone ? 'o <b style="color:#7ee081">GÁS</b> te pegou' : 'você caiu em combate');
+      const who = quemMatou();
       LOBBY.overlay(`
         <div class="brTitle" style="color:#ff6b57">☠ VOCÊ FOI ELIMINADO</div>
         <div class="brSub">PARTIDA #${S.matchNum}</div>
         <div style="text-align:center;font-size:17px;margin:14px 0">${who}</div>
         <div style="text-align:center;font-size:15px;opacity:.85">
           colocação <b style="color:#ffd76a">#${S.myPlacement || '—'}</b> · suas kills: <b>${S.myKills}</b></div>
-        <div style="text-align:center;font-size:12px;opacity:.6;margin-top:14px">entrando como espectador...</div>`);
+        <div style="text-align:center;font-size:12px;opacity:.6;margin-top:14px">entrando como espectador...</div>
+        <button class="brBtn" id="brAssistir">ASSISTIR AGORA</button>`);
+      const ja = document.getElementById('brAssistir');
+      if (ja) ja.addEventListener('click', window.__BR_assistir);
       G.avisoVR(`${who} · #${S.myPlacement || '—'}`, 4000);
-      setTimeout(() => { if (S.phase !== 'ENDED') enterSpectator(); }, 4200);
+      setTimeout(() => { if (S.phase !== 'ENDED' && S.phase !== 'SPECT') enterSpectator(); }, 4200);
     }
 
     /* =============== começo de partida =============== */
@@ -2018,7 +2044,10 @@
         /* a morte que ENCERRA a partida chega ao servidor na hora (__MP_died):
            o placar espera a câmera lenta do perdedor acabar em vez de cortá-la */
         const resta = MP.player.dead && S.mortoEm ? 3600 - (performance.now() - S.mortoEm) : 0;
-        if (resta > 0) setTimeout(finish, resta); else finish();
+        if (resta > 0) {
+          const espera = setTimeout(() => verPlacar(), resta);
+          verPlacar = () => { verPlacar = null; clearTimeout(espera); finish(); };
+        } else finish();
       }
       let n = d.nextIn;
       const iv = setInterval(() => {
@@ -2060,6 +2089,7 @@
       if (e.code === 'Space') {
         if (S.phase === 'SHIP') jumpFromShip();
         else if (S.phase === 'FALL' && !S.chuteOpen) { S.chuteOpen = true; window.__FP_pose = 'chute'; UI.hint('🪂 paraquedas aberto', 1800); }
+        else if (G.Morte.naTela || recapShown && MP.player.dead) window.__BR_assistir();
         else if (S.phase === 'SPECT') { spectIdx++; spectDe = null; updateSpectBar(); }   // mesmo sendo o único, volta à frente
       }
       // dirigindo ou voando a tecla é de SAIR (js/interact.js): um aperto, uma coisa
