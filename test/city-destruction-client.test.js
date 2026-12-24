@@ -248,7 +248,7 @@ describe('Morte por míssil — vítima dentro do raio + late join', { skip: !CH
     // 2º sobrevivente fora do raio: a vítima morre no míssil e a partida
     // precisa continuar VIVA (fim de partida agora reseta o evento — correto)
     const { io } = require('socket.io-client');
-    bot2 = io('http://localhost:3177', { transports: ['websocket'] });
+    bot2 = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(r => bot2.once('init', r));
     bot2.emit('hello', { nick: 'Sentinela' });
     bot2.on('matchStart', () => {
@@ -291,7 +291,7 @@ describe('Morte por míssil — vítima dentro do raio + late join', { skip: !CH
     if (falta > 0) await new Promise(r => setTimeout(r, falta));
     const page2 = await h.browser.newPage();
     t.after(() => page2.close());
-    await page2.goto(`http://localhost:3177/`, { waitUntil: 'domcontentloaded' });
+    await page2.goto(`http://localhost:${h.port}/`, { waitUntil: 'domcontentloaded' });
     await page2.waitForFunction('!!window.__game && !!window.__MP', { timeout: 60000 });
     const r = await page2.evaluate(async () => {
       const t0 = performance.now();
@@ -308,6 +308,7 @@ describe('Morte por míssil — vítima dentro do raio + late join', { skip: !CH
 });
 
 /* =============== MODO SOLO: sem servidor, evento local =============== */
+const PORTA_SOLO = 3176 + (Number(process.env.QA_PORTAS) || 0);
 describe('Modo solo — evento local de destruição sem servidor', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let srv, browser, page;
   before(async () => {
@@ -329,7 +330,7 @@ describe('Modo solo — evento local de destruição sem servidor', { skip: !CHR
         res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
         res.end(d);
       });
-    }).listen(3176);
+    }).listen(PORTA_SOLO);
     const puppeteer = require('puppeteer-core');
     browser = await puppeteer.launch({
       executablePath: CHROME, headless: 'new',
@@ -337,7 +338,7 @@ describe('Modo solo — evento local de destruição sem servidor', { skip: !CHR
         '--use-gl=angle', '--use-angle=swiftshader', '--mute-audio', '--window-size=800,600'],
     });
     page = await browser.newPage();
-    await page.goto('http://localhost:3176/', { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://localhost:${PORTA_SOLO}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction('!!window.__game && !!window.__MP && !!window.__CityDestruction',
       { timeout: 60000 });
   });

@@ -108,6 +108,16 @@ function instalar() {
       for (const s of sprites) s.visible = true;
       return n;
     },
+    /* tudo zerado tem duas causas que pedem respostas opostas: a placa do navegador
+       de teste caiu (nada na tela), ou só o boneco sumiu (defeito do jogo) */
+    tela() {
+      gl.getError(); renderer.setRenderTarget(null); renderer.render(scene, cam);
+      gl.readPixels(0, 0, cw, ch, gl.RGBA, gl.UNSIGNED_BYTE, buf1);
+      let pintados = 0;
+      for (let i = 0; i < buf1.length; i += 4) if (buf1[i] + buf1[i + 1] + buf1[i + 2] > 6) pintados++;
+      return { perdida: gl.isContextLost(), erroGL: gl.getError(), pintados, de: cw * ch,
+        tamanho: [renderer.domElement.width, renderer.domElement.height], bonecos: MP.scene.getObjectByName('bonecos')?.children.map(m => [m.visible, m.geometry.instanceCount]) };
+    },
     /* a assistência de mira REAL (núcleo + visada do jogo), cruz no centro do
        tronco do alvo, dedo mexendo, fuzil — o mesmo veredito de
        test/aim-visibilidade.test.js */
@@ -190,6 +200,7 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
       await new Promise(r => setTimeout(r, 2000));
     });
     await h.play(`window.__lerBoneco = ${LER_BONECO}`);
+    await h.fixarResolucao();
     await h.play(instalar);
     T = await h.play(() => window.POSTURA.acharCampo());
     assert.ok(T, 'nenhum campo aberto com grama cheia encontrado');
@@ -320,7 +331,8 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
     }
     // rumo limpo: nada entre o olho e o alvo, e os dois aparecem SEM grama (âncora)
     const v30 = emPe.map((p, i) => [p, agach[i]]).filter(([p, a]) => p.d === 30 && p.livre && p.semCorpo >= 30 && a.semCorpo >= 20);
-    assert.ok(v30.length >= 6, `poucos rumos limpos a 30 m para medir: ${v30.length}`);
+    const tela = v30.length >= 6 ? '' : JSON.stringify(await h.play(() => window.POSTURA.tela()));
+    assert.ok(v30.length >= 6, `poucos rumos limpos a 30 m para medir: ${v30.length} · tela: ${tela}`);
     for (const [p, a] of v30) {
       const fp = p.comCorpo / p.semCorpo, fa = a.comCorpo / a.semCorpo;
       assert.ok(fa < fp, `30 m ${p.rumo}°: agachado mostra ${(100 * fa).toFixed(0)} % no mato, em pé ${(100 * fp).toFixed(0)} %`);

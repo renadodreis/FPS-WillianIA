@@ -6,6 +6,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { todStep, weatherAt, windAt, goldenHourK } from './climate.js';
+import { DIR_LUA, LUZ_DA_NOITE as LUAR, luaK, ceuDaNoite, coresDasEstrelas } from './luar.js';
 
 export function createEnv(deps) {
   const { CFG, clamp, lerp, damp, rand, TAU, SFX, scene, camera, renderer, csm, sky, sunDir, hemiLight, ambLight, Water, Grass, Structures, _euler,
@@ -55,8 +56,9 @@ export function createEnv(deps) {
     sp[i * 3] = v.x * R_ESTRELAS; sp[i * 3 + 1] = v.y * R_ESTRELAS; sp[i * 3 + 2] = v.z * R_ESTRELAS;
   }
   starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  starGeo.setAttribute('color', new THREE.BufferAttribute(coresDasEstrelas(520), 3));
   const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    color: 0xcfe2ff, size: 2.0, sizeAttenuation: false, transparent: true, opacity: 0,
+    color: 0xffffff, vertexColors: true, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0,
     depthWrite: false, fog: false }));
   stars.frustumCulled = false;
   scene.add(stars);
@@ -80,8 +82,11 @@ export function createEnv(deps) {
   const snowP = [];
   for (let i = 0; i < SN; i++) snowP.push({ x: rand(-20, 20), y: rand(0, 18), z: rand(-20, 20), ph: rand(TAU) });
 
-  const FOG_DAY = new THREE.Color(0xb9d1e4), FOG_NIGHT = new THREE.Color(0x0c1422), FOG_RAIN = new THREE.Color(0x76828e);
-  const SUN_DAY = new THREE.Color(0xffe7c0), HEMI_DAY = new THREE.Color(0xa9cdf2), HEMI_NIGHT = new THREE.Color(0x2a3c5e);
+  const FOG_DAY = new THREE.Color(0xb9d1e4), FOG_NIGHT = new THREE.Color(0x1b2c49), FOG_RAIN = new THREE.Color(0x76828e);
+  const SUN_DAY = new THREE.Color(0xffe7c0), HEMI_DAY = new THREE.Color(0xa9cdf2), HEMI_NIGHT = new THREE.Color(0x4468ad);
+  const COR_LUA = new THREE.Color(...LUAR.corLua);
+  const AGUA_FUNDA = Water.uniforms.uDeep.value.clone(), AGUA_RASA = Water.uniforms.uShallow.value.clone();
+  const dirLua = new THREE.Vector3(...DIR_LUA), noite = ceuDaNoite(THREE, sky.material);
   const _f = new THREE.Color(), _sd2 = new THREE.Vector3();
 
   const COL_GOLD_SUN = new THREE.Color(0xffa050);   // sol dourado do fim de tarde
@@ -104,14 +109,16 @@ export function createEnv(deps) {
     _sd2.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(elevDeg, 2)), THREE.MathUtils.degToRad(azimDeg));
     sunDir.copy(_sd2);
     sky.material.uniforms.sunPosition.value.copy(_sd2);
-    if (elevDeg > -2) csm.lightDirection.copy(_sd2).negate().normalize();
-    for (const l of csm.lights) l.intensity = 1.8 * dayK * (1 - weatherK * 0.55) * (1 - gk * 0.15);
-    hemiLight.intensity = 0.42 * dayK + 0.09;
+    // de noite as mesmas luzes são a lua; a direção troca com a intensidade em zero
+    const lk = luaK(elevDeg), nublado = 1 - weatherK * 0.55, luz = lk > 0 ? dirLua : _sd2;
+    if (elevDeg > -2 || lk > 0) csm.lightDirection.copy(luz).negate().normalize();
+    for (const l of csm.lights) l.intensity = (1.8 * dayK * (1 - gk * 0.15) + LUAR.lua * lk) * nublado;
+    hemiLight.intensity = lerp(LUAR.hemi, 0.51, dayK);
     hemiLight.color.copy(HEMI_DAY).lerp(HEMI_NIGHT, nightK);
-    ambLight.intensity = 0.16 * dayK + 0.05;
+    ambLight.intensity = lerp(LUAR.ambiente, 0.21, dayK);
     // exposição CONTROLADA: golden hour soma no máx +0.02 (nada estoura)
-    renderer.toneMappingExposure = lerp(0.34, CFG.EXPOSURE, dayK) + gk * 0.02;
-    scene.environmentIntensity = 0.38 * dayK + 0.05;
+    renderer.toneMappingExposure = lerp(LUAR.exposicao, CFG.EXPOSURE, dayK) + gk * 0.02;
+    scene.environmentIntensity = lerp(LUAR.reflexo, 0.43, dayK);
     const u = sky.material.uniforms;
     // fim de tarde: céu quente (sol baixo + rayleigh/mie extras dão o
     // gradiente pêssego/rosa/lilás do horizonte — referência Vice City)
@@ -125,23 +132,29 @@ export function createEnv(deps) {
       const haloK = clamp((u.mieCoefficient.value - CFG.MIE_BASE) / CFG.MIE_HALO_SPAN, 0, 1);
       u.uGlare.value = lerp(CFG.GLARE_BASE, CFG.GLARE_MAX, haloK);
     }
+    scene.userData.noite = nightK;       // js/bonecos.js: o visor aceso não pode delatar no escuro
+    if (noite) { noite.uNoite.value = nightK; noite.uLimpo.value = 1 - weatherK; }
     if (u.cloudCoverage) u.cloudCoverage.value = 0.38 + weatherK * 0.45;
     _f.copy(FOG_DAY).lerp(FOG_NIGHT, nightK).lerp(FOG_RAIN, weatherK * 0.7 * dayK).lerp(COL_GOLD_FOG, gk * 0.6);
     scene.fog.color.copy(_f);
     scene.fog.near = CFG.VIEW_DIST * (0.5 - weatherK * 0.28); // golden NÃO encobre o mapa
-    stars.material.opacity = nightK * (1 - weatherK) * 0.9;
+    stars.material.opacity = nightK * (1 - weatherK);
     stars.position.copy(camera.position);
-    Grass.material.uniforms.uSunDir.value.copy(_sd2);
+    Grass.material.uniforms.uSunDir.value.copy(luz);
     // grama recebe LUZ quente — os verdes continuam vivos e reconhecíveis
     Grass.material.uniforms.uSunColor.value.copy(SUN_DAY).lerp(COL_GOLD_GRASS, gk * 0.6).multiplyScalar(0.22 + dayK * 0.92);
+    if (lk > 0) Grass.material.uniforms.uSunColor.value.copy(COR_LUA).multiplyScalar(LUAR.lua * 0.95 * lk * nublado);
     Grass.material.uniforms.uSkyColor.value.copy(HEMI_DAY).lerp(HEMI_NIGHT, nightK);
     Grass.material.uniforms.uWind.value = CFG.WIND_STRENGTH + weatherK * 0.5;
-    Water.uniforms.uSunDir.value.copy(_sd2);
+    Water.uniforms.uSunDir.value.copy(luz);
+    // a cor da água não recebe luz: de noite ela tem de escurecer junto com o resto
+    Water.uniforms.uDeep.value.copy(AGUA_FUNDA).multiplyScalar(lerp(0.3, 1, dayK));
+    Water.uniforms.uShallow.value.copy(AGUA_RASA).multiplyScalar(lerp(0.3, 1, dayK));
     Water.uniforms.uSky.value.copy(FOG_DAY).lerp(FOG_NIGHT, nightK).lerp(COL_GOLD_SKYW, gk * 0.5);
     // janelas começam a acender no fim da tarde e seguem acesas à noite
     Structures.cityMat.emissiveIntensity = 0.12 + nightK * 1.6 + gk * 0.5;
     // sol dourado/alaranjado no golden hour (fora dele: branco original)
-    for (const l of csm.lights) l.color.setRGB(1, 1, 1).lerp(COL_GOLD_SUN, gk * 0.85);
+    for (const l of csm.lights) l.color.setRGB(1, 1, 1).lerp(COL_GOLD_SUN, gk * 0.85).lerp(COR_LUA, lk > 0 ? 1 : 0);
 
     // clima: agenda determinística (seed+tempo) do js/climate.js; override
     // (BR/QA) manda quando setado. A transição continua suavizada aqui.

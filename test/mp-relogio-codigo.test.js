@@ -87,6 +87,30 @@ describe('MP-6 e MP-7 no navegador', { skip: !CHROME && 'Chrome não encontrado'
     assert.ok(Math.abs(r.erro) < 250, `o relógio da partida está ${r.erro.toFixed(0)} ms fora da hora do servidor`);
   });
 
+  it('servidor que não responde não é "código errado", e o código salvo FICA', async t => {
+    await h.play(() => {
+      const s = window.__MP.socket, envia = s.packet;   // o pedido se perde na rede: nunca chega resposta
+      s.packet = function (p) { if (!(p.data && p.data[0] === 'claimHost')) return envia.call(this, p); };
+      window.__devolve = () => { s.packet = envia; };
+      localStorage.setItem('br_hostcode', 'QUEDALIVRE');
+      window.__MP_lobby.show();
+    });
+    await sleep(300);
+    await h.play(() => {
+      document.getElementById('brHostCode').value = 'QUEDALIVRE';
+      document.getElementById('brHostBtn').click();
+    });
+    await sleep(3800);   // o prazo da resposta é 3 s
+    const r = await h.play(() => {
+      window.__devolve();
+      return { msg: document.getElementById('brHostMsg').textContent, salvo: localStorage.getItem('br_hostcode') };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.equal(r.salvo, 'QUEDALIVRE', 'a falta de resposta apagou o código salvo');
+    assert.match(r.msg, /não respondeu/);
+    assert.doesNotMatch(r.msg, /código errado/);
+  });
+
   it('MP-7: no esfriamento o lobby diz "tente de novo" e o código salvo FICA', async t => {
     /* 5 erros na rede (o limite é por IP: o caso medido foi outro aparelho da
        casa; aqui saem do próprio socket da página, para o IP ser o mesmo

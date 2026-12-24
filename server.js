@@ -120,6 +120,25 @@ app.use('/vendor', (req, res) => res.status(404).set('Cache-Control', 'no-store'
 const PUBLIC = ['index.html', 'style.css', 'game.js', 'multiplayer-client.js', 'br-game.js',
   'city-destruction-client.js', 'city-destruction-protocol.js', 'ship-protocol.js', 'brcolors.js', 'favicon.svg'];
 
+/* DIÁRIO DO VR (js/xr/xrdiario.js): 30 s de jogo resumidos por quem joga sem
+   cabo. Só vira linha de LOG: aberto a qualquer um, então corpo de 2 KB, número
+   com teto, texto saneado e no máximo 30 linhas por minuto no servidor todo. */
+const diarioVR = { minuto: 0, n: 0 };
+app.post('/diag/vr', express.text({ type: () => true, limit: '2kb' }), (req, res) => {
+  res.status(204).end();
+  const minuto = Math.floor(Date.now() / 60000);
+  if (diarioVR.minuto !== minuto) { diarioVR.minuto = minuto; diarioVR.n = 0; }
+  if (++diarioVR.n > 30) return;
+  let d; try { d = JSON.parse(req.body); } catch { return; }
+  if (!d || typeof d !== 'object') return;
+  const n = (v, max, casas = 0) => (Number.isFinite(+v) ? +Math.max(0, Math.min(max, +v)).toFixed(casas) : '?');
+  const armas = Object.entries(d.armas && typeof d.armas === 'object' ? d.armas : {}).slice(0, 16)
+    .map(([k, v]) => `${paraLog(k, 28)}=${n(v?.ok, 9999)}/${n(v?.n, 9999)}`).join(' · ');
+  console.log(`[VR] parte=${n(d.parte, 9999)}${d.fim === true ? ' fim' : ''} ${d.online === true ? 'online' : 'solo'} ${n(d.seg, 3600)}s` +
+    ` fps=${n(d.fps, 240)} p95=${n(d.p95, 60000)}ms pior=${n(d.pior, 600000)}ms >50ms=${n(d.q50, 1e5)} >200ms=${n(d.q200, 1e5)}` +
+    ` cabeça=${(Array.isArray(d.alt) ? d.alt : []).slice(0, 3).map(v => n(v, 4, 2)).join('/')}m` +
+    `${n(d.dir, 1) === 1 ? ' dirigindo' : ''}${n(d.voo, 1) === 1 ? ' voando' : ''} vida=${n(d.vida, 999)} acertos: ${armas || '-'}`);
+});
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 // probe automático dos navegadores por /favicon.ico → serve o SVG (evita o 404)
 app.get('/favicon.ico', (req, res) => res.type('image/svg+xml').sendFile(path.join(__dirname, 'favicon.svg')));

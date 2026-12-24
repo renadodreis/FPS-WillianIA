@@ -70,6 +70,7 @@ import { createXrBoot } from './js/xr/xrboot.js';
 import { criarEntradaXR } from './js/xr/xrinput.js';
 import { criarOlhoDoMundo } from './js/xr/xrolho.js';
 import { createXrGolpe } from './js/xr/xrgolpe.js';
+import { createXrDiario } from './js/xr/xrdiario.js';
 import { textoVR, chaveDoAviso } from './js/xr/xrtexto.js';
 import { criarVistaVeiculo } from './js/xr/xrveiculo.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
@@ -1376,9 +1377,16 @@ const XRGolpe = createXrGolpe({ THREE, scene, camera, olho: olhoMundo, conforto:
 const golpeXR = () => (XR.presenting ? XRGolpe : null);   // acerto, número e direção do dano no mundo
 const HitFeel = createHitFeel({ ui, SFX, FX, camera, xr: golpeXR });
 /* aceita sabor ('hit' | 'head' | 'kill') e o booleano antigo (compat) */
+/* quem joga sem cabo também vira medida (js/xr/xrdiario.js) */
+const DiarioVR = createXrDiario({
+  enviar: d => navigator.sendBeacon?.('/diag/vr', JSON.stringify(d)),
+  contexto: () => ({ online: !!window.__MP_active, dir: state.driving ? 1 : 0, voo: state.flying ? 1 : 0, vida: Math.round(player.health) }),
+});
+window.addEventListener('pagehide', () => DiarioVR.fechar(performance.now(), true));
 function showHitmarker(flavor) {
   const sabor = flavor === true ? 'kill' : flavor === false || !flavor ? 'hit' : flavor;
   HitFeel.hitmarker(sabor);
+  DiarioVR.acerto(performance.now());
   // o tato conta a MESMA história que a tela: hit < head < kill
   XRTato.emitir('acerto', { sabor, mao: 'right' });
 }
@@ -2951,6 +2959,7 @@ function fire(t) {
      dentro do módulo — o MESMO número do screenshake, então arma pesada pesa
      nos dois sentidos. */
   XRTato.emitir('tiro', { arma: gun, mao: 'right' });
+  DiarioVR.tiro(gun.name, adsT > 0.5, performance.now());
   // faca (melee): golpe curto, sem munição/flash/som de tiro
   if (gun.melee) {
     gun.cycleT = 0.34; gun.cycleDur = 0.34;
@@ -4410,6 +4419,9 @@ function tick(forceDt) {
   _quadroN++;   // a oclusão se atualiza uma vez por quadro (oclusaoDoQuadro)
   const frameDt = forceDt !== undefined ? forceDt : (now - lastNow) / 1000;
   const simFrameDt = forceDt !== undefined ? frameDt : Math.min(frameDt, 0.05);
+  // em XR `camera.position.y` é a cabeça acima do chão do aparelho
+  if (!XR.presenting) DiarioVR.fechar(now, true);
+  else if (state.started && !state.paused) DiarioVR.quadro(frameDt * 1000, camera.position.y, now);
   const dt = simFrameDt * timeScale;
   const intendedDt = frameDt * timeScale;
   lastNow = now;
@@ -4483,7 +4495,10 @@ function tick(forceDt) {
     /* Headset tirado ou menu do sistema aberto = sessão 'visible-blurred' ou
        'hidden'. A loja exige que o app pause sozinho nesse caso, e não só no
        botão. */
-    if (XR.visibility !== 'visible' && !XRUI.aberto && state.started) XRUI.abrir('pausa');
+    /* E PAUSADO SEM PAINEL NÃO EXISTE: quem saía do VR pela pausa e voltava
+       achava o mundo congelado, sem arma nem aviso, até adivinhar o botão. Morto
+       não: a tela de morte é que manda, e quem escolheu ASSISTIR não quer painel. */
+    if ((XR.visibility !== 'visible' || (state.paused && !player.dead)) && !XRUI.aberto && state.started) XRUI.abrir('pausa');
     // a tela de morte de DOM não é desenhada no headset
     if (Morte.naTela && !XRUI.aberto) XRUI.abrir('morte');
     const cmd = entradaXR.ler(fontes);

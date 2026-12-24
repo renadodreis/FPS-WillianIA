@@ -25,9 +25,15 @@ describe('BR dentro do headset sem o rAF da janela', { skip: !CHROME && 'Chrome 
     await h.play(() => {
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = cb => (/^br(Tick|Laco)$/.test(cb.name) ? 0 : raf(cb));
-      const G = window.__game, msg = G.XRHud.mensagem;
+      /* o que foi PINTADO na tela do aviso (896 px de largura), venha de aviso
+         passageiro ou de legenda fixa: a dica da nave virou legenda em 9fde514,
+         para a contagem andar, e quem espiava a função do aviso via nada */
+      const pinta = CanvasRenderingContext2D.prototype.fillText;
       window.__avisos = [];
-      G.XRHud.mensagem = (t, ms) => { window.__avisos.push(t); return msg(t, ms); };
+      CanvasRenderingContext2D.prototype.fillText = function (t) {
+        if (this.canvas.width === 896) window.__avisos.push(String(t));
+        return pinta.apply(this, arguments);
+      };
     });
     bot = await startBRMatchInShip(h);
   });
@@ -54,9 +60,20 @@ describe('BR dentro do headset sem o rAF da janela', { skip: !CHROME && 'Chrome 
     assert.ok(r.mudou >= r.quadros * 0.95, `a nave andou em ${r.mudou} de ${r.quadros} quadros`);
   });
   it('a dica de saltar aparece no mundo, com o botão A e sem falar de mouse', async () => {
-    const a = await h.play(() => window.__avisos);
-    assert.ok(a.some(t => /NAVE/.test(t) && /\bA\b/.test(t)), `avisos no headset: ${JSON.stringify(a)}`);
-    assert.ok(!a.some(t => /mouse|ESPAÇO|WASD/i.test(t)), `tecla que o Touch não tem: ${JSON.stringify(a)}`);
+    const r = await h.play(async () => {
+      await window.__A.espera(2500);
+      const o = window.__MP.scene.getObjectByName('xrHudAviso');
+      let naCena = !!o && o.visible;
+      for (let p = o && o.parent; p; p = p.parent) naCena = naCena && p.visible;
+      return { a: window.__avisos, naCena };
+    });
+    const a = [...new Set(r.a)], tudo = a.join(' ');
+    assert.ok(r.naCena, 'a legenda foi pintada, mas não está na cena');
+    assert.ok(/NAVE/.test(tudo) && /\bA\b/.test(tudo), `avisos no headset: ${JSON.stringify(a)}`);
+    assert.ok(!/mouse|ESPAÇO|WASD/i.test(tudo), `tecla que o Touch não tem: ${JSON.stringify(a)}`);
+    // parada no primeiro número ela mentia sobre quanto falta para o salto automático
+    const seg = new Set([...tudo.matchAll(/auto em (\d+)s/g)].map(m => m[1]));
+    assert.ok(seg.size >= 2, `a contagem não andou: ${[...seg]}`);
   });
   it('em queda livre a vista desce em todo quadro, e a periferia fecha', async () => {
     await h.play(async () => {
