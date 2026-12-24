@@ -5,7 +5,7 @@ import { buildCarRig } from './carwheels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { criarPisos } from './pisos.js';
-import { criarDinamica } from './fisicacarro.js';
+import { criarDinamica, atritoDaLataria } from './fisicacarro.js';
 import { criarRastro } from './rastrocarro.js';
 import { cityCategory } from './citylayout.js';
 
@@ -334,7 +334,8 @@ export function createCar(deps) {
     }
   }
   /* ---- frota ---- */
-  const vehicles = [];
+  const vehicles = [], latarias = new Set();
+  atritoDaLataria(world, latarias);
   /* ONDE O CARRO ESTÁ NESTE QUADRO. A física anda em passos de 1/60 s e a tela do
      Quest em 1/72: um quadro em seis não tinha passo nenhum, e a 100 km/h o mundo
      inteiro parava e saltava 46 cm, doze vezes por segundo, na cara de quem está
@@ -541,6 +542,7 @@ export function createCar(deps) {
       steerCur: 0, lastThrottle: 0, modelStatus: 'loading', modelUrl: cfg.modelUrl, modelMetrics: null,
       _parkedT: 0, _suspensionActive: true,
     };
+    latarias.add(v.chassisBody);
     v.din = criarDinamica(v, { pisoEm: Pisos.pisoEm, molhado, aoTrocar: sobe => { v.din.tele.trocou = sobe ? 1 : -1; } });
     /* BATIDA: a velocidade PERDIDA contra coisa sólida. O motor engasga na medida,
        e quem sente é o som, o controle e a lataria (faísca). Vida de veículo e de

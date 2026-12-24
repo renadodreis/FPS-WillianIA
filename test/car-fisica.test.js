@@ -165,3 +165,30 @@ it('já entra dirigindo: pedal no fundo ao sentar, e o carro anda em meio segund
     assert.ok(f[f.length - 1].kmh > 5, `${n}: ${f[f.length - 1].kmh.toFixed(1)} km/h em 0,5 s`);
   }
 });
+
+/* Âncora: a conta de Coulomb. Raspando na barra a θ, o carro perde a parte da
+   velocidade que ia para dentro dela e, pelo atrito, no máximo µ vezes isso. O
+   cannon-es limita o atrito em FORÇA e aplica como IMPULSO: 60 vezes demais. A 8°, de
+   80 km/h sobravam 24, em qualquer muro. */
+it('raspar no guarda-corpo faz deslizar; bater de frente para; de teto, arrasta', async () => {
+  const Q = await pista({ pisoFixo: 'asfalto' }), C = Q.CANNON, MU = 0.3;
+  const barra = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(70, 0.6, 0.09)) }), muro = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(0.3, 2, 20)) });
+  barra.position.set(-240, 0.6, 106); muro.position.set(-240, 1, -100);
+  for (const b of [barra, muro]) { b.updateAABB(); Q.world.addBody(b); }
+  for (const n of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
+    for (const g of [8, 15, 25]) {
+      const t = g / 180 * Math.PI, v = Q.por(n, { x: -297, z: 103, yaw: -t, kmh: 80 }), k = Q.roda(v, 1.5, () => ({ px: 0, py: 0.3 })).map(q => q.kmh);
+      const i = k.findIndex((x, j) => j > 1 && k[j - 1] - x > 0.8), sobra = k[i + 12] / k[i - 1], conta = Math.cos(t) - MU * Math.sin(t);
+      console.log(`      ${n} a ${g}°: sobra ${(sobra * 100).toFixed(0)} % da velocidade (Coulomb: ${(conta * 100).toFixed(0)} %)`);
+      assert.ok(i > 0 && sobra > conta - 0.17 && sobra < conta + 0.08, `${n} a ${g}°: sobra ${sobra}, a conta dá ${conta}`);
+    }
+    const f = Q.roda(Q.por(n, { x: -252, z: -100, kmh: 60 }), 1.2, () => ({ gas: 1 }));
+    assert.ok(f[f.length - 1].x < -240 && f[f.length - 1].kmh < 12, `${n} de frente no muro: ${f[f.length - 1].kmh} km/h em x ${f[f.length - 1].x}`);
+    const v = Q.por(n, { x: -300, z: 0 }), b = v.chassisBody; Q.state.driving = false;
+    b.position.y += 1; b.quaternion.setFromEuler(Math.PI, 0, 0); b.velocity.set(12, 0, 0); b.angularVelocity.setZero(); b.wakeUp();
+    let toque = 0; for (; toque < 60 && !Q.world.contacts.some(c => c.bi === b || c.bj === b); toque++) Q.quadro();
+    const v0 = b.velocity.x; for (let i = 0; i < 8; i++) Q.quadro();
+    console.log(`      ${n} cai de teto a ${v0.toFixed(1)} m/s: 8 quadros depois do toque, ${b.velocity.x.toFixed(1)}`);
+    assert.ok(toque < 60 && b.velocity.x > v0 * 0.6 && b.velocity.x < v0 * 0.98, `${n} de teto: ${v0} → ${b.velocity.x} m/s`);
+  }
+});

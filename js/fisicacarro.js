@@ -335,3 +335,44 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
     },
   };
 }
+
+/* O ATRITO DA LATARIA. O cannon-es limita o atrito de contato a µ·m·g, uma FORÇA, e o
+   solver o aplica como IMPULSO do passo: 60 vezes demais, e sem olhar o quanto se
+   aperta. Encostar de leve num muro freava o carro a 15 g por ponto de contato. Aqui, só
+   para corpo de `latarias`, o teto é o de Coulomb: µ vezes o impulso contra a parede (o
+   da chegada ou o que ela fez no passo anterior, o maior), dividido pelos contatos. */
+const _n = new CANNON.Vec3(), _a = new CANNON.Vec3(), _b = new CANNON.Vec3();
+export function atritoDaLataria(world, latarias) {
+  const fase = world.narrowphase, original = fase.getContacts, conta = new Map(), meus = [];
+  const chave = e => (latarias.has(e.bi) ? e.bi : latarias.has(e.bj) ? e.bj : null);
+  const outro = (e, eu) => (e.bi === eu ? e.bj : e.bi);
+  const ficha = (eu, o, cria) => {
+    let m = conta.get(eu); if (!m) { if (!cria) return null; conta.set(eu, m = new Map()); }
+    let f = m.get(o); if (!f && cria) m.set(o, f = { n: 0, antes: 0 });
+    return f;
+  };
+  fase.getContacts = function getContacts(p1, p2, w, result, velhos, atritos, pool) {
+    for (const m of conta.values()) m.clear();
+    // antes que o cannon-es reaproveite os contatos do passo passado. Não por `velhos`: ali
+    // também estão os que sobraram de passos bem mais antigos
+    for (const c of meus) { const eu = chave(c); if (eu) ficha(eu, outro(c, eu), true).antes += Math.max(0, c.multiplier || 0) * w.dt; }
+    original.call(this, p1, p2, w, result, velhos, atritos, pool);
+    meus.length = 0;
+    for (const c of result) if (chave(c)) { c.multiplier = 0; meus.push(c); }
+    for (const f of atritos) { const eu = chave(f); if (eu) ficha(eu, outro(f, eu), true).n += 0.5; }   // duas tangentes por contato
+    for (let i = 0; i + 1 < atritos.length; i += 2) {
+      const f = atritos[i], g = atritos[i + 1], eu = chave(f);
+      if (!eu) continue;
+      f.t.cross(g.t, _n);
+      f.bi.angularVelocity.cross(f.ri, _a); _a.vadd(f.bi.velocity, _a);
+      f.bj.angularVelocity.cross(f.rj, _b); _b.vadd(f.bj.velocity, _b);
+      _a.vsub(_b, _a);
+      const k = ficha(eu, outro(f, eu)), massa = 1 / (f.bi.invMass + f.bj.invMass), mu = w.defaultContactMaterial.friction;
+      const teto = mu * Math.max(k.antes, massa * Math.abs(_a.dot(_n)), massa * w.gravity.length() * w.dt * Math.abs(_n.y)) / k.n;
+      // a 1ª tangente vai para onde ele escorrega: em diagonal as duas somavam 41 % a mais
+      _a.vsub(_n.scale(_a.dot(_n), _b), _a);
+      if (_a.lengthSquared() > 0.01) { _a.normalize(); f.t.copy(_a); _n.cross(_a, g.t); }
+      f.minForce = g.minForce = -teto; f.maxForce = g.maxForce = teto;
+    }
+  };
+}
