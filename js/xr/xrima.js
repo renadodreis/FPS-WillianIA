@@ -13,13 +13,22 @@
    · só quem o jogador VÊ: dentro da vista, com a linha de visada do tiro e o
      que a tela desenha livres (a régua da assistência do toque);
    · nunca puxa para a CABEÇA: tiro na cabeça é de quem mirou nela;
-   · tiro que já ia acertar não é tocado;
+   · tiro que já ia acertar não é tocado; o que só RASPAVA (a menos da margem
+     abaixo da pele) entra mais um dedo na MESMA esfera, a que ele já acertava;
    · nada disto chega ao servidor, que confere o dano como sempre.
+   A MARGEM. A dispersão da arma entra DEPOIS do ímã (até 5,5 cm a 25 m no
+   fuzil). Com a bala posta a 65 % do raio, a esfera grossa do boneco antigo
+   deixava 10 cm até a borda; as bolas miúdas do corpo desenhado (js/corpos.js)
+   deixam 1 ou 2, e um em cada cinco tiros puxados errava. Por isso a bala entra
+   a pelo menos MARGEM da borda, ou no centro de quem é mais fino que isso, e
+   entre dois pedaços quase à mesma distância ganha o mais cheio.
+   test/ima-corpo.test.js
    ================================================================ */
 export const IMA = Object.freeze({
   CONE: 1.0 * Math.PI / 180,   // folga máxima entre a reta e a pele do alvo
   LADO: 0.45,                  // m: e nunca mais que isto de lado, longe
   FUNDO: 0.65,                 // a bala entra a esta fração do raio da esfera
+  MARGEM: 0.075,               // m da borda da esfera ao ponto em que a bala entra
   VISTA: Math.cos(50 * Math.PI / 180),
   SEGUE: Math.cos(8 * Math.PI / 180),   // cone em que a velocidade do alvo é medida
   TENTA: 4,
@@ -30,6 +39,8 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
   const antes = new THREE.Vector3(), vel = new THREE.Vector3();
   let seguido = null, ultimo = null;
   const cand = [];
+  const entra = r => Math.max(0, Math.min(r * IMA.FUNDO, r - IMA.MARGEM));   // a esta distância do centro
+  const gira = (d, D, r, ang) => { eixo.crossVectors(d, v); if (eixo.lengthSq() < 1e-14) return false; d.applyAxisAngle(eixo.normalize(), ang - Math.asin(Math.min(1, entra(r) / D))).normalize(); return true; };
 
   const vale = a => a && a.alive && a.enabled !== false && a.group && combate(a);
 
@@ -58,6 +69,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
   function puxa(o, d, { olho, frente, alcance = 200, bala = 0, queda = 0 }) {
     ultimo = null;
     cand.length = 0;
+    let fundo = -1, fx = 0, fy = 0, fz = 0, fr = 0, fD = 0, fAng = 0;   // a esfera em que a reta já entra mais
     const L = listas();                       // L[0] = jogadores remotos: só as esferas que a vítima confere
     for (const l of L) for (const a of l) {
       if (!vale(a)) continue;
@@ -75,20 +87,28 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
         const D = v.length();
         if (D < 0.6) continue;
         const ang = v.angleTo(d), pele = Math.asin(Math.min(1, s.r / D)), falta = ang - pele;
-        if (falta <= 0) return null;                       // já acertava
+        if (falta <= 0) {                                  // já acertava
+          const f = -falta * D;
+          if (l === L[0] || f >= IMA.MARGEM) return null;  // jogador remoto: como sempre foi
+          if (f > fundo) { fundo = f; fx = v.x; fy = v.y; fz = v.z; fr = s.r; fD = D; fAng = ang; }
+          continue;
+        }
         if (s.part === 'head' || falta > IMA.CONE || falta * D > IMA.LADO) continue;
         cand.push({ a, x: c.x, y: c.y, z: c.z, s: { x: s.c.x, y: s.c.y, z: s.c.z }, r: s.r, D, ang, falta });
       }
     }
-    cand.sort((p, q) => p.falta - q.falta);
+    if (fundo >= 0) {                                      // raspava: mais fundo na mesma
+      if (Math.sin(fAng) * fD > entra(fr)) { v.set(fx, fy, fz).normalize(); gira(d, fD, fr, fAng); }
+      return null;
+    }
+    for (const k of cand) k.custo = k.falta * k.D + 2 * Math.max(0, IMA.MARGEM - k.r);
+    cand.sort((p, q) => p.custo - q.custo);
     for (let i = 0; i < cand.length && i < IMA.TENTA; i++) {
       const k = cand[i];
       v.set(k.s.x - olho.x, k.s.y - olho.y, k.s.z - olho.z);
       if (v.dot(frente) < IMA.VISTA * v.length() || !visivel(olho, k.s, k.r, k.a)) continue;
       v.set(k.x - o.x, k.y - o.y, k.z - o.z).normalize();
-      eixo.crossVectors(d, v);
-      if (eixo.lengthSq() < 1e-14) return null;
-      d.applyAxisAngle(eixo.normalize(), k.ang - Math.asin(Math.min(1, k.r * IMA.FUNDO / k.D))).normalize();
+      if (!gira(d, k.D, k.r, k.ang)) return null;
       ultimo = { alvo: k.a, graus: k.falta * 180 / Math.PI };
       return k.a;
     }
