@@ -85,7 +85,7 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
   mesh.name = 'pistaMesh';
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;      // dá a volta no mapa: está sempre no quadro
-  mesh.renderOrder = 0.8;          // antes do terreno (0,9): o z corta o chão debaixo dela
+  mesh.renderOrder = 0.7;          // antes da grama (0,8 no VR, js/xr/xrquality.js) e do terreno (0,9): o z corta o que está debaixo dela
   scene.add(mesh);
 
   const olhos = criarOlhos({ THREE, scene, pista, heightAt });

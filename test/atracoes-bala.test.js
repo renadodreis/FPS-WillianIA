@@ -28,7 +28,11 @@ const PORT = 4162;
 describe('o totem de fogos e o canhão seguram bala', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, r;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    /* A semente em que o canhão cai em chão mais plano (1,4 m de desnível em 12 m).
+       Com a estrada, na 424242 ele fica numa encosta de 4 m em 12: a reta horizontal
+       entra no morro antes da peça e sobravam 0 das 20 retas do cenário. O que se
+       mede é a peça, igual em qualquer semente; os mínimos do cenário não mudaram. */
+    h = await bootGame({ port: PORT, worldSeed: '987654' });
     r = await h.play(() => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, scene = MP.scene;
       scene.updateWorldMatrix(true, true);
