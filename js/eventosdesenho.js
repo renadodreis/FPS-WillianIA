@@ -3,7 +3,7 @@
 
    No Quest cada comando de desenho custa processador, duas vezes por quadro.
    Então tudo sai em QUATRO:
-     1. as peças soltas — avião, paraquedas, caixas, bandeira, motoristas — numa
+     1. as peças soltas — avião, paraquedas, caixas, bandeira — numa
         malha só, com um osso rígido por peça que se mexe; peça fora de cena tem
         o osso em escala zero;
      2. a lataria dos caminhões, instanciada;
@@ -162,17 +162,6 @@ function montarBandeira(mastro, inimigo, livre) {
   pano(livre, 2.6, 1.55, 1.3, 0, verde); pano(livre, 2.6, 0.3, 1.3, 0, osso, 0.004); pano(livre, 0.34, 1.55, 0.7, 0, osso, 0.004);
 }
 
-/* meio corpo atrás do volante: a cabine do caminhão é aberta e vazia parecia fantasma */
-function montarMotorista(osso) {
-  const farda = tinta(0x4a523a, 0.95), pele = tinta(0x8a6248, 0.9), capa = tinta(0x363d2b, 0.7), escuro = tinta(0x1b1c1a, 0.8);
-  peca(osso, new THREE.CapsuleGeometry(0.17, 0.3, 3, 8), farda, 0, 0.3, 0, 0, 0, 0.12);
-  peca(osso, new THREE.SphereGeometry(0.105, 8, 7), pele, 0.03, 0.68, 0);
-  peca(osso, new THREE.SphereGeometry(0.145, 9, 6, 0, TAU, 0, 1.75), capa, 0.02, 0.7, 0);
-  peca(osso, caixa(0.05, 0.05, 0.2), escuro, 0.12, 0.69, 0);
-  peca(osso, caixa(0.42, 0.14, 0.36), farda, 0.2, 0.06, 0);
-  for (const s of [-1, 1]) peca(osso, cano(0.05, 0.46, 6), farda, 0.24, 0.36, s * 0.17, 0, 0, -1.15);
-}
-
 /* ---------------- o caminhão do jogo, em tinta de guerra ---------------- */
 const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 };
 /* laranja da lataria → verde-oliva; bege do baú → lona; o resto fica */
@@ -200,16 +189,18 @@ function assar(raiz) {
   raiz.updateWorldMatrix(true, true);
   const inv = raiz.matrixWorld.clone().invert(), partes = [];
   raiz.traverse(o => {
-    if (!o.isMesh || !o.visible || !o.geometry.attributes.normal) return;
+    if (!o.isMesh || !o.geometry.attributes.normal) return;
     const g = o.geometry, m = o.material, n = g.attributes.position.count, le = lerPaleta(m.map), uv = g.attributes.uv;
-    if (m.transparent || m.isMeshBasicMaterial) return;
+    const vidro = m.name === 'PaletteMaterial002';           // na cor do GLB o vidro é branco e opaco: vira vidro escuro
+    if (!vidro && (!o.visible || m.transparent || m.isMeshBasicMaterial)) return;
     const out = new THREE.BufferGeometry(), ler = (a, k) => { const v = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) v[i * k + c] = a.getComponent(i, c); return new THREE.BufferAttribute(v, k); };
     out.setAttribute('position', ler(g.attributes.position, 3)); out.setAttribute('normal', ler(g.attributes.normal, 3));
-    const cor = new Float32Array(n * 3), sup = new Float32Array(n * 2), bri = new Float32Array(n * 3);
+    const cor = new Float32Array(n * 3), sup = new Float32Array(n * 2), bri = new Float32Array(n * 3), acesa = (m.emissive ? m.emissive.r : 0) * 0.8;   // farol
+    bri.fill(acesa);
     for (let i = 0; i < n; i++) {
       const c = le && uv ? le(uv.getX(i), uv.getY(i)) : _c.setRGB(1, 1, 1);
-      c.multiply(m.color); repintar(c);
-      cor.set([c.r, c.g, c.b], i * 3); sup.set([Math.max(0.6, m.roughness), Math.min(0.3, m.metalness)], i * 2);
+      if (vidro) c.setRGB(0.012, 0.017, 0.02); else { c.multiply(m.color); repintar(c); }
+      cor.set([c.r, c.g, c.b], i * 3); sup.set(vidro ? [0.28, 0.4] : [Math.max(0.6, m.roughness), Math.min(0.3, m.metalness)], i * 2);
     }
     out.setAttribute('color', new THREE.BufferAttribute(cor, 3)); out.setAttribute('aSup', new THREE.BufferAttribute(sup, 2)); out.setAttribute('aBrilho', new THREE.BufferAttribute(bri, 3));
     const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
@@ -277,7 +268,7 @@ function criarFumaca() {
 export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () => null }) {
   const raiz = new THREE.Group(); raiz.name = 'eventos';
   const novo = () => { const b = new THREE.Bone(); raiz.add(b); return b; };
-  const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone(), motoristas: [] };
+  const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone() };
   montarAviao(O.aviao, O.helices); montarParaquedas(O.pano);
   /* suprimento, posto e a carga do comboio */
   for (const tintas of [{ chapa: 0x56633f, moldura: 0x333d2a, marca: 0xd2582a, luz: 0xff2a18 }, { chapa: 0x8a7a55, moldura: 0x4b4433, marca: 0xd8b13a, luz: 0xffa52a }, { chapa: 0x4a5252, moldura: 0x282d2e, marca: 0xd8b13a, luz: 0xffa52a }]) {
@@ -287,8 +278,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
   }
   O.mastro.add(O.inimigo, O.livre); O.inimigo.position.set(0.05, 6.3, 0); O.livre.position.copy(O.inimigo.position);
   montarBandeira(O.mastro, O.inimigo, O.livre);
-  for (let i = 0; i < cena.carros.length; i++) { const b = novo(); montarMotorista(b); O.motoristas.push(b); }
-  const ossos = [O.aviao, ...O.helices, O.pano, ...O.caixas.flatMap(c => [c.base, c.tampa]), O.mastro, O.inimigo, O.livre, ...O.motoristas];
+  const ossos = [O.aviao, ...O.helices, O.pano, ...O.caixas.flatMap(c => [c.base, c.tampa]), O.mastro, O.inimigo, O.livre];
   const corpo = fuseBody(raiz, { bones: ossos, unir: corpoComSombra(csmMat) });
   const soltas = corpo.meshes[0];
   soltas.name = 'evento-pecas'; soltas.receiveShadow = true;
@@ -305,7 +295,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
     if (!g || !r) return false;
     g.applyMatrix4(v.bodyRoot.matrix);
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
-    const mat = materialDeCorpo(csmMat);
+    const mat = materialDeCorpo(csmMat, { side: THREE.DoubleSide });   // a lataria do GLB é folha: por dentro também se vê
     const faz = (geo, n, nome) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = nome; m.visible = false; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); scene.add(m); return m; };
     lataria = faz(g, N, 'evento-lataria'); rodas = faz(r, N * 4, 'evento-rodas');
     api.malhas.push(lataria, rodas);
@@ -359,10 +349,10 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
       /* caminhões */
       let n = 0, dMin = Infinity;
       cena.carros.forEach((c, i) => {
-        const b = O.motoristas[i], cg = O.caixas[2], ultimo = i === N - 1;
+        const cg = O.caixas[2], ultimo = i === N - 1;
         const d = c.on ? Math.hypot(c.position.x - olho.x, c.position.z - olho.z) : Infinity;
         const mostra = c.on && !!lataria && d < NEVOA;
-        if (!mostra) { esconder(b); if (ultimo) esconder(cg.base); return; }
+        if (!mostra) { if (ultimo) esconder(cg.base); return; }
         dMin = Math.min(dMin, d);
         _m.compose(c.position, c.quaternion, _um);
         lataria.setMatrixAt(n, _m);
@@ -372,9 +362,11 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
         });
         (n ? lataria.boundingSphere : lataria.boundingSphere.set(c.position, 4)).expandByPoint(c.position); lataria.boundingSphere.radius = Math.max(4, lataria.boundingSphere.radius);
         n++;
-        const poe = (alvo, x, y, z) => { alvo.scale.setScalar(1); alvo.quaternion.copy(c.quaternion); alvo.position.set(x, y, z).applyMatrix4(_m); _cx.expandByPoint(alvo.position); ha = true; R2 = Math.min(R2, d); };
-        if (c.motorista) poe(b, 0.32, 0.42, -0.4); else esconder(b);
-        if (ultimo) { poe(cg.base, -3.02, 0.12, 0); cg.base.scale.setScalar(0.78); cg.base.quaternion.multiply(_q.setFromAxisAngle(_y, -Math.PI / 2)); cg.tampa.rotation.x = -1.95 * c.aberta * (2 - c.aberta); }
+        if (ultimo) {        // a carga vai no estrado de trás
+          cg.base.scale.setScalar(0.78); cg.base.position.set(-3.02, 0.12, 0).applyMatrix4(_m); cg.base.quaternion.copy(c.quaternion).multiply(_q.setFromAxisAngle(_y, -Math.PI / 2));
+          cg.tampa.rotation.x = -1.95 * c.aberta * (2 - c.aberta);
+          _cx.expandByPoint(cg.base.position); ha = true; R2 = Math.min(R2, d);
+        }
       });
       if (lataria) {
         lataria.visible = rodas.visible = n > 0;

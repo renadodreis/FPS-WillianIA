@@ -83,7 +83,7 @@ export function criarEventos(deps) {
     aviao: pose(), paraquedas: { ...pose(), abre: 0 }, fumaca: { ...pose(), forca: 0 },
     caixas: [0, 1].map(() => ({ ...pose(), aberta: 0 })),              // 0 suprimento, 1 posto
     bandeira: { ...pose(), livre: 0 },
-    carros: Array.from({ length: COMBOIO.CARROS }, () => ({ on: false, position: new V3(), quaternion: new THREE.Quaternion(), giro: 0, motorista: true, aberta: 0, yaw: 0, item: null })),
+    carros: Array.from({ length: COMBOIO.CARROS }, () => ({ on: false, position: new V3(), quaternion: new THREE.Quaternion(), giro: 0, aberta: 0, yaw: 0, item: null })),
   };
 
   /* ---------------- o que o jogador vê ---------------- */
@@ -313,7 +313,7 @@ export function criarEventos(deps) {
         if (!oculto) continue;
         const q = faixa(alvo, dir), ev = novo('comboio', q.x, q.z, { rota: tracar(s - dir * FILA, dir, FILA + r + 520), u: FILA, v: COMBOIO.VEL, resta: r, preso: 0, visto: 0, desceu: 0, tiroVisto: lastShotInfo.t });
         cena.carros.forEach((c, i) => {
-          c.on = true; c.giro = 0; c.aberta = 0; c.motorista = true;
+          c.on = true; c.giro = 0; c.aberta = 0;
           porNaRota(c, ev.rota, ev.u - i * COMBOIO.VAO);
           c.item = frota.por(i, c, () => { c.on = false; });
           c.vida0 = c.item ? c.item.vida : 0;
@@ -363,7 +363,6 @@ export function criarEventos(deps) {
           if (p) {
             por(ev, e, p, Math.atan2(P.x - p.x, P.z - p.z), [4, 9]);
             e.fsm = 'ALERTA'; e.lastKnown.copy(P); e.alertT = state.gameTime; e.chegouEm = 0;
-            c.motorista = false;
           }
         }
         if (!ev.limpou && ev.desceu >= COMBOIO.SOLDADOS && !ev.gente.length) {
