@@ -1,0 +1,128 @@
+/* ================================================================
+   TODO INIMIGO ENTREGA, E ENTREGA O QUE FALTA (js/recompensa.js, js/pickups.js).
+   O dono: "morrem e não entregam nada, ou às vezes entregam". Medido antes: em
+   260 mortes, 198 sem nada. Aqui morre gente de verdade nos módulos de verdade.
+   ================================================================ */
+'use strict';
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const { importar } = require('./helpers/pve-mundo');
+const { criarSolo, lcg } = require('./helpers/solo-node');
+
+async function bolsa({ gun = {}, heightAt = () => 0, sites = [], baseSites = [] } = {}) {
+  const THREE = await import('three');
+  const { createPickups } = await importar('pickups.js');
+  const player = { pos: new THREE.Vector3(500, 0, 500), health: 100, maxHealth: 100, armor: 0, armorMax: 50, healPool: 0, dead: false };
+  const inventory = { nades: 0, nadesMax: 5, medkits: 0, medkitsMax: 3, meat: 0, meatMax: 6 };
+  const arma = { magSize: 30, mag: 30, reserve: 60, ...gun }, falas = [];
+  const P = createPickups({ heightAt, SFX: { pickup() {} }, scene: new THREE.Scene(), Structures: { sites, baseSites }, showBanner: m => falas.push(m),
+    centerMsg: m => falas.push(m), getGun: () => arma, updateAmmoHUD() {}, updateInvHUD() {}, updateArmorHUD() {}, player, inventory });
+  let t = 0;
+  return { P, player, inventory, arma, falas, passar(s) { for (let i = 0; i < s * 60; i++) P.update(1 / 60, t += 1 / 60); } };
+}
+
+describe('Todo inimigo entrega', () => {
+  it('40 mortes, de todos os tipos: 40 itens', async () => {
+    const W = await criarSolo({ noite: 1 });
+    W.passo(1 / 30);
+    let mortes = 0; const dir = { x: 0, y: 0, z: 1, clone() { return this; } };
+    for (const e of [...W.Enemies.list.slice(0, 26), ...W.Skeletons.list, ...W.Night.list.slice(0, 3), ...W.Night.list.filter(c => c.ghost).slice(0, 4)]) {
+      if (mortes === 40) break;
+      e.alive = true; if (e.hp !== undefined) e.hp = 1;
+      const antes = W.caidos.length;
+      assert.equal(e.damage(9999, e.group.position, dir), true, 'não morreu');
+      assert.equal(W.caidos.length, antes + 1, `${e.name || (e.ghost === undefined ? 'esqueleto' : e.ghost ? 'fantasma' : 'zumbi')} morreu e não entregou nada`);
+      mortes++;
+    }
+    assert.equal(mortes, 40);
+  });
+});
+
+describe('Entrega o que falta', () => {
+  const R = importar('recompensa.js');
+  const cheio = () => ({ player: { health: 100, maxHealth: 100, armor: 150 }, inventory: { nades: 5, nadesMax: 5, medkits: 3, medkitsMax: 3 }, gun: { magSize: 30, mag: 30, reserve: 200 } });
+  const conta = async (quem, muda, n = 400) => {
+    const { escolher } = await R, s = lcg(5), c = cheio(), saiu = {}; muda(c);
+    for (let i = 0; i < n; i++) { const r = escolher(quem, c, s); saiu[r.tipo] = (saiu[r.tipo] || 0) + 1; }
+    return { saiu, de: t => (saiu[t] || 0) / n };
+  };
+  for (const [falta, tipo, muda] of [
+    ['munição', 'ammo', c => { c.gun.reserve = 0; c.gun.mag = 3; }],
+    ['vida', 'med', c => { c.player.health = 20; c.inventory.medkits = 0; }],
+    ['granada', 'nade', c => { c.inventory.nades = 0; }],
+  ]) it(`sem ${falta}, o soldado entrega ${falta}`, async () => {
+    const r = await conta('soldado', muda);
+    assert.ok(r.de(tipo) > 0.9, JSON.stringify(r.saiu));
+  });
+  it('sem colete e com o resto cheio, o Executivo entrega colete', async () => {
+    const r = await conta('executivo', c => { c.player.armor = 0; });
+    assert.ok(r.de('colete2') + r.de('colete3') > 0.9, JSON.stringify(r.saiu));
+  });
+  it('raro é a qualidade: 6 % rara, 22 % boa, e nunca "nada"', async () => {
+    const { escolher } = await R, s = lcg(9), q = [0, 0, 0];
+    for (let i = 0; i < 5000; i++) q[escolher('zumbi', cheio(), s).q]++;
+    assert.ok(q[2] / 5000 > 0.04 && q[2] / 5000 < 0.08, `rara ${q[2] / 50} %`);
+    assert.ok(q[1] / 5000 > 0.18 && q[1] / 5000 < 0.26, `boa ${q[1] / 50} %`);
+  });
+});
+
+describe('Dá para ver e pegar', () => {
+  it('cai no piso em que o inimigo morreu, não no térreo', async () => {
+    const B = await bolsa({ heightAt: () => 4 });
+    B.P.drop({ x: 0, y: 12.2, z: 0 });
+    B.passar(0.1);
+    const [p] = B.P.actives();
+    assert.ok(p.root.position.y > 12.2 && p.root.position.y < 13.2, `item a ${p.root.position.y.toFixed(1)} m, morte a 12,2 m`);
+  });
+  it('voa para quem chega a 3 m, some da mão e diz o que deu', async () => {
+    const B = await bolsa();
+    B.P.spawn({ x: 0, z: 0 }, 'ammo');
+    B.player.pos.set(3, 0, 0); B.passar(2);
+    assert.equal(B.P.actives().length, 0, 'continua no chão');
+    assert.equal(B.arma.reserve, 60 + 45);
+    assert.ok(B.falas.some(f => /munição/.test(f)), JSON.stringify(B.falas));
+  });
+  it('fica 80 s no chão, com o facho; depois de 90 some', async () => {
+    const B = await bolsa();
+    B.P.spawn({ x: 0, z: 0 }, 'med'); B.player.pos.set(20, 0, 0);
+    B.passar(80); assert.equal(B.P.actives().length, 1, 'sumiu antes de 80 s');
+    B.passar(12); assert.equal(B.P.actives().length, 0);
+  });
+  it('o que espera na cabana não some (sumia em 40 s, antes de alguém chegar)', async () => {
+    const B = await bolsa({ sites: [{ type: 'cabana', x: 0, z: 0 }, { type: 'forte', x: 100, z: 0 }], baseSites: [{ x: 200, z: 0 }] });
+    const tipos = B.P.actives().map(p => p.type).sort();
+    assert.deepEqual(tipos, ['colete2', 'colete3', 'med']);
+    B.passar(300);
+    assert.equal(B.P.actives().length, 3);
+  });
+  it('de faca na mão a munição espera, em vez de virar nada', async () => {
+    const B = await bolsa({ gun: { melee: true, magSize: 1, reserve: 0 } });
+    B.P.spawn({ x: 0, z: 0 }, 'ammo'); B.player.pos.set(1, 0, 0); B.passar(3);
+    assert.equal(B.P.actives().length, 1); assert.equal(B.arma.reserve, 0);
+  });
+});
+
+describe('Colete', () => {
+  it('três níveis: 50, 100 e 150; o pior não troca o melhor', async () => {
+    const B = await bolsa();
+    for (const [tipo, max] of [['colete1', 50], ['colete2', 100], ['colete3', 150]]) {
+      B.P.spawn({ x: 0, z: 0 }, tipo); B.player.pos.set(0.5, 0, 0); B.passar(2);
+      assert.equal(B.player.armor, max); assert.equal(B.player.armorMax, max);
+      B.player.pos.set(500, 0, 0); B.passar(0.1);
+    }
+    B.P.spawn({ x: 0, z: 0 }, 'colete1'); B.player.pos.set(0.5, 0, 0); B.passar(2);
+    assert.equal(B.player.armor, 150, 'o colete leve tirou o pesado');
+    assert.equal(B.P.actives().length, 1, 'o colete pior foi consumido à toa');
+  });
+  it('segura mais tiro: quantos de 12 até cair, com cada nível', async () => {
+    const { armorAbsorb } = await importar('hitfeel-core.js');
+    const tiros = a => { let v = 100, n = 0; while (v > 0) { const r = armorAbsorb(a, 12); a = r.armor; v -= r.dmg; n++; } return n; };
+    const n = [0, 50, 100, 150].map(tiros);
+    assert.deepEqual(n, [9, 13, 17, 21], `tiros até cair: ${n}`);
+  });
+  it('quebrou: avisa por escrito, uma vez', async () => {
+    const B = await bolsa();
+    B.player.armor = 20; B.passar(0.2); B.player.armor = 0; B.passar(1);
+    assert.equal(B.falas.filter(f => /COLETE QUEBROU/.test(f)).length, 1);
+  });
+});
