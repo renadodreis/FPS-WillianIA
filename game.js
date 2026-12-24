@@ -4694,9 +4694,11 @@ function tick(forceDt) {
     if (pedeDePe) { entradaXR.levantar(); cmd.agachar = false; }
     _xrAgachaBotao = cmd.agachar;
     XR.corpo.update(dt, XR.punho('left') || XR.mao('left'), {
-      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe,
+      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe, aceita: cmd.pular,
       calmo: !state.started || player.dead || state.driving || state.flying || !!window.__BR_espectador,
     });
+    if (XR.altura.ofereceu()) { calarPassos(8000); XRHud.mensagem('JOGANDO SENTADO? SEGURE A PARA A VISTA FICAR DE PÉ', 8000); }
+    if (XR.altura.trocouPorOferta()) XRHud.mensagem('ALTURA: AUTOMÁTICA', 2500);
     if (XR.altura.duvida()) XRHud.mensagem('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { dica: true });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
