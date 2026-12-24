@@ -168,9 +168,10 @@ const RASO = 0.0004;
 
 /* ---------------- 12 "TROVÃO": bomba, 18 pol, anel fantasma ----------------
    Proporções de uma 590 de serviço: 99 cm, cano de 46 cm, caixa de 21,5 × 7 ×
-   3,8 cm. A linha de mira passa 4,5 cm acima do cano (eram 11,3). */
+   3,8 cm. A linha de mira passa 6,1 cm acima do cano, como no fuzil: com 4,5 a
+   caixa subia até o miolo da vista e tapava as pernas do alvo a 25 m. */
 function trovao() {
-  const Y = 0.055, MIRA = 0.100;                      // eixo do cano e linha de mira
+  const Y = 0.055, MIRA = 0.116;                      // eixo do cano e linha de mira
   const corpo = [
     // caixa de culatra: fundo reto, topo arredondado, ombro na frente
     [perfil([[0.158, 0.012], [0.158, 0.064], [0.148, 0.075], [-0.050, 0.075], [-0.062, 0.068], [-0.062, 0.004], [0.078, 0.002], [0.140, 0.004]], 0.038, { ch: 0.006, voltas: 3 }), 'aco'],
@@ -191,11 +192,11 @@ function trovao() {
     [perfil([[0.178, 0.008], [0.182, -0.022], [0.172, -0.034], [0.110, -0.034], [0.094, -0.022], [0.082, 0.008]], 0.010, { ch: 0.0015, rc: 0.008,
       furos: [[[0.171, 0.004], [0.175, -0.021], [0.168, -0.029], [0.113, -0.029], [0.100, -0.020], [0.091, 0.004]]] }), 'aco'],
     // MASSA: rampa baixa e um poste de 2,6 mm; o topo dele é a linha de mira
-    [perfil([[-0.470, Y + 0.009], [-0.512, Y + 0.009], [-0.512, 0.0805], [-0.500, 0.0805]], 0.009, { ch: 0.0015 }), 'aco'],
-    [perfil([[-0.500, 0.079], [-0.509, 0.079], [-0.509, MIRA - RASO], [-0.505, MIRA - RASO]], 0.0026, { ch: 0.0003 }), 'marfim'],
-    // ALÇA: anel fino e largo num pé de 5 mm, com o parafuso de regulagem baixo
+    [perfil([[-0.462, Y + 0.009], [-0.512, Y + 0.009], [-0.512, MIRA - 0.0175], [-0.500, MIRA - 0.0175]], 0.0042, { ch: 0.0009 }), 'aco'],
+    [perfil([[-0.500, MIRA - 0.019], [-0.509, MIRA - 0.019], [-0.509, MIRA - RASO], [-0.505, MIRA - RASO]], 0.0026, { ch: 0.0003 }), 'marfim'],
+    // ALÇA: anel fino e largo num pé de 3 mm, com o parafuso de regulagem baixo
     [anel(0.0088, 0.0017, 0.005, 0, MIRA, 0.140), 'aco'],
-    [perfil([[0.124, 0.073], [0.150, 0.073], [0.1425, 0.0897], [0.1375, 0.0897]], 0.005, { ch: 0.0008 }), 'aco'],
+    [perfil([[0.124, 0.073], [0.150, 0.073], [0.1425, MIRA - 0.0103], [0.1375, MIRA - 0.0103]], 0.0028, { ch: 0.0006 }), 'aco'],
     [caixa(0.016, 0.005, 0.030, 0, 0.0765, 0.137), 'aco'],
     // porta-cartuchos na lateral ESQUERDA: a face que o jogador vê
     [caixa(0.004, 0.030, 0.118, -0.0205, 0.034, 0.030), 'borracha'],
@@ -240,12 +241,13 @@ function trilho(z0, z1, y, larg = 0.017) {
 const guardaMato = (z0, z1, y, h, w = 0.009, mat = 'aluminio') => [perfil([[z1, y], [z1 + 0.003, y - h * 0.7], [z1 - 0.008, y - h], [z0 + 0.012, y - h], [z0, y - h * 0.6], [z0 - 0.004, y]], w, { ch: 0.0014, rc: 0.008,
   furos: [[[z1 - 0.005, y - 0.002], [z1 - 0.002, y - h * 0.68], [z1 - 0.010, y - h + 0.0045], [z0 + 0.014, y - h + 0.0045], [z0 + 0.005, y - h * 0.55], [z0 + 0.002, y - 0.002]]] }), mat];
 const lingua = (z, y, mat = 'acoClaro') => ({ lista: [[perfil([[z - 0.004, y], [z + 0.005, y], [z + 0.004, y - 0.013], [z - 0.002, y - 0.025], [z - 0.006, y - 0.0245], [z - 0.0025, y - 0.013]], 0.006, { ch: 0.001 }), mat]], eixo: [0, y, z] });
-/* anel de mira num pé fino, e a massa em poste */
+/* anel de mira num pé fino, e a massa em poste. Os dois pés são LÂMINAS: ficam
+   bem embaixo do ponto de mira, e com 8 mm o da massa cobria as pernas do alvo a 25 m */
 const alca = (r, y, z, base, mat = 'aco') => [
   [anel(r, 0.0013, 0.0045, 0, y, z), mat],
-  [perfil([[z - 0.014, base - 0.001], [z + 0.010, base - 0.001], [z + 0.0025, y - r - 0.0012], [z - 0.0025, y - r - 0.0012]], 0.0045, { ch: 0.0008 }), mat]];
+  [perfil([[z - 0.014, base - 0.001], [z + 0.010, base - 0.001], [z + 0.0025, y - r - 0.0012], [z - 0.0025, y - r - 0.0012]], 0.0028, { ch: 0.0006 }), mat]];
 const massa = (y, z, base, mat = 'aco', ponta = 'marfim') => [
-  [perfil([[z + 0.030, base], [z - 0.006, base], [z - 0.006, y - 0.016], [z + 0.006, y - 0.016]], 0.008, { ch: 0.0013 }), mat],
+  [perfil([[z + 0.030, base], [z - 0.006, base], [z - 0.006, y - 0.016], [z + 0.006, y - 0.016]], 0.0042, { ch: 0.0009 }), mat],
   [perfil([[z + 0.004, y - 0.018], [z - 0.0045, y - 0.018], [z - 0.0045, y - RASO], [z - 0.001, y - RASO]], 0.0025, { ch: 0.0003 }), ponta]];
 
 /* ---------------- FUZIL "VAGALUME": carabina de assalto, 5,56 ---------------- */
@@ -401,7 +403,7 @@ function agulha() {
 
 /* ---------------- 12 "RAJADA": automática curta, dois tubos e camisa furada ---------------- */
 function rajada() {
-  const Y = 0.050, MIRA = 0.104;
+  const Y = 0.050, MIRA = 0.116;
   const corpo = [
     [perfil([[0.164, 0.006], [0.164, 0.060], [0.150, 0.072], [-0.070, 0.072], [-0.080, 0.064], [-0.080, -0.010], [0.060, -0.012], [0.140, -0.004]], 0.044, { ch: 0.005, voltas: 2 }), 'polimeroPreto'],
     [caixa(0.0016, 0.024, 0.074, 0.0218, 0.046, 0.030), 'fosco'],

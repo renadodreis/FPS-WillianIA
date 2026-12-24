@@ -60,7 +60,7 @@ export function createWeaponRig(deps) {
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.05, 0.043] }, shellPort: true } },
     { idx: 1, sights: [
         // anel fantasma de 17,6 mm e poste de 2,6 mm (js/armaria.js, `trovao`)
-        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.100, 0.140], front: [0, 0.100, -0.507], eyeRelief: 0.3, fov: 62, reticle: 'none',
+        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.116, 0.140], front: [0, 0.116, -0.507], eyeRelief: 0.3, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
       anchors: { muzzle: [0, 0.055, -0.525], gripR: [0, -0.0467, 0.2129], supportHand: [0, 0.015, -0.205], ejection: [0.022, 0.05, 0.045],
@@ -112,7 +112,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 74, meia: 0.014 }, l: { meia: 0.020, trilho: [-0.31, -0.10] } },
       mechanisms: { trigger: { parte: 'gatilho' }, mag: { pos: [0, -0.03, 0.026] }, shellPort: true } },
     { idx: 7, sights: [
-        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.104, 0.128], front: [0, 0.104, -0.4045], eyeRelief: 0.32, fov: 62, reticle: 'none',
+        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.116, 0.128], front: [0, 0.116, -0.4045], eyeRelief: 0.32, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
       anchors: { muzzle: [0, 0.050, -0.450], gripR: [0, -0.0487, 0.1929], supportHand: [0, -0.055, -0.169], ejection: [0.024, 0.046, 0.030],
