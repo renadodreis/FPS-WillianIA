@@ -2187,8 +2187,9 @@ const _aaLists = [_aaVazio, _aaVazio, _aaVazio, _aaVazio];
 const _aaGiro = { yaw: 0, pitch: 0 };
 const Oclusao = createOclusao({
   raiz: scene, heightAt,
-  // não é parede: a arma e o corpo presos à câmera, o chão (marcha própria) e a sala online (é alvo)
-  ignorar: o => o === camera || o === terrainMesh || o.name === 'bonecos',
+  /* não é parede: a arma e o corpo presos à câmera, o chão (marcha própria) e a sala online (é alvo).
+     Em VR a arma e o corpo são filhos do RIG: mirando pelo tubo, a própria arma "tampava" o alvo */
+  ignorar: o => o === camera || o === XR.rig || o === terrainMesh || o.name === 'bonecos',
   // a grama: camada própria (cada lâmina desenhada, como o shader a põe) — cobre, mas não é parede
   grama: o => o.material === Grass.material,
   // alvo não tampa a si mesmo: as MESMAS listas que a assistência percorre
@@ -3031,7 +3032,7 @@ function fire(t) {
      dentro do módulo — o MESMO número do screenshake, então arma pesada pesa
      nos dois sentidos. */
   XRTato.emitir('tiro', { arma: gun, mao: 'right' });
-  if (XR.presenting) XRArma.disparou(gun);   // o coice de VR (js/xr/xrfirmeza.js)
+  if (XR.presenting) { XRArma.segurar(weaponRoot); XRArma.disparou(gun); }   // sai da arma que a tela mostrou; e o coice de VR
   DiarioVR.tiro(gun.name, adsT > 0.5, performance.now());
   // faca (melee): golpe curto, sem munição/flash/som de tiro
   if (gun.melee) {
@@ -5046,6 +5047,9 @@ function tick(forceDt) {
     gatilho: gatilhoXR(),
   });
   if (xrOn && !state.driving && !state.flying && !player.dead && !gun.melee) imaDoQuadro(dt);
+  /* a grade de oclusão se monta também na nave e com a FACA na mão, que é como o BR começa: montada
+     só com arma de fogo, o primeiro tiroteio pegava a cidade pendente, e pendente tampa todo alvo */
+  else if (xrOn) oclusaoDoQuadro();
   /* E O CORPO DEPOIS DA ARMA, que é o outro lado do mesmo contrato: em XR a
      arma só chega ao punho do jogador na linha acima, e o IK do braço tem de
      resolver contra a pose que vai para a TELA. Resolvido antes (dentro do
