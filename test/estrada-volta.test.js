@@ -84,6 +84,7 @@ describe('Dirigir a estrada (Chrome headless)', { skip: !CHROME && 'Chrome não 
       MP.scene.updateMatrixWorld(true);
       MP.scene.traverse(m => {
         if (!m.isInstancedMesh || m.material === G.Grass.material || AMBIENTE.has(m.name) || m.name === 'olhosDeGato') return;
+        for (let g = m; g; g = g.parent) if (!g.visible) return;   // os escombros esperam escondidos a destruição da cidade
         for (let i = 0; i < m.count; i++) {
           m.getMatrixAt(i, M); M.premultiply(m.matrixWorld).decompose(p, q, e);
           const k = E.em(p.x, p.z), dentro = (k && k.d < E.PISTA.MEIA) || E.naParada(p.x, p.z);
@@ -95,8 +96,8 @@ describe('Dirigir a estrada (Chrome headless)', { skip: !CHROME && 'Chrome não 
       });
       return o;
     });
-    assert.ok(r.escondidas > 0, 'nenhuma planta caiu na estrada: o caso não mede nada');
     assert.equal(r.vistas, 0, `${r.vistas} plantas no asfalto: ${JSON.stringify(r.ruins)}`);
+    assert.ok(r.escondidas > 0, 'nenhuma planta caiu na estrada: o caso não mede nada');
   });
 
   it('o esportivo dá a volta inteira', async () => {
