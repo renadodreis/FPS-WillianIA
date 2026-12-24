@@ -139,7 +139,7 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
     for (const c of [r.durante, r.queda].filter(Boolean)) assert.ok(c.olho + c.sombra <= COMANDOS, `${c.olho} comandos por olho e ${c.sombra} de sombra`);
     assert.deepEqual(r.programas, [], `compilou ${r.programas.length} programas no meio da partida`);
     if (r.bala) for (const x of r.bala) assert.ok(Math.abs(x) < 0.08, `a bala para a ${x} m do que se vê`);
-    if (r.carga) { assert.equal(r.regra, 0, 'o caminhão do comboio não usa a caixa de bala dos veículos'); for (const x of r.carga) assert.ok(Math.abs(x) < 0.08, `carga: a bala para a ${x} m do que se vê`); }
+    if (r.carga) { assert.equal(r.regra, 0, 'o caminhão do comboio não usa a caixa de bala dos veículos'); for (const x of r.lata) assert.ok(Math.abs(x) < 0.2, `caminhão: a bala para a ${x} m da lataria`); for (const x of r.carga) assert.ok(Math.abs(x) < 0.08, `carga: a bala para a ${x} m do que se vê`); }
     if (r.livre) assert.deepEqual(r.livre, ['livre', true, 1]);
   });
 
