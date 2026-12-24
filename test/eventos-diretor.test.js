@@ -217,3 +217,18 @@ test('a caixa que cai do céu não cai em cima de uma atração', async t => {
   t.diagnostic(`${n} caixas, a mais perto de uma atração a ${perto.toFixed(1)} m: ${qual}`);
   assert.ok(n > 400 && perto >= 18, `a ${perto.toFixed(1)} m de ${qual}`);
 });
+
+test('o desenho mede da cabeça NO MUNDO, lida a cada quadro (em VR ela é um getter)', async () => {
+  const { jogo, Ev } = await montar(424242), T = jogo.THREE, C = Ev.cena;
+  const { criarDesenhoDosEventos } = await importar('eventosdesenho.js');
+  /* como o olhoMundo do game.js: fora da sessão um vetor, dentro dela outro */
+  const cabeca = new T.Vector3(0, 1.6, 0), mundo = new T.Vector3(480, 5, 480); let vr = false;
+  const V = criarDesenhoDosEventos({ scene: new T.Scene(), csmMat: m => m, cena: C, vista: { get position() { return vr ? mundo : cabeca; } } });
+  const ve = () => { V.update(0.05, 1, 1); return V.malhas.map(m => m.visible); };
+  assert.deepEqual(ve(), [false, false], 'nada em cena e desenhou');
+  vr = true;
+  Object.assign(C.caixas[0], { on: true, x: 460, y: 4, z: 470 }); Object.assign(C.fumaca, { on: true, x: 460, y: 4, z: 470, forca: 1 });
+  assert.deepEqual(ve(), [true, true], 'a 22 m do jogador e não aparece');
+  Object.assign(C.caixas[0], { x: -20, z: 10 }); Object.assign(C.fumaca, { x: -20, z: 10 });
+  assert.deepEqual(ve(), [false, false], 'a 690 m, além da névoa, e desenhou');
+});
