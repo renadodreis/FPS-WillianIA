@@ -331,12 +331,12 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
         else O.pano.scale.set(0.12 + 0.88 * a, 1.25 - 0.25 * a, 0.12 + 0.88 * a);
         O.pano.rotation.x = Math.sin(t * 1.3) * 0.06; O.pano.rotation.z = Math.cos(t * 1.1) * 0.06;
       }
-      cena.caixas.forEach((k, i) => {
-        const c = O.caixas[i];
-        if (!osso(c.base, k, 1.2, 2)) return;
+      for (let i = 0; i < cena.caixas.length; i++) {       // laço comum: função nova por quadro é lixo por quadro
+        const k = cena.caixas[i], c = O.caixas[i];
+        if (!osso(c.base, k, 1.2, 2)) continue;
         ha = true; c.tampa.rotation.x = -1.95 * k.aberta * (2 - k.aberta);
         if (i === 0 && Q.on && !cena.fumaca.on) { c.base.rotation.x = Math.sin(t * 1.3) * 0.08; c.base.rotation.z = Math.cos(t * 1.1) * 0.08; }
-      });
+      }
       const B = cena.bandeira;
       if (osso(O.mastro, B, 3, 8)) {
         ha = true;
@@ -348,18 +348,19 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
 
       /* caminhões */
       let n = 0, dMin = Infinity;
-      cena.carros.forEach((c, i) => {
-        const cg = O.caixas[2], ultimo = i === N - 1;
+      for (let i = 0; i < N; i++) {
+        const c = cena.carros[i], cg = O.caixas[2], ultimo = i === N - 1;
         const d = c.on ? Math.hypot(c.position.x - olho.x, c.position.z - olho.z) : Infinity;
         const mostra = c.on && !!lataria && d < NEVOA;
-        if (!mostra) { if (ultimo) esconder(cg.base); return; }
+        if (!mostra) { if (ultimo) esconder(cg.base); continue; }
         dMin = Math.min(dMin, d);
         _m.compose(c.position, c.quaternion, _um);
         lataria.setMatrixAt(n, _m);
-        centros.forEach((r, j) => {
+        for (let j = 0; j < centros.length; j++) {
+          const r = centros[j];
           _q.setFromEuler(_e.set(0, 0, -c.giro)); if (r.z * centros[0].z < 0) { _q.setFromEuler(_e.set(0, 0, c.giro)).premultiply(_x90); }
           rodas.setMatrixAt(n * 4 + j, _w.compose(_v.set(r.x, r.y, r.z), _q, _um).premultiply(_m));
-        });
+        }
         (n ? lataria.boundingSphere : lataria.boundingSphere.set(c.position, 4)).expandByPoint(c.position); lataria.boundingSphere.radius = Math.max(4, lataria.boundingSphere.radius);
         n++;
         if (ultimo) {        // a carga vai no estrado de trás
@@ -367,7 +368,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, olho, modelo = () 
           cg.tampa.rotation.x = -1.95 * c.aberta * (2 - c.aberta);
           _cx.expandByPoint(cg.base.position); ha = true; R2 = Math.min(R2, d);
         }
-      });
+      }
       if (lataria) {
         lataria.visible = rodas.visible = n > 0;
         if (n) {

@@ -182,3 +182,21 @@ test('evento acabado vai embora: caminhão, caixa, bandeira e soldado emprestado
   }
   t.diagnostic(JSON.stringify(r));
 });
+
+test('posto limpo é abrigo até atirar, e por quatro minutos', async t => {
+  const m = await montar(777), { jogo, Ev } = m, P = jogo.player.pos, B = Ev.cena.bandeira;
+  const roda = s => { for (let i = 0; i < s / DT; i++) { jogo.player.health = 100; Ev.diretor.proximo = 1e9; m.passo(DT); } };
+  P.set(150, jogo.t.heightAt(150, 300), 300);
+  let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = Ev.comecar('invasao');
+  assert.ok(ev, 'não abriu');
+  for (const e of ev.gente.slice()) e.damage(9999, e.group.position, { x: 0, y: 0, z: 1 }, false);
+  jogo.lastShotInfo.t = jogo.state.gameTime; roda(3);
+  const estar = () => P.set(B.x + 6, jogo.t.heightAt(B.x + 6, B.z + 6), B.z + 6);
+  estar(); roda(2); const logo = Ev.abrigado;                 // acabou de atirar: ainda denuncia
+  estar(); roda(14); const dentro = Ev.abrigado;
+  jogo.lastShotInfo.t = jogo.state.gameTime; roda(0.2); const atirou = Ev.abrigado;
+  estar(); roda(200); const antes = Ev.abrigado;
+  roda(60); const venceu = Ev.abrigado;
+  t.diagnostic(JSON.stringify({ logo, dentro, atirou, antes, venceu, avisos: m.avisos.length }));
+  assert.deepEqual([logo, dentro, atirou, antes, venceu], [false, true, false, true, false]);
+});

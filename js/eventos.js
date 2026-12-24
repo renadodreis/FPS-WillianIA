@@ -487,13 +487,14 @@ export function criarEventos(deps) {
   function abrigo() {
     const S = api.seguro;
     if (!S) return;
-    if (diretor.relogio > S.ate) { api.seguro = null; return; }
+    if (diretor.relogio > S.ate) { api.seguro = null; api.abrigado = false; return; }
     api.abrigado = longe(S, player.pos) < INVASAO.SEGURO_M && !combate.atacantes && state.gameTime - lastShotInfo.t > 12;
     if (api.abrigado) combate.graca(0.5);
     if (api.abrigado && !api.atual && !S.avisou) { S.avisou = true; avisar('LUGAR SEGURO<small>até você atirar</small>', 3500); }
   }
 
   /* ---------------- sobras: só saem de cena sem ninguém ver ---------------- */
+  const tentar = tipo => !!api.comecar(tipo);
   let sobraEm = 0;
   function varrer(dt) {
     if ((sobraEm -= dt) > 0) return;
@@ -580,7 +581,7 @@ export function criarEventos(deps) {
       if (!state.started || !(dt > 0)) return;
       const ev = api.atual;
       api.livre = !ocupado() && !player.dead && !state.flying && !state.cinematic && !combate.emGraca && combate.atacantes === 0 && combate.intensidade < 0.7;
-      diretor.passo(dt, api.livre, tipo => !!api.comecar(tipo));
+      diretor.passo(dt, api.livre, tentar);
       if (ev) {
         ev.t += dt;
         cuidarDaGente(dt);
