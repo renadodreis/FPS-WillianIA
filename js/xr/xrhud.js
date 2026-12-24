@@ -275,6 +275,13 @@ const AVISO_TAU = 0.22;      // constante de tempo do amortecimento, em s
 const AVISO_FADE = 0.25;     // esmaecimento no fim da mensagem, em s
 const AVISO_PX = 60;         // corpo da fonte no canvas
 const AVISO_LINHAS = 2;
+/* ITEM PEGO ("+45 munição"): uma linha, em cima do aviso, sem disputar o lugar
+   dele (js/xr/xravisos.js). Em cima, e não embaixo, porque embaixo fica a linha de
+   mira. Anda com o aviso: é o mesmo ponto que persegue a vista. */
+export const ITEM_CV_W = 896, ITEM_CV_H = 72, ITEM_W = 0.40;
+export const ITEM_H = ITEM_W * ITEM_CV_H / ITEM_CV_W;       // 0,0321 m
+export const ITEM_SOBE = AVISO_SOBE + (AVISO_H + ITEM_H) / 2 + 0.008;
+const ITEM_PX = 46;
 
 const GRAU = Math.PI / 180;
 
@@ -365,6 +372,39 @@ export function createXrHud({
   };
   const agora = () => (win && win.performance && typeof win.performance.now === 'function'
     ? win.performance.now() : Date.now());
+
+  const item = { obj: null, ctx: null, tex: null, texto: '', pintado: '', fim: 0 };
+  function criarItem() {
+    if (item.obj) return;
+    const doc = win && win.document, cv = doc ? doc.createElement('canvas') : null;
+    if (cv) { cv.width = ITEM_CV_W; cv.height = ITEM_CV_H; item.ctx = cv.getContext('2d'); }
+    item.tex = cv ? new THREE.CanvasTexture(cv) : null;
+    if (item.tex) item.tex.colorSpace = THREE.SRGBColorSpace;
+    /* o mesmo material do aviso: o programa já existe */
+    item.obj = new THREE.Mesh(new THREE.PlaneGeometry(ITEM_W, ITEM_H), new THREE.MeshBasicMaterial({
+      map: item.tex, transparent: true, opacity: 1, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.FrontSide }));
+    item.obj.name = 'xrHudItem'; item.obj.renderOrder = 9990; item.obj.frustumCulled = false; item.obj.visible = false;
+  }
+  function itemPego(texto, ms = 1600) {
+    const t = String(texto == null ? '' : texto);
+    if (!t) return false;
+    criarItem();
+    if (agora() >= item.fim && !avisoVivo()) aviso.temPos = false;   // nasce onde se olha, como o aviso
+    item.texto = t; item.fim = agora() + Math.max(1, num(ms, 1600));
+    const ctx = item.ctx;
+    if (ctx && item.pintado !== t) {
+      item.pintado = t;
+      ctx.clearRect(0, 0, ITEM_CV_W, ITEM_CV_H);
+      ctx.font = `bold ${ITEM_PX}px ${FONTE}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      const w = Math.min(ITEM_CV_W - 4, ctx.measureText(t).width + 56);
+      cartao(ctx, (ITEM_CV_W - w) / 2, 2, w, ITEM_CV_H - 4, { fundo: 'rgba(9,14,22,0.82)', borda: COR.borda, raio: 30 });
+      ctx.fillStyle = '#d6f5d0';
+      ctx.fillText(t, ITEM_CV_W / 2, ITEM_CV_H / 2 + 2, ITEM_CV_W - 40);
+      if (item.tex) item.tex.needsUpdate = true;
+    }
+    return true;
+  }
+  const avisoVivo = () => !!aviso.texto && agora() < aviso.fim;
 
   function criarAviso() {
     if (aviso.obj) return aviso;
@@ -493,6 +533,18 @@ export function createXrHud({
   }
 
   function atualizarAviso(rig, camera, olho, dt, d) {
+    const t = agora(), temItem = !!item.texto && t < item.fim && !d.painel && !!rig && !!camera && !!olho;
+    if (item.obj) item.obj.visible = temItem;
+    const aceso = seguirAviso(rig, camera, olho, dt, d, temItem);
+    if (temItem) {
+      if (item.obj.parent !== rig) rig.add(item.obj);
+      item.obj.position.copy(aviso.pos); item.obj.position.y += ITEM_SOBE - (aviso.dica ? DICA_SOBE : AVISO_SOBE);
+      item.obj.material.opacity = Math.min(1, Math.max(0, (item.fim - t) / 1000 / AVISO_FADE));
+      item.obj.updateWorldMatrix(true, false); item.obj.lookAt(olho);
+    }
+    return aceso;
+  }
+  function seguirAviso(rig, camera, olho, dt, d, temItem) {
     const t = agora();
     /* LEGENDA PERMANENTE (`d.fixo`): quem está sendo assistido. Só ocupa o
        lugar quando não há mensagem viva, e não conta como emissão. */
@@ -505,18 +557,18 @@ export function createXrHud({
         pintarAviso();
       } else if (aviso.fixo) { aviso.fixo = false; aviso.texto = ''; }
     }
-    if (!aviso.obj) return false;
+    if (!aviso.obj && !temItem) return false;
     /* a dica cede para o que o jogador está fazendo: mirando, ela sai da
        frente; com o painel aberto, ela falaria por cima dele */
-    if (!aviso.texto || t >= aviso.fim || (aviso.dica && (d.ads || d.painel))) {
-      aviso.obj.visible = false;
-      aviso.relogio = t;
-      return false;
+    const mudo = !aviso.obj || !aviso.texto || t >= aviso.fim || (aviso.dica && (d.ads || d.painel || temItem));
+    if (mudo) {
+      if (aviso.obj) aviso.obj.visible = false;
+      if (!temItem) { aviso.relogio = t; return false; }
     }
     /* sem rig, sem câmera ou sem a cabeça não há onde pousar: fora da
        sessão o `centerMsg` do DOM continua sendo quem mostra a mensagem */
     if (!rig || !camera || !olho) { aviso.obj.visible = false; aviso.relogio = t; return false; }
-    if (aviso.obj.parent !== rig) rig.add(aviso.obj);
+    if (!mudo && aviso.obj.parent !== rig) rig.add(aviso.obj);
 
     const passo = typeof dt === 'number' && Number.isFinite(dt) && dt > 0
       ? dt
@@ -571,6 +623,7 @@ export function createXrHud({
         && aviso.pos.distanceTo(_olhoL) <= AVISO_LONGE) aviso.repondo = false;
     }
 
+    if (mudo) return false;      // só a linha do item: o ponto já andou
     aviso.obj.position.copy(aviso.pos);
     aviso.obj.scale.setScalar(aviso.dica ? DICA_ESCALA : 1);
     aviso.obj.visible = true;
@@ -834,6 +887,8 @@ export function createXrHud({
       aviso.obj.visible = false;
       if (aviso.obj.parent) aviso.obj.parent.remove(aviso.obj);
     }
+    if (item.obj) { item.obj.visible = false; if (item.obj.parent) item.obj.parent.remove(item.obj); }
+    item.texto = ''; item.fim = 0;
     olhando = false; olhaDesde = 0; aviso.fixo = false;
     aviso.texto = ''; aviso.fim = 0; aviso.temPos = false; aviso.repondo = false;
   }
@@ -845,7 +900,8 @@ export function createXrHud({
   }
 
   return {
-    update, exit, mensagem, calarDica,
+    update, exit, mensagem, calarDica, itemPego,
+    get item() { return item.obj; },
     get arma() { return paineis.arma.obj; },
     get pulso() { return paineis.pulso.obj; },
     get mapa() { return paineis.mapa.obj; },
@@ -860,6 +916,8 @@ export function createXrHud({
     /* leitura pura para QA — nada aqui ACIONA nada */
     estado(cabeca = null) {
       const out = { dados: ultima, visivel: { ...visto } };
+      out.item = item.obj && { texto: item.texto, visivel: !!(item.obj.visible && item.obj.parent),
+        grausTexto: cabeca ? graus(ITEM_H * (ITEM_PX * 0.72) / ITEM_CV_H, item.obj.getWorldPosition(new THREE.Vector3()).distanceTo(cabeca)) : null };
       if (!aviso.obj) out.aviso = null;
       else {
         aviso.obj.updateWorldMatrix(true, false);

@@ -55,8 +55,10 @@ const SUSTENTA = 0.75, SUSTENTA_LEVANTOU = 0.30, LEVANTOU = 0.18;
    peso tem de ficar sobre os pés e a cabeça desce reta; na cadeira o quadril vai
    para trás do calcanhar e leva a cabeça junto. Então:
      recuou na descida  → sentou, depois de SENTOU_S sem mirar nem atirar
-     não recuou         → agachou, e FICA agachado pelo tempo que for
-   Quem sentou sem recuar resolve apertando PULAR ou o analógico de agachar (é o
+     desceu reto        → agachou, e FICA agachado; mas quem ANDA pelo analógico
+                          com o tronco firme está apoiado numa cadeira (`firmeza`)
+     foi para a frente  → ajoelhou, e FICA agachado
+   Quem continua na dúvida resolve apertando PULAR ou o analógico de agachar (é o
    pedido de ficar de pé; `duvida()` faz o visor avisar), ou andando no analógico por um tempo que ninguém aguenta de cócoras. Morto, no
    carro ou fora da partida não há cobertura para perder: 3 s bastam.
    Na dúvida vale AGACHADO: errar para esse lado custa velocidade, errar para o
@@ -65,6 +67,17 @@ const RECUOU = 0.18, DESCIDA_S = 4;        // m para trás, e em quanto tempo a 
 const SENTOU_S = 5, SENTOU_ANDANDO_S = 45, SENTOU_CALMO_S = 3, SENTOU_PEDIU_S = 0.8;
 const PEDIDO_VALE = 1.5;                   // o botão apertado antes de a cabeça assentar ainda conta
 const DUVIDA_S = 6, DUVIDA_MAX = 2;        // quando o visor pergunta, e quantas vezes por sessão
+/* TRONCO FIRME. Sentado o corpo balança menos que sobre os pés (Fujimoto e Ashida 2020:
+   docs/vr/referencia-locomocao.md §2.6). Medido no PESCOÇO, e não no olho: virar a
+   cabeça leva o aparelho 10 cm para o lado sem o corpo sair do lugar. Só conta
+   ANDANDO: quem se esconde fica no lugar. Ficam de fora quem foi para a frente
+   (ajoelhou, que também é firme) e quem desceu até o calcanhar (de cócoras). */
+const PESCOCO = 0.10, BLOCO_S = 3, BALANCO_MAX = 0.045, BLOCOS_FIRMES = 3;
+const AJOELHOU = [0.10, 0.30], COCORAS = 0.63;     // m para a frente; cabeça ÷ altura de pé
+const ERROU_S = 60;                        // levantou logo depois de erguido por firmeza: era agachamento
+/* EM PÉ guardado e a cabeça na altura de cadeira: pergunta UMA vez por sessão, e só
+   troca com o botão SEGURADO (um toque é pulo) */
+const OFERTA_ESPERA_S = 30, OFERTA_S = 8, OFERTA_SEGURA_S = 0.8;
 const CURVOU_S = 30;                       // já sentado e escorregou na cadeira, sem agachar
 const BAIXOU = 0.10, ESTAVEL = 0.12;
 const SENTADO_FAIXA = [0.95, 1.38];        // onde a cabeça de quem está numa cadeira fica
@@ -76,7 +89,7 @@ const TROCA_S = 0.9, SALTO = 0.06;
 const FOLGA_TETO = 0.15;                   // quanto o olho passa de `olhoDePe` sem medida nova
 
 const trava = (v, [a, b]) => Math.min(b, Math.max(a, v));
-const PARADO = { andando: false, ocupado: false, calmo: false, levanta: false };
+const PARADO = { andando: false, ocupado: false, calmo: false, levanta: false, aceita: false };
 
 export function criarAlturaXR({ armazem = null } = {}) {
   const guardado = () => { try { return JSON.parse(armazem.getItem(CHAVE)) || {}; } catch { return {}; } };
@@ -89,7 +102,10 @@ export function criarAlturaXR({ armazem = null } = {}) {
   let altoT = 0, altoMin = 0;              // candidato a referência mais alta
   let quietoT = 0, andouT = 0, estavelT = 0, bMin = 0, bMax = 0, media = 0;   // cabeça baixa e parada
   let pedidoT = 0, duvidou = false, duvidas = 0, perguntar = false;
-  let foraT = 0, recuou = false;           // desde que saiu do alto, e se foi para trás
+  let foraT = 0, recuou = false, ajoelhou = false;   // desde que saiu do alto, e para onde foi
+  const pes = { x: 0, z: 0, x0: 0, x1: 0, z0: 0, z1: 0, t: 0 };   // o pescoço, e a caixa dele no bloco
+  let firmes = 0, erguidoT = -1, desconfia = false;
+  let baixoT = 0, ofertaT = -1, seguraT = 0, ofertou = false, oferecer = false, aceitou = false;
   const alto = { x: 0, z: 0, fx: 0, fz: -1, tem: false }, aqui = { x: 0, z: 0 };
   let trocaT = TROCA_S, trocaDe = 0;       // o deslize em curso
   let remedirT = -1, saltou = false;
@@ -118,7 +134,30 @@ export function criarAlturaXR({ armazem = null } = {}) {
     ref = trava(v, REF_FAIXA);
     altoT = 0; subiuDeVez();
   }
-  function subiuDeVez() { quietoT = andouT = estavelT = foraT = pedidoT = 0; recuou = duvidou = false; }
+  function subiuDeVez() { quietoT = andouT = estavelT = foraT = pedidoT = pes.t = firmes = 0; recuou = ajoelhou = duvidou = false; }
+  /* blocos de 3 s andando: firme soma, balançou desconta */
+  function firmeza(dt, c) {
+    const x = c.x - c.fx * PESCOCO, z = c.z - c.fz * PESCOCO, k = pes.t ? Math.min(1, dt / 0.2) : 1;
+    pes.x += (x - pes.x) * k; pes.z += (z - pes.z) * k;
+    if (!pes.t) { pes.x0 = pes.x1 = pes.x; pes.z0 = pes.z1 = pes.z; }
+    pes.x0 = Math.min(pes.x0, pes.x); pes.x1 = Math.max(pes.x1, pes.x); pes.z0 = Math.min(pes.z0, pes.z); pes.z1 = Math.max(pes.z1, pes.z);
+    pes.t += dt;
+    if (pes.t < BLOCO_S) return;
+    firmes = Math.max(0, firmes + (Math.hypot(pes.x1 - pes.x0, pes.z1 - pes.z0) < BALANCO_MAX ? 1 : -1)); pes.t = 0;
+  }
+  /* devolve true quando a pessoa segurou o botão */
+  function oferta(dt, s) {
+    if (modo !== 'empe') { ofertaT = -1; return false; }
+    if (ofertaT >= 0) {
+      ofertaT -= dt; seguraT = s.aceita ? seguraT + dt : 0;
+      return seguraT >= OFERTA_SEGURA_S;
+    }
+    if (ofertou) return false;
+    if (y >= LIMIAR_EM_PE) baixoT = 0;
+    else if (y >= SENTADO_FAIXA[0] && y <= SENTADO_FAIXA[1] && !s.ocupado && !s.calmo) baixoT += dt;
+    if (baixoT >= OFERTA_ESPERA_S && !s.aceita) { ofertou = oferecer = true; ofertaT = OFERTA_S; seguraT = 0; }
+    return false;
+  }
   function deslizar(dt) {
     if (trocaT >= TROCA_S) return;
     trocaT = Math.min(TROCA_S, trocaT + dt);
@@ -160,14 +199,17 @@ export function criarAlturaXR({ armazem = null } = {}) {
     if (s.andando && !s.ocupado) andouT += dt;
     if (alto.tem && foraT <= DESCIDA_S) {
       const n = Math.hypot(alto.fx, alto.fz) || 1;
-      recuou = -((aqui.x - alto.x) * alto.fx + (aqui.z - alto.z) * alto.fz) / n >= RECUOU;
+      const avancou = ((aqui.x - alto.x) * alto.fx + (aqui.z - alto.z) * alto.fz) / n;
+      recuou = -avancou >= RECUOU; ajoelhou = avancou >= AJOELHOU[0] && avancou <= AJOELHOU[1];
     }
     const cadeira = media >= SENTADO_FAIXA[0] && media <= SENTADO_FAIXA[1];
+    if (c && s.andando && !s.ocupado) firmeza(dt, c);
+    const apoiado = firmes >= BLOCOS_FIRMES && !ajoelhou && !desconfia && media >= ref * COCORAS;
     const sentou = s.calmo ? estavelT >= SENTOU_CALMO_S
       : ref < LIMIAR_EM_PE ? !agachado && quietoT >= CURVOU_S
-        : cadeira && ((recuou && quietoT >= SENTOU_S) || andouT >= SENTOU_ANDANDO_S);
+        : cadeira && ((recuou && quietoT >= SENTOU_S) || apoiado || andouT >= SENTOU_ANDANDO_S);
     const pediu = pedidoT > 0 && estavelT >= SENTOU_PEDIU_S && (cadeira || ref < LIMIAR_EM_PE);
-    if (sentou || pediu) { adotar(media); return; }
+    if (sentou || pediu) { const porFirmeza = apoiado && !pediu; adotar(media); erguidoT = porFirmeza ? 0 : -1; return; }
     if (cadeira && agachado && !duvidou && !recuou && quietoT >= DUVIDA_S && duvidas < DUVIDA_MAX) { duvidou = perguntar = true; duvidas++; }
   }
 
@@ -184,6 +226,12 @@ export function criarAlturaXR({ armazem = null } = {}) {
       remedirT -= dt;
       if (remedirT < 0) { adotar(y); encaixar(); }
     } else { subiu(dt); desceu(dt, s, cabeca); }
+
+    /* a subida vem em pedaços (a referência acompanha), então quem diz que levantou é a cabeça */
+    if (erguidoT >= 0) {
+      if (y >= LIMIAR_EM_PE) { desconfia = true; erguidoT = -1; } else if ((erguidoT += dt) > ERROU_S) erguidoT = -1;
+    }
+    if (oferta(dt, s)) { modo = 'auto'; gravar({ altura: modo }); ofertaT = -1; aceitou = true; adotar(y); }
 
     const queda = Math.max(0, ref - y);
     frac = Math.min(1, queda / AGACHA_CHEIO);
@@ -203,10 +251,14 @@ export function criarAlturaXR({ armazem = null } = {}) {
     /* sessão nova, pessoa em outra postura */
     zerar() {
       ref = y = desloc = frac = 0; agachado = suspeita = saltou = false;
-      altoT = 0; subiuDeVez(); duvidas = 0; perguntar = false; remedirT = -1; trocaT = TROCA_S; trocaDe = 0; alto.tem = false;
+      altoT = baixoT = 0; ofertaT = erguidoT = -1; ofertou = oferecer = aceitou = desconfia = false; subiuDeVez(); duvidas = 0; perguntar = false; remedirT = -1; trocaT = TROCA_S; trocaDe = 0; alto.tem = false;
     },
     /* true uma vez: parado e baixo há tempo, sem dar para saber se sentou */
     duvida() { const p = perguntar; perguntar = false; return p; },
+    /* true uma vez: EM PÉ guardado e a pessoa sentada. Segurar o botão troca para AUTOMÁTICA */
+    ofereceu() { const o = oferecer; oferecer = false; return o; },
+    /* true uma vez: a pessoa segurou o botão */
+    trocouPorOferta() { const o = aceitou; aceitou = false; return o; },
     /* true uma vez por troca grande e PEDIDA: quem desenha pisca a vista */
     saltou() { const s = saltou; saltou = false; return s; },
     /* O TETO: sentado que se levanta não espia por cima de nada enquanto a
