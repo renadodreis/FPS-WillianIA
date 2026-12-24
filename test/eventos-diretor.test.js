@@ -103,7 +103,7 @@ test('dez minutos parado no começo do mapa: acontece coisa, uma por vez, e ning
     assert.ok(r.eventos.length >= 2 && r.eventos.length <= 5, r.resumo);
     assert.equal(r.juntos, 0, r.resumo);
     for (const x of r.respiros) assert.ok(x >= 60 - 0.2, `respiro de ${x.toFixed(1)} s — ${r.resumo}`);
-    assert.ok(r.eventos[0].t >= 55 && r.eventos.every(e => e.d > 95 && e.d < 700), r.resumo);
+    assert.ok(r.eventos[0].t >= 28 && r.eventos.every(e => e.d > 95 && e.d < 700), r.resumo);
     assert.equal(r.nasceuVisto, 0, r.resumo);
     assert.equal(r.carroVisto, 0, r.resumo);
     assert.ok(r.vivosMax <= r.antes, r.resumo);

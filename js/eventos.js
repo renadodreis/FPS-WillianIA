@@ -25,7 +25,7 @@ import { sorteador, diretorDe } from './mente.js';
 import { corpoEmSolido, linhaLivre } from './aihelpers.js';
 
 export const RITMO_EVENTO = Object.freeze({
-  PRIMEIRO_S: [55, 85],    // do começo da partida ao primeiro
+  PRIMEIRO_S: [28, 42],    // do começo da partida ao primeiro
   RESPIRO_S: [60, 95],     // do fim de um ao começo do outro
   VOLTA_S: 18,             // depois de morte, voo, cinemática
   TENTA_S: 5,              // não havia lugar: olha de novo
@@ -176,7 +176,7 @@ export function criarEventos(deps) {
       const a = i / itens.length * TAU + 0.6;
       Pickups.spawn({ x: x + Math.sin(a) * 1.7, y, z: z + Math.cos(a) * 1.7 }, tipo, q);
     });
-    if (SFX.chest) SFX.chest(_p.set(x, y, z));
+    if (SFX.caixaAbre) SFX.caixaAbre(_p.set(x, y, z));
     addScore(300, false);
     api.premios++;
   }
@@ -517,9 +517,30 @@ export function criarEventos(deps) {
     return best < max ? best : Infinity;
   }
 
+  const _a = new V3();
+  function segmento(a, b) {
+    _a.set(b.x - a.x, b.y - a.y, b.z - a.z);
+    const L = _a.length();
+    return L > 1e-4 && raio(a, _a.multiplyScalar(1 / L), L) < L;
+  }
+
+  /* a marca do evento no radar: losango vermelho que pulsa; verde quando é só buscar */
+  function pintar(ctx, C, alcance, yaw, t) {
+    const ev = api.atual;
+    if (!ev || ev.fase === 'aviao') return;
+    let x = (ev.x - player.pos.x) / alcance * C, y = (ev.z - player.pos.z) / alcance * C;
+    const d = Math.hypot(x, y), max = C * 0.8;
+    if (d > max) { x *= max / d; y *= max / d; }
+    const r = 7 + 1.6 * Math.sin(t * 5);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(-yaw);
+    ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.8, 0); ctx.lineTo(0, r); ctx.lineTo(-r * 0.8, 0); ctx.closePath();
+    ctx.fillStyle = ev.fase === 'livre' || ev.limpou ? '#46e07a' : '#ff4a36'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1.6;
+    ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+
   const EVENTOS = { suprimento, comboio, invasao };
   const api = {
-    cena, diretor, atual: null, premios: 0, seguro: null, abrigado: false, ultimoPosto: null, historia: [], emprestados, raio, nasceu: null, livre: false,
+    cena, diretor, atual: null, premios: 0, seguro: null, abrigado: false, ultimoPosto: null, historia: [], emprestados, raio, segmento, pintar, nasceu: null, livre: false,
     /* QA e menu: começa já um evento */
     comecar(tipo) {
       if (api.atual) return null;
