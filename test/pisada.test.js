@@ -87,4 +87,21 @@ describe('A pisada dos inimigos', () => {
       assert.equal(n, 6); P.scene.remove(c.group); c.group.visible = false;
     }
   });
+
+  /* fora da vista os pés não são resolvidos (processador). Quem reaparece tem de
+     estar no passo em que estaria se tivesse sido visto o tempo todo */
+  it('quem volta para a vista aparece no meio do passo, sem salto nem escorregão', () => {
+    for (const especie of Object.keys(QUEM)) for (const some of [40, 67, 95]) {
+      const [escala, vel] = QUEM[especie], faz = () => { const c = P.por(especie, { escala, classe: especie === 'soldado' ? P.CLASSE.SOLDADO : 0, chao: ladeira }); c.group.position.set(0, 0, 0); c.viver(); return c; };
+      const A = faz(), D = faz(); D.fase = A.fase; const anda1 = c => { c.group.position.z += vel / 60; c.group.position.y = ladeira(0, c.group.position.z); c.quadro(1 / 60); };
+      const sola = c => { const { v } = P.desenho(c, { ossos: x => PES.includes(x) }); return PES.map(o => { const V = v.filter(x => x.osso === o); return V.reduce((s, x) => s.add(new P.THREE.Vector3(x.x, x.y, x.z)), new P.THREE.Vector3()).multiplyScalar(1 / V.length); }); };
+      // o que não se vê: o quadro anda, ninguém desenha
+      let pes = 0; const visto = c => { c.visto = true; }, some1 = c => { c.visto = false; const x = c.pe[0].x; anda1(c); if (c.pe[0].x !== x) pes++; };
+      for (let i = 0; i < 80 + some; i++) { visto(A); anda1(A); sola(A); if (i < 80) { visto(D); anda1(D); sola(D); } else some1(D); }
+      const a = sola(A), d = sola(D);
+      assert.equal(pes, 0, `${especie}: os pés foram resolvidos fora da vista`);
+      a.forEach((p, i) => assert.ok(p.distanceTo(d[i]) < 0.13, `${especie}: pé ${i} reaparece a ${(p.distanceTo(d[i]) * 100).toFixed(0)} cm de onde estaria`));
+      for (const c of [A, D]) { P.scene.remove(c.group); c.group.visible = false; }
+    }
+  });
 });
