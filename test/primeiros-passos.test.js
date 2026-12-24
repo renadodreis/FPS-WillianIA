@@ -144,6 +144,13 @@ describe('primeiros passos — a regra', () => {
     m.e.duasMaos = true; assert.equal(m.anda(50).fase, 'feito');
     m.e.duasMaos = false; assert.equal(m.anda(60000), null, 'tudo ensinado e ainda há dica');
   });
+  it('com a escopeta a dica é do cartucho, e o ✓ é do cartucho que entrou', () => {
+    const m = veterano({ porCartucho: true, pente: 1, penteMax: 8, reserva: 20, duasMaos: true });
+    const v = m.anda(M.DESCANSO_MS + 1500);
+    assert.equal(v.id, 'cartucho'); assert.doesNotMatch(v.passo.quest, /pente/);
+    assert.equal(m.anda(3000).fase, 'pede', 'o ✓ saiu sem cartucho nenhum');
+    m.e.pusCartucho = true; assert.equal(m.anda(50).fase, 'feito');
+  });
   it('ferido, a dica do kit não espera; quem já usou o kit sozinho não a vê', () => {
     const m = veterano({ vida: 0.4 });
     assert.equal(m.anda(1500).id, 'kit');

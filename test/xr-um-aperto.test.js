@@ -254,7 +254,7 @@ describe('um aperto, uma coisa (sessão imersiva)', { skip: !CHROME && 'Chrome n
       return out;
     });
     console.log('      ' + JSON.stringify(r));
-    assert.match(r.heli, /ANALÓGICO ESQ\.: voa.*A: sobe/); assert.doesNotMatch(r.heli, /WASD|ESPAÇO|CTRL|mouse/);
+    assert.match(r.heli, /Esquerdo: voa.*A: sobe.*X: sai/); assert.doesNotMatch(r.heli, /WASD|ESPAÇO|CTRL|mouse/);
     assert.match(r.cofre, /cofre abriu — X para/); assert.doesNotMatch(r.cofre, /\[E\]|USAR/);
   });
 
