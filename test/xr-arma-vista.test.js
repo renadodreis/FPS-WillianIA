@@ -14,6 +14,9 @@
      mirando   ≤ 10 % da vista de cada olho
      o alvo    olho dominante vê ≥ 85 % do tronco a 10 e a 25 m;
                o outro olho, ≥ 85 % também (é ele que mantém o alvo à vista)
+     inteira   nada de coronha cortada pelo plano próximo, com o chão aparecendo
+               por dentro (com a 12 no olho direito eram 2,2 % da vista; o
+               0,15 % é a fresta de chanfro do guarda-mato, não corte)
    O LANÇADOR tem teto próprio (6,5 e 12 %): o tubo de 7 cm vai no ombro,
    colado à bochecha, e enche o canto de baixo do lado dele. O miolo da vista e
    o alvo seguem a regra de todos. Eram 21,6 % no quadril e 21,9 % mirando.
@@ -23,7 +26,7 @@ const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { montar } = require('./helpers/vista-arma');
 
-const TETO = { quadril: 6, miolo: 0, mirando: 10, tronco: 85 }, NO_OMBRO = { ...TETO, quadril: 6.5, mirando: 12 };
+const TETO = { quadril: 6, miolo: 0, mirando: 10, tronco: 85, oca: 0.15 }, NO_OMBRO = { ...TETO, quadril: 6.5, mirando: 12 };
 const ARMAS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 describe('a arma não tampa a visão', () => {
@@ -40,6 +43,8 @@ describe('a arma não tampa a visão', () => {
         if (q.vista > teto.quadril) ruins.push(`${olho}: no quadril tapa ${f(q.vista)} % da vista`);
         if (q.centro > teto.miolo) ruins.push(`${olho}: no quadril entra ${f(q.centro)} % no miolo`);
         if (m.vista > teto.mirando) ruins.push(`${olho}: mirando tapa ${f(m.vista)} % da vista`);
+        const oc = B.oca(mirando, e);
+        if (oc > teto.oca) ruins.push(`${olho}: mirando, a arma aparece cortada e oca em ${f(oc)} % da vista`);
         for (const D of g.melee ? [] : [10, 25]) {
           const a = B.alvo(mirando, e, D);
           console.log(`        alvo a ${D} m: vê ${f(a.tronco)} % do tronco, ${f(a.corpo)} % do corpo`);

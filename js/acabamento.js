@@ -97,6 +97,20 @@ function analisar(pos, metros) {
   return { w, raiz, tipo };
 }
 
+/* A CORONHA NÃO É CORTADA NA CARA. Com a arma no olho ela passa 4 a 7 cm abaixo
+   dele, e o plano próximo da câmera (8 cm) a serrava antes de ela sair da
+   vista: aparecia uma telha oca com o chão por dentro. Aqui o que fica atrás da
+   alça (z > `Z`, no eixo da arma) desce quanto mais perto do rosto (`PERTO`,
+   profundidade de câmera) e sai pela borda de baixo antes do corte. Baixar o
+   plano próximo resolveria também, à custa de metade da precisão de
+   profundidade do mapa inteiro. Não mexe em mira, cano, cabo nem sombra. */
+export const DOBRA = Object.freeze({ Z0: 0.242, Z1: 0.265, PERTO: 0.16, FORCA: 1.8 });
+export function dobra(z, fundo) {
+  const k = Math.min(1, Math.max(0, (z - DOBRA.Z0) / (DOBRA.Z1 - DOBRA.Z0)));
+  return k * k * (3 - 2 * k) * DOBRA.FORCA * Math.max(0, DOBRA.PERTO - fundo);
+}
+const g1 = v => v.toFixed(4);
+
 function novoMaterial(metros) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1 });
   mat.name = 'acabamentoArma';
@@ -108,7 +122,10 @@ function novoMaterial(metros) {
 attribute vec3 aAcab, aQuina, aSulco; uniform float uMetros;
 varying vec3 vAcab, vQuina, vSulco, vPeca;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-vAcab = aAcab; vQuina = aQuina; vSulco = aSulco; vPeca = position * uMetros;`);
+vAcab = aAcab; vQuina = aQuina; vSulco = aSulco; vPeca = position * uMetros;
+// a coronha desce antes do plano próximo: a conta de \`dobra\`, para baixo na vista
+float fundoArma = -( modelViewMatrix * vec4( position, 1.0 ) ).z;
+transformed -= ( vec4( 0.0, 1.0, 0.0, 0.0 ) * modelViewMatrix ).xyz * smoothstep( ${g1(DOBRA.Z0)}, ${g1(DOBRA.Z1)}, position.z ) * ${g1(DOBRA.FORCA)} * max( 0.0, ${g1(DOBRA.PERTO)} - fundoArma );`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uAco; varying vec3 vAcab, vQuina, vSulco, vPeca;

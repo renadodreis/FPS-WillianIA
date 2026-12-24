@@ -13,6 +13,7 @@ async function montar(indices) {
   const { createWeapons } = await import('../../js/weapons.js');
   const { createWeaponRig } = await import('../../js/weaponrig.js');
   const { createWeaponModels } = await import('../../js/weaponmodels.js');
+  const { dobra } = await import('../../js/acabamento.js');
   const { createXrWeapon } = await import('../../js/xr/xrweapon.js');
   const cena = new T.Scene(), rig = new T.Group(), camera = new T.PerspectiveCamera(75, 1, 0.08, 500);
   cena.add(rig); rig.add(camera);
@@ -49,12 +50,18 @@ async function montar(indices) {
       for (let q = o; q; q = q.parent) if (!q.visible) return;
       if (o.material.transparent && o.material.opacity < 0.99) return;
       const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count;
-      for (let k = 0; k < n; k++) { v.fromBufferAttribute(p, ix ? ix.getX(k) : k).applyMatrix4(o.matrixWorld); out.push(v.x, v.y, v.z); }
+      for (let k = 0; k < n; k++) {
+        const j = ix ? ix.getX(k) : k;
+        v.fromBufferAttribute(p, j).applyMatrix4(o.matrixWorld);
+        // a coronha desce perto do rosto (`dobra`), como o sombreador faz; a cabeça aqui olha reto
+        if (o.material.name === 'acabamentoArma') v.y -= dobra(p.getZ(j), cab.z - v.z);
+        out.push(v.x, v.y, v.z);
+      }
     });
     return out;
   }
   /* máscara w × h do que a arma cobre, pelo olho `e` e pela janela de tangentes */
-  function mascara(tri, e, tan, w, h) {
+  function mascara(tri, e, tan, w, h, prof = null) {
     const O = olhos[e], m = new Uint8Array(w * h), PERTO = 0.08, kx = w / (tan[1] - tan[0]), ky = h / (tan[3] - tan[2]);
     for (let i = 0; i < tri.length; i += 9) {
       const P = [0, 3, 6].map(k => [tri[i + k] - O.x, tri[i + k + 1] - O.y, O.z - tri[i + k + 2]]), poli = [];
@@ -63,16 +70,21 @@ async function montar(indices) {
         if (A[2] >= PERTO) poli.push(A);
         if ((A[2] >= PERTO) !== (B[2] >= PERTO)) { const f = (PERTO - A[2]) / (B[2] - A[2]); poli.push([A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f, PERTO]); }
       }
+      const T3 = poli.map(p => p[2]);
       const S = poli.map(p => [(p[0] / p[2] - tan[0]) * kx, (tan[3] - p[1] / p[2]) * ky]);
       for (let f = 1; f + 1 < S.length; f++) {
         const [a, b, c] = [S[0], S[f], S[f + 1]], ar = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-        if (ar > -1e-9) continue;                          // de costas não se desenha
+        if (prof ? Math.abs(ar) < 1e-9 : ar > -1e-9) continue;   // de costas não se desenha
         const x0 = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), x1 = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
         const y0 = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), y1 = Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
           const px = x + 0.5, py = y + 0.5;
           const u = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / ar, v = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / ar;
-          if (u >= 0 && v >= 0 && u + v <= 1) m[y * w + x] = 1;
+          if (!(u >= 0 && v >= 0 && u + v <= 1)) continue;
+          if (!prof) { m[y * w + x] = 1; continue; }
+          // com profundidade, os dois lados: 1 = frente, 2 = o AVESSO é o que está mais perto
+          const iz = u / T3[0] + v / T3[f] + (1 - u - v) / T3[f + 1];
+          if (iz > prof[y * w + x]) { prof[y * w + x] = iz; m[y * w + x] = ar < 0 ? 1 : 2; }
         }
       }
     }
@@ -87,6 +99,12 @@ async function montar(indices) {
     }
     return { vista: c / w / h * 100, centro: k / n * 100 };
   }
+  /* % da vista em que se olha para DENTRO da arma: malha fechada só mostra o
+     avesso onde o plano próximo da câmera a serrou */
+  function oca(tri, e) {
+    const w = 330, h = 311, m = mascara(tri, e, FOV[e], w, h, new Float32Array(w * h));
+    return m.reduce((s, v) => s + (v === 2), 0) / w / h * 100;
+  }
   /* % que se vê de uma pessoa de 1,75 m a D m com a mira no peito (1,25 m) do
      olho dominante: { corpo, tronco } (tronco = tudo acima de 0,85 m) */
   function alvo(tri, e, D) {
@@ -99,6 +117,6 @@ async function montar(indices) {
     }
     return { corpo: v / n * 100, tronco: tv / tn * 100 };
   }
-  return { T, arsenal: W.arsenal, WeaponRig, pose, cobre, alvo, olhos };
+  return { T, arsenal: W.arsenal, WeaponRig, pose, cobre, oca, alvo, olhos };
 }
 module.exports = { montar };
