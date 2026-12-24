@@ -208,6 +208,45 @@ describe('Mix da partida', () => {
     assert.ok(r.fontes.every(f => f.loop && f.offset > 0));
   });
 
+  it('o mesmo rifle reflete cedo sob teto e mais tarde entre prédios', async () => {
+    const [campo, predios, sala] = await h.play(async () => {
+      const resultados = [];
+      for (const [urban, exposure] of [[0, 1], [1, 1], [1, 0]]) {
+        const { S, ctx, hz } = await window.mixOffline(1);
+        S.musicStart();
+        S.setRain({ exposure });
+        S.paisagem({ urban }, 1, 10, 0);
+        S.shot('rifle');
+        const mix = await ctx.startRendering(), l = mix.getChannelData(0), r = mix.getChannelData(1);
+        const largura = (a, b) => {
+          let soma = 0;
+          for (let i = Math.floor(a * hz); i < b * hz; i++) soma += Math.abs(l[i] - r[i]);
+          return soma / ((b - a) * hz);
+        };
+        resultados.push([largura(0, 0.017), largura(0.03, 0.073), largura(0.09, 0.19)]);
+      }
+      return resultados;
+    });
+    assert.ok(sala[0] < 0.00001 && sala[1] > predios[1] + 0.0002, JSON.stringify(sala));
+    assert.ok(predios[2] > campo[2] + 0.0002, JSON.stringify({ predios, campo }));
+  });
+
+  it('só a explosão próxima abafa o ambiente e o efeito se recupera sozinho', async () => {
+    const niveis = await h.play(async () => {
+      const { S, ctx } = await window.mixOffline(3);
+      const niveis = [];
+      S.explosion({ x: 90, y: 0, z: 0 });
+      for (const t of [0.15, 0.5, 2.7]) ctx.suspend(t).then(() => {
+        niveis.push(S.debugAudio().ambiente);
+        if (t === 0.15) S.explosion({ x: 2, y: 0, z: 0 });
+        ctx.resume();
+      });
+      await ctx.startRendering();
+      return niveis;
+    });
+    assert.ok(niveis[0] === 1 && niveis[1] < 0.7 && niveis[2] > 0.98, JSON.stringify(niveis));
+  });
+
   it('renderiza chuva em estéreo, passos, rajada e pausa sem saturar ou vazar som', async () => {
     const r = await h.play(async () => {
       const { S, ctx, hz } = await window.mixOffline(6);

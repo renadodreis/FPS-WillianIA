@@ -12,6 +12,7 @@
    As vozes espaciais desembocam SEMPRE no barramento world: assim um tiroteio
    de 100 jogadores se auto-comprime sem abafar a sua arma nem o seu dano.
    ============================================================================= */
+import { criarAcustica } from './acustica.js';
 import { criarAmostras } from './amostras.js';
 import { criarSomCarro } from './somcarro.js';
 import * as S3 from './sfx3d.js';
@@ -23,7 +24,7 @@ export function createSFX(deps) {
   let dest = null;              // destino corrente de blip()/noise()
   let somCarro = null;
   let heliGain = null, heliLfo = null;
-  let amostras, partida, ambiente, rotor;
+  let amostras, acustica, partida, ambiente, rotor;
   let vento = 0, ventoAlvo = 0, chuva, brisa;
   let ultimoImpacto = -1, ultimaPassagem = -1;
   let mata, grilos, margem, bolhas, filtroAgua, mergulhou = false, noite = 0;
@@ -56,7 +57,7 @@ export function createSFX(deps) {
       filtroAgua = ctx.createBiquadFilter();
       filtroAgua.type = 'lowpass'; filtroAgua.Q.value = -3;
       filtroAgua.frequency.value = Math.min(20000, ctx.sampleRate / 2);
-      partida.connect(filtroAgua); filtroAgua.connect(master);
+      partida.connect(filtroAgua);
       ambiente = ctx.createGain(); ambiente.connect(partida);
       // rede de proteção final: nada clipa mesmo com 24 vozes + sua arma juntas
       const lim = ctx.createDynamicsCompressor();
@@ -75,6 +76,7 @@ export function createSFX(deps) {
       //   sobre a MULTIDÃO (é a multidão que abafa a multidão, não você).
       // ui/music: sem compressão — hitmarker e dano em VOCÊ cortam o caos.
       BUS.weapons = makeBus(0.82, -11, 3);
+      acustica = criarAcustica(ctx, BUS.weapons, ambiente, filtroAgua, master);
       BUS.world = makeBus(0.74, -18, 6);
       BUS.ui = makeBus(0.78, 0, 0);
       BUS.music = makeBus(1.0, 0, 0);
@@ -225,9 +227,10 @@ export function createSFX(deps) {
     }
     const tgt = S3.occlusionTarget(occ);
     const dot = d > 1e-3 ? (dx * camFwd.x + dy * camFwd.y + dz * camFwd.z) / d : 1;
+    v.occluded = occ > 0;
     v.input.gain.value = tgt.gain;
     v.lp.frequency.value = Math.min(tgt.lp, S3.backLowpass(dot), 20000 / (1 + Math.max(0, d - 30) / 42));
-    lastClaim = { cat, dist: d, dropped: false, gain: tgt.gain, lp: v.lp.frequency.value, occluded: occ > 0 };
+    lastClaim = { cat, dist: d, dropped: false, gain: tgt.gain, lp: v.lp.frequency.value, occluded: v.occluded };
     return v;
   }
   /* Toca `fn` no lugar certo: com posição vira voz espacial; sem posição
@@ -245,11 +248,14 @@ export function createSFX(deps) {
   }
   // Uma voz descartada por distância/prioridade também foi tratada: nunca
   // disparar a reserva 2D por cima. Só a falta do arquivo pede a reserva.
-  function efeito(id, volume, pos, cat, bus, taxa = 1) {
+  function efeito(id, volume, pos, cat, bus, taxa = 1, aoTocar) {
     if (!ctx || !amostras.disponivel(id)) return false;
     spat(pos, cat, bus, amostras.duracao(id) / taxa, voz => {
       const fonte = amostras.tocar(id, dest, volume, taxa);
-      if (voz) voz.fonte = fonte;
+      if (voz) {
+        voz.fonte = fonte;
+        if (fonte && aoTocar) aoTocar(voz.dist, voz.occluded);
+      }
     });
     return true;
   }
@@ -374,7 +380,7 @@ export function createSFX(deps) {
     },
     shot(kind, pos) {
       const id = kind === 'shotgun' || kind === 'dmr' || kind === 'sniper' ? kind : 'rifle' + disparo++ % 3;
-      if (efeito(id, pos ? 0.48 : 0.68, pos, 'gun', BUS.weapons, variar())) return;
+      if (efeito(id, pos ? 0.48 : 0.68, pos, 'gun', acustica?.disparo, variar())) return;
       spat(pos, 'gun', BUS.weapons, 0.55, () => {
         const v = rand(0.94, 1.06); // variação de pitch por disparo: rajada não vira metrônomo
         if (kind === 'shotgun') { noise(0.4, 0.72, 3400 * v, 95, 0.6); blip(84 * v, 0.24, 'square', 0.2, -46); blip(46, 0.32, 'sine', 0.3, -14); }
@@ -479,7 +485,7 @@ export function createSFX(deps) {
     ding(pos)        { spat(pos, 'toy', BUS.world, 0.2, () => { blip(1320, 0.12, 'sine', 0.13); later(20, () => blip(1760, 0.14, 'sine', 0.07)); }); }, // aro
     xyloNote(freq, pos) { spat(pos, 'toy', BUS.world, 0.26, () => { blip(freq || 660, 0.24, 'triangle', 0.13); blip((freq || 660) * 2, 0.09, 'sine', 0.04); }); }, // xilofone
     explosion(pos) {
-      if (efeito('grenade', 0.69, pos, 'boom', BUS.world, variar())) return;
+      if (efeito('grenade', 0.69, pos, 'boom', BUS.world, variar(), acustica?.explosao)) return;
       spat(pos, 'boom', BUS.world, 1.0, () => { noise(0.95, 0.75, 320, 38, 0.4); blip(58, 0.55, 'sine', 0.35, -32); blip(120, 0.3, 'sawtooth', 0.15, -70); });
     },
     /* ---- eventos (js/eventos.js): cada chamada é meio segundo de motor, na posição dele ---- */
@@ -526,11 +532,11 @@ export function createSFX(deps) {
       spat(null, 'boom', BUS.world, 1.6, () => { noise(1.5, 0.5, 220, 28, 0.3); blip(44, 1.1, 'sine', 0.26, -18); });
     },
     laser(pos) {
-      if (efeito('plasma', 0.42, pos, 'gun', BUS.weapons, variar())) return;
+      if (efeito('plasma', 0.42, pos, 'gun', acustica?.disparo, variar())) return;
       spat(pos, 'gun', BUS.weapons, 0.12, () => { blip(1800, 0.09, 'square', 0.13, -1300); blip(900, 0.05, 'sawtooth', 0.06, -400); });
     },
     rocket(pos) {
-      if (efeito('rocket', 0.47, pos, 'gun', BUS.weapons, variar())) return;
+      if (efeito('rocket', 0.47, pos, 'gun', acustica?.disparo, variar())) return;
       spat(pos, 'gun', BUS.weapons, 0.95, () => { noise(0.9, 0.32, 900, 180, 0.6); blip(120, 0.4, 'sawtooth', 0.1, 60); });
     },
     pop(pos)       { spat(pos, 'toy', BUS.world, 0.06, () => noise(0.05, 0.3, 1500, 250, 2.2)); }, // 'toy': o estouro do fogo de artifício precisa chegar longe
@@ -693,6 +699,7 @@ export function createSFX(deps) {
     paisagem(pesos, altura, sobreAgua, escuro) {
       if (!musicOn || !pesos) return;
       noite = escuro;
+      acustica.local(rainExposure, pesos.urban || 0);
       const n = S3.natureza(pesos, altura, sobreAgua, noite, rainExposure, rainAmt);
       if (mergulhou !== (sobreAgua < 0)) {
         mergulhou = sobreAgua < 0;
@@ -728,6 +735,7 @@ export function createSFX(deps) {
         ctx: !!ctx,
         samples: amostras?.carregados() || [],
         wind: ventoAlvo,
+        ambiente: ambiente?.gain.value,
         voices: voices.length,
         maxVoices: S3.MAX_VOICES,
         panners: voices.length,
