@@ -102,6 +102,8 @@ export const VAO_MIN = 0.12;
 const LINHA_TAU = 0.03;       // s: alisa a velocidade da mão, para um quadro de rastreio ruim não contar
 const LINHA_PARA = 0.25;      // m/s: a mão que chegava parou no guarda-mão
 const LINHA_ESPERA = 0.30;    // s: e se não parar, vale assim mesmo
+const LINHA_MEDIA = 0.5;     // s: de onde a arma estava enquanto a mão escorrega
+const LINHA_ASSENTA = 1;     // s: a mão que escorregou no cano vira a referência nova
 const LINHA_DEDOS = 0.75;     // da força de há pouco: abaixo disto os dedos estão abrindo...
 const LINHA_AFROUXA = 1.5;    // 1/s: ...e quem só afrouxa o aperto, devagar, continua segurando
 
@@ -370,10 +372,11 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let adsT = 0;
   /* DUAS MÃOS SEM SALTO. `_apoioRef` é a direção palma → mão de apoio no
      instante do engate, no quadro da arma; dali em diante a arma gira
-     exatamente o que essa linha girar (1:1, sem filtro). O que sobra de desvio
+     exatamente o que essa linha girar (1:1, sem filtro). `_rumo` é para onde o
+     cano aponta, no referencial do rig. O que sobra de desvio
      quando a mão solta fica em `_residuo` e some em ~0,25 s. */
-  const _apoioRef = new THREE.Vector3(), _residuo = new THREE.Quaternion();
-  const _qBase = new THREE.Quaternion(), _qVira = new THREE.Quaternion(), _dirMaos = new THREE.Vector3();
+  const _apoioRef = new THREE.Vector3(), _rumo = new THREE.Vector3(), _residuo = new THREE.Quaternion();
+  const _qBase = new THREE.Quaternion(), _qVira = new THREE.Quaternion(), _qLinha = new THREE.Quaternion(), _dirMaos = new THREE.Vector3();
   let refValida = false;
   let engatado = false;
   let temApoio = false, apoiavaAntes = false;
@@ -1059,21 +1062,41 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        vez que a mão encostava — o "aim shift when gripping with the off-hand"
        da referência §2.2 — e o filtro que disfarçava o salto deixava a arma
        120 ms atrás da mão, contra B2. */
+    if (rig) rig.getWorldQuaternion(_qRig); else _qRig.identity();
     if (linha !== 'sai') _residuo.slerp(_qVira.identity(), 1 - Math.exp(-SUAVIZA_MAOS * Math.max(0, dt)));
     _qBase.copy(_q1).multiply(_residuo);
     if (temApoio && linha === 'vale') {
-      _dirMaos.copy(_apoioMao).sub(_punhoMundo).normalize();
+      _dirMaos.copy(_apoioMao).sub(_punhoMundo);
+      const L = _dirMaos.length();
       if (!refValida) {
         _apoioRef.copy(_dirMaos).applyQuaternion(_qVira.copy(_qBase).invert());
+        _rumo.set(0, 0, -1).applyQuaternion(_qBase).applyQuaternion(_qVira.copy(_qRig).invert());
         refValida = true;
       }
-      _v2.copy(_apoioRef).applyQuaternion(_qBase);
-      _qBase.premultiply(_qVira.setFromUnitVectors(_v2, _dirMaos));
+      _dirMaos.multiplyScalar(1 / L);
+      /* ESCORREGAR NÃO É VIRAR. Com a mão a 3 cm do eixo, puxá-la de 28 para 7 cm
+         gira a linha entre as mãos 17°, e a arma ia junto. Dois rumos explicam a
+         mão onde ela está: o que segue a linha, e o que a deixa à mesma distância
+         do cano. Virando, os dois andam iguais e a arma vai 1:1; escorregando, eles
+         se afastam, um para cada lado, e a arma fica parada entre eles. */
+      _qLinha.copy(_qBase).premultiply(_qVira.setFromUnitVectors(_v2.copy(_apoioRef).normalize().applyQuaternion(_qBase), _dirMaos));
+      const { x, y, z } = _apoioRef, fundo = Math.sqrt(Math.max(L * L - x * x - y * y, L * L / 4)) * (z > 0 ? 1 : -1);
+      _qVira.setFromUnitVectors(_v2.set(x, y, fundo).normalize().applyQuaternion(_qBase), _dirMaos).multiply(_qBase);
+      _v5.set(0, 0, -1).applyQuaternion(_qVira);                    // o rumo que mantém a distância ao cano
+      _qBase.copy(_qLinha); _qVira.copy(_qLinha).invert();           // daqui em diante, visto do rumo da linha
+      _v5.applyQuaternion(_qVira); _v6.copy(_rumo).applyQuaternion(_qRig).applyQuaternion(_qVira);
+      const entre = (b, eu) => Math.max(Math.min(0, b), Math.min(Math.max(0, b), eu));
+      const lado = entre(Math.atan2(_v5.x, -_v5.z), Math.atan2(_v6.x, -_v6.z)), alto = entre(Math.asin(_v5.y), Math.asin(Math.max(-1, Math.min(1, _v6.y))));
+      _v5.set(Math.sin(lado) * Math.cos(alto), Math.sin(alto), -Math.cos(lado) * Math.cos(alto));
+      _qBase.multiply(_qVira.setFromUnitVectors(_v6.set(0, 0, -1), _v5));
+      // a média, e não o último: com o último, cada empurrão do tremor ficava e a arma andava 2°
+      _rumo.lerp(_v6.set(0, 0, -1).applyQuaternion(_qBase).applyQuaternion(_qVira.copy(_qRig).invert()), 1 - Math.exp(-dt / LINHA_MEDIA)).normalize();
+      // onde a mão ficou vira a referência, sem mexer na arma: a folga entre os dois rumos fecha sozinha
+      _apoioRef.lerp(_v2.copy(_dirMaos).multiplyScalar(L).applyQuaternion(_qVira.copy(_qBase).invert()), 1 - Math.exp(-dt / LINHA_ASSENTA));
     }
     /* A ARMA FIRME: o tremor e o puxão do dedo morrem aqui, ANTES da pose —
        a mira desenhada e o tiro leem a mesma. No referencial do rig: girar o
        mundo pelo analógico não é a mão se mexendo. */
-    if (rig) rig.getWorldQuaternion(_qRig); else _qRig.identity();
     _q2.copy(_qBase).premultiply(_qVira.copy(_qRig).invert());
     Firmeza.passo(_q2, dt, { duas: temApoio, gatilho, peso: (PEGADA[arsenal.indexOf(gun)] || PEGADA[0]).peso });
     _q2.premultiply(_qRig);

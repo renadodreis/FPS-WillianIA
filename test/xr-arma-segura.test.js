@@ -86,6 +86,23 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
     t.diagnostic(`virou ${fim.toFixed(1)}°`);
     assert.ok(Math.abs(fim - 16) < 1.5, `as mãos viraram 16° e o cano ${fim.toFixed(1)}°`);
   });
+  /* escorregar a mão pelo guarda-mão não é virar a arma: girava 13,4° até escapar
+     com 7 cm entre as mãos, e 6,7° ao recolher as duas ao peito */
+  for (const [nome, ate, fica] of [['recolher ao peito, de 28 para 14 cm', 0.14, true], ['escorregar até a arma escapar, a 7 cm', 0.07, false]]) {
+    it(`${nome}: o cano não vira`, t => {
+      const o = roda(s => ({ esq: guarda(0.28 - (0.28 - ate) * curva((s - 0.8) / 0.5)), aperta: true }), 2.4), p = pico(o, 0.8);
+      t.diagnostic(`pico ${p.toFixed(2)}°`);
+      assert.equal(o[o.length - 1].duas, fica, 'cenário: a mão devia ter ' + (fica ? 'ficado' : 'escapado'));
+      assert.ok(p < 2, `o cano virou ${p.toFixed(1)}° sozinho`);
+    });
+  }
+  for (const giro of [20, -20]) {
+    it(`depois de escorregar 8 cm, virar ${giro}° com as mãos vira a arma`, t => {
+      const o = roda(s => ({ esq: guarda(0.28 - 0.08 * curva((s - 0.6) / 0.3), giro * curva((s - 1.2) / 0.4)), aperta: true }), 2.2), v = o[o.length - 1].yaw - o.find(q => q.t >= 1.15).yaw;
+      t.diagnostic(`virou ${v.toFixed(1)}°`);
+      assert.ok(Math.abs(v - giro) < 2.5, `as mãos viraram ${giro}° e o cano ${v.toFixed(1)}°`);
+    });
+  }
   it('a mão que vai embora com o grip apertado leva a arma só até escapar', t => {
     const o = roda(s => ({ esq: mistura(guarda(0.28), [0, -0.45, -0.15], curva((s - 0.8) / 0.4)), aperta: true }), 2.4), u = o[o.length - 1];
     t.diagnostic(`pico ${pico(o, 0.8).toFixed(0)}°, no fim ${u.fora.toFixed(1)}°`);
