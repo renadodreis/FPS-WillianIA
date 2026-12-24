@@ -9,20 +9,20 @@ import * as THREE from 'three';
 import { meleeBlocked, noHelicoptero, corpoEmSolido, linhaLivre } from './aihelpers.js';
 import { diretorDe, sorteador, novaMente, pensar, provocar, anguloCurto, PESO } from './mente.js';
 import { criarPasso, novoPasso } from './passo.js';
-import { fuseBody } from './meshutils.js';
+import { noSeed } from './meshutils.js';
+import { montarFantasma } from './corpoforma.js';
 import { corposDe } from './corpos.js';
 import { pularEscondido } from './matrizes.js';
 
 export function createNight(deps) {
   const { rand, TAU, heightAt, groundAt = null, retaNoRelevo = null, lastShotInfo = null, worldSeed = 424242, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags } = deps;
   for (let i = 0; i < 8; i++) Math.random();      // os dois materiais do zumbi de cápsulas
-  const gMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.28, depthWrite: false });
+  const gMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false });
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x100000, emissive: 0xff3214, emissiveIntensity: 3 });
   const list = [];
   const Corpos = corposDe(scene, csmMat);
   const D = diretorDe(player), sorte = sorteador(worldSeed ^ 0x40173);
   const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
-  const bodyCache = new Map(); // 5 fantasmas, uma geometria
   /* o corpo do zumbi é de js/corpos.js; fica o consumo do Math.random semeado
      das nove cápsulas que ele era (o alien nasce depois) */
   function makeZombie() {
@@ -30,19 +30,16 @@ export function createNight(deps) {
     for (let i = 0; i < 64; i++) Math.random();
     return g;
   }
+  let formaF = null; // uma geometria para todos os fantasmas (js/corpoforma.js)
   function makeGhost() {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), gMat);
-    body.scale.y = 1.3; body.position.y = 1.4; g.add(body);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 10, 1, true), gMat);
-    tail.rotation.x = Math.PI; tail.position.y = 0.75; g.add(tail);
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), eyeMat);
-      eye.position.set(s * 0.13, 1.5, 0.32); g.add(eye);
-    }
-    // véu (corpo + cauda, mesmo material translúcido) num só; olhos noutro
-    const { meshes } = fuseBody(g, { cache: bodyCache, cacheKey: 'fantasma' });
-    return { g, veu: meshes.find(m => m.material === gMat) || meshes[0] };
+    for (let i = 0; i < 32; i++) Math.random();      // idem: o corpo, a cauda e os dois olhos de antes
+    return noSeed(() => {
+      formaF = formaF || montarFantasma();
+      const veu = new THREE.Mesh(formaF.manto, gMat);
+      g.add(veu, new THREE.Mesh(formaF.olhos, eyeMat));
+      return { g, veu };
+    });
   }
   function makeCreature(ghost) {
     const feito = ghost ? makeGhost() : { g: makeZombie(), veu: null };
@@ -55,12 +52,12 @@ export function createNight(deps) {
       alive: false, hp: 0, yaw: 0, phase: rand(TAU), hitT: 0, groanT: rand(4),
       mente: novaMente(sorte), passo: novoPasso(), golpeT: -1, bateu: false, brota: 1, targetDistance: Infinity,
       get estado() { return this.mente.estado; },
-      sph: ghost ? [{ c: new THREE.Vector3(), r: 0.45, part: 'body' }, { c: new THREE.Vector3(), r: 0.3, part: 'head' }] : null,
+      sph: ghost ? [{ c: new THREE.Vector3(), r: 0.42, part: 'body' }, { c: new THREE.Vector3(), r: 0.25, part: 'head' }] : null,
       pos() { return g.position; },
       hitSpheres() {
         if (!this.ghost) return this.corpo.esferas();
         const { x, y, z } = g.position, S = this.sph;
-        S[0].c.set(x, y + 1.1, z); S[1].c.set(x, y + 1.4, z);
+        S[0].c.set(x, y + 1.0, z); S[1].c.set(x, y + 1.6, z);
         return S;
       },
       damage(dmg, onde, dir) {
@@ -202,7 +199,7 @@ export function createNight(deps) {
       c.phase += dt * 4; c.passo.andou = 0;
       if (c.ghost) {
         p.y = heightAt(p.x, p.z) + 0.5 + Math.sin(c.phase) * 0.25;
-        c.veu.material.opacity = 0.2 + Math.sin(t * 3 + c.phase) * 0.1;
+        c.veu.material.opacity = 0.7 + Math.sin(t * 3 + c.phase) * 0.12;
       } else {
         const pose = c.corpo.pose, briga = m.estado === 'CACA' || m.estado === 'PROCURA';
         pose.mira = briga ? 1 : 0; pose.golpe = c.golpeT >= 0 ? c.golpeT / 1.05 : -1; pose.aviso = c.golpeT >= 0 && !c.bateu ? 1 : 0;
