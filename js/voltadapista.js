@@ -12,26 +12,38 @@
    · A VOLTA é cronometrada, com recorde. O progresso é medido ao longo do
      eixo, então cortar pelo mapa não vale e ir e voltar não soma.
 
+   O AVISO DAQUI ESPERA A VEZ. A tela tem um lugar só, e o último a falar apaga o
+   anterior: "PARADA 3 DE 7" tiraria do rosto do jogador onde o suprimento caiu.
+   Com outro aviso na tela o daqui aguarda até ESPERA_S, e depois disso já não
+   interessa. Se o outro chegar depois, é ele que fica.
+
    Puro: sem THREE, sem DOM e sem o Math.random semeado.
    ================================================================ */
 export const NA_PISTA = Object.freeze({
   CADA: [380, 520], ADIANTE: 140, FAIXA: 1.9,   // m entre itens; m à frente; m à direita do eixo
   PEGA: 2.6, NO_EIXO: 9, KMH_MIN: 15,           // m do centro do carro ao item; m do eixo que ainda é pista
   CORTE: 45, FORA_S: 75, VALENDO: 150,          // salto que é atalho; s fora da pista que cancelam; m até anunciar
+  ESPERA_S: 8, PAGO_S: 20,                      // s que o aviso espera a tela; o que dá prêmio espera mais
   PARADA: 14,                                   // m além do terreno da parada: a pista passa nesta faixa
 });
 const NOME = { posto: 'posto de gasolina', casas: 'casas', celeiro: 'celeiro', oficina: 'oficina', lanchonete: 'lanchonete', mirante: 'mirante' };
 export const relogio = s => { const t = Math.round(s); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
-export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, addScore = () => {}, sorte = Math.random, ativo = () => true,
+export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocupada = () => false, addScore = () => {}, sorte = Math.random, ativo = () => true,
   recorde = { ler: () => 0, gravar() {} } }) {
   const TOTAL = Estrada.comprimento, paradas = Estrada.paradas;
-  let vistas, falta, item, volta;
+  let vistas, falta, item, volta, fila;
   const intervalo = () => NA_PISTA.CADA[0] + sorte() * (NA_PISTA.CADA[1] - NA_PISTA.CADA[0]);
   const zerarVolta = () => { volta = { s: null, soma: 0, t: 0, fora: 0, dita: false }; };
-  function recomecar() { vistas = new Set(); falta = 160; item = null; zerarVolta(); }
+  function recomecar() { vistas = new Set(); falta = 160; item = null; fila = []; zerarVolta(); }
   recomecar();
 
+  const dizer = (html, ms, espera = NA_PISTA.ESPERA_S) => fila.push({ html, ms, resta: espera });
+  function falar(dt) {
+    for (const f of fila) f.resta -= dt;
+    fila = fila.filter(f => f.resta > 0);
+    if (fila.length && !ocupada()) { const f = fila.shift(); avisar(f.html, f.ms); }
+  }
   function porItem(s, sentido) {
     const q = Estrada.pontoEm(s + sentido * NA_PISTA.ADIANTE), l = sentido * NA_PISTA.FAIXA;
     const x = q.x - q.tz * l, z = q.z + q.tx * l;
@@ -52,9 +64,9 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, add
       const p = paradas[i];
       if (vistas.has(i) || Math.abs(x - p.x) > p.hx + NA_PISTA.PARADA || Math.abs(z - p.z) > p.hz + NA_PISTA.PARADA) continue;
       vistas.add(i);
-      if (vistas.size < paradas.length) { avisar(`PARADA ${vistas.size} DE ${paradas.length}<small>${NOME[p.tipo] || p.tipo}</small>`, 2600); return; }
+      if (vistas.size < paradas.length) { dizer(`PARADA ${vistas.size} DE ${paradas.length}<small>${NOME[p.tipo] || p.tipo}</small>`, 2600); return; }
       Pickups.spawn({ x, y: player.pos.y, z }, 'colete3'); addScore(800);
-      avisar('PISTA COMPLETA<small>colete pesado · +800 pts</small>', 4200);
+      dizer('PISTA COMPLETA<small>colete pesado · +800 pts</small>', 4200, NA_PISTA.PAGO_S);
       return;
     }
   }
@@ -69,13 +81,13 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, add
     const marca = recorde.ler();
     if (!volta.dita && Math.abs(volta.soma) > NA_PISTA.VALENDO) {
       volta.dita = true;
-      avisar(`VOLTA VALENDO<small>${marca > 0 ? `recorde ${relogio(marca)}` : 'complete a pista'}</small>`, 2600);
+      dizer(`VOLTA VALENDO<small>${marca > 0 ? `recorde ${relogio(marca)}` : 'complete a pista'}</small>`, 2600);
     }
     if (Math.abs(volta.soma) >= TOTAL) {
       const t = volta.t, melhor = !(marca > 0) || t < marca;
       if (melhor) recorde.gravar(t);
       addScore(melhor ? 500 : 200);
-      avisar(`VOLTA EM ${relogio(t)}<small>${melhor ? 'recorde novo! +500 pts' : `recorde ${relogio(marca)} · +200 pts`}</small>`, 4200);
+      dizer(`VOLTA EM ${relogio(t)}<small>${melhor ? 'recorde novo! +500 pts' : `recorde ${relogio(marca)} · +200 pts`}</small>`, 4200, NA_PISTA.PAGO_S);
       volta.t = 0; volta.soma = 0;
     }
     return ds;
@@ -83,6 +95,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, add
 
   function update(dt) {
     if (!ativo() || player.dead) return;
+    if (fila.length) falar(dt);
     const { x, z } = player.pos, dirige = !!state.driving;
     if (dirige || vistas.size) contarParada(x, z);
     const e = dirige ? Estrada.em(x, z) : null, q = e && e.via === Estrada.circuito.id && e.d < NA_PISTA.NO_EIXO ? e : null;
@@ -90,7 +103,9 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, add
     if (dirige) pegar(x, z);
     if (!q || Math.abs(ds) < NA_PISTA.KMH_MIN / 3.6 * dt) return;
     falta -= Math.abs(ds);
-    if (falta <= 0) { falta = intervalo(); porItem(q.s, Math.sign(ds)); }
+    if (falta <= 0 && !ocupada()) {   // pegar o item também fala: não em cima do aviso de um evento
+      falta = intervalo(); porItem(q.s, Math.sign(ds));
+    }
   }
   return { update, recomecar, get paradas() { return vistas.size; }, get volta() { return { ...volta }; } };
 }

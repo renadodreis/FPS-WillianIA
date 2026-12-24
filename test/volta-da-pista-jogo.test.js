@@ -30,9 +30,10 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
       const alto = +(P.pos.y - G.heightAt(s.x, s.z)).toFixed(2); G.inventory.medkits = 0; G.inventory.nades = 0; G.arsenal[G.gunIndex].reserve = 0; P.armor = 0;
       const texto = () => { Q.tick(2); return document.getElementById('prompt').textContent; };
       const out = { alto, longe: Math.hypot(s.x - posto.x, s.z - posto.z), antes: window.TEM(), t1: texto() };
-      window.E(); Q.tick(90); out.depois = window.TEM(); out.t2 = texto();
+      const tampa = () => [+s.arte.lid.rotation.x.toFixed(2), s.arte.loot.visible]; out.fechado = tampa();
+      window.E(); Q.tick(90); out.aberto = tampa(); out.depois = window.TEM(); out.t2 = texto();
       s.encheEm = 0; Q.tick(2); out.encheu = s.cheio; s.cheio = false; s.encheEm = Infinity;
-      G.Interact.recomecar(); out.deNovo = s.cheio;
+      G.Interact.recomecar(); out.deNovo = s.cheio; out.fechou = tampa();
       return out;
     });
     console.log('      ' + JSON.stringify(r));
@@ -41,6 +42,7 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
     const mudou = Object.keys(r.antes).filter(k => r.depois[k] > r.antes[k]), menos = Object.keys(r.antes).filter(k => r.depois[k] < r.antes[k]);
     assert.ok(mudou.length >= 1, 'abriu e não ganhou nada'); assert.deepEqual(menos, [], 'saiu com menos do que entrou');
     assert.ok(r.encheu && r.deNovo);
+    assert.deepEqual([r.fechado, r.aberto, r.fechou], [[0, true], [-1.15, false], [0, true]], 'a tampa não mostra se ele está cheio');
   });
 
   it('dirigindo 1,3 km de pista: itens pegos, parada contada e a volta valendo', async () => {

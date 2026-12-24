@@ -94,13 +94,13 @@ export function createInteract(deps) {
     const p = { x: s.x, y: heightAt(s.x, s.z) + 0.3, z: s.z };
     for (let i = 0; i < 4; i++) Structures.collide(p, 0.5, 0.6);
     s.x = p.x; s.z = p.z;
-    const { group } = buildChest(csmMat);
+    const { group, lid, glow, loot } = buildChest(csmMat);
     group.position.set(s.x, heightAt(s.x, s.z), s.z);
     scene.add(group);
     /* O mesh fica guardado no próprio spot: em VR o alvo de interação é
        destacado no MUNDO (não há centro de tela onde pendurar dica), e sem a
        referência só dava pra marcar o ponto no chão, não o baú. */
-    s.mesh = group;
+    s.mesh = group; s.arte = { lid, glow, loot };
     s.cheio = true;
   }
   /* O BAÚ DO SOLO ENTREGA. Ele só guardava o excedente de quem já tinha: a
@@ -109,14 +109,20 @@ export function createInteract(deps) {
      itens (o que mais falta, js/recompensa.js) e ele se enche de novo em
      `BAU_CHEIO_S`. Vazio, volta a ser o baú de guardar. */
   let agora = 0;
+  /* cheio, fechado e aceso; vazio, de tampa aberta e apagado, como o do BR */
+  function porCheio(s, cheio) {
+    s.cheio = cheio;
+    if (!s.arte) return;
+    s.arte.lid.rotation.x = cheio ? 0 : -1.15; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? 1 : 0.12;
+  }
   function abrirBau(s) {
-    s.cheio = false; s.encheEm = agora + BAU_CHEIO_S;
+    porCheio(s, false); s.encheEm = agora + BAU_CHEIO_S;
     const p = { x: s.x, y: player.pos.y + 0.5, z: s.z };   // na altura de quem abriu: o piso da parada é mais alto que o relevo
     Pickups.drop(p, true, 'executivo'); Pickups.drop(p, false, 'esqueleto');
     SFX.unlock();
   }
-  function encherBaus() { for (const s of Structures.chestSpots) if (!s.cheio && agora >= s.encheEm) s.cheio = true; }
-  function recomecar() { for (const s of Structures.chestSpots) s.cheio = true; chest.medkits = chest.nades = chest.meat = 0; }
+  function encherBaus() { for (const s of Structures.chestSpots) if (!s.cheio && agora >= s.encheEm) porCheio(s, true); }
+  function recomecar() { for (const s of Structures.chestSpots) porCheio(s, true); chest.medkits = chest.nades = chest.meat = 0; }
   const chest = { medkits: 0, nades: 0, meat: 0 };
 
   function chestSwap() {

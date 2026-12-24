@@ -1367,7 +1367,10 @@ const ui = {
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
 let bannerTimer = null;
+let _avisoAte = 0;                                 // até quando a tela tem dono (js/voltadapista.js espera a vez)
+const telaOcupada = () => performance.now() < _avisoAte;
 function showBanner(html, dur = 3500) {
+  _avisoAte = performance.now() + dur;
   ui.banner.innerHTML = html;
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
@@ -1386,6 +1389,7 @@ function avisoVR(html, ms = 3500) {
   const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
   if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
   _avisoVRChave = chave; _avisoVREm = agora;
+  _avisoAte = Math.max(_avisoAte, agora + ms);
   calarPassos(ms);
   XRHud.mensagem(txt, ms);
   return true;
@@ -1440,7 +1444,7 @@ function centerMsg(text, dur = 1800) {
      simplesmente não existe no headset, e quem está de costas para a cidade
      não recebe sinal nenhum. `XRHud` é declarado bem mais abaixo, mas o ramo
      só é avaliado com sessão viva — muito depois do módulo terminar. */
-  if (XR.presenting) XRHud.mensagem(textoVR(text), dur);
+  if (XR.presenting) { _avisoAte = Math.max(_avisoAte, performance.now() + dur); XRHud.mensagem(textoVR(text), dur); }
 }
 
 /* números de dano flutuantes (pool de divs) */
@@ -5888,7 +5892,7 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
 
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
-const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, addScore, sorte: sorteador(Date.now() >>> 0),
+const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: telaOcupada, addScore, sorte: sorteador(Date.now() >>> 0),
   ativo: () => !window.__BR_active && !window.__MP_active,
   recorde: { ler: () => { try { return Number(localStorage.getItem(RECORDE_DA_VOLTA)) || 0; } catch { return 0; } },
     gravar: v => { try { localStorage.setItem(RECORDE_DA_VOLTA, v.toFixed(2)); } catch { /* sem armazenamento: vale a sessão */ } } } });

@@ -12,7 +12,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { mundoReal, importar } = require('./helpers/pve-mundo');
 
-async function montar({ semente = 424242, online = false, recorde = 0 } = {}) {
+async function montar({ semente = 424242, online = false, recorde = 0, ocupada = () => false } = {}) {
   const THREE = await import('three');
   const { t } = await mundoReal(semente);
   const { pistaDoRelevo } = await importar('estrada.js'), { createPickups } = await importar('pickups.js');
@@ -24,7 +24,7 @@ async function montar({ semente = 424242, online = false, recorde = 0 } = {}) {
   const Pickups = createPickups({ heightAt: t.heightAt, SFX: { pickup() {} }, scene: new THREE.Scene(), Structures: { sites: [], baseSites: [] }, showBanner() {},
     centerMsg: m => pegos.push(m), getGun: () => arma, updateAmmoHUD() {}, updateInvHUD() {}, updateArmorHUD() {}, player, inventory });
   let pts = 0, relogio = 0;
-  const V = criarVoltaDaPista({ Estrada: E, player, state, Pickups, avisar: m => falas.push({ m, t: relogio }), addScore: p => { pts += p; }, sorte: () => 0.5, ativo: () => !online,
+  const V = criarVoltaDaPista({ Estrada: E, player, state, Pickups, avisar: m => falas.push({ m, t: relogio }), addScore: p => { pts += p; }, sorte: () => 0.5, ativo: () => !online, ocupada: () => ocupada(relogio),
     recorde: { ler: () => guardado.v, gravar: v => { guardado.v = v; } } });
   /* anda na mão direita, `lado` m fora do centro da faixa; `y` como o game.js o põe: o do RELEVO */
   let s = 0;
@@ -111,5 +111,17 @@ describe('A volta cronometrada', () => {
     const M = await montar();
     for (let i = 0; i < 4; i++) { M.ir(1000, 100); M.ir(1000, 100, { sentido: -1 }); }
     assert.equal(M.guardado.v, 0);
+  });
+});
+
+describe('A tela tem um lugar só', () => {
+  it('com o aviso de um evento na tela, o da pista espera; passado o tempo dele, desiste', async () => {
+    const parada = m => /^PARADA 1/.test(m);
+    const L = await montar(); L.ir(L.E.comprimento, 90); const t0 = L.falas.find(f => parada(f.m)).t;     // quando sairia
+    const espera = 4; const A = await montar({ ocupada: t => t > t0 - 1 && t < t0 + espera }); A.ir(L.E.comprimento, 90);
+    const a = A.falas.find(f => parada(f.m)); assert.ok(a && a.t >= t0 + espera && a.t < t0 + espera + 0.5, `saiu em ${a && (a.t - t0).toFixed(1)} s`);
+    const B = await montar({ ocupada: t => t > t0 - 1 && t < t0 + 12 }); B.ir(L.E.comprimento, 90);
+    assert.ok(!B.falas.some(f => parada(f.m)), 'falou de uma parada que ficou 12 s para trás');
+    assert.ok(B.falas.some(f => /^PARADA 2/.test(f.m)), 'a contagem parou');
   });
 });
