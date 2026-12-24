@@ -145,7 +145,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
       if (!Volante.seguro) { ancora.copy(_m2).invert().multiply(c.aro0); ancoraI.copy(ancora).invert(); _c.set(0, 0, 0); }
       else _c.setFromMatrixPosition(ancora).applyMatrix4(_m2).sub(_p.setFromMatrixPosition(c.aro0)).clampLength(0, CEDE);
       cede.lerp(_c, Volante.seguro ? 1 : 1 - Math.exp(-dt * 10));
-      motoristas.ceder(v, cede);
+      motoristas.ceder(v, cabines.ceder(cede));
     }
     for (const f of F ? Array.from(F) : []) {
       const i = f && f.handedness === 'left' ? 0 : f && f.handedness === 'right' ? 1 : -1, g = f && f.gamepad;
@@ -194,6 +194,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
     const C = carro(), fora = ocupados();
     C.vehicles.forEach((v, i) => {
       const eu = state.driving && v === C.atual, tem = !v.destruido && !(eu && XR.presenting) && (eu || !!(fora && fora.has(i)));
+      v.outro = tem && !eu;                              // js/car.js inclina e acende o carro dele
       if (!tem) {
         if (sentados.delete(v)) { cabines.ocupar(v.cfg.name, v.group, v.bodyRoot, false); if (v !== conduzindo) motoristas.levantar(v); }
         return;
@@ -205,7 +206,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
       const alvoG = (eu ? v.steerCur : h ? h.steer : 0) * GIRO_DO_ARO;
       v.giroVisto = (v.giroVisto || 0) + (alvoG - (v.giroVisto || 0)) * (1 - Math.exp(-dt * 10));
       cabines.girar(v.group, v.giroVisto);
-      motoristas.pousar(v, aro, { giro: v.giroVisto, gas: eu ? T.gas : h && h.speed > 1 ? 0.5 : 0, freio: eu ? T.freio : 0, dt });
+      motoristas.pousar(v, aro, { giro: v.giroVisto, gas: eu ? T.gas : h && h.speed > 1 ? 0.5 : 0, freio: eu ? T.freio : v.freando ? 1 : 0, pe: !v.aceso, dt });
     });
   }
 

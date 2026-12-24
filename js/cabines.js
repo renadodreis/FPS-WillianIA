@@ -78,6 +78,58 @@ const VOLANTE_DO_MODELO = {
   'BUGGY': { min: [0.42, -0.79, -0.48], max: [0.512, -0.52, -0.18] },
 };
 
+/* A COLUNA DO PARA-BRISA do esportivo foi modelada para ser vista de fora: 12 cm de
+   chapa. Do banco ela tapava 9 a 10° em cada olho e, no alto, 5,5° nos dois ao mesmo
+   tempo, bem onde a curva à esquerda aparece. Para quem dirige de headset ela afina em
+   direção à borda da porta. Cada linha, da base ao teto: quanto sobra da largura e os
+   vértices (a borda da porta primeiro), no espaço da carroceria, com |z|. Quem está
+   de fora vê o modelo inteiro. */
+const COLUNA = {
+  'ESPORTIVO GT': [
+    [0.4, [0.336, -0.306, 0.58], [0.275, -0.284, 0.569], [0.455, -0.304, 0.568], [0.455, -0.29, 0.542]],
+    [0.35, [0.19, -0.176, 0.515], [0.173, -0.193, 0.525], [0.246, -0.15, 0.488], [0.259, -0.147, 0.467]],
+    [0.5, [-0.015, -0.048, 0.449], [-0.027, -0.068, 0.46], [0.023, -0.003, 0.393], [0.05, -0.011, 0.378]],
+  ],
+};
+/* a mesma malha com a coluna fina (os outros atributos são os dela), ou null */
+export function afinarColuna(g, nome) {
+  const p = g.attributes.position, novo = new Float32Array(p.count * 3), perto = (a, b) => Math.abs(a - b) < 0.004;
+  let mexeu = 0;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    for (const [k, borda, ...resto] of COLUNA[nome] || []) if (resto.some(q => perto(x, q[0]) && perto(y, q[1]) && perto(Math.abs(z), q[2]))) {
+      x = borda[0] + (x - borda[0]) * k; y = borda[1] + (y - borda[1]) * k; z = Math.sign(z) * (borda[2] + (Math.abs(z) - borda[2]) * k);
+      mexeu++; break;
+    }
+    novo[i * 3] = x; novo[i * 3 + 1] = y; novo[i * 3 + 2] = z;
+  }
+  if (!mexeu) return null;
+  const fina = new THREE.BufferGeometry();
+  for (const n in g.attributes) fina.setAttribute(n, g.attributes[n]);
+  fina.setAttribute('position', new THREE.BufferAttribute(novo, 3));
+  fina.setIndex(g.index);
+  return fina;
+}
+
+/* O RETROVISOR de fora do esportivo tem a cor do vidro das janelas e saía junto com
+   elas: sobrava o buraco, com o vermelho do fundo da carcaça. O espelho são aqueles
+   mesmos triângulos em metal polido, que reflete o céu do ambiente; ninguém desenha a
+   cena de novo. A normal é a que o motorista ajustaria (a reta do olho dele sai para
+   trás) e abre para as bordas, como no espelho convexo de verdade. */
+const RETROVISOR = { 'ESPORTIVO GT': { min: [0.2, -0.35, 0.56], max: [0.36, -0.23, 0.72] } };
+const CONVEXO = 2.6;         // rad por metro
+function espelhar(solta, olho) {
+  const p = solta.attributes.position, n = p.count, nor = new Float32Array(n * 3), cor = new Float32Array(n * 3).fill(1);
+  solta.computeBoundingBox();
+  const c = solta.boundingBox.getCenter(new THREE.Vector3()), v = new THREE.Vector3();
+  const base = new THREE.Vector3(-1, 0.03, 0.1 * Math.sign(c.z)).normalize().sub(v.subVectors(c, olho).normalize()).normalize();
+  for (let i = 0; i < n; i++) v.fromBufferAttribute(p, i).sub(c).multiplyScalar(CONVEXO).add(base).normalize().toArray(nor, i * 3);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', p);
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+  return g;
+}
+
 /* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. No esportivo
    é uma FAIXA: entre o capô e o aro do volante só sobram 2,4 cm, e o quadro inteiro
    ficava com metade do número atrás do aro. O giro ele já mostra no ponteiro. */
@@ -87,6 +139,9 @@ export const VELOCIMETRO = {
   'CAMINHÃO MILITAR': [0.92, 1.08, -0.2, 0.13],
   'HELI': [1.76, 1.025, 0, 0.2],
 };
+/* a faixa fica rente ao aro, e o aro cede para a mão (js/xr/xrveiculo.js): descendo a
+   estrada ele subia até 4 cm e a velocidade sumia. Ele sobe só isto, e a faixa junto. */
+export const SOBE_COM_FAIXA = 0.012;
 const VEL_CV = [256, 102], FAIXA_CV = [256, 44], VEL_MS = 120;   // repinta no máximo ~8 vezes por segundo
 
 const FUNDO = 0x0b0c0e, LARANJA = 0xff7a1a, PRETO = 0x17191c, GRAFITE = 0x2c3036, MOSTRADOR = 0xd9dde2;
@@ -227,12 +282,12 @@ function eixoDoAro(g) {
    `SOL` devolve o tom que a peça teria. */
 export const SOL = 0.5;
 export function criarCabines({ doc = typeof document === 'undefined' ? null : document } = {}) {
-  let material = null, fume = null, antesP = 0, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
+  let material = null, fume = null, prata = null, antesP = 0, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
   const prontas = new WeakMap();        // grupo do veículo -> peças montadas
 
   function montar(nome, grupo, corpo) {
     const receita = RECEITA[nome], vidro = VIDRO[nome];
-    const c = { raiz: null, volante: null, aro: null, some: [], entra: [], vidros: [], pedidos: new Set() };
+    const c = { raiz: null, volante: null, aro: null, some: [], entra: [], vidros: [], troca: [], soPiloto: [], ponteiros: [], pedidos: new Set() };
     if (receita) {
       material ||= new THREE.MeshStandardMaterial({ color: new THREE.Color(SOL, SOL, SOL), vertexColors: true, roughness: 0.75, metalness: 0.1 });
       c.raiz = new THREE.Group();
@@ -255,18 +310,27 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
     if (vidro && corpo) corpo.traverse(m => {
       if (!m.isMesh) return;
       if (vidro.material) { if (m.material.name === vidro.material) { c.some.push(m); vidracar(c, m, m.geometry); } return; }
-      const g = semVidro(m, vidro.cores);
-      if (!g) return;
-      const aberta = new THREE.Mesh(g, m.material);
-      aberta.name = 'semVidro';
-      aberta.visible = false;
-      c.some.push(m); c.entra.push(aberta);
-      vidracar(c, m, soVidro(m, vidro.cores));
+      const g = semVidro(m, vidro.cores), fina = afinarColuna(g || m.geometry, nome);
+      let aberta = m;
+      if (g) {
+        aberta = new THREE.Mesh(g, m.material);
+        aberta.name = 'semVidro';
+        aberta.visible = false;
+        c.some.push(m); c.entra.push(aberta);
+        const chapa = soVidro(m, vidro.cores);
+        vidracar(c, m, chapa);
+        if (RETROVISOR[nome]) pratear(c, chapa, RETROVISOR[nome], corpo, nome);
+      }
+      if (fina) {
+        const magra = new THREE.Mesh(fina, m.material);
+        magra.name = 'colunaFina'; magra.visible = false;
+        c.troca.push([aberta, magra]);
+      }
     });
     const caixaV = corpo && VOLANTE_DO_MODELO[nome];
     if (caixaV) separarVolante(c, corpo, caixaV);
     for (const m of c.entra) corpo.add(m);
-    for (const m of c.vidros) { corpo.add(m); }
+    for (const m of [...c.vidros, ...c.troca.map(t => t[1]), ...c.soPiloto]) corpo.add(m);
     montarMostrador(c, nome, grupo);
     c.ponteiros = (PONTEIROS[nome] || []).map(([x, y, z, r, mede, cheio]) => {
       const m = new THREE.Mesh(fundir([{ g: new THREE.BoxGeometry(0.004, 0.007, r * 0.95).translate(0, 0, r * 0.32), cor: LARANJA }]), material);
@@ -275,6 +339,18 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
       return { m, mede, cheio, k: 0 };
     });
     return c;
+  }
+
+  function pratear(c, chapa, { min, max }, corpo, nome) {
+    const olho = new THREE.Vector3().fromArray(OLHO[nome]).sub(corpo.position);
+    for (const l of [-1, 1]) {
+      const s = chapa && separar({ geometry: chapa }, l > 0 ? { min, max } : { min: [min[0], min[1], -max[2]], max: [max[0], max[1], -min[2]] });
+      if (!s) continue;
+      prata ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.04, metalness: 1 });
+      const m = new THREE.Mesh(espelhar(s.solta, olho), prata);
+      m.name = 'retrovisor'; m.visible = false;
+      c.soPiloto.push(m);
+    }
   }
 
   /* o vidro visto de fora com gente dentro: fumê, na mesma chapa */
@@ -331,7 +407,7 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
     m.visible = false;
     grupo.add(m);
     c.mostrador = m;
-    c.vel = { ctx: cv.getContext('2d'), tex, faixa, texto: '', em: -Infinity };
+    c.vel = { ctx: cv.getContext('2d'), tex, faixa, y, texto: '', em: -Infinity };
   }
 
   /* quem pediu a cabine aberta: 'piloto' (VR, sem vidro e com mostrador) ou 'fora' */
@@ -342,6 +418,9 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
     for (const m of c.some) m.visible = !on;
     for (const m of c.entra) m.visible = on;
     for (const m of c.vidros) m.visible = on && !piloto;
+    for (const m of c.soPiloto) m.visible = piloto;
+    for (const p of c.ponteiros) p.m.visible = piloto;       // de fora ninguém lê ponteiro
+    for (const [grossa, magra] of c.troca) { magra.visible = piloto; if (piloto) grossa.visible = false; else if (!c.entra.includes(grossa)) grossa.visible = true; }
   }
   function pedir(c, quem, sim) {
     if (c.pedidos.has(quem) === sim) return;
@@ -423,6 +502,13 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
       v.tex.needsUpdate = true;
     },
     sair,
+    /* `d` (m, no espaço do veículo): quanto o aro quer ceder. Apara e leva a faixa junto */
+    ceder(d) {
+      if (!dentro || !dentro.vel || !dentro.vel.faixa) return d;
+      d.y = Math.min(d.y, SOBE_COM_FAIXA);
+      dentro.mostrador.position.y = dentro.vel.y + Math.max(0, d.y);
+      return d;
+    },
     get aro() { return dentro ? dentro.aro : null; },
     get dentro() { return !!dentro; },
   };

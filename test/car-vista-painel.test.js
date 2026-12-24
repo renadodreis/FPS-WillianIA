@@ -23,6 +23,8 @@ async function opacas([arq, hx, hz, giro, fundo, desce]) {
   console.error = () => {};                             // textura não abre em Node, e aqui não importa
   let g;
   try { g = await new Promise((ok, no) => l.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', ok, no)); } finally { console.error = erro; }
+  const chao = []; g.scene.traverse(m => { if (/^floor$/i.test(m.name)) chao.push(m); });
+  for (const m of chao) m.parent.remove(m);            // como no jogo: ele entra na caixa e muda a escala do carro
   const o = new T.Group(), k = new T.Group(); o.rotation.y = giro; o.add(g.scene); k.add(o); k.updateMatrixWorld(true);
   const s = new T.Box3().setFromObject(o).getSize(new T.Vector3()), ex = hx * 1.96 / s.x;
   k.scale.set(ex, ex, hz * 1.96 / s.z); k.updateMatrixWorld(true);
@@ -76,15 +78,22 @@ it('os ponteiros marcam: parado no zero, e cada um segue o que mede', async () =
 /* Âncora: a reta de cada olho até a chapa do visor, contra o que está desenhado
    (modelo e cabine). O aro do esportivo cobria metade do número. */
 it('o velocímetro aparece inteiro para os dois olhos, e não sobe na frente da pista', async () => {
-  const { criarCabines, OLHO } = await import('../js/cabines.js');
+  const { criarCabines, OLHO, SOBE_COM_FAIXA } = await import('../js/cabines.js'), { criarMotoristas } = await import('../js/motorista.js');
   const pincel = new Proxy({}, { get: () => () => {}, set: () => true });
   const doc = { createElement: () => ({ getContext: () => pincel }) };
-  for (const n in CARROS) {
-    const { T, ms } = await opacas(CARROS[n]), g = new T.Group(), R = new T.Raycaster(), p = new T.Vector3();
-    criarCabines({ doc }).entrar(n, g, new T.Group());
+  // `cede`: descendo a estrada, a mão parada puxa o aro 4 cm para cima
+  for (const n in CARROS) for (const cede of [0, 0.04]) {
+    if (cede && n !== 'ESPORTIVO GT') continue;          // só nele o visor é rente ao aro
+    const { T, ms } = await opacas(CARROS[n]), g = new T.Group(), R = new T.Raycaster(), p = new T.Vector3(), C = criarCabines({ doc });
+    C.entrar(n, g, new T.Group());
+    if (cede) {
+      const M = criarMotoristas(), v = { group: g, cfg: { name: n } }, y0 = C.aro.no.position.y;
+      M.pousar(v, C.aro); M.levantar(v); M.ceder(v, C.ceder(new T.Vector3(0, cede, 0)));
+      assert.ok(Math.abs(C.aro.no.position.y - y0 - SOBE_COM_FAIXA) < 1e-6, `o aro subiu ${C.aro.no.position.y - y0} m`);
+    }
     g.updateMatrixWorld(true);
     let visor = null; const cabine = [];
-    g.traverse(m => { if (m.isMesh) { if (m.material.map) visor = m; else cabine.push(m); } });
+    g.traverse(m => { if (m.isMesh) { if (m.material.map) visor = m; else if (!cede || C.aro.no === m.parent || !m.parent.name.startsWith('motorista')) cabine.push(m); } });
     assert.ok(visor, `${n}: sem visor`);
     visor.geometry.computeBoundingBox();
     const b = visor.geometry.boundingBox;
@@ -99,8 +108,49 @@ it('o velocímetro aparece inteiro para os dois olhos, e não sobe na frente da 
     /* o que o carro já cobre da pista, no rumo do visor: o capô */
     R.far = Infinity; let capo = -40; const o = new T.Vector3().fromArray(OLHO[n]);
     for (let a = -40; a < 0; a += 0.1) { R.set(o, new T.Vector3(Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180), 0)); if (R.intersectObjects(ms, false)[0]) capo = a; }
-    console.log(`      ${n}: visor ${(100 * ve / total).toFixed(0)} % à vista, topo a ${alto.toFixed(1)}°, capô a ${capo.toFixed(1)}°`);
+    console.log(`      ${n}${cede ? ', aro cedido' : ''}: visor ${(100 * ve / total).toFixed(0)} % à vista, topo a ${alto.toFixed(1)}°, capô a ${capo.toFixed(1)}°`);
     assert.ok(ve / total > 0.97, `${n}: só ${(100 * ve / total).toFixed(0)} % do visor aparece`);
-    assert.ok(alto < capo + 0.5, `${n}: o visor cobre a pista (${alto.toFixed(1)}°, capô ${capo.toFixed(1)}°)`);
+    assert.ok(alto < capo + (cede ? 1.6 : 0.5), `${n}: o visor cobre a pista (${alto.toFixed(1)}°, capô ${capo.toFixed(1)}°)`);
   }
+});
+
+/* Âncora: raios de cada olho contra o modelo do disco, com e sem a coluna fina. Largura
+   em graus que a coluna da esquerda tapa; "nos dois" é o que nenhum dos olhos vê. */
+it('a coluna do esportivo não tapa a curva à esquerda, e o resto do carro fica no lugar', async () => {
+  const { OLHO, afinarColuna } = await import('../js/cabines.js');
+  const { T, ms } = await opacas(CARROS['ESPORTIVO GT']), R = new T.Raycaster(), O = OLHO['ESPORTIVO GT'], v = new T.Vector3();
+  const tapa = (el, az, oz) => {
+    const e = el * Math.PI / 180, a = az * Math.PI / 180;
+    R.set(new T.Vector3(O[0], O[1], O[2] + oz), new T.Vector3(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)));
+    const h = R.intersectObjects(ms, false)[0];
+    return !!h && h.distance < 3;
+  };
+  const mede = () => [0, 4, 8, 12].map(el => {
+    const olhos = [-0.032, 0.032].map(oz => { const l = []; for (let az = -45; az < 0; az += 0.25) l.push(tapa(el, az, oz)); return l; });
+    return [...olhos.map(l => l.filter(Boolean).length / 4), olhos[0].filter((x, i) => x && olhos[1][i]).length / 4];
+  });
+  const antes = mede();
+  let mexidos = 0, longe = 0;
+  for (const m of ms) {                 // para o espaço da carroceria (o do jogo), e de volta
+    const p = m.geometry.attributes.position, a = new Float32Array(p.count * 3), I = m.matrixWorld.clone().invert(), g = new T.BufferGeometry();
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); v.y -= CARROS['ESPORTIVO GT'][5]; v.toArray(a, i * 3); }
+    g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setIndex(m.geometry.index);
+    const f = afinarColuna(g, 'ESPORTIVO GT');
+    if (!f) continue;
+    const q = f.attributes.position, novo = new T.BufferAttribute(new Float32Array(p.count * 3), 3);
+    for (let i = 0; i < p.count; i++) {
+      const d = Math.hypot(q.getX(i) - a[i * 3], q.getY(i) - a[i * 3 + 1], q.getZ(i) - a[i * 3 + 2]);
+      if (d > 1e-5) { mexidos++; longe = Math.max(longe, d); }
+      v.fromBufferAttribute(q, i); v.y += CARROS['ESPORTIVO GT'][5]; v.applyMatrix4(I); novo.setXYZ(i, v.x, v.y, v.z);
+    }
+    m.geometry = m.geometry.clone(); m.geometry.setAttribute('position', novo); m.geometry.boundingSphere = m.geometry.boundingBox = null;
+  }
+  const depois = mede();
+  console.log(`      graus [olho esquerdo, direito, nos dois] a 0, 4, 8 e 12° de altura: ${JSON.stringify(antes)} → ${JSON.stringify(depois)}; ${mexidos} vértices, o maior andou ${(longe * 100).toFixed(1)} cm`);
+  depois.forEach(([e, d, dois], i) => {
+    assert.ok(e < antes[i][0] * 0.62 && d < antes[i][1] * 0.62, `ainda larga: ${e} e ${d}`);
+    assert.equal(dois, 0, 'há um pedaço da rua que nenhum dos olhos vê');
+  });
+  assert.ok(depois.every(([e]) => e > 2), 'a coluna sumiu');
+  assert.ok(mexidos > 0 && mexidos < 40 && longe < 0.09, `mexeu além da coluna: ${mexidos} vértices, ${longe} m`);
 });
