@@ -23,6 +23,16 @@ import { criarGiroXR } from './xrturn.js';
 import { criarCorpoXR } from './xrbody.js';
 import { criarAlturaXR } from './xraltura.js';
 
+/* PARA MEDIR NO APARELHO: `?ffr=low|medium|high`. O registro do Quest diz `Fov=0`
+   em todos os 482 segundos gravados, com 0,2 pedido: a foveação nunca ligou. O
+   caminho que a Meta documenta é o nome do nível em `optionalFeatures`; sem o
+   parâmetro a sessão abre como sempre. */
+const FFR = { low: 0.34, medium: 0.67, high: 1 };
+export function ffrPedida(busca) {
+  const m = /[?&]ffr=(low|medium|high)(?:&|$)/.exec(String(busca || ''));
+  return m ? { recurso: `${m[1]}-fixed-foveation-level`, valor: FFR[m[1]] } : null;
+}
+
 export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => null, CFG = null,
   nav = typeof navigator === 'undefined' ? null : navigator,
   win = typeof window === 'undefined' ? undefined : window,
@@ -31,11 +41,12 @@ export function createXrBoot({ THREE, renderer, scene, camera, getCsm = () => nu
   const rig = createXrRig({ THREE, scene, camera, renderer });
   const hands = createXrHands({ renderer });
   const comfort = createXrComfort({ THREE, camera });
-  const quality = createXrQuality({ renderer, getCsm, CFG, scene, THREE });
+  const ffr = ffrPedida(win && win.location && win.location.search);
+  const quality = createXrQuality({ renderer, getCsm, CFG, scene, THREE, foveacao: ffr && ffr.valor });
   const session = createXrSession({ renderer, navigator: nav, onEnter, onExit,
     /* o aparelho voltou à cabeça: a pessoa pode ter sentado ou levantado */
     onVisibility: v => { if (v === 'visible') altura.remedir(0.8); onVisibility(v); },
-    antes: () => quality.prepararSessao() });
+    antes: () => quality.prepararSessao(), recursos: ffr ? [ffr.recurso] : [] });
   /* `localStorage` não é só "pode estar cheio": em iframe com sandbox o próprio
      ACESSO à propriedade lança. Sem preferência salva o giro cai no padrão. */
   let armazem;

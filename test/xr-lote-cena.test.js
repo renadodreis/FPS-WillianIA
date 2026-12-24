@@ -137,6 +137,32 @@ describe('cenário em poucos comandos (VR)', { timeout: 300000 }, () => {
     }
   });
 
+  it('a grama entra na fila depois de todo sólido e antes do chão, esteja a origem do mundo onde estiver', async t => {
+    const r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, R = MP.renderer, { vai } = window.__c, F = G.Structures.heliSpot, saida = [];
+      for (const [x, z] of [[F.x + 34, F.z + 34], [0, 4]]) for (let k = 0; k < 4; k++) {
+        await vai(x, z, k * Math.PI / 2 + Math.PI / 4);
+        const fila = [], d = R.renderBufferDirect, f0 = R.info.render.frame;
+        let olho = null;
+        R.renderBufferDirect = function (cam, cena, geo, mat, o) {
+          if (R.info.render.frame === f0 + 1 && cena && !mat.isMeshDepthMaterial && !mat.transparent) { olho ||= cam; if (cam === olho) fila.push(o === G.terrainMesh ? 'chao' : o.name === 'tapeteDeGrama' ? 'grama' : o.isSky ? 'ceu' : 'solido'); }
+          return d.apply(this, arguments);
+        };
+        while (R.info.render.frame < f0 + 3) await new Promise(f => setTimeout(f, 5));
+        R.renderBufferDirect = d;
+        const g = fila.indexOf('grama');
+        saida.push({ solidos: fila.filter(n => n === 'solido').length, depois: g < 0 ? -1 : fila.slice(g).filter(n => n === 'solido').length, chaoAntes: fila.indexOf('chao') < g });
+      }
+      return saida;
+    });
+    t.diagnostic(JSON.stringify(r));
+    for (const c of r) {
+      assert.ok(c.solidos > 10 && c.depois >= 0, 'sem sólido ou sem grama no quadro: o caso não mede');
+      assert.equal(c.depois, 0, `${c.depois} de ${c.solidos} sólidos desenhados DEPOIS da grama que eles tapam`);
+      assert.equal(c.chaoAntes, false, 'o chão saiu antes da grama que o tapa');
+    }
+  });
+
   it('a peça viva continua viva: brilho, movimento e sumiço chegam ao lote no quadro seguinte', async () => {
     const r = await h.play(async () => {
       const { G, S, vai, espera } = window.__c;

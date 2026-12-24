@@ -1985,7 +1985,7 @@ function playerUpdate(dt, t) {
       if (!wasGrounded && player.vel.y < -7) {
         player.landDipVel = player.vel.y * 0.016;
         addTrauma(Math.min(0.35, -player.vel.y * 0.018));
-        SFX.land();
+        SFX.land(); XRTato.emitir('pouso', { velocidade: -player.vel.y });
       }
       player.pos.y = groundY;
       player.vel.y = Math.max(0, player.vel.y);
@@ -2087,7 +2087,10 @@ function playerUpdate(dt, t) {
   // passos sincronizados com o bob
   if (moving) {
     player.stepAcc += spdXZ * dt;
-    const stride = sprinting ? 2.6 : 1.9;
+    /* no headset o passo é de gente (o pé do boneco pisa neste compasso, js/fpbody.js);
+       no monitor, 1,9 e 2,6 m, que é o ritmo de sempre */
+    const stride = player.passoM = !XR.presenting ? (sprinting ? 2.6 : 1.9)
+      : sprinting ? 1.15 : player.crouchT > 0.5 ? 0.6 : 0.8;
     if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting); }
   }
 
@@ -3687,9 +3690,9 @@ function carCameraUpdate(dt) {
    ================================================================ */
 const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
 function setTimeScale(v) { timeScale = v; }
-const Pickups = createPickups({ heightAt, SFX, scene, Structures, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
+const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
-const Enemies = createEnemies({ CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
+const Enemies = createEnemies({ CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
 
 /* registro do último tiro do player (os inimigos "ouvem") */
 /* alvos extras (animais, zumbis, fantasmas) e lista de bosses */
@@ -3773,9 +3776,9 @@ const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL
 /* ================================================================
    CRIATURAS DA NOITE — zumbis e fantasmas (somem ao amanhecer)
    ================================================================ */
-const Night = createNight({ rand, TAU, heightAt, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags });
+const Night = createNight({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags });
 
-const Skeletons = createSkeletons({ rand, TAU, heightAt, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
+const Skeletons = createSkeletons({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
 
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
@@ -5363,14 +5366,8 @@ function resetarPartida() {
   }
   // criaturas da noite nascem TODAS dormentes: quem as acorda é a noite fechada
   for (const c of Night.list) { c.alive = false; c.hp = 0; c.group.visible = false; c.group.scale.y = 1; }
-  /* esqueletos: o HP cheio não é exportado, e o spawn deles sorteia posição
-     (consome o rand seedado). Cura quem está de pé — o maior HP vivo É o
-     cheio — e deixa o respawn do módulo cuidar dos caídos. */
-  const skCheio = Skeletons.list.reduce((m, s) => Math.max(m, s.hp), 0);
-  if (skCheio > 0) for (const sk of Skeletons.list) {
-    if (!sk.alive) continue;
-    sk.hp = skCheio; sk.attacking = false; sk.attackT = 0; sk.attackHit = false; sk.hitT = 0;
-  }
+  // memória, golpe e casa: cada módulo repõe o que é dele, sem gastar o sorteio semeado
+  Enemies.recomecar(); Skeletons.recomecar();
 
   /* ---- bosses ---- */
   Object.assign(Boss.state, I.boss);

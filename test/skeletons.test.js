@@ -1,8 +1,10 @@
 /* ================================================================
-   QA — ESQUELETOS caçadores.
-   Vários espalhados pelo mapa, caçam o player sem parar, DESVIAM
-   de árvores/pedras/paredes (são esqueletos, não fantasmas), batem
-   de perto e morrem com tiro (extraTargets). Renascem longe.
+   QA — ESQUELETOS.
+   Um por ruína, torre ou cabana. Só saem do lugar por quem viram ou ouviram,
+   DESVIAM de árvores/pedras/paredes, batem de perto e morrem com tiro
+   (extraTargets). Renascem em casa, devagar e longe. Até 2026-12-23 este arquivo
+   cobrava "caça sem desistir, de qualquer distância": o dono pediu o contrário
+   ("vêm até mim e vai vindo em enxames"). O ritmo está em test/ritmo-solo.
    Os testes de comportamento dirigem Skeletons.update() direto —
    QA.tick com __BR_active=false acordaria os 12 soldados de IA e
    eles matam o player no meio da medição.
@@ -12,7 +14,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 
-describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+describe('Esqueletos (guardam um lugar)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
   before(async () => {
     h = await bootGame({ port: 3172 });
@@ -243,10 +245,11 @@ describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chro
     const r = await play(() => {
       const QA = window.QA, sk = window.__game.Skeletons.list[0];
       QA.reset(30, 30);
-      sk.pos().set(90, window.__game.heightAt(90, 90), 90);
+      sk.alive = true; sk.hp = 90; sk.group.visible = true;
+      sk.pos().set(40, window.__game.heightAt(40, 40), 40); sk.damage(1); // 14 m, e levou um arranhão: vem
       const antes = sk.pos().distanceTo(QA.MP.player.pos);
       window.__BR_active = false; // gate real do jogo solo
-      QA.tick(30); // meio segundo basta pra provar a fiação
+      QA.tick(90); // um segundo e meio prova a fiação
       window.__BR_active = true;
       return { antes, depois: sk.pos().distanceTo(QA.MP.player.pos) };
     });
@@ -258,13 +261,13 @@ describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chro
     const r = await play(() => {
       const QA = window.QA, G = window.__game, sk = G.Skeletons.list[0];
       QA.reset(30, 30);
-      sk.pos().set(70, G.heightAt(70, 70), 70);
-      sk.alive = true;
+      sk.pos().set(40, G.heightAt(40, 40), 40);
+      sk.alive = true; sk.hp = 90; sk.damage(1);
       sk.group.visible = true;
       const antes = sk.pos().distanceTo(QA.MP.player.pos);
       window.__BR_active = true;
       window.__BR_debug = { S: { phase: 'PLAY' }, crates: [] };
-      QA.tick(30);
+      QA.tick(90);
       delete window.__BR_debug;
       return { antes, depois: sk.pos().distanceTo(QA.MP.player.pos) };
     });
@@ -272,17 +275,19 @@ describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chro
       `BR PLAY congelou o esqueleto: ${r.antes.toFixed(1)}m → ${r.depois.toFixed(1)}m`);
   });
 
-  it('dado um esqueleto longe, então ele caça o player sem desistir', async () => {
+  it('dado um esqueleto longe, então ele fica no lugar dele', async () => {
     const r = await play(() => {
       const QA = window.QA, S = window.__game.Skeletons, sk = S.list[0];
       QA.reset(30, 30);
-      sk.pos().set(110, window.__game.heightAt(110, 110), 110); // ~113m do player
+      S.recomecar(); // os casos de cima o provocaram, e provocado ele persegue
+      sk.alive = true; sk.hp = 90; sk.group.visible = true;
+      sk.pos().set(110, window.__game.heightAt(110, 110), 110); // ~113 m do player
       const antes = sk.pos().distanceTo(QA.MP.player.pos);
-      for (let i = 0; i < 240; i++) S.update(1 / 60, i / 60); // 4 s
-      return { antes, depois: sk.pos().distanceTo(QA.MP.player.pos) };
+      for (let i = 0; i < 30 * 60; i++) S.update(1 / 60, i / 60); // 30 s
+      return { antes, depois: sk.pos().distanceTo(QA.MP.player.pos), estado: sk.estado };
     });
-    assert.ok(r.depois < r.antes - 8,
-      `não caçou: ${r.antes.toFixed(1)}m → ${r.depois.toFixed(1)}m`);
+    assert.ok(Math.abs(r.depois - r.antes) < 9,
+      `saiu do lugar sem ter visto ninguém: ${r.antes.toFixed(1)}m → ${r.depois.toFixed(1)}m (${r.estado})`);
   });
 
   it('dado um obstáculo no caminho, então o esqueleto DESVIA e continua a caça', async () => {
@@ -303,6 +308,7 @@ describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chro
       const dx = obst.x - 30, dz = obst.z - 30, d = Math.hypot(dx, dz);
       const sx = obst.x + dx / d * 6, sz = obst.z + dz / d * 6;
       sk.pos().set(sx, G.heightAt(sx, sz), sz);
+      sk.alive = true; sk.hp = 90; sk.damage(1); // sabe do jogador: levou um arranhão
       const dInicio = sk.pos().distanceTo(QA.MP.player.pos);
       let minDistObst = 1e9;
       for (let i = 0; i < 300; i++) { // 5 s
@@ -360,17 +366,19 @@ describe('Esqueletos (caçadores que atravessam tudo)', { skip: !CHROME && 'Chro
       for (const o of S.list) if (o !== sk && o.alive) o.pos().set(480, 0, 480);
       const morreu = sk.damage(999);
       const viveDepoisDeMorto = sk.alive;
-      for (let i = 0; i < 25 * 60; i++) S.update(1 / 60, i / 60); // 25 s: janela de respawn
+      let em25 = false;
+      for (let i = 0; i < 230 * 20; i++) { S.update(1 / 20, i / 20); if (i === 25 * 20) em25 = sk.alive; if (sk.alive) break; }
       const P = QA.MP.player.pos;
       return {
-        morreu, viveDepoisDeMorto, renasceu: sk.alive,
+        morreu, viveDepoisDeMorto, em25, renasceu: sk.alive,
         dRespawn: Math.hypot(sk.pos().x - P.x, sk.pos().z - P.z),
       };
     });
     assert.equal(r.morreu, true, 'damage(999) não matou');
     assert.equal(r.viveDepoisDeMorto, false, 'continuou vivo depois de morrer');
-    assert.equal(r.renasceu, true, 'não renasceu em 25s');
-    assert.ok(r.dRespawn > 35, `renasceu em cima do player (${r.dRespawn.toFixed(1)}m)`);
+    assert.equal(r.em25, false, 'voltou em 25 s: lugar limpo tem de ficar limpo');
+    assert.equal(r.renasceu, true, 'não renasceu em 230 s');
+    assert.ok(r.dRespawn > 65, `renasceu em cima do player (${r.dRespawn.toFixed(1)}m)`);
   });
 });
 

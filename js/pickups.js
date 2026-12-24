@@ -1,12 +1,19 @@
 /* ================================================================
-   PICKUPS — drops de munição, kit médico e granada (flutuam e giram)
+   PICKUPS — o que cai do inimigo e o que espera nas construções.
+   O QUE cai é js/recompensa.js; aqui é como se vê e como se pega: item maior,
+   com um facho e um anel na cor da qualidade, que voa para a mão de quem chega
+   perto (em VR ninguém se abaixa para catar) e diz na tela o que deu.
    ================================================================ */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { fuseBody } from './meshutils.js';
+import { fuseBody, noSeed } from './meshutils.js';
+import { sorteador } from './mente.js';
+import { COLETES, PENTES, coleteDe, escolher } from './recompensa.js';
 
 export function createPickups(deps) {
-  const { heightAt, SFX, scene, Structures, showBanner, centerMsg, getGun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory } = deps;
+  const { heightAt, SFX, scene, Structures, showBanner, centerMsg, getGun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory, worldSeed = 424242 } = deps;
+  const sorte = sorteador(worldSeed ^ 0x10075E);
   /* Receita fundida por TIPO de drop: os 26 do pool montam os mesmos 5
      modelos, então a geometria mesclada é a mesma pra todos (`cache` de
      fuseBody) — 5 buffers de vértice em vez de 130 cópias iguais. */
@@ -79,64 +86,176 @@ export function createPickups(deps) {
     root.add(models.ammo, models.med, models.nade, models.meat, models.armor);
     root.visible = false;
     scene.add(root);
-    pool.push({ root, models, type: 'ammo', live: false, age: 0 });
+    pool.push({ root, models, type: 'ammo', live: false, age: 0, q: 0, fixo: false, y: 0, puxa: 0 });
   }
+  /* daqui para baixo tudo nasce em noSeed: as peças de antes seguem consumindo
+     o Math.random do mundo na mesma ordem, e as novas não consomem nada */
+  const CASA = 14;                                 // lugares do mapa com item à espera
+  const COR_Q = [0xdfe8e4, 0x49b6ff, 0xffb92e];    // comum, boa, rara
+  const VIVE_S = 90, PUXA_M = 3.4, PEGA_M = 1.0;
+  let fachos = null;
+  noSeed(() => {
+    const mColete = {};
+    for (const [k, c] of Object.entries(COLETES))
+      mColete[k] = new THREE.MeshStandardMaterial({ color: c.cor, roughness: 0.62, metalness: 0.15, emissive: c.cor, emissiveIntensity: 0.22 });
+    const geo = geometriaDoColete();
+    const comColete = p => {
+      for (const k in COLETES) { const m = new THREE.Mesh(geo, mColete[k]); m.visible = false; p.models[k] = m; p.root.add(m); }
+    };
+    for (const p of pool) comColete(p);
+    for (let i = 0; i < CASA; i++) {
+      const root = new THREE.Group(), models = {};
+      for (const k of ['ammo', 'med', 'nade']) root.add(models[k] = pool[0].models[k].clone());
+      root.visible = false; scene.add(root);
+      const p = { root, models, type: 'ammo', live: false, age: 0, q: 0, fixo: true, y: 0, puxa: 0 };
+      comColete(p); pool.push(p);
+    }
+    for (const p of pool) p.root.scale.setScalar(1.3);
+    /* o facho e o anel de TODOS os itens num comando de desenho só */
+    fachos = new THREE.InstancedMesh(geometriaDoFacho(), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }), pool.length);
+    fachos.name = 'fachos-de-loot'; fachos.frustumCulled = false; fachos.count = 0; fachos.visible = false;
+    fachos.setColorAt(0, new THREE.Color());
+    scene.add(fachos);
+  });
+  const _m = new THREE.Matrix4(), _cor = new THREE.Color();
+
   let idx = 0;
-  function spawn(pos, type) {
-    const p = pool[idx]; idx = (idx + 1) % N;
-    p.type = type; p.live = true; p.age = 0;
+  /* `pos.y` acima do terreno é piso de verdade (o Executivo morre no 3º andar):
+     pelo relevo, o item dele caía no térreo e o jogador não via nada */
+  function por(p, pos, type, q) {
+    p.type = type; p.live = true; p.age = 0; p.q = q; p.puxa = 0;
     for (const k in p.models) p.models[k].visible = k === type;
-    p.root.position.set(pos.x, heightAt(pos.x, pos.z) + 0.45, pos.z);
+    const chao = heightAt(pos.x, pos.z);
+    p.y = (Number.isFinite(pos.y) && pos.y > chao + 0.4 ? pos.y : chao) + 0.5;
+    p.root.position.set(pos.x, p.y, pos.z);
     p.root.visible = true;
+    return p;
   }
-  function drop(pos, generous = false) {
-    const r = Math.random();
-    spawn(pos, r < (generous ? 0.34 : 0.45) ? 'ammo' : r < (generous ? 0.67 : 0.78) ? 'med' : 'nade');
+  function spawn(pos, type, q = coleteDe(type) ? coleteDe(type).nivel - 1 : 0) {
+    const casa = pool.findIndex((p, i) => i >= N && casas[i - N] && Math.hypot(casas[i - N].x - pos.x, casas[i - N].z - pos.z) < 0.1);
+    if (casa >= 0) return void por(pool[casa], casas[casa - N], type, q);     // JOGAR DE NOVO repõe o item do lugar
+    // sobrescreve o mais velho que não seja colete; na dúvida, a fila
+    for (let i = 0; i < N && pool[idx].live && coleteDe(pool[idx].type); i++) idx = (idx + 1) % N;
+    const p = pool[idx]; idx = (idx + 1) % N;
+    por(p, pos, type, q);
   }
-  // loot inicial nas construções (recompensa por explorar)
-  for (const s of Structures.sites) {
-    if (s.type === 'cabana') spawn({ x: s.x, z: s.z }, Math.random() < 0.5 ? 'med' : 'ammo');
-    if (s.type === 'ruína') spawn({ x: s.x + 1, z: s.z + 1 }, Math.random() < 0.5 ? 'nade' : 'ammo');
+  /* um inimigo, um item. `quem` diz o que ele carrega (js/recompensa.js) */
+  /* NA PARTIDA ONLINE NÃO HÁ COLETE DAQUI. Lá o escudo é de 50, sai dos baús e
+     quem confere o dano é o servidor; um de 150 largado por esqueleto só no
+     aparelho de um jogador viraria vantagem que ninguém combinou */
+  const naPartida = () => typeof window !== 'undefined' && !!window.__BR_active;
+  const VESTIDO = { armor: 1e3 };
+  function drop(pos, farto = false, quem = farto ? 'chefe' : 'soldado') {
+    const corpo = naPartida() ? { ...VESTIDO, health: player.health, maxHealth: player.maxHealth } : player;
+    let { tipo, q } = escolher(quem, { player: corpo, inventory, gun: getGun() }, sorte, farto);
+    if (naPartida() && coleteDe(tipo)) tipo = 'ammo';
+    spawn(pos, tipo, q);
+  }
+
+  /* O QUE ESPERA NO MAPA. Antes nascia no boot e SUMIA em 40 s, como se fosse de
+     inimigo: quem chegava à primeira cabana já não achava nada. Agora fica até
+     alguém pegar. Colete pesado no forte, tático nas bases, leve nas torres. */
+  const casas = [];
+  {
+    // cabana e ruína sorteavam o item no stream do mundo: o consumo fica, o sorteio não
+    for (const s of Structures.sites || []) if (s.type === 'cabana' || s.type === 'ruína') Math.random();
+    const S = Structures.sites || [], poe = (x, z, tipo, y) => { if (casas.length < CASA) { casas.push({ x, z, y }); por(pool[N + casas.length - 1], { x, z, y }, tipo, coleteDe(tipo) ? coleteDe(tipo).nivel - 1 : 0); } };
+    const de = t => S.filter(s => s.type === t);
+    for (const s of de('forte').slice(0, 1)) poe(s.x + 2, s.z + 2, 'colete3', Structures.castle && Structures.castle.floorY);   // o pátio fica 2,7 m acima do relevo
+    for (const s of (Structures.baseSites || []).slice(0, 3)) poe(s.x + 3, s.z + 3, 'colete2');
+    for (const s of de('torre').slice(0, 2)) poe(s.x + 1.5, s.z + 1.5, 'colete1');
+    de('cabana').forEach((s, i) => poe(s.x, s.z, i % 3 === 1 ? 'colete1' : i % 2 ? 'ammo' : 'med'));
+    de('ruína').forEach((s, i) => poe(s.x + 1, s.z + 1, i % 2 ? 'nade' : 'ammo'));
   }
 
   function collect(p) {
+    const q = p.q, colete = coleteDe(p.type);
     if (p.type === 'ammo') {
-      getGun().reserve += Math.ceil(getGun().magSize * 1.5);
+      const arma = getGun();
+      if (arma.melee) return false;                 // de faca na mão não há pente para encher: espera
+      const n = Math.ceil(arma.magSize * PENTES[q]);
+      arma.reserve += n;
       updateAmmoHUD();
-      centerMsg('+ munição', 700);
+      centerMsg(`+${n} munição`, 900);
     } else if (p.type === 'med') {
-      if (inventory.medkits < inventory.medkitsMax) { inventory.medkits++; centerMsg('+ kit médico', 700); }
-      else { player.healPool += 30; centerMsg('+ vida', 700); }
+      const cabem = inventory.medkitsMax - inventory.medkits, vida = [0, 30, 50][q];
+      const k = Math.min(cabem, q === 2 ? 2 : 1), cura = vida + (k ? 0 : 30);
+      if (!k && player.health >= player.maxHealth) return false;
+      inventory.medkits += k; player.healPool += cura;
+      centerMsg([k && `+${k} kit médico`, cura && '+ vida'].filter(Boolean).join(' · '), 900);
       updateInvHUD();
     } else if (p.type === 'meat') {
       if (inventory.meat >= inventory.meatMax) { player.healPool += 20; centerMsg('+ vida', 700); }
       else { inventory.meat++; centerMsg('+ carne (F para comer)', 900); }
       updateInvHUD();
-    } else if (p.type === 'armor') {
-      player.armor = player.armorMax;
+    } else if (colete) {
+      if (player.armor >= colete.max) return false; // o que está no corpo é melhor
+      player.armorMax = Math.max(colete.max, player.armor > 0 ? player.armorMax : 0);
+      player.armor = colete.max;
       updateArmorHUD();
-      showBanner('ARMADURA DO GUARDIÃO<small>escudo azul absorve 70% do dano</small>', 4000);
+      if (p.type === 'armor') showBanner('ARMADURA DO GUARDIÃO<small>segura 150 de dano e absorve 70% de cada golpe</small>', 4000);
+      else centerMsg(`${colete.nome} · segura ${colete.max} de dano`, 1600);
     } else {
-      if (inventory.nades >= inventory.nadesMax) return; // sem espaço: fica no chão
-      inventory.nades++;
+      if (inventory.nades >= inventory.nadesMax) return false; // sem espaço: fica no chão
+      const n = Math.min(inventory.nadesMax - inventory.nades, q + 1);
+      inventory.nades += n;
       updateInvHUD();
-      centerMsg('+ granada', 700);
+      centerMsg(n > 1 ? `+${n} granadas` : '+ granada', 900);
     }
     SFX.pickup();
     p.live = false;
     p.root.visible = false;
+    return true;
   }
+  const ESCUDO = player.armorMax;                  // o escudo de sempre: é o que vale online
+  let vestia = 0;
   function update(dt, t) {
+    /* o colete acabou: o estalo e os estilhaços são de js/hitfeel.js; a palavra é daqui */
+    if (vestia > 0 && player.armor <= 0 && !player.dead) centerMsg('COLETE QUEBROU', 1500);
+    vestia = player.armor;
+    const online = naPartida(); let n = 0;
+    if (online && player.armorMax > ESCUDO) { player.armorMax = ESCUDO; player.armor = Math.min(player.armor, ESCUDO); updateArmorHUD(); }
     for (const p of pool) {
       if (!p.live) continue;
-      p.age += dt;
+      if (online && coleteDe(p.type)) { p.root.visible = false; continue; }
+      if (!p.fixo) p.age += dt;
+      const o = p.root.position, dx = player.pos.x - o.x, dy = player.pos.y + 0.9 - o.y, dz = player.pos.z - o.z, d = Math.hypot(dx, dy, dz);
       p.root.rotation.y += dt * 1.6;
-      p.root.position.y += Math.sin(t * 2.2 + p.root.position.x) * 0.0016;
-      if (p.age > 40) { p.live = false; p.root.visible = false; continue; }
-      if (p.age > 34) p.root.visible = Math.sin(t * 14) > 0; // pisca antes de sumir
-      if (!player.dead && p.root.position.distanceToSquared(player.pos) < 2.1 * 2.1) collect(p);
+      if (p.age > VIVE_S) { p.live = false; p.root.visible = false; continue; }
+      /* chegou perto: voa para o corpo. O que não cabe volta a flutuar no lugar */
+      if (!player.dead && !(p.recusa > t && p.recusa < t + 5) && d < PUXA_M) {
+        p.puxa += dt * 14;
+        if (d < PEGA_M + p.puxa * dt) { if (collect(p)) continue; p.recusa = t + 2; p.puxa = 0; o.y = p.y; }
+        else { const k = Math.min(1, p.puxa * dt / d); o.x += dx * k; o.y += dy * k; o.z += dz * k; }
+      } else { p.puxa = 0; o.y = p.y + Math.sin(t * 2.2 + o.x) * 0.06; }
+      p.root.visible = p.age < VIVE_S - 8 || Math.sin(t * 14) > 0; // pisca antes de sumir
+      if (p.root.visible && d < 90) {
+        const larg = 1 + Math.max(0, d - 12) * 0.05;  // de longe o facho engrossa: continua achável
+        _m.makeScale(larg, 1 + p.q * 0.35, larg).setPosition(o.x, p.y - 0.46, o.z);
+        fachos.setMatrixAt(n, _m); fachos.setColorAt(n, _cor.setHex(COR_Q[p.q])); n++;
+      }
     }
+    fachos.count = n; fachos.visible = n > 0;
+    if (n) { fachos.instanceMatrix.needsUpdate = true; fachos.instanceColor.needsUpdate = true; }
   }
   function actives() { return pool.filter(p => p.live); }
   return { spawn, drop, update, actives };
 }
+
+/* peitoral com ombreiras, gola e três bolsos: um volume só, que se lê como
+   colete a 20 m */
+export function geometriaDoColete() {
+  const partes = [];
+  const caixa = (w, h, d, x, y, z, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); g.translate(x, y, z); partes.push(g); };
+  caixa(0.44, 0.4, 0.09, 0, 0, 0.09); caixa(0.44, 0.4, 0.09, 0, 0, -0.09);
+  caixa(0.07, 0.26, 0.2, 0.2, -0.05, 0); caixa(0.07, 0.26, 0.2, -0.2, -0.05, 0);
+  caixa(0.1, 0.06, 0.24, 0.14, 0.22, 0, -0.25); caixa(0.1, 0.06, 0.24, -0.14, 0.22, 0, 0.25);
+  for (const x of [-0.14, 0, 0.14]) caixa(0.11, 0.13, 0.05, x, -0.1, 0.155);
+  return juntar(partes);
+}
+function geometriaDoFacho() {
+  const partes = [new THREE.RingGeometry(0.42, 0.5, 20).rotateX(-Math.PI / 2)];
+  for (const a of [0, Math.PI / 2]) partes.push(new THREE.PlaneGeometry(0.035, 1.9).translate(0, 0.95, 0).rotateY(a));
+  return juntar(partes);
+}
+const juntar = partes => mergeGeometries(partes, false);

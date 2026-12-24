@@ -308,8 +308,16 @@ describe('Castelo — Colosso solo', { skip: !CHROME && 'Chrome não encontrado'
 
       boss.state.deadT = -1;
       boss.state.respawnT = 0;
+      // quem ficou no pátio saqueando não ganha um Colosso em cima
+      const pos = window.QA.MP.player.pos, ficou = pos.clone();
+      pos.set(castle.center.x + 5, castle.floorY, castle.center.z);
       boss.update(0, 101);
+      const brotouEmCima = boss.alive;
+      pos.set(castle.center.x + 90, castle.floorY, castle.center.z);
+      boss.update(0, 102);
+      pos.copy(ficou);
       return {
+        brotouEmCima,
         sunkY,
         expectedSunkY,
         respawnY: b.y,
@@ -320,7 +328,8 @@ describe('Castelo — Colosso solo', { skip: !CHROME && 'Chrome não encontrado'
 
     assert.ok(Math.abs(state.sunkY - state.expectedSunkY) < 0.03,
       `morte afundou desde y=${state.sunkY}, esperado=${state.expectedSunkY}`);
-    assert.equal(state.alive, true, 'Colosso não reapareceu após o ciclo testado');
+    assert.equal(state.brotouEmCima, false, 'Colosso reapareceu a 5 m do jogador');
+    assert.equal(state.alive, true, 'Colosso não reapareceu com o jogador longe');
     assert.ok(Math.abs(state.respawnY - state.floorY) < 0.02,
       `respawn pós-morte ignorou o piso (${state.respawnY} vs ${state.floorY})`);
   });
