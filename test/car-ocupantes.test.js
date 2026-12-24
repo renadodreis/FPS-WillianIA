@@ -95,5 +95,55 @@ describe('motorista visto de fora', { skip: !CHROME && 'Chrome não encontrado',
     assert.equal(r.depois.alcance, 11, 'o clarão da arma não voltou ao alcance dele');
     assert.equal(r.depois.sentado, false);
   });
+  it('o convite de ENTRAR não aparece em cima de quem já está dirigindo', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, MP = window.__MP, QA = window.QA, T = window.__BR_takenCars = window.__BR_takenCars || new Set(), txt = () => (document.querySelector('#prompt').style.opacity === '0' ? '' : document.querySelector('#prompt').textContent);
+      const v = G.Car.vehicles.find(x => x.cfg.name === 'BUGGY'), i = G.Car.vehicles.indexOf(v), p = v.group.position;
+      MP.player.pos.set(p.x + 2.5, G.groundAt(p.x + 2.5, p.z, 999), p.z); QA.tick(10);
+      const vago = txt(); T.add(i); QA.tick(10); const cheio = txt(); T.delete(i); QA.tick(10);
+      return { vago, cheio, volta: txt() };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.match(r.vago, /BUGGY/); assert.doesNotMatch(r.cheio, /BUGGY/, 'convidou para um carro ocupado'); assert.match(r.volta, /BUGGY/);
+  });
+
+  /* Âncora: a grama DESENHADA, vista por uma câmera ortográfica cujo volume é o
+     interior do carro. Qualquer pixel aceso é lâmina dentro da cabine. */
+  it('dirigindo no mato, nenhuma lâmina atravessa o assoalho', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, MP = window.__MP, QA = window.QA, T = MP.THREE, R = MP.renderer, v = G.Car.vehicles.find(x => x.cfg.name === 'BUGGY'), g = v.group;
+      const p = g.position; MP.player.pos.set(p.x + 2.5, G.groundAt(p.x + 2.5, p.z, 999), p.z); QA.tick(5);
+      const alvo = new T.WebGLRenderTarget(240, 60), cor = new Uint8Array(240 * 60 * 4), grama = [];
+      MP.scene.traverse(m => { if (m.material === G.Grass.material) grama.push(m); });
+      /* da porta esquerda à direita (1,1 m), do assoalho ao painel, dos pés ao encosto */
+      const conta = () => {
+        const cam = new T.OrthographicCamera(-0.9, 0.7, 0.1, -0.3, 0, 1.1);
+        cam.position.set(0, 0, -0.55).applyQuaternion(g.quaternion).add(p); cam.quaternion.copy(g.quaternion).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI)); cam.updateMatrixWorld(true);
+        const vis = [], fundo = MP.scene.background, neblina = MP.scene.fog, sh = R.shadowMap.autoUpdate;
+        MP.scene.traverse(m => { if ((m.isMesh || m.isPoints || m.isLine || m.isSprite) && !grama.includes(m) && m.visible) { vis.push([m, m.layers.mask]); m.layers.disableAll(); } });
+        MP.scene.background = null; R.shadowMap.autoUpdate = false;
+        const cl = R.getClearColor(new T.Color()), al = R.getClearAlpha(); R.setClearColor(0, 0); R.setRenderTarget(alvo); R.clear(); R.render(MP.scene, cam);
+        R.readRenderTargetPixels(alvo, 0, 0, 240, 60, cor); R.setRenderTarget(null); R.setClearColor(cl, al);
+        MP.scene.background = fundo; MP.scene.fog = neblina; R.shadowMap.autoUpdate = sh; vis.forEach(([m, k]) => { m.layers.mask = k; });
+        let n = 0; for (let i = 3; i < cor.length; i += 4) if (cor[i]) n++; return n;
+      };
+      let fora = 0, dentro = 0, lugares = 0;
+      const b = v.chassisBody;
+      G.tryToggleCar(); QA.tick(60);
+      for (let k = 0; k < 40 && lugares < 8; k++) {
+        const a = k * 2.4, x = 30 + 7 * k * Math.cos(a), z = 30 + 7 * k * Math.sin(a);
+        if (G.Car.pisos.pisoEm(x, z).nome !== 'grama') continue;
+        b.position.set(x, G.heightAt(x, z) + 1.3, z); b.quaternion.set(0, 0, 0, 1); b.velocity.setZero(); b.angularVelocity.setZero(); QA.tick(70);
+        lugares++; dentro += conta();
+        G.Grass.update(new T.Vector3(p.x, p.y + 0.5, p.z), p, 1); fora += conta();   // a pé ao lado: a grama de sempre, que prova que a sonda enxerga
+      }
+      G.tryToggleCar(); QA.tick(20);
+      return { lugares, dentro, fora };
+    });
+    console.log('      pixels de grama dentro da cabine: ' + JSON.stringify(r));
+    assert.ok(r.lugares >= 5 && r.fora > 300, `sonda cega: ${JSON.stringify(r)}`);
+    assert.ok(r.dentro < r.fora * 0.02, `${r.dentro} pixels de grama dentro do carro (sem o conserto, ${r.fora})`);
+  });
+
   it('sem erro de página', () => assert.deepEqual(h.pageErrors, []));
 });

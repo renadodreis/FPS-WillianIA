@@ -236,9 +236,15 @@ export function createGrass(deps) {
         // trilha de pneu: lâmina amassada que levanta em uTrackFade segundos
         float trackK = clamp(1.0 - (uTime - aTrack) / uTrackFade, 0.0, 1.0);
         transformed.y *= 1.0 - trackK * 0.85;
+        /* debaixo do carro em que se está sentado (uPlayerPos É o carro): deitada.
+           bendAway só entorta, e a ponta atravessava o assoalho até o painel */
+        vec3 raiz = (instanceWorld * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float sob = 1.0 - smoothstep(1.5, 2.3, distance(raiz.xz, uCarPos.xz));
+        sob *= step(distance(uPlayerPos, uCarPos), 0.01) * step(abs(raiz.y - uCarPos.y), 2.5);
+        transformed.y *= 1.0 - sob * 0.9;
 
         // some suavemente perto da borda do patch (esconde o recorte)
-        float dCam = distance((instanceWorld * vec4(0.0, 0.0, 0.0, 1.0)).xyz, cameraPosition);
+        float dCam = distance(raiz, cameraPosition);
         float edgeFade = 1.0 - smoothstep(uPatchRadius * 0.72, uPatchRadius * 0.97, dCam);
         transformed.y *= edgeFade;
         transformed.x *= edgeFade;
