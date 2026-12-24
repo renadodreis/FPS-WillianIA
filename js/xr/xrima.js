@@ -1,0 +1,98 @@
+/* ================================================================
+   O ÍMÃ — a bala que ia raspar no corpo entra nele. Só em VR.
+
+   POR QUÊ. Depois de firmar a arma (js/xr/xrfirmeza.js) ainda sobra o erro de
+   quem mira: a mão real nunca põe a massa no lugar exato. Quem faz tiro de VR
+   assume isso. O Space Pirate Trainer trava o alvo por 0,06 s e "if after that
+   time, your aim is still within 10 degrees of the target, it's a guaranteed
+   hit"; e imã de bala invisível em VR acerta mais, quase não se nota e é o
+   preferido (Exploring Aim Assistance…, 2025). Aqui o cone é dez vezes mais
+   estreito que o de lá: conserta o quase, não mira por ninguém.
+
+   AS REGRAS
+   · só quem o jogador VÊ: dentro da vista, com a linha de visada do tiro e o
+     que a tela desenha livres (a régua da assistência do toque);
+   · nunca puxa para a CABEÇA: tiro na cabeça é de quem mirou nela;
+   · tiro que já ia acertar não é tocado;
+   · nada disto chega ao servidor, que confere o dano como sempre.
+   ================================================================ */
+export const IMA = Object.freeze({
+  CONE: 1.0 * Math.PI / 180,   // folga máxima entre a reta e a pele do alvo
+  LADO: 0.45,                  // m: e nunca mais que isto de lado, longe
+  FUNDO: 0.65,                 // a bala entra a esta fração do raio da esfera
+  VISTA: Math.cos(50 * Math.PI / 180),
+  SEGUE: Math.cos(8 * Math.PI / 180),   // cone em que a velocidade do alvo é medida
+  TENTA: 4,
+});
+
+export function criarIma(THREE, { corpo, visivel, listas, combate }) {
+  const v = new THREE.Vector3(), c = new THREE.Vector3(), eixo = new THREE.Vector3();
+  const antes = new THREE.Vector3(), vel = new THREE.Vector3();
+  let seguido = null, ultimo = null;
+  const cand = [];
+
+  const vale = a => a && a.alive && a.enabled !== false && a.group && combate(a);
+
+  /* uma vez por quadro: a velocidade de quem está perto da linha de mira */
+  function quadro(o, d, dt, alcance) {
+    let melhor = IMA.SEGUE, alvo = null;
+    for (const l of listas()) for (const a of l) {
+      if (!vale(a)) continue;
+      v.copy(a.group.position).sub(o); v.y += 0.9;
+      const D = v.length();
+      if (D > alcance || D < 0.5) continue;
+      const k = v.dot(d) / D;
+      if (k > melhor) { melhor = k; alvo = a; }
+    }
+    if (alvo && alvo === seguido && dt > 0) {
+      v.copy(alvo.group.position).sub(antes).divideScalar(dt);
+      if (v.lengthSq() < 400) vel.lerp(v, 1 - Math.exp(-dt / 0.12)); else vel.set(0, 0, 0);
+    } else vel.set(0, 0, 0);
+    seguido = alvo;
+    if (alvo) antes.copy(alvo.group.position);
+  }
+
+  /* gira o versor `d` para dentro do corpo, se faltava pouco. `bala` = m/s do
+     projétil (0 = instantâneo) e `queda` = m/s²: a esfera é a do instante em
+     que a bala chega. Devolve o alvo, ou null se o tiro ficou como estava. */
+  function puxa(o, d, { olho, frente, alcance = 200, bala = 0, queda = 0 }) {
+    ultimo = null;
+    cand.length = 0;
+    const L = listas();                       // L[0] = jogadores remotos: só as esferas que a vítima confere
+    for (const l of L) for (const a of l) {
+      if (!vale(a)) continue;
+      v.copy(a.group.position).sub(o);
+      if (v.length() > alcance) continue;
+      const lista = l === L[0] ? a.hitSpheres() : corpo.naReta(a, o, d, alcance);
+      for (const s of lista) {
+        c.copy(s.c);
+        if (bala > 0) {
+          const t = s.c.distanceTo(o) / bala;
+          if (a === seguido) c.addScaledVector(vel, t);
+          c.y += 0.5 * queda * t * t;
+        }
+        v.copy(c).sub(o);
+        const D = v.length();
+        if (D < 0.6) continue;
+        const ang = v.angleTo(d), pele = Math.asin(Math.min(1, s.r / D)), falta = ang - pele;
+        if (falta <= 0) return null;                       // já acertava
+        if (s.part === 'head' || falta > IMA.CONE || falta * D > IMA.LADO) continue;
+        cand.push({ a, x: c.x, y: c.y, z: c.z, s: { x: s.c.x, y: s.c.y, z: s.c.z }, r: s.r, D, ang, falta });
+      }
+    }
+    cand.sort((p, q) => p.falta - q.falta);
+    for (let i = 0; i < cand.length && i < IMA.TENTA; i++) {
+      const k = cand[i];
+      v.set(k.s.x - olho.x, k.s.y - olho.y, k.s.z - olho.z);
+      if (v.dot(frente) < IMA.VISTA * v.length() || !visivel(olho, k.s, k.r, k.a)) continue;
+      v.set(k.x - o.x, k.y - o.y, k.z - o.z).normalize();
+      eixo.crossVectors(d, v);
+      if (eixo.lengthSq() < 1e-14) return null;
+      d.applyAxisAngle(eixo.normalize(), k.ang - Math.asin(Math.min(1, k.r * IMA.FUNDO / k.D))).normalize();
+      ultimo = { alvo: k.a, graus: k.falta * 180 / Math.PI };
+      return k.a;
+    }
+    return null;
+  }
+  return { quadro, puxa, get ultimo() { return ultimo; }, get seguido() { return seguido; }, vel };
+}

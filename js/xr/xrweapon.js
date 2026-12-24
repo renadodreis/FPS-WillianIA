@@ -69,6 +69,8 @@
    (`set(0,0,-1).applyQuaternion(q)`), que vale para os dois.
    ================================================================ */
 
+import { criarFirmeza, criarCoice, PEGADA, DUAS_MAOS } from './xrfirmeza.js';
+
 /* Janela de mira: o olho precisa estar ATRÁS da ocular, entre estes limites,
    e perto do eixo. Os números são a "sight picture" possível com o Touch na
    mão — folgados o bastante para não exigir precisão de milímetro, apertados
@@ -96,10 +98,6 @@ export const APOIO_ANGULO = 50 * Math.PI / 180;
    8 cm, 1 cm de tremor já são 7° de cano; uma mão amparando a outra no punho
    não é apoio de guarda-mão. */
 export const VAO_MIN = 0.12;
-/* Quanto do coice sobra com as duas mãos na arma (referência §4.4, a mecânica
-   publicada do POPULATION: ONE). Só o que se VÊ: dano e espalhamento são do
-   game.js. */
-export const COICE_DUAS_MAOS = 0.65;
 
 /* A CULATRA NA CARA: a arma SOME, ela não é empurrada. Empurrar seria a
    correção intuitiva e é a errada — ela desgruda a arma da mão, que é
@@ -329,6 +327,8 @@ const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 const suave = (v, a, b) => { const k = clamp01((v - a) / (b - a || 1)); return k * k * (3 - 2 * k); };
 
 export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
+  /* tremor, dedo no gatilho, peso e coice (js/xr/xrfirmeza.js) */
+  const Firmeza = criarFirmeza(THREE), Coice = criarCoice(), _qRig = new THREE.Quaternion();
   /* temporários: nada de alocar por frame dentro do loop de render */
   const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
   const _u = new THREE.Vector3(), _r = new THREE.Vector3();
@@ -388,7 +388,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let recVia = null;
   let recEvento = null;       // CONGELADO na transição: a 72 Hz o frame escapa do poll
   let recPenteNaMao = false;
-  let penteFantasma = null;
+  let penteFantasma = null, levavaCartucho = false, telhaAtras = false;
   let pedeRecargaPulso = false;
   let pedidoT = -1e9;         // quando o peito pediu: decide a ORIGEM da recarga
   let pedeGranadaPulso = false, pedeKitMedicoPulso = false, pedeComerPulso = false, pedeMiraPulso = false;
@@ -573,15 +573,26 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
      rastreado, e exigir manipulação fina de um objeto solto em pleno tiroteio é
      onde a recarga por gesto costuma virar frustração. Aqui ele é um mesh preso
      à mão de apoio, e o que o jogo cobra é o LUGAR da mão, não a destreza. */
-  function criarPente() {
-    if (penteFantasma) return;
-    const g = new THREE.BoxGeometry(0.036, 0.11, 0.024);
-    penteFantasma = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      color: 0xd8c58a, transparent: true, opacity: 0.92, toneMapped: false,
-    }));
-    penteFantasma.name = 'xrPenteFantasma';
-    penteFantasma.position.set(0, -0.02, -0.05);
-    penteFantasma.matrixAutoUpdate = true;
+  let municaoDe = null;
+  /* trocar de arma ou tirar o headset com o carregador na mão: ele volta à arma */
+  function devolverPente(gun) {
+    gun.recargaNaMao = false;
+    if (gun.pecas && gun.pecas.mag) gun.pecas.mag.visible = true;
+  }
+  function criarPente(gun) {
+    const fonte = WeaponRig.municaoNaMao ? WeaponRig.municaoNaMao(gun) : null;
+    if (!penteFantasma) {
+      penteFantasma = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.11, 0.036), new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.6 }));
+      penteFantasma.name = 'xrPenteFantasma';
+    }
+    if (municaoDe === gun) return;
+    municaoDe = gun;
+    if (fonte) { penteFantasma.geometry = fonte.geometry; penteFantasma.material = fonte.material; }
+    const g = penteFantasma.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    // em pé, na ponta dos dedos: o centro da peça cai 5 cm à frente do punho
+    g.boundingBox.getCenter(penteFantasma.position).negate();
+    penteFantasma.position.y -= 0.02; penteFantasma.position.z -= 0.05;
   }
 
   /* ================================================================
@@ -913,6 +924,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     /* { kit, granada, comer, mira }: o que o aperto faria AGORA. Sem ele, kit e
        granada valem sempre e as outras duas não existem. */
     pode = null,
+    /* quanto o gatilho está afundado, 0..1: o dedo que aperta levanta a arma */
+    gatilho = 0,
   } = {}) {
     const mao = punho || raio;
     if (!gun || !gun.group || !weaponRoot || !weaponRoot.parent || !mao || !raio) return null;
@@ -921,7 +934,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     tAgora = t;
     if (gunAtual && gunAtual !== gun) {
       if (tato) tato.emitir('troca', { mao: 'right' });
-      if (gunAtual.abrirLuneta) gunAtual.abrirLuneta(false);
+      devolverPente(gunAtual);
     }
     gunAtual = gun;
     const geo = geometriaDe(gun);
@@ -1023,7 +1036,13 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       _v2.copy(_apoioRef).applyQuaternion(_qBase);
       _qBase.premultiply(_qVira.setFromUnitVectors(_v2, _dirMaos));
     }
-    _q2.copy(_qBase);
+    /* A ARMA FIRME: o tremor e o puxão do dedo morrem aqui, ANTES da pose —
+       a mira desenhada e o tiro leem a mesma. No referencial do rig: girar o
+       mundo pelo analógico não é a mão se mexendo. */
+    if (rig) rig.getWorldQuaternion(_qRig); else _qRig.identity();
+    _q2.copy(_qBase).premultiply(_qVira.copy(_qRig).invert());
+    Firmeza.passo(_q2, dt, { duas: temApoio, gatilho, peso: (PEGADA[arsenal.indexOf(gun)] || PEGADA[0]).peso });
+    _q2.premultiply(_qRig);
 
     /* ---- para o espaço do pai (o punho, ou o raio se não houver grip) ---- */
     weaponRoot.parent.getWorldQuaternion(_q1);
@@ -1190,17 +1209,15 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       weaponRoot.position.addScaledVector(_v9.copy(_v7).sub(_v8), adsT);
     }
 
-    if (gun.abrirLuneta) gun.abrirLuneta(adsT > 0.3 && coldreK < 0.5);
-
-    /* O COICE GIRA EM TORNO DA PALMA. O game.js o escreve no `weaponKick`, cuja
-       origem é a do modelo: a 21 cm do punho do fuzil, então cada tiro
-       arrancava a arma da mão além do recuo. */
+    /* O COICE GIRA EM TORNO DA PALMA, e é o de VR (`PEGADA`): o do monitor, que
+       o game.js escreve aqui, é desenho de tela e deixava 1,74° no cano do
+       fuzil para o tiro seguinte da rajada. */
     const kick = gun.group.parent;
     if (kick && kick !== weaponRoot) {
-      const f = temApoio ? COICE_DUAS_MAOS : 1;
-      kick.rotation.x *= f;
+      const k = Coice.passo(dt) * (temApoio ? DUAS_MAOS : 1), p = Coice.pegada;
+      kick.rotation.set(k * p.sobe * Math.PI / 180, 0, 0);
       _v2.copy(geo.grip).applyEuler(kick.rotation);
-      kick.position.multiplyScalar(f).add(geo.grip).sub(_v2);
+      kick.position.set(0, 0, k * p.recua).add(geo.grip).sub(_v2);
     }
 
     /* As matrizes de mundo da arma acabaram de ficar velhas (mudamos a pose do
@@ -1248,8 +1265,24 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        esticar); e o pente da arma fica FORA até a mão chegar ao poço — que é o
        acoplamento que faltava: hoje o pente volta sozinho no relógio, com a mão
        do jogador parada em outro lugar. */
-    if (recPenteNaMao && maoApoio) criarPente();
-    if (penteFantasma) noGrafo(penteFantasma, maoApoio || penteFantasma.parent, !!(recPenteNaMao && maoApoio));
+    /* na escopeta é um CARTUCHO: some ao entrar na arma, e o próximo aparece
+       na mão quando ela se afasta da porta para buscá-lo */
+    const levaCartucho = recPorCartucho && recOrigem === 'gesto' && recEstado === 'cartucho-espera' && gun.reserve > 0;
+    const leva = !!maoApoio && (recPenteNaMao || levaCartucho);
+    if (leva) criarPente(gun);
+    if (penteFantasma) noGrafo(penteFantasma, maoApoio || penteFantasma.parent, leva);
+    if (levaCartucho && !levavaCartucho && tato) tato.emitir('pegar', { mao: 'left' });
+    levavaCartucho = levaCartucho;
+    gun.recargaNaMao = gun.reloading && recOrigem === 'gesto';
+    // o carregador está na mão: o da arma não fica pendurado embaixo dela
+    if (gun.pecas && gun.pecas.mag) gun.pecas.mag.visible = !recPenteNaMao;
+
+    /* a telha da 12 volta para a frente com um tranco na mão que a segura */
+    if (gun.parts && gun.parts.pump && !gun.auto) {
+      const atras = gun.cycleT > 0 && gun.cycleT < gun.cycleDur * 0.5;
+      if (atras && !telhaAtras && temApoio && tato) tato.emitir('cartucho', { mao: 'right' });
+      telhaAtras = atras;
+    }
 
     const magProc = gun.parts && gun.parts.mag && gun.parts.mag.userData
       && gun.parts.mag.userData.authority !== 'clip' && gun.parts.mag.userData.base;
@@ -1297,7 +1330,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* Sessão acabou (headset tirado, botão do sistema, bateria): o desktop tem
      que voltar intacto, incluindo o objeto da mira saindo do caminho. */
   function exit() {
-    if (gunAtual && gunAtual.abrirLuneta) gunAtual.abrirLuneta(false);
+    if (gunAtual) devolverPente(gunAtual);
     if (miraNo && miraNo.parent) miraNo.parent.remove(miraNo);
     /* SAIR DA SESSÃO EMPUNHANDO. Aro, ponto e pente saem do grafo — deixá-los
        pendurados mostraria um pente flutuante e um ponto vermelho no MONITOR
@@ -1306,7 +1339,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        com o botão no meio do caminho. */
     if (penteFantasma && penteFantasma.parent) penteFantasma.parent.remove(penteFantasma);
     armaDoNo = null;
-    vivo = false; gunAtual = null;
+    vivo = false; gunAtual = null; Firmeza.reset(); Coice.reset();
     adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = false; _residuo.identity(); naCara = false;
     coldreK = 0; empunhadaAntes = true; temSegmento = false;
     guiaPerto = 0; miraDentroAntes = false; miraUltimoPulso = -1e9;
@@ -1324,6 +1357,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
   return {
     aplicar, exit, prefs, saidaDoTiro,
+    /* o game.js avisa que o tiro saiu: é daqui que o coice nasce */
+    disparou: gun => Coice.tiro(arsenal.indexOf(gun)),
+    firmeza: () => ({ ...Firmeza.estado(), coice: Coice.k }),
     /* O objeto que o game.js usa como `fonteDaMira()`: `getWorldPosition` dá a
        ocular e o -Z do quaternion de mundo dá o eixo óptico — exatamente o que
        `miraOrigem`/`miraDirecao` já fazem, sem mudar uma linha da conta. */

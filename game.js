@@ -78,6 +78,8 @@ import { criarVistaVeiculo } from './js/xr/xrveiculo.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
 import { createXrButton, xrButtonState } from './js/xr/xrbutton.js';
 import { createXrWeapon } from './js/xr/xrweapon.js';
+import { criarIma } from './js/xr/xrima.js';
+import { criarCorpo } from './js/corpo.js';
 import { createXrInteract } from './js/xr/xrinteract.js';
 import { createXrUi } from './js/xr/xrui.js';
 import { createXrHud } from './js/xr/xrhud.js';
@@ -2190,7 +2192,7 @@ let _quadroN = 0, _oclusaoN = -1;
 function oclusaoDoQuadro() {
   if (_oclusaoN === _quadroN) return;
   _oclusaoN = _quadroN;
-  Oclusao.atualizar();
+  Oclusao.atualizar(XR.presenting ? 0.25 : 1);
 }
 /* A8(e): o automático só dispara em alvo de COMBATE. `extraTargets` mistura
    esqueletos, zumbis e bichos com os discos do campo de tiro e o cadeado do
@@ -2245,6 +2247,40 @@ const AimAssist = createAimAssist({
    fica branca, sem mentir), morte, pausa, nave, queda, espectador e
    cinemática — o mesmo portão do tiro. Chamada UMA vez por quadro, antes do
    render, com a câmera que a tela vai mostrar. */
+/* O CORPO DESENHADO é o alvo (js/corpo.js), e o ímã de VR (js/xr/xrima.js) usa
+   a MESMA linha de visada da assistência do toque. */
+const Corpo = criarCorpo(THREE);
+const _imaListas = [_aaVazio, _aaVazio, _aaVazio, _aaVazio];   // [0] = jogadores remotos
+const Ima = criarIma(THREE, {
+  corpo: Corpo, combate: ehCombate,
+  visivel: (e, c, r, t) => linhaDeVisada(e, c, r, t) && !gramaNoCaminho(e, c, r),
+  listas: () => {
+    _imaListas[0] = window.__MP_remotePlayers || _aaVazio;
+    _imaListas[1] = extraTargets; _imaListas[2] = Bosses; _imaListas[3] = Enemies.list;
+    return _imaListas;
+  },
+});
+const _imaO = new THREE.Vector3(), _imaD = new THREE.Vector3(), _imaOlho = new THREE.Vector3(), _imaFrente = new THREE.Vector3();
+const _imaTiro = { olho: _imaOlho, frente: _imaFrente, alcance: 0, bala: 0, queda: 0 };
+const alcanceDoIma = () => Math.min(alcanceUtil(gun, 1), scene.fog ? scene.fog.near + (scene.fog.far - scene.fog.near) * 0.5 : Infinity);
+function imaDoQuadro(dt) {   // VR, com a arma na mão: a grade de oclusão se monta aos poucos
+  oclusaoDoQuadro();
+  miraOrigem(_imaO); miraDirecao(_imaD);
+  Ima.quadro(_imaO, _imaD, dt, alcanceDoIma());
+}
+/* quanto o gatilho direito está afundado (0..1): o dedo levanta a arma */
+function gatilhoXR() {
+  const ss = renderer.xr.getSession();
+  if (ss) for (const f of ss.inputSources) if (f.handedness === 'right' && f.gamepad && f.gamepad.buttons[0]) return f.gamepad.buttons[0].value;
+  return 0;
+}
+function puxarTiro(orig, dir, bala, queda) {
+  XR.headWorldPosition(_imaOlho);
+  _imaFrente.set(0, 0, -1).applyQuaternion(vistaMundo());
+  _imaTiro.alcance = alcanceDoIma(); _imaTiro.bala = bala; _imaTiro.queda = queda;
+  Ima.puxa(orig, dir, _imaTiro);
+}
+
 const Reticula = createReticula({
   root: scene, heightAt, grassTop: 1.4 * CFG.GRASS_HEIGHT,
   combate: ehCombate, grama: gramaNoCaminho, los: linhaDeVisada,
@@ -2537,10 +2573,6 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
       gun.parts.mag.position.y = b.y - magDrop * 0.19;
       gun.parts.mag.rotation.x = b.rx - magDrop * 0.55;
     }
-    if (gun.parts.pump) { // escopeta: bombeia durante a recarga
-      const cyc = (reloadK > 0.25 && reloadK < 0.95) ? Math.max(0, Math.sin(reloadK * Math.PI * 4)) : 0;
-      gun.parts.pump.position.z = gun.parts.pump.userData.z0 + cyc * 0.085;
-    }
   } else if (magProc) {
     const b = gun.parts.mag.userData.base;
     gun.parts.mag.position.y = b.y;
@@ -2559,7 +2591,9 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
       } else if (gun.parts.pump) { // escopeta: mão à porta inserindo cartuchos
         const grab = THREE.MathUtils.smoothstep(reloadK, 0.15, 0.3) * (1 - THREE.MathUtils.smoothstep(reloadK, 0.85, 0.95));
         const bob = Math.abs(Math.sin(reloadK * Math.PI * 5)) * 0.025;
-        gun.parts.handL.position.set(lerp(hb.p.x, 0.05, grab), lerp(hb.p.y, -0.05 + bob, grab), lerp(hb.p.z, 0.06, grab));
+        // o ponto é da ARMA; a mão pode morar na telha, que tem posição própria
+        const telha = gun.parts.handL.parent === gun.parts.pump ? gun.parts.pump.position : _v1.set(0, 0, 0);
+        gun.parts.handL.position.set(lerp(hb.p.x, 0.05 - telha.x, grab), lerp(hb.p.y, -0.05 + bob - telha.y, grab), lerp(hb.p.z, 0.06 - telha.z, grab));
       } else {
         // sniper (pente clip-owned, animado pelo GLB) e bazuca: mão no apoio dianteiro,
         // sem gesto de porta indevido nem perseguir um nó dirigido pelo clip
@@ -2588,7 +2622,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   // do ciclo desta arma (cadência), não um valor fixo
   gun.cycleT = Math.max(0, gun.cycleT - dt);
   const cycleDur = gun.cycleDur || (gun.pellets > 1 ? 0.55 : 0.32);
-  if (gun.parts.pump && !gun.reloading) {
+  if (gun.parts.pump) {
     const ph = gun.cycleT > 0 ? Math.sin((1 - gun.cycleT / cycleDur) * Math.PI) : 0;
     gun.parts.pump.position.z = gun.parts.pump.userData.z0 + ph * 0.09;
   }
@@ -2603,7 +2637,6 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   weaponRoot.visible = !state.driving && !state.flying && scopedK < 0.85; // na luneta, vê só o retículo
 
   // modelos GLB: animações embutidas da arma + rig de miras/mecanismos + IK
-  WeaponModels.update(dt);
   WeaponRig.update(dt, t, gun, adsT);
   /* EM XR O CORPO É RESOLVIDO DEPOIS DA ARMA, NÃO AQUI — ver o segundo
      `FpBody.update` logo depois do `XRArma.aplicar`, no tick. Aqui a arma
@@ -2772,7 +2805,10 @@ function updateReload(t) {
       XRTato.emitir('recarga-pronta', { mao: 'right' });   // escopeta, cartucho a cartucho
       gun.nextShellT = t + (gun.reloadPerShell || gun.reloadTime);
     }
-    if (gun.mag >= gun.magSize || gun.reserve <= 0) gun.reloading = false;
+    if (gun.mag >= gun.magSize || gun.reserve <= 0) {   // o último entrou: a telha vai e volta
+      gun.reloading = false;
+      gun.cycleT = gun.cycleDur = 0.45;
+    }
   } else if (t >= gun.reloadEnd) {
     finishReload();
   }
@@ -2974,6 +3010,7 @@ function fire(t) {
      dentro do módulo — o MESMO número do screenshake, então arma pesada pesa
      nos dois sentidos. */
   XRTato.emitir('tiro', { arma: gun, mao: 'right' });
+  if (XR.presenting) XRArma.disparou(gun);   // o coice de VR (js/xr/xrfirmeza.js)
   DiarioVR.tiro(gun.name, adsT > 0.5, performance.now());
   // faca (melee): golpe curto, sem munição/flash/som de tiro
   if (gun.melee) {
@@ -3048,6 +3085,7 @@ function fire(t) {
        replicado (o mesmo que o XR já mandava). */
     const preso = tiroPreso(_rayOrig, _rayDir, _v3);
     if (preso) { _v3.copy(preso.boca); _rayDir.copy(preso.rumo); }
+    else if (XR.presenting && !state.flying) puxarTiro(_v3, _rayDir, 0, 0);
     _v1.copy(_rayOrig).addScaledVector(_rayDir, 120);
     // BR: até aqui a bazuca do outro jogador era INVISÍVEL E MUDA — o
     // lançamento não gerava evento nenhum (o shotHit só nasce no acerto).
@@ -3094,7 +3132,11 @@ function fire(t) {
 
   // ---- spread por arma (quadril > mirando; mover/pular abre o cone) ----
   const spd = Math.hypot(player.vel.x, player.vel.z);
-  const spread = lerp(gun.spreadHip, gun.spreadAds, adsT) + spd * 0.0006 + (player.onGround ? 0 : 0.012);
+  /* EM VR O CONE É O DA MIRA, venha a arma do quadril ou do olho. O sorteio do
+     quadril existe para o monitor, onde a bala sairia do meio da tela sem mirar;
+     no headset quem aponta é a mão, que já erra sozinha, e o sorteio somava
+     35 cm a 25 m no fuzil com a mira posta no alvo. */
+  const spread = lerp(gun.spreadHip, gun.spreadAds, XR.presenting ? 1 : adsT) + spd * 0.0006 + (player.onGround ? 0 : 0.012);
   miraOrigem(_rayOrig);
   muzzle.getWorldPosition(_v3);
   /* EM VR O TIRO SAI DO CANO. A origem do raio era a linha de mira — a ocular
@@ -3142,6 +3184,10 @@ function fire(t) {
       + (_v3.y - _rayOrig.y) * _rayDir.y
       + (_v3.z - _rayOrig.z) * _rayDir.z;
     if (avanco > 0) _rayOrig.addScaledVector(_rayDir, avanco);
+    if (!state.flying) {
+      const balistica = window.__BR_ballistics && gun.projSpeed;
+      puxarTiro(_rayOrig, _rumoDoTiro, balistica ? gun.projSpeed : 0, balistica ? gun.projDrop || 6 : 0);
+    }
   }
   /* VOANDO, O TIRO SAI DO HELICÓPTERO — a câmera de perseguição fica ~10 m
      atrás, e a origem que vai ao servidor (a replicação do erro, `shotFired`)
@@ -3222,7 +3268,7 @@ function fire(t) {
     for (const e of Enemies.list) {
       if (!e.alive) continue;
       if (e.group.position.distanceToSquared(_rayOrig) > 240 * 240) continue;
-      for (const s of e.hitSpheres()) {
+      for (const s of Corpo.naReta(e, _rayOrig, _rayDir, 240)) {
         _v2.copy(s.c).sub(_rayOrig);
         const proj = _v2.dot(_rayDir);
         if (proj < 0 || proj > 240) continue;
@@ -3237,7 +3283,7 @@ function fire(t) {
     let bestBossObj = null, bestExtra = null;
     for (const B2 of Bosses) {
       if (!B2.alive) continue;
-      for (const s of B2.hitSpheres()) {
+      for (const s of Corpo.naReta(B2, _rayOrig, _rayDir, 300)) {
         _v2.copy(s.c).sub(_rayOrig);
         const proj = _v2.dot(_rayDir);
         if (proj < 0 || proj > 300) continue;
@@ -3251,7 +3297,7 @@ function fire(t) {
     // alvos extras: animais, zumbis, fantasmas
     for (const a of extraTargets) {
       if (!a.alive || a.enabled === false) continue;
-      for (const s of a.hitSpheres()) {
+      for (const s of Corpo.naReta(a, _rayOrig, _rayDir, 240)) {
         _v2.copy(s.c).sub(_rayOrig);
         const proj = _v2.dot(_rayDir);
         if (proj < 0 || proj > 240) continue;
@@ -4961,7 +5007,9 @@ function tick(forceDt) {
     tato: XRTato,
     oculto: state.driving || state.flying,
     pode: podeAgora(),
+    gatilho: gatilhoXR(),
   });
+  if (xrOn && !state.driving && !state.flying && !player.dead && !gun.melee) imaDoQuadro(dt);
   /* E O CORPO DEPOIS DA ARMA, que é o outro lado do mesmo contrato: em XR a
      arma só chega ao punho do jogador na linha acima, e o IK do braço tem de
      resolver contra a pose que vai para a TELA. Resolvido antes (dentro do
@@ -5848,6 +5896,7 @@ window.__game = {
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
+  Corpo, Ima,   // js/corpo.js (também o br-game.js) e js/xr/xrima.js
   XRArma, XRInterage, XRUI, XRHud, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
   /* QA + menu de VR: a preferência de empunhadura (`apertar`/`manter`) e os
      getters `mirando()`/`apoiando()`. Sem isto não há como um teste — nem o
