@@ -181,6 +181,9 @@ const PASSEIO = 0.04;
 /* A ALTURA DE CADA LINHA tem teto: com poucas linhas (morte, fim) elas eram
    esticadas até a tela inteira virar um botão só. */
 const LINHA_MAX = 92, LINHA_FONTE = 44;
+/* a tela da ALTURA tem poucas linhas e é usada por quem ainda não enxerga direito */
+const LINHA_FOLGADA = 126, FONTE_FOLGADA = 52;
+const folgada = ls => ls.some(l => l.id === 'altura');
 const RESPIRO = 14;            // entre grupos de linhas
 const pesoDe = l => (l.peso === 'principal' ? 1.22 : l.tipo === 'nota' ? 0.72 : 1);
 const U_MENOS = 0.66, U_VALOR = 0.795, U_MAIS = 0.93;   // colunas do − valor +
@@ -227,7 +230,7 @@ const NITIDEZ = [{ v: 0.8, txt: 'LEVE' }, { v: 0.9, txt: 'NORMAL' }, { v: 1, txt
 function disporLinhas(ls, noFim) {
   const respiros = ls.filter((l, i) => i && l.grupo).length * RESPIRO;
   const pesos = ls.reduce((n, l) => n + pesoDe(l), 0) || 1;
-  const un = Math.min(LINHA_MAX, (CANVAS_H - TITULO_PX - 24 - respiros) / pesos);
+  const un = Math.min(folgada(ls) ? LINHA_FOLGADA : LINHA_MAX, (CANVAS_H - TITULO_PX - 24 - respiros) / pesos);
   let y = noFim ? CANVAS_H - 14 - un * pesos - respiros : TITULO_PX + 12;
   const out = ls.map((l, i) => {
     if (i && l.grupo) y += RESPIRO;
@@ -274,6 +277,7 @@ const RAIO_I = (() => {
 export function createXrUi({
   veiculo = null,                 // vista no carro e no helicóptero (js/xr/xrveiculo.js)
   altura = null,                  // sentado, em pé e ajuste fino (js/xr/xraltura.js)
+  noVeiculo = () => false,        // no banco o olho é o do banco: a altura só vale depois de descer
   THREE, scene, camera, giro = null, acoes = {},
   /* Política de velocidade de locomoção (js/xr/xrlocomotion.js). Sem ela a
      linha simplesmente não aparece — o painel é o de antes. */
@@ -324,7 +328,8 @@ export function createXrUi({
   if (!NITIDEZ.some(n => n.v === extra.nitidez)) extra.nitidez = NITIDEZ[1].v;
   /* A SUBTELA "MAIS AJUSTES". Na lista principal ela não cabe: com mais de 11
      linhas cada uma fica abaixo de 2° e o raio da mão erra. */
-  let subtela = false;             // false | 'ajustes' | 'altura' (a segunda abre da primeira)
+  let subtela = false;             // false | 'ajustes' | 'altura'
+  let deslocVisto = null;          // quanto a altura escolhida já ergueu a vista (ver `ficarNoMundo`)
 
   /* UMA instância, sempre. `conectarSocial` chamado de novo RECONFIGURA a que
      já existe em vez de criar outra: duas instâncias na mesma superfície é a
@@ -382,23 +387,22 @@ export function createXrUi({
      precisa das MESMAS: duas listas divergem no primeiro ajuste, e a ordem
      aqui é exatamente a que a pausa tinha antes (giro, ajuste do giro,
      velocidade, vinheta, recentrar). */
-  /* ALTURA mora numa segunda tela: com ela na primeira, a linha caía para 1,7° */
   function linhasDeAltura() {
     const l = [
       { id: 'altura', tipo: 'escolha', txt: 'ALTURA', val: altura.rotulo },
-      { id: 'notaAltura', tipo: 'nota', txt: 'Escolha na postura em que você vai jogar' },
+      { id: 'notaAltura', tipo: 'nota', txt: noVeiculo() ? 'Vale quando você descer do veículo' : 'Escolha na postura em que você vai jogar' },
       { id: 'alturaAjuste', tipo: 'valor', txt: 'AJUSTE DE ALTURA', val: (altura.ajuste >= 0 ? '+' : '−') + Math.round(Math.abs(altura.ajuste) * 100) + ' cm' },
     ];
     if (veiculo) l.push(linhaDoVeiculo());
     l.push({ id: 'voltarAltura', tipo: 'botao', grupo: true, txt: 'VOLTAR' });
     return l;
   }
+  const linhaDaVinheta = () => ({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
   const linhaDoVeiculo = () => ({ id: 'vistaVeiculo', tipo: 'escolha', txt: 'VISTA NO VEÍCULO', val: ROTULOS_VISTA[veiculo.modo] });
 
   function linhasDeAjuste() {
     const a = (ajustes && ajustes.ler && ajustes.ler()) || {};
     const l = [];
-    if (altura) l.push({ id: 'abrirAltura', tipo: 'botao', txt: veiculo ? 'ALTURA E VEÍCULO' : 'ALTURA' });
     if (ajustes) {
       l.push({ id: 'volume', tipo: 'valor', txt: 'VOLUME', val: Math.round(num(a.volume) * 100) + '%' });
       l.push({ id: 'sombras', tipo: 'escolha', txt: 'SOMBRAS', val: a.sombras ? 'LIGADAS' : 'DESLIGADAS' });
@@ -408,6 +412,7 @@ export function createXrUi({
     l.push({ id: 'olhoMira', tipo: 'escolha', txt: 'OLHO DA MIRA', val: extra.olhoMira.toUpperCase() });
     l.push({ id: 'segundaMao', tipo: 'escolha', txt: 'SEGUNDA MÃO', val: extra.segundaMao === 'alternar' ? 'UM TOQUE' : 'SEGURAR' });
     l.push({ id: 'pulso', tipo: 'escolha', txt: 'PAINEL DO PULSO', val: extra.pulso === 'sempre' ? 'SEMPRE' : 'AO OLHAR' });
+    if (altura) l.push(linhaDaVinheta());
     // sem vinheta não há força a ajustar: seria botão morto
     if (extra.vinheta) l.push({ id: 'forcaVinheta', tipo: 'valor', txt: 'FORÇA DA VINHETA', val: extra.forcaVinheta + '%' });
     if (veiculo && !altura) l.push(linhaDoVeiculo());
@@ -419,8 +424,11 @@ export function createXrUi({
 
   function opcoes() {
     const p = prefsGiro();
+    /* A ALTURA FICA NA PRIMEIRA TELA, no lugar da vinheta (que se escolhe uma vez e
+       foi para MAIS AJUSTES): com as duas, cada linha cairia para 1,9° e a mão erra */
     const l = [
-      { id: 'giroModo', tipo: 'escolha', grupo: true, txt: 'GIRO', val: ROTULO_GIRO[p.modo] || ROTULO_GIRO.suave },
+      ...(altura ? [{ id: 'abrirAltura', tipo: 'botao', grupo: true, txt: veiculo ? 'ALTURA E VEÍCULO' : 'ALTURA' }] : []),
+      { id: 'giroModo', tipo: 'escolha', grupo: !altura, txt: 'GIRO', val: ROTULO_GIRO[p.modo] || ROTULO_GIRO.suave },
     ];
     /* O SLIDER DEPENDE DO MODO, E EM `desligado` NÃO EXISTE. Mostrar
        "velocidade do giro" com o giro desligado é botão morto — a regra desta
@@ -443,7 +451,7 @@ export function createXrUi({
       const rot = (rotulosAndar && rotulosAndar[perfil]) || perfil.toUpperCase();
       l.push({ id: 'andarPerfil', tipo: 'escolha', txt: 'VELOCIDADE DE ANDAR', val: rot });
     }
-    l.push({ id: 'vinheta', tipo: 'escolha', txt: 'VINHETA DE CONFORTO', val: extra.vinheta ? 'LIGADA' : 'DESLIGADA' });
+    if (!altura) l.push(linhaDaVinheta());
     l.push({ id: 'abrirAjustes', tipo: 'botao', txt: 'MAIS AJUSTES' });
     if (acoes.dicas) l.push({ id: 'dicas', tipo: 'botao', txt: acoes.dicas.falta() ? 'PULAR AS DICAS' : 'REVER AS DICAS' });
     /* RECENTRAR É A VIZINHA DE "SAIR", de propósito: em queda livre o painel
@@ -608,7 +616,8 @@ export function createXrUi({
     /* antes de aceitar clique, a tela que abriu sozinha fica apagada: o
        jogador vê que o gatilho dele ainda não escolhe nada */
     ctx.globalAlpha = res && !armada ? 0.45 : 1;
-    ls.forEach((l, i) => pintarLinha(l, mapa[i], i === hoverLinha));
+    const fonte = folgada(ls) ? FONTE_FOLGADA : LINHA_FONTE;
+    ls.forEach((l, i) => pintarLinha(l, mapa[i], i === hoverLinha, fonte));
     ctx.globalAlpha = 1;
     if (textura) textura.needsUpdate = true;
   }
@@ -627,9 +636,9 @@ export function createXrUi({
 
   /* UMA LINHA. Botão principal cheio de cor, o resto em cartão escuro; sob o
      raio, borda e fundo acesos; apertado, mais aceso ainda. */
-  function pintarLinha(l, { y0, y1 }, foco) {
+  function pintarLinha(l, { y0, y1 }, foco, fonte) {
     const x = 20, w = CANVAS_W - 40, y = y0 + 3, h = y1 - y0 - 6, meio = (y0 + y1) / 2;
-    ctx.font = `${l.tipo === 'nota' ? '' : 'bold '}${l.tipo === 'nota' ? 36 : LINHA_FONTE}px ${FONTE}`;
+    ctx.font = `${l.tipo === 'nota' ? '' : 'bold '}${l.tipo === 'nota' ? fonte - 8 : fonte}px ${FONTE}`;
     ctx.textAlign = 'left';
     /* NOTA DE ESTADO: explica por que a opção não está aqui (sala fora do ar,
        mundo carregando). Sem cartão, de propósito — não é botão, o raio nem a
@@ -660,7 +669,7 @@ export function createXrUi({
       const abre = l.tipo === 'escolha';
       ctx.textAlign = abre || l.tipo === 'botao' ? 'right' : 'center';
       ctx.fillStyle = botaoCheio ? COR.noPrincipal : COR.valor;
-      ctx.font = `bold 42px ${FONTE}`;
+      ctx.font = `bold ${fonte - 2}px ${FONTE}`;
       ctx.fillText(l.val, l.tipo === 'valor' ? U_VALOR * CANVAS_W : CANVAS_W - (abre ? 88 : 48), meio + 2,
         l.tipo === 'valor' ? 170 : 360);
     }
@@ -736,6 +745,17 @@ export function createXrUi({
        olho, então girar a cabeça não mexe no painel. É a diferença entre
        objeto do mundo e objeto colado na cara. */
     encarar();
+  }
+
+  /* AJUSTAR A ALTURA TEM DE SE VER. O painel é filho do rig, e o rig é que sobe:
+     sem isto ele sobe colado no olho e o − e o + parecem não fazer nada. Aqui ele
+     fica onde está no MUNDO e é a vista que sobe; se passar da folga vertical,
+     `seguir` o traz de volta, devagar. */
+  function ficarNoMundo() {
+    if (!altura || !painel) return;   // SAIR DO VR desmonta o painel no meio do clique
+    const d = noVeiculo() ? 0 : altura.desloc;
+    if (deslocVisto !== null) painel.position.y -= d - deslocVisto;
+    deslocVisto = d;
   }
 
   /* ---------------------------------------------------------------- */
@@ -830,8 +850,7 @@ export function createXrUi({
     }
     if (l.id === 'abrirAjustes') { subtela = 'ajustes'; return true; }
     if (l.id === 'abrirAltura') { subtela = 'altura'; return true; }
-    if (l.id === 'voltarAltura') { subtela = 'ajustes'; return true; }
-    if (l.id === 'voltarAjustes') { subtela = false; return true; }
+    if (l.id === 'voltarAltura' || l.id === 'voltarAjustes') { subtela = false; return true; }
     if (l.id === 'sombras' || l.id === 'ping') return mudarAjuste(l.id, !ajustes.ler()[l.id]);
     if (l.id === 'nitidez') {
       const i = NITIDEZ.findIndex(n => n.v === extra.nitidez);
@@ -921,7 +940,7 @@ export function createXrUi({
       painel.visible = true;
       if (raioLinha) raioLinha.visible = true;
       pintado = '';
-      assentando = 4;
+      assentando = 4; deslocVisto = null;
       pousar(true);
       encarar();
       /* a tela de morte já vem com o jogo parado por outro dono: pausar de
@@ -1004,6 +1023,7 @@ export function createXrUi({
     }
 
     seguir(dt);
+    ficarNoMundo();
 
     /* QUEM APONTA É A MÃO QUE ESTÁ APONTANDO. A direita tinha preferência
        fixa: com ela parada na frente do painel, o canhoto apontava e puxava o
@@ -1064,6 +1084,7 @@ export function createXrUi({
     } else if (bordaSel && hoverLinha >= 0) {
       const l = ls[hoverLinha];
       if (acionar(l, hoverZona)) acionou = l.id;
+      ficarNoMundo();   // já: o rig sobe ainda neste quadro
       pintado = '';   // valor mudou: força repintar
     }
     pintar();
