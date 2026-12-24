@@ -212,9 +212,8 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       }
       return saida;
     });
-    /* painel, volante e vidro aberto (3, 2 e 1), mais o velocímetro, que chegou depois
-       deste caso e nunca foi contado aqui, e os ponteiros (2, 2 e 3); nos carros senta ainda o corpo do motorista:
-       8 peças (sem a cabeça, que é a do jogador) */
+    /* painel, volante, vidro aberto e velocímetro (4, 3 e 2), mais os ponteiros
+       (2, 2 e 3); nos carros senta ainda o corpo do motorista: 8 peças (sem a cabeça, que é a do jogador) */
     assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 14 }, 'CAMINHÃO MILITAR': { some: 1, entra: 13 }, 'HELI': { some: 0, entra: 5 } });
   });
 

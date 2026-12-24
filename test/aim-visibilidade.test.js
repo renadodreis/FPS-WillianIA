@@ -219,7 +219,7 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
        câmera. Caía no meio da varredura conforme o setup demorasse mais ou
        menos — 61 de 130 casos medidos com a câmera da cinemática, a 200 m de
        altura, e o controle ia de 24 para 0 alvos visíveis. */
-    host = await startBRMatch(h, { serverPort: PORT, flags: { golem: false, ciclo: 'dia', cidade: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { golem: false, ciclo: 'dia', cidade: false } });
     await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;
@@ -228,6 +228,7 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
       // árvores GLB e props chegam depois do boot: dá tempo a eles
       await new Promise(r => setTimeout(r, 3000));
     });
+    await h.fixarResolucao();
     await h.play(instalar);
     /* A OCLUSÃO ASSENTADA: os GLB (caminhão, árvores, props) chegam depois do
        boot e a grade de cada malha nova se monta aos poucos (orçamento por

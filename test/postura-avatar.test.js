@@ -200,6 +200,7 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
       await new Promise(r => setTimeout(r, 2000));
     });
     await h.play(`window.__lerBoneco = ${LER_BONECO}`);
+    await h.fixarResolucao();
     await h.play(instalar);
     T = await h.play(() => window.POSTURA.acharCampo());
     assert.ok(T, 'nenhum campo aberto com grama cheia encontrado');
