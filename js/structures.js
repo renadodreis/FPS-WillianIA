@@ -256,7 +256,8 @@ function criarEstruturas(deps, noSeed) {
   const cityGY = mundo.cidade.gy;
   /* a luz dos postes e das vitrines no chão e no pé das paredes: PINTADA (uma
      textura por cima da cidade), acende com as janelas. Nenhuma luz de verdade. */
-  const luzDaRua = manchasDeLuz(THREE, mundo.cidade, () => clamp((cityMat.emissiveIntensity - 0.12) / 1.6, 0, 1));
+  const luzDaRua = manchasDeLuz(THREE, mundo.cidade, () => (cityMesh.visible ? clamp((cityMat.emissiveIntensity - 0.12) / 1.6, 0, 1) : 0));   // derrubada, a cidade apaga
+  scene.userData.luzDaRua = luzDaRua;   // a estrada entra na cidade e recebe a mesma luz
   const cityMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({
     map: mapaVazio(THREE), emissive: 0xffffff, emissiveIntensity: 0.25,
     roughness: 0.75, metalness: 0.1, vertexColors: true })), { gy: cityGY, fachada: true, luz: luzDaRua });   // metal ≤ 0,1: caminho fosco (js/luzpontual.js)

@@ -16,6 +16,7 @@
 import { malhaDaPista } from './estrada.js';
 import { paradasDe, moveisDe } from './paradas.js';
 import { ruidoDoSolo, LADO_RUIDO } from './solo.js';
+import { manchaNaEstrada } from './urbano.js';
 
 const L = `${LADO_RUIDO}.0`;
 const ASFALTO = `
@@ -81,6 +82,7 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vPista; varying vec2 vPistaXZ; varying vec3 vMarca; uniform sampler2D uSolo;')
       .replace('#include <color_fragment>', `#include <color_fragment>${ASFALTO}`);
+    manchaNaEstrada(sh, scene.userData.luzDaRua, 'vPistaXZ');   // js/structures.js, montado antes do 1º quadro
   };
   mat.customProgramCacheKey = () => 'estrada';
   const mesh = new THREE.Mesh(g, mat);

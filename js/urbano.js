@@ -248,7 +248,7 @@ if ( vidro > 0.02 ) {
 /* A LUZ DOS POSTES E DAS VITRINES, pintada: um mapa de quanta luz chega em cada
    ponto do chão da cidade (128 m, meio metro por ponto). O asfalto da avenida à
    noite era preto. `quanto()` diz de 0 a 1 o quão noite é. */
-const LADO_MANCHA = 256, MANCHA_M = 128, FORCA_MANCHA = 3.2;
+const LADO_MANCHA = 256, MANCHA_M = 128, FORCA_MANCHA = 2.8;
 export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento }, quanto) {
   const n = LADO_MANCHA, soma = new Float32Array(n * n * 3), passo = MANCHA_M / n;
   const acende = (raio, x0, x1, z0, z1, [r, g, b], luz) => {
@@ -281,13 +281,26 @@ export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento }, quanto) {
   return { uMancha: { value: t }, uCentro: { value: new THREE.Vector2(cx, cz) }, uNoite: { get value() { return quanto() * FORCA_MANCHA; } } };
 }
 const DECL_MANCHA = 'uniform sampler2D uMancha; uniform vec2 uCentro; uniform float uNoite;';
+const chega = xz => `texture2D( uMancha, ( ${xz} - uCentro ) / ${MANCHA_M}.0 + 0.5 ).rgb`;
+/* o que o chão devolve além da cor dele: visto de raspão, o asfalto brilha debaixo do
+   poste. Só com a cor (2 %), a avenida ficava a 8 de 255 ao lado da calçada a 72. */
+const RASANTE = '0.05';
+/* a mesma luz no asfalto da estrada, que entra na cidade com a malha dela
+   (js/estradadesenho.js); chame no fim do onBeforeCompile. `xz` = varying da posição */
+export function manchaNaEstrada(sh, luz, xz) {
+  Object.assign(sh.uniforms, luz);
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', `#include <common>\n${DECL_MANCHA}`)
+    .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if ( uNoite > 0.01 ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * ${chega(xz)} * uNoite;`);
+}
 /* a parede recebe o que chega ao chão um palmo à frente dela, e menos com a altura */
 const MANCHA = `
 if ( uNoite > 0.01 ) {
 	float alto = vUrb.y - uChao;
 	if ( alto < 5.4 ) {
-		vec3 chega = texture2D( uMancha, ( vUrb.xz + vUrbN.xz * 0.7 - uCentro ) / ${MANCHA_M}.0 + 0.5 ).rgb;
-		totalEmissiveRadiance += diffuseColor.rgb * chega * ( uNoite * ( vUrbN.y > 0.5 ? 1.0 : 0.6 * smoothstep( -0.2, 0.0, vUrbN.y + 0.1 ) ) * ( 1.0 - smoothstep( 3.2, 5.4, alto ) ) );
+		vec3 chega = ${chega('vUrb.xz + vUrbN.xz * 0.7')};
+		totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} * step( 0.5, vUrbN.y ) ) * chega * ( uNoite * ( vUrbN.y > 0.5 ? 1.0 : 0.6 * smoothstep( -0.2, 0.0, vUrbN.y + 0.1 ) ) * ( 1.0 - smoothstep( 3.2, 5.4, alto ) ) );
 	}
 }`;
 
