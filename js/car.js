@@ -695,10 +695,14 @@ export function createCar(deps) {
   }
 
   function speedKmh() { return cur.chassisBody.velocity.length() * 3.6; }
-  function nearest(p) {
+  /* `soLivre`: pula o carro em que outro jogador já está. É o que os convites
+     de ENTRAR leem; sem isso o convite boiava em cima de quem estava dirigindo */
+  function nearest(p, soLivre = false) {
+    const cheios = soLivre && typeof window !== 'undefined' ? window.__BR_takenCars : null;
     let best = vehicles[0], bd = 1e9;
-    for (const v of vehicles) {
-      if (v.destruido) continue; // explodiu: não se entra no que não existe
+    for (let i = 0; i < vehicles.length; i++) {
+      const v = vehicles[i];
+      if (v.destruido || (cheios && cheios.has(i))) continue; // explodiu: não se entra no que não existe
       const d = p.distanceTo(v.group.position);
       if (d < bd) { bd = d; best = v; }
     }
