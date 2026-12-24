@@ -284,7 +284,7 @@ export function createXrInteract({
       for (const s of Structures.chestSpots || []) {
         const d = hipot(P.x, P.z, s.x, s.z);
         if (d < OLHAR_LONGE) {
-          baus.push({ id: 'bau', txt: 'USAR BAÚ', pos: _pto(s.x, heightAt(s.x, s.z), s.z), raio: 2.4, casca: CASCA.bau, acionavel: d < 2.4 });
+          baus.push({ id: 'bau', txt: s.cheio ? 'ABRIR BAÚ' : 'USAR BAÚ', pos: _pto(s.x, heightAt(s.x, s.z), s.z), raio: 2.4, casca: CASCA.bau, acionavel: d < 2.4 });
         }
       }
       if (baus.length) fora.push(baus);

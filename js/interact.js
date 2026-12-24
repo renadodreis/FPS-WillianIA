@@ -57,6 +57,7 @@ import { buildChest } from './chestmodel.js';
    Fontes e a conta do custo em docs/vr/referencia-interacao.md §8.
    ================================================================ */
 export const TETO_FORA = 0.35;
+export const BAU_CHEIO_S = 300;   // o baú do solo se enche de novo: a segunda volta na pista também paga
 
 export function pontoDeAlcance(out, corpo, cabeca, foraM) {
   out.copy(corpo);
@@ -77,7 +78,7 @@ export function createInteract(deps) {
     /* Pose de MUNDO da cabeça (preenche e devolve o alvo), ou null fora de XR;
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
-    cabecaXR = null, foraXR = null } = deps;
+    cabecaXR = null, foraXR = null, Pickups = null } = deps;
   /* COMO O HUD CHAMA CADA AÇÃO. No celular não existe tecla nenhuma: anunciar
      "[F] comer" num aparelho sem teclado é prometer ação inalcançável — era
      literalmente o caso da carne, que entrava no inventário e nunca saía. Aqui
@@ -93,14 +94,38 @@ export function createInteract(deps) {
     const p = { x: s.x, y: heightAt(s.x, s.z) + 0.3, z: s.z };
     for (let i = 0; i < 4; i++) Structures.collide(p, 0.5, 0.6);
     s.x = p.x; s.z = p.z;
-    const { group } = buildChest(csmMat);
+    const { group, lid, glow, loot } = buildChest(csmMat);
     group.position.set(s.x, heightAt(s.x, s.z), s.z);
     scene.add(group);
     /* O mesh fica guardado no próprio spot: em VR o alvo de interação é
        destacado no MUNDO (não há centro de tela onde pendurar dica), e sem a
        referência só dava pra marcar o ponto no chão, não o baú. */
-    s.mesh = group;
+    s.mesh = group; s.arte = { lid, glow, loot };
+    s.cheio = true;
   }
+  /* O BAÚ DO SOLO ENTREGA. Ele só guardava o excedente de quem já tinha: a
+     primeira coisa que o jogador via ao abrir o baú do posto era "excedente
+     guardado", e saía com menos do que entrou. Agora a primeira abertura dá dois
+     itens (o que mais falta, js/recompensa.js) e ele se enche de novo em
+     `BAU_CHEIO_S`. Vazio, volta a ser o baú de guardar. */
+  let agora = 0;
+  /* cheio, fechado e aceso; vazio, de tampa aberta e apagado, como o do BR */
+  function porCheio(s, cheio) {
+    s.cheio = cheio;
+    if (!s.arte) return;
+    s.arte.lid.rotation.x = cheio ? 0 : -1.15; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? 1 : 0.12;
+  }
+  function abrirBau(s) {
+    porCheio(s, false); s.encheEm = agora + BAU_CHEIO_S;
+    /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
+       mais alto que o relevo, e no mesmo ponto um item escondia o outro */
+    const dx = s.x - player.pos.x, dz = s.z - player.pos.z, k = 0.42 / (Math.hypot(dx, dz) || 1), y = player.pos.y + 0.75;
+    Pickups.drop({ x: s.x - dz * k, y, z: s.z + dx * k }, true, 'executivo');
+    Pickups.drop({ x: s.x + dz * k, y, z: s.z - dx * k }, false, 'esqueleto');
+    SFX.unlock();
+  }
+  function encherBaus() { for (const s of Structures.chestSpots) if (!s.cheio && agora >= s.encheEm) porCheio(s, true); }
+  function recomecar() { for (const s of Structures.chestSpots) porCheio(s, true); chest.medkits = chest.nades = chest.meat = 0; }
   const chest = { medkits: 0, nades: 0, meat: 0 };
 
   function chestSwap() {
@@ -156,7 +181,7 @@ export function createInteract(deps) {
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
         return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3, 'tecla 4 para equipar') };
       for (const s of Structures.chestSpots)
-        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return { txt: 'USAR BAÚ', fn: chestSwap };
+        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.cheio && Pickups ? { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) } : { txt: 'USAR BAÚ', fn: chestSwap };
     }
     if (!window.__BR_heliTaken && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
     const near = Car.nearest(P, true);
@@ -195,6 +220,7 @@ export function createInteract(deps) {
     for (const s of Structures.chestSpots) if (s.mesh) s.mesh.visible = !br;
   }
   function update(dt, t) {
+    agora = t; encherBaus();
     sincronizarBausDoSolo();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
     if (window.__BR_freeze) { setPrompt(null); return; }
@@ -216,5 +242,5 @@ export function createInteract(deps) {
      o dublê" foi o defeito mais caro desta base. */
   const alcance = () => alcanceDe().toArray();
 
-  return { update, renderInv, chest, alcance };
+  return { update, renderInv, chest, alcance, recomecar };
 }
