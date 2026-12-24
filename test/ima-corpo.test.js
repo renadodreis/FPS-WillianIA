@@ -60,4 +60,16 @@ describe('o ímã de VR no corpo novo', () => {
       assert.ok(soma('puxouEErrou') / soma('puxou') < 0.02, `${soma('puxouEErrou')} de ${soma('puxou')} tiros puxados erraram o corpo`);
       assert.ok(soma('raspouEErrou') / soma('raspou') < 0.02, `${soma('raspouEErrou')} de ${soma('raspou')} tiros que já iam acertar erraram`);
     });
+
+  /* QUANTO ERRO SE PERDOA. Medido na página com o MESMO sorteio, no boneco antigo
+     (171744b): a 25 m e 2° de erro, 78 % no esqueleto e 87 % no zumbi; a 12 m e
+     3°, 87 % e 97 %. Com o cone contado da pele nova caía para 50, 57, 60 e 62. */
+  it('o boneco novo perdoa o que o antigo perdoava, e não vira mira automática', () => {
+    const p = (e, g, dist) => atira(e, g, 300, { dist }).acertou / 3, L = [];
+    for (const [e, g, dist, min, max] of [['esqueleto', 2, 25, 70, 95], ['zumbi', 2, 25, 75, 95], ['esqueleto', 3, 12, 75, 95], ['zumbi', 3, 12, 78, 97], ['esqueleto', 3, 25, 0, 35], ['zumbi', 3, 25, 0, 38]]) {
+      const v = p(e, g, dist); L.push(`${e} ${g}° a ${dist} m: ${v.toFixed(0)} % (de ${min} a ${max})`);
+      if (v < min || v > max) L.ruim = true;
+    }
+    console.log('      ' + L.join(' · ')); assert.ok(!L.ruim, L.join(' · '));
+  });
 });

@@ -27,6 +27,10 @@
 export const IMA = Object.freeze({
   CONE: 1.0 * Math.PI / 180,   // folga máxima entre a reta e a pele do alvo
   LADO: 0.45,                  // m: e nunca mais que isto de lado, longe
+  /* inimigo com as bolas na PELE desenhada: as esferas do boneco antigo passavam
+     10 a 20 cm dela, e o mesmo cone contado da pele nova perdoava menos. Estes
+     dois devolvem o perdão de antes, medido lado a lado (test/ima-corpo.test.js) */
+  CONE_FINO: 1.6 * Math.PI / 180, LADO_FINO: 0.60,
   FUNDO: 0.65,                 // a bala entra a esta fração do raio da esfera
   MARGEM: 0.075,               // m da borda da esfera ao ponto em que a bala entra
   VISTA: Math.cos(50 * Math.PI / 180),
@@ -93,7 +97,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
           if (f > fundo) { fundo = f; fx = v.x; fy = v.y; fz = v.z; fr = s.r; fD = D; fAng = ang; }
           continue;
         }
-        if (s.part === 'head' || falta > IMA.CONE || falta * D > IMA.LADO) continue;
+        if (s.part === 'head' || falta > (l !== L[0] && a.corpo ? IMA.CONE_FINO : IMA.CONE) || falta * D > (l !== L[0] && a.corpo ? IMA.LADO_FINO : IMA.LADO)) continue;
         cand.push({ a, x: c.x, y: c.y, z: c.z, s: { x: s.c.x, y: s.c.y, z: s.c.z }, r: s.r, D, ang, falta });
       }
     }
