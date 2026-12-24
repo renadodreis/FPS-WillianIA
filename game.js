@@ -4246,7 +4246,7 @@ const XRHud = createXrHud({
   }),
 });
 /* quem fala no painel, quando e por quanto tempo (js/xr/xravisos.js) */
-const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHud.avisoEmissoes, mostrarItem: XRHud.itemPego,
+const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHud.avisoEmissoes, mostrarItem: XRHud.itemPego, itemCabe: XRHud.itemCabe,
   mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, o); return XRHud.avisoEmissoes; } });
 
 /* ================== minimapa / radar (canvas 2D) ================== */

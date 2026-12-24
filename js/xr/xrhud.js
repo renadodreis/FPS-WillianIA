@@ -278,10 +278,12 @@ const AVISO_LINHAS = 2;
 /* ITEM PEGO ("+45 munição"): uma linha, em cima do aviso, sem disputar o lugar
    dele (js/xr/xravisos.js). Em cima, e não embaixo, porque embaixo fica a linha de
    mira. Anda com o aviso: é o mesmo ponto que persegue a vista. */
-export const ITEM_CV_W = 896, ITEM_CV_H = 72, ITEM_W = 0.40;
-export const ITEM_H = ITEM_W * ITEM_CV_H / ITEM_CV_W;       // 0,0321 m
-export const ITEM_SOBE = AVISO_SOBE + (AVISO_H + ITEM_H) / 2 + 0.008;
-const ITEM_PX = 46;
+export const ITEM_CV_W = 896, ITEM_CV_H = 84, ITEM_W = 0.50;
+export const ITEM_H = ITEM_W * ITEM_CV_H / ITEM_CV_W;       // 0,0469 m
+export const ITEM_SOBE = AVISO_SOBE + (AVISO_H + ITEM_H) / 2 + 0.02;
+/* 1,1° de altura, toda em maiúscula: em 46 px e minúscula, o "munição" tinha 0,6° e
+   não se lia (docs/vr/referencia-ui.md: alvo 0,7°). O aviso ao lado tem 1,3° */
+const ITEM_PX = 51;
 
 const GRAU = Math.PI / 180;
 
@@ -385,8 +387,15 @@ export function createXrHud({
       map: item.tex, transparent: true, opacity: 1, depthWrite: false, depthTest: false, toneMapped: false, side: THREE.FrontSide }));
     item.obj.name = 'xrHudItem'; item.obj.renderOrder = 9990; item.obj.frustumCulled = false; item.obj.visible = false;
   }
+  const fonteDoItem = ctx => { ctx.font = `bold ${ITEM_PX}px ${FONTE}`; };
+  function itemCabe(texto) {
+    criarItem();
+    if (!item.ctx) return true;
+    fonteDoItem(item.ctx);
+    return item.ctx.measureText(String(texto).toUpperCase()).width <= ITEM_CV_W - 40;   // espremer a letra é voltar a não se ler
+  }
   function itemPego(texto, ms = 1600) {
-    const t = String(texto == null ? '' : texto);
+    const t = String(texto == null ? '' : texto).toUpperCase();
     if (!t) return false;
     criarItem();
     if (agora() >= item.fim && !avisoVivo()) aviso.temPos = false;   // nasce onde se olha, como o aviso
@@ -395,7 +404,7 @@ export function createXrHud({
     if (ctx && item.pintado !== t) {
       item.pintado = t;
       ctx.clearRect(0, 0, ITEM_CV_W, ITEM_CV_H);
-      ctx.font = `bold ${ITEM_PX}px ${FONTE}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      fonteDoItem(ctx); ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
       const w = Math.min(ITEM_CV_W - 4, ctx.measureText(t).width + 56);
       cartao(ctx, (ITEM_CV_W - w) / 2, 2, w, ITEM_CV_H - 4, { fundo: 'rgba(9,14,22,0.82)', borda: COR.borda, raio: 30 });
       ctx.fillStyle = '#d6f5d0';
@@ -900,7 +909,7 @@ export function createXrHud({
   }
 
   return {
-    update, exit, mensagem, calarDica, itemPego,
+    update, exit, mensagem, calarDica, itemPego, itemCabe,
     get item() { return item.obj; },
     get arma() { return paineis.arma.obj; },
     get pulso() { return paineis.pulso.obj; },
