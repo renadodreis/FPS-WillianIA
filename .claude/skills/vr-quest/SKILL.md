@@ -446,6 +446,21 @@ tempo é do aparelho.
 - **Suíte em paralelo:** `node scripts/run-tests.js --grupos=N`, com trava por
   porta e triagem isolada no fim. Rode numa worktree para seguir editando.
 
+### Armas e mira (2026-12-23)
+
+- **Mão emulada não treme, e por isso a mira media 0 m de erro com o dono errando
+  tudo.** Teste de tiro em VR precisa de tremor (0,21/0,24°, 4 a 12 Hz) e do dedo
+  que levanta o controle 0,65° no aperto: `test/xr-tiro-acerta.test.js`.
+- **Lugar de teste de tiro se escolhe com `rayBlockedAt`.** Escolhido só por
+  relevo e obstáculo, o alvo a 25 m caiu atrás de uma parede: 0 acertos em 72
+  tiros que passavam pela malha, e parecia defeito do jogo.
+- **O que a arma tapa se mede em Node, sem navegador:** `test/xr-arma-vista`
+  rasteriza a malha desenhada de cada olho em ~1 s. Arma nova ou mexida em
+  `js/armaria.js` roda esse e o `arma-mecanica` antes de qualquer outra coisa.
+- **A arma nasce da LINHA DE MIRA.** Em `js/armaria.js`, `Y` é o cano e `MIRA` é a
+  linha; o perfil de `js/weaponrig.js` repete os dois. O topo da massa fica
+  0,4 mm abaixo da linha: encostado nela, a reta do centro raspa e "tapa".
+
 ## Contratos do código (js/xr/)
 
 - **`scene > xrRig > camera`.** Em XR o three SOBRESCREVE `camera.position`,

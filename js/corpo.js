@@ -9,8 +9,8 @@
    dos tiros que passavam PELO CORPO na tela não eram acerto.
 
    O QUE É. A malha desenhada é coberta por esferas presas ao osso (ou ao nó)
-   que a move: os vértices de cada osso são repartidos ao longo do eixo mais
-   comprido até cada pedaço ser roliço. Sai da GEOMETRIA, então acompanha a
+   que a move: a superfície de cada osso é repartida ao longo do eixo mais
+   comprido até cada pedaço ser roliço e miúdo. Sai da GEOMETRIA, então acompanha a
    pose e qualquer remodelagem do bicho sem ninguém editar número. As esferas
    de sempre continuam mandando (cabeça e núcleo são delas): estas só
    respondem pelo que elas deixavam de fora.
@@ -23,47 +23,64 @@
    ================================================================ */
 const GROSSO = 1.45;     // comprimento/largura a partir do qual o pedaço ainda é dividido
 const MIUDO = 0.025;     // m: pedaço menor que isso não vira alvo
+/* tamanho máximo de um pedaço, em fração da altura do bicho: malha única (o
+   zumbi e o COLOSSO são assim) dava duas bolas, e a bala acertava o ar ao lado */
+const GRAO = 0.115, GRAO_MIN = 0.18;
+const CHEIO = 1.14, FINO = 1.05;      // raio sobre a meia largura: no tronco as bolas se sobrepõem, no osso não
 
 export function criarCorpo(THREE) {
   const moldes = new WeakMap();          // geometria → { ossos: [[indice, x, y, z, r]…] }
   const v = new THREE.Vector3(), m = new THREE.Matrix4(), c0 = new THREE.Vector3();
 
-  function repartir(pts, esc, out, no, nivel = 0) {
+  function repartir(pts, esc, out, no, grao, nivel = 0) {
     const a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
     for (const p of pts) for (let k = 0; k < 3; k++) { if (p[k] < a[k]) a[k] = p[k]; if (p[k] > b[k]) b[k] = p[k]; }
     const d = [0, 1, 2].map(k => (b[k] - a[k]) * esc), ord = [0, 1, 2].sort((i, j) => d[j] - d[i]);
     const [g1, g2] = ord;
     if (d[g1] < MIUDO) return;
-    if (nivel < 7 && pts.length > 6 && d[g1] > 0.09 && d[g1] > GROSSO * Math.max(d[g2], 0.05)) {
-      const meio = (a[g1] + b[g1]) / 2, folga = (b[g1] - a[g1]) * 0.08;
-      repartir(pts.filter(p => p[g1] <= meio + folga), esc, out, no, nivel + 1);
-      repartir(pts.filter(p => p[g1] >= meio - folga), esc, out, no, nivel + 1);
+    if (nivel < 9 && pts.length > 6 && d[g1] > 0.09 && (d[g1] > grao || d[g1] > GROSSO * Math.max(d[g2], 0.05))) {
+      const meio = (a[g1] + b[g1]) / 2, folga = (b[g1] - a[g1]) * 0.03;
+      repartir(pts.filter(p => p[g1] <= meio + folga), esc, out, no, grao, nivel + 1);
+      repartir(pts.filter(p => p[g1] >= meio - folga), esc, out, no, grao, nivel + 1);
       return;
     }
     out.push([no, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2,
-      Math.max(0.03, Math.min(0.5 * (d[g1] + d[g2]) / 2 * 1.12, d[g1] * 0.62)) / esc]);
+      Math.max(0.03, Math.min(0.5 * (d[g1] + d[g2]) / 2 * (d[g2] < grao * 0.6 ? FINO : CHEIO), d[g1] * 0.62)) / esc]);
   }
 
-  function molde(mesh) {
+  /* Pontos da SUPERFÍCIE, não os vértices: caixa só tem vértice nas pontas, e
+     repartida por eles vira duas bolas nas extremidades. */
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+  function molde(mesh, altura) {
     const g = mesh.geometry;
     if (moldes.has(g)) return moldes.get(g);
-    const pos = g.attributes.position, porNo = new Map(), sk = mesh.isSkinnedMesh ? mesh.skeleton : null;
-    const passo = Math.max(1, Math.floor(pos.count / 6000));
-    for (let i = 0; i < pos.count; i += passo) {
-      v.fromBufferAttribute(pos, i);
-      let no = -1;
-      if (sk) {
-        let w = -1;
-        for (let k = 0; k < 4; k++) { const q = g.attributes.skinWeight.getComponent(i, k); if (q > w) { w = q; no = g.attributes.skinIndex.getComponent(i, k); } }
-        v.applyMatrix4(mesh.bindMatrix).applyMatrix4(sk.boneInverses[no]);
-      }
+    const pos = g.attributes.position, ix = g.index, n = ix ? ix.count : pos.count, sk = mesh.isSkinnedMesh ? mesh.skeleton : null;
+    const porNo = new Map(), grao = Math.max(GRAO_MIN, altura * GRAO), malha = grao * 0.3 / (mesh.matrixWorld.getMaxScaleOnAxis() || 1);
+    const dono = i => {
+      let w = -1, no = -1;
+      for (let k = 0; k < 4; k++) { const q = g.attributes.skinWeight.getComponent(i, k); if (q > w) { w = q; no = g.attributes.skinIndex.getComponent(i, k); } }
+      return no;
+    };
+    const poe = (no) => {
+      if (sk) v.applyMatrix4(mesh.bindMatrix).applyMatrix4(sk.boneInverses[no]);
       if (!porNo.has(no)) porNo.set(no, []);
       porNo.get(no).push([v.x, v.y, v.z]);
+    };
+    for (let t = 0; t + 2 < n; t += 3) {
+      const i = [t, t + 1, t + 2].map(k => (ix ? ix.getX(k) : k));
+      A.fromBufferAttribute(pos, i[0]); B.fromBufferAttribute(pos, i[1]); C.fromBufferAttribute(pos, i[2]);
+      const nos = sk ? i.map(dono) : [-1, -1, -1];
+      const p = Math.min(24, Math.max(1, Math.ceil(Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) / malha)));
+      for (let a = 0; a <= p; a++) for (let b = 0; a + b <= p; b++) {
+        const c = p - a - b;
+        v.set(0, 0, 0).addScaledVector(A, a / p).addScaledVector(B, b / p).addScaledVector(C, c / p);
+        poe(nos[a >= b && a >= c ? 0 : b >= c ? 1 : 2]);
+      }
     }
     const out = [];
     for (const [no, pts] of porNo) {
       const esc = (sk ? sk.bones[no] : mesh).matrixWorld.getMaxScaleOnAxis() || 1;
-      repartir(pts, esc, out, no);
+      repartir(pts, esc, out, no, grao);
     }
     moldes.set(g, out);
     return out;
@@ -78,12 +95,13 @@ export function criarCorpo(THREE) {
     const base = alvo.hitSpheres(), cab = base.find(s => s.part === 'head');
     const tronco = (base.find(s => s.part !== 'head' && s.part !== 'core') || { part: 'body' }).part;
     for (const s of base) lista.push(s);
-    let n = 0;
+    let n = 0, altura = 1.8;
+    for (const s of base) altura = Math.max(altura, s.c.y + s.r - alvo.group.position.y);
     alvo.group.traverse(o => {
       if (!o.isMesh || o.isInstancedMesh || !o.geometry.attributes.position || o.userData.semCorpo) return;
       const mat = Array.isArray(o.material) ? o.material[0] : o.material;
       if (!mat || mat.visible === false || (mat.transparent && mat.opacity < 0.3) || !desenhado(o, alvo.group)) return;
-      const md = molde(o);
+      const md = molde(o, altura);
       let atual = -2, esc = 1;
       for (const [no, x, y, z, r] of md) {
         if (no !== atual) { atual = no; m.copy(no < 0 ? o.matrixWorld : o.skeleton.bones[no].matrixWorld); esc = m.getMaxScaleOnAxis(); }

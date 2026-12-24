@@ -123,6 +123,9 @@ function cartucho(x, y, z, eixo = 'y') {
   return [[copo, 'cartucho'], [base, 'latao']];
 }
 
+/* o alvo pousa EM CIMA da massa: o topo dela fica este tanto abaixo da linha */
+const RASO = 0.0004;
+
 /* ---------------- 12 "TROVÃO": bomba, 18 pol, anel fantasma ----------------
    Proporções de uma 590 de serviço: 99 cm, cano de 46 cm, caixa de 21,5 × 7 ×
    3,8 cm. A linha de mira passa 4,5 cm acima do cano (eram 11,3). */
@@ -149,7 +152,7 @@ function trovao() {
       furos: [[[0.171, 0.004], [0.175, -0.021], [0.168, -0.029], [0.113, -0.029], [0.100, -0.020], [0.091, 0.004]]] }), 'aco'],
     // MASSA: rampa baixa e um poste de 2,6 mm; o topo dele é a linha de mira
     [perfil([[-0.470, Y + 0.009], [-0.512, Y + 0.009], [-0.512, 0.0805], [-0.500, 0.0805]], 0.009, { ch: 0.0015 }), 'aco'],
-    [perfil([[-0.500, 0.079], [-0.509, 0.079], [-0.509, MIRA], [-0.505, MIRA]], 0.0026, { ch: 0.0003 }), 'marfim'],
+    [perfil([[-0.500, 0.079], [-0.509, 0.079], [-0.509, MIRA - RASO], [-0.505, MIRA - RASO]], 0.0026, { ch: 0.0003 }), 'marfim'],
     // ALÇA: anel fino e largo num pé de 5 mm, com o parafuso de regulagem baixo
     [anel(0.0088, 0.0017, 0.005, 0, MIRA, 0.140), 'aco'],
     [perfil([[0.124, 0.073], [0.150, 0.073], [0.1425, 0.0897], [0.1375, 0.0897]], 0.005, { ch: 0.0008 }), 'aco'],
@@ -197,7 +200,7 @@ const alca = (r, y, z, base, mat = 'aco') => [
   [perfil([[z - 0.014, base - 0.001], [z + 0.010, base - 0.001], [z + 0.0025, y - r - 0.0012], [z - 0.0025, y - r - 0.0012]], 0.0045, { ch: 0.0008 }), mat]];
 const massa = (y, z, base, mat = 'aco', ponta = 'marfim') => [
   [perfil([[z + 0.030, base], [z - 0.006, base], [z - 0.006, y - 0.016], [z + 0.006, y - 0.016]], 0.008, { ch: 0.0013 }), mat],
-  [perfil([[z + 0.004, y - 0.018], [z - 0.0045, y - 0.018], [z - 0.0045, y], [z - 0.001, y]], 0.0025, { ch: 0.0003 }), ponta]];
+  [perfil([[z + 0.004, y - 0.018], [z - 0.0045, y - 0.018], [z - 0.0045, y - RASO], [z - 0.001, y - RASO]], 0.0025, { ch: 0.0003 }), ponta]];
 
 /* ---------------- FUZIL "VAGALUME": carabina de assalto, 5,56 ---------------- */
 function vagalume() {
@@ -282,7 +285,7 @@ function trovoada() {
     [caixa(0.005, MIRA - 0.012 - 0.058, 0.010, XM, (MIRA - 0.012 + 0.058) / 2, 0.180, { ch: 0.001 }), 'aco'],
     [anel(0.0115, 0.0016, 0.005, XM, MIRA, 0.180), 'aco'],
     [caixa(0.004, MIRA - 0.012 - 0.058, 0.008, XM, (MIRA - 0.012 + 0.058) / 2, -0.260, { ch: 0.001 }), 'aco'],
-    [perfil([[-0.256, MIRA - 0.016], [-0.264, MIRA - 0.016], [-0.264, MIRA], [-0.260, MIRA]], 0.0030, { x: XM, ch: 0.0003 }), 'marfim'],
+    [perfil([[-0.256, MIRA - 0.016], [-0.264, MIRA - 0.016], [-0.264, MIRA - RASO], [-0.260, MIRA - RASO]], 0.0030, { x: XM, ch: 0.0003 }), 'marfim'],
   ];
   // a ogiva de fora: some no tiro e volta com a recarga
   const foguete = [
