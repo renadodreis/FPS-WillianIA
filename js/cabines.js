@@ -113,20 +113,36 @@ export function afinarColuna(g, nome) {
 
 /* O RETROVISOR de fora do esportivo tem a cor do vidro das janelas e saía junto com
    elas: sobrava o buraco, com o vermelho do fundo da carcaça. O espelho são aqueles
-   mesmos triângulos em metal polido, que reflete o céu do ambiente; ninguém desenha a
+   mesmos triângulos em metal polido, com horizonte (céu em cima, chão embaixo) e o
+   reflexo do céu do ambiente; ninguém desenha a
    cena de novo. A normal é a que o motorista ajustaria (a reta do olho dele sai para
    trás) e abre para as bordas, como no espelho convexo de verdade. */
 const RETROVISOR = { 'ESPORTIVO GT': { min: [0.2, -0.35, 0.56], max: [0.36, -0.23, 0.72] } };
 const CONVEXO = 2.6;         // rad por metro
+const CEU = [[0.62, 0.7, 0.74], [0.3, 0.46, 0.68]], CHAO = [[0.2, 0.2, 0.17], [0.07, 0.075, 0.08]];   // [no horizonte, na borda]
 function espelhar(solta, olho) {
-  const p = solta.attributes.position, n = p.count, nor = new Float32Array(n * 3), cor = new Float32Array(n * 3).fill(1);
+  const p = solta.attributes.position, ix = solta.index, tri = [], pos = [], nor = [], cor = [];
   solta.computeBoundingBox();
-  const c = solta.boundingBox.getCenter(new THREE.Vector3()), v = new THREE.Vector3();
+  const cx = solta.boundingBox, c = cx.getCenter(new THREE.Vector3()), v = new THREE.Vector3(), y0 = c.y + (cx.max.y - c.y) * 0.15;
   const base = new THREE.Vector3(-1, 0.03, 0.1 * Math.sign(c.z)).normalize().sub(v.subVectors(c, olho).normalize()).normalize();
-  for (let i = 0; i < n; i++) v.fromBufferAttribute(p, i).sub(c).multiplyScalar(CONVEXO).add(base).normalize().toArray(nor, i * 3);
+  /* a linha do horizonte: é ela que faz a chapa clara parecer espelho. Cada triângulo é
+     cortado nela, e cada metade leva a cor do seu lado */
+  for (let i = 0, n = ix ? ix.count : p.count; i < n; i++) tri.push(new THREE.Vector3().fromBufferAttribute(p, ix ? ix.getX(i) : i));
+  for (let i = 0; i < tri.length; i += 3) for (const cima of [true, false]) {
+    const poli = [];
+    for (let k = 0; k < 3; k++) {
+      const A = tri[i + k], B = tri[i + (k + 1) % 3], a = A.y - y0, b = B.y - y0;
+      if (cima ? a >= 0 : a <= 0) poli.push(A);
+      if (a * b < 0) poli.push(A.clone().lerp(B, a / (a - b)));
+    }
+    for (let k = 1; k + 1 < poli.length; k++) for (const q of [poli[0], poli[k], poli[k + 1]]) {
+      const [h, f] = cima ? CEU : CHAO, t = Math.min(1, Math.abs(q.y - y0) / (cima ? cx.max.y - y0 : y0 - cx.min.y));
+      pos.push(q.x, q.y, q.z); cor.push(h[0] + (f[0] - h[0]) * t, h[1] + (f[1] - h[1]) * t, h[2] + (f[2] - h[2]) * t);
+      v.copy(q).sub(c).multiplyScalar(CONVEXO).add(base).normalize(); nor.push(v.x, v.y, v.z);
+    }
+  }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', p);
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
+  for (const [n, l] of [['position', pos], ['normal', nor], ['color', cor]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, 3));
   return g;
 }
 
