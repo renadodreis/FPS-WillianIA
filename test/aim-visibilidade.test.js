@@ -484,6 +484,13 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
     const r = await h.play(() => {
       const V = window.VIS, G = window.QA.G;
       const casos = [], controles = [];
+      /* SEM A GRAMA, como no caso do caminhão em test/reticula-tela.test.js: ele
+         estaciona num capinzal, e a lâmina na linha (que tem os casos dela, aqui em
+         cima) tirava controles por sorte do vento */
+      const cena = window.QA.MP.scene, tapete = new Set();
+      cena.traverse(o => { if (o.material === G.Grass.material) tapete.add(o.parent === cena ? o : o.parent); });
+      const pais = [...tapete].map(o => [o, o.parent]);
+      for (const o of tapete) o.removeFromParent();
       for (const v of G.Car.vehicles) {
         if (!/CAMINH/.test(v.cfg.name)) continue;
         const c = v.group.position;
@@ -507,6 +514,7 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
           }
         }
       }
+      for (const [o, pai] of pais) pai.add(o);
       return { casos, controles };
     });
     const zero = r.casos.filter(c => c.px === 0);
