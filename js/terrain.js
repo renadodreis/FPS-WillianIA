@@ -2,9 +2,9 @@
    grade de obstaculos e nivel da agua — a UNICA fonte de verdade do chao.
    Factory: a permutacao do SimplexNoise consome Math.random, que precisa
    estar SEEDADO (multiplayer) antes — por isso nao roda no import. */
+import { criarEstrada, sementeDoRuido } from './estrada.js';
 import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
-import { criarEstrada, sementeDoRuido } from './estrada.js';
 
 /* O RAIO DA RODA CONTRA O RELEVO. O cannon-es pula a célula cuja caixa o raio não
    toca, e monta a caixa só com dois cantos dela (o de baixo e o oposto): com o
