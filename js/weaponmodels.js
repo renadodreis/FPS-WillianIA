@@ -8,6 +8,7 @@
    - reposiciona o muzzleAnchor pra boca real do cano. */
 import * as THREE from 'three';
 import { acabarArma } from './acabamento.js';
+import { forjar } from './armaria.js';
 import { noSeed } from './meshutils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -48,13 +49,7 @@ export function createWeaponModels(deps) {
         if (z < 0 && cx.min.y > 0.1) return 'aco';                                     // carregador
         return 'aluminio';                                                             // caixa e trilho
       } },
-    { idx: 1, url: '/assets/models/Armas/shotgun_Shotgun_lenta_forte.glb',
-      len: 1.06, pos: [0, 0.01, 0.04], muzzle: [0, 0.113, -0.49],
-      partes: {
-        pump: cx => cx.min.z > -0.3 && cx.max.z < -0.06 && cx.max.y < 0.06,
-        gatilho: cx => cx.min.z > 0.15 && cx.max.z < 0.2 && cx.min.y > -0.005 && cx.max.y < 0.05,
-      },
-      strip: /^(Light|Camera)$/ },
+    { idx: 1, forja: true },   // js/armaria.js
     // ("Magazine_2" deste GLB é na verdade a mira frontal — fica onde está;
     //  o pente visível da recarga é complemento do weaponrig na âncora mag)
     { idx: 2, url: '/assets/models/Armas/low-poly_Sniper_lenta_forte.glb',
@@ -300,18 +295,50 @@ export function createWeaponModels(deps) {
     return hit;
   }
 
+  /* esconde só a geometria procedural da ARMA — âncoras (mag/pump/bolt) e mãos
+     continuam existindo e animando (viram alvos invisíveis do rig FP) */
+  function esconderProcedural(gun) {
+    const keep = new Set();
+    for (const k of ['handL', 'handR']) if (gun.parts[k]) gun.parts[k].traverse(o => keep.add(o));
+    gun.group.traverse(o => { if (o.isMesh && !keep.has(o)) o.visible = false; });
+  }
+
+  /* arma da armaria: o corpo é uma malha, e cada peça que se mexe entra no nó
+     que o rig já anima (ou ganha um, com o pivô em `eixo`) */
+  function vestir(gun, { corpo, pecas, muzzle }) {
+    esconderProcedural(gun);
+    const root = new THREE.Group();
+    root.add(corpo);
+    gun.group.add(root);
+    gun.group.updateWorldMatrix(true, true);
+    gun.modelRoot = root;
+    gun.modelStatus = 'ready';
+    gun.pecas = {};
+    for (const [nome, { malha, eixo }] of Object.entries(pecas)) {
+      let no = gun.parts[nome];
+      if (!no) {
+        no = new THREE.Group();
+        if (eixo) no.position.fromArray(eixo);
+        gun.group.add(no);
+      }
+      gun.group.add(malha);
+      malha.updateWorldMatrix(true, false);
+      no.updateWorldMatrix(true, false);
+      no.attach(malha);
+      gun.pecas[nome] = no;
+    }
+    gun.muzzleAnchor.position.fromArray(muzzle);
+  }
+
   async function attach(def) {
     const gun = arsenal[def.idx];
     if (!gun) return;
+    if (def.forja) { noSeed(() => vestir(gun, forjar(def.idx))); return; }
     try {
       const gltf = await cached(def.url);
       const root = normalized(gltf, def);
 
-      // esconde só a geometria procedural da ARMA — âncoras (mag/pump/bolt) e
-      // mãos continuam existindo e animando (viram alvos invisíveis do rig FP)
-      const keep = new Set();
-      for (const k of ['handL', 'handR']) if (gun.parts[k]) gun.parts[k].traverse(o => keep.add(o));
-      gun.group.traverse(o => { if (o.isMesh && !keep.has(o)) o.visible = false; });
+      esconderProcedural(gun);
 
       gun.group.add(root);
       gun.modelRoot = root;

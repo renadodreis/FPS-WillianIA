@@ -50,15 +50,15 @@ export function createWeaponRig(deps) {
       mechanisms: { trigger: { parte: 'gatilho' }, boltHandle: { pos: [0.028, 0.05, 0.12] },
         mag: { pos: [-0.004, -0.06, 0.05] }, shellPort: true } },
     { idx: 1, sights: [
-        // o GLB tem uma lâmina de alça alta (z≈0.09, topo 0.221): mira POR CIMA dela
-        { id: 'bead', label: 'Lâmina de alça', type: 'iron', eye: [0, 0.226, 0.2], front: [0, 0.226, -0.49], eyeRelief: 0.3, fov: 62, reticle: 'none',
+        // anel fantasma de 17,6 mm e poste de 2,6 mm (js/armaria.js, `trovao`)
+        { id: 'bead', label: 'Anel fantasma', type: 'iron', eye: [0, 0.100, 0.140], front: [0, 0.100, -0.507], eyeRelief: 0.3, fov: 62, reticle: 'none',
           fb: { eye: [0, 0.075, 0.0], front: [0, 0.075, -0.69] } },
       ],
-      anchors: { muzzle: [0, 0.113, -0.49], gripR: [0, -0.035, 0.218], supportHand: [0, 0.006, -0.18], ejection: [0.045, 0.07, 0.05],
+      anchors: { muzzle: [0, 0.055, -0.525], gripR: [0, -0.052, 0.222], supportHand: [0, 0.015, -0.225], ejection: [0.022, 0.05, 0.045],
         fb: { gripR: [0, -0.1, 0.21], supportHand: [0, -0.008, -0.38], muzzle: [0, 0.045, -0.73] } },
-      empunha: { r: { inclina: 84, meia: 0.017 }, l: { meia: 0.045, trilho: [-0.21, -0.12] } },
-      // a bomba é a peça azul do próprio modelo (weaponmodels, `partes`)
-      mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.045, 0.07, 0.05] }, shellPort: true } },
+      empunha: { r: { inclina: 72, meia: 0.018 }, l: { meia: 0.024, trilho: [-0.30, -0.19] } },
+      // a telha e o gatilho são peças da forja
+      mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.03, 0.05, 0.045] }, shellPort: true } },
     { idx: 2, sights: [
         { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.106, 0.222], front: [0, 0.106, -0.25], eyeRelief: 0.2, fov: 26, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
