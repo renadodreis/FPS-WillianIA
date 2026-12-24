@@ -184,21 +184,25 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     assert.equal(r.primeiro[1], true, 'no 1º quadro do aperto a mão que ia segurar a arma podia abrir um baú');
   });
 
-  /* aqui se prova a fiação: `emulatedPosition` sai do XRFrame da sessão */
+  /* aqui se prova a fiação: `emulatedPosition` sai do XRFrame da sessão. O emulador diz
+     sempre `true`, e por isso o caso primeiro lhe faz dizer que vê as mãos */
   it('o aparelho perde a mão de vista e adivinha 6 cm errado: o cano não vai junto', async () => {
     const r = await h.play(async () => {
       const V = window.__V, G = window.__game, T = window.__MP.THREE, out = {};
       const cano = () => new T.Vector3(...G.direcaoDoCano()), P = window.XRFrame.prototype, pega = P.getPose;
+      let adivinha = false;
+      P.getPose = function (...a) { const p = pega.apply(this, a); return p && { transform: p.transform, emulatedPosition: adivinha }; };
       for (const cego of [false, true]) {
         await V.descanso();
         V.por('left', V.guarda(0.30)); await V.quadros(3); await V.esp(300); V.grip(1); await V.quadros(4); await V.esp(300);
         const c0 = cano(), p0 = V.mundo('left'); let pior = 0;
-        if (cego) P.getPose = function (...a) { const p = pega.apply(this, a); return p && { transform: p.transform, emulatedPosition: true }; };
+        adivinha = cego; await V.quadros(2);
         for (let k = 1; k <= 10; k++) { V.por('left', p0.clone().add(new T.Vector3(-0.006 * k, 0, 0))); await V.esp(25); pior = Math.max(pior, c0.angleTo(cano()) * 180 / Math.PI); }
         const duas = G.XRArma.duasMaos();
-        P.getPose = pega; V.grip(0); await V.quadros(3);
+        adivinha = false; V.grip(0); await V.quadros(3);
         out[cego ? 'cego' : 'vendo'] = { pior: +pior.toFixed(2), duas };
       }
+      P.getPose = pega;
       return out;
     });
     console.log('      ' + JSON.stringify(r));

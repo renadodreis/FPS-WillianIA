@@ -106,6 +106,7 @@ const LINHA_MEDIA = 0.5;     // s: de onde a arma estava enquanto a mão escorre
 const LINHA_ASSENTA = 1;     // s: a mão que escorregou no cano vira a referência nova
 /* A diferença entre a arma e o pulso depois de soltar a segunda mão: */
 const RESIDUO_FICA = 20 * Math.PI / 180;    // até aqui ela fica, e o pulso a gasta andando
+const CEGO_MAX = 1;                         // s sem o aparelho ver a mão
 const PULSO_TAU = 0.08, PULSO_QUIETO = 5 * Math.PI / 180;   // s de alisamento; °/s que é só tremor
 const LINHA_DEDOS = 0.85;     // da força de há pouco: abaixo disto os dedos estão abrindo...
 const LINHA_AFROUXA = 1.5;    // 1/s: ...e quem só afrouxa o aperto, devagar, continua segurando
@@ -936,18 +937,21 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
   /* O aparelho ainda VÊ as mãos? `emulatedPosition` é a resposta do WebXR para a
      posição inferida, e pose nula é mão sem pose nenhuma. Fora do quadro da sessão
-     (teste que roda o laço à mão) o `getPose` lança: vale o normal. */
+     (teste que roda o laço à mão) o `getPose` lança: vale o normal. E o aviso só vale
+     de aparelho que já disse "estou vendo": o emulador diz sempre que adivinha. */
+  let jaViu = false, cegoT = 0;
   function semRastreio(xr) {
     const quadro = xr && xr.getFrame && xr.getFrame(), ref = quadro && xr.getReferenceSpace(), s = ref && xr.getSession();
     if (!s) return false;
+    let cego = false;
     try {
       for (const f of s.inputSources) {
         if (!f.gripSpace || f.handedness === 'none') continue;
         const pose = quadro.getPose(f.gripSpace, ref);
-        if (!pose || pose.emulatedPosition) return true;
+        if (!pose || pose.emulatedPosition) cego = true; else jaViu = true;
       }
     } catch { return false; }
-    return false;
+    return cego && jaViu;
   }
 
   /* Uma passada por frame, DEPOIS do applyFpsCamera (que escreve a pose de
@@ -1054,9 +1058,11 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     /* RASTREIO PERDIDO. Uma mão tampa a outra das câmeras do headset e o aparelho
        passa a ADIVINHAR onde ela está: escorrega uns centímetros e volta num
        quadro. Dela ainda se sabe o giro e o botão; a posição não gira a arma nem
-       a tira da mão até o aparelho voltar a ver. */
-    const perdida = engatado && semRastreio(xr);
-    if (perdida) semVer += dt;
+       a tira da mão até o aparelho voltar a ver — ou até `CEGO_MAX`: dali em diante
+       melhor a posição adivinhada que uma segunda mão que não manda nada. */
+    const cego = (engatado || !jaViu) && semRastreio(xr) && engatado, voltou = cegoT > 0 && !cego;
+    cegoT = cego ? cegoT + dt : 0; if (cego) semVer += dt;
+    const perdida = voltou || (cego && cegoT < CEGO_MAX);
     if (querApoio && podeApoiar && !engatado && gripDApoio <= APOIO_PEGA && vao >= VAO_MIN) { engatado = true; fugiu = false; }
     else if (engatado && (!querApoio || !podeApoiar || (!perdida && (gripDApoio >= APOIO_SOLTA
         || vao < VAO_MIN * 0.7 || (refValida && _qBase.angleTo(_q1) > APOIO_ANGULO))))) {

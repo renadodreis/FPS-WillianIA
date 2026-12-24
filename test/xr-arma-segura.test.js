@@ -128,6 +128,13 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
     assert.ok(p < 2, `o rastreio perdido girou o cano ${p.toFixed(1)}°`);
     assert.ok(Math.abs(fim.yaw - 20) < 2.5, `as mãos viraram 20° e o cano ${fim.yaw.toFixed(1)}°`);
   });
+  for (const [nome, cego] of [['que diz SEMPRE que adivinha (o emulador)', () => true], ['que ficou 1 s sem ver a mão', s => s > 0.2]]) {
+    it(`aparelho ${nome}: as duas mãos continuam virando a arma`, t => {
+      const o = roda(s => ({ esq: guarda(0.28, 20 * curva((s - 1.6) / 0.35)), aperta: true, cego: cego(s) }), 2.4), fim = o[o.length - 1].yaw;
+      t.diagnostic(`virou ${fim.toFixed(1)}°`);
+      assert.ok(Math.abs(fim - 20) < 2.5, `as mãos viraram 20° e o cano ${fim.toFixed(1)}°`);
+    });
+  }
   it('a mão que vai embora com o grip apertado leva a arma só até escapar', t => {
     const o = roda(s => ({ esq: mistura(guarda(0.28), [0, -0.45, -0.15], curva((s - 0.8) / 0.4)), aperta: true }), 2.4), u = o[o.length - 1];
     t.diagnostic(`pico ${pico(o, 0.8).toFixed(0)}°, no fim ${u.fora.toFixed(1)}°`);
