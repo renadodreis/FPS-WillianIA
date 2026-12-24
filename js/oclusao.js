@@ -61,6 +61,7 @@ export const OCL = Object.freeze({
   MAX_TRIS: 80000,      // malha maior que isso é terreno/céu: fica de fora
   REVARRER_S: 2,        // s entre varreduras da cena (malha nova, malha que saiu)
   ORCAMENTO_MS: 2,      // ms de rasterização por quadro (no BR, a montagem cabe na nave)
+  ORCAMENTO_VARRER_MS: 1, // ms por quadro andando a cena
   ORCAMENTO_GRAMA_MS: 1, // ms por quadro para o índice da grama (o chunk mais perto do jogador primeiro)
   IDX: 16,              // m: célula do índice grosso (segmento → malhas perto)
   IDX_MAX: 64,          // células de índice: malha maior que isso vai pra lista global
@@ -809,23 +810,30 @@ export function createOclusao(deps) {
   /* ---- varredura da cena ---- */
   const pilha = [], pilhaVis = [];
   const raizesAlvo = new Set();
-  function varrer() {
-    if (!raiz) return;
-    carimbo++;
+  /* EM FATIAS: andar a cena inteira custa 1,5 ms (6 com o processador do headset), e
+     era um quadro perdido por segundo, a partida toda. A pilha guarda onde parou.
+     Devolve se terminou. */
+  let varrendo = false, varreu = !raiz;      // varreu: já houve uma volta completa
+  function varrer(limite = Infinity) {
+    if (!raiz) return true;
     raizesAlvo.clear();
     for (const t of alvos()) {
       if (!t) continue;
       const g = t.group || t.mesh;
       if (g) raizesAlvo.add(g);
     }
-    pilha.length = 0; pilhaVis.length = 0;
-    pilha.push(raiz); pilhaVis.push(raiz.visible !== false);
+    if (!varrendo) {
+      varrendo = true; carimbo++;
+      pilha.length = pilhaVis.length = 0;
+      pilha.push(raiz); pilhaVis.push(raiz.visible !== false);
+    }
     /* Só REGISTRA o que está desenhado agora (a cena guarda moldes e menus
        escondidos que nunca aparecem em jogo); mas quem já foi registrado
        fica, mesmo escondido — a consulta pergunta se está desenhado, e tirar
        faria a malha que pisca (alvo do campo de tiro, porta) ser
        rasterizada de novo a cada volta */
-    while (pilha.length) {
+    for (let n = 1; pilha.length; n++) {
+      if (n % 128 === 0 && agora() > limite) return false;
       const o = pilha.pop(), vis = pilhaVis.pop();
       if (o !== raiz && (raizesAlvo.has(o) || ignorar(o))) continue;
       if (o !== raiz && ehGrama(o)) {
@@ -844,6 +852,8 @@ export function createOclusao(deps) {
     for (const r of regs.values()) if (r.visto !== carimbo) remover(r);
     for (const [o, c] of novas) if (c !== carimbo) { novas.delete(o); if (reg && reg.o === o) reg = null; }
     for (const g of gramas.values()) if (g.visto !== carimbo) { desindexarGrama(g); gramas.delete(g.obj); }
+    varrendo = false; varreu = true;
+    return true;
   }
 
   /* ---- rasterização com orçamento ---- */
@@ -882,7 +892,7 @@ export function createOclusao(deps) {
   /* `fatia` encolhe os dois orçamentos: em VR o quadro tem 13,9 ms */
   function atualizar(fatia = 1) {
     const t0 = agora();
-    if (t0 - ultimaVarredura >= OCL.REVARRER_S * 1000) { ultimaVarredura = t0; varrer(); }
+    if ((varrendo || t0 - ultimaVarredura >= OCL.REVARRER_S * 1000) && varrer(t0 + OCL.ORCAMENTO_VARRER_MS * fatia)) ultimaVarredura = t0;
     for (const r of regs.values()) atualizaPose(r);
     /* a grama reciclada (js/grass.js repreenche 3–6 chunks por quadro) é
        remontada aqui, dentro do orçamento; o que sobrar, a consulta monta */
@@ -1498,7 +1508,7 @@ export function createOclusao(deps) {
   }
   function tampaTrecho(ex, ey, ez, dx, dy, dz, ta, tb, len, dono) {
     // malha na tela que ainda nem se mediu: não se sabe onde está, então pode ser em qualquer lugar
-    if (novas.size) { stats.bloqueios.pendente++; ultimo = null; ultimoInst = -1; return true; }
+    if (novas.size || !varreu) { stats.bloqueios.pendente++; ultimo = null; ultimoInst = -1; return true; }
     if (heightAt) {
       const passo = OCL.PASSO_TERRENO / len;
       for (let t = ta; t <= tb; t += passo) {
@@ -1563,6 +1573,7 @@ export function createOclusao(deps) {
   }
   /* QA: força uma varredura e rasteriza TUDO agora (sem orçamento) */
   function prontoJa() {
+    if (varrendo) varrer();                   // a que estava no meio, e uma inteira
     varrer();
     while (novas.size) registrar();
     for (const r of regs.values()) atualizaPose(r);

@@ -366,6 +366,26 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     assert.equal(oc.tampa(P(195, 0.4, 0.4), P(240, 0.4, 0.4), 0.1), true, 'e as malhas tampam');
   });
 
+  it('dada a cena de 6 mil objetos, então a volta por ela também cabe no quadro, e a malha que chega ou sai é notada', t => {
+    /* andar a cena custava um quadro perdido a cada varredura, a partida toda.
+       O relógio daqui anda com os OBJETOS visitados. */
+    const raiz = cena(); let vistos = 0, ms = 0;
+    const no = () => ({ visible: true, parent: raiz, matrixWorld: { elements: trs([0, 0, 0]) }, get children() { vistos++; return []; } });
+    for (let i = 0; i < 6000; i++) raiz.children.push(no());
+    const parede = malha(raiz, trisCaixa(5, 0, -2, 5.2, 3, 2)); raiz.children.sort((a, b) => (a === parede ? -1 : b === parede ? 1 : 0));   // a última que a pilha alcança
+    const oc = createOclusao({ raiz, agora: () => ms + vistos * 1e-3 }), ve = x => !oc.tampa(P(x - 5, 1.5, 0), P(x + 5, 1.5, 0), 0.1);
+    const roda = pronto => { const por = []; for (let q = 0; q < 400 && !pronto(por.length); q++) { const a = vistos; ms += 14; oc.atualizar(0.25); por.push(vistos - a); } return por; };
+    let livreCedo = false; const um = roda(n => { if (n && n < 5) livreCedo = livreCedo || ve(105); return n && ve(105); });
+    t.diagnostic(`1ª volta em ${um.length} quadros, pior ${Math.max(...um)} objetos`);
+    assert.equal(livreCedo, false, 'a mira ajudou antes de alguém olhar a cena inteira');
+    assert.ok(um.length > 10 && um.length < 60 && Math.max(...um) < 600, `${um.length} quadros, pior ${Math.max(...um)} objetos`);
+    assert.equal(ve(5), false, 'a parede não tampa');
+    raiz.children.splice(raiz.children.indexOf(parede), 1); malha(raiz, trisCaixa(55, 0, -2, 55.2, 3, 2));
+    const dois = roda(() => ve(5) && !ve(55));
+    assert.ok(dois.length < 400, 'a parede que saiu ainda tampa, ou a que chegou não');
+    assert.ok(Math.max(...dois) < 600, `um quadro andou ${Math.max(...dois)} objetos`);
+  });
+
   it('dada uma malha ainda NÃO rasterizada, então conta a caixa inteira (na dúvida, não assiste)', () => {
     const raiz = cena();
     // "L": laje fina lá em cima; a caixa dela cobre o raio, a malha não
