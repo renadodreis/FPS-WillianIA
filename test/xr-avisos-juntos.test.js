@@ -29,7 +29,7 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
       };
       E.le = () => {
         const a = G.XRHud.aviso, i = G.XRHud.item, cam = window.__MP.camera, e = G.XRHud.estado(G.olhoMundo.position), va = !!(a && a.visible && a.parent), vi = !!(i && i.visible && i.parent);
-        return { a: va ? e.aviso.texto : '', i: vi ? e.item.texto : '', cobre: va && vi ? ang(i, cam).y0 < ang(a, cam).y1 : false, graus: vi ? letra() : null };
+        return { a: va ? e.aviso.texto : '', i: vi ? e.item.texto : '', cobre: va && vi ? ang(i, cam).y0 < ang(a, cam).y1 + 0.017 : false, graus: vi ? letra() : null };
       };
       /* o que se vê, em trechos: [texto, início, fim] em segundos */
       E.filma = async s => {
@@ -61,7 +61,7 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
     assert.match(b.t, /^MISSÃO CONCLUÍDA/); assert.ok(b.fim - b.de >= 2.2, `a missão ficou ${(b.fim - b.de).toFixed(2)} s`);
     assert.ok(i && /munição/i.test(i.t), 'a munição pega não foi dita'); assert.ok(i.de < a.fim && i.fim - i.de >= 1.2, 'a linha do item não saiu junto');
     assert.equal(r.painel.some(x => /munição/i.test(x.t)), false, 'item no lugar do evento');
-    assert.equal(r.cobriu, 0, 'a linha do item cobre o aviso'); assert.ok(r.graus >= 1 && r.graus < 1.6, `letra de ${r.graus}°`);
+    assert.equal(r.cobriu, 0, 'a linha do item a menos de 1 grau do aviso'); assert.ok(r.graus >= 1 && r.graus < 1.6, `letra de ${r.graus}°`);
   });
 
   it('perigo entra na frente do evento, e a linha do item sozinha também aparece', async t => {

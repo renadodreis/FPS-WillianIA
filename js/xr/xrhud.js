@@ -280,7 +280,7 @@ const AVISO_LINHAS = 2;
    mira. Anda com o aviso: é o mesmo ponto que persegue a vista. */
 export const ITEM_CV_W = 896, ITEM_CV_H = 84, ITEM_W = 0.50;
 export const ITEM_H = ITEM_W * ITEM_CV_H / ITEM_CV_W;       // 0,0469 m
-export const ITEM_SOBE = AVISO_SOBE + (AVISO_H + ITEM_H) / 2 + 0.02;
+export const ITEM_SOBE = AVISO_SOBE + (AVISO_H + ITEM_H) / 2 + 0.04;   // a folga vista é menor: a linha fica acima do olho, inclinada para ele
 /* 1,1° de altura, toda em maiúscula: em 46 px e minúscula, o "munição" tinha 0,6° e
    não se lia (docs/vr/referencia-ui.md: alvo 0,7°). O aviso ao lado tem 1,3° */
 const ITEM_PX = 51;
