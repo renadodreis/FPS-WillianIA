@@ -34,6 +34,22 @@ async function instalar() {
   const muda = (a, b, lim = 24) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > lim) n++; return n; };
   window.__C = {
     NO_CORPO,
+    /* a pessoa olha `graus` para baixo, com a cabeça a `y` e a arma no quadril */
+    async pose(graus, y = 1.65) {
+      const d = window.__xrEmulado, a = -graus * Math.PI / 360;
+      d.position.set(0, y, 0); d.quaternion.set(Math.sin(a), 0, 0, Math.cos(a));
+      d.controllers.left.position.set(-0.3, y - 0.65, -0.2); d.controllers.right.position.set(0.22, y - 0.6, -0.2);
+      await new Promise(x => setTimeout(x, 1200));
+    },
+    /* quanto do quadro e quanto da ARMA o colete pesado cobre */
+    cobre() {
+      const g = MP.gun || G.gun; mostrarColete(0, 150); const nu = quadro().px;
+      g.group.visible = false; const sem = quadro().px; g.group.visible = true;
+      mostrarColete(150, 150); const com = quadro().px; let arma = 0, tapada = 0;
+      const dif = (a, b, i) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24;
+      for (let i = 0; i < nu.length; i += 4) if (dif(nu, sem, i)) { arma++; if (dif(nu, com, i)) tapada++; }
+      return { quadro: muda(nu, com) / (W * H), arma, tapada, foto: png(com) };
+    },
     /* nu, inteiro, metade e um quinto de um nível, tudo do MESMO instante */
     serie(max) {
       mostrarColete(0, max); const nu = quadro(); mostrarColete(0, max); const nu2 = quadro();
@@ -81,22 +97,29 @@ describe('o colete aparece no corpo', { skip: !CHROME && 'Chrome não encontrado
   it('no headset, olhando para baixo', async () => {
     h = await bootEmVR(bootGame, { port: 4201 });
     await h.play(instalar);
-    await h.play(async () => {
-      const d = window.__xrEmulado, a = -75 * Math.PI / 360;
-      d.position.set(0, 1.65, 0); d.quaternion.set(Math.sin(a), 0, 0, Math.cos(a));
-      d.controllers.left.position.set(-0.3, 1.0, -0.2); d.controllers.right.position.set(0.3, 1.0, -0.25);
-      await new Promise(x => setTimeout(x, 1500));
-    });
+    await h.play(() => window.__C.pose(75));
     conferir('vr', await h.play(() => [50, 100, 150].map(m => window.__C.serie(m))), 0.03);
+  });
+
+  it('sem tapar a vista nem a arma no quadril', async () => {
+    const pasta = process.env.COLETE_FOTOS;
+    for (const [graus, y, teto] of [[0, 1.65, 0.001], [20, 1.65, 0.02], [45, 1.65, 0.25], [45, 1.1, 0.25], [75, 1.1, 0.35]]) {
+      const r = await h.play(async (g, y) => { await window.__C.pose(g, y); return window.__C.cobre(); }, graus, y);
+      if (pasta) fs.writeFileSync(path.join(pasta, `cobre-${graus}-${y}.png`), Buffer.from(r.foto.split(',')[1], 'base64'));
+      console.log(`[colete cobre] ${graus}° a ${y} m: ${(100 * r.quadro).toFixed(1)} % da vista, ${r.tapada} de ${r.arma} pixels da arma`);
+      assert.ok(r.quadro <= teto, `olhando ${graus}° para baixo o colete ocupa ${(100 * r.quadro).toFixed(1)} % da vista`);
+      assert.ok(r.arma > 500, `cenário: a arma aparece em só ${r.arma} pixels`);
+      assert.ok(r.tapada < r.arma * 0.05, `o colete tapa ${r.tapada} de ${r.arma} pixels da arma`);
+    }
   });
 
   it('e quem manda é a proteção do jogador, a cada quadro', async () => {
     const r = await h.play(async () => {
       const P = window.__MP.player, u = window.__C.NO_CORPO, o = [];
-      for (const [a, m] of [[80, 100], [30, 150], [50, 50], [0, 150]]) { P.armor = a; P.armorMax = m; await new Promise(x => setTimeout(x, 300)); o.push([u.uColete.value.x, +u.uColete.value.y.toFixed(2)]); }
+      for (const [a, m] of [[40, 50], [10, 50], [50, 50], [0, 50]]) { P.armor = a; P.armorMax = m; await new Promise(x => setTimeout(x, 300)); o.push([u.uColete.value.x, +u.uColete.value.y.toFixed(2)]); }
       return o;
     });
-    assert.deepEqual(r, [[2, 0.8], [3, 0.2], [1, 1], [0, 0]]);
+    assert.deepEqual(r, [[1, 0.8], [1, 0.2], [1, 1], [0, 0]]);
     await h.close(); h = null;
   });
 

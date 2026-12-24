@@ -41,3 +41,10 @@ it('as peças do tronco ficam fora da vista do monitor', () => {
   const v = doColete().filter(q => q.osso.startsWith('Chest') && -q.p.z > 0.08 && Math.abs(q.p.y) <= tan * -q.p.z);
   assert.equal(v.length, 0, `${v.length} vértices na frente da câmera do monitor`);
 });
+
+it('o nível sai do tamanho do colete, e zerado não há nenhum', async () => {
+  const { mostrarColete } = await import('../js/fpcolete.js');
+  const { NO_CORPO } = await import('../js/acabamento.js');
+  const v = (a, m) => { mostrarColete(a, m); return NO_CORPO.uColete.value.toArray(); };
+  assert.deepEqual([v(50, 50), v(75, 100), v(30, 150), v(0, 150), v(undefined, undefined)], [[1, 1], [2, 0.75], [3, 0.2], [0, 0], [0, 0]]);
+});

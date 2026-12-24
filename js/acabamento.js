@@ -252,10 +252,11 @@ graoP = mix( graoP, 0.5, smoothstep( 0.4, 1.0, length( fwidth( vPano ) ) * 420.0
 float tramaP = max( fioPano( qPano.x * 180.0 ), fioPano( qPano.y * 180.0 ) );
 diffuseColor.rgb *= mix( ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP ),
 	( 0.50 + 0.22 * usoP ) * ( 0.72 + 0.56 * graoP ), luvaP );
-float danoP = 1.0 - uColete.y, rasgoP = ruidoArma( vPano * 21.0 ) * 0.7 + ruidoArma( vPano * 83.0 ) * 0.3;
+float danoP = 1.0 - uColete.y, limiarP = 0.20 * smoothstep( 0.0, 0.1, danoP ) + 0.42 * danoP;
+float rasgoP = ruidoArma( vPano * 34.0 ) * 0.7 + ruidoArma( vPano * 110.0 ) * 0.3 - limiarP;
 vec3 coleteP = mix( vec3( 0.028, 0.030, 0.033 ), uColeteCor, vColete.y ) * ( 0.80 + 0.30 * usoP ) * ( 1.0 + 0.28 * tramaP );
-coleteP = mix( coleteP, vec3( 0.30, 0.25, 0.17 ), 1.0 - smoothstep( 0.0, 0.05, abs( rasgoP - danoP * 0.72 ) ) );  // fibra à mostra na beira
-coleteP = mix( vec3( 0.010, 0.009, 0.008 ), coleteP, smoothstep( -0.02, 0.02, rasgoP - danoP * 0.72 ) );
+coleteP = mix( coleteP, vec3( 0.30, 0.25, 0.17 ), ( 1.0 - smoothstep( 0.0, 0.05, abs( rasgoP ) ) ) * step( 0.001, danoP ) );  // fibra à mostra na beira
+coleteP = mix( vec3( 0.010, 0.009, 0.008 ), coleteP, max( smoothstep( -0.02, 0.02, rasgoP ), step( danoP, 0.001 ) ) );
 diffuseColor.rgb = mix( diffuseColor.rgb, coleteP, vColete.x );`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix( 0.94 - 0.10 * tramaP, 0.50 + 0.22 * graoP + 0.12 * usoP, luvaP );`)

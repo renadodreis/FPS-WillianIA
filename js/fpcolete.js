@@ -5,7 +5,7 @@
    uma fita por nível no antebraço, que é o que o monitor mostra do corpo.
 
      leve    alças e placa
-     tático  + peitoral e três bolsos na placa
+     tático  + peitoral e dois bolsos na placa
      pesado  + ombreiras e a borda grossa
 
    O tecido queima conforme a proteção cai, e bolso e ombreira caem no caminho.
@@ -45,11 +45,13 @@ function pecas() {
     l.push({ nivel: 3, cai: s > 0 ? 0.5 : 0.25, p: [[0.13, -0.2], [0.17, -0.17], [0.225, -0.172], [0.272, -0.215], [0.297, -0.285]].map(([x, y]) => v3(s * x, y, 0.07)),
       de: v3(s * 0.18, -0.4, 0.07), lado: Z, w: 0.085, e: 0.026, d: 0.03, meio: COR, borda: TECIDO });
   }
-  l.push({ nivel: 1, p: arco(-0.42, -52, 52, 6, frente), de: v3(0, -0.42, 0.02), lado: Y, w: 0.1, e: 0.035, d: 0.05, meio: TECIDO, borda: COR });
+  /* À direita a placa acaba antes e não há bolso: é onde a coronha encosta com a arma
+     no quadril, e o colete a tapava. */
+  l.push({ nivel: 1, p: arco(-0.42, -52, 30, 5, frente), de: v3(0, -0.42, 0.02), lado: Y, w: 0.1, e: 0.02, d: 0.05, meio: TECIDO, borda: COR });
   l.push({ nivel: 2, p: [-0.062, 0, 0.062].map(x => v3(x, -0.31, -0.09)), de: v3(0, -0.6, -0.1), lado: Z, w: 0.055, e: 0.022, d: 0.03, meio: COR, borda: TECIDO });
-  for (const [az, cai] of [[-36, 0.33], [0, 0], [36, 0.66]])
-    l.push({ nivel: 2, cai, p: arco(-0.405, az - 12, az + 12, 1, a => frente(a) + 0.03), de: v3(0, -0.405, 0.02), lado: Y, w: 0.055, e: 0.07, d: 0.03, meio: COR, borda: TECIDO });
-  l.push({ nivel: 3, p: arco(-0.335, -54, 54, 6, a => frente(a) + 0.012), de: v3(0, -0.335, 0.02), lado: Y, w: 0.024, e: 0.045, d: 0.04, meio: COR, borda: COR });
+  for (const [az, cai] of [[-40, 0.6], [-10, 0.3]])
+    l.push({ nivel: 2, cai, p: arco(-0.405, az - 12, az + 12, 1, a => frente(a) + 0.018), de: v3(0, -0.405, 0.02), lado: Y, w: 0.055, e: 0.05, d: 0.03, meio: COR, borda: TECIDO });
+  l.push({ nivel: 3, p: arco(-0.335, -54, 32, 5, a => frente(a) + 0.006), de: v3(0, -0.335, 0.02), lado: Y, w: 0.024, e: 0.024, d: 0.04, meio: COR, borda: COR });
   return l;
 }
 
