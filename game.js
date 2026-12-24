@@ -75,6 +75,7 @@ import { criarOlhoDoMundo } from './js/xr/xrolho.js';
 import { createXrGolpe } from './js/xr/xrgolpe.js';
 import { createXrDiario } from './js/xr/xrdiario.js';
 import { textoVR, chaveDoAviso } from './js/xr/xrtexto.js';
+import { criarAvisos, NIVEL } from './js/xr/xravisos.js';
 import { criarVistaVeiculo } from './js/xr/xrveiculo.js';
 import { eixoDeGiro } from './js/xr/xrturn.js';
 import { createXrButton, xrButtonState } from './js/xr/xrbutton.js';
@@ -486,7 +487,7 @@ const XR = createXrBoot({ THREE, renderer, scene, camera,
      pausado e sem nenhum caminho de fechar. E o gatilho era a própria pausa
      por perda de foco: tirar o aparelho abria o painel sozinho. */
   onEnter: () => { XRAndar.aplicar(); for (const o of XRGolpe.preparar()) prewarm.schedule(o); aoMudarSessaoXr(); },
-  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
+  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); Avisos.limpar(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
 /* FOVEAÇÃO: o three nasce em 1.0 — o MÁXIMO ("Set default foveation to
    maximum", WebXRManager.js:46). Foveação máxima manda o compositor renderizar
    a PERIFERIA em resolução baixa; no Quest isso é um borrão que acompanha a
@@ -1368,13 +1369,13 @@ const ui = {
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
 let bannerTimer = null, bannerHtml = '';
-function showBanner(html, dur = 3500) {
+function showBanner(html, dur = 3500, regra = null) {
   bannerHtml = html;
   ui.banner.innerHTML = html;
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
-  if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500));
+  if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500), { nivel: NIVEL.EVENTO, ...regra });
   if (!XR.presenting) calarPassos(dur);
 }
 /* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
@@ -1389,13 +1390,13 @@ const calarPassos = ms => { if (state.started) Passos.calar(ms); };
 /* O MESMO AVISO DO DOM, DENTRO DO MUNDO e na língua do Touch. Banner, dica do BR
    ("na nave", "caindo"), fim de partida: nada disso existia no headset. */
 let _avisoVRChave = '', _avisoVREm = -1e9;
-function avisoVR(html, ms = 3500) {
+function avisoVR(html, ms = 3500, regra = undefined) {
   if (!XR.presenting) return false;
   const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
   if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
   _avisoVRChave = chave; _avisoVREm = agora;
   calarPassos(ms);
-  XRHud.mensagem(txt, ms);
+  Avisos.dizer(txt, ms, regra);
   return true;
 }
 
@@ -1449,7 +1450,7 @@ function centerMsg(text, dur = 1800) {
      simplesmente não existe no headset, e quem está de costas para a cidade
      não recebe sinal nenhum. `XRHud` é declarado bem mais abaixo, mas o ramo
      só é avaliado com sessão viva — muito depois do módulo terminar. */
-  if (XR.presenting) XRHud.mensagem(textoVR(text), dur);
+  if (XR.presenting) Avisos.dizer(textoVR(text), dur);
 }
 
 /* números de dano flutuantes (pool de divs) */
@@ -3895,7 +3896,7 @@ const Missions = (() => {
     ui.missionText.textContent = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
   }
   // o painel da missão é DOM: em VR ela é dita no começo e a cada troca
-  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000);
+  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12 });
   function update() {
     if (idx >= list.length) return;
     if (list[idx].ok()) {
@@ -4222,6 +4223,9 @@ const XRHud = createXrHud({
     mapa: { canvas: MiniMap.canvasXR(), versao: MiniMap.versao },
   }),
 });
+/* quem fala no painel, quando e por quanto tempo (js/xr/xravisos.js) */
+const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHud.avisoEmissoes, mostrarItem: XRHud.itemPego,
+  mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, o); return XRHud.avisoEmissoes; } });
 
 /* ================== minimapa / radar (canvas 2D) ================== */
 const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -4671,7 +4675,7 @@ function tick(forceDt) {
       andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe,
       calmo: !state.started || player.dead || state.driving || state.flying || !!window.__BR_espectador,
     });
-    if (XR.altura.duvida()) XRHud.mensagem('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { dica: true });
+    if (XR.altura.duvida()) Avisos.dizer('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { validade: 8, opcoes: { dica: true } });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
 
@@ -5188,6 +5192,7 @@ function atualizarHudXR(dt) {
   /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
+  Avisos.update();
   XRHud.update({
     arma: weaponRoot, pulso: XR.punho('left') || XR.mao('left'),
     cabeca: camera.getWorldPosition(_xrCabeca),
@@ -5512,6 +5517,7 @@ function resetarPartida() {
   updateHealthHUD(); updateArmorHUD(); updateAmmoHUD(); updateInvHUD(); updateSlotsHUD();
   addScore(0); // repinta pontos/abates zerados
   ui.killfeed.innerHTML = '';
+  Avisos.limpar();
   clearTimeout(bannerTimer);
   ui.banner.classList.remove('show');
   clearTimeout(msgTimer);
@@ -5985,7 +5991,7 @@ window.__game = {
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
   Corpo, Ima,   // js/corpo.js (também o br-game.js) e js/xr/xrima.js
-  XRArma, XRInterage, XRUI, XRHud, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
+  XRArma, XRInterage, XRUI, XRHud, Avisos, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
   /* QA + menu de VR: a preferência de empunhadura (`apertar`/`manter`) e os
      getters `mirando()`/`apoiando()`. Sem isto não há como um teste — nem o
      jogador — trocar o modo que a Xbox Accessibility Guideline 107 exige que
