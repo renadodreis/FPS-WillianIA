@@ -92,6 +92,9 @@ import { createMapToys } from './js/maptoys.js';
 import { paredesDasAtracoes } from './js/maptoys-core.js';
 import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
+import { criarEventos } from './js/eventos.js';
+import { criarDesenhoDosEventos, criarFrota } from './js/eventosdesenho.js';
+import { paradasDe } from './js/paradas.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
@@ -1364,14 +1367,21 @@ const ui = {
   missionText: $('missionText'), invPanel: $('invPanel'), invList: $('invList'), deathScreen: $('deathScreen'),
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
-let bannerTimer = null;
+let bannerTimer = null, bannerHtml = '';
 function showBanner(html, dur = 3500) {
+  bannerHtml = html;
   ui.banner.innerHTML = html;
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
   if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500));
   if (!XR.presenting) calarPassos(dur);
+}
+/* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
+   se outra mensagem já tomou o lugar, não mexe nela */
+function calarBanner(html) {
+  if (bannerHtml === html) { clearTimeout(bannerTimer); ui.banner.classList.remove('show'); }
+  if (XR.presenting) { const a = XRHud.estado().aviso; if (a && a.visivel && a.texto === textoVR(html)) XRHud.mensagem(' ', 1); }
 }
 const BOAS_VINDAS = /^CALL OF AI/;   // em VR esse instante é dos primeiros passos
 /* a mensagem do jogo tira a dica da tela; ela volta quando a mensagem acabar */
@@ -1398,7 +1408,8 @@ const HitFeel = createHitFeel({ ui, SFX, FX, camera, xr: golpeXR });
 /* quem joga sem cabo também vira medida (js/xr/xrdiario.js) */
 const DiarioVR = createXrDiario({
   enviar: d => navigator.sendBeacon?.('/diag/vr', JSON.stringify(d)),
-  contexto: () => ({ online: !!window.__MP_active, dir: state.driving ? 1 : 0, voo: state.flying ? 1 : 0, vida: Math.round(player.health) }),
+  contexto: () => ({ online: !!window.__MP_active, dir: state.driving ? 1 : 0, voo: state.flying ? 1 : 0, vida: Math.round(player.health),
+    modo: XR.altura.modo, aj: Math.round(XR.altura.ajuste * 100) }),
 });
 window.addEventListener('pagehide', () => DiarioVR.fechar(performance.now(), true));
 function showHitmarker(flavor) {
@@ -2421,6 +2432,16 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
 let quadrosDeJogo = 0;
 function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
+/* o caminhão do comboio sai do GLB da frota, que chega depois do boot */
+function prepararEventos() {
+  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) prewarm.schedule(m);
+  if (EventosVista && !state.started) EventosVista.aquecer(csm.lights.length);   // este ramo também é a pausa
+}
+function eventosDoQuadro(dt, t) {
+  if (window.__BR_active || window.__MP_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);
+  FrotaDeEvento.seguir(Eventos.cena, dt);
+  EventosVista.update(dt, t, 1 - 0.45 * (scene.userData.noite || 0));
+}
 let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
@@ -3594,9 +3615,9 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
 {
   const rayHitMundo = Structures.rayHit, segMundo = Structures.segBlocked;
   Structures.rayHit = (o, d, maxDist, ignorar = null) =>
-    Math.min(rayHitMundo(o, d, maxDist), Veiculos.bloqueio(o, d, maxDist, ignorar), Volcano.reta(o, d, maxDist));
+    Math.min(rayHitMundo(o, d, maxDist), Veiculos.bloqueio(o, d, maxDist, ignorar), Volcano.reta(o, d, maxDist), Eventos ? Eventos.raio(o, d, maxDist) : Infinity);
   Structures.segBlocked = (a, b, ignorar = null) =>
-    segMundo(a, b) || Veiculos.segmento(a, b, ignorar) || Volcano.segmento(a, b);
+    segMundo(a, b) || Veiculos.segmento(a, b, ignorar) || Volcano.segmento(a, b) || !!(Eventos && Eventos.segmento(a, b));
 }
 /* SOLO sem sala: o estilhaço (js/grenades.js) também fere a lataria. No BR o
    br-game.js troca este gancho pelo dele, que faz o mesmo e fere os remotos. */
@@ -3916,6 +3937,7 @@ await bootFase('criaturas e missões');
 let Cannon = null; // Canhão de Circo — criado no FIM do init (pós-worldgen); Interact lê via getter
 let MapToys = null; // 5 atrações do mapa — idem; Interact e playerUpdate leem via referência
 let Secrets = null; // 3 segredos (armas trancadas) — depende de MapToys, vem por último
+let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
 const Interact = createInteract({ heightAt, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, isMobile: __mobile,
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
      segue (js/xr/xrrig.js); a régua passa a ser a CABEÇA, descontado o que o
@@ -4424,6 +4446,7 @@ const ToysRadar = (() => {
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.stroke();
     }
     if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw);
+    if (Eventos) Eventos.pintar(ctx, C, 95, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
   }
   return { draw };
@@ -4555,6 +4578,8 @@ function renderFrame() {
   if (XR.presenting) renderer.render(scene, camera);
   else composer.render();
 }
+/* a vista do último quadro desenhado acima do chão do jogo: é o que o ajuste de altura muda */
+const alturaDaVista = () => (player.dead || state.driving || state.flying || !player.onGround ? NaN : camera.matrixWorld.elements[13] - player.pos.y);
 function tick(forceDt) {
   const now = performance.now();
   _quadroN++;   // a oclusão se atualiza uma vez por quadro (oclusaoDoQuadro)
@@ -4562,7 +4587,7 @@ function tick(forceDt) {
   const simFrameDt = forceDt !== undefined ? frameDt : Math.min(frameDt, 0.05);
   // em XR `camera.position.y` é a cabeça acima do chão do aparelho
   if (!XR.presenting) DiarioVR.fechar(now, true);
-  else if (state.started && !state.paused) DiarioVR.quadro(frameDt * 1000, camera.position.y, now);
+  else if (state.started && !state.paused) DiarioVR.quadro(frameDt * 1000, camera.position.y, now, alturaDaVista());
   const dt = simFrameDt * timeScale;
   const intendedDt = frameDt * timeScale;
   lastNow = now;
@@ -4916,6 +4941,7 @@ function tick(forceDt) {
     Env.update(dt, menuT);
     Car.update(dt, menuT);
     prepararVeiculos();
+    prepararEventos();
     Heli.update(dt, menuT);
     Animals.update(dt, menuT);
     FX.update(dt);
@@ -5010,6 +5036,7 @@ function tick(forceDt) {
   passosDoQuadro();
   if (Cannon) Cannon.update(dt, t);
   if (MapToys) MapToys.update(dt, t);
+  if (Eventos) eventosDoQuadro(dt, t);
   if (Secrets) Secrets.update(dt, t);
   FX.update(dt);
   Amb.update(dt, t);
@@ -5441,6 +5468,7 @@ function resetarPartida() {
   switchAnim = 1;
 
   /* ---- inimigos e bichos ---- */
+  if (Eventos) Eventos.recomecar();   // antes: solta os soldados emprestados e tira os caminhões da frota
   for (let i = 0; i < Enemies.list.length; i++) {
     const e = Enemies.list[i], s = I.enemies[i];
     if (!s) break;
@@ -5902,6 +5930,24 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
     return b;
   } });
 
+/* EVENTOS DO SOLO (js/eventos.js decide, js/eventosdesenho.js desenha). Depois do
+   worldgen e em noSeed. No multijogador ficam desligados: quem nasce, morre e
+   entrega prêmio ali é decidido no aparelho de cada um. */
+noSeed(() => {
+  FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
+  const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
+  Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
+    lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
+    avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento,
+    frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
+    /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
+    ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
+      || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104) });
+  EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
+    modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
+  prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
+});
+
 /* em VR, as peças pequenas do cenário saem em poucos comandos (js/lotecena.js) */
 const LoteCena = createLoteCena({ scene, csmMat, emXR: () => XR.presenting, fora: () => [XR.rig] });
 
@@ -5953,7 +5999,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Estrada, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
