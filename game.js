@@ -2403,7 +2403,7 @@ function prepararEventos() {
 function eventosDoQuadro(dt, t) {
   if (window.__BR_active || window.__MP_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);
   FrotaDeEvento.seguir(Eventos.cena, dt);
-  EventosVista.update(dt, t, 1 - 0.62 * (scene.userData.noite || 0));
+  EventosVista.update(dt, t, 1 - 0.45 * (scene.userData.noite || 0));
 }
 let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
