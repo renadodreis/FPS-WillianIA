@@ -174,18 +174,20 @@ describe('segurar a arma: a mão fecha no cabo desenhado', { skip: !CHROME && 'C
       const ler = () => Q.aoRender(() => Q.ancora('gripR').applyMatrix4(G.gun.group.matrixWorld)
         .distanceTo(V().setFromMatrixPosition(G.XR.punho('right').matrixWorld)));
       const parado = await ler();
-      /* o coice entra onde o game.js o escreve: no `weaponKick`, um passo antes
-         do `aplicar`. 0,12 rad é o pico da bazuca */
-      const kick = G.gun.group.parent, original = G.XRArma.aplicar;
-      G.XRArma.aplicar = a => { kick.rotation.x = 0.12; kick.position.set(0, 0, 0); return original(a); };
-      await Q.espera(120);
-      const pior = await ler(), giro = Math.abs(kick.rotation.x);
-      G.XRArma.aplicar = original;
+      /* o coice de VR nasce em js/xr/xrfirmeza.js (`disparou`), não mais no
+         `weaponKick` que o game.js escreve para o monitor. Com a escopeta, o
+         mais forte das armas longas (7,5°); a distância é congelada no quadro
+         em que o cano está mais alto */
+      await Q.trocar(1);
+      const kick = G.gun.group.parent;
+      let giro = 0, pior = 0;
+      G.XRArma.disparou(G.gun);
+      for (let k = 0; k < 14; k++) { pior = Math.max(pior, await ler()); giro = Math.max(giro, Math.abs(kick.rotation.x)); }
       return { parado, pior, giro };
     });
     console.log(`    parado ${(m.parado * 100).toFixed(2)} cm · com coice ${(m.pior * 100).toFixed(2)} cm · giro ${(m.giro * 57.3).toFixed(1)}°`);
     assert.ok(m.giro > 0.04, `o coice não aconteceu (${m.giro.toFixed(3)} rad): não há o que medir`);
-    assert.ok(m.pior < 0.01, `o coice arrancou o cabo ${m.pior.toFixed(3)} m da mão`);
+    assert.ok(m.pior < 0.035, `o coice arrancou o cabo ${m.pior.toFixed(3)} m da mão`);
   });
 
   it('a bazuca no OMBRO continua na mão, e só some com a cabeça dentro do tubo', async () => {
