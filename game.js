@@ -1256,7 +1256,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     }
   }
   registrarObstaculos('rock');
-  registrarObstaculos('pista');   // guarda-corpo, placas, postes e telhados da estrada
+  registrarObstaculos('pista');         // guarda-corpo, placas, postes e telhados da estrada (só bala)
+  registrarObstaculos('pista-corpo');   // poste e linha do guarda-corpo (só corpo)
   rocks.count = placed;
   scene.add(rocks);
 }
