@@ -9,7 +9,11 @@
    Aqui, só para o piloto e só dentro da sessão: o vidro opaco sai da frente e
    entram painel, volante e montantes. A cabine parada em volta do jogador é o
    que a Meta recomenda contra enjoo em veículo ("Incorporate geometry like
-   vehicle cabins, cockpits"). O buggy já vem inteiro de fábrica e não ganha nada.
+   vehicle cabins, cockpits"). O buggy já vem inteiro de fábrica: dele só se
+   separa o volante, para girar.
+
+   E o VELOCÍMETRO: o do monitor é DOM, que o headset não desenha. Aqui ele é um
+   mostrador no painel do veículo, uma malha só, repintada quando o número muda.
 
    Quem está de fora vê o carro de sempre, e as caixas de bala
    (js/veiculo-vida.js) não sabem que isto existe. Nada nasce no boot: a cabine é
@@ -46,6 +50,22 @@ const tubo = (cor, x, y, z, r, h, eixo = 'z') => ({ g: new THREE.CylinderGeometr
 const relogio = (x, y, z, r) => [tubo(FUNDO, x, y, z, r, 0.01, 'x'),
   { g: new THREE.TorusGeometry(r, 0.005, 6, 24).rotateY(Math.PI / 2), cor: MOSTRADOR, x: x - 0.005, y, z },
   { g: new THREE.BoxGeometry(0.004, 0.007, r * 0.85).translate(0, 0, r * 0.35).rotateX(0.8), cor: LARANJA, x: x - 0.008, y, z }];
+
+/* o volante que já vem modelado (buggy): a caixa que o contém, no espaço da
+   carroceria. Medido nas ilhas da malha: aro, raios e cubo cabem aqui; a coluna,
+   o painel e o apoio da porta ficam fora. */
+const VOLANTE_DO_MODELO = {
+  'BUGGY': { min: [0.42, -0.79, -0.48], max: [0.512, -0.52, -0.18] },
+};
+
+/* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. */
+export const VELOCIMETRO = {
+  'BUGGY': [0.6, 0.14, -0.33, 0.13],
+  'ESPORTIVO GT': [0.258, 0.165, -0.33, 0.07],
+  'CAMINHÃO MILITAR': [0.92, 1.08, -0.2, 0.13],
+  'HELI': [1.76, 1.025, 0, 0.2],
+};
+const VEL_CV = [256, 102], VEL_MS = 120;   // repinta no máximo ~8 vezes por segundo
 
 const FUNDO = 0x0b0c0e, LARANJA = 0xff7a1a, PRETO = 0x17191c, GRAFITE = 0x2c3036, MOSTRADOR = 0xd9dde2;
 const RECEITA = {
@@ -129,8 +149,44 @@ function semVidro(malha, cores) {
   return nova;
 }
 
-export function criarCabines({ csmMat = m => m } = {}) {
-  let material = null, dentro = null;   // { raiz, volante, veiculo, desfazer }
+/* Separa da malha os triângulos inteiros dentro da caixa. Devolve o que fica (os
+   mesmos vértices) e o que sai (vértices próprios), ou null se nada cabe nela. */
+function separar(malha, { min, max }) {
+  const g = malha.geometry, p = g.attributes.position, ix = g.index, fica = [], sai = [];
+  const dentro = i => {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    return x > min[0] && x < max[0] && y > min[1] && y < max[1] && z > min[2] && z < max[2];
+  };
+  for (let t = 0, n = ix ? ix.count : p.count; t < n; t += 3) {
+    const v = ix ? [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)] : [t, t + 1, t + 2];
+    (v.every(dentro) ? sai : fica).push(...v);
+  }
+  if (!sai.length) return null;
+  const resto = new THREE.BufferGeometry(), solta = new THREE.BufferGeometry();
+  for (const n in g.attributes) {
+    const a = g.attributes[n], dado = new Float32Array(sai.length * a.itemSize);
+    sai.forEach((i, k) => { for (let c = 0; c < a.itemSize; c++) dado[k * a.itemSize + c] = a.getComponent(i, c); });
+    resto.setAttribute(n, a);
+    solta.setAttribute(n, new THREE.BufferAttribute(dado, a.itemSize));
+  }
+  resto.setIndex(fica);
+  return { resto, solta };
+}
+/* Centro do aro e eixo dele, virado para o motorista: o aro é quase vertical e
+   só tomba em X, então a inclinação é a reta x(y) dos vértices. */
+function eixoDoAro(g) {
+  const centro = new THREE.Vector3(), p = g.attributes.position;
+  g.computeBoundingBox(); g.boundingBox.getCenter(centro);
+  let sxy = 0, syy = 0;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) - centro.y;
+    sxy += (p.getX(i) - centro.x) * y; syy += y * y;
+  }
+  return { centro, eixo: new THREE.Vector3(-1, sxy / syy, 0).normalize() };
+}
+
+export function criarCabines({ csmMat = m => m, doc = typeof document === 'undefined' ? null : document } = {}) {
+  let material = null, dentro = null;   // { raiz, volante, mostrador, some, entra }
   const prontas = new WeakMap();        // grupo do veículo -> peças montadas
 
   function montar(nome, grupo, corpo) {
@@ -164,13 +220,61 @@ export function criarCabines({ csmMat = m => m } = {}) {
       aberta.visible = false;
       c.some.push(m); c.entra.push(aberta);
     });
+    const caixaV = corpo && VOLANTE_DO_MODELO[nome];
+    if (caixaV) separarVolante(c, corpo, caixaV);
     for (const m of c.entra) corpo.add(m);
+    montarMostrador(c, nome, grupo);
     return c;
+  }
+
+  function separarVolante(c, corpo, caixaV) {
+    /* o volante é de um material só; o que mais cair na caixa é ponta de coluna */
+    let p = null;
+    corpo.traverse(m => {
+      const s = m.isMesh && separar(m, caixaV);
+      if (s && (!p || s.solta.attributes.position.count > p.solta.attributes.position.count)) p = { m, ...s };
+    });
+    if (!p) return;
+    const { centro, eixo } = eixoDoAro(p.solta);
+    const coluna = new THREE.Group();
+    coluna.name = 'volanteDoModelo';
+    coluna.position.copy(centro);
+    coluna.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), eixo);
+    coluna.updateMatrix();
+    const volta = coluna.matrix.clone().invert();
+    const resto = new THREE.Mesh(p.resto, p.m.material);
+    c.volante = new THREE.Mesh(p.solta.applyMatrix4(volta), p.m.material);
+    coluna.add(c.volante);
+    resto.visible = coluna.visible = false;
+    c.some.push(p.m); c.entra.push(resto, coluna);
+  }
+
+  function montarMostrador(c, nome, grupo) {
+    const onde = VELOCIMETRO[nome];
+    if (!onde || !doc) return;
+    const cv = doc.createElement('canvas');
+    [cv.width, cv.height] = VEL_CV;
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const [x, y, z, w] = onde;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * VEL_CV[1] / VEL_CV[0]),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    m.name = 'velocimetroDaCabine';
+    m.position.set(x, y, z);
+    /* de frente para o olho do motorista, no espaço do próprio veículo */
+    const olho = new THREE.Vector3().fromArray(OLHO[nome]).sub(m.position).normalize();
+    const lado = new THREE.Vector3(0, 1, 0).cross(olho).normalize();
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(lado, new THREE.Vector3().crossVectors(olho, lado), olho));
+    m.visible = false;
+    grupo.add(m);
+    c.mostrador = m;
+    c.vel = { ctx: cv.getContext('2d'), tex, texto: '', em: -Infinity };
   }
 
   function sair() {
     if (!dentro) return;
     if (dentro.raiz) dentro.raiz.visible = false;
+    if (dentro.mostrador) dentro.mostrador.visible = false;
     for (const m of dentro.some) m.visible = true;
     for (const m of dentro.entra) m.visible = false;
     dentro = null;
@@ -189,11 +293,32 @@ export function criarCabines({ csmMat = m => m } = {}) {
       sair();
       dentro = c;
       if (c.raiz) c.raiz.visible = true;
+      if (c.mostrador) c.mostrador.visible = true;
       for (const m of c.some) m.visible = false;
       for (const m of c.entra) m.visible = true;
     },
     /* `esterco` em radianos na roda, positivo à esquerda; volante ~6:1 */
     volante(esterco) { if (dentro && dentro.volante) dentro.volante.rotation.z = esterco * 4; },
+    /* km/h no mostrador; `altura` (m) só no helicóptero */
+    velocidade(kmh, altura = null) {
+      const v = dentro && dentro.vel;
+      if (!v) return;
+      const texto = altura === null ? String(Math.round(kmh)) : `${Math.round(kmh)}|${Math.round(altura)}`;
+      const t = performance.now();
+      if (texto === v.texto || t - v.em < VEL_MS) return;
+      v.texto = texto; v.em = t;
+      const { ctx } = v, [w, h] = VEL_CV;
+      ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, w, h);
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      texto.split('|').forEach((n, i, l) => {
+        const x = w * (i + 0.5) / l.length;
+        ctx.fillStyle = '#ffffff'; ctx.font = `bold ${l.length > 1 ? 58 : 74}px system-ui, sans-serif`;
+        ctx.fillText(n, x, 40);
+        ctx.fillStyle = '#ffb35c'; ctx.font = 'bold 24px system-ui, sans-serif';
+        ctx.fillText(i ? 'm de altura' : 'km/h', x, 86, w / l.length - 8);
+      });
+      v.tex.needsUpdate = true;
+    },
     sair,
     get dentro() { return !!dentro; },
   };

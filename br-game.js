@@ -633,6 +633,15 @@
     }
 
     /* =============== faca (melee) =============== */
+    /* A LÂMINA NÃO ATRAVESSA PAREDE: do punho até a pele do alvo (o raio dele,
+       não a folga de 0,25 m do golpe) o caminho tem de estar livre, com a MESMA
+       régua do tiro. O alcance de 2,6 m não muda. */
+    const _lamina = new THREE.Vector3();
+    function laminaChega(origin, s) {
+      const L = _lamina.copy(s.c).sub(origin).length();
+      if (L <= s.r) return true;
+      return MP.rayBlockedAt(origin, _lamina.multiplyScalar(1 / L), L - s.r) >= L - s.r;
+    }
     window.__BR_melee = function (origin, dir, dmg) {
       let bestD = Infinity, bestMeta = null, bestPart = null;
       for (const meta of combatTargets()) {
@@ -642,7 +651,7 @@
         if (pos && pos.distanceToSquared(origin) > 5.2 * 5.2) continue;
         for (const s of target.hitSpheres()) {
           const d = segSphere(origin, dir, 2.6, s.c, s.r + 0.25);
-          if (d >= 0 && d < bestD) { bestD = d; bestMeta = meta; bestPart = s.part; }
+          if (d >= 0 && d < bestD && laminaChega(origin, s)) { bestD = d; bestMeta = meta; bestPart = s.part; }
         }
       }
       if (bestMeta) {
@@ -1191,6 +1200,7 @@
         if (c.loot) c.loot.visible = false; // saqueado: cavidade fica VAZIA (leitura à distância)
       }
     }
+    const aPe = () => !MP.state.driving && !MP.state.flying;
     function nearestCrate() {
       const P = MP.player.pos;
       let best = null, bd = 2.4 * 2.4;
@@ -2038,7 +2048,8 @@
         else if (S.phase === 'FALL' && !S.chuteOpen) { S.chuteOpen = true; window.__FP_pose = 'chute'; UI.hint('🪂 paraquedas aberto', 1800); }
         else if (S.phase === 'SPECT') { spectIdx++; spectDe = null; updateSpectBar(); }   // mesmo sendo o único, volta à frente
       }
-      if (e.code === 'KeyE' && S.phase === 'PLAY' && !MP.player.dead && !MP.state.paused) tryOpenCrate();
+      // dirigindo ou voando a tecla é de SAIR (js/interact.js): um aperto, uma coisa
+      if (e.code === 'KeyE' && S.phase === 'PLAY' && !MP.player.dead && !MP.state.paused && aPe()) tryOpenCrate();
       if (S.phase === 'PLAY') {
         if (e.code === 'Digit4') G.switchWeapon(3);
         if (e.code === 'Digit5') G.switchWeapon(4);
@@ -2608,13 +2619,13 @@
          baú ao alcance — a cada quadro, porque a dica logo abaixo tem folga
          de 0,15 s e o botão não pode esperar por ela. Lido pelo game.js
          (`disponivel` do createTouchControls). */
-      window.__BR_bauPerto = S.phase === 'PLAY' && !MP.player.dead && !!nearestCrate();
+      window.__BR_bauPerto = S.phase === 'PLAY' && !MP.player.dead && aPe() && !!nearestCrate();
       /* prompt de baú + HUD (com folga, não a cada frame) */
       promptAcc += dt;
       if (promptAcc > 0.15) {
         promptAcc = 0;
         if (S.phase === 'PLAY' && !MP.player.dead) {
-          const c = nearestCrate();
+          const c = aPe() && nearestCrate();
           if (c) UI.hint(`<b style="color:#ffd76a">${nomeDoControle('use')}</b> — ABRIR BAÚ`);
           else if (UI.hintBox.innerHTML.includes('ABRIR BAÚ')) UI.hint('');
         }
