@@ -47,6 +47,7 @@ test('mesmo assunto substitui; quem esperou e deixou de valer não entra; emiss�
   vale = false; p.anda(6); assert.equal(p.tela.length, 1);
   p.A.dizer('🎯 3 — restam 20s', 700); p.A.dizer('🎯 4 — restam 19s', 700); assert.equal(p.tela.length, 3);
   p.anda(3); p.A.dizer('A · b', 4000, E); assert.equal(p.A.ocupada(), true); p.outro(); assert.equal(p.A.ocupada(), false);
+  p.A.ocupar(3000); p.anda(2.9); assert.equal(p.A.ocupada(), true, 'banner do computador não segura a pista'); p.anda(0.2); assert.equal(p.A.ocupada(), false);
 });
 
 test('os itens de uma caixa cabem numa linha, e o resumo de um baú vai para o painel', async () => {

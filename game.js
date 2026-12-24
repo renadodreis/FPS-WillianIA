@@ -1371,17 +1371,14 @@ const ui = {
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
 let bannerTimer = null, bannerHtml = '';
-let _avisoAte = 0;                                 // até quando a tela tem dono (js/voltadapista.js espera a vez)
-const telaOcupada = () => performance.now() < _avisoAte || Avisos.ocupada();
 function showBanner(html, dur = 3500, regra = null) {
-  _avisoAte = performance.now() + dur;
   bannerHtml = html;
   ui.banner.innerHTML = html;
   ui.banner.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
   if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500), { nivel: NIVEL.EVENTO, ...regra });
-  if (!XR.presenting) calarPassos(dur);
+  if (!XR.presenting) { Avisos.ocupar(dur); calarPassos(dur); }
 }
 /* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
    se outra mensagem já tomou o lugar, não mexe nela */
@@ -1400,7 +1397,6 @@ function avisoVR(html, ms = 3500, regra = undefined) {
   const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
   if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
   _avisoVRChave = chave; _avisoVREm = agora;
-  _avisoAte = Math.max(_avisoAte, agora + ms);
   calarPassos(ms);
   Avisos.dizer(txt, ms, regra);
   return true;
@@ -5966,7 +5962,7 @@ noSeed(() => {
 });
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
-const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: telaOcupada, addScore, sorte: sorteador(Date.now() >>> 0),
+const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: Avisos.ocupada, addScore, sorte: sorteador(Date.now() >>> 0),
   ativo: () => !window.__BR_active && !window.__MP_active,
   recorde: { ler: () => { try { return Number(localStorage.getItem(RECORDE_DA_VOLTA)) || 0; } catch { return 0; } },
     gravar: v => { try { localStorage.setItem(RECORDE_DA_VOLTA, v.toFixed(2)); } catch { /* sem armazenamento: vale a sessão */ } } } });

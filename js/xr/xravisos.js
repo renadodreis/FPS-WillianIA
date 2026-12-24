@@ -35,7 +35,7 @@ export function nivelDe(texto, base = NIVEL.NOTA, ms = 0) {
    `emissao()` diz qual foi a última: se outro mexeu no painel, o lugar não é
    mais nosso. `mostrarItem(texto, ms)` pinta a linha pequena. */
 export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () => {} }) {
-  let atual = null, fila = [], itens = [];
+  let atual = null, fila = [], itens = [], fora = 0;
   const seg = () => agora() / 1000;
   const noAr = t => !!atual && t < atual.fim && (!emissao || emissao() === atual.emissao);
 
@@ -87,8 +87,10 @@ export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () =
   return {
     dizer, update() { if (fila.length) andar(seg()); },
     /* quem pode esperar pergunta antes (js/voltadapista.js) */
-    ocupada: () => fila.length > 0 || noAr(seg()),
-    limpar() { atual = null; fila = []; itens = []; },
+    ocupada: () => fila.length > 0 || noAr(seg()) || seg() < fora,
+    /* o banner do computador e do celular, que não passa por este painel */
+    ocupar(ms) { fora = seg() + ms / 1000; },
+    limpar() { atual = null; fila = []; itens = []; fora = 0; },
     estado: () => ({ atual: atual && { texto: atual.texto, nivel: atual.nivel }, fila: fila.map(f => f.texto), itens: itens.map(i => i.texto) }),
   };
 }
