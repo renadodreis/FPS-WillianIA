@@ -587,7 +587,7 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   if (pista) {
     const moveis = moveisDe(pista, heightAt);
     for (const m of [...paradasDe(pista, heightAt).malhas, ...moveis.malhas]) solidos.push(solidoDaMalha(m));
-    for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista', bala: false, pista: true,
+    for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista-corpo', bala: false, pista: true,
       y0: c.y0, y1: c.y1, ...(c.y1 - c.y0 < 3 ? { corpoAte: c.y0 } : {}) });
   }
   // canhão e atrações: evitam construções E POIs (os sítios da semente, não os

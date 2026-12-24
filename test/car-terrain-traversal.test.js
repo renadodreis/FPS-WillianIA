@@ -53,6 +53,11 @@ describe('Travessia veicular por bioma (Chrome headless)', { skip: !CHROME && 'C
           for (const o of G.obstaclesNear(px, pz)) {
             if (o.category !== 'softVegetation' && Math.hypot(px - o.x, pz - o.z) < o.r + 3.2) { ok = false; break; }
           }
+          // construção no caminho também é obstáculo rígido (as paradas da estrada
+          // ficam em terreno plano, que é o que este corredor procura)
+          for (const w of G.Structures.walls) {
+            if (!w.noCollide && px > w.x0 - 3.2 && px < w.x1 + 3.2 && pz > w.z0 - 3.2 && pz < w.z1 + 3.2) { ok = false; break; }
+          }
           const dc = Math.hypot(px + 340, pz - 130), dv = Math.hypot(px - 420, pz + 420);
           if (dc < 130 || dv < 135) ok = false;
         }

@@ -297,7 +297,7 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
   const paradas = PARADAS.map(p => {
     if (p.x !== null) return p;
     const borda = Math.min(...circuito.pontos.filter(c => c.x > 400 && Math.abs(c.z - p.z) < p.hz + 4).map(c => c.x));
-    return { ...p, x: borda - PISTA.MEIA - p.hx - 0.4 };
+    return { ...p, x: borda - PISTA.MEIA - p.hx - 3.4 };
   }).map(p => ({ ...p, y: 0, s: maisPerto(circuito, p.x, p.z).s }));
   const meioDaPonte = maisPerto(circuito, (PONTE.x0 + PONTE.x1) / 2, PONTE.z);
   const presos = paradas.map(p => ({ s: p.s, meia: (p.frente === 'S' || p.frente === 'N' ? p.hx : p.hz) + 14, volta: 70, parada: p }));
@@ -386,7 +386,7 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
       return 1 - suave(d, 0, L);
     };
     if (pes > 0) {
-      const y = som / pes, d = Math.sqrt(md); longe = suave(d, 4, 11);
+      const y = som / pes, d = Math.sqrt(md); longe = suave(d, 8, 14);
       let w = talude(y, Math.max(0, d - PISTA.PLATO));
       // debaixo da ponte a cabeceira acaba em 18 m: o aterro comum taparia o vão
       if (Math.abs(z - ponte.z) < PISTA.ALCANCE) w = Math.min(w, 1 - suave(Math.min(x - ponte.x0, ponte.x1 - x), 4, 18));

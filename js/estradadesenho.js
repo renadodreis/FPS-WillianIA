@@ -49,10 +49,10 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
   const m = malhaDaPista(pista, heightAt);
   // pátio das paradas: o mesmo asfalto, sem faixa (lado 3 cai entre o eixo e a borda)
   for (const q of paradasDe(pista, heightAt).patios) {
-    const nx = Math.ceil((q.x1 - q.x0) / 4), nz = Math.ceil((q.z1 - q.z0) / 4), b = m.pos.length / 3;
+    const nx = Math.ceil((q.x1 - q.x0) / 2.5), nz = Math.ceil((q.z1 - q.z0) / 2.5), b = m.pos.length / 3;
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
       const x = q.x0 + (q.x1 - q.x0) * i / nx, z = q.z0 + (q.z1 - q.z0) * j / nz;
-      m.pos.push(x, Math.max(q.y, heightAt(x, z)) + 0.045, z); m.uv.push(3, 3); m.marca.push(0, 0, 0);
+      m.pos.push(x, heightAt(x, z) + 0.05, z); m.uv.push(3, 3); m.marca.push(0, 0, 0);
       if (i && j) { const d = b + i * (nz + 1) + j, a = d - nz - 1; m.idx.push(a - 1, a, d, a - 1, d, d - 1); }
     }
   }
