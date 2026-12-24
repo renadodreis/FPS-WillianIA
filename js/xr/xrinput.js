@@ -589,6 +589,9 @@ export function criarEntradaXR({ empunhadura = 'apertar' } = {}) {
     empunhando: () => true,
     apoiando: () => apoioBotao,
     mirando: () => mirarBotao,
+    /* desfaz o agachar do botão: a pessoa pediu para ficar de pé por outro caminho
+       (RECENTRAR, ou o analógico com o corpo já baixo) */
+    levantar() { agachado = false; },
     /* Sessão nova nasce com a arma na mão, em pé e sem corrida travada: é o
        que o jogador espera ao voltar. Chamado pelo `onExit`. */
     reset: () => {

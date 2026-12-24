@@ -395,17 +395,22 @@ export function createXrHud({
      de uma palavra é o jeito de deixar o aviso ilegível justamente no caso
      longo, que é o urgente. */
   function linhasDe(ctx, texto, maxPx) {
-    const palavras = String(texto).split(/\s+/).filter(Boolean);
-    const linhas = [];
-    let atual = '';
-    for (const p of palavras) {
-      const t = atual ? atual + ' ' + p : p;
-      if (atual && ctx.measureText(t).width > maxPx && linhas.length < AVISO_LINHAS - 1) {
-        linhas.push(atual); atual = p;
-      } else atual = t;
-    }
-    if (atual) linhas.push(atual);
-    return linhas.slice(0, AVISO_LINHAS);
+    const cabe = t => ctx.measureText(t).width <= maxPx;
+    const encher = (pedacos, sep) => {
+      const linhas = [];
+      let atual = '';
+      for (const p of pedacos) {
+        const t = atual ? atual + sep + p : p;
+        if (atual && !cabe(t) && linhas.length < AVISO_LINHAS - 1) { linhas.push(atual); atual = p; } else atual = t;
+      }
+      if (atual) linhas.push(atual);
+      return linhas;
+    };
+    const t = String(texto).trim();
+    /* primeiro ENTRE os itens ("A: sobe · X: sai"): por palavra, "A:" ficava numa
+       linha e "sobe" na outra */
+    const itens = encher(t.split(/\s+·\s+/).filter(Boolean), ' · ');
+    return itens.every(cabe) ? itens : encher(t.split(/\s+/).filter(Boolean), ' ');
   }
 
   function pintarAviso() {
