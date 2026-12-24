@@ -1372,7 +1372,7 @@ export function createFpBody(deps) {
     }
     const escala = bodyRoot.scale.x || 1;
     pai.updateWorldMatrix(true, false);
-    const piso = _pisoC.setFromMatrixPosition(pai.matrixWorld).y;
+    const piso = _pisoC.setFromMatrixPosition(pai.matrixWorld).y + (bodyRoot.userData.pisoY || 0);
     bodyRoot.updateWorldMatrix(true, true);
     _alvoOlho.setFromMatrixPosition(bodyRoot.matrixWorld);
     const precisa = piso - (_alvoOlho.y + colunaGeo.quadril * escala);
@@ -1511,14 +1511,14 @@ export function createFpBody(deps) {
     }
     /* O PISO, EM MUNDO. Em VR a raiz do boneco é filha do RIG, e o rig É o
        espaço de referência `local-floor` posto no mapa: y = 0 dentro dele é o
-       chão em que o jogador está pisando (js/xr/xrrig.js). O rig só guina, de
+       chão do APARELHO, e `pisoY` leva ao do jogo (js/xr/xrbody.js, `assentar`). O rig só guina, de
        modo que a altura do piso em mundo é a origem dele. No desktop não há
        piso nenhum a consultar aqui — o corpo é filho da CÂMERA — e as duas
        guardas abaixo ficam desligadas. */
     let piso = null;
     if (emXR) {
       paiCorpo.updateWorldMatrix(true, false);
-      piso = _pisoV.setFromMatrixPosition(paiCorpo.matrixWorld).y;
+      piso = _pisoV.setFromMatrixPosition(paiCorpo.matrixWorld).y + (bodyRoot.userData.pisoY || 0);
       /* frente HORIZONTAL do corpo (o modelo olha para −Z da raiz) */
       _fwP.set(0, 0, -1).transformDirection(bodyRoot.matrixWorld);
       _fwP.y = 0;
