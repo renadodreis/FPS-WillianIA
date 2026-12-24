@@ -303,11 +303,14 @@ describe('BR — geometria e combate do Golem', { skip: !CHROME && 'Chrome não 
       toPlayer.y = 0; toPlayer.normalize();
       const visualForward = new window.__MP.THREE.Vector3(0, 0, -1)
         .applyQuaternion(boss.group.quaternion).normalize();
-      return { shots: golemShots, aimDot: visualForward.dot(toPlayer) };
+      // o corpo DESENHADO (js/golem.js) olha para +Z do grupo dele
+      const yaw = boss.golem.corpo.group.rotation.y;
+      return { shots: golemShots, aimDot: visualForward.dot(toPlayer), corpoDot: Math.sin(yaw) * toPlayer.x + Math.cos(yaw) * toPlayer.z };
     });
     assert.ok(state.shots > beforeShots, 'Golem não disparou nenhum ataque à distância');
     assert.ok(state.aimDot > 0.95,
       `Golem disparou de lado/de costas (dot com o alvo=${state.aimDot.toFixed(3)})`);
+    assert.ok(state.corpoDot > 0.85, `o corpo desenhado disparou de lado (dot=${state.corpoDot.toFixed(3)})`);
   });
 
   it('pisão não acerta jogador muitos metros acima', async () => {

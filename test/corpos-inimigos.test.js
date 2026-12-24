@@ -115,6 +115,24 @@ describe('Corpo dos inimigos', () => {
     assert.ok(brilho(1) > brilho(0) * 3, `olho ${brilho(0)} → ${brilho(1)}`);
   });
 
+  /* quem está de colete se reconhece a 15 m, de dia e de noite, SEM brilhar: a cor é
+     da luz. Lido do que vai para a placa: quanto do colete é claro, de cada lado, e
+     que nada nele emite */
+  it('o colete tem faixa clara dos quatro lados, muito acima da farda, e nenhum brilho', () => {
+    const c = P.por('soldado', { escala: 0.8333, classe: P.CLASSE.SOLDADO | P.CLASSE.COLETE }); c.quadro(1 / 60); P.desenho(c);
+    const at = P.C.especies.soldado.malha.geometry.attributes, ix = P.C.especies.soldado.malha.geometry.index.array;
+    const Y = i => 0.2126 * at.aCor.getX(i) + 0.7152 * at.aCor.getY(i) + 0.0722 * at.aCor.getZ(i), area = { frente: 0, costas: 0, esquerda: 0, direita: 0 };
+    for (let t = 0; t < ix.length; t += 3) {
+      if (at.aPeca.getY(ix[t]) !== P.CLASSE.COLETE) continue;
+      const [A, B, D] = [0, 1, 2].map(k => new P.THREE.Vector3().fromBufferAttribute(at.position, ix[t + k]));
+      assert.equal(at.aBrilho.getX(ix[t]) + at.aBrilho.getY(ix[t]) + at.aBrilho.getZ(ix[t]), 0, 'peça do colete que brilha no escuro');
+      if (Y(ix[t]) < 0.5) continue;
+      const n = B.sub(A).cross(D.sub(A)).multiplyScalar(0.5);
+      area.frente += Math.max(0, n.z); area.costas += Math.max(0, -n.z); area.esquerda += Math.max(0, n.x); area.direita += Math.max(0, -n.x);
+    }
+    for (const k in area) assert.ok(area[k] > 0.012, `${k}: ${(area[k] * 1e4).toFixed(0)} cm² de faixa clara`);
+  });
+
   /* o canhão do robô flutuava a 11 cm do cotovelo e os ombros, a 6 cm do tórax:
      ninguém media se as peças encostam. Vão da superfície de cada osso à do que o
      segura (amostra de um lado, triângulo do outro) */

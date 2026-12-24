@@ -174,7 +174,7 @@ export function createEnemies(deps) {
       name: (suit ? 'Executivo' : plan && plan.army ? 'Soldado' : heavy ? 'Robô' : NAMES[idx % NAMES.length]) + '-' + String(idx + 1).padStart(2, '0'),
       group: g,
       corpo: Corpos.corpo(heavy ? 'robo' : 'soldado', g, { fica: !!plan, chao: plan && plan.floorY !== undefined ? null : heightAt,
-        classe: suit ? CLASSE.EXECUTIVO : CLASSE.SOLDADO | (idx % 2 ? CLASSE.MOCHILA : 0),
+        classe: suit ? CLASSE.EXECUTIVO : CLASSE.SOLDADO | (idx % 2 && !comColete ? CLASSE.MOCHILA : 0),   // a mochila tapava a faixa das costas
         tinta: heavy ? 0x7d8791 : plan ? AREIA : FARDAS[idx % 3] }),
       colete: 0, comColete, socoT: -1, socou: false, nextMelee: 0,
       alive: true, health: 100,

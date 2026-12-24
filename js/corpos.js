@@ -24,7 +24,7 @@ export { CLASSE };
 const N_OSSOS = OSSOS.length, COR = N_OSSOS * 3, COLUNAS = COR + 2;
 const LONGE = 320;                              // além da névoa
 const TAU = Math.PI * 2;
-export const QUEDA_S = Object.freeze({ soldado: 9, esqueleto: 3.4, zumbi: 6, robo: 9 });
+export const QUEDA_S = Object.freeze({ soldado: 9, esqueleto: 3.4, zumbi: 6, robo: 9, golem: 4.6 });
 
 /* ESFERAS DE ACERTO, presas aos ossos que se desenham: [osso, y, z, raio, parte]
    (x = 0 no osso; escala do corpo por cima). Eram três ou quatro fixas em cima
@@ -36,6 +36,7 @@ const ACERTO = Object.fromEntries(Object.entries({
   esqueleto: [['cabeca', 0.17, 0, 0.22], ['torso', 0.36, 0, 0.25], ['torso', 0.08, 0, 0.21], ...perna([-0.22, 0, 0.15], [-0.22, 0, 0.14], [-0.03, 0.06, 0.12], [-0.12, 0, 0.13], [-0.2, 0, 0.12])],
   zumbi: [['cabeca', 0.18, 0, 0.23], ['torso', 0.38, -0.01, 0.29], ['torso', 0.08, 0, 0.26], ...perna([-0.2, 0, 0.18], [-0.2, 0, 0.16], [-0.03, 0.05, 0.13], [-0.15, 0, 0.15], [-0.24, 0, 0.14])],
   robo: [['cabeca', 0.16, 0.02, 0.24], ['torso', 0.48, -0.06, 0.34], ['torso', 0.16, 0, 0.27], ...perna([-0.14, 0, 0.2], [-0.2, 0, 0.19], [-0.04, 0.08, 0.18], [-0.05, 0, 0.21], [-0.2, 0, 0.15]), ['arma', 0, 0.12, 0.17], ['arma', 0, 0.42, 0.14]],
+  golem: [['cabeca', 0.55, 0.04, 0.68], ['torso', 1.05, -0.1, 0.93], ['torso', 0.35, 0, 0.74], ['torso', 1.72, -0.1, 0.76], ...perna([-0.38, 0, 0.57], [-0.45, 0, 0.59], [-0.12, 0.25, 0.52], [-0.1, 0, 0.63], [-0.6, 0, 0.66]), ['bracoE', -0.75, 0, 0.46], ['bracoD', -0.75, 0, 0.46], ['antebracoE', -1.15, 0, 0.55], ['antebracoD', -1.15, 0, 0.55], ['peE', -0.14, 0.72, 0.34], ['peD', -0.14, 0.72, 0.34]],
 }).map(([k, l]) => [k, l.map(([o, y, z, r]) => ({ o: O[o], y, z, r, part: o === 'cabeca' ? 'head' : 'body' }))]));
 
 /* ---------------- shader: osso, cor e roupa saem da linha do indivíduo ---------------- */
@@ -116,7 +117,7 @@ function moldar(especie, g, repartir) {
   const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
   for (let t = 0; t < ix.length; t += 3) {
     const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 64 + cl;
-    if ((cl & CLASSE.FOGO) || (o === O.arma && (especie === 'esqueleto' || especie === 'zumbi'))) continue;
+    if ((cl & CLASSE.FOGO) || (o === O.arma && especie !== 'soldado' && especie !== 'robo')) continue;
     let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
     const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
     const lado = Math.max(Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1], P[c + 2] - P[b + 2]), Math.hypot(P[a] - P[c], P[a + 1] - P[c + 1], P[a + 2] - P[c + 2]));
@@ -132,6 +133,9 @@ function moldar(especie, g, repartir) {
   return out;
 }
 const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
+
+/* osso solto ou pedra empilhada: morre desmontando */
+const desmonta = c => c.especie === 'esqueleto' || c.especie === 'golem';
 
 /* ================= O INDIVÍDUO ================= */
 function criarIndividuo(especie, group, semente) {
@@ -174,14 +178,14 @@ function criarIndividuo(especie, group, semente) {
       P.impacto = Math.max(0, P.impacto - dt * 3.2);
     },
     /* metros por ciclo (dois passos): 1,3 m andando, 2,3 correndo */
-    ciclo() { return (especie === 'robo' ? 0.95 : 0.55) + 0.42 * Math.min(5, this.vel); },
+    ciclo() { return md.ciclo + 0.42 * Math.min(5, this.vel); },
     apoio() { return 0.62 - 0.27 * suave((this.vel - 1.6) / 2.2); },   // correndo, o pé fica menos tempo no chão
     /* algum pé no ar, ou longe de onde ele descansa? */
     torto() {
       for (let i = 0; i < 2; i++) {
         const q = this.pe[i]; if (q.ar) return true;
         lugar(this, i, this.px, this.pz, this.py, _casa);
-        if (Math.hypot(q.x - _casa.x, q.z - _casa.z) > 0.09 || Math.abs(Math.atan2(Math.sin(q.f - this.py), Math.cos(q.f - this.py))) > 0.4) return true;
+        if (Math.hypot(q.x - _casa.x, q.z - _casa.z) > 0.09 * md.tam || Math.abs(Math.atan2(Math.sin(q.f - this.py), Math.cos(q.f - this.py))) > 0.4) return true;
       }
       return false;
     },
@@ -192,12 +196,12 @@ function criarIndividuo(especie, group, semente) {
       this.sx = (dx * c - dz * s) / n; this.sz = (dx * s + dz * c) / n;
       posar(this); this.morte = 0; this.pose.golpe = -1; this.pose.fogo = false;
       this.group.updateMatrix(); this.base.copy(this.group.matrix);
-      if (especie === 'esqueleto') this.solta = this.ossos.map((m, i) => {
+      if (desmonta(this)) this.solta = this.ossos.map((m, i) => {
         /* cada peça cai deitada: o eixo comprido dela termina na horizontal */
         const q0 = new THREE.Quaternion().setFromRotationMatrix(m), eixo = new THREE.Vector3(0, i === O.arma ? 0 : 1, i === O.arma ? 1 : 0).applyQuaternion(q0);
         const deitado = new THREE.Vector3(eixo.x + 0.01, 0, eixo.z + 0.02).normalize(), acaso = k => (i * k) % 7 - 3;
         return { x: m.elements[12], y: m.elements[13], z: m.elements[14], q0, q1: new THREE.Quaternion().setFromUnitVectors(eixo, deitado).multiply(q0), w: acaso(17) * 0.55,
-          chao: i === O.torso || i === O.antebracoE ? 0.18 : i === O.cabeca ? 0.15 : i === O.pelve || i === O.bracoD ? 0.13 : i === O.peE || i === O.peD ? 0.16 : 0.06,
+          chao: this.md.resto ? this.md.resto[i] : (i === O.torso || i === O.antebracoE ? 0.18 : i === O.cabeca ? 0.15 : i === O.pelve || i === O.bracoD ? 0.13 : i === O.peE || i === O.peD ? 0.16 : 0.06),
           vx: this.sx * (0.8 + (i * 7 % 5) * 0.35) + acaso(13) * 0.16, vy: 1.2 + (i * 5 % 4) * 0.5, vz: this.sz * (0.8 + (i * 3 % 5) * 0.35) + acaso(11) * 0.16 };
       });
     },
@@ -248,22 +252,22 @@ const _casa = { x: 0, z: 0 };
 const curto = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* onde o pé `i` descansa com o corpo em (x, z) virado para `y` */
 function lugar(c, i, x, z, y, out) {
-  const e = c.group.scale.y || 1, s = i ? -1 : 1, lx = s * c.md.quadrilX * (c.especie === 'robo' ? 1 : 0.92) * e, lz = s * 0.05 * (1 - c.amp) * e;
+  const e = c.group.scale.y || 1, s = i ? -1 : 1, lx = s * c.md.quadrilX * c.md.casa * e, lz = s * 0.05 * c.md.tam * (1 - c.amp) * e;
   out.x = x + lx * Math.cos(y) + lz * Math.sin(y); out.z = z - lx * Math.sin(y) + lz * Math.cos(y);
   return out;
 }
-const chaoEm = (c, x, z) => { const y = c.group.position.y; if (!c.relevo) return y; const g = c.chao(x, z) - y; return y + Math.max(-0.6, Math.min(0.6, g)); };
+const chaoEm = (c, x, z) => { const y = c.group.position.y; if (!c.relevo) return y; const g = c.chao(x, z) - y; return y + Math.max(-0.6 * c.md.tam, Math.min(0.6 * c.md.tam, g)); };
 const inclina = (dy, d) => Math.max(-1, Math.min(1, dy / d));
 /* a sola assenta no plano do chão, medido na ponta, no calcanhar e dos lados */
 function assenta(c, q) {
   q.y = chaoEm(c, q.x, q.z); q.gx = q.gz = 0;
   if (!c.relevo) return;
-  const a = 0.13;
+  const a = 0.13 * c.md.tam;
   q.gx = inclina(chaoEm(c, q.x + a, q.z) - chaoEm(c, q.x - a, q.z), 2 * a);
   q.gz = inclina(chaoEm(c, q.x, q.z + a) - chaoEm(c, q.x, q.z - a), 2 * a);
 }
 /* em cima de laje, calçada ou andar o relevo não é o chão dele: piso liso */
-const temRelevo = c => { const p = c.group.position; return !!c.chao && c.perto && Math.abs(c.chao(p.x, p.z) - p.y) < 0.25; };
+const temRelevo = c => { const p = c.group.position; return !!c.chao && c.perto && Math.abs(c.chao(p.x, p.z) - p.y) < 0.25 * c.md.tam; };
 /* quem estava fora da vista reaparece no meio do passo em que estaria: o pé de
    apoio onde teria pousado, o do ar a caminho do lugar dele */
 function acharPes(c) {
@@ -299,10 +303,10 @@ function passos(c, ritmo, solto) {
     const y1 = d.y + (chaoEm(c, _casa.x, _casa.z) - d.y) * k;
     q.y = y1; q.gx = q.gz = 0;
     if (c.relevo) {                                // acompanha o morro que está debaixo dele
-      const a = 0.13, g = chaoEm(c, q.x, q.z);
+      const a = 0.13 * c.md.tam, g = chaoEm(c, q.x, q.z);
       q.y = Math.max(y1, g); q.gx = inclina(chaoEm(c, q.x + a, q.z) - g, a); q.gz = inclina(chaoEm(c, q.x, q.z + a) - g, a);
     }
-    q.alto = Math.min(1, (Math.hypot(dx, dz) + Math.abs(df) * 0.25) / 0.2);           // passo curto levanta pouco
+    q.alto = Math.min(1, (Math.hypot(dx, dz) + Math.abs(df) * 0.25) / (0.2 * c.md.tam));           // passo curto levanta pouco
   }
 }
 
@@ -320,21 +324,21 @@ const alcance = (q, x, L) => { const r2 = (q.a.x - x) ** 2 + q.a.z ** 2; return 
 const _fp = new THREE.Vector3(), _fn = new THREE.Vector3(), _fx = new THREE.Vector3();
 function pernas(c, inclina, balanco) {
   const { md, ossos } = c, g = c.group, esc = g.scale.y || 1, apoio = c.apoio(), morto = c.morte >= 0 ? 1 - Math.min(1, c.solto || 0) : 1;
-  const alto = (c.especie === 'robo' ? 0.11 : 0.075) + 0.035 * Math.min(4, c.vel), Lmax = (md.coxa + md.canela) * 0.985, cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y);
+  const alto = md.alto + 0.035 * Math.min(4, c.vel), Lmax = (md.coxa + md.canela) * 0.985, cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y);
   const em_pe = md.coxa + md.canela + md.tornozelo - 0.035 - 0.02 * c.amp;
   let quer = em_pe, teto = em_pe;
   for (let i = 0; i < 2; i++) {
-    const s = i ? -1 : 1, q = c.pe[i], casaX = s * md.quadrilX * (c.especie === 'robo' ? 1 : 0.92), casaZ = s * 0.05 * (1 - c.amp);
+    const s = i ? -1 : 1, q = c.pe[i], casaX = s * md.quadrilX * md.casa, casaZ = s * 0.05 * md.tam * (1 - c.amp);
     if (c.morte < 0) {                             // mundo → corpo; quem morreu fica com a última
       const X = q.x - g.position.x, Z = q.z - g.position.z;
       q.lx = (X * cy - Z * sy) / esc; q.lz = (X * sy + Z * cy) / esc; q.ly = (q.y - g.position.y) / esc; q.lf = curto(q.f - g.rotation.y);
       q.lgx = q.gx * cy - q.gz * sy; q.lgz = q.gx * sy + q.gz * cy;
       // o corpo foi posto noutro lugar sem passar por `quadro`: em pé, onde está
-      if (!(Math.hypot(q.lx, q.lz) < 1.3)) { q.lx = casaX; q.lz = casaZ; q.ly = q.lf = q.lgx = q.lgz = 0; }
+      if (!(Math.hypot(q.lx, q.lz) < 1.3 * md.tam)) { q.lx = casaX; q.lz = casaZ; q.ly = q.lf = q.lgx = q.lgz = 0; }
     }
     // rola do calcanhar à ponta
     const f = (c.fase / TAU + i * 0.5) % 1, a = 0.5 - f / apoio;
-    const rola = (c.especie === 'robo' ? 0.75 : 1) * (q.ar ? 0.075 + 0.365 * Math.cos(q.k * Math.PI) : a < -0.3 ? (-0.3 - Math.max(-0.5, a)) * 2.2 : a > 0.38 ? -(a - 0.38) * 2.4 : 0);   // a máquina pisa mais chapado
+    const rola = md.rola * (q.ar ? 0.075 + 0.365 * Math.cos(q.k * Math.PI) : a < -0.3 ? (-0.3 - Math.max(-0.5, a)) * 2.2 : a > 0.38 ? -(a - 0.38) * 2.4 : 0);   // a máquina pisa mais chapado
     q.rx = rola * c.amp * Math.max(-1, Math.min(1, c.dz)); q.sobe = q.ar ? Math.sin(q.k * Math.PI) * alto * q.alto : 0;
     q.bx = casaX + (q.lx - casaX) * morto; q.by = q.ly * morto; q.bz = casaZ + (q.lz - casaZ) * morto;
     // o plano do chão, no corpo
@@ -445,6 +449,23 @@ const POSES = {
     junta(ossos[O.bracoE], ossos[O.torso], md.ombroX, md.ombroY, 0, -0.15 - 0.4 * Math.sin(c.fase) * c.amp - soco * 0.9, 0, 0.12);
     junta(ossos[O.antebracoE], ossos[O.bracoE], 0, -md.braco, 0, -0.55 - 0.3 * m + 0.35 * soco, 0, 0);
   },
+  /* O GOLEM: tudo pesa. O corpo balança para o lado do pé que sustenta, os braços
+     sobem devagar (`aviso`) e o murro desce de uma vez (`golpe`) */
+  golem(c) {
+    const { ossos, md, pose: P } = c, g = P.golpe, s = Math.sin(c.fase) * c.amp, resp = Math.sin(c.t * 1.1);
+    const desce = g >= 0 ? suave(g / 0.18) * (1 - suave((g - 0.55) / 0.45)) : 0, ergue = suave(P.ergue || 0) * (1 - (g >= 0 ? suave(g / 0.18) : 0));
+    const inc = 0.07 + 0.012 * resp - 0.16 * ergue + 0.5 * desce - P.impacto * 0.06;
+    pernas(c, inc, 0.12);
+    junta(ossos[O.torso], ossos[O.pelve], 0, 0.02 + 0.01 * resp, 0, inc, c._giro * 1.2, Math.sin(c.fase) * 0.035 * c.amp);
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco, 0.22, -inc * 0.8 - P.alto * P.mira * 0.5, P.cabeca - c._giro, 0);
+    for (const [l, b] of [[1, O.bracoE], [-1, O.bracoD]]) {
+      let bx = 0.05 - l * 0.34 * s, ax = -0.22 - 0.12 * Math.abs(s);
+      bx = mistura(mistura(bx, -2.55, ergue), -1.0, desce); ax = mistura(mistura(ax, -0.7, ergue), -0.1, desce);
+      junta(ossos[b], ossos[O.torso], l * md.ombroX, md.ombroY, 0, bx, 0, l * mistura(0.13, -0.12, Math.max(ergue, desce)));
+      junta(ossos[b + 1], ossos[b], 0, -md.braco, 0, ax, 0, -l * 0.1);
+    }
+    ossos[O.arma].copy(ossos[O.antebracoD]);
+  },
 };
 export function posar(c) { if (c.semPes && c.morte < 0) acharPes(c); POSES[c.especie](c); }
 
@@ -452,8 +473,8 @@ export function posar(c) { if (c.semPes && c.morte < 0) acharPes(c); POSES[c.esp
 const _eixo = new THREE.Vector3(), _T3 = new THREE.Matrix4(), _giro = new THREE.Quaternion(), _cima = new THREE.Vector3(0, 1, 0);
 function cair(c) {
   const t = c.morte, { ossos } = c, G = 9.8;
-  if (c.especie === 'esqueleto') {
-    const afunda = Math.max(0, t - 2.4) * 0.35;
+  if (desmonta(c)) {
+    const afunda = Math.max(0, t - (QUEDA_S[c.especie] - 1)) * 0.35 * c.md.tam ** 1.6;
     c.solta.forEach((s, i) => {
       const tq = (s.vy + Math.sqrt(s.vy * s.vy + 2 * G * Math.max(0.01, s.y - s.chao))) / G, k = Math.min(t, tq), u = Math.max(0, t - tq);
       const pulo = Math.max(0, 0.7 * u - 0.5 * G * u * u), a = Math.min(t, tq + 0.35), f = k / tq;
@@ -522,7 +543,7 @@ function criar(scene, csmMat) {
         sombra.customProgramCacheKey = () => 'inimigosSombra';
         const m = E.malha = new THREE.Mesh(g, mat);
         m.name = 'inimigos:' + especie; m.frustumCulled = false; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = sombra;
-        raiz.add(m);
+        raiz.add(m); aquecer = 4;                      // espécie que chega depois (o golem, na partida) aquece ainda na cabine
         return especies[especie] = E;
       });
     }
@@ -551,7 +572,7 @@ function criar(scene, csmMat) {
     function gravar(E, c, linha) {
       if (c.morte >= 0) cair(c); else { posar(c); c.posadoEm = c.tique; }
       if (c.morte < 0) { c.group.updateMatrix(); _g.copy(c.group.matrix); }
-      else { _g.copy(c.base); if (c.fica || c.especie !== 'esqueleto') _g.setPosition(c.group.position); }
+      else { _g.copy(c.base); if (c.fica || !desmonta(c)) _g.setPosition(c.group.position); }
       let d = linha * COLUNAS * 4; const D = E.dados;
       for (let i = 0; i < N_OSSOS; i++) {
         const e = _m.multiplyMatrices(_g, c.ossos[i]).elements;
@@ -572,9 +593,9 @@ function criar(scene, csmMat) {
           if (!aparece(c)) continue;
           const p = c.group.position, s = Math.max(1, c.group.scale.y), d = olho.distanceTo(p);
           if (d > LONGE) continue;
-          esfera.center.set(p.x, p.y + 1.05 * s, p.z); esfera.radius = 2.4 * s;
+          esfera.center.set(p.x, p.y + 1.05 * s * c.md.tam, p.z); esfera.radius = 2.4 * s * Math.sqrt(c.md.tam);
           if (!frustum.intersectsSphere(esfera)) continue;
-          c.perto = d < 32; c.visto = true;
+          c.perto = d < 32 * c.md.tam; c.visto = true;
           gravar(E, c, i++);
         }
         E.malha.visible = i > 0 || aquecer > 0; E.malha.geometry.instanceCount = i;

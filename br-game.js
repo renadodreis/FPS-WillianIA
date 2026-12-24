@@ -1342,49 +1342,12 @@
     }
     function buildBoss() {
       if (bossDeadFlag) return;
-      const mRock = new THREE.MeshStandardMaterial({ color: 0x4a4f58, roughness: 0.85 });
-      const mMoss = new THREE.MeshStandardMaterial({ color: 0x3e6b34, roughness: 0.9 });
-      const mCore = new THREE.MeshStandardMaterial({ color: 0x200800, emissive: 0xff7a2e, emissiveIntensity: 3 });
-      const g = new THREE.Group();
-      const box = (m, w, h, d, x, y, z, parent) => {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-        b.position.set(x, y, z); (parent || g).add(b); return b;
-      };
-      const legL = new THREE.Group(), legR = new THREE.Group();
-      legL.position.set(-0.7, 2.1, 0); legR.position.set(0.7, 2.1, 0);
-      box(mRock, 0.9, 2.1, 1.1, 0, -1.05, 0, legL);
-      box(mRock, 0.9, 2.1, 1.1, 0, -1.05, 0, legR);
-      g.add(legL, legR);
-      box(mRock, 2.6, 2.2, 1.6, 0, 3.1, 0);           // tronco
-      box(mMoss, 2.7, 0.5, 1.7, 0, 4.1, 0);           // ombros musgo
-      const core = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 9), mCore);
-      core.position.set(0, 3.1, -0.85); g.add(core);  // núcleo (ponto fraco)
-      const armL = new THREE.Group(), armR = new THREE.Group();
-      armL.position.set(-1.7, 3.9, 0); armR.position.set(1.7, 3.9, 0);
-      box(mRock, 0.8, 2.6, 1, 0, -1.3, 0, armL);
-      box(mRock, 0.8, 2.6, 1, 0, -1.3, 0, armR);
-      g.add(armL, armR);
-      box(mRock, 1.3, 1.1, 1.2, 0, 4.9, 0);           // cabeça
-      box(mCore.clone(), 0.7, 0.16, 0.1, 0, 5, -0.62); // olhos
-      MP.scene.add(g);
+      const golem = G.criarGolem();                    // o corpo é de js/golem.js; aqui mora a luta
       boss = {
         id: '__boss', nick: 'GOLEM', alive: !bossDeadFlag, isBoss: true,
-        group: g, legL, legR, armL, armR, core, slamT: 0, aimT: 0,
+        group: golem.group, core: golem.core, golem, aimT: 0,
         aimFw: { x: 0, z: -1 },
-        sphCache: [
-          { c: new THREE.Vector3(), r: 0.75, part: 'head' },
-          { c: new THREE.Vector3(), r: 0.55, part: 'core' },
-          { c: new THREE.Vector3(), r: 1.5, part: 'body' },
-          { c: new THREE.Vector3(), r: 0.9, part: 'body' },
-        ],
-        hitSpheres() {
-          const p = this.group.position, fw = this.fw || { x: 0, z: -1 };
-          this.sphCache[0].c.set(p.x, p.y + 4.9, p.z);
-          this.sphCache[1].c.set(p.x + fw.x * 0.85, p.y + 3.1, p.z + fw.z * 0.85);
-          this.sphCache[2].c.set(p.x, p.y + 3.1, p.z);
-          this.sphCache[3].c.set(p.x, p.y + 1.1, p.z);
-          return this.sphCache;
-        },
+        hitSpheres: golem.hitSpheres,
         damage(dmg, hitPos) {
           socket.emit('bossHit', { dmg: Math.round(dmg) });
           bossHp = Math.max(0, bossHp - dmg); // predição local
@@ -1414,9 +1377,8 @@
       const F = G.Structures.FORT_POS;
       if (!boss.alive) { // afundando
         if (bossDeadAnim < 1) {
-          bossDeadAnim += dt * 0.4;
-          boss.group.position.y -= dt * 4;
-          boss.group.rotation.x += dt * 0.15;
+          bossDeadAnim += dt / 5;
+          boss.golem.queda(dt);
           if (bossDeadAnim >= 1) boss.group.visible = false;
         }
         UI.bossBar.style.display = 'none';
@@ -1435,13 +1397,6 @@
         fwz = boss.aimFw.z;
       }
       faceBoss(fwx, fwz);
-      const ph = t * 2.2;
-      boss.legL.rotation.x = Math.sin(ph) * 0.45;
-      boss.legR.rotation.x = -Math.sin(ph) * 0.45;
-      boss.armL.rotation.x = -Math.sin(ph) * 0.3;
-      boss.armR.rotation.x = Math.sin(ph) * 0.3;
-      if (boss.slamT > 0) { boss.slamT -= dt; boss.armL.rotation.x = boss.armR.rotation.x = -2 + boss.slamT * 4; }
-      boss.core.material.emissiveIntensity = 2.4 + Math.sin(t * 5) * 0.8;
       // ataque de área
       const P = MP.player.pos;
       let dxPlayer = P.x - bx, dzPlayer = P.z - bz;
@@ -1464,15 +1419,22 @@
         MP.rayBlockedAt(_bv, _bp.multiplyScalar(1 / slamLineLen), slamLineLen) >= slamLineLen - 0.15;
       if (S.phase === 'PLAY' && !MP.player.dead && !MP.state.flying && d < 8 && slamVertical < 3 && slamClear && t - lastAoE > 2.2) {
         lastAoE = t;
-        boss.slamT = 0.5;
+        boss.golem.bater();
         aimBossAt(P.x, P.z, 0.5);
         MP.playerDamage(16, boss.group.position, { type: 'golem' });
       }
-      if (S.phase === 'PLAY' && !MP.player.dead && !MP.state.flying && d >= 8 && d < 68 && t - lastRanged > 1.8) {
+      if (S.phase === 'PLAY' && !MP.player.dead && !MP.state.flying && d >= 8 && d < 68 && t - lastRanged > 1.8 && boss.golem.encara(Math.atan2(dxPlayer, dzPlayer))) {
         lastRanged = t;
         aimBossAt(P.x, P.z, 0.55);
         fireGolemOrb();
       }
+      const luta = S.phase === 'PLAY' && !MP.player.dead && !MP.state.flying;
+      boss.golem.passo(dt, {
+        murroEm: luta && d < 8.5 && slamVertical < 3 ? 2.2 - (t - lastAoE) : Infinity,
+        orbeEm: luta && d >= 8 && d < 68 ? 1.8 - (t - lastRanged) : Infinity,
+        alto: Math.atan2(P.y + 1 - by - 4.6, Math.max(2, d)),
+        rumo: luta && d < 68 ? Math.atan2(dxPlayer, dzPlayer) : null,
+      });
       // barra de vida
       const near = d < 75;
       UI.bossBar.style.display = near ? 'block' : 'none';
@@ -1977,6 +1939,7 @@
       bossDeadFlag = true;
       if (boss) {
         boss.alive = false;
+        boss.golem.morrer();
         const p = boss.group.position;
         MP.FX.burst(p.clone().setY(p.y + 3), new THREE.Vector3(0, 1, 0), 'spark');
         // baú lendário no lugar
