@@ -54,4 +54,34 @@ describe('a arma não tampa a visão', () => {
       assert.deepEqual(ruins, []);
     });
   }
+
+  /* O dono: "miras que estão tapadas". A luneta era um tubo reto de 25 a 29 cm
+     com a ocular a 20 cm do olho: a ponta de lá, vista em perspectiva, deixava
+     47 % do diâmetro, e o resto era o avesso cinza do tubo em cima do alvo.
+     O tamanho por fora não pode crescer para comprar o furo: o teto é o que o
+     tubo antigo ocupava (tangente 0,1135 na DMR e 0,1160 na AGULHA) + 2 %. */
+  for (const [i, fora] of [[2, 0.1135], [6, 0.1160]]) {
+    it(`arma ${i}: o furo da luneta é ≥ 80 % do que ela ocupa na vista do olho que mira`, () => {
+      const m = B.luneta(B.pose(i, true), 1), pc = m.furo / m.fora * 100;
+      console.log(`      ${B.arsenal[i].name}: furo ${pc.toFixed(1)} % do diâmetro · tangente furo ${m.furo.toFixed(4)}, fora ${m.fora.toFixed(4)}`);
+      assert.ok(m.furo > 0 && m.fora > m.furo, 'a luneta não está em volta do centro da vista: nada medido');
+      assert.ok(pc >= 80, `o furo tem ${pc.toFixed(1)} % do diâmetro`);
+      assert.ok(m.fora <= fora * 1.02, `a luneta cresceu na tela: ${m.fora.toFixed(4)} contra ${fora}`);
+    });
+  }
+
+  /* A parede de dentro dos furos (polegar da DMR, coronha da AGULHA, todo
+     guarda-mato) saía do avesso: face de costas não se desenha, e pelo furo
+     via-se através da madeira. O volume com sinal acusa: parede virada soma em
+     vez de descontar. Quadrado de 4 × 4 com furo de 2 × 2 e 1 de espessura: 12. */
+  it('peça com furo é fechada e com a face para fora, venha o contorno em que sentido vier', async () => {
+    const { perfil } = await import('../js/armaria.js');
+    const fora = [[0, 0], [4, 0], [4, 4], [0, 4]], furo = [[1, 1], [3, 1], [3, 3], [1, 3]];
+    for (const a of [fora, [...fora].reverse()]) for (const b of [furo, [...furo].reverse()]) {
+      const g = perfil(a, 1, { ch: 0, furos: [b] }), p = g.attributes.position, V = [0, 1, 2].map(() => new B.T.Vector3());
+      let vol = 0;
+      for (let i = 0; i < p.count; i += 3) { V.forEach((v, k) => v.fromBufferAttribute(p, i + k)); vol += V[0].dot(V[1].cross(V[2])) / 6; }
+      assert.ok(Math.abs(vol - 12) < 1e-3, `volume ${vol.toFixed(2)} em vez de 12: a parede do furo está do avesso`);
+    }
+  });
 });
