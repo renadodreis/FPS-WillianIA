@@ -36,6 +36,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { LER_PECAS } = require('./helpers/pecas');
+const { contarSorteio } = require('./helpers/sorteio');
 
 /* Amplitude máxima do balanço das pernas em js/animals.js:
    sw = sin(...) * 0.55 * clamp(spd/4, 0.12, 1)  =>  |sw| <= 0.55.
@@ -168,51 +169,32 @@ const OURO = [
     porMaterial: { '4a4a52|r0.8|m0': [[-0.524, 0.045, -0.37], [0.663, 0.91, 0.37]] } },
 ];
 
-/* Canários do stream seedado, todos IMUTÁVEIS depois do worldgen — nada de
-   posição de bicho vivo aqui: o harness mata os animais no boot, eles
-   renascem em `spawnPos()` a cada 5 s e a posição vira relógio, não semente.
+/* O TAMANHO do cervo é sorteado, e o sorteio anda quando o relevo muda (a estrada,
+   6c3cb81, trocou os oito). O dourado vale mesmo assim: caixa e esfera são retas no
+   tamanho, então a reta ajustada nos 8 cervos da tabela diz a medida de qualquer
+   outro. O lobo tem tamanho fixo e é comparado direto. */
+const CERVOS = OURO.filter(o => !o.predador);
+function previsto(size, ler) {
+  const n = CERVOS.length, mx = CERVOS.reduce((a, o) => a + o.size, 0) / n, my = CERVOS.reduce((a, o) => a + ler(o), 0) / n;
+  const b = CERVOS.reduce((a, o) => a + (o.size - mx) * (ler(o) - my), 0) / CERVOS.reduce((a, o) => a + (o.size - mx) ** 2, 0);
+  return my + b * (size - mx);
+}
+const esperado = (i, a, ler) => (OURO[i].predador ? ler(OURO[i]) : previsto(a.size, ler));
 
-   - `tamanhos`: `rand(0.9, 1.15)` sorteado DENTRO do laço que cria os 13
-     animais. Se a fusão consumir um sorteio a mais/menos, o 2º cervo em
-     diante já sai diferente. É o canário de dentro.
-   - `alien`: js/alien.js:9 sorteia ângulo e raio da cratera, e o
-     createAlien roda DEPOIS do createAnimals em game.js. É o canário de
-     jusante: pega qualquer desalinhamento que sobre.
-   - `inimigosCasa`: controle a MONTANTE (createEnemies vem antes). Tem que
-     ficar parado aconteça o que acontecer — se ele mexer, o teste é que
-     está errado, não a fusão.
-   Recapturados em 2026-09-28 (sorteio próprio das construções: o stream
-   depois delas encurtou 5.923 sorteios na seed 424242 — o controle a
-   montante andou junto, como esperado; ver o comentário do OURO).
-   RECAPTURADO de novo em 2026-09-28: árvores, pedras e cactos passaram a
-   sortear num PRNG próprio (js/obstaculos.js) para os bots os enxergarem
-   (B7), e o stream seedado depois da vegetação encurtou 7.756 sorteios na
-   seed 424242 — tudo aqui é a jusante. Os 12 de patrulha
-   (e o controle a montante) andaram junto. */
-const OURO_SEED = {
-  tamanhos: [1.0784, 1.094, 0.995, 1.0415, 0.9101, 1.1069, 1.0152, 1.0936,
-    0.85, 0.85, 0.85, 0.85, 0.85],
-  alien: [-335.4505, 20.3701],
-  inimigosCasa: [[282.0061, 67.3333], [293.8766, -40.1685], [-28.0209, -359.6991]],
-};
+/* Quantos sorteios semeados a criação dos 13 animais gasta, fora a busca de lugar
+   (`spawnPos` tenta de novo na água e na ladeira). O mesmo antes e depois da estrada. Cada objeto do three criado fora
+   do `noSeed` são 4 a mais: é a fusão que este número vigia. */
+const SORTEIOS = 1591;
 
 describe('Animais — corpo fundido sem mudar o que aparece',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h, r;
     before(async () => {
-      h = await bootGame({ port: 3249, protocolTimeout: 600000 });
+      h = await bootGame({ port: 3249, protocolTimeout: 600000, initScripts: [contarSorteio] });
       r = await h.play((SW, LER) => {
         const G = window.__game, MP = window.__MP, THREE = MP.THREE, R = MP.renderer;
         const ler = (0, eval)('(' + LER + ')')(THREE);
         const rd = v => +v.toFixed(3);
-
-        /* semente colhida ANTES de mexer em qualquer animal */
-        const xz = p => [+p.x.toFixed(4), +p.z.toFixed(4)];
-        const semente = {
-          tamanhos: G.Animals.list.map(a => +a.size.toFixed(4)),
-          alien: xz(G.Alien.pos()),
-          inimigosCasa: G.Enemies.list.slice(0, 3).map(e => [+e.home.x.toFixed(4), +e.home.z.toFixed(4)]),
-        };
 
         const pose = (a, sw) => {
           const g = a.group;
@@ -352,7 +334,7 @@ describe('Animais — corpo fundido sem mudar o que aparece',
               dy: +(s.c.y - a.group.position.y).toFixed(4) })),
             ...draws(a) };
         });
-        return { semente, perfis };
+        return { sorteio: window.__sorteio, perfis };
       }, SW, LER_PECAS);
     });
     after(async () => { if (h) await h.close(); });
@@ -379,15 +361,18 @@ describe('Animais — corpo fundido sem mudar o que aparece',
     for (const [i, ouro] of OURO.entries()) {
       it(`animal ${i} (${ouro.predador ? 'lobo' : 'cervo'}): cada material ocupa o MESMO volume na pose animada`, () => {
         const a = r.perfis[i];
-        assert.equal(a.size, ouro.size, 'o tamanho sorteado mudou (contrato do PRNG)');
+        if (ouro.predador) assert.equal(a.size, ouro.size);
+        else assert.ok(a.size >= 0.9 && a.size <= 1.15, `cervo de tamanho ${a.size}`);
         assert.deepEqual(Object.keys(a.porMaterial).sort(), Object.keys(ouro.porMaterial).sort(),
           'a fusão perdeu ou inventou um material');
         const dif = [];
-        for (const [k, cx] of Object.entries(ouro.porMaterial)) {
+        for (const k of Object.keys(ouro.porMaterial)) {
           const agora = a.porMaterial[k];
-          for (let x = 0; x < 2; x++) for (let y = 0; y < 3; y++)
-            if (Math.abs(agora[x][y] - cx[x][y]) > 0.002)
-              dif.push(`${k} [${x}][${y}]: ouro ${cx[x][y]} agora ${agora[x][y]}`);
+          for (let x = 0; x < 2; x++) for (let y = 0; y < 3; y++) {
+            const cx = esperado(i, a, o => o.porMaterial[k][x][y]);
+            if (Math.abs(agora[x][y] - cx) > 0.002)
+              dif.push(`${k} [${x}][${y}]: ouro ${cx.toFixed(4)} agora ${agora[x][y]}`);
+          }
         }
         assert.deepEqual(dif, [], `silhueta por material mudou:\n${dif.join('\n')}`);
       });
@@ -395,13 +380,14 @@ describe('Animais — corpo fundido sem mudar o que aparece',
 
     it('dada a fusão, então a silhueta que projeta sombra é a mesma peça', () => {
       const dif = [];
-      for (const [i, ouro] of OURO.entries()) {
-        const a = r.perfis[i];
+      for (const [i, a] of r.perfis.entries()) {
         assert.equal(a.sombras, 1,
           `animal ${i}: ${a.sombras} malhas com castShadow (só o corpo projetava)`);
-        for (let x = 0; x < 2; x++) for (let y = 0; y < 3; y++)
-          if (Math.abs(a.caixaSombra[x][y] - ouro.caixaSombra[x][y]) > 0.002)
-            dif.push(`animal ${i} caixa de sombra [${x}][${y}]: ouro ${ouro.caixaSombra[x][y]} agora ${a.caixaSombra[x][y]}`);
+        for (let x = 0; x < 2; x++) for (let y = 0; y < 3; y++) {
+          const cx = esperado(i, a, o => o.caixaSombra[x][y]);
+          if (Math.abs(a.caixaSombra[x][y] - cx) > 0.002)
+            dif.push(`animal ${i} caixa de sombra [${x}][${y}]: ouro ${cx.toFixed(4)} agora ${a.caixaSombra[x][y]}`);
+        }
       }
       assert.deepEqual(dif, [], dif.join('\n'));
     });
@@ -433,22 +419,22 @@ describe('Animais — corpo fundido sem mudar o que aparece',
     });
 
     it('dada a fusão, então a hitbox analítica e as quatro pernas continuam iguais', () => {
-      for (const [i, ouro] of OURO.entries()) {
-        const a = r.perfis[i];
+      for (const [i, a] of r.perfis.entries()) {
         assert.equal(a.pernas, 4, `animal ${i} perdeu perna`);
         assert.deepEqual(a.pernasGiram, [SW, -SW, -SW, SW],
           `animal ${i}: a perna não guarda mais a rotação que o update escreve`);
-        assert.deepEqual(a.hitSpheres, ouro.hitSpheres, `animal ${i}: hitbox mudou`);
+        assert.deepEqual(a.hitSpheres.map(s => s.part), ['body', 'head']);
+        a.hitSpheres.forEach((s, n) => ['r', 'dy'].forEach(k => {
+          const cx = esperado(i, a, o => o.hitSpheres[n][k]);
+          assert.ok(Math.abs(s[k] - cx) <= 2e-4, `animal ${i}: hitbox mudou (${s.part}.${k} ${s[k]}, ouro ${cx.toFixed(4)})`);
+        }));
       }
     });
 
-    it('dado o mesmo seed, então o stream do worldgen não andou', () => {
-      assert.deepEqual(r.semente.inimigosCasa, OURO_SEED.inimigosCasa,
-        'controle a montante mexeu: o teste é que está errado');
-      assert.deepEqual(r.semente.tamanhos, OURO_SEED.tamanhos,
-        'a criação dos animais consumiu um sorteio a mais/menos');
-      assert.deepEqual(r.semente.alien, OURO_SEED.alien,
-        'o worldgen a jusante dos animais andou');
+    it('a fusão não gasta sorteio semeado: a conta de quem cria os animais é a de sempre', () => {
+      const n = Object.entries(r.sorteio).reduce((a, [k, v]) => a + (/^animals\.js:/.test(k) && !/spawnPos/.test(k) ? v : 0), 0);
+      assert.equal(n, SORTEIOS, `criar os animais gastou ${n} sorteios: ${JSON.stringify(Object.fromEntries(Object.entries(r.sorteio).filter(([k]) => /^animals/.test(k))))}`);
+      assert.ok(new Set(r.perfis.slice(0, 8).map(a => a.size)).size >= 6, 'os cervos têm tamanhos diferentes');
     });
   });
 

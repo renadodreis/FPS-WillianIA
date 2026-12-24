@@ -34,45 +34,47 @@
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const url = require('node:url');
 const { CHROME, bootGame } = require('./helpers/harness');
+const Bots = require('../scripts/bots.js');
 
 const PORTA = 3490;
 
-/* Caixa [min, max] que os vértices DAQUELE material ocupam no MUNDO, com o
-   prop já assentado. Fundir só reescreve como se desenha: se um número aqui
-   se mexe, a fusão mexeu no que se vê. */
+/* Caixa [min, max] que os vértices DAQUELE material ocupam, com o prop já
+   assentado: X e Z no MUNDO, Y em metros ACIMA DO CHÃO DESENHADO debaixo da peça
+   (raio contra os triângulos do `terrainMesh`). Fundir só reescreve como se
+   desenha: se um número aqui se mexe, a fusão mexeu no que se vê.
+
+   O Y era a cota absoluta, e a estrada (6c3cb81) subiu o relevo debaixo do refúgio:
+   três barris e a casa reprovaram sem mudar nada. X e Z são os de HEAD bbe6b48; o Y
+   é o de lá menos o chão de lá (o relevo de antes da estrada, refeito da semente:
+   barris 7,982 5,776 7,300 -1,325 -0,181 -1,120, casa -1,176, mercado 6,922, spawn
+   2,527). Todos dão zero: a peça nasce encostada no chão, antes e agora. */
 const OURO = {
   // os 6 barris (`wooden_barrel.glb`), na ordem em que game.js os assenta
   barris: [
-    [[-231.387, 7.982, 115.609], [-230.612, 9.032, 116.409]],
-    [[-242.387, 5.776, 113.609], [-241.611, 6.826, 114.390]],
-    [[-233.391, 7.300, 105.608], [-232.611, 8.350, 106.393]],
-    [[315.994, -1.325, -159.779], [316.767, -0.275, -159.005]],
-    [[308.989, -0.181, -165.802], [309.771, 0.869, -165.002]],
-    [[313.992, -1.120, -166.784], [314.764, -0.070, -166.004]],
+    [[-231.387, 0, 115.609], [-230.612, 1.05, 116.409]],
+    [[-242.387, 0, 113.609], [-241.611, 1.05, 114.390]],
+    [[-233.391, 0, 105.608], [-232.611, 1.05, 106.393]],
+    [[315.994, 0, -159.779], [316.767, 1.05, -159.005]],
+    [[308.989, 0, -165.802], [309.771, 1.05, -165.002]],
+    [[313.992, 0, -166.784], [314.764, 1.05, -166.004]],
   ],
   // casa da árvore: dois materiais, duas caixas
   casa: {
-    'ffffff|map': [[308.200, -1.176, -167.046], [315.460, 11.824, -155.746]],
-    '7b77c1|-': [[310.959, -0.424, -162.387], [313.297, 1.317, -160.468]],
+    'ffffff|map': [[308.200, 0, -167.046], [315.460, 13, -155.746]],
+    '7b77c1|-': [[310.959, 0.752, -162.387], [313.297, 2.493, -160.468]],
   },
   // mercado: já vinha com uma malha só — a fusão não pode piorá-lo
-  mercado: [[-241.843, 6.922, 105.150], [-230.693, 13.922, 118.103]],
-  // acampamento do spawn: união das 3 lenhas + banco (madeira) e das 7 pedras
-  campoMadeira: [[1.350, 2.329, -2.414], [3.050, 3.283, -0.040]],
-  /* RECAPTURADA em 2026-09-28. O raio de cada pedra é `rand(0.09, 0.15)` do
-     stream seedado (js/amb.js), e o stream depois das construções encurtou
-     quando elas passaram a sortear num PRNG próprio (js/paredes.js): as 7
-     pedras nasceram com outros raios. A madeira, sem sorteio, não mexeu — é
-     o controle. A igualdade com as 7 pedras SOLTAS (pré-fusão) foi provada em
-     bbe6b48 com os raios antigos; daqui pra frente este número trava
-     regressão. O antigo está no histórico deste arquivo.
-     RECAPTURADA de novo em 2026-09-28: a vegetação passou a sortear num
-     PRNG próprio (js/obstaculos.js) e o stream seedado depois dela encurtou
-     7.756 sorteios — outros raios de novo. A madeira (controle) e os
-     barris, a casa e o mercado (a planta dos POIs não mudou) ficaram
-     idênticos. */
-  campoPedra: [[1.159, 2.44, -2.897], [2.863, 2.735, -1.152]],
+  mercado: [[-241.843, 0, 105.150], [-230.693, 7, 118.103]],
+  // acampamento do spawn: união das 3 lenhas + banco (madeira)
+  campoMadeira: [[1.350, -0.198, -2.414], [3.050, 0.756, -0.040]],
+  /* As 7 pedras: o raio de cada uma é `rand(0.09, 0.15)` do stream seedado, que anda
+     toda vez que o relevo muda (o laço das flores sorteia de novo no que é íngreme).
+     A caixa da união foi recapturada duas vezes por isso. O que não anda é a RODA:
+     o centro de cada pedra e a faixa do raio, medidos na malha fundida. */
+  campoPedra: { centro: [2, 0.06, -2], roda: 0.78, raio: [0.09, 0.15], verticesPorPedra: 48 },
   /* Drop de munição, em coordenadas LOCAIS do modelo. Estes dois não vêm de
      captura: saem da geometria escrita em js/pickups.js, e é justamente por
      isso que provam a fusão. A caixa é `RoundedBoxGeometry(0.5, 0.3, 0.34)`
@@ -107,6 +109,10 @@ function perto(atual, esperado, rotulo) {
 function sondaNaPagina() {
   const MP = window.__MP;
   const round = v => Math.round(v * 1000) / 1000;
+  const T = MP.THREE, terreno = window.__game.terrainMesh, raio = new T.Raycaster();
+  terreno.updateWorldMatrix(true, false);
+  const chao = (x, z) => { raio.set(new T.Vector3(x, 500, z), new T.Vector3(0, -1, 0)); return raio.intersectObject(terreno, false)[0].point.y; };
+  const sobreOChao = (caixa, y) => caixa.map(([a, b, c]) => [a, round(b - y), c]);
 
   /* `relativo`: mede no espaço da própria raiz em vez do mundo — é o que serve
      pra coisa que anda (o drop gira e flutua; a caixa dele só é comparável
@@ -174,7 +180,9 @@ function sondaNaPagina() {
   for (const o of MP.scene.children) {
     const marca = marcaDe(o);
     if (!marca) continue;
-    props[marca].push({ pos: o.position.toArray().map(round), ...caixaPorMaterial(o) });
+    const c = caixaPorMaterial(o), y = chao(o.position.x, o.position.z);
+    for (const k in c.porMat) c.porMat[k] = sobreOChao(c.porMat[k], y);
+    props[marca].push({ pos: o.position.toArray().map(round), ...c });
   }
   props.barril.sort((a, b) => (a.pos[0] - b.pos[0]) || (a.pos[2] - b.pos[2]));
 
@@ -205,7 +213,19 @@ function sondaNaPagina() {
     }
     return b.map(a => a.map(round));
   };
-  const madeira = porCor('6b4a2e'), pedra = porCor('7e7a73');
+  const madeira = porCor('6b4a2e'), pedra = porCor('7e7a73'), campY = chao(2, -2);
+  /* cada pedra da malha fundida: centro e raio dos 48 vértices dela */
+  const pedras = [];
+  for (const o of pedra) {
+    o.updateMatrixWorld(true);
+    const p = o.geometry.attributes.position, v = new T.Vector3();
+    for (let i = 0; i + 48 <= p.count; i += 48) {
+      const b = new T.Box3();
+      for (let k = i; k < i + 48; k++) b.expandByPoint(v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld));
+      const c = b.getCenter(new T.Vector3());
+      pedras.push({ c: [round(c.x), round(c.y - campY), round(c.z)], r: round((b.max.y - b.min.y) / 2), vertices: p.count });
+    }
+  }
 
   /* Pássaros: 15 planos escuros idênticos. Depois do corte tem que ser UMA
      InstancedMesh — e ela precisa estar VOANDO, não parada no céu. */
@@ -241,8 +261,8 @@ function sondaNaPagina() {
     props,
     pickups,
     campo: {
-      madeiraNos: madeira.length, madeiraCaixa: uniao(madeira),
-      pedraNos: pedra.length, pedraCaixa: uniao(pedra),
+      madeiraNos: madeira.length, madeiraCaixa: sobreOChao(uniao(madeira), campY),
+      pedraNos: pedra.length, pedras,
     },
     passaros: {
       soltos: passarosSoltos.length,
@@ -328,7 +348,17 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
     perto(sonda.campo.madeiraCaixa, OURO.campoMadeira, 'acampamento/madeira');
     assert.equal(sonda.campo.pedraNos, 1,
       `pedras do acampamento: ${sonda.campo.pedraNos} malhas (eram 7)`);
-    perto(sonda.campo.pedraCaixa, OURO.campoPedra, 'acampamento/pedra');
+    const P = OURO.campoPedra;
+    assert.equal(sonda.campo.pedras.length, 7, 'as 7 pedras continuam na roda');
+    assert.equal(sonda.campo.pedras[0].vertices, 7 * P.verticesPorPedra, 'a fusão não perde nem inventa vértice');
+    sonda.campo.pedras.forEach(({ c, r }, i) => {
+      const a = i / 7 * 2 * Math.PI;
+      const alvo = [P.centro[0] + Math.cos(a) * P.roda, P.centro[1], P.centro[2] + Math.sin(a) * P.roda];
+      // a esfera de 7 gomos não é simétrica em X: o centro da caixa dela sai até 5 % do raio
+      c.forEach((v, j) => assert.ok(Math.abs(v - alvo[j]) <= (j === 1 ? TOL : 0.05 * r + TOL), `pedra ${i}: centro ${c}, esperado ${alvo.map(q => q.toFixed(3))}`));
+      assert.ok(r >= P.raio[0] - TOL && r <= P.raio[1] + TOL, `pedra ${i}: raio ${r}`);
+    });
+    assert.ok(new Set(sonda.campo.pedras.map(q => q.r)).size >= 4, 'as pedras têm tamanhos diferentes');
   });
 
   it('drop de munição: caixa e latão, duas malhas', () => {
@@ -418,23 +448,24 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
      que enxerga isso (foi verificado removendo o clamp: 0 pixels).
      ================================================================ */
 
-  /* Caixa que os vértices de cada feixe ocupam NO MUNDO, colhida em HEAD
-     3cc8eea (6 malhas soltas, seed 424242). Fundir só muda como se
-     desenha: se um número aqui se mexer, mexeu no que se vê.
-
-     RECAPTURADA em 2026-09-28: as construções passaram a sortear num PRNG
-     próprio (js/paredes.js), e as atrações e o ninho do segredo procuram o
-     ponto mais longe delas — os 6 feixes mudaram de LUGAR. Só de lugar: a
-     extensão de cada caixa (1,9 × 46 × 1,9 m nas atrações, 1,6 × 32 × 1,6 m
-     no segredo) saiu idêntica à das 6 malhas soltas de 3cc8eea, casa por
-     casa. Os números antigos estão no histórico deste arquivo. */
-  const OURO_FEIXES = {
-    '8a3ffb': [[-10.373, -4.153, 172.124], [-8.473, 41.847, 174.024]],
-    'ffe14a': [[-66.103, 10.840, -86.452], [-64.203, 56.840, -84.552]],
-    '53c7ff': [[-158.022, 5.380, 201.821], [-156.122, 51.380, 203.721]],
-    'd7343a': [[-248.202, 2.409, 345.238], [-246.302, 48.409, 347.138]],
-    'ff8ad4': [[-338.750, 3.258, -198.750], [-336.850, 49.258, -196.850]],
-    'ff3b30': [[-454.063, 13.948, -4.743], [-452.463, 45.948, -3.143]],
+  /* Onde cada feixe nasce e o tamanho dele. O LUGAR é da semente: as atrações e o
+     ninho procuram o ponto mais vazio do mapa, e toda construção nova os muda (em
+     2026-09-28 as construções, agora a estrada). Por isso o esperado sai da planta
+     que os bots e o servidor calculam em Node (js/obstaculos.js, js/secrets-core.js),
+     mais o afastamento de cada mastro. O tamanho e a base são os das 6 malhas soltas
+     de 3cc8eea: 1,9 × 46 × 1,9 m com a base no chão, e 1,6 × 32 × 1,6 m acima do
+     telhado da torre (tampo a 6,34 m, mais 3,2). */
+  const FEIXES = {
+    'd7343a': ['canhao', 3.2, 0], '8a3ffb': ['cama', 3.4, 0], 'ffe14a': ['galeria', -6, 0],
+    'ff8ad4': ['fogos', 2.2, 2.2], '53c7ff': ['xilofone', 0, -3], 'ff3b30': ['ninho', 0, 0],
+  };
+  const planta = async () => {
+    const mod = f => import(url.pathToFileURL(path.join(__dirname, '..', 'js', f)).href);
+    const [P, O, S] = await Promise.all(['paredes.js', 'obstaculos.js', 'secrets-core.js'].map(mod));
+    const t = await Bots.createBotTerrain(424242);
+    const args = { worldSeed: 424242, heightAt: t.heightAt, slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY };
+    const { sites: sitios } = P.construirMundoSolido(args).plano;
+    return { ...O.atracoesDaSemente({ ...args, biomeAt: t.biomeAt, sitios }), ninho: S.pickNestTower(sitios) };
   };
 
   /* Roda na página: acha as malhas de farol pelo carimbo do módulo e
@@ -475,9 +506,17 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
       }
     }
     for (const k in porCor) porCor[k] = porCor[k].map(a => a.map(round));
+    // o chão desenhado debaixo do meio de cada feixe
+    const terreno = window.__game.terrainMesh, raio = new THREE.Raycaster(), chao = {};
+    terreno.updateWorldMatrix(true, false);
+    for (const k in porCor) {
+      const [a, b] = porCor[k];
+      raio.set(new THREE.Vector3((a[0] + b[0]) / 2, 500, (a[2] + b[2]) / 2), new THREE.Vector3(0, -1, 0));
+      chao[k] = raio.intersectObject(terreno, false)[0].point.y;
+    }
 
     return {
-      malhas, soltos: aditivosSoltos.length, porCor,
+      chao, malhas, soltos: aditivosSoltos.length, porCor,
       props: farois.map(o => ({
         nome: o.name,
         forceSinglePass: o.material.forceSinglePass === true,
@@ -512,26 +551,32 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
     }
   });
 
-  it('feixes: cada cor ocupa exatamente o mesmo espaço de antes', async () => {
-    const r = await h.play(sondaFeixes);
+  it('feixes: cada cor está na atração dela, com o tamanho e a base de antes', async () => {
+    const r = await h.play(sondaFeixes), P = await planta();
     const cores = Object.keys(r.porCor).sort();
-    assert.deepEqual(cores, Object.keys(OURO_FEIXES).sort(),
+    assert.deepEqual(cores, Object.keys(FEIXES).sort(),
       `as cores dos feixes mudaram: ${cores.join(',')}`);
-    for (const cor of cores) perto(r.porCor[cor], OURO_FEIXES[cor], `feixe ${cor}`);
+    for (const cor of cores) {
+      const [nome, dx, dz] = FEIXES[cor], { x, z } = P[nome], ninho = nome === 'ninho';
+      const meia = ninho ? 0.8 : 0.95, base = ninho ? 9.54 : 0, alto = ninho ? 32 : 46;
+      const [a, b] = r.porCor[cor], y = r.chao[cor];
+      perto([[a[0], a[1] - y, a[2]], [b[0], b[1] - y, b[2]]],
+        [[x + dx - meia, base, z + dz - meia], [x + dx + meia, base + alto, z + dz + meia]], `feixe ${cor} (${nome})`);
+    }
   });
 
   it('feixes: com far = VIEW_DIST o feixe a 600 m ainda pinta pixels', async () => {
-    const medido = await h.play(() => {
+    const centros = Object.values((await h.play(sondaFeixes)).porCor).map(([a, b]) => a.map((v, i) => (v + b[i]) / 2));
+    const medido = await h.play(centros => {
       const MP = window.__MP, THREE = MP.THREE, R = MP.renderer;
-      // feixe d7343a (centro da caixa de OURO_FEIXES; layout de 2026-09-28)
-      const alvo = new THREE.Vector3(-247.252, 25.409, 346.188);
+      // o feixe mais a oeste: 600 m para fora dele, todos os outros ficam ainda mais longe
+      const alvo = new THREE.Vector3(...centros.reduce((m, c) => (c[0] < m[0] ? c : m)));
       const cam = new THREE.PerspectiveCamera(75,
         R.domElement.width / R.domElement.height, 0.08, MP.CFG.VIEW_DIST);
       // 600 m na horizontal e bem acima do relevo: linha de visada limpa
       cam.position.set(alvo.x - 600, alvo.y + 60, alvo.z);
       cam.lookAt(alvo);
       cam.updateMatrixWorld(true);
-      const dist = cam.position.distanceTo(alvo);
 
       const farois = [];
       MP.scene.traverse(o => {
@@ -558,8 +603,9 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
         if (d > 2) difs++;
         if (d > maxD) maxD = d;
       }
+      const dist = Math.min(...centros.map(c => cam.position.distanceTo(new THREE.Vector3(...c))));
       return { difs, maxD, dist: Math.round(dist), far: MP.CFG.VIEW_DIST, pixels: w * hh };
-    });
+    }, centros);
     assert.ok(medido.dist > medido.far,
       `a câmera do caso precisa estar ALÉM do far (${medido.dist} m contra far ${medido.far})`);
     assert.ok(medido.difs > 100,
@@ -627,7 +673,8 @@ describe('o céu noturno cabe no campo de visão', { skip: !CHROME && 'Chrome n�
       const MP = window.__MP;
       let pontos = null;
       MP.scene.traverse(o => {
-        if (!pontos && o.isPoints && o.geometry && o.geometry.attributes.position
+        // o domo, e não os olhos de gato da pista, que também são muitos pontos (js/estradadesenho.js)
+        if (!pontos && o.isPoints && o.material.isPointsMaterial && !o.material.sizeAttenuation
             && o.geometry.attributes.position.count > 300) pontos = o;
       });
       if (!pontos) return { achou: false };
