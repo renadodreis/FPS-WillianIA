@@ -215,6 +215,8 @@ describe('Esqueletos (guardam um lugar)', { skip: !CHROME && 'Chrome não encont
     const r = await play(() => {
       const QA = window.QA, S = window.__game.Skeletons, sk = S.list[0];
       QA.reset(30, 30);
+      S.recomecar(); // os casos de cima o provocaram, e provocado ele persegue
+      sk.alive = true; sk.hp = 90; sk.group.visible = true;
       sk.pos().set(110, window.__game.heightAt(110, 110), 110); // ~113 m do player
       const antes = sk.pos().distanceTo(QA.MP.player.pos);
       for (let i = 0; i < 30 * 60; i++) S.update(1 / 60, i / 60); // 30 s

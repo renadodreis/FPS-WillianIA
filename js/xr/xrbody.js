@@ -62,42 +62,26 @@
    MOVE um objeto que já existe.
    ================================================================ */
 
+import { criarAlturaXR } from './xraltura.js';
+
 /* graus */
 const PESCOCO = 25 * Math.PI / 180;   // folga do quadril (VRIK maxRootAngle)
 const QUADRIL = 8;                    // rapidez com que o quadril come o excesso
 const RECUO = 0.08;                   // centro da cabeça atrás da pose do visor (m)
 const RECUO_AGACHADO = 0.06;          // e mais um tanto agachado (VRIK moveBodyBackWhenCrouching)
 const AFUNDA_MAX = 0.02;              // tolerância do pé abaixo do piso (m)
-const AGACHA_ENTRA = 0.28;            // queda de cabeça que conta como agachar (m)
-const AGACHA_SAI = 0.20;              // e a que devolve o "em pé" (histerese)
-const AGACHA_CHEIO = 0.55;            // queda que conta como agachamento total
-const DE_PE = [1.10, 2.10];           // faixa plausível de altura de olho (m)
-/* SUBIR A REFERÊNCIA EXIGE SUSTENTAÇÃO. Ela era o MÁXIMO histórico absoluto,
-   e máximo absoluto não tem como desfazer engano: 0,4 s de headset erguido
-   (jogador ajeitando a correia, rastreio pulando, aparelho na mão) travava a
-   altura "em pé" em 2,05 m, e o jogador DE PÉ passava o resto da sessão com
-   `agachado: true` e `crouchT: 1` — colisor menor e velocidade de agachado —
-   com o boneco 21 % maior. Medido em sessão.
-
-   Quem cresceu de verdade continua alto no frame seguinte; um pico, não. 0,75 s
-   é mais que qualquer falha de rastreio e menos que qualquer "levantei". */
-const SUSTENTA = 0.75;
 const ESCALA = [0.70, 1.15];          // trava da escala do boneco
-const CABECA_MIN = 0.15;              // abaixo disso a leitura não é de cabeça de gente
 
 const trava = (v, [a, b]) => Math.min(b, Math.max(a, v));
 
-export function criarCorpoXR({ THREE, camera }) {
+export function criarCorpoXR({ THREE, camera, altura = criarAlturaXR() }) {
   let corpo = null, rig = null;
   let salvo = null;                 // como o corpo estava antes do VR (desktop)
   let olhoModelo = 0;               // distância pés → origem do corpo, no modelo
   let alturaModelo = 0;
-  let alturaCabeca = 0, alturaDePe = 0;
-  let agachado = false, agacharFrac = 0;
+  let alturaCabeca = 0, olho = 0, rebaixo = 0;   // olho: pé → origem, já escalado
   let yawCorpo = 0, escala = 1;
   let afundou = 0;                  // quanto o pé passa do chão (m) — o preço declarado
-  let suspeita = false;
-  let candidato = 0, candidatoT = 0;   // altura alta ainda não confirmada (ver SUSTENTA)
 
   const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
   const _cx = new THREE.Box3(), _cx2 = new THREE.Box3();
@@ -177,13 +161,8 @@ export function criarCorpoXR({ THREE, camera }) {
     corpo.position.copy(salvo.position);
     corpo.quaternion.copy(salvo.quaternion);
     corpo.scale.copy(salvo.scale);
-    corpo = null; rig = null; salvo = null;
-  }
-
-  /* Adota a altura atual como "em pé". O jogador que entra sentado e depois
-     levanta (ou o contrário) recalibra por aqui em vez de ficar preso. */
-  function calibrar() {
-    alturaDePe = trava(alturaCabeca, DE_PE);
+    delete corpo.userData.pisoY;
+    corpo = null; rig = null; salvo = null; rebaixo = 0;
   }
 
   /* Guinada da CABEÇA relativa ao rig. Perto do zênite/nadir o "para frente"
@@ -201,6 +180,16 @@ export function criarCorpoXR({ THREE, camera }) {
     return Math.atan2(-_f.x, -_f.z);
   }
 
+  /* Onde a cabeça está no cômodo e para onde olha, no espaço do APARELHO: o giro
+     artificial e o andar do jogo não entram. É o que separa agachar de sentar. */
+  const _cab = { x: 0, z: 0, fx: 0, fz: -1 };
+  function cabecaNoComodo() {
+    _f.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (Math.hypot(_f.x, _f.z) > 0.3) { _cab.fx = _f.x; _cab.fz = _f.z; }
+    _cab.x = camera.position.x; _cab.z = camera.position.z;
+    return _cab;
+  }
+
   /* `punhoEsq` é o `gripSpace` do controle esquerdo (js/xr/xrhands.js). Ele
      entra aqui, e não no game.js, porque este módulo já é o dono do contrato
      por `userData` com js/fpbody.js (`encurtar`, `pernaDobra`, `recuoOlho`) —
@@ -208,41 +197,10 @@ export function criarCorpoXR({ THREE, camera }) {
      "at the centroid — the center of mass — of the user's fist". O braço
      esquerdo do boneco mira ESSE ponto, não a âncora do guarda-mão da arma
      (ver o bloco correspondente em js/fpbody.js). */
-  function update(dt, punhoEsq) {
+  function update(dt, punhoEsq, sinais) {
     const passo = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
-    const y = camera.position.y;
-
-    /* LEITURA DE ALTURA IMPLAUSÍVEL = REFERÊNCIA ERRADA, não jogador agachado.
-       Sessão que nasce em `local` (origem na CABEÇA, não no chão) devolve ~0
-       aqui, sem uma linha de erro no console — é o defeito que a ordem de
-       `setReferenceSpaceType` previne em js/xr/xrsession.js. Tratar isso como
-       agachamento deixaria o jogador agachado para sempre. */
-    suspeita = !(Number.isFinite(y) && y > CABECA_MIN);
-    if (!suspeita) {
-      alturaCabeca = y;
-      /* "EM PÉ" É A MAIOR ALTURA SUSTENTADA, não a maior leitura. Em XR o
-         pulo do JOGO move o rig e não a cabeça, então subir aqui é subir de
-         verdade — mas "de verdade" inclui o headset erguido pela mão e o
-         rastreio pulando, e o máximo absoluto não tinha como desfazer isso.
-         O candidato guarda o MENOR valor mantido durante a janela: um pico
-         dentro dela não puxa a referência para cima junto. */
-      if (alturaDePe === 0) alturaDePe = trava(alturaCabeca, DE_PE);
-      else if (alturaCabeca > alturaDePe) {
-        if (candidatoT > 0) candidato = Math.min(candidato, alturaCabeca);
-        else { candidato = alturaCabeca; }
-        candidatoT += passo;
-        if (candidatoT >= SUSTENTA) {
-          alturaDePe = trava(candidato, DE_PE);
-          candidatoT = 0;
-        }
-      } else { candidato = 0; candidatoT = 0; }
-    }
-
-    const queda = suspeita ? 0 : Math.max(0, alturaDePe - alturaCabeca);
-    agacharFrac = Math.min(1, queda / AGACHA_CHEIO);
-    if (suspeita) agachado = false;
-    else if (queda >= AGACHA_ENTRA) agachado = true;
-    else if (queda <= AGACHA_SAI) agachado = false;
+    altura.medir(passo, camera.position.y, sinais, cabecaNoComodo());
+    if (!altura.suspeita) alturaCabeca = altura.altura;
 
     if (!corpo || !rig) return;
     /* A MÃO DO JOGADOR VAI PARA O BONECO POR AQUI, e antes de qualquer saída
@@ -260,8 +218,11 @@ export function criarCorpoXR({ THREE, camera }) {
     }
     if (olhoModelo <= 0 && !medirModelo()) return;   // GLB ainda não chegou
 
-    escala = trava(alturaDePe / olhoModelo, ESCALA);
-    const olho = olhoModelo * escala;      // distância pé → origem, já escalada
+    /* O BONECO TEM O TAMANHO DE QUEM ESTÁ DE PÉ NO JOGO, não o da cabeça no
+       aparelho: escalado por 1,15 m de quem joga sentado, ele encolhia 30 % e
+       ainda dobrava o joelho, com o braço curto demais para as mãos dele. */
+    escala = trava(altura.olhoDePe / olhoModelo, ESCALA);
+    olho = olhoModelo * escala;
 
     // guinada: o quadril só come o que passar da folga do pescoço
     const alvo = guinadaDaCabeca();
@@ -321,10 +282,10 @@ export function criarCorpoXR({ THREE, camera }) {
        `userData` no mesmo objeto que este módulo já recebe: não passa pelo
        game.js e não cria objeto nenhum. */
     const dobraMax = (corpo.userData.pernaDobra || 0) * escala;
-    afundou = Math.max(0, (olho - dobraMax - AFUNDA_MAX) - alturaCabeca);
+    afundou = Math.max(0, (olho - dobraMax - AFUNDA_MAX) - (alturaCabeca - rebaixo));
     const alturaCorpo = alturaCabeca;
-    corpo.userData.encurtar = Math.max(0, olho - alturaCorpo);
-    const recuo = RECUO + RECUO_AGACHADO * agacharFrac;
+    assentar(rebaixo);
+    const recuo = RECUO + RECUO_AGACHADO * altura.frac;
     corpo.position.set(
       camera.position.x + Math.sin(yawCorpo) * recuo,
       alturaCorpo,
@@ -346,12 +307,25 @@ export function criarCorpoXR({ THREE, camera }) {
     corpo.scale.setScalar(escala);
   }
 
+  /* ONDE ESTÁ O CHÃO DO JOGO, a partir da origem do rig (`rig.rebaixo`). O
+     agachar por botão, o degrau e a vista erguida de quem joga sentado mudam a
+     distância da cabeça ao CHÃO sem mudar a pose do aparelho: é esta conta que
+     estica ou dobra a perna, e js/fpbody.js trava a sola em `pisoY`. Chamado
+     depois de cada `place`, com a origem deste quadro. */
+  function assentar(r) {
+    rebaixo = r;
+    if (!corpo || !(olho > 0)) return;
+    corpo.userData.pisoY = r;
+    corpo.userData.encurtar = Math.max(0, olho - (alturaCabeca - r));
+  }
+
   return {
-    anexar, soltar, update, calibrar,
-    get agachado() { return agachado; },
-    get agacharFrac() { return agacharFrac; },
+    anexar, soltar, update, assentar,
+    calibrar: () => altura.calibrar(),
+    get agachado() { return altura.agachado; },
+    get agacharFrac() { return altura.frac; },
     get alturaCabeca() { return alturaCabeca; },
-    get alturaDePe() { return alturaDePe; },
+    get alturaDePe() { return altura.ref; },
     get escala() { return escala; },
     /* QA: metros que o corpo passa do chão porque a cabeça manda até o fim
        (ver `update`).
@@ -370,7 +344,7 @@ export function criarCorpoXR({ THREE, camera }) {
     },
     get olhoModelo() { return olhoModelo; },
     get alturaModelo() { return alturaModelo; },
-    get referenciaSuspeita() { return suspeita; },
+    get referenciaSuspeita() { return altura.suspeita; },
     get anexado() { return !!corpo; },
     get guinada() { return yawCorpo; },
   };
