@@ -2324,7 +2324,9 @@ function applyTouchLook(dt) {
    DENTRO DE VEÍCULO quem responde é js/xr/xrveiculo.js: o olho no banco, a
    vista acompanhando a curva (ou não, por preferência) e a cabine em volta. O
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
-const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat,
+const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat, tato: XRTato,
+  fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
+  ocupados: () => window.__BR_takenCars,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
@@ -2597,6 +2599,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   muzzleMatFlash.opacity = mk * 0.95;
   muzzleLight.intensity = mk > 0 && naCenaVisivel(muzzle) ? mk * 26 : 0;
   if (muzzleLight.intensity > 0) muzzle.getWorldPosition(muzzleLight.position);
+  Car.farol(muzzleLight, Env.nightK);   // dirigindo de noite, o clarão vira farol
 
   // ---- luneta: overlay + sensibilidade do mouse reduzida no zoom ----
   setOpacityOnce(ui.scope, scopedK.toFixed(2));
@@ -2604,7 +2607,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
 
   // ---- FOV: 75 base, 85 correndo, ADS por arma (55 / 62 / 26) ----
   // faca: botão direito é pose de guarda, sem zoom de arma de fogo
-  let fovTarget = state.driving ? 72 : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
+  let fovTarget = state.driving ? Car.visao() : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
   const newFov = damp(fovCur, fovTarget, 11, dt);
   if (Math.abs(newFov - fovCur) > 0.001) {
     fovCur = newFov;
@@ -3528,7 +3531,7 @@ function tryToggleCar() {
     state.driving = false;
     ui.speedo.style.display = 'none';
     ui.ammoWrap.style.display = '';
-    SFX.carDoor();
+    Car.desembarcar();
     soltarToqueDaTroca();
   } else {
     if (Heli.tryEnter()) return;
@@ -3554,8 +3557,7 @@ function tryToggleCar() {
       ui.speedo.style.display = 'block';
       ui.ammoWrap.style.display = 'none';
       mouse.shooting = false; mouse.aiming = false;
-      SFX.carDoor();
-      SFX.engineStart();
+      Car.embarcar();
       chaseCamPos.copy(camera.position); // a câmera parte de onde está (lerp suave)
       soltarToqueDaTroca(true);
     }
@@ -3615,6 +3617,7 @@ function carCameraUpdate(dt) {
     _lookM.lookAt(camera.position, chaseLook, _v3.set(0, 1, 0));
     _camQ.setFromRotationMatrix(_lookM);
     camera.quaternion.slerp(_camQ, driveBlend);
+    if (driveBlend > 0.5) { camera.position.x += _shakeX * 3; camera.position.y += _shakeY * 3; }   // batida e pouso
   }
 
   // enquanto dirige, o "player" acompanha o veículo (recentra a grama etc.)
@@ -4803,6 +4806,8 @@ function tick(forceDt) {
   shootUpdate(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
+  if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
+  VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (!window.__BR_active) Enemies.update(dt, t); // BR: sem inimigos comuns
