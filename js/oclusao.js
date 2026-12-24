@@ -82,6 +82,11 @@ const QUIETO = 90;      // quadros parada até uma malha que andou voltar ao ín
 const CH = 16, CH2 = CH * CH;                   // células por lado de um bloco
 const chave = (ci, cj) => (ci + 32768) * 65536 + (cj + 32768);
 const EPS = 1e-4;          // folga de ponto flutuante nos descartes
+/* A caixa de correio (triângulo já testado NESTA consulta) é UMA para todas as
+   grades: cada `gradeCorta` abre um selo novo. Era uma por grade, alocada na
+   primeira reta que a tocava, e a memória crescia conforme o jogador visitava o
+   mapa. Aqui o teto é o da maior malha (MAX_TRIS × 4 bytes = 313 KB). */
+let correio = new Uint32Array(0), selo = 0;
 const EPS_BARI = 1e-6;     // folga baricêntrica: o raio pela aresta comum de dois triângulos não escapa
 
 /* `geo` = { L (leitor de posição), I (índice ou null), ntris } — a grade lê a
@@ -89,7 +94,7 @@ const EPS_BARI = 1e-6;     // folga baricêntrica: o raio pela aresta comum de d
 export function criarGrade(cel, geo) {
   return { cel, inv: 1 / cel, geo, blocos: new Map(), celulas: 0, refs: 0,
     x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity,
-    _k: NaN, _b: null, mb: null, selo: 0 };
+    _k: NaN, _b: null, prog: 0, feito: false, usos: 0, chave: '' };
 }
 /* geometria solta (lista plana de triângulos) — para teste e ferramenta */
 export function geoDeTriangulos(flat) {
@@ -281,7 +286,7 @@ function celulaCruza(g, b, c, x0, z0, ox, oy, oz, dx, dy, dz, t, tn, ta, tb) {
   if (!faixa(oz, dz, bz0 - EPS, bz1 + EPS, _rt[0], _rt[1])) return false;
   const ya = oy + dy * _rt[0], yb = oy + dy * _rt[1];
   if ((ya < yb ? yb : ya) < ylo - EPS || (ya < yb ? ya : yb) > yhi + EPS) return false;
-  const mb = g.mb, selo = g.selo;
+  const mb = correio;
   for (; q < f; q++) {
     const id = s[q];
     if (mb[id] === selo) continue;
@@ -301,8 +306,8 @@ export function gradeCorta(g, ox, oy, oz, dx, dy, dz, ta, tb) {
   if (!faixa(oy, dy, g.y0 - m, g.y1 + m, _rt[0], _rt[1])) return false;
   if (!faixa(oz, dz, g.z0 - m, g.z1 + m, _rt[0], _rt[1])) return false;
   const t0 = _rt[0], t1 = _rt[1];
-  if (!g.mb || g.mb.length < g.geo.ntris) g.mb = new Uint32Array(Math.max(1, g.geo.ntris));
-  if (++g.selo >= 0xffffffff) { g.mb.fill(0); g.selo = 1; }
+  if (correio.length < g.geo.ntris) { correio = new Uint32Array(g.geo.ntris); selo = 0; }
+  if (++selo >= 0xffffffff) { correio.fill(0); selo = 1; }
   const inv = g.inv;
   let i = Math.floor((ox + dx * t0) * inv), j = Math.floor((oz + dz * t0) * inv);
   const si = dx > 0 ? 1 : dx < 0 ? -1 : 0, sj = dz > 0 ? 1 : dz < 0 ? -1 : 0;
@@ -485,19 +490,18 @@ export const GRAMA = Object.freeze({
 });
 const num = (u, def = 0) => (u && Number.isFinite(+u.value) ? +u.value : def);
 
-/* O VENTO DO SHADER, em JS: hash12/vnoise do vertex shader do js/grass.js,
-   com a aritmética de float32 do GPU (Math.fround em cada operação). É o
+/* O VENTO DO SHADER, em JS: hash12/vnoise do vertex shader do js/grass.js. O
+   sorteio é de inteiros exatos em float32 (igual em toda placa); a posição leva
+   o arredondamento de float32 (Math.fround). É o
    `wind` do shader no ponto (x, z) do mundo (antes do vento) no tempo t:
    (vnoise(xz·0,08 + t·(0,85; 0,55)) − 0,5)·1,7 + (vnoise(xz·0,33 − t·(1,6; 0,2)) − 0,5)·0,55.
    Conferido contra o GPU de verdade, com o texto do shader do material
    compilado de novo, em test/aim-visibilidade.test.js. */
-const F = Math.fround, K1 = F(0.1031), K2 = F(33.33);
-const fr = x => x - Math.floor(x);
+const F = Math.fround;
+const mod289 = x => x - Math.floor((x + 0.5) / 289) * 289;
 function hash12(px, py) {
-  const x = fr(F(px * K1)), y = fr(F(py * K1)), z = x;
-  const d = F(F(F(x * F(y + K2)) + F(y * F(z + K2))) + F(z * F(x + K2)));
-  const X = F(x + d), Y = F(y + d), Z = F(z + d);
-  return fr(F(F(X + Y) * Z));
+  const a = mod289(px), b = mod289((34 * a + 1) * a + py);
+  return mod289((34 * b + 1) * b) / 289;
 }
 function vnoise(px, py) {
   const ix = Math.floor(px), iy = Math.floor(py);
@@ -558,7 +562,7 @@ export function createOclusao(deps) {
     const r = {
       obj: o, raiz: raizDe(o), inst: !!o.isInstancedMesh, L, idx: geo.index || null, ntris: numTris(geo),
       caixaLocal: [x0, y0, z0, x1, y1, z1], esfLocal: [cxl, cyl, czl, rl],
-      grade: null, prog: 0, feito: false,
+      grade: null,
       mw: new Float64Array(16).fill(NaN), inv: new Float64Array(12), caixa: new Float64Array(6), esc: 1,
       ok: false, anda: false, quieto: 0, celIdx: null, visto: 0,
       // instâncias
@@ -578,17 +582,51 @@ export function createOclusao(deps) {
     // e nunca mais de 2048 células por lado: um triângulo do tamanho da malha
     // recortado célula a célula travaria o quadro (e uma geometria quantizada
     // lida sem desnormalizar vira uma malha de 130 km)
-    r.grade = criarGrade(Math.max(1e-3, ladoL / 2048, Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
+    r.grade = gradeDe(Math.max(1e-3, ladoL / 2048, Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
     regs.set(o, r);
     fila.push(r);
     return r;
+  }
+  /* UMA grade por FORMA, não por malha: a grade mora no espaço local, então
+     malhas com os mesmos triângulos (rodas, caixas de saque, blocos do castelo)
+     dividem a mesma — e a memória deixa de crescer a cada cópia que aparece
+     conforme o jogador visita o mapa. O sorteio dos vértices só escolhe a gaveta;
+     quem decide é a comparação número a número. */
+  const formas = new Map();         // chave → grades com essa chave
+  const _f1 = new Float32Array(1), _u1 = new Uint32Array(_f1.buffer);
+  const _w = new Float64Array(3);
+  function mesmaForma(a, b) {
+    if (a.ntris !== b.ntris || a.L.count !== b.L.count || !a.I !== !b.I) return false;
+    if (a.I && a.I !== b.I) for (let i = 0, n = a.ntris * 3; i < n; i++) if (a.I.array[i] !== b.I.array[i]) return false;
+    if (a.L.arr === b.L.arr && a.L.off === b.L.off && a.L.stride === b.L.stride && a.L.norm === b.L.norm) return true;
+    for (let i = 0; i < a.L.count; i++) {
+      lePos(a.L, i, _v); lePos(b.L, i, _w);
+      if (_v[0] !== _w[0] || _v[1] !== _w[1] || _v[2] !== _w[2]) return false;
+    }
+    return true;
+  }
+  function gradeDe(cel, geo) {
+    let h = 2166136261;
+    for (let i = 0; i < geo.L.count; i++) { lePos(geo.L, i, _v); for (let k = 0; k < 3; k++) { _f1[0] = _v[k]; h = Math.imul(h ^ _u1[0], 16777619); } }
+    const ch = `${geo.ntris}|${cel.toPrecision(6)}|${h}`;
+    let l = formas.get(ch);
+    if (!l) { l = []; formas.set(ch, l); }
+    let g = l.find(q => mesmaForma(q.geo, geo));
+    if (!g) { g = criarGrade(cel, geo); g.chave = ch; l.push(g); }
+    g.usos++;
+    return g;
+  }
+  function soltarGrade(g) {
+    if (--g.usos > 0) return;
+    const l = formas.get(g.chave).filter(q => q !== g);
+    if (l.length) formas.set(g.chave, l); else formas.delete(g.chave);
   }
   const pequenas = new WeakSet();
   function desindexar(r) {
     if (r.celIdx) { for (const k of r.celIdx) { const s = idx.get(k); if (s) s.delete(r); } r.celIdx = null; }
     globais.delete(r);
   }
-  function remover(r) { desindexar(r); regs.delete(r.obj); const i = fila.indexOf(r); if (i >= 0) fila.splice(i, 1); }
+  function remover(r) { desindexar(r); regs.delete(r.obj); soltarGrade(r.grade); const i = fila.indexOf(r); if (i >= 0) fila.splice(i, 1); }
 
   /* pose: inversa + caixa do mundo; índice grosso só para quem está parado */
   function atualizaPose(r) {
@@ -717,12 +755,13 @@ export function createOclusao(deps) {
   /* ---- rasterização com orçamento ---- */
   function rasterizar(r, limite) {
     const g = r.grade, total = r.ntris;
-    for (; r.prog < total; r.prog++) {
-      addTri(g, r.prog);
-      if ((r.prog & 63) === 63 && agora() > limite) { r.prog++; return false; }
+    if (g.feito) return true;                 // outra malha da mesma forma já montou
+    for (; g.prog < total; g.prog++) {
+      addTri(g, g.prog);
+      if ((g.prog & 63) === 63 && agora() > limite) { g.prog++; return false; }
     }
     congelarGrade(g);
-    r.feito = true;
+    g.feito = true;
     return true;
   }
 
@@ -1264,7 +1303,7 @@ export function createOclusao(deps) {
        árvores chegam por GLB depois do boot), e enquanto a grade se monta —
        dezenas de quadros — nenhum alvo seria assistido em lugar nenhum. Ele
        conta pela esfera de cada instância, que também contém tudo. */
-    if (!r.feito && !r.inst) { stats.bloqueios.pendente++; return true; }
+    if (!r.grade.feito && !r.inst) { stats.bloqueios.pendente++; return true; }
     if (!r.inst) {
       const v = r.inv;
       const lx = v[0] * ex + v[1] * ey + v[2] * ez + v[9], ly = v[3] * ex + v[4] * ey + v[5] * ez + v[10], lz = v[6] * ex + v[7] * ey + v[8] * ez + v[11];
@@ -1290,7 +1329,7 @@ export function createOclusao(deps) {
           lz = v[o + 6] * ex + v[o + 7] * ey + v[o + 8] * ez + v[o + 11];
         const ldx = v[o] * dx + v[o + 1] * dy + v[o + 2] * dz, ldy = v[o + 3] * dx + v[o + 4] * dy + v[o + 5] * dz,
           ldz = v[o + 6] * dx + v[o + 7] * dy + v[o + 8] * dz;
-        if (!r.feito) { stats.bloqueios.pendente++; ultimoInst = q; return true; }
+        if (!r.grade.feito) { stats.bloqueios.pendente++; ultimoInst = q; return true; }
         if (gradeCorta(r.grade, lx, ly, lz, ldx, ldy, ldz, ta, tb)) { ultimoInst = q; return true; }
       }
     }
@@ -1367,18 +1406,19 @@ export function createOclusao(deps) {
   function quemTampou() {
     if (!ultimo) return 'terreno';
     const n = []; for (let p = ultimo.obj; p && p !== raiz && n.length < 5; p = p.parent) n.push(p.name || p.type || '?');
-    return { malha: n.join('<'), instancia: ultimo.inst ? ultimoInst : null, tris: ultimo.ntris, pendente: !ultimo.feito,
+    return { malha: n.join('<'), instancia: ultimo.inst ? ultimoInst : null, tris: ultimo.ntris, pendente: !ultimo.grade.feito,
       material: ultimo.obj.material && (ultimo.obj.material.name || ultimo.obj.material.type) };
   }
 
   /* QA/custo. `detalhe`: as malhas que mais pesam (células, triângulos por célula, blocos) */
   function estado(detalhe) {
-    let blocos = 0, bytes = 0, cel = 0, refs = 0, inst = 0;
-    for (const r of regs.values()) { cel += r.grade.celulas; refs += r.grade.refs; if (r.inst) inst += r.n; }
+    let blocos = 0, bytes = regs.size ? correio.byteLength : 0, cel = 0, refs = 0, inst = 0;
+    const grades = new Set();
+    for (const r of regs.values()) { grades.add(r.grade); if (r.inst) inst += r.n; }
+    for (const g of grades) { cel += g.celulas; refs += g.refs; }
     stats.malhas = regs.size; stats.pendentes = fila.length; stats.celulas = cel; stats.refs = refs; stats.instancias = inst;
-    for (const r of regs.values()) {
-      if (r.grade.mb) bytes += r.grade.mb.byteLength;
-      for (const b of r.grade.blocos.values()) {
+    for (const g of grades) {
+      for (const b of g.blocos.values()) {
         blocos++;
         if (b.off) { bytes += b.off.byteLength + b.s.byteLength; continue; }
         bytes += b.bb.byteLength + b.yr.byteLength;
@@ -1391,7 +1431,7 @@ export function createOclusao(deps) {
     let gp = 0;
     for (const g of gramas.values()) if (g.pend) gp++;
     stats.gramaPendentes = gp;
-    const e = { ...stats, bloqueios: { ...stats.bloqueios }, globais: globais.size, indice: idx.size, blocos, kb: Math.round(bytes / 1024),
+    const e = { ...stats, bloqueios: { ...stats.bloqueios }, globais: globais.size, indice: idx.size, blocos, formas: grades.size, kb: Math.round(bytes / 1024),
       gramaKb: Math.round(gb / 1024) };
     if (detalhe) {
       const nome = o => { const n = []; for (let p = o; p && p !== raiz && n.length < 4; p = p.parent) n.push(p.name || p.type || '?'); return n.join('<'); };
