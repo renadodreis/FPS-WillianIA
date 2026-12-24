@@ -147,7 +147,7 @@ function criarIndividuo(especie, group, semente) {
     pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false },
     // o que o corpo fez
     px: NaN, pz: NaN, py: 0, vx: 0, vz: 0, w: 0, pe: [novoPe(), novoPe()], fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
-    morte: -1, sx: 0, sz: 1, cai: 0, base: new THREE.Matrix4(), visto: false, tique: 0, posadoEm: -1, topo: 0, topoEm: -9,
+    morte: -1, sx: 0, sz: 1, cai: 0, base: new THREE.Matrix4(), visto: false, semPes: false, ritmo: 1, tique: 0, posadoEm: -1, topo: 0, topoEm: -9,
     acerto: ACERTO[especie].map(a => ({ c: new THREE.Vector3(), r: a.r, part: a.part })),
     /* um quadro de jogo: passada, suavizações, queda. Barato: roda para todos */
     quadro(dt) {
@@ -167,9 +167,11 @@ function criarIndividuo(especie, group, semente) {
         }
         /* o passo anda com a distância; virar no lugar também dá passo, e quem
            parou com um pé no ar ou torto termina de se arrumar */
-        const giro = Math.min(2.4 * dt, Math.abs(dy) / 0.85), arruma = v < 0.25 && this.torto() ? 1.5 * dt : 0, df = Math.max(d / this.ciclo(), giro, arruma);
+        const giro = Math.min(2.4 * dt, Math.abs(dy) / 0.85), arruma = v < 0.25 && this.visto && this.torto() ? 1.5 * dt : 0, df = Math.max(d / this.ciclo(), giro, arruma);
         this.fase = (this.fase + df * TAU) % TAU;
-        passos(this, Math.max(0.8, this.vel / this.ciclo(), Math.min(2.4, Math.abs(this.w) / 0.85)), false);
+        this.ritmo = Math.max(0.8, this.vel / this.ciclo(), Math.min(2.4, Math.abs(this.w) / 0.85));
+        /* fora da vista só o relógio do passo anda; os pés se acham quando ele aparece */
+        if (this.visto) passos(this, this.ritmo, false); else this.semPes = true;
       } else { this.vel *= 0.8; if (solto) passos(this, 1, true); }
       this.amp += (suave((this.vel - 0.06) / 0.35) - this.amp) * Math.min(1, dt * 9);
       this.mira += (P.mira - this.mira) * Math.min(1, dt * 9);
@@ -264,10 +266,25 @@ function assenta(c, q) {
   q.gx = inclina(chaoEm(c, q.x + a, q.z) - chaoEm(c, q.x - a, q.z), 2 * a);
   q.gz = inclina(chaoEm(c, q.x, q.z + a) - chaoEm(c, q.x, q.z - a), 2 * a);
 }
+/* em cima de laje, calçada ou andar o relevo não é o chão dele: piso liso */
+const temRelevo = c => { const p = c.group.position; return !!c.chao && c.perto && Math.abs(c.chao(p.x, p.z) - p.y) < 0.25 * c.md.tam; };
+/* quem estava fora da vista reaparece no meio do passo em que estaria: o pé de
+   apoio onde teria pousado, o do ar a caminho do lugar dele */
+function acharPes(c) {
+  const p = c.group.position, y = c.group.rotation.y, apoio = c.apoio(), anda = c.vel > 0.25; let ar = false;
+  c.semPes = false; c.relevo = temRelevo(c);
+  for (let i = 0; i < 2; i++) {
+    const q = c.pe[i], f = (c.fase / TAU + i * 0.5) % 1, t = !anda ? 0 : (0.5 * apoio - Math.min(f, apoio)) / c.ritmo;
+    lugar(c, i, p.x + c.vx * t, p.z + c.vz * t, y, q); q.f = y; q.antes = f; assenta(c, q); q.ar = anda && f >= apoio;
+    if (!q.ar) continue;
+    // o pé no ar saiu há (f - apoio) de ciclo, de um corpo que estava atrás
+    const d = q.de, v = (f - apoio) / c.ritmo; d.x = q.x - c.vx * v; d.z = q.z - c.vz * v; d.y = q.y; d.f = y; d.gx = q.gx; d.gz = q.gz; q.em = apoio; q.k = 0; ar = true;
+  }
+  if (ar) passos(c, c.ritmo, false);
+}
 function passos(c, ritmo, solto) {
   const p = c.group.position, y = c.group.rotation.y, apoio = c.apoio();
-  /* em cima de laje, calçada ou andar o relevo não é o chão dele: piso liso */
-  c.relevo = !!c.chao && c.perto && Math.abs(c.chao(p.x, p.z) - p.y) < 0.25 * c.md.tam;
+  c.relevo = temRelevo(c);
   for (let i = 0; i < 2; i++) {
     const q = c.pe[i], f = (c.fase / TAU + i * 0.5) % 1;
     if (solto) { lugar(c, i, p.x, p.z, y, q); q.f = y; q.ar = false; q.antes = f; assenta(c, q); continue; }
@@ -450,7 +467,7 @@ const POSES = {
     ossos[O.arma].copy(ossos[O.antebracoD]);
   },
 };
-export function posar(c) { POSES[c.especie](c); }
+export function posar(c) { if (c.semPes && c.morte < 0) acharPes(c); POSES[c.especie](c); }
 
 /* ---------------- queda: cai inteiro (gente, máquina) ou desmonta (esqueleto) ---------------- */
 const _eixo = new THREE.Vector3(), _T3 = new THREE.Matrix4(), _giro = new THREE.Quaternion(), _cima = new THREE.Vector3(0, 1, 0);
