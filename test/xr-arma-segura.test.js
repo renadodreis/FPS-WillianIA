@@ -128,9 +128,14 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
     assert.ok(p < 2, `o rastreio perdido girou o cano ${p.toFixed(1)}°`);
     assert.ok(Math.abs(fim.yaw - 20) < 2.5, `as mãos viraram 20° e o cano ${fim.yaw.toFixed(1)}°`);
   });
-  for (const [nome, cego] of [['que diz SEMPRE que adivinha (o emulador)', () => true], ['que ficou 1 s sem ver a mão', s => s > 0.2]]) {
+  it('a mão volta a ser vista depois de 1,4 s, 3 cm ao lado num quadro só: o cano não pula', t => {
+    const o = roda(s => { const cego = s > 0.4 && s < 1.8, g = guarda(0.28); return { esq: [g[0] + (cego ? Math.min(1, (s - 0.4) / 0.25) * 0.03 : 0), g[1], g[2]], aperta: true, cego }; }, 2.4), p = pico(o, 0.4);
+    t.diagnostic(`pico ${p.toFixed(2)}°`);
+    assert.ok(p < 2, `o cano girou ${p.toFixed(1)}°`);
+  });
+  for (const [nome, cego, vira] of [['que diz SEMPRE que adivinha (o emulador)', () => true, -0.4], ['que ficou 1 s sem ver a mão', s => s > 0.2, 1.6]]) {
     it(`aparelho ${nome}: as duas mãos continuam virando a arma`, t => {
-      const o = roda(s => ({ esq: guarda(0.28, 20 * curva((s - 1.6) / 0.35)), aperta: true, cego: cego(s) }), 2.4), fim = o[o.length - 1].yaw;
+      const o = roda(s => ({ esq: guarda(0.28, 20 * curva((s - vira) / 0.35)), aperta: true, cego: cego(s) }), 2.4), fim = o[o.length - 1].yaw;
       t.diagnostic(`virou ${fim.toFixed(1)}°`);
       assert.ok(Math.abs(fim - 20) < 2.5, `as mãos viraram 20° e o cano ${fim.toFixed(1)}°`);
     });
