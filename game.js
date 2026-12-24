@@ -1616,8 +1616,10 @@ controls.addEventListener('lock', () => {
 });
 controls.addEventListener('unlock', () => {
   state.pointerLocked = false;
-  // a tela de morte soltou o mouse para o ASSISTIR ser clicável: não é pausa
-  if (state.started && !state.lockFailed && !Morte.naTela) setPaused(true);
+  // a tela de morte soltou o mouse para o ASSISTIR ser clicável: só ESSA soltura não é
+  // pausa. Quem está morto e prende de novo (clique na tela) tem de abrir o menu no ESC
+  const daMorte = Morte.soltando; Morte.soltando = false;
+  if (state.started && !state.lockFailed && !daMorte) setPaused(true);
 });
 
 /* ================================================================
@@ -1663,6 +1665,7 @@ const Orient = createOrientationGate({
    rodam em tempo de partida, muito depois de tudo estar montado.
    ================================================================ */
 const Morte = {
+  soltando: false,   // a soltura do mouse que ainda vai chegar foi pedida por mostrar()
   get naTela() { return ui.deathScreen.classList.contains('show'); },
   // a tela de morte tem saída própria? (só o solo tem)
   get temSaida() { return Morte.naTela && !!ui.deathBtns && !ui.deathBtns.hidden; },
@@ -1686,7 +1689,7 @@ const Morte = {
         : 'a partida continua sem você';
     }
     ui.deathScreen.classList.add('show');
-    if (podeAssistir) try { controls.unlock(); } catch (e) {}
+    if (podeAssistir) try { Morte.soltando = state.pointerLocked; controls.unlock(); } catch (e) {}
     if (!solo) return;
     /* SOLTA O PONTEIRO. Nada soltava o pointer lock na morte: o jogador
        seguia olhando (e, até o gate do playerUpdate, andando e pulando) por
