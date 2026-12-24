@@ -24,11 +24,11 @@ export const NIVEL = Object.freeze({ ITEM: 0, NOTA: 1, EVENTO: 2, PERIGO: 3 });
 export const LEITURA_S = 2.5, CORTE_S = 1.2, FILA_MAX = 4, ITENS = 3;
 export const VALIDADE_S = Object.freeze({ [NIVEL.NOTA]: 2.5, [NIVEL.EVENTO]: 8, [NIVEL.PERIGO]: 4 });
 const PERIGO = /⚠|EM CHAMAS|SEM MUNIÇÃO|COLETE QUEBROU/, ITEM = /^\+\s?\S|· segura \d+ de dano$/;
-const LINHA_DE_ITEM = 36;   // letras: mais que isto é o resumo de um baú, e vai para o painel
+const LINHA_DE_ITEM = 36, ITEM_MS = 1600;   // letras e tempo: o que passa disto é o resumo de um baú, resposta a um botão, e vai para o painel
 
-export function nivelDe(texto, base = NIVEL.NOTA) {
+export function nivelDe(texto, base = NIVEL.NOTA, ms = 0) {
   if (PERIGO.test(texto)) return NIVEL.PERIGO;
-  return base === NIVEL.NOTA && ITEM.test(texto) && texto.length <= LINHA_DE_ITEM ? NIVEL.ITEM : base;
+  return base === NIVEL.NOTA && ITEM.test(texto) && texto.length <= LINHA_DE_ITEM && ms <= ITEM_MS ? NIVEL.ITEM : base;
 }
 
 /* `mostrar(texto, ms, opcoes)` põe no painel e devolve o número desta emissão;
@@ -60,7 +60,7 @@ export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () =
 
   function dizer(texto, ms = 1800, { nivel, canal = null, validade, vale = null, opcoes } = {}) {
     if (!texto) return null;
-    const t = seg(), n = nivelDe(texto, nivel);
+    const t = seg(), n = nivelDe(texto, nivel, ms);
     if (n === NIVEL.ITEM) { item(texto, ms, t); return 'item'; }
     const m = { texto, ms, nivel: n, canal, chave: chaveDoAviso(texto), nasceu: t, ate: t + (validade || Math.max(VALIDADE_S[n], n === NIVEL.NOTA ? ms / 1000 : 0)), vale, opcoes };
     if (!noAr(t)) { if (!fila.length) { por(m, t); return 'tela'; } esperar(m); andar(t); return 'fila'; }

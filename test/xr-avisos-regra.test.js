@@ -56,5 +56,6 @@ test('os itens de uma caixa cabem numa linha, e o resumo de um baú vai para o p
   assert.equal(p.itens.at(-1).texto, '+ kit médico · +2 granadas');
   assert.equal(p.tela.length, 0);
   assert.equal(nivelDe('DMR "FALCÃO" · kit médico · +24 munição'), NIVEL.NOTA);
+  assert.equal(nivelDe('+50 armadura', undefined, 4000), NIVEL.NOTA, 'baú só com armadura: 4 s, no painel');
   assert.equal(nivelDe('COLETE QUEBROU'), NIVEL.PERIGO);
 });

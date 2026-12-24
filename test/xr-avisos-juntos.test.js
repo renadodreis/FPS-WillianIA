@@ -41,7 +41,7 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
 
   it('evento, munição pega e missão no mesmo quadro: os três se leem', async t => {
     const r = await h.play(async () => {
-      const { G, P, esp, filma } = window.__E, E = G.Eventos;
+      const { G, P, esp, filma } = window.__E, E = G.Eventos; G.Passos.calar(60000);
       P.pos.set(0, G.groundAt(0, 40, 999), 40); E.recomecar(); await esp(300);
       let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = E.comecar('suprimento');
       G.gun.reserve = 0; G.Pickups.spawn({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, 'ammo', 1);
@@ -59,7 +59,7 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
 
   it('perigo entra na frente do evento, e a linha do item sozinha também aparece', async t => {
     const r = await h.play(async () => {
-      const { G, P, esp, filma } = window.__E, MP = window.__MP;
+      const { G, P, esp, filma } = window.__E, MP = window.__MP; G.Passos.calar(60000);   // o tutorial é outro assunto
       await esp(4500); MP.showBanner('COLOSSO DESPERTOU<small>núcleo no peito</small>', 3400); await esp(200);
       MP.centerMsg('⚠ MÍSSEIS SE APROXIMANDO DA CIDADE', 2000); const f = await filma(1.2); await esp(6000);
       G.gun.reserve = 0; G.Pickups.spawn({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, 'ammo', 1); const so = await filma(1.5); return { f, so };
