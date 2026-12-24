@@ -4942,6 +4942,7 @@ function tick(forceDt) {
       /* o HUD parava no estado do último quadro jogado: munição e dica ficavam
          acesas por cima da pausa */
       atualizarHudXR(dt);
+      oclusaoDoQuadro();   // o mapa se monta aqui: no primeiro tiro ele já está pronto (pendente, tampa todo alvo)
     }
     /* A grade de grama fica ANCORADA no spawn durante o menu. Seguir a câmera
        do passeio (que salta ~800 m a cada corte) enfileiraria os 169 chunks a
