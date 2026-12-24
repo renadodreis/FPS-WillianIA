@@ -37,7 +37,8 @@ import { CHAVE } from './xrturn.js';
 
 export const OLHO_EM_PE = 1.62;            // o olho do monitor (game.js, player.eyeH)
 export const LIMIAR_EM_PE = 1.48;          // referência abaixo disto não é gente de pé
-export const OLHO_FAIXA = [1.40, 1.85];    // onde o olho pode ficar, com ajuste e tudo
+export const OLHO_FAIXA = [1.40, 1.85];    // até onde o AJUSTE leva o olho
+export const OLHO_MAX = 2.10;              // e o teto de quem é alto (criterio C1: 1,20 a 2,10 m)
 export const AJUSTE_MAX = 0.20;            // ajuste fino do jogador (m)
 export const AJUSTE_PASSO = 0.02;
 export const MODOS_ALTURA = ['auto', 'sentado', 'empe'];
@@ -97,7 +98,7 @@ export function criarAlturaXR({ armazem = null } = {}) {
   function olhoDePe() {
     if (!ref) return OLHO_EM_PE;
     const base = modo === 'sentado' || (modo === 'auto' && ref < LIMIAR_EM_PE) ? OLHO_EM_PE : ref;
-    return trava(base + ajuste, [Math.min(OLHO_FAIXA[0], base), OLHO_FAIXA[1]]);
+    return trava(base + ajuste, [Math.min(OLHO_FAIXA[0], base), Math.max(OLHO_FAIXA[1], Math.min(base, OLHO_MAX))]);
   }
   const alvo = () => (ref ? olhoDePe() - ref : 0);
 

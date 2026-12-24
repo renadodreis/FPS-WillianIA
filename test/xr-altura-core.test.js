@@ -62,7 +62,7 @@ describe('altura automática', () => {
       assert.equal(S.A.agachado, false);
     });
   }
-  for (const h of [1.60, 1.80]) {
+  for (const h of [1.60, 1.80, 2.05]) {
     it(`cabeça a ${h.toFixed(2)} m (de pé): a altura é a do aparelho`, () => {
       const S = sessao().ir(h, 0.1).ficar(60);
       assert.ok(Math.abs(S.olho() - h) < 0.02, `olho a ${S.olho().toFixed(3)} m`);
@@ -70,7 +70,7 @@ describe('altura automática', () => {
     });
   }
   it('chão marcado baixo demais (cabeça a 2,20 m) não vira torre de vigia', () => {
-    assert.ok(sessao().ir(2.2, 0.1).ficar(5).olho() <= 1.87);
+    assert.ok(sessao().ir(2.2, 0.1).ficar(5).olho() <= 2.12);
   });
 });
 
