@@ -431,6 +431,9 @@ function opaco(mt) {
 }
 function candidata(o) {
   if (!o || !o.isMesh || o.isSkinnedMesh || o.isSprite || o.isPoints || o.isLine) return false;
+  /* pele do chão (o asfalto, no máximo 11 cm acima do relevo): não esconde ninguém que o
+     relevo já não esconda, e a grade dela era um terço de todas (3,2 de 9,4 MB) */
+  if (o.userData && o.userData.peleDoChao) return false;
   const mt = o.material;
   if (Array.isArray(mt) ? !mt.some(opaco) : !opaco(mt)) return false;
   const n = numTris(o.geometry);

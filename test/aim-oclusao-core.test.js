@@ -226,6 +226,12 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     const r2 = cena();
     const arma = malha(r2, trisCaixa(-2.65, 0.5, -1, 2.65, 3.0, 1));
     assert.equal(pronta(r2, { ignorar: o => o === arma }).tampa(P(0, 1.62, 15), P(0, 1.66, -2.2), 0.28), false, 'ignorada');
+    // pele do chão (o asfalto da estrada): o relevo já responde por ela
+    const r4 = cena();
+    malha(r4, trisCaixa(-2.65, 0.5, -1, 2.65, 3.0, 1)).userData = { peleDoChao: true };
+    const pele = pronta(r4);
+    assert.equal(pele.tampa(P(0, 1.62, 15), P(0, 1.66, -2.2), 0.28), false, 'pele do chão');
+    assert.equal(pele.estado().kb, 0, 'a pele do chão ocupou grade');
     // controle: a MESMA caixa, opaca e sem regra nenhuma, tampa (os casos acima exercitam as regras)
     const r3 = cena();
     malha(r3, trisCaixa(-2.65, 0.5, -1, 2.65, 3.0, 1));
