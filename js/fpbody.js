@@ -257,7 +257,7 @@ export function createFpBody(deps) {
     /* A PASSADA DO HEADSET (ver `passadaXR`): fração do passo com o pé no chão,
        altura do pé no ar, andando e correndo, e o mergulho do corpo no pouso. */
     apoioAndar: 0.58, apoioCorrer: 0.38, peAlto: 0.10, peAltoCorrer: 0.20,
-    pousoMax: 0.045, pousoPorVel: 0.006, pousoVolta: 7,
+    joelhoAndando: 0.03, pousoMax: 0.045, pousoPorVel: 0.006, pousoVolta: 7,
   };
 
   const B = {};            // ossos por apelido
@@ -1748,9 +1748,12 @@ export function createFpBody(deps) {
       if (player.onGround && !chaoAntes) mergulho = Math.max(mergulho, Math.min(TUNE.pousoMax, -quedaVel * TUNE.pousoPorVel));
       chaoAntes = player.onGround; quedaVel = player.onGround ? 0 : Math.min(quedaVel, player.vel.y);
       mergulho *= Math.exp(-TUNE.pousoVolta * Math.min(dt, 0.1));
-      if (mergulho > 1e-3) {
-        bodyRoot.position.y -= mergulho;
-        if (Number.isFinite(bodyRoot.userData.encurtar)) bodyRoot.userData.encurtar += mergulho;
+      /* Parado, o boneco tem a perna esticada e o pé não alcança o passo: quem anda
+         dobra um pouco o joelho. A soma com o pouso não passa do mesmo teto. */
+      const cede = Math.min(TUNE.pousoMax, mergulho + andarK * TUNE.joelhoAndando);
+      if (cede > 1e-3) {
+        bodyRoot.position.y -= cede;
+        if (Number.isFinite(bodyRoot.userData.encurtar)) bodyRoot.userData.encurtar += cede;
         bodyRoot.updateWorldMatrix(true, true);
       }
     }
