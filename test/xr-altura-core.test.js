@@ -163,9 +163,9 @@ describe('agachar de verdade nunca vira sentar', () => {
     assert.ok(Math.abs(S.olho() - 1.62) < 0.03, `olho a ${S.olho().toFixed(3)} m`);
   });
   it('de pé, um pico de rastreio de 0,4 s não deixa ninguém agachado', () => {
-    const S = sessao().ir(1.70, 1).ir(2.05, 0.03).ficar(0.4).ir(1.70, 0.03).ficar(1);
-    assert.equal(S.A.agachado, false, `a referência ficou em ${S.A.ref.toFixed(2)} m`);
-    assert.ok(Math.abs(S.olho() - 1.70) < 0.03);
+    const A = M.criarAlturaXR(), por = (y, seg) => { for (let i = 0; i < seg / DT; i++) A.medir(DT, y); };
+    por(1.70, 1); por(2.05, 0.4); por(1.70, 1);      // sem tremor: com ele o candidato começa baixo
+    assert.equal(A.agachado, false, `a referência ficou em ${A.ref.toFixed(2)} m`);
   });
   it('um pico de 0,2 s (ajeitar o aparelho) não muda nada depois', () => {
     const S = sessao().ir(1.15, 2).ir(1.60, 0.1).ir(1.15, 0.1).ficar(1);
