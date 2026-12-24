@@ -9,15 +9,33 @@
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const url = require('node:url');
 const { CHROME, bootGame } = require('./helpers/harness');
+const Bots = require('../scripts/bots.js');
+const { mulberry32 } = require('../server.js');
 
-const PORT = 4182;
+const PORT = 4182, SEMENTE = 424242;   // a semente do harness
+
+/* quantos números o Math.random semeado deu até a primeira lâmina de grama sortear */
+function contarAteAGrama() {
+  const nativo = Math.random;
+  let atual = nativo, semeado = false, n = 0;
+  Object.defineProperty(Math, 'random', { configurable: true, get: () => atual, set(f) {
+    if (f === nativo || semeado) { atual = f; return; }
+    semeado = true;
+    atual = () => {
+      if (window.__ateAGrama === undefined) { if (/legacyConsume/.test(new Error().stack)) window.__ateAGrama = n; n++; }
+      return f();
+    };
+  } });
+}
 
 describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
   before(async () => {
     h = await bootGame({ port: PORT, viewport: { width: 960, height: 540 },
-      query: '?tier=alto' });
+      query: '?tier=alto', initScripts: [contarAteAGrama] });
     await h.play(async () => {
       const { ORIGINAIS } = await import('/js/luzpontual.js');
       const G = window.__game, MP = window.__MP, R = MP.renderer, S = MP.scene, cam = MP.camera, C = MP.THREE.ShaderChunk;
@@ -169,10 +187,40 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
     assert.ok(r.baixo[0] > r.baixo[2] * 1.2, `embaixo devia vir a cor da terra: ${r.baixo}`);
   });
 
-  /* O estúdio antigo gastava 236 números do sorteio ANTES do mundo. As casas
-     dos inimigos abaixo são as do mundo de antes da troca, na semente do QA. */
-  it('trocar o ambiente não mudou o mundo: os inimigos nascem onde nasciam', async () => {
-    const casas = await h.play(() => window.__game.Enemies.list.slice(0, 3).map(e => { const p = e.home || e.spawn || e.pos || e.group.position; return [+p.x.toFixed(2), +p.z.toFixed(2)]; }));
-    assert.deepEqual(casas, [[282.01, 67.33], [293.88, -40.17], [-28.02, -359.7]]);
+  /* O estúdio antigo gastava 236 números do sorteio antes da grama, das flores, dos
+     inimigos e dos bichos. A régua é a CONTA: a grama começa no número 992, medido com
+     o estúdio (48e13fc^) e com o céu.
+
+     As casas dos três primeiros inimigos, sozinhas, não servem. Elas mudam com o RELEVO:
+     o laço das flores sorteia de novo na ladeira, e a estrada (6c3cb81) tirou 3.648
+     sorteios dele. E não veem um número a menos no ambiente: o laço anda de 2 em 2 ou de
+     5 em 5, e duas voltas desencontradas caem na mesma casa em poucos passos (com 235, a
+     grama começa em 991 e os inimigos nascem no mesmo lugar). Por isso o lugar esperado
+     sai da semente: as flores começam no 1.588.130 e sobram 10.427 até o primeiro
+     inimigo. Com o chão de antes da estrada refeito da semente, as mesmas duas contas dão
+     as casas que este caso guardava: [282,01; 67,33], [293,88; −40,17], [−28,02; −359,70]. */
+  const ATE_A_GRAMA = 992, ATE_AS_FLORES = 1588130, ATE_O_INIMIGO = 10427, POR_INIMIGO = 384;
+  it('trocar o ambiente não mudou o mundo: os inimigos nascem onde a semente manda', async t => {
+    const { grama, casas } = await h.play(() => ({ grama: window.__ateAGrama, casas: window.__game.Enemies.list.slice(0, 3).map(e => [+e.home.x.toFixed(2), +e.home.z.toFixed(2)]) }));
+    assert.equal(grama, ATE_A_GRAMA, 'o que nasce antes da grama gastou outra quantidade de sorteios: o mundo de toda semente anda');
+    const { CFG } = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'config.js')).href);
+    const T = await Bots.createBotTerrain(SEMENTE), sorteio = mulberry32(SEMENTE);
+    const rand = (a, b) => a + sorteio() * (b - a), gastar = n => { while (n-- > 0) sorteio(); };
+    gastar(ATE_AS_FLORES);
+    const lim = CFG.WORLD_SIZE * 0.45;
+    for (let n = 0, i = 0; n < CFG.FLOWER_COUNT && i < CFG.FLOWER_COUNT * 8; i++) {   // o laço das flores do game.js
+      const x = rand(-lim, lim), z = rand(-lim, lim);
+      if (T.slopeAt(x, z) > 0.4 || T.heightAt(x, z) < 0.9 || T.biomeAt(x, z) < -0.12 || T.simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue;
+      gastar(3); n++;                                                                 // giro, tamanho e cor
+    }
+    gastar(ATE_O_INIMIGO);
+    const daSemente = casas.map(() => {
+      for (;;) {                                                                      // o randomSpawn do js/enemies.js (o jogador está na origem)
+        const a = rand(0, Math.PI * 2), r = rand(70, CFG.WORLD_SIZE * 0.42), x = Math.cos(a) * r, z = Math.sin(a) * r;
+        if (T.slopeAt(x, z) < 0.5 && T.heightAt(x, z) > T.WATER_LEVEL + 0.8) { gastar(POR_INIMIGO); return [+x.toFixed(2), +z.toFixed(2)]; }
+      }
+    });
+    t.diagnostic(`a grama começa no sorteio ${grama}; casas ${JSON.stringify(casas)}`);
+    assert.deepEqual(casas, daSemente);
   });
 });
