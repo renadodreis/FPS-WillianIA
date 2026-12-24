@@ -348,7 +348,7 @@ export function criarEventos(deps) {
           avisar(`COMBOIO DOMINADO<small>pegue a carga atrás do último caminhão</small>`, 4000);
         }
         ev.semJogador = vivos.every(c => longe(c.position, P) > 170) && !(ev.gente.some(e => longe(e.group.position, P) < 120)) ? ev.semJogador + dt : 0;
-        if (ev.semJogador > 30 || (ev.limpou && ev.t - ev.desde > 120)) ev.fim = 'largado';
+        if (ev.semJogador > 30 || (ev.limpou && ev.t - ev.desde > 120 && longe(ev, P) > 60)) ev.fim = 'largado';
       }
       if (ev.v > 0) {
         ev.s += ev.dir * ev.v * dt; ev.resta -= ev.v * dt;
@@ -450,7 +450,7 @@ export function criarEventos(deps) {
       if (!player.dead && Math.hypot(C.x - P.x, C.z - P.z) < 3.2) {
         premiar(C.x, C.y, C.z, [['colete3'], ['ammo', 2], ['med', 2], ['nade', 1]]);
         ev.fim = 'ganhou';
-      } else if (ev.t - ev.desde > 120) ev.fim = 'largado';
+      } else if (ev.t - ev.desde > 120 && d > 60) ev.fim = 'largado';
     },
   };
 

@@ -61,10 +61,14 @@ function jogador(modo, m) {
     if (alvo) { tiro = 1.2; alvo.damage(60, alvo.group.position, { x: 0, y: 0, z: 1 }, false); jogo.lastShotInfo.pos.copy(P); jogo.lastShotInfo.t = jogo.state.gameTime; }
     if (!ev) return;
     const ultimo = Ev.cena.carros[2];
-    const a = ev.tipo === 'suprimento' ? ev : ev.tipo === 'invasao' && ev.fase === 'livre' ? Ev.cena.caixas[1]
+    let a = ev.tipo === 'suprimento' ? ev : ev.tipo === 'invasao' && ev.fase === 'livre' ? Ev.cena.caixas[1]
       : ev.tipo === 'comboio' && ev.limpou ? { x: ultimo.position.x - Math.sin(ultimo.yaw) * 5, z: ultimo.position.z - Math.cos(ultimo.yaw) * 5 } : ev;
+    if (ev.limpou) {                             // dá a volta na fila de caminhões, não anda contra ela
+      const fx = Math.sin(ultimo.yaw), fz = Math.cos(ultimo.yaw), dx = P.x - ultimo.position.x, dz = P.z - ultimo.position.z;
+      if (dx * fx + dz * fz > -3.5) { const l = -dx * fz + dz * fx < 0 ? -1 : 1; a = { x: ultimo.position.x - fx * 5 - fz * l * 4, z: ultimo.position.z - fz * 5 + fx * l * 4 }; if (Math.abs(-dx * fz + dz * fx) < 3) a = { x: P.x - fz * l * 3, z: P.z + fx * l * 3 }; }
+    }
     const d = Math.hypot(a.x - P.x, a.z - P.z);
-    if (d > 2.2) { const v = Math.min(7 * dt, d); P.x += (a.x - P.x) / d * v; P.z += (a.z - P.z) / d * v; }
+    if (d > 1.2) { const v = Math.min(7 * dt, d); P.x += (a.x - P.x) / d * v; P.z += (a.z - P.z) / d * v; }
     P.y = jogo.t.heightAt(P.x, P.z);
   };
 }
