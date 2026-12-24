@@ -196,10 +196,12 @@ test('posto limpo é abrigo até atirar, e por quatro minutos', async t => {
   estar(); roda(2); const logo = Ev.abrigado;                 // acabou de atirar: ainda denuncia
   estar(); roda(14); const dentro = Ev.abrigado;
   jogo.lastShotInfo.t = jogo.state.gameTime; roda(0.2); const atirou = Ev.abrigado;
-  estar(); roda(200); const antes = Ev.abrigado;
+  /* protegido, mas o mapa segue vivo: dali o diretor pode chamar para outro evento */
+  estar(); roda(14); const convida = Ev.abrigado && Ev.livre;
+  estar(); roda(186); const antes = Ev.abrigado;
   roda(60); const venceu = Ev.abrigado;
-  t.diagnostic(JSON.stringify({ logo, dentro, atirou, antes, venceu, avisos: m.avisos.length }));
-  assert.deepEqual([logo, dentro, atirou, antes, venceu], [false, true, false, true, false]);
+  t.diagnostic(JSON.stringify({ logo, dentro, atirou, convida, antes, venceu, avisos: m.avisos.length }));
+  assert.deepEqual([logo, dentro, atirou, convida, antes, venceu], [false, true, false, true, true, false]);
 });
 
 test('a caixa que cai do céu não cai em cima de uma atração', async t => {
@@ -264,4 +266,19 @@ test('a sombra se aquece no menu, de novo quando a conta de luzes muda, e nunca 
   V.aquecer(2); assert.equal(naSombra(), 2, 'entrou em VR: 4 luzes viraram 2');
   V.update(0.05, 1, 1);                                       // a partida começou no meio
   assert.deepEqual(V.malhas.map(m => [m.visible, m.frustumCulled]), V.malhas.map(() => [false, true]));
+});
+
+test('a caixa abre com o lado de dentro para quem a abriu', async () => {
+  for (const [dx, dz] of [[0, 1.8], [0, -1.8], [1.8, 0.3], [-1.5, -1]]) {
+    const { jogo, Ev } = await montar(777), P = jogo.player.pos, C = Ev.cena.caixas[0];
+    P.set(0, jogo.t.heightAt(0, 40), 40);
+    let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = Ev.comecar('suprimento');
+    for (let i = 0; i < 1200 && ev.fase !== 'chao'; i++) Ev.update(DT);
+    P.set(C.x + dx, C.y, C.z + dz);
+    for (let i = 0; i < 60 && C.aberta < 1; i++) Ev.update(DT);
+    assert.equal(C.aberta, 1, 'cenário: não abriu');
+    /* a dobradiça, no mundo: o ponto (0, −0,75) da caixa girado como o three gira */
+    const hx = C.x - 0.75 * Math.sin(C.yaw), hz = C.z - 0.75 * Math.cos(C.yaw);
+    assert.ok(Math.hypot(hx - P.x, hz - P.z) >= Math.hypot(2 * C.x - hx - P.x, 2 * C.z - hz - P.z) - 0.01, `de (${dx}, ${dz}) a tampa tapa a vista`);
+  }
 });

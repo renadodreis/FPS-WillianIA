@@ -188,6 +188,13 @@ export function criarEventos(deps) {
   const vemVindo = ev => longe(ev, player.pos) < ev.d0 - 60;
   const mudar = (ev, fase) => { ev.fase = fase; ev.desde = ev.t; };
 
+  /* a tampa abre PARA o jogador ver dentro. A caixa é igual dos dois lados: virar
+     180° antes de a tampa subir não se nota (a dobradiça fica em −z dela) */
+  function abrir(C, k) {
+    if (!C.aberta && (player.pos.x - C.x) * Math.sin(C.yaw) + (player.pos.z - C.z) * Math.cos(C.yaw) < 0) C.yaw += Math.PI;
+    C.aberta = Math.min(1, C.aberta + k);
+  }
+
   /* ================= SUPRIMENTO ================= */
   const suprimento = {
     iniciar() {
@@ -248,7 +255,7 @@ export function criarEventos(deps) {
         else if (ev.t - ev.desde > SUPRIMENTO.ESPERA_S * (vemVindo(ev) ? 2 : 1) && longe(ev, P) > 45) ev.fim = 'ignorado';
       }
       if (ev.fase === 'abrindo') {
-        C.aberta = Math.min(1, C.aberta + dt / 0.7);
+        abrir(C, dt / 0.7);
         if (C.aberta >= 1) {
           premiar(ev.x, ev.y, ev.z, [[(player.armor || 0) >= 100 ? 'colete3' : 'colete2'], ['ammo', 2], ['med', 1], ['nade', 1]]);
           ev.fim = 'ganhou';
@@ -474,7 +481,7 @@ export function criarEventos(deps) {
         }
         return;
       }
-      B.livre = Math.min(1, B.livre + dt / 1.5); C.aberta = Math.min(1, C.aberta + dt / 0.8);
+      B.livre = Math.min(1, B.livre + dt / 1.5); abrir(C, dt / 0.8);
       if (!player.dead && Math.hypot(C.x - P.x, C.z - P.z) < 3.2) {
         premiar(C.x, C.y, C.z, [['colete3'], ['ammo', 2], ['med', 2], ['nade', 1]]);
         ev.fim = 'ganhou';
@@ -584,7 +591,7 @@ export function criarEventos(deps) {
     update(dt) {
       if (!state.started || !(dt > 0)) return;
       const ev = api.atual;
-      api.livre = !ocupado() && !player.dead && !state.flying && !state.cinematic && !combate.emGraca && combate.atacantes === 0 && combate.intensidade < 0.7;
+      api.livre = !ocupado() && !player.dead && !state.flying && !state.cinematic && (!combate.emGraca || api.abrigado) && combate.atacantes === 0 && combate.intensidade < 0.7;   // o abrigo protege, não cala o mapa
       diretor.passo(dt, api.livre, tentar);
       if (ev) {
         ev.t += dt;
