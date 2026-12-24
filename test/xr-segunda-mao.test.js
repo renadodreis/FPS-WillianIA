@@ -66,7 +66,9 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
       const V = window.__V, G = window.__game, T = window.__MP.THREE;
       const cano = () => new T.Vector3(...G.direcaoDoCano());
       const graus = (a, b) => a.angleTo(b) * 180 / Math.PI;
-      V.por('left', V.guarda(0.32)); await V.quadros(3);
+      /* a mão PÁRA no guarda-mão antes do aperto: `por` a põe lá num quadro só (dezenas de m/s),
+         e mão ainda chegando não gira a arma, de propósito (test/xr-arma-segura.test.js) */
+      V.por('left', V.guarda(0.32)); await V.quadros(3); await V.esp(300);
       const antes = cano(), semBotao = G.XRArma.duasMaos();
       V.grip(1); await V.quadros(4);
       const pegou = G.XRArma.duasMaos(), salto = graus(antes, cano());
