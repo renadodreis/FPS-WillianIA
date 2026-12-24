@@ -134,7 +134,10 @@ const LADOS = [['E', 1], ['D', -1]];          // de frente para +Z, a esquerda d
 function soldado({ tubo, bloco }) {
   const S = CLASSE.SOLDADO, X = CLASSE.EXECUTIVO, V = CLASSE.COLETE;
   const farda = { cor: 0xffffff, rug: 0.88, tinge: 1 }, couro = { cor: 0x2a2620, rug: 0.7 }, borracha = { cor: 0x17181a, rug: 0.9 };
-  const placa = { cor: 0x5d6b4a, rug: 0.68, metal: 0.05 }, aco = { cor: 0x2b2f36, rug: 0.42, metal: 0.6 }, pele = { cor: 0xb98a68, rug: 0.7 };
+  /* o COLETE se reconhece a 15 m, de dia e de noite: pano no verde do colete que ele
+     larga (COLETES.colete1, js/recompensa.js) e faixa de lona clara dando a volta no
+     tronco. É cor que a luz mostra, sem `brilho`: no escuro ela apaga com o resto */
+  const placa = { cor: 0x5d6b4a, rug: 0.68, metal: 0.05 }, pano = { cor: 0x6f8f5a, rug: 0.72, metal: 0.03 }, faixa = { cor: 0xdfe3c4, rug: 0.8 }, aco = { cor: 0x2b2f36, rug: 0.42, metal: 0.6 }, pele = { cor: 0xb98a68, rug: 0.7 };
   const luva = { cor: 0x24262a, rug: 0.85 }, lente = { cor: 0x1a0505, rug: 0.25, brilho: 0xff2a14, forca: 2.2 };
   const terno = { cor: 0x2a3042, rug: 0.7 }, sapato = { cor: 0x120f0e, rug: 0.35 }, camisa = { cor: 0xe6e8ec, rug: 0.7 }, gravata = { cor: 0x8a1620, rug: 0.6 }, cabelo = { cor: 0x1d1612, rug: 0.8 };
   for (const [l, s] of LADOS) {
@@ -177,15 +180,17 @@ function soldado({ tubo, bloco }) {
   /* peitoral de lona: todo soldado tem; o COLETE de placas é a mais, e cai */
   bloco('torso', farda, 0.4, 0.4, 0.08, { y: 0.34, z: 0.165, chanfro: 0.035, tom: 0.62, classe: S });
   for (const x of [-0.13, 0, 0.13]) bloco('torso', couro, 0.11, 0.15, 0.07, { x, y: 0.23, z: 0.225, chanfro: 0.025, classe: S });
-  bloco('torso', placa, 0.47, 0.44, 0.1, { y: 0.36, z: 0.19, chanfro: 0.045, topo: [0.8, 0.9], classe: V });
-  bloco('torso', placa, 0.47, 0.46, 0.09, { y: 0.35, z: -0.18, chanfro: 0.045, topo: [0.85, 0.9], tom: 0.9, classe: V });
+  bloco('torso', pano, 0.47, 0.44, 0.1, { y: 0.36, z: 0.19, chanfro: 0.045, topo: [0.8, 0.9], classe: V });
+  bloco('torso', pano, 0.47, 0.46, 0.09, { y: 0.35, z: -0.18, chanfro: 0.045, topo: [0.85, 0.9], tom: 0.9, classe: V });
   for (const y of [0.4, 0.46, 0.52]) bloco('torso', farda, 0.35, 0.018, 0.016, { y, z: 0.206, rx: -0.03, chanfro: 0.005, tom: 0.42, classe: S });
   /* por cima das placas: fitas, rádio com antena, etiqueta e a faca */
-  for (const y of [0.35, 0.405, 0.46]) bloco('torso', placa, 0.4, 0.024, 0.014, { y, z: 0.243, chanfro: 0.005, tom: 0.58, classe: V });
+  for (const y of [0.33, 0.47]) bloco('torso', pano, 0.4, 0.024, 0.014, { y, z: 0.243, chanfro: 0.005, tom: 0.58, classe: V });
+  bloco('torso', faixa, 0.43, 0.062, 0.02, { y: 0.4, z: 0.24, chanfro: 0.006, classe: V }); bloco('torso', faixa, 0.44, 0.062, 0.02, { y: 0.4, z: -0.224, chanfro: 0.006, classe: V });
   bloco('torso', borracha, 0.062, 0.12, 0.045, { x: 0.15, y: 0.47, z: 0.252, chanfro: 0.012, classe: V }); tubo('torso', borracha, [[0, 0.006, 0.006], [0.17, 0.004, 0.004]], { x: 0.168, y: 0.52, z: 0.25, lados: 5, classe: V });
   bloco('torso', aco, 0.075, 0.03, 0.012, { x: -0.1, y: 0.51, z: 0.247, chanfro: 0.004, tom: 1.5, classe: V });
   bloco('torso', couro, 0.034, 0.19, 0.03, { x: -0.185, y: 0.36, z: 0.246, rz: 0.12, chanfro: 0.01, classe: V });
-  for (const s of [-1, 1]) { bloco('torso', placa, 0.09, 0.3, 0.3, { x: s * 0.26, y: 0.26, chanfro: 0.03, tom: 0.85, classe: V }); bloco('torso', placa, 0.12, 0.07, 0.34, { x: s * 0.17, y: 0.58, rz: -s * 0.35, chanfro: 0.025, classe: V }); }
+  for (const s of [-1, 1]) { bloco('torso', pano, 0.09, 0.3, 0.3, { x: s * 0.26, y: 0.26, chanfro: 0.03, tom: 0.85, classe: V }); bloco('torso', pano, 0.12, 0.07, 0.34, { x: s * 0.17, y: 0.58, rz: -s * 0.35, chanfro: 0.025, classe: V });
+    bloco('torso', faixa, 0.095, 0.062, 0.31, { x: s * 0.262, y: 0.36, chanfro: 0.012, classe: V }); bloco('torso', faixa, 0.05, 0.075, 0.35, { x: s * 0.17, y: 0.585, rz: -s * 0.35, chanfro: 0.012, classe: V }); }
   bloco('torso', couro, 0.36, 0.42, 0.17, { y: 0.34, z: -0.27, chanfro: 0.06, classe: CLASSE.MOCHILA });
   tubo('torso', farda, [[-0.2, 0.06, 0.06], [0.2, 0.06, 0.06]], { x: 0, y: 0.6, z: -0.27, rz: Math.PI / 2, tom: 0.8, classe: CLASSE.MOCHILA });
   /* camisa no decote, gravata com nó, lapela com dente, botões, bolsos, lenço e o rasgo de trás */
