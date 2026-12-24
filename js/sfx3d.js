@@ -83,6 +83,12 @@ export function acquireVoice(voices, req, now, max = MAX_VOICES) {
   for (let i = 0; i < voices.length; i++)
     if (voices[i].freeAt <= now) return i;             // voz vencida: reciclagem
   if (voices.length < max) return voices.length;       // pool cresce sob demanda
+  // Se todas as vozes estão ocupadas, um som próximo pode substituir
+  // a reverberação de uma explosão. O impacto continua prioritário.
+  if (req.dist <= 12) {
+    const cauda = voices.findIndex(v => v.cat === 'boom' && now - v.t0 >= 0.85);
+    if (cauda >= 0) return cauda;
+  }
   let pior = -1, piorNota = Infinity;
   for (let i = 0; i < voices.length; i++) {
     const s = voiceScore(voices[i], now);

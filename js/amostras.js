@@ -1,0 +1,107 @@
+/* Efeitos originais do Sound. Cada banco é um FLAC com 50 ms de guarda entre
+   cortes. Início e duração em segundos no PCM, independentes do sampleRate do
+   aparelho. Nos loops a emenda já tem crossfade no arquivo. */
+const CORTES = {
+  rifle0: ['combate', 0.05, 0.63],
+  rifle1: ['combate', 0.73, 0.63],
+  rifle2: ['combate', 1.41, 0.63],
+  shotgun: ['combate', 2.09, 1.13],
+  dmr: ['combate', 3.27, 1.07],
+  sniper: ['combate', 4.39, 2.36],
+  plasma: ['combate', 6.8, 1.212],
+  reload: ['combate', 8.062, 1.175],
+  rack: ['combate', 9.287, 0.31],
+  click: ['combate', 9.647, 0.189],
+  pin: ['combate', 9.886, 0.333],
+  punch: ['combate', 10.269, 0.39],
+  shell: ['combate', 10.709, 0.312],
+  melee: ['combate', 11.071, 0.47],
+  gear: ['combate', 11.591, 0.344],
+  box: ['combate', 11.985, 0.9475],
+  grass0: ['passos', 0.05, 0.315833],
+  grass1: ['passos', 0.415833, 0.32],
+  grass2: ['passos', 0.785833, 0.32],
+  grass3: ['passos', 1.155833, 0.32],
+  hard0: ['passos', 1.525833, 0.34],
+  hard1: ['passos', 1.915833, 0.34],
+  hard2: ['passos', 2.305833, 0.34],
+  hard3: ['passos', 2.695833, 0.34],
+  wet0: ['passos', 3.085833, 0.68],
+  wet1: ['passos', 3.815833, 0.68],
+  wet2: ['passos', 4.545833, 0.68],
+  slide: ['passos', 5.275833, 0.5],
+  grenade: ['mundo', 0.05, 1.97],
+  thunder: ['mundo', 2.07, 3.73],
+  rocket: ['mundo', 5.85, 2.27],
+  stomp: ['mundo', 8.17, 1.33],
+  roar: ['mundo', 9.55, 2.52],
+  groan: ['mundo', 12.12, 0.88],
+  chirp: ['mundo', 13.05, 1.29],
+  door: ['mundo', 14.39, 0.9345],
+  crash: ['mundo', 15.3745, 2.084],
+  normal: ['veiculos', 0.05, 4.98],
+  truck: ['veiculos', 5.08, 5.01],
+  sport: ['veiculos', 10.14, 2.11],
+  skid: ['veiculos', 12.3, 2.23],
+  road: ['veiculos', 14.58, 2.9],
+  heli: ['veiculos', 17.53, 5.56],
+  plane: ['veiculos', 23.14, 0.63],
+  convoy: ['veiculos', 23.82, 0.575],
+  rain: ['clima', 0.05, 12.37],
+  wind: ['clima', 12.47, 10.47],
+};
+
+export function criarAmostras(ctx) {
+  const bancos = new Map();
+  const nomes = new Set(Object.values(CORTES).map(c => c[0]));
+  // A partida não espera pela rede. Um banco ausente mantém apenas seus
+  // próprios efeitos no caminho de reserva, sem atrasar os outros.
+  const pronto = Promise.all([...nomes].map(async nome => {
+    try {
+      const r = await fetch('/assets/audio/v1/' + nome + '.flac');
+      if (!r.ok) return;
+      const pcm = await ctx.decodeAudioData(await r.arrayBuffer());
+      bancos.set(nome, pcm);
+    } catch { /* offline ou formato indisponível */ }
+  }));
+
+  function fonte(id, saida, volume, taxa, repetir) {
+    const [nome, inicio, dur] = CORTES[id];
+    const buffer = bancos.get(nome);
+    if (!buffer || buffer.duration + 0.001 < inicio + dur) return null;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = taxa;
+    g.gain.value = volume;
+    src.connect(g);
+    g.connect(saida);
+    if (repetir) {
+      src.loop = true;
+      src.loopStart = inicio;
+      src.loopEnd = inicio + dur;
+      src.start(0, inicio);
+    } else src.start(0, inicio, dur);
+    return { src, g };
+  }
+
+  // Uma fonte por camada contínua, inclusive se o download terminar no
+  // meio da partida. A física só atualiza parâmetros, nunca recria o grafo.
+  function camada(id, saida) {
+    let voz = null;
+    return (volume, taxa = 1, tempo = 0.08) => {
+      if (!voz && volume > 0) voz = fonte(id, saida, 0, taxa, true);
+      if (!voz) return false;
+      voz.g.gain.setTargetAtTime(volume, ctx.currentTime, tempo);
+      voz.src.playbackRate.setTargetAtTime(taxa, ctx.currentTime, tempo);
+      return true;
+    };
+  }
+
+  return {
+    pronto, camada,
+    disponivel: id => bancos.has(CORTES[id][0]),
+    duracao: id => CORTES[id][2],
+    tocar: (id, saida, volume, taxa = 1) => fonte(id, saida, volume, taxa, false)?.src,
+    carregados: () => [...bancos.keys()],
+  };
+}

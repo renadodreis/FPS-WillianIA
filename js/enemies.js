@@ -457,6 +457,7 @@ export function createEnemies(deps) {
       e.preso = e.passo.preso;
       if (naLaje0) g.position.y = pisoDe(e, prenderNaLaje(e, px, pz));
       e.yaw = e.passo.yaw;
+      if (dPlayer <= 45) deps.somDosPassos?.(e, Math.hypot(g.position.x - px, g.position.z - pz), q);
       if (aiming) {     // a mira persegue o corpo com atraso
         if (e.miraEm < t - 0.5) e.mira.copy(player.pos); else e.mira.lerp(player.pos, 1 - Math.exp(-q / (e.heavy ? MIRA_ATRASO * 1.8 : MIRA_ATRASO)));
         e.miraEm = t;

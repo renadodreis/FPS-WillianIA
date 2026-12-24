@@ -1,4 +1,4 @@
-/* ================== áudio procedural (WebAudio, zero assets) ==================
+/* ================== áudio WebAudio (bancos de efeitos + reserva procedural) ==================
    Espacialização: sons com origem no MUNDO passam por um PannerNode tirado de
    um POOL reciclado (js/sfx3d.js manda na política); sons que saem da SUA
    cabeça (sua arma, seus passos, HUD) continuam 2D em volume cheio.
@@ -12,6 +12,7 @@
    As vozes espaciais desembocam SEMPRE no barramento world: assim um tiroteio
    de 100 jogadores se auto-comprime sem abafar a sua arma nem o seu dano.
    ============================================================================= */
+import { criarAmostras } from './amostras.js';
 import { criarSomCarro } from './somcarro.js';
 import * as S3 from './sfx3d.js';
 
@@ -22,7 +23,13 @@ export function createSFX(deps) {
   let dest = null;              // destino corrente de blip()/noise()
   let somCarro = null;
   let heliGain = null, heliLfo = null;
-  // sem música/vento no jogo: só a camada de chuva reage ao clima.
+  let amostras, partida, ambiente, rotor;
+  let vento = 0, ventoAlvo = 0, chuva, brisa;
+  let disparo = 0, passada = 0;
+  // Pequenas variações independentes da sequência seedada do mapa.
+  const taxas = [1, 0.968, 1.023, 0.988, 1.039, 0.978, 1.012];
+  let indice = 0;
+  const variar = () => taxas[indice++ % taxas.length];
   // Mixagem da chuva: ganho-teto MUITO abaixo do antigo 0.13 (mascarava passos/
   // tiros) + low-pass por exposição — dentro de prédio/nave vira chuva "lá fora".
   const RAIN_GAIN_BASE = 0.05;  // externo, intensidade máxima
@@ -38,28 +45,40 @@ export function createSFX(deps) {
   let lastClaim = null;         // QA: retrato da última voz entregue
 
   function init() {
-    if (ctx) return;
+    if (ctx) return amostras.pronto;
     try {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       master = ctx.createGain(); master.gain.value = SETTINGS.vol;
+      partida = ctx.createGain(); partida.connect(master);
+      ambiente = ctx.createGain(); ambiente.connect(partida);
       // rede de proteção final: nada clipa mesmo com 24 vozes + sua arma juntas
       const lim = ctx.createDynamicsCompressor();
       lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20;
       lim.attack.value = 0.002; lim.release.value = 0.12;
-      master.connect(lim); lim.connect(ctx.destination);
+      // O compressor ainda deixa passar o primeiro transiente de disparos
+      // simultâneos. A curva só dobra os picos acima de -2 dBFS.
+      const teto = ctx.createWaveShaper();
+      teto.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+        const x = i / 512 - 1, pico = Math.abs(x);
+        return pico <= 0.8 ? x : Math.sign(x) * (0.8 + 0.16 * Math.tanh((pico - 0.8) / 0.16));
+      });
+      master.connect(lim); lim.connect(teto); teto.connect(ctx.destination);
       // weapons: compressão leve, só cola — sua arma mantém o punch.
       // world: herda o -18/6 que era o compressor global; agora ele só age
       //   sobre a MULTIDÃO (é a multidão que abafa a multidão, não você).
       // ui/music: sem compressão — hitmarker e dano em VOCÊ cortam o caos.
-      BUS.weapons = makeBus(1.0, -12, 3);
-      BUS.world = makeBus(0.9, -18, 6);
-      BUS.ui = makeBus(1.0, 0, 0);
+      BUS.weapons = makeBus(0.82, -11, 3);
+      BUS.world = makeBus(0.74, -18, 6);
+      BUS.ui = makeBus(0.78, 0, 0);
       BUS.music = makeBus(1.0, 0, 0);
       dest = BUS.world;
       const len = ctx.sampleRate * 1.2;
       noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      amostras = criarAmostras(ctx);
+      rotor = amostras.camada('heli', BUS.world);
+      return amostras.pronto;
     } catch (e) { ctx = null; }
   }
   function makeBus(gain, threshold, ratio) {
@@ -68,7 +87,7 @@ export function createSFX(deps) {
     const c = ctx.createDynamicsCompressor();
     c.threshold.value = threshold; c.knee.value = 20; c.ratio.value = ratio;
     c.attack.value = 0.004; c.release.value = 0.16;
-    g.connect(c); c.connect(master);
+    g.connect(c); c.connect(partida);
     return g;
   }
   function ensure() { // UI do menu pode tocar antes de o jogo começar
@@ -180,6 +199,8 @@ export function createSFX(deps) {
     if (i === voices.length) voices.push(makeVoice());
     const v = voices[i], c = S3.CATS[cat] || S3.CATS.small;
     v.cat = cat; v.dist = d; v.dur = dur; v.t0 = now; v.freeAt = now + dur;
+    // Uma cauda longa não pode mudar de lugar quando a voz é roubada.
+    if (v.fonte) { v.fonte.stop(); v.fonte = null; }
     const pn = v.panner;
     pn.refDistance = c.ref; pn.rolloffFactor = c.roll; pn.maxDistance = c.max;
     if (pn.positionX) {
@@ -193,7 +214,7 @@ export function createSFX(deps) {
     const tgt = S3.occlusionTarget(occ);
     const dot = d > 1e-3 ? (dx * camFwd.x + dy * camFwd.y + dz * camFwd.z) / d : 1;
     v.input.gain.value = tgt.gain;
-    v.lp.frequency.value = Math.min(tgt.lp, S3.backLowpass(dot));
+    v.lp.frequency.value = Math.min(tgt.lp, S3.backLowpass(dot), 20000 / (1 + Math.max(0, d - 30) / 42));
     lastClaim = { cat, dist: d, dropped: false, gain: tgt.gain, lp: v.lp.frequency.value, occluded: occ > 0 };
     return v;
   }
@@ -202,12 +223,29 @@ export function createSFX(deps) {
   function spat(pos, cat, bus, dur, fn) {
     if (!ctx) return;
     const prev = dest;
+    let voz = null;
     if (pos && cam) {                       // sem listener ainda: degrada pra 2D
       const v = claim(pos, cat, dur);
       if (!v) return;                       // descartado pela política de vozes
-      dest = v.input;
+      voz = v; dest = v.input;
     } else dest = bus || BUS.world;
-    try { fn(); } finally { dest = prev; }
+    try { fn(voz); } finally { dest = prev; }
+  }
+  // Uma voz descartada por distância/prioridade também foi tratada: nunca
+  // disparar a reserva 2D por cima. Só a falta do arquivo pede a reserva.
+  function efeito(id, volume, pos, cat, bus, taxa = 1) {
+    if (!ctx || !amostras.disponivel(id)) return false;
+    spat(pos, cat, bus, amostras.duracao(id) / taxa, voz => {
+      const fonte = amostras.tocar(id, dest, volume, taxa);
+      if (voz) voz.fonte = fonte;
+    });
+    return true;
+  }
+
+  function pisar(piso, volume, taxa, pos) {
+    const duro = piso === 'asfalto' || piso === 'pedra' || piso === 'rocha';
+    const id = piso === 'agua' ? 'wet' + passada++ % 3 : (duro ? 'hard' : 'grass') + passada++ % 4;
+    return efeito(id, volume, pos, 'small', BUS.world, taxa * variar());
   }
   /* nível-alvo da chuva: com a trilha do menu no ar ela recua pra soma não estourar */
   function rainLevelNow() {
@@ -308,7 +346,9 @@ export function createSFX(deps) {
     setSpatial(o) { cam = (o && o.camera) || null; occludedFn = (o && o.occluded) || null; },
     updateListener,
 
-    shot(kind, pos) { // timbre por arma: estalo agudo + corpo + sub grave (punch)
+    shot(kind, pos) {
+      const id = kind === 'shotgun' || kind === 'dmr' || kind === 'sniper' ? kind : 'rifle' + disparo++ % 3;
+      if (efeito(id, pos ? 0.48 : 0.68, pos, 'gun', BUS.weapons, variar())) return;
       spat(pos, 'gun', BUS.weapons, 0.55, () => {
         const v = rand(0.94, 1.06); // variação de pitch por disparo: rajada não vira metrônomo
         if (kind === 'shotgun') { noise(0.4, 0.72, 3400 * v, 95, 0.6); blip(84 * v, 0.24, 'square', 0.2, -46); blip(46, 0.32, 'sine', 0.3, -14); }
@@ -316,13 +356,15 @@ export function createSFX(deps) {
         else { noise(0.17, 0.55, 5600 * v, 210, 0.8); blip(140 * v, 0.09, 'square', 0.14, -85); blip(58, 0.18, 'sine', 0.22, -22); }
       });
     },
-    melee(pos) { // facada: corte de ar + impacto seco
+    melee(pos) {
+      if (efeito('melee', 0.44, pos, 'small', BUS.weapons, variar())) return;
       spat(pos, 'small', BUS.weapons, 0.2, () => {
         noise(0.09, 0.2, 2600, 700, 0.7);
         later(60, () => { noise(0.06, 0.18, 900, 240, 1.2); blip(190, 0.05, 'square', 0.08, -60); });
       });
     },
-    chirp(pos) { // passarinhos
+    chirp(pos) {
+      if (efeito('chirp', 0.085, pos, 'small', BUS.world, variar())) return;
       if (!ctx) return;
       spat(pos, 'small', BUS.world, 0.55, () => {
         const n = 2 + ((Math.random() * 3) | 0);
@@ -330,20 +372,53 @@ export function createSFX(deps) {
           later(i * 115 + rand(50), () => blip(rand(2300, 3400), 0.07, 'sine', 0.04, -rand(300, 900)));
       });
     },
-    enemyShot(pos) { spat(pos, 'gun', BUS.world, 0.2, () => noise(0.14, 0.18, 2600, 200, 0.7)); },
-    reload()    { spat(null, 'small', BUS.weapons, 0.4, () => { noise(0.05, 0.14, 2400, 800, 1.5); blip(420, 0.05, 'square', 0.09); later(130, () => { noise(0.05, 0.12, 1800, 600, 1.5); blip(620, 0.05, 'square', 0.09); }); later(320, () => { noise(0.06, 0.16, 2800, 900, 1.5); blip(900, 0.06, 'square', 0.11); }); }); },
-    empty()     { spat(null, 'small', BUS.weapons, 0.05, () => blip(900, 0.04, 'square', 0.07)); },
+    enemyShot(pos) {
+      if (efeito('rifle' + disparo++ % 3, 0.39, pos, 'gun', BUS.world, variar())) return;
+      spat(pos, 'gun', BUS.world, 0.2, () => noise(0.14, 0.18, 2600, 200, 0.7));
+    },
+    reload(cartucho = false) {
+      if (efeito(cartucho ? 'shell' : 'reload', cartucho ? 0.22 : 0.32, null, 'small', BUS.weapons, variar())) return;
+      spat(null, 'small', BUS.weapons, 0.4, () => { noise(0.05, 0.14, 2400, 800, 1.5); blip(420, 0.05, 'square', 0.09); later(130, () => { noise(0.05, 0.12, 1800, 600, 1.5); blip(620, 0.05, 'square', 0.09); }); later(320, () => { noise(0.06, 0.16, 2800, 900, 1.5); blip(900, 0.06, 'square', 0.11); }); });
+    },
+    empty() {
+      if (efeito('click', 0.18, null, 'small', BUS.weapons, 0.84)) return;
+      spat(null, 'small', BUS.weapons, 0.05, () => blip(900, 0.04, 'square', 0.07));
+    },
     hit()       { spat(null, 'small', BUS.ui, 0.06, () => { blip(1150, 0.055, 'triangle', 0.17); blip(760, 0.045, 'sine', 0.08); }); },
     headshot()  { spat(null, 'small', BUS.ui, 0.11, () => { blip(1500, 0.07, 'triangle', 0.22); blip(2100, 0.1, 'sine', 0.14); blip(980, 0.05, 'sine', 0.08); }); },
     kill()      { spat(null, 'small', BUS.ui, 0.32, () => { blip(740, 0.09, 'triangle', 0.17); later(70, () => blip(1180, 0.14, 'triangle', 0.19)); later(150, () => blip(1560, 0.16, 'sine', 0.1)); }); },
-    hurt()      { spat(null, 'small', BUS.ui, 0.26, () => { noise(0.25, 0.4, 700, 90, 0.5); blip(110, 0.18, 'sawtooth', 0.12, -40); }); }, // dano em VOCÊ: barramento sem compressão
-    step(run, pos)   { spat(pos, 'small', BUS.world, 0.08, () => noise(0.07, run ? 0.1 : 0.06, rand(750, 1050), 180, 0.4)); },
-    jump()      { spat(null, 'small', BUS.world, 0.1, () => noise(0.1, 0.08, 1200, 300, 0.5)); },
-    land()      { spat(null, 'small', BUS.world, 0.17, () => noise(0.16, 0.2, 500, 80, 0.6)); },
-    carDoor(pos)   { spat(pos, 'vehicle', BUS.world, 0.2, () => { blip(220, 0.08, 'square', 0.12); later(60, () => noise(0.1, 0.2, 800, 200)); }); },
-    switchW()   { spat(null, 'small', BUS.weapons, 0.15, () => { blip(480, 0.04, 'square', 0.07); later(90, () => blip(760, 0.05, 'square', 0.09)); }); },
-    throwNade() { spat(null, 'small', BUS.weapons, 0.14, () => noise(0.13, 0.12, 1600, 380, 0.5)); },
-    bounce(pos)    { spat(pos, 'small', BUS.world, 0.05, () => blip(290, 0.035, 'square', 0.05)); },
+    hurt() {
+      if (efeito('punch', 0.59, null, 'small', BUS.ui, 0.86)) return;
+      spat(null, 'small', BUS.ui, 0.26, () => { noise(0.25, 0.4, 700, 90, 0.5); blip(110, 0.18, 'sawtooth', 0.12, -40); });
+    },
+    step(run, pos, piso) {
+      if (pisar(piso, run ? 0.2 : 0.128, run ? 1.07 : 0.99, pos)) return;
+      spat(pos, 'small', BUS.world, 0.08, () => noise(0.07, run ? 0.1 : 0.06, rand(750, 1050), 180, 0.4));
+    },
+    jump(piso) {
+      if (pisar(piso, 0.13, 1.18)) return;
+      spat(null, 'small', BUS.world, 0.1, () => noise(0.1, 0.08, 1200, 300, 0.5));
+    },
+    land(piso) {
+      if (pisar(piso, 0.29, 0.84)) return;
+      spat(null, 'small', BUS.world, 0.17, () => noise(0.16, 0.2, 500, 80, 0.6));
+    },
+    carDoor(pos) {
+      if (efeito('door', 0.38, pos, 'vehicle', BUS.world, variar())) return;
+      spat(pos, 'vehicle', BUS.world, 0.2, () => { blip(220, 0.08, 'square', 0.12); later(60, () => noise(0.1, 0.2, 800, 200)); });
+    },
+    switchW() {
+      if (efeito('rack', 0.22, null, 'small', BUS.weapons, 0.85)) return;
+      spat(null, 'small', BUS.weapons, 0.15, () => { blip(480, 0.04, 'square', 0.07); later(90, () => blip(760, 0.05, 'square', 0.09)); });
+    },
+    throwNade() {
+      if (efeito('pin', 0.25, null, 'small', BUS.weapons)) return;
+      spat(null, 'small', BUS.weapons, 0.14, () => noise(0.13, 0.12, 1600, 380, 0.5));
+    },
+    bounce(pos) {
+      if (efeito('click', 0.16, pos, 'small', BUS.world, 0.54 * variar())) return;
+      spat(pos, 'small', BUS.world, 0.05, () => blip(290, 0.035, 'square', 0.05));
+    },
     /* ---- Canhão de Circo ---- */
     cannonWind(pos)  { spat(pos, 'toy', BUS.world, 0.55, () => blip(300, 0.5, 'square', 0.06, 520)); }, // assobio que sobe carregando (== CHARGE_T)
     cannonFire(pos)  { // FIUUU ascendente + BUM redondo e alegre (nada grave/terror)
@@ -359,34 +434,88 @@ export function createSFX(deps) {
     boing(pos)       { spat(pos, 'toy', BUS.world, 0.22, () => { blip(180, 0.2, 'sine', 0.15, 620); blip(320, 0.14, 'triangle', 0.06, 240); }); }, // cama elástica
     ding(pos)        { spat(pos, 'toy', BUS.world, 0.2, () => { blip(1320, 0.12, 'sine', 0.13); later(20, () => blip(1760, 0.14, 'sine', 0.07)); }); }, // aro
     xyloNote(freq, pos) { spat(pos, 'toy', BUS.world, 0.26, () => { blip(freq || 660, 0.24, 'triangle', 0.13); blip((freq || 660) * 2, 0.09, 'sine', 0.04); }); }, // xilofone
-    explosion(pos) { spat(pos, 'boom', BUS.world, 1.0, () => { noise(0.95, 0.75, 320, 38, 0.4); blip(58, 0.55, 'sine', 0.35, -32); blip(120, 0.3, 'sawtooth', 0.15, -70); }); },
+    explosion(pos) {
+      if (efeito('grenade', 0.69, pos, 'boom', BUS.world, variar())) return;
+      spat(pos, 'boom', BUS.world, 1.0, () => { noise(0.95, 0.75, 320, 38, 0.4); blip(58, 0.55, 'sine', 0.35, -32); blip(120, 0.3, 'sawtooth', 0.15, -70); });
+    },
     /* ---- eventos (js/eventos.js): cada chamada é meio segundo de motor, na posição dele ---- */
-    aviao(pos)      { spat(pos, 'boom', BUS.world, 0.62, () => { blip(74, 0.6, 'sawtooth', 0.16, -2); blip(77.5, 0.6, 'sawtooth', 0.14, 2); blip(149, 0.6, 'square', 0.035); noise(0.6, 0.12, 420, 300, 0.7); }); },
-    motorLonge(pos) { spat(pos, 'vehicle', BUS.world, 0.55, () => { blip(46, 0.52, 'sawtooth', 0.2, 3); blip(69, 0.52, 'square', 0.06, -3); noise(0.5, 0.1, 260, 180, 0.8); }); },
-    caixaAbre(pos)  { spat(pos, 'toy', BUS.world, 0.5, () => { noise(0.07, 0.3, 1800, 500, 1.2); blip(190, 0.1, 'square', 0.08, -60); later(130, () => { noise(0.2, 0.14, 900, 240, 0.8); blip(523, 0.12, 'triangle', 0.09); }); later(260, () => blip(784, 0.18, 'triangle', 0.1)); }); },
-    pickup()    { spat(null, 'small', BUS.ui, 0.18, () => { blip(880, 0.06, 'triangle', 0.11); later(80, () => blip(1320, 0.08, 'triangle', 0.12)); }); },
-    medkit()    { spat(null, 'small', BUS.ui, 0.28, () => { blip(620, 0.08, 'sine', 0.12); later(140, () => blip(930, 0.12, 'sine', 0.12)); }); },
-    roar(pos)      { spat(pos, 'creature', BUS.world, 0.9, () => { blip(88, 0.85, 'sawtooth', 0.3, -42); noise(0.75, 0.4, 480, 55, 0.6); }); },
-    stomp(pos)     { spat(pos, 'creature', BUS.world, 0.45, () => { noise(0.4, 0.55, 220, 45, 0.6); blip(70, 0.3, 'sine', 0.25, -25); }); },
-    slide()     { spat(null, 'small', BUS.world, 0.3, () => noise(0.28, 0.13, 850, 220, 0.5)); },
-    bossShot(pos)  { spat(pos, 'gun', BUS.world, 0.25, () => { noise(0.2, 0.28, 900, 120, 0.8); blip(220, 0.16, 'sawtooth', 0.12, -120); }); },
+    aviao(pos) {
+      if (efeito('plane', 0.38, pos, 'boom', BUS.world)) return;
+      spat(pos, 'boom', BUS.world, 0.62, () => { blip(74, 0.6, 'sawtooth', 0.16, -2); blip(77.5, 0.6, 'sawtooth', 0.14, 2); blip(149, 0.6, 'square', 0.035); noise(0.6, 0.12, 420, 300, 0.7); });
+    },
+    motorLonge(pos) {
+      if (efeito('convoy', 0.33, pos, 'vehicle', BUS.world)) return;
+      spat(pos, 'vehicle', BUS.world, 0.55, () => { blip(46, 0.52, 'sawtooth', 0.2, 3); blip(69, 0.52, 'square', 0.06, -3); noise(0.5, 0.1, 260, 180, 0.8); });
+    },
+    caixaAbre(pos) {
+      if (efeito('box', 0.35, pos, 'toy', BUS.world)) return;
+      spat(pos, 'toy', BUS.world, 0.5, () => { noise(0.07, 0.3, 1800, 500, 1.2); blip(190, 0.1, 'square', 0.08, -60); later(130, () => { noise(0.2, 0.14, 900, 240, 0.8); blip(523, 0.12, 'triangle', 0.09); }); later(260, () => blip(784, 0.18, 'triangle', 0.1)); });
+    },
+    pickup() {
+      if (efeito('gear', 0.24, null, 'small', BUS.ui, variar())) return;
+      spat(null, 'small', BUS.ui, 0.18, () => { blip(880, 0.06, 'triangle', 0.11); later(80, () => blip(1320, 0.08, 'triangle', 0.12)); });
+    },
+    medkit() {
+      if (efeito('gear', 0.21, null, 'small', BUS.ui, 0.64)) return;
+      spat(null, 'small', BUS.ui, 0.28, () => { blip(620, 0.08, 'sine', 0.12); later(140, () => blip(930, 0.12, 'sine', 0.12)); });
+    },
+    roar(pos) {
+      if (efeito('roar', 0.52, pos, 'creature', BUS.world, variar())) return;
+      spat(pos, 'creature', BUS.world, 0.9, () => { blip(88, 0.85, 'sawtooth', 0.3, -42); noise(0.75, 0.4, 480, 55, 0.6); });
+    },
+    stomp(pos) {
+      if (efeito('stomp', 0.53, pos, 'creature', BUS.world, variar())) return;
+      spat(pos, 'creature', BUS.world, 0.45, () => { noise(0.4, 0.55, 220, 45, 0.6); blip(70, 0.3, 'sine', 0.25, -25); });
+    },
+    slide() {
+      if (efeito('slide', 0.19, null, 'small', BUS.world, variar())) return;
+      spat(null, 'small', BUS.world, 0.3, () => noise(0.28, 0.13, 850, 220, 0.5));
+    },
+    bossShot(pos) {
+      if (efeito('dmr', 0.55, pos, 'gun', BUS.world, 0.69 * variar())) return;
+      spat(pos, 'gun', BUS.world, 0.25, () => { noise(0.2, 0.28, 900, 120, 0.8); blip(220, 0.16, 'sawtooth', 0.12, -120); });
+    },
     victory()   { spat(null, 'small', BUS.ui, 0.62, () => [523, 659, 784, 1047].forEach((f, i) => later(i * 130, () => blip(f, 0.22, 'triangle', 0.16)))); },
-    thunder()   { spat(null, 'boom', BUS.world, 1.6, () => { noise(1.5, 0.5, 220, 28, 0.3); blip(44, 1.1, 'sine', 0.26, -18); }); },
-    laser(pos)     { spat(pos, 'gun', BUS.weapons, 0.12, () => { blip(1800, 0.09, 'square', 0.13, -1300); blip(900, 0.05, 'sawtooth', 0.06, -400); }); },
-    rocket(pos)    { spat(pos, 'gun', BUS.weapons, 0.95, () => { noise(0.9, 0.32, 900, 180, 0.6); blip(120, 0.4, 'sawtooth', 0.1, 60); }); },
+    thunder() {
+      if (efeito('thunder', 0.23 * (0.32 + 0.68 * rainExposure), null, 'boom', BUS.world, 0.92 * variar())) return;
+      spat(null, 'boom', BUS.world, 1.6, () => { noise(1.5, 0.5, 220, 28, 0.3); blip(44, 1.1, 'sine', 0.26, -18); });
+    },
+    laser(pos) {
+      if (efeito('plasma', 0.42, pos, 'gun', BUS.weapons, variar())) return;
+      spat(pos, 'gun', BUS.weapons, 0.12, () => { blip(1800, 0.09, 'square', 0.13, -1300); blip(900, 0.05, 'sawtooth', 0.06, -400); });
+    },
+    rocket(pos) {
+      if (efeito('rocket', 0.47, pos, 'gun', BUS.weapons, variar())) return;
+      spat(pos, 'gun', BUS.weapons, 0.95, () => { noise(0.9, 0.32, 900, 180, 0.6); blip(120, 0.4, 'sawtooth', 0.1, 60); });
+    },
     pop(pos)       { spat(pos, 'toy', BUS.world, 0.06, () => noise(0.05, 0.3, 1500, 250, 2.2)); }, // 'toy': o estouro do fogo de artifício precisa chegar longe
-    groan(pos)     { spat(pos, 'creature', BUS.world, 0.8, () => blip(rand(68, 105), 0.75, 'sawtooth', 0.13, -22)); },
+    groan(pos) {
+      if (efeito('groan', 0.23, pos, 'creature', BUS.world, 0.85 * variar())) return;
+      spat(pos, 'creature', BUS.world, 0.8, () => blip(rand(68, 105), 0.75, 'sawtooth', 0.13, -22));
+    },
     whisper(pos)   { spat(pos, 'creature', BUS.world, 1.05, () => noise(1.0, 0.07, 2200, 500, 0.2)); },
     deathSting(){ spat(null, 'small', BUS.ui, 1.3, () => [220, 174, 146, 110].forEach((f, i) => later(i * 230, () => blip(f, 0.55, 'triangle', 0.15)))); },
-    eat()       { spat(null, 'small', BUS.ui, 0.14, () => { noise(0.12, 0.16, 1200, 280, 1); blip(300, 0.09, 'sine', 0.1); }); },
+    eat() {
+      if (efeito('gear', 0.2, null, 'small', BUS.ui, 0.88)) return;
+      spat(null, 'small', BUS.ui, 0.14, () => { noise(0.12, 0.16, 1200, 280, 1); blip(300, 0.09, 'sine', 0.1); });
+    },
     unlock()    { spat(null, 'small', BUS.ui, 0.4, () => [523, 659, 784].forEach((f, i) => later(i * 105, () => blip(f, 0.16, 'triangle', 0.14)))); },
 
     /* ---- sons de interface (contrato com o menu; sempre no-op silencioso) ---- */
     // hover não é gesto do usuário: não cria contexto do nada, só toca se já existe
     uiHover() { try { if (!ctx) return; spat(null, 'small', BUS.ui, 0.04, () => { blip(1500, 0.022, 'triangle', 0.035); noise(0.02, 0.03, 4200, 1800, 2); }); } catch (e) { /* menu nunca quebra por áudio */ } },
-    uiClick() { try { if (!ensure()) return; spat(null, 'small', BUS.ui, 0.2, () => { blip(660, 0.05, 'triangle', 0.1); noise(0.035, 0.09, 3200, 900, 1.4); later(55, () => blip(990, 0.09, 'triangle', 0.09)); }); } catch (e) { /* idem */ } },
-    uiBack()  { try { if (!ensure()) return; spat(null, 'small', BUS.ui, 0.18, () => { blip(620, 0.05, 'triangle', 0.09); later(55, () => blip(415, 0.09, 'triangle', 0.08)); }); } catch (e) { /* idem */ } },
-    uiToggle(){ try { if (!ensure()) return; spat(null, 'small', BUS.ui, 0.07, () => { blip(1180, 0.035, 'square', 0.055); noise(0.025, 0.05, 3000, 1200, 1.8); }); } catch (e) { /* idem */ } },
+    uiClick() {
+      if (!ensure() || efeito('click', 0.12, null, 'small', BUS.ui, 1.08)) return;
+      spat(null, 'small', BUS.ui, 0.2, () => { blip(660, 0.05, 'triangle', 0.1); noise(0.035, 0.09, 3200, 900, 1.4); later(55, () => blip(990, 0.09, 'triangle', 0.09)); });
+    },
+    uiBack() {
+      if (!ensure() || efeito('click', 0.09, null, 'small', BUS.ui, 0.71)) return;
+      spat(null, 'small', BUS.ui, 0.18, () => { blip(620, 0.05, 'triangle', 0.09); later(55, () => blip(415, 0.09, 'triangle', 0.08)); });
+    },
+    uiToggle() {
+      if (!ensure() || efeito('pin', 0.115, null, 'small', BUS.ui, 1.42)) return;
+      spat(null, 'small', BUS.ui, 0.07, () => { blip(1180, 0.035, 'square', 0.055); noise(0.025, 0.05, 3000, 1200, 1.8); });
+    },
     menuMusicStart, menuMusicStop,
 
     /* ---- evento de destruição da cidade (2D: cinemática + evento do mapa todo) ---- */
@@ -405,7 +534,11 @@ export function createSFX(deps) {
         });
       });
     },
-    cityImpact() { // detonação em camadas: sub + corpo + estilhaço
+    cityImpact() {
+      if (efeito('grenade', 0.84, null, 'boom', BUS.world, 0.66)) {
+        efeito('thunder', 0.35, null, 'boom', BUS.world, 0.78);
+        return;
+      }
       spat(null, 'boom', BUS.world, 3.0, () => {
         blip(38, 1.6, 'sine', 0.5, -20);
         noise(1.6, 0.9, 380, 30, 0.35);
@@ -414,17 +547,21 @@ export function createSFX(deps) {
         later(500, () => noise(2.4, 0.3, 240, 25, 0.3));
       });
     },
-    distantRumble() { // ribombo distante contínuo (pós-impacto)
+    distantRumble() {
+      if (efeito('thunder', 0.12, null, 'boom', BUS.world, 1.24 * variar())) return;
       spat(null, 'boom', BUS.world, 2.9, () => {
         noise(2.8, 0.2, 160, 22, 0.25);
         blip(46, 2.2, 'sine', 0.12, -12);
       });
     },
+    setPaused(paused) {
+      if (ctx) partida.gain.setTargetAtTime(paused ? 0 : 1, ctx.currentTime, 0.045);
+    },
     setVolumes() { if (master) master.gain.setTargetAtTime(SETTINGS.vol, ctx.currentTime, 0.1); },
     /* o carro de quem dirige: js/somcarro.js (nasce na primeira vez, com contexto) */
     carro() {
       if (!ctx) return null;
-      return somCarro ||= criarSomCarro({ ctx, saida: BUS.world, ruido: noiseBuf,
+      return somCarro ||= criarSomCarro({ ctx, saida: BUS.world, ruido: noiseBuf, amostras,
         estalo: (em, dur, vol, de, ate) => setTimeout(() => { dest = BUS.world; noise(dur, vol, de, ate, 0.8); }, em * 1000),
         golpe: (f, dur, vol) => { dest = BUS.world; blip(f, dur, 'sine', vol, -f * 0.5); } });
     },
@@ -437,6 +574,11 @@ export function createSFX(deps) {
     },
     heliUpdate(on, lift) {
       if (!ctx) return;
+      if (rotor(on ? 0.23 + lift * 0.08 : 0, 0.94 + lift * 0.11, 0.28)) {
+        if (heliGain) heliGain.gain.setTargetAtTime(0, ctx.currentTime, 0.18);
+        return;
+      }
+      if (!heliGain && !on) return;
       if (!heliGain) { // whump-whump: ruído modulado por LFO
         const s = ctx.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
         const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 120; f.Q.value = 1.3;
@@ -451,7 +593,7 @@ export function createSFX(deps) {
       heliGain.gain.setTargetAtTime(on ? 0.15 + lift * 0.06 : 0, ctx.currentTime, 0.35);
       heliLfo.frequency.setTargetAtTime(on ? 12 + lift * 4 : 8, ctx.currentTime, 0.4);
     },
-    musicStart() { // no jogo não há trilha: liga só a camada de chuva (clima)
+    musicStart() { // ambiente da partida
       if (!ctx || musicOn) return;
       musicOn = true;
       const r = ctx.createBufferSource(); r.buffer = noiseBuf; r.loop = true;
@@ -459,27 +601,36 @@ export function createSFX(deps) {
       // low-pass de INTERIOR: aberto (12 kHz) lá fora, ~900 Hz coberto
       rainLp = ctx.createBiquadFilter(); rainLp.type = 'lowpass'; rainLp.frequency.value = 12000;
       rainGain = ctx.createGain(); rainGain.gain.value = 0;
-      r.connect(rF); rF.connect(rainLp); rainLp.connect(rainGain); rainGain.connect(BUS.music);
+      r.connect(rF); rF.connect(rainGain); rainGain.connect(rainLp); rainLp.connect(ambiente);
+      chuva = amostras.camada('rain', rainLp);
+      brisa = amostras.camada('wind', rainLp);
       r.start();
     },
     musicUpdate() {
       if (!ctx || !musicOn || !rainGain) return;
       // interior: −85% de volume e timbre abafado; transições sem clique
-      rainGain.gain.setTargetAtTime(rainLevelNow(), ctx.currentTime, 1.2);
+      const nivel = rainLevelNow();
+      ventoAlvo = (0.08 + 0.92 * rainExposure) * vento * vento * 0.037;
+      brisa(ventoAlvo, 0.86 + 0.18 * vento, 0.5);
+      const comChuva = chuva(nivel, 0.94 + 0.07 * vento, 0.42);
+      rainGain.gain.setTargetAtTime(comChuva ? 0 : nivel * 0.45, ctx.currentTime, 0.32);
       rainLp.frequency.setTargetAtTime(900 + 11100 * rainExposure, ctx.currentTime, 0.5);
     },
     // aceita número (compat) OU { intensity, exposure }
     setRain(k) {
       if (typeof k === 'object' && k !== null) {
-        rainAmt = k.intensity || 0;
+        vento = S3.clamp01(k.wind || 0);
+        rainAmt = S3.clamp01(k.intensity || 0);
         rainExposure = k.exposure === undefined ? 1 : Math.max(0, Math.min(1, k.exposure));
-      } else rainAmt = k || 0;
+      } else rainAmt = S3.clamp01(k || 0);
     },
     rainLevel: rainLevelNow, // QA: nível-alvo atual da chuva (sem tocar o grafo)
     /* QA: retrato do grafo espacial — nada aqui altera o áudio */
     debugAudio() {
       return {
         ctx: !!ctx,
+        samples: amostras?.carregados() || [],
+        wind: ventoAlvo,
         voices: voices.length,
         maxVoices: S3.MAX_VOICES,
         panners: voices.length,

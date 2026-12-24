@@ -1828,7 +1828,7 @@
     }
 
     /* timbre do disparo remoto por arma — mesmo catálogo do tiro local */
-    const REMOTE_SHOT = { ESCOPETA: 'shotgun', DMR: 'dmr', SNIPER: 'dmr' };
+    const REMOTE_SHOT = { ESCOPETA: 'shotgun', DMR: 'dmr', SNIPER: 'sniper' };
     socket.on('playerFired', d => {
       const rp = remotes.get(d.shooterId);
       if (!rp) return;
@@ -2435,7 +2435,9 @@
           rp.yaw += dy * k;
         }
         rp.group.rotation.y = rp.yaw;
-        rp.lastPos.copy(rp.group.position);
+        const pos = rp.group.position;
+        MP.somDosPassos(rp, Math.hypot(pos.x - rp.lastPos.x, pos.z - rp.lastPos.z), dt);
+        rp.lastPos.copy(pos);
         rp.walkPh += dt * Math.min(rp.speed, 9) * 1.6;
         const sw = Math.sin(rp.walkPh) * Math.min(rp.speed / 5, 1) * 0.7;
         // postura: anda suave até a do servidor (o mesmo `k` da posição)

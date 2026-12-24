@@ -169,9 +169,9 @@ export function createEnv(deps) {
       camTargetExposure = covered(camera.position.x, camera.position.y, camera.position.z) ? 0 : 1;
     }
     camExposure = damp(camExposure, camTargetExposure, 4, dt);
-    SFX.setRain({ intensity: weather === 'chuva' ? weatherK : 0, exposure: camExposure });
     // vento compartilhado: grama, chuva e neve seguem a MESMA direção
     const wind = windAt(worldSeed, elapsed);
+    SFX.setRain({ intensity: weather === 'chuva' ? weatherK : 0, exposure: camExposure, wind: wind.strength });
     Grass.material.uniforms.uWindDir.value.set(wind.dirX, wind.dirZ);
     if (weather === 'chuva' && weatherK > 0.75) {
       thunderT -= dt;

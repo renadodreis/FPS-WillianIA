@@ -104,6 +104,13 @@ describe('Pool de vozes — teto e roubo', () => {
     for (let i = 0; i < S3.MAX_VOICES; i++) vs.push(voz('gun', 5, 0, 1, 1));
     assert.equal(S3.acquireVoice(vs, { cat: 'small', dist: 40, dur: 1 }, 0), -1);
   });
+  it('passo próximo toma uma cauda de explosão, sem cortar o ataque', () => {
+    const vs = Array.from({ length: S3.MAX_VOICES }, () => voz('boom', 14, 0, 2, 2));
+    const passo = { cat: 'small', dist: 8, dur: 0.3 };
+    assert.equal(S3.acquireVoice(vs, passo, 0.1), -1);
+    assert.ok(S3.acquireVoice(vs, passo, 1.1) >= 0);
+    assert.equal(S3.acquireVoice(vs, { ...passo, dist: 40 }, 1.1), -1);
+  });
   it('recusa direto o que está fora do alcance audível', () => {
     assert.equal(S3.acquireVoice([], { cat: 'small', dist: 500, dur: 1 }, 0), -1);
   });

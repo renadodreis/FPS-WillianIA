@@ -1,5 +1,5 @@
 /* ================================================================
-   O SOM DE QUEM DIRIGE, todo gerado.
+   O SOM DE QUEM DIRIGE. Gravações em loop sobre o motor harmônico.
 
    O motor é a soma das explosões: com `n` por volta, o tom é rpm/60·n. Antes o
    tom saía da VELOCIDADE (parado acelerando não subia, na troca de marcha não
@@ -9,7 +9,7 @@
      esportivo  Wankel de dois rotores: 2 por volta, liso, gira a 8 000
      caminhão   6 em linha a diesel: 3 por volta, grave, com turbina
 
-   O resto é ruído filtrado: rolagem conforme o piso, pneu cantando (só em piso
+   Camadas de rodagem, derrapagem e vento filtrado: rolagem conforme o piso, pneu cantando (só em piso
    duro; na terra ele raspa), vento com o quadrado da velocidade.
 
    As vozes nascem na primeira vez que se dirige e ficam mudas depois; nenhum
@@ -24,7 +24,7 @@ export const rotacao = (perfil, rpm) => { const p = PERFIL[perfil] || PERFIL.nor
 export const tomDoMotor = (perfil, rpm) => rotacao(perfil, rpm) / 60 * (PERFIL[perfil] || PERFIL.normal).n;
 const PARADO = { rpm: 0.15, gas: 0, deslize: 0, giraEmFalso: 0, chao: 4, piso: { solto: 0, aspero: 0, nome: 'terra' }, vf: 0, trocando: 0 };
 
-export function criarSomCarro({ ctx, saida, ruido, estalo = () => {}, golpe = () => {} }) {
+export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, golpe = () => {} }) {
   let V = null, perfil = '', ligado = false, partida = 0, antesGas = 0;
   const agora = () => ctx.currentTime;
   const vai = (p, v, k = 0.05) => p.setTargetAtTime(v, agora(), k);
@@ -35,6 +35,13 @@ export function criarSomCarro({ ctx, saida, ruido, estalo = () => {}, golpe = ()
 
   function montar() {
     const tudo = ganho(0, saida), v = { tudo };
+    if (amostras) {
+      v.motores = {};
+      for (const nome of Object.keys(PERFIL)) v.motores[nome] = amostras.camada(nome, tudo);
+      v.pneu = amostras.camada('skid', tudo);
+      v.piso = amostras.camada('road', tudo);
+      v.vento = amostras.camada('wind', tudo);
+    }
     // MOTOR: uma onda com os harmônicos do cilindro, outra quase igual por cima (o bloco treme)
     v.mGanho = ganho(0, tudo); v.mPassa = filtro('lowpass', 600, 0.9, v.mGanho);
     v.o1 = osc(null, 30, ganho(0.6, v.mPassa)); v.o2 = osc(null, 30, ganho(0.4, v.mPassa));
@@ -50,7 +57,8 @@ export function criarSomCarro({ ctx, saida, ruido, estalo = () => {}, golpe = ()
     return v;
   }
   function afinar(nome) {
-    perfil = nome;
+    if (V.motores && perfil) V.motores[perfil](0);
+    perfil = PERFIL[nome] ? nome : 'normal';
     const h = (PERFIL[nome] || PERFIL.normal).harm, re = new Float32Array(h.length + 1), im = new Float32Array(h.length + 1);
     h.forEach((a, i) => { im[i + 1] = a * (i % 3 === 2 ? -1 : 1); re[i + 1] = a * 0.3 * (i % 2 ? 1 : -1); });
     const onda = ctx.createPeriodicWave(re, im);
@@ -64,7 +72,7 @@ export function criarSomCarro({ ctx, saida, ruido, estalo = () => {}, golpe = ()
       V ||= montar();
       if (nome !== perfil) afinar(nome);
       ligado = true; antesGas = 0;
-      partida = quente ? 0 : agora();
+      partida = quente ? null : agora();
       vai(V.tudo.gain, 1, 0.02);
       if (!quente) for (let i = 0; i < 4; i++) estalo(0.02 + i * 0.115, 0.1, 0.07, 420, 160);
     },
@@ -77,40 +85,52 @@ export function criarSomCarro({ ctx, saida, ruido, estalo = () => {}, golpe = ()
       if (!V || !ligado) return;
       const P = PERFIL[perfil] || PERFIL.normal, ms = kmh / 3.6, s = T.piso || PARADO.piso, chao = Math.min(1, T.chao / 2);
       // partida: arrasta, pega e assenta na lenta
-      const tp = partida ? agora() - partida : 9;
+      const tp = partida === null ? 9 : agora() - partida;
       const rpm = tp < 0.45 ? -0.02 : Math.max(T.rpm, tp < 1.3 ? 0.15 + 0.3 * Math.max(0, 1 - (tp - 0.45) / 0.85) : 0);
       const f = rotacao(perfil, 0.15) * 0.4 / 60 * P.n, tom = rpm < 0 ? f : tomDoMotor(perfil, rpm);
       const gas = T.trocando > 0 ? 0 : T.gas, k = Math.max(0, rpm);
       /* harm[0] é MEIA explosão: a fundamental da onda é metade do tom */
       vai(V.o1.frequency, tom / 2, 0.03); vai(V.o2.frequency, tom / 2 * 1.007, 0.03); vai(V.sub.frequency, tom / 2, 0.04);
       vai(V.mPassa.frequency, (220 + P.brilho * k) * (0.55 + 0.75 * gas), 0.05);
-      vai(V.mGanho.gain, tp < 0.45 ? 0.05 : P.vol * (0.5 + 0.3 * gas + 0.35 * k), 0.05);
+      // A faixa do motor acompanha o giro, inclusive em ponto morto e durante
+      // as trocas. A fundamental mais discreta conserva a afinação da física.
+      const carga = 0.5 + 0.3 * gas + 0.35 * k;
+      const gravado = V.motores && V.motores[perfil](tp < 0.45 ? 0.07 : 0.27 * carga,
+        tp < 0.45 ? 0.48 : 0.59 + k * (perfil === 'truck' ? 0.86 : 1.23), 0.05);
+      vai(V.mGanho.gain, (gravado ? 0.19 : 1) * (tp < 0.45 ? 0.05 : P.vol * carga), 0.05);
       vai(V.ronco.gain, P.ronco * (1 - 0.5 * k), 0.1);
-      vai(V.escF.frequency, 90 + tom * 1.2, 0.05); vai(V.escG.gain, P.escape * (0.25 + gas * 0.75) * (0.4 + k), 0.06);
-      vai(V.tur.frequency, 1800 + 5200 * k, 0.25); vai(V.turG.gain, (P.turbina || 0) * k * (0.3 + gas), 0.3);
+      vai(V.escF.frequency, 90 + tom * 1.2, 0.05); vai(V.escG.gain, (gravado ? 0.2 : 1) * P.escape * (0.25 + gas * 0.75) * (0.4 + k), 0.06);
+      vai(V.tur.frequency, 1800 + 5200 * k, 0.25); vai(V.turG.gain, (P.turbina || 0) * (gravado ? 0.13 : 1) * k * (0.3 + gas), 0.3);
       // soltou o acelerador lá em cima: o escapamento estoura
       if (P.corte > 7000 && antesGas > 0.6 && T.gas < 0.1 && k > 0.6) for (let i = 0; i < 3; i++) estalo(0.05 + i * 0.09 * (1 + (i % 2) * 0.4), 0.05, 0.16, 1500, 200);
       antesGas = T.gas;
       const roda = Math.min(1, ms / 30), solto = Math.max(s.solto, s.aspero * 20);
       vai(V.rolF.frequency, s.solto > 0.5 ? 1500 + ms * 30 : s.solto > 0 ? 340 + ms * 8 : 620 + ms * 14, 0.1);
-      vai(V.rolG.gain, chao * roda * (0.035 + 0.07 * solto), 0.08);
+      const rolando = V.piso && V.piso(chao * roda * (0.025 + 0.09 * solto + 0.035 * chuva), 0.65 + roda * 0.71);
+      vai(V.rolG.gain, rolando ? 0 : chao * roda * (0.035 + 0.07 * solto), 0.08);
       const duro = s.solto < 0.2 && s.nome !== 'agua', passa = Math.min(1, Math.max(0, T.deslize - 0.85) / 0.9) * Math.min(1, (ms + T.giraEmFalso) / 5) * chao;
-      vai(V.canG.gain, duro ? passa * 0.075 * (1 - 0.7 * chuva) : 0, 0.05);
+      const canto = duro ? passa * (1 - 0.7 * chuva) : 0;
+      const cantando = V.pneu && V.pneu(canto * 0.165, 0.82 + roda * 0.29, 0.055);
+      vai(V.canG.gain, cantando ? 0 : canto * 0.075, 0.05);
       const nota = 760 + 160 * Math.min(1, ms / 25) - 90 * Math.min(1, T.deslize / 3);
       vai(V.can1.frequency, nota, 0.08); vai(V.can2.frequency, nota * 1.062, 0.08); vai(V.canF.frequency, nota * 1.15, 0.08);
       vai(V.rasG.gain, duro ? 0 : passa * 0.13, 0.06);
-      vai(V.venF.frequency, 300 + ms * 22, 0.2); vai(V.venG.gain, 0.09 * Math.min(1, (ms / 33) ** 2), 0.2);
+      const vento = Math.min(1, (ms / 33) ** 2);
+      const ventando = V.vento && V.vento(vento * 0.068, 1.14 + roda * 0.44, 0.22);
+      vai(V.venF.frequency, 300 + ms * 22, 0.2); vai(V.venG.gain, ventando ? 0 : 0.09 * vento, 0.2);
     },
     trocou(sobe) { if (ligado) { golpe(perfil === 'truck' ? 70 : 110, 0.07, 0.08); if (perfil === 'truck' && sobe) estalo(0.05, 0.28, 0.07, 5200, 2600); } },
     /* `forca` em m/s perdidos na batida; lata, estrutura e, forte, vidro */
     batida(forca) {
       const k = Math.min(1, forca / 14);
+      if (amostras?.tocar('crash', saida, 0.12 + 0.47 * k, 1.2 - 0.3 * k)) return;
       golpe(62, 0.28, 0.25 + 0.5 * k); estalo(0, 0.12 + 0.2 * k, 0.2 + 0.45 * k, 2600, 180);
       if (k > 0.35) { estalo(0.05, 0.3, 0.25 * k, 900, 120); estalo(0.09, 0.25, 0.16 * k, 7000, 3500); }
     },
     pouso(forca) { const k = Math.min(1, forca / 9); golpe(48, 0.22, 0.15 + 0.4 * k); estalo(0.02, 0.14, 0.08 + 0.2 * k, 500, 90); if (k > 0.4) estalo(0.1, 0.1, 0.09 * k, 2200, 700); },
     /* porta: a de fora abre com um clique; a de dentro fecha com peso */
     porta(fecha) {
+      if (amostras?.tocar(fecha ? 'door' : 'click', saida, fecha ? 0.36 : 0.17, fecha ? 1 : 0.74)) return;
       if (!fecha) { estalo(0, 0.03, 0.14, 3000, 1200); estalo(0.07, 0.12, 0.05, 700, 300); return; }
       golpe(92, 0.12, 0.3); estalo(0, 0.07, 0.24, 1100, 160); estalo(0.03, 0.03, 0.1, 3200, 1400);
     },

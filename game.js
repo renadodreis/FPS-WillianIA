@@ -1718,6 +1718,7 @@ function setPaused(p) {
     if (Morte.temSaida) return;  // SOLO: a saída está na tela; nada sobe atrás dela
     Morte.esconder();            // ONLINE: o desfecho do servidor tem prioridade
   }
+  SFX.setPaused(p);
   __paused = p; // ÚNICA escrita do valor (ver o acessor de state.paused)
   ui.overlay.classList.toggle('hidden', !p);
   ui.overlay.classList.toggle('paused', p && state.started);
@@ -1918,6 +1919,27 @@ const _xrMove = { active: true, get px() { return _xrAndar.x; }, get py() { retu
 const moveDoHeadset = () => (_xrAndar.ativo ? _xrMove : null);
 const vistaMundo = () => (XR.presenting ? camera.getWorldQuaternion(_qVista) : camera.quaternion);
 
+function pisoDoPe({ x, y, z } = player.pos) {
+  if (y > heightAt(x, z) + 0.4) return 'asfalto'; // laje, cabine ou plataforma
+  return Car.pisos.pisoEm(x, z).nome;
+}
+
+// Solo e BR usam a distância horizontal percorrida pelo corpo desenhado.
+// Correções de rede, queda e furtividade não denunciam o jogador pelo áudio.
+function somDosPassos(ator, metros, dt) {
+  if (!ator.alive || ator.car >= 0 || ator.heli || ator.fall || ator.ship || ator.crouch > 0.5) return;
+  if (metros <= dt * 0.45 || metros > dt * 14 || dt <= 0) return;
+  const pos = ator.group.position;
+  if (pos.distanceToSquared(camera.position) > 45 * 45) return;
+  const corre = metros > dt * 5;
+  const passada = corre ? 2.35 : 1.65;
+  ator.passoSom = (ator.passoSom || 0) + metros;
+  if (ator.passoSom < passada) return;
+  ator.passoSom %= passada;
+  if (Math.abs(pos.y - groundAt(pos.x, pos.z, pos.y)) < 0.6)
+    SFX.step(corre, pos, pisoDoPe(pos));
+}
+
 function playerUpdate(dt, t) {
   /* CANAL ANALÓGICO DO TOQUE, somado ao teclado. Sem dedo na tela,
      `tMove.active` é false e `tMove.mag` é 0 — o resultado do teclado sai
@@ -2003,7 +2025,7 @@ function playerUpdate(dt, t) {
     player.vel.y = JUMP_VEL;
     player.onGround = false; player.coyote = 0;
     player.slideT = 0; // pulo cancela o deslize
-    SFX.jump();
+    SFX.jump(pisoDoPe());
   }
 
   const _px = player.pos.x, _pz = player.pos.z;
@@ -2028,7 +2050,7 @@ function playerUpdate(dt, t) {
       if (!wasGrounded && player.vel.y < -7) {
         player.landDipVel = player.vel.y * 0.016;
         addTrauma(Math.min(0.35, -player.vel.y * 0.018));
-        SFX.land(); XRTato.emitir('pouso', { velocidade: -player.vel.y });
+        SFX.land(pisoDoPe()); XRTato.emitir('pouso', { velocidade: -player.vel.y });
       }
       player.pos.y = groundY;
       player.vel.y = Math.max(0, player.vel.y);
@@ -2135,7 +2157,7 @@ function playerUpdate(dt, t) {
        no monitor, 1,9 e 2,6 m, que é o ritmo de sempre */
     const stride = player.passoM = !XR.presenting ? (sprinting ? 2.6 : 1.9)
       : sprinting ? 1.15 : player.crouchT > 0.5 ? 0.6 : 0.8;
-    if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting); }
+    if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting, null, pisoDoPe()); }
   }
 
   // kit médico: cura gradual
@@ -2849,7 +2871,7 @@ function startReload(t) {
     gun.reloadPerShell = gun.reloadTime / Math.max(1, gun.magSize - gun.mag);
     gun.nextShellT = t + gun.reloadPerShell;
   }
-  SFX.reload();
+  SFX.reload(!!gun.parts.pump);
 }
 function finishReload() {
   if (reloadBlocked()) return; // recarga pendente só completa fora do estado bloqueado (sem soft-lock)
@@ -2880,7 +2902,7 @@ function updateReload(t) {
     const xrCartucho = XRArma.consumirCartucho();
     const passaCartucho = xrCartucho === null ? t >= (gun.nextShellT || Infinity) : xrCartucho;
     if (passaCartucho && gun.mag < gun.magSize && gun.reserve > 0) {
-      gun.mag += 1; gun.reserve -= 1; updateAmmoHUD(); SFX.reload();
+      gun.mag += 1; gun.reserve -= 1; updateAmmoHUD(); SFX.reload(true);
       XRTato.emitir('recarga-pronta', { mao: 'right' });   // escopeta, cartucho a cartucho
       gun.nextShellT = t + (gun.reloadPerShell || gun.reloadTime);
     }
@@ -3122,7 +3144,7 @@ function fire(t) {
   updateAmmoHUD();
   muzzleFlash(gun.pellets > 1 ? 1.5 : 1);
   if (gun.laser) SFX.laser();
-  else SFX.shot(gun.pellets > 1 ? 'shotgun' : gun.adsFov < 40 ? 'dmr' : 'rifle');
+  else if (!gun.rocket) SFX.shot(gun.pellets > 1 ? 'shotgun' : gun.name.startsWith('SNIPER') ? 'sniper' : gun.adsFov < 40 ? 'dmr' : 'rifle');
   addTrauma(HitCore.shotTrauma(gun)); // peso por arma, com teto pra automática não saturar
   lastShotInfo.pos.copy(player.pos);
   lastShotInfo.t = t;
@@ -3792,7 +3814,7 @@ const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
 function setTimeScale(v) { timeScale = v; }
 const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
-const Enemies = createEnemies({ CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
+const Enemies = createEnemies({ somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
 
 /* registro do último tiro do player (os inimigos "ouvem") */
 /* alvos extras (animais, zumbis, fantasmas) e lista de bosses */
@@ -6273,7 +6295,7 @@ window.__MP = {
   // boneco dos outros desenhado entre os pacotes (br-game.js; js/interp-rede.js)
   InterpRede,
   criarBonecos: createBonecos,   // a sala inteira num comando (js/bonecos.js)
-  FX, DmgNums, SFX, rayBlockedAt, weaponRoot, centerMsg, showBanner,
+  FX, DmgNums, SFX, somDosPassos, rayBlockedAt, weaponRoot, centerMsg, showBanner,
   WATER_LEVEL, slopeAt, justPressed, world,
   socket: __mpSocket, spawn: __mpSpawn,
 };

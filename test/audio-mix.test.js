@@ -1,0 +1,131 @@
+'use strict';
+// Captura o que chega às fontes WebAudio reais, inclusive com o jogo sem saída de som no CI.
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { bootGame } = require('./helpers/harness');
+
+describe('Mix da partida', () => {
+  let h;
+  before(async () => {
+    h = await bootGame({ port: 3794 });
+    await h.play(async () => {
+      const S = window.QA.MP.SFX;
+      await S.init();
+      const buffers = new Map();
+      const proto = AudioBufferSourceNode.prototype, start = proto.start;
+      window.fontes = [];
+      proto.start = function (t, offset, dur) {
+        if (!buffers.has(this.buffer)) buffers.set(this.buffer, buffers.size);
+        window.fontes.push({ id: buffers.get(this.buffer), offset, dur, loop: this.loop,
+          segundos: this.buffer.duration, canais: this.buffer.numberOfChannels });
+        return start.apply(this, arguments);
+      };
+    });
+  });
+  after(async () => { if (h) await h.close(); });
+
+  it('disparos usam amostras diferentes por arma e variam dentro da rajada', async () => {
+    const tiros = await h.play(() => ['rifle', 'rifle', 'shotgun', 'dmr'].map(tipo => {
+      window.fontes.length = 0;
+      window.QA.MP.SFX.shot(tipo);
+      return window.fontes[0];
+    }));
+    assert.equal(new Set(tiros.map(t => [t.id, t.offset].join('/'))).size, 4);
+    for (const t of tiros) assert.ok(t.dur > 0.2 && t.offset + t.dur <= t.segundos);
+  });
+
+  it('plasma, avião e comboio tocam amostras próprias e sem sobrepor recargas de cartucho', async () => {
+    const cortes = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      return ['laser', 'aviao', 'motorLonge', 'reload'].map(acao => {
+        window.fontes.length = 0;
+        S[acao](acao === 'reload' ? true : undefined);
+        return window.fontes[0];
+      });
+    });
+    assert.ok(cortes.every(c => c && Number.isFinite(c.offset)));
+    assert.equal(new Set(cortes.map(c => c.id + '/' + c.offset)).size, 4);
+    assert.ok(cortes[3].dur < 0.4);
+  });
+
+  it('cliques do menu usam o banco e não gastam vozes posicionais', async () => {
+    const r = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      const antes = S.debugAudio().voices;
+      window.fontes.length = 0;
+      S.uiClick(); S.uiBack(); S.uiToggle();
+      return { antes, depois: S.debugAudio().voices, cliques: window.fontes.filter(f => f.offset > 0).length };
+    });
+    assert.equal(r.antes, r.depois);
+    assert.equal(r.cliques, 3);
+  });
+
+  it('o piso muda a pisada e o contato com a água tem cauda própria', async () => {
+    const passos = await h.play(() => ['asfalto', 'grama', 'agua'].map(piso => {
+      window.fontes.length = 0;
+      window.QA.MP.SFX.step(true, null, piso);
+      return window.fontes[0];
+    }));
+    assert.equal(new Set(passos.map(p => [p.id, p.offset].join('/'))).size, 3);
+    assert.ok(passos[2].dur > passos[0].dur);
+  });
+
+  it('vento acompanha a força e recua sob o telhado mesmo com tempo seco', async () => {
+    const [brisa, rajada, dentro] = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      return [[0.6, 1], [1, 1], [1, 0]].map(([wind, exposure]) => {
+        S.setRain({ intensity: 0, wind, exposure });
+        S.musicUpdate();
+        return S.debugAudio().wind;
+      });
+    });
+    assert.ok(brisa > 0 && rajada > brisa && dentro < brisa * 0.5);
+  });
+
+  it('motor usa gravação em loop e não aloca fontes por quadro', async () => {
+    const r = await h.play(() => {
+      const S = window.QA.MP.SFX;
+      window.fontes.length = 0;
+      S.engineStart('sport', true);
+      S.engineUpdate(20, true);
+      const total = window.fontes.length;
+      for (let i = 0; i < 150; i++) S.engineUpdate(i, true);
+      S.engineUpdate(0, false);
+      return { total, fontes: window.fontes };
+    });
+    assert.ok(r.fontes.some(f => f.loop && f.segundos > 2));
+    assert.equal(r.fontes.length, r.total);
+  });
+
+  it('renderiza chuva em estéreo, passos, rajada e pausa sem saturar ou vazar som', async () => {
+    const r = await h.play(async () => {
+      const { createSFX } = await import('/js/sfx.js');
+      const hz = 44100, ctx = new OfflineAudioContext(2, hz * 6, hz);
+      const original = window.AudioContext;
+      const S = createSFX({ SETTINGS: { vol: 1 }, rand: (a, b) => (a + b) / 2 });
+      try {
+        window.AudioContext = function () { return ctx; };
+        await S.init();
+      } finally { window.AudioContext = original; }
+      S.musicStart();
+      S.setSpatial({ camera: { position: { x: 0, y: 0, z: 0 } } });
+      S.setRain({ intensity: 1, exposure: 1, wind: 1 });
+      S.musicUpdate();
+      const eventos = [[2, () => S.step(true, null, 'grama')], [3, () => {
+        for (let i = 0; i < 24; i++) S.shot('rifle', { x: i % 5, y: 1, z: -10 });
+        S.shot('rifle'); S.hurt();
+      }], [4.5, () => S.setPaused(true)]];
+      for (const [t, tocar] of eventos) ctx.suspend(t).then(() => { tocar(); ctx.resume(); });
+      const mix = await ctx.startRendering(), l = mix.getChannelData(0), d = mix.getChannelData(1);
+      const rms = (a, b) => Math.sqrt(l.subarray(a * hz, b * hz).reduce((s, x) => s + x * x, 0) / ((b - a) * hz));
+      return {
+        bancos: S.debugAudio().samples.sort(), clima: rms(1, 2), passo: rms(2, 2.3), tiro: rms(3, 3.3), pausa: rms(5.5, 6),
+        estereo: l.subarray(hz, 2 * hz).some((x, i) => Math.abs(x - d[hz + i]) > 0.0001),
+        pico: l.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(d[i])), 0),
+      };
+    });
+    assert.deepEqual(r.bancos, ['clima', 'combate', 'mundo', 'passos', 'veiculos']);
+    assert.ok(r.estereo && r.clima > 0.001 && r.passo > r.clima * 1.5 && r.tiro > r.passo, JSON.stringify(r));
+    assert.ok(r.pico < 1 && r.pausa < 0.0001, JSON.stringify(r));
+  });
+});

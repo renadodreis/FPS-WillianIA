@@ -208,6 +208,10 @@ app.use('/assets/models', Modelos.middleware);
 // modelos 3D: static restrito à pasta (o express.static bloqueia path traversal);
 // a pasta agora tem subdiretórios (Armas/, Cenários/, Personagens/, Veículos/)
 app.use('/assets/models', express.static(MODELOS_DIR));
+app.use('/assets/audio', express.static(path.join(__dirname, 'assets', 'audio'), {
+  index: false, redirect: false,
+  setHeaders: res => res.set('Cache-Control', 'public, max-age=86400'),
+}));
 app.use('/js', express.static(path.join(__dirname, 'js'))); // módulos ES do jogo
 const server = http.createServer(app);
 // Testes com tick manual podem ocupar a thread do Chrome por minutos. O
