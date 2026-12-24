@@ -167,6 +167,51 @@ describe('segurar a arma: a mão fecha no cabo desenhado', { skip: !CHROME && 'C
     assert.ok(longe.length <= 1, `dedos abertos com a arma na mão (só o indicador pode): ${longe.join(', ')}`);
   });
 
+  it('o polegar passa pelo FURO da coronha da DMR, e não pela madeira', async () => {
+    /* o furo ficava 3 cm atrás do polegar, que saía do outro lado da coronha
+       maciça. A conta: pontos dos triângulos do polegar DESENHADO que caem
+       dentro da malha da arma (cruzamentos com sinal: as peças se sobrepõem) */
+    const m = await h.play(async () => {
+      const Q = window.__Q, { G, T, V } = Q;
+      await Q.trocar(2);
+      return Q.aoRender(() => {
+        const tri = [], hit = V(), n = V(), u = V(), d = V(0.013, 0.0071, 1).normalize(), inv = G.gun.group.matrixWorld.clone().invert();
+        for (const [o, M] of Q.doModelo()) {
+          const p = o.geometry.attributes.position, ix = o.geometry.index, N = ix ? ix.count : p.count;
+          for (let t = 0; t < N; t += 3) tri.push([0, 1, 2].map(e => V().fromBufferAttribute(p, ix ? ix.getX(t + e) : t + e).applyMatrix4(M)));
+        }
+        const dentro = q => {
+          const r = new T.Ray(q, d); let s = 0;
+          for (const [a, b, c] of tri) if (r.intersectTriangle(a, b, c, false, hit)) s += Math.sign(n.crossVectors(u.subVectors(b, a), hit.clone().subVectors(c, a)).dot(d));
+          return s > 0;
+        };
+        const conta = dy => {
+          let total = 0, na = 0;
+          G.FpBody.bodyRoot.traverse(o => {
+            if (!o.isSkinnedMesh) return;
+            const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight, ix = o.geometry.index, N = ix ? ix.count : si.count;
+            const polegar = k => { let b = 0; for (let j = 1; j < 4; j++) if (sw.getComponent(k, j) > sw.getComponent(k, b)) b = j; return /^Finger_2R/.test(o.skeleton.bones[si.getComponent(k, b)].name); };
+            for (let t = 0; t < N; t += 3) {
+              const I = [0, 1, 2].map(e => (ix ? ix.getX(t + e) : t + e));
+              if (!I.every(polegar)) continue;
+              const [a, b, c] = I.map(k => o.getVertexPosition(k, V()).applyMatrix4(o.matrixWorld).applyMatrix4(inv));
+              for (const [x, y, z] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.34, 0.33, 0.33]]) {
+                const q = V().addScaledVector(a, x).addScaledVector(b, y).addScaledVector(c, z); q.y += dy;
+                total++; if (dentro(q)) na++;
+              }
+            }
+          });
+          return { total, pc: na / total * 100 };
+        };
+        return { aqui: conta(0), madeira: conta(-0.03) };   // 3 cm abaixo é o cabo, maciço: prova que a conta enxerga
+      });
+    });
+    console.log(`    polegar dentro da coronha: ${m.aqui.pc.toFixed(0)} % de ${m.aqui.total} pontos (3 cm abaixo, no cabo: ${m.madeira.pc.toFixed(0)} %)`);
+    assert.ok(m.aqui.total >= 20, 'não achei o polegar desenhado');
+    assert.ok(m.madeira.pc > 12, 'a conta não enxerga a coronha: o caso não mede nada');
+    assert.ok(m.aqui.pc <= 5, `${m.aqui.pc.toFixed(0)} % do polegar está dentro da coronha`);
+  });
+
   it('o coice gira a arma EM TORNO da palma: o cabo não sai da mão', async () => {
     const m = await h.play(async () => {
       const Q = window.__Q, { G, V } = Q;
