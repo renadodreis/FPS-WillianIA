@@ -9,6 +9,7 @@ async function pista({ altura = () => 0, pisoFixo = null, hz = 60, raiz = '../..
   const { createCar } = await import(`${raiz}/js/car.js`);
   const { ordenarSoSeMudou, aliviarMundo } = await import(`${raiz}/js/fisicaleve.js`);
   const { installFastSAP } = await import(`${raiz}/js/sapbroadphase.js`);
+  const { acertarCaixaDaCelula } = await import(`${raiz}/js/terrain.js`);
   const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
   world.broadphase = ordenarSoSeMudou(installFastSAP(new CANNON.SAPBroadphase(world)));
   aliviarMundo(world);
@@ -18,7 +19,7 @@ async function pista({ altura = () => 0, pisoFixo = null, hz = 60, raiz = '../..
   const elem = 5, n = 241, half = 600, data = [];
   for (let i = 0; i < n; i++) { data.push([]); for (let j = 0; j < n; j++) data[i].push(altura(-half + j * elem, -half + i * elem)); }
   const chao = new CANNON.Body({ mass: 0 });
-  chao.addShape(new CANNON.Heightfield(data, { elementSize: elem }));
+  chao.addShape(acertarCaixaDaCelula(new CANNON.Heightfield(data, { elementSize: elem })));   // a do game.js
   chao.quaternion.set(-0.5, -0.5, -0.5, 0.5);
   chao.position.set(-half, 0, -half);
   chao.updateAABB();
