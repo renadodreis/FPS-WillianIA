@@ -157,6 +157,8 @@ export function ladrilhosDaQuadra(grade) {
 
 /* ================= API de MUNDO ================= */
 export function cityCategory(x, z) { return localCategory(x - CITY_CENTER.x, z - CITY_CENTER.z); }
+/* o que a RODA pisa: a quadra entre a calçada e os prédios é piso duro como ela */
+export const pisoDaRoda = (x, z) => cityCategory(x, z) || (naQuadra(x - CITY_CENTER.x, z - CITY_CENTER.z) ? 'sidewalk' : null);
 
 export function isCityPaved(x, z) {
   const c = cityCategory(x, z);
