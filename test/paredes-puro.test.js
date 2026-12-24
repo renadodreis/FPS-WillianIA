@@ -206,7 +206,9 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // 1143 → 1176: a frente dos térreos sem sala (pilares, testeira, toldo: 44
     // lajes) no lugar das 16 da porta, que ficavam DENTRO do pódio e ninguém
     // via, e de 3 marquises; mais 8 testeiras nos 4 térreos que se atravessam
-    assert.equal(contagem - daEstrada, 1176, 'a semente 424242 devia ter 1176 paredes fora da estrada (sem o cofre)');
+    // 1176 → 1226: a rua viva (árvores, carros cobertos, banca, ponto, lixeiras) e os
+    // postes de base, tubo em dois diâmetros, braço e semáforo, que são 19 e não 28
+    assert.equal(contagem - daEstrada, 1226, 'a semente 424242 devia ter 1226 paredes fora da estrada (sem o cofre)');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
     assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');
   });

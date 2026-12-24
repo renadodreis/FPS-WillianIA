@@ -25,20 +25,21 @@ export const GRASS_FADE0 = 56, GRASS_FADE1 = 82;
    Os centros são o CONTRATO; largura/altura/arquétipo são livres.
    face: direção da entrada — 'N'|'S'|'E'|'O' (norte=-z, sul=+z, leste=+x).
    pele: o material da fachada (js/urbano.js); cor: o tom dele neste prédio.
-   terreo: o que há no térreo dos que não têm sala; acento: a cor do letreiro e do toldo. */
+   terreo: o que há no térreo dos que não têm sala; acento: a cor do letreiro e do toldo;
+   nome: o que o letreiro diz. */
 export const LOTS = [
-  { ox: -34, oz: -28, w: 11, h: 22, arch: 'office',  face: 'E', pele: 'vidro', cor: 0xd2e6f2, terreo: 'saguao', acento: 0x2c3038 },
-  { ox: -16, oz: -34, w: 12, h: 16, arch: 'resid',   face: 'S', pele: 'tijolo', cor: 0xffffff, acento: 0x27566b },
-  { ox: 4,   oz: -30, w: 10, h: 26, arch: 'office',  face: 'S', pele: 'concreto', cor: 0xf4efe4, terreo: 'loja', acento: 0x7a2f2a },
-  { ox: 38,  oz: -26, w: 13, h: 18, arch: 'commerc', face: 'S', pele: 'reboco', cor: 0xffd9a0, acento: 0x8a3b2c },
-  { ox: -40, oz: -2,  w: 10, h: 14, arch: 'service', face: 'E', pele: 'tijolo', cor: 0xd8c0b0, terreo: 'oficina', acento: 0x31506b },
-  { ox: -38, oz: 44,  w: 12, h: 20, arch: 'resid',   face: 'N', pele: 'reboco', cor: 0xf2b8a0, acento: 0x3f5f3a },
-  { ox: -14, oz: 42,  w: 11, h: 24, arch: 'office',  face: 'N', pele: 'vidro', cor: 0xf0d2a8, terreo: 'loja', acento: 0x2d4a3e },
-  { ox: 8,   oz: 44,  w: 12, h: 15, arch: 'commerc', face: 'N', pele: 'tijolo', cor: 0xffe2c4, terreo: 'loja', acento: 0xa8432c },
-  { ox: 40,  oz: 8,   w: 11, h: 19, arch: 'corner',  face: 'O', pele: 'reboco', cor: 0xffffff, terreo: 'loja', acento: 0x24466e },
-  { ox: 42,  oz: 42,  w: 13, h: 28, arch: 'office',  face: 'O', pele: 'concreto', cor: 0xdde6ea, acento: 0x9a6a1f },
-  { ox: -44, oz: 18,  w: 9,  h: 12, arch: 'service', face: 'E', pele: 'reboco', cor: 0xb4cad6, terreo: 'oficina', acento: 0x8a5a22 },
-  { ox: 16,  oz: -8,  w: 9,  h: 13, arch: 'commerc', face: 'O', pele: 'tijolo', cor: 0xf0a890, terreo: 'loja', acento: 0x3c6b46 },
+  { ox: -34, oz: -28, w: 11, h: 22, arch: 'office',  face: 'E', pele: 'vidro', cor: 0xd2e6f2, terreo: 'saguao', acento: 0x2c3038, nome: 'HOTEL NEXUS' },
+  { ox: -16, oz: -34, w: 12, h: 16, arch: 'resid',   face: 'S', pele: 'tijolo', cor: 0xffffff, acento: 0x27566b, nome: 'LAVANDERIA' },
+  { ox: 4,   oz: -30, w: 10, h: 26, arch: 'office',  face: 'S', pele: 'concreto', cor: 0xf4efe4, terreo: 'loja', acento: 0x7a2f2a, nome: 'LIVRARIA' },
+  { ox: 38,  oz: -26, w: 13, h: 18, arch: 'commerc', face: 'S', pele: 'reboco', cor: 0xffd9a0, acento: 0x8a3b2c, nome: 'MERCADO' },
+  { ox: -40, oz: -2,  w: 10, h: 14, arch: 'service', face: 'E', pele: 'tijolo', cor: 0xd8c0b0, terreo: 'oficina', acento: 0x31506b, nome: 'OFICINA' },
+  { ox: -38, oz: 44,  w: 12, h: 20, arch: 'resid',   face: 'N', pele: 'reboco', cor: 0xf2b8a0, acento: 0x3f5f3a, nome: 'FARMÁCIA' },
+  { ox: -14, oz: 42,  w: 11, h: 24, arch: 'office',  face: 'N', pele: 'vidro', cor: 0xf0d2a8, terreo: 'loja', acento: 0x2d4a3e, nome: 'CAFÉ CENTRAL' },
+  { ox: 8,   oz: 44,  w: 12, h: 15, arch: 'commerc', face: 'N', pele: 'tijolo', cor: 0xffe2c4, terreo: 'loja', acento: 0xa8432c, nome: 'PADARIA SOL' },
+  { ox: 40,  oz: 8,   w: 11, h: 19, arch: 'corner',  face: 'O', pele: 'reboco', cor: 0xffffff, terreo: 'loja', acento: 0x24466e, nome: 'MODA & CIA' },
+  { ox: 42,  oz: 42,  w: 13, h: 28, arch: 'office',  face: 'O', pele: 'concreto', cor: 0xdde6ea, acento: 0x9a6a1f, nome: 'BANCO' },
+  { ox: -44, oz: 18,  w: 9,  h: 12, arch: 'service', face: 'E', pele: 'reboco', cor: 0xb4cad6, terreo: 'oficina', acento: 0x8a5a22, nome: 'BORRACHARIA' },
+  { ox: 16,  oz: -8,  w: 9,  h: 13, arch: 'commerc', face: 'O', pele: 'tijolo', cor: 0xf0a890, terreo: 'loja', acento: 0x3c6b46, nome: 'SORVETES' },
 ];
 
 /* profundidade fixa (determinística) por lote — antes vinha de rand(0.8,1.1).

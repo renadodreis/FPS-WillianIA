@@ -152,3 +152,30 @@ test('térreo: vitrine, toldo e testeira não entram na faixa de rolamento, e o 
   });
   assert.ok(lojas >= 6, `só ${lojas} térreos comerciais`);
 });
+
+test('rua: postes, árvores, banca, ponto e carros cobertos ficam fora da faixa, fora dos prédios e longe das portas', async () => {
+  const P = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'paredes.js')).href);
+  const I = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'cityinterior.js')).href);
+  const { x: cx, z: cz } = L.CITY_CENTER;
+  const lotes = L.LOTS.map((l, i) => P.lote(l, i, cx, cz, 0));
+  const A = P.acabamentoDaCidade({ lotes, cx, cz, gy: 0, towerTopY: 34.25 });
+  const baixas = A.rua.concat(A.pecasDosPostes).filter(p => !p.folha && p.y - p.h / 2 < 2.2);
+  assert.ok(A.postes.length >= 18 && A.rua.length >= 60, `cenário: ${A.postes.length} postes, ${A.rua.length} peças de rua`);
+  const cantos = p => { const w = (p.w || 2 * p.r) / 2, d = (p.d || 2 * p.r) / 2, o = []; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) o.push([p.x + a * w, p.z + b * d]); return o; };
+  for (const p of A.rua.concat(A.pecasDosPostes)) if (!p.folha)
+    for (const [x, z] of cantos(p)) assert.notStrictEqual(L.cityCategory(x, z), 'road', `peça na faixa: ${JSON.stringify(p)}`);
+  for (const p of baixas) for (const [x, z] of cantos(p)) {
+    for (const { lot, bx, bz, d, oco } of lotes) {
+      assert.ok(Math.abs(x - bx) > lot.w / 2 + 0.25 || Math.abs(z - bz) > d / 2 + 0.25, `peça dentro do prédio ${lot.nome}: ${JSON.stringify(p)}`);
+      if (lot.terreo === 'oficina') continue;
+      for (const f of oco ? [lot.face, I.oppositeFace(lot.face)] : [lot.face]) {
+        const o = P.faceDaFachada(f, lot.w, d), u = o.axis === 'x' ? x - bx : z - bz, v = (x - bx - o.ox) * o.nx + (z - bz - o.oz) * o.nz;
+        assert.ok(Math.abs(u) > 1.6 || v < 0 || v > 2.6, `peça a ${v.toFixed(1)} m da porta de ${lot.nome}`);
+      }
+    }
+  }
+  // peças de rua não se atravessam (as da mesma coisa, sim)
+  const grupos = P.RUA_VIVA, pontos = [...grupos.arvores, ...grupos.carros, ...grupos.lixeiras, grupos.banca, grupos.ponto, ...A.postes.map(p => [p.x, p.z])];
+  for (let i = 0; i < pontos.length; i++) for (let j = 0; j < i; j++)
+    assert.ok(Math.hypot(pontos[i][0] - pontos[j][0], pontos[i][1] - pontos[j][1]) > 1.7, `duas peças em ${pontos[i]} e ${pontos[j]}`);
+});
