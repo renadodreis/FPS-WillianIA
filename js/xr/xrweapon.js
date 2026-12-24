@@ -102,8 +102,6 @@ export const VAO_MIN = 0.12;
 const LINHA_TAU = 0.03;       // s: alisa a velocidade da mão, para um quadro de rastreio ruim não contar
 const LINHA_PARA = 0.25;      // m/s: a mão que chegava parou no guarda-mão
 const LINHA_ESPERA = 0.30;    // s: e se não parar, vale assim mesmo
-const LINHA_FOGE = 1.0;       // m/s em relação ao pulso: virar a arma com as duas mãos não passa de 0,6
-const LINHA_SALTO = 4;        // m/s num quadro: foi o rastreio que voltou, não a mão que correu
 const LINHA_DEDOS = 0.75;     // da força de há pouco: abaixo disto os dedos estão abrindo...
 const LINHA_AFROUXA = 1.5;    // 1/s: ...e quem só afrouxa o aperto, devagar, continua segurando
 
@@ -860,7 +858,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
   /* a linha entre as mãos: 'chega' (a mão ainda vem), 'vale', 'sai' (a mão vai) */
   const _relMao = new THREE.Vector3(), _velMao = new THREE.Vector3();
-  let linha = 'chega', forcaMax = 0, engateT = 0, temRel = false;
+  let linha = 'chega', forcaMax = 0, linhaT = 0, temRel = false;
   function soltarLinha() {
     if (refValida) _residuo.copy(_q1).invert().multiply(_qBase);   // a arma fica onde estava
     refValida = false;
@@ -1036,24 +1034,24 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     if (temApoio !== apoiavaAntes) {
       apoiavaAntes = temApoio;
       if (temApoio && tato) { tato.emitir('apoio', { mao: 'left' }); tato.emitir('apoio', { mao: 'right' }); }
-      forcaMax = 0; engateT = 0;
+      forcaMax = linhaT = 0;
       if (!temApoio) soltarLinha();
     }
     /* A MÃO QUE CHEGA E A QUE VAI EMBORA NÃO GIRAM A ARMA. O jogador aperta com
        a mão ainda a caminho e abre os dedos com ela já saindo; valendo a linha
        entre as mãos nesses instantes, o cano levava 10° no aperto a 75 % do gesto
        e 11 a 33° quando a mão saía 0,10 a 0,15 s antes de o botão largar. Chegando,
-       a linha só vale quando a mão para; dedos abrindo (ou a mão disparando para
-       longe do pulso), a arma fica onde está. */
+       a linha só vale quando a mão para; dedos abrindo, a arma fica onde está. Mão
+       rápida com o grip FECHADO continua mandando: é quem vira a arma de repente. */
     _v1.set(0, 0, 0);
     if (apoio) _v1.copy(_apoioMao).sub(_punhoMundo).applyQuaternion(_qVira.copy(_q1).invert());
-    if (dt > 0 && temRel && apoio && _v2.copy(_v1).sub(_relMao).divideScalar(dt).length() < LINHA_SALTO) _velMao.lerp(_v2, 1 - Math.exp(-dt / LINHA_TAU));
+    if (dt > 0 && temRel && apoio) _velMao.lerp(_v2.copy(_v1).sub(_relMao).divideScalar(dt), 1 - Math.exp(-dt / LINHA_TAU));
     _relMao.copy(_v1); temRel = !!apoio;
-    const forca = apoioForca === undefined || prefs.apoio === 'alternar' ? 1 : apoioForca, corre = _velMao.length();
-    forcaMax = Math.max(forcaMax - LINHA_AFROUXA * Math.max(0, dt), forca); engateT += Math.max(0, dt);
+    const forca = apoioForca === undefined || prefs.apoio === 'alternar' ? 1 : apoioForca;
+    forcaMax = Math.max(forcaMax - LINHA_AFROUXA * Math.max(0, dt), forca); linhaT += Math.max(0, dt);
     if (!temApoio) linha = 'chega';
-    else if (forca < forcaMax * LINHA_DEDOS || corre > LINHA_FOGE) { if (linha === 'vale') soltarLinha(); linha = 'sai'; }
-    else if (corre < LINHA_PARA || linha === 'sai' && corre < LINHA_FOGE / 2 || engateT > LINHA_ESPERA && linha === 'chega') linha = 'vale';
+    else if (forca < forcaMax * LINHA_DEDOS) { soltarLinha(); linha = 'sai'; linhaT = 0; }
+    else if (linha !== 'vale' && (_velMao.length() < LINHA_PARA || linhaT > LINHA_ESPERA)) linha = 'vale';
     /* ---- rotação de mundo do quadro óptico (-Z = cano, +Y ≈ topo da mão) ----
        A LINHA ENTRE AS MÃOS manda na arma pelo quanto ela GIROU desde o engate,
        não pelo valor absoluto. O guarda-mão desenhado fica acima do punho (19°

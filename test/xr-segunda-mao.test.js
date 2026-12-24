@@ -71,8 +71,7 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
       V.grip(1); await V.quadros(4);
       const pegou = G.XRArma.duasMaos(), salto = graus(antes, cano());
       const p = V.mundo('right'), m0 = V.mundo('left').sub(p), c0 = cano();
-      // a mão ANDA 9 cm; de um quadro para o outro seriam 6 m/s, que é mão largando a arma (test/xr-arma-segura)
-      const e0 = V.mundo('left'); for (let i = 1; i <= 15; i++) { V.por('left', e0.clone().add(new T.Vector3(-0.09, 0.03, 0).multiplyScalar(i / 15))); await V.esp(25); } await V.quadros(4);
+      V.por('left', V.mundo('left').add(new T.Vector3(-0.09, 0.03, 0))); await V.quadros(4);
       const pedido = graus(m0, V.mundo('left').sub(p)), girou = graus(c0, cano());
       V.grip(0); await V.quadros(3);
       const soltou = !G.XRArma.duasMaos();

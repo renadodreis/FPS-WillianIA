@@ -81,6 +81,17 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
     t.diagnostic(`virou ${fim.toFixed(1)}°`);
     assert.ok(Math.abs(fim - 30) < 2, `as mãos viraram 30° e o cano ${fim.toFixed(1)}°`);
   });
+  it('o safanão só da mão esquerda (16° em 0,08 s, pulso parado) vale inteiro', t => {
+    const o = roda(s => ({ esq: guarda(0.28, 16 * curva((s - 0.8) / 0.08)), aperta: true }), 1.6), fim = o[o.length - 1].yaw;
+    t.diagnostic(`virou ${fim.toFixed(1)}°`);
+    assert.ok(Math.abs(fim - 16) < 1.5, `as mãos viraram 16° e o cano ${fim.toFixed(1)}°`);
+  });
+  it('a mão que vai embora com o grip apertado leva a arma só até escapar', t => {
+    const o = roda(s => ({ esq: mistura(guarda(0.28), [0, -0.45, -0.15], curva((s - 0.8) / 0.4)), aperta: true }), 2.4), u = o[o.length - 1];
+    t.diagnostic(`pico ${pico(o, 0.8).toFixed(0)}°, no fim ${u.fora.toFixed(1)}°`);
+    assert.equal(u.duas, false, 'a mão está no peito e a arma continua nela');
+    assert.ok(u.fora < 1.5, `a arma parou ${u.fora.toFixed(1)}° fora do controle`);
+  });
   it('quem só afrouxa o aperto, devagar, continua mandando na arma', t => {
     const o = roda(s => { const g = 10 * curva((s - 1.6) / 0.4); return { esq: guarda(0.28, g), aperta: true, forca: Math.max(0.5, 1 - Math.max(0, s - 0.5) * 0.7) }; }, 2.6), fim = o[o.length - 1].yaw;
     t.diagnostic(`virou ${fim.toFixed(1)}°`);
