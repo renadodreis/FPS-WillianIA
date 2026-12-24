@@ -65,6 +65,21 @@ describe('a mira aprende o olho do jogador', { skip: !CHROME && 'Chrome não enc
     assert.equal(r.antes.olho, 'esquerdo', 'a arma não aprendeu o olho');
     assert.ok(r.depois.ok >= 9, `${r.depois.ok} de 10 depois de aprender`);
   });
+  it('o olho aprendido continua depois de sair e entrar no VR, e depois de recarregar a página', async t => {
+    const le = () => h.play(() => ({ arma: window.__game.XRArma.prefs.olho, menu: window.__game.XRUI.prefs.olhoMira }));
+    const entrar = async () => {
+      await h.page.waitForFunction("!!document.getElementById('btnVR') && !!window.__game && !window.__game.XR.presenting", { timeout: 90000, polling: 200 });
+      await h.page.evaluate(() => document.getElementById('btnVR').click());
+      await h.page.waitForFunction('window.__game.XR.presenting === true', { timeout: 60000, polling: 100 });
+    };
+    const r = { antes: await le() };
+    await h.play(() => window.__MP.renderer.xr.getSession().end());
+    await entrar(); r.voltou = await le();
+    await h.page.reload({ waitUntil: 'domcontentloaded' });
+    await entrar(); r.recarregou = await le();
+    t.diagnostic(JSON.stringify(r));
+    for (const [quando, v] of Object.entries(r)) assert.deepEqual(v, { arma: 'esquerdo', menu: 'esquerdo' }, quando);
+  });
 });
 
 describe('a prova que troca o olho', () => {
