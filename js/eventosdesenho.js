@@ -168,16 +168,17 @@ function montarBandeira(mastro, inimigo, livre) {
 /* O CAVALETE DO BLOQUEIO (js/eventosvolante.js): duas tábuas listradas em três pés,
    partido ao meio. Cada pedaço é um osso com a origem no centro dele: inteiro,
    `voo` não existe; furado, cada um tem para onde ir (m/s de lado e para cima,
-   parte da velocidade do carro) e cai DEITADO. */
+   vezes a velocidade do carro) e cai DEITADO. Voa ADIANTE do carro e para os lados:
+   mais devagar que ele, atravessava o capô e do volante não se via quebrar. */
 function montarCavalete(base) {
   const branca = tinta(0xe6e0d0, 0.85), verm = tinta(0xb8281c, 0.85), pau = tinta(0x7d5c38, 0.95), luz = tinta(0x2a1a08, 0.4, 0, 0xffa22a, 3), pedacos = [];
   const novo = (x, y, z, voo) => { const b = new THREE.Bone(); b.position.set(x, y, z); base.add(b); pedacos.push({ b, x, y, z, voo }); return b; };
   TABUAS.forEach((y, j) => { for (const s of [-1, 1]) {
-    const t = novo(s * BLOQUEIO.LARGO / 4, y, 0, { x: s * (3.4 + j), y: 2.6 + 1.5 * j, z: 0.42 + 0.1 * s * (j ? 1 : -1), giro: Math.PI * (1.5 + j), rumo: s * (0.7 + j) });
+    const t = novo(s * BLOQUEIO.LARGO / 4, y, 0, { x: s * (4.6 + 1.5 * j), y: 3.4 + 1.6 * j, z: 1.28 + 0.1 * s * (j ? 1 : -1), giro: Math.PI * (1.5 + j), rumo: s * (0.7 + j) });
     for (let i = 0; i < 4; i++) peca(t, caixa(0.55, 0.26, 0.05), (i + j + (s > 0 ? 0 : 1)) % 2 ? branca : verm, (i - 1.5) * 0.55, 0, 0);
   } });
   for (const x of [-1.75, 0, 1.75]) {
-    const p = novo(x, 0.56, 0, { x: x ? x * 1.5 : 1.2, y: 2 + Math.abs(x) * 0.5, z: x ? 0.3 : 0.55, giro: Math.PI / 2, rumo: x + 0.6 });
+    const p = novo(x, 0.56, 0, { x: x ? x * 3 : 4.2, y: 2.6 + Math.abs(x) * 0.4, z: x ? 1.15 : 1.22, giro: Math.PI / 2, rumo: x + 0.6 });
     for (const s of [-1, 1]) peca(p, caixa(0.08, 1.2, 0.07), pau, 0, -0.02, s * 0.2, s * 0.3);
     peca(p, caixa(0.06, 0.07, 0.5), pau, 0, -0.3, 0);
     if (x) peca(p, cano(0.09, 0.14, 8), luz, 0, 0.66, 0);
@@ -402,7 +403,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
         if (i === 0 && Q.on && !cena.fumaca.on) c.base.quaternion.multiply(_q.setFromEuler(_e.set(Math.sin(t * 1.3) * 0.08, 0, Math.cos(t * 1.1) * 0.08)));
       }
       const M = cena.barreira;
-      if (osso(O.cavalete, M, M.quebrou ? 16 : 2.4, 1.3)) {
+      if (osso(O.cavalete, M, M.quebrou ? 45 : 2.4, 1.3)) {
         ha = true; O.cavalete.quaternion.copy(M.q);
         for (let i = 0; i < pedacos.length; i++) voar(pedacos[i], M);
       }
