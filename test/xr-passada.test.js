@@ -59,18 +59,28 @@ describe('passo e pouso em VR', { skip: !CHROME && 'Chrome não encontrado' }, (
   }, { timeout: 180000 });
   after(async () => { if (h) await h.close(); });
 
-  it('andando, o pé que pisa fica parado no mundo', async () => {
-    const q = await h.play(async () => { const A = window.__A, L = window.__L; A.stick('left', 0, -0.88); await L.ficar(900); const o = await L.quadros(1800); A.stick('left', 0, 0); await L.ficar(500); return o; });
-    let soma = 0, n = 0, vel = 0;
-    for (let i = 4; i < q.length; i += 2) {
-      const a = q[i - 4], b = q[i], dt = (b.t - a.t) / 1000;
-      const v = k => Math.hypot(b[k][0] - a[k][0], b[k][2] - a[k][2]) / dt;
-      vel += Math.hypot(b.x - a.x, b.z - a.z) / dt; soma += Math.min(v('l'), v('r')); n++;
-    }
-    console.log(`[passo] corpo a ${(vel / n).toFixed(2)} m/s, pé de apoio a ${(soma / n).toFixed(2)} m/s`);
-    assert.ok(n > 8 && vel / n > 1.2, `amostra ruim: ${n} janelas a ${(vel / n).toFixed(2)} m/s`);
-    assert.ok(soma / vel < 0.45, `o pé mais parado patina a ${(100 * soma / vel).toFixed(0)} % da velocidade do corpo`);
-  });
+  /* de lado é onde o passo antigo mais aparecia: a perna ia para a frente e o corpo não */
+  for (const [nome, x, z, min] of [['andando', 0, -0.88, 1.2], ['de lado', 0.88, 0, 1.2], ['correndo', 0, -1, 3]]) {
+    it(`${nome}, o pé que pisa fica parado no mundo`, async () => {
+      const q = await h.play(async (x, z) => { const A = window.__A, L = window.__L; A.stick('left', x, z); await L.ficar(900); const o = await L.quadros(1800); A.stick('left', 0, 0); await L.ficar(500); return o; }, x, z);
+      /* só vale o pé que está no chão a janela inteira: correndo há voo entre um passo e outro */
+      let n = 0, vel = 0, patina = 0, pisou = 0;
+      const chao = { l: Math.min(...q.map(s => s.l[1] - s.chao)), r: Math.min(...q.map(s => s.r[1] - s.chao)) };
+      for (let i = 4; i < q.length; i++) {
+        const a = q[i - 4], b = q[i], dt = (b.t - a.t) / 1000;
+        vel += Math.hypot(b.x - a.x, b.z - a.z) / dt; n++;
+        for (const k of ['l', 'r']) {
+          if (!q.slice(i - 4, i + 1).every(s => s[k][1] - s.chao - chao[k] < 0.02)) continue;
+          patina += Math.hypot(b[k][0] - a[k][0], b[k][2] - a[k][2]) / dt; pisou++;
+        }
+      }
+      const corpo = vel / n, pe = patina / pisou;
+      console.log(`[passo] ${nome}: corpo a ${corpo.toFixed(2)} m/s, pé no chão a ${pe.toFixed(2)} m/s, ${pisou} de ${2 * n} janelas`);
+      assert.ok(n > 40 && corpo > min, `amostra ruim: ${n} janelas a ${corpo.toFixed(2)} m/s`);
+      assert.ok(pisou > n * 0.15, `quase não pisa: ${pisou} de ${2 * n}`);
+      assert.ok(pe / corpo < 0.3, `o pé no chão patina a ${(100 * pe / corpo).toFixed(0)} % da velocidade do corpo`);
+    });
+  }
 
   it('pulo e pouso: o corpo cede, a cabeça não', async () => {
     const q = await h.play(async () => { const A = window.__A, L = window.__L; const tato = window.__game.XRTato, orig = tato.emitir; window.__pousos = []; tato.emitir = (e, c) => { if (e === 'pouso') window.__pousos.push(c.velocidade); return orig(e, c); };
