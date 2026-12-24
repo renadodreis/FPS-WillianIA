@@ -24,10 +24,10 @@ export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO:
 /* medidas do rig por espécie, em metros antes da escala do grupo.
    quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril */
 export const MEDIDAS = Object.freeze({
-  soldado: { coxa: 0.47, canela: 0.45, tornozelo: 0.09, quadrilX: 0.13, pescoco: 0.62, ombroX: 0.3, ombroY: 0.5, braco: 0.31, antebraco: 0.3 },
-  esqueleto: { coxa: 0.46, canela: 0.45, tornozelo: 0.07, quadrilX: 0.12, pescoco: 0.58, ombroX: 0.26, ombroY: 0.49, braco: 0.32, antebraco: 0.31 },
-  zumbi: { coxa: 0.45, canela: 0.43, tornozelo: 0.08, quadrilX: 0.14, pescoco: 0.6, ombroX: 0.29, ombroY: 0.5, braco: 0.32, antebraco: 0.33 },
-  robo: { coxa: 0.42, canela: 0.46, tornozelo: 0.12, quadrilX: 0.21, pescoco: 0.7, ombroX: 0.45, ombroY: 0.52, braco: 0.3, antebraco: 0.36 },
+  soldado: { coxa: 0.47, canela: 0.45, tornozelo: 0.09, quadrilX: 0.13, pescoco: 0.62, ombroX: 0.3, ombroY: 0.5, braco: 0.31, antebraco: 0.3, ponta: 0.215, calcanhar: 0.09 },
+  esqueleto: { coxa: 0.46, canela: 0.45, tornozelo: 0.07, quadrilX: 0.12, pescoco: 0.58, ombroX: 0.26, ombroY: 0.49, braco: 0.32, antebraco: 0.31, ponta: 0.194, calcanhar: 0.045 },
+  zumbi: { coxa: 0.45, canela: 0.43, tornozelo: 0.08, quadrilX: 0.14, pescoco: 0.6, ombroX: 0.29, ombroY: 0.5, braco: 0.32, antebraco: 0.33, ponta: 0.18, calcanhar: 0.065 },
+  robo: { coxa: 0.42, canela: 0.46, tornozelo: 0.12, quadrilX: 0.21, pescoco: 0.7, ombroX: 0.45, ombroY: 0.52, braco: 0.3, antebraco: 0.36, ponta: 0.29, calcanhar: 0.12 },
 });
 
 function oficina() {
@@ -317,7 +317,7 @@ function zumbi({ tubo, bloco }) {
     if (l === 'E') {
       tubo('canela' + l, calca, [[-0.42, 0.086, 0.098, 0, 0.004, 0.6], [-0.33, 0.078, 0.09], [-0.18, 0.078, 0.088, 0, -0.008], [0.05, 0.074, 0.083]], { lados: 10, rasgo: 0.05, mancha: 0.22 });
       tubo('canela' + l, pele, [[-0.02, 0.045, 0.05], [0.008, 0.036, 0.042], [0.014, 0, 0]], { y: -0.01, z: 0.08, rx: Math.PI / 2, lados: 9, quina: 1.7, tom: 0.9 }); poca('canela' + l, 0.024, 0.03, { x: 0.008, y: -0.012, z: 0.094 });
-      bloco('pe' + l, sapato, 0.12, 0.1, 0.27, { y: -0.03, z: 0.045, chanfro: 0.036, topo: [0.75, 0.8] }); bloco('pe' + l, breu, 0.125, 0.025, 0.29, { y: -0.075, z: 0.05, chanfro: 0.008 });
+      bloco('pe' + l, sapato, 0.12, 0.1, 0.27, { y: -0.03, z: 0.045, chanfro: 0.036, topo: [0.75, 0.8] }); bloco('pe' + l, breu, 0.125, 0.025, 0.29, { y: -0.0685, z: 0.05, chanfro: 0.008 });
     } else {
       tubo('canela' + l, calca, [[-0.2, 0.094, 0.1, 0, 0, 0.55], [-0.08, 0.082, 0.09], [0.05, 0.074, 0.083]], { lados: 10, rasgo: 0.1, mancha: 0.22 });
       tubo('canela' + l, pele, [[-0.44, 0.042, 0.05], [-0.36, 0.044, 0.05], [-0.23, 0.064, 0.074, 0, -0.016], [-0.1, 0.06, 0.066, 0, -0.006]], { lados: 10, ...M });
