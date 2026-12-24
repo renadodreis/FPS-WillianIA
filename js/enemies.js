@@ -1,13 +1,20 @@
-/* IA dos soldados inimigos (FSM patrulha/persegue/ataca) — extraído de game.js; deps explícitas */
+/* SOLDADOS: patrulham um lugar, percebem por visão e som, investigam, chamam
+   quem está ao lado, brigam de uma distância que dá para responder e voltam ao
+   posto. Quem sabe o quê e quantos atiram juntos é js/mente.js; o passo é
+   js/passo.js. deps explícitas. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { fuseBody, corpoComSombra } from './meshutils.js';
 import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 import { meleeBlocked, noHelicoptero, primeiroObstaculo, linhaLivre } from './aihelpers.js';
+import { diretorDe, sorteador, noCampo, tempoDeNotar, anguloCurto, PESO } from './mente.js';
+import { criarPasso, novoPasso, faseDaPassada } from './passo.js';
 
 export function createEnemies(deps) {
   const { Chars, state = null } = deps;
-  const { CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, heightAt, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo } = deps;
+  const { CFG, clamp, lerp, damp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, worldSeed = 424242 } = deps;
+  const D = diretorDe(player), sorte = sorteador(worldSeed ^ 0x501DAD);
+  const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
   // dois esquadrões: padrão (verde-oliva) e pesado (cinza-escuro com detalhe laranja)
   const clothG  = csmMat(new THREE.MeshStandardMaterial({ color: 0x4a5240, roughness: 0.75, metalness: 0.05 }));
   const clothH  = csmMat(new THREE.MeshStandardMaterial({ color: 0x363b46, roughness: 0.7, metalness: 0.1 }));
@@ -168,6 +175,14 @@ export function createEnemies(deps) {
   /* raio em que o soldado OUVE o tiro do jogador (sentidos, lá embaixo) — e
      por isso também o raio da briga: posto não renasce dentro dele */
   const OUVIDO = 75;
+  /* até onde o tiro TIRA do posto; daí até OUVIDO ele só vira a cabeça. Todo
+     mundo a 75 m largando o posto a cada disparo era metade do enxame */
+  const VEM_OLHAR = 45;
+  const VE = 50, VE_ATENTO = 78;          // m: patrulhando, e já sabendo do jogador
+  const COLEIRA = 85;                     // até onde persegue antes de voltar ao posto
+  /* a rajada se anuncia: ergue a arma, trava a mira e só então atira. A mira
+     segue o jogador com atraso, então quem anda de lado sai dela */
+  const AVISO_S = 0.55, MIRA_ATRASO = 0.32;
 
   /* ================================================================
      O ANDAR DO POSTO É A LAJE DELE (executivos da Torre Nexus).
@@ -249,6 +264,9 @@ export function createEnemies(deps) {
   const NAMES = ['Sentinela', 'Vigia', 'Caçador', 'Lâmina', 'Falcão', 'Brutamontes'];
   const list = [];
 
+  /* o soldado sem posto patrulhava o mapa e voltava em 7–12 s, a 45 m: matar não
+     adiantava. Agora o lugar limpo fica limpo, e ele volta longe e sem ser visto */
+  const VOLTA_S = [70, 110], NASCE_LONGE = 130;
   function randomSpawn() {
     for (let i = 0; i < 40; i++) {
       const a = rand(TAU), r = rand(70, CFG.WORLD_SIZE * 0.42);
@@ -288,16 +306,20 @@ export function createEnemies(deps) {
       yaw: rand(TAU), walkPhase: rand(TAU), speedF: 0,
       lastKnown: new THREE.Vector3(),
       // losT -99: com 0 o soldado "via" o jogador nos 0,25 s iniciais do relógio
-      senseAcc: rand(0.15), losT: -99, alertT: 0,
+      senseAcc: rand(0.15), losT: -99, alertT: 0, agora: 0,
       burstLeft: 0, nextBurst: rand(1, 2), nextShot: 0, flashT: 0,
       ragVel: new THREE.Vector3(), ragSpin: 0, deadT: 0, respawnT: 0,
+      passo: novoPasso(), medo: 0, avisoAte: 0, provocadoAte: -99, posto: null, postoAte: 0, olharBase: 0, paradoAte: 0, chegouEm: 0, tiroOuvido: -99,
+      mira: new THREE.Vector3(), miraEm: -99, espera: 0, preso: false,
       sphCache: [{ c: new THREE.Vector3(), r: 0.3, part: 'head' },
                  { c: new THREE.Vector3(), r: 0.43, part: 'body' },
                  { c: new THREE.Vector3(), r: 0.4, part: 'body' },
                  { c: new THREE.Vector3(), r: 0.36, part: 'body' }],
       hitSpheres() {
         const p = this.group.position, s = this.group.scale.y;
-        this.sphCache[0].c.set(p.x, p.y + 1.8 * s, p.z);  this.sphCache[0].r = 0.3 * s;
+        // o Guardião leva a cabeça à frente do corpo: a esfera vai aonde ela está desenhada
+        const f = this.hasModel ? 0.13 * s : 0;
+        this.sphCache[0].c.set(p.x + Math.sin(this.yaw) * f, p.y + (f ? 1.84 : 1.8) * s, p.z + Math.cos(this.yaw) * f); this.sphCache[0].r = 0.3 * s;
         this.sphCache[1].c.set(p.x, p.y + 1.22 * s, p.z); this.sphCache[1].r = 0.43 * s;
         this.sphCache[2].c.set(p.x, p.y + 0.78 * s, p.z); this.sphCache[2].r = 0.4 * s;
         this.sphCache[3].c.set(p.x, p.y + 0.36 * s, p.z); this.sphCache[3].r = 0.36 * s;
@@ -308,7 +330,7 @@ export function createEnemies(deps) {
         this.health -= dmg;
         this.flinchT = 1; // reação de impacto
         // levar tiro acorda o inimigo
-        this.lastKnown.copy(player.pos);
+        this.lastKnown.copy(player.pos); this.medo = 1; this.provocadoAte = D.relogio + 10; this.losT = this.agora;
         if (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA') this.fsm = 'PERSEGUIR';
         if (this.health <= 0) { this.die(dir, head ? 'na cabeça' : null); return true; }
         return false;
@@ -318,16 +340,19 @@ export function createEnemies(deps) {
         this.fsm = 'MORTO';
         this.deadT = 0;
         if (this.mixer) this.mixer.timeScale = 0; // congela a pose no tombo
-        this.respawnT = rand(7, 12);
+        this.respawnT = this.plan ? rand(7, 12) : sorte(...VOLTA_S);
+        D.morreu(this, this.group.position.distanceTo(player.pos));
         this.ragVel.set(dir.x, 0, dir.z).normalize().multiplyScalar(rand(5, 8));
         this.ragVel.y = rand(3, 4.6);
         this.ragSpin = rand(-1, 1) > 0 ? 1 : -1;
         addKillFeed(`<b>Você</b> ▸ ${this.name}${headTag ? ' <b>· ' + headTag + '</b>' : ''}`);
         addScore(headTag ? 150 : 100, true);
-        if (Math.random() < 0.62) Pickups.drop(this.group.position, this.heavy);
+        Pickups.drop(this.group.position, false, this.suit ? 'executivo' : this.heavy ? 'pesado' : 'soldado');   // todo inimigo entrega (js/recompensa.js)
       },
       respawn() {
-        const s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn();
+        let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn();
+        for (let i = 0; this.jaNasceu && !this.plan && i < 8 && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < NASCE_LONGE; i++) s = randomSpawn();
+        this.jaNasceu = true; this.medo = 0; this.avisoAte = 0; this.paradoAte = 0; Object.assign(this.passo, novoPasso());
         this.home = s;
         this.waypoints = [];
         const wr = this.plan ? [2.5, 5] : [9, 17];
@@ -355,7 +380,13 @@ export function createEnemies(deps) {
   /* ---- pele nova: GUARDIÃO mutante rigado (Guardiao.glb, anims Punch/Shoot/Walk).
      Troca só o VISUAL: FSM, hitbox e balanceamento continuam idênticos.
      Executivos (suit) mantêm o corpo procedural — são civis, não mutantes. */
-  if (Chars) Chars.character('/assets/models/Personagens/Guardiao.glb', { height: 1.92 })
+  /* ALTURA: o Guardião anda CURVADO. Com 1,92 m de modelo e a escala de humano
+     por cima, o soldado que o jogador via tinha de 1,50 a 1,62 m, "sempre
+     agachando no solo", com a esfera da cabeça até 1,75 m: um palmo de ar que
+     valia tiro na cabeça. 2,16 leva o topo desenhado a 1,75 m na média da
+     passada; esferas, mira e dano não mudam. test/enemy-escala-c4.test.js mede
+     o vértice. */
+  if (Chars) Chars.character('/assets/models/Personagens/Guardiao.glb', { height: 2.16 })
     .then(mold => {
       for (const e of list) {
         if (e.suit) continue;
@@ -375,7 +406,7 @@ export function createEnemies(deps) {
         e.actions = actions;
         e.animT = 0; // tempo de animação à espera de alguém ver (js/matrizes.js)
         e.animLeve = ossosSoNoDesenho(root, () => { if (e.animT > 0) { mixer.update(e.animT); e.animT = 0; } });
-        if (actions.Walk) { actions.Walk.play(); actions.Walk.setEffectiveWeight(1); }
+        if (actions.Walk) { actions.Walk.play(); actions.Walk.setEffectiveWeight(1); actions.Walk.timeScale = 0; }
         if (actions.Shoot) { actions.Shoot.setLoop(THREE.LoopOnce, 1); actions.Shoot.clampWhenFinished = false; }
         if (actions.Punch) { actions.Punch.setLoop(THREE.LoopOnce, 1); }
         const barrel = findNode('MuzzleFlash') || findNode('GunBarrel');
@@ -396,7 +427,10 @@ export function createEnemies(deps) {
     // cima da cobertura), mira na cabeça
     peitoDoJogador(_eTo);
     if (!hasLOS(_eFrom, _eTo)) olhoDoJogador(_eTo);
-    _eDir.copy(_eTo).sub(_eFrom).normalize();
+    // atira para onde a MIRA está; ela persegue o corpo com atraso (AVISO_S)
+    _eDir.copy(_eTo).sub(_eFrom);
+    if (e.miraEm > -99) { _eDir.x += e.mira.x - player.pos.x; _eDir.z += e.mira.z - player.pos.z; }
+    _eDir.normalize();
     _eDir.x += rand(-0.045, 0.045); _eDir.y += rand(-0.03, 0.03); _eDir.z += rand(-0.045, 0.045);
     _eDir.normalize();
     // aproximação mais próxima do raio ao alvo
@@ -436,7 +470,18 @@ export function createEnemies(deps) {
     }
   }
 
+  /* quem viu avisa quem está ao lado: os dois mais próximos, não o mapa */
+  function chamar(e, t) {
+    let n = 0;
+    for (const o of list) {
+      if (o === e || !o.alive || o.fsm !== 'PATRULHA' || n >= 2) continue;
+      if (o.group.position.distanceTo(e.group.position) > 20 || Math.abs(o.group.position.y - e.group.position.y) > 2.5) continue;
+      o.fsm = 'ALERTA'; o.alertT = t; o.chegouEm = 0; o.lastKnown.copy(e.lastKnown); n++;
+    }
+  }
+
   function update(dt, t) {
+    D.passo(t);
     for (const e of list) {
       const g = e.group;
 
@@ -474,6 +519,7 @@ export function createEnemies(deps) {
       }
 
       const dPlayer = g.position.distanceTo(player.pos);
+      e.agora = t;
 
       /* ---------- atropelamento ---------- */
       if (Car.speedKmh() > 24 && g.position.distanceTo(Car.group.position) < 2.4) {
@@ -482,122 +528,139 @@ export function createEnemies(deps) {
         addTrauma(0.2);
         continue;
       }
+      /* longe de todo mundo o passo é mais grosso: a névoa fecha antes */
+      let q = dt;
+      if (dPlayer > 160 && dt > 0) { e.espera += dt; if (e.espera < 0.1) continue; q = e.espera; e.espera = 0; }
 
       /* ---------- sentidos (escalonado p/ performance) ---------- */
-      e.senseAcc += dt;
-      let sees = false;
+      e.senseAcc += q;
+      const rumoP = Math.atan2(player.pos.x - g.position.x, player.pos.z - g.position.z), podeVer = alcancavel() && !D.emGraca;
+      let sees;
       if (e.senseAcc > 0.16) {
+        const passou = Math.min(0.4, e.senseAcc), sabe = e.fsm !== 'PATRULHA';
         e.senseAcc = 0;
-        if (dPlayer < 95 && alcancavel()) {
-          _eOlho.copy(g.position); _eOlho.y += 1.7 * g.scale.y;
-          const inFov = e.fsm !== 'PATRULHA' || (() => {
-            _v2.copy(player.pos).sub(g.position); _v2.y = 0; _v2.normalize();
-            return _v2.dot(_eDir.set(Math.sin(e.yaw), 0, Math.cos(e.yaw))) > 0.35;
-          })();
-          // vê a CABEÇA (olho da câmera), não um olho fixo de quem está em pé
-          sees = inFov && dPlayer < (e.fsm === 'PATRULHA' ? 55 : 85) && hasLOS(_eOlho, olhoDoJogador(_pOlho));
-          if (sees) { e.lastKnown.copy(player.pos); e.losT = t; }
-        }
-        // ouviu tiro do player por perto
-        if (lastShotInfo.t > t - 0.4 && g.position.distanceTo(lastShotInfo.pos) < OUVIDO && e.fsm === 'PATRULHA') {
-          e.fsm = 'ALERTA'; e.alertT = t; e.lastKnown.copy(lastShotInfo.pos);
+        const alcance = (sabe ? VE_ATENTO : VE) * (1 - 0.35 * ((scene.userData && scene.userData.noite) || 0));
+        // vê a CABEÇA (olho da câmera), não um olho fixo de quem está em pé
+        const ve = podeVer && dPlayer < alcance && (sabe || noCampo(dPlayer, anguloCurto(rumoP - e.yaw), alcance, false)) &&
+          hasLOS(_eOlho.set(g.position.x, g.position.y + 1.7 * g.scale.y, g.position.z), olhoDoJogador(_pOlho));
+        e.medo = ve ? Math.min(1, e.medo + passou / tempoDeNotar(dPlayer, alcance, player.crouchT || 0)) : Math.max(0, e.medo - passou / 3.5);
+        sees = ve && (sabe || e.medo >= 1);
+        if (ve && !sees && e.medo > 0.3) e.olharPara = rumoP;            // desconfiou: para e encara
+        else if (e.medo <= 0.3) e.olharPara = null;
+        if (sees) { e.lastKnown.copy(player.pos); e.losT = t; }
+        if (podeVer && !sabe) {
+          /* passo perto e tiro por perto. Dois vão ver (D.podeInvestigar), o resto encara o lado do barulho */
+          const passos = dPlayer < D.passos, tiro = lastShotInfo.t > t - 0.4 && lastShotInfo.t !== e.tiroOuvido;
+          const dTiro = tiro ? g.position.distanceTo(lastShotInfo.pos) : Infinity;
+          if (passos) e.medo = Math.min(1, e.medo + passou * 1.1);
+          if ((passos && e.medo > 0.6) || dTiro < OUVIDO) {
+            if (tiro) e.tiroOuvido = lastShotInfo.t;
+            const erro = Math.min(dPlayer, dTiro) * 0.1;
+            e.lastKnown.copy(tiro ? lastShotInfo.pos : player.pos);
+            e.lastKnown.x += sorte(-erro, erro); e.lastKnown.z += sorte(-erro, erro);
+            if ((passos || dTiro < VEM_OLHAR) && D.podeInvestigar(e, Math.min(dPlayer, dTiro))) { e.fsm = 'ALERTA'; e.alertT = t; e.chegouEm = 0; }
+            else { e.olharPara = Math.atan2(e.lastKnown.x - g.position.x, e.lastKnown.z - g.position.z); e.paradoAte = t + 2.5; }
+          }
         }
       } else {
         sees = t - e.losT < 0.25;
       }
 
       /* ---------- FSM ---------- */
-      let moveTarget = null, moveSpeed = 0, aiming = false;
-      if (e.fsm !== 'PATRULHA') e.wpMelhor = undefined; // volta à patrulha com o relógio zerado
+      let moveTarget = null, moveSpeed = 0, aiming = false, olhar = null;
+      if (e.fsm !== 'PATRULHA') { e.wpMelhor = undefined; e.olharPara = null; } // volta à patrulha com o relógio zerado
       switch (e.fsm) {
         case 'PATRULHA': {
           const wp = e.waypoints[e.wpIdx];
           const dWp = Math.hypot(wp.x - g.position.x, wp.z - g.position.z);
           /* PRESO: o ponto sorteado pode ficar atrás de uma parede ou no bolso
-             entre dois caixotes, e o soldado anda em linha reta — o collide o
-             segura ali para sempre (semente 1: guarda da base 103 s parado em
-             120 s, no canto entre os dois caixotes — test/pve-predios.test.js).
-             Sem chegar 0,5 m mais perto em 4 s, desiste do ponto e vai ao próximo. */
+             entre dois caixotes (semente 1: guarda da base 103 s parado em
+             120 s — test/pve-predios.test.js). js/passo.js contorna; se nem ele
+             chega 0,5 m mais perto em 6 s, desiste do ponto e vai ao próximo. */
           if (e.wpMelhor === undefined || dWp < e.wpMelhor - 0.5) { e.wpMelhor = dWp; e.wpDesde = t; }
-          if (dWp < 1.6 || t - e.wpDesde > 4) {
+          if (sees) { e.fsm = 'PERSEGUIR'; chamar(e, t); break; }
+          if (e.olharPara !== null && e.olharPara !== undefined) { olhar = e.olharPara; e.wpDesde = t; if (e.medo <= 0.3 && t > e.paradoAte) e.olharPara = null; break; }
+          if (t < e.paradoAte) { olhar = e.olharBase + Math.sin(t * 0.8 + e.id) * 0.9; e.wpDesde = t; break; }
+          if (dWp < 1.6 || e.preso || t - e.wpDesde > 6) {
             e.wpIdx = (e.wpIdx + 1) % e.waypoints.length;
             e.wpMelhor = undefined;
+            // chegou: para, olha em volta e só então segue
+            if (dWp < 1.6) { e.paradoAte = t + sorte(1.5, 5); e.olharBase = e.yaw; }
           }
-          moveTarget = wp; moveSpeed = 2.1;
-          if (sees) { e.fsm = 'PERSEGUIR'; }
+          moveTarget = wp; moveSpeed = Math.hypot(e.home.x - g.position.x, e.home.z - g.position.z) > 30 ? 2.6 : 1.9;
           break;
         }
         case 'ALERTA': {
-          moveTarget = e.lastKnown; moveSpeed = 3.2;
-          if (sees) e.fsm = 'PERSEGUIR';
-          else if (t - e.alertT > 7) e.fsm = 'PATRULHA';
+          if (sees) { e.fsm = 'PERSEGUIR'; chamar(e, t); break; }
+          const dL = Math.hypot(e.lastKnown.x - g.position.x, e.lastKnown.z - g.position.z);
+          if (t - e.alertT < 0.6) olhar = Math.atan2(e.lastKnown.x - g.position.x, e.lastKnown.z - g.position.z);   // para, vira, vai
+          else if (dL > 2 && !e.preso && !e.chegouEm) { moveTarget = e.lastKnown; moveSpeed = 2.6; }
+          else { if (!e.chegouEm) { e.chegouEm = t; e.olharBase = e.yaw; } olhar = e.olharBase + Math.sin((t - e.chegouEm) * 1.6) * 1.2; }
+          if ((e.chegouEm && t - e.chegouEm > 5) || t - e.alertT > 18) { e.fsm = 'PATRULHA'; e.chegouEm = 0; e.medo = 0; }
           break;
         }
         case 'PERSEGUIR': {
-          moveTarget = sees ? player.pos : e.lastKnown; moveSpeed = 4.6;
-          if (sees && dPlayer < 24) e.fsm = 'ATACAR';
-          else if (!sees && t - e.losT > 5) { e.fsm = 'ALERTA'; e.alertT = t; }
+          e.miraEm = -99;
+          const dCasa = Math.hypot(e.home.x - g.position.x, e.home.z - g.position.z);
+          if (sees && dPlayer < 26) { e.fsm = 'ATACAR'; e.posto = null; break; }
+          if (dCasa > COLEIRA && dPlayer > 26 && D.relogio > e.provocadoAte) { e.fsm = 'PATRULHA'; e.medo = 0; break; }
+          if (!sees && t - e.losT > 4) { e.fsm = 'ALERTA'; e.alertT = t; e.chegouEm = 0; break; }
+          moveTarget = sees ? player.pos : e.lastKnown; moveSpeed = 4.2;
           break;
         }
         case 'ATACAR': {
-          aiming = true; moveSpeed = 0;
-          if (!sees || dPlayer > 30) { e.fsm = 'PERSEGUIR'; e.burstLeft = 0; }
+          aiming = true; olhar = rumoP;
+          if (!sees || dPlayer > 34) { e.fsm = 'PERSEGUIR'; e.burstLeft = 0; e.avisoAte = 0; D.soltar(e); break; }
+          /* não fica plantado nem cola: troca de lugar entre uma rajada e outra,
+             a uma distância que dá para responder. Atirando, fica parado */
+          if (!e.burstLeft && !e.avisoAte && dPlayer > 3) {
+            if (!e.posto || t > e.postoAte || e.preso) {
+              const R = clamp(dPlayer, 9, 20), a = rumoP + Math.PI + sorte(0.25, 0.6) * (sorte() < 0.5 ? -1 : 1);
+              e.posto = { x: player.pos.x + Math.sin(a) * R, z: player.pos.z + Math.cos(a) * R }; e.postoAte = t + sorte(2.5, 5);
+            }
+            moveTarget = e.posto; moveSpeed = 1.8;
+          }
           break;
         }
       }
 
-      /* ---------- locomoção + separação ---------- */
+      /* ---------- locomoção ---------- */
       moveSpeed *= e.heavy ? 0.78 : 1;
-      let vx = 0, vz = 0;
-      if (moveTarget && moveSpeed > 0) {
-        const dx = moveTarget.x - g.position.x, dz = moveTarget.z - g.position.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 0.5) { vx = dx / d * moveSpeed; vz = dz / d * moveSpeed; }
+      const px = g.position.x, pz = g.position.z, py = g.position.y, naLaje0 = !!(e.plan && e.plan.floorY !== undefined);
+      e.passo.yaw = e.yaw;
+      passo.andar(e.passo, g.position, moveTarget, moveSpeed, q, { olhar: aiming || sees ? rumoP : olhar, r: 0.42, h: 1.9,
+        giro: e.fsm === 'PATRULHA' ? 3 : 6, chega: e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null });
+      e.preso = e.passo.preso;
+      if (naLaje0) g.position.y = pisoDe(e, prenderNaLaje(e, px, pz));
+      e.yaw = e.passo.yaw;
+      if (aiming) {     // a mira persegue o corpo com atraso
+        if (e.miraEm < t - 0.5) e.mira.copy(player.pos); else e.mira.lerp(player.pos, 1 - Math.exp(-q / MIRA_ATRASO));
+        e.miraEm = t;
       }
-      if (aiming) { // micro-strafe enquanto atira
-        const sa = Math.sin(t * 1.3 + e.id * 2.1) * 1.1;
-        vx += Math.cos(e.yaw) * sa * 0.4; vz += -Math.sin(e.yaw) * sa * 0.4;
-      }
-      for (const o of list) { // separação entre inimigos
-        if (o === e || !o.alive) continue;
-        const dx = g.position.x - o.group.position.x, dz = g.position.z - o.group.position.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < 1.4 * 1.4 && d2 > 1e-4) { const d = Math.sqrt(d2); vx += dx / d * 2.2; vz += dz / d * 2.2; }
-      }
-      const px = g.position.x, pz = g.position.z;
-      g.position.x += vx * dt;
-      g.position.z += vz * dt;
-      for (const o of obstaclesNear(g.position.x, g.position.z)) {
-        if (o.corpo === false) continue;           // fatia de bala não empurra
-        const dx = g.position.x - o.x, dz = g.position.z - o.z;
-        const d = Math.hypot(dx, dz), min = o.r + 0.4;
-        if (d < min && d > 1e-4) { g.position.x = o.x + dx / d * min; g.position.z = o.z + dz / d * min; }
-      }
-      Structures.collide(g.position, 0.45, 1.9);
-      g.position.y = pisoDe(e, prenderNaLaje(e, px, pz));
 
       /* ---------- orientação + animação procedural ---------- */
-      const spd = Math.hypot(vx, vz);
-      e.speedF = damp(e.speedF, clamp(spd / 4.6, 0, 1), 8, dt);
-      let targetYaw = e.yaw;
-      if (aiming || sees) targetYaw = Math.atan2(player.pos.x - g.position.x, player.pos.z - g.position.z);
-      else if (spd > 0.2) targetYaw = Math.atan2(vx, vz);
-      let dy = targetYaw - e.yaw;
-      while (dy > Math.PI) dy -= TAU; while (dy < -Math.PI) dy += TAU;
-      e.yaw += dy * Math.min(1, 7 * dt);
+      const spd = e.passo.vel;
+      e.speedF = damp(e.speedF, clamp(spd / 4.2, 0, 1), 8, q);
       g.rotation.y = e.yaw;
 
-      e.walkPhase += dt * (3 + spd * 2.4);
+      const andou = e.passo.andou; e.passo.andou = 0;
+      e.walkPhase += andou * 1.75;                              // a passada sai do chão andado
       const swing = Math.sin(e.walkPhase * 2) * 0.6 * e.speedF;
       e.flinchT = Math.max(0, e.flinchT - dt * 3.2);
       g.rotation.x = e.speedF * 0.14 - e.flinchT * 0.3;        // inclina pra frente ao correr, recua no flinch
       g.rotation.z = Math.sin(e.walkPhase) * 0.045 * e.speedF; // gingado lateral
       if (e.hasModel) {
-        /* GUARDIÃO rigado: Walk embutida com passo no ritmo da velocidade;
-           Punch quando o player cola (dano corpo-a-corpo novo, justo e telegrafado) */
-        const passo = dt * (0.35 + e.speedF * 1.4);
-        if (e.animLeve) e.animT += passo; else e.mixer.update(passo);
-        if (e.actions.Walk) e.actions.Walk.setEffectiveWeight(0.25 + e.speedF * 0.75);
+        /* GUARDIÃO rigado: Walk na fase do CHÃO ANDADO (era o relógio: marchava
+           parado e patinava andando); Punch quando o player cola */
+        const W = e.actions.Walk;
+        if (W && W.getClip) {
+          const deRe = e.passo.vx * Math.sin(e.yaw) + e.passo.vz * Math.cos(e.yaw) < 0;
+          e.chao = (e.chao || 0) + (deRe ? -andou : andou) / g.scale.y;
+          W.time = faseDaPassada(e.chao) * W.getClip().duration;
+          e.pesoW = damp(e.pesoW ?? 0.25, clamp(spd / 0.6, 0.25, 1), 10, dt);
+          W.setEffectiveWeight(e.pesoW);
+        }
+        if (e.animLeve) e.animT += dt; else e.mixer.update(dt);
         if (aiming && dPlayer < 2.7 && t >= (e.nextMelee || 0) && e.actions.Punch &&
             alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
           e.nextMelee = t + 2.4;
@@ -637,13 +700,16 @@ export function createEnemies(deps) {
       /* ---------- ataque em rajadas ---------- */
       if (aiming) {
         if (e.burstLeft > 0) {
-          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + 0.13; enemyFire(e); }
+          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + 0.13; enemyFire(e); if (!e.burstLeft) D.soltar(e); }
+        } else if (e.avisoAte) {
+          D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, true);
+          if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = 3; e.nextShot = t; e.nextBurst = t + rand(1.4, 2.4); }
         } else if (t >= e.nextBurst) {
-          e.burstLeft = 3;
-          e.nextShot = t + rand(0.1);
-          e.nextBurst = t + rand(1.0, 1.9);
+          // só ergue a arma quem tem a vez; os outros se mexem e esperam
+          if (D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, D.relogio < e.provocadoAte || dPlayer < 26)) { e.avisoAte = t + AVISO_S; if (SFX.enemyAim) SFX.enemyAim(g.position); }
+          else e.nextBurst = t + 0.35;
         }
-      }
+      } else e.avisoAte = 0;
       e.flashT = Math.max(0, e.flashT - dt);
       e.flash.visible = e.flashT > 0 && !e.flashMuted;
       e.flash.material.opacity = e.flashT > 0 ? 0.95 : 0;
@@ -651,5 +717,14 @@ export function createEnemies(deps) {
     }
   }
 
-  return { list, update };
+  /* partida nova sem recarregar a página (game.js): o instantâneo repõe vida,
+     posto e posição; a memória e o golpe são daqui */
+  function recomecar() {
+    for (const e of list) {
+      Object.assign(e.passo, novoPasso());
+      e.medo = e.avisoAte = e.paradoAte = 0; e.miraEm = e.provocadoAte = e.tiroOuvido = e.losT = -99; e.posto = null;
+    }
+  }
+
+  return { list, update, recomecar };
 }

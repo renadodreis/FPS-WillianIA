@@ -196,7 +196,7 @@ export function createAlien(deps) {
         if (B.deadT > 3) { B.deadT = -1; group.visible = false; }
       } else {
         B.respawnT -= dt;
-        if (B.respawnT <= 0) {
+        if (B.respawnT <= 0 && Math.hypot(player.pos.x - SITE.x, player.pos.z - SITE.z) > 70) {   // nem em cima do jogador
           B.alive = true; B.active = false; B.hp = B.hpMax;
           group.visible = true; group.rotation.set(0, 0, 0);
           group.position.set(SITE.x + 6, heightAt(SITE.x + 6, SITE.z + 6), SITE.z + 6);

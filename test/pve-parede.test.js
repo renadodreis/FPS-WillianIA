@@ -256,9 +256,11 @@ describe('Fantasma atravessa parede (design), mas não fere de dentro dela', () 
       for (const c of N.list) { c.alive = false; }
       const g = N.list.find(c => c.ghost);
       g.alive = true; g.hp = 50; g.hitT = 0; g.group.visible = true;
-      g.group.position.set((oeste.x0 + oeste.x1) / 2, 0, 0);  // meio da parede
       player.pos.set(oeste.x1 + 0.55, 0, 0);                  // saguão, 0,55 m da face interna
-      N.update(0, 0);
+      for (let i = 1; i <= 90 && g.alive; i++) {              // o toque tem 0,35 s de anúncio: segura o fantasma no meio da parede
+        g.group.position.set((oeste.x0 + oeste.x1) / 2, g.group.position.y, 0);
+        N.update(1 / 60, i / 60);
+      }
       return { dano: dano.reduce((s, h) => s + h.d, 0) };
     };
     const sem = await medir([]);
@@ -285,9 +287,10 @@ describe('Criaturas da noite não nascem dentro de prédio', () => {
     Math.random = prng;
     let nasc = 0, ruins = 0;
     try {
-      for (let f = 0; f < 60 * 400 && nasc < 400; f++) {
+      // passo de 1 s: agora nasce uma criatura a cada 16–28 s, e aqui só o LUGAR importa
+      for (let f = 0; f < 20000 && nasc < 400; f++) {
         const vivos = new Set(N.list.filter(c => c.alive));
-        N.update(1 / 60, f / 60);
+        N.update(1, f);
         for (const c of N.list) {
           if (!c.alive || vivos.has(c)) continue;
           nasc++;

@@ -771,7 +771,13 @@ describe('Inimigos — o rig do GLB paga frustum culling', { skip: !CHROME && 'C
      (`hasModel && !heavy`) passou de scale 1 pra 0,8333, e cada coordenada
      escala junto. Valores medidos ao vivo (não calculados à mão) com o fix
      aplicado; a MENOR corresponde à antiga × 0,8333 (ex.: -0,7395 → -0,6162),
-     confirmando que é escala uniforme, não deformação. */
+     confirmando que é escala uniforme, não deformação.
+
+     2026-12-24: o modelo passou de 1,92 para 2,16 m (o soldado desenhado tinha
+     1,55 m; test/enemy-escala-c4.test.js). Os números de 98b114f ficam, e a
+     razão entre as duas alturas é o ÚNICO desvio aceito: outra deformação
+     qualquer continua reprovando. */
+  const CRESCEU = 2.16 / 1.92;
   const OURO_CAIXA = {
     Object_7: [[-0.6162, 0.9775, -0.374], [-0.1368, 1.1391, 0.5398]],
     Object_9: [[-0.5539, -0.0017, -0.5663], [0.6068, 1.5983, 0.3774]],
@@ -835,8 +841,8 @@ describe('Inimigos — o rig do GLB paga frustum culling', { skip: !CHROME && 'C
       const ouro = OURO_CAIXA[c.nome];
       assert.ok(ouro, `malha ${c.nome} não existia no ouro de 98b114f`);
       for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++)
-        assert.ok(Math.abs(c.caixa[i][j] - ouro[i][j]) <= 0.002,
-          `${c.nome} [${i}][${j}]: ouro ${ouro[i][j]} agora ${c.caixa[i][j]}`);
+        assert.ok(Math.abs(c.caixa[i][j] - ouro[i][j] * CRESCEU) <= 0.002,
+          `${c.nome} [${i}][${j}]: ouro ${(ouro[i][j] * CRESCEU).toFixed(4)} agora ${c.caixa[i][j]}`);
     }
   });
 });

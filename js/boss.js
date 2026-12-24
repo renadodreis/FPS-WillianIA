@@ -242,7 +242,8 @@ export function createBoss(deps) {
         if (B.deadT > 3.6) { B.deadT = -1; group.visible = false; }
       } else {
         B.respawnT -= dt;
-        if (B.respawnT <= 0) respawn();
+        // nunca em cima de quem ficou no pátio saqueando
+        if (B.respawnT <= 0 && Math.hypot(player.pos.x - HOME.x, player.pos.z - HOME.z) > 70) respawn();
       }
       return;
     }
