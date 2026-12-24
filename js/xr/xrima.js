@@ -24,13 +24,16 @@
    entre dois pedaços quase à mesma distância ganha o mais cheio.
    test/ima-corpo.test.js
    ================================================================ */
+const GRAU = Math.PI / 180;
 export const IMA = Object.freeze({
   CONE: 1.0 * Math.PI / 180,   // folga máxima entre a reta e a pele do alvo
   LADO: 0.45,                  // m: e nunca mais que isto de lado, longe
-  /* inimigo com as bolas na PELE desenhada: as esferas do boneco antigo passavam
-     10 a 20 cm dela, e o mesmo cone contado da pele nova perdoava menos. Estes
-     dois devolvem o perdão de antes, medido lado a lado (test/ima-corpo.test.js) */
-  CONE_FINO: 1.6 * Math.PI / 180, LADO_FINO: 0.60,
+  /* inimigo com as bolas na PELE desenhada: [cone, m de lado] por espécie. As
+     esferas do boneco antigo passavam 10 a 20 cm da pele, e a sentinela virou um
+     soldado do tamanho de gente: o mesmo cone contado da pele nova perdoava
+     menos. Estes devolvem o perdão de antes, medido lado a lado na página.
+     A visada continua sendo a de sempre: quem a tela não mostra não puxa nada */
+  FINO: Object.freeze({ soldado: [2.2 * GRAU, 0.70], esqueleto: [2.1 * GRAU, 0.70], zumbi: [2.3 * GRAU, 0.75], robo: [2.0 * GRAU, 0.60] }),
   FUNDO: 0.65,                 // a bala entra a esta fração do raio da esfera
   MARGEM: 0.075,               // m da borda da esfera ao ponto em que a bala entra
   VISTA: Math.cos(50 * Math.PI / 180),
@@ -121,6 +124,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
       if (!vale(a)) continue;
       v.copy(a.group.position).sub(o);
       if (v.length() > alcance) continue;
+      const fino = l !== L[0] && a.corpo && IMA.FINO[a.corpo.especie], cone = fino ? fino[0] : IMA.CONE, lado = fino ? fino[1] : IMA.LADO;
       const lista = l === L[0] ? a.hitSpheres() : corpo.naReta(a, o, d, alcance);
       for (const s of lista) {
         c.copy(s.c);
@@ -139,7 +143,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
           if (f > fundo) { fundo = f; fx = v.x; fy = v.y; fz = v.z; fr = s.r; fD = D; fAng = ang; }
           continue;
         }
-        if (s.part === 'head' || falta > (l !== L[0] && a.corpo ? IMA.CONE_FINO : IMA.CONE) || falta * D > (l !== L[0] && a.corpo ? IMA.LADO_FINO : IMA.LADO)) continue;
+        if (s.part === 'head' || falta > cone || falta * D > lado) continue;
         cand.push({ a, x: c.x, y: c.y, z: c.z, s: { x: s.c.x, y: s.c.y, z: s.c.z }, r: s.r, D, ang, falta });
       }
     }
