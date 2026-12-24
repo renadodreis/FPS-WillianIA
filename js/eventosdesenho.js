@@ -215,7 +215,7 @@ function assar(raiz) {
 /* ---------------- fumaça ---------------- */
 function criarFumaca() {
   const N = 30, quad = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry();
-  g.index = quad.index; g.setAttribute('position', quad.attributes.position);
+  g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('uv', quad.attributes.uv);
   const s = new Float32Array(N * 3);
   for (let i = 0; i < N; i++) s.set([i / N, (i * 0.618034) % 1, (i * 0.754878) % 1], i * 3);
   g.setAttribute('semente', new THREE.InstancedBufferAttribute(s, 3)); g.instanceCount = N;
@@ -260,7 +260,7 @@ function criarFumaca() {
   });
   const m = new THREE.Mesh(g, mat);
   m.name = 'evento-fumaca'; m.renderOrder = 2;
-  m.boundingSphere = null; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 17, 1.5), 23);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(4, 17, 1.5), 23);
   return m;
 }
 

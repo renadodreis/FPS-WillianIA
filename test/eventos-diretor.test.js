@@ -232,3 +232,19 @@ test('o desenho mede da cabeça NO MUNDO, lida a cada quadro (em VR ela é um ge
   Object.assign(C.caixas[0], { x: -20, z: 10 }); Object.assign(C.fumaca, { x: -20, z: 10 });
   assert.deepEqual(ve(), [false, false], 'a 690 m, além da névoa, e desenhou');
 });
+
+test('toda malha dos eventos passa pelo recorte do renderizador e tem o que o shader lê', async () => {
+  const { jogo, Ev } = await montar(424242), T = jogo.THREE, C = Ev.cena;
+  const { criarDesenhoDosEventos } = await importar('eventosdesenho.js');
+  const cena = new T.Scene(), V = criarDesenhoDosEventos({ scene: cena, csmMat: m => m, cena: C, vista: { position: new T.Vector3(0, 6, 0) } });
+  Object.assign(C.caixas[0], { on: true, x: 0, y: 4, z: -30 }); Object.assign(C.fumaca, { on: true, x: 0, y: 4, z: -30, forca: 1 });
+  V.update(0.05, 1, 1); cena.updateMatrixWorld(true);
+  const cam = new T.PerspectiveCamera(90, 1, 0.1, 500); cam.position.set(0, 6, 0); cam.updateMatrixWorld();
+  const olho = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  for (const m of V.malhas) {
+    assert.ok(m.visible, m.name);
+    assert.ok(olho.intersectsObject(m), `${m.name}: cortada com o evento na frente`);    // exceção aqui = tela preta no headset
+    const vs = m.material.isShaderMaterial ? m.material.vertexShader : '';
+    if (/\buv\b/.test(vs)) assert.ok(m.geometry.attributes.uv, `${m.name}: o shader lê uv e a geometria não tem`);
+  }
+});
