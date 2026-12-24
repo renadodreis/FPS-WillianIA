@@ -1,0 +1,67 @@
+/* ================================================================
+   DIÁRIO DA SESSÃO EM VR: quem joga sem cabo também vira medida. Âncora: a
+   linha que chega ao LOG do servidor, com a pose e os tiros que o teste deu.
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame } = require('./helpers/harness');
+const { bootEmVR } = require('./helpers/iwer');
+
+describe('Diário do VR no log do servidor', { skip: !CHROME && 'sem Chrome' }, () => {
+  let h;
+  before(async () => { h = await bootEmVR(bootGame, { port: 4096, captureServerLog: true }); });
+  after(async () => { if (h) await h.close(); });
+  const linhas = () => h.serverLog().split('\n').filter(l => l.startsWith('[VR]'));
+  const espera = async n => { for (let i = 0; i < 80 && linhas().length < n; i++) await new Promise(r => setTimeout(r, 250)); return linhas(); };
+
+  it('sair do VR manda quadros, altura da cabeça e tiros por arma', async t => {
+    await h.play(async () => {
+      const A = window.__A, dev = window.__xrEmulado;
+      dev.position.y = 1.21;
+      await A.espera(2500);
+      A.botao('right', 'trigger', 1); await A.espera(900); A.botao('right', 'trigger', 0); await A.espera(500);
+      await window.__MP.renderer.xr.getSession().end();
+    });
+    const l = (await espera(1))[0];
+    assert.ok(l, `nenhuma linha [VR] no log; página: ${JSON.stringify(h.pageErrors)}; servidor: ${h.serverLog().slice(-300)}`);
+    t.diagnostic(l);
+    assert.match(l, / fim solo \d+s fps=\d+ /);
+    const [, , meio] = /cabeça=([\d.]+)\/([\d.]+)\/([\d.]+)m/.exec(l);
+    assert.ok(Math.abs(meio - 1.21) < 0.03, `cabeça a ${meio} m, o aparelho estava a 1,21`);
+    const [, ok, n] = /acertos: .*?=(\d+)\/(\d+)/.exec(l) || [];
+    assert.ok(+n >= 1, 'o tiro dado não entrou');
+    assert.ok(+ok <= +n);
+  });
+
+  it('lixo e enxurrada não derrubam nem inundam o log', async () => {
+    const url = `http://127.0.0.1:${h.port}/diag/vr`, antes = linhas().length;
+    const manda = body => fetch(url, { method: 'POST', body }).then(r => r.status, () => 0);
+    assert.equal(await manda('{{{'), 204);
+    assert.equal(await manda('null'), 204);
+    assert.equal(await manda('x'.repeat(5000)), 413);
+    await manda(JSON.stringify({ fps: 'a', alt: [1e9, {}, null], armas: { 'x\n[VR] falso': { n: 1e12, ok: -5 } } }));
+    const l = (await espera(antes + 1)).slice(antes);
+    assert.equal(l.length, 1, 'a quebra de linha virou outra linha');
+    assert.match(l[0], /fps=\? .*x \[VR\] falso=0\/9999/);
+    await Promise.all(Array.from({ length: 80 }, () => manda('{"fps":60}')));
+    await new Promise(r => setTimeout(r, 400));
+    assert.ok(linhas().length - antes <= 61, `${linhas().length - antes} linhas de 81 pedidos`);   // no pior caso o minuto vira no meio
+  });
+});
+
+describe('Diário do VR — a conta', () => {
+  it('cada tiro acerta no máximo uma vez, e o que passou do prazo errou', async () => {
+    const { createXrDiario } = await import('../js/xr/xrdiario.js');
+    const saiu = [], d = createXrDiario({ enviar: x => saiu.push(x) });
+    for (let i = 0; i < 100; i++) d.quadro(14, 1.6, i * 14);
+    d.tiro('12', true, 1400); for (let i = 0; i < 8; i++) d.acerto(1401);      // oito chumbos, um acerto
+    d.tiro('12', true, 2200);                                                  // este errou
+    d.tiro('12', true, 5000); d.acerto(5100);
+    d.tiro('FUZIL', false, 6000); d.acerto(6100);
+    d.quadro(220, 1.6, 7000); d.fechar(7001, true); d.fechar(7002, true);
+    assert.equal(saiu.length, 1);
+    assert.deepEqual(saiu[0].armas, { '12+mira': { n: 3, ok: 2 }, FUZIL: { n: 1, ok: 1 } });
+    assert.deepEqual([saiu[0].fps, saiu[0].pior, saiu[0].q200, saiu[0].fim], [71, 220, 1, true]);
+  });
+});

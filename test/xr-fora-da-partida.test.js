@@ -130,7 +130,7 @@ describe('assistir depois de morrer', { skip: !CHROME && 'Chrome não encontrado
 });
 
 describe('pausa do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  it('SAIR DO VR sai do VR, e a partida fica pausada na página', async () => {
+  it('SAIR DO VR deixa a partida pausada na página; voltar ao VR abre a pausa, e RETOMAR solta o jogo', async () => {
     const h = await bootEmVR(bootGame, { port: PORT + 2 });
     try {
       const r = await h.play(async () => {
@@ -156,6 +156,23 @@ describe('pausa do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
         return { vr: G.XR.presenting, comecou: G.state.started, pausado: G.state.paused, menu: getComputedStyle(o).display };
       });
       assert.deepEqual(s, { vr: false, comecou: true, pausado: true, menu: 'flex' });
+      // a volta: antes, mundo congelado sem painel (0 m andados, 0 tiros)
+      await h.page.click('#btnVR');
+      await h.page.waitForFunction('window.__game.XR.presenting === true', { timeout: 60000, polling: 100 });
+      const v = await h.play(async () => {
+        const G = window.__game, MP = window.__MP, A = window.__A, tocar = async (q, id) => { A.botao(q, id, 1); await A.espera(150); A.botao(q, id, 0); await A.espera(400); };
+        await A.espera(1500);
+        const o = { aberto: G.XRUI.aberto, modo: G.XRUI.modo };
+        await tocar('right', 'thumbstick');
+        o.fechou = !G.XRUI.aberto; o.pausado = G.state.paused;
+        const de = MP.player.pos.clone();
+        A.stick('left', 0, -1); await A.espera(1500); A.solta();
+        o.andou = Math.hypot(MP.player.pos.x - de.x, MP.player.pos.z - de.z);
+        return o;
+      });
+      assert.ok(v.aberto && v.modo === 'pausa', `voltou ao VR pausado e sem painel: ${JSON.stringify(v)}`);
+      assert.ok(v.fechou && !v.pausado, `retomar não soltou o jogo: ${JSON.stringify(v)}`);
+      assert.ok(v.andou > 0.8, `andou ${v.andou.toFixed(2)} m depois de retomar`);
     } finally { await h.close(); }
   });
 });
