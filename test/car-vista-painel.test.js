@@ -72,3 +72,35 @@ it('os ponteiros marcam: parado no zero, e cada um segue o que mede', async () =
     }
   } finally { performance.now = agora; }
 });
+
+/* Âncora: a reta de cada olho até a chapa do visor, contra o que está desenhado
+   (modelo e cabine). O aro do esportivo cobria metade do número. */
+it('o velocímetro aparece inteiro para os dois olhos, e não sobe na frente da pista', async () => {
+  const { criarCabines, OLHO } = await import('../js/cabines.js');
+  const pincel = new Proxy({}, { get: () => () => {}, set: () => true });
+  const doc = { createElement: () => ({ getContext: () => pincel }) };
+  for (const n in CARROS) {
+    const { T, ms } = await opacas(CARROS[n]), g = new T.Group(), R = new T.Raycaster(), p = new T.Vector3();
+    criarCabines({ doc }).entrar(n, g, new T.Group());
+    g.updateMatrixWorld(true);
+    let visor = null; const cabine = [];
+    g.traverse(m => { if (m.isMesh) { if (m.material.map) visor = m; else cabine.push(m); } });
+    assert.ok(visor, `${n}: sem visor`);
+    visor.geometry.computeBoundingBox();
+    const b = visor.geometry.boundingBox;
+    let ve = 0, total = 0, alto = -90;
+    for (const olho of [-0.032, 0.032]) for (let i = 0; i <= 10; i++) for (let j = 0; j <= 6; j++) {
+      const o = new T.Vector3().fromArray(OLHO[n]); o.z += olho;
+      p.set(b.min.x + (b.max.x - b.min.x) * i / 10, b.min.y + (b.max.y - b.min.y) * j / 6, 0).applyMatrix4(visor.matrixWorld).sub(o);
+      const longe = p.length(); R.set(o, p.normalize()); R.far = longe - 0.002; total++;
+      if (!R.intersectObjects([...ms, ...cabine], false).length) ve++;
+      alto = Math.max(alto, Math.asin(p.y) * 180 / Math.PI);
+    }
+    /* o que o carro já cobre da pista, no rumo do visor: o capô */
+    R.far = Infinity; let capo = -40; const o = new T.Vector3().fromArray(OLHO[n]);
+    for (let a = -40; a < 0; a += 0.1) { R.set(o, new T.Vector3(Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180), 0)); if (R.intersectObjects(ms, false)[0]) capo = a; }
+    console.log(`      ${n}: visor ${(100 * ve / total).toFixed(0)} % à vista, topo a ${alto.toFixed(1)}°, capô a ${capo.toFixed(1)}°`);
+    assert.ok(ve / total > 0.97, `${n}: só ${(100 * ve / total).toFixed(0)} % do visor aparece`);
+    assert.ok(alto < capo + 0.5, `${n}: o visor cobre a pista (${alto.toFixed(1)}°, capô ${capo.toFixed(1)}°)`);
+  }
+});

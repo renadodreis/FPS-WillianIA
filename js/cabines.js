@@ -78,14 +78,16 @@ const VOLANTE_DO_MODELO = {
   'BUGGY': { min: [0.42, -0.79, -0.48], max: [0.512, -0.52, -0.18] },
 };
 
-/* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. */
+/* centro e largura do mostrador, no espaço do grupo. Ele encara o banco. No esportivo
+   é uma FAIXA: entre o capô e o aro do volante só sobram 2,4 cm, e o quadro inteiro
+   ficava com metade do número atrás do aro. O giro ele já mostra no ponteiro. */
 export const VELOCIMETRO = {
   'BUGGY': [0.6, 0.14, -0.33, 0.13],
-  'ESPORTIVO GT': [0.3, 0.25, -0.33, 0.13],
+  'ESPORTIVO GT': [0.3, 0.276, -0.33, 0.13, true],
   'CAMINHÃO MILITAR': [0.92, 1.08, -0.2, 0.13],
   'HELI': [1.76, 1.025, 0, 0.2],
 };
-const VEL_CV = [256, 102], VEL_MS = 120;   // repinta no máximo ~8 vezes por segundo
+const VEL_CV = [256, 102], FAIXA_CV = [256, 44], VEL_MS = 120;   // repinta no máximo ~8 vezes por segundo
 
 const FUNDO = 0x0b0c0e, LARANJA = 0xff7a1a, PRETO = 0x17191c, GRAFITE = 0x2c3036, MOSTRADOR = 0xd9dde2;
 const RECEITA = {
@@ -310,11 +312,11 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     const onde = VELOCIMETRO[nome];
     if (!onde || !doc) return;
     const cv = doc.createElement('canvas');
-    [cv.width, cv.height] = VEL_CV;
+    const [x, y, z, w, faixa] = onde, tam = faixa ? FAIXA_CV : VEL_CV;
+    [cv.width, cv.height] = tam;
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
-    const [x, y, z, w] = onde;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * VEL_CV[1] / VEL_CV[0]),
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * tam[1] / tam[0]),
       new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
     m.name = 'velocimetroDaCabine';
     m.position.set(x, y, z);
@@ -325,7 +327,7 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
     m.visible = false;
     grupo.add(m);
     c.mostrador = m;
-    c.vel = { ctx: cv.getContext('2d'), tex, texto: '', em: -Infinity };
+    c.vel = { ctx: cv.getContext('2d'), tex, faixa, texto: '', em: -Infinity };
   }
 
   /* quem pediu a cabine aberta: 'piloto' (VR, sem vidro e com mostrador) ou 'fora' */
@@ -386,9 +388,16 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
       const chave = texto + '/' + barra + marcha, t = performance.now();
       if (chave === v.texto || t - v.em < VEL_MS) return;
       v.texto = chave; v.em = t;
-      const { ctx } = v, [w, h] = VEL_CV;
+      const { ctx } = v, [w, h] = v.faixa ? FAIXA_CV : VEL_CV;
       ctx.fillStyle = '#0b0f14'; ctx.fillRect(0, 0, w, h);
       ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      if (v.faixa) {                                     // número, unidade e marcha numa linha só
+        for (const [n, x, px, cor] of [[texto, 62, 50, '#ffffff'], ['km/h', 146, 26, '#ffb35c'], [marcha, 226, 46, barra > 17 ? '#ff4a3a' : '#7fd4ff']]) {
+          ctx.fillStyle = cor; ctx.font = `bold ${px}px system-ui, sans-serif`; ctx.fillText(n, x, h / 2 + 2);
+        }
+        v.tex.needsUpdate = true;
+        return;
+      }
       const lado = T ? 64 : 0;                           // a marcha mora à direita
       texto.split('|').forEach((n, i, l) => {
         const x = (w - lado) * (i + 0.5) / l.length;
