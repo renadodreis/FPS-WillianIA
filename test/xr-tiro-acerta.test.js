@@ -24,11 +24,17 @@ function instalarAlvos() {
   const G = window.__game, MP = window.__MP, T = MP.THREE, V = window.__V, D = window.__D = {};
   const E = G.Enemies.list, sold = E.find(e => !e.heavy && (e.suit || e.guard || (e.plan && e.plan.army))) || E[0];
   D.alvos = { esqueleto: G.Skeletons.list[0], soldado: sold, zumbi: G.Night.list.find(c => !c.ghost), robo: E.find(e => e !== sold && !e.suit && !e.heavy) };
-  let melhor = null;      // descampado plano, sem obstáculo à frente
+  /* descampado plano, sem obstáculo — e com a reta LIVRE pela regra do próprio
+     jogo: só pelo relevo, os 25 m caíam atrás de uma parede e nada contava */
+  const livre = (x, z, y0) => [0.5, 1.2, 1.7].every(h => {
+    const o = new T.Vector3(x, y0 + 1.5, z), d = new T.Vector3(x, G.groundAt(x, z - 53, 999) + h, z - 53).sub(o), L = d.length();
+    return !(G.rayBlockedAt(o, d.normalize(), L) < L);
+  });
+  let melhor = null;
   for (let x = -300; x <= 300; x += 20) for (let z = -300; z <= 300; z += 20) {
     let s = 0; const y0 = G.heightAt(x, z); if (y0 < 2) continue;
     for (let d = 2; d <= 54; d += 4) { s = Math.max(s, Math.abs(G.heightAt(x, z - d) - y0)); if (G.obstaclesNear(x, z - d).length) s += 0.6; }
-    if (!melhor || s < melhor.s) melhor = { x, z, s };
+    if ((!melhor || s < melhor.s) && livre(x, z, y0)) melhor = { x, z, s };
   }
   D.lugar = melhor;
   D.pega = (nome, dist) => {

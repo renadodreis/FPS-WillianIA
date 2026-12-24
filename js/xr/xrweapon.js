@@ -388,7 +388,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   let recVia = null;
   let recEvento = null;       // CONGELADO na transição: a 72 Hz o frame escapa do poll
   let recPenteNaMao = false;
-  let penteFantasma = null;
+  let penteFantasma = null, levavaCartucho = false, telhaAtras = false;
   let pedeRecargaPulso = false;
   let pedidoT = -1e9;         // quando o peito pediu: decide a ORIGEM da recarga
   let pedeGranadaPulso = false, pedeKitMedicoPulso = false, pedeComerPulso = false, pedeMiraPulso = false;
@@ -573,15 +573,26 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
      rastreado, e exigir manipulação fina de um objeto solto em pleno tiroteio é
      onde a recarga por gesto costuma virar frustração. Aqui ele é um mesh preso
      à mão de apoio, e o que o jogo cobra é o LUGAR da mão, não a destreza. */
-  function criarPente() {
-    if (penteFantasma) return;
-    const g = new THREE.BoxGeometry(0.036, 0.11, 0.024);
-    penteFantasma = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      color: 0xd8c58a, transparent: true, opacity: 0.92, toneMapped: false,
-    }));
-    penteFantasma.name = 'xrPenteFantasma';
-    penteFantasma.position.set(0, -0.02, -0.05);
-    penteFantasma.matrixAutoUpdate = true;
+  let municaoDe = null;
+  /* trocar de arma ou tirar o headset com o carregador na mão: ele volta à arma */
+  function devolverPente(gun) {
+    gun.recargaNaMao = false;
+    if (gun.pecas && gun.pecas.mag) gun.pecas.mag.visible = true;
+  }
+  function criarPente(gun) {
+    const fonte = WeaponRig.municaoNaMao ? WeaponRig.municaoNaMao(gun) : null;
+    if (!penteFantasma) {
+      penteFantasma = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.11, 0.036), new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.6 }));
+      penteFantasma.name = 'xrPenteFantasma';
+    }
+    if (municaoDe === gun) return;
+    municaoDe = gun;
+    if (fonte) { penteFantasma.geometry = fonte.geometry; penteFantasma.material = fonte.material; }
+    const g = penteFantasma.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    // em pé, na ponta dos dedos: o centro da peça cai 5 cm à frente do punho
+    g.boundingBox.getCenter(penteFantasma.position).negate();
+    penteFantasma.position.y -= 0.02; penteFantasma.position.z -= 0.05;
   }
 
   /* ================================================================
@@ -923,7 +934,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     tAgora = t;
     if (gunAtual && gunAtual !== gun) {
       if (tato) tato.emitir('troca', { mao: 'right' });
-      if (gunAtual.abrirLuneta) gunAtual.abrirLuneta(false);
+      devolverPente(gunAtual);
     }
     gunAtual = gun;
     const geo = geometriaDe(gun);
@@ -1198,8 +1209,6 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       weaponRoot.position.addScaledVector(_v9.copy(_v7).sub(_v8), adsT);
     }
 
-    if (gun.abrirLuneta) gun.abrirLuneta(adsT > 0.3 && coldreK < 0.5);
-
     /* O COICE GIRA EM TORNO DA PALMA, e é o de VR (`PEGADA`): o do monitor, que
        o game.js escreve aqui, é desenho de tela e deixava 1,74° no cano do
        fuzil para o tiro seguinte da rajada. */
@@ -1256,8 +1265,24 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        esticar); e o pente da arma fica FORA até a mão chegar ao poço — que é o
        acoplamento que faltava: hoje o pente volta sozinho no relógio, com a mão
        do jogador parada em outro lugar. */
-    if (recPenteNaMao && maoApoio) criarPente();
-    if (penteFantasma) noGrafo(penteFantasma, maoApoio || penteFantasma.parent, !!(recPenteNaMao && maoApoio));
+    /* na escopeta é um CARTUCHO: some ao entrar na arma, e o próximo aparece
+       na mão quando ela se afasta da porta para buscá-lo */
+    const levaCartucho = recPorCartucho && recOrigem === 'gesto' && recEstado === 'cartucho-espera' && gun.reserve > 0;
+    const leva = !!maoApoio && (recPenteNaMao || levaCartucho);
+    if (leva) criarPente(gun);
+    if (penteFantasma) noGrafo(penteFantasma, maoApoio || penteFantasma.parent, leva);
+    if (levaCartucho && !levavaCartucho && tato) tato.emitir('pegar', { mao: 'left' });
+    levavaCartucho = levaCartucho;
+    gun.recargaNaMao = gun.reloading && recOrigem === 'gesto';
+    // o carregador está na mão: o da arma não fica pendurado embaixo dela
+    if (gun.pecas && gun.pecas.mag) gun.pecas.mag.visible = !recPenteNaMao;
+
+    /* a telha da 12 volta para a frente com um tranco na mão que a segura */
+    if (gun.parts && gun.parts.pump && !gun.auto) {
+      const atras = gun.cycleT > 0 && gun.cycleT < gun.cycleDur * 0.5;
+      if (atras && !telhaAtras && temApoio && tato) tato.emitir('cartucho', { mao: 'right' });
+      telhaAtras = atras;
+    }
 
     const magProc = gun.parts && gun.parts.mag && gun.parts.mag.userData
       && gun.parts.mag.userData.authority !== 'clip' && gun.parts.mag.userData.base;
@@ -1305,7 +1330,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* Sessão acabou (headset tirado, botão do sistema, bateria): o desktop tem
      que voltar intacto, incluindo o objeto da mira saindo do caminho. */
   function exit() {
-    if (gunAtual && gunAtual.abrirLuneta) gunAtual.abrirLuneta(false);
+    if (gunAtual) devolverPente(gunAtual);
     if (miraNo && miraNo.parent) miraNo.parent.remove(miraNo);
     /* SAIR DA SESSÃO EMPUNHANDO. Aro, ponto e pente saem do grafo — deixá-los
        pendurados mostraria um pente flutuante e um ponto vermelho no MONITOR

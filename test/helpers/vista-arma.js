@@ -18,10 +18,8 @@ async function montar(indices) {
   cena.add(rig); rig.add(camera);
   const W = createWeapons({ camera });
   const WeaponRig = createWeaponRig({ arsenal: W.arsenal, camera, weaponRoot: W.weaponRoot });
-  // só as armas pedidas: as que ainda vêm de GLB ficariam esperando a rede
   const so = W.arsenal.map((g, i) => (indices.includes(i) ? g : null));
-  createWeaponModels({ arsenal: so });
-  await new Promise(r => setTimeout(r, 0));
+  await createWeaponModels({ arsenal: so }).ready;
   for (const i of indices) WeaponRig.attachComplements(W.arsenal[i]);
   const punho = new T.Group(), raio = new T.Group(); rig.add(punho, raio); punho.add(W.weaponRoot);
   const maos = new Set();

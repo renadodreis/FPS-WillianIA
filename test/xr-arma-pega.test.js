@@ -242,13 +242,15 @@ describe('segurar a arma: a mão fecha no cabo desenhado', { skip: !CHROME && 'C
           }
           return tapados;
         };
-        G.gun.abrirLuneta && G.gun.abrirLuneta(false);
-        const fechada = conta();
-        G.gun.abrirLuneta && G.gun.abrirLuneta(true);
-        return { nome, fechada, aberta: conta() };
+        /* o tubo é oco desde o desenho (js/armaria.js): não há mais luneta
+           "fechada" para abrir. O que prova que a conta enxerga a arma é a
+           mesma reta, 3 cm mais baixa: ela tem de bater na parede do tubo */
+        const aberta = conta();
+        s.eye[1] -= 0.03; const parede = conta(); s.eye[1] += 0.03;
+        return { nome, parede, aberta };
       }, i);
-      console.log(`    ${m.nome}: retas tapadas ${m.fechada}/5 → ${m.aberta}/5 mirando`);
-      assert.equal(m.fechada, 5, 'a luneta do modelo não tapa nada: o caso não exercita o defeito');
+      console.log(`    ${m.nome}: retas tapadas ${m.aberta}/5 pela luneta · ${m.parede}/5 três cm abaixo`);
+      assert.equal(m.parede, 5, 'a conta não enxerga o tubo: o caso não mede nada');
       assert.equal(m.aberta, 0, `${m.nome}: ${m.aberta} de 5 retas do olho param na luneta`);
     }
   });
