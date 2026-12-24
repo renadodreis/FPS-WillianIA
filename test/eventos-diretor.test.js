@@ -1,0 +1,124 @@
+/* ================================================================
+   OS EVENTOS DO SOLO EM NODE: dez minutos de jogo por semente, com relevo,
+   pista, paredes e soldados de verdade (test/helpers/solo-node.js).
+
+   O dono: "esse mapa está sem graça, falta mais eventos" — e, dos inimigos,
+   "eles vêm em enxames, já está chato". Então o que se cobra é as duas coisas:
+   acontece bastante, e não acontece em cima dele.
+   ================================================================ */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { criarSolo } = require('./helpers/solo-node');
+const { importar } = require('./helpers/pve-mundo');
+
+const DT = 1 / 20;
+async function montar(semente, { em = null, sorteio = 7 } = {}) {
+  const jogo = await criarSolo({ semente, sorteio });
+  const { pistaDoRelevo } = await importar('estrada.js');
+  const { paradasDe } = await importar('paradas.js');
+  const { criarEventos, RITMO_EVENTO } = await importar('eventos.js');
+  const E = pistaDoRelevo(jogo.t.heightAt), P = paradasDe(E, jogo.t.heightAt).lugares;
+  const lugares = E.paradas.map((p, i) => ({ ...P[i], hx: p.hx, hz: p.hz }));
+  const avisos = [], itens = [];
+  const frota = { postos: 0, tirados: 0,
+    por(i, c, sumiu) { frota.postos++; return { vida: 100, estado: 'inteiro', c, sumiu }; }, tirar() { frota.tirados++; } };
+  const deps = { ...jogo.comum, Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h),
+    frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
+  const Ev = criarEventos(deps);
+  if (em) jogo.player.pos.set(em[0], jogo.t.heightAt(em[0], em[1]), em[1]);
+  const passo = dt => { jogo.passo(dt); Ev.update(dt); };
+  return { jogo, Ev, E, lugares, avisos, itens, frota, passo, RITMO_EVENTO };
+}
+
+/* reta própria do teste, contra o relevo cru e as caixas: não usa a visada do módulo */
+function enxerga(jogo, x, y, z) {
+  const P = jogo.player.pos, o = { x: P.x, y: P.y + 1.6, z: P.z }, L = Math.hypot(x - o.x, y - o.y, z - o.z);
+  if (L > 420) return false;
+  for (let d = 0.5; d < L; d += 0.4) {
+    const k = d / L, px = o.x + (x - o.x) * k, py = o.y + (y - o.y) * k, pz = o.z + (z - o.z) * k;
+    if (py < jogo.t.heightAt(px, pz)) return false;
+    for (const b of jogo.S.walls) if (px > b.x0 && px < b.x1 && py > b.y0 && py < b.y1 && pz > b.z0 && pz < b.z1) return false;
+  }
+  return true;
+}
+
+/* jogadores de mentira: parado; e o que vai a todo evento e o resolve */
+function jogador(modo, m) {
+  const { jogo, Ev } = m, P = jogo.player.pos;
+  let tiro = 0;
+  const bichos = [...jogo.Skeletons.list, ...jogo.Night.list];
+  return dt => {
+    jogo.player.health = 100;                    // mede ritmo, não sobrevivência
+    tiro -= dt;
+    if (tiro <= 0) for (const b of bichos) {     // quem morde, leva
+      const p = b.group.position;
+      if (b.alive && Math.hypot(p.x - P.x, p.z - P.z) < 9) { tiro = 0.6; b.damage(60, p, { x: 0, y: 0, z: 1 }, false); break; }
+    }
+    if (modo !== 'vai') return;
+    const ev = Ev.atual, alvo = tiro > 0 ? null : jogo.Enemies.list.find(e => e.alive && (e.fsm !== 'PATRULHA' || (ev && ev.gente.includes(e))) &&
+      Math.hypot(e.group.position.x - P.x, e.group.position.z - P.z) < 45);
+    if (alvo) { tiro = 1.2; alvo.damage(60, alvo.group.position, { x: 0, y: 0, z: 1 }, false); jogo.lastShotInfo.pos.copy(P); jogo.lastShotInfo.t = jogo.state.gameTime; }
+    if (!ev) return;
+    const ultimo = Ev.cena.carros[2];
+    const a = ev.tipo === 'suprimento' ? ev : ev.tipo === 'invasao' && ev.fase === 'livre' ? Ev.cena.caixas[1]
+      : ev.tipo === 'comboio' && ev.limpou ? { x: ultimo.position.x - Math.sin(ultimo.yaw) * 5, z: ultimo.position.z - Math.cos(ultimo.yaw) * 5 } : ev;
+    const d = Math.hypot(a.x - P.x, a.z - P.z);
+    if (d > 2.2) { const v = Math.min(7 * dt, d); P.x += (a.x - P.x) / d * v; P.z += (a.z - P.z) / d * v; }
+    P.y = jogo.t.heightAt(P.x, P.z);
+  };
+}
+
+async function dezMinutos(semente, modo, opc) {
+  const m = await montar(semente, opc), { jogo, Ev } = m, P = jogo.player.pos, age = jogador(modo, m);
+  const comuns = jogo.Enemies.list.filter(e => !e.plan);
+  const r = { eventos: [], vivosMax: 0, antes: comuns.filter(e => e.alive).length, nasceuVisto: 0, nasceu: 0, carroVisto: 0, respiros: [], juntos: 0, m, atacantesMax: 0 };
+  Ev.nasceu = (e, ev) => { r.nasceu++; const p = e.group.position; if (ev.tipo !== 'comboio' && Math.hypot(p.x - P.x, p.z - P.z) < 160 && enxerga(jogo, p.x, p.y + 1.5, p.z)) r.nasceuVisto++; };
+  let ev0 = null, fimEm = null;
+  const on = [false, false, false];
+  for (let q = 0; q < 600 / DT; q++) {
+    age(DT); m.passo(DT);
+    const t = q * DT, ev = Ev.atual;
+    if (ev && ev !== ev0) { r.eventos.push({ tipo: ev.tipo, t, d: Math.hypot(ev.x - P.x, ev.z - P.z), ev }); if (fimEm !== null) r.respiros.push(t - fimEm); if (ev0 && fimEm === null) r.juntos++; fimEm = null; ev0 = ev; }
+    if (!ev && ev0 && fimEm === null) fimEm = t;
+    Ev.cena.carros.forEach((c, i) => {
+      if (c.on !== on[i]) { on[i] = c.on; const p = c.position; if (Math.hypot(p.x - P.x, p.z - P.z) < 300 && enxerga(jogo, p.x, p.y + 1, p.z)) r.carroVisto++; }
+    });
+    r.vivosMax = Math.max(r.vivosMax, comuns.filter(e => e.alive).length);
+    r.atacantesMax = Math.max(r.atacantesMax, comuns.filter(e => e.alive && e.fsm === 'ATACAR' && (e.burstLeft > 0 || e.avisoAte)).length);
+  }
+  r.resumo = `${semente} ${modo}: ${r.eventos.map(e => `${e.tipo}@${e.t.toFixed(0)}s/${e.d.toFixed(0)}m/${e.ev.fim || 'em curso'}`).join(' ')} | nasceram ${r.nasceu} (vistos ${r.nasceuVisto}) vivos ${r.vivosMax}/${r.antes} atacando ${r.atacantesMax} golpes ${jogo.golpes.length}`;
+  return r;
+}
+module.exports = { montar, dezMinutos };
+
+test('dez minutos parado no começo do mapa: acontece coisa, uma por vez, e ninguém nasce na cara', async t => {
+  for (const [semente, sorteio] of [[424242, 7], [777, 21], [1, 35]]) {
+    const r = await dezMinutos(semente, 'parado', { sorteio });
+    t.diagnostic(r.resumo);
+    assert.ok(r.eventos.length >= 2 && r.eventos.length <= 5, r.resumo);
+    assert.equal(r.juntos, 0, r.resumo);
+    for (const x of r.respiros) assert.ok(x >= 60 - 0.2, `respiro de ${x.toFixed(1)} s — ${r.resumo}`);
+    assert.ok(r.eventos[0].t >= 55 && r.eventos.every(e => e.d > 95 && e.d < 700), r.resumo);
+    assert.equal(r.nasceuVisto, 0, r.resumo);
+    assert.equal(r.carroVisto, 0, r.resumo);
+    assert.ok(r.vivosMax <= r.antes, r.resumo);
+    assert.equal(r.m.jogo.golpes.filter(g => g.causa === 'enemy').length <= 6, true, `quem ignora não é punido: ${r.resumo}`);
+  }
+});
+
+test('dez minutos indo a tudo, perto da pista: os três tipos, com prêmio, sem enxame', async t => {
+  const tipos = new Set();
+  for (const semente of [424242, 777, 1]) {
+    const r = await dezMinutos(semente, 'vai', { em: [150, 400] });
+    t.diagnostic(r.resumo);
+    for (const e of r.eventos) tipos.add(e.tipo);
+    assert.ok(r.eventos.length >= 3, r.resumo);
+    assert.ok(r.eventos.filter(e => e.ev.fim === 'ganhou').length >= 2, r.resumo);
+    assert.ok(r.atacantesMax <= 2, r.resumo);
+    assert.ok(r.vivosMax <= r.antes, r.resumo);
+    assert.equal(r.nasceuVisto, 0, r.resumo);
+    assert.equal(r.m.frota.postos, r.m.frota.tirados + r.m.Ev.cena.carros.filter(c => c.item).length, 'caminhão que entrou e não saiu');
+  }
+  assert.deepEqual([...tipos].sort(), ['comboio', 'invasao', 'suprimento']);
+});
