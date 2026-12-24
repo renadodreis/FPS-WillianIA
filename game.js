@@ -2398,7 +2398,7 @@ function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot */
 function prepararEventos() {
   if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) prewarm.schedule(m);
-  if (EventosVista) EventosVista.aquecer();
+  if (EventosVista && !state.started) EventosVista.aquecer(csm.lights.length);   // este ramo também é a pausa
 }
 function eventosDoQuadro(dt, t) {
   if (window.__BR_active || window.__MP_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);
