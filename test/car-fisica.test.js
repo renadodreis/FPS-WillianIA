@@ -63,7 +63,8 @@ it('freio de mão solta a traseira, e o polegar traz de volta', () => {
     const v = P.por(n, { x: -300, z: 120, kmh: 55 });
     let d = 0; const f = [];
     for (let i = 0; i < 300; i++) {
-      const t = i / 60, c = t < 0.4 ? { px: 0.8, py: -0.2, mao: true } : { px: t > 2.5 ? 0 : Math.max(-1, Math.min(1, (d + 15) / 25)) * -1 * Math.sign(-d || 1), py: -0.8 };
+      const t = i / 60, contra = t > 2.5 ? 0 : -Math.max(-1, Math.min(1, (-d - 15) / 25));
+      const c = t < 0.6 ? { px: 0.8, py: 0.2, mao: true } : { px: contra, py: 0.8 };
       f.push(P.roda(v, 1 / 60, () => c)[0]); d = f[i].deriva;
     }
     const pior = mx(f.filter(q => q.kmh > 12), 'deriva');
@@ -117,4 +118,14 @@ it('sem motorista a conta é a de fábrica: é a que o servidor confere no carro
   const f = P.roda(v, 1), meu = v.vehicle.wheelInfos.map(w => w.brake);
   assert.ok(f[59].kmh < f[0].kmh, 'solto não freou');
   assert.ok(meu.every(b => b > 0), `o freio de estacionamento do carro solto sumiu: ${meu}`);
+});
+
+it('largou o volante derrapando: a direção se alinha com o rumo e o carro não roda', async () => {
+  const Q = await pista({ pisoFixo: 'grama' });
+  // sem o retorno da direção o esportivo gira 53° e o caminhão 75°; com ele, 26° e 43°
+  for (const [n, teto] of [['ESPORTIVO GT', 40], ['CAMINHÃO MILITAR', 58]]) {
+    const f = Q.roda(Q.por(n, { x: -300, z: 120, kmh: 55 }), 4, t => (t < 0.6 ? { px: 0.8, py: 0.2, mao: true } : { px: 0, py: 0.8 }));
+    const g = Math.abs(f[239].yaw - f[0].yaw) * 57.3;
+    assert.ok(g < teto, `${n} girou ${g.toFixed(0)}° de mãos soltas`);
+  }
 });

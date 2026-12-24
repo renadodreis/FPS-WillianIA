@@ -5,7 +5,7 @@
    tom saía da VELOCIDADE (parado acelerando não subia, na troca de marcha não
    caía, patinando ficava mudo); agora sai da rotação de js/fisicacarro.js.
 
-     buggy      4 cilindros contrapostos a ar: 2 explosões por volta, irregular
+     buggy      o modelo é um sedã americano: V8, 4 explosões por volta, galopando
      esportivo  Wankel de dois rotores: 2 por volta, liso, gira a 8 000
      caminhão   6 em linha a diesel: 3 por volta, grave, com turbina
 
@@ -16,7 +16,7 @@
    quadro cria nó de áudio. Sem AudioContext, tudo é no-op.
    ================================================================ */
 const PERFIL = {
-  normal: { lenta: 850, corte: 5600, n: 2, harm: [0.55, 1, 0.45, 0.55, 0.22, 0.24, 0.12, 0.1, 0.05], brilho: 1500, vol: 0.12, ronco: 0.35, escape: 0.05 },
+  normal: { lenta: 650, corte: 4800, n: 4, harm: [0.85, 1, 0.5, 0.42, 0.26, 0.2, 0.1, 0.08], brilho: 1300, vol: 0.12, ronco: 0.35, escape: 0.05 },
   sport: { lenta: 1000, corte: 8000, n: 2, harm: [0.12, 1, 0.18, 0.72, 0.2, 0.46, 0.14, 0.3, 0.1, 0.18], brilho: 3600, vol: 0.115, ronco: 0.2, escape: 0.07 },
   truck: { lenta: 620, corte: 2700, n: 3, harm: [0.7, 1, 0.8, 0.5, 0.42, 0.3, 0.2, 0.14], brilho: 900, vol: 0.15, ronco: 0.6, escape: 0.06, turbina: 0.02 },
 };

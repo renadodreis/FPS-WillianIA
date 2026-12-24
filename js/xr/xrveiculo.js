@@ -24,6 +24,8 @@
    rumo da vista continua lendo um número só, e ao descer a vista fica onde está.
    ================================================================ */
 import { criarCabines, OLHO } from '../cabines.js';
+import { criarMotoristas } from '../motorista.js';
+import { criarVolanteXR } from './xrvolante.js';
 import { CHAVE } from './xrturn.js';
 
 export const MODOS_VISTA = ['acompanha', 'passos', 'fixa'];
@@ -38,10 +40,22 @@ export function rumoDe(q) {
   return Math.hypot(x, z) < 0.3 ? null : Math.atan2(-z, x);
 }
 
-export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMat, armazem = null }) {
-  const cabines = criarCabines({ csmMat });
+const GIRO_DO_ARO = 4;       // volta do volante por volta da roda: 4 × 0,5 rad = 115° de ponta a ponta
+
+export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMat, armazem = null,
+  fontes = () => null, tato = null, ocupados = () => null }) {
+  const cabines = criarCabines({ csmMat }), motoristas = criarMotoristas({ csmMat }), Volante = criarVolanteXR();
+  /* pose do carro no quadro PASSADO: é com ela que casa a pose das mãos, que
+     também é do quadro passado. Misturar os dois erra 40 cm a 100 km/h. */
+  const antesG = new THREE.Matrix4(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+  const maosV = [0, 1].map(() => ({ ang: NaN, pos: null, quat: new THREE.Quaternion(), p: new THREE.Vector3(), w: 0 }));
+  const entrada = [null, null], _e2 = [{}, {}];
+  const DA_MAO = [[-1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, 1, 0]].map(([a, b, c, d, e, f, g, h, i]) =>
+    new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(a, b, c), new THREE.Vector3(d, e, f), new THREE.Vector3(g, h, i))));
+  let temG = false, ronca = 0, conduzindo = null;
   const alvo = new THREE.Vector3(), _e = new THREE.Euler();
   let quem = null, cabeca = 0, rumo = 0, seguido = 0, antesT = 0, velocidade = 0;
+  let antesQ = 0;
   let lx = 0, lz = 0;                    // o quanto o jogador saiu do banco, no espaço do veículo
   let px = 0, pz = 0, temP = false, tx = 0, tz = 0;
 
@@ -105,8 +119,76 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
 
   function sair() {
     if (quem) XR.conforto.piscar(3);
-    quem = null; velocidade = 0;
+    quem = null; velocidade = 0; temG = false;
+    if (conduzindo) { motoristas.levantar(conduzindo); conduzindo.maos = null; conduzindo = null; Volante.largar(); }
     cabines.sair();
+  }
+
+  /* ---------------- o motorista sou eu, com as minhas mãos ---------------- */
+  function conduzir(v, dt) {
+    const aro = cabines.aro, F = fontes(), T = v.din.tele;
+    if (conduzindo && conduzindo !== v) motoristas.levantar(conduzindo);
+    conduzindo = v;
+    let gas = 0, freio = 0;
+    entrada[0] = entrada[1] = null;
+    const c = motoristas.de(v);
+    for (const f of F ? Array.from(F) : []) {
+      const i = f && f.handedness === 'left' ? 0 : f && f.handedness === 'right' ? 1 : -1, g = f && f.gamepad;
+      if (i < 0 || !g) continue;
+      const gat = g.buttons[0] ? g.buttons[0].value : 0, k = Math.max(0, (gat - 0.06) / 0.94);
+      if (i) gas = k; else freio = k;
+      const p = XR.punho(f.handedness);
+      if (!p || !temG || !c) continue;
+      p.updateMatrix();
+      _m.copy(antesG).invert().multiply(XR.rig.matrixWorld).multiply(p.matrix).decompose(maosV[i].p, _q, _s);
+      maosV[i].quat.copy(_q).multiply(DA_MAO[i]);
+      _p.copy(maosV[i].p).applyMatrix4(_m2.copy(c.aroM).invert());
+      entrada[i] = Object.assign(_e2[i], { x: _p.x, y: _p.y, z: _p.z, aperta: !!(g.buttons[1] && g.buttons[1].pressed) });
+    }
+    const pedido = Volante.quadro(entrada, aro ? aro.r : 0.17, v.steerCur * GIRO_DO_ARO, dt);
+    v.maos = { volante: pedido, gas, freio };
+    cabines.girar(v.group, Volante.giro);
+    Volante.maos.forEach((m, i) => {
+      const s = maosV[i];
+      s.ang = m.presa ? m.ang : NaN;
+      s.pos = entrada[i] && m.perto && !m.presa ? s.p : null;      // chegando perto, a mão desenhada é a sua
+      if (m.pegou && tato) tato.emitir('volante', { mao: i ? 'right' : 'left' });
+    });
+    motoristas.pousar(v, aro, { giro: Volante.giro, gas: T.gas, freio: T.freio, cabeca: false, maos: maosV, dt });
+    if (tato) vibrar(v, dt);
+  }
+
+  /* O QUE O CARRO DIZ ÀS MÃOS: piso, motor e pneu num pulso curto e fraco por
+     vez, e batida e pouso por cima. */
+  function vibrar(v, dt) {
+    const T = v.din.tele, E = v.eventos;
+    if (E.batida) tato.emitir('batida', { forca: E.batida });
+    else if (E.pouso) tato.emitir('batida', { forca: E.pouso * 0.7 });
+    else if (E.trocou) tato.emitir('marcha', { mao: 'right' });
+    if ((ronca -= dt) > 0) return;
+    ronca = 0.09;
+    tato.emitir('estrada', { aspero: T.chao ? T.piso.aspero : 0, vel: Math.abs(T.vf), rpm: T.rpm, deslize: T.deslize });
+  }
+
+  /* OS OUTROS, e eu quando não estou de headset: uma vez por quadro, sempre */
+  const sentados = new Set();
+  function ocupantes(dt) {
+    const C = carro(), fora = ocupados();
+    C.vehicles.forEach((v, i) => {
+      const eu = state.driving && v === C.atual, tem = !v.destruido && !(eu && XR.presenting) && (eu || !!(fora && fora.has(i)));
+      if (!tem) {
+        if (sentados.delete(v)) { cabines.ocupar(v.cfg.name, v.group, v.bodyRoot, false); if (v !== conduzindo) motoristas.levantar(v); }
+        return;
+      }
+      const aro = cabines.ocupar(v.cfg.name, v.group, v.bodyRoot, true);
+      if (!aro) return;                                  // o modelo ainda não chegou da rede
+      sentados.add(v);
+      const h = v.remoteHint && v.remoteHint.ttl > 0 ? v.remoteHint : null, T = v.din.tele;
+      const alvoG = (eu ? v.steerCur : h ? h.steer : 0) * GIRO_DO_ARO;
+      v.giroVisto = (v.giroVisto || 0) + (alvoG - (v.giroVisto || 0)) * (1 - Math.exp(-dt * 10));
+      cabines.girar(v.group, v.giroVisto);
+      motoristas.pousar(v, aro, { giro: v.giroVisto, gas: eu ? T.gas : h && h.speed > 1 ? 0.5 : 0, freio: eu ? T.freio : 0, dt });
+    });
   }
 
   /* onde está o olho de quem se senta: ponto do MUNDO, preso ao chassi */
@@ -129,7 +211,12 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
       sentar(grupo, m);
     } else { debrucar(); acompanhar(m); }
     cabines.entrar(nome, grupo, v && v.bodyRoot);
-    if (v) { cabines.volante(v.steerCur); cabines.velocidade(carro().speedKmh()); }
+    if (v) {
+      const t = performance.now(), dq = Math.min(0.05, (t - antesQ) / 1000);
+      if (dq > 1e-3) { antesQ = t; conduzir(v, dq); }
+      cabines.velocidade(carro().speedKmh(), null, v.din.tele);
+      antesG.compose(v.group.position, v.group.quaternion, v.group.scale); temG = true;
+    }
     else { const h = heli(); cabines.velocidade(Math.hypot(h.vel.x, h.vel.z) * 3.6, h.altura()); }
     banco();
     alvo.y -= cabeca;
@@ -140,7 +227,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
   }
 
   return {
-    quadro, sair, banco,
+    quadro, sair, banco, ocupantes, motoristas, cabines, volante: Volante,
     /* RECENTRAR: o próximo quadro senta de novo, de frente */
     recentrar() { quem = null; },
     get velocidade() { return velocidade; },   // rad/s, para a vinheta

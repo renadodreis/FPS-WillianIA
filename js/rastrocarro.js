@@ -12,17 +12,38 @@ import { noSeed } from './meshutils.js';
 
 const MARCAS = 360, GRAOS = 40, PASSO2 = 0.35 * 0.35;
 
+/* bolinha macia: um borrão redondo que encara cada olho (a conta é no vértice, e
+   serve aos dois olhos do headset sem saber qual é) */
+function macio() {
+  const n = 32, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot(x - 15.5, y - 15.5) / 15.5, a = Math.max(0, 1 - r), i = (y * n + x) * 4;
+    d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255 * a * a * (3 - 2 * a);
+  }
+  const map = new THREE.DataTexture(d, n, n); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true;
+  const m = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.6, depthWrite: false });
+  m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `
+    vec4 mvPosition = modelViewMatrix * vec4(instanceMatrix[3].xyz, 1.0);
+    mvPosition.xy += position.xy * length(instanceMatrix[0].xyz);
+    gl_Position = projectionMatrix * mvPosition;`); };
+  m.customProgramCacheKey = () => 'poeiraDoCarro';
+  return m;
+}
+/* a rua da cidade é desenhada por cima do chão em que o pneu pisa (`paveRect`,
+   js/structures.js): marca no nível do pneu ficaria debaixo dela */
+const NO_CHAO = 0.025, NA_RUA = 0.095;
+
 export function criarRastro({ scene, heightAt }) {
   return noSeed(() => {
     const pos = new Float32Array(MARCAS * 12), cor = new Float32Array(MARCAS * 16), ix = [];
-    for (let i = 0; i < MARCAS; i++) ix.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3);
+    for (let i = 0; i < MARCAS; i++) ix.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);   // de face para cima
     const g = new THREE.BufferGeometry();
     const aP = new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage), aC = new THREE.BufferAttribute(cor, 4).setUsage(THREE.DynamicDrawUsage);
     g.setAttribute('position', aP); g.setAttribute('color', aC); g.setIndex(ix); g.setDrawRange(0, 0);
     const fita = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     fita.name = 'marcasDePneu'; fita.frustumCulled = false;
-    const nuvem = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.34, depthWrite: false }), GRAOS);
+    const nuvem = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.4, 2.4), macio(), GRAOS);
     nuvem.name = 'poeiraDoCarro'; nuvem.frustumCulled = false; nuvem.count = 0;
     nuvem.setColorAt(0, new THREE.Color(1, 1, 1));
     scene.add(fita, nuvem);
@@ -32,14 +53,14 @@ export function criarRastro({ scene, heightAt }) {
     let n = 0, cheio = 0;
     const M = new THREE.Matrix4(), antes = new WeakMap(), acaso = (a, b) => a + (b - a) * Math.random();
 
-    function marca(w, r, largura, escuro, tom) {
+    function marca(w, largura, escuro, tom, sobe) {
       const h = w.raycastResult.hitPointWorld, nor = w.raycastResult.hitNormalWorld, p = antes.get(w);
       if (!p || !escuro) { if (escuro) antes.set(w, { x: h.x, y: h.y, z: h.z, a: 0, lx: 0, lz: 0, tem: false }); else antes.delete(w); return; }
       const dx = h.x - p.x, dy = h.y - p.y, dz = h.z - p.z, d2 = dx * dx + dz * dz;
       if (d2 < PASSO2) return;
       if (d2 > 9) { antes.delete(w); return; }
       const d = Math.sqrt(d2), lx = -dz / d * largura, lz = dx / d * largura;
-      const o = n * 12, c = n * 16, sobe = 0.025;
+      const o = n * 12, c = n * 16;
       const ax = p.tem ? p.lx : lx, az = p.tem ? p.lz : lz, inc = (x, z) => -(nor.x * x + nor.z * z) / Math.max(0.3, nor.y);
       pos.set([p.x - ax, p.y + sobe + inc(-ax, -az), p.z - az, p.x + ax, p.y + sobe + inc(ax, az), p.z + az,
         h.x - lx, h.y + sobe + inc(-lx, -lz), h.z - lz, h.x + lx, h.y + sobe + inc(lx, lz), h.z + lz], o);
@@ -58,7 +79,7 @@ export function criarRastro({ scene, heightAt }) {
     }
 
     const BORRACHA = [0.03, 0.03, 0.035], SULCO = [0.16, 0.11, 0.07];
-    /* `rodas`: [{ w: wheelInfo, q: roda da dinâmica }], uma vez por quadro */
+    /* `rodas`: as quatro da dinâmica, uma vez por quadro */
     function rodar(v, dt) {
       const T = v.din.tele, W = v.vehicle.wheelInfos, vel = Math.hypot(T.vf, T.vl);
       for (let i = 0; i < 4; i++) {
@@ -66,7 +87,7 @@ export function criarRastro({ scene, heightAt }) {
         if (!q.chao) { antes.delete(w); continue; }
         const s = q.piso, h = w.raycastResult.hitPointWorld, larg = Math.min(0.16, w.radius * 0.36);
         const canta = Math.min(1, Math.max(0, q.r - 0.9) / 1.2);
-        marca(w, w.radius, larg, s.nome === 'agua' ? 0 : s.solto > 0.3 ? (vel > 1.5 ? 0.16 + 0.24 * canta : 0) : canta * 0.62, s.solto > 0.3 ? SULCO : BORRACHA);
+        marca(w, larg, s.nome === 'agua' ? 0 : s.solto > 0.3 ? (vel > 1.5 ? 0.2 + 0.3 * canta : 0) : canta * 0.7, s.solto > 0.3 ? SULCO : BORRACHA, s.nome === 'asfalto' ? NA_RUA : NO_CHAO);
         // poeira: quanto a roda raspa e quanto o piso solta
         const forca = s.po * (Math.min(1, vel / 22) * 0.5 + canta * 0.9) + (s.solto < 0.2 ? canta * 0.7 : 0);
         if (forca > 0.12 && Math.random() < forca * dt * (i > 1 ? 16 : 6)) {

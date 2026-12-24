@@ -44,7 +44,8 @@ export const curva = (r, s) => (r < 1 ? r * (2 - r) : s + (1 - s) / (1 + 0.6 * (
    de 1 g. Mola em 1,6 Hz (OptimumG, Springs & Dampers 1: carro de passeio
    0,5–1,5 Hz, sedã de corrida 1,5–2,0) e 2–3°/g de rolagem (parte 2: sedã de
    corrida 1,0–1,8°/g; de rua, mais).
-   [INFERÊNCIA] BUGGY leve, mole e traseiro; CAMINHÃO de rali 6×6 (o militar de
+   [INFERÊNCIA] BUGGY (o modelo é um sedã americano dos anos 80) mole, macio e
+   de traseira solta; CAMINHÃO de rali 6×6 (o militar de
    verdade tem ~16 W/kg e levaria um minuto para chegar a 80). As velocidades
    máximas são as de sempre: são elas que o mapa e o servidor conhecem. */
 export const PERFIS = {

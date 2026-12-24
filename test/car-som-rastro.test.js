@@ -70,6 +70,11 @@ it('batida: o muro cobra o motor, avisa a força, e raspar no chão não é bati
   const s = P.por('BUGGY', { x: -400, z: 120 }); let raspa = 0;
   for (let i = 0; i < 300; i++) { P.roda(s, 1 / 60, () => ({ gas: 1 })); raspa = Math.max(raspa, s.eventos.batida); }
   assert.equal(raspa, 0, 'andar no plano virou batida');
+  // cair de 14 m bate o assoalho: é POUSO, não parede
+  s.chassisBody.position.y += 14; let pouso = 0;
+  for (let i = 0; i < 200; i++) { P.roda(s, 1 / 60); raspa = Math.max(raspa, s.eventos.batida); pouso = Math.max(pouso, s.eventos.pouso); }
+  assert.ok(pouso > 8, `queda de 14 m pousou a ${pouso.toFixed(1)} m/s`);
+  assert.equal(raspa, 0, `o chão virou parede: batida de ${raspa.toFixed(1)} m/s`);
 });
 
 it('rastro: borracha só onde canta, poeira onde o piso solta, e o total é fixo', async () => {
@@ -81,7 +86,12 @@ it('rastro: borracha só onde canta, poeira onde o piso solta, e o total é fixo
   const areia = await dirigir('BUGGY', 'areia', () => ({ gas: 1 }));
   assert.ok(areia.P.Car.rastro.vivos > 4, `na areia só ${areia.P.Car.rastro.vivos} grãos`);
   assert.ok(areia.P.Car.rastro.vivos <= 40 && areia.P.Car.rastro.marcas <= 360);
-  // a fita está rente ao chão (plano, y = 0), não enterrada nem voando
+  // a fita está rente à RUA desenhada (8 cm acima do chão do pneu) e de face para cima
   const p = der.P.Car.rastro.fita.geometry.attributes.position, n = der.P.Car.rastro.marcas * 4;
-  for (let i = 0; i < n; i++) assert.ok(Math.abs(p.getY(i) - 0.025) < 0.02, `marca a ${p.getY(i).toFixed(3)} m`);
+  const T3 = await import('three'), ix = der.P.Car.rastro.fita.geometry.index, V = k => new T3.Vector3().fromBufferAttribute(p, ix.getX(k));
+  for (let t = 0; t < der.P.Car.rastro.marcas * 6; t += 3) {
+    const a = V(t), y = V(t + 1).sub(a).cross(V(t + 2).sub(a)).y;
+    assert.ok(y >= 0, 'marca virada para baixo: ninguém vê');
+  }
+  for (let i = 0; i < n; i++) assert.ok(p.getY(i) > 0.085 && p.getY(i) < 0.12, `marca a ${p.getY(i).toFixed(3)} m`);
 });
