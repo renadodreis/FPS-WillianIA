@@ -69,7 +69,7 @@ export function ladoDe(frente, dx, dz) {
 }
 
 export function criarEventos(deps) {
-  const { player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo = null, Estrada = null, lugares = [],
+  const { player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo = null, Estrada = null, lugares = [], atracoes = [],
     Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, addScore = () => {},
     frente = () => ({ x: 0, z: -1 }), ocupado = () => false, altoDoOlho = 1.6,
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
@@ -107,6 +107,7 @@ export function criarEventos(deps) {
     const y = heightAt(x, z);
     for (let i = 0; i < 6; i++) if (Math.abs(heightAt(x + Math.cos(i) * 3.5, z + Math.sin(i) * 3.5) - y) > 0.9) return false;
     if (Estrada && Estrada.dentro(x, z, 4)) return false;
+    for (const a of atracoes) if (Math.hypot(a.x - x, a.z - z) < 20) return false;      // canhão, cama elástica...: quase tudo sem colisor
     for (const s of Structures.sites || []) if (Math.hypot(s.x - x, s.z - z) < s.r + 9) return false;
     return !(Structures.rayHit(_p.set(x, y + 70, z), _abaixo, 69) < 69);
   }

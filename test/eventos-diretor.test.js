@@ -23,12 +23,13 @@ async function montar(semente, { em = null, sorteio = 7 } = {}) {
   const avisos = [], itens = [];
   const frota = { postos: 0, tirados: 0,
     por(i, c, sumiu) { frota.postos++; return { vida: 100, estado: 'inteiro', c, sumiu }; }, tirar() { frota.tirados++; } };
-  const deps = { ...jogo.comum, Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h),
+  const atracoes = (await importar('obstaculos.js')).atracoesDaSemente({ worldSeed: semente, heightAt: jogo.t.heightAt, slopeAt: jogo.t.slopeAt, biomeAt: jogo.t.biomeAt, WATER_LEVEL: jogo.t.WATER_LEVEL, CITY: jogo.t.CITY, sitios: jogo.S.sites });
+  const deps = { ...jogo.comum, atracoes: Object.values(atracoes), Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h),
     frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
   const Ev = criarEventos(deps);
   if (em) jogo.player.pos.set(em[0], jogo.t.heightAt(em[0], em[1]), em[1]);
   const passo = dt => { jogo.passo(dt); Ev.update(dt); };
-  return { jogo, Ev, E, lugares, avisos, itens, frota, passo, RITMO_EVENTO };
+  return { jogo, Ev, E, lugares, atracoes, avisos, itens, frota, passo, RITMO_EVENTO };
 }
 
 /* reta própria do teste, contra o relevo cru e as caixas: não usa a visada do módulo */
@@ -199,4 +200,20 @@ test('posto limpo é abrigo até atirar, e por quatro minutos', async t => {
   roda(60); const venceu = Ev.abrigado;
   t.diagnostic(JSON.stringify({ logo, dentro, atirou, antes, venceu, avisos: m.avisos.length }));
   assert.deepEqual([logo, dentro, atirou, antes, venceu], [false, true, false, true, false]);
+});
+
+test('a caixa que cai do céu não cai em cima de uma atração', async t => {
+  let perto = Infinity, qual = '', n = 0;
+  for (const semente of [424242, 777]) {
+    const { jogo, Ev, atracoes } = await montar(semente), P = jogo.player.pos;
+    for (const [nome, a] of Object.entries(atracoes)) for (let k = 0; k < 60; k++) {
+      const g = k / 60 * Math.PI * 2, x = a.x + Math.cos(g) * 140, z = a.z + Math.sin(g) * 140;
+      P.set(x, jogo.t.heightAt(x, z), z); jogo.olhar = { x: -Math.cos(g), z: -Math.sin(g) }; Ev.recomecar();
+      const ev = Ev.comecar('suprimento'); if (!ev) continue;
+      n++;
+      for (const [o, b] of Object.entries(atracoes)) { const d = Math.hypot(ev.x - b.x, ev.z - b.z); if (d < perto) { perto = d; qual = `${o} (${semente}, vindo de ${nome})`; } }
+    }
+  }
+  t.diagnostic(`${n} caixas, a mais perto de uma atração a ${perto.toFixed(1)} m: ${qual}`);
+  assert.ok(n > 400 && perto >= 18, `a ${perto.toFixed(1)} m de ${qual}`);
 });
