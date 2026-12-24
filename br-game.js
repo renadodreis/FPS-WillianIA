@@ -1348,7 +1348,8 @@
         group: golem.group, core: golem.core, golem, aimT: 0,
         aimFw: { x: 0, z: -1 },
         hitSpheres: golem.hitSpheres,
-        damage(dmg, hitPos) {
+        damage(dmg, hitPos, dir) {
+          if (dir && dir.isVector3) golem.sentir(hitPos, dir, dmg);
           socket.emit('bossHit', { dmg: Math.round(dmg) });
           bossHp = Math.max(0, bossHp - dmg); // predição local
           return false;
