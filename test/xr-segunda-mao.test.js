@@ -61,7 +61,11 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     }
   });
 
-  it('apertar no guarda-mão pega sem salto; a mão aponta 1:1; soltar o botão devolve na hora', async () => {
+  /* SOLTAR NÃO DEVOLVE MAIS SOZINHO (2026-12-24). Este caso cobrava a arma no rumo do
+     pulso 0,42 s depois do botão, com o pulso PARADO — ou seja, cobrava o tranco: quem
+     vira 30° com as duas mãos e solta via o cano voltar 12° sem ter mexido a mão. Hoje
+     a arma fica onde estava e o próprio pulso, ao se mexer, a traz de volta. */
+  it('apertar no guarda-mão pega sem salto; a mão aponta 1:1; soltar deixa a arma lá e o pulso a traz de volta', async () => {
     const r = await h.play(async () => {
       const V = window.__V, G = window.__game, T = window.__MP.THREE;
       const cano = () => new T.Vector3(...G.direcaoDoCano());
@@ -77,8 +81,11 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
       const pedido = graus(m0, V.mundo('left').sub(p)), girou = graus(c0, cano());
       V.grip(0); await V.quadros(3);
       const soltou = !G.XRArma.duasMaos();
-      await V.esp(420);
-      return { semBotao, pegou, salto, pedido, girou, soltou, resto: graus(antes, cano()) };
+      const c1 = cano(); await V.esp(420);
+      const ficou = graus(c1, cano());
+      for (let k = 1; k <= 48; k++) { V.girar('right', 0, 0.5 * Math.sin(k / 48 * 2 * Math.PI)); await V.esp(25); }
+      V.girar('right', 0, 0); await V.esp(420);
+      return { semBotao, pegou, salto, pedido, girou, soltou, ficou, resto: graus(antes, cano()) };
     });
     console.log('      ' + JSON.stringify(r));
     assert.equal(r.semBotao, false, 'engatou antes do aperto');
@@ -87,7 +94,8 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     assert.ok(r.pedido > 10, `a mão só girou ${r.pedido.toFixed(1)}°: nada exercitado`);
     assert.ok(Math.abs(r.girou - r.pedido) < 1, `a mão girou ${r.pedido.toFixed(1)}° e o cano ${r.girou.toFixed(1)}°`);
     assert.equal(r.soltou, true, 'soltou o botão e a arma continuou na mão esquerda');
-    assert.ok(r.resto < 1, `0,42 s depois de soltar a arma ainda está ${r.resto.toFixed(2)}° fora do controle`);
+    assert.ok(r.ficou < 1, `com o pulso parado, soltar girou o cano ${r.ficou.toFixed(2)}°`);
+    assert.ok(r.resto < 1, `o pulso foi e voltou 29° para cada lado e a arma ainda está ${r.resto.toFixed(2)}° fora do controle`);
   });
 
   it('segurando e levando a mão embora, a arma solta — e não fica apontada para trás', async () => {

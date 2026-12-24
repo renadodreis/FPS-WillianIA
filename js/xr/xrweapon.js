@@ -104,7 +104,10 @@ const LINHA_PARA = 0.25;      // m/s: a mão que chegava parou no guarda-mão
 const LINHA_ESPERA = 0.30;    // s: e se não parar, vale assim mesmo
 const LINHA_MEDIA = 0.5;     // s: de onde a arma estava enquanto a mão escorrega
 const LINHA_ASSENTA = 1;     // s: a mão que escorregou no cano vira a referência nova
-const LINHA_DEDOS = 0.75;     // da força de há pouco: abaixo disto os dedos estão abrindo...
+/* A diferença entre a arma e o pulso depois de soltar a segunda mão: */
+const RESIDUO_FICA = 20 * Math.PI / 180;    // até aqui ela fica, e o pulso a gasta andando
+const PULSO_TAU = 0.08, PULSO_QUIETO = 5 * Math.PI / 180;   // s de alisamento; °/s que é só tremor
+const LINHA_DEDOS = 0.85;     // da força de há pouco: abaixo disto os dedos estão abrindo...
 const LINHA_AFROUXA = 1.5;    // 1/s: ...e quem só afrouxa o aperto, devagar, continua segurando
 
 /* A CULATRA NA CARA: a arma SOME, ela não é empurrada. Empurrar seria a
@@ -861,6 +864,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
   /* a linha entre as mãos: 'chega' (a mão ainda vem), 'vale', 'sai' (a mão vai) */
   const _relMao = new THREE.Vector3(), _velMao = new THREE.Vector3();
+  /* o pulso, no referencial do rig: girar o mundo pelo analógico não gasta o resíduo */
+  const _pulsoAntes = new THREE.Quaternion(), _velPulso = new THREE.Vector3();
+  let temPulso = false, fugiu = false;
   let linha = 'chega', forcaMax = 0, linhaT = 0, temRel = false;
   function soltarLinha() {
     if (refValida) _residuo.copy(_q1).invert().multiply(_qBase);   // a arma fica onde estava
@@ -1027,10 +1033,11 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     lerGolpe(gun, mao, dt, vista, coldreK < 0.5 && !oculto && temSegmento);
 
     const vao = apoio ? _apoioMao.distanceTo(_punhoMundo) : 0;
-    if (querApoio && podeApoiar && !engatado && gripDApoio <= APOIO_PEGA && vao >= VAO_MIN) engatado = true;
+    if (querApoio && podeApoiar && !engatado && gripDApoio <= APOIO_PEGA && vao >= VAO_MIN) { engatado = true; fugiu = false; }
     else if (engatado && (!querApoio || !podeApoiar || gripDApoio >= APOIO_SOLTA
         || vao < VAO_MIN * 0.7 || (refValida && _qBase.angleTo(_q1) > APOIO_ANGULO))) {
       engatado = false;
+      fugiu = querApoio && podeApoiar && vao >= VAO_MIN * 0.7;   // a mão foi embora com o grip apertado
       querApoio = querApoio && !podeApoiar && prefs.apoio !== 'alternar';   // escapou da mão: só outro aperto pega de novo
     }
     temApoio = engatado;
@@ -1063,7 +1070,25 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        da referência §2.2 — e o filtro que disfarçava o salto deixava a arma
        120 ms atrás da mão, contra B2. */
     if (rig) rig.getWorldQuaternion(_qRig); else _qRig.identity();
-    if (linha !== 'sai') _residuo.slerp(_qVira.identity(), 1 - Math.exp(-SUAVIZA_MAOS * Math.max(0, dt)));
+    /* A ARMA FICA ONDE AS DUAS MÃOS A DEIXARAM. Virando 30° com as duas, o pulso
+       vira uns 18; ao soltar, a arma voltava os 12 sozinha, com a mão parada. Agora
+       quem gasta essa diferença é o próprio pulso: a cada grau que ele anda, ela
+       fecha até meio. O que passa de `RESIDUO_FICA`, e o que a mão que fugiu
+       arrastou, volta na hora como antes. */
+    _qVira.copy(_qRig).invert().multiply(_q1);
+    if (dt > 0) {
+      _q2.copy(_pulsoAntes).invert().multiply(_qVira);                 // quanto o pulso virou neste quadro
+      const w = temPulso ? 2 * Math.min(1, Math.hypot(_q2.x, _q2.y, _q2.z)) * Math.sign(_q2.w || 1) : 0;
+      _v2.set(_q2.x, _q2.y, _q2.z); if (_v2.lengthSq() > 1e-16) _v2.normalize().multiplyScalar(w / dt); else _v2.set(0, 0, 0);
+      _velPulso.lerp(_v2, 1 - Math.exp(-dt / PULSO_TAU));
+      _pulsoAntes.copy(_qVira); temPulso = true;
+    }
+    const falta = 2 * Math.acos(Math.min(1, Math.abs(_residuo.w))), volta = 1 - Math.exp(-SUAVIZA_MAOS * Math.max(0, dt));
+    if (linha === 'vale' || fugiu) _residuo.slerp(_qVira.identity(), volta);
+    else if (linha !== 'sai' && falta > 1e-4) {
+      const anda = Math.max(0, _velPulso.length() - PULSO_QUIETO) * Math.max(0, dt) / 2;
+      _residuo.slerp(_qVira.identity(), Math.min(1, (anda + Math.max(0, falta - RESIDUO_FICA) * volta) / falta));
+    }
     _qBase.copy(_q1).multiply(_residuo);
     if (temApoio && linha === 'vale') {
       _dirMaos.copy(_apoioMao).sub(_punhoMundo);
@@ -1414,7 +1439,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     armaDoNo = null; temDesenhada = false;
     if (WeaponRig.colimar) WeaponRig.colimar(false);
     vivo = false; gunAtual = null; Firmeza.reset(); Coice.reset();
-    adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = temRel = false; linha = 'chega'; _residuo.identity(); naCara = false;
+    adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = temRel = temPulso = fugiu = false; linha = 'chega'; _residuo.identity(); naCara = false;
     coldreK = 0; empunhadaAntes = true; temSegmento = false;
     guiaPerto = 0; miraDentroAntes = false; miraUltimoPulso = -1e9;
     recEvento = null;

@@ -103,6 +103,19 @@ describe('a segunda mão chega e sai sem girar a arma', () => {
       assert.ok(Math.abs(v - giro) < 2.5, `as mãos viraram ${giro}° e o cano ${v.toFixed(1)}°`);
     });
   }
+  /* com o pulso parado quem voltava era a arma: 12,1° em quem virou 30° com as duas mãos */
+  for (const vira of [20, 30]) {
+    it(`soltar depois de virar ${vira}° com as mãos: a arma fica, e o pulso a traz de volta ao se mexer`, t => {
+      const o = roda(s => { const g = vira * curva((s - 0.6) / 0.4);
+        return { esq: s < 1.5 ? guarda(0.28, g) : COLO, aperta: s < 1.45, pulso: g * 0.6 - 40 * curva((s - 2.4) / 0.6) }; }, 3.6);
+      const de = o.find(q => q.t >= 1.4).yaw, ate = o.filter(q => q.t >= 1.4 && q.t < 2.4), p = Math.max(...ate.map(q => Math.abs(q.yaw - de)));
+      const sobra = Math.abs(o[o.length - 1].yaw - (vira * 0.6 - 40));
+      t.diagnostic(`andou ${p.toFixed(2)}° sozinha; depois de o pulso virar 40°, sobra ${sobra.toFixed(2)}°`);
+      assert.ok(Math.abs(de - vira) < 2 && !ate[ate.length - 1].duas, 'cenário: não virou com as mãos, ou não soltou');
+      assert.ok(p < 2, `com o pulso parado a arma girou ${p.toFixed(1)}° sozinha`);
+      assert.ok(sobra < 1.5, `o pulso virou 40° e a arma ainda está ${sobra.toFixed(1)}° fora dele`);
+    });
+  }
   it('a mão que vai embora com o grip apertado leva a arma só até escapar', t => {
     const o = roda(s => ({ esq: mistura(guarda(0.28), [0, -0.45, -0.15], curva((s - 0.8) / 0.4)), aperta: true }), 2.4), u = o[o.length - 1];
     t.diagnostic(`pico ${pico(o, 0.8).toFixed(0)}°, no fim ${u.fora.toFixed(1)}°`);

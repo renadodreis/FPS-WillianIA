@@ -289,6 +289,10 @@ describe('arma e mira em VR (IWER, sessão imersiva real)', { skip: !CHROME && '
      coisas, e as três estão aqui: engatar não mexe na mira, depois disso a
      linha entre as mãos comanda 1:1, e soltar devolve a arma ao controle.
 
+     E SOLTAR DEIXA A ARMA ONDE ESTÁ (2026-12-24): voltar sozinha ao pulso parado era
+     um tranco de 12° em quem virou 30° com as duas mãos. É o pulso, ao se mexer, que
+     a traz de volta — cobrado aqui e em test/xr-arma-segura.test.js.
+
      E ENGATAR É APERTAR (2026-12-23). O caso cobrava engate só pela POSE, sem
      botão, e era esse o defeito do dono: a mão que ia ao peito ou ao relógio
      passava perto do cano e levava a arma junto (test/xr-segunda-mao.test.js). */
@@ -314,7 +318,13 @@ describe('arma e mira em VR (IWER, sessão imersiva real)', { skip: !CHROME && '
       window.__A.botao('left', 'squeeze', 0);
       W.porControle('left', [c.pos[0] - 0.35, c.pos[1] - 0.8, c.pos[2]], q);
       await window.__A.espera(640);
-      return { antes, semBotao, engate, engatou, mao0, mao1, maoP, movida, fim: mira(), solta: window.__game.XRArma.estado().duasMaos };
+      const ficou = mira(), dev = window.__xrEmulado.controllers.right.quaternion, q0 = [dev.x, dev.y, dev.z, dev.w];
+      for (let k = 1; k <= 48; k++) {
+        const g = new T.Quaternion(...q0).premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 0.5 * Math.sin(k / 48 * 2 * Math.PI)));
+        dev.set(g.x, g.y, g.z, g.w); await window.__A.espera(25);
+      }
+      dev.set(...q0); await window.__A.espera(420);
+      return { antes, semBotao, engate, engatou, mao0, mao1, maoP, movida, ficou, fim: mira(), solta: window.__game.XRArma.estado().duasMaos };
     });
     assert.ok(r, 'o perfil da arma não tem âncora supportHand');
     assert.equal(r.semBotao, false, 'a mão só encostou, sem apertar, e a arma já engatou');
@@ -330,7 +340,10 @@ describe('arma e mira em VR (IWER, sessão imersiva real)', { skip: !CHROME && '
       `a linha entre as mãos girou ${pedido.toFixed(2)}° e o cano ${dado.toFixed(2)}°, 80 ms depois`);
     assert.equal(r.solta, false, 'a mão desceu para o lado do corpo e a arma continuou presa nela');
     const volta = anguloEntre(r.antes, r.fim);
-    assert.ok(volta < 1, `640 ms depois de soltar, o cano ainda está a ${volta.toFixed(2)}° do controle`);
+    const andou = anguloEntre(r.movida, r.ficou);
+    console.log(`    [soltar] pulso parado, andou ${andou.toFixed(2)}° · o pulso foi e voltou, sobra ${volta.toFixed(2)}°`);
+    assert.ok(andou < 2, `soltar, com o pulso parado, girou o cano ${andou.toFixed(2)}°`);
+    assert.ok(volta < 1, `o pulso virou 29° para cada lado e o cano ainda está a ${volta.toFixed(2)}° do controle`);
   });
 
   it('mirar é FÍSICO: trazer a arma ao olho liga o ADS; braço estendido desliga', async () => {
