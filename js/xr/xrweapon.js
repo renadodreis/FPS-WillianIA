@@ -427,7 +427,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* Um relógio de jogo só é confiável enquanto o jogo o passa; guardamos o
      último para que `recarga()` responda coerente entre frames. */
   let tAgora = 0;
-  let gunAtual = null;
+  let gunAtual = null, peloBotao = false;
   /* O segmento `gripR → muzzle` no mundo, do frame anterior: é a LINHA em que
      a mão de apoio pega (ver o bloco do apoio em `aplicar`). */
   const _gripMundo = new THREE.Vector3(), _muzzleMundo = new THREE.Vector3();
@@ -435,7 +435,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
   /* O quanto a mira por botão deslocou a arma no último quadro: a mão que
      procura o guarda-mão procura o DESENHADO. */
   const _puxao = new THREE.Vector3();
-  const _olhos = [new THREE.Vector3(), new THREE.Vector3()];
+  const _olhos = [new THREE.Vector3(), new THREE.Vector3()], _massa = new THREE.Vector3();
   const _tA = new THREE.Vector3(), _tB = new THREE.Vector3(), _tD = new THREE.Vector3();
 
   /* OS OLHOS DE VERDADE, no mundo, em [esquerdo, direito]. Ninguém vê do centro
@@ -939,7 +939,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
       if (tato) tato.emitir('troca', { mao: 'right' });
       devolverPente(gunAtual);
     }
-    gunAtual = gun;
+    gunAtual = gun; peloBotao = !!mirarBotao;
     const geo = geometriaDe(gun);
     ajustarMiraNo(gun, geo);
 
@@ -1377,6 +1377,14 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
 
   return {
     aplicar, segurar, exit, prefs, saidaDoTiro,
+    /* mirando pelo BOTÃO: a massa de mira e os dois olhos, no mundo, para saber
+       por qual deles o jogador mira (js/xr/xrima.js). null = não está mirando assim */
+    vistas: () => {
+      const s = vivo && temDesenhada && peloBotao && adsT > 0.9 && gunAtual && WeaponRig.activeSight && coordsDaMira(gunAtual, WeaponRig.activeSight(gunAtual));
+      if (!s) return null;
+      const e = prefs.olho === 'esquerdo' ? 0 : 1;
+      return { massa: _massa.fromArray(s.front).applyMatrix4(gunAtual.group.matrixWorld), usado: _olhos[e], outro: _olhos[1 - e] };
+    },
     /* o game.js avisa que o tiro saiu: é daqui que o coice nasce */
     disparou: gun => Coice.tiro(arsenal.indexOf(gun)),
     firmeza: () => ({ ...Firmeza.estado(), coice: Coice.k }),
