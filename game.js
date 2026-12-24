@@ -2550,10 +2550,6 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
       gun.parts.mag.position.y = b.y - magDrop * 0.19;
       gun.parts.mag.rotation.x = b.rx - magDrop * 0.55;
     }
-    if (gun.parts.pump) { // escopeta: bombeia durante a recarga
-      const cyc = (reloadK > 0.25 && reloadK < 0.95) ? Math.max(0, Math.sin(reloadK * Math.PI * 4)) : 0;
-      gun.parts.pump.position.z = gun.parts.pump.userData.z0 + cyc * 0.085;
-    }
   } else if (magProc) {
     const b = gun.parts.mag.userData.base;
     gun.parts.mag.position.y = b.y;
@@ -2572,7 +2568,9 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
       } else if (gun.parts.pump) { // escopeta: mão à porta inserindo cartuchos
         const grab = THREE.MathUtils.smoothstep(reloadK, 0.15, 0.3) * (1 - THREE.MathUtils.smoothstep(reloadK, 0.85, 0.95));
         const bob = Math.abs(Math.sin(reloadK * Math.PI * 5)) * 0.025;
-        gun.parts.handL.position.set(lerp(hb.p.x, 0.05, grab), lerp(hb.p.y, -0.05 + bob, grab), lerp(hb.p.z, 0.06, grab));
+        // o ponto é da ARMA; a mão pode morar na telha, que tem posição própria
+        const telha = gun.parts.handL.parent === gun.parts.pump ? gun.parts.pump.position : _v1.set(0, 0, 0);
+        gun.parts.handL.position.set(lerp(hb.p.x, 0.05 - telha.x, grab), lerp(hb.p.y, -0.05 + bob - telha.y, grab), lerp(hb.p.z, 0.06 - telha.z, grab));
       } else {
         // sniper (pente clip-owned, animado pelo GLB) e bazuca: mão no apoio dianteiro,
         // sem gesto de porta indevido nem perseguir um nó dirigido pelo clip
@@ -2601,7 +2599,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   // do ciclo desta arma (cadência), não um valor fixo
   gun.cycleT = Math.max(0, gun.cycleT - dt);
   const cycleDur = gun.cycleDur || (gun.pellets > 1 ? 0.55 : 0.32);
-  if (gun.parts.pump && !gun.reloading) {
+  if (gun.parts.pump) {
     const ph = gun.cycleT > 0 ? Math.sin((1 - gun.cycleT / cycleDur) * Math.PI) : 0;
     gun.parts.pump.position.z = gun.parts.pump.userData.z0 + ph * 0.09;
   }
@@ -2616,7 +2614,6 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   weaponRoot.visible = !state.driving && !state.flying && scopedK < 0.85; // na luneta, vê só o retículo
 
   // modelos GLB: animações embutidas da arma + rig de miras/mecanismos + IK
-  WeaponModels.update(dt);
   WeaponRig.update(dt, t, gun, adsT);
   /* EM XR O CORPO É RESOLVIDO DEPOIS DA ARMA, NÃO AQUI — ver o segundo
      `FpBody.update` logo depois do `XRArma.aplicar`, no tick. Aqui a arma
@@ -2785,7 +2782,10 @@ function updateReload(t) {
       XRTato.emitir('recarga-pronta', { mao: 'right' });   // escopeta, cartucho a cartucho
       gun.nextShellT = t + (gun.reloadPerShell || gun.reloadTime);
     }
-    if (gun.mag >= gun.magSize || gun.reserve <= 0) gun.reloading = false;
+    if (gun.mag >= gun.magSize || gun.reserve <= 0) {   // o último entrou: a telha vai e volta
+      gun.reloading = false;
+      gun.cycleT = gun.cycleDur = 0.45;
+    }
   } else if (t >= gun.reloadEnd) {
     finishReload();
   }
