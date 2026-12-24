@@ -113,7 +113,7 @@ it('o chão nas mãos: grama sacode mais que asfalto, parado cala, e qualquer av
 });
 
 it('o banco de VR engole o tremor da grama e devolve curva, freada e ladeira como são', async () => {
-  const { criarAssento, CURSO } = await import('../js/xr/xrassento.js');
+  const { criarAssento } = await import('../js/xr/xrassento.js');
   const treme = y => { const v = y.slice(1).map((q, i) => (q - y[i]) * 72), a = v.slice(1).map((q, i) => (q - v[i]) * 72 / 9.8); return Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length); };
   const P = await pista({ pisoFixo: 'grama', hz: 72 });
   for (const [n, olho] of [['BUGGY', [0.15, 0.36, -0.33]], ['ESPORTIVO GT', [-0.32, 0.36, -0.33]], ['CAMINHÃO MILITAR', [0.55, 1.32, -0.2]]]) {
@@ -126,5 +126,7 @@ it('o banco de VR engole o tremor da grama e devolve curva, freada e ladeira com
   const B = criarAssento(); let x = 0;
   for (let i = 0; i < 300; i++) x = B.quadro(i * 3 / 72, 1 / 72);
   assert.ok(Math.abs(x) < 1e-3, `na ladeira o olho ficou ${(x * 100).toFixed(1)} cm fora`);
-  for (let i = 0; i < 100; i++) assert.ok(Math.abs(B.quadro(12.5 - (i % 2) * 0.4, 1 / 72)) <= CURSO + 1e-9);
+  // de ponta a ponta, menos que os 3 cm que o xr-veiculo-banco aceita dentro da cabine
+  const t = Array.from({ length: 100 }, (_, i) => B.quadro(12.5 - (i % 2) * 0.4, 1 / 72));
+  assert.ok(Math.max(...t) - Math.min(...t) < 0.029, `no tranco o olho andou ${((Math.max(...t) - Math.min(...t)) * 100).toFixed(1)} cm`);
 });

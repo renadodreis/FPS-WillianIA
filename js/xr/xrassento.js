@@ -8,9 +8,10 @@
 
    É o oposto de balançar a cabeça do jogador: a mola só TIRA movimento do mundo.
    O preço é a cabine tremer um pouco em volta (1 a 2 mm rodando). O curso é
-   curto: o olho nunca sai mais que 5 cm do lugar dele. Conta pura.
+   curto: 1,4 cm para cada lado. Com 5 cm o olho passeava 6 a 10 cm na cabine em
+   chão ondulado, e o tremor na grama era o mesmo (usa menos de 1 cm). Conta pura.
    ================================================================ */
-export const CURSO = 0.05;
+export const CURSO = 0.014;
 const W = 2 * Math.PI * 2.2, AMORTECE = 0.75;
 
 export function criarAssento() {
