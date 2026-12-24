@@ -143,6 +143,24 @@ describe('A estrada em volta do mapa', () => {
     assert.equal(laminas, 0, `${laminas} consultas à pista inteira`);
   });
 
+  /* navegador e Node discordam no ÚLTIMO dígito das contas. O que muda de lugar
+     com 1e-9 m de diferença nasce num canto no jogo e noutro no servidor e nos
+     bots: as setas da curva saíam a 27 cm uma da outra, e a bala do jogador
+     parava numa placa que o bot não tinha. */
+  it('nada muda de lugar com o último dígito: guarda-corpo, placas e postes iguais a 1e-6 com s ± 1e-9', async () => {
+    const PA = await import('../js/paradas.js');
+    for (const s of SEMENTES.slice(0, 4)) {
+      const { T, E } = mundo(s);
+      const com = eps => PA.moveisDaPista({ ...E, pontoEm: (q, via) => E.pontoEm(q + eps, via) }, T.heightAt).malhas;
+      const a = com(-1e-9), b = com(1e-9);
+      assert.equal(a.length, b.length, `${s}: ${a.length} e ${b.length} peças`);
+      assert.ok(a.length > 50, `${s}: só ${a.length} peças`);
+      let pior = 0, fora = 0;
+      a.forEach((m, i) => { const d = m.tris.reduce((x, v, j) => Math.max(x, Math.hypot(v[0] - b[i].tris[j][0], v[1] - b[i].tris[j][1], v[2] - b[i].tris[j][2])), 0); if (d > 1e-6) fora++; pior = Math.max(pior, d); });
+      assert.equal(fora, 0, `${s}: ${fora} de ${a.length} peças andam até ${pior.toFixed(3)} m`);
+    }
+  });
+
   it('a pista passa por mais de um bioma, sobe a serra e tem a ponte sobre água', () => {
     for (const s of SEMENTES) {
       const { T, E } = mundo(s);

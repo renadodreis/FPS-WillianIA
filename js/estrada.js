@@ -423,8 +423,11 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
   function pontoEm(s, via = circuito) {
     const P = via.pontos, n = P.length, u = (((s % via.comprimento) + via.comprimento) % via.comprimento) / via.passo;
     const i = Math.min(Math.floor(u), n - 1), t = u - i, a = P[i], b = P[(i + 1) % n];
-    const m = q => a[q] + (b[q] - a[q]) * t;
-    return { x: m('x'), z: m('z'), y: m('y'), tx: a.tx, tz: a.tz, curva: m('k'), e: m('e') };
+    const m = q => a[q] + (b[q] - a[q]) * t, tx = m('tx'), tz = m('tz'), L = Math.hypot(tx, tz);
+    // a direção também é interpolada: com a do ponto de trás, `s` bem em cima de um
+    // ponto caía num ou noutro conforme o último dígito, e a placa a 6,8 m do eixo
+    // nascia 27 cm mais adiante no navegador do que no servidor
+    return { x: m('x'), z: m('z'), y: m('y'), tx: tx / L, tz: tz / L, curva: m('k'), e: m('e') };
   }
 
   const livres = LARGADOS.map(p => ({ p, k: sorte() })).sort((a, b) => a.k - b.k).slice(0, 5);
