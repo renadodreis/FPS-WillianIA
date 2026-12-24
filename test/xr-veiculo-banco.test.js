@@ -217,6 +217,22 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
     assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 14 }, 'CAMINHÃO MILITAR': { some: 1, entra: 13 }, 'HELI': { some: 0, entra: 5 } });
   });
 
+  it('pilotando o helicóptero o gatilho não gasta bala às cegas; a pé, gasta', async () => {
+    const r = await h.play(async () => {
+      const v = window.__v, G = window.__game, A = window.__A, conta = async () => {
+        const g = G.gun, antes = g.mag; A.botao('right', 'trigger', 1); await A.espera(700); A.botao('right', 'trigger', 0); await A.espera(200);
+        return antes - g.mag;
+      };
+      await A.espera(300); const pe = await conta();
+      await v.entrar('HELI'); const voando = G.state.flying, heli = await conta();
+      await v.sair();
+      return { pe, voando, heli };
+    });
+    console.log('      gatilho: ' + JSON.stringify(r));
+    assert.ok(r.voando && r.pe > 0, `sonda cega: ${JSON.stringify(r)}`);
+    assert.equal(r.heli, 0, `gastou ${r.heli} balas sem arma nem mira na tela`);
+  });
+
   /* AS MÃOS. Âncora: a pose do CONTROLE emulado levada ao mundo pelo rig do quadro
      desenhado, contra a mão desenhada (matriz de mundo da malha), lidas depois do
      render. A 60 km/h um quadro de defasagem entre as duas já são 23 cm. */

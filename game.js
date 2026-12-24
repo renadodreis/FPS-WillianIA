@@ -2705,9 +2705,11 @@ function updateAmmoHUD() {
    paraquedas/espectador do BR (`__BR_freeze`) e a cinemática da cidade. É
    lido pelo `shootUpdate` e pela retícula — retícula visível com o tiro
    travado é a tela mentindo (M6). No helicóptero PODE atirar (porta aberta);
-   dirigindo não — as mãos estão no volante. */
+   dirigindo não — as mãos estão no volante. DE HEADSET o piloto também não: a
+   arma, a mira e a munição ficam ocultas na cabine, e o gatilho gastava bala às
+   cegas. */
 function tiroBloqueado() {
-  return state.driving || state.paused || player.dead || !!window.__BR_freeze || state.cinematic;
+  return state.driving || (state.flying && XR.presenting) || state.paused || player.dead || !!window.__BR_freeze || state.cinematic;
 }
 function reloadBlocked() { // mesma condição do gate de tiro: morto/dirigindo/pausado/nave/cinemática
   return player.dead || state.driving || state.paused || window.__BR_freeze || state.cinematic
