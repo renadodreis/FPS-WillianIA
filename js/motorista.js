@@ -123,10 +123,12 @@ export function criarMotoristas({ csmMat = m => m } = {}) {
       c.corpo.position.copy(olho); c.cabeca.position.copy(olho); c.cabeca.position.y -= BAIXA[v.cfg.name] || 0; c.pe.position.copy(olho).add(PE);
       for (const l of [-1, 1]) c.lados.push({ l, ombro: v3(OMBRO.x, OMBRO.y, OMBRO.z * l).add(olho), braco: malha(g.braco, 'braco'), ante: malha(g.ante, 'antebraco'),
         mao: malha(l < 0 ? g.maoE : g.maoD, l < 0 ? 'maoEsquerda' : 'maoDireita'), base: l < 0 ? Math.PI - 0.12 : 0.12, livre: null });
-      // o aro no espaço do veículo: fixo, porque quem gira é a malha dentro dele
+      // o aro no espaço do veículo: quem gira é a malha dentro dele, e ele só cede (`ceder`)
       v.group.updateWorldMatrix(true, false); aro.no.updateWorldMatrix(true, false);
       c.aroM = new THREE.Matrix4().copy(v.group.matrixWorld).invert().multiply(aro.no.matrixWorld);
       c.aroQ = new THREE.Quaternion().setFromRotationMatrix(M.extractRotation(c.aroM));
+      c.aro0 = c.aroM.clone(); c.noP = aro.no.position.clone();
+      c.paraNo = new THREE.Matrix3().setFromMatrix4(M.copy(v.group.matrixWorld).invert().multiply(aro.no.parent.matrixWorld)).invert();
       raiz.visible = false;
       v.group.add(raiz);
       return c;
@@ -151,7 +153,8 @@ export function criarMotoristas({ csmMat = m => m } = {}) {
 
   return {
     /* `giro`: quanto o ARO girou (rad, + à esquerda). `maos` (VR): por lado,
-       { ang } segura o aro naquele ângulo, { pos, quat } é a mão solta no ar */
+       { ang } segura o aro naquele ângulo, com `fora` (m, no espaço do aro) de folga
+       da mão para ele; { pos, quat } é a mão solta no ar */
     pousar(v, aro, { giro = 0, gas = 0, freio = 0, cabeca = true, maos = null, dt = 1 / 60 } = {}) {
       let c = gente.get(v);
       if (!c) { if (!aro || !OLHO[v.cfg.name]) return null; gente.set(v, c = montar(v, aro)); }
@@ -167,14 +170,22 @@ export function criarMotoristas({ csmMat = m => m } = {}) {
         else {
           const ang = m && Number.isFinite(m.ang) ? m.ang : L.base + Math.max(-MAO_MAX, Math.min(MAO_MAX, giro));
           L.ang = ang;
-          L.mao.position.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0).applyMatrix4(c.aroM);
+          L.mao.position.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0);
+          if (m && m.fora && Number.isFinite(m.ang)) L.mao.position.add(m.fora);
+          L.mao.position.applyMatrix4(c.aroM);
           L.mao.quaternion.copy(c.aroQ).multiply(Q.setFromAxisAngle(Z, ang));
         }
         dobrar(c, L);
       }
       return c;
     },
-    levantar(v) { const c = gente.get(v); if (c) c.raiz.visible = false; },
+    /* o volante sai do lugar por `d` (m, no espaço do veículo) */
+    ceder(v, d) {
+      const c = gente.get(v); if (!c) return;
+      c.aroM.copy(c.aro0); c.aroM.elements[12] += d.x; c.aroM.elements[13] += d.y; c.aroM.elements[14] += d.z;
+      c.aro.no.position.copy(P.copy(d).applyMatrix3(c.paraNo)).add(c.noP);
+    },
+    levantar(v) { const c = gente.get(v); if (c) { c.raiz.visible = false; this.ceder(v, D.set(0, 0, 0)); } },
     de: v => gente.get(v) || null,
   };
 }

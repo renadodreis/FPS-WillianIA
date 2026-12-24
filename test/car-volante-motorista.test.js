@@ -130,3 +130,44 @@ it('o banco de VR engole o tremor da grama e devolve curva, freada e ladeira com
   const t = Array.from({ length: 100 }, (_, i) => B.quadro(12.5 - (i % 2) * 0.4, 1 / 72));
   assert.ok(Math.max(...t) - Math.min(...t) < 0.029, `no tranco o olho andou ${((Math.max(...t) - Math.min(...t)) * 100).toFixed(1)} cm`);
 });
+
+/* O JOGADOR SEGURA O AR: não sente o volante arfar, e a mão dele fica parada enquanto
+   o carro sobe e desce. A vista do veículo de verdade, com um rig de mentira que faz
+   o que o xrrig faz (piso = o que `quadro` devolve, rumo = o giro). Âncora: a pose
+   do controle no mundo contra a da mão desenhada, no mesmo quadro. */
+const RELEVO = { ondas: (x, z) => 0.5 * Math.sin(x / 7) + 0.25 * Math.sin(x / 3.1 + z / 5), morro: x => 6 * Math.sin(x / 22) };
+async function maoParada(nome, altura, maos) {
+  const { criarVistaVeiculo } = await import('../js/xr/xrveiculo.js');
+  const P = await pista({ pisoFixo: 'grama', hz: 72, altura }), T = P.THREE, v = P.por(nome, { x: -400, z: 120, kmh: 45 });
+  v.bodyRoot = new T.Group(); v.group.add(v.bodyRoot);
+  const rig = new T.Object3D(), camera = new T.Object3D(), punhos = { left: new T.Object3D(), right: new T.Object3D() };
+  camera.position.set(0, 1.6, 0); rig.add(camera, punhos.left, punhos.right);
+  const XR = { rig, presenting: true, giro: { yaw: 0, prefs: { modo: 'suave', passo: 30 } }, conforto: { piscar() {} }, punho: m => punhos[m] };
+  const botoes = { left: 0, right: 0 }, fontes = ['left', 'right'].map(handedness => ({ handedness, gamepad: { get buttons() { return [{ value: handedness === 'right' ? 1 : 0 }, { pressed: !!botoes[handedness] }]; } } }));
+  const agora = performance.now; let t = 1000; performance.now = () => t;
+  try {
+    const V = criarVistaVeiculo({ THREE: T, camera, XR, carro: () => ({ vehicles: P.Car.vehicles, group: v.group, cfg: v.cfg, atual: v, speedKmh: () => P.Car.speedKmh() }), heli: () => null, state: P.state, csmMat: m => m, fontes: () => fontes });
+    const quadro = () => { P.roda(v, 1 / 72); t += 1000 / 72; const a = V.quadro(); rig.position.copy(a); rig.rotation.y = XR.giro.yaw; rig.updateMatrixWorld(true); v.group.updateMatrixWorld(true); };
+    for (let i = 0; i < 30; i++) quadro();
+    const c = V.motoristas.de(v), noAro = (m, ang) => { const M = new T.Matrix4().copy(rig.matrixWorld).invert().multiply(v.group.matrixWorld).multiply(c.aroM); punhos[m].position.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0).applyMatrix4(M); };
+    const pega = () => { for (const m of maos) noAro(m, m === 'left' ? Math.PI : 0); quadro(); for (const m of maos) botoes[m] = 1; quadro(); };
+    pega();
+    const erros = [], giros = [], aros = [], w = new T.Vector3(), q = new T.Vector3(), base = V.cabines.aro.no.position.clone(), g0 = V.volante.giro;
+    for (let i = 0; i < 72 * 8; i++) {
+      quadro();
+      for (const m of maos) { w.setFromMatrixPosition(c.lados[m === 'left' ? 0 : 1].mao.matrixWorld); q.setFromMatrixPosition(punhos[m].matrixWorld); erros.push(w.distanceTo(q)); }
+      giros.push(Math.abs(V.volante.giro - g0) * 57.3); aros.push(V.cabines.aro.no.position.distanceTo(base));
+    }
+    const pc = (l, k) => [...l].sort((a, b) => a - b)[Math.floor(l.length * k)];
+    return { seguro: V.volante.seguro, p90: pc(erros, 0.9), max: Math.max(...erros), fantasma: Math.max(...giros), aro: Math.max(...aros), giro: V.volante.giro - g0 };
+  } finally { performance.now = agora; }
+}
+it('mão parada no ar, carro arfando: o carro não vira sozinho e a mão desenhada fica com o controle', async () => {
+  for (const nome of ['ESPORTIVO GT', 'CAMINHÃO MILITAR']) for (const rel in RELEVO) for (const maos of [['right'], ['left', 'right']]) {
+    const r = await maoParada(nome, RELEVO[rel], maos), n = `${nome}, ${rel}, ${maos.length} mão(s)`;
+    console.log(`      ${n}: mão a ${(r.p90 * 100).toFixed(1)} cm (p90; máx. ${(r.max * 100).toFixed(1)}), volante fantasma ${r.fantasma.toFixed(1)}°, aro cedeu ${(r.aro * 100).toFixed(1)} cm`);
+    assert.ok(r.seguro, `${n}: a mão escapou do aro`);
+    assert.ok(r.fantasma < 1, `${n}: o volante girou ${r.fantasma.toFixed(1)}° com a mão parada`);
+    assert.ok(r.p90 < (rel === 'ondas' ? 0.045 : 0.09), `${n}: mão desenhada a ${(r.p90 * 100).toFixed(1)} cm do controle`);
+  }
+});

@@ -250,9 +250,9 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       mao('left', Math.PI, 0); mao('right', 0, 0); await A.espera(200);
       mao('left', Math.PI, 1); mao('right', 0, 1); await A.espera(150);
       const seguro = V.volante.seguro, rumo = () => { const d = new T.Vector3(1, 0, 0).applyQuaternion(carro.group.quaternion); return Math.atan2(-d.z, d.x); };
-      const orig = MP.renderer.render, erros = [], w = new T.Vector3(), q = new T.Vector3();
+      const orig = MP.renderer.render, parada = [], junto = [], w = new T.Vector3(), q = new T.Vector3();
       const a0 = rumo();
-      let kmh = 0;
+      let kmh = 0, erros = parada;
       MP.renderer.render = (s, cam) => {
         orig.call(MP.renderer, s, cam);
         if (s !== MP.scene) return;
@@ -265,15 +265,17 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       };
       for (let k = 0; k <= 30; k++) { mao('left', Math.PI + k * 0.03, 1); mao('right', k * 0.03, 1); await A.espera(30); }
       const giro = V.volante.giro;
-      await A.espera(500);
+      await A.espera(500);                                  // a mão PARADA no ar, o carro arfando: é o que o jogador vive
+      erros = junto;                                        // extra: a mão que acompanha o aro com os olhos
+      for (const t = performance.now(); performance.now() - t < 500;) { mao('left', Math.PI + 0.9, 1); mao('right', 0.9, 1); await A.espera(16); }
       MP.renderer.render = orig;
       const virou = v.volta(rumo() - a0) * 57.3;
       for (const m of ['left', 'right']) A.botao(m, 'squeeze', 0);
       A.botao('right', 'trigger', 0); await A.espera(400);
       const solto = V.volante.seguro;
       await v.sair();
-      erros.sort((x, y) => x - y);
-      return { seguro, solto, giro, virou, kmh, n: erros.length, meio: erros[erros.length >> 1], p90: erros[Math.floor(erros.length * 0.9)] };
+      const pc = (l, k) => l.sort((x, y) => x - y)[Math.floor(l.length * k)];
+      return { seguro, solto, giro, virou, kmh, n: parada.length, meio: pc(parada, 0.5), p90: pc(parada, 0.9), junto: pc(junto, 0.9) };
     });
     console.log('      mãos no volante: ' + JSON.stringify(r));
     assert.ok(r && r.n > 40, `sonda cega: ${JSON.stringify(r)}`);
@@ -282,5 +284,6 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
     assert.ok(r.giro > 0.75 && r.giro < 1.05, `a mão andou 0,90 rad e o aro ${r.giro.toFixed(2)}`);
     assert.ok(r.virou > 10, `o carro virou ${r.virou.toFixed(0)}° (positivo = esquerda)`);
     assert.ok(r.p90 < 0.045, `mão desenhada a ${(r.p90 * 100).toFixed(1)} cm do controle a ${r.kmh.toFixed(0)} km/h`);
+    assert.ok(r.junto < 0.045, `acompanhando o aro, a mão desenhada ficou a ${(r.junto * 100).toFixed(1)} cm do controle`);
   });
 });

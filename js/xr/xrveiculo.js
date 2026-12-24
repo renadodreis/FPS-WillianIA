@@ -41,6 +41,10 @@ export function rumoDe(q) {
   return Math.hypot(x, z) < 0.3 ? null : Math.atan2(-z, x);
 }
 
+/* A mão do jogador fica parada no ar e o carro arfa: num morro o aro se afasta até
+   14 cm dela. O aro cede até CEDE na direção da mão, a mão desenhada sai até FOLGA
+   dele, e só o que passar disso aparece como distância entre ela e o controle. */
+const CEDE = 0.04, FOLGA = 0.03;
 const GIRO_DO_ARO = 4;       // volta do volante por volta da roda: 4 × 0,5 rad = 115° de ponta a ponta
 
 export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMat, armazem = null,
@@ -49,7 +53,8 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
   /* pose do carro no quadro PASSADO: é com ela que casa a pose das mãos, que
      também é do quadro passado. Misturar os dois erra 40 cm a 100 km/h. */
   const antesG = new THREE.Matrix4(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
-  const maosV = [0, 1].map(() => ({ ang: NaN, pos: null, quat: new THREE.Quaternion(), p: new THREE.Vector3(), w: 0 }));
+  const maosV = [0, 1].map(() => ({ ang: NaN, pos: null, fora: new THREE.Vector3(), quat: new THREE.Quaternion(), p: new THREE.Vector3(), w: 0 }));
+  const ancora = new THREE.Matrix4(), ancoraI = new THREE.Matrix4(), cede = new THREE.Vector3(), _c = new THREE.Vector3();
   const entrada = [null, null], _e2 = [{}, {}];
   const DA_MAO = [[-1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, 1, 0]].map(([a, b, c, d, e, f, g, h, i]) =>
     new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(a, b, c), new THREE.Vector3(d, e, f), new THREE.Vector3(g, h, i))));
@@ -134,6 +139,14 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
     let gas = 0, freio = 0;
     entrada[0] = entrada[1] = null;
     const c = motoristas.de(v);
+    if (temG && c) {
+      /* a âncora: o aro no espaço do jogador, que congela enquanto alguém o segura */
+      _m2.copy(antesG).invert().multiply(XR.rig.matrixWorld);            // jogador → carro
+      if (!Volante.seguro) { ancora.copy(_m2).invert().multiply(c.aro0); ancoraI.copy(ancora).invert(); _c.set(0, 0, 0); }
+      else _c.setFromMatrixPosition(ancora).applyMatrix4(_m2).sub(_p.setFromMatrixPosition(c.aro0)).clampLength(0, CEDE);
+      cede.lerp(_c, Volante.seguro ? 1 : 1 - Math.exp(-dt * 10));
+      motoristas.ceder(v, cede);
+    }
     for (const f of F ? Array.from(F) : []) {
       const i = f && f.handedness === 'left' ? 0 : f && f.handedness === 'right' ? 1 : -1, g = f && f.gamepad;
       if (i < 0 || !g) continue;
@@ -146,6 +159,8 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
       maosV[i].quat.copy(_q).multiply(DA_MAO[i]);
       _p.copy(maosV[i].p).applyMatrix4(_m2.copy(c.aroM).invert());
       entrada[i] = Object.assign(_e2[i], { x: _p.x, y: _p.y, z: _p.z, aperta: !!(g.buttons[1] && g.buttons[1].pressed) });
+      _p.setFromMatrixPosition(p.matrix).applyMatrix4(ancoraI);
+      entrada[i].giro = Math.atan2(_p.y, _p.x);
     }
     const pedido = Volante.quadro(entrada, aro ? aro.r : 0.17, v.steerCur * GIRO_DO_ARO, dt);
     v.maos = { volante: pedido, gas, freio };
@@ -153,6 +168,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
     Volante.maos.forEach((m, i) => {
       const s = maosV[i];
       s.ang = m.presa ? m.ang : NaN;
+      if (m.presa) { const e = entrada[i], r = aro ? aro.r : 0.17; s.fora.set(e.x - Math.cos(m.ang) * r, e.y - Math.sin(m.ang) * r, e.z).clampLength(0, FOLGA); }
       s.pos = entrada[i] && m.perto && !m.presa ? s.p : null;      // chegando perto, a mão desenhada é a sua
       if (m.pegou && tato) tato.emitir('volante', { mao: i ? 'right' : 'left' });
     });

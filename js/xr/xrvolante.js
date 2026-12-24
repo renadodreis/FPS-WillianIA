@@ -14,6 +14,12 @@
    Tudo no espaço do VOLANTE (aro no plano XY, Z para o motorista), que anda com
    o carro: a 100 km/h, comparar mão e aro em metros de mundo de quadros
    diferentes erraria meio metro. Sem three.js: é conta pura.
+
+   O QUE GIRA O ARO É A MÃO, NUNCA O CARRO. O jogador segura o ar: não sente o
+   volante arfar, e a mão dele fica parada enquanto o carro sobe e desce. Medindo o
+   ângulo em volta do aro de AGORA, a mão parada mudava de ângulo sozinha: com uma
+   mão só, até 56° de volante no morro. Por isso o giro se mede em volta da ÂNCORA,
+   o aro como estava, no espaço do jogador, quando a mão pegou (`giro` na entrada).
    ================================================================ */
 export const ALCANCE = 0.1;          // m do aro em que o grip pega
 const LARGA = 0.3;                   // m do aro em que a mão escapa, mesmo fechada
@@ -36,7 +42,8 @@ export function criarVolanteXR() {
     get giro() { return giro; },
     get seguro() { return seguro; },
     largar() { for (const m of maos) m.presa = m.antes = m.pegou = m.perto = false; seguro = false; giro = 0; },
-    /* `entrada`: por mão, { x, y, z, aperta } no espaço do volante, ou null.
+    /* `entrada`: por mão, { x, y, z, aperta } no espaço do volante, ou null; `giro` é
+       o ângulo da mão em volta da âncora (sem ele, vale o do próprio volante).
        `solto`: para onde o aro vai quando ninguém o segura. */
     quadro(entrada, r, solto, dt) {
       let n = 0, anda = 0;
@@ -44,13 +51,13 @@ export function criarVolanteXR() {
         const e = entrada[i];
         m.pegou = false;
         if (!e) { m.presa = m.antes = m.perto = false; return; }
-        const d = distanciaDoAro(e.x, e.y, e.z, r), ang = Math.atan2(e.y, e.x);
+        const d = distanciaDoAro(e.x, e.y, e.z, r), ang = Math.atan2(e.y, e.x), mede = e.giro ?? ang;
         m.perto = d < ALCANCE * 1.4;
         if (m.presa && (!e.aperta || d > LARGA)) m.presa = false;
         // pega na DESCIDA do grip: mão já fechada que passa pelo aro não agarra
-        else if (!m.presa && e.aperta && !m.antes && d < ALCANCE) { m.presa = m.pegou = true; m.ultimo = ang; }
+        else if (!m.presa && e.aperta && !m.antes && d < ALCANCE) { m.presa = m.pegou = true; m.ultimo = mede; }
         m.antes = e.aperta;
-        if (m.presa) { anda += volta(ang - m.ultimo); m.ultimo = m.ang = ang; n++; }
+        if (m.presa) { anda += volta(mede - m.ultimo); m.ultimo = mede; m.ang = ang; n++; }
       });
       seguro = n > 0;
       if (seguro) giro = Math.max(-FIM, Math.min(FIM, giro + anda / n));
