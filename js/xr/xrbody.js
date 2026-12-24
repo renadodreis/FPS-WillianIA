@@ -180,6 +180,16 @@ export function criarCorpoXR({ THREE, camera, altura = criarAlturaXR() }) {
     return Math.atan2(-_f.x, -_f.z);
   }
 
+  /* Onde a cabeça está no cômodo e para onde olha, no espaço do APARELHO: o giro
+     artificial e o andar do jogo não entram. É o que separa agachar de sentar. */
+  const _cab = { x: 0, z: 0, fx: 0, fz: -1 };
+  function cabecaNoComodo() {
+    _f.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (Math.hypot(_f.x, _f.z) > 0.3) { _cab.fx = _f.x; _cab.fz = _f.z; }
+    _cab.x = camera.position.x; _cab.z = camera.position.z;
+    return _cab;
+  }
+
   /* `punhoEsq` é o `gripSpace` do controle esquerdo (js/xr/xrhands.js). Ele
      entra aqui, e não no game.js, porque este módulo já é o dono do contrato
      por `userData` com js/fpbody.js (`encurtar`, `pernaDobra`, `recuoOlho`) —
@@ -189,7 +199,7 @@ export function criarCorpoXR({ THREE, camera, altura = criarAlturaXR() }) {
      (ver o bloco correspondente em js/fpbody.js). */
   function update(dt, punhoEsq, sinais) {
     const passo = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
-    altura.medir(passo, camera.position.y, sinais);
+    altura.medir(passo, camera.position.y, sinais, cabecaNoComodo());
     if (!altura.suspeita) alturaCabeca = altura.altura;
 
     if (!corpo || !rig) return;

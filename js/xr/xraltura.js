@@ -48,18 +48,28 @@ const REF_FAIXA = [0.45, 2.40];
 /* SUBIR EXIGE SUSTENTAÇÃO: um pico (headset ajeitado na mão, rastreio pulando)
    não pode virar altura. LEVANTAR DA CADEIRA é inconfundível e vale mais cedo. */
 const SUSTENTA = 0.75, SUSTENTA_LEVANTOU = 0.30, LEVANTOU = 0.18;
-/* DESCER É AMBÍGUO: agachou ou sentou? Quem agacha mexe a cabeça, ou volta logo;
-   quem senta fica. Tempo com a cabeça baixa e ESTÁVEL, contado 4x mais depressa
-   andando no analógico (ninguém atravessa o mapa de cócoras de verdade) e parado
-   enquanto mira ou atira. Com o jogo parado (menu, morto, no carro) não há
-   cobertura para usar: bastam 3 s. */
-const SENTOU_S = 30, SENTOU_ANDANDO = 4, SENTOU_CALMO_S = 3, SENTOU_PEDIU_S = 1.5;
+/* DESCER É AMBÍGUO: agachou ou sentou? A altura não responde (a cabeça de quem se
+   ajoelha e a de quem usa uma cadeira ficam na mesma faixa) e o tempo também não
+   (quem se esconde fica parado 30 s). O que separa é o EQUILÍBRIO: de cócoras o
+   peso tem de ficar sobre os pés e a cabeça desce reta; na cadeira o quadril vai
+   para trás do calcanhar e leva a cabeça junto. Então:
+     recuou na descida  → sentou, depois de SENTOU_S sem mirar nem atirar
+     não recuou         → agachou, e FICA agachado pelo tempo que for
+   Quem sentou sem recuar resolve apertando PULAR (é o pedido de ficar de pé), ou
+   andando no analógico por um tempo que ninguém aguenta de cócoras. Morto, no
+   carro ou fora da partida não há cobertura para perder: 3 s bastam.
+   Na dúvida vale AGACHADO: errar para esse lado custa velocidade, errar para o
+   outro põe a cabeça de quem se escondia na frente da mira de alguém. */
+const RECUOU = 0.18, DESCIDA_S = 4;        // m para trás, e em quanto tempo a descida termina
+const SENTOU_S = 5, SENTOU_ANDANDO_S = 45, SENTOU_CALMO_S = 3, SENTOU_PEDIU_S = 1.5;
+const CURVOU_S = 30;                       // já sentado e escorregou na cadeira, sem agachar
 const BAIXOU = 0.10, ESTAVEL = 0.12;
 const SENTADO_FAIXA = [0.95, 1.38];        // onde a cabeça de quem está numa cadeira fica
 /* AGACHAR FÍSICO, com histerese */
 const AGACHA_ENTRA = 0.28, AGACHA_SAI = 0.20, AGACHA_CHEIO = 0.55;
-/* A troca pequena desliza sem ninguém ver; a grande acontece no escuro. */
-const DESLIZA = 0.05, SALTO = 0.06;        // m/s e m
+/* A TROCA NÃO SALTA: a vista sobe ou desce como a de quem se levanta, em TROCA_S.
+   Só pisca o que a pessoa pediu (RECENTRAR, menu) ou o que o sistema já mexeu. */
+const TROCA_S = 0.9, SALTO = 0.06;
 const FOLGA_TETO = 0.15;                   // quanto o olho passa de `olhoDePe` sem medida nova
 
 const trava = (v, [a, b]) => Math.min(b, Math.max(a, v));
@@ -74,7 +84,10 @@ export function criarAlturaXR({ armazem = null } = {}) {
 
   let ref = 0, y = 0, desloc = 0, agachado = false, frac = 0, suspeita = false;
   let altoT = 0, altoMin = 0;              // candidato a referência mais alta
-  let baixoT = 0, estavelT = 0, bMin = 0, bMax = 0, media = 0;   // cabeça baixa e parada
+  let quietoT = 0, andouT = 0, estavelT = 0, bMin = 0, bMax = 0, media = 0;   // cabeça baixa e parada
+  let foraT = 0, recuou = false;           // desde que saiu do alto, e se foi para trás
+  const alto = { x: 0, z: 0, fx: 0, fz: -1, tem: false }, aqui = { x: 0, z: 0 };
+  let trocaT = TROCA_S, trocaDe = 0;       // o deslize em curso
   let remedirT = -1, saltou = false;
 
   /* onde o olho fica no jogo quando a cabeça está na postura normal */
@@ -88,12 +101,25 @@ export function criarAlturaXR({ armazem = null } = {}) {
   /* o deslocamento já no lugar, de uma vez; `rapido` = já estava escuro */
   function encaixar(rapido = false) {
     const d = alvo();
-    if (!rapido && Math.abs(d - desloc) > SALTO) saltou = true;
-    desloc = d;
+    if (!rapido && Math.abs(d - visivel()) > SALTO) saltou = true;
+    desloc = trocaDe = d; trocaT = TROCA_S;
   }
+  /* o que se vê: o teto só morde com a vista erguida (ver `desloc` no fim) */
+  function visivel() {
+    return desloc > 0 && y > 0 ? Math.max(0, Math.min(desloc, Math.max(olhoDePe(), OLHO_EM_PE) + FOLGA_TETO - y)) : desloc;
+  }
+  /* parte de onde a vista ESTÁ: com o teto mordendo, partir do valor cheio era um salto */
   function adotar(v) {
+    trocaDe = desloc = visivel(); trocaT = 0;
     ref = trava(v, REF_FAIXA);
-    altoT = baixoT = estavelT = 0;
+    altoT = 0; subiuDeVez();
+  }
+  function subiuDeVez() { quietoT = andouT = estavelT = foraT = 0; recuou = false; }
+  function deslizar(dt) {
+    if (trocaT >= TROCA_S) return;
+    trocaT = Math.min(TROCA_S, trocaT + dt);
+    const k = trocaT / TROCA_S;
+    desloc = trocaDe + (alvo() - trocaDe) * k * k * (3 - 2 * k);
   }
 
   function subiu(dt) {
@@ -104,22 +130,44 @@ export function criarAlturaXR({ armazem = null } = {}) {
     if (altoT >= (levantou ? SUSTENTA_LEVANTOU : SUSTENTA)) adotar(altoMin);
   }
 
-  function desceu(dt, s) {
-    if (modo === 'empe' || y > ref - BAIXOU) { baixoT = estavelT = 0; return; }
+  function desceu(dt, s, c) {
+    const kPos = Math.min(1, dt / 0.4);
+    if (c) { aqui.x += (c.x - aqui.x) * kPos; aqui.z += (c.z - aqui.z) * kPos; }
+    if (modo === 'empe' || y > ref - BAIXOU) {
+      subiuDeVez();
+      /* onde a pessoa estava em pé, e para onde olhava, com atraso de propósito:
+         quem vai sentar joga o tronco à frente ANTES de descer */
+      if (c) {
+        const k = alto.tem ? Math.min(1, dt / 0.6) : 1;
+        if (!alto.tem) { aqui.x = c.x; aqui.z = c.z; }
+        alto.x += (c.x - alto.x) * k; alto.z += (c.z - alto.z) * k;
+        alto.fx += (c.fx - alto.fx) * k; alto.fz += (c.fz - alto.fz) * k; alto.tem = true;
+      }
+      return;
+    }
+    foraT += dt;
     if (!estavelT) bMin = bMax = media = y;
-    media += (y - media) * Math.min(1, dt / 0.4);      // adota onde a cabeça ficou, não o fim da descida
+    media += (y - media) * kPos;           // adota onde a cabeça ficou, não o fim da descida
     bMin = Math.min(bMin, y); bMax = Math.max(bMax, y);
-    if (bMax - bMin > ESTAVEL) { bMin = bMax = media = y; baixoT = estavelT = 0; }
+    if (bMax - bMin > ESTAVEL) { bMin = bMax = media = y; quietoT = andouT = estavelT = 0; }
     estavelT += dt;
-    if (!s.ocupado) baixoT += dt * (s.andando ? SENTOU_ANDANDO : 1);
+    quietoT = s.ocupado ? 0 : quietoT + dt;
+    if (s.andando && !s.ocupado) andouT += dt;
+    if (alto.tem && foraT <= DESCIDA_S) {
+      const n = Math.hypot(alto.fx, alto.fz) || 1;
+      recuou = -((aqui.x - alto.x) * alto.fx + (aqui.z - alto.z) * alto.fz) / n >= RECUOU;
+    }
     const cadeira = media >= SENTADO_FAIXA[0] && media <= SENTADO_FAIXA[1];
-    /* encurvar-se na cadeira também conta: a referência acompanha */
-    const jaSentado = ref < LIMIAR_EM_PE;
-    if (s.calmo ? estavelT >= SENTOU_CALMO_S
-      : (cadeira || jaSentado) && (baixoT >= SENTOU_S || (s.levanta && estavelT >= SENTOU_PEDIU_S))) adotar(media);
+    const sentou = s.calmo ? estavelT >= SENTOU_CALMO_S
+      : ref < LIMIAR_EM_PE ? !agachado && quietoT >= CURVOU_S
+        : cadeira && ((recuou && quietoT >= SENTOU_S) || andouT >= SENTOU_ANDANDO_S);
+    const pediu = s.levanta && estavelT >= SENTOU_PEDIU_S && (cadeira || ref < LIMIAR_EM_PE);
+    if (sentou || pediu) adotar(media);
   }
 
-  function medir(dt, leitura, sinais = PARADO) {
+  /* `cabeca` = { x, z, fx, fz }: posição e frente no cômodo, em metros. Sem ela não
+     há como ver o recuo, e a dúvida fica do lado do AGACHADO. */
+  function medir(dt, leitura, sinais = PARADO, cabeca = null) {
     const s = sinais || PARADO;
     /* LEITURA DE ORIGEM ERRADA (~0, sem erro nenhum no console) não é agachar. */
     suspeita = !(Number.isFinite(leitura) && leitura > LEITURA_MIN);
@@ -129,16 +177,14 @@ export function criarAlturaXR({ armazem = null } = {}) {
     else if (remedirT >= 0) {
       remedirT -= dt;
       if (remedirT < 0) { adotar(y); encaixar(); }
-    } else { subiu(dt); desceu(dt, s); }
+    } else { subiu(dt); desceu(dt, s, cabeca); }
 
     const queda = Math.max(0, ref - y);
     frac = Math.min(1, queda / AGACHA_CHEIO);
     if (queda >= AGACHA_ENTRA) agachado = true;
     else if (queda <= AGACHA_SAI) agachado = false;
 
-    const falta = alvo() - desloc;
-    if (Math.abs(falta) > SALTO) encaixar();
-    else desloc += Math.sign(falta) * Math.min(Math.abs(falta), DESLIZA * dt);
+    deslizar(dt);
   }
 
   return {
@@ -151,15 +197,13 @@ export function criarAlturaXR({ armazem = null } = {}) {
     /* sessão nova, pessoa em outra postura */
     zerar() {
       ref = y = desloc = frac = 0; agachado = suspeita = saltou = false;
-      altoT = baixoT = estavelT = 0; remedirT = -1;
+      altoT = 0; subiuDeVez(); remedirT = -1; trocaT = TROCA_S; trocaDe = 0; alto.tem = false;
     },
-    /* true uma vez por troca grande: quem desenha pisca a vista */
+    /* true uma vez por troca grande e PEDIDA: quem desenha pisca a vista */
     saltou() { const s = saltou; saltou = false; return s; },
     /* O TETO: sentado que se levanta não espia por cima de nada enquanto a
        altura nova não é medida. Só morde com a vista erguida. */
-    get desloc() {
-      return desloc > 0 && y > 0 ? Math.max(0, Math.min(desloc, ref + desloc + FOLGA_TETO - y)) : desloc;
-    },
+    get desloc() { return visivel(); },
     get olhoDePe() { return olhoDePe(); },
     get ref() { return ref; },
     get altura() { return y; },
