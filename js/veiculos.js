@@ -170,7 +170,7 @@ export function criarVeiculos(deps) {
       _w.set(rand(-1, 1), rand(0.6, 1.6), rand(-1, 1)).normalize().multiplyScalar(rand(5, 11));
       FX.spawnParticle(_v, _w, i % 3 ? 0x2a2b2e : 0x5a3a22, rand(0.12, 0.3), rand(0.9, 1.6), 14);
     }
-    if (it.ref === Heli) Heli.remover();
+    if (it.ref.remover) it.ref.remover();       // helicóptero, caminhão de evento
     else Car.remover(it.ref);
     if (dentro && !online()) matarOcupante();
   }
@@ -187,7 +187,7 @@ export function criarVeiculos(deps) {
   function restaurar() {
     for (const it of itens) {
       it.vida = it.vidaMax; it.estado = 'inteiro'; it.inteiro = true; it.avisou = 0; it.queimaAte = 0;
-      if (it.ref === Heli) Heli.restaurar();
+      if (it.ref.restaurar) it.ref.restaurar();
       else Car.restaurar(it.ref);
     }
   }
@@ -231,6 +231,8 @@ export function criarVeiculos(deps) {
   }
 
   return Object.assign(api, {
+    /* veículo que entra e sai com um evento (js/eventosdesenho.js, solo) */
+    acrescentar: novoItem, retirar(it) { const i = itens.indexOf(it); if (i >= 0) itens.splice(i, 1); },
     itens, porId, meu, raio, bloqueio, segmento, acertarBala, explosao,
     aplicarVida, queimar, explodir, aplicarLista, restaurar, update,
     TIPOS: VV.TIPOS, ARMAS: VV.DANO_BALA_MAX,

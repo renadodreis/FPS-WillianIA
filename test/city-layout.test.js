@@ -179,3 +179,17 @@ test('rua: postes, árvores, banca, ponto e carros cobertos ficam fora da faixa,
   for (let i = 0; i < pontos.length; i++) for (let j = 0; j < i; j++)
     assert.ok(Math.hypot(pontos[i][0] - pontos[j][0], pontos[i][1] - pontos[j][1]) > 1.7, `duas peças em ${pontos[i]} e ${pontos[j]}`);
 });
+
+/* a quadra (entre a calçada e a parede) ganhou piso: a roda não pode soar nem escorregar como na terra */
+test('a roda pisa em piso duro na quadra inteira, e fora da cidade não', async () => {
+  const { criarPisos, PISOS } = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'pisos.js')).href);
+  const { pisoEm } = criarPisos({ cidade: L.pisoDaRoda });
+  let n = 0, terra = 0;
+  for (let x = -60; x <= 60; x++) for (let z = -60; z <= 60; z++) {
+    if (!L.naQuadra(x, z)) continue;
+    n++; if (pisoEm(...W(x, z)) === PISOS.terra) terra++;
+  }
+  assert.ok(n > 1000, `sonda cega: ${n} pontos`);
+  assert.equal(terra, 0, `${terra} de ${n} pontos da quadra soam como terra`);
+  assert.equal(pisoEm(...W(300, 0)), PISOS.terra);
+});

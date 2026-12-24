@@ -7,7 +7,7 @@ import { noSeed } from './meshutils.js';
 import { criarPisos } from './pisos.js';
 import { criarDinamica, atritoDaLataria } from './fisicacarro.js';
 import { criarRastro } from './rastrocarro.js';
-import { cityCategory } from './citylayout.js';
+import { pisoDaRoda } from './citylayout.js';
 
 /* O ANALÓGICO COMO VOLANTE E PEDAL (headset). Virado em tecla ele só sabia
    esterço cheio ou nenhum: encostar o polegar jogava o carro na curva inteira, e
@@ -26,7 +26,7 @@ export function volanteAnalogico(px, py) {
 export function createCar(deps) {
   const { getMove = () => null, damp, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
     surfaceAt = null, molhado = () => 0 } = deps;
-  const Pisos = criarPisos({ surfaceAt, cidade: cityCategory });
+  const Pisos = criarPisos({ surfaceAt, cidade: pisoDaRoda });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
      barranco em rampas laterais — raio nascia DENTRO do terreno, o contato

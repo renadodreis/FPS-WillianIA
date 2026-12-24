@@ -360,6 +360,10 @@ export function createSFX(deps) {
     ding(pos)        { spat(pos, 'toy', BUS.world, 0.2, () => { blip(1320, 0.12, 'sine', 0.13); later(20, () => blip(1760, 0.14, 'sine', 0.07)); }); }, // aro
     xyloNote(freq, pos) { spat(pos, 'toy', BUS.world, 0.26, () => { blip(freq || 660, 0.24, 'triangle', 0.13); blip((freq || 660) * 2, 0.09, 'sine', 0.04); }); }, // xilofone
     explosion(pos) { spat(pos, 'boom', BUS.world, 1.0, () => { noise(0.95, 0.75, 320, 38, 0.4); blip(58, 0.55, 'sine', 0.35, -32); blip(120, 0.3, 'sawtooth', 0.15, -70); }); },
+    /* ---- eventos (js/eventos.js): cada chamada é meio segundo de motor, na posição dele ---- */
+    aviao(pos)      { spat(pos, 'boom', BUS.world, 0.62, () => { blip(74, 0.6, 'sawtooth', 0.16, -2); blip(77.5, 0.6, 'sawtooth', 0.14, 2); blip(149, 0.6, 'square', 0.035); noise(0.6, 0.12, 420, 300, 0.7); }); },
+    motorLonge(pos) { spat(pos, 'vehicle', BUS.world, 0.55, () => { blip(46, 0.52, 'sawtooth', 0.2, 3); blip(69, 0.52, 'square', 0.06, -3); noise(0.5, 0.1, 260, 180, 0.8); }); },
+    caixaAbre(pos)  { spat(pos, 'toy', BUS.world, 0.5, () => { noise(0.07, 0.3, 1800, 500, 1.2); blip(190, 0.1, 'square', 0.08, -60); later(130, () => { noise(0.2, 0.14, 900, 240, 0.8); blip(523, 0.12, 'triangle', 0.09); }); later(260, () => blip(784, 0.18, 'triangle', 0.1)); }); },
     pickup()    { spat(null, 'small', BUS.ui, 0.18, () => { blip(880, 0.06, 'triangle', 0.11); later(80, () => blip(1320, 0.08, 'triangle', 0.12)); }); },
     medkit()    { spat(null, 'small', BUS.ui, 0.28, () => { blip(620, 0.08, 'sine', 0.12); later(140, () => blip(930, 0.12, 'sine', 0.12)); }); },
     roar(pos)      { spat(pos, 'creature', BUS.world, 0.9, () => { blip(88, 0.85, 'sawtooth', 0.3, -42); noise(0.75, 0.4, 480, 55, 0.6); }); },
