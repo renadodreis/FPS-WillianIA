@@ -456,6 +456,11 @@ describe('SOLO no celular pelo caminho real — menu por toque, analógico até 
     const usar = await h.play(() => window.__TR.naTela('use'));
     const u = await h.play(() => window.__TR.centro(window.__TR.btn('use')));
     await dedos.tap(24, u.x, u.y);
+    await sleep(1500);
+    /* o primeiro toque ABRE (a tampa sobe e o que havia dentro vem para a mão); o segundo é o de guardar */
+    const abriu = await h.play(b => window.__game.Structures.chestSpots.some(s => Math.hypot(s.x - b.x, s.z - b.z) < 0.1 && !s.cheio && s.arte.lid.rotation.x < -1), bau);
+    assert.ok(abriu, 'tocou o USAR ao lado do baú cheio e ele não abriu');
+    await dedos.tap(25, u.x, u.y);
     await sleep(300);
     const msg = await h.play(() => document.getElementById('centerMsg').textContent);
     console.log(`  [solo] ${bau.total} baús desenhados; chegou a ${chegou.d.toFixed(2)} m do mais perto; ` +
