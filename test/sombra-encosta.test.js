@@ -42,13 +42,13 @@ describe('a sombra encosta em quem a faz', { timeout: 280000 }, () => {
     await h.page.waitForFunction('window.__game.Volcano.modelReady', { timeout: 60000 });
     await hora(0.5);
     const r = await h.play(() => {
-      const T = window.__MP.THREE, S = window.__MP.scene, V = { x: 420, z: -420, r: 114 }, d = window.__sombra.dirSol(); let malha = null;   // V: js/terrain.js
+      const T = window.__MP.THREE, S = window.__MP.scene, V = { x: 420, z: -420, r: 114 }; let malha = null;   // V: js/terrain.js
       S.traverse(o => { if (o.isMesh && o.receiveShadow && o.castShadow && !o.isInstancedMesh) { const b = new T.Box3().setFromObject(o), s = b.getSize(new T.Vector3()); if (s.x > V.r * 1.6 && Math.abs((b.min.x + b.max.x) / 2 - V.x) < 5) malha = o; } });
-      const p = new T.Vector3(V.x, 0, V.z).addScaledVector(new T.Vector3(d.x, 0, d.z).normalize(), V.r * 0.6);
-      const raio = new T.Raycaster(new T.Vector3(p.x, 500, p.z), new T.Vector3(0, -1, 0)); malha.updateWorldMatrix(true, true); p.y = raio.intersectObject(malha)[0].point.y;
-      return { perto: window.__sombra.listras([malha], p, 18), longe: window.__sombra.listras([malha], p, 60) };
+      const { p, nl } = window.__sombra.rasante(malha, V.x, V.z, V.r);
+      return { nl, perto: window.__sombra.listras([malha], p, 18), longe: window.__sombra.listras([malha], p, 60) };
     });
     console.log('vulcão', JSON.stringify(r));
+    assert.ok(r.nl > 0.25 && r.nl < 0.6, `pré-condição: o sol rasa a encosta (n·l ${r.nl.toFixed(2)})`);
     for (const k of ['perto', 'longe']) {
       assert.ok(r[k].vista > 0.6, `pré-condição: a encosta enche ${(r[k].vista * 100).toFixed(0)} % da imagem (${k})`);
       assert.ok(r[k].listra < 0.05, `${(r[k].listra * 100).toFixed(0)} % da encosta iluminada em listras (${k})`);
