@@ -15,7 +15,7 @@
    Uso: node scripts/vr-gpu.js [--port=3277] [--pose=cidade] [--var=semCeu,semFosco] [--pares=3] [--n=16] [--out=x.json]
    `--var=some:cityMesh` esconde a malha com esse nome; `--censo=20` lista as 20
    malhas mais caras do quadro (chamadas e triângulos, vista e sombra).
-   Pose `cidade` é o heliponto (a do vr:baseline); `rua` é o cruzamento, na altura
+   `--pose=spawn,chuva` compara o mesmo lugar com e sem chuva. Pose `cidade` é o heliponto (a do vr:baseline); `rua` é o cruzamento, na altura
    de quem joga.
    A porcentagem compara o 1º quartil de blocos de 5 quadros alternados (A B B A):
    com janela longa, o clock da GPU variava mais (+83 % numa variante que desliga
@@ -110,6 +110,14 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
           return () => { R.shadowMap.enabled = e; sois.forEach((l, i) => { l.castShadow = c[i]; }); }; },
         semGrama: esconder(o => o.isInstancedMesh && o.geometry && o.geometry.attributes.aTrack),
         semCeu: esconder(o => o.isSky),
+        // a grama na frente da fila, o pior caso da ordem antiga (centro na origem do mundo): a imagem é a mesma
+        gramaAntes: () => { const l = []; S.traverse(o => { if (o.isMesh && o.name === 'tapeteDeGrama') l.push(o); });
+          l.forEach(o => { o.renderOrder = -1; }); return () => l.forEach(o => { o.renderOrder = 0; }); },
+        // a nuvem somando as 10 oitavas por pixel, como era (js/nuvens.js)
+        nuvemPorOitava: () => { let m; S.traverse(o => { if (o.isSky) m = o.material; }); const f = m.fragmentShader;
+          m.fragmentShader = f.replace(/pilha\( cloudUV/g, 'fbm( cloudUV'); m.needsUpdate = true;
+          return () => { m.fragmentShader = f; m.needsUpdate = true; }; },
+        semTom: () => { const t = R.toneMapping; R.toneMapping = 0; return () => { R.toneMapping = t; }; },
         // de que o quadro é feito: PIXEL (cai com o tamanho) ou VÉRTICE (não cai)
         quartoDosPixels: () => { R.domElement.width = LARG / 2; R.domElement.height = ALT / 2;
           return () => { R.domElement.width = LARG; R.domElement.height = ALT; }; },
@@ -170,17 +178,18 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
           .sort((a, b) => b.tris - a.tris);
       };
       const F = G.Structures;
-      const poses = { spawn: null, cidade: F.heliSpot, castelo: F.FORT_POS, rua: { x: F.heliSpot.x + 34, z: F.heliSpot.z + 34, yaw: Math.PI / 4 } };
+      const poses = { spawn: null, chuva: null, cidade: F.heliSpot, castelo: F.FORT_POS, rua: { x: F.heliSpot.x + 34, z: F.heliSpot.z + 34, yaw: Math.PI / 4 } };
       const saida = { gpu: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL), luzes: {}, poses: {} };
       const pt = []; S.traverse(o => { if (o.isPointLight) pt.push(+o.intensity.toFixed(1)); });
       saida.luzes = { sois: sois.length, pontuais: pt };
       for (const [nome, p] of Object.entries(poses)) {
-        if (so && so !== nome) continue;
+        if (so && !so.split(',').includes(nome)) continue;
         MP.setTimeScale(1);
         if (p) { G.player.pos.set(p.x, G.groundAt(p.x, p.z, 999) + 1, p.z); G.player.vel.set(0, 0, 0); }
         const yaw = (p && p.yaw) || 0;
         window.__xrEmulado.quaternion.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
-        await espera(1200);
+        G.Env.weather = nome === 'chuva' ? 'chuva' : 'limpo';
+        await espera(nome === 'chuva' ? 9000 : 1200);
         MP.setTimeScale(0);
         if (CENSO) (saida.censo = saida.censo || {})[nome] = await censo();
         const o = saida.poses[nome] = { base: await medir() };

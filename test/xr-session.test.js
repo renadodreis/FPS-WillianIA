@@ -132,6 +132,17 @@ describe('entrar em VR', () => {
     assert.ok(renderer.chamadas.includes('antes'));
   });
 
+  it('?ffr= pede o nível de foveação pelo nome que a Meta documenta; sem ele, nada muda', async () => {
+    const { ffrPedida } = await import('../js/xr/xrboot.js');
+    assert.equal(ffrPedida('?a=1'), null);
+    assert.equal(ffrPedida('?ffr=tudo'), null);
+    const f = ffrPedida('?a=1&ffr=low');
+    await createXrSession({ renderer, navigator: nav, recursos: [f.recurso] }).enter();
+    await xs.enter();
+    assert.ok(nav.pedidos[0].init.optionalFeatures.includes('low-fixed-foveation-level'));
+    assert.ok(!nav.pedidos[1].init.optionalFeatures.some(x => /foveation/.test(x)));
+  });
+
   it('liga renderer.xr.enabled', async () => {
     await xs.enter();
     assert.equal(renderer.xr.enabled, true);

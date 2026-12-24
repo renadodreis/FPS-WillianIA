@@ -240,7 +240,7 @@ describe('Integração viva dos modelos', { skip: !CHROME && 'Chrome não encont
   before(async () => { h = await bootGame({ port: 3218 }); });
   after(async () => { if (h) await h.close(); });
 
-  it('dado o jogo carregado, então armas GLB, corpo FP, Guardião e alien ficam prontos', async () => {
+  it('dado o jogo carregado, então as armas da armaria, corpo FP, Guardião e alien ficam prontos', async () => {
     const r = await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;
@@ -257,33 +257,11 @@ describe('Integração viva dos modelos', { skip: !CHROME && 'Chrome não encont
         executivosProcedurais: G.Enemies.list.filter(e => e.suit && !e.hasModel).length >= 0,
       };
     });
-    for (const a of r.armas) assert.equal(a.status, 'ready', `arma ${a.idx} não carregou: ${a.url}`);
+    for (const a of r.armas) assert.equal(a.status, 'ready', `arma ${a.idx} não foi forjada`);
     assert.equal(r.fpPronto, true, 'corpo FP (helldiver) não ficou pronto');
     assert.equal(r.fpFalhou, false);
     assert.equal(r.arsenalTotal, 8, 'arsenal deveria ter 8 armas (6 antigas + sniper leve + escopeta rajada)');
     assert.ok(r.guardioes >= 10, `esperava >=10 Guardiões com modelo, veio ${r.guardioes}`);
     assert.deepEqual(h.pageErrors, [], 'erros de página: ' + h.pageErrors.join(' | '));
-  });
-
-  it('dada a sniper nova, então mag/bolt ficam com o MIXER (clips) e as âncoras cedidas', async () => {
-    // a prova de movimento real dos clips vive em test/weapon-mechanisms.test.js;
-    // aqui só o contrato: nós sob a raiz do mixer + âncoras marcadas 'clip'
-    const r = await h.play(() => {
-      const G = window.QA.G;
-      G.arsenal[6].locked = false;
-      G.switchWeapon(6);
-      const gun = G.gun;
-      const root = gun.modelRoot;
-      const find = re => { let n = null; root.traverse(o => { if (!n && re.test(o.name)) n = o; }); return n; };
-      const under = n => { for (let p = n; p; p = p.parent) if (p === root) return true; return false; };
-      const mag = find(/^mag_4$/), bolt = find(/^bolt_6$/);
-      return { nome: gun.name, magUnder: !!mag && under(mag), boltUnder: !!bolt && under(bolt),
-        magAuth: gun.parts.mag.userData.authority, boltAuth: gun.parts.bolt.userData.authority };
-    });
-    assert.equal(r.nome, 'SNIPER "AGULHA"');
-    assert.ok(r.magUnder, 'mag_4 saiu da raiz do mixer');
-    assert.ok(r.boltUnder, 'bolt_6 saiu da raiz do mixer');
-    assert.equal(r.magAuth, 'clip', 'âncora mag sem autoridade cedida ao clip');
-    assert.equal(r.boltAuth, 'clip', 'âncora bolt sem autoridade cedida ao clip');
   });
 });

@@ -28,7 +28,7 @@
    ================================================================ */
 
 export function createXrSession({ renderer, navigator: nav,
-  onEnter = () => {}, onExit = () => {}, onVisibility = () => {}, antes = () => {} } = {}) {
+  onEnter = () => {}, onExit = () => {}, onVisibility = () => {}, antes = () => {}, recursos = [] } = {}) {
   let sessao = null;
   let abrindo = null;          // promessa em voo: dois cliques, uma sessão
   let visibilidade = 'visible';
@@ -73,7 +73,7 @@ export function createXrSession({ renderer, navigator: nav,
       try {
         const s = await xr.requestSession('immersive-vr', {
           requiredFeatures: ['local-floor'],
-          optionalFeatures: ['bounded-floor', 'hand-tracking', 'layers'],
+          optionalFeatures: ['bounded-floor', 'hand-tracking', 'layers', ...recursos],
         });
         // ORDEM: referência primeiro, sessão depois (ver cabeçalho)
         renderer.xr.setReferenceSpaceType('local-floor');

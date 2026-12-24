@@ -96,18 +96,24 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
       const m = ceu.material, novo = m.fragmentShader;
       const est = q => { let s = 0, s2 = 0, n = 0; for (let i = 0; i < q.b.length; i += 4) { const l = q.b[i] * 0.2126 + q.b[i + 1] * 0.7152 + q.b[i + 2] * 0.0722; s += l; s2 += l * l; n++; } return { media: s / n, dp: Math.sqrt(s2 / n - (s / n) ** 2) }; };
       const cob = m.uniforms.cloudCoverage.value;
-      const tex = est(F.quadro());
+      const pronta = F.quadro(), tex = est(pronta);
+      // a pilha assada contra as 10 oitavas somadas por pixel, da mesma grade: o mesmo céu, pixel a pixel
+      const oitavas = novo.replace(/pilha\( cloudUV/g, 'fbm( cloudUV');
+      m.fragmentShader = oitavas; m.needsUpdate = true;
+      const somada = F.quadro(), dif = { mudou: oitavas !== novo, max: 0, media: 0 };
+      for (let i = 0; i < somada.b.length; i++) if (i % 4 < 3) { const d = Math.abs(somada.b[i] - pronta.b[i]); dif.max = Math.max(dif.max, d); dif.media += d / (somada.b.length * 0.75); }
       m.uniforms.cloudCoverage.value = 0; const limpo = est(F.quadro()); m.uniforms.cloudCoverage.value = cob;
-      m.fragmentShader = novo.replace(/return texture2D\( uRuido[^;]*;/, `
+      m.fragmentShader = oitavas.replace(/return texture2D\( uRuido[^;]*;/, `
         float a = hash( i ), b = hash( i + vec2( 1.0, 0.0 ) ), c = hash( i + vec2( 0.0, 1.0 ) ), d = hash( i + vec2( 1.0, 1.0 ) );
         f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y );`);
-      const trocou = m.fragmentShader !== novo; m.needsUpdate = true;
+      const trocou = m.fragmentShader !== oitavas; m.needsUpdate = true;
       const calc = est(F.quadro());
       m.fragmentShader = novo; m.needsUpdate = true;
-      return { tex, calc, limpo, trocou };
+      return { tex, calc, limpo, trocou, dif };
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.trocou, 'cenário: o ruído calculado não voltou');
+    assert.ok(r.trocou && r.dif.mudou, 'cenário: o ruído calculado não voltou');
+    assert.ok(r.dif.max <= 4 && r.dif.media < 0.6, `a nuvem assada mudou o céu: ${JSON.stringify(r.dif)}`);
     assert.ok(Math.abs(r.calc.dp - r.limpo.dp) + Math.abs(r.calc.media - r.limpo.media) > 1, 'cenário: não há nuvem na vista');
     assert.ok(Math.abs(r.tex.media - r.calc.media) < 4, `brilho do céu ${r.tex.media.toFixed(1)} contra ${r.calc.media.toFixed(1)}`);
     assert.ok(Math.abs(r.tex.dp - r.calc.dp) < 4, `contraste ${r.tex.dp.toFixed(1)} contra ${r.calc.dp.toFixed(1)}`);

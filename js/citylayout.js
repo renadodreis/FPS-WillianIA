@@ -75,11 +75,15 @@ export function footprintRect(lot, pad = 0) {
 // torre no centro (footprint 18×18)
 const TOWER_HALF = 9;
 
+/* os retângulos prontos: a grama consulta isto POR LÂMINA, e refazer a conta (com o
+   `toFixed` do lotDepth) a cada consulta era metade do custo dela na cidade */
+const PREDIOS = LOTS.map(lot => footprintRect(lot, 0.6));
+
 /* categorias em coordenadas LOCAIS (barato: só retângulos/discos) */
 function localCategory(lx, lz) {
   // torre e prédios: footprint (sem grama, chão sob prédio)
   if (Math.abs(lx) <= TOWER_HALF + 0.5 && Math.abs(lz) <= TOWER_HALF + 0.5) return 'footprint';
-  for (const lot of LOTS) if (inRect(lx, lz, footprintRect(lot, 0.6))) return 'footprint';
+  for (const r of PREDIOS) if (inRect(lx, lz, r)) return 'footprint';
   // canteiros verdes têm prioridade sobre a praça/asfalto
   for (const g of GREENS) if (inRect(lx, lz, g)) return 'green';
   // ruas (asfalto)
