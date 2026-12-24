@@ -5051,6 +5051,7 @@ function lerPassos(plataforma, modo) {
     e.vida = player.health / player.maxHealth; e.kits = inventory.medkits; e.granadas = inventory.nades; e.carne = inventory.meat;
     e.miras = WeaponRig.miras(gun); e.miraId = (WeaponRig.activeSight(gun) || {}).id;
     e.duasMaos = XRArma.duasMaos(); e.penteNaMao = XRArma.recarga().penteNaMao;
+    e.porCartucho = !!gun.parts.pump; e.pusCartucho = !!XRArma.cartuchoEventos();
     e.inimigoDist = Infinity;
     for (const o of br ? window.__MP_remotePlayers || [] : Enemies.list)
       if (o.alive) e.inimigoDist = Math.min(e.inimigoDist, o.group.position.distanceTo(player.pos));
