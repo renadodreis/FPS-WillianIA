@@ -154,3 +154,42 @@ it('a coluna do esportivo não tapa a curva à esquerda, e o resto do carro fica
   assert.ok(depois.every(([e]) => e > 2), 'a coluna sumiu');
   assert.ok(mexidos > 0 && mexidos < 40 && longe < 0.09, `mexeu além da coluna: ${mexidos} vértices, ${longe} m`);
 });
+
+/* Dirigindo pelo analógico, a mão desenhada vai com o aro. Na curva à esquerda a direita
+   subia até o alto do volante, na frente da faixa do esportivo: em plena curva não havia
+   velocidade para ler (test/xr-um-aperto viu "maoDireita" no lugar do visor). */
+it('em curva, a mão que vai com o volante não tapa o velocímetro', async () => {
+  const { criarCabines, OLHO } = await import('../js/cabines.js'), { criarMotoristas } = await import('../js/motorista.js');
+  const pincel = new Proxy({}, { get: () => () => {}, set: () => true }), doc = { createElement: () => ({ getContext: () => pincel }) };
+  for (const n in CARROS) {
+    const { T, ms } = await opacas(CARROS[n]), g = new T.Group(), R = new T.Raycaster(), p = new T.Vector3(), C = criarCabines({ doc });
+    const M = criarMotoristas(), v = { group: g, cfg: { name: n } };
+const corpo = new T.Group();             // o volante do buggy é uma peça do modelo: a carroceria vai junto
+    for (const m of ms) {
+      const q = m.geometry.attributes.position, a = new Float32Array(q.count * 3), k = new T.BufferGeometry();   // o do disco é inteiro de 16 bits
+      for (let i = 0; i < q.count; i++) { p.fromBufferAttribute(q, i).applyMatrix4(m.matrixWorld); p.y -= CARROS[n][5]; p.toArray(a, i * 3); }
+      k.setAttribute('position', new T.BufferAttribute(a, 3)); k.setIndex(m.geometry.index); corpo.add(new T.Mesh(k, m.material));
+    }
+    corpo.position.y = CARROS[n][5]; g.add(corpo); C.entrar(n, g, corpo);
+    assert.ok(C.aro, `${n}: sem volante`);
+    const pior = { ve: 1, a: 0 }, ang = [];
+    for (let a = -2; a <= 2.01; a += 0.2) {
+      M.pousar(v, C.aro, { giro: a, cabeca: false }); g.updateMatrixWorld(true);
+      ang.push(M.de(v).lados.map(L => L.ang));
+      let visor = null; const resto = [];
+      g.traverse(m => { let ok = m.isMesh; for (let q = m; q && ok; q = q.parent) ok = q.visible; if (ok) { if (m.name === 'velocimetroDaCabine') visor = m; else if (!m.material.transparent) resto.push(m); } });
+      visor.geometry.computeBoundingBox(); const b = visor.geometry.boundingBox; let ve = 0, total = 0;
+      for (const olho of [-0.032, 0.032]) for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) {
+        const o = new T.Vector3().fromArray(OLHO[n]); o.z += olho;
+        p.set(b.min.x + (b.max.x - b.min.x) * i / 8, b.min.y + (b.max.y - b.min.y) * j / 4, 0).applyMatrix4(visor.matrixWorld).sub(o);
+        const longe = p.length(); R.set(o, p.normalize()); R.far = longe - 0.002; total++;
+        if (!R.intersectObjects(resto, false).length) ve++;
+      }
+      if (process.env.VER) console.log(n, a.toFixed(1), (ve / total).toFixed(2));
+      if (ve / total < pior.ve) { pior.ve = ve / total; pior.a = a; }
+    }
+    console.log(`      ${n}: no pior giro (${pior.a.toFixed(1)} rad) ${(100 * pior.ve).toFixed(0)} % do visor à vista`);
+    assert.ok(pior.ve > 0.95, `${n}: com o volante a ${pior.a.toFixed(1)} rad só ${(100 * pior.ve).toFixed(0)} % do visor aparece`);
+    assert.ok(ang[14][1] - ang[10][1] > 0.6, `${n}: a mão parou de acompanhar o volante`);
+  }
+});

@@ -23,7 +23,10 @@ import { OLHO, SOL } from './cabines.js';
 const FARDA = 0x59613f, FARDA2 = 0x4a5136, COLETE = 0x33372b, LUVA = 0x24272b, SOLA = 0x1a1816, BOTA = 0x2f2822, CASCO = 0x3f4632, VISEIRA = 0x11151a, PELE = 0xb9835a;
 const BRACO = 0.285, ANTE = 0.265;                 // ombro–cotovelo, cotovelo–punho
 const RAIO_ARO = 0.017;
-const MAO_MAX = 1.8;                               // daí em diante a mão fica e o aro passa por dentro dela
+/* até onde a mão vai com o aro; daí em diante ela fica e o aro passa por dentro dela. A
+   que desce vai longe. A que SOBE para antes do alto do volante, como quem empurra e
+   puxa: lá em cima ela ficava na frente do velocímetro, em plena curva */
+const MAO_MAX = 1.8, MAO_SOBE = 0.7;
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z), CIMA = v3(0, 1, 0);
 function pintar(g, hex) {
@@ -187,7 +190,7 @@ export function criarMotoristas() {
         const m = maos && maos[L.l < 0 ? 0 : 1];
         if (m && m.pos) { L.mao.position.copy(m.pos); L.mao.quaternion.copy(m.quat); }
         else {
-          const ang = m && Number.isFinite(m.ang) ? m.ang : L.base + Math.max(-MAO_MAX, Math.min(MAO_MAX, giro));
+          const ang = m && Number.isFinite(m.ang) ? m.ang : L.base + (L.l < 0 ? Math.max(-MAO_SOBE, Math.min(MAO_MAX, giro)) : Math.max(-MAO_MAX, Math.min(MAO_SOBE, giro)));
           L.ang = ang;
           L.mao.position.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0);
           if (m && m.fora && Number.isFinite(m.ang)) L.mao.position.add(m.fora);
