@@ -107,16 +107,19 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
         const v = window.__v, A = window.__A;
         if (!await v.entrar(nome)) return null;
         if (nome === 'HELI') { A.botao('right', 'a-button', 1); await A.espera(1500); A.botao('right', 'a-button', 0); }
+        await A.espera(500);
+        const cam = window.__MP.camera, refaz = cam.updateProjectionMatrix; let lentes = 0;
+        cam.updateProjectionMatrix = function () { lentes++; return refaz.call(this); };
         v.gravar();
         A.stick('left', 0, -1); await A.espera(1100);
         A.stick('left', 0.8, -0.8); await A.espera(1500);
-        const f = v.parar();
+        const f = v.parar(); cam.updateProjectionMatrix = refaz;
         await v.sair();
         const faixa = k => Math.max(...f.map(q => q[k])) - Math.min(...f.map(q => q[k]));
         let curva = 0, sobra = 0;
         for (let i = 1; i < f.length; i++) curva += v.volta(f[i].carro - f[i - 1].carro);
         for (const q of f) sobra = Math.max(sobra, Math.abs(v.volta(q.vista - q.carro)));
-        return { n: f.length, vel: Math.max(...f.map(q => q.vel)), dx: faixa('x'), dy: faixa('y'), dz: faixa('z'),
+        return { n: f.length, lentes, vel: Math.max(...f.map(q => q.vel)), dx: faixa('x'), dy: faixa('y'), dz: faixa('z'),
           curva: Math.abs(v.graus(curva)), sobra: v.graus(sobra), tomba: Math.max(...f.map(q => q.tomba)) };
       }, nome);
       assert.ok(r && r.n > 30, `sonda cega: ${JSON.stringify(r)}`);
@@ -125,6 +128,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       assert.ok(Math.hypot(r.dx, r.dy, r.dz) < 0.03, `o olho andou ${JSON.stringify(r)} dentro do veículo`);
       assert.ok(r.sobra < 3, `a vista ficou ${r.sobra.toFixed(1)}° para trás da frente do veículo`);
       assert.equal(r.tomba, 0, 'o horizonte do jogador inclinou');
+      if (nome !== 'HELI') assert.ok(r.lentes < 5, `acelerando de headset o campo de visão mudou ${r.lentes} vezes em ${r.n} quadros (cada uma refaz as sombras)`);
       if (nome === 'HELI' || nome === 'BUGGY') assert.ok(r.curva > 25, `a curva foi de ${r.curva.toFixed(0)}°: não prova nada`);
     });
   }

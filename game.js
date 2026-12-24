@@ -2372,6 +2372,8 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
   ocupados: () => window.__BR_takenCars,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
+let quadrosDeJogo = 0;
+function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
 let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
@@ -2649,7 +2651,8 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
 
   // ---- FOV: 75 base, 85 correndo, ADS por arma (55 / 62 / 26) ----
   // faca: botão direito é pose de guarda, sem zoom de arma de fogo
-  let fovTarget = state.driving ? Car.visao() : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
+  // em VR o fov não chega aos olhos, e cada mudança dele refaz as cascatas de sombra
+  let fovTarget = state.driving ? (XR.presenting ? 72 : Car.visao()) : lerp(lerp(75, 85, sprintT), gun.melee ? 75 : gun.adsFov, ads);
   const newFov = damp(fovCur, fovTarget, 11, dt);
   if (Math.abs(newFov - fovCur) > 0.001) {
     fovCur = newFov;
@@ -4827,6 +4830,7 @@ function tick(forceDt) {
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
     Car.update(dt, menuT);
+    prepararVeiculos();
     Heli.update(dt, menuT);
     Animals.update(dt, menuT);
     FX.update(dt);
@@ -4878,6 +4882,7 @@ function tick(forceDt) {
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
+  if (!(++quadrosDeJogo % 12)) prepararVeiculos();   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
