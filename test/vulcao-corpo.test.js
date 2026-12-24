@@ -120,12 +120,26 @@ describe('o corpo pisa na rocha desenhada do vulcão', { skip: !CHROME && 'Chrom
         const hv = rc.intersectObjects(malhas, false)[0], ht = rc.intersectObject(G.terrainMesh, false)[0];
         return Math.max(hv ? hv.point.y : -Infinity, ht ? ht.point.y : -Infinity);
       };
-      // pontos onde a rocha desenhada fica > 2 m acima do relevo (fora da calota)
+      /* Pontos onde a rocha desenhada fica > 2 m acima do relevo, com pelo menos 1,2 m
+         em volta (1,5 m): o carro assenta na encosta antes de a porta abrir e a saída
+         anda 1 a 3 m. A varredura antiga achava 6 pontos na beira do limite, e só UM
+         saía dentro da rocha; a estrada subiu o relevo daqui 2 a 14 cm (a beira larga
+         da serra) e ele deixou de servir. Os mais planos primeiro, a 6 m um do outro. */
+      const folga = (x, z) => G.Volcano.topo(x, z) - MP.heightAt(x, z), H = MP.heightAt, lista = [];
+      for (let i = -112; i <= 112; i++) for (let j = -112; j <= 112; j++) {
+        const x = V.lavaX + i, z = V.lavaZ + j;
+        if (Math.hypot(i, j) < 22 || folga(x, z) <= 2 || Math.abs(H(x, z + 2.6) - H(x, z)) >= 0.8) continue;
+        let menor = Infinity;
+        for (let a = 0; a < 8; a++) menor = Math.min(menor, folga(x + 1.5 * Math.cos(a * Math.PI / 4), z + 1.5 * Math.sin(a * Math.PI / 4)));
+        if (menor < 1.2) continue;
+        lista.push({ x, z, ladeira: Math.hypot(H(x + 1.3, z + 2.6) - H(x - 1.3, z + 2.6), H(x, z + 3.9) - H(x, z + 1.3)) });
+      }
+      lista.sort((a, b) => a.ladeira - b.ladeira);
       const pontos = [];
-      for (let k = 0; k < 3000 && pontos.length < 14; k++) {
-        const a = k * 2.399, rr = 30 + (k % 9) * 8;
-        const x = V.lavaX + Math.cos(a) * rr, z = V.lavaZ + Math.sin(a) * rr;
-        if (desenho(x, z) - MP.heightAt(x, z) > 2.0 && Math.abs(MP.heightAt(x, z + 2.6) - MP.heightAt(x, z)) < 0.8) pontos.push([x, z]);
+      for (const p of lista) {
+        if (pontos.length >= 14) break;
+        // quem confirma a rocha por cima é a malha desenhada, não a conta do produto
+        if (pontos.every(q => Math.hypot(q[0] - p.x, q[1] - p.z) > 6) && desenho(p.x, p.z) - H(p.x, p.z) > 2) pontos.push([p.x, p.z]);
       }
       const v = G.Car.vehicles.find(c => /BUGGY/.test(c.cfg.name));
       const out = { pontos: pontos.length, casos: [] };
@@ -155,7 +169,7 @@ describe('o corpo pisa na rocha desenhada do vulcão', { skip: !CHROME && 'Chrom
       return out;
     });
     t.diagnostic(`${r.pontos} pontos debaixo da rocha; ${JSON.stringify(r.casos)}`);
-    assert.ok(r.casos.length >= 1 && r.casos.every(c => !c.dirigindo && c.noChao), `cenário: ${JSON.stringify(r)}`);
+    assert.ok(r.casos.length >= 4 && r.casos.every(c => !c.dirigindo && c.noChao), `cenário: ${JSON.stringify(r)}`);
     for (const c of r.casos) assert.ok(c.enterrado < 0.3, `saiu do carro ${c.enterrado} m abaixo da rocha desenhada`);
   });
 
