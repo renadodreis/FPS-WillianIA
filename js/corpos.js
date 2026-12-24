@@ -7,9 +7,9 @@
    inimigo, com sombra por inimigo; agora doze soldados custam o que custa um.
 
    A animação sai do que o corpo FEZ, não de um relógio:
-   · o pé de apoio fica PARADO no chão. A passada avança com a distância andada
-     e o pé recua no corpo exatamente o que o corpo avançou (perna por cinemática
-     inversa, pé pousado na altura do terreno). Era o "andam patinando";
+   · o pé que pousa fica PREGADO no mundo, na inclinação do chão, até sair de
+     novo (perna por cinemática inversa). A passada avança com a distância
+     andada e com o giro. Era o "andam patinando";
    · andar de lado e de costas usa o mesmo passo, na direção do deslocamento;
    · mira, golpe, aviso, impacto e queda são números que o módulo do bicho
      escreve em `pose`, e a pose é função deles.
@@ -99,10 +99,14 @@ function dobrar(M1, M2, A, T, l1, l2, polo, frente) {
   const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
   _k.copy(polo).addScaledVector(_u, -polo.dot(_u)); if (_k.lengthSq() < 1e-8) _k.set(0, 0, 1); _k.normalize();
   _E.copy(A).addScaledVector(_u, a).addScaledVector(_k, h);
-  segmento(M1, A, _E, frente);
   _T2.copy(A).addScaledVector(_u, d);
+  /* a perna é uma DOBRADIÇA: a frente do osso sai do eixo do joelho. Tirada do
+     rumo do corpo, ela virava 180° quando a canela passava da horizontal */
+  if (!frente) { _dob.crossVectors(_k, _u); segmento(M1, A, _E, _fr.crossVectors(_dob, _Y.subVectors(A, _E))); segmento(M2, _E, _T2, _fr.crossVectors(_dob, _Y.subVectors(_E, _T2))); return; }
+  segmento(M1, A, _E, frente);
   segmento(M2, _E, _T2, frente);
 }
+const _dob = new THREE.Vector3();
 const _T2 = new THREE.Vector3();
 
 const moldes = {}, _bolas = [], _saida = [];
@@ -138,26 +142,33 @@ function criarIndividuo(especie, group, semente) {
     /* o que o módulo do bicho escreve */
     pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false },
     // o que o corpo fez
-    px: NaN, pz: NaN, fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
-    morte: -1, sx: 0, sz: 1, cai: 0, base: new THREE.Matrix4(), visto: false, quadros: 0, tique: 0, posadoEm: -1,
+    px: NaN, pz: NaN, py: 0, vx: 0, vz: 0, w: 0, pe: [novoPe(), novoPe()], fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
+    morte: -1, sx: 0, sz: 1, cai: 0, base: new THREE.Matrix4(), visto: false, semPes: false, ritmo: 1, tique: 0, posadoEm: -1, topo: 0, topoEm: -9,
     acerto: ACERTO[especie].map(a => ({ c: new THREE.Vector3(), r: a.r, part: a.part })),
     /* um quadro de jogo: passada, suavizações, queda. Barato: roda para todos */
     quadro(dt) {
       this.t += dt; this.tique++;
       const p = this.group.position, P = this.pose;
       if (this.morte >= 0) { this.morte += dt; return; }
-      const mx = p.x - this.px, mz = p.z - this.pz, d = Math.hypot(mx, mz);
-      this.px = p.x; this.pz = p.z;
-      if (dt > 0 && d < 1.2 && d === d) {
+      const mx = p.x - this.px, mz = p.z - this.pz, d = Math.hypot(mx, mz), y = this.group.rotation.y, solto = !(d < 1.2);
+      const dy = solto ? 0 : Math.atan2(Math.sin(y - this.py), Math.cos(y - this.py));
+      this.px = p.x; this.pz = p.z; this.py = y;
+      if (dt > 0 && !solto) {
         const v = d / dt, k = Math.min(1, dt * 10);
-        this.vel += (v - this.vel) * k;
+        this.vel += (v - this.vel) * k; this.vx += (mx / dt - this.vx) * k; this.vz += (mz / dt - this.vz) * k; this.w += (dy / dt - this.w) * k;
         if (d > 1e-4) {                          // direção do passo, no referencial do corpo
-          const y = this.group.rotation.y, c = Math.cos(y), s = Math.sin(y), lx = (mx * c - mz * s) / d, lz = (mx * s + mz * c) / d;
+          const c = Math.cos(y), s = Math.sin(y), lx = (mx * c - mz * s) / d, lz = (mx * s + mz * c) / d;
           const kd = Math.min(1, dt * 8); this.dx += (lx - this.dx) * kd; this.dz += (lz - this.dz) * kd;
 // sem normalizar: de frente para costas ele passa pelo zero, e normalizado nunca virava
         }
-        this.fase = (this.fase + d / this.ciclo() * TAU) % TAU;
-      } else this.vel *= 0.8;
+        /* o passo anda com a distância; virar no lugar também dá passo, e quem
+           parou com um pé no ar ou torto termina de se arrumar */
+        const giro = Math.min(2.4 * dt, Math.abs(dy) / 0.85), arruma = v < 0.25 && this.visto && this.torto() ? 1.5 * dt : 0, df = Math.max(d / this.ciclo(), giro, arruma);
+        this.fase = (this.fase + df * TAU) % TAU;
+        this.ritmo = Math.max(0.8, this.vel / this.ciclo(), Math.min(2.4, Math.abs(this.w) / 0.85));
+        /* fora da vista só o relógio do passo anda; os pés se acham quando ele aparece */
+        if (this.visto) passos(this, this.ritmo, false); else this.semPes = true;
+      } else { this.vel *= 0.8; if (solto) passos(this, 1, true); }
       this.amp += (suave((this.vel - 0.06) / 0.35) - this.amp) * Math.min(1, dt * 9);
       this.mira += (P.mira - this.mira) * Math.min(1, dt * 9);
       P.impacto = Math.max(0, P.impacto - dt * 3.2);
@@ -165,6 +176,15 @@ function criarIndividuo(especie, group, semente) {
     /* metros por ciclo (dois passos): 1,3 m andando, 2,3 correndo */
     ciclo() { return (especie === 'robo' ? 0.95 : 0.55) + 0.42 * Math.min(5, this.vel); },
     apoio() { return 0.62 - 0.27 * suave((this.vel - 1.6) / 2.2); },   // correndo, o pé fica menos tempo no chão
+    /* algum pé no ar, ou longe de onde ele descansa? */
+    torto() {
+      for (let i = 0; i < 2; i++) {
+        const q = this.pe[i]; if (q.ar) return true;
+        lugar(this, i, this.px, this.pz, this.py, _casa);
+        if (Math.hypot(q.x - _casa.x, q.z - _casa.z) > 0.09 || Math.abs(Math.atan2(Math.sin(q.f - this.py), Math.cos(q.f - this.py))) > 0.4) return true;
+      }
+      return false;
+    },
     /* morreu: `dx, dz` = para onde o golpe empurra (mundo) */
     morrer(dx = 0, dz = 1) {
       if (this.morte >= 0) return;
@@ -181,7 +201,7 @@ function criarIndividuo(especie, group, semente) {
           vx: this.sx * (0.8 + (i * 7 % 5) * 0.35) + acaso(13) * 0.16, vy: 1.2 + (i * 5 % 4) * 0.5, vz: this.sz * (0.8 + (i * 3 % 5) * 0.35) + acaso(11) * 0.16 };
       });
     },
-    viver() { this.morte = this.posadoEm = -1; this.px = NaN; this.vel = this.amp = 0; this.pose.golpe = -1; this.pose.impacto = 0; this.solta = null; },
+    viver() { this.morte = this.posadoEm = -1; this.px = NaN; this.vel = this.amp = this.vx = this.vz = this.w = 0; this.pose.golpe = -1; this.pose.impacto = 0; this.solta = null; },
     /* esferas no mundo, na pose de agora (quem foi desenhado neste quadro já a tem) */
     esferas() {
       if (this.posadoEm !== this.tique) { posar(this); this.posadoEm = this.tique; }
@@ -215,41 +235,135 @@ function criarIndividuo(especie, group, semente) {
   };
 }
 
-/* ---- pernas: o pé de apoio não sai do lugar ---- */
-function pernas(c, inclina, balanco) {
-  const { md, ossos } = c, esc = c.group.scale.y || 1, apoio = c.apoio(), larg = c.ciclo() * apoio * c.amp / esc;
-  const alto = (c.especie === 'robo' ? 0.11 : 0.075) + 0.035 * Math.min(4, c.vel), Lmax = (md.coxa + md.canela) * 0.985;
-  let topo = md.coxa + md.canela + md.tornozelo - 0.035 - 0.02 * c.amp;
-  const pe = c._pe || (c._pe = [{ x: 0, y: 0, z: 0, rx: 0, chao: 0 }, { x: 0, y: 0, z: 0, rx: 0, chao: 0 }]);
+/* ================= OS PÉS =================
+   O pé que pousa fica PREGADO no mundo — lugar, rumo e a inclinação do chão —
+   até a perna sair de novo, e a que está no ar mira onde o corpo VAI estar. Antes
+   a posição do pé era uma conta no referencial do corpo, certa só em linha reta e
+   no plano: virando no lugar a sola girava junto (1,6 m de sola arrastada em 9 s),
+   subindo ladeira ela escorregava de 18 a 34 cm por passada e entrava até 12 cm
+   no chão. Aqui se guarda o estado; `pernas` só desenha. test/pisada.test.js */
+const novoPe = () => ({ ar: false, f: 0, x: 0, y: 0, z: 0, gx: 0, gz: 0, de: { x: 0, y: 0, z: 0, f: 0, gx: 0, gz: 0, em: 0 }, k: 0, alto: 0, antes: 0,
+  lx: 0, ly: 0, lz: 0, lf: 0, lgx: 0, lgz: 0, bx: 0, by: 0, bz: 0, rx: 0, sobe: 0, M: new THREE.Matrix4(), a: new THREE.Vector3() });
+const _casa = { x: 0, z: 0 };
+const curto = a => Math.atan2(Math.sin(a), Math.cos(a));
+/* onde o pé `i` descansa com o corpo em (x, z) virado para `y` */
+function lugar(c, i, x, z, y, out) {
+  const e = c.group.scale.y || 1, s = i ? -1 : 1, lx = s * c.md.quadrilX * (c.especie === 'robo' ? 1 : 0.92) * e, lz = s * 0.05 * (1 - c.amp) * e;
+  out.x = x + lx * Math.cos(y) + lz * Math.sin(y); out.z = z - lx * Math.sin(y) + lz * Math.cos(y);
+  return out;
+}
+const chaoEm = (c, x, z) => { const y = c.group.position.y; if (!c.relevo) return y; const g = c.chao(x, z) - y; return y + Math.max(-0.6, Math.min(0.6, g)); };
+const inclina = (dy, d) => Math.max(-1, Math.min(1, dy / d));
+/* a sola assenta no plano do chão, medido na ponta, no calcanhar e dos lados */
+function assenta(c, q) {
+  q.y = chaoEm(c, q.x, q.z); q.gx = q.gz = 0;
+  if (!c.relevo) return;
+  const a = 0.13;
+  q.gx = inclina(chaoEm(c, q.x + a, q.z) - chaoEm(c, q.x - a, q.z), 2 * a);
+  q.gz = inclina(chaoEm(c, q.x, q.z + a) - chaoEm(c, q.x, q.z - a), 2 * a);
+}
+/* em cima de laje, calçada ou andar o relevo não é o chão dele: piso liso */
+const temRelevo = c => { const p = c.group.position; return !!c.chao && c.perto && Math.abs(c.chao(p.x, p.z) - p.y) < 0.25; };
+/* quem estava fora da vista reaparece no meio do passo em que estaria: o pé de
+   apoio onde teria pousado, o do ar a caminho do lugar dele */
+function acharPes(c) {
+  const p = c.group.position, y = c.group.rotation.y, apoio = c.apoio(), anda = c.vel > 0.25; let ar = false;
+  c.semPes = false; c.relevo = temRelevo(c);
   for (let i = 0; i < 2; i++) {
-    const s = i ? -1 : 1, f = ((c.fase / TAU) + i * 0.5) % 1, q = pe[i];
-    let a, y = 0, rx;
-    if (f < apoio) { a = 0.5 - f / apoio; rx = a < -0.3 ? (-0.3 - a) * 2.2 : a > 0.38 ? -(a - 0.38) * 2.4 : 0; }
-    else { const k = (f - apoio) / (1 - apoio); a = -0.5 + suave(k); y = Math.sin(k * Math.PI) * alto; rx = 0.45 * Math.cos(k * Math.PI); }
-    q.x = s * md.quadrilX * (c.especie === 'robo' ? 1 : 0.92) + c.dx * a * larg; q.z = c.dz * a * larg + (c.amp < 0.5 ? s * 0.05 * (1 - c.amp) : 0);
-    q.apoiado = f < apoio;
-    q.rx = rx * c.amp * c.dz;
-    // o pé rola na ponta e no calcanhar: o tornozelo sobe o que a sola gira, e nada fura o chão
-    q.y = y * c.amp + (q.rx > 0 ? Math.sin(q.rx) * (c.especie === 'robo' ? 0.3 : 0.2) : -Math.sin(q.rx) * (c.especie === 'robo' ? 0.13 : 0.1));
-    if (c.chao && c.perto) {
-      const y0 = c.group.rotation.y, wx = c.group.position.x + (q.x * Math.cos(y0) + q.z * Math.sin(y0)) * esc, wz = c.group.position.z + (-q.x * Math.sin(y0) + q.z * Math.cos(y0)) * esc;
-      const g = (c.chao(wx, wz) - c.group.position.y) / esc;
-      q.chao += (Math.max(-0.4, Math.min(0.4, g)) - q.chao) * (c.quadros++ < 2 ? 1 : 0.5);
-    } else q.chao = 0;
-    // o quadril desce o que a perna esticada precisa para alcançar
-    const h = Math.hypot(q.x - s * md.quadrilX, q.z);
-    topo = Math.min(topo, Math.sqrt(Math.max(0.05, Lmax * Lmax - h * h)) + md.tornozelo + (q.apoiado ? q.y : q.y * 0.4) + q.chao);
+    const q = c.pe[i], f = (c.fase / TAU + i * 0.5) % 1, t = !anda ? 0 : (0.5 * apoio - Math.min(f, apoio)) / c.ritmo;
+    lugar(c, i, p.x + c.vx * t, p.z + c.vz * t, y, q); q.f = y; q.antes = f; assenta(c, q); q.ar = anda && f >= apoio;
+    if (!q.ar) continue;
+    // o pé no ar saiu há (f - apoio) de ciclo, de um corpo que estava atrás
+    const d = q.de, v = (f - apoio) / c.ritmo; d.x = q.x - c.vx * v; d.z = q.z - c.vz * v; d.y = q.y; d.f = y; d.gx = q.gx; d.gz = q.gz; q.em = apoio; q.k = 0; ar = true;
   }
+  if (ar) passos(c, c.ritmo, false);
+}
+function passos(c, ritmo, solto) {
+  const p = c.group.position, y = c.group.rotation.y, apoio = c.apoio();
+  c.relevo = temRelevo(c);
+  for (let i = 0; i < 2; i++) {
+    const q = c.pe[i], f = (c.fase / TAU + i * 0.5) % 1;
+    if (solto) { lugar(c, i, p.x, p.z, y, q); q.f = y; q.ar = false; q.antes = f; assenta(c, q); continue; }
+    if (q.ar && f < q.antes - 0.5) { q.ar = false; assenta(c, q); }                     // pousou
+    else if (!q.ar && f >= apoio && q.antes <= f) {                                   // saiu
+      q.ar = true; q.k = 0; q.em = Math.min(f, 0.9);
+      const d = q.de; d.x = q.x; d.y = q.y; d.z = q.z; d.f = q.f; d.gx = q.gx; d.gz = q.gz;
+    }
+    q.antes = f;
+    if (!q.ar) continue;
+    q.k = Math.max(q.k, Math.min(1, (f - q.em) / (1 - q.em)));
+    const d = q.de, falta = (1 - f) / ritmo, t = falta + 0.5 * apoio / ritmo, yf = y + Math.max(-0.8, Math.min(0.8, c.w * t));
+    lugar(c, i, p.x + c.vx * t, p.z + c.vz * t, yf, _casa);
+    const k = suave(q.k), dx = _casa.x - d.x, dz = _casa.z - d.z, df = curto(yf - d.f);
+    q.x = d.x + dx * k; q.z = d.z + dz * k; q.f = d.f + df * k;
+    const y1 = d.y + (chaoEm(c, _casa.x, _casa.z) - d.y) * k;
+    q.y = y1; q.gx = q.gz = 0;
+    if (c.relevo) {                                // acompanha o morro que está debaixo dele
+      const a = 0.13, g = chaoEm(c, q.x, q.z);
+      q.y = Math.max(y1, g); q.gx = inclina(chaoEm(c, q.x + a, q.z) - g, a); q.gz = inclina(chaoEm(c, q.x, q.z + a) - g, a);
+    }
+    q.alto = Math.min(1, (Math.hypot(dx, dz) + Math.abs(df) * 0.25) / 0.2);           // passo curto levanta pouco
+  }
+}
+
+/* O tornozelo `q.a`, com a sola girada `rx`. O ponto que toca o chão (a ponta ou o
+   calcanhar) é o eixo do giro: quem anda é o tornozelo, e a sola não escorrega */
+const PONTA_MAX = 1.05;
+function pisar(q, md, rx) {
+  const zc = rx > 0 ? md.ponta : -md.calcanhar, h = md.tornozelo, sr = Math.sin(rx), cr = Math.cos(rx), e = q.M.elements;
+  const ty = h * cr + zc * sr + q.sobe, tz = zc * (1 - cr) + h * sr;
+  q.a.set(q.bx + e[4] * ty + e[8] * tz, q.by + e[5] * ty + e[9] * tz, q.bz + e[6] * ty + e[10] * tz);
+}
+const alcance = (q, x, L) => { const r2 = (q.a.x - x) ** 2 + q.a.z ** 2; return q.a.y + Math.sqrt(Math.max(0.02, L * L - r2)); };
+
+/* ---- pernas: o quadril e a cinemática inversa até os pés ---- */
+const _fp = new THREE.Vector3(), _fn = new THREE.Vector3(), _fx = new THREE.Vector3();
+function pernas(c, inclina, balanco) {
+  const { md, ossos } = c, g = c.group, esc = g.scale.y || 1, apoio = c.apoio(), morto = c.morte >= 0 ? 1 - Math.min(1, c.solto || 0) : 1;
+  const alto = (c.especie === 'robo' ? 0.11 : 0.075) + 0.035 * Math.min(4, c.vel), Lmax = (md.coxa + md.canela) * 0.985, cy = Math.cos(g.rotation.y), sy = Math.sin(g.rotation.y);
+  const em_pe = md.coxa + md.canela + md.tornozelo - 0.035 - 0.02 * c.amp;
+  let quer = em_pe, teto = em_pe;
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, q = c.pe[i], casaX = s * md.quadrilX * (c.especie === 'robo' ? 1 : 0.92), casaZ = s * 0.05 * (1 - c.amp);
+    if (c.morte < 0) {                             // mundo → corpo; quem morreu fica com a última
+      const X = q.x - g.position.x, Z = q.z - g.position.z;
+      q.lx = (X * cy - Z * sy) / esc; q.lz = (X * sy + Z * cy) / esc; q.ly = (q.y - g.position.y) / esc; q.lf = curto(q.f - g.rotation.y);
+      q.lgx = q.gx * cy - q.gz * sy; q.lgz = q.gx * sy + q.gz * cy;
+      // o corpo foi posto noutro lugar sem passar por `quadro`: em pé, onde está
+      if (!(Math.hypot(q.lx, q.lz) < 1.3)) { q.lx = casaX; q.lz = casaZ; q.ly = q.lf = q.lgx = q.lgz = 0; }
+    }
+    // rola do calcanhar à ponta
+    const f = (c.fase / TAU + i * 0.5) % 1, a = 0.5 - f / apoio;
+    const rola = (c.especie === 'robo' ? 0.75 : 1) * (q.ar ? 0.075 + 0.365 * Math.cos(q.k * Math.PI) : a < -0.3 ? (-0.3 - Math.max(-0.5, a)) * 2.2 : a > 0.38 ? -(a - 0.38) * 2.4 : 0);   // a máquina pisa mais chapado
+    q.rx = rola * c.amp * Math.max(-1, Math.min(1, c.dz)); q.sobe = q.ar ? Math.sin(q.k * Math.PI) * alto * q.alto : 0;
+    q.bx = casaX + (q.lx - casaX) * morto; q.by = q.ly * morto; q.bz = casaZ + (q.lz - casaZ) * morto;
+    // o plano do chão, no corpo
+    _fn.set(-q.lgx * morto, 1, -q.lgz * morto).normalize();
+    _fp.set(Math.sin(q.lf * morto), 0, Math.cos(q.lf * morto)); _fp.addScaledVector(_fn, -_fp.dot(_fn)).normalize();
+    _fx.crossVectors(_fn, _fp);
+    q.M.makeBasis(_fx, _fn, _fp);
+    /* o quadril desce o que a perna esticada precisa para alcançar, até um ponto;
+       daí em diante quem cede é o calcanhar, que levanta (como em gente) */
+    pisar(q, md, q.rx); const chato = alcance(q, s * md.quadrilX, Lmax); quer = Math.min(quer, chato);
+    pisar(q, md, PONTA_MAX); const ponta = alcance(q, s * md.quadrilX, Lmax) - 0.01; q.cede = ponta > chato; teto = Math.min(teto, Math.max(chato, ponta));
+  }
+  const alvo = Math.min(teto, Math.max(quer, em_pe * 0.9));
+  if (c.tique !== c.topoEm) { c.topo = c.topo > 0 && c.tique - c.topoEm < 4 ? c.topo + (alvo - c.topo) * 0.3 : alvo; c.topoEm = c.tique; }
+  const topo = c.morte >= 0 ? alvo : Math.min(c.topo, teto);
   const giro = Math.sin(c.fase) * 0.13 * c.amp * c.dz;
   junta(ossos[O.pelve], null, Math.sin(c.fase + Math.PI / 2) * balanco * c.amp, topo, 0, inclina * 0.35, -giro, Math.cos(c.fase) * 0.04 * c.amp);
   c._giro = giro; c._topo = topo;
   for (let i = 0; i < 2; i++) {
-    const s = i ? -1 : 1, q = pe[i], coxa = i ? O.coxaD : O.coxaE;
+    const s = i ? -1 : 1, q = c.pe[i], coxa = i ? O.coxaD : O.coxaE, meio = q.lf * 0.5 * morto + s * 0.12;
     _A.set(s * md.quadrilX, 0, 0).applyMatrix4(ossos[O.pelve]);
-    _T.set(q.x, q.y + q.chao + md.tornozelo, q.z);
-    _polo.set(s * 0.12, 0, 1); _fr.copy(_polo);
-    dobrar(ossos[coxa], ossos[coxa + 1], _A, _T, md.coxa, md.canela, _polo, _fr);
-    junta(ossos[coxa + 2], null, _T2.x, _T2.y, _T2.z, q.rx, s * 0.1, 0);
+    let rx = q.rx; pisar(q, md, rx);
+    if (q.cede && _A.distanceToSquared(q.a) > Lmax * Lmax) {
+      let lo = rx, hi = PONTA_MAX; for (let n = 0; n < 7; n++) { rx = (lo + hi) / 2; pisar(q, md, rx); if (_A.distanceToSquared(q.a) > Lmax * Lmax) lo = rx; else hi = rx; }
+      pisar(q, md, rx = hi);
+    }
+    _polo.set(Math.sin(meio), 0, Math.cos(meio));
+    dobrar(ossos[coxa], ossos[coxa + 1], _A, q.a, md.coxa, md.canela, _polo, null);
+    ossos[coxa + 2].makeRotationX(rx).premultiply(_g.makeRotationY(s * 0.1)).premultiply(q.M).setPosition(_T2);
   }
 }
 const ombro = (c, s, out) => out.set(s * c.md.ombroX, c.md.ombroY, 0).applyMatrix4(c.ossos[O.torso]);
@@ -332,7 +446,7 @@ const POSES = {
     junta(ossos[O.antebracoE], ossos[O.bracoE], 0, -md.braco, 0, -0.55 - 0.3 * m + 0.35 * soco, 0, 0);
   },
 };
-export function posar(c) { POSES[c.especie](c); }
+export function posar(c) { if (c.semPes && c.morte < 0) acharPes(c); POSES[c.especie](c); }
 
 /* ---------------- queda: cai inteiro (gente, máquina) ou desmonta (esqueleto) ---------------- */
 const _eixo = new THREE.Vector3(), _T3 = new THREE.Matrix4(), _giro = new THREE.Quaternion(), _cima = new THREE.Vector3(0, 1, 0);
@@ -352,7 +466,7 @@ function cair(c) {
   /* joelhos cedem, e o corpo tomba no sentido do golpe; quica uma vez de leve */
   const dobra = suave(t / 0.28), k = Math.max(0, t - 0.1), T = robo ? 0.95 : 0.62, f = Math.min(1, k / T), ang = (Math.PI / 2 - (robo ? 0.14 : 0.06)) * f * f - (k > T && k < T + 0.22 ? Math.sin((k - T) / 0.22 * Math.PI) * 0.09 : 0);
   const solto = suave(t / 0.5), amp = c.amp;
-  c.amp *= 1 - solto; posar(c); c.amp = amp;       // as pernas largam a passada em que ele morreu
+  c.amp *= 1 - solto; c.solto = solto; posar(c); c.amp = amp;       // as pernas largam a passada em que ele morreu
   // e a coluna estica: corcunda, o morto ficava apoiado na testa
   _T3.copy(ossos[O.pelve]).invert(); ossos[O.torso].premultiply(_T3).decompose(_p, _q, _k); _q.slerp(_giro.identity(), solto); ossos[O.torso].compose(_p, _q, _um).premultiply(ossos[O.pelve]);
   junta(ossos[O.cabeca], ossos[O.torso], 0, c.md.pescoco, 0.01, 0, 0.5 * solto, 0);
