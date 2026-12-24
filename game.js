@@ -6265,7 +6265,7 @@ noSeed(() => {
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
     lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
-    avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento,
+    avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento, naPista: (x, z, tipo, q, cai) => VoltaDaPista.soltar(x, z, tipo, q, cai),
     /* o avião abatido (frente ARMAS): o estouro no chão é o de veículo, e a queda solta fumaça (partícula, nenhuma luz) */
     explodir: (p, kind) => Grenades.explode(p, kind), rastro: p => { const a = (_rastroV.k = (_rastroV.k || 0) + 2.39996); _rastroV.set(Math.cos(a) * 0.5, 1.2, Math.sin(a) * 0.5); FX.spawnParticle(p, _rastroV, 0x2f2c29, 1.1, 1.6, -1); },   // ângulo de ouro: sem Math.random
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
