@@ -124,6 +124,7 @@ const PUBLIC = ['index.html', 'style.css', 'game.js', 'multiplayer-client.js', '
    cabo. Só vira linha de LOG: aberto a qualquer um, então corpo de 2 KB, número
    com teto, texto saneado e no máximo 30 linhas por minuto no servidor todo. */
 const diarioVR = { minuto: 0, n: 0 };
+const MODO_DE_ALTURA = new Map([['auto', 'AUTOMÁTICA'], ['sentado', 'SENTADO'], ['empe', 'EM PÉ']]);   // só estes três entram no log
 app.post('/diag/vr', express.text({ type: () => true, limit: '2kb' }), (req, res) => {
   res.status(204).end();
   const minuto = Math.floor(Date.now() / 60000);
@@ -132,11 +133,13 @@ app.post('/diag/vr', express.text({ type: () => true, limit: '2kb' }), (req, res
   let d; try { d = JSON.parse(req.body); } catch { return; }
   if (!d || typeof d !== 'object') return;
   const n = (v, max, casas = 0) => (Number.isFinite(+v) ? +Math.max(0, Math.min(max, +v)).toFixed(casas) : '?');
+  const faixa = l => (Array.isArray(l) ? l : []).slice(0, 3).map(v => n(v, 4, 2)).join('/') || '?';
+  const ajuste = Number.isFinite(d.aj) ? Math.max(-50, Math.min(50, Math.round(d.aj))) : '?';
   const armas = Object.entries(d.armas && typeof d.armas === 'object' ? d.armas : {}).slice(0, 16)
     .map(([k, v]) => `${paraLog(k, 28)}=${n(v?.ok, 9999)}/${n(v?.n, 9999)}`).join(' · ');
   console.log(`[VR] parte=${n(d.parte, 9999)}${d.fim === true ? ' fim' : ''} ${d.online === true ? 'online' : 'solo'} ${n(d.seg, 3600)}s` +
     ` fps=${n(d.fps, 240)} p95=${n(d.p95, 60000)}ms pior=${n(d.pior, 600000)}ms >50ms=${n(d.q50, 1e5)} >200ms=${n(d.q200, 1e5)}` +
-    ` cabeça=${(Array.isArray(d.alt) ? d.alt : []).slice(0, 3).map(v => n(v, 4, 2)).join('/')}m` +
+    ` cabeça=${faixa(d.alt)}m vista=${faixa(d.vista)}m altura=${MODO_DE_ALTURA.get(d.modo) || '?'} ajuste=${ajuste > 0 ? '+' : ''}${ajuste}cm` +
     `${n(d.dir, 1) === 1 ? ' dirigindo' : ''}${n(d.voo, 1) === 1 ? ' voando' : ''} vida=${n(d.vida, 999)} acertos: ${armas || '-'}`);
 });
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));

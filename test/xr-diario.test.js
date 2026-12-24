@@ -34,16 +34,35 @@ describe('Diário do VR no log do servidor', { skip: !CHROME && 'sem Chrome' }, 
     assert.ok(+ok <= +n);
   });
 
+  /* o dono jogou sentado, com a cabeça a 1,05 m, e o log não dizia se a vista subiu */
+  it('sentado a 1,05 m: a linha diz a vista no jogo, o modo e o ajuste fino', async t => {
+    for (const [modo, ajuste, vista, rotulo] of [['auto', 0.04, 1.66, 'AUTOMÁTICA ajuste=+4cm'], ['empe', 0, 1.05, 'EM PÉ ajuste=0cm']]) {
+      const antes = linhas().length;
+      await h.play(async (m, a) => {
+        const A = window.__A, dev = window.__xrEmulado, G = window.__game;
+        dev.position.y = 1.05; if (!G.XR.presenting) await G.XR.enter();
+        G.XR.altura.preferir({ modo: m, ajuste: a });
+        await A.espera(6000); await window.__MP.renderer.xr.getSession().end();
+      }, modo, ajuste);
+      const l = (await espera(antes + 1))[antes]; t.diagnostic(l);
+      const [, cabeca] = /cabeça=[\d.]+\/([\d.]+)\//.exec(l), [, viu] = /vista=[\d.]+\/([\d.]+)\/[\d.]+m /.exec(l);
+      assert.ok(Math.abs(cabeca - 1.05) < 0.03, l);
+      assert.ok(Math.abs(viu - vista) < 0.04, `vista a ${viu} m, esperada a ${vista}`);
+      assert.ok(l.includes(`altura=${rotulo} `), l);
+    }
+  });
+
   it('lixo e enxurrada não derrubam nem inundam o log', async () => {
     const url = `http://127.0.0.1:${h.port}/diag/vr`, antes = linhas().length;
     const manda = body => fetch(url, { method: 'POST', body }).then(r => r.status, () => 0);
     assert.equal(await manda('{{{'), 204);
     assert.equal(await manda('null'), 204);
     assert.equal(await manda('x'.repeat(5000)), 413);
-    await manda(JSON.stringify({ fps: 'a', alt: [1e9, {}, null], armas: { 'x\n[VR] falso': { n: 1e12, ok: -5 } } }));
+    await manda(JSON.stringify({ fps: 'a', alt: [1e9, {}, null], vista: [-3, 99, 1.6, 1, 1], modo: 'constructor', aj: 1e9, armas: { 'x\n[VR] falso': { n: 1e12, ok: -5 } } }));
     const l = (await espera(antes + 1)).slice(antes);
     assert.equal(l.length, 1, 'a quebra de linha virou outra linha');
     assert.match(l[0], /fps=\? .*x \[VR\] falso=0\/9999/);
+    assert.match(l[0], / vista=0\/4\/1\.6m altura=\? ajuste=\+50cm /);
     await Promise.all(Array.from({ length: 80 }, () => manda('{"fps":60}')));
     await new Promise(r => setTimeout(r, 400));
     assert.ok(linhas().length - antes <= 61, `${linhas().length - antes} linhas de 81 pedidos`);   // no pior caso o minuto vira no meio
