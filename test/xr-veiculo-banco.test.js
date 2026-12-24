@@ -237,18 +237,22 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
     assert.equal(r.heli, 0, `gastou ${r.heli} balas sem arma nem mira na tela`);
   });
 
-  /* AS MÃOS. Âncora: a pose do CONTROLE emulado levada ao mundo pelo rig do quadro
-     desenhado, contra a mão desenhada (matriz de mundo da malha), lidas depois do
-     render. A 60 km/h um quadro de defasagem entre as duas já são 23 cm. */
+  /* AS MÃOS. Âncora: a PALMA do controle emulado levada ao mundo pelo rig do quadro
+     desenhado. A pose que o emulador aceita é a do raio de mira, e a palma (`gripSpace`,
+     "the centroid of the user's fist", MDN) fica a 5,2 cm dela: `PALMA` é o deslocamento
+     do Touch Plus na tabela do IWER, sem passar pelo jogo. Contra a mão desenhada (matriz
+     de mundo da malha), lidas depois do render. A 60 km/h um quadro de defasagem entre as duas já são 23 cm. */
   it('com a mão no volante e o carro correndo, a mão desenhada está onde está o controle, e o carro vira', async () => {
     const r = await h.play(async () => {
       const v = window.__v, G = window.__game, MP = window.__MP, T = MP.THREE, A = window.__A, dev = window.__xrEmulado, V = G.VistaVeiculo;
       if (!await v.entrar('BUGGY')) return null;
       const carro = G.Car.atual, c = V.motoristas.de(carro), M = new T.Matrix4(), p = new T.Vector3();
-      const mao = (m, ang, grip) => {     // leva o controle ao aro, no espaço do rig
+      const PALMA = { left: [-0.00398, -0.01586, 0.04964], right: [0.00398, -0.01586, 0.04964] };
+      const palma = (m, out) => out.fromArray(PALMA[m]).applyQuaternion(dev.controllers[m].quaternion);
+      const mao = (m, ang, grip) => {     // leva a palma ao aro, no espaço do rig
         M.copy(G.XR.rig.matrixWorld).invert().multiply(carro.group.matrixWorld).multiply(c.aroM);
         p.set(Math.cos(ang) * c.aro.r, Math.sin(ang) * c.aro.r, 0).applyMatrix4(M);
-        dev.controllers[m].position.set(p.x, p.y, p.z); A.botao(m, 'squeeze', grip);
+        p.sub(palma(m, new T.Vector3())); dev.controllers[m].position.set(p.x, p.y, p.z); A.botao(m, 'squeeze', grip);
       };
       A.botao('right', 'trigger', 1); await A.espera(2600);
       mao('left', Math.PI, 0); mao('right', 0, 0); await A.espera(200);
@@ -263,7 +267,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
         kmh = Math.max(kmh, G.Car.speedKmh());
         c.lados.forEach((L, i) => {
           w.setFromMatrixPosition(L.mao.matrixWorld);
-          q.copy(dev.controllers[i ? 'right' : 'left'].position).applyMatrix4(G.XR.rig.matrixWorld);
+          palma(i ? 'right' : 'left', q).add(dev.controllers[i ? 'right' : 'left'].position).applyMatrix4(G.XR.rig.matrixWorld);
           erros.push(w.distanceTo(q));
         });
       };
