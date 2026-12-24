@@ -68,7 +68,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 72, meia: 0.015 }, l: { meia: 0.024, trilho: [-0.30, -0.20] } },
       mechanisms: { trigger: { parte: 'gatilho' }, loadShell: { pos: [0.03, 0.05, 0.045] }, shellPort: true } },
     { idx: 2, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.112, 0.140], front: [0, 0.112, 0.052], lente: 0.0296, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.124, 0.140], front: [0, 0.124, 0.085], lente: 0.0274, eyeRelief: 0.2, fov: 26, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
       anchors: { muzzle: [0, 0.045, -0.722], gripR: [0, -0.0542, 0.2022], supportHand: [0, 0.032, -0.175], ejection: [0.021, 0.05, 0.040],
@@ -104,7 +104,7 @@ export function createWeaponRig(deps) {
       empunha: { r: { inclina: 45, meia: 0.013 } },
       mechanisms: {} },
     { idx: 6, sights: [
-        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, 0.050], lente: 0.0315, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
+        { id: 'scope', label: 'Luneta', type: 'scope', eye: [0, 0.115, 0.150], front: [0, 0.115, 0.050], lente: 0.0329, eyeRelief: 0.22, fov: 30, reticle: 'overlay',
           fb: { eye: [0, 0.115, 0.14], front: [0, 0.115, -0.18] } },
       ],
       anchors: { muzzle: [0, 0.045, -0.725], gripR: [0, -0.0464, 0.1871], supportHand: [0, 0.026, -0.155], ejection: [0.021, 0.05, 0.030],

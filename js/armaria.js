@@ -214,13 +214,13 @@ function trovao() {
 /* LUNETA EM CONE. O olho que mira para a `OLHO` da ocular (é o recuo de
    js/xr/xrweapon.js e o `eyeRelief` do perfil), e dali um tubo reto fecha sobre si mesmo: com
    25 cm sobravam 47 % do diâmetro para ver o alvo. Aqui as duas paredes abrem
-   junto com a linha do olho: a de dentro a 88-91 % do cone que passa pela borda
+   junto com a linha do olho: a de dentro a 93-95 % do cone que passa pela borda
    da ocular (de fio para quem mira, não aparece) e a de fora abaixo de 100 %
    (some atrás da ocular). `r` é o raio de FORA da ocular, `comp` o comprimento. */
 const OLHO = 0.20;
 function luneta(y, z0, r, comp, { base = 0.07, larg = 0.012, mat = 'acoFosco' } = {}) {
   const cone = (z, f) => [z, f * r * (OLHO + z0 - z) / OLHO], z1 = z0 - comp, zi = t => z0 - comp * t;
-  const casca = torno([cone(z1, 0.910), cone(z1, 0.985), cone(zi(0.80), 0.985), cone(zi(0.72), 0.955), cone(zi(0.24), 0.955), cone(zi(0.17), 0.990), [z0, r], [z0, 0.88 * r]],
+  const casca = torno([cone(z1, 0.950), cone(z1, 0.990), cone(zi(0.80), 0.985), cone(zi(0.72), 0.975), cone(zi(0.24), 0.975), cone(zi(0.17), 0.990), [z0, r], [z0, 0.93 * r]],
     0, y, { seg: 28, fecha: false });
   const out = [[casca, mat]], raio = z => cone(z, 1)[1];
   for (const t of [0.34, 0.62]) {
@@ -288,13 +288,13 @@ function vagalume() {
 
 /* ---------------- DMR "FALCÃO": semi de precisão, cano longo, coronha vazada ---------------- */
 function falcao() {
-  const Y = 0.045, MIRA = 0.112;
+  const Y = 0.045, MIRA = 0.124;
   const corpo = [
     [perfil([[0.166, 0.004], [0.166, 0.058], [0.150, 0.068], [-0.070, 0.066], [-0.086, 0.058], [-0.086, 0.006], [-0.050, -0.002], [0.140, -0.004]], 0.036, { ch: 0.006, voltas: 2 }), 'aco'],
     [caixa(0.0016, 0.018, 0.078, 0.0178, 0.050, 0.040), 'fosco'],
     [torno([[-0.080, 0.0125], [-0.330, 0.0105], [-0.640, 0.0085], [-0.642, 0.0115], [-0.722, 0.0100], [-0.7225, 0.0062], [-0.660, 0.0062]], 0, Y, { seg: 16 }), 'aco'],
-    [torno([[-0.080, 0.0085], [-0.395, 0.0085], [-0.400, 0.0070]], 0, Y + 0.021, { seg: 14 }), 'aco'],            // tubo de gás
-    [perfil([[-0.385, 0.032], [-0.412, 0.032], [-0.412, 0.074], [-0.385, 0.074]], 0.020, { ch: 0.004, voltas: 2 }), 'aco'],
+    [torno([[-0.080, 0.0060], [-0.395, 0.0060], [-0.400, 0.0050]], 0, Y + 0.014, { seg: 14 }), 'aco'],            // tubo de gás
+    [perfil([[-0.385, 0.032], [-0.412, 0.032], [-0.412, 0.063], [-0.385, 0.063]], 0.020, { ch: 0.004, voltas: 2 }), 'aco'],
     // guarda-mão ventilado
     [perfil([[-0.088, 0.010], [-0.088, 0.058], [-0.368, 0.054], [-0.374, 0.046], [-0.374, 0.026], [-0.360, 0.018], [-0.120, 0.006]], 0.043, { ch: 0.009, voltas: 3, rc: 0.008 }), 'oliva'],
     // coronha com furo de polegar, onde o polegar do boneco passa (z 0,21-0,24); a barriga começa ACIMA da palma (era na altura dela: 5,7 cm de cabo atrás da mão)
@@ -302,7 +302,7 @@ function falcao() {
       furos: [[[0.205, 0.013], [0.246, 0.013], [0.248, -0.016], [0.236, -0.021], [0.209, -0.020]]] })), 'oliva'],
     [caixa(0.037, 0.134, 0.018, 0, -0.015, 0.458, { ch: 0.005, voltas: 2 }), 'borracha'],
     guardaMato(0.094, 0.180, -0.002, 0.034, 0.010, 'aco'),
-    ...luneta(MIRA, 0.140, 0.0227, 0.088, { base: 0.064 }),
+    ...luneta(MIRA, 0.140, 0.0227, 0.055, { base: 0.064, larg: 0.008 }),
     [caixa(0.018, 0.006, 0.180, 0, 0.0675, 0.010), 'aluminio'],
   ];
   for (let i = 0; i < 5; i++) for (const x of [-1, 1]) corpo.push([caixa(0.004, 0.012, 0.030, x * 0.0205, 0.034, -0.125 - i * 0.048, { ch: 0.0014 }), 'fosco']);

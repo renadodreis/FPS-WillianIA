@@ -48,11 +48,11 @@
    test/aim-visibilidade.test.js): 9 raios por quadro — o teto da assistência,
    3 candidatos × 3 partes — custam 0,03–0,10 ms (campo, floresta, castelo,
    centro da cidade); `atualizar` parado, 0,02 ms; as grades congeladas,
-   ~5 MB; a montagem inteira, ~0,5 s de CPU espalhado em quadros de 2 ms.
+   ~5 MB; a montagem inteira, ~0,12 s de CPU espalhado em quadros de 2 ms.
    ================================================================ */
 
 export const OCL = Object.freeze({
-  CEL: 0.25,            // m (no mundo): célula das malhas pequenas
+  CEL: 0.25,            // m (no mundo): a MENOR célula (ver `registrar`)
   CEL_GRANDE: 0.5,      // m: malhas com mais de GRANDE m de lado
   GRANDE: 24,
   PULO_OLHO: 0.08,      // m: o plano próximo da câmera (game.js): o que está mais perto nem é desenhado
@@ -158,17 +158,18 @@ function vertices(geo, id) {
   lePos(geo.L, ia, _A); lePos(geo.L, ib, _B); lePos(geo.L, ic, _C);
 }
 
-/* põe o triângulo `id` da geometria da grade em cada célula que ele toca */
+/* põe o triângulo `id` da geometria da grade em cada célula que ele toca; devolve
+   quantas células recortou (é o que custa) */
 export function addTri(g, id) {
   vertices(g.geo, id);
   const ax = _A[0], ay = _A[1], az = _A[2], bx = _B[0], by = _B[1], bz = _B[2], cx = _C[0], cy = _C[1], cz = _C[2];
-  if (!Number.isFinite(ax + ay + az + bx + by + bz + cx + cy + cz)) return;
+  if (!Number.isFinite(ax + ay + az + bx + by + bz + cx + cy + cz)) return 0;
   const xa = Math.min(ax, bx, cx), xb = Math.max(ax, bx, cx), za = Math.min(az, bz, cz), zb = Math.max(az, bz, cz);
   const ya = Math.min(ay, by, cy), yb = Math.max(ay, by, cy);
   if (xa < g.x0) g.x0 = xa; if (xb > g.x1) g.x1 = xb; if (ya < g.y0) g.y0 = ya; if (yb > g.y1) g.y1 = yb;
   if (za < g.z0) g.z0 = za; if (zb > g.z1) g.z1 = zb;
   const i0 = Math.floor(xa * g.inv), i1 = Math.floor(xb * g.inv), j0 = Math.floor(za * g.inv), j1 = Math.floor(zb * g.inv);
-  if (i0 === i1 && j0 === j1) { addRef(g, i0, j0, id, ya, yb, xa, xb, za, zb); return; }
+  if (i0 === i1 && j0 === j1) { addRef(g, i0, j0, id, ya, yb, xa, xb, za, zb); return 0; }
   for (let i = i0; i <= i1; i++) {
     const cx0 = i * g.cel, cx1 = cx0 + g.cel;
     for (let j = j0; j <= j1; j++) {
@@ -189,6 +190,7 @@ export function addTri(g, id) {
       addRef(g, i, j, id, lo, hi, qx0, qx1, qz0, qz1);
     }
   }
+  return (i1 - i0 + 1) * (j1 - j0 + 1);
 }
 
 /* CONGELA a grade terminada: por bloco, uma tabela de deslocamentos e um
@@ -199,9 +201,10 @@ export function addTri(g, id) {
    versão somavam 15,8 MB em 2 402 blocos com 30 % das células ocupadas. */
 const q8lo = (v, o, cel) => Math.max(0, Math.min(255, Math.floor((v - o) / cel * 255)));
 const q8hi = (v, o, cel) => Math.max(0, Math.min(255, Math.ceil((v - o) / cel * 255)));
-export function congelarGrade(g) {
+export function congelarGrade(g, passou = null) {
   const altura = Math.max(1e-6, g.y1 - g.y0);
   const grande = g.geo.ntris > 65535;
+  let feito = 0;
   for (const [k, b] of g.blocos) {
     if (b.off) continue;
     const ci = Math.floor(k / 65536) - 32768, cj = (k % 65536) - 32768;
@@ -223,6 +226,7 @@ export function congelarGrade(g) {
     }
     off[CH2] = w;
     g.blocos.set(k, { off, s });
+    if ((feito += tot) >= 1000) { feito = 0; if (passou && passou()) return null; }      // o resto, no próximo quadro
   }
   g._k = NaN; g._b = null;
   return g;
@@ -582,7 +586,13 @@ export function createOclusao(deps) {
     // e nunca mais de 2048 células por lado: um triângulo do tamanho da malha
     // recortado célula a célula travaria o quadro (e uma geometria quantizada
     // lida sem desnormalizar vira uma malha de 130 km)
-    r.grade = gradeDe(Math.max(1e-3, ladoL / 2048, Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
+    /* E uns dezesseis triângulos por célula, no lugar de célula de tamanho fixo:
+       as construções (22 936 triângulos em 993 m) em células de 0,5 m custavam
+       147 ms para montar, e com o processador do headset 4 s. A resposta é a mesma
+       — quem decide é o triângulo, a célula só escolhe quais testar: o mapa inteiro
+       foi de 1 100 para 113 ms, com o raio no mesmo preço e nenhuma resposta
+       diferente em 163 mil. Enquanto uma malha pende, ela tampa todo alvo */
+    r.grade = gradeDe(Math.max(1e-3, ladoL / 2048, 4 * ladoL / Math.sqrt(r.ntris), Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
     regs.set(o, r);
     fila.push(r);
     return r;
@@ -756,11 +766,18 @@ export function createOclusao(deps) {
   function rasterizar(r, limite) {
     const g = r.grade, total = r.ntris;
     if (g.feito) return true;                 // outra malha da mesma forma já montou
-    for (; g.prog < total; g.prog++) {
-      addTri(g, g.prog);
-      if ((g.prog & 63) === 63 && agora() > limite) { g.prog++; return false; }
+    /* o relógio é consultado por TRABALHO, e não por triângulo: um do tamanho da
+       praça vira centenas de recortes, e o quadro de 0,5 ms chegava a 80 */
+    for (let feito = 0, antes = NaN, custo = 0; g.prog < total;) {
+      feito += 1 + addTri(g, g.prog++);
+      if (feito >= 128) {
+        const t = agora(); feito = 0;
+        if (t > antes) custo = t - antes;      // o lote seguinte custa mais ou menos o que custou este
+        if (t + custo > limite) return false;
+        antes = t;
+      }
     }
-    congelarGrade(g);
+    if (!congelarGrade(g, () => agora() > limite)) return false;
     g.feito = true;
     return true;
   }

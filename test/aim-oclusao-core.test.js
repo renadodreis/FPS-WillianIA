@@ -326,6 +326,28 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     assert.equal(ve(), true, 'dois quadros depois do pedido o vão ainda conta como parede');
   });
 
+  it('dadas as construções do mapa numa malha só, então montar custa poucos recortes por triângulo e a resposta é a da grade fina', t => {
+    /* em células de 0,5 m um muro de 60 m virava 480 pedaços: com o processador do
+       headset, a malha ficava pendente nos primeiros tiros, e pendente tampa tudo */
+    const raiz = cena(), tris = []; let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 1500; i++) {
+      const x = rnd() * 900 - 450, z = rnd() * 900 - 450, deitado = rnd() < 0.5, L = i % 5 ? 4 + rnd() * 8 : 60;
+      tris.push(...trisCaixa(x, 0, z, x + (deitado ? L : 0.3), 3, z + (deitado ? 0.3 : L)));
+    }
+    malha(raiz, tris);
+    const oc = pronta(raiz), e = oc.estado(), n = tris.length / 9, fina = gradeDeTriangulos(0.5, tris);
+    let tampa = 0;
+    for (let i = 0; i < 400; i++) {
+      const x = rnd() * 800 - 400, z = rnd() * 800 - 400, a = rnd() * 6.283, L = 14 + rnd() * 30, dx = Math.cos(a) * L, dz = Math.sin(a) * L;
+      const v = oc.tampa(P(x, 1.6, z), P(x + dx, 1.2, z + dz), 0);
+      assert.equal(v, gradeCorta(fina, x, 1.6, z, dx, -0.4, dz, OCL.PULO_OLHO / Math.hypot(dx, 0.4, dz), 1), `raio ${i}`);
+      tampa += v;
+    }
+    t.diagnostic(`${n} triângulos, ${(e.refs / n).toFixed(1)} referências por triângulo (fina: ${(fina.refs / n).toFixed(1)}) · ${tampa} de 400 raios tampados`);
+    assert.ok(tampa > 60 && tampa < 340, `cenário: ${tampa} de 400 tampados`);
+    assert.ok(e.refs / n < 4, `cada triângulo entrou em ${(e.refs / n).toFixed(1)} células`);
+  });
+
   it('dada uma malha ainda NÃO rasterizada, então conta a caixa inteira (na dúvida, não assiste)', () => {
     const raiz = cena();
     // "L": laje fina lá em cima; a caixa dela cobre o raio, a malha não
