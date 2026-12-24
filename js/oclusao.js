@@ -81,6 +81,7 @@ const QUIETO = 90;      // quadros parada até uma malha que andou voltar ao ín
    triângulo testado de verdade, o que bloqueia é o que a tela desenha. */
 const CH = 16, CH2 = CH * CH;                   // células por lado de um bloco
 const chave = (ci, cj) => (ci + 32768) * 65536 + (cj + 32768);
+const FATIA = 2048;        // vértices medidos (ou comparados) entre duas olhadas no relógio
 const EPS = 1e-4;          // folga de ponto flutuante nos descartes
 /* A caixa de correio (triângulo já testado NESTA consulta) é UMA para todas as
    grades: cada `gradeCorta` abre um selo novo. Era uma por grade, alocada na
@@ -89,12 +90,42 @@ const EPS = 1e-4;          // folga de ponto flutuante nos descartes
 let correio = new Uint32Array(0), selo = 0;
 const EPS_BARI = 1e-6;     // folga baricêntrica: o raio pela aresta comum de dois triângulos não escapa
 
+/* A BANCADA onde as grades se montam: uma só, de vetores grandes que crescem
+   dobrando, e cada célula é uma lista encadeada dentro deles. Era um vetor por
+   célula e três por bloco: o coletor de lixo do navegador parava o quadro 2 a 3 ms
+   para varrê-los (8 a 11 com o processador do headset). Quando nenhuma grade está
+   pela metade, ela volta ao começo. */
+function novaBancada(blocos = 32, nos = 16384) {
+  const m = { blocos, nos, nb: 0, nn: 0, abertas: 0,
+    cab: new Int32Array(blocos * CH2), cnt: new Uint32Array(blocos * CH2), bb: new Float32Array(blocos * CH2 * 4), yr: new Float32Array(blocos * CH2 * 2),
+    id: new Uint32Array(nos), prox: new Int32Array(nos) };
+  return m;
+}
+const dobra = (v, n) => { const o = new v.constructor(n); o.set(v); return o; };
+function novoBloco(m) {
+  if (m.nb === m.blocos) {
+    m.blocos *= 2;
+    m.cab = dobra(m.cab, m.blocos * CH2); m.cnt = dobra(m.cnt, m.blocos * CH2); m.bb = dobra(m.bb, m.blocos * CH2 * 4); m.yr = dobra(m.yr, m.blocos * CH2 * 2);
+  }
+  const b = m.nb++, bb = m.bb, yr = m.yr, c0 = b * CH2;
+  m.cab.fill(-1, c0, c0 + CH2); m.cnt.fill(0, c0, c0 + CH2);
+  for (let c = c0; c < c0 + CH2; c++) { bb[4 * c] = bb[4 * c + 2] = yr[2 * c] = Infinity; bb[4 * c + 1] = bb[4 * c + 3] = yr[2 * c + 1] = -Infinity; }
+  return b;
+}
+function largarBancada(g) {
+  if (!g.aberta) return;
+  g.aberta = false;
+  if (--g.m.abertas === 0) g.m.nb = g.m.nn = 0;
+}
+
 /* `geo` = { L (leitor de posição), I (índice ou null), ntris } — a grade lê a
-   geometria da própria malha para o teste exato (nada é copiado) */
-export function criarGrade(cel, geo) {
-  return { cel, inv: 1 / cel, geo, blocos: new Map(), celulas: 0, refs: 0,
+   geometria da própria malha para o teste exato (nada é copiado). `blocos`: chave do
+   bloco → número dele, na bancada `m` ou, congelada, em `off` */
+export function criarGrade(cel, geo, m = novaBancada(4, 1024)) {
+  return { cel, inv: 1 / cel, geo, m, aberta: false, blocos: new Map(), celulas: 0, refs: 0,
     x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity,
-    _k: NaN, _b: null, prog: 0, feito: false, usos: 0, chave: '' };
+    s: null, off: null, w: 0, frio: 0,
+    _ci: 1e9, _cj: 0, _b: -1, prog: 0, feito: false, usos: 0, chave: '' };
 }
 /* geometria solta (lista plana de triângulos) — para teste e ferramenta */
 export function geoDeTriangulos(flat) {
@@ -104,34 +135,41 @@ export function geoDeTriangulos(flat) {
 
 function blocoDe(g, i, j, criar) {
   const ci = i >> 4, cj = j >> 4;
+  if (ci === g._ci && cj === g._cj) return g._b;
   const k = chave(ci, cj);
-  if (k === g._k) return g._b;
+  g._ci = ci; g._cj = cj;
   let b = g.blocos.get(k);
-  if (!b) {
-    if (!criar) { g._k = k; g._b = null; return null; }
-    const bb = new Float32Array(CH2 * 4), yr = new Float32Array(CH2 * 2);
-    for (let c = 0; c < CH2; c++) { bb[4 * c] = bb[4 * c + 2] = yr[2 * c] = Infinity; bb[4 * c + 1] = bb[4 * c + 3] = yr[2 * c + 1] = -Infinity; }
-    b = { lst: new Array(CH2).fill(null), bb, yr };
+  if (b === undefined) {
+    if (!criar) { g._b = -1; return -1; }
+    if (!g.aberta) { g.aberta = true; g.m.abertas++; }
+    b = novoBloco(g.m);
     g.blocos.set(k, b);
   }
-  g._k = k; g._b = b;
+  g._b = b;
   return b;
 }
-function addRef(g, i, j, id, lo, hi, bx0, bx1, bz0, bz1) {
-  const b = blocoDe(g, i, j, true);
-  const c = (i & 15) + ((j & 15) << 4);
-  let l = b.lst[c];
-  if (!l) { l = b.lst[c] = []; g.celulas++; }
-  if (l[l.length - 1] !== id) { l.push(id); g.refs++; }
-  const bb = b.bb, q = 4 * c, yr = b.yr;
-  if (bx0 < bb[q]) bb[q] = bx0; if (bx1 > bb[q + 1]) bb[q + 1] = bx1; if (bz0 < bb[q + 2]) bb[q + 2] = bz0; if (bz1 > bb[q + 3]) bb[q + 3] = bz1;
-  if (lo < yr[2 * c]) yr[2 * c] = lo; if (hi > yr[2 * c + 1]) yr[2 * c + 1] = hi;
+/* o que toca a célula: y de/até, x de/até, z de/até. Num vetor fixo, e não em
+   argumentos: cada número passado virava um objeto, 40 MB de lixo por mapa */
+const _q = new Float64Array(6);
+function addRef(g, i, j, id) {
+  const m = g.m, c = blocoDe(g, i, j, true) * CH2 + (i & 15) + ((j & 15) << 4), p = m.cab[c];
+  if (p < 0) g.celulas++;
+  if (p < 0 || m.id[p] !== id) {
+    if (m.nn === m.nos) { m.nos *= 2; m.id = dobra(m.id, m.nos); m.prox = dobra(m.prox, m.nos); }
+    const n = m.nn++;
+    m.id[n] = id; m.prox[n] = p; m.cab[c] = n; m.cnt[c]++; g.refs++;
+  }
+  const bb = m.bb, q = 4 * c, yr = m.yr;
+  if (_q[2] < bb[q]) bb[q] = _q[2]; if (_q[3] > bb[q + 1]) bb[q + 1] = _q[3]; if (_q[4] < bb[q + 2]) bb[q + 2] = _q[4]; if (_q[5] > bb[q + 3]) bb[q + 3] = _q[5];
+  if (_q[0] < yr[2 * c]) yr[2 * c] = _q[0]; if (_q[1] > yr[2 * c + 1]) yr[2 * c + 1] = _q[1];
 }
 
 /* recorte de polígono num semiplano (Sutherland–Hodgman), buffers fixos */
 const PX = [new Float64Array(8), new Float64Array(8)], PY = [new Float64Array(8), new Float64Array(8)],
   PZ = [new Float64Array(8), new Float64Array(8)];
-function recorta(src, n, eixoX, valor, maior) {
+const _borda = new Float64Array(4);      // da célula: x de, x até, z de, z até
+function recorta(src, n, qual) {
+  const eixoX = qual < 2, maior = !(qual & 1), valor = _borda[qual];
   const sx = PX[src], sy = PY[src], sz = PZ[src], dst = 1 - src;
   const dx = PX[dst], dy = PY[dst], dz = PZ[dst];
   let m = 0;
@@ -169,17 +207,17 @@ export function addTri(g, id) {
   if (xa < g.x0) g.x0 = xa; if (xb > g.x1) g.x1 = xb; if (ya < g.y0) g.y0 = ya; if (yb > g.y1) g.y1 = yb;
   if (za < g.z0) g.z0 = za; if (zb > g.z1) g.z1 = zb;
   const i0 = Math.floor(xa * g.inv), i1 = Math.floor(xb * g.inv), j0 = Math.floor(za * g.inv), j1 = Math.floor(zb * g.inv);
-  if (i0 === i1 && j0 === j1) { addRef(g, i0, j0, id, ya, yb, xa, xb, za, zb); return 0; }
+  if (i0 === i1 && j0 === j1) { _q[0] = ya; _q[1] = yb; _q[2] = xa; _q[3] = xb; _q[4] = za; _q[5] = zb; addRef(g, i0, j0, id); return 0; }
   for (let i = i0; i <= i1; i++) {
-    const cx0 = i * g.cel, cx1 = cx0 + g.cel;
+    _borda[0] = i * g.cel; _borda[1] = _borda[0] + g.cel;
     for (let j = j0; j <= j1; j++) {
-      const cz0 = j * g.cel, cz1 = cz0 + g.cel;
+      _borda[2] = j * g.cel; _borda[3] = _borda[2] + g.cel;
       PX[0][0] = ax; PY[0][0] = ay; PZ[0][0] = az; PX[0][1] = bx; PY[0][1] = by; PZ[0][1] = bz;
       PX[0][2] = cx; PY[0][2] = cy; PZ[0][2] = cz;
-      let n = recorta(0, 3, true, cx0, true);
-      if (n) n = recorta(1, n, true, cx1, false);
-      if (n) n = recorta(0, n, false, cz0, true);
-      if (n) n = recorta(1, n, false, cz1, false);
+      let n = recorta(0, 3, 0);
+      if (n) n = recorta(1, n, 1);
+      if (n) n = recorta(0, n, 2);
+      if (n) n = recorta(1, n, 3);
       if (!n) continue;
       let lo = Infinity, hi = -Infinity, qx0 = Infinity, qx1 = -Infinity, qz0 = Infinity, qz1 = -Infinity;
       const xx = PX[0], yy = PY[0], zz = PZ[0];
@@ -187,7 +225,8 @@ export function addTri(g, id) {
         if (yy[a] < lo) lo = yy[a]; if (yy[a] > hi) hi = yy[a];
         if (xx[a] < qx0) qx0 = xx[a]; if (xx[a] > qx1) qx1 = xx[a]; if (zz[a] < qz0) qz0 = zz[a]; if (zz[a] > qz1) qz1 = zz[a];
       }
-      addRef(g, i, j, id, lo, hi, qx0, qx1, qz0, qz1);
+      _q[0] = lo; _q[1] = hi; _q[2] = qx0; _q[3] = qx1; _q[4] = qz0; _q[5] = qz1;
+      addRef(g, i, j, id);
     }
   }
   return (i1 - i0 + 1) * (j1 - j0 + 1);
@@ -202,33 +241,39 @@ export function addTri(g, id) {
 const q8lo = (v, o, cel) => Math.max(0, Math.min(255, Math.floor((v - o) / cel * 255)));
 const q8hi = (v, o, cel) => Math.max(0, Math.min(255, Math.ceil((v - o) / cel * 255)));
 export function congelarGrade(g, passou = null) {
-  const altura = Math.max(1e-6, g.y1 - g.y0);
-  const grande = g.geo.ntris > 65535;
-  let feito = 0;
-  for (const [k, b] of g.blocos) {
-    if (b.off) continue;
-    const ci = Math.floor(k / 65536) - 32768, cj = (k % 65536) - 32768;
-    let tot = 0;
-    for (let c = 0; c < CH2; c++) if (b.lst[c]) tot += 4 + b.lst[c].length;
-    const s = grande ? new Uint32Array(tot) : new Uint16Array(tot);
-    const off = tot > 65535 ? new Uint32Array(CH2 + 1) : new Uint16Array(CH2 + 1);
-    let w = 0;
-    for (let c = 0; c < CH2; c++) {
-      off[c] = w;
-      const l = b.lst[c];
-      if (!l) continue;
-      const x0 = (ci * CH + (c & 15)) * g.cel, z0 = (cj * CH + (c >> 4)) * g.cel, bb = b.bb, yr = b.yr;
-      s[w++] = q8lo(bb[4 * c], x0, g.cel) | (q8hi(bb[4 * c + 1], x0, g.cel) << 8);
-      s[w++] = q8lo(bb[4 * c + 2], z0, g.cel) | (q8hi(bb[4 * c + 3], z0, g.cel) << 8);
-      s[w++] = Math.max(0, Math.min(65535, Math.floor((yr[2 * c] - g.y0) / altura * 65535)));
-      s[w++] = Math.max(0, Math.min(65535, Math.ceil((yr[2 * c + 1] - g.y0) / altura * 65535)));
-      for (let q = 0; q < l.length; q++) s[w++] = l[q];
-    }
-    off[CH2] = w;
-    g.blocos.set(k, { off, s });
-    if ((feito += tot) >= 1000) { feito = 0; if (passou && passou()) return null; }      // o resto, no próximo quadro
+  if (g.feito) return g;
+  const altura = Math.max(1e-6, g.y1 - g.y0), m = g.m, cel = g.cel;
+  if (!g.s) {
+    const tot = 4 * g.celulas + g.refs;
+    g.s = g.geo.ntris > 65535 ? new Uint32Array(tot) : new Uint16Array(tot);
+    g.off = tot > 65535 ? new Uint32Array(g.blocos.size * CH2 + 1) : new Uint16Array(g.blocos.size * CH2 + 1);
   }
-  g._k = NaN; g._b = null;
+  const s = g.s, off = g.off;
+  let feito = 0, n = 0;
+  for (const [k, b] of g.blocos) {
+    if (n++ < g.frio) continue;
+    const ci = Math.floor(k / 65536) - 32768, cj = (k % 65536) - 32768;
+    let w = g.w;
+    for (let c = 0; c < CH2; c++) {
+      off[(n - 1) * CH2 + c] = w;
+      const q = b * CH2 + c, l = m.cnt[q];
+      if (!l) continue;
+      const x0 = (ci * CH + (c & 15)) * cel, z0 = (cj * CH + (c >> 4)) * cel, bb = m.bb, yr = m.yr;
+      s[w++] = q8lo(bb[4 * q], x0, cel) | (q8hi(bb[4 * q + 1], x0, cel) << 8);
+      s[w++] = q8lo(bb[4 * q + 2], z0, cel) | (q8hi(bb[4 * q + 3], z0, cel) << 8);
+      s[w++] = Math.max(0, Math.min(65535, Math.floor((yr[2 * q] - g.y0) / altura * 65535)));
+      s[w++] = Math.max(0, Math.min(65535, Math.ceil((yr[2 * q + 1] - g.y0) / altura * 65535)));
+      w += l;                                                    // a lista anda do último para o primeiro
+      for (let p = m.cab[q], e = w; p >= 0; p = m.prox[p]) s[--e] = m.id[p];
+    }
+    off[n * CH2] = w;
+    feito += w - g.w + CH2; g.w = w; g.frio = n;
+    if (feito >= 1000 && n < g.blocos.size) { feito = 0; if (passou && passou()) return null; }      // o resto, no próximo quadro
+  }
+  n = 0;
+  for (const k of g.blocos.keys()) g.blocos.set(k, n++);
+  g._ci = 1e9; g._b = -1; g.feito = true;
+  largarBancada(g);
   return g;
 }
 
@@ -270,27 +315,31 @@ function triCorta(g, id, ox, oy, oz, dx, dy, dz, ta, tb) {
    triângulo que já foi testado noutra célula nesta mesma consulta. */
 function celulaCruza(g, b, c, x0, z0, ox, oy, oz, dx, dy, dz, t, tn, ta, tb) {
   const cel = g.cel;
-  let bx0, bx1, bz0, bz1, ylo, yhi, q, f, s;
-  if (b.off) {
-    q = b.off[c]; f = b.off[c + 1];
+  let bx0, bx1, bz0, bz1, ylo, yhi, q = 0, f = 0, s = null;
+  c += b * CH2;
+  if (g.feito) {
+    q = g.off[c]; f = g.off[c + 1];
     if (q === f) return false;
-    s = b.s;
+    s = g.s;
     const k = cel / 255, h = (g.y1 - g.y0) / 65535;
     bx0 = x0 + (s[q] & 255) * k; bx1 = x0 + (s[q] >>> 8) * k; bz0 = z0 + (s[q + 1] & 255) * k; bz1 = z0 + (s[q + 1] >>> 8) * k;
     ylo = g.y0 + s[q + 2] * h; yhi = g.y0 + s[q + 3] * h;
     q += 4;
   } else {
-    s = b.lst[c];
-    if (!s) return false;
-    bx0 = b.bb[4 * c]; bx1 = b.bb[4 * c + 1]; bz0 = b.bb[4 * c + 2]; bz1 = b.bb[4 * c + 3];
-    ylo = b.yr[2 * c]; yhi = b.yr[2 * c + 1];
-    q = 0; f = s.length;
+    const m = g.m;
+    if (m.cab[c] < 0) return false;
+    bx0 = m.bb[4 * c]; bx1 = m.bb[4 * c + 1]; bz0 = m.bb[4 * c + 2]; bz1 = m.bb[4 * c + 3];
+    ylo = m.yr[2 * c]; yhi = m.yr[2 * c + 1];
   }
   if (!faixa(ox, dx, bx0 - EPS, bx1 + EPS, t, tn)) return false;
   if (!faixa(oz, dz, bz0 - EPS, bz1 + EPS, _rt[0], _rt[1])) return false;
   const ya = oy + dy * _rt[0], yb = oy + dy * _rt[1];
   if ((ya < yb ? yb : ya) < ylo - EPS || (ya < yb ? ya : yb) > yhi + EPS) return false;
   const mb = correio;
+  if (!s) {                                    // ainda na bancada (teste e ferramenta)
+    for (let p = g.m.cab[c]; p >= 0; p = g.m.prox[p]) if (triCorta(g, g.m.id[p], ox, oy, oz, dx, dy, dz, ta, tb)) return true;
+    return false;
+  }
   for (; q < f; q++) {
     const id = s[q];
     if (mb[id] === selo) continue;
@@ -322,7 +371,7 @@ export function gradeCorta(g, ox, oy, oz, dx, dy, dz, ta, tb) {
   for (let guarda = 0; guarda < 200000; guarda++) {
     const tn = Math.min(tmx, tmz, t1);
     const b = blocoDe(g, i, j, false);
-    if (b && celulaCruza(g, b, (i & 15) + ((j & 15) << 4), i * m, j * m, ox, oy, oz, dx, dy, dz, t, tn, ta, tb)) return true;
+    if (b >= 0 && celulaCruza(g, b, (i & 15) + ((j & 15) << 4), i * m, j * m, ox, oy, oz, dx, dy, dz, t, tn, ta, tb)) return true;
     if (tn >= t1) return false;
     if (tmx < tmz) { i += si; t = tmx; tmx += tdx; } else { j += sj; t = tmz; tmz += tdz; }
   }
@@ -539,6 +588,7 @@ export function createOclusao(deps) {
 
   const regs = new Map();           // objeto → registro
   const fila = [];                  // registros a rasterizar
+  const pequenas = new WeakSet(), bancada = novaBancada();
   const globais = new Set();        // malhas grandes demais pro índice, e as que andam
   const idx = new Map();            // célula do índice → Set de registros parados
   let ultimaVarredura = -Infinity, carimbo = 0, marca = 0;
@@ -550,21 +600,61 @@ export function createOclusao(deps) {
 
   /* ---- registro ---- */
   function raizDe(o) { let p = o; while (p.parent && p.parent !== raiz) p = p.parent; return p; }
-  function registrar(o) {
-    const geo = o.geometry;
-    const L = leitorPosicao(geo.attributes.position);
-    // caixa local (dos vértices, não do `boundingBox` guardado)
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (let i = 0; i < L.count; i++) {
-      lePos(L, i, _v);
-      if (_v[0] < x0) x0 = _v[0]; if (_v[0] > x1) x1 = _v[0]; if (_v[1] < y0) y0 = _v[1]; if (_v[1] > y1) y1 = _v[1];
-      if (_v[2] < z0) z0 = _v[2]; if (_v[2] > z1) z1 = _v[2];
+  /* EM FATIAS, dentro do orçamento da montagem: a caixa de cada malha sai de TODOS os
+     vértices dela, e as 170 do mapa registradas no quadro em que a varredura as via
+     paravam o jogo 20 ms (80 com o processador do headset). `reg` é a que está no
+     meio; devolve o trabalho feito. */
+  const novas = new Map();          // malha vista e ainda não registrada → carimbo da varredura
+  let reg = null;
+  function registrar() {
+    if (!reg) {
+      const o = novas.keys().next().value, geo = o.geometry, L = leitorPosicao(geo.attributes.position);
+      reg = { o, geo: { L, I: geo.index || null, ntris: numTris(geo) }, i: 0, r: null, cel: 0, ch: '', l: null, c: 0, p: 0,
+        x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity };
+      if (!L) return acabou();
     }
-    if (!(x1 >= x0)) return null;
+    const R = reg, L = R.geo.L;
+    if (R.i < L.count) {
+      // caixa local (dos vértices, não do `boundingBox` guardado)
+      let { x0, x1, y0, y1, z0, z1, i } = R; const de = i;
+      for (const ate = Math.min(L.count, i + FATIA); i < ate; i++) {
+        lePos(L, i, _v);
+        if (_v[0] < x0) x0 = _v[0]; if (_v[0] > x1) x1 = _v[0]; if (_v[1] < y0) y0 = _v[1]; if (_v[1] > y1) y1 = _v[1];
+        if (_v[2] < z0) z0 = _v[2]; if (_v[2] > z1) z1 = _v[2];
+      }
+      R.x0 = x0; R.x1 = x1; R.y0 = y0; R.y1 = y1; R.z0 = z0; R.z1 = z1; R.i = i;
+      if (i < L.count) return i - de;
+      if (!medida()) return acabou(i - de);
+      return i - de;
+    }
+    // a grade de quem já tem esta forma, comparando número a número, ou uma nova
+    if (R.c < R.l.length) {
+      const g = R.l[R.c], p = comparar(g.geo, R.geo, R.p, R.p + FATIA), fez = Math.max(1, p - R.p);
+      if (p === Infinity && g.usos > 0) return pronta(g);        // sem uso: a última malha dela saiu do mapa nesse meio tempo
+      if (p < 0 || p === Infinity) { R.c++; R.p = 0; return 64; }
+      R.p = p;
+      return fez;
+    }
+    const g = criarGrade(R.cel, R.geo, bancada); g.chave = R.ch;
+    formas.set(R.ch, [...(formas.get(R.ch) || []), g]);
+    return pronta(g);
+  }
+  const acabou = (custo = 64) => { novas.delete(reg.o); reg = null; return custo; };
+  function pronta(g) {
+    const r = reg.r;
+    g.usos++; r.grade = g;
+    regs.set(r.obj, r); r.visto = carimbo; fila.push(r);
+    atualizaPose(r);
+    return acabou(64 + r.n);
+  }
+  /* os vértices acabaram: o registro, a célula da grade e a gaveta da forma. `false`: não esconde ninguém */
+  function medida() {
+    const { o, geo: { L, I, ntris }, x0, x1, y0, y1, z0, z1 } = reg;
+    if (!(x1 >= x0)) return false;
     const cxl = (x0 + x1) / 2, cyl = (y0 + y1) / 2, czl = (z0 + z1) / 2;
     const rl = Math.hypot(x1 - cxl, y1 - cyl, z1 - czl);
     const r = {
-      obj: o, raiz: raizDe(o), inst: !!o.isInstancedMesh, L, idx: geo.index || null, ntris: numTris(geo),
+      obj: o, raiz: raizDe(o), inst: !!o.isInstancedMesh, L, idx: I, ntris,
       caixaLocal: [x0, y0, z0, x1, y1, z1], esfLocal: [cxl, cyl, czl, rl],
       grade: null,
       mw: new Float64Array(16).fill(NaN), inv: new Float64Array(12), caixa: new Float64Array(6), esc: 1,
@@ -576,7 +666,7 @@ export function createOclusao(deps) {
     const esc = e && escalaMax(e) > 1e-9 ? escalaMax(e) : 1;
     r.raio = rl * esc;
     // pequena demais para esconder um corpo (a instância decide por instância)
-    if (!r.inst && r.raio < OCL.MIN_RAIO) { pequenas.add(o); return null; }
+    if (!r.inst && r.raio < OCL.MIN_RAIO) { pequenas.add(o); return false; }
     /* célula no espaço LOCAL: CEL no mundo dividido pela escala do objeto, e
        nunca menos de 24 células no maior lado (a pedra é uma geometria de
        raio 1 que a instância estica até ~3,8 m: 0,25 local seria ~1 m no
@@ -592,10 +682,11 @@ export function createOclusao(deps) {
        — quem decide é o triângulo, a célula só escolhe quais testar: o mapa inteiro
        foi de 1 100 para 113 ms, com o raio no mesmo preço e nenhuma resposta
        diferente em 163 mil. Enquanto uma malha pende, ela tampa todo alvo */
-    r.grade = gradeDe(Math.max(1e-3, ladoL / 2048, 4 * ladoL / Math.sqrt(r.ntris), Math.min(celMundo / esc, ladoL / 24)), { L, I: geo.index || null, ntris: r.ntris });
-    regs.set(o, r);
-    fila.push(r);
-    return r;
+    const cel = Math.max(1e-3, ladoL / 2048, 4 * ladoL / Math.sqrt(ntris), Math.min(celMundo / esc, ladoL / 24));
+    let h = 2166136261;                        // uma amostra: só escolhe a gaveta
+    for (let i = 0, passo = Math.max(1, Math.floor(L.count / 64)); i < L.count; i += passo) { lePos(L, i, _v); for (let k = 0; k < 3; k++) { _f1[0] = _v[k]; h = Math.imul(h ^ _u1[0], 16777619); } }
+    reg.r = r; reg.cel = cel; reg.ch = `${ntris}|${cel.toPrecision(6)}|${h}`; reg.l = formas.get(reg.ch) || [];
+    return true;
   }
   /* UMA grade por FORMA, não por malha: a grade mora no espaço local, então
      malhas com os mesmos triângulos (rodas, caixas de saque, blocos do castelo)
@@ -605,33 +696,25 @@ export function createOclusao(deps) {
   const formas = new Map();         // chave → grades com essa chave
   const _f1 = new Float32Array(1), _u1 = new Uint32Array(_f1.buffer);
   const _w = new Float64Array(3);
-  function mesmaForma(a, b) {
-    if (a.ntris !== b.ntris || a.L.count !== b.L.count || !a.I !== !b.I) return false;
-    if (a.I && a.I !== b.I) for (let i = 0, n = a.ntris * 3; i < n; i++) if (a.I.array[i] !== b.I.array[i]) return false;
-    if (a.L.arr === b.L.arr && a.L.off === b.L.off && a.L.stride === b.L.stride && a.L.norm === b.L.norm) return true;
-    for (let i = 0; i < a.L.count; i++) {
-      lePos(a.L, i, _v); lePos(b.L, i, _w);
-      if (_v[0] !== _w[0] || _v[1] !== _w[1] || _v[2] !== _w[2]) return false;
+  /* do número `p` ao `ate`: Infinity são a mesma forma, negativo não são, senão onde parou */
+  function comparar(a, b, p, ate) {
+    if (a.ntris !== b.ntris || a.L.count !== b.L.count || !a.I !== !b.I) return -1;
+    const ni = a.I && a.I !== b.I ? a.ntris * 3 : 0;
+    const nv = a.L.arr === b.L.arr && a.L.off === b.L.off && a.L.stride === b.L.stride && a.L.norm === b.L.norm ? 0 : a.L.count;
+    for (; p < ate; p++) {
+      if (p >= ni + nv) return Infinity;
+      if (p < ni) { if (a.I.array[p] !== b.I.array[p]) return -1; continue; }
+      lePos(a.L, p - ni, _v); lePos(b.L, p - ni, _w);
+      if (_v[0] !== _w[0] || _v[1] !== _w[1] || _v[2] !== _w[2]) return -1;
     }
-    return true;
-  }
-  function gradeDe(cel, geo) {
-    let h = 2166136261;
-    for (let i = 0; i < geo.L.count; i++) { lePos(geo.L, i, _v); for (let k = 0; k < 3; k++) { _f1[0] = _v[k]; h = Math.imul(h ^ _u1[0], 16777619); } }
-    const ch = `${geo.ntris}|${cel.toPrecision(6)}|${h}`;
-    let l = formas.get(ch);
-    if (!l) { l = []; formas.set(ch, l); }
-    let g = l.find(q => mesmaForma(q.geo, geo));
-    if (!g) { g = criarGrade(cel, geo); g.chave = ch; l.push(g); }
-    g.usos++;
-    return g;
+    return p;
   }
   function soltarGrade(g) {
     if (--g.usos > 0) return;
+    largarBancada(g);
     const l = formas.get(g.chave).filter(q => q !== g);
     if (l.length) formas.set(g.chave, l); else formas.delete(g.chave);
   }
-  const pequenas = new WeakSet();
   function desindexar(r) {
     if (r.celIdx) { for (const k of r.celIdx) { const s = idx.get(k); if (s) s.delete(r); } r.celIdx = null; }
     globais.delete(r);
@@ -752,13 +835,14 @@ export function createOclusao(deps) {
         continue;
       }
       let r = regs.get(o);
-      if (!r && vis && !pequenas.has(o) && candidata(o)) r = registrar(o);
+      if (!r && vis && !pequenas.has(o) && (novas.has(o) || candidata(o))) novas.set(o, carimbo);
       if (r) r.visto = carimbo;
       const ch = o.children;
       if (ch) for (let i = 0; i < ch.length; i++) { pilha.push(ch[i]); pilhaVis.push(vis && ch[i].visible !== false); }
     }
     // apagar durante a iteração de um Map é seguro (e não aloca cópia)
     for (const r of regs.values()) if (r.visto !== carimbo) remover(r);
+    for (const [o, c] of novas) if (c !== carimbo) { novas.delete(o); if (reg && reg.o === o) reg = null; }
     for (const g of gramas.values()) if (g.visto !== carimbo) { desindexarGrama(g); gramas.delete(g.obj); }
   }
 
@@ -778,7 +862,6 @@ export function createOclusao(deps) {
       }
     }
     if (!congelarGrade(g, () => agora() > limite)) return false;
-    g.feito = true;
     return true;
   }
 
@@ -822,12 +905,16 @@ export function createOclusao(deps) {
         if (agora() - tg > OCL.ORCAMENTO_GRAMA_MS * fatia) break;
       }
     }
-    if (fila.length) {
+    if (novas.size || fila.length) {
       /* contado DAQUI, como o da grama: com a fatia de VR (0,5 ms) a varredura e
          as poses acima já tinham gastado tudo, a malha nunca ficava pronta, e
          malha pendente tampa o alvo inteiro */
       const t1 = agora(), limite = t1 + OCL.ORCAMENTO_MS * fatia;
-      while (fila.length && agora() <= limite) {
+      for (let fez = 0; novas.size;) {
+        fez += registrar();
+        if (fez >= FATIA && novas.size) { fez = 0; if (agora() > limite) break; }
+      }
+      while (!novas.size && fila.length && agora() <= limite) {
         maiorPrimeiro();
         const r = fila[0];
         if (rasterizar(r, limite)) fila.shift(); else break;
@@ -1410,6 +1497,8 @@ export function createOclusao(deps) {
     return res;
   }
   function tampaTrecho(ex, ey, ez, dx, dy, dz, ta, tb, len, dono) {
+    // malha na tela que ainda nem se mediu: não se sabe onde está, então pode ser em qualquer lugar
+    if (novas.size) { stats.bloqueios.pendente++; ultimo = null; ultimoInst = -1; return true; }
     if (heightAt) {
       const passo = OCL.PASSO_TERRENO / len;
       for (let t = ta; t <= tb; t += passo) {
@@ -1447,18 +1536,14 @@ export function createOclusao(deps) {
 
   /* QA/custo. `detalhe`: as malhas que mais pesam (células, triângulos por célula, blocos) */
   function estado(detalhe) {
-    let blocos = 0, bytes = regs.size ? correio.byteLength : 0, cel = 0, refs = 0, inst = 0;
+    let blocos = 0, bytes = regs.size ? correio.byteLength + ['cab', 'cnt', 'bb', 'yr', 'id', 'prox'].reduce((n, k) => n + bancada[k].byteLength, 0) : 0, cel = 0, refs = 0, inst = 0;
     const grades = new Set();
     for (const r of regs.values()) { grades.add(r.grade); if (r.inst) inst += r.n; }
     for (const g of grades) { cel += g.celulas; refs += g.refs; }
-    stats.malhas = regs.size; stats.pendentes = fila.length; stats.celulas = cel; stats.refs = refs; stats.instancias = inst;
+    stats.malhas = regs.size; stats.pendentes = fila.length + novas.size; stats.celulas = cel; stats.refs = refs; stats.instancias = inst;
     for (const g of grades) {
-      for (const b of g.blocos.values()) {
-        blocos++;
-        if (b.off) { bytes += b.off.byteLength + b.s.byteLength; continue; }
-        bytes += b.bb.byteLength + b.yr.byteLength;
-        for (const l of b.lst) if (l) bytes += 8 * l.length;
-      }
+      blocos += g.blocos.size;
+      if (g.s) bytes += g.off.byteLength + g.s.byteLength;
     }
     let gb = 0;
     for (const g of gramas.values()) for (const b of [g.off, g.ids, g.dat, g.celTopo]) if (b) gb += b.byteLength;
@@ -1479,6 +1564,7 @@ export function createOclusao(deps) {
   /* QA: força uma varredura e rasteriza TUDO agora (sem orçamento) */
   function prontoJa() {
     varrer();
+    while (novas.size) registrar();
     for (const r of regs.values()) atualizaPose(r);
     const t1 = agora();
     while (fila.length) { rasterizar(fila[0], Infinity); fila.shift(); }
@@ -1486,7 +1572,7 @@ export function createOclusao(deps) {
     for (const g of gramas.values()) if (gramaVelha(g) || g.pend || (g.chaves && !g.arr)) montarGrama(g, true);
     ultimaVarredura = agora();
   }
-  return { atualizar, tampa, gramaCobre, ventoGrama, estado, prontoJa, quemTampou, get pendentes() { return fila.length; },
+  return { atualizar, tampa, gramaCobre, ventoGrama, estado, prontoJa, quemTampou, get pendentes() { return fila.length + novas.size; },
     /* QA: onde a última `gramaCobre` verdadeira foi coberta (m do olho, altura da linha, topo, -1 grade / 0 jogador / 1 carro) */
     get ultimaGrama() { return { ...ultGrama }; } };
 }
