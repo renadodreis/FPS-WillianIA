@@ -111,6 +111,7 @@ export const CASTELO = Object.freeze({
   ATERRO_COLOSSO: { raio: 1.6, degrau: 1.45, faixa: 2.3 - 1.5 }, // o Colosso só passa no portão a ±0,8 m do eixo
 });
 export const MAX_RAMPA_CASTELO_GRAUS = 30;
+export const FORTE_RESERVA = Object.freeze({ x: 235, z: -215 });   // se nenhum dos 70 sorteios servir
 
 function finito(value, label) {
   if (!Number.isFinite(value)) throw new Error(`Castelo: ${label} não é finito`);
@@ -163,6 +164,29 @@ function alturaDaAproximacao(heightAt, center, floorY) {
     }
   }
   return y;
+}
+
+/* A fundação do portão para quem anda no TERRENO, desde que o chão em frente
+   fique mais de 0,12 m abaixo do topo dela (o degrau que o collide() perdoa).
+   Com o castelo na beira do morro, e o portão do lado alto, o bicho passava por
+   cima dela e entrava debaixo do pátio, até 3,2 m: 3 de 68 sementes. */
+function portaoBarraPorBaixo({ center, floorY }, heightAt) {
+  const C = CASTELO, meia = 0.5;
+  return amostraRetangulo(heightAt, center.x, center.z + C.FOOTPRINT_HALF + 0.1, C.GATE_HALF, meia).max < floorY - C.THRESHOLD_T - 0.12;
+}
+/* e o maior vão entre a laje da rampa e o chão ONDE o aterro não barra (perto do
+   fim ele fica baixo por causa do Colosso, veja medirAterroDaRampa) */
+function vaoSobARampa(medida, heightAt) {
+  const C = CASTELO, { center, originY } = medida;
+  let vao = 0;
+  for (const p of fundacaoDoPortaoEAterro(medida)) {
+    if (!/^foundation-ramp-\d/.test(p.part)) continue;
+    for (let z = p.z0 + 0.1; z < p.z1; z += 0.2) for (let x = -C.RAMP_HALF; x <= C.RAMP_HALF; x += 0.25) {
+      const h = heightAt(center.x + x, center.z + z);
+      if (h >= originY + p.y1 - 0.12) vao = Math.max(vao, pistaEm(medida, z) - C.THRESHOLD_T - h);
+    }
+  }
+  return vao;
 }
 
 /* mesma saída de measureCastleSite (js/castle.js) */
@@ -382,8 +406,11 @@ export function planejarEstruturas({ rng, heightAt, slopeAt, WATER_LEVEL, CITY }
   // mesma medida que monta os colisores do castelo.
   const forte = flatSpot(290, 410, 70, {
     cityNeed: 120, longeDaPista: 40,   // a rampa e a órbita do Golem não cruzam a estrada
-    accept: c => medirSitioCastelo({ center: c, heightAt }).rampMaxSlopeDegrees <= MAX_RAMPA_CASTELO_GRAUS,
-  }) || { x: 235, z: -215 };
+    accept: c => {
+      const m = medirSitioCastelo({ center: c, heightAt });
+      return m.rampMaxSlopeDegrees <= MAX_RAMPA_CASTELO_GRAUS && portaoBarraPorBaixo(m, heightAt) && vaoSobARampa(m, heightAt) <= 1.15;
+    },
+  }) || { ...FORTE_RESERVA };
   sites.push({ x: forte.x, z: forte.z, r: 28, type: 'forte' });
 
   const torres = [], cabanas = [], ruinas = [], bases = [];

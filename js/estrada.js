@@ -477,8 +477,19 @@ export function malhaDaPista(E, heightAt, alto = 0.055) {
       if (fileira++) { const b = pos.length / 3 - C, a = b - C; for (let c = 0; c < C - 1; c++) idx.push(a + c, a + c + 1, b + c, a + c + 1, b + c + 1, b + c); }
     }
   }
+  /* onde o vinco da grade de 5 m cai no meio de um triângulo do asfalto o chão
+     chegava a 4 mm dele, e de longe os dois brigam: os três cantos sobem o que falta */
+  const FOLGA = 0.02, SAIA = COLUNAS[COLUNAS.length - 1];
+  for (let t = 0; t < idx.length; t += 3) {
+    const v = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], q = (w, k) => pos[v[0] + k] * w[0] + pos[v[1] + k] * w[1] + pos[v[2] + k] * w[2];
+    if (v.some(a => Math.abs(uv[a / 3 * 2]) === SAIA)) continue;   // entra no chão de propósito (a da boca do ramal, aberta, não)
+    let falta = 0;
+    for (const w of PONTOS_DO_TRIANGULO) falta = Math.max(falta, FOLGA - (q(w, 1) - heightAt(q(w, 0), q(w, 2))));
+    if (falta > 0) for (const a of v) pos[a + 1] += falta;
+  }
   return { pos, uv, marca, idx };
 }
+const PONTOS_DO_TRIANGULO = [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0.5, 0, 0.5], [0, 0.5, 0.5]];
 function perto(E, x, z) { let m = Infinity; for (const p of E.circuito.pontos) m = Math.min(m, Math.hypot(p.x - x, p.z - z)); return m; }
 
 /* a pista de um relevo: `heightAt` do createTerrain a carrega */

@@ -107,6 +107,42 @@ describe('A estrada em volta do mapa', () => {
     }
   });
 
+  /* a grama pergunta por LÂMINA: mil por pedaço, 169 pedaços num salto. Quem não
+     toca a pista não pode perguntar nada, e quem toca tem de ouvir a mesma resposta. */
+  it('o pedaço de grama ouve a mesma pista do em()/semMato(), e o que está longe não consulta nada', async () => {
+    const ALC = M.PISTA.MEIA + 3.5, MEIO = CFG.GRASS_CHUNK_SIZE / 2;
+    for (const s of [424242, 1]) {
+      const { E } = mundo(s);
+      let perto = 0, longe = 0;
+      for (let k = 0; k < 6000; k++) {
+        const cx = ((k * 137.51) % 1060) - 530, cz = ((k * 91.17) % 1060) - 530, p = E.pedaco(cx, cz, MEIO, ALC);
+        for (let j = 0; j < 9; j++) {
+          const x = cx + (((j * 0.37) % 1) * 2 - 1) * MEIO, z = cz + (((j * 0.61) % 1) * 2 - 1) * MEIO, q = E.em(x, z);
+          const d = q && q.d < ALC ? q.d : Infinity, dp = p ? p.d(x, z) : Infinity;
+          assert.ok(d === dp || (d === Infinity && dp >= ALC), `${s}: em ${x.toFixed(1)},${z.toFixed(1)} a lâmina ouve ${dp} e a pista está a ${d}`);
+          assert.equal(!!p && p.semMato(x, z), E.semMato(x, z), `${s}: chão pelado diferente em ${x.toFixed(1)},${z.toFixed(1)}`);
+          if (d < ALC) perto++;
+        }
+        if (!p) longe++;
+      }
+      assert.ok(perto > 500, `só ${perto} pontos perto da pista: o caso não mede nada`);
+      assert.ok(longe > 4000, `só ${longe} de 6000 pedaços livres da consulta`);
+    }
+    // e a grama usa o pedaço: nenhuma pergunta por lâmina à pista inteira
+    const THREE = await import('three'), { createGrass } = await import('../js/grass.js');
+    const { T, E } = mundo(424242), antes = { em: E.em, semMato: E.semMato, naParada: E.naParada, pedaco: E.pedaco };
+    let laminas = 0, pedacos = 0;
+    for (const k of ['em', 'semMato', 'naParada']) E[k] = (...a) => { laminas++; return antes[k](...a); };
+    E.pedaco = (...a) => { pedacos++; return antes.pedaco(...a); };
+    try {
+      const g = createGrass({ CFG, rand: (a, b) => (b === undefined ? 0.5 * a : (a + b) / 2), TAU: Math.PI * 2, heightAt: T.heightAt, biomeAt: T.biomeAt,
+        WATER_LEVEL: T.WATER_LEVEL, simplex: T.simplex, scene: new THREE.Scene(), sunDir: new THREE.Vector3(0, 1, 0), CITY: T.CITY, VOLCANO: T.VOLCANO });
+      for (let i = 0; i < 60; i++) g.update(new THREE.Vector3(150, 0, 455), new THREE.Vector3(), 0);
+    } finally { Object.assign(E, antes); }
+    assert.ok(pedacos >= CFG.GRASS_CHUNKS ** 2, `${pedacos} pedaços perguntaram pela pista`);
+    assert.equal(laminas, 0, `${laminas} consultas à pista inteira`);
+  });
+
   it('a pista passa por mais de um bioma, sobe a serra e tem a ponte sobre água', () => {
     for (const s of SEMENTES) {
       const { T, E } = mundo(s);
