@@ -4501,7 +4501,7 @@ function tick(forceDt) {
     /* e o que distingue AGACHOU de SENTOU (js/xr/xraltura.js) */
     XR.corpo.update(dt, XR.punho('left') || XR.mao('left'), {
       andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular,
-      calmo: !state.started || state.paused || XRUI.aberto || player.dead || state.driving || state.flying || !!window.__BR_espectador,
+      calmo: !state.started || player.dead || state.driving || state.flying || !!window.__BR_espectador,
     });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
