@@ -280,7 +280,10 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
       let seed = 12345;
       const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
       const casos = [];
-      for (let i = 0; i < 160; i++) {
+      /* 240 tentativas, e não 160: com 160 o controle dava 19 ou 20 para um
+         mínimo de 20, conforme UM alvo de 193–197 px passasse ou não dos 200
+         com o balanço do boneco (o mesmo com e sem mudança na oclusão) */
+      for (let i = 0; i < 240; i++) {
         const px = (rnd() * 2 - 1) * 480, pz = (rnd() * 2 - 1) * 480;
         if (G.heightAt(px, pz) < 0.5) continue;
         const a = rnd() * Math.PI * 2, d = 8 + rnd() * 70;
@@ -317,6 +320,7 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
     const zero = r.filter(c => c.px === 0), vaz = r.filter(vaza);
     const vazSemGrama = r.filter(c => c.px === 0 && (c.ageSemGrama || c.fireSemGrama));
     // CONTROLE: visível (> 200 px) e assistido com a grama ignorada → continua
+    const visiveis = r.filter(c => c.px > 200);
     const base = r.filter(c => c.px > 200 && c.ageSemGrama), perdidos = base.filter(c => !c.age);
     // A8(e) na fiação do jogo: o jogador remoto é alvo de COMBATE — o automático dispara nele
     const tiroVisivel = r.filter(c => c.px > 200 && c.dist <= 60 && c.age && c.fire);
@@ -332,6 +336,8 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
        o caso do AGACHADO no mato, abaixo, e os casos de núcleo */
     assert.deepEqual(vaz, [], `a assistência/automático agiu em quem a tela não mostra:\n${resumo(vaz)}`);
     assert.ok(base.length >= 20, `cenário: só ${base.length} alvos visíveis assistidos`);
+    // com mais casos, o mínimo sozinho toleraria perder alvo visível: a PROPORÇÃO é que segura (medido: todos)
+    assert.ok(base.length >= visiveis.length * 0.9, `a assistência ignorou ${visiveis.length - base.length} de ${visiveis.length} alvos VISÍVEIS`);
     assert.ok(perdidos.length <= base.length * LIMITE_PERDA_GRAMA,
       `a camada de grama tirou a assistência de ${perdidos.length} de ${base.length} alvos VISÍVEIS:\n${resumo(perdidos)}`);
     assert.ok(tiroVisivel.length >= 10, `o automático disparou em só ${tiroVisivel.length} jogadores remotos visíveis (fiação do combate)`);
