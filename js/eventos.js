@@ -133,8 +133,8 @@ export function criarEventos(deps) {
     const d = alvo ? longe(alvo, player.pos) : 0;
     if (comLado && d < AVISO.PERTO) return;
     const a = comLado ? angulo(alvo) : 0;
-    av = { html, t: 0, fim: ms / 1000, alvo: alvo && { x: alvo.x, z: alvo.z }, chega: d >= AVISO.PERTO, setor: comLado ? setorDe(a) : null, olhar: 0, briga: false };
-    avisar(html, ms);
+    const este = av = { html, t: 0, fim: ms / 1000, alvo: alvo && { x: alvo.x, z: alvo.z }, chega: d >= AVISO.PERTO, setor: comLado ? setorDe(a) : null, olhar: 0, briga: false };
+    avisar(html, ms, { canal: 'evento', vale: () => av === este });   // se esperou a vez, só entra se ainda for verdade
   }
   const angulo = p => { const f = frente(), dx = p.x - player.pos.x, dz = p.z - player.pos.z; return Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz); };
   function calarAviso() { if (av) { calar(av.html); av = null; } }
