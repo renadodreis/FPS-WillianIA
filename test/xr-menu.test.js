@@ -281,7 +281,7 @@ describe('menu principal dentro do mundo (IWER, sessão imersiva real)',
 
     it('o menu oferece SOLO, MULTIJOGADOR, as opções de conforto e a saída', async () => {
       const r = await h.play(() => ({ ids: window.__M.ids(), e: window.__M.estado() }));
-      for (const id of ['solo', 'multi', 'giroModo', 'vinheta', 'recentrar', 'sairVR']) {
+      for (const id of ['solo', 'multi', 'abrirAltura', 'giroModo', 'abrirAjustes', 'recentrar', 'sairVR']) {
         assert.ok(r.ids.includes(id),
           `o menu principal não oferece "${id}": ${r.ids.join(', ')}`);
       }

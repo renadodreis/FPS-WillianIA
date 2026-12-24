@@ -117,6 +117,19 @@ async function montar(indices) {
     }
     return { corpo: v / n * 100, tronco: tv / tn * 100 };
   }
-  return { T, arsenal: W.arsenal, WeaponRig, pose, cobre, oca, alvo, olhos };
+  /* A LUNETA PELO OLHO QUE MIRA: do centro da vista para fora, onde começa a
+     parede (`furo`) e onde ela acaba (`fora`), em tangente. Só a metade de
+     cima: embaixo o suporte emenda na arma. */
+  function luneta(tri, e) {
+    const w = 800, k = 0.2, m = mascara(tri, e, [-k, k, -k, k], w, w), furos = [], foras = [];
+    for (let g = 10; g <= 170; g += 5) {
+      const cx = Math.cos(g * Math.PI / 180), cy = -Math.sin(g * Math.PI / 180), em = r => m[Math.floor(w / 2 + cy * r) * w + Math.floor(w / 2 + cx * r)];
+      let r = 0; while (r < w / 2 && !em(r)) r++;
+      let f = r; while (f < w / 2 && em(f)) f++;
+      furos.push(r / w * 2 * k); foras.push(f / w * 2 * k);
+    }
+    return { furo: Math.min(...furos), fora: Math.max(...foras) };
+  }
+  return { T, arsenal: W.arsenal, WeaponRig, pose, cobre, oca, alvo, luneta, olhos };
 }
 module.exports = { montar };

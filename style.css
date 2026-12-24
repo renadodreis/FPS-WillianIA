@@ -795,7 +795,9 @@
   #deathBtns[hidden] { display: none; }
   /* JOGAR DE NOVO é a ação da tela: mesmo âmbar cheio do NOVO JOGO, num
      corpo menor (aqui ele não disputa com um título de 116 px). */
-  #btnRetry { min-width: clamp(230px, 24vw, 300px); min-height: 52px; border-radius: 12px;
+  #btnAssistir { margin-top: 34px; }
+  #btnAssistir:not([hidden]) { display: grid; place-items: center; }
+  #btnRetry, #btnAssistir { min-width: clamp(230px, 24vw, 300px); min-height: 52px; border-radius: 12px;
     padding: clamp(12px, 1.8vh, 17px) clamp(20px, 2.6vw, 34px);
     font-size: clamp(13px, 1.02vw, 17px); letter-spacing: .3em;
     color: #180d02; text-shadow: 0 1px 0 rgba(255,236,190,0.45);
@@ -803,11 +805,11 @@
     border-color: rgba(255,236,190,0.85);
     box-shadow: 0 0 30px rgba(255,150,50,0.26), 0 10px 24px rgba(0,0,0,0.45),
                 inset 0 1px 0 rgba(255,255,255,0.55); }
-  #btnRetry:hover, #btnRetry:focus-visible { color: #180d02; border-color: #fff3d2;
+  #btnRetry:hover, #btnRetry:focus-visible, #btnAssistir:hover, #btnAssistir:focus-visible { color: #180d02; border-color: #fff3d2;
     background: linear-gradient(100deg, #ffe6a2 0%, #ffbe62 52%, #ff9c34 100%);
     box-shadow: 0 0 42px rgba(255,168,64,0.44), 0 12px 28px rgba(0,0,0,0.45),
                 inset 0 1px 0 rgba(255,255,255,0.6); }
-  #btnRetry::before { background: linear-gradient(180deg, #fff6de, #ffe0a0); }
+  #btnRetry::before, #btnAssistir::before { background: linear-gradient(180deg, #fff6de, #ffe0a0); }
   #btnDeathMenu { min-height: 48px; min-width: clamp(200px, 20vw, 260px); }
 
   /* cura: vinheta verde */
@@ -1373,7 +1375,7 @@
   /* mesma conta do #btnNew, agora que MULTIJOGADOR tem o corpo de segunda
      porta e JOGAR DE NOVO existe: nenhum dos dois pode cair abaixo de 48 */
   html.mobile #btnMulti { min-height: 48px; padding-block: 16px; }
-  html.mobile #btnRetry { min-height: 54px; }
+  html.mobile #btnRetry, html.mobile #btnAssistir { min-height: 54px; }
   /* a placa de pausa NÃO é alvo de toque (o `.disabled` já a deixa sem
      ponteiro): manter os 54 px do botão deixava a etiqueta boiando no topo
      de uma caixa vazia — o texto não está centrado porque .mbtn é bloco */
@@ -1560,7 +1562,7 @@
     #settings { max-width: min(520px, 94vw); }
     .mbtn.sec { min-height: 48px; padding-block: 16px; }
     #btnMulti { min-height: 48px; padding-block: 16px; }
-    #btnRetry { min-height: 52px; }
+    #btnRetry, #btnAssistir { min-height: 52px; }
     .srow select { min-height: 44px; }
     .srow input[type=range] { min-height: 44px; }
     #mpPanel .brCard { min-width: 0; width: 100%; max-height: min(72vh, 620px); }
