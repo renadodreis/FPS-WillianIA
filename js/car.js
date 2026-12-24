@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
 import { criarPisos } from './pisos.js';
 import { criarDinamica } from './fisicacarro.js';
+import { criarRastro } from './rastrocarro.js';
 import { cityCategory } from './citylayout.js';
 
 /* O ANALÓGICO COMO VOLANTE E PEDAL (headset). Virado em tecla ele só sabia
@@ -21,7 +22,7 @@ export function volanteAnalogico(px, py) {
 }
 
 export function createCar(deps) {
-  const { getMove = () => null, damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
+  const { getMove = () => null, damp, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
     surfaceAt = null, molhado = () => 0 } = deps;
   const Pisos = criarPisos({ surfaceAt, cidade: cityCategory });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
@@ -337,6 +338,7 @@ export function createCar(deps) {
      inteiro parava e saltava 46 cm, doze vezes por segundo, na cara de quem está
      sentado ali. O que sobrou no acumulador vira pose: posição e giro seguem na
      velocidade que têm. Com passo exato (sobra zero) é a pose da física. */
+  const _bat = new THREE.Vector3(), _batN = new THREE.Vector3();
   const _wv3 = new THREE.Vector3(), _wq3 = new THREE.Quaternion();
   function poseDoQuadro(v) {
     const b = v.chassisBody, sobra = Math.min(world.accumulator || 0, 1 / 60);
@@ -402,7 +404,21 @@ export function createCar(deps) {
       steerCur: 0, lastThrottle: 0, modelStatus: 'loading', modelUrl: cfg.modelUrl, modelMetrics: null,
       _parkedT: 0, _suspensionActive: true,
     };
-    v.din = criarDinamica(v, { pisoEm: Pisos.pisoEm, molhado });
+    v.din = criarDinamica(v, { pisoEm: Pisos.pisoEm, molhado, aoTrocar: sobe => { v.din.tele.trocou = sobe ? 1 : -1; } });
+    /* BATIDA: a velocidade PERDIDA contra coisa sólida. O motor engasga na medida,
+       e quem sente é o som, o controle e a lataria (faísca). Vida de veículo e de
+       gente é do servidor: batida não mexe nela. */
+    v.chassisBody.addEventListener('collide', e => {
+      if (!v.din.dirigido || !e.contact) return;
+      const f = Math.abs(e.contact.getImpactVelocityAlongNormal()), T = v.din.tele;
+      // raspar no chão não é batida: a normal tem de ser de parede
+      if (f < 2 || Math.abs(e.contact.ni.y) > 0.7 || f <= T.batida) return;
+      T.batida = f;
+      if (f > 6) { v.engasga = Math.max(v.engasga, Math.min(1.4, f * 0.09)); T.trocando = Math.max(T.trocando, 0.3); }
+      const p = e.contact.bi === v.chassisBody ? e.contact.ri : e.contact.rj, n = e.contact.ni, b = v.chassisBody.position;
+      if (f > 4) FX.burst(_bat.set(p.x + b.x, p.y + b.y, p.z + b.z), _batN.set(n.x, n.y, n.z), 'spark');
+    });
+    v.engasga = 0; v.eventos = { trocou: 0, batida: 0, pouso: 0 };
     chassisBody.addEventListener('wakeup', () => resumeSuspension(v));
     vehicles.push(v);
     return v;
@@ -447,7 +463,7 @@ export function createCar(deps) {
     else makeVehicle(mkSport(s.type === 'sport2' ? 0x2a6de8 : 0xd61f30), s.x, s.z, s.ry);
   }
   const ready = Promise.all(vehicles.map(attachModel));
-  let dustAcc = 0;
+  const Rastro = criarRastro({ scene, heightAt });
 
   function update(dt) {
     for (const v of vehicles) {
@@ -470,6 +486,8 @@ export function createCar(deps) {
         const steerIn = analogico ? analogico.esterco : (keys['KeyA'] ? 1 : 0) - (keys['KeyD'] ? 1 : 0); // +steer vira à esquerda
         v.chassisBody.quaternion.vmult(_cv1.set(1, 0, 0), _cv1);
         const fwdSpeed = v.chassisBody.velocity.dot(_cv1);
+        v.engasga = Math.max(0, v.engasga - dt);
+        v.potencia = v.engasga > 0 ? 0.15 : 1;
         esterco(v, steerIn, dt, false);
         pedais(v, fwdIn, !!keys['Space']);
         /* o que o pedal pede, na unidade de sempre (telemetria do QA; quem anda
@@ -572,27 +590,20 @@ export function createCar(deps) {
         }
       }
     }
-    // poeira + áudio do veículo atual
+    // o que o veículo atual faz ouvir e deixa para trás
     const kmh = speedKmh();
-    if (state.driving && kmh > 24) {
-      dustAcc += dt;
-      if (dustAcc > 0.06) {
-        dustAcc = 0;
-        const wi = 2 + ((Math.random() * 2) | 0);
-        const wt = cur.vehicle.wheelInfos[wi].worldTransform;
-        _v1.set(wt.position.x, wt.position.y - 0.3, wt.position.z);
-        _v2.set(rand(-1, 1), rand(2, 3.4), rand(-1, 1));
-        FX.spawnParticle(_v1, _v2, 0xb9a77c, rand(0.25, 0.5), rand(0.5, 0.9), 3.2);
-      }
+    /* o que ACONTECEU nos passos deste quadro: som, controle e câmera leem daqui */
+    const T = cur.din.tele, E = cur.eventos, som = SFX.carro ? SFX.carro() : null;
+    E.trocou = T.trocou; E.batida = T.batida; E.pouso = T.pouso > 2.5 ? T.pouso : 0;
+    T.trocou = T.batida = T.pouso = 0;
+    if (state.driving && som) {
+      if (E.trocou) som.trocou(E.trocou > 0);
+      if (E.batida) som.batida(E.batida);
+      if (E.pouso) som.pouso(E.pouso);
     }
-    const throttle = state.driving && (keys['KeyW'] || keys['KeyS']) ? 1 : 0;
-    if (state.driving && cur.cfg.engine === 'sport' && cur.lastThrottle && !throttle && kmh > 40) {
-      setTimeout(() => SFX.pop(), 50);  // pipoco do escapamento
-      setTimeout(() => SFX.pop(), 170);
-      if (Math.random() < 0.5) setTimeout(() => SFX.pop(), 300);
-    }
-    cur.lastThrottle = throttle;
-    SFX.engineUpdate(kmh, state.driving, throttle, cur.cfg.engine);
+    if (state.driving && !state.paused) Rastro.rodar(cur, dt);
+    Rastro.quadro(dt);
+    SFX.engineUpdate(kmh, state.driving && !state.paused, T.gas, cur.cfg.engine, T, molhado());
     if (state.driving) ui.speedVal.textContent = Math.round(kmh);
   }
 
@@ -635,7 +646,7 @@ export function createCar(deps) {
   }
 
   return {
-    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);

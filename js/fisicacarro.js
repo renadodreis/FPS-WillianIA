@@ -69,7 +69,7 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
   const cmd = { gas: 0, freio: 0, mao: false, re: false };
   const tele = {
     marcha: 1, rpm: 0.15, trocando: 0, gas: 0, freio: 0, deslize: 0, giraEmFalso: 0, solto: 0, chao: 0, rodas: roda,
-    ax: 0, ay: 0, az: 0, piso: PISOS.terra, batente: 0, pouso: 0, vf: 0, vl: 0, deriva: 0,
+    ax: 0, ay: 0, az: 0, piso: PISOS.terra, batente: 0, pouso: 0, batida: 0, trocou: 0, vf: 0, vl: 0, deriva: 0,
   };
   const F = new CANNON.Vec3(), R = new CANNON.Vec3(), L = new CANNON.Vec3(), VP = new CANNON.Vec3(), va = new CANNON.Vec3(), eixo = new CANNON.Vec3();
   let noAr = 0, dirigido = false, embreagem = 0;
