@@ -5882,7 +5882,7 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
 noSeed(() => {
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
-  Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada,
+  Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
     lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
     avisar: showBanner, addScore, frota: FrotaDeEvento,
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
