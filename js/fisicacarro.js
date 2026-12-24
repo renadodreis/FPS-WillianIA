@@ -50,11 +50,11 @@ export const curva = (r, s) => (r < 1 ? r * (2 - r) : s + (1 - s) / (1 + 0.6 * (
    máximas são as de sempre: são elas que o mapa e o servidor conhecem. */
 export const PERFIS = {
   'BUGGY': { potencia: 78, marchas: [21, 38, 56, 76], re: 24, troca: 0.26, pneu: [1.0, 1.7], freio: 0.85, frente: 0.6, abs: false, patina: 1.8,
-    tracao: 0.85, rola: 0.55, arfa: 0.9, barra: [2.6, 1.6], ida: 0.30, volta: 0.42, motorFreio: 0.9, giro: 3.2, motor: 'normal' },
+    tracao: 0.85, rola: 0.55, arfa: 0.9, barra: [2.6, 1.6], ida: 0.30, volta: 0.42, motorFreio: 0.9, giro: 3.2, pendulo: 1.5, motor: 'normal' },
   'ESPORTIVO GT': { potencia: 124, marchas: [38, 60, 82, 103, 124], re: 32, troca: 0.11, pneu: [1.2, 0.98], freio: 1.08, frente: 0.62, abs: true, patina: 1.5,
-    tracao: 0.68, rola: 0.5, arfa: 0.75, barra: [8, 6.5], ida: 0.34, volta: 0.5, motorFreio: 1.1, giro: 3.6, motor: 'sport' },
+    tracao: 0.68, rola: 0.5, arfa: 0.75, barra: [8, 6.5], ida: 0.34, volta: 0.5, motorFreio: 1.1, giro: 3.6, pendulo: 1.3, motor: 'sport' },
   'CAMINHÃO MILITAR': { potencia: 58, marchas: [15, 28, 45, 65, 88], re: 18, troca: 0.42, pneu: [0.86, 1.5], freio: 0.7, frente: 0.55, abs: false, patina: 1.6,
-    tracao: 0.6, rola: 1.35, arfa: 1.5, barra: [3.4, 2.6], ida: 0.32, volta: 0.42, motorFreio: 1.3, giro: 1.5, motor: 'truck' },
+    tracao: 0.6, rola: 1.35, arfa: 1.5, barra: [3.4, 2.6], ida: 0.32, volta: 0.42, motorFreio: 1.3, giro: 1.5, pendulo: 1.3, motor: 'truck' },
 };
 
 export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0, aoTrocar = null } = {}) {
@@ -118,7 +118,8 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
       chao++;
       const h = w.raycastResult.hitPointWorld;
       const duro = !(w.raycastResult.body.shapes[0] instanceof CANNON.Heightfield);
-      q.piso = duro ? (pisoEm(h.x, h.z) === PISOS.asfalto ? PISOS.asfalto : PISOS.pedra) : pisoEm(h.x, h.z);
+      const piso = pisoEm(h.x, h.z);
+      q.piso = duro && piso.nome !== 'asfalto' ? PISOS.pedra : piso;      // ponte e laje são corpos, não relevo
       const alto = q.piso.aspero * ondulacao(h.x, h.z);
       w.suspensionLength = clamp(w.suspensionLength - alto, w.suspensionRestLength - w.maxSuspensionTravel, w.suspensionRestLength + w.maxSuspensionTravel);
       q.comp = w.suspensionRestLength - w.suspensionLength;
@@ -267,6 +268,19 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
     if (abre > 0) {
       const some = sobe * (1 - Math.exp(-dt * 9 * clamp((Math.abs(d) - 0.35) / 0.35, 0, 1)));
       w.x -= R.x * some; w.y -= R.y * some; w.z -= R.z * some;
+    }
+    /* O PÊNDULO. O carro não gira mais depressa do que o piso deixa a trajetória
+       dobrar (µg/v): é a conta de um controle de estabilidade, com folga por carro
+       ([INFERÊNCIA] a folga foi medida aqui, não tirada de tabela). Tecla e polegar são tudo
+       ou nada, e cada correção virava o balanço seguinte: 1,2 rad/s para cá, 1,7
+       para lá, e o esportivo saía da estrada na primeira curva. Freio de mão solta. */
+    const vel = Math.abs(tele.vf);
+    if (tele.chao >= 2 && !cmd.mao && vel > 6) {
+      const giro = b.angularVelocity.dot(R), sobra = Math.abs(giro) - P.pendulo * tele.piso.pico * G / vel;
+      if (sobra > 0) {
+        const some = Math.sign(giro) * sobra * (1 - Math.exp(-dt * 14));
+        w.x -= R.x * some; w.y -= R.y * some; w.z -= R.z * some;
+      }
     }
     if (ang > livre) {
       R.cross(L, F);

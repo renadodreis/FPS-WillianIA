@@ -129,3 +129,39 @@ it('largou o volante derrapando: a direção se alinha com o rumo e o carro não
     assert.ok(g < teto, `${n} girou ${g.toFixed(0)}° de mãos soltas`);
   }
 });
+
+/* Quem dirige por tecla ou polegar é tudo ou nada. O piloto daqui é assim: vira
+   cheio para um lado ou para o outro, num S de raio 80 m (a estrada do jogo), na
+   velocidade que pede 0,46 g, metade do que o asfalto segura. */
+it('no S da estrada, na tecla, o carro não vira pêndulo nem sai da pista', async () => {
+  const Q = await pista({ pisoFixo: 'asfalto' }), r = 80, passo = 2, eixo = [];
+  let x = -400, z = 0, a = 0;
+  for (const [curva, m] of [[0, 150], [1, 125], [-1, 170], [1, 125], [0, 60]])
+    for (let s = 0; s < m; s += passo) { a += curva * passo / r; x += Math.cos(a) * passo; z += Math.sin(a) * passo; eixo.push([x, z]); }
+  for (const n of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
+    const v = Q.por(n, { x: -400, z: 0, kmh: 60 });
+    let k = 0, fora = 0, giro = 0, c = { gas: 1 };
+    for (let i = 0; i < 60 * 50 && k < eixo.length - 25; i++) {
+      const f = Q.roda(v, 1 / 60, () => c)[0], d = j => Math.hypot(eixo[j][0] - f.x, eixo[j][1] - f.z);
+      while (k < eixo.length - 25 && d(k + 1) < d(k)) k++;
+      fora = Math.max(fora, d(k)); giro = Math.max(giro, Math.abs(f.wy));
+      const vel = f.kmh / 3.6, o = eixo[Math.min(eixo.length - 1, k + Math.round((5 + vel * 0.55) / passo))], g = v.group.quaternion;
+      const fx = 1 - 2 * (g.y * g.y + g.z * g.z), fz = 2 * (g.x * g.z - g.w * g.y), dx = o[0] - f.x, dz = o[1] - f.z, erro = Math.atan2(fx * dz - fz * dx, fx * dx + fz * dz);
+      c = { gas: vel < 19 ? 1 : 0, freio: vel > 20 ? 1 : 0, dir: erro > 0.025 ? 1 : 0, esq: erro < -0.025 ? 1 : 0 };
+      if (fora > 20) break;
+    }
+    console.log(`      ${n}: ${fora.toFixed(1)} m do eixo, giro máximo ${giro.toFixed(2)} rad/s`);
+    assert.ok(k >= eixo.length - 25 && fora < 3.5, `${n} saiu da pista: ${fora.toFixed(1)} m do eixo`);
+    assert.ok(giro < 0.9, `${n} balança a ${giro.toFixed(2)} rad/s numa curva que pede 0,24`);
+  }
+});
+
+it('já entra dirigindo: pedal no fundo ao sentar, e o carro anda em meio segundo', async () => {
+  const Q = await pista({ pisoFixo: 'grama' });
+  for (const n of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
+    const v = Q.por(n, { x: -300, z: 0 });
+    Q.Car.embarcar();
+    const f = Q.roda(v, 0.5, () => ({ gas: 1 }));
+    assert.ok(f[f.length - 1].kmh > 5, `${n}: ${f[f.length - 1].kmh.toFixed(1)} km/h em 0,5 s`);
+  }
+});

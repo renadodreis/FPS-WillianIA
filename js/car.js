@@ -352,13 +352,18 @@ export function createCar(deps) {
     if (a > 1e-4) v.group.quaternion.premultiply(_wq3.setFromAxisAngle(_wv3.set(w.x / a, w.y / a, w.z / a), a * sobra));
   }
 
-  /* O VOLANTE. O esterço cheio é menor em velocidade (parado, tudo; no talo,
-     ~40 %). E a direção tem CASTER: com a traseira escapando, a roda da frente
+  /* O VOLANTE. O esterço cheio é o que o pneu da frente APROVEITA naquela
+     velocidade: a curva mais fechada que o piso segura (entre-eixos · µg / v²) mais a
+     deriva do pico do pneu. Além disso a roda só arrasta, e quem dirige por tecla ou
+     polegar, que é tudo ou nada, jogava o carro de um lado ao outro: na estrada, o
+     esportivo saía a 88 km/h numa curva de 80 m. Freio de mão puxado: esterço livre,
+     derrapar é o pedido. E a direção tem CASTER: com a traseira escapando, a roda da frente
      quer apontar para onde o carro VAI, e devolve sozinha parte do contra-esterço;
      é o que deixa segurar a derrapagem com um polegar. */
-  const CASTER = 0.7, DERIVA_LIVRE = 0.09;
+  const CASTER = 0.7, DERIVA_LIVRE = 0.09, ENTRE_EIXOS = 2.2, DERIVA_PICO = 0.12;
   function esterco(v, pedido, dt, direto) {
-    const T = v.din.tele, kmh = Math.abs(T.vf) * 3.6, max = v.cfg.steer / (1 + kmh / 75);
+    const T = v.din.tele, vel = Math.max(1, Math.abs(T.vf)), s = T.piso;
+    const max = keys.Space ? v.cfg.steer : Math.min(v.cfg.steer, ENTRE_EIXOS * s.pico * 9.82 / (vel * vel) + DERIVA_PICO * s.cede);
     let alvo = pedido * max;
     if (!direto && T.vf > 4 && Math.abs(T.deriva) > DERIVA_LIVRE)
       alvo -= CASTER * (T.deriva - Math.sign(T.deriva) * DERIVA_LIVRE);
@@ -378,8 +383,9 @@ export function createCar(deps) {
   }
 
   /* ENTRAR E SAIR: porta, banco que cede, porta que fecha, chave e motor. Tudo em
-     0,8 s e sem tomar o comando de ninguém: a direção responde na hora, o motor
-     pega aos 0,8. A vista não balança com isso (em VR ela pisca e abre sentada). */
+     0,8 s, no som e no banco, e sem tomar o comando de ninguém: "já entra dirigindo"
+     (decisão do dono). Quem senta com o pedal no fundo pula a chave e sai andando
+     (test/veiculo-toque: 0,2 km/h em meio segundo quando o motor esperava). A vista não balança com isso (em VR ela pisca e abre sentada). */
   const PORTA_FECHA = 0.28, CHAVE = 0.36, MOTOR_PEGA = 0.8, PESO_DE_GENTE = 80;
   function banco(v, sinal) {   // o peso de quem senta, no lado dele
     const b = v.chassisBody, lado = new CANNON.Vec3(0, 0, -0.35);
@@ -394,7 +400,7 @@ export function createCar(deps) {
     banco(v, 1);
   }
   function embarcando(v, dt) {
-    const a = v.embarque, d = v.embarque += dt, som = SFX.carro ? SFX.carro() : null;
+    const a = v.embarque, d = v.embarque = v.din.cmd.gas > 0.05 && a < CHAVE ? CHAVE : a + dt, som = SFX.carro ? SFX.carro() : null;
     if (som && a < PORTA_FECHA && d >= PORTA_FECHA) som.porta(true);
     if (a < CHAVE && d >= CHAVE) SFX.engineStart(v.cfg.engine);
     if (d > MOTOR_PEGA) v.embarque = null;
@@ -570,7 +576,7 @@ export function createCar(deps) {
         const fwdSpeed = v.chassisBody.velocity.dot(_cv1);
         v.engasga = Math.max(0, v.engasga - dt);
         if (v.embarque !== null) embarcando(v, dt);
-        v.potencia = v.embarque !== null && v.embarque < MOTOR_PEGA ? 0 : v.engasga > 0 ? 0.15 : 1;
+        v.potencia = v.engasga > 0 ? 0.15 : 1;
         /* as mãos no volante e nos gatilhos (headset, js/xr/xrveiculo.js): o aro
            seguro manda no esterço; o gatilho soma com o analógico, vale o maior */
         const M = v.maos;
