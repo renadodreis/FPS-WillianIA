@@ -184,6 +184,29 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     assert.equal(r.primeiro[1], true, 'no 1º quadro do aperto a mão que ia segurar a arma podia abrir um baú');
   });
 
+  /* aqui se prova a fiação: `emulatedPosition` sai do XRFrame da sessão */
+  it('o aparelho perde a mão de vista e adivinha 6 cm errado: o cano não vai junto', async () => {
+    const r = await h.play(async () => {
+      const V = window.__V, G = window.__game, T = window.__MP.THREE, out = {};
+      const cano = () => new T.Vector3(...G.direcaoDoCano()), P = window.XRFrame.prototype, pega = P.getPose;
+      for (const cego of [false, true]) {
+        await V.descanso();
+        V.por('left', V.guarda(0.30)); await V.quadros(3); await V.esp(300); V.grip(1); await V.quadros(4); await V.esp(300);
+        const c0 = cano(), p0 = V.mundo('left'); let pior = 0;
+        if (cego) P.getPose = function (...a) { const p = pega.apply(this, a); return p && { transform: p.transform, emulatedPosition: true }; };
+        for (let k = 1; k <= 10; k++) { V.por('left', p0.clone().add(new T.Vector3(-0.006 * k, 0, 0))); await V.esp(25); pior = Math.max(pior, c0.angleTo(cano()) * 180 / Math.PI); }
+        const duas = G.XRArma.duasMaos();
+        P.getPose = pega; V.grip(0); await V.quadros(3);
+        out[cego ? 'cego' : 'vendo'] = { pior: +pior.toFixed(2), duas };
+      }
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.vendo.duas && r.cego.duas, 'o cenário não segurou com as duas mãos');
+    assert.ok(r.vendo.pior > 6, `vendo a mão, o cano só girou ${r.vendo.pior}°: nada exercitado`);
+    assert.ok(r.cego.pior < 1, `sem ver a mão, o cano girou ${r.cego.pior}°`);
+  });
+
   it('olhar o pulso acende o painel, venha a mão de onde vier (4 de 4)', async () => {
     const r = await h.play(async () => {
       const V = window.__V, G = window.__game, T = window.__MP.THREE, dev = window.__xrEmulado, out = [];

@@ -5112,6 +5112,7 @@ function tick(forceDt) {
     oculto: state.driving || state.flying,
     pode: podeAgora(),
     gatilho: forcaXR('right', 0), apoioForca: forcaXR('left', 1),
+    xr: renderer.xr,   // para saber quando o aparelho só adivinha onde a mão está
   });
   if (xrOn && !state.driving && !state.flying && !player.dead && !gun.melee) imaDoQuadro(dt);
   /* a grade de oclusão se monta também na nave e com a FACA na mão, que é como o BR começa: montada
