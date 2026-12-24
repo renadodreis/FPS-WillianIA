@@ -53,6 +53,7 @@ import { createGrass } from './js/grass.js';
 import { createLoteCena } from './js/lotecena.js';
 import { createBonecos } from './js/bonecos.js';
 import { createVolcano } from './js/volcano.js';
+import { assentarSombra } from './js/sombra.js';
 import { createEnemies } from './js/enemies.js';
 import { createBoss } from './js/boss.js';
 import { createAmb } from './js/amb.js';
@@ -563,9 +564,9 @@ pularBrilhoDeFosco(THREE.ShaderChunk);
 pularLuzSemAlcance(THREE.ShaderChunk);   // depois do CSM: é ele que troca o trecho de luz do three
 for (const l of csm.lights) {
   l.color.setHex(0xffe7c0);
-  l.shadow.bias = -0.00022;
   l.shadow.normalBias = 0.02;
 }
+assentarSombra(csm, { emXR: () => renderer.xr.isPresenting });   // a sombra encosta no pé (js/sombra.js)
 let csmFarCursor = 1, csmFullRefresh = true, csmLastUpdateMask = 0;
 for (let i = 0; i < csm.lights.length; i++)
   csm.lights[i].shadow.autoUpdate = i === 0;
@@ -5985,6 +5986,7 @@ window.__game = {
        verificação já falhou uma vez por não existir. */
     get castShadow() { return csm.lights.map(l => l.castShadow); },
     get maxFar() { return csm.maxFar; },
+    get sombras() { return csm.lights.map(l => l.shadow); },   // o viés em metros (js/sombra.js)
     get cfgMaxFar() { return CFG.CSM_MAX_FAR; },
   },
   switchWeapon, unlockWeapon, startGame, tryToggleCar,
