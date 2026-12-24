@@ -113,7 +113,7 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
     assert.ok(piorY < 0.15, `o servidor põe um veículo ${piorY.toFixed(2)} m fora da altura desenhada`);
   });
 
-  it('calibragem: a caixa de bala cobre a lataria DESENHADA (vértices do modelo, no referencial do chassi)', async t => {
+  it('calibragem: as caixas de bala vão de ponta a ponta da lataria DESENHADA (vértices do modelo, no referencial do chassi)', async t => {
     const m = await h.play(() => {
       const G = window.__game, THREE = window.__MP.THREE;
       const inv = new THREE.Matrix4(), v = new THREE.Vector3();
@@ -130,14 +130,15 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
           }
         });
         const q = (a, k) => { const s = a.slice().sort((p, r) => p - r); return s[Math.floor(k * (s.length - 1))]; };
-        return { x: [q(xs, 0.005), q(xs, 0.995)], y: [q(ys, 0.02), q(ys, 0.995)], z: [q(zs, 0.005), q(zs, 0.995)], n: xs.length };
+        return { x: [q(xs, 0.005), q(xs, 0.995)], y: [q(ys, 0.02), q(ys, 0.995)], z: [q(zs, 0.005), q(zs, 0.995)], n: xs.length,
+          todo: [xs, ys, zs].map(a => [q(a, 0), q(a, 1)]) };
       };
       const out = {};
       for (const it of G.Veiculos.itens) {
         if (out[it.tipo] || it.tipo === 'heli') continue; // heli: a caixa sai das medidas de js/heli.js
         out[it.tipo] = medir(it.ref.group, o => !!o.userData.importedCarModel);
       }
-      return { medidas: out, tipos: G.Veiculos.TIPOS };
+      return { medidas: out, tipos: G.Veiculos.TIPOS, casco: Object.fromEntries(Object.entries(G.Veiculos.TIPOS).map(([k, T]) => [k, T.casco])) };
     });
     const linhas = [];
     for (const tipo of ['buggy', 'esportivo', 'caminhao']) {
@@ -146,13 +147,15 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
     }
     t.diagnostic(linhas.join(' · '));
     for (const tipo of ['buggy', 'esportivo', 'caminhao']) {
-      const md = m.medidas[tipo], cx = m.tipos[tipo].caixas[0];
+      const md = m.medidas[tipo], cx = m.casco[tipo];
       assert.ok(md && md.n > 100, `${tipo}: modelo sem vértices medidos`);
-      // planta e teto: a caixa acompanha o desenho a ±8 cm
-      assert.ok(Math.abs(cx.max[0] - md.x[1]) < 0.08 && Math.abs(cx.min[0] - md.x[0]) < 0.08, `${tipo}: comprimento da caixa [${cx.min[0]}, ${cx.max[0]}] × desenho`);
-      assert.ok(Math.abs(cx.max[2] - md.z[1]) < 0.08 && Math.abs(cx.min[2] - md.z[0]) < 0.08, `${tipo}: largura da caixa [${cx.min[2]}, ${cx.max[2]}] × desenho`);
-      assert.ok(Math.abs(cx.max[1] - md.y[1]) < 0.08, `${tipo}: teto da caixa ${cx.max[1]} × desenho ${md.y[1].toFixed(2)}`);
-      assert.ok(cx.min[1] >= md.y[0] - 0.05, `${tipo}: a caixa desce abaixo do chão desenhado (${cx.min[1]} < ${md.y[0].toFixed(2)})`);
+      /* o conjunto das peças vai de ponta a ponta do desenho (8 cm antes do fim, no
+         máximo) e não passa dele; peça a peça é o test/carros-caixas-bala */
+      const quase = [md.x, md.y, md.z];
+      for (let k = 0; k < 3; k++) {
+        assert.ok(cx.max[k] > quase[k][1] - 0.08 && cx.min[k] < quase[k][0] + 0.08, `${tipo}, eixo ${'xyz'[k]}: caixas [${cx.min[k]}, ${cx.max[k]}] param antes do desenho [${quase[k]}]`);
+        assert.ok(cx.max[k] < md.todo[k][1] + 0.02 && cx.min[k] > md.todo[k][0] - 0.02, `${tipo}, eixo ${'xyz'[k]}: caixas [${cx.min[k]}, ${cx.max[k]}] passam do desenho [${md.todo[k]}]`);
+      }
     }
   });
 
@@ -162,14 +165,14 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
     const c = await h.play(() => {
       const G = window.__game, MP = window.__MP, THREE = MP.THREE;
       const it = G.Veiculos.itens.find(i => i.tipo === 'caminhao');
-      const cx = G.Veiculos.TIPOS.caminhao.caixas[0];
+      const pecas = G.Veiculos.TIPOS.caminhao.caixas;
       /* ÂNCORA da cena, independente da consulta do produto: marcha de 2 cm
          com ponto-dentro-da-caixa no referencial do grupo desenhado */
       const inv = new THREE.Matrix4().copy(it.grupo.matrixWorld).invert(), q = new THREE.Vector3();
       const cruzaCaminhao = (a, b) => {
         for (let t = 0; t <= 1; t += 0.02 / a.distanceTo(b)) {
           q.copy(a).lerp(b, t).applyMatrix4(inv);
-          if (q.x > cx.min[0] && q.x < cx.max[0] && q.y > cx.min[1] && q.y < cx.max[1] && q.z > cx.min[2] && q.z < cx.max[2]) return true;
+          if (pecas.some(cx => q.x > cx.min[0] && q.x < cx.max[0] && q.y > cx.min[1] && q.y < cx.max[1] && q.z > cx.min[2] && q.z < cx.max[2])) return true;
         }
         return false;
       };
@@ -241,14 +244,14 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
   it('ENCOSTADO no caminhão, o foguete não nasce dentro dele nem fere quem está atrás', async t => {
     const c = await cenaDoCaminhao();
     /* pela PONTA: o corpo é barrado por um círculo em volta do caminhão, que na
-       lateral para o jogador a mais de 1 m da lataria e na ponta a 0,2 m */
+       lateral para o jogador a mais de 1 m da lataria e na ponta a 0,2 m. A de TRÁS: na da frente a boca passa por cima do capô */
     const p = await h.play(cc => {
-      const G = window.__game, MP = window.__MP, T = MP.THREE, v = G.Veiculos.porId(cc.id), g = v.grupo, cx = G.Veiculos.TIPOS.caminhao.caixas[0];
+      const G = window.__game, MP = window.__MP, T = MP.THREE, v = G.Veiculos.porId(cc.id), g = v.grupo, pecas = G.Veiculos.TIPOS.caminhao.caixas;
       const M = new T.Matrix4().compose(g.position, g.quaternion, g.scale), inv = M.clone().invert();
-      window.__dentro = q => { const l = new T.Vector3(...q).applyMatrix4(inv); return [0, 1, 2].every(k => l.getComponent(k) > cx.min[k] && l.getComponent(k) < cx.max[k]); };
+      window.__dentro = q => { const l = new T.Vector3(...q).applyMatrix4(inv); return pecas.some(cx => [0, 1, 2].every(k => l.getComponent(k) > cx.min[k] && l.getComponent(k) < cx.max[k])); };
       const r = Math.max(v.ref.cfg.half[0], v.ref.cfg.half[2]) * 0.9 + MP.player.radius + 0.02;
       const mundo = x => new T.Vector3(x, 0.5, 0).applyMatrix4(M).toArray();
-      const pe = mundo(r), alvo = mundo(-4.3);
+      const pe = mundo(-r), alvo = mundo(4.3);
       return { pe, alvo: [alvo[0], MP.groundAt(alvo[0], alvo[2], 999), alvo[2]] };
     }, c);
     await paginaEm(p.pe[0], p.pe[2]);
