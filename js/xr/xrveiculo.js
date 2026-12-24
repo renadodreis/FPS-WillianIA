@@ -252,7 +252,28 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, csmMa
     return alvo;
   }
 
+  /* A PRIMEIRA VEZ QUE ALGUÉM SENTA montava corpo, cabine e lentes no mesmo quadro
+     (33 + 14 + 39 ms), até quando era outro jogador no meio da partida. Aqui sai
+     uma fatia por chamada, com o carro vazio. Devolve o grupo que ficou pronto, para
+     o prewarm compilar o material dele. */
+  const prontos = new Set();
+  let preparado = false;
+  function preparar() {
+    if (preparado) return null;
+    const V = carro().vehicles;
+    for (const v of V) {
+      if (prontos.has(v) || v.modelStatus !== 'ready' || !v.bodyRoot) continue;
+      const n = v.cfg.name;
+      if (cabines.preparar(n, v.group, v.bodyRoot) || motoristas.preparar(v, cabines.aroDe(v.group)) || carro().prepararLentes(v)) return null;
+      prontos.add(v);
+      preparado = prontos.size === V.length;
+      return v.group;
+    }
+    return null;
+  }
+
   return {
+    preparar, get preparado() { return preparado; },
     quadro, sair, banco, ocupantes, motoristas, cabines, volante: Volante,
     /* RECENTRAR: o próximo quadro senta de novo, de frente */
     recentrar() { quem = null; },

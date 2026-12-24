@@ -10,11 +10,12 @@
    estiver lá; os braços dobram por dois ossos e as mãos giram COM o aro.
 
    Nove peças rígidas de um material só, com geometria compartilhada: em VR o
-   lote (js/lotecena.js) as leva junto com o carro, sem comando próprio. Nada
-   nasce antes de alguém se sentar.
+   lote (js/lotecena.js) as leva junto com o carro, sem comando próprio. Nascem no
+   menu, uma por quadro (`preparar`): na hora em que alguém sentava, até outro
+   jogador no meio da partida, eram 33 ms num quadro só.
    ================================================================ */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { noSeed } from './meshutils.js';
 import { OLHO } from './cabines.js';
@@ -45,7 +46,8 @@ function membro(a, b, ra, rb, hex) {
   return pintar(g, hex);
 }
 const bloco = (x, y, z, sx, sy, sz, hex, rz = 0) => pintar(new RoundedBoxGeometry(sx, sy, sz, 1, Math.min(sx, sy, sz) * 0.32).rotateZ(rz).translate(x, y, z), hex);
-const junta = l => mergeGeometries(l, false);
+const solda = l => mergeGeometries(l, false);
+const junta = l => mergeVertices(solda(l));        // 21 mil vértices viram 4 mil: o desenho é o mesmo
 
 /* A mão fechada no aro. Eixos: Y corre pelo aro (polegar para cima), X sai do
    centro do volante, Z vem para o motorista. */
@@ -60,7 +62,7 @@ function punhoFechado(vira) {
   p.push(membro(v3(0.022, 0.03, 0.03), v3(-0.004, 0.066, 0.024), 0.0145, 0.0115, LUVA));   // polegar sobre o aro
   p.push(membro(v3(0.04, -0.004, 0.032), v3(0.062, -0.012, 0.062), 0.03, 0.031, LUVA));    // punho da luva
   p.push(bloco(0.049, 0.004, 0.036, 0.012, 0.052, 0.036, COLETE, 0));                      // reforço dos nós
-  const g = junta(p);
+  const g = solda(p);
   if (vira) {        // mão esquerda: espelho em Y, com os triângulos virados
     g.scale(1, -1, 1);
     for (const n of ['position', 'normal', 'color']) {
@@ -68,15 +70,14 @@ function punhoFechado(vira) {
       for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; }
     }
   }
-  return g;
+  return mergeVertices(g);
 }
 const PUNHO_NA_MAO = v3(0.062, -0.012, 0.062);
 
 /* medidas em relação ao OLHO */
 const PESCOCO = v3(-0.1, -0.17, 0), OMBRO = v3(-0.1, -0.29, 0.19), QUADRIL = v3(-0.2, -0.7, 0.1);
-let G = null;
-function geometrias() {
-  if (G) return G;
+const manga = (La, r1, r2, hex) => membro(v3(0, 0, 0), v3(0, La, 0), r1, r2, hex);
+function tronco() {
   const s = (p, l) => v3(p.x, p.y, p.z * l), corpo = [];
   const peito = v3(-0.15, -0.38, 0), bacia = v3(-0.21, -0.68, 0);
   corpo.push(bloco(peito.x, peito.y, 0, 0.23, 0.36, 0.38, FARDA, -0.1), bloco(bacia.x + 0.02, bacia.y + 0.1, 0, 0.21, 0.26, 0.33, FARDA2, -0.1));
@@ -91,18 +92,29 @@ function geometrias() {
     corpo.push(membro(joelho, pe, 0.066, 0.052, FARDA2), membro(v3(joelho.x + 0.12, joelho.y - 0.16, joelho.z), pe, 0.062, 0.056, BOTA));
     if (l < 0) corpo.push(bota(pe));
   }
+  return junta(corpo);
+}
+function cabecaComCapacete() {
   const rosto = new THREE.SphereGeometry(1, 12, 9); rosto.scale(0.098, 0.122, 0.082).translate(-0.072, -0.018, 0);
   const cabeca = [pintar(rosto, PELE), membro(v3(-0.09, -0.2, 0), v3(-0.066, -0.088, 0), 0.075, 0.079, FARDA2)];   // gola de tecido até o queixo
   const cas = new THREE.SphereGeometry(0.142, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.56); cas.scale(1.08, 0.92, 0.96).translate(-0.085, 0.045, 0);
   cabeca.push(pintar(cas, CASCO), bloco(0.014, 0.004, 0, 0.05, 0.066, 0.148, VISEIRA), bloco(-0.08, 0.006, 0, 0.19, 0.026, 0.178, COLETE), bloco(-0.078, 0.045, 0, 0.3, 0.026, 0.278, FARDA2));
-  const manga = (La, r1, r2, hex) => membro(v3(0, 0, 0), v3(0, La, 0), r1, r2, hex);
-  G = { corpo: junta(corpo), cabeca: junta(cabeca), braco: junta([manga(BRACO, 0.058, 0.047, FARDA), bloco(0, 0.1, 0, 0.117, 0.09, 0.117, FARDA2)]),
-    ante: junta([manga(ANTE, 0.046, 0.034, FARDA), bloco(0, ANTE - 0.03, 0, 0.082, 0.05, 0.082, FARDA2), bloco(0, 0.02, 0, 0.1, 0.075, 0.1, COLETE)]),
-    maoD: punhoFechado(false), maoE: punhoFechado(true), pe: bota(v3(0, 0, 0)) };
+  return junta(cabeca);
+}
+/* cada peça é feita uma vez, e serve a todos os corpos */
+const FEITIO = {
+  corpo: tronco, cabeca: cabecaComCapacete,
+  braco: () => junta([manga(BRACO, 0.058, 0.047, FARDA), bloco(0, 0.1, 0, 0.117, 0.09, 0.117, FARDA2)]),
+  ante: () => junta([manga(ANTE, 0.046, 0.034, FARDA), bloco(0, ANTE - 0.03, 0, 0.082, 0.05, 0.082, FARDA2), bloco(0, 0.02, 0, 0.1, 0.075, 0.1, COLETE)]),
+  maoD: () => punhoFechado(false), maoE: () => punhoFechado(true), pe: () => mergeVertices(bota(v3(0, 0, 0))),
+};
+const G = {};
+function geometrias() {
+  for (const n in FEITIO) G[n] ||= FEITIO[n]();
   return G;
 }
 function bota(p) {
-  return junta([bloco(p.x + 0.055, p.y - 0.035, p.z, 0.25, 0.085, 0.095, BOTA, 0.42), bloco(p.x + 0.065, p.y - 0.078, p.z, 0.265, 0.026, 0.1, SOLA, 0.42)]);
+  return solda([bloco(p.x + 0.055, p.y - 0.035, p.z, 0.25, 0.085, 0.095, BOTA, 0.42), bloco(p.x + 0.065, p.y - 0.078, p.z, 0.265, 0.026, 0.1, SOLA, 0.42)]);
 }
 const PE = v3(0.45, -0.88, 0.12);
 /* teto a 15 cm do olho, capacete com 17,6: sem isto ele furava a lataria */
@@ -152,6 +164,13 @@ export function criarMotoristas({ csmMat = m => m } = {}) {
   }
 
   return {
+    /* uma fatia do que falta para `v` ter motorista; false = nada a fazer */
+    preparar(v, aro) {
+      for (const n in FEITIO) if (!G[n]) { G[n] = noSeed(FEITIO[n]); return true; }
+      if (gente.has(v) || !aro || !OLHO[v.cfg.name]) return false;
+      gente.set(v, montar(v, aro));
+      return true;
+    },
     /* `giro`: quanto o ARO girou (rad, + à esquerda). `maos` (VR): por lado,
        { ang } segura o aro naquele ângulo, com `fora` (m, no espaço do aro) de folga
        da mão para ele; { pos, quat } é a mão solta no ar */

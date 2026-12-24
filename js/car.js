@@ -415,11 +415,12 @@ export function createCar(deps) {
   /* FARÓIS E LUZ DE FREIO, sem luz nova: contagem de luz que muda recompila tudo.
      Dirigindo não se atira, e a luz do clarão da arma está à toa: de noite ela vai
      para o chão à frente do carro. As lentes são discos acesos colados na lataria,
-     achados por raio na malha do modelo na primeira vez que o carro é dirigido. */
+     achados por raio na malha do modelo, um lado por vez (`prepararLentes`, no menu). */
   const LENTE = { 'BUGGY': [0.62, 0.05], 'ESPORTIVO GT': [0.66, 0.0], 'CAMINHÃO MILITAR': [0.72, 0.42] };   // [fração da meia-largura, altura]
   let clarao = null, noiteK = 0;
-  function lentes(v) {
-    if (v.lentes !== undefined || !v.bodyRoot) return v.lentes || null;
+  const lentes = v => { while (prepararLentes(v)); return v.lentes || null; };
+  function prepararLentes(v) {
+    if (!v.bodyRoot || (v.lentes && v.lentes.tras !== undefined)) return false;
     v.group.updateWorldMatrix(true, true);
     const R = new THREE.Raycaster(), ms = [], o = new THREE.Vector3(), d = new THREE.Vector3(), [fz, y] = LENTE[v.cfg.name], z = fz * v.cfg.half[2];
     R.layers.enableAll();
@@ -440,8 +441,9 @@ export function createCar(deps) {
       m.visible = false; v.group.add(m);
       return m;
     };
-    v.lentes = noSeed(() => ({ frente: lado(1, 0xfff2cf, 0.075), tras: lado(-1, 0xff2a1a, 0.06) }));
-    return v.lentes;
+    if (!v.lentes) v.lentes = { frente: noSeed(() => lado(1, 0xfff2cf, 0.075)), tras: undefined };
+    else v.lentes.tras = noSeed(() => lado(-1, 0xff2a1a, 0.06));
+    return true;
   }
   function farol(luz, noite) {
     noiteK = noite;
@@ -743,7 +745,7 @@ export function createCar(deps) {
   }
 
   return {
-    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);

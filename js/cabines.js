@@ -356,6 +356,9 @@ export function criarCabines({ csmMat = m => m, doc = typeof document === 'undef
   }
 
   return {
+    /* monta antes da hora; false = já estava, ou não dá ainda */
+    preparar(nome, grupo, corpo) { return !prontas.has(grupo) && !!pronta(nome, grupo, corpo); },
+    aroDe(grupo) { const c = prontas.get(grupo); return c ? c.aro : null; },
     /* `corpo` nulo = o modelo ainda não chegou da rede: tenta de novo depois */
     entrar(nome, grupo, corpo) {
       const c = pronta(nome, grupo, corpo);
