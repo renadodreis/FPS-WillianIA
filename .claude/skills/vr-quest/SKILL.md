@@ -480,6 +480,14 @@ tempo é do aparelho.
 - **O EffectComposer sai do caminho em XR.** Não é otimização: ele desenha nos
   render targets dele, e o framebuffer da sessão não é um deles. Com o composer
   no caminho o headset não recebe imagem.
+- **A altura do aparelho não é a altura do jogador** (`js/xr/xraltura.js`). Quem
+  joga sentado (cabeça < 1,48 m) tem a origem erguida até o olho ficar a 1,62 m.
+  `XR.corpo.alturaDePe` é a leitura do APARELHO; o olho no jogo é ela mais
+  `XR.altura.desloc`. O chão do jogo, a partir do rig, é `XR.rebaixo`: régua de
+  "chão" que use `rig.position.y` erra o deslocamento inteiro; use `player.pos.y`.
+  Sonda que baixa só o `dev.position.y` depois de entrar a 1,7 m mede AGACHADO, para
+  sempre: sentar é descer E recuar 18 cm (ver a tabela em referencia-locomocao §2.6).
+  Para medir sentado, entre baixo ou recue o `dev.position.z` na descida.
 - **`presenting` vem de `renderer.xr.isPresenting`**, nunca de espelho local — a
   sessão termina por fora (headset tirado, botão do sistema, bateria).
 - **A resolução em XR é da sessão.** `setPixelRatio`/`setSize` viram no-op com

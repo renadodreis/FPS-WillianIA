@@ -2370,10 +2370,11 @@ function applyTouchLook(dt) {
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
 const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
+let _xrAgachaBotao = false;
 let _xrAgacha = 0;   // 0..1: agachado pelo BOTÃO (agachar de verdade já baixa a cabeça sozinho)
 function placeRigXR() {
   const banco = VistaVeiculo.quadro();
-  if (banco) { xrYaw = XR.giro.yaw; XR.place(banco.x, banco.y, banco.z, xrYaw); }
+  if (banco) { xrYaw = XR.giro.yaw; XR.place(banco.x, banco.y, banco.z, xrYaw, false, 0, true); }
   else XR.place(player.pos.x, player.pos.y, player.pos.z, xrYaw,
     /* a pé no chão a cota pode ser suavizada (degrau); no ar, no carro, na nave
        e na queda ela é a trajetória e vai crua. E o botão de agachar BAIXA a vista */
@@ -3997,7 +3998,7 @@ const XRUI = createXrUi({
     /* `calibrar()` junto: a referência de altura do corpo não desce sozinha
        (ela só sobe, com sustentação), e recentrar é o gesto que o jogador já
        usa quando alguma coisa ficou fora do lugar. */
-    recentrar: () => { XR.giro.zerar(); xrYaw = 0; XR.corpo.calibrar(); VistaVeiculo.recentrar(); placeRigXR(); },
+    recentrar: () => { XR.giro.zerar(); xrYaw = 0; XR.corpo.calibrar(); entradaXR.levantar(); VistaVeiculo.recentrar(); placeRigXR(); },
     /* SAIR encerra a sessão junto, e é deliberado: `voltarAoMenu()` aterrissa
        no menu principal, que ainda é DOM. Sair da partida sem sair do VR
        deixaria o jogador de pé no mundo sem menu — o beco que esta rodada veio
@@ -4559,12 +4560,19 @@ function tick(forceDt) {
        mass — of the user's fist"), e o boneco mirava a âncora do guarda-mão da
        ARMA, a 0,55–0,64 m dali e fora do alcance do braço. XR.corpo repassa por
        `userData` para js/fpbody.js (mesmo canal de `encurtar`/`pernaDobra`). */
-    XR.corpo.update(dt, XR.punho('left') || XR.mao('left'));
+    /* e o que distingue AGACHOU de SENTOU (js/xr/xraltura.js). Com o corpo já baixo, o
+       analógico de agachar só pode querer dizer "levanta": travado como agachar, ele
+       segurava a pessoa no chão depois de tudo (laudo do revisor 2, defeito 2). */
+    const pedeDePe = XR.corpo.agachado && cmd.agachar && !_xrAgachaBotao;
+    if (pedeDePe) { entradaXR.levantar(); cmd.agachar = false; }
+    _xrAgachaBotao = cmd.agachar;
+    XR.corpo.update(dt, XR.punho('left') || XR.mao('left'), {
+      andando: Math.hypot(cmd.andar.x, cmd.andar.y) > 0.3, ocupado: cmd.mirar || cmd.atirar, levanta: cmd.pular || pedeDePe,
+      calmo: !state.started || player.dead || state.driving || state.flying || !!window.__BR_espectador,
+    });
+    if (XR.altura.duvida()) XRHud.mensagem('SENTOU? APERTE A PARA FICAR DE PÉ', 4000, { dica: true });
     _xrAgacha = damp(_xrAgacha, cmd.agachar && !XR.corpo.agachado && !state.driving && !state.flying
       && !player.dead && !window.__BR_freeze ? 1 : 0, 12, dt);
-    // a vista desceu com o rig: a perna do boneco dobra o mesmo tanto e o pé fica no chão
-    const dobra = FpBody.bodyRoot.userData;
-    if (Number.isFinite(dobra.encurtar)) dobra.encurtar = Math.max(0, dobra.encurtar + XR.rebaixo);
 
     /* O COLISOR SEGUE A CABEÇA. Andar pelo cômodo movia a vista e deixava a
        cápsula parada: o jogador atravessava parede andando de verdade e a cota
@@ -5114,6 +5122,7 @@ function lerPassos(plataforma, modo) {
     e.vida = player.health / player.maxHealth; e.kits = inventory.medkits; e.granadas = inventory.nades; e.carne = inventory.meat;
     e.miras = WeaponRig.miras(gun); e.miraId = (WeaponRig.activeSight(gun) || {}).id;
     e.duasMaos = XRArma.duasMaos(); e.penteNaMao = XRArma.recarga().penteNaMao;
+    e.porCartucho = !!gun.parts.pump; e.pusCartucho = !!XRArma.cartuchoEventos();
     e.inimigoDist = Infinity;
     for (const o of br ? window.__MP_remotePlayers || [] : Enemies.list)
       if (o.alive) e.inimigoDist = Math.min(e.inimigoDist, o.group.position.distanceTo(player.pos));

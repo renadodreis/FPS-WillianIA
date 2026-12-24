@@ -1213,6 +1213,18 @@
       }
       return best;
     }
+    /* O QUE SAIU, para o headset: os cartões (`UI.toast`) são página, e lá só
+       chegava "baú aberto". Curto para caber nas duas linhas do aviso. */
+    function resumoDoLoot(items) {
+      const soma = {}, armas = [];
+      for (const it of items) {
+        if (it.type !== 'weapon') soma[it.type] = (soma[it.type] || 0) + (it.amount || (it.type === 'ammo' ? 30 : it.type === 'armor' ? 50 : 1));
+        else if (A[it.weapon]) armas.push(A[it.weapon].name);
+      }
+      const q = (n, um, varios) => n && (n > 1 ? `${n} ${varios}` : um);
+      return [armas.length > 2 ? `${armas.length} armas` : armas.join(' · '), q(soma.med, 'kit médico', 'kits'),
+        soma.armor && `+${soma.armor} armadura`, soma.ammo && `+${soma.ammo} munição`, q(soma.nade, 'granada', 'granadas')].filter(Boolean).join(' · ');
+    }
     function applyItems(items, sourceLabel) {
       const inv = G.inventory, P = MP.player;
       for (const it of items) {
@@ -1241,7 +1253,8 @@
       }
       MP.updateAmmoHUD(); MP.updateInvHUD();
       MP.SFX.pickup();
-      if (sourceLabel) MP.centerMsg(sourceLabel, 900);
+      const saiu = G.XR.presenting && resumoDoLoot(items);
+      if (saiu) MP.centerMsg(saiu, 4000); else if (sourceLabel) MP.centerMsg(sourceLabel, 900);
     }
     let bausMeus = 0;   // os que EU abri: é o que risca o passo do baú (game.js, lerPassos)
     function tryOpenCrate() {

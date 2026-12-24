@@ -229,6 +229,53 @@ Ou seja: y=0 no chão é garantido **como intenção**, mas o valor pode ser
 embutido por desenho — mais uma razão para o jogo nunca depender de a cabeça
 estar exatamente onde ele acha que está.
 
+### 2.6 Quem joga sentado, e o chão marcado errado (2026-12-23)
+
+- **Meta, Interaction SDK, `StandingSetting`**: *"Adjusts the Locomotor height
+  offset when the player is seated, allowing them to remain at standing height
+  during the experience."* `SeatedHeightOffset`: *"Height offset in meters applied
+  when the user is seated."*
+  [referência](https://developers.meta.com/horizon/reference/interaction/v205/class_oculus_interaction_locomotion_standing_setting)
+- **Godot XR Tools**, `calibrate_player_height()`: *"Calibrates the player's height
+  on the assumption that the player is in rest position"*, e a conta é
+  `player_height_offset = (player_height - base_height) / XRServer.world_scale`.
+  [player_body.gd](https://github.com/GodotVR/godot-xr-tools/blob/master/addons/godot-xr-tools/player/player_body.gd)
+- **Half-Life: Alyx** (lido por resumo de busca, a página recusou a leitura
+  direta): sentado, a opção recomendada de `Height Adjust` é *Stand*.
+  [GameSpot](https://gamespot.com/articles/how-to-play-half-life-alyx-seated/1100-6475084/)
+- **O mesmo defeito em outro jogo** (Into the Radius, relato em fórum, também por
+  resumo): com a altura configurada maior que a de quem joga agachado, o jogo
+  força o agachamento.
+  [Steam](https://steamcommunity.com/app/1012790/discussions/0/4513255034815735981)
+- **Olho sentado e de pé** (tabela do NCSU, por resumo de busca; unidade e ordem dos
+  sexos inferidas dos valores): do assento ao olho, 0,70 a 0,86 m (p5 a p95); de pé,
+  1,42 a 1,75 m. [PDF](https://ergocenter.ncsu.edu/wp-content/uploads/sites/358/2026/02/01-Anthropometry-Summary-Tables.pdf)
+
+**O que virou código** (`js/xr/xraltura.js`): referência abaixo de 1,48 m sobe para
+1,62 m, o olho do monitor. Acima, vale o aparelho, com teto de 1,85 m.
+
+**Sem fonte, decisão desta base: distinguir *agachou* de *sentou*.** O ENGAGE
+documenta o problema: quem senta é tratado como agachado, e a saída dele é o modo
+sentado escolhido à mão
+([docs](https://docs.engagevr.io/engage/avatars/seated-and-standing-vr-modes), por
+resumo de busca). Não achei jogo nem documentação que separe os dois sozinho. A altura
+não separa (de joelhos e na cadeira a cabeça fica na mesma faixa) e o tempo também não
+(quem se esconde fica parado 30 s). A regra daqui é de equilíbrio: de cócoras o peso
+fica sobre os pés e a cabeça desce reta; na cadeira o quadril passa para trás do
+calcanhar e leva a cabeça junto.
+
+| na descida | vira | quando |
+|---|---|---|
+| recuou 18 cm ou mais, e parou entre 0,95 e 1,38 m | sentado | 5 s sem mirar nem atirar |
+| não recuou | agachado | pelo tempo que for |
+| não recuou e apertou PULAR | em pé no jogo | na hora |
+| não recuou e somou 45 s andando no analógico | em pé no jogo | nos 45 s |
+
+Os 18 cm e os segundos são estimativa, não medida em gente. Caso que continua ambíguo:
+quem dá um passo para trás **enquanto** agacha é lido como sentado 5 s depois, se não
+mirar. Na dúvida vale agachado, porque erguer quem se escondia custa a vida e deixar
+agachado quem sentou custa apertar PULAR.
+
 ---
 
 ## 3. Corpo virtual em primeira pessoa
@@ -301,8 +348,7 @@ do modelo maior que a do jogador (boneco enterrado).
 | Folga de pescoço de 25° antes de o quadril virar (VRIK `maxRootAngle`) | `js/xr/xrbody.js` |
 | Agachar físico vira a mesma tecla do teclado | `js/xr/xrbody.js` + fiação |
 
-Não implementado, com fonte para quando for a hora: modo sentado com
-deslocamento de piso (Alyx *Stand*, Meta *Height Offset*), interruptor de pernas
+Não implementado, com fonte para quando for a hora: interruptor de pernas
 para não atrapalhar loot (Ghosts of Tabor), e travar altura se o corpo virar
 hitbox de rede (Contractors).
 
