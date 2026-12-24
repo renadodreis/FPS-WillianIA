@@ -521,5 +521,7 @@ export function createSkeletons(deps) {
     }
   }
 
+  // partida nova sem recarregar a página: todos em casa, sem memória do jogador
+  api.recomecar = () => { if (api.modelReady) list.forEach(nascer); };
   return api;
 }

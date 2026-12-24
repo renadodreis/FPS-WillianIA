@@ -245,6 +245,7 @@ describe('Esqueletos (guardam um lugar)', { skip: !CHROME && 'Chrome não encont
     const r = await play(() => {
       const QA = window.QA, sk = window.__game.Skeletons.list[0];
       QA.reset(30, 30);
+      sk.alive = true; sk.hp = 90; sk.group.visible = true;
       sk.pos().set(40, window.__game.heightAt(40, 40), 40); sk.damage(1); // 14 m, e levou um arranhão: vem
       const antes = sk.pos().distanceTo(QA.MP.player.pos);
       window.__BR_active = false; // gate real do jogo solo

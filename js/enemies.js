@@ -702,5 +702,14 @@ export function createEnemies(deps) {
     }
   }
 
-  return { list, update };
+  /* partida nova sem recarregar a página (game.js): o instantâneo repõe vida,
+     posto e posição; a memória e o golpe são daqui */
+  function recomecar() {
+    for (const e of list) {
+      Object.assign(e.passo, novoPasso());
+      e.medo = e.avisoAte = e.paradoAte = 0; e.miraEm = e.provocadoAte = e.tiroOuvido = e.losT = -99; e.posto = null;
+    }
+  }
+
+  return { list, update, recomecar };
 }

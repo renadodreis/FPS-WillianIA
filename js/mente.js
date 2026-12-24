@@ -166,7 +166,8 @@ function mudar(m, estado, t) { m.estado = estado; m.desde = t; m.ate = 0; m.volt
 export function pensar(m, cfg, p, yaw, dt, D, mundo, sorte) {
   const t = D.relogio, P = mundo.player.pos;
   if (!m.casa || Math.hypot(p.x - m.px, p.z - m.pz) > 6) {   // nasceu (ou foi posto) aqui: é a casa dele
-    m.casa = { x: p.x, z: p.z }; m.estado = 'POSTO'; m.desde = t; m.ate = t + sorte(1, 4); m.medo = 0; m.vendo = false; m.base = yaw;
+    m.casa = { x: p.x, z: p.z };
+    if (t >= m.provocadoAte) { m.estado = 'POSTO'; m.desde = t; m.ate = t + sorte(1, 4); m.medo = 0; m.vendo = false; m.base = yaw; }
   }
   m.px = p.x; m.pz = p.z;
   const dx = P.x - p.x, dz = P.z - p.z, d = m.d = Math.hypot(dx, dz), rumo = Math.atan2(dx, dz);
