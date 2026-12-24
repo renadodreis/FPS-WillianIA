@@ -11,6 +11,7 @@ import { prepRiggedMesh } from './meshutils.js';
 import { PULSO } from './weaponrig.js';
 import { acabarPano } from './acabamento.js';
 import { fecharGola } from './fpgola.js';
+import { costurarColete, mostrarColete } from './fpcolete.js';
 
 export function createFpBody(deps) {
   const { camera, player, getGun, weaponRoot } = deps;
@@ -451,6 +452,13 @@ export function createFpBody(deps) {
     });
   }
 
+  /* onde um osso descansa, em espaço da raiz (só matrizes locais: ver acima) */
+  function naRaiz(osso) {
+    const p = new THREE.Vector3();
+    for (let k = osso; k && k !== bodyRoot; k = k.parent) { k.updateMatrix(); p.applyMatrix4(k.matrix); }
+    return p;
+  }
+
   /* A LISTA DE TODOS OS VÉRTICES QUE SOBRARAM, para a varredura rolante.
 
      TENTEI A VERSÃO CURTA PRIMEIRO e ela não serve, então fica registrado: a
@@ -629,6 +637,10 @@ export function createFpBody(deps) {
       /* E a bolha do olho, DEPOIS da cabeça (menos vértice para varrer). */
       recortarOlho(model, bodyRoot);
       sentinelas = listarVertices(model);
+      /* DEPOIS das sentinelas: quem vigia o olho é o corpo, e não um colete que na
+         maior parte do tempo está escondido (as peças nascem fora da bolha). */
+      costurarColete({ model, raiz: bodyRoot, peito: B.chest,
+        bracos: [[B.foR, B.haR], [B.foL, B.haL]].map(([osso, mao]) => ({ osso, cotovelo: naRaiz(osso), punho: naRaiz(mao) })) });
       const maos = new Set([B.haR, B.haL, ...B.fingersR, ...B.fingersL]);
       model.traverse(o => {
         if (o.isSkinnedMesh) acabarPano(o, { metros: 0.0297, ehLuva: b => maos.has(b) });
@@ -1426,15 +1438,19 @@ export function createFpBody(deps) {
      o pé encosta no quadro em que o passo é ouvido.
      ================================================================ */
   let passos = 0, accAntes = 0, andarK = 0;
-  const _dirP = new THREE.Vector3(), _qP = new THREE.Quaternion();
+  const _dirP = new THREE.Vector3(), _qP = new THREE.Quaternion(), _ondeP = new THREE.Vector3(), _foiP = new THREE.Vector3();
   const passada = { r: { f: 0, y: 0 }, l: { f: 0, y: 0 } };
-  function passadaXR(dt, spd) {
+  function passadaXR(dt) {
+    /* O QUE O CORPO ANDOU, e não a velocidade pedida: raspando numa parede as duas
+       diferem, e o pé que seguia a pedida deslizava a 1,3 m/s. */
+    _foiP.copy(player.pos).sub(_ondeP).setY(0); _ondeP.copy(player.pos);
+    const spd = Math.min(_foiP.length() / Math.max(dt, 1e-3), 12);
     const passoM = player.passoM || 0.8, acc = player.stepAcc || 0;
     if (acc < accAntes) passos++;
     accAntes = acc;
     andarK += ((player.onGround ? Math.min(1, spd / 0.7) : 0) - andarK) * (1 - Math.exp(-10 * Math.min(dt, 0.1)));
     if (spd > 0.2) {
-      _dirP.set(player.vel.x, 0, player.vel.z).normalize()
+      _dirP.copy(_foiP).normalize()
         .applyQuaternion(bodyRoot.getWorldQuaternion(_qP).invert());
     }
     const corre = Math.min(1, Math.max(0, (passoM - 0.8) / 0.35));
@@ -1728,6 +1744,7 @@ export function createFpBody(deps) {
     if (poseNow && gun && gun.group.visible) { gun.group.visible = false; gunHiddenByPose = gun; }
     else if (!poseNow && gunHiddenByPose) { gunHiddenByPose.group.visible = gunHiddenByPose === gun; gunHiddenByPose = null; }
     if (!bodyRoot.visible) return;
+    mostrarColete(player.armor, player.armorMax);
 
     // reset pra pose de descanso (deltas de IK não podem acumular)
     for (const [b, bd] of bind) { b.position.copy(bd.p); b.quaternion.copy(bd.q); }
@@ -1740,7 +1757,7 @@ export function createFpBody(deps) {
     const stride = Math.min(spd / 5.2, 1) * (player.onGround ? 0.55 : 0.1);
     let air = player.onGround ? 0 : 1;
     if (bodyRoot.parent && bodyRoot.parent !== camera) {
-      passadaXR(dt, spd);
+      passadaXR(dt);
       air = noAr += (air - noAr) * (1 - Math.exp(-12 * Math.min(dt, 0.1)));
       /* O POUSO TEM PESO, e quem o sente é o corpo: o joelho cede e volta. A
          cabeça é do jogador e não se mexe; o corpo cede no máximo 4,5 cm, dentro
