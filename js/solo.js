@@ -34,8 +34,9 @@ let ruido = null;
 export const ruidoDoSolo = THREE => ruido || (ruido = noSeed(() => texturaDeRuido(THREE)));
 
 /* Chame DEPOIS do csmMat: o CSM instala o `onBeforeCompile` dele, e este entra
-   por cima sem o tirar. */
-export function soloDetalhado(THREE, mat) {
+   por cima sem o tirar. `depois(sh)`: o que mais entra no shader; `vSolo.xy` é o
+   x e o z do mundo. */
+export function soloDetalhado(THREE, mat, depois = null) {
   const uSolo = { value: ruidoDoSolo(THREE) };
   const doCsm = mat.onBeforeCompile;
   mat.onBeforeCompile = function (sh, r) {
@@ -55,6 +56,7 @@ float pertoSolo = 1.0 - smoothstep( 10.0, 60.0, vSolo.z );
 diffuseColor.rgb *= 0.76 + 0.48 * graoSolo;
 vec3 terraSolo = mix( diffuseColor.rgb * 0.42, vec3( 0.075, 0.055, 0.032 ) * ( 0.5 + 1.0 * graoSolo ), smoothstep( 0.35, 0.75, manchaSolo ) * 0.75 );
 diffuseColor.rgb = mix( diffuseColor.rgb, terraSolo, verdeSolo * pertoSolo );`);
+    if (depois) depois(sh);
   };
   mat.needsUpdate = true;
   return mat;

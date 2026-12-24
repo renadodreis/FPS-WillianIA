@@ -37,12 +37,18 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
       };
       const eixo = () => { const o = []; for (let lz = 44; lz <= 57; lz += 0.5) o.push({ lz, ...chao(24.4, lz) }); return o; };
       const entradas = () => [62, -45].map(lz => ({ lz, ...chao(24.4, lz) }));   // onde se está ao chegar pelo sul e pelo norte
-      hora(0.5); const dia = eixo();
-      hora(0.95); const noite = eixo(), chegada = entradas();
+      // a mesma cena com o mapa de luz preto: a diferença é o que os postes põem no chão
+      const mapa = scene.userData.luzDaRua.uMancha, cheio = mapa.value, preto = new T.DataTexture(new Uint8Array(4), 1, 1);
+      preto.needsUpdate = true;
+      const postes = (onde = eixo) => { const com = onde(); mapa.value = preto; const sem = onde(); mapa.value = cheio; return com.map((p, i) => ({ ...p, luz: p.luz - sem[i].luz })); };
+      // do eixo da estrada para fora, nas duas entradas: asfalto, beira e relevo
+      const beira = () => [62, -46].flatMap(lz => { const o = []; for (let lx = 26; lx <= 39; lx += 0.5) o.push({ lx, lz, ...chao(lx, lz) }); return o; });
+      hora(0.5); const dia = postes();
+      hora(0.95); const noite = eixo(), soPostes = postes(), naBeira = postes(beira), chegada = entradas();
       S.city.destroy(); hora(0.95); const caida = eixo(), semPoste = entradas();
       S.city.restore(); hora(0.95); const volta = eixo();
       alvo.dispose();
-      return { dia, noite, caida, volta, chegada, semPoste };
+      return { dia, noite, soPostes, naBeira, caida, volta, chegada, semPoste };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -54,11 +60,18 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
     assert.ok(da(r.noite, 'cityTrimMesh').length >= 4 && da(r.noite, 'pistaMesh').length >= 4, JSON.stringify(r.noite));
   });
 
-  it('a mancha atravessa a emenda: de um lado e do outro a luz é parecida', () => {
-    const i = r.noite.findIndex((p, k) => k && p.malha === 'pistaMesh' && r.noite[k - 1].malha === 'cityTrimMesh');
-    assert.ok(i > 0, 'emenda não encontrada');
-    const rua = media(r.noite.slice(Math.max(0, i - 3), i)), estrada = media(r.noite.slice(i, i + 3));
-    assert.ok(estrada > rua * 0.5 && estrada < rua * 2, `na emenda a luz pula de ${rua.toFixed(4)} para ${estrada.toFixed(4)}`);
+  it('a mancha atravessa a emenda: a luz dos postes não é cortada onde a malha muda', () => {
+    const l = r.soPostes, i = l.findIndex((p, k) => k && p.malha === 'pistaMesh' && l[k - 1].malha === 'cityTrimMesh');
+    assert.ok(i > 2, 'emenda não encontrada');
+    const rua = media(l.slice(i - 3, i)), estrada = media(l.slice(i, i + 3));
+    assert.ok(rua > 0.005, `sonda cega: os postes põem só ${rua.toFixed(4)} na rua`);
+    assert.ok(estrada > rua * 0.5 && estrada < rua * 2, `na emenda a luz dos postes pula de ${rua.toFixed(4)} para ${estrada.toFixed(4)}`);
+  });
+
+  it('na beira da estrada a luz segue pelo relevo, sem faixa preta', () => {
+    assert.ok(r.naBeira.some(p => p.malha === 'pistaMesh') && r.naBeira.some(p => !p.malha), 'a sonda não cruzou do asfalto para o relevo');
+    const preto = r.naBeira.filter(p => p.luz < 0.003);
+    assert.deepEqual(preto, [], 'chão sem luz de poste ao lado de chão iluminado');
   });
 
   it('as duas entradas têm luz no asfalto da estrada', () => r.chegada.forEach((p, i) => {
@@ -72,9 +85,8 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
     assert.ok(Math.abs(l(r.volta) / l(r.noite) - 1) < 0.1, `restaurada ${l(r.volta).toFixed(4)}, antes ${l(r.noite).toFixed(4)}`);
   });
 
-  it('de dia a mancha não existe', async () => {
-    assert.equal(await h.play(() => { const G = window.__game; for (let i = 0; i < 20; i++) { G.Env.tod = 0.5; window.QA.tick(1); } return window.__MP.scene.userData.luzDaRua.uNoite.value; }), 0);
-    assert.ok(media(r.dia) > media(r.noite) * 2, `dia ${media(r.dia).toFixed(4)}, noite ${media(r.noite).toFixed(4)}`);
+  it('de dia a mancha não existe', () => {
+    assert.ok(r.dia.every(p => p.luz === 0), `os postes acendem ao meio-dia: ${JSON.stringify(r.dia.filter(p => p.luz).slice(0, 3))}`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors || [], []));

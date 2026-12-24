@@ -285,14 +285,14 @@ const chega = xz => `texture2D( uMancha, ( ${xz} - uCentro ) / ${MANCHA_M}.0 + 0
 /* o que o chão devolve além da cor dele: visto de raspão, o asfalto brilha debaixo do
    poste. Só com a cor (2 %), a avenida ficava a 8 de 255 ao lado da calçada a 72. */
 const RASANTE = '0.05';
-/* a mesma luz no asfalto da estrada, que entra na cidade com a malha dela
-   (js/estradadesenho.js); chame no fim do onBeforeCompile. `xz` = varying da posição */
-export function manchaNaEstrada(sh, luz, xz) {
+/* a mesma luz no chão que não é da cidade e chega até ela: a estrada (js/estradadesenho.js)
+   e o relevo (game.js). Chame no fim do onBeforeCompile. `xz` = varying da posição */
+export function manchaNoChao(sh, luz, xz) {
   Object.assign(sh.uniforms, luz);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>\n${DECL_MANCHA}`)
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if ( uNoite > 0.01 ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * ${chega(xz)} * uNoite;`);
+if ( uNoite > 0.01 && all( lessThan( abs( ${xz} - uCentro ), vec2( ${MANCHA_M / 2}.0 ) ) ) ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * ${chega(xz)} * uNoite;`);
 }
 /* a parede recebe o que chega ao chão um palmo à frente dela, e menos com a altura */
 const MANCHA = `
