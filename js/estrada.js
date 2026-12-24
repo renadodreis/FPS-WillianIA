@@ -332,8 +332,7 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
   /* a pista em (x, z): null a mais de ALCANCE do eixo. `d` é a distância ao
      eixo, `lado` a mesma com sinal (> 0 à direita de quem anda no sentido de
      `s`), `y` a altura do pavimento ali. */
-  function em(x, z) {
-    const lista = perto(x, z);
+  function em(x, z, lista = perto(x, z)) {
     if (!lista) return null;
     let m = null, md = Infinity;
     for (const p of lista) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < md) { md = d; m = p; } }
@@ -352,10 +351,22 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
     return r;
   }
   /* onde não nasce mato: o terreno das paradas, a vista do mirante (12 m para
-     fora da mureta) e debaixo do que fica solto na beira */
-  const semMato = (x, z) => !!naParada(x, z) ||
-    paradas.some(p => p.tipo === 'mirante' && x < p.x && p.x - x < p.hx + 12 && Math.abs(z - p.z) < p.hz) ||
-    avulsos.some(p => { const n = p.frente === 'N' || p.frente === 'S', a = p.tipo === 'onibus' ? 3 : 2.3; return Math.abs(x - p.x) < (n ? a : 1.6) && Math.abs(z - p.z) < (n ? 1.6 : a); });
+     fora da mureta) e debaixo do que fica solto na beira. Retângulos prontos. */
+  const pelados = [];
+  const nu = (x0, x1, z0, z1) => pelados.push({ x0, x1, z0, z1 });
+  const dentroDe = (r, x, z) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
+  const semMato = (x, z) => pelados.some(r => dentroDe(r, x, z));
+  /* A grama pergunta POR LÂMINA (mil por pedaço, 169 pedaços num salto): o que
+     alcança o pedaço sai UMA vez, e quem está longe da pista não pergunta nada.
+     null = nem pista a menos de `alcance` m do eixo nem chão pelado ali.
+     `d(x, z)` é o mesmo `em(x, z).d` até `alcance`; além dele, só "mais longe". */
+  function pedaco(cx, cz, meia, alcance) {
+    const R = alcance + 2 * Math.max(...vias.map(v => v.passo)), pontos = [];
+    for (const v of vias) for (const p of v.pontos) if (Math.abs(p.x - cx) < meia + R && Math.abs(p.z - cz) < meia + R) pontos.push(p);
+    const nus = pelados.filter(r => r.x1 > cx - meia && r.x0 < cx + meia && r.z1 > cz - meia && r.z0 < cz + meia);
+    if (!pontos.length && !nus.length) return null;
+    return { d: (x, z) => (pontos.length ? em(x, z, pontos).d : Infinity), semMato: (x, z) => nus.some(r => dentroDe(r, x, z)) };
+  }
   const naParada = (x, z, folga = 0) => {
     for (const p of paradas) if (Math.abs(x - p.x) < p.hx + folga && Math.abs(z - p.z) < p.hz + folga) return p;
     return null;
@@ -419,8 +430,16 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
   const livres = LARGADOS.map(p => ({ p, k: sorte() })).sort((a, b) => a.k - b.k).slice(0, 5);
   const avulsos = [...PONTOS_DE_ONIBUS.map(p => ({ tipo: 'onibus', ...p })),
     ...livres.map(({ p }) => ({ tipo: 'sucata', ...p, cor: LATARIA[Math.floor(sorte() * LATARIA.length)], capo: sorte() < 0.5 ? 1 : -1 }))];
+  for (const p of paradas) {
+    nu(p.x - p.hx, p.x + p.hx, p.z - p.hz, p.z + p.hz);
+    if (p.tipo === 'mirante') nu(p.x - p.hx - 12, p.x, p.z - p.hz, p.z + p.hz);
+  }
+  for (const p of avulsos) {
+    const n = p.frente === 'N' || p.frente === 'S', a = p.tipo === 'onibus' ? 3 : 2.3, hx = n ? a : 1.6, hz = n ? 1.6 : a;
+    nu(p.x - hx, p.x + hx, p.z - hz, p.z + hz);
+  }
 
-  return { avulsos, serra, PISTA, circuito, ramais, vias, comprimento: circuito.comprimento, paradas, ponte, em, dentro, naParada, semMato, altura, natural, sitios, pontoEm, semente };
+  return { avulsos, serra, PISTA, circuito, ramais, vias, comprimento: circuito.comprimento, paradas, ponte, em, dentro, naParada, semMato, pedaco, altura, natural, sitios, pontoEm, semente };
 }
 
 /* A MALHA DO PAVIMENTO, em números: sete colunas (saia, borda, meio, eixo,

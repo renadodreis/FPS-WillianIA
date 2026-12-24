@@ -333,6 +333,8 @@ export function createGrass(deps) {
     track.needsUpdate = true;
     const rng = chunkRng(cx, cz);                      // determinístico por chunk
     const r = (a, b) => a + rng() * (b - a);
+    // a pista e as paradas que tocam ESTE pedaço (null na maior parte do mapa)
+    const beira = pista && pista.pedaco(wx, wz, SIZE / 2, pista.PISTA.MEIA + 3.5);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < PER_CHUNK; i++) {
       const lx = r(-SIZE / 2, SIZE / 2);
@@ -360,11 +362,11 @@ export function createGrass(deps) {
       }
       // a estrada: asfalto e terreno de parada pelados, acostamento ralo, e a
       // beira volta ao mato em 3,5 m (js/estrada.js)
-      if (pista) {
-        const q = pista.em(wx + lx, wz + lz);
-        if (q && q.d < pista.PISTA.MEIA + 3.5) s = q.d < pista.PISTA.MEIA + 0.35 ? 0.0001 : s * Math.min(1, (q.d - pista.PISTA.MEIA) / 3.5);
+      if (beira) {
+        const d = beira.d(wx + lx, wz + lz);
+        if (d < pista.PISTA.MEIA + 3.5) s = d < pista.PISTA.MEIA + 0.35 ? 0.0001 : s * Math.min(1, (d - pista.PISTA.MEIA) / 3.5);
         // lâmina de altura zero ainda deita com o vento e risca o chão batido: vai para baixo dele
-        if (pista.semMato(wx + lx, wz + lz)) { s = 0.0001; dummy.position.y = y - 2; }
+        if (beira.semMato(wx + lx, wz + lz)) { s = 0.0001; dummy.position.y = y - 2; }
       }
       // cone do vulcão é rocha nua: grama não brota na encosta
       if (VOLCANO && Math.hypot(wx + lx - VOLCANO.x, wz + lz - VOLCANO.z) < VOLCANO.r * 0.95) s = 0.0001;
