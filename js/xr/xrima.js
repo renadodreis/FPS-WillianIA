@@ -33,7 +33,7 @@ export const IMA = Object.freeze({
      soldado do tamanho de gente: o mesmo cone contado da pele nova perdoava
      menos. Estes devolvem o perdão de antes, medido lado a lado na página.
      A visada continua sendo a de sempre: quem a tela não mostra não puxa nada */
-  FINO: Object.freeze({ soldado: [2.2 * GRAU, 0.77], esqueleto: [2.1 * GRAU, 0.72], zumbi: [2.3 * GRAU, 0.75], robo: [2.0 * GRAU, 0.60] }),
+  FINO: Object.freeze({ soldado: [2.2 * GRAU, 0.77], esqueleto: [2.1 * GRAU, 0.72], zumbi: [2.3 * GRAU, 0.65], robo: [2.0 * GRAU, 0.60] }),
   FUNDO: 0.65,                 // a bala entra a esta fração do raio da esfera
   MARGEM: 0.075,               // m da borda da esfera ao ponto em que a bala entra
   VISTA: Math.cos(50 * Math.PI / 180),
