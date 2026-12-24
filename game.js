@@ -2646,7 +2646,7 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   muzzleMatFlash.opacity = mk * 0.95;
   muzzleLight.intensity = mk > 0 && naCenaVisivel(muzzle) ? mk * 26 : 0;
   if (muzzleLight.intensity > 0) muzzle.getWorldPosition(muzzleLight.position);
-  Car.farol(muzzleLight, Env.nightK);   // dirigindo de noite, o clarão vira farol
+  Car.farol(muzzleLight, Env.nightK, olhoMundo.position);   // dirigindo de noite, o clarão vira farol
 
   // ---- luneta: overlay + sensibilidade do mouse reduzida no zoom ----
   setOpacityOnce(ui.scope, scopedK.toFixed(2));
