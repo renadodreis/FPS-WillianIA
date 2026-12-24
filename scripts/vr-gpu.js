@@ -113,6 +113,10 @@ const LARG = 3360, ALT = 1760;   // framebuffer medido no Quest 3 (docs/vr/basel
         // a grama na frente da fila, o pior caso da ordem antiga (centro na origem do mundo): a imagem é a mesma
         gramaAntes: () => { const l = []; S.traverse(o => { if (o.isMesh && o.name === 'tapeteDeGrama') l.push(o); });
           l.forEach(o => { o.renderOrder = -1; }); return () => l.forEach(o => { o.renderOrder = 0; }); },
+        // a nuvem somando as 10 oitavas por pixel, como era (js/nuvens.js)
+        nuvemPorOitava: () => { let m; S.traverse(o => { if (o.isSky) m = o.material; }); const f = m.fragmentShader;
+          m.fragmentShader = f.replace(/pilha\( cloudUV/g, 'fbm( cloudUV'); m.needsUpdate = true;
+          return () => { m.fragmentShader = f; m.needsUpdate = true; }; },
         semTom: () => { const t = R.toneMapping; R.toneMapping = 0; return () => { R.toneMapping = t; }; },
         // de que o quadro é feito: PIXEL (cai com o tamanho) ou VÉRTICE (não cai)
         quartoDosPixels: () => { R.domElement.width = LARG / 2; R.domElement.height = ALT / 2;
