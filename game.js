@@ -4496,8 +4496,9 @@ function tick(forceDt) {
        'hidden'. A loja exige que o app pause sozinho nesse caso, e não só no
        botão. */
     /* E PAUSADO SEM PAINEL NÃO EXISTE: quem saía do VR pela pausa e voltava
-       achava o mundo congelado, sem arma nem aviso, até adivinhar o botão. */
-    if ((XR.visibility !== 'visible' || state.paused) && !XRUI.aberto && state.started) XRUI.abrir('pausa');
+       achava o mundo congelado, sem arma nem aviso, até adivinhar o botão. Morto
+       não: a tela de morte é que manda, e quem escolheu ASSISTIR não quer painel. */
+    if ((XR.visibility !== 'visible' || (state.paused && !player.dead)) && !XRUI.aberto && state.started) XRUI.abrir('pausa');
     // a tela de morte de DOM não é desenhada no headset
     if (Morte.naTela && !XRUI.aberto) XRUI.abrir('morte');
     const cmd = entradaXR.ler(fontes);

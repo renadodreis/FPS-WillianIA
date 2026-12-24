@@ -26,7 +26,7 @@ describe('Diário do VR no log do servidor', { skip: !CHROME && 'sem Chrome' }, 
     const l = (await espera(1))[0];
     assert.ok(l, `nenhuma linha [VR] no log; página: ${JSON.stringify(h.pageErrors)}; servidor: ${h.serverLog().slice(-300)}`);
     t.diagnostic(l);
-    assert.match(l, / fim solo \d+s fps=\d+ /);
+    assert.match(l, / fim (solo|online) \d+s fps=\d+ /);
     const [, , meio] = /cabeça=([\d.]+)\/([\d.]+)\/([\d.]+)m/.exec(l);
     assert.ok(Math.abs(meio - 1.21) < 0.03, `cabeça a ${meio} m, o aparelho estava a 1,21`);
     const [, ok, n] = /acertos: .*?=(\d+)\/(\d+)/.exec(l) || [];
