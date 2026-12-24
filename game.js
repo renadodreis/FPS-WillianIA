@@ -1398,7 +1398,8 @@ const HitFeel = createHitFeel({ ui, SFX, FX, camera, xr: golpeXR });
 /* quem joga sem cabo também vira medida (js/xr/xrdiario.js) */
 const DiarioVR = createXrDiario({
   enviar: d => navigator.sendBeacon?.('/diag/vr', JSON.stringify(d)),
-  contexto: () => ({ online: !!window.__MP_active, dir: state.driving ? 1 : 0, voo: state.flying ? 1 : 0, vida: Math.round(player.health) }),
+  contexto: () => ({ online: !!window.__MP_active, dir: state.driving ? 1 : 0, voo: state.flying ? 1 : 0, vida: Math.round(player.health),
+    modo: XR.altura.modo, aj: Math.round(XR.altura.ajuste * 100) }),
 });
 window.addEventListener('pagehide', () => DiarioVR.fechar(performance.now(), true));
 function showHitmarker(flavor) {
@@ -4537,6 +4538,8 @@ function renderFrame() {
   if (XR.presenting) renderer.render(scene, camera);
   else composer.render();
 }
+/* a vista do último quadro desenhado acima do chão do jogo: é o que o ajuste de altura muda */
+const alturaDaVista = () => (player.dead || state.driving || state.flying || !player.onGround ? NaN : camera.matrixWorld.elements[13] - player.pos.y);
 function tick(forceDt) {
   const now = performance.now();
   _quadroN++;   // a oclusão se atualiza uma vez por quadro (oclusaoDoQuadro)
@@ -4544,7 +4547,7 @@ function tick(forceDt) {
   const simFrameDt = forceDt !== undefined ? frameDt : Math.min(frameDt, 0.05);
   // em XR `camera.position.y` é a cabeça acima do chão do aparelho
   if (!XR.presenting) DiarioVR.fechar(now, true);
-  else if (state.started && !state.paused) DiarioVR.quadro(frameDt * 1000, camera.position.y, now);
+  else if (state.started && !state.paused) DiarioVR.quadro(frameDt * 1000, camera.position.y, now, alturaDaVista());
   const dt = simFrameDt * timeScale;
   const intendedDt = frameDt * timeScale;
   lastNow = now;
