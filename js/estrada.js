@@ -351,6 +351,11 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
     }
     return r;
   }
+  /* onde não nasce mato: o terreno das paradas, a vista do mirante (12 m para
+     fora da mureta) e debaixo do que fica solto na beira */
+  const semMato = (x, z) => !!naParada(x, z) ||
+    paradas.some(p => p.tipo === 'mirante' && x < p.x && p.x - x < p.hx + 12 && Math.abs(z - p.z) < p.hz) ||
+    avulsos.some(p => { const n = p.frente === 'N' || p.frente === 'S', a = p.tipo === 'onibus' ? 3 : 2.3; return Math.abs(x - p.x) < (n ? a : 1.6) && Math.abs(z - p.z) < (n ? 1.6 : a); });
   const naParada = (x, z, folga = 0) => {
     for (const p of paradas) if (Math.abs(x - p.x) < p.hx + folga && Math.abs(z - p.z) < p.hz + folga) return p;
     return null;
@@ -415,7 +420,7 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
   const avulsos = [...PONTOS_DE_ONIBUS.map(p => ({ tipo: 'onibus', ...p })),
     ...livres.map(({ p }) => ({ tipo: 'sucata', ...p, cor: LATARIA[Math.floor(sorte() * LATARIA.length)], capo: sorte() < 0.5 ? 1 : -1 }))];
 
-  return { avulsos, serra, PISTA, circuito, ramais, vias, comprimento: circuito.comprimento, paradas, ponte, em, dentro, naParada, altura, natural, sitios, pontoEm, semente };
+  return { avulsos, serra, PISTA, circuito, ramais, vias, comprimento: circuito.comprimento, paradas, ponte, em, dentro, naParada, semMato, altura, natural, sitios, pontoEm, semente };
 }
 
 /* A MALHA DO PAVIMENTO, em números: sete colunas (saia, borda, meio, eixo,

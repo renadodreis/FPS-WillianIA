@@ -363,7 +363,8 @@ export function createGrass(deps) {
       if (pista) {
         const q = pista.em(wx + lx, wz + lz);
         if (q && q.d < pista.PISTA.MEIA + 3.5) s = q.d < pista.PISTA.MEIA + 0.35 ? 0.0001 : s * Math.min(1, (q.d - pista.PISTA.MEIA) / 3.5);
-        if (pista.naParada(wx + lx, wz + lz)) s = 0.0001;
+        // lâmina de altura zero ainda deita com o vento e risca o chão batido: vai para baixo dele
+        if (pista.semMato(wx + lx, wz + lz)) { s = 0.0001; dummy.position.y = y - 2; }
       }
       // cone do vulcão é rocha nua: grama não brota na encosta
       if (VOLCANO && Math.hypot(wx + lx - VOLCANO.x, wz + lz - VOLCANO.z) < VOLCANO.r * 0.95) s = 0.0001;

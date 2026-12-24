@@ -54,7 +54,9 @@ describe('Dirigir a estrada (Chrome headless)', { skip: !CHROME && 'Chrome não 
           }
           const dx = alvo.x - p.x, dz = alvo.z - p.z, erro = Math.atan2(f.x * dz - f.z * dx, f.x * dx + f.z * dz);   // > 0: à direita
           const K = G.keys; K.KeyW = vel < lim; K.KeyS = vel > lim * 1.05;
-          K.KeyD = erro > 0.025; K.KeyA = erro < -0.025;
+          // toques na tecla, como quem joga: segura até a roda chegar no ângulo da curva
+          const pede = Math.atan(1.3 * 2.6 * 2 * Math.sin(erro) / Math.hypot(dx, dz)), roda = -v.steerCur;
+          K.KeyD = roda < pede - 0.008; K.KeyA = roda > pede + 0.008;
           window.QA.tick(1);
         }
         window.QA.clearInput(); G.state.driving = false;

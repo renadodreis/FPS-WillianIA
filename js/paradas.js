@@ -46,7 +46,7 @@ const GIRO = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] };   // cos, sen do 
 function canteiro(p) {
   const [c, s] = GIRO[p.frente], emPe = c !== 0;
   const mundo = (lx, lz) => ({ x: p.x + lx * c + lz * s, z: p.z - lx * s + lz * c });
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [] };
   const caixa = (x0, x1, y0, y1, z0, z1, cor, solida = true) => {
     const m = mundo((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0);
     const q = peca(emPe ? a : b, y1 - y0, emPe ? b : a, m.x, p.y + (y0 + y1) / 2, m.z, cor, solida);
@@ -61,6 +61,9 @@ function canteiro(p) {
     const a = mundo(x0, z0), b = mundo(x1, z1);
     return { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) };
   };
+  /* pátio asfaltado: desenhado com o pavimento da pista (js/estradadesenho.js).
+     Onde não há pátio o chão é o terreno batido (js/biomes.js, `beiraK`) */
+  const patio = (x0, x1, z0, z1) => out.patios.push({ ...retangulo(x0, x1, z0, z1), y: p.y });
   const piso = (x0, x1, z0, z1, y) => out.pisos.push({ ...retangulo(x0, x1, z0, z1), y: p.y + y });
   const telhado = (x0, x1, z0, z1, y) => out.telhados.push({ ...retangulo(x0, x1, z0, z1), y: p.y + y });
   /* parede com vãos: `vaos` = [{ a, b, y0, y1 }] ao longo dela. eixo 'x' corre
@@ -88,7 +91,7 @@ function canteiro(p) {
     }
     out.malhas.push({ cor, tris: [A, B, C, D, F, E, B, E, F, B, F, C, D, A, C, D, C, F, A, D, E, A, E, B] });
   }
-  return { ...out, p, caixa, laje, piso, telhado, parede, letreiro, luz, duasAguas, mundo };
+  return { ...out, p, caixa, laje, patio, piso, telhado, parede, letreiro, luz, duasAguas, mundo };
 }
 
 /* ---------------- peças que se repetem ---------------- */
@@ -107,7 +110,7 @@ const pilhaDePneus = (k, x, z, n = 4) => { for (let i = 0; i < n; i++) k.caixa(x
 function salao(k, x0, x1, z0, z1, alto, cor, { frente = [], fundo = [], esq = [], dir = [], pisoCor = 0x8a8072, laje = 0x5a5752, platibanda = 0.5 }) {
   k.parede('x', x0, x1, z1, 0, alto, cor, frente); k.parede('x', x0, x1, z0, 0, alto, cor, fundo);
   k.parede('z', z0 + 0.11, z1 - 0.11, x0 + 0.11, 0, alto, cor, esq); k.parede('z', z0 + 0.11, z1 - 0.11, x1 - 0.11, 0, alto, cor, dir);
-  k.caixa(x0, x1, -0.3, 0.05, z0, z1, pisoCor, false);
+  k.caixa(x0, x1, -0.3, 0.08, z0, z1, pisoCor, false);
   k.laje(x0 - 0.15, x1 + 0.15, alto, alto + 0.22, z0 - 0.15, z1 + 0.15, laje);
   k.telhado(x0, x1, z0, z1, alto);
   k.piso(x0 - 0.15, x1 + 0.15, z0 - 0.15, z1 + 0.15, alto + 0.22);
@@ -125,7 +128,7 @@ const MONTAR = {
   /* POSTO: cobertura com duas ilhas de bomba, loja em que se entra (o baú fica
      atrás do balcão), totem de preço que se vê da reta inteira */
   posto(k) {
-    k.caixa(-27, 27, -0.3, 0.03, -14, 16.9, 0x67665f, false);
+    k.patio(-27, 27, -14, 16.9);
     const V = 0x9a2f22, B = 0xd8d4c8;
     k.laje(-17, 3, 4.7, 5.35, 0, 11, B); k.telhado(-17, 3, 0, 11, 4.7); k.piso(-17, 3, 0, 11, 5.35);
     k.caixa(-17.06, 3.06, 4.86, 5.12, -0.06, 11.06, V, false);
@@ -159,7 +162,7 @@ const MONTAR = {
   },
   /* LANCHONETE: salão comprido de janela corrida, balcão, mesas fixas */
   lanchonete(k) {
-    k.caixa(-20, 20, -0.3, 0.03, -14, 16.9, 0x5b5954, false);
+    k.patio(-20, 20, -14, 16.9);
     const A = 0x2f7f86, B = 0xd9d2c0;
     salao(k, -8, 8, -11, -3, 3.1, B, { frente: [janela(-5, 4.4, 0.85, 2.3), porta(0, 1.7, 2.3), janela(5, 4.4, 0.85, 2.3)], fundo: [porta(-6.4, 1.2)], esq: [janela(-7, 3, 0.95, 2.2)], dir: [janela(-7, 3, 0.95, 2.2)], pisoCor: 0x9a4a3c, platibanda: 0.9 });
     k.caixa(-8, -0.85, 0, 0.8, -2.89, -2.86, A, false); k.caixa(0.85, 8, 0, 0.8, -2.89, -2.86, A, false); k.caixa(-8.2, 8.2, 3.2, 3.5, -2.84, -2.8, A, false);
@@ -171,7 +174,7 @@ const MONTAR = {
     k.letreiro('LANCHONETE', 0, 3.85, -2.78, 7.4, 0.9);
     // mesas de fora, com cobertura para quem chega atirando
     for (const x of [-12, 12]) { k.caixa(x - 1, x + 1, 0.7, 0.8, -1.2, 0.2, MADEIRA); k.caixa(x - 0.5, x + 0.5, 0, 0.7, -0.7, -0.3, MADEIRA_ESCURA); for (const z of [-1.8, 0.5]) k.caixa(x - 1, x + 1, 0, 0.45, z, z + 0.35, MADEIRA); }
-    for (let x = -9; x <= 9; x += 3) k.caixa(x - 0.06, x + 0.06, 0.03, 0.045, 3, 8, 0xb7b4aa, false);
+    for (let x = -9; x <= 9; x += 3) k.caixa(x - 0.06, x + 0.06, 0.05, 0.07, 3, 8, 0xb7b4aa, false);
     sucata(k, 15, 5, 0x8a7440); sucata(k, -14.5, 10.5, 0x7d3a32, -1);
     k.caixa(9.5, 11.7, 0, 1.3, -10.6, -9.2, 0x3f5b41);            // caçamba de lixo
     k.caixa(17.6, 18, 0, 7, 13.4, 13.8, 0x8b8a84); k.caixa(15.6, 20, 5.2, 7.2, 13.35, 13.85, A);
@@ -180,7 +183,7 @@ const MONTAR = {
   },
   /* OFICINA: galpão com dois portões abertos, bancada, elevador com carro */
   oficina(k) {
-    k.caixa(-22, 22, -0.3, 0.03, -17, 16.9, 0x5a554c, false);
+    k.patio(-22, 22, -17, 16.9);
     const C = 0x7f8a8c;
     salao(k, -9, 7, -13, -3, 4.4, C, { frente: [{ a: -8, b: -3.6, y0: 0, y1: 3.4 }, { a: -2.4, b: 2, y0: 0, y1: 3.4 }, porta(4.8, 1.3)], fundo: [janela(-5.5, 2, 1.4, 2.4), porta(4.8, 1.2)], esq: [janela(-8, 3, 1.4, 2.6)], pisoCor: 0x56534e, laje: 0x6b7072, platibanda: 0.6 });
     k.caixa(-9, 7, 3.5, 3.75, -2.89, -2.86, 0xc07a22, false);
@@ -203,7 +206,6 @@ const MONTAR = {
   },
   /* CASAS: três, cada uma com sala e quarto; telhado de duas águas */
   casas(k) {
-    k.caixa(-30, 30, -0.3, 0.015, 8, 16.9, 0x8a7a5c, false);
     const cores = [0xc7b186, 0x9fb3b0, 0xb98a78], telha = [0x7c3f2b, 0x6a4636, 0x5d3b30];
     let bau;
     [-20, 0, 20].forEach((x, i) => {
@@ -232,7 +234,6 @@ const MONTAR = {
   },
   /* CELEIRO: portões abertos nos dois topos, feno em degraus até o mezanino */
   celeiro(k) {
-    k.caixa(-20, 20, -0.3, 0.015, -13, 16.9, 0x86704c, false);
     const V = 0x7d2c22, H = 0xb79a4a, W = 0xd6d0c2;
     k.parede('x', -7, 7, 1, 0, 5.4, V, [{ a: -2.4, b: 2.4, y0: 0, y1: 3.9 }], 0.24); k.parede('x', -7, 7, -13, 0, 5.4, V, [{ a: -2, b: 2, y0: 0, y1: 3.2 }], 0.24);
     k.parede('z', -12.88, 0.88, -6.88, 0, 5.4, V, [janela(-6, 1.6, 1.2, 2.2)], 0.24); k.parede('z', -12.88, 0.88, 6.88, 0, 5.4, V, [janela(-9, 1.6, 3.6, 4.6)], 0.24);
@@ -261,15 +262,17 @@ const MONTAR = {
   },
   /* MIRANTE: tablado sobre a descida, cobertura, banco e placa */
   mirante(k) {
-    k.caixa(-15, 15, -0.3, 0.03, -9, 13.2, 0x6e6a60, false);
-    k.laje(-7, 7, -0.6, 0.16, -12.4, -8, MADEIRA); k.piso(-7, 7, -12.4, -8, 0.16);
-    for (const [a, b] of [[-7, -0.4], [0.4, 7]]) { k.caixa(a, b, 0.16, 1.1, -12.4, -12.24, 0x8b8a84); }
-    k.caixa(-0.4, 0.4, 0.16, 0.62, -12.4, -12.24, 0x8b8a84);
-    k.caixa(-7, -6.84, 0.16, 1.1, -12.24, -8, 0x8b8a84); k.caixa(6.84, 7, 0.16, 1.1, -12.24, -8, 0x8b8a84);
-    for (const x of [-4.4, 4.4]) for (const z of [-11.4, -7.6]) k.caixa(x - 0.1, x + 0.1, 0.1, 2.75, z - 0.1, z + 0.1, MADEIRA_ESCURA);
-    k.duasAguas(-5.2, 5.2, -12.4, -6.8, 2.75, 1.2, 0x5d3b30); k.telhado(-4.6, 4.6, -12, -7, 2.75);
-    for (const x of [-2.6, 2.6]) { k.caixa(x - 0.8, x + 0.8, 0.16, 0.6, -9.4, -9, MADEIRA); k.caixa(x - 0.8, x + 0.8, 0.6, 1.05, -9.08, -9, MADEIRA); }
-    k.caixa(-0.09, 0.09, 0.16, 1.15, -11.6, -11.42, 0x5a6470); k.caixa(-0.22, 0.22, 1.15, 1.45, -11.75, -11.27, 0x5a6470);   // luneta
+    k.patio(-15, 15, -9, 12.8);
+    // tablado a um degrau do chão: o olho passa por cima do capim da encosta
+    const D = 0.6;
+    k.laje(-7, 7, -0.6, D, -12.4, -8, MADEIRA); k.piso(-7, 7, -12.4, -8, D);
+    for (const [a, b] of [[-7, -0.4], [0.4, 7]]) k.caixa(a, b, D, D + 0.85, -12.4, -12.24, 0x8b8a84);
+    k.caixa(-0.4, 0.4, D, D + 0.45, -12.4, -12.24, 0x8b8a84);
+    for (const a of [-7, 6.84]) k.caixa(a, a + 0.16, D, D + 0.85, -12.24, -8, 0x8b8a84);
+    for (const x of [-4.4, 4.4]) for (const z of [-11.4, -7.6]) k.caixa(x - 0.1, x + 0.1, 0.1, 3.6, z - 0.1, z + 0.1, MADEIRA_ESCURA);
+    k.duasAguas(-5.2, 5.2, -12.2, -6.8, 3.6, 1.2, 0x5d3b30); k.telhado(-4.6, 4.6, -12, -7, 3.6);
+    for (const x of [-2.6, 2.6]) { k.caixa(x - 0.8, x + 0.8, D, D + 0.44, -9.4, -9, MADEIRA); k.caixa(x - 0.8, x + 0.8, D + 0.44, D + 0.9, -9.08, -9, MADEIRA); }
+    k.caixa(-0.09, 0.09, D, D + 1, -11.6, -11.42, 0x5a6470); k.caixa(-0.22, 0.22, D + 1, D + 1.3, -11.75, -11.27, 0x5a6470);   // luneta
     k.letreiro('MIRANTE', -10.5, 1.95, 6.09, 3.4, 0.9); k.caixa(-12.3, -8.7, 1.4, 2.5, 5.9, 6.06, 0x4a5b3f);
     for (const x of [-12, -9]) k.caixa(x - 0.09, x + 0.09, 0, 1.4, 5.92, 6.04, MADEIRA_ESCURA);
     k.caixa(9.6, 11.4, 0, 0.75, -3, -1.6, 0x7b776d); k.caixa(12, 13, 0, 1.1, 0.4, 1.6, 0x7b776d); k.caixa(-13.4, -11.8, 0, 0.9, -5, -3.6, 0x7b776d);
@@ -293,10 +296,10 @@ export const paradasDe = (E, heightAt) => E.montadas || (E.montadas = montarPara
 export const moveisDe = (E, heightAt) => E.moveis || (E.moveis = moveisDaPista(E, heightAt));
 
 export function montarParadas(E, heightAt) {
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], lugares: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], lugares: [] };
   for (const p of [...E.paradas, ...E.avulsos]) {
     const k = canteiro({ ...p, y: p.y ?? heightAt(p.x, p.z) }), extra = MONTAR[p.tipo](k);
-    for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas']) for (const x of k[c]) out[c].push(x);
+    for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios']) for (const x of k[c]) out[c].push(x);
     out.lugares.push({ tipo: p.tipo, x: p.x, z: p.z, y: k.p.y, frente: p.frente, ...extra });
   }
   return out;
