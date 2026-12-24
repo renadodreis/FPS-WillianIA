@@ -33,13 +33,17 @@ const PORTS = new Map([
    do Math.random global — decisão do dono, o layout muda UMA vez por seed.
    Forte, sítios, bases, caminhões, guardas e baús das bases mudaram de
    lugar; as vagas/baú da cidade e (5, 0.5) são fixos e seguem iguais. A
-   assinatura antiga está no histórico de versões deste arquivo. */
+   assinatura antiga está no histórico de versões deste arquivo.
+   RECAPTURADA em 2026-12-24, com a estrada em volta do mapa (pedido do dono):
+   nada nasce no asfalto nem numa parada, então o forte, a 1ª e a 3ª torre, a 1ª
+   ruína e a 2ª base caíram no sorteio seguinte; as sete paradas somam um baú cada.
+   Os números vêm do construtor em Node (js/paredes.js), não da tela. */
 const EXPECTED_RNG_424242 = {
-  fort: [279.77636999416194, -248.041208217186],
+  fort: [-213.68981780795443, -288.3292319887598],
   sites: [
-    ['torre', -453.26322820144026, -3.9434074190501933],
+    ['torre', 85.49110122928292, 333.15360288391787],
     ['torre', 335.90766259675075, 181.4312159278049],
-    ['torre', -10.983166854480055, 430.47380226633845],
+    ['torre', 61.29465445591894, -93.42590566881464],
     ['torre', -253.89534519714678, -269.2115445882938],
     ['torre', -87.33040435113887, 319.0188863923519],
     ['torre', 235.8393351230905, -91.03845866517158],
@@ -49,7 +53,7 @@ const EXPECTED_RNG_424242 = {
     ['cabana', -92.51163521313084, 61.41975961445236],
     ['cabana', 21.667882881039255, -181.52501592446757],
     ['cabana', 259.7310331986776, 301.77591545901356],
-    ['ruína', -339.068742599275, -91.38904531332234],
+    ['ruína', 368.054293287627, 108.5734134051022],
     ['ruína', 266.2077267207769, -20.367979718677027],
     ['ruína', -166.8697545870307, -7.756957172411142],
     ['ruína', -226.95029063243308, -107.37939426364424],
@@ -57,14 +61,14 @@ const EXPECTED_RNG_424242 = {
   ],
   bases: [
     [-102.17059174704274, -284.20691942355387],
-    [278.0794797178424, -71.60562248979366],
+    [244.90016510029028, -207.38227146898637],
   ],
   cars: [
     [-326, 156, 0, 'sport'],
     [-348, 156, 3.141592653589793, 'sport2'],
     [-314, 114, -1.5707963267948966, 'sport'],
     [-102.17059174704274, -288.20691942355387, 5.358906664635586, 'truck'],
-    [278.0794797178424, -75.60562248979366, 4.848687098982703, 'truck'],
+    [244.90016510029028, -211.38227146898637, 4.848687098982703, 'truck'],
   ],
   enemies: [
     [-337, 126.3063661083579, 'suit', 10.316432285308839],
@@ -79,15 +83,16 @@ const EXPECTED_RNG_424242 = {
     [-107.48135265487154, -286.1431717046236, 'army', null],
     [-100.00092330912967, -283.34601103818767, 'army', null],
     [-101.15810778888782, -290.11463031477086, 'army', null],
-    [286.3656600073046, -67.36642913971698, 'army', null],
-    [272.18357536122863, -73.02155639682567, 'army', null],
-    [268.1119628429479, -73.97688224617994, 'army', null],
-    [274.4550884936071, -70.37378582809723, 'army', null],
+    [253.1863453897525, -203.1430781189097, 'army', null],
+    [239.00426074367653, -208.7982053760184, 'army', null],
+    [234.93264822539578, -209.75353122537265, 'army', null],
+    [241.27577387605498, -206.15043480728994, 'army', null],
   ],
   chests: [
     [-318.5, 148],
     [-107.17059174704274, -292.20691942355387],
-    [273.0794797178424, -79.60562248979366],
+    [239.90016510029028, -215.38227146898637],
+    [161, 447], [-23.9, 455.6], [324.4, 448], [-450.4, 255.6], [74.4, -458.6], [-236.1, -463.6], [445.2647305850383, 119.4],
     [5, 0.5],
   ],
 };
@@ -187,6 +192,89 @@ async function inspectVerticalLayout(h) {
     };
   });
 }
+
+/* o que há de vegetação instanciada, obstáculo e corpo dentro da implantação */
+const vegetacaoNaClareira = pagina => pagina.play(() => {
+      const QA = window.QA, G = QA.G, castle = G.Structures.castle;
+      if (!castle) return null;
+
+      QA.reset(castle.center.x, castle.center.z);
+      QA.tick(30); // atualiza LOD de árvores e traz os chunks locais.
+      QA.MP.scene.updateMatrixWorld(true);
+
+      const THREE = QA.MP.THREE;
+      const matrix = new THREE.Matrix4();
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      let insideInstances = 0;
+      const visibleInstances = [];
+      /* Vida ambiente e clima seguem o PLAYER, não o worldgen: as asas de
+         borboleta vagueiam num anel de 7-42 m em volta dele (reanchor, em
+         js/amb.js) e chuva/neve são partículas presas à câmera. Como este
+         cenário planta o player NO MEIO do castelo, elas passam sobre a
+         fundação POR DESIGN — nada a ver com a decoração que
+         excludesDecoration precisa esconder (y = -100 + escala 0,0001).
+         Enquanto as 44 asas eram Mesh comum elas escapavam deste filtro por
+         ACIDENTE, não por mérito: sempre voaram sobre o castelo; fundi-las
+         numa InstancedMesh só as tornou visíveis para esta varredura.
+         Lista fechada e por NOME, a mesma convenção de 'rainFx'/'snowFx' em
+         js/env.js e de 'borboletas' em test/butterfly-drawcalls.test.js —
+         InstancedMesh nova e anônima continua sendo cobrada. */
+      const AMBIENTE = new Set(['borboletas', 'rainFx', 'snowFx']);
+      QA.MP.scene.traverse(obj => {
+        if (!obj.isInstancedMesh || !obj.visible || obj.material === G.Grass.material ||
+            AMBIENTE.has(obj.name)) return;
+        for (let owner = obj; owner; owner = owner.parent) {
+          if (owner === castle.foundationRoot || owner === castle.fallbackRoot ||
+              owner === castle.modelRoot) return;
+        }
+        for (let i = 0; i < obj.count; i++) {
+          obj.getMatrixAt(i, matrix);
+          matrix.premultiply(obj.matrixWorld);
+          matrix.decompose(pos, quat, scale);
+          if (!castle.excludesDecoration(pos.x, pos.z)) continue;
+          insideInstances++;
+          const visible = pos.y > -50 &&
+            Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)) > 0.001;
+          if (visible && visibleInstances.length < 12)
+            visibleInstances.push({
+              x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2),
+              sy: +scale.y.toFixed(4),
+              vertices: obj.geometry.attributes.position.count,
+            });
+        }
+      });
+
+      const seen = new Set(), obstacles = [];
+      for (let x = castle.center.x - castle.clearRadius;
+        x <= castle.center.x + castle.clearRadius; x += 8)
+        for (let z = castle.center.z - castle.clearRadius;
+          z <= castle.center.z + castle.clearRadius; z += 8)
+          for (const o of G.obstaclesNear(x, z)) {
+            const key = `${o.sourceId}|${o.x}|${o.z}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (castle.excludesDecoration(o.x, o.z) &&
+                (o.category === 'rigid' || /tree|rock|cactus/.test(o.sourceId || '')))
+              obstacles.push(o);
+          }
+
+      const cannonDecoration = QA.MP.world.bodies.filter(b => {
+        const id = b.userData && b.userData.sourceId || '';
+        return /^(tree|rock|cactus)/.test(id) &&
+          castle.excludesDecoration(b.position.x, b.position.z);
+      });
+      return {
+        centerExcluded: castle.excludesDecoration(castle.center.x, castle.center.z),
+        insideInstances,
+        visibleInstances,
+        obstacles: obstacles.map(o => o.sourceId || o.category),
+        cannonDecoration: cannonDecoration.map(b => b.userData.sourceId),
+      };
+    });
+
+const clareiras = new Map();
 
 describe('Castelo GLB — layout síncrono e worldgen', {
   skip: !CHROME && 'Chrome não encontrado',
@@ -336,6 +424,7 @@ describe('Castelo GLB — layout síncrono e worldgen', {
         current = await bootGame({ port: PORTS.get(seed), worldSeed: seed });
       try {
         const r = await inspectVerticalLayout(current);
+        clareiras.set(seed, await vegetacaoNaClareira(current));
         assert.ok(r, `seed ${seed}: Structures.castle não existe`);
         assert.ok(r.finiteFootprint, `seed ${seed}: footprint inválido`);
         assertApproxTree(r.center, r.fort, `seed ${seed}: center/FORT_POS`);
@@ -640,97 +729,25 @@ describe('Castelo GLB — layout síncrono e worldgen', {
       `soleira visual diverge do piso em ${r.visualError}m`);
   });
 
-  it('vegetação instanciada e obstáculos ficam fora da fundação e da rampa', async () => {
-    const r = await h.play(() => {
-      const QA = window.QA, G = QA.G, castle = G.Structures.castle;
-      if (!castle) return null;
-
-      QA.reset(castle.center.x, castle.center.z);
-      QA.tick(30); // atualiza LOD de árvores e traz os chunks locais.
-      QA.MP.scene.updateMatrixWorld(true);
-
-      const THREE = QA.MP.THREE;
-      const matrix = new THREE.Matrix4();
-      const pos = new THREE.Vector3();
-      const quat = new THREE.Quaternion();
-      const scale = new THREE.Vector3();
-      let insideInstances = 0;
-      const visibleInstances = [];
-      /* Vida ambiente e clima seguem o PLAYER, não o worldgen: as asas de
-         borboleta vagueiam num anel de 7-42 m em volta dele (reanchor, em
-         js/amb.js) e chuva/neve são partículas presas à câmera. Como este
-         cenário planta o player NO MEIO do castelo, elas passam sobre a
-         fundação POR DESIGN — nada a ver com a decoração que
-         excludesDecoration precisa esconder (y = -100 + escala 0,0001).
-         Enquanto as 44 asas eram Mesh comum elas escapavam deste filtro por
-         ACIDENTE, não por mérito: sempre voaram sobre o castelo; fundi-las
-         numa InstancedMesh só as tornou visíveis para esta varredura.
-         Lista fechada e por NOME, a mesma convenção de 'rainFx'/'snowFx' em
-         js/env.js e de 'borboletas' em test/butterfly-drawcalls.test.js —
-         InstancedMesh nova e anônima continua sendo cobrada. */
-      const AMBIENTE = new Set(['borboletas', 'rainFx', 'snowFx']);
-      QA.MP.scene.traverse(obj => {
-        if (!obj.isInstancedMesh || !obj.visible || obj.material === G.Grass.material ||
-            AMBIENTE.has(obj.name)) return;
-        for (let owner = obj; owner; owner = owner.parent) {
-          if (owner === castle.foundationRoot || owner === castle.fallbackRoot ||
-              owner === castle.modelRoot) return;
-        }
-        for (let i = 0; i < obj.count; i++) {
-          obj.getMatrixAt(i, matrix);
-          matrix.premultiply(obj.matrixWorld);
-          matrix.decompose(pos, quat, scale);
-          if (!castle.excludesDecoration(pos.x, pos.z)) continue;
-          insideInstances++;
-          const visible = pos.y > -50 &&
-            Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z)) > 0.001;
-          if (visible && visibleInstances.length < 12)
-            visibleInstances.push({
-              x: +pos.x.toFixed(2), y: +pos.y.toFixed(2), z: +pos.z.toFixed(2),
-              sy: +scale.y.toFixed(4),
-              vertices: obj.geometry.attributes.position.count,
-            });
-        }
-      });
-
-      const seen = new Set(), obstacles = [];
-      for (let x = castle.center.x - castle.clearRadius;
-        x <= castle.center.x + castle.clearRadius; x += 8)
-        for (let z = castle.center.z - castle.clearRadius;
-          z <= castle.center.z + castle.clearRadius; z += 8)
-          for (const o of G.obstaclesNear(x, z)) {
-            const key = `${o.sourceId}|${o.x}|${o.z}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            if (castle.excludesDecoration(o.x, o.z) &&
-                (o.category === 'rigid' || /tree|rock|cactus/.test(o.sourceId || '')))
-              obstacles.push(o);
-          }
-
-      const cannonDecoration = QA.MP.world.bodies.filter(b => {
-        const id = b.userData && b.userData.sourceId || '';
-        return /^(tree|rock|cactus)/.test(id) &&
-          castle.excludesDecoration(b.position.x, b.position.z);
-      });
-      return {
-        centerExcluded: castle.excludesDecoration(castle.center.x, castle.center.z),
-        insideInstances,
-        visibleInstances,
-        obstacles: obstacles.map(o => o.sourceId || o.category),
-        cannonDecoration: cannonDecoration.map(b => b.userData.sourceId),
-      };
-    });
-
-    assert.ok(r, 'Structures.castle não existe');
-    assert.ok(r.centerExcluded, 'excludesDecoration não cobre a fundação');
-    assert.ok(r.insideInstances > 0,
+  /* Só as flores nascem dentro da clareira (e são escondidas); com o forte noutro
+     lugar a 424242 não tem nenhuma ali. O caso vale para as seis sementes, colhido
+     no boot de cada uma acima, e a pré-condição é da soma. */
+  it('vegetação instanciada e obstáculos ficam fora da fundação e da rampa', () => {
+    assert.equal(clareiras.size, PORTS.size, 'o caso das seis sementes não rodou');
+    let dentro = 0;
+    for (const [seed, r] of clareiras) {
+      assert.ok(r, `seed ${seed}: Structures.castle não existe`);
+      assert.ok(r.centerExcluded, `seed ${seed}: excludesDecoration não cobre a fundação`);
+      dentro += r.insideInstances;
+      assert.deepEqual(r.visibleInstances, [],
+        `seed ${seed}: decoração visível atravessa o castelo: ${JSON.stringify(r.visibleInstances)}`);
+      assert.deepEqual(r.obstacles, [],
+        `seed ${seed}: obstáculos de vegetação na implantação: ${r.obstacles.join(', ')}`);
+      assert.deepEqual(r.cannonDecoration, [],
+        `seed ${seed}: corpos Cannon de vegetação na implantação: ${r.cannonDecoration.join(', ')}`);
+    }
+    assert.ok(dentro > 0,
       'pré-condição vazia: nenhuma instância preservada dentro da clareira');
-    assert.deepEqual(r.visibleInstances, [],
-      `decoração visível atravessa o castelo: ${JSON.stringify(r.visibleInstances)}`);
-    assert.deepEqual(r.obstacles, [],
-      `obstáculos de vegetação na implantação: ${r.obstacles.join(', ')}`);
-    assert.deepEqual(r.cannonDecoration, [],
-      `corpos Cannon de vegetação na implantação: ${r.cannonDecoration.join(', ')}`);
   });
 
   it('grama fica colapsada em toda a fundação e rampa', async () => {

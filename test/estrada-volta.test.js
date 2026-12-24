@@ -74,6 +74,31 @@ describe('Dirigir a estrada (Chrome headless)', { skip: !CHROME && 'Chrome não 
     assert.ok(r.noAr < 0.25, `${r.nome} decolou: ${r.noAr} s sem roda no chão`);
     assert.ok(r.parado < 1.5, `${r.nome} travou ${r.parado} s`);
   };
+  /* as flores são sorteadas no game.js, fora das listas que o teste em Node lê */
+  it('nenhuma planta desenhada nasce no asfalto nem dentro das paradas', async () => {
+    const r = await h.play(() => {
+      const G = window.QA.G, MP = window.QA.MP, T = MP.THREE, E = G.Estrada, M = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), e = new T.Vector3();
+      // seguem o jogador, não o mapa
+      const AMBIENTE = new Set(['borboletas', 'rainFx', 'snowFx']);
+      const o = { vistas: 0, escondidas: 0, ruins: [] };
+      MP.scene.updateMatrixWorld(true);
+      MP.scene.traverse(m => {
+        if (!m.isInstancedMesh || m.material === G.Grass.material || AMBIENTE.has(m.name) || m.name === 'olhosDeGato') return;
+        for (let i = 0; i < m.count; i++) {
+          m.getMatrixAt(i, M); M.premultiply(m.matrixWorld).decompose(p, q, e);
+          const k = E.em(p.x, p.z), dentro = (k && k.d < E.PISTA.MEIA) || E.naParada(p.x, p.z);
+          if (!dentro) continue;
+          // pela coluna da matriz: o decompose do three devolve escala 1 em matriz singular
+          if (p.y < -50 || Math.hypot(M.elements[4], M.elements[5], M.elements[6]) < 0.001) { o.escondidas++; continue; }
+          o.vistas++; if (o.ruins.length < 6) o.ruins.push([m.name || m.geometry.type, m.count, +p.x.toFixed(1), +p.z.toFixed(1)]);
+        }
+      });
+      return o;
+    });
+    assert.ok(r.escondidas > 0, 'nenhuma planta caiu na estrada: o caso não mede nada');
+    assert.equal(r.vistas, 0, `${r.vistas} plantas no asfalto: ${JSON.stringify(r.ruins)}`);
+  });
+
   it('o esportivo dá a volta inteira', async () => {
     const L = await h.play(() => Math.floor(window.QA.G.Estrada.comprimento));
     const r = await h.play(l => window.__dirigir('GT', 0, 20, l, 110), L);
