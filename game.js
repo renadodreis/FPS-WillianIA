@@ -2371,7 +2371,7 @@ function applyTouchLook(dt) {
    DENTRO DE VEÍCULO quem responde é js/xr/xrveiculo.js: o olho no banco, a
    vista acompanhando a curva (ou não, por preferência) e a cabine em volta. O
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
-const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, csmMat, tato: XRTato,
+const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, tato: XRTato,
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
   ocupados: () => window.__BR_takenCars,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
