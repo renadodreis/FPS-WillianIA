@@ -2159,7 +2159,7 @@ const _aaGiro = { yaw: 0, pitch: 0 };
 const Oclusao = createOclusao({
   raiz: scene, heightAt,
   // não é parede: a arma e o corpo presos à câmera, o chão (marcha própria) e a sala online (é alvo)
-  ignorar: o => o === camera || o === terrainMesh || o.name === 'bonecos',
+  ignorar: o => o === camera || o === terrainMesh || o.name === 'bonecos' || o.name === 'inimigos',   // instanciados: o raio leria a geometria crua
   // a grama: camada própria (cada lâmina desenhada, como o shader a põe) — cobre, mas não é parede
   grama: o => o.material === Grass.material,
   // alvo não tampa a si mesmo: as MESMAS listas que a assistência percorre
@@ -5291,11 +5291,10 @@ function resetarPartida() {
     e.waypoints = s.waypoints.map(w => ({ x: w.x, z: w.z }));
     e.deadT = 0; e.respawnT = 0; e.flinchT = 0; e.losT = 0; e.alertT = 0;
     e.burstLeft = 0; e.nextShot = 0; e.flashT = 0;
-    e.ragVel.set(0, 0, 0); e.ragSpin = 0;
+    e.ragVel.set(0, 0, 0);
     e.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
     e.group.rotation.set(0, s.yaw, 0);
     e.group.scale.setScalar(s.escala);
-    if (e.mixer) e.mixer.timeScale = 1;
   }
   for (let i = 0; i < Animals.list.length; i++) {
     const a = Animals.list[i], s = I.animals[i];
