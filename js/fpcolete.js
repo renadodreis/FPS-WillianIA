@@ -22,7 +22,12 @@ import { COLETES } from './recompensa.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const X = v3(1, 0, 0), Y = v3(0, 1, 0), Z = v3(0, 0, 1);
-const TECIDO = 0.12, COR = 1;            // quanto da cor do nível: malha escura ou peça pintada
+/* A pintura de cada face: malha escura, lona e peça no pano sóbrio do nível, e o friso
+   na cor viva da barra — que é onde se lê o nível, com a fita da manga. */
+const TECIDO = 0.12, LONA = 0.75, PECA = 1, FRISO = 2;
+/* Oliva, azul-marinho e areia. A CLARIDADE separa os três (L* 40, 22 e 60): quem não
+   distingue verde de amarelo, e quem olha de noite, lê claro, médio e escuro. */
+const PANO = [0, 0x5a6140, 0x27364b, 0xa68d62];
 
 /* arco horizontal em volta do tronco: azimute 0 é a frente (−Z) */
 const arco = (y, a0, a1, n, raio) => Array.from({ length: n + 1 }, (_, i) => {
@@ -41,17 +46,17 @@ function pecas() {
   const frente = a => 0.195 + 0.03 * Math.min(1, a / 52);
   for (const s of [1, -1]) {
     const alca = [[-0.142, -0.345], [-0.128, -0.296], [-0.06, -0.276], [0.0, -0.245], [0.06, -0.208], [0.1, -0.18], [0.145, -0.183], [0.185, -0.23], [0.2, -0.36]];
-    l.push({ nivel: 1, p: alca.map(([z, y]) => v3(s * 0.1, y, z)), de: v3(s * 0.1, -0.42, 0.02), lado: X, w: 0.036, e: 0.014, d: 0.03, meio: TECIDO, borda: COR });
+    l.push({ nivel: 1, p: alca.map(([z, y]) => v3(s * 0.1, y, z)), de: v3(s * 0.1, -0.42, 0.02), lado: X, w: 0.036, e: 0.014, d: 0.03, meio: LONA, borda: FRISO });
     l.push({ nivel: 3, cai: s > 0 ? 0.5 : 0.25, p: [[0.13, -0.2], [0.17, -0.17], [0.225, -0.172], [0.272, -0.215], [0.297, -0.285]].map(([x, y]) => v3(s * x, y, 0.07)),
-      de: v3(s * 0.18, -0.4, 0.07), lado: Z, w: 0.085, e: 0.026, d: 0.03, meio: COR, borda: TECIDO });
+      de: v3(s * 0.18, -0.4, 0.07), lado: Z, w: 0.085, e: 0.026, d: 0.03, meio: PECA, borda: TECIDO });
   }
   /* À direita a placa acaba antes e não há bolso: é onde a coronha encosta com a arma
      no quadril, e o colete a tapava. */
-  l.push({ nivel: 1, p: arco(-0.42, -52, 30, 5, frente), de: v3(0, -0.42, 0.02), lado: Y, w: 0.1, e: 0.02, d: 0.05, meio: TECIDO, borda: COR });
-  l.push({ nivel: 2, p: [-0.062, 0, 0.062].map(x => v3(x, -0.31, -0.09)), de: v3(0, -0.6, -0.1), lado: Z, w: 0.055, e: 0.022, d: 0.03, meio: COR, borda: TECIDO });
+  l.push({ nivel: 1, p: arco(-0.42, -52, 30, 5, frente), de: v3(0, -0.42, 0.02), lado: Y, w: 0.1, e: 0.02, d: 0.05, meio: LONA, borda: FRISO });
+  l.push({ nivel: 2, p: [-0.062, 0, 0.062].map(x => v3(x, -0.31, -0.09)), de: v3(0, -0.6, -0.1), lado: Z, w: 0.055, e: 0.022, d: 0.03, meio: PECA, borda: TECIDO });
   for (const [az, cai] of [[-40, 0.6], [-10, 0.3]])
-    l.push({ nivel: 2, cai, p: arco(-0.405, az - 12, az + 12, 1, a => frente(a) + 0.018), de: v3(0, -0.405, 0.02), lado: Y, w: 0.055, e: 0.05, d: 0.03, meio: COR, borda: TECIDO });
-  l.push({ nivel: 3, p: arco(-0.335, -54, 6, 4, a => frente(a) + 0.006), de: v3(0, -0.335, 0.02), lado: Y, w: 0.024, e: 0.018, d: 0.04, meio: COR, borda: COR });
+    l.push({ nivel: 2, cai, p: arco(-0.405, az - 12, az + 12, 1, a => frente(a) + 0.018), de: v3(0, -0.405, 0.02), lado: Y, w: 0.055, e: 0.05, d: 0.03, meio: PECA, borda: TECIDO });
+  l.push({ nivel: 3, p: arco(-0.335, -54, 6, 4, a => frente(a) + 0.006), de: v3(0, -0.335, 0.02), lado: Y, w: 0.024, e: 0.018, d: 0.04, meio: PECA, borda: FRISO });
   return l;
 }
 
@@ -132,7 +137,7 @@ function fitasDoBraco({ cotovelo, punho }) {
   const cima = v3(0, 1, 0).addScaledVector(eixo, -eixo.y).normalize(), lado = new THREE.Vector3().crossVectors(eixo, cima);
   return [1, 2, 3].map(nivel => {
     const t = 0.29 + 0.14 * nivel, raio = 0.087 - 0.045 * t, de = cotovelo.clone().addScaledVector(eixo, comp * t);
-    return { nivel, de, lado: eixo, w: 0.016, e: 0.008, d: 0.02, meio: COR, borda: COR,
+    return { nivel, de, lado: eixo, w: 0.016, e: 0.008, d: 0.02, meio: FRISO, borda: FRISO,
       p: Array.from({ length: 9 }, (_, i) => de.clone().addScaledVector(cima, Math.cos(i * Math.PI / 4) * raio).addScaledVector(lado, Math.sin(i * Math.PI / 4) * raio)) };
   });
 }
@@ -143,4 +148,5 @@ export function mostrarColete(armor, max) {
   const resto = Math.min(1, Math.max(0, armor / max || 0));
   NO_CORPO.uColete.value.set(armor > 0 ? c.nivel : 0, resto);
   NO_CORPO.uColeteCor.value.setHex(c.cor);
+  NO_CORPO.uColetePano.value.setHex(PANO[c.nivel]);
 }
