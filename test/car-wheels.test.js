@@ -165,6 +165,10 @@ describe('Rig de rodas dos veículos', { skip: !CHROME && 'Chrome não encontrad
       /* rolagem SEM deslizar: v_frente + ω_z·raio ≈ 0 no pivô VISÍVEL (a
          convenção do cannon dá ω negativo pra frente — sinal incluso).
          Só conta tick com a roda em contato e sem flag de patinação. */
+      /* o quadro real que rodou antes deixa uma sobra no acumulador, e o carro que
+         eu dirijo é desenhado adiantado por ela (poseDoQuadro, js/car.js): 2 cm a
+         8 m/s que não são roda solta. Tiques exatos, sobra zero, mesma tolerância. */
+      v.chassisBody.world.accumulator = 0;
       let validos = 0, chasD = 0, errPosMax = 0;
       const rolagem = [];
       _qPrev[0].copy(v.visualWheels[2].quaternion);
