@@ -39,7 +39,7 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
         d.set(1, 0, 0).applyQuaternion(g.quaternion);
         const l = g.worldToLocal(c.clone()), r = G.XR.rig.rotation;
         fita.push({ x: l.x, y: l.y, z: l.z, vista, carro: Math.atan2(d.x, d.z), tomba: Math.abs(r.x) + Math.abs(r.z),
-          rig: r.y, vel: (g === G.Heli.group ? G.Heli.vel.length() : G.Car.speedKmh() / 3.6) });
+          rig: r.y, t: performance.now(), bateu: g !== G.Heli.group && G.Car.atual.eventos.batida > 0, vel: (g === G.Heli.group ? G.Heli.vel.length() : G.Car.speedKmh() / 3.6) });
       };
       window.__v = {
         grupo, graus, volta,
@@ -116,19 +116,26 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
         const f = v.parar(); cam.updateProjectionMatrix = refaz;
         await v.sair();
         const faixa = k => Math.max(...f.map(q => q[k])) - Math.min(...f.map(q => q[k]));
-        let curva = 0, sobra = 0;
+        let curva = 0, sobra = 0, muro = -1e9, naPancada = 0;
         for (let i = 1; i < f.length; i++) curva += v.volta(f[i].carro - f[i - 1].carro);
-        for (const q of f) sobra = Math.max(sobra, Math.abs(v.volta(q.vista - q.carro)));
+        /* o esportivo acaba a curva de frente num muro, e a pancada o roda a 4,5 rad/s num
+           quadro só; a vista tem teto (3,5) de propósito. Tem 150 ms para alcançar. */
+        for (const q of f) {
+          if (q.bateu) muro = q.t;
+          const falta = Math.abs(v.volta(q.vista - q.carro));
+          if (q.t - muro > 150) sobra = Math.max(sobra, falta); else naPancada = Math.max(naPancada, falta);
+        }
         return { n: f.length, lentes, vel: Math.max(...f.map(q => q.vel)), dx: faixa('x'), dy: faixa('y'), dz: faixa('z'),
-          curva: Math.abs(v.graus(curva)), sobra: v.graus(sobra), tomba: Math.max(...f.map(q => q.tomba)) };
+          curva: Math.abs(v.graus(curva)), sobra: v.graus(sobra), naPancada: v.graus(naPancada), tomba: Math.max(...f.map(q => q.tomba)) };
       }, nome);
       assert.ok(r && r.n > 30, `sonda cega: ${JSON.stringify(r)}`);
-      console.log(`      ${nome}: ${(r.vel * 3.6).toFixed(0)} km/h, curva ${r.curva.toFixed(0)}°, vista fora da frente ${r.sobra.toFixed(2)}°, olho andou ${(Math.hypot(r.dx, r.dy, r.dz) * 100).toFixed(1)} cm`);
+      console.log(`      ${nome}: ${(r.vel * 3.6).toFixed(0)} km/h, curva ${r.curva.toFixed(0)}°, vista fora da frente ${r.sobra.toFixed(2)}° (na pancada ${r.naPancada.toFixed(1)}°), olho andou ${(Math.hypot(r.dx, r.dy, r.dz) * 100).toFixed(1)} cm`);
       assert.ok(r.vel > 6, `o veículo não andou (${r.vel.toFixed(1)} m/s)`);
       assert.ok(Math.hypot(r.dx, r.dy, r.dz) < 0.03, `o olho andou ${JSON.stringify(r)} dentro do veículo`);
+      assert.ok(r.naPancada < 25, `na pancada a vista ficou ${r.naPancada.toFixed(1)}° para trás`);
       assert.ok(r.sobra < 3, `a vista ficou ${r.sobra.toFixed(1)}° para trás da frente do veículo`);
       assert.equal(r.tomba, 0, 'o horizonte do jogador inclinou');
-      if (nome !== 'HELI') assert.ok(r.lentes < 5, `acelerando de headset o campo de visão mudou ${r.lentes} vezes em ${r.n} quadros (cada uma refaz as sombras)`);
+      if (nome !== 'HELI') assert.equal(r.lentes, 0, `acelerando de headset o campo de visão mudou ${r.lentes} vezes em ${r.n} quadros (cada uma refaz as sombras)`);
       if (nome === 'HELI' || nome === 'BUGGY') assert.ok(r.curva > 25, `a curva foi de ${r.curva.toFixed(0)}°: não prova nada`);
     });
   }
@@ -217,8 +224,9 @@ describe('dentro do veículo em VR', { skip: !CHROME && 'Chrome não encontrado'
       return saida;
     });
     /* painel, volante, vidro aberto e velocímetro (4, 3 e 2), mais os ponteiros
-       (2, 2 e 3); nos carros senta ainda o corpo do motorista: 8 peças (sem a cabeça, que é a do jogador) */
-    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 1, entra: 14 }, 'CAMINHÃO MILITAR': { some: 1, entra: 13 }, 'HELI': { some: 0, entra: 5 } });
+       (2, 2 e 3); nos carros senta ainda o corpo do motorista: 8 peças (sem a cabeça, que é a do jogador).
+       No esportivo a carroceria (pintura e resto: 2 malhas) sai inteira e entra com a coluna fina, mais os 2 espelhos */
+    assert.deepEqual(r, { 'ESPORTIVO GT': { some: 2, entra: 17 }, 'CAMINHÃO MILITAR': { some: 1, entra: 13 }, 'HELI': { some: 0, entra: 5 } });
   });
 
   it('pilotando o helicóptero o gatilho não gasta bala às cegas; a pé, gasta', async () => {
