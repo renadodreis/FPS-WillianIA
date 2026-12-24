@@ -95,3 +95,14 @@ describe('Criaturas da noite — contato físico', () => {
     assert.ok(Number.isFinite(zombie.group.rotation.y), 'rotação virou NaN');
   });
 });
+
+/* Medido na página (mato, noite, 15 m, headset): com a pele clara do retrato ele
+   separava 7,6 de L* do mato, contra 11,4 do boneco antigo; com 22 % da luz, 11,6. */
+describe('O zumbi de longe é um vulto, e de perto tem cara', () => {
+  it('pele e roupa escurecem com a distância e voltam', async () => {
+    const { night, player, activate } = await makeNight(), z = activate(false), luz = () => z.corpo.tinta.g, V = {};
+    for (const d of [3, 8, 15, 40, 3.5]) { player.pos.set(d, 0, 0); z.group.position.set(0, 0, 0); night.update(1 / 60, 1); V[d] = luz(); }
+    assert.ok(V[15] < V[3] * 0.25 && V[40] === V[15], `a 15 m a pele tem ${(V[15] / V[3] * 100).toFixed(0)} % da luz de perto (máximo 25 %)`);
+    assert.ok(V[8] > V[15] && V[8] < V[3], 'o escurecer não é gradual'); assert.equal(V[3.5], V[3], 'de perto não voltou');
+  });
+});

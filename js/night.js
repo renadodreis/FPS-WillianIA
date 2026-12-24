@@ -43,11 +43,15 @@ export function createNight(deps) {
   }
   function makeCreature(ghost) {
     const feito = ghost ? makeGhost() : { g: makeZombie(), veu: null };
-    const g = feito.g;
+    const g = feito.g, cor = [0xffffff, 0xe8d9c0, 0xc9e0d2][list.length % 3];
     g.visible = false;
     scene.add(pularEscondido(g));
     const c = {
-      corpo: ghost ? null : Corpos.corpo('zumbi', g, { chao: heightAt, tinta: [0xffffff, 0xe8d9c0, 0xc9e0d2][list.length % 3] }),
+      corpo: ghost ? null : Corpos.corpo('zumbi', g, { chao: heightAt, tinta: cor }),
+      /* DE LONGE ele é um VULTO, de perto tem cara: o céu da lua ilumina a sombra
+         (js/luar.js), e a pele clara a 15 m ficava com a luz do mato e sumia nele.
+         Escurece de 5 a 12 m; a forma, os olhos e o que a bala acerta não mudam */
+      tom(d) { this.corpo.tinta.setHex(cor).multiplyScalar(1 - 0.78 * THREE.MathUtils.smoothstep(d, 5, 12)); },
       ghost, group: g, veu: feito.veu, // o véu pulsa a opacidade (era children[0])
       alive: false, hp: 0, yaw: 0, phase: rand(TAU), hitT: 0, groanT: rand(4),
       mente: novaMente(sorte), passo: novoPasso(), golpeT: -1, bateu: false, brota: 1, targetDistance: Infinity,
@@ -151,6 +155,7 @@ export function createNight(deps) {
       }
       const dP = c.targetDistance = p.distanceTo(player.pos);
       if (dP > 170) { c.alive = false; g.visible = false; D.soltar(m); continue; }   // ficou para trás: devolve a vaga
+      if (!c.ghost) c.tom(dP);
       if (c.brota < 1) {                                   // sai da terra antes de andar
         c.brota = Math.min(1, c.brota + dt / 1.6);
         p.y = heightAt(p.x, p.z) - 1.9 * (1 - c.brota) ** 2; g.rotation.y = c.yaw;

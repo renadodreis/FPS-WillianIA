@@ -305,9 +305,8 @@ function esqueleto({ tubo, bloco }) {
 
 /* ---------------- ZUMBI: corcunda, um braço maior, roupa rasgada ---------------- */
 function zumbi({ tubo, bloco }) {
-  /* pele e roupa ESCURAS: ele só anda de noite, e o céu da lua ilumina a sombra (js/luar.js). No tom
-     claro (0x8d9a78) o corpo chegava perto do mato e sumia nele a 15 m; assim separa como o antigo */
-  const pele = { cor: 0x4c5340, rug: 0.82, tinge: 1 }, ferida = { cor: 0x4f1512, rug: 0.45 }, calca = { cor: 0x191c23, rug: 0.95 }, camisa = { cor: 0x534d42, rug: 0.95 };
+  /* pele e roupa levam o tom do indivíduo: de longe, de noite, elas escurecem (js/night.js) */
+  const pele = { cor: 0x8d9a78, rug: 0.82, tinge: 1 }, ferida = { cor: 0x4f1512, rug: 0.45 }, calca = { cor: 0x353a47, rug: 0.95, tinge: 1 }, camisa = { cor: 0x9a8f7c, rug: 0.95, tinge: 1 };
   const olho = { cor: 0x140a02, brilho: 0xffa21e, forca: 2.0 }, osso = { cor: 0xcdbf98, rug: 0.7 }, cabelo = { cor: 0x211c17, rug: 0.95 }, breu = { cor: 0x120707, rug: 1 }, sapato = { cor: 0x241d18, rug: 0.85 };
   const M = { mancha: 0.42 };
   /* sangue: poça de borda irregular colada na superfície (z para fora) */
