@@ -42,10 +42,33 @@ function instalar() {
       r.render = function (...a) { const s = orig.apply(this, a);
         if (a[1] === G.camera) { const b = G.FpBody.bones, p = q => { const w = q.getWorldPosition(v()); return [w.x, w.y, w.z]; };
           out.push({ t: performance.now(), l: p(b.footL), r: p(b.footR), corpo: G.FpBody.bodyRoot.getWorldPosition(v()).y,
-            olho: v().setFromMatrixPosition(G.camera.matrixWorld).y, chao: MP.player.pos.y, x: MP.player.pos.x, z: MP.player.pos.z, noChao: MP.player.onGround }); }
+            olho: v().setFromMatrixPosition(G.camera.matrixWorld).y, chao: MP.player.pos.y, x: MP.player.pos.x, z: MP.player.pos.z, pede: Math.hypot(MP.player.vel.x, MP.player.vel.z), noChao: MP.player.onGround }); }
         return s; };
       await L.ficar(ms, y, re); r.render = orig; return out;
     },
+  };
+  /* CAMPO ABERTO: disco de 14 m sem tronco, pedra, parede, veículo nem água, o mais plano do
+     mapa. Correndo são ~11 m, e onde a pessoa nasce muda com o mapa: raspando numa árvore ou
+     descendo uma encosta, o caso media o terreno e não o passo. */
+  L.campo = () => {
+    const R = 14, lim = MP.CFG.WORLD_SIZE * 0.42, pts = [];
+    for (let x = -R; x <= R; x += 2) for (let z = -R; z <= R; z += 2) if (x * x + z * z <= R * R) pts.push([x, z]);
+    let melhor = null;
+    for (let cx = -lim; cx < lim; cx += 16) for (let cz = -lim; cz < lim; cz += 16) {
+      const c = MP.heightAt(cx, cz); if (c < 2.5) continue;
+      if (G.Car.vehicles.some(o => Math.hypot(o.group.position.x - cx, o.group.position.z - cz) < R + 5)) continue;
+      let desnivel = 0;
+      const livre = pts.every(([dx, dz]) => {
+        const x = cx + dx, z = cz + dz, y = MP.heightAt(x, z);
+        desnivel = Math.max(desnivel, Math.abs(y - c));
+        if (desnivel > (melhor ? melhor.desnivel : 1.5) || Math.abs(G.groundAt(x, z, y + 0.5) - y) > 0.01) return false;
+        if (G.obstaclesNear(x, z).some(o => o.corpo !== false && Math.hypot(o.x - x, o.z - z) < o.r + 2)) return false;
+        const p = new T.Vector3(x, y, z); G.Structures.collide(p, 1.5, 1.7);
+        return Math.hypot(p.x - x, p.z - z) < 1e-6;
+      });
+      if (livre) melhor = { x: cx, y: c, z: cz, desnivel };
+    }
+    return melhor;
   };
   L.y = undefined;
 }
@@ -55,30 +78,49 @@ describe('passo e pouso em VR', { skip: !CHROME && 'Chrome não encontrado' }, (
   before(async () => {
     h = await bootEmVR(bootGame, { port: 4197 });
     await h.play(instalar);
-    await h.play(async y => { await window.__L.ficar(1500, y); }, DE_PE);
+    const campo = await h.play(async y => { const L = window.__L; L.aberto = L.campo(); await L.ficar(1500, y); return L.aberto; }, DE_PE);
+    console.log('[campo]', JSON.stringify(campo));
+    assert.ok(campo, 'nenhum campo aberto no mapa');
   }, { timeout: 180000 });
   after(async () => { if (h) await h.close(); });
 
   /* de lado é onde o passo antigo mais aparecia: a perna ia para a frente e o corpo não */
-  for (const [nome, x, z, min] of [['andando', 0, -0.88, 1.2], ['de lado', 0.88, 0, 1.2], ['correndo', 0, -1, 3]]) {
+  /* encostado no limite do mapa, em diagonal, metade do que se pede não anda: é onde o
+     pé que seguia a velocidade pedida, e não o chão andado, deslizava */
+  for (const [nome, x, z, min] of [['andando', 0, -0.88, 1.2], ['de lado', 0.88, 0, 1.2], ['correndo', 0, -1, 3], ['raspando', NaN, NaN, 0.9]]) {
     it(`${nome}, o pé que pisa fica parado no mundo`, async () => {
-      const q = await h.play(async (x, z) => { const A = window.__A, L = window.__L; A.stick('left', x, z); await L.ficar(900); const o = await L.quadros(1800); A.stick('left', 0, 0); await L.ficar(500); return o; }, x, z);
+      const q = await h.play(async (x, z) => {
+        const A = window.__A, L = window.__L, G = window.__game, MP = window.__MP;
+        const aoCampo = async () => { MP.player.pos.set(L.aberto.x, L.aberto.y, L.aberto.z); MP.player.vel.set(0, 0, 0); await L.ficar(500); };
+        await aoCampo();
+        if (x === null) {
+          const lim = MP.CFG.WORLD_SIZE * 0.49, y = G.yawDaVista(), k = 0.88 * Math.SQRT1_2;
+          let pz = 0; while (MP.heightAt(lim, pz) < 2.5 && pz < 300) pz += 10;
+          MP.player.pos.set(lim, MP.heightAt(lim, pz) + 0.1, pz);
+          x = k * (Math.cos(y) - Math.sin(y)); z = k * (Math.sin(y) + Math.cos(y));      // rumo (+X, +Z) do mundo
+        }
+        A.stick('left', x, z); await L.ficar(900); const o = await L.quadros(1800); A.stick('left', 0, 0);
+        await aoCampo(); return o;
+      }, Number.isFinite(x) ? x : null, Number.isFinite(z) ? z : null);
       /* só vale o pé que está no chão a janela inteira: correndo há voo entre um passo e outro */
-      let n = 0, vel = 0, patina = 0, pisou = 0;
+      let n = 0, vel = 0, pede = 0, patina = 0, pisou = 0;
       const chao = { l: Math.min(...q.map(s => s.l[1] - s.chao)), r: Math.min(...q.map(s => s.r[1] - s.chao)) };
       for (let i = 4; i < q.length; i++) {
         const a = q[i - 4], b = q[i], dt = (b.t - a.t) / 1000;
-        vel += Math.hypot(b.x - a.x, b.z - a.z) / dt; n++;
+        vel += Math.hypot(b.x - a.x, b.z - a.z) / dt; pede += b.pede; n++;
         for (const k of ['l', 'r']) {
           if (!q.slice(i - 4, i + 1).every(s => s[k][1] - s.chao - chao[k] < 0.02)) continue;
           patina += Math.hypot(b[k][0] - a[k][0], b[k][2] - a[k][2]) / dt; pisou++;
         }
       }
-      const corpo = vel / n, pe = patina / pisou;
-      console.log(`[passo] ${nome}: corpo a ${corpo.toFixed(2)} m/s, pé no chão a ${pe.toFixed(2)} m/s, ${pisou} de ${2 * n} janelas`);
+      const corpo = vel / n, pe = patina / pisou, rende = vel / pede;
+      console.log(`[passo] ${nome}: corpo a ${corpo.toFixed(2)} m/s (${(100 * rende).toFixed(0)} % do pedido), pé no chão a ${pe.toFixed(2)} m/s, ${pisou} de ${2 * n} janelas`);
       assert.ok(n > 40 && corpo > min, `amostra ruim: ${n} janelas a ${corpo.toFixed(2)} m/s`);
+      /* em campo aberto anda o que pediu; raspando, não — senão o caso não é o que o nome diz */
+      if (nome === 'raspando') assert.ok(rende < 0.85, `não raspou: andou ${(100 * rende).toFixed(0)} % do pedido`);
+      else assert.ok(rende > 0.93, `algo segurou o corpo: andou ${(100 * rende).toFixed(0)} % do pedido`);
       assert.ok(pisou > n * 0.15, `quase não pisa: ${pisou} de ${2 * n}`);
-      assert.ok(pe / corpo < 0.3, `o pé no chão patina a ${(100 * pe / corpo).toFixed(0)} % da velocidade do corpo`);
+      assert.ok(pe / corpo < 0.1, `o pé no chão patina a ${(100 * pe / corpo).toFixed(0)} % da velocidade do corpo`);
     });
   }
 

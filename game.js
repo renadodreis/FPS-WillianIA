@@ -2101,7 +2101,8 @@ function playerUpdate(dt, t) {
   player.landDip += player.landDipVel * dt;
   // passos sincronizados com o bob
   if (moving) {
-    player.stepAcc += spdXZ * dt;
+    // no headset o pé pisa nesta conta: vale o chão andado, que raspando na parede é menos que o pedido
+    player.stepAcc += XR.presenting ? Math.min(spdXZ * dt, Math.hypot(player.pos.x - _px, player.pos.z - _pz)) : spdXZ * dt;
     /* no headset o passo é de gente (o pé do boneco pisa neste compasso, js/fpbody.js);
        no monitor, 1,9 e 2,6 m, que é o ritmo de sempre */
     const stride = player.passoM = !XR.presenting ? (sprinting ? 2.6 : 1.9)
