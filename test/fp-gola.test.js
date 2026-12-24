@@ -6,24 +6,10 @@
 'use strict';
 const { it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const { montarCorpo } = require('./helpers/corpo-node');
 
-const GLB = path.join(__dirname, '../assets/models/Personagens/low_poly_helldiver_rig.glb');
 const RAIO = 0.30;
 let T, E, antes, depois, raiz;
-
-/* o loader do three quer DOM só para textura: tira as imagens do JSON */
-function semTextura(b) {
-  const n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n));
-  delete j.images; delete j.textures; delete j.samplers;
-  j.materials = j.materials.map(m => ({ name: m.name, doubleSided: m.doubleSided }));
-  let s = JSON.stringify(j); while (Buffer.byteLength(s) % 4) s += ' ';
-  const J = Buffer.from(s), bin = b.subarray(20 + n), h = Buffer.alloc(20);
-  b.copy(h, 0, 0, 12); h.writeUInt32LE(20 + J.length + bin.length, 8); h.writeUInt32LE(J.length, 12); h.writeUInt32LE(0x4e4f534a, 16);
-  const o = Buffer.concat([h, J, bin]);
-  return o.buffer.slice(o.byteOffset, o.byteOffset + o.length);
-}
 
 /* triângulos em espaço da raiz, na pose de descanso */
 function malha() {
@@ -58,26 +44,11 @@ function avesso(tris) {
 }
 
 before(async () => {
-  globalThis.self ??= globalThis;
-  T = await import('three');
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const { fecharGola } = await import('../js/fpgola.js');
-  const g = await new Promise((ok, erro) => new GLTFLoader().parse(semTextura(fs.readFileSync(GLB)), '', ok, erro));
-  /* a montagem do js/fpbody.js: escala, giro e o topo da cabeça a 0,2 m do olho */
-  const orient = new T.Group(), cx = new T.Box3().setFromObject(g.scene);
-  orient.rotation.y = Math.PI; orient.scale.setScalar(1.78 / (cx.max.y - cx.min.y) * 1.18); orient.add(g.scene);
-  orient.updateMatrixWorld(true);
-  const c = new T.Box3().setFromObject(orient);
-  orient.position.set(-(c.min.x + c.max.x) / 2, 0.2 - c.max.y, -(c.min.z + c.max.z) / 2 + 0.05);
-  raiz = new T.Group(); raiz.add(orient); raiz.updateMatrixWorld(true);
-  let cabeca, peito; const fora = [];
-  g.scene.traverse(o => { if (o.isBone && o.name.startsWith('Head_')) cabeca = o; if (o.isBone && o.name.startsWith('Chest')) peito = o;
-    if (o.isSkinnedMesh && o.material.name === 'Helmet') fora.push(o); });
-  for (const o of fora) o.parent.remove(o);
-  E = new T.Vector3(0, 0, -0.10);
-  antes = malha().filter(t => t.every(p => p.distanceTo(E) >= RAIO));   // o corte antigo: some o triângulo
-  fecharGola({ model: g.scene, raiz, cabeca, peito, olho: E, raio: RAIO });
-  depois = malha();
+  const C = await montarCorpo({ raio: RAIO, antesDaGola: c => {
+    T = c.T; raiz = c.raiz; E = c.olho;
+    antes = malha().filter(t => t.every(p => p.distanceTo(E) >= RAIO));   // o corte antigo: some o triângulo
+  } });
+  raiz = C.raiz; depois = malha();
 });
 
 it('a régua enxerga o defeito: com o corte antigo o tronco aparece por dentro', () => {

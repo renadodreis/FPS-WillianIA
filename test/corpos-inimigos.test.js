@@ -2,12 +2,12 @@
    O CORPO DOS INIMIGOS DO SOLO (js/corpos.js, js/corpoforma.js).
    O dono: "andam bugados", "aparece sempre agachando no solo", "precisamos
    remodelar esse boneco". Tudo aqui é lido do que vai para a placa — os
-   triângulos com a matriz de osso de cada um (test/helpers/corpo-node.js).
+   triângulos com a matriz de osso de cada um (test/helpers/inimigo-node.js).
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { criarPalco, folga, silhueta } = require('./helpers/corpo-node');
+const { criarPalco, folga, silhueta } = require('./helpers/inimigo-node');
 
 const ESPECIES = { soldado: 0.8333, robo: 1.16, esqueleto: 1, zumbi: 1 };
 const PES = [9, 12], VEL = { soldado: [1.9, 4.2], robo: [1.2, 2.6], esqueleto: [1.2, 3.3], zumbi: [0.8, 2.3] };
