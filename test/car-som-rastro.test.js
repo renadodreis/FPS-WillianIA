@@ -24,7 +24,7 @@ const dirigir = async (nome, piso, f, s = 4) => {
     const q = P.roda(v, 1 / 60, () => f(i / 60))[0];
     ctx.currentTime = 2 + i / 60;
     som.quadro(v.din.tele, q.kmh);
-    fita.push({ hz: motor(ctx), canto: canto(), rpm: v.din.tele.rpm, marcha: v.din.tele.marcha, kmh: q.kmh });
+    fita.push({ hz: motor(ctx), canto: canto(), rpm: v.din.tele.rpm, marcha: v.din.tele.marcha, kmh: q.kmh, po: P.Car.rastro.vivos });
   }
   return { fita, P, som, ctx, feitos, v };
 };
@@ -84,7 +84,9 @@ it('rastro: borracha só onde canta, poeira onde o piso solta, e o total é fixo
   const der = await dirigir('ESPORTIVO GT', 'asfalto', mao);
   assert.ok(der.P.Car.rastro.marcas > 10, `derrapagem deixou ${der.P.Car.rastro.marcas} pedaços de marca`);
   const areia = await dirigir('BUGGY', 'areia', () => ({ gas: 1 }));
-  assert.ok(areia.P.Car.rastro.vivos > 4, `na areia só ${areia.P.Car.rastro.vivos} grãos`);
+  /* os grãos saem por sorteio: num quadro só há de 2 a 16. Conta a média dos 2 s finais */
+  const media = areia.fita.slice(-120).reduce((q, f) => q + f.po, 0) / 120;
+  assert.ok(media > 4, `na areia só ${media.toFixed(1)} grãos no ar`);
   assert.ok(areia.P.Car.rastro.vivos <= 40 && areia.P.Car.rastro.marcas <= 360);
   // a fita está rente à RUA desenhada (8 cm acima do chão do pneu) e de face para cima
   const p = der.P.Car.rastro.fita.geometry.attributes.position, n = der.P.Car.rastro.marcas * 4;

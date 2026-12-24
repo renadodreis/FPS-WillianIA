@@ -155,6 +155,9 @@ describe('Rig de rodas dos veículos', { skip: !CHROME && 'Chrome não encontrad
       G.state.driving = true;
       G.keys.KeyW = true;
       QA.tick(75);  // pega velocidade
+      /* na grama, pé embaixo, a roda motriz PATINA de verdade (test/car-fisica) e o
+         tique não conta aqui; solta o pedal e o pneu volta a rolar */
+      G.keys.KeyW = false; QA.tick(12);
       const rot0 = v.vehicle.wheelInfos.map(w => w.rotation);
       const _q = new THREE.Quaternion(), _dq = new THREE.Quaternion(),
         _qPrev = [new THREE.Quaternion(), new THREE.Quaternion()], _p = new THREE.Vector3();
