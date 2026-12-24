@@ -56,6 +56,7 @@ import { createVolcano } from './js/volcano.js';
 import { assentarSombra } from './js/sombra.js';
 import { createEnemies } from './js/enemies.js';
 import { createBoss } from './js/boss.js';
+import { criarGolem } from './js/golem.js';
 import { createAmb } from './js/amb.js';
 import { createAnimals } from './js/animals.js';
 import { createNight } from './js/night.js';
@@ -6023,7 +6024,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Estrada, VoltaDaPista, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, VoltaDaPista, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

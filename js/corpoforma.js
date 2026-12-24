@@ -22,12 +22,17 @@ export const O = Object.freeze(Object.fromEntries(OSSOS.map((k, i) => [k, i])));
 export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16 });
 
 /* medidas do rig por espécie, em metros antes da escala do grupo.
-   quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril */
+   quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril.
+   `ponta`/`calcanhar`: até onde a sola vai do tornozelo. `ciclo`: metros de dois
+   passos quase parado; `alto`: quanto o pé levanta; `rola`: quanto ele rola do
+   calcanhar à ponta; `casa`: abertura dos pés sobre a do quadril; `tam`: gente = 1;
+   `resto`: a que altura fica cada osso de quem morre desmontando */
 export const MEDIDAS = Object.freeze({
-  soldado: { coxa: 0.47, canela: 0.45, tornozelo: 0.09, quadrilX: 0.13, pescoco: 0.62, ombroX: 0.3, ombroY: 0.5, braco: 0.31, antebraco: 0.3, ponta: 0.215, calcanhar: 0.09 },
-  esqueleto: { coxa: 0.46, canela: 0.45, tornozelo: 0.07, quadrilX: 0.12, pescoco: 0.58, ombroX: 0.26, ombroY: 0.49, braco: 0.32, antebraco: 0.31, ponta: 0.194, calcanhar: 0.045 },
-  zumbi: { coxa: 0.45, canela: 0.43, tornozelo: 0.08, quadrilX: 0.14, pescoco: 0.6, ombroX: 0.29, ombroY: 0.5, braco: 0.32, antebraco: 0.33, ponta: 0.18, calcanhar: 0.065 },
-  robo: { coxa: 0.42, canela: 0.46, tornozelo: 0.12, quadrilX: 0.21, pescoco: 0.7, ombroX: 0.45, ombroY: 0.52, braco: 0.3, antebraco: 0.36, ponta: 0.29, calcanhar: 0.12 },
+  soldado: { coxa: 0.47, canela: 0.45, tornozelo: 0.09, quadrilX: 0.13, pescoco: 0.62, ombroX: 0.3, ombroY: 0.5, braco: 0.31, antebraco: 0.3, ponta: 0.215, calcanhar: 0.09, ciclo: 0.55, alto: 0.075, rola: 1, tam: 1, casa: 0.92 },
+  esqueleto: { coxa: 0.46, canela: 0.45, tornozelo: 0.07, quadrilX: 0.12, pescoco: 0.58, ombroX: 0.26, ombroY: 0.49, braco: 0.32, antebraco: 0.31, ponta: 0.194, calcanhar: 0.045, ciclo: 0.55, alto: 0.075, rola: 1, tam: 1, casa: 0.92 },
+  zumbi: { coxa: 0.45, canela: 0.43, tornozelo: 0.08, quadrilX: 0.14, pescoco: 0.6, ombroX: 0.29, ombroY: 0.5, braco: 0.32, antebraco: 0.33, ponta: 0.18, calcanhar: 0.065, ciclo: 0.55, alto: 0.075, rola: 1, tam: 1, casa: 0.92 },
+  robo: { coxa: 0.42, canela: 0.46, tornozelo: 0.12, quadrilX: 0.21, pescoco: 0.7, ombroX: 0.45, ombroY: 0.52, braco: 0.3, antebraco: 0.36, ponta: 0.29, calcanhar: 0.12, ciclo: 0.95, alto: 0.11, rola: 0.75, tam: 1, casa: 1 },
+  golem: { coxa: 0.98, canela: 0.92, tornozelo: 0.36, quadrilX: 0.68, pescoco: 1.98, ombroX: 1.5, ombroY: 1.6, braco: 1.12, antebraco: 1.1, ponta: 0.9, calcanhar: 0.44, ciclo: 2.5, alto: 0.24, rola: 0.55, tam: 2.4, casa: 1.04, resto: [0.6, 0.75, 0.55, 0.5, 0.5, 0.5, 0.5, 0.42, 0.5, 0.8, 0.42, 0.5, 0.8, 0.5] },
 });
 
 function oficina() {
@@ -468,7 +473,77 @@ export function montarFantasma() {
   return { manto, olhos };
 }
 
-const FORMAS = { soldado, esqueleto, zumbi, robo };
+/* ---------------- GOLEM da fortaleza: pedra empilhada em volta de um núcleo aceso ---------------- */
+function golem({ tubo, bloco }) {
+  const pedra = { cor: 0x666b73, rug: 0.95 }, escura = { cor: 0x40444c, rug: 0.95 }, clara = { cor: 0x868a8e, rug: 0.9 }, musgo = { cor: 0x4f7a35, rug: 1 }, fundo = { cor: 0x15110f, rug: 1 };
+  const brasa = { cor: 0x2a0c02, brilho: 0xff6a1e, forca: 2.2 }, olho = { cor: 0x2a0c02, brilho: 0xff8a2e, forca: 2.6 };
+  const veio = (o, l, op) => bloco(o, brasa, 0.045, l, 0.05, { chanfro: 0.015, ...op });
+  /* touceira de musgo: lâminas curtas sobre a pedra */
+  const tufo = (o, x, y, z, k = 1) => { for (const [dx, dz, rz, rx] of [[0, 0, 0.1, 0.1], [0.09, 0.05, -0.4, 0.2], [-0.09, 0.04, 0.45, 0.25], [0.02, -0.08, 0.1, -0.4]]) tubo(o, musgo, [[0, 0.055 * k, 0.05 * k, 0, 0, 0.8], [0.2 * k, 0, 0, 0, 0, 1.3]], { x: x + dx * k, y, z: z + dz * k, rx, rz, lados: 4, aberto: true }); };
+  for (const [l, s] of LADOS) {
+    const g = l === 'E' ? 1 : -1;                  // os dois lados não são espelho: pedra é torta
+    bloco('coxa' + l, pedra, 0.8, 1.05, 0.9, { y: -0.4, rz: 0.05 * g, chanfro: 0.17, topo: [1.12, 1.1] });
+    bloco('coxa' + l, escura, 0.3, 0.7, 0.62, { x: s * 0.36, y: -0.36, ry: 0.15, chanfro: 0.1, topo: [0.7, 0.8] });
+    bloco('canela' + l, pedra, 0.94, 0.84, 1.0, { y: -0.48, rz: -0.04 * g, ry: 0.1 * g, chanfro: 0.18, topo: [0.76, 0.8], tom: 0.93 });
+    bloco('canela' + l, clara, 0.56, 0.44, 0.34, { y: 0.02, z: 0.36, rx: 0.1, chanfro: 0.12, topo: [0.8, 0.8] });
+    bloco('canela' + l, escura, 0.5, 0.2, 0.3, { x: -s * 0.1, y: -0.62, z: 0.44, rz: 0.12 * g, chanfro: 0.07 });
+    veio('canela' + l, 0.42, { x: s * 0.18, y: -0.38, z: 0.445, rz: 0.35 * g });
+    bloco('pe' + l, escura, 1.0, 0.4, 1.16, { y: -0.16, z: 0.12, chanfro: 0.13, topo: [0.78, 0.78] });
+    for (const [x, z] of [[-0.31, 0.72], [0.02, 0.8], [0.33, 0.7]]) bloco('pe' + l, pedra, 0.3, 0.28, 0.36, { x, y: -0.22, z, ry: x * 0.5, chanfro: 0.09, topo: [0.75, 0.7] });
+    /* ombro: um matacão com musgo em cima */
+    tubo('braco' + l, pedra, [[-0.46, 0.4, 0.42], [-0.12, 0.62, 0.64], [0.24, 0.58, 0.6, 0, 0, 1.08], [0.5, 0.3, 0.34, 0, 0, 1.15]], { x: s * 0.08, rz: -s * 0.22, lados: 7, quina: 2.7 });
+    tubo('braco' + l, musgo, [[0.16, 0.6, 0.61, 0, 0, 0.8], [0.36, 0.52, 0.54], [0.56, 0.27, 0.3, 0, 0, 1.15]], { x: s * 0.08, rz: -s * 0.22, lados: 7, quina: 2.7, rasgo: 0.2 });
+    tufo('braco' + l, s * 0.2, 0.52, 0.05, 1.2);
+    bloco('braco' + l, escura, 0.56, 0.72, 0.6, { y: -0.72, chanfro: 0.14, topo: [1.1, 1.1] });
+    /* antebraço mais grosso que o braço, com um anel talhado, e o punho */
+    bloco('antebraco' + l, pedra, 0.94, 0.96, 0.98, { y: -0.44, rz: 0.05 * g, chanfro: 0.18, topo: [0.72, 0.74] });
+    bloco('antebraco' + l, clara, 1.0, 0.17, 1.03, { y: -0.72, rz: 0.05 * g, chanfro: 0.07 });
+    for (const [x, z, ry] of [[0, 0.51, 0], [-s * 0.49, 0, Math.PI / 2]]) for (const d of [-0.24, 0, 0.24]) bloco('antebraco' + l, brasa, 0.09, 0.09, 0.03, { x: x + (z ? d : 0), z: z + (z ? 0 : d), y: -0.72, ry, rz: 0.785, chanfro: 0.01 });
+    bloco('antebraco' + l, escura, 0.86, 0.5, 0.9, { y: -1.1, chanfro: 0.16, topo: [1.05, 1.05] });
+    for (const z of [-0.28, 0, 0.28]) bloco('antebraco' + l, pedra, 0.42, 0.34, 0.25, { x: -s * 0.2, y: -1.36, z, rz: s * 0.25, chanfro: 0.08 });
+    bloco('antebraco' + l, pedra, 0.26, 0.42, 0.28, { x: -s * 0.14, y: -1.16, z: 0.48, rx: -0.3, chanfro: 0.08 });
+  }
+  bloco('pelve', escura, 1.36, 0.6, 1.02, { y: 0.04, chanfro: 0.17 });
+  bloco('pelve', pedra, 0.66, 0.62, 0.3, { y: -0.14, z: 0.5, rx: 0.1, chanfro: 0.1, topo: [1.35, 1] });
+  bloco('pelve', pedra, 0.8, 0.5, 0.3, { y: -0.04, z: -0.48, chanfro: 0.1, topo: [1.2, 1] });
+  /* tronco: ventre, duas lajes de peito que se abrem, e o núcleo no vão */
+  bloco('torso', escura, 1.3, 0.66, 1.0, { y: 0.4, chanfro: 0.18, topo: [1.15, 1.1] });
+  bloco('torso', fundo, 1.0, 1.0, 0.7, { y: 1.0, z: 0.2, chanfro: 0.1 });
+  for (const s of [-1, 1]) {
+    bloco('torso', pedra, 0.98, 1.3, 1.3, { x: s * 0.72, y: 1.18, z: 0.02, rz: s * 0.1, ry: -s * 0.12, chanfro: 0.22, topo: [1.15, 0.95], tom: s > 0 ? 1 : 0.92 });
+    bloco('torso', clara, 0.54, 0.62, 0.24, { x: s * 0.8, y: 1.42, z: 0.62, rz: s * 0.2, ry: -s * 0.1, chanfro: 0.1, topo: [0.8, 0.8] });
+    bloco('torso', escura, 0.6, 0.4, 0.3, { x: s * 0.62, y: 0.68, z: 0.5, rz: -s * 0.2, chanfro: 0.11 });
+    veio('torso', 0.5, { x: s * 0.62, y: 1.02, z: 0.665, rz: s * 1.05 }); veio('torso', 0.34, { x: s * 0.93, y: 0.99, z: 0.63, rz: -s * 0.5 });
+  }
+  bloco('torso', pedra, 1.9, 0.62, 1.24, { y: 1.8, z: -0.12, chanfro: 0.2, topo: [0.72, 0.8], tom: 0.95 });
+  bloco('torso', pedra, 1.5, 1.0, 0.5, { y: 1.1, z: -0.62, rx: -0.08, chanfro: 0.18, topo: [1.1, 0.9], tom: 0.85 });
+  bloco('torso', musgo, 1.62, 0.2, 1.08, { y: 2.06, z: -0.14, chanfro: 0.08, topo: [0.82, 0.8] });
+  bloco('torso', musgo, 1.0, 0.5, 0.12, { x: -0.2, y: 1.72, z: -0.76, rx: -0.2, chanfro: 0.05, topo: [1.3, 1], tom: 0.8 });
+  for (const [x, z, k] of [[0.55, -0.3, 1.5], [-0.5, -0.45, 1.3], [-0.62, 0.05, 1.1], [0.2, -0.6, 1.2]]) tufo('torso', x, 2.12, z, k);
+  /* o núcleo em camadas: borda em brasa, miolo claro, e uma crosta partida por cima */
+  const nucleo = { y: 0.96, z: 0.58, rx: Math.PI / 2 };
+  tubo('torso', { cor: 0x1c0702, brilho: 0xc02c06, forca: 1.5 }, [[-0.2, 0.34, 0.34], [0.04, 0.42, 0.42], [0.13, 0.36, 0.36]], { ...nucleo, lados: 10 });
+  tubo('torso', brasa, [[0.12, 0.36, 0.36], [0.22, 0.25, 0.25]], { ...nucleo, lados: 10, aberto: true });
+  tubo('torso', { cor: 0x3a1604, brilho: 0xffa640, forca: 2.6 }, [[0.22, 0.25, 0.25], [0.29, 0.12, 0.12], [0.3, 0, 0]], { ...nucleo, lados: 10, aberto: true });
+  for (const [a, r, l] of [[0.5, 0.27, 0.26], [1.9, 0.3, 0.2], [2.9, 0.25, 0.3], [4.2, 0.28, 0.24], [5.4, 0.3, 0.2]]) bloco('torso', fundo, 0.07, l, 0.07, { x: Math.sin(a) * r, y: 0.96 + Math.cos(a) * r, z: 0.75, rz: -a + 0.35, rx: 0.2, chanfro: 0.02 });
+  for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.2; bloco('torso', i % 2 ? clara : pedra, 0.34, 0.2, 0.28, { x: Math.sin(a) * 0.52, y: 0.96 + Math.cos(a) * 0.52, z: 0.66, rz: -a, chanfro: 0.06, topo: [0.8, 0.8] }); }
+  /* cabeça: testa pesada, dois olhos no fundo e lascas em cima */
+  tubo('cabeca', escura, [[-0.24, 0.46, 0.46], [0.14, 0.4, 0.42]], { lados: 7 });
+  bloco('cabeca', pedra, 1.1, 0.8, 1.02, { y: 0.54, chanfro: 0.2, topo: [0.86, 0.88] });
+  bloco('cabeca', clara, 1.2, 0.26, 0.42, { y: 0.78, z: 0.42, rx: 0.16, chanfro: 0.09, topo: [0.9, 0.9] });
+  bloco('cabeca', fundo, 0.86, 0.2, 0.08, { y: 0.58, z: 0.51, chanfro: 0.03 });
+  for (const s of [-1, 1]) {
+    bloco('cabeca', olho, 0.25, 0.11, 0.06, { x: s * 0.24, y: 0.58, z: 0.55, rz: s * 0.18, chanfro: 0.025 });
+    bloco('cabeca', escura, 0.24, 0.46, 0.5, { x: s * 0.56, y: 0.5, z: 0.02, chanfro: 0.08, topo: [0.7, 0.8] });
+  }
+  bloco('cabeca', escura, 0.92, 0.32, 0.6, { y: 0.2, z: 0.3, rx: -0.06, chanfro: 0.1, topo: [1.08, 1] });
+  veio('cabeca', 0.3, { x: 0.3, y: 0.32, z: 0.61, rz: 0.4 });
+  for (const [x, z, a, rz] of [[0.05, -0.02, 0.44, 0.05], [0.34, -0.12, 0.3, -0.3], [-0.3, -0.05, 0.34, 0.28]]) tubo('cabeca', clara, [[0, 0.15, 0.17], [a * 0.6, 0.1, 0.11, 0, 0, 1.08], [a, 0, 0, 0, 0, 1.15]], { x, y: 0.88, z, rz, lados: 5 });
+  bloco('cabeca', musgo, 0.84, 0.12, 0.62, { y: 0.94, z: -0.16, chanfro: 0.05, topo: [0.8, 0.8] });
+  tufo('cabeca', -0.2, 0.98, -0.3, 1.1);
+}
+
+const FORMAS = { soldado, esqueleto, zumbi, robo, golem };
 export const ESPECIES = Object.freeze(Object.keys(FORMAS));
 export function montarCorpo(especie) {
   const of = oficina();
