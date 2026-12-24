@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { montarVulcao, retaNoVulcao, topoDoVulcao, chaoDoVulcao, VULCAO_GLB } from './vulcao-solido.js';
+import { soCostas } from './sombra.js';
 
 export function createVolcano(deps) {
   const { scene, VOLCANO, player, playerDamage, csmMat, platforms = null, heightAt = null } = deps;
@@ -63,7 +64,7 @@ export function createVolcano(deps) {
         if (o.material) {
           o.material.roughness = Math.max(o.material.roughness ?? 1, 0.88); // basalto fosco
           if (o.material.emissiveMap) o.material.emissiveIntensity = 1.35; // lava estoura no bloom
-          csmMat(o.material);
+          csmMat(soCostas(o.material));   // o GLB é de dois lados e fechado
         }
       });
       group.add(root);
