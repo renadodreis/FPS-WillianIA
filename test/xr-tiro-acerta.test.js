@@ -127,15 +127,18 @@ if (require.main === module || process.env.NODE_TEST_CONTEXT) describe('em VR, m
     h = await bootEmVR(bootGame, { port: 28423, online: false });
     await h.play(instalarMaos);
     await new Promise(r => setTimeout(r, 4000));      // os modelos dos bichos chegam
+    assert.equal(await h.play(() => !!window.__BR_active || !!window.__MP_active), false, 'pré-condição: modo solo');
     await h.play(instalarCorpo);
     await h.play(instalarAlvos);
   });
   after(async () => { if (h) await h.close(); });
 
-  /* [arma, modo, alvo, distância, m/s de lado, tiros, mínimo de acertos] */
+  /* [arma, modo, alvo, distância, m/s de lado, tiros, mínimo de acertos]
+     A 25 m são 27 tiros: com 9, um só a mais fora reprovava quem acerta 96 %
+     (43 de 45 medidos) uma vez em vinte. O mínimo é o mesmo. */
   const CASOS = [
-    [0, 'botao', 'esqueleto', 25, 0, 9, 0.85], [0, 'botao', 'soldado', 25, 0, 9, 0.85],
-    [0, 'quadril', 'esqueleto', 10, 0, 9, 0.85], [0, 'quadril', 'zumbi', 25, 0, 9, 0.7],
+    [0, 'botao', 'esqueleto', 25, 0, 27, 0.85], [0, 'botao', 'soldado', 25, 0, 27, 0.85],
+    [0, 'quadril', 'esqueleto', 10, 0, 9, 0.85], [0, 'quadril', 'zumbi', 25, 0, 18, 0.7],
     [1, 'botao', 'esqueleto', 10, 0, 4, 1], [1, 'quadril', 'soldado', 10, 0, 4, 1],
   ];
   for (const [arma, modo, alvo, dist, vx, n, min] of CASOS)
