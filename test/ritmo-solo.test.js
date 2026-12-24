@@ -92,7 +92,7 @@ async function arena(preparar) {
   const { createSkeletons } = await importar('skeletons.js');
   const Sk = esqueletosSemMalha(W.THREE, () => createSkeletons(deps));
   const N = (await importar('night.js')).createNight({ ...deps, Env: { nightK: 1 } });
-  const E = (await importar('enemies.js')).createEnemies({ ...deps, CFG: { ...deps.CFG, ENEMY_COUNT: 3 } });
+  const E = (await importar('enemies.js')).createEnemies({ ...deps, CFG: { ...deps.CFG, ENEMY_COUNT: 4 } });
   E.list.forEach((e, i) => e.group.position.set(4000 + i * 50, 0, 4000));
   const golpes = W.golpes; golpes.length = 0;
   let g = 0;
@@ -226,5 +226,35 @@ describe('Dá para desviar', () => {
     assert.ok(p.dano >= 6, `pré-condição: parado leva (${p.dano} tiros)`);
     assert.ok(p.aviso >= 0.45, `atirou ${p.aviso.toFixed(2)} s depois de erguer a arma`);
     assert.ok(c.dano <= p.dano * 0.5, `correndo levou ${c.dano} de ${p.dano}`);
+  });
+
+  it('robô: lento, carrega por mais de um segundo, e quem corre de lado leva menos da metade', async () => {
+    const levou = async corre => {
+      let dano = 0, aviso = Infinity, pisa = 0;
+      for (let k = 0; k < 4; k++) {
+        const A = await arena(), e = A.E.list.find(x => x.heavy) || A.E.list[0]; por(e, 0, 18);
+        assert.ok(e.heavy, 'pré-condição: é o robô');
+        let mirou = -1; const olhos = [];
+        A.passo(14, g => {
+          A.player.health = 1e6; pisa = Math.max(pisa, e.passo.vel);
+          if (e.avisoAte) { if (mirou < 0) mirou = g; olhos.push(e.corpo.pose.aviso); }
+          if (e.burstLeft === 4 && mirou > 0) { aviso = Math.min(aviso, g - mirou); mirou = -1; }
+          if (corre) { const a = g * 5 / 16 + k; A.player.pos.set(Math.sin(a) * 6, 0, Math.cos(a) * 6 - 6); }
+        });
+        assert.ok(Math.max(...olhos) > 0.9, 'o olho não acendeu durante a carga');
+        dano += A.golpes.length;
+      }
+      return { dano, aviso, pisa };
+    };
+    const p = await levou(false), c = await levou(true);
+    assert.ok(p.dano >= 6, `pré-condição: parado leva (${p.dano} tiros)`);
+    assert.ok(p.aviso >= 1, `atirou ${p.aviso.toFixed(2)} s depois de começar a carregar`);
+    assert.ok(p.pisa < 3.3, `robô a ${p.pisa.toFixed(1)} m/s`);
+    assert.ok(c.dano <= p.dano * 0.5, `correndo levou ${c.dano} de ${p.dano}`);
+  });
+  it('robô: tiro nas costas, no reator, vale 60 % a mais', async () => {
+    const A = await arena(), e = A.E.list.find(x => x.heavy); por(e, 0, 18); e.yaw = 0;
+    const tira = z => { e.health = 180; e.damage(30, e.group.position, { x: 0, y: 0, z }); return 180 - e.health; };
+    assert.equal(tira(-1), 30); assert.equal(tira(1), 48);
   });
 });

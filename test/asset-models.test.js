@@ -211,13 +211,6 @@ describe('Arquivos GLB dos assets', () => {
     for (const frag of ['Hand.L', 'Hand.R', 'Finger_1.L', 'Finger_1.R', 'Arm_1.L', 'Arm_2.R', 'Head'])
       assert.ok(names.some(n => n.includes(frag)), 'osso ausente: ' + frag);
   });
-  it('dado o Guardião, então traz as animações Punch/Shoot/Walk e a arma embutida', () => {
-    const g = glbJson(path.join(MODELS, 'Personagens', 'Guardiao.glb'));
-    const anims = (g.animations || []).map(a => a.name);
-    assert.deepEqual(anims.sort(), ['Punch', 'Shoot', 'Walk']);
-    const names = g.nodes.map(n => n.name || '');
-    assert.ok(names.some(n => n.includes('MuzzleFlash')), 'nó do flash ausente');
-  });
   it('dado o alien otimizado, então preserva o rig e a Take 001 abaixo de 1.5MB', () => {
     const p = path.join(MODELS, 'Personagens', 'alien.optimized.glb');
     assert.ok(fs.statSync(p).size < 1.5 * 1024 * 1024, 'alien otimizado grande demais');
@@ -240,28 +233,23 @@ describe('Integração viva dos modelos', { skip: !CHROME && 'Chrome não encont
   before(async () => { h = await bootGame({ port: 3218 }); });
   after(async () => { if (h) await h.close(); });
 
-  it('dado o jogo carregado, então armas GLB, corpo FP, Guardião e alien ficam prontos', async () => {
+  it('dado o jogo carregado, então armas GLB e corpo FP ficam prontos', async () => {
     const r = await h.play(async () => {
       const G = window.QA.G;
       await G.WeaponModels.ready;
       for (let i = 0; i < 100 && !(G.FpBody.ready || G.FpBody.failed); i++)
-        await new Promise(rs => setTimeout(rs, 100));
-      for (let i = 0; i < 100 && !G.Enemies.list.some(e => e.hasModel); i++)
         await new Promise(rs => setTimeout(rs, 100));
       return {
         armas: G.WeaponModels.status(),
         fpPronto: G.FpBody.ready,
         fpFalhou: G.FpBody.failed,
         arsenalTotal: G.arsenal.length,
-        guardioes: G.Enemies.list.filter(e => e.hasModel).length,
-        executivosProcedurais: G.Enemies.list.filter(e => e.suit && !e.hasModel).length >= 0,
       };
     });
     for (const a of r.armas) assert.equal(a.status, 'ready', `arma ${a.idx} não carregou: ${a.url}`);
     assert.equal(r.fpPronto, true, 'corpo FP (helldiver) não ficou pronto');
     assert.equal(r.fpFalhou, false);
     assert.equal(r.arsenalTotal, 8, 'arsenal deveria ter 8 armas (6 antigas + sniper leve + escopeta rajada)');
-    assert.ok(r.guardioes >= 10, `esperava >=10 Guardiões com modelo, veio ${r.guardioes}`);
     assert.deepEqual(h.pageErrors, [], 'erros de página: ' + h.pageErrors.join(' | '));
   });
 

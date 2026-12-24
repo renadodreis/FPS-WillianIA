@@ -98,7 +98,7 @@ describe('Borboletas — asas fundidas sem mudar o que aparece',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h, perfil, batida, semente;
     before(async () => {
-      h = await bootGame({ port: 3252, blockRequests: ['Guardiao'] });
+      h = await bootGame({ port: 3252 });
 
       perfil = await h.play((paleta, nAsas) => {
         const MP = window.QA.MP, G = window.QA.G;

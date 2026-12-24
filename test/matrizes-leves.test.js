@@ -97,7 +97,6 @@ describe('Matrizes leves — o jogo', { skip: !CHROME && 'Chrome não encontrado
         }
         out[nome] = v;
       };
-      for (let i = 0; i < 40 && !G.Skeletons.modelReady; i++) await new Promise(r => setTimeout(r, 250));
       passo('andando', 20, () => { G.keys.KeyW = true; });
       G.keys.KeyW = false;
       for (let k = 0; k < G.arsenal.length; k++) { G.arsenal[k].locked = false; if (G.switchWeapon) G.switchWeapon(k); passo('arma' + k, 4); }
@@ -120,44 +119,14 @@ describe('Matrizes leves — o jogo', { skip: !CHROME && 'Chrome não encontrado
     assert.ok(r.andou > 1, `o carro precisava andar (${r.andou})`);
   });
 
-  it('osso de guardião e de esqueleto só anda para quem é desenhado, e entra na tela na pose certa', async () => {
-    const r = await h.play(async () => {
-      const Q = window.QA, G = Q.G, MP = Q.MP, T = MP.THREE, R = MP.renderer, cena = MP.scene, cam = MP.camera;
-      const espera = f => new Promise(ok => { let n = 0; const t = setInterval(() => { if (f() || ++n > 60) { clearInterval(t); ok(); } }, 250); });
-      await espera(() => G.Enemies.list.some(e => e.animLeve) && G.Skeletons.modelReady);
-      const e = G.Enemies.list.find(x => x.animLeve); if (!e) return { semGlb: true };
-      let pele = null; e.group.traverse(o => { if (o.isSkinnedMesh && o.visible) pele = o; });
-      const olhar = longe => {
-        const p = e.group.position;
-        cam.position.set(p.x, p.y + 1.2, p.z + 4); cam.lookAt(p.x, p.y + 1.2, p.z + (longe ? 40 : 0));
-        cam.updateMatrixWorld(true); R.setRenderTarget(null); R.render(cena, cam);
-      };
-      // quanto a matriz de osso enviada à placa erra da conta refeita do zero
-      const erro = () => {
-        const s = pele.skeleton, m = new T.Matrix4(); let pior = 0;
-        const mundo = o => { const w = new T.Matrix4().compose(o.position, o.quaternion, o.scale); return o.parent ? w.premultiply(mundo(o.parent)) : w; };
-        s.bones.forEach((b, i) => { m.multiplyMatrices(mundo(b), s.boneInverses[i]); for (let k = 0; k < 16; k++) pior = Math.max(pior, Math.abs(m.elements[k] - s.boneMatrices[i * 16 + k])); });
-        return pior;
-      };
-      const tempo = () => e.mixer.time;
-      e.alive = true; e.group.visible = true; e.group.scale.setScalar(1);
-      cena.traverse(o => { if (o.isLight && o.castShadow) o.castShadow = false; });
-      olhar(false);
-      const t0 = tempo(); let chamadas = 0; const u = pele.skeleton.update; pele.skeleton.update = function () { chamadas++; return u.call(this); };
-      let pedido = 0;
-      for (let i = 0; i < 30; i++) { const a = e.animT; G.Enemies.update(1 / 60, i / 60); pedido += e.animT - a; e.group.position.x += 0.05; olhar(true); }
-      const escondido = { chamadas, andou: tempo() - t0 };
-      olhar(false);
-      const visto = { chamadas, andou: tempo() - t0, pedido, erro: erro() };
-      G.Enemies.update(1 / 60, 1); e.group.position.x += 0.2; olhar(false);
-      return { escondido, visto, seguinte: erro() };
+  it('inimigo fora da tela não custa pose; o que entra na tela aparece onde está', async () => {
+    const r = await h.play(() => {
+      const G = window.QA.G, MP = window.QA.MP, cam = MP.camera, e = G.Enemies.list.find(x => x.alive), p = e.group.position, raiz = MP.scene.children.find(o => o.name === 'inimigos');
+      const olhar = longe => { cam.position.set(p.x, p.y + 1.2, p.z + 4); cam.lookAt(p.x, p.y + 1.2, p.z + (longe ? 40 : 0)); cam.updateMatrixWorld(true); raiz.update(cam); };
+      e.group.visible = true; e.corpo.quadro(1 / 60); const antes = e.corpo.posadoEm; olhar(true); const fora = e.corpo.posadoEm === antes && !e.corpo.visto;
+      p.x += 0.4; olhar(false);
+      return { fora, visto: e.corpo.visto, nos: e.group.children.length };
     });
-    assert.ok(!r.semGlb, 'o guardião não carregou: nada foi medido');
-    assert.deepEqual(r.escondido, { chamadas: 0, andou: 0 }, 'fora da tela não pode andar osso nem animação');
-    assert.equal(r.visto.chamadas, 1);
-    assert.ok(r.visto.pedido > 0.1, `a animação precisava ter tempo a cobrar (${r.visto.pedido})`);
-    assert.ok(Math.abs(r.visto.andou - r.visto.pedido) < 1e-6, `voltou com ${r.visto.andou} s de animação e deviam ser ${r.visto.pedido}`);
-    assert.ok(r.visto.erro < 1e-3, `pose errada ao entrar na tela: ${r.visto.erro} m`);
-    assert.ok(r.seguinte < 1e-3, `pose errada no quadro seguinte: ${r.seguinte} m`);
+    assert.deepEqual(r, { fora: true, visto: true, nos: 0 });
   });
 });

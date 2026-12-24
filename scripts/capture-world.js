@@ -220,11 +220,11 @@ async function main() {
             meshes: c.modelMetrics && c.modelMetrics.meshes,
           };
         } else if (target === 'enemy') {
-          const e = G.Enemies.list.find(e => e.alive && e.hasModel) || G.Enemies.list[0];
+          const e = G.Enemies.list.find(e => e.alive) || G.Enemies.list[0];
           const p = e.group.position;
-          G.tick(1 / 30); G.tick(1 / 30); // mixer anda um pouco
+          G.tick(1 / 30); G.tick(1 / 30);
           cam(p.x + 3.4, MP.heightAt(p.x + 3.4, p.z + 3.4) + 1.7, p.z + 3.4, p.x, p.y + 1.2, p.z);
-          info = { nome: e.name, temModelo: !!e.hasModel, vivo: e.alive };
+          info = { nome: e.name, vivo: e.alive };
         } else if (target === 'alien') {
           const a = G.Alien;
           const p = a.pos();

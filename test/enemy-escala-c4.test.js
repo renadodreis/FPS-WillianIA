@@ -23,7 +23,7 @@ const ALVO = 1.75, TOL = 0.05; // 5% — mesma tolerância que C4 declara
 
 describe('Inimigos — escala de humano (C4)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
-  before(async () => { h = await bootGame({ port: 3872, blockRequests: ['Guardiao'] }); });
+  before(async () => { h = await bootGame({ port: 3872 }); });
   after(async () => { if (h) await h.close(); });
 
   it('soldado comum: topo da cabeça (hitSpheres) fica dentro de 5% de 1,75 m', async () => {
@@ -50,15 +50,15 @@ describe('Inimigos — escala de humano (C4)', { skip: !CHROME && 'Chrome não e
       `executivo com ${altura.toFixed(4)} m — fora de ${(ALVO * (1 - TOL)).toFixed(4)}-${(ALVO * (1 + TOL)).toFixed(4)} m`);
   });
 
-  it('heavy (Brutamontes) NÃO muda — é grande por design, não por bug', async () => {
+  it('heavy (o robô) é grande por design, não por bug', async () => {
     const altura = await h.play(() => {
       const G = window.QA.G;
       const e = G.Enemies.list.find(x => x.heavy);
       const sph = e.hitSpheres()[0];
       return sph.c.y - e.group.position.y + sph.r;
     });
-    console.log(`      heavy: ${altura.toFixed(4)} m (esperado ~2,436 m, 1,16× de 2,10)`);
-    assert.ok(Math.abs(altura - 2.436) < 0.01,
-      `heavy mudou de altura (${altura.toFixed(4)} m) — a correção de C4 não deveria tocar o Brutamontes`);
+    console.log(`      heavy: ${altura.toFixed(4)} m (2,3 a 2,6 m: uma cabeça acima de qualquer pessoa)`);
+    assert.ok(altura > 2.3 && altura < 2.6,
+      `robô com ${altura.toFixed(4)} m`);
   });
 });

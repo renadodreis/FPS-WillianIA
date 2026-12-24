@@ -24,21 +24,9 @@ describe('Ataques autônomos — direção e cobertura', { skip: !CHROME && 'Chr
       for (let i = 0; i < 40; i++) G.Enemies.update(1 / 60, i / 60);
       enemy.group.updateMatrixWorld(true);
       const target = MP.player.pos.clone(); target.y += 1.1;
-      if (enemy.hasModel) {
-        // GUARDIÃO GLB: os braços procedurais ficam escondidos — o que o
-        // jogador vê é o CORPO virado pro alvo (+Z local) + animação Shoot
-        const fwd = new MP.THREE.Vector3(0, 0, 1).applyQuaternion(enemy.group.quaternion);
-        fwd.y = 0; fwd.normalize();
-        const dir = target.clone().sub(enemy.group.position);
-        dir.y = 0; dir.normalize();
-        return fwd.dot(dir);
-      }
-      const gun = enemy.parts.armR.children.find(o => o.isGroup);
-      const gunPos = new MP.THREE.Vector3();
-      const gunQ = new MP.THREE.Quaternion();
-      gun.getWorldPosition(gunPos);
-      gun.getWorldQuaternion(gunQ);
-      const gunForward = new MP.THREE.Vector3(0, 0, 1).applyQuaternion(gunQ).normalize();
+      enemy.corpo.esferas();                                  // pose de agora; osso 13 = arma, cano em +Z
+      const m = new MP.THREE.Matrix4().multiplyMatrices(enemy.group.matrixWorld, enemy.corpo.ossos[13]);
+      const gunPos = new MP.THREE.Vector3().setFromMatrixPosition(m), gunForward = new MP.THREE.Vector3().setFromMatrixColumn(m, 2).normalize();
       const targetDir = target.sub(gunPos).normalize();
       return gunForward.dot(targetDir);
     });
