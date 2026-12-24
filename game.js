@@ -2309,10 +2309,10 @@ function imaDoQuadro(dt) {   // VR, com a arma na mão: a grade de oclusão se m
   miraOrigem(_imaO); miraDirecao(_imaD);
   Ima.quadro(_imaO, _imaD, dt, alcanceDoIma());
 }
-/* quanto o gatilho direito está afundado (0..1): o dedo levanta a arma */
-function gatilhoXR() {
+/* quanto o gatilho direito (0) ou o grip esquerdo (1) está afundado, 0..1: o dedo que aperta levanta a arma, e o que abre avisa que a mão vai sair */
+function forcaXR(mao, i) {
   const ss = renderer.xr.getSession();
-  if (ss) for (const f of ss.inputSources) if (f.handedness === 'right' && f.gamepad && f.gamepad.buttons[0]) return f.gamepad.buttons[0].value;
+  if (ss) for (const f of ss.inputSources) if (f.handedness === mao && f.gamepad && f.gamepad.buttons[i]) return f.gamepad.buttons[i].value;
   return 0;
 }
 function puxarTiro(orig, dir, bala, queda) {
@@ -5107,7 +5107,7 @@ function tick(forceDt) {
     tato: XRTato,
     oculto: state.driving || state.flying,
     pode: podeAgora(),
-    gatilho: gatilhoXR(),
+    gatilho: forcaXR('right', 0), apoioForca: forcaXR('left', 1),
   });
   if (xrOn && !state.driving && !state.flying && !player.dead && !gun.melee) imaDoQuadro(dt);
   /* a grade de oclusão se monta também na nave e com a FACA na mão, que é como o BR começa: montada
