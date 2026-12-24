@@ -3432,7 +3432,8 @@ function playerDamage(dmg, fromPos, cause) {
 
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
-const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset });
+const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
+  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });
 
 const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
