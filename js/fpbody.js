@@ -1438,15 +1438,19 @@ export function createFpBody(deps) {
      o pé encosta no quadro em que o passo é ouvido.
      ================================================================ */
   let passos = 0, accAntes = 0, andarK = 0;
-  const _dirP = new THREE.Vector3(), _qP = new THREE.Quaternion();
+  const _dirP = new THREE.Vector3(), _qP = new THREE.Quaternion(), _ondeP = new THREE.Vector3(), _foiP = new THREE.Vector3();
   const passada = { r: { f: 0, y: 0 }, l: { f: 0, y: 0 } };
-  function passadaXR(dt, spd) {
+  function passadaXR(dt) {
+    /* O QUE O CORPO ANDOU, e não a velocidade pedida: raspando numa parede as duas
+       diferem, e o pé que seguia a pedida deslizava a 1,3 m/s. */
+    _foiP.copy(player.pos).sub(_ondeP).setY(0); _ondeP.copy(player.pos);
+    const spd = Math.min(_foiP.length() / Math.max(dt, 1e-3), 12);
     const passoM = player.passoM || 0.8, acc = player.stepAcc || 0;
     if (acc < accAntes) passos++;
     accAntes = acc;
     andarK += ((player.onGround ? Math.min(1, spd / 0.7) : 0) - andarK) * (1 - Math.exp(-10 * Math.min(dt, 0.1)));
     if (spd > 0.2) {
-      _dirP.set(player.vel.x, 0, player.vel.z).normalize()
+      _dirP.copy(_foiP).normalize()
         .applyQuaternion(bodyRoot.getWorldQuaternion(_qP).invert());
     }
     const corre = Math.min(1, Math.max(0, (passoM - 0.8) / 0.35));
@@ -1753,7 +1757,7 @@ export function createFpBody(deps) {
     const stride = Math.min(spd / 5.2, 1) * (player.onGround ? 0.55 : 0.1);
     let air = player.onGround ? 0 : 1;
     if (bodyRoot.parent && bodyRoot.parent !== camera) {
-      passadaXR(dt, spd);
+      passadaXR(dt);
       air = noAr += (air - noAr) * (1 - Math.exp(-12 * Math.min(dt, 0.1)));
       /* O POUSO TEM PESO, e quem o sente é o corpo: o joelho cede e volta. A
          cabeça é do jogador e não se mexe; o corpo cede no máximo 4,5 cm, dentro

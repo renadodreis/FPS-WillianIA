@@ -78,7 +78,7 @@ describe('passo e pouso em VR', { skip: !CHROME && 'Chrome não encontrado' }, (
       console.log(`[passo] ${nome}: corpo a ${corpo.toFixed(2)} m/s, pé no chão a ${pe.toFixed(2)} m/s, ${pisou} de ${2 * n} janelas`);
       assert.ok(n > 40 && corpo > min, `amostra ruim: ${n} janelas a ${corpo.toFixed(2)} m/s`);
       assert.ok(pisou > n * 0.15, `quase não pisa: ${pisou} de ${2 * n}`);
-      assert.ok(pe / corpo < 0.3, `o pé no chão patina a ${(100 * pe / corpo).toFixed(0)} % da velocidade do corpo`);
+      assert.ok(pe / corpo < 0.1, `o pé no chão patina a ${(100 * pe / corpo).toFixed(0)} % da velocidade do corpo`);
     });
   }
 
