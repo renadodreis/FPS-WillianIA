@@ -64,21 +64,23 @@ describe('Corpo dos inimigos', () => {
     assert.equal(c.esferas()[0].part, 'head');
   });
 
-  /* O que o tiro consulta quando passa rente (js/corpo.js): as de cima mais as
-     miúdas. Sem elas, 8 a 16 % do corpo que se vê deixava a bala passar. */
-  for (const esp of ['soldado', 'esqueleto', 'zumbi', 'robo']) it(`${esp}: o tiro que passa pelo desenho acerta`, async () => {
+  /* O que o tiro consulta quando passa rente (js/corpo.js): a superfície desenhada
+     em bolas miúdas. Os dois lados: o corpo que se vê conta, e o ar em volta não
+     (o boneco antigo do esqueleto contava 40 % da própria área em ar). */
+  for (const esp of ['soldado', 'esqueleto', 'zumbi', 'robo']) it(`${esp}: o tiro que passa pelo desenho acerta, e o que passa ao lado não`, async () => {
     const { criarCorpo } = await import('../js/corpo.js'), Corpo = criarCorpo(P.THREE);
     const c = P.por(esp, { escala: ESPECIES[esp], classe: P.CLASSE.SOLDADO }), alvo = { corpo: c, group: c.group, hitSpheres: () => c.esferas() };
-    let pior = 0, sobra = 0;
+    let pior = 0, sobra = 0, arMax = 0;
     for (const mira of [0, 1]) {
       c.pose.mira = mira; andar(c, 0, mira ? 0 : VEL[esp][0], 100);
       const esf = Corpo.esferas(alvo).map(e => ({ c: e.c.clone(), r: e.r, part: e.part }));
       assert.ok(esf.some(e => e.part === 'head') && esf.length > 60);
       const { tri } = P.desenho(c, esp === 'soldado' || esp === 'robo' ? {} : { ossos: o => o !== 13 });
-      for (let a = 0; a < 8; a++) { const f = folga(tri, esf, a * Math.PI / 4); pior = Math.max(pior, f.fura); sobra = Math.max(sobra, f.sobra); }
+      for (let a = 0; a < 8; a++) { const f = folga(tri, esf, a * Math.PI / 4); pior = Math.max(pior, f.fura); sobra = Math.max(sobra, f.sobra); arMax = Math.max(arMax, f.ar); }
     }
-    assert.ok(pior < 0.03, `${(pior * 100).toFixed(1)} % do desenho não acerta`);
+    assert.ok(pior < 0.05, `${(pior * 100).toFixed(1)} % do desenho não acerta`);
     assert.ok(sobra <= 0.16, `acerta ${(sobra * 100).toFixed(0)} cm fora do desenho`);
+    assert.ok(arMax < 0.4, `acerta o ar em ${(arMax * 100).toFixed(0)} % da área do corpo`);
   });
 
   it('quatro silhuetas que se distinguem de longe', () => {

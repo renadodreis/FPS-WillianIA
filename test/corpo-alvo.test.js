@@ -44,7 +44,7 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
         const g = a.group; a.alive = true; g.visible = true;
         if (!chefe(a)) g.position.set(30, G.groundAt(30, 30, 999), 30);
         g.updateMatrixWorld(true);
-        const ms = a.corpo ? window.__malhasDoCorpo(a) : [];
+        const ms = [];
         if (!a.corpo) g.traverse(o => {
           let v = true; for (let q = o; q; q = q.parent) if (!q.visible) v = false;
           if (v && o.isMesh && !o.material.transparent) ms.push(o);
@@ -52,10 +52,19 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
         });
         const daEspada = i => !!i.object.userData.espada;      // a mão da arma do esqueleto
         const passo = chefe(a) ? 0.14 : 0.06, H = chefe(a) ? 7 : 2.7, W = chefe(a) ? 3 : 1.2, res = {};
+        /* pose do INSTANTE fazia o número andar de 20 a 23 % no mesmo código: o
+           inimigo é medido em quatro poses fixas, somadas */
+        const POSES = a.corpo ? [[0, 0, 0], [1.2, 0.8, 0], [1.2, 3.9, 0], [0, 0, 1]] : [null];
         for (const [lado, ang] of [['frente', 0], ['lado', Math.PI / 2]]) {
           const yaw = (a.yaw || g.rotation.y) + ang, d = new T.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), u = new T.Vector3(d.z, 0, -d.x);
           const bate = (l, o) => l.some(s => { const v = s.c.clone().sub(o), q = v.dot(d); return v.lengthSq() - q * q < s.r * s.r; });
           let n = 0, espada = 0, velho = 0, novo = 0, ar = 0, arVelho = 0, esf = 0;
+          for (const P of POSES) {
+          if (P) {
+            Object.assign(a.corpo, { vel: P[0], amp: P[0] ? 1 : 0, fase: P[1], mira: P[2], dx: 0, dz: 1, t: 1, posadoEm: -1 });
+            Object.assign(a.corpo.pose, { alto: 0, cabeca: 0, golpe: -1, impacto: 0, aviso: 0, fogo: false });
+            ms.length = 0; ms.push(...window.__malhasDoCorpo(a));
+          }
           for (let y = 0.02; y < H; y += passo) for (let x = -W; x <= W; x += passo) {
             const o = new T.Vector3(g.position.x, g.position.y + y, g.position.z).addScaledVector(u, x).addScaledVector(d, -10);
             ray.set(o, d); ray.far = 20;
@@ -65,7 +74,8 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
             esf = Math.max(esf, l.length);
             if (des) { n++; if (v) velho++; if (q) novo++; } else { if (q) ar++; if (v) arVelho++; }
           }
-          res[lado] = { n, velho: velho / n, novo: novo / n, ar: ar / n, arVelho: arVelho / n, esf, espada };
+          }
+          res[lado] = { n, velho: velho / n, novo: novo / n, ar: ar / n, arVelho: arVelho / n, esf, espada, instanciado: !!a.corpo };
         }
         out[nome] = res;
       }
@@ -80,6 +90,8 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
       console.log(`      ${nome.padEnd(12)} ${lado.padEnd(7)} desenho coberto ${p(m.velho)} → ${p(m.novo)} · acerta o ar ${p(m.arVelho)} → ${p(m.ar)} · ${m.esf} esferas`);
       assert.ok(m.n > 60, `${nome}/${lado}: só ${m.n} retas bateram no desenho — nada foi medido`);
       if (m.novo < 0.93) ruins.push(`${nome}/${lado}: ${p(m.novo)} do desenho é acerto (mínimo 93 %)`);
+      // o corpo novo não soma às esferas antigas, troca: o teto dele é absoluto (o esqueleto antigo dava 40,5 %)
+      if (m.instanciado && m.ar > 0.4) ruins.push(`${nome}/${lado}: ${p(m.ar)} da área é tiro no ar que acerta (máximo 40 %)`);
       if (m.ar - m.arVelho > 0.22) ruins.push(`${nome}/${lado}: +${p(m.ar - m.arVelho)} de tiros no ar viraram acerto (máximo +22 %)`);
     }
     assert.ok(r.esqueleto.lado.espada > 0, 'a cimitarra não foi achada: o osso da mão mudou de nome?');

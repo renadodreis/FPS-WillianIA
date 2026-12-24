@@ -94,9 +94,11 @@ export function criarCorpo(THREE) {
     lista.length = 0;
     const base = alvo.hitSpheres(), cab = base.find(s => s.part === 'head');
     const tronco = (base.find(s => s.part !== 'head' && s.part !== 'core') || { part: 'body' }).part;
-    for (const s of base) lista.push(s);
-    // inimigo instanciado (js/corpos.js) não tem malha no grupo: ele mesmo diz onde está o corpo que desenha
+    /* inimigo instanciado (js/corpos.js) não tem malha no grupo: ele mesmo diz onde
+       está o corpo que desenha, cabeça marcada. As de sempre, grossas, ficam de
+       fora: somadas, metade do que contava no esqueleto era ar */
     if (alvo.corpo) { for (const s of alvo.corpo.miudas(repartir)) lista.push(s); return lista; }
+    for (const s of base) lista.push(s);
     let n = 0, altura = 1.8;
     for (const s of base) altura = Math.max(altura, s.c.y + s.r - alvo.group.position.y);
     alvo.group.traverse(o => {

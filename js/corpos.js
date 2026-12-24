@@ -127,7 +127,7 @@ function moldar(especie, g, repartir) {
   for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 6, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 63); }
   return out;
 }
-const GRAO_M = 0.2;
+const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
 
 /* ================= O INDIVÍDUO ================= */
 function criarIndividuo(especie, group, semente) {
@@ -205,7 +205,7 @@ function criarIndividuo(especie, group, semente) {
         if (cl && !(cl & this.classe)) continue;
         const e = this.ossos[o].elements, q = _bolas[n] || (_bolas[n] = { c: new THREE.Vector3(), r: 0, part: '' });
         const x = e[0] * a + e[4] * b + e[8] * c + e[12], y = e[1] * a + e[5] * b + e[9] * c + e[13], z = e[2] * a + e[6] * b + e[10] * c + e[14];
-        q.c.set(p.x + x * C + z * S, p.y + y * k, p.z - x * S + z * C); q.r = r * k; q.part = o === O.cabeca ? 'head' : 'body';
+        q.c.set(p.x + x * C + z * S, p.y + y * k, p.z - x * S + z * C); q.r = (r + FOLGA_M) * k; q.part = o === O.cabeca ? 'head' : 'body';
         _saida[n++] = q;
       }
       _saida.length = n;

@@ -52,7 +52,8 @@ function silhueta(tri, az, passo = 0.02) {
   return out;
 }
 /* folga dos dois lados: % do desenho que o tiro atravessa sem acertar, e até
-   quantos cm fora do desenho o tiro ainda conta como acerto */
+   quantos cm fora do desenho o tiro ainda conta como acerto; `ar` = área fora do
+   desenho que conta, em fração da área do corpo */
 function folga(tri, esferas, az, passo = 0.02) {
   const S = silhueta(tri, az, passo), c = Math.cos(az), s = Math.sin(az);
   const E = esferas.map(e => [(e.c.x * c - e.c.z * s) / passo, e.c.y / passo, e.r / passo]);
@@ -65,6 +66,8 @@ function folga(tri, esferas, az, passo = 0.02) {
     let r = 0; busca: for (; r <= N; r++) for (let i = -r; i <= r; i++) if (S.has((x + i) + ',' + (y - r)) || S.has((x + i) + ',' + (y + r)) || S.has((x - r) + ',' + (y + i)) || S.has((x + r) + ',' + (y + i))) break busca;
     sobra = Math.max(sobra, r * passo);
   }
-  return { fura: fura / S.size, sobra };
+  let ar = 0; const X = E.map(e => [e[0] - e[2], e[0] + e[2], e[1] + e[2]]);
+  for (let y = 1; y <= Math.max(...X.map(x => x[2])); y++) for (let x = Math.floor(Math.min(...X.map(v => v[0]))); x <= Math.max(...X.map(v => v[1])); x++) if (!S.has(x + ',' + y) && dentro(x, y)) ar++;
+  return { fura: fura / S.size, sobra, ar: ar / S.size };
 }
 module.exports = { criarPalco, silhueta, folga };
