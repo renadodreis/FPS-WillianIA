@@ -204,7 +204,7 @@ export function createNight(deps) {
             if (c.ghost) { SFX.whisper(p); c.alive = false; g.visible = false; D.soltar(m); continue; }
           }
         }
-        if (c.golpeT > quando + 0.45) { c.golpeT = -1; c.hitT = c.ghost ? 0.8 : 1.2; m.folgaAte = D.relogio + sorte(0.8, 1.5); D.soltar(m); m.vez = false; }
+        if (c.golpeT > quando + 0.45) { c.golpeT = -1; c.hitT = c.ghost ? 0.8 : 1.2; m.folgaAte = D.relogio + sorte(0.8, 1.5); m.saindoAte = D.relogio + 1.8; m.vez = false; }
       } else if (m.vez && dP < 1.6 && c.hitT <= 0 && alcancavel && !D.emGraca && (plano < 0.6 || Math.abs(anguloCurto(rumo - c.yaw)) < 0.7) && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
         c.golpeT = 0; c.bateu = false;
       }

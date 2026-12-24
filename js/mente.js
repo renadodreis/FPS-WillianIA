@@ -138,6 +138,7 @@ export function noCampo(d, desvio, alcance, atento) {
   if (d < 25) return a < (atento ? 1.9 : 1.1);
   return a < (atento ? 1.3 : 0.65);
 }
+const ESPACO_M = 2.4;
 /* segundos dentro do campo até ter certeza */
 export function tempoDeNotar(d, alcance, agachado = 0) {
   return (0.22 + 1.5 * Math.pow(Math.min(1, d / alcance), 1.5)) * (1 + 0.8 * agachado);
@@ -150,7 +151,7 @@ export function tempoDeNotar(d, alcance, agachado = 0) {
 export function novaMente(sorte) {
   return { estado: 'POSTO', desde: 0, ate: 0, medo: 0, vendo: false, vistoEm: -99, olhoEm: 0, tiroOuvido: -99,
     casa: null, alvo: { x: 0, z: 0 }, destino: null, _d: { x: 0, z: 0 }, vel: 0, olhar: null, vez: false,
-    provocadoAte: -99, surdoAte: -99, folgaAte: -99, voltas: 0, base: 0, fase: sorte(6.28), lado: sorte() < 0.5 ? -1 : 1, d: Infinity, px: NaN, pz: NaN };
+    provocadoAte: -99, surdoAte: -99, folgaAte: -99, saindoAte: 0, voltas: 0, base: 0, fase: sorte(6.28), lado: sorte() < 0.5 ? -1 : 1, d: Infinity, px: NaN, pz: NaN };
 }
 export const LENDO = Object.freeze(['CACA', 'PROCURA', 'INVESTIGA']);   // quem saiu do posto por causa do jogador
 
@@ -217,7 +218,9 @@ export function pensar(m, cfg, p, yaw, dt, D, mundo, sorte) {
       if (!mundo.alcancavel) { D.soltar(m); mudar(m, 'VOLTA', t); m.medo = 0; break; }
       if (t - m.vistoEm > 2.5) { D.soltar(m); mudar(m, 'PROCURA', t); break; }
       if (dCasa > cfg.coleira && d > 8 && t > m.provocadoAte) { D.soltar(m); m.medo = 0; m.surdoAte = t + 8; mudar(m, 'VOLTA', t); break; }
-      m.vez = t >= m.folgaAte && D.pedir(m, cfg.peso, d, t < m.provocadoAte);
+      /* bateu: a vaga só abre quando ele saiu de cima, senão o seguinte entra e são três */
+      if (t < m.saindoAte && d < ESPACO_M) D.pedir(m, cfg.peso, d, true);
+      else { if (m.saindoAte) { m.saindoAte = 0; D.soltar(m); } m.vez = t >= m.folgaAte && D.pedir(m, cfg.peso, d, t < m.provocadoAte); }
       if (m.vez) {
         if (d > cfg.golpe * 0.8) ir(m.alvo.x, m.alvo.z, cfg.corre); else m.olhar = rumo;
         break;
@@ -269,6 +272,13 @@ export function pensar(m, cfg, p, yaw, dt, D, mundo, sorte) {
           m.ponto = { x: m.casa.x + Math.sin(a) * r, z: m.casa.z + Math.cos(a) * r }; m.voltas++; m.ate = t + 14;
         }
       }
+  }
+  /* ESPAÇO DO JOGADOR. Só quem está na vez encosta. O posto ficava no caminho e o
+     esqueleto passeava por cima do jogador: em VR, por dentro da cabeça dele */
+  if (!m.vez && d < ESPACO_M && Math.abs(P.y - p.y) < 2.5) {
+    const k = d > 0.05 ? 2 / d : 0;
+    if (m.estado === 'CACA') m.olhar = rumo;
+    ir(p.x - (k ? dx * k : 2), p.z - dz * k, cfg.anda * 1.6);
   }
   return m;
 }

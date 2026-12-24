@@ -121,6 +121,27 @@ describe('Quantos atacam ao mesmo tempo', () => {
     assert.ok(maxColado <= 4, `${maxColado} colados no jogador (dois atacando, dois recuando)`);
   });
 
+  /* o posto no caminho do jogador: quem mora ali passeava por cima dele, e o que
+     acabou de bater saía devagar enquanto o seguinte entrava. No navegador deram
+     QUATRO esqueletos colados (test/xr-onboarding-inimigos) */
+  it('sete com a casa colada no jogador: nunca três encostados, e quem mora ali não o atravessa', async () => {
+    let maior = 0, passeio = 0;
+    for (const [x, z, graca] of [[74, 30, 1], [85, 30, 0], [52, 69, 1]]) {
+      const W = await criarSolo({ noite: 0 }), S = W.Skeletons, P = W.player;
+      P.pos.set(x, W.t.heightAt(x, z), z); P.health = P.maxHealth = 1e6;
+      if (graca) S.iniciarOnboarding();
+      S.list.forEach((sk, i) => { const a = i / 7 * Math.PI * 2; sk.alive = true; sk.group.position.set(x + Math.cos(a) * 2, P.pos.y, z + Math.sin(a) * 2); });
+      for (let i = 1; i <= 90 * 60; i++) {
+        S.update(1 / 60, i / 60);
+        const colados = S.list.filter(sk => sk.attacking || sk.targetDistance < 1.6);
+        maior = Math.max(maior, colados.length);
+        if (i > 60) passeio += colados.filter(sk => sk.estado === 'POSTO').length / 60;
+      }
+    }
+    assert.ok(maior <= 2, `${maior} encostados ao mesmo tempo`);
+    assert.ok(passeio < 0.5, `quem não sabe do jogador passou ${passeio.toFixed(1)} s por cima dele`);
+  });
+
   it('depois de apanhar bastante vem um descanso: quem espera não entra', async () => {
     const A = await arena();
     A.Sk.list.slice(0, 6).forEach((sk, i) => por(sk, Math.sin(i * 1.047) * 11, Math.cos(i * 1.047) * 11));
