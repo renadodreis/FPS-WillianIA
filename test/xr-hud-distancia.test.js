@@ -72,6 +72,11 @@ async function instalar() {
       alvo.y -= dBaixo;
       rig.worldToLocal(alvo);
       dev.controllers.left.position.set(alvo.x, alvo.y, alvo.z);
+      /* o RELÓGIO: dorso da mão (−X do grip esquerdo) para o olho. Com a palma para
+         a arma, a esta distância do cano, a mão está esperando o guarda-mão, e ali
+         o painel fica apagado de propósito (test/xr-um-aperto.test.js). */
+      const q2 = new T.Quaternion().setFromUnitVectors(new T.Vector3(-1, 0, 0), rig.worldToLocal(cab).sub(alvo).normalize());
+      dev.controllers.left.quaternion.set(q2.x, q2.y, q2.z, q2.w);
     },
     /* Arma na posição de porte: mão direita à frente do peito. */
     armaPronta() {

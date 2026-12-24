@@ -75,8 +75,9 @@ function instalar(vr) {
       }
       return null;
     },
+    // todos virados para a câmera: o visor aceso entra na conta
     manda() { for (const [i, x, z, crouch] of N.lista) for (const f of MP.socket.listeners('playerUpdate'))
-      f({ id: 'falso' + i, nick: 'B' + i, colors: N.cores[i], pos: [x, G.heightAt(x, z), z], rotY: i, heldWeapon: 'FUZIL', crouch, bot: true, t: performance.now() }); },
+      f({ id: 'falso' + i, nick: 'B' + i, colors: N.cores[i], pos: [x, G.heightAt(x, z), z], rotY: N.lugar.yaw + Math.PI + (i - 1.5) * 0.3, heldWeapon: 'FUZIL', crouch, bot: true, t: performance.now() }); },
     cores: [['#4da6ff', '#2b3a4d', '#8a5a2b', '#ffd76a'], ['#5da65d', '#6a6040', '#3a4030', '#2a2a2a'], ['#b03a2b', '#3b3b3b', '#4a4a4a', '#7ef9ff'], ['#8a8a80', '#44402f', '#2a2a22', '#ffd76a']],
     vai() {
       const { x, z, yaw } = N.lugar, P = MP.player, e = new T.Euler(0, yaw, 0, 'YXZ');
@@ -117,7 +118,7 @@ function instalar(vr) {
           if (d >= 4) { difs.push(d / 3); f += lum(sem, i); }
         }
         difs.sort((p, q) => p - q); const n = difs.length || 1;
-        saida[ciclo] = { px: difs.length, dif: +(difs.reduce((p, q) => p + q, 0) / n).toFixed(1), pico: +(difs[Math.floor(n * 0.97)] || 0).toFixed(1), fundo: +(f / n).toFixed(1) };
+        saida[ciclo] = { px: difs.length, dif: +(difs.reduce((p, q) => p + q, 0) / n).toFixed(1), pico: +(difs[Math.floor(n * 0.99)] || 0).toFixed(1), fundo: +(f / n).toFixed(1) };
       }
       MP.setTimeScale(1); tira(false);
       return saida;
