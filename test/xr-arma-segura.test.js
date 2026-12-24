@@ -1,0 +1,89 @@
+/* ================================================================
+   QA — PEGAR E SOLTAR A ARMA COM A SEGUNDA MÃO NÃO DÁ TRANCO NO CANO.
+
+   O DEFEITO (dono: "segurar a arma está ruim"). A linha entre as mãos mandava
+   na arma do aperto ao botão solto. Ninguém aperta parado: com a mão ainda a
+   caminho (75 % do gesto) o cano levava 10,3° e ficava torto até largar; com a
+   mão saindo 0,10 s antes de o botão largar, 10,8°, a 321°/s.
+
+   O CENÁRIO é o de quem joga sentado: a mão esquerda sai do colo e vai ao
+   guarda-mão em 0,40 s, com a curva de velocidade de um gesto humano (jerk
+   mínimo), os dedos levam 0,12 s para abrir, e as duas mãos tremem. A mão
+   direita aponta sempre para o mesmo lugar: tudo o que o cano sai dali é
+   tranco. A ÂNCORA é a mira do modelo desenhado (alça → massa).
+   ================================================================ */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+
+const G = Math.PI / 180, HZ = 72, CAB = [0, 1.2, 0], D0 = [0.17, -0.36, -0.38], COLO = [-0.25, -0.55, -0.15];
+const curva = x => { x = Math.max(0, Math.min(1, x)); return x * x * x * (10 - 15 * x + 6 * x * x); };
+const mistura = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
+const guarda = (vao, giro = 0) => { const c = Math.cos(giro * G), s = Math.sin(giro * G); return [D0[0] - 0.03 * c - vao * s, D0[1] + vao * 0.12, D0[2] + 0.03 * s - vao * c]; };
+
+describe('a segunda mão chega e sai sem girar a arma', () => {
+  let T, W, WR, criar, rig, dir, esq, grip;
+  before(async () => {
+    globalThis.self = globalThis.self || globalThis;
+    T = await import('three');
+    const { createWeapons } = await import('../js/weapons.js'), { createWeaponRig } = await import('../js/weaponrig.js');
+    const { createWeaponModels } = await import('../js/weaponmodels.js');
+    ({ createXrWeapon: criar } = await import('../js/xr/xrweapon.js'));
+    const cena = new T.Scene(), camera = new T.PerspectiveCamera(); rig = new T.Group(); cena.add(rig); rig.add(camera);
+    W = createWeapons({ camera }); WR = createWeaponRig({ arsenal: W.arsenal, camera, weaponRoot: W.weaponRoot });
+    await createWeaponModels({ arsenal: W.arsenal.map((g, i) => (i ? null : g)) }).ready;
+    WR.attachComplements(W.arsenal[0]);
+    [dir, esq] = [0, 1].map(() => { const m = { punho: new T.Group(), raio: new T.Group() }; rig.add(m.punho, m.raio); return m; });
+    dir.punho.add(W.weaponRoot);
+    grip = new T.Matrix4().compose(new T.Vector3(0.004, -0.0159, 0.0496), new T.Quaternion().setFromEuler(new T.Euler(Math.PI / 4, 0, 0)), new T.Vector3(1, 1, 1));
+  });
+
+  /* f(t) → { esq, aperta, forca, pulso }: devolve, por quadro, para onde o cano aponta (yaw em °, + = esquerda) e o desvio do rumo do pulso parado */
+  function roda(f, seg) {
+    const X = criar({ THREE: T, WeaponRig: WR, arsenal: W.arsenal }), gun = W.arsenal[0], cab = new T.Vector3(...CAB), out = [];
+    const gq = new T.Quaternion().setFromRotationMatrix(grip), gp = new T.Vector3().setFromMatrixPosition(grip);
+    const olhos = [-1, 1].map(s => { const m = new T.Matrix4().setPosition(s * 0.032, 1.2, 0); return { matrix: m, matrixWorld: m }; });
+    const trem = (t, k) => [1.3, 2.7, 4.1, 6.7, 8.9].reduce((s, h, i) => s + Math.sin(6.283 * h * t + k * 1.7 + i * i), 0) * 0.63;
+    for (let n = -72; n < seg * HZ; n++) {
+      const t = n / HZ, c = f(t);
+      const q = new T.Quaternion().setFromEuler(new T.Euler(trem(t, 0) * 0.22 * G, ((c.pulso || 0) + trem(t, 1) * 0.22) * G, 0, 'YXZ'));
+      dir.punho.position.set(...D0).add(cab); dir.punho.quaternion.copy(q).multiply(gq);
+      dir.raio.quaternion.copy(q); dir.raio.position.copy(dir.punho.position).sub(gp.clone().applyQuaternion(q));
+      esq.punho.position.set(...c.esq).add(cab).add(new T.Vector3(trem(t, 2), trem(t, 3), trem(t, 4)).multiplyScalar(0.001)); esq.punho.quaternion.copy(gq);
+      rig.updateMatrixWorld(true);
+      X.aplicar({ gun, weaponRoot: W.weaponRoot, punho: dir.punho, raio: dir.raio, apoio: esq.punho, cabeca: cab, dt: 1 / HZ, t: t + 2, vista: new T.Quaternion(),
+        olhos, rig, apoioBotao: !!c.aperta && n > -40, apoioForca: c.forca === undefined ? (c.aperta ? 1 : 0) : c.forca });
+      W.weaponRoot.updateMatrixWorld(true);
+      const s = WR.activeSight(gun), u = new T.Vector3(...s.front).applyMatrix4(gun.group.matrixWorld).sub(new T.Vector3(...s.eye).applyMatrix4(gun.group.matrixWorld)).normalize();
+      out.push({ t, yaw: Math.atan2(-u.x, -u.z) / G, fora: Math.acos(Math.min(1, -u.z)) / G, duas: X.duasMaos() });
+    }
+    return out;
+  }
+  const pico = (o, de) => Math.max(...o.filter(q => q.t >= de).map(q => q.fora));
+
+  for (const vao of [0.18, 0.28]) {
+    it(`apertar a 75 % do gesto, com ${vao * 100 | 0} cm entre as mãos: o cano não sai do lugar, e a arma ficou nas duas mãos`, t => {
+      const o = roda(s => ({ esq: mistura(COLO, guarda(vao), curva((s - 1) / 0.4)), aperta: s > 1.3 }), 2.4), p = pico(o, 1.3);
+      t.diagnostic(`pico ${p.toFixed(2)}°`);
+      assert.ok(o[o.length - 1].duas, 'a segunda mão não pegou: nada medido');
+      assert.ok(p < 2.5, `pegar levou o cano ${p.toFixed(1)}° para o lado`);
+    });
+  }
+  it('a mão que sai 0,10 s antes de o botão largar não leva o cano junto', t => {
+    const o = roda(s => ({ esq: mistura(guarda(0.28), COLO, curva((s - 1.5) / 0.4)), aperta: s < 1.6, forca: Math.max(0, Math.min(1, 1 - (s - 1.48) / 0.15)) }), 2.6), p = pico(o, 1.4);
+    t.diagnostic(`pico ${p.toFixed(2)}°`);
+    assert.ok(o.find(q => q.t > 1.4).duas && !o[o.length - 1].duas, 'o cenário não pegou ou não soltou');
+    assert.ok(p < 2.5, `soltar levou o cano ${p.toFixed(1)}° para o lado`);
+  });
+  /* o outro lado: a linha continua mandando em quem segura */
+  it('virar 30° em 0,35 s com as duas mãos, o pulso só a metade: o cano vira com as mãos', t => {
+    const o = roda(s => { const g = 30 * curva((s - 0.8) / 0.35); return { esq: guarda(0.28, g), aperta: true, pulso: g / 2 }; }, 1.8), fim = o[o.length - 1].yaw;
+    t.diagnostic(`virou ${fim.toFixed(1)}°`);
+    assert.ok(Math.abs(fim - 30) < 2, `as mãos viraram 30° e o cano ${fim.toFixed(1)}°`);
+  });
+  it('quem só afrouxa o aperto, devagar, continua mandando na arma', t => {
+    const o = roda(s => { const g = 10 * curva((s - 1.6) / 0.4); return { esq: guarda(0.28, g), aperta: true, forca: Math.max(0.5, 1 - Math.max(0, s - 0.5) * 0.7) }; }, 2.6), fim = o[o.length - 1].yaw;
+    t.diagnostic(`virou ${fim.toFixed(1)}°`);
+    assert.ok(Math.abs(fim - 10) < 1.5, `as mãos viraram 10° e o cano ${fim.toFixed(1)}°`);
+  });
+});

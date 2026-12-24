@@ -98,6 +98,14 @@ export const APOIO_ANGULO = 50 * Math.PI / 180;
    8 cm, 1 cm de tremor já são 7° de cano; uma mão amparando a outra no punho
    não é apoio de guarda-mão. */
 export const VAO_MIN = 0.12;
+/* Quando a linha entre as mãos manda na arma (ver `linha`): */
+const LINHA_TAU = 0.03;       // s: alisa a velocidade da mão, para um quadro de rastreio ruim não contar
+const LINHA_PARA = 0.25;      // m/s: a mão que chegava parou no guarda-mão
+const LINHA_ESPERA = 0.30;    // s: e se não parar, vale assim mesmo
+const LINHA_FOGE = 1.0;       // m/s em relação ao pulso: virar a arma com as duas mãos não passa de 0,6
+const LINHA_SALTO = 4;        // m/s num quadro: foi o rastreio que voltou, não a mão que correu
+const LINHA_DEDOS = 0.75;     // da força de há pouco: abaixo disto os dedos estão abrindo...
+const LINHA_AFROUXA = 1.5;    // 1/s: ...e quem só afrouxa o aperto, devagar, continua segurando
 
 /* A CULATRA NA CARA: a arma SOME, ela não é empurrada. Empurrar seria a
    correção intuitiva e é a errada — ela desgruda a arma da mão, que é
@@ -850,6 +858,14 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     gripAntes = aperta;
   }
 
+  /* a linha entre as mãos: 'chega' (a mão ainda vem), 'vale', 'sai' (a mão vai) */
+  const _relMao = new THREE.Vector3(), _velMao = new THREE.Vector3();
+  let linha = 'chega', forcaMax = 0, engateT = 0, temRel = false;
+  function soltarLinha() {
+    if (refValida) _residuo.copy(_q1).invert().multiply(_qBase);   // a arma fica onde estava
+    refValida = false;
+  }
+
   /* No corte a lâmina começa apontada para o lado: o golpe espera ela cruzar a
      frente da vista, e sai de qualquer jeito quando o braço para. */
   const _mAntes = new THREE.Vector3(), _mAgora = new THREE.Vector3(), _lamina = new THREE.Vector3();
@@ -921,6 +937,8 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        módulo se comporta exatamente como antes (arma sempre na mão, sem guia,
        sem coreografia de recarga). Fiação pela metade não pode piorar o jogo. */
     t = 0, vista = null, empunhar, apoioBotao, mirarBotao = false, tato = null,
+    /* quanto o grip esquerdo está apertado, 0..1: os dedos abrem antes de o botão largar */
+    apoioForca,
     /* as câmeras da sessão (`renderer.xr.getCamera().cameras`) e o pai delas */
     olhos = null, rig = null,
     /* { kit, granada, comer, mira }: o que o aperto faria AGORA. Sem ele, kit e
@@ -1018,9 +1036,24 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     if (temApoio !== apoiavaAntes) {
       apoiavaAntes = temApoio;
       if (temApoio && tato) { tato.emitir('apoio', { mao: 'left' }); tato.emitir('apoio', { mao: 'right' }); }
-      if (!temApoio && refValida) _residuo.copy(_q1).invert().multiply(_qBase);   // onde a arma estava
-      refValida = false;
+      forcaMax = 0; engateT = 0;
+      if (!temApoio) soltarLinha();
     }
+    /* A MÃO QUE CHEGA E A QUE VAI EMBORA NÃO GIRAM A ARMA. O jogador aperta com
+       a mão ainda a caminho e abre os dedos com ela já saindo; valendo a linha
+       entre as mãos nesses instantes, o cano levava 10° no aperto a 75 % do gesto
+       e 11 a 33° quando a mão saía 0,10 a 0,15 s antes de o botão largar. Chegando,
+       a linha só vale quando a mão para; dedos abrindo (ou a mão disparando para
+       longe do pulso), a arma fica onde está. */
+    _v1.set(0, 0, 0);
+    if (apoio) _v1.copy(_apoioMao).sub(_punhoMundo).applyQuaternion(_qVira.copy(_q1).invert());
+    if (dt > 0 && temRel && apoio && _v2.copy(_v1).sub(_relMao).divideScalar(dt).length() < LINHA_SALTO) _velMao.lerp(_v2, 1 - Math.exp(-dt / LINHA_TAU));
+    _relMao.copy(_v1); temRel = !!apoio;
+    const forca = apoioForca === undefined || prefs.apoio === 'alternar' ? 1 : apoioForca, corre = _velMao.length();
+    forcaMax = Math.max(forcaMax - LINHA_AFROUXA * Math.max(0, dt), forca); engateT += Math.max(0, dt);
+    if (!temApoio) linha = 'chega';
+    else if (forca < forcaMax * LINHA_DEDOS || corre > LINHA_FOGE) { if (linha === 'vale') soltarLinha(); linha = 'sai'; }
+    else if (corre < LINHA_PARA || linha === 'sai' && corre < LINHA_FOGE / 2 || engateT > LINHA_ESPERA && linha === 'chega') linha = 'vale';
     /* ---- rotação de mundo do quadro óptico (-Z = cano, +Y ≈ topo da mão) ----
        A LINHA ENTRE AS MÃOS manda na arma pelo quanto ela GIROU desde o engate,
        não pelo valor absoluto. O guarda-mão desenhado fica acima do punho (19°
@@ -1028,9 +1061,9 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
        vez que a mão encostava — o "aim shift when gripping with the off-hand"
        da referência §2.2 — e o filtro que disfarçava o salto deixava a arma
        120 ms atrás da mão, contra B2. */
-    _residuo.slerp(_qVira.identity(), 1 - Math.exp(-SUAVIZA_MAOS * Math.max(0, dt)));
+    if (linha !== 'sai') _residuo.slerp(_qVira.identity(), 1 - Math.exp(-SUAVIZA_MAOS * Math.max(0, dt)));
     _qBase.copy(_q1).multiply(_residuo);
-    if (temApoio) {
+    if (temApoio && linha === 'vale') {
       _dirMaos.copy(_apoioMao).sub(_punhoMundo).normalize();
       if (!refValida) {
         _apoioRef.copy(_dirMaos).applyQuaternion(_qVira.copy(_qBase).invert());
@@ -1360,7 +1393,7 @@ export function createXrWeapon({ THREE, WeaponRig, arsenal }) {
     armaDoNo = null; temDesenhada = false;
     if (WeaponRig.colimar) WeaponRig.colimar(false);
     vivo = false; gunAtual = null; Firmeza.reset(); Coice.reset();
-    adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = false; _residuo.identity(); naCara = false;
+    adsT = 0; engatado = false; temApoio = apoiavaAntes = refValida = temRel = false; linha = 'chega'; _residuo.identity(); naCara = false;
     coldreK = 0; empunhadaAntes = true; temSegmento = false;
     guiaPerto = 0; miraDentroAntes = false; miraUltimoPulso = -1e9;
     recEvento = null;
