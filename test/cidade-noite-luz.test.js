@@ -1,0 +1,81 @@
+/* ================================================================
+   A RUA À NOITE: A LUZ PINTADA DOS POSTES (js/urbano.js, manchasDeLuz).
+
+   O chão da avenida ficava a 3 de 255. A luz é uma textura por cima da cidade, e o
+   asfalto que se pisa são DUAS malhas: a rua da cidade e a estrada que entra nela.
+   A mancha tem de atravessar a emenda, e tem de apagar quando a cidade cai — a
+   estrada continua lá, os postes não. Mede a luz que sai do chão desenhado
+   (alvo em ponto flutuante, sem a curva de tom da tela).
+   ================================================================ */
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame } = require('./helpers/harness.js');
+
+const SKIP = !CHROME && 'Chrome não encontrado';
+
+describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
+  let h, r;
+  before(async () => {
+    h = await bootGame({ port: 28466 });
+    r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, S = G.Structures, scene = MP.scene, R = MP.renderer;
+      const { CITY_CENTER: C } = await import('/js/citylayout.js');
+      window.QA.reset(C.x + 26, C.z + 50);
+      const hora = tod => { for (let i = 0; i < 20; i++) { G.Env.tod = tod; G.Env.weather = 'limpo'; window.QA.tick(1); } };
+      const alvo = new T.WebGLRenderTarget(16, 16, { type: T.FloatType });
+      const cam = new T.PerspectiveCamera(4, 1, 0.1, 60), ray = new T.Raycaster(), px = new Float32Array(16 * 16 * 4);
+      // de cima, a 12 m: média da luz num quadrado de 0,8 m, e a malha que está ali
+      const chao = (lx, lz) => {
+        const x = C.x + lx, z = C.z + lz, y = G.heightAt(x, z);
+        cam.position.set(x, y + 12, z); cam.up.set(0, 0, -1); cam.lookAt(x, y, z); cam.updateMatrixWorld(true);
+        ray.set(cam.position, new T.Vector3(0, -1, 0)); ray.far = 14;
+        const malhas = []; scene.traverse(o => { if (o.isMesh && ['pistaMesh', 'cityTrimMesh'].includes(o.name) && o.visible) malhas.push(o); });
+        const hit = ray.intersectObjects(malhas, false)[0], antes = R.getRenderTarget();
+        R.setRenderTarget(alvo); R.clear(); R.render(scene, cam); R.readRenderTargetPixels(alvo, 0, 0, 16, 16, px); R.setRenderTarget(antes);
+        let s = 0; for (let i = 0; i < px.length; i += 4) s += (px[i] + px[i + 1] + px[i + 2]) / 3;
+        return { luz: s / 256, malha: hit && hit.object.name };
+      };
+      const eixo = () => { const o = []; for (let lz = 44; lz <= 57; lz += 0.5) o.push({ lz, ...chao(24.4, lz) }); return o; };
+      const entradas = () => [62, -45].map(lz => ({ lz, ...chao(24.4, lz) }));   // onde se está ao chegar pelo sul e pelo norte
+      hora(0.5); const dia = eixo();
+      hora(0.95); const noite = eixo(), chegada = entradas();
+      S.city.destroy(); hora(0.95); const caida = eixo(), semPoste = entradas();
+      S.city.restore(); hora(0.95); const volta = eixo();
+      alvo.dispose();
+      return { dia, noite, caida, volta, chegada, semPoste };
+    });
+  });
+  after(async () => { if (h) await h.close(); });
+
+  const da = (lista, malha) => lista.filter(p => p.malha === malha);
+  const media = l => l.reduce((s, p) => s + p.luz, 0) / l.length;
+
+  it('a sonda vê as duas malhas do asfalto, dos dois lados da emenda', () => {
+    assert.ok(da(r.noite, 'cityTrimMesh').length >= 4 && da(r.noite, 'pistaMesh').length >= 4, JSON.stringify(r.noite));
+  });
+
+  it('a mancha atravessa a emenda: de um lado e do outro a luz é parecida', () => {
+    const i = r.noite.findIndex((p, k) => k && p.malha === 'pistaMesh' && r.noite[k - 1].malha === 'cityTrimMesh');
+    assert.ok(i > 0, 'emenda não encontrada');
+    const rua = media(r.noite.slice(Math.max(0, i - 3), i)), estrada = media(r.noite.slice(i, i + 3));
+    assert.ok(estrada > rua * 0.5 && estrada < rua * 2, `na emenda a luz pula de ${rua.toFixed(4)} para ${estrada.toFixed(4)}`);
+  });
+
+  it('as duas entradas têm luz no asfalto da estrada', () => r.chegada.forEach((p, i) => {
+    assert.equal(p.malha, 'pistaMesh');
+    assert.ok(p.luz > r.semPoste[i].luz * 2, `z ${p.lz}: ${p.luz.toFixed(4)} com poste, ${r.semPoste[i].luz.toFixed(4)} sem`);
+  }));
+
+  it('cidade derrubada apaga: a estrada não fica iluminada por poste que caiu', () => {
+    const l = lista => media(da(lista, 'pistaMesh').filter(p => p.lz <= 55));
+    assert.ok(l(r.noite) > l(r.caida) * 2, `de pé ${l(r.noite).toFixed(4)}, derrubada ${l(r.caida).toFixed(4)}`);
+    assert.ok(Math.abs(l(r.volta) / l(r.noite) - 1) < 0.1, `restaurada ${l(r.volta).toFixed(4)}, antes ${l(r.noite).toFixed(4)}`);
+  });
+
+  it('de dia a mancha não existe', async () => {
+    assert.equal(await h.play(() => { const G = window.__game; for (let i = 0; i < 20; i++) { G.Env.tod = 0.5; window.QA.tick(1); } return window.__MP.scene.userData.luzDaRua.uNoite.value; }), 0);
+    assert.ok(media(r.dia) > media(r.noite) * 2, `dia ${media(r.dia).toFixed(4)}, noite ${media(r.noite).toFixed(4)}`);
+  });
+
+  it('nenhum erro de página', () => assert.deepEqual(h.pageErrors || [], []));
+});

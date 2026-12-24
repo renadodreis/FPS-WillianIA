@@ -869,12 +869,17 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
   for (const s of [-1, 1]) for (const t of [-1, 1])
     poste(s < 0 ? transversal.x0 - eo : transversal.x1 + eo, t < 0 ? avenida.z0 - eo : avenida.z1 + eo, 0, -t, true);
   nasCalcadas(avenida); nasCalcadas(transversal);
+  /* as duas entradas: um par na beira da estrada, depois do fim da calçada (o chão
+     ali já é relevo: o pé desce mais) */
+  const entradas = [60, -43];
+  for (const z of entradas) for (const s of [-1, 1]) poste(s < 0 ? transversal.x0 - eo : transversal.x1 + eo, z, -s, 0);
   const pecasDosPostes = [], luzes = [];
   /* luz desenhada (malha das luminárias): só aparência, sempre colada numa peça que barra bala */
   const luz = (w, h, d, x, y, z, cor) => luzes.push({ w, h, d, x, y, z, cor });
   for (const L of postes) {
     const wx = cx + L.x, wz = cz + L.z, P = p => pecasDosPostes.push(p);
-    P(macica(acab(0.34, 0.5, 0.34, wx, gy + 0.25, wz, 0x4a4e55)));
+    const fundo = entradas.includes(L.z) ? 0.5 : 0;
+    P(macica(acab(0.34, 0.5 + fundo, 0.34, wx, gy + 0.25 - fundo / 2, wz, 0x4a4e55)));
     P(macica(tambor(0.1, 2.8, wx, gy + 1.9, wz, 0x3a3e44, 8)));
     P(tambor(0.075, 2.5, wx, gy + 4.55, wz, 0x3a3e44, 8));
     P(acab(0.08 + 1.4 * Math.abs(L.hx), 0.08, 0.08 + 1.4 * Math.abs(L.hz), wx + 0.7 * L.hx, gy + 5.74, wz + 0.7 * L.hz, 0x3a3e44));     // braço

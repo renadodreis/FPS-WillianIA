@@ -246,9 +246,9 @@ if ( vidro > 0.02 ) {
 } else totalEmissiveRadiance = vec3( 0.0 );`;
 
 /* A LUZ DOS POSTES E DAS VITRINES, pintada: um mapa de quanta luz chega em cada
-   ponto do chão da cidade (128 m, meio metro por ponto). O asfalto da avenida à
+   ponto do chão da cidade e das entradas (160 m, 0,6 m por ponto). O asfalto da avenida à
    noite era preto. `quanto()` diz de 0 a 1 o quão noite é. */
-const LADO_MANCHA = 256, MANCHA_M = 128, FORCA_MANCHA = 2.8;
+const LADO_MANCHA = 256, MANCHA_M = 160, FORCA_MANCHA = 2.8;
 export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento }, quanto) {
   const n = LADO_MANCHA, soma = new Float32Array(n * n * 3), passo = MANCHA_M / n;
   const acende = (raio, x0, x1, z0, z1, [r, g, b], luz) => {
