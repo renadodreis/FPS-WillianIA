@@ -24,6 +24,11 @@ const { LER_BONECO } = require('./helpers/boneco.js');
 
 const PORT = 4050;
 const V3 = { width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+/* o vento da grama em instantes FIXOS da partida (s): com o relógio correndo, o
+   agachado e o em pé eram medidos em rajadas diferentes, e num rumo em que
+   sobram 1 ou 2 px do corpo a comparação virava sorteio (6 de 84 invertidas, com
+   o vento de antes e com o de agora) */
+const INSTANTES = [0, 37.5, 120.25, 303.7, 611.1, 902.4, 1333.3, 1750, 2222.2, 2801.9, 3100.6, 3599];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function instalar() {
@@ -134,7 +139,7 @@ function instalar() {
     },
     /* um quadro: atirador a `d` m do alvo no rumo `rumo`, olhando para o
        tronco dele; o alvo na posição T (onde o servidor o põe) */
-    quadro(T, d, rumo) {
+    quadro(T, d, rumo, instantes) {
       const t = alvo();
       const sx = T.x + d * Math.sin(rumo), sz = T.z + d * Math.cos(rumo);
       window.QA.reset(sx, sz); window.QA.tick(40); // a grama em volta do atirador enche
@@ -149,15 +154,25 @@ function instalar() {
       // visada livre do olho ao alvo (tronco): sem árvore/rocha/estrutura no meio
       const dir = new THREE.Vector3(T.x, y + 1.0, T.z).sub(o), len = dir.length();
       const livre = MP.rayBlockedAt(o, dir.normalize(), len) >= len - 0.3;
-      const gs = gramas();
+      const gs = gramas(), relogio = (gs[0].material.uniforms || gs[0].material.userData.uniforms).uTime, agora = relogio.value;
+      // a soma do corpo em todos os instantes; e o pior caso da assistência
+      let somaCorpo = 0;
+      const porInstante = [];
+      for (const q of instantes) {
+        relogio.value = q;
+        const n = V.px(t, { nome: false });
+        somaCorpo += n; porInstante.push([n, V.assiste(t)]);
+      }
+      relogio.value = instantes[0];
       const com = V.px(t), comCorpo = V.px(t, { nome: false });
       const assistComGrama = V.assiste(t);
       for (const g of gs) g.visible = false;
       const sem = V.px(t), semCorpo = V.px(t, { nome: false });
       const assistSemGrama = V.assiste(t);
       for (const g of gs) g.visible = true;
+      relogio.value = agora;
       V.voltar();
-      return { d, rumo: +(rumo / Math.PI * 180).toFixed(0), livre, com, sem, comCorpo, semCorpo, assistComGrama, assistSemGrama };
+      return { d, rumo: +(rumo / Math.PI * 180).toFixed(0), livre, com, sem, comCorpo, semCorpo, somaCorpo, porInstante, assistComGrama, assistSemGrama };
     },
     /* lugar de campo aberto com grama cheia: fora da cidade, do vulcão, da
        água e do deserto, chão quase plano, e lâminas de pé em volta (a amostra
@@ -296,8 +311,8 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
      lâmina MAIS alta é 1,33 m, mas a lâmina média tem 0,97 m (js/grass.js:
      altura uniforme em 0,62–1,33 m) e afunila até 1,8 cm na ponta: a cabeça
      do agachado (0,89–1,33 m) fica na faixa em que quase só pontas passam.
-     Medido a 30 m, 8 rumos: em pé ~58 % do corpo aparece no mato, agachado
-     ~32 % — metade, e NUNCA zero. Afundar o boneco mais 0,4 m (cabeça a
+     Medido a 30 m, 8 rumos: em pé ~48 % do corpo aparece no mato, agachado
+     ~34 % — metade, e NUNCA zero. Afundar o boneco mais 0,4 m (cabeça a
      0,68 m) ainda deixa 16,5 % à mostra (sonda da rodada, fora do teste).
      Por isso o caso trava o que é verdade e não pode regredir: agachado
      mostra MENOS que em pé em todo rumo limpo, a tela mostra o boneco sem a
@@ -310,7 +325,7 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
     const medir = async (crouch) => {
       await posturaDoHost(crouch);
       const out = [];
-      for (const d of [30, 60]) for (const r of rumos) out.push(await h.play((T, d, r) => window.POSTURA.quadro(T, d, r), T, d, r));
+      for (const d of [30, 60]) for (const r of rumos) out.push(await h.play((T, d, r, q) => window.POSTURA.quadro(T, d, r, q), T, d, r, INSTANTES));
       return out;
     };
     const emPe = await medir(0), agach = await medir(1);
@@ -318,7 +333,8 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
     const linhas = emPe.map((p, i) => {
       const a = agach[i];
       return `${p.d} m ${String(p.rumo).padStart(3)}° livre=${p.livre} | em pé ${p.com}/${p.sem} px (corpo ${p.comCorpo}/${p.semCorpo}) assist ${p.assistComGrama} | ` +
-        `agachado ${a.com}/${a.sem} px (corpo ${a.comCorpo}/${a.semCorpo}) assist ${a.assistComGrama} (sem grama ${a.assistSemGrama})`;
+        `agachado ${a.com}/${a.sem} px (corpo ${a.comCorpo}/${a.semCorpo}) assist ${a.assistComGrama} (sem grama ${a.assistSemGrama}) | ` +
+        `soma dos ${INSTANTES.length} instantes: em pé ${p.somaCorpo}, agachado ${a.somaCorpo} px`;
     });
     console.log('  [grama] com grama / sem grama\n  ' + linhas.join('\n  '));
     const soma = (xs, k) => xs.reduce((a, x) => a + x[k], 0);
@@ -333,19 +349,27 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
     const v30 = emPe.map((p, i) => [p, agach[i]]).filter(([p, a]) => p.d === 30 && p.livre && p.semCorpo >= 30 && a.semCorpo >= 20);
     const tela = v30.length >= 6 ? '' : JSON.stringify(await h.play(() => window.POSTURA.tela()));
     assert.ok(v30.length >= 6, `poucos rumos limpos a 30 m para medir: ${v30.length} · tela: ${tela}`);
-    for (const [p, a] of v30) {
-      const fp = p.comCorpo / p.semCorpo, fa = a.comCorpo / a.semCorpo;
-      assert.ok(fa < fp, `30 m ${p.rumo}°: agachado mostra ${(100 * fa).toFixed(0)} % no mato, em pé ${(100 * fp).toFixed(0)} %`);
-      assert.ok(a.comCorpo < p.comCorpo, `30 m ${p.rumo}°: agachado ${a.comCorpo} px ≥ em pé ${p.comCorpo} px`);
+    /* rumo que VALE: em pé o mato deixa ver ao menos 1 px por instante, em média.
+       Quase todos têm de valer, e em todo rumo que vale o agachado mostra menos,
+       em pixel e em fração do corpo — a 60 m também */
+    const N = INSTANTES.length, limpos = emPe.map((p, i) => [p, agach[i]]).filter(([p, a]) => p.livre && p.semCorpo >= (p.d === 30 ? 30 : 12) && a.semCorpo >= (p.d === 30 ? 20 : 8));
+    const valem = limpos.filter(([p]) => p.somaCorpo >= N);
+    console.log(`  [rumos] ${valem.length} de ${limpos.length} limpos valem (${limpos.length - v30.length} deles a 60 m)`);
+    assert.ok(valem.length >= limpos.length - 1, `só ${valem.length} de ${limpos.length} rumos limpos mostram o corpo em pé`);
+    for (const [p, a] of valem) {
+      const fp = p.somaCorpo / p.semCorpo / N, fa = a.somaCorpo / a.semCorpo / N;
+      assert.ok(a.somaCorpo < p.somaCorpo, `${p.d} m ${p.rumo}°: agachado ${a.somaCorpo} px ≥ em pé ${p.somaCorpo} px em ${N} instantes`);
+      assert.ok(fa < fp, `${p.d} m ${p.rumo}°: agachado mostra ${(100 * fa).toFixed(1)} % no mato, em pé ${(100 * fp).toFixed(1)} %`);
     }
-    const totP = soma(v30.map(x => x[0]), 'comCorpo') / soma(v30.map(x => x[0]), 'semCorpo');
-    const totA = soma(v30.map(x => x[1]), 'comCorpo') / soma(v30.map(x => x[1]), 'semCorpo');
+    const fracao = k => soma(v30.map(x => x[k]), 'somaCorpo') / soma(v30.map(x => x[k]), 'semCorpo') / N;
+    const totP = fracao(0), totA = fracao(1);
+    console.log(`  [30 m, ${N} instantes] em pé ${(100 * totP).toFixed(1)} %, agachado ${(100 * totA).toFixed(1)} %`);
     assert.ok(totA <= 0.7 * totP, `30 m: agachado mostra ${(100 * totA).toFixed(1)} % contra ${(100 * totP).toFixed(1)} % em pé — agachar quase não esconde`);
     for (const a of agach) {
       // o nome flutuante (2,35 m) não denuncia quem agachou: com e sem ele, o mesmo
       assert.equal(a.com, a.comCorpo, `${a.d} m ${a.rumo}°: o nome flutuante apareceu sobre o agachado (${a.com} × ${a.comCorpo} px)`);
       // quem a grama cobre quase inteiro não recebe assistência
-      if (a.comCorpo <= 0.1 * a.semCorpo) assert.equal(a.assistComGrama, false, `${a.d} m ${a.rumo}°: assistência grudou no agachado coberto`);
+      a.porInstante.forEach(([n, assiste], i) => { if (n <= 0.1 * a.semCorpo) assert.equal(assiste, false, `${a.d} m ${a.rumo}°, vento em ${INSTANTES[i]} s: assistência grudou no agachado coberto (${n} de ${a.semCorpo} px)`); });
     }
   });
 
