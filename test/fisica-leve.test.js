@@ -69,4 +69,44 @@ describe('Física leve — a mesma conta do cannon-es', () => {
     }
     assert.ok(bateu > 100 && dormiu > 200, `o mundo do teste precisa bater e dormir (${bateu}, ${dormiu})`);
   });
+
+  /* o raio da roda: a mesma lista de corpos, na mesma ordem, com corpo que entra,
+     sai, muda de lugar e cai no meio. A âncora é o `aabbQuery` de fábrica. */
+  it('quem está perto do raio é o mesmo de fábrica, e quase ninguém é aberto', () => {
+    let achou = 0, abertos = 0, corpos = 0;
+    for (let s = 1; s <= 12; s++) {
+      const { w, r } = mundo(s * 104729, true), fabrica = new CANNON.SAPBroadphase(w);
+      const paredes = w.bodies.filter(b => b.mass === 0);
+      for (let q = 0; q < 200; q++) {
+        if (q === 40) w.removeBody(paredes[3]);
+        if (q === 80) w.addBody(paredes[3]);
+        if (q === 120) for (const b of paredes.slice(5, 25)) { b.position.z += 11; b.aabbNeedsUpdate = true; }   // fora do eixo da ordenação
+        w.step(1 / 60, 1 / 60, 3);
+        w.broadphase.dirty = true;                       // o cannon-es levanta isto a cada passo
+        fabrica.axisList = w.broadphase.axisList; fabrica.dirty = false;
+        for (let k = 0; k < 4; k++) {
+          const x = (r() - 0.5) * 62, z = (r() - 0.5) * 62, meio = k ? 0.01 : 4;
+          const caixa = new CANNON.AABB({ lowerBound: new CANNON.Vec3(x - meio, -1, z - meio), upperBound: new CANNON.Vec3(x + meio, 3, z + meio) });
+          const meu = w.broadphase.aabbQuery(w, caixa, []), dele = fabrica.aabbQuery(w, caixa, []);
+          assert.deepEqual(meu.map(b => b.id), dele.map(b => b.id), `mundo ${s}, passo ${q}`);
+          achou += dele.length;
+          // quantos corpos ele abriu: conta as perguntas à caixa de cada um
+          const de = CANNON.AABB.prototype.overlaps; let n = 0;
+          CANNON.AABB.prototype.overlaps = function (o) { n++; return de.call(this, o); };
+          try { w.broadphase.aabbQuery(w, caixa, []); } finally { CANNON.AABB.prototype.overlaps = de; }
+          if (k) { abertos += n; corpos += w.bodies.length; }
+        }
+      }
+      // a parede que saiu, a que voltou e as que andaram: ninguém mais refaz a tabela
+      assert.ok(w.broadphase.tabelas <= 5, `mundo ${s}: a tabela se refez ${w.broadphase.tabelas} vezes em 200 passos`);
+      // parede que muda de lugar com tudo parado, fora do eixo da ordenação: só a caixa dela conta
+      const movida = paredes[9], caixa = new CANNON.AABB();
+      w.broadphase.aabbQuery(w, movida.aabb, []);
+      movida.position.z += 23; movida.aabbNeedsUpdate = true; w.broadphase.dirty = true;
+      caixa.lowerBound.set(movida.position.x - 0.1, 0, movida.position.z - 0.1); caixa.upperBound.set(movida.position.x + 0.1, 2, movida.position.z + 0.1);
+      assert.ok(w.broadphase.aabbQuery(w, caixa, []).includes(movida), `mundo ${s}: a parede mudou de lugar e o raio não viu`);
+    }
+    assert.ok(achou > 5000, `o teste precisa achar gente (${achou})`);
+    assert.ok(abertos < corpos * 0.25, `${abertos} caixas abertas de ${corpos}: voltou a percorrer todo mundo`);
+  });
 });

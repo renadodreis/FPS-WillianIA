@@ -8,14 +8,17 @@
    passo, até três passos por quadro. Medido no Quest 3: 1,5 ms por quadro com
    os veículos parados.
 
-   Três trocas, todas com a mesma resposta (test/fisica-leve.test.js compara
+   Quatro trocas, todas com a mesma resposta (test/fisica-leve.test.js compara
    número a número com o cannon-es de fábrica):
 
      - durante o `step`, `world.bodies` é a lista dos que podem se mexer.
        Colisão e raio não passam por ela: usam a lista do broadphase;
      - a matriz de colisão vira o dicionário do próprio cannon-es
        (`ObjectCollisionMatrix`), que só guarda par que encostou;
-     - o broadphase só reordena quando alguma caixa saiu do lugar.
+     - o broadphase só reordena quando alguma caixa saiu do lugar;
+     - o raio da roda acha quem está perto numa tabela de números. O cannon-es
+       abria os 1 370 corpos, espalhados pela memória, quatro vezes por passo:
+       0,95 ms por quadro ao volante no Quest 3.
    ================================================================ */
 import * as CANNON from 'cannon-es';
 
@@ -24,12 +27,23 @@ const EIXO = ['x', 'y', 'z'];
 export function ordenarSoSeMudou(broadphase) {
   const ordenar = broadphase.sortList;
   let lista = null, n = -1, eixo = -1, ultimo = null;
+  /* AS PAREDES em ordem, com o xz da caixa de cada uma: [x0, x1, z0, z1]. O carro que
+     passa por elas muda a lista, não a ordem ENTRE elas: a tabela fica. */
+  let paredes = [], moveis = [], caixas = new Float64Array(0), velha = true;
+  function tabelar(L) {
+    paredes = []; moveis = [];
+    for (const b of L) (b.type === CANNON.Body.STATIC ? paredes : moveis).push(b);
+    if (caixas.length < paredes.length * 4) caixas = new Float64Array(paredes.length * 4 + 256);
+    paredes.forEach(({ aabb: { lowerBound: a, upperBound: c } }, i) => caixas.set([a.x, c.x, a.z, c.z], i * 4));
+    velha = false; broadphase.tabelas = (broadphase.tabelas || 0) + 1;   // QA
+  }
   broadphase.sortList = function sortList() {
     const L = this.axisList, N = L.length, k = EIXO[this.axisIndex];
     let fora = L !== lista || N !== n || this.axisIndex !== eixo || L[N - 1] !== ultimo;
+    if (fora) velha = true;                       // entrou ou saiu gente
     for (let i = 0; i !== N; i++) {
       const b = L[i];
-      if (b.aabbNeedsUpdate) b.updateAABB();
+      if (b.aabbNeedsUpdate) { b.updateAABB(); if (b.type === CANNON.Body.STATIC) velha = true; }
       else if (b.type === CANNON.Body.STATIC) continue;
       if (fora) continue;
       const v = b.aabb.lowerBound[k];
@@ -38,6 +52,28 @@ export function ordenarSoSeMudou(broadphase) {
     }
     if (fora) ordenar.call(this);
     lista = L; n = N; eixo = this.axisIndex; ultimo = L[N - 1];
+  };
+  /* a mesma lista de corpos, na mesma ordem, do `aabbQuery` de fábrica. A caixa de
+     parede é a do começo do passo: é quando o `sortList` a confere. */
+  broadphase.aabbQuery = function aabbQuery(world, aabb, result = []) {
+    const L = this.axisList;
+    if (this.dirty || L !== lista || L.length !== n || L[n - 1] !== ultimo) { this.sortList(); this.dirty = false; }
+    if (velha) tabelar(L);
+    const x0 = aabb.lowerBound.x, x1 = aabb.upperBound.x, z0 = aabb.lowerBound.z, z1 = aabb.upperBound.z;
+    const N = paredes.length, k = EIXO[this.axisIndex], ini = result.length;
+    for (let i = 0, j = 0; i !== N; i++, j += 4) {
+      if (caixas[j] > x1 || caixas[j + 1] < x0 || caixas[j + 2] > z1 || caixas[j + 3] < z0) continue;
+      if (paredes[i].aabb.overlaps(aabb)) result.push(paredes[i]);
+    }
+    for (const b of moveis) {
+      if (b.aabbNeedsUpdate) b.updateAABB();
+      if (!b.aabb.overlaps(aabb)) continue;
+      const v = b.aabb.lowerBound[k];
+      let i = result.length;
+      while (i > ini && result[i - 1].aabb.lowerBound[k] > v) i--;
+      result.splice(i, 0, b);
+    }
+    return result;
   };
   return broadphase;
 }
