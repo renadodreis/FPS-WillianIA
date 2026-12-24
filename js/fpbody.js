@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepRiggedMesh } from './meshutils.js';
 import { PULSO } from './weaponrig.js';
 import { acabarPano } from './acabamento.js';
+import { fecharGola } from './fpgola.js';
 
 export function createFpBody(deps) {
   const { camera, player, getGun, weaponRoot } = deps;
@@ -253,6 +254,10 @@ export function createFpBody(deps) {
        leitura de altura da cabeça enlouquecer */
     cloakMax: 3,
     kneeOut: 0.25,         // joelhos abrem um pouco para fora ao dobrar
+    /* A PASSADA DO HEADSET (ver `passadaXR`): fração do passo com o pé no chão,
+       altura do pé no ar, andando e correndo, e o mergulho do corpo no pouso. */
+    apoioAndar: 0.58, apoioCorrer: 0.38, peAlto: 0.10, peAltoCorrer: 0.20,
+    joelhoAndando: 0.03, pousoMax: 0.045, pousoPorVel: 0.006, pousoVolta: 7,
   };
 
   const B = {};            // ossos por apelido
@@ -331,7 +336,7 @@ export function createFpBody(deps) {
   let legPairs = null; // montado uma vez, quando o rig fica pronto
   let legLen = null;   // { r: {a, b}, l: {a, b} } coxa/canela
   let pernaDobra = 0;  // quanto a perna encurta até o joelho chegar no limite (m)
-  let vertsApagados = 0;  // vértices tirados da malha (ver apagarOsso/recortarOlho)
+  let vertsApagados = 0;  // vértices tirados da malha (ver apagarOsso)
   let sentinelas = [];    // todos os vértices da malha, para a varredura rolante
   const suspeitos = [];   // os que já violaram: verificados todo frame (ver recuarDoOlho)
   let recuoOlho = 0;      // quanto o corpo recuou neste frame (m) — QA
@@ -408,7 +413,8 @@ export function createFpBody(deps) {
         if (iAlvo.has(si.getY(v))) w += sw.getY(v);
         if (iAlvo.has(si.getZ(v))) w += sw.getZ(v);
         if (iAlvo.has(si.getW(v))) w += sw.getW(v);
-        marca[v] = w >= OSSO_W ? 1 : 0;
+        if (w < OSSO_W) return null;      // malha do corpo: o pescoço dela fecha a gola (js/fpgola.js)
+        marca[v] = 1;
       }
       return marca;
     });
@@ -417,61 +423,31 @@ export function createFpBody(deps) {
   /* ================================================================
      O RECORTE DO OLHO — a bolha que nenhuma malha do corpo ocupa.
 
-     O critério I3 proíbe geometria a menos de 0,15 m do olho, e o modelo é
-     ESTILIZADO: mesmo com a cabeça fora da malha, o alto do ombro fica a
-     0,053 m abaixo da câmera e a gola chega a 0,11 m. Nenhum valor de
-     `eyeDrop` conserta isso sem enfiar a câmera no peito — a proporção do
-     boneco é essa (do topo do crânio ao ombro ele tem 0,22 m; gente tem
-     0,36 m). O que a Valve fez com esse mesmo problema foi não desenhar
-     corpo nenhum em Alyx, e o critério C5 aceita as duas saídas; aqui a
-     saída é intermediária e é a do gênero: o corpo fica, e o que cai DENTRO
-     da bolha do olho sai da malha.
+     O critério I3 proíbe geometria a menos de 0,15 m do olho, e a gola deste
+     boneco estilizado chegava a 0,11 m. O que caía na bolha era APAGADO, e o
+     tronco ficava sem tampa: em VR, olhando para baixo, via-se o avesso do peito
+     (98,8 % do corpo na vista). Agora o trecho DESCE para a beira da bolha
+     (js/fpgola.js), com a mesma folga e sem buraco.
 
-     A bolha é medida na POSE DE DESCANSO, no espaço da RAIZ do corpo, e o
-     centro dela é o OLHO — que em VR mora `RECUO` à frente da raiz
-     (js/xr/xrbody.js). Como o corte é estático e a raiz carrega a escala do
-     avatar, o raio é escolhido para o pior caso da trava de escala:
-     `eyeCut × 0,70 = 0,182 m` de folga real contra os 0,15 m exigidos.
+     O centro é o OLHO, que em VR mora `RECUO` à frente da raiz
+     (js/xr/xrbody.js), e a raiz carrega a escala do avatar: no pior caso da
+     trava sobram `eyeCut × 0,70` = 0,21 m.
      ================================================================ */
   function recortarOlho(model, raiz) {
     const tanV = Math.tan((camera.fov || 75) * Math.PI / 360);
     const tanH = tanV * (camera.aspect || 1);
-    const olho = new THREE.Vector3(0, 0, -TUNE.eyeCutZ);
-    const _p = new THREE.Vector3();
-    const _m = new THREE.Matrix4();
-    return apagarSe(model, (o, g) => {
-      /* SÓ MATRIZ LOCAL, e isto custou uma rodada: no instante em que o GLB
-         chega, `matrixWorld` da raiz e dos ossos ainda não descrevem a mesma
-         coisa (o corpo é filho da câmera, e a câmera desta página ainda não
-         foi posta no lugar do frame). Medido: o corte varreu a malha inteira
-         e apagou ZERO vértice, porque cada vértice caía num sistema de
-         coordenadas diferente do centro da bolha.
-
-         Na POSE DE DESCANSO o skinning é a identidade por construção
-         (`boneInverse` é a inversa do osso na bind), então o vértice bruto do
-         atributo JÁ é a posição de descanso no espaço da malha. Subir daí até
-         a raiz pela cadeia de matrizes LOCAIS não depende de nada externo. */
-      _m.identity();
-      for (let p = o; p && p !== raiz; p = p.parent) { p.updateMatrix(); _m.premultiply(p.matrix); }
-      const pos = g.attributes.position;
-      const n = pos.count;
-      const marca = new Uint8Array(n);
-      let algum = 0;
-      for (let v = 0; v < n; v++) {
-        _p.fromBufferAttribute(pos, v).applyMatrix4(_m);
-        if (_p.distanceTo(olho) >= TUNE.eyeCut) continue;
-        marca[v] = 1; algum++;
-        recorteCaixa.expandByPoint(_p);
-        /* E QUANTO DISSO O JOGADOR DE MONITOR VIA? No desktop o corpo é filho
-           da câmera e a raiz É o olho, então este ponto já está em coordenadas
-           de câmera. O teste é o frustum: à frente do plano near e dentro do
-           cone. É o número que diz se o recorte cobrou preço no jogo que já
-           está no ar — e ele não pode ficar sem medida só porque a captura de
-           tela do harness não pega o canvas WebGL. */
-        if (-_p.z > camera.near
-          && Math.abs(_p.y) <= tanV * -_p.z && Math.abs(_p.x) <= tanH * -_p.z) recorteNaVista++;
-      }
-      return algum ? marca : null;
+    /* No desktop o corpo é filho da câmera e a raiz É o olho: o ponto já está em
+       coordenadas de câmera. Conta quem estava ou passou a estar no frustum do
+       monitor, que não pode mudar por causa do VR. O pescoço só conta no destino:
+       onde ele estava, a 4 cm do olho, nunca foi desenhado (saía com a cabeça). */
+    const naVista = p => -p.z > camera.near && Math.abs(p.y) <= tanV * -p.z && Math.abs(p.x) <= tanH * -p.z;
+    fecharGola({
+      model, raiz, cabeca: B.head, peito: B.chest, raio: TUNE.eyeCut,
+      olho: new THREE.Vector3(0, 0, -TUNE.eyeCutZ),
+      mudou: (antes, depois, pescoco) => {
+        recorteCaixa.expandByPoint(antes);
+        if ((!pescoco && naVista(antes)) || naVista(depois)) recorteNaVista++;
+      },
     });
   }
 
@@ -645,16 +621,13 @@ export function createFpBody(deps) {
          0,15 m do olho. Objeto invisível na tela continua sendo geometria no
          olho — o critério mede a MALHA, e a malha estava lá.
 
-         Aqui o triângulo que tem qualquer vértice da cabeça é apagado do
-         índice E o vértice sai do atributo: sobra malha, não vértice órfão.
-         Isso NÃO é perda de conteúdo (a cabeça já era invisível) e ainda
-         devolve vértice e triângulo ao orçamento do Quest. O encolhimento do
-         osso continua, para o anel de transição que sobra no pescoço (peso de
-         cabeça abaixo do corte) descer em vez de subir. */
+         Aqui a malha da cabeça (o capacete) sai inteira: triângulo do índice e
+         vértice do atributo. O pescoço, que é da malha do corpo, fica: ele fecha
+         a gola em `recortarOlho`. */
       vertsApagados = B.head ? apagarOsso(model, B.head) : 0;
       if (B.head) B.head.scale.setScalar(0.0001);
       /* E a bolha do olho, DEPOIS da cabeça (menos vértice para varrer). */
-      vertsApagados += recortarOlho(model, bodyRoot);
+      recortarOlho(model, bodyRoot);
       sentinelas = listarVertices(model);
       const maos = new Set([B.haR, B.haL, ...B.fingersR, ...B.fingersL]);
       model.traverse(o => {
@@ -1441,6 +1414,46 @@ export function createFpBody(deps) {
     bodyRoot.userData.colunaDivida = colunaDivida;
   }
 
+  /* ================================================================
+     O PÉ QUE PISA NÃO PATINA (só em VR).
+
+     Olhando para baixo, o boneco andava a 2 m/s com o pé varrendo o chão a
+     0,43 m/s: um balanço de seno preso à velocidade, sempre para a frente,
+     mesmo andando de lado. Aqui o pé apoiado anda para trás EXATAMENTE o que o
+     corpo anda para a frente, na direção em que o corpo anda, e volta pelo ar.
+
+     A fase é a do SOM do passo (`player.stepAcc` / `player.passoM`, game.js):
+     o pé encosta no quadro em que o passo é ouvido.
+     ================================================================ */
+  let passos = 0, accAntes = 0, andarK = 0;
+  const _dirP = new THREE.Vector3(), _qP = new THREE.Quaternion();
+  const passada = { r: { f: 0, y: 0 }, l: { f: 0, y: 0 } };
+  function passadaXR(dt, spd) {
+    const passoM = player.passoM || 0.8, acc = player.stepAcc || 0;
+    if (acc < accAntes) passos++;
+    accAntes = acc;
+    andarK += ((player.onGround ? Math.min(1, spd / 0.7) : 0) - andarK) * (1 - Math.exp(-10 * Math.min(dt, 0.1)));
+    if (spd > 0.2) {
+      _dirP.set(player.vel.x, 0, player.vel.z).normalize()
+        .applyQuaternion(bodyRoot.getWorldQuaternion(_qP).invert());
+    }
+    const corre = Math.min(1, Math.max(0, (passoM - 0.8) / 0.35));
+    const apoio = TUNE.apoioAndar + (TUNE.apoioCorrer - TUNE.apoioAndar) * corre;
+    const alto = TUNE.peAlto + (TUNE.peAltoCorrer - TUNE.peAlto) * corre;
+    const escala = bodyRoot.scale.x || 1, meio = passoM * apoio / escala;   // metade do trecho apoiado
+    const fase = (passos % 2 + Math.min(1, acc / passoM)) / 2;
+    for (const [lado, off] of [['l', 0], ['r', 0.5]]) {
+      const p = (fase + off) % 1, o = passada[lado];
+      if (p < apoio) { o.f = meio * (1 - 2 * p / apoio); o.y = 0; }
+      else {
+        const u = (p - apoio) / (1 - apoio);
+        o.f = -meio * Math.cos(Math.PI * u);
+        o.y = Math.sin(Math.PI * u) * alto / escala;
+      }
+      o.f *= andarK; o.y *= andarK;
+    }
+  }
+
   function resolverPernas(stride, air) {
     if (!legLen || !pernaRepouso.r || !pernaRepouso.l) return 0;
     /* A RAIZ CARREGA A ESCALA DO AVATAR em VR (o boneco é dimensionado pelo
@@ -1531,8 +1544,14 @@ export function createFpBody(deps) {
       _alvo.copy(rep.pe);
       _alvo.y += enc;                                     // encurta: o pé sobe NA RAIZ
       _alvo.z -= TUNE.footFwd * k;                        // agachou: o pé vai à frente do quadril
-      _alvo.z -= sw * TUNE.stepLen;                       // passada (−Z é a frente do corpo)
-      _alvo.y += Math.max(0, sw) * TUNE.stepLift + air * TUNE.airTuck;
+      if (emXR) {
+        const o = passada[lado];
+        _alvo.x += _dirP.x * o.f; _alvo.z += _dirP.z * o.f;
+        _alvo.y += o.y + air * TUNE.airTuck;
+      } else {
+        _alvo.z -= sw * TUNE.stepLen;                     // passada (−Z é a frente do corpo)
+        _alvo.y += Math.max(0, sw) * TUNE.stepLift + air * TUNE.airTuck;
+      }
       bodyRoot.localToWorld(_alvo);
       /* ================================================================
          AS DUAS GUARDAS DO PÉ, EM MUNDO E NESTA ORDEM.
@@ -1699,6 +1718,7 @@ export function createFpBody(deps) {
     mao.updateWorldMatrix(true, true);
   }
   let walkPh = 0, gunHiddenByPose = null;
+  let noAr = 0, chaoAntes = true, quedaVel = 0, mergulho = 0;
   function update(dt, t) {
     if (!readyFlag || failed) return;
     const gun = getGun();
@@ -1718,7 +1738,25 @@ export function createFpBody(deps) {
     const spd = Math.hypot(player.vel.x, player.vel.z);
     walkPh += dt * Math.min(spd, 9) * 1.35;
     const stride = Math.min(spd / 5.2, 1) * (player.onGround ? 0.55 : 0.1);
-    const air = player.onGround ? 0 : 1;
+    let air = player.onGround ? 0 : 1;
+    if (bodyRoot.parent && bodyRoot.parent !== camera) {
+      passadaXR(dt, spd);
+      air = noAr += (air - noAr) * (1 - Math.exp(-12 * Math.min(dt, 0.1)));
+      /* O POUSO TEM PESO, e quem o sente é o corpo: o joelho cede e volta. A
+         cabeça é do jogador e não se mexe; o corpo cede no máximo 4,5 cm, dentro
+         dos 5 cm de C5. js/xr/xrbody.js repõe a raiz todo quadro. */
+      if (player.onGround && !chaoAntes) mergulho = Math.max(mergulho, Math.min(TUNE.pousoMax, -quedaVel * TUNE.pousoPorVel));
+      chaoAntes = player.onGround; quedaVel = player.onGround ? 0 : Math.min(quedaVel, player.vel.y);
+      mergulho *= Math.exp(-TUNE.pousoVolta * Math.min(dt, 0.1));
+      /* Parado, o boneco tem a perna esticada e o pé não alcança o passo: quem anda
+         dobra um pouco o joelho. A soma com o pouso não passa do mesmo teto. */
+      const cede = Math.min(TUNE.pousoMax, mergulho + andarK * TUNE.joelhoAndando);
+      if (cede > 1e-3) {
+        bodyRoot.position.y -= cede;
+        if (Number.isFinite(bodyRoot.userData.encurtar)) bodyRoot.userData.encurtar += cede;
+        bodyRoot.updateWorldMatrix(true, true);
+      }
+    }
     /* ANTES DA PERNA, e é contrato: `ajustarColuna` levanta a RAIZ (para o
        quadril sair de dentro do piso) e corrige `encurtar`; a perna resolve em
        cima do resultado. Feito depois, o pé subiria junto com o quadril. */

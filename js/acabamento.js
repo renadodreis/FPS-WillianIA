@@ -30,6 +30,22 @@ export const MATERIAIS = {
   aluminio:  { cor: [0.060, 0.063, 0.070], metal: 0.55, rug: 0.48, gasto: 0.55 },
   polimero:  { cor: [0.205, 0.165, 0.105], metal: 0.0,  rug: 0.78, gasto: 0.12 },
   borracha:  { cor: [0.030, 0.031, 0.034], metal: 0.0,  rug: 0.88, gasto: 0.05 },
+  // js/armaria.js. `metal` negativo = madeira: o veio corre ao longo do cano
+  acoClaro:  { cor: [0.300, 0.305, 0.320], metal: 0.9,  rug: 0.30, gasto: 0.4 },
+  fosco:     { cor: [0.012, 0.012, 0.013], metal: 0.0,  rug: 0.95, gasto: 0.0 },
+  madeira:   { cor: [0.200, 0.085, 0.034], metal: -1.0, rug: 0.52, gasto: 0.0 },
+  madeiraEscura: { cor: [0.105, 0.042, 0.018], metal: -1.0, rug: 0.62, gasto: 0.0 },
+  marfim:    { cor: [0.780, 0.740, 0.600], metal: 0.0,  rug: 0.60, gasto: 0.0 },
+  latao:     { cor: [0.600, 0.400, 0.130], metal: 0.9,  rug: 0.32, gasto: 0.2 },
+  acoFosco:  { cor: [0.040, 0.041, 0.044], metal: 0.6,  rug: 0.55, gasto: 0.6 },
+  oliva:     { cor: [0.090, 0.098, 0.044], metal: 0.0,  rug: 0.72, gasto: 0.2 },
+  polimeroPreto: { cor: [0.036, 0.037, 0.040], metal: 0.0, rug: 0.70, gasto: 0.2 },
+  gelo:      { cor: [0.420, 0.440, 0.450], metal: 0.1,  rug: 0.50, gasto: 0.5 },
+  alerta:    { cor: [0.600, 0.170, 0.015], metal: 0.0,  rug: 0.55, gasto: 0.4 },
+  quitina:   { cor: [0.075, 0.030, 0.110], metal: 0.55, rug: 0.28, gasto: 0.0 },
+  osso:      { cor: [0.420, 0.380, 0.300], metal: 0.0,  rug: 0.55, gasto: 0.0 },
+  plasma:    { cor: [0.020, 0.750, 0.600], metal: 0.0,  rug: 0.25, gasto: 0.0 },
+  cartucho:  { cor: [0.420, 0.030, 0.026], metal: 0.0,  rug: 0.46, gasto: 0.0 },
 };
 
 const RUIDO = `float hashArma( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
@@ -81,6 +97,60 @@ function analisar(pos, metros) {
   return { w, raiz, tipo };
 }
 
+/* A CORONHA NÃO É CORTADA NA CARA. Com a arma no olho ela passa 4 a 7 cm abaixo
+   dele, e o plano próximo da câmera (8 cm) a serrava antes de ela sair da
+   vista: aparecia uma telha oca com o chão por dentro. Aqui o que fica atrás da
+   alça (z > `Z`, no eixo da arma) desce quanto mais perto do rosto (`PERTO`,
+   profundidade de câmera) e sai pela borda de baixo antes do corte. Baixar o
+   plano próximo resolveria também, à custa de metade da precisão de
+   profundidade do mapa inteiro. Não mexe em mira, cano, cabo nem sombra. */
+export const DOBRA = Object.freeze({ Z0: 0.242, Z1: 0.265, PERTO: 0.16, FORCA: 1.8 });
+export function dobra(z, fundo) {
+  const k = Math.min(1, Math.max(0, (z - DOBRA.Z0) / (DOBRA.Z1 - DOBRA.Z0)));
+  return k * k * (3 - 2 * k) * DOBRA.FORCA * Math.max(0, DOBRA.PERTO - fundo);
+}
+const g1 = v => v.toFixed(4);
+
+function novoMaterial(metros) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1 });
+  mat.name = 'acabamentoArma';
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uAco = uAco;
+    sh.uniforms.uMetros = { value: metros };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>
+attribute vec3 aAcab, aQuina, aSulco; uniform float uMetros;
+varying vec3 vAcab, vQuina, vSulco, vPeca;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vAcab = aAcab; vQuina = aQuina; vSulco = aSulco; vPeca = position * uMetros;
+// a coronha desce antes do plano próximo: a conta de \`dobra\`, para baixo na vista
+float fundoArma = -( modelViewMatrix * vec4( position, 1.0 ) ).z;
+transformed -= ( vec4( 0.0, 1.0, 0.0, 0.0 ) * modelViewMatrix ).xyz * smoothstep( ${g1(DOBRA.Z0)}, ${g1(DOBRA.Z1)}, position.z ) * ${g1(DOBRA.FORCA)} * max( 0.0, ${g1(DOBRA.PERTO)} - fundoArma );`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform vec3 uAco; varying vec3 vAcab, vQuina, vSulco, vPeca;
+${RUIDO}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+float nArma = ruidoArma( vPeca * 260.0 );
+float dQuina = min( vQuina.x, min( vQuina.y, vQuina.z ) ), dSulco = min( vSulco.x, min( vSulco.y, vSulco.z ) );
+// largura nunca menor que o pixel: fio mais fino que isso cintila no headset
+float larg = max( 0.0002 + 0.0008 * nArma, fwidth( dQuina ) );
+float gasto = vAcab.z * ( 1.0 - smoothstep( larg * 0.4, larg, dQuina ) ) * smoothstep( 0.15, 0.55, nArma );
+diffuseColor.rgb *= ( 0.86 + 0.28 * nArma ) * mix( 0.35, 1.0, smoothstep( 0.0, 0.0035, dSulco ) );
+float madeira = step( vAcab.x, -0.5 );
+float veio = ruidoArma( vPeca * vec3( 210.0, 210.0, 9.0 ) + ruidoArma( vPeca * 24.0 ) * 3.0 );
+diffuseColor.rgb *= mix( 1.0, 0.55 + 0.85 * veio, madeira );
+diffuseColor.rgb = mix( diffuseColor.rgb, uAco, gasto );`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( vAcab.y + ( nArma - 0.5 ) * 0.14, 0.32, gasto );')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix( max( vAcab.x, 0.0 ), 0.95, gasto );');
+  };
+  mat.customProgramCacheKey = () => 'acabamentoArma';
+  return mat;
+}
+/* o material ÚNICO das armas da armaria: posições já em metros */
+let unico = null;
+export const materialAcabado = () => (unico = unico || noSeed(() => novoMaterial(1)));
+
 /* `porIlha(caixa)` devolve o nome em MATERIAIS para cada peça; sem ele, a malha
    inteira usa `material` ({ cor, metal, rug, gasto }). `metros` = metros por
    unidade da malha. */
@@ -128,35 +198,8 @@ export function acabarArma(mesh, { metros = 1, porIlha = null, material = MATERI
     geo.setAttribute('aSulco', new THREE.BufferAttribute(sulco, 3));
     geo.deleteAttribute('uv');
 
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 1, roughness: 1 });
-    mat.name = 'acabamentoArma';
-    mat.onBeforeCompile = sh => {
-      sh.uniforms.uAco = uAco;
-      sh.uniforms.uMetros = { value: metros };
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', `#include <common>
-attribute vec3 aAcab, aQuina, aSulco; uniform float uMetros;
-varying vec3 vAcab, vQuina, vSulco, vPeca;`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>
-vAcab = aAcab; vQuina = aQuina; vSulco = aSulco; vPeca = position * uMetros;`);
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>
-uniform vec3 uAco; varying vec3 vAcab, vQuina, vSulco, vPeca;
-${RUIDO}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>
-float nArma = ruidoArma( vPeca * 260.0 );
-float dQuina = min( vQuina.x, min( vQuina.y, vQuina.z ) ), dSulco = min( vSulco.x, min( vSulco.y, vSulco.z ) );
-// largura nunca menor que o pixel: fio mais fino que isso cintila no headset
-float larg = max( 0.0002 + 0.0008 * nArma, fwidth( dQuina ) );
-float gasto = vAcab.z * ( 1.0 - smoothstep( larg * 0.4, larg, dQuina ) ) * smoothstep( 0.15, 0.55, nArma );
-diffuseColor.rgb *= ( 0.86 + 0.28 * nArma ) * mix( 0.35, 1.0, smoothstep( 0.0, 0.0035, dSulco ) );
-diffuseColor.rgb = mix( diffuseColor.rgb, uAco, gasto );`)
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( vAcab.y + ( nArma - 0.5 ) * 0.14, 0.32, gasto );')
-        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix( vAcab.x, 0.95, gasto );');
-    };
-    mat.customProgramCacheKey = () => 'acabamentoArma';
     mesh.geometry = geo;
-    mesh.material = mat;
+    mesh.material = novoMaterial(metros);
     return mesh;
   });
 }

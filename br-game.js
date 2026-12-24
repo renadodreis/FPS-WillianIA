@@ -580,7 +580,8 @@
           if (!target.alive) continue;
           const pos = target.group && target.group.position;
           if (pos && pos.distanceToSquared(b.p) > 320 * 320) continue;
-          for (const s of target.hitSpheres()) {
+          // IA local: o corpo desenhado (js/corpo.js); jogador remoto: as esferas que a vítima confere
+          for (const s of meta.remote ? target.hitSpheres() : G.Corpo.naReta(target, b.p, _bp, segLen)) {
             const d = segSphere(b.p, _bp, segLen, s.c, s.r);
             if (d >= 0 && d < bestD) { bestD = d; bestMeta = meta; bestPart = s.part; }
           }

@@ -151,41 +151,30 @@ describe('Mecanismos das armas (Chrome headless)', { skip: !CHROME && 'Chrome n�
     assert.equal(r.reserve, 3);
   });
 
-  it('dada a sniper Agulha, então mag_4/bolt_6 ficam sob a raiz do mixer e o clip MOVE e devolve', async () => {
+  /* Até 2026-12 a AGULHA era um GLB com clipes de animação próprios, e o caso
+     cobrava os nós mag_4/bolt_6 dele. Hoje ela sai da armaria e usa a mesma
+     coreografia das outras: o que se cobra é o DESENHO, o vértice da peça. */
+  it('dada qualquer arma de carregador, então a peça DESENHADA sai na recarga e volta', async () => {
     const r = await h.play(() => {
-      const G = window.QA.G;
-      window.QA.reset();
-      G.arsenal[6].locked = false;
-      G.switchWeapon(6);
-      window.QA.tick(60);
-      const gun = G.gun;
-      const root = gun.modelRoot;
-      const find = re => { let n = null; root.traverse(o => { if (!n && re.test(o.name)) n = o; }); return n; };
-      const mag = find(/^mag_4$/), bolt = find(/^bolt_6$/);
-      if (!mag || !bolt) return { missing: true };
-      const under = n => { for (let p = n; p; p = p.parent) if (p === root) return true; return false; };
-      const bind = { mag: mag.position.toArray(), bolt: bolt.quaternion.toArray() };
-      gun.mag = 2; gun.reserve = 20; gun.reloading = false;
-      window.QA.MP.justPressed.add('KeyR');
-      window.QA.tick(Math.round(gun.reloadTime * 60 * 0.5));
-      const mid = { mag: mag.position.toArray(), bolt: bolt.quaternion.toArray() };
-      window.QA.tick(Math.round(gun.reloadTime * 60 * 0.6) + 60);
-      const end = { mag: mag.position.toArray() };
-      const dist = (a, b) => Math.hypot(...a.map((v, k) => v - b[k]));
-      return {
-        underMag: under(mag), underBolt: under(bolt),
-        magMoved: dist(bind.mag, mid.mag) > 1e-4 || dist(bind.bolt, mid.bolt) > 1e-4,
-        magBack: dist(bind.mag, end.mag) < 1e-3,
-        magAuthority: gun.parts.mag.userData.authority,
-        boltAuthority: gun.parts.bolt.userData.authority,
-      };
+      const G = window.QA.G, T = window.QA.MP.THREE;
+      const meio = no => { const c = new T.Vector3(); no.children.find(o => o.isMesh).geometry.computeBoundingSphere();
+        const m = no.children.find(o => o.isMesh); m.updateWorldMatrix(true, false);
+        return G.gun.group.worldToLocal(m.localToWorld(c.copy(m.geometry.boundingSphere.center))); };
+      return [0, 2, 6].map(i => {
+        window.QA.reset(); G.arsenal[i].locked = false; G.switchWeapon(i); window.QA.tick(60);
+        const g = G.gun, mag = g.pecas.mag, bolt = g.pecas.bolt, m0 = meio(mag), b0 = meio(bolt);
+        g.mag = 2; g.reserve = 20; g.reloading = false;
+        window.QA.MP.justPressed.add('KeyR');
+        let sai = 0, corre = 0;
+        for (let k = 0; k < Math.round(g.reloadTime * 60) + 40; k++) { window.QA.tick(1); sai = Math.max(sai, meio(mag).distanceTo(m0)); corre = Math.max(corre, meio(bolt).distanceTo(b0)); }
+        return { i, sai, corre, volta: meio(mag).distanceTo(m0), fecha: meio(bolt).distanceTo(b0) };
+      });
     });
-    assert.ok(!r.missing, 'mag_4/bolt_6 não encontrados no GLB');
-    assert.ok(r.underMag && r.underBolt, 'nós animados saíram da raiz do mixer (reparent quebrado)');
-    assert.ok(r.magMoved, 'clip de reload não moveu mag_4/bolt_6');
-    assert.ok(r.magBack, 'mag_4 não voltou ao bind pose depois do clip');
-    assert.equal(r.magAuthority, 'clip', 'âncora mag deveria estar cedida ao clip');
-    assert.equal(r.boltAuthority, 'clip', 'âncora bolt deveria estar cedida ao clip');
+    for (const x of r) {
+      assert.ok(x.sai > 0.1, `arma ${x.i}: o carregador desenhado andou ${x.sai.toFixed(3)} m`);
+      assert.ok(x.corre > 0.03, `arma ${x.i}: o ferrolho desenhado andou ${x.corre.toFixed(3)} m`);
+      assert.ok(x.volta < 1e-3 && x.fecha < 1e-3, `arma ${x.i}: peça fora do lugar depois da recarga`);
+    }
   });
 
   it('dada troca de arma no MEIO da recarga, então cancela, restaura bind e não duplica munição', async () => {

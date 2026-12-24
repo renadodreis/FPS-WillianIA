@@ -296,17 +296,33 @@ describe('a escopeta carrega cartucho a cartucho COM A MÃO, não com o relógio
         window.__AC.grip(0);
         const inicio = window.__AC.ler();
         window.__AC.limparCartuchos();
+        /* O CARTUCHO NA MÃO, no grafo da cena: aparece com a mão longe da
+           porta, some quando entra. Era uma caixa bege, e só nas de carregador */
+        const naMao = () => {
+          let c = null;
+          window.__MP.scene.traverse(o => { if (o.name === 'xrPenteFantasma') c = o; });
+          if (!c) return 0;
+          c.geometry.computeBoundingBox();
+          return c.geometry.boundingBox.getSize(new window.__MP.THREE.Vector3()).z;
+        };
+        const visto = [];
         /* TRÊS chegadas à porta, com a mão SAINDO entre elas (é o rearme: sem
            sair, ficar na porta a 72 Hz pediria um cartucho por frame) */
         for (let i = 0; i < 3; i++) {
           await window.__AC.levarE(window.__AC.naPorta(0.05), 3);
           await window.__AC.espera(300);
+          const entrou = naMao();
           await window.__AC.levarE(window.__AC.naPorta(0.45), 3);
           await window.__AC.espera(300);
+          visto.push([entrou, naMao()]);
         }
         const fim = window.__AC.ler();
-        return { inicio, fim, cartuchos: window.__AC.cartuchos() };
+        return { inicio, fim, visto, cartuchos: window.__AC.cartuchos() };
       });
+      for (const [entrou, buscou] of r.visto.slice(0, 2)) {
+        assert.equal(entrou, 0, 'o cartucho entrou na arma e continua na mão');
+        assert.ok(buscou > 0.05 && buscou < 0.07, `na mão tinha de haver um cartucho de 6 cm: ${buscou.toFixed(3)} m`);
+      }
       assert.ok(r.cartuchos.length >= 3,
         `três chegadas à porta creditaram ${r.cartuchos.length} cartucho(s) ` +
         `(mag ${r.inicio.mag}→${r.fim.mag}): o gesto não carrega`);
