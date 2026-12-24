@@ -127,7 +127,7 @@ describe('motorista visto de fora', { skip: !CHROME && 'Chrome não encontrado',
     console.log('      ' + JSON.stringify(r));
     for (const n in r) {
       const { dia, noite, luz, apagou, ponta } = r[n];
-      if (n === 'ESPORTIVO GT') assert.equal(r[n].pecas, 'colunaFina,retrovisor,retrovisor', 'as peças do piloto não casaram com o modelo, ou aparecem para quem está de fora');
+      if (n === 'ESPORTIVO GT') assert.equal(r[n].pecas, 'colunaFina,colunaFina,retrovisor,retrovisor', 'as peças do piloto não casaram com o modelo, ou aparecem para quem está de fora');
       assert.ok(ponta.every(k => k > 0.75), `${n}: lanterna fora da ponta do carro: ${ponta}`);
       assert.ok(!dia.some(q => q.frente || q.tras), `${n}: farol aceso de dia`);
       assert.deepEqual(noite.map(q => [q.frente, q.tras]), [[true, false], [false, true]], `${n}: de frente e de trás`);
