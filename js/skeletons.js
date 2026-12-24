@@ -195,7 +195,7 @@ export function createSkeletons(deps) {
         if (attackP >= 1) {
           sk.attacking = false; sk.attackT = 0; sk.attackHit = false;
           // bateu ou errou, sai do meio e cede a vez
-          m.folgaAte = D.relogio + sorte(1.0, 1.8); D.soltar(m); m.vez = false;
+          m.folgaAte = D.relogio + sorte(1.0, 1.8); m.saindoAte = D.relogio + 1.8; m.vez = false;
         }
       } else if (m.vez && dP < MELEE_RANGE && sk.hitT <= 0 && alcancavel && !D.emGraca &&
                  Math.abs(anguloCurto(Math.atan2(player.pos.x - p.x, player.pos.z - p.z) - c.yaw)) < 0.6 &&

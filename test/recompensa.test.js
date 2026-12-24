@@ -9,13 +9,13 @@ const assert = require('node:assert/strict');
 const { importar } = require('./helpers/pve-mundo');
 const { criarSolo, lcg } = require('./helpers/solo-node');
 
-async function bolsa({ gun = {}, heightAt = () => 0, sites = [], baseSites = [] } = {}) {
+async function bolsa({ gun = {}, heightAt = () => 0, sites = [], baseSites = [], castle = null } = {}) {
   const THREE = await import('three');
   const { createPickups } = await importar('pickups.js');
   const player = { pos: new THREE.Vector3(500, 0, 500), health: 100, maxHealth: 100, armor: 0, armorMax: 50, healPool: 0, dead: false };
   const inventory = { nades: 0, nadesMax: 5, medkits: 0, medkitsMax: 3, meat: 0, meatMax: 6 };
   const arma = { magSize: 30, mag: 30, reserve: 60, ...gun }, falas = [];
-  const P = createPickups({ heightAt, SFX: { pickup() {} }, scene: new THREE.Scene(), Structures: { sites, baseSites }, showBanner: m => falas.push(m),
+  const P = createPickups({ heightAt, SFX: { pickup() {} }, scene: new THREE.Scene(), Structures: { sites, baseSites, castle }, showBanner: m => falas.push(m),
     centerMsg: m => falas.push(m), getGun: () => arma, updateAmmoHUD() {}, updateInvHUD() {}, updateArmorHUD() {}, player, inventory });
   let t = 0;
   return { P, player, inventory, arma, falas, passar(s) { for (let i = 0; i < s * 60; i++) P.update(1 / 60, t += 1 / 60); } };
@@ -119,6 +119,15 @@ describe('Colete', () => {
     const tiros = a => { let v = 100, n = 0; while (v > 0) { const r = armorAbsorb(a, 12); a = r.armor; v -= r.dmg; n++; } return n; };
     const n = [0, 50, 100, 150].map(tiros);
     assert.deepEqual(n, [9, 13, 17, 21], `tiros até cair: ${n}`);
+  });
+  it('o colete do forte fica em cima do pátio, na chegada e no JOGAR DE NOVO', async () => {
+    const B = await bolsa({ sites: [{ type: 'forte', x: 0, z: 0 }], castle: { floorY: 2.7 } });
+    const y = () => B.P.actives().find(p => p.type === 'colete3').root.position.y;
+    B.passar(0.1);
+    assert.ok(y() > 2.7 && y() < 4, `colete a ${y().toFixed(2)} m, com o piso a 2,70: enterrado`);
+    for (const p of B.P.actives()) { p.live = false; p.root.visible = false; }
+    B.P.spawn({ x: 2, z: 2 }, 'colete3');            // é assim que o reinício repõe (game.js)
+    assert.ok(y() > 2.7, `reposto a ${y().toFixed(2)} m`);
   });
   it('na partida online nada disso existe: escudo de 50, e nenhum colete no chão', async () => {
     const B = await bolsa({ sites: [{ type: 'forte', x: 0, z: 0 }] });
