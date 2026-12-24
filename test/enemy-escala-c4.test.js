@@ -80,33 +80,40 @@ describe('Soldado de fuzil — o que se vê é o que se acerta', { skip: !CHROME
   it('de pé tem altura de gente, e a cabeça desenhada está dentro da esfera da cabeça', async () => {
     const r = await h.play(() => {
       const T = window.__MP.THREE, e = window.__game.Enemies.list.find(x => x.hasModel && !x.heavy), g = e.group, W = e.actions.Walk;
-      const v = new T.Vector3(), topos = [], pes = []; let cabeca = 0, dentro = 0;
+      const v = new T.Vector3(), topos = [], pes = []; let cabeca = 0, dentro = 0, corpo = 0, cobre = 0, naCabeca = 0, sobra = 0;
       const esf = e.hitSpheres()[0];
       g.rotation.set(0, e.yaw, 0);
       for (let k = 0; k < 12; k++) {
         W.setEffectiveWeight(1); W.time = W.getClip().duration * k / 12; e.mixer.update(0); g.parent.updateMatrixWorld(true);
         let topo = -9, pe = 9;
+        // o que o tiro consulta de verdade (js/corpo.js): sai da malha, tem de crescer com ela
+        const alvo = window.__game.Corpo.esferas(e).map(q => ({ c: q.c.clone(), r: q.r, part: q.part }));
         g.traverseVisible(o => {
           if (!o.isSkinnedMesh) return;
           const { position: p, skinIndex: si, skinWeight: sw } = o.geometry.attributes;
           for (let i = 0; i < p.count; i++) {
             o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld);
             topo = Math.max(topo, v.y - g.position.y); pe = Math.min(pe, v.y - g.position.y);
+            const quem = alvo.filter(q => v.distanceTo(q.c) <= q.r + 0.02);
+            corpo++; if (quem.length) cobre++;
             let m = 0; for (let j = 1; j < 4; j++) if (sw.getComponent(i, j) > sw.getComponent(i, m)) m = j;
             if (!/Head/.test(o.skeleton.bones[si.getComponent(i, m)].name)) continue;
-            cabeca++; if (v.distanceTo(esf.c) <= esf.r) dentro++;
+            cabeca++; if (v.distanceTo(esf.c) <= esf.r) dentro++; if (quem.some(q => q.part === 'head')) naCabeca++;
           }
         });
-        topos.push(topo); pes.push(pe);
+        topos.push(topo); pes.push(pe); sobra = Math.max(sobra, ...alvo.map(q => q.c.y + q.r - g.position.y - topo));
       }
-      return { topo: topos.reduce((a, b) => a + b) / 12, min: Math.min(...topos), max: Math.max(...topos), pe: Math.min(...pes), cabeca, naEsfera: dentro / cabeca, esfera: esf.c.y + esf.r - g.position.y };
+      return { topo: topos.reduce((a, b) => a + b) / 12, min: Math.min(...topos), max: Math.max(...topos), pe: Math.min(...pes), cabeca, naEsfera: dentro / cabeca, cobre: cobre / corpo, naCabeca: naCabeca / cabeca, sobra, esfera: esf.c.y + esf.r - g.position.y };
     });
-    console.log(`      desenhado: ${r.min.toFixed(3)}–${r.max.toFixed(3)} m (média ${r.topo.toFixed(3)}), topo da esfera ${r.esfera.toFixed(3)} m, cabeça na esfera ${(r.naEsfera * 100).toFixed(0)} %, pé ${r.pe.toFixed(3)}`);
+    console.log(`      desenhado: ${r.min.toFixed(3)}–${r.max.toFixed(3)} m (média ${r.topo.toFixed(3)}), topo da esfera ${r.esfera.toFixed(3)} m, cabeça na esfera ${(r.naEsfera * 100).toFixed(0)} %, pé ${r.pe.toFixed(3)}; no tiro: corpo ${(r.cobre * 100).toFixed(0)} %, cabeça como cabeça ${(r.naCabeca * 100).toFixed(0)} %, sobra ${(r.sobra * 100).toFixed(0)} cm`);
     assert.ok(r.cabeca > 500, 'pré-condição: achou os vértices da cabeça');
     assert.ok(Math.abs(r.topo - ALVO) <= ALVO * TOL, `soldado desenhado com ${r.topo.toFixed(3)} m de média`);
     assert.ok(r.esfera - r.topo < 0.08, `${((r.esfera - r.topo) * 100).toFixed(0)} cm de ar acima da cabeça valem tiro na cabeça`);
     // o capacete é quadrado e o raio é o de sempre: crescer a esfera seria dar tiro na cabeça de graça. Recuada no eixo do corpo ela pegava 54 %
     assert.ok(r.naEsfera > 0.75, `só ${(r.naEsfera * 100).toFixed(0)} % da cabeça desenhada está na esfera dela`);
+    assert.ok(r.cobre > 0.95, `${((1 - r.cobre) * 100).toFixed(0)} % do corpo desenhado não é acerto`);
+    assert.ok(r.naCabeca > 0.9, `só ${(r.naCabeca * 100).toFixed(0)} % da cabeça desenhada conta como tiro na cabeça`);
+    assert.ok(r.sobra < 0.3, `alvo ${(r.sobra * 100).toFixed(0)} cm acima da cabeça desenhada`);
   });
 
   it('andando, o pé de apoio fica onde pisou; parado, não marcha', async () => {
