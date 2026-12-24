@@ -20,6 +20,14 @@ describe('Diário do VR no log do servidor', { skip: !CHROME && 'sem Chrome' }, 
       const A = window.__A, dev = window.__xrEmulado;
       dev.position.y = 1.21;
       await A.espera(2500);
+      // o único inimigo: 20 m à frente e 1 m à DIREITA da linha do cano, com 40 cm de raio
+      const G = window.__game, T = window.__MP.THREE, V3 = T.Vector3;
+      const alvo = { alive: true, combate: true, semCorpo: true, group: new T.Group(), damage: () => false,
+        hitSpheres() { return [{ c: this.group.position.clone().add(new V3(0, 1, 0)), r: 0.4, part: 'body' }]; } };
+      const poe = () => { const m = G.mira(), o = new V3(...m.origem), d = new V3(...m.direcao), l = new V3().crossVectors(d, new V3(0, 1, 0)).normalize();
+        for (const e of [...G.Enemies.list, ...G.Bosses]) e.alive = false;
+        alvo.group.position.copy(o).addScaledVector(d, 20).addScaledVector(l, 1).add(new V3(0, -0.7, 0)); };
+      G.extraTargets.length = 0; G.extraTargets.push(alvo); poe(); setInterval(poe, 4);
       A.botao('right', 'trigger', 1); await A.espera(900); A.botao('right', 'trigger', 0); await A.espera(500);
       await window.__MP.renderer.xr.getSession().end();
     });
@@ -32,6 +40,10 @@ describe('Diário do VR no log do servidor', { skip: !CHROME && 'sem Chrome' }, 
     const [, ok, n] = /acertos: .*?=(\d+)\/(\d+)/.exec(l) || [];
     assert.ok(+n >= 1, 'o tiro dado não entrou');
     assert.ok(+ok <= +n);
+    const m = / a (\d+)m passou (\d+)cm mira ([+-][\d.]+)°dir ([+-][\d.]+)°alto/.exec(l);
+    assert.ok(m, 'a linha não diz por onde o tiro passou');
+    assert.ok(Math.abs(m[1] - 20) <= 1 && Math.abs(m[2] - 60) <= 8, `alvo a 20 m e a pele a 60 cm da reta; o log diz ${m[1]} m e ${m[2]} cm`);
+    assert.ok(Math.abs(+m[3] + 2.9) < 0.6, `o tiro passou 2,9° à ESQUERDA do inimigo; o log diz ${m[3]}°`);
   });
 
   it('lixo e enxurrada não derrubam nem inundam o log', async () => {
@@ -63,5 +75,14 @@ describe('Diário do VR — a conta', () => {
     assert.equal(saiu.length, 1);
     assert.deepEqual(saiu[0].armas, { '12+mira': { n: 3, ok: 2 }, FUZIL: { n: 1, ok: 1 } });
     assert.deepEqual([saiu[0].fps, saiu[0].pior, saiu[0].q200, saiu[0].fim], [71, 220, 1, true]);
+  });
+
+  it('erro que se repete para um lado aparece como lado, e tiro sem ninguém perto não vira erro de mira', async () => {
+    const { createXrDiario } = await import('../js/xr/xrdiario.js');
+    const saiu = [], d = createXrDiario({ enviar: x => saiu.push(x) });
+    for (let i = 0; i < 200; i++) d.quadro(14, 1.2, i * 14);
+    for (const m of [{ d: 24, falta: 2.1, lado: -5.1, alto: 0.2 }, { d: 26, falta: 2.3, lado: -5.3, alto: -0.1, barrado: true, outro: true }, { d: 25, falta: 2.2, lado: -4.9, alto: 0.1 }, null, null]) { d.tiro('FUZIL', true, 2000); d.linha(m); }
+    d.fechar(3000, true);
+    assert.deepEqual(saiu[0].armas, { 'FUZIL+mira': { n: 5, ok: 0, sa: 2, ba: 1, oo: 1, d: 25, cm: 220, x: -5.1, y: 0.1 } });
   });
 });

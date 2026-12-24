@@ -11,12 +11,20 @@
 export const JANELA_MS = 30000;
 const MINIMO_MS = 2000;
 const PACIENCIA_MS = 1500;     // tiro sem acerto depois disto errou (projétil no ar)
-const r2 = v => Math.round(v * 100) / 100;
+const r2 = v => Math.round(v * 100) / 100, r1 = v => Math.round(v * 10) / 10;
 
 export function createXrDiario({ enviar, contexto = () => ({}) }) {
   let quadros, alturas, armas, noAr, inicio = null, parte = 0, ultimoAcerto = -1e9;
   function zerar(agora) { quadros = []; alturas = []; armas = {}; noAr = []; inicio = agora; }
-  const doTiro = (arma, mirando) => (armas[arma + (mirando ? '+mira' : '')] ||= { n: 0, ok: 0 });
+  const doTiro = (arma, mirando) => (armas[arma + (mirando ? '+mira' : '')] ||= { n: 0, ok: 0, l: [] });
+  const meio = (l, k) => { const o = l.map(x => x[k]).sort((a, b) => a - b); return o[o.length >> 1]; };
+  /* de cada arma: tiros sem inimigo perto da linha (`sa`), os que o chão ou
+     uma parede parou antes dele (`ba`), os mirados pelo OUTRO olho (`oo`), e as MEDIANAS dos que tinham alvo — distância (m), por quanto passou (cm), e a mira contra o meio do
+     corpo (° à direita e acima). Lado que se repete é defeito, não azar. */
+  const resumo = () => Object.fromEntries(Object.entries(armas).map(([k, { n, ok, l }]) => {
+    const c = l.filter(Boolean), ba = c.filter(m => m.barrado).length, oo = c.filter(m => m.outro).length;
+    return [k, !l.length ? { n, ok } : { n, ok, sa: l.length - c.length, ba, oo, ...(c.length ? { d: Math.round(meio(c, 'd')), cm: Math.round(meio(c, 'falta') * 100), x: r1(meio(c, 'lado')), y: r1(meio(c, 'alto')) } : {}) }];
+  }));
 
   function fechar(agora, fim = false) {
     if (inicio === null) return;
@@ -29,7 +37,7 @@ export function createXrDiario({ enviar, contexto = () => ({}) }) {
         fps: Math.round(1000 / em(q, 0.5)), p95: Math.round(em(q, 0.95)), pior: Math.round(q[q.length - 1]),
         q50: q.filter(x => x > 50).length, q200: q.filter(x => x > 200).length,
         alt: h.length ? [r2(em(h, 0.05)), r2(em(h, 0.5)), r2(em(h, 0.95))] : [],
-        armas, ...contexto(),
+        armas: resumo(), ...contexto(),
       });
     }
     inicio = null;
@@ -46,6 +54,8 @@ export function createXrDiario({ enviar, contexto = () => ({}) }) {
       if (inicio === null) return;
       const c = doTiro(arma, mirando); c.n++; noAr.push({ c, agora });
     },
+    /* a linha do tiro que acabou de sair (`Ima.mede`), ou null: ninguém perto dela */
+    linha(m) { if (inicio !== null && noAr.length) noAr[noAr.length - 1].c.l.push(m); },
     /* chumbo da 12 e confirmação do servidor repetem o aviso: cada tiro conta um */
     acerto(agora) {
       if (inicio === null || agora - ultimoAcerto < 40) return;

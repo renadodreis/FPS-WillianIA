@@ -132,8 +132,11 @@ app.post('/diag/vr', express.text({ type: () => true, limit: '2kb' }), (req, res
   let d; try { d = JSON.parse(req.body); } catch { return; }
   if (!d || typeof d !== 'object') return;
   const n = (v, max, casas = 0) => (Number.isFinite(+v) ? +Math.max(0, Math.min(max, +v)).toFixed(casas) : '?');
+  const grau = v => (Number.isFinite(+v) ? (+v < 0 ? '-' : '+') + n(Math.abs(v), 20, 1) : '?');
   const armas = Object.entries(d.armas && typeof d.armas === 'object' ? d.armas : {}).slice(0, 16)
-    .map(([k, v]) => `${paraLog(k, 28)}=${n(v?.ok, 9999)}/${n(v?.n, 9999)}`).join(' · ');
+    .map(([k, v]) => `${paraLog(k, 28)}=${n(v?.ok, 9999)}/${n(v?.n, 9999)}` +
+      (v?.d === undefined ? '' : ` a ${n(v.d, 999)}m passou ${n(v.cm, 9999)}cm mira ${grau(v.x)}°dir ${grau(v.y)}°alto`) +
+      (v?.sa ? ` (${n(v.sa, 9999)} sem alvo)` : '') + (v?.ba ? ` (${n(v.ba, 9999)} barrados)` : '') + (v?.oo ? ` (${n(v.oo, 9999)} pelo outro olho)` : '')).join(' · ');
   console.log(`[VR] parte=${n(d.parte, 9999)}${d.fim === true ? ' fim' : ''} ${d.online === true ? 'online' : 'solo'} ${n(d.seg, 3600)}s` +
     ` fps=${n(d.fps, 240)} p95=${n(d.p95, 60000)}ms pior=${n(d.pior, 600000)}ms >50ms=${n(d.q50, 1e5)} >200ms=${n(d.q200, 1e5)}` +
     ` cabeça=${(Array.isArray(d.alt) ? d.alt : []).slice(0, 3).map(v => n(v, 4, 2)).join('/')}m` +
