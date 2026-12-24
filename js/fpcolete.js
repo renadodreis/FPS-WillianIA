@@ -40,8 +40,8 @@ function pecas() {
   const l = [];
   const frente = a => 0.195 + 0.03 * Math.min(1, a / 52);
   for (const s of [1, -1]) {
-    const alca = [[-0.165, -0.335], [-0.145, -0.288], [-0.06, -0.276], [0.0, -0.245], [0.06, -0.208], [0.1, -0.18], [0.145, -0.183], [0.185, -0.23], [0.2, -0.36]];
-    l.push({ nivel: 1, p: alca.map(([z, y]) => v3(s * 0.1, y, z)), de: v3(s * 0.1, -0.42, 0.02), lado: X, w: 0.036, e: 0.02, d: 0.03, meio: TECIDO, borda: COR });
+    const alca = [[-0.142, -0.345], [-0.128, -0.296], [-0.06, -0.276], [0.0, -0.245], [0.06, -0.208], [0.1, -0.18], [0.145, -0.183], [0.185, -0.23], [0.2, -0.36]];
+    l.push({ nivel: 1, p: alca.map(([z, y]) => v3(s * 0.1, y, z)), de: v3(s * 0.1, -0.42, 0.02), lado: X, w: 0.036, e: 0.014, d: 0.03, meio: TECIDO, borda: COR });
     l.push({ nivel: 3, cai: s > 0 ? 0.5 : 0.25, p: [[0.13, -0.2], [0.17, -0.17], [0.225, -0.172], [0.272, -0.215], [0.297, -0.285]].map(([x, y]) => v3(s * x, y, 0.07)),
       de: v3(s * 0.18, -0.4, 0.07), lado: Z, w: 0.085, e: 0.026, d: 0.03, meio: COR, borda: TECIDO });
   }
@@ -51,7 +51,7 @@ function pecas() {
   l.push({ nivel: 2, p: [-0.062, 0, 0.062].map(x => v3(x, -0.31, -0.09)), de: v3(0, -0.6, -0.1), lado: Z, w: 0.055, e: 0.022, d: 0.03, meio: COR, borda: TECIDO });
   for (const [az, cai] of [[-40, 0.6], [-10, 0.3]])
     l.push({ nivel: 2, cai, p: arco(-0.405, az - 12, az + 12, 1, a => frente(a) + 0.018), de: v3(0, -0.405, 0.02), lado: Y, w: 0.055, e: 0.05, d: 0.03, meio: COR, borda: TECIDO });
-  l.push({ nivel: 3, p: arco(-0.335, -54, 32, 5, a => frente(a) + 0.006), de: v3(0, -0.335, 0.02), lado: Y, w: 0.024, e: 0.024, d: 0.04, meio: COR, borda: COR });
+  l.push({ nivel: 3, p: arco(-0.335, -54, 6, 4, a => frente(a) + 0.006), de: v3(0, -0.335, 0.02), lado: Y, w: 0.024, e: 0.018, d: 0.04, meio: COR, borda: COR });
   return l;
 }
 
