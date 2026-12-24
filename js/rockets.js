@@ -28,6 +28,7 @@ export function createRockets(deps) {
     r.live = true; r.m.visible = true;
     r.m.position.copy(from);
     r.vel.copy(dir).multiplyScalar(ROCKET_SPEED);
+    r.andou = false;
     r.smokeAcc = 0;            // RESET: item reutilizado do pool não herda o acumulador
     r.m.lookAt(_v1.copy(from).add(dir));
   }
@@ -63,12 +64,16 @@ export function createRockets(deps) {
       if (segLen > 1e-5 && typeof Structures.rayHit === 'function') {
         _segR.multiplyScalar(1 / segLen);
         const hitD = Structures.rayHit(_prevR, _segR, segLen);
-        if (Number.isFinite(hitD)) r.m.position.copy(_prevR).addScaledVector(_segR, Math.max(0, Math.min(segLen, hitD) - 0.04));
+        /* 4 cm antes da face, SEMPRE: se o passo anterior já parou rente a ela, o
+           recuo volta pelo caminho que o foguete acabou de fazer (no 1º passo
+           não há caminho: fica na boca) */
+        if (Number.isFinite(hitD)) r.m.position.copy(_prevR).addScaledVector(_segR, Math.max(r.andou ? -0.04 : 0, Math.min(segLen, hitD) - 0.04));
         else r.m.position.copy(_prevR);       // exatamente no ponto de impacto
       } else r.m.position.copy(_prevR);
       boom = true;
     }
     if (!boom) boom = proximityHit(r.m.position);
+    r.andou = true;
     if (boom || r.m.position.distanceTo(player.pos) > 340) detonate(r);
   }
   function update(dt) {

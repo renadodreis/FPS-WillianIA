@@ -350,7 +350,43 @@ async function instalarB7() {
            que era de onde saía o golpe) difere do eixo da lâmina. Se as duas
            coincidissem, o caso acima não separaria nada. */
         grausDaDiagonal: ang(diagonal, eixo),
+        grausDaMalha: this.eixoDaMalha(gun),
       };
+    },
+    /* ÂNCORA INDEPENDENTE: o eixo da lâmina DESENHADA. Corta a malha em dois
+       planos do trecho reto da lâmina e liga os centros; devolve o ângulo entre
+       essa reta e o -Z do nó da boca, que é de onde o jogo tira o golpe. */
+    eixoDaMalha(gun) {
+      const inv = gun.group.matrixWorld.clone().invert(), p = [];
+      gun.group.traverse(o => {
+        if (!o.isMesh || !o.visible || o.userData.weaponFx || !o.material.name.startsWith('acabamento')) return;
+        const a = o.geometry.attributes.position, ix = o.geometry.index, m = inv.clone().multiply(o.matrixWorld);
+        for (let i = 0; i < (ix ? ix.count : a.count); i++) {
+          p.push(new T.Vector3().fromBufferAttribute(a, ix ? ix.getX(i) : i).applyMatrix4(m));
+        }
+      });
+      const centro = z => {
+        const c = [];
+        for (let t = 0; t + 2 < p.length; t += 3) for (let k = 0; k < 3; k++) {
+          const A = p[t + k], B = p[t + (k + 1) % 3];
+          if ((A.z - z) * (B.z - z) < 0) c.push(A.clone().lerp(B, (z - A.z) / (B.z - A.z)));
+        }
+        return c.length < 4 ? null : new T.Box3().setFromPoints(c).getCenter(new T.Vector3());
+      };
+      const a = centro(-0.075), b = centro(-0.145);
+      if (!a || !b) return null;
+      const boca = gun.muzzleAnchor;
+      const z = new T.Vector3(0, 0, -1);
+      z.applyQuaternion(boca.quaternion);
+      return ang(b.sub(a).normalize(), z);
+    },
+    /* A FACA DE CABO TORTO: afasta só a ÂNCORA da ponta (5 cm para cima) e
+       troca de arma e volta, para a geometria da empunhadura ser refeita. */
+    async entortar(dy) {
+      WR.inspect(G.gunIndex).anchors.muzzle[1] += dy;
+      const i = G.gunIndex;
+      G.switchWeapon(0); await window.__A.espera(500);
+      G.switchWeapon(i); await window.__A.espera(900);
     },
   };
   return true;
@@ -750,10 +786,17 @@ describe('B7 · o tiro nasce na arma, e o que se vê nasce na boca',
         const nome = await window.__B7.acharArma(g => g.melee);
         if (!nome) return { semFaca: true };
         await window.__B7.tiro();
-        return { nome, m: window.__B7.faca() };
+        const natural = window.__B7.faca();
+        await window.__B7.entortar(0.05);
+        await window.__B7.tiro();
+        const m = window.__B7.faca();
+        await window.__B7.entortar(-0.05);
+        return { nome, m, natural };
       });
       assert.ok(!r.semFaca, 'nenhuma arma branca no arsenal — o caso não mediu nada');
       const m = r.m;
+      console.log('      [B7-M] faca como ela é: %s° do eixo da lâmina, diagonal a %s° · malha a %s° do nó da ponta',
+        r.natural.grausDoEixo.toFixed(4), r.natural.grausDaDiagonal.toFixed(4), String(r.natural.grausDaMalha));
       console.log('      [B7-M] %s: origem a %s m do punho · %s° do eixo da lâmina ' +
         '(a diagonal punho→ponta está a %s° dele)',
         m.arma, m.aoPunho === null ? '—' : m.aoPunho.toFixed(4),
@@ -762,10 +805,18 @@ describe('B7 · o tiro nasce na arma, e o que se vê nasce na boca',
         'a sessão não entregou `gripSpace` na mão direita — sem a mão do jogador não há o que medir');
       /* A MEDIDA DA CAUSA, antes da afirmação: se a diagonal punho→ponta
          coincidisse com o eixo da lâmina, a asserção seguinte não separaria
-         nada. Medido em sessão: 10,13°. */
+         nada. Na faca antiga ela dava 10,13° de graça; a de 2026-12 tem o cabo
+         na linha da lâmina (0,80°), e com o defeito de volta o golpe sairia a
+         0,8°, dentro do teto. Por isso a medida é feita com a âncora da ponta
+         afastada 5 cm: a lâmina desenhada não muda, a diagonal sim. */
       assert.ok(m.grausDaDiagonal > 3,
         `a diagonal punho→ponta está a só ${m.grausDaDiagonal.toFixed(3)}° do eixo da lâmina — ` +
         'os dois eixos precisam DIFERIR para este caso separar defeito de acerto');
+      assert.ok(r.natural.grausDaMalha !== null && r.natural.grausDaMalha < 0.5,
+        `o eixo que o jogo usa está a ${r.natural.grausDaMalha}° da lâmina DESENHADA`);
+      assert.ok(r.natural.grausDoEixo <= TETO_FACA_GRAUS && r.natural.aoPunho <= TETO_FACA,
+        `a faca como ela é golpeia a ${r.natural.grausDoEixo.toFixed(3)}° da lâmina, a ` +
+        `${(r.natural.aoPunho * 100).toFixed(1)} cm do punho`);
       assert.ok(m.aoPunho <= TETO_FACA,
         `o golpe da ${m.arma} nasce a ${(m.aoPunho * 100).toFixed(1)} cm do punho (teto ${TETO_FACA * 100} cm)`);
       assert.ok(m.grausDoEixo <= TETO_FACA_GRAUS,
