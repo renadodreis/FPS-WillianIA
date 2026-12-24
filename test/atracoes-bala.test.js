@@ -120,7 +120,10 @@ describe('o totem de fogos e o canhão seguram bala', { skip: !CHROME && 'Chrome
               if (tp < 12 - 0.15) { res.renteAr++; if (!res.exRente) res.exRente = { o: [ox, y, oz].map(v => +v.toFixed(3)), az: +az.toFixed(2), produto: +tp.toFixed(3) }; }
             };
             // lado: em 3 alturas, a borda lateral pelos dois lados
-            for (const fy of [0.25, 0.5, 0.75]) {
+            /* 0,47 e não 0,5: a tampa da roda é um leque de triângulos com uma aresta
+               exatamente a meia altura, e a reta que corre em cima da aresta escapa do
+               Raycaster (a borda saía 40 cm para dentro da roda desenhada) */
+            for (const fy of [0.25, 0.47, 0.75]) {
               const y = cx.min.y + tam.y * fy;
               for (const lado of [1, -1]) {
                 const h0 = acerta(m, c.x - dx * 6, y, c.z - dz * 6, dx, dz);
