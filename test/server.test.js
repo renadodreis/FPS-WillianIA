@@ -612,7 +612,7 @@ describe('Loot', () => {
     const early = await ack(a.s, 'openChest', { key: 'boss' });
     assert.equal(early.ok, false, 'baú do boss abriu com o boss vivo');
     const deadEv = once(b.s, 'bossDead');
-    // orçamento anti-cheat de 1200 dano/s no boss: os 3600 hp exigem ~3s de tiros espaçados
+    // orçamento anti-cheat de 1200 dano/s no boss: os 4200 hp exigem ~4s de tiros espaçados
     const shooter = (async () => {
       for (let i = 0; i < 60; i++) { a.s.emit('bossHit', { dmg: 150 }); await sleep(120); }
     })();
