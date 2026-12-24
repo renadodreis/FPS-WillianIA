@@ -60,9 +60,22 @@ describe('passo e pouso em VR', { skip: !CHROME && 'Chrome não encontrado' }, (
   after(async () => { if (h) await h.close(); });
 
   /* de lado é onde o passo antigo mais aparecia: a perna ia para a frente e o corpo não */
-  for (const [nome, x, z, min] of [['andando', 0, -0.88, 1.2], ['de lado', 0.88, 0, 1.2], ['correndo', 0, -1, 3]]) {
+  /* encostado no limite do mapa, em diagonal, metade do que se pede não anda: é onde o
+     pé que seguia a velocidade pedida, e não o chão andado, deslizava */
+  for (const [nome, x, z, min] of [['andando', 0, -0.88, 1.2], ['de lado', 0.88, 0, 1.2], ['correndo', 0, -1, 3], ['raspando', NaN, NaN, 0.9]]) {
     it(`${nome}, o pé que pisa fica parado no mundo`, async () => {
-      const q = await h.play(async (x, z) => { const A = window.__A, L = window.__L; A.stick('left', x, z); await L.ficar(900); const o = await L.quadros(1800); A.stick('left', 0, 0); await L.ficar(500); return o; }, x, z);
+      const q = await h.play(async (x, z) => {
+        const A = window.__A, L = window.__L, volta = window.__MP.player.pos.clone(), raspa = x === null;
+        if (raspa) {
+          const G = window.__game, MP = window.__MP, lim = MP.CFG.WORLD_SIZE * 0.49, y = G.yawDaVista(), k = 0.88 * Math.SQRT1_2;
+          let pz = 0; while (MP.heightAt(lim, pz) < 2.5 && pz < 300) pz += 10;
+          MP.player.pos.set(lim, MP.heightAt(lim, pz) + 0.1, pz);
+          x = k * (Math.cos(y) - Math.sin(y)); z = k * (Math.sin(y) + Math.cos(y));      // rumo (+X, +Z) do mundo
+        }
+        A.stick('left', x, z); await L.ficar(900); const o = await L.quadros(1800); A.stick('left', 0, 0);
+        if (raspa) window.__MP.player.pos.copy(volta);
+        await L.ficar(500); return o;
+      }, Number.isFinite(x) ? x : null, Number.isFinite(z) ? z : null);
       /* só vale o pé que está no chão a janela inteira: correndo há voo entre um passo e outro */
       let n = 0, vel = 0, patina = 0, pisou = 0;
       const chao = { l: Math.min(...q.map(s => s.l[1] - s.chao)), r: Math.min(...q.map(s => s.r[1] - s.chao)) };
