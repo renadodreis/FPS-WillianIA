@@ -13,7 +13,7 @@ const { criarSolo } = require('./helpers/solo-node');
 const { importar } = require('./helpers/pve-mundo');
 
 const DT = 1 / 20;
-async function montar(semente, { em = null, sorteio = 7 } = {}) {
+async function montar(semente, { em = null, sorteio = 7, aprendendo = null } = {}) {
   const jogo = await criarSolo({ semente, sorteio });
   const { pistaDoRelevo } = await importar('estrada.js');
   const { paradasDe } = await importar('paradas.js');
@@ -25,7 +25,7 @@ async function montar(semente, { em = null, sorteio = 7 } = {}) {
     por(i, c, sumiu) { frota.postos++; return { vida: 100, estado: 'inteiro', c, sumiu }; }, tirar() { frota.tirados++; } };
   const atracoes = (await importar('obstaculos.js')).atracoesDaSemente({ worldSeed: semente, heightAt: jogo.t.heightAt, slopeAt: jogo.t.slopeAt, biomeAt: jogo.t.biomeAt, WATER_LEVEL: jogo.t.WATER_LEVEL, CITY: jogo.t.CITY, sitios: jogo.S.sites });
   const deps = { ...jogo.comum, atracoes: Object.values(atracoes), Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h), calar: h => calados.push({ h, t: jogo.state.gameTime }),
-    frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
+    frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, aprendendo, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
   const Ev = criarEventos(deps);
   if (em) jogo.player.pos.set(em[0], jogo.t.heightAt(em[0], em[1]), em[1]);
   const passo = dt => { jogo.passo(dt); Ev.update(dt); };
@@ -351,4 +351,33 @@ test('o aviso sai quando deixa de valer, e não tapa a briga', async t => {
   assert.ok(r.briga <= 2.05 && r.briga > 1.5, `COMBOIO PAROU ficou ${r.briga} s`);
   /* e nenhum texto se lê como direção ou estoura a linha */
   for (const h of avisos) assert.doesNotMatch(h, />para a /);
+});
+
+/* O dono: "o onboarding do jogo é muito confuso". O aviso do primeiro evento (28 a
+   42 s) caía no meio dos passos. Os passos são os de verdade (js/primeirospassos.js) */
+test('primeiro evento espera os primeiros passos, no headset, no PC e no celular; quem já fez não muda', async t => {
+  const { criarMotor } = await importar('primeirospassos.js');
+  /* passa `ate` segundos; `pulaEm`: quando o jogador aperta "pular as dicas" */
+  const partida = async (plataforma, { pulaEm = Infinity, veterano = false, regra = true } = {}) => {
+    const motor = criarMotor({}), e = { plataforma, modo: 'solo', ativo: true, ocupado: false, x: 0, z: 0, velY: 0, noChao: true, vel: 0, velCorrer: 3, yaw: 0, giro: 0, giroLigado: true, agachado: 0, mira: 0,
+      arma: 0, armas: 3, corpoACorpo: false, pente: 12, penteMax: 12, reserva: 60, baus: 0, vida: 1, kits: 1, granadas: 0, carne: 0, miras: 1, duasMaos: true, inimigoDist: 99, missao: 'Elimine 6 inimigos', missaoDist: 80 };
+    if (veterano) motor.pular(plataforma);
+    const m = await montar(424242, { aprendendo: regra ? () => motor.falta(plataforma, 'solo') : null });
+    let fim = null;
+    for (let s = 0; s < 170; s += DT) {
+      if (s >= pulaEm && fim === null) motor.pular(plataforma);
+      motor.quadro(e, s * 1000);
+      if (fim === null && !motor.falta(plataforma, 'solo')) fim = s;
+      m.jogo.player.health = 100; m.passo(DT);
+      if (m.Ev.atual) return { s, fim };
+    }
+    return { s: Infinity, fim };
+  };
+  for (const p of ['quest', 'pc', 'toque']) {
+    const antes = await partida(p, { regra: false }), feito = await partida(p, { veterano: true }), pula = await partida(p, { pulaEm: 50 }), ignora = await partida(p);
+    t.diagnostic(`${p}: sem a regra ${antes.s.toFixed(1)} s; já fez ${feito.s.toFixed(1)}; pulou aos 50 ${pula.s.toFixed(1)}; ignorou tudo ${ignora.s.toFixed(1)} (passos ${ignora.fim === null ? 'sem fim' : 'até ' + ignora.fim.toFixed(0)})`);
+    assert.ok(antes.s < 43 && antes.s === feito.s, `${p}: quem já fez os passos mudou de ritmo`);
+    assert.ok(pula.s >= 78 - DT && pula.s <= 97, `${p}: pulou aos 50 s e o evento veio aos ${pula.s.toFixed(1)}`);
+    assert.ok(ignora.s >= (ignora.fim === null ? 120 - DT : ignora.fim + 28 - DT) && ignora.s <= 167, `${p}: ignorou os passos e o evento veio aos ${ignora.s.toFixed(1)}`);
+  }
 });
