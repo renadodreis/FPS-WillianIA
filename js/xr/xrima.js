@@ -69,7 +69,7 @@ export function criarOlhoAprendido({ trocar }) {
 export function criarIma(THREE, { corpo, visivel, listas, combate }) {
   const v = new THREE.Vector3(), c = new THREE.Vector3(), eixo = new THREE.Vector3();
   const antes = new THREE.Vector3(), vel = new THREE.Vector3();
-  let seguido = null, ultimo = null;
+  let seguido = null, ultimo = null, recusou = false;   // recusou: havia corpo no cone, e a visada disse não
   const cand = [];
 
   const vale = a => a && a.alive && a.enabled !== false && a.group && combate(a);
@@ -97,6 +97,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
      projétil (0 = instantâneo) e `queda` = m/s²: a esfera é a do instante em
      que a bala chega. Devolve o alvo, ou null se o tiro ficou como estava. */
   function puxa(o, d, { olho, frente, alcance = 200, bala = 0, queda = 0 }) {
+    recusou = false;
     ultimo = null;
     cand.length = 0;
     const L = listas();                       // L[0] = jogadores remotos: só as esferas que a vítima confere
@@ -133,6 +134,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
       ultimo = { alvo: k.a, graus: k.falta * 180 / Math.PI };
       return k.a;
     }
+    recusou = cand.length > 0;
     return null;
   }
   /* PARA O DIÁRIO: por onde a linha de mira passou, medido do inimigo mais perto
@@ -164,5 +166,5 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
     }
     return { d: r.d, falta: Math.max(0, falta), lado: r.lado * 180 / Math.PI, alto: r.alto * 180 / Math.PI };
   }
-  return { quadro, puxa, mede, get ultimo() { return ultimo; }, get seguido() { return seguido; }, vel };
+  return { quadro, puxa, mede, get ultimo() { return ultimo; }, get recusou() { return recusou; }, get seguido() { return seguido; }, vel };
 }

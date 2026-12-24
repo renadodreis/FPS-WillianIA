@@ -139,7 +139,7 @@ app.post('/diag/vr', express.text({ type: () => true, limit: '2kb' }), (req, res
   const armas = Object.entries(d.armas && typeof d.armas === 'object' ? d.armas : {}).slice(0, 16)
     .map(([k, v]) => `${paraLog(k, 28)}=${n(v?.ok, 9999)}/${n(v?.n, 9999)}` +
       (v?.d === undefined ? '' : ` a ${n(v.d, 999)}m passou ${n(v.cm, 9999)}cm mira ${grau(v.x)}°dir ${grau(v.y)}°alto`) +
-      (v?.sa ? ` (${n(v.sa, 9999)} sem alvo)` : '') + (v?.ba ? ` (${n(v.ba, 9999)} barrados)` : '') + (v?.oo ? ` (${n(v.oo, 9999)} pelo outro olho)` : '')).join(' · ');
+      (v?.sa ? ` (${n(v.sa, 9999)} sem alvo)` : '') + (v?.ba ? ` (${n(v.ba, 9999)} barrados)` : '') + (v?.oo ? ` (${n(v.oo, 9999)} pelo outro olho)` : '') + (v?.re ? ` (${n(v.re, 9999)} sem ajuda)` : '')).join(' · ');
   console.log(`[VR] parte=${n(d.parte, 9999)}${d.fim === true ? ' fim' : ''} ${d.online === true ? 'online' : 'solo'} ${n(d.seg, 3600)}s` +
     ` fps=${n(d.fps, 240)} p95=${n(d.p95, 60000)}ms pior=${n(d.pior, 600000)}ms >50ms=${n(d.q50, 1e5)} >200ms=${n(d.q200, 1e5)}` +
     ` cabeça=${faixa(d.alt)}m vista=${faixa(d.vista)}m altura=${MODO_DE_ALTURA.get(d.modo) || '?'} ajuste=${ajuste > 0 ? '+' : ''}${ajuste}cm` +

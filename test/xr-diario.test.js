@@ -100,8 +100,8 @@ describe('Diário do VR — a conta', () => {
     const { createXrDiario } = await import('../js/xr/xrdiario.js');
     const saiu = [], d = createXrDiario({ enviar: x => saiu.push(x) });
     for (let i = 0; i < 200; i++) d.quadro(14, 1.2, i * 14);
-    for (const m of [{ d: 24, falta: 2.1, lado: -5.1, alto: 0.2 }, { d: 26, falta: 2.3, lado: -5.3, alto: -0.1, barrado: true, outro: true }, { d: 25, falta: 2.2, lado: -4.9, alto: 0.1 }, null, null]) { d.tiro('FUZIL', true, 2000); d.linha(m); }
+    for (const m of [{ d: 24, falta: 2.1, lado: -5.1, alto: 0.2 }, { d: 26, falta: 2.3, lado: -5.3, alto: -0.1, barrado: true, outro: true, recusado: true }, { d: 25, falta: 2.2, lado: -4.9, alto: 0.1 }, null, null]) { d.tiro('FUZIL', true, 2000); d.linha(m); }
     d.fechar(3000, true);
-    assert.deepEqual(saiu[0].armas, { 'FUZIL+mira': { n: 5, ok: 0, sa: 2, ba: 1, oo: 1, d: 25, cm: 220, x: -5.1, y: 0.1 } });
+    assert.deepEqual(saiu[0].armas, { 'FUZIL+mira': { n: 5, ok: 0, sa: 2, ba: 1, oo: 1, re: 1, d: 25, cm: 220, x: -5.1, y: 0.1 } });
   });
 });

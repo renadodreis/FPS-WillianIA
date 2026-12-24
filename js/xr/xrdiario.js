@@ -20,11 +20,13 @@ export function createXrDiario({ enviar, contexto = () => ({}) }) {
   const doTiro = (arma, mirando) => (armas[arma + (mirando ? '+mira' : '')] ||= { n: 0, ok: 0, l: [] });
   const meio = (l, k) => { const o = l.map(x => x[k]).sort((a, b) => a - b); return o[o.length >> 1]; };
   /* de cada arma: tiros sem inimigo perto da linha (`sa`), os que o chão ou
-     uma parede parou antes dele (`ba`), os mirados pelo OUTRO olho (`oo`), e as MEDIANAS dos que
-     tinham alvo — distância (m), por quanto passou (cm), e a mira contra o meio do corpo (° à direita e acima). Lado que se repete é defeito, não azar. */
+     uma parede parou antes dele (`ba`), os mirados pelo OUTRO olho (`oo`), os
+     que o ímã alcançava e a visada recusou (`re`), e as MEDIANAS dos que tinham
+     alvo: distância (m), por quanto passou (cm), e a mira contra o meio do corpo
+     (° à direita e acima). Lado que se repete é defeito, não azar. */
   const resumo = () => Object.fromEntries(Object.entries(armas).map(([k, { n, ok, l }]) => {
-    const c = l.filter(Boolean), ba = c.filter(m => m.barrado).length, oo = c.filter(m => m.outro).length;
-    return [k, !l.length ? { n, ok } : { n, ok, sa: l.length - c.length, ba, oo, ...(c.length ? { d: Math.round(meio(c, 'd')), cm: Math.round(meio(c, 'falta') * 100), x: r1(meio(c, 'lado')), y: r1(meio(c, 'alto')) } : {}) }];
+    const c = l.filter(Boolean), ba = c.filter(m => m.barrado).length, oo = c.filter(m => m.outro).length, re = c.filter(m => m.recusado).length;
+    return [k, !l.length ? { n, ok } : { n, ok, sa: l.length - c.length, ba, oo, re, ...(c.length ? { d: Math.round(meio(c, 'd')), cm: Math.round(meio(c, 'falta') * 100), x: r1(meio(c, 'lado')), y: r1(meio(c, 'alto')) } : {}) }];
   }));
 
   function fechar(agora, fim = false) {
