@@ -247,7 +247,8 @@ describe('Torre Nexus — a tela', { skip: !CHROME && 'Chrome não encontrado' }
       e.alive = true; e.health = e.maxHp; e.group.visible = true;
       e.group.position.set(C.x - 3.5, Y2, C.z - 5.6); e.group.rotation.set(0, 0, 0);
       const olho = new THREE.Vector3(P.pos.x, P.pos.y + 1.62, P.pos.z);
-      const peito = e.hitSpheres()[1].c.clone();
+      const alvo = () => e.hitSpheres()[2].c;      // a barriga: o peito do soldado novo é mais alto, e a reta raspava o corrimão
+      const peito = alvo().clone();
       // âncora: a reta cruza a caixa do guarda-corpo, ENTRE as barras e longe dos montantes
       const fx = (C.x + NI.well.x1 - olho.x) / (peito.x - olho.x);
       const altura = olho.y + (peito.y - olho.y) * fx - Y2, zc = olho.z + (peito.z - olho.z) * fx - C.z;
@@ -261,7 +262,7 @@ describe('Torre Nexus — a tela', { skip: !CHROME && 'Chrome não encontrado' }
       const hp0 = e.health; let quadros = 0;
       for (let i = 0; i < 90 && e.alive; i++) {
         P.pos.x = xB; P.pos.z = zJ; P.vel.set(0, 0, 0);
-        const c = e.hitSpheres()[1].c; MP.camera.lookAt(c.x, c.y, c.z);
+        const c = alvo(); MP.camera.lookAt(c.x, c.y, c.z);
         G.mouse.shooting = true; G.tick(1 / 60); quadros++;
         P.health = P.maxHealth;
       }

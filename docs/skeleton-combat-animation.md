@@ -1,5 +1,7 @@
 # Feature: animação procedural de combate da caveira
 
+> **Histórico.** Desde 2026-12-23 a caveira não usa mais o GLB com ossos: corpo em `js/corpoforma.js`, pose em `js/corpos.js`, prova em `test/corpos-inimigos.test.js`. O texto abaixo descreve o rig antigo, e o script de captura dele saiu junto.
+
 ## Escopo implementado
 
 A caveira passou de uma oscilação simples aplicada em poucos ossos para uma animação procedural orientada por estados.

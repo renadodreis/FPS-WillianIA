@@ -158,20 +158,16 @@ describe('Soldado não atira através de parede com contato visual velho', () =>
     assert.equal(soma(doB), 0, `B deu ${soma(doB)} de dano através da parede`);
   });
 
-  it('soco do Guardião não atravessa a parede da cabana', async () => {
+  it('coronhada não atravessa a parede da cabana', async () => {
     const { fundo, paredes } = await cabana();
     const medir = async lista => {
       const { E, player, dano } = await sistemaInimigos({ paredes: lista });
       player.pos.set(0, 0, fundo.z1 + 0.5);
       const e = E.list[0];
       posicionar(e, 0, fundo.z0 - 0.55, player.pos);  // encostado na parede, do lado de fora
-      // pele GLB do Guardião (a que dá o soco); FSM, hitbox e dano são os mesmos
-      e.hasModel = true; e.mixer = { update() {} }; e.nextMelee = 0;
-      e.actions = { Walk: { setEffectiveWeight() {} }, Punch: { reset() { return this; }, play() {} } };
       e.fsm = 'ATACAR'; e.losT = 0; e.lastKnown.copy(player.pos);
       e.senseAcc = 0; e.burstLeft = 0; e.nextBurst = 99;
-      E.update(1 / 60, 0);
-      await new Promise(r => setTimeout(r, 450)); // o soco conecta 380 ms depois
+      for (let i = 0; i < 60; i++) E.update(1 / 60, i / 60);   // a coronhada recolhe por meio segundo e conecta
       return { dano: soma(dano), golpes: dano.length, causa: dano[0] && dano[0].cause };
     };
     const sem = await medir([]);

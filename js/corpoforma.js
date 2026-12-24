@@ -1,0 +1,477 @@
+/* ================================================================
+   A FORMA DOS INIMIGOS DO SOLO: soldado (com o Executivo), esqueleto, zumbi e
+   robô, modelados por código, uma geometria por espécie.
+
+   Duas peças bastam: o TUBO (pilha de anéis arredondados, normal alisada) e o
+   BLOCO (caixa de canto chanfrado). É o mesmo vocabulário do soldado online
+   (js/bonecoforma.js), que é a régua de acabamento do jogo.
+
+   Toda peça nasce no referencial do OSSO dela: a origem é a junta, o membro
+   desce em -Y e a frente é +Z (o inimigo olha para +Z, ao contrário do jogador).
+   O tamanho sai das esferas de acerto: quem confere, dos dois lados, é
+   test/corpos-inimigos.test.js.
+   ================================================================ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+export const OSSOS = Object.freeze(['pelve', 'torso', 'cabeca', 'bracoE', 'antebracoE', 'bracoD', 'antebracoD',
+  'coxaE', 'canelaE', 'peE', 'coxaD', 'canelaD', 'peD', 'arma']);
+export const O = Object.freeze(Object.fromEntries(OSSOS.map((k, i) => [k, i])));
+
+/* CLASSE: peça que só alguns vestem (bit na máscara de cada um) */
+export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16 });
+
+/* medidas do rig por espécie, em metros antes da escala do grupo.
+   quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril */
+export const MEDIDAS = Object.freeze({
+  soldado: { coxa: 0.47, canela: 0.45, tornozelo: 0.09, quadrilX: 0.13, pescoco: 0.62, ombroX: 0.3, ombroY: 0.5, braco: 0.31, antebraco: 0.3 },
+  esqueleto: { coxa: 0.46, canela: 0.45, tornozelo: 0.07, quadrilX: 0.12, pescoco: 0.58, ombroX: 0.26, ombroY: 0.49, braco: 0.32, antebraco: 0.31 },
+  zumbi: { coxa: 0.45, canela: 0.43, tornozelo: 0.08, quadrilX: 0.14, pescoco: 0.6, ombroX: 0.29, ombroY: 0.5, braco: 0.32, antebraco: 0.33 },
+  robo: { coxa: 0.42, canela: 0.46, tornozelo: 0.12, quadrilX: 0.21, pescoco: 0.7, ombroX: 0.45, ombroY: 0.52, braco: 0.3, antebraco: 0.36 },
+});
+
+function oficina() {
+  const partes = [], m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
+  const p = new THREE.Vector3(), um = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
+  /* mat: { cor, rug, metal, brilho } — `tinge`: a cor do indivíduo multiplica a da peça */
+  function peca(geo, osso, mat, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, tom = 1, classe = 0, tinge = mat.tinge || 0 } = {}) {
+    geo.applyMatrix4(m4.compose(p.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz)), um));
+    const n = geo.attributes.position.count, nor = geo.attributes.normal, t0 = geo.attributes.tom;
+    const enche = (nome, ...v) => {
+      const a = new Float32Array(n * v.length);
+      for (let i = 0; i < a.length; i++) a[i] = v[i % v.length];
+      geo.setAttribute(nome, new THREE.BufferAttribute(a, v.length));
+      return a;
+    };
+    enche('aPeca', O[osso], classe, tinge);
+    enche('aSup', mat.rug ?? 0.8, mat.metal || 0);
+    c.setHex(mat.cor);
+    const cor = enche('aCor', c.r, c.g, c.b);
+    for (let i = 0; i < n; i++) {             // a face de baixo é mais escura: a sombra do corpo nele mesmo
+      const k = tom * (t0 ? t0.getX(i) : 1) * (1 - 0.32 * Math.max(0, -nor.getY(i)));
+      for (let j = 0; j < 3; j++) cor[i * 3 + j] *= k;
+    }
+    geo.deleteAttribute('tom');
+    c.setHex(mat.brilho || 0).multiplyScalar(mat.forca ?? 1); enche('aBrilho', c.r, c.g, c.b);
+    partes.push(geo);
+  }
+  const geometria = (pos, nor, ix, tom) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setIndex(ix);
+    if (nor) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3)); else g.computeVertexNormals();
+    if (tom) g.setAttribute('tom', new THREE.BufferAttribute(new Float32Array(tom), 1));
+    return g;
+  };
+  /* anéis de baixo para cima: [y, raioX, raioZ, desvioX, desvioZ, tom]; raio 0 = ponta */
+  /* `rasgo`: a barra de baixo em pontas (m); `abre`: lados da frente que faltam
+     (camisa aberta); `mancha`: pele sem cor uniforme */
+  function tubo(osso, mat, aneis, { lados = 8, quina = 2, aberto = false, rasgo = 0, abre = 0, mancha = 0, ...op } = {}) {
+    const pos = [], ix = [], tom = [], ini = [], raso = v => Math.sign(v) * Math.abs(v) ** (2 / quina), falta = i => Math.min(i, lados - 1 - i) < abre / 2;
+    for (const [y, a, b, dx = 0, dz = 0, t = 1] of aneis) {
+      ini.push(pos.length / 3);
+      for (let i = 0; i < (a ? lados : 1); i++) {
+        const g = (i + 0.5) / lados * Math.PI * 2;
+        const barra = rasgo && ini.length === 1 ? rasgo * [0, 0.9, 0.25, 1, 0.1, 0.6][i % 6] : 0;
+        pos.push(dx + a * raso(Math.sin(g)), y + barra, dz + b * raso(Math.cos(g)));
+        tom.push(t * (1 - mancha * (0.5 + 0.5 * Math.sin(i * 2.7 + y * 31 + ini.length * 1.9))));
+      }
+    }
+    for (let k = 0; k + 1 < aneis.length; k++) {
+      const A = ini[k], B = ini[k + 1], pA = !aneis[k][1], pB = !aneis[k + 1][1];
+      for (let i = 0; i < lados; i++) {
+        const j = (i + 1) % lados;
+        if (abre && (falta(i) || falta(j))) continue;
+        if (pA) ix.push(A, B + j, B + i); else if (pB) ix.push(A + i, A + j, B); else ix.push(A + i, A + j, B + j, A + i, B + j, B + i);
+      }
+    }
+    if (!aberto) for (const [k, vira] of [[0, true], [aneis.length - 1, false]]) {
+      const [y, a, , dx = 0, dz = 0, t = 1] = aneis[k];
+      if (!a) continue;
+      const m = pos.length / 3; pos.push(dx, y, dz); tom.push(t);
+      for (let i = 0; i < lados; i++) { const j = (i + 1) % lados; ix.push(m, ini[k] + (vira ? j : i), ini[k] + (vira ? i : j)); }
+    }
+    peca(geometria(pos, null, ix, tom), osso, mat, op);
+  }
+  /* 24 vértices; `topo` afina a face de cima (peito em cunha, lâmina, mandíbula) */
+  function bloco(osso, mat, w, h, d, op = {}) {
+    const s = [w / 2, h / 2, d / 2], r = op.chanfro ?? Math.min(w, h, d) * 0.28, pos = [], nor = [], ix = [], id = {};
+    const [tx, tz] = op.topo || [1, 1];
+    for (let eixo = 0; eixo < 3; eixo++) for (const l of [-1, 1]) {
+      const u = (eixo + 1) % 3, v = (eixo + 2) % 3;
+      for (const a of [-1, 1]) for (const b of [-1, 1]) {
+        const o = [0, 0, 0], n = [0, 0, 0], k = [0, 0, 0];
+        o[eixo] = l * s[eixo]; o[u] = a * (s[u] - r); o[v] = b * (s[v] - r); n[eixo] = l; k[eixo] = l; k[u] = a; k[v] = b;
+        const f = (o[1] / s[1] + 1) / 2; o[0] *= 1 + (tx - 1) * f; o[2] *= 1 + (tz - 1) * f;
+        id[`${eixo}${k}`] = pos.length / 3; pos.push(...o); nor.push(...n);
+      }
+    }
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    const tri = (a, b, f) => {
+      A.fromArray(pos, a * 3); B.fromArray(pos, b * 3).sub(A); C.fromArray(pos, f * 3).sub(A);
+      if (B.cross(C).dot(A) > 0) ix.push(a, b, f); else ix.push(a, f, b);
+    };
+    const v = (eixo, k) => id[`${eixo}${k}`], quad = (a, b, f, g) => { tri(a, b, f); tri(b, g, f); };
+    for (let eixo = 0; eixo < 3; eixo++) {
+      const a = (eixo + 1) % 3, b = (eixo + 2) % 3, K = (l, i, j) => { const k = [0, 0, 0]; k[eixo] = l; k[a] = i; k[b] = j; return k; };
+      for (const l of [-1, 1]) quad(v(eixo, K(l, -1, -1)), v(eixo, K(l, 1, -1)), v(eixo, K(l, -1, 1)), v(eixo, K(l, 1, 1)));
+      for (const i of [-1, 1]) for (const j of [-1, 1]) quad(v(a, K(-1, i, j)), v(b, K(-1, i, j)), v(a, K(1, i, j)), v(b, K(1, i, j)));
+    }
+    for (const i of [-1, 1]) for (const j of [-1, 1]) for (const l of [-1, 1]) tri(v(0, [i, j, l]), v(1, [i, j, l]), v(2, [i, j, l]));
+    peca(geometria(pos, nor, ix), osso, mat, op);
+  }
+  return { tubo, bloco, fechar: () => mergeGeometries(partes, false) };
+}
+
+const LADOS = [['E', 1], ['D', -1]];          // de frente para +Z, a esquerda dele é +X
+
+/* ---------------- SOLDADO, guarda e EXECUTIVO ---------------- */
+function soldado({ tubo, bloco }) {
+  const S = CLASSE.SOLDADO, X = CLASSE.EXECUTIVO, V = CLASSE.COLETE;
+  const farda = { cor: 0xffffff, rug: 0.88, tinge: 1 }, couro = { cor: 0x2a2620, rug: 0.7 }, borracha = { cor: 0x17181a, rug: 0.9 };
+  const placa = { cor: 0x5d6b4a, rug: 0.68, metal: 0.05 }, aco = { cor: 0x2b2f36, rug: 0.42, metal: 0.6 }, pele = { cor: 0xb98a68, rug: 0.7 };
+  const luva = { cor: 0x24262a, rug: 0.85 }, lente = { cor: 0x1a0505, rug: 0.25, brilho: 0xff2a14, forca: 2.2 };
+  const terno = { cor: 0x2a3042, rug: 0.7 }, sapato = { cor: 0x120f0e, rug: 0.35 }, camisa = { cor: 0xe6e8ec, rug: 0.7 }, gravata = { cor: 0x8a1620, rug: 0.6 }, cabelo = { cor: 0x1d1612, rug: 0.8 };
+  for (const [l, s] of LADOS) {
+    tubo('coxa' + l, farda, [[-0.49, 0.078, 0.086], [-0.36, 0.096, 0.106], [-0.16, 0.118, 0.128], [0.0, 0.132, 0.142, 0, 0, 0.9], [0.07, 0.1, 0.11, 0, 0, 0.75]], { mancha: 0.34, lados: 9, classe: S });
+    tubo('canela' + l, farda, [[-0.33, 0.082, 0.09, 0, 0, 0.7], [-0.24, 0.102, 0.108, 0, -0.012], [-0.12, 0.1, 0.106, 0, -0.014], [0.05, 0.078, 0.084]], { mancha: 0.34, lados: 9, classe: S });
+    tubo('braco' + l, farda, [[-0.33, 0.064, 0.068], [-0.16, 0.08, 0.085], [-0.03, 0.094, 0.098], [0.06, 0.07, 0.08, -s * 0.03, 0, 0.9]], { mancha: 0.34, lados: 9, classe: S });
+    tubo('antebraco' + l, farda, [[-0.25, 0.052, 0.056, 0, 0, 0.8], [-0.12, 0.068, 0.072], [0.04, 0.064, 0.068]], { mancha: 0.34, lados: 9, classe: S });
+    /* calça com vinco e barra sobre o sapato; manga que cai do ombro, punho da camisa */
+    tubo('coxa' + l, terno, [[-0.49, 0.07, 0.08], [-0.3, 0.086, 0.098], [-0.12, 0.106, 0.118], [0.0, 0.116, 0.128, 0, 0, 0.85], [0.07, 0.09, 0.1, 0, 0, 0.7]], { classe: X });
+    tubo('canela' + l, terno, [[-0.43, 0.074, 0.088, 0, 0.014, 0.7], [-0.4, 0.07, 0.082, 0, 0.006, 0.95], [-0.2, 0.074, 0.084, 0, -0.008], [0.05, 0.071, 0.08]], { classe: X });
+    bloco('canela' + l, terno, 0.008, 0.4, 0.012, { y: -0.19, z: 0.08, chanfro: 0.003, tom: 1.35, classe: X });
+    tubo('braco' + l, terno, [[-0.33, 0.055, 0.06], [-0.16, 0.066, 0.073], [-0.04, 0.073, 0.082], [0.03, 0.064, 0.074, -s * 0.016], [0.07, 0.03, 0.045, -s * 0.045]], { lados: 10, classe: X });
+    tubo('antebraco' + l, terno, [[-0.24, 0.05, 0.053, 0, 0, 0.75], [-0.22, 0.05, 0.053], [-0.1, 0.057, 0.061], [0.04, 0.056, 0.061]], { classe: X });
+    tubo('antebraco' + l, camisa, [[-0.258, 0.042, 0.045], [-0.236, 0.044, 0.047]], { classe: X });
+    bloco('pe' + l, sapato, 0.112, 0.085, 0.27, { y: -0.03, z: 0.035, chanfro: 0.034, topo: [0.72, 0.8], classe: X });
+    bloco('pe' + l, sapato, 0.1, 0.05, 0.13, { y: -0.05, z: 0.165, chanfro: 0.022, topo: [0.8, 0.8], tom: 1.5, classe: X });
+    bloco('pe' + l, borracha, 0.115, 0.02, 0.31, { y: -0.08, z: 0.07, chanfro: 0.006, classe: X }); bloco('pe' + l, borracha, 0.1, 0.04, 0.08, { y: -0.07, z: -0.055, chanfro: 0.008, classe: X });
+    bloco('canela' + l, placa, 0.14, 0.17, 0.07, { y: 0.0, z: 0.075, chanfro: 0.028, classe: S });
+    tubo('canela' + l, couro, [[-0.45, 0.078, 0.088], [-0.38, 0.084, 0.094], [-0.28, 0.092, 0.1]], { classe: S });
+    bloco('pe' + l, couro, 0.145, 0.12, 0.31, { y: -0.025, z: 0.06, chanfro: 0.04, classe: S });
+    bloco('pe' + l, borracha, 0.155, 0.035, 0.32, { y: -0.072, z: 0.06, chanfro: 0.01, classe: S });
+    for (const [mat, classe] of [[luva, S], [pele, X]]) {        // palma e dedos fechados no fuzil
+      bloco('antebraco' + l, mat, 0.076, 0.09, 0.05, { y: -0.29, z: 0.004, chanfro: 0.02, classe });
+      for (const x of [-0.027, -0.009, 0.009, 0.027]) tubo('antebraco' + l, mat, [[-0.075, 0, 0], [-0.062, 0.009, 0.01], [0, 0.0105, 0.013]], { x, y: -0.325, z: 0.012, rx: -0.75, lados: 5, aberto: true, classe });
+      tubo('antebraco' + l, mat, [[-0.06, 0, 0], [-0.05, 0.01, 0.011], [0, 0.013, 0.015]], { x: -s * 0.038, y: -0.285, z: 0.02, rx: -0.5, rz: -s * 0.5, lados: 5, aberto: true, classe });
+    }
+    bloco('braco' + l, placa, 0.15, 0.17, 0.19, { x: s * 0.02, y: 0.0, chanfro: 0.05, topo: [0.8, 0.8], classe: S });
+    bloco('coxa' + l, couro, 0.055, 0.18, 0.13, { x: s * 0.13, y: -0.16, chanfro: 0.02, classe: S });
+  }
+  /* tronco: bacia e jaqueta; paletó no executivo */
+  tubo('pelve', farda, [[-0.1, 0.12, 0.12, 0, 0, 0.7], [-0.02, 0.2, 0.165], [0.09, 0.212, 0.168], [0.16, 0.2, 0.155]], { lados: 10, mancha: 0.3, classe: S });
+  tubo('torso', farda, [[0.08, 0.205, 0.158, 0, 0, 0.8], [0.22, 0.232, 0.172], [0.38, 0.272, 0.186], [0.5, 0.292, 0.182], [0.58, 0.24, 0.15], [0.63, 0.11, 0.105, 0, 0, 0.8]], { lados: 14, quina: 2.3, mancha: 0.3, classe: S });
+  tubo('torso', farda, [[0.6, 0.125, 0.125, 0, 0.005, 0.8], [0.67, 0.105, 0.112, 0, 0.012], [0.672, 0.09, 0.096, 0, 0.012, 0.6]], { lados: 10, aberto: true, classe: S });
+  tubo('pelve', couro, [[0.08, 0.216, 0.174], [0.095, 0.228, 0.186], [0.145, 0.228, 0.186], [0.16, 0.214, 0.17]], { lados: 10, aberto: true, classe: S });
+  bloco('pelve', aco, 0.07, 0.05, 0.03, { y: 0.12, z: 0.185, chanfro: 0.01, classe: S });
+  /* paletó: cintura marcada, aba que cai por cima do quadril, ombro em rampa */
+  tubo('pelve', terno, [[-0.13, 0.254, 0.196, 0, 0.004, 0.72], [-0.11, 0.254, 0.196, 0, 0.004], [0.0, 0.24, 0.184], [0.1, 0.21, 0.162], [0.17, 0.2, 0.15]], { lados: 14, quina: 2.2, classe: X });
+  tubo('torso', terno, [[0.06, 0.206, 0.156], [0.17, 0.212, 0.16], [0.32, 0.25, 0.178], [0.45, 0.276, 0.176, 0, -0.004], [0.54, 0.284, 0.15, 0, -0.01], [0.595, 0.19, 0.12, 0, -0.014], [0.63, 0.1, 0.095, 0, -0.01, 0.85]], { lados: 14, quina: 2.3, classe: X });
+  for (const x of [-0.16, 0.16]) bloco('pelve', couro, 0.1, 0.13, 0.07, { x, y: 0.05, z: 0.15, ry: x * 2.4, chanfro: 0.025, classe: S });
+  /* peitoral de lona: todo soldado tem; o COLETE de placas é a mais, e cai */
+  bloco('torso', farda, 0.4, 0.4, 0.08, { y: 0.34, z: 0.165, chanfro: 0.035, tom: 0.62, classe: S });
+  for (const x of [-0.13, 0, 0.13]) bloco('torso', couro, 0.11, 0.15, 0.07, { x, y: 0.23, z: 0.225, chanfro: 0.025, classe: S });
+  bloco('torso', placa, 0.47, 0.44, 0.1, { y: 0.36, z: 0.19, chanfro: 0.045, topo: [0.8, 0.9], classe: V });
+  bloco('torso', placa, 0.47, 0.46, 0.09, { y: 0.35, z: -0.18, chanfro: 0.045, topo: [0.85, 0.9], tom: 0.9, classe: V });
+  for (const y of [0.4, 0.46, 0.52]) bloco('torso', farda, 0.35, 0.018, 0.016, { y, z: 0.206, rx: -0.03, chanfro: 0.005, tom: 0.42, classe: S });
+  /* por cima das placas: fitas, rádio com antena, etiqueta e a faca */
+  for (const y of [0.35, 0.405, 0.46]) bloco('torso', placa, 0.4, 0.024, 0.014, { y, z: 0.243, chanfro: 0.005, tom: 0.58, classe: V });
+  bloco('torso', borracha, 0.062, 0.12, 0.045, { x: 0.15, y: 0.47, z: 0.252, chanfro: 0.012, classe: V }); tubo('torso', borracha, [[0, 0.006, 0.006], [0.17, 0.004, 0.004]], { x: 0.168, y: 0.52, z: 0.25, lados: 5, classe: V });
+  bloco('torso', aco, 0.075, 0.03, 0.012, { x: -0.1, y: 0.51, z: 0.247, chanfro: 0.004, tom: 1.5, classe: V });
+  bloco('torso', couro, 0.034, 0.19, 0.03, { x: -0.185, y: 0.36, z: 0.246, rz: 0.12, chanfro: 0.01, classe: V });
+  for (const s of [-1, 1]) { bloco('torso', placa, 0.09, 0.3, 0.3, { x: s * 0.26, y: 0.26, chanfro: 0.03, tom: 0.85, classe: V }); bloco('torso', placa, 0.12, 0.07, 0.34, { x: s * 0.17, y: 0.58, rz: -s * 0.35, chanfro: 0.025, classe: V }); }
+  bloco('torso', couro, 0.36, 0.42, 0.17, { y: 0.34, z: -0.27, chanfro: 0.06, classe: CLASSE.MOCHILA });
+  tubo('torso', farda, [[-0.2, 0.06, 0.06], [0.2, 0.06, 0.06]], { x: 0, y: 0.6, z: -0.27, rz: Math.PI / 2, tom: 0.8, classe: CLASSE.MOCHILA });
+  /* camisa no decote, gravata com nó, lapela com dente, botões, bolsos, lenço e o rasgo de trás */
+  bloco('torso', camisa, 0.05, 0.32, 0.04, { y: 0.44, z: 0.157, rx: -0.09, chanfro: 0.01, topo: [3.1, 1], classe: X });
+  tubo('torso', camisa, [[0.58, 0.1, 0.104, 0, 0, 0.8], [0.64, 0.085, 0.092, 0, 0.004, 0.9], [0.642, 0.076, 0.082, 0, 0.004, 0.6]], { lados: 14, aberto: true, classe: X });
+  bloco('torso', gravata, 0.046, 0.045, 0.034, { y: 0.585, z: 0.137, rx: -0.2, chanfro: 0.012, topo: [1.25, 1], classe: X });
+  bloco('torso', gravata, 0.062, 0.29, 0.018, { y: 0.42, z: 0.181, rx: -0.1, chanfro: 0.006, topo: [0.5, 1], classe: X });
+  for (const s of [-1, 1]) {
+    bloco('torso', camisa, 0.052, 0.03, 0.012, { x: s * 0.036, y: 0.612, z: 0.101, rz: s * 0.62, ry: s * 0.4, rx: -0.25, chanfro: 0.004, tom: 0.92, classe: X });
+    bloco('torso', terno, 0.075, 0.3, 0.02, { x: s * 0.072, y: 0.42, z: 0.18, rz: -s * 0.24, rx: -0.09, ry: s * 0.16, chanfro: 0.007, topo: [1.25, 1], tom: 1.5, classe: X });
+    bloco('torso', terno, 0.085, 0.085, 0.022, { x: s * 0.108, y: 0.565, z: 0.128, rz: -s * 0.62, rx: -0.4, ry: s * 0.3, chanfro: 0.007, tom: 1.25, classe: X });
+    bloco('pelve', terno, 0.11, 0.032, 0.014, { x: s * 0.155, y: 0.02, z: 0.15, ry: s * 0.55, chanfro: 0.005, tom: 1.4, classe: X });
+  }
+  bloco('torso', camisa, 0.052, 0.026, 0.014, { x: 0.155, y: 0.415, z: 0.152, ry: 0.5, rz: 0.1, chanfro: 0.005, classe: X });
+  bloco('torso', terno, 0.01, 0.24, 0.012, { x: 0.012, y: 0.18, z: 0.164, rx: -0.09, chanfro: 0.003, tom: 0.35, classe: X }); bloco('pelve', terno, 0.01, 0.26, 0.012, { x: 0.012, y: 0.0, z: 0.185, rx: 0.12, chanfro: 0.003, tom: 0.35, classe: X });
+  for (const y of [0.18, 0.26]) bloco('torso', borracha, 0.02, 0.02, 0.012, { x: -0.012, y, z: 0.167 + (y - 0.18) * 0.08, chanfro: 0.006, classe: X });
+  bloco('pelve', terno, 0.012, 0.2, 0.012, { y: -0.03, z: -0.187, rx: -0.12, chanfro: 0.003, tom: 0.3, classe: X }); bloco('torso', terno, 0.008, 0.44, 0.01, { y: 0.3, z: -0.172, chanfro: 0.003, tom: 0.6, classe: X });
+  /* cabeça: rosto coberto e capacete com aba; no executivo, rosto, cabelo e óculos */
+  const Y = y => y + 0.02;
+  tubo('cabeca', pele, [[Y(-0.02), 0.075, 0.08], [Y(0.06), 0.085, 0.09]], { aberto: true });
+  tubo('cabeca', { cor: 0x3a3a34, rug: 0.95 }, [[Y(0.02), 0.09, 0.1, 0, 0.01, 0.7], [Y(0.08), 0.135, 0.15, 0, 0.015], [Y(0.19), 0.158, 0.172], [Y(0.28), 0.15, 0.165]], { lados: 10, classe: S });
+  tubo('cabeca', placa, [[Y(0.15), 0.2, 0.222, 0, -0.01, 0.75], [Y(0.2), 0.212, 0.236], [Y(0.31), 0.2, 0.224], [Y(0.385), 0.15, 0.17], [Y(0.43), 0.07, 0.08], [Y(0.44), 0, 0]], { lados: 12, classe: S });
+  bloco('cabeca', placa, 0.3, 0.035, 0.12, { y: Y(0.225), z: 0.215, rx: 0.22, chanfro: 0.012, tom: 0.8, classe: S });
+  bloco('cabeca', borracha, 0.29, 0.1, 0.09, { y: Y(0.165), z: 0.14, chanfro: 0.03, classe: S });
+  for (const s of [-1, 1]) bloco('cabeca', lente, 0.112, 0.052, 0.022, { x: s * 0.058, y: Y(0.162), z: 0.193, ry: s * 0.2, chanfro: 0.009, topo: [0.94, 1], classe: S });
+  bloco('cabeca', borracha, 0.036, 0.05, 0.03, { y: Y(0.262), z: 0.226, rx: -0.2, chanfro: 0.009, classe: S });          // suporte do visor noturno
+  for (const s of [-1, 1]) bloco('cabeca', couro, 0.014, 0.15, 0.022, { x: s * 0.142, y: Y(0.09), z: 0.06, rx: 0.35, rz: s * 0.28, chanfro: 0.004, classe: S });
+  tubo('cabeca', { cor: 0x23262a, rug: 0.7 }, [[0, 0.036, 0.034], [0.022, 0.034, 0.032], [0.03, 0.02, 0.02]], { y: Y(0.07), z: 0.176, rx: Math.PI / 2, lados: 8, classe: S });
+  bloco('cabeca', { cor: 0x33342e, rug: 0.9 }, 0.13, 0.09, 0.09, { y: Y(0.07), z: 0.135, chanfro: 0.03, classe: S });
+  for (const s of [-1, 1]) bloco('cabeca', borracha, 0.05, 0.13, 0.11, { x: s * 0.195, y: Y(0.16), chanfro: 0.02, classe: S });
+  /* rosto: queixo, maçãs, boca fechada, nariz em cunha, orelha com o fone de segurança */
+  tubo('cabeca', pele, [[Y(0.015), 0.062, 0.075, 0, 0.034, 0.75], [Y(0.05), 0.098, 0.118, 0, 0.026, 0.95], [Y(0.11), 0.126, 0.146, 0, 0.014], [Y(0.19), 0.148, 0.164, 0, 0.004], [Y(0.28), 0.146, 0.162], [Y(0.35), 0.11, 0.125, 0, -0.006], [Y(0.385), 0, 0]], { lados: 14, quina: 2.15, classe: X });
+  bloco('cabeca', pele, 0.075, 0.042, 0.04, { y: Y(0.035), z: 0.128, chanfro: 0.018, classe: X });
+  bloco('cabeca', { cor: 0x7a4a3c, rug: 0.8 }, 0.07, 0.011, 0.012, { y: Y(0.083), z: 0.154, chanfro: 0.004, classe: X });
+  bloco('cabeca', pele, 0.054, 0.09, 0.05, { y: Y(0.155), z: 0.172, rx: -0.2, chanfro: 0.014, topo: [0.5, 0.5], tom: 1.05, classe: X });
+  tubo('cabeca', cabelo, [[Y(0.12), 0.128, 0.09, 0, -0.072, 0.8], [Y(0.2), 0.152, 0.13, 0, -0.045], [Y(0.28), 0.158, 0.158, 0, -0.018], [Y(0.35), 0.132, 0.146, 0, -0.008, 1.3], [Y(0.395), 0.07, 0.085, 0, -0.01, 1.5], [Y(0.405), 0, 0]], { lados: 14, mancha: 0.35, classe: X });
+  for (const [x, w, y, r] of [[0.07, 0.09, 0.352, -0.25], [-0.03, 0.16, 0.364, 0.12]]) bloco('cabeca', cabelo, w, 0.055, 0.1, { x, y: Y(y), z: 0.095, rz: r, rx: -0.35, chanfro: 0.022, tom: 1.35, classe: X });
+  for (const s of [-1, 1]) {
+    bloco('cabeca', pele, 0.026, 0.072, 0.046, { x: s * 0.153, y: Y(0.17), z: -0.004, ry: s * 0.25, chanfro: 0.011, tom: 0.92, classe: X });
+    bloco('cabeca', cabelo, 0.016, 0.07, 0.036, { x: s * 0.146, y: Y(0.2), z: 0.04, chanfro: 0.006, classe: X });
+    bloco('cabeca', cabelo, 0.07, 0.015, 0.02, { x: s * 0.052, y: Y(0.236), z: 0.158, rz: -s * 0.1, ry: s * 0.3, chanfro: 0.006, classe: X });
+    bloco('cabeca', { cor: 0x07080a, rug: 0.12, metal: 0.4 }, 0.088, 0.054, 0.018, { x: s * 0.052, y: Y(0.197), z: 0.17, ry: s * 0.24, chanfro: 0.008, topo: [1.12, 1], classe: X });
+    bloco('cabeca', borracha, 0.01, 0.014, 0.16, { x: s * 0.136, y: Y(0.208), z: 0.075, ry: -s * 0.18, chanfro: 0.003, classe: X });
+  }
+  bloco('cabeca', borracha, 0.03, 0.012, 0.014, { y: Y(0.212), z: 0.178, chanfro: 0.004, classe: X });
+  bloco('cabeca', camisa, 0.018, 0.022, 0.022, { x: 0.166, y: Y(0.165), z: 0.006, chanfro: 0.007, classe: X });
+  tubo('cabeca', camisa, [[-0.13, 0.0055, 0.0055, -0.04], [-0.06, 0.0055, 0.0055, -0.006], [0, 0.0055, 0.0055]], { x: 0.158, y: Y(0.15), z: -0.03, lados: 4, aberto: true, classe: X });
+  /* fuzil: a coronha em -Z, o cano em +Z, punho na origem do osso */
+  const polimero = { cor: 0x26282c, rug: 0.7 };
+  bloco('arma', aco, 0.06, 0.1, 0.34, { y: 0.07, z: 0.1, chanfro: 0.016 });
+  bloco('arma', polimero, 0.065, 0.085, 0.26, { y: 0.065, z: 0.38, chanfro: 0.02 });
+  tubo('arma', aco, [[0, 0.016, 0.016], [0.24, 0.016, 0.016]], { y: 0.075, z: 0.5, rx: Math.PI / 2, lados: 6 });
+  tubo('arma', aco, [[0, 0.027, 0.027], [0.09, 0.027, 0.027]], { y: 0.075, z: 0.7, rx: Math.PI / 2, lados: 6 });
+  bloco('arma', polimero, 0.05, 0.13, 0.055, { y: -0.03, z: 0, rx: -0.25, chanfro: 0.015 });
+  bloco('arma', polimero, 0.045, 0.2, 0.075, { y: -0.06, z: 0.14, rx: 0.22, chanfro: 0.014 });
+  bloco('arma', polimero, 0.05, 0.1, 0.24, { y: 0.045, z: -0.2, chanfro: 0.02 });
+  bloco('arma', aco, 0.04, 0.05, 0.14, { y: 0.15, z: 0.1, chanfro: 0.012 });
+  bloco('arma', lente, 0.022, 0.026, 0.012, { y: 0.15, z: 0.174, chanfro: 0.004 });
+  tubo('arma', { cor: 0xffe2a8, brilho: 0xffb545, forca: 6 }, [[0, 0, 0], [0.09, 0.075, 0.075], [0.3, 0, 0]], { y: 0.075, z: 0.78, rx: Math.PI / 2, lados: 6, classe: CLASSE.FOGO });
+}
+
+/* ---------------- ESQUELETO: osso de verdade, com cota e espada ---------------- */
+function esqueleto({ tubo, bloco }) {
+  const osso = { cor: 0xe2d8bd, rug: 0.75, tinge: 1 }, velho = { cor: 0xb5a684, rug: 0.85, tinge: 1 }, breu = { cor: 0x120e0b, rug: 1 };
+  const olho = { cor: 0x04140c, brilho: 0x3dffb0, forca: 2.6 }, ferro = { cor: 0x5a5148, rug: 0.5, metal: 0.65 }, trapo = { cor: 0x5a2320, rug: 0.95 }, couro = { cor: 0x3b2a1c, rug: 0.85 };
+  const comprido = (o, y0, y1, r) => tubo(o, osso, [[y1, r * 1.55, r * 1.5], [y1 + 0.05, r, r], [(y0 + y1) / 2, r * 0.82, r * 0.82, 0, 0, 0.92], [y0 - 0.06, r, r], [y0, r * 1.7, r * 1.55], [y0 + 0.03, r, r]], { lados: 7 });
+  for (const [l, s] of LADOS) {
+    comprido('coxa' + l, 0.0, -0.45, 0.042); comprido('canela' + l, -0.01, -0.44, 0.036);
+    bloco('canela' + l, osso, 0.09, 0.09, 0.06, { y: 0.005, z: 0.045, chanfro: 0.028 });
+    tubo('canela' + l, osso, [[-0.42, 0.017, 0.017], [-0.06, 0.017, 0.017]], { x: s * 0.045, z: -0.02, lados: 5, aberto: true });
+    bloco('pe' + l, osso, 0.1, 0.06, 0.12, { y: -0.035, z: -0.01, chanfro: 0.025 });
+    for (const x of [-0.035, 0, 0.035]) bloco('pe' + l, osso, 0.028, 0.032, 0.17, { x, y: -0.05, z: 0.12, ry: x * 2.5, chanfro: 0.011 });
+    comprido('braco' + l, 0.0, -0.31, 0.034); comprido('antebraco' + l, -0.01, -0.28, 0.026);
+    tubo('antebraco' + l, osso, [[-0.27, 0.014, 0.014], [-0.03, 0.014, 0.014]], { x: s * 0.034, lados: 5, aberto: true });
+    bloco('antebraco' + l, osso, 0.075, 0.085, 0.04, { y: -0.32, chanfro: 0.018 });
+    for (const x of [-0.027, 0, 0.027]) bloco('antebraco' + l, osso, 0.018, 0.09, 0.022, { x, y: -0.395, z: 0.012, rx: -0.35, chanfro: 0.007 });
+    tubo('antebraco' + l, ferro, [[-0.24, 0.05, 0.05], [-0.1, 0.062, 0.062]], { lados: 7, aberto: true });
+    // ombreira só no braço da espada: silhueta torta, de quem morreu em batalha
+    if (l === 'D') { tubo('braco' + l, ferro, [[-0.1, 0.105, 0.115], [-0.02, 0.115, 0.125], [0.06, 0.085, 0.095], [0.1, 0, 0]], { lados: 9 }); tubo('braco' + l, ferro, [[0, 0.02, 0.02], [0.11, 0, 0]], { x: -0.06, y: 0.06, rz: 0.7, lados: 5 }); }
+  }
+  /* bacia em asa, coluna, caixa torácica de costelas de verdade */
+  for (const s of [-1, 1]) bloco('pelve', osso, 0.12, 0.17, 0.05, { x: s * 0.095, y: 0.03, z: -0.01, rz: s * 0.5, ry: -s * 0.35, chanfro: 0.022, topo: [1.35, 1] });
+  bloco('pelve', velho, 0.1, 0.09, 0.09, { y: -0.03, chanfro: 0.03 });
+  tubo('torso', breu, [[0.2, 0.09, 0.07], [0.35, 0.145, 0.1], [0.5, 0.11, 0.08]], { lados: 8 });      // o escuro entre as costelas
+  for (let i = 0; i < 9; i++) bloco('torso', velho, 0.058, 0.044, 0.062, { y: -0.03 + i * 0.066, z: -0.055 - Math.sin(i / 8 * 3.1) * 0.03, chanfro: 0.016 });
+  for (let i = 0; i < 5; i++) {
+    const y = 0.21 + i * 0.066, a = [0.135, 0.165, 0.178, 0.172, 0.14][i], b = [0.095, 0.118, 0.126, 0.12, 0.1][i];
+    tubo('torso', osso, [[-0.017, a - 0.012, b - 0.012], [-0.012, a, b], [0.012, a, b], [0.017, a - 0.012, b - 0.012]], { y, lados: 12, aberto: true, rx: 0.16 });
+  }
+  bloco('torso', osso, 0.05, 0.27, 0.03, { y: 0.36, z: 0.115, rx: -0.05, chanfro: 0.012 });
+  for (const s of [-1, 1]) { bloco('torso', osso, 0.23, 0.035, 0.038, { x: s * 0.13, y: 0.525, z: 0.055, rz: s * 0.1, ry: s * 0.25, chanfro: 0.012 }); bloco('torso', velho, 0.13, 0.17, 0.025, { x: s * 0.14, y: 0.42, z: -0.115, rz: s * 0.2, chanfro: 0.01, topo: [1.2, 1] }); }
+  /* cinto, saia de trapo e correia */
+  tubo('pelve', couro, [[0.055, 0.175, 0.125], [0.115, 0.17, 0.12]], { lados: 10, aberto: true });
+  bloco('pelve', ferro, 0.075, 0.075, 0.03, { y: 0.085, z: 0.13, chanfro: 0.012 });
+  bloco('pelve', trapo, 0.17, 0.36, 0.022, { y: -0.12, z: 0.12, rx: -0.1, chanfro: 0.008, topo: [1.3, 1] });
+  bloco('pelve', trapo, 0.2, 0.42, 0.022, { y: -0.14, z: -0.12, rx: 0.1, chanfro: 0.008, topo: [1.2, 1], tom: 0.8 });
+  bloco('torso', couro, 0.055, 0.5, 0.02, { x: 0.02, y: 0.36, z: 0.142, rz: 0.75, chanfro: 0.008 });
+  /* crânio: calota, maçãs, órbitas fundas com brasa, nariz, dentes e mandíbula */
+  tubo('cabeca', velho, [[-0.05, 0.03, 0.03], [0.08, 0.034, 0.034]], { lados: 6, aberto: true, z: -0.02 });
+  tubo('cabeca', osso, [[0.1, 0.085, 0.09, 0, 0.0, 0.8], [0.16, 0.115, 0.13, 0, -0.005], [0.24, 0.138, 0.168, 0, -0.02], [0.32, 0.13, 0.16, 0, -0.025], [0.38, 0.08, 0.105, 0, -0.03], [0.4, 0, 0, 0, -0.03]], { lados: 12 });
+  bloco('cabeca', osso, 0.15, 0.1, 0.08, { y: 0.12, z: 0.09, chanfro: 0.028, topo: [1.25, 1] });
+  bloco('cabeca', osso, 0.24, 0.036, 0.06, { y: 0.255, z: 0.128, rx: 0.25, chanfro: 0.014 });
+  for (const s of [-1, 1]) {
+    bloco('cabeca', breu, 0.082, 0.078, 0.05, { x: s * 0.057, y: 0.202, z: 0.125, rz: -s * 0.18, chanfro: 0.022 });
+    bloco('cabeca', olho, 0.026, 0.026, 0.02, { x: s * 0.055, y: 0.2, z: 0.148, chanfro: 0.008 });
+    bloco('cabeca', osso, 0.05, 0.034, 0.09, { x: s * 0.105, y: 0.155, z: 0.075, ry: s * 0.4, chanfro: 0.012 });
+    bloco('cabeca', osso, 0.026, 0.1, 0.07, { x: s * 0.088, y: 0.07, z: 0.02, rx: 0.3, chanfro: 0.01 });
+  }
+  bloco('cabeca', breu, 0.034, 0.044, 0.02, { y: 0.142, z: 0.13, chanfro: 0.008, topo: [0.4, 1] });
+  bloco('cabeca', breu, 0.12, 0.03, 0.05, { y: 0.06, z: 0.085, chanfro: 0.01 });
+  for (let i = -3; i <= 3; i++) bloco('cabeca', osso, 0.016, 0.026, 0.014, { x: i * 0.019, y: 0.076, z: 0.128 - Math.abs(i) * 0.005, chanfro: 0.004 });
+  bloco('cabeca', osso, 0.15, 0.036, 0.1, { y: 0.024, z: 0.078, rx: 0.12, chanfro: 0.014 });
+  /* espada: punho na mão, lâmina para +Z; e um broquel partido no outro braço */
+  tubo('arma', couro, [[-0.1, 0.017, 0.017], [0.08, 0.017, 0.017]], { rx: Math.PI / 2, lados: 6 });
+  bloco('arma', ferro, 0.2, 0.035, 0.035, { z: 0.1, chanfro: 0.012 });
+  bloco('arma', { cor: 0x9aa0a4, rug: 0.35, metal: 0.75 }, 0.062, 0.8, 0.016, { z: 0.51, rx: Math.PI / 2, chanfro: 0.007, topo: [0.45, 1] });
+  bloco('arma', ferro, 0.05, 0.05, 0.05, { z: -0.12, chanfro: 0.018 });
+  tubo('antebracoE', { cor: 0x4a3320, rug: 0.9 }, [[-0.012, 0.2, 0.2], [0.012, 0.2, 0.2]], { x: 0.075, y: -0.16, rz: Math.PI / 2, lados: 9 });
+  tubo('antebracoE', ferro, [[-0.018, 0.2, 0.2], [-0.018, 0.215, 0.215], [0.018, 0.215, 0.215], [0.018, 0.2, 0.2]], { x: 0.075, y: -0.16, rz: Math.PI / 2, lados: 9, aberto: true });
+  tubo('antebracoE', ferro, [[0, 0.06, 0.06], [0.035, 0.035, 0.035], [0.045, 0, 0]], { x: 0.087, y: -0.16, rz: -Math.PI / 2, lados: 8 });
+}
+
+/* ---------------- ZUMBI: corcunda, um braço maior, roupa rasgada ---------------- */
+function zumbi({ tubo, bloco }) {
+  /* pele e roupa levam o tom do indivíduo: de longe, de noite, elas escurecem (js/night.js) */
+  const pele = { cor: 0x8d9a78, rug: 0.82, tinge: 1 }, ferida = { cor: 0x4f1512, rug: 0.45 }, calca = { cor: 0x353a47, rug: 0.95, tinge: 1 }, camisa = { cor: 0x9a8f7c, rug: 0.95, tinge: 1 };
+  const olho = { cor: 0x140a02, brilho: 0xffa21e, forca: 2.0 }, osso = { cor: 0xcdbf98, rug: 0.7 }, cabelo = { cor: 0x211c17, rug: 0.95 }, breu = { cor: 0x120707, rug: 1 }, sapato = { cor: 0x241d18, rug: 0.85 };
+  const M = { mancha: 0.42 };
+  /* sangue: poça de borda irregular colada na superfície (z para fora) */
+  const poca = (o, w, h, op) => tubo(o, ferida, [[-0.006, w * 1.02, h * 1.02], [0.004, w, h], [0.007, w * 0.45, h * 0.5, w * 0.12, -h * 0.2, 0.8]], { lados: 9, quina: 1.6, ...op, rx: Math.PI / 2 + (op.rx || 0) });
+  for (const [l, s] of LADOS) {
+    const g = l === 'E' ? 1.16 : 1;
+    tubo('coxa' + l, calca, [[-0.47, 0.074, 0.083], [-0.3, 0.086, 0.1], [-0.12, 0.106, 0.122], [0.0, 0.114, 0.128], [0.07, 0.09, 0.1, 0, 0, 0.75]], { lados: 10, mancha: 0.22 });
+    if (l === 'E') {
+      tubo('canela' + l, calca, [[-0.42, 0.086, 0.098, 0, 0.004, 0.6], [-0.33, 0.078, 0.09], [-0.18, 0.078, 0.088, 0, -0.008], [0.05, 0.074, 0.083]], { lados: 10, rasgo: 0.05, mancha: 0.22 });
+      tubo('canela' + l, pele, [[-0.02, 0.045, 0.05], [0.008, 0.036, 0.042], [0.014, 0, 0]], { y: -0.01, z: 0.08, rx: Math.PI / 2, lados: 9, quina: 1.7, tom: 0.9 }); poca('canela' + l, 0.024, 0.03, { x: 0.008, y: -0.012, z: 0.094 });
+      bloco('pe' + l, sapato, 0.12, 0.1, 0.27, { y: -0.03, z: 0.045, chanfro: 0.036, topo: [0.75, 0.8] }); bloco('pe' + l, breu, 0.125, 0.025, 0.29, { y: -0.075, z: 0.05, chanfro: 0.008 });
+    } else {
+      tubo('canela' + l, calca, [[-0.2, 0.094, 0.1, 0, 0, 0.55], [-0.08, 0.082, 0.09], [0.05, 0.074, 0.083]], { lados: 10, rasgo: 0.1, mancha: 0.22 });
+      tubo('canela' + l, pele, [[-0.44, 0.042, 0.05], [-0.36, 0.044, 0.05], [-0.23, 0.064, 0.074, 0, -0.016], [-0.1, 0.06, 0.066, 0, -0.006]], { lados: 10, ...M });
+      poca('canela' + l, 0.018, 0.07, { x: -0.014, y: -0.29, z: 0.05, rx: -0.1 });
+      bloco('pe' + l, pele, 0.09, 0.065, 0.2, { y: -0.045, z: 0.03, chanfro: 0.026, topo: [0.7, 0.75], tom: 0.85 });
+      for (let i = 0; i < 4; i++) tubo('pe' + l, pele, [[0, 0.013, 0.012, 0, 0, 0.9], [0.05, 0.012, 0.011, 0, 0, 0.7], [0.062, 0, 0, 0, 0, 0.4]], { x: -0.033 + i * 0.022, y: -0.064, z: 0.115 + (i < 2 ? 0.004 : -0.006), rx: Math.PI / 2, lados: 5, aberto: true });
+    }
+    /* manga em farrapos sobre um braço seco: ombro ossudo, cotovelo, garra de ponta escura */
+    tubo('braco' + l, camisa, [[-0.2, 0.082 * g, 0.088 * g, 0, 0, 0.55], [-0.09, 0.077 * g, 0.084 * g, 0, 0, 0.9], [0.0, 0.079 * g, 0.088 * g], [0.045, 0.064 * g, 0.075 * g, -s * 0.018], [0.075, 0.03, 0.044, -s * 0.042]], { lados: 12, rasgo: 0.1, mancha: 0.25 });
+    tubo('braco' + l, pele, [[-0.35, 0.045 * g, 0.049 * g], [-0.29, 0.043 * g, 0.047 * g], [-0.17, 0.059 * g, 0.064 * g], [-0.05, 0.06 * g, 0.064 * g]], { lados: 10, ...M });
+    tubo('antebraco' + l, pele, [[-0.3, 0.033 * g, 0.03 * g, 0, 0, 0.8], [-0.22, 0.038 * g, 0.038 * g], [-0.1, 0.055 * g, 0.058 * g, 0, 0.004], [-0.01, 0.05 * g, 0.054 * g], [0.045, 0.04 * g, 0.043 * g]], { lados: 10, ...M });
+    bloco('antebraco' + l, pele, 0.09 * g, 0.105, 0.045, { y: -0.345, chanfro: 0.02, topo: [0.72, 1], tom: 0.88 });
+    for (const [i, x] of [-0.036, -0.012, 0.012, 0.036].entries()) tubo('antebraco' + l, pele, [[-0.14 + i % 3 * 0.012, 0, 0, 0, 0.036, 0.12], [-0.1, 0.0085, 0.009, 0, 0.02, 0.3], [-0.055, 0.0115, 0.012, 0, 0.002, 0.8], [0, 0.011, 0.013, 0, 0, 0.85]], { x: x * g, y: -0.388, z: 0.008, rx: -0.2, rz: x * 3.2, lados: 6, aberto: true });
+    tubo('antebraco' + l, pele, [[-0.1, 0, 0, 0, 0.02, 0.12], [-0.065, 0.01, 0.01, 0, 0.008, 0.4], [0, 0.014, 0.015]], { x: -s * 0.045 * g, y: -0.33, z: 0.016, rx: -0.4, rz: -s * 0.6, lados: 6, aberto: true });
+  }
+  bloco('antebracoD', ferida, 0.034, 0.15, 0.03, { x: -0.036, y: -0.13, z: 0.034, ry: -0.7, chanfro: 0.013 });
+  bloco('antebracoD', osso, 0.014, 0.12, 0.014, { x: -0.044, y: -0.13, z: 0.043, chanfro: 0.005 });
+  tubo('pelve', calca, [[-0.1, 0.12, 0.12, 0, 0, 0.7], [-0.02, 0.196, 0.16], [0.1, 0.196, 0.16], [0.15, 0.18, 0.15]], { lados: 10 });
+  tubo('pelve', sapato, [[0.075, 0.202, 0.166], [0.11, 0.202, 0.166]], { lados: 10, aberto: true });
+  /* tronco: peito nu afundado e barriga solta, e por cima a camisa sem botões, em tiras embaixo */
+  tubo('torso', pele, [[0.0, 0.195, 0.166, 0, 0.012, 0.8], [0.09, 0.196, 0.178, 0, 0.022], [0.2, 0.2, 0.17, 0, 0.012], [0.33, 0.236, 0.172, 0, -0.012], [0.45, 0.25, 0.174, 0, -0.032], [0.55, 0.21, 0.14, 0, -0.046], [0.62, 0.095, 0.095, 0, -0.024, 0.75]], { lados: 14, quina: 2.2, ...M });
+  tubo('torso', camisa, [[-0.12, 0.25, 0.206, 0, 0.004, 0.5], [0.02, 0.232, 0.198, 0, 0.008, 0.8], [0.12, 0.22, 0.2, 0, 0.018], [0.26, 0.238, 0.192, 0, 0.004], [0.4, 0.27, 0.194, 0, -0.022], [0.5, 0.272, 0.18, 0, -0.036], [0.57, 0.2, 0.14, 0, -0.046], [0.625, 0.112, 0.112, 0, -0.03, 0.85]], { lados: 18, quina: 2.2, aberto: true, abre: 2, rasgo: 0.13, mancha: 0.25 });
+  for (const s of [-1, 1]) {                        // as bandas abertas e a gola
+    bloco('torso', camisa, 0.034, 0.36, 0.01, { x: s * 0.137, y: 0.38, z: 0.153, ry: s * 0.5, rx: -0.12, rz: -s * 0.02, chanfro: 0.004, topo: [2, 1] });
+    bloco('torso', camisa, 0.09, 0.05, 0.016, { x: s * 0.09, y: 0.6, z: 0.052, rz: s * 0.5, ry: s * 0.8, chanfro: 0.006, tom: 1.15 });
+    bloco('torso', pele, 0.13, 0.024, 0.03, { x: s * 0.075, y: 0.535, z: 0.088, rz: s * 0.12, ry: s * 0.35, chanfro: 0.01, tom: 1.12 });
+  }
+  /* mordida no lado: carne e costelas curvas; sangue que escorreu do queixo */
+  tubo('torso', ferida, [[-0.02, 0.075, 0.1], [0.008, 0.066, 0.09], [0.011, 0.03, 0.05, 0, 0, 0.6]], { x: 0.075, y: 0.32, z: 0.154, rx: Math.PI / 2 - 0.05, lados: 11, quina: 1.7 });
+  for (let i = 0; i < 4; i++) tubo('torso', osso, [[-0.055, 0.0075, 0.009, 0, -0.012], [0, 0.0095, 0.011], [0.055, 0.0075, 0.009, 0, -0.016]], { x: 0.078, y: 0.258 + i * 0.041, z: 0.171 - Math.abs(i - 1) * 0.003, rz: Math.PI / 2 + 0.16, ry: 0.35, lados: 5 });
+  for (const [x, y, w, h, z] of [[-0.02, 0.49, 0.05, 0.055, 0.134], [-0.028, 0.41, 0.022, 0.08, 0.149], [0.008, 0.43, 0.013, 0.06, 0.147]]) poca('torso', w, h, { x, y, z, rx: -0.14 });
+  poca('torso', 0.05, 0.03, { x: -0.135, y: 0.44, z: 0.166, rx: -0.12 }); poca('pelve', 0.06, 0.045, { x: 0.1, y: -0.02, z: 0.16, rx: 0.1 });
+  for (let i = 0; i < 5; i++) bloco('torso', camisa, 0.04, 0.042, 0.03, { y: 0.24 + i * 0.075, z: -0.192 - Math.sin(i / 4 * 3.1) * 0.022, chanfro: 0.012, tom: 0.9 });
+  /* cabeça caída: maçã saltada e bochecha funda, órbita escura, queixo solto, cabelo em chumaços */
+  tubo('cabeca', pele, [[-0.06, 0.056, 0.06], [0.07, 0.058, 0.066]], { lados: 8, aberto: true, tom: 0.85 });
+  tubo('cabeca', pele, [[0.055, 0.07, 0.082, 0, 0.004, 0.7], [0.1, 0.094, 0.112, 0, 0.006, 0.8], [0.145, 0.106, 0.13, 0, 0.004, 0.85], [0.19, 0.134, 0.146, 0, -0.002], [0.26, 0.143, 0.157, 0, -0.01], [0.33, 0.12, 0.137, 0, -0.016], [0.375, 0.066, 0.08, 0, -0.02], [0.39, 0, 0, 0, -0.02]], { lados: 14, mancha: 0.3 });
+  for (const s of [-1, 1]) {
+    bloco('cabeca', pele, 0.095, 0.036, 0.05, { x: s * 0.055, y: 0.243, z: 0.128, rz: s * 0.2, rx: 0.3, ry: s * 0.3, chanfro: 0.015, tom: 0.92 });
+    bloco('cabeca', pele, 0.05, 0.03, 0.07, { x: s * 0.098, y: 0.167, z: 0.082, ry: s * 0.7, rz: -s * 0.15, chanfro: 0.012 });
+    bloco('cabeca', breu, 0.066, 0.052, 0.03, { x: s * 0.054, y: 0.203, z: 0.129, ry: s * 0.3, chanfro: 0.016 });
+    tubo('cabeca', olho, [[0, 0.0155, 0.0145], [0.012, 0, 0]], { x: s * 0.052, y: 0.203, z: 0.144, rx: Math.PI / 2, lados: 8, aberto: true });
+    bloco('cabeca', pele, 0.024, s > 0 ? 0.07 : 0.042, 0.044, { x: s * 0.146, y: s > 0 ? 0.19 : 0.203, z: -0.01, ry: s * 0.3, chanfro: 0.01, tom: 0.85 });
+    bloco('cabeca', pele, 0.022, 0.12, 0.05, { x: s * 0.07, y: 0.055, z: 0.045, rx: 0.3, chanfro: 0.009, tom: 0.75 });
+  }
+  bloco('cabeca', breu, 0.034, 0.042, 0.016, { y: 0.155, z: 0.133, chanfro: 0.006, topo: [0.4, 1] });
+  bloco('cabeca', pele, 0.026, 0.05, 0.03, { y: 0.19, z: 0.142, rx: -0.2, chanfro: 0.008, topo: [0.7, 0.7] });
+  bloco('cabeca', breu, 0.105, 0.105, 0.07, { y: 0.06, z: 0.078, chanfro: 0.022 });
+  for (let i = -3; i <= 3; i++) if (i !== 1) bloco('cabeca', osso, 0.013, i % 2 ? 0.026 : 0.019, 0.012, { x: i * 0.0155, y: 0.109, z: 0.126 - Math.abs(i) * 0.005, rz: i * 0.05, chanfro: 0.004, tom: i % 2 ? 0.85 : 1 });
+  for (let i = -2; i <= 2; i++) if (i !== -1) bloco('cabeca', osso, 0.013, 0.02, 0.012, { x: i * 0.018, y: 0.017, z: 0.123 - Math.abs(i) * 0.005, rz: -i * 0.06, chanfro: 0.004, tom: 0.85 });
+  bloco('cabeca', pele, 0.125, 0.036, 0.1, { y: -0.008, z: 0.078, rx: 0.3, chanfro: 0.016, topo: [1.05, 1], tom: 0.85 });
+  bloco('cabeca', ferida, 0.075, 0.034, 0.014, { x: -0.012, y: -0.012, z: 0.125, rx: 0.3, chanfro: 0.006 });
+  poca('cabeca', 0.042, 0.03, { x: -0.062, y: 0.305, z: 0.118, rx: -0.45 });
+  tubo('cabeca', cabelo, [[0.16, 0.142, 0.115, 0.004, -0.056, 0.8], [0.27, 0.149, 0.138, 0.006, -0.034], [0.34, 0.122, 0.125, 0.01, -0.03, 1.2], [0.388, 0.06, 0.07, 0.014, -0.03, 1.4], [0.402, 0, 0, 0.014, -0.03]], { lados: 12, rasgo: 0.08, mancha: 0.4 });
+  for (const [a, y, c] of [[1.35, 0.3, 0.15], [1.9, 0.28, 0.2], [2.6, 0.27, 0.21], [3.3, 0.27, 0.19], [4.0, 0.28, 0.22], [4.6, 0.3, 0.13], [0.55, 0.355, 0.12]]) tubo('cabeca', cabelo, [[-c, 0, 0, 0, 0.012], [-c * 0.5, 0.02, 0.009, 0, 0.016], [0, 0.026, 0.014]], { x: Math.sin(a) * 0.142, y, z: Math.cos(a) * 0.142 - 0.022, ry: a, lados: 5, aberto: true, tom: 1 + 0.4 * Math.sin(a * 5) });
+}
+
+/* ---------------- ROBÔ SENTINELA: bloco sobre pernas, um olho e um canhão ---------------- */
+function robo({ tubo, bloco }) {
+  const casco = { cor: 0xffffff, rug: 0.55, metal: 0.25, tinge: 1 }, ferro = { cor: 0x32363d, rug: 0.45, metal: 0.7 }, junta = { cor: 0x17191d, rug: 0.75, metal: 0.4 };
+  const faixa = { cor: 0xe0a21a, rug: 0.6, metal: 0.1 }, olho = { cor: 0x200404, brilho: 0xff2a10, forca: 1.6 }, tubulacao = { cor: 0x70563a, rug: 0.5, metal: 0.6 };
+  for (const [l, s] of LADOS) {
+    tubo('coxa' + l, junta, [[-0.09, 0.09, 0.09], [0.09, 0.09, 0.09]], { rz: Math.PI / 2, lados: 9 });
+    bloco('coxa' + l, casco, 0.2, 0.34, 0.24, { y: -0.2, chanfro: 0.045, topo: [1.1, 1.15] });
+    bloco('coxa' + l, ferro, 0.06, 0.24, 0.16, { x: s * 0.115, y: -0.2, chanfro: 0.02 });
+    tubo('canela' + l, junta, [[-0.11, 0.075, 0.075], [0.11, 0.075, 0.075]], { rz: Math.PI / 2, lados: 9 });
+    bloco('canela' + l, casco, 0.2, 0.36, 0.24, { y: -0.24, z: -0.01, chanfro: 0.045, topo: [0.75, 0.8] });
+    bloco('canela' + l, faixa, 0.15, 0.13, 0.05, { y: -0.03, z: 0.1, chanfro: 0.02 });
+    tubo('canela' + l, tubulacao, [[-0.32, 0.018, 0.018], [-0.02, 0.018, 0.018]], { x: s * 0.07, z: -0.13, lados: 6, aberto: true });
+    bloco('pe' + l, ferro, 0.24, 0.1, 0.4, { y: -0.07, z: 0.05, chanfro: 0.03, topo: [0.75, 0.75] });
+    bloco('pe' + l, casco, 0.18, 0.08, 0.2, { y: 0.0, z: 0.0, chanfro: 0.03 });
+    for (const x of [-0.07, 0.07]) bloco('pe' + l, junta, 0.07, 0.06, 0.1, { x, y: -0.09, z: 0.26, chanfro: 0.02 });
+    /* ombros largos: a silhueta de longe */
+    bloco('braco' + l, casco, 0.24, 0.26, 0.34, { x: s * 0.03, y: 0.03, chanfro: 0.06, topo: [0.75, 0.8] });
+    bloco('braco' + l, faixa, 0.245, 0.045, 0.345, { x: s * 0.03, y: -0.075, chanfro: 0.012 });
+    tubo('braco' + l, ferro, [[-0.3, 0.07, 0.07], [-0.08, 0.08, 0.08]], { lados: 8 });
+    tubo('antebraco' + l, junta, [[-0.09, 0.075, 0.075], [0.09, 0.075, 0.075]], { rz: Math.PI / 2, lados: 9 });
+  }
+  bloco('antebracoE', casco, 0.17, 0.27, 0.19, { y: -0.16, chanfro: 0.04, topo: [0.85, 0.85] });
+  bloco('antebracoE', ferro, 0.12, 0.08, 0.13, { y: -0.32, chanfro: 0.03 });
+  for (const [x, z] of [[-0.04, 0.05], [0.04, 0.05], [0, -0.05]]) bloco('antebracoE', ferro, 0.035, 0.15, 0.04, { x, z, y: -0.41, rx: z > 0 ? -0.2 : 0.25, chanfro: 0.012 });
+  /* o canhão é o antebraço direito inteiro, no osso da arma (cano em +Z) */
+  bloco('arma', casco, 0.2, 0.2, 0.34, { z: 0.08, chanfro: 0.045 });
+  bloco('arma', faixa, 0.205, 0.205, 0.04, { z: 0.2, chanfro: 0.04 });
+  tubo('arma', ferro, [[0, 0.08, 0.08], [0.1, 0.09, 0.09], [0.12, 0.07, 0.07]], { z: 0.24, rx: Math.PI / 2, lados: 10 });
+  for (let i = 0; i < 3; i++) { const a = i * 2.094; tubo('arma', ferro, [[0, 0.022, 0.022], [0.34, 0.022, 0.022]], { x: Math.sin(a) * 0.042, y: Math.cos(a) * 0.042, z: 0.34, rx: Math.PI / 2, lados: 6 }); }
+  tubo('arma', ferro, [[0, 0.076, 0.076], [0.035, 0.076, 0.076]], { z: 0.6, rx: Math.PI / 2, lados: 10 });
+  tubo('arma', olho, [[0, 0.026, 0.026], [0.02, 0.026, 0.026]], { z: 0.66, rx: Math.PI / 2, lados: 8 });
+  tubo('arma', { cor: 0xffe2a8, brilho: 0xff9a35, forca: 6 }, [[0, 0, 0], [0.1, 0.12, 0.12], [0.42, 0, 0]], { z: 0.69, rx: Math.PI / 2, lados: 7, classe: CLASSE.FOGO });
+  /* tronco: tórax em cunha sobre cintura fina, reator nas costas */
+  tubo('pelve', junta, [[-0.02, 0.13, 0.12], [0.2, 0.12, 0.11]], { lados: 9 });
+  bloco('pelve', casco, 0.34, 0.2, 0.28, { y: 0.0, chanfro: 0.05 });
+  bloco('pelve', faixa, 0.16, 0.1, 0.05, { y: 0.0, z: 0.14, chanfro: 0.02 });
+  bloco('torso', casco, 0.5, 0.42, 0.4, { y: 0.42, chanfro: 0.075, topo: [1.35, 1.05] });
+  bloco('torso', casco, 0.34, 0.2, 0.3, { y: 0.18, chanfro: 0.05, topo: [1.2, 1.15], tom: 0.85 });
+  bloco('torso', ferro, 0.36, 0.22, 0.06, { y: 0.42, z: 0.205, chanfro: 0.025, topo: [1.2, 1] });
+  for (let i = 0; i < 3; i++) bloco('torso', junta, 0.3, 0.022, 0.03, { y: 0.35 + i * 0.05, z: 0.235, chanfro: 0.007 });
+  bloco('torso', faixa, 0.09, 0.09, 0.03, { x: 0.2, y: 0.55, z: 0.2, chanfro: 0.015 });
+  bloco('torso', ferro, 0.42, 0.36, 0.16, { y: 0.42, z: -0.25, chanfro: 0.04 });
+  for (const s of [-1, 1]) tubo('torso', tubulacao, [[-0.18, 0.045, 0.045], [0.2, 0.045, 0.045], [0.25, 0.055, 0.055]], { x: s * 0.13, y: 0.5, z: -0.33, rx: -0.18, lados: 8 });
+  /* cabeça: caixa baixa com um olho só, que carrega antes do tiro */
+  tubo('cabeca', junta, [[-0.08, 0.1, 0.1], [0.05, 0.085, 0.085]], { lados: 9 });
+  bloco('cabeca', casco, 0.34, 0.24, 0.34, { y: 0.16, chanfro: 0.06, topo: [0.8, 0.85] });
+  bloco('cabeca', junta, 0.26, 0.11, 0.05, { y: 0.17, z: 0.165, chanfro: 0.02 });
+  tubo('cabeca', olho, [[0, 0.042, 0.042], [0.03, 0.042, 0.042], [0.045, 0.025, 0.025]], { y: 0.17, z: 0.185, rx: Math.PI / 2, lados: 10 });
+  bloco('cabeca', ferro, 0.05, 0.12, 0.16, { x: 0.18, y: 0.17, chanfro: 0.018 }); bloco('cabeca', ferro, 0.05, 0.12, 0.16, { x: -0.18, y: 0.17, chanfro: 0.018 });
+  tubo('cabeca', junta, [[0, 0.01, 0.01], [0.13, 0.006, 0.006]], { x: -0.14, y: 0.24, z: -0.06, lados: 5 });
+}
+
+/* ---------------- FANTASMA: mortalha de capuz, garras à frente, barra que some ----------------
+   Dois comandos, como sempre foi: o manto (material básico translúcido, cor e
+   transparência por vértice) e os olhos. Nada de esqueleto: ele flutua. */
+export function montarFantasma() {
+  const { tubo, bloco, fechar } = oficina(), o = 'torso';
+  const pano = { cor: 0x8fb4d6 }, breu = { cor: 0x04070d }, osso = { cor: 0xe4f2fb };
+  tubo(o, pano, [[0.02, 0.2, 0.16, 0.03, -0.34], [0.38, 0.25, 0.2, 0.01, -0.17, 0.9], [0.8, 0.215, 0.17, 0, -0.05], [1.1, 0.225, 0.165], [1.27, 0.26, 0.155, 0, 0, 1.1], [1.37, 0.2, 0.14], [1.45, 0.12, 0.12, 0, 0, 0.8]], { lados: 18, rasgo: 0.32, mancha: 0.5, aberto: true });
+  for (const s of [-1, 1]) {
+    tubo(o, pano, [[-0.46, 0.105, 0.15, 0, -0.05, 0.6], [-0.3, 0.09, 0.115, 0, -0.03, 0.85], [-0.12, 0.07, 0.08], [0.05, 0.066, 0.075]], { x: s * 0.225, y: 1.27, z: 0.0, rx: -1.15, rz: s * 0.16, lados: 12, rasgo: 0.14, mancha: 0.45, aberto: true });
+    const X = s * 0.288, Y = 1.1, Z = 0.36;                       // punho, palma e garras
+    tubo(o, osso, [[-0.09, 0.022, 0.017], [0.08, 0.016, 0.014]], { x: X, y: Y, z: Z, rx: -1.15, lados: 6, tom: 0.8 });
+    bloco(o, osso, 0.075, 0.08, 0.028, { x: X, y: Y - 0.03, z: Z + 0.11, rx: -1.2, chanfro: 0.011, topo: [0.6, 1] });
+    for (const x of [-0.03, -0.01, 0.01, 0.03]) tubo(o, osso, [[-0.17, 0, 0, 0, -0.055, 0.6], [-0.09, 0.0075, 0.0075, 0, -0.008], [0, 0.0095, 0.01]], { x: X + x, y: Y - 0.042, z: Z + 0.145, rx: -1.25, rz: x * 5, lados: 5, aberto: true });
+    tubo(o, osso, [[-0.09, 0, 0, 0, -0.02, 0.6], [0, 0.0095, 0.01]], { x: X - s * 0.04, y: Y - 0.03, z: Z + 0.1, rx: -1.0, rz: -s * 0.7, lados: 5, aberto: true });
+  }
+  tubo(o, pano, [[1.36, 0.19, 0.155, 0, -0.01, 0.8], [1.48, 0.158, 0.165, 0, -0.015], [1.62, 0.166, 0.182, 0, -0.03, 1.1], [1.74, 0.13, 0.155, 0, -0.055, 1.1], [1.83, 0.055, 0.08, 0, -0.11], [1.88, 0, 0, 0, -0.17]], { lados: 16, mancha: 0.35 });
+  /* a boca do capuz: aro de pano, o escuro, e a caveira que mal aparece lá dentro */
+  tubo(o, breu, [[0, 0.112, 0.15], [0.022, 0.106, 0.143], [0.024, 0, 0]], { y: 1.585, z: 0.132, rx: Math.PI / 2 - 0.08, lados: 16 });
+  tubo(o, pano, [[-0.03, 0.138, 0.178], [0.05, 0.128, 0.168, 0, 0, 1.25], [0.052, 0.106, 0.142, 0, 0, 0.7], [0.02, 0.102, 0.138, 0, 0, 0.3]], { y: 1.585, z: 0.128, rx: Math.PI / 2 - 0.08, lados: 16, aberto: true });
+  bloco(o, osso, 0.13, 0.05, 0.02, { y: 1.665, z: 0.152, chanfro: 0.009, topo: [0.75, 1], tom: 0.62 });
+  for (const s of [-1, 1]) bloco(o, osso, 0.052, 0.03, 0.02, { x: s * 0.05, y: 1.56, z: 0.156, rz: -s * 0.35, chanfro: 0.008, tom: 0.7 });
+  bloco(o, osso, 0.026, 0.05, 0.018, { y: 1.585, z: 0.158, chanfro: 0.006, topo: [0.6, 1], tom: 0.6 });
+  bloco(o, breu, 0.05, 0.06, 0.012, { y: 1.497, z: 0.16, chanfro: 0.01 });
+  for (let i = -2; i <= 2; i++) bloco(o, osso, 0.011, 0.02, 0.01, { x: i * 0.014, y: 1.53, z: 0.164, chanfro: 0.003, tom: 0.75 });
+  bloco(o, osso, 0.066, 0.022, 0.02, { y: 1.46, z: 0.156, chanfro: 0.008, tom: 0.6 });
+  const manto = fechar(), P = manto.attributes.position, N = manto.attributes.normal, C = manto.attributes.aCor, cor = new Float32Array(P.count * 4);
+  for (let i = 0; i < P.count; i++) {             // sem luz no material: o volume vai na cor, e a barra se desfaz
+    const luz = 0.62 + 0.26 * N.getY(i) + 0.2 * Math.abs(N.getX(i)) + 0.12 * N.getZ(i), y = P.getY(i);
+    for (let k = 0; k < 3; k++) cor[i * 4 + k] = C.getComponent(i, k) * luz;
+    cor[i * 4 + 3] = Math.min(1, Math.max(0, (y - 0.08) / 0.85)) ** 0.8;
+  }
+  for (const k of ['aPeca', 'aSup', 'aCor', 'aBrilho']) manto.deleteAttribute(k);
+  manto.setAttribute('color', new THREE.BufferAttribute(cor, 4));
+  const f = oficina();
+  for (const s of [-1, 1]) f.bloco(o, pano, 0.042, 0.022, 0.016, { x: s * 0.047, y: 1.612, z: 0.158, rz: s * 0.32, chanfro: 0.007 });
+  const olhos = f.fechar(); for (const k of ['aPeca', 'aSup', 'aCor', 'aBrilho']) olhos.deleteAttribute(k);
+  const ix = olhos.index.array, nz = olhos.attributes.normal, frente = [];       // só a face da frente: de costas eles não brilham pela nuca
+  for (let t = 0; t < ix.length; t += 3) if (nz.getZ(ix[t]) + nz.getZ(ix[t + 1]) + nz.getZ(ix[t + 2]) > 0.5) frente.push(ix[t], ix[t + 1], ix[t + 2]);
+  olhos.setIndex(frente);
+  return { manto, olhos };
+}
+
+const FORMAS = { soldado, esqueleto, zumbi, robo };
+export const ESPECIES = Object.freeze(Object.keys(FORMAS));
+export function montarCorpo(especie) {
+  const of = oficina();
+  FORMAS[especie](of);
+  return of.fechar();
+}

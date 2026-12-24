@@ -16,33 +16,27 @@ describe('Ataques autônomos — direção e cobertura', { skip: !CHROME && 'Chr
       const enemy = G.Enemies.list[0];
       for (const other of G.Enemies.list) other.alive = other === enemy;
       enemy.group.position.set(30, G.heightAt(30, 42), 42);
-      enemy.fsm = 'ATAQUE';
+      enemy.fsm = 'ATACAR';
       enemy.lastKnown.copy(MP.player.pos);
-      enemy.burstLeft = 2;
-      enemy.nextShot = 0;
-      enemy.nextBurst = 99;
-      for (let i = 0; i < 40; i++) G.Enemies.update(1 / 60, i / 60);
-      enemy.group.updateMatrixWorld(true);
-      const target = MP.player.pos.clone(); target.y += 1.1;
-      if (enemy.hasModel) {
-        // GUARDIÃO GLB: os braços procedurais ficam escondidos — o que o
-        // jogador vê é o CORPO virado pro alvo (+Z local) + animação Shoot
-        const fwd = new MP.THREE.Vector3(0, 0, 1).applyQuaternion(enemy.group.quaternion);
-        fwd.y = 0; fwd.normalize();
-        const dir = target.clone().sub(enemy.group.position);
-        dir.y = 0; dir.normalize();
-        return fwd.dot(dir);
+      enemy.burstLeft = 0; enemy.avisoAte = 0;
+      enemy.nextBurst = 0;
+      // o ciclo de verdade (aviso, arma ao ombro, rajada), medido em CADA quadro com clarão
+      const t0 = 1e4, m = new MP.THREE.Matrix4(), gunPos = new MP.THREE.Vector3(), gunForward = new MP.THREE.Vector3(), dots = [];
+      for (let i = 0; i < 360 && dots.length < 12; i++) {
+        enemy.group.position.set(30, G.heightAt(30, 42), 42);
+        G.Enemies.update(1 / 60, t0 + i / 60);
+        if (!enemy.corpo.pose.fogo) continue;
+        enemy.group.updateMatrixWorld(true);
+        const target = MP.player.pos.clone(); target.y += 1.1;
+        enemy.corpo.esferas();                                // pose de agora; osso 13 = arma, cano em +Z
+        m.multiplyMatrices(enemy.group.matrixWorld, enemy.corpo.ossos[13]);
+        gunPos.setFromMatrixPosition(m); gunForward.setFromMatrixColumn(m, 2).normalize();
+        dots.push(gunForward.dot(target.sub(gunPos).normalize()));
       }
-      const gun = enemy.parts.armR.children.find(o => o.isGroup);
-      const gunPos = new MP.THREE.Vector3();
-      const gunQ = new MP.THREE.Quaternion();
-      gun.getWorldPosition(gunPos);
-      gun.getWorldQuaternion(gunQ);
-      const gunForward = new MP.THREE.Vector3(0, 0, 1).applyQuaternion(gunQ).normalize();
-      const targetDir = target.sub(gunPos).normalize();
-      return gunForward.dot(targetDir);
+      return { pior: Math.min(...dots), n: dots.length };
     });
-    assert.ok(probe > 0.9, `cano fora do alvo: dot=${probe.toFixed(3)}`);
+    assert.ok(probe.n >= 6, `só ${probe.n} quadros com clarão: a rajada não saiu`);
+    assert.ok(probe.pior > 0.9, `cano fora do alvo: dot=${probe.pior.toFixed(3)}`);
   });
 
   it('plasma do Visitante não atravessa estrutura', async () => {

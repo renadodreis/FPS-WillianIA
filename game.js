@@ -2207,8 +2207,9 @@ const Oclusao = createOclusao({
      Em VR a arma e o corpo são filhos do RIG: mirando pelo tubo, a própria arma "tampava" o alvo.
      O lote do cenário guarda cada peça em coordenada LOCAL e a põe no lugar pelo shader: lido como
      malha comum ele é uma pilha de peças na origem do mapa, invisível, que tampava tudo por ali.
-     Quem conta são as peças soltas, que continuam na cena */
-  ignorar: o => o === camera || o === XR.rig || o === terrainMesh || o.name === 'bonecos' || o.name === 'loteCena',
+     Quem conta são as peças soltas, que continuam na cena.
+     Bonecos e inimigos são instanciados: o raio leria a geometria crua */
+  ignorar: o => o === camera || o === XR.rig || o === terrainMesh || o.name === 'bonecos' || o.name === 'inimigos' || o.name === 'loteCena',
   // a grama: camada própria (cada lâmina desenhada, como o shader a põe) — cobre, mas não é parede
   grama: o => o.material === Grass.material,
   // alvo não tampa a si mesmo: as MESMAS listas que a assistência percorre
@@ -3875,6 +3876,8 @@ const Night = createNight({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastSho
 
 const Skeletons = createSkeletons({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
 
+for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo) Corpo.esferas(a);   // o molde de acerto na carga, não no 1º tiro
+
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
@@ -5490,11 +5493,10 @@ function resetarPartida() {
     e.waypoints = s.waypoints.map(w => ({ x: w.x, z: w.z }));
     e.deadT = 0; e.respawnT = 0; e.flinchT = 0; e.losT = 0; e.alertT = 0;
     e.burstLeft = 0; e.nextShot = 0; e.flashT = 0;
-    e.ragVel.set(0, 0, 0); e.ragSpin = 0;
+    e.ragVel.set(0, 0, 0);
     e.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
     e.group.rotation.set(0, s.yaw, 0);
     e.group.scale.setScalar(s.escala);
-    if (e.mixer) e.mixer.timeScale = 1;
   }
   for (let i = 0; i < Animals.list.length; i++) {
     const a = Animals.list[i], s = I.animals[i];

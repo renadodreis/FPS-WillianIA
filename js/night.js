@@ -9,80 +9,72 @@ import * as THREE from 'three';
 import { meleeBlocked, noHelicoptero, corpoEmSolido, linhaLivre } from './aihelpers.js';
 import { diretorDe, sorteador, novaMente, pensar, provocar, anguloCurto, PESO } from './mente.js';
 import { criarPasso, novoPasso } from './passo.js';
-import { fuseBody, corpoComSombra } from './meshutils.js';
+import { noSeed } from './meshutils.js';
+import { montarFantasma } from './corpoforma.js';
+import { corposDe } from './corpos.js';
 import { pularEscondido } from './matrizes.js';
 
 export function createNight(deps) {
   const { rand, TAU, heightAt, groundAt = null, retaNoRelevo = null, lastShotInfo = null, worldSeed = 424242, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags } = deps;
-  const zMat = csmMat(new THREE.MeshStandardMaterial({ color: 0x5a7a3e, roughness: 0.85 }));
-  const zRag = csmMat(new THREE.MeshStandardMaterial({ color: 0x3c3a30, roughness: 0.9 }));
-  const gMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.28, depthWrite: false });
+  for (let i = 0; i < 8; i++) Math.random();      // os dois materiais do zumbi de cápsulas
+  const gMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.7 })   // grava profundidade: sem ela o rosto aparecia pela nuca;
   const eyeMat = new THREE.MeshStandardMaterial({ color: 0x100000, emissive: 0xff3214, emissiveIntensity: 3 });
   const list = [];
+  const Corpos = corposDe(scene, csmMat);
   const D = diretorDe(player), sorte = sorteador(worldSeed ^ 0x40173);
   const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
-  const bodyCache = new Map(); // 9 zumbis e 5 fantasmas = 2 geometrias, não 14
+  /* o corpo do zumbi é de js/corpos.js; fica o consumo do Math.random semeado
+     das nove cápsulas que ele era (o alien nasce depois) */
   function makeZombie() {
     const g = new THREE.Group();
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.5, 5, 10), zRag);
-    torso.position.y = 1.1; torso.castShadow = true; g.add(torso);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 9), zMat);
-    head.position.y = 1.75; g.add(head);
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 5), eyeMat);
-      eye.position.set(s * 0.09, 1.78, 0.2); g.add(eye);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.55, 4, 8), zMat);
-      arm.position.set(s * 0.38, 1.35, 0.3);
-      arm.rotation.x = -Math.PI / 2 + 0.2; g.add(arm); // braços esticados
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.5, 4, 8), zRag);
-      leg.position.set(s * 0.16, 0.45, 0); g.add(leg);
-    }
-    /* PERF: o zumbi não articula nada (só cambaleia o grupo inteiro), então as
-       9 peças viram UMA malha (`unir`). Sem ossos:
-       nenhuma parte gira sozinha. Ver fuseBody() em js/meshutils.js. */
-    fuseBody(g, { cache: bodyCache, cacheKey: 'zumbi', unir: corpoComSombra(csmMat) });
+    for (let i = 0; i < 64; i++) Math.random();
     return g;
   }
+  let formaF = null; // uma geometria para todos os fantasmas (js/corpoforma.js)
   function makeGhost() {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 10), gMat);
-    body.scale.y = 1.3; body.position.y = 1.4; g.add(body);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 10, 1, true), gMat);
-    tail.rotation.x = Math.PI; tail.position.y = 0.75; g.add(tail);
-    for (const s of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), eyeMat);
-      eye.position.set(s * 0.13, 1.5, 0.32); g.add(eye);
-    }
-    // véu (corpo + cauda, mesmo material translúcido) num só; olhos noutro
-    const { meshes } = fuseBody(g, { cache: bodyCache, cacheKey: 'fantasma' });
-    return { g, veu: meshes.find(m => m.material === gMat) || meshes[0] };
+    for (let i = 0; i < 32; i++) Math.random();      // idem: o corpo, a cauda e os dois olhos de antes
+    return noSeed(() => {
+      formaF = formaF || montarFantasma();
+      const veu = new THREE.Mesh(formaF.manto, gMat);
+      g.add(veu, new THREE.Mesh(formaF.olhos, eyeMat));
+      return { g, veu };
+    });
   }
   function makeCreature(ghost) {
     const feito = ghost ? makeGhost() : { g: makeZombie(), veu: null };
-    const g = feito.g;
+    const g = feito.g, cor = [0xffffff, 0xe8d9c0, 0xc9e0d2][list.length % 3];
     g.visible = false;
     scene.add(pularEscondido(g));
     const c = {
+      corpo: ghost ? null : Corpos.corpo('zumbi', g, { chao: heightAt, tinta: cor }),
+      /* DE LONGE ele é um VULTO, de perto tem cara: o céu da lua ilumina a sombra
+         (js/luar.js), e a pele clara a 15 m ficava com a luz do mato e sumia nele.
+         Escurece de 5 a 12 m; a forma, os olhos e o que a bala acerta não mudam */
+      tom(d) { this.corpo.tinta.setHex(cor).multiplyScalar(1 - 0.78 * THREE.MathUtils.smoothstep(d, 5, 12)); },
       ghost, group: g, veu: feito.veu, // o véu pulsa a opacidade (era children[0])
       alive: false, hp: 0, yaw: 0, phase: rand(TAU), hitT: 0, groanT: rand(4),
       mente: novaMente(sorte), passo: novoPasso(), golpeT: -1, bateu: false, brota: 1, targetDistance: Infinity,
       get estado() { return this.mente.estado; },
-      sph: [{ c: new THREE.Vector3(), r: 0.45, part: 'body' }, { c: new THREE.Vector3(), r: 0.3, part: 'head' }],
+      sph: ghost ? [{ c: new THREE.Vector3(), r: 0.42, part: 'body' }, { c: new THREE.Vector3(), r: 0.25, part: 'head' }] : null,
       pos() { return g.position; },
       hitSpheres() {
-        this.sph[0].c.set(g.position.x, g.position.y + 1.1, g.position.z);
-        this.sph[1].c.set(g.position.x, g.position.y + (this.ghost ? 1.4 : 1.75), g.position.z);
-        return this.sph;
+        if (!this.ghost) return this.corpo.esferas();
+        const { x, y, z } = g.position, S = this.sph;
+        S[0].c.set(x, y + 1.0, z); S[1].c.set(x, y + 1.6, z);
+        return S;
       },
-      damage(dmg) {
+      damage(dmg, onde, dir) {
         if (!this.alive) return false;
         this.hp -= dmg;
+        if (this.corpo) this.corpo.pose.impacto = 1;
         provocar(this.mente, player, D);
         if (this.hp <= 0) {
           this.alive = false;
           this.group.visible = false;
           addScore(this.ghost ? 120 : 80, true);
           addKillFeed(`<b>Você</b> ▸ ${this.ghost ? 'Fantasma' : 'Zumbi'}`);
+          if (this.corpo) this.corpo.morrer(dir ? dir.x : g.position.x - player.pos.x, dir ? dir.z : g.position.z - player.pos.z);
           D.morreu(this.mente, this.targetDistance);
           Pickups.drop(g.position, false, this.ghost ? 'fantasma' : 'zumbi');   // todo inimigo entrega (js/recompensa.js)
           return true;
@@ -118,7 +110,7 @@ export function createNight(deps) {
   let proximo = 4;
 
   function nascer(ghost) {
-    const c = list.find(o => !o.alive && o.ghost === ghost);
+    const c = list.find(o => !o.alive && o.ghost === ghost && !(o.corpo && o.corpo.caido && o.corpo.morte < 7));
     if (!c) return false;
     for (let i = 0; i < 10; i++) {
       const a = sorte(TAU), r = sorte(...NASCE), x = player.pos.x + Math.cos(a) * r, z = player.pos.z + Math.sin(a) * r;
@@ -131,7 +123,7 @@ export function createNight(deps) {
       if (i === 9 && r < 65) return false;
       c.alive = true; c.hp = ghost ? 50 : 70; c.hitT = 0; c.golpeT = -1; c.brota = ghost ? 1 : 0;
       c.mente.casa = null; c.mente.medo = 0; Object.assign(c.passo, novoPasso()); c.passo.yaw = c.yaw = sorte(TAU);
-      c.group.position.copy(_nasce); c.group.scale.y = 1; c.group.visible = true;
+      c.group.position.copy(_nasce); c.group.scale.y = 1; c.group.rotation.set(0, c.yaw, 0); c.group.visible = true; if (c.corpo) c.corpo.viver();
       if (ghost) SFX.whisper(_nasce); else SFX.groan(_nasce);
       return true;
     }
@@ -153,7 +145,7 @@ export function createNight(deps) {
       proximo = (ghost || z < MAX_ZUMBI) && nascer(ghost) ? sorte(...INTERVALO) : 2;
     }
     for (const c of list) {
-      if (!c.alive) continue;
+      if (!c.alive) { if (c.corpo && c.corpo.caido) c.corpo.quadro(dt); continue; }
       const g = c.group, m = c.mente, p = g.position, cfg = c.ghost ? FANTASMA : ZUMBI;
       if (nk < 0.4) { // amanheceu: derretem
         g.scale.y = Math.max(0.01, g.scale.y - dt * 0.8);
@@ -163,6 +155,7 @@ export function createNight(deps) {
       }
       const dP = c.targetDistance = p.distanceTo(player.pos);
       if (dP > 170) { c.alive = false; g.visible = false; D.soltar(m); continue; }   // ficou para trás: devolve a vaga
+      if (!c.ghost) c.tom(dP);
       if (c.brota < 1) {                                   // sai da terra antes de andar
         c.brota = Math.min(1, c.brota + dt / 1.6);
         p.y = heightAt(p.x, p.z) - 1.9 * (1 - c.brota) ** 2; g.rotation.y = c.yaw;
@@ -208,11 +201,16 @@ export function createNight(deps) {
       } else if (m.vez && dP < 1.6 && c.hitT <= 0 && alcancavel && !D.emGraca && (plano < 0.6 || Math.abs(anguloCurto(rumo - c.yaw)) < 0.7) && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
         c.golpeT = 0; c.bateu = false;
       }
-      c.phase += c.ghost ? dt * 4 : c.passo.andou * 4; c.passo.andou = 0;    // cambaleia pelo chão andado
+      c.phase += dt * 4; c.passo.andou = 0;
       if (c.ghost) {
         p.y = heightAt(p.x, p.z) + 0.5 + Math.sin(c.phase) * 0.25;
-        c.veu.material.opacity = 0.2 + Math.sin(t * 3 + c.phase) * 0.1;
-      } else g.rotation.z = Math.sin(c.phase * 0.7) * 0.08;
+        c.veu.material.opacity = 0.7 + Math.sin(t * 3 + c.phase) * 0.12;
+      } else {
+        const pose = c.corpo.pose, briga = m.estado === 'CACA' || m.estado === 'PROCURA';
+        pose.mira = briga ? 1 : 0; pose.golpe = c.golpeT >= 0 ? c.golpeT / 1.05 : -1; pose.aviso = c.golpeT >= 0 && !c.bateu ? 1 : 0;
+        pose.cabeca += ((briga ? Math.max(-0.8, Math.min(0.8, anguloCurto(rumo - c.yaw))) : 0) - pose.cabeca) * Math.min(1, dt * 5);
+        c.corpo.quadro(dt);
+      }
       g.rotation.y = c.yaw;
       c.groanT -= dt;
       if (c.groanT <= 0 && dP < 30) {

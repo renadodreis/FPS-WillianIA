@@ -1,0 +1,474 @@
+/* ================================================================
+   OS INIMIGOS DO SOLO, UM COMANDO DE DESENHO POR ESPÉCIE.
+
+   Mesma ideia da sala online (js/bonecos.js): uma geometria instanciada por
+   espécie (js/corpoforma.js), e o que é do INDIVÍDUO mora numa linha de textura
+   — a matriz de cada osso, a cor e o que ele veste. Eram uma malha com ossos por
+   inimigo, com sombra por inimigo; agora doze soldados custam o que custa um.
+
+   A animação sai do que o corpo FEZ, não de um relógio:
+   · o pé de apoio fica PARADO no chão. A passada avança com a distância andada
+     e o pé recua no corpo exatamente o que o corpo avançou (perna por cinemática
+     inversa, pé pousado na altura do terreno). Era o "andam patinando";
+   · andar de lado e de costas usa o mesmo passo, na direção do deslocamento;
+   · mira, golpe, aviso, impacto e queda são números que o módulo do bicho
+     escreve em `pose`, e a pose é função deles.
+
+   Nada aqui sorteia do Math.random semeado, e quem está fora do quadro não
+   custa pose nem desenho. ================================================ */
+import * as THREE from 'three';
+import { noSeed } from './meshutils.js';
+import { OSSOS, O, MEDIDAS, CLASSE, ESPECIES, montarCorpo } from './corpoforma.js';
+
+export { CLASSE };
+const N_OSSOS = OSSOS.length, COR = N_OSSOS * 3, COLUNAS = COR + 2;
+const LONGE = 320;                              // além da névoa
+const TAU = Math.PI * 2;
+export const QUEDA_S = Object.freeze({ soldado: 9, esqueleto: 3.4, zumbi: 6, robo: 9 });
+
+/* ESFERAS DE ACERTO, presas aos ossos que se desenham: [osso, y, z, raio, parte]
+   (x = 0 no osso; escala do corpo por cima). Eram três ou quatro fixas em cima
+   dos pés: na passada um quinto do corpo ficava de fora delas e o tiro
+   atravessava a perna que se via. A cabeça e o peito vêm primeiro. */
+const perna = (c, k, p, b, a) => [['coxaE', ...c], ['coxaD', ...c], ['canelaE', ...k], ['canelaD', ...k], ['peE', ...p], ['peD', ...p], ['bracoE', ...b], ['bracoD', ...b], ['antebracoE', ...a], ['antebracoD', ...a]];
+const ACERTO = Object.fromEntries(Object.entries({
+  soldado: [['cabeca', 0.23, 0.02, 0.26], ['torso', 0.4, 0.02, 0.29], ['torso', 0.12, 0, 0.26], ...perna([-0.2, 0, 0.18], [-0.2, 0, 0.17], [-0.03, 0.05, 0.15], [-0.15, 0, 0.15], [-0.2, 0, 0.14])],
+  esqueleto: [['cabeca', 0.17, 0, 0.22], ['torso', 0.36, 0, 0.25], ['torso', 0.08, 0, 0.21], ...perna([-0.22, 0, 0.15], [-0.22, 0, 0.14], [-0.03, 0.06, 0.12], [-0.12, 0, 0.13], [-0.2, 0, 0.12])],
+  zumbi: [['cabeca', 0.18, 0, 0.23], ['torso', 0.38, -0.01, 0.29], ['torso', 0.08, 0, 0.26], ...perna([-0.2, 0, 0.18], [-0.2, 0, 0.16], [-0.03, 0.05, 0.13], [-0.15, 0, 0.15], [-0.24, 0, 0.14])],
+  robo: [['cabeca', 0.16, 0.02, 0.24], ['torso', 0.48, -0.06, 0.34], ['torso', 0.16, 0, 0.27], ...perna([-0.14, 0, 0.2], [-0.2, 0, 0.19], [-0.04, 0.08, 0.18], [-0.05, 0, 0.21], [-0.2, 0, 0.15]), ['arma', 0, 0.12, 0.17], ['arma', 0, 0.42, 0.14]],
+}).map(([k, l]) => [k, l.map(([o, y, z, r]) => ({ o: O[o], y, z, r, part: o === 'cabeca' ? 'head' : 'body' }))]));
+
+/* ---------------- shader: osso, cor e roupa saem da linha do indivíduo ---------------- */
+const PARS = /* glsl */`
+  attribute vec3 aPeca;               // osso, classe (0 = sempre), tinge
+  uniform highp sampler2D uCorpos;
+  vec4 _doCorpo(int coluna) { return texelFetch(uCorpos, ivec2(coluna, gl_InstanceID), 0); }
+  mat4 _ossoDoCorpo() {
+    int classe = int(aPeca.y + 0.5);
+    if (classe > 0 && (classe & int(_doCorpo(${COR}).a + 0.5)) == 0) return mat4(0.0);
+    int o = int(aPeca.x + 0.5) * 3;
+    vec4 a = _doCorpo(o), b = _doCorpo(o + 1), c = _doCorpo(o + 2);
+    return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
+  }`;
+const troca = (sh, onde, de, por) => {
+  if (!sh[onde].includes(de)) console.error(`[corpos] o shader do three mudou: falta "${de}"`);
+  sh[onde] = sh[onde].replace(de, por);
+};
+function shaderDoCorpo(sh) {
+  troca(sh, 'vertexShader', '#include <common>', `#include <common>${PARS}
+    attribute vec2 aSup; attribute vec3 aCor; attribute vec3 aBrilho;
+    flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;`);
+  troca(sh, 'vertexShader', '#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+    mat4 osso = _ossoDoCorpo();
+    objectNormal = mat3(osso) * objectNormal;
+    vSup = aSup; vCorDaPeca = aCor * mix(vec3(1.0), _doCorpo(${COR}).rgb, aPeca.z);
+    vBrilho = aBrilho * _doCorpo(${COR + 1}).x + aCor * _doCorpo(${COR + 1}).y;`);
+  troca(sh, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n    transformed = (osso * vec4(transformed, 1.0)).xyz;');
+  troca(sh, 'fragmentShader', '#include <common>', '#include <common>\n  flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;');
+  troca(sh, 'fragmentShader', '#include <color_fragment>', 'diffuseColor.rgb = vCorDaPeca;');
+  troca(sh, 'fragmentShader', '#include <roughnessmap_fragment>', 'float roughnessFactor = vSup.x;');
+  troca(sh, 'fragmentShader', '#include <metalnessmap_fragment>', 'float metalnessFactor = vSup.y;');
+  troca(sh, 'fragmentShader', '#include <emissivemap_fragment>', 'totalEmissiveRadiance = vBrilho;');
+}
+function shaderDaSombra(sh) {
+  troca(sh, 'vertexShader', '#include <common>', '#include <common>' + PARS);
+  troca(sh, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n  transformed = (_ossoDoCorpo() * vec4(transformed, 1.0)).xyz;');
+}
+
+/* ---------------- contas de pose (sem alocar) ---------------- */
+const _X = new THREE.Vector3(), _Y = new THREE.Vector3(), _Z = new THREE.Vector3(), _e = new THREE.Euler(), _q = new THREE.Quaternion();
+const _um = new THREE.Vector3(1, 1, 1), _p = new THREE.Vector3(), _u = new THREE.Vector3(), _k = new THREE.Vector3(), _E = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _A = new THREE.Vector3(), _T = new THREE.Vector3(), _polo = new THREE.Vector3(), _fr = new THREE.Vector3(), _g = new THREE.Matrix4();
+const suave = x => { x = x < 0 ? 0 : x > 1 ? 1 : x; return x * x * (3 - 2 * x); };
+const mistura = (a, b, k) => a + (b - a) * k;
+
+function junta(M, pai, x, y, z, rx = 0, ry = 0, rz = 0) {
+  M.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), _um);
+  return pai ? M.premultiply(pai) : M;
+}
+/* osso de `de` até `para`: -Y no comprimento, +Z para a `frente` */
+function segmento(M, de, para, frente) {
+  _Y.subVectors(de, para); if (_Y.lengthSq() < 1e-10) _Y.set(0, 1, 0); _Y.normalize();
+  _Z.copy(frente).addScaledVector(_Y, -frente.dot(_Y)); if (_Z.lengthSq() < 1e-8) _Z.set(0, 0, 1).addScaledVector(_Y, -_Y.z); _Z.normalize();
+  _X.crossVectors(_Y, _Z);
+  return M.makeBasis(_X, _Y, _Z).setPosition(de);
+}
+/* cinemática inversa de dois ossos: `polo` é para onde a junta do meio aponta */
+function dobrar(M1, M2, A, T, l1, l2, polo, frente) {
+  _u.subVectors(T, A); let d = _u.length() || 1e-6; _u.divideScalar(d); d = Math.max(Math.abs(l1 - l2) + 0.02, Math.min((l1 + l2) * 0.998, d));
+  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a));
+  _k.copy(polo).addScaledVector(_u, -polo.dot(_u)); if (_k.lengthSq() < 1e-8) _k.set(0, 0, 1); _k.normalize();
+  _E.copy(A).addScaledVector(_u, a).addScaledVector(_k, h);
+  segmento(M1, A, _E, frente);
+  _T2.copy(A).addScaledVector(_u, d);
+  segmento(M2, _E, _T2, frente);
+}
+const _T2 = new THREE.Vector3();
+
+const moldes = {}, _bolas = [], _saida = [];
+/* pontos da superfície, por osso e peça de vestir, no referencial do osso
+   -> [osso, x, y, z, r, classe]. Uma vez por espécie, na carga (game.js) */
+function moldar(especie, g, repartir) {
+  const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
+  for (let t = 0; t < ix.length; t += 3) {
+    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 64 + cl;
+    if ((cl & CLASSE.FOGO) || (o === O.arma && (especie === 'esqueleto' || especie === 'zumbi'))) continue;
+    let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
+    const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
+    const lado = Math.max(Math.hypot(P[a] - P[b], P[a + 1] - P[b + 1], P[a + 2] - P[b + 2]), Math.hypot(P[c] - P[b], P[c + 1] - P[b + 1], P[c + 2] - P[b + 2]), Math.hypot(P[a] - P[c], P[a + 1] - P[c + 1], P[a + 2] - P[c + 2]));
+    const n = Math.min(12, Math.max(1, Math.ceil(lado / L)));
+    for (let i = 0; i <= n; i++) for (let k = 0; i + k <= n; k++) {
+      const u = i / n, v = k / n, w = 1 - u - v, x = P[a] * u + P[b] * v + P[c] * w, y = P[a + 1] * u + P[b + 1] * v + P[c + 1] * w, z = P[a + 2] * u + P[b + 2] * v + P[c + 2] * w;
+      const casa = (q(x) * 512 + q(y)) * 512 + q(z);        // um ponto por cubo de 2 cm: o resto é repetido
+      if (!G.visto.has(casa)) { G.visto.add(casa); G.pts.push([x, y, z]); }
+    }
+  }
+  const out = [];
+  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 6, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 63); }
+  return out;
+}
+const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
+
+/* ================= O INDIVÍDUO ================= */
+function criarIndividuo(especie, group, semente) {
+  const md = MEDIDAS[especie];
+  return {
+    especie, group, md, ossos: Array.from({ length: N_OSSOS }, () => new THREE.Matrix4()),
+    classe: 0, tinta: new THREE.Color(1, 1, 1), chao: null,
+    /* o que o módulo do bicho escreve */
+    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false },
+    // o que o corpo fez
+    px: NaN, pz: NaN, fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
+    morte: -1, sx: 0, sz: 1, cai: 0, base: new THREE.Matrix4(), visto: false, quadros: 0, tique: 0, posadoEm: -1,
+    acerto: ACERTO[especie].map(a => ({ c: new THREE.Vector3(), r: a.r, part: a.part })),
+    /* um quadro de jogo: passada, suavizações, queda. Barato: roda para todos */
+    quadro(dt) {
+      this.t += dt; this.tique++;
+      const p = this.group.position, P = this.pose;
+      if (this.morte >= 0) { this.morte += dt; return; }
+      const mx = p.x - this.px, mz = p.z - this.pz, d = Math.hypot(mx, mz);
+      this.px = p.x; this.pz = p.z;
+      if (dt > 0 && d < 1.2 && d === d) {
+        const v = d / dt, k = Math.min(1, dt * 10);
+        this.vel += (v - this.vel) * k;
+        if (d > 1e-4) {                          // direção do passo, no referencial do corpo
+          const y = this.group.rotation.y, c = Math.cos(y), s = Math.sin(y), lx = (mx * c - mz * s) / d, lz = (mx * s + mz * c) / d;
+          const kd = Math.min(1, dt * 8); this.dx += (lx - this.dx) * kd; this.dz += (lz - this.dz) * kd;
+// sem normalizar: de frente para costas ele passa pelo zero, e normalizado nunca virava
+        }
+        this.fase = (this.fase + d / this.ciclo() * TAU) % TAU;
+      } else this.vel *= 0.8;
+      this.amp += (suave((this.vel - 0.06) / 0.35) - this.amp) * Math.min(1, dt * 9);
+      this.mira += (P.mira - this.mira) * Math.min(1, dt * 9);
+      P.impacto = Math.max(0, P.impacto - dt * 3.2);
+    },
+    /* metros por ciclo (dois passos): 1,3 m andando, 2,3 correndo */
+    ciclo() { return (especie === 'robo' ? 0.95 : 0.55) + 0.42 * Math.min(5, this.vel); },
+    apoio() { return 0.62 - 0.27 * suave((this.vel - 1.6) / 2.2); },   // correndo, o pé fica menos tempo no chão
+    /* morreu: `dx, dz` = para onde o golpe empurra (mundo) */
+    morrer(dx = 0, dz = 1) {
+      if (this.morte >= 0) return;
+      const y = this.group.rotation.y, c = Math.cos(y), s = Math.sin(y), n = Math.hypot(dx, dz) || 1;
+      this.sx = (dx * c - dz * s) / n; this.sz = (dx * s + dz * c) / n;
+      posar(this); this.morte = 0; this.pose.golpe = -1; this.pose.fogo = false;
+      this.group.updateMatrix(); this.base.copy(this.group.matrix);
+      if (especie === 'esqueleto') this.solta = this.ossos.map((m, i) => {
+        /* cada peça cai deitada: o eixo comprido dela termina na horizontal */
+        const q0 = new THREE.Quaternion().setFromRotationMatrix(m), eixo = new THREE.Vector3(0, i === O.arma ? 0 : 1, i === O.arma ? 1 : 0).applyQuaternion(q0);
+        const deitado = new THREE.Vector3(eixo.x + 0.01, 0, eixo.z + 0.02).normalize(), acaso = k => (i * k) % 7 - 3;
+        return { x: m.elements[12], y: m.elements[13], z: m.elements[14], q0, q1: new THREE.Quaternion().setFromUnitVectors(eixo, deitado).multiply(q0), w: acaso(17) * 0.55,
+          chao: i === O.torso || i === O.antebracoE ? 0.18 : i === O.cabeca ? 0.15 : i === O.pelve || i === O.bracoD ? 0.13 : i === O.peE || i === O.peD ? 0.16 : 0.06,
+          vx: this.sx * (0.8 + (i * 7 % 5) * 0.35) + acaso(13) * 0.16, vy: 1.2 + (i * 5 % 4) * 0.5, vz: this.sz * (0.8 + (i * 3 % 5) * 0.35) + acaso(11) * 0.16 };
+      });
+    },
+    viver() { this.morte = this.posadoEm = -1; this.px = NaN; this.vel = this.amp = 0; this.pose.golpe = -1; this.pose.impacto = 0; this.solta = null; },
+    /* esferas no mundo, na pose de agora (quem foi desenhado neste quadro já a tem) */
+    esferas() {
+      if (this.posadoEm !== this.tique) { posar(this); this.posadoEm = this.tique; }
+      const g = this.group, k = g.scale.y, S = Math.sin(g.rotation.y) * k, C = Math.cos(g.rotation.y) * k, p = g.position;
+      for (let i = 0; i < this.acerto.length; i++) {
+        const a = ACERTO[especie][i], e = this.ossos[a.o].elements, q = this.acerto[i];
+        const x = e[4] * a.y + e[8] * a.z + e[12], y = e[5] * a.y + e[9] * a.z + e[13], z = e[6] * a.y + e[10] * a.z + e[14];
+        q.c.set(p.x + x * C + z * S, p.y + y * k, p.z - x * S + z * C); q.r = a.r * k;
+      }
+      return this.acerto;
+    },
+    /* AS MIÚDAS: a superfície desenhada repartida em bolas (js/corpo.js, que as pede
+       só quando a reta do tiro passa rente ao bicho). O fuzil do soldado
+       e o canhão do robô contam, como contavam; a espada do esqueleto não. O vetor é reaproveitado. */
+    miudas(repartir) {
+      const lote = moldes[especie] || (moldes[especie] = moldar(especie, this.geometria, repartir));
+      this.esferas();                                // garante a pose de agora
+      const g = this.group, k = g.scale.y, S = Math.sin(g.rotation.y) * k, C = Math.cos(g.rotation.y) * k, p = g.position;
+      let n = 0;
+      for (const [o, a, b, c, r, cl] of lote) {
+        if (cl && !(cl & this.classe)) continue;
+        const e = this.ossos[o].elements, q = _bolas[n] || (_bolas[n] = { c: new THREE.Vector3(), r: 0, part: '' });
+        const x = e[0] * a + e[4] * b + e[8] * c + e[12], y = e[1] * a + e[5] * b + e[9] * c + e[13], z = e[2] * a + e[6] * b + e[10] * c + e[14];
+        q.c.set(p.x + x * C + z * S, p.y + y * k, p.z - x * S + z * C); q.r = (r + FOLGA_M) * k; q.part = o === O.cabeca ? 'head' : 'body';
+        _saida[n++] = q;
+      }
+      _saida.length = n;
+      return _saida;
+    },
+    get caido() { return this.morte >= 0; },
+  };
+}
+
+/* ---- pernas: o pé de apoio não sai do lugar ---- */
+function pernas(c, inclina, balanco) {
+  const { md, ossos } = c, esc = c.group.scale.y || 1, apoio = c.apoio(), larg = c.ciclo() * apoio * c.amp / esc;
+  const alto = (c.especie === 'robo' ? 0.11 : 0.075) + 0.035 * Math.min(4, c.vel), Lmax = (md.coxa + md.canela) * 0.985;
+  let topo = md.coxa + md.canela + md.tornozelo - 0.035 - 0.02 * c.amp;
+  const pe = c._pe || (c._pe = [{ x: 0, y: 0, z: 0, rx: 0, chao: 0 }, { x: 0, y: 0, z: 0, rx: 0, chao: 0 }]);
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, f = ((c.fase / TAU) + i * 0.5) % 1, q = pe[i];
+    let a, y = 0, rx;
+    if (f < apoio) { a = 0.5 - f / apoio; rx = a < -0.3 ? (-0.3 - a) * 2.2 : a > 0.38 ? -(a - 0.38) * 2.4 : 0; }
+    else { const k = (f - apoio) / (1 - apoio); a = -0.5 + suave(k); y = Math.sin(k * Math.PI) * alto; rx = 0.45 * Math.cos(k * Math.PI); }
+    q.x = s * md.quadrilX * (c.especie === 'robo' ? 1 : 0.92) + c.dx * a * larg; q.z = c.dz * a * larg + (c.amp < 0.5 ? s * 0.05 * (1 - c.amp) : 0);
+    q.apoiado = f < apoio;
+    q.rx = rx * c.amp * c.dz;
+    // o pé rola na ponta e no calcanhar: o tornozelo sobe o que a sola gira, e nada fura o chão
+    q.y = y * c.amp + (q.rx > 0 ? Math.sin(q.rx) * (c.especie === 'robo' ? 0.3 : 0.2) : -Math.sin(q.rx) * (c.especie === 'robo' ? 0.13 : 0.1));
+    if (c.chao && c.perto) {
+      const y0 = c.group.rotation.y, wx = c.group.position.x + (q.x * Math.cos(y0) + q.z * Math.sin(y0)) * esc, wz = c.group.position.z + (-q.x * Math.sin(y0) + q.z * Math.cos(y0)) * esc;
+      const g = (c.chao(wx, wz) - c.group.position.y) / esc;
+      q.chao += (Math.max(-0.4, Math.min(0.4, g)) - q.chao) * (c.quadros++ < 2 ? 1 : 0.5);
+    } else q.chao = 0;
+    // o quadril desce o que a perna esticada precisa para alcançar
+    const h = Math.hypot(q.x - s * md.quadrilX, q.z);
+    topo = Math.min(topo, Math.sqrt(Math.max(0.05, Lmax * Lmax - h * h)) + md.tornozelo + (q.apoiado ? q.y : q.y * 0.4) + q.chao);
+  }
+  const giro = Math.sin(c.fase) * 0.13 * c.amp * c.dz;
+  junta(ossos[O.pelve], null, Math.sin(c.fase + Math.PI / 2) * balanco * c.amp, topo, 0, inclina * 0.35, -giro, Math.cos(c.fase) * 0.04 * c.amp);
+  c._giro = giro; c._topo = topo;
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, q = pe[i], coxa = i ? O.coxaD : O.coxaE;
+    _A.set(s * md.quadrilX, 0, 0).applyMatrix4(ossos[O.pelve]);
+    _T.set(q.x, q.y + q.chao + md.tornozelo, q.z);
+    _polo.set(s * 0.12, 0, 1); _fr.copy(_polo);
+    dobrar(ossos[coxa], ossos[coxa + 1], _A, _T, md.coxa, md.canela, _polo, _fr);
+    junta(ossos[coxa + 2], null, _T2.x, _T2.y, _T2.z, q.rx, s * 0.1, 0);
+  }
+}
+const ombro = (c, s, out) => out.set(s * c.md.ombroX, c.md.ombroY, 0).applyMatrix4(c.ossos[O.torso]);
+function maos(c, punho, guarda) {                 // as duas mãos vão onde a arma está
+  const { md, ossos } = c;
+  for (const [s, b, alvo] of [[-1, O.bracoD, punho], [1, O.bracoE, guarda]]) {
+    if (!alvo) continue;
+    ombro(c, s, _A); _T.fromArray(alvo).applyMatrix4(ossos[O.arma]);
+    _polo.set(s * 0.65, -1, -0.35); _fr.set(-s * 0.3, 0.6, 1);
+    dobrar(ossos[b], ossos[b + 1], _A, _T, md.braco, md.antebraco, _polo, _fr);
+  }
+}
+
+const POSES = {
+  soldado(c) {
+    const { ossos, md, pose: P } = c, corre = suave((c.vel - 2.4) / 1.6), m = c.mira, resp = Math.sin(c.t * 1.7) * 0.012;
+    const inc = 0.07 + 0.2 * corre * Math.max(0, c.dz) + 0.1 * m - P.impacto * 0.38;
+    pernas(c, inc, 0.02);
+    junta(ossos[O.torso], ossos[O.pelve], 0, 0, 0, inc * 0.8 + resp, c._giro * 1.9 + m * -0.32 + P.impacto * 0.25, 0);
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco, 0.015, -inc * 0.95 - P.alto * m * 0.7, P.cabeca * (1 - m) + m * 0.32 - c._giro, m * -0.12);
+    /* arma: baixa e cruzada andando; no ombro, na linha do olho, mirando */
+    const bal = Math.sin(c.fase * 2) * 0.018 * c.amp, r = P.fogo ? 0.035 : 0;
+    junta(ossos[O.arma], ossos[O.torso], mistura(-0.12, -0.13, m), mistura(0.2, 0.47, m) + bal, mistura(0.24, 0.3, m) - r,
+      mistura(0.55 - 0.35 * corre, -P.alto - inc, m), mistura(0.75, 0.32, m), mistura(0.25, 0, m));
+    if (P.golpe >= 0) {                            // coronhada: recolhe e estica
+      const g = P.golpe, k = g < 0.45 ? -suave(g / 0.45) : 1 - 2 * suave((g - 0.45) / 0.16) * -1 - 2 * suave((g - 0.61) / 0.39);
+      junta(ossos[O.arma], ossos[O.torso], -0.1, 0.42, 0.24 + 0.2 * k, -0.2, 1.2 - 0.5 * k, 0.4);
+    }
+    maos(c, [0, -0.03, 0.0], [0.005, 0.03, 0.34]);
+  },
+  esqueleto(c) {
+    const { ossos, md, pose: P } = c, corre = suave((c.vel - 1.8) / 1.4), m = c.mira, g = P.golpe;
+    let ergue = 0, desce = 0;                      // a espada sobe devagar e desce de uma vez
+    if (g >= 0) { ergue = suave(g / 0.3); desce = suave((g - 0.41) / 0.09); if (g > 0.68) { const v = suave((g - 0.68) / 0.32); ergue *= 1 - v; desce *= 1 - v; } }
+    const inc = 0.1 + 0.22 * corre + 0.1 * m - 0.28 * (ergue - desce) + 0.42 * desce * ergue - P.impacto * 0.45;
+    pernas(c, inc, 0.03);
+    junta(ossos[O.torso], ossos[O.pelve], 0, 0.02, -0.01, inc, c._giro * 2 - 0.45 * (ergue - desce) + 0.5 * desce * ergue + P.impacto * 0.4, Math.sin(c.fase) * 0.05 * c.amp);
+    // o crânio balança frouxo no pescoço
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco, 0.02, -inc * 0.8 + Math.sin(c.fase * 2) * 0.05 * c.amp + 0.05, P.cabeca - c._giro * 1.5, Math.sin(c.t * 1.3) * 0.06 + Math.sin(c.fase) * 0.09 * c.amp);
+    const s = Math.sin(c.fase) * c.amp;
+    let bx = mistura(-0.15 + 0.55 * s, -0.75, m), ax = mistura(-0.35, -0.95, m), bz = -0.14, lx = mistura(0.5, 0.15, m);
+    if (ergue > 0) { bx = mistura(mistura(bx, -2.75, ergue), -0.75, desce); ax = mistura(mistura(ax, -1.15, ergue), -0.18, desce); lx = mistura(mistura(lx, -0.6, ergue), 0.45, desce); bz *= 1 - ergue; }
+    junta(ossos[O.bracoD], ossos[O.torso], -md.ombroX, md.ombroY, 0, bx, 0.1, bz);
+    junta(ossos[O.antebracoD], ossos[O.bracoD], 0, -md.braco, 0, ax, 0, 0);
+    junta(ossos[O.arma], ossos[O.antebracoD], 0, -0.34, 0.015, lx, 0, 0);
+    junta(ossos[O.bracoE], ossos[O.torso], md.ombroX, md.ombroY, 0, mistura(-0.1 - 0.5 * s, -0.6, m) + 0.5 * desce, -0.1 - 0.5 * m, 0.16);
+    junta(ossos[O.antebracoE], ossos[O.bracoE], 0, -md.braco, 0, mistura(-0.35, -1.35, m), 0, 0);
+  },
+  zumbi(c) {
+    const { ossos, md, pose: P } = c, m = c.mira, g = P.golpe, manca = Math.sin(c.fase);
+    let ergue = 0, desce = 0;
+    if (g >= 0) { ergue = suave(g / 0.42); desce = suave((g - 0.5) / 0.1); if (g > 0.72) { const v = suave((g - 0.72) / 0.28); ergue *= 1 - v; desce *= 1 - v; } }
+    const inc = 0.3 + 0.12 * m - 0.35 * (ergue - desce) + 0.35 * desce * ergue - P.impacto * 0.4;
+    pernas(c, inc, 0.06);
+    junta(ossos[O.torso], ossos[O.pelve], 0, 0.02, 0, inc, c._giro * 1.6 + P.impacto * 0.3, 0.09 + manca * 0.1 * c.amp);
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco - 0.02, 0.03, -inc * 0.7 + 0.12, P.cabeca, 0.3 + Math.sin(c.t * 0.9) * 0.1 - manca * 0.08 * c.amp);
+    for (const [s, b, a] of [[1, O.bracoE, 1], [-1, O.bracoD, 0]]) {
+      const onda = Math.sin(c.t * 1.1 + a * 2) * 0.09;
+      let bx = mistura(-0.35 - inc * 0.5 + 0.3 * s * manca * c.amp, -1.35 - 0.2 * a, m) + onda, ax = mistura(-0.25, -0.35 - 0.3 * (1 - a), m);
+      bx = mistura(mistura(bx, -2.6, ergue), -1.1, desce); ax = mistura(mistura(ax, -0.7, ergue), -0.15, desce);
+      junta(ossos[b], ossos[O.torso], s * md.ombroX, md.ombroY, 0, bx, 0, s * mistura(0.14, 0.02, Math.max(m, ergue)));
+      junta(ossos[b + 1], ossos[b], 0, -md.braco, 0, ax, -s * 0.15 * desce, 0);
+    }
+    ossos[O.arma].copy(ossos[O.antebracoD]);
+  },
+  robo(c) {
+    const { ossos, md, pose: P } = c, m = c.mira, pisa = Math.abs(Math.sin(c.fase)) * c.amp;
+    const inc = 0.03 - P.impacto * 0.12;
+    pernas(c, inc, 0.05);
+    junta(ossos[O.torso], ossos[O.pelve], 0, 0.02 + 0.02 * pisa, 0, inc, c._giro * 0.8, Math.sin(c.fase) * 0.035 * c.amp);
+    // a cabeça varre em passos, como máquina
+    const varre = Math.round(Math.sin(c.t * 0.8) * 3) / 3 * 0.5 * (1 - m);
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco - 0.02, 0.04, -P.alto * m * 0.6, P.cabeca * 0.6 + varre, 0);
+    const r = P.fogo ? 0.05 : 0, treme = P.aviso > 0 ? Math.sin(c.t * 70) * 0.006 * P.aviso : 0;
+    junta(ossos[O.arma], ossos[O.torso], -md.ombroX - 0.02, mistura(-0.02, 0.2, m) + treme, mistura(0.14, 0.24, m) - r, mistura(0.75, -P.alto - inc, m), 0, 0);
+    ombro(c, -1, _A); _T.setFromMatrixPosition(ossos[O.arma]); _polo.set(-0.3, -0.5, -1); _fr.set(0, 0.4, 1);
+    dobrar(ossos[O.bracoD], ossos[O.antebracoD], _A, _T, md.braco, md.antebraco * 0.75, _polo, _fr);
+    const g = P.golpe, soco = g >= 0 ? (g < 0.5 ? -suave(g / 0.5) * 0.8 : -0.8 + 2.6 * suave((g - 0.5) / 0.12) - 1.8 * suave((g - 0.65) / 0.35)) : 0;
+    junta(ossos[O.bracoE], ossos[O.torso], md.ombroX, md.ombroY, 0, -0.15 - 0.4 * Math.sin(c.fase) * c.amp - soco * 0.9, 0, 0.12);
+    junta(ossos[O.antebracoE], ossos[O.bracoE], 0, -md.braco, 0, -0.55 - 0.3 * m + 0.35 * soco, 0, 0);
+  },
+};
+export function posar(c) { POSES[c.especie](c); }
+
+/* ---------------- queda: cai inteiro (gente, máquina) ou desmonta (esqueleto) ---------------- */
+const _eixo = new THREE.Vector3(), _T3 = new THREE.Matrix4(), _giro = new THREE.Quaternion(), _cima = new THREE.Vector3(0, 1, 0);
+function cair(c) {
+  const t = c.morte, { ossos } = c, G = 9.8;
+  if (c.especie === 'esqueleto') {
+    const afunda = Math.max(0, t - 2.4) * 0.35;
+    c.solta.forEach((s, i) => {
+      const tq = (s.vy + Math.sqrt(s.vy * s.vy + 2 * G * Math.max(0.01, s.y - s.chao))) / G, k = Math.min(t, tq), u = Math.max(0, t - tq);
+      const pulo = Math.max(0, 0.7 * u - 0.5 * G * u * u), a = Math.min(t, tq + 0.35), f = k / tq;
+      _q.slerpQuaternions(s.q0, s.q1, f * f).premultiply(_giro.setFromAxisAngle(_cima, s.w * a * 2));
+      ossos[i].compose(_p.set(s.x + s.vx * a, Math.max(s.chao, s.y + s.vy * k - 0.5 * G * k * k) + pulo - afunda, s.z + s.vz * a), _q, _um);
+    });
+    return;
+  }
+  const robo = c.especie === 'robo';
+  /* joelhos cedem, e o corpo tomba no sentido do golpe; quica uma vez de leve */
+  const dobra = suave(t / 0.28), k = Math.max(0, t - 0.1), T = robo ? 0.95 : 0.62, f = Math.min(1, k / T), ang = (Math.PI / 2 - (robo ? 0.14 : 0.06)) * f * f - (k > T && k < T + 0.22 ? Math.sin((k - T) / 0.22 * Math.PI) * 0.09 : 0);
+  const solto = suave(t / 0.5), amp = c.amp;
+  c.amp *= 1 - solto; posar(c); c.amp = amp;       // as pernas largam a passada em que ele morreu
+  // e a coluna estica: corcunda, o morto ficava apoiado na testa
+  _T3.copy(ossos[O.pelve]).invert(); ossos[O.torso].premultiply(_T3).decompose(_p, _q, _k); _q.slerp(_giro.identity(), solto); ossos[O.torso].compose(_p, _q, _um).premultiply(ossos[O.pelve]);
+  junta(ossos[O.cabeca], ossos[O.torso], 0, c.md.pescoco, 0.01, 0, 0.5 * solto, 0);
+  for (const [b, s] of [[O.bracoE, 1], [O.bracoD, -1]]) {
+    junta(ossos[b], ossos[O.torso], s * c.md.ombroX, c.md.ombroY, 0, -0.12 * solto, 0, s * (robo ? 0.5 : 1.05) * solto);
+    junta(ossos[b + 1], ossos[b], 0, -c.md.braco, 0, -0.3 * solto, 0, 0);
+  }
+  if (c.especie === 'soldado') junta(ossos[O.arma], null, -0.55 * solto - 0.1, Math.max(0.05, 0.95 - 4.9 * t * t), 0.35, 0.05, 1.1 + t * 2 * (1 - f), 1.3 * solto);
+  else if (robo) junta(ossos[O.arma], ossos[O.antebracoD], 0, -0.1, 0, Math.PI / 2, 0, 0);
+  else ossos[O.arma].copy(ossos[O.antebracoD]);
+  _eixo.set(c.sz, 0, -c.sx).normalize();
+  // ninguém tomba de lado como tábua: o corpo vira de peito ou de costas enquanto cai
+  _T3.makeRotationAxis(_eixo, ang).multiply(_m.makeRotationY((c.sz >= 0 ? Math.atan2(c.sx, c.sz) : Math.atan2(-c.sx, -c.sz)) * suave(t / 0.6)));
+  /* assenta: o ponto mais baixo do corpo tombado encosta no chão, sem entrar nele */
+  let baixo = 9;
+  for (const a of ACERTO[c.especie]) { const e = ossos[a.o].elements; _p.set(e[4] * a.y + e[8] * a.z + e[12], e[5] * a.y + e[9] * a.z + e[13], e[6] * a.y + e[10] * a.z + e[14]).applyMatrix4(_T3); baixo = Math.min(baixo, _p.y - a.r * 0.85); }
+  const afunda = c.fica ? 0 : Math.max(0, t - (QUEDA_S[c.especie] - 2)) * 0.3;
+  _T3.setPosition(0, -mistura(Math.min(0, baixo), baixo, dobra) - afunda, 0);
+  for (let i = 0; i < N_OSSOS; i++) if (i !== O.arma || c.especie !== 'soldado') ossos[i].premultiply(_T3);
+}
+
+/* ================= DESENHO ================= */
+const porCena = new WeakMap();
+export function corposDe(scene, csmMat = null) {
+  if (!porCena.has(scene)) porCena.set(scene, criar(scene, csmMat));
+  return porCena.get(scene);
+}
+
+function criar(scene, csmMat) {
+  return noSeed(() => {
+    const raiz = new THREE.Object3D();
+    raiz.name = 'inimigos';
+    /* o three chama `update(câmera)` de todo `isLOD` no meio do desenho, antes
+       da sombra e com a câmera que envolve os DOIS olhos (como js/bonecos.js) */
+    raiz.isLOD = true; raiz.autoUpdate = true;
+    const especies = {};
+    function abrir(especie) {
+      if (especies[especie]) return especies[especie];
+      return noSeed(() => {
+        const base = montarCorpo(especie), g = new THREE.InstancedBufferGeometry();
+        for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k]);
+        g.setIndex(base.index); g.instanceCount = 0;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null };
+        const mat = new THREE.MeshStandardMaterial();
+        mat.name = 'corpoDeInimigo';
+        if (csmMat) csmMat(mat);
+        const doCsm = mat.onBeforeCompile;
+        mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); sh.uniforms.uCorpos = E.uCorpos; shaderDoCorpo(sh); };
+        mat.customProgramCacheKey = () => 'inimigos';
+        const sombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        sombra.onBeforeCompile = sh => { sh.uniforms.uCorpos = E.uCorpos; shaderDaSombra(sh); };
+        sombra.customProgramCacheKey = () => 'inimigosSombra';
+        const m = E.malha = new THREE.Mesh(g, mat);
+        m.name = 'inimigos:' + especie; m.frustumCulled = false; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = sombra;
+        raiz.add(m);
+        return especies[especie] = E;
+      });
+    }
+    function crescer(E) {
+      if (E.lista.length <= E.linhas) return;
+      E.linhas = Math.max(E.lista.length, E.linhas * 2, 8);
+      if (E.uCorpos.value) E.uCorpos.value.dispose();
+      E.dados = new Float32Array(COLUNAS * E.linhas * 4);
+      E.uCorpos.value = noSeed(() => new THREE.DataTexture(E.dados, COLUNAS, E.linhas, THREE.RGBAFormat, THREE.FloatType));
+    }
+    /* os primeiros quadros (menu) desenham as quatro espécies com zero instâncias:
+       é o que linka o programa da SOMBRA, que o prewarm não alcança — senão ele
+       compilaria no quadro em que o primeiro inimigo aparece */
+    let n = 0, aquecer = 4;
+    function corpo(especie, group, { classe = 0, tinta = 0xffffff, chao = null, fica = false } = {}) {
+      return noSeed(() => {
+        const E = abrir(especie), c = criarIndividuo(especie, group, ++n);
+        c.geometria = E.malha.geometry; c.classe = classe; c.tinta.setHex(tinta); c.chao = chao; c.fica = fica;
+        E.lista.push(c); crescer(E);
+        return c;
+      });
+    }
+    /* desenha quem está vivo e visível, e quem acabou de cair */
+    const aparece = c => (c.morte >= 0 ? c.fica && c.group.visible || c.morte < QUEDA_S[c.especie] : c.group.visible && c.group.parent === scene);
+    const planos = new THREE.Matrix4(), frustum = new THREE.Frustum(), esfera = new THREE.Sphere(), olho = new THREE.Vector3();
+    function gravar(E, c, linha) {
+      if (c.morte >= 0) cair(c); else { posar(c); c.posadoEm = c.tique; }
+      if (c.morte < 0) { c.group.updateMatrix(); _g.copy(c.group.matrix); }
+      else { _g.copy(c.base); if (c.fica || c.especie !== 'esqueleto') _g.setPosition(c.group.position); }
+      let d = linha * COLUNAS * 4; const D = E.dados;
+      for (let i = 0; i < N_OSSOS; i++) {
+        const e = _m.multiplyMatrices(_g, c.ossos[i]).elements;
+        for (let k = 0; k < 3; k++) { D[d++] = e[k]; D[d++] = e[4 + k]; D[d++] = e[8 + k]; D[d++] = e[12 + k]; }
+      }
+      const P = c.pose, vivo = c.morte < 0, brilho = vivo ? 0.75 + P.aviso * 3.2 + (P.mira > 0.5 ? 0.5 : 0) : Math.max(0, 1 - c.morte * 2.5);
+      D[d++] = c.tinta.r; D[d++] = c.tinta.g; D[d++] = c.tinta.b; D[d++] = P.fogo ? c.classe | CLASSE.FOGO : c.classe;
+      D[d++] = brilho; D[d++] = vivo ? P.impacto * P.impacto * 0.55 : 0; D[d++] = 0; D[d] = 0;   // o acerto acende o corpo por um instante
+    }
+    raiz.update = camera => {
+      planos.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(planos, camera.coordinateSystem, camera.reversedDepth);
+      olho.setFromMatrixPosition(camera.matrixWorld);
+      for (const k in especies) {
+        const E = especies[k]; let i = 0;
+        for (const c of E.lista) {
+          c.visto = false;
+          if (!aparece(c)) continue;
+          const p = c.group.position, s = Math.max(1, c.group.scale.y), d = olho.distanceTo(p);
+          if (d > LONGE) continue;
+          esfera.center.set(p.x, p.y + 1.05 * s, p.z); esfera.radius = 2.4 * s;
+          if (!frustum.intersectsSphere(esfera)) continue;
+          c.perto = d < 32; c.visto = true;
+          gravar(E, c, i++);
+        }
+        E.malha.visible = i > 0 || aquecer > 0; E.malha.geometry.instanceCount = i;
+        if (i) E.uCorpos.value.needsUpdate = true;
+      }
+      if (aquecer) aquecer--;
+    };
+    scene.add(raiz);
+    return { raiz, corpo, especies, ESPECIES };
+  });
+}

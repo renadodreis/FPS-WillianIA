@@ -24,20 +24,6 @@ const VISTA_M = 3.2;                         // até onde o desvio olha
 const N = 48, CEL = 0.7;                     // grade da rota: 33,6 m de lado
 const SUBIDA_MAX = 1.2;                      // tangente do barranco que não se sobe (50°)
 
-/* A PASSADA DO GUARDIÃO, medida no clipe Walk (Guardiao.glb, corpo de 2,16 m em
-   escala 1): quanto o pé de apoio recua a cada 1/24 do ciclo, em metros. O recuo
-   não é uniforme (os dois pés ficam no chão na troca), então a fase sai desta
-   conta invertida: chão andado -> fase, e o pé de apoio fica onde pisou. */
-const RECUO = [0.018, 0.018, 0.02, 0.037, 0.062, 0.089, 0.098, 0.085, 0.075, 0.065, 0.058, 0.053].map(m => m * 1.35);
-export const MEIA_PASSADA = RECUO.reduce((a, b) => a + b, 0);
-/* metros andados (em escala 1; de ré é negativo) -> fase do ciclo, de 0 a 1 */
-export function faseDaPassada(andou) {
-  const meias = Math.floor(andou / MEIA_PASSADA);
-  let resto = andou - meias * MEIA_PASSADA, k = 0;
-  while (k < 11 && resto > RECUO[k]) resto -= RECUO[k++];
-  return (((meias % 2) + 2) % 2 + (k + Math.min(1, resto / RECUO[k])) / 12) / 2;
-}
-
 export function novoPasso() {
   return { vx: 0, vz: 0, vy: 0, w: 0, yaw: 0, dx: 0, dz: 1, decide: 0, lado: 0, ladoAte: 0, vel: 0, andou: 0, chegou: false, preso: false,
     paredes: [], pxC: NaN, pzC: NaN, pyC: NaN, nC: -1, ult: null, rota: null, fx: NaN, fz: NaN, mx: NaN, mz: NaN, mt: 0, falhas: 0, melhor: Infinity, melhorEm: 0, relogio: 0 };
