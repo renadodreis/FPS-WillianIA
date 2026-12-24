@@ -335,6 +335,9 @@ export function createGrass(deps) {
     track.needsUpdate = true;
     const rng = chunkRng(cx, cz);                      // determinístico por chunk
     const r = (a, b) => a + rng() * (b - a);
+    /* a clareira longe demais para tocar este pedaço sai da conta UMA vez, e não
+       por lâmina (a folga passa da meia diagonal do pedaço) */
+    const clareiras = clearings.filter(c => Math.hypot(wx - c.x, wz - c.z) < (c.r || 4.5) + SIZE);
     let minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < PER_CHUNK; i++) {
       const lx = r(-SIZE / 2, SIZE / 2);
@@ -372,7 +375,7 @@ export function createGrass(deps) {
       if (VOLCANO && Math.hypot(wx + lx - VOLCANO.x, wz + lz - VOLCANO.z) < VOLCANO.r * 0.95) s = 0.0001;
       // clareiras (vagas de veículos): grama embaixo do carro fazia ele
       // parecer enterrado/flutuando — chão limpo onde carro estaciona
-      for (const c of clearings) {
+      for (const c of clareiras) {
         if (Math.hypot(wx + lx - c.x, wz + lz - c.z) < (c.r || 4.5)) { s = 0.0001; break; }
       }
       dummy.scale.set(r(0.8, 1.25), s, 1);
@@ -498,6 +501,7 @@ export function createGrass(deps) {
   // chunks re-preenchidos por frame, no maximo (celular passa 3 pela fiacao:
   // e so PACING, o conteudo de cada chunk e deterministico por (cx,cz))
   const REBUILD_BUDGET = rebuildBudget > 0 ? rebuildBudget : 6;
+  const VR_TETO_MS = 3;
   const pending = [];
 
   /* Troca APENAS os atributos de vértice compartilhados (posição, normal, uv,
@@ -664,6 +668,10 @@ export function createGrass(deps) {
     const ncz = Math.round(playerPos.z / SIZE);
     if (ncx !== centerX || ncz !== centerZ) {
       centerX = ncx; centerZ = ncz;
+      /* a fila se refaz inteira: quem ainda não foi preenchido continua com a
+         célula velha e entra de novo aqui, com o destino de AGORA. Acumulando, o
+         voo punha o mesmo pedaço várias vezes e o preenchia para lugar já deixado. */
+      pending.length = 0;
       // recoloca chunks que sairam do raio da grade (wrap toroidal)
       for (const ch of chunks) {
         let tx = ch.cx, tz = ch.cz;
@@ -673,14 +681,21 @@ export function createGrass(deps) {
         while (tz > centerZ + halfN) tz -= N;
         if (tx !== ch.cx || tz !== ch.cz) pending.push([ch, tx, tz]);
       }
+      // o que está em volta do jogador primeiro
+      const d2 = p => (p[1] - centerX) ** 2 + (p[2] - centerZ) ** 2;
+      pending.sort((a, b) => d2(a) - d2(b));
     }
     /* Em VR, UM pedaço por quadro: refazer 6 no mesmo quadro é um soluço no
        headset, e o pedaço que entra nasce na borda, onde a lâmina ainda tem
-       altura zero (`edgeFade`). A fila comprida (salto, queda) usa o ritmo cheio. */
-    let budget = emXR() && pending.length <= 3 * N ? 1 : REBUILD_BUDGET;
+       altura zero (`edgeFade`). A fila comprida (salto, queda, renascer) vai mais
+       depressa, mas com teto de TEMPO: seis pedaços por quadro na cidade eram
+       25 ms num PC, e no headset o jogo parava. */
+    const vr = emXR(), t0 = vr ? performance.now() : 0;
+    let budget = vr && pending.length <= 3 * N ? 1 : REBUILD_BUDGET;
     while (pending.length && budget-- > 0) {
       const [ch, tx, tz] = pending.shift();
       fillChunk(ch, tx, tz);
+      if (vr && performance.now() - t0 > VR_TETO_MS) break;
     }
     /* DEPOIS do refill: `aplicarLod` decide pelo ch.cx/ch.cz, que só é
        atualizado dentro de fillChunk. Rodar antes usaria coordenada velha e

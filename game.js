@@ -1999,7 +1999,7 @@ function playerUpdate(dt, t) {
       if (!wasGrounded && player.vel.y < -7) {
         player.landDipVel = player.vel.y * 0.016;
         addTrauma(Math.min(0.35, -player.vel.y * 0.018));
-        SFX.land();
+        SFX.land(); XRTato.emitir('pouso', { velocidade: -player.vel.y });
       }
       player.pos.y = groundY;
       player.vel.y = Math.max(0, player.vel.y);
@@ -2101,7 +2101,10 @@ function playerUpdate(dt, t) {
   // passos sincronizados com o bob
   if (moving) {
     player.stepAcc += spdXZ * dt;
-    const stride = sprinting ? 2.6 : 1.9;
+    /* no headset o passo é de gente (o pé do boneco pisa neste compasso, js/fpbody.js);
+       no monitor, 1,9 e 2,6 m, que é o ritmo de sempre */
+    const stride = player.passoM = !XR.presenting ? (sprinting ? 2.6 : 1.9)
+      : sprinting ? 1.15 : player.crouchT > 0.5 ? 0.6 : 0.8;
     if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting); }
   }
 

@@ -146,7 +146,13 @@ export function planoDeQualidade({ cascatas = 4, agressivo = false } = {}) {
 
    `z` é o do three: profundidade em METROS (sem dividir por w); negativo é centro
    atrás da câmera, de quem cerca o jogador, e sai primeiro. O chão é uma malha
-   só, do tamanho do mapa: fica por último (`renderOrder` em game.js). */
+   só, do tamanho do mapa: fica por último (`renderOrder` em game.js).
+
+   A GRAMA VEM DEPOIS DE TUDO QUE É SÓLIDO, antes só do chão. Em VR ela é uma malha
+   por detalhe com o centro na ORIGEM DO MUNDO, e era essa distância que valia:
+   conforme o lugar e o lado para onde se olha, ela saía antes dos prédios e pagava
+   o pixel que eles tapavam em seguida. A imagem é a mesma (test/xr-lote-cena). */
+const GRAMA = 'tapeteDeGrama', ordemDe = a => a.renderOrder || (a.object.name === GRAMA ? 0.8 : 0);
 /* só por distância: a régua de scripts/vr-gpu.js e dos testes */
 export const daFrentePraTras = (a, b) =>
   a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
@@ -157,7 +163,7 @@ export function criarOrdemDeDesenho(programaDoMaterial, faixa = faixaDe) {
     const p = programa[m.id];
     return p === undefined ? (programa[m.id] = programaDoMaterial(m) || undefined) || 0 : p;
   };
-  return (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+  return (a, b) => a.groupOrder - b.groupOrder || ordemDe(a) - ordemDe(b)
     || faixa(a.z) - faixa(b.z)
     || (a.material === b.material ? 0 : de(a.material) - de(b.material) || a.material.id - b.material.id)
     || (a.object.instanceColor ? 1 : 0) - (b.object.instanceColor ? 1 : 0)
@@ -224,7 +230,7 @@ export function criarCorteDoMiudo({ Frustum, Sphere }, renderer, raioPx = RAIO_M
   return () => { proto.intersectsObject = original; };
 }
 
-export function createXrQuality({ renderer, getCsm = () => null, CFG = null, scene = null, THREE = null }) {
+export function createXrQuality({ renderer, getCsm = () => null, CFG = null, scene = null, THREE = null, foveacao = null }) {
   let devolverMiudo = null;
   const cascataEspera = criarEsperaDaCascata();
   let salvo = null;
@@ -320,7 +326,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null, sce
       CFG.GRASS_LOD_RING = p.anelGrama;
       CFG.GRASS_LOD_RING_FAR = p.anelGramaMinima;
     }
-    if (renderer.xr.setFoveation) renderer.xr.setFoveation(p.foveacao);
+    if (renderer.xr.setFoveation) renderer.xr.setFoveation(foveacao || p.foveacao);
     if (renderer.setOpaqueSort) {
       const doThree = m => { const p = renderer.properties && renderer.properties.get(m).currentProgram; return p ? p.id : 0; };
       renderer.setOpaqueSort(criarOrdemDeDesenho(doThree));
