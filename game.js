@@ -23,7 +23,7 @@ import { createTouchControls, createOrientationGate, clampPitch, lookRadians,
 import { createAimAssist, weaponClass, createReticula, alcanceUtil } from './js/aimassist.js';
 import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
-import { createTerrain } from './js/terrain.js';
+import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes } from './js/biomes.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
@@ -750,7 +750,7 @@ world.defaultContactMaterial.restitution = 0.05;
       data[i].push(heightAt(-half + j * elem, -half + i * elem));
     }
   }
-  const hfShape = new CANNON.Heightfield(data, { elementSize: elem });
+  const hfShape = acertarCaixaDaCelula(new CANNON.Heightfield(data, { elementSize: elem }));
   const hfBody = new CANNON.Body({ mass: 0 });
   hfBody.addShape(hfShape);
   /* eixos locais x→+Z, y→+X, z→+Y (rotação de -120° em torno de (1,1,1)):
