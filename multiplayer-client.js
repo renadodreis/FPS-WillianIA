@@ -116,9 +116,23 @@
     const lerPref = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const gravarPref = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sem armazém: vale só nesta sessão */ } };
 
+    /* QUEM NÃO ESCOLHEU NOME. O número saía do `Math.random` SEMEADO do mapa: dois
+       aparelhos na mesma sala podiam tirar o mesmo, e a cada partida saía outro.
+       Agora vem do sorteio do navegador e fica guardado, numa chave à parte
+       (`br_nick` é só o nome digitado). O número semeado continua sendo GASTO, um
+       e só um, nos mesmos casos de antes: a ordem do sorteio é contrato. */
+    function nomeDeRecruta() {
+      Math.random();
+      let n = lerPref('br_recruta');
+      if (!/^Recruta\d{4}$/.test(n || '')) {
+        n = 'Recruta' + (1000 + window.crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
+        gravarPref('br_recruta', n);
+      }
+      return n;
+    }
+
     /* ---------- estado compartilhado com a parte 2 ---------- */
-    let nick = (lerPref('br_nick') || '').trim().slice(0, 14)
-      || 'Recruta' + (100 + Math.floor(Math.random() * 900));
+    let nick = (lerPref('br_nick') || '').trim().slice(0, 14) || nomeDeRecruta();
     let myColors;
     try { myColors = JSON.parse(lerPref('br_colors')); } catch (e) { myColors = null; }
     myColors = window.BRColors.sanitizeColors(myColors); // sempre 4 hex válidos (fonte única)
