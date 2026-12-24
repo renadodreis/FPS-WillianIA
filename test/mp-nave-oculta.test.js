@@ -44,7 +44,7 @@ describe('app em segundo plano durante a nave', { skip: !CHROME && 'Chrome não 
   it('oculto desde o lobby: o servidor aceita a posição na CABINE, e o salto automático sai de onde a nave está', async t => {
     await h.page.waitForFunction('window.__BR_debug && window.__BR_debug.S && window.__MP && window.__MP.socket && window.__MP.socket.connected', { timeout: 60000 });
     const meuId = await h.play(() => window.__MP.socket.id);
-    dono = io(`http://localhost:${PORT}`, { transports: ['websocket'] });
+    dono = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     const ini = await evento(dono, 'init');
     dono.emit('hello', { nick: 'Dono' });
     await new Promise((res, rej) => dono.timeout(4000).emit('claimHost', { code: 'QA123' }, (e, d) => (e || !d || !d.ok ? rej(new Error('claimHost')) : res())));

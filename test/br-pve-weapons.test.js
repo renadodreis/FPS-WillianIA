@@ -11,7 +11,7 @@ describe('BR — armas também atingem alvos PvE', { skip: !CHROME && 'Chrome n�
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
     await h.page.waitForFunction('window.__game.Skeletons && window.__game.Skeletons.modelReady',
       { timeout: 30000, polling: 200 });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
   });
 
   after(async () => { if (host) host.close(); if (h) await h.close(); });

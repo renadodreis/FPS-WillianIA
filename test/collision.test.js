@@ -503,7 +503,7 @@ describe('Colisões', { skip: !CHROME && 'Chrome não encontrado' }, () => {
 
   it('dado outro jogador (bot de rede real), então não dá pra ocupar o mesmo lugar', async t => {
     // bot conecta no MESMO servidor e fica parado; o jogador anda até ele
-    const bot = io(`http://localhost:${PORT}`, { transports: ['websocket'] });
+    const bot = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(res => bot.once('init', res));
     bot.emit('hello', { nick: 'Encostado' });
     const alvo = await play(() => {

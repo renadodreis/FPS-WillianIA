@@ -32,7 +32,7 @@ describe('onde a vítima testa a cobertura', { skip: !CHROME && 'Chrome não enc
   let h, host;
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
-    host = await startBRMatch(h, { serverPort: PORT, flags: { cidade: false } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { cidade: false } });
   });
   after(async () => { if (host) host.close(); if (h) await h.close(); });
 

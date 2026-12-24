@@ -29,7 +29,7 @@ describe('game feel — combate', { skip: !CHROME && 'Chrome não encontrado' },
        flyTime padrão (55 s) isso só acontecia aos ~92 s e o cenário da
        vitória estourava o relógio. Com 2 s, o fantasma morre aos ~52 s. */
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300', FLY_TIME: '2' } });
-    host = await startBRMatch(h, { serverPort: PORT });
+    host = await startBRMatch(h, { serverPort: h.port });
     myId = await h.play(() => window.__MP_init.id);
     await h.play(() => {
       // espiã de saída: o que o cliente REALMENTE põe no fio
