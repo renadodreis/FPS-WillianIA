@@ -103,6 +103,18 @@ describe('trocar de postura no meio da partida, sem menu e sem salto', () => {
     S.ficar(0.1, { levanta: true }).ficar(1);
     assert.ok(Math.abs(S.olho() - 1.62) < 0.03, `olho a ${S.olho().toFixed(3)} m`);
   });
+  it('sentou sem recuar e apertou o botão ANTES de a cabeça assentar: vale do mesmo jeito', () => {
+    const S = sessao().ir(1.65, 1).ir(1.15, 0.4).ficar(0.1, { levanta: true }).ficar(1.9);
+    assert.ok(Math.abs(S.olho() - 1.62) < 0.03, `olho a ${S.olho().toFixed(3)} m`);
+  });
+  it('sentou sem recuar e não fez nada: o visor pergunta uma vez, e no máximo duas por sessão', () => {
+    const S = sessao().ir(1.65, 1); let n = 0;
+    const conta = s => { for (let i = 0; i < s * 4; i++) { S.ficar(0.25); if (S.A.duvida()) n++; } };
+    S.ir(1.15, 0.5); conta(5); assert.equal(n, 0, 'perguntou a quem acabou de se abaixar');
+    conta(60); assert.equal(n, 1);
+    for (let i = 0; i < 4; i++) { S.ir(1.65, 0.5).ficar(1).ir(1.15, 0.5); conta(8); }
+    assert.equal(n, 2);
+  });
   it('sentou morto ou fora da partida: 3 s bastam', () => {
     const S = sessao().ir(1.70, 1).ir(1.12, 0.8, { calmo: true }).ficar(4.2, { calmo: true });
     assert.ok(Math.abs(S.olho() - 1.62) < 0.03, `olho a ${S.olho().toFixed(3)} m`);

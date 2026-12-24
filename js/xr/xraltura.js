@@ -55,13 +55,15 @@ const SUSTENTA = 0.75, SUSTENTA_LEVANTOU = 0.30, LEVANTOU = 0.18;
    para trás do calcanhar e leva a cabeça junto. Então:
      recuou na descida  → sentou, depois de SENTOU_S sem mirar nem atirar
      não recuou         → agachou, e FICA agachado pelo tempo que for
-   Quem sentou sem recuar resolve apertando PULAR (é o pedido de ficar de pé), ou
-   andando no analógico por um tempo que ninguém aguenta de cócoras. Morto, no
+   Quem sentou sem recuar resolve apertando PULAR ou o analógico de agachar (é o
+   pedido de ficar de pé; `duvida()` faz o visor avisar), ou andando no analógico por um tempo que ninguém aguenta de cócoras. Morto, no
    carro ou fora da partida não há cobertura para perder: 3 s bastam.
    Na dúvida vale AGACHADO: errar para esse lado custa velocidade, errar para o
    outro põe a cabeça de quem se escondia na frente da mira de alguém. */
 const RECUOU = 0.18, DESCIDA_S = 4;        // m para trás, e em quanto tempo a descida termina
-const SENTOU_S = 5, SENTOU_ANDANDO_S = 45, SENTOU_CALMO_S = 3, SENTOU_PEDIU_S = 1.5;
+const SENTOU_S = 5, SENTOU_ANDANDO_S = 45, SENTOU_CALMO_S = 3, SENTOU_PEDIU_S = 0.8;
+const PEDIDO_VALE = 1.5;                   // o botão apertado antes de a cabeça assentar ainda conta
+const DUVIDA_S = 6, DUVIDA_MAX = 2;        // quando o visor pergunta, e quantas vezes por sessão
 const CURVOU_S = 30;                       // já sentado e escorregou na cadeira, sem agachar
 const BAIXOU = 0.10, ESTAVEL = 0.12;
 const SENTADO_FAIXA = [0.95, 1.38];        // onde a cabeça de quem está numa cadeira fica
@@ -85,6 +87,7 @@ export function criarAlturaXR({ armazem = null } = {}) {
   let ref = 0, y = 0, desloc = 0, agachado = false, frac = 0, suspeita = false;
   let altoT = 0, altoMin = 0;              // candidato a referência mais alta
   let quietoT = 0, andouT = 0, estavelT = 0, bMin = 0, bMax = 0, media = 0;   // cabeça baixa e parada
+  let pedidoT = 0, duvidou = false, duvidas = 0, perguntar = false;
   let foraT = 0, recuou = false;           // desde que saiu do alto, e se foi para trás
   const alto = { x: 0, z: 0, fx: 0, fz: -1, tem: false }, aqui = { x: 0, z: 0 };
   let trocaT = TROCA_S, trocaDe = 0;       // o deslize em curso
@@ -114,7 +117,7 @@ export function criarAlturaXR({ armazem = null } = {}) {
     ref = trava(v, REF_FAIXA);
     altoT = 0; subiuDeVez();
   }
-  function subiuDeVez() { quietoT = andouT = estavelT = foraT = 0; recuou = false; }
+  function subiuDeVez() { quietoT = andouT = estavelT = foraT = pedidoT = 0; recuou = duvidou = false; }
   function deslizar(dt) {
     if (trocaT >= TROCA_S) return;
     trocaT = Math.min(TROCA_S, trocaT + dt);
@@ -151,6 +154,7 @@ export function criarAlturaXR({ armazem = null } = {}) {
     bMin = Math.min(bMin, y); bMax = Math.max(bMax, y);
     if (bMax - bMin > ESTAVEL) { bMin = bMax = media = y; quietoT = andouT = estavelT = 0; }
     estavelT += dt;
+    pedidoT = s.levanta ? PEDIDO_VALE : Math.max(0, pedidoT - dt);
     quietoT = s.ocupado ? 0 : quietoT + dt;
     if (s.andando && !s.ocupado) andouT += dt;
     if (alto.tem && foraT <= DESCIDA_S) {
@@ -161,8 +165,9 @@ export function criarAlturaXR({ armazem = null } = {}) {
     const sentou = s.calmo ? estavelT >= SENTOU_CALMO_S
       : ref < LIMIAR_EM_PE ? !agachado && quietoT >= CURVOU_S
         : cadeira && ((recuou && quietoT >= SENTOU_S) || andouT >= SENTOU_ANDANDO_S);
-    const pediu = s.levanta && estavelT >= SENTOU_PEDIU_S && (cadeira || ref < LIMIAR_EM_PE);
-    if (sentou || pediu) adotar(media);
+    const pediu = pedidoT > 0 && estavelT >= SENTOU_PEDIU_S && (cadeira || ref < LIMIAR_EM_PE);
+    if (sentou || pediu) { adotar(media); return; }
+    if (cadeira && agachado && !duvidou && !recuou && quietoT >= DUVIDA_S && duvidas < DUVIDA_MAX) { duvidou = perguntar = true; duvidas++; }
   }
 
   /* `cabeca` = { x, z, fx, fz }: posição e frente no cômodo, em metros. Sem ela não
@@ -197,8 +202,10 @@ export function criarAlturaXR({ armazem = null } = {}) {
     /* sessão nova, pessoa em outra postura */
     zerar() {
       ref = y = desloc = frac = 0; agachado = suspeita = saltou = false;
-      altoT = 0; subiuDeVez(); remedirT = -1; trocaT = TROCA_S; trocaDe = 0; alto.tem = false;
+      altoT = 0; subiuDeVez(); duvidas = 0; perguntar = false; remedirT = -1; trocaT = TROCA_S; trocaDe = 0; alto.tem = false;
     },
+    /* true uma vez: parado e baixo há tempo, sem dar para saber se sentou */
+    duvida() { const p = perguntar; perguntar = false; return p; },
     /* true uma vez por troca grande e PEDIDA: quem desenha pisca a vista */
     saltou() { const s = saltou; saltou = false; return s; },
     /* O TETO: sentado que se levanta não espia por cima de nada enquanto a
