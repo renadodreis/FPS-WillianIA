@@ -133,7 +133,7 @@ export function createPickups(deps) {
   }
   function spawn(pos, type, q = coleteDe(type) ? coleteDe(type).nivel - 1 : 0) {
     const casa = pool.findIndex((p, i) => i >= N && casas[i - N] && Math.hypot(casas[i - N].x - pos.x, casas[i - N].z - pos.z) < 0.1);
-    if (casa >= 0) return void por(pool[casa], pos, type, q);     // JOGAR DE NOVO repõe o item do lugar
+    if (casa >= 0) return void por(pool[casa], casas[casa - N], type, q);     // JOGAR DE NOVO repõe o item do lugar
     // sobrescreve o mais velho que não seja colete; na dúvida, a fila
     for (let i = 0; i < N && pool[idx].live && coleteDe(pool[idx].type); i++) idx = (idx + 1) % N;
     const p = pool[idx]; idx = (idx + 1) % N;
@@ -159,9 +159,9 @@ export function createPickups(deps) {
   {
     // cabana e ruína sorteavam o item no stream do mundo: o consumo fica, o sorteio não
     for (const s of Structures.sites || []) if (s.type === 'cabana' || s.type === 'ruína') Math.random();
-    const S = Structures.sites || [], poe = (x, z, tipo) => { if (casas.length < CASA) { casas.push({ x, z }); por(pool[N + casas.length - 1], { x, z }, tipo, coleteDe(tipo) ? coleteDe(tipo).nivel - 1 : 0); } };
+    const S = Structures.sites || [], poe = (x, z, tipo, y) => { if (casas.length < CASA) { casas.push({ x, z, y }); por(pool[N + casas.length - 1], { x, z, y }, tipo, coleteDe(tipo) ? coleteDe(tipo).nivel - 1 : 0); } };
     const de = t => S.filter(s => s.type === t);
-    for (const s of de('forte').slice(0, 1)) poe(s.x + 2, s.z + 2, 'colete3');
+    for (const s of de('forte').slice(0, 1)) poe(s.x + 2, s.z + 2, 'colete3', Structures.castle && Structures.castle.floorY);   // o pátio fica 2,7 m acima do relevo
     for (const s of (Structures.baseSites || []).slice(0, 3)) poe(s.x + 3, s.z + 3, 'colete2');
     for (const s of de('torre').slice(0, 2)) poe(s.x + 1.5, s.z + 1.5, 'colete1');
     de('cabana').forEach((s, i) => poe(s.x, s.z, i % 3 === 1 ? 'colete1' : i % 2 ? 'ammo' : 'med'));
