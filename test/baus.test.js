@@ -43,6 +43,8 @@ describe('Baús da partida pela semente', () => {
       const muros = P.criarConsultaParedes(paredes), mato = O.criarConsultaObstaculos(obst.solidos, { heightAt: t.heightAt, grade: t.losGrid || null });
       const ve = (x, y, z, b) => { const de = { x, y: y + 1.6, z }, ate = { x: b.x, y: b.y + 0.5, z: b.z }; return !muros.segmentoBloqueado(de, ate) && !mato.segmentoBloqueado(de, ate); };
       assert.equal(new Set(lista.map(b => b.key)).size, lista.length, `semente ${semente}: chave repetida`);
+      /* de tampa aberta o ouro se vê até 105° da frente (a malha: test/helpers/quinas-do-bau.js) */
+      const ouro = (b, casas) => +(casas.filter(([x, , z]) => (x - b.x) * Math.sin(b.ry) + (z - b.z) * Math.cos(b.ry) > -0.26 * Math.hypot(x - b.x, z - b.z)).length / (casas.length || 1)).toFixed(2);
       const medir = b => {
         const L = W.perto(b.x, b.z, 16);
         let vistos = 0;
@@ -50,7 +52,7 @@ describe('Baús da partida pela semente', () => {
         /* quem está ao lado dele: por onde anda, a menos de 2,4 m (o raio de abrir), e de quantos desses lugares o vê */
         const { casas } = L.anda(b, 2.4), alto = b.key === 'torre', parada = mundo.plano.sites.some(s => s.bau && Math.hypot(s.bau.x - b.x, s.bau.z - b.z) < 0.05);
         /* o piso é o mais alto da coluna (o que se vê de cima: pátio, laje, relevo); só a sala da parada tem telhado */
-        return { semente, ...b, desnivel: +(L.piso(b.x, b.z, parada ? b.y + 1.3 : 1e4) - b.y).toFixed(3), vistos, casas: casas.length, veem: +(casas.filter(c => ve(...c, b)).length / (casas.length || 1)).toFixed(2),
+        return { semente, ...b, ouro: ouro(b, casas), desnivel: +(L.piso(b.x, b.z, parada ? b.y + 1.3 : 1e4) - b.y).toFixed(3), vistos, casas: casas.length, veem: +(casas.filter(c => ve(...c, b)).length / (casas.length || 1)).toFixed(2),
           sai: alto || L.anda(b, 12).saiu, livre: L.livre(b.x, b.y, b.z, 0.5), agua: b.y - t.WATER_LEVEL, ladeira: t.slopeAt(b.x, b.z),
           forte: Math.hypot(b.x - mundo.plano.forte.x, b.z - mundo.plano.forte.z) < 18, mercado: Math.hypot(b.x - obst.pois.mercado.x, b.z - obst.pois.mercado.z) < 20, parada };
       };
@@ -66,8 +68,8 @@ describe('Baús da partida pela semente', () => {
       /* o golem cai em qualquer ponto da ronda; quem o derrubou está a 12 m, de qualquer lado */
       for (let k = 0; k < 24; k++) {
         const g = B.rondaDoGolem(k * TAU / 24 / 0.055, mundo.plano.forte), a = k * 2.4, de = { x: g.x + Math.sin(a) * 12, z: g.z + Math.cos(a) * 12 };
-        const b = MUTANTE === 'corpo' ? { x: g.x, y: t.heightAt(g.x, g.z), z: g.z } : doGolem(g.x, g.z, de), L = W.perto(b.x, b.z, 8);
-        G.push({ semente, k, corpo: +Math.hypot(b.x - g.x, b.z - g.z).toFixed(1), desnivel: +(L.piso(b.x, b.z, 1e4) - b.y).toFixed(2), livre: L.livre(b.x, b.y, b.z, 0.5), casas: L.anda(b, 2.4).casas.length,
+        const b = MUTANTE === 'corpo' ? { x: g.x, y: t.heightAt(g.x, g.z), z: g.z } : doGolem(g.x, g.z, de), L = W.perto(b.x, b.z, 8), { casas } = L.anda(b, 2.4);
+        G.push({ semente, k, ouro: ouro(b, casas), corpo: +Math.hypot(b.x - g.x, b.z - g.z).toFixed(1), desnivel: +(L.piso(b.x, b.z, 1e4) - b.y).toFixed(2), livre: L.livre(b.x, b.y, b.z, 0.5), casas: casas.length,
           lado: Math.hypot(b.x - de.x, b.z - de.z) < 12 });
       }
     }
@@ -92,6 +94,13 @@ describe('Baús da partida pela semente', () => {
     const fora = R.filter(b => !b.parada && b.vistos < 12), dentro = R.filter(b => b.veem < 2 / 3);
     console.log(`      a céu aberto o pior é ${Math.min(...R.filter(b => !b.parada).map(b => b.vistos))} de 24; de quem está ao lado, o pior é visto de ${Math.min(...R.map(b => b.veem)) * 100} % dos lugares`);
     assert.equal(fora.length, 0, `escondidos: ${mostra(fora)}`); assert.equal(dentro.length, 0, `quem está ao lado não vê: ${mostra(dentro)}`);
+  });
+
+  /* nas paradas da estrada a frente dava para a parede: quem abria via as costas da tampa */
+  it('de tampa aberta, o ouro se vê de metade ou mais dos lugares de onde se abre', { skip: MUTANTE ? 'mutante' : false }, () => {
+    const pior = l => Math.min(...l.map(b => b.ouro)), costas = [...R, ...S, ...G].filter(b => b.ouro < 0.5);
+    console.log(`      ouro à vista, o pior: partida ${pior(R)}, solo ${pior(S)}, golem ${pior(G)}`);
+    assert.equal(costas.length, 0, `${costas.length} de costas para quem abre: ${mostra(costas)}`);
   });
 
   it('os do solo: no piso, no seco, fora de pedra e parede, à vista e ao alcance', () => {
@@ -123,16 +132,17 @@ describe('Baús da partida pela semente', () => {
 
   /* a favela traz os dela prontos (js/favela.js, montadaDe().baus): entram como vieram, e o
      sorteio do campo não põe mais nenhum no morro (o de mentira fica longe das construções,
-     que têm baú de lugar marcado) */
-  it('no morro só entram os baús que a favela trouxe, na altura que ela deu', async () => {
+     que têm baú de lugar marcado). `laje`: no alto da torre, com a frente para o parapeito */
+  it('no morro só entram os baús que a favela trouxe, na altura que ela deu e de costas para a parede', async () => {
     const [B, O, { CFG }] = await Promise.all(['baus.js', 'obstaculos.js', 'config.js'].map(importar)), { t, mundo } = await mundoComPisos(DE);
     const base = { worldSeed: DE, slopeAt: t.slopeAt, biomeAt: t.biomeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, VOLCANO: t.VOLCANO }, monta = (heightAt, extras) => B.montarBaus({ ...base, heightAt, mundo, obstaculos, extras }).lista;
     const obstaculos = O.construirObstaculos({ ...base, heightAt: t.heightAt, noise: (x, z) => t.simplex.noise(x, z), sitios: mundo.plano.sites, WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT });
     const sem = monta(t.heightAt, []), alvo = sem.find(b => b.key[0] === 'c' && sem.every(o => o.key[0] === 'c' || Math.hypot(o.x - b.x, o.z - b.z) > 75)), dentro = (x, z) => Math.hypot(x - alvo.x, z - alvo.z) < 70, comMorro = Object.assign((x, z) => t.heightAt(x, z), { favela: { dentro } });
-    const extras = [{ chave: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z }, { chave: 'favela-1', x: alvo.x + 9, y: 27.5, z: alvo.z - 4, ry: 1.2 }], com = monta(comMorro, extras), morro = com.filter(b => dentro(b.x, b.z));
+    const extras = [{ chave: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z }, { chave: 'favela-1', x: alvo.x + 9, y: 27.5, z: alvo.z - 4, ry: 1.2 }, { chave: 'laje', x: mundo.cidade.cx, y: mundo.cidade.nexus.info.towerTopY, z: mundo.cidade.cz + 7.9 }], com = monta(comMorro, extras), morro = com.filter(b => dentro(b.x, b.z));
     console.log(`      no morro: ${sem.filter(b => dentro(b.x, b.z)).length} do sorteio -> ${morro.map(b => b.key).join(', ')}`);
     assert.deepEqual(morro, [{ key: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z, ry: 0 }, { key: 'favela-1', x: +(alvo.x + 9).toFixed(2), y: 27.5, z: +(alvo.z - 4).toFixed(2), ry: 1.2 }]);
     assert.equal(com.filter(b => b.key[0] === 'c').length, 34, 'o morro comeu baús do campo');
+    assert.equal(com.find(b => b.key === 'laje').ry, 3.142, 'o da laje abre para o parapeito');
   });
 
   it('o bot procura arma nos mesmos baús, chave por chave', { skip: MUTANTE ? 'mutante' : false }, async () => {
