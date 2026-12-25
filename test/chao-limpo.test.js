@@ -74,7 +74,7 @@ async function medir(vaos) {
     if (!o.isMesh || o.isSkinnedMesh || !o.geometry.attributes.position) return;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!m || m.transparent || m.isShaderMaterial || o === G.terrainMesh) return;
-    for (let p = o; p; p = p.parent) if (!p.visible || deCarro.has(p) || p.isCamera) return;
+    for (let p = o; p; p = p.parent) if (!p.visible || deCarro.has(p) || p.isCamera || p.isBone) return;   // osso: a arma na mão do esqueleto
     const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count, lado = o.userData.peleDoChao && o.geometry.attributes.aPista;
     if (n < 12) return;
     const W = [];
