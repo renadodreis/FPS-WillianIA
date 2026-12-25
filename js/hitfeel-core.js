@@ -203,3 +203,61 @@ export function armorAbsorb(armor, dmg, ratio = ARMOR_ABSORB_RATIO) {
 export function lethalThreat(healthAfter, dmg) {
   return healthAfter > 0 && healthAfter <= dmg;
 }
+
+/* ================================================================
+   CADÊNCIA — o tiro sai no RITMO da arma, em qualquer FPS.
+   `gun.lastShot = t` jogava fora o atraso do quadro: o fuzil de 690 rpm
+   saía a 600 em 60 FPS e a 620 em 72 (o Quest). O atraso de até um quadro
+   é do quadro, não do tiro: o relógio da arma anda de `intervalo` em
+   `intervalo`. Atraso maior que isso (gatilho solto, troca de arma) recomeça
+   do agora, senão uma pausa viraria rajada.
+   ================================================================ */
+export function proximoLastShot(lastShot, t, intervalo, dt) {
+  const atraso = t - lastShot - intervalo;
+  return atraso >= 0 && atraso <= dt ? lastShot + intervalo : t;
+}
+
+/* ================================================================
+   APERTO GUARDADO — o aperto que chega cedo não some.
+   Numa semiautomática o aperto dado antes do fim do ciclo (60/rpm) ou com a
+   arma ainda subindo era jogado fora: no DMR, a 0,38 s, 7 de 10 apertos
+   disparavam. O aperto fica guardado por `JANELA_DO_APERTO` e sai no
+   instante em que a arma fica pronta; um aperto, no máximo um tiro, e a
+   cadência continua mandando. `folga`: o quadro (o instante em que ela fica
+   pronta cai entre dois quadros). `soltar()` é a troca de arma, a pausa, a
+   morte, o veículo e o menu.
+   ================================================================ */
+export const JANELA_DO_APERTO = 0.15;
+export function criarGatilho(janela = JANELA_DO_APERTO) {
+  let em = -Infinity;
+  return {
+    apertou(t) { em = t; },
+    quer(t, folga = 0) { return t - em <= janela + folga; },
+    gastou() { em = -Infinity; },
+    soltar() { em = -Infinity; },
+  };
+}
+
+/* ================================================================
+   QUEDA DE DANO COM A DISTÂNCIA — cada arma com o seu papel.
+   Nenhuma arma perdia dano: o fuzil mirado vencia todas até 100 m. `queda` é
+   da arma (js/weapons.js): pontos [metros, fator], o fator 1 antes do
+   primeiro, interpolado entre eles e o último depois. Sem `queda`, dano
+   cheio (DMR, AGULHA, faca). A MESMA conta no hitscan (game.js) e no
+   projétil do BR (br-game.js), pela distância da boca ao acerto.
+   ================================================================ */
+export function fatorDeQueda(queda, d) {
+  if (!queda || !queda.length) return 1;
+  if (!(d > queda[0][0])) return queda[0][1];
+  for (let i = 1; i < queda.length; i++) {
+    const [d1, f1] = queda[i];
+    if (d <= d1) {
+      const [d0, f0] = queda[i - 1];
+      return f0 + (f1 - f0) * (d - d0) / (d1 - d0);
+    }
+  }
+  return queda[queda.length - 1][1];
+}
+export function danoNaDistancia(arma, d) {
+  return (arma && arma.dmg || 0) * fatorDeQueda(arma && arma.queda, d);
+}

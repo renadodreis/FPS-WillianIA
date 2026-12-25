@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { pularEscondido } from './matrizes.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+/* foguetes da caixa da bazuca no alto da Torre Nexus (pedido do dono: "aumente
+   quantidade de munição no baú"). Solo: 12, o pente de 1 e 11 de reserva. BR: 6
+   (server.js, BAU_FIXO.torre). A caixa desenhada lê daqui (até 6 à vista). */
+export const FOGUETES_DA_CAIXA = Object.freeze({ solo: 12, br: 6 });
+
 export function createWeapons(deps) {
   const { camera } = deps;
 const wm = { // materiais compartilhados do arsenal
@@ -257,20 +262,31 @@ function makeWeapon(def, buildFn) {
     hipV: new THREE.Vector3(...def.hip), // pose de ADS: js/weaponrig.js (perfil por mira)
     mag: def.magSize, reserve: def.reserveStart, reloading: false, reloadEnd: 0, lastShot: -9, cycleT: 0 };
 }
+/* PAPEL DE CADA ARMA (palavras do dono: "rebalanceie e calibre os danos").
+   Nenhuma perdia dano com a distância e o fuzil mirado vencia todas até 100 m;
+   a TROVÃO não matava de um tiro nem a 3 m. `queda`: [metros, fator] (a conta
+   é `danoNaDistancia`, js/hitfeel-core.js, a mesma no hitscan e no projétil do
+   BR). Escopetas mandam até 12 m, fuzil e plasma de 12 a 45 m, DMR e AGULHA
+   além (sem queda). `cabeca`: multiplicador da cabeça no SOLO (o padrão é 2;
+   no BR vale o 1,75 do br-game.js e o teto de 95 do servidor). */
+const QUEDA_ESCOPETA = [[12, 1], [22, 0.6], [35, 0.35]];
+/* fuzil e plasma: cheios até 45/40 m e, a 60 m, abaixo do ponto em que o DMR
+   (2 tiros, 0,40 s) mata antes deles; a 100 m, pouco mais da metade */
+const QUEDA_FUZIL = [[45, 1], [60, 0.75], [100, 0.55]], QUEDA_PLASMA = [[40, 1], [60, 0.75], [100, 0.55]];
 const arsenal = [
-  makeWeapon({ name: 'FUZIL "VAGALUME"', auto: true, rpm: 690, dmg: 26, pellets: 1, magSize: 30, reserveStart: 150,
+  makeWeapon({ name: 'FUZIL "VAGALUME"', auto: true, rpm: 690, dmg: 26, pellets: 1, queda: QUEDA_FUZIL, magSize: 30, reserveStart: 150,
     reloadTime: 1.55, spreadHip: 0.014, spreadAds: 0.0022, recoilP: 0.62, recoilY: 0.16, kick: 0.055,
     adsFov: 55, hip: [0.26, -0.235, -0.5] }, buildRifle),
-  makeWeapon({ name: 'ESCOPETA "TROVÃO"', auto: false, rpm: 78, dmg: 11, pellets: 8, magSize: 6, reserveStart: 30,
+  makeWeapon({ name: 'ESCOPETA "TROVÃO"', auto: false, rpm: 78, dmg: 13, pellets: 8, queda: QUEDA_ESCOPETA, magSize: 6, reserveStart: 30,
     reloadTime: 2.3, spreadHip: 0.05, spreadAds: 0.032, recoilP: 1.9, recoilY: 0.3, kick: 0.15,
     adsFov: 62, hip: [0.27, -0.24, -0.46] }, buildShotgun),
   makeWeapon({ name: 'DMR "FALCÃO"', auto: false, rpm: 150, dmg: 72, pellets: 1, magSize: 8, reserveStart: 32,
     reloadTime: 1.9, spreadHip: 0.02, spreadAds: 0.0005, recoilP: 1.5, recoilY: 0.22, kick: 0.11,
     adsFov: 26, hip: [0.25, -0.23, -0.42] }, buildDMR),
-  makeWeapon({ name: 'BAZUCA "TROVOADA"', auto: false, rpm: 30, dmg: 0, pellets: 1, magSize: 1, reserveStart: 4,
+  makeWeapon({ name: 'BAZUCA "TROVOADA"', auto: false, rpm: 30, dmg: 0, pellets: 1, magSize: 1, reserveStart: FOGUETES_DA_CAIXA.solo - 1,
     reloadTime: 2.8, spreadHip: 0.02, spreadAds: 0.01, recoilP: 2.4, recoilY: 0.3, kick: 0.3,
     adsFov: 60, hip: [0.3, -0.2, -0.42], rocket: true, locked: true }, buildBazooka),
-  makeWeapon({ name: 'PLASMA "VISITANTE"', auto: true, rpm: 430, dmg: 38, pellets: 1, magSize: 42, reserveStart: 210,
+  makeWeapon({ name: 'PLASMA "VISITANTE"', auto: true, rpm: 430, dmg: 44, pellets: 1, queda: QUEDA_PLASMA, magSize: 42, reserveStart: 210,
     reloadTime: 1.7, spreadHip: 0.012, spreadAds: 0.003, recoilP: 0.4, recoilY: 0.1, kick: 0.04,
     adsFov: 58, hip: [0.26, -0.235, -0.48], laser: true, locked: true }, buildPlasma),
   // `trauma`: override de feel do screenshake (js/hitfeel-core.js). Golpe de
@@ -281,10 +297,10 @@ const arsenal = [
   // armas novas dos assets 3D: sniper leve (ferrolho rápido, dano menor) e
   // escopeta de rajada (cadência alta, chumbo fraco) — visual vem do GLB;
   // o modelo procedural (DMR/escopeta) fica só de fallback de rede
-  makeWeapon({ name: 'SNIPER "AGULHA"', auto: false, rpm: 235, dmg: 46, pellets: 1, magSize: 10, reserveStart: 40,
+  makeWeapon({ name: 'SNIPER "AGULHA"', auto: false, rpm: 235, dmg: 46, pellets: 1, cabeca: 2.25, magSize: 10, reserveStart: 40,
     reloadTime: 1.6, spreadHip: 0.018, spreadAds: 0.0008, recoilP: 1.1, recoilY: 0.18, kick: 0.09,
     adsFov: 30, hip: [0.25, -0.23, -0.42], locked: true }, buildDMR),
-  makeWeapon({ name: 'ESCOPETA "RAJADA"', auto: true, rpm: 175, dmg: 7, pellets: 7, magSize: 9, reserveStart: 36,
+  makeWeapon({ name: 'ESCOPETA "RAJADA"', auto: true, rpm: 175, dmg: 9, pellets: 7, queda: QUEDA_ESCOPETA, magSize: 9, reserveStart: 36,
     reloadTime: 2.1, spreadHip: 0.055, spreadAds: 0.04, recoilP: 1.3, recoilY: 0.24, kick: 0.11,
     adsFov: 62, hip: [0.27, -0.24, -0.46], locked: true }, buildShotgun),
 ];
