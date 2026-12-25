@@ -47,7 +47,7 @@ import { createHeli } from './js/heli.js';
 import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
 import { createPickups, COR_DO_TIPO } from './js/pickups.js';
-import { COLETES } from './js/recompensa.js';
+import { COLETES, saqueDaMansao } from './js/recompensa.js';
 import { criarAvisosDeTela, BOTAO } from './js/avisosdetela.js';
 import { criarBarraDeChefe } from './js/barrachefe.js';
 import { createEnv } from './js/env.js';
@@ -4062,7 +4062,9 @@ const Inventario = criarInventario({ painel: ui.invPanel, lista: ui.invList, isM
    de tela onde pendurar retículo nem dica de "aperte E". */
 const XRArma = createXrWeapon({ THREE, WeaponRig, arsenal });
 const XRInterage = createXrInteract({
-  THREE, scene, player, state, heightAt, Structures, Car, Heli, arsenal,
+  THREE, scene, player, state, heightAt, Structures, arsenal,
+  // em chamas não há o que oferecer, como em js/interact.js
+  Car: { nearest(p, livre) { const n = Car.nearest(p, livre); if (n.v.semMotor) n.d = Infinity; return n; } }, Heli: { get group() { return Heli.semSustentacao ? null : Heli.group; } },
   getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets,
   /* A MESMA RÉGUA do js/interact.js, e isso é contrato: o marcador diz "dá pra
      usar daqui" e quem resolve a tecla é o outro módulo. Duas réguas = o
@@ -6092,8 +6094,10 @@ const Morro = noSeed(() => {
     voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
     avisar, placar: txt => { placarDoMorro = txt; const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
-  for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
-  return G;
+  const s = Structures.chestSpots.find(s => Math.hypot(s.x - bau.x, s.z - bau.z) < 2); let n = -1, porque = '';
+  s.trancado = () => { if (G.dominado) return ''; if (n !== G.restam) { n = G.restam; porque = `BAÚ TRANCADO · FALTAM ${n}`; } return porque; };
+  s.saque = () => saqueDaMansao({ arsenal, inventory });
+  return Object.assign(G, { bau: s });
 });
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';

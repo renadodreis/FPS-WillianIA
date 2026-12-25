@@ -89,11 +89,13 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
       G.tryToggleCar(); const out = { dirigindo: G.state.driving, cheia: it.vida };
       out.primeira = K.ate(30, () => it.vida < it.vidaMax); const vida = P.health;
       out.fogo = K.ate(60, () => it.estado !== 'inteiro'); out.estado = it.estado; out.perdeu = vida - P.health; out.erros = G.errors.length;
-      if (G.state.driving) G.tryToggleCar();
+      /* quem saiu dele em chamas não pode ler "ENTRAR" (nem no letreiro do headset); inteiro, lê */
+      const convite = () => { window.QA.tick(2); const p = document.getElementById('prompt'), a = G.XRInterage.update({ fontes: [] }).alvo; return [p.style.opacity === '1' ? p.textContent : '', a ? a.txt : '']; };
+      if (G.state.driving) G.tryToggleCar(); P.invulnUntil = 1e12; out.emChamas = convite(); G.Veiculos.restaurar(); out.inteiro = convite(); P.invulnUntil = 0; G.XRInterage.exit();
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.dirigindo, 'cenário: não entrou no carro'); assert.ok(r.primeira !== null, 'em 30 s nenhuma bala acertou o carro');
+    assert.ok(r.dirigindo, 'cenário: não entrou no carro'); assert.doesNotMatch(r.emChamas.join(), /ENTRAR/, 'convida a entrar no carro que vai explodir'); assert.match(r.inteiro[0], /ENTRAR — BUGGY/); assert.match(r.inteiro[1], /ENTRAR — BUGGY/); assert.ok(r.primeira !== null, 'em 30 s nenhuma bala acertou o carro');
     assert.ok(r.fogo !== null, 'parado um minuto na boca do morro e o carro não pega fogo'); assert.equal(r.estado, 'queimando');
     assert.equal(r.perdeu, 0, 'feriu quem dirige com o carro inteiro'); assert.equal(r.erros, 0);
   });
@@ -118,9 +120,12 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
     const r = await h.play(() => {
       const { G } = window.QA, { M } = K, s = G.Structures.chestSpots.find(b => b.trancado), pontos = () => +K.texto('scoreVal').replace(/\D/g, ''), casa = M.tropa.map(e => [e.guarda.x, e.guarda.y, e.guarda.z]), out = { baus: G.Structures.chestSpots.filter(b => b.trancado).length };
       K.deNovo(); K.por(s.x - 1.2, s.z, M.tropa.find(e => e.guarda.papel === 'portao' && e.guarda.y > 50).guarda.y + 3.4);
-      out.noAndar = Math.abs(K.P.pos.y - s.y); K.P.invulnUntil = 1e12; K.usar(); out.trancado = [s.cheio, K.texto('centerMsg')];
+      const caixa = document.getElementById('prompt');
+      out.noAndar = Math.abs(K.P.pos.y - s.y); K.P.invulnUntil = 1e12; window.QA.tick(2); out.travado = [caixa.style.opacity, caixa.textContent]; K.usar(); out.trancado = [s.cheio, K.texto('centerMsg')];
       K.semChefe(); K.matar(M.tropa.slice(1)); window.QA.tick(40); out.falta = [K.placar(), M.dominado]; const antes = pontos(); K.matar(M.tropa); window.QA.tick(40); out.banner = K.banner(); out.ganhou = pontos() - antes; out.placar = K.placar(); out.dominado = M.dominado;
-      K.usar(); out.abriu = !s.cheio;
+      window.QA.tick(4); out.convite = [caixa.style.opacity, caixa.textContent];
+      const { inventory: I, arsenal: A } = G, tinha = A.map(w => w.reserve); K.usar(); out.abriu = !s.cheio; K.ate(3, () => false);
+      out.saque = { colete: K.P.armor, kits: I.medkits, granadas: I.nades, bazuca: !A[3].locked, veio: A.slice(0, 4).map((w, i) => w.reserve - tinha[i]), dito: [G.Tela.estado().banner, ...G.Tela.estado().fila].join() };
       out.deNovo = K.deNovo(); window.QA.tick(20);
       Object.assign(out, { vivos: M.restam, foraDoPosto: M.tropa.filter((e, i) => Math.hypot(e.group.position.x - casa[i][0], e.group.position.y - casa[i][1], e.group.position.z - casa[i][2]) > 2.5).length, livre: M.dominado, alarme: M.alarme.ligado, placarDepois: K.placar(), cheio: s.cheio });
       K.por(s.x - 1.2, s.z, s.y); K.P.invulnUntil = 1e12; K.usar(); out.trancouDeNovo = s.cheio; K.P.invulnUntil = 0; out.erros = G.errors.length;
@@ -130,6 +135,9 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
     assert.equal(r.baus, 1, 'só o da mansão tranca'); assert.ok(r.noAndar < 0.6, `cenário: o jogador está a ${r.noAndar.toFixed(1)} m do baú`);
     assert.equal(r.trancado[0], true, 'abriu com o morro de pé'); assert.match(r.trancado[1], /trancado/i);
     assert.match(r.falta[0], /FALTAM 1$/); assert.equal(r.falta[1], false); assert.ok(r.dominado); assert.match(r.banner, /MORRO DOMINADO/); assert.ok(r.ganhou >= 2000, `${r.ganhou} pontos no último`); assert.match(r.placar, /DOMINADO/); assert.ok(r.abriu, 'o morro é seu e o baú não abre');
+    /* trancado: lê-se quantos faltam, sem tecla, e o que acende o USAR do celular (opacidade 1) não se acende */
+    assert.match(r.travado[1], /^BAÚ TRANCADO · FALTAM \d+$/); assert.notEqual(r.travado[0], '1'); assert.match(r.convite[1], /ABRIR BAÚ/); assert.equal(r.convite[0], '1');
+    assert.deepEqual([r.saque.colete, r.saque.kits, r.saque.granadas, r.saque.bazuca], [150, 3, 5, true]); assert.ok(r.saque.veio[0] >= 120 && r.saque.veio[1] >= 24 && r.saque.veio[2] >= 32, `munição ${r.saque.veio}`); assert.match(r.saque.dito, /TESOURO DO MORRO.*BAZUCA/);
     assert.ok(r.deNovo); assert.ok(r.vivos >= 32, `${r.vivos} vivos na segunda partida`); assert.equal(r.foraDoPosto, 0); assert.deepEqual([r.livre, r.alarme, r.placarDepois, r.cheio, r.trancouDeNovo], [false, false, '', true, true]);
     assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
