@@ -244,9 +244,10 @@ function criarIndividuo(especie, group, semente) {
       });
     },
     viver() { this.morte = this.posadoEm = -1; this.px = NaN; this.vel = this.amp = this.vx = this.vz = this.w = 0; this.pose.golpe = -1; this.pose.impacto = 0; this.solta = null; esquecer(this.dor); },
-    /* esferas no mundo, na pose de agora (quem foi desenhado neste quadro já a tem) */
+    /* esferas no mundo, na pose de agora (quem foi desenhado neste quadro já a tem). O morto fica
+       na pose da queda: assentado, a conta não se refaz, e ele ficava em pé para sempre */
     esferas() {
-      if (this.posadoEm !== this.tique) { posar(this); this.posadoEm = this.tique; }
+      if (this.morte < 0 && this.posadoEm !== this.tique) { posar(this); this.posadoEm = this.tique; }
       const g = this.group, k = g.scale.y, S = Math.sin(g.rotation.y) * k, C = Math.cos(g.rotation.y) * k, p = g.position;
       for (let i = 0; i < this.acerto.length; i++) {
         const a = ACERTO[especie][i], e = this.ossos[a.o].elements, q = this.acerto[i];

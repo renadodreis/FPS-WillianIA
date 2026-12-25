@@ -179,6 +179,17 @@ describe('tem teto de custo', () => {
     P.cam.position.set(0, 1.6, 9); P.cam.lookAt(0, 1, 0); P.cam.updateMatrixWorld(); P.C.raiz.update(P.cam);
     assert.equal(L.filter(c => c.sente).length, VERBA);
   });
+  /* aconteceu com um instrumento de medida: pediu as esferas de cada morto, e as fotos da luta
+     mostraram um "guarda parado de costas" que era um deles, em pé onde tinha caído */
+  it('quem pede o alvo de um corpo caído não o põe de pé', () => {
+    for (const esp of Object.keys(GENTE)) {
+      const c = novo(esp), alto = () => Math.max(...P.desenho(c, { ossos: o => o !== 13 }).v.map(p => p.y));
+      c.morrer(0, -1); for (let i = 0; i < 130; i++) { c.quadro(DT); P.desenho(c); }
+      const antes = alto(), alvo = c.esferas().map(s => s.c.y); c.quadro(DT); const depois = alto();
+      assert.ok(antes < 0.9 && Math.abs(depois - antes) < 0.01, `${esp}: o ponto mais alto do morto foi de ${antes.toFixed(2)} para ${depois.toFixed(2)} m`);
+      assert.ok(Math.max(...alvo) < 0.9, `${esp}: o alvo do morto está a ${Math.max(...alvo).toFixed(2)} m do chão`);
+    }
+  });
   it('corpo assentado não refaz a conta nem consulta o chão', () => {
     let n = 0; const chao = (x, z) => { n++; return 0.3 * z; }, c = novo('soldado', { chao, x: 0, z: 0 }), d = new T.Vector3(0, 0, 1);
     c.sentir(entrada(c, 1, d), d, 60); c.morrer(0, 1); n = 0; c.quadro(DT); P.desenho(c); assert.ok(n > 0 && n < 40, `${n} consultas num quadro de queda`);
