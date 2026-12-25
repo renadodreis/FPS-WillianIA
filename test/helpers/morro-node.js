@@ -61,8 +61,8 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   P.E = createEnemies({ CFG: { ENEMY_COUNT: 0, WORLD_SIZE: 1100, VIEW_DIST: 420 }, clamp: U.clamp, lerp: U.lerp, rand, TAU: U.TAU, _v1: U._v1,
     heightAt: M.heightAt, groundAt, slopeAt: M.slopeAt, terrainNormal: (x, z, o) => o.set(0, 1, 0), WATER_LEVEL: M.WATER_LEVEL, obstaclesNear: () => [], SFX: mudo,
     FX: { ...mudo, burst: nada, spawnTracer: (a, b) => P.tracos.push({ t: P.t, a: a.clone(), b: b.clone() }) },
-    scene: new THREE.Scene(), csmMat: m => m, Structures: S, addScore: n => { P.pontos += n; }, addKillFeed: nada, player, playerDamage: d => { P.golpes.push([P.t, d]); player.health -= d; },   // o diretor (js/mente.js) mede a pressão pela vida que cai
-     addTrauma: nada,
+    scene: new THREE.Scene(), csmMat: m => m, Structures: S, addScore: n => { P.pontos += n; }, addKillFeed: nada, player, addTrauma: nada,
+    playerDamage: d => { P.golpes.push([P.t, d]); player.health -= d; },   // o diretor (js/mente.js) mede a pressão pela vida que cai
     Car, Pickups: { drop: nada, spawn: nada }, lastShotInfo: P.tiro, state: P.state, Veiculos: P.V, worldSeed: 77 + semente, ...deps });
   P.D = diretorDe(player);
   P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car, Structures: S, groundAt, lastShotInfo: P.tiro, dentro: M.dentro, semente,
@@ -72,4 +72,37 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   P.passo = (segundos, cada = null, dt = 1 / 60) => { for (const fim = P.t + segundos; P.t < fim - 1e-9;) { P.t += dt; P.G.update(dt, P.t); P.E.update(dt, P.t); if (cada && cada(P.t, dt) === false) break; } };
   return P;
 }
-module.exports = { morroReal, noMorro, carroNoMorro, chaoSobre };
+/* AS QUATRO SUBIDAS, do largo à sala do chefe: o caminho mais curto com as bocas das
+   outras fechadas (as mesmas de test/favela-caminhos.test.js) */
+const NORTE = [519, 538, -14, 12], SUL = [519, 538, 44, 62], ESCADARIA = [461, 473, 19, 26], VIELA_N = [460, 472, -1, 9], VIELA_S = [459, 468, 36, 46], MEIO = [499, 512, 20, 60];
+const FECHADO = { norte: [ESCADARIA, VIELA_S, SUL], escadaria: [VIELA_N, VIELA_S, NORTE], sul: [ESCADARIA, VIELA_N, NORTE], campinho: [VIELA_N, NORTE, MEIO] };
+async function subida(M, nome) {
+  const { criarRotas } = await importar('rota.js'), { nos, arestas } = M.morro.caminhos, L = M.morro.guardas.find(g => g.tipo === 'portao' && Math.abs(g.z - 22.5) < 3);
+  const cruza = ([a, b]) => { for (let k = 0; k <= 1.001; k += 0.1) { const x = nos[a].x + (nos[b].x - nos[a].x) * k, z = nos[a].z + (nos[b].z - nos[a].z) * k; if (FECHADO[nome].some(q => x > q[0] && x < q[1] && z > q[2] && z < q[3])) return true; } return false; };
+  const R = criarRotas({ nos, arestas: arestas.filter(a => !cruza(a)) }, { chao: 1, escada: 1, laje: 1 });
+  return R.rota(L.no, M.morro.chefe.no).map(i => nos[i]);
+}
+/* um passo do jogador rumo a `q`, no chão em que ele está; true = chegou */
+function andar(P, q, vel, dt) {
+  const p = P.player.pos, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz);
+  if (d < 0.3) return true;
+  const k = Math.min(1, vel * dt / d);
+  p.x += dx * k; p.z += dz * k; p.y = P.groundAt(p.x, p.z, p.y + 0.1);
+  return false;
+}
+/* quem ele vê primeiro, a até `ate` m */
+function aVista(P, ate = 45) {
+  const olho = P._olho || (P._olho = new P.THREE.Vector3()), alvo = P._alvo || (P._alvo = new P.THREE.Vector3()); let m = null, md = ate;
+  olho.copy(P.player.pos); olho.y += 1.62;
+  for (const e of P.G.tropa) {
+    if (!e.alive) continue;
+    const d = e.group.position.distanceTo(P.player.pos); if (d >= md) continue;
+    alvo.copy(e.group.position); alvo.y += 1.35;
+    if (!P.S.segBlocked(olho, alvo)) { m = e; md = d; }
+  }
+  return m;
+}
+/* um tiro do jogador, que o morro ouve */
+function atirar(P, e, dano) { P.tiro.pos.copy(P.player.pos); P.tiro.t = P.t; return e.damage(dano, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), false); }
+
+module.exports = { morroReal, noMorro, carroNoMorro, chaoSobre, subida, andar, aVista, atirar };
