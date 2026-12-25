@@ -7,6 +7,13 @@
    chegadas a menos de 12 m, até 27 inimigos vindo ao mesmo tempo, até 18 deles
    de mais de 90 m. Parado, ninguém tem por que ser caçado; andando pelo mapa,
    o combate está nos lugares.
+
+   "Vindo" é quem anda para o jogador E saiu do lugar dele (mais de 22 m de casa; a
+   ronda tem até 17). Até 24/12/2026 bastava andar para o lado do jogador, e quem
+   fazia a ronda a 400 m contava; só não aparecia porque além de 160 m o corpo andava
+   aos trancos de 0,1 s, com velocidade zero entre um e outro. Hoje ele desliza
+   (js/enemies.js, IA por distância). O teto desceu de 5 para 4 junto; as quatro são
+   as criaturas da noite, que vêm devagar por desenho.
    ================================================================ */
 'use strict';
 const { describe, it } = require('node:test');
@@ -41,7 +48,8 @@ async function dezMinutos({ rota = null, semente = 424242 }) {
         const vx = (p.x - a[0]) / dt, vz = (p.z - a[1]) / dt, v = Math.hypot(vx, vz);
         a[2] = v > 0.6 && v < 12 && (vx * dx + vz * dz) / (v * d) > 0.85 ? a[2] + dt : 0;
         a[0] = p.x; a[1] = p.z;
-        if (a[2] > 3) { vindo++; if (d > 90) longe++; }
+        const casa = e.home || e.casa, saiu = !casa || Math.hypot(p.x - casa.x, p.z - casa.z) > 22;
+        if (a[2] > 3 && saiu) { vindo++; if (d > 90) longe++; }
       } else ant.set(e, [p.x, p.z, 0]);
       if (d < 15) colados++;
       if (d < 12 && !perto.get(e)) { perto.set(e, g); chegadas.push(g); }
@@ -69,7 +77,7 @@ describe('Dez minutos de solo', () => {
     const r = await dezMinutos({});
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.chegadas <= 12, `${r.chegadas} chegadas em 10 min parado (eram 261)`);
-    assert.ok(r.maxVindo <= 5, `${r.maxVindo} vindo ao mesmo tempo (eram 27)`);
+    assert.ok(r.maxVindo <= 4, `${r.maxVindo} vindo ao mesmo tempo (eram 27)`);
     assert.ok(r.maxPerto <= 3, `${r.maxPerto} a menos de 15 m ao mesmo tempo (eram 9)`);
     assert.ok(r.maiorSossego >= 60, `o maior sossego durou ${r.maiorSossego.toFixed(0)} s`);
   });
@@ -255,12 +263,16 @@ describe('Dá para desviar', () => {
       for (let k = 0; k < 4; k++) {
         const A = await arena(), e = A.E.list.find(x => x.heavy) || A.E.list[0]; por(e, 0, 18);
         assert.ok(e.heavy, 'pré-condição: é o robô');
+        /* já sabe do jogador, e "de lado" é de lado, a 5 m/s. Antes o jogador dava voltas de
+           1,9 m/s (metade do tempo indo e vindo na linha do tiro) e a conta fechava porque em
+           dois dos quatro sorteios o robô levava 7 s para notar alguém a 30 m, de noite */
+        e.fsm = 'PERSEGUIR'; e.losT = A.g; e.lastKnown.copy(A.player.pos);
         let mirou = -1; const olhos = [];
         A.passo(14, g => {
           A.player.health = 1e6; pisa = Math.max(pisa, e.passo.vel);
           if (e.avisoAte) { if (mirou < 0) mirou = g; olhos.push(e.corpo.pose.aviso); }
           if (e.burstLeft === 4 && mirou > 0) { aviso = Math.min(aviso, g - mirou); mirou = -1; }
-          if (corre) { const a = g * 5 / 16 + k; A.player.pos.set(Math.sin(a) * 6, 0, Math.cos(a) * 6 - 6); }
+          if (corre) { const a = g * 5 / 18 * (k % 2 ? 1 : -1); A.player.pos.set(Math.sin(a) * 18, 0, 18 - Math.cos(a) * 18); }
         });
         assert.ok(Math.max(...olhos) > 0.9, 'o olho não acendeu durante a carga');
         dano += A.golpes.length;

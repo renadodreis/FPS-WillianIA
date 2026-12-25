@@ -52,8 +52,12 @@ export const RITMO = Object.freeze({
   CURIOSOS: 2,                           // quantos um mesmo barulho tira do posto
   DESCANSO_CERCADO_S: 13,                // com gente à espera em volta, o respiro é curto
   COLADO_M: 2.6,                           // no descanso, só briga quem já está em cima
+  CONTENCAO_S: [2.6, 4.4],               // no descanso, de quanto em quanto tempo alguém atira para não acertar
 });
 const diretores = new WeakMap();
+/* o quadro do jogo, contado aqui porque todo módulo de inimigo chama o diretor uma
+   vez por quadro. js/passo.js usa para dar UMA busca de rota por quadro a todos */
+export const turno = { quadro: 0 };
 
 export function diretorDe(player) {
   let d = diretores.get(player);
@@ -63,7 +67,7 @@ export function diretorDe(player) {
 
 function criarDiretor(player) {
   const vagas = new Map(), curiosos = new Map();   // quem -> { peso, ate }
-  let t = NaN, relogio = 0, faseEm = 0, esperam = -99, gracaAte = -1, vida = NaN, px = NaN, pz = NaN;
+  let t = NaN, relogio = 0, faseEm = 0, esperam = -99, gracaAte = -1, vida = NaN, px = NaN, pz = NaN, contemEm = 0;
   const vence = m => { for (const [k, v] of m) if (v.ate < relogio) m.delete(k); };
   const D = {
     fase: 'SUBIDA', intensidade: 0, velocidade: 0, passos: 0,
@@ -77,6 +81,7 @@ function criarDiretor(player) {
     /* cada módulo chama uma vez por quadro; o relógio anda na primeira */
     passo(agora) {
       if (agora === t) return;
+      turno.quadro++;
       const dt = Number.isFinite(t) ? Math.max(0, Math.min(0.5, agora - t)) : 0;
       t = agora; relogio += dt;
       vence(vagas); vence(curiosos);
@@ -113,8 +118,20 @@ function criarDiretor(player) {
       vagas.set(quem, { peso, ate: relogio + 0.7 });
       return true;
     },
-    soltar(quem) { vagas.delete(quem); },
+    /* A PAUSA É DA VAGA. Quem acabou a rajada deixa a vaga esfriando `folga`
+       segundos: solta na hora, o próximo da fila atirava no mesmo instante, e a
+       pausa de cada um não valia nada quando havia muitos (32 em volta: 4,9 s de
+       vida e nenhum respiro em 240 s) */
+    soltar(quem, folga = 0) { const v = vagas.get(quem); if (v && folga > 0) v.ate = relogio + folga; else vagas.delete(quem); },
     temVaga: quem => vagas.has(quem),
+    /* TIRO DE CONTENÇÃO. No descanso ninguém entra, mas cinco soldados de arma
+       apontada, calados por vinte segundos, parecem quebrados. Um por vez atira para
+       não acertar: a tensão fica, o dano não. */
+    conter(dist, sorte) {
+      if (!D.calmo || D.emGraca || dist > 45 || relogio < contemEm) return false;
+      contemEm = relogio + sorte(...RITMO.CONTENCAO_S);
+      return true;
+    },
     /* um barulho não esvazia o mapa: dois vão olhar, o resto só vira a cabeça */
     podeInvestigar(quem, dist) {
       if (D.emGraca) return false;

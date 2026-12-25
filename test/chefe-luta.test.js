@@ -1,0 +1,187 @@
+/* ================================================================
+   A LUTA COM O DONO DO MORRO (js/chefe.js), na mansão de verdade (js/favela.js), com os
+   soldados de js/enemies.js e a guarnição de js/guarnicao.js.
+
+   O dono pediu "o Boss dentro da mansão no ponto mais alto, com colete e mais vida", e a
+   régua da frente é difícil e justo: 25 a 45 s com fuzil, e morrer tem de parecer culpa de
+   quem morreu. Por isso a luta é medida dos dois lados: quem desvia da reta vermelha e sai
+   do círculo vence; quem fica parado perde. O jogador é o de test/helpers/luta-chefe.js.
+   ================================================================ */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { morroReal } = require('./helpers/morro-node');
+const { noChefe, lutar } = require('./helpers/luta-chefe');
+const { importar } = require('./helpers/pve-mundo');
+
+let M, CLASSE, VIDA, COLETE;
+before(async () => { M = await morroReal(); ({ CLASSE } = await importar('corpos.js')); ({ VIDA, COLETE } = await importar('chefe.js')); });
+const HALL = { x: 527, y: 53.18, z: 24.8 }, PORTA = { x: 527.4, y: 56.48, z: 22.6 }, JANELA = { x: 531.6, y: 56.48, z: 33.4 }, LONGE = { x: 500, y: 50, z: 29 };
+const mediana = a => [...a].sort((x, y) => x - y)[a.length >> 1];
+const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const mansao = () => M.morro.casas.find(c => c.id === 'MANSAO');
+/* o chefe sozinho (mas o morro ainda tem gente), com um jogador que o teste põe onde quer e que não morre */
+async function palco(op = {}) {
+  const P = await noChefe(M, { guardas: 0, ...op });
+  P.player.health = P.player.maxHealth = 1e9; P.restam = 9;
+  P.em = q => P.por(q.x, q.z, q.y);
+  P.fere = (n, seg = 0) => { const e = P.C.e; e.damage(n, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), false); if (seg) P.andar(seg); };
+  P.dele = () => P.golpes.filter(g => g[2] === 'chefe').reduce((a, g) => a + g[1], 0);
+  P.titulos = () => P.avisos.map(a => a.titulo);
+  return P;
+}
+/* o que está desenhado na malha que acende: o ponto em que a reta bate é a primeira peça, e
+   a seguir vêm os trechos dela. `grossa`: em graus, a largura do que passa mais perto do olho */
+function reta(P) {
+  const luz = P.C.malhas[0], m = new P.THREE.Matrix4(), e = m.elements, olho = P.player.pos.clone(), q = new P.THREE.Vector3(), z = new P.THREE.Vector3(); olho.y += 1.62;
+  if (!luz.visible || luz.count < 2) return null;
+  let comprida = 0, grossa = 0;
+  for (let i = 1; i < luz.count; i++) {
+    luz.getMatrixAt(i, m); const L = Math.hypot(e[8], e[9], e[10]), w = Math.hypot(e[0], e[1], e[2]);
+    if (Math.abs(w - Math.hypot(e[4], e[5], e[6])) > 1e-4) break;                             // daí em diante é o anel da granada
+    q.setFromMatrixPosition(m).sub(olho); z.set(e[8], e[9], e[10]).divideScalar(L); comprida += L;
+    q.addScaledVector(z, Math.max(-L / 2, Math.min(L / 2, -q.dot(z)))); grossa = Math.max(grossa, w / q.length() * 180 / Math.PI);
+  }
+  if (comprida < 0.5) return null;
+  luz.getMatrixAt(0, m); return { fim: new P.THREE.Vector3().setFromMatrixPosition(m), comprida, grossa };
+}
+
+describe('O dono do morro', () => {
+  it('passeia pela sala do alto, de colete, até alguém entrar na casa dele, feri-lo ou ser o último', async () => {
+    const e0 = (await palco()).C.e;
+    assert.equal(e0.maxHp, VIDA); assert.equal(e0.colete, COLETE); assert.ok(e0.corpo.classe & CLASSE.BLINDAGEM && e0.corpo.classe & CLASSE.CHEFE);
+    const jeitos = { entrar: P => P.em(HALL), 'chegar à sacada': P => P.em({ x: 523.6, y: 56.48, z: 22 }), ferir: P => P.fere(1), sobrar: P => { P.restam = 1; } };
+    for (const [nome, faz] of Object.entries(jeitos)) {
+      const P = await palco(), s = M.morro.chefe.sala, p = P.C.e.group.position; P.em(LONGE);
+      let andou = 0; const casa = p.clone();
+      P.andar(40, () => { andou = Math.max(andou, plano(p, casa)); assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && Math.abs(p.y - s.y) < 0.1, 'saiu da sala dele'); });
+      assert.ok(!P.C.acordado(), 'acordou sozinho'); assert.equal(P.tracos.filter(q => plano(q.a, p) < 1).length, 0, 'atirou dormindo');
+      faz(P); P.andar(0.5); assert.ok(P.C.acordado(), `não acordou ao ${nome}`);
+      assert.ok(P.avisos.some(a => /QUEM DEIXOU/.test(a.titulo) && /quebre o colete/.test(a.sub)), 'acordou sem dizer por onde começar');
+    }
+  });
+
+  it('com fuzil a luta dura de 25 a 45 s para quem joga direito, e ele vence; parado ninguém vence, nem com a mão firme e colete cheio', async () => {
+    const lutas = async (n, op, mundo) => { const L = []; for (let s = 1; s <= n; s++) L.push(lutar(await noChefe(M, { semente: s, ...mundo }), { semente: s, comeco: HALL, ...op })); return L; };
+    const bom = await lutas(8, { erro: 1.7, reacao: 0.25, desvio: 0.25 }), comum = await lutas(12);
+    const parado = await lutas(4, { parado: true, ate: 40, comeco: PORTA }, { guardas: 0 }), firme = await lutas(4, { parado: true, ate: 40, comeco: PORTA, erro: 1.1, reacao: 0.2 }, { guardas: 0, armadura: 100 });
+    const conta = L => L.map(f => `${f.venceu ? 'V' : 'M'}${f.dura.toFixed(0)}s/${f.dano}`).join(' ');
+    const dura = L => mediana(L.filter(f => f.venceu).map(f => f.dura));
+    assert.ok(bom.filter(f => f.venceu).length >= 6, 'quem atira bem: ' + conta(bom)); assert.ok(comum.filter(f => f.venceu).length >= 8, 'o comum: ' + conta(comum));
+    assert.ok(dura(comum) >= 25 && dura(comum) <= 45, `o comum leva ${dura(comum).toFixed(0)} s: ${conta(comum)}`);
+    assert.ok(dura(bom) >= 20 && dura(bom) < dura(comum) + 5, `quem atira bem leva ${dura(bom).toFixed(0)} s: ${conta(bom)}`);
+    assert.ok(mediana(comum.map(f => f.dano)) > 90, 'passeio: ' + conta(comum));
+    assert.ok(![...parado, ...firme].some(f => f.venceu), `parado venceu: ${conta(parado)} | ${conta(firme)}`); assert.ok(parado.filter(f => f.morreu).length >= 3, 'parado sobreviveu: ' + conta(parado));
+  });
+
+  it('a reta vermelha mostra de onde e para onde ele vai atirar, quase um segundo antes, e quem anda de lado sai dela', async () => {
+    const dano = {};
+    for (const anda of [false, true]) {
+      const P = await palco({ semente: 3 }), p = P.C.e.group.position; P.em(PORTA); let aviso = null, tiros = 0, lado = 1, avisos = 0;
+      P.andar(45, (t, dt) => {
+        const r = reta(P), novo = P.tracos.length > tiros && P.tracos[tiros];
+        if (r) { if (!aviso) aviso = { desde: t }; aviso.fim = r.fim; aviso.em = t; assert.ok(r.grossa < 0.8, `a reta que vem para o olho tem ${r.grossa.toFixed(1)}° de largura na tela`); }
+        else if (novo && aviso) {
+          avisos++; assert.ok(aviso.em - aviso.desde > 0.85 && t - aviso.em < 0.1, `avisou por ${(aviso.em - aviso.desde).toFixed(2)} s`);
+          const graus = novo.b.clone().sub(novo.a).angleTo(aviso.fim.sub(novo.a)) * 180 / Math.PI; assert.ok(graus < 6.5, `a bala saiu a ${graus.toFixed(1)}° da reta`);
+          aviso = null;
+        } else if (aviso && t - aviso.em > 0.1) aviso = null;
+        tiros = P.tracos.length;
+        P.C.estado.granadaEm = t + 9;                        // aqui se mede a bala
+        if (!anda || !(P.C.e.avisoAte || P.C.e.burstLeft) || P.C.e.avisoAte - t > 0.75) return;
+        const d = Math.max(1, plano(p, P.player.pos)), q = P.player.pos, x = q.x, z = q.z; q.x += (p.z - z) / d * lado * 4.6 * dt; q.z -= (p.x - x) / d * lado * 4.6 * dt; P.S.collide(q, 0.42, 1.7);
+        if (Math.hypot(q.x - x, q.z - z) < 2 * dt) lado = -lado;
+      });
+      assert.ok(avisos >= 5, `${avisos} rajadas em 45 s`); dano[anda] = P.dele() / avisos;
+    }
+    assert.ok(dano[false] > 40, `parado leva ${dano[false].toFixed(0)} por rajada`);
+    assert.ok(dano[true] < dano[false] * 0.5, `andando leva ${dano[true].toFixed(0)}, parado ${dano[false].toFixed(0)}`);
+  });
+
+  it('quem fica no mesmo lugar recebe a granada: avisa, desenha o círculo, dá mais de 2 s, e a parede segura', async () => {
+    const leva = { fica: 0, sai: 0, parede: 0 };
+    for (const jeito of Object.keys(leva)) {
+      const P = await palco({ semente: 2 }); P.em(PORTA); let visto = null, foge = 0;
+      P.andar(40, (t, dt) => {
+        const G = P.C.granada;
+        if (G.viva && visto === null) { visto = t; assert.ok(P.titulos().some(x => /GRANADA/.test(x)), 'jogou sem avisar'); assert.ok(plano(G.para, P.player.pos) < 1.2, 'mirou em outro lugar'); }
+        if (visto !== null && jeito === 'sai' && t - visto > 0.6 && foge < 5) { P.player.pos.z -= 4.5 * dt; foge += 4.5 * dt; P.player.pos.x += (527.4 - P.player.pos.x) * 0.2; }
+        if (visto !== null && jeito === 'parede') P.em({ x: 529.4, y: 56.48, z: 19.9 });       // do outro lado da parede da sala, a 3 m
+        return !P.estouros.length;
+      });
+      assert.ok(P.estouros.length, 'quarenta segundos parado e nenhuma granada'); assert.ok(P.estouros[0].t - visto > 2, `${(P.estouros[0].t - visto).toFixed(2)} s para fugir`);
+      leva[jeito] = P.golpes.filter(g => g[2] === 'granada').reduce((a, g) => a + g[1], 0);
+      if (jeito === 'parede') assert.ok(plano(P.estouros[0].p, P.player.pos) < 4, 'longe demais: o caso não mede a parede');
+    }
+    assert.ok(leva.fica > 50 && leva.fica < 100, `quem fica leva ${leva.fica}`); assert.equal(leva.sai, 0); assert.equal(leva.parede, 0, 'atravessou a parede');
+    /* quem anda não recebe nenhuma */
+    const P = await palco({ semente: 2 }); P.em(PORTA); P.andar(30, t => { P.player.pos.x = 529.4 + 3 * Math.sin(t * 0.9); P.player.pos.z = 23; });
+    assert.equal(P.estouros.length, 0, 'granada em quem não parou');
+  });
+
+  it('a 60 % ele muda de lugar pelos caminhos da casa, sem cruzar com o jogador nem sair do terreno, e chama gente em cada fase', async () => {
+    const foi = new Set(), c = mansao();
+    for (const [onde, semente] of [[JANELA, 1], [{ x: 526.4, y: 56.48, z: 31 }, 2], [PORTA, 3], [{ x: 524, y: 56.48, z: 25 }, 4]]) {
+      const P = await palco({ semente, guardas: 6 }), p = P.C.e.group.position, antes = p.clone(); let chamou = 0; const G = P.G, chama = G.reforco; G.reforco = (n, q) => { chamou += n; return chama(n, q); };
+      P.em(onde); P.andar(1); assert.equal(P.C.fase, 1); P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41);
+      assert.equal(P.C.fase, 2); const para = P.C.estado.indo; assert.ok(para, `com o jogador em ${onde.x}, ${onde.z} não achou para onde ir`);
+      antes.copy(p); const saiu = P.t; let perto = 99, em = P.t, preso = 0;
+      P.andar(20, (t, dt) => {
+        assert.ok(p.distanceTo(antes) < 9 * dt, `pulou ${p.distanceTo(antes).toFixed(2)} m num quadro`); antes.copy(p);
+        assert.ok(Math.abs(p.y - P.groundAt(p.x, p.z, p.y + 0.3)) < 0.4, 'fora do chão'); assert.ok(p.x > c.x0 - 5 && p.x < c.x1 && p.z > c.z0 - 1 && p.z < c.z1 + 24, `saiu para ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
+        if (P.C.estado.indo) { em = t; if (Math.abs(p.y - P.player.pos.y) < 2) perto = Math.min(perto, plano(p, P.player.pos)); if (P.C.e.preso) preso += dt; }
+      });
+      assert.ok(!P.C.estado.indo, `não chegou a ${para} em 20 s`); assert.equal(P.C.lugar, para); foi.add(para);
+      assert.ok(perto > 2.2, `passou a ${perto.toFixed(1)} m do jogador`); assert.ok(preso < 1.5, `${preso.toFixed(1)} s preso indo para ${para}`);
+      P.fere(VIDA * 0.31); assert.equal(P.C.fase, 3); assert.equal(chamou, 6, 'dois seguranças por fase');
+      assert.ok(P.titulos().filter(t => /^“/.test(t)).length === 3, 'uma fala por fase');
+      const leva = em - saiu; assert.ok(leva < (para === 'sacada' ? 4 : 11), `${leva.toFixed(1)} s até ${para}: rodou a casa`);
+    }
+    assert.ok(foi.has('cobertura') && foi.size >= 2, [...foi].join());
+  });
+
+  it('o colete segura 300 antes da carne, quebra à vista e o deixa zonzo; sem ele o corpo aparece', async () => {
+    const P = await palco(), e = P.C.e; P.em(PORTA); P.andar(6); P.C.estado.granadaEm = 1e9;
+    P.fere(COLETE - 1); assert.equal(e.health, VIDA); assert.ok(e.corpo.classe & CLASSE.BLINDAGEM); assert.ok(!P.titulos().some(t => /COLETE/.test(t)));
+    P.fere(26); assert.ok(e.colete <= 0 && !(e.corpo.classe & CLASSE.BLINDAGEM), 'o colete quebrado continua no corpo'); assert.ok(e.corpo.classe & CLASSE.CHEFE);
+    assert.ok(P.titulos().some(t => /COLETE/.test(t)));
+    P.andar(1 / 60); const cacos = P.C.malhas[1]; assert.ok(cacos.visible && cacos.count >= 15, 'quebrou sem um caco');
+    const tiros = P.tracos.length; P.andar(0.9); assert.equal(P.tracos.length, tiros, 'atirou zonzo');
+    P.andar(9); assert.ok(P.C.malhas[1].count < 5, 'os cacos não somem');
+  });
+
+  it('não persegue: com o jogador longe ele sai da vista e sara, até o teto da fase', async () => {
+    /* ferido das lajes de fora, de onde a sala se vê: não fica servindo de alvo */
+    for (const de of [{ x: 527.5, y: 57, z: 52.5 }, { x: 510, y: 57, z: 52.5 }, { x: 512.5, y: 57, z: 72.5 }]) {
+      const Q = await palco({ semente: 6 }), pe = Q.C.e.group.position, ve = (q = pe) => !Q.S.segBlocked(new Q.THREE.Vector3(de.x, Q.player.pos.y + 1.62, de.z), new Q.THREE.Vector3(q.x, q.y + 1.3, q.z));
+      Q.em(de); Q.andar(1); Q.fere(1); Q.andar(6); let aVista = 0; const sala = Q.C.LUGAR.sala.pontos.filter(ve).length / Q.C.LUGAR.sala.pontos.length;
+      assert.ok(sala > 0.3, `dali se vê ${(sala * 100).toFixed(0)}% da sala: o caso não mede nada`); Q.andar(20, (t, dt) => { if (ve()) aVista += dt; });
+      assert.ok(Q.C.acordado() && aVista < 1, `${aVista.toFixed(1)} de 20 s na janela para quem atira de ${de.x}, ${de.z}`);
+    }
+    const P = await palco({ semente: 5 }), e = P.C.e, p = e.group.position, c = mansao(); P.em(PORTA); P.andar(2); P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.45); P.andar(12);
+    assert.equal(P.C.fase, 2); const feriu = e.health; P.em(LONGE); P.andar(8); assert.ok(e.health <= feriu, 'sarou na hora');
+    P.andar(40, () => { assert.ok(p.x > c.x0 - 5 && p.x < c.x1 && p.z > c.z0 - 1 && p.z < c.z1 + 24, 'foi atrás'); });
+    assert.equal(e.health, VIDA * 0.6, 'sara até o teto da fase'); assert.equal(P.C.fase, 2);
+    const olho = P.player.pos.clone(); olho.y += 1.62; assert.ok(P.S.segBlocked(olho, p.clone().add({ x: 0, y: 1.3, z: 0 })), 'ficou na janela para quem está fora do alcance dele');
+  });
+
+  it('cai uma vez só, entrega o prêmio fora do corpo, e JOGAR DE NOVO o devolve inteiro na sala', async () => {
+    const P = await palco(), e = P.C.e, casa = e.group.position.clone(), B = P.registros[0], losango = P.bosses[0]; let lenta = 1; P.setTempo = v => { lenta = v; };
+    P.em({ x: LONGE.x - 60, y: 40, z: LONGE.z }); P.andar(1); assert.ok(!B.ativo() && !losango.alive, 'barra ou marcador antes da hora');
+    P.em(PORTA); P.andar(3); assert.ok(B.ativo()); assert.equal(B.max(), VIDA + COLETE); assert.equal(B.vida(), VIDA + COLETE); assert.equal(B.nome, 'DONO DO MORRO');
+    assert.deepEqual(losango.hitSpheres(), [], 'o mesmo tiro valeria dois');
+    P.fere(COLETE + 9); P.andar(2); P.fere(VIDA); assert.ok(!e.alive && P.flags.chefe); assert.equal(lenta, 0.3); P.andar(2); assert.equal(lenta, 1, 'câmera lenta sem fim');
+    assert.equal(P.premios.length, 1); const [o] = P.premios; assert.equal(o.pts, 2500); assert.ok(o.garantido); assert.ok(o.evita(e.group.position.x, e.group.position.z) && !o.evita(e.group.position.x + 2, e.group.position.z));
+    assert.deepEqual(o.itens.map(i => i[0]).sort(), ['ammo', 'colete3', 'med', 'nade']); assert.ok(!B.ativo() && !losango.alive);
+    /* o que o game.js repõe por índice, e o resto por `recomecar` */
+    P.em(LONGE); e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa); P.E.recomecar(); P.G.recomecar(); P.C.recomecar(); P.t = 0; P.andar(3);
+    assert.ok(!P.C.acordado() && !P.flags.chefe && !B.ativo() && P.C.fase === 0 && P.C.lugar === 'sala'); assert.equal(e.colete, COLETE); assert.ok(e.corpo.classe & CLASSE.BLINDAGEM);
+    assert.ok(P.C.malhas.every(m => !m.visible), 'sobrou efeito da partida anterior');
+    P.em(PORTA); P.andar(6); assert.equal(P.C.fase, 1); assert.ok(P.tracos.length, 'na segunda partida ele não briga');
+  });
+
+  it('fora do solo ele não existe: nada desenha, nada avisa, a barra e o marcador ficam apagados', async () => {
+    const P = await palco(); P.ativo = false; P.em(PORTA); const n = P.avisos.length; P.andar(3, null);
+    assert.ok(!P.C.acordado()); assert.equal(P.avisos.length, n); assert.ok(!P.registros[0].ativo() && !P.bosses[0].alive && P.C.malhas.every(m => !m.visible));
+  });
+});

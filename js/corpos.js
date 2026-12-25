@@ -25,7 +25,11 @@ import { VERBA, PERTO, TOMBO, novaDor, esquecer, empurrar, molas, aplicar } from
 
 export { CLASSE };
 const N_OSSOS = OSSOS.length, COR = N_OSSOS * 3, COLUNAS = COR + 2;
-const LONGE = 320;                              // além da névoa
+export const LONGE = 320;                            // além da névoa
+/* daqui em diante as peças miúdas (js/corpoforma.js) não se desenham: o que elas
+   tiram do contorno (6 cm) é menos de um pixel. Quem olha por luneta aproxima, e a
+   conta segue o que ela mostra. ZOOM: 1 / tan(fov / 2) da vista de sempre */
+const MIUDAS_ATE = 45, ZOOM = 1.3;
 const TAU = Math.PI * 2;
 export const QUEDA_S = Object.freeze({ soldado: 9, esqueleto: 3.4, zumbi: 6, robo: 9, golem: 4.6 });
 
@@ -66,6 +70,8 @@ function shaderDoCorpo(sh) {
     mat4 osso = _ossoDoCorpo();
     objectNormal = mat3(osso) * objectNormal;
     vSup = aSup; vCorDaPeca = aCor * mix(vec3(1.0), _doCorpo(${COR}).rgb, aPeca.z);
+    // o fuzil do chefe é o de todos, com o aço em ouro
+    if (aPeca.x > ${O.arma}.0 - 0.5 && aSup.y > 0.5 && (int(_doCorpo(${COR}).a + 0.5) & ${CLASSE.CHEFE}) != 0) { vSup = vec2(0.26, 0.82); vCorDaPeca = vec3(0.87, 0.48, 0.042); }
     vBrilho = aBrilho * _doCorpo(${COR + 1}).x + aCor * _doCorpo(${COR + 1}).y;`);
   troca(sh, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n    transformed = (osso * vec4(transformed, 1.0)).xyz;');
   troca(sh, 'fragmentShader', '#include <common>', '#include <common>\n  flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;');
@@ -119,7 +125,7 @@ const moldes = {}, _bolas = [], _saida = [];
 function moldar(especie, g, repartir) {
   const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
   for (let t = 0; t < ix.length; t += 3) {
-    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 64 + cl;
+    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 128 + cl;
     if ((cl & CLASSE.FOGO) || (o === O.arma && especie !== 'soldado' && especie !== 'robo')) continue;
     let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
     const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
@@ -132,7 +138,7 @@ function moldar(especie, g, repartir) {
     }
   }
   const out = [];
-  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 6, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 63); }
+  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 7, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 127); }
   return out;
 }
 const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
@@ -152,7 +158,7 @@ function criarIndividuo(especie, group, semente) {
     // o que o corpo fez
     dor: novaDor(), acaso: semente * 0.618 % 1, tombo: TOMBO.peito, parado: false, ax: 0, ay: 0, az: 0,
     px: NaN, pz: NaN, py: 0, vx: 0, vz: 0, w: 0, pe: [novoPe(), novoPe()], fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
-    morte: -1, sx: 0, sz: 1, sente: false, base: new THREE.Matrix4(), visto: false, semPes: false, ritmo: 1, tique: 0, posadoEm: -1, topo: 0, topoEm: -9,
+    morte: -1, sx: 0, sz: 1, sente: false, base: new THREE.Matrix4(), visto: false, longe: false, semPes: false, ritmo: 1, tique: 0, posadoEm: -1, topo: 0, topoEm: -9,
     acerto: ACERTO[especie].map(a => ({ c: new THREE.Vector3(), r: a.r, part: a.part })),
     /* um quadro de jogo: passada, suavizações, queda. Barato: roda para todos */
     quadro(dt) {
@@ -641,11 +647,8 @@ function criar(scene, csmMat) {
     function abrir(especie) {
       if (especies[especie]) return especies[especie];
       return noSeed(() => {
-        const base = montarCorpo(especie), g = new THREE.InstancedBufferGeometry();
-        for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k]);
-        g.setIndex(base.index); g.instanceCount = 0;
-        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
-        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null };
+        const base = montarCorpo(especie), g = instanciada(base);
+        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null, miudas: null, chefe: null, trechos: base.userData.trechos, inicio: 0, fim: 0, naTela: 0, comSombra: 0 };
         const mat = new THREE.MeshStandardMaterial();
         mat.name = 'corpoDeInimigo';
         if (csmMat) csmMat(mat);
@@ -657,9 +660,45 @@ function criar(scene, csmMat) {
         sombra.customProgramCacheKey = () => 'inimigosSombra';
         const m = E.malha = new THREE.Mesh(g, mat);
         m.name = 'inimigos:' + especie; m.frustumCulled = false; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = sombra;
+        /* a sombra é do contorno, e só de quem está perto (as primeiras linhas): fivela e
+           dedo não chegam a um texel dela, e a de um homem a 45 m são dois pixels. Com a
+           guarnição do morro à vista eram 111 mil triângulos por cascata */
+        m.onBeforeShadow = () => { g.setDrawRange(E.inicio, E.trechos.contorno - E.inicio); g.instanceCount = E.comSombra; };
+        m.onAfterShadow = () => { g.setDrawRange(E.inicio, E.fim - E.inicio); g.instanceCount = E.naTela; };
+        if (E.trechos.miuda > E.trechos.contorno) {     // o segundo comando, só quando há gente de perto E de longe
+          E.miudas = new THREE.Mesh(instanciada(base), mat);
+          E.miudas.name = 'miudas:' + especie; E.miudas.frustumCulled = false; E.miudas.visible = false; E.miudas.receiveShadow = true;
+          E.miudas.geometry.setDrawRange(E.trechos.contorno, E.trechos.miuda - E.trechos.contorno);
+          m.add(E.miudas);
+        }
+        if (E.trechos.chefe) {                          // o chefe é UM: as peças dele num comando só dele, e só com ele à vista
+          const q = E.chefe = new THREE.Mesh(instanciada(base), mat);
+          q.name = 'chefe:' + especie; q.frustumCulled = false; q.visible = false; q.castShadow = q.receiveShadow = true; q.customDepthMaterial = sombra;
+          q.geometry.instanceCount = 1;
+          m.add(q);
+        }
         raiz.add(m); aquecer = 4;                      // espécie que chega depois (o golem, na partida) aquece ainda na cabine
         return especies[especie] = E;
       });
+    }
+    /* mesmos vértices, mesmo índice: o que muda é o trecho e quantos */
+    function instanciada(base) {
+      const g = new THREE.InstancedBufferGeometry();
+      for (const k of Object.keys(base.attributes)) g.setAttribute(k, base.attributes[k]);
+      g.setIndex(base.index); g.instanceCount = 0;
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
+      return g;
+    }
+    /* UM COMANDO POR ESPÉCIE, só com o trecho que alguém na tela usa. Todos perto, ou
+       todos longe: um comando. Misturados: o contorno de todos, e as miúdas num
+       segundo comando para as primeiras linhas, que são as de quem está perto. O chefe
+       fica na linha 0, antes de todos (`n` e `pertos` não o contam). */
+    function trechos(E, n, pertos, executivo, chefe) {
+      const T = E.trechos, juntas = pertos === n, g = E.malha.geometry;
+      E.inicio = executivo ? T.chefe : T.executivo; E.fim = juntas ? T.miuda : T.contorno;
+      E.comSombra = pertos + chefe; g.instanceCount = E.naTela = n + chefe; g.setDrawRange(E.inicio, E.fim - E.inicio);
+      if (E.miudas) { E.miudas.visible = pertos > 0 && !juntas; E.miudas.geometry.instanceCount = pertos + chefe; }
+      if (E.chefe) { E.chefe.visible = chefe > 0; E.chefe.geometry.setDrawRange(0, executivo ? T.chefe : T.gente); }      // com Executivo à vista, o rosto e as mãos já vão no comando de todos
     }
     function crescer(E) {
       if (E.lista.length <= E.linhas) return;
@@ -701,9 +740,10 @@ function criar(scene, csmMat) {
       planos.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       frustum.setFromProjectionMatrix(planos, camera.coordinateSystem, camera.reversedDepth);
       olho.setFromMatrixPosition(camera.matrixWorld);
+      const miudasAte = MIUDAS_ATE * Math.max(1, camera.projectionMatrix.elements[5] / ZOOM);
       let verba = VERBA;
       for (const k in especies) {
-        const E = especies[k]; let i = 0;
+        const E = especies[k]; let n = 0, pertos = 0, executivo = false, chefe = null;
         for (const c of E.lista) {
           c.visto = false;
           if (!aparece(c)) continue;
@@ -712,10 +752,16 @@ function criar(scene, csmMat) {
           esfera.center.set(p.x, p.y + 1.05 * s * c.md.tam, p.z); esfera.radius = 2.4 * s * Math.sqrt(c.md.tam);
           if (!frustum.intersectsSphere(esfera)) continue;
           c.perto = d < 32 * c.md.tam; c.visto = true; c.sente = c.dor.viva && d < PERTO * c.md.tam && verba-- > 0;
-          gravar(E, c, i++);
+          c.longe = d > (c.longe ? miudasAte - 2 : miudasAte);        // a folga: quem para na divisa não fica piscando
+          if (c.classe & CLASSE.CHEFE && !chefe) { chefe = c; continue; }
+          n++; if (!c.longe) pertos++;
+          if (c.classe & CLASSE.EXECUTIVO) executivo = true;
         }
-        E.malha.visible = i > 0 || aquecer > 0; E.malha.geometry.instanceCount = i;
-        if (i) E.uCorpos.value.needsUpdate = true;
+        const um = chefe ? 1 : 0; let perto = um, longe = um + pertos;
+        if (chefe) gravar(E, chefe, 0);
+        for (const c of E.lista) if (c.visto && c !== chefe) gravar(E, c, c.longe ? longe++ : perto++);
+        E.malha.visible = n + um > 0 || aquecer > 0; trechos(E, n, pertos, executivo, um);
+        if (n + um) E.uCorpos.value.needsUpdate = true;
       }
       if (aquecer) aquecer--;
     };

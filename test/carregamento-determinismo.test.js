@@ -66,7 +66,11 @@ const SEED = '424242';
    1 ruína e 1 base caíram no sorteio seguinte; as recusas das flores mudaram
    de número, e com elas os 12 inimigos de patrulha e o alien; as 7 paradas
    entraram na lista de sítios. Cidade, Torre e a outra base não mudaram. Três
-   capturas seguidas: mesmo retrato byte a byte. */
+   capturas seguidas: mesmo retrato byte a byte.
+
+   2026-12-25: a guarnição do Morro do Vagalume (pedido do dono) entrou no FIM da lista
+   de inimigos. Ela não sai do sorteio, e sim dos postos da planta (js/favela.js), e o
+   retrato acima não mudou uma vírgula: aqui os dois se medem separados. */
 const ANTES = {
   castle: { x: -213.69, z: -288.33 },
   sitesCount: 28,
@@ -159,14 +163,15 @@ function retrato() {
   const G = window.__game;
   const r2 = n => Math.round(n * 100) / 100;
   const pos2 = o => ({ x: r2(o.x), z: r2(o.z) });
+  const L = G.Enemies.list, doStream = L.length - G.Morro.tropa.length;
   return {
     castle: pos2(G.Structures.castle.center),
     sitesCount: G.Structures.sites.length,
     sites: G.Structures.sites.map(s => ({ type: s.type, x: r2(s.x), z: r2(s.z), r: r2(s.r) })),
     towerClearings: G.Structures.towerClearings.map(pos2),
     carSpots: G.Structures.carSpots.map(s => ({ type: s.type, x: r2(s.x), z: r2(s.z) })),
-    enemiesCount: G.Enemies.list.length,
-    enemies: G.Enemies.list.map(e => ({ x: r2(e.group.position.x), z: r2(e.group.position.z), fsm: e.fsm, alive: e.alive })),
+    enemiesCount: doStream,
+    enemies: L.slice(0, doStream).map(e => ({ x: r2(e.group.position.x), z: r2(e.group.position.z), fsm: e.fsm, alive: e.alive })),
     boss: pos2(G.Boss.pos()),
     alien: pos2(G.Alien.pos()),
     heightSamples: [[0, 0], [55, 55], [-120, 40], [220, -160], [420, -420]]
@@ -185,5 +190,14 @@ describe('mundo determinístico pela mesma seed (Chrome headless)', { skip: !CHR
       'o mundo mudou pra mesma seed — algum fatiamento/adiamento do boot ' +
       'inseriu, removeu ou reordenou consumo do rand seedado (inimigos/alien), ' +
       'ou o planejador das construções mudou (js/paredes.js: castelo/sítios/vagas)');
+  });
+
+  it('a guarnição do morro vem depois de todos os do sorteio, cada um no posto da planta', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, T = G.Morro.tropa, L = G.Enemies.list, P = G.Structures.favela.montada.guardas;
+      return { total: T.length, postos: P.length, noFim: T.every((e, i) => L[L.length - T.length + i] === e), longe: T.map((e, i) => Math.hypot(e.group.position.x - P[i].x, e.group.position.z - P[i].z)).filter(d => d > 0.01).length };
+    });
+    assert.ok(r.total >= 32, `${r.total} na guarnição`);
+    assert.deepEqual(r, { total: r.postos, postos: r.postos, noFim: true, longe: 0 });
   });
 });

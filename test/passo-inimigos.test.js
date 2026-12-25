@@ -79,6 +79,31 @@ describe('Passo do inimigo', () => {
     assert.ok(andou < 0.01 && girou < 0.01, `parado, andou ${andou.toFixed(3)} m e girou ${girou.toFixed(3)} rad`);
   });
 
+  /* trinta de guarda no posto pagavam colisão e chão em todo quadro sem sair do lugar */
+  it('de guarda no posto quase não custa, e mesmo assim se encolhe, cai e sai da parede', async () => {
+    const S = await comEstruturas([]), { criarPasso, novoPasso } = await importar('passo.js'); let consultas = 0, piso = 2;
+    const de = S.collide; S.collide = (...a) => { consultas++; return de.apply(S, a); };
+    const P = criarPasso({ Structures: S, heightAt: () => 0, groundAt: (x, z, y = 999) => (y >= piso - 0.65 ? piso : 0), obstaclesNear: () => [], WATER_LEVEL: -50 });
+    const c = novoPasso(), p = { x: 0, y: 2, z: 0 }, outro = { alive: true, group: { position: { x: 9, y: 2, z: 0 } } }, passa = (s, o = {}) => { for (let i = 0; i < s * 60; i++) P.andar(c, p, null, 0, DT, { vizinhos: [outro], olhar: Math.sin(c.relogio), ...o }); };
+    passa(1); consultas = 0; const y0 = c.yaw; passa(5);
+    assert.ok(consultas <= 25, `${consultas} consultas de parede em 5 s parado`); assert.notEqual(c.yaw, y0, 'parou de olhar em volta');
+    outro.group.position.x = 0.4; passa(0.6); assert.ok(p.x < -0.15, `um colega encostou e ele não se mexeu: ${p.x.toFixed(2)}`);
+    outro.group.position.x = 9; passa(1); S.walls.push(parede(p.x - 2, p.x + 0.2, -3, 3)); passa(1); assert.ok(p.x >= S.walls[0].x1 + 0.3, `ficou dentro da parede: ${p.x.toFixed(2)}`);
+    piso = 0; passa(0.9); assert.ok(p.y < 0.01, `o andar sumiu e ele ficou no ar, a ${p.y.toFixed(2)} m`);
+    p.x = 5; p.y = 3; P.andar(c, p, null, 0, DT); assert.ok(p.y < 3, 'posto noutro lugar, não olhou o chão na hora');
+  });
+
+  /* o guarda da praça passava por dentro de quem parava no posto dele: a 25 cm da câmera */
+  it('contorna o jogador a um braço dele, e se afasta quando é ele quem chega', async () => {
+    const A = await pista(), p = { x: 0, y: 0, z: 0 }, eu = { x: 0.05, y: 0, z: 5 }; let perto = 9;
+    const r = correr(A, p, { x: 0, z: 10 }, { s: 12, vel: 2.6, o: { evita: eu }, aCada: q => { perto = Math.min(perto, Math.hypot(q.x - eu.x, q.z - eu.z)); } });
+    assert.ok(perto > 1, `passou a ${perto.toFixed(2)} m`); assert.ok(r.chegou > 0, `não passou por ele: parou em (${p.x.toFixed(1)}; ${p.z.toFixed(1)})`);
+    for (let i = 0; i < 60; i++) A.P.andar(A.c, p, null, 0, DT, { evita: eu });
+    eu.x = p.x + 0.3; eu.z = p.z; for (let i = 0; i < 90; i++) A.P.andar(A.c, p, null, 0, DT, { evita: eu });
+    const d = Math.hypot(p.x - eu.x, p.z - eu.z); assert.ok(d > 1, `o jogador encostou e ele ficou a ${d.toFixed(2)} m`);
+    eu.y = 3.4; p.x = eu.x; p.z = eu.z; const x = p.x; for (let i = 0; i < 60; i++) A.P.andar(A.c, p, null, 0, DT, { evita: eu }); assert.equal(p.x, x, 'fugiu de quem está no andar de cima');
+  });
+
   it('dois indo ao mesmo ponto não viram um só', async () => {
     const A = await pista(), B = await pista(); const mk = (x) => ({ alive: true, group: { position: { x, y: 0, z: 0 } } });
     const a = mk(-0.3), b = mk(0.3), v = [a, b];
@@ -103,6 +128,7 @@ describe('No mapa de verdade', () => {
     const { t } = await mundoReal(424242);
     const casa = [...W.S.sites].find(s => s.type === 'ruína');
     P.pos.set(casa.x + 25, t.heightAt(casa.x + 25, casa.z), casa.z); P.health = P.maxHealth = 1e9;
+    W.Enemies.list.forEach(e => { e.corpo.visto = true; });      // aqui não há câmera e se olha a volta inteira: todos na tela (fora dela o soldado de longe não desliza)
     let dentro = 0, solto = 0, giro = 0, quem = '', n = 0; const yaw = new Map();
     for (let i = 0; i < 180 * 60; i++) {
       W.passo(DT);

@@ -5,6 +5,7 @@
    `biomeAt` (simplex cru) segue vivo no terrain como adaptador de IA/spawns. */
 
 import { pistaDoRelevo } from './estrada.js';
+import { favelaDoRelevo } from './favela.js';
 
 export function createBiomes(deps) {
   // slopeAt: gradiente SUAVIZADO (diferença central) — contínuo entre células;
@@ -13,7 +14,7 @@ export function createBiomes(deps) {
   const { simplex, heightAt, slopeAt, WATER_LEVEL, CITY, VOLCANO, cityCategory,
     smoothstep, GRASS_FADE1 = 82, CORE_RADIUS = 58 } = deps;
   const RAD2DEG = 180 / Math.PI;
-  const pista = pistaDoRelevo(heightAt);
+  const pista = pistaDoRelevo(heightAt), favela = favelaDoRelevo(heightAt);
 
   // mesmos limiares do código antigo (paridade visual garantida):
   // deserto: smoothstep(-bio, 0.18, 0.45) | floresta: smoothstep(bio, 0.34, 0.62)
@@ -38,8 +39,9 @@ export function createBiomes(deps) {
     const cat = dc < GRASS_FADE1 + 6 ? cityCategory(x, z) : null;
     take('urban', cat && cat !== 'green' ? 1 : 1 - smoothstep(dc, CORE_RADIUS, GRASS_FADE1));
 
-    const hPico = pista ? h - pista.serra(x, z) : h;   // a serra da estrada é morro verde
-    take('alpine', Math.max(smoothstep(hPico, 17, 26), smoothstep(slope, 38, 52)));
+    // a serra da estrada é morro verde, e o Morro do Vagalume também: nem neve nem rocha
+    const morro = favela ? favela.serra(x, z) : 0, hPico = (pista ? h - pista.serra(x, z) : h) - morro;
+    take('alpine', Math.max(smoothstep(hPico, 17, 26), morro > 0.5 ? 0 : smoothstep(slope, 38, 52)));
 
     const desertK = smoothstep(-bio, 0.18, 0.45);
     const forestK = smoothstep(bio, 0.34, 0.62);
@@ -77,6 +79,7 @@ export function createBiomes(deps) {
       if (q && !q.vao) beiraK = 1 - smoothstep(q.d, pista.PISTA.MEIA, pista.PISTA.MEIA + 6);
       if (pista.naParada(x, z, 2)) beiraK = 1;
     }
+    if (favela && x < 538 && favela.dentro(x, z, 1)) beiraK = 1;   // chão batido entre as casas
 
     const driveable = w.water < 0.5 && surfaceType !== 'building' && slope <= 20;
 

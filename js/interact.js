@@ -134,6 +134,8 @@ export function createInteract(deps) {
     }
   }
   function abrirBau(s) {
+    const porque = s.trancado && s.trancado();          // o da mansão só abre com o morro dominado
+    if (porque) { SFX.empty(); centerMsg(porque, 2200); return; }
     s.cheio = false; s.abriuEm = agora; s.encheEm = agora + BAU_CHEIO_S; acender(s);
     /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
        mais alto que o relevo, e no mesmo ponto um item escondia o outro */

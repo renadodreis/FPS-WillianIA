@@ -912,8 +912,8 @@ function carregarRegrasDeVeiculo() {
   return Promise.all([import(url('veiculo-vida.js')), import(url('terrain.js')), import(url('config.js')), import(url('paredes.js'))])
     .then(([vv, terrain, config, paredes]) => { VV = vv; MundoNode = { terrain, CFG: config.CFG, paredes }; })
     .then(() => Promise.all([import(url('obstaculos.js')), import(url('maptoys-core.js')), import(url('vulcao-solido.js')),
-      import(url('castle.js')), import(url('watchtower.js')), import(url('baus.js'))]))
-    .then(([obst, toys, vulcao, castelo, torre, baus]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, baus }); })
+      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js'))]))
+    .then(([obst, toys, vulcao, castelo, torre, favela, baus]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus }); })
     .catch(err => {
       // falha BARULHENTA: sem a regra, veículo vira cobertura eterna
       console.error(`[VEICULOS] regras indisponíveis: ${err && err.message} — veículo NÃO terá vida nesta execução`);
@@ -960,8 +960,8 @@ function soloDaSemente(seed) {
    segura corpo: relevo, as paredes da semente (lajes, telhados, degraus,
    muros — menos o ACABAMENTO `noCollide`, que o helicóptero do cliente
    atravessa), as plataformas do castelo (adarve, escada da muralha —
-   castleGeometry, js/castle.js) e das torres de vigia (towerPlatforms) e a
-   rocha do vulcão. Usos: o helicóptero pilotado não está PISANDO em nada, e
+   castleGeometry, js/castle.js), das torres de vigia (towerPlatforms) e do
+   Morro do Vagalume (js/favela.js) e a rocha do vulcão. Usos: o helicóptero pilotado não está PISANDO em nada, e
    o carro solto cai como cai um carro. */
 const SOLO_CEL = 8;
 function montarSolo(seed, terreno) {
@@ -974,7 +974,7 @@ function montarSolo(seed, terreno) {
     VOLCANO: terreno.VOLCANO, sitios: mundo.plano.sites, WORLD_SIZE, TREE_COUNT, ROCK_COUNT });
   const extras = M.toys.paredesDasAtracoes(obstaculos.atracoes, terreno.heightAt);
   const plataformas = M.castelo.castleGeometry({ center: mundo.plano.forte, heightAt: terreno.heightAt }).walkSurfaces
-    .concat(...mundo.plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)));
+    .concat(...mundo.plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)), M.favela.montadaDe(terreno.heightAt).pisos);
   /* o interior da Torre Nexus: as MESMAS plataformas que o cliente empilha
      (js/structures.js) — os lances são rampa lógica contínua, e os degraus
      (caixas de bala) deixavam, no começo de cada degrau, uma faixa de 5–7 cm
