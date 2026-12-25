@@ -82,7 +82,7 @@ export function* paredes(K) {
   const fora = [Math.min(...pecas.map(p => p.z0)), Math.max(...pecas.map(p => p.z1))];       // as duas pontas do morro
   let feitas = 0;
   for (const b of pecas) {
-    if (++feitas % 300 === 0) yield;
+    if (++feitas % 150 === 0) yield;
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
     const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte);
     for (const l of 'LONSTB') {

@@ -303,9 +303,10 @@ export function atlasDaFavela(THREE, escala = 1) {
 }
 function* pintaAtlas(t, escala) {
   const { data: d, width: W, height: H } = t.image, { pecas } = arranjo(), tela = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
-  const cor = tela(), luz = tela(), p = pincel(cor, luz);
+  const cor = tela(); cor.getImageData(0, 0, 1, 1); yield;
+  const luz = tela(), p = pincel(cor, luz);
   luz.fillStyle = '#000'; luz.fillRect(0, 0, W, H);
-  let k = 0;
+  let area = 0;
   for (const n in pecas) {
     const q = pecas[n];
     for (const g of [cor, luz]) {
@@ -314,7 +315,7 @@ function* pintaAtlas(t, escala) {
     }
     ARTE[n][2](p);
     for (const g of [cor, luz]) g.restore();
-    if (++k % 8 === 0) { cor.getImageData(0, 0, 1, 1); luz.getImageData(0, 0, 1, 1); yield; }          // ler um pixel obriga a tela a pintar já o que recebeu: senão tudo cai na última leitura
+    if ((area += q.w * q.h) > 130000) { area = 0; cor.getImageData(0, 0, 1, 1); luz.getImageData(0, 0, 1, 1); yield; }          // ler um pixel obriga a tela a pintar já o que recebeu: senão tudo cai na última leitura
   }
   // um pixel por vez, em 32 bits: RGB de uma tela, o vermelho da outra no alfa; a textura começa embaixo
   const D = new Uint32Array(d.buffer), T = 256;
