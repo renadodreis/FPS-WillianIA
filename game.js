@@ -6048,7 +6048,7 @@ noSeed(() => {
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
    os guardas: é ele que JOGAR DE NOVO devolve inteiro */
 const Chefe = noSeed(() => criarChefe({ morro: Structures.favela.montada, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat, SFX, FX, playerDamage, explodir: p => Grenades.explodeFx(p),
-  Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
+  Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, noHeadset: () => XR.presenting, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
 for (const m of Chefe.malhas) prewarm.schedule(m);
 /* A GUARNIÇÃO DO MORRO DO VAGALUME (js/guarnicao.js): os postos vêm da planta, e cada um
    é um soldado de js/enemies.js. Só no solo. O baú da mansão abre com o morro limpo */
