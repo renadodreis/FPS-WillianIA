@@ -34,10 +34,10 @@ function seguir(A, c, p, rota, vel, teto = 200) {
   }
   return r;
 }
-/* laje de 6 x 6 a `alto` m do chão, sem mureta; ou a forma que se pedir */
-async function laje(alto, tem = (x, z) => Math.abs(x) <= 3 && Math.abs(z) <= 3) {
-  const S = await comEstruturas([]), M = await importar('passo.js'), chao = (x, z, y = 999) => (tem(x, z) && y >= alto - 0.65 ? alto : 0);
-  return { P: M.criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: () => 0, groundAt: chao, WATER_LEVEL: -50 }), c: M.novoPasso(), p: { x: 0, y: alto, z: 0 } };
+/* laje de 6 x 6 a `alto` m do chão, sem mureta; ou a forma que se pedir, com o relevo que se pedir debaixo */
+async function laje(alto, tem = (x, z) => Math.abs(x) <= 3 && Math.abs(z) <= 3, relevo = () => 0) {
+  const S = await comEstruturas([]), M = await importar('passo.js'), chao = (x, z, y = 999) => (tem(x, z) && y >= alto - 0.65 ? alto : relevo(x, z));
+  return { P: M.criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: relevo, groundAt: chao, WATER_LEVEL: -50 }), c: M.novoPasso(), p: { x: 0, y: alto, z: 0 } };
 }
 
 describe('Passo onde há andar', () => {
@@ -62,6 +62,17 @@ describe('Passo onde há andar', () => {
     const c = M.novoPasso(), p = { x: 0, y: 0, z: 0 }; let chegou = -1;
     for (let i = 0; i < 300 && chegou < 0; i++) { P.andar(c, p, { x: 4, y: 0.6, z: 0 }, 2.6, DT, CORPO); if (c.chegou) chegou = i; }
     assert.ok(chegou > 0, 'o ponto do mesmo andar, com degrau de 0,6 m, tem de contar');
+  });
+
+  /* casa e viela do morro têm o piso cheio por cima da encosta: ele parava no meio da sala.
+     E o contrário continua valendo, na terra o mesmo barranco segura */
+  it('a encosta escondida debaixo do piso não segura quem anda em cima dele', async () => {
+    const encosta = x => 3.9 - 1.8 * Math.max(0, 3 - x);                                   // 61°, e a 10 cm do piso no alto
+    for (const vel of [1.9, 2.6, 4.2]) for (const [de, piso] of [[-4, true], [0, false]]) {
+      const A = await laje(4, () => piso, encosta); A.p.x = de; if (!piso) A.p.y = encosta(de);
+      for (let i = 0; i < 12 * 60; i++) A.P.andar(A.c, A.p, { x: 8, y: piso ? 4 : 3.9, z: 0 }, vel, DT, CORPO);
+      if (piso) assert.ok(A.p.x > 7, `a ${vel} m/s parou em x ${A.p.x.toFixed(2)}, em cima do piso`); else assert.ok(A.p.x < 1.5, `a ${vel} m/s escalou o barranco até x ${A.p.x.toFixed(2)}`);
+    }
   });
 
   for (const alto of [1.5, 2.4, 3, 6]) it(`laje a ${alto} m: atrás do alvo ou empurrado, não cai da beirada`, async () => {

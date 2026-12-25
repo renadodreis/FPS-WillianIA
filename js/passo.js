@@ -256,11 +256,12 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
     const x0 = p.x, z0 = p.z;
     if (c.vx || c.vz) {
       p.x += c.vx * dt; p.z += c.vz * dt;
-      /* barranco (mais de 55°) não se escala, nem em zigue-zague: perde o que sobe */
+      /* barranco (mais de 55°) não se escala, nem em zigue-zague: perde o que sobe. Só na
+         terra: a encosta escondida debaixo de um piso não segura quem anda em cima dele */
       if (piso === null && Math.abs(p.y - heightAt(x0, z0)) < 0.8) {
         const e = 0.25, sx = (heightAt(p.x + e, p.z) - heightAt(p.x - e, p.z)) / (2 * e), sz = (heightAt(p.x, p.z + e) - heightAt(p.x, p.z - e)) / (2 * e);
         const s2 = sx * sx + sz * sz, sobe = (p.x - x0) * sx + (p.z - z0) * sz;
-        if (s2 > 2 && sobe > 0) { p.x -= sx / s2 * sobe; p.z -= sz / s2 * sobe; }
+        if (s2 > 2 && sobe > 0 && chao(x0, z0, p.y + 0.1) - heightAt(x0, z0) < 0.05) { p.x -= sx / s2 * sobe; p.z -= sz / s2 * sobe; }
       }
       for (const o of perto(p.x, p.z)) {
         if (!noCorpo(o, p.y, h)) continue;
