@@ -12,7 +12,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness');
-const { quinasDosBaus, pior } = require('./helpers/quinas-do-bau');
+const { quinasDosBaus, pior, vistosNaRuina } = require('./helpers/quinas-do-bau');
 const { instalarLevar } = require('./helpers/levar');
 
 const dorme = ms => new Promise(r => setTimeout(r, ms));
@@ -72,11 +72,11 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
       const d = await h.play(async k => {
         const c = window.__BR_debug.crates.find(o => o.key === k), t0 = performance.now(); let ouro = 0, antes = t0;
         while (performance.now() - t0 < 2500) { await window.__quadro(); const t = performance.now(); if (c.opened && c.lid.rotation.x < -0.8 && c.loot.visible) ouro += t - antes; antes = t; }
-        return { ouro, aberto: c.opened, facho: window.__fachoEm(c.x, c.z), cheio: c.loot.visible, ...window.__bolsa(), novos: window.__cartoes.map(o => o.txt) };
+        return { ouro, aberto: c.opened, cheio: c.loot.visible, ...window.__bolsa(), novos: window.__cartoes.map(o => o.txt) };
       }, key);
       const cartoes = d.novos.slice(a.cartoes), g = ganhou(a, d), diz = dito(cartoes);
       R.push({ key, aberto: d.aberto, ouro: Math.round(d.ouro), g, balas: d.balas - a.balas, cartoes });
-      if (!d.aberto || a.facho !== 1 || d.facho !== 0 || d.cheio || !/ABRIR BAÚ/.test(a.aviso) || !cartoes.length) falhou.push(['não abriu, ou não se vê', key, a.facho, d.facho, a.aviso]);
+      if (!d.aberto || a.facho !== 1 || d.cheio || !/ABRIR BAÚ/.test(a.aviso) || !cartoes.length) falhou.push(['não abriu, ou não se vê', key, a.facho, a.aviso]);
       if (JSON.stringify(g) !== JSON.stringify(diz)) falhou.push(['cartão e bolsa divergem', key, g, diz, cartoes]);
       if (JSON.stringify(d.tela) !== JSON.stringify(d.jogo)) falhou.push(['HUD e jogo divergem', key, d.tela, d.jogo]);
     }
@@ -87,14 +87,13 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
     console.log(`      cartão na tela por ${(Math.min(...lidos) / 1000).toFixed(1)} s ou mais`); assert.ok(Math.min(...lidos) >= 2000);
   });
 
-  it('o facho do baú vai até 60 m, e some ao lado dele', async () => {
-    const r = await h.play(async () => {
-      const P = window.__MP.player.pos, D = window.__BR_debug, G = window.__game, out = {}, L = D.crates.filter(c => !c.opened);
-      const c = L.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], volta = P.clone();
-      for (const d of [2, 5, 30, 58, 63]) { P.set(c.x + d, G.groundAt(c.x + d, c.z, 999), c.z); G.Pickups.update(0, 1); out[d] = window.__fachoEm(c.x, c.z); }
-      P.copy(volta); return out;
+  it('o facho do baú vai até 60 m, some ao lado dele, e apaga quando alguém o abre', async () => {
+    const r = await h.play(() => {
+      const P = window.__MP.player.pos, G = window.__game, volta = P.clone(), L = [...window.__BR_debug.crates].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));
+      const de = c => Object.fromEntries([2, 5, 30, 58, 63].map(d => { P.set(c.x + d, G.groundAt(c.x + d, c.z, 999), c.z); G.Pickups.update(0, 1); return [d, window.__fachoEm(c.x, c.z)]; }));
+      const out = { fechado: de(L.find(c => !c.opened)), aberto: de(L.find(c => c.opened)) }; P.copy(volta); return out;
     });
-    console.log('      ' + JSON.stringify(r)); assert.deepEqual(r, { 2: 0, 5: 1, 30: 1, 58: 1, 63: 0 });
+    console.log('      ' + JSON.stringify(r)); assert.deepEqual(r, { fechado: { 2: 0, 5: 1, 30: 1, 58: 1, 63: 0 }, aberto: { 2: 0, 5: 0, 30: 0, 58: 0, 63: 0 } });
   });
 
   it('espólio: recusado, continua no chão; aceito, entram a sniper e a rajada', async () => {
@@ -162,13 +161,18 @@ describe('Os baús quando a cidade cai no meio da partida', { skip: !CHROME && '
     assert.notEqual(antes.estado, 'destroyed', 'cenário: a cidade já caiu');
     await h.page.waitForFunction('window.__game.Structures.city.getState() === "destroyed" && !window.__game.state.cinematic', { timeout: 90000 }); await dorme(2500);
     const C = await h.play(() => { const c = window.__game.Structures.city.center; return { x: c.x, z: c.z }; }), r = (await h.play(quinasDosBaus, 'br')).filter(b => Math.hypot(b.x - C.x, b.z - C.z) < 95).sort((a, b) => pior(b) - pior(a));
-    const t = await h.play(async () => {
+    const t = await h.play(() => { const c = window.__BR_debug.crates.find(o => o.key === 'torre'); return { y: c.g.position.y, solo: window.__MP.heightAt(c.x, c.z) }; });
+    assert.ok(antes.y > 20 && Math.abs(t.y - t.solo) < 0.4, `o do heliponto ficou no ar, a ${(t.y - t.solo).toFixed(1)} m do chão`);
+    const vistos = (await h.play(vistosNaRuina, 'br')).sort((a, b) => a.vistos - b.vistos);
+    console.log(`      entre as ruínas desenhadas: ${vistos.map(b => `${b.key} ${b.vistos}/24`).join(', ')}`);
+    assert.ok(vistos.length >= 2 && vistos[0].vistos >= 12, `escondido no entulho: ${JSON.stringify(vistos[0])}`);
+    t.aviso = await h.play(async () => {
       const c = window.__BR_debug.crates.find(o => o.key === 'torre'); await window.__levar(c.x + 1.3, window.__game.groundAt(c.x + 1.3, c.z, c.g.position.y + 0.6), c.z); window.__game.arsenal[3].locked = true;
-      return { y: c.g.position.y, solo: window.__MP.heightAt(c.x, c.z), aviso: document.getElementById('brHint').textContent };
+      return document.getElementById('brHint').textContent;
     });
     await h.page.keyboard.press('e'); await dorme(1200);
     const d = await h.play(() => ({ aberto: window.__BR_debug.crates.find(o => o.key === 'torre').opened, bazuca: !window.__game.arsenal[3].locked }));
     console.log(`      heliponto a ${antes.y.toFixed(1)} m -> ${t.y.toFixed(1)} m (relevo ${t.solo.toFixed(1)}); ${r.length} baús na cidade caída, pior quina a ${pior(r[0])} m; ${JSON.stringify(d)}`);
-    assert.ok(antes.y > 20 && Math.abs(t.y - t.solo) < 0.4, 'ficou no ar'); assert.ok(pior(r[0]) <= 0.15, JSON.stringify(r.slice(0, 3))); assert.match(t.aviso, /ABRIR BAÚ/); assert.deepEqual(d, { aberto: true, bazuca: true });
+    assert.ok(pior(r[0]) <= 0.15, JSON.stringify(r.slice(0, 3))); assert.match(t.aviso, /ABRIR BAÚ/); assert.deepEqual(d, { aberto: true, bazuca: true });
   });
 });

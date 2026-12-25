@@ -113,7 +113,8 @@ export function createInteract(deps) {
     s.mesh = group; s.arte = { lid, glow, loot };
     s.cheio = true; s.abriuEm = -1;
   }
-  assentarBaus(scene, Structures.chestSpots.map(s => ({ x: s.x, y: s.mesh.position.y, z: s.z, group: s.mesh })), groundAt);
+  const assentar = () => assentarBaus(scene, Structures.chestSpots.map(s => ({ x: s.x, y: pisoDoBau(s), z: s.z, group: s.mesh })), groundAt);
+  assentar();
   /* O BAÚ DO SOLO ENTREGA. Ele só guardava o excedente de quem já tinha: a
      primeira coisa que o jogador via ao abrir o baú do posto era "excedente
      guardado", e saía com menos do que entrou. Agora a primeira abertura dá dois
@@ -260,6 +261,14 @@ export function createInteract(deps) {
     modoBR = br;
     for (const s of Structures.chestSpots) if (s.mesh) { s.mesh.visible = !br; acender(s); }
   }
+  /* a cidade cai no meio do jogo: a calçada some e o baú que estava nela ficava 30 cm no ar */
+  let cidadeCaiu = false;
+  function acompanharCidade() {
+    const caiu = Structures.city.getState() === 'destroyed';
+    if (caiu === cidadeCaiu) return;
+    cidadeCaiu = caiu;
+    assentar(); for (const s of Structures.chestSpots) acender(s);
+  }
   let segurando = 0;   // s de tecla no alvo de segurar; negativo = já valeu (ou começou em outro alvo): espera soltar
   function agir(c, dt) {
     if (!c || player.dead) { segurando = keys.KeyE ? -1 : 0; return; }
@@ -274,6 +283,7 @@ export function createInteract(deps) {
   function update(dt, t) {
     agora = t; encherBaus(); moverTampas();
     sincronizarBausDoSolo();
+    if (!modoBR) acompanharCidade();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
     if (window.__BR_freeze) { setPrompt(null); return; }
     const c = current();

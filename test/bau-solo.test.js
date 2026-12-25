@@ -12,7 +12,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { mundoComPisos, bausDoSolo } = require('./helpers/piso-node');
-const { quinasDosBaus, pior } = require('./helpers/quinas-do-bau');
+const { quinasDosBaus, pior, vistosNaRuina } = require('./helpers/quinas-do-bau');
 
 describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
@@ -111,6 +111,26 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
       return { perto, alto, cheio: window.B.bau.cheio };
     });
     assert.match(r.perto, /ABRIR BAÚ/); assert.ok(!/BAÚ|GUARDAR/.test(r.alto), `3,4 m acima ele oferece "${r.alto}"`); assert.ok(r.cheio, 'abriu de um andar acima');
+  });
+
+  /* a cidade cai no solo de quem abriu a página com uma partida andando: a calçada
+     some, e o baú que estava em cima dela ficava 30 cm no ar */
+  it('a cidade cai e o baú da rua desce com a calçada, com o facho; ela volta e ele sobe', async () => {
+    const mudar = como => h.play(como => {
+      const G = window.QA.G, Q = window.QA, S = G.Structures, C = S.city.center, s = S.chestSpots.find(s => Math.hypot(s.x - C.x, s.z - C.z) < 95), P = Q.MP.player;
+      if (como) S.city[como](); P.pos.set(s.x + 6, s.mesh.position.y, s.z); P.vel.set(0, 0, 0); Q.tick(3);
+      const f = Q.MP.scene.getObjectByName('fachos-de-loot'), m = f.instanceMatrix.array; let facho = null;
+      for (let i = 0; i < f.count; i++) if (Math.hypot(m[i * 16 + 12] - s.x, m[i * 16 + 14] - s.z) < 0.2) facho = +(m[i * 16 + 13] - s.mesh.position.y).toFixed(2);
+      return { x: +s.x.toFixed(1), z: +s.z.toFixed(1), y: +s.mesh.position.y.toFixed(3), facho };
+    }, como);
+    const ler = async como => { const b = await mudar(como), q = (await h.play(quinasDosBaus, 'solo')).find(o => o.x === b.x && o.z === b.z); return { ...b, pior: pior(q) }; };
+    const dePe = await ler(''), caida = await ler('destroy'), vistos = (await h.play(vistosNaRuina, 'solo'))[0].vistos, volta = await ler('restore');
+    console.log(`      de pé ${JSON.stringify(dePe)}; caída ${JSON.stringify(caida)}, visto de ${vistos}/24; de volta ${JSON.stringify(volta)}`);
+    for (const [nome, b] of [['de pé', dePe], ['caída', caida], ['de volta', volta]]) {
+      assert.ok(b.pior <= 0.1, `cidade ${nome}: quina a ${b.pior} m do chão que se vê`);
+      assert.ok(b.facho !== null && Math.abs(b.facho - dePe.facho) < 0.05, `cidade ${nome}: o facho ficou a ${b.facho} m da base do baú`);
+    }
+    assert.ok(dePe.y - caida.y > 0.2, 'cenário: a calçada não fazia diferença'); assert.ok(vistos >= 12, `entre as ruínas, visto de ${vistos} de 24 direções`);
   });
 });
 
