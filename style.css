@@ -525,6 +525,10 @@
      tela. Então a segunda porta encolhe pro tamanho das outras... */
   #overlay.paused #btnMulti { min-width: clamp(180px, 20vw, 260px);
     font-size: clamp(10px, .78vw, 12.5px); letter-spacing: .26em; }
+  /* ...RECOMEÇAR O SOLO é porta de segunda, do tamanho das outras... */
+  #overlay.paused #btnNew:not(.disabled) { min-width: clamp(180px, 20vw, 260px); padding: clamp(9px, 1.4vh, 15px) clamp(18px, 2.4vw, 32px);
+    font-size: clamp(10px, .78vw, 12.5px); letter-spacing: .26em; color: #fff; text-shadow: 0 1px 3px #000; box-shadow: none; border-radius: 10px;
+    background: linear-gradient(100deg, rgba(255,154,61,0.16), rgba(255,215,106,0.05)); border-color: rgba(255,200,120,0.42); }
   /* ...e "▶ JOGAR SOLO" travado, que é rótulo velho e não ação, vira placa. */
   #overlay.paused #btnNew.disabled {
     min-width: clamp(200px, 26vw, 340px);

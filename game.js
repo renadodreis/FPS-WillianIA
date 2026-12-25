@@ -169,6 +169,13 @@ const emSolo = () => MenuGate.soloChosen || !!window.__MP_soloOnly;
 const temSala = () => !!__mpSocket && !brQuebrado();
 // ...e a sala está ATIVA agora: conectado, inteiro e com o jogador dentro dela
 const salaNoAr = () => temSala() && !MenuGate.dropped && !emSolo();
+/* RECOMEÇAR O SOLO, na pausa dele: com o morro dominado, só recomeçava quem morria ou quem
+   saía pela sala. São dois toques: um só apagava a campanha inteira por engano */
+let recomecaAte = 0;   // até quando o segundo toque vale
+function podeRecomecar() {
+  const S = window.__game && window.__game.state;
+  return !!S && S.started && S.paused && !window.__BR_active && !window.__MP_active && !salaNoAr();
+}
 function paintMenu() {
   const btn = document.getElementById('btnNew');
   if (!btn) return;
@@ -182,6 +189,7 @@ function paintMenu() {
   const S = window.__game ? window.__game.state : null;
   const jogando = !!(S && S.started);
   const pausado = !!(S && S.paused);
+  if (!pausado) recomecaAte = 0;   // voltou ao jogo: a próxima pausa pergunta de novo
   /* SOLO VALE SEMPRE. Ele já foi travado enquanto `salaNoAr()` fosse
      verdadeiro — e em produção o servidor está SEMPRE no ar, então o botão
      nunca era clicável: o menu tinha um botão morto. Hoje o único motivo pra
@@ -194,6 +202,7 @@ function paintMenu() {
   // que acabou de terminar (ver bootFase) — nunca uma barra fake.
   if (!MenuGate.wired) texto = 'CARREGANDO O MUNDO...' + (MenuGate.bootLabel ? ` (${MenuGate.bootLabel})` : '');
   else if (!jogando) { travado = false; texto = __mpSocket ? '▶ JOGAR SOLO' : '▶ NOVO JOGO — SOLO'; }
+  else if (podeRecomecar()) { travado = false; texto = performance.now() < recomecaAte ? 'ZERA PONTOS E MISSÕES. CERTEZA?' : 'RECOMEÇAR O SOLO'; }
   if (MenuGate.wired && MenuGate.voltando)
     motivo = '⏳ VOLTANDO PRA SALA ONLINE... SE O MAPA JÁ TIVER MUDADO, A PÁGINA RECARREGA.';
   else if (MenuGate.wired && emSolo() && temSala())
@@ -5716,15 +5725,15 @@ function voltarAoMenu() {
 }
 
 /* ---- menu: botões + painéis ---- */
-$('btnRetry').addEventListener('click', e => {
-  e.stopPropagation();
+function jogarDeNovo(e) {
   if (!restartMatch()) return;
   // celular nunca trava o ponteiro (ver startGame); no desktop o clique é a
   // janela em que o navegador aceita o pedido de lock
   if (e.isTrusted && !Touch.enabled) {
     try { controls.lock(); } catch (err) { state.lockFailed = true; }
   }
-});
+}
+$('btnRetry').addEventListener('click', e => { e.stopPropagation(); jogarDeNovo(e); });
 $('btnAssistir').addEventListener('click', e => { e.stopPropagation(); if (window.__BR_assistir) window.__BR_assistir(); });
 $('btnDeathMenu').addEventListener('click', e => { e.stopPropagation(); voltarAoMenu(); });
 /* ENTER/ESPAÇO nos botões da morte. A navegação por teclado do menu
@@ -5833,6 +5842,12 @@ function chegouNaSala() {
 }
 $('btnNew').addEventListener('click', e => {
   e.stopPropagation();
+  if (podeRecomecar()) {
+    const certeza = performance.now() < recomecaAte;
+    recomecaAte = certeza ? 0 : performance.now() + 4000;
+    if (certeza) jogarDeNovo(e); else { paintMenu(); setTimeout(paintMenu, 4050); }
+    return;
+  }
   if (state.started) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
   if (window.__MP_lobby) window.__MP_lobby.lembrar(false);
   entrarEmSolo();
