@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const { criarPalco, folga } = require('./helpers/inimigo-node');
 const { importar } = require('./helpers/pve-mundo');
 const { criarSolo } = require('./helpers/solo-node');
+const { morroReal, chaoSobre } = require('./helpers/morro-node');
 
 const GENTE = { soldado: 0.8333, esqueleto: 1, zumbi: 1, robo: 1.16 };
 const OSSO = { cabeca: 2, peito: 1, bracoE: 4, bracoD: 6, pernaE: 8, pernaD: 11 }, DT = 1 / 72;
@@ -134,6 +135,39 @@ describe('assenta no chão desenhado, também em ladeira', () => {
     t.diagnostic(`${esp}, ladeira de 21,8°: ${(-fundo * 100).toFixed(0)} cm dentro do chão, tronco ou cabeça a até ${(vao * 100).toFixed(0)} cm dele`);
     assert.ok(fundo > -0.16, `${(-fundo * 100).toFixed(0)} cm dentro da ladeira`);
     assert.ok(vao < 0.3, `tronco ou cabeça a ${(vao * 100).toFixed(0)} cm do chão`);
+  });
+});
+
+/* na escada da mansão os corpos ficavam em pé de cabeça para baixo, com os pés a 1,7 m do piso: o
+   vão ao lado dela, lido a metro e meio, virava uma ladeira de 60°. `voa` é o vértice desenhado
+   mais alto acima do piso que o segura (o debaixo dele ou o debaixo dos pés, o que for mais alto).
+   O fuzil fica de fora: largado em cima da mureta, está no lugar */
+describe('na beira, na escada e junto da mureta ninguém fica atravessado', () => {
+  const voa = (c, chao, py) => Math.max(...P.desenho(c, { ossos: o => o !== 13 }).v.map(p => p.y - Math.max(chao(p.x, p.z), py)));
+  /* o peito tem piso embaixo dele: nem no ar, para lá da beira, nem dentro da mureta */
+  const peito = (c, piso) => { const { v } = P.desenho(c, { ossos: o => o === 1 }), m = new T.Vector3(); for (const p of v) m.add(p); m.divideScalar(v.length); return m.y - piso(m.x, m.z); };
+  function cai(chao, x, z, py, a, esp = 'soldado') {
+    const c = P.por(esp, { escala: GENTE[esp], classe: P.CLASSE.SOLDADO, yaw: a * 1.7, chao }), d = new T.Vector3(Math.sin(a), 0, Math.cos(a)); c.group.position.set(x, py, z); for (let i = 0; i < 4; i++) c.quadro(DT);
+    c.sentir(new T.Vector3(x, py + 1.1, z), d, 60); c.morrer(d.x, d.z); for (let i = 0; i < 130; i++) c.quadro(DT);
+    return c;
+  }
+  const lance = (x, z) => -0.65 * z;      // o braço que passa da beira do lance se mede contra o lance
+  const LUGARES = { 'beira de laje': [(x, z) => (z > 0.5 ? -3 : 0)], 'mureta na frente': [(x, z) => (z > 0.4 && z < 0.6 ? 0.9 : 0)], 'lance de escada estreito': [(x, z) => (Math.abs(x) < 0.6 ? lance(x, z) : -3), lance], patamar: [(x, z) => (z > 0.3 ? Math.max(lance(x, z - 0.3), -3) : Math.abs(x) < 1.2 ? 0 : 0.9)] };
+  for (const [nome, [chao, piso = chao]] of Object.entries(LUGARES)) it(nome, () => {
+    for (const esp of ['soldado', 'robo']) for (let k = 0; k < 8; k++) {
+      const tomba = (onde, contra) => { const c = cai(onde, 0, 0, 0, k * Math.PI / 4, esp); return [voa(c, contra, 0), peito(c, onde)]; }, [alto, sobre] = tomba(chao, piso), plano = () => 0, [liso, normal] = tomba(plano, plano);      // o mesmo tombo no chão liso
+      assert.ok(alto < liso + 0.35, `${esp}, bala a ${k * 45}°: ${alto.toFixed(2)} m acima do piso; no chão liso, ${liso.toFixed(2)}`);
+      assert.ok(Math.abs(sobre - normal) < 0.35, `${esp}, bala a ${k * 45}°: o peito a ${sobre.toFixed(2)} m do piso debaixo dele; no chão liso, ${normal.toFixed(2)}`);
+    }
+  });
+  it('na escada da mansão e nas outras do morro, de verdade', async t => {
+    const M = await morroReal(), g = chaoSobre(M.heightAt, M.pisos), { nos, arestas } = M.morro.caminhos, altos = [];
+    for (const [a, b] of arestas) {
+      const A = nos[a], B = nos[b], x = (A.x + B.x) / 2, z = (A.z + B.z) / 2, y = (A.y + B.y) / 2, py = g(x, z, y + 0.3); if (Math.abs(A.y - B.y) < 0.8 || Math.abs(py - y) > 0.6) continue;      // só os lances
+      for (let k = 0; k < 8; k++) altos.push(voa(cai((u, w) => g(u, w, py + 0.3), x, z, py, k * Math.PI / 4), (u, w) => g(u, w, py + 0.3), py));
+    }
+    const ruins = altos.filter(v => v > 0.95).length; t.diagnostic(`${altos.length} mortes em lances: a mais de 0,95 m do piso ${ruins}, a pior ${Math.max(...altos).toFixed(2)} m`);
+    assert.ok(altos.length > 300, `cenário: ${altos.length} mortes`); assert.equal(ruins, 0, `${ruins} de ${altos.length} corpos atravessados`);
   });
 });
 

@@ -224,6 +224,7 @@ function criarIndividuo(especie, group, semente) {
       if (T.desvia) { const k = parte === 'pernaE' ? T.desvia : -T.desvia, x = this.sx + k * Math.abs(this.sz), m = Math.hypot(x, this.sz) || 1; this.sx = x / m; this.sz /= m; }
       this.parado = false; posar(this); this.morte = 0; this.pose.golpe = -1; this.pose.fogo = false;
       this.group.updateMatrix(); this.base.copy(this.group.matrix);
+      if (!desmonta(this) && temChao(this)) acharLeito(this);
       if (desmonta(this)) this.solta = this.ossos.map((m, i) => {
         /* cada peça cai deitada: o eixo comprido dela termina na horizontal */
         const q0 = new THREE.Quaternion().setFromRotationMatrix(m), eixo = new THREE.Vector3(0, i === O.arma ? 0 : 1, i === O.arma ? 1 : 0).applyQuaternion(q0);
@@ -542,6 +543,27 @@ function alturaEm(c, x, z) {
   const e = c.base.elements, p = c.group.position, L = 2.5 * c.md.tam;
   return Math.max(-L, Math.min(L, (c.chao(e[0] * x + e[8] * z + p.x, e[2] * x + e[10] * z + p.z) - p.y) / (c.group.scale.y || 1)));
 }
+/* O LEITO de quem cai no rumo (x, z): o plano do chão, da sola à cabeça e de um ombro ao outro
+   (`_ladeira` e `_lado`, de subida por metro), e o que se devolve é o quanto o chão foge dele.
+   Ladeira e lance de escada são planos; degrau alto, mureta e vão, não: lido a 1,5 m, o vão da
+   escada virava ladeira de 60°, e o corpo ficava atravessado nele, com os pés a 2 m do piso */
+const DEITA = [0.5, 1, 1.5, 1.9], OMBRO = 0.35, FOGE = 0.3, INGREME = 0.9; let _ladeira = 0, _lado = 0;
+function leito(c, x, z) {
+  const h = alturaEm(c, 0, 0), em = (s, w) => alturaEm(c, x * s + z * w, z * s - x * w); let foge = 0;
+  _ladeira = (em(1.5, 0) - h) / 1.5; _lado = (em(0.8, OMBRO) - em(0.8, -OMBRO)) / (2 * OMBRO);
+  if (Math.hypot(_ladeira, _lado) > INGREME) return 9;
+  for (const s of DEITA) for (let w = -OMBRO; w <= OMBRO; w += OMBRO) foge = Math.max(foge, Math.abs(em(s, w) - h - _ladeira * s - _lado * w));
+  return foge;
+}
+/* sem piso no rumo da bala ele cai para onde há, no rumo mais perto dela; sem nenhum, no dela mesmo */
+const RUMOS = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI];
+function acharLeito(c) {
+  const { sx, sz } = c;
+  for (const a of RUMOS) {
+    const s = Math.sin(a), k = Math.cos(a), x = sx * k + sz * s, z = sz * k - sx * s;
+    if (leito(c, x, z) < FOGE) { c.sx = x; c.sz = z; return; }
+  }
+}
 /* segundos até a peça solta tocar o chão */
 const pousa = s => (s.vy + Math.sqrt(s.vy * s.vy + 19.6 * Math.max(0.01, s.y - s.chao))) / 9.8;
 
@@ -603,18 +625,19 @@ function cair(c) {
   _eixo.set(c.sz, 0, -c.sx).normalize();
   // ninguém tomba de lado como tábua: o corpo vira de peito ou de costas enquanto cai
   _T3.makeRotationAxis(_eixo, ang).multiply(_m.makeRotationY((costas ? Math.atan2(-c.sx, -c.sz) : Math.atan2(c.sx, c.sz)) * suave(t / 0.6) + J.giro * (v < 0 ? -1 : 1) * Math.sin(f * Math.PI)));
-  /* deita no plano do chão que está debaixo DELE, não no do pé */
-  const relevo = temChao(c);
+  /* deita no plano do chão que está debaixo DELE, não no do pé; onde não há plano, no nível do pé */
+  const relevo = temChao(c), { sx: x, sz: z } = c, plano = relevo && leito(c, x, z) < FOGE, d = plano ? _ladeira : 0, l = plano ? _lado : 0, h0 = relevo ? alturaEm(c, 0, 0) : 0;
   if (relevo) {
-    const L = 1.5, x = c.sx, z = c.sz, d = (alturaEm(c, x * L, z * L) - alturaEm(c, 0, 0)) / L, l = (alturaEm(c, x * 0.8 + z * 0.35, z * 0.8 - x * 0.35) - alturaEm(c, x * 0.8 - z * 0.35, z * 0.8 + x * 0.35)) / 0.7;
     _nor.set(-d * x - l * z, 1, -d * z + l * x).normalize();
     _giro.setFromUnitVectors(_cima, _nor); _q.identity().slerp(_giro, f * f); _T3.premultiply(_m.makeRotationFromQuaternion(_q));
   }
-  /* assenta: o ponto mais baixo do corpo tombado encosta no chão, sem entrar nele */
+  /* assenta: o ponto mais baixo do corpo tombado encosta no chão, sem entrar nele. O degrau ou a
+     mureta que sobe acima do plano não conta: um pé em cima dele levantava o corpo inteiro */
   let baixo = 9;
   for (const a of ACERTO[c.especie]) {
     const e = ossos[a.o].elements; _p.set(e[4] * a.y + e[8] * a.z + e[12], e[5] * a.y + e[9] * a.z + e[13], e[6] * a.y + e[10] * a.z + e[14]).applyMatrix4(_T3);
-    baixo = Math.min(baixo, _p.y - a.r * 0.85 - (relevo ? alturaEm(c, _p.x, _p.z) : 0));
+    const no = h0 + d * (_p.x * x + _p.z * z) + l * (_p.x * z - _p.z * x), h = relevo ? alturaEm(c, _p.x, _p.z) : 0;
+    baixo = Math.min(baixo, _p.y - a.r * 0.85 - (h > no + FOGE ? no : h));
   }
   _T3.setPosition(0, -baixo * suave(t / 0.28), 0);     // aos poucos: as bolas do pé passam da sola, e quem morria em pé subia 6 cm
   for (let i = 0; i < N_OSSOS; i++) if (i !== O.arma || c.especie !== 'soldado') ossos[i].premultiply(_T3);
