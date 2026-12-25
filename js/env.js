@@ -28,7 +28,7 @@ function corDoCeu(material, { CEU_TETO, CEU_ASTRO }) {
     texColor *= mix( vec3( 1.0 ), mix( vec3( 1.12, 0.90, 1.00 ), vec3( 1.50, 0.85, 0.42 ), lado * lado ), uOuro * pow( 1.0 - max( direction.y, 0.0 ), 5.0 ) );
     // a luminância é a mesma conta do limiar do bloom
     float brilho = max( dot( texColor, vec3( 0.299, 0.587, 0.114 ) ), 1e-5 ), teto = mix( ${CEU_TETO.toFixed(3)}, ${CEU_ASTRO.toFixed(3)}, astro );
-    vec3 cor = mix( texColor / brilho, vec3( 0.94, 1.01, 1.10 ), uNublado * 0.6 );
+    vec3 cor = mix( texColor / brilho, vec3( 0.93, 1.03, 1.05 ), uNublado * 0.75 );   // ardósia: mais azul que isto o cinza lê lilás
     cor = mix( cor, vec3( 1.07, 1.00, 0.85 ), sol );
     gl_FragColor = vec4( cor * teto * ( 1.0 - exp( -brilho / teto ) ), 1.0 );`);
   material.needsUpdate = true;
@@ -157,7 +157,7 @@ export function createEnv(deps) {
     // gradiente pêssego/rosa/lilás do horizonte — referência Vice City)
     u.rayleigh.value = lerp(0.55, 1.15, dayK) + gk * 2.6;
     u.mieCoefficient.value = 0.0008 + weatherK * 0.0035 + gk * 0.007;
-    if (ceu) { ceu.uOuro.value = gk; ceu.uNublado.value = weatherK * (0.4 + 0.6 * dayK); }
+    if (ceu) { ceu.uOuro.value = gk; ceu.uNublado.value = weatherK * (0.32 + 0.68 * dayK); }
     scene.userData.noite = nightK;       // js/bonecos.js: o visor aceso não pode delatar no escuro
     if (noite) { noite.uNoite.value = nightK; noite.uLimpo.value = 1 - weatherK; }
     if (u.cloudCoverage) u.cloudCoverage.value = 0.38 + weatherK * 0.45;
