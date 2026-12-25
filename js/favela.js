@@ -91,37 +91,40 @@ export function criarFavela({ base, pista }) {
   for (let z = F.Z0; z < F.Z1; z += 5) {
     const z1 = Math.min(z + 5, F.Z1);
     let x0 = 445;
-    for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || e.d > 9.5) { x0 = Math.max(x0, x); break; } }
+    const beira = z > 5 && z < 40 ? 6 : 9.5;                 // no largo, o chão batido encosta no asfalto
+    for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || e.d > beira) { x0 = Math.max(x0, x); break; } }
     nus.push({ x0, x1: 537.4, z0: z, z1 });
   }
   return { FAVELA: F, y0, altura, serra, dentro, nus };
 }
 
 /* ---------------- a planta ---------------- */
-/* Os becos. `lados`: [a partir de z, lado]. A troca de lado é a quina que corta a
-   visada: 1,2 m para cada lado do ponto de troca os dois corredores se abrem. */
-const LARGO = 2.4, FOLGA = 0.2, QUINA = 1.2;
+/* Os becos: um corredor de 2,1 m que anda encostado numa fileira ou na outra.
+   `lados`: [a partir de z, lado]. Na troca os dois corredores se abrem 1 m para cada
+   lado; entre eles sobram 0,4 m de parede, e é essa sobra que corta a visada (com os
+   corredores encostados via-se 58 m por dentro da quina). */
+const LARGO = 2.1, FOLGA = 0.2, QUINA = 1, LADO = [5.2, 7.7];
 const BECOS = {
   N1: { xr: 465, y: 4.2, z0: -11, z1: 20, lados: [[-99, 1], [6.5, 0]] },
   N2: { xr: 475, y: 8.4, z0: -26, z1: 20, lados: [[-99, 1], [-12, 0], [6.5, 1]] },
   N3: { xr: 485, y: 12.6, z0: -37, z1: 19.8, lados: [[-99, 0], [-16, 1], [2, 0]] },
-  N4: { xr: 495, y: 16.8, z0: -37, z1: 22.5, lados: [[-99, 1], [-20, 0], [-8, 1], [4.4, 0]] },
-  N5: { xr: 505, y: 21, z0: -37, z1: 25.2, lados: [[-99, 0], [-24, 1], [-4, 0], [10, 1]] },
+  N4: { xr: 495, y: 16.8, z0: -37, z1: 22.5, lados: [[-99, 1], [-20, 0], [-8, 1], [4.9, 0]] },
+  N5: { xr: 505, y: 21, z0: -37, z1: 25.2, lados: [[-99, 0], [-24.2, 1], [-4, 0], [10, 1]] },
   S1: { xr: 460, y: 2.1, z0: 25, z1: 51, lados: [[-99, 0], [38.5, 1]] },
   S2: { xr: 470, y: 6.3, z0: 25, z1: 62, lados: [[-99, 1], [38.5, 0], [47.5, 1]] },
   S3: { xr: 480, y: 10.5, z0: 35.6, z1: 57.8, lados: [[-99, 1], [47.5, 0]] },
   S4: { xr: 490, y: 14.7, z0: 30.5, z1: 57, lados: [[-99, 1], [42, 0]] },
   S5: { xr: 500, y: 18.9, z0: 25.4, z1: 88, lados: [[-99, 0], [42, 1], [56, 0], [72, 1]] },
-  S6: { xr: 510, y: 23.1, z0: 25.4, z1: 88, lados: [[-99, 1]] },
+  S6: { xr: 510, y: 23.1, z0: 25.4, z1: 88, lados: [[-99, 1], [35.6, 0], [47.9, 1]] },
 };
 const ladoEm = (b, z) => { let l = 0; for (const [z0, v] of b.lados) if (z >= z0) l = v; return l; };
-const meioDoBeco = (b, z) => b.xr + (ladoEm(b, z) ? 8.6 : 6.4);
+const meioDoBeco = (b, z) => b.xr + LADO[ladoEm(b, z)] + LARGO / 2;
 /* as duas faces do beco no trecho [z0, z1]: na quina valem as duas aberturas */
 function facesDoBeco(b, z0, z1) {
   let o = Infinity, l = -Infinity;
   for (const z of [z0 + 0.01, (z0 + z1) / 2, z1 - 0.01]) for (const dz of [-QUINA, 0, QUINA]) {
-    const v = ladoEm(b, z + dz);
-    o = Math.min(o, v ? 7.4 : 5.2); l = Math.max(l, v ? 9.8 : 7.6);
+    const v = LADO[ladoEm(b, z + dz)];
+    o = Math.min(o, v); l = Math.max(l, v + LARGO);
   }
   return [b.xr + o, b.xr + l];
 }
@@ -134,7 +137,7 @@ const FILEIRAS = [
   { id: 'N2', xr: 475, a: 4.2, baixo: 'N1', cima: 'N2', z: -26, casas: [[-19.5, '3'], [-13.2, '2'], [-9.3, '1e'], [-6.7, 'v'], [0.6, '1ms'], [7.7, '1me'], [13.8, '1m'], [20, '1m']] },
   { id: 'N3', xr: 485, a: 8.4, baixo: 'N2', cima: 'N3', z: -37, casas: [[-30.5, '2'], [-23.3, '1e'], [-20.7, 'v'], [-14.8, '3'], [-10.8, '2'], [-5, '2'], [0.8, '1me'], [5.3, '1m'], [10.8, '1m'], [16.4, '3']] },
   { id: 'N4', xr: 495, a: 12.6, baixo: 'N3', cima: 'N4', z: -37, casas: [[-29, '2'], [-21.2, '1me'], [-17.2, '1m'], [-11.3, '1m'], [-5.4, '1me'], [-2.8, 'v'], [3.8, '1m'], [9.6, '3'], [14.6, '2'], [19.6, '1e']] },
-  { id: 'N5', xr: 505, a: 16.8, baixo: 'N4', cima: 'N5', z: -37, casas: [[-33.3, '1'], [-30.7, 'v'], [-22.8, '2'], [-18.8, '1m'], [-12, '1me'], [-5.2, '2'], [0.2, '1'], [5.6, '1e'], [11.2, '1'], [15.4, '2'], [19.6, '1']] },
+  { id: 'N5', xr: 505, a: 16.8, baixo: 'N4', cima: 'N5', z: -37, casas: [[-33.3, '1'], [-30.7, 'v'], [-23.2, '2'], [-18.8, '1m'], [-9.2, '1me'], [-5.2, '2'], [0.2, '1'], [5.95, '1e'], [11.2, '1'], [15.4, '2'], [19.6, '1']] },
   { id: 'N6', xr: 515, a: 21, baixo: 'N5', z: -25.2, casas: [[-18.5, '2'], [-14.7, 'v'], [-8.6, '1e'], [-2.8, '1'], [3, 'b'], [8.8, 'b'], [14, 'b'], [19.6, 'b'], [25.2, 'b']] },
   { id: 'S1', xr: 460, a: 0, cima: 'S1', z: 25, casas: [[32, '1ms'], [39.7, '1me'], [42.3, 'v'], [46.6, '2'], [51, '1']] },
   { id: 'S2', xr: 470, a: 2.1, baixo: 'S1', cima: 'S2', z: 25, casas: [[28.7, '1m'], [31.3, 'v'], [37.3, '1ms'], [43, '1me'], [48.7, '1m'], [55.5, '3'], [62, '2e']] },
@@ -151,11 +154,14 @@ const AVULSAS = [
   { id: 'S1x', x: [0, 469.8], z: [51, 56], a: 0, b: 2.1, cod: '2' },
   { id: 'S2x', x: [0, 479.8], z: [62, 67], a: 2.1, b: 6.3, cod: '2' },
   { id: 'C1', x: [495.4, 500.2], z: [19.6, 25.4], a: 10.5, b: 16.8, cod: '1' },
-  { id: 'M1', x: [512.6, 519.85], z: [-37.8, -31.5], a: 21, b: 25.2, cod: 'b' },
-  { id: 'M2', x: [512.6, 519.85], z: [-31.5, -25.2], a: 21, b: 25.2, cod: 'b' },
+  { id: 'M1', x: [512.3, 519.85], z: [-37.8, -31.5], a: 21, b: 25.2, cod: 'b' },
+  { id: 'M2', x: [512.3, 519.85], z: [-31.5, -25.2], a: 21, b: 25.2, cod: 'b' },
+  { id: 'P1', x: [517.3, 519.85], z: [36.6, 42.4], a: 23.1, b: 23.1, cod: '1' },             // barracos encostados no muro da mansão
+  { id: 'P2', x: [517.3, 519.85], z: [42.4, 46.9], a: 23.1, b: 23.1, cod: '1' },
+  { id: 'P3', x: [517.7, 520.4], z: [73.6, 78.2], a: 23.1, b: 23.1, cod: '1' },
   { id: 'S7.1', x: [522.8, 530.4], z: [50.4, 57], a: 23.1, b: 23.1, cod: '2' },
   { id: 'S7.2', x: [522.4, 530.4], z: [57, 63.4], a: 23.1, b: 23.1, cod: '1e' },
-  { id: 'S7.3', x: [522.8, 529.6], z: [63.4, 70.2], a: 23.1, b: 23.1, cod: '2' },
+  { id: 'S7.3', x: [519.7, 532.9], z: [63.4, 70.2], a: 23.1, b: 23.1, cod: '2' },
   { id: 'S7.4', x: [522.4, 530.4], z: [70.2, 77.4], a: 23.1, b: 23.1, cod: '1' },
   { id: 'S7.5', x: [524.2, 529.6], z: [81.2, 88], a: 23.1, b: 23.1, cod: '2' },
   { id: 'S7.6', x: [529.6, 535], z: [82.4, 88], a: 23.1, b: 23.1, cod: '1' },
@@ -469,13 +475,18 @@ function fazerLugares(O, C) {
     marcos.mirante = { x0: 520.1, x1: 530, z0: -37.6, z1: -25.4, y: O.y0 + T, torre: { x0, x1, z0, z1, y: O.y0 + T + h } };
     marcos.torrePe = r.pe; marcos.torre = trilha('escada', r.pe, r.topo, ponto((x0 + x1) / 2, (z0 + z1) / 2, y + h)); }
 
+  /* O BAILE: o paredão de som corta o alto do norte ao meio, e o palco olha para o portão */
+  caixa(527.9, 534.4, T - 0.4, T + 3, -25.4, -24.4, 'som'); caixa(529.2, 533.2, T - 0.4, T + 0.5, -24.4, -22.2, 'palco'); piso(529.2, 533.2, -24.4, -22.2, T + 0.5);
+  caixa(530.4, 532, T + 0.5, T + 1.45, -23.8, -23.2, 'mesadesom'); bloco(535.4, 537.2, -20.8, -17.6, 2.5, 'barraca');
+  marcos.baile = { x0: 521, x1: 537, z0: -24.4, z1: -8, y: O.y0 + T };
+
   /* COBERTURA nos lugares largos: jérsei de concreto, tonel e entulho na altura do peito */
-  const B = [[455.2, 457.4, 20.9, 21.5], [453.6, 454.2, 15, 17.2], [457.2, 457.8, 37.6, 39.4], [464.3, 466.3, 43.2, 43.8],
+  const B = [[467.6, 468.3, 20.15, 21.7], [473, 473.7, 23.25, 24.85], [479.7, 480.4, 20.15, 21.7],
+    [455.2, 457.4, 20.9, 21.5], [453.6, 454.2, 15, 17.2], [457.2, 457.8, 37.6, 39.4], [464.3, 466.3, 43.2, 43.8],
     [487.4, 489, 66, 66.7], [494.6, 495.3, 69.6, 71.4], [488.6, 489.3, 76.4, 78.2], [494, 495.6, 79.6, 80.3],
-    [520.9, 522.2, 57.4, 58], [517.5, 519, 67.2, 67.8], [521.3, 522.3, 74.6, 75.2], [517.5, 518.8, 81.6, 82.2], [533.7, 534.9, 61.6, 62.2], [530.5, 531.5, 72.8, 73.4],
-    [524.6, 526.4, -12.4, -11.8], [528.4, 529, -20.6, -18.8], [533, 534.8, -15.2, -14.6], [530.4, 532.2, -26.4, -25.8], [523, 523.6, -7.4, -5.6], [529.4, 531.2, -5.4, -4.8],
-    [510.5, 511.4, 3.4, 5.2], [513.4, 514.3, 13.4, 15]];
-  for (const [x0, x1, z0, z1] of B) bloco(x0, x1, z0, z1, 1.05);
+    [520.9, 522.2, 57.4, 58], [517.9, 519.2, 81.6, 82.2], [533.3, 534.9, 75.4, 76],
+    [524.6, 526.4, -12.4, -11.8], [528.4, 529, -20.6, -18.8], [533, 534.8, -15.2, -14.6], [523, 523.6, -7.4, -5.6], [529.4, 531.2, -5.4, -4.8]];
+  for (const [x0, x1, z0, z1] of B) { const r = Math.max(0, frenteEm(z0) - x0, frenteEm(z1) - x0); bloco(x0 + r, x1 + r, z0, z1, 1.05); }   // no largo, o recuo da pista
   return { marcos, frades, paredao };
 }
 
@@ -493,9 +504,10 @@ function erguerMuros(O) {
   muro(frenteEm(88.4), 539.6, 88.1, 88.4, 2.6, 'divisa');
   O.caixa(517.4, 519.85, 22.5, 25.8, 25.2, 25.4, 'muro');       // a ponta do beco S6
   muro(535, 535.25, 50.15, 82.4, 2.6);                          // o arrimo da mata, a leste do último beco
+  muro(533, 535, 59.6, 59.85, 2.4); muro(472.3, 472.7, 4.5, 5.5, 2.4); muro(502.3, 502.7, -7, -5.4, 2.4);      // muros de ponta: cortam a visada do pátio e das bocas de viela
   const y = T + 2.9;
   O.caixa(519.85, 520.1, O.fundo(519.85, 520.1, 0, 50), y, -0.15, 50.15, 'muro');
-  muro(537.4, 537.65, -0.15, 50.15, 2.6); muro(537.65, 539.6, -0.15, 0.1, 2.6); muro(537.65, 539.6, 49.9, 50.15, 2.6);   // por trás ninguém entra
+  muro(537.4, 537.65, -0.15, 50.15, 2.6);      // por trás ninguém entra, e quem pular do telhado para o mato sai pelo alto do norte
   for (const [z0, z1, a, b] of [[-0.15, 0.1, 533.2, 536.6], [49.9, 50.15, 531, 534.4]]) {
     const base = Math.min(O.fundo(520.1, 537.4, z0, z1), T - 0.8);
     O.caixa(520.1, a, base, y, z0, z1, 'muro'); O.caixa(b, 537.4, base, y, z0, z1, 'muro');
@@ -519,7 +531,7 @@ function erguerMansao(O, C) {
     /* térreo: garagem ao norte, sala no meio, cozinha ao sul */
     let a = g, b = f1 - 0.2;
     parede('z', z0, z1, x0 + e, a, b, [jan('O', 15, 17.4, a + 1.3, 0.9), v(23.6, 26, a, a + 2.5), jan('O', 31, 33.6, a + 0.9, 1.4)], E);
-    parede('z', z0, z1, x1 - e, a, b, [jan('L', 31, 33, a + 1, 1.2)], E);
+    parede('z', z0, z1, x1 - e, a, b, [], E); caixa(x1, 537.4, base, T + 2.9, z0, z1, 'muro');      // encostada no arrimo: não há fresta para ninguém cair
     parede('x', x0 + E, x1 - E, z0 + e, a, b, [v(528.4, 532.4, a, a + 2.5)], E);
     parede('x', x0 + E, x1 - E, z1 - e, a, b, [v(526.8, 528.4, a, a + 2.4), jan('S', 530.6, 533.6, a + 0.9, 1.4)], E);
     parede('x', x0 + E, x1 - E, 19.6, a, b, [v(526, 527.5, a, a + 2.3)], 0.2);
@@ -547,23 +559,28 @@ function erguerMansao(O, C) {
     const cx0 = x0 - 0.4, cx1 = x1 + 0.4, cz0 = z0 - 0.4, cz1 = z1 + 0.4, p0 = 527.2, p1 = 533, q1 = z0 + E + 1.6;
     for (const [p, q, r, s] of [[cx0, p0, cz0, cz1], [p0, p1, q1, cz1], [p1, cx1, cz0, cz1], [p0, p1, cz0, z0 + E - 0.05]]) { fina(p, q, f2 - 0.2, f2, r, s, 'laje'); piso(p, q, r, s, f2); }
     for (const [p, q, r, s] of [[cx0, cx0 + 0.16, cz0, cz1], [cx1 - 0.16, cx1, cz0, cz1], [cx0 + 0.16, cx1 - 0.16, cz0, cz0 + 0.16], [cx0 + 0.16, cx1 - 0.16, cz1 - 0.16, cz1], [p0 - 0.14, p0 + 5, q1, q1 + 0.14], [p0 - 0.14, p0, cz0 + 0.16, q1]]) caixa(p, q, f2, f2 + 1, r, s, 'mureta');
-    caixa(533, 535.8, f2, f2 + 2.3, 30, 33.4, 'caixadagua'); caixa(526.4, 528.4, f2, f2 + 1.05, 29.6, 30.4, 'churrasqueira');
+    { const qa = 527.6, qb = 535.4, qc = 17.6, qd = 27.6, qy = f2 + 2.9;            // o quiosque: a sombra e o cimo da silhueta
+      for (const x of [qa + 0.15, qb - 0.15]) for (const z of [qc + 0.15, (qc + qd) / 2, qd - 0.15]) caixa(x - 0.15, x + 0.15, f2, qy - 0.18, z - 0.15, z + 0.15, 'pilar');
+      caixa(qb - 1.9, qb - 0.3, f2, f2 + 1.05, 21.2, 24, 'balcao');
+      fina(qa - 0.5, qb + 0.5, qy - 0.18, qy, qc - 0.5, qd + 0.5, 'laje'); piso(qa - 0.5, qb + 0.5, qc - 0.5, qd + 0.5, qy); caixa(532, 534.6, qy, qy + 2.1, 24, 26.6, 'caixadagua'); }
+    caixa(526.4, 528.4, f2, f2 + 1.05, 31.6, 32.4, 'churrasqueira'); caixa(531.4, 533.8, f2, f2 + 0.55, 30.6, 31.4, 'banco');
     /* a sacada, de frente para o morro, e a escada dela para o jardim */
     const s0 = 522.2, sa = 17, sb = 33;
     fina(s0, x0, f1 - 0.2, f1, sa, sb, 'laje'); piso(s0, x0, sa, sb, f1); teto(s0, x0, sa, sb, f1);
     caixa(s0, s0 + 0.16, f1, f1 + 0.95, sa, sb, 'mureta'); caixa(s0 + 0.16, x0, f1, f1 + 0.95, sa, sa + 0.16, 'mureta'); caixa(523.5, x0, f1, f1 + 0.95, sb - 0.16, sb, 'mureta');
     for (const z of [sa + 0.3, 21.6, 28, sb - 0.3]) caixa(s0 + 0.05, s0 + 0.35, O.chao(s0 + 0.2, z) - 0.3, f1 - 0.2, z - 0.15, z + 0.15, 'pilar');
     const pe = O.cume(s0, 523.5, 38.8, 39.6), e3 = O.escada({ x0: s0, x1: 523.5, z0: sb, z1: 39.4 }, 'N', pe, f1, { base: O.fundo(s0, 523.5, sb, 39.4), guarda: 'OL', fecha: true });
-    /* jardim: piscina de borda alta, guaritas nos portões */
+    /* jardim: piscina de borda alta e a cerca-viva que não deixa ver de portão a portão */
+    for (const [p, q, r, u] of [[520.1, 523.2, 9.2, 9.9], [522.4, 525, 12.3, 13], [520.1, 521.6, 41.6, 42.3], [523.4, 525.4, 43.4, 44]]) caixa(p, q, O.fundo(p, q, r, u), O.cume(p, q, r, u) + 1.75, r, u, 'cercaviva');
     caixa(526, 533.6, T - 0.6, T + 0.42, 39.6, 46.4, 'piscina'); piso(526, 533.6, 39.6, 46.4, T + 0.42);
 
     /* ---- os caminhos de dentro ---- */
     const hall = ponto(527, 24.8, g), pe1 = ponto(531.9, 29.2, g), sala = ponto(527.4, 25.2, f1), centro = ponto(527.4, 28.8, f1), corredor = ponto(526.3, 18.2, f1);
-    const porta = ponto(523.8, 24.8), portaoN = ponto(534.9, 2.2), portaoS = ponto(532.7, 47.8), jardim = ponto(524.4, 47.6), patio = ponto(524.3, 38.2), frente = ponto(523.8, 6.5);
+    const porta = ponto(523.8, 24.8), portaoN = ponto(534.9, 2.2), portaoS = ponto(532.7, 47.8), jardim = ponto(524.4, 47.6), patio = ponto(524.3, 38.2), frente = ponto(524.1, 6.5);
     trilha('chao', porta, hall, ponto(531.9, 24.8, g), pe1, e1.pe); trilha('escada', e1.pe, e1.topo);
     trilha('chao', e1.topo, ponto(535.1, 18.2, f1), corredor, ponto(527.4, 19.4, f1), ponto(527.4, 22.6, f1), sala, centro);
     trilha('chao', portaoN, ponto(534.4, 6.5), ponto(530.4, 9.4), ponto(530.4, 11.2), ponto(530.4, 16, g), ponto(526.75, 17.9, g), ponto(526.75, 21.4, g), hall);
-    trilha('chao', ponto(530.4, 9.4), frente, ponto(523.8, 14.6), porta, ponto(524.25, 31), patio, ponto(524.4, 41), jardim, portaoS);
+    trilha('chao', ponto(530.4, 9.4), frente, ponto(524.1, 9.6), ponto(521.3, 11.2), ponto(521.3, 14.6), porta, ponto(524.25, 31), patio, ponto(524.4, 41), jardim, portaoS);
     trilha('chao', patio, ponto(527.6, 37.2), ponto(527.6, 33, g), ponto(528.5, 31.6, g), ponto(528.5, 28.8, g), pe1);
     trilha('escada', ponto(524.4, 41), e3.pe, e3.topo); const sacada = ponto(523.7, 19.4, f1);
     trilha('chao', e3.topo, ponto(523.4, 31.6, f1), ponto(523.7, 25.2, f1), sala); trilha('chao', ponto(523.7, 25.2, f1), sacada);
@@ -583,7 +600,7 @@ function tracarRotas(O, C, L, X) {
   }
   /* pontas dos becos que dão em algum lugar */
   const boca = { N1: noBeco('N1', 18.2), N2: noBeco('N2', 18.1), N3: noBeco('N3', 15.4), N4: noBeco('N4', 18), N5: noBeco('N5', 18), S1: noBeco('S1', 26.6), S2: noBeco('S2', 26.6),
-    S3: noBeco('S3', 37), S3s: noBeco('S3', 56.5), S4s: noBeco('S4', 54), S5: noBeco('S5', 27), S5s: noBeco('S5', 83), S6: noBeco('S6', 62) };
+    S3: noBeco('S3', 37), S3s: noBeco('S3', 56.5), S4s: noBeco('S4', 54), S5: noBeco('S5', 27), S5s: noBeco('S5', 83), S6: noBeco('S6', 62), S6s: noBeco('S6', 71.8) };
   for (const [id, b] of Object.entries(BECOS)) {
     const zs = [...O.paradas[id]], trocas = b.lados.slice(1).map(l => l[0]).filter(z => z > b.z0 && z < b.z1);
     let antes = null;
@@ -613,8 +630,8 @@ function tracarRotas(O, C, L, X) {
   trilha('chao', boca.S3s, ponto(487.4, 59.4), ponto(488, 65), C.de('S3.6').fora, campo, ponto(496.9, 68.2), L.paredao.pe); trilha('escada', boca.S4s, ponto(496.4, 60), ponto(496.9, 68.2)); trilha('chao', ponto(487.4, 59.4), ponto(496.4, 60));
   trilha('escada', L.paredao.pe, L.paredao.topo, ponto(499.6, 83, 18.92), ponto(503.4, 83, 18.92), boca.S5s); trilha('chao', campo, ponto(490, 84));
   /* os dois altos e os portões da mansão */
-  const sul = ponto(520.3, 63.8), norte = ponto(527.2, -15.95), esquina = ponto(532.7, 79.4);
-  trilha('chao', boca.S6, sul, ponto(520.3, 71.4), ponto(520.3, 79.4), ponto(526.4, 79.4), esquina, ponto(532.7, 68), C.de('S7.2').fora, ponto(532.7, 53), X.portaoS); trilha('chao', ponto(520.3, 79.4), ponto(520.3, 86));
+  const sul = boca.S6s, norte = ponto(527.2, -15.95), esquina = ponto(532.7, 79.4);
+  trilha('chao', sul, ponto(521.4, 71.9), ponto(521.4, 79.6), ponto(526.4, 79.4), esquina, ponto(533.85, 70.8), ponto(533.85, 62.8), C.de('S7.2').fora, ponto(532.7, 53), X.portaoS); trilha('chao', ponto(521.4, 79.6), ponto(520.3, 86));
   trilha('chao', C.vielas.find(v => v.f.id === 'N6').no[1], norte, ponto(533.4, -8.6), ponto(534.9, -2.4), X.portaoN);
   trilha('chao', C.vielas.find(v => v.f.id === 'N6').no[1], C.de('N6.2').fora);
   trilha('chao', norte, ponto(526.6, -23.4), L.marcos.torrePe); trilha('chao', ponto(526.6, -23.4), ponto(528, -31.5));
@@ -628,8 +645,8 @@ function porGente(O, C, L, X, R) {
   const laje = id => em(C.de(id).meio, { tipo: 'laje' });
   const guardas = [
     ...['S1.1', 'S1.2', 'S2.2', 'S2.4', 'N2.4', 'N2.6', 'N3.7', 'N4.2', 'N4.5', 'N5.4', 'S5.3', 'S6.3'].map(laje),
-    ...[[471.4, 11], [474, -4], [481.4, -2], [483.6, -20], [493.6, -6], [491.4, -28], [501.4, -12], [503.6, -30], [513.6, -13], [513.6, 18], [478.6, 34], [476.4, 44], [488.6, 34], [496.4, 47], [508.6, 48], [506.4, 64], [518.6, 38],
-      [492, 74], [520.3, 71.4], [532.7, 68], [527.2, -15.95]].map(([x, z]) => em(perto(x, z), { tipo: 'ronda' })),
+    ...[[471.4, 11], [474, -4], [481.4, -2], [483.6, -20], [493.6, -6], [491.4, -28], [501.4, -12], [503.6, -30], [513.6, -13], [513.6, 18], [478.6, 34], [476.4, 44], [488.6, 34], [496.4, 47], [508.6, 48], [506.4, 64], [516.2, 41],
+      [492, 74], [518.8, 71.8], [533.85, 70.8], [527.2, -15.95]].map(([x, z]) => em(perto(x, z), { tipo: 'ronda' })),
     em(L.marcos.torre, { tipo: 'vigia' }), em(perto(481.4, 28, 10.52), { tipo: 'vigia' }), em(perto(499.6, 83, 18.92), { tipo: 'vigia' }),
     em(R.largo, { tipo: 'portao' }), em(X.portaoN, { tipo: 'portao' }), em(X.portaoS, { tipo: 'portao' }), em(X.hall, { tipo: 'ronda' }), em(X.jardim, { tipo: 'ronda' }),
   ];

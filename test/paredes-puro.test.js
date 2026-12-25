@@ -157,7 +157,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
   it('120 sementes: tudo construído, rampa ≤ 30°, órbita do Golem livre de cidade e de base', async () => {
     const P = await importar('paredes.js');
     const falhas = [];
-    let ms = 0, contagem = null, daEstrada = 0;
+    let ms = 0, contagem = null, daEstrada = 0, doMorro = 0;
     for (let s = 0; s < 120; s++) {
       const semente = s === 0 ? 424242 : (Math.imul(s, 2654435761) >>> 0);
       const t = await Bots.createBotTerrain(semente);
@@ -180,7 +180,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
       }
       for (const st of pl.sites) if (st.type !== 'cidade' && t.heightAt(st.x, st.z) < t.WATER_LEVEL + 1.5)
         pb.push(`${st.type} dentro d'água`);
-      if (contagem === null) { contagem = m.paredes.length; daEstrada = m.origens.filter(o => o === 'ponte' || o === 'parada').length; }
+      if (contagem === null) { contagem = m.paredes.length; daEstrada = m.origens.filter(o => o === 'ponte' || o === 'parada').length; doMorro = m.origens.filter(o => o === 'favela').length; }
       if (pb.length) falhas.push(`${semente}: ${pb.join('; ')}`);
     }
     assert.deepEqual(falhas, []);
@@ -206,7 +206,9 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // 1143 → 1176: a frente dos térreos sem sala (pilares, testeira, toldo: 44
     // lajes) no lugar das 16 da porta, que ficavam DENTRO do pódio e ninguém
     // via, e de 3 marquises; mais 8 testeiras nos 4 térreos que se atravessam
-    assert.equal(contagem - daEstrada, 1176, 'a semente 424242 devia ter 1176 paredes fora da estrada (sem o cofre)');
+    // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
+    assert.equal(contagem - daEstrada - doMorro, 1176, 'a semente 424242 devia ter 1176 paredes fora da estrada e do morro (sem o cofre)');
+    assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
     assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');
   });
