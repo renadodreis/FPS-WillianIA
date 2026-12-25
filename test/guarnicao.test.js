@@ -172,6 +172,23 @@ describe('Guarnição do morro', () => {
     assert.ok(mediu > 0, 'pré-condição: nenhum ferido de posto brigou na rua ainda recuando');
   });
 
+  /* quem limpou 38 procurava os três últimos pelo morro: no respiro eles paravam onde
+     estavam, e iam para onde ele tinha estado 40 s antes */
+  it('os três últimos vêm até ele, sem esperar o respiro, e vão atrás se ele muda de lugar', async () => {
+    for (const semente of [1, 3, 6]) {
+      const P = await noMorro(M, { semente, onde: { x: 420, z: 25 } }), olho = new P.THREE.Vector3(), alvo = new P.THREE.Vector3(), todos = [...P.G.tropa]; P.passo(1);
+      const fica = todos.map((e, i) => [(i + 1) * 7919 * semente % 1009, e]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(q => q[1]);
+      for (const e of todos) if (!fica.includes(e)) deitar(P, e);
+      for (const [x, z] of [[485, 27.6], [500, -10], [492, 74]]) {                       // da praça a um beco do norte, e dali ao campinho
+        P.por(430, 22.5); P.passo(0.5); P.por(x, z);                             // some da vista deles na estrada, e não onde vai aparecer: o que eles sabem é velho
+        const t0 = P.t, veio = new Map(), R = P.G.rotas, no = q => R.perto(q.x, q.y, q.z), dist = R.campo(no(P.player.pos)).dist;
+        const prazo = new Map(fica.map(e => [e, 12 + dist[no(e.group.position)] / (e.heavy ? 1.9 : 2.8)]));      // o caminho dele a passo de escada, e 12 s de folga: o robô é lento
+        P.passo(Math.max(...prazo.values()), () => { olho.copy(P.player.pos).y += 1.62; for (const e of fica) { alvo.copy(e.group.position).y += 1.35; if (!veio.has(e) && olho.distanceTo(alvo) < 45 && P.linhaLivre(olho, alvo)) veio.set(e, P.t - t0); } return veio.size < 3; });
+        for (const e of fica) assert.ok(veio.get(e) <= prazo.get(e), `semente ${semente}, em (${x}; ${z}): ${e.name} ${veio.has(e) ? `levou ${veio.get(e).toFixed(0)} s` : 'não apareceu'}; o caminho pede ${prazo.get(e).toFixed(0)}`);
+      }
+    }
+  });
+
   it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
     let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
     P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);
