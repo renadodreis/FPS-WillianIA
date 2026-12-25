@@ -85,6 +85,7 @@ function trechos(K, { a0, a1, y, pt, livre, marcas }) {
 function cola(o, v, arte, u0, u1, y0, y1, e, dist = 0.012) { o.face(v.l, v.f + v.s * dist, u0, u1, y0, y1, e, arte && uvDaArte(arte)); }
 /* saliência rente à fachada, `p` para fora: um chanfro só, que cai para a rua (ou, no alto, para quem olha de baixo) */
 function saliente(o, v, u0, u1, y0, y1, p, e, alto = true) {
+  if (o.leve) return;
   const a = v.f, b = v.f + v.s * p, ya = alto ? y0 : y1, yb = alto ? y1 : y0, w = (d, y, u) => (v.x ? [d, y, u] : [u, y, d]), baixo = Math.min(ya, yb) === ya ? [a, ya] : [b, yb], cima = baixo[0] === a ? [b, yb] : [a, ya];
   // anti-horário visto da rua: a face L anda ao contrário em z, a N ao contrário em x
   const [e0, e1] = v.l === 'L' || v.l === 'N' ? [u1, u0] : [u0, u1]; o.quad(w(...baixo, e0), w(...baixo, e1), w(...cima, e1), w(...cima, e0), e);
@@ -97,7 +98,7 @@ function janela(K, v, u, y0, larg, alt) {
   cola(o, v, arte, u - w / 2, u + w / 2, y, y + h, E(P.JANELA, LUZES[Math.floor(r() * LUZES.length)], { luz: acesa ? 0.45 + r() * 0.5 : 0, sem: Math.floor(r() * 256), tr: T.RENTE | (acesa && r() < 0.08 ? T.PISCA : 0) }));
   if (acesa) halo(K, v, u, y + h / 2, 0.5);
   if (r() < 0.34) saliente(m, v, u - w / 2 - 0.07, u + w / 2 + 0.07, y - 0.07, y, 0.09, E(P.CONCRETO, 0xc4baa8), !baixo);
-  if (r() < 0.10 && !K.celular) saliente(m, v, u - w / 2 - 0.1, u + w / 2 + 0.1, y + h, y + h + 0.06, 0.16, E(P.CONCRETO, 0xb8ae9c));
+  if (r() < 0.10) saliente(m, v, u - w / 2 - 0.1, u + w / 2 + 0.1, y + h, y + h + 0.06, 0.16, E(P.CONCRETO, 0xb8ae9c));
   if (r() < 0.25) naTinta(o, v, 'ferrugem', u - w / 2, u + w / 2, y - 0.85, y - 0.07);          // escorrido do peitoril
 }
 function portaFechada(K, v, u, y, h) {

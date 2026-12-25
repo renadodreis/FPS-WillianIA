@@ -105,7 +105,7 @@ describe('Morro do Vagalume: o desenho', () => {
     assert.ok(pior('comandos').comandos <= 7, `${pior('comandos').comandos} comandos`);
     assert.ok(pior('vertices').vertices < 60000, `malha de ${pior('vertices').vertices} vértices não entra no lote do VR (js/lotecena.js)`);
     assert.ok(pior('maiorMalha').maiorMalha < 80000, `malha de ${pior('maiorMalha').maiorMalha} triângulos não entra na oclusão (js/oclusao.js)`);
-    for (const q of M) if (q.celular) assert.ok(q.celular.tri <= q.tri, `semente ${q.semente}: celular com ${q.celular.tri} triângulos, PC com ${q.tri}`);
+    for (const q of M) if (q.celular) assert.ok(q.celular.tri < q.tri - 2000, `semente ${q.semente}: celular com ${q.celular.tri} triângulos, PC com ${q.tri}`);
   });
   it('malha sã: sem NaN, normal nula nem triângulo sem área', () => assert.equal(M.reduce((n, q) => n + q.ruins, 0), 0));
   it('nenhuma face pisca: duas tintas no mesmo plano têm ordem', t => {
