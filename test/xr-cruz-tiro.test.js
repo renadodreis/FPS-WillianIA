@@ -43,10 +43,10 @@ describe('a cruz e a bala na mesma reta', { skip: !CHROME && 'Chrome não encont
         ctrl.set(q.x, q.y, q.z, q.w);
       }, 3);
       // o eixo da arma em cada quadro DESENHADO, com a munição daquele quadro
-      const rd = MP.renderer, d0 = rd.render; let quadro = null, antes = null;
+      const rd = MP.renderer, d0 = rd.render; let quadro = null, antes = null, quadros = 0;
       rd.render = function (...a) {
         const z = d0.apply(this, a);
-        if (a[0] === MP.scene) { quadro = { d: new T.Vector3(0, 0, -1).transformDirection(G.gun.group.matrixWorld), mag: G.gun.mag }; if (antes === null || quadro.mag === antes.mag) antes = quadro; }
+        if (a[0] === MP.scene) { quadros++; quadro = { d: new T.Vector3(0, 0, -1).transformDirection(G.gun.group.matrixWorld), mag: G.gun.mag }; if (antes === null || quadro.mag === antes.mag) antes = quadro; }
         return z;
       };
       for (const i of [2, 6, 0]) {
@@ -55,10 +55,10 @@ describe('a cruz e a bala na mesma reta', { skip: !CHROME && 'Chrome não encont
         window.__A.botao('right', 'squeeze', 1); await V.esp(800);
         const e = [], cru = [];
         for (let n = 0; n < 10; n++) {
-          const g = G.gun; g.mag = g.magSize; g.reloading = false; await V.esp(350);
+          const g = G.gun; g.mag = g.magSize; g.reloading = false; await V.esp(Math.max(350, 60000 / g.rpm + 50));   // aperto antes da hora não sai (a DMR leva 400 ms entre tiros)
           antes = null; await V.quadros(2); const m0 = g.mag, q0 = antes;
           window.__A.botao('right', 'trigger', 1);
-          for (let w = 0; w < 150 && g.mag === m0; w++) await V.esp(2);
+          for (const ate = quadros + 25; quadros < ate && g.mag === m0;) await V.esp(2);
           window.__A.botao('right', 'trigger', 0);
           if (g.mag === m0 || !q0) continue;
           e.push(antes.d.angleTo(new T.Vector3(...G.miraDoTiro().direcao)) * 57.3);
@@ -73,7 +73,7 @@ describe('a cruz e a bala na mesma reta', { skip: !CHROME && 'Chrome não encont
     });
     for (const a of r) console.log(`      ${a.nome.padEnd(22)} ${a.n} tiros · tela × bala ${a.erro.toFixed(3)}° em média, ${a.pior.toFixed(3)}° no pior`);
     for (const a of r) {
-      assert.ok(a.n >= 7, `${a.nome}: só ${a.n} tiros saíram`);
+      assert.ok(a.n >= 9, `${a.nome}: só ${a.n} tiros saíram`);
       assert.ok(a.pior < 0.03, `${a.nome}: a bala saiu a ${a.pior.toFixed(2)}° da arma desenhada`);
     }
   });
