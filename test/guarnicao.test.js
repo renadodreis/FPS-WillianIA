@@ -192,6 +192,16 @@ describe('Guarnição do morro', () => {
     }
   });
 
+  /* no headset o painel tem um lugar só e aviso de evento espera a vez: com um por morte, o
+     morro já era seu e o painel ainda dizia "FALTA UM" */
+  it('quem derruba vários de uma vez lê um aviso só, com o número que falta, e nenhum depois do último', async () => {
+    const P = await noMorro(M, { onde: { x: 492, z: 74 } }), T = P.G.tropa, leva = (de, ate) => { const n = P.avisos.length; for (const e of T.slice(de, ate)) deitar(P, e); P.passo(0.6); return P.avisos.slice(n).map(a => a.titulo).filter(x => x !== 'FOGUETE NO AR'); };
+    P.passo(0.5); const total = T.length;
+    assert.deepEqual(leva(0, total - 21), [], 'avisou antes de faltarem 20'); assert.deepEqual(leva(total - 21, total - 19), ['FALTAM 19']); assert.deepEqual(leva(total - 19, total - 17), [], 'repetiu o mesmo marco');
+    assert.deepEqual(leva(total - 17, total - 2), ['FALTAM 2']); assert.match(P.avisos.at(-1).sub, /últimos vêm/); assert.deepEqual(leva(total - 2, total), ['MORRO DOMINADO']);
+    assert.deepEqual([...new Set(P.avisos.map(a => a.canal))], ['morro'], 'avisos do morro em mais de um canal: no headset, um espera o outro');
+  });
+
   it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
     let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
     P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);
