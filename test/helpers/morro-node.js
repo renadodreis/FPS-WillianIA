@@ -33,19 +33,30 @@ function chaoSobre(heightAt, pisos) {
   };
 }
 
-/* um carro parado ou andando, com as caixas e a vida de verdade (js/veiculo-vida.js),
-   composto nas paredes como o game.js faz */
-async function carroNoMorro(P, tipo, x, z, giro = 0) {
-  const VV = await importar('veiculo-vida.js'), T = VV.TIPOS[tipo], q = new P.THREE.Quaternion().setFromAxisAngle(new P.THREE.Vector3(0, 1, 0), giro), g = P.Car.group.position;
-  const item = { id: 1, tipo, vida: T.vida, vidaMax: T.vida, inteiro: true, pose: { get x() { return g.x; }, get y() { return g.y; }, get z() { return g.z; }, q } };
-  const itens = [item], raioDoMundo = P.S.rayHit, seg = P.S.segBlocked;
-  Object.assign(P.V, { item, balas: [], meu: () => (P.state.driving ? item : null), raio: (o, d, m, ig = null) => VV.raioNaFrota(o, d, m, itens, ig),
-    acertarBala(it, dano, arma, ponto) { P.V.balas.push({ t: P.t, dano, ponto: ponto.clone() }); if (it.inteiro && (it.vida -= VV.danoDeBalaNoVeiculo(arma, dano)) <= 0) { it.inteiro = false; P.V.queimou = P.t; } } });
+/* o veículo do jogador, com as caixas e a vida de verdade (js/veiculo-vida.js), composto nas
+   paredes como o game.js faz. `P.V.balas`: cada bala na lataria, de onde veio e onde parou */
+async function veiculoNoMorro(P, tipo, g, q, dentro) {
+  const VV = await importar('veiculo-vida.js'), T = VV.TIPOS[tipo], raioDoMundo = P.S.rayHit, seg = P.S.segBlocked;
+  const item = { id: 1, tipo, vida: T.vida, vidaMax: T.vida, inteiro: true, pose: { get x() { return g.x; }, get y() { return g.y; }, get z() { return g.z; }, q } }, itens = [item];
+  Object.assign(P.V, { item, balas: [], meu: () => (dentro() ? item : null), raio: (o, d, m, ig = null) => VV.raioNaFrota(o, d, m, itens, ig),
+    acertarBala(it, dano, arma, ponto, de) { P.V.balas.push({ t: P.t, dano, ponto: ponto.clone(), de: de.clone() }); if (it.inteiro && (it.vida -= VV.danoDeBalaNoVeiculo(arma, dano)) <= 0) { it.inteiro = false; P.V.queimou = P.t; } } });
   P.S.rayHit = (o, d, m, ig = null) => { const h = VV.raioNaFrota(o, d, m, itens, ig); return Math.min(raioDoMundo(o, d, m), h ? h.t : Infinity); };
   P.S.segBlocked = (a, b, ig = null) => seg(a, b) || !!VV.segmentoNaFrota(a, b, itens, ig);
+  return T;
+}
+/* um carro parado ou andando */
+async function carroNoMorro(P, tipo, x, z, giro = 0) {
+  const g = P.Car.group.position, T = await veiculoNoMorro(P, tipo, g, new P.THREE.Quaternion().setFromAxisAngle(new P.THREE.Vector3(0, 1, 0), giro), () => P.state.driving);
   P.estacionar = (cx, cz) => { g.set(cx, P.groundAt(cx, cz, 1e3) + T.acimaDoChao, cz); P.player.pos.set(cx, P.M.heightAt(cx, cz), cz); };
   P.estacionar(x, z); P.state.driving = true;
-  return item;
+  return P.V.item;
+}
+/* o helicóptero: `P.voar(x, y, z)` põe o trem de pouso ali e, como js/heli.js, o jogador no
+   chão que está debaixo dele */
+async function helicopteroNoMorro(P) {
+  await veiculoNoMorro(P, 'heli', P.heli, new P.THREE.Quaternion(), () => P.state.flying);
+  P.voar = (x, y, z) => { P.state.flying = true; P.heli.set(x, y, z); P.player.pos.set(x, P.groundAt(x, z, y), z); };
+  return P.V.item;
 }
 
 async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} } = {}) {
@@ -57,7 +68,7 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   const groundAt = chaoSobre(M.heightAt, M.pisos), player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), dead: false, crouchT: 0, health: 1e9, maxHealth: 100, armor: 0 };
   const P = { THREE, player, S, M, groundAt, t: 0, golpes: [], tracos: [], avisos: [], pontos: 0, rojoes: [], V: { meu: () => null, raio: () => null, acertarBala() {} }, state: { driving: false, flying: false }, tiro: { pos: new THREE.Vector3(), t: -99 } };
   const Car = { speedKmh: () => P.kmh || 0, group: { position: new THREE.Vector3(1e6, 0, 1e6) }, chassisBody: { velocity: new THREE.Vector3() } };
-  P.Car = Car;
+  P.Car = Car; P.heli = new THREE.Vector3(1e6, 0, 1e6);
   P.E = createEnemies({ CFG: { ENEMY_COUNT: 0, WORLD_SIZE: 1100, VIEW_DIST: 420 }, clamp: U.clamp, lerp: U.lerp, rand, TAU: U.TAU, _v1: U._v1,
     heightAt: M.heightAt, groundAt, retaNoRelevo: M.retaNoRelevo, slopeAt: M.slopeAt, terrainNormal: (x, z, o) => o.set(0, 1, 0), WATER_LEVEL: M.WATER_LEVEL, obstaclesNear: () => [], SFX: mudo,
     FX: { ...mudo, burst: nada, spawnTracer: (a, b) => P.tracos.push({ t: P.t, a: a.clone(), b: b.clone() }) },
@@ -67,7 +78,7 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   P.D = diretorDe(player);
   const { linhaLivre } = await importar('aihelpers.js');
   P.linhaLivre = (a, b) => linhaLivre(a, b, { Structures: S, heightAt: M.heightAt, retaNoRelevo: M.retaNoRelevo });
-  P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car, Structures: S, groundAt, lastShotInfo: P.tiro, dentro: M.dentro, semente,
+  P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car, Structures: S, groundAt, lastShotInfo: P.tiro, dentro: M.dentro, semente, heli: P.heli, voo: () => P.heli.y - M.heightAt(P.heli.x, P.heli.z),
     rojao: { soltar: q => P.rojoes.push({ t: P.t, x: q.x, y: q.y, z: q.z }), update: nada, recomecar: nada }, avisar: a => P.avisos.push({ t: P.t, ...a }), addScore: n => { P.pontos += n; }, ...guarnicao });
   P.por = (x, z, y = M.heightAt(x, z)) => { player.pos.set(x, groundAt(x, z, y + 0.1), z); return player.pos; };
   if (onde) P.por(onde.x, onde.z, onde.y);
@@ -107,4 +118,4 @@ function aVista(P, ate = 45) {
 /* um tiro do jogador, que o morro ouve */
 function atirar(P, e, dano) { P.tiro.pos.copy(P.player.pos); P.tiro.t = P.t; return e.damage(dano, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), false); }
 
-module.exports = { morroReal, noMorro, carroNoMorro, chaoSobre, subida, andar, aVista, atirar };
+module.exports = { morroReal, noMorro, carroNoMorro, helicopteroNoMorro, chaoSobre, subida, andar, aVista, atirar };

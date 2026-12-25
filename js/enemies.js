@@ -33,10 +33,14 @@ export function createEnemies(deps) {
      bala no PEITO agachado (0,95 m), através do caixote (80 de dano medido,
      test/pve-parede.test.js). */
   const mundo = { Structures, heightAt, retaNoRelevo, obstaclesNear };
-  /* quem guarda um lugar (js/guarnicao.js) atira no CARRO do jogador: a visada dele
-     passa pela lataria de quem ele procura, e a bala para nela. Os outros seguem sem
-     ver quem dirige, como sempre foi */
-  const carroDoAlvo = e => (Veiculos && state && state.driving && e.plan && e.plan.mente ? Veiculos.meu() : null);
+  /* QUEM DIRIGE ESTÁ DENTRO DA LATARIA: todo soldado atira no CARRO. A visada passa pela
+     lataria de quem ele procura, a bala para nela, e quem está dentro sai quando pega fogo.
+     Valia só para a tropa do morro: ao lado de uma base, 6,4 s matavam o motorista e
+     deixavam o carro inteiro. O HELICÓPTERO está fora de alvo (js/aihelpers.js), menos para
+     quem a mente manda atirar nele: `e.noAr` (js/guarnicao.js) */
+  const carroDoAlvo = () => (Veiculos && state && state.driving ? Veiculos.meu() : null);
+  const heliDoAlvo = e => (Veiculos && e.noAr && state && state.flying ? Veiculos.meu() : null);
+  const meioDe = (v, out) => out.set(v.pose.x, v.pose.y + (v.tipo === 'heli' ? 1.15 : 0.35), v.pose.z);
   const semCarro = { Structures: { rayHit: (o, d, max) => Structures.rayHit(o, d, max, Veiculos.meu()) }, heightAt, retaNoRelevo, obstaclesNear };
   const hasLOS = (from, to) => linhaLivre(from, to, mundo);
   // o jogador está ao alcance do PvE? (morto não; no helicóptero não — ver aihelpers)
@@ -48,7 +52,7 @@ export function createEnemies(deps) {
   // temporários PRÓPRIOS: o `_v3` de game.js era o olho do jogador E o fim do
   // traçante de um tiro errado — o erro de um soldado virava a "visão" do
   // próximo da lista (o de trás da parede passava a ver o jogador)
-  const _pOlho = new THREE.Vector3(), _eOlho = new THREE.Vector3(), _eFim = new THREE.Vector3(),
+  const _pOlho = new THREE.Vector3(), _eOlho = new THREE.Vector3(), _eFim = new THREE.Vector3(), _noAlto = new THREE.Vector3(),
     _eV = new THREE.Vector3(), _eN = new THREE.Vector3();
 
   /* raio em que o soldado OUVE o tiro do jogador (sentidos, lá embaixo) — e
@@ -74,7 +78,7 @@ export function createEnemies(deps) {
      o último o pôs: quem está na tela não dá pulo. Antes, além de 160 m, a lista
      inteira pensava no mesmo quadro (65 de 65, picos de 3 ms). */
   const PERTO = 60, MEIO = 120, MEIO_S = 1 / 15, LONGE_S = 1 / 5;
-  const BALA_NO_CARRO = 16, ALCANCE_NO_CARRO = 120;
+  const BALA_NO_CARRO = 16, BALA_NO_HELI = 22, ALCANCE_NO_CARRO = 120;
   /* A MENTE DE FORA (`plano.mente`, js/guarnicao.js e js/chefe.js) recebe em `ordem` o que
      ele percebe e escreve ali o que ele faz neste pensamento.
      Percebe: ve (o jogador, agora), d (m até ele), rumo (o ângulo até ele), t.
@@ -224,7 +228,7 @@ export function createEnemies(deps) {
       senseAcc: rand(0.15), losT: -99, alertT: 0, agora: 0,
       burstLeft: 0, nextBurst: rand(1, 2), nextShot: 0, flashT: 0,
       ragVel: new THREE.Vector3(), deadT: 0, respawnT: 0,
-      passo: novoPasso(), medo: 0, avisoAte: 0, provocadoAte: -99, posto: null, postoAte: 0, olharBase: 0, paradoAte: 0, chegouEm: 0, tiroOuvido: -99,
+      noAr: false, passo: novoPasso(), medo: 0, avisoAte: 0, provocadoAte: -99, posto: null, postoAte: 0, olharBase: 0, paradoAte: 0, chegouEm: 0, tiroOuvido: -99,
       mira: new THREE.Vector3(), miraEm: -99, preso: false, contem: 0,
       // o trecho entre dois pensamentos: de onde, até onde, onde o corpo está, quanto dura, quanto já passou e o tempo que se deve ao corpo
       de: new THREE.Vector3(), para: new THREE.Vector3(), onde: new THREE.Vector3(), deYaw: 0, dura: 0, espera: 0, deve: 0,
@@ -294,25 +298,26 @@ export function createEnemies(deps) {
 
   /* tiro do inimigo: hitscan com spread, tracer e chance de errar */
   const _eFrom = new THREE.Vector3(), _eTo = new THREE.Vector3(), _eDir = new THREE.Vector3();
+  const canoDe = e => (e.heavy ? 1.2 : 1.45) * e.group.scale.y;      // a altura do cano desenhado
   /* O RISCO DA BALA para antes do olho. Ele tem 2,5 cm: a meio metro da câmera era uma
      faixa laranja atravessando a tela, em todo tiro que vinha de frente. O que passa ao
      lado (a contenção, a 1,2 m) continua passando inteiro. À queima-roupa fica só o clarão */
   const RENTE = 1.1, PARA_A = 2.2, _eR = new THREE.Vector3(), _eRumo = new THREE.Vector3();
-  function risco(de, ate) {
+  function risco(de, ate, heli = null) {
     _eRumo.copy(ate).sub(de); let L = _eRumo.length(); _eRumo.divideScalar(L || 1);
-    _eR.copy(olhoDoJogador(_pOlho)).sub(de);
+    _eR.copy(heli ? meioDe(heli, _pOlho) : olhoDoJogador(_pOlho)).sub(de);
     const ao = _eR.dot(_eRumo), fora2 = _eR.lengthSq() - ao * ao;
     if (ao > 0 && fora2 < RENTE * RENTE) L = Math.min(L, ao - Math.sqrt(PARA_A * PARA_A - fora2));
     if (L > 0.4) FX.spawnTracer(de, _eR.copy(de).addScaledVector(_eRumo, L), 0xff8866);
   }
   function enemyFire(e) {
     e.flashT = 0.06;
-    _eFrom.copy(e.group.position); _eFrom.y += (e.heavy ? 1.2 : 1.45) * e.group.scale.y;   // a altura do cano desenhado
+    _eFrom.copy(e.group.position); _eFrom.y += canoDe(e);
     SFX.enemyShot(_eFrom); // som sai do cano: dá pra achar de onde levou tiro
     // mira no peito; se o peito está coberto e a cabeça não (quem espia por
     // cima da cobertura), mira na cabeça
-    const carro = carroDoAlvo(e);
-    if (carro) { _eTo.copy(Car.group.position); _eTo.y += 0.35; }
+    const heli = heliDoAlvo(e), carro = heli || carroDoAlvo();
+    if (carro) meioDe(carro, _eTo);
     else { peitoDoJogador(_eTo); if (!hasLOS(_eFrom, _eTo)) olhoDoJogador(_eTo); }
     // atira para onde a MIRA está; ela persegue o corpo com atraso (ARMAS)
     _eDir.copy(_eTo).sub(_eFrom);
@@ -321,7 +326,7 @@ export function createEnemies(deps) {
     if (e.contem) {                    // contenção: passa de 1,2 a 2 m ao lado, à vista e ao ouvido, e não fere
       const lado = e.contem * sorte(1.2, 2) / Math.max(4, _eFrom.distanceTo(_eTo)), dx = _eDir.x;
       _eDir.x += _eDir.z * lado; _eDir.z -= dx * lado; _eDir.y += sorte(0, 0.02);
-    } else { const abre = e.arma.erro; _eDir.x += rand(-abre, abre); _eDir.y += rand(-abre / 1.5, abre / 1.5); _eDir.z += rand(-abre, abre); }
+    } else { const abre = heli ? Math.min(e.arma.erro, 1 / _eFrom.distanceTo(_eTo)) : e.arma.erro; _eDir.x += rand(-abre, abre); _eDir.y += rand(-abre / 1.5, abre / 1.5); _eDir.z += rand(-abre, abre); }
     _eDir.normalize();
     if (carro) return tiroNoCarro(carro);
     // aproximação mais próxima do raio ao alvo
@@ -372,9 +377,10 @@ export function createEnemies(deps) {
   function tiroNoCarro(carro) {
     const h = Veiculos.raio(_eFrom, _eDir, ALCANCE_NO_CARRO), ate = h ? h.t : ALCANCE_NO_CARRO, bate = primeiroObstaculo(_eFrom, _eDir, ate, semCarro);
     _eFim.copy(_eFrom).addScaledVector(_eDir, Math.min(bate, ate));
-    risco(_eFrom, _eFim); SFX.passagem?.(_eFrom, _eFim);
+    const noHeli = carro.tipo === 'heli';
+    risco(_eFrom, _eFim, noHeli ? carro : null); SFX.passagem?.(_eFrom, _eFim);
     if (bate < ate) { deps.somImpacto?.(_eFim); FX.burst(_eFim, _eN.copy(_eDir).negate(), 'spark'); }
-    else if (h && h.alvo === carro) Veiculos.acertarBala(carro, BALA_NO_CARRO, 'FUZIL', _eFim);
+    else if (h && h.alvo === carro) { SFX.impacto?.(_eFim, 'metal'); Veiculos.acertarBala(carro, noHeli ? BALA_NO_HELI : BALA_NO_CARRO, 'FUZIL', _eFim, _eFrom); }
   }
 
   /* quem viu avisa quem está ao lado: os dois mais próximos, não o mapa */
@@ -455,15 +461,17 @@ export function createEnemies(deps) {
 
       /* ---------- sentidos (escalonado p/ performance) ---------- */
       e.senseAcc += q;
-      const rumoP = Math.atan2(player.pos.x - g.position.x, player.pos.z - g.position.z), podeVer = alcancavel() && !D.emGraca;
+      const rumoP = Math.atan2(player.pos.x - g.position.x, player.pos.z - g.position.z), heli = heliDoAlvo(e), podeVer = (heli ? !player.dead : alcancavel()) && !D.emGraca;
+      const dAlvo = heli ? meioDe(heli, _noAlto).distanceTo(g.position) : dPlayer;      // voando, player.pos é o chão debaixo dele
       let sees;
       if (e.senseAcc > 0.16) {
         const passou = Math.min(0.4, e.senseAcc), sabe = e.fsm !== 'PATRULHA';
         e.senseAcc = 0;
         const alcance = (sabe ? VE_ATENTO : VE) * ((e.plan && e.plan.ve) || 1) * (1 - 0.35 * ((scene.userData && scene.userData.noite) || 0));
         // vê a CABEÇA (olho da câmera), não um olho fixo de quem está em pé
-        const ve = podeVer && dPlayer < alcance && (sabe || noCampo(dPlayer, anguloCurto(rumoP - e.yaw), alcance, false)) &&
-          linhaLivre(_eOlho.set(g.position.x, g.position.y + 1.7 * g.scale.y, g.position.z), olhoDoJogador(_pOlho), carroDoAlvo(e) ? semCarro : mundo);
+        // e o helicóptero, do CANO: atrás do parapeito o olho passava por cima e a rajada inteira parava no muro
+        const ve = podeVer && (heli || (dPlayer < alcance && (sabe || noCampo(dPlayer, anguloCurto(rumoP - e.yaw), alcance, false)))) &&
+          linhaLivre(_eOlho.set(g.position.x, g.position.y + (heli ? canoDe(e) : 1.7 * g.scale.y), g.position.z), heli ? _noAlto : olhoDoJogador(_pOlho), heli || carroDoAlvo() ? semCarro : mundo);
         e.medo = ve ? Math.min(1, e.medo + passou / tempoDeNotar(dPlayer, alcance, player.crouchT || 0)) : Math.max(0, e.medo - passou / 3.5);
         sees = ve && (sabe || e.medo >= 1);
         if (ve && !sees && e.medo > 0.3) e.olharPara = rumoP;            // desconfiou: para e encara
@@ -493,7 +501,7 @@ export function createEnemies(deps) {
       if (e.fsm !== 'PATRULHA') { e.wpMelhor = undefined; e.olharPara = null; } // volta à patrulha com o relógio zerado
       if (cena) e.burstLeft = 0;
       else if (M) {
-        ordem.ve = sees; ordem.d = dPlayer; ordem.rumo = rumoP; ordem.t = t;
+        ordem.ve = sees; ordem.d = dAlvo; ordem.rumo = rumoP; ordem.t = t;
         ordem.estado = e.fsm; ordem.alvo = ordem.olhar = null; ordem.vel = ordem.queda = 0; ordem.chega = 0.6; ordem.espaco = 1; ordem.mira = ordem.insiste = ordem.cruzado = ordem.segue = ordem.trilho = ordem.ceu = false;
         M.decidir(e, q, ordem);
         e.fsm = ordem.estado; moveTarget = ordem.alvo; moveSpeed = ordem.vel; aiming = ordem.mira; olhar = ordem.olhar;
@@ -580,7 +588,7 @@ export function createEnemies(deps) {
       const C = e.corpo, pose = C.pose, atirando = e.avisoAte || e.burstLeft > 0;
       const ceu = !!M && ordem.ceu;
       pose.mira = ceu ? 1 : aiming ? (atirando ? 1 : 0.7) : e.fsm === 'ALERTA' ? 0.35 : 0;
-      pose.alto = ceu ? 1.15 : aiming ? clamp(Math.atan2(player.pos.y + 1.3 - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, 0.6) : 0;
+      pose.alto = ceu ? 1.15 : aiming ? clamp(Math.atan2((heli ? _noAlto.y : player.pos.y + 1.3) - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, heli ? 1.15 : 0.6) : 0;
       const desvio = e.fsm === 'PATRULHA' ? Math.sin(t * 0.6 + e.id) * 0.35 : clamp(anguloCurto(rumoP - e.yaw), -0.9, 0.9);
       pose.cabeca += (desvio - pose.cabeca) * Math.min(1, q * 5);
       pose.aviso = e.avisoAte ? clamp(1 - (e.avisoAte - t) / e.arma.aviso, 0, 1) : 0;
@@ -594,27 +602,27 @@ export function createEnemies(deps) {
         e.socoT += q / 0.95; pose.golpe = e.socoT;
         if (!e.socou && e.socoT > 0.55) {
           e.socou = true;
-          if (alcancavel() && dPlayer < 2.5 && Math.abs(anguloCurto(rumoP - e.yaw)) < 0.8 && !meleeBlocked(g, player.pos, Structures, obstaclesNear))
+          if (alcancavel() && !carroDoAlvo() && dPlayer < 2.5 && Math.abs(anguloCurto(rumoP - e.yaw)) < 0.8 && !meleeBlocked(g, player.pos, Structures, obstaclesNear))
             playerDamage(e.heavy ? 16 : 9, g.position, { type: 'enemy' });
         }
         if (e.socoT >= 1) { e.socoT = pose.golpe = -1; }
-      } else if (aiming && !e.suit && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
+      } else if (aiming && !e.suit && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !carroDoAlvo() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
         e.nextMelee = t + 2.4; e.socoT = 0; e.socou = false;
       }
 
       /* ---------- ataque em rajadas ----------
          contra a lataria valem quatro de cada vez, e não dois: quem está dentro não se fere */
-      const peso = cruzado || carroDoAlvo(e) ? 1 : e.peso, A = e.arma;
+      const peso = cruzado || carroDoAlvo() ? 1 : e.peso, A = e.arma;
       if (aiming && e.socoT < 0) {
         if (e.burstLeft > 0) {
           if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + A.cadencia; enemyFire(e); if (!e.burstLeft) D.soltar(e, cruzado ? 0 : sorte(0.8, 1.2)); }
         } else if (e.avisoAte) {
-          if (!e.contem) D.pedir(e, peso, dPlayer, true);
+          if (!e.contem) D.pedir(e, peso, dAlvo, true);
           if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = A.rajada; e.nextShot = t; e.nextBurst = t + rand(...A.pausa); }
         } else if (t >= e.nextBurst) {
           // só ergue a arma quem tem a vez; os outros se mexem e esperam
-          const vez = D.pedir(e, peso, dPlayer, D.relogio < e.provocadoAte || dPlayer < (M ? 5 : 9) || (!!M && ordem.insiste));   // no beco todo mundo está a 9 m
-          e.contem = vez || e.heavy || !D.conter(dPlayer, sorte) ? 0 : sorte() < 0.5 ? -1 : 1;
+          const vez = D.pedir(e, peso, dAlvo, D.relogio < e.provocadoAte || dPlayer < (M ? 5 : 9) || (!!M && ordem.insiste));   // no beco todo mundo está a 9 m
+          e.contem = vez || heli || e.heavy || !D.conter(dPlayer, sorte) ? 0 : sorte() < 0.5 ? -1 : 1;
           if (vez || e.contem) { e.avisoAte = t + A.aviso; if (SFX.enemyAim) SFX.enemyAim(g.position); }
           else e.nextBurst = t + 0.35;
         }
@@ -630,7 +638,7 @@ export function createEnemies(deps) {
     for (const e of list) {
       Object.assign(e.passo, novoPasso()); e.corpo.viver(); e.dura = 0;
       e.medo = e.avisoAte = e.paradoAte = e.nextMelee = e.miraEm = e.contem = 0; e.provocadoAte = e.tiroOuvido = e.losT = -99; e.socoT = -1; e.posto = null;
-      e.colete = e.placa; e.corpo.classe = e.veste;
+      e.colete = e.placa; e.corpo.classe = e.veste; e.noAr = false;
     }
   }
 
@@ -648,5 +656,8 @@ export function createEnemies(deps) {
                  no lugar da patrulha; `ordem` está lá em cima */
   const criar = plano => noSeed(() => makeEnemy(list.length, plano));
 
-  return { list, update, recomecar, criar, reto: passo.reto };
+  /* a linha de tiro de um ponto a outro, pela regra de quem atira; o veículo do jogador não conta */
+  const visada = (a, b) => linhaLivre(a, b, semCarro);
+
+  return { list, update, recomecar, criar, reto: passo.reto, visada };
 }

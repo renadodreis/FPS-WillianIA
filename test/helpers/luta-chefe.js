@@ -34,7 +34,7 @@ async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null,
   P.bolsa = bolsa = createPickups({ heightAt: M.heightAt, groundAt: P.groundAt, WATER_LEVEL: M.WATER_LEVEL, SFX: { pickup: nada }, scene: new P.THREE.Scene(), Structures: P.S, showBanner: nada, centerMsg: nada, getGun: () => P.arma,
     updateAmmoHUD: nada, updateInvHUD: nada, updateArmorHUD: nada, player: P.player, inventory: P.inventario, worldSeed: semente });
   P.estouros = []; P.premios = []; P.registros = []; P.bosses = []; P.flags = { chefe: false }; P.ativo = true; P.danoDoChefe = 0;
-  real = P.C = criarChefe({ morro: M.morro, Enemies: P.E, player: P.player, state: P.state, Structures: P.S, groundAt: P.groundAt, lastShotInfo: P.tiro, scene: new P.THREE.Scene(), semente,
+  real = P.C = criarChefe({ morro: M.morro, Enemies: P.E, player: P.player, state: P.state, Structures: P.S, groundAt: P.groundAt, lastShotInfo: P.tiro, heli: P.heli, scene: new P.THREE.Scene(), semente,
     playerDamage: bate, explodir: p => P.estouros.push({ t: P.t, p: p.clone(), vida: P.player.health }), Pickups: { spawn: bolsa.spawn, farol: bolsa.farol, entregar: o => { P.premios.push(o); bolsa.entregar(o); } }, arma: ouro ? P.arma : null, MFlags: P.flags, Bosses: P.bosses,
     barra: { registrar: o => P.registros.push(o) }, avisar: a => (avisos || P.avisos).push({ t: P.t, ...a }), setTimeScale: v => P.setTempo && P.setTempo(v), reforco: (n, q) => P.G.reforco(n, q), restam: () => P.restam ?? P.G.restam, ativo: () => P.ativo });
   P.andar = (seg, cada, dt = 1 / 60) => P.passo(seg, (t, d) => { P.C.update(d, t); P.bolsa.update(d, t); return cada ? cada(t, d) : undefined; }, dt);

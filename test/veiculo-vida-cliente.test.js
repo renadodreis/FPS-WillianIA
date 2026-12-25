@@ -33,9 +33,9 @@ function montar(opts = {}) {
     { cfg: { name: 'CAMINHÃO MILITAR' }, group: grupo(80, 0, 0, Math.PI / 2) },
   ];
   const state = { driving: false, flying: false };
-  const Car = { vehicles, group: vehicles[0].group,
+  const Car = { vehicles, group: vehicles[0].group, nearest: p => vehicles.map(v => ({ v, d: Math.hypot(p.x - v.group.position.x, p.y - v.group.position.y, p.z - v.group.position.z) })).sort((a, b) => a.d - b.d)[0],
     remover(v) { chamadas.remover.push(v); }, restaurar(v) { chamadas.restaurar.push(v); } };
-  const Heli = { group: grupo(0, 30, 0), remover() { chamadas.remover.push(Heli); }, restaurar() { chamadas.restaurar.push(Heli); } };
+  const Heli = { group: grupo(0, 30, 0), tryEnter() { state.flying = true; return true; }, remover() { chamadas.remover.push(Heli); }, restaurar() { chamadas.restaurar.push(Heli); } };
   const FX = { burst() {}, spawnParticle() {} };
   let relogio = 0;
   const Grenades = { explode(p, k) { chamadas.explode.push([p, k]); }, explodeFx(p) { chamadas.explodeFx.push(p); } };
@@ -46,6 +46,15 @@ function montar(opts = {}) {
       codigoDaArma: g => (g && g.codigo) || null, agora: () => relogio, ...opts } };
 }
 const X = { x: 1, y: 0, z: 0 };
+/* o mínimo de página que a barra usa: elementos com estilo e filhos */
+function elemento(doc) {
+  const style = { set cssText(t) { for (const par of t.split(';')) { const [k, v] = par.split(':'); if (v) this[k.trim()] = v.trim(); } } };
+  return { ownerDocument: doc, style, textContent: '', filhos: [], append(...e) { this.filhos.push(...e); }, prepend(...e) { this.filhos.unshift(...e); } };
+}
+function velocimetro(mobile = false) {
+  const doc = { documentElement: { classList: { contains: c => mobile && c === 'mobile' } }, createElement: () => elemento(doc) };
+  return elemento(doc);
+}
 
 /* até onde a lataria vai no eixo k (0 comprimento, 2 largura), na altura y e no
    meio do carro: a face da peça mais saliente que cruza essa linha */
@@ -163,6 +172,39 @@ describe('js/veiculos.js — o cliente da vida do veículo', () => {
     assert.equal(m.chamadas.explodeFx.length + m.chamadas.explode.length, 0, 'refez a explosão de quem já tinha explodido');
     assert.equal(F.porId(1).inteiro, false);
     assert.equal(F.porId(2).vida, 900);
+  });
+
+  /* medido na campanha: 13,6 s parado debaixo de fogo, com 364 dos 780 gastos, sem a tela dizer nada */
+  it('no primeiro tiro a tela mostra de onde veio e quanto resta do veículo; a pé, e no veículo dos outros, nada', () => {
+    const setas = [], painel = velocimetro(), m = montar({ painel, aoApanhar: de => setas.push(de) }), F = V.criarVeiculos(m.deps), b = F.porId(0), de = { x: 30, y: 1, z: 5 };
+    const [caixa] = painel.filhos, [nome, trilho] = caixa.filhos, [cheio] = trilho.filhos, quadro = () => F.update(0.016, null);
+    F.acertarBala(b, 16, 'FUZIL', null, de); quadro(); assert.equal(setas.length, 0, 'seta de um carro em que não estou'); assert.equal(caixa.style.display, 'none');
+    F.restaurar(); m.state.driving = true; quadro(); assert.equal(caixa.style.display, 'none', 'barra com o carro inteiro');
+    F.acertarBala(b, 16, 'FUZIL', null, de); quadro();
+    assert.deepEqual(setas, [de]); assert.equal(caixa.style.display, 'block'); assert.equal(nome.textContent, 'BUGGY'); assert.equal(cheio.style.width, '98%');
+    const cor = cheio.style.background; F.aplicarVida(0, 350); quadro(); assert.equal(cheio.style.width, '45%'); assert.notEqual(cheio.style.background, cor);
+    m.state.driving = false; quadro(); assert.equal(caixa.style.display, 'none', 'barra de quem já saiu');
+    m.state.flying = true; F.aplicarVida('heli', 1090); quadro(); assert.equal(nome.textContent, 'HELICÓPTERO'); assert.equal(cheio.style.width, '50%');
+  });
+
+  it('em chamas: a quem está dentro, SAIA até o fim; a quem saiu, AFASTE-SE; e ninguém é convidado a entrar', () => {
+    const avisos = [], m = montar({ avisar: (texto, ms) => avisos.push([texto, ms]) }), F = V.criarVeiculos(m.deps), eu = { x: 10, y: 1.6, z: 2.6 }, longe = { x: 10, y: 1.6, z: 30 };
+    m.state.driving = true; assert.ok(m.Car.nearest(eu).d < 4.5, 'cenário');
+    F.queimar(0); F.update(0.016, eu); assert.equal(avisos.length, 1); assert.match(avisos[0][0], /EM CHAMAS — SAIA/); assert.equal(avisos[0][1], VV.QUEIMA_S * 1000, 'o aviso some antes do fogo');
+    m.state.driving = false; m.relogio.t = 1500; F.update(0.016, eu); F.update(0.016, eu); assert.equal(avisos.length, 2, 'aviso repetido, ou nenhum'); assert.match(avisos[1][0], /AFASTE-SE/); assert.equal(avisos[1][1], VV.QUEIMA_S * 1000 - 1500);
+    assert.ok(m.Car.nearest(eu).d > 4.5, 'convidou a entrar no carro em chamas'); F.restaurar(); m.vehicles[0].semMotor = false; assert.ok(m.Car.nearest(eu).d < 4.5, 'e no inteiro já não deixa');
+    F.queimar(1); F.update(0.016, longe); assert.equal(avisos.length, 2, 'aviso a quem está longe');
+    F.queimar('heli'); assert.equal(m.Heli.tryEnter(), false, 'entrou no helicóptero em chamas'); m.Heli.semSustentacao = false; assert.equal(m.Heli.tryEnter(), true);
+  });
+
+  /* o que o jogador via ao sair do carro em chamas: bolas de 0,5 a 1 m a 2,6 m do olho */
+  it('a fumaça e o fogo não tapam a vista de quem está do lado', () => {
+    for (const [dist, max] of [[2.6, 8], [8, 8], [1, 13]]) {
+      const bolas = [], m = montar({ rand: (a = 0, b = 1) => a + Math.random() * (b - a) }); m.deps.FX.spawnParticle = (p, v, cor, tam) => bolas.push({ x: p.x, y: p.y, z: p.z, tam });
+      const F = V.criarVeiculos(m.deps); F.queimar(0); const olho = { x: 10, y: 0.6, z: dist }; for (let i = 0; i < 400; i++) F.update(0.016, olho);
+      const graus = bolas.map(b => 2 * Math.atan(0.55 * b.tam / Math.hypot(b.x - olho.x, b.y - olho.y, b.z - olho.z)) * 57.3);      // 0,55: o raio da bola em js/fx.js
+      assert.ok(bolas.length > 100, 'cenário'); assert.ok(Math.max(...graus) < max, `a ${dist} m uma bola tapa ${Math.max(...graus).toFixed(0)}° da vista`);
+    }
   });
 
   it('JOGAR DE NOVO (solo) devolve a frota inteira', () => {

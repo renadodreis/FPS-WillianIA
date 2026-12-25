@@ -3630,6 +3630,14 @@ const coleteCheio = () => (window.__BR_active ? player.armorMax : COLETES.colete
 function updateArmorHUD() {
   ui.armorFill.style.width = (player.armor / coleteCheio() * 100) + '%';
 }
+/* a seta vermelha: de onde veio o golpe, no corpo ou na lataria */
+function setaDoGolpe(de) {
+  _euler.setFromQuaternion(camera.quaternion);
+  const worldAng = Math.atan2(de.x - player.pos.x, de.z - player.pos.z);
+  const deg = (_euler.y + Math.PI - worldAng) * 180 / Math.PI;
+  ui.dmgDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  dmgDirT = 0.9;
+}
 function playerDamage(dmg, fromPos, cause) {
   // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio). No solo, a
   // destruição da cidade tira o comando por 12 s: a bala e a granada que já vinham não contam
@@ -3662,13 +3670,7 @@ function playerDamage(dmg, fromPos, cause) {
   SFX.hurt();
   // dano é no CORPO, não na arma: as duas mãos
   XRTato.emitir('dano', { dano: dmg, letal: lethalNext });
-  if (fromPos) { // seta apontando de onde veio o dano
-    _euler.setFromQuaternion(camera.quaternion);
-    const worldAng = Math.atan2(fromPos.x - player.pos.x, fromPos.z - player.pos.z);
-    const deg = (_euler.y + Math.PI - worldAng) * 180 / Math.PI;
-    ui.dmgDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-    dmgDirT = 0.9;
-  }
+  if (fromPos) setaDoGolpe(fromPos);
   updateHealthHUD();
   if (player.health <= 0) {
     player.health = 0;
@@ -3720,6 +3722,8 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(); },
   matarOcupante: () => playerDamage(99999, null, { type: 'explosion' }),
   avisar: (msg, ms) => centerMsg(msg, ms),
+  painel: ui.speedo,
+  aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
   rayBlockedAt });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
@@ -6124,7 +6128,7 @@ noSeed(() => {
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
    os guardas: é ele que JOGAR DE NOVO devolve inteiro */
 const Chefe = noSeed(() => criarChefe({ morro: Structures.favela.montada, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat, SFX, FX, playerDamage, explodir: p => Grenades.explodeFx(p),
-  Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, noHeadset: () => XR.presenting, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
+  heli: Heli.group.position, Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, noHeadset: () => XR.presenting, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
 for (const m of Chefe.malhas) prewarm.schedule(m);
 /* A GUARNIÇÃO DO MORRO DO VAGALUME (js/guarnicao.js): os postos vêm da planta, e cada um
    é um soldado de js/enemies.js. Só no solo. O baú da mansão abre com o morro limpo */
@@ -6132,7 +6136,7 @@ const Morro = noSeed(() => {
   const morro = Structures.favela.montada, rojao = criarRojao({ scene, SFX }), bau = morro.baus.find(b => b.chave === 'favela-chefe');
   prewarm.schedule(rojao.malha);
   const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, chefe: Chefe, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
-    voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
+    heli: Heli.group.position, voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
     avisar, placar: txt => { placarDoMorro = txt; const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
   const s = Structures.chestSpots.find(s => Math.hypot(s.x - bau.x, s.z - bau.z) < 2); let n = -1, porque = '';
