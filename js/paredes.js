@@ -877,9 +877,10 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
     macica(acab(1, 0.95, 0.8, cx + 4.9, towerTopY + 0.475, cz - 8, 0x8d949c)),
     macica(acab(1, 0.95, 0.8, cx + 3.4, towerTopY + 0.475, cz - 8, 0x8d949c)),
     macica(acab(0.5, 0.45, 3.7, cx + 8.2, towerTopY + 0.4, cz - 4.95, 0x9aa1a8)),
-    // L: ninho de sacos de areia na beira do heliponto, virado para a porta da casa de escada
-    macica(acab(0.5, 0.9, 2.8, cx + 6.2, towerTopY + 0.45, cz, 0x8a7c5a)),
-    macica(acab(1.45, 0.9, 0.5, cx + 7.18, towerTopY + 0.45, cz - 1.65, 0x8a7c5a)),
+    // SE: ninho de sacos de areia em L, virado para a porta da casa de escada (no meio, o
+    // helicóptero parado tapa a visada: o ninho fica onde se vê a porta por fora dele)
+    macica(acab(0.5, 0.9, 2.2, cx + 4.6, towerTopY + 0.45, cz + 7.1, 0x8a7c5a)),
+    macica(acab(1.75, 0.9, 0.5, cx + 5.725, towerTopY + 0.45, cz + 5.95, 0x8a7c5a)),
     // SE: caixotes
     macica(acab(0.9, 0.9, 0.9, cx + 8, towerTopY + 0.45, cz + 4.7, 0x3f5a42)),
     macica(acab(0.9, 0.5, 0.7, cx + 8, towerTopY + 0.25, cz + 3.6, 0x3f5a42)),
