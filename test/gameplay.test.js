@@ -449,8 +449,10 @@ describe('Jogabilidade (Chrome headless + tick manual)', { skip: !CHROME && 'Chr
       const antes = QA.G.WeaponRig.activeSight(QA.G.gun).id;
       QA.MP.justPressed.add('KeyT');
       QA.tick(1);
-      return { msg: document.getElementById('centerMsg').textContent,
-        antes, depois: QA.G.WeaponRig.activeSight(QA.G.gun).id };
+      const depois = QA.G.WeaponRig.activeSight(QA.G.gun).id, msg = document.getElementById('centerMsg');
+      /* os avisos fazem fila (js/avisosdetela.js): o de perigo do caso anterior termina de ser lido antes */
+      return new Promise(r => { const t0 = performance.now(), v = setInterval(() => {
+        if (/mira/i.test(msg.textContent) || performance.now() - t0 > 3000) { clearInterval(v); r({ msg: msg.textContent, antes, depois }); } }, 50); });
     });
     assert.ok(/mira/i.test(r.msg), `sem aviso de troca de mira: "${r.msg}"`);
     assert.notEqual(r.antes, r.depois, 'T não trocou a mira ativa do rig');
