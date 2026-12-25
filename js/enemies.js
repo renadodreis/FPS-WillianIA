@@ -187,7 +187,7 @@ export function createEnemies(deps) {
       avisoS: AVISO_S, burstLeft: 0, nextBurst: rand(1, 2), nextShot: 0, flashT: 0,
       ragVel: new THREE.Vector3(), deadT: 0, respawnT: 0,
       passo: novoPasso(), medo: 0, avisoAte: 0, provocadoAte: -99, posto: null, postoAte: 0, olharBase: 0, paradoAte: 0, chegouEm: 0, tiroOuvido: -99,
-      mira: new THREE.Vector3(), miraEm: -99, espera: 0, preso: false,
+      mira: new THREE.Vector3(), miraEm: -99, espera: 0, preso: false, contem: 0,
       hitSpheres() { return this.corpo.esferas(); },
       damage(dmg, hitPos, dir, head) {
         if (!this.alive) return false;
@@ -263,7 +263,10 @@ export function createEnemies(deps) {
     _eDir.copy(_eTo).sub(_eFrom);
     if (e.miraEm > -99) { _eDir.x += e.mira.x - player.pos.x; _eDir.z += e.mira.z - player.pos.z; }
     _eDir.normalize();
-    _eDir.x += rand(-0.045, 0.045); _eDir.y += rand(-0.03, 0.03); _eDir.z += rand(-0.045, 0.045);
+    if (e.contem) {                    // contenção: passa de 1,2 a 2 m ao lado, à vista e ao ouvido, e não fere
+      const lado = e.contem * sorte(1.2, 2) / Math.max(4, _eFrom.distanceTo(_eTo)), dx = _eDir.x;
+      _eDir.x += _eDir.z * lado; _eDir.z -= dx * lado; _eDir.y += sorte(0, 0.02);
+    } else { _eDir.x += rand(-0.045, 0.045); _eDir.y += rand(-0.03, 0.03); _eDir.z += rand(-0.045, 0.045); }
     _eDir.normalize();
     // aproximação mais próxima do raio ao alvo
     _eV.copy(_eTo).sub(_eFrom);
@@ -271,7 +274,7 @@ export function createEnemies(deps) {
     _eFim.copy(_eFrom).addScaledVector(_eDir, proj);
     const miss = _eFim.distanceTo(_eTo);
     const range = _eFrom.distanceTo(_eTo);
-    const acerta = miss < 0.5 && alcancavel();
+    const acerta = miss < 0.5 && !e.contem && alcancavel();
     const ate = acerta ? proj : range + rand(2, 8);
     // a bala voa pela reta SORTEADA: parede, chão ou tronco no caminho param ela ali
     let bate = primeiroObstaculo(_eFrom, _eDir, ate, mundo);
@@ -445,7 +448,8 @@ export function createEnemies(deps) {
              a uma distância que dá para responder. Atirando, fica parado */
           if (!e.burstLeft && !e.avisoAte && dPlayer > 3) {
             if (!e.posto || t > e.postoAte || e.preso) {
-              const R = clamp(dPlayer, 9, 20), a = rumoP + Math.PI + sorte(0.25, 0.6) * (sorte() < 0.5 ? -1 : 1);
+              // no descanso, quem está perto abre
+              const R = clamp(dPlayer, D.calmo ? 13 : 9, 20), a = rumoP + Math.PI + sorte(0.25, 0.6) * (sorte() < 0.5 ? -1 : 1);
               e.posto = { x: player.pos.x + Math.sin(a) * R, z: player.pos.z + Math.cos(a) * R }; e.postoAte = t + sorte(2.5, 5);
             }
             moveTarget = e.posto; moveSpeed = 1.8;
@@ -500,13 +504,15 @@ export function createEnemies(deps) {
       /* ---------- ataque em rajadas ---------- */
       if (aiming && e.socoT < 0) {
         if (e.burstLeft > 0) {
-          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + (e.heavy ? 0.11 : 0.13); enemyFire(e); if (!e.burstLeft) D.soltar(e); }
+          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + (e.heavy ? 0.11 : 0.13); enemyFire(e); if (!e.burstLeft) D.soltar(e, sorte(0.8, 1.2)); }
         } else if (e.avisoAte) {
-          D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, true);
+          if (!e.contem) D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, true);
           if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = e.heavy ? 5 : 3; e.nextShot = t; e.nextBurst = t + rand(1.4, 2.4); }
         } else if (t >= e.nextBurst) {
           // só ergue a arma quem tem a vez; os outros se mexem e esperam
-          if (D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, D.relogio < e.provocadoAte || dPlayer < 26)) { e.avisoS = e.heavy ? AVISO_S * 2 : AVISO_S; e.avisoAte = t + e.avisoS; if (SFX.enemyAim) SFX.enemyAim(g.position); }
+          const vez = D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, D.relogio < e.provocadoAte || dPlayer < 9);
+          e.contem = vez || e.heavy || !D.conter(dPlayer, sorte) ? 0 : sorte() < 0.5 ? -1 : 1;
+          if (vez || e.contem) { e.avisoS = e.heavy ? AVISO_S * 2 : AVISO_S; e.avisoAte = t + e.avisoS; if (SFX.enemyAim) SFX.enemyAim(g.position); }
           else e.nextBurst = t + 0.35;
         }
       } else e.avisoAte = 0;
@@ -520,7 +526,7 @@ export function createEnemies(deps) {
   function recomecar() {
     for (const e of list) {
       Object.assign(e.passo, novoPasso()); e.corpo.viver();
-      e.medo = e.avisoAte = e.paradoAte = e.nextMelee = e.miraEm = 0; e.provocadoAte = e.tiroOuvido = e.losT = -99; e.socoT = -1; e.posto = null;
+      e.medo = e.avisoAte = e.paradoAte = e.nextMelee = e.miraEm = e.contem = 0; e.provocadoAte = e.tiroOuvido = e.losT = -99; e.socoT = -1; e.posto = null;
       e.colete = e.comColete ? 40 : 0; if (e.comColete) e.corpo.classe |= CLASSE.COLETE;
     }
   }
