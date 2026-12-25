@@ -79,9 +79,10 @@ export function createEnemies(deps) {
      Percebe: ve (o jogador, agora), d (m até ele), rumo (o ângulo até ele), t.
      Faz: estado (o que `fsm` vai dizer), alvo {x, y, z} e vel (m/s), olhar (ângulo; null =
      para onde anda), mira (briga: ergue a arma e atira quando tiver a vez), insiste (a vez
-     vale mesmo no respiro do jogador), ceu (arma para o alto: o rojão). E o andar de
+     vale mesmo no respiro do jogador), cruzado (fogo cruzado: até quatro atiram juntos, a
+     vez não esfria e a mira atrasa menos), ceu (arma para o alto: o rojão). E o andar de
      js/passo.js: chega, segue, trilho, queda, espaco */
-  const ordem = { ve: false, d: 0, rumo: 0, t: 0, estado: '', alvo: null, vel: 0, olhar: null, mira: false, insiste: false, ceu: false, chega: 0, segue: false, trilho: false, queda: 0, espaco: 1 };
+  const ordem = { ve: false, d: 0, rumo: 0, t: 0, estado: '', alvo: null, vel: 0, olhar: null, mira: false, insiste: false, cruzado: false, ceu: false, chega: 0, segue: false, trilho: false, queda: 0, espaco: 1 };
 
   /* ================================================================
      O ANDAR DO POSTO É A LAJE DELE (executivos da Torre Nexus).
@@ -470,7 +471,7 @@ export function createEnemies(deps) {
       if (e.fsm !== 'PATRULHA') { e.wpMelhor = undefined; e.olharPara = null; } // volta à patrulha com o relógio zerado
       if (M) {
         ordem.ve = sees; ordem.d = dPlayer; ordem.rumo = rumoP; ordem.t = t;
-        ordem.estado = e.fsm; ordem.alvo = ordem.olhar = null; ordem.vel = ordem.queda = 0; ordem.chega = 0.6; ordem.espaco = 1; ordem.mira = ordem.insiste = ordem.segue = ordem.trilho = ordem.ceu = false;
+        ordem.estado = e.fsm; ordem.alvo = ordem.olhar = null; ordem.vel = ordem.queda = 0; ordem.chega = 0.6; ordem.espaco = 1; ordem.mira = ordem.insiste = ordem.cruzado = ordem.segue = ordem.trilho = ordem.ceu = false;
         M.decidir(e, q, ordem);
         e.fsm = ordem.estado; moveTarget = ordem.alvo; moveSpeed = ordem.vel; aiming = ordem.mira; olhar = ordem.olhar;
         if (!aiming && (e.burstLeft || e.avisoAte)) { e.burstLeft = e.avisoAte = 0; D.soltar(e); }
@@ -542,8 +543,9 @@ export function createEnemies(deps) {
       if (naLaje0) g.position.y = pisoDe(e, prenderNaLaje(e, px, pz));
       e.yaw = e.passo.yaw;
       if (dPlayer <= 45) deps.somDosPassos?.(e, Math.hypot(g.position.x - px, g.position.z - pz), q);
+      const cruzado = !!M && ordem.cruzado;
       if (aiming) {     // a mira persegue o corpo com atraso
-        if (e.miraEm < t - 0.5) e.mira.copy(player.pos); else e.mira.lerp(player.pos, 1 - Math.exp(-q / e.arma.atraso));
+        if (e.miraEm < t - 0.5) e.mira.copy(player.pos); else e.mira.lerp(player.pos, 1 - Math.exp(-q / (e.arma.atraso * (cruzado ? 0.45 : 1))));
         e.miraEm = t;
       }
 
@@ -579,10 +581,10 @@ export function createEnemies(deps) {
 
       /* ---------- ataque em rajadas ----------
          contra a lataria valem quatro de cada vez, e não dois: quem está dentro não se fere */
-      const peso = carroDoAlvo(e) ? 1 : e.peso, A = e.arma;
+      const peso = cruzado || carroDoAlvo(e) ? 1 : e.peso, A = e.arma;
       if (aiming && e.socoT < 0) {
         if (e.burstLeft > 0) {
-          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + A.cadencia; enemyFire(e); if (!e.burstLeft) D.soltar(e, sorte(0.8, 1.2)); }
+          if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + A.cadencia; enemyFire(e); if (!e.burstLeft) D.soltar(e, cruzado ? 0 : sorte(0.8, 1.2)); }
         } else if (e.avisoAte) {
           if (!e.contem) D.pedir(e, peso, dPlayer, true);
           if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = A.rajada; e.nextShot = t; e.nextBurst = t + rand(...A.pausa); }

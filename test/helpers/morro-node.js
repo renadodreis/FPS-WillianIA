@@ -61,7 +61,8 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   P.E = createEnemies({ CFG: { ENEMY_COUNT: 0, WORLD_SIZE: 1100, VIEW_DIST: 420 }, clamp: U.clamp, lerp: U.lerp, rand, TAU: U.TAU, _v1: U._v1,
     heightAt: M.heightAt, groundAt, slopeAt: M.slopeAt, terrainNormal: (x, z, o) => o.set(0, 1, 0), WATER_LEVEL: M.WATER_LEVEL, obstaclesNear: () => [], SFX: mudo,
     FX: { ...mudo, burst: nada, spawnTracer: (a, b) => P.tracos.push({ t: P.t, a: a.clone(), b: b.clone() }) },
-    scene: new THREE.Scene(), csmMat: m => m, Structures: S, addScore: n => { P.pontos += n; }, addKillFeed: nada, player, playerDamage: d => P.golpes.push([P.t, d]), addTrauma: nada,
+    scene: new THREE.Scene(), csmMat: m => m, Structures: S, addScore: n => { P.pontos += n; }, addKillFeed: nada, player, playerDamage: d => { P.golpes.push([P.t, d]); player.health -= d; },   // o diretor (js/mente.js) mede a pressão pela vida que cai
+     addTrauma: nada,
     Car, Pickups: { drop: nada, spawn: nada }, lastShotInfo: P.tiro, state: P.state, Veiculos: P.V, worldSeed: 77 + semente, ...deps });
   P.D = diretorDe(player);
   P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car, Structures: S, groundAt, lastShotInfo: P.tiro, dentro: M.dentro, semente,
