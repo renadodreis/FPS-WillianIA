@@ -122,11 +122,11 @@ describe('Colete', () => {
   });
   it('o colete do forte fica em cima do pátio, na chegada e no JOGAR DE NOVO', async () => {
     const B = await bolsa({ sites: [{ type: 'forte', x: 0, z: 0 }], castle: { floorY: 2.7 } });
-    const y = () => B.P.actives().find(p => p.type === 'colete3').root.position.y;
+    const y0 = () => B.P.actives().find(p => p.type === 'colete3'), y = () => y0().root.position.y;
     B.passar(0.1);
     assert.ok(y() > 2.7 && y() < 4, `colete a ${y().toFixed(2)} m, com o piso a 2,70: enterrado`);
-    for (const p of B.P.actives()) { p.live = false; p.root.visible = false; }
-    B.P.spawn({ x: 2, z: 2 }, 'colete3');            // é assim que o reinício repõe (game.js)
+    B.player.pos.set(2, 2.7, 2); B.passar(1); assert.ok(!y0(), 'pré-condição: pego');
+    B.player.pos.set(500, 0, 0); B.P.recomecar();    // é assim que o reinício repõe (game.js)
     assert.ok(y() > 2.7, `reposto a ${y().toFixed(2)} m`);
   });
   it('na partida online nada disso existe: escudo de 50, e nenhum colete no chão', async () => {

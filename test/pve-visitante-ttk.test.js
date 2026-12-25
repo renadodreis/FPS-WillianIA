@@ -48,7 +48,7 @@ async function visitante(dano = null, player = null, state = null, rand = null) 
     scene: new THREE.Scene(), csmMat: m => m, addScore() {}, addKillFeed() {}, showBanner() {}, unlockWeapon() {},
     state: state || { gameTime: 0 }, player: player || { pos: new THREE.Vector3(), dead: false },
     playerDamage: dano || (() => {}),
-    Bosses: [], Pickups: { drop() {} }, MFlags: {}, setTimeScale() {}, Structures: S, Chars: null,
+    Bosses: [], Pickups: { drop() {}, entregar() {} }, MFlags: {}, setTimeScale() {}, Structures: S, Chars: null,
   });
 }
 

@@ -53,7 +53,8 @@ describe('Loot dos baús (unidade)', () => {
       assert.ok(items.length >= 1, 'baú vazio');
       for (const it of items) {
         types.add(it.type);
-        assert.ok(['ammo', 'weapon', 'med', 'armor'].includes(it.type), 'tipo desconhecido: ' + it.type);
+        // 2026-12: granada também sai de baú (o espólio e o `applyItems` já a conheciam)
+        assert.ok(['ammo', 'weapon', 'med', 'armor', 'nade'].includes(it.type), 'tipo desconhecido: ' + it.type);
         if (it.type === 'weapon') {
           rarities.add(it.rarity);
           // arsenal atual: 0-3 clássicas + 6 (SNIPER AGULHA) e 7 (ESCOPETA RAJADA);
@@ -65,7 +66,7 @@ describe('Loot dos baús (unidade)', () => {
         if (it.type === 'armor') assert.ok(it.amount > 0 && it.amount <= 100);
       }
     }
-    for (const t of ['ammo', 'weapon', 'med', 'armor']) assert.ok(types.has(t), `nunca saiu ${t}`);
+    for (const t of ['ammo', 'weapon', 'med', 'armor', 'nade']) assert.ok(types.has(t), `nunca saiu ${t}`);
     for (const r of ['incomum', 'raro', 'épico', 'lendário']) assert.ok(rarities.has(r), `nunca saiu arma ${r}`);
   });
 

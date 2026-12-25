@@ -19,9 +19,8 @@
    Porque `cabeça = player.pos + passoPendente + fora` (js/xr/xrrig.js,
    `place()`), a diferença entre "medir da cabeça" e "medir do corpo" É, ponto
    por ponto, o que a parede negou ao corpo do jogador. Devolver isso ao
-   alcance é alcance por parede — e o servidor **não valida distância de baú**
-   (`server.js`, `openChest`), então a régua do cliente é a única trava desse
-   caminho.
+   alcance é alcance por parede. O servidor confere a distância do baú com a
+   folga da rede (`server.js`, `openChest`); a régua fina, a do braço, é esta.
 
    O QUE ESTE ARQUIVO MEDE:
 

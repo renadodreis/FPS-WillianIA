@@ -1,5 +1,6 @@
 /* interação (tecla E): baús, bazuca, veículos — extraído de game.js; deps explícitas */
-import { buildChest } from './chestmodel.js';
+import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
+import { lugarDoBau } from './baus.js';
 import { pintarLista } from './inventario.js';
 
 /* ================================================================
@@ -28,9 +29,9 @@ import { pintarLista } from './inventario.js';
    ponto, o que a parede negou ao corpo do jogador. Medido em sessão real:
    caminhada livre de 1,2 m separa **0,0000 m**; 1,8 m contra uma estrutura
    separam **1,1200 m**. Medir da cabeça crua devolveria 1,12 m de alcance
-   sobre um raio de baú de 2,4 m — e o servidor NÃO valida distância de baú
-   (`openChest` valida vivo, fase, repetição e 300 ms entre baús; distância,
-   nenhuma). A régua daqui é a única trava desse caminho.
+   sobre um raio de baú de 2,4 m, através da parede. A régua do servidor é
+   folgada de propósito (12 m, pela posição atrasada da rede): quem segura este
+   caso é a daqui.
 
    ENTÃO A RÉGUA É A CABEÇA, DESCONTADO O QUE O MUNDO RECUSOU. Em jogo normal
    o desconto é zero e a régua É a cabeça, que é o que o critério D2 cobra. Na
@@ -59,6 +60,10 @@ import { pintarLista } from './inventario.js';
    ================================================================ */
 export const TETO_FORA = 0.35;
 export const BAU_CHEIO_S = 300;   // o baú do solo se enche de novo: a segunda volta na pista também paga
+/* Guardar é SEGURAR. O segundo aperto tirava itens da bolsa de quem só queria
+   pegar tudo depressa (medido: granadas 3 → 1 e kits 2 → 1). */
+export const SEGURAR_S = 0.6;
+const ABRE_S = 0.28, OURO_S = 0.75;   // a tampa sobe, o ouro aparece, e só então ele some
 
 export function pontoDeAlcance(out, corpo, cabeca, foraM) {
   out.copy(corpo);
@@ -75,43 +80,61 @@ export function pontoDeAlcance(out, corpo, cabeca, foraM) {
 }
 
 export function createInteract(deps) {
-  const { heightAt, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, isMobile,
+  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, isMobile,
     /* Pose de MUNDO da cabeça (preenche e devolve o alvo), ou null fora de XR;
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
     cabecaXR = null, foraXR = null, Pickups = null } = deps;
   /* no celular não existe tecla: o aviso cita o botão */
   const USAR = isMobile ? 'USAR' : 'E';
+  /* A altura é a do PISO: baú dentro de casa traz a cota dela em `y`. */
+  const pisoDoBau = s => s.y ?? heightAt(s.x, s.z);
+  const mundo = { groundAt, heightAt, collide: Structures.collide, obstaclesNear, WATER_LEVEL };
   for (const s of Structures.chestSpots) {
-    // não nasce dentro de parede: empurra o spot pra fora de qualquer estrutura
-    // (collide não consome rand — seguro na fase seedada). Mantém proximidade e
-    // mesh coerentes mutando o próprio spot.
-    const p = { x: s.x, y: heightAt(s.x, s.z) + 0.3, z: s.z };
+    // não nasce dentro de parede, pedra nem lago: empurra o spot pra fora de
+    // qualquer estrutura (collide não consome rand — seguro na fase seedada).
+    // Mantém proximidade e mesh coerentes mutando o próprio spot.
+    const p = { x: s.x, y: pisoDoBau(s) + 0.3, z: s.z };
     for (let i = 0; i < 4; i++) Structures.collide(p, 0.5, 0.6);
     s.x = p.x; s.z = p.z;
+    const l = lugarDoBau(mundo, s.x, pisoDoBau(s), s.z);
+    if (l.x !== s.x || l.z !== s.z) { s.x = l.x; s.z = l.z; if (s.y !== undefined) s.y = l.y; }
     const { group, lid, glow, loot } = buildChest(csmMat);
-    group.position.set(s.x, heightAt(s.x, s.z), s.z);
+    group.position.set(s.x, pisoDoBau(s), s.z);
     scene.add(group);
     /* O mesh fica guardado no próprio spot: em VR o alvo de interação é
        destacado no MUNDO (não há centro de tela onde pendurar dica), e sem a
        referência só dava pra marcar o ponto no chão, não o baú. */
     s.mesh = group; s.arte = { lid, glow, loot };
-    s.cheio = true;
+    s.cheio = true; s.abriuEm = -1;
   }
+  assentarBaus(scene, Structures.chestSpots.map(s => ({ x: s.x, y: s.mesh.position.y, z: s.z, group: s.mesh })), groundAt);
   /* O BAÚ DO SOLO ENTREGA. Ele só guardava o excedente de quem já tinha: a
      primeira coisa que o jogador via ao abrir o baú do posto era "excedente
      guardado", e saía com menos do que entrou. Agora a primeira abertura dá dois
      itens (o que mais falta, js/recompensa.js) e ele se enche de novo em
      `BAU_CHEIO_S`. Vazio, volta a ser o baú de guardar. */
   let agora = 0;
+  /* o facho de quem está cheio: no capim o baú some a 9 m */
+  const acender = s => { if (Pickups && Pickups.farol) Pickups.farol(s, s.cheio && !modoBR ? s.mesh.position : null, FACHO_M); };
   /* cheio, fechado e aceso; vazio, de tampa aberta e apagado, como o do BR */
   function porCheio(s, cheio) {
-    s.cheio = cheio;
-    if (!s.arte) return;
-    s.arte.lid.rotation.x = cheio ? 0 : -1.15; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? 1 : 0.12;
+    s.cheio = cheio; s.abriuEm = -1;
+    s.arte.lid.rotation.x = cheio ? 0 : TAMPA_ABERTA; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? BRILHO.CHEIO : BRILHO.VAZIO;
+    acender(s);
+  }
+  /* a tampa sobe em 0,28 s e o ouro fica à vista antes de sumir: trocando tudo no
+     mesmo quadro, ninguém via o que havia dentro */
+  function moverTampas() {
+    for (const s of Structures.chestSpots) {
+      if (s.abriuEm < 0) continue;
+      const k = Math.min(1, (agora - s.abriuEm) / ABRE_S);
+      s.arte.lid.rotation.x = TAMPA_ABERTA * k * (2 - k);
+      if (agora - s.abriuEm >= OURO_S) porCheio(s, false);
+    }
   }
   function abrirBau(s) {
-    porCheio(s, false); s.encheEm = agora + BAU_CHEIO_S;
+    s.cheio = false; s.abriuEm = agora; s.encheEm = agora + BAU_CHEIO_S; acender(s);
     /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
        mais alto que o relevo, e no mesmo ponto um item escondia o outro */
     const dx = s.x - player.pos.x, dz = s.z - player.pos.z, k = 0.42 / (Math.hypot(dx, dz) || 1), y = player.pos.y + 0.75;
@@ -123,9 +146,15 @@ export function createInteract(deps) {
   function recomecar() { for (const s of Structures.chestSpots) porCheio(s, true); chest.medkits = chest.nades = chest.meat = 0; }
   const chest = { medkits: 0, nades: 0, meat: 0 };
 
+  const guardado = () => chest.medkits + chest.nades + chest.meat;
+  const sobra = () => Math.max(0, inventory.medkits - 1) + Math.max(0, inventory.nades - 1) + inventory.meat;
+  /* o toque simples no baú vazio não mexe na bolsa: diz como se guarda */
+  function comoGuardar(s) {
+    const min = Math.ceil((s.encheEm - agora) / 60);
+    centerMsg(sobra() ? `Baú: segure ${USAR} para guardar o que sobra` : `Baú: vazio${min > 0 && min < 99 ? ` · enche de novo em ${min} min` : ''}`, 1600);
+  }
   function chestSwap() {
-    const stored = chest.medkits + chest.nades + chest.meat;
-    if (stored > 0) {
+    if (guardado() > 0) {
       const tm = Math.min(inventory.medkitsMax - inventory.medkits, chest.medkits);
       inventory.medkits += tm; chest.medkits -= tm;
       const tn = Math.min(inventory.nadesMax - inventory.nades, chest.nades);
@@ -133,7 +162,8 @@ export function createInteract(deps) {
       const tc = Math.min(inventory.meatMax - inventory.meat, chest.meat);
       inventory.meat += tc; chest.meat -= tc;
       centerMsg('Baú: itens retirados', 1300);
-    } else {
+    } else if (!sobra()) { centerMsg('Baú: nada sobrando para guardar', 1300); return; }
+    else {
       const dm = Math.max(0, inventory.medkits - 1); chest.medkits += dm; inventory.medkits -= dm;
       const dn = Math.max(0, inventory.nades - 1); chest.nades += dn; inventory.nades -= dn;
       chest.meat += inventory.meat; inventory.meat = 0;
@@ -146,8 +176,10 @@ export function createInteract(deps) {
      número do `Math.random` seedado, e a ordem de consumo do worldgen fica
      intacta. */
   const _ref = player.pos.clone(), _cab = player.pos.clone();
+  let _emXR = false;
   function alcanceDe() {
     const c = cabecaXR ? cabecaXR(_cab) : null;
+    _emXR = !!c;
     return pontoDeAlcance(_ref, player.pos, c, foraXR ? foraXR() : undefined);
   }
 
@@ -176,7 +208,12 @@ export function createInteract(deps) {
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
         return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) };
       for (const s of Structures.chestSpots)
-        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.cheio && Pickups ? { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) } : { txt: 'USAR BAÚ', fn: chestSwap };
+        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4 && Math.abs(P.y - pisoDoBau(s)) < 2.2) {   // do telhado de cima não se abre
+          if (s.cheio && Pickups) return { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) };
+          if (guardado() > 0) return { txt: 'PEGAR O QUE GUARDEI', fn: chestSwap };
+          /* no headset o gesto já É segurar (a empunhadura, js/xr/xrinteract.js) */
+          return { txt: 'GUARDAR ITENS NO BAÚ', fn: chestSwap, segurar: _emXR ? 0 : SEGURAR_S, toque: () => comoGuardar(s) };
+        }
     }
     if (!window.__BR_heliTaken && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
     const near = Car.nearest(P, true);
@@ -186,7 +223,11 @@ export function createInteract(deps) {
   /* o texto do prompt muda quando o jogador troca de alvo, não a 60 Hz —
      reescrever innerHTML todo frame era um parse de HTML por frame */
   let promptTxt = null, promptOpacity = null;
-  function setPrompt(txt) {
+  let promptSegura = -1, promptDeSegurar = false;
+  function setPrompt(txt, segura = 0, deSegurar = false) {
+    // no celular é por esta classe que o dedo sabe segurar a tecla (js/touchcontrols.js)
+    if (deSegurar !== promptDeSegurar) { ui.prompt.classList.toggle('segurar', deSegurar); promptDeSegurar = deSegurar; }
+    if (segura !== promptSegura) { ui.prompt.style.setProperty('--segura', segura); promptSegura = segura; }
     if (txt !== null && txt !== promptTxt) {
       ui.prompt.innerHTML = `<b>${USAR}</b> &nbsp;${txt}`;
       promptTxt = txt;
@@ -212,16 +253,27 @@ export function createInteract(deps) {
     const br = !!window.__BR_active;
     if (br === modoBR) return;
     modoBR = br;
-    for (const s of Structures.chestSpots) if (s.mesh) s.mesh.visible = !br;
+    for (const s of Structures.chestSpots) if (s.mesh) { s.mesh.visible = !br; acender(s); }
+  }
+  let segurando = 0;   // s de tecla no alvo de segurar; negativo = já valeu (ou começou em outro alvo): espera soltar
+  function agir(c, dt) {
+    if (!c || player.dead) { segurando = keys.KeyE ? -1 : 0; return; }
+    const apertou = justPressed.has('KeyE');
+    if (!c.segurar) { segurando = keys.KeyE ? -1 : 0; if (apertou) c.fn(); return; }
+    if (!keys.KeyE) { if (segurando > 0 || (apertou && !segurando)) c.toque(); segurando = 0; return; }
+    if (apertou) segurando = 0;
+    if (segurando < 0) return;   // o aperto que abriu o baú não começa a guardar
+    segurando += dt;
+    if (segurando >= c.segurar) { segurando = -1; c.fn(); }
   }
   function update(dt, t) {
-    agora = t; encherBaus();
+    agora = t; encherBaus(); moverTampas();
     sincronizarBausDoSolo();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
     if (window.__BR_freeze) { setPrompt(null); return; }
     const c = current();
-    setPrompt(c ? c.txt : null);
-    if (c && justPressed.has('KeyE') && !player.dead) c.fn();
+    agir(c, dt);
+    setPrompt(c ? c.txt : null, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0, !!(c && c.segurar));
   }
   const renderInv = () => pintarLista(ui.invList, { inventory, player, arsenal, chest, solo: !window.__BR_active });
   /* leitura pura para QA: DE ONDE este módulo mediu neste instante. Sem isto

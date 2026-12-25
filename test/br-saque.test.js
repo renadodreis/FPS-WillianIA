@@ -1,0 +1,174 @@
+/* ================================================================
+   BAÚ, ESPÓLIO E GOLEM NA PARTIDA ONLINE, no jogo de verdade: o que está no chão se
+   vê, a tecla E abre, e a bolsa e o HUD mudam do que o cartão diz. Porta 29061.
+
+   RÉGUAS: a tecla é a do teclado (CDP); a bolsa é lida antes e depois e comparada
+   com os cartões que a página mostrou; os números do HUD saem do DOM; o chão é a
+   malha desenhada (helpers/quinas-do-bau.js); o corpo do golem é o boneco dele no
+   instante em que cai. A regra do servidor é de test/bau-servidor.test.js.
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { io } = require('socket.io-client');
+const { CHROME, bootGame, startBRMatch } = require('./helpers/harness');
+const { quinasDosBaus, pior } = require('./helpers/quinas-do-bau');
+const { instalarLevar } = require('./helpers/levar');
+
+const dorme = ms => new Promise(r => setTimeout(r, ms));
+const instalar = () => {
+  const G = window.__game, MP = window.__MP, $ = id => document.getElementById(id), C = window.__cartoes = [];
+  new MutationObserver(l => { for (const m of l) { for (const n of m.addedNodes) C.push({ n, txt: n.textContent, de: performance.now(), ate: null }); for (const n of m.removedNodes) { const c = C.find(o => o.n === n); if (c) c.ate = performance.now(); } } }).observe($('brToast'), { childList: true });
+  window.__bolsa = () => ({ kits: G.inventory.medkits, granadas: G.inventory.nades, colete: Math.round(MP.player.armor), balas: G.arsenal.reduce((n, a) => n + a.reserve, 0),
+    armas: G.arsenal.flatMap((a, i) => (a.locked ? [] : [i])), cartoes: C.length,
+    tela: [+$('medCount').textContent, +$('nadeCount').textContent, Math.round((parseFloat($('armorFill').style.width) || 0) / 100 * MP.player.armorMax), $('weaponName').textContent, +($('ammoReserve').textContent.replace(/\D/g, '') || 0)],
+    jogo: [G.inventory.medkits, G.inventory.nades, Math.round(MP.player.armor), G.gun.name, G.gun.melee ? 0 : G.gun.reserve] });
+  window.__limpaBolsa = () => { G.inventory.medkits = G.inventory.nades = 0; MP.player.armor = 0; MP.player.health = MP.player.maxHealth; };
+  /* quantos fachos nascem em (x, z), no desenho que vai para a placa */
+  window.__fachoEm = (x, z) => { const f = MP.scene.getObjectByName('fachos-de-loot'), m = f.instanceMatrix.array; let n = 0; for (let i = 0; i < (f.visible ? f.count : 0); i++) if (Math.hypot(m[i * 16 + 12] - x, m[i * 16 + 14] - z) < 0.1) n++; return n; };
+  window.__quadro = () => new Promise(r => requestAnimationFrame(r));
+};
+/* o que a bolsa ganhou, e o que os cartões disseram que ela ganhou */
+const ganhou = (a, d) => ({ kits: d.kits - a.kits, granadas: d.granadas - a.granadas, colete: d.colete - a.colete, armas: d.armas.filter(i => !a.armas.includes(i)).length });
+function dito(cartoes) {
+  const r = { kits: 0, granadas: 0, colete: 0, armas: 0 };
+  for (const t of cartoes) {
+    if (/^🔫/.test(t)) r.armas += Math.max(1, t.split(' · ').length - (/(comum|raro|épico|lendário)$/.test(t) ? 1 : 0));
+    const n = /(\d+)/.exec(t); if (/cheia|cheios/.test(t)) continue;
+    if (/kits? médico/.test(t)) r.kits += n ? +n[1] : 1; if (/granada/.test(t)) r.granadas += n ? +n[1] : 1; if (/armadura/.test(t)) r.colete += +n[1];
+  }
+  return r;
+}
+
+describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado', timeout: 400000 }, () => {
+  let h, bot, vitima, pulso;
+  before(async () => {
+    h = await bootGame({ port: 29061, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
+    vitima = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
+    await new Promise(r => vitima.once('init', r)); vitima.emit('hello', { nick: 'Vitima' });
+    bot = await startBRMatch(h, { flags: { cidade: false, gas: 'off' } });
+    await h.play(instalarLevar); await h.play(instalar);
+    pulso = setInterval(() => vitima.emit('state', { pos: vitima.onde || [60, 3, 60], rotY: 0 }), 1000);
+  });
+  after(async () => { clearInterval(pulso); if (vitima) vitima.close(); if (bot) bot.close(); if (h) await h.close(); });
+
+  it('todos assentam no chão desenhado, e só inclina quem está em ladeira', async () => {
+    const r = (await h.play(quinasDosBaus, 'br')).sort((a, b) => pior(b) - pior(a)), forte = r.find(b => b.key === 's0');
+    console.log(`      ${r.length} baús; pior quina a ${pior(r[0])} m do chão; o do castelo inclina ${forte.torto}°`);
+    assert.ok(r.length >= 60); assert.ok(pior(r[0]) <= 0.1, JSON.stringify(r.slice(0, 3))); assert.ok(forte.torto < 1, 'o do castelo está na escada');
+  });
+
+  it('a tecla E abre: ouro à vista, a bolsa e o HUD ganham o que os cartões dizem', async () => {
+    const alvos = await h.play(() => { const P = window.__MP.player.pos; return window.__BR_debug.crates.filter(c => !c.opened && c.key !== 'torre').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)).slice(0, 6).map(c => c.key); });
+    const R = [], falhou = [];
+    for (const key of alvos) {
+      const a = await h.play(async k => {
+        const c = window.__BR_debug.crates.find(o => o.key === k), s = Math.sin(c.dado.ry), z = Math.cos(c.dado.ry), y = d => window.__game.groundAt(c.x + s * d, c.z + z * d, c.g.position.y + 0.6);
+        await window.__levar(c.x + s * 12, y(12), c.z + z * 12); await window.__quadro(); const facho = window.__fachoEm(c.x, c.z);
+        await window.__levar(c.x + s * 1.3, y(1.3), c.z + z * 1.3); window.__limpaBolsa(); await new Promise(r => setTimeout(r, 200));
+        return { facho, aviso: document.getElementById('brHint').textContent, ...window.__bolsa() };
+      }, key);
+      await h.page.keyboard.press('e');
+      const d = await h.play(async k => {
+        const c = window.__BR_debug.crates.find(o => o.key === k), t0 = performance.now(); let ouro = 0, antes = t0;
+        while (performance.now() - t0 < 2500) { await window.__quadro(); const t = performance.now(); if (c.opened && c.lid.rotation.x < -0.8 && c.loot.visible) ouro += t - antes; antes = t; }
+        return { ouro, aberto: c.opened, facho: window.__fachoEm(c.x, c.z), cheio: c.loot.visible, ...window.__bolsa(), novos: window.__cartoes.map(o => o.txt) };
+      }, key);
+      const cartoes = d.novos.slice(a.cartoes), g = ganhou(a, d), diz = dito(cartoes);
+      R.push({ key, aberto: d.aberto, ouro: Math.round(d.ouro), g, balas: d.balas - a.balas, cartoes });
+      if (!d.aberto || a.facho !== 1 || d.facho !== 0 || d.cheio || !/ABRIR BAÚ/.test(a.aviso) || !cartoes.length) falhou.push(['não abriu, ou não se vê', key, a.facho, d.facho, a.aviso]);
+      if (JSON.stringify(g) !== JSON.stringify(diz)) falhou.push(['cartão e bolsa divergem', key, g, diz, cartoes]);
+      if (JSON.stringify(d.tela) !== JSON.stringify(d.jogo)) falhou.push(['HUD e jogo divergem', key, d.tela, d.jogo]);
+    }
+    for (const r of R) console.log(`      ${r.key}: ouro ${r.ouro} ms; ${JSON.stringify(r.g)}, ${r.balas} balas; ${r.cartoes.join(' | ')}`);
+    assert.equal(R.length, 6); assert.deepEqual(falhou, []);
+    assert.ok(R.every(r => r.ouro >= 300), 'o ouro some antes de ser visto'); assert.ok(R.some(r => r.g.armas) && R.some(r => r.balas > 0));
+    const lidos = await h.play(() => window.__cartoes.filter(c => c.ate).map(c => c.ate - c.de));
+    console.log(`      cartão na tela por ${(Math.min(...lidos) / 1000).toFixed(1)} s ou mais`); assert.ok(Math.min(...lidos) >= 2000);
+  });
+
+  it('o facho do baú vai até 60 m, e some ao lado dele', async () => {
+    const r = await h.play(async () => {
+      const P = window.__MP.player.pos, D = window.__BR_debug, G = window.__game, out = {}, L = D.crates.filter(c => !c.opened);
+      const c = L.sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], volta = P.clone();
+      for (const d of [2, 5, 30, 58, 63]) { P.set(c.x + d, G.groundAt(c.x + d, c.z, 999), c.z); G.Pickups.update(0, 1); out[d] = window.__fachoEm(c.x, c.z); }
+      P.copy(volta); return out;
+    });
+    console.log('      ' + JSON.stringify(r)); assert.deepEqual(r, { 2: 0, 5: 1, 30: 1, 58: 1, 63: 0 });
+  });
+
+  it('espólio: recusado, continua no chão; aceito, entram a sniper e a rajada', async () => {
+    const onde = await h.play(() => { const P = window.__MP.player.pos, G = window.__game, x = P.x + 40, z = P.z; return [x, G.groundAt(x, z, 999), z]; });
+    vitima.onde = onde; for (let i = 0; i < 14; i++) { vitima.emit('state', { pos: onde, rotY: 0 }); await dorme(100); }
+    vitima.emit('deathDrop', { pos: onde, items: [{ type: 'weapon', weapon: 6, ammo: 40, rarity: 'raro' }, { type: 'weapon', weapon: 7, ammo: 27, rarity: 'incomum' }, { type: 'med' }] });
+    vitima.emit('died', { cause: { type: 'environment' } });
+    await h.page.waitForFunction('window.__BR_debug.drops.size === 1', { timeout: 8000 });
+    const r = await h.play(async p => {
+      const G = window.__game, D = window.__BR_debug, P = window.__MP.player; for (const i of [6, 7]) { G.arsenal[i].locked = true; G.arsenal[i].reserve = 0; } window.__limpaBolsa();
+      const a = window.__bolsa(), dr = [...D.drops.values()][0], passos = [];
+      P.pos.set(p[0] + 0.6, p[1], p[2]); P.vel.set(0, 0, 0);          // um salto: o servidor recusa por 1 s
+      const t0 = performance.now(); let recusado = 0;
+      while (performance.now() - t0 < 6000 && D.drops.size) { await new Promise(r => setTimeout(r, 50)); if (dr.pedido) recusado = 1; passos.push(D.drops.size && dr.g.parent ? 1 : 0); }
+      await new Promise(r => setTimeout(r, 300)); return { a, d: window.__bolsa(), recusado, ms: performance.now() - t0, noChao: passos.filter(Boolean).length * 50, cartoes: window.__cartoes.slice(a.cartoes).map(c => c.txt) };
+    }, onde);
+    console.log(`      no chão por ${r.noChao} ms depois do pedido; ${JSON.stringify(ganhou(r.a, r.d))}, ${r.d.balas - r.a.balas} balas; ${r.cartoes.join(' | ')}`);
+    assert.ok(r.noChao >= 600, 'cenário: o servidor aceitou de primeira'); assert.deepEqual([6, 7].map(i => r.d.armas.includes(i)), [true, true], 'as armas 7 e 8 do espólio não abriram');
+    assert.deepEqual(ganhou(r.a, r.d), { kits: 1, granadas: 0, colete: 0, armas: 2 }); assert.equal(r.d.balas - r.a.balas, 67); assert.deepEqual(r.d.tela, r.d.jogo);
+  });
+
+  it('o golem cai: aviso, facho e losango no mapa; o baú está fora do corpo e dá o que diz', async () => {
+    await h.play(() => {
+      const D = window.__BR_debug, b = document.getElementById('banner'); window.__golem = { banner: 0 };
+      window.__MP.socket.once('bossDead', () => { const p = D.boss.group.position; window.__golem.corpo = [p.x, p.y, p.z]; });
+      let t = performance.now(); setInterval(() => { const n = performance.now(); if (b.classList.contains('show') && /GOLEM ELIMINADO/.test(b.textContent)) window.__golem.banner += n - t; t = n; }, 50);
+    });
+    for (let i = 0; i < 60 && !await h.play(() => !!window.__golem.corpo); i++) { bot.emit('bossHit', { dmg: 150 }); await dorme(125); }
+    await h.page.waitForFunction('window.__BR_debug.crates.some(c => c.key === "boss")', { timeout: 8000 });
+    const v = await h.play(async quinas => {
+      const D = window.__BR_debug, G = window.__game, c = D.crates.find(o => o.key === 'boss'), [x, , z] = window.__golem.corpo; await new Promise(r => setTimeout(r, 700));
+      const P = window.__MP.player.pos, facho = window.__fachoEm(c.x, c.z), longe = Math.hypot(P.x - c.x, P.z - c.z), corpo = Math.hypot(c.x - x, c.z - z);
+      const T = document.getElementById('brZoneMap') || [...document.querySelectorAll('canvas')].find(o => o.id && /zone/i.test(o.id)), L = window.__MP.CFG.WORLD_SIZE / 2, W = u => Math.round((u + L) / (2 * L) * T.width);
+      const cor = [...T.getContext('2d').getImageData(W(c.x), W(c.z), 1, 1).data];
+      await window.__levar(c.x + 1.4, G.groundAt(c.x + 1.4, c.z, c.g.position.y + 0.6), c.z); window.__limpaBolsa(); G.arsenal[4].locked = true; G.arsenal[4].reserve = 0; await new Promise(r => setTimeout(r, 200));
+      return { facho, longe, corpo, cor, q: eval('(' + quinas + ')')('br').find(o => o.key === 'boss'), ...window.__bolsa() };
+    }, quinasDosBaus.toString());
+    await h.page.keyboard.press('e'); await dorme(1800);
+    const d = await h.play(() => ({ ...window.__bolsa(), aberto: window.__BR_debug.crates.find(o => o.key === 'boss').opened, marca: window.__BR_debug.Baus.doGolem(), banner: window.__golem.banner, txt: window.__cartoes.map(c => c.txt) }));
+    const cartoes = d.txt.slice(v.cartoes);
+    console.log(`      baú a ${v.corpo.toFixed(1)} m do corpo, visto de ${v.longe.toFixed(0)} m; quinas ${v.q.quinas}; aviso por ${(d.banner / 1000).toFixed(1)} s; ${cartoes.join(' | ')}`);
+    assert.ok(v.corpo >= 3.5, 'o baú está debaixo do corpo'); assert.equal(v.facho, 1, 'sem facho'); assert.ok(v.longe > 60, 'cenário: perto demais para provar o facho'); assert.ok(pior(v.q) <= 0.12, `quina a ${pior(v.q)} m`);
+    assert.ok(v.cor[0] > 200 && v.cor[1] > 160 && v.cor[2] < 90, `sem losango dourado no mapa: ${v.cor}`); assert.ok(d.banner >= 2000);
+    assert.ok(d.aberto && !d.marca, 'aberto, e a marca ficou'); assert.deepEqual(ganhou(v, d), { kits: 2, granadas: 0, colete: 50, armas: 1 }); assert.deepEqual(dito(cartoes), ganhou(v, d)); assert.deepEqual(d.tela, d.jogo);
+  });
+
+  it('o radar e o chão da partida não têm colete que ninguém pega', async () => {
+    const r = await h.play(() => ({ noMapa: window.__game.Pickups.actives().filter(p => /colete|armor/.test(p.type)).length, aVista: window.__game.Pickups.actives().length }));
+    console.log('      ' + JSON.stringify(r)); assert.equal(r.noMapa, 0);
+  });
+
+  it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
+});
+
+describe('Os baús quando a cidade cai no meio da partida', { skip: !CHROME && 'Chrome não encontrado', timeout: 300000 }, () => {
+  let h, bot;
+  before(async () => {
+    h = await bootGame({ port: 29062, worldSeed: 242, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300', CITY_DESTRUCTION_DELAY_MS: '15000', CITY_DESTRUCTION_IMPACT_DELAY_MS: '8500' } });
+    bot = await startBRMatch(h, { flags: { gas: 'off', golem: false } }); await h.play(instalarLevar); await h.play(instalar);
+  });
+  after(async () => { if (bot) bot.close(); if (h) await h.close(); });
+
+  it('o do heliponto desce com a torre, os da cidade pousam no que sobrou, e ele abre lá embaixo', async () => {
+    const antes = await h.play(() => { const c = window.__BR_debug.crates.find(o => o.key === 'torre'); return { y: c.g.position.y, estado: window.__game.Structures.city.getState() }; });
+    assert.notEqual(antes.estado, 'destroyed', 'cenário: a cidade já caiu');
+    await h.page.waitForFunction('window.__game.Structures.city.getState() === "destroyed" && !window.__game.state.cinematic', { timeout: 90000 }); await dorme(2500);
+    const C = await h.play(() => { const c = window.__game.Structures.city.center; return { x: c.x, z: c.z }; }), r = (await h.play(quinasDosBaus, 'br')).filter(b => Math.hypot(b.x - C.x, b.z - C.z) < 95).sort((a, b) => pior(b) - pior(a));
+    const t = await h.play(async () => {
+      const c = window.__BR_debug.crates.find(o => o.key === 'torre'); await window.__levar(c.x + 1.3, window.__game.groundAt(c.x + 1.3, c.z, c.g.position.y + 0.6), c.z); window.__game.arsenal[3].locked = true;
+      return { y: c.g.position.y, solo: window.__MP.heightAt(c.x, c.z), aviso: document.getElementById('brHint').textContent };
+    });
+    await h.page.keyboard.press('e'); await dorme(1200);
+    const d = await h.play(() => ({ aberto: window.__BR_debug.crates.find(o => o.key === 'torre').opened, bazuca: !window.__game.arsenal[3].locked }));
+    console.log(`      heliponto a ${antes.y.toFixed(1)} m -> ${t.y.toFixed(1)} m (relevo ${t.solo.toFixed(1)}); ${r.length} baús na cidade caída, pior quina a ${pior(r[0])} m; ${JSON.stringify(d)}`);
+    assert.ok(antes.y > 20 && Math.abs(t.y - t.solo) < 0.4, 'ficou no ar'); assert.ok(pior(r[0]) <= 0.15, JSON.stringify(r.slice(0, 3))); assert.match(t.aviso, /ABRIR BAÚ/); assert.deepEqual(d, { aberto: true, bazuca: true });
+  });
+});

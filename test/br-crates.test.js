@@ -60,12 +60,24 @@ describe('Baús do BR — modelo e placement', { skip: !CHROME && 'Chrome não e
   });
 
   it('baú aberto mostra o INTERIOR saqueado: tampa gira, tesouro some, brilho apaga', async () => {
-    // abre um baú pelo protocolo REAL (host → servidor → broadcast chestOpened)
-    const key = await h.play(() =>
-      window.__BR_debug.crates.find(c => c.key.startsWith('c') && !c.opened).key);
+    /* abre um baú pelo protocolo REAL (host → servidor → broadcast chestOpened).
+       2026-12: baú se abre de perto, então o anfitrião vai até ele antes (o servidor
+       leva ~1 s para aceitar o salto); e o ouro fica à vista 0,9 s antes de sumir */
+    const { key, pos } = await h.play(() => {
+      const c = window.__BR_debug.crates.find(c => c.key.startsWith('c') && !c.opened);
+      return { key: c.key, pos: [c.x + 1, c.g.position.y, c.z] };
+    });
+    for (let i = 0; i < 16; i++) { host.emit('state', { pos, rotY: 0 }); await new Promise(r => setTimeout(r, 100)); }
     await new Promise((res, rej) => host.timeout(5000).emit('openChest', { key },
       (e, d) => (e || !d || !d.ok) ? rej(new Error('openChest falhou: ' + (e || JSON.stringify(d)))) : res()));
-    await new Promise(r => setTimeout(r, 500)); // broadcast chega no cliente
+    const abrindo = await h.play(async k => {
+      const c = window.__BR_debug.crates.find(c => c.key === k), t0 = performance.now();
+      while (!(c.opened && c.lid.rotation.x < -0.8) && performance.now() - t0 < 4000) await new Promise(r => requestAnimationFrame(r));
+      const ouro = c.loot.visible;
+      while (c.loot.visible && performance.now() - t0 < 8000) await new Promise(r => requestAnimationFrame(r));
+      return ouro;
+    }, key);
+    assert.equal(abrindo, true, 'a tampa abriu e o ouro já tinha sumido: ninguém vê o que havia dentro');
     const r = await h.play(k => {
       const c = window.__BR_debug.crates.find(c => c.key === k);
       return { opened: c.opened, lidX: c.lid.rotation.x, lootVisible: c.loot.visible, glow: c.glow.emissiveIntensity };
@@ -78,20 +90,20 @@ describe('Baús do BR — modelo e placement', { skip: !CHROME && 'Chrome não e
 
   it('nenhum baú nasce DENTRO de parede (placement empurrado pra fora)', async () => {
     const r = await h.play(() => {
-      const { G, MP } = window.QA;
+      const { G } = window.QA;
       let worst = 0, worstKey = null, checked = 0;
       for (const c of window.__BR_debug.crates) {
-        if (c.g.position.y > 20) continue;            // torre/boss em laje: fora do teste de chão
         checked++;
-        const y = MP.heightAt(c.x, c.z);
-        const p = { x: c.x, y: y + 0.3, z: c.z };
+        /* na altura do PRÓPRIO baú (era a do relevo): o do castelo fica no piso do pátio,
+           metros acima da terra, e o do heliponto na laje. Todos entram na conta */
+        const p = { x: c.x, y: c.g.position.y + 0.3, z: c.z };
         G.Structures.collide(p, 0.45, 0.6);           // oráculo: empurra pra fora de parede
         const push = Math.hypot(p.x - c.x, p.z - c.z);
         if (push > worst) { worst = push; worstKey = c.key; }
       }
       return { worst: +worst.toFixed(2), worstKey, checked };
     });
-    assert.ok(r.checked > 0, 'nenhum baú de chão pra checar');
+    assert.ok(r.checked >= 34, `só ${r.checked} baús checados`);
     assert.ok(r.worst < 0.4, `baú "${r.worstKey}" ainda dentro de parede (empurra ${r.worst} m)`);
   });
 

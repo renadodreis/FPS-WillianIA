@@ -276,7 +276,8 @@ describe('BR no celular pelo caminho real — nave, pouso, analógico, USAR', { 
     /* ESTE caso mede o TOQUE na dica, não a caminhada (o caso anterior já
        leva o jogador ao baú pelo analógico). O próximo baú fechado fica a
        ~45 m e um obstáculo baixo segura a reta aos 31 m — o jogador é posto
-       ao lado dele (a abertura é validada pelo servidor, sem distância) */
+       ao lado dele. 2026-12: baú se abre de perto, e o servidor leva ~1 s para
+       aceitar esse salto (anti-teleporte); por isso a espera antes do toque */
     const volta = await h.play(() => { const P = window.__MP.player.pos; return [P.x, P.y, P.z]; });
     await h.play(b => {
       const P = window.__MP.player.pos;
@@ -284,7 +285,7 @@ describe('BR no celular pelo caminho real — nave, pouso, analógico, USAR', { 
       window.__MP.player.vel.set(0, 0, 0);
     }, bau);
     const chegou = await andarAte(h, dedos, { x: bau.x, z: bau.z }, { perto: 1.3, ms: 5000, id: 12 });
-    await sleep(400);
+    await sleep(1500);
     const aviso = await h.play(() => window.__TR.avisoTocavel('brHint'));
     assert.ok(aviso && /ABRIR BA/.test(aviso.txt), `a ${chegou.d.toFixed(2)} m do baú e a dica não está acesa: ${JSON.stringify(aviso)}`);
     await dedos.tap(7, aviso.x, aviso.y);

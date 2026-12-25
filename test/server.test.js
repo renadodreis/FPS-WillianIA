@@ -94,6 +94,14 @@ async function aoLado(c, plan, id) {
   await sleep(120);
 }
 
+/* BAÚ (2026-12): só abre o que está na lista do `init`, e a quem está ao lado dele
+   na pose que o servidor conhece. Antes estes casos inventavam a chave */
+const bauDe = (c, letra) => c.init.baus.find(b => b.key.startsWith(letra));
+async function noBau(c, bau) {
+  c.s.emit('state', { pos: [bau.x + 1, bau.y, bau.z], rotY: 0 });
+  await sleep(120);
+}
+
 /* =============== LOBBY E ANFITRIÃO =============== */
 describe('Lobby e anfitrião', () => {
   it('dado um jogador novo, quando conecta, então recebe init do lobby sem host', async t => {
@@ -565,13 +573,15 @@ describe('Cache HTTP (atualizações chegam nos jogadores)', () => {
 describe('Loot', () => {
   it('dado um baú, então abre uma única vez e avisa os outros', async t => {
     const { clients } = await playing(t, 2);
-    const [a, b] = clients;
+    const [a, b] = clients, bau = bauDe(a, 'c');
     const openedEv = once(b.s, 'chestOpened');
-    const r1 = await ack(a.s, 'openChest', { key: 'c1' });
+    await noBau(a, bau);
+    const r1 = await ack(a.s, 'openChest', { key: bau.key });
     assert.equal(r1.ok, true);
     assert.ok(Array.isArray(r1.items) && r1.items.length > 0);
-    assert.equal((await openedEv).key, 'c1');
-    const r2 = await ack(b.s, 'openChest', { key: 'c1' });
+    assert.equal((await openedEv).key, bau.key);
+    await noBau(b, bau);
+    const r2 = await ack(b.s, 'openChest', { key: bau.key });
     assert.equal(r2.ok, false);
     assert.equal(r2.opened, true);
   });
@@ -579,6 +589,7 @@ describe('Loot', () => {
   it('dado o baú do heliponto (torre), então entrega a BAZUCA como recompensa do topo', async t => {
     const { clients } = await playing(t, 2);
     const [a] = clients;
+    await noBau(a, bauDe(a, 'torre'));
     const r = await ack(a.s, 'openChest', { key: 'torre' });
     assert.equal(r.ok, true);
     const arma = r.items.find(it => it.type === 'weapon');
@@ -590,8 +601,9 @@ describe('Loot', () => {
   it('dado o fim da partida, então o lobby seguinte não herda os baús da rodada anterior', async t => {
     const rankFile = path.join('/tmp', `fps-chest-reset-${process.pid}-${Date.now()}.json`);
     const { clients, srv } = await playing(t, 2, { NEXT_IN_S: '1', RANK_FILE: rankFile });
-    const [a, b] = clients;
-    const opened = await ack(a.s, 'openChest', { key: 'c1' });
+    const [a, b] = clients, bau = bauDe(a, 'c');
+    await noBau(a, bau);
+    const opened = await ack(a.s, 'openChest', { key: bau.key });
     assert.equal(opened.ok, true);
 
     const nextMatch = once(a.s, 'nextMatch');
@@ -616,8 +628,9 @@ describe('Loot', () => {
     const shooter = (async () => {
       for (let i = 0; i < 60; i++) { a.s.emit('bossHit', { dmg: 150 }); await sleep(120); }
     })();
-    await deadEv;
+    const { bau } = await deadEv;
     await shooter.catch(() => {});
+    await noBau(a, bau);
     const late = await ack(a.s, 'openChest', { key: 'boss' });
     assert.equal(late.ok, true);
     assert.equal(late.items[0].rarity, 'lendário');
@@ -644,7 +657,8 @@ describe('Loot', () => {
   it('dado um espectador, então ele não consegue queimar baú dos vivos', async t => {
     const { srv } = await playing(t, 2);
     const spec = await connect(srv.port); t.after(() => spec.s.close());
-    const res = await ack(spec.s, 'openChest', { key: 'c2' });
+    await noBau(spec, bauDe(spec, 'c'));   // ao lado do baú: a recusa é por ser espectador
+    const res = await ack(spec.s, 'openChest', { key: bauDe(spec, 'c').key });
     assert.equal(res.ok, false, 'espectador abriu baú');
   });
 
@@ -762,13 +776,18 @@ describe('Anti-cheat', () => {
 
   it('dado farm automatizado de baús, então há intervalo mínimo entre aberturas', async t => {
     const { clients } = await playing(t, 2);
-    const [a] = clients;
-    const r1 = await ack(a.s, 'openChest', { key: 'r1' });
+    const [a] = clients, B = a.init.baus;
+    // dois baús ao alcance do mesmo ponto: o que é recusado cedo tem de abrir depois, do mesmo lugar
+    let par = null;
+    for (const p of B) for (const q of B) if (!par && p !== q && Math.hypot(p.x - q.x, p.z - q.z) < 9 && Math.abs(p.y - q.y) < 3) par = [p, q];
+    assert.ok(par, 'cenário inválido: nenhum par de baús ao alcance do mesmo ponto');
+    await noBau(a, par[0]);
+    const r1 = await ack(a.s, 'openChest', { key: par[0].key });
     assert.equal(r1.ok, true);
-    const r2 = await ack(a.s, 'openChest', { key: 'r2' }); // < 300ms depois
+    const r2 = await ack(a.s, 'openChest', { key: par[1].key }); // < 300ms depois
     assert.equal(r2.ok, false, 'abriu 2 baús em <300ms');
     await sleep(400);
-    const r3 = await ack(a.s, 'openChest', { key: 'r3' });
+    const r3 = await ack(a.s, 'openChest', { key: par[1].key });
     assert.equal(r3.ok, true);
   });
 });

@@ -6,7 +6,7 @@ import { fuseBody, corpoComSombra } from './meshutils.js';
 import { pularEscondido } from './matrizes.js';
 
 export function createBoss(deps) {
-  const { clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, ui, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state = null } = deps;
+  const { clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, barra = null, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state = null } = deps;
   /* no helicóptero o Colosso não alcança: não acorda, não pisa, não atira, e
      o orbe já no ar não fere. Quem está voando conta como alvo perdido — ele
      volta para casa pelo portão e se regenera, como faz quando o jogador morre
@@ -91,14 +91,15 @@ export function createBoss(deps) {
   group.position.set(HOME.x, supportAt(HOME.x, HOME.z), HOME.z);
   scene.add(pularEscondido(group));
 
-  const B = {
+  const VIDA = 2800, INICIO = {
     alive: true, active: false, enraged: false,
-    hpMax: 2800, hp: 2800,
+    hpMax: VIDA, hp: VIDA,
     yaw: 0, walkPhase: 0,
     nextVolley: 0, volleyLeft: 0, nextOrb: 0, nextStomp: 0,
     stompT: -1, stompHit: false, deadT: -1, respawnT: 0,
     flinch: 0, returnStage: null, returnSide: 1,
   };
+  const B = { ...INICIO };
   const _attackFrom = new THREE.Vector3(), _attackTo = new THREE.Vector3();
   function clearToPlayer(from, fromLift = 0.2) {
     _attackFrom.copy(from); _attackFrom.y += fromLift;
@@ -155,9 +156,6 @@ export function createBoss(deps) {
     return sph;
   }
 
-  function updateBar() {
-    ui.bossFill.style.width = clamp(B.hp / B.hpMax * 100, 0, 100) + '%';
-  }
   function activate() {
     B.active = true;
     SFX.roar(group.position);
@@ -170,7 +168,6 @@ export function createBoss(deps) {
     B.hp -= dmg * (part === 'core' ? 1.5 : 1); // núcleo: 2x do tiro + 1.5x aqui = 3x
     B.flinch = Math.min(1, B.flinch + 0.12);
     if (part === 'core') parts.core.material.emissiveIntensity = 7;
-    updateBar();
     if (B.hp <= 0) { die(); return true; }
     if (!B.enraged && B.hp < B.hpMax * 0.35) {
       B.enraged = true;
@@ -184,32 +181,33 @@ export function createBoss(deps) {
     B.alive = false;
     B.deadT = 0;
     B.respawnT = 120;
-    addScore(2500, true);
+    addScore(0, true);
     addKillFeed('<b>Você</b> ▸ <b>COLOSSO</b>');
     SFX.explosion(group.position);
     SFX.victory(); // jingle de vitória é SEU: 2D, nunca panorâmico
     addTrauma(1);
     setTimeScale(0.25); // câmera lenta
     setTimeout(() => { setTimeScale(1); }, 1000);
-    showBanner('COLOSSO ELIMINADO<small>+2500 pontos · pegue a ARMADURA do guardião</small>', 4500);
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 5; i++)
       FX.burst(_v1.set(group.position.x + rand(-2, 2), group.position.y + rand(1, 4), group.position.z + rand(-2, 2)), _v2.set(0, 1, 0), 'spark');
-      Pickups.drop({ x: group.position.x + rand(-5, 5), z: group.position.z + rand(-5, 5) }, true);
-    }
-    Pickups.spawn({ x: group.position.x, z: group.position.z + 3 }, 'armor'); // recompensa: armadura azul
+    /* o corpo tomba para -Z e leva 3,6 s para afundar: o prêmio cai fora dele */
+    const { x, y, z } = group.position, corpo = (a, b) => Math.abs(a - x) < 2.4 && b < z + 1.4 && b > z - 6.6;
+    Pickups.entregar({ fonte: 'colosso', x, y, z, evita: corpo, pts: 2500, itens: [['armor', 2], ['ammo', 2], ['med', 2], ['nade', 2]],
+      titulo: 'COLOSSO ELIMINADO', sub: 'pegue a ARMADURA do guardião' });
     MFlags.colosso = true;
-    ui.bossWrap.style.opacity = '0';
   }
-  function respawn() {
-    B.alive = true; B.active = false; B.enraged = false;
-    B.hp = B.hpMax; B.stompT = -1; B.deadT = -1; B.flinch = 0;
-    B.returnStage = null;
+  /* de pé, em casa, de vida cheia e VISÍVEL. É a volta depois da morte e é o
+     JOGAR DE NOVO: o reinício copiava só os números, e o Colosso morto voltava
+     batendo sem corpo na tela (ou deitado, se tinha acabado de cair) */
+  function renascer() {
+    Object.assign(B, INICIO);
+    for (const o of orbs) { o.live = false; o.mesh.visible = false; }
+    for (const k of ['armL', 'armR', 'legL', 'legR']) parts[k].rotation.x = 0;
     group.visible = true;
     group.rotation.set(0, 0, 0);
     group.scale.setScalar(1.18);
     group.position.set(HOME.x, supportAt(HOME.x, HOME.z), HOME.z);
     mEye.emissiveIntensity = 3;
-    updateBar();
   }
 
   function update(dt, t) {
@@ -243,13 +241,12 @@ export function createBoss(deps) {
       } else {
         B.respawnT -= dt;
         // nunca em cima de quem ficou no pátio saqueando
-        if (B.respawnT <= 0 && Math.hypot(player.pos.x - HOME.x, player.pos.z - HOME.z) > 70) respawn();
+        if (B.respawnT <= 0 && Math.hypot(player.pos.x - HOME.x, player.pos.z - HOME.z) > 70) renascer();
       }
       return;
     }
 
     const dPlayer = group.position.distanceTo(player.pos);
-    ui.bossWrap.style.opacity = (B.active && dPlayer < 140) ? '1' : '0';
     if (!B.active) {
       if (dPlayer < 60 && alcancavel()) activate();
       else {
@@ -319,7 +316,7 @@ export function createBoss(deps) {
     } else if (!leashing) {
       B.returnStage = null;
     }
-    if (leashing) { B.hp = Math.min(B.hpMax, B.hp + 30 * dt); updateBar(); }
+    if (leashing) B.hp = Math.min(B.hpMax, B.hp + 30 * dt);
 
     if (B.stompT >= 0) {
       /* ---- PISÃO: agacha, esmaga, onda de choque ---- */
@@ -400,12 +397,12 @@ export function createBoss(deps) {
       }
     }
   }
-  updateBar();
+  if (barra) barra.registrar({ id: 'colosso', nome: 'COLOSSO DO FORTE', vida: () => B.hp, max: () => B.hpMax, pos: () => group.position, ativo: () => B.alive && B.active });
   /* `group`: o corpo DESENHADO. Assistência e retícula perguntam "está
      desenhado?" por `group`/`mesh` (js/aimassist.js isRendered) — sem ele o chefe
      era sempre `oculto`: a cruz nunca avermelhava e a assistência nunca agia
      nele (laudo validacao-070502f.md, C12). */
-  const api = { update, damage, hitSpheres, group, get alive() { return B.alive; }, pos: () => group.position, state: B, name: 'COLOSSO' };
+  const api = { update, damage, hitSpheres, group, recomecar: renascer, get alive() { return B.alive; }, pos: () => group.position, state: B, name: 'COLOSSO' };
   Bosses.push(api);
   return api;
 }

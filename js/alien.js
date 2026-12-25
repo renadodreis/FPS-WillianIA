@@ -4,7 +4,7 @@ import { noHelicoptero } from './aihelpers.js';
 import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 
 export function createAlien(deps) {
-  const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, unlockWeapon, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null } = deps;
+  const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null, barra = null } = deps;
   // acha um ponto de deserto para a queda do disco
   let SITE = { x: 260, z: 260 };
   for (let i = 0; i < 200; i++) {
@@ -71,7 +71,8 @@ export function createAlien(deps) {
   }
   // altura no PONTO DELE (sy é a altura do disco, 6m ao lado — numa duna
   // inclinada o Visitante nascia até 2m enterrado)
-  group.position.set(SITE.x + 6, heightAt(SITE.x + 6, SITE.z + 6), SITE.z + 6);
+  const irParaCasa = () => group.position.set(SITE.x + 6, heightAt(SITE.x + 6, SITE.z + 6), SITE.z + 6);
+  irParaCasa();
   scene.add(pularEscondido(group));
 
   /* pele nova: alien rigado (alien.optimized.glb) com a animação embutida
@@ -107,7 +108,8 @@ export function createAlien(deps) {
      5,4–7,3 s contra 7,8 s do fuzil. DECISÃO A CONFIRMAR COM O DONO. */
   const ORBE = { dano: 12, base: 4, cadencia: 1.8, abertura: 1.6 };
   const _peito = new THREE.Vector3(), _lado = new THREE.Vector3();
-  const B = { alive: true, active: false, hp: 1200, hpMax: 1200, yaw: 0, phase: 0, nextShot: 0, blinkT: 6, deadT: -1, respawnT: 0 };
+  const INICIO = { alive: true, active: false, hp: 1200, hpMax: 1200, yaw: 0, phase: 0, nextShot: 0, blinkT: 6, deadT: -1, respawnT: 0 };
+  const B = { ...INICIO };
   // no helicóptero ele não persegue, não atira e o orbe não fere (js/aihelpers.js)
   const alcancavel = () => !player.dead && !noHelicoptero(state);
   const _alvoCorpo = new THREE.Vector3();
@@ -147,18 +149,25 @@ export function createAlien(deps) {
     B.hp -= dmg * (part === 'head' ? 1.4 : 1);
     if (B.hp <= 0) {
       B.alive = false; B.deadT = 0; B.respawnT = 150;
-      addScore(2000, true);
+      addScore(0, true);
       addKillFeed('<b>Você</b> ▸ <b>O VISITANTE</b>');
       SFX.victory();
       setTimeScale(0.3);
       setTimeout(() => { setTimeScale(1); }, 900);
-      showBanner('VISITANTE ELIMINADO<small>tecnologia alienígena recuperada</small>', 4200);
-      unlockWeapon(4, 'rifle de plasma equipável na tecla 5');
-      for (let i = 0; i < 4; i++) Pickups.drop({ x: group.position.x + rand(-4, 4), z: group.position.z + rand(-4, 4) }, true);
+      /* tomba para -Z, como o Colosso: o prêmio cai fora do corpo. A arma entra na mesma frase */
+      const { x, y, z } = group.position, corpo = (a, b) => Math.abs(a - x) < 1.2 && b < z + 1 && b > z - 4.6;
+      Pickups.entregar({ fonte: 'visitante', x, y, z, evita: corpo, pts: 2000, arma: 4, itens: [['ammo', 2], ['med', 2], ['nade', 1], ['colete2']], titulo: 'VISITANTE ELIMINADO' });
       MFlags.alien = true;
       return true;
     }
     return false;
+  }
+  /* a volta depois da morte e o JOGAR DE NOVO: de pé, inteiro e à vista */
+  function renascer() {
+    Object.assign(B, INICIO);
+    for (const o of orbs) { o.live = false; o.m.visible = false; }
+    group.visible = true; group.rotation.set(0, 0, 0);
+    irParaCasa();
   }
   function update(dt, t) {
     for (const o of orbs) {
@@ -196,11 +205,7 @@ export function createAlien(deps) {
         if (B.deadT > 3) { B.deadT = -1; group.visible = false; }
       } else {
         B.respawnT -= dt;
-        if (B.respawnT <= 0 && Math.hypot(player.pos.x - SITE.x, player.pos.z - SITE.z) > 70) {   // nem em cima do jogador
-          B.alive = true; B.active = false; B.hp = B.hpMax;
-          group.visible = true; group.rotation.set(0, 0, 0);
-          group.position.set(SITE.x + 6, heightAt(SITE.x + 6, SITE.z + 6), SITE.z + 6);
-        }
+        if (B.respawnT <= 0 && Math.hypot(player.pos.x - SITE.x, player.pos.z - SITE.z) > 70) renascer();   // nem em cima do jogador
       }
       return;
     }
@@ -260,7 +265,8 @@ export function createAlien(deps) {
      desenhado?" por `group`/`mesh` (js/aimassist.js isRendered) — sem ele o chefe
      era sempre `oculto`: a cruz nunca avermelhava e a assistência nunca agia
      nele (laudo validacao-070502f.md, C12). */
-  const api = { update, damage, hitSpheres, group, get alive() { return B.alive; }, pos: () => group.position, state: B, name: 'VISITANTE', SITE,
+  if (barra) barra.registrar({ id: 'visitante', nome: 'O VISITANTE', vida: () => B.hp, max: () => B.hpMax, pos: () => group.position, ativo: () => B.alive && B.active });
+  const api = { update, damage, hitSpheres, group, recomecar: renascer, get alive() { return B.alive; }, pos: () => group.position, state: B, name: 'VISITANTE', SITE,
     orbs }; // gancho de QA (test/pve-parede.test.js): o pool de orbes, só leitura
   Bosses.push(api);
   return api;

@@ -396,7 +396,7 @@ async function createBotSolids(worldSeed, terrain) {
   return {
     intact: createWallQuery(Par.paredesDoJogo(mundo).concat(dasAtracoes), Par),
     destroyed: createWallQuery(Par.paredesComCidadeDestruida(mundo).concat(dasAtracoes), Par),
-    atracoes,
+    atracoes, mundo,
   };
 }
 
@@ -416,22 +416,24 @@ async function createBotSolids(worldSeed, terrain) {
    estar coberto o bot também diz (e um pouco mais: a reta que passa pela
    borda entre duas amostras). Obstáculo não depende do estado da cidade: a
    vegetação não nasce no distrito urbano. */
-async function createBotObstacles(worldSeed, terrain) {
-  const Par = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'paredes.js')).href);
+async function createBotObstacles(worldSeed, terrain, plano = null) {
   const Ob = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'obstaculos.js')).href);
   const { CFG } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'config.js')).href);
-  const { plano } = Par.construirMundoSolido({
-    worldSeed, heightAt: terrain.heightAt, slopeAt: terrain.slopeAt,
-    WATER_LEVEL: terrain.WATER_LEVEL, CITY: terrain.CITY,
-  });
-  const { solidos } = Ob.construirObstaculos({
+  if (!plano) {
+    const Par = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'paredes.js')).href);
+    ({ plano } = Par.construirMundoSolido({
+      worldSeed, heightAt: terrain.heightAt, slopeAt: terrain.slopeAt,
+      WATER_LEVEL: terrain.WATER_LEVEL, CITY: terrain.CITY,
+    }));
+  }
+  const { solidos, atracoes, pois } = Ob.construirObstaculos({
     worldSeed, heightAt: terrain.heightAt, slopeAt: terrain.slopeAt, biomeAt: terrain.biomeAt,
     noise: (x, z) => terrain.simplex.noise(x, z), WATER_LEVEL: terrain.WATER_LEVEL,
     CITY: terrain.CITY, VOLCANO: terrain.VOLCANO, sitios: plano.sites,
     WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT,
   });
   const q = Ob.criarConsultaObstaculos(solidos, { heightAt: terrain.heightAt, grade: terrain.losGrid || null });
-  return { ...q, solidos };
+  return { ...q, solidos, atracoes, pois };
 }
 
 /* O olho do bot dentro do colisor de um obstáculo (o bot anda em linha reta
@@ -1090,23 +1092,11 @@ function botColors(i) {
   return [hsl2hex(hue, 62, 55), hsl2hex((hue + 22) % 360, 34, 27), hsl2hex((hue + 200) % 360, 55, 46), '#ffe08a'];
 }
 
-function createBotChestSpots(worldSeed, terrain, worldSize = 1100) {
-  if (!terrain || typeof terrain.heightAt !== 'function' || typeof terrain.slopeAt !== 'function') return [];
-  const rng = mulberry32((Number(worldSeed) ^ 0xC0FFEE) >>> 0);
-  const limit = worldSize / 2 - 70;
-  const spots = [];
-  let tries = 0;
-  while (spots.length < 34 && tries < 400) {
-    tries++;
-    const x = (rng() * 2 - 1) * limit;
-    const z = (rng() * 2 - 1) * limit;
-    if (terrain.slopeAt(x, z) > 0.5) continue;
-    const y = terrain.heightAt(x, z);
-    if (y < terrain.WATER_LEVEL + 1.2) continue;
-    rng(); // rotação consumida pelo cliente ao criar o mesmo baú
-    spots.push({ key: `c${spots.length}`, x, y, z });
-  }
-  return spots;
+/* Os baús da partida (js/baus.js) que o bot alcança: ele anda no relevo e
+   atravessa casa, então o do pátio do castelo e o do heliponto são só de gente. */
+function bausDoBot(baus, terrain, abertos = []) {
+  const saqueados = new Set(abertos);
+  return baus.filter(b => !saqueados.has(b.key) && Math.abs(b.y - chaoDoBot(terrain, b.x, b.z)) < 2.2);
 }
 
 function resetBotForMatch(bot) {
@@ -1274,9 +1264,12 @@ function createBotWorld() {
 async function createBotWorldGeometry(worldSeed) {
   const terrain = await createBotTerrain(worldSeed);
   const solids = await createBotSolids(worldSeed, terrain);
-  const obstacles = await createBotObstacles(worldSeed, terrain);
+  const obstacles = await createBotObstacles(worldSeed, terrain, solids.mundo.plano);
   await loadVehicleRules(); // a frota vem do servidor; a regra, daqui
-  return { terrain, solids, obstacles };
+  const { montarBaus } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'baus.js')).href);
+  const { lista: baus } = montarBaus({ worldSeed, heightAt: terrain.heightAt, slopeAt: terrain.slopeAt,
+    WATER_LEVEL: terrain.WATER_LEVEL, VOLCANO: terrain.VOLCANO, mundo: solids.mundo, obstaculos: obstacles });
+  return { terrain, solids, obstacles, baus };
 }
 
 /* Candidatos a alvo neste tick: os bots do processo (posição de agora) e os
@@ -1447,16 +1440,13 @@ function startBots(N, URL, { watchdog = true } = {}) {
     world.solids = null;
     world.obstacles = null;
     terrainPromise = createBotWorldGeometry(numericSeed)
-      .then(({ terrain: t, solids, obstacles }) => {
+      .then(({ terrain: t, solids, obstacles, baus }) => {
         if (loadedWorldSeed !== numericSeed) return null; // chegou o mapa seguinte no meio
         world.terrain = t;
         world.solids = solids;
         world.obstacles = obstacles;
-        const opened = new Set(openedChests);
         chests.clear();
-        for (const chest of createBotChestSpots(numericSeed, t)) {
-          if (!opened.has(chest.key)) chests.set(chest.key, chest);
-        }
+        for (const chest of bausDoBot(baus, t, openedChests)) chests.set(chest.key, chest);
         return t;
       })
       .catch(err => {
@@ -1569,7 +1559,7 @@ module.exports = {
   AI, WEAPON_PROFILES,
   startBots, createBotWorld, createBotState, buildCandidates, tickBots, selectTarget, isPointInGas, chooseWaypoint,
   movementYaw, combatFacingYaw, observePlayerUpdate, applyLoot, chooseCombatAction,
-  createBotTerrain, createBotChestSpots, resetBotForMatch, canAttemptAttack, buildMissShot, dropLootOnce,
+  createBotTerrain, bausDoBot, resetBotForMatch, canAttemptAttack, buildMissShot, dropLootOnce,
   perceive, knownTargets, lineOfSight, chaoDoBot, observeLooseCar, inViewCone, hitChance, createHitDirector, decideShot,
   onPlayerFired, onBotHit,
   createBotSolids, createBotObstacles, createBotWorldGeometry, applyCityState, activeWalls, clearSight,
