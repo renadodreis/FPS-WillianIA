@@ -103,6 +103,7 @@ import { paradasDe } from './js/paradas.js';
 import { criarVoltaDaPista } from './js/voltadapista.js';
 import { sorteador } from './js/mente.js';
 import { buildChest } from './js/chestmodel.js';
+import { criarBausDaPartida, criarSaque } from './js/bausdapartida.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
@@ -6148,7 +6149,10 @@ window.__game = {
   get Cannon() { return Cannon; },
   get MapToys() { return MapToys; },
   get Secrets() { return Secrets; },
-  buildChest: () => buildChest(csmMat), // baú compartilhado (br-game.js usa via G.buildChest)
+  buildChest: () => buildChest(csmMat), // QA: o modelo do baú
+  /* baús da partida online e o que sai deles (js/bausdapartida.js), para o br-game.js */
+  criarBausDaPartida: () => criarBausDaPartida({ scene, csmMat, groundAt, farol: Pickups.farol }),
+  criarSaque: () => criarSaque({ arsenal, inventory, player, armaNaMao: () => gun, equipar: switchWeapon }),
   WeaponModels, FpBody, WeaponRig, Climate, Cover,
   csmDebug: {
     hasMaterial: material => csmMaterials.includes(material),
