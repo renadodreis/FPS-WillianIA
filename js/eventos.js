@@ -238,15 +238,27 @@ export function criarEventos(deps) {
     }
   }
 
-  /* ---------------- prêmio ---------------- */
-  function premiar(x, y, z, itens) {
-    itens.forEach(([tipo, q], i) => {
-      const a = i / itens.length * TAU + 0.6;
-      Pickups.spawn({ x: x + Math.sin(a) * 1.7, y, z: z + Math.cos(a) * 1.7 }, tipo, q);
-    });
+  /* ---------------- prêmio ----------------
+     Cai fora da caixa e do caminhão (`evita`), no piso de quem está ali: os itens
+     do comboio nasciam dentro da lataria, e na ponte iam todos para o rio. O que
+     não for pego entra na bolsa (js/pickups.js, `entregar`). */
+  const PTS = 300;
+  const entregar = Pickups.entregar || (({ x, y, z, itens, pts }) => { for (const [tipo, q] of itens) Pickups.spawn({ x, y, z }, tipo, q); addScore(pts, false); });   // chão de teste, sem a entrega
+  function premiar(titulo, x, y, z, itens) {
+    entregar({ fonte: 'evento', x, y, z, itens, pts: PTS, titulo, sub: 'pegue os itens', evita: emCima });
     if (SFX.caixaAbre) SFX.caixaAbre(_p.set(x, y, z));
-    addScore(300, false);
     api.premios++;
+  }
+  /* (x, z) está na pegada de alguma coisa do evento, com folga para o item se ver inteiro? */
+  function emCima(x, z) {
+    for (const C of cena.caixas) if (C.on && Math.hypot(C.x - x, C.z - z) < 1.1 * C.escala + 0.45) return true;
+    if (cena.bandeira.on && Math.hypot(cena.bandeira.x - x, cena.bandeira.z - z) < 1.3) return true;
+    for (const c of cena.carros) {
+      if (!c.on) continue;
+      const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), dx = x - c.position.x, dz = z - c.position.z;
+      if (Math.abs(dx * fx + dz * fz) < 3.1 && Math.abs(-dx * fz + dz * fx) < 1.55) return true;
+    }
+    return false;
   }
 
   const novo = (tipo, x, z, extra) => ({ tipo, x, z, fase: '', t: 0, desde: 0, gente: [], mortos: 0, nasceram: 0, semJogador: 0, fim: null, d0: Math.hypot(x - player.pos.x, z - player.pos.z), ...extra });
@@ -323,7 +335,7 @@ export function criarEventos(deps) {
       if (ev.fase === 'abrindo') {
         abrir(C, dt / 0.7);
         if (C.aberta >= 1) {
-          premiar(ev.x, ev.y, ev.z, [[(player.armor || 0) >= 100 ? 'colete3' : 'colete2'], ['ammo', 2], ['med', 1], ['nade', 1]]);
+          premiar('SUPRIMENTO ABERTO', ev.x, ev.y, ev.z, [[(player.armor || 0) >= 100 ? 'colete3' : 'colete2'], ['ammo', 2], ['med', 1], ['nade', 1]]);
           ev.fim = 'ganhou';
         }
       }
@@ -475,7 +487,9 @@ export function criarEventos(deps) {
           ultimo.aberta = Math.min(1, ultimo.aberta + dt / 0.6);
           if (ultimo.aberta >= 1) {
             ev.pagou = true;
-            premiar(q.x, heightAt(q.x, q.z), q.z, [['colete3'], ['ammo', 2], ['ammo', 1], ['med', 2], ['nade', 2]]);
+            /* 1,4 m atrás do para-choque: ali já é chão livre */
+            const x = q.x - Math.sin(ultimo.yaw) * 1.4, z = q.z - Math.cos(ultimo.yaw) * 1.4;
+            premiar('CARGA DO COMBOIO', x, alturaNaPista(x, z), z, [['colete3'], ['ammo', 2], ['ammo', 1], ['med', 2], ['nade', 2]]);
             ev.fim = 'ganhou';
           }
         }
@@ -559,7 +573,7 @@ export function criarEventos(deps) {
       }
       B.livre = Math.min(1, B.livre + dt / 1.5); abrir(C, dt / 0.8);
       if (!player.dead && Math.hypot(C.x - P.x, C.z - P.z) < 3.2) {
-        premiar(C.x, C.y, C.z, [['colete3'], ['ammo', 2], ['med', 2], ['nade', 1]]);
+        premiar('CAIXA DO INVASOR', C.x, C.y, C.z, [['colete3'], ['ammo', 2], ['med', 2], ['nade', 1]]);
         ev.fim = 'ganhou';
       } else if (ev.t - ev.desde > 120 && d > 60) ev.fim = 'largado';
     },

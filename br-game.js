@@ -9,7 +9,7 @@
   'use strict';
 
   function start(ctx) {
-    const { MP, G, INIT, socket, S, UI, LOBBY, esc, seededRng } = ctx;
+    const { MP, G, INIT, socket, S, UI, LOBBY, esc } = ctx;
     const THREE = MP.THREE;
     const LIM = MP.CFG.WORLD_SIZE / 2;
     const A = G.arsenal;
@@ -1111,6 +1111,13 @@
         c2.fillStyle = '#ffb03c';
         c2.fillRect(W(boss.group.position.x) - 2.5, W(boss.group.position.z) - 2.5, 5, 5);
       }
+      const ouro = Baus.doGolem();
+      if (ouro) { // o baú lendário: losango dourado
+        const x = W(ouro.x), y = W(ouro.z);
+        c2.fillStyle = '#ffd21e'; c2.strokeStyle = 'rgba(0,0,0,.85)'; c2.lineWidth = 1.5;
+        c2.beginPath(); c2.moveTo(x, y - 6); c2.lineTo(x + 5, y); c2.lineTo(x, y + 6); c2.lineTo(x - 5, y); c2.closePath();
+        c2.fill(); c2.stroke();
+      }
       // VOCÊ: triângulo apontando pra onde a câmera olha, com contorno
       const yaw = -G.yawDaVista(); // canvas: +z pra baixo (yaw de MUNDO: ver game.js)
       c2.save();
@@ -1123,151 +1130,36 @@
       c2.restore();
     }
 
-    /* =============== baús =============== */
-    const crates = [];
-    const CRATE_CULL_RADIUS2 = 260 * 260;
-    function updateCrateVisibility(pos = MP.player.pos) {
-      for (const c of crates) {
-        const dx = pos.x - c.x, dz = pos.z - c.z;
-        c.g.visible = dx * dx + dz * dz < CRATE_CULL_RADIUS2;
-      }
-    }
-    function buildCrates() {
-      const rng = seededRng(INIT.worldSeed ^ 0xC0FFEE);
-      // ponto ABERTO perto de um POI (não dentro de parede). SÓ cliente e SEM
-      // rng: os bots não reconstroem os baús de POI (bots.js só espelha os 34
-      // espalhados c*), então mexer aqui não desincroniza nada.
-      function openSpot(sx, sz, r) {
-        for (let rad = Math.max(3, r * 0.4); rad <= r + 10; rad += 3) {
-          for (let k = 0; k < 8; k++) {
-            const a = (k / 8) * Math.PI * 2 + rad * 0.7;
-            const x = sx + Math.cos(a) * rad, z = sz + Math.sin(a) * rad;
-            if (Math.abs(x) > LIM - 20 || Math.abs(z) > LIM - 20) continue;
-            const y = MP.heightAt(x, z);
-            if (y < MP.WATER_LEVEL + 1.2 || MP.slopeAt(x, z) > 0.5) continue;
-            const p = { x, y: y + 0.3, z };
-            G.Structures.collide(p, 0.5, 0.6);
-            if (Math.hypot(p.x - x, p.z - z) < 0.06) return { x, z }; // collide não mexeu = aberto
-          }
-        }
-        return null;
-      }
-      function addCrate(key, x, z, yFixo) {
-        // yFixo: baú em laje/telhado (ex.: heliponto) — não usa o terreno.
-        // DECISÃO de colocar (e o rng) usam a posição CRUA — igual aos bots
-        // (scripts/bots.js), que reconstroem os 34 espalhados. Só o VISUAL é
-        // empurrado pra fora de parede: o baú não NASCE mais dentro de estrutura,
-        // sem desincronizar a ordem do rng.
-        let y = yFixo != null ? yFixo : MP.heightAt(x, z);
-        if (yFixo == null && y < MP.WATER_LEVEL + 1.2) return false;
-        let vx = x, vz = z, vy = y;
-        if (yFixo == null) {
-          const p = { x, y: y + 0.3, z };
-          for (let i = 0; i < 4; i++) G.Structures.collide(p, 0.5, 0.6);
-          if (Math.hypot(p.x - x, p.z - z) > 0.05) { vx = p.x; vz = p.z; vy = MP.heightAt(vx, vz); }
-        }
-        const { group: g, lid, glow, loot } = G.buildChest();
-        g.position.set(vx, vy, vz);
-        g.rotation.y = rng() * Math.PI * 2;   // rng SEMPRE consumido — bots espelham (scripts/bots.js:162)
-        MP.scene.add(g);
-        crates.push({ key, g, lid, glow, loot, opened: false, x: vx, z: vz });
-        return true;
-      }
-      // espalhados pelo mapa
-      let placed = 0, tries = 0;
-      while (placed < 34 && tries < 400) {
-        tries++;
-        const x = (rng() * 2 - 1) * (LIM - 70), z = (rng() * 2 - 1) * (LIM - 70);
-        if (MP.slopeAt(x, z) > 0.5) continue;
-        if (addCrate('c' + placed, x, z)) placed++;
-      }
-      // garantidos nos pontos de interesse (cidade, base, cabanas…)
-      let si = 0;
-      for (const s of (G.Structures.sites || [])) {
-        const o1 = s.bau || openSpot(s.x, s.z, s.r || 4);   // baú garantido em cada POI, fora de parede (parada da estrada: dentro da construção)
-        if (o1) addCrate('s' + si++, o1.x, o1.z);
-        if (rng() < 0.4) { const o2 = openSpot(s.x, s.z, (s.r || 4) + 7); if (o2) addCrate('s' + si++, o2.x, o2.z); }
-      }
-      // heliponto: a caixa da bazuca do modo solo vira baú DE VERDADE no BR
-      // (recompensa fixa do servidor por escalar a torre — key 'torre')
-      const bz = G.Structures.bazookaSpot;
-      if (bz) addCrate('torre', bz.x - 2, bz.z - 2, bz.y); // ao lado da caixa decorativa
-      for (const key of INIT.openedChests || []) markOpened(key);
-    }
-    function markOpened(key) {
-      const c = crates.find(c => c.key === key);
-      if (c && !c.opened) {
-        c.opened = true;
-        c.lid.rotation.x = -1.15;   // abre girando na dobradiça (pivô traseiro)
-        c.glow.emissiveIntensity = 0.12;
-        if (c.loot) c.loot.visible = false; // saqueado: cavidade fica VAZIA (leitura à distância)
-      }
-    }
+    /* =============== baús ===============
+       onde ficam é do servidor (INIT.baus); o desenho, a tampa e a bolsa são de
+       js/bausdapartida.js */
+    const Baus = G.criarBausDaPartida(), Saque = G.criarSaque(), crates = Baus.lista;
     const aPe = () => !MP.state.driving && !MP.state.flying;
-    function nearestCrate() {
-      const P = MP.player.pos;
-      let best = null, bd = 2.4 * 2.4;
-      for (const c of crates) {
-        if (c.opened) continue;
-        const dx = P.x - c.x, dz = P.z - c.z;
-        const d = dx * dx + dz * dz;
-        if (d < bd && Math.abs(P.y - c.g.position.y) < 3) { bd = d; best = c; }
-      }
-      return best;
-    }
-    /* O QUE SAIU, para o headset: os cartões (`UI.toast`) são página, e lá só
-       chegava "baú aberto". Curto para caber nas duas linhas do aviso. */
-    function resumoDoLoot(items) {
-      const soma = {}, armas = [];
-      for (const it of items) {
-        if (it.type !== 'weapon') soma[it.type] = (soma[it.type] || 0) + (it.amount || (it.type === 'ammo' ? 30 : it.type === 'armor' ? 50 : 1));
-        else if (A[it.weapon]) armas.push(A[it.weapon].name);
-      }
-      const q = (n, um, varios) => n && (n > 1 ? `${n} ${varios}` : um);
-      return [armas.length > 2 ? `${armas.length} armas` : armas.join(' · '), q(soma.med, 'kit médico', 'kits'),
-        soma.armor && `+${soma.armor} armadura`, soma.ammo && `+${soma.ammo} munição`, q(soma.nade, 'granada', 'granadas')].filter(Boolean).join(' · ');
-    }
+    const nearestCrate = () => Baus.perto(MP.player.pos);
     function applyItems(items, sourceLabel) {
-      const inv = G.inventory, P = MP.player;
-      for (const it of items) {
-        if (it.type === 'weapon' && A[it.weapon]) {
-          const w = A[it.weapon];
-          if (w.locked) { w.locked = false; w.mag = w.magSize; }
-          w.reserve += it.ammo || 0;
-          MP.updateSlotsHUD();
-          UI.toast(`🔫 ${esc(w.name)} · ${esc(it.rarity || 'comum')}`, it.rarity);
-          if (G.gun && G.gun.melee) G.switchWeapon(it.weapon);
-        } else if (it.type === 'ammo') {
-          const w = (G.gun && !G.gun.melee) ? G.gun : A.find(w => !w.locked && !w.melee);
-          if (w) { w.reserve += it.amount || 30; UI.toast(`📦 +${it.amount || 30} munição`, 'comum'); }
-        } else if (it.type === 'med') {
-          if (inv.medkits < inv.medkitsMax) inv.medkits++;
-          else P.healPool += 30;
-          UI.toast('✚ kit médico', 'incomum');
-        } else if (it.type === 'armor') {
-          P.armor = Math.min(P.armorMax, P.armor + (it.amount || 50));
-          MP.updateArmorHUD();
-          UI.toast(`🛡 +${it.amount || 50} armadura`, 'raro');
-        } else if (it.type === 'nade') {
-          if (inv.nades < inv.nadesMax) inv.nades++;
-          UI.toast('● granada', 'comum');
-        }
-      }
-      MP.updateAmmoHUD(); MP.updateInvHUD();
+      const { cartoes, resumo } = Saque.receber(items);
+      for (const c of cartoes) UI.toast(esc(c.txt), c.raridade);
+      MP.updateSlotsHUD(); MP.updateAmmoHUD(); MP.updateInvHUD(); MP.updateArmorHUD();
       MP.SFX.pickup();
-      const saiu = G.XR.presenting && resumoDoLoot(items);
-      if (saiu) MP.centerMsg(saiu, 4000); else if (sourceLabel) MP.centerMsg(sourceLabel, 900);
+      if (G.XR.presenting && resumo) MP.centerMsg(resumo, 4000); else if (sourceLabel) MP.centerMsg(sourceLabel, 900);
     }
     let bausMeus = 0;   // os que EU abri: é o que risca o passo do baú (game.js, lerPassos)
-    function tryOpenCrate() {
+    function tryOpenCrate(denovo) {
       const c = nearestCrate();
       if (!c) return;
       socket.timeout(3000).emit('openChest', { key: c.key }, (err, res) => {
-        if (err || !res || !res.ok) { if (res && res.opened) markOpened(c.key); return; }
-        markOpened(c.key);
+        if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500); return; }
+        /* recusado: com a rede engasgada o pedido chega antes da minha posição. Pede mais
+           uma vez, como o espólio, em vez de deixar o toque sem resposta */
+        if (err || !res || !res.ok) { if (denovo !== true) setTimeout(() => tryOpenCrate(true), 700); return; }
+        Baus.abrir(c.key);
         bausMeus++;
         applyItems(res.items, 'baú aberto');
       });
+    }
+    /* o do golem espera o corpo cair, e o facho e a marca do mapa dizem onde */
+    function bauDoGolem(dado, espera) {
+      if (dado) setTimeout(() => { Baus.lendario(dado); Baus.ver(MP.player.pos); }, espera);
     }
 
     /* =============== drops de morte =============== */
@@ -1649,7 +1541,8 @@
       try { G.Animals.setEnabled(!S.flags || S.flags.animais !== false); }
       catch (e) { /* módulo ausente: segue */ }
       if (S.plan && S.plan.gas !== 'off') buildZoneWall(); // sala pode desligar o gás
-      buildCrates();
+      Baus.montar(INIT.baus || [], INIT.openedChests);
+      bauDoGolem(INIT.bauDoGolem, 0);
       buildBoss();
       if (!ship) ship = buildShip();
       // PRÉ-AQUECE os shaders dos baús AGORA, na cabine da nave — sem isso a
@@ -1664,7 +1557,7 @@
          teste de BR por timeout. O comentário acima já avisava. O aquecimento
          pesado é do LOBBY (`prewarmIfIdle` em game.js), que roda enquanto
          `state.started` é falso — ou seja, antes de chegar aqui. */
-      updateCrateVisibility(); // sem janela inicial com os 65 baús no pipeline
+      Baus.ver(MP.player.pos); // sem janela inicial com os baús todos no pipeline
       UI.showHud(true);
       if (asSpectator) {
         enterSpectator();
@@ -1937,7 +1830,7 @@
       if (rp) { rp.alive = false; rp.deadT = 0.001; }
       updateSpectBar();
     });
-    socket.on('chestOpened', d => markOpened(d.key));
+    socket.on('chestOpened', d => Baus.abrir(d.key));
     socket.on('dropSpawn', d => spawnDrop(d.id, d.pos));
     socket.on('dropTaken', d => removeDrop(d.id));
     socket.on('bossHp', d => { bossHp = d.hp; bossMaxHp = d.max; });
@@ -1949,18 +1842,9 @@
         boss.golem.morrer();
         const p = boss.group.position;
         MP.FX.burst(p.clone().setY(p.y + 3), new THREE.Vector3(0, 1, 0), 'spark');
-        // baú lendário no lugar
-        setTimeout(() => {
-          const y = MP.heightAt(p.x, p.z);
-          const { group: grp, lid, glow, loot } = G.buildChest();
-          grp.scale.setScalar(1.3);            // baú lendário: maior
-          glow.emissiveIntensity = 1.4;        // brilha mais (recompensa do GOLEM)
-          grp.position.set(p.x, y, p.z);
-          MP.scene.add(grp);
-          crates.push({ key: 'boss', g: grp, lid, glow, loot, opened: false, x: p.x, z: p.z });
-          updateCrateVisibility();
-        }, 2200);
       }
+      bauDoGolem(d.bau, 2200);
+      if (d.bau) MP.showBanner('GOLEM ELIMINADO<small>o baú lendário está no facho dourado</small>', 4200);
       MP.addKillFeed(`⛰ <b>${esc(d.by)}</b> derrotou o GOLEM`);
     });
     socket.on('chat', d => UI.addChat(d.nick, d.msg, d.sys));
@@ -2007,7 +1891,7 @@
       };
       if (won) {
         MP.SFX.victory();
-        MP.showBanner('🏆 <b>VITÓRIA</b><small>último de pé</small>', VICTORY_BEAT_MS);
+        MP.showBanner('🏆 <b>VITÓRIA</b><small>último de pé</small>', VICTORY_BEAT_MS, { prio: 4 });   // passa na frente do que estiver na tela
         MP.setTimeScale(0.42);
         setTimeout(finish, VICTORY_BEAT_MS);
       } else {
@@ -2624,12 +2508,14 @@
       for (const [id, dr] of drops) {
         dr.box.rotation.y += dt * 2;
         if (S.phase === 'PLAY' && !MP.player.dead &&
-            dr.g.position.distanceToSquared(MP.player.pos) < 2.2 * 2.2) {
-          drops.delete(id); // otimista; servidor decide
+            !dr.pedido && dr.g.position.distanceToSquared(MP.player.pos) < 2.2 * 2.2) {
+          /* some da tela só quando o servidor diz de quem é: recusado, ele sumia
+             só para quem tentou pegar */
+          dr.pedido = true;
           socket.timeout(2000).emit('takeDrop', { id }, (err, res) => {
-            if (!err && res && res.ok) applyItems(res.items, 'loot recuperado');
+            if (!err && res && res.ok) { removeDrop(id); applyItems(res.items, 'loot recuperado'); }
+            else setTimeout(() => { dr.pedido = false; }, 600);
           });
-          MP.scene.remove(dr.g);
         }
       }
 
@@ -2648,12 +2534,14 @@
           else if (UI.hintBox.innerHTML.includes('ABRIR BAÚ')) UI.hint('');
         }
       }
-      /* PERF: baú a mais de 260 m nem entra no pipeline (65 baús × 8 meshes
-         somavam ~240 draw calls extras olhando o mapa). Cadência de 0,5 s. */
+      Baus.andar(dt);
+      /* PERF: baú a mais de 260 m nem entra no pipeline. Cadência de 0,5 s, a mesma
+         em que se vê se a cidade caiu. */
       crateCullAcc += dt;
       if (crateCullAcc > 0.5) {
         crateCullAcc = 0;
-        updateCrateVisibility();
+        Baus.cidade(G.Structures.city.getState() === 'destroyed');
+        Baus.ver(MP.player.pos);
       }
       hudAcc += dt;
       if (hudAcc > 0.25) {
@@ -2684,7 +2572,7 @@
     /* hook de depuração/testes (inofensivo em produção) */
     window.__BR_debug = {
       S, zc, crates, remotes, drops, LOBBY, buildBody: buildVoxelBody, Bonecos, // buildBody: preview 3D do lobby
-      cullCrates: updateCrateVisibility,
+      Baus, cullCrates: () => Baus.ver(MP.player.pos),
       get ship() { return ship; }, get bausMeus() { return bausMeus; },
       /* nave: dimensões/estado local pros testes (window.__BR_shipManual=true
          desliga o passo automático e step(dt) pilota determinístico) */

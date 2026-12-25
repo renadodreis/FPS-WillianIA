@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness.js');
 const { bootEmVR } = require('./helpers/iwer.js');
 const { instalarMaos } = require('./helpers/maosxr.js');
+const { instalarLevar } = require('./helpers/levar.js');
 
 /* Entre `br_nick` e `br_colors` só existe a escolha do nome. Ali o sorteio da
    página responde sempre o mesmo, como em dois aparelhos com a mesma semente. */
@@ -36,10 +37,10 @@ describe('avisos do jogo no headset', { skip: !CHROME && 'Chrome não encontrado
     const { CHAVE, passosDe, OCASIOES } = await import('../js/primeirospassos.js');
     /* veterano que já viu tudo, menos o que se faz com a munição no peito */
     const vistos = [...passosDe('quest', 'br'), ...passosDe('quest', 'solo'), ...OCASIOES].map(p => p.id).filter(id => id !== 'cartucho' && id !== 'pente');
-    h = await bootEmVR(bootGame, { port: 28208, initScripts: [`localStorage.setItem(${JSON.stringify(CHAVE)}, ${JSON.stringify(JSON.stringify({ quest: vistos }))})`] });
+    h = await bootEmVR(bootGame, { port: 28208, extraEnv: { NEXT_IN_S: '2' }, initScripts: [`localStorage.setItem(${JSON.stringify(CHAVE)}, ${JSON.stringify(JSON.stringify({ quest: vistos }))})`] });
     await h.play(() => { window.__game.Passos.pular = () => {}; });   // o ajudante das mãos cala as dicas
     bot = await startBRMatch(h, { flags: { cidade: false } });
-    await h.play(instalarMaos);
+    await h.play(instalarMaos); await h.play(instalarLevar);
     await h.play(async () => {
       await window.__game.Car.ready;
       /* as linhas do aviso: as do canvas dele, com a largura do canvas dele */
@@ -55,18 +56,20 @@ describe('avisos do jogo no headset', { skip: !CHROME && 'Chrome não encontrado
 
   it('o baú diz no headset o que saiu dele', async () => {
     const r = await h.play(async () => {
-      const V = window.__V, G = window.__game, P = window.__MP.player, out = [];
+      const V = window.__V, G = window.__game, P = window.__MP.player, out = [], volta = [P.pos.x, P.pos.y, P.pos.z];
       const foto = () => ({ kits: G.inventory.medkits, armadura: P.armor, armas: G.arsenal.map(a => !a.locked), balas: G.arsenal.map(a => a.reserve) });
       const baus = window.__BR_debug.crates.filter(c => !c.opened).sort((a, b) => Math.hypot(a.x - P.pos.x, a.z - P.pos.z) - Math.hypot(b.x - P.pos.x, b.z - P.pos.z));
       for (const c of baus.slice(0, 6)) {
         await V.descanso(); G.inventory.medkits = 0; P.armor = 0; for (const a of G.arsenal) if (!a.melee) a.locked = true;
-        P.pos.set(c.x + 1.3, G.groundAt(c.x + 1.3, c.z, 999), c.z); P.vel.set(0, 0, 0); await V.esp(700);
+        // 2026-12: baú se abre de perto, então o jogador vai até ele em vez de saltar
+        await window.__levar(c.x + 1.3, G.groundAt(c.x + 1.3, c.z, c.g.position.y + 0.3), c.z); await V.esp(300);
         const a = foto(); window.__linhas.length = 0;
         window.__A.botao('left', 'x-button', 1); await V.esp(160); window.__A.botao('left', 'x-button', 0); await V.esp(900);
         const d = foto(); if (!c.opened) continue;
         out.push({ linhas: window.__linhas.map(l => l.s), sobra: Math.min(...window.__linhas.map(l => l.sobra)), kits: d.kits - a.kits, armadura: d.armadura - a.armadura,
           arma: G.arsenal.filter((x, i) => d.armas[i] && !a.armas[i]).map(x => x.name) });
       }
+      await window.__levar(...volta);   // os casos seguintes partem de onde o jogador estava
       return out;
     });
     for (const c of r) console.log('      ' + JSON.stringify(c));
@@ -124,6 +127,10 @@ describe('avisos do jogo no headset', { skip: !CHROME && 'Chrome não encontrado
   });
 
   it('sem nome escolhido: dois aparelhos recebem nomes diferentes, o mesmo depois de recarregar, e o sorteio do mapa gasta UM número', async () => {
+    /* o campo do nome só existe no LOBBY, então a partida acaba aqui. O caso só passava
+       porque os saltos do primeiro faziam o servidor expulsar a página e encerrá-la */
+    const lobby = new Promise((ok, nao) => { setTimeout(nao, 30000, new Error('a partida não voltou ao lobby')).unref(); bot.once('nextMatch', ok); });
+    bot.emit('died', { cause: { type: 'environment' } }); await lobby;
     const browser = h.page.browser(), abas = [], ler = async pg => {
       await pg.waitForFunction('window.__sorteios !== null && !!document.getElementById("brNick")', { timeout: 90000, polling: 300 });
       return pg.evaluate(() => ({ nome: document.getElementById('brNick').value, sorteios: window.__sorteios }));

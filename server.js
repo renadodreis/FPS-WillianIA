@@ -424,6 +424,8 @@ const match = {
   drops: new Map(),          // dropId -> { pos, items, taken }
   dropSeq: 0,
   bossHp: 0, bossMaxHp: 0, bossDead: false,
+  baus: null,                // { seed, lista, porChave }: os baús da semente (bausDaPartida)
+  bauDoGolem: null,          // o lendário: nasce quando o golem cai
   carOwners: {},             // idx do veículo -> socket.id (posse arbitrada aqui)
   carSolto: {},              // idx -> { id, ate, t }: quem saiu reporta o carro que ainda rola
   alturaDoChao: null,        // heightAt do relevo da semente (o helicóptero no chão)
@@ -443,6 +445,7 @@ function resetRoundState() {
   match.bossHp = 0;
   match.bossMaxHp = 0;
   match.bossDead = !match.flags.golem;
+  match.bauDoGolem = null;
   match.carOwners = {};
   match.carSolto = {};
   match.veiculos = null;
@@ -551,6 +554,7 @@ function rollChest(rng, luck = 0) {
   if (rng() < 0.55) items.push({ type: 'med' });
   if (rng() < 0.3) items.push({ type: 'armor', amount: 50 });
   if (rng() < 0.22) items.push({ type: 'ammo', amount: 24 });
+  if (rng() < 0.18) items.push({ type: 'nade' });   // sorteada por último: o resto do baú sai igual ao de sempre
   return items;
 }
 
@@ -700,7 +704,7 @@ function endMatch(winnerId) {
 const DROP_TYPES = new Set(['weapon', 'ammo', 'armor', 'med', 'nade']);
 const DROP_CAP = { weaponAmmo: 300, ammo: 60, armor: 50 };
 // teto de munição por arma (índice do arsenal): o que baú/torre entregam, com folga
-const DROP_WEAPON_AMMO = [300, 90, 96, 12, 300, 0];
+const DROP_WEAPON_AMMO = [300, 90, 96, 12, 300, 0, 90, 90];
 const DROP_PENDING_MS = 5000;
 function sanitizeDropItems(list) {
   let weapons = 0;
@@ -710,7 +714,7 @@ function sanitizeDropItems(list) {
     if (!DROP_TYPES.has(type)) return null;
     const o = { type };
     if (type === 'weapon') {
-      if (!Number.isInteger(it.weapon) || it.weapon < 0 || it.weapon > 5 || ++weapons > 7) return null;
+      if (!Number.isInteger(it.weapon) || it.weapon < 0 || it.weapon >= DROP_WEAPON_AMMO.length || ++weapons > 7) return null;
       o.weapon = it.weapon;
       o.ammo = Math.max(0, Math.min(DROP_WEAPON_AMMO[it.weapon] ?? DROP_CAP.weaponAmmo, Math.round(+it.ammo) || 0));
     } else if (type === 'ammo' || type === 'armor') {
@@ -908,8 +912,8 @@ function carregarRegrasDeVeiculo() {
   return Promise.all([import(url('veiculo-vida.js')), import(url('terrain.js')), import(url('config.js')), import(url('paredes.js'))])
     .then(([vv, terrain, config, paredes]) => { VV = vv; MundoNode = { terrain, CFG: config.CFG, paredes }; })
     .then(() => Promise.all([import(url('obstaculos.js')), import(url('maptoys-core.js')), import(url('vulcao-solido.js')),
-      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js'))]))
-    .then(([obst, toys, vulcao, castelo, torre, favela]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela }); })
+      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js'))]))
+    .then(([obst, toys, vulcao, castelo, torre, favela, baus]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus }); })
     .catch(err => {
       // falha BARULHENTA: sem a regra, veículo vira cobertura eterna
       console.error(`[VEICULOS] regras indisponíveis: ${err && err.message} — veículo NÃO terá vida nesta execução`);
@@ -964,9 +968,11 @@ function montarSolo(seed, terreno) {
   const M = MundoNode;
   const mundo = M.paredes.construirMundoSolido({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
     WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY });
-  const atracoes = M.obst.atracoesDaSemente({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
-    biomeAt: terreno.biomeAt, WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY, sitios: mundo.plano.sites });
-  const extras = M.toys.paredesDasAtracoes(atracoes, terreno.heightAt);
+  const { WORLD_SIZE, TREE_COUNT, ROCK_COUNT } = M.CFG;
+  const obstaculos = M.obst.construirObstaculos({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
+    biomeAt: terreno.biomeAt, noise: (x, z) => terreno.simplex.noise(x, z), WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY,
+    VOLCANO: terreno.VOLCANO, sitios: mundo.plano.sites, WORLD_SIZE, TREE_COUNT, ROCK_COUNT });
+  const extras = M.toys.paredesDasAtracoes(obstaculos.atracoes, terreno.heightAt);
   const plataformas = M.castelo.castleGeometry({ center: mundo.plano.forte, heightAt: terreno.heightAt }).walkSurfaces
     .concat(...mundo.plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)), M.favela.montadaDe(terreno.heightAt).pisos);
   /* o interior da Torre Nexus: as MESMAS plataformas que o cliente empilha
@@ -999,7 +1005,9 @@ function montarSolo(seed, terreno) {
     vulcao = M.vulcao.montarVulcao(bytes, terreno.VOLCANO);
   } catch (err) { console.error(`[SOLO] vulcão indisponível: ${err && err.message}`); }
   return {
-    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao,
+    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao, forte: mundo.plano.forte,
+    baus: M.baus.montarBaus({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
+      WATER_LEVEL: terreno.WATER_LEVEL, VOLCANO: terreno.VOLCANO, mundo, obstaculos }),
     deFe: estado(M.paredes.paredesDoJogo(mundo).concat(extras), plataformas.concat(daTorre)),
     destruida: estado(M.paredes.paredesComCidadeDestruida(mundo).concat(extras), plataformas),
   };
@@ -1034,6 +1042,30 @@ function superficieSob(x, z, y) {
     if (v <= lim && v > g) g = v;
   }
   return g;
+}
+/* OS BAÚS são da semente (js/baus.js) e a lista mora aqui: o cliente desenha a
+   que vem no `init`. Um baú só abre se existe na partida e está ao alcance da
+   posição que o servidor tem do jogador: os 12 m do `takeDrop`, no mesmo andar. */
+const BAU_M = 12, BAU_ALTO = 5;
+function bausDaPartida() {
+  if (!match.baus || match.baus.seed !== match.seed) {
+    frotaDaSemente(match.seed);
+    const solo = soloDaSemente(match.seed);
+    match.baus = { seed: match.seed, lista: solo ? solo.baus.lista : [], porChave: new Map(solo ? solo.baus.lista.map(b => [b.key, b]) : []) };
+  }
+  return match.baus;
+}
+function bauAoAlcance(p, key) {
+  const bau = key === 'boss' ? match.bauDoGolem : bausDaPartida().porChave.get(key);
+  if (!bau || !Array.isArray(p.pos)) return false;
+  const l = MundoNode.baus.ondeFica(bau, match.cityDestruction && match.cityDestruction.state === 'destroyed');
+  return Math.hypot(p.pos[0] - l.x, p.pos[2] - l.z) <= BAU_M && Math.abs(p.pos[1] - l.y) <= BAU_ALTO;
+}
+/* o golem caiu: o baú dele fica fora do corpo, do lado de quem o derrubou */
+function bauDoGolem(p) {
+  if (!match.solo) return null;
+  const c = MundoNode.baus.rondaDoGolem((Date.now() - match.t0) / 1000, match.solo.forte);
+  return match.solo.baus.doGolem(c.x, c.z, Array.isArray(p.pos) ? { x: p.pos[0], z: p.pos[2] } : null);
 }
 /* estado da partida: id (índice da frota ou 'heli') -> veículo */
 function montarVeiculos(frota) {
@@ -1300,7 +1332,8 @@ io.on('connection', socket => {
       matchNum: match.num,
       t0: match.t0, serverNow: Date.now(),
       plan: match.phase === 'PLAYING' || match.phase === 'ENDED' ? match.plan : null,
-      bossHp: match.bossHp, bossMaxHp: match.bossMaxHp, bossDead: match.bossDead,
+      bossHp: match.bossHp, bossMaxHp: match.bossMaxHp, bossDead: match.bossDead, bauDoGolem: match.bauDoGolem,
+      baus: bausDaPartida().lista,
       openedChests: [...match.openedChests],
       drops: [...match.drops.entries()].filter(([, d]) => !d.taken).map(([id, d]) => ({ id, pos: d.pos, items: d.items.length })),
       hostId,
@@ -1874,10 +1907,10 @@ io.on('connection', socket => {
     if (nowC - (p.lastChest || 0) < 300) return cb({ ok: false });
     p.lastChest = nowC;
     const key = String(d.key).slice(0, 32);
+    // baú lendário só existe depois do GOLEM cair — e só se o GOLEM existe na sala
+    if (!bauAoAlcance(p, key)) return cb({ ok: false });
     if (match.openedChests.has(key)) return cb({ ok: false, opened: true });
     match.openedChests.add(key);
-    // baú lendário só existe depois do GOLEM cair — e só se o GOLEM existe na sala
-    if (key === 'boss' && (!match.bossDead || !match.flags.golem)) { match.openedChests.delete(key); return cb({ ok: false }); }
     const rng = mulberry32((match.seed ^ [...key].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0);
     // 'torre' = baú do heliponto: recompensa fixa por escalar a TORRE NEXUS
     const items = key === 'boss'
@@ -1934,9 +1967,9 @@ io.on('connection', socket => {
     match.bossHp = Math.max(0, match.bossHp - dmg);
     if (match.bossHp <= 0) {
       match.bossDead = true;
-      const p = players.get(socket.id);
-      io.emit('bossDead', { by: p ? p.nick : '???', tMatch: (Date.now() - match.t0) / 1000 });
-      sysChat(`💀 O GOLEM caiu para ${p ? p.nick : '???'} — loot lendário no local!`);
+      match.bauDoGolem = bauDoGolem(p);
+      io.emit('bossDead', { by: p.nick, tMatch: (Date.now() - match.t0) / 1000, bau: match.bauDoGolem });
+      sysChat(`💀 O GOLEM caiu para ${p.nick} — loot lendário no local!`);
     } else {
       io.volatile.emit('bossHp', { hp: match.bossHp, max: match.bossMaxHp });
     }

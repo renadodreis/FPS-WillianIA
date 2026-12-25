@@ -88,7 +88,7 @@ export function createNight(deps) {
   }
   for (let i = 0; i < 9; i++) makeCreature(false);
   for (let i = 0; i < 5; i++) makeCreature(true);
-  let wasDeepNight = false;
+  let fundo = 0;                                   // s de noite fechada: a missão pede a noite, não um instante dela
 
   /* mordida/toque não atravessa parede/árvore/pedra — fantasma flutua e
      ATRAVESSA parede (design: é fantasma), mas o golpe precisa de contato
@@ -107,6 +107,7 @@ export function createNight(deps) {
   const FANTASMA = { alcance: 40, ouve: 40, anda: 1.2, corre: 3.4, peso: PESO.fantasma, golpe: 1.5, cerco: 11, coleira: 90, procura: 8, passeio: 18, noturno: true };
   /* quantos por vez e de quanto em quanto tempo. A noite dura ~4 minutos */
   const MAX_ZUMBI = 4, MAX_FANTASMA = 2, INTERVALO = [16, 28], NASCE = [45, 85];
+  const NOITE_S = 8;
   let proximo = 4;
 
   function nascer(ghost) {
@@ -133,8 +134,8 @@ export function createNight(deps) {
   function update(dt, t) {
     D.passo(t);
     const nk = Env.nightK;
-    if (nk > 0.8) wasDeepNight = true;
-    if (wasDeepNight && nk < 0.2 && state.started) { MFlags.night = true; }
+    if (nk > 0.8) fundo += dt;
+    if (fundo > NOITE_S && nk < 0.2 && state.started) MFlags.night = true;
     // no helicóptero ninguém persegue nem toca (js/aihelpers.js:noHelicoptero)
     const alcancavel = mundo.alcancavel = !player.dead && !noHelicoptero(state);
     mundo.agora = t;
@@ -219,5 +220,16 @@ export function createNight(deps) {
       }
     }
   }
-  return { update, list };
+  /* JOGAR DE NOVO: todos de volta à terra, os caídos também. O relógio da noite
+     zera junto: com ele cheio, a missão da noite se cumpria sozinha no 1º quadro */
+  function recomecar() {
+    for (const c of list) {
+      c.alive = false; c.hp = 0; c.hitT = 0; c.golpeT = -1;
+      c.group.visible = false; c.group.scale.y = 1;
+      if (c.corpo) c.corpo.viver();
+      D.soltar(c.mente); Object.assign(c.mente, novaMente(sorte));
+    }
+    fundo = 0; proximo = 4;
+  }
+  return { update, list, recomecar };
 }

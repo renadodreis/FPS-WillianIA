@@ -207,36 +207,26 @@ describe('Bots gerenciados', () => {
     assert.deepEqual(loadout, { weapon: 'FACA', ammo: Infinity });
   });
 
-  it('reconstrói os baús espalhados para procurar armas no mapa', () => {
-    const createBotChestSpots = helper('createBotChestSpots');
-    const terrain = {
-      WATER_LEVEL: -5,
-      heightAt: () => 8,
-      slopeAt: () => 0,
-    };
-    const spots = createBotChestSpots(424242, terrain);
+  /* Estes dois casos mediam createBotChestSpots, a conta que o bot fazia por si num
+     relevo liso inventado: dali saíam só os 34 espalhados, e em outro lugar que os
+     do jogador quando algum caía debaixo do pátio ou da rocha. A lista agora é uma
+     só (js/baus.js, com ladeira, água e parede medidas em test/baus.test.js), e o
+     que se cobra do bot é o que ele faz com ela, no mapa de verdade. */
+  it('procura arma nos baús da partida que alcança: os 34 espalhados e os das construções, menos o do pátio do castelo e o do heliponto', async () => {
+    const { baus, terrain, solids } = await helper('createBotWorldGeometry')(424242), forte = solids.mundo.plano.forte;
+    const meus = helper('bausDoBot')(baus, terrain), fora = baus.filter(b => !meus.includes(b));
 
-    assert.equal(spots.length, 34);
-    assert.deepEqual(spots.map(s => s.key), Array.from({ length: 34 }, (_, i) => `c${i}`));
-    assert.ok(spots.every(s => Number.isFinite(s.x) && Number.isFinite(s.z)));
-    assert.deepEqual(
-      spots.slice(0, 2).map(s => [Number(s.x.toFixed(3)), Number(s.z.toFixed(3))]),
-      [[255.61, 430.633], [-169.917, 438.013]],
-    );
+    assert.equal(meus.filter(b => /^c\d+$/.test(b.key)).length, 34);
+    assert.ok(meus.length > 60, `só ${meus.length} baús ao alcance do bot`);
+    for (const b of meus) assert.ok(Math.abs(b.y - Bots.chaoDoBot(terrain, b.x, b.z)) < 2.2, `${b.key} fora do alcance do bot`);
+    assert.ok(fora.some(b => b.key === 'torre'), 'o bot procura o baú do alto da torre pelo chão');
+    assert.ok(fora.every(b => b.key === 'torre' || Math.hypot(b.x - forte.x, b.z - forte.z) < 18), `ficaram de fora ${JSON.stringify(fora)}`);
   });
 
-  it('descarta pontos íngremes ou submersos ao reconstruir baús', () => {
-    const createBotChestSpots = helper('createBotChestSpots');
-    let slopes = 0;
-    const terrain = {
-      WATER_LEVEL: -5,
-      heightAt: (_x, z) => z < 0 ? -10 : 8,
-      slopeAt: () => slopes++ < 2 ? 0.8 : 0,
-    };
-    const spots = createBotChestSpots(99, terrain);
-
-    assert.equal(spots.length, 34);
-    assert.ok(spots.every(s => terrain.heightAt(s.x, s.z) >= terrain.WATER_LEVEL + 1.2));
+  it('não procura baú que já foi saqueado', async () => {
+    const { baus, terrain } = await helper('createBotWorldGeometry')(424242), bausDoBot = helper('bausDoBot');
+    const antes = bausDoBot(baus, terrain), depois = bausDoBot(baus, terrain, ['c0', 'c7', 's3', 'boss']);
+    assert.deepEqual(antes.filter(b => !depois.includes(b)).map(b => b.key), ['c0', 'c7', 's3']);
   });
 
   it('reconstrói altura determinística do terreno para o bot não flutuar', async () => {
