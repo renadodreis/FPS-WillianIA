@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
 import { CLASSE } from './corpos.js';
-import { criarRotas, RUA, LAJE, ESCADA } from './rota.js';
+import { criarRotas, RUA, ESCADA } from './rota.js';
 import { sorteador, diretorDe } from './mente.js';
 import { lugaresDeEntrega } from './entrega.js';
 import { criarFuzilDeOuro } from './fuzildeouro.js';
@@ -335,7 +335,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     /* freia na quina: a 5,6 m/s ele passava 1,7 m do ponto antes de virar, para cima do jogador */
     const a = nos[S.no], b = nos[depois], d = plano(a, pe), quina = depois !== S.no && (a.x - pe.x) * (b.x - a.x) + (a.z - pe.z) * (b.z - a.z) < 0.6 * d * plano(a, b);
     o.alvo = a; o.vel = S.modo === ESCADA ? SOBE : quina ? Math.min(CORRE, 2.4 + d * 1.5) : CORRE;
-    o.chega = 0.1; o.segue = livre() && !quina; o.trilho = S.modo === ESCADA; o.queda = S.modo === LAJE ? 1 : 0;
+    o.chega = 0.1; o.segue = livre() && !quina; o.trilho = S.modo === ESCADA; o.queda = S.modo === RUA ? 0 : 1;
     return false;
   }
 

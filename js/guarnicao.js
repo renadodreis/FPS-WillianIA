@@ -22,7 +22,7 @@
    Aqui se decide; quem percebe, atira e anda é js/enemies.js, e por onde ir é
    js/rota.js, no grafo que o morro publica (js/favela.js). Sorteio próprio.
    ================================================================ */
-import { criarRotas, RUA, LAJE, ESCADA } from './rota.js';
+import { criarRotas, RUA, ESCADA } from './rota.js';
 import { sorteador, diretorDe } from './mente.js';
 
 const TAU = Math.PI * 2;
@@ -127,7 +127,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (G.no < 0 || e.preso) { G.no = R.entrar(p.x, p.y, p.z, para); G.antes = R.outraPonta(G.no); G.modo = R.modoDaqui; G.porta = R.porta && { ...R.porta }; }
     else if (G.rumo !== para) { const b = G.no; G.no = R.sair(p, G.antes, b, para); if (G.no !== b) G.antes = b; }
     G.rumo = para;
-    if (G.porta && plano(G.porta, p) > 0.35) { o.alvo = G.porta; o.vel = vel; o.chega = 0.1; o.espaco = 0.4; o.queda = G.modo === LAJE ? BEIRA : 0; return false; }
+    if (G.porta && plano(G.porta, p) > 0.35) { o.alvo = G.porta; o.vel = vel; o.chega = 0.1; o.espaco = 0.4; return false; }
     G.porta = null;
     if (o.t > G.cortaEm) { G.cortaEm = o.t + 0.5; R.cortar(G, p, para); }
     let depois = R.campo(para).prox[G.no];
@@ -138,7 +138,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
       G.modo = R.modo(G.no, depois); G.antes = G.no; G.no = depois; depois = R.campo(para).prox[G.no];
     }
     o.alvo = nos[G.no]; o.vel = G.modo === ESCADA ? Math.min(vel, 2.8) : vel;
-    o.chega = 0.1; o.segue = livre(G, depois); o.trilho = G.modo === ESCADA; o.espaco = 0.4; o.queda = G.modo === LAJE ? BEIRA : 0;
+    o.chega = 0.1; o.segue = livre(G, depois); o.trilho = G.modo === ESCADA; o.espaco = 0.4;
     return false;
   }
   /* rua antes e rua depois: passa pelo nó sem parar nele */
@@ -156,6 +156,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (G.rajada && !e.burstLeft && !e.heavy) { if (sorte() < 0.45) recuar(e, sorte(1.2, 2.2)); else G.trocaEm = Math.min(G.trocaEm, t + 0.4); }
     G.rajada = e.burstLeft > 0;
     const papel = A.ligado && G.caca ? 'ronda' : G.papel;
+    o.queda = papel === 'ronda' && G.modo === RUA ? 0 : BEIRA;       // da laje e da escada ninguém cai de lado, nem empurrado por quem briga junto dele
     const alerta = t < G.avisado || (A.ligado && (G.caca || plano(A, p) < VIZINHANCA_M)), briga = sees && d < e.arma.alcance;
     o.estado = briga ? 'ATACAR' : alerta ? (G.caca ? 'PERSEGUIR' : 'ALERTA') : 'PATRULHA';
     if (briga) { o.olhar = rumo; o.mira = t >= G.recua; o.insiste = avancou; o.cruzado = corrida > CORRIDA_S; if (e.avisoAte || e.burstLeft) return; }      // atirando, fica parado
@@ -167,7 +168,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const G = e.guarda, p = e.group.position;
     if (!G.espias && !medir(e)) return;
     if (Math.abs(p.y - G.y) > 1.6 || plano(p, G) > RAIO_DO_POSTO[G.papel] + 2) { seguir(e, o, G.casa, alerta ? 3.4 : 1.9); return; }
-    G.no = -1; o.queda = BEIRA; o.chega = 0.35;
+    G.no = -1; o.chega = 0.35;
     if (!briga && !alerta) return sossegado(e, o, t);
     if (!briga) o.olhar = Math.atan2(A.x - p.x, A.z - p.z);
     if (!G.espias.length) return;

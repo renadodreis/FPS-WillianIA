@@ -178,6 +178,19 @@ describe('Guarnição do morro', () => {
   /* a destruição da cidade toma a câmera e o comando por 12 s: parado na escadaria ele levava
      de 123 a 193 de dano. E só cegar os guardas não bastava: eles iam procurá-lo onde o tinham
      visto, e cinco já o cercavam quando a vista voltava */
+  /* a escada do jardim da mansão é aberta dos lados: quem brigava em cima dela com outro ao lado
+     era empurrado para fora e caía de 3 m */
+  it('três brigando lado a lado na escada: ninguém é empurrado para fora dela', async () => {
+    const lance = M.pisos.find(s => s.ramp && s.axis === 'z' && Math.abs(s.x0 - 522.2) < 0.1 && s.z1 - s.z0 > 4), meio = (lance.x0 + lance.x1) / 2, z = lance.z0 + 1.5, caiu = []; let tiros = 0;
+    for (let s = 1; s <= 6; s++) {
+      const P = await noMorro(M, { semente: s, onde: { x: meio, y: 52.2, z: lance.z1 + 5 } }), tres = P.G.tropa.filter(e => e.guarda.papel === 'ronda').slice(0, 3); P.passo(0.5);
+      P.G.reforco(P.G.tropa.length, P.player.pos); tres.forEach((e, i) => { const x = meio + (i - 1) * 0.35; e.group.position.set(x, P.groundAt(x, z + i * 0.5, 57), z + i * 0.5); });
+      const F = fiscal(P); P.passo(6, (t, dt) => { F.olhar(t, dt); for (const e of tres) if (e.burstLeft) tiros++; });
+      for (const e of tres) if (F.ar.get(e.name) > 0.25) caiu.push(`semente ${s}: ${e.name}, ${F.ar.get(e.name).toFixed(2)} s no ar`);
+    }
+    assert.ok(tiros > 90, 'cenário: os três nem brigaram'); assert.deepEqual(caiu, []);
+  });
+
   it('na destruição da cidade, que lhe tira o comando, ninguém atira nem fecha o cerco; depois ele tem 2 s, e a briga volta', async () => {
     for (const semente of [1, 4]) {
       const P = await noMorro(M, { semente }), p = P.player.pos, perto = () => P.E.list.filter(e => e.alive && Math.hypot(e.group.position.x - p.x, e.group.position.z - p.z) < 6).length;
