@@ -320,9 +320,9 @@ function gridCrossingsClear(a0, a1, above) {
    referência de bots §3.5): o bot ouve quem atira atrás do prédio, vira e vai
    investigar — mas atirar continua exigindo VER. */
 function createWallQuery(walls, Par) {
-  const { segmentoBloqueado, contem } = Par.criarConsultaParedes(walls);
-  /* a reta a→b bate numa parede antes de chegar em b; o ponto está dentro de uma (bot que atravessou andando) */
-  return { walls, segmentBlocked: segmentoBloqueado, contains: contem };
+  const { segmentoBloqueado, contem, empurrar } = Par.criarConsultaParedes(walls);
+  /* a reta a→b bate numa parede antes de chegar em b; o ponto está dentro de uma; o que segura corpo empurra o corpo */
+  return { walls, segmentBlocked: segmentoBloqueado, contains: contem, empurrar };
 }
 
 /* As paredes da semente, nos dois estados da cidade. `terrain` é o de
@@ -497,6 +497,381 @@ function clearSight(terrain, walls, from, to, obstacles = null, vehicles = null)
   if (walls && walls.segmentBlocked(from, to)) return false;
   if (obstacles && obstacles.segmentoBloqueado(from, to)) return false;
   return !vehicleOnSegment(vehicles, from, to);
+}
+
+/* ---------------- o corpo e os caminhos ----------------
+   O bot somava 0,45 m por tique em linha reta sobre o relevo: no morro ficava
+   43 % do tempo dentro de parede, na cidade 6 %, e laje, casa e escada não
+   existiam para ele. Agora tem o corpo de quem joga (`encostar`,
+   js/quedalivre.js): bate no que segura gente, sobe degrau de até 0,65 m e
+   cai da beirada. Por onde ir sai de três lugares, todos da semente:
+
+   - o MAPA: o chão do mundo em casas de 0,7 m, marcadas as em que não cabe um
+     corpo. Com a reta livre ele vai reto, como sempre; tapada, A*;
+   - o GRAFO do morro (js/rota.js): beco, escada, laje e casa;
+   - a SAÍDA: quem caiu num telhado ou num pátio murado procura a pé, descendo
+     ou pulando se for o caso, o chão mais perto que está no mapa.
+
+   Procurar caminho tem verba por tique, em casas visitadas e para o processo inteiro:
+   dezesseis bots no mesmo beco custam o de um. Quem fica sem espera a vez, e quem não
+   achou caminho só pergunta de novo dali a ESPERA_S. */
+const CASA = 0.7, GORDO = 0.47;          // m: a casa do mapa; o raio do corpo com 5 cm de folga
+const BORDA = 539, ALTO = 1.7, DEGRAU = 0.65;     // o corpo do jogador (game.js)
+const PASSO_M = 0.45;                    // m por tique: 4,5 m/s
+const PULO = 8.4, PESO = 22;             // m/s e m/s²: o pulo do jogador
+const ADIANTE = 14, LONGE = 40;          // m: até onde confere a reta; e o trecho mais curto que se planeja numa viagem longa
+const MAX_CASAS = 60000, MAX_SAIDA = 5000, VERBA = 6000, ESPERA_S = 1.5;
+/* o que há numa casa do mapa: nada (livre); tapada; livre, mas cercada; do morro, em que só entra quem vai ou está lá;
+   fresta (a porta estreita), em que o corpo só cabe num canto e só passa para onde se provou */
+const TAPADA = 1, BOLSO = 2, MORRO = 4, FRESTA = 8;
+const VIZ = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+let busca = null;      // os vetores do A*, um por casa: 20 MB que servem a todas as partidas
+
+function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Passo }) {
+  const { groundAt, heightAt, platforms } = terrain, pisos = platforms.slice(), carros = [];
+  const N = Math.floor(2 * BORDA / CASA), O = -N * CASA / 2, casa = new Uint8Array(N * N);
+  let walls = null, caiu = null, verba = VERBA;
+  const rocha = (x, z) => (terrain.vulcao ? terrain.vulcao.chao(x, z) : -Infinity);
+  const collide = (p, r, h) => walls.empurrar(p, r, h);
+  const corpo = Queda.criarQueda({ groundAt, heightAt, obstaclesNear: terrain.obstaclesNear, collide, vulcao: rocha, veiculos: () => carros, borda: BORDA });
+  const { reto } = Passo.criarPasso({ Structures: { walls: [], collide }, obstaclesNear: terrain.obstaclesNear, heightAt, groundAt, WATER_LEVEL: terrain.WATER_LEVEL });
+  const aPe = (a, b) => reto(a, b, 0.42, ALTO);
+  /* o piso de quem está no chão: o relevo, o que fica a um degrau dele, ou a rocha do vulcão */
+  const base = (x, z) => Math.max(groundAt(x, z, heightAt(x, z)), rocha(x, z));
+  const num = v => Math.floor((v - O) / CASA), meio = i => O + (i + 0.5) * CASA, cantos = new Map(), ponto = k => cantos.get(k) || { x: meio(k % N), z: meio((k - k % N) / N) };
+  const em = (x, z) => { const i = num(x), j = num(z); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
+  const noMorro = p => !!morro && heightAt.favela.dentro(p.x, p.z), [Z0, Z1] = morro ? [heightAt.favela.FAVELA.Z0 - 4, heightAt.favela.FAVELA.Z1 + 4] : [0, 0];
+
+  /* ---------------- o mapa ---------------- */
+  function montarMapa() {
+    casa.fill(0); cantos.clear();
+    const cobrir = (x0, x1, z0, z1, f, cor = TAPADA) => {
+      const i1 = Math.min(N - 1, num(x1)), j1 = Math.min(N - 1, num(z1));
+      for (let j = Math.max(0, num(z0)); j <= j1; j++) for (let i = Math.max(0, num(x0)); i <= i1; i++) if (!(casa[j * N + i] & (TAPADA | BOLSO)) && f(meio(i), meio(j))) casa[j * N + i] |= cor;
+    };
+    for (const w of walls.walls) if (!w.noCollide) cobrir(w.x0 - GORDO, w.x1 + GORDO, w.z0 - GORDO, w.z1 + GORDO, (x, z) => {
+      if (Math.hypot(Math.max(w.x0 - x, 0, x - w.x1), Math.max(w.z0 - z, 0, z - w.z1)) >= GORDO) return false;
+      const y = base(x, z);
+      return y + ALTO >= w.y0 && y < w.y1 - 0.12;
+    });
+    for (const o of obstacles.solidos) if (o.corpo !== false) cobrir(o.x - o.r - GORDO, o.x + o.r + GORDO, o.z - o.r - GORDO, o.z + o.r + GORDO, (x, z) => {
+      if (Math.hypot(x - o.x, z - o.z) >= o.r + GORDO) return false;
+      const y = base(x, z);
+      return y <= (o.corpoAte ?? o.y1 ?? heightAt(o.x, o.z) + 3.4) + ALTO && !(y + ALTO < o.y0);
+    });
+    const { VOLCANO: V } = terrain;       // a cratera: quem pisa na lava afunda num poço de 40 m
+    if (terrain.vulcao) cobrir(V.lavaX - 16, V.lavaX + 16, V.lavaZ - 16, V.lavaZ + 16, (x, z) => rocha(x, z) === -Infinity && Math.hypot(x - V.lavaX, z - V.lavaZ) < 16);
+    ligar();
+    abrirPortas();
+    ligar();
+    if (morro) cobrir(450, BORDA, Z0, Z1, heightAt.favela.dentro, MORRO);
+  }
+  /* o que muro ou rocha cerca não se liga ao resto: os trechos livres de cada linha, unidos aos
+     que tocam na linha seguinte, e as frestas, às vizinhas para onde se passa. O maior pedaço é o mundo */
+  function ligar() {
+    const de = [], ate = [], pai = [], linha = [0], raiz = a => { while (pai[a] !== a) a = pai[a] = pai[pai[a]]; return a; };
+    for (const k of cantos.keys()) casa[k] = TAPADA;
+    for (let j = 0; j < N; j++) {
+      const fim = (j + 1) * N;
+      for (let i = j * N; i < fim;) {
+        if (casa[i]) { i++; continue; }
+        const k = casa.indexOf(TAPADA, i), f = k < 0 || k > fim ? fim : k;
+        de.push(i - j * N); ate.push(f - j * N); pai.push(pai.length); i = f;
+      }
+      linha.push(de.length);
+      for (let a = linha[j - 1] ?? 0, b = linha[j]; j && a < linha[j] && b < linha[j + 1];) {
+        if (de[a] < ate[b] && de[b] < ate[a]) pai[raiz(a)] = raiz(b);
+        if (ate[a] < ate[b]) a++; else b++;
+      }
+    }
+    const trechos = de.length, no = k => { const j = (k - k % N) / N; if (cantos.has(k)) return cantos.get(k).no; for (let a = linha[j]; a < linha[j + 1]; a++) if (de[a] <= k % N && k % N < ate[a]) return a; };
+    for (const [k, c] of cantos) { casa[k] = FRESTA; c.no = pai.length; pai.push(c.no); }
+    for (const [k, c] of cantos) for (let v = 0; v < 4; v++) if (c.sai & 1 << v) pai[raiz(c.no)] = raiz(no(k + VIZ[v][1] * N + VIZ[v][0]));
+    const soma = new Map(); let maior = 0;
+    for (let a = 0; a < trechos; a++) { const r = raiz(a), n = (soma.get(r) || 0) + ate[a] - de[a]; soma.set(r, n); if (n > (soma.get(maior) || 0)) maior = r; }
+    for (let j = 0; j < N; j++) for (let a = linha[j]; a < linha[j + 1]; a++) if (raiz(a) !== maior) casa.fill(BOLSO, j * N + de[a], j * N + ate[a]);
+    for (const [k, c] of cantos) if (raiz(c.no) !== maior) casa[k] = TAPADA;
+  }
+  /* A sala de porta estreita saía cercada: na casa do vão o corpo só cabe rente a um batente. De cada pedaço cercado se segue
+     em frente, por até três casas dessas, para onde o corpo chega em reta; o ponto delas é o meio do que sobra de lado */
+  function abrirPortas() {
+    const fila = [], cabe = (x, z) => corpo.cabe(x, base(x, z), z);
+    for (let k = casa.indexOf(BOLSO); k >= 0; k = casa.indexOf(BOLSO, k + 1)) fila.push([k, 0]);
+    for (const [k, longe] of fila) for (let v = 0; v < 4; v++) {
+      const w = k + VIZ[v][1] * N + VIZ[v][0], de = cantos.get(k);
+      if (casa[w] === TAPADA && longe < 3 && !cantos.has(w)) {
+        const { x, z } = ponto(w), [uz, ux] = VIZ[v].map(Math.abs), cabem = [-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3].filter(o => cabe(x + ux * o, z + uz * o)), o = cabem[cabem.length >> 1];
+        if (cabem.length) { cantos.set(w, { x: x + ux * o, z: z + uz * o, sai: 0 }); fila.push([w, longe + 1]); }
+      }
+      const a = ponto(k), b = ponto(w), para = cantos.get(w);
+      if ((!de && !para) || (casa[w] === TAPADA && !para) || ![0.2, 0.4, 0.6, 0.8].every(f => cabe(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f))) continue;
+      if (de) de.sai |= 1 << v;
+      if (para) para.sai |= 1 << (v ^ 1);
+    }
+    for (const [k] of fila) if (casa[k] === BOLSO) casa[k] = 0;
+  }
+  const anda = (k, pelo) => !(casa[k] & (TAPADA | BOLSO)) && (pelo || !(casa[k] & MORRO));      // `pelo`: a viagem começa ou acaba no morro
+  /* da casa k à vizinha w, na direção v: a fresta só deixa passar para onde se provou */
+  const liga = (k, w, v) => !((casa[k] | casa[w]) & FRESTA) || (v < 4 && !!((cantos.get(k) || cantos.get(w)).sai & 1 << (cantos.has(k) ? v : v ^ 1)));
+  /* a casa mais perto que serve, em anéis; -1 se não há a `raio` casas */
+  function perto(x, z, raio, serve) {
+    const ci = num(x), cj = num(z); let melhor = -1, m = Infinity;
+    for (let r = 0; r <= raio && (r - 1) * CASA < m; r++) for (let a = -r; a <= r; a++) for (let q = 0; q < 4; q++) {
+      const i = q === 2 ? ci - r : q === 3 ? ci + r : ci + a, j = q === 0 ? cj - r : q === 1 ? cj + r : cj + a;
+      if (i < 0 || j < 0 || i >= N || j >= N || !serve(j * N + i)) continue;
+      const d = Math.hypot(meio(i) - x, meio(j) - z);
+      if (d < m) { m = d; melhor = j * N + i; }
+    }
+    return melhor;
+  }
+  /* a de quem está ali, encostado no muro que seja; -1 se dela não se sai andando */
+  const daqui = p => { const k = perto(p.x, p.z, 2, i => casa[i] !== TAPADA); return anda(k, true) ? k : -1; };
+  /* o corpo passa em linha reta de um ponto ao outro, pelo chão? (os primeiros 80 cm não contam: a casa
+     de quem está encostado no muro é tapada; e na porta estreita se entra de frente) */
+  function reta(ax, az, bx, bz, pelo = true) {
+    const d = Math.hypot(bx - ax, bz - az), passa = k => anda(k, pelo) && !(casa[k] & FRESTA);
+    for (let k = 0.8; k < d; k += 0.35) if (!passa(em(ax + (bx - ax) * k / d, az + (bz - az) * k / d))) return false;
+    return passa(em(bx, bz));
+  }
+  const noChao = p => Math.abs(p.y - base(p.x, p.z)) < 0.7 && daqui(p) >= 0;
+
+  function rota(a, bx, bz, pelo = true, teto = MAX_CASAS) {
+    busca ||= { custo: new Int32Array(N * N), veio: new Uint8Array(N * N), visto: new Uint16Array(N * N), chaves: new Float32Array(1 << 17), itens: new Int32Array(1 << 17), marca: 0 };
+    const { custo, veio, visto, chaves, itens } = busca;
+    if (++busca.marca === 65536) { visto.fill(0); busca.marca = 1; }
+    const { marca } = busca;
+    const ini = daqui(a), fim = perto(bx, bz, 80, k => anda(k, pelo));
+    if (ini < 0 || fim < 0) return null;
+    const fi = fim % N, fj = (fim - fi) / N, falta = (i, j) => { const a = Math.abs(i - fi), b = Math.abs(j - fj); return 13 * Math.max(a, b) + 5.2 * Math.min(a, b); };
+    let n = 0;
+    const poe = (k, c) => { let i = n++; while (i) { const q = (i - 1) >> 1; if (chaves[q] <= c) break; chaves[i] = chaves[q]; itens[i] = itens[q]; i = q; } chaves[i] = c; itens[i] = k; };
+    const tira = () => {
+      const topo = itens[0], c = chaves[--n], k = itens[n]; let i = 0;
+      for (;;) { let q = 2 * i + 1; if (q >= n) break; if (q + 1 < n && chaves[q + 1] < chaves[q]) q++; if (chaves[q] >= c) break; chaves[i] = chaves[q]; itens[i] = itens[q]; i = q; }
+      chaves[i] = c; itens[i] = k;
+      return topo;
+    };
+    const mexidas = [];      // os carros, só durante esta busca
+    for (const c of carros) for (let j = num(c.z - c.r - GORDO); j <= num(c.z + c.r + GORDO); j++) for (let i = num(c.x - c.r - GORDO); i <= num(c.x + c.r + GORDO); i++) {
+      const k = j * N + i;
+      if (anda(k, true) && k !== ini && k !== fim && Math.hypot(meio(i) - c.x, meio(j) - c.z) < c.r + GORDO && Math.abs(c.y - base(meio(i), meio(j))) < 3) { mexidas.push(k, casa[k]); casa[k] = TAPADA; }
+    }
+    custo[ini] = 0; visto[ini] = marca; poe(ini, 0);
+    let achou = false;
+    for (let q = 0; n && q < teto && n < chaves.length - 8; q++, verba--) {
+      const k = tira(), i = k % N, j = (k - i) / N, c = custo[k];
+      if (k === fim) { achou = true; break; }
+      for (let v = 0; v < 8; v++) {
+        const a = i + VIZ[v][0], b = j + VIZ[v][1], w = b * N + a;
+        if (a < 0 || b < 0 || a >= N || b >= N || !anda(w, pelo) || !liga(k, w, v) || (v > 3 && !(anda(j * N + a, pelo) && anda(b * N + i, pelo)))) continue;
+        const novo = c + (v > 3 ? 14 : 10);
+        if (visto[w] === marca && custo[w] <= novo) continue;
+        visto[w] = marca; custo[w] = novo; veio[w] = v; poe(w, novo + falta(a, b));
+      }
+    }
+    for (let i = 0; i < mexidas.length; i += 2) casa[mexidas[i]] = mexidas[i + 1];
+    if (!achou) return null;
+    const casas = [fim];
+    for (let k = fim; k !== ini;) { const [a, b] = VIZ[veio[k]]; k -= b * N + a; casas.push(k); }
+    return quinas(casas.reverse(), pelo);
+  }
+  /* de uma fila de casas, só os pontos em que se vira; na porta estreita, um por um */
+  function quinas(casas, pelo) {
+    const pts = [];
+    for (let i = 1, de = ponto(casas[0]); i < casas.length; i++) {
+      const p = ponto(casas[i]), antes = ponto(casas[i - 1]);
+      if (de.sai || antes.sai || p.sai || !reta(de.x, de.z, p.x, p.z, pelo)) pts.push(de = antes);
+    }
+    pts.push(ponto(casas[casas.length - 1]));
+    return pts;
+  }
+
+  /* ---------------- fora do mapa ---------------- */
+  /* em pé em `a`, o corpo chega a (x, z)? A cota em que fica: um degrau, ou o chão debaixo da beirada */
+  function pisar(a, x, z) {
+    const g = Math.max(groundAt(x, z, a.y), rocha(x, z)), mx = (a.x + x) / 2, mz = (a.z + z) / 2;
+    if (!corpo.cabe(x, g, z)) return null;
+    if (a.y - g > DEGRAU) { for (let h = a.y; h > g; h -= 1.2) if (!corpo.cabe(x, h, z)) return null; return corpo.cabe(mx, a.y, mz) ? g : null; }
+    return corpo.cabe(mx, Math.max(groundAt(mx, mz, a.y), Math.min(a.y, g)), mz) ? g : null;
+  }
+  /* o pulo rumo a (ux, uz): onde ele cai, ou nada. Contra o parapeito sobe no lugar; passado ele, desce reto */
+  function pular(a, ux, uz) {
+    let y = a.y, vy = PULO, d = 0;
+    for (let k = 0; k < 24 && d < 4; k++) {
+      y += (vy -= PESO * 0.05) * 0.05;
+      if (corpo.cabe(a.x + ux * (d + 0.225), y, a.z + uz * (d + 0.225))) d += 0.225;
+      const x = a.x + ux * d, z = a.z + uz * d, g = Math.max(groundAt(x, z, y), rocha(x, z));
+      if (y <= g) return d > CASA && corpo.cabe(x, g, z) ? { x, y: g, z } : null;
+      if (!corpo.cabe(x, y, z)) return null;
+      if (vy > 0 || a.y - g < 2) continue;
+      for (let h = y; h > g; h -= 1.2) if (!corpo.cabe(x, h, z)) return null;
+      if (corpo.cabe(x, g, z)) return { x, y: g, z };
+    }
+    return null;
+  }
+  /* de um lugar que não está no mapa até ele: em volta, até a primeira casa ligada ao mundo ou, no morro, até
+     ver um nó dos caminhos. Da beirada ele desce a uma ou a duas casas: rente à parede de baixo o corpo não cabe */
+  function saida(b) {
+    for (const pulando of [false, true]) {
+      const fila = [{ x: b.x, y: b.y, z: b.z, k: em(b.x, b.z), de: -1 }], visto = new Set([fila[0].k]);
+      for (let q = 0; q < fila.length && q < MAX_SAIDA; q++, verba -= 10) {
+        const a = fila[q], n = q ? noDe(a, 6) : -1;
+        if (n >= 0 ? aPe(a, R.nos[n]) : q && anda(a.k, true) && Math.abs(a.y - base(a.x, a.z)) < 0.3) { const pts = n < 0 ? [] : [R.nos[n]]; for (let i = q; i > 0; i = fila[i].de) pts.push(fila[i]); return pts.reverse(); }
+        for (const [di, dj] of VIZ) for (const m of [1, 2]) {
+          const k = a.k + (dj * N + di) * m, { x, z } = ponto(k);
+          if (visto.has(k)) break;
+          const y = pisar(a, x, z);
+          if (y !== null && (m === 1 || a.y - y > DEGRAU)) { visto.add(k); fila.push({ x, y, z, k, de: q }); break; }
+          if (m === 1 || !pulando) continue;
+          const p = pular(a, di / Math.hypot(di, dj), dj / Math.hypot(di, dj)), l = p ? em(p.x, p.z) : -1;
+          if (l >= 0 && !visto.has(l)) { visto.add(l); fila.push({ ...p, k: l, de: q, pula: true }); }
+        }
+      }
+    }
+    return null;
+  }
+
+  /* ---------------- o morro ---------------- */
+  const R = morro ? Rota.criarRotas(morro.caminhos, undefined, aPe) : null, _rota = [];
+  const fora = new Map();      // de cada casa do chão do morro, a seguinte rumo à saída mais perto
+  let ruas = [], bocas = [];   // os nós a que se chega pelo mapa, e os por onde se entra: { no, x, z, m }. O x e o z da boca são da casa de fora, e m é dali ao nó
+  const trilha = k => { const casas = [k]; while (fora.has(k)) casas.push(k = fora.get(k)); return casas; };
+  function acharBocas() {
+    const fila = [];
+    fora.clear();
+    for (let j = num(Z0); j <= num(Z1); j++) for (let i = num(445); i < N - 1; i++) {
+      const k = j * N + i;
+      if (anda(k, false) && VIZ.some(([a, b]) => casa[k + b * N + a] === MORRO)) fila.push(k);
+    }
+    for (let q = 0; q < fila.length; q++) for (let v = 0; v < 4; v++) { const w = fila[q] + VIZ[v][1] * N + VIZ[v][0]; if (casa[w] & MORRO && anda(w, true) && liga(fila[q], w, v) && !fora.has(w)) { fora.set(w, fila[q]); fila.push(w); } }
+    ruas = R.nos.flatMap((n, no) => (Math.abs(n.y - base(n.x, n.z)) < 0.3 && fora.has(em(n.x, n.z)) ? [{ no, x: n.x, z: n.z, m: 0 }] : []));
+    bocas = ruas.flatMap(({ no, x, z }) => { const t = trilha(em(x, z)), m = t.length * CASA; return m < 25 ? [{ no, ...ponto(t[t.length - 1]), m }] : []; });
+  }
+  /* o nó de quem está ali, no mesmo piso; -1 = longe dos caminhos */
+  function noDe(p, longe) {
+    if (!noMorro(p)) return -1;
+    const n = R.perto(p.x, p.y ?? base(p.x, p.z), p.z);
+    return plano(R.nos[n], p) < longe && (p.y === undefined || Math.abs(R.nos[n].y - p.y) < 1) ? n : -1;
+  }
+  /* pelo grafo, até o nó `para`. Quem não vê caminho nenhum, dentro do morro ou fora, vai pelo mapa ao nó da rua que o deixa mais perto */
+  function peloMorro(b, para) {
+    const dentro = noMorro(b), { dist } = R.campo(para);
+    let de = dentro ? R.entrar(b.x, b.y, b.z, para) : -1, m = Infinity, pts = [];
+    const porta = de >= 0 && R.porta && { ...R.porta };
+    if (de >= 0 && aPe(b, porta || R.nos[de])) { if (porta) pts.push(porta); } else {
+      for (const c of dentro ? ruas : bocas) { const d = plano(c, b) + c.m + dist[c.no]; if (d < m) { m = d; de = c.no; } }
+      pts = m < Infinity && noChao(b) ? rota(b, R.nos[de].x, R.nos[de].z) : null;
+      if (!pts) return null;
+    }
+    for (const i of R.rota(de, para, _rota)) pts.push(R.nos[i]);
+    return pts;
+  }
+
+  /* por onde `b` chega a `alvo` ({ x, z } e, quando se sabe, y); sem `pts`, não se chega. `saindo`: é só o
+     primeiro trecho, e no fim dele se planeja o resto */
+  function planejar(b, alvo) {
+    const chao = alvo.y === undefined || Math.abs(alvo.y - base(alvo.x, alvo.z)) < 1, dentro = noMorro(b), la = noMorro(alvo), solto = noChao(b);
+    if (alvo.y !== undefined && plano(b, alvo) < 12 && aPe(b, alvo)) return { pts: [alvo] };
+    if (solto && chao && (dentro || la) && plano(b, alvo) < 30) { const pts = rota(b, alvo.x, alvo.z, true, 1500); if (pts) return { pts }; }      // logo ali: pelo chão mesmo
+    if (la && (solto || dentro)) {
+      const n = noDe(alvo, alvo.y === undefined ? 40 : 6), pts = n < 0 ? null : peloMorro(b, n);
+      if (pts) return { pts: alvo.y === undefined ? pts : pts.concat(alvo) };
+    }
+    if (dentro && !la) {
+      const de = noDe(b, 12); let m = Infinity, boca = null;
+      if (de >= 0) for (const c of bocas) { const d = plano(c, alvo) + c.m + R.campo(c.no).dist[de]; if (d < m) { m = d; boca = c; } }
+      const pts = boca && peloMorro(b, boca.no);
+      if (pts) return { pts: pts.concat({ x: boca.x, z: boca.z }), saindo: true };
+      if (solto) return { pts: quinas(trilha(daqui(b)), true), saindo: true };
+    }
+    if (!solto) return { pts: saida(b), saindo: true };
+    /* viagem longa: até o primeiro ponto da reta, depois do que tapa, em que ela volta a ficar livre */
+    const d = plano(b, alvo), pelo = dentro || la, ux = (alvo.x - b.x) / d, uz = (alvo.z - b.z) / d;
+    for (let k = LONGE; k + 10 < d; k += 3) {
+      const x = b.x + ux * k, z = b.z + uz * k;
+      if (reta(x, z, x + ux * 10, z + uz * 10, pelo) && anda(em(x, z), pelo)) return { pts: rota(b, x, z, pelo), saindo: true };
+    }
+    return { pts: rota(b, alvo.x, alvo.z, pelo) };
+  }
+
+  /* ---------------- um tique ---------------- */
+  function mover(b, dx, dz) {
+    for (let k = 0; k < 2; k++) {                 // 22 cm por vez: menos que o corpo e que a parede mais fina
+      const { x, z } = b;
+      b.x += dx / 2; b.z += dz / 2;
+      corpo.encostar(b);
+      const m = Math.hypot(b.x - x, b.z - z);
+      if (m > 0.6) { b.x = x + (b.x - x) * 0.6 / m; b.z = z + (b.z - z) * 0.6 / m; }      // saído de dentro de um sólido (o prédio que caiu): em passos
+      b.x = clamp(b.x, -BORDA, BORDA); b.z = clamp(b.z, -BORDA, BORDA);
+      const g = Math.max(groundAt(b.x, b.z, b.y), rocha(b.x, b.z));
+      if (b.vy > 0 || b.y - g > DEGRAU) { b.vy = (b.vy || 0) - PESO * 0.05; b.y += b.vy * 0.05; if (b.y <= g) { b.y = g; b.vy = 0; } }
+      else { b.y = Math.min(g, b.y + 1); b.vy = 0; }      // a beira do vulcão tem 9 m: sobe escalando, e não num quadro
+    }
+  }
+  /* um tique rumo a `alvo` (nulo: parado). Devolve o rumo andado (dx, dz) e como vai: 'indo', 'chegou' (ali,
+     ou no ponto mais perto) ou 'desiste' (não há caminho, ou ele empacou) */
+  const saiu = { dx: 0, dz: 0, como: 'indo' };
+  function andar(b, alvo, t) {
+    saiu.como = 'indo'; saiu.dx = saiu.dz = 0;
+    if (!alvo) { mover(b, 0, 0); b.ida = null; return saiu; }      // o chão ainda pode sumir debaixo dele
+    let I = b.ida;
+    /* o alvo andou: outra ida (a velha serve até chegar a vez de planejar) */
+    if (!I || ((!I.pts || verba > 0) && (Math.hypot(alvo.x - I.x, alvo.z - I.z) > (I.pts ? 3 : 0.01) || Math.abs((alvo.y ?? 0) - (I.y ?? 0)) > 1.2)))
+      I = b.ida = { x: alvo.x, y: alvo.y, z: alvo.z, pts: null, n: 0, travas: I && !I.pts ? I.travas : 0, px: I ? I.px : b.x, pz: I ? I.pz : b.z, em: I ? I.em : t };
+    let para = null;
+    if (b.vy) para = I.pts && I.pts[I.n] || alvo;             // no ar: segue o rumo
+    else if (!I.pts) {
+      const d = plano(b, alvo), k = Math.min(1, ADIANTE / (d || 1)), pelo = noMorro(alvo);
+      if (!I.travas && (alvo.y === undefined || Math.abs(alvo.y - base(alvo.x, alvo.z)) < 1) && noChao(b)
+        && reta(b.x, b.z, b.x + (alvo.x - b.x) * k, b.z + (alvo.z - b.z) * k, pelo)) para = alvo;
+      else if (verba > 0 && !(t < b.espera)) {
+        verba -= 300; Object.assign(I, planejar(b, alvo));
+        if (!I.pts) { b.ida = null; b.espera = t + ESPERA_S; saiu.como = 'desiste'; }
+      }
+    }
+    if (!para && I.pts) {
+      while (I.n < I.pts.length && plano(I.pts[I.n], b) < (I.n === I.pts.length - 1 || I.pts[I.n].sai ? 0.15 : I.pts[I.n].y === undefined ? 0.5 : 0.3) && Math.abs((I.pts[I.n].y ?? b.y) - b.y) < 1.2) I.n++;
+      para = I.pts[I.n];
+      if (!para) { if (I.saindo) b.ida = null; else saiu.como = 'chegou'; }
+      else if (para.pula) b.vy = PULO;
+    }
+    if (para) {
+      const dx = para.x - b.x, dz = para.z - b.z, d = Math.hypot(dx, dz), m = Math.min(PASSO_M, d);
+      if (d > 1e-4) { saiu.dx = dx / d * m; saiu.dz = dz / d * m; }
+      if (d < 0.3 && !I.pts) saiu.como = 'chegou';
+    }
+    mover(b, saiu.dx, saiu.dz);
+    /* empacou: 1,2 s para andar 60 cm. Procura outro caminho, com os carros no mapa; na terceira, desiste */
+    if (Math.hypot(b.x - I.px, b.z - I.pz) > 0.6 || !para) { I.px = b.x; I.pz = b.z; I.em = t; }
+    else if (t - I.em > 1.2) { I.em = t; I.pts = null; I.saindo = false; I.n = 0; if (++I.travas > 2) { b.ida = null; saiu.como = 'desiste'; } }
+    return saiu;
+  }
+  /* 4,2 m por tique para baixo, com o corpo de quem cai de paraquedas */
+  function cair(b) {
+    b.queda ||= Queda.novaQueda();
+    if (!corpo.cair(b, 0, -42, 0, 0.1, b.queda)) return false;
+    b.y = b.queda.chao; b.vy = 0; b.queda = null;
+    return true;
+  }
+  /* dá para ir a pé até ali? */
+  const alcanca = p => noChao(p) || noDe(p, 6) >= 0;
+  /* o que está de pé: a cidade caída troca paredes e pisos (js/structures.js, `destroy`) */
+  function cidade(destruida) {
+    if (caiu === destruida) return;
+    caiu = destruida; walls = destruida ? solids.destroyed : solids.intact;
+    platforms.length = 0;
+    for (const p of pisos) if (!(destruida && p.city)) platforms.push(p);
+    montarMapa();
+    if (morro) acharBocas();
+  }
+  /* começa um tique: a verba dele, e onde está cada veículo inteiro */
+  function tique(veiculos) {
+    verba = VERBA; carros.length = 0;
+    for (const v of veiculos || []) if (v.inteiro && VV && VV.TIPOS[v.tipo] && v.tipo !== VV.HELI) carros.push({ x: v.pose.x, y: v.pose.y, z: v.pose.z, r: VV.TIPOS[v.tipo].planta[0] * 0.9 });
+  }
+  cidade(false);
+  return { andar, cair, alcanca, cidade, tique, corpo, mapa: { casa, N, em, base, rota, reta }, saida, planejar, bocas: () => bocas };
 }
 
 /* postura de um candidato: número em [0, 1]; qualquer outra coisa é em pé */
@@ -944,7 +1319,8 @@ function chooseCombatAction(bot, target, t) {
     const range = (WEAPON_PROFILES[bot.weapon] || WEAPON_PROFILES.FUZIL).range;
     return { type: distance <= range ? 'shoot' : 'chase', distance, weapon: bot.weapon };
   }
-  return { type: distance <= 2.8 ? 'melee' : 'chase', distance, weapon: 'FACA' };
+  // a faca não alcança quem está na laje de cima: ele sobe
+  return { type: Math.hypot(distance, (target.y || 0) - (bot.y || 0)) <= 2.8 ? 'melee' : 'chase', distance, weapon: 'FACA' };
 }
 
 /* cadência + atraso do 1º disparo depois de adquirir o alvo + atraso de
@@ -1041,13 +1417,12 @@ function botColors(i) {
   return [hsl2hex(hue, 62, 55), hsl2hex((hue + 22) % 360, 34, 27), hsl2hex((hue + 200) % 360, 55, 46), '#ffe08a'];
 }
 
-/* Os baús da partida (js/baus.js) que o bot alcança: ele anda no relevo e
-   atravessa casa, então os de um degrau para cima (o pátio do castelo, o
-   heliponto e, no morro, laje e casa) são só de gente. Com 2,2 m de folga ele
-   abria o da casa de dentro do alicerce, 1,9 m debaixo do piso. */
+/* Os baús da partida (js/baus.js) que o bot alcança a pé: os do chão e, no morro, os de laje e de
+   casa. O do pátio do castelo e o do heliponto são só de gente. Sem os caminhos (o relevo sozinho),
+   valem os que estão nele. */
 function bausDoBot(baus, terrain, abertos = []) {
-  const saqueados = new Set(abertos);
-  return baus.filter(b => !saqueados.has(b.key) && Math.abs(b.y - chaoDoBot(terrain, b.x, b.z)) < 0.65);
+  const saqueados = new Set(abertos), alcanca = terrain.caminhos ? terrain.caminhos.alcanca : b => Math.abs(b.y - chaoDoBot(terrain, b.x, b.z)) < DEGRAU;
+  return baus.filter(b => !saqueados.has(b.key) && alcanca(b));
 }
 
 function resetBotForMatch(bot) {
@@ -1080,6 +1455,13 @@ function resetBotForMatch(bot) {
   bot.scopedMisses = 0;
   bot.lastShotT = -Infinity;
   bot.hurtT = -Infinity;
+  // por onde ia, a queda e o que desistiu de alcançar (createBotPaths)
+  bot.vy = 0;
+  bot.ida = null;
+  bot.queda = null;
+  bot.evita = new Map();
+  bot.espera = 0;
+  bot.achado = null;
   return bot;
 }
 
@@ -1192,7 +1574,7 @@ function createBotState(i, s, rng = Math.random) {
     x: 0, y: 0, z: 0, wp: null, lastShot: 0, diedSent: false,
     weapon: 'FACA', ammo: Infinity, pendingDrop: null, pendingChest: null,
     jumpAt: 0, mira: 0.4 + rng() * 0.5, // "pontaria" varia por bot (vira erro angular: aimSigmaDeg)
-    yaw: 0, aware: new Map(), targetId: null, engageT: null,
+    yaw: 0, aware: new Map(), targetId: null, engageT: null, vy: 0, ida: null, evita: new Map(), espera: 0, achado: null,
   };
 }
 
@@ -1220,7 +1602,23 @@ async function createBotWorldGeometry(worldSeed) {
   const { montarBaus } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'baus.js')).href);
   const { lista: baus } = montarBaus({ worldSeed, heightAt: terrain.heightAt, slopeAt: terrain.slopeAt,
     WATER_LEVEL: terrain.WATER_LEVEL, VOLCANO: terrain.VOLCANO, mundo: solids.mundo, obstaculos: obstacles });
+  terrain.caminhos = await createBotBody(terrain, solids, obstacles);
   return { terrain, solids, obstacles, baus };
+}
+/* o que se pisa além do relevo é a lista que o cliente empilha em `platforms` (js/structures.js,
+   js/castle.js), e o que segura corpo, a grade de árvores e pedras dele. O corpo e os caminhos vão
+   dentro do relevo: sem relevo não há bot andando */
+async function createBotBody(terrain, solids, obstacles) {
+  const [Castelo, Torre, Paradas, Estrada, Favela, Queda, Rota, Passo] = await Promise.all(['castle', 'watchtower', 'paradas', 'estrada', 'favela', 'quedalivre', 'rota', 'passo']
+    .map(n => import(pathToFileURL(path.join(__dirname, '..', 'js', n + '.js')).href)));
+  const { heightAt } = terrain, { plano: lugares, cidade } = solids.mundo, pista = Estrada.pistaDoRelevo(heightAt), morro = Favela.montadaDe(heightAt);
+  const topo = v => ({ x0: v.x - v.w / 2, x1: v.x + v.w / 2, z0: v.z - v.d / 2, z1: v.z + v.d / 2, y: v.y + v.h / 2, city: true });
+  terrain.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)),
+    ...cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma),
+    ...cidade.lotes.map(l => topo(l.volume)), ...cidade.lotes.flatMap(l => (l.interior ? [topo(l.interior.cobertura[0])] : [])),
+    ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, heightAt).pisos] : []), ...(morro ? morro.pisos : []));
+  for (const { x, z, r, ...meta } of obstacles.solidos) terrain.addObstacle(x, z, r, meta);
+  return createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Passo });
 }
 
 /* Candidatos a alvo neste tick: os bots do processo (posição de agora) e os
@@ -1232,6 +1630,12 @@ function buildCandidates(world) {
     if (!botIds.has(player.id)) candidates.push(player);
   }
   return candidates;
+}
+
+/* abre quem está no mesmo andar e vê o baú: do outro lado da parede, ou da laje, ele não alcança */
+const MESMO_ANDAR = 1.6, LARGA_S = 40;
+function noAlcance(b, loot, walls) {
+  return Math.abs(loot.y - b.y) < MESMO_ANDAR && !(walls && walls.segmentBlocked({ x: b.x, y: b.y + AI.EYE_H, z: b.z }, { x: loot.x, y: loot.y + 0.5, z: loot.z }));
 }
 
 function tickPlayingBot(world, b, zone, t, dt, rng) {
@@ -1250,29 +1654,33 @@ function tickPlayingBot(world, b, zone, t, dt, rng) {
     b.weapon = 'FACA';
     b.ammo = Infinity;
   }
-  let nearestLoot = null, nearestLootD = Infinity;
-  if (b.weapon === 'FACA' || b.ammo < 12) for (const drop of drops.values()) {
-    const dd = Math.hypot(drop.pos[0] - b.x, drop.pos[2] - b.z);
-    if (dd < nearestLootD) { nearestLoot = { type: 'drop', value: drop }; nearestLootD = dd; }
+  const caminhos = terrain && terrain.caminhos;
+  const desistiu = (k, x, z) => { const e = b.evita.get(k); return !!e && e.ate > t && Math.hypot(e.x - x, e.z - z) < 3; };
+  let nearestLoot = null, nearestLootD = Infinity, menor = Infinity;
+  /* o que ele já busca só perde para o que está à metade da distância: dando a volta numa casa, o outro
+     baú ficava mais perto a cada passo, e ele ia e vinha */
+  const olhar = (type, value, key, [x, y, z]) => {
+    const dd = Math.hypot(x - b.x, z - b.z), conta = caminhos && key === b.achado ? dd / 2 : dd;
+    if (conta < menor && !desistiu(key, x, z)) { nearestLoot = { type, value, key, x, y: Number(y) || 0, z }; nearestLootD = dd; menor = conta; }
+  };
+  if (b.weapon === 'FACA' || b.ammo < 12) {
+    for (const drop of drops.values()) olhar('drop', drop, drop.id, drop.pos);
+    for (const chest of chests.values()) olhar('chest', chest, chest.key, [chest.x, chest.y, chest.z]);
   }
-  if (b.weapon === 'FACA' || b.ammo < 12) for (const chest of chests.values()) {
-    const dd = Math.hypot(chest.x - b.x, chest.z - b.z);
-    if (dd < nearestLootD) { nearestLoot = { type: 'chest', value: chest }; nearestLootD = dd; }
-  }
+  b.achado = nearestLoot && nearestLoot.key;
+  let alvo = null, atras = null;      // com altura, quando se sabe; e o que ele larga se não chegar lá
   if (nearestLoot && nearestLootD < 180) {
-    const loot = nearestLoot.value;
-    const lx = nearestLoot.type === 'drop' ? loot.pos[0] : loot.x;
-    const lz = nearestLoot.type === 'drop' ? loot.pos[2] : loot.z;
-    b.wp = [lx, lz];
-    if (nearestLootD < 2.2 && nearestLoot.type === 'drop' && !b.pendingDrop) {
+    const loot = nearestLoot.value, perto = nearestLootD < 2.2 && (!caminhos || noAlcance(b, nearestLoot, walls));
+    b.wp = [nearestLoot.x, nearestLoot.z];
+    alvo = nearestLoot; atras = nearestLoot.key;
+    if (perto && nearestLoot.type === 'drop' && !b.pendingDrop) {
       b.pendingDrop = loot.id;
-      b.y = Number(loot.pos[1]) || b.y;
       b.s.timeout(2000).emit('takeDrop', { id: loot.id }, (err, res) => {
         if (!err && res && res.ok) applyLoot(b, res.items);
         if (!err && res && res.ok) drops.delete(loot.id);
         b.pendingDrop = null;
       });
-    } else if (nearestLootD < 2.2 && nearestLoot.type === 'chest' && !b.pendingChest) {
+    } else if (perto && nearestLoot.type === 'chest' && !b.pendingChest) {
       b.pendingChest = loot.key;
       b.s.timeout(2000).emit('openChest', { key: loot.key }, (err, res) => {
         if (!err && res && res.ok) applyLoot(b, res.items);
@@ -1280,25 +1688,39 @@ function tickPlayingBot(world, b, zone, t, dt, rng) {
         b.pendingChest = null;
       });
     }
-  } else if (action.type === 'chase') {
+  } else if (action.type === 'chase' && !desistiu(target.id, target.x, target.z)) {
     b.wp = [target.x, target.z];
+    alvo = target; atras = target.id;
   } else if (action.type === 'hold') {
     b.wp = [b.x, b.z];
   } else if (action.type === 'shoot' || action.type === 'melee') {
     // corpo a corpo também para: antes a faca caía no ramo da patrulha e o
     // bot saía andando para um waypoint aleatório no meio da facada
     b.wp = action.distance > 28 ? [target.x, target.z] : [b.x, b.z];
+    if (action.distance > 28) alvo = target;
   } else if (!b.wp || Math.hypot(b.x - b.wp[0], b.z - b.wp[1]) < 3 || isPointInGas(b.wp[0], b.wp[1], zone)) {
     b.wp = chooseWaypoint(zone, rng);
   }
-  const dx = b.wp[0] - b.x, dz = b.wp[1] - b.z, d = Math.hypot(dx, dz);
-  let moved = false;
-  if (d > 1e-4) {
-    const step = Math.min(0.45, d);
-    b.x += (dx / d) * step; b.z += (dz / d) * step;
-    moved = step > 0.01;
+  let dx = b.wp[0] - b.x, dz = b.wp[1] - b.z, moved = false;
+  const d = Math.hypot(dx, dz);
+  if (caminhos) {
+    const foi = caminhos.andar(b, d > 1e-4 ? alvo || { x: b.wp[0], z: b.wp[1] } : null, t);
+    dx = foi.dx; dz = foi.dz;
+    moved = Math.hypot(dx, dz) > 0.01;
+    /* não há caminho, ou ele acabou sem servir (a parede no meio): larga o achado, ou a caça a quem não
+       se alcança, por uns tempos. Chegou onde viu o outro sumir: espera ali, como sempre */
+    if (foi.como !== 'indo') {
+      if (atras === null) b.wp = null;
+      else if (alvo === target ? Math.hypot(alvo.x - b.x, alvo.y - b.y, alvo.z - b.z) > 2 : !b.pendingChest && !b.pendingDrop) b.evita.set(atras, { ate: t + LARGA_S, x: alvo.x, z: alvo.z });
+    }
+  } else {
+    if (d > 1e-4) {
+      const step = Math.min(PASSO_M, d);
+      b.x += (dx / d) * step; b.z += (dz / d) * step;
+      moved = step > 0.01;
+    }
+    if (terrain) b.y = chaoDoBot(terrain, b.x, b.z);
   }
-  if (terrain) b.y = chaoDoBot(terrain, b.x, b.z);
   b.yaw = combatFacingYaw(b, target, action, dx, dz);
   b.s.volatile.emit('state', {
     pos: [b.x, b.y, b.z], rotY: b.yaw, heldWeapon: b.weapon, car: -1,
@@ -1345,7 +1767,8 @@ function tickBots(world, t, rng = Math.random) {
   const { plan, bots, terrain } = world;
   const dt = world.lastT == null ? AI.THINK_DT : clamp(t - world.lastT, 0, 0.5);
   world.lastT = t;
-  const zone = plan ? zoneAt(Math.max(t, 0), plan) : null;
+  const zone = plan ? zoneAt(Math.max(t, 0), plan) : null, caminhos = terrain && terrain.caminhos;
+  if (caminhos) { caminhos.cidade(world.cityDestroyed); caminhos.tique(world.vehicles); }
   for (const b of bots) {
     if (!b.alive) continue;
     if (b.phase === 'SHIP') {
@@ -1360,9 +1783,11 @@ function tickBots(world, t, rng = Math.random) {
       if (t >= b.jumpAt) b.phase = 'FALL';
       b.s.volatile.emit('state', { pos: [b.x, b.y, b.z], rotY: 0, ship: true, shipLocal: local, heldWeapon: 'FACA', car: -1, t: Math.round(performance.now()) });
     } else if (b.phase === 'FALL') {
-      const groundY = terrain ? chaoDoBot(terrain, b.x, b.z) : 4;
-      b.y = Math.max(groundY, b.y - 4.2);
-      if (b.y <= groundY + 0.01) b.phase = 'PLAY';
+      if (caminhos) { if (caminhos.cair(b)) b.phase = 'PLAY'; } else {
+        const groundY = terrain ? chaoDoBot(terrain, b.x, b.z) : 4;
+        b.y = Math.max(groundY, b.y - 4.2);
+        if (b.y <= groundY + 0.01) b.phase = 'PLAY';
+      }
       b.s.volatile.emit('state', { pos: [b.x, b.y, b.z], rotY: 0, fall: true, chute: true, heldWeapon: 'FACA', car: -1, t: Math.round(performance.now()) });
     } else {
       tickPlayingBot(world, b, zone, t, dt, rng);
