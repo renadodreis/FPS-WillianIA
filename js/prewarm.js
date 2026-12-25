@@ -205,6 +205,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
      em duas passadas e confere a chave em cada uma. O resto fica com o programa em
      que nasceu: ligar céu, partícula e HUD em cada contagem eram ~90 programas na
      memória do celular sem ninguém usar. */
+  /* `userData.soCom`: a peça que só se desenha com esta conta de luzes a mais (a nave, com as 4
+     dela): nas outras contas era programa que ninguém usa, ligado no meio da partida */
+  const serve = (c, peca) => { const n = (c.luzes && c.luzes.length) || 0; return peca.soCom === undefined ? !n || contaLuz(peca) : peca.soCom === n; };
   const contaLuz = ({ m, sombra }) => !!(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial || m.isShadowMaterial || m.lights === true)
     || sombra || (m.transparent && m.side === 2 && !m.forceSinglePass);
   const lista = m => (Array.isArray(m) ? m : [m]);
@@ -233,7 +236,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
       const k = chaveDe(o, m);
       /* a sombra fica ANOTADA: a peça dos eventos projeta sombra só no começo do menu, e relida contagem a contagem a
          das outras ficava sem programa: 2 no meio do ataque, um a cada troca de luz */
-      if (!onde.has(k)) onde.set(k, { o, m, soVr, sombra: temSombra(o) });
+      if (!onde.has(k)) onde.set(k, { o, m, soVr, sombra: temSombra(o), soCom: o.userData && o.userData.soCom });
     }
     /* cada corpo com ossos tem a textura deles, que só nascia quando ele era visto.
        Sem headset ninguém ensaia: a fila só seguraria quem já morreu */
@@ -357,7 +360,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
           // uma luz da cena acendeu ou apagou (modelo que chegou da rede): a chave de tudo mudou
           const conta = contaDe(c);
           if (e.conta !== conta) { e.conta = conta; e.feitos.clear(); e.grupos.clear(); e.fila = []; e.resto = []; e.estreias = null; }
-          for (const m of [soltas, daCena]) for (const [k, peca] of m) if (!e.feitos.has(k) && (c.miniatura || !peca.soVr) && (!(c.luzes && c.luzes.length) || contaLuz(peca))) {
+          for (const m of [soltas, daCena]) for (const [k, peca] of m) if (!e.feitos.has(k) && (c.miniatura || !peca.soVr) && serve(c, peca)) {
             e.feitos.add(k);
             const g = c.familia && familias.get(c.familia).get(k), repetida = g && e.grupos.has(g);
             if (g) e.grupos.add(g);

@@ -6350,7 +6350,7 @@ window.__game = {
   get gun() { return gun; },
   get fps() { return fpsVal; },
   perf,
-  prewarm, // QA/BR: linkagem antecipada de shader (warm/schedule/flush/stats)
+  prewarm, noSeed, // QA/BR: linkagem antecipada de shader (warm/schedule/entregar/flush/stats)
   renderQuality: {
     get scale() { return resScaler.scale; },
     get ceiling() { return resScaler.ceiling; },

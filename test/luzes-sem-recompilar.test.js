@@ -14,9 +14,10 @@
    (o harness desliga o render; aqui ele volta). A régua é do three: a
    assinatura de luzes é a que o `projectObject` conta (visível na cena,
    camada da câmera), e o programa novo é `renderer.info.programs`.
-   O quadro em que a nave APARECE fica fora da conta: os materiais dela
-   são vistos pela primeira vez ali (é trabalho do prewarm de material,
-   não de luz) — ele é relatado, não cobrado.
+   O quadro em que a nave APARECE entrou na conta (2026-12-25): ela nasce na
+   sala, fora da cena, e os programas dela ficam prontos ali. Nascendo no
+   `matchStart` eram 10 a 14 programas nos primeiros quadros da partida: 0,9 s
+   de tela parada no PC e 1,2 s no celular, com o cache de vídeo frio.
 
    O LOBBY É O DE PRODUÇÃO (2026-12-25). A bancada nasce com `__BR_active`
    ligado, e no jogo ele só liga no `matchStart`: o aquecimento perguntava
@@ -48,8 +49,9 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
   it('o lobby liga tudo o que a partida vai pedir, e o ataque à cidade não liga nada nem sobe textura', async t => {
     await h.page.waitForFunction('window.__BR_debug && window.__MP && window.__MP.socket && window.__MP.socket.connected', { timeout: 90000 });
     assert.equal(await h.play(() => !!window.__BR_active), false, 'cenário: no lobby de verdade a partida ainda não está ativa');
-    // pixels de volta: o que se mede aqui é o que a GPU compila para desenhar
-    await h.play(() => { delete window.__MP.composer.render; });
+    // pixels de volta: o que se mede aqui é o que a GPU compila para desenhar. E a sala aberta: é onde se espera a partida
+    await h.play(() => { delete window.__MP.composer.render; window.__MP_lobby.show(); });
+    assert.deepEqual(await h.play(() => { const n = window.__BR_debug.ship; return [!!n, !!(n && n.g.parent)]; }), [true, false], 'a nave tem de nascer na sala, fora da cena');
     const t0 = Date.now(), ids = ['pos0', 'pos4', 'pos2'];
     while (!(await h.play(x => window.__game.prewarm.pronto(x), ids)) && Date.now() - t0 < 90000) await sleep(500);
     /* e o número de programas parou de crescer (o que o menu ainda revisa fora das contagens): tempo fixo
@@ -133,8 +135,9 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
       if (daNave) naveVista = true;
       trocas.push({ de: a[i - 1][0], para: a[i][0], fase: a[i][2], novos, daNave });
     }
-    t.diagnostic(trocas.map(x => `${x.de} → ${x.para} (${x.fase}): +${x.novos} programas${x.daNave ? ' [nave aparece, fora da conta]' : ''}`).join('\n'));
+    t.diagnostic(trocas.map(x => `${x.de} → ${x.para} (${x.fase}): +${x.novos} programas${x.daNave ? ' [a nave aparece]' : ''}`).join('\n'));
     assert.ok(naveVista, 'cenário: a nave nunca apareceu');
+    assert.equal(trocas.find(x => x.daNave).novos, 0, 'programas ligados no quadro em que a partida começa');
     const cine = a.findIndex(x => x[3]), volta = a.length - 1 - [...a].reverse().findIndex(x => x[3]);
     const acesa = a.findIndex(x => x[4] > 3), apagou = acesa + a.slice(acesa).findIndex(x => x[4] < 0);
     assert.ok(cine > 0 && acesa > cine && apagou > acesa && apagou < volta, 'cenário: a cidade não caiu, ou a explosão não acendeu e apagou');
@@ -142,7 +145,7 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
     assert.deepEqual(ligou, [], 'programas ligados com a cinemática do ataque andando');
     assert.equal(a[volta][1] - a[cine - 1][1], 0, 'a conta de programas mudou no ataque');
     assert.deepEqual(sobe.filter(x => x[2]), [], 'texturas subindo com a cinemática do ataque andando');
-    const soma = trocas.filter(x => !x.daNave).reduce((s, x) => s + x.novos, 0);
+    const soma = trocas.reduce((s, x) => s + x.novos, 0);
     assert.ok(soma <= 6, `${soma} programas compilados no meio da partida por troca de luz`);
   });
 });

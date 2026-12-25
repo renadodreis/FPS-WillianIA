@@ -700,6 +700,7 @@
         if (soloEscolhido()) return;
         soltarMouse();
         LOBBY.lembrar(true);
+        if (LOBBY.aoAbrir) LOBBY.aoAbrir();   // br-game.js: a nave é montada enquanto se espera
         setLobbyHtml(lobbyHtml(extra));
         lobby.style.display = 'flex';
         /* NÃO chama MENU.mostrar(): o lobby nunca interrompe uma partida em

@@ -289,6 +289,19 @@ describe('prewarm — fatias por contexto', () => {
     assert.equal(k.pw.stats.queued, 0, 'o que é só do headset não entra na fila do monitor');
   });
 
+  it('quem só se desenha com uma conta de luzes (a nave, `soCom`) só é preparado nela, iluminado ou não, mesmo depois de entrar na cena', () => {
+    const k = montar(), nave = new T.Group(), luzes = n => Array.from({ length: n }, () => new T.PointLight());
+    nave.add(caixa(new T.MeshStandardMaterial({ name: 'casco' }))); nave.add(caixa(new T.MeshBasicMaterial({ name: 'janela' })));
+    for (const o of nave.children) o.userData.soCom = 4;
+    k.S.add(caixa(new T.MeshStandardMaterial({ name: 'chao' }))); k.pw.entregar(nave);
+    const c = [{ id: 'a0', luzes: [] }, { id: 'a4', luzes: luzes(4) }, { id: 'a2', luzes: luzes(2) }], nomes = () => k.feitos.map(f => f.m.name).sort();
+    rodar(k.pw, c); rodar(k.pw, c);
+    assert.deepEqual(nomes(), ['casco', 'chao', 'chao', 'chao', 'janela']);
+    k.S.add(nave); k.pw.invalidate(); k.feitos.length = 0;
+    rodar(k.pw, [c[0], c[2]]); rodar(k.pw, [c[0], c[2]]);
+    assert.deepEqual(nomes(), ['chao', 'chao'], 'a nave no céu foi preparada para a conta de quando ela já foi embora');
+  });
+
   /* a queda da cidade troca a conta de luzes de todos: cinquenta programas prontos, mas nunca
      desenhados, seguravam a tela do PC por até 400 ms no quadro do impacto */
   it('na prova, cada programa é desenhado UMA vez depois de pronto, com as luzes do contexto; quem estreia nele, malha por malha', () => {

@@ -842,9 +842,16 @@
       luzMeio.position.y = (D.floorY + D.ceilingY) / 2; inter.add(luzMeio);
       const luzJanela = new THREE.PointLight(0x9fd8ff, 3.5, 14, 2);
       luzJanela.position.y = D.floorY + 0.9; inter.add(luzJanela);
-
-      MP.scene.add(g);
+      g.traverse(o => { if (o.material) o.userData.soCom = 4; });   // só se desenha com as 4 luzes acima (js/prewarm.js)
       return { g, ring, ext, inter };
+    }
+    /* É MONTADA NA SALA, fora da cena, e o aquecimento prepara os programas dela enquanto se
+       espera: nascida no `matchStart`, eles ligavam nos primeiros quadros da partida (0,9 s de
+       tela parada no PC e 1,2 s no celular, com o cache de vídeo frio) */
+    function prepararNave() {
+      if (ship) return;
+      ship = G.noSeed(buildShip);
+      G.prewarm.entregar(ship.g);
     }
 
     /* slot inicial: atribuído pelo SERVIDOR no plano; fallback determinístico
@@ -1557,19 +1564,12 @@
       Baus.montar(INIT.baus || [], INIT.openedChests);
       bauDoGolem(INIT.bauDoGolem, 0);
       buildBoss();
-      if (!ship) ship = buildShip();
-      // PRÉ-AQUECE os shaders dos baús AGORA, na cabine da nave — sem isso a
-      // compilação acontecia na 1ª vez que um baú entrava no frustum e travava o
-      // frame justamente AO ENTRAR no mapa. Compila UM baú (materiais são
-      // compartilhados: cobre todos) com a cena como contexto de luz/fog —
-      // compilar a CENA inteira aqui custaria segundos.
-      try { if (crates.length) MP.renderer.compile(crates[0].g, MP.camera, MP.scene); } catch (e) { /* headless sem GL completo */ }
-      /* NÃO chamar G.prewarm.flush() aqui. Tentado e revertido: `compileAsync`
-         roda `compile()` de forma SÍNCRONA antes de esperar, então varrer a cena
-         inteira neste ponto trava a thread por segundos e derrubou 5 arquivos de
-         teste de BR por timeout. O comentário acima já avisava. O aquecimento
-         pesado é do LOBBY (`prewarmIfIdle` em game.js), que roda enquanto
-         `state.started` é falso — ou seja, antes de chegar aqui. */
+      prepararNave(); MP.scene.add(ship.g);
+      /* NADA DE COMPILAR AQUI: quem prepara os programas é a SALA (`prewarmIfIdle` em game.js), e
+         na partida o resto sai um por vez (`aquecerAteOAtaque`). `prewarm.flush()` aqui varre a
+         cena inteira de uma vez e trava a tela por segundos (tentado e revertido); e o
+         `renderer.compile` de um baú, que morava aqui, ligava o programa da tela, que ninguém
+         desenha: o jogo é desenhado no alvo do pós */
       Baus.ver(MP.player.pos); // sem janela inicial com os baús todos no pipeline
       UI.showHud(true);
       if (asSpectator) {
@@ -2650,6 +2650,7 @@
       LOBBY.overlay(`<div class="brTitle">⏳ PARTIDA ACABANDO</div>
         <div style="text-align:center;margin-top:12px;opacity:.8">a próxima começa em instantes...</div>`);
     } else {
+      LOBBY.aoAbrir = prepararNave;
       LOBBY.abertura();
     }
   }
