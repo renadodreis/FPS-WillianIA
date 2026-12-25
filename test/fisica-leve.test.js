@@ -4,7 +4,7 @@
    de corpo: a matriz de fábrica é por ÍNDICE, `removeBody` renumera todos e ela
    anuncia de novo contato que já existia (o jogo não ouve esse evento). */
 'use strict';
-const { describe, it, before } = require('node:test');
+const { describe, it, before, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 
 let CANNON, L, SAP;
@@ -56,6 +56,14 @@ function rodar(semente, leve) {
 }
 
 describe('Física leve — a mesma conta do cannon-es', () => {
+  /* O `step` do cannon-es larga os passos que faltam quando o relógio de PAREDE
+     passa de um passo (cannon-es.js, "Better bail out"). Com a máquina carregada
+     ele diverge DELE MESMO: 8 de 8 mundos com um relógio que pula 30 ms. Aqui se
+     compara a conta, então o relógio fica parado. */
+  const relogio = performance.now;
+  beforeEach(() => { performance.now = () => 0; });
+  afterEach(() => { performance.now = relogio; });
+
   it('20 mundos, posição, giro, sono e contato idênticos', () => {
     let dormiu = 0, bateu = 0;
     for (let s = 1; s <= 20; s++) {
