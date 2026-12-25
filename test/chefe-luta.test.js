@@ -146,6 +146,28 @@ describe('O dono do morro', () => {
     }
   });
 
+  /* enquanto ele corre para o lugar novo a vida não cai do limiar. Quem ficava 4,5 s na escada
+     da cobertura o derrubava ao lado dela, e ali ele empurrava a parede para sempre: 359 tiros
+     sem efeito em 40 s, e a luta não tinha fim */
+  it('quem lhe toma a escada, ou corre colado nele, não o deixa correndo para sempre: ele dá a volta ou briga onde está, e morre', async () => {
+    const grade = (await importar('paredes.js')).criarConsultaParedes(M.paredes).empurrar;
+    const naEscada = x => P => { const q = P.player.pos; q.set(x, P.groundAt(x, 13.9, 56.5 + (x - 526.6) * 0.56 + 0.3), 13.9); };
+    const colado = (P, dt) => { const p = P.C.e.group.position, q = P.player.pos, d = plano(p, q) || 1, k = Math.min(1, 7 * dt / d), g = P.groundAt(q.x + (p.x - q.x) * k, q.z + (p.z - q.z) * k, q.y + 0.1); if (Math.abs(g - q.y) < 1.3) { q.x += (p.x - q.x) * k; q.z += (p.z - q.z) * k; q.y = g; P.S.collide(q, 0.42, 1.7); } };
+    for (const [nome, semente, ate, faz] of [['6 s na escada, e volta para a sala', 3, 8.5, naEscada(530)], ['não sai da escada', 1, 99, naEscada(530)], ['6 s no pé da escada, e some', 3, 8.5, naEscada(528.5)], ['colado nele', 5, 99, colado]]) {
+      const P = await palco({ semente }), e = P.C.e; P.S.collide = grade; P.em(JANELA); P.andar(1); P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41);
+      assert.equal(P.C.estado.indo, 'cobertura', nome); const t0 = P.t; let desde = P.t, pior = 0, tiro = 0, perdidos = 0, morreu = null;
+      P.andar(60, (t, dt) => {
+        const s = t - t0; if (!e.alive) { morreu = s; return false; }
+        if (P.C.estado.indo) pior = Math.max(pior, t - desde); else desde = t;
+        if (s > 2.5 && s < ate) faz(P, dt); else if (s >= ate) P.em(/some/.test(nome) ? LONGE : { x: 527.5, y: 56.48, z: 28 });
+        if (s > 2.5 && t > tiro) { tiro = t + 0.1; const antes = e.health; P.fere(26); if (e.health === antes) perdidos++; }
+        return true;
+      });
+      assert.ok(pior < 16.5, `${nome}: ${pior.toFixed(0)} s correndo, ${perdidos} tiros sem efeito`); assert.ok(morreu !== null, `${nome}: não morre em 60 s, com ${perdidos} tiros sem efeito`);
+      if (/não sai/.test(nome)) assert.ok(P.titulos().includes('ELE DEU A VOLTA') && P.avisos.some(a => /sacada|jardim/.test(a.sub || '')), 'foi para outro lugar e a tela seguiu dizendo que ele subiu para a cobertura');
+    }
+  });
+
   it('o colete segura 300 antes da carne, quebra à vista e o deixa zonzo; sem ele o corpo aparece', async () => {
     const P = await palco(), e = P.C.e; P.em(PORTA); P.andar(6); P.C.estado.granadaEm = 1e9;
     P.fere(COLETE - 1); assert.equal(e.health, VIDA); assert.ok(e.corpo.classe & CLASSE.BLINDAGEM); assert.ok(!P.titulos().some(t => /COLETE/.test(t)));

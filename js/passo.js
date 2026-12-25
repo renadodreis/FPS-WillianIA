@@ -26,6 +26,7 @@ const SUBIDA_MAX = 1.2;                      // tangente do barranco que não se
 const ANDAR_M = 1.2;                         // daí para cima o destino está em outro andar
 const BRACO_M = 1.2;                         // até onde um soldado chega de quem ele caça
 const CONFERE_S = 0.25;                      // de quanto em quanto tempo quem está parado olha o chão, a parede e o vizinho
+const TRILHO_S = 2, LANCE = 0.8;             // sem chegar mais perto da ponta do lance por este tempo, não sobe por ali (a meia-volta mais lenta, a do robô, leva 1,97 s); e o que um lance sobe por metro, no máximo (o mais íngreme do morro, 0,68)
 
 /* BUSCAR ROTA custa até 4,3 ms, e trinta soldados travados no mesmo beco pediam no
    mesmo quadro. É uma por quadro para o jogo inteiro: quem não levou a vez segue no
@@ -188,7 +189,7 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
      chegou, preso (não há caminho: quem manda escolhe outro ponto).
      `trilho`: reto até o ponto, sem desvio nem busca. É para o lance de escada da
      Torre: o bloqueio que há debaixo dos degraus (js/paredes.js, `vao`) parece
-     parede a quem está no pé dele, e ninguém subia.
+     parede a quem está no pé dele, e ninguém subia. Quem não avança nele diz `preso`.
      `queda`: quantos metros ele aceita descer de uma vez. Quem tem posto em laje não
      pula da beirada, nem empurrado; sem ele vale a regra do barranco.
      `segue`: o ponto é de passagem (nó de rota): não freia para chegar nele.
@@ -206,7 +207,7 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
       if (d <= chega) c.preso = outroAndar;               // debaixo (ou em cima) dele: daqui não se chega
       else {
         paredesPerto(c, p);
-        if (Math.hypot(destino.x - c.fx, destino.z - c.fz) > 2.5 || !(c.fx === c.fx)) {
+        if (Math.hypot(destino.x - c.fx, destino.z - c.fz) > (trilho ? 0.1 : 2.5) || !(c.fx === c.fx)) {
           c.fx = destino.x; c.fz = destino.z; c.melhor = d; c.melhorEm = c.relogio; if (c.rota) c.rota = null; c.falhas = 0;
         }
         if (d < c.melhor - 0.4) { c.melhor = d; c.melhorEm = c.relogio; }
@@ -226,8 +227,12 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
           if (gd > 0.55) break;
           c.rota.shift(); if (!c.rota.length) { c.rota = null; gx = tx; gz = tz; gd = d; }
         }
-        if (trilho) { c.rota = null; c.dx = tx / d; c.dz = tz / d; c.mx = NaN; }
-        else if (c.relogio >= c.decide) { c.decide = c.relogio + 0.1; escolher(c, p, gx, gz, gd, r, h, queda); }
+        if (trilho) {
+          c.rota = null; c.dx = tx / d; c.dz = tz / d; c.mx = NaN;
+          /* caiu do lance (a ponta está alta demais para o que falta andar), ou alguém o segura
+             nele: empurrava a parede da escada para sempre */
+          if (Math.abs(destino.y - p.y) > LANCE * d + ANDAR_M || c.relogio - c.melhorEm > TRILHO_S) { c.preso = true; c.melhor = d; c.melhorEm = c.relogio; }
+        } else if (c.relogio >= c.decide) { c.decide = c.relogio + 0.1; escolher(c, p, gx, gz, gd, r, h, queda); }
         quer = vel * (d < 1.4 && !segue ? Math.max(0.4, d / 1.4) : 1);
       }
     } else { c.mx = NaN; c.fx = NaN; c.rota = null; }

@@ -34,6 +34,7 @@ const FASES = [
 const ANDA = 3.4, CORRE = 5.6, SOBE = 3.8, BOCA = 1.43;      // m/s (em SOBE, na escada), e a altura de onde o tiro dele sai (js/enemies.js, `enemyFire`)
 const REDOR_M = 12;                              // daí para fora da casa ele não briga: some da vista
 const ULTIMO = 150, ATROPELO_S = 8;              // de vida que lhe sobra na última corrida; fase perdida mais depressa que isso é atropelo
+const CORRIDA_S = 16;                            // em 180 lutas a corrida mais longa levou 12 s; passou disto, ele briga onde está
 const SARA_S = 12, SARA = 40;                    // sem ninguém por perto há tanto tempo, tantos de vida por segundo
 const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* granada: quem não anda PARADO_M em PARADO_S a recebe; do anel no chão ao estouro, FUGA_S no mínimo */
@@ -62,7 +63,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   e.name = 'DONO DO MORRO'; e.semPonto = true;      // no minimapa ele é losango (lá embaixo), nunca o ponto dos soldados
   const pe = e.group.position;
 
-  const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
+  const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, presaAte: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
     granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0, matou: null });
   /* o que ele sabe do jogador: onde o viu ou ouviu pela última vez */
   const V = { x: 0, y: 0, z: 0, em: -99 };
@@ -138,6 +139,8 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!S.fase) return dormir(o);
     if (o.ve) sabe(player.pos, t); else if (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2) sabe(player.pos, t);
     o.estado = 'ATACAR'; o.insiste = true; o.espaco = 0.4; o.chega = 0.25;
+    /* empurrado da sacada, ele ficava lá embaixo tentando pisar num ponto de cima: volta pela escada */
+    if (!S.indo && S.lugar !== 'jardim' && Math.abs(LUGAR[S.lugar].meio.y - pe.y) > 1.2) correr(S.lugar);
     if (S.indo) return mudar(o);
     const para = S.porta && t - V.em > 1.5 ? S.porta : V;
     o.olhar = o.ve ? o.rumo : Math.atan2(para.x - pe.x, para.z - pe.z);
@@ -247,13 +250,14 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const _rota = [], GOSTA = { cobertura: 14, sacada: 0, sala: 0, jardim: -6 };
   function paraOnde() {
     let melhor = null, nota = -Infinity;
+    const rente = Math.abs(pe.y - player.pos.y) < 2.4 ? Math.min(2.4, plano(pe, player.pos)) : 2.4;      // colado nele, serve o caminho que se afasta
     LUGAR.sacada.no = plano(nos[sacada.no], player.pos) > plano(nos[pontaSul], player.pos) ? sacada.no : pontaSul;
     for (const k in LUGAR) {
       if (k === S.lugar) continue;
       const para = LUGAR[k].no, de = entrada(para); let compr = 0, cruza = plano(nos[para], player.pos) < 7 && Math.abs(nos[para].y - player.pos.y) < 2, ant = pe;
       for (const i of R.rota(de, para, _rota)) {
         const q = nos[i], passos = Math.max(1, Math.ceil(plano(ant, q)));
-        for (let s = 1; s <= passos && !cruza; s++) { const f = s / passos; cruza = Math.hypot(ant.x + (q.x - ant.x) * f - player.pos.x, ant.z + (q.z - ant.z) * f - player.pos.z) < 2.4 && Math.abs(ant.y + (q.y - ant.y) * f - player.pos.y) < 2.4; }
+        for (let s = 1; s <= passos && !cruza; s++) { const f = s / passos; cruza = Math.hypot(ant.x + (q.x - ant.x) * f - player.pos.x, ant.z + (q.z - ant.z) * f - player.pos.z) < rente && Math.abs(ant.y + (q.y - ant.y) * f - player.pos.y) < 2.4; }
         compr += plano(ant, q); ant = q;
       }
       if (cruza) continue;
@@ -262,13 +266,29 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     }
     return melhor;
   }
+  const correr = k => { S.indo = k; S.desde = agora; S.no = -1; e.preso = false; return !!k; };
   function mudar(o) {
     o.estado = 'PERSEGUIR'; o.olhar = null;
+    if (e.preso || agora - S.desde > CORRIDA_S) { desviar(); if (!S.indo) return; }
     if (o.ve && o.d < 5 && (e.avisoAte || e.burstLeft || o.t >= e.nextBurst) && D.pedir(e, e.peso, o.d, true)) { o.mira = true; o.olhar = o.rumo; }      // colado nele, atira correndo
     /* pisou no lugar novo, já briga dali: não atravessa a laje inteira de costas para o jogador */
-    if (!seguir(o, LUGAR[S.indo].no) && !LUGAR[S.indo].pontos.some(q => plano(q, pe) < 0.9 && Math.abs(q.y - pe.y) < 0.4)) return;
-    S.lugar = S.indo; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0; S.desde = agora;
-    e.nextBurst = Math.max(e.nextBurst, o.t + 0.4);
+    if (seguir(o, LUGAR[S.indo].no) || LUGAR[S.indo].pontos.some(q => plano(q, pe) < 0.9 && Math.abs(q.y - pe.y) < 0.4)) ficar(S.indo);
+  }
+  function ficar(k) {
+    S.lugar = k; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0; S.desde = agora;
+    e.nextBurst = Math.max(e.nextBurst, agora + 0.4);
+  }
+  /* NÃO PASSA: o jogador tomou a escada, ou o derrubou dela. Dali mesmo ele escolhe de novo
+     um lugar sem cruzar com o jogador; sem nenhum, ou se já corre há tempo demais, briga onde
+     está. Ficava empurrando a parede da escada, sem atirar e com a vida presa no limiar */
+  function desviar() {
+    const para = agora - S.desde < CORRIDA_S ? paraOnde() : null, antes = S.indo;
+    S.no = -1; S.indo = para;
+    if (para && para !== antes) dizer({ titulo: 'ELE DEU A VOLTA', sub: `o dono do morro ${ONDE[para]}` });
+    if (para) return;
+    let aqui = S.lugar, d = Infinity;
+    for (const k in LUGAR) for (const q of LUGAR[k].pontos) { const n = plano(q, pe) + 4 * Math.abs(q.y - pe.y); if (n < d) { d = n; aqui = k; } }
+    ficar(aqui);
   }
   /* por qual nó ele entra no caminho: o de menos chão até lá entre os que alcança em reta.
      `R.entrar` não conhece parede, e ele ia ao canto da sala atrás do qual está a escada */
@@ -284,7 +304,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   }
   /* pelo grafo do morro, como a guarnição: true quando chegou */
   function seguir(o, para) {
-    if (S.rumo !== para || S.no < 0 || e.preso) { S.rumo = para; S.no = entrada(para); }
+    if (S.rumo !== para || S.no < 0) { S.rumo = para; S.no = entrada(para); }
     let depois = R.campo(para).prox[S.no];
     const livre = () => S.modo === RUA && depois !== S.no && R.modo(S.no, depois) === RUA;
     for (let k = 0; k < 2; k++) {
@@ -302,7 +322,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
 
   /* ================= O QUE ACONTECE COM ELE ================= */
   function fase(n, sub) {
-    S.fase = n; S.desde = agora; Object.assign(e.arma, FASES[n - 1].arma);
+    S.fase = n; S.desde = agora; S.presaAte = agora + CORRIDA_S; Object.assign(e.arma, FASES[n - 1].arma);
     const vem = reforco(2, pe);
     dizer({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · ') });
   }
@@ -329,14 +349,14 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     }
     /* O FUZIL TIRA UMA FASE EM 2 S, e quem tem a mão firme o matava em 9, de pé na porta.
        Enquanto ele corre para o lugar novo a vida não passa do limiar seguinte: cada
-       fase tem de ser jogada */
-    if (S.indo) e.health = Math.max(e.health, S.fase < 3 ? VIDA * FASES[S.fase].ate + 1 : ULTIMO);
+       fase tem de ser jogada. Nunca por mais tempo do que uma corrida leva */
+    if (S.indo && agora < S.presaAte) e.health = Math.max(e.health, S.fase < 3 ? VIDA * FASES[S.fase].ate + 1 : ULTIMO);
     if (e.health <= 0) return;
     const n = e.health <= VIDA * FASES[2].ate ? 3 : e.health <= VIDA * FASES[1].ate ? 2 : 1;
     if (n <= S.fase) return;
     calar(0.8);
     /* muda uma vez só, e a última fase é onde ele está; quem o atropela o faz correr de novo */
-    if (!S.mudou || agora - S.desde < ATROPELO_S) S.mudou = !!(S.indo = paraOnde());
+    if (!S.mudou || agora - S.desde < ATROPELO_S) S.mudou = correr(paraOnde());
     fase(n, S.indo ? `ele ${ONDE[S.indo]}` : 'ele não corre mais');
   }
   /* onde pôr no chão uma coisa dele: a mais de `folga` m do corpo, do lado de (x, z), aonde se chega andando */
