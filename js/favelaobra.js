@@ -90,12 +90,13 @@ export class Obra {
       const q = [x ? b.z0 : b.x0, x ? b.z1 : b.x1, y ? b.z0 : b.y0, y ? b.z1 : b.y1]; if (!this.colada || !this.colada(l, f, ...q)) this.face(l, f, ...q, y ? topo : e, null, sombra);
     }
   }
-  /* tronco de cone em pé, com ou sem tampa */
-  cilindro(x, z, r0, r1, y0, y1, n, e, { sombra = false, tampa = e, fase = 0 } = {}) {
+  /* tronco de cone em pé, com ou sem tampa; `fundo` é a de baixo: a lâmpada dentro do prato da luminária */
+  cilindro(x, z, r0, r1, y0, y1, n, e, { sombra = false, tampa = e, fase = 0, fundo = null } = {}) {
     const i0 = this.n, k = (r0 - r1) / Math.max(1e-6, y1 - y0), q = 1 / Math.hypot(1, k);
     for (let i = 0; i <= n; i++) { const a = fase + i / n * TAU, s = Math.sin(a), c = Math.cos(a); this.ponto(x + s * r0, y0, z + c * r0, s * q, k * q, c * q, 0, 0, e, e.ao0); this.ponto(x + s * r1, y1, z + c * r1, s * q, k * q, c * q, 0, 1, e, e.ao); }
     for (let i = 0; i < n; i++) { const a = i0 + i * 2; if (r0 > 1e-4) this.tri(a, a + 2, a + 3, sombra); if (r1 > 1e-4) this.tri(a, a + 3, a + 1, sombra); }
     if (tampa && r1 > 0.01) { const m = this.n; for (let i = 0; i < n; i++) { const a = fase + i / n * TAU; this.ponto(x + Math.sin(a) * r1, y1, z + Math.cos(a) * r1, 0, 1, 0, 0, 0, tampa, tampa.ao); } for (let i = 1; i < n - 1; i++) this.tri(m, m + i, m + i + 1, sombra); }
+    if (fundo) { const m = this.n; for (let i = 0; i < n; i++) { const a = fase + i / n * TAU; this.ponto(x + Math.sin(a) * r0 * 0.92, y0 + 0.004, z + Math.cos(a) * r0 * 0.92, 0, -1, 0, 0, 0, fundo, fundo.ao); } for (let i = 1; i < n - 1; i++) this.tri(m, m + i + 1, m + i); }
   }
   /* vara de 3 faces entre dois pontos */
   vara(a, b, r, e, sombra = false) {

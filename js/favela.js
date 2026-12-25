@@ -665,7 +665,8 @@ function erguerMansao(O, C) {
   const { caixa, fina, piso, teto, parede, ponto, trilha } = O, { x0, x1, z0, z1, PE, E } = MANSAO, e = E / 2;
   const g = T + 0.08, f1 = g + PE, f2 = f1 + PE, base = O.fundo(x0, x1, z0, z1), v = (a, b, y0, y1) => ({ a, b, y0, y1 });
   const c = { id: 'MANSAO', x0, x1, z0, z1, y0: O.y0 + g, yBase: O.y0 + base, andares: [{ y0: O.y0 + g, y1: O.y0 + f1 }, { y0: O.y0 + f1, y1: O.y0 + f2 }], laje: O.y0 + f2, porta: vao(O, 'O', 23.6, 26, g, 2.5),
-    portas: [vao(O, 'N', 528.4, 532.4, g, 2.5), vao(O, 'S', 526.8, 528.4, g, 2.4), vao(O, 'O', 24, 26.4, f1, 2.5)], janelas: [], entravel: true, pisavel: true, uso: 'mansao', livres: { N: true, S: true }, semente: 0xC4EF };
+    portas: [vao(O, 'N', 528.4, 532.4, g, 2.5), vao(O, 'S', 526.8, 528.4, g, 2.4), vao(O, 'O', 24, 26.4, f1, 2.5)], janelas: [], entravel: true, pisavel: true, uso: 'mansao', livres: { N: true, S: true }, semente: 0xC4EF,
+    comodos: [['garagem', z0 + E, 19.5], ['sala', 19.7, 30.1], ['cozinha', 30.3, z1 - E]].map(([nome, r, s]) => ({ nome, x0: x0 + E, x1: x1 - E, z0: r, z1: s })) };      // o térreo, de norte a sul: quem o mobília e o pinta lê daqui
   C.casas.push(c);
   const jan = (face, a, b, y, h) => { c.janelas.push(vao(O, face, a, b, y, h)); return v(a, b, y, y + h); };
   return O.sob('MANSAO', () => {
@@ -732,7 +733,7 @@ function erguerMansao(O, C) {
     trilha('escada', ponto(524.4, 41), e3.pe, e3.topo); const sacada = ponto(523.7, 19.4, f1);
     trilha('chao', e3.topo, ponto(523, 31.9, f1), ponto(523.7, 25.2, f1), sala); trilha('chao', ponto(523.7, 25.2, f1), sacada);
     trilha('escada', corredor, e2.pe, e2.topo); const cobertura = trilha('laje', e2.topo, ponto(534.3, 13.95, f2), ponto(534.6, 18, f2), ponto(530, 24, f2));
-    return { casa: c, g, f1, f2, portaoN, portaoS, jardim, hall, frente, sala, centro, sacada, cobertura, sala_: { x0: x0 + E, x1: 533.7, z0: 21.1, z1: z1 - E, y: O.y0 + f1 } };
+    return { casa: c, g, f1, f2, portaoN, portaoS, jardim, hall, frente, sala, centro, sacada, cobertura, sala_: { x0: x0 + E, x1: 533.7, z0: 21.1, z1: z1 - E, y: O.y0 + f1, canto: { x0: 533.7, x1: x1 - E, z0: 28.8, z1: z1 - E } } };      // `canto`: o vão depois da escada, onde fica o baú
   });
 }
 

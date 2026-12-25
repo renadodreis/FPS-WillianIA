@@ -26,6 +26,9 @@ export { PELE };
    dentro = recebe a luz da casa, não a da rua; sempre = brilha de dia também */
 export const TRACO = Object.freeze({ RENTE: 1, GIRA: 2, METAL: 4, POLIDO: 8, VENTO: 16, SEMPRE: 32, PISCA: 64, DENTRO: 128 });
 
+/* a tinta do chão dos becos. O shader também precisa dela: na divisa com a terra, os dois saem da mesma face */
+export const CIMENTO = 0xa79d8c;
+
 /* { tex, pinta }: a textura nasce sem dado, e `pinta` é o gerador que devolve os bytes dela */
 export function pilhaDePeles(THREE) {
   const t = new THREE.DataArrayTexture(null, LADO, LADO, FUNDO.length);
@@ -110,9 +113,20 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 	if ( camada < 15.5 ) {
 		vec2 m = deitado ? vFavP.xz : na.x > na.z ? vFavP.zy : vFavP.xy;
 		vec3 T = ! deitado && na.x > na.z ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 ), B = deitado ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );
-		bool gira = ${bit(TRACO.GIRA)};
+		// terra que gira é chão misto, e pedra que gira é caco de cerâmica: pedaço de 10 cm, e não laje de 40
+		bool gira = ${bit(TRACO.GIRA)}, misto = gira && camada == ${PELE.TERRA}.0;
+		if ( gira && camada == ${PELE.PEDRA}.0 ) { m *= 4.0; gira = false; }
+		gira = gira && ! misto;
 		vec4 t = texture( uPeles, vec3( ( gira ? m.yx : m ) * ${(1 / METROS).toFixed(2)} + sem * vec2( 7.0, 3.0 ), camada ) );
-		float resta = t.g;
+		float resta = t.g, cimento = 0.0;
+		if ( misto ) {
+			// chão de beco: uv.x diz quanto dele é cimento, e a borda da calçada quebrada sai do ruído
+			float r = 0.62 * texture2D( uSolo, m * ( 1.7 / ${L} ) + 0.13 ).r + 0.38 * texture2D( uSolo, m.yx * ( 6.3 / ${L} ) + 0.71 ).r;
+			cimento = smoothstep( -0.035, 0.035, vFavUv.x * 1.2 - 0.1 - r );
+			t = mix( t, texture( uPeles, vec3( m * ${(1 / METROS).toFixed(2)}, ${PELE.CIMENTO}.0 ) ), cimento );
+			t.r *= 1.0 - 0.45 * cimento * ( 1.0 - cimento ) * 4.0;
+			resta = t.g; tinta = mix( tinta, uCimento, cimento );
+		}
 		// mancha larga no chão e escorrido na parede: é o que tira a cara de telha repetida
 		float suja = texture2D( uSolo, deitado ? vFavP.zx * ( 0.5 / ${L} ) + 0.21 : vec2( ( vFavP.x + vFavP.z ) * ( 2.6 / ${L} ), vFavP.y * ( 0.13 / ${L} ) ) ).r;
 		if ( camada == ${PELE.PINTURA}.0 ) {
@@ -124,7 +138,7 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 			// a mancha da telha só aparece aqui e ali, senão ela carimba o chão de 2 em 2 m
 			resta = 1.0 - ( 1.0 - resta ) * smoothstep( 0.42, 0.72, texture2D( uSolo, m * ( 0.9 / ${L} ) + 0.37 ).r );
 		}
-		c = mix( uFundo[ int( camada ) ], tinta, resta ) * t.r * 2.0;
+		c = mix( mix( uFundo[ int( camada ) ], uFundo[ ${PELE.CIMENTO} ], cimento ), tinta, resta ) * t.r * 2.0;
 		vec2 n = t.ba * 2.0 - 1.0;
 		favDn = gira ? T * n.y + B * n.x : T * n.x + B * n.y;
 		// parede lisa e parede de dentro não pegam chuva: a sujeira nelas é um terço
@@ -137,9 +151,11 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 		} else if ( ! dentro ) favLuz += tinta * ( forca * mix( 2.6, 5.0, longe ) * noite );
 	} else if ( camada < ${PELE.JANELA}.5 ) {
 		vec4 a = texture2D( uAtlas, vFavUv );
-		c = a.rgb;
+		c = a.rgb * 0.72;		// esquadria branca ao sol passava do limiar do bloom e a janela ganhava halo
 		favVidro = a.a;
-		favLuz += tinta * ( a.a * ( 0.30 + 1.9 * dot( a.rgb, vec3( 0.3333 ) ) ) * forca * mix( 1.5, 4.6, longe ) * noite );
+		// de perto a luz tem teto, e o que é claro no desenho guarda a cor: a vitrine do salão era um retângulo branco. De longe ela tem de furar a névoa
+		float m = dot( a.rgb, vec3( 0.3333 ) ), x = a.a * ( 0.30 + 1.9 * m ) * forca;
+		favLuz += tinta * mix( vec3( 1.0 ), a.rgb / max( m, 0.05 ), 0.6 ) * ( mix( 1.2 * x / ( 1.0 + 0.9 * x ), 4.6 * x, longe ) * noite );
 	} else if ( camada < ${PELE.LETREIRO}.5 ) {
 		vec4 a = texture2D( uAtlas, vFavUv );
 		c = a.rgb;
@@ -204,7 +220,7 @@ gl_Position.z -= mod( bits, 2.0 ) * 1.3e-6 * gl_Position.w;`;
 export function peleDaFavela(THREE, mat, { pilha, atlas, luz }) {
   const u = {
     uSolo: { value: ruidoDoSolo(THREE) }, uPeles: { value: pilha }, uAtlas: { value: atlas }, uLuzes: { value: luz.tex },
-    uLuzO: { value: luz.origem }, uLuzE: { value: luz.escala }, uFundo: { value: FUNDO.map(c => new THREE.Vector3(...c)) },
+    uLuzO: { value: luz.origem }, uLuzE: { value: luz.escala }, uFundo: { value: FUNDO.map(c => new THREE.Vector3(...c)) }, uCimento: { value: new THREE.Color(CIMENTO) },
     uNoite: { value: 0 }, uTempo: { value: 0 },
   };
   const doCsm = mat.onBeforeCompile;
@@ -216,7 +232,7 @@ export function peleDaFavela(THREE, mat, { pilha, atlas, luz }) {
       .replace('#include <begin_vertex>', VERTICE)
       .replace('#include <project_vertex>', RENTE);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${VARY} uniform sampler2D uSolo; uniform highp sampler2DArray uPeles; uniform sampler2D uAtlas; uniform sampler2D uLuzes; uniform vec3 uLuzO; uniform vec2 uLuzE; uniform vec3 uFundo[ 16 ]; uniform float uNoite; uniform float uTempo;`)
+      .replace('#include <common>', `#include <common>\n${VARY} uniform sampler2D uSolo; uniform highp sampler2DArray uPeles; uniform sampler2D uAtlas; uniform sampler2D uLuzes; uniform vec3 uLuzO; uniform vec3 uCimento; uniform vec2 uLuzE; uniform vec3 uFundo[ 16 ]; uniform float uNoite; uniform float uTempo;`)
       .replace('#include <color_fragment>', COR)
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif ( favMetal > 0.5 ) { metalnessFactor = 0.95; roughnessFactor = 0.32; } else if ( favRug > 0.5 ) roughnessFactor = 0.3;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize( normal + ( viewMatrix * vec4( favDn, 0.0 ) ).xyz );')

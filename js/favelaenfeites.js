@@ -11,6 +11,7 @@ import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte } from './favelaatlas.js';
 import { TIPOS, RECUO, doEixo } from './favelamoveis.js';
 import { cordao, quente } from './favelalugares.js';
+import { muroSolto } from './favelaparede.js';
 
 const PI = Math.PI;
 const ROUPA = [0xe8e2d4, 0xc8452f, 0x2f6da8, 0xf0c030, 0x3f8a5a, 0xd86a9a, 0x2a2d38, 0xf08a3c, 0x8fc4d8, 0x7a4a9a];
@@ -31,7 +32,7 @@ const porFora = (K, a, b, barriga) => {
   return true;
 };
 
-export function* enfeitar(K) { for (const f of [fiacao, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas]) { f(K); yield; } }
+export function* enfeitar(K) { for (const f of [fiacao, padroes, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas]) { f(K); yield; } }
 
 /* ---------------- a gambiarra: poste a poste, poste a casa, e o novelo ---------------- */
 function fiacao(K) {
@@ -53,6 +54,16 @@ function fiacao(K) {
     // novelo
     if (p.tipo === 'poste') for (let n = 0; n < 4; n++) { const cx = p.x + (r() - 0.5) * 0.5, cy = p.y + 5.5 + r() * 0.5, cz = p.z + (r() - 0.5) * 0.4, ra = 0.16 + r() * 0.22, f = r() * 6; let a = null; for (let k = 0; k <= 9; k++) { const t = k / 9 * PI * 2.2 + f, q = [cx + Math.cos(t) * ra, cy + Math.sin(t) * ra * 0.8, cz + Math.sin(t * 1.3) * ra * 0.7]; if (a) K.fios.push(...a, ...q); a = q; } }
   });
+}
+
+/* o padrão de luz (o muro solto do beco) distribui a luz: três fios dele a cada uma das casas mais perto */
+function padroes(K) {
+  const r = sorteio(0xF17);
+  for (const p of K.pecas) {
+    if (!muroSolto(p)) continue;
+    const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2, dist = c => Math.hypot(clamp(x, c.x0, c.x1) - x, clamp(z, c.z0, c.z1) - z);
+    for (const c of K.casas.filter(q => q.uso === 'casa').sort((a, b) => dist(a) - dist(b)).slice(0, 3)) for (let i = 0; i < 3; i++) fio(K, [x + (r() - 0.5) * 0.3, p.y1 + 0.02, z + (r() - 0.5) * 0.3], [clamp(x, c.x0, c.x1), topo(c) - 0.2 - r() * 0.5, clamp(z + (r() - 0.5) * 2, c.z0, c.z1)], 0.15 + r() * 0.3, 4);
+  }
 }
 
 /* ---------------- em cima das lajes: varal, antena, parabólica ---------------- */
@@ -232,11 +243,10 @@ function mato(K) {
   let bananas = 0, tufos = 0;
   for (let i = 0; i < 1500 && (bananas < 8 || tufos < 44); i++) {
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
-    if (naEscada(x, z) || publico(x, z)) continue;
-    const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
-    // a folha chega a 1,7 m: a 1,5 da casa ela tapava o letreiro da loja
-    if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 2.6)) { bananas++; bananeira(K, o, x, y, z, r); }
-    else if (tufos < 44 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(K, o, x, y, z, r); }
+    if (naEscada(x, z) || publico(x, z) || !K.temTerra(x, z)) continue;
+    // a folha chega a 1,7 m: a 1,5 da casa ela tapava o letreiro da loja, e na beira da calçada passava por cima da rua
+    if (bananas < 8 && r() < 0.3 && doEixo(K.heightAt, x, z) > RECUO + 1.8 && livre(x, z, 2.6)) { bananas++; bananeira(K, o, x, y, z, r); }
+    else if (tufos < 44 && livre(x, z, 0.35)) { tufos++; capim(K, o, x, y, z, r); }
   }
   // o terraço pequeno atrás do arrimo é quintal: a bananeira passa por cima do muro e a rua vê
   for (const p of K.pecas) if (p.parte === 'aterro' && (p.x1 - p.x0) * (p.z1 - p.z0) < 20) {

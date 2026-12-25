@@ -27,9 +27,6 @@ const sorteio = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s
 const redondo = (R, N, y0, y1, f) => { const n = R < 0.18 ? 1 : R < 0.35 ? 2 : R < 0.7 ? 3 : R < 1.2 ? 5 : 10, g = 2 * PI / N; return Array.from({ length: n }, (_, i) => { const t = Math.asin(Math.sqrt((i + 1) / (n + 1))), r = 0.99 * R * Math.cos(g / 2) / (N % 4 ? 1 : Math.cos(t % g - g / 2)), a = r * Math.cos(t), b = r * Math.sin(t); return [-a, a, y0, y1, -b, b, f]; }); };
 const BALA = { noCollide: true }, CORPO = { noBullet: true };
 /* a caixa d'água da comunidade em cima de quatro pés de altura `pe` */
-/* escada caracol: o poste, um calço por degrau e, para o corpo, o cilindro inteiro */
-export const CARACOL = { n: 15, r: 0.78, h: 2.85, passo: 0.46 };
-const degrausDoCaracol = () => Array.from({ length: CARACOL.n }, (_, i) => { const a = i * CARACOL.passo, y = (i + 1) * CARACOL.h / CARACOL.n, x = Math.sin(a) * 0.47, z = Math.cos(a) * 0.47; return [x - 0.12, x + 0.12, y - 0.05, y, z - 0.12, z + 0.12, BALA]; });
 
 /* medida de cada tipo: `l` ao longo da parede, `p` de fundo, `h`; a frente olha para +z.
    `caixas`: [x0, x1, y0, y1, z0, z1, bandeira] no referencial do móvel; `copa` é o raio do que passa da pegada no alto;
@@ -99,7 +96,6 @@ export const TIPOS = {
   arvore: { l: 0.60, p: 0.60, h: 5.5, copa: 2.6, caixas: redondo(0.18, 8, 0, 2.6) },
   guardasol: { l: 0.30, p: 0.30, h: 2.5, copa: 1.15, caixas: [[-0.03, 0.03, 0, 2.4, -0.03, 0.03]] },
   tanqueLaje: { l: 4.0, p: 4.0, h: 5.2, caixas: [...[[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]].map(([x, z]) => [x - 0.18, x + 0.18, 0, 1.2, z - 0.18, z + 0.18]), [-1.45, 1.45, 1.2, 1.5, -1.45, 1.45], ...redondo(1.93, 16, 1.5, 4.7), ...redondo(1.1, 16, 4.7, 4.9)], topo: [-1.6, 1.6, -1.6, 1.6, 4.9] },
-  caracol: { l: 1.66, p: 1.66, h: 3.9, caixas: [[-0.06, 0.06, 0, 3.8, -0.06, 0.06], ...redondo(0.75, 64, 0, 2.85, CORPO), ...degrausDoCaracol()] },
   guarita: { l: 3.4, p: 3.4, h: 2.7, caixas: [...[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 0.1]].map(([x, z]) => [x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05]), [-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, BALA]] },
   trelica: { l: 7.3, p: 0.30, h: 6.1, caixas: [[-2.46, 2.46, 4.98, 6.04, -0.05, 0.05, BALA], [-3.63, -3.47, 0, 4.9, -0.08, 0.08], [3.47, 3.63, 0, 4.9, -0.08, 0.08], [-3.63, 3.63, 4.66, 4.90, -0.10, 0.10, BALA]] },
   // mansão
@@ -117,6 +113,16 @@ export const TIPOS = {
   mesaFogo: { l: 0.96, p: 0.96, h: 0.80, caixas: [[-0.44, 0.44, 0, 0.42, -0.44, 0.44]] },
   luneta: { l: 0.60, p: 0.60, h: 1.50, caixas: [[-0.05, 0.05, 0, 1.30, -0.05, 0.05]] },
   espreguicadeira: { l: 0.70, p: 1.90, h: 0.80, caixas: [[-0.32, 0.32, 0.26, 0.34, -0.60, 0.94]] },
+  // o térreo dela: sala, bar debaixo da escada e cozinha
+  poltrona: { l: 1.10, p: 0.95, h: 0.86, caixas: [[-0.55, 0.55, 0.08, 0.44, -0.47, 0.47], [-0.55, 0.55, 0.44, 0.84, -0.47, -0.24], [-0.55, -0.33, 0.44, 0.62, -0.24, 0.47], [0.33, 0.55, 0.44, 0.62, -0.24, 0.47]] },
+  mesaCentro: { l: 1.30, p: 0.70, h: 0.40, caixas: [[-0.65, 0.65, 0.30, 0.40, -0.35, 0.35], [-0.45, 0.45, 0, 0.30, -0.22, 0.22]] },
+  aquario: { l: 1.50, p: 0.42, h: 1.42, caixas: [[-0.75, 0.75, 0, 1.42, -0.21, 0.21]] },
+  balcaoBar: { l: 1.50, p: 0.52, h: 1.08, caixas: [[-0.73, 0.73, 0, 1.02, -0.22, 0.20], [-0.75, 0.75, 1.02, 1.08, -0.26, 0.26]] },
+  sinuca: { l: 2.20, p: 1.24, h: 0.84, caixas: [[-1.10, 1.10, 0.58, 0.84, -0.62, 0.62], ...[-0.84, 0.84].map(x => [x - 0.13, x + 0.13, 0, 0.58, -0.40, 0.40])] },
+  bancada: { l: 3.20, p: 0.56, h: 0.90, caixas: [[-1.60, 1.60, 0, 0.90, -0.28, 0.28]] },
+  mesaJantar: { l: 1.90, p: 0.84, h: 0.76, caixas: [[-0.95, 0.95, 0.70, 0.76, -0.42, 0.42], [-0.55, 0.55, 0, 0.70, -0.14, 0.14]] },
+  capacho: { l: 1.20, p: 0.70, h: 0.02, caixas: [] },
+  bola: { l: 0.24, p: 0.24, h: 0.24, caixas: [[-0.07, 0.07, 0, 0.21, -0.07, 0.07, BALA]] },
 };
 TIPOS.sofaVelho.caixas = TIPOS.sofa.caixas;
 
@@ -375,7 +381,7 @@ function becos(montada, { poe, linha, cel, grade }) {
 
 /* ---------------- os lugares: entrada, bar, mototáxi, praça, capela, campinho, mirante ---------------- */
 function marcos(montada, A) {
-  const { poe, encosta, espalha, linha, ocupado, chao, out, reserva } = A, M = montada.marcos || {}, por = uso => montada.casas.filter(c => c.uso === uso), op = { folga: 0.5 };
+  const { poe, encosta, espalha, linha, ocupado, chao, reserva } = A, M = montada.marcos || {}, por = uso => montada.casas.filter(c => c.uso === uso), op = { folga: 0.5 };
   const dentro = c => ({ x0: c.x0 + ESP, x1: c.x1 - ESP, z0: c.z0 + ESP, z1: c.z1 - ESP, y: c.y0 });
 
   // a entrada: pórtico sobre a passagem, com os pilares fora de todo caminho
@@ -450,31 +456,39 @@ function marcos(montada, A) {
     const x1 = c.telha ? c.telha.x1 : c.x1; if (x1 - c.x0 < 4.7) continue;
     if (poe('tanqueLaje', c.x0 + 2.35, c.laje, (c.z0 + c.z1) / 2, -PI / 2, {}, { folga: 0.8 })) break;
   }
-  /* escada caracol: no pé de uma parede, onde há largo. O corpo encosta na parede e no cilindro a 1,08 m do poste e
-     sobra até 1,50: com outra parede antes disso, quem caía da laje ficava preso para sempre atrás da escada. E longe de
-     porta: no meio da frente ela tapava a loja e o letreiro */
-  let voltas = 0;
-  const naPorta = (c, l, x, z) => c.portas.some(p => p.face === l && p.y0 < chao(x, z) + 3 && Math.abs(l === 'O' ? (p.z0 + p.z1) / 2 - z : (p.x0 + p.x1) / 2 - x) < 2.1);
-  const solta = (l, x, z) => { const y = chao(x, z), L = 1.6, W = 0.86; return !(l === 'O' ? ocupado(x - L, x + W, y + 0.15, y + 1.6, z - L, z + L) : ocupado(x - L, x + L, y + 0.15, y + 1.6, z - (l === 'S' ? W : L), z + (l === 'S' ? L : W))); };
-  for (const c of [...montada.casas].sort((a, b) => a.x0 - b.x0)) for (const [l, x, z] of [['S', c.x1 - 1.0, c.z1 + 0.88], ['N', c.x1 - 1.0, c.z0 - 0.88], ['S', c.x0 + 1.0, c.z1 + 0.88], ['N', c.x0 + 1.0, c.z0 - 0.88], ['O', c.x0 - 0.88, (c.z0 + c.z1) / 2], ['O', c.x0 - 0.88, c.z0 + 1], ['O', c.x0 - 0.88, c.z1 - 1]]) if (voltas < 2 && c.uso === 'casa' && !naPorta(c, l, x, z) && !out.some(m => m.tipo === 'caracol' && Math.hypot(m.x - x, m.z - z) < 24) && solta(l, x, z) && poe('caracol', x, null, z, 0, { cor: TINTAS[voltas * 3 + 1], lado: l }, { folga: 0.85, ladeira: 0.3 })) voltas++;
   mansao(montada, A);
   // posto de guarda: sacos de areia na frente de quem vigia, virados para a estrada. No largo não: ali passa carro
   for (const g of montada.guardas) if (g.x > 470 && (g.tipo === 'portao' || g.tipo === 'vigia')) poe('sacos', g.x - 1.15, g.y, g.z, -PI / 2, {});
 }
 
 /* ---------------- a mansão do chefe: sala, garagem, piscina e jardim ---------------- */
+/* o térreo em que ele mora: a TV e os sofás ao norte da passagem, o bar no vão debaixo do patamar da escada, a sinuca ao sul,
+   o aquário na parede da escada, de frente para a porta; na cozinha a pia debaixo da janela e a mesa posta */
+function terreo(c, poe) {
+  const [G, S, C] = c.comodos, y = c.y0, casa = (t, x, z, giro, extra) => poe(t, x, y, z, giro, { dentro: true, ...extra }, { folga: 0.55 });
+  const tv = S.x1 - 4.7; casa('telao', tv, S.z0 + 0.25, 0); for (const x of [-1.45, 1.45]) casa('som', tv + x, S.z0 + 0.28, 0, { semente: 1 });
+  poe('tapete', tv, y, S.z0 + 1.85, 0, { dentro: true }, { livre: true }); casa('mesaCentro', tv, S.z0 + 1.85, 0); casa('sofaLuxo', tv, S.z0 + 3.72, PI); casa('poltrona', S.x0 + 3.25, S.z0 + 0.62, PI / 2);
+  for (const z of [0.72, 1.92]) casa('estante', S.x1 - 0.17, S.z0 + z, -PI / 2); casa('balcaoBar', S.x1 - 1.92, S.z0 + 2.02, -PI / 2); for (const z of [1.4, 1.95]) casa('banqueta', S.x1 - 2.42, S.z0 + z, 0, { cor: 0x7a1420 });
+  casa('aquario', S.x1 - 2.51, S.z0 + 5.85, -PI / 2); casa('sinuca', S.x0 + 2.3, S.z0 + 7.3, 0);
+  casa('estante', S.x0 + 0.17, S.z0 + 9.2, PI / 2, { arte: 'trofeus' }); casa('estante', S.x0 + 0.17, S.z0 + 1.9, PI / 2, { arte: 'tenis' });
+  poe('capacho', S.x0 + 0.62, y, (c.porta.z0 + c.porta.z1) / 2, -PI / 2, { dentro: true }, { livre: true }); casa('bola', S.x0 + 0.75, S.z1 - 0.35, 0);
+  casa('geladeira', C.x0 + 4.5, C.z1 - 0.32, PI); casa('bancada', C.x0 + 6.6, C.z1 - 0.29, PI); casa('fogao', C.x0 + 8.56, C.z1 - 0.30, PI); casa('armario', C.x0 + 9.6, C.z1 - 0.26, PI);
+  const m = casa('mesaJantar', C.x0 + 7.2, C.z0 + 1.94, 0); if (m) for (const [a, b, g] of [[-0.45, -0.65, 0], [0.45, -0.65, 0], [-0.45, 0.65, PI], [0.45, 0.65, PI]]) casa('cadeira', m.x + a, m.z + b, g, { cor: 0x3a2a20 });
+  casa('mesa', G.x0 + 5.3, G.z1 - 0.37, PI, { cor: 0x6e4a2c }); casa('pneu', G.x0 + 6.3, G.z1 - 0.4, 0, { semente: 2 }); casa('bicicleta', G.x0 + 0.24, G.z1 - 1.1, 0, { cor: 0xe0559a });
+}
 function mansao(montada, { poe, encosta, espalha }) {
   const c = montada.casas.find(q => q.uso === 'mansao'), S = montada.chefe && montada.chefe.sala, rng = sorteio(0xC4EF), op = { folga: 0.55 }, d = { dentro: true };
   if (!c) return;
   if (S) {
     const q = { x0: S.x0 + 0.03, x1: S.x1 - 0.03, z0: S.z0 + 0.03, z1: S.z1 - 0.03, y: S.y }, zc = (q.z0 + q.z1) / 2;
-    // o trono no meio da parede do fundo, de frente para a vista; o resto se arruma em volta
-    let t = null; for (const dz of [0.6, 0, 1.2, -0.6, 1.8, -1.2, 2.4]) t = t || poe('trono', q.x1 - 0.5, q.y, zc + dz, -PI / 2, d, op);
+    // o trono encostado na parede do fundo, que acaba no vão da escada, e de frente para a vista; o resto se arruma em volta
+    let t = null; for (const dz of [-1.6, -1.9, -1.3, -2.4]) t = t || poe('trono', q.x1 - 0.5, q.y, zc + dz, -PI / 2, d, op);
     if (!t) t = encosta('trono', q, rng, 'LSN', d, op);
     if (t) poe('tapete', t.x - 1.9, q.y, t.z, PI / 2, d, { livre: true });
     encosta('telao', q, rng, 'NSO', d, op); encosta('sofaLuxo', q, rng, 'SNO', d, op); encosta('cofre', q, rng, 'NSL', d, op);
     for (let k = 0; k < 2; k++) encosta('vasoLuxo', q, rng, 'LNS', d, op);
   }
+  terreo(c, poe);
   // garagem: o carro do chefe ao lado da passagem, e a moto do segurança
   const g = (c.portas || []).find(p => p.face === 'N');
   if (g) for (const x of [g.x1 + 0.2, g.x1 - 0.9, g.x0 + 0.9, g.x1 + 1.6]) if (poe('carrao', x, c.y0, c.z0 + 3.0, PI, { cor: 0xb8121c, dentro: true }, { folga: 0.95 })) break;
