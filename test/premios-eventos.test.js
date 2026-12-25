@@ -23,13 +23,15 @@ describe('Prêmio dos eventos do solo', { skip: !CHROME && 'Chrome não encontra
   before(async () => {
     h = await bootGame({ port: 29064, online: false }); await h.play(instalarPremio);
     await h.play(() => {
-      const W = window.__W, { G, P } = W, E = G.Eventos; G.Missions.idx = 6;   // as missões têm a vez delas, mais abaixo
+      const W = window.__W, { G, P, MP } = W, E = G.Eventos; G.Missions.idx = 6;   // as missões têm a vez delas, mais abaixo
       /* o prêmio é olhado no instante em que cai: o ímã leva o primeiro item em dois quadros */
       let premios = 0, foto = null;
       const olha = () => {
         const olho = [P.pos.x, P.pos.y + 1.62, P.pos.z], M = W.malhas(), carros = E.cena.carros.filter(c => c.on).map(c => ({ x: c.position.x, z: c.position.z, yaw: c.yaw }));
         const itens = W.premios().map(p => W.olhar(p, olho, M));
-        foto = { itens, dentro: itens.filter(i => carros.some(c => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), a = i.x - c.x, b = i.z - c.z; return Math.abs(a * s + b * k) < 2.9 && Math.abs(-a * k + b * s) < 1.35; })).length };
+        /* o jogo começou antes de o modelo do caminhão chegar: é o clique depressa, no 4G */
+        const lataria = MP.scene.getObjectByName('evento-lataria');
+        foto = { itens, caminhoes: lataria && lataria.visible ? lataria.count : 0, dentro: itens.filter(i => carros.some(c => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), a = i.x - c.x, b = i.z - c.z; return Math.abs(a * s + b * k) < 2.9 && Math.abs(-a * k + b * s) < 1.35; })).length };
       };
       Object.defineProperty(E, 'premios', { get: () => premios, set(v) { if (v > premios) olha(); premios = v; } });
       /* o evento anda no relógio dele; o jogo, no do navegador */
@@ -89,7 +91,7 @@ describe('Prêmio dos eventos do solo', { skip: !CHROME && 'Chrome não encontra
     return W.receber(ev, u.position.x - s * 3.4, u.position.z - k * 3.4, cenario);
   }, ponte);
   it('comboio parado na estrada: a carga cai atrás do último caminhão, fora da lataria', async () => {
-    const r = await comboio(false); conferir(r, /CARGA DO COMBOIO/, { itens: 5, bolsa: [2, 3, 150, 300], balas: 150 }); assert.equal(r.vao, false, 'cenário: está na ponte');
+    const r = await comboio(false); conferir(r, /CARGA DO COMBOIO/, { itens: 5, bolsa: [2, 3, 150, 300], balas: 150 }); assert.equal(r.vao, false, 'cenário: está na ponte'); assert.equal(r.caminhoes, 3, `${r.caminhoes} caminhões desenhados: os outros estão ali, sólidos e invisíveis`);
   });
   it('comboio em cima da ponte: a carga fica no tabuleiro, não no rio', async () => {
     const r = await comboio(true); conferir(r, /CARGA DO COMBOIO/, { itens: 3, bolsa: [2, 3, 150, 300], balas: 150 }); assert.ok(r.vao && r.rio > 1.5, `cenário: ${r.rio} m sobre o fundo`);

@@ -2482,9 +2482,10 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
 let quadrosDeJogo = 0;
 function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
-/* o caminhão do comboio sai do GLB da frota, que chega depois do boot */
+/* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
+   andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
 function prepararEventos() {
-  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) prewarm.schedule(m);
+  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) (state.started ? prewarm.warm : prewarm.schedule)(m);
   if (EventosVista && !state.started) EventosVista.aquecer(csm.lights.length);   // este ramo também é a pausa
 }
 function eventosDoQuadro(dt, t) {
@@ -5080,7 +5081,10 @@ function tick(forceDt) {
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
-  if (!(++quadrosDeJogo % 12)) prepararVeiculos();   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
+  if (!(++quadrosDeJogo % 12)) {   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
+    prepararVeiculos();
+    if (!window.__BR_active) prepararEventos();   // sem isto o comboio de quem clicou depressa era invisível até a 1ª pausa
+  }
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
