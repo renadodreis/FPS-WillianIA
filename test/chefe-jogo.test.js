@@ -137,7 +137,7 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
     for (const p of r.piso) assert.ok(p.corpo > 1 && p.corpo < 6 && Math.abs(p.piso) < 0.15, `caiu a ${p.corpo.toFixed(1)} m dele, com o piso a ${p.piso.toFixed(2)} m`);
     assert.ok(r.lido['O CHEFE CAIU'] >= 2, `o aviso ficou ${r.lido['O CHEFE CAIU']} s`); assert.ok(r.lido['MISSÃO CONCLUÍDA'] >= 2);
     /* Era 'Mundo livre' já ali dentro. O dono pediu o objetivo do morro no painel enquanto se está nele: faltam os três que `sozinho` deixou */
-    assert.equal(r.missao, 'Cace os 3 que faltam no morro'); assert.ok(r.calou !== null, 'cenário: o alarme não se calou'); assert.match(r.fora, /Mundo livre/, 'a missão acabou, e fora do morro o painel não diz');
+    assert.equal(r.missao, 'Cace os 3 do morro'); assert.ok(r.calou !== null, 'cenário: o alarme não se calou'); assert.match(r.fora, /Mundo livre/, 'a missão acabou, e fora do morro o painel não diz');
     assert.equal(r.ganhou.colete, 150); assert.equal(r.ganhou.kits, 2); assert.ok(r.ganhou.bala >= 90 + 45 && !r.sobrou); assert.deepEqual(r.arma, ['FUZIL DE OURO', 45, 31]); assert.ok(r.lista, 'a lista de armas não o diz');
     assert.ok(r.itens.includes('FUZIL DE OURO'), r.itens.join(' | ')); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });

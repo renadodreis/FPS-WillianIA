@@ -229,14 +229,14 @@ describe('onde fica a missão', () => {
     const morro = { dominado: false, tropa: [soldado(30, 0, 0), soldado(0, 12, 20), soldado(0, 0, 90)], bau: { x: 5, z: 6, cheio: true }, get restam() { return this.tropa.filter(e => e.alive).length + (chefe.vai ? 1 : 0); } };
     const eu = { x: 0, y: 0, z: 0 }, casa = { x: 1, z: 2 }, objetivo = M.criarObjetivoDoMorro(), ler = (dentro, alarme) => { const o = objetivo({ eu, dentro, alarme, morro, chefe, casa }); return o && [o.etapa, o.texto, o.alvo]; };
     assert.equal(ler(false, false), null, 'longe dali, a missão é a da vez');
-    assert.deepEqual(ler(true, false), ['chefe', 'Suba até a mansão e derrube o chefe', casa]);
+    assert.deepEqual(ler(true, false), ['chefe', 'Derrube o chefe na mansão', casa]);
     assert.deepEqual(ler(false, true)[0], 'chefe', 'fugindo com o alarme ligado ainda é o assalto');
     chefe.acorda = true; assert.equal(ler(true, true)[2], chefe.e.group.position, 'acordado ele sai da sala, e a estrela vai com ele');
-    chefe.vai = false; assert.deepEqual(ler(true, true), ['caca', 'Cace os 3 que faltam no morro', morro.tropa[0].group.position]);
+    chefe.vai = false; assert.deepEqual(ler(true, true), ['caca', 'Cace os 3 do morro', morro.tropa[0].group.position]);
     /* o de cima da laje está a 20 m no mapa, e não é o mais perto; e a estrela não pula por pouco */
     eu.z = 8; assert.equal(ler(true, true)[2], morro.tropa[0].group.position, 'trocou de guarda por um pouco mais perto');
-    morro.tropa[0].alive = false; assert.deepEqual(ler(true, true), ['caca', 'Cace os 2 que faltam no morro', morro.tropa[1].group.position]);
-    morro.tropa[1].alive = false; assert.equal(ler(true, true)[1], 'Cace o último que falta no morro');
+    morro.tropa[0].alive = false; assert.deepEqual(ler(true, true), ['caca', 'Cace os 2 do morro', morro.tropa[1].group.position]);
+    morro.tropa[1].alive = false; assert.equal(ler(true, true)[1], 'Cace o último do morro');
     morro.tropa[2].alive = false; morro.dominado = true; assert.deepEqual(ler(true, false), ['bau', 'Abra o baú da mansão', morro.bau]);
     assert.equal(ler(false, false), null, 'saiu do morro dominado e a missão não voltou');
     morro.bau.cheio = false; assert.equal(ler(true, false), null, 'baú aberto, e a tela ainda manda abrir');

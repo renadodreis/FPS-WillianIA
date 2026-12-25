@@ -51,24 +51,25 @@ describe('O morro dito na tela', { skip: !CHROME && 'Chrome não encontrado', ti
 
   it('no morro o painel e a estrela são dele: o chefe, quem falta, o baú; fora, a missão da vez', async t => {
     const r = await h.play(() => {
-      const { G, M, P, casa } = K, out = {}, ler = p => [K.texto('missionText'), p ? K.erro(p) : null]; G.restartMatch(); G.Missions.idx = 1;
-      K.longe(); out.fora = ler(); K.noMorro(); out.chefe = ler(casa); out.altura = K.el('mission').getBoundingClientRect().height;
+      const { G, M, P, casa } = K, out = { alturas: [] }, altura = () => K.el('mission').getBoundingClientRect().height, ler = p => { out.alturas.push(altura()); return [K.texto('missionText'), p ? K.erro(p) : null]; };
+      G.restartMatch(); K.longe(); out.primeira = [K.texto('missionText'), altura()]; G.Missions.idx = 1;
+      K.longe(); out.fora = ler(); out.alturas = []; K.noMorro(); out.chefe = ler(casa);
       K.semChefe(); K.matar(M.tropa.slice(0, 12)); window.QA.tick(40); K.noMorro();
       const vivos = M.tropa.filter(e => e.alive), d = e => { const p = e.group.position; return Math.hypot(p.x - P.pos.x, (p.y - P.pos.y) * 2, p.z - P.pos.z); };
       vivos.sort((a, b) => d(a) - d(b)); out.caca = ler(vivos[0].group.position); out.restam = vivos.length;
-      K.matar(M.tropa); window.QA.tick(40); K.noMorro(); out.bau = ler(M.bau); out.dominado = M.dominado;
+      K.matar(M.tropa); window.QA.tick(40); K.noMorro(); out.bau = ler(M.bau); out.noMorro = [...out.alturas]; out.dominado = M.dominado;
       K.longe(); out.saiu = ler(); K.por(M.bau.x - 1.2, M.bau.y, M.bau.z);
       for (const c of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(c, { code: 'KeyE', key: 'e', bubbles: true })); window.QA.tick(20); out.abriu = !M.bau.cheio; out.depois = ler(); out.erros = G.errors.length;
       return out;
     });
     t.diagnostic(JSON.stringify(r));
     assert.match(r.fora[0], /base militar/, 'cenário: a missão da vez é a da base');
-    assert.equal(r.chefe[0], 'Suba até a mansão e derrube o chefe'); assert.ok(r.chefe[1] < 6, `a estrela erra a mansão por ${r.chefe[1]}°`);
-    assert.equal(r.caca[0], `Cace os ${r.restam} que faltam no morro`); assert.ok(r.caca[1] < 15, `a estrela erra o guarda mais perto por ${r.caca[1]}°`);
+    assert.equal(r.chefe[0], 'Derrube o chefe na mansão'); assert.ok(r.chefe[1] < 6, `a estrela erra a mansão por ${r.chefe[1]}°`);
+    assert.equal(r.caca[0], `Cace os ${r.restam} do morro`); assert.ok(r.caca[1] < 15, `a estrela erra o guarda mais perto por ${r.caca[1]}°`);
     assert.ok(r.dominado); assert.equal(r.bau[0], 'Abra o baú da mansão'); assert.ok(r.bau[1] < 6, `a estrela erra o baú por ${r.bau[1]}°`);
     assert.match(r.saiu[0], /base militar/, 'saiu do morro e a missão da vez não voltou');
     assert.ok(r.abriu, 'cenário: o baú não abriu'); assert.match(r.depois[0], /base militar/, 'baú aberto, e a tela ainda manda abrir');
-    assert.ok(r.altura <= 34, `o painel da missão cresceu para ${r.altura} px`); assert.equal(r.erros, 0);
+    assert.match(r.primeira[0], /^Elimine/); assert.deepEqual(r.noMorro, [r.primeira[1], r.primeira[1], r.primeira[1]], 'no morro o painel da missão ocupa mais de uma linha'); assert.equal(r.erros, 0);
   });
 
   it('do alarme até 20 s depois de tomado: nenhum evento novo, nenhum aviso de longe, nenhuma lição na tela', async t => {
@@ -109,7 +110,7 @@ describe('O morro dito na tela', { skip: !CHROME && 'Chrome não encontrado', ti
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.morreu); assert.equal(r.painel, 'Suba até a mansão e derrube o chefe', 'morreu, e o painel atrás da tela já manda para outro lugar'); assert.deepEqual(r.costas, [`${r.quem} te acertou pelas costas, a 15 m`, `Faltavam ${r.placar} no morro`, 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam']);
+    assert.ok(r.morreu); assert.equal(r.painel, 'Derrube o chefe na mansão', 'morreu, e o painel atrás da tela já manda para outro lugar'); assert.deepEqual(r.costas, [`${r.quem} te acertou pelas costas, a 15 m`, `Faltavam ${r.placar} no morro`, 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam']);
     assert.match(r.direita, /te acertou pela direita, a 20 m$/); assert.match(r.alto, /te acertou do alto, a 20 m$/);
     assert.deepEqual(r.cabe, [true, true, true, true], 'a frase sai da tela ou encosta no botão');
     assert.deepEqual(r.lava, ['A lava te queimou', 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam'], 'fora do morro não se conta quem falta nele');

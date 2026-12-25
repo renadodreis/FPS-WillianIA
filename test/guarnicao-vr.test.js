@@ -47,7 +47,7 @@ describe('Guarnição do morro no VR', { skip: !CHROME && 'Chrome não encontrad
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.foguete !== null, 'em 40 s na estrada ninguém soltou o foguete'); assert.ok(r.aviso !== null, 'o foguete subiu e o painel não disse');
-    assert.deepEqual(r.missoes, ['MISSÃO: Suba até a mansão e derrube o chefe'], 'chegou ao morro e o headset não diz o que fazer nele');
+    assert.deepEqual(r.missoes, ['MISSÃO: Derrube o chefe na mansão'], 'chegou ao morro e o headset não diz o que fazer nele');
     assert.ok(r.feriu !== null, 'quarenta segundos na praça e ninguém acertou'); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
 

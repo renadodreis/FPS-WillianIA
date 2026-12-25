@@ -305,7 +305,8 @@ export function alvoDaMissao(idx, m, antes = null) {
    com o chefe de pé, com ele no chão e com o morro dominado.
    A função que sai daqui recebe { eu, dentro, alarme, morro, chefe, casa } (`morro` e
    `chefe` são os de js/guarnicao.js e js/chefe.js) e devolve { etapa, texto, alvo }, sempre
-   o mesmo objeto, ou null: aí vale a missão da vez.
+   o mesmo objeto, ou null: aí vale a missão da vez. Cada texto cabe em UMA linha do painel
+   no celular de 667 px: no morro ele não pode crescer em cima da vista.
    ================================================================ */
 export function criarObjetivoDoMorro() {
   const O = { etapa: '', texto: '', alvo: null };
@@ -321,10 +322,10 @@ export function criarObjetivoDoMorro() {
   return ({ eu, dentro, alarme, morro, chefe, casa }) => {
     if (morro.dominado ? !dentro || !morro.bau.cheio : !dentro && !alarme) return null;
     if (morro.dominado) { O.etapa = 'bau'; O.texto = 'Abra o baú da mansão'; O.alvo = morro.bau; }
-    else if (chefe.vivo()) { O.etapa = 'chefe'; O.texto = 'Suba até a mansão e derrube o chefe'; O.alvo = chefe.acordado() ? chefe.e.group.position : casa; }
+    else if (chefe.vivo()) { O.etapa = 'chefe'; O.texto = 'Derrube o chefe na mansão'; O.alvo = chefe.acordado() ? chefe.e.group.position : casa; }
     else {
       const n = morro.restam;
-      if (n !== contou) { contou = n; cacem = n > 1 ? `Cace os ${n} que faltam no morro` : 'Cace o último que falta no morro'; }
+      if (n !== contou) { contou = n; cacem = n > 1 ? `Cace os ${n} do morro` : 'Cace o último do morro'; }
       O.etapa = 'caca'; O.texto = cacem; O.alvo = maisPerto(eu, morro.tropa);
     }
     return O;
