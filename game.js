@@ -911,7 +911,7 @@ treeHiMesh.frustumCulled = false; // a malha cobre o mapa todo; culling por inst
 treeLoMesh.frustumCulled = false;
 scene.add(treeHiMesh, treeLoMesh);
 
-const Structures = createStructures({ clamp, rand, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry });
+const Structures = createStructures({ clamp, rand, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry, celular: __mobile });
 
 // clareiras de grama: uma por vaga de veículo + o buggy do spawn (7.5, -6).
 // O refill (Grass.refreshAll) roda no FIM do init: fillChunk consome o rand
@@ -4997,6 +4997,7 @@ function tick(forceDt) {
     Grass.update(state.started ? olhoMundo.position : player.pos,
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
+    Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK);
     Car.update(dt, menuT);
     prepararVeiculos();
     prepararEventos();
@@ -5101,7 +5102,7 @@ function tick(forceDt) {
   Amb.update(dt, t);
   Water.update(t);
   Volcano.update(dt, t);
-  Structures.favela.desenho.update(camera, Env.nightK);
+  Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK);
 
   /* áudio: listener na câmera (sai barato — parado não reagenda nada) + clima */
   SFX.updateListener();

@@ -653,7 +653,7 @@ function montar(fav, heightAt) {
     ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + v.a, y1: y0 + v.b, uso: 'viela' }))];
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
     lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
-  montada.moveis = moveisDaFavela(montada);
+  montada.moveis = moveisDaFavela(montada, heightAt);
   for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
   return montada;
 }
