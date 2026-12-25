@@ -34,7 +34,7 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
     r = await h.play(async (nPedras, passo) => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, QA = window.QA, scene = MP.scene;
       let rochas = null;
-      scene.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'IcosahedronGeometry') rochas = o; });
+      scene.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'IcosahedronGeometry' && o.count > 100) rochas = o; });   // são 209; os cacos do chefe e a poeira do rojão têm a mesma forma
       const vizinhos = (x, z, raio) => {
         const out = [];
         for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {

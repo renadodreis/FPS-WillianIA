@@ -39,7 +39,7 @@ describe('o olho não entra no sólido (pedra, cacto, casa de máquinas)', { ski
       const G = window.__game, MP = window.__MP, T = MP.THREE, QA = window.QA, scene = MP.scene;
       const cam = MP.camera, olho = new T.Vector3(), rc = new T.Raycaster(), cima = new T.Vector3(0, 1, 0);
       let rochas = null;
-      scene.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'IcosahedronGeometry') rochas = o; });
+      scene.traverse(o => { if (o.isInstancedMesh && o.geometry.type === 'IcosahedronGeometry' && o.count > 100) rochas = o; });   // são 209; os cacos do chefe e a poeira do rojão têm a mesma forma
       const trim = scene.getObjectByName('cityTrimMesh');
       /* paridade: quantas vezes a reta para cima cruza o desenho (dois lados) */
       const dentro = (obj, filtro) => {
