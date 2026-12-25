@@ -107,6 +107,16 @@ function arruma(K) {
     for (let i = 1; i < us.length; i++) for (let k = 1; k < vs.length; k++) { const u = (us[i - 1] + us[i]) / 2, v = (vs[k - 1] + vs[k]) / 2; if (!R.some(r => u > r[0] && u < r[1] && v > r[2] && v < r[3])) return 1; }
     return 2;
   };
+  /* outra peça, antes desta na lista, com a face no mesmo plano por cima de um pedaço desta: a desta vai rente, senão as duas tremem */
+  const ordem = new Map(pecas.map((b, i) => [b, i])), PLANO = { L: 'x1', O: 'x0', S: 'z1', N: 'z0', T: 'y1', B: 'y0' };
+  K.empata = (b, lado, u0, u1, v0, v1) => {
+    const x = lado === 'L' || lado === 'O', y = lado === 'T' || lado === 'B', q0 = PLANO[lado], f = b[q0], [i0, i1, j0, j1] = (x ? [f, f, u0, u1] : y ? [u0, u1, v0, v1] : [u0, u1, f, f]).map(q => Math.floor(q / G));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const q of grade.get(i * 1000 + j) || []) {
+      if (q === b || q.noBullet || Math.abs(q[q0] - f) > 0.004 || ordem.get(q) > ordem.get(b)) continue;
+      if (Math.min(u1, x ? q.z1 : q.x1) - Math.max(u0, x ? q.z0 : q.x0) > 0.01 && Math.min(v1, y ? q.z1 : q.y1) - Math.max(v0, y ? q.z0 : q.y0) > 0.01) return true;
+    }
+    return false;
+  };
   const porId = new Map(casas.map(c => [c.id, c]));
   K.dona = b => porId.get(b.casa) || null;
   K.jeitos = new Map(casas.map(c => [c, jeitoDaCasa(c)]));
@@ -219,7 +229,7 @@ function escadarias(K) {
     let y = alt(q.x0);
     for (let i = 0; i < n; i++) {
       const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));
-      const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7 }) : E(P.CIMENTO, 0xa79d8c, { sem: i }), pis = principal || q.uso === 'alto' ? E(P.AZULEJO, 0xa8402c, { sem: 90 + (i % 3) * 5 }) : E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
+      const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7, tr: T.RENTE }) : E(P.CIMENTO, 0xa79d8c, { sem: i, tr: T.RENTE }), pis = principal || q.uso === 'alto' ? E(P.AZULEJO, 0xa8402c, { sem: 90 + (i % 3) * 5 }) : E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
       o.face('O', a, z0, z1, y - 0.05, y1, esp); o.face('T', y1, a, b, z0, z1, pis);
       if (principal) for (const l of ['N', 'S']) o.face(l, l === 'N' ? z0 : z1, a, b, y1 - 0.35, y1, pis);
       y = y1;

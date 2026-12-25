@@ -13,15 +13,17 @@ function telaDeMentira() {
   const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === 'getImageData' ? (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : k === 'measureText' ? () => ({ width: 10 }) : () => {}), set: (t, k, v) => ((t[k] = v), true) });
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
-async function favelaDesenhada(semente = 424242, { celular = false, guarda = true } = {}) {
+/* `tinta` leva a montagem até o fim, com as texturas; `sorteios` conta os `Math.random` dela (os objetos do three nascem antes, no `noSeed` do jogo) */
+async function favelaDesenhada(semente = 424242, { celular = false, guarda = true, tinta = false } = {}) {
   const chave = `${semente}|${celular}`;
   if (prontas.has(chave)) return prontas.get(chave);
   telaDeMentira();
   const THREE = await import('three'), F = await importar('favela.js'), D = await importar('faveladesenho.js');
   const t = await Bots.createBotTerrain(semente), m = F.montadaDe(t.heightAt);
   const desenho = D.desenharFavela({ scene: new THREE.Scene(), montada: m, heightAt: t.heightAt, csmMat: x => x, celular });
-  while (desenho.monta.next().value !== 'malha');             // a tinta não interessa aqui
-  const pronta = { t, m, desenho, THREE, malhas: desenho.malhas.filter(q => q.isMesh) };
+  const sorteio = Math.random; let sorteios = 0; Math.random = () => { sorteios++; return sorteio(); };
+  try { for (let q; !(q = desenho.monta.next()).done;) if (!tinta && q.value === 'malha') break; } finally { Math.random = sorteio; }
+  const pronta = { t, m, desenho, THREE, sorteios, malhas: desenho.malhas.filter(q => q.isMesh) };
   if (guarda) prontas.set(chave, pronta);
   return pronta;
 }
@@ -41,4 +43,4 @@ function doEixo(eixo, x, z) {
   }
   return Math.sqrt(m) * lado;
 }
-module.exports = { favelaDesenhada, eixoDaPista, doEixo };
+module.exports = { favelaDesenhada, eixoDaPista, doEixo, importar };

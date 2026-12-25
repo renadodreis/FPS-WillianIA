@@ -1,5 +1,5 @@
 /* ================================================================
-   MORRO DO VAGALUME: O DESENHO.
+   MORRO DO VAGALUME: O DESENHO, em 40 sementes.
 
    Mede a malha que vai para a placa de vídeo (test/helpers/favela-desenho.js),
    não a lista de móveis que a gerou.
@@ -12,29 +12,98 @@
       asfalto e até -19,62 m, do lado de lá.
    ================================================================ */
 'use strict';
-const { describe, it } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { favelaDesenhada, eixoDaPista, doEixo } = require('./helpers/favela-desenho.js');
+const { favelaDesenhada, eixoDaPista, doEixo, importar } = require('./helpers/favela-desenho.js');
 
 const semente = k => (k ? (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0 : 424242);
+/* duas faces planas na mesma cota (3 mm), viradas para o mesmo lado, de cara diferente e sem folga de profundidade: piscam quando a câmera anda */
+const JUNTAS = 0.003;
+
+function medir(malhas) {
+  const r = { tri: 0, vertices: 0, maiorMalha: 0, ruins: 0, brigas: [], semPeca: [] }, faces = [];
+  for (const m of malhas) {
+    const g = m.geometry, I = g.index.array, P = g.attributes.position.array, N = g.attributes.normal.array, T = g.attributes.aPele.array, C = g.attributes.color.array;
+    r.tri += I.length / 3; r.vertices = Math.max(r.vertices, P.length / 3); r.maiorMalha = Math.max(r.maiorMalha, I.length / 3);
+    for (const v of P) if (!Number.isFinite(v)) r.ruins++;
+    for (let i = 0; i < N.length; i += 4) if (!N[i] && !N[i + 1] && !N[i + 2]) r.ruins++;            // normal zero vira NaN na tela, e o brilho espalha o NaN
+    for (let i = 0; i < I.length; i += 3) {
+      const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], e = [0, 1, 2].map(k => P[b + k] - P[a + k]), f = [0, 1, 2].map(k => P[c + k] - P[a + k]);
+      if (Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) < 1e-7) r.ruins++;
+      if (I[i + 3] !== I[i] || I[i + 4] !== I[i + 2]) continue;                                      // só o retângulo: dois triângulos com a diagonal em comum
+      const vs = [I[i], I[i + 1], I[i + 2], I[i + 5]], k = [0, 1, 2].find(q => vs.every(v => Math.abs(P[v * 3 + q] - P[a + q]) < 5e-4)); i += 3;
+      if (k === undefined) continue;
+      const U = vs.map(v => P[v * 3 + (k + 1) % 3]), V = vs.map(v => P[v * 3 + (k + 2) % 3]), u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...V), v1 = Math.max(...V);
+      if (!vs.every((v, q) => Math.min(U[q] - u0, u1 - U[q]) < 2e-3 && Math.min(V[q] - v0, v1 - V[q]) < 2e-3)) continue;
+      const n = vs[0] * 4; faces.push({ k, s: N[n + k] > 0 ? 1 : -1, p: P[a + k], u0, u1, v0, v1, rente: T[n + 3] & 1, cara: [T[n], C[n], C[n + 1], C[n + 2]], m: m.name });
+    }
+  }
+  const por = new Map();
+  for (const q of faces) for (let i = Math.floor(q.u0 / 6); i <= q.u1 / 6; i++) { const c = `${q.k},${q.s},${i}`; if (!por.has(c)) por.set(c, []); por.get(c).push(q); }
+  for (const l of por.values()) {
+    l.sort((a, b) => a.p - b.p);
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length && l[j].p - l[i].p < JUNTAS; j++) {
+      const a = l[i], b = l[j];
+      if (a.rente !== b.rente || (a.cara[0] === b.cara[0] && [1, 2, 3].every(q => Math.abs(a.cara[q] - b.cara[q]) < 12))) continue;
+      const u = [Math.max(a.u0, b.u0), Math.min(a.u1, b.u1)], v = [Math.max(a.v0, b.v0), Math.min(a.v1, b.v1)];
+      if (u[1] - u[0] > 0.02 && v[1] - v[0] > 0.02) r.brigas.push(`${a.m} ${'xyz'[a.k]} ${a.p.toFixed(2)}, ${'xyz'[(a.k + 1) % 3]} ${u.map(q => q.toFixed(2))}, ${'xyz'[(a.k + 2) % 3]} ${v.map(q => q.toFixed(2))}`);
+    }
+  }
+  return r;
+}
 
 describe('Morro do Vagalume: o desenho', () => {
-  it('nada de pé a menos de 11,5 m do eixo da pista, e nem tinta em cima do asfalto, em 40 sementes', async () => {
-    let dePe = Infinity, tinta = Infinity, ondePe = '', ondeTinta = '';
+  const M = []; let sorteios = 0, dePe = Infinity, tinta = Infinity, ondePe = '', ondeTinta = '', arteFora = [], arteRepartida = [];
+  before(async () => {
+    const At = await importar('favelaatlas.js'), { PELE: P } = await importar('pelefavela.js'), { L, A, pecas } = At.arranjo(), arte = Object.entries(pecas);
+    for (const [i, [a, p]] of arte.entries()) for (const [b, q] of arte.slice(i + 1)) if (p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y) arteRepartida.push(`${a} em cima de ${b}`);
+    for (const [n, p] of arte) if (p.x < 0 || p.y < 0 || p.x + p.w > L || p.y + p.h > A) arteRepartida.push(`${n} fora da folha`);
     for (let k = 0; k < 40; k++) {
-      const { t, desenho } = await favelaDesenhada(semente(k), { guarda: k === 0 }), eixo = eixoDaPista(t);
+      const { t, desenho, malhas, sorteios: s } = await favelaDesenhada(semente(k), { guarda: false, tinta: !k }), eixo = eixoDaPista(t);
+      sorteios += s;
+      M.push({ semente: semente(k), comandos: desenho.malhas.length, ...medir(malhas) });
+      if (k % 8 === 0) M[k].celular = medir((await favelaDesenhada(semente(k), { guarda: false, celular: true })).malhas);
       for (const q of desenho.malhas) {
         const p = q.geometry.attributes.position.array;
         for (let i = 0; i < p.length; i += 3) {
           if (p[i] > 505) continue;                          // o eixo nunca passa de 490 no trecho do morro
-          const d = doEixo(eixo, p[i], p[i + 2]);
-          if (d >= dePe) continue;
+          const m = doEixo(eixo, p[i], p[i + 2]);
+          if (m >= dePe) continue;
           const onde = `semente ${semente(k)}: ${q.name} em (${p[i].toFixed(1)}, ${p[i + 1].toFixed(1)}, ${p[i + 2].toFixed(1)})`;
-          if (p[i + 1] - t.heightAt(p[i], p[i + 2]) > 0.12) { dePe = d; ondePe = onde; } else if (d < tinta) { tinta = d; ondeTinta = onde; }
+          if (p[i + 1] - t.heightAt(p[i], p[i + 2]) > 0.12) { dePe = m; ondePe = onde; } else if (m < tinta) { tinta = m; ondeTinta = onde; }
+        }
+      }
+      if (k < 4) for (const q of malhas) {                    // toda face com arte do atlas cai inteira dentro de UMA peça
+        const g = q.geometry, U = g.attributes.uv.array, T = g.attributes.aPele.array, I = g.index.array;
+        for (let i = 0; i < I.length; i += 3) {
+          const pele = T[I[i] * 4]; if (pele < P.SOBRE && (pele < P.JANELA || pele > P.PORTA)) continue;
+          const u = [0, 1, 2].map(j => U[I[i + j] * 2] * L), v = [0, 1, 2].map(j => (1 - U[I[i + j] * 2 + 1]) * A);
+          if (!arte.some(([, r]) => Math.min(...u) > r.x && Math.max(...u) < r.x + r.w && Math.min(...v) > r.y && Math.max(...v) < r.y + r.h)) arteFora.push(`${q.name} pele ${pele} px ${Math.min(...u).toFixed(0)}-${Math.max(...u).toFixed(0)}, ${Math.min(...v).toFixed(0)}-${Math.max(...v).toFixed(0)}`);
         }
       }
     }
+  });
+
+  it('nada de pé a menos de 11,5 m do eixo da pista, e nem tinta em cima do asfalto', () => {
     assert.ok(dePe >= 11.45, `${dePe.toFixed(2)} m do eixo: ${ondePe}`);
     assert.ok(tinta >= 5.4, `chão pintado a ${tinta.toFixed(2)} m do eixo (o asfalto vai até 5): ${ondeTinta}`);
   });
+  it('cabe no orçamento: 60 mil triângulos em 7 comandos, e malha que cabe no lote do VR', t => {
+    const pior = c => M.reduce((a, b) => (b[c] > a[c] ? b : a));
+    t.diagnostic(`triângulos: pior ${pior('tri').tri} (semente ${pior('tri').semente}); maior malha ${pior('maiorMalha').maiorMalha} triângulos e ${pior('vertices').vertices} vértices; celular ${Math.max(...M.map(q => (q.celular ? q.celular.tri : 0)))}`);
+    assert.ok(pior('tri').tri <= 60000, `${pior('tri').tri} triângulos na semente ${pior('tri').semente}`);
+    assert.ok(pior('comandos').comandos <= 7, `${pior('comandos').comandos} comandos`);
+    assert.ok(pior('vertices').vertices < 60000, `malha de ${pior('vertices').vertices} vértices não entra no lote do VR (js/lotecena.js)`);
+    assert.ok(pior('maiorMalha').maiorMalha < 80000, `malha de ${pior('maiorMalha').maiorMalha} triângulos não entra na oclusão (js/oclusao.js)`);
+    for (const q of M) if (q.celular) assert.ok(q.celular.tri <= q.tri, `semente ${q.semente}: celular com ${q.celular.tri} triângulos, PC com ${q.tri}`);
+  });
+  it('malha sã: sem NaN, normal nula nem triângulo sem área', () => assert.deepEqual(M.filter(q => q.ruins).map(q => `semente ${q.semente}: ${q.ruins}`), []));
+  it('nenhuma face pisca: duas tintas no mesmo plano têm ordem', t => {
+    const l = M.flatMap(q => q.brigas.map(b => `semente ${q.semente}: ${b}`)); t.diagnostic(`${l.length} pares no mesmo plano`);
+    assert.deepEqual(l.slice(0, 12), []);
+  });
+  it('a arte não se mistura: peças do atlas sem cruzar, e cada face dentro de uma só', () => {
+    assert.deepEqual(arteRepartida, []); assert.deepEqual(arteFora.slice(0, 12), [], `${arteFora.length} faces`);
+  });
+  it('montar e pintar o morro não gasta sorteio da semente do mundo', () => assert.equal(sorteios, 0));
 });

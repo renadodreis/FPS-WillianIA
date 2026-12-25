@@ -95,6 +95,7 @@ export function* paredes(K) {
         v0 = Math.max(v0, h - 0.25);
       } else if (l === 'B' && f < Math.max(heightAt(b.x0, b.z0), heightAt(b.x1, b.z1), heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) continue;
       const capa = v1 - v0 < 1e-3 ? 2 : K.tapada(b, l, u0, u1, v0, v1); if (capa === 2) continue;
+      o.rente = K.empata(b, l, u0, u1, v0, v1) ? T.RENTE : 0;
       if (l === 'O' && flanco && Math.abs(f - flanco.x) < 0.02 && u0 > flanco.z0 - 0.1 && u1 < flanco.z1 + 0.1) {        // o mural do campinho, degrau por degrau
         const [a0, a1, a2, a3] = uvDaArte('muralGol'), s = u => a0 + (a2 - a0) * (u - flanco.z0) / (flanco.z1 - flanco.z0), t = v => a1 + (a3 - a1) * clamp((v - flanco.y0) / (flanco.y1 - flanco.y0), 0, 1);
         o.face(l, f, u0, u1, v0, v1, E(P.SOBRE + P.CONCRETO, 0xa39a8c, { luz: 0.1 }), [s(u0), t(v0), s(u1), t(v1)], true); continue;
@@ -124,6 +125,7 @@ export function* paredes(K) {
       }
     }
   }
+  for (const o of casca) o.rente = 0;
 }
 /* laje, piso e teto de uma casa */
 function deitada(o, c, j, l, f, u0, u1, v0, v1, dentro) {
@@ -207,7 +209,7 @@ function muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao) {
     if (topo > m && a > 2) o.face(l, f + d, p, p + PILAR, m, topo, E(P.PEDRA, 0x7d7263, { tr: T.RENTE }));
     if (topo > m + 1 && a > 2 && vaoDeRipa(i)) o.face(l, f + d, p + PILAR + 0.5, q - 0.5, m + 0.12, topo - 0.22, E(P.MADEIRA, 0x7a4c2c, { tr: T.RENTE }));
   }
-  if (u1 - u0 > 4) o.face(l, f + d, u0, u1, topo - 0.09, topo - 0.03, E(P.LISO, 0xffd9a0, { luz: 0.7, tr: T.RENTE }));
+  if (u1 - u0 > 4) o.face(l, f + d * 1.6, u0, u1, topo - 0.09, topo - 0.03, E(P.LISO, 0xffd9a0, { luz: 0.7, tr: T.RENTE }));
   o.face(l, f, u0, u1, topo, v1, E(P.LISO, 0x3a3d41), null, true);
 }
 function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre, chao) {

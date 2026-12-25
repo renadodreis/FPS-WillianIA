@@ -28,7 +28,7 @@ const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 export class Obra {
   /* a malha nasce vazia (o three sorteia o nome dela: quem chama está em `noSeed`) e `fecha` a enche */
   constructor(nome, mat, sombra) {
-    this.n = 0; this.cabe(2048); this.sombra = []; this.liso = [];
+    this.n = 0; this.cabe(2048); this.sombra = []; this.liso = []; this.rente = 0;                // `rente`: traço somado a tudo que se escreve
     const m = this.m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     m.name = nome; m.receiveShadow = true; m.castShadow = sombra; m.matrixAutoUpdate = false;
   }
@@ -42,7 +42,7 @@ export class Obra {
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.nor[a] = Math.round(nx * 127); this.nor[a + 1] = Math.round(ny * 127); this.nor[a + 2] = Math.round(nz * 127);
     this.cor[a] = e.c[0]; this.cor[a + 1] = e.c[1]; this.cor[a + 2] = e.c[2]; this.cor[a + 3] = ao;
-    this.pele[a] = e.pele; this.pele[a + 1] = e.sem; this.pele[a + 2] = e.luz; this.pele[a + 3] = e.tr;
+    this.pele[a] = e.pele; this.pele[a + 1] = e.sem; this.pele[a + 2] = e.luz; this.pele[a + 3] = e.tr | this.rente;
     this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
     return i;
   }
