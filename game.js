@@ -3672,7 +3672,7 @@ function playerDamage(dmg, fromPos, cause) {
     timeScale = 0.35; // câmera lenta enquanto cai
     addKillFeed('<b>Você</b> caiu em combate');
     Morte.linhas = comoMorri({ causa: causeType, ...deOndeVeio(fromPos, causeType), faltam: placarDoMorro && !Morro.dominado ? Morro.restam : 0 });
-    setTimeout(() => Morte.mostrar(), 600);
+    setTimeout(() => { if (player.dead) Morte.mostrar(); }, 600);      // quem recomeçou nesse meio tempo não a vê
     /* ONLINE segue igual: o desfecho é do servidor (recap → espectador).
        SOLO não recarrega mais a página — a tela de morte ganhou saída
        própria e JOGAR DE NOVO reinicia a PARTIDA, não o MUNDO (o worldgen

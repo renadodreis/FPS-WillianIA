@@ -313,6 +313,14 @@ describe('morte solo no navegador (Chrome headless)', { skip: !CHROME && 'Chrome
       `o jogador não voltou pro spawn: ${JSON.stringify(d.pos)}`);
   });
 
+  it('dado quem recomeça logo depois de morrer, então a tela da morte antiga não aparece na partida nova', async () => {
+    assert.ok(await matar(), 'o dano letal não matou o jogador');
+    const recomecou = await h.play(() => window.QA.G.restartMatch());
+    await espera(1100);                                // a tela entra 600 ms depois da morte
+    const r = await h.play(() => ({ naTela: document.getElementById('deathScreen').classList.contains('show'), morto: window.QA.MP.player.dead }));
+    assert.equal(recomecou, true, 'cenário'); assert.deepEqual(r, { naTela: false, morto: false }, 'a morte de antes cobriu a partida nova');
+  });
+
   it('dado o morro dominado e a pausa no computador, então RECOMEÇAR O SOLO pergunta uma vez e recomeça', async () => {
     const r = await h.play(() => {
       const { G, MP } = window.QA, b = document.getElementById('btnNew'), out = {}; G.restartMatch(); G.Missions.idx = 4; MP.player.pos.set(60, MP.groundAt(60, 80, 999), 80);
