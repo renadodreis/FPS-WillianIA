@@ -34,6 +34,8 @@ const CACADORES = 4, ULTIMOS = 3;             // quantos saem atrás dele; e qua
 const GESTO_S = 1.3, SOSSEGA_S = 40, FORA_S = 14, ACORDA_S = 12;
 const ALCANCE = { laje: 58, vigia: 62, portao: 44, ronda: 38 };
 const NOME = { laje: 'Contenção', vigia: 'Fogueteiro', portao: 'Segurança', ronda: 'Soldado' };
+/* cor de roupa por papel, escura contra a parede clara; o olheiro é o de âmbar, para se saber de longe quem solta o foguete */
+const PANO = { laje: [0x3c4654, 0x4d4038], ronda: [0x6b3a34, 0x39465a, 0x4f5a42, 0x453f4c], olheiro: [0xd18a2c] };
 const OLHA_M = 80, OLHA_PORTAO_M = 30;        // até onde cada olheiro responde pelo que acontece
 const RAIO_DO_POSTO = { laje: 6, vigia: 4, portao: 3.5, ronda: 2.2 };
 const DEGRAU = 0.35, BEIRA = 1;               // m: o que se sobe andando, e o quanto ninguém desce de uma vez
@@ -53,7 +55,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
 
   /* ================= QUEM É QUEM ================= */
   const mente = { decidir, ferido, ouviu, morreu };
-  const memoria = () => ({ no: -1, rumo: -1, modo: RUA, espia: null, lugar: -1, abrigo: -1, boca: -1, alvo: -1, caca: false, escolta: false, i: 0,
+  const memoria = () => ({ no: -1, antes: -1, rumo: -1, modo: RUA, espia: null, lugar: -1, abrigo: -1, boca: -1, alvo: -1, caca: false, escolta: false, i: 0,
     ate: 0, base: 0, trocaEm: 0, recua: 0, avisado: 0, gritou: -99, pensou: -99, rajada: false });
   const noAltoDoMorro = p => Math.hypot(p.x - morro.chefe.x, p.z - morro.chefe.z);
   const doHall = morro.guardas.filter(p => p.tipo === 'ronda').sort((a, b) => noAltoDoMorro(a) - noAltoDoMorro(b))[0];
@@ -61,7 +63,8 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const pesado = p.tipo === 'portao' || p === doHall, papel = pesado ? 'portao' : p.tipo;
     /* o do hall está debaixo da laje da mansão: dali não sai foguete */
     const avisa = papel === 'vigia' ? OLHA_M : p.tipo === 'portao' ? (noAltoDoMorro(p) > 50 ? OLHA_M : OLHA_PORTAO_M) : 0;
-    const e = Enemies.criar({ x: p.x, y: p.y, z: p.z, tipo: pesado ? 'pesado' : 'soldado', nome: NOME[p.tipo], dorme: DORME_M, ve: papel === 'vigia' ? 1.35 : 1, volta: false, arma: { alcance: ALCANCE[papel] }, mente });
+    const pano = avisa === OLHA_M ? PANO.olheiro : PANO[papel];                      // sem cor daqui, a do robô
+    const e = Enemies.criar({ x: p.x, y: p.y, z: p.z, tipo: pesado ? 'pesado' : 'soldado', nome: NOME[p.tipo], tinta: pano && pano[tropa.length % pano.length], dorme: DORME_M, ve: papel === 'vigia' ? 1.35 : 1, volta: false, arma: { alcance: ALCANCE[papel] }, mente });
     e.guarda = Object.assign({ papel, avisa, casa: p.no, x: p.x, y: p.y, z: p.z, espias: null, dupla: null, lider: false, volta: null }, memoria());
     tropa.push(e);
   }
@@ -121,13 +124,15 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   /* pelo grafo até o nó `para`; true quando chegou */
   function seguir(e, o, para, vel) {
     const G = e.guarda, p = e.group.position;
-    if (G.rumo !== para || G.no < 0 || e.preso) { G.rumo = para; G.no = R.entrar(p.x, p.y, p.z, para); G.modo = R.modoDaqui; }
+    if (G.no < 0 || e.preso) { G.no = R.entrar(p.x, p.y, p.z, para); G.antes = R.outraPonta(G.no); G.modo = R.modoDaqui; }
+    else if (G.rumo !== para) { const b = G.no; G.no = R.sair(p, G.antes, b, para); if (G.no !== b) G.antes = b; }
+    G.rumo = para;
     let depois = R.campo(para).prox[G.no];
     for (let k = 0; k < 2; k++) {
       const a = nos[G.no];
       if (plano(a, p) > (livre(G, depois) ? 0.7 : 0.35) || Math.abs(a.y - p.y) > 1.2) break;
       if (G.no === para) return true;
-      G.modo = R.modo(G.no, depois); G.no = depois; depois = R.campo(para).prox[G.no];
+      G.modo = R.modo(G.no, depois); G.antes = G.no; G.no = depois; depois = R.campo(para).prox[G.no];
     }
     o.alvo = nos[G.no]; o.vel = G.modo === ESCADA ? Math.min(vel, 2.8) : vel;
     o.chega = 0.1; o.segue = livre(G, depois); o.trilho = G.modo === ESCADA; o.espaco = 0.4; o.queda = G.modo === LAJE ? BEIRA : 0;
@@ -173,12 +178,20 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (plano(e.guarda.ponto, p) > 0.4) { o.alvo = G.ponto; o.vel = t < G.recua ? 3.4 : 2.2; }
   }
   function _alvo(e, x, y, z) { const q = e.guarda.ponto || (e.guarda.ponto = { x: 0, y: 0, z: 0 }); q.x = x; q.y = y; q.z = z; }
-  /* ninguém à vista: passeia devagar entre as beiras e olha para fora */
+  /* sentinela olha para FORA do morro, e de vez em quando para trás: com a beira
+     sorteada por igual, o porteiro dava as costas para a estrada por até 28 s com o
+     jogador parado a 14 m dele */
+  function beiraDeFora(G) {
+    const fora = Math.atan2(G.x - morro.chefe.x, G.z - morro.chefe.z); let m = null, nota = -9;
+    for (const q of G.espias) { const n = 1.2 * Math.cos(q.a - fora) + sorte(2); if (n > nota) { nota = n; m = q; } }
+    return m;
+  }
+  /* ninguém à vista: passeia devagar entre as beiras */
   function sossegado(e, o, t) {
     const G = e.guarda, p = e.group.position;
     if (desconfiado(e, o, t)) return;
     if (t < G.ate || !G.espias.length) { o.olhar = G.base + Math.sin(t * 0.5 + e.id) * 0.8; return; }
-    if (!G.espia) G.espia = G.espias[Math.floor(sorte(G.espias.length))];
+    if (!G.espia) G.espia = beiraDeFora(G);
     if (plano(G.espia, p) < 0.5 || e.preso) { G.ate = t + sorte(4, 11); G.base = G.espia.a; G.espia = null; return; }
     o.alvo = G.espia; o.vel = 1.2;
   }

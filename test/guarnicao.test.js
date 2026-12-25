@@ -11,9 +11,10 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { morroReal, noMorro, carroNoMorro, subida, andar, aVista, atirar } = require('./helpers/morro-node');
+const { importar } = require('./helpers/pve-mundo');
 
-let M;
-before(async () => { M = await morroReal(); });
+let M, O, posar;
+before(async () => { M = await morroReal(); ({ O } = await importar('corpoforma.js')); ({ posar } = await importar('corpos.js')); });
 const LONGE = { x: 380, z: 25 }, ASFALTO = [430, 22.5];
 const deitar = (P, e) => e.damage(1e4, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), true);
 const papel = (P, q) => P.G.tropa.filter(e => e.guarda.papel === q);
@@ -53,22 +54,25 @@ describe('Guarnição do morro', () => {
   });
 
   it('sossegado, o morro vive e não incomoda: a ronda anda aos pares, ninguém atira nem sai do lugar dele', async () => {
-    const P = await noMorro(M, { onde: { x: 400, z: -90 } }), F = fiscal(P), de = new Map(P.G.tropa.map(e => [e, e.group.position.clone()])), andou = new Map(), junto = new Map();
-    P.passo(100, (t, dt) => { F.olhar(t, dt); for (const [e, q] of de) andou.set(e, Math.max(andou.get(e) || 0, e.group.position.distanceTo(q))); for (const e of P.G.tropa) if (e.guarda.lider) junto.set(e, (junto.get(e) || 0) + (e.group.position.distanceTo(e.guarda.dupla.group.position) < 7 ? dt : 0)); });
+    const olhaFora = new Map(), L = M.morro.lugar, P = await noMorro(M, { onde: { x: 400, z: -90 } }), F = fiscal(P), de = new Map(P.G.tropa.map(e => [e, e.group.position.clone()])), andou = new Map(), junto = new Map();
+    P.passo(100, (t, dt) => { F.olhar(t, dt); for (const e of P.G.tropa) if (Math.cos(e.yaw - Math.atan2(e.guarda.x - L.x, e.guarda.z - L.z)) > 0) olhaFora.set(e, (olhaFora.get(e) || 0) + dt); for (const [e, q] of de) andou.set(e, Math.max(andou.get(e) || 0, e.group.position.distanceTo(q))); for (const e of P.G.tropa) if (e.guarda.lider) junto.set(e, (junto.get(e) || 0) + (e.group.position.distanceTo(e.guarda.dupla.group.position) < 7 ? dt : 0)); });
     F.limpo(); assert.equal(P.tracos.length + P.rojoes.length, 0, 'atirou ou deu alarme à toa');
     const lideres = [...junto.keys()]; assert.ok(lideres.length >= 5, `${lideres.length} duplas`);
     for (const e of lideres) { assert.ok(andou.get(e) > 7, `${e.name} fez ronda de ${andou.get(e).toFixed(1)} m`); assert.ok(junto.get(e) > 60, `${e.name} andou sozinho: ${junto.get(e).toFixed(0)} de 100 s com o par`); }
+    /* o perigo vem de fora: sentinela de costas para a estrada não vê quem para a 14 m dela */
+    const fora = [...papel(P, 'vigia'), ...papel(P, 'portao').filter(e => e.guarda.avisa)].map(e => olhaFora.get(e) || 0);
+    assert.ok(Math.min(...fora) > 50, `segundos de 100 virados para fora: ${fora.map(s => s.toFixed(0)).join(' ')}`);
     for (const e of papel(P, 'laje')) assert.ok(andou.get(e) < 9 && Math.abs(e.group.position.y - e.guarda.y) < 0.4, `${e.name} saiu da laje dele`);
   });
 
   it('o olheiro vê, aponta para o céu e solta o foguete; morto no gesto, o morro não fica sabendo', async () => {
     for (const calar of [false, true]) {
       const P = await noMorro(M, { onde: LONGE }); P.passo(1); P.por(440, 22.5);
-      let quem = null, gesto = 0;
-      P.passo(12, (t, dt) => { if (P.G.alarme.quem) { quem = P.G.alarme.quem; gesto += dt; if (calar && gesto > 0.8) { for (const e of P.G.tropa) if (e.guarda.avisa) deitar(P, e); return false; } } return !P.rojoes.length; });
+      let quem = null, gesto = 0, cano = -1;                      // o quanto o cano desenhado aponta para cima (seno)
+      P.passo(12, (t, dt) => { if (P.G.alarme.quem) { quem = P.G.alarme.quem; gesto += dt; posar(quem.corpo); cano = Math.max(cano, quem.corpo.ossos[O.arma].elements[9]); if (calar && gesto > 0.8) { for (const e of P.G.tropa) if (e.guarda.avisa) deitar(P, e); return false; } } return !P.rojoes.length; });
       assert.ok(quem && quem.guarda.avisa, 'ninguém pediu o foguete');
       if (calar) { P.passo(6); assert.equal(P.rojoes.length, 0, 'morreu com o braço para cima e o foguete subiu'); assert.ok(!P.G.alarme.ligado); continue; }
-      assert.ok(gesto > 1.1 && gesto < 1.6, `${gesto.toFixed(2)} s de gesto: menos que isso o jogador não reage`);
+      assert.ok(gesto > 1.1 && gesto < 1.6, `${gesto.toFixed(2)} s de gesto: menos que isso o jogador não reage`); assert.ok(cano > 0.8, `cano a ${(Math.asin(cano) * 57.3).toFixed(0)}°: parece mira, não aviso`);
       const p = quem.group.position; assert.ok(Math.hypot(P.rojoes[0].x - p.x, P.rojoes[0].z - p.z) < 1, 'o foguete saiu de outro lugar'); assert.ok(P.G.alarme.ligado);
       assert.deepEqual(P.avisos.map(a => a.titulo), ['FOGUETE NO AR']);
     }
@@ -129,6 +133,14 @@ describe('Guarnição do morro', () => {
     assert.equal(P.golpes.length, 0, 'feriu quem dirige'); assert.ok(!P.G.tropa.some(e => e.guarda.caca), 'correu atrás de carro');
   });
 
+  /* o traço da bala tem 2,5 cm: rente ao olho vira uma faixa de lado a lado da tela */
+  it('o risco da bala para antes do olho, e o que passa ao lado continua passando', async () => {
+    const P = await noMorro(M, { semente: 3, onde: { x: 485, z: 27.6 } }), olho = P.player.pos.clone(), L = new P.THREE.Line3(), q = new P.THREE.Vector3(); olho.y += 1.62;
+    P.passo(25); assert.ok(P.golpes.length > 5 && P.tracos.length > 20, `cenário: ${P.golpes.length} golpes em ${P.tracos.length} tiros`);
+    const perto = P.tracos.map(r => L.set(r.a, r.b).closestPointToPoint(olho, true, q).distanceTo(olho)), passou = P.tracos.filter((r, i) => perto[i] < 2.4 && L.set(r.a, r.b).closestPointToPointParameter(olho, false) < 0.95);
+    assert.ok(Math.min(...perto) > 1, `risco a ${Math.min(...perto).toFixed(2)} m do olho`); assert.ok(passou.length > 2, `só ${passou.length} balas passaram ao lado`);
+  });
+
   it('quem foge é deixado em paz: ninguém passa da divisa, e cada um volta ao posto', async () => {
     const P = await noMorro(M, { semente: 4, onde: { x: 485, z: 29 } }), F = fiscal(P);
     P.passo(12, F.olhar); assert.ok(P.G.alarme.ligado); assert.ok(P.G.tropa.some(e => e.guarda.caca), 'ninguém veio');
@@ -137,7 +149,7 @@ describe('Guarnição do morro', () => {
     const longe = () => P.G.tropa.filter(e => !e.guarda.volta && !e.guarda.dupla && Math.hypot(e.group.position.x - e.guarda.x, e.group.position.z - e.guarda.z) > 9).map(e => e.name);
     assert.deepEqual(longe(), [], 'não voltou ao posto');
     /* de carro ele some antes de alguém chegar em casa: quem dormiu no meio da rua acorda no posto */
-    P.por(485, 29); P.passo(12); P.por(200, 20); P.passo(20); assert.ok(longe().length, 'ninguém dormiu no caminho: o caso não mede nada');
+    P.por(457, 26); P.passo(40, () => !longe().length); P.por(200, 20); P.passo(20); assert.ok(longe().length, 'ninguém dormiu no caminho: o caso não mede nada');
     P.por(330, 20); P.passo(1); assert.deepEqual(longe(), [], 'acordou onde tinha dormido');
   });
 

@@ -74,6 +74,13 @@ export function criarRotas({ nos, arestas }, peso = PESO) {
     const [a, b] = arestas[T.aresta], c = campo(para).dist, A = nos[a], B = nos[b], l = Math.hypot(B.x - A.x, B.z - A.z);
     return c[a] + l * T.k <= c[b] + l * (1 - T.k) ? a : b;
   }
+  /* o mesmo para quem está ENTRE dois nós vizinhos, a e b, e já sabe disso. Perguntar à
+     geometria, na escada, dava a laje encostada nela: o par da ronda saía por cima das
+     casas e dava a volta no morro para chegar a 10 m dali */
+  function sair(p, a, b, para) {
+    const c = campo(para).dist, A = nos[a], B = nos[b];
+    return c[a] + Math.hypot(p.x - A.x, p.z - A.z) <= c[b] + Math.hypot(p.x - B.x, p.z - B.z) ? a : b;
+  }
   /* como se anda do nó i ao vizinho j */
   const modo = (i, j) => { for (let e = ini[i]; e < ini[i + 1]; e++) if (viz[e] === j) return modos[qual[e]]; return RUA; };
   /* a lista de nós, de ponta a ponta; vazia se não há caminho */
@@ -84,9 +91,10 @@ export function criarRotas({ nos, arestas }, peso = PESO) {
     for (let i = de; ; i = prox[i]) { saida.push(i); if (i === para) return saida; }
   }
   return {
-    nos, perto, entrar, campo, rota, modo,
-    /* ... e no trecho em que `perto` e `entrar` puseram o ponto */
+    nos, perto, entrar, sair, campo, rota, modo,
+    /* ... e no trecho em que `perto` e `entrar` puseram o ponto; e a outra ponta dele */
     get modoDaqui() { return T.aresta < 0 ? RUA : modos[T.aresta]; },
+    outraPonta: i => (T.aresta < 0 ? i : arestas[T.aresta][0] === i ? arestas[T.aresta][1] : arestas[T.aresta][0]),
     /* o trecho entre o nó e o k-ésimo vizinho passa por laje? */
     porLaje: (i, k) => arestas[qual[ini[i] + k]][2] === 'laje',
     grau: i => ini[i + 1] - ini[i],

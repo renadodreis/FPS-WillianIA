@@ -46,6 +46,20 @@ describe('Rotas do morro', () => {
     assert.ok(n > 20, `só ${n} trechos compridos`);
   });
 
+  /* a escada passa rente à laje da casa do lado: pela geometria, quem está nela e muda de
+     destino saía por cima das casas e dava a volta no morro (o par da ronda, 40 m a pé) */
+  it('quem está no meio do trecho e muda de destino sai por uma das duas pontas dele, a mais curta', () => {
+    const { nos, arestas } = M.morro.caminhos, destinos = M.morro.guardas.map(g => g.no).filter((n, i, l) => l.indexOf(n) === i), p = { x: 0, y: 0, z: 0 }; let n = 0, fora = 0;
+    for (const [a, b] of arestas) for (const k of [0.25, 0.5, 0.75]) for (const para of destinos) {
+      const A = nos[a], B = nos[b], { dist } = R.campo(para), l = Math.hypot(B.x - A.x, B.z - A.z) || 1;      // ninguém anda no fio do eixo: meio metro ao lado
+      p.x = A.x + (B.x - A.x) * k - (B.z - A.z) / l * 0.5; p.y = A.y + (B.y - A.y) * k; p.z = A.z + (B.z - A.z) * k + (B.x - A.x) / l * 0.5;
+      const i = R.sair(p, a, b, para), outro = i === a ? b : a, ate = q => dist[q] + Math.hypot(nos[q].x - p.x, nos[q].z - p.z);
+      n++; assert.ok((i === a || i === b) && ate(i) <= ate(outro) + 1e-3, `trecho ${a}–${b} a ${k}, para ${para}: saiu por ${i}`);
+      const g = R.entrar(p.x, p.y, p.z, para); if (g !== a && g !== b) fora++;
+    }
+    assert.ok(n > 10000 && fora > 0, `cenário: ${n} casos, ${fora} em que a geometria daria outro trecho`);
+  });
+
   /* mutante: escada andada como rua (sem trilho) deixa rotas paradas no pé dela */
   it('o soldado completa as 82 rotas entre o largo e os postos, a 2,6 e a 3,8 m/s, sem cair', async () => {
     const S = await comEstruturas(M.paredes), groundAt = chaoSobre(M.heightAt, M.pisos), { criarPasso, novoPasso } = await importar('passo.js');
