@@ -8,6 +8,21 @@ import * as THREE from 'three';
 import { todStep, weatherAt, windAt, goldenHourK } from './climate.js';
 import { DIR_LUA, LUZ_DA_NOITE as LUAR, luaK, ceuDaNoite, coresDasEstrelas } from './luar.js';
 
+/* O HORIZONTE NÃO FLORESCE. Rente ao chão o céu passa de 1,5 o dia inteiro e o limiar do bloom é 1: a faixa toda virava
+   fonte de brilho e punha um véu branco no que se recorta nela, o morro e as árvores de 40 m em diante. Longe do sol e
+   da lua a cor para logo abaixo do limiar; só os dois florescem */
+function horizonteSemVeu(material) {
+  const SAIDA = 'gl_FragColor = vec4( texColor / ( 1.0 + uGlare * texColor ), 1.0 );';
+  if (!material.fragmentShader.includes(SAIDA)) { console.warn('[céu] o Sky do three mudou: o horizonte volta a lavar o que está na frente dele'); return; }
+  material.fragmentShader = material.fragmentShader.replace(SAIDA, `vec3 ceu = texColor / ( 1.0 + uGlare * texColor );
+    float astro = smoothstep( 0.9962, 0.9990, cosTheta );
+    #ifdef COM_LUA
+      astro = max( astro, uNoite * smoothstep( 0.9985, 0.9995, dot( direction, uLua ) ) );
+    #endif
+    gl_FragColor = vec4( ceu * mix( min( 1.0, 0.97 / max( dot( ceu, vec3( 0.299, 0.587, 0.114 ) ), 1e-4 ) ), 1.0, astro ), 1.0 );`);
+  material.needsUpdate = true;
+}
+
 export function createEnv(deps) {
   const { CFG, clamp, lerp, damp, rand, TAU, SFX, scene, camera, renderer, csm, sky, sunDir, hemiLight, ambLight, Water, Grass, Structures, _euler,
     worldSeed = 424242, coverAt = null, isCovered = null } = deps;
@@ -87,6 +102,8 @@ export function createEnv(deps) {
   const COR_LUA = new THREE.Color(...LUAR.corLua);
   const AGUA_FUNDA = Water.uniforms.uDeep.value.clone(), AGUA_RASA = Water.uniforms.uShallow.value.clone();
   const dirLua = new THREE.Vector3(...DIR_LUA), noite = ceuDaNoite(THREE, sky.material);
+  if (noite) sky.material.defines = { ...sky.material.defines, COM_LUA: '' };
+  horizonteSemVeu(sky.material);
   const _f = new THREE.Color(), _sd2 = new THREE.Vector3();
 
   const COL_GOLD_SUN = new THREE.Color(0xffa050);   // sol dourado do fim de tarde

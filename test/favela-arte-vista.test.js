@@ -2,22 +2,30 @@
    MORRO DO VAGALUME: O QUE FOI FEITO PARA SER VISTO SE VÊ.
 
    ÂNCORA: a malha desenhada, dos dois lados. O letreiro é a face que leva a
-   arte dele, o marco é o disco de neon com o maior emblema; o que tapa é
+   arte dele, e o marco são as faces que levam o vagalume pintado; o que tapa é
    qualquer triângulo do morro, ou o relevo. O olho fica a 1,62 m do chão, onde se
    anda (caminhos e becos), ou a 1,65 m no asfalto.
+
+   O MARCO MUDOU: era um disco de neon de 5 m em pé na laje mais alta, visto de 24 %
+   da estrada. Hoje o vagalume está pintado nos quatro lados da caixa-d'água da
+   mansão (6,8 x 4,6 m cada), 13 m acima do telhado dela, e se vê de 53 a 74 % da
+   estrada que passa pelo morro. Se ele se destaca do céu, de dia e de noite, quem
+   mede é o pixel, em test/favela-arte-tela.
 
    Mutantes, com o número que este arquivo deu:
    1. `K.escondido` sempre falso (js/faveladesenho.js): 31 textos atrás de parede,
       banco, placa ou bananeira, até com os 2 m tapados;
-   2. o disco do vagalume a 3,2 m da laje em vez de 8,2 (js/favelapecas.js): visto
-      de 13 % dos pontos da estrada na semente 424242 (24 % no lugar certo).
+   2. bananeira a 1,5 m da casa em vez de 2,6 (js/favelaenfeites.js): a folha tapa
+      o CONSERTO, 30 cm numa semente e 42 noutra, que nem se lê inteiro;
+   3. a caixa-d'água 13 m mais baixa, no telhado da mansão (`TORRE`, js/favela.js):
+      vista de 0 a 3 % da estrada.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { favelaDesenhada, eixoDaPista, importar } = require('./helpers/favela-desenho.js');
 
-const SEMENTES = [424242, 8, 777123, 3, 12, 2484178312];
+const SEMENTES = [424242, 8, 777123, 3, 12, 2484178312, 826826201];
 const NOMES = 'MORRO BAR MOTOTAXI BARBEARIA IGREJA LAN ACAI BAILE MERCADO SALAO DEPOSITO PADARIA PASTEL CONSERTO BAZAR GAS'.split(' '), TEXTOS = [...NOMES, ...'VENDE ALUGA GELO CAO cBAILE cGATO cFRETE cFUTEBOL pVGL pCRIA pPAZ pLUZ pTAG'.split(' ')];
 const G = 4, celula = (x, z) => Math.floor(x / G) * 4096 + Math.floor(z / G), longe = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
@@ -53,19 +61,19 @@ function visada(malhas, chao) {
 describe('Morro do Vagalume: o que foi feito para ser visto se vê', () => {
   const placas = [], marco = [];
   before(async () => {
-    const At = await importar('favelaatlas.js');
+    const At = await importar('favelaatlas.js'), copa = At.uvDaArte('muralCopa');
     for (const s of SEMENTES) {
       const { m, t, malhas } = await favelaDesenhada(s, { guarda: false }), livre = visada(malhas, t.heightAt), pista = [];
       for (const [ax, az, bx, bz] of eixoDaPista(t)) { const L = Math.hypot(bx - ax, bz - az); for (let k = 0; k < L; k += 6) { const x = ax + (bx - ax) * k / L, z = az + (bz - az) * k / L; pista.push([x, t.heightAt(x, z) + 1.65, z]); } }
       const olhos = [...pista, ...m.caminhos.nos.map(p => [p.x, p.y + 1.62, p.z])];
       for (const v of m.vias) { const x = v.x1 - v.x0 > v.z1 - v.z0; for (let k = (x ? v.x0 : v.z0) + 0.6; k < (x ? v.x1 : v.z1); k += 1.2) for (const w of [0.3, 0.7]) olhos.push(x ? [k, v.y + 1.62, v.z0 + (v.z1 - v.z0) * w] : [v.x0 + (v.x1 - v.x0) * w, v.y + 1.62, k]); }
-      let disco = null; const escudo = At.uvDaArte('emblema');
+      const faces = [];                                                             // as do vagalume do marco
       for (const q of malhas) {
         const P = q.geometry.attributes.position.array, N = q.geometry.attributes.normal.array, U = q.geometry.attributes.uv.array, I = q.geometry.index.array, V = k => [...P.subarray(k * 3, k * 3 + 3)];
         for (let i = 0; i < I.length; i += 3) {
           const j = [I[i], I[i + 1], I[i + 2]], dentro = r => j.every(k => U[k * 2] > r[0] - 1e-4 && U[k * 2] < r[2] + 1e-4 && U[k * 2 + 1] > r[1] - 1e-4 && U[k * 2 + 1] < r[3] + 1e-4);
-          if (N[j[0] * 4] < -114 && dentro(escudo)) for (const p of j.map(V)) { if (!disco || p[1] > disco.y1 + 7) disco = { x: p[0], y0: p[1], y1: p[1], z0: p[2], z1: p[2] }; else if (p[1] > disco.y1 - 7) { disco.y0 = Math.min(disco.y0, p[1]); disco.y1 = Math.max(disco.y1, p[1]); disco.z0 = Math.min(disco.z0, p[2]); disco.z1 = Math.max(disco.z1, p[2]); } }
           if (I[i + 3] !== I[i] || I[i + 4] !== I[i + 2]) continue;
+          if (dentro(copa)) { faces.push({ c: [...j, I[i + 5]].map(V), n: [0, 1, 2].map(k => N[j[0] * 4 + k] / 127) }); continue; }
           const nome = TEXTOS.find(n => { const r = At.uvDaArte(n); return dentro(r) && Math.abs(Math.max(...j.map(k => U[k * 2])) - Math.min(...j.map(k => U[k * 2])) - r[2] + r[0]) < 1e-3; });
           if (!nome) continue;
           const c = [...j, I[i + 5]].map(V), n = [0, 1, 2].map(k => Math.round(N[j[0] * 4 + k] / 127)), meio = [0, 1, 2].map(k => (c[0][k] + c[2][k]) / 2), larg = Math.max(longe(c[0], c[1]), longe(c[1], c[2])), am = [];
@@ -79,8 +87,12 @@ describe('Morro do Vagalume: o que foi feito para ser visto se vê', () => {
           if (outro) outro.le = Math.max(outro.le, le); else placas.push({ s, nome, meio, larg, le, tapa });
         }
       }
-      const y = (disco.y0 + disco.y1) / 2, z = (disco.z0 + disco.z1) / 2, r = (disco.y1 - disco.y0) * 0.41, pts = [[0, 0]]; for (let i = 0; i < 8; i++) pts.push([Math.sin(i * Math.PI / 4) * r, Math.cos(i * Math.PI / 4) * r]);
-      marco.push({ s, alto: disco.y1 - disco.y0, ve: pista.filter(o => pts.filter(([a, b]) => livre(o, [disco.x, y + b, z + a])).length > pts.length / 2).length / pista.length });
+      const ve = o => faces.some(({ c, n }) => {
+        const p = (u, w) => [0, 1, 2].map(k => (c[0][k] * (1 - u) + c[1][k] * u) * (1 - w) + (c[3][k] * (1 - u) + c[2][k] * u) * w), m = p(0.5, 0.5);
+        if ([0, 1, 2].reduce((a, k) => a + (o[k] - m[k]) * n[k], 0) < longe(o, m) * 0.3) return false;      // de lado demais não se vê o que está pintado
+        return [0.1, 0.3, 0.5, 0.7, 0.9].flatMap(u => [0.15, 0.5, 0.85].map(w => livre(o, p(u, w)))).filter(Boolean).length > 7;
+      });
+      marco.push({ s, faces: faces.length, larg: Math.min(...faces.map(f => longe(f.c[0], f.c[1]))), alto: Math.min(...faces.map(f => longe(f.c[1], f.c[2]))), ve: pista.filter(ve).length / pista.length });
     }
   });
 
@@ -95,8 +107,8 @@ describe('Morro do Vagalume: o que foi feito para ser visto se vê', () => {
     // no nome do comércio, nada; pichação e cartaz convivem com um guidão ou um botijão
     assert.deepEqual(placas.filter(p => p.tapa > (NOMES.includes(p.nome) ? 0.02 : p.larg * 0.2)).map(p => `semente ${p.s}: ${p.nome} em (${p.meio.map(v => v.toFixed(1))}): ${(p.tapa * 100).toFixed(0)} cm tapados`), []);
   });
-  it('o vagalume de neon do alto se vê da estrada', t => {
+  it('o vagalume do alto do morro se vê de meia estrada', t => {
     t.diagnostic(marco.map(q => `${q.s}: ${(q.ve * 100).toFixed(0)}%`).join(', '));
-    for (const q of marco) { assert.ok(q.alto > 5, `semente ${q.s}: disco de ${q.alto.toFixed(1)} m`); assert.ok(q.ve >= 0.18, `semente ${q.s}: visto de ${(q.ve * 100).toFixed(0)}% dos pontos da estrada`); }
+    for (const q of marco) { assert.ok(q.faces === 4 && q.larg > 6 && q.alto > 4.4, `semente ${q.s}: ${q.faces} faces de ${q.larg.toFixed(1)} x ${q.alto.toFixed(1)} m`); assert.ok(q.ve >= 0.4, `semente ${q.s}: visto de ${(q.ve * 100).toFixed(0)}% dos pontos da estrada`); }
   });
 });

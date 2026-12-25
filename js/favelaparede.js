@@ -117,11 +117,9 @@ export function* paredes(K) {
         if (capa && K.tapada(b, l, u0, u1, p0, p1) === 2) continue;
         const funda = p0 < c.andares[0].y0 - 0.02, e = E(a.pele, a.cor, { sem: j.sem, ao0: funda ? AO_FUNDO : 1, ao: 1 });
         if (funda) { const k = c.id + l; if (!K.pes.has(k)) K.pes.set(k, []); K.pes.get(k).push([u0, u1, p0, p1]); }
-        if (!a.colunas || p1 - p0 < 0.5) { o.face(l, f, u0, u1, p0, p1, e, null, true); continue; }
+        if (!a.colunas || p1 - p0 < 0.5) { o.parede(l, f, u0, u1, p0, p1, e); continue; }
         const col = E(P.CONCRETO, 0xaca393, { sem: j.sem }), q0 = clamp(a0 + 0.2, u0, u1), q1 = clamp(a1 - 0.2, u0, u1);
-        if (q0 > u0 + 1e-3) o.face(l, f, u0, q0, p0, p1, col, null, true);
-        if (q1 > q0 + 1e-3) o.face(l, f, q0, q1, p0, p1, e, null, true);
-        if (u1 > q1 + 1e-3) o.face(l, f, q1, u1, p0, p1, col, null, true);
+        for (const [a_, b_, cara] of [[u0, q0, col], [q0, q1, e], [q1, u1, col]]) if (b_ > a_ + 1e-3 && !(capa && K.tapada(b, l, a_, b_, p0, p1) === 2)) o.parede(l, f, a_, b_, p0, p1, cara);
       }
     }
   }
@@ -138,13 +136,13 @@ function deitada(o, c, j, l, f, u0, u1, v0, v1, dentro) {
 function interna(o, c, j, l, f, u0, u1, v0, v1) {
   if (j.cinta) {                                                    // mansão: branca, e no andar do chefe a parede do trono é de madeira
     const nobre = l === 'O' && f > c.x1 - 4 && v0 > c.y0 + 2.5, r = clamp(v0 + 0.14, v0, v1);
-    o.face(l, f, u0, u1, v0, r, E(P.LISO, nobre ? 0xb98a2c : 0x33373b, { tr: T.DENTRO | (nobre ? T.METAL : 0), luz: 0.5 }), null, true);
-    if (v1 > r + 1e-3) o.face(l, f, u0, u1, r, v1, nobre ? E(P.MADEIRA, 0x6b3a20, { tr: T.DENTRO, luz: 0.6 }) : E(P.LISO, j.dentro, { tr: T.DENTRO, luz: 0.62 }), null, true);
+    o.parede(l, f, u0, u1, v0, r, E(P.LISO, nobre ? 0xb98a2c : 0x33373b, { tr: T.DENTRO | (nobre ? T.METAL : 0), luz: 0.5 }));
+    if (v1 > r + 1e-3) o.parede(l, f, u0, u1, r, v1, nobre ? E(P.MADEIRA, 0x6b3a20, { tr: T.DENTRO, luz: 0.6 }) : E(P.LISO, j.dentro, { tr: T.DENTRO, luz: 0.62 }));
     return;
   }
   const azulejo = c.uso === 'bar' || (c.uso === 'casa' && j.sem % 3 === 0), m = clamp(azulejo ? c.y0 + 1.15 : v0, v0, v1);     // só o azulejo tem barra
-  if (m > v0 + 1e-3) o.face(l, f, u0, u1, v0, m, E(P.AZULEJO, 0xd9e2e0, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.34, ao0: 0.72 }), null, true);
-  if (v1 > m + 1e-3) o.face(l, f, u0, u1, m, v1, E(P.PINTURA, j.dentro, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.5, ao0: azulejo ? 1 : 0.74 }), null, true);
+  if (m > v0 + 1e-3) o.parede(l, f, u0, u1, v0, m, E(P.AZULEJO, 0xd9e2e0, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.34, ao0: 0.72 }));
+  if (v1 > m + 1e-3) o.parede(l, f, u0, u1, m, v1, E(P.PINTURA, j.dentro, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.5, ao0: azulejo ? 1 : 0.74 }));
 }
 
 /* ---------------- o que não é parede de casa ---------------- */
@@ -176,10 +174,10 @@ export const tintaAvulsa = b => (b.parte === 'arrimo' ? ARRIMO[b.pele] : CARA[b.
 const AVESSO = [[P.TIJOLO, 0xcf7a4c], [P.CONCRETO, 0xa79d8d], [P.TIJOLO, 0xc46c42], [P.PINTURA, 0x66a0b8], [P.TIJOLO, 0xd98a5a], [P.PINTURA, 0xe0b45c], [P.TIJOLO, 0xbd6540], [P.TIJOLO_PINTADO, 0x76aa86], [P.PINTURA, 0xc8685c]];
 function avesso(o, b, l, f, u0, u1, v0, v1, chao) {
   const r = sorteio(Math.floor(b.x0 * 131)), d = l === 'S' ? 0.012 : -0.012, sem = Math.floor(r() * 256), k0 = Math.floor(r() * AVESSO.length), cinta = E(P.CONCRETO, 0xaca393, { sem }), y2 = v1 - 0.45;
-  o.face(l, f, u0, u1, y2, v1, cinta, null, true);
+  o.parede(l, f, u0, u1, y2, v1, cinta);
   for (let y1 = y2, k = 0; y1 > v0 + 0.01; k++) {
     const y0 = y1 - 2.9 > v0 + 0.8 ? y1 - 2.9 : v0, [pele, cor] = AVESSO[(k0 + k * 4) % AVESSO.length], e = E(pele, cor, { sem, ao0: y0 === v0 ? 0.8 : 1 }), m = Math.max(y0, y1 - 0.2);
-    o.face(l, f, u0, u1, y0, m, e, null, true); o.face(l, f, u0, u1, m, y1, cinta, null, true);
+    o.parede(l, f, u0, u1, y0, m, e); o.parede(l, f, u0, u1, m, y1, cinta);
     for (const u of [u0 + 1.2, u0 + 3.1]) {
       const y = y0 + 1.05, comum = r() < 0.45, w = comum ? 0.55 : 0.34, h = comum ? 0.98 : 0.5;
       if (y1 - y0 < 2.4 || u + w > u1 - 0.2 || r() < 0.3 || Math.max(chao(u - w, f + d * 20), chao(u + w, f + d * 20)) > y - 0.3) continue;
@@ -205,8 +203,8 @@ function muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao) {
   const n = vaosDoMuro(u1 - u0), a = (u1 - u0) / n, d = l === 'L' || l === 'S' ? 0.012 : -0.012, x = l === 'L' || l === 'O', solo = u => (x ? chao(f + d * 8, u) : chao(u, f + d * 8)), pedra = E(P.PEDRA, 0x7d7263, { ao0: 0.8 }), topo = v1 - 0.16;
   for (let i = 0; i < n; i++) {
     const p = u0 + a * i, q = p + a, s = [solo(p), solo((p + q) / 2), solo(q)], m = clamp(Math.max(...s) + 0.75, v0, topo), pe = Math.max(v0, Math.min(...s) - 0.25);
-    if (m > pe) o.face(l, f, p, q, pe, m, pedra, null, true);
-    if (topo > m) o.face(l, f, p, q, m, topo, e, null, true);
+    if (m > pe) o.parede(l, f, p, q, pe, m, pedra);
+    if (topo > m) o.parede(l, f, p, q, m, topo, e);
     if (topo > m && a > 2) o.face(l, f + d, p, p + PILAR, m, topo, E(P.PEDRA, 0x7d7263, { tr: T.RENTE }));
     if (topo > m + 1 && a > 2 && vaoDeRipa(i)) o.face(l, f + d, p + PILAR + 0.5, q - 0.5, m + 0.12, topo - 0.22, E(P.MADEIRA, 0x7a4c2c, { tr: T.RENTE }));
   }
@@ -222,7 +220,7 @@ function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre, chao) {
   if (b.parte === 'torre' && !topo && l !== 'B' && lx < 1) { perna(o, b, l, f, u0, u1); return; }
   if (b.parte === 'som' && !topo && l !== 'B') { paredao(o, l, f, u0, u1, v0, v1); return; }
   if (b.parte === 'sofa' && !topo) { o.face(l, f, u0, u1, v0, v0 + 0.1, E(P.LISO, 0xb98a2c, { tr: T.DENTRO | T.METAL, luz: 0.5 })); o.face(l, f, u0, u1, v0 + 0.1, v1, E(P.SOBRE + P.LISO, q[1], DENTRO), capitone(u1 - u0), true); return; }
-  o.face(l, f, u0, u1, v0, v1, e, null, true);
+  o.parede(l, f, u0, u1, v0, v1, e);
   if (b.parte === 'palco' && !topo) o.face(l, f + (l === 'L' || l === 'S' ? 0.008 : -0.008), u0, u1, v1 - 0.09, v1 - 0.03, E(P.LISO, 0xff3bd0, { luz: 0.8, tr: T.RENTE }));
   if (b.parte === 'piscina' && topo) o.face('T', f + 0.006, u0 + 0.35, u1 - 0.35, v0 + 0.35, v1 - 0.35, E(P.AGUA, 0x2fb4dc, { luz: 0.6, tr: T.RENTE }));
 }

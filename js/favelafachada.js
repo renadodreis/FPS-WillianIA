@@ -74,7 +74,7 @@ function trechos(K, { a0, a1, y, pt, livre, marcas }) {
   const out = [];
   for (let u = a0 + 0.35, ini = null; ; u += 0.2) {
     const fim = u > a1 - 0.35, [px, pz] = pt(u, 0.3);
-    const ok = !fim && K.heightAt(px, pz) < y + 0.3 && livre(u, y + 1.2, 0.3) && livre(u, y + 2.0, 0.3) && livre(u, y + 1.6, 0.12) && !livre(u, y + 1.6, -0.05) && !marcas.some(m => cruza(m, u, u, y, y + 2.3, 0.2));
+    const ok = !fim && !marcas.some(m => cruza(m, u, u, y, y + 2.3, 0.2)) && K.heightAt(px, pz) < y + 0.3 && !livre(u, y + 1.6, -0.05) && livre(u, y + 1.2, 0.3) && livre(u, y + 2.0, 0.3) && livre(u, y + 1.6, 0.12);
     if (ok && ini === null) ini = u;
     if (!ok && ini !== null) { if (u - 0.2 - ini > 0.8) out.push([ini, u - 0.2]); ini = null; }
     if (fim) return out;
@@ -195,7 +195,11 @@ function descida(K, v, a0, a1, pt, livre, marcas) {
     let ok = true; for (let y = y0 + 0.2; y < y1 - 0.3 && ok; y += 0.5) ok = livre(u, y, 0.08) && !livre(u, y, -0.05);
     if (!ok) continue;
     const [, m] = v.em(u), e = E(P.LISO, [0xc9c4b6, 0x7f8b90, 0x9a5a44][Math.floor(v.r() * 3)]);
-    m.vara([px, y0, pz], [px, y1, pz], 0.045, e); marcas.push({ u0: u - 0.1, u1: u + 0.1, y0, y1 }); return;
+    // meia-cana: duas faces de normal redonda (a que olharia para a parede ninguém vê)
+    const i = m.n, s = v.l === 'L' || v.l === 'N' ? 0.045 : -0.045;
+    for (const [du, d] of [[s, 0.02], [0, 0.1], [-s, 0.02]]) { const [x, z] = pt(u + du, d), l = Math.hypot(x - px, z - pz); for (const y of [y0, y1]) m.ponto(x, y, z, (x - px) / l, 0, (z - pz) / l, 0, 0, e, e.ao); }
+    for (const q of [i, i + 2]) { m.tri(q, q + 2, q + 3, false); m.tri(q, q + 3, q + 1, false); }
+    marcas.push({ u0: u - 0.1, u1: u + 0.1, y0, y1 }); return;
   }
 }
 /* o relógio de luz e o eletroduto dele */

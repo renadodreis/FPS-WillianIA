@@ -10,11 +10,12 @@ import { buildChest, assentarBaus, tirarEntulho, BRILHO, FACHO_M, TAMPA_ABERTA }
 import { ondeFica } from './baus.js';
 
 const VER_M = 260, SOMBRA_M = 90; // além disso o baú nem entra no desenho; e a sombra dele, a 90 m, tem 5 px
+const VER_XR_M = 120;             // no headset são dois comandos por baú em cada olho, e a 120 m ele tem 10 px
 const ABRE_M = 2.4, ANDAR_M = 3;  // o braço e a diferença de altura, os mesmos de js/xr/xrinteract.js
 const ABRE_S = 0.28, OURO_S = 0.9;
 
 /* `farol(chave, pos | null, alcance)`: o facho de um baú (js/pickups.js) */
-export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {} }) {
+export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {}, emXR = () => false }) {
   const lista = [], movendo = [], saqueados = new Set();
   let caiu = false;
 
@@ -67,9 +68,10 @@ export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {} }
     if (caiu) tirarEntulho(scene, lista);
   }
   function ver(p) {
+    const ate = emXR() ? VER_XR_M : VER_M;
     for (const b of lista) {
       const dx = p.x - b.x, dz = p.z - b.z, d2 = dx * dx + dz * dz, sombra = d2 < SOMBRA_M * SOMBRA_M;
-      b.g.visible = d2 < VER_M * VER_M;
+      b.g.visible = d2 < ate * ate;
       if (b.sombra !== sombra) { b.sombra = sombra; for (const m of b.g.children) m.castShadow = sombra; }
     }
   }
@@ -126,10 +128,10 @@ export function criarSaque({ arsenal, inventory: bolsa, player, armaNaMao, equip
       else disse(`✚ kits cheios ${bolsa.medkits}/${bolsa.medkitsMax}`, 'comum');
     }
     if (soma.ammo) {
-      const w = armaNaMao().melee ? arsenal.find(a => !a.locked && !a.melee) : armaNaMao();
+      const w = armaNaMao().melee ? arsenal.find(a => !a.locked && !a.melee) : armaNaMao(), chegou = soma.ammo - guardada;
       guardada = w ? 0 : soma.ammo;
       if (w) { w.reserve += soma.ammo; balas += soma.ammo; repetidas = []; }
-      else disse(`📦 +${soma.ammo} munição para a primeira arma`, 'comum', `+${soma.ammo} munição`);
+      else if (chegou) disse(`📦 +${chegou} munição para a primeira arma`, 'comum', `+${chegou} munição`);
     }
     if (balas) disse(`📦 +${balas} munição${repetidas.length === 1 ? ` · ${repetidas[0]}` : ''}`, 'comum', `+${balas} munição`);
     if (soma.nade) {

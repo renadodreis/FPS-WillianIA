@@ -27,11 +27,24 @@ import { enfeitar } from './favelaenfeites.js';
 import { lugares } from './favelalugares.js';
 
 export const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
+/* A TINTA SAI EM OUTRO NÚCLEO (js/favelaoficina.js) enquanto a malha se monta aqui: era quase metade do tempo do morro no
+   carregamento. Onde não há worker com tela, ou se ele falhar ou calar por 20 s, `monta` pinta aqui mesmo, como antes. */
+function abrirOficina(escala) {
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return null;
+  const o = { falta: true, tinta: null };
+  try {
+    const w = new Worker(new URL('./favelaoficina.js', import.meta.url), { type: 'module' });
+    const fim = tinta => { if (!tinta) console.warn('[favela] a oficina não entregou a tinta: a página pinta o morro'); o.tinta = tinta; o.falta = false; w.terminate(); clearTimeout(prazo); }, prazo = setTimeout(fim, 20000, null);
+    w.onmessage = e => fim(e.data); w.onerror = () => fim(null); w.postMessage(escala);
+  } catch { return null; }
+  return o;
+}
 /* ================================================================
    Todo objeto do three nasce aqui, dentro do `noSeed` de quem chama; o trabalho
    (malha e textura) é de `monta`, um gerador: cada `next()` são poucos ms, o boot
-   os gasta cedendo a vez, e o que sobrar o primeiro `update` termina. Ele devolve
-   'malha' quando a geometria está pronta e só falta tinta
+   os gasta cedendo a vez, e o que sobrar o `update` termina. Ele devolve 'malha'
+   quando a geometria está pronta e só falta tinta, e 'espera' enquanto a tinta não
+   chega do outro núcleo
    ================================================================ */
 export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false }) {
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
@@ -47,7 +60,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
 
   const cx = montada.lugar, ext = casas.reduce((q, c) => ({ x0: Math.min(q.x0, c.x0), x1: Math.max(q.x1, c.x1), z0: Math.min(q.z0, c.z0), z1: Math.max(q.z1, c.z1), y: Math.min(q.y, c.yBase) }), { x0: cx.x, x1: cx.x, z0: cx.z, z1: cx.z, y: Infinity });
   const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
-  const pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, celular ? 0.5 : 1), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
+  const escala = celular ? 0.5 : 1, pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, escala), oficina = abrirOficina(escala), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
   const obras = [...casca, ...miudo], linhas = malhaDeFios(), brilho = malhaDeHalos(u), malhas = obras.map(o => o.m);
 
   const monta = (function* () {
@@ -60,10 +73,12 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     yield* fachadas(K); yield;
     yield* desenharMoveis(K); yield;
     for (const o of obras) { o.fecha(); yield; }
-    linhas.enche(fios); brilho.enche(halos);
-    scene.add(...malhas, linhas.m, brilho.m);
+    linhas.enche(fios); brilho.enche(halos); fios.length = halos.length = 0;
     yield 'malha';
-    yield* luz.pinta; yield* pilha.pinta; yield* atlas.pinta;
+    yield* luz.pinta;
+    while (oficina && oficina.falta) yield 'espera';
+    for (const [i, q] of [pilha, atlas].entries()) { q.tex.image.data = oficina && oficina.tinta ? oficina.tinta[i] : yield* q.pinta; q.tex.needsUpdate = true; }
+    scene.add(...malhas, linhas.m, brilho.m);        // só com a tinta seca: textura vazia é casa preta
   })();
 
   const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO;
@@ -73,12 +88,14 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde.
        `leve`: no headset cada malha é desenhada uma vez por olho, e o detalhe miúdo some na distância do celular */
     update(camera, noite, ouro = 0, leve = false, t = performance.now() / 1000) {
-      if (falta) { while (!monta.next().done); falta = false; }
+      for (let q; falta && (q = monta.next()).value !== 'espera';) falta = !q.done;
       noite = Math.max(noite, ouro * 0.4);
       u.uNoite.value = noite; u.uTempo.value = t % 3600;
       brilho.m.visible = noite > 0.03;
       _p.setFromMatrixPosition(camera.matrixWorld);
-      for (const o of miudo) o.m.visible = o.m.geometry.boundingBox.distanceToPoint(_p) < (leve ? LONGE_MIUDO_CELULAR : longe);
+      brilho.m.material.uniforms.uLonge.value = camera.far;
+      const perto = (leve ? LONGE_MIUDO_CELULAR : longe) * Math.max(1, camera.projectionMatrix.elements[5] / 1.3);      // a luneta aproxima
+      for (const o of miudo) o.m.visible = o.m.geometry.boundingBox.distanceToPoint(_p) < perto;
       linhas.m.visible = linhas.m.geometry.boundingSphere.distanceToPoint(_p) < 160;
     },
   };
@@ -90,7 +107,18 @@ function arruma(K) {
   const G = 4, grade = new Map();
   for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
   const perto = (x, z) => grade.get(Math.floor(x / G) * 1000 + Math.floor(z / G)) || [];
-  K.dentroDePeca = (x, y, z) => perto(x, z).some(b => !b.noBullet && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1);
+  K.dentroDePeca = (x, y, z) => { for (const b of perto(x, z)) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1 && !b.noBullet) return true; return false; };
+  /* face de móvel a menos de 10 cm da parede ou do chão: do lado de cá ninguém a vê */
+  const _q = [0, 0, 0];
+  K.colada = (lado, f, u0, u1, v0, v1) => {
+    const x = lado === 'L' || lado === 'O', y = lado === 'T' || lado === 'B', s = lado === 'L' || lado === 'S' || lado === 'T' ? 0.1 : -0.1, du = (u1 - u0) * 0.04, dv = (v1 - v0) * 0.04;
+    for (let i = 0; i < 5; i++) {
+      const u = i === 4 ? (u0 + u1) / 2 : i & 1 ? u1 - du : u0 + du, v = i === 4 ? (v0 + v1) / 2 : i & 2 ? v1 - dv : v0 + dv;
+      _q[0] = x ? f + s : u; _q[1] = y ? f + s : v; _q[2] = x ? u : y ? v : f + s;
+      if (!K.dentroDePeca(..._q)) return false;
+    }
+    return true;
+  };
   /* o quanto da face está encostado noutras caixas: 2 é tudo (não se desenha), 1 é um pedaço, 0 é nada. Soma as
      vizinhas: a parede atrás de duas casas não some atrás de nenhuma sozinha */
   K.tapada = (b, lado, u0, u1, v0, v1) => {
@@ -104,7 +132,7 @@ function arruma(K) {
       R.push([a0, a1, c0, c1]);
     }
     if (R.length < 2) return R.length;
-    const corte = (k, a, b_) => [a, ...R.flatMap(r => [r[k], r[k + 1]]).filter(q => q > a && q < b_).sort((p, q) => p - q), b_], us = corte(0, u0, u1), vs = corte(2, v0, v1);
+    const corte = (k, a, b_) => { const l = [a, b_]; for (const r of R) { if (r[k] > a) l.push(r[k]); if (r[k + 1] < b_) l.push(r[k + 1]); } return l.sort((p, q) => p - q); }, us = corte(0, u0, u1), vs = corte(2, v0, v1);
     for (let i = 1; i < us.length; i++) for (let k = 1; k < vs.length; k++) { const u = (us[i - 1] + us[i]) / 2, v = (vs[k - 1] + vs[k]) / 2; if (!R.some(r => u > r[0] && u < r[1] && v > r[2] && v < r[3])) return 1; }
     return 2;
   };
@@ -243,7 +271,7 @@ function escadarias(K) {
       const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));
       const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7, tr: T.RENTE }) : E(P.CIMENTO, 0xa79d8c, { sem: i, tr: T.RENTE }), pis = principal || q.uso === 'alto' ? E(P.AZULEJO, 0xa8402c, { sem: 90 + (i % 3) * 5 }) : E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
       o.face('O', a, z0, z1, y - 0.05, y1, esp); o.face('T', y1, a, b, z0, z1, pis);
-      if (principal) for (const l of ['N', 'S']) o.face(l, l === 'N' ? z0 : z1, a, b, y1 - 0.35, y1, pis);
+      if (principal) for (const [l, z, d] of [['N', z0, -0.04], ['S', z1, 0.04]]) if (Math.min(heightAt(a, z + d), heightAt(b, z + d)) < y1 - 0.03 && !K.dentroDePeca((a + b) / 2, y1 + 0.3, z + d * 14)) o.face(l, z, a, b, y1 - 0.35, y1, pis);
       y = y1;
     }
   }
@@ -278,12 +306,13 @@ function malhaDeFios() {
   return { m: l, enche(fios) { g.setAttribute('position', new THREE.Float32BufferAttribute(fios, 3)); g.computeBoundingSphere(); } };
 }
 /* o halo de cada lâmpada e janela acesa: de longe, é ele que faz o morro virar um
-   enxame. Cresce de perto e nunca passa de um borrão */
+   enxame. Cresce de perto e nunca passa de um borrão. Apaga até o fim da vista da câmera (420 m no PC, 300 no
+   celular e no headset), e pela distância: pela profundidade, a luz cortada de frente acendia no canto da tela */
 function malhaDeHalos(u) {
   const g = new THREE.BufferGeometry();
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { uNoite: u.uNoite, uTempo: u.uTempo }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; varying float vMiolo; uniform float uNoite; uniform float uTempo;
+    uniforms: { uNoite: u.uNoite, uTempo: u.uTempo, uLonge: { value: 420 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; varying float vMiolo; uniform float uNoite; uniform float uTempo; uniform float uLonge;
       void main() {
         vec4 v = modelViewMatrix * vec4( position, 1.0 );
         gl_Position = projectionMatrix * v;
@@ -291,12 +320,12 @@ function malhaDeHalos(u) {
         gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, max( 46.0, aHalo.w * 12.0 ) );
         vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco nasce dentro da caixa-d'água, sem miolo
         gl_Position.z -= vMiolo * 0.00002 * gl_Position.w;
-        vCor = aHalo.rgb * uNoite * treme * smoothstep( 420.0, 200.0, d ) * mix( 1.5, 0.22, smoothstep( 70.0, 10.0, d ) );
+        vCor = aHalo.rgb * uNoite * treme * ( 1.0 - smoothstep( min( 200.0, uLonge * 0.75 ), uLonge, length( v.xyz ) ) ) * mix( 0.22, 1.5, smoothstep( 10.0, 70.0, d ) );
       }`,
     fragmentShader: `varying vec3 vCor; varying float vMiolo;
       void main() {
         float r = length( gl_PointCoord - 0.5 ) * 2.0, k = max( 0.0, 1.0 - r );
-        gl_FragColor = vec4( vCor * ( k * k * 0.55 + vMiolo * 1.5 * smoothstep( 0.35, 0.0, r ) ), 1.0 );
+        gl_FragColor = vec4( vCor * ( k * k * 0.55 + vMiolo * 1.5 * ( 1.0 - smoothstep( 0.0, 0.35, r ) ) ), 1.0 );
         #include <colorspace_fragment>
       }`,
   }));

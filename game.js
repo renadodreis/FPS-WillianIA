@@ -273,7 +273,9 @@ const __randNativo = Math.random;
 async function cederVezNoBoot() {
   const semeado = Math.random;
   Math.random = __randNativo;
-  try { await new Promise(resolve => setTimeout(resolve, 0)); }
+  /* Aba escondida (a partida recarrega a página de todos): lá o navegador atende o setTimeout uma vez por segundo, e o boot de
+     3 s levava 22: quem perdia a contagem de 10 s virava espectador. A mensagem não espera. */
+  try { await new Promise(resolve => { if (!document.hidden) { setTimeout(resolve, 0); return; } const c = new MessageChannel(); c.port1.onmessage = resolve; c.port2.postMessage(0); }); }
   finally { Math.random = semeado; }
 }
 async function bootFase(label) {
@@ -726,6 +728,7 @@ const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.Po
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
+  prewarm.sombras();
   if (prewarmBusy || nowMs < prewarmNextAt) return;
   prewarmBusy = true;
   prewarmNextAt = nowMs + 1000;
@@ -1107,9 +1110,10 @@ const treeSpots = []; // posições das árvores (LOD + minimapa)
   registrarObstaculos('tree');
 }
 await bootFase('construções e árvores');
-/* a malha e a tinta do morro saem em fatias, com a vez cedida a cada ~25 ms: de uma vez travariam o menu.
-   Não consomem sorteio: os objetos do three nasceram no createStructures */
-for (let t = performance.now(), f = Structures.favela.desenho.monta; !f.next().done;) if (performance.now() - t > 25) { await cederVezNoBoot(); t = performance.now(); }
+/* a malha do morro sai em fatias, com a vez cedida a cada ~25 ms: de uma vez travaria o menu. A tinta sai em outro núcleo, e
+   se ainda não chegou ('espera') o boot segue: o `update` do primeiro quadro a recebe. Não consomem sorteio: os objetos do
+   three nasceram no createStructures */
+for (let t = performance.now(), f = Structures.favela.desenho.monta, q; !(q = f.next()).done && q.value !== 'espera';) if (performance.now() - t > 25) { await cederVezNoBoot(); t = performance.now(); }
 
 /* re-balanceia LOD por distância (perto = detalhada, longe = barata) */
 const TREE_LOD_DIST = 70;
@@ -6211,7 +6215,7 @@ window.__game = {
   get Secrets() { return Secrets; },
   buildChest: () => buildChest(csmMat), // QA: o modelo do baú
   /* baús da partida online e o que sai deles (js/bausdapartida.js), para o br-game.js */
-  criarBausDaPartida: () => criarBausDaPartida({ scene, csmMat, groundAt, farol: Pickups.farol }),
+  criarBausDaPartida: () => criarBausDaPartida({ scene, csmMat, groundAt, farol: Pickups.farol, emXR: () => XR.presenting }),
   criarSaque: () => criarSaque({ arsenal, inventory, player, armaNaMao: () => gun, equipar: switchWeapon }),
   WeaponModels, FpBody, WeaponRig, Climate, Cover,
   csmDebug: {

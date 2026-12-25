@@ -133,11 +133,39 @@ describe('prewarm — fila de assets tardios', () => {
     assert.equal(pw.stats.queued, 0);
   });
 
+  /* o menu só corta de plano com a fila vazia (`mayTour`, game.js): ela dizia zero assim que o flush começava */
+  it('enquanto o flush trabalha, a fila não diz que acabou', async () => {
+    let solta; const renderer = fakeRenderer(); renderer.compileAsync = () => new Promise(r => { solta = r; });
+    const pw = P.createPrewarm({ renderer, scene: node([node([], mat())]), camera });
+    pw.schedule(node([node([], mat())]));
+    const f = pw.flush(); assert.equal(pw.stats.queued, 2); solta(); await new Promise(setImmediate);
+    assert.equal(pw.stats.queued, 1, 'a cena ainda não foi aquecida'); solta(); await f; assert.equal(pw.stats.queued, 0);
+  });
+
   it('flush com fila vazia ainda cobre a cena principal', async () => {
     const renderer = fakeRenderer();
     const root = node([node([], mat())]);
     await P.createPrewarm({ renderer, scene: root, camera }).flush();
     assert.equal(renderer.calls.compileAsync, 1);
+  });
+});
+
+/* O programa da sombra não sai do `compile`, e a chave dele conta as luzes: no headset (4 cascatas viram 2) o primeiro baú que
+   projetava sombra compilava com o jogador andando. No jogo de verdade: test/eventos-vr, 1 a 2 programas no caminho do comboio
+   sem a chamada de game.js ou sem o `needsUpdate`, 0 com os dois. */
+describe('prewarm — um de cada tipo passa pelo mapa de sombra no menu', () => {
+  it('o mais leve de cada tipo fica sem o corte pela vista por 8 desenhos, e volta como era; mudou a conta de luzes, de novo', async () => {
+    const T = await import('three'), cena = new T.Scene(), sol = new T.DirectionalLight(), sol2 = new T.DirectionalLight(), geo = n => new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    const m = new T.MeshStandardMaterial(), leve = new T.Mesh(geo(30), m), pesado = new T.Mesh(geo(300), m), muitos = new T.InstancedMesh(geo(30), m, 4), escondido = new T.Mesh(geo(3), m), semSombra = new T.Mesh(geo(3), m);
+    for (const o of [leve, pesado, muitos, escondido]) o.castShadow = true; escondido.visible = false; cena.add(sol, sol2, pesado, leve, muitos, escondido, semSombra);
+    let dele = 0; leve.onBeforeShadow = () => { dele++; }; const meu = leve.onBeforeShadow, prof = new T.MeshDepthMaterial();
+    const pw = P.createPrewarm({ renderer: { shadowMap: { enabled: true } }, scene: cena, camera: new T.PerspectiveCamera() }), soltos = () => [leve, pesado, muitos, escondido, semSombra].map(o => !o.frustumCulled);
+    const desenha = (o, n) => { for (let i = 0; i < n; i++) o.onBeforeShadow(null, o, null, null, o.geometry, prof, null); };
+    pw.sombras(); pw.sombras(); assert.deepEqual(soltos(), [true, false, true, false, false]);
+    desenha(leve, 7); assert.ok(!leve.frustumCulled); desenha(leve, 1); desenha(muitos, 8);
+    assert.deepEqual(soltos(), [false, false, false, false, false]); assert.equal(leve.onBeforeShadow, meu, 'o gancho do próprio objeto se perdeu'); assert.equal(dele, 8); assert.equal(prof.version, 16, 'o three só confere o programa com o `needsUpdate`');
+    pw.sombras(); assert.deepEqual(soltos(), [false, false, false, false, false], 'aqueceu duas vezes a mesma conta de luzes');
+    cena.remove(sol2); pw.sombras(); pw.sombras(); assert.deepEqual(soltos(), [true, false, true, false, false]);
   });
 });
 

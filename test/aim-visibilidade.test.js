@@ -577,6 +577,49 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
       `a oclusão tirou a assistência de ${perdidos.length} de ${base.length} alvos VISÍVEIS:\n${resumo(perdidos)}`);
   });
 
+  /* O MORRO tem o que a varredura não tem: telhado, toldo, varal, grade e folha que a bala atravessa e a tela mostra.
+     O esconderijo sai da MALHA desenhada (raycast do three), não do teste de visada do jogo: os três centros de acerto com
+     desenho na frente e pelo menos um livre para o tiro. Atirador e alvo a pé, em nós do caminho, o alvo sem encostar em parede. */
+  it('dado o morro, com desenho que a bala atravessa na frente do alvo, então 0 px ⇒ sem assistência e sem tiro', async () => {
+    const r = await h.play(() => {
+      const G = window.QA.G, MP = window.QA.MP, THREE = MP.THREE, V = window.VIS, cam = MP.camera, O = G.Oclusao;
+      const F = G.Structures.favela, nos = F.montada.caminhos.nos, malhas = F.desenho.malhas.filter(m => m.isMesh && !m.material.transparent && !m.material.isShaderMaterial);
+      let seed = 12345; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+      const no = () => nos[Math.floor(rnd() * nos.length)], ray = new THREE.Raycaster(), olho = new THREE.Vector3(), pares = []; ray.near = 0.1;
+      const encosta = (x, y, z) => F.montada.pecas.some(b => !b.noCollide && b.y1 > y + 0.3 && b.y0 < y + 1.7 && Math.max(b.x0 - x, x - b.x1, 0) ** 2 + Math.max(b.z0 - z, z - b.z1, 0) ** 2 < 0.42 ** 2);
+      window.QA.reset(nos[0].x, nos[0].z); window.QA.tick(30); O.prontoJa(); for (const m of malhas) m.visible = true;
+      let tapados = 0, livres = 0;
+      for (let i = 0; i < 90000 && tapados < 60; i++) {
+        const A = no(), n = no(), an = rnd() * 6.283, rr = rnd() * 1.2, B = { x: n.x + Math.cos(an) * rr, y: n.y, z: n.z + Math.sin(an) * rr }, d = Math.hypot(A.x - B.x, A.y - B.y, A.z - B.z);
+        if (d < 4 || d > 45) continue;
+        olho.set(A.x, A.y + 1.62, A.z);
+        const partes = [[1.66, 0.28], [1.1, 0.42], [0.45, 0.34]].map(([alto, raio]) => { const v = new THREE.Vector3(B.x, B.y + alto, B.z).sub(olho), l = v.length(); return { v: v.normalize(), l, raio }; });
+        if (!partes.some(p => MP.rayBlockedAt(olho, p.v, p.l) >= p.l - p.raio) || encosta(B.x, B.y, B.z)) continue;
+        const tapa = partes.every(p => { ray.set(olho, p.v); ray.far = p.l - 0.3; return ray.intersectObjects(malhas, false).length; });
+        if (tapa) tapados++; else if (++livres > 15) continue;
+        pares.push([A, B, d, tapa]);
+      }
+      const t = V.alvo();
+      return pares.map(([A, B, d, tapa]) => {
+        G.Env.weather = 'limpo'; window.QA.reset(A.x, A.z); window.QA.tick(2); cam.position.set(A.x, A.y + 1.62, A.z);
+        t.group.position.set(B.x, B.y, B.z); t.alive = true; t.group.visible = true; t.group.updateMatrixWorld(true);
+        const c = new THREE.Vector3(B.x, B.y + 1.1, B.z).sub(cam.position);
+        cam.quaternion.setFromEuler(new THREE.Euler(Math.atan2(c.y, Math.hypot(c.x, c.z)), Math.atan2(-c.x, -c.z), 0, 'YXZ')); cam.updateMatrixWorld(true); F.desenho.update(cam, 0);
+        const p = V.px(t), v = V.veredito(t), tampa = O.tampa; O.tampa = () => false;
+        let base; try { base = V.veredito(t); } finally { O.tampa = tampa; }
+        const m = q => [q.x, q.y, q.z].map(k => +k.toFixed(2));
+        return { tag: tapa ? 'morro' : 'morro livre', dist: +d.toFixed(1), px: p.px, caixa: p.caixa, age: v.age, fire: v.fire, ageBase: base.age, atirador: m(A), alvo: m(B) };
+      });
+    });
+    const zero = r.filter(c => c.px === 0), livres = r.filter(c => c.tag === 'morro livre' && c.px > 200 && c.ageBase);
+    console.log(`  [morro] ${r.length} casos, ${zero.length} com 0 px: ${zero.filter(vaza).length} vazamentos agora, ${zero.filter(vaza_antes).length} com a linha de visada antiga · ` +
+      `controle: ${livres.length} visíveis assistidos antes, ${livres.filter(c => c.age).length} agora`);
+    assert.ok(zero.filter(vaza_antes).length >= 8, `cenário: só ${zero.length} escondidos por desenho que a bala atravessa`);
+    assert.deepEqual(zero.filter(vaza), [], `a assistência/automático agiu em quem a tela não mostra:\n${resumo(zero.filter(vaza))}`);
+    assert.ok(livres.length >= 6, `cenário: só ${livres.length} alvos visíveis assistidos antes`);
+    assert.ok(livres.filter(c => !c.age).length <= livres.length * 0.1, `a oclusão tirou a assistência de quem a tela mostra:\n${resumo(livres.filter(c => !c.age))}`);
+  });
+
   it('dado o custo por quadro, então a oclusão cabe no celular (raios com teto, microssegundos por raio, memória)', async () => {
     const r = await h.play(() => {
       const G = window.QA.G, MP = window.QA.MP, O = G.Oclusao;
@@ -632,12 +675,16 @@ describe('A2/A8 na tela — assistência e automático só em quem a tela mostra
           }
         }
         O.prontoJa();
-        const e = O.estado();
-        return { kb: e.kb, malhas: e.malhas, formas: e.formas };
+        const e = O.estado(1e5);
+        return { kb: e.kb, malhas: e.malhas, formas: e.formas, tris: e.top.reduce((n, m) => n + m.tris, 0), casas: e.top.filter(m => m.nome.startsWith('favelaCasca')).length };
       }, gx);
     }
-    console.log(`  [mapa inteiro] 169 lugares: ${mapa.malhas} malhas, ${mapa.formas} formas, ${mapa.kb} KB de grade`);
-    assert.ok(mapa.malhas > 450, `cenário: só ${mapa.malhas} malhas registradas no mapa inteiro`);
+    console.log(`  [mapa inteiro] 169 lugares: ${mapa.malhas} malhas, ${mapa.tris} triângulos, ${mapa.formas} formas, ${mapa.kb} KB de grade`);
+    /* Contava malhas (> 450), e o número caiu de 598 para 324 sem nada desenhado sair do registro: o baú era 8 malhas e virou 2
+       (51 baús × 8 = 408; hoje 69 × 2 = 138), e o resto é o mesmo mais as duas metades do morro. O que enche a grade é triângulo:
+       252 mil antes, 333 mil hoje. */
+    assert.ok(mapa.tris > 280000, `cenário: só ${mapa.tris} triângulos registrados no mapa inteiro`);
+    assert.equal(mapa.casas, 2, 'as casas do morro ficaram fora do registro');
     assert.ok(mapa.kb < 8192, `${mapa.kb} KB de grade com o mapa inteiro visitado`);
   });
 

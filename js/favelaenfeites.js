@@ -234,7 +234,8 @@ function mato(K) {
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
     if (naEscada(x, z) || publico(x, z)) continue;
     const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
-    if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(K, o, x, y, z, r); }
+    // a folha chega a 1,7 m: a 1,5 da casa ela tapava o letreiro da loja
+    if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 2.6)) { bananas++; bananeira(K, o, x, y, z, r); }
     else if (tufos < 44 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(K, o, x, y, z, r); }
   }
   // o terraço pequeno atrás do arrimo é quintal: a bananeira passa por cima do muro e a rua vê
@@ -253,7 +254,7 @@ function capim(K, o, x, y, z, r) {
   }
 }
 function bananeira(K, o, x, y, z, r) {
-  const h = 1.5 + r() * 1.2; K.anota({ x0: x - 1, x1: x + 1, y0: y + h - 0.2, y1: y + h + 0.5, z0: z - 1, z1: z + 1 }); o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 6, E(P.LISO, 0x8f9a55, { ao0: 0.55 }), { tampa: null });
+  const h = 1.5 + r() * 1.2; K.anota({ x0: x - 1.7, x1: x + 1.7, y0: y + h - 0.2, y1: y + h + 0.5, z0: z - 1.7, z1: z + 1.7 }); K.anota({ x0: x - 0.12, x1: x + 0.12, y0: y, y1: y + h, z0: z - 0.12, z1: z + 0.12 }); o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 6, E(P.LISO, 0x8f9a55, { ao0: 0.55 }), { tampa: null });
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * PI * 2 + r() * 0.5, l = 1.1 + r() * 0.6, c = Math.cos(a), s = Math.sin(a), g = 0.19, e = E(P.LISO, [0x5c9a3a, 0x6fae48, 0x4c8a34][i % 3], { sem: i * 31, ao0: 0.78 });
     const p = (t, k, d) => [x + c * l * t - s * g * k, y + h + d, z + s * l * t + c * g * k];

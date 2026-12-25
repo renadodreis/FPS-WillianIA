@@ -38,6 +38,20 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   });
   after(async () => { if (h) await h.close(); });
 
+  /* fundir uma cara do baú leva de 6 a 14 ms no PC, 4 a 5 vezes isso no celular, e caía no primeiro saque da partida.
+     Conta as geometrias que nascem (o three as numera). Com `BRILHO.VAZIO` fundido na hora: 80 no primeiro saque */
+  it('o primeiro baú saqueado, no solo e na partida, não monta malha no meio do jogo; o do golem também não', async () => {
+    const r = await h.play(() => {
+      const T = window.__MP.THREE, G = window.__game, conta = f => { const a = new T.BufferGeometry().id; f(); return new T.BufferGeometry().id - a - 1; };
+      const [s, q] = G.Structures.chestSpots.map(b => b.arte), dado = key => ({ key, x: 40, y: 0, z: 40, ry: 0 }), B = G.criarBausDaPartida(); B.montar([dado('teste')]);
+      const out = { solo: conta(() => { s.glow.emissiveIntensity = 0.12; s.loot.visible = false; }), avesso: conta(() => { q.loot.visible = false; q.glow.emissiveIntensity = 0.12; }), partida: conta(() => { B.abrir('teste'); B.andar(1); }), saqueado: !B.lista[0].loot.visible };
+      const novo = conta(() => B.montar([dado('outro')])), lendario = conta(() => B.lendario(dado('boss'))); out.golem = lendario - novo;
+      for (const b of B.lista) b.g.removeFromParent(); G.Interact.recomecar(); return out;
+    });
+    console.log('      ' + JSON.stringify(r)); assert.ok(r.saqueado, 'cenário: o baú da partida não foi saqueado');
+    assert.deepEqual([r.solo, r.avesso, r.partida, r.golem], [0, 0, 0, 0], 'geometrias montadas em jogo');
+  });
+
   it('todo baú assenta no chão desenhado: nem enterrado na calçada, nem no ar', async () => {
     const r = await h.play(quinasDosBaus, 'solo');
     const piores = r.map(b => [pior(b), b]).sort((a, b) => b[0] - a[0]);

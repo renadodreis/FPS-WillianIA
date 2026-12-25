@@ -47,3 +47,20 @@ describe('progresso do boot (Chrome headless)', { skip: !CHROME && 'Chrome não 
     assert.ok(!/CARREGANDO/i.test(texto), `botão ainda diz "carregando" com o boot pronto: "${texto}"`);
   });
 });
+
+/* A PARTIDA SEGUINTE RECARREGA A PÁGINA DE TODOS, e quem está com a aba escondida monta o mundo escondido. Lá o Chrome atende
+   `setTimeout` uma vez por segundo, e cada vez cedida pelo boot virava um segundo. Medido no Chrome com a janela minimizada e o
+   estrangulamento de verdade: 21,9 s contra 3,7 s à vista (28 vezes cedidas); quem não acabava em 10 s entrava espectador. Hoje, 4,6 s.
+   O puppeteer desliga esse estrangulamento: aqui a página o imita (a aba se diz escondida, e o temporizador espera o segundo cheio).
+   Com o `setTimeout` de volta em `cederVezNoBoot` (game.js): 23,9 s de espera. */
+describe('boot com a aba escondida', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  it('ceder a vez não custa um segundo cada', async t => {
+    const escondida = `(() => { Object.defineProperty(document, 'hidden', { get: () => true }); const st = window.setTimeout.bind(window); window.__espera = [];
+      window.setTimeout = (f, ms, ...a) => { if (ms || window.__game) return st(f, ms, ...a); const t = performance.now(); return st((...x) => { window.__espera.push(performance.now() - t); f(...x); }, 1000 - t % 1000, ...a); }; })()`;
+    const h = await bootGame({ port: 3427, autoStart: false, online: false, initScripts: [escondida] });
+    try {
+      const r = await h.play(() => ({ esperas: window.__espera.length, s: window.__espera.reduce((a, b) => a + b, 0) / 1000, fases: window.__game.MenuGate.bootFases.length }));
+      t.diagnostic(JSON.stringify(r)); assert.ok(r.fases >= 4, 'cenário: o boot não anunciou fases'); assert.ok(r.s < 8, `${r.s.toFixed(1)} s de boot só esperando o relógio, em ${r.esperas} esperas`);
+    } finally { await h.close(); }
+  });
+});
