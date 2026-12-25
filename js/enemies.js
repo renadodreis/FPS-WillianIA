@@ -227,6 +227,7 @@ export function createEnemies(deps) {
       hitSpheres() { return this.corpo.esferas(); },
       damage(dmg, hitPos, dir, head) {
         if (!this.alive) return false;
+        const tinha = this.health + this.colete;
         if (this.colete > 0) {                    // placa: a da farda segura metade, a do plano o golpe todo; quebrada, some do corpo
           const seg = Math.min(this.colete, plan && plan.placa ? dmg : dmg * 0.5); this.colete -= seg; dmg -= seg;
           if (this.colete <= 0) { this.corpo.classe &= ~CLASSE.COLETE; if (SFX.pop) SFX.pop(); }
@@ -237,6 +238,7 @@ export function createEnemies(deps) {
         this.flinchT = 1; this.corpo.sentir(hitPos, dir, dmg); // a parte atingida reage (js/reacao.js)
         // levar tiro acorda o inimigo
         if (M) M.ferido?.(this, dmg);
+        this.emVao = this.health + this.colete >= tinha;      // a mente segurou a vida (o chefe do morro trocando de lugar): a tela não diz que o golpe valeu
         this.lastKnown.copy(player.pos); this.medo = 1; this.provocadoAte = D.relogio + 10; this.losT = this.agora;
         if (!M && (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA')) this.fsm = 'PERSEGUIR';
         if (this.health <= 0) { this.die(dir, head ? 'na cabeça' : null); return true; }
