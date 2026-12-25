@@ -277,6 +277,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   /* o par de cada um, no objeto */
   for (const c of civis) c.par = c.L.par >= 0 ? civis[c.L.par] : null;
   for (const c of civis) if (c.par && !c.par.par) c.par.par = c;
+  for (const c of civis) renascer(c);                // quem senta já nasce sentado: longe, ninguém pensa
   const passos = civis.map(c => c);
 
   function morrer(c, dir, causa) {
@@ -463,7 +464,6 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     P.agacha += ((c.estado === 'ESCONDE' ? 1 : 0) - P.agacha) * Math.min(1, dt * 4);
     P.senta = c.sentado * c.sentado * (3 - 2 * c.sentado);
     P.fala += ((c.estado === 'ROTINA' ? c.fala : 0) - P.fala) * Math.min(1, dt * 3);
-    if (c.L.banco) { P.assento = (c.L.banco.topo - c.group.position.y) / c.L.escala + 0.1; P.recua = c.L.banco.recua / c.L.escala; }
   }
 
   /* o morto some quando ninguém o vê; volta à casa dele, minutos depois, também fora da vista */
@@ -483,6 +483,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     Object.assign(c.passo, novoPasso());
     c.corpo.classe = L.classe; c.corpo.viver();
     const P = c.corpo.pose; P.mira = P.agacha = P.fala = 0; P.senta = c.sentado; P.cabeca = 0;
+    if (L.banco) { P.assento = (L.banco.topo - L.y) / L.escala + 0.1; P.recua = L.banco.recua / L.escala; }
   }
 
   function update(dt, t) {
