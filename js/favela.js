@@ -599,16 +599,17 @@ function fazerLugares(O, C) {
 
 /* ---------------- os muros: a divisa do morro e o da mansão ---------------- */
 function erguerMuros(O) {
-  /* muro em trechos, com o topo `alto` acima do chão mais alto dos dois lados: ninguém pula */
+  /* muro em trechos, com o topo `alto` acima do chão mais alto dos dois lados: ninguém pula.
+     Na divisa conta também o chão a 3 m: a encosta de fora sobe, e quem corre de lá passava por cima */
   const muro = (x0, x1, z0, z1, alto, parte = 'muro', trecho = 4.2) => {
     const emX = x1 - x0 > z1 - z0, L = emX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(L / trecho));
     for (let i = 0; i < n; i++) {
       const u = L * i / n, v = L * (i + 1) / n, [a, b, c, d] = emX ? [x0 + u, x0 + v, z0, z1] : [x0, x1, z0 + u, z0 + v];
-      O.caixa(a, b, O.fundo(a, b, c, d), O.cume(a - 0.6, b + 0.6, c - 0.6, d + 0.6) + alto, c, d, parte);
+      const longe = parte === 'divisa' && a > 488 ? O.cume(a - 3, b + 3, c - 3, d + 3) + 1.9 : -99;
+      O.caixa(a, b, O.fundo(a, b, c, d), Math.max(longe, O.cume(a - 0.6, b + 0.6, c - 0.6, d + 0.6) + alto), c, d, parte);
     }
   };
-  muro(frenteEm(-38), 539.6, -38.1, -37.8, 2.6, 'divisa');
-  muro(frenteEm(88.4), 539.6, 88.1, 88.4, 2.6, 'divisa');
+  for (const [z0, z1] of [[-38.1, -37.8], [88.1, 88.4]]) { muro(frenteEm(z0), 539.6, z0, z1, 2.6, 'divisa'); muro(539.6, 549.8, z0, z1, 2.6, 'divisa', 5.1); }       // até a borda do mapa: o jogador para em x 539, o carro não
   O.caixa(517.4, 519.85, 22.5, 25.8, 25.2, 25.4, 'muro');       // a ponta do beco S6
   muro(535, 535.25, 50.15, 82.4, 2.6, 'muro', 8);                          // o arrimo da mata, a leste do último beco
   muro(533, 535, 59.6, 59.85, 2.4); muro(472.3, 472.7, 4.5, 5.5, 2.4); muro(502.3, 502.7, -7, -5.4, 2.4);      // muros de ponta: cortam a visada do pátio e das bocas de viela
@@ -863,6 +864,8 @@ function montar(fav, heightAt) {
   reservas.set(montada, () => reservar(montada, fav, heightAt));
   montada.moveis = moveisDaFavela(montada, heightAt);
   for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
+  /* o miolo, a mais de 3,5 m de onde um veículo chega: não vira corpo da física deles, que custa a cada passo em qualquer ponto do mapa */
+  for (const p of montada.pecas) if (p.x0 > Math.max(468, frenteEm(p.z0) + 6, frenteEm(p.z1) + 6) && p.x1 < 534 && p.z0 > F.Z0 + 7 && p.z1 < F.Z1 - 7) p.semCarro = true;
   return montada;
 }
 
