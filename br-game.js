@@ -356,6 +356,7 @@
         victimAlive: !!(rp && rp.alive),
         shooterImmune: iAmImmune(),
         victimImmune: !!rp && remoteImmune(rp),
+        impact: _impactArr, victim: targetId,
       });
       if (!verdict.ok) return;
       socket.emit('explosionHit', {
@@ -428,6 +429,7 @@
           distImpactToVictim: distAoVeiculo(item, impacto.x, impacto.y, impacto.z),
           playing: matchRunning(), shooterAlive: !MP.player.dead, victimAlive: item.inteiro,
           shooterImmune: iAmImmune(), victimImmune: false,
+          impact: [impacto.x, impacto.y, impacto.z], victim: 'v' + item.id,
         });
         const noVeiculo = VEI.regra.danoExplosivoNoVeiculo(kind, verdict.dmg);
         if (!verdict.ok || !veiculoCabe(now, noVeiculo)) return;
@@ -448,26 +450,33 @@
 
     /* dano de área (granada/bazuca) nos jogadores remotos e no boss —
        sem isto explosivo era inútil no BR (só feria bots do modo solo) */
-    window.__BR_splash = function (p, radius, maxDmg, kind = 'GRANADA') {
+    window.__BR_splash = function (p, radius, maxDmg, kind = 'GRANADA', quem = null) {
+      /* o dano é o de js/explosivo.js (o mesmo do solo): o jogador pela
+         distância ao pé, que é o que o servidor confere; o golem pela
+         superfície do corpo, com o acerto direto do foguete. `radius` e
+         `maxDmg` ficaram na assinatura por quem já chama assim. */
+      const X = G.Grenades.Explosivo, lv = X.linhaDoVeiculo(kind);
       // a lataria também leva o estilhaço (o servidor aplica o multiplicador)
-      VEI.explosao(p, kind, radius, maxDmg);
+      VEI.explosao(p, kind, lv.raio, lv.max);
       for (const rp of window.__MP_remotePlayers) {
         if (!rp.alive) continue;
-        const d = rp.group.position.distanceTo(p);
-        if (d < radius) {
+        const pe = rp.group.position, direto = !!quem && quem.alvo === rp;
+        const d = rp.isBoss && !direto ? X.distanciaAoCorpo(p, pe, rp.hitSpheres ? rp.hitSpheres() : null, true) : pe.distanceTo(p);
+        const dmg = X.danoDaExplosao({ kind, d, alvo: rp.isBoss ? 'chefe' : 'jogador', direto, cabecaPropria: true });
+        if (dmg <= 0) continue;
+        if (!direto) {
           G.Grenades.origemDoEstilhaco(p, _bv);   // js/estilhaco.js
-          _bp.copy(rp.group.position); _bp.y += 1; _bp.sub(_bv);
+          _bp.copy(pe); _bp.y += 1; _bp.sub(_bv);
           const len = _bp.length();
           if (len > 0.01 && MP.rayBlockedAt(_bv, _bp.multiplyScalar(1 / len), len) < len - 0.15) continue;
-          const dmg = Math.round(maxDmg * (1 - d / radius) + 20);
-          // splash é área: hitPos=null (o teste de perna tirava -20% falso).
-          // Contra JOGADOR o número só aparece se o portão aceitar o dano;
-          // o GOLEM vai por `bossHit`, que não tem recusa a prever.
-          if (rp.isBoss) {
-            MP.DmgNums.spawn(rp.group.position, dmg, false);
-            rp.damage(dmg, null, { kind, impact: p });
-          } else rp.damage(dmg, null, { kind, impact: p, at: rp.group.position });
         }
+        // splash é área: hitPos=null (o teste de perna tirava -20% falso).
+        // Contra JOGADOR o número só aparece se o portão aceitar o dano;
+        // o GOLEM vai por `bossHit`, que não tem recusa a prever.
+        if (rp.isBoss) {
+          MP.DmgNums.spawn(pe, dmg, false);
+          rp.damage(dmg, null, { kind, impact: p });
+        } else rp.damage(dmg, null, { kind, impact: p, at: pe });
       }
     };
     /* O QUE SE VÊ SAI DA BOCA; O QUE ACERTA NASCE NA LINHA DE MIRA.
@@ -1268,7 +1277,9 @@
         hitSpheres: golem.hitSpheres,
         damage(dmg, hitPos, dir) {
           if (dir && dir.isVector3) golem.sentir(hitPos, dir, dmg);
-          socket.emit('bossHit', { dmg: Math.round(dmg) });
+          // explosivo diz o tipo e onde estourou: o foguete tem teto próprio no servidor, por detonação
+          const ex = dir && !dir.isVector3 && dir.kind ? dir : null;
+          socket.emit('bossHit', ex ? { dmg: Math.round(dmg), kind: ex.kind, impactPos: [ex.impact.x, ex.impact.y, ex.impact.z] } : { dmg: Math.round(dmg) });
           bossHp = Math.max(0, bossHp - dmg); // predição local
           return false;
         },

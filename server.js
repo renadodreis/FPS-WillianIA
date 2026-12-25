@@ -1190,6 +1190,31 @@ function consumirJanelas(p, dmgReq, now) {
 }
 /* e um teto do que um atirador tira de veículo por segundo (já com o
    multiplicador do explosivo) — VV.VEICULO_DANO_POR_S */
+/* FOGUETE: o teto do pedido é por tipo (a bazuca tira até 200 de um jogador e
+   600 do golem) e cada DETONAÇÃO gasta uma ficha de um balde de 3, que volta a
+   1 a cada 2,6 s (a bazuca recarrega em 2,8 s). A mesma detonação — mesmo
+   ponto, a menos de 0,5 m, em até 300 ms — fere várias vítimas com uma ficha só,
+   mas cada vítima uma vez. Sem o balde, o teto maior abriria o orçamento: com
+   ele cabem 6 detonações em 10 s, contra 40 antes. Vale em explosionHit,
+   vehicleBlast e bossHit, com o balde dividido entre os três. */
+const TETO_EXPLOSIVO = { GRANADA: 130, BAZUCA: 200 };
+const BALDE_FOGUETE = { fichas: 3, recargaMs: 2600, mesmaMs: 300, mesmaM: 0.5 };
+function detonacaoAceita(p, impact, vitima, now) {
+  const b = p.baldeFoguete || (p.baldeFoguete = { fichas: BALDE_FOGUETE.fichas, t: now, ultima: null });
+  const u = b.ultima;
+  if (u && now - u.t <= BALDE_FOGUETE.mesmaMs &&
+      Math.hypot(impact[0] - u.pos[0], impact[1] - u.pos[1], impact[2] - u.pos[2]) <= BALDE_FOGUETE.mesmaM) {
+    if (u.vitimas.has(vitima)) return false;
+    u.vitimas.add(vitima);
+    return true;
+  }
+  b.fichas = Math.min(BALDE_FOGUETE.fichas, b.fichas + (now - b.t) / BALDE_FOGUETE.recargaMs);
+  b.t = now;
+  if (b.fichas < 1) return false;
+  b.fichas -= 1;
+  b.ultima = { t: now, pos: impact.slice(0, 3), vitimas: new Set([vitima]) };
+  return true;
+}
 function consumirTetoDeVeiculo(p, dano, now) {
   p.vehWindow = (p.vehWindow || []).filter(e => now - e.t < 1000);
   if (p.vehWindow.reduce((a, e) => a + e.d, 0) + dano > VV.VEICULO_DANO_POR_S) return false;
@@ -1866,11 +1891,12 @@ io.on('connection', socket => {
     // além do raio real do splash (7,5 m + folga de lag) não existe dano
     if (Math.hypot(impact[0] - victim.pos[0], impact[1] - victim.pos[1], impact[2] - victim.pos[2]) > 12) return;
     const now = Date.now();
+    if (kind === 'BAZUCA' && !detonacaoAceita(p, impact, d.targetId, now)) return;
     p.hitWindow = p.hitWindow.filter(t => now - t < 1000);
     if (p.hitWindow.length >= 12) return;
     p.hitWindow.push(now);
-    // teto = dano máximo real no epicentro (110 * 1 + 20); orçamento é o mesmo dos tiros
-    const dmgReq = Math.min(Math.max(+d.dmg || 0, 0), 130);
+    // teto = dano máximo real no epicentro, por tipo (js/explosivo.js); orçamento é o mesmo dos tiros
+    const dmgReq = Math.min(Math.max(+d.dmg || 0, 0), TETO_EXPLOSIVO[kind]);
     if (dmgReq <= 0) return;
     p.dmgWindow = (p.dmgWindow || []).filter(e => now - e.t < 1000);
     if (p.dmgWindow.reduce((a, e) => a + e.d, 0) + dmgReq > 520) return;
@@ -1923,6 +1949,7 @@ io.on('connection', socket => {
     // o estilhaço (7,5 m + folga de lag) até a lataria: centro + raio do tipo
     if (dist3(impact, veh) > 12 + VV.TIPOS[veh.tipo].raio) return;
     const now = Date.now();
+    if (kind === 'BAZUCA' && !detonacaoAceita(p, impact, 'v' + veh.id, now)) return;
     const dmgReq = Math.min(Math.max(+d.dmg || 0, 0), VV.EXPLOSIVO_MAX);
     const dano = VV.danoExplosivoNoVeiculo(kind, dmgReq);
     if (!consumirJanelas(p, dmgReq, now) || !consumirTetoDeVeiculo(p, dano, now)) return;
@@ -2046,8 +2073,14 @@ io.on('connection', socket => {
     // anti-cheat: orçamento de dano no boss (1200/s por jogador)
     const nowB = Date.now();
     p.bossWindow = (p.bossWindow || []).filter(e => nowB - e.t < 1000);
-    const dmg = Math.min(Math.max(+((d || {}).dmg) || 0, 0), 150);
+    /* o foguete que estoura no golem: até 600 (7 foguetes nos 4 200), só com o
+       ponto da explosão e uma ficha do balde; o resto, o teto de 150 */
+    const impact = d && d.kind === 'BAZUCA' && Array.isArray(d.impactPos) ? d.impactPos.slice(0, 3).map(Number) : null;
+    const foguete = !!impact && impact.length === 3 && impact.every(Number.isFinite) &&
+      Math.hypot(impact[0] - p.pos[0], impact[1] - p.pos[1], impact[2] - p.pos[2]) <= 340;
+    const dmg = Math.min(Math.max(+((d || {}).dmg) || 0, 0), foguete ? 600 : 150);
     if (dmg <= 0) return;
+    if (foguete && !detonacaoAceita(p, impact, '__boss', nowB)) return;
     if (p.bossWindow.reduce((a, e) => a + e.d, 0) + dmg > 1200) return;
     p.bossWindow.push({ t: nowB, d: dmg });
     match.bossHp = Math.max(0, match.bossHp - dmg);

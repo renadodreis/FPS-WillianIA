@@ -3797,7 +3797,7 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
 }
 /* SOLO sem sala: o estilhaço (js/grenades.js) também fere a lataria. No BR o
    br-game.js troca este gancho pelo dele, que faz o mesmo e fere os remotos. */
-if (!window.__BR_splash) window.__BR_splash = (p, raio, max, kind) => Veiculos.explosao(p, kind, raio, max);
+if (!window.__BR_splash) window.__BR_splash = (p, raio, max, kind) => { const l = Grenades.Explosivo.linhaDoVeiculo(kind); Veiculos.explosao(p, kind, l.raio, l.max); };
 
 /* ================== entrar/sair + câmera de perseguição ================== */
 let driveBlend = 0;
@@ -3980,7 +3980,7 @@ let timeScale = 1; // câmera lenta cinematográfica na morte do boss
 const BarraChefe = criarBarraDeChefe({ ui, player }), BarraNoMundo = criarBarraNoMundo({ scene });
 const Boss = createBoss({ clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, barra: BarraChefe, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state });
 /* Rockets criado APOS o Boss (dependencia declarada) — só é usado em runtime */
-const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets });
+const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets, Corpo });
 
 /* Cobertura de céu: chuva/neve não caem dentro de prédios/torre/nave e o som
    fica abafado. Fontes: footprints×altura dos lotes da cidade + TODAS as lajes

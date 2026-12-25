@@ -698,11 +698,15 @@ describe('Veículo — o servidor valida o dano reportado na lataria', () => {
     a.s.emit('state', { pos: junto(cam, 20), rotY: 0 });
     await sleep(150);
     const hp = collect(b.s, 'vehicleHp'), queima = collect(b.s, 'vehicleBurning');
-    for (let i = 0; i < 3; i++) a.s.emit('vehicleBlast', { v: cam.v, dmg: 130, kind: 'BAZUCA', impactPos: junto(cam, 1) });
+    /* três detonações DISTINTAS (a mesma, repetida, o balde do foguete já recusa
+       por vítima): só a primeira cabe no teto de 1 300/s. O número mudou com o
+       ×10 da bazuca na lataria (pedido do dono, fase 2: o foguete "capaz de
+       explodir a nave/helicóptero"); era 975 com ×7,5 */
+    for (let i = 0; i < 3; i++) a.s.emit('vehicleBlast', { v: cam.v, dmg: 130, kind: 'BAZUCA', impactPos: junto(cam, 1 + i) });
     await sleep(300);
     assert.equal(queima.length, 0);
-    assert.deepEqual(hp.map(h => h.vida), [1760 - 975]);
-    assert.equal(await vidaNoServidor(t, srv, cam.v), 1760 - 975);
+    assert.deepEqual(hp.map(h => h.vida), [1760 - 1300]);
+    assert.equal(await vidaNoServidor(t, srv, cam.v), 1760 - 1300);
   });
 
   it('dado um jogador que não é o motorista declarando estar no veículo, então a posição do veículo não muda', async t => {
