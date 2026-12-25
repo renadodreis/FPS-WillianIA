@@ -93,6 +93,39 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
     }
   });
 
+  /* quem abre um baú olha para baixo, e o aviso desce com a vista: parava em cima do "X ABRIR BAÚ" do
+     baú seguinte. Mede-se o DESENHADO, no plano da vista: os cantos do painel, os da linha do item e a
+     faixa pintada no canvas do letreiro */
+  it('olhando para o baú, de perto ou de longe, nem o aviso nem a linha do prêmio cobrem o letreiro dele', async t => {
+    const r = await h.play(async () => {
+      const { G, P, esp } = window.__E, MP = window.__MP, T = MP.THREE, cam = MP.camera, dev = window.__xrEmulado, q = new T.Quaternion(), v = new T.Vector3(), out = [];
+      G.Passos.calar(60000); G.Eventos.recomecar(); const b = G.Structures.chestSpots.find(b => !b.trancado && Math.hypot(b.x, b.z) > 60); b.cheio = true;
+      const caixa = ps => { const l = ps.map(p => { v.copy(p).applyMatrix4(cam.matrixWorldInverse); return [v.x / -v.z, v.y / -v.z]; }); return { x0: Math.min(...l.map(p => p[0])), x1: Math.max(...l.map(p => p[0])), y0: Math.min(...l.map(p => p[1])), y1: Math.max(...l.map(p => p[1])) }; };
+      const painel = o => { if (!o || !o.visible || !o.parent) return null; const g = o.geometry.parameters, w = g.width / 2, a = g.height / 2; o.updateWorldMatrix(true, false); return caixa([[-w, -a], [w, -a], [w, a], [-w, a]].map(([x, y]) => new T.Vector3(x, y, 0).applyMatrix4(o.matrixWorld))); };
+      const faixa = s => { const cv = s.material.map.image, d = cv.getContext('2d').getImageData(cv.width / 2, 0, 1, cv.height).data; let a = -1, z = -1; for (let y = 0; y < cv.height; y++) if (d[y * 4 + 3] > 100) { if (a < 0) a = y; z = y; } return [0.5 - (z + 1) / cv.height, 0.5 - a / cv.height]; };
+      const letreiro = () => {
+        const m = MP.scene.getObjectByName('xrInteracaoMarcador'), s = m && m.visible && m.children.find(o => o.isSprite); if (!s) return null;
+        const c = s.getWorldPosition(new T.Vector3()), dir = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 0), cima = new T.Vector3().setFromMatrixColumn(cam.matrixWorld, 1), [y0, y1] = faixa(s), w = s.scale.x / 2;
+        return caixa([[-w, y0], [w, y0], [w, y1], [-w, y1]].map(([x, y]) => c.clone().addScaledVector(dir, x).addScaledVector(cima, y * s.scale.y)));
+      };
+      const tapa = (a, l) => (a ? Math.max(0, Math.min(a.x1, l.x1) - Math.max(a.x0, l.x0)) * Math.max(0, Math.min(a.y1, l.y1) - Math.max(a.y0, l.y0)) / ((l.x1 - l.x0) * (l.y1 - l.y0)) : 0);
+      for (const d of [1.2, 2.2, 5]) {
+        P.pos.set(b.x, G.groundAt(b.x, b.z + d, 999), b.z + d); P.vel.set(0, 0, 0); dev.position.set(0, 1.62, 0);
+        for (const graus of [0, -10, -20, -30, -45]) {
+          q.setFromEuler(new T.Euler(graus * Math.PI / 180, 0, 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w); G.XRHud.mensagem('MISSÃO CONCLUÍDA · Baú · +2 granadas', 30000); G.XRHud.itemPego('+45 munição', 30000); await esp(1300);
+          cam.updateMatrixWorld(true); const l = letreiro(), a = painel(G.XRHud.aviso), i = painel(G.XRHud.item); if (!l || !a || !i) { out.push({ d, graus, falta: [!l, !a, !i] }); continue; }
+          out.push({ d, graus, aviso: +tapa(a, l).toFixed(2), item: +tapa(i, l).toFixed(2), acima: +(Math.atan(a.y0) * 57.3).toFixed(1) });
+        }
+      }
+      dev.quaternion.set(0, 0, 0, 1); G.XRHud.mensagem('.', 1); G.XRHud.itemPego('.', 1); return out;
+    });
+    t.diagnostic(r.map(x => `${x.d} m ${x.graus}°: ${x.falta ? 'FALTA ' + x.falta : `aviso ${x.aviso} item ${x.item} a ${x.acima}°`}`).join(' | '));
+    assert.equal(r.filter(x => x.falta).length, 0, 'cenário: letreiro, aviso ou linha do item fora da tela');
+    assert.deepEqual(r.filter(x => x.aviso > 0 || x.item > 0), [], 'um pedaço do letreiro ficou coberto (fração da área dele)');
+    /* e continua à vista: a borda de baixo a menos de 36° do centro da vista */
+    assert.ok(r.every(x => x.acima < 36), `o aviso foi parar a ${Math.max(...r.map(x => x.acima))}° acima de onde se olha`);
+  });
+
   /* na página o contador fica debaixo do radar; o headset não desenha a página */
   it('no morro, o pulso diz quantos faltam, e DOMINADO quando acabou', async t => {
     const r = await h.play(async () => {

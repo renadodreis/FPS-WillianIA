@@ -5369,8 +5369,10 @@ function sinalDeVida(dt) {
   _coracao = 0.7 + f * 1.4;   // quanto menos vida, mais depressa
   XRTato.emitir('coracao', { mao: 'left' });
 }
+let letreiroXR = null;   // o sprite do "X ABRIR BAÚ" (js/xr/xrinteract.js): nasce uma vez e volta em cada sessão
 function atualizarHudXR(dt) {
   sinalDeVida(dt);
+  if (!letreiroXR && XRInterage.montado) letreiroXR = scene.getObjectByName('xrInteracaoMarcador').children.find(o => o.isSprite);
   /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
@@ -5380,7 +5382,7 @@ function atualizarHudXR(dt) {
     cabeca: camera.getWorldPosition(_xrCabeca),
     /* o aviso central mora no espaço do RIG e persegue a cabeça amortecido:
        precisa dos dois e do passo de tempo (ver o cabeçalho de js/xr/xrhud.js) */
-    rig: XR.rig, camera, dt,
+    rig: XR.rig, camera, dt, letreiro: letreiroXR,
   });
 }
 
