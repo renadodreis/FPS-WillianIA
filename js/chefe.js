@@ -48,7 +48,7 @@ const LICAO = { rajada: 'DONO DO MORRO · saia da reta vermelha antes de ela pis
 const OURO = '#ffcf4a', plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function criarChefe({ morro, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat = m => m, SFX = {}, FX = null, playerDamage, explodir = () => {},
-  Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, noHeadset = () => false, semente = 1 }) {
+  heli = null, Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, noHeadset = () => false, semente = 1 }) {
   const { sala, recuos: [sacada, cobertura, jardim], ...casa } = morro.chefe, C = morro.casas.find(c => c.id === 'MANSAO');
   const R = criarRotas(morro.caminhos, undefined, (p, q) => daParaCortar(p, q)), nos = R.nos, D = diretorDe(player), sorte = sorteador(semente ^ 0xC4EFE), cena = criarCena({ scene, csmMat, sorte });
   /* os quatro lugares dele: o nó de cada um, até onde vai, e os pontos em que ele cabe */
@@ -140,7 +140,8 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     const t = o.t;
     if (!S.fase) return dormir(o);
     /* js/enemies.js só avisa do barulho quem está de patrulha: acordado, ele mesmo escuta */
-    if (o.ve || (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2)) sabe(player.pos, t);
+    if (state.flying && heli) { V.x = heli.x; V.y = heli.y - 0.47; V.z = heli.z; V.em = t; }      // o motor diz onde ele está, e é da cabine que ele se esconde: voando, player.pos é o chão lá embaixo
+    else if (o.ve || (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2)) sabe(player.pos, t);
     else if (lastShotInfo.t > Math.max(V.em, t - 0.4) && plano(lastShotInfo.pos, pe) < OUVE_M) sabe(lastShotInfo.pos, lastShotInfo.t);
     o.estado = 'ATACAR'; o.insiste = true; o.espaco = 0.4; o.chega = 0.25;
     /* empurrado da sacada, ele ficava lá embaixo tentando pisar num ponto de cima: volta pela escada */

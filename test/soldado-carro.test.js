@@ -27,12 +27,16 @@ async function cerco(plano, raio, quantos = 3) {
 describe('Soldado contra quem dirige', () => {
   for (const [nome, plano] of [['guarda da base', { army: true }], ['robô', { army: true, tipo: 'pesado' }]]) {
     it(`${nome}: a bala é da lataria, o carro parado pega fogo, e quem está dentro sai ileso`, async () => {
-      const P = await cerco(plano, 14); let juntos = 0;
-      P.passo(90, () => { juntos = Math.max(juntos, P.quem.filter(e => (e.avisoAte || e.burstLeft) && !e.contem).length); return !P.V.queimou; });
+      const P = await cerco(plano, 14); let juntos = 0, n = 0, semDono = 0;
+      P.passo(90, () => {
+        for (; n < P.V.balas.length; n++) { const { de } = P.V.balas[n]; if (!P.quem.some(e => Math.hypot(e.group.position.x - de.x, e.group.position.z - de.z) < 0.4)) semDono++; }
+        juntos = Math.max(juntos, P.quem.filter(e => (e.avisoAte || e.burstLeft) && !e.contem).length); return !P.V.queimou;
+      });
       const levou = P.golpes.reduce((a, g) => a + g[1], 0);
       assert.equal(levou, 0, `${levou} de dano no motorista em ${P.t.toFixed(0)} s, com ${P.V.item.vida} de ${P.V.item.vidaMax} de vida no carro`);
       assert.ok(P.V.queimou, `em 90 s só ${P.V.balas.length} balas na lataria`); assert.ok(P.V.queimou > 8, `queimou em ${P.V.queimou.toFixed(1)} s: não dá tempo de sair`);
       assert.ok(juntos <= 4, `${juntos} atirando juntos`);
+      assert.equal(semDono, 0, 'a bala não diz de quem veio, e a seta do golpe aponta para o nada');
       /* a pé, os mesmos três ferem: sem isto o zero de cima não prova nada */
       P.state.driving = false; P.player.pos.x += 3; P.passo(20, () => !P.golpes.length); assert.ok(P.golpes.length, 'a pé também não o ferem');
     });

@@ -167,7 +167,7 @@ export function criarVeiculos(deps) {
     // quem está dentro sente o veículo apanhar (Warzone: "critical damage")
     if (it === meu()) {
       const k = it.vida / it.vidaMax;
-      if (k <= 0.25 && it.avisou < 2) { it.avisou = 2; avisar('⚠ DANO CRÍTICO — saia do veículo!', 1800); }
+      if (k <= 0.25 && it.avisou < 2) { it.avisou = 2; avisar(it.ref === Heli ? '⚠ DANO CRÍTICO — afaste-se ou pouse!' : '⚠ DANO CRÍTICO — saia do veículo!', 1800); }
       else if (k <= 0.5 && it.avisou < 1) { it.avisou = 1; avisar('Veículo danificado', 1400); }
     }
   }
