@@ -148,6 +148,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     const para = S.porta && t - V.em > 1.5 ? S.porta : V;
     o.olhar = o.ve ? o.rumo : Math.atan2(para.x - pe.x, para.z - pe.z);
     if (t < S.zonzo) return;
+    if (D.emGraca) { S.gesto = 0; return sumir(o); }         // acabou a cinemática da cidade: a granada que ele ia lançar não vale mais
     if (S.gesto) return arremessar(o);
     if (!aoAlcance()) return sumir(o);
     if (!e.avisoAte && !e.burstLeft && querGranada(t)) return;

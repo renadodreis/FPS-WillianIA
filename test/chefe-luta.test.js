@@ -120,6 +120,17 @@ describe('O dono do morro', () => {
     assert.equal(P.estouros.length, 0, 'granada em quem não parou');
   });
 
+  /* a destruição da cidade prende o jogador 12 s: diante dele eram de 231 a 290 de dano sem
+     defesa. E a granada que já estava na mão saía no quadro em que a vista voltava */
+  it('na destruição da cidade ele espera, sem se curar; a granada que ia lançar não sai, e 2 s depois a briga volta', async () => {
+    const P = await palco({ semente: 2 }), e = P.C.e, vida = () => e.health + e.colete; P.em(PORTA); P.andar(4); P.fere(500);
+    P.C.estado.granadaEm = 0; P.andar(12, () => !P.C.estado.gesto); assert.ok(P.C.estado.gesto && P.golpes.length > 3, 'cenário: em plena briga, com a granada na mão');
+    const golpes = P.golpes.length, tinha = vida(), onde = e.group.position.clone(); P.state.cinematic = true; P.andar(12);
+    assert.deepEqual([P.golpes.length - golpes, P.estouros.length, P.C.granada.viva], [0, 0, false], 'feriu quem estava sem comando'); assert.ok(plano(e.group.position, onde) < 1, 'andou enquanto ninguém o via');
+    P.state.cinematic = false; const t0 = P.t; P.andar(2); assert.deepEqual([P.golpes.length - golpes, P.C.granada.viva], [0, false], 'nem dois segundos para o jogador se achar'); assert.ok(vida() <= tinha, `curou-se ${vida() - tinha} durante a cinemática`);
+    P.andar(8, () => P.golpes.length === golpes); assert.ok(P.golpes.length > golpes, `${(P.t - t0).toFixed(0)} s depois e ele não voltou à briga`);
+  });
+
   it('a 60 % ele muda de lugar pelos caminhos da casa, sem cruzar com o jogador nem sair do terreno, e chama gente em cada fase', async () => {
     const foi = new Set(), c = mansao();
     for (const [onde, semente] of [[JANELA, 1], [{ x: 526.4, y: 56.48, z: 31 }, 2], [PORTA, 3], [{ x: 524, y: 56.48, z: 25 }, 4]]) {

@@ -68,6 +68,7 @@ export function createEnemies(deps) {
     pesado: { dano: [5, 9], rajada: 5, cadencia: 0.11, pausa: [1.4, 2.4], alcance: 26, erro: 0.045, aviso: 1.1, atraso: 0.576 },
   };
   const PLACA = 40;                       // o colete da farda, que segura metade do golpe até quebrar
+  const CENA_S = 2;                       // acabou a cinemática, ninguém o percebe por este tempo: é o de achar de novo onde se está
   /* IA POR DISTÂNCIA. Até 60 m pensa todo quadro; até 120 m, 15 vezes por segundo;
      além, 5. Cada um no seu quadro, e entre dois pensamentos o corpo desliza até onde
      o último o pôs: quem está na tela não dá pulo. Antes, além de 160 m, a lista
@@ -392,6 +393,11 @@ export function createEnemies(deps) {
 
   function update(dt, t) {
     D.passo(t);
+    /* A DESTRUIÇÃO DA CIDADE toma a câmera e o comando por 12 s, e parado no meio do morro o
+       jogador levava de 123 a 290 de dano sem poder fazer nada. Enquanto ela dura cada um
+       espera onde está: só cegos, cinco já o cercavam quando a vista voltava (no BR isto não roda) */
+    const cena = !!(state && state.cinematic);
+    if (cena) D.graca(CENA_S);
     for (const e of list) {
       const g = e.group;
 
@@ -482,7 +488,8 @@ export function createEnemies(deps) {
       /* ---------- FSM ---------- */
       let moveTarget = null, moveSpeed = 0, aiming = false, olhar = null;
       if (e.fsm !== 'PATRULHA') { e.wpMelhor = undefined; e.olharPara = null; } // volta à patrulha com o relógio zerado
-      if (M) {
+      if (cena) e.burstLeft = 0;
+      else if (M) {
         ordem.ve = sees; ordem.d = dPlayer; ordem.rumo = rumoP; ordem.t = t;
         ordem.estado = e.fsm; ordem.alvo = ordem.olhar = null; ordem.vel = ordem.queda = 0; ordem.chega = 0.6; ordem.espaco = 1; ordem.mira = ordem.insiste = ordem.cruzado = ordem.segue = ordem.trilho = ordem.ceu = false;
         M.decidir(e, q, ordem);

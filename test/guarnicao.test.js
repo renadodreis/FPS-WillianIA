@@ -171,6 +171,22 @@ describe('Guarnição do morro', () => {
     }
   });
 
+  /* a destruição da cidade toma a câmera e o comando por 12 s: parado na escadaria ele levava
+     de 123 a 193 de dano. E só cegar os guardas não bastava: eles iam procurá-lo onde o tinham
+     visto, e cinco já o cercavam quando a vista voltava */
+  it('na destruição da cidade, que lhe tira o comando, ninguém atira nem fecha o cerco; depois ele tem 2 s, e a briga volta', async () => {
+    for (const semente of [1, 4]) {
+      const P = await noMorro(M, { semente }), p = P.player.pos, perto = () => P.E.list.filter(e => e.alive && Math.hypot(e.group.position.x - p.x, e.group.position.z - p.z) < 6).length;
+      P.player.health = P.player.maxHealth = 1e6; P.por(484, 22.5);
+      for (let k = 0; k < 6; k++) { P.tiro.pos.copy(p); P.tiro.t = P.t; P.passo(1); }
+      const golpes = P.golpes.length, riscos = P.tracos.length, cerco = perto(); assert.ok(golpes > 3 && riscos > 10, `cenário: ${golpes} golpes em 6 s`);
+      P.state.cinematic = true; P.passo(12);
+      assert.deepEqual([P.golpes.length - golpes, P.tracos.length - riscos], [0, 0], 'atiraram em quem estava sem comando'); assert.ok(perto() <= cerco, `de ${cerco} a menos de 6 m dele foram a ${perto()}`);
+      P.state.cinematic = false; const t0 = P.t; P.passo(8, () => P.golpes.length === golpes);
+      assert.ok(P.t - t0 > 2 && P.golpes.length > golpes, `o primeiro golpe veio ${(P.t - t0).toFixed(1)} s depois de a vista voltar`);
+    }
+  });
+
   it('o chefe chama reforço, e quem ele chama chega ao andar dele', async () => {
     const chefe = { vivo: () => true }, P = await noMorro(M, { semente: 1, onde: { x: 527.4, y: 57, z: 26 }, guarnicao: { chefe } }), c = M.morro.chefe;
     P.passo(1); assert.equal(P.G.reforco(6, c), 6); const vem = P.G.tropa.filter(e => e.guarda.escolta); assert.equal(vem.length, 6);
