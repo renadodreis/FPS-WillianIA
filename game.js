@@ -316,7 +316,9 @@ window.__MP_onlineUp = () => { MenuGate.broken = null; paintMenu(); };
 let __mpSocket = null, __mpSpawn = null;
 if (window.io) {
   try {
-    __mpSocket = window.io();
+    /* fora do ar, tenta voltar a cada 1,5 s em média: no recuo padrão (até 5 s) quem saía do túnel
+       ficava mais 4 s fora da partida com a rede já de pé */
+    __mpSocket = window.io({ reconnectionDelayMax: 1500 });
     const __mpInit = await new Promise(res => {
       const to = setTimeout(() => res(null), 3000);
       __mpSocket.once('init', d => { clearTimeout(to); res(d); });

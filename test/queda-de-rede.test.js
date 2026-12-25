@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness.js');
 const { bootEmVR } = require('./helpers/iwer.js');
 const { abrirTunel } = require('./helpers/tunel.js');
+const { instalarLevar } = require('./helpers/levar.js');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -122,6 +123,23 @@ describe('queda de rede no computador', { skip: !CHROME && 'Chrome não encontra
     assert.ok(r.entrou !== null && r.entrou <= 2000);
     assert.ok(r.mesmo && r.ligado && r.volta.length > 10, `não voltou: ligado ${r.ligado}, mesmo ${r.mesmo}`);
     assert.ok(r.saiu <= 10000, `${r.saiu} ms até o aviso sair`); assert.equal(r.recusados, 0, 'o servidor recusou a volta de quem jogou limpo'); assert.deepEqual(r.naoChegou, [], 'posição mandada depois da volta não chegou ao servidor');
+  });
+
+  /* o recuo padrão da biblioteca chega a 5 s (até 7,5 com o sorteio): quem saía do túnel ficava mais 4 s fora da
+     partida com a rede já de pé. E a tela oferecia ABRIR BAÚ embaixo do aviso de conexão caída */
+  it('fora do ar ao lado de um baú: tenta voltar a cada 2,6 s ou menos, e não oferece o que ninguém abriria', async t => {
+    await h.play(instalarLevar);
+    const oferece = () => h.play(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r({ bau: !!window.__BR_bauPerto, dica: /ABRIR BAÚ/.test(document.getElementById('brHint').textContent) && document.getElementById('brHint').style.display !== 'none' })))));
+    await h.play(async () => { const P = window.__MP.player.pos, G = window.__game, c = window.__BR_debug.crates.filter(o => !o.opened && o.key !== 'torre').sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], x = c.x + Math.sin(c.dado.ry) * 1.3, z = c.z + Math.cos(c.dado.ry) * 1.3; await window.__levar(x, G.groundAt(x, z, c.g.position.y + 0.6), z); });
+    assert.deepEqual(await oferece(), { bau: true, dica: true }, 'cenário: o baú não se oferece com a rede de pé');
+    tunel.tentativas.length = 0; const t0 = Date.now(); tunel.corta(); await sleep(2500);
+    const semRede = await oferece(); await sleep(11500);
+    const T = [t0, ...tunel.tentativas, Date.now()], vaos = T.slice(1).map((x, i) => x - T[i]);
+    const t1 = Date.now(); tunel.volta(); await h.page.waitForFunction('window.__MP.socket.connected', { timeout: 12000, polling: 50 }); const voltou = Date.now() - t1; await sleep(1200);
+    t.diagnostic(`${tunel.tentativas.length} tentativas em 14 s, a maior espera ${Math.max(...vaos)} ms; voltou ${voltou} ms depois da rede`);
+    assert.deepEqual(semRede, { bau: false, dica: false }, 'sem conexão a tela ofereceu o baú');
+    assert.ok(Math.max(...vaos) <= 2600, `ficou ${Math.max(...vaos)} ms sem tentar`); assert.ok(voltou <= 3500, `${voltou} ms`);
+    assert.deepEqual(await oferece(), { bau: true, dica: true }, 'a rede voltou e o baú não');
   });
 });
 

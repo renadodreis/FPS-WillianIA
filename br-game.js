@@ -1144,7 +1144,7 @@
        js/bausdapartida.js */
     const Baus = G.criarBausDaPartida(), Saque = G.criarSaque(), crates = Baus.lista;
     const aPe = () => !MP.state.driving && !MP.state.flying;
-    const nearestCrate = () => Baus.perto(MP.player.pos);
+    const nearestCrate = () => (S.semRede ? null : Baus.perto(MP.player.pos));   // sem conexão ninguém abre
     function applyItems(items, sourceLabel) {
       const { cartoes, resumo } = Saque.receber(items);
       for (const c of cartoes) UI.toast(esc(c.txt), c.raridade);

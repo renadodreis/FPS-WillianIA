@@ -11,7 +11,7 @@ function abrirTunel({ destino, porta = 0 }) {
   const pares = new Set(); let aberto = true, mudo = false;
   const parar = p => { p.c.pause(); p.u.pause(); };
   const srv = net.createServer(c => {
-    if (!aberto) { c.destroy(); return; }
+    if (!aberto) { T.tentativas.push(Date.now()); c.destroy(); return; }
     const p = { c, u: net.connect(destino, '127.0.0.1'), solto: false }; pares.add(p);
     p.c.on('data', d => { if (p.u.writable) p.u.write(d); });
     p.u.on('data', d => { if (p.c.writable) p.c.write(d); });
@@ -21,6 +21,7 @@ function abrirTunel({ destino, porta = 0 }) {
     if (mudo) parar(p);
   });
   const T = {
+    tentativas: [],       // quando alguém bateu na porta com a rede fora
     corta() { aberto = false; for (const p of pares) { p.c.destroy(); p.u.destroy(); } },
     cala() { mudo = true; for (const p of pares) parar(p); },
     troca() { aberto = false; for (const p of pares) { p.solto = true; p.c.destroy(); } },

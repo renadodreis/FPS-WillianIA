@@ -864,7 +864,7 @@
     const jogando = () => !window.__MP_soloOnly && /^(SHIP|FALL|PLAY|SPECT)$/.test(S.phase);
     function ouviu() { silencio = 0; if (semRede) avisarQueda(false); }
     function avisarQueda(caiu) {
-      semRede = caiu;
+      semRede = S.semRede = caiu;
       topBar.classList.toggle('semrede', caiu);
       if (G.XR.presenting && !caiu && painelDiz()) G.XRHud.mensagem(' ', 1);
     }
