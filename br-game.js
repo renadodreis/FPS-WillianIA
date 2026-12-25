@@ -937,14 +937,14 @@
       if (out.lengthSq() > 1) out.normalize();
       return out;
     }
-    let fallVy = 0;
+    /* A conta da queda é de js/quedalivre.js: o corpo que cai é o de quem anda, com a tela viva e com a aba
+       oculta. Aqui moram o rumo do controle, o aviso e a troca de fase. */
     const _mv = new THREE.Vector3(), _fw = new THREE.Vector3(), _rt = new THREE.Vector3();
+    const _queda = MP.novaQueda(), _carros = [];
+    const queda = MP.criarQueda({ groundAt: MP.groundAt, heightAt: MP.heightAt, obstaclesNear: G.obstaclesNear, collide: G.Structures.collide,
+      vulcao: G.Volcano.chao, veiculos: () => _carros, borda: MP.CFG.WORLD_SIZE * 0.49 });
     function fallStep(dt) {
       const P = MP.player;
-      const maxFall = S.chuteOpen ? 8.5 : 46;
-      const acc = S.chuteOpen ? 26 : 34;
-      fallVy = Math.max(fallVy - acc * dt, -maxFall);
-      if (S.chuteOpen && fallVy < -8.5) fallVy += (Math.min(-8.5 - fallVy, 60 * dt)); // freia ao abrir
       /* Deriva horizontal (WASD ou analógico) na direção da VISTA — pelo yaw de mundo, a
          mesma fonte única que a nave, o minimapa e o `rotY` mandado ao servidor
          já usam (game.js, `yawDaVista`). Medido em sessão imersiva: aqui o
@@ -958,20 +958,19 @@
       const yawQueda = G.yawDaVista();
       _fw.set(-Math.sin(yawQueda), 0, -Math.cos(yawQueda));
       _rt.set(-_fw.z, 0, _fw.x);
-      rumoComandado(_fw, _rt, _mv).multiplyScalar(S.chuteOpen ? 10.5 : 13);
-      P.pos.x += _mv.x * dt;
-      P.pos.z += _mv.z * dt;
-      P.pos.y += fallVy * dt;
-      P.pos.x = Math.max(-LIM + 8, Math.min(LIM - 8, P.pos.x));
-      P.pos.z = Math.max(-LIM + 8, Math.min(LIM - 8, P.pos.z));
-      const gy = MP.groundAt(P.pos.x, P.pos.z, P.pos.y);
-      if (!S.chuteOpen && P.pos.y - gy < 120) {
+      rumoComandado(_fw, _rt, _mv);
+      G.Car.vehicles.forEach((v, i) => {      // o círculo em que quem anda bate (playerUpdate)
+        const c = _carros[i] || (_carros[i] = {}), g = v.group.position;
+        c.x = g.x; c.y = g.y; c.z = g.z; c.r = Math.max(v.cfg.half[0], v.cfg.half[2]) * 0.9;
+      });
+      _queda.aberto = S.chuteOpen;
+      const pousou = queda.passo(P.pos, _mv.x, _mv.z, dt, _queda);
+      if (_queda.aberto && !S.chuteOpen) {
         S.chuteOpen = true;
         window.__FP_pose = 'chute'; // mãos do rig seguram as alças
         UI.hint(`🪂 paraquedas aberto — ${nomeDoControle('mover')} pra planar`, 2500);
       }
-      if (P.pos.y <= gy + 0.4) { // pousou
-        P.pos.y = gy + 0.2;
+      if (pousou) {
         P.vel.set(0, 0, 0);
         S.chuteOpen = false;
         S.phase = 'PLAY';
@@ -994,7 +993,7 @@
       S.phase = 'FALL';
       S.jumped = true;
       shipLocalPos = null; // estado da cabine morre aqui; a pos MUNDIAL fica intacta
-      fallVy = -4;
+      Object.assign(_queda, MP.novaQueda());
       window.__FP_pose = 'fall'; // braços abertos na queda livre
       UI.hint(`🌀 caindo — ${PULO()} abre o paraquedas antes`, 3000);
     }
@@ -1663,7 +1662,8 @@
         hm.turn = Math.atan2(Math.sin(heading - rp.targetYaw), Math.cos(heading - rp.targetYaw)) / elapsed;
       } else { hm.speed = 0; hm.turn = 0; }
       hm.at = d.heli ? now : 0;
-      rp.targetPos.set(d.pos[0], groundedBot ? MP.heightAt(d.pos[0], d.pos[2]) : d.pos[1], d.pos[2]);
+      // o bot anda em laje, escada e telhado: a altura é a que ele manda, nunca abaixo do relevo (posto no relevo, aparecia dentro da casa)
+      rp.targetPos.set(d.pos[0], groundedBot ? Math.max(d.pos[1], MP.heightAt(d.pos[0], d.pos[2])) : d.pos[1], d.pos[2]);
       rp.targetYaw = d.rotY || 0;
       MP.InterpRede.receber(rp.interp, d.t, performance.now(),
         rp.targetPos.x, rp.targetPos.y, rp.targetPos.z, rp.targetYaw);
@@ -1777,12 +1777,17 @@
     /* alto da cabeça: dentro do capacete desenhado (topo a 0,25 m do centro
        da esfera de 0,28 m) */
     const ALTO_DA_CABECA = 0.2;
+    /* as beiradas do corpo DESENHADO, por dentro dele: [à direita, acima do quadril ao longo do tronco, à
+       frente]: ombro, cotovelo, antebraço e mochila; de faca na mão, e armado (o tronco gira 32°). E as canelas */
+    const BEIRADAS = [
+      [[0.4, 0.33, -0.06], [-0.4, 0.33, -0.06], [0.34, 0.54, 0], [-0.34, 0.54, 0], [0, 0.35, -0.22]],
+      [[0.33, 0.31, -0.11], [-0.28, 0.54, 0.18], [0.04, 0.4, 0.38], [0, 0.35, -0.22]],
+    ];
     socket.on('youWereHit', d => {
-      const f = d.fromPos;
+      const f = d.fromPos, estouro = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA';
       // granada/bazuca: o fromPos É o ponto de impacto. O estouro acontece
       // mesmo que a cobertura anule o dano — a explosão existiu ali.
-      if (d.weapon === 'GRANADA' || d.weapon === 'BAZUCA') remoteBlast(f[0], f[1], f[2]);
-      _bv.set(f[0], f[1], f[2]);
+      if (estouro) remoteBlast(f[0], f[1], f[2]);
       /* cobertura: recusa o dano só se o TRONCO E a CABEÇA estão tampados. Um
          ponto só (pé + 1 m) dentro de um sólido recusava tudo — inclusive o tiro
          na cabeça que a tela do atirador mostrava (laudo afb1ae8, §4.5–6).
@@ -1791,17 +1796,25 @@
          da inclinação) e o alto do capacete. Com o OLHO (1,62 m) no lugar da
          cabeça, atrás de muro de 1,62–1,94 m a tela dele mostrava o alto da
          cabeça e eu recusava (laudo a9a4ffd, §4.7) */
-      const P = MP.player, e = esferasDoCorpo(P.crouchT || 0);
+      const P = MP.player, c = P.crouchT || 0, e = esferasDoCorpo(c);
       const yaw = G.yawDaVista(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-      let alcanca = false;
-      for (const [h, av] of [[e.tronco.y, e.tronco.f], [e.cabeca.y, e.cabeca.f], [e.cabeca.y + ALTO_DA_CABECA, e.cabeca.f]]) {
-        _bp.set(P.pos.x + fx * av, P.pos.y + h, P.pos.z + fz * av);
-        _bp.sub(_bv);
-        const len = _bp.length();
-        if (len <= 1e-4) { alcanca = true; break; }
-        _bp.multiplyScalar(1 / len);
+      /* da altura `y` de quem atirou ao ponto do meu corpo (à direita, acima do pé, à frente) */
+      const livre = (y, l, h, av, folga = 0.15) => {
+        _bv.set(f[0], y, f[2]);
+        const len = _bp.set(P.pos.x + fx * av - fz * l, P.pos.y + h, P.pos.z + fz * av + fx * l).sub(_bv).length();
         // veículo INTEIRO no caminho recusa o dano; o MEU veículo não conta
-        if (!(MP.rayBlockedAt(_bv, _bp, len, VEI.meu()) < len - 0.15)) { alcanca = true; break; }
+        return len <= 1e-4 || !(MP.rayBlockedAt(_bv, _bp.multiplyScalar(1 / len), len, VEI.meu()) < len - folga);
+      };
+      const eixo = y => livre(y, 0, e.tronco.y, e.tronco.f) || livre(y, 0, e.cabeca.y, e.cabeca.f) || livre(y, 0, e.cabeca.y + ALTO_DA_CABECA, e.cabeca.f);
+      let alcanca = eixo(f[1]);
+      /* Encostado numa quina, só o braço e a perna de fora: a tela dele mostrava o número do dano e a minha vida não
+         mexia (4 a 5 % dos pares que se veem no morro, 3 % na cidade). O tiro sai do OLHO dele, e não do pé + 1,5 m;
+         e como o ponto fica dentro do boneco, a reta livre até ele é corpo que aparece na tela, nunca quem está coberto */
+      if (!alcanca && !estouro) {
+        const at = remotes.get(d.shooterId), y = f[1] + (at && !at.bot && !at.heli ? 0.12 - AGACHA.QUEDA * at.crouch : 0);
+        const q = AGACHA.quadril(c), co = Math.cos(AGACHA.INCLINA * c), se = Math.sin(AGACHA.INCLINA * c);
+        alcanca = eixo(y) || livre(y, -0.15, 0.3 - 0.15 * c, 0.33 * c, 0) || livre(y, 0.15, 0.3 - 0.22 * c, 0.06 * c, 0)
+          || BEIRADAS[localWeaponCode() === 'FACA' ? 0 : 1].some(([l, h, z]) => livre(y, l, q + h * co - z * se, h * se + z * co, 0));
       }
       /* conta para o log (`diag`): tiro que o atirador viu entrar e a minha
          posição de AGORA tampou — com RTT + atraso de desenho, quem dobra a
