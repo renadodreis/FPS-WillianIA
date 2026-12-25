@@ -149,6 +149,17 @@ describe('Guarnição do morro', () => {
     assert.equal(perto.size, 6, `dos seis, chegaram ${perto.size} em 90 s`);
   });
 
+  /* quem é de posto recua sem escolher abrigo (sai da beira e pronto): chamado para a rua
+     no meio do recuo, não tinha para onde ir, e o laço do jogo caía em todo quadro */
+  it('ferido no posto e chamado para a rua no mesmo instante, ele vem; e o laço não cai', async () => {
+    const P = await noMorro(M, { semente: 5, onde: { x: 485, z: 27.6 } }), D = new P.THREE.Vector3(1, 0, 0), dePosto = P.G.tropa.filter(e => e.guarda.papel !== 'ronda');
+    P.passo(1.5); let mediu = 0;
+    for (const e of dePosto) e.damage(2, e.group.position.clone(), D, false);
+    P.G.reforco(P.G.tropa.length, P.player.pos);
+    P.passo(4, t => { for (const e of dePosto) if (t < e.guarda.recua && e.guarda.caca && e.fsm === 'ATACAR' && e.guarda.lugar >= 0) mediu++; });
+    assert.ok(mediu > 0, 'pré-condição: nenhum ferido de posto brigou na rua ainda recuando');
+  });
+
   it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
     let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
     P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);

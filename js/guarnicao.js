@@ -195,7 +195,8 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const G = e.guarda, p = e.group.position;
     if (briga) {
       if (t > G.trocaEm || G.lugar < 0) { G.lugar = lugarDeTiro(e); G.trocaEm = t + sorte(2.5, 5); }
-      seguir(e, o, t < G.recua ? G.abrigo : G.lugar, t < G.recua ? 3.6 : 1.9);
+      const foge = t < G.recua && G.abrigo >= 0;
+      seguir(e, o, foge ? G.abrigo : G.lugar, foge ? 3.6 : 1.9);
       return;
     }
     G.lugar = -1;
@@ -228,8 +229,8 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   /* sai da mira: na laje, para longe da beira; na rua, para o nó vizinho que o jogador não vê */
   function recuar(e, s) {
     const G = e.guarda, p = e.group.position;
-    G.recua = agora + s; G.trocaEm = 0;
-    if (G.papel !== 'ronda' && !G.caca) return;
+    G.recua = agora + s; G.trocaEm = 0; G.abrigo = -1;
+    if (G.papel !== 'ronda' && !G.caca) return;                        // no posto não há abrigo; e ele pode ser chamado para a rua antes de `recua`
     const aqui = R.perto(p.x, p.y, p.z);
     G.abrigo = aqui;
     _a.x = player.pos.x; _a.y = player.pos.y + 1.6; _a.z = player.pos.z;
