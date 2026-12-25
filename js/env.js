@@ -120,8 +120,9 @@ export function createEnv(deps) {
 
   const COL_GOLD_SUN = new THREE.Color(0xffa050);   // sol dourado do fim de tarde
   const COL_GOLD_FOG = new THREE.Color(0xf0a988);   // horizonte pêssego
-  // o lago espelha o céu de cima do horizonte: com a cor da névoa, em todo tempo a mesma, a água lia asfalto molhado
-  const LAGO_DIA = new THREE.Color(0.32, 0.66, 1.04), LAGO_CHUVA = new THREE.Color(0.57, 0.63, 0.645), LAGO_OURO = new THREE.Color(1.15, 0.72, 0.64);
+  /* o lago espelha o céu de cima do horizonte: com a cor da névoa, em todo tempo a mesma, a água lia asfalto molhado.
+     A cor é uma só para a volta toda, então no entardecer ela é malva, que serve do lado do sol e do lado do azul */
+  const LAGO_DIA = new THREE.Color(0.32, 0.66, 1.04), LAGO_CHUVA = new THREE.Color(0.57, 0.63, 0.645), LAGO_OURO = new THREE.Color(0.80, 0.52, 0.60);
   const COL_GOLD_GRASS = new THREE.Color(0xffc07a); // luz quente na grama (verde fica verde)
 
   function update(dt, t) {

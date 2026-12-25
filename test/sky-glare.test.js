@@ -64,7 +64,7 @@ describe('Cor do céu (Chrome headless)', { skip: !CHROME && 'Chrome não encont
           for (let i = 0; i < N * N / 2 - N; i++) { n++; for (let j = 0; j < 3; j++) q[j] += b[i * 4 + j]; }   // a metade de baixo do quadro
         }
         pai.add(lago); R.setRenderTarget(null);
-        return { ceu: calor, lago: q[0] / q[2], brilho: luz(...q) / n };
+        return { ceu: calor, lago: q[0] / q[2], barro: q[1] / q[2], brilho: luz(...q) / n };
       };
     });
   });
@@ -89,13 +89,15 @@ describe('Cor do céu (Chrome headless)', { skip: !CHROME && 'Chrome não encont
     }
   });
 
-  it('o lago espelha o céu: azul de dia, cinza na chuva, quente no entardecer', async t => {
+  it('o lago espelha o céu: azul de dia, cinza na chuva, malva no entardecer', async t => {
     const r = await h.play(() => ({ dia: window.__lago(0.42, 'limpo'), chuva: window.__lago(0.42, 'chuva'), tarde: window.__lago(0.72, 'limpo'), noite: window.__lago(0.90, 'limpo') }));
-    t.diagnostic(Object.entries(r).map(([k, q]) => `${k}: vermelho/azul ${q.lago.toFixed(2)} no lago e ${q.ceu.toFixed(2)} no céu, brilho ${q.brilho.toFixed(3)}`).join('; '));
+    t.diagnostic(Object.entries(r).map(([k, q]) => `${k}: vermelho/azul ${q.lago.toFixed(2)} no lago e ${q.ceu.toFixed(2)} no céu, verde/azul ${q.barro.toFixed(2)}, brilho ${q.brilho.toFixed(3)}`).join('; '));
     assert.ok(r.dia.lago < 0.4, `de dia o vermelho do lago é ${r.dia.lago.toFixed(2)} do azul debaixo de um céu de ${r.dia.ceu.toFixed(2)}: água cinza (era 0,54)`);
     assert.ok(r.chuva.lago > r.dia.lago + 0.15, `na chuva o lago tem ${r.chuva.lago.toFixed(2)} e no tempo limpo ${r.dia.lago.toFixed(2)}: lago azul debaixo de céu de chuva`);
-    assert.ok(r.tarde.lago > 1.25, `no entardecer o vermelho do lago é ${r.tarde.lago.toFixed(2)} vezes o azul (era 1,15)`);
-    assert.ok(r.dia.brilho > 0.27 && r.tarde.brilho > 0.28, `o lago escureceu: ${r.dia.brilho.toFixed(3)} de dia e ${r.tarde.brilho.toFixed(3)} no entardecer (era 0,286 e 0,293)`);
+    assert.ok(r.tarde.lago > r.dia.lago * 2.5, `no entardecer o vermelho do lago é ${r.tarde.lago.toFixed(2)} do azul e de dia ${r.dia.lago.toFixed(2)}: o sol se põe e a água não muda`);
+    assert.ok(r.tarde.barro < 0.93, `no entardecer o verde do lago é ${r.tarde.barro.toFixed(2)} do azul: água cor de barro (era 1,04)`);
+    // o teto do brilho: o lago espelha o céu, e com 0,378 ele ficava mais claro que a areia, um rosa-leite
+    for (const k of ['dia', 'tarde']) assert.ok(r[k].brilho > 0.27 && r[k].brilho < 0.32, `${k}: o brilho do lago é ${r[k].brilho.toFixed(3)} (era 0,287 de dia e 0,293 no entardecer)`);
   });
 
   it('no fim da tarde o sol se põe laranja, de frente para a fachada do morro', async t => {
