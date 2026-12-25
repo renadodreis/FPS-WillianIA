@@ -94,14 +94,15 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     /* a tinta das texturas, em fatias de poucos ms: o boot as gasta cedendo a vez, e o que sobrar o 1º quadro termina */
     pinta,
     malhas: [...malhas, linhas, brilho].filter(Boolean), colisorVisual: malhas, uniforms: u, moveis, lampadas,
-    /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde */
-    update(camera, noite, ouro = 0, t = performance.now() / 1000) {
+    /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde.
+       `leve`: no headset cada malha é desenhada uma vez por olho, e o detalhe miúdo some na distância do celular */
+    update(camera, noite, ouro = 0, leve = false, t = performance.now() / 1000) {
       if (falta) { while (!pinta.next().done); falta = false; }
       noite = Math.max(noite, ouro * 0.4);
       u.uNoite.value = noite; u.uTempo.value = t % 3600;
       brilho.visible = noite > 0.03;
       _p.setFromMatrixPosition(camera.matrixWorld);
-      for (const m of miudos) m.visible = m.geometry.boundingBox.distanceToPoint(_p) < longe;
+      for (const m of miudos) m.visible = m.geometry.boundingBox.distanceToPoint(_p) < (leve ? LONGE_MIUDO_CELULAR : longe);
       linhas.visible = linhas.geometry.boundingSphere.distanceToPoint(_p) < 160;
     },
   };
@@ -125,15 +126,18 @@ function corta(pol, v, s, k) {
   }
   return out;
 }
-/* pinta um polígono [x, z] que cabe numa célula do relevo: cortado na diagonal dela, cada metade é plana e assenta exata */
-function pinta(K, pol, e, sobe = SOBE) {
+/* pinta um polígono [x, z] que cabe numa célula do relevo: cortado na diagonal dela, cada metade é plana e assenta exata.
+   `ladeira`: [caimento, pele] do que é íngreme demais para ter cimento, do mais ao menos inclinado */
+function pinta(K, pol, e, sobe = SOBE, ladeira = null) {
   if (pol.length < 3) return;
   const { heightAt } = K, cx = pol.reduce((s, p) => s + p[0], 0) / pol.length, cz = pol.reduce((s, p) => s + p[1], 0) / pol.length, soma = (Math.floor(cx / G) + Math.floor(cz / G) + 1) * G, o = K.casca[K.B(cz)];
   for (const s of [1, -1]) {
     const t = corta(pol.map(([x, z]) => [x, z, x + z]), soma, s, 2), n = o.n; let area = 0;
     for (let i = 2; i < t.length; i++) area += Math.abs((t[i - 1][0] - t[0][0]) * (t[i][1] - t[0][1]) - (t[i][0] - t[0][0]) * (t[i - 1][1] - t[0][1]));
     if (area < 2e-3) continue;
-    for (const [x, z] of t) { const nx = heightAt(x - 1.5, z) - heightAt(x + 1.5, z), nz = heightAt(x, z - 1.5) - heightAt(x, z + 1.5), l = Math.hypot(nx, 3, nz); o.ponto(x, heightAt(x, z) + sobe, z, nx / l, 3 / l, nz / l, 0, 0, e, e.ao); }
+    let pele = e;
+    if (ladeira) { const mx = t.reduce((q, p) => q + p[0], 0) / t.length, mz = t.reduce((q, p) => q + p[1], 0) / t.length, g = 10 * Math.hypot(heightAt(mx + 0.05, mz) - heightAt(mx - 0.05, mz), heightAt(mx, mz + 0.05) - heightAt(mx, mz - 0.05)), l = ladeira.find(q => g > q[0]); if (l) pele = l[1]; }
+    for (const [x, z] of t) { const nx = heightAt(x - 1.5, z) - heightAt(x + 1.5, z), nz = heightAt(x, z - 1.5) - heightAt(x, z + 1.5), l = Math.hypot(nx, 3, nz); o.ponto(x, heightAt(x, z) + sobe, z, nx / l, 3 / l, nz / l, 0, 0, pele, pele.ao); }
     for (let i = 2; i < t.length; i++) o.tri(n, n + i - 1, n + i, false);
   }
 }
@@ -145,15 +149,15 @@ function chao(K) {
   const casa = (x, z) => casas.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
   const soCasa = (a, b, c, d) => { if (!casas.some(q => a < q.x1 && b > q.x0 && c < q.z1 && d > q.z0)) return false; for (let i = 0.02; i < 1; i += 0.24) for (let k = 0.02; k < 1; k += 0.24) if (!casa(a + (b - a) * i, c + (d - c) * k)) return false; return true; };
   const x1 = Math.max(...nus.map(n => n.x1)), z0 = Math.min(...nus.map(n => n.z0)), z1 = Math.max(...nus.map(n => n.z1));
-  const CIM = E(P.CIMENTO, 0xa79d8c, { tr: T.RENTE }), TER = E(P.TERRA, 0xa07c52, { tr: T.RENTE }), GRA = E(P.TERRA, 0x6f9a44, { tr: T.RENTE }), PED = E(P.PEDRA, 0xc2b8a6, { tr: T.RENTE }), CAL = E(P.CIMENTO, 0xb4aa99, { tr: T.RENTE, sem: 90 });
+  const CIM = E(P.CIMENTO, 0xa79d8c, { tr: T.RENTE }), TER = E(P.TERRA, 0x9d6f49, { tr: T.RENTE }), GRA = E(P.TERRA, 0x6f9a44, { tr: T.RENTE }), PED = E(P.PEDRA, 0xc2b8a6, { tr: T.RENTE }), CAL = E(P.CIMENTO, 0xb4aa99, { tr: T.RENTE, sem: 90 }), PEDRA = [1.15, E(P.PEDRA, 0x8f8576, { tr: T.RENTE })], NA_ROTA = [PEDRA, [0.5, TER]], BARRANCO = [PEDRA, [0.28, TER]];
   const ponto = (x, z) => { const d = doEixo(heightAt, x, z); return [x, z, d, d - beiraEm(z)]; };
   for (let i = 445; i < x1; i += G) for (let k = Math.floor(z0 / G) * G; k < z1; k += G) {
     const rico = jardim && i >= jardim.x0 - 1 && k >= jardim.z0 - 1 && k < jardim.z1 - 1, naBeira = doEixo(heightAt, i + G / 2, k + G / 2) < CALCADA[1] + G, S = rico || naBeira || k < z0 + G || k >= z1 - G ? 2 : 1, l = G / S;     // na beira e no jardim, ladrilho menor
     for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) {
       const a = i + u * l, b = Math.min(a + l, x1), c = Math.max(k + v * l, z0), d = Math.min(k + v * l + l, z1), mx = (a + b) / 2, mz = (c + d) / 2;
       if (b - a < 0.01 || d - c < 0.01 || soCasa(a, b, c, d)) continue;
-      const beira = linhaPerto(mx, mz) > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
-      const e = rico ? (linhaPerto(mx, mz) < 1.5 ? PED : GRA) : beira ? TER : CIM;
+      const rota = linhaPerto(mx, mz), beira = rota > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
+      const e = rico ? (rota < 1.5 ? PED : GRA) : beira ? TER : CIM;
       let pol = retangulo(a, b, c, d);
       if (naBeira) {
         // a distância interpola pela aresta, que é a mesma nos dois ladrilhos: a faixa sai contínua
@@ -163,7 +167,7 @@ function chao(K) {
         pinta(K, corta(pol, CALCADA[1], -1, 2), CAL);
         pol = corta(pol, CALCADA[1], 1, 2);
       }
-      pinta(K, pol, e);
+      pinta(K, pol, e, SOBE, rico ? null : rota > 2.4 ? BARRANCO : NA_ROTA);
     }
   }
   meioFio(K, z0, z1);
