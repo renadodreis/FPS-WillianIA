@@ -1094,6 +1094,9 @@ const treeSpots = []; // posições das árvores (LOD + minimapa)
   registrarObstaculos('tree');
 }
 await bootFase('construções e árvores');
+/* a malha e a tinta do morro saem em fatias, com a vez cedida a cada ~25 ms: de uma vez travariam o menu.
+   Não consomem sorteio: os objetos do three nasceram no createStructures */
+for (let t = performance.now(), f = Structures.favela.desenho.monta; !f.next().done;) if (performance.now() - t > 25) { await cederVezNoBoot(); t = performance.now(); }
 
 /* re-balanceia LOD por distância (perto = detalhada, longe = barata) */
 const TREE_LOD_DIST = 70;
@@ -4997,7 +5000,7 @@ function tick(forceDt) {
     Grass.update(state.started ? olhoMundo.position : player.pos,
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
-    Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK);
+    Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK, XR.presenting);
     Car.update(dt, menuT);
     prepararVeiculos();
     prepararEventos();
@@ -5102,7 +5105,7 @@ function tick(forceDt) {
   Amb.update(dt, t);
   Water.update(t);
   Volcano.update(dt, t);
-  Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK);
+  Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK, XR.presenting);
 
   /* áudio: listener na câmera (sai barato — parado não reagenda nada) + clima */
   SFX.updateListener();
