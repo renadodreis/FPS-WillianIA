@@ -156,9 +156,9 @@ function resto(K, v, u, y, larg, rua) {
     if (larg < 0.9) return;
     const n = PICHO[Math.floor(r() * PICHO.length)], [pw, ph] = proporcao(n), w = Math.min(larg - 0.1, (0.72 + r() * 0.35) * pw / ph), h = w * ph / pw;
     let y0 = y + 0.45; const f = faixaEm(v.c, j, v.l, y0); if (f[1] < y0 + h) y0 = f[1] + 0.04;       // não atravessa a emenda do barrado
-    naTinta(o, v, n, u - w / 2, u + w / 2, y0, y0 + h); return;
+    if (!K.escondido(v.l, v.f, u - w / 2, u + w / 2, y0, y0 + h)) naTinta(o, v, n, u - w / 2, u + w / 2, y0, y0 + h); return;
   }
-  if (rua && q < 0.74 && K.cartazes < 26) { const a = ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'][K.cartazes++ % 4], h = 0.62; cola(o, v, a, u - h * 0.375, u + h * 0.375, y + 1.2, y + 1.2 + h, E(P.LETREIRO, 0xffffff, { luz: 0, tr: T.RENTE })); return; }
+  if (rua && q < 0.74 && K.cartazes < 26 && !K.escondido(v.l, v.f, u - 0.23, u + 0.23, y + 1.2, y + 1.82)) { const a = ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'][K.cartazes++ % 4], h = 0.62; cola(o, v, a, u - h * 0.375, u + h * 0.375, y + 1.2, y + 1.2 + h, E(P.LETREIRO, 0xffffff, { luz: 0, tr: T.RENTE })); return; }
   if (q > 0.80 || larg < 0.7) { medidor(K, o, v, u, y); return; }
   if (larg > (v.rua ? 1.05 : 1.5) && r() < (v.rua ? 0.85 : 0.5)) janela(K, v, u, y + 1, clamp(larg - 0.3, 0.8, 1.35), 1.1); else janelinha(K, v, u, y);
 }
