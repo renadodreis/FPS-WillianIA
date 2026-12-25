@@ -53,20 +53,17 @@ const SUL = { 465: 2.1, 470: 2.1, 475: 6.3, 480: 6.3, 485: 10.5, 490: 10.5, 495:
    primeira casa ou do arrimo. Com ela à mostra, a beira da estrada virava pirâmides. */
 const PE_DO_MORRO = [[-35, 490], [-30, 485], [-15, 480], [-5, 475], [45, 455], [50, 470], [60, 475], [70, 480], [80, 485], [Infinity, 490]];
 const peDoMorro = z => PE_DO_MORRO.find(p => z <= p[0])[1];
-/* a cota mínima de quatro nós de x = 470, por z, debaixo da viela da N2 e da casa S2.6: onde a
-   pista desce muito, a rampa que chega ao piso passava de 54° e segurava quem anda por cima
-   dele (js/passo.js, o barranco) */
-const CALCO = { '-10': -2.2, '-5': -2.2, 55: -0.6, 60: -0.6 };
+/* quatro nós de x = 470, por z, debaixo da viela da N2 e da casa S2.6: [mínimo, máximo] da cota.
+   Onde a pista desce muito, a rampa que chega ao piso passava de 54° e segurava quem anda por
+   cima dele (js/passo.js, o barranco); onde ela sobe muito, a terra entrava na casa */
+const CALCO = { '-10': [-2.2, 4], '-5': [-2.2, 4], 55: [-0.6, 5.8], 60: [-0.6, 5.8] };
 /* a mata atrás da mansão: um cocuruto só, fora do centro, que cai para os lados */
 const mata = z => 5 + 10 * Math.exp(-(((z - 38) / 24) ** 2)) + 2.2 * Math.sin(z * 0.11 + 1) + 1.3 * Math.sin(z * 0.27);
 /* cota dos nós da grade (múltiplos de 5), relativa à pista na entrada */
 function no(x, z) {
   if (x <= 460) return 0;
-  if (x >= 540) return T + mata(z) * (x === 540 ? 0.2 : x === 545 ? 0.66 : 1);
-  if (z === 20 || z === 25) {
-    if (x <= 485) return 0.42 * (x - 460);              // a escadaria: 25 m, 10,5 de subida
-    if (x <= 495) return 10.5;                          // o adro da capela
-  }
+  if (x >= 540) return T + mata(z) * (x === 545 ? 0.66 : x > 545 ? 1 : z < 10 || z > 40 ? 0.2 : 0);      // atrás da mansão a mata só sobe depois do muro
+  if ((z === 20 || z === 25) && x <= 515) return x > 485 && x < 500 ? 10.5 : 0.42 * (x - 460);      // a escadaria (25 m), o adro da capela, e ela de novo até o alto
   if (z <= 20) return NORTE[x] ?? T;
   if (z >= 60 && x >= 485 && x <= 500) return 12.6;     // o campinho
   return SUL[x] ?? (z <= 50 ? T : 23.1);
@@ -84,10 +81,10 @@ export function criarFavela({ base, pista }) {
   /* quanto cada NÓ da grade sobe além do relevo de antes; entre eles vale o triângulo da malha */
   const nos = new Map();
   const subidaDoNo = (x, z) => {
-    if (x < peDoMorro(z) || alem(z) >= F.MARGEM) return x === 470 && CALCO[z] !== undefined ? Math.max(0, y0 + CALCO[z] - base(x, z)) : 0;
+    if (x < peDoMorro(z) || alem(z) >= F.MARGEM) return x === 470 && CALCO[z] ? clamp(base(x, z) - y0, ...CALCO[z]) + y0 - base(x, z) : 0;
     const k = x * 4096 + z; if (nos.has(k)) return nos.get(k);
     const e = pista.em(x, z), w = (e ? suave(e.d, F.PISTA[0], F.PISTA[1]) : 1) * (1 - suave(alem(z), 9, F.MARGEM));
-    const h = w > 0 ? (y0 + nivel(x, clamp(z, F.Z0, F.Z1)) - F.GROTA * suave(alem(z), 0, 7) - base(x, z)) * w : 0;
+    const h = w > 0 ? (y0 + nivel(x, clamp(z, F.Z0, F.Z1)) - F.GROTA * suave(alem(z), 2, 9) - base(x, z)) * w : 0;
     nos.set(k, h); return h;
   };
   const subida = (x, z) => {
@@ -136,6 +133,10 @@ const BECOS = {
   S5: { xr: 500, y: 18.9, z0: 25.4, z1: 88, lados: [[-99, 0], [42, 1], [56, 0], [72, 1]] },
   S6: { xr: 510, y: 23.1, z0: 25.4, z1: 88, lados: [[-99, 1], [35.6, 0], [47.9, 1]] },
 };
+/* onde o beco sai no meio da escadaria [beco, z da boca], e onde a ponta dele é ladeira
+   até o lugar em que dá [beco, z em que começa, z em que acaba, cota em que acaba] */
+const BOCAS = [['N1', 20], ['N2', 20], ['N4', 20], ['N5', 20], ['S1', 25], ['S2', 25], ['S5', 25.4]];
+const LADEIRAS = [['S3', 55, 60, 12.6], ['S4', 55, 60, 12.6]];
 const ladoEm = (b, z) => { let l = 0; for (const [z0, v] of b.lados) if (z >= z0) l = v; return l; };
 const meioDoBeco = (b, z) => b.xr + LADO[ladoEm(b, z)] + LARGO / 2;
 /* as duas faces do beco no trecho [z0, z1]: na quina valem as duas aberturas */
@@ -150,7 +151,8 @@ function facesDoBeco(b, z0, z1) {
 
 /* As fileiras, de norte a sul: [z final, tipo]. Tipo: o número de andares, e
    'e' porta aberta · 'm' laje que se pisa, com mureta · 's' escada de fora até a
-   laje · 'b' casa baixa, de frente para o beco de baixo · 'v' viela. */
+   laje · 'b' casa baixa, de frente para o beco de baixo · 'p' porta na ponta sul,
+   longe da boca do beco · 'v' viela. */
 const FILEIRAS = [
   { id: 'N1', xr: 465, a: 0, cima: 'N1', z: -10, casas: [[-7, '3'], [-4.2, '2'], [2.7, '3'], [5.3, 'v'], [12.4, '2'], [20, '2e']] },
   { id: 'N2', xr: 475, a: 4.2, baixo: 'N1', cima: 'N2', z: -25, casas: [[-19.5, '3'], [-13.2, '2'], [-9.3, '1e'], [-6.7, 'v'], [0.6, '1ms'], [7.7, '1me'], [13.8, '1m'], [20, '1m']] },
@@ -159,10 +161,10 @@ const FILEIRAS = [
   { id: 'N5', xr: 505, a: 16.8, baixo: 'N4', cima: 'N5', z: -37, casas: [[-33.3, '1'], [-30.7, 'v'], [-23.2, '2'], [-18.8, '1m'], [-9.2, '1me'], [-5.2, '2'], [0.2, '1'], [5.95, '1e'], [11.2, '1'], [15.4, '2'], [19.6, '1']] },
   { id: 'N6', xr: 515, a: 21, baixo: 'N5', z: -25.2, casas: [[-18.5, '2'], [-14.7, 'v'], [-8.6, '1e'], [-2.8, '1'], [3, 'b'], [8.8, 'b'], [14, 'b'], [19.6, 'b'], [25.2, 'b']] },
   { id: 'S1', xr: 460, a: 0, cima: 'S1', z: 25, casas: [[32, '1ms'], [39.7, '1me'], [42.3, 'v'], [45, '2']] },
-  { id: 'S2', xr: 470, a: 2.1, baixo: 'S1', cima: 'S2', z: 25, casas: [[28.7, '1m'], [31.3, 'v'], [37.3, '1ms'], [43, '1me'], [48.7, '1m'], [55.5, '3'], [60, '2e']] },
-  { id: 'S3', xr: 480, a: 6.3, baixo: 'S2', cima: 'S3', z: 35.6, casas: [[39.7, '1'], [46.3, '2e'], [50.6, '1'], [55.2, '2'], [57.8, 'v'], [64.5, '1'], [71, '1e'], [80, '2']] },
+  { id: 'S2', xr: 470, a: 2.1, baixo: 'S1', cima: 'S2', z: 25, casas: [[30, '1m'], [32.6, 'v'], [37.3, '1ms'], [43, '1me'], [48.7, '1m'], [55.5, '3'], [60, '2e']] },
+  { id: 'S3', xr: 480, a: 6.3, baixo: 'S2', cima: 'S3', z: 35.6, casas: [[39.7, '1'], [46.3, '2e'], [52.4, '2'], [55, 'v'], [59.8, '2'], [64.5, '1'], [71, '1e'], [80, '2']] },
   { id: 'S4', xr: 490, a: 10.5, baixo: 'S3', cima: 'S4', z: 25.4, casas: [[30.5, '2'], [35.6, '1e'], [40.8, '1'], [48.7, '2'], [51.3, 'v'], [57, '1']] },
-  { id: 'S5', xr: 500, a: 14.7, baixo: 'S4', cima: 'S5', z: 25.4, casas: [[32.7, '1e'], [35.3, 'v'], [43.2, '1ms'], [49, '1m'], [54.8, '1me'], [61, '2'], [67, '1'], [73.2, '2'], [81.7, '1'], [84.3, 'v'], [88, '1']] },
+  { id: 'S5', xr: 500, a: 14.7, baixo: 'S4', cima: 'S5', z: 25.4, casas: [[32.7, '1ep'], [35.3, 'v'], [43.2, '1ms'], [49, '1m'], [54.8, '1me'], [61, '2'], [67, '1'], [73.2, '2'], [81.7, '1'], [84.3, 'v'], [88, '1']] },
   { id: 'S6', xr: 510, a: 18.9, baixo: 'S5', cima: 'S6', z: 25.4, casas: [[33, '1'], [40.8, '1e'], [49, '1ms'], [57.2, '2'], [60.7, '1'], [63.3, 'v'], [70.8, '1e'], [79, '2'], [88, '1']] },
 ];
 /* As da beira da estrada: [z de cada divisa], x do fundo e a altura que cada uma busca.
@@ -194,9 +196,10 @@ const AVULSAS = [
 /* ---------------- a obra: o que todas as partes usam ----------------
    Cota relativa à entrada para dentro; `y0 +` só na hora de guardar. */
 function abrirObra(fav, heightAt) {
-  const y0 = fav.y0, pecas = [], pisos = [], telhados = [], nos = [], arestas = [], aterros = [];
+  const y0 = fav.y0, pecas = [], pisos = [], telhados = [], nos = [], arestas = [], cobertos = [];
   const chao = (x, z) => heightAt(x, z) - y0;
-  const solo = (x, z) => aterros.reduce((y, q) => (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 ? Math.max(y, q.y) : y), chao(x, z));
+  /* o que se pisa ao ar livre: o relevo, ou o aterro e os degraus que o cobrem */
+  const solo = (x, z) => cobertos.reduce((y, q) => (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 ? Math.max(y, q.em ? q.em(z) : q.y) : y), chao(x, z));
   let dona = null;                         // a casa que está sendo levantada: vai em `casa` de cada peça
   const caixa = (x0, x1, a, b, z0, z1, parte, extra) => {
     if (x1 - x0 < 1e-3 || b - a < 1e-3 || z1 - z0 < 1e-3) return;
@@ -217,15 +220,16 @@ function abrirObra(fav, heightAt) {
   const teto = (x0, x1, z0, z1, y) => telhados.push({ x0, x1, z0, z1, y: y0 + y });
   const medir = (x0, x1, z0, z1, f, de = chao) => {
     let m = f === Math.min ? Infinity : -Infinity;
-    const nx = Math.ceil((x1 - x0) / 0.5), nz = Math.ceil((z1 - z0) / 0.5);
+    const nx = Math.ceil((x1 - x0) / 0.5) || 1, nz = Math.ceil((z1 - z0) / 0.5) || 1;
     for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) m = f(m, de(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz));
     return m;
   };
   const fundo = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.min) - 0.3;      // o pé da fundação
   const cume = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.max);
-  const calcada = (x0, z0, z1) => medir(x0 - 0.6, x0, z0, z1, Math.max, solo);      // a cota do que passa em frente a esta parede
+  const rente = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.max, solo);
+  const calcada = (x0, z0, z1) => rente(x0 - 0.6, x0, z0, z1);      // a cota do que passa em frente a esta parede
   /* chão cheio por baixo: onde a grade de 5 m não consegue pôr o relevo na cota */
-  const aterro = (x0, x1, z0, z1, y) => { caixa(x0, x1, fundo(x0, x1, z0, z1), y, z0, z1, 'aterro'); piso(x0, x1, z0, z1, y); aterros.push({ x0, x1, z0, z1, y }); };
+  const aterro = (x0, x1, z0, z1, y) => { caixa(x0, x1, fundo(x0, x1, z0, z1), y, z0, z1, 'aterro'); piso(x0, x1, z0, z1, y); cobertos.push({ x0, x1, z0, z1, y }); };
   /* parede com vãos: `eixo` é o do comprimento, `fixo` o centro da espessura */
   const parede = (eixo, a0, a1, fixo, u0, u1, vaos = [], esp = F.ESP, parte = 'parede') => {
     const pc = (a, b, u, v) => (eixo === 'x' ? caixa(a, b, u, v, fixo - esp / 2, fixo + esp / 2, parte) : caixa(fixo - esp / 2, fixo + esp / 2, u, v, a, b, parte));
@@ -246,7 +250,7 @@ function abrirObra(fav, heightAt) {
     const no = (u, y) => (emX ? ponto(u, (z0 + z1) / 2, y) : ponto((x0 + x1) / 2, u, y));
     pisos.push({ x0: emX ? r0 : x0, x1: emX ? r1 : x1, z0: emX ? z0 : r0, z1: emX ? z1 : r1, ramp: true, axis: emX ? 'x' : 'z', y0: y0 + h0, y1: y0 + h1 });
     if (emX) piso(mais ? r1 : p, mais ? q : r0, z0, z1, b); else piso(x0, x1, mais ? r1 : p, mais ? q : r0, b);
-    const n = Math.max(3, Math.round((b - a) / 0.34)), nc = { noCollide: true }, L = r1 - r0, em = k => h0 + (h1 - h0) * k / n;
+    const n = Math.max(3, Math.round((b - a) / 0.37)), nc = { noCollide: true }, L = r1 - r0, em = k => h0 + (h1 - h0) * k / n;
     for (let i = 0; i < n; i++) { const y = (em(i) + em(i + 1)) / 2; fatia(r0 + L * i / n, r0 + L * (i + 1) / n, base === null ? y - 0.2 : base, y, 'degrau', nc); }
     fatia(mais ? r1 : p, mais ? q : r0, base === null ? b - 0.16 : base, b, base === null ? 'passarela' : 'degrau', nc);
     for (const f of guarda) {                // no lado de fora da faixa, com o topo rente à rampa
@@ -256,8 +260,8 @@ function abrirObra(fav, heightAt) {
       g(mais ? r1 : p, mais ? q : r0, b - 0.02);
     }
     if (fecha) { const u = mais ? q : p - 0.1; fatia(u, u + 0.1, base, b - 0.2, 'parede'); }
-    const pe = mais ? p - 0.65 : q + 0.65, rente = emX ? chao(pe, (z0 + z1) / 2) : chao((x0 + x1) / 2, pe);
-    return { get pe() { return no(pe, Math.abs(rente - a) < 0.9 ? rente : a); }, get topo() { return no(mais ? q - patamar / 2 : p + patamar / 2, b); } };
+    const pe = mais ? p - 0.65 : q + 0.65, aoPe = emX ? solo(pe, (z0 + z1) / 2) : solo((x0 + x1) / 2, pe);
+    return { get pe() { return no(pe, Math.abs(aoPe - a) < 0.9 ? aoPe : a); }, get topo() { return no(mais ? q - patamar / 2 : p + patamar / 2, b); } };
   };
   /* um passo do lado de fora da porta: o corpo sobe nele antes de encostar na fundação */
   const soleira = (x0, x1, z0, z1, y) => { piso(x0, x1, z0, z1, y); fina(x0, x1, Math.min(y - 0.12, fundo(x0, x1, z0, z1)), y, z0, z1, 'soleira'); };
@@ -266,7 +270,7 @@ function abrirObra(fav, heightAt) {
   const paradas = Object.fromEntries(Object.keys(BECOS).map(k => [k, new Set()]));
   const noBeco = (id, z) => { paradas[id].add(z); return ponto(meioDoBeco(BECOS[id], z), z); };
 
-  return { fav, y0, chao, pecas, pisos, telhados, nos, arestas, paradas, caixa, fina, piso, teto, fundo, cume, calcada, aterro, parede, escada, soleira, ponto, liga, trilha, noBeco,
+  return { fav, y0, chao, pecas, pisos, telhados, nos, arestas, paradas, caixa, fina, piso, teto, fundo, cume, calcada, rente, cobertos, aterro, parede, escada, soleira, ponto, liga, trilha, noBeco,
     sob(id, fn) { const antes = dona; dona = id; const r = fn(); dona = antes; return r; } };
 }
 /* vão ou janela, na cota do mundo. Faces: N = −z, S = +z, L = +x (morro acima), O = −x (vista da pista) */
@@ -278,8 +282,15 @@ function levantarCasas(O) {
   /* janelas de uma face, uma a cada ~2,6 m, com falhas */
   const janelas = (c, face, a, b, y) => {
     const n = Math.floor((b - a) / 2.6), passo = (b - a) / Math.max(1, n);
-    for (let i = 0; i < n; i++) { if (dado() < 0.2) continue; const m = a + passo * (i + 0.5), w = 0.45 + dado() * 0.3; c.janelas.push(vao(O, face, m - w, m + w, y + 1, 1.15)); }
+    for (let i = 0; i < n; i++) {
+      if (dado() < 0.2) continue;
+      const m = a + passo * (i + 0.5), w = 0.45 + dado() * 0.3;
+      if (emFrente(c, face, m - w, m + w) < y + 0.9) c.janelas.push(vao(O, face, m - w, m + w, y + 1, 1.15));
+    }
   };
+  /* a cota do que passa rente a este trecho da parede, e a porta de enfeite que sobe até ela se couber */
+  const emFrente = (c, face, a, b) => (face === 'L' ? O.rente(c.x1, c.x1 + 0.5, a, b) : face === 'O' ? O.rente(c.x0 - 0.5, c.x0, a, b) : face === 'N' ? O.rente(a, b, c.z0 - 0.5, c.z0) : O.rente(a, b, c.z1, c.z1 + 0.5));
+  const portinha = (c, face, zc, w, y, h) => { const r = Math.max(y, emFrente(c, face, zc - w, zc + w)); if (O.y0 + r + h < c.laje) c.portas.push(vao(O, face, zc - w, zc + w, r, h)); };
   function casa({ id, x0, x1, z0, z1, a, b, cod, cima = null, livres = { N: true, S: true }, uso = 'casa', rua = false, topo: busca = null }) {
     if (rua) a = O.calcada(x0, z0, z1);
     if (busca) { b = a; cod = String(Math.max(1, Math.round((busca - a) / F.ANDAR))); }
@@ -293,13 +304,13 @@ function levantarCasas(O) {
     const xv = temEscada ? x1 - 1.2 : x1;
     if (entravel) {
       O.caixa(x0, x1, base, yF, z0, z1, 'fundacao'); O.piso(x0, x1, z0, z1, yF);
-      const h1 = yF + F.ANDAR - F.LAJE, zp = z0 + 0.55, zm = (z0 + z1) / 2;
+      const h1 = yF + F.ANDAR - F.LAJE, aoSul = cod.includes('p'), zp = aoSul ? z1 - 1.9 : z0 + 0.55, zj = aoSul ? z0 + 0.65 : z1 - 1.75, zm = (z0 + z1) / 2;
       const jan = L > 6 ? [[z0 + L * 0.2 - 0.1, z0 + L * 0.2 + 1.3], [z1 - L * 0.2 - 1.3, z1 - L * 0.2 + 0.1]] : [[zm - 0.75, zm + 0.75]];
       O.parede('z', z0, z1, x0 + e, yF, h1, jan.map(([p, q]) => ({ a: p, b: q, y0: yF + 0.95, y1: yF + 2.1 })));
       for (const [p, q] of jan) c.janelas.push(vao(O, 'O', p, q, yF + 0.95, 1.15));
       const frente = [{ a: zp, b: zp + 1.35, y0: yF, y1: yF + 2.15 }];
-      if (L > 4.6) { frente.push({ a: z1 - 1.75, b: z1 - 0.65, y0: yF + 1, y1: yF + 2.1 }); c.janelas.push(vao(O, 'L', z1 - 1.75, z1 - 0.65, yF + 1, 1.1)); }
-      O.parede('z', z0, z1, x1 - e, yF, h1, frente);
+      if (L > 4.6) { frente.push({ a: zj, b: zj + 1.1, y0: yF + 1, y1: yF + 2.1 }); c.janelas.push(vao(O, 'L', zj, zj + 1.1, yF + 1, 1.1)); }
+      O.parede('z', z0, z1, x1 - e, yF, h1, frente.sort((p, q) => p.a - q.a));
       for (const z of [z0 + e, z1 - e]) O.parede('x', x0 + F.ESP, x1 - F.ESP, z, yF, h1);
       const xm = x1 - x0 > 7 ? x0 + (x1 - x0) * 0.48 : null;  // casa funda: a parede do meio dá o segundo cômodo
       if (xm) O.parede('z', z0 + F.ESP, z1 - F.ESP, xm, yF, h1, [{ a: z1 - 1.85, b: z1 - 0.5, y0: yF, y1: yF + 2.15 }], 0.14);
@@ -312,9 +323,9 @@ function levantarCasas(O) {
       if (xm) c.quarto = O.trilha('chao', c.sala, O.ponto(xm + 0.95, z1 - 1.175, yF), O.ponto(xm - 0.95, z1 - 1.175, yF), O.ponto((x0 + xm) / 2, zm, yF));
     } else {
       O.caixa(x0, xv, base, topo, z0, z1, 'casa');
-      if (cima && !temEscada) { const zc = z0 + 1.2 + dado() * Math.max(0, L - 2.4); c.portas.push(vao(O, 'L', zc - 0.5, zc + 0.5, yF, 2.1)); }
+      if (cima && !temEscada) { const zc = z0 + 1.2 + dado() * Math.max(0, L - 2.4); portinha(c, 'L', zc, 0.5, yF, 2.1); }
     }
-    if (fundos || baixa || busca) { const zc = z0 + 1 + dado() * Math.max(0, L - 2); c.portas.push(vao(O, 'O', zc - 0.45, zc + 0.45, a + F.PISO, 2.05)); }
+    if (fundos || baixa || busca) { const zc = z0 + 1 + dado() * Math.max(0, L - 2); portinha(c, 'O', zc, 0.45, a + F.PISO, 2.05); }
     for (const q of c.andares) {
       const y = q.y0 - O.y0, terreo = Math.abs(y - yF) < 0.01;
       if (!(entravel && terreo)) janelas(c, 'O', z0 + 0.3, z1 - 0.3, y);
@@ -325,9 +336,9 @@ function levantarCasas(O) {
     O.piso(x0, xv, z0, z1, topo);
     if (c.pisavel) c.telha = { x0, x1: xv, z0, z1, y: topo, vaos: [] };
     if (temEscada) {                        // sobe para o sul, encostada na parede do beco; o patamar entrega na laje
-      const q = { x0: xv, x1, z0: z1 - 6, z1 }, r = O.escada(q, 'S', b, topo, { base, guarda: 'L', patamar: 1.15, fecha: true });
+      const q = { x0: xv, x1, z0: z1 - Math.min(6, L), z1 }, r = O.escada(q, 'S', O.rente(xv, x1, q.z0 - 0.6, q.z0 - 0.1), topo, { base, guarda: 'L', patamar: 1.15, fecha: true });
       c.telha.vaos.push(['L', z1 - 1.25, z1]); c.escada = q;
-      O.trilha('escada', O.noBeco(cima, z1 - 6.65), r.pe, r.topo, O.ponto(xv - 0.9, z1 - 0.575, topo));
+      O.trilha('escada', O.noBeco(cima, q.z0 - 0.65), r.pe, r.topo, O.ponto(xv - 0.9, z1 - 0.575, topo));
     }
     casas.push(c); porId.set(id, c);
     return c;
@@ -343,12 +354,11 @@ function levantarCasas(O) {
       let x0 = baixo ? (z0 > baixo.z0 - 0.1 ? facesDoBeco(baixo, z0, z1)[1] : f.xr - FOLGA) : f.xr - 0.6;
       let x1 = cima ? facesDoBeco(cima, z0, z1)[0] : f.xr + (cod === 'b' ? 4.85 : 5.4);
       if (f.id === 'S5' && z0 > 57) x0 = f.xr - FOLGA;                            // a parede do campinho
-      if (f.id === 'S3' && z0 > 57) x1 = f.xr + 5.2;
       if (f.id === 'S4' && !i) x1 = f.xr + 9.8;                                   // fecha a ponta do beco
       x0 = Math.max(x0, frenteEm(z0), frenteEm(z1));
       const viz = d => { const v = f.casas[k + d]; return !v || v[1] === 'v' || v[1] === '-'; };
       const id = `${f.id}.${++i}`;
-      O.sob(id, () => casa({ id, x0, x1, z0, z1, a: f.a, b: f.id === 'S3' && z0 > 57 ? 12.6 : b, cod, cima: f.cima, livres: { N: viz(-1), S: viz(1) }, rua: !f.baixo }));
+      O.sob(id, () => casa({ id, x0, x1, z0, z1, a: f.a, b: f.id === 'S3' && z0 > 59 ? 12.6 : b, cod, cima: f.cima, livres: { N: viz(-1), S: viz(1) }, rua: !f.baixo }));
     });
   }
   for (const v of AVULSAS) O.sob(v.id, () => casa({ id: v.id, x0: Math.max(v.x[0], frenteEm(v.z[0]), frenteEm(v.z[1])), x1: v.x[1], z0: v.z[0], z1: v.z[1], a: v.a, b: v.b, cod: v.cod }));
@@ -371,14 +381,14 @@ function erguerArrimos(O) {
   const lista = [];
   for (const { z: [za, zb], n, x1, topo: quer, pele, pe } of ARRIMOS) {
     const partes = Array.from({ length: n }, (_, i) => { const z0 = za + (zb - za) * i / n, z1 = za + (zb - za) * (i + 1) / n, xf = Math.max(frenteEm(z0), frenteEm(z1)); return { z0, z1, xf, rua: O.calcada(xf, z0, z1) }; });
-    const topo = Math.max(quer, ...partes.map(p => p.rua + 1.3));
+    const topo = Math.max(quer, ...partes.map(p => Math.max(p.rua + 1.3, O.cume(p.xf, x1, p.z0, p.z1))));      // acima da calçada e da terra que ele segura
     partes.forEach(({ z0, z1, xf, rua }, i) => {
       const x0 = xf + pe, base = O.fundo(xf - 0.6, xf + 1, z0, z1), h = rua + (topo - rua) * 0.5;
       const muro = (x, xx, a, b) => { O.caixa(x, xx, a, b, z0, z1, 'arrimo', { pele }); lista.push({ face: 'O', x, z0, z1, y0: O.y0 + a, y1: O.y0 + b, pele }); };
       if (pe) muro(xf, x0, base, h);
       muro(x0, x0 + 0.3, base, topo + 0.95); if (x1 - x0 > 0.5) O.aterro(x0 + 0.3, x1, z0, z1, topo);
-      for (const zc of i === n - 1 ? [z0 + 0.3, z1 - 0.3] : [z0 + 0.3]) {                           // o contraforte: largo embaixo, mais raso em cima
-        O.caixa(xf - 0.45, xf, base, h, zc - 0.25, zc + 0.25, 'contraforte', { pele }); O.caixa(x0 - 0.25, x0, h, topo - 0.35, zc - 0.25, zc + 0.25, 'contraforte', { pele });
+      for (const zc of i === n - 1 ? [z0 + 0.3, z1 - 0.3] : [z0 + 0.3]) {                           // o contraforte
+        O.caixa(xf - 0.45, x0, base, topo - 0.35, zc - 0.25, zc + 0.25, 'contraforte', { pele });
       }
     });
   }
@@ -386,6 +396,41 @@ function erguerArrimos(O) {
   O.caixa(canto[0], canto[1], O.fundo(...canto), O.cume(...canto) + 0.8, canto[2], canto[3], 'arrimo', { pele: 'pedra' });
   O.aterro(472.7, 475, -10, 0, 4.2);             // a ponta norte do beco N1: ali o relevo ainda está subindo
   return lista;
+}
+
+/* ---------------- as bocas dos becos na escadaria ----------------
+   A escadaria é a rampa do relevo, e a grade de 5 m não sabe parar a rampa na parede: a
+   terra entra no beco plano em cunha, até 2 m de altura no lado de cima. Degraus de parede
+   a parede a cobrem, e o pé sobe por uma rampa no meio deles. Ela chega 10 cm abaixo do
+   último: do lado de baixo da boca, a soleira já é o degrau mais alto que se sobe andando. */
+function degrausDasBocas(O) {
+  const nc = { noCollide: true };
+  const rampa = (x0, x1, a, b, ya, yb) => { O.pisos.push({ x0, x1, z0: a, z1: b, ramp: true, axis: 'z', y0: O.y0 + ya, y1: O.y0 + yb }); O.cobertos.push({ x0, x1, z0: a, z1: b, em: z => ya + (yb - ya) * (z - a) / (b - a) }); };
+  const plano = (x0, x1, a, b, y) => { O.piso(x0, x1, a, b, y); O.cobertos.push({ x0, x1, z0: a, z1: b, y }); };
+  /* do beco N3 ao adro, 2,1 m abaixo: degraus largos ao lado da capela, estreitos entre as casas */
+  for (let k = 0; k < 6; k++) {
+    const fora = k > 1, a = fora ? 16.4 + 0.9 * (k - 2) : 15 + 0.7 * k, b = a + (fora ? 0.9 : 0.7), x0 = fora ? 486.1 : 490.2;
+    O.caixa(x0, 492.3, O.fundo(x0, 492.3, a, b), O.cume(x0, 492.3, a, a), a, b, 'degrau', nc);
+  }
+  rampa(486.1, 492.3, 15, 20, 12.6, 10.6);
+  const adro = { id: 'N3', x0: 490.2, x1: 492.3, z0: 15, z1: 20, y0: O.y0 + BECOS.N3.y, y1: O.y0 + 10.5 };
+  return [adro, ...BOCAS.map(([id, z]) => {
+    const { y } = BECOS[id], s = z > 22 ? 1 : -1, xm = meioDoBeco(BECOS[id], z), x0 = xm - LARGO / 2, x1 = xm + LARGO / 2;
+    const cunha = d => O.cume(x0, x1, z + s * d, z + s * d) - y, entre = (d, e) => (s > 0 ? [z + d, z + e] : [z - e, z - d]);       // d: metros beco adentro
+    const H = cunha(0); let alto = 0; while (cunha(alto + 0.1) > H - 0.02) alto += 0.1;       // o trecho em que a cunha não desce
+    let fim = alto; while (cunha(fim) > 0.02) fim += 0.1;
+    if (alto < 0.3) alto = 0;
+    const n = Math.round(H / 0.34), h = H / n, passo = (fim - alto) / n, raso = alto || n > 3 ? alto + passo : 0, em = raso ? H - h / 2 : H - 0.1;
+    for (let k = 0; k < n; k++) {
+      const d = k === n - 1 ? 0 : fim - passo * (k + 1), [a, b] = entre(d, fim - passo * k);
+      O.caixa(x0, x1, O.fundo(x0, x1, a, b), y + cunha(d), a, b, 'degrau', nc);
+    }
+    rampa(x0, x1, ...entre(raso, fim), y + (s > 0 ? em : h / 2), y + (s > 0 ? h / 2 : em));
+    if (raso) plano(x0, x1, ...entre(0, raso), y + H - 0.1);
+    if (id === 'S1') { plano(x0 - 1.2, x0, z, z + 1, y + H - 0.1); O.caixa(x0 - 1.2, x0, O.fundo(x0 - 1.2, x0, z, z + 1), y + H, z, z + 1, 'degrau', nc); }       // o pé da escada da S1.1
+    const [z0, z1] = entre(0, fim);
+    return { id, x0, x1, z0, z1, y0: O.y0 + y, y1: O.y0 + y + H };
+  })];
 }
 
 /* ---------------- as lajes: passarela por cima do beco, escada na fachada, prancha ---------------- */
@@ -504,16 +549,17 @@ function fazerLugares(O, C) {
     caixa(x0, x1, base, y, z0, z1, 'casa'); piso(x0, x1 + 0.4, z0, z1, y);
     caixa(x0, x0 + 0.16, y, y + 0.95, z0, z1, 'mureta'); caixa(x0 + 0.16, 484, y, y + 0.95, z0, z0 + 0.16, 'mureta'); caixa(x0 + 0.16, 483.4, y, y + 0.95, z1 - 0.16, z1, 'mureta');
   });
+  bloco(484.8, 486.1, 16.4, 20, 0.3, 'canteiro');            // fecha a boca do beco N2 do lado do adro, onde o relevo despenca
   bloco(486.3, 488.1, 29.6, 31.4, 0.55, 'canteiro'); bloco(481.6, 483.6, 30.4, 31, 0.5, 'banco');
   marcos.praca = { x0: 479.8, x1: 489.8, z0: 25, z1: 35.6, y: O.y0 + 10.52 };
   O.sob('CAPELA', () => {
-    const x0 = 489, x1 = 495.1, z0 = 19.8, z1 = 25.2, y = 10.62, h = 3.6, e = 0.11, E = 0.22, base = O.fundo(x0, x1, z0, z1), zc = (z0 + z1) / 2;
+    const x0 = 489, x1 = 495, z0 = 20, z1 = 25, y = 10.58, h = 3.6, e = 0.11, E = 0.22, base = O.fundo(x0, x1, z0, z1), zc = (z0 + z1) / 2;
     const c = edificio('CAPELA', 'igreja', x0, x1, z0, z1, y, h, base);
-    caixa(x0, x1, base, y, z0, z1, 'fundacao'); piso(x0, x1, z0, z1, y); soleira(x0 - 0.7, x0, zc - 1.1, zc + 1.1, y);
+    caixa(x0, x1, base, y, z0, z1, 'fundacao'); piso(x0, x1, z0, z1, y);
     parede('z', z0, z1, x0 + e, y, y + h + 1.5, [{ a: zc - 0.8, b: zc + 0.8, y0: y, y1: y + 2.45 }], E); parede('z', z0, z1, x1 - e, y, y + h, [], E);
     for (const z of [z0 + e, z1 - e]) parede('x', x0 + E, x1 - E, z, y, y + h, [{ a: x0 + 2.6, b: x0 + 3.6, y0: y + 1.2, y1: y + 2.6 }], E);
     fina(x0, x1, y + h, y + h + 0.16, z0, z1, 'laje'); piso(x0, x1, z0, z1, y + h + 0.16);
-    caixa(x1 - 1.5, x1 - 0.8, y, y + 0.95, zc - 0.8, zc + 0.8, 'altar');
+    caixa(x1 - 1.15, x1 - 0.45, y, y + 0.95, zc - 0.8, zc + 0.8, 'altar');
     c.porta = vao(O, 'O', zc - 0.8, zc + 0.8, y, 2.45); for (const f of ['N', 'S']) c.janelas.push(vao(O, f, x0 + 2.6, x0 + 3.6, y + 1.2, 1.4));
     c.sala = trilha('chao', ponto(486.9, zc), ponto(x0 + 1.3, zc, y), ponto(x0 + 2.9, zc, y));
   });
@@ -685,7 +731,7 @@ function tracarRotas(O, C, L, X) {
   /* praça, e a ligação dela com os becos do norte */
   const praca = ponto(485, 27.6, 10.52);
   trilha('chao', alto, praca, ponto(485, 33.2, 10.52), ponto(488.6, 34), boca.S3); trilha('chao', praca, ponto(481.4, 28, 10.52));
-  trilha('escada', alto, ponto(486.9, 18.1), ponto(491.4, 18.1), boca.N3); trilha('chao', ponto(486.9, 18.1), boca.N2);
+  trilha('escada', alto, ponto(486.9, 18.1), ponto(491.4, 18.1), boca.N3);
   /* a emenda dos dois quarteirões no alto: N4, S5 e N5 */
   trilha('escada', boca.N4, ponto(501.4, 22.5), ponto(506.4, 22.5), ponto(513.6, 22.5), boca.N5); trilha('chao', ponto(506.4, 22.5), boca.S5);
   /* campinho e paredão */
@@ -784,19 +830,36 @@ export function estorvoDoMovel(montada, { x0, x1, y0, y1, z0, z1 }) {
 }
 export const livreParaMovel = (montada, caixa) => estorvoDoMovel(montada, caixa) === null;
 
+/* dois pisos na mesma cota que, juntos, são um retângulo viram um só */
+function juntarPisos(pisos) {
+  const igual = (a, b) => Math.abs(a - b) < 1e-6;
+  for (let i = 0; i < pisos.length; i++) for (let j = 0; j < pisos.length; j++) {
+    const a = pisos[i], b = pisos[j];
+    if (i === j || a.ramp || b.ramp || !igual(a.y, b.y)) continue;
+    if (igual(a.x0, b.x0) && igual(a.x1, b.x1) && b.z0 >= a.z0 && b.z0 <= a.z1 + 1e-6) a.z1 = Math.max(a.z1, b.z1);
+    else if (igual(a.z0, b.z0) && igual(a.z1, b.z1) && b.x0 >= a.x0 && b.x0 <= a.x1 + 1e-6) a.x1 = Math.max(a.x1, b.x1);
+    else continue;
+    pisos.splice(j, 1); if (j < i) i--; j = -1;
+  }
+}
+
 function montar(fav, heightAt) {
-  const O = abrirObra(fav, heightAt), arrimos = erguerArrimos(O), C = levantarCasas(O);
+  const O = abrirObra(fav, heightAt), arrimos = erguerArrimos(O), bocas = degrausDasBocas(O), C = levantarCasas(O);
   ligarLajes(O, C);
   const L = fazerLugares(O, C), portoes = erguerMuros(O), X = erguerMansao(O, C), R = tracarRotas(O, C, L, X), g = porGente(O, C, L, X, R), y0 = O.y0;
   const vias = [];                         // o pavimento dos becos, trecho a trecho: só desenho
   for (const [id, b] of Object.entries(BECOS)) {
-    const zs = [b.z0, ...b.lados.slice(1).map(l => l[0]).filter(z => z > b.z0 && z < b.z1), b.z1];
+    const q = bocas.find(p => p.id === id), l = LADEIRAS.find(p => p[0] === id), za = q && q.z0 > 22 ? q.z1 : b.z0, zb = q && q.z0 < 22 ? q.z0 : l ? l[1] : b.z1;      // só o trecho plano
+    const zs = [za, ...b.lados.slice(1).map(p => p[0]).filter(z => z > za && z < zb), zb];
     for (let i = 1; i < zs.length; i++) { const m = meioDoBeco(b, (zs[i - 1] + zs[i]) / 2); vias.push({ id, x0: m - LARGO / 2, x1: m + LARGO / 2, z0: zs[i - 1] - (i > 1 ? QUINA : 0), z1: zs[i] + (i < zs.length - 1 ? QUINA : 0), y: y0 + b.y }); }
   }
+  const ladeiras = LADEIRAS.map(([id, z0, z1, y]) => { const m = meioDoBeco(BECOS[id], z0); return { id, x0: m - LARGO / 2, x1: m + LARGO / 2, z0, z1, eixo: 'z', y0: y0 + BECOS[id].y, y1: y0 + y }; });
   const escadarias = [{ x0: 460, x1: 485, z0: 20, z1: 25, eixo: 'x', y0, y1: y0 + 10.5, uso: 'principal' },
-    ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + v.a, y1: y0 + v.b, uso: 'viela' }))];
+    { x0: 500.2, x1: 514.8, z0: 20, z1: 25, eixo: 'x', y0: y0 + 16.88, y1: y0 + 23.02, uso: 'alto' },
+    ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + (v.f.baixo ? v.a : O.cume(v.x0, v.x0, v.z0, v.z1)), y1: y0 + v.b, uso: 'viela' }))];
+  juntarPisos(O.pisos);
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
-    lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, arrimos, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
+    lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, bocas, ladeiras, arrimos, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
   reservas.set(montada, () => reservar(montada, fav, heightAt));
   montada.moveis = moveisDaFavela(montada, heightAt);
   for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
