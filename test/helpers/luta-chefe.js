@@ -55,14 +55,17 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
     const d = Math.hypot(dx, dz); if (d < 1e-6) return 0;
     const x0 = pos.x, z0 = pos.z, k = Math.min(1, vel * dt / d);
     prova.set(pos.x + dx * k, pos.y, pos.z + dz * k); S.collide(prova, RAIO, 1.7);
-    const g = P.groundAt(prova.x, prova.z, pos.y + 0.1);
-    if (g < pos.y - 1.2) return 0;                       // não pula da laje
+    let g = P.groundAt(prova.x, prova.z, pos.y + 0.1);
+    if (g < pos.y - 1.2) {                               // não pula da laje; fresta no piso ele passa no embalo
+      prova.x += dx / d * 0.35; prova.z += dz / d * 0.35; S.collide(prova, RAIO, 1.7);
+      g = P.groundAt(prova.x, prova.z, pos.y + 0.1); if (g < pos.y - 0.66) return 0;
+    }
     pos.set(prova.x, g, prova.z);
     const m = Math.hypot(pos.x - x0, pos.z - z0); F.passos += m; return m / (vel * dt);
   }
   /* enchente em volta do jogador: caminho até o ponto mais perto em que `serve(q)` */
-  function caminho(serve, raio = 11) {
-    const C0 = 0.7, casas = new Map(), fila = [{ i: 0, j: 0, x: pos.x, y: pos.y, z: pos.z, de: null, d: 0 }]; casas.set('0,0', 1);
+  function caminho(serve, raio = 11, C0 = 0.7) {
+    const casas = new Map(), fila = [{ i: 0, j: 0, x: pos.x, y: pos.y, z: pos.z, de: null, d: 0 }]; casas.set('0,0', 1);
     while (fila.length) {
       const a = fila.shift();
       if (a.de && serve(a)) { const c = []; for (let q = a; q.de; q = q.de) c.push(q); return c.reverse(); }
@@ -158,16 +161,19 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
       J.rota = null; J.no = -1;
       const q = quem.group.position, ex = q.x - pos.x, ez = q.z - pos.z, ed = Math.hypot(ex, ez) || 1;
       if (t > J.ladoEm + 1.2) { J.lado = -J.lado; J.ladoEm = t; }
+      /* balança sem se tirar da linha de tiro: na porta de 1,6 m, 3 m para cada lado é sumir metade do tempo */
+      if (S.segBlocked(olho.set(pos.x - ez / ed * J.lado * 0.5, pos.y + 1.62, pos.z + ex / ed * J.lado * 0.5), alvo.set(q.x, q.y + 1.3, q.z))) { J.lado = -J.lado; J.ladoEm = t; }
       const chega = ed > 17 ? 1 : ed < 5 ? -1 : 0;
       anda(-ez / ed * J.lado * 0.8 + ex / ed * chega, ex / ed * J.lado * 0.8 + ez / ed * chega, atirando ? MIRA * 0.7 : MIRA, dt);
       return olhar ? olhar(t, dt, F) : undefined;
     }
     /* ninguém à vista: vai atrás pelo grafo do morro */
     const no = R.perto(p.x, p.y, p.z);
+    if (J.volta) { if (segue(dt, ANDA)) return olhar ? olhar(t, dt, F) : undefined; J.volta = false; J.no = -1; }
     if (J.no < 0 || J.rumo !== no) { J.no = entrada(no); J.rumo = no; }
     const n = R.nos[J.no], nd = Math.hypot(n.x - pos.x, n.z - pos.z);
     if (nd < 0.35) { const prox = R.campo(no).prox[J.no]; if (prox === J.no) { if (!J.rota) { J.rota = caminho(q => { olho.set(q.x, q.y + 1.62, q.z); return !S.segBlocked(olho, alvo.set(p.x, p.y + 1.5, p.z)); }, 14); J.i = 0; } segue(dt, 3.6); } else J.no = prox; }
-    else if (anda(n.x - pos.x, n.z - pos.z, d < 14 ? 3.4 : ANDA, dt) < 0.1) { J.travou = (J.travou || 0) + dt; if (J.travou > 0.6) { J.no = -1; J.travou = 0; } } else J.travou = 0;
+    else if (anda(n.x - pos.x, n.z - pos.z, d < 14 && Math.abs(p.y - pos.y) < 1.5 ? MIRA : ANDA, dt) < 0.1) { J.travou = (J.travou || 0) + dt; if (J.travou > 0.4) { J.travou = 0; J.no = -1; const no = m => q => Math.hypot(q.x - m.x, q.z - m.z) < 0.6 && Math.abs(q.y - m.y) < 0.5; J.rota = caminho(no(n), 14, 0.35) || caminho(q => R.nos.some(m => no(m)(q)), 20, 0.35); J.i = 0; J.volta = !!J.rota; } } else J.travou = 0;      // guarda-corpo no meio: dá a volta
     return olhar ? olhar(t, dt, F) : undefined;
   };
   P.andar(ate, passar);
