@@ -90,7 +90,8 @@ export const DESENHO = {
   som(q, d) { q.cx(-0.33, 0.33, 0, 1.04, -0.26, 0.26, d(P.LISO, 0x17181a)); q.arte('som', 'S', 0.265, -0.32, 0.32, 0.01, 1.03, E(P.LETREIRO, 0xffffff, { luz: 0.5 })); },
   barbeiro(q, d) { const e = d(P.LISO, q.m.cor, T.POLIDO), a = d(P.LISO, 0xc4c8ca, T.METAL); q.cil(0, 0, 0.26, 0.20, 0, 0.08, 8, a); q.cx(-0.06, 0.06, 0.08, 0.42, -0.06, 0.06, a); q.cx(-0.30, 0.30, 0.42, 0.58, -0.28, 0.34, e, { sem: '' }); q.cx(-0.26, 0.26, 0.58, 1.22, -0.36, -0.24, e); q.cx(-0.14, 0.14, 1.22, 1.40, -0.34, -0.26, e); for (const x of [-0.33, 0.33]) q.cx(x - 0.04, x + 0.04, 0.70, 0.76, -0.26, 0.20, a, { sem: '' }); q.cx(-0.2, 0.2, 0.16, 0.20, 0.36, 0.52, a, { sem: '' }); },
   bancada(q, d) { q.cx(-1.0, 1.0, 0.78, 0.88, -0.21, 0.21, d(P.MADEIRA, 0x6e4a2c, T.GIRA), { sem: '' }); for (const x of [-0.93, 0.93]) q.cx(x - 0.05, x + 0.05, 0, 0.78, -0.19, 0.19, d(P.MADEIRA, 0x5a3a24)); if (q.m.espelho) q.arte('espelho', 'S', -0.185, -0.95, 0.95, 1.05, 2.05, E(P.JANELA, 0xffe0b0, { luz: 0.5, tr: T.DENTRO })); [[-0.7, 0x2f6da8], [-0.55, 0xc8321f], [-0.4, 0xf4f0e2], [0.3, 0x3f8a5a], [0.5, 0xd8d8d8]].forEach(([x, c]) => q.cil(x, -0.05, 0.035, 0.025, 0.88, 1.06, 5, d(P.LISO, c))); },
-  banco(q, d) { const e = d(P.MADEIRA, q.m.cor || MADEIRA, T.GIRA); q.cx(-1.0, 1.0, 0.40, 0.46, -0.20, 0.21, e, { sem: '' }); q.cx(-1.0, 1.0, 0.50, 0.90, -0.23, -0.18, e, { sem: '' }); for (const x of [-0.85, 0.85]) q.cx(x - 0.03, x + 0.03, 0, 0.90, -0.24, 0.18, e); },
+  banco(q, d) { const e = d(P.MADEIRA, q.m.cor || MADEIRA, T.GIRA), w = TIPOS[q.m.tipo].l / 2; q.cx(-w, w, 0.40, 0.46, -0.20, 0.21, e, { sem: '' }); q.cx(-w, w, 0.50, 0.90, -0.23, -0.18, e, { sem: '' }); for (const x of [0.15 - w, w - 0.15]) q.cx(x - 0.03, x + 0.03, 0, 0.90, -0.24, 0.18, e); },
+  banqueta(q, d) { q.cil(0, 0, 0.17, 0.17, 0.66, 0.72, 8, d(P.LISO, q.m.cor)); q.cil(0, 0, 0.14, 0.10, 0, 0.66, 4, d(P.LISO, 0x8d9396, T.METAL), { tampa: null }); },
   pulpito(q, d) { q.cx(-0.32, 0.32, 0, 1.02, -0.22, 0.22, d(P.MADEIRA, 0x6e4a2c)); q.cx(-0.36, 0.36, 1.02, 1.12, -0.25, 0.25, d(P.MADEIRA, 0x8a5a34, T.GIRA)); q.cx(-0.03, 0.03, 0.35, 0.90, 0.22, 0.235, d(P.LISO, 0xe6c35a, T.METAL)); q.cx(-0.14, 0.14, 0.66, 0.72, 0.22, 0.235, d(P.LISO, 0xe6c35a, T.METAL)); },
   /* ---- rua ---- */
   moto(q, d) {
@@ -304,6 +305,7 @@ export const DESENHO = {
   },
 };
 DESENHO.tanqueLaje = DESENHO.reservatorio;
+DESENHO.bancoIgreja = DESENHO.banco;
 DESENHO.sofaVelho = (q, d) => { DESENHO.sofa(q, (p, c, t) => d(p, claro(c, 0.75), t)); };
 
 /* tela de TV ligada: brilha até de dia, e pisca */

@@ -51,6 +51,8 @@ export const TIPOS = {
   barbeiro: { l: 0.66, p: 0.80, h: 1.25, caixas: [[-0.30, 0.30, 0.42, 0.58, -0.28, 0.34], [-0.26, 0.26, 0.58, 1.22, -0.36, -0.24], [-0.10, 0.10, 0, 0.42, -0.10, 0.10]] },
   bancada: { l: 2.0, p: 0.42, h: 0.88, caixas: [[-1.0, 1.0, 0.78, 0.88, -0.21, 0.21], [-0.98, -0.88, 0, 0.78, -0.19, 0.19], [0.88, 0.98, 0, 0.78, -0.19, 0.19]] },
   banco: { l: 2.0, p: 0.46, h: 0.90, caixas: [[-1.0, 1.0, 0.40, 0.46, -0.20, 0.21], [-1.0, 1.0, 0.50, 0.90, -0.23, -0.18]] },
+  bancoIgreja: { l: 1.5, p: 0.46, h: 0.90, caixas: [[-0.75, 0.75, 0.40, 0.46, -0.20, 0.21], [-0.75, 0.75, 0.50, 0.90, -0.23, -0.18]] },
+  banqueta: { l: 0.34, p: 0.34, h: 0.74, caixas: [[-0.12, 0.12, 0, 0.72, -0.12, 0.12]] },
   pulpito: { l: 0.70, p: 0.50, h: 1.12, caixas: [[-0.32, 0.32, 0, 1.12, -0.24, 0.24]] },
   // rua
   moto: { l: 0.70, p: 1.96, h: 1.05, caixas: [[-0.06, 0.06, 0.02, 0.60, 0.42, 0.94], [-0.06, 0.06, 0.02, 0.60, -0.94, -0.42], [-0.15, 0.15, 0.28, 0.86, -0.32, 0.40], [-0.12, 0.12, 0.66, 0.84, -0.78, -0.10]] },
@@ -115,7 +117,7 @@ export function caixaNoMundo([x0, x1, y0, y1, z0, z1, f], x, y, z, giro) {
   return { x0: x + Math.min(ax, bx), x1: x + Math.max(ax, bx), y0: y + y0, y1: y + y1, z0: z + Math.min(az, bz), z1: z + Math.max(az, bz), ...f, movel: true };
 }
 /* a pegada no chão: [meia largura em x, meia em z] */
-const pegada = (tipo, giro, k = 1) => { const t = TIPOS[tipo], deitado = Math.abs(Math.sin(giro)) > 0.5; return deitado ? [t.p * k / 2, t.l * k / 2] : [t.l * k / 2, t.p * k / 2]; };
+const pegada = (tipo, giro) => { const t = TIPOS[tipo], deitado = Math.abs(Math.sin(giro)) > 0.5; return deitado ? [t.p / 2, t.l / 2] : [t.l / 2, t.p / 2]; };
 
 const GIRO = { N: 0, S: PI, O: PI / 2, L: -PI / 2 };           // de costas para a parede do lado dado
 
@@ -163,7 +165,7 @@ function mobiliar(montada, heightAt) {
   const portas = montada.casas.filter(c => c.porta).map(c => { const p = c.porta, a = p.z0 !== undefined; const fx = p.face === 'L' ? c.x1 : c.x0, fz = p.face === 'S' ? c.z1 : c.z0; return a ? { x0: fx - 1.1, x1: fx + 1.1, z0: p.z0 - 0.1, z1: p.z1 + 0.1, y: p.y0 } : { x0: p.x0 - 0.1, x1: p.x1 + 0.1, z0: fz - 1.1, z1: fz + 1.1, y: p.y0 }; });
   /* chegada de passarela, prancha e escada: 0,8 m em volta da ponta do piso */
   const naPorta = (x, z, hx, hz, y) => portas.some(p => Math.abs(p.y - y) < 1.5 && x - hx < p.x1 && x + hx > p.x0 && z - hz < p.z1 && z + hz > p.z0);
-  const postos = montada.chefe ? [...montada.guardas, montada.chefe, ...(montada.chefe.recuos || [])] : montada.guardas;
+  const baus = montada.baus || [], postos = [...montada.guardas, ...(montada.moradores || []), ...(montada.chefe ? [montada.chefe, ...(montada.chefe.recuos || [])] : []), ...baus, ...baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
   const noPosto = (x, z, hx, hz, y, r = 0.7) => postos.some(g => Math.abs(g.y - y) < 1.5 && Math.hypot(Math.max(0, Math.abs(g.x - x) - hx), Math.max(0, Math.abs(g.z - z) - hz)) < r);
 
   /* cota do chão; sem o relevo, a dos nós do caminho em volta */
@@ -174,7 +176,7 @@ function mobiliar(montada, heightAt) {
   /* põe o móvel se couber: sem parede dentro dele, fora da passagem, da porta e do posto.
      `y` nulo é no chão de terra: assenta no ponto mais baixo da pegada, e ladeira não serve */
   function poe(tipo, x, y, z, giro, extra = {}, { folga = FOLGA_BECO, alto = TIPOS[tipo].h, livre = false, ladeira = 0.22 } = {}) {
-    const [hx, hz] = pegada(tipo, giro, extra.k);
+    const [hx, hz] = pegada(tipo, giro);
     if (y === null) {
       let alta = -Infinity; y = Infinity;
       for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const h = chao(x + i * hx, z + k * hz); y = Math.min(y, h); alta = Math.max(alta, h); }
@@ -218,7 +220,9 @@ function mobiliar(montada, heightAt) {
     }
     return feitas;
   }
-  const A = { poe, encosta, espalha, ocupado, linha, pecas, chao, out };
+  /* passagem que não é linha de caminho (carro, boca do pórtico): nenhum móvel entra */
+  const reserva = (x0, x1, z0, z1, y) => entra({ x0, x1, y0: y - 1, y1: y + 2.4, z0, z1 });
+  const A = { poe, encosta, espalha, ocupado, linha, pecas, chao, out, reserva };
   marcos(montada, A);                      // primeiro os lugares: o resto se arruma em volta deles
   casas(montada, A); naFachada(montada, A); becos(montada, A);
   return out;
@@ -328,7 +332,7 @@ function becos(montada, { poe, linha, pecas }) {
 
 /* ---------------- os lugares: entrada, bar, mototáxi, praça, capela, campinho, mirante ---------------- */
 function marcos(montada, A) {
-  const { poe, encosta, espalha, linha, ocupado, chao, out } = A, M = montada.marcos || {}, por = uso => montada.casas.filter(c => c.uso === uso), op = { folga: 0.5 };
+  const { poe, encosta, espalha, linha, ocupado, chao, out, reserva } = A, M = montada.marcos || {}, por = uso => montada.casas.filter(c => c.uso === uso), op = { folga: 0.5 };
   const dentro = c => ({ x0: c.x0 + ESP, x1: c.x1 - ESP, z0: c.z0 + ESP, z1: c.z1 - ESP, y: c.y0 });
   /* mesa de plástico com as cadeiras dela */
   const mesaBar = (x, y, z, rng, sol) => {
@@ -349,14 +353,19 @@ function marcos(montada, A) {
       if ([-3.05, 3.05].some(k => linha.barra(x, z + k, 0.27, 0.27, y, 0.62) || ocupado(x - 0.27, x + 0.27, y + 0.1, y + 5, z + k - 0.27, z + k + 0.27))) continue;
       m = poe('portico', x, y, z, -PI / 2, {}, { livre: true });
     }
-    if (m) for (const [dx, dz, t] of [[-0.6, 2.2, 'fogueira'], [-0.5, 1.5, 'latao'], [-1.2, 1.8, 'pneu'], [-0.6, -2.2, 'latao'], [-0.5, -1.5, 'latao'], [-1.1, -1.9, 'pneu'], [1.0, 2.6, 'pneu']]) poe(t, m.x + dx, null, m.z + dz, 0, { semente: Math.floor((dx + dz + 9) * 37) });
+    if (m) {
+      // o vão é passagem de carro, e atrás dele o carro chega ao pé da escadaria; o tonel aceso fica do lado de fora do pilar
+      reserva(m.x - 4, m.x + 1.2, m.z - 2.8, m.z + 2.8, m.y); reserva(e.x - 3.9, e.x - 0.4, e.z - 1.2, e.z + 4.4, e.y); reserva(m.x - 1.4, e.x - 0.8, m.z + 3.4, m.z + 5.4, m.y);
+      for (const [dx, dz, t] of [[0.55, -3.85, 'fogueira'], [-0.15, -3.75, 'latao'], [0.45, -4.6, 'pneu'], [0.55, 3.6, 'latao']]) poe(t, m.x + dx, null, m.z + dz, 0, { semente: Math.floor((dx + dz + 9) * 37) });
+    }
   }
   for (const c of por('bar')) {
     const rng = sorteio(c.semente ^ 0xBA2), q = dentro(c);
     encosta('freezer', q, rng, 'NSL', { dentro: true }, op); encosta('prateleira', q, rng, 'LSN', { dentro: true }, { folga: 0.1 }); encosta('fliper', q, rng, 'NSL', { dentro: true }, op); encosta('som', q, rng, 'NSL', { dentro: true }, op); encosta('sinuca', q, rng, 'LSN', { dentro: true }, op);
-    // mesas amarelas no largo, na frente do balcão
+    // banqueta no balcão, e as mesas amarelas no terreiro do lado: na frente do pórtico elas fechavam a entrada
+    for (let z = c.z0 + 1.6; z < c.z1 - 1.2; z += 1.05) poe('banqueta', c.x0 - 0.34, null, z, 0, { cor: 0xc8321f });
     let n = 0;
-    for (let x = c.x0 - 2.2; x < c.x1 + 1; x += 0.4) for (let z = c.z0 - 1.0; z > c.z0 - 10; z -= 0.4) if (n < 4 && mesaBar(x, null, z, rng, n % 2 ? 0 : [0xf0b400, 0xc8321f][n >> 1])) n++;
+    for (const z of [c.z1 + 1.3, c.z1 + 3.5, c.z1 + 5.6, c.z0 - 1.6]) for (let x = c.x0 + 0.2; x < c.x1 + 1; x += 0.3) if (n < 5 && mesaBar(x, null, z, rng, n % 2 ? 0 : [0xf0b400, 0xc8321f, 0xf0b400][n >> 1])) { n++; x += 1.9; }
   }
   // moto parada dos dois lados da cobertura: o meio é passagem
   const motos = (q, rng) => { for (const x of [q.x0 + 0.5, q.x1 - 0.5]) for (const z of [q.z0 + 1.15, q.z1 - 1.15]) poe('moto', x, null, z, rng() < 0.5 ? 0 : PI, { cor: TINTAS[Math.floor(rng() * 8)], semente: Math.floor(rng() * 256) }, { folga: 0.7 }); };
@@ -364,8 +373,9 @@ function marcos(montada, A) {
   for (const c of por('mototaxi')) motos(c, sorteio(c.semente ^ 0x307));
   for (const c of por('barbearia')) { const q = dentro(c), rng = sorteio(c.semente ^ 0xBA8); encosta('bancada', q, rng, 'NSOL', { dentro: true, espelho: true }, op); for (let k = 0; k < 2; k++) poe('barbeiro', (c.x0 + c.x1) / 2 + (k - 0.5) * 1.3, c.y0, (c.z0 + c.z1) / 2, 0, { cor: 0xa8202c, dentro: true }, op); encosta('banco', q, rng, 'NSOL', { cor: 0x5a3d22, dentro: true }, op); }
   for (const c of por('igreja')) {                                   // bancos de frente para o altar, corredor no meio
-    const cz = (c.z0 + c.z1) / 2;
-    for (let k = 0; k < 3; k++) for (const l of [-1, 1]) poe('banco', c.x0 + 1.5 + k * 0.95, c.y0, cz + l * 1.55, -PI / 2, { cor: 0x6e4a2c, dentro: true, k: 0.9 }, op);
+    const cz = (c.z0 + c.z1) / 2, fora = c.porta && c.porta.face === 'L' ? c.x1 : c.x0 - 2.6;
+    reserva(fora, fora + 2.6, c.z0 + 0.2, c.z1 - 0.2, c.y0);        // o adro é de quem chega: o inimigo ginga na frente do degrau e enroscava no vaso
+    for (let k = 0; k < 2; k++) for (const l of [-1, 1]) poe('bancoIgreja', c.x0 + 1.6 + k * 0.95, c.y0, cz + l * 1.68, -PI / 2, { cor: 0x6e4a2c, dentro: true });     // duas filas: na terceira o fiel ficava preso atrás do altar
   }
   // letreiro em cima da laje do comércio, virado para quem vem da estrada
   const letreiro = (q, y, arte) => poe('letreiro', q.x0 + 0.1, y, (q.z0 + q.z1) / 2, -PI / 2, { arte }, { livre: true });
@@ -408,8 +418,8 @@ function marcos(montada, A) {
   let voltas = 0;
   for (const c of [...montada.casas].sort((a, b) => a.x0 - b.x0)) for (const [l, x, z] of [['S', c.x1 - 1.0, c.z1 + 0.88], ['N', c.x1 - 1.0, c.z0 - 0.88], ['S', c.x0 + 1.0, c.z1 + 0.88], ['N', c.x0 + 1.0, c.z0 - 0.88], ['O', c.x0 - 0.88, (c.z0 + c.z1) / 2]]) if (voltas < 2 && c.uso === 'casa' && !out.some(m => m.tipo === 'caracol' && Math.hypot(m.x - x, m.z - z) < 24) && poe('caracol', x, null, z, 0, { cor: TINTAS[voltas * 3 + 1], lado: l }, { folga: 0.85, ladeira: 0.3 })) voltas++;
   mansao(montada, A);
-  // posto de guarda: sacos de areia na frente de quem vigia, virados para a estrada
-  for (const g of montada.guardas) if (g.tipo === 'portao' || g.tipo === 'vigia') poe('sacos', g.x - 1.15, g.y, g.z, -PI / 2, {});
+  // posto de guarda: sacos de areia na frente de quem vigia, virados para a estrada. No largo não: ali passa carro
+  for (const g of montada.guardas) if (g.x > 470 && (g.tipo === 'portao' || g.tipo === 'vigia')) poe('sacos', g.x - 1.15, g.y, g.z, -PI / 2, {});
 }
 
 /* ---------------- a mansão do chefe: sala, garagem, piscina e jardim ---------------- */
