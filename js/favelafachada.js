@@ -117,7 +117,10 @@ function moldura(K, v, a, u0, u1, porta, rico) {
   else if (u1 - u0 < 3) lampada(K, v, u1 + 0.28, a.y1 + 0.05);
 }
 /* o que veste o vão: folha de veneziana aberta contra a parede, ou cortina presa dos dois lados com o bandô em
-   cima; de vez em quando, a grade. O meio fica sempre aberto: quem está dentro vê e atira por ali */
+   cima; de vez em quando, a grade. O meio fica sempre aberto: quem está dentro vê e atira por ali. A bala e a vista do
+   soldado passam pelo pano, então ele é mais estreito que meia cabeça: com 23 % do vão de cada lado, escondia na tela
+   quem o bot via e acertava */
+const PANO_M = 0.12;
 const PANO = [0xb9533f, 0xc98a3a, 0x4f7f96, 0x7d9a5a, 0xa8587a, 0xcdbf9c, 0x6d5a8a];
 function vestida(K, v, a, u0, u1, rico, folhas, porta) {
   const { r } = v, [o, m] = v.em((u0 + u1) / 2), w = u1 - u0, w3 = (d, y, u) => (v.x ? [v.f + v.s * d, y, u] : [u, y, v.f + v.s * d]);
@@ -128,9 +131,9 @@ function vestida(K, v, a, u0, u1, rico, folhas, porta) {
   }
   if (rico) {                                                       // na mansão, persiana baixada até a metade: a vista fica, o céu estourado não
     const e = E(P.LISO, 0x8d8474, { ao0: 0.7 }), ate = porta ? a.y0 + 2.05 : a.y1 - (a.y1 - a.y0) * 0.52; for (let y = a.y1 - 0.05; y > ate; y -= 0.14) pano(u0, u1, y - 0.07, y, -0.10, e, 0);
-    if (porta) { const c = E(P.LISO, 0x7a1f2a, { tr: T.VENTO, ao0: 0.75 }); pano(u0, u0 + 0.52, a.y0 + 0.02, a.y1, -0.05, c, 0.4); pano(u1 - 0.52, u1, a.y0 + 0.02, a.y1, -0.05, c, 0.4); }      // e o cortinão, aberto dos dois lados
+    if (porta) { const c = E(P.LISO, 0x7a1f2a, { tr: T.VENTO, ao0: 0.75 }); pano(u0, u0 + PANO_M, a.y0 + 0.02, a.y1, -0.05, c, 0.4); pano(u1 - PANO_M, u1, a.y0 + 0.02, a.y1, -0.05, c, 0.4); }      // e o cortinão, aberto dos dois lados
   } else if (!folhas || r() < 0.4) {
-    const c = PANO[Math.floor(r() * PANO.length)], e = E(r() < 0.6 ? P.LISO : P.LISTRA, c, { tr: T.VENTO, sem: Math.floor(r() * 256), ao0: 0.8 }), k = w * 0.23, d = -0.09;
+    const c = PANO[Math.floor(r() * PANO.length)], e = E(r() < 0.6 ? P.LISO : P.LISTRA, c, { tr: T.VENTO, sem: Math.floor(r() * 256), ao0: 0.8 }), k = PANO_M, d = -0.09;
     pano(u0, u0 + k, a.y0, a.y1, d, e, 0.5); pano(u1 - k, u1, a.y0, a.y1, d, e, 0.5); pano(u0, u1, a.y1 - 0.17, a.y1, d + 0.012, e, 0.15);
   }
   if (!rico && r() < 0.3) { const n = Math.round(w / 0.15); for (let i = 1; i < n; i++) K.fios.push(...w3(0.01, a.y0, u0 + w * i / n), ...w3(0.01, a.y1, u0 + w * i / n)); for (const h of [0.3, 0.7]) K.fios.push(...w3(0.01, a.y0 + (a.y1 - a.y0) * h, u0), ...w3(0.01, a.y0 + (a.y1 - a.y0) * h, u1)); }

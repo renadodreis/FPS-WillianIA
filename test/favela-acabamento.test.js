@@ -172,6 +172,19 @@ describe('Morro do Vagalume: o acabamento', () => {
     for (let i = 0.5; i < 40; i++) for (let k = 0.5; k < 10; k++) { const z = j.z0 + (j.z1 - j.z0) * i / 40, y = j.y0 + (j.y1 - j.y0) * k / 10; if (L.reta([c.x0 - 0.6, y, z], [1, 0, 0], 0.95)[1]) l.push(`${z.toFixed(1)}; ${y.toFixed(1)}`); }
     return l;
   }));
+  it('pano de janela não esconde ninguém: a bala e a vista do soldado passam por ele', t => {
+    for (const { s, m, L, solido } of M) {
+      let n = 0, pior = 0, onde = '';
+      for (const c of m.casas) if (c.entravel && c.uso !== 'bar') for (const j of [...c.janelas, ...(c.portas || []).filter(q => q.y0 > c.y0 + 2)]) {
+        const x = j.face === 'L' || j.face === 'O', f = { L: c.x1, O: c.x0, S: c.z1, N: c.z0 }[j.face], d = j.face === 'L' || j.face === 'S' ? -1 : 1, a = x ? j.z0 : j.x0, b = x ? j.z1 : j.x1, y = j.y0 + (j.y1 - j.y0) * 0.4;
+        const tapa = u => !!L.reta(x ? [f - d * 0.02, y, u] : [u, y, f - d * 0.02], x ? [d, 0, 0] : [0, 0, d], 0.2)[1];
+        if (solido(x ? [f + d * 0.06, y, (a + b) / 2] : [(a + b) / 2, y, f + d * 0.06])) continue;      // vão que outra casa fechou
+        n++; for (let u = a + 0.01, tira = 0; u < b; u += 0.02) { tira = tapa(u) ? tira + 0.02 : 0; if (tira > pior) { pior = tira; onde = `${c.id} ${j.face}`; } }
+      }
+      t.diagnostic(`${s}: ${n} vãos, tira de pano mais larga ${pior.toFixed(2)} m (${onde})`);
+      assert.ok(n > 20, `cenário: ${n} vãos`); assert.ok(pior <= 0.15, `semente ${s}: ${pior.toFixed(2)} m de pano num vão de ${onde}`);
+    }
+  });
   it('a caixa-d\'água do heliponto é vestida: nada de caixa lisa em cima da mansão', () => nada(({ m, L, mansao }) => {
     const b = m.pecas.find(p => p.parte === 'caixadagua' && dentro(mansao, p.x0, p.z0) && p.y0 > mansao.laje), l = [];
     for (const [eixo, f, s] of lados(b)) for (const u of [0.1, 0.3, 0.5, 0.7, 0.9]) for (const k of [0.2, 0.5, 0.8]) {
