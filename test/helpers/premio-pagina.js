@@ -123,6 +123,9 @@ const instalarPremio = () => {
 
   window.__W = { G, MP, P, T, QA, $, quadro, espera, dormir, bolsa, hud, limpa, ganhou, zerarTela, malhas, olhar, facho, por, andar, pegar, premios, matar, naTela,
     get vistos() { return vistos; }, get dito() { return dito; } };
+  /* com todos dormindo o morro se dá por dominado, com aviso e 2000 pontos, no primeiro quarto de segundo de jogo. Espera
+     por isso: com a máquina cheia caía depois de anotada a bolsa, e o suprimento "pagava" 2300 */
+  return (async () => { for (let i = 0; i < 600 && !window.__BR_active && !G.Morro.dominado; i++) await quadro(); })();
 };
 
 module.exports = { instalarPremio };

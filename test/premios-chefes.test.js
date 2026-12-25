@@ -22,10 +22,12 @@ describe('Prêmio dos chefes no solo', { skip: !CHROME && 'Chrome não encontrad
   const lutar = (qual, missao, de) => h.play(async (qual, missao, de) => {
     const W = window.__W, { G, P } = W, B = G[qual], c = B.pos(), piso = qual === 'Boss' ? G.Structures.castle.floorY : null;
     const x = c.x + de[0], z = c.z + de[1];
-    W.por(x, piso ?? G.groundAt(x, z, 999), z, [c.x, c.z]); W.limpa(); G.Missions.idx = missao; if (qual === 'Alien') { G.arsenal[4].locked = true; } await W.espera(400); W.zerarTela();
+    W.por(x, piso ?? G.groundAt(x, z, 999), z, [c.x, c.z]); W.limpa(); G.Missions.idx = missao; if (qual === 'Alien') { G.arsenal[4].locked = true; } await W.quadro(); await W.quadro();
+    /* o que pode tapar é o CENÁRIO, lido antes da luta: a bola de fogo que o Colosso já lançou cruza a vista e segue viagem */
+    const M = W.malhas(); await W.espera(400); W.zerarTela();
     const a = W.bolsa(), olho = [P.pos.x, P.pos.y + 1.62, P.pos.z];
     W.matar(B, qual === 'Boss' ? 'core' : 'head'); await W.quadro(); await W.quadro();
-    const M = W.malhas(), itens = W.premios().map(p => ({ ...W.olhar(p, olho, M), doCorpo: +Math.hypot(p.root.position.x - B.pos().x, p.root.position.z - B.pos().z).toFixed(1), facho: Math.round(W.facho(p)) }));
+    const itens = W.premios().map(p => ({ ...W.olhar(p, olho, M), doCorpo: +Math.hypot(p.root.position.x - B.pos().x, p.root.position.z - B.pos().z).toFixed(1), facho: Math.round(W.facho(p)) }));
     const busca = await W.pegar(); await W.espera(5200);
     const d = W.bolsa();
     return { itens, busca, ganhou: W.ganhou(a, d), dito: W.dito, vistos: W.vistos, hud: W.hud(), missao: G.Missions.idx };
