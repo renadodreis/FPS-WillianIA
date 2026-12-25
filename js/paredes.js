@@ -1163,62 +1163,138 @@ export function paredesComCidadeDestruida(mundo) {
   return paredesDoJogo(mundo).filter(w => !w.city).concat(mundo.escombros);
 }
 
-/* ---------------- consulta: raio / segmento × caixas ----------------
-   A MESMA conta de Structures.rayHit (slab test): distância até a primeira
-   face atingida à frente da origem, ou Infinity. Origem dentro da caixa não
-   conta (t0 = 0), como no jogo. Lajes `noCollide` barram bala, então entram;
-   guarda-corpo `noBullet` não barra, então fica de fora. */
+/* ---------------- consulta: reta e corpo × paredes ----------------
+   UMA conta para o jogo (js/structures.js), o servidor e os bots. A reta é slab test:
+   distância até a primeira face à frente da origem, ou Infinity; a caixa onde ela nasce não
+   conta (t0 = 0). Laje `noCollide` barra bala e não empurra corpo; guarda-corpo `noBullet`
+   é o contrário.
+
+   A lista vai para uma grade de 6 m no plano: a reta anda de célula em célula e para quando
+   o que já achou está mais perto que a saída da célula, e o corpo lê uma célula só. O
+   resultado é o de varrer a lista inteira, bit a bit (test/paredes-grade.test.js): a conta de
+   cada parede é a mesma, e o corpo as visita na ordem da lista, porque é empurrado no meio
+   do laço. Varrendo, as 2 700 caixas do Morro do Vagalume custavam a toda bala do mapa.
+
+   A lista é VIVA (castelo, cofre, escombros da cidade): mudou o tamanho ou o último item, a
+   grade é refeita na consulta seguinte; `invalidar()` força. */
+const CELULA = 6, RENTE = 0.01, PARALELA = 1e-8;      // m; m de folga da reta; componente abaixo disso é zero
 export function criarConsultaParedes(paredes) {
-  const solidas = paredes.filter(b => !b.noBullet);
-  const n = solidas.length;
-  const w = new Float64Array(n * 6);
-  for (let i = 0, o = 0; i < n; i++, o += 6) {
-    const b = solidas[i];
-    w[o] = b.x0; w[o + 1] = b.x1; w[o + 2] = b.y0; w[o + 3] = b.y1; w[o + 4] = b.z0; w[o + 5] = b.z1;
-  }
-  /* blocos de BLOCO paredes consecutivas com a caixa-união (a mesma poda do
-     Structures.rayHit): a reta que não cruza a caixa do bloco pula o bloco */
-  const BLOCO = 16, nb = Math.ceil(n / BLOCO), cx = new Float64Array(nb * 6);
-  for (let k = 0; k < nb; k++) {
-    const q = k * 6;
-    cx[q] = cx[q + 2] = cx[q + 4] = Infinity; cx[q + 1] = cx[q + 3] = cx[q + 5] = -Infinity;
-    for (let i = k * BLOCO, o = i * 6; i < Math.min(n, (k + 1) * BLOCO); i++, o += 6)
-      for (let e = 0; e < 6; e += 2) { cx[q + e] = Math.min(cx[q + e], w[o + e]); cx[q + e + 1] = Math.max(cx[q + e + 1], w[o + e + 1]); }
-  }
-  function cruza(o, d, best, c, q) {
-    let t0 = 0, t1 = best, ta, tb;
-    if (Math.abs(d.x) < 1e-8) { if (o.x < c[q] || o.x > c[q + 1]) return false; }
-    else { ta = (c[q] - o.x) / d.x; tb = (c[q + 1] - o.x) / d.x; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false; }
-    if (Math.abs(d.y) < 1e-8) { if (o.y < c[q + 2] || o.y > c[q + 3]) return false; }
-    else { ta = (c[q + 2] - o.y) / d.y; tb = (c[q + 3] - o.y) / d.y; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false; }
-    if (Math.abs(d.z) < 1e-8) { if (o.z < c[q + 4] || o.z > c[q + 5]) return false; }
-    else { ta = (c[q + 4] - o.z) / d.z; tb = (c[q + 5] - o.z) / d.z; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false; }
-    return true;
-  }
-  function raio(o, d, maxDist) {
-    let best = maxDist;
+  let n = -1, ultima, alcance = 2.5;                  // alcance: o maior corpo até aqui (o helicóptero tem 2,3 m de raio)
+  let w, lado, nx, nz, gx, gz, fx, fz, balaDe, balas, corpoDe, corpos;      // célula c: balas[balaDe[c]] a balas[balaDe[c + 1] - 1]
+  function montar() {
+    n = paredes.length; ultima = paredes[n - 1]; w = new Float64Array(n * 6);
+    gx = gz = Infinity; fx = fz = -Infinity;
     for (let i = 0, p = 0; i < n; i++, p += 6) {
-      if (i % BLOCO === 0 && !cruza(o, d, best, cx, (i / BLOCO) * 6)) { i += BLOCO - 1; p += (BLOCO - 1) * 6; continue; }
-      let t0 = 0, t1 = best, ta, tb;
-      const bx0 = w[p], bx1 = w[p + 1], by0 = w[p + 2], by1 = w[p + 3], bz0 = w[p + 4], bz1 = w[p + 5];
-      if (Math.abs(d.x) < 1e-8) { if (o.x < bx0 || o.x > bx1) continue; }
-      else { ta = (bx0 - o.x) / d.x; tb = (bx1 - o.x) / d.x; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
-      if (Math.abs(d.y) < 1e-8) { if (o.y < by0 || o.y > by1) continue; }
-      else { ta = (by0 - o.y) / d.y; tb = (by1 - o.y) / d.y; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
-      if (Math.abs(d.z) < 1e-8) { if (o.z < bz0 || o.z > bz1) continue; }
-      else { ta = (bz0 - o.z) / d.z; tb = (bz1 - o.z) / d.z; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
-      if (t0 > 0 && t0 < best) best = t0;
+      const b = paredes[i];
+      w[p] = b.x0; w[p + 1] = b.x1; w[p + 2] = b.y0; w[p + 3] = b.y1; w[p + 4] = b.z0; w[p + 5] = b.z1;
+      gx = Math.min(gx, b.x0 - alcance); fx = Math.max(fx, b.x1 + alcance); gz = Math.min(gz, b.z0 - alcance); fz = Math.max(fz, b.z1 + alcance);
+    }
+    lado = Math.max(CELULA, (fx - gx) / 256, (fz - gz) / 256);
+    nx = n && Math.floor((fx - gx) / lado) + 1; nz = n && Math.floor((fz - gz) / lado) + 1;
+    [balaDe, balas] = listar('noBullet', RENTE); [corpoDe, corpos] = listar('noCollide', alcance);
+  }
+  /* as paredes sem a marca `fora`, engordadas de `folga`, por célula e na ordem da lista */
+  function listar(fora, folga) {
+    const de = new Uint32Array(nx * nz + 1);
+    const emCada = f => {
+      for (let i = 0, p = 0; i < n; i++, p += 6) {
+        if (paredes[i][fora]) continue;
+        const a = Math.floor((w[p] - folga - gx) / lado), b = Math.floor((w[p + 1] + folga - gx) / lado), d = Math.floor((w[p + 5] + folga - gz) / lado);
+        for (let j = Math.floor((w[p + 4] - folga - gz) / lado); j <= d; j++) for (let k = a; k <= b; k++) f(j * nx + k, p);
+      }
+    };
+    emCada(c => { de[c + 1]++; });
+    for (let c = 0; c < nx * nz; c++) de[c + 1] += de[c];
+    const vaga = de.slice(), itens = new Uint32Array(de[nx * nz]);
+    emCada((c, p) => { itens[vaga[c]++] = p; });
+    return [de, itens];
+  }
+  const sincronizar = () => { if (n !== paredes.length || ultima !== paredes[n - 1]) montar(); };
+
+  function reta(ox, oy, oz, dx, dy, dz, maxDist) {
+    sincronizar();
+    /* o trecho [entra, fim] da reta em cima da grade */
+    let entra = 0, fim = maxDist, ta, tb;
+    const paraX = Math.abs(dx) < PARALELA, paraY = Math.abs(dy) < PARALELA, paraZ = Math.abs(dz) < PARALELA;
+    if (paraX) { if (ox < gx || ox > fx) return Infinity; }
+    else { ta = (gx - ox) / dx; tb = (fx - ox) / dx; entra = Math.max(entra, Math.min(ta, tb)); fim = Math.min(fim, Math.max(ta, tb)); }
+    if (paraZ) { if (oz < gz || oz > fz) return Infinity; }
+    else { ta = (gz - oz) / dz; tb = (fz - oz) / dz; entra = Math.max(entra, Math.min(ta, tb)); fim = Math.min(fim, Math.max(ta, tb)); }
+    if (!(entra <= fim)) return Infinity;
+    let i = Math.max(0, Math.min(nx - 1, Math.floor((ox + dx * entra - gx) / lado))), j = Math.max(0, Math.min(nz - 1, Math.floor((oz + dz * entra - gz) / lado)));
+    /* sx, sz: onde a reta cruza a próxima divisa da grade em cada eixo */
+    let sx = paraX ? Infinity : (gx + (dx > 0 ? i + 1 : i) * lado - ox) / dx, sz = paraZ ? Infinity : (gz + (dz > 0 ? j + 1 : j) * lado - oz) / dz;
+    let best = maxDist;
+    for (;;) {
+      const c = j * nx + i, sai = Math.min(sx, sz), k1 = balaDe[c + 1];
+      let k = balaDe[c];
+      if (k < k1) {
+        /* a caixa do trecho nesta célula: a parede que não a toca sai sem divisão nenhuma */
+        const ate = Math.min(sai, best), xa = ox + dx * entra, xb = ox + dx * ate, ya = oy + dy * entra, yb = oy + dy * ate, za = oz + dz * entra, zb = oz + dz * ate;
+        const x0 = Math.min(xa, xb) - RENTE, x1 = Math.max(xa, xb) + RENTE, y0 = Math.min(ya, yb) - RENTE, y1 = Math.max(ya, yb) + RENTE, z0 = Math.min(za, zb) - RENTE, z1 = Math.max(za, zb) + RENTE;
+        for (; k < k1; k++) {
+          const p = balas[k];
+          if (w[p + 2] > y1 || w[p + 3] < y0 || w[p] > x1 || w[p + 1] < x0 || w[p + 4] > z1 || w[p + 5] < z0) continue;
+          let t0 = 0, t1 = best;
+          if (paraX) { if (ox < w[p] || ox > w[p + 1]) continue; }
+          else { ta = (w[p] - ox) / dx; tb = (w[p + 1] - ox) / dx; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
+          if (paraY) { if (oy < w[p + 2] || oy > w[p + 3]) continue; }
+          else { ta = (w[p + 2] - oy) / dy; tb = (w[p + 3] - oy) / dy; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
+          if (paraZ) { if (oz < w[p + 4] || oz > w[p + 5]) continue; }
+          else { ta = (w[p + 4] - oz) / dz; tb = (w[p + 5] - oz) / dz; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
+          if (t0 > 0 && t0 < best) best = t0;
+        }
+      }
+      if (!(sai < best && sai < fim)) break;
+      entra = sai;
+      if (sx < sz) { i += dx > 0 ? 1 : -1; if (i < 0 || i >= nx) break; sx += lado / Math.abs(dx); }
+      else { j += dz > 0 ? 1 : -1; if (j < 0 || j >= nz) break; sz += lado / Math.abs(dz); }
     }
     return best === maxDist ? Infinity : best;
   }
-  /* a MESMA conta de Structures.segBlocked (Vector3.length + multiplyScalar):
-     a reta a→b bate numa caixa antes de chegar em b */
+  const raio = (o, d, maxDist) => reta(o.x, o.y, o.z, d.x, d.y, d.z, maxDist);
+  /* a reta a→b bate numa caixa antes de chegar em b */
   function segmentoBloqueado(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (len < 1e-4) return false;
     const inv = 1 / len;
-    return raio(a, { x: dx * inv, y: dy * inv, z: dz * inv }, len) < len;
+    return reta(a.x, a.y, a.z, dx * inv, dy * inv, dz * inv, len) < len;
   }
-  return { n, raio, segmentoBloqueado };
+
+  /* empurra o corpo (círculo de raio r, dos pés à altura) para fora de UMA parede */
+  function encostar(p, pos, r, altura) {
+    if (pos.y + altura < w[p + 2] || pos.y >= w[p + 3] - 0.12) return false;      // pés no nível do topo: está PISANDO nela
+    const x0 = w[p], x1 = w[p + 1], z0 = w[p + 4], z1 = w[p + 5];
+    const px = Math.max(x0, Math.min(x1, pos.x)), pz = Math.max(z0, Math.min(z1, pos.z)), dx = pos.x - px, dz = pos.z - pz, d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) return false;
+    if (d2 > 1e-6) { const d = Math.sqrt(d2); pos.x = px + dx / d * r; pos.z = pz + dz / d * r; }
+    else if (Math.min(pos.x - x0, x1 - pos.x) < Math.min(pos.z - z0, z1 - pos.z)) pos.x = pos.x - x0 < x1 - pos.x ? x0 - r : x1 + r;
+    else pos.z = pos.z - z0 < z1 - pos.z ? z0 - r : z1 + r;
+    return true;
+  }
+  const celula = (x, z) => Math.floor((z - gz) / lado) * nx + Math.floor((x - gx) / lado);
+  function empurrar(pos, r, altura) {
+    if (r > alcance) { alcance = r; invalidar(); }
+    sincronizar();
+    let c = celula(pos.x, pos.z), k = corpoDe[c], fim = corpoDe[c + 1];
+    for (; k < fim; k++) {
+      const p = corpos[k];
+      if (!encostar(p, pos, r, altura) || celula(pos.x, pos.z) === c) continue;
+      c = celula(pos.x, pos.z); k = corpoDe[c]; fim = corpoDe[c + 1];      // mudou de célula: segue da parede seguinte
+      while (k < fim && corpos[k] <= p) k++;
+      k--;
+    }
+  }
+  /* o ponto está dentro de alguma parede (de bala ou de corpo)? */
+  function contem(o) {
+    sincronizar();
+    const c = celula(o.x, o.z);
+    return dentro(o, balaDe[c], balaDe[c + 1], balas) || dentro(o, corpoDe[c], corpoDe[c + 1], corpos);
+  }
+  function dentro(o, k, fim, itens) {
+    for (; k < fim; k++) { const p = itens[k]; if (o.x > w[p] && o.x < w[p + 1] && o.y > w[p + 2] && o.y < w[p + 3] && o.z > w[p + 4] && o.z < w[p + 5]) return true; }
+    return false;
+  }
+  function invalidar() { n = -1; }
+  return { raio, segmentoBloqueado, empurrar, contem, invalidar };
 }
