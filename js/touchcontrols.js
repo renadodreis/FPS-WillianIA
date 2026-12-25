@@ -899,6 +899,7 @@ export function createTouchControls(deps) {
   const LEQUE_MS = 2500, LEQUE_LADO = 24;
   let lequeAberto = false, lequeRect = null, lequeAlvo = -1, lequeFim = 0, lequeSegundo = false;
   let lequeX = 0, lequeY = 0;      // onde o dedo apertou o cartão
+  let lequeSobe = true, lequeDY = 0;
 
   /* menu, pausa e lobby não consomem input de jogo (mesmo portão do
      mousedown de game.js:1103) */
@@ -937,7 +938,18 @@ export function createTouchControls(deps) {
       }
     }
   }
+  /* ação de SEGURAR (guardar no baú): com a marca `segurar` no aviso, a tecla do
+     USAR desce com o dedo e sobe com ele. As outras seguem agindo ao soltar:
+     quem começa a mirar em cima do USAR não sai do helicóptero. */
+  let segurando = false;
+  function segurar(on) {
+    if (on === segurando) return;
+    segurando = on;
+    sendKey(on ? 'keydown' : 'keyup', KEY_OF.use);
+  }
+  const deSegurar = () => !!avisoPrompt && avisoPrompt.classList.contains('segurar');
   function releaseAct(act) {
+    if (act === 'use') segurar(false);
     /* dois gatilhos (e o automático): soltar UM não solta o que o outro segura */
     if (AIM_ACTS.has(act)) { mouse.shooting = core.pressed('fire') || core.pressed('fireL') || autoFire; return; }
     if (act === 'ads' || act === 'swap' || AO_SOLTAR.has(act)) return; // sem tecla presa
@@ -978,8 +990,15 @@ export function createTouchControls(deps) {
     pressedEl.set(act, btn);
     capture(btn, e.pointerId);
     armarFantasma(e, btn);
-    lequeX = e.clientX; lequeY = e.clientY;
+    if (act === 'swap') {
+      /* o navegador dá ao cartão o dedo que encosta até ~8 px FORA dele, já na linha
+         de baixo do leque: conta como se tivesse caído na borda */
+      const r = btn.getBoundingClientRect();
+      lequeX = e.clientX; lequeY = Math.min(r.bottom, Math.max(r.top, e.clientY));
+      lequeDY = lequeY - e.clientY;
+    }
     if (!AO_SOLTAR.has(act)) pressAct(act);
+    else if (act === 'use' && deSegurar()) segurar(true);
     paint(act);
   }
 
@@ -996,7 +1015,11 @@ export function createTouchControls(deps) {
     lequeAberto = abre;
     html.classList.toggle('leque', abre);
     if (cartaoEl) cartaoEl.setAttribute('aria-expanded', abre ? 'true' : 'false');
-    if (abre) { syncArmas(); lequeRect = armasEl.getBoundingClientRect(); }
+    if (abre) {
+      syncArmas();
+      lequeRect = armasEl.getBoundingClientRect();
+      lequeSobe = !cartaoEl || lequeRect.top < cartaoEl.getBoundingClientRect().top;
+    }
     else apontar(-1);
   }
   function apontar(i) {
@@ -1013,7 +1036,7 @@ export function createTouchControls(deps) {
     syncArmas();                      // o cartão anda no mesmo quadro do toque
   }
   function moverNoLeque(e) {
-    const x = e.clientX, y = e.clientY, r = lequeRect, sobe = r.bottom < lequeY;
+    const x = e.clientX, y = e.clientY + lequeDY, r = lequeRect, sobe = lequeSobe;
     const i = casaDoLeque(r, chips.length, x, y, sobe);
     apontar(i >= 0 && !arsenal[i].locked ? i : -1);
     if (i >= 0) return;
@@ -1144,6 +1167,7 @@ export function createTouchControls(deps) {
     if (AO_SOLTAR.has(role) && core.arrastou(e.pointerId)) {
       const el = pressedEl.get(role);
       if (el) el.classList.remove('on');
+      if (role === 'use') segurar(false);
     }
   }
   function onPointerUp(e) {
@@ -1152,7 +1176,7 @@ export function createTouchControls(deps) {
     if (role === null) return;
     if (role === 'stick' || role === 'look') { core.releasePointer(e.pointerId); return; }
     /* só o dedo que SUBIU aperta (cancelado ou captura perdida, não) */
-    const toque = e.type === 'pointerup' && !core.arrastou(e.pointerId);
+    const toque = e.type === 'pointerup' && !core.arrastou(e.pointerId) && !segurando;
     letGo(role);
     if (toque && AO_SOLTAR.has(role) && (role === 'pause' || live())) tocar(role);
     if (role !== 'swap' || !lequeAberto) return;
@@ -1358,6 +1382,7 @@ export function createTouchControls(deps) {
     pressedEl.set('use', el);         // quem acende é o próprio aviso
     capture(el, e.pointerId);
     armarFantasma(e, el);
+    if (el === avisoPrompt && deSegurar()) segurar(true);
     paint('use');
   }
   let avisoBRLigado = false;
