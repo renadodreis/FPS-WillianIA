@@ -141,10 +141,12 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   });
 });
 
-/* Na 242 o baú de uma base caía 17 cm debaixo d'água e na 325 dentro de uma pedra:
-   são as duas em que ele sai do lugar marcado */
+/* Na 242 o baú de uma base caía 17 cm debaixo d'água, e na 1463 em chão torto à beira
+   dela: são as duas em que ele sai do lugar marcado. A segunda era a 325, onde caía
+   dentro de uma pedra; pedra não nasce mais dentro de base (js/chaolimpo.js), e em 1800
+   sementes medidas nenhum baú sai do lugar por causa de uma */
 describe('Baú do solo: o lugar medido em Node é o do jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  for (const semente of [424242, 242, 325]) it(`semente ${semente}`, async () => {
+  for (const semente of [424242, 242, 1463]) it(`semente ${semente}`, async () => {
     const espero = await bausDoSolo(await mundoComPisos(semente)), h = await bootGame({ port: 29068, online: false, worldSeed: String(semente) });
     try {
       const tem = await h.play(() => window.__game.Structures.chestSpots.map(s => ({ x: s.x, z: s.z, ry: Math.atan2(s.mesh.matrixWorld.elements[8], s.mesh.matrixWorld.elements[10]) })));
