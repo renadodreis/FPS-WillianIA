@@ -175,6 +175,11 @@ describe('js/saida-veiculo.js — sair e entrar no mundo de verdade', () => {
     }
   });
 
+  it('o banco da saída é o olho da cabine (js/cabines.js)', async () => {
+    const { OLHO } = await importar('cabines.js');
+    assert.deepEqual({ ...SV.BANCO }, { buggy: OLHO.BUGGY, esportivo: OLHO['ESPORTIVO GT'], caminhao: OLHO['CAMINHÃO MILITAR'], heli: OLHO.HELI });
+  });
+
   it('no ar, sair é pular: a saída fica debaixo da porta, sem chão por perto', () => {
     const x = posto.x + 40, z = posto.z + 40, g = W.t.heightAt(x, z);
     const pose = { x, y: g + 30, z, q: quat(0) };

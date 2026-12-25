@@ -30,7 +30,6 @@
    ou por funções equivalentes (servidor).
    ================================================================ */
 import { TIPOS, distanciaAoVeiculo } from './veiculo-vida.js';
-import { OLHO } from './cabines.js';
 
 export const CORPO_R = 0.42, CORPO_H = 1.7;     // o colisor do jogador (game.js)
 export const DESNIVEL_EMBARQUE = 2.2;           // m entre o pé e o piso do veículo
@@ -41,8 +40,9 @@ const MAIS_LONGE = 0.7;                         // a segunda tentativa de cada l
 const ALTURAS = [0.35, 0.9, 1.5];               // canela, cintura e peito: as retas do banco até a saída
 const PEITO = 1.2;
 
-/* o banco de cada tipo, no referencial do chassi (o olho sem a cabeça) */
-export const BANCO = { buggy: OLHO.BUGGY, esportivo: OLHO['ESPORTIVO GT'], caminhao: OLHO['CAMINHÃO MILITAR'], heli: OLHO.HELI };
+/* o banco de cada tipo, no referencial do chassi: o OLHO de js/cabines.js (que importa three e não
+   entra no servidor; test/saida-veiculo confere que são os mesmos números) */
+export const BANCO = Object.freeze({ buggy: [0.15, 0.36, -0.33], esportivo: [-0.32, 0.36, -0.33], caminhao: [0.55, 1.32, -0.2], heli: [1.42, 1.3, 0] });
 
 /* a guinada da pose (a frente do chassi é +X, convenção do three e de js/car.js) */
 export function yawDe(q) {
