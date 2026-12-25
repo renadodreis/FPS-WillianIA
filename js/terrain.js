@@ -3,6 +3,7 @@
    Factory: a permutacao do SimplexNoise consome Math.random, que precisa
    estar SEEDADO (multiplayer) antes — por isso nao roda no import. */
 import { criarEstrada, sementeDoRuido } from './estrada.js';
+import { criarFavela } from './favela.js';
 import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
@@ -88,7 +89,11 @@ function relevoNatural(x, z) {
    bala, o servidor e os bots pisam na mesma pista. A semente dela sai da
    permutação do simplex: nada consome o Math.random. */
 const estrada = criarEstrada({ natural: relevoNatural, semente: sementeDoRuido(simplex), WATER_LEVEL, CITY });
-const heightAnalytic = estrada.altura;
+/* e o MORRO DO VAGALUME (js/favela.js) entra por cima dela, a leste da curva: a
+   pista ali fica como estava. */
+const favela = criarFavela({ base: estrada.altura, pista: estrada });
+for (const r of favela.nus) estrada.nu(r.x0, r.x1, r.z0, r.z1);
+const heightAnalytic = favela.altura;
 /* Grade CANÔNICA do terreno: as MESMAS (SEGS+1)² amostras alimentam a malha
    visual, o CANNON.Heightfield e heightAt() — que interpola o TRIÂNGULO REAL
    da célula (diagonal b–d do PlaneGeometry, a mesma do Cannon). É construída
@@ -133,6 +138,17 @@ function heightAt(x, z) {
     : c.hc + (c.hb - c.hc) * (1 - c.tx) + (c.hd - c.hc) * (1 - c.tz);
 }
 heightAt.pista = estrada;   // quem recebe o relevo recebe a pista (pistaDoRelevo)
+heightAt.favela = favela;
+/* o relevo SEM a favela, na mesma grade: quem sorteia coisas pelo mapa decide por
+   ele, ou a sorte do mundo inteiro andaria por causa do morro (as flores) */
+heightAt.antesDaFavela = (x, z) => {
+  if (!favela.dentro(x, z, favela.FAVELA.MARGEM + 6)) return heightAt(x, z);
+  const { cell, half } = S, i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell);
+  const u = (x + half) / cell - i, v = (z + half) / cell - j, h = (a, b) => Math.fround(estrada.altura(-half + a * cell, -half + b * cell));
+  return u + v <= 1
+    ? h(i, j) + (h(i + 1, j) - h(i, j)) * u + (h(i, j + 1) - h(i, j)) * v
+    : h(i + 1, j + 1) + (h(i, j + 1) - h(i + 1, j + 1)) * (1 - u) + (h(i + 1, j) - h(i + 1, j + 1)) * (1 - v);
+};
 /* RETA × RELEVO, EXATA: a distância em que a reta (origem o, versor d) ENTRA
    no relevo desenhado até `lim`, ou Infinity. O relevo é a grade canônica —
    plano por triângulo —, então ao longo da reta, entre dois cruzamentos de
@@ -278,10 +294,10 @@ function groundAt(x, z, curY) {
   }
   return g;
 }
-function slopeAt(x, z) {
+function slopeAt(x, z, relevo = heightAt) {
   const e = 0.6;
-  const dx = heightAt(x + e, z) - heightAt(x - e, z);
-  const dz = heightAt(x, z + e) - heightAt(x, z - e);
+  const dx = relevo(x + e, z) - relevo(x - e, z);
+  const dz = relevo(x, z + e) - relevo(x, z - e);
   return Math.hypot(dx, dz) / (2 * e);
 }
 function terrainNormal(x, z, out) {

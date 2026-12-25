@@ -442,7 +442,7 @@ export function criarEstrada({ natural: cru, semente, WATER_LEVEL, CITY }) {
     nu(p.x - hx, p.x + hx, p.z - hz, p.z + hz);
   }
 
-  return { avulsos, serra, PISTA, circuito, ramais, vias, comprimento: circuito.comprimento, paradas, ponte, em, dentro, naParada, semMato, pedaco, altura, natural, sitios, pontoEm, semente };
+  return { avulsos, serra, PISTA, circuito, ramais, vias, comprimento: circuito.comprimento, paradas, ponte, em, dentro, naParada, semMato, nu, pedaco, altura, natural, sitios, pontoEm, semente };
 }
 
 /* A MALHA DO PAVIMENTO, em números: sete colunas (saia, borda, meio, eixo,

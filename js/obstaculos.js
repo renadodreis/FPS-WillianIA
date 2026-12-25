@@ -55,6 +55,7 @@
 import { mulberry32, sementeNormalizada } from './paredes.js';
 import { planejarAtracoes } from './maptoys-core.js';
 import { pistaDoRelevo } from './estrada.js';
+import { favelaDoRelevo } from './favela.js';
 import { paradasDe, moveisDe } from './paradas.js';
 
 const TAU = Math.PI * 2;
@@ -435,11 +436,15 @@ const sitiosDaPista = heightAt => { const p = pistaDoRelevo(heightAt); return p 
 
 /* ---------------- vegetação ---------------- */
 
+/* o que decide QUANTOS nascem é o relevo de antes do Morro do Vagalume (js/terrain.js):
+   o morro só tira o que cairia nele, sem empurrar a lista do resto do mapa */
+const relevoDoSorteio = heightAt => heightAt.antesDaFavela || heightAt;
+
 /* cidade, vulcão e rota do castelo: o lugar conta no teto do laço, mas nada
    nasce ali (antes nascia com escala 0,0001 a 100 m debaixo do chão) */
-function criarExclusao({ CITY, VOLCANO, sitios, pista }) {
+function criarExclusao({ CITY, VOLCANO, sitios, pista, favela }) {
   const forte = sitios.find(s => s.type === 'forte');
-  return (x, z) => (!!pista && pista.dentro(x, z, VEGETACAO.PISTA_LIVRE_M)) ||
+  return (x, z) => (!!pista && pista.dentro(x, z, VEGETACAO.PISTA_LIVRE_M)) || (!!favela && favela.dentro(x, z, 2)) ||
     (CITY && Math.hypot(x - CITY.x, z - CITY.z) < VEGETACAO.CIDADE_LIVRE_M) ||
     (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
     (!!forte && Math.hypot(x - forte.x, z - forte.z) <= CASTELO_ROTA_LIVRE_M);
@@ -457,15 +462,14 @@ const tintaDaArvore = cv => (cv > 0.45 ? 0xffaa58 : cv > 0.3 ? 0xffd98a : cv < -
    as seguintes. Nada disso consome sorteio: o stream é o mesmo. */
 export function planejarArvores({ rng, heightAt, slopeAt, biomeAt, noise, sitios, exclui, WORLD_SIZE, TREE_COUNT }) {
   const rand = sorteador(rng);
-  const lim = WORLD_SIZE * VEGETACAO.LIMITE;
+  const lim = WORLD_SIZE * VEGETACAO.LIMITE, antes = relevoDoSorteio(heightAt);
   const arvores = [];
   let contadas = 0, tries = 0;
   while (contadas < TREE_COUNT && tries++ < TREE_COUNT * 30) {
     const x = rand(-lim, lim), z = rand(-lim, lim);
     if (Math.hypot(x, z) < 26) continue;                       // longe do spawn
-    if (slopeAt(x, z) > 0.5) continue;                         // sem árvore em barranco
-    const y = heightAt(x, z);
-    if (y < 0.8) continue;                                     // nem na areia
+    if (slopeAt(x, z, antes) > 0.5) continue;                  // sem árvore em barranco
+    if (antes(x, z) < 0.8) continue;                           // nem na areia
     const bio = biomeAt(x, z);
     if (bio < -0.18) continue;                                 // deserto: sem árvores
     if (noise(x * 0.006 + 50, z * 0.006 - 80) < (bio > 0.34 ? -0.3 : 0.05)) continue;
@@ -474,8 +478,8 @@ export function planejarArvores({ rng, heightAt, slopeAt, biomeAt, noise, sitios
     if (perto) continue;
     const s = rand(0.75, 1.5), rot = rand(TAU);
     const n = contadas++;
-    if (exclui(x, z)) continue;
-    const modelo = modeloDaArvore(n, bio);
+    if (exclui(x, z) || slopeAt(x, z) > 0.5) continue;         // o talude novo do morro também é barranco
+    const modelo = modeloDaArvore(n, bio), y = heightAt(x, z);
     const a = { x, y, z, s: escalaDoModelo(n, modelo, s), rot, modelo, tint: tintaDaArvore(noise(x * 0.004 - 90, z * 0.004 + 60)) };
     if (troncosDaArvore(a).some(t => Math.hypot(t.x, t.z) < 26 || exclui(t.x, t.z)
       || sitios.some(st => Math.hypot(t.x - st.x, t.z - st.z) < st.r + 4))) continue;
@@ -507,18 +511,17 @@ export function planejarPedras({ rng, heightAt, exclui, WORLD_SIZE, ROCK_COUNT }
    não o carro (sem corpo Cannon, de propósito). */
 export function planejarCactos({ rng, heightAt, slopeAt, biomeAt, WATER_LEVEL, exclui, WORLD_SIZE }) {
   const rand = sorteador(rng);
-  const lim = WORLD_SIZE * VEGETACAO.LIMITE;
+  const lim = WORLD_SIZE * VEGETACAO.LIMITE, antes = relevoDoSorteio(heightAt);
   const cactos = [];
   let n = 0, tries = 0;
   while (n < VEGETACAO.CACTOS_MAX && tries++ < 4000) {
     const x = rand(-lim, lim), z = rand(-lim, lim);
-    if (biomeAt(x, z) > -0.25 || slopeAt(x, z) > 0.4) continue;
-    const y = heightAt(x, z);
-    if (y < WATER_LEVEL + 0.5) continue;                       // cacto não nasce no lago
+    if (biomeAt(x, z) > -0.25 || slopeAt(x, z, antes) > 0.4) continue;
+    if (antes(x, z) < WATER_LEVEL + 0.5) continue;             // cacto não nasce no lago
     const rY = rand(TAU), rZ = rand(-0.06, 0.06), s = rand(0.7, 1.5);
     n++;
     if (exclui(x, z)) continue;
-    cactos.push({ x, y, z, s, rY, rZ });
+    cactos.push({ x, y: heightAt(x, z), z, s, rY, rZ });
   }
   return cactos;
 }
@@ -539,7 +542,7 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   const semente = sementeNormalizada(worldSeed);
   const construcoes = sitios.map(s => ({ x: s.x, z: s.z, r: s.r, type: s.type }));
   const pois = planejarPois({ worldSeed: semente, heightAt, slopeAt, biomeAt, WATER_LEVEL, sitios: construcoes, rng: rngs.pois });
-  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista: pistaDoRelevo(heightAt) });
+  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista: pistaDoRelevo(heightAt), favela: favelaDoRelevo(heightAt) });
   const arvores = planejarArvores({ rng: rngs.arvores || rngArvores(semente), heightAt, slopeAt, biomeAt, noise,
     sitios: construcoes.concat(pois.sitios), exclui, WORLD_SIZE, TREE_COUNT });
   const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, WORLD_SIZE, ROCK_COUNT });
