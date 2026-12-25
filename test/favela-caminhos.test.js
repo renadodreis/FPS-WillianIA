@@ -100,8 +100,8 @@ describe('Morro do Vagalume: os caminhos', () => {
     }
   });
 
-  it('o jogador chega a pé, sem pular, a tudo que o morro oferece, em 12 sementes', async () => {
-    for (const s of SEMENTES) {
+  it('o jogador chega a pé, sem pular, a tudo que o morro oferece, em 13 sementes', async () => {
+    for (const s of [533, ...SEMENTES]) {        // na 533 a rua desce em frente ao bar, e a porta ficava a 0,67 m dela: só pulando
       const M = await morro(s), m = M.m, r = criarPasseio({ t: M.t, paredes: M.paredes, area: AREA, pulo: false }).encher(asfalto(M));
       const lajes = m.casas.filter(c => c.pisavel && c.uso === 'casa').map(c => ({ x: (c.x0 + c.x1) / 2, y: c.laje, z: (c.z0 + c.z1) / 2 }));
       assert.ok(lajes.length >= 20, `só ${lajes.length} lajes de pisar`);

@@ -546,6 +546,8 @@ function fazerLugares(O, C) {
     parede('x', x0 + F.ESP, x1 - F.ESP, z0 + e, y, y + h, [{ a: x0 + 2.4, b: x0 + 3.9, y0: y, y1: y + 2.2 }]);
     parede('x', x0 + F.ESP, x1 - F.ESP, z1 - e, y, y + h);
     soleira(x0 + 2.2, x0 + 4.1, z0 - 0.6, z0, y);
+    const rua = O.cume(x0 + 2.2, x0 + 4.1, z0 - 1, z0 - 0.6);
+    if (y - rua > 0.3) soleira(x0 + 2.2, x0 + 4.1, z0 - 1, z0 - 0.6, (y + rua) / 2);      // na ladeira a porta ficava a até 0,67 m da rua, mais que o passo: só se entrava pulando
     fina(x0 - 0.9, x1, y + h, y + h + 0.16, z0 - 0.5, z1, 'laje'); piso(x0 - 0.9, x1, z0 - 0.5, z1, y + h + 0.16); teto(x0 - 0.9, x1, z0 - 0.5, z1, y + h + 0.16);
     caixa(x0 + 0.75, x0 + 1.3, y, y + 1.08, z0 + 1.6, z1 - 0.9, 'balcao');
     c.porta = vao(O, 'N', x0 + 2.4, x0 + 3.9, y, 2.2); c.janelas.push(vao(O, 'O', z0 + 0.9, z1 - 0.9, y + 1.02, 1.33));
