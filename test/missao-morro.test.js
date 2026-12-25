@@ -72,12 +72,12 @@ describe('O morro dito na tela', { skip: !CHROME && 'Chrome não encontrado', ti
   });
 
   it('do alarme até 20 s depois de tomado: nenhum evento novo, nenhum aviso de longe, nenhuma lição na tela', async t => {
-    const r = await h.play(() => {
+    const r = await h.play(async () => {
       const { G, M, P } = K, Ev = G.Eventos, out = {}, vistos = new Set(), cartao = () => { const e = K.el('passos'); return !!e && e.classList.contains('on'); };
       const diz = () => { const e = G.Tela.estado(); for (const x of [e.banner, e.centro, ...e.fila]) if (/SUPRIMENTO|CAIXA NO CHÃO|COMBOIO|INVADID/.test(x || '')) vistos.add(x.replace(/<.*/, '')); };
-      G.restartMatch(); G.Passos.rever(); K.longe(); let q = 0; while (!cartao() && q++ < 400) window.QA.tick(1); out.antes = cartao();
+      G.restartMatch(); G.Passos.rever(); K.longe(); let q = 0; for (; !cartao() && q < 300; q++) { window.QA.tick(2); await new Promise(f => setTimeout(f, 50)); } out.antes = cartao();      // o cartão espera o aviso anterior por tempo de relógio
       /* o avião passa, e ele entra no morro: o que cai longe não fala mais */
-      while (!Ev.atual && q++ < 4000) Ev.comecar('suprimento') || window.QA.tick(4); out.evento = !!Ev.atual; G.Tela.limpar();
+      q = 0; while (!Ev.atual && q++ < 4000) Ev.comecar('suprimento') || window.QA.tick(4); out.evento = !!Ev.atual; G.Tela.limpar();
       K.noMorro(); Ev.diretor.relogio = 200; let licao = 0, alarme = 0; const tinha = Ev.historia.length;
       K.ate(60, () => false, () => { diz(); if (M.alarme.ligado) { alarme++; if (cartao()) licao++; } }); out.alarme = +(alarme / 60).toFixed(1); out.licao = +(licao / 60).toFixed(1); out.vistos = [...vistos];
       Ev.atual = null; Ev.diretor.ativo = null; Ev.diretor.proximo = 0; K.ate(30); out.novos = Ev.historia.length - tinha;
@@ -100,7 +100,7 @@ describe('O morro dito na tela', { skip: !CHROME && 'Chrome não encontrado', ti
       const golpe = (dx, dy, dz) => { P.dead = false; P.health = 1; P.armor = 0; P.invulnUntil = 0; MP.camera.rotation.set(0, 0, 0); e.group.position.set(P.pos.x + dx, y + dy, P.pos.z + dz); MP.playerDamage(9, { x: P.pos.x + dx, y: y + dy + 1.4, z: P.pos.z + dz }, { type: 'enemy' }); return P.dead; };
       const ler = async () => { for (let i = 0; i < 60 && !K.el('deathScreen').classList.contains('show'); i++) await new Promise(f => setTimeout(f, 50)); return K.el('deathSub').innerText.split('\n'); };
       out.quem = e.name.replace(/-\d+$/, ''); out.placar = +/FALTAM (\d+)/.exec(K.texto('morroInfo'))[1];
-      out.morreu = golpe(0, 0, 15); out.costas = await ler();                        // a vista está para -z: +z são as costas
+      out.morreu = golpe(0, 0, 15); window.QA.tick(40); out.painel = K.texto('missionText'); out.costas = await ler();                        // a vista está para -z: +z são as costas
       const q = K.el('deathSub').getBoundingClientRect(), b = K.el('btnRetry').getBoundingClientRect(), v = K.el('btnDeathMenu').getBoundingClientRect(); out.cabe = [q.left >= 0, q.right <= innerWidth, q.bottom <= b.top, v.bottom <= innerHeight];
       G.restartMatch(); K.noMorro(); golpe(20, 0, 0); out.direita = (await ler())[0]; G.restartMatch(); K.noMorro(); golpe(0, 9, -20); out.alto = (await ler())[0];
       G.restartMatch(); K.longe(); const a = G.arsenal, bazuca = a[3].locked; a[3].locked = false; K.matar(M.tropa.slice(0, 3)); window.QA.tick(4); out.tinha = [+K.texto('scoreVal'), G.inventory.nades = 5]; P.health = 1; P.invulnUntil = 0; MP.playerDamage(9, null, { type: 'lava' }); out.lava = await ler();
@@ -109,7 +109,7 @@ describe('O morro dito na tela', { skip: !CHROME && 'Chrome não encontrado', ti
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.morreu); assert.deepEqual(r.costas, [`${r.quem} te acertou pelas costas, a 15 m`, `Faltavam ${r.placar} no morro`, 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam']);
+    assert.ok(r.morreu); assert.equal(r.painel, 'Suba até a mansão e derrube o chefe', 'morreu, e o painel atrás da tela já manda para outro lugar'); assert.deepEqual(r.costas, [`${r.quem} te acertou pelas costas, a 15 m`, `Faltavam ${r.placar} no morro`, 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam']);
     assert.match(r.direita, /te acertou pela direita, a 20 m$/); assert.match(r.alto, /te acertou do alto, a 20 m$/);
     assert.deepEqual(r.cabe, [true, true, true, true], 'a frase sai da tela ou encosta no botão');
     assert.deepEqual(r.lava, ['A lava te queimou', 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam'], 'fora do morro não se conta quem falta nele');

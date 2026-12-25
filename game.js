@@ -5390,6 +5390,7 @@ function atualizarHudXR(dt) {
 let alvoMissao = null;   // onde a missão está (a estrela do radar); null = sem lugar
 const objetivoDoMorro = criarObjetivoDoMorro();
 function mirarMissao() {
+  if (player.dead) return;   // morto não está em lugar nenhum: atrás da tela de morte fica o que ele fazia
   const solo = !window.__BR_active && !window.__MP_active;
   const m = solo ? objetivoDoMorro({ eu: player.pos, dentro: !!placarDoMorro, alarme: Morro.alarme.ligado, morro: Morro, chefe: Chefe, casa: Structures.favela.montada.chefe }) : null;
   Missions.noMorro = m;
