@@ -47,6 +47,23 @@ export const rondaDoGolem = (t, forte) => ({ x: forte.x + Math.cos(t * 0.055) * 
 /* onde o baú está agora: o do heliponto desce quando a cidade cai */
 export const ondeFica = (bau, cidadeCaiu) => (cidadeCaiu && bau.cai) || bau;
 
+/* SE VÊ O BAÚ de onde está: basta uma reta livre do corpo (joelho, peito e olho, e o olho 0,3 m
+   para cada lado) ao baú (meio, tampo e as duas pontas de quem olha). `bloqueia(a, b)` é a
+   consulta das paredes de quem pergunta: o cliente oferece o baú com as dele, e o servidor confere
+   com as que tem, de onde o jogador está e de onde esteve há pouco. `pe` é o pé de quem olha, e
+   `bau`, o fundo do baú */
+const DO_CORPO = [[0, 0.5], [0, 1.1], [0, 1.62], [-0.3, 1.62], [0.3, 1.62]], NO_BAU = [[0, 0.3], [0, 0.6], [-0.3, 0.4], [0.3, 0.4]];
+const _olho = { x: 0, y: 0, z: 0 }, _alvo = { x: 0, y: 0, z: 0 };
+export function veOBau(bloqueia, pe, bau) {
+  const L = Math.hypot(bau.x - pe.x, bau.z - pe.z) || 1, ux = -(bau.z - pe.z) / L, uz = (bau.x - pe.x) / L;   // de lado, para quem olha
+  for (const [a, ha] of DO_CORPO) for (const [b, hb] of NO_BAU) {
+    _olho.x = pe.x + ux * a; _olho.y = pe.y + ha; _olho.z = pe.z + uz * a;
+    _alvo.x = bau.x + ux * b; _alvo.y = bau.y + hb; _alvo.z = bau.z + uz * b;
+    if (!bloqueia(_olho, _alvo)) return true;
+  }
+  return false;
+}
+
 /* PARA ONDE ELE ABRE. Com a tampa aberta o ouro se vê até 105° da frente; dali para
    trás ela o tapa inteiro (medido na malha). Nas paradas da estrada a frente dava
    para a parede, e quem abria via as costas da tampa. Fica o giro pedido se quase
