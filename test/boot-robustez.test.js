@@ -116,12 +116,11 @@ describe('br-game.js indisponível (Chrome headless)', { skip: !CHROME && 'Chrom
   });
 
   it('dado o clique em NOVO JOGO nesse estado, então a partida solo COMEÇA', async () => {
-    const r = await h.play(() => {
-      const antes = window.__game.state.started;
-      document.getElementById('btnNew').click();
-      const S = window.__game.state;
-      return { antes, depois: S.started, pausado: S.paused };
-    });
+    /* o clique pode esperar o aquecimento do solo por até ~1 s (test/solo-sem-compilar):
+       a régua é o jogo começar, não começar no mesmo instante */
+    const antes = await h.play(() => { const a = window.__game.state.started; document.getElementById('btnNew').click(); return a; });
+    await h.page.waitForFunction('window.__game.state.started', { timeout: 3000 }).catch(() => {});
+    const r = await h.play(a => ({ antes: a, depois: window.__game.state.started, pausado: window.__game.state.paused }), antes);
     assert.equal(r.antes, false, 'cenário inválido: já estava em jogo');
     assert.ok(r.depois, 'clique em NOVO JOGO não iniciou o jogo solo');
     assert.equal(r.pausado, false, 'jogo solo começou pausado');
@@ -217,11 +216,9 @@ describe('queda de socket com o menu na tela (Chrome headless)', { skip: !CHROME
         porCima: alvo ? (alvo.id || alvo.className || alvo.tagName) : null };
     });
     assert.ok(chegou, `sala morta e o solo segue inalcançável: ${JSON.stringify(diag)}`);
-    const r = await h.play(() => {
-      const antes = window.__game.state.started;
-      document.getElementById('btnNew').click();
-      return { antes, depois: window.__game.state.started };
-    });
+    const antes = await h.play(() => { const a = window.__game.state.started; document.getElementById('btnNew').click(); return a; });
+    await h.page.waitForFunction('window.__game.state.started', { timeout: 3000 }).catch(() => {});   // até ~1 s de espera do aquecimento
+    const r = await h.play(a => ({ antes: a, depois: window.__game.state.started }), antes);
     assert.equal(r.antes, false, 'cenário inválido: já estava em jogo');
     assert.ok(r.depois, 'com a sala morta o clique ainda não inicia o solo');
   });

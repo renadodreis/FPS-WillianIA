@@ -8,6 +8,7 @@
    ================================================================ */
 import { buildChest, assentarBaus, tirarEntulho, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
 import { ondeFica } from './baus.js';
+import { CITY_CENTER, CITY_RADIUS } from './citylayout.js';
 
 const VER_M = 260, SOMBRA_M = 90; // além disso o baú nem entra no desenho; e a sombra dele, a 90 m, tem 5 px
 const VER_XR_M = 120;             // no headset são dois comandos por baú em cada olho, e a 120 m ele tem 10 px
@@ -60,11 +61,14 @@ export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {}, 
     }
   }
   /* a cidade caiu: o do heliponto desce com a torre, e os da rua pousam no chão
-     que ficou no lugar do asfalto e da calçada */
+     que ficou no lugar do asfalto e da calçada. Só eles: fora dali o chão é o mesmo,
+     e assentar os 55 lia o pavimento do mapa inteiro num quadro só, no meio do
+     ataque (0,3 s de tela parada no celular) */
+  const naCidade = b => Math.hypot(b.x - CITY_CENTER.x, b.z - CITY_CENTER.z) < CITY_RADIUS;
   function cidade(destruida) {
     if (destruida === caiu) return;
     caiu = destruida;
-    pousar(lista);
+    pousar(lista.filter(naCidade));
     if (caiu) tirarEntulho(scene, lista);
   }
   function ver(p) {

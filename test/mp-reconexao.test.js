@@ -24,6 +24,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { io } = require('socket.io-client');
 const ShipProto = require(path.join(__dirname, '..', 'ship-protocol.js'));
+const { abrirTunel } = require('./helpers/tunel.js');
 
 const SERVER = path.join(__dirname, '..', 'server.js');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -64,10 +65,11 @@ describe('queda de conexão em partida: o personagem fica e o jogador volta', ()
   });
 
   /* dois jogadores numa partida em andamento; B manda estado como quem joga */
-  async function emPartida(env, optsB) {
+  async function emPartida(env, optsB, comTunel) {
     const srv = await subir(env); servidores.push(srv);
     const a = await conectar(srv.porta); abertos.push(a);
-    const b = await conectar(srv.porta, optsB); abertos.push(b);
+    const tunel = comTunel ? await abrirTunel({ destino: srv.porta }) : null; if (tunel) abertos.push({ close: tunel.fecha });
+    const b = await conectar(tunel ? tunel.porta : srv.porta, optsB); abertos.push(b);
     a.emit('hello', { nick: 'Dono' }); b.emit('hello', { nick: 'Celular' });
     await new Promise(res => a.emit('claimHost', { code: 'QA123' }, res));
     await sleep(200);
@@ -80,7 +82,7 @@ describe('queda de conexão em partida: o personagem fica e o jogador volta', ()
     // o lugar dele na cabine (a regra do servidor)
     const sl = ShipProto.slotLocal(ms.plan.shipSlots[b.initData.id]);
     const cabine = [sl[0], ShipProto.DIMS.floorY, sl[1]];
-    return { srv, a, b, idB: b.initData.id, cabine };
+    return { srv, a, b, tunel, idB: b.initData.id, cabine };
   }
 
   it('o transporte cai e volta em 1 s: MESMA identidade, nada de playerLeft, vivo, e a posição dele volta a chegar', async t => {
@@ -102,6 +104,33 @@ describe('queda de conexão em partida: o personagem fica e o jogador volta', ()
     assert.deepEqual(saiu, [], 'os outros viram o jogador SAIR por um soluço de rede');
     assert.ok(ele && ele.alive, 'o jogador foi eliminado pela queda');
     assert.ok(chegou, 'depois de voltar, a posição dele não chega aos outros');
+  });
+
+  /* o caso do celular: o aparelho troca de rede e volta em 1 s, e o servidor ainda vê a
+     conexão velha aberta (só o ping diz que ela morreu, até 45 s depois) */
+  it('troca de rede: volta por outra conexão com a velha ainda aberta no servidor, e é o MESMO jogador', async t => {
+    const { a, b, idB, tunel } = await emPartida({}, {}, true);
+    const saiu = [], inits = [], t0 = Date.now();
+    a.on('playerLeft', d => saiu.push(d && d.id)); b.on('init', d => inits.push(d.phase));
+    const voltou = new Promise(res => b.once('connect', res));
+    tunel.troca(); await sleep(300); tunel.volta();
+    await voltou; const dt = Date.now() - t0;
+    await sleep(500);
+    const r = await new Promise(res => { a.once('roster', res); a.emit('hello', { nick: 'Dono' }); });
+    const ele = r.players.filter(p => p.nick === 'Celular');
+    t.diagnostic(`voltou em ${dt} ms, id ${b.id === idB ? 'o mesmo' : 'NOVO'}; init de novo: ${JSON.stringify(inits)}; no roster: ${JSON.stringify(ele.map(p => [p.alive, p.spectator]))}`);
+    assert.deepEqual(inits, [], 'recebeu outro init: a página recarrega e ele assiste ao resto da partida');
+    assert.equal(b.id, idB, 'voltou com outra identidade');
+    assert.deepEqual(saiu, []);
+    assert.deepEqual(ele.map(p => [!!p.alive, !!p.spectator]), [[true, false]], 'a sala ficou com dois dele, ou com nenhum vivo');
+  });
+
+  it('o avesso: quem chega com a sessão de outro sem conhecer o segredo não derruba ninguém', async () => {
+    const { srv, a, b, idB } = await emPartida();
+    let caiu = null; b.once('disconnect', m => { caiu = m; });
+    const c = await conectar(srv.porta, { auth: { pid: idB, offset: 'qualquer' } }); abertos.push(c);
+    await sleep(300);
+    assert.equal(caiu, null); assert.ok(b.connected && a.connected); assert.notEqual(c.id, idB);
   });
 
   it('o avesso: quem SAI por escolha sai na hora', async () => {

@@ -11,9 +11,9 @@ async function soloDoServidor(semente) {
   const fonte = fs.readFileSync(path.join(RAIZ, 'server.js'), 'utf8'), a = fonte.indexOf('function carregarRegrasDeVeiculo()'), b = fonte.indexOf('/* estado da partida: id (índice da frota');
   assert.ok(a > 0 && b > a, 'o trecho do sólido mudou de lugar no server.js');
   const { mulberry32 } = await import(path.join(RAIZ, 'js', 'paredes.js')), match = { seed: semente };
-  const S = new Function('require', '__dirname', 'fs', 'path', 'mulberry32', 'match', `let VV = null, MundoNode = null; const frotaCache = new Map(), relevoCache = new Map(), soloCache = new Map(), terrenoCache = new Map();
-    ${fonte.slice(a, b)}; return { carregarRegrasDeVeiculo, frotaDaSemente, soloDaSemente, superficieSob, bausDaPartida, bauAoAlcance, guardados: { frotaCache, relevoCache, soloCache, terrenoCache } };`)(require, RAIZ, fs, path, mulberry32, match);
-  await S.carregarRegrasDeVeiculo(); S.frotaDaSemente(semente); match.solo = S.soloDaSemente(semente); assert.ok(match.solo, 'o servidor não montou o sólido');
+  const S = new Function('require', '__dirname', 'fs', 'path', 'mulberry32', 'match', `let VV = null, MundoNode = null;
+    ${fonte.slice(a, b)}; return { carregarRegrasDeVeiculo, mundoDaSemente, adiantarMundo, superficieSob, bausDaPartida, bauAoAlcance, mundos };`)(require, RAIZ, fs, path, mulberry32, match);
+  await S.carregarRegrasDeVeiculo(); match.solo = S.mundoDaSemente(semente).solo; assert.ok(match.solo, 'o servidor não montou o sólido');
   match.alturaDoChao = match.solo.heightAt;
   return { ...S, match };
 }

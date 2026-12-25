@@ -226,6 +226,18 @@ const io = new Server(server, {
   ...(process.env.QA_BOOT_TOKEN ? { pingTimeout: 10 * 60 * 1000 } : {}),
   connectionStateRecovery: { maxDisconnectionDuration: RECONEXAO_S * 1000, skipMiddlewares: true },
 });
+/* QUEM TROCA DE REDE (Wi-Fi → 4G) chega pela conexão nova com a velha ainda aberta
+   deste lado: ela morreu sem fechar, e só o ping diz isso, até 45 s depois. A sessão só
+   era guardada quando a velha fechava; ele ganhava outra identidade, a página
+   recarregava e a partida acabava para ele. O `pid` só quem o recebeu conhece: quem
+   chega com ele é o dono, e a conexão velha fecha na hora. */
+{
+  const sala = io.of('/'), restaurar = sala.adapter.restoreSession.bind(sala.adapter);
+  sala.adapter.restoreSession = (pid, offset) => {
+    for (const s of sala.sockets.values()) if (s.pid === pid) { s.conn.close(true); break; }
+    return restaurar(pid, offset);
+  };
+}
 
 /* ---------------- utilidades ---------------- */
 const clean = s => String(s == null ? '' : s).replace(/[<>&"']/g, '').trim();
@@ -574,7 +586,13 @@ function roster(withPos) {
   }));
 }
 const sysChat = msg => io.emit('chat', { sys: true, msg });
-const broadcastRoster = () => io.emit('roster', { phase: match.phase, players: roster(false), aliveCount: match.aliveCount, hostId });
+const vivos = () => [...players].filter(([, p]) => !p.spectator && p.alive);
+/* o total é contado AQUI: quem morre manda a lista antes do `checkVictory`, e o
+   painel de todos ficava com um vivo a mais até a morte seguinte */
+const broadcastRoster = () => {
+  match.aliveCount = vivos().length;
+  io.emit('roster', { phase: match.phase, players: roster(false), aliveCount: match.aliveCount, hostId });
+};
 
 function startCountdown() {
   if (match.phase !== 'LOBBY') return;
@@ -628,12 +646,11 @@ function startMatch() {
   match.bossMaxHp = match.plan.boss.hp;
   match.bossHp = match.bossMaxHp;
   // veículos com vida cheia, nas vagas da semente (js/veiculo-vida.js)
-  let frota = null;
-  try { frota = frotaDaSemente(match.seed); } catch (err) { console.error(`[VEICULOS] frota falhou: ${err && err.message}`); }
+  const mundo = mundoDaSemente(match.seed), frota = mundo && mundo.frota;
   if (!frota) console.error('[VEICULOS] frota indisponível nesta partida — veículo sem vida (regras não carregaram)');
   montarVeiculos(frota);
-  match.alturaDoChao = frota ? relevoCache.get(Number(match.seed) >>> 0) || null : null;
-  match.solo = frota ? soloDaSemente(match.seed) : null;
+  match.alturaDoChao = frota ? mundo.altura : null;
+  match.solo = frota ? mundo.solo : null;
   match.plan.veiculos = [...match.veiculos.values()].map(resumoDoVeiculo);
   match.bossDead = !match.flags.golem; // GOLEM desligado = já "morto" pro servidor
   match.aliveCount = 0;
@@ -692,9 +709,13 @@ function endMatch(winnerId) {
   // evento consumado morre com a partida: init do lobby seguinte não pode
   // carregar 'destroyed' antigo (cliente recarrega e nasceria em ruínas)
   match.cityDestruction = { eventId: null, seed: null, state: 'intact', cinematicStartedAt: null, impactAt: null };
+  /* MAPA NOVO, sorteado já e montado enquanto a sala lê o resultado. O número fica nesta função até o `nextMatch`: quem o
+     recebesse antes teria o mapa e os baús da próxima só para ele */
+  const proxima = (Math.random() * 0xFFFFFFFF) >>> 0;
+  adiantarMundo(proxima);
   match.endTimer = setTimeout(() => {
-    match.seed = (Math.random() * 0xFFFFFFFF) >>> 0; // MAPA NOVO
-    setImmediate(() => { frotaDaSemente(match.seed); soloDaSemente(match.seed); });   // frota e sólido prontos quando a próxima começar
+    mundos.delete(match.seed); match.baus = null;   // o da partida que acabou não serve a mais ninguém
+    match.seed = proxima;
     // O cliente recarrega assim que recebe nextMatch. Limpe ANTES de publicar
     // o lobby, senão o init dessa recarga ainda contém os baús da rodada velha.
     resetRoundState();
@@ -744,7 +765,7 @@ function publishDrop(p, items) {
 
 function checkVictory() {
   if (match.phase !== 'PLAYING') return;
-  const alive = [...players.entries()].filter(([, p]) => !p.spectator && p.alive);
+  const alive = vivos();
   match.aliveCount = alive.length;
   if (alive.length === 1) endMatch(alive[0][0]);
   else if (alive.length === 0) endMatch(match.lastDead || null); // morte mútua: último a cair vence
@@ -799,9 +820,6 @@ setInterval(() => {
       });
       console.log(`[CIDADE] ${p.nick} morreu no ataque de mísseis`);
     }
-    // o roster sai ANTES do checkVictory, então a contagem tem que já estar
-    // descontada aqui (o checkVictory recalcula depois, de forma idempotente)
-    match.aliveCount = colocacao;
     cityBroadcast();
     broadcastRoster();
     checkVictory();
@@ -906,11 +924,7 @@ function combatImmune(p) {
    que já passou pelo anti-teleporte do `state`. Ninguém mais move um veículo
    no servidor. O helicóptero (único) segue quem o pilota. */
 let VV = null;                  // js/veiculo-vida.js, carregado no boot
-let MundoNode = null;           // terreno + planta, para a frota por semente
-const frotaCache = new Map();   // semente -> frota (a planta é pura da semente)
-const relevoCache = new Map();  // semente -> heightAt (o chão, para o helicóptero)
-const soloCache = new Map();    // semente -> o que é sólido na coluna (paredes, atrações, rocha do vulcão)
-const terrenoCache = new Map(); // semente -> terreno (para montar o sólido quando os módulos chegarem)
+let MundoNode = null;           // os módulos do mapa: relevo, planta, obstáculos, morro, baús
 // QA: encurta a queima nos testes; em produção vale VV.QUEIMA_S
 const VEICULO_QUEIMA_MS = process.env.VEICULO_QUEIMA_S ? Math.max(200, +process.env.VEICULO_QUEIMA_S * 1000 || 0) : null;
 function carregarRegrasDeVeiculo() {
@@ -925,43 +939,66 @@ function carregarRegrasDeVeiculo() {
       console.error(`[VEICULOS] regras indisponíveis: ${err && err.message} — veículo NÃO terá vida nesta execução`);
     });
 }
-/* a frota da semente: relevo (o Math.random seedado só durante a construção
-   do SimplexNoise, como o cliente e os bots) → planta → vagas */
-function frotaDaSemente(seed) {
+/* O MUNDO DA SEMENTE: frota, relevo e sólido. Montá-lo leva de 1 a 3 s numa vCPU, e ele
+   era montado logo depois do `nextMatch`: o servidor parava com a sala inteira
+   recarregando. Agora ele sai em ETAPAS (em cada `yield` o laço pode voltar), e o da
+   próxima partida é montado durante a tela de resultado (`adiantarMundo`). Quem não
+   pode esperar (a subida do servidor) esgota as etapas de uma vez.
+   Na memória ficam no máximo dois: o de agora e o seguinte; cada um pesa uns 13 MB. */
+const mundos = new Map();       // semente -> { frota, altura, solo }
+let obra = null;                // { seed, etapas }: o que está sendo montado
+let vulcaoLido;                 // a rocha do vulcão é a mesma em toda semente
+function* montarMundo(s) {
+  const mundo = { frota: null, altura: null, solo: null };
+  try {
+    const { paredes: P, terrain, CFG } = MundoNode, antes = Math.random;
+    let t;
+    Math.random = mulberry32(s);   // seedado só enquanto o relevo nasce, como no cliente e nos bots
+    try {
+      t = terrain.createTerrain({ lerp: (a, b, k) => a + (b - a) * k, clamp: (v, a, b) => Math.max(a, Math.min(b, v)) });
+      t.buildHeightGrid(CFG.WORLD_SIZE, CFG.TERRAIN_SEGS);
+    } finally { Math.random = antes; }
+    yield;
+    const plano = P.planejarEstruturas({ rng: P.rngEstruturas(P.sementeNormalizada(s)), heightAt: t.heightAt,
+      slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
+    mundo.frota = VV.frotaDoPlano(plano, t.heightAt);
+    mundo.altura = t.heightAt;
+    yield;
+    if (MundoNode.obst) mundo.solo = yield* montarSolo(s, t, plano);
+  } catch (err) {
+    console.error(`[SOLO] mundo da semente ${s} incompleto: ${err && err.message} — ${mundo.frota ? 'vale só o relevo' : 'veículo sem vida'}`);
+  }
+  return mundo;
+}
+function guardarMundo(s, mundo) {
+  if (mundos.size > 1) mundos.delete(mundos.keys().next().value);
+  mundos.set(s, mundo);
+  return mundo;
+}
+function mundoDaSemente(seed) {
   if (!VV || !MundoNode) return null;
   const s = Number(seed) >>> 0;
-  if (frotaCache.has(s)) return frotaCache.get(s);
-  const antes = Math.random;
-  let terreno;
-  Math.random = mulberry32(s);
-  try {
-    terreno = MundoNode.terrain.createTerrain({ lerp: (a, b, t) => a + (b - a) * t, clamp: (v, a, b) => Math.max(a, Math.min(b, v)) });
-    terreno.buildHeightGrid(MundoNode.CFG.WORLD_SIZE, MundoNode.CFG.TERRAIN_SEGS);
-  } finally { Math.random = antes; }
-  const P = MundoNode.paredes;
-  const plano = P.planejarEstruturas({ rng: P.rngEstruturas(P.sementeNormalizada(s)), heightAt: terreno.heightAt,
-    slopeAt: terreno.slopeAt, WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY });
-  const frota = VV.frotaDoPlano(plano, terreno.heightAt);
-  // só a partida atual e a seguinte: cada mundo guardado pesa uns 13 MB
-  if (frotaCache.size > 1) {
-    const velha = frotaCache.keys().next().value;
-    frotaCache.delete(velha); relevoCache.delete(velha); soloCache.delete(velha); terrenoCache.delete(velha);
-  }
-  frotaCache.set(s, frota); relevoCache.set(s, terreno.heightAt); terrenoCache.set(s, terreno);
-  return frota;
+  if (mundos.has(s)) return mundos.get(s);
+  const esta = obra && obra.seed === s ? obra : { etapas: montarMundo(s) };   // se já ia pela metade, termina
+  if (esta === obra) obra = null;
+  let r; do r = esta.etapas.next(); while (!r.done);
+  return guardarMundo(s, r.value);
 }
-/* o sólido da semente, montado uma vez quando os módulos puros já chegaram */
-function soloDaSemente(seed) {
-  const s = Number(seed) >>> 0;
-  if (soloCache.has(s)) return soloCache.get(s);
-  const terreno = terrenoCache.get(s);
-  if (!terreno || !MundoNode || !MundoNode.obst) return null;
-  let solo = null;
-  try { solo = montarSolo(s, terreno); } catch (err) {
-    console.error(`[SOLO] sólido da semente indisponível: ${err && err.message} — vale só o relevo`);
-  }
-  soloCache.set(s, solo);
-  return solo;
+/* o mundo da próxima, uma fatia por vez: relevo, morro e obstáculos são etapas de uns 0,2 s e não se partem; o resto anda
+   de `FATIA_MS` em `FATIA_MS`, com o laço livre no meio para quem está na tela de resultado */
+const FATIA_MS = 12, RESPIRO_MS = 40;
+function adiantarMundo(s) {
+  if (!VV || !MundoNode) return;
+  const minha = obra = { seed: s, etapas: montarMundo(s) };
+  const andar = () => {
+    if (obra !== minha) return;
+    const ate = performance.now() + FATIA_MS;
+    let r; do r = minha.etapas.next(); while (!r.done && performance.now() < ate);
+    if (!r.done) { setTimeout(andar, RESPIRO_MS); return; }
+    obra = null;
+    guardarMundo(s, r.value);
+  };
+  setTimeout(andar, RESPIRO_MS);
 }
 /* ONDE SE PISA, pela semente — o que o `groundAt` do cliente pisa e o que
    segura corpo: relevo, as paredes da semente (lajes, telhados, degraus,
@@ -971,17 +1008,20 @@ function soloDaSemente(seed) {
    Morro do Vagalume (js/favela.js) e a rocha do vulcão. Usos: o helicóptero pilotado não está PISANDO em nada, e
    o carro solto cai como cai um carro. */
 const SOLO_CEL = 8;
-function montarSolo(seed, terreno) {
-  const M = MundoNode;
+function* montarSolo(seed, terreno, plano) {
+  const M = MundoNode, morro = M.favela.montadaDe(terreno.heightAt);   // fica guardado no relevo: quem vem depois o acha pronto
+  yield;
   const mundo = M.paredes.construirMundoSolido({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
-    WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY });
+    WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY, plano });
+  yield;
   const { WORLD_SIZE, TREE_COUNT, ROCK_COUNT } = M.CFG;
   const obstaculos = M.obst.construirObstaculos({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
     biomeAt: terreno.biomeAt, noise: (x, z) => terreno.simplex.noise(x, z), WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY,
-    VOLCANO: terreno.VOLCANO, sitios: mundo.plano.sites, WORLD_SIZE, TREE_COUNT, ROCK_COUNT });
+    VOLCANO: terreno.VOLCANO, sitios: plano.sites, WORLD_SIZE, TREE_COUNT, ROCK_COUNT });
+  yield;
   const extras = M.toys.paredesDasAtracoes(obstaculos.atracoes, terreno.heightAt);
-  const plataformas = M.castelo.castleGeometry({ center: mundo.plano.forte, heightAt: terreno.heightAt }).walkSurfaces
-    .concat(...mundo.plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)), M.favela.montadaDe(terreno.heightAt).pisos);
+  const plataformas = M.castelo.castleGeometry({ center: plano.forte, heightAt: terreno.heightAt }).walkSurfaces
+    .concat(...plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)), morro.pisos);
   /* o interior da Torre Nexus: as MESMAS plataformas que o cliente empilha
      (js/structures.js) — os lances são rampa lógica contínua, e os degraus
      (caixas de bala) deixavam, no começo de cada degrau, uma faixa de 5–7 cm
@@ -1005,15 +1045,14 @@ function montarSolo(seed, terreno) {
     const piso = paredes.filter(w => !(w.noCollide && (w.acabamento || w.soBala))), corpo = M.paredes.criarConsultaParedes(piso);
     return { piso, celulas: indexar(piso), corpo, plataformas: plats, celulasPlat: indexar(plats) };
   };
-  let vulcao = null;
-  try {
-    const bytes = fs.readFileSync(path.join(__dirname, M.vulcao.VULCAO_GLB.replace(/^\//, '')));
-    vulcao = M.vulcao.montarVulcao(bytes, terreno.VOLCANO);
-  } catch (err) { console.error(`[SOLO] vulcão indisponível: ${err && err.message}`); }
+  if (vulcaoLido === undefined) try {
+    vulcaoLido = M.vulcao.montarVulcao(fs.readFileSync(path.join(__dirname, M.vulcao.VULCAO_GLB.replace(/^\//, ''))), terreno.VOLCANO);
+  } catch (err) { vulcaoLido = null; console.error(`[SOLO] vulcão indisponível: ${err && err.message}`); }
+  yield;
+  const baus = yield* M.baus.bausEmEtapas({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
+    WATER_LEVEL: terreno.WATER_LEVEL, VOLCANO: terreno.VOLCANO, mundo, obstaculos });
   return {
-    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao, forte: mundo.plano.forte,
-    baus: M.baus.montarBaus({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
-      WATER_LEVEL: terreno.WATER_LEVEL, VOLCANO: terreno.VOLCANO, mundo, obstaculos }),
+    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao: vulcaoLido, forte: plano.forte, baus,
     deFe: estado(M.paredes.paredesDoJogo(mundo).concat(extras), plataformas.concat(daTorre)),
     destruida: estado(M.paredes.paredesComCidadeDestruida(mundo).concat(extras), plataformas),
   };
@@ -1056,9 +1095,8 @@ function superficieSob(x, z, y) {
 const BAU_M = 12, BAU_ALTO = 5;
 function bausDaPartida() {
   if (!match.baus || match.baus.seed !== match.seed) {
-    frotaDaSemente(match.seed);
-    const solo = soloDaSemente(match.seed);
-    match.baus = { seed: match.seed, lista: solo ? solo.baus.lista : [], porChave: new Map(solo ? solo.baus.lista.map(b => [b.key, b]) : []) };
+    const mundo = mundoDaSemente(match.seed), lista = mundo && mundo.solo ? mundo.solo.baus.lista : [];
+    match.baus = { seed: match.seed, lista, porChave: new Map(lista.map(b => [b.key, b])) };
   }
   return match.baus;
 }
@@ -1267,7 +1305,8 @@ function poseDoOcupante(socketId, p, d) {
 
 /* o jogador sai da sala de vez: na desconexão por escolha, ou quando a janela
    de reconexão de quem caiu acaba (MP-2) */
-const QUEDA_INVOLUNTARIA = new Set(['transport close', 'transport error', 'ping timeout']);
+const QUEDA_INVOLUNTARIA = new Set(['transport close', 'transport error', 'ping timeout',
+  'forced close']);   // a conexão velha de quem já voltou por outra (`restoreSession`, acima)
 function sairDaSala(id, p, motivo) {
   players.delete(id);
   // host não migra pra gente aleatória: fica vago até alguém dar o código de novo
@@ -2053,17 +2092,13 @@ process.on('exit', () => { if (botsProc) try { botsProc.kill(); } catch (e) { /*
 /* internos expostos pra suite de QA; o listen só roda quando executado
    direto (node server.js) — require() nos testes não abre porta */
 module.exports = { saveRankNow, buildPlan, zoneAt, shipPosAt, rollChest, mulberry32, LIM, rankEntry, pruneRank, topRank,
-  crouchFromState, CROUCH, carregarRegrasDeVeiculo, frotaDaSemente };
+  crouchFromState, CROUCH };
 
 if (require.main === module) {
   /* regras de veículo + a frota da semente inicial ANTES de abrir a porta:
      "no ar" passa a significar que a 1ª partida já nasce com a frota (a
      carga falhando é barulhenta e não segura o boot — ver carregarRegrasDeVeiculo) */
-  carregarRegrasDeVeiculo().then(() => {
-    try { frotaDaSemente(match.seed); soloDaSemente(match.seed); } catch (err) {
-      console.error(`[VEICULOS] frota da semente ${match.seed} falhou: ${err && err.message}`);
-    }
-  }).finally(() => server.listen(PORT, () => {
+  carregarRegrasDeVeiculo().then(() => mundoDaSemente(match.seed)).finally(() => server.listen(PORT, () => {
     portaReal = server.address().port;
     console.log(`Servidor BR no ar em http://localhost:${portaReal} · seed inicial ${match.seed}`);
     if (process.env.NODE_ENV === 'production') Modelos.preaquecer();

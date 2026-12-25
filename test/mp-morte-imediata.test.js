@@ -103,5 +103,9 @@ describe('Morte que encerra a partida — o perdedor vê a própria queda antes 
       assert.equal(await placarNaTela(), false, 'o placar cortou a câmera lenta da morte');
       await sleep(Math.max(0, tMorte + 5500 - Date.now()));
       assert.equal(await placarNaTela(), true, 'o placar não apareceu depois da câmera lenta');
+      // o painel do placar é o da pausa com a partida viva: aqui ela acabou, e ele dizia que continuava
+      const cabecalho = await h.play(() => ['pausedTagText', 'pausedWarn'].map(id => document.getElementById(id))
+        .filter(e => e.getBoundingClientRect().height > 0).map(e => e.textContent));
+      assert.deepEqual(cabecalho, [], 'em cima do placar final');
     });
   });

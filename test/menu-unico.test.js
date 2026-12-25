@@ -266,8 +266,10 @@ describe('menu único no navegador (Chrome headless)', { skip: !CHROME && 'Chrom
   });
 
   it('dado o clique em SOLO nesse estado, então a partida começa e o BR não rouba mais a tela', async () => {
+    // o clique pode esperar o aquecimento do solo por até ~1 s (test/solo-sem-compilar)
+    await h.play(() => document.getElementById('btnNew').click());
+    await h.page.waitForFunction('window.__game.state.started', { timeout: 3000 }).catch(() => {});
     const r = await h.play(() => {
-      document.getElementById('btnNew').click();
       const S = window.__game.state;
       // servidor voltando: o BR não pode subir por cima do jogo solo
       window.__MP_lobby.show();

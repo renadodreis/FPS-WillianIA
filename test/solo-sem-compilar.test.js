@@ -1,0 +1,87 @@
+/* ================================================================
+   JOGAR SOLO NO INSTANTE EM QUE O BOTÃO SOLTA (laudo do peso, item 8).
+
+   O aquecimento do menu ainda não tinha acabado, e o resto ligava com o jogo
+   já na tela: no PC 16 a 32 programas nos primeiros 7 s (28 medidos aqui, com
+   travada de 537 ms), no celular 27 a 30. Agora o clique fica guardado até a
+   fila do solo esvaziar, por cerca de 1 s no máximo, e o botão diz que ouviu.
+   O gesto não pode se perder: o navegador só trava o mouse com ele ativo.
+
+   ÂNCORAS, nenhuma do código testado: o `linkProgram` do WebGL, o relógio do
+   evento de clique, o instante em que o jogo começa (a escrita de
+   `state.started`) e `navigator.userActivation` no pedido de trava do mouse.
+   A página é a do jogador, sem os ganchos da bancada (que desliga o desenho e
+   com ele o que a GPU liga na entrada: lá o defeito dava 0 programa). Porta 4226.
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame } = require('./helpers/harness');
+
+const ESPIA = `(() => {
+  const R = window.__solo = { links: [], lock: [], clique: 0, comecou: 0 };
+  for (const K of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) { if (!K) continue;
+    const f = K.prototype.linkProgram; K.prototype.linkProgram = function (p) { R.links.push(performance.now()); return f.call(this, p); }; }
+  const rpl = Element.prototype.requestPointerLock;
+  Element.prototype.requestPointerLock = function (...a) { R.lock.push([performance.now(), navigator.userActivation.isActive]); try { return rpl.apply(this, a); } catch (e) { return undefined; } };
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#btnNew')) R.clique = performance.now(); }, true);
+  const iv = setInterval(() => { const G = window.__game; if (!G || !G.state) return; clearInterval(iv);
+    const S = G.state; let v = S.started;
+    Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = performance.now(); v = x; } }); }, 5);
+})();`;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não encontrado', timeout: 200000 }, () => {
+  let h, p;
+  before(async () => {
+    h = await bootGame({ port: 4226, autoStart: false, online: false });
+    await h.page.goto('about:blank');   // a da bancada sai: o servidor fica, e a GPU é só da página do jogador
+    p = await h.browser.newPage();
+    await p.evaluateOnNewDocument(ESPIA);
+    await p.setViewport({ width: 1280, height: 720 });
+    await p.goto(`http://localhost:${h.port}/?tier=alto`, { waitUntil: 'domcontentloaded' });
+  });
+  after(async () => { if (h) await h.close(); });
+  const play = (f, ...a) => p.evaluate(f, ...a);
+
+  async function clicar() {
+    await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled")', { timeout: 120000, polling: 'mutation' });
+    const q = await play(() => { const r = document.getElementById('btnNew').getBoundingClientRect(); window.__solo.clique = 0; window.__solo.comecou = 0; return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await p.mouse.click(q[0], q[1]);
+    const logo = await play(() => ({ texto: document.getElementById('btnNew').textContent.trim(), pronto: window.__game.prewarm.pronto(['pos0']), jogando: window.__game.state.started }));
+    await p.waitForFunction('window.__solo.comecou > 0', { timeout: 10000 });
+    await sleep(7200);
+    const r = await play(() => { const R = window.__solo, c = R.clique, s = R.comecou;
+      return { espera: Math.round(s - c), antes: R.links.filter(t => t >= c && t < s).length, depois: R.links.filter(t => t >= s && t < s + 7000).length,
+        lock: R.lock.filter(x => x[0] >= c).map(x => [Math.round(x[0] - c), x[1]]) }; });
+    return { ...r, logo };
+  }
+
+  it('o jogo entra quando a fila do solo esvazia, em cerca de 1 s no máximo, o botão diz que ouviu, o gesto vale, e nada liga nos 7 s de jogo', async t => {
+    const r = await clicar(); t.diagnostic(JSON.stringify(r));
+    assert.equal(r.logo.pronto, false, 'cenário: o aquecimento já tinha acabado no clique (o caso não exercita a espera)');
+    assert.ok(r.depois <= 3, `${r.depois} programas ligados nos 7 s de jogo (${r.antes} antes de entrar)`);
+    assert.equal(r.logo.texto, '⏳ ENTRANDO NO JOGO...', 'o botão não disse que ouviu o clique');
+    assert.ok(r.espera <= 1600, `o jogo levou ${r.espera} ms para entrar`);
+    assert.ok(r.lock.length && r.lock.every(x => x[1]), `o mouse foi pedido sem o gesto: ${JSON.stringify(r.lock)}`);
+  });
+
+  it('se a fila não esvazia, o teto solta o jogo em cerca de 1 s, e o gesto ainda vale', async t => {
+    await play(() => { window.__game.voltarAoMenu(); const pw = window.__game.prewarm; window.__pronto = pw.pronto; pw.pronto = () => false; });
+    try {
+      const r = await clicar(); t.diagnostic(JSON.stringify(r));
+      assert.equal(r.logo.texto, '⏳ ENTRANDO NO JOGO...');
+      assert.ok(r.espera >= 900 && r.espera <= 1600, `o jogo levou ${r.espera} ms para entrar`);
+      assert.ok(r.lock.length && r.lock.every(x => x[1]), `o mouse foi pedido sem o gesto: ${JSON.stringify(r.lock)}`);
+    } finally { await play(() => { window.__game.prewarm.pronto = window.__pronto; }); }
+  });
+
+  it('com o menu aberto por mais tempo nada muda: o clique entra na hora', async t => {
+    await play(() => window.__game.voltarAoMenu());
+    await p.waitForFunction('window.__game.prewarm.pronto(["pos0"])', { timeout: 60000 });
+    const r = await clicar(); t.diagnostic(JSON.stringify(r));
+    assert.equal(r.logo.jogando, true, 'o clique com o aquecimento pronto não entrou no mesmo instante');
+    assert.ok(r.espera <= 50, `${r.espera} ms`);
+  });
+});

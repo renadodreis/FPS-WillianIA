@@ -156,6 +156,7 @@ const MenuGate = {
   bootFases: [],      // histórico das fases já anunciadas — QA/teste de progresso honesto
 };
 let __voltaTimer = 0;
+let soloPedido = null;   // o clique em JOGAR SOLO esperando o aquecimento (pedirSolo); antes do paintMenu por causa da TDZ
 /* multiplayer-client.js é script CLÁSSICO e roda ANTES deste módulo
    (deferido): a falha do br-game.js pode ser anterior ao boot daqui. Por
    isso o portão além de receber o empurrão (__MP_onlineDown) também PUXA
@@ -204,6 +205,7 @@ function paintMenu() {
   // /CARREGANDO/i é o sinal que outros testes/scripts já leem) + a fase REAL
   // que acabou de terminar (ver bootFase) — nunca uma barra fake.
   if (!MenuGate.wired) texto = 'CARREGANDO O MUNDO...' + (MenuGate.bootLabel ? ` (${MenuGate.bootLabel})` : '');
+  else if (!jogando && soloPedido) texto = '⏳ ENTRANDO NO JOGO...';   // ouviu o clique: ver pedirSolo
   else if (!jogando) { travado = false; texto = __mpSocket ? '▶ JOGAR SOLO' : '▶ NOVO JOGO — SOLO'; }
   else if (podeRecomecar()) { travado = false; texto = performance.now() < recomecaAte ? 'ZERA PONTOS E MISSÕES. CERTEZA?' : 'RECOMEÇAR O SOLO'; }
   if (MenuGate.wired && MenuGate.voltando)
@@ -245,18 +247,20 @@ function paintMenu() {
      A partida é autoritativa no SERVIDOR. Parar o brTick local daria
      imunidade e dessincronizaria (é o vetor que playerDamage protege), então
      em vez de fingir congelamento a pausa conta a verdade. `brlive` é o
-     gancho pro visual encolher o painel — ver docs/2026-08-09-menu-unico.md. */
+     gancho pro visual encolher o painel — ver docs/2026-08-09-menu-unico.md.
+     Com o placar final no painel ela acabou, e não há o que avisar. */
   const ov = document.getElementById('overlay');
   const tag = document.getElementById('pausedTagText');
   const warn = document.getElementById('pausedWarn');
   const brAoVivo = jogando && pausado && !!window.__BR_active;
+  const D = window.__BR_debug, continua = brAoVivo && !(D && D.S.phase === 'ENDED');
   if (ov) ov.classList.toggle('brlive', brAoVivo);
-  if (tag) tag.textContent = brAoVivo ? '— MENU ABERTO · A PARTIDA CONTINUA —' : '— PAUSADO —';
+  if (tag) tag.textContent = continua ? '— MENU ABERTO · A PARTIDA CONTINUA —' : brAoVivo ? '' : '— PAUSADO —';
   if (warn) {
-    warn.textContent = brAoVivo
+    warn.textContent = continua
       ? 'A partida é do servidor: o gás, os tiros e o GOLEM não param enquanto este menu está aberto.'
       : '';
-    warn.hidden = !brAoVivo;
+    warn.hidden = !continua;
   }
 }
 /* PROGRESSO HONESTO DO BOOT — troca a etiqueta "CARREGANDO O MUNDO..." por
@@ -710,35 +714,77 @@ const perfHud = createPerfHud({ renderer,
   getScale: () => resScaler.scale, getCeiling: () => resScaler.ceiling });
 
 /* ---- prewarm: linka os programas WebGL fora do tiroteio ---- */
-// o alvo do desenho de verdade: o buffer do pós (fora de XR) ou a tela/sessão
-const prewarm = createPrewarm({ renderer, scene, camera, alvo: () => (XR.presenting ? null : composer.readBuffer) });
+// o alvo do desenho de verdade: o buffer do pós (fora de XR) ou a tela/sessão; o do mapa de sombra nunca é a tela
+const prewarm = noSeed(() => createPrewarm({ renderer, scene, camera, alvo: () => (XR.presenting ? null : composer.readBuffer),
+  palco: new THREE.Scene(), olhoDoEnsaio: new THREE.PerspectiveCamera(), alvoDaSombra: () => composer.readBuffer,
+  novaProfundidade: () => noSeed(() => new THREE.MeshDepthMaterial()) }));
 let prewarmBusy = false, prewarmNextAt = 0;
-/* As contagens de luz que uma partida do BR visita, além da base (sol em
+/* As contagens de luz que uma partida visita, além da base (0: sol em
    cascatas, fogueira, vulcão, granada e o clarão da arma — todas sempre na
-   cena): +4 da nave (br-game.js, buildShip), +3 com a cidade caída e a
-   explosão acesa (2 brasas das ruínas, js/structures.js; 1 luz da explosão,
-   city-destruction-client.js) e +2 depois que a explosão apaga. Luz nova
-   num desses lugares muda a conta: test/luzes-sem-recompilar mede. */
-const LUZES_EXTRAS_DO_BR = [4, 3, 2];
+   cena): +4 da nave (br-game.js, buildShip) e +2 com a cidade caída (as
+   brasas das ruínas, js/structures.js; a luz da explosão entra no lugar da
+   luz da granada, city-destruction-client.js). Luz nova num desses lugares
+   muda a conta: test/luzes-sem-recompilar mede. */
 const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff, 0)));
+const contagens = (nome, alvo, extras, prova) => extras.map(k => ({ id: nome + k, familia: nome, luzes: luzesDeAquecer.slice(0, k), alvo, prova }));
+const provaDoPos = noSeed(() => composer.readBuffer.clone()); provaDoPos.setSize(1, 1);
+const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 2], provaDoPos), vr: contagens('vr', () => null, [0, 4, 2]) };
+AQUECER.pos[2].estreiam = () => scene.getObjectByName('cidadeDestruida').children.filter(o => o.isMesh);
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
   prewarm.sombras();
-  if (prewarmBusy || nowMs < prewarmNextAt) return;
-  prewarmBusy = true;
-  prewarmNextAt = nowMs + 1000;
-  // sem await no loop: rejeição aqui viraria unhandledrejection no console
-  Promise.resolve(prewarm.flush())
-    /* no BR, depois do que falta na contagem de agora, as contagens da
-       partida — só ANTES de ela começar: a pausa do BR não para o mundo (em
-       VR, abrir o painel caindo com 20 ms de compilação por quadro deixou o
-       painel 13,4 m atrás do olho, test/xr-criterio-i4-estados). Em VR a
-       fatia é de 4 ms: o quadro do headset tem 13,9 ms. */
-    .then(() => (window.__BR_active && !state.started
-      ? prewarm.luzes(LUZES_EXTRAS_DO_BR, luzesDeAquecer, XR.presenting ? 4 : 20) : false))
-    .then(trabalhou => { if (trabalhou) prewarmNextAt = 0; })   // fatia feita: a próxima no quadro seguinte
-    .catch(() => {}).finally(() => { prewarmBusy = false; });
+  if (prewarmBusy) return;
+  if (nowMs >= prewarmNextAt) {
+    prewarmBusy = true;
+    prewarmNextAt = nowMs + 1000;
+    // sem await no loop: rejeição aqui viraria unhandledrejection no console
+    Promise.resolve(prewarm.flush()).catch(() => {}).finally(() => { prewarmBusy = false; });
+    return;
+  }
+  /* as contagens da partida só ANTES de ela começar: a pausa do BR não para o
+     mundo (em VR, abrir o painel caindo com 20 ms de compilação por quadro
+     deixou o painel 13,4 m atrás do olho, test/xr-criterio-i4-estados). E não
+     se pergunta por `__BR_active`, que só liga no `matchStart`: com ele aqui o
+     lobby de verdade nunca aquecia, e a cidade caía com 21 programas por ligar.
+     Dois por vez esperando o driver: com o cache de vídeo frio o lobby fica
+     pronto em 25 s (um por vez, 48 s; doze, travadas de 2,6 s no menu). */
+  if (!state.started) prewarm.fatia(XR.presenting ? AQUECER.vr : AQUECER.pos, XR.presenting ? 4 : soloPedido ? 24 : 8, XR.presenting ? 2 : soloPedido ? 4 : 2);
+}
+/* JOGAR SOLO NO INSTANTE EM QUE O BOTÃO SOLTA: o aquecimento do menu ainda não tinha
+   acabado, e o resto (16 a 32 programas no PC, 30 no celular) ligava nos primeiros 7 s de
+   jogo. O clique fica guardado até a fila do solo esvaziar, por no máximo 1 s, com o menu
+   parado e mais tempo por quadro para ela. O gesto vale até lá: o navegador dá 5 s a ele
+   para travar o mouse e abrir a tela cheia, e o som já destravou no primeiro toque. */
+function pedirSolo(trusted) {
+  if (prewarm.pronto([XR.presenting ? 'vr0' : 'pos0'])) { startGame(trusted); return; }
+  soloPedido = { trusted, ate: setTimeout(() => soltarSolo(true), 1000) };
+  paintMenu();
+}
+function soltarSolo(jaDeu) {
+  if (!soloPedido || (!jaDeu && !prewarm.pronto([XR.presenting ? 'vr0' : 'pos0']))) return;
+  const { trusted, ate } = soloPedido; soloPedido = null; clearTimeout(ate);
+  startGame(trusted);
+  paintMenu();
+}
+/* NA PARTIDA, até a cidade cair: quem entrou com a contagem já correndo leva
+   o que o lobby não terminou. Um programa por vez e com folga entre eles (o
+   driver segura a tela enquanto liga cada um); dentro da nave, onde ninguém
+   mira, dois por vez e quase sem folga. As luzes dela ficam fora da conta: no
+   ataque ela já foi embora. */
+let aquecerEm = 0, doAtaque = null;
+function aquecerAteOAtaque(nowMs) {
+  const cidade = window.__CityDestruction;
+  if (nowMs < aquecerEm || !cidade || !cidade.porVir) return;
+  if (!doAtaque) {
+    const nave = scene.getObjectByName('shipExterior'), fora = [];
+    if (nave) nave.parent.traverse(o => { if (o.isLight) fora.push(o); });
+    doAtaque = {}; for (const k in AQUECER) doAtaque[k] = AQUECER[k].filter(c => c.luzes.length !== 4).map(c => ({ ...c, fora }));
+  }
+  const D = window.__BR_debug, naNave = !!D && D.S.phase === 'SHIP', antes = prewarm.stats.variantes;
+  const falta = prewarm.fatia(XR.presenting ? doAtaque.vr : doAtaque.pos, XR.presenting ? 3 : 6, naNave ? 2 : 1);
+  // a folga é de quem ligou programa: o quadro que só leu o que o driver aprontou não espera de novo
+  aquecerEm = nowMs + (!falta ? 3000 : prewarm.stats.variantes === antes ? 0 : naNave ? 60 : XR.presenting ? 400 : 200);
 }
 
 /* ================== física (cannon-es) ================== */
@@ -5099,6 +5145,7 @@ function tick(forceDt) {
     renderFrame();
     // menu/lobby/pausa: melhor janela que existe pra linkar shader
     if (forceDt === undefined) prewarmIfIdle(now);
+    soltarSolo(false);
     return;
   }
 
@@ -5298,6 +5345,7 @@ function tick(forceDt) {
   reticulaDoQuadro(dt);
   perf.simMs = performance.now() - now; // CPU do jogo; o resto do frame é render
   renderFrame();
+  if (forceDt === undefined) aquecerAteOAtaque(now);
 
   /* Qualidade adaptativa: o teto continua sendo a escolha do jogador; a
      escala só desce quando quem estoura o frame é o render, nunca quando o
@@ -5852,14 +5900,15 @@ $('btnNew').addEventListener('click', e => {
     if (certeza) jogarDeNovo(e); else { paintMenu(); setTimeout(paintMenu, 4050); }
     return;
   }
-  if (state.started) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
+  if (state.started || soloPedido) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
   if (window.__MP_lobby) window.__MP_lobby.lembrar(false);
   entrarEmSolo();
   MENU.close();
-  startGame(e.isTrusted);
+  pedirSolo(e.isTrusted);
 });
 $('btnMulti').addEventListener('click', e => {
   e.stopPropagation();
+  if (soloPedido) return;   // o solo já foi pedido e entra em até 1 s
   if (emSolo()) { voltarParaSala(); return; }
   if (!salaNoAr()) return;
   /* redesenha o lobby ANTES de abrir: o painel pode estar com a tela de

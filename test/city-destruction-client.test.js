@@ -305,6 +305,45 @@ describe('Morte por míssil — vítima dentro do raio + late join', { skip: !CH
     assert.equal(r.estado, 'destroyed', 'late join não recebeu cidade destruída');
     assert.ok(!r.cinematic, 'late join reiniciou a cinemática');
   });
+
+  /* "quem abre a página com a partida andando e escolhe SOLO herda a cidade caída" (suspeita de
+     2026-12-25), medido e FALSO: no meio da partida a página entra assistindo e o SOLO fica
+     travado; acabada a partida, o servidor zera o evento, e o solo da tela de resultado começa
+     com a cidade de pé. Âncoras: o desenho (as ruínas na cena) e o sólido (bala a 3 m de altura
+     dentro de um prédio da cidade), além do estado. Por último no bloco: a partida acaba aqui */
+  it('dado quem chega depois do ataque, então assiste nas ruínas sem SOLO; acabada a partida, o SOLO começa com a cidade de pé', async t => {
+    const ver = () => {
+      const G = window.__game, MP = window.__MP, THREE = MP.THREE, b = document.getElementById('btnNew');
+      const w = G.Structures.walls.find(x => x.city && (x.x1 - x.x0) > 8 && (x.y1 - x.y0) > 8);
+      let ruinas = false; MP.scene.traverseVisible(o => { if (o.name === 'cidadeDestruida') ruinas = true; });
+      const bala = !!w && G.Structures.rayHit(new THREE.Vector3(w.x0 - 3, w.y0 + 3, (w.z0 + w.z1) / 2), new THREE.Vector3(1, 0, 0), (w.x1 - w.x0) + 6) !== Infinity;
+      return { estado: G.Structures.city.getState(), ruinas, bala, jogando: G.state.started, solo: !!window.__MP_soloOnly, soloTravado: b.classList.contains('disabled'), fase: window.__BR_debug && window.__BR_debug.S.phase };
+    };
+    const abrir = async () => {
+      const ctx = await h.browser.createBrowserContext(), p = await ctx.newPage(); t.after(() => ctx.close());
+      await p.goto(`http://localhost:${h.port}/`, { waitUntil: 'domcontentloaded' });
+      await p.waitForFunction('!!window.__game && !!window.__BR_debug', { timeout: 60000 });
+      return p;
+    };
+    const tarde = await abrir();
+    await tarde.waitForFunction('window.__game.state.started && window.__game.Structures.city.getState() === "destroyed"', { timeout: 20000 });
+    await tarde.evaluate(() => document.getElementById('btnNew').click());
+    const assistindo = await tarde.evaluate(ver);
+    // a partida acaba: o Sentinela sai, e o bot da bancada é o último vivo
+    clearInterval(bot2iv); bot2.close();
+    await h.page.waitForFunction('window.__BR_debug.S.phase === "ENDED"', { timeout: 20000 });
+    const fim = await abrir();
+    await fim.waitForFunction('!document.getElementById("btnNew").classList.contains("disabled")', { timeout: 60000 });
+    const naTela = await fim.evaluate(ver);
+    await fim.click('#btnNew');
+    await fim.waitForFunction('window.__game.state.started', { timeout: 10000 });
+    await new Promise(r => setTimeout(r, 1000));
+    const solo = await fim.evaluate(ver), sala = await h.play(ver);
+    t.diagnostic(JSON.stringify({ assistindo, naTela, solo, sala }));
+    assert.deepEqual([assistindo.fase, assistindo.estado, assistindo.ruinas, assistindo.bala, assistindo.solo, assistindo.soloTravado], ['SPECT', 'destroyed', true, false, false, true], 'quem chega no meio não assiste nas ruínas, ou chega ao SOLO');
+    assert.deepEqual([solo.jogando, solo.solo, solo.estado, solo.ruinas, solo.bala], [true, true, 'intact', false, true], 'o solo começou com a cidade da partida que acabou');
+    assert.deepEqual([sala.estado, sala.ruinas], ['destroyed', true], 'a sala perdeu as ruínas');
+  });
 });
 
 /* =============== MODO SOLO: sem servidor, evento local =============== */

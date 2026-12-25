@@ -3,7 +3,7 @@
    mísseis, efeitos e troca do mundo). Fonte de verdade: timestamps
    ABSOLUTOS do servidor (sync) + relógio compensado por latência.
    Interface mínima pro resto do jogo:
-     window.__CityDestruction = { sync(cd), tick(dt), active }
+     window.__CityDestruction = { sync(cd), tick(dt), active, porVir }
    O core só conhece state.cinematic e chama tick(dt) uma vez por frame.
    Plano: docs/plans/city-destruction-event.md
    ================================================================ */
@@ -94,33 +94,44 @@
       return new THREE.CanvasTexture(cv);
     }
 
-    /* ---------- construção dos mísseis (por evento, descartados no fim) ---------- */
+    /* ---------- peças do ataque: nascem UMA vez, no boot ----------
+       Eram criadas na hora: na tela do celular os mísseis, a placa assinada e a
+       explosão pediam programa e textura novos com a cinemática andando. Agora o
+       aquecimento (js/prewarm.js) as recebe já no lobby, e o evento só as usa.
+       Os oito fogos têm sempre a mesma opacidade, e os oito anéis também: um
+       material para todos desenha igual. */
     const mBody = new THREE.MeshStandardMaterial({ color: 0x8a919c, metalness: 0.7, roughness: 0.35 });
     const mNose = new THREE.MeshStandardMaterial({ color: 0xc23b2e, roughness: 0.5 });
     const mFlame = new THREE.MeshBasicMaterial({ color: 0xffb03c, transparent: true, opacity: 0.9 });
     const mWarhead = new THREE.MeshStandardMaterial({ color: 0x2a2f38, metalness: 0.6, roughness: 0.4,
       emissive: 0xff5a1e, emissiveIntensity: 0.6 });
+    const mPlaca = new THREE.MeshBasicMaterial({ map: signatureTexture() });
+    const mFogo = new THREE.MeshBasicMaterial({ color: 0xffa03a, transparent: true, opacity: 0.95 });
+    const mAnel = new THREE.MeshBasicMaterial({ color: 0xffd2a0, transparent: true, opacity: 0.8,
+      side: THREE.DoubleSide, depthWrite: false });
+    const gCasco = new THREE.CylinderGeometry(0.55, 0.55, 6.2, 10), gNariz = new THREE.ConeGeometry(0.55, 1.6, 10),
+      gAleta = new THREE.BoxGeometry(0.08, 1.1, 1.2), gChama = new THREE.ConeGeometry(0.42, 2.2, 8),
+      gPlaca = new THREE.PlaneGeometry(4.4, 1.1), gOgiva = new THREE.SphereGeometry(0.42, 8, 6),
+      gFogo = new THREE.SphereGeometry(1, 10, 8), gAnel = new THREE.RingGeometry(0.8, 1.35, 28);
 
     function buildMissile(signed) {
       const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 6.2, 10), mBody);
+      const body = new THREE.Mesh(gCasco, mBody);
       body.rotation.x = Math.PI / 2; g.add(body);
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.6, 10), mNose);
+      const nose = new THREE.Mesh(gNariz, mNose);
       nose.rotation.x = Math.PI / 2; nose.position.z = 3.8; g.add(nose);
       for (let i = 0; i < 4; i++) { // aletas
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 1.2), mBody);
+        const fin = new THREE.Mesh(gAleta, mBody);
         const a = i * Math.PI / 2;
         fin.position.set(Math.cos(a) * 0.6, Math.sin(a) * 0.6, -2.6);
         fin.rotation.z = a;
         g.add(fin);
       }
-      const flame2 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 2.2, 8), mFlame);
+      const flame2 = new THREE.Mesh(gChama, mFlame);
       flame2.rotation.x = -Math.PI / 2; flame2.position.z = -4.2; g.add(flame2);
       if (signed) {
         // inscrição presa ao casco: 2 placas (uma por lado), texto legível dos dois
-        const tex = signatureTexture();
-        const plate = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.1),
-          new THREE.MeshBasicMaterial({ map: tex }));
+        const plate = new THREE.Mesh(gPlaca, mPlaca);
         plate.position.set(0.62, 0, 0.4);
         plate.rotation.y = Math.PI / 2;
         g.add(plate);
@@ -149,7 +160,7 @@
         missiles.push({ m, from, to, delay: sp.delay });
       });
       for (const w2 of ev.warheads) {
-        const m = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), mWarhead);
+        const m = new THREE.Mesh(gOgiva, mWarhead);
         m.visible = false;
         grp.add(m);
         warheads.push({ m, from: new THREE.Vector3(), to: new THREE.Vector3(w2.x, MP.heightAt(w2.x, w2.z) + 0.5, w2.z) });
@@ -158,12 +169,7 @@
     }
     function disposeEventMeshes() {
       if (!grp) return;
-      MP.scene.remove(grp);
-      grp.traverse(o => {
-        if (o.geometry) o.geometry.dispose();
-        const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-        for (const m of mats) { if (m.map) m.map.dispose(); if (m !== mBody && m !== mNose && m !== mFlame && m !== mWarhead) m.dispose(); }
-      });
+      MP.scene.remove(grp);   // geometria e material são do módulo
       grp = null; missiles = []; warheads = [];
     }
 
@@ -233,14 +239,11 @@
       boom.name = 'cityBoom';
       for (const p2 of ev.impacts) {
         const gy = MP.heightAt(p2.x, p2.z);
-        const fb = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffa03a, transparent: true, opacity: 0.95 }));
+        const fb = new THREE.Mesh(gFogo, mFogo);
         fb.position.set(p2.x, gy + 4, p2.z);
         fb.userData.boom = 'fogo';
         boom.add(fb);
-        const anel = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.35, 28),
-          new THREE.MeshBasicMaterial({ color: 0xffd2a0, transparent: true, opacity: 0.8,
-            side: THREE.DoubleSide, depthWrite: false }));
+        const anel = new THREE.Mesh(gAnel, mAnel);
         anel.rotation.x = -Math.PI / 2;
         anel.position.set(p2.x, gy + 0.5, p2.z);
         anel.userData.boom = 'anel';
@@ -253,6 +256,9 @@
       luz.position.set(CITY.x, MP.heightAt(CITY.x, CITY.z) + 18, CITY.z);
       luz.userData.boom = 'luz';
       boom.add(luz);
+      /* ...e a luz da granada, apagada, sai enquanto esta existe: uma luz a mais na conta
+         pedia de cada material um programa só para estes dois segundos (46 a 53 no celular) */
+      G.Grenades.boomLight.visible = false;
       MP.scene.add(boom);
     }
     function tickBoom(el) {
@@ -278,11 +284,8 @@
     function disposeBoom() {
       if (!boom) return;
       MP.scene.remove(boom);
-      boom.traverse(o => {
-        if (o.geometry) o.geometry.dispose();
-        if (o.material) o.material.dispose();
-      });
       boom = null;
+      G.Grenades.boomLight.visible = true;
     }
 
     /* ---------- timeline por frame ---------- */
@@ -396,8 +399,17 @@
     }
 
     /* ---------- API pública ---------- */
+    /* um de cada peça para o aquecimento, sem pôr nada na cena */
+    if (G.prewarm && G.prewarm.entregar) {
+      const pecas = buildMissile(true);
+      pecas.add(new THREE.Mesh(gOgiva, mWarhead), new THREE.Mesh(gFogo, mFogo), new THREE.Mesh(gAnel, mAnel));
+      G.prewarm.entregar(pecas);
+    }
+
     window.__CityDestruction = {
       get active() { return running; },
+      /* a cidade desta partida ainda está de pé: dá tempo de aprontar o que falta para a queda dela */
+      get porVir() { return !!(cd && cd.eventId) && !(running && impactApplied) && done !== cd.eventId; },
       sync(next) {
         if (!next || !next.eventId) { cd = null; return; }
         cd = { ...(cd || {}), ...next };

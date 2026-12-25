@@ -88,8 +88,15 @@ export function lugarDoBau(mundo, x, y, z) {
    (js/obstaculos.js), da mesma semente. `morro`: montadaDe (js/favela.js). Devolve:
      lista     [{ key, x, y, z, ry, cai? }]
      doGolem   (x, z, de) => o baú dele, fora do corpo caído em (x, z) e do lado
-               de quem o derrubou */
-export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WATER_LEVEL, VOLCANO, mundo, obstaculos, morro = montadaDe(heightAt) }) {
+               de quem o derrubou
+   Leva 0,25 a 0,45 s. `bausEmEtapas` é a mesma conta com um `yield` por lugar: o
+   servidor a faz no meio de uma sala cheia, e devolve o laço entre um e outro. */
+export function montarBaus(args) {
+  const etapas = bausEmEtapas(args);
+  let r; do r = etapas.next(); while (!r.done);
+  return r.value;
+}
+export function* bausEmEtapas({ worldSeed, worldSize = 1100, heightAt, slopeAt, WATER_LEVEL, VOLCANO, mundo, obstaculos, morro = montadaDe(heightAt) }) {
   const { plano: { sites, forte }, castelo, cidade } = mundo, LIM = worldSize / 2, pista = pistaDoRelevo(heightAt);
   const paredes = paredesDoJogo(mundo).concat(paredesDasAtracoes(obstaculos.atracoes, heightAt));
   const rng = mulberry32((Number(worldSeed) ^ SAL_BAUS) >>> 0), baus = [];
@@ -213,8 +220,8 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
   const por = (key, c) => { if (c) baus.push(curto(key, c)); return !!c; };
   /* a ordem dos sorteios é a de sempre: dois por tentativa, e o giro */
   for (let n = 0, vezes = 0; n < ESPALHADOS && vezes < 400; vezes++) {
-    const x = (rng() * 2 - 1) * (LIM - 70), z = (rng() * 2 - 1) * (LIM - 70);
-    if (noRelevo(x, z, 0)) por('c' + n++, noRelevo(x, z, rng() * TAU));
+    const x = (rng() * 2 - 1) * (LIM - 70), z = (rng() * 2 - 1) * (LIM - 70), c = noRelevo(x, z, 0);
+    if (c) { por('c' + n++, { ...c, ry: rng() * TAU }); yield; }
   }
   let si = 0;
   for (const s of sites.concat(obstaculos.pois.sitios)) {
@@ -223,18 +230,19 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
       : s.type === 'forte' ? noCastelo() : emVolta(s, r, giro);
     if (por('s' + si, c)) si++;
     if (rng() < 0.4 && por('s' + si, emVolta(s, r + 7, rng() * TAU))) si++;
+    yield;
   }
   // heliponto da Torre Nexus: a recompensa fixa de quem escala (chave 'torre')
   const topo = cidade.nexus.info.towerTopY;
   por('torre', TERRACO.map(([x, z]) => avaliar(cidade.cx + x, cidade.cz + z, topo, 0, true)).find(Boolean) || { x: cidade.cx + 4.5, y: topo, z: cidade.cz + 4.5, ry: 0 });
   baus[baus.length - 1].cai = aoPeDaTorre();
-  if (morro) { for (const b of morro.baus) por(b.chave, { ...b, ry: 0 }); espalharNoMorro(); }
+  if (morro) { for (const b of morro.baus) por(b.chave, { ...b, ry: 0 }); yield* espalharNoMorro(); }
 
   /* ---------------- o morro ----------------
      cada baú sai de perto de um nó dos caminhos, que o corpo faz a pé (test/favela-caminhos): em piso plano, sem encostar
      em nada, com o nó à vista e a reta até ele livre. E só abre para quem o vê: o jogo mede o braço em linha reta, e
      rente à parede ou logo abaixo da laje se abriria o baú do vizinho */
-  function espalharNoMorro() {
+  function* espalharNoMorro() {
     const sorte = mulberry32((Number(worldSeed) ^ SAL_MORRO) >>> 0), nos = morro.caminhos.nos.map(p => [sorte(), p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
     const lugar = p => {
       const c = morro.casas.find(q => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1);
@@ -271,7 +279,7 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
       }
       return null;
     };
-    NO_MORRO.forEach((tipo, i) => por('m' + i, achar(tipo, 18) || achar(tipo, 12) || achar(tipo, 6)));
+    for (let i = 0; i < NO_MORRO.length; i++) { por('m' + i, achar(NO_MORRO[i], 18) || achar(NO_MORRO[i], 12) || achar(NO_MORRO[i], 6)); yield; }
   }
 
   /* rua e praça servem: a cidade já não está lá */
