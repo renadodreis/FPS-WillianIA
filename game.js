@@ -525,7 +525,7 @@ sky.scale.setScalar(45000);
    em seguida. Com z = w ele só pinta onde nada escreveu profundidade. */
 sky.renderOrder = 1;
 scene.add(sky);
-const SUN_ELEV = 27, SUN_AZIM = 155; // fim de tarde dourado
+const SUN_ELEV = 27, SUN_AZIM = 205; // o meio do caminho do sol (js/env.js)
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZIM));
 // ambiente PMREM: o que metal, vidro e sombra recebem do céu e do chão
 scene.environment = noSeed(() => ambienteDoCeu(THREE, renderer, sunDir));
@@ -541,23 +541,7 @@ scene.environmentIntensity = 0.38;
     u.cloudCoverage.value = 0.38;
     u.cloudDensity.value = 0.45;
   }
-  /* Compressão soft-Reinhard do glare HDR do céu: `texColor/(1+k*texColor)`
-     satura em 1/k, então k decide QUANTO do céu passa do limiar do bloom.
-
-     Antes k era fixo em 0,55 (teto 1,82) e o limiar do bloom é 1,0 — ou seja,
-     todo céu com radiância bruta acima de 2,22 florescia. No golden hour o
-     `mieCoefficient` sobe de 0,0008 para 0,0078 (~10×) e o halo do sol vira
-     uma área enorme acima desse valor: o horizonte inteiro virava um borrão
-     branco. Agora k é uniform e acompanha o próprio mie — quanto maior o
-     halo, mais apertada a compressão. Fora do golden hour nada muda. */
-  noSeed(() => nuvensPorTextura(THREE, sky.material));
-  u.uGlare = { value: CFG.GLARE_BASE };
-  sky.material.fragmentShader = sky.material.fragmentShader
-    .replace('void main() {', 'uniform float uGlare;\nvoid main() {')
-    .replace(
-      'gl_FragColor = vec4( texColor, 1.0 );',
-      'gl_FragColor = vec4( texColor / ( 1.0 + uGlare * texColor ), 1.0 );'
-    );
+  noSeed(() => nuvensPorTextura(THREE, sky.material));   // a curva de brilho e cor do céu é de js/env.js
 }
 
 /* ---- luzes ---- */
