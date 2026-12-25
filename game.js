@@ -773,8 +773,8 @@ world.defaultContactMaterial.restitution = 0.05;
 const COL_GRASS_A = new THREE.Color(0x55973e); // grama base
 const COL_GRASS_B = new THREE.Color(0x6fae4a); // grama clara
 const COL_SAND    = new THREE.Color(0xd7c08c);
-const COL_ROCK    = new THREE.Color(0x7f6d58); // granito quente: o cinza azulado de antes lia lilás ao lado do verde
-const COL_MATA    = new THREE.Color(0x2c6430); // mata fechada na encosta
+const COL_ROCK    = new THREE.Color(0xad9874); // granito quente: o cinza azulado de antes lia lilás ao lado do verde
+const COL_MATA    = new THREE.Color(0x41903c); // mata na encosta, clara: contra mata escura o soldado some
 const COL_DIRT    = new THREE.Color(0x9a7e54);
 const COL_FOREST  = new THREE.Color(0x3e7a31);
 const COL_SNOW    = new THREE.Color(0xe8eef4);
@@ -807,9 +807,9 @@ let terrainMesh;
     if (slope > 0.45 && !talude) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
     if (slope > 0.7 && !talude) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
     // a encosta não é lisa: manchas de mata, com a pedra e o barranco entre elas. No deserto não nasce mata
-    if (slope > 0.3) {
+    if (slope > 0.42) {
       const mancha = simplex.noise(x * 0.035 + 9, z * 0.035 - 4) * 0.6 + simplex.noise(x * 0.11 - 20, z * 0.11 + 31) * 0.4;
-      c.lerp(COL_MATA, THREE.MathUtils.smoothstep(mancha, -0.05, 0.15) * THREE.MathUtils.smoothstep(slope, 0.3, 0.55) * (1 - 0.6 * THREE.MathUtils.smoothstep(slope, 1.2, 1.8)) * (1 - cls.desertK) * (1 - cls.beiraK));
+      c.lerp(COL_MATA, THREE.MathUtils.smoothstep(mancha, -0.05, 0.15) * THREE.MathUtils.smoothstep(slope, 0.42, 0.65) * (1 - 0.6 * THREE.MathUtils.smoothstep(slope, 1.2, 1.8)) * (1 - cls.desertK) * (1 - cls.beiraK));
     }
     if (hPico > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(hPico, 17, 26));               // topos rochosos
     if (hPico > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(hPico, 21, 28));               // picos nevados
