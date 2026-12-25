@@ -71,10 +71,10 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
 
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -8 }));   // longe, 5 cm não vencem a precisão do z
-  const uSolo = { value: ruidoDoSolo(THREE) }, doCsm = mat.onBeforeCompile;
+  const u = mat.uniforms = { uSolo: { value: ruidoDoSolo(THREE) } }, doCsm = mat.onBeforeCompile;   // em `uniforms`, o aquecimento do menu acha a textura
   mat.onBeforeCompile = function (sh, r) {
     doCsm.call(this, sh, r);
-    sh.uniforms.uSolo = uSolo;
+    Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aPista; attribute vec3 aMarca; varying vec2 vPista; varying vec2 vPistaXZ; varying vec3 vMarca;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPista = aPista; vMarca = aMarca; vPistaXZ = position.xz;');
