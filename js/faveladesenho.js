@@ -78,7 +78,9 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
       u.uNoite.value = noite; u.uTempo.value = t % 3600;
       brilho.m.visible = noite > 0.03;
       _p.setFromMatrixPosition(camera.matrixWorld);
-      for (const o of miudo) o.m.visible = o.m.geometry.boundingBox.distanceToPoint(_p) < (leve ? LONGE_MIUDO_CELULAR : longe);
+      brilho.m.material.uniforms.uLonge.value = camera.far;
+      const perto = (leve ? LONGE_MIUDO_CELULAR : longe) * Math.max(1, camera.projectionMatrix.elements[5] / 1.3);      // a luneta aproxima
+      for (const o of miudo) o.m.visible = o.m.geometry.boundingBox.distanceToPoint(_p) < perto;
       linhas.m.visible = linhas.m.geometry.boundingSphere.distanceToPoint(_p) < 160;
     },
   };
@@ -289,12 +291,13 @@ function malhaDeFios() {
   return { m: l, enche(fios) { g.setAttribute('position', new THREE.Float32BufferAttribute(fios, 3)); g.computeBoundingSphere(); } };
 }
 /* o halo de cada lâmpada e janela acesa: de longe, é ele que faz o morro virar um
-   enxame. Cresce de perto e nunca passa de um borrão */
+   enxame. Cresce de perto e nunca passa de um borrão. Apaga até o fim da vista da câmera (420 m no PC, 300 no
+   celular e no headset), e pela distância: pela profundidade, a luz cortada de frente acendia no canto da tela */
 function malhaDeHalos(u) {
   const g = new THREE.BufferGeometry();
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { uNoite: u.uNoite, uTempo: u.uTempo }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; varying float vMiolo; uniform float uNoite; uniform float uTempo;
+    uniforms: { uNoite: u.uNoite, uTempo: u.uTempo, uLonge: { value: 420 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; varying float vMiolo; uniform float uNoite; uniform float uTempo; uniform float uLonge;
       void main() {
         vec4 v = modelViewMatrix * vec4( position, 1.0 );
         gl_Position = projectionMatrix * v;
@@ -302,12 +305,12 @@ function malhaDeHalos(u) {
         gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, max( 46.0, aHalo.w * 12.0 ) );
         vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco nasce dentro da caixa-d'água, sem miolo
         gl_Position.z -= vMiolo * 0.00002 * gl_Position.w;
-        vCor = aHalo.rgb * uNoite * treme * smoothstep( 420.0, 200.0, d ) * mix( 1.5, 0.22, smoothstep( 70.0, 10.0, d ) );
+        vCor = aHalo.rgb * uNoite * treme * ( 1.0 - smoothstep( min( 200.0, uLonge * 0.75 ), uLonge, length( v.xyz ) ) ) * mix( 0.22, 1.5, smoothstep( 10.0, 70.0, d ) );
       }`,
     fragmentShader: `varying vec3 vCor; varying float vMiolo;
       void main() {
         float r = length( gl_PointCoord - 0.5 ) * 2.0, k = max( 0.0, 1.0 - r );
-        gl_FragColor = vec4( vCor * ( k * k * 0.55 + vMiolo * 1.5 * smoothstep( 0.35, 0.0, r ) ), 1.0 );
+        gl_FragColor = vec4( vCor * ( k * k * 0.55 + vMiolo * 1.5 * ( 1.0 - smoothstep( 0.0, 0.35, r ) ) ), 1.0 );
         #include <colorspace_fragment>
       }`,
   }));

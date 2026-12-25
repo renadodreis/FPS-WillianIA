@@ -23,7 +23,8 @@
    4. uma PointLight que acende de noite: 11 luzes contra 10.
    5. sinal da distância trocado, como nasceu (`- vViewPosition.z`, js/pelefavela.js; no three o z dela já é
       positivo à frente): tinta, cômodo e lâmpada saem com 100 % da luz de perto (70 %, 35 % e 179 % no lugar);
-   6. sem o teto da parede debaixo da lâmpada (`favLuz += rua`, idem): 3,02 de noite e 1,87 no fim da tarde (0,99 nas duas no lugar).
+   6. sem o teto da parede debaixo da lâmpada (`favLuz += rua`, idem): 3,02 de noite e 1,87 no fim da tarde (0,99 nas duas no lugar);
+   7. halo apagando a 420 m e pela profundidade, como nasceu (`malhaDeHalos`, js/faveladesenho.js): com o enxame inteiro além dos 300 m, 0 de frente e 2 938 com a cabeça virada (a 200 m, 6 938); com a cabeça parada ou virada, 0 e 0 no lugar.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -77,7 +78,20 @@ async function medir() {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
     noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) };
   }
-  return { dia, noite, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia() };
+  return { dia, noite, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+
+  /* as luzes do morro na vista de 300 m do celular e do headset, de frente e com a cabeça virada 40°: luz somada no quadro,
+     com todas elas logo depois do fim da vista e com o morro no meio dela */
+  function enxame() {
+    const pts = D.malhas.find(q => q.name === 'favelaVagalumes'), pai = pts.parent, cena = new T.Scene(), lente = new T.PerspectiveCamera(75, 16 / 9, 0.08, 300), alvo = new T.WebGLRenderTarget(320, 180, { type: T.FloatType }), b = new Float32Array(320 * 180 * 4), { center: c, radius } = pts.geometry.boundingSphere;
+    const soma = (d, graus) => {
+      lente.position.set(c.x - d, c.y, c.z); lente.lookAt(c); lente.rotateY(graus * Math.PI / 180); lente.updateMatrixWorld(true); D.update(lente, 1, 0); cena.add(pts);
+      R.setRenderTarget(alvo); R.setClearColor(0, 0); R.clear(); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, 320, 180, b); R.setRenderTarget(null);
+      let l = 0; for (let i = 0; i < b.length; i += 4) l += b[i] + b[i + 1] + b[i + 2]; return +l.toFixed(1);
+    };
+    const r = { raio: Math.round(radius), longe: [soma(302 + radius, 0), soma(302 + radius, 40)], perto: [soma(200, 0), soma(200, 40)] };
+    pai.add(pts); return r;
+  }
 
   /* a conta de distância do shader: um ladrilho de 2 x 2 m com o material do morro, sempre enchendo o quadro (a lente fecha
      conforme o olho se afasta, então a textura cai na mesma resolução), sem névoa e sem bloom, na luz linear da placa */
@@ -134,6 +148,11 @@ describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado
     assert.ok(x(comodo) < 0.6, `da rua, a 18 m, o cômodo sai com ${(x(comodo) * 100).toFixed(0)}% da luz de 3 m: vira retângulo claro`);
     assert.ok(x(lampada) > 1.6, `a 72 m a lâmpada sai com ${(x(lampada) * 100).toFixed(0)}% da luz de 8 m: some no morro`);
     assert.ok(Math.max(...rua) < 1, `parede branca debaixo da lâmpada chega a ${rua.map(v => v.toFixed(2)).join(' de noite e ')} no fim da tarde: passa do limiar do bloom (1) e vira clarão`);
+  });
+  it('no celular e no headset as luzes do morro não acendem quando se vira a cabeça', t => {
+    const { longe, perto } = r.enxame; t.diagnostic(JSON.stringify(r.enxame));
+    assert.ok(perto[0] > 50, `cenário: enxame apagado a 200 m ${JSON.stringify(r.enxame)}`); assert.ok(perto[1] > perto[0] * 0.5 && perto[1] < perto[0] * 2.5, `a 200 m: ${perto[0]} de frente, ${perto[1]} de lado`);
+    assert.ok(Math.max(...longe) < perto[0] * 0.01, `além do fim da vista: ${longe[0]} de frente, ${longe[1]} com o morro a 40° (a 200 m, ${perto[0]})`);
   });
   it('da boca do morro, com tudo à vista, ele custa cinco comandos de dia e seis de noite, fora os da sombra', () => {
     const { dia, noite } = r.noite;

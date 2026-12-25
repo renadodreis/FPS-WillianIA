@@ -352,15 +352,21 @@ function barril(q, d, c) {
   q.cil(0, 0, 0.29, 0.29, 0, 0.88, 8, e, { tampa: d(P.LISO, claro(c, 0.55)) }); for (const y of [0.27, 0.57]) q.cil(0, 0, 0.302, 0.302, y, y + 0.05, 8, f, { tampa: null });
 }
 
-/* quem se vê de longe vai na casca, com sombra */
+/* quem se vê de longe vai na casca, com sombra; o resto some a 48 m no celular e a 75 no PC */
 const NA_CASCA = new Set(['torreSom', 'carrocinha', 'tenda', 'estante', 'ofuro', 'mesaFogo', 'caixadagua', 'puxadinho', 'cobertura', 'espera', 'sacada', 'portico', 'sacos', 'latao', 'fogueira', 'poste', 'piscininha', 'leao', 'palmeira', 'letreiro', 'gol', 'alambrado', 'arvore', 'guardasol', 'tanqueLaje', 'caracol', 'guarita', 'trelica']);
+/* e também o móvel que esconde alguém agachado (silhueta sólida de 0,45 m²): sem ele na tela a bala pararia no ar, na
+   frente de quem se vê inteiro */
+function abriga(m) {
+  const c = m.caixas.filter(q => !q.noBullet && !q.noCollide), vao = (a, b) => Math.max(...c.map(q => q[b])) - Math.min(...c.map(q => q[a]));
+  return c.length > 0 && Math.max(vao('x0', 'x1'), vao('z0', 'z1')) * vao('y0', 'y1') >= 0.45;
+}
 export function* desenharMoveis(K) {
   let feitos = 0;
   for (const o of [...K.casca, ...K.miudo]) o.colada = K.colada;
   for (const m of K.moveis) {
     if (++feitos % 150 === 0) yield;
     const f = DESENHO[m.tipo]; if (!f) continue;
-    const o = (NA_CASCA.has(m.tipo) && !m.dentro ? K.casca : K.miudo)[K.B(m.z)], sem = Math.floor(Math.abs(m.x * 17 + m.z * 31)) & 255;
+    const o = (!m.dentro && (NA_CASCA.has(m.tipo) || abriga(m)) ? K.casca : K.miudo)[K.B(m.z)], sem = Math.floor(Math.abs(m.x * 17 + m.z * 31)) & 255;
     // móvel de dentro recebe a luz da casa; o de fora, a da rua
     const d = (pele, cor, tr = 0) => E(pele, cor, m.dentro ? { sem, tr: tr | T.DENTRO, luz: 0.5 } : { sem, tr, ao0: 0.86 });
     f(lugar(o, m), d, K);
