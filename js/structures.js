@@ -15,6 +15,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import * as CityLayout from './citylayout.js';
 import { createCastle } from './castle.js';
 import { towerPlatforms, towerSurfaces, towerSteps } from './watchtower.js';
+import { telhadoDaCabana, telhadoDaTorre } from './telhados.js';
 import * as CityInterior from './cityinterior.js';
 import * as Paredes from './paredes.js';
 import { pistaDoRelevo } from './estrada.js';
@@ -147,31 +148,24 @@ function criarEstruturas(deps, noSeed) {
     }
   }
 
-  /* torre de vigia: montantes, tampo e guarda-corpos (js/paredes.js:
-     pecasTorre) + telhado cônico, telhado climático e a escada */
-  function tower(t, pecas) {
-    const cx = t.x, cz = t.z, y = t.y, H = Paredes.TORRE_H;
-    desenhar(pecas);
-    fieldRoofs.push({ x0: cx - 1.85, x1: cx + 1.85, z0: cz - 1.85, z1: cz + 1.85, roofY: y + H + 0.14 });
-    scone(3, 1.7, cx, y + H + 1.8, cz, 0xa84f35);
-    towerAccess(cx, cz, y);
+  // telhado de js/telhados.js: o desenho e o que ele cobre da chuva
+  function telhar({ malhas, clima }) {
+    for (const m of malhas) malhaCrua(m.tris, m.cor);
+    fieldRoofs.push(...clima);
   }
-
-  /* cabana: paredes, forro e chaminé (js/paredes.js: pecasCabana) + as duas
-     águas do telhado, telhado climático e a fumaça */
-  function cabin(c, pecas) {
-    const cx = c.x, cz = c.z, y = c.y;
-    const { W, D, H } = Paredes.dimensoesCabana(c.flip);
+  /* torre de vigia: montantes, tampo e guarda-corpos (js/paredes.js:
+     pecasTorre) + o telhado e a escada */
+  function tower(t, pecas) {
     desenhar(pecas);
-    fieldRoofs.push({ x0: cx - (W + 0.8) / 2, x1: cx + (W + 0.8) / 2,
-      z0: cz - (D + 0.8) / 2, z1: cz + (D + 0.8) / 2, roofY: y + H + 0.44 });
-    const r1 = new THREE.BoxGeometry(W + 1.1, 0.15, D * 0.64);
-    r1.rotateX(0.48); r1.translate(cx, y + H + 0.92, cz - D * 0.26);
-    paintGeometry(r1, _sc.setHex(0xa84f35)); geos.push(r1);
-    const r2 = new THREE.BoxGeometry(W + 1.1, 0.15, D * 0.64);
-    r2.rotateX(-0.48); r2.translate(cx, y + H + 0.92, cz + D * 0.26);
-    paintGeometry(r2, _sc.setHex(0xa84f35)); geos.push(r2);
-    smokeSpots.push({ x: cx + W * 0.28, y: y + H + 1.95, z: cz - D * 0.18 });
+    telhar(telhadoDaTorre(t));
+    towerAccess(t.x, t.z, t.y);
+  }
+  // cabana: paredes, forro e chaminé (js/paredes.js: pecasCabana) + o telhado e a fumaça
+  function cabin(c, pecas) {
+    const telhado = telhadoDaCabana(c);
+    desenhar(pecas);
+    telhar(telhado);
+    smokeSpots.push(telhado.fumaca);
   }
 
   const flames = [];
