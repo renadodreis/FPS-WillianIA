@@ -1109,9 +1109,10 @@ const treeSpots = []; // posições das árvores (LOD + minimapa)
   registrarObstaculos('tree');
 }
 await bootFase('construções e árvores');
-/* a malha e a tinta do morro saem em fatias, com a vez cedida a cada ~25 ms: de uma vez travariam o menu.
-   Não consomem sorteio: os objetos do three nasceram no createStructures */
-for (let t = performance.now(), f = Structures.favela.desenho.monta; !f.next().done;) if (performance.now() - t > 25) { await cederVezNoBoot(); t = performance.now(); }
+/* a malha do morro sai em fatias, com a vez cedida a cada ~25 ms: de uma vez travaria o menu. A tinta sai em outro núcleo, e
+   se ainda não chegou ('espera') o boot segue: o `update` do primeiro quadro a recebe. Não consomem sorteio: os objetos do
+   three nasceram no createStructures */
+for (let t = performance.now(), f = Structures.favela.desenho.monta, q; !(q = f.next()).done && q.value !== 'espera';) if (performance.now() - t > 25) { await cederVezNoBoot(); t = performance.now(); }
 
 /* re-balanceia LOD por distância (perto = detalhada, longe = barata) */
 const TREE_LOD_DIST = 70;
