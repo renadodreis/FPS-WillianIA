@@ -109,9 +109,11 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
         return caixa([[-w, y0], [w, y0], [w, y1], [-w, y1]].map(([x, y]) => c.clone().addScaledVector(dir, x).addScaledVector(cima, y * s.scale.y)));
       };
       const tapa = (a, l) => (a ? Math.max(0, Math.min(a.x1, l.x1) - Math.max(a.x0, l.x0)) * Math.max(0, Math.min(a.y1, l.y1) - Math.max(a.y0, l.y0)) / ((l.x1 - l.x0) * (l.y1 - l.y0)) : 0);
+      /* o aviso persegue a vista amortecido, e com a máquina cheia ele demora mais: mede-se parado */
+      const parou = async () => { for (let i = 0, antes = 1e9; i < 60; i++) { await esp(100); const p = G.XRHud.item.position, agora = p.x + 3 * p.y + 7 * p.z; if (i > 8 && Math.abs(agora - antes) < 1e-3) return; antes = agora; } };
       const olhar = async (d, graus, giro = 0, soItem = false) => {
         P.pos.set(b.x, G.groundAt(b.x, b.z + d, 999), b.z + d); P.vel.set(0, 0, 0); dev.position.set(0, 1.62, 0); q.setFromEuler(new T.Euler(graus * Math.PI / 180, giro * Math.PI / 180, 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w);
-        G.XRHud.mensagem(soItem ? '.' : 'MISSÃO CONCLUÍDA · Baú · +2 granadas', soItem ? 1 : 30000); G.XRHud.itemPego('+45 munição', 30000); await esp(1300);
+        G.XRHud.mensagem(soItem ? '.' : 'MISSÃO CONCLUÍDA · Baú · +2 granadas', soItem ? 1 : 30000); G.XRHud.itemPego('+45 munição', 30000); await parou();
         cam.updateMatrixWorld(true); const l = letreiro(), a = painel(G.XRHud.aviso), i = painel(G.XRHud.item), acima = a && +(Math.atan(a.y0) * 57.3).toFixed(1);
         return l && i && !a === soItem ? { d, graus, soItem, aviso: +tapa(a, l).toFixed(2), item: +tapa(i, l).toFixed(2), acima } : { d, graus, falta: [!l, !a, !i], acima };
       };
