@@ -39,8 +39,8 @@
    cidade → 49 tiros/viradas antes do impacto; sem o `s.on('cityDestruction')`
    → o processo real segue com a cidade de pé; bala sem parede → 7 acertos na
    cauda da reação; bot de dentro da parede enxergando → 47 disparos; sem a
-   trava do fogo de dentro → 15 disparos com a boca na parede; grupos apertados
-   (−5 cm) → 57/40 000 segmentos divergem; visada só em pé → 262 disparos no
+   trava do fogo de dentro → 15 disparos com a boca na parede; grade sem a
+   folga da reta (−5 cm) → 17/40 000 segmentos divergem da varredura; visada só em pé → 262 disparos no
    agachado atrás da mureta; erro sem o −1 m → B11 0,3 %; erro no rosto → 379
    a < 0,42 m.
    ================================================================ */
@@ -52,6 +52,7 @@ const { pathToFileURL } = require('node:url');
 
 const Bots = require(path.join(__dirname, '..', 'scripts', 'bots.js'));
 const { mulberry32 } = require(path.join(__dirname, '..', 'server.js'));
+const Varredura = require('./helpers/varredura');
 
 const SEED = 424242;
 const EYE = 1.5, HEAD = 1.6, TRUNK = 1.0;
@@ -295,8 +296,8 @@ describe('B7 — bots não veem através de prédio, castelo nem construção (p
   it('o mundo sólido do bot é o de js/paredes.js: intacto = paredesDoJogo, destruído = paredesComCidadeDestruida (+ o painel do campo de tiro)', () => {
     assert.deepEqual(solids.intact.walls, intactas, 'as caixas do bot (cidade de pé) não são as do jogo');
     assert.deepEqual(solids.destroyed.walls, destruidas, 'as caixas do bot (cidade destruída) não são as do jogo');
-    // a consulta do bot responde o mesmo que a de paredes.js (a conta do Structures.rayHit)
-    const ref = { intact: Par.criarConsultaParedes(intactas), destroyed: Par.criarConsultaParedes(destruidas) };
+    // a consulta do bot responde o mesmo que a varredura da lista, parede por parede (referência do teste)
+    const ref = { intact: { segmentoBloqueado: (a, b) => Varredura.segmentoBloqueado(intactas, a, b) }, destroyed: { segmentoBloqueado: (a, b) => Varredura.segmentoBloqueado(destruidas, a, b) } };
     const r = mulberry32(3);
     let dif = 0, bloq = 0, total = 0;
     const cx = mundo.cidade.cx, cz = mundo.cidade.cz;
@@ -313,7 +314,7 @@ describe('B7 — bots não veem através de prédio, castelo nem construção (p
       }
     }
     assert.ok(bloq > 2000, `pré-condição: só ${bloq} de ${total} segmentos batem em parede`);
-    assert.equal(dif, 0, `${dif} de ${total} segmentos: a consulta do bot diverge da de paredes.js`);
+    assert.equal(dif, 0, `${dif} de ${total} segmentos: a consulta do bot diverge da varredura da lista`);
   });
 
   it('o cenário exercita prédio de verdade: pares escondidos SÓ pela parede, na cidade, no castelo e no campo', (t) => {
@@ -627,15 +628,15 @@ describe('B7 — bots não veem através de prédio, castelo nem construção (p
       const q = p => s[Math.min(s.length - 1, Math.floor(p * s.length))];
       return { p50: q(0.5), p99: q(0.99), max: s[s.length - 1] };
     };
-    // a MESMA consulta sem a divisão em grupos (paredes.js puro), só para medir o ganho
-    const semGrupos = { intact: { walls: intactas, segmentBlocked: Par.criarConsultaParedes(intactas).segmentoBloqueado,
+    // a MESMA resposta varrendo a lista parede por parede, só para medir o ganho da grade
+    const varrendo = { intact: { walls: intactas, segmentBlocked: (a, b) => Varredura.segmentoBloqueado(intactas, a, b),
       contains: p => dentroDeAlguma(intactas, p) } };
     const cx = mundo.cidade.cx - 55, cz = mundo.cidade.cz - 55;
     medir(cx, cz, solids); // aquece o JIT dos dois caminhos antes de medir
-    const cidadeSem = medir(cx, cz, null), cidadeCom = medir(cx, cz, solids), cidadeBruta = medir(cx, cz, semGrupos);
+    const cidadeSem = medir(cx, cz, null), cidadeCom = medir(cx, cz, solids), cidadeBruta = medir(cx, cz, varrendo);
     const campoSem = medir(60, -40, null), campoCom = medir(60, -40, solids);
     const fmt = r => `p50 ${f2(r.p50)} ms, p99 ${f2(r.p99)} ms, máx ${f2(r.max)} ms`;
-    t.diagnostic(`cidade — sem paredes: ${fmt(cidadeSem)}; com paredes: ${fmt(cidadeCom)}; com paredes sem a divisão em grupos: ${fmt(cidadeBruta)}`);
+    t.diagnostic(`cidade — sem paredes: ${fmt(cidadeSem)}; com paredes: ${fmt(cidadeCom)}; varrendo a lista: ${fmt(cidadeBruta)}`);
     t.diagnostic(`campo — sem paredes: ${fmt(campoSem)}; com paredes: ${fmt(campoCom)}`);
     // D5: p99 < 100 ms no processo real; aqui metade do passo, como em bots-visada
     assert.ok(cidadeCom.p99 < 50, `o tick dos bots na cidade custa ${f2(cidadeCom.p99)} ms no p99`);
