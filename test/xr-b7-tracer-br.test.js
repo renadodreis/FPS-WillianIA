@@ -49,15 +49,17 @@ describe('B7a · o traçante do projétil do BR sai da boca do cano',
       await h.play(async () => {
         const G = window.__game, MP = window.__MP, T = MP.THREE;
         const naCena = o => { let p = o; while (p) { if (p === MP.scene) return true; p = p.parent; } return false; };
-        /* pool de traçantes, identificado pela GEOMETRIA de js/fx.js */
-        const pool = [];
-        MP.scene.traverse(o => {
-          if (!o.isMesh || !o.geometry || o.geometry.type !== 'BoxGeometry') return;
-          const p = o.geometry.parameters;
-          if (p && Math.abs(p.width - 0.025) < 1e-6 && Math.abs(p.depth - 1) < 1e-6) pool.push(o);
-        });
-        const foto = () => pool.map(m => m.position.toArray()
-          .concat(m.quaternion.toArray(), m.scale.toArray(), [m.visible ? 1 : 0, m.material.opacity]).join(','));
+        /* os efeitos de js/fx.js são UMA malha instanciada: o traçante é uma VAGA
+           dela, acesa se vem antes de `count` e haste se o alfa é menor que -1,5; as
+           pontas saem dos vértices da haste (`traco` = 1) pela matriz da vaga */
+        let malha = null;
+        MP.scene.traverse(o => { if (o.isInstancedMesh && o.name === 'efeitos') malha = o; });
+        const vagas = malha ? malha.instanceMatrix.count : 0;
+        const acesa = i => malha.visible && i < malha.count && malha.geometry.attributes.color.getW(i) < -1.5;
+        const local = i => { const m = new T.Matrix4(); malha.getMatrixAt(i, m); return m; };
+        const foto = () => Array.from({ length: vagas }, (_, i) => (acesa(i) ? local(i).toArray().join(',') : 'apagada'));
+        let pontaDaHaste = 0;
+        if (malha) { const { position, traco } = malha.geometry.attributes; for (let i = 0; i < position.count; i++) if (traco.getX(i) > 0.5) pontaDaHaste = Math.max(pontaDaHaste, position.getZ(i)); }
         const desenhados = [];
         const orig = MP.FX.spawnTracer;
         MP.FX.spawnTracer = function (...args) {
@@ -67,25 +69,25 @@ describe('B7a · o traçante do projétil do BR sai da boca do cano',
           /* a boca CONGELADA no tiro: o primeiro passo da bala roda no frame
              seguinte, e a viva já andou com o recuo e com o jogador */
           const boca = new T.Vector3().fromArray(G.canoPosDoTiro());
-          for (let i = 0; i < pool.length; i++) {
-            if (antes[i] === depois[i]) continue;
-            const m = pool[i];
-            m.updateWorldMatrix(true, false);
-            const centro = new T.Vector3().setFromMatrixPosition(m.matrixWorld);
-            const eixo = new T.Vector3().setFromMatrixColumn(m.matrixWorld, 2);
-            const meio = eixo.length() / 2;
+          for (let i = 0; i < vagas; i++) {
+            if (antes[i] === depois[i] || !acesa(i)) continue;
+            malha.updateWorldMatrix(true, false);
+            const mundo = local(i).premultiply(malha.matrixWorld);
+            const centro = new T.Vector3().setFromMatrixPosition(mundo);
+            const eixo = new T.Vector3().setFromMatrixColumn(mundo, 2);
+            const meio = eixo.length() * pontaDaHaste;
             eixo.normalize();
             const a = centro.clone().addScaledVector(eixo, -meio);
             const b = centro.clone().addScaledVector(eixo, meio);
             desenhados.push({
               aoCano: Math.min(a.distanceTo(boca), b.distanceTo(boca)),
-              comprimento: meio * 2, naCena: naCena(m), visivel: m.visible,
+              comprimento: meio * 2, naCena: naCena(malha), visivel: acesa(i),
             });
           }
           return ret;
         };
         window.__TBR = {
-          pool: () => pool.length,
+          pool: () => (pontaDaHaste > 0 ? vagas : 0),
           lista: () => desenhados.slice(),
           limpa: () => { desenhados.length = 0; },
           /* quais armas da partida disparam PROJÉTIL (o `setupLoadout` do
