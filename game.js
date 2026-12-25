@@ -3613,6 +3613,14 @@ const coleteCheio = () => (window.__BR_active ? player.armorMax : COLETES.colete
 function updateArmorHUD() {
   ui.armorFill.style.width = (player.armor / coleteCheio() * 100) + '%';
 }
+/* a seta vermelha: de onde veio o golpe, no corpo ou na lataria */
+function setaDoGolpe(de) {
+  _euler.setFromQuaternion(camera.quaternion);
+  const worldAng = Math.atan2(de.x - player.pos.x, de.z - player.pos.z);
+  const deg = (_euler.y + Math.PI - worldAng) * 180 / Math.PI;
+  ui.dmgDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  dmgDirT = 0.9;
+}
 function playerDamage(dmg, fromPos, cause) {
   // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio). No solo, a
   // destruição da cidade tira o comando por 12 s: a bala e a granada que já vinham não contam
@@ -3645,13 +3653,7 @@ function playerDamage(dmg, fromPos, cause) {
   SFX.hurt();
   // dano é no CORPO, não na arma: as duas mãos
   XRTato.emitir('dano', { dano: dmg, letal: lethalNext });
-  if (fromPos) { // seta apontando de onde veio o dano
-    _euler.setFromQuaternion(camera.quaternion);
-    const worldAng = Math.atan2(fromPos.x - player.pos.x, fromPos.z - player.pos.z);
-    const deg = (_euler.y + Math.PI - worldAng) * 180 / Math.PI;
-    ui.dmgDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-    dmgDirT = 0.9;
-  }
+  if (fromPos) setaDoGolpe(fromPos);
   updateHealthHUD();
   if (player.health <= 0) {
     player.health = 0;
@@ -3702,6 +3704,8 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(); },
   matarOcupante: () => playerDamage(99999, null, { type: 'explosion' }),
   avisar: (msg, ms) => centerMsg(msg, ms),
+  painel: ui.speedo,
+  aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
   rayBlockedAt });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
