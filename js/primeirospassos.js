@@ -332,13 +332,15 @@ export function criarObjetivoDoMorro() {
 }
 
 /* A estrela no radar (raio C, centro no jogador, `yaw` já aplicado ao ctx).
-   Fora do alcance ela encosta na borda, como as atrações. */
-export function pintarEstrela(ctx, C, alcance, eu, alvo, yaw) {
+   Fora do alcance ela encosta na borda, como as atrações. `noLosango`: o alvo é um chefe,
+   que já tem o losango dele ali; ela fica acima (abaixo, no alto do radar), e os dois se leem */
+export function pintarEstrela(ctx, C, alcance, eu, alvo, yaw, noLosango = false) {
   let x = (alvo.x - eu.x) / alcance * C, y = (alvo.z - eu.z) / alcance * C;
   const d = Math.hypot(x, y), max = C * 0.8;
   if (d > max) { x *= max / d; y *= max / d; }
   ctx.save();
   ctx.translate(x, y); ctx.rotate(-yaw);
+  if (noLosango) ctx.translate(0, x * Math.sin(yaw) + y * Math.cos(yaw) < -C * 0.6 ? 17 : -17);
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const r = i % 2 ? 3.6 : 8.5, a = -Math.PI / 2 + i * Math.PI / 5;

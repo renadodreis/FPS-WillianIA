@@ -248,4 +248,16 @@ describe('onde fica a missão', () => {
     const [x, y] = onde({ x: 0, z: -400 });
     assert.ok(Math.abs(x) < 1e-9 && Math.abs(y + 84 * 0.8) < 1e-9, `${x}, ${y}`);
   });
+  it('chefe já visto: a estrela não tapa o losango dele nem sai do radar, de qualquer lado e em qualquer giro', () => {
+    let piorSobra = 99, maisFora = 0;
+    for (let yaw = -3; yaw <= 3; yaw += 0.5) for (let a = 0; a < 6.28; a += 0.26) for (const d of [0, 20, 50, 60, 95, 300]) {
+      /* só as contas do ctx: onde caiu o centro da estrela, na tela */
+      let px = 0, py = 0, g = yaw; const nada = () => {}, alvo = { x: Math.cos(a) * d, z: Math.sin(a) * d };
+      M.pintarEstrela({ save: nada, restore: nada, beginPath: nada, lineTo: nada, closePath: nada, stroke: nada, fill: nada, rotate: r => { g += r; },
+        translate: (x, y) => { px += x * Math.cos(g) - y * Math.sin(g); py += x * Math.sin(g) + y * Math.cos(g); } }, 84, 95, { x: 0, z: 0 }, alvo, yaw, true);
+      const ly = Math.min(d / 95 * 84, 84 * 0.84) * Math.sin(a + yaw);      // o losango: 11 × 14 px (game.js, MiniMap)
+      const estrela = py > ly ? [py - 8.5, ly + 7] : [ly - 7, py + 6.9]; piorSobra = Math.min(piorSobra, estrela[0] - estrela[1]); maisFora = Math.max(maisFora, Math.abs(py) + 8.5, Math.abs(px) + 8.5);
+    }
+    assert.ok(piorSobra >= 0, `a estrela cobre ${(-piorSobra).toFixed(1)} px do losango`); assert.ok(maisFora <= 84, `a estrela passa ${(maisFora - 84).toFixed(1)} px da borda do radar`);
+  });
 });
