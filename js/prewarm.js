@@ -19,7 +19,7 @@
    sombra — por isso `schedule`/`flush` existem, pra levar os GLBs
    tardios de volta a uma janela segura.
 
-   POR QUE ISSO NÃO É AQUECIDO AQUI (medido, não suposto). A fusão do
+   POR QUE O `compile` NÃO BASTA, E O QUE SE FAZ (`sombras`, abaixo). A fusão do
    corpo dos inimigos (js/meshutils.js:fuseBody) criou a permutação
    MeshDepthMaterial+USE_SKINNING, que antes não existia: nenhum rig do
    jogo projetava sombra. Ela É de fato invisível pro compile — um
@@ -30,15 +30,12 @@
    de o jogador conseguir começar a partida — o menu renderiza a cena do
    mundo com as cascatas do CSM, e os inimigos caem na cascata 0.
 
-   Aquecer explicitamente foi implementado e MEDIDO: sósias dos casters
-   na cena real + um `shadowMap.render`, porque a chave do programa
-   carrega a contagem de luzes da CENA e uma cena auxiliar linkaria outra
-   permutação, inútil. Ganho medido: zero (já estava linkado), ao custo
-   de acoplar este módulo a internas do renderer. Recusado por isso.
-   O que invalidaria a conta: o menu deixar de renderizar a cena do
-   mundo, ou aparecer um caster SKINADO que só entra em cena depois do
-   menu (hoje os rigs de GLB nascem com castShadow=false em
-   js/meshutils.js:prepRiggedMesh).
+   No monitor isso bastou por meses. Deixou de bastar no headset, onde a
+   contagem de luzes muda com o mundo já de pé e quase tudo está no lote
+   (js/lotecena.js): o tipo mais comum de sombra só aparecia no meio da
+   partida. Aquecer com sósias e um `shadowMap.render` à parte foi recusado
+   por mexer nas entranhas do renderer; `sombras` só tira o corte pela vista
+   de um objeto da cena, e o quadro do menu faz o resto.
    ================================================================ */
 
 /* Texturas moram em props variadas (map, normalMap, emissiveMap,
@@ -205,6 +202,34 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
     return false;
   }
 
+  /* A SOMBRA TEM PROGRAMA PRÓPRIO, que o `compile` não prepara, e a chave dele também conta as luzes: no headset as cascatas do
+     sol caem de 4 para 2, e o primeiro baú que projetasse sombra compilava com o jogador andando. Aqui um de cada tipo de quem
+     projeta sombra (o mais leve) passa pelo mapa de verdade, no menu: fica sem o corte pela vista até ser desenhado 8 vezes (a
+     primeira ainda usa a contagem de luzes do quadro anterior). De fora da vista ele não pinta um pixel. O three não confere o
+     programa da sombra quando só as luzes mudam, e sim quando muda o tipo do objeto: daí o `needsUpdate`. */
+  const comSombra = new Set();        // tipo + luzes da cena
+  let contagem = '', vistos = new Set();
+  function sombras() {
+    if (!renderer || !renderer.shadowMap || !renderer.shadowMap.enabled) return;
+    let luzes = ''; const novos = [];
+    try {
+      scene.traverseVisible(o => { if (o.isLight) luzes += o.type; else if (o.isMesh && o.castShadow && !vistos.has(o)) novos.push(o); });
+      if (luzes !== contagem) { contagem = luzes; vistos = new Set(); return; }      // mudou a conta: tudo de novo, no quadro que vem
+      const tipos = new Map();
+      for (const o of novos) {
+        vistos.add(o); const m = o.material, g = o.geometry; if (!m || !g || Array.isArray(m) || !o.layers.test(camera.layers)) continue;
+        const tipo = [luzes, o.customDepthMaterial && o.customDepthMaterial.uuid, !!o.isInstancedMesh, !!o.instanceColor, !!o.isSkinnedMesh, !!o.isBatchedMesh, m.side, m.shadowSide, !!m.map, !!m.alphaMap, m.alphaTest > 0, !!g.morphAttributes.position].join();
+        const peso = (g.index || g.attributes.position).count * (o.count || 1), t = tipos.get(tipo);
+        if (!comSombra.has(tipo) && (!t || peso < t.peso)) tipos.set(tipo, { o, peso });
+      }
+      for (const [tipo, { o }] of tipos) {
+        const dele = o.onBeforeShadow, corte = o.frustumCulled; let vezes = 0; comSombra.add(tipo); o.frustumCulled = false;
+        o.onBeforeShadow = function (...a) { dele.apply(this, a); a[5].needsUpdate = true; if (++vezes > 7) { o.frustumCulled = corte; o.onBeforeShadow = dele; } };
+      }
+    } catch (e) { stats.errors++; }
+    stats.sombras = comSombra.size;
+  }
+
   return {
     /* Linka uma fatia (≤ 20 ms) do que falta na primeira contagem de luzes
        extras com pendência; true = trabalhou (chame de novo no próximo
@@ -235,9 +260,12 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
       return totals;
     },
 
+    /* Um de cada tipo de quem projeta sombra passa pelo mapa de sombra dos próximos quadros. Chame a cada quadro do menu. */
+    sombras,
+
     /* Trocar sombra/qualidade marca os materiais com needsUpdate, o que
        relinka o programa. Esquecer o que foi aquecido força novo warm. */
-    invalidate() { warmed.clear(); },
+    invalidate() { warmed.clear(); comSombra.clear(); vistos.clear(); },
 
     get stats() { return { ...stats, queued: queue.length + emCurso, warmed: warmed.size }; },
   };
