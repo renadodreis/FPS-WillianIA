@@ -12,7 +12,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness');
-const { quinasDosBaus, pior, vistosNaRuina } = require('./helpers/quinas-do-bau');
+const { quinasDosBaus, pior, vistosNaRuina, ouroAVista } = require('./helpers/quinas-do-bau');
 const { instalarLevar } = require('./helpers/levar');
 
 const dorme = ms => new Promise(r => setTimeout(r, ms));
@@ -56,6 +56,12 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
     const r = (await h.play(quinasDosBaus, 'br')).sort((a, b) => pior(b) - pior(a)), forte = r.find(b => b.key === 's0');
     console.log(`      ${r.length} baús; pior quina a ${pior(r[0])} m do chão; o do castelo inclina ${forte.torto}°`);
     assert.ok(r.length >= 60); assert.ok(pior(r[0]) <= 0.1, JSON.stringify(r.slice(0, 3))); assert.ok(forte.torto < 1, 'o do castelo está na escada');
+  });
+
+  it('aberto, o ouro se vê de metade ou mais dos lugares de pé em volta', async () => {
+    const r = await h.play(ouroAVista, 'br'), parte = b => b.veem / (b.lugares || 1), costas = r.filter(b => b.lugares < 5 || parte(b) < 0.5);
+    console.log(`      ${r.length} baús; o pior é visto de ${JSON.stringify(r.sort((a, b) => parte(a) - parte(b))[0])}`);
+    assert.deepEqual(costas, []);
   });
 
   it('a tecla E abre: ouro à vista, a bolsa e o HUD ganham o que os cartões dizem', async () => {

@@ -16,7 +16,7 @@
    - é visto de pelo menos 14 das 24 direções a 3 m, da altura do olho (o do
      mercado nascia debaixo do balcão: 4 de 24);
    - na cidade, vale com ela de pé e em ruínas (ela cai no meio da partida).
-   E ele abre de frente para o lado mais livre.
+   E ele abre de frente para quem chega (`frenteDoBau`).
 
    O baú do heliponto cai com a Torre Nexus: `cai` diz onde ele fica depois
    (`ondeFica`). Ficava no ar, a 34 m do chão.
@@ -43,12 +43,31 @@ export const rondaDoGolem = (t, forte) => ({ x: forte.x + Math.cos(t * 0.055) * 
 /* onde o baú está agora: o do heliponto desce quando a cidade cai */
 export const ondeFica = (bau, cidadeCaiu) => (cidadeCaiu && bau.cai) || bau;
 
+/* PARA ONDE ELE ABRE. Com a tampa aberta o ouro se vê até 105° da frente; dali para
+   trás ela o tapa inteiro (medido na malha). Nas paradas da estrada a frente dava
+   para a parede, e quem abria via as costas da tampa. Fica o giro pedido se quase
+   todo lugar de pé em volta vê o ouro; senão, o giro de que mais lugares o veem, e
+   mais de frente. `cabe(dx, dz)`: cabe gente ali? */
+const VE_O_OURO = -0.26;   // cos 105°
+export function frenteDoBau(cabe, ry) {
+  const giros = Array.from({ length: DIRECOES }, (_, k) => k * TAU / DIRECOES), pes = giros.filter(a => cabe(Math.sin(a) * 1.2, Math.cos(a) * 1.2));
+  const veem = giro => pes.reduce((n, a) => { const c = Math.cos(a - giro); return c > VE_O_OURO ? n + 1 + c / 100 : n; }, 0);
+  let melhor = ry;
+  for (const a of giros) if (veem(a) > veem(melhor)) melhor = a;
+  return veem(ry) >= 0.9 * veem(melhor) ? ry : melhor;
+}
+
 /* OS DO SOLO têm lugar marcado (js/structures.js). Em 2 de 4.400 ele caía dentro
-   de uma pedra ou no fundo de um lago: aí vale o ponto livre mais perto.
+   de uma pedra ou no fundo de um lago: aí vale o ponto livre mais perto. Devolve
+   { x, y, z, ry }.
    `mundo`: { groundAt, heightAt, collide, obstaclesNear, WATER_LEVEL }. */
 export function lugarDoBau(mundo, x, y, z) {
+  const virado = (px, py, pz) => ({ x: px, y: py, z: pz, ry: frenteDoBau((dx, dz) => {
+    const g = mundo.groundAt(px + dx, pz + dz, py + 0.3);
+    return Math.abs(g - py) <= DEGRAU && cabeDePe(mundo, px + dx, g, pz + dz);
+  }, 0) });
   const serve = (px, py, pz, seco) => py > mundo.WATER_LEVEL + seco && cabeDePe(mundo, px, py, pz);
-  if (serve(x, y, z, 0.5)) return { x, y, z };
+  if (serve(x, y, z, 0.5)) return virado(x, y, z);
   for (const r of [1.5, 3, 4.5, 6, 8, 10, 13, 16, 20]) for (let k = 0; k < 12; k++) {
     const px = x + Math.sin(k * TAU / 12) * r, pz = z + Math.cos(k * TAU / 12) * r, py = mundo.heightAt(px, pz);
     let pes = 0;
@@ -56,9 +75,9 @@ export function lugarDoBau(mundo, x, y, z) {
       const ax = px + Math.sin(q * TAU / 8) * 1.2, az = pz + Math.cos(q * TAU / 8) * 1.2, ay = mundo.heightAt(ax, az);
       if (Math.abs(ay - py) <= DEGRAU && serve(ax, ay, az, 0.5)) pes++;
     }
-    if (pes >= PES && serve(px, py, pz, 1.2)) return { x: px, y: py, z: pz };
+    if (pes >= PES && serve(px, py, pz, 1.2)) return virado(px, py, pz);
   }
-  return { x, y, z };
+  return virado(x, y, z);
 }
 
 /* `mundo`: construirMundoSolido (js/paredes.js). `obstaculos`: construirObstaculos
@@ -136,30 +155,21 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
      ficava torto, um lado em cima de cada uma */
   const naEmenda = (x, z) => [-1, 1].some(a => [-1, 1].some(b => cityCategory(x + a * 0.75, z + b * 0.75) !== cityCategory(x, z)));
 
-  /* serve? devolve o lugar, com a frente do baú (+z dele) para `ry` se dali se vê
-     o baú; senão, para o meio do maior vão livre */
+  /* serve? devolve o lugar */
   function avaliar(x, z, y, ry, naSala = false) {
     if (baus.some(b => Math.hypot(b.x - x, b.z - z) < 4)) return null;
     const v = vizinhos(x, z, LONGE + 1), noPatio = Math.abs(y - castelo.floorY) < 0.01;
     const piso = (px, pz) => (noPatio ? y : heightAt(px, pz));
     if (encosta(v, x, y, z, RAIO, ALTO, false) || (!naSala && coberto(v, x, y, z))) return null;
-    const livre = [], de = k => [Math.sin(k * TAU / DIRECOES), Math.cos(k * TAU / DIRECOES)];
-    let pes = 0;
+    let pes = 0, vistos = 0;
     for (let k = 0; k < DIRECOES; k++) {
-      const [s, c] = de(k), ex = x + s * LONGE, ez = z + c * LONGE;
-      livre.push(!barrado(v, x, y + 0.5, z, ex, piso(ex, ez) + OLHO, ez));
+      const s = Math.sin(k * TAU / DIRECOES), c = Math.cos(k * TAU / DIRECOES), ex = x + s * LONGE, ez = z + c * LONGE;
+      if (!barrado(v, x, y + 0.5, z, ex, piso(ex, ez) + OLHO, ez)) vistos++;
       if (k % 3) continue;
       const px = x + s * 1.2, pz = z + c * 1.2, g = piso(px, pz);
       if (Math.abs(g - y) <= DEGRAU && !encosta(v, px, g, pz, CORPO, GENTE, true)) pes++;
     }
-    if (pes < PES || livre.filter(Boolean).length < VISTO) return null;
-    const vao = k => { let n = 0; while (n < DIRECOES / 2 && livre[(k + n) % DIRECOES] && livre[(k - n + DIRECOES) % DIRECOES]) n++; return n; };
-    if (vao(Math.round(ry / TAU * DIRECOES + DIRECOES) % DIRECOES) < 3) {
-      let melhor = 0;
-      for (let k = 1; k < DIRECOES; k++) if (vao(k) > vao(melhor)) melhor = k;
-      ry = melhor * TAU / DIRECOES;
-    }
-    return { x, y, z, ry };
+    return pes < PES || vistos < VISTO ? null : { x, y, z, ry };
   }
   function noRelevo(x, z, ry) {
     if (Math.abs(x) > LIM - 20 || Math.abs(z) > LIM - 20) return null;
@@ -193,7 +203,10 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
     return null;
   }
 
-  const curto = (key, c) => ({ key, x: +c.x.toFixed(2), y: +c.y.toFixed(3), z: +c.z.toFixed(2), ry: +c.ry.toFixed(3) });
+  function curto(key, { x, y, z, ry }) {
+    const v = vizinhos(x, z, 2), giro = frenteDoBau((dx, dz) => !encosta(v, x + dx, y, z + dz, CORPO, GENTE, true), ry);
+    return { key, x: +x.toFixed(2), y: +y.toFixed(3), z: +z.toFixed(2), ry: +giro.toFixed(3) };
+  }
   const por = (key, c) => { if (c) baus.push(curto(key, c)); return !!c; };
   /* a ordem dos sorteios é a de sempre: dois por tentativa, e o giro */
   for (let n = 0, vezes = 0; n < ESPALHADOS && vezes < 400; vezes++) {
