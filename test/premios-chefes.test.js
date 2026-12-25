@@ -109,8 +109,10 @@ describe('Prêmio dos chefes no solo', { skip: !CHROME && 'Chrome não encontrad
   it('bolsa cheia: a recusa se diz uma vez, e o item fica no chão', async () => {
     const r = await h.play(async () => {
       const W = window.__W, { G, P } = W; G.Pickups.recomecar(); W.por(60, G.groundAt(60, 60, 999), 60); W.limpa(true); P.armor = 150; await W.espera(200); W.zerarTela();
-      const itens = [[1.2, 0], [0, 1.2], [-1.2, 0]].map(([a, b]) => G.Pickups.spawn({ x: P.pos.x + a, y: P.pos.y, z: P.pos.z + b }, 'nade', 0)); let vezes = 0, antes = '';
-      const t0 = performance.now(); while (performance.now() - t0 < 5000) { const c = W.$('centerMsg'), t = c.style.opacity === '1' ? c.textContent : ''; if (/GRANADAS/.test(t) && t !== antes) vezes++; antes = t; await W.quadro(); }
+      /* o segundo e o terceiro aparecem quando a frase do primeiro já saiu da tela */
+      const itens = []; let vezes = 0, antes = '';
+      const t0 = performance.now(); while (performance.now() - t0 < 8200) { if (performance.now() - t0 > itens.length * 2700 && itens.length < 3) { const a = itens.length * 2.1; itens.push(G.Pickups.spawn({ x: P.pos.x + Math.sin(a) * 1.2, y: P.pos.y, z: P.pos.z + Math.cos(a) * 1.2 }, 'nade', 0)); }
+        const c = W.$('centerMsg'), t = c.style.opacity === '1' ? c.textContent : ''; if (/GRANADAS/.test(t) && t !== antes) vezes++; antes = t; await W.quadro(); }
       return { vezes, noChao: itens.filter(p => p.live).length, vistos: W.vistos, granadas: G.inventory.nades };
     });
     console.log('      ' + JSON.stringify(r)); assert.equal(r.vezes, 1); assert.equal(r.noChao, 3);
