@@ -28,4 +28,23 @@ const quinasDosBaus = modo => {
   return out;
 };
 const pior = b => Math.max(...b.quinas.map(q => Math.abs(q ?? 9)));
-module.exports = { quinasDosBaus, pior };
+
+/* COM A CIDADE CAÍDA: de quantas de 24 direções, a 3 m e da altura do olho, se vê cada
+   baú dela entre as ruínas DESENHADAS. O entulho é só desenho (InstancedMesh sem
+   colisor): nenhuma lista de paredes sabe que ele existe. */
+const vistosNaRuina = modo => {
+  const G = window.__game, MP = window.__MP, T = MP.THREE, C = G.Structures.city.center, ruina = MP.scene.getObjectByName('cidadeDestruida'), r = new T.Raycaster(), o = new T.Vector3(), d = new T.Vector3();
+  const pecas = ruina.children.filter(m => m.isMesh && m.name !== 'chaoRuinas' && m.geometry.type !== 'PlaneGeometry');
+  ruina.updateMatrixWorld(true); for (const m of pecas) if (m.isInstancedMesh) m.computeBoundingSphere();   // a esfera do culling é de antes
+  const lista = modo === 'solo' ? G.Structures.chestSpots.map(s => ({ key: 'solo', x: s.x, z: s.z, g: s.mesh })) : window.__BR_debug.crates;
+  return lista.filter(b => Math.hypot(b.x - C.x, b.z - C.z) < 95).map(b => {
+    let vistos = 0;
+    for (let k = 0; k < 24; k++) {
+      const x = b.x + Math.sin(k * Math.PI / 12) * 3, z = b.z + Math.cos(k * Math.PI / 12) * 3;
+      o.set(x, MP.heightAt(x, z) + 1.62, z); d.set(b.x, b.g.position.y + 0.4, b.z).sub(o); r.far = d.length(); r.set(o, d.normalize());
+      if (!r.intersectObjects(pecas, false).length) vistos++;
+    }
+    return { key: b.key, x: +(b.x - C.x).toFixed(1), z: +(b.z - C.z).toFixed(1), vistos };
+  });
+};
+module.exports = { quinasDosBaus, pior, vistosNaRuina };

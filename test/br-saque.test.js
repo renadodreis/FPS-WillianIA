@@ -12,7 +12,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { io } = require('socket.io-client');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness');
-const { quinasDosBaus, pior } = require('./helpers/quinas-do-bau');
+const { quinasDosBaus, pior, vistosNaRuina } = require('./helpers/quinas-do-bau');
 const { instalarLevar } = require('./helpers/levar');
 
 const dorme = ms => new Promise(r => setTimeout(r, ms));
@@ -163,6 +163,9 @@ describe('Os baús quando a cidade cai no meio da partida', { skip: !CHROME && '
     const C = await h.play(() => { const c = window.__game.Structures.city.center; return { x: c.x, z: c.z }; }), r = (await h.play(quinasDosBaus, 'br')).filter(b => Math.hypot(b.x - C.x, b.z - C.z) < 95).sort((a, b) => pior(b) - pior(a));
     const t = await h.play(() => { const c = window.__BR_debug.crates.find(o => o.key === 'torre'); return { y: c.g.position.y, solo: window.__MP.heightAt(c.x, c.z) }; });
     assert.ok(antes.y > 20 && Math.abs(t.y - t.solo) < 0.4, `o do heliponto ficou no ar, a ${(t.y - t.solo).toFixed(1)} m do chão`);
+    const vistos = (await h.play(vistosNaRuina, 'br')).sort((a, b) => a.vistos - b.vistos);
+    console.log(`      entre as ruínas desenhadas: ${vistos.map(b => `${b.key} ${b.vistos}/24`).join(', ')}`);
+    assert.ok(vistos.length >= 2 && vistos[0].vistos >= 12, `escondido no entulho: ${JSON.stringify(vistos[0])}`);
     t.aviso = await h.play(async () => {
       const c = window.__BR_debug.crates.find(o => o.key === 'torre'); await window.__levar(c.x + 1.3, window.__game.groundAt(c.x + 1.3, c.z, c.g.position.y + 0.6), c.z); window.__game.arsenal[3].locked = true;
       return document.getElementById('brHint').textContent;

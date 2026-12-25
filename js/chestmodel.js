@@ -205,3 +205,19 @@ export function assentarBaus(scene, baus, groundAt) {
   const chao = chaoDesenhado(scene.children.filter(o => PAVIMENTOS.has(o.name) && o.visible), baus);
   baus.forEach((b, q) => assentarBau(b.group, (x, z) => chao(q, x, z, groundAt(x, z, b.y))));
 }
+
+/* A cidade caída espalha 120 blocos de entulho, nos mesmos lugares em toda semente
+   (js/structures.js), e eles são só desenho: nenhum lugar de baú os conhece. O baú do
+   heliponto descia para DENTRO de um. Os que encostam num baú saem do desenho. */
+const LIVRE_M = 1.6, _bloco = new THREE.Matrix4();
+export function tirarEntulho(scene, baus) {
+  const ruina = scene.getObjectByName('cidadeDestruida'), blocos = ruina && ruina.children.find(o => o.isInstancedMesh);
+  if (!blocos) return;
+  for (let i = blocos.count - 1; i >= 0; i--) {
+    blocos.getMatrixAt(i, _bloco);
+    const e = _bloco.elements, meia = 0.8 * Math.hypot(e[0], e[1], e[2]);
+    if (!baus.some(b => Math.hypot(b.x - e[12], b.z - e[14]) < LIVRE_M + meia)) continue;
+    blocos.getMatrixAt(--blocos.count, _bloco); blocos.setMatrixAt(i, _bloco);   // o último toma o lugar dele
+  }
+  blocos.instanceMatrix.needsUpdate = true;
+}

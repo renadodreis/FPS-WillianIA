@@ -23,13 +23,15 @@ describe('Prêmio dos eventos do solo', { skip: !CHROME && 'Chrome não encontra
   before(async () => {
     h = await bootGame({ port: 29064, online: false }); await h.play(instalarPremio);
     await h.play(() => {
-      const W = window.__W, { G, P } = W, E = G.Eventos; G.Missions.idx = 6;   // as missões têm a vez delas, mais abaixo
+      const W = window.__W, { G, P, MP } = W, E = G.Eventos; G.Missions.idx = 6;   // as missões têm a vez delas, mais abaixo
       /* o prêmio é olhado no instante em que cai: o ímã leva o primeiro item em dois quadros */
       let premios = 0, foto = null;
       const olha = () => {
         const olho = [P.pos.x, P.pos.y + 1.62, P.pos.z], M = W.malhas(), carros = E.cena.carros.filter(c => c.on).map(c => ({ x: c.position.x, z: c.position.z, yaw: c.yaw }));
         const itens = W.premios().map(p => W.olhar(p, olho, M));
-        foto = { itens, dentro: itens.filter(i => carros.some(c => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), a = i.x - c.x, b = i.z - c.z; return Math.abs(a * s + b * k) < 2.9 && Math.abs(-a * k + b * s) < 1.35; })).length };
+        /* o jogo começou antes de o modelo do caminhão chegar: é o clique depressa, no 4G */
+        const lataria = MP.scene.getObjectByName('evento-lataria');
+        foto = { itens, caminhoes: lataria && lataria.visible ? lataria.count : 0, dentro: itens.filter(i => carros.some(c => { const s = Math.sin(c.yaw), k = Math.cos(c.yaw), a = i.x - c.x, b = i.z - c.z; return Math.abs(a * s + b * k) < 2.9 && Math.abs(-a * k + b * s) < 1.35; })).length };
       };
       Object.defineProperty(E, 'premios', { get: () => premios, set(v) { if (v > premios) olha(); premios = v; } });
       /* o evento anda no relógio dele; o jogo, no do navegador */
@@ -89,7 +91,7 @@ describe('Prêmio dos eventos do solo', { skip: !CHROME && 'Chrome não encontra
     return W.receber(ev, u.position.x - s * 3.4, u.position.z - k * 3.4, cenario);
   }, ponte);
   it('comboio parado na estrada: a carga cai atrás do último caminhão, fora da lataria', async () => {
-    const r = await comboio(false); conferir(r, /CARGA DO COMBOIO/, { itens: 5, bolsa: [2, 3, 150, 300], balas: 150 }); assert.equal(r.vao, false, 'cenário: está na ponte');
+    const r = await comboio(false); conferir(r, /CARGA DO COMBOIO/, { itens: 5, bolsa: [2, 3, 150, 300], balas: 150 }); assert.equal(r.vao, false, 'cenário: está na ponte'); assert.equal(r.caminhoes, 3, `${r.caminhoes} caminhões desenhados: os outros estão ali, sólidos e invisíveis`);
   });
   it('comboio em cima da ponte: a carga fica no tabuleiro, não no rio', async () => {
     const r = await comboio(true); conferir(r, /CARGA DO COMBOIO/, { itens: 3, bolsa: [2, 3, 150, 300], balas: 150 }); assert.ok(r.vao && r.rio > 1.5, `cenário: ${r.rio} m sobre o fundo`);
@@ -168,6 +170,22 @@ describe('As seis missões pagam o que dizem', { skip: !CHROME && 'Chrome não e
       if (!cheia) { const q = { kits: 0, granadas: 0, carne: 0, armas: [], ...QUER[i] }; assert.deepEqual([g.kits, g.granadas, g.carne, g.armas, g.pontos], [q.kits, q.granadas, q.carne, q.armas, q.pontos]); if (q.balas) assert.ok(g.balas >= q.balas); }
       if (i === 2) assert.match(aviso[0], cheia ? /munição/ : /BAZUCA/);
     }
+  });
+
+  /* quem abre a página com uma partida andando e joga SOLO recebe a cidade que cai:
+     a missão pedia o topo de uma torre no chão, e a 4, a 5 e a 6 nunca vinham */
+  it('com a torre no chão, a missão 3 pede as ruínas dela, e quem chega a pé leva a BAZUCA', async () => {
+    const r = await h.play(async () => {
+      const W = window.__W, { G, P } = W, S = G.Structures, C = S.city.center, texto = () => document.getElementById('missionText').textContent;
+      G.Missions.idx = 6; W.por(C.x + 34, G.groundAt(C.x + 34, C.z + 3, 999), C.z + 3); W.limpa(); G.arsenal[3].locked = true; await W.espera(200);
+      G.Missions.idx = 2; await W.espera(200); const pe = texto(); S.city.destroy(); await W.espera(300); W.zerarTela(); const chao = texto(), cedo = G.Missions.idx !== 2, a = W.bolsa();
+      const parou = await W.andar(C.x + 8, C.z + 3, 1, 14000, () => G.Missions.idx !== 2), onde = Math.hypot(P.pos.x - C.x, P.pos.z - C.z);
+      await W.quadro(); const d = W.bolsa(); await W.espera(2600); const r = { pe, chao, cedo, passou: G.Missions.idx === 3, parou, onde: +onde.toFixed(1), y: +(P.pos.y - G.heightAt(P.pos.x, P.pos.z)).toFixed(1), ganhou: W.ganhou(a, d), vistos: W.vistos, hud: W.hud() };
+      G.Missions.idx = 6; S.city.restore(); return r;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.match(r.pe, /topo da TORRE NEXUS/); assert.match(r.chao, /ruínas da TORRE NEXUS/); assert.ok(!r.cedo, 'cumpriu de longe'); assert.ok(r.passou, `não concluiu a ${r.onde} m do centro`);
+    assert.deepEqual([r.ganhou.armas, r.ganhou.pontos], [[3], 800]); assert.ok(tempo(r, /MISSÃO CONCLUÍDA.*BAZUCA/) >= 2000, JSON.stringify(r.vistos)); assert.deepEqual(r.hud.tela, r.hud.jogo);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
