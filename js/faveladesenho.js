@@ -34,7 +34,7 @@ function abrirOficina(escala) {
   const o = { falta: true, tinta: null };
   try {
     const w = new Worker(new URL('./favelaoficina.js', import.meta.url), { type: 'module' });
-    const fim = tinta => { o.tinta = tinta; o.falta = false; w.terminate(); clearTimeout(prazo); }, prazo = setTimeout(fim, 20000, null);
+    const fim = tinta => { if (!tinta) console.warn('[favela] a oficina não entregou a tinta: a página pinta o morro'); o.tinta = tinta; o.falta = false; w.terminate(); clearTimeout(prazo); }, prazo = setTimeout(fim, 20000, null);
     w.onmessage = e => fim(e.data); w.onerror = () => fim(null); w.postMessage(escala);
   } catch { return null; }
   return o;

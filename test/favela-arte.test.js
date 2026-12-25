@@ -222,16 +222,17 @@ describe('Morro do Vagalume: o desenho', () => {
   /* a tinta era quase metade do tempo do morro no carregamento (js/favelaoficina.js). Os três fins da conversa, com um worker de mentira */
   it('a tinta vem de outro núcleo; se ele falhar ou calar, o morro se pinta aqui; e só entra na cena pintado', async () => {
     const { t, m, THREE } = await favelaDesenhada(semente(0)), { desenharFavela } = await importar('faveladesenho.js'), { pintaPeles } = await importar('favelapeles.js'), { arranjo } = await importar('favelaatlas.js');
-    const doWorker = [new Uint8Array(256 * 256 * 4 * 16).fill(7), new Uint8Array(arranjo().L * arranjo().A * 4).fill(9)], cam = new THREE.PerspectiveCamera(), relogio = globalThis.setTimeout;
+    const doWorker = [new Uint8Array(256 * 256 * 4 * 16).fill(7), new Uint8Array(arranjo().L * arranjo().A * 4).fill(9)], cam = new THREE.PerspectiveCamera(), relogio = globalThis.setTimeout, avisa = console.warn;
     const g = pintaPeles(); let daqui; for (let q; !(q = g.next()).done || !(daqui = q.value););
     for (const caso of ['responde', 'falha', 'cala']) {
-      let w, estoura; const cena = new THREE.Scene();
+      let w, estoura, avisos = 0; const cena = new THREE.Scene();
       globalThis.OffscreenCanvas = class {}; globalThis.Worker = class { constructor(url, { type }) { w = this; this.url = `${url} ${type}`; } postMessage(e) { this.pedido = e; } terminate() { this.fechado = true; } };
       globalThis.setTimeout = (f, ms, ...a) => { estoura = () => f(...a); return relogio(() => {}, 0); };
       let d; try { d = desenharFavela({ scene: cena, montada: m, heightAt: t.heightAt, csmMat: x => x }); } finally { globalThis.setTimeout = relogio; delete globalThis.Worker; delete globalThis.OffscreenCanvas; }
       let q; while (!(q = d.monta.next()).done && q.value !== 'espera'); assert.equal(q.value, 'espera', caso);
       d.update(cam, 0); assert.equal(cena.children.length, 0, `${caso}: na cena sem tinta`);
-      ({ responde: () => w.onmessage({ data: doWorker }), falha: () => w.onerror(), cala: () => estoura() })[caso]();
+      console.warn = () => { avisos++; }; try { ({ responde: () => w.onmessage({ data: doWorker }), falha: () => w.onerror(), cala: () => estoura() })[caso](); } finally { console.warn = avisa; }
+      assert.equal(avisos, caso === 'responde' ? 0 : 1, `${caso}: avisos no console`);
       d.update(cam, 0); assert.equal(cena.children.length, 6, `${caso}: fora da cena`); assert.ok(w.fechado, `${caso}: o worker ficou aberto`); assert.match(w.url, /favelaoficina\.js module$/); assert.equal(w.pedido, 1);
       const [peles, atlas] = [d.uniforms.uPeles.value, d.uniforms.uAtlas.value]; assert.ok(peles.version > 0 && atlas.version > 0, `${caso}: textura que nunca sobe`);
       if (caso === 'responde') assert.deepEqual([peles.image.data === doWorker[0], atlas.image.data === doWorker[1]], [true, true]);
