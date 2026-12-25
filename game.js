@@ -50,6 +50,7 @@ import { createPickups, COR_DO_TIPO } from './js/pickups.js';
 import { COLETES, saqueDaMansao } from './js/recompensa.js';
 import { criarAvisosDeTela, comoMorri, BOTAO } from './js/avisosdetela.js';
 import { criarBarraDeChefe } from './js/barrachefe.js';
+import { criarBarraNoMundo } from './js/xr/xrbarra.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
@@ -3914,7 +3915,7 @@ const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainN
    BOSS — COLOSSO, guardião do forte (o núcleo brilhante é o ponto fraco)
    ================================================================ */
 let timeScale = 1; // câmera lenta cinematográfica na morte do boss
-const BarraChefe = criarBarraDeChefe({ ui, player });
+const BarraChefe = criarBarraDeChefe({ ui, player }), BarraNoMundo = criarBarraNoMundo({ scene });
 const Boss = createBoss({ clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, barra: BarraChefe, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state });
 /* Rockets criado APOS o Boss (dependencia declarada) — só é usado em runtime */
 const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets });
@@ -5160,7 +5161,7 @@ function tick(forceDt) {
   if (!window.__BR_active) { Boss.update(dt, t); Missions.update(); }
   // Visitante volta ao BR quando a sala permite (playtest: "o alien sumiu")
   if (!window.__BR_active || window.__BR_alien) Alien.update(dt, t);
-  BarraChefe.update();
+  BarraChefe.update(); BarraNoMundo.update(XR.presenting ? BarraChefe.chefe : null, olhoMundo.position);
   if (xrOn) XRInterage.update({
     maoRaio: XR.mao('left'), maoPunho: XR.punho('left'),
     fontes: (renderer.xr.getSession && renderer.xr.getSession() || {}).inputSources, dt,
@@ -5371,8 +5372,8 @@ function sinalDeVida(dt) {
 }
 let letreiroXR = null;   // o sprite do "X ABRIR BAÚ" (js/xr/xrinteract.js): nasce uma vez e volta em cada sessão
 const _barraXR = new THREE.Vector3();
-/* o meio da barra de vida que o dono do morro tem no mundo (js/chefe.js): o aviso pousa fora dela */
-const barraDoChefe = () => (Chefe.acordado() ? _barraXR.copy(Chefe.e.group.position).setY(Chefe.e.group.position.y + 2.3) : null);
+/* o meio da barra de vida do chefe no mundo (js/xr/xrbarra.js; a do dono do morro é de js/chefe.js): o aviso pousa fora dela */
+const barraDoChefe = () => BarraNoMundo.onde() || (Chefe.acordado() ? _barraXR.copy(Chefe.e.group.position).setY(Chefe.e.group.position.y + 2.3) : null);
 function atualizarHudXR(dt) {
   sinalDeVida(dt);
   if (!letreiroXR && XRInterage.montado) letreiroXR = scene.getObjectByName('xrInteracaoMarcador').children.find(o => o.isSprite);

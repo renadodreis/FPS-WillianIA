@@ -31,5 +31,5 @@ export function criarBarraDeChefe({ ui, player }) {
     const k = Math.round(Math.max(0, Math.min(1, perto.vida() / perto.max())) * 1000) / 10;
     if (k !== cheio) { cheio = k; ui.bossFill.style.width = k + '%'; }
   }
-  return { registrar, update, get atual() { return atual && atual.id; } };
+  return { registrar, update, get atual() { return atual && atual.id; }, get chefe() { return atual; } };
 }
