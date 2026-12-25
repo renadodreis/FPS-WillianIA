@@ -92,6 +92,34 @@ describe('Qualidade de render (Chrome headless)', { skip: !CHROME && 'Chrome nã
     assert.equal(r.changes, 0);
   });
 
+  /* mudar o tamanho do canvas APAGA o que está nele. A troca automática vinha depois do desenho, e a tela
+     ficava com a cor da página até o quadro seguinte: uma piscada preta a cada ajuste (visto numa foto do
+     tiroteio à noite). Aqui o laço é o de verdade, com um desenho barato no lugar do pós; a placa que não dá
+     conta é a espera de 26 ms por quadro, fora da simulação. A régua é o canvas depois do quadro */
+  it('a troca automática de resolução não deixa um quadro sem imagem', async () => {
+    const r = await h.play(async () => {
+      const MP = window.__MP, R = MP.renderer, Q = window.QA.G.renderQuality, eraNoOp = MP.composer.render, folha = document.createElement('canvas'), c = folha.getContext('2d', { willReadFrequently: true });
+      folha.width = folha.height = 4; const cor = R.getClearColor(new window.__MP.THREE.Color()).clone(), alfa = R.getClearAlpha();
+      MP.composer.render = () => { R.setRenderTarget(null); R.setClearColor(0xff00ff, 1); R.clear(); };
+      const era = Q.pixelRatio, semImagem = []; let quadros = 0, mudouEm = 0;
+      await new Promise(fim => {
+        const t0 = performance.now(), cada = () => {
+          quadros++; c.clearRect(0, 0, 4, 4); c.drawImage(R.domElement, 0, 0, 4, 4);
+          if (c.getImageData(1, 1, 1, 1).data[3] < 250) semImagem.push(quadros);
+          if (!mudouEm && Q.pixelRatio !== era) mudouEm = quadros;
+          const t = performance.now(); if (t - t0 > 20000 || (mudouEm && quadros > mudouEm + 10)) return void fim();
+          while (performance.now() - t < 26) { /* a placa ocupada */ }
+          requestAnimationFrame(cada);
+        };
+        requestAnimationFrame(cada);
+      });
+      MP.composer.render = eraNoOp; R.setClearColor(cor, alfa); const foi = Q.pixelRatio; Q.apply(era);
+      return { quadros, era, foi, mudouEm, semImagem };
+    });
+    assert.ok(r.mudouEm > 0 && r.foi < r.era, `cenário: a resolução não desceu ${JSON.stringify(r)}`);
+    assert.deepEqual(r.semImagem, [], `a tela ficou sem imagem no quadro da troca ${JSON.stringify(r)}`);
+  });
+
   it('perf publica o tempo de CPU do frame separado do total', async () => {
     const r = await h.play(() => {
       window.QA.tick(5);

@@ -706,6 +706,7 @@ const resScaler = createResolutionScaler(__mobile
   ? { ceiling: pixelRatioCeiling(), floor: MOBILE_RES_FLOOR }
   : { ceiling: pixelRatioCeiling() });
 applyPixelRatio(resScaler.scale);
+let resMudou = false;   // a escala automática mudou e o próximo desenho a aplica (tick)
 
 /* Overlay de diagnóstico (F3 ou ?perf=1): p50, p1%, engasgos, draw calls,
    triângulos e escala de resolução. Desligado não custa nada — e enquanto
@@ -5350,15 +5351,18 @@ function tick(forceDt) {
      LOD das árvores) e com a câmera que a tela vai mostrar */
   reticulaDoQuadro(dt);
   perf.simMs = performance.now() - now; // CPU do jogo; o resto do frame é render
+  if (resMudou && forceDt === undefined && !XR.presenting) { resMudou = false; applyPixelRatio(resScaler.scale); }
   renderFrame();
   if (forceDt === undefined) aquecerAteOAtaque(now);
 
   /* Qualidade adaptativa: o teto continua sendo a escolha do jogador; a
      escala só desce quando quem estoura o frame é o render, nunca quando o
-     gargalo é CPU (aí baixar pixel deixaria feio sem acelerar nada). */
+     gargalo é CPU (aí baixar pixel deixaria feio sem acelerar nada).
+     A decisão sai daqui e a troca espera o desenho do quadro SEGUINTE: mudar o
+     tamanho apaga o canvas, e feita aqui a tela piscava com a cor da página. */
   if (forceDt === undefined && +SETTINGS.autores !== 0 &&
       resScaler.push(frameDt * 1000, perf.simMs, now)) {
-    applyPixelRatio(resScaler.scale);
+    resMudou = true;
     perf.renderScaleChanges++;
   }
   perf.renderScale = resScaler.scale;
