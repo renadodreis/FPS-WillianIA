@@ -103,7 +103,7 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
      (test/morro-heli.test.js mede quanto; aqui se mede a fiação: helicóptero, gatilho e tela) */
   it('helicóptero alto passa; baixo, é alarme, e em quem passa ninguém atira; atirou dali, a lataria apanha e quem pilota não', async t => {
     const r = await h.play(async () => {
-      const { G, MP } = window.QA, { M, P } = K; K.deNovo(); G.Veiculos.restaurar();
+      const { G, MP } = window.QA, { M, P } = K; await new Promise(f => setTimeout(f, 700)); K.deNovo(); G.Veiculos.restaurar();      // a tela de morte do caso anterior vem 0,6 s depois da morte, e limpava o aviso deste
       const g = G.Heli.group.position, x = 470, z = 26, chao = G.heightAt(x, z); g.set(300, MP.groundAt(300, 20, 999) + 0.05, 20); K.por(302, 20);
       const out = { voando: G.Heli.tryEnter() }, it = G.Veiculos.porId('heli'), cheia = it.vida, vida = P.health, seta = document.getElementById('dmgDir'), painel = document.getElementById('speedo');
       out.alto = K.ate(8, () => { g.set(x, chao + 70, z); return M.alarme.ligado; });
@@ -113,8 +113,10 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
       /* para em cima da rua do meio e aperta o gatilho */
       out.avisos = new Set(); out.seta = 0; let tiros = 0; const tela = () => { out.seta = Math.max(out.seta, +getComputedStyle(seta).opacity); for (const id of ['banner', 'centerMsg']) { const el = document.getElementById(id); if (el && +getComputedStyle(el).opacity > 0.3) out.avisos.add(el.textContent); } };
       out.apanhou = K.ate(14, s => { g.set(490, 62, 25); G.mouse.shooting = s % 1 < 0.5; tiros = Math.max(tiros, G.gun.magSize - G.gun.mag); tela(); return it.vida < cheia; });
-      K.ate(6, () => { g.set(490, 62, 25); tela(); return false; }); G.mouse.shooting = false; out.painel = painel.textContent;
-      for (let i = 0; i < 40; i++) { g.set(490, 62, 25); G.tick(1 / 60); tela(); await new Promise(f => setTimeout(f, 100)); }      // a fila de avisos e o surgir da seta andam no relógio de verdade
+      G.mouse.shooting = false;
+      /* o aviso dura 3,2 s do relógio de verdade e surge aos poucos: num laço corrido ele nascia e morria sem um quadro na tela */
+      for (let i = 0; i < 60; i++) { for (let k = 0; k < 6; k++) { g.set(490, 62, 25); G.tick(1 / 60); } tela(); await new Promise(f => setTimeout(f, 50)); }
+      out.painel = painel.textContent;
       Object.assign(out, { tiros, casco: cheia - it.vida, perdeu: vida - P.health, avisos: [...out.avisos], erros: G.errors.length });
       G.Heli.exit(); K.por(300, 20);
       return out;
