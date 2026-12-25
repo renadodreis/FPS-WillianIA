@@ -39,7 +39,10 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const casca = [0, 1].map(i => new Obra(`favelaCasca${i}`, mat, true)), miudo = [0, 1].map(i => new Obra(`favelaMiudo${i}`, mat, false)), fios = [], halos = [], lampadas = [];
   const zMeio = montada.lugar.z, B = z => (z < zMeio ? 0 : 1);
   const moveis = montada.moveis || moveisDaFavela(montada, heightAt), pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
-  const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, lojas: 0, cartazes: 0 };
+  const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, cartazes: 0 };
+  const rotas = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
+  /* metros até o caminho mais perto, no plano (9 = longe) */
+  K.daRota = (x, z) => { let d = 9; for (const [a, b] of rotas) { if (Math.abs(a.x - x) > 9 && Math.abs(b.x - x) > 9) continue; const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return d; };
 
   const cx = montada.lugar, ext = casas.reduce((q, c) => ({ x0: Math.min(q.x0, c.x0), x1: Math.max(q.x1, c.x1), z0: Math.min(q.z0, c.z0), z1: Math.max(q.z1, c.z1), y: Math.min(q.y, c.yBase) }), { x0: cx.x, x1: cx.x, z0: cx.z, z1: cx.z, y: Infinity });
   const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
@@ -151,8 +154,6 @@ function pinta(K, pol, e, sobe = SOBE, ladeira = null) {
 const retangulo = (a, b, c, d) => [[a, c], [a, d], [b, d], [b, c]];
 function chao(K) {
   const { casca, B, heightAt, montada, casas } = K, M = montada.marcos || {}, nus = montada.nus, jardim = K.jardim;
-  const segs = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
-  const linhaPerto = (x, z) => { let d = 9; for (const [a, b] of segs) { if (Math.abs(a.x - x) > 9 && Math.abs(b.x - x) > 9) continue; const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return d; };
   const casa = (x, z) => casas.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
   const soCasa = (a, b, c, d) => { if (!casas.some(q => a < q.x1 && b > q.x0 && c < q.z1 && d > q.z0)) return false; for (let i = 0.02; i < 1; i += 0.24) for (let k = 0.02; k < 1; k += 0.24) if (!casa(a + (b - a) * i, c + (d - c) * k)) return false; return true; };
   const x1 = Math.max(...nus.map(n => n.x1)), z0 = Math.min(...nus.map(n => n.z0)), z1 = Math.max(...nus.map(n => n.z1));
@@ -163,7 +164,7 @@ function chao(K) {
     for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) {
       const a = i + u * l, b = Math.min(a + l, x1), c = Math.max(k + v * l, z0), d = Math.min(k + v * l + l, z1), mx = (a + b) / 2, mz = (c + d) / 2;
       if (b - a < 0.01 || d - c < 0.01 || soCasa(a, b, c, d)) continue;
-      const rota = linhaPerto(mx, mz), beira = rota > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
+      const rota = K.daRota(mx, mz), beira = rota > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
       const e = rico ? (rota < 1.5 ? PED : GRA) : beira ? TER : CIM;
       let pol = retangulo(a, b, c, d);
       if (naBeira) {

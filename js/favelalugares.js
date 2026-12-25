@@ -7,13 +7,13 @@
 import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao } from './favelaatlas.js';
-import { AO_PE, MURO_NOBRE, PILAR, vaosDoMuro } from './favelaparede.js';
+import { AO_PE, MURO_NOBRE, PILAR, vaosDoMuro, tintaAvulsa } from './favelaparede.js';
 import { bandeirinhas } from './favelaenfeites.js';
 
 const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
 
-export function lugares(K) { salaDoChefe(K); cobertura(K); baile(K); mirante(K); muroNobre(K); pichacoes(K); }
+export function lugares(K) { salaDoChefe(K); cobertura(K); baile(K); mirante(K); muroNobre(K); arrimos(K); pichacoes(K); }
 
 /* lâmpada pendurada: uma gota de três triângulos (são centenas) */
 export function bulbo(o, [x, y, z], e) { o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
@@ -159,21 +159,52 @@ function muroNobre(K) {
   }
 }
 
+/* desenho com alfa em cima de uma peça avulsa: repete a tinta, a semente e a sombra de pé que ela tem ali. Devolve
+   falso se a face não foi desenhada */
+export function naAvulsa(K, p, l, arte, u0, u1, y0, y1, { luz = 0, d = 0.006, uv = uvDaArte(arte) } = {}) {
+  const pe = K.pes.get(p.parte + l + p.x0 + ',' + p.z0), [pele, cor] = tintaAvulsa(p), x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, ao = v => AO_PE + (1 - AO_PE) * clamp((v - pe) / (p.y1 - pe), 0, 1);
+  if (pe === undefined) return false;
+  K.casca[K.B(x ? (u0 + u1) / 2 : f)].face(l, f + s * d, u0, u1, y0, y1, E(P.SOBRE + pele, cor, { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE, luz, ao0: ao(y0), ao: ao(y1) }), uv);
+  return true;
+}
+
+/* ---------------- os arrimos da beira da pista ---------------- */
+/* pedra com dreno escorrido, musgo no pé e hera caindo do alto; a cortina de concreto tem tirante embaixo e o mural em cima */
+function arrimos(K) {
+  const muros = K.pecas.filter(p => p.parte === 'arrimo' && p.z1 - p.z0 > 2), alto = p => muros.some(q => q !== p && q.z0 === p.z0 && q.x1 <= p.x0 + 0.01);
+  muros.forEach((p, i) => {
+    const chao = Math.max(...[p.z0, (p.z0 + p.z1) / 2, p.z1].map(z => K.heightAt(p.x0 - 0.1, z))), L = p.z1 - p.z0;
+    if (p.pele === 'pedra') {
+      naAvulsa(K, p, 'O', 'hera', p.z0, p.z1, p.y1 - 0.08 - L * 0.55, p.y1 - 0.08); naAvulsa(K, p, 'O', 'musgo', p.z0, p.z1, chao - 0.15, chao + 0.95);
+      if (i % 3 !== 1) for (const k of [0.42, 0.74]) naAvulsa(K, p, 'O', 'dreno', p.z0 + L * k - 0.19, p.z0 + L * k + 0.19, chao + 1.1, chao + 2.6);
+      else { const n = ['pVGL', 'pLUZ'][i % 2], w = 1.9; naAvulsa(K, p, 'O', n, p.z1 - w - 0.1, p.z1 - 0.1, chao + 1.05, chao + 1.05 + w / 2); }
+    } else if (!alto(p)) {
+      const [a, b, c, d] = uvDaArte('cortina');
+      for (let y = p.y1; y > chao + 0.2; y -= L) { const h = Math.min(L, y - chao + 0.1); naAvulsa(K, p, 'O', '', p.z0, p.z1, y - h, y, { uv: [a, d - (d - b) * h / L, c, d] }); }
+      ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'].slice(i % 2).forEach((n, k) => K.casca[K.B(p.z0)].face('O', p.x0 - 0.03, p.z0 + 0.75 + k * 0.5, p.z0 + 1.21 + k * 0.5, chao + 1.15 + (k % 2) * 0.05, chao + 1.76 + (k % 2) * 0.05, E(P.LETREIRO, 0xffffff, { tr: T.RENTE }), uvDaArte(n)));
+    }
+  });
+  // o mural passa por cima dos contrafortes: visto de frente é um só
+  const tela = muros.filter(alto); if (!tela.length) return;
+  const z0 = Math.min(...tela.map(p => p.z0)), z1 = Math.max(...tela.map(p => p.z1)), y1 = Math.min(...tela.map(p => p.y1)) - 0.3, y0 = y1 - (z1 - z0) * 320 / 448, [a, b, c, d] = uvDaArte('muralLuz'), U = z => a + (c - a) * (z - z0) / (z1 - z0), V = y => b + (d - b) * (y - y0) / (y1 - y0);
+  for (const p of [...tela, ...K.pecas.filter(q => q.parte === 'contraforte' && q.pele === 'concreto' && q.y1 > y0 + 1 && q.y0 > K.heightAt(q.x0, q.z0) + 3)]) { const p0 = Math.max(p.y0, y0), p1 = Math.min(p.y1, y1); naAvulsa(K, p, 'O', '', p.z0, p.z1, p0, p1, { luz: 0.3, uv: [U(p.z0), V(p0), U(p.z1), V(p1)] }); }
+  for (const p of tela) { const z = (p.z0 + p.z1) / 2; K.lampadas.push({ x: p.x0 - 1.8, y: y0 + 1.5, z, cor: [1, 0.86, 0.62], raio: 7.5, forca: 1 }); K.halos.push(p.x0 - 0.8, y0 - 0.1, z, 1, 0.84, 0.6, 0.9); }
+}
+
 /* ---------------- pichação grande nos muros compridos ---------------- */
-const MURO = { divisa: [P.TIJOLO_PINTADO, 0xcfc5b2], mureta: [P.CONCRETO, 0xaca393], passarela: [P.CONCRETO, 0xb0a797] };
+const PICHAVEL = new Set(['divisa', 'mureta', 'passarela']);
 function pichacoes(K) {
   const r = sorteio(0x91C40), NOMES = ['pVGL', 'pCRIA', 'pTAG', 'pLUZ', 'pPAZ', 'pVGL', 'pCORACAO'];
   let k = 0;
   for (const p of K.pecas) {
-    const base = MURO[p.parte]; if (!base || p.casa) continue;
+    if (!PICHAVEL.has(p.parte) || p.casa) continue;
     for (const l of 'OLNS') {
       const x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, a = x ? p.z0 : p.x0, b = x ? p.z1 : p.x1;
       if (b - a < 2.6 || r() > 0.7) continue;
       const nome = NOMES[k++ % NOMES.length], [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4), em = d => (x ? [f + s * d, u] : [u, f + s * d]), [px, pz] = em(0.3);
       const y = Math.max(...[-w / 2, 0, w / 2].map(d => K.heightAt(x ? f + s * 0.2 : u + d, x ? u + d : f + s * 0.2))) + 0.45;
-      const pe = K.pes.get(p.parte + l + p.x0 + ',' + p.z0), ao = v => AO_PE + (1 - AO_PE) * (v - pe) / (p.y1 - pe);
-      if (pe === undefined || p.y1 - y < h + 0.1 || p.y0 > y || K.dentroDePeca(px, y + 0.6, pz)) continue;
-      K.casca[K.B(pz)].face(l, f + s * 0.006, u - w / 2, u + w / 2, y, y + h, E(P.SOBRE + base[0], base[1], { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE, ao0: ao(y), ao: ao(y + h) }), uvDaArte(nome));
+      if (p.y1 - y < h + 0.1 || p.y0 > y || K.dentroDePeca(px, y + 0.6, pz)) continue;
+      naAvulsa(K, p, l, nome, u - w / 2, u + w / 2, y, y + h);
     }
   }
 }

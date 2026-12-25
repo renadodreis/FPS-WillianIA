@@ -71,8 +71,8 @@ function folhagem(q, y, alto, n, sem, cor = 0x3f7a34, x = 0, z = 0) {
     q.pano(p[0], p[3], p[2], p[1], e, [0, i * 0.13, 0.8, i * 0.13]);
   }
 }
-/* pé de mesa e de cadeira: só as duas faces de fora (são centenas) */
-const pes = (q, x, z, h, r, e) => { for (const a of [-x, x]) for (const b of [-z, z]) q.cx(a - r, a + r, 0, h, b - r, b + r, e, { sem: `BT${a > 0 ? 'O' : 'L'}${b > 0 ? 'N' : 'S'}` }); };
+/* pé de mesa e de cadeira: uma tira em diagonal na quina, virada para fora (são centenas) */
+const pes = (q, x, z, h, r, e) => { for (const a of [-1, 1]) for (const b of [-1, 1]) { const P = [a * (x + r), b * (z - r)], Q = [a * (x - r), b * (z + r)], [A, B] = a * b > 0 ? [Q, P] : [P, Q]; q.quad([A[0], 0, A[1]], [B[0], 0, B[1]], [B[0], h, B[1]], [A[0], h, A[1]], e); } };
 
 export const DESENHO = {
   cama(q, d) { q.cx(-0.46, 0.46, 0, 0.30, -0.96, 0.96, d(P.MADEIRA, MADEIRA)); q.cx(-0.45, 0.45, 0.30, 0.50, -0.94, 0.95, d(P.LISO, 0xe8e2d2)); q.cx(-0.46, 0.46, 0.44, 0.515, -0.35, 0.96, d(P.LISTRA, q.m.cor)); q.cx(-0.34, 0.34, 0.50, 0.60, -0.88, -0.54, d(P.LISO, 0xf4efe4)); q.cx(-0.48, 0.48, 0, 0.92, -0.98, -0.91, d(P.MADEIRA, 0x6e4426)); },

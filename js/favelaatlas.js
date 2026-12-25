@@ -127,9 +127,27 @@ function muralAgua(p) {                         // o reservatório da comunidade
   for (const [x, y, c, s] of [[80, 116, '#f3a712', 1], [410, 132, '#ee6c4d', -1], [250, 140, '#f4e285', 1]]) { p.circ(c, x, y, 20, 1, 10); p.poli(c, [[x - 16 * s, y], [x - 34 * s, y - 11], [x - 34 * s, y + 11]], 1); p.circ('#16202c', x + 11 * s, y - 2, 2.5, 1); }
   p.letra('ÁGUA É DO MORRO', 256, 40, 50, '#fdf6e3', { l: 1, borda: '#0f3f63', bl: 1, larg: 11, max: 470, fonte: 'Impact, "Arial Black", sans-serif', peso: '900' });
 }
+/* no alto do arrimo de concreto, que vem em três lances recuados: cada lance é um painel inteiro com a palavra dele,
+   e se lê de qualquer ponto da curva */
+function muralLuz(p) {
+  const h = 320, w = 149, letra = { l: 1, bl: 1, borda: '#14213d', fonte: 'Impact, "Arial Black", sans-serif', peso: '900' };
+  [['PAZ', ['#1d6fa5', '#2a8fc0', '#59b8d8', '#16527e'], '#fdf6e3'], ['LUZ', ['#14213d', '#1f3566', '#2e4d8f', '#182a52'], '#ffd23f'], ['SOM', ['#c8321f', '#e4572e', '#f3a712', '#a23b72'], '#fdf6e3']].forEach(([t, tons, cor], n) => {
+    const x0 = n * w, cx = x0 + w / 2, cy = 122, corta = pts => pts.map(([x, y]) => [Math.max(x0, Math.min(x0 + w, x)), y]);
+    p.ret(tons[0], x0, 0, w + 1, h, 1);
+    for (let k = 9; k > 0; k--) { const r = k * 26; p.poli(tons[k % 4], corta([[cx, cy - r * 1.25], [cx + r, cy], [cx, cy + r * 1.25], [cx - r, cy]]), 1); }
+    p.letra(t, cx, 236, 96, cor, { ...letra, larg: 18, max: 132 });
+    for (let i = 0; i < 5; i++) { const x = x0 + i * 30, y = 288 + ((i * 7 + n * 3) % 4) * 5; p.ret(['#b5563b', '#d08a3c', '#3f7f8f', '#8f3f55', '#4f8a5a'][(i * 2 + n) % 5], x, y, 30, h - y, 1); p.ret('#14213d', x, y, 30, 3, 1); p.ret('#ffd76a', x + 6 + (i % 2) * 8, y + 10, 7, 9, 1); }
+  });
+  // a pipa, o vagalume e o alto-falante
+  p.poli('#f2b134', [[74, 50], [112, 98], [74, 172], [36, 98]], 1); p.poli('#d8432b', [[74, 50], [112, 98], [74, 98]], 1); p.poli('#d8432b', [[74, 172], [36, 98], [74, 98]], 1); p.risco('#14213d', [[74, 50], [74, 172]], 3, 1); p.risco('#14213d', [[36, 98], [112, 98]], 3, 1); p.risco('#fdf6e3', [[74, 172], [88, 184], [70, 194], [84, 206]], 3, 1);
+  for (const [r, c] of [[54, '#33557a'], [44, '#7a8a4a'], [34, '#c9b83a'], [23, '#ffe96a'], [12, '#fffbd8']]) p.circ(c, 223, 124, r, 1); p.circ('#cfe6ee', 250, 70, 34, 1, 11, -0.9); p.circ('#a9cfe0', 206, 66, 34, 1, 11, -2.1); p.circ('#241a16', 226, 92, 15, 1, 10);
+  for (const [x, y] of [[168, 40], [280, 178], [172, 190], [284, 34], [160, 120]]) { p.circ('#e8c83a', x, y, 8, 1); p.circ('#fffbd8', x, y, 4, 1); }
+  p.poli('#16181c', [[326, 52], [420, 52], [420, 186], [326, 186]], 1); for (const [y, r] of [[84, 19], [142, 34]]) { p.circ('#fdf6e3', 373, y, r, 1); p.circ('#16181c', 373, y, r * 0.78, 1); p.circ('#f3a712', 373, y, r * 0.36, 1); }
+}
 
 /* ---------------- a lista ---------------- */
 const ARTE = {
+  muralLuz: [448, 320, muralLuz],
   muralNoite: [640, 320, muralNoite], muralCasas: [512, 256, muralCasas], muralPipa: [512, 256, muralPipa], muralAgua: [512, 160, muralAgua],
   // letreiros
   MORRO: [896, 112, p => {
@@ -147,6 +165,10 @@ const ARTE = {
   MERCADO: pintado(['MERCADINHO BOA LAJE'], 512, 72, '#c8321f', '#fff1c4', '#f4c430'),
   SALAO: pintado(['SALÃO DA JU', 'escova · unha · trança'], 320, 96, '#e0559a', '#fff4fa', '#fff4fa'),
   DEPOSITO: pintado(['DEPÓSITO DE BEBIDAS'], 448, 64, '#f2b705', '#231a10'),
+  PADARIA: pintado(['PADARIA PÃO DA HORA'], 448, 72, '#7a3f1c', '#ffe6b0', '#e8a83a'),
+  PASTEL: pintado(['PASTEL E CALDO DE CANA'], 448, 72, '#1f7a4a', '#ffe14a', '#ffe14a'),
+  CONSERTO: pintado(['CONSERTO DE CELULAR'], 448, 72, '#1c2b52', '#ffffff', '#38d0e8'),
+  BAZAR: pintado(['BAZAR DA CIDA'], 320, 72, '#8a3f8f', '#fff4fa', '#f2b8d8'),
   GAS: pintado(['GÁS E ÁGUA', 'entrega na laje'], 256, 96, '#1f5fa8', '#ffffff', '#ffffff'),
   VENDE: pintado(['VENDE-SE', 'ESTA LAJE'], 192, 96, '#e9e2cf', '#b3261e'),
   ALUGA: pintado(['ALUGA-SE', 'QUITINETE'], 192, 96, '#e9e2cf', '#1d3f8a'),
@@ -164,6 +186,13 @@ const ARTE = {
   musgo: [256, 128, p => { p.ret('#3a4a24', 0, 0, 256, 128, 0); for (let i = 0; i < 90; i++) { const x = (i * 61.8) % 256, y = 128 - ((i * i * 3.7) % 100) * (0.4 + 0.6 * Math.abs(Math.sin(x * 0.03))); p.circ(['#3a4a24', '#2c3a1c', '#4a5a2c'][i % 3], x, y, 5 + i % 9, 0.55 + (i % 4) * 0.1); } }],
   hera: [256, 128, p => { p.ret('#35622c', 0, 0, 256, 128, 0); for (let i = 0; i < 210; i++) { const x = (i * 61.8) % 256, d = 34 + 78 * Math.abs(Math.sin(x * 0.045 + 0.6)) * Math.abs(Math.cos(x * 0.019)), y = ((i * 37.7) % 100) / 100 * d; p.circ(['#35622c', '#4c8238', '#2a4f26', '#629a44'][i % 4], x, y, 4 + (i % 4), 1, 3 + (i % 3), i); } }],
   ferrugem: [128, 192, p => { p.ret('#5a3a22', 0, 0, 128, 192, 0); for (let i = 0; i < 12; i++) { const x = 8 + (i * 47) % 112, c = 60 + (i * 53) % 120; for (let k = 0; k < 10; k++) p.ret('#5a3a22', x + (k % 3) - 1, k * c / 10, 5 - k * 0.35, c / 10 + 1, 0.5 * (1 - k / 11)); } }],
+  // o que o muro de arrimo tem de seu: a cano de dreno com o escorrido, e a placa de cortina com os quatro tirantes
+  dreno: [48, 192, p => { p.ret('#39422c', 0, 0, 48, 192, 0); for (let k = 0; k < 12; k++) p.ret(k % 3 ? '#39422c' : '#241f1a', 15 + (k * 7) % 5 - k * 0.5, 14 + k * 14, 18 + k, 15, 0.62 - k * 0.045); p.circ('#a59b8b', 24, 14, 11, 1); p.circ('#15120f', 24, 15, 7.5, 1); }],
+  cortina: [256, 256, p => {
+    p.ret('#6f675c', 0, 0, 256, 256, 0); for (const k of [0, 126]) { p.ret('#5a5248', 0, k, 256, 3, 0.75); p.ret('#5a5248', k, 0, 3, 256, 0.75); p.ret('#d8d0c0', 0, k + 3, 256, 2, 0.4); }
+    for (const x of [63, 191]) for (const y of [63, 191]) { for (let k = 0; k < 7; k++) p.ret('#4a4034', x - 15 + k, y + 20 + k * 6, 30 - k * 2, 7, 0.34 - k * 0.045); p.ret('#4a4238', x - 20, y - 18, 46, 46, 0.7); p.ret('#c4bbab', x - 23, y - 23, 46, 46, 1); p.ret('#e2dacb', x - 23, y - 23, 46, 4, 1); p.ret('#a39988', x - 23, y + 19, 46, 4, 1); p.circ('#6d6459', x, y, 11, 1); p.circ('#a89e8e', x - 1, y - 2, 7, 1); }
+    p.circ('#15120f', 127, 100, 6, 1); for (let k = 0; k < 9; k++) p.ret('#39422c', 119 + (k % 2) * 2, 106 + k * 12, 15, 13, 0.55 - k * 0.05);
+  }],
   // cartazes
   cBAILE: [96, 128, p => { p.ret('#1a0f2e', 0, 0, 96, 128, 0.1); p.circ('#ff4fa3', 48, 44, 26); p.circ('#1a0f2e', 48, 44, 8); p.arco('#19e0ff', 48, 44, 17, 0, 7, 2); p.letra('BAILE', 48, 90, 28, '#ffd23f', { max: 84 }); p.letra('SÁBADO 23H', 48, 113, 15, '#ffffff', { max: 84 }); }],
   cGATO: [96, 128, p => { p.ret('#f4eedc', 0, 0, 96, 128, 0.1); p.letra('PROCURA-SE', 48, 14, 16, '#b3261e', { max: 86 }); p.circ('#3a3330', 48, 66, 24, 0, 20); p.poli('#3a3330', [[27, 58], [30, 34], [46, 48]]); p.poli('#3a3330', [[69, 58], [66, 34], [50, 48]]); p.circ('#e6c93a', 40, 63, 4); p.circ('#e6c93a', 56, 63, 4); p.letra('CHUVISCO', 48, 112, 17, '#1a1a1a', { max: 84 }); }],
@@ -223,6 +252,10 @@ const ARTE = {
   vMERCADO: vitrine('#efd595', p => { for (let j = 0; j < 2; j++) { for (let i = 0; i < 13; i++) p.ret(['#c8321f', '#1f5fa8', '#f3a712', '#2f8f5b', '#f4f0e2', '#7c3f86'][(i * 5 + j * 2) % 6], 10 + i * 11, 26 + j * 26, 9, 16, 0.6); p.ret('#7a5230', 6, 42 + j * 26, 148, 4, 0.3); } for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) { const x = 8 + i * 49, y = 82 + j * 30, c = ['#f08a24', '#c8321f', '#6fae48', '#f2c21f', '#5c8a3a', '#d86a4a'][i + j * 3]; for (let k = 0; k < 7; k++) p.circ(c, x + 6 + k * 5.6, y + 4 + (k % 2) * 3, 5, 0.6); p.ret('#a0703c', x, y + 9, 45, 16, 0.3); p.ret('#7d5428', x, y + 16, 45, 2, 0.3); p.ret('#fff6dc', x + 14, y + 11, 17, 9, 0.6); } }),
   vBARBEARIA: vitrine('#e2e9ee', p => { p.ret('#5a3a24', 40, 24, 82, 56, 0.3); p.ret('#c4dde6', 45, 29, 72, 46, 1); p.poli('#e6f3f7', [[60, 75], [82, 29], [94, 29], [72, 75]], 1); p.ret('#5a3a24', 34, 80, 94, 7, 0.3); for (let i = 0; i < 6; i++) p.ret(['#2f6da8', '#f4f0e2', '#c8321f'][i % 3], 44 + i * 12, 69, 6, 11, 0.5); for (let k = 0; k < 6; k++) p.poli(k % 2 ? '#2f62d8' : '#e03a3a', [[12, 34 + k * 12], [26, 26 + k * 12], [26, 36 + k * 12], [12, 44 + k * 12]], 1); p.ret('#a8202c', 62, 86, 38, 26, 0.3); p.ret('#8a1420', 58, 104, 46, 14, 0.3); p.ret('#9aa0a4', 78, 118, 6, 16, 0.3); for (let i = 0; i < 9; i++) p.ret(i % 2 ? '#20242c' : '#dfe3e6', 6 + i * 16.5, 134, 16.5, 6, 0.3); }),
   vBAILE: vitrine('#1c1034', p => { for (let i = 0; i < 6; i++) p.poli(['#ff3bd0', '#19e0ff', '#ffb82e'][i % 3], [[80, 20], [6 + i * 28, 140], [14 + i * 28, 140]], 0.6); for (const x of [10, 112]) { p.ret('#0a0a0e', x, 62, 38, 76, 0.1); for (const [y, r] of [[80, 11], [114, 16]]) { p.circ('#3a3a44', x + 19, y, r, 0.2); p.circ('#ff3bd0', x + 19, y, r * 0.3, 1); } } p.circ('#dfe9f2', 80, 36, 14, 1); for (let i = 0; i < 4; i++) p.risco('#7a8aa0', [[67, 28 + i * 6], [93, 28 + i * 6]], 1, 0.5); p.risco('#7a8aa0', [[80, 14], [80, 22]], 2, 0.4); p.ret('#0a0a0e', 52, 104, 56, 34, 0.2); p.ret('#19e0ff', 56, 110, 48, 4, 1); }),
+  vPADARIA: vitrine('#f0d9a8', p => { p.ret('#5a3418', 14, 20, 60, 14, 0.4); p.letra('PÃO QUENTE', 44, 27, 11, '#ffe6b0', { l: 0.9, max: 54 }); for (let j = 0; j < 3; j++) { for (let i = 0; i < 9; i++) if ((i * 3 + j) % 7) p.circ(['#c9822f', '#e0a050', '#b06a22'][(i + j) % 3], 18 + i * 15.5, 47 + j * 17, 6.6, 0.6, 4.4); p.ret('#7a5230', 8, 52 + j * 17, 144, 3.5, 0.3); } p.ret('#7a3f1c', 6, 104, 148, 36, 0.3); p.ret('#fff3d0', 10, 94, 140, 14, 0.9); for (let i = 0; i < 9; i++) p.circ(['#f2b8d8', '#8a4a22', '#f4e285'][i % 3], 18 + i * 15, 102, 5, 0.7, 3.4); }),
+  vPASTEL: vitrine('#f4c86a', p => { p.ret('#1d2a24', 12, 22, 58, 48, 0.25); for (let i = 0; i < 5; i++) { p.ret('#eef2e6', 17, 28 + i * 8, 30 - (i % 3) * 5, 3, 0.7); p.ret('#ffd98a', 56, 28 + i * 8, 9, 3, 0.7); } p.ret('#b9c0c4', 84, 40, 60, 30, 0.5); p.ret('#5a5f63', 88, 44, 52, 9, 0.2); for (let i = 0; i < 4; i++) p.poli('#d8902c', [[90 + i * 13, 52], [101 + i * 13, 52], [95 + i * 13, 43]], 0.7); p.ret('#1f7a4a', 6, 86, 148, 54, 0.35); p.ret('#e8e2d4', 6, 80, 148, 8, 0.8); for (const [x, c] of [[24, '#c8321f'], [34, '#f0b400'], [120, '#6a9a3a'], [131, '#6a9a3a'], [142, '#6a9a3a']]) p.ret(c, x, 68, 6, 13, 0.6); p.letra('PASTEL 5', 80, 112, 22, '#ffe14a', { l: 0.8, max: 130 }); }),
+  vCONSERTO: vitrine('#dce4ec', p => { for (let j = 0; j < 3; j++) for (let i = 0; i < 9; i++) { const x = 12 + i * 15.6, y = 22 + j * 21; p.ret('#15181d', x, y, 10.5, 17, 0.2); p.ret(['#38d0e8', '#ff5a8a', '#58f07a', '#ffd23f', '#7a5cff'][(i * 3 + j) % 5], x + 1.5, y + 2, 7.5, 12, 1); } p.ret('#1c2b52', 6, 100, 148, 40, 0.3); p.ret('#f4f7fa', 6, 92, 148, 9, 0.9); p.ret('#f2c21f', 104, 74, 4, 18, 0.5); p.poli('#f2c21f', [[96, 76], [116, 76], [111, 68], [101, 68]], 1); p.ret('#2a2d31', 30, 82, 26, 10, 0.4); p.letra('CHIP · PELÍCULA', 80, 120, 14, '#38d0e8', { l: 0.9, max: 130 }); }),
+  vBAZAR: vitrine('#ead6e8', p => { for (let j = 0; j < 2; j++) { p.ret('#6d7174', 10, 26 + j * 54, 140, 3, 0.4); for (let i = 0; i < 9; i++) { const x = 13 + i * 15.4, y = 29 + j * 54, a = 30 + (i * 7 + j * 5) % 14; p.poli(['#c8321f', '#2f6da8', '#f0c030', '#3f8a5a', '#e0559a', '#f4f0e2', '#7a4a9a'][(i * 3 + j * 2) % 7], [[x + 3, y], [x + 10, y], [x + 14, y + a], [x - 1, y + a]], 0.6); } } p.ret('#8a3f8f', 6, 130, 148, 10, 0.3); }),
   // a barraca do baile: balcão, chapa e o quadro de preço
   barraca: [192, 128, p => { p.ret('#5a2f1c', 0, 0, 192, 128); p.ret('#f2c77a', 8, 26, 176, 52, 1); p.letra('CHURRASQUINHO DA TIA', 96, 13, 15, '#fff1c4', { l: 0.9, max: 178 }); p.ret('#1d2a24', 14, 32, 44, 34, 0.2); for (let i = 0; i < 4; i++) { p.ret('#eef2e6', 18, 37 + i * 7, 20 - (i % 2) * 5, 2.5, 0.6); p.ret('#ffd98a', 46, 37 + i * 7, 8, 2.5, 0.6); } p.ret('#3a3d40', 70, 60, 60, 14, 0.2); for (let i = 0; i < 6; i++) { p.risco('#8a5a2a', [[76 + i * 9, 44], [76 + i * 9, 62]], 1.6, 0.5); p.ret('#8a3a1c', 73 + i * 9, 46, 6, 12, 0.6); } p.ret('#ff7a2a', 74, 66, 52, 3, 1); for (let i = 0; i < 4; i++) p.ret(['#c8321f', '#f0c030', '#2f8f5a', '#f4f0e2'][i], 140 + i * 10, 52, 7, 22, 0.6); p.ret('#c8b48a', 0, 78, 192, 9, 0.3); for (let i = 0; i < 12; i++) p.ret(i % 2 ? '#f4efe2' : '#c8321f', i * 16, 87, 16, 41, 0.1); }],
 };

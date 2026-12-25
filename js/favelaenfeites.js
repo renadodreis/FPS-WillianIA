@@ -158,8 +158,11 @@ function murais(K) {
   for (const c of frente.sort((a, b) => (b.z1 - b.z0) - (a.z1 - a.z0))) {
     if (usadas.length >= artes.length || usadas.some(q => Math.abs(q.z0 - c.z0) < 11)) continue;
     let chao = -Infinity; for (let z = c.z0 + 0.1; z < c.z1; z += 0.5) chao = Math.max(chao, K.heightAt(c.x0 - 0.1, z));
-    const [arte, prop] = artes[usadas.length], w = Math.min(c.z1 - c.z0 - 0.5, (c.laje - 0.5 - chao) * prop), h = w / prop, zc = (c.z0 + c.z1) / 2, y0 = Math.max(chao + 0.25, usadas.length ? chao + 0.25 : c.laje - 0.45 - h);
-    if (w < 4) continue;
+    // com arrimo na frente, a rua só vê a parede dali para cima, e a bananeira do terraço come mais um metro e meio
+    const muro = K.pecas.filter(p => p.parte === 'aterro' && p.x0 < c.x0 && p.x1 > c.x0 - 3 && p.z0 < c.z1 && p.z1 > c.z0); for (const p of muro) chao = Math.max(chao, p.y1 + 1.5);
+    const [arte, prop] = artes[usadas.length], w = Math.min(c.z1 - c.z0 - 0.5, (c.laje - 0.5 - chao) * prop), h = w / prop, zc = (c.z0 + c.z1) / 2, alto = c.laje - 0.45 - h, baixo = chao + 0.25;
+    const y0 = (usadas.length && !muro.length ? [baixo, alto] : [alto, baixo]).find(y => !K.moveis.some(({ parede: q }) => q && q.casa === c.id && q.face === 'O' && q.u0 < zc + w / 2 && q.u1 > zc - w / 2 && q.y0 < y + h && q.y1 > y));
+    if (w < 4 || y0 === undefined) continue;
     usadas.push(c); const m = { x: c.x0, z0: zc - w / 2, z1: zc + w / 2, y0, y1: y0 + h }; K.murais.push(m);
     K.casca[K.B(zc)].face('O', c.x0 - 0.012, m.z0, m.z1, m.y0, m.y1, E(P.SOBRE + P.CONCRETO, 0xa39a8c, { luz: usadas.length === 1 ? 0.34 : 0.14, tr: T.RENTE }), uvDaArte(arte));
     // refletor em cima do pintado: à noite ele continua sendo a referência de quem chega
@@ -212,6 +215,11 @@ function mato(K) {
     const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
     if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
     else if (tufos < 44 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
+  }
+  // o terraço pequeno atrás do arrimo é quintal: a bananeira passa por cima do muro e a rua vê
+  for (const p of K.pecas) if (p.parte === 'aterro' && (p.x1 - p.x0) * (p.z1 - p.z0) < 20) {
+    const o = K.casca[K.B(p.z0)], z = p.z0 + (p.z1 - p.z0) * (0.35 + r() * 0.3); bananeira(o, p.x0 + 0.55, p.y1, z, r);
+    for (const k of [0.15, 0.85]) capim(o, p.x0 + 0.3 + r() * (p.x1 - p.x0 - 0.6), p.y1, p.z0 + (p.z1 - p.z0) * k, r);
   }
 }
 /* touceira: folhas em leque, uma lâmina de dois lados cada */
