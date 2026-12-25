@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { Obra, E, clamp } from './favelaobra.js';
 import { PELE as P, TRACO as T, pilhaDePeles, mapaDeLuz, peleDaFavela } from './pelefavela.js';
 import { atlasDaFavela } from './favelaatlas.js';
-import { moveisDaFavela } from './favelamoveis.js';
+import { moveisDaFavela, doEixo } from './favelamoveis.js';
 import { jeitoDaCasa, paredes } from './favelaparede.js';
 import { fachadas } from './favelafachada.js';
 import { desenharMoveis } from './favelapecas.js';
@@ -97,46 +97,90 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   };
 }
 /* ================================================================
-   CHÃO: tira sobre o relevo, nunca grama. Cimento entre as casas, terra na beira
-   da estrada, jardim na mansão, quadra pintada no campinho
+   CHÃO: tira sobre o relevo, nunca grama. Na beira da estrada ele acompanha a
+   curva dela (terra batida, meio-fio caiado, calçada); depois é cimento entre as
+   casas, terra no barranco, jardim na mansão e quadra pintada no campinho
    ================================================================ */
-const G = 5;                                                        // o passo da grade do relevo: a tira cai exata em cima dela
+const G = 5, SOBE = 0.045;                                          // G: o passo da grade do relevo
+const suave = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/* a quantos metros do eixo o chão do morro começa: no largo ele encosta no asfalto, no resto a beira é da estrada */
+const beiraEm = z => 9.4 - 3.8 * suave(z, 1, 7) * (1 - suave(z, 38, 44)), CALCADA = [9.4, 12.3];
+/* o pedaço do polígono em que a coordenada `k` passa de `v` (`s` = 1) ou não chega nela (-1) */
+function corta(pol, v, s, k) {
+  const out = [];
+  for (let i = 0; i < pol.length; i++) {
+    const p = pol[i], q = pol[(i + 1) % pol.length], f = (p[k] - v) * s, g = (q[k] - v) * s;
+    if (f >= 0) out.push(p);
+    if ((f > 0 && g < 0) || (f < 0 && g > 0)) { const t = f / (f - g); out.push(p.map((c, j) => c + (q[j] - c) * t)); }
+  }
+  return out;
+}
+/* pinta um polígono [x, z] que cabe numa célula do relevo: cortado na diagonal dela, cada metade é plana e assenta exata */
+function pinta(K, pol, e, sobe = SOBE) {
+  if (pol.length < 3) return;
+  const { heightAt } = K, cx = pol.reduce((s, p) => s + p[0], 0) / pol.length, cz = pol.reduce((s, p) => s + p[1], 0) / pol.length, soma = (Math.floor(cx / G) + Math.floor(cz / G) + 1) * G, o = K.casca[K.B(cz)];
+  for (const s of [1, -1]) {
+    const t = corta(pol.map(([x, z]) => [x, z, x + z]), soma, s, 2), n = o.n; let area = 0;
+    for (let i = 2; i < t.length; i++) area += Math.abs((t[i - 1][0] - t[0][0]) * (t[i][1] - t[0][1]) - (t[i][0] - t[0][0]) * (t[i - 1][1] - t[0][1]));
+    if (area < 2e-3) continue;
+    for (const [x, z] of t) { const nx = heightAt(x - 1.5, z) - heightAt(x + 1.5, z), nz = heightAt(x, z - 1.5) - heightAt(x, z + 1.5), l = Math.hypot(nx, 3, nz); o.ponto(x, heightAt(x, z) + sobe, z, nx / l, 3 / l, nz / l, 0, 0, e, e.ao); }
+    for (let i = 2; i < t.length; i++) o.tri(n, n + i - 1, n + i, false);
+  }
+}
+const retangulo = (a, b, c, d) => [[a, c], [a, d], [b, d], [b, c]];
 function chao(K) {
-  const { casca, B, heightAt, montada, casas } = K, M = montada.marcos || {}, nus = montada.nus, jardim = K.jardim, SOBE = 0.045;
+  const { casca, B, heightAt, montada, casas } = K, M = montada.marcos || {}, nus = montada.nus, jardim = K.jardim;
   const segs = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
   const linhaPerto = (x, z) => { let d = 9; for (const [a, b] of segs) { if (Math.abs(a.x - x) > 9 && Math.abs(b.x - x) > 9) continue; const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return d; };
-  const noNu = (x, z) => nus.some(n => x > n.x0 && x < n.x1 && z > n.z0 && z < n.z1);
-  /* um retângulo do chão, na mesma diagonal b–d do relevo */
-  const tira = (a, b, c, d, e, sobe) => {
-    const o = casca[B((c + d) / 2)], h = (x, z) => heightAt(x, z) + sobe, A = [a, h(a, c), c], D = [b, h(b, c), c], C = [b, h(b, d), d], Bq = [a, h(a, d), d];
-    for (const [p, q, r] of [[A, Bq, D], [Bq, C, D]]) o.quad(p, q, r, r, e);
-  };
   const casa = (x, z) => casas.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
   const soCasa = (a, b, c, d) => { for (let i = 0.02; i < 1; i += 0.24) for (let k = 0.02; k < 1; k += 0.24) if (!casa(a + (b - a) * i, c + (d - c) * k)) return false; return true; };
-  const x0 = Math.floor(Math.min(...nus.map(n => n.x0)) / G) * G, x1 = Math.max(...nus.map(n => n.x1)), z0 = Math.floor(Math.min(...nus.map(n => n.z0)) / G) * G, z1 = Math.max(...nus.map(n => n.z1));
-  const CIM = E(P.CIMENTO, 0xa79d8c, { tr: T.RENTE }), TER = E(P.TERRA, 0xa07c52, { tr: T.RENTE }), GRA = E(P.TERRA, 0x6f9a44, { tr: T.RENTE }), PED = E(P.PEDRA, 0xc2b8a6, { tr: T.RENTE });
-  for (let i = x0; i < x1; i += G) for (let k = z0; k < z1; k += G) {
-    const rico = jardim && i >= jardim.x0 - 1 && k >= jardim.z0 - 1 && k < jardim.z1 - 1, S = rico || i < 470 || k < z0 + G || k >= z1 - G ? 2 : 1, l = G / S;     // na beira e no jardim, ladrilho menor
+  const x1 = Math.max(...nus.map(n => n.x1)), z0 = Math.min(...nus.map(n => n.z0)), z1 = Math.max(...nus.map(n => n.z1));
+  const CIM = E(P.CIMENTO, 0xa79d8c, { tr: T.RENTE }), TER = E(P.TERRA, 0xa07c52, { tr: T.RENTE }), GRA = E(P.TERRA, 0x6f9a44, { tr: T.RENTE }), PED = E(P.PEDRA, 0xc2b8a6, { tr: T.RENTE }), CAL = E(P.CIMENTO, 0xb4aa99, { tr: T.RENTE, sem: 90 });
+  const ponto = (x, z) => { const d = doEixo(heightAt, x, z); return [x, z, d, d - beiraEm(z)]; };
+  for (let i = 445; i < x1; i += G) for (let k = Math.floor(z0 / G) * G; k < z1; k += G) {
+    const rico = jardim && i >= jardim.x0 - 1 && k >= jardim.z0 - 1 && k < jardim.z1 - 1, naBeira = doEixo(heightAt, i + G / 2, k + G / 2) < CALCADA[1] + G, S = rico || naBeira || k < z0 + G || k >= z1 - G ? 2 : 1, l = G / S;     // na beira e no jardim, ladrilho menor
     for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) {
-      const a = i + u * l, b = a + l, c = k + v * l, d = c + l, mx = a + l / 2, mz = c + l / 2;
-      if (!noNu(mx, mz) || soCasa(a, b, c, d)) continue;
-      if (rico) { tira(a, b, c, d, linhaPerto(mx, mz) < 1.5 ? PED : GRA, SOBE); continue; }
+      const a = i + u * l, b = Math.min(a + l, x1), c = Math.max(k + v * l, z0), d = Math.min(k + v * l + l, z1), mx = (a + b) / 2, mz = (c + d) / 2;
+      if (b - a < 0.01 || d - c < 0.01 || soCasa(a, b, c, d)) continue;
       const beira = linhaPerto(mx, mz) > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
-      tira(a, b, c, d, beira ? TER : CIM, SOBE);
+      const e = rico ? (linhaPerto(mx, mz) < 1.5 ? PED : GRA) : beira ? TER : CIM;
+      let pol = retangulo(a, b, c, d);
+      if (naBeira) {
+        // a distância interpola pela aresta, que é a mesma nos dois ladrilhos: a faixa sai contínua
+        pol = corta(pol.map(p => ponto(...p)), 0, 1, 3);
+        pinta(K, corta(pol, CALCADA[0], -1, 2), TER);
+        pol = corta(pol, CALCADA[0], 1, 2);
+        pinta(K, corta(pol, CALCADA[1], -1, 2), CAL);
+        pol = corta(pol, CALCADA[1], 1, 2);
+      }
+      pinta(K, pol, e);
     }
   }
+  meioFio(K, z0, z1);
   // valeta: a água corre no canto do beco, num rasgo escuro e molhado
   for (const v of montada.vias || []) { const x = v.x1 - 0.32, y = v.y + SOBE + 0.012, o = casca[B((v.z0 + v.z1) / 2)]; if (v.z1 - v.z0 > 3) { o.face('T', y, x - 0.13, x + 0.13, v.z0 + 0.6, v.z1 - 0.6, E(P.CIMENTO, 0x3f3c34, { tr: T.RENTE | T.POLIDO })); } }
-  if (M.campinho) quadra(K, M.campinho, tira);
+  if (M.campinho) quadra(K, M.campinho);
+}
+/* a cal no meio-fio, seguindo o eixo da pista, e a junta de dilatação da calçada */
+function meioFio(K, z0, z1) {
+  const { heightAt } = K, eixo = heightAt.pista && heightAt.pista.circuito.pontos, cal = E(P.LISO, 0xd9d5c9, { tr: T.RENTE });
+  if (!eixo) return;
+  const em = (p, d, sobe) => { const x = p.x - p.tz * d, z = p.z + p.tx * d; return [x, heightAt(x, z) + sobe, z]; };          // `lado` positivo é o do morro
+  for (let i = 0; i < eixo.length; i++) {
+    const p = eixo[i], q = eixo[(i + 1) % eixo.length], a = em(p, CALCADA[0], 0.055), b = em(q, CALCADA[0], 0.055);
+    if (a[0] < 445 || Math.min(a[2], b[2]) < z0 || Math.max(a[2], b[2]) > z1) continue;
+    K.casca[K.B(a[2])].quad(a, em(p, CALCADA[0] + 0.16, 0.055), em(q, CALCADA[0] + 0.16, 0.055), b, cal);
+    K.fios.push(...em(p, CALCADA[0] + 0.16, 0.06), ...em(p, 11.5, 0.06));
+  }
 }
 /* a quadra: piso verde, área em outra cor e as linhas */
-function quadra(K, q, tira) {
+function quadra(K, q) {
   const x0 = q.x0 + 0.5, x1 = q.x1 - 0.5, gols = (q.gols || []).map(g => g.z).sort((a, b) => a - b), z0 = gols.length > 1 ? gols[0] + 0.35 : q.z0 + 1, z1 = gols.length > 1 ? gols[1] - 0.35 : q.z1 - 1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, L = 0.05;
   const cor = c => E(P.CIMENTO, c, { tr: T.RENTE }), b = cor(0xc9c4b6);
-  const pinta = (a, b_, c, d, e, sobe) => { for (let i = Math.floor(a / G) * G; i < b_; i += G) for (let k = Math.floor(c / G) * G; k < d; k += G) { const p = Math.max(a, i), r = Math.min(b_, i + G), s = Math.max(c, k), t = Math.min(d, k + G); if (r > p + 1e-3 && t > s + 1e-3) tira(p, r, s, t, e, sobe); } };
-  pinta(x0, x1, z0, z1, cor(0x2f7f5a), 0.065);
-  for (const [a, c] of [[z0, z0 + 3.4], [z1 - 3.4, z1]]) pinta(cx - 3.2, cx + 3.2, a, c, cor(0xc8653a), 0.08);
-  for (const [a, b_, c, d] of [[x0, x1, z0, z0 + 2 * L], [x0, x1, z1 - 2 * L, z1], [x0, x0 + 2 * L, z0, z1], [x1 - 2 * L, x1, z0, z1], [x0, x1, cz - L, cz + L], [cx - 3.2, cx + 3.2, z0 + 3.4 - L, z0 + 3.4 + L], [cx - 3.2, cx + 3.2, z1 - 3.4 - L, z1 - 3.4 + L], [cx - 3.2 - L, cx - 3.2 + L, z0, z0 + 3.4], [cx + 3.2 - L, cx + 3.2 + L, z0, z0 + 3.4], [cx - 3.2 - L, cx - 3.2 + L, z1 - 3.4, z1], [cx + 3.2 - L, cx + 3.2 + L, z1 - 3.4, z1]]) pinta(a, b_, c, d, b, 0.095);
+  const faixa = (a, b_, c, d, e, sobe) => { for (let i = Math.floor(a / G) * G; i < b_; i += G) for (let k = Math.floor(c / G) * G; k < d; k += G) { const p = Math.max(a, i), r = Math.min(b_, i + G), s = Math.max(c, k), t = Math.min(d, k + G); if (r > p + 1e-3 && t > s + 1e-3) pinta(K, retangulo(p, r, s, t), e, sobe); } };
+  faixa(x0, x1, z0, z1, cor(0x2f7f5a), 0.065);
+  for (const [a, c] of [[z0, z0 + 3.4], [z1 - 3.4, z1]]) faixa(cx - 3.2, cx + 3.2, a, c, cor(0xc8653a), 0.08);
+  for (const [a, b_, c, d] of [[x0, x1, z0, z0 + 2 * L], [x0, x1, z1 - 2 * L, z1], [x0, x0 + 2 * L, z0, z1], [x1 - 2 * L, x1, z0, z1], [x0, x1, cz - L, cz + L], [cx - 3.2, cx + 3.2, z0 + 3.4 - L, z0 + 3.4 + L], [cx - 3.2, cx + 3.2, z1 - 3.4 - L, z1 - 3.4 + L], [cx - 3.2 - L, cx - 3.2 + L, z0, z0 + 3.4], [cx + 3.2 - L, cx + 3.2 + L, z0, z0 + 3.4], [cx - 3.2 - L, cx - 3.2 + L, z1 - 3.4, z1], [cx + 3.2 - L, cx + 3.2 + L, z1 - 3.4, z1]]) faixa(a, b_, c, d, b, 0.095);
   const o = K.casca[K.B(cz)], y = (x, z) => K.heightAt(x, z) + 0.095, R = 2.1, N = 18;
   for (let i = 0; i < N; i++) { const p = (k, r) => { const t = k / N * Math.PI * 2, x = cx + Math.sin(t) * r, z = cz + Math.cos(t) * r; return [x, y(x, z), z]; }; o.quad(p(i, R + L), p(i + 1, R + L), p(i + 1, R - L), p(i, R - L), b); }
 }

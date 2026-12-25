@@ -9,7 +9,7 @@
 import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte } from './favelaatlas.js';
-import { TIPOS } from './favelamoveis.js';
+import { TIPOS, RECUO, doEixo } from './favelamoveis.js';
 import { cordao, quente } from './favelalugares.js';
 
 const PI = Math.PI;
@@ -198,8 +198,9 @@ function mato(K) {
   for (let i = 0; i < 1500 && (bananas < 9 || tufos < 70); i++) {
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
     if (naEscada(x, z)) continue;
-    if (bananas < 9 && r() < 0.3 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
-    else if (tufos < 70 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
+    const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
+    if (bananas < 9 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
+    else if (tufos < 70 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
   }
 }
 /* touceira: folhas em leque, uma lâmina de dois lados cada */

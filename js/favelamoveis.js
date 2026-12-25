@@ -12,6 +12,10 @@
    ================================================================ */
 const PI = Math.PI, ESP = 0.2;
 export const FOLGA_BECO = 0.78;
+/* nada do morro fica mais perto do eixo da pista: é o recuo das casas (FAVELA.RECUO) */
+export const RECUO = 11.5;
+/* metros até o eixo da pista: negativo do outro lado dela, Infinity onde a pista não alcança */
+export const doEixo = (heightAt, x, z) => { const e = heightAt && heightAt.pista ? heightAt.pista.em(x, z) : null; return !e ? Infinity : e.lado > 0 ? e.d : -e.d; };
 const TINTAS = [0xc8452f, 0x2f6d8c, 0xe0a83a, 0x4d7a4a, 0x7c3f86, 0xb8a88a, 0x3b5f9a, 0xa8432c];
 const sorteio = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -25,7 +29,7 @@ export const CARACOL = { n: 15, r: 0.78, h: 2.85, passo: 0.46 };
 const degrausDoCaracol = () => Array.from({ length: CARACOL.n }, (_, i) => { const a = i * CARACOL.passo, y = (i + 1) * CARACOL.h / CARACOL.n, x = Math.sin(a) * 0.47, z = Math.cos(a) * 0.47; return [x - 0.12, x + 0.12, y - 0.05, y, z - 0.12, z + 0.12, BALA]; });
 
 /* medida de cada tipo: `l` ao longo da parede, `p` de fundo, `h`; a frente olha para +z.
-   `caixas`: [x0, x1, y0, y1, z0, z1, bandeira] no referencial do móvel */
+   `caixas`: [x0, x1, y0, y1, z0, z1, bandeira] no referencial do móvel; `copa` é o raio do que passa da pegada no alto */
 export const TIPOS = {
   // casa
   cama: { l: 0.96, p: 1.96, h: 0.95, caixas: [[-0.46, 0.46, 0, 0.50, -0.96, 0.96], [-0.48, 0.48, 0, 0.92, -0.98, -0.91]] },
@@ -81,8 +85,8 @@ export const TIPOS = {
   // lugares do morro
   gol: { l: 3.4, p: 0.95, h: 2.2, caixas: [[-1.70, -1.62, 0, 2.16, 0.36, 0.44], [1.62, 1.70, 0, 2.16, 0.36, 0.44], [-1.70, 1.70, 2.08, 2.16, 0.36, 0.44, BALA]] },
   alambrado: { l: 3.0, p: 0.10, h: 3.0, caixas: [[-1.5, 1.5, 0, 3.0, -0.04, 0.04, CORPO]] },
-  arvore: { l: 0.60, p: 0.60, h: 5.5, caixas: [[-0.17, 0.17, 0, 2.6, -0.17, 0.17]] },
-  guardasol: { l: 0.30, p: 0.30, h: 2.5, caixas: [[-0.03, 0.03, 0, 2.4, -0.03, 0.03]] },
+  arvore: { l: 0.60, p: 0.60, h: 5.5, copa: 2.6, caixas: [[-0.17, 0.17, 0, 2.6, -0.17, 0.17]] },
+  guardasol: { l: 0.30, p: 0.30, h: 2.5, copa: 1.15, caixas: [[-0.03, 0.03, 0, 2.4, -0.03, 0.03]] },
   reservatorio: tanque(4.4), tanqueLaje: tanque(1.2),
   caracol: { l: 1.66, p: 1.66, h: 3.9, caixas: [[-0.06, 0.06, 0, 3.8, -0.06, 0.06], ...redondo(0.74, 0, 2.85, CORPO), ...degrausDoCaracol()] },
   guarita: { l: 3.4, p: 3.4, h: 2.7, caixas: [...[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].map(([x, z]) => [x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05]), [-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, BALA]] },
@@ -96,7 +100,7 @@ export const TIPOS = {
   mesaCentro: { l: 1.20, p: 0.64, h: 0.40, caixas: [[-0.60, 0.60, 0.32, 0.38, -0.32, 0.32], [-0.52, -0.44, 0, 0.32, -0.26, 0.26], [0.44, 0.52, 0, 0.32, -0.26, 0.26]] },
   escrivaninha: { l: 1.90, p: 0.90, h: 0.80, caixas: [[-0.95, 0.95, 0.70, 0.78, -0.45, 0.45], [-0.90, -0.48, 0, 0.70, -0.40, 0.38], [0.48, 0.90, 0, 0.70, -0.40, 0.38]] },
   leao: { l: 0.84, p: 1.44, h: 1.95, caixas: [[-0.40, 0.40, 0, 0.62, -0.70, 0.70], [-0.20, 0.20, 0.70, 1.22, -0.52, 0.30], [-0.24, 0.24, 1.10, 1.72, 0.08, 0.52]] },
-  palmeira: { l: 0.60, p: 0.60, h: 6.4, caixas: [[-0.10, 0.10, 0, 5.4, -0.10, 0.10]] },
+  palmeira: { l: 0.60, p: 0.60, h: 6.4, copa: 2.5, caixas: [[-0.10, 0.10, 0, 5.4, -0.10, 0.10]] },
   carrao: { l: 1.96, p: 4.50, h: 1.40, caixas: [[-0.94, 0.94, 0.28, 0.82, -2.15, 2.15], [-0.74, 0.74, 0.82, 1.32, -1.25, 0.65]] },
   tapete: { l: 3.0, p: 2.0, h: 0.02, caixas: [] },
   quadro: { l: 1.2, p: 0.06, h: 0.84, caixas: [] },
@@ -176,6 +180,9 @@ function mobiliar(montada, heightAt) {
       for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const h = chao(x + i * hx, z + k * hz); y = Math.min(y, h); alta = Math.max(alta, h); }
       if (alta - y > ladeira) return null;
     }
+    // o eixo é convexo para fora do morro: o ponto da pegada mais perto dele é sempre um canto
+    const copa = TIPOS[tipo].copa || 0;
+    if (x < 505 && [[-hx, -hz], [-hx, hz], [hx, -hz], [hx, hz]].some(([a, b]) => doEixo(heightAt, x + a, z + b) - copa < RECUO)) return null;
     if (!livre && (ocupado(x - hx + 0.02, x + hx - 0.02, y + 0.06, y + alto, z - hz + 0.02, z + hz - 0.02) || linha.barra(x, z, hx, hz, y, folga) || naPorta(x, z, hx, hz, y) || noPosto(x, z, hx, hz, y))) return null;
     const m = { tipo, x, y, z, giro, ...extra, caixas: TIPOS[tipo].caixas.map(c => caixaNoMundo(c, x, y, z, giro)) };
     out.push(m);
