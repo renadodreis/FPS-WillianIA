@@ -114,6 +114,17 @@ describe('O que passa na frente', () => {
     assert.equal(s(p.visto['Mira: Red Dot']), .3); assert.ok(s(p.visto['KITS CHEIOS 3/3']) >= 2);
     p.T.centro('COLETE QUEBROU', 1500); p.anda(200); p.T.centro('Mira: Ferro', 1100, botao); assert.deepEqual(p.ler(), ['COLETE QUEBROU'], 'botão não passa de perigo');
   });
+  /* os três veículos respondem ao mesmo aperto; só o helicóptero esperava a vez, e a tela
+     dizia "KITS CHEIOS" a quem tinha acabado de apertar E para voar */
+  it('"Helicóptero ocupado!" é resposta de botão: entra no aperto, por cima da nota', async () => {
+    const THREE = await import('three'), { createHeli } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'heli.js'))), p = await tela();
+    const heli = createHeli({ CFG: { WORLD_SIZE: 2000 }, _v1: new THREE.Vector3(), groundAt: () => 0, SFX: {}, scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), csmMat: m => m,
+      Structures: { heliSpot: { x: 0, y: 0, z: 0 } }, ui: {}, state: {}, keys: {}, mouse: {}, player: { pos: new THREE.Vector3(1, 0, 0) }, centerMsg: p.T.centro });
+    p.T.centro('KITS CHEIOS 3/3', 2000); p.anda(300);
+    const tinha = globalThis.window; globalThis.window = { __BR_heliTaken: true };
+    try { assert.equal(heli.tryEnter(), false); } finally { globalThis.window = tinha; }
+    assert.deepEqual(p.ler(), ['Helicóptero ocupado!']);
+  });
   it('a vitória corta o banner que estiver na tela', async () => {
     const p = await tela();
     p.T.banner('CAIXA CAINDO<small>120 m à frente</small>', 4000); p.anda(200);
