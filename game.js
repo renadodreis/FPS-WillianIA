@@ -50,7 +50,7 @@ import { createPickups } from './js/pickups.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
-import { criarChaoLimpo } from './js/chaolimpo.js';
+import { criarChaoLimpo, disco } from './js/chaolimpo.js';
 import { createLoteCena } from './js/lotecena.js';
 import { createBonecos } from './js/bonecos.js';
 import { createVolcano } from './js/volcano.js';
@@ -5905,6 +5905,8 @@ window.addEventListener('resize', () => {
 
 /* clareiras de grama sob os veículos: refill no FIM do init — fillChunk
    consome o rand seedado e antes daqui deslocaria o layout do mundo */
+ChaoLimpo.rocha = Volcano;
+ChaoLimpo.lista.push(disco('disco voador', Alien.SITE.x, Alien.SITE.z, 6.9, 0.1));
 Grass.refreshAll();
 
 /* Canhão de Circo: criado DEPOIS de todo o worldgen — a geometria é feita em
