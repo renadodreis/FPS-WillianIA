@@ -298,6 +298,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
        chave com as luzes daquela hora: a lâmpada de dentro da torre, que nem conta
        luz, ligava outro programa ao ser vista pela primeira vez com a cidade no chão */
     const cadastro = renderer.properties.get(m); if (cadastro.__version === undefined) cadastro.__version = m.version;
+    /* e o `flush` não o liga de novo: com o menu aberto no meio do ataque, a placa do míssil ganhava outro
+       programa na conta de luzes daquela hora */
+    if (!(c.luzes && c.luzes.length)) warmed.add(m.uuid);
     if (projeta && renderer.shadowMap.enabled) {
       const d = materialDaSombra(o, m);
       const sombra = x => noContexto(x, alvoDaSombra ? alvoDaSombra() : undefined, [], () => { palco.fog = palco.environment = null; renderer.compile(folha(o, d), camera, palco); guardar(d); });

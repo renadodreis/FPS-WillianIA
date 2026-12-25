@@ -415,6 +415,14 @@ describe('prewarm — nada fica para o ataque', () => {
     assert.deepEqual(semLobby.feitos.map(f => f.luzes), [4, 4], 'quem entra direto na nave');
   });
 
+  it('o que a fatia aprontou o flush não liga de novo na contagem da hora', async () => {
+    const k = montar(), missil = caixa(new T.MeshBasicMaterial());
+    k.pw.entregar(missil); rodar(k.pw, [{ id: 'a' }]);
+    assert.equal(k.feitos.length, 1, 'cenário: a peça entregue não foi aprontada');
+    k.S.add(missil, ...luzes(2)); await k.pw.flush();
+    assert.equal(k.feitos.length, 1);
+  });
+
   it('flush: um modelo que chega depois compila sozinho, com todo objeto que veste o material novo', async () => {
     const k = montar(), casa = new T.MeshStandardMaterial(), chegou = new T.MeshStandardMaterial();
     k.S.add(caixa(casa)); await k.pw.flush();

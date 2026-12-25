@@ -256,6 +256,9 @@
       luz.position.set(CITY.x, MP.heightAt(CITY.x, CITY.z) + 18, CITY.z);
       luz.userData.boom = 'luz';
       boom.add(luz);
+      /* ...e a luz da granada, apagada, sai enquanto esta existe: uma luz a mais na conta
+         pedia de cada material um programa só para estes dois segundos (55 no celular) */
+      G.Grenades.boomLight.visible = false;
       MP.scene.add(boom);
     }
     function tickBoom(el) {
@@ -282,6 +285,7 @@
       if (!boom) return;
       MP.scene.remove(boom);
       boom = null;
+      G.Grenades.boomLight.visible = true;
     }
 
     /* ---------- timeline por frame ---------- */
@@ -404,8 +408,8 @@
 
     window.__CityDestruction = {
       get active() { return running; },
-      /* o ataque desta partida ainda não começou: dá tempo de aprontar o que falta */
-      get porVir() { return !!(cd && cd.eventId) && !running && done !== cd.eventId; },
+      /* a cidade desta partida ainda está de pé: dá tempo de aprontar o que falta para a queda dela */
+      get porVir() { return !!(cd && cd.eventId) && !(running && impactApplied) && done !== cd.eventId; },
       sync(next) {
         if (!next || !next.eventId) { cd = null; return; }
         cd = { ...(cd || {}), ...next };

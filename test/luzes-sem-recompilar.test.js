@@ -7,6 +7,8 @@
    pular da nave (o clarão da arma some com a arma), pôr o pé no chão
    (volta), a cidade cair (+2 ruínas +1 explosão), a explosão apagar.
    Com o cache de vídeo frio, 5,5 a 6,8 s de tela parada no impacto.
+   A explosão deixou de mudar a conta (2026-12-25): a luz dela entra no
+   lugar da luz da granada, e são 55 programas a menos no celular.
 
    Partida de verdade, do lobby ao fim da explosão da cidade, COM pixels
    (o harness desliga o render; aqui ele volta). A régua é do three: a
@@ -48,7 +50,7 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
     assert.equal(await h.play(() => !!window.__BR_active), false, 'cenário: no lobby de verdade a partida ainda não está ativa');
     // pixels de volta: o que se mede aqui é o que a GPU compila para desenhar
     await h.play(() => { delete window.__MP.composer.render; });
-    const t0 = Date.now(), ids = ['pos0', 'pos4', 'pos3', 'pos2'];
+    const t0 = Date.now(), ids = ['pos0', 'pos4', 'pos2'];
     while (!(await h.play(x => window.__game.prewarm.pronto(x), ids)) && Date.now() - t0 < 90000) await sleep(500);
     const lobby = await h.play(x => ({ pronto: window.__game.prewarm.pronto(x), programas: window.__MP.renderer.info.programs.length }), ids);
     t.diagnostic(`lobby pronto em ${((Date.now() - t0) / 1000).toFixed(1)} s, ${lobby.programas} programas`);
@@ -85,7 +87,8 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
         requestAnimationFrame(f);
         const cine = !!MP.state.cinematic;
         for (const p of r.info.programs) if (!tem.has(p)) { tem.add(p); if (cine) ligou.push(dono(p)); }
-        out.push([assinatura(), r.info.programs.length, window.__BR_debug.S.phase, cine]);
+        const b = scene.getObjectByName('cityBoom'), luz = b && b.children.find(o => o.isLight);
+        out.push([assinatura(), r.info.programs.length, window.__BR_debug.S.phase, cine, luz ? luz.intensity : -1]);
       })();
     });
     dono = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
@@ -127,7 +130,9 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
     t.diagnostic(trocas.map(x => `${x.de} → ${x.para} (${x.fase}): +${x.novos} programas${x.daNave ? ' [nave aparece, fora da conta]' : ''}`).join('\n'));
     assert.ok(naveVista, 'cenário: a nave nunca apareceu');
     const cine = a.findIndex(x => x[3]), volta = a.length - 1 - [...a].reverse().findIndex(x => x[3]);
-    assert.ok(cine > 0 && new Set(a.slice(cine, volta).map(x => x[0])).size >= 3, 'cenário: a cidade não caiu, ou a explosão não acendeu e apagou');
+    const acesa = a.findIndex(x => x[4] > 3), apagou = acesa + a.slice(acesa).findIndex(x => x[4] < 0);
+    assert.ok(cine > 0 && acesa > cine && apagou > acesa && apagou < volta, 'cenário: a cidade não caiu, ou a explosão não acendeu e apagou');
+    assert.equal(new Set(a.slice(cine, volta).map(x => x[0])).size, 2, 'a explosão mudou a conta de luzes: só a queda da cidade pode');
     assert.deepEqual(ligou, [], 'programas ligados com a cinemática do ataque andando');
     assert.equal(a[volta][1] - a[cine - 1][1], 0, 'a conta de programas mudou no ataque');
     assert.deepEqual(sobe.filter(x => x[2]), [], 'texturas subindo com a cinemática do ataque andando');
