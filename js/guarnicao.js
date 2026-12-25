@@ -218,10 +218,11 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (t < G.recua && G.abrigo >= 0) { if (seguir(e, o, G.abrigo, 3.6)) o.olhar = aoAlvo; return; }
     if (G.caca) {
       /* o respiro é de todos: no descanso do diretor quem vem para onde está. Menos os
-         últimos: quem limpou o morro não procura três homens parados num beco */
-      if ((D.calmo && d > 12 && !poucos) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
+         últimos (quem limpou o morro não procura três homens parados num beco) e quem o
+         chefe chamou: a luta com ele é um descanso só, do diretor, e ninguém chegava */
+      if ((D.calmo && d > 12 && !poucos && !G.escolta) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
       if (G.alvo < 0) G.alvo = A.no;
-      if (seguir(e, o, G.alvo, 3.8)) { G.ate = t + sorte(0.8, 1.8); G.alvo = R.vizinho(G.alvo, Math.floor(sorte(R.grau(G.alvo)))); }   // procura por perto
+      if (seguir(e, o, G.alvo, G.escolta && d > 14 ? 5 : 3.8)) { G.ate = t + sorte(0.8, 1.8); G.alvo = R.vizinho(G.alvo, Math.floor(sorte(R.grau(G.alvo)))); }   // procura por perto
       return;
     }
     if (G.boca < 0) { o.olhar = aoAlvo; return; }

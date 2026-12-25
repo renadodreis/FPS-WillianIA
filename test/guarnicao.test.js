@@ -164,6 +164,19 @@ describe('Guarnição do morro', () => {
     assert.equal(perto.size, 6, `dos seis, chegaram ${perto.size} em 90 s`);
   });
 
+  /* a luta com o chefe segura o diretor em descanso até o fim: quem ele chamava andava 15 s
+     e parava no beco, com "dois seguranças a caminho" na tela */
+  it('quem o chefe chama vem mesmo no respiro, e ainda assim não fere quem não o provocou', async () => {
+    let chegaram = 0, chamados = 0, longe = 0;
+    for (let s = 1; s <= 3; s++) {
+      const c = M.morro.chefe, P = await noMorro(M, { semente: s, onde: { x: c.x, y: c.y + 0.5, z: c.z }, guarnicao: { chefe: { vivo: () => true } } }), respira = () => { P.D.fase = 'DESCANSO'; };
+      P.passo(1, respira); P.G.reforco(4, c); const vem = P.G.tropa.filter(e => e.guarda.escolta), veio = new Set(), d = e => e.group.position.distanceTo(P.player.pos); chamados += vem.length; longe = Math.max(longe, ...vem.map(d));
+      P.passo(45, () => { respira(); for (const e of vem) if (d(e) < 14) veio.add(e); }); chegaram += veio.size;
+      assert.equal(dano(P), 0, `semente ${s}: ${dano(P)} de dano no respiro`);
+    }
+    assert.ok(longe > 25, `cenário: o mais longe estava a ${longe.toFixed(0)} m`); assert.equal(chegaram, chamados, `dos ${chamados} chamados, ${chegaram} chegaram em 45 s`);
+  });
+
   /* quem é de posto recua sem escolher abrigo (sai da beira e pronto): chamado para a rua
      no meio do recuo, não tinha para onde ir, e o laço do jogo caía em todo quadro */
   it('ferido no posto e chamado para a rua no mesmo instante, ele vem; e o laço não cai', async () => {
