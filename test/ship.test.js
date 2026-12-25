@@ -287,6 +287,9 @@ describe('Nave — cabine caminhável (browser)', { skip: !CHROME && 'sem Chrome
   });
 
   it('16.13 — voo não vaza geometria; contagens documentadas', async () => {
+    /* no voo o aquecimento ainda desenha uma vez cada peça que a queda da cidade vai pedir (js/prewarm.js, `prova`), e a
+       geometria delas sobe ali, pela primeira e única vez. Vazamento é o que continua crescendo DEPOIS dele */
+    await h.page.waitForFunction(() => window.__game.prewarm.pronto(['pos0', 'pos2']), { timeout: 60000, polling: 250 });
     const r = await h.play(async () => {
       const dbg = window.__BR_debug, MP = window.QA.MP, G = window.QA.G;
       window.__BR_shipManual = false; // caminhada automática de verdade
