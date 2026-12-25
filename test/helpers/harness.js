@@ -346,6 +346,10 @@ async function bootGame({
       pos() { const P = window.QA.MP.player.pos; return [P.x, P.z, P.y]; },
     };
   }, autoStart, online);
+  /* O MORRO NA CENA. A malha dele é montada com o menu na tela, e o clique do jogador espera
+     por ela (até 1 s); o `forceStart` não espera, e quem para o laço logo depois ficava sem
+     morro: 17 dos 41 homens da guarnição "sem piso desenhado" (test/guarnicao-jogo). */
+  if (autoStart) await page.waitForFunction('!window.__game.Structures.favela.desenho.falta', { timeout: 30000, polling: 30 });
 
   return {
     browser, page, srv, port, pageErrors, consoleErrors, requestFailures,
