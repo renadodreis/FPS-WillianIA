@@ -11,7 +11,7 @@ import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte } from './favelaatlas.js';
 import { TIPOS, RECUO, doEixo } from './favelamoveis.js';
 import { cordao, quente } from './favelalugares.js';
-import { muroSolto } from './favelaparede.js';
+import { muroSolto, deQuintal } from './favelaparede.js';
 
 const PI = Math.PI;
 const ROUPA = [0xe8e2d4, 0xc8452f, 0x2f6da8, 0xf0c030, 0x3f8a5a, 0xd86a9a, 0x2a2d38, 0xf08a3c, 0x8fc4d8, 0x7a4a9a];
@@ -253,7 +253,7 @@ function mato(K) {
     else if (tufos < 44 && livre(x, z, 0.35)) { tufos++; capim(K, o, x, y, z, r); }
   }
   // o terraço pequeno atrás do arrimo é quintal: a bananeira passa por cima do muro e a rua vê
-  for (const p of K.pecas) if (p.parte === 'aterro' && (p.x1 - p.x0) * (p.z1 - p.z0) < 20) {
+  for (const p of K.pecas) if (deQuintal(p)) {
     const o = K.casca[K.B(p.z0)], z = p.z0 + (p.z1 - p.z0) * (0.35 + r() * 0.3); bananeira(K, o, p.x0 + 0.55, p.y1, z, r);
     for (const k of [0.15, 0.85]) capim(K, o, p.x0 + 0.3 + r() * (p.x1 - p.x0 - 0.6), p.y1, p.z0 + (p.z1 - p.z0) * k, r);
   }

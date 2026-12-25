@@ -29,7 +29,8 @@
    Mutantes, um a um, na árvore de hoje:
    a. `temTerra` pelo peso do ponto, e não pelo que a tela interpola (js/faveladesenho.js): 3 folhas na calçada; sem olhar a terra, 32;
    b. `tapado` sem o piso do quintal (js/favelaenfeites.js): capim saindo do cimento em (489,9; 85,5);
-   c. `rasantes` só com o terraço que encosta na tinta (js/favelaparede.js): fresta de 4,5 cm em 9 pontos;
+   c. `rasantes` só com o terraço que encosta na tinta (js/favelaparede.js): fresta de 4,5 cm em 9 pontos; `cimentado` sem os
+      terraços (js/faveladesenho.js): terra cortada em linha reta na beira do cimento em 15 pontos;
    d. sem `calco`: primeiro degrau de 38 cm; sem `lancesSoltos`: 143 de 32 a 41 cm, e sem o patamar nele: o pé 13 cm acima do último
       degrau, em 19 pontos; a caixa no meio da rampa, e não um quarto de espelho acima do pé dela (`escada`, js/favela.js): o pé até
       18 cm dentro do degrau, em 414 pontos; a rampa das bocas de beco e a da capela como eram (`degrausDasBocas`): 155 e 58;
@@ -122,12 +123,12 @@ describe('Morro do Vagalume: o acabamento', () => {
       }
       return l;
     });
-    let beiras = 0; nada(({ m, L, H }) => {
+    let beiras = 0; nada(({ m, L, H, cimento }) => {                                   // e a terra não começa em linha reta na beira do cimento dele
       const aterros = m.pecas.filter(p => p.parte === 'aterro');
       return aterros.flatMap(p => lados(p).flatMap(([eixo, f, s]) => [0.1, 0.3, 0.5, 0.7, 0.9].flatMap(k => {
         const em = d => (eixo === 'x' ? [f + s * d, p.z0 + (p.z1 - p.z0) * k] : [p.x0 + (p.x1 - p.x0) * k, f + s * d]), fora = em(0.1), segue = aterros.some(q => q !== p && dentro(q, ...fora) && Math.abs(q.y1 - p.y1) < 1e-3) || [0.05, 0.3].every(d => Math.abs(H(...em(d)) - p.y1) < 0.03);
         if (!segue || m.pecas.some(b => b !== p && b.parte !== 'aterro' && !b.noBullet && dentro(b, ...fora, 0.1) && b.y0 < p.y1 + 0.1 && b.y1 > p.y1 + 0.02)) return [];       // só onde o chão continua na mesma cota
-        beiras++; const [a, b] = [-0.01, 0.01].map(d => L.piso(...em(d), p.y1 + 0.2)[0]); return Math.abs(a - b) > 0.02 ? [`${em(0).map(q => q.toFixed(1)).join('; ')}: ${(Math.abs(a - b) * 100).toFixed(1)} cm`] : [];
+        beiras++; const [a, b] = [-0.01, 0.01].map(d => L.piso(...em(d), p.y1 + 0.2)[0]), [de, c] = [-0.05, 0.05].map(d => cimento(...em(d), p.y1 + 0.2)), onde = em(0).map(q => q.toFixed(1)).join('; '); return Math.abs(a - b) > 0.02 ? [`${onde}: ${(Math.abs(a - b) * 100).toFixed(1)} cm`] : de === 1 && c >= 0 && c < 0.5 ? [`${onde}: terra`] : [];
       })));
     }); assert.ok(beiras > 30, `cenário: ${beiras} pontos de beira`);
   });

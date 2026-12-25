@@ -20,7 +20,7 @@ import { Obra, E, clamp } from './favelaobra.js';
 import { PELE as P, TRACO as T, CIMENTO, pilhaDePeles, mapaDeLuz, peleDaFavela } from './pelefavela.js';
 import { atlasDaFavela } from './favelaatlas.js';
 import { moveisDaFavela, doEixo } from './favelamoveis.js';
-import { SOBE, jeitoDaCasa, paredes } from './favelaparede.js';
+import { SOBE, deQuintal, jeitoDaCasa, paredes } from './favelaparede.js';
 import { fachadas } from './favelafachada.js';
 import { desenharMoveis } from './favelapecas.js';
 import { enfeitar } from './favelaenfeites.js';
@@ -211,15 +211,18 @@ function fora(a, b, c, d, f) {
   const p = Math.max(a, f.x0), q = Math.min(b, f.x1); return [[a, p, c, d], [q, b, c, d], [p, q, c, Math.max(c, f.z0)], [p, q, Math.min(d, f.z1), d]].filter(r => r[1] - r[0] > 0.01 && r[3] - r[2] > 0.01);
 }
 /* QUANTO DE CIMENTO TEM CADA PONTO DO CHÃO, de 0 (terra) a 1. O largo é todo cimentado; o resto, até 3 m de um caminho e
-   da porta de quem mora na rua, e em volta das casas. É medida contínua, e quem desenha a divisa é o ruído do shader: decidido
-   por ladrilho, o largo saía cortado a faca, metade terra, e na encosta a terra tapava o pé das casas */
+   da porta de quem mora na rua, em volta das casas e na beira de terraço de cimento. É medida contínua, e quem desenha a
+   divisa é o ruído do shader: decidido por ladrilho, o largo saía cortado a faca, metade terra, e na encosta a terra tapava
+   o pé das casas */
 function cimentado(K) {
-  const visto = new Map(), daRua = K.casas.filter(c => c.x0 < 466);
+  const visto = new Map(), daRua = K.casas.filter(c => c.x0 < 466), terracos = K.pecas.filter(p => p.parte === 'aterro' && !deQuintal(p));
+  const longe = (c, x, z) => Math.max(c.x0 - x, x - c.x1, c.z0 - z, z - c.z1);
   return (x, z) => {
     const k = Math.round(x * 100) * 1e5 + Math.round(z * 100); let w = visto.get(k);
     if (w === undefined) {
       w = Math.max(1 - suave(K.daRota(x, z), 3, 4.8), suave(z, -1, 2) * (1 - suave(z, 43, 46)) * (1 - suave(x, 466, 469)));
-      if (w < 1) for (const c of K.casas) w = Math.max(w, 1 - suave(Math.max(c.x0 - x, x - c.x1, c.z0 - z, z - c.z1), 2.4, 4));
+      if (w < 1) for (const c of K.casas) w = Math.max(w, 1 - suave(longe(c, x, z), 2.4, 4));
+      if (w < 1) for (const c of terracos) w = Math.max(w, 1 - suave(longe(c, x, z), 1, 2.8));
       if (w < 1) for (const c of daRua) if (x < c.x0) w = Math.max(w, 1 - suave(Math.max(c.x0 - x - 4, c.z0 - z, z - c.z1), 2.4, 4));
       visto.set(k, w);
     }

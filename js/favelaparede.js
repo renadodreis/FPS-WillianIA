@@ -225,7 +225,9 @@ const CARA = {
   torre: [P.PEDRA, 0x7d7263, P.LAJE, 0xa8a195], reservatorio: [P.PINTURA, 0xe8a018, P.CIMENTO, 0x5f7f9a, { luz: 0.2 }], mastro: [P.LISTRA, 0xd8392b, P.LISO, 0xd8392b, { tr: T.GIRA }],
   cercaviva: [P.FOLHA, 0x4f8a3c, P.FOLHA, 0x66a548], palco: [P.LISO, 0x1a1a20, P.MADEIRA, 0x4a3426], mesadesom: [P.LISO, 0x1d1d24, P.LISO, 0x2a2a34], barraca: [P.MADEIRA, 0x8a4f2c, P.ZINCO, 0xa9b0b2], som: [P.LISO, 0x17171c, P.LISO, 0x17171c],
 };
-const QUINTAL = [P.CONCRETO, 0xa79d8d, P.TERRA, 0x8a6242];               // o terraço pequeno do arrimo é terra de planta
+/* o terraço pequeno do arrimo é quintal, de terra de planta; o grande é de cimento */
+export const deQuintal = b => b.parte === 'aterro' && (b.x1 - b.x0) * (b.z1 - b.z0) < 20;
+const QUINTAL = [P.CONCRETO, 0xa79d8d, P.TERRA, 0x8a6242];
 /* o que segura o morro na beira da pista: pedra, ou concreto; o contraforte é sempre concreto */
 const ARRIMO = { pedra: [P.PEDRA, 0x968a7a, P.CONCRETO, 0xaca393], concreto: [P.CONCRETO, 0xb2a898, P.CONCRETO, 0xaca393] };
 /* pele e cor do lado de uma peça avulsa: quem cola desenho em cima repete a tinta dela */
@@ -303,7 +305,7 @@ function muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao) {
 function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre, chao, dentro) {
   const sem = Math.floor((b.x0 * 7.3 + b.z0 * 3.1) * 10) & 255, topo = l === 'T', lx = b.x1 - b.x0, lz = b.z1 - b.z0;
   if (muroSolto(b)) { padraoDeLuz(o, l, f, u0, u1, v0, v1, sem); return; }
-  const q = b.parte === 'muro' && !nobre ? [P.PEDRA, 0x9a9184, P.CONCRETO, 0xa39a8c] : rico && NOBRE[b.parte] ? NOBRE[b.parte][rico - 1] : b.parte === 'aterro' && lx * lz < 20 ? QUINTAL : tintaAvulsa(b) || CARA.degrau, op = q[4] || {};
+  const q = b.parte === 'muro' && !nobre ? [P.PEDRA, 0x9a9184, P.CONCRETO, 0xa39a8c] : rico && NOBRE[b.parte] ? NOBRE[b.parte][rico - 1] : deQuintal(b) ? QUINTAL : tintaAvulsa(b) || CARA.degrau, op = q[4] || {};
   const tr = (op.tr || 0) | (dentro ? T.DENTRO : 0) | (b.parte === 'prancha' && lx < lz ? T.GIRA : 0), e = E(topo ? q[2] : q[0], topo ? q[3] : q[1], { sem, luz: op.luz || (dentro ? 0.5 : 0), tr, ao0: l === 'B' ? 0.7 : AO_PE, ao: l === 'B' ? 0.7 : 1 });
   if (nobre && b.parte === 'muro' && !topo && v1 - v0 > 0.5) { muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao); return; }
   if (b.parte === 'reservatorio' && !topo && l !== 'B') { o.face(l, f, u0, u1, v0, v1, E(P.LETREIRO, 0xffffff, { luz: 1 }), uvDaArte('muralCopa'), true); return; }
