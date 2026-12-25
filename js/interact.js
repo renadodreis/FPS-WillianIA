@@ -87,13 +87,13 @@ export function pontoDeAlcance(out, corpo, cabeca, foraM) {
 }
 
 export function createInteract(deps) {
-  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, isMobile,
+  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets,
     /* Pose de MUNDO da cabeça (preenche e devolve o alvo), ou null fora de XR;
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
-    cabecaXR = null, foraXR = null, Pickups = null } = deps;
-  /* no celular não existe tecla: o aviso cita o botão */
-  const USAR = isMobile ? 'USAR' : 'E';
+    cabecaXR = null, foraXR = null, Pickups = null,
+    // como se chama o controle de usar no aparelho que está na mão: a tecla que o jogador escolheu, o botão da tela, o do Touch
+    usar = () => 'E' } = deps;
   const pisoDoBau = s => pisoDe(s, heightAt);
   const mundo = { groundAt, heightAt, collide: Structures.collide, obstaclesNear, WATER_LEVEL };
   for (const s of Structures.chestSpots) {
@@ -160,7 +160,7 @@ export function createInteract(deps) {
   /* o toque simples no baú vazio não mexe na bolsa: diz como se guarda */
   function comoGuardar(s) {
     const min = Math.ceil((s.encheEm - agora) / 60);
-    centerMsg(sobra() ? `Baú: segure ${_emXR ? 'X' : USAR} para guardar o que sobra` : `Baú: vazio${min > 0 && min < 99 ? ` · enche de novo em ${min} min` : ''}`, 1600, RESPOSTA);
+    centerMsg(sobra() ? `Baú: segure ${usar()} para guardar o que sobra` : `Baú: vazio${min > 0 && min < 99 ? ` · enche de novo em ${min} min` : ''}`, 1600, RESPOSTA);
   }
   function chestSwap() {
     if (guardado() > 0) {
@@ -231,15 +231,16 @@ export function createInteract(deps) {
   }
   /* o texto do prompt muda quando o jogador troca de alvo, não a 60 Hz —
      reescrever innerHTML todo frame era um parse de HTML por frame */
-  let promptTxt = null, promptOpacity = null;
+  let promptTxt = null, promptNome = '', promptOpacity = null;
   let promptSegura = -1, promptDeSegurar = false;
   function setPrompt(txt, segura = 0, deSegurar = false) {
     // no celular é por esta classe que o dedo sabe segurar a tecla (js/touchcontrols.js)
     if (deSegurar !== promptDeSegurar) { ui.prompt.classList.toggle('segurar', deSegurar); promptDeSegurar = deSegurar; }
     if (segura !== promptSegura) { ui.prompt.style.setProperty('--segura', segura); promptSegura = segura; }
-    if (txt !== null && txt !== promptTxt) {
-      ui.prompt.innerHTML = `<b>${USAR}</b> &nbsp;${txt}`;
-      promptTxt = txt;
+    const nome = txt === null ? promptNome : usar();
+    if (txt !== null && (txt !== promptTxt || nome !== promptNome)) {
+      ui.prompt.innerHTML = `<b></b> &nbsp;${txt}`; ui.prompt.firstChild.textContent = nome;
+      promptTxt = txt; promptNome = nome;
     }
     const op = txt === null ? '0' : '1';
     if (op !== promptOpacity) { ui.prompt.style.opacity = op; promptOpacity = op; }
