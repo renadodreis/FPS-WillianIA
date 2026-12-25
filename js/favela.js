@@ -256,7 +256,7 @@ function abrirObra(fav, heightAt) {
     for (const f of guarda) {                // no lado de fora da faixa, com o topo rente à rampa
       const d = { L: [x1, x1 + 0.08], O: [x0 - 0.08, x0], N: [z0 - 0.08, z0], S: [z1, z1 + 0.08] }[f];
       const g = (u, v, y) => (emX ? caixa(u, v, base, y, d[0], d[1], 'vao', { noBullet: true }) : caixa(d[0], d[1], base, y, u, v, 'vao', { noBullet: true }));
-      for (let i = 0; i < n; i += 2) { const k = Math.min(n, i + 2); g(r0 + L * i / n, r0 + L * k / n, Math.min(em(i), em(k))); }
+      for (let i = 0, k; i < n; i = k) { k = Math.min(n, i + (i ? 3 : 2)); g(r0 + L * i / n, r0 + L * k / n, Math.min(em(i), em(k))); }
       g(mais ? r1 : p, mais ? q : r0, b - 0.02);
     }
     if (fecha) { const u = mais ? q : p - 0.1; fatia(u, u + 0.1, base, b - 0.2, 'parede'); }
@@ -599,16 +599,17 @@ function fazerLugares(O, C) {
 
 /* ---------------- os muros: a divisa do morro e o da mansão ---------------- */
 function erguerMuros(O) {
-  /* muro em trechos, com o topo `alto` acima do chão mais alto dos dois lados: ninguém pula */
+  /* muro em trechos, com o topo `alto` acima do chão mais alto dos dois lados: ninguém pula.
+     Na divisa conta também o chão a 3 m: a encosta de fora sobe, e quem corre de lá passava por cima */
   const muro = (x0, x1, z0, z1, alto, parte = 'muro', trecho = 4.2) => {
     const emX = x1 - x0 > z1 - z0, L = emX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(L / trecho));
     for (let i = 0; i < n; i++) {
       const u = L * i / n, v = L * (i + 1) / n, [a, b, c, d] = emX ? [x0 + u, x0 + v, z0, z1] : [x0, x1, z0 + u, z0 + v];
-      O.caixa(a, b, O.fundo(a, b, c, d), O.cume(a - 0.6, b + 0.6, c - 0.6, d + 0.6) + alto, c, d, parte);
+      const longe = parte === 'divisa' && a > 488 ? O.cume(a - 3, b + 3, c - 3, d + 3) + 1.9 : -99;
+      O.caixa(a, b, O.fundo(a, b, c, d), Math.max(longe, O.cume(a - 0.6, b + 0.6, c - 0.6, d + 0.6) + alto), c, d, parte);
     }
   };
-  muro(frenteEm(-38), 539.6, -38.1, -37.8, 2.6, 'divisa');
-  muro(frenteEm(88.4), 539.6, 88.1, 88.4, 2.6, 'divisa');
+  for (const [z0, z1] of [[-38.1, -37.8], [88.1, 88.4]]) { muro(frenteEm(z0), 539.6, z0, z1, 2.6, 'divisa'); muro(539.6, 549.8, z0, z1, 2.6, 'divisa', 5.1); }       // até a borda do mapa: o jogador para em x 539, o carro não
   O.caixa(517.4, 519.85, 22.5, 25.8, 25.2, 25.4, 'muro');       // a ponta do beco S6
   muro(535, 535.25, 50.15, 82.4, 2.6, 'muro', 8);                          // o arrimo da mata, a leste do último beco
   muro(533, 535, 59.6, 59.85, 2.4); muro(472.3, 472.7, 4.5, 5.5, 2.4); muro(502.3, 502.7, -7, -5.4, 2.4);      // muros de ponta: cortam a visada do pátio e das bocas de viela
@@ -622,6 +623,22 @@ function erguerMuros(O) {
     O.fina(a - 0.25, b + 0.25, y + 0.4, y + 0.62, z0 - 0.2, z1 + 0.2, 'verga');
   }
   return [{ x0: 533.2, x1: 536.6, z: 0, y: O.y0 + T }, { x0: 531, x1: 534.4, z: 50, y: O.y0 + T }];
+}
+
+/* ---------------- a torre: a caixa-d'água do morro, no canto do terreno da mansão ----------------
+   O marco da estrada: as casas da frente tapam a mansão de quase todo o asfalto, e o
+   reservatório, 13 m acima do telhado dela, passa por cima de todas. O pé é a casa de
+   bombas, mais alta que o pulo: sem piso, quem subisse nela afundava. */
+const TORRE = Object.freeze({ x: 522.2, z: 2.2, BASE: 2.1, PE: T + 2.7, VAO: 1.75, PERNA: 0.25, COPA: 3.4, y0: T + 19.4, y1: T + 24 });
+function erguerTorre(O) {
+  const { x, z, BASE, PE, VAO, PERNA, COPA, y0, y1 } = TORRE, quadro = r => [x - r, x + r], [cx0, cx1] = quadro(COPA), [cz0, cz1] = [z - COPA, z + COPA];
+  O.caixa(...quadro(BASE), O.fundo(...quadro(BASE), z - BASE, z + BASE), PE, z - BASE, z + BASE, 'torre');
+  for (const a of [-VAO, VAO]) for (const b of [-VAO, VAO]) O.caixa(x + a - PERNA, x + a + PERNA, PE, y0, z + b - PERNA, z + b + PERNA, 'torre');
+  O.caixa(...quadro(0.4), PE, y0, z - 0.4, z + 0.4, 'torre');       // a prumada
+  for (const y of [T + 8, T + 13.5]) O.fina(...quadro(VAO + 0.35), y, y + 0.22, z - VAO - 0.35, z + VAO + 0.35, 'torre');
+  O.caixa(cx0, cx1, y0, y1, cz0, cz1, 'reservatorio'); O.piso(cx0, cx1, cz0, cz1, y1);
+  O.caixa(x - 0.1, x + 0.1, y1, y1 + 4.5, z - 0.1, z + 0.1, 'mastro');
+  return { x, z, y: O.y0 + y1 + 4.5, copa: { x0: cx0, x1: cx1, y0: O.y0 + y0, y1: O.y0 + y1, z0: cz0, z1: cz1 } };
 }
 
 /* ---------------- a mansão do chefe ---------------- */
@@ -846,7 +863,7 @@ function juntarPisos(pisos) {
 function montar(fav, heightAt) {
   const O = abrirObra(fav, heightAt), arrimos = erguerArrimos(O), bocas = degrausDasBocas(O), C = levantarCasas(O);
   ligarLajes(O, C);
-  const L = fazerLugares(O, C), portoes = erguerMuros(O), X = erguerMansao(O, C), R = tracarRotas(O, C, L, X), g = porGente(O, C, L, X, R), y0 = O.y0;
+  const L = fazerLugares(O, C), portoes = erguerMuros(O), torre = erguerTorre(O), X = erguerMansao(O, C), R = tracarRotas(O, C, L, X), g = porGente(O, C, L, X, R), y0 = O.y0;
   const vias = [];                         // o pavimento dos becos, trecho a trecho: só desenho
   for (const [id, b] of Object.entries(BECOS)) {
     const q = bocas.find(p => p.id === id), l = LADEIRAS.find(p => p[0] === id), za = q && q.z0 > 22 ? q.z1 : b.z0, zb = q && q.z0 < 22 ? q.z0 : l ? l[1] : b.z1;      // só o trecho plano
@@ -859,10 +876,12 @@ function montar(fav, heightAt) {
     ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + (v.f.baixo ? v.a : O.cume(v.x0, v.x0, v.z0, v.z1)), y1: y0 + v.b, uso: 'viela' }))];
   juntarPisos(O.pisos);
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
-    lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, bocas, ladeiras, arrimos, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
+    lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, bocas, ladeiras, arrimos, frades: L.frades, marcos: { ...L.marcos, torre }, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
   reservas.set(montada, () => reservar(montada, fav, heightAt));
   montada.moveis = moveisDaFavela(montada, heightAt);
   for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
+  /* o miolo, a mais de 3,5 m de onde um veículo chega: não vira corpo da física deles, que custa a cada passo em qualquer ponto do mapa */
+  for (const p of montada.pecas) if (p.x0 > Math.max(468, frenteEm(p.z0) + 6, frenteEm(p.z1) + 6) && p.x1 < 534 && p.z0 > F.Z0 + 7 && p.z1 < F.Z1 - 7) p.semCarro = true;
   return montada;
 }
 

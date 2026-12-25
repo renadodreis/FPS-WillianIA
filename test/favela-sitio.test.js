@@ -25,7 +25,8 @@
   11. sem os degraus das bocas (`BOCAS` vazia): 2,01 m de terra dentro do beco N5; com a rampa
       do pé no chão do beco: o pé a 1,01 m do degrau;
   12. a mata subindo já atrás da parede da mansão: 0,65 m de terra dentro da garagem;
-  13. a viela da S2 na célula da escadaria (z 28,7): 0,54 m de terra por cima dos degraus.
+  13. a viela da S2 na célula da escadaria (z 28,7): 0,54 m de terra por cima dos degraus;
+  14. a torre 10 m mais baixa: só 31 % do asfalto a vê (sem torre, a mansão aparece em 8 a 26 %).
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -147,6 +148,18 @@ describe('Morro do Vagalume: o sítio', () => {
         if (Math.abs(degrau - pe) > 0.36) acusa(Math.abs(degrau - pe), `boca do ${b.id}: o pé a ${(degrau - pe).toFixed(2)} m do degrau em (${x.toFixed(1)}, ${z.toFixed(1)})`);
       }
       assert.equal(erro, ''); assert.ok(n > 6000, `só ${n} amostras`);
+    }
+  });
+
+  it('da estrada se sabe onde é o morro: a torre da mansão aparece em mais da metade do asfalto a até 190 m', async () => {
+    for (const s of BEIRA) {
+      const { t, paredes } = await mundoReal(s), m = Fav.montadaDe(t.heightAt), C = m.marcos.torre.copa, q = Par.criarConsultaParedes(paredes);
+      const pontos = t.heightAt.pista.circuito.pontos.filter(p => Math.hypot(p.x - 497, p.z - 25) <= 190).map(p => ({ x: p.x, y: t.heightAt(p.x, p.z) + 1.5, z: p.z }));      // o olho de quem dirige
+      const ve = (o, x, y, z) => { const d = Math.hypot(x - o.x, y - o.y, z - o.z), v = { x: (x - o.x) / d, y: (y - o.y) / d, z: (z - o.z) / d }; return q.raio(o, v, d) >= d - 0.05 && t.retaNoRelevo(o, v, d) >= d - 0.05; };
+      const partes = [0.1, 0.5, 0.9], copa = o => partes.some(a => partes.some(b => { const y = C.y0 + (C.y1 - C.y0) * a; return ve(o, C.x0 - 0.02, y, C.z0 + (C.z1 - C.z0) * b) || ve(o, C.x0 + (C.x1 - C.x0) * b, y, o.z < C.z0 ? C.z0 - 0.02 : C.z1 + 0.02); }));
+      const n = pontos.filter(copa).length / pontos.length;
+      assert.ok(pontos.length > 100 && n > 0.5, `semente ${s}: a torre só aparece em ${(100 * n).toFixed(0)} % de ${pontos.length} pontos da estrada`);
+      const base = m.pecas.find(p => p.parte === 'torre'); assert.ok(base.x1 - base.x0 > 3 && base.y0 < t.heightAt(m.marcos.torre.x, m.marcos.torre.z), `semente ${s}: a torre não está apoiada`);
     }
   });
 

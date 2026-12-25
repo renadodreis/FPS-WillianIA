@@ -13,10 +13,14 @@
    4. os dois lados da quina encostados (LADO 5,2/7,4 e LARGO 2,4): 27,5 m de visada;
    5. muro da mansão com 1,4 m: pula-se, e a sala do chefe fica a 20,5 s;
    6. muro de trás com as pontas fechadas: 2 000 lugares de onde não se volta;
-   7. boca sem frade: o carro entra; frade tapando a viela: a subida norte some;
+   7. boca sem frade: o carro entra; frade tapando a viela: a subida norte some; muro de
+      divisa só até x 539,6, o limite do jogador: o carro dá a volta e entra em 49 lugares;
+      a marca `semCarro` desde a linha da frente: 45 peças que ele alcança sem corpo na física;
    8. folga da rota nos móveis a 0,35 m: com o morro cheio, 52 rotas travam; a 1,2 m:
       a regra recusa 807 caixas que não atrapalham ninguém; sem a chegada do carro
-      reservada, o largo não o recebe.
+      reservada, o largo não o recebe;
+   9. divisa em trechos de 5 m medida só pelo chão rente: 6 pulos da encosta de fora caem
+      no campinho, e a sala do chefe fica a 21,8 s.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -31,7 +35,7 @@ async function morro(semente) {
   if (prontos.has(semente)) return prontos.get(semente);
   const F = await importar('favela.js'), { t, paredes } = await mundoReal(semente), m = F.montadaDe(t.heightAt);
   for (const p of m.pisos) t.platforms.push(p);
-  const M = { t, m, y0: t.heightAt.favela.y0, paredes: paredes.filter(b => b.x1 > 420 && b.z1 > -70 && b.z0 < 120) };
+  const M = { t, m, y0: t.heightAt.favela.y0, paredes: paredes.filter(b => b.x1 > 420 && b.z1 > -90 && b.z0 < 140) };
   prontos.set(semente, M); return M;
 }
 /* o asfalto em frente ao morro: de onde se chega */
@@ -53,15 +57,17 @@ async function semPasso(Passo, M, paredes) {
   }
   return [...falhas];
 }
-/* aonde um carro de 1,9 m de largura chega a partir do asfalto */
+/* aonde um carro de 1,9 m de largura chega a partir do asfalto, por dentro ou dando a volta: até a borda do mapa, que não o segura */
 function deCarro(M, paredes) {
-  const { t } = M, L = 0.95, P = 0.25, nx = 456, nz = 700, x0 = 425, z0 = -62, visto = new Uint8Array(nx * nz), pilha = [];
+  const { t } = M, L = 0.95, P = 0.25, nx = 499, nz = 880, x0 = 425, z0 = -85, visto = new Uint8Array(nx * nz), pilha = [];
   const perto = new Map(); for (const w of paredes) if (!w.noCollide) for (let a = Math.floor((w.x0 - L) / 4); a <= Math.floor((w.x1 + L) / 4); a++) for (let b = Math.floor((w.z0 - L) / 4); b <= Math.floor((w.z1 + L) / 4); b++) { const k = a * 4096 + b; if (!perto.has(k)) perto.set(k, []); perto.get(k).push(w); }
   const cabe = (x, z) => { const y = t.heightAt(x, z); return !(perto.get(Math.floor(x / 4) * 4096 + Math.floor(z / 4)) || []).some(w => w.y0 < y + 1.5 && w.y1 > y + 0.35 && Math.hypot(x - Math.max(w.x0, Math.min(w.x1, x)), z - Math.max(w.z0, Math.min(w.z1, z))) < L); };
   const poe = (i, j) => { if (i < 0 || j < 0 || i >= nx || j >= nz || visto[j * nx + i] || !cabe(x0 + i * P, z0 + j * P)) return; visto[j * nx + i] = 1; pilha.push(i, j); };
   for (const [x, z] of asfalto(M)) poe(Math.round((x - x0) / P), Math.round((z - z0) / P));
   while (pilha.length) { const j = pilha.pop(), i = pilha.pop(), h = t.heightAt(x0 + i * P, z0 + j * P); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if ((t.heightAt(x0 + (i + a) * P, z0 + (j + b) * P) - h) / P < 1.2) poe(i + a, j + b); }
-  return p => visto[Math.round((p.z - z0) / P) * nx + Math.round((p.x - x0) / P)] === 1 && Math.abs(p.y - t.heightAt(p.x, p.z)) < 0.6;
+  const chega = p => visto[Math.round((p.z - z0) / P) * nx + Math.round((p.x - x0) / P)] === 1 && Math.abs(p.y - t.heightAt(p.x, p.z)) < 0.6;
+  chega.aMenosDe = (d, q) => { for (let j = Math.max(0, Math.ceil((q.z0 - d - z0) / P)); z0 + j * P < q.z1 + d && j < nz; j++) for (let i = Math.max(0, Math.ceil((q.x0 - d - x0) / P)); x0 + i * P < q.x1 + d && i < nx; i++) if (visto[j * nx + i] && aCaixa(q, x0 + i * P, z0 + j * P) < d) return true; return false; };
+  return chega;
 }
 const LARGO = M => ({ x: 457.3, z: 22.5, y: M.t.heightAt(457.3, 22.5) });
 /* distância de um ponto à borda de uma caixa, na planta */
@@ -120,6 +126,26 @@ describe('Morro do Vagalume: os caminhos', () => {
     assert.equal(rota([VIELA_N, ESCADARIA, VIELA_S]), Infinity, 'as três bocas fechadas ainda deixam entrar: há uma quarta que ninguém planejou');
   });
 
+  it('por cima da divisa ninguém entra: de fora, correndo e pulando em 48 rumos, não se pousa dentro do morro', async () => {
+    for (const s of SEMENTES.slice(0, 6)) {
+      const M = await morro(s), { bate } = criarPasseio({ t: M.t, paredes: M.paredes, area: AREA }), dentro = [];
+      /* a oeste de x 486 o que há por trás dela é o telhado da casa da frente, que não leva a lugar nenhum (o caso acima) */
+      for (const [borda, lado] of [[88.4, 1], [-38.1, -1]]) for (let x = 486; x <= 539; x += 0.5) for (let k = 0.45; k < 8; k += 0.35) {
+        const z = borda + lado * k, y = M.t.heightAt(x, z); if (bate(x, y, z)) continue;
+        for (let r = 0; r < 48; r++) {
+          const dx = Math.cos(r * Math.PI / 24), dz = Math.sin(r * Math.PI / 24); if (dz * lado > -0.05) continue;
+          for (let T = 0.03; T < 2.4; T += 0.03) {
+            const X = x + dx * 8.6 * T, Z = z + dz * 8.6 * T, Y = y + 8.4 * T - 11 * T * T;
+            if (X < 486 || X > 539 || bate(X, Y, Z)) break;
+            if (T < 0.1 || M.t.groundAt(X, Z, Y - 0.5) < Y) continue;
+            if ((Z - borda) * lado < -0.7) dentro.push(`${rel(M, { x, y, z })} -> ${rel(M, { x: X, y: Y, z: Z })}`); break;
+          }
+        }
+      }
+      assert.equal(dentro.length, 0, `semente ${s}: ${dentro.length} pulos passam por cima do muro: ${dentro.slice(0, 3).join('  ')}`);
+    }
+  });
+
   it('nenhum beco deixa ver mais de 25 m em linha reta', async () => {
     const M = await morro(424242), S = await comEstruturas(M.paredes), { t, m } = M, becos = {};
     for (const v of m.vias) for (let x = v.x0 + 0.5; x < v.x1 - 0.2; x += 0.6) for (let z = v.z0 + 0.3; z < v.z1; z += 1) {
@@ -137,11 +163,15 @@ describe('Morro do Vagalume: os caminhos', () => {
     }
   });
 
-  it('carro não passa das bocas; o largo e a rua em frente recebem carro', async () => {
+  it('carro não passa das bocas nem dá a volta pelos fundos; o largo e a rua em frente recebem carro', async () => {
     for (const s of SEMENTES.slice(0, 4)) {
       const M = await morro(s), chega = deCarro(M, M.paredes);
       assert.deepEqual(M.m.caminhos.nos.filter(p => p.x > 466 && chega(p)).map(p => rel(M, p)), [], `semente ${s}: o carro entrou no morro`);
       assert.ok(chega(LARGO(M)), `semente ${s}: o largo não recebe carro`);
+      /* a peça que não vira corpo da física dos veículos (`semCarro`) tem de estar longe de todos eles */
+      const semCorpo = M.m.pecas.filter(p => p.semCarro && !p.noCollide), erro = semCorpo.filter(p => chega.aMenosDe(3.5, p));
+      assert.ok(semCorpo.length > 500, `só ${semCorpo.length} peças fora da física`);
+      assert.deepEqual(erro.map(p => `${p.parte} ${p.casa || ''} ${rel(M, { x: p.x0, y: p.y0, z: p.z0 })}`), [], `semente ${s}: ${erro.length} peças que um carro alcança não têm corpo`);
     }
   });
 
