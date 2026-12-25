@@ -31,7 +31,7 @@ const CARRO_M = 45, BAIXO_M = 40;             // carro (ou helicóptero baixo) a
 const VIZINHANCA_M = 60;                      // até onde o alarme tira gente do sossego
 const OUVE_M = 75;
 const CACADORES = 4, ULTIMOS = 3;             // quantos saem atrás dele; e quando sobram poucos, vêm todos
-const GESTO_S = 1.3, SOSSEGA_S = 40, FORA_S = 14, ACORDA_S = 12;
+const GESTO_S = 1.3, SOSSEGA_S = 40, FORA_S = 14, ACORDA_S = 12, PERGUNTA_S = 4;
 const ALCANCE = { laje: 58, vigia: 62, portao: 44, ronda: 38 };
 const NOME = { laje: 'Contenção', vigia: 'Fogueteiro', portao: 'Segurança', ronda: 'Soldado' };
 /* cor de roupa por papel, escura contra a parede clara; o olheiro é o de âmbar, para se saber de longe quem solta o foguete */
@@ -48,7 +48,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   const R = criarRotas(morro.caminhos), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
   const A = { ligado: false, x: 0, y: 0, z: 0, no: -1, novo: false, vistoEm: -99, suspeita: 0, quem: null, gestoAte: 0, foguetes: 0 };
   const tropa = [], _p = { x: 0, y: 0, z: 0 }, _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
-  let avancou = false, faltava = -1, corrida = 0;
+  let avancou = false, faltava = -1, corrida = 0, poucos = false;
   let agora = 0, olhaEm = 0, mediuEm = -1, tiroVisto = -99, dominado = false, escrito = '';
   const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const olheiro = e => e.alive && e.guarda.avisa > 0;
@@ -217,8 +217,9 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const aoAlvo = Math.atan2(A.x - p.x, A.z - p.z);
     if (t < G.recua && G.abrigo >= 0) { if (seguir(e, o, G.abrigo, 3.6)) o.olhar = aoAlvo; return; }
     if (G.caca) {
-      /* o respiro é de todos: no descanso do diretor quem vem para onde está */
-      if ((D.calmo && d > 12) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
+      /* o respiro é de todos: no descanso do diretor quem vem para onde está. Menos os
+         últimos: quem limpou o morro não procura três homens parados num beco */
+      if ((D.calmo && d > 12 && !poucos) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
       if (G.alvo < 0) G.alvo = A.no;
       if (seguir(e, o, G.alvo, 3.8)) { G.ate = t + sorte(0.8, 1.8); G.alvo = R.vizinho(G.alvo, Math.floor(sorte(R.grau(G.alvo)))); }   // procura por perto
       return;
@@ -333,7 +334,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
      dos becos, um em cada, entre 12 e 36 m de caminho do lugar */
   const _rua = [], porFalta = (a, b) => a.guarda.falta - b.guarda.falta;
   function distribuir() {
-    const dist = R.campo(A.no).dist, todos = vivos() <= ULTIMOS;
+    const dist = R.campo(A.no).dist, todos = poucos;
     _rua.length = 0;
     for (const e of tropa) {
       const G = e.guarda;
@@ -420,7 +421,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (t < olhaEm && olhaEm - t < 1) return;                          // o relógio volta a zero numa partida nova
     olhaEm = t + 0.25;
     const faltam = restam();
-    contar(faltam);
+    contar(faltam); poucos = vivos() <= ULTIMOS;
     if (!ativo() || dominado) return;
     if (!faltam) { dominar(); return; }
     const p = player.pos, chegando = !player.dead && dentro(p.x, p.z, CARRO_M);
@@ -431,9 +432,10 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
       const quem = motor ? olheiroPerto(p, 130) : A.suspeita && t - A.suspeita > 2.5 ? olheiroPerto(A, 80) : null;
       if (quem) { if (motor) esta(p.x, p.z, t); pedirRojao(quem, t); }
       if (A.suspeita && t - A.vistoEm > 10) A.suspeita = 0;
-      if (!chegando || vivos() > ULTIMOS || !dentro(p.x, p.z, 0)) return;
+      if (!chegando || !poucos || !dentro(p.x, p.z, 0)) return;
       esta(p.x, p.z, t); ligar();                                      // os últimos não esperam ser achados
     }
+    if (poucos && chegando && t - A.vistoEm > PERGUNTA_S && dentro(p.x, p.z, 0)) esta(p.x, p.z, t);
     /* tiro do jogador no meio do alarme diz onde ele está */
     if (lastShotInfo.t > tiroVisto) {
       tiroVisto = lastShotInfo.t;
@@ -447,7 +449,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   }
   /* JOGAR DE NOVO: vida, posto e posição o instantâneo do game.js repõe; daqui sai a memória */
   function recomecar() {
-    sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; olhaEm = 0; tiroVisto = -99; agora = 0;
+    sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; poucos = false; olhaEm = 0; tiroVisto = -99; agora = 0;
     for (const e of tropa) Object.assign(e.guarda, memoria());
     rojao.recomecar();
   }
