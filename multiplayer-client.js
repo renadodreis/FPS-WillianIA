@@ -766,6 +766,7 @@
        lado dele. (A etapa 1 precisava ESCONDER o lobby depois de 8 s pra
        devolver o menu ao jogador — escada que o menu único aposentou.) */
     socket.on('disconnect', () => {
+      window.__MP_ping = null;   // o último número da sala ficava na tela do solo inteiro
       const btn = document.getElementById('brStartBtn');
       if (btn) { btn.disabled = true; btn.textContent = '⚠ CONEXÃO CAIU — RECONECTANDO...'; }
     });

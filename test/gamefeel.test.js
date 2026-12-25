@@ -268,6 +268,18 @@ describe('game feel — combate', { skip: !CHROME && 'Chrome não encontrado' },
     assert.ok(r.cls.includes('danger'), 'jogador a um tiro da morte não foi avisado');
   });
 
+  /* quem está dentro do veículo que explode, ou que o servidor deu por morto, leva um golpe de 99999: o número ia
+     inteiro para a tela */
+  it('3 — o golpe que mata mostra a vida que levou, e não o tamanho da explosão', async () => {
+    await wait(800);
+    const r = await h.play(() => {
+      const MP = window.__MP, P = MP.player, el = document.getElementById('hfTook'), era = [window.__MP_respawn, window.__MP_died]; window.__MP_respawn = window.__MP_died = () => {};
+      window.QA.reset(30, 30); P.invulnUntil = 0; P.armor = 0; P.health = 37; el.className = ''; MP.playerDamage(99999, null, { type: 'explosion' });
+      const out = { txt: el.textContent, morto: P.dead }; P.dead = false; P.health = P.maxHealth; [window.__MP_respawn, window.__MP_died] = era; return out;
+    });
+    assert.ok(r.morto, 'cenário: não morreu'); assert.match(r.txt, /37/); assert.doesNotMatch(r.txt, /9999/);
+  });
+
   it('4 — escudo quebrando avisa (barra estilhaça) e só no frame da quebra', async () => {
     const r = await h.play(async () => {
       const MP = window.QA.MP;

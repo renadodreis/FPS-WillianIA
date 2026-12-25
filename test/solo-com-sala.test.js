@@ -311,6 +311,8 @@ describe('menu: SOLO com a sala no ar (Chrome headless)', { skip: !CHROME && 'Ch
       };
     });
     assert.ok(r.started, 'clique em SOLO com a sala no ar não iniciou a partida');
+    const cantoDoFps = await h.play(async () => { const de = window.__MP_ping; await new Promise(r => setTimeout(r, 1200)); return { de, txt: document.getElementById('fps').textContent }; });
+    assert.match(cantoDoFps.txt, /^\d+ FPS$/, `o ping da sala que ficou para trás seguia na tela do solo: ${JSON.stringify(cantoDoFps)}`);
     assert.ok(r.conversa.length, 'cenário: a sala não disse nada antes do solo');
     assert.deepEqual(r.conversa.filter(c => c.naTela), [], 'a conversa da sala ficou na tela do solo');
     assert.equal(r.pausado, false, 'a partida solo começou pausada');

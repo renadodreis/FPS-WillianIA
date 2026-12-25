@@ -3698,11 +3698,12 @@ function playerDamage(dmg, fromPos, cause) {
     dmg = shield.dmg;
     updateArmorHUD();
   }
+  const tirou = Math.min(dmg, player.health);   // o veículo que explode com você dentro dá 99999, e era esse o número na tela
   player.health -= dmg;
   // "quanto eu tomei?", "ainda tenho escudo?", "o próximo me mata?" —
   // as três respostas saem juntas, no mesmo instante do golpe
   const lethalNext = HitCore.lethalThreat(player.health, dmg);
-  if (dmg > 0 || shield.absorbed > 0) HitFeel.tookHit(dmg, shield.absorbed, lethalNext, fromPos);
+  if (dmg > 0 || shield.absorbed > 0) HitFeel.tookHit(tirou, shield.absorbed, lethalNext, fromPos);
   if (shield.broke) HitFeel.armorBreak();
   player.lastDamageT = state.gameTime;
   const causeType = cause && typeof cause.type === 'string' ? cause.type : 'environment';
