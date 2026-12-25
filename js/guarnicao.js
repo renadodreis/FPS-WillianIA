@@ -180,7 +180,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   function _alvo(e, x, y, z) { const q = e.guarda.ponto || (e.guarda.ponto = { x: 0, y: 0, z: 0 }); q.x = x; q.y = y; q.z = z; }
   /* sentinela olha para FORA do morro, e de vez em quando para trás: com a beira
      sorteada por igual, o porteiro dava as costas para a estrada por até 28 s com o
-     jogador parado a 14 m dele */
+     jogador parado a 27 m dele */
   function beiraDeFora(G) {
     const fora = Math.atan2(G.x - morro.chefe.x, G.z - morro.chefe.z); let m = null, nota = -9;
     for (const q of G.espias) { const n = 1.2 * Math.cos(q.a - fora) + sorte(2); if (n > nota) { nota = n; m = q; } }
