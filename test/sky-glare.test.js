@@ -7,8 +7,14 @@
    florescia — o horizonte inteiro virava borrão branco.
 
    Correção: a compressão vira uniform e acompanha o próprio halo. Fora do
-   golden hour o valor é EXATAMENTE o antigo, então o dia normal não muda
-   um pixel.
+   golden hour o valor é EXATAMENTE o antigo.
+
+   E o que ficou de fora daquela correção: de dia, com 1/0,55 de teto, o céu
+   rente ao chão ainda passava do limiar em volta toda, e o bloom punha um véu
+   branco no morro e nas árvores de 40 m em diante. Longe do sol e da lua a cor
+   agora para logo abaixo do limiar (js/env.js, `horizonteSemVeu`). O último
+   caso mede isso no céu desenhado, na luz linear da placa: sem a função,
+   2 a 37 % do anel de 0 a 16° acima do chão passa de 1.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -104,6 +110,30 @@ describe('Glare do céu (Chrome headless)', { skip: !CHROME && 'Chrome não enco
       return { limpo, chuva: ceu.material.uniforms.uGlare.value };
     });
     assert.ok(r.chuva > r.limpo, `chuva não apertou a compressão: ${r.limpo} -> ${r.chuva}`);
+  });
+
+  it('longe do sol o horizonte não passa do limiar do bloom, em hora nenhuma; o sol passa', async t => {
+    const r = await noCeu(() => {
+      const G = window.QA.G, MP = window.QA.MP, T = MP.THREE, R = MP.renderer, N = 64, alvo = new T.WebGLRenderTarget(N, N, { type: T.FloatType }), cena = new T.Scene(), lente = new T.PerspectiveCamera(30, 1, 0.1, 1000);
+      let ceu = null; MP.scene.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.sunPosition) ceu = o; });
+      const saida = {}, b = new Float32Array(N * N * 4), v = new T.Vector3(), sol = new T.Vector3();
+      for (const tod of [0.30, 0.42, 0.50, 0.60, 0.72]) {
+        G.Env.weather = 'limpo'; G.Env.tod = tod; window.QA.tick(4);
+        const pai = ceu.parent, q = { fora: 0, n: 0, pior: 0, sol: 0 }; cena.add(ceu); sol.copy(ceu.material.uniforms.sunPosition.value).normalize();
+        const olha = (az, el) => { lente.position.set(0, 0, 0); lente.lookAt(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)); lente.updateMatrixWorld(true); R.setRenderTarget(alvo); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, N, N, b); };
+        const cada = f => { for (let i = 0; i < N * N; i++) { v.set((i % N + 0.5) / N * 2 - 1, (Math.floor(i / N) + 0.5) / N * 2 - 1, 0.5).unproject(lente).normalize(); f(b[i * 4] * 0.299 + b[i * 4 + 1] * 0.587 + b[i * 4 + 2] * 0.114, v); } };
+        for (let k = 0; k < 12; k++) { olha(k * Math.PI / 6, 0.14); cada((l, d) => { if (d.y < 0 || d.y > 0.28 || d.dot(sol) > 0.994) return; q.n++; if (l > 1) q.fora++; q.pior = Math.max(q.pior, l); }); }
+        olha(Math.atan2(sol.z, sol.x), Math.asin(sol.y)); cada((l, d) => { if (d.dot(sol) > 0.9995) q.sol = Math.max(q.sol, l); });
+        pai.add(ceu); saida[tod] = q;
+      }
+      R.setRenderTarget(null); return saida;
+    });
+    t.diagnostic(JSON.stringify(r));
+    for (const [tod, q] of Object.entries(r)) {
+      assert.ok(q.n > 10000, `cenário: só ${q.n} pixels de horizonte às ${tod}`);
+      assert.equal(q.fora, 0, `às ${tod}, ${(q.fora / q.n * 100).toFixed(0)}% do horizonte passa do limiar (até ${q.pior.toFixed(2)}): vira véu branco no que se recorta nele`);
+      assert.ok(q.sol > 1, `às ${tod} o sol chega a ${q.sol.toFixed(2)}: não floresce mais`);
+    }
   });
 
   it('boot limpo: sem erro de console nem pageerror', () => {
