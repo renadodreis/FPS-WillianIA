@@ -1592,6 +1592,8 @@
   .ganho.ammo { --cor: #ffd21e; } .ganho.med, .ganho.vida { --cor: #ff3b3b; } .ganho.nade { --cor: #7dff3a; }
   .ganho.meat { --cor: #ff9a5a; } .ganho.colete, .ganho.conserto { --cor: #2fd0ff; }
   .invItem[hidden] { display: none; }
+  /* ação de SEGURAR (guardar no baú): o aviso se enche enquanto a tecla está embaixo */
+  #prompt, html.mobile #prompt { background-image: linear-gradient(90deg, rgba(255,215,106,.5) calc(var(--segura, 0) * 100%), transparent 0); }
   /* os 150 do colete pesado, com marca nos 50 e nos 100 */
   #armorBar { position: relative; }
   #armorBar::after { content: ''; position: absolute; inset: 0;
