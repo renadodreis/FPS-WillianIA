@@ -398,7 +398,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (dominado) return;
     dominado = true; sossegar();
     addScore(2000, true);
-    dizer({ titulo: 'MORRO DOMINADO', sub: `${morro.lugar.nome} é seu · o baú da mansão abriu · +2000 pts`, cor: '#7ee081', prio: 'vitoria' });
+    dizer({ titulo: 'MORRO DOMINADO', sub: 'o baú da mansão abriu · +2000 pts', cor: '#7ee081', prio: 'vitoria' });
   }
   /* SÓ CORRER NÃO LEVA À MANSÃO. Quem corria do asfalto à sala do chefe, sem dar um tiro,
      chegava em 23 de 32 vezes: na escadaria 9 a 11 guardas o viam e 8 esperavam a vez,
