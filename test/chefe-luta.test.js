@@ -169,6 +169,17 @@ describe('O dono do morro', () => {
     }
   });
 
+  /* e quem só fica de pé na passagem: ele empurrava o jogador, ou a parede ao lado da porta, até
+     o fim do prazo */
+  it('com o jogador de pé na passagem, em poucos segundos ele acha outro jeito ou volta a brigar', async () => {
+    for (const [chefe, jogador, y] of [[[526.6, 30.4], [527.4, 28.8], 56.48], [[528.2, 30.4], [527.4, 28.8], 56.48], [[525.7, 27.8], [528.7, 26.6], 56.48]]) for (const para of ['cobertura', 'sacada', 'jardim']) {
+      const P = await palco({ semente: 1 }), e = P.C.e, S = () => P.C.estado; P.em(JANELA); P.andar(1); P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41); assert.ok(S().indo);
+      e.group.position.set(chefe[0], y, chefe[1]); P.em({ x: jogador[0], y, z: jogador[1] }); S().indo = para; const t0 = P.t; let livre = null;
+      P.andar(14, t => { if (!S().indo) livre = t - t0; return livre === null; });
+      assert.ok(livre !== null && livre < 10, `de ${chefe} para ${para}, com o jogador em ${jogador}: ${livre === null ? 'segue correndo há 14 s' : livre.toFixed(1) + ' s'}`);
+    }
+  });
+
   it('o colete segura 300 antes da carne, quebra à vista e o deixa zonzo; sem ele o corpo aparece', async () => {
     const P = await palco(), e = P.C.e; P.em(PORTA); P.andar(6); P.C.estado.granadaEm = 1e9;
     P.fere(COLETE - 1); assert.equal(e.health, VIDA); assert.ok(e.corpo.classe & CLASSE.BLINDAGEM); assert.ok(!P.titulos().some(t => /COLETE/.test(t)));

@@ -21,7 +21,10 @@ const ANDAR = 3;                      // um metro de altura vale três de chão:
    laje não tem parede do lado, e quem anda nela não pode passar da beira */
 export const RUA = 0, LAJE = 1, ESCADA = 2;
 
-export function criarRotas({ nos, arestas }, peso = PESO) {
+const CORTA_M = 12;                   // até onde se procura atalho
+
+/* `reto(p, q)`: o corpo vai em linha reta de um ao outro? (js/passo.js) */
+export function criarRotas({ nos, arestas }, peso = PESO, reto = () => false) {
   const n = nos.length, M = arestas.length;
   const ini = new Int32Array(n + 1), viz = new Int16Array(2 * M), custo = new Float32Array(2 * M), qual = new Int16Array(2 * M);
   const modos = Uint8Array.from(arestas, ([a, b, tipo]) => (tipo === 'escada' || Math.abs(nos[a].y - nos[b].y) > 0.6 ? ESCADA : tipo === 'laje' ? LAJE : RUA));
@@ -81,6 +84,14 @@ export function criarRotas({ nos, arestas }, peso = PESO) {
     const c = campo(para).dist, A = nos[a], B = nos[b];
     return c[a] + Math.hypot(p.x - A.x, p.z - A.z) <= c[b] + Math.hypot(p.x - B.x, p.z - B.z) ? a : b;
   }
+  /* ATALHO: enquanto o corpo já vai em reta ao nó seguinte, é para ele que se anda. Os nós
+     ficam no meio do corredor, e de nó em nó o guarda descia em Z os degraus ao lado da
+     capela. `G` é { no, antes, modo }. Só entre trechos do mesmo jeito (o pé da escada se
+     pega de frente), e nunca na laje, que tem beira */
+  function cortar(G, p, para) {
+    const { prox } = campo(para);
+    for (let d = prox[G.no]; d >= 0 && d !== G.no && G.modo !== LAJE && modo(G.no, d) === G.modo && Math.hypot(nos[d].x - p.x, nos[d].z - p.z) < CORTA_M && reto(p, nos[d]); d = prox[G.no]) { G.antes = G.no; G.no = d; }
+  }
   /* como se anda do nó i ao vizinho j */
   const modo = (i, j) => { for (let e = ini[i]; e < ini[i + 1]; e++) if (viz[e] === j) return modos[qual[e]]; return RUA; };
   /* a lista de nós, de ponta a ponta; vazia se não há caminho */
@@ -91,7 +102,7 @@ export function criarRotas({ nos, arestas }, peso = PESO) {
     for (let i = de; ; i = prox[i]) { saida.push(i); if (i === para) return saida; }
   }
   return {
-    nos, perto, entrar, sair, campo, rota, modo,
+    nos, perto, entrar, sair, cortar, campo, rota, modo,
     /* ... e no trecho em que `perto` e `entrar` puseram o ponto; e a outra ponta dele */
     get modoDaqui() { return T.aresta < 0 ? RUA : modos[T.aresta]; },
     outraPonta: i => (T.aresta < 0 ? i : arestas[T.aresta][0] === i ? arestas[T.aresta][1] : arestas[T.aresta][0]),

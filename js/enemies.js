@@ -636,5 +636,5 @@ export function createEnemies(deps) {
                  no lugar da patrulha; `ordem` está lá em cima */
   const criar = plano => noSeed(() => makeEnemy(list.length, plano));
 
-  return { list, update, recomecar, criar };
+  return { list, update, recomecar, criar, reto: passo.reto };
 }

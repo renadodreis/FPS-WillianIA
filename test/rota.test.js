@@ -60,20 +60,27 @@ describe('Rotas do morro', () => {
     assert.ok(n > 10000 && fora > 0, `cenário: ${n} casos, ${fora} em que a geometria daria outro trecho`);
   });
 
-  /* mutante: escada andada como rua (sem trilho) deixa rotas paradas no pé dela */
-  it('o soldado completa as 82 rotas entre o largo e os postos, a 2,6 e a 3,8 m/s, sem cair', async () => {
-    const S = await comEstruturas(M.paredes), groundAt = chaoSobre(M.heightAt, M.pisos), { criarPasso, novoPasso } = await importar('passo.js');
-    const passo = criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: M.heightAt, groundAt }), largo = M.morro.guardas.find(g => g.tipo === 'portao').no, ruins = [];
-    for (const vel of [2.6, 3.8]) for (const g of M.morro.guardas) for (const [de, para] of [[g.no, largo], [largo, g.no]]) {
-      const r = R.rota(de, para), p = { ...R.nos[de] }, c = novoPasso(); let i = 1, t = 0, ar = 0;
-      while (i < r.length && t < 300) {
-        const q = R.nos[r[i]], modo = R.modo(r[i - 1], r[i]), reto = modo === F.RUA && i + 1 < r.length && R.modo(r[i], r[i + 1]) === F.RUA;
-        passo.andar(c, p, q, modo === F.ESCADA ? Math.min(vel, 2.8) : vel, 1 / 60, { r: 0.42, h: 1.9, giro: 6, chega: 0.1, segue: reto, queda: modo === F.LAJE ? 1 : 0, trilho: modo === F.ESCADA }); t += 1 / 60;
-        if (Math.abs(p.y - groundAt(p.x, p.z, p.y + 0.3)) > 0.35) ar++;
-        if (Math.hypot(q.x - p.x, q.z - p.z) < (reto ? 0.7 : 0.35) && Math.abs(q.y - p.y) < 1.2) i++;
+  /* mutante: escada andada como rua (sem trilho) deixa rotas paradas no pé dela. Cortando as
+     quinas (`cortar`) as mesmas rotas têm de chegar, sem cair, e mais curtas */
+  it('o soldado completa as 82 rotas entre o largo e os postos, a 2,6 e a 3,8 m/s, sem cair; e cortando a quina, por menos chão', async t => {
+    const S = await comEstruturas(M.paredes), groundAt = chaoSobre(M.heightAt, M.pisos), { criarPasso, novoPasso } = await importar('passo.js'); S.collide = (await importar('paredes.js')).criarConsultaParedes(M.paredes).empurrar;
+    const passo = criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: M.heightAt, groundAt }), largo = M.morro.guardas.find(g => g.tipo === 'portao').no, ruins = [], andou = { nos: 0, corta: 0 };
+    for (const jeito of ['nos', 'corta']) {
+      const Q = F.criarRotas(M.morro.caminhos, undefined, jeito === 'corta' ? passo.reto : undefined);
+      for (const vel of [2.6, 3.8]) for (const g of M.morro.guardas) for (const [de, para] of [[g.no, largo], [largo, g.no]]) {
+        const { prox } = Q.campo(para), p = { ...Q.nos[de] }, c = novoPasso(), G = { no: prox[de], antes: de, modo: Q.modo(de, prox[de]) }; let t = 0, ar = 0, n = 0, chegou = de === para;
+        while (!chegou && t < 300) {
+          if (n++ % 18 === 0) { const era = { ...G }; Q.cortar(G, p, para); if (G.no !== era.no) assert.ok(G.modo === era.modo && G.modo !== F.LAJE && prox[G.antes] === G.no, `cortou de ${era.no} a ${G.no}, modo ${era.modo}`); }
+          const q = Q.nos[G.no], reto = G.modo === F.RUA && G.no !== para && Q.modo(G.no, prox[G.no]) === F.RUA;
+          passo.andar(c, p, q, G.modo === F.ESCADA ? Math.min(vel, 2.8) : vel, 1 / 60, { r: 0.42, h: 1.9, giro: 6, chega: 0.1, segue: reto, queda: G.modo === F.LAJE ? 1 : 0, trilho: G.modo === F.ESCADA }); t += 1 / 60;
+          if (Math.abs(p.y - groundAt(p.x, p.z, p.y + 0.3)) > 0.35) ar++;
+          if (Math.hypot(q.x - p.x, q.z - p.z) < (reto ? 0.7 : 0.35) && Math.abs(q.y - p.y) < 1.2) { if (G.no === para) chegou = true; else { G.modo = Q.modo(G.no, prox[G.no]); G.antes = G.no; G.no = prox[G.no]; } }
+        }
+        andou[jeito] += c.andou;
+        if (!chegou || ar > 3) ruins.push(`${jeito} ${vel} m/s ${de}→${para}: ${chegou ? `${ar} quadros no ar` : `parou em ${p.x.toFixed(1)};${p.y.toFixed(1)};${p.z.toFixed(1)}`}`);
       }
-      if (i < r.length || ar > 3) ruins.push(`${vel} m/s ${de}→${para}: ${i < r.length ? `parou em ${p.x.toFixed(1)};${p.y.toFixed(1)};${p.z.toFixed(1)}` : `${ar} quadros no ar`}`);
     }
-    assert.deepEqual(ruins, []);
+    assert.deepEqual(ruins, []); t.diagnostic(`de nó em nó ${andou.nos.toFixed(0)} m, cortando ${andou.corta.toFixed(0)}`);
+    assert.ok(andou.corta < andou.nos * 0.98, `cortou só ${(100 - andou.corta / andou.nos * 100).toFixed(1)} % do chão`);
   });
 });

@@ -157,6 +157,20 @@ describe('Guarnição do morro', () => {
   });
 
   /* quatro já viriam por conta própria: o pedido é de seis */
+  /* os nós dos degraus ao lado da capela ficam em Z: o guarda descia dois metros, virava de lado,
+     andava 4,5 m pelo mesmo degrau e virava de novo (10,4 m a pé para 8,4 em linha reta) */
+  it('desce e sobe os degraus ao lado da capela na diagonal, como gente, e não em Z', async () => {
+    const C = M.morro.casas.find(c => c.id === 'CAPELA'), beco = { x: C.x0 + 2.3, z: C.z0 - 4.6 }, adro = { x: C.x0 - 2.1, z: C.z0 + 2.5 }, reta = Math.hypot(beco.x - adro.x, beco.z - adro.z);
+    for (const [de, ate, longe] of [[beco, adro, { x: 482, z: 31 }], [adro, beco, { x: 491.3, z: 4 }]]) {
+      const P = await noMorro(M, {}), e = P.G.tropa.find(k => k.guarda.papel === 'ronda' && !k.heavy), p = e.group.position, y = P.groundAt(de.x, de.z, C.y0 + 2.2);
+      for (const k of P.G.tropa) if (k !== e) { k.alive = false; k.health = 0; k.respawnT = Infinity; }
+      P.por(longe.x, longe.z, P.groundAt(longe.x, longe.z, C.y0 + 3)); P.D.graca(60); p.set(de.x, y, de.z); P.G.reforco(1, P.player.pos);
+      let andou = 0, chegou = false; const antes = p.clone();
+      P.passo(12, () => { andou += Math.hypot(p.x - antes.x, p.z - antes.z); antes.copy(p); chegou = Math.hypot(p.x - ate.x, p.z - ate.z) < 0.8; return !chegou; });
+      assert.ok(chegou, `não chegou: parou em ${p.x.toFixed(1)}; ${p.z.toFixed(1)}`); assert.ok(andou < reta * 1.15, `andou ${andou.toFixed(1)} m para ${reta.toFixed(1)} em linha reta`);
+    }
+  });
+
   it('o chefe chama reforço, e quem ele chama chega ao andar dele', async () => {
     const chefe = { vivo: () => true }, P = await noMorro(M, { semente: 1, onde: { x: 527.4, y: 57, z: 26 }, guarnicao: { chefe } }), c = M.morro.chefe;
     P.passo(1); assert.equal(P.G.reforco(6, c), 6); const vem = P.G.tropa.filter(e => e.guarda.escolta); assert.equal(vem.length, 6);

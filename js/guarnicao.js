@@ -45,7 +45,7 @@ const CORRE = 6.5, CORRIDA_S = 2;             // m/s, e há quanto tempo sem par
 
 export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, dentro, rojao, chefe = null,
   voo = () => 0, avisar = () => {}, placar = () => {}, addScore = () => {}, ativo = () => true, semente = 1 }) {
-  const R = criarRotas(morro.caminhos), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
+  const R = criarRotas(morro.caminhos, undefined, Enemies.reto), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
   const A = { ligado: false, x: 0, y: 0, z: 0, no: -1, novo: false, vistoEm: -99, suspeita: 0, quem: null, gestoAte: 0, foguetes: 0 };
   const tropa = [], _p = { x: 0, y: 0, z: 0 }, _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
   let avancou = false, faltava = -1, corrida = 0, poucos = false, marco = 99;
@@ -56,7 +56,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   /* ================= QUEM É QUEM ================= */
   const mente = { decidir, ferido, ouviu, morreu };
   const memoria = () => ({ no: -1, antes: -1, rumo: -1, modo: RUA, espia: null, lugar: -1, abrigo: -1, boca: -1, alvo: -1, caca: false, escolta: false, i: 0,
-    ate: 0, base: 0, trocaEm: 0, recua: 0, avisado: 0, gritou: -99, pensou: -99, rajada: false });
+    ate: 0, base: 0, cortaEm: 0, trocaEm: 0, recua: 0, avisado: 0, gritou: -99, pensou: -99, rajada: false });
   const noAltoDoMorro = p => Math.hypot(p.x - morro.chefe.x, p.z - morro.chefe.z);
   const doHall = morro.guardas.filter(p => p.tipo === 'ronda').sort((a, b) => noAltoDoMorro(a) - noAltoDoMorro(b))[0];
   for (const p of morro.guardas) {
@@ -127,6 +127,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (G.no < 0 || e.preso) { G.no = R.entrar(p.x, p.y, p.z, para); G.antes = R.outraPonta(G.no); G.modo = R.modoDaqui; }
     else if (G.rumo !== para) { const b = G.no; G.no = R.sair(p, G.antes, b, para); if (G.no !== b) G.antes = b; }
     G.rumo = para;
+    if (o.t > G.cortaEm) { G.cortaEm = o.t + 0.5; R.cortar(G, p, para); }
     let depois = R.campo(para).prox[G.no];
     for (let k = 0; k < 2; k++) {
       const a = nos[G.no];

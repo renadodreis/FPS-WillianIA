@@ -25,6 +25,7 @@ const N = 48, CEL = 0.7;                     // grade da rota: 33,6 m de lado
 const SUBIDA_MAX = 1.2;                      // tangente do barranco que não se sobe (50°)
 const ANDAR_M = 1.2;                         // daí para cima o destino está em outro andar
 const BRACO_M = 1.2;                         // até onde um soldado chega de quem ele caça
+const PASSADA = 0.35;                        // de quanto em quanto se confere uma reta
 const CONFERE_S = 0.25;                      // de quanto em quanto tempo quem está parado olha o chão, a parede e o vizinho
 const TRILHO_S = 2, LANCE = 0.8;             // sem chegar mais perto da ponta do lance por este tempo, não sobe por ali (a meia-volta mais lenta, a do robô, leva 1,97 s); e o que um lance sobe por metro, no máximo (o mais íngreme do morro, 0,68)
 
@@ -94,6 +95,24 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
       if (g < WATER_LEVEL + 0.35 || g - p.y > 0.35 + SUBIDA_MAX * k || p.y - g > (queda || 1.6 + 1.6 * k)) return Math.min(m, k - 0.6);
     }
     return m;
+  }
+
+  /* O CORPO vai em linha reta de `p` a `q`, com chão debaixo do pé o caminho todo? É o que
+     deixa quem segue uma rota de nós cortar a quina (`Enemies.reto`): um raio passa na
+     diagonal por uma porta em que o corpo não passa */
+  const _r = { x: 0, y: 0, z: 0 };
+  function reto(p, q, r = 0.42, h = 1.9) {
+    const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz), n = Math.ceil(d / PASSADA);
+    let y = p.y;
+    for (let i = 1; i <= n; i++) {
+      const x = _r.x = p.x + dx * i / n, z = _r.z = p.z + dz * i / n, g = _r.y = chao(x, z, y + 0.1);
+      if (Math.abs(g - y) > PASSADA * SUBIDA_MAX || g < WATER_LEVEL + 0.35) return false;
+      y = g;
+      for (const o of perto(x, z)) if (noCorpo(o, y, h) && Math.hypot(x - o.x, z - o.z) < o.r + r) return false;
+      Structures.collide(_r, r, h);
+      if (Math.hypot(_r.x - x, _r.z - z) > 0.02) return false;
+    }
+    return Math.abs(q.y - y) < 0.6;
   }
 
   function escolher(c, p, gx, gz, dist, r, h, queda) {
@@ -313,5 +332,5 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
     if (!quer && mov < 1e-5 && p.y === g && !c.vx && !c.vz) { c.assente = c.relogio + CONFERE_S; c.ax = p.x; c.ay = p.y; c.az = p.z; }
     return c;
   }
-  return { andar, livre, tracar, chao };
+  return { andar, livre, tracar, chao, reto };
 }

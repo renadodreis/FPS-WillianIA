@@ -63,6 +63,18 @@ describe('Passo onde há andar', () => {
     const barra = { x: 3, y: sobe(3), z: 0 }, segura = anda({ x: 0.3, y: 0.1, z: 0 }, 6, { evita: barra }); assert.ok(segura !== null && segura < 4, `com o jogador no meio do lance ${segura === null ? 'nunca avisou, em 6 s' : `avisou em ${segura.toFixed(1)} s`}`);
   });
 
+  /* quem segue uma rota de nós corta a quina com esta pergunta. O chefe da favela a fazia com um
+     raio: ele passa na diagonal pela porta da sacada, o corpo não, e ele ficava 9 s do outro lado */
+  it('a reta do corpo: porta de frente sim, na diagonal não; sobe rampa, não sobe muro nem pula da laje', async () => {
+    const parede = (z0, z1) => ({ x0: 0, x1: 0.25, z0, z1, y0: 0, y1: 3 }), S = await comEstruturas([parede(-9, -1.2), parede(1.2, 9)]), M = await importar('passo.js'), THREE = await import('three');
+    const chao = (x, z, y = 99) => (z > 20 && y >= 2.35 ? 3 : z > 10 && z <= 20 ? Math.min(3, (z - 10) * (x > 5 ? 2 : 0.5)) : 0);      // rampa de z 10 a 16 (a 63° para lá de x = 5), e laje de z 20 em diante
+    const arvore = { x: -6, z: 0, r: 0.3 }, P = M.criarPasso({ Structures: S, obstaclesNear: () => [arvore], heightAt: () => 0, groundAt: chao, WATER_LEVEL: -50 }), p = (x, z, y = 0) => ({ x, y, z });
+    assert.ok(P.reto(p(-3, 0), p(3, 0)), 'de frente para a porta'); assert.ok(P.reto(p(-3, 0.7), p(3, -0.7)));
+    const a = p(-1, 4.2), b = p(1.25, -4.2); assert.ok(!S.segBlocked(new THREE.Vector3(a.x, 0.5, a.z), new THREE.Vector3(b.x, 0.5, b.z)), 'o raio tem de passar: senão o caso não mede nada'); assert.ok(!P.reto(a, b), 'na diagonal o corpo não passa');
+    assert.ok(P.reto(p(2, 9), p(2, 15, 2.5)) && P.reto(p(2, 15, 2.5), p(2, 9)), 'rampa, nos dois sentidos'); assert.ok(!P.reto(p(8, 9), p(8, 11.4, 2.8)), 'barranco de 63°');
+    assert.ok(!P.reto(p(2, 25, 3), p(2, 25 - 12, 0)) && !P.reto(p(2, 25, 3), p(2, 19)), 'da laje ao chão'); assert.ok(!P.reto(p(-9, 0), p(-3, 0)), 'tronco no meio'); assert.ok(P.reto(p(-9, 2), p(-3, 2)));
+  });
+
   it('um ponto em outro andar não conta como alcançado: ele avisa e fica parado', async () => {
     const S = await comEstruturas([]), M = await importar('passo.js'), P = M.criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: () => 0, WATER_LEVEL: -50 });
     for (const y of [3.3, 6.6, -3.3]) {
