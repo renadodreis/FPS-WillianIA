@@ -34,6 +34,8 @@ export const VOLTA = 1;              // e o mato volta à altura cheia em 1 m
      margem  outra que não a MARGEM;
      raio    a pegada é um disco (a caixa cerca o disco);
      giro    { c, s, a, b }: retângulo girado, meias-medidas a × b no eixo dele;
+     desde   só o chão a partir desta altura (na margem do lago, mais de 6 m
+             debaixo da ponte, o mato cresce);
      terreiro  o chão ali é terra batida (js/biomes.js, pintarTerreiros).
    Um retângulo cru {x0, x1, z0, z1} já vale (os `nus` da favela). */
 const centrada = (nome, x, z, a, b, margem) => ({ nome, x0: x - a, x1: x + a, z0: z - b, z1: z + b, margem });
@@ -106,7 +108,7 @@ export function pegadasDoMundo({ sitios, pois, atracoes, pista = null, heightAt,
     centrada('melodia', xilofone.x - 8.2, xilofone.z + 2.6, 1.5, 0.2));
   if (pista) {
     const p = pista.ponte;           // a barreira da ponte passa 6 m das cabeceiras
-    L.push({ nome: 'ponte', x0: p.x0 - 6, x1: p.x1 + 6, z0: p.z - p.MEIA, z1: p.z + p.MEIA, margem: 0.1 });
+    L.push({ nome: 'ponte', x0: p.x0 - 6, x1: p.x1 + 6, z0: p.z - p.MEIA, z1: p.z + p.MEIA, margem: 0.1, desde: p.y - p.ESPESSURA - 6 });
     /* o muro de parada que fica na beira do chão batido: do outro lado é campo */
     for (const q of paradasDe(pista, heightAt).pecas) {
       const w = caixaDaPeca(q), m = 0.3;
@@ -123,17 +125,24 @@ export function criarChaoLimpo(lista = []) {
   const margemDe = p => p.margem ?? MARGEM;
   return {
     lista,
+    /* o vulcão desenhado ({ VOLCANO, topo(x, z) }, js/volcano.js), posto depois:
+       a saia da rocha passa do relevo, e o capim da beira a furava */
+    rocha: null,
     /* o que alcança o pedaço de centro (cx, cz) e meia-largura `meia`: null, ou
-       (x, z) → fator da altura da lâmina, 0 na pegada e 1 a partir da VOLTA */
+       (x, z, y do chão) → fator da altura da lâmina, 0 na pegada e 1 a partir da VOLTA */
     pedaco(cx, cz, meia) {
+      const V = this.rocha && this.rocha.VOLCANO;
+      const rocha = V && Math.abs(cx - V.x) < V.r + meia && Math.abs(cz - V.z) < V.r + meia ? this.rocha : null;
       const perto = lista.filter(p => {
         const f = meia + margemDe(p) + VOLTA;
         return p.x0 - f < cx && p.x1 + f > cx && p.z0 - f < cz && p.z1 + f > cz;
       });
-      if (!perto.length) return null;
-      return (x, z) => {
+      if (!perto.length && !rocha) return null;
+      return (x, z, y) => {
+        if (rocha && rocha.topo(x, z) > y - 0.05) return 0;
         let k = 1;
         for (const p of perto) {
+          if (y < p.desde) continue;
           const d = distanciaDaPegada(p, x, z) - margemDe(p);
           if (d <= 0) return 0;
           if (d < k * VOLTA) k = d / VOLTA;

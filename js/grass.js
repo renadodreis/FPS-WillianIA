@@ -413,7 +413,7 @@ export function createGrass(deps) {
       }
       // dentro de casa não nasce mato, e na volta dela ele cresce de zero (js/chaolimpo.js)
       if (limpo) {
-        const k = limpo(wx + lx, wz + lz);
+        const k = limpo(wx + lx, wz + lz, y);
         if (k < 1) s = Math.max(s * k, 0.0001);
       }
       const i = s < VIVA ? --zeradas : vivas++;
@@ -811,6 +811,16 @@ export function createGrass(deps) {
     };
   }
 
+  /* QA: as lâminas vivas do pedaço (cx, cz), de qualquer canto do mapa: um pedaço
+     do tapete vai lá e volta (a varredura de test/chao-limpo.test.js) */
+  function debugPedaco(cx, cz) {
+    const ch = chunks[0], casa = [ch.cx, ch.cz];
+    fillChunk(ch, cx, cz);
+    const matrizes = ch.mesh.instanceMatrix.array.slice(0, ch.vivas * 16);
+    fillChunk(ch, ...casa);
+    return { x: cx * SIZE, z: cz * SIZE, matrizes };
+  }
+
   /* trilha de pneu: marca as lâminas num corredor segmento±TRACK_HW com o
      timestamp atual — o shader achata e devolve em uTrackFade s. Runtime
      puro: NENHUM rand, nenhum corpo físico, memória fixa por chunk. Só
@@ -891,7 +901,7 @@ export function createGrass(deps) {
     return { completa: medir(baseBlade), reduzida: medir(loBlade), minima: medir(laminaMinima()) };
   }
 
-  return { update, material, PATCH_RADIUS, refreshAll, refreshNear, debugSample, debugChunkBytes, stampTrack,
+  return { update, material, PATCH_RADIUS, refreshAll, refreshNear, debugSample, debugChunkBytes, debugPedaco, stampTrack,
     /* QA: chunks ainda na fila de refazer — teste que salta o jogador espera
        zerar antes de medir o que a grama cobre (senão mede grama velha) */
     get pendentes() { return pending.length; },
