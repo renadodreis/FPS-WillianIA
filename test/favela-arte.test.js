@@ -20,7 +20,8 @@
    9. face descartada com só um pedaço dela tapado (`K.tapada` valendo 1): 21 686 de 40 018 retas param numa parede que não aparece;
    10. `parede` esticando o pedaço vizinho de outra altura: 34 de 40 030;
    11. sem emendar os pedaços da mesma parede, nem descartar a costa do móvel
-      encostado: 60 117 triângulos na semente 2484178312 (hoje 58 065).
+      encostado: 60 117 triângulos na semente 2484178312 (hoje 58 065);
+   12. `fecha` sem soltar os vetores dela: 9,5 MB de rascunho presos.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -172,6 +173,13 @@ describe('Morro do Vagalume: o desenho', () => {
       return miudos.filter(q => q.visible).length;
     };
     assert.deepEqual({ perto: await vistos(20), meio: await vistos(60), longe: await vistos(90), headsetMeio: await vistos(60, { leve: true }), celularMeio: await vistos(60, { celular: true }), celularPerto: await vistos(20, { celular: true }) }, { perto: 2, meio: 2, longe: 0, headsetMeio: 0, celularMeio: 0, celularPerto: 2 });
+  });
+  it('pronto o morro, o rascunho sai da memória: sobra o que se desenha', async t => {
+    require('node:v8').setFlagsFromString('--expose-gc');
+    const gc = require('node:vm').runInNewContext('gc'), limpa = async () => { for (let i = 0; i < 4; i++) { gc(); await new Promise(r => { setTimeout(r, 20); }); } const m = process.memoryUsage(); return (m.arrayBuffers + m.heapUsed) / 1e6; };
+    const pronta = await favelaDesenhada(semente(0), { guarda: false, tinta: true }), fica = [pronta.t, pronta.m, pronta.desenho.malhas, pronta.desenho.uniforms], antes = await limpa();
+    pronta.desenho = null; const sobra = antes - await limpa(); t.diagnostic(`${sobra.toFixed(1)} MB além de ${fica[2].length} malhas e as texturas`);
+    assert.ok(sobra < 3, `${sobra.toFixed(1)} MB de rascunho presos`);
   });
   it('montar e pintar o morro não gasta sorteio da semente do mundo', () => assert.equal(sorteios, 0));
 });

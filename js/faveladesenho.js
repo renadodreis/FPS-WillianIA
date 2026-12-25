@@ -60,7 +60,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     yield* fachadas(K); yield;
     yield* desenharMoveis(K); yield;
     for (const o of obras) { o.fecha(); yield; }
-    linhas.enche(fios); brilho.enche(halos);
+    linhas.enche(fios); brilho.enche(halos); fios.length = halos.length = 0;
     scene.add(...malhas, linhas.m, brilho.m);
     yield 'malha';
     yield* luz.pinta; yield* pilha.pinta; yield* atlas.pinta;

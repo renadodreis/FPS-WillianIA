@@ -116,6 +116,7 @@ export class Obra {
     g.computeBoundingBox(); g.computeBoundingSphere();
     // só o começo do índice faz sombra: chão, janela e letreiro não
     if (m.castShadow) { m.onBeforeShadow = () => g.setDrawRange(0, so); m.onAfterShadow = () => g.setDrawRange(0, Infinity); }
+    this.pos = this.nor = this.cor = this.pele = this.uv = this.sombra = this.liso = this.pedacos = null;       // o rascunho sobra até a partida acabar: são 6 MB
   }
 }
 
