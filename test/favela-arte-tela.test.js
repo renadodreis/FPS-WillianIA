@@ -21,6 +21,9 @@
    3. `uNoite` parado em zero (js/faveladesenho.js): de noite 0,7 % da tela acende
       (37 % no lugar);
    4. uma PointLight que acende de noite: 11 luzes contra 10.
+   5. sinal da distância trocado, como nasceu (`- vViewPosition.z`, js/pelefavela.js; no three o z dela já é
+      positivo à frente): tinta, cômodo e lâmpada saem com 100 % da luz de perto (70 %, 35 % e 179 % no lugar);
+   6. sem o teto da parede debaixo da lâmpada (`favLuz += rua`, idem): 3,02 de noite e 1,87 no fim da tarde (0,99 nas duas no lugar).
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -29,7 +32,7 @@ const { CHROME, bootGame } = require('./helpers/harness.js');
 
 const PORT = 29024;
 
-function medir() {
+async function medir() {
   const G = window.__game, MP = window.__MP, T = MP.THREE, R = MP.renderer, gl = R.getContext(), F = G.Structures.favela, D = F.desenho, cam = MP.camera, m = F.montada;
   delete MP.composer.render;                                         // o harness troca por no-op: aqui o que vale é o pixel
   for (const o of [MP.weaponRoot, G.FpBody.bodyRoot]) Object.defineProperty(o, 'visible', { get: () => false, set() {} });
@@ -74,7 +77,34 @@ function medir() {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
     noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) };
   }
-  return { dia, noite, cascatas: MP.csm ? MP.csm.lights.length : 1 };
+  return { dia, noite, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia() };
+
+  /* a conta de distância do shader: um ladrilho de 2 x 2 m com o material do morro, sempre enchendo o quadro (a lente fecha
+     conforme o olho se afasta, então a textura cai na mesma resolução), sem névoa e sem bloom, na luz linear da placa */
+  async function distancia() {
+    const { PELE, TRACO, LUZ_PASSO } = await import('/js/pelefavela.js'), U = D.uniforms, mat = malhas[0].material, cena = new T.Scene(), ar = new T.AmbientLight(0xffffff, 1.2), alvo = new T.WebGLRenderTarget(48, 48, { type: T.FloatType }), lente = new T.PerspectiveCamera();
+    cena.add(ar);                                                    // 1,2 é o que a lua e o céu da noite somam na parede de frente para eles; 2,4, o sol baixo
+    const ladrilho = (tipo, cor, forca, bits, em, uv = [0, 0, 1, 1]) => {
+      const g = new T.BufferGeometry(), f = (n, k, v) => g.setAttribute(n, new T.Float32BufferAttribute(v, k));
+      f('position', 3, [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0].map((v, i) => v + em.getComponent(i % 3))); f('normal', 3, [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]);
+      f('color', 4, Array(4).fill([...cor, 1]).flat()); f('aPele', 4, Array(4).fill([tipo, 60, forca, bits]).flat()); f('uv', 2, [uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]]); g.setIndex([0, 1, 2, 0, 2, 3]);
+      const o = new T.Mesh(g, mat); o.frustumCulled = false; return o;
+    };
+    const brilho = (o, em, d, noite) => {
+      lente.position.set(em.x, em.y, em.z + d); lente.lookAt(em); lente.fov = 2 * Math.atan(1 / d) * 180 / Math.PI; lente.near = d / 2; lente.far = d * 2; lente.updateProjectionMatrix(); lente.updateMatrixWorld(true);
+      const antes = [U.uNoite.value, cena.fog], b = new Float32Array(48 * 48 * 4); U.uNoite.value = noite; cena.add(o); R.setRenderTarget(alvo); R.clear(); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, 48, 48, b); R.setRenderTarget(null); cena.remove(o); U.uNoite.value = antes[0];
+      let l = 0, m = 0; for (let i = 0; i < b.length; i += 4) { const k = b[i] * 0.2126 + b[i + 1] * 0.7152 + b[i + 2] * 0.0722; l += k; m = Math.max(m, k); } return { l: l / (48 * 48), m };
+    };
+    // longe de toda lâmpada de rua; e, para a parede acesa, o ponto mais claro do mapa de luz
+    const escuro = new T.Vector3(U.uLuzO.value.x - 60, y0 + 6, U.uLuzO.value.z - 60), { data, width } = U.uLuzes.value.image; let q = 0; for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > data[q] + data[q + 1] + data[q + 2]) q = i;
+    const lampada = new T.Vector3(U.uLuzO.value.x + (q / 4 % width + 0.5) * LUZ_PASSO, U.uLuzO.value.y + data[q + 3] / 4 - 1, U.uLuzO.value.z + (Math.floor(q / 4 / width) + 0.5) * LUZ_PASSO - 0.55);
+    const par = (o, em, a, b, n) => [brilho(o, em, a, n).l, brilho(o, em, b, n).l], tijolo = [0.78, 0.45, 0.34];
+    const parede = ladrilho(PELE.PINTURA, [1, 1, 1], 0, 0, lampada), rua = [brilho(parede, lampada, 14, 1).m]; ar.intensity = 2.4; rua.push(brilho(parede, lampada, 14, 0.4).m); ar.intensity = 1.2;
+    return {
+      tinta: par(ladrilho(PELE.PINTURA, tijolo, 0, 0, escuro), escuro, 30, 140, 0), comodo: par(ladrilho(PELE.PINTURA, tijolo, 0, TRACO.DENTRO, escuro), escuro, 3, 18, 0),
+      lampada: par(ladrilho(PELE.PINTURA, [1, 0.9, 0.7], 200, 0, escuro), escuro, 8, 72, 1), rua,
+    };
+  }
 }
 
 describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado' }, () => {
@@ -96,6 +126,14 @@ describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado
     for (const [nome, q] of Object.entries(r.noite)) assert.equal(q.luzes, q.luzesSem, `${nome}: ${q.luzes} luzes com o morro, ${q.luzesSem} sem ele`);
     assert.equal(noite.luzes, dia.luzes); assert.deepEqual([noite.programas, dia2.programas, noite2.programas], [dia.programas, dia.programas, dia.programas], 'anoitecer compilou shader');
     assert.ok(noite.acesos > 0.25, `da boca do morro só ${(noite.acesos * 100).toFixed(1)}% da tela acende`); assert.ok(noite.acesosSem < 0.02, `cenário: ${(noite.acesosSem * 100).toFixed(1)}% da tela já era clara sem o morro`);
+  });
+  it('de longe o morro muda: a tinta escurece contra a névoa, o cômodo some no escuro e a lâmpada cresce', t => {
+    const { tinta, comodo, lampada, rua } = r.longe, x = p => p[1] / p[0]; t.diagnostic(JSON.stringify(r.longe));
+    assert.ok(Math.min(...tinta, ...comodo, ...lampada) > 0.005, `cenário: ladrilho apagado ${JSON.stringify(r.longe)}`);
+    assert.ok(x(tinta) < 0.8, `a 140 m a tinta sai com ${(x(tinta) * 100).toFixed(0)}% da luz de 30 m: a névoa a deixa pálida`);
+    assert.ok(x(comodo) < 0.6, `da rua, a 18 m, o cômodo sai com ${(x(comodo) * 100).toFixed(0)}% da luz de 3 m: vira retângulo claro`);
+    assert.ok(x(lampada) > 1.6, `a 72 m a lâmpada sai com ${(x(lampada) * 100).toFixed(0)}% da luz de 8 m: some no morro`);
+    assert.ok(Math.max(...rua) < 1, `parede branca debaixo da lâmpada chega a ${rua.map(v => v.toFixed(2)).join(' de noite e ')} no fim da tarde: passa do limiar do bloom (1) e vira clarão`);
   });
   it('da boca do morro, com tudo à vista, ele custa cinco comandos de dia e seis de noite, fora os da sombra', () => {
     const { dia, noite } = r.noite;

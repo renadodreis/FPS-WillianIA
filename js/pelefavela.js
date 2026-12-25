@@ -213,7 +213,7 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 	float noite = ${bit(TRACO.SEMPRE)} ? 1.0 : uNoite;
 	if ${bit(TRACO.PISCA)} noite *= 0.72 + 0.28 * sin( uTempo * 13.0 + sem * 40.0 ) * sin( uTempo * 5.3 + sem * 90.0 );
 	vec3 tinta = vColor.rgb * vColor.rgb, na = abs( vFavN ), c;
-	float longe = smoothstep( 10.0, 70.0, - vViewPosition.z );
+	float longe = smoothstep( 10.0, 70.0, vViewPosition.z );
 	bool deitado = na.y > 0.6, sobre = tipo > 31.5, dentro = ${bit(TRACO.DENTRO)};
 	float camada = sobre ? tipo - 32.0 : tipo;
 	if ( camada < 15.5 ) {
@@ -271,11 +271,11 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 	// no cômodo o céu não entra, e a luz ambiente do three não sabe disso: visto da rua o vão é escuro, e de
 	// perto o olho se acostuma. O forro recebe a que o piso devolve; à noite, a lâmpada da casa
 	if ( dentro ) {
-		c *= mix( mix( 0.62, 0.22, smoothstep( 4.0, 16.0, - vViewPosition.z ) ), 1.0, uNoite );
+		c *= mix( mix( 0.62, 0.22, smoothstep( 4.0, 16.0, vViewPosition.z ) ), 1.0, uNoite );
 		favLuz += c * mix( vec3( vFavN.y < -0.5 ? 0.46 : 0.16 ), vec3( 1.7, 1.04, 0.50 ) * forca, uNoite );
 	} else {
 		// a névoa clareia tudo no alto do morro; a tinta de longe já sai mais escura e mais viva para compensar
-		c *= mix( vec3( 1.0 ), clamp( c * 1.7 + 0.12, 0.35, 1.0 ), smoothstep( 35.0, 140.0, - vViewPosition.z ) * ( 1.0 - uNoite ) );
+		c *= mix( vec3( 1.0 ), clamp( c * 1.7 + 0.12, 0.35, 1.0 ), smoothstep( 35.0, 140.0, vViewPosition.z ) * ( 1.0 - uNoite ) );
 	}
 	if ( ! dentro && uNoite > 0.01 ) {
 		vec4 l = texture2D( uLuzes, ( vFavP.xz + vFavN.xz * 0.55 - uLuzO.xz ) * uLuzE );
@@ -283,7 +283,9 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 		// chão acima da lâmpada não recebe dela; na parede ela sobe pouco e desce muito
 		float cai = dy > 0.0 ? exp( - dy * dy * 0.45 ) : exp( - dy * dy * 0.03 );
 		if ( deitado ) cai *= vFavN.y > 0.0 ? smoothstep( 0.2, -0.5, dy ) : smoothstep( -0.5, 0.2, dy );
-		favLuz += c * l.rgb * l.rgb * ( cai * 2.7 * uNoite );
+		vec3 rua = c * l.rgb * l.rgb * ( cai * 2.7 * uNoite );
+		// parede iluminada não é lâmpada: somada ao sol baixo ou à lua ela fica abaixo do limiar do bloom (a capela branca virava um clarão)
+		favLuz += rua / max( 1.0, dot( rua, vec3( mix( 2.2, 0.55, smoothstep( 0.4, 1.0, uNoite ) ) ) ) );
 	}
 	favMetal = ${bit(TRACO.METAL)} ? 1.0 : 0.0;
 	favRug = ${bit(TRACO.POLIDO)} ? 1.0 : 0.0;
