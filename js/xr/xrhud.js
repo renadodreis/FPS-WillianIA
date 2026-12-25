@@ -40,7 +40,7 @@
      A arma já está no campo de visão de quem está atirando: custo de atenção
      zero.
    · NO PULSO ESQUERDO fica o que se consulta — inventário, vivos, fase e
-     tempo do BR, e as últimas linhas do feed de abates. É a mesma ideia do
+     tempo do BR, quantos faltam no morro, e as últimas linhas do feed. É a mesma ideia do
      tablet que o Onward faz o jogador sacar das costas em vez de mostrar num
      HUD. Levantar o pulso é um gesto que o jogador já faz na vida real, e não
      gasta um pixel enquanto ele não faz.
@@ -734,8 +734,11 @@ export function createXrHud({
     const p = paineis.pulso, ctx = p.ctx;
     if (!ctx) return;
     const br = d.br || null;
-    const feed = Array.isArray(d.feed) ? d.feed.slice(-3) : [];
-    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : 'solo',
+    /* "Você ▸ Contenção-32 · deixou kit médico" não cabia: saía "deixou kit m" */
+    const feed = Array.isArray(d.feed) ? d.feed.slice(-3).map(f => String(f).replace(/^Você ▸ (.+) · deixou /, '$1: ')) : [];
+    /* no solo, quem está no morro lê aqui quantos faltam: "MORRO DO VAGALUME · FALTAM 12" */
+    const [lugar, faltam] = br || !d.morro ? [] : d.morro.split(' · ');
+    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : d.morro || 'solo',
       num(d.granadas), num(d.medkits), num(d.carne), num(d.abates), feed.join('~')].join('|');
     if (assin === p.assin) return;
     p.assin = assin;
@@ -760,6 +763,13 @@ export function createXrHud({
       ctx.textAlign = 'right';
       ctx.fillText(String(br.tempo || ''), PULSO_CV_W - 20, 96);
       ctx.textAlign = 'left';
+    } else if (faltam) {
+      ctx.fillText(lugar.split(' ')[0], 20, 96);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = /\d/.test(faltam) ? COR.valor : '#7ee081';
+      ctx.fillText(faltam, PULSO_CV_W - 20, 96);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = COR.texto;
     }
     ctx.fillText('GRANADAS  ' + num(d.granadas), 20, 152);
     ctx.fillText('KITS  ' + num(d.medkits), 20, 200);
@@ -773,7 +783,7 @@ export function createXrHud({
     ctx.font = '32px system-ui, sans-serif';
     ctx.fillStyle = COR.fraco;
     for (let i = 0; i < feed.length; i++) {
-      ctx.fillText(String(feed[i]).slice(0, 34), 20, 258 + i * 40, PULSO_CV_W - 40);
+      ctx.fillText(feed[i].slice(0, 34), 20, 258 + i * 40, PULSO_CV_W - 40);
     }
     if (p.tex) p.tex.needsUpdate = true;
   }
