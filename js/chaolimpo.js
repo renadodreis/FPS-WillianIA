@@ -153,6 +153,6 @@ export function criarChaoLimpo(lista = []) {
       };
     },
     /* o disco de raio r encosta em alguma construção? (árvore, pedra, flor) */
-    toca: (x, z, r = 0) => lista.some(p => distanciaDaPegada(p, x, z) < r),
+    toca: (x, z, r = 0) => lista.some(p => x > p.x0 - r && x < p.x1 + r && z > p.z0 - r && z < p.z1 + r && distanciaDaPegada(p, x, z) < r),      // a caixa antes da conta: eram 50 ms do boot
   };
 }
