@@ -7,6 +7,9 @@
    empunhadura não abria nenhum, a 1,2, 1,6, 2,0 e 2,3 m. E dois toques no X
    deixavam a bolsa com 1 kit, 1 granada e 0 carnes de 3, 4 e 2.
 
+   E ao lado de um carro: com um baú a até 9 m o letreiro dizia "GUARDAR ITENS NO
+   BAÚ (aproxime-se)" e a mão não entrava no carro, que é o que o X fazia.
+
    ÂNCORAS: o baú DESENHADO (`s.mesh`), a bolsa e se o baú abriu. O ouvinte de
    teclado é a mesma conta do game.js: descer põe em `justPressed`, subir solta.
    ================================================================ */
@@ -16,29 +19,32 @@ const assert = require('node:assert/strict');
 const { mundoComPisos, importar } = require('./helpers/piso-node');
 
 const DT = 1 / 72, INERTE = new Proxy({}, { get: () => () => {} });
-let THREE, criarJogo, criarMao, W;
+let THREE, criarJogo, criarMao, NO_TOUCH, W;
 before(async () => {
   globalThis.window = globalThis;
   THREE = await import('three');
-  ({ createInteract: criarJogo } = await importar('interact.js')); ({ createXrInteract: criarMao } = await importar('xr/xrinteract.js'));
+  ({ createInteract: criarJogo } = await importar('interact.js')); ({ createXrInteract: criarMao } = await importar('xr/xrinteract.js')); ({ NO_TOUCH } = await importar('primeirospassos.js'));
   W = await mundoComPisos();
 });
 
-/* um baú só; o jogador em `z + d`, no piso `y` */
-function cena(bau, d, dy = 0) {
+/* um baú só; o jogador em `z + d`, no piso `y`. `carro`/`heli`: um deles a tantos metros do jogador, do outro lado */
+function cena(bau, d, dy = 0, { carro = 0, heli = 0 } = {}) {
   const { heightAt } = W.entrega, spot = { x: bau.x, z: bau.z, ...(bau.y === undefined ? {} : { y: bau.y }) }, keys = {}, justPressed = new Set(), falas = [];
   const win = { KeyboardEvent: class { constructor(type, o) { this.type = type; this.code = o.code; } },
     dispatchEvent(e) { if (e.type === 'keydown') { if (!keys[e.code]) justPressed.add(e.code); keys[e.code] = true; } else keys[e.code] = false; } };
   const scene = new THREE.Scene(), mao = new THREE.Object3D(); scene.add(mao);
   const inventory = { medkits: 3, medkitsMax: 3, nades: 4, nadesMax: 5, meat: 2, meatMax: 5 }, el = () => ({ style: { setProperty() {} }, classList: { toggle() {} }, innerHTML: '' });
   const Structures = { chestSpots: [spot], collide: W.entrega.collide, city: { getState: () => 'intact' }, bazookaSpot: { x: 9e3, y: 0, z: 9e3 } };
-  const player = { pos: new THREE.Vector3(), dead: false }, cabeca = v => v.copy(player.pos);
+  const player = { pos: new THREE.Vector3(), dead: false }, cabeca = v => v.copy(player.pos), entrou = [];
+  const Car = { nearest: P => (carro ? { v: buggy, d: P.distanceTo(buggy.group.position) } : { d: 99 }) }, buggy = { cfg: { name: 'BUGGY' }, group: { position: new THREE.Vector3() } }, Heli = { group: { position: new THREE.Vector3(9e3, 0, 9e3) } };
   const J = criarJogo({ ...W.entrega, SFX: INERTE, scene, csmMat: o => new THREE.MeshStandardMaterial(o), Structures,
     ui: { prompt: el(), invList: el() }, centerMsg: x => falas.push(x), arsenal: [{}, {}, {}, { locked: false }], unlockWeapon() {}, updateInvHUD() {}, state: {}, keys, justPressed, player, inventory,
-    Car: { nearest: () => ({ d: 99 }) }, Heli: { group: { position: new THREE.Vector3(9e3, 0, 9e3) } }, tryToggleCar() {}, isMobile: false, cabecaXR: cabeca, foraXR: () => 0, Pickups: { drop() {}, farol() {} } });
-  const M = criarMao({ THREE, scene, player, state: {}, heightAt, Structures, Car: null, Heli: null, arsenal: [], win, cabecaXR: cabeca, foraXR: () => 0, verboDoBau: J.verboDoBau });
+    Car, Heli, tryToggleCar: () => entrou.push(1), usar: () => NO_TOUCH.use, cabecaXR: cabeca, foraXR: () => 0, Pickups: { drop() {}, farol() {} } });
+  const M = criarMao({ THREE, scene, player, state: {}, heightAt, Structures, Car, Heli, arsenal: [], win, cabecaXR: cabeca, foraXR: () => 0, verboDoBau: J.verboDoBau });
   const piso = spot.y ?? heightAt(spot.x, spot.z);
   player.pos.set(spot.x, piso + dy, spot.z + d);
+  if (carro) buggy.group.position.set(spot.x, piso + dy, spot.z + d + carro);
+  if (heli) Heli.group.position.set(spot.x, piso + dy, spot.z + d + heli);
   /* o punho a 1,2 m do chão, na direção do baú DESENHADO */
   const de = new THREE.Vector3(spot.x + 0.2, piso + dy + 1.2, spot.z + d - 0.3), para = spot.mesh.position.clone().setY(spot.mesh.position.y + 0.35);
   mao.position.copy(de); mao.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(de, para, new THREE.Vector3(0, 1, 0)));
@@ -52,7 +58,7 @@ function cena(bau, d, dy = 0) {
     }
   }
   quadros(0.1);
-  return { spot, quadros, falas, inventory, bolsa: () => [inventory.medkits, inventory.nades, inventory.meat], alvo: () => M.estado().alvo, encostar() { mao.position.copy(spot.mesh.position).setY(spot.mesh.position.y + 0.4); } };
+  return { spot, quadros, falas, inventory, entrou, apontar(p) { mao.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(mao.position, p, new THREE.Vector3(0, 1, 0))); }, buggy, Heli, bolsa: () => [inventory.medkits, inventory.nades, inventory.meat], alvo: () => M.estado().alvo, encostar() { mao.position.copy(spot.mesh.position).setY(spot.mesh.position.y + 0.4); } };
 }
 
 describe('o baú do morro abre pela mão', () => {
@@ -70,6 +76,24 @@ describe('o baú do morro abre pela mão', () => {
       c.quadros(0.1, { x: true }); assert.equal(!!verde, !c.spot.cheio, `${b.chave}, ${dy} m: marca ${verde ? 'verde' : 'laranja'} e o X ${c.spot.cheio ? 'não abre' : 'abre'}`);
     }
     const longe = cena(W.morro.baus[0], 3, -12); assert.equal(longe.alvo(), null, 'marcou um baú 12 m acima');
+  });
+});
+
+describe('o letreiro do headset é o que o X faz', () => {
+  const praca = { x: 5, z: 0.5 };
+  it('ao lado do carro ou do helicóptero, um baú de 3 a 8 m não toma o letreiro nem a mão', () => {
+    for (const [opc, txt] of [[{ carro: 3 }, 'ENTRAR — BUGGY'], [{ heli: 3.5 }, 'PILOTAR HELICÓPTERO']]) for (const d of [3, 4.5, 6, 8]) {
+      const c = cena(praca, d, 0, opc), a = c.alvo();
+      assert.equal(a && a.txt, txt, `baú a ${d} m`); assert.ok(a.acionavel);
+      c.apontar((opc.carro ? c.buggy : c.Heli).group.position);
+      c.quadros(1, { grip: true }); assert.equal(c.entrou.length, 1, `baú a ${d} m: 1 s de empunhadura apontada para ele e nada`);
+      c.quadros(0.2); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 2, `baú a ${d} m: o X não fez o que o letreiro diz`);
+    }
+  });
+  it('com o baú ao alcance, o letreiro e o X são dele; sem nada ao alcance, o baú longe segue marcado', () => {
+    const c = cena(praca, 1.5, 0, { carro: 3 }); assert.equal(c.alvo().txt, 'ABRIR BAÚ');
+    c.quadros(0.1, { x: true }); assert.equal(c.spot.cheio, false); assert.equal(c.entrou.length, 0);
+    const longe = cena(praca, 6, 0, { carro: 6 }).alvo(); assert.equal(longe.txt, 'ABRIR BAÚ'); assert.equal(longe.acionavel, false);
   });
 });
 

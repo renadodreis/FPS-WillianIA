@@ -371,6 +371,14 @@ export function createXrInteract({
     return melhor || lista[0] || null;
   }
 
+  /* O LETREIRO É O QUE O X FAZ. js/interact.js obedece à primeira classe com algo AO ALCANCE; aqui valia a primeira
+     que a vista alcança, e um baú a até 9 m tapava o carro do lado: sem letreiro, e a mão não entrava nele. O que
+     está longe só se marca quando não há nada ao alcance. */
+  function alvoDaVez(grupos) {
+    for (const g of grupos) { const aqui = g.filter(c => c.acionavel); if (aqui.length) return escolher(aqui); }
+    return grupos.length ? escolher(grupos[0]) : null;
+  }
+
   /* ---------------------------------------------------------------- */
   /* MARCADOR — criado DENTRO da sessão, nunca no boot. */
   function montar() {
@@ -672,8 +680,7 @@ export function createXrInteract({
       _maoDir.set(0, 0, -1);
     }
 
-    const grupos = classes();
-    alvoAtual = grupos.length ? escolher(grupos[0]) : null;
+    alvoAtual = alvoDaVez(classes());
     mostrar(alvoAtual, dt);
 
     const grip = gripDaMao(fontes, 'left');

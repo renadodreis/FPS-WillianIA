@@ -239,7 +239,7 @@ export function createInteract(deps) {
     if (segura !== promptSegura) { ui.prompt.style.setProperty('--segura', segura); promptSegura = segura; }
     const nome = txt === null ? promptNome : usar();
     if (txt !== null && (txt !== promptTxt || nome !== promptNome)) {
-      ui.prompt.innerHTML = `<b></b> &nbsp;${txt}`; ui.prompt.firstChild.textContent = nome;
+      ui.prompt.innerHTML = `<b>${nome.replace('<', '&lt;')}</b> &nbsp;${txt}`;   // no ABNT existe a tecla "<"
       promptTxt = txt; promptNome = nome;
     }
     const op = txt === null ? '0' : '1';
