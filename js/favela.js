@@ -260,7 +260,8 @@ function abrirObra(fav, heightAt) {
     pisos.push({ x0: emX ? r0 : x0, x1: emX ? r1 : x1, z0: emX ? z0 : r0, z1: emX ? z1 : r1, ramp: true, axis: emX ? 'x' : 'z', y0: y0 + h0, y1: y0 + h1 });
     if (emX) piso(mais ? r1 : p, mais ? q : r0, z0, z1, b); else piso(x0, x1, mais ? r1 : p, mais ? q : r0, b);
     const n = Math.max(3, Math.round((b - a) / 0.37)), nc = { noCollide: true }, L = r1 - r0, em = k => h0 + (h1 - h0) * k / n;
-    for (let i = 0; i < n; i++) { const y = (em(i) + em(i + 1)) / 2; fatia(r0 + L * i / n, r0 + L * (i + 1) / n, base === null ? y - 0.2 : base, y, 'degrau', nc); }
+    // no desenho cada caixa vira dois degraus, o de trás meio espelho acima (js/favelaparede.js): um quarto acima do pé da rampa, o corpo anda no meio dos dois
+    for (let i = 0; i < n; i++) { const y = Math.min(em(i), em(i + 1)) + (b - a) / n / 4; fatia(r0 + L * i / n, r0 + L * (i + 1) / n, base === null ? y - 0.2 : base, y, 'degrau', nc); }
     fatia(mais ? r1 : p, mais ? q : r0, base === null ? b - 0.16 : base, b, base === null ? 'passarela' : 'degrau', nc);
     for (const f of guarda) {                // no lado de fora da faixa, com o topo rente à rampa
       const d = { L: [x1, x1 + 0.08], O: [x0 - 0.08, x0], N: [z0 - 0.08, z0], S: [z1, z1 + 0.08] }[f];

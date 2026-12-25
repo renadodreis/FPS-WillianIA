@@ -86,17 +86,17 @@ export const faixaEm = (c, j, lado, y) => faixas(c, j, lado).find(q => y >= q[0]
 const NAO_E_CASA = new Set(['degrau', 'passarela', 'prancha', 'soleira', 'balcao', 'altar', 'mesa', 'sofa', 'caixadagua', 'churrasqueira', 'piscina', 'banco', 'canteiro', 'poste', 'telha', 'bloco', 'frade', 'barricada', 'divisa', 'muro', 'verga', 'pilar', 'cercaviva', 'som', 'palco', 'mesadesom', 'barraca', 'arrimo', 'contraforte', 'aterro']);
 /* Escada solta: o degrau do dado tem de 32 a 41 cm, altura de joelho, porque ele é caixa de bala e o corpo anda numa rampa.
    No desenho cada um vira dois: a metade da frente na altura da caixa, a de trás meio espelho acima. O passo fica nos 17 cm
-   da escadaria grande, com o dado como está */
+   da escadaria grande, e o pé, que segue a rampa, a no máximo 10 cm do degrau que se vê */
 function lancesSoltos(pecas) {
-  const D = pecas.filter(p => p.parte === 'degrau'), m = new Map(), encosta = (a, b) => Math.abs(a - b) < 0.03, junto = (a, b, e) => Math.min(a[e + 1], b[e + 1]) - Math.max(a[e + 0], b[e + 0]) > 0.9;
+  const D = pecas.filter(p => p.parte === 'degrau' || p.parte === 'passarela'), m = new Map(), encosta = (a, b) => Math.abs(a - b) < 0.03, junto = (a, b, e) => Math.min(a[e + 1], b[e + 1]) - Math.max(a[e + 0], b[e + 0]) > 0.9;
   for (const p of D) {
-    let para = '', h = 0, pe = true;
+    let para = '', h = 0, pe = true, antes = 0;                        // o último degrau está mais perto do patamar: vale o espelho do lance
     for (const q of D) {
       const d = q.y1 - p.y1, l = junto(p, q, 'z') ? (encosta(p.x1, q.x0) ? 'L' : encosta(p.x0, q.x1) ? 'O' : '') : junto(p, q, 'x') ? (encosta(p.z1, q.z0) ? 'S' : encosta(p.z0, q.z1) ? 'N' : '') : '';
       if (!l || Math.abs(d) < 0.24 || Math.abs(d) > 0.5) continue;
-      if (d > 0) { para = l; h = d; } else pe = false;
+      if (d > 0) { para = l; h = d; } else { pe = false; antes = -d; }
     }
-    if (para) m.set(p, { para, h, pe });
+    if (para) m.set(p, { para, h: Math.max(h, antes), pe });
   }
   return m;
 }

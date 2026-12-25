@@ -480,9 +480,9 @@ function mansao(montada, { poe, encosta, espalha }) {
   const c = montada.casas.find(q => q.uso === 'mansao'), S = montada.chefe && montada.chefe.sala, rng = sorteio(0xC4EF), op = { folga: 0.55 }, d = { dentro: true };
   if (!c) return;
   if (S) {
-    const q = { x0: S.x0 + 0.03, x1: S.x1 - 0.03, z0: S.z0 + 0.03, z1: S.z1 - 0.03, y: S.y }, zc = (q.z0 + q.z1) / 2;
-    // o trono encostado na parede do fundo, que acaba no vão da escada, e de frente para a vista; o resto se arruma em volta
-    let t = null; for (const dz of [-1.6, -1.9, -1.3, -2.4]) t = t || poe('trono', q.x1 - 0.5, q.y, zc + dz, -PI / 2, d, op);
+    const q = { x0: S.x0 + 0.03, x1: S.x1 - 0.03, z0: S.z0 + 0.03, z1: S.z1 - 0.03, y: S.y }, sacada = c.portas.find(p => p.face === 'O' && p.y0 > S.y - 0.1);
+    // o trono encostado no meio da parede do fundo, que acaba no vão da escada, em frente à porta da sacada; o resto se arruma em volta
+    let t = null; for (const dz of [0, -0.3, 0.3, 0.6]) t = t || poe('trono', q.x1 - 0.5, q.y, (sacada.z0 + sacada.z1) / 2 + dz, -PI / 2, d, op);
     if (!t) t = encosta('trono', q, rng, 'LSN', d, op);
     if (t) poe('tapete', t.x - 1.9, q.y, t.z, PI / 2, d, { livre: true });
     encosta('telao', q, rng, 'NSO', d, op); encosta('sofaLuxo', q, rng, 'SNO', d, op); encosta('cofre', q, rng, 'NSL', d, op);

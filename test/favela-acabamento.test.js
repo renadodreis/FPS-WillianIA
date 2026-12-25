@@ -14,7 +14,7 @@
    5. 512 pontos de terra entre o pórtico e as casas;
    6. 36 pontos de chão sem tinta;
    7. 36 de 396 pontos do pé dos baús com 8 a 10 cm de tinta por cima;
-   8. degrau de 32 a 41 cm em 143 lugares;
+   8. degrau de 32 a 41 cm em 143 lugares, e o pé de quem para na escada a mais de 12 cm do degrau que se vê em 422 de 1 196 pontos;
    9. dois caracóis que não chegam a laje nenhuma;
    10. 274 folhas de palmeira que somem de trás, 49 dentro da mansão;
    11. 202 das 400 retas pelo balcão do bar param no lado de dentro da parede;
@@ -29,7 +29,8 @@
    a. `temTerra` pelo peso do ponto, e não pelo que a tela interpola (js/faveladesenho.js): 3 folhas na calçada; sem olhar a terra, 32;
    b. `tapado` sem o piso do quintal (js/favelaenfeites.js): capim saindo do cimento em (489,9; 85,5);
    c. `rasantes` só com o terraço que encosta na tinta (js/favelaparede.js): fresta de 4,5 cm em 9 pontos;
-   d. sem `calco`: primeiro degrau de 48 cm; sem `lancesSoltos`: 143 de 32 a 41 cm;
+   d. sem `calco`: primeiro degrau de 48 cm; sem `lancesSoltos`: 143 de 32 a 41 cm; a caixa no meio da rampa, e não um quarto de
+      espelho acima do pé dela (`escada`, js/favela.js): o pé até 18 cm dentro do degrau, em 414 de 1 196 pontos;
    e. `longarinas` sempre em z (js/faveladesenho.js): 9 retas batem na viga atravessada no pé da escada da cobertura;
    f. palmeira a 1 m da casa (js/favelamoveis.js): 49 folhas dentro dela;
    g. contraforte até o alto (js/favela.js): 286 retas;
@@ -144,6 +145,8 @@ describe('Morro do Vagalume: o acabamento', () => {
       for (const u of sobe ? passos(a - 0.6, b, 0.03) : passos(a, b + 0.6, 0.03)) { const p = em(u), h = Math.max(q.H(...p), q.L.piso(...p, y(u) + 0.45)[0]); if (ant !== null && Math.abs(h - ant) > 0.3) l.push(`${(Math.abs(h - ant) * 100).toFixed(0)} cm em ${p.map(v => v.toFixed(1)).join('; ')}`); ant = h; }
       return l;
     }));
+    // o corpo anda na rampa: o pé de quem para no meio da escada fica no degrau que se vê (na boca de beco não: ali o degrau cobre a cunha de terra)
+    nada(q => lances(q).filter(({ r }) => !q.m.bocas.some(c => c.x0 < r.x1 && c.x1 > r.x0 && c.z0 < r.z1 && c.z1 > r.z0)).flatMap(({ a, b, em, y }) => passos(a + 0.03, b, 0.06).flatMap(u => { const d = q.L.piso(...em(u), y(u) + 0.6)[0] - y(u); return Math.abs(d) > 0.12 ? [`o degrau está ${(d * 100).toFixed(0)} cm do pé em ${em(u).map(v => v.toFixed(1)).join('; ')}`] : []; })));
     nada(q => lances(q).flatMap(({ a, b, em, r }) => passos(0.2, 0.85, 0.1).flatMap(k => passos(0.4, 1.8, 0.15).flatMap(h => {          // de 40 cm antes do pé até o alto, paralelo à subida: só se bate no que o corpo também sente
       const [o, p] = (r.y1 > r.y0 ? [a - 0.4, b - 0.05] : [b + 0.4, a + 0.05]).map(u => { const [x, z] = em(u, k); return [x, r.y0 + (r.y1 - r.y0) * (u - a) / (b - a) + h, z]; }), D = Math.hypot(...p.map((v, i) => v - o[i])), [d, quem] = q.L.reta(o, p.map((v, i) => (v - o[i]) / D), D); return quem && !q.solido(o.map((v, i) => v + (p[i] - v) / D * d), 0.05) ? [`pele ${quem.pele} a ${(d - 0.4).toFixed(1)} m do pé, ${onde(q, quem.meio)}`] : [];
     }))));
