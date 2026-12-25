@@ -1720,10 +1720,11 @@ const Morte = {
     if (podeAssistir && !__mobile) ui.btnAssistir.textContent = `👁 \u00a0ASSISTIR A PARTIDA · ${Passos.controle('jump', 'pc')}`;
     if (ui.deathSub) {
       ui.deathSub.textContent = solo
-        ? 'o mundo continua o mesmo — escolha como seguir'
+        ? Chefe.licao || 'o mundo continua o mesmo — escolha como seguir'
         : 'a partida continua sem você';
     }
     ui.deathScreen.classList.add('show');
+    if (solo) Tela.limpar();      // o banner ficava atrás do título
     if (podeAssistir) try { Morte.soltando = state.pointerLocked; controls.unlock(); } catch (e) {}
     if (!solo) return;
     /* SOLTA O PONTEIRO. Nada soltava o pointer lock na morte: o jogador
@@ -4203,6 +4204,7 @@ const XRUI = createXrUi({
     reaparecer: () => restartMatch(),
     // em partida online o morto fica morto até a rodada acabar
     podeReaparecer: () => !window.__BR_active,
+    licao: () => Chefe.licao,
     morto: () => Morte.naTela,
     assistir: () => window.__BR_assistir && window.__BR_assistir(),
   },

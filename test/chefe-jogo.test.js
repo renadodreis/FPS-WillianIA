@@ -118,6 +118,23 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
     assert.ok(r.itens.includes('FUZIL DE OURO'), r.itens.join(' | ')); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
 
+  it('quem morre para ele lê na tela como não morrer assim: a reta, ou o círculo; e quem morre de outra coisa, não', async t => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, { C, P } = K, out = {}, morto = async () => { for (let i = 0; i < 60 && !document.getElementById('deathScreen').classList.contains('show'); i++) await K.espera(50); return K.texto('deathSub'); };
+      /* acordado, com um golpe de vida, e só um jeito de morrer: a bala ou a granada */
+      const comecar = (bala, granada) => { G.restartMatch(); K.sozinho(); K.por(527.4, 56.48, 22.6); P.invulnUntil = 1e12; K.ate(1); P.invulnUntil = 0; P.armor = 0; P.health = 4;
+        C.estado.granadaEm = granada ? 0 : 1e9; C.estado.parado.em = -99; if (!bala) { C.e.avisoAte = C.e.burstLeft = 0; C.e.nextBurst = 1e9; } };
+      const cai = () => K.ate(12, () => P.dead, () => { if (!P.dead) P.health = 4; });
+      comecar(true, false); out.tRajada = cai(); out.rajada = await morto(); await K.espera(400); out.atras = [...document.querySelectorAll('#banner.show')].map(b => b.textContent).concat(+getComputedStyle(document.getElementById('centerMsg')).opacity > 0.1 ? [K.texto('centerMsg')] : []);
+      comecar(false, true); out.tGranada = cai(); out.granada = await morto();
+      comecar(false, false); MP.playerDamage(50, null, { type: 'fall' }); out.caiu = P.dead; K.ate(0.3); out.outra = await morto(); G.restartMatch(); out.limpa = C.licao;
+      return out;
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.tRajada !== null && /saia da reta vermelha/.test(r.rajada), r.rajada); assert.deepEqual(r.atras, [], 'aviso atrás do VOCÊ MORREU'); assert.ok(r.tGranada !== null && /saia do círculo/.test(r.granada), r.granada);
+    assert.ok(r.caiu, 'cenário: não morreu da queda'); assert.doesNotMatch(r.outra, /DONO DO MORRO/); assert.equal(r.limpa, '');
+  });
+
   it('JOGAR DE NOVO: inteiro, de colete, na sala e à vista; a barra e o losango somem, o troféu fica', async t => {
     const r = await h.play(async () => {
       const { G } = window.QA, { C, P, e, casa } = K, morrer = () => { P.health = 0; P.dead = true; const deu = G.restartMatch(); K.sozinho(); K.ate(0.2); return deu; };
