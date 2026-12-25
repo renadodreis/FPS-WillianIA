@@ -6,7 +6,7 @@
 
    br-game.js é script clássico e recebe os dois por window.__game.
    ================================================================ */
-import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
+import { buildChest, assentarBaus, tirarEntulho, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
 import { ondeFica } from './baus.js';
 
 const VER_M = 260;                // além disso o baú nem entra no desenho
@@ -64,6 +64,7 @@ export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {} }
     if (destruida === caiu) return;
     caiu = destruida;
     pousar(lista);
+    if (caiu) tirarEntulho(scene, lista);
   }
   function ver(p) {
     for (const b of lista) { const dx = p.x - b.x, dz = p.z - b.z; b.g.visible = dx * dx + dz * dz < VER_M * VER_M; }
