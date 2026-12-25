@@ -276,7 +276,7 @@ export const DICA_SOBE = 0.37, DICA_ESCALA = 0.72;
    linha de vista (a metade dos "center 41°" do Android XR, docs/vr/referencia-ui.md §3.2), logo abaixo, que a essa
    distância ainda é bem acima da mira. */
 export const AVISO_TETO = 20.5 * Math.PI / 180;
-const BARRA_ATE = 9, BARRA_MEIA = 0.055, BARRA_FOLGA = 0.015;
+const BARRA_MEIA = 0.055, BARRA_FOLGA = 0.015;
 const AVISO_TAU = 0.22;      // constante de tempo do amortecimento, em s
 const AVISO_FADE = 0.25;     // esmaecimento no fim da mensagem, em s
 const AVISO_PX = 60;         // corpo da fonte no canvas
@@ -540,7 +540,7 @@ export function createXrHud({
     if (!mundo) return;
     rig.worldToLocal(_aTmp.copy(mundo)).sub(_olhoL);
     const d = Math.hypot(_aTmp.x, _aTmp.z);
-    if (d < 0.3 || d > BARRA_ATE || _aTmp.x * _fwdL.x + _aTmp.z * _fwdL.z < d / 2) return;   // longe, ou a mais de 60° de onde se olha
+    if (d < 0.3 || _aTmp.x * _fwdL.x + _aTmp.z * _fwdL.z < d / 2) return;   // a mais de 60° de onde se olha
     vidaDele.ha = true; vidaDele.y = _aTmp.y / d; vidaDele.meia = BARRA_MEIA / d + BARRA_FOLGA;
   }
   /* tira `p` (espaço do rig, `meio` para cima e para baixo) de cima da barra: para o alto se couber até `teto`,

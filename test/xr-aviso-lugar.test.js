@@ -118,7 +118,15 @@ describe('o aviso do headset com um chefe na vista', () => {
     olhar(X, new T.Vector3(0, 1.62, -4)); for (let i = 0; i < 200; i++) X.passar(1 / 72, null); assert.equal(ver(), 13.5);
     olhar(X, new T.Vector3(0, 1.62, 5)); for (let i = 0; i < 400; i++) X.passar(1 / 72, b); assert.equal(ver(), 13.5, 'o chefe está às costas');
   });
-  /* Colosso, Visitante e golem não têm barra no headset; o que não pode sumir é onde se mira, e eles são altos */
+  /* Visitante, Colosso e golem: a barra em cima deles cruza o lugar do aviso de bem mais longe */
+  it('a barra de um chefe de 4 a 7 m fica livre em qualquer distância', t => {
+    const tapa = (alto, d, dizOnde) => {
+      const X = headset(), b = new T.Vector3(0, alto, -d); X.camera.position.set(0, 1.62, 0); olhar(X, new T.Vector3(0, alto * 0.6, -d)); X.passar(1 / 72, null); X.H.mensagem('AVISO', 30000);
+      for (let i = 0; i < 200; i++) X.passar(1 / 72, dizOnde ? b : null); return X.coberta(b) > 0 || X.mira() ? 1 : 0;
+    };
+    let antes = 0, agora = 0; for (const alto of [4.6, 6.3, 7]) for (let d = 5; d <= 40; d++) { antes += tapa(alto, d, false); agora += tapa(alto, d, true); }
+    t.diagnostic(`barra ou mira tapada em ${antes} → ${agora} de 108 lugares`); assert.ok(antes > 10, `cenário: sem desviar, só ${antes}`); assert.equal(agora, 0);
+  });
   it('olhando para cima, para o chefe alto, a mira fica livre', () => {
     for (let g = 0; g <= 60; g += 5) {
       const X = headset(); X.camera.position.set(0, 1.62, 0); X.camera.rotation.set(g * GRAU, 0, 0); X.passar(1 / 72, null); X.H.mensagem('AVISO', 30000); X.H.itemPego('+45', 30000);
