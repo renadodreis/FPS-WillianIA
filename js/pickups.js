@@ -199,8 +199,8 @@ export function createPickups(deps) {
   const temPremio = e => { for (const p of pool) if (p.live && p.premio === e) return true; return false; };
   /* `itens`: [[tipo, qualidade 0..2], ...]. Caem em volta de (x, y, z), no mesmo
      piso, onde o jogador chega; o que não tem lugar vai direto para a bolsa.
-     `arma`: índice no arsenal. Um aviso só, com tudo o que entrou. */
-  function entregar({ fonte = '', x, y, z, itens = [], arma = null, pts = 0, titulo = '', sub = '', cor, garantido = true, evita = null }) {
+     `arma`: índice no arsenal. `pentes`: para cada arma aberta. Um aviso só, com tudo o que entrou. */
+  function entregar({ fonte = '', x, y, z, itens = [], arma = null, pentes = 0, pts = 0, titulo = '', sub = '', cor, garantido = true, evita = null }) {
     const e = { fonte, x, z, t: 0, bolsa: [], chama: false };
     const ocupado = (a, b) => (evita && evita(a, b)) || pool.some(p => p.live && Math.hypot(p.root.position.x - a, p.root.position.z - b) < 0.8);
     const lugares = lugaresDeEntrega({ fonte: { x, y, z }, para: player.pos, n: itens.length, mundo, evita: ocupado });
@@ -215,6 +215,7 @@ export function createPickups(deps) {
     entregas.push(e);
     const { nova, veio } = armar(arma);
     if (veio.length) ganhar(veio);
+    if (pentes) { for (const w of arsenal) if (!w.locked && !w.melee) w.reserve += Math.ceil(w.magSize * pentes); updateAmmoHUD(); }
     if (naPartida()) pts = 0;                      // lá o placar não existe: anunciar pontos era prometer nada
     if (pts) addScore(pts);
     const linha = [nova, sub, pts && `+${pts} pts`].filter(Boolean).join(' · ');

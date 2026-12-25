@@ -122,8 +122,10 @@ export function createInteract(deps) {
      itens (o que mais falta, js/recompensa.js) e ele se enche de novo em
      `BAU_CHEIO_S`. Vazio, volta a ser o baú de guardar. */
   let agora = 0;
+  /* `s.trancado()`: por que este baú não abre ("BAÚ TRANCADO · FALTAM 12"), ou ''. Só o da mansão tem */
+  const tranca = s => (s.trancado ? s.trancado() : '');
   /* o facho de quem está cheio: no capim o baú some a 9 m */
-  const acender = s => { if (Pickups && Pickups.farol) Pickups.farol(s, s.cheio && !modoBR ? s.mesh.position : null, FACHO_M); };
+  const acender = s => { if (Pickups && Pickups.farol) Pickups.farol(s, s.cheio && !modoBR && !s.fechado ? s.mesh.position : null, FACHO_M); };
   /* cheio, fechado e aceso; vazio, de tampa aberta e apagado, como o do BR */
   function porCheio(s, cheio) {
     s.cheio = cheio; s.abriuEm = -1;
@@ -141,17 +143,25 @@ export function createInteract(deps) {
     }
   }
   function abrirBau(s) {
-    const porque = s.trancado && s.trancado();          // o da mansão só abre com o morro dominado
-    if (porque) { SFX.empty(); centerMsg(porque, 2200, RESPOSTA); return; }
-    s.cheio = false; s.abriuEm = agora; s.encheEm = agora + BAU_CHEIO_S; acender(s);
+    s.cheio = false; s.abriuEm = agora; s.encheEm = s.saque ? Infinity : agora + BAU_CHEIO_S; acender(s);
+    SFX.unlock();
+    /* prêmio de quem dominou o morro: um por conquista, e não um a cada cinco minutos */
+    if (s.saque) { Pickups.entregar({ fonte: 'bau', x: s.x, y: pisoDoBau(s), z: s.z, ...s.saque() }); return; }
     /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
        mais alto que o relevo, e no mesmo ponto um item escondia o outro */
     const dx = s.x - player.pos.x, dz = s.z - player.pos.z, k = 0.42 / (Math.hypot(dx, dz) || 1), y = player.pos.y + 0.75;
     Pickups.drop({ x: s.x - dz * k, y, z: s.z + dx * k }, true, 'executivo');
     Pickups.drop({ x: s.x + dz * k, y, z: s.z - dx * k }, false, 'esqueleto');
-    SFX.unlock();
   }
-  function encherBaus() { for (const s of Structures.chestSpots) if (!s.cheio && agora >= s.encheEm) porCheio(s, true); }
+  /* o aperto no baú trancado responde como se abre */
+  function dizerTrancado() { SFX.empty(); centerMsg('Baú trancado: domine o morro', 2200, RESPOSTA); }
+  function encherBaus() {
+    for (const s of Structures.chestSpots) {
+      if (!s.cheio && agora >= s.encheEm) porCheio(s, true);
+      const fechado = !!tranca(s);
+      if (fechado !== !!s.fechado) { s.fechado = fechado; acender(s); }   // o facho dele acende quando o morro cai
+    }
+  }
   function recomecar() { for (const s of Structures.chestSpots) porCheio(s, true); chest.medkits = chest.nades = chest.meat = 0; }
   const chest = { medkits: 0, nades: 0, meat: 0 };
 
@@ -181,8 +191,11 @@ export function createInteract(deps) {
     SFX.pickup();
     updateInvHUD();
   }
-  /* o que o aperto faz neste baú; o letreiro do headset lê daqui */
+  /* o que o aperto faz neste baú; o letreiro do headset lê daqui. `leitura`: não há o que
+     apertar. "ABRIR BAÚ" num baú trancado chamava para ele no meio da luta com o chefe */
   function verboDoBau(s) {
+    const porque = s.cheio && tranca(s);
+    if (porque) return { txt: porque, fn: dizerTrancado, leitura: true };
     if (s.cheio && Pickups) return { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) };
     if (guardado() > 0) return { txt: 'PEGAR O QUE GUARDEI', fn: chestSwap };
     return { txt: 'GUARDAR ITENS NO BAÚ', fn: chestSwap, segurar: SEGURAR_S, toque: () => comoGuardar(s) };
@@ -224,25 +237,27 @@ export function createInteract(deps) {
         return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) };
       for (const s of Structures.chestSpots) if (alcancaBau(P, s, pisoDoBau(s))) return verboDoBau(s);
     }
-    if (!window.__BR_heliTaken && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
+    /* em chamas (5 s até explodir) nenhum dos dois convida: a tela dizia "SAIA!" e, logo embaixo, "ENTRAR" */
+    if (!window.__BR_heliTaken && !Heli.semSustentacao && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
     const near = Car.nearest(P, true);
-    if (near.d < 4.5) return { txt: 'ENTRAR — ' + near.v.cfg.name, fn: tryToggleCar };
+    if (near.d < 4.5 && !near.v.semMotor) return { txt: 'ENTRAR — ' + near.v.cfg.name, fn: tryToggleCar };
     return null;
   }
   /* o texto do prompt muda quando o jogador troca de alvo, não a 60 Hz —
      reescrever innerHTML todo frame era um parse de HTML por frame */
   let promptTxt = null, promptNome = '', promptOpacity = null;
   let promptSegura = -1, promptDeSegurar = false;
-  function setPrompt(txt, segura = 0, deSegurar = false) {
+  function setPrompt(txt, segura = 0, deSegurar = false, leitura = false) {
     // no celular é por esta classe que o dedo sabe segurar a tecla (js/touchcontrols.js)
     if (deSegurar !== promptDeSegurar) { ui.prompt.classList.toggle('segurar', deSegurar); promptDeSegurar = deSegurar; }
     if (segura !== promptSegura) { ui.prompt.style.setProperty('--segura', segura); promptSegura = segura; }
-    const nome = txt === null ? promptNome : usar();
+    const nome = txt === null ? promptNome : leitura ? '' : usar();
     if (txt !== null && (txt !== promptTxt || nome !== promptNome)) {
-      ui.prompt.innerHTML = `<b>${nome.replace('<', '&lt;')}</b> &nbsp;${txt}`;   // no ABNT existe a tecla "<"
+      ui.prompt.innerHTML = nome ? `<b>${nome.replace('<', '&lt;')}</b> &nbsp;${txt}` : txt;   // no ABNT existe a tecla "<"
       promptTxt = txt; promptNome = nome;
     }
-    const op = txt === null ? '0' : '1';
+    /* no celular só o '1' acende o USAR e recebe o dedo (js/touchcontrols.js): o que é só leitura fica um fio abaixo */
+    const op = txt === null ? '0' : leitura ? '0.95' : '1';
     if (op !== promptOpacity) { ui.prompt.style.opacity = op; promptOpacity = op; }
   }
   /* O BAÚ DE GUARDAR É DO SOLO — E NO BR ELE SAI DA TELA, NÃO SÓ DO USAR.
@@ -297,7 +312,7 @@ export function createInteract(deps) {
     if (window.__BR_freeze) { setPrompt(null); return; }
     const c = current();
     agir(c, dt);
-    setPrompt(c ? c.txt : null, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0, !!(c && c.segurar));
+    setPrompt(c ? c.txt : null, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0, !!(c && c.segurar), !!(c && c.leitura));
   }
   const renderInv = () => pintarLista(ui.invList, { inventory, player, arsenal, chest, solo: !window.__BR_active });
   /* leitura pura para QA: DE ONDE este módulo mediu neste instante. Sem isto
