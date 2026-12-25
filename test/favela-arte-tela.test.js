@@ -26,7 +26,9 @@
    6. sem o teto da parede debaixo da lâmpada (`favLuz += rua`, idem): 3,02 de noite e 1,87 no fim da tarde (0,99 nas duas no lugar);
    7. halo apagando a 420 m e pela profundidade, como nasceu (`malhaDeHalos`, js/faveladesenho.js): com o enxame inteiro além dos 300 m, 0 de frente e 2 938 com a cabeça virada (a 200 m, 6 938); com a cabeça parada ou virada, 0 e 0 no lugar;
    8. o enxame posto na cena só na primeira noite, fora do aquecimento do menu (idem): 83 programas de noite contra 82 de dia;
-   9. `mat.uniforms = u` arrancado (js/pelefavela.js): 4,9 milhões de pixels de textura sobem no primeiro quadro com o morro à vista (0,01 no lugar).
+   9. `mat.uniforms = u` arrancado (js/pelefavela.js): 4,9 milhões de pixels de textura sobem no primeiro quadro com o morro à vista (0,01 no lugar);
+   10. o mural da caixa-d'água sem `luz` (js/favelaparede.js): de noite, a 143 m, 1,3 vez a luz do céu (3,0 no lugar); sem a auréola
+      (js/favelalugares.js): o céu em volta dela com 0,9 da luz do resto do céu (1,9 no lugar).
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -78,12 +80,19 @@ async function medir() {
   const custo = () => { R.info.autoReset = false; R.info.reset(); MP.composer.render(); const r = { comandos: R.info.render.calls, tri: R.info.render.triangles }; R.info.autoReset = true; return r; };
   const sem = f => { const pai = grupo[0].parent; for (const q of grupo) pai.remove(q); const r = f(); pai.add(...grupo); return r; };
   const acesos = q => { let n = 0; for (let i = 0; i < q.b.length; i += 4) if (q.b[i] * 0.2126 + q.b[i + 1] * 0.7152 + q.b[i + 2] * 0.0722 > 70) n++; return n / (q.w * q.h); };
+  /* a caixa-d'água do vagalume, de três pontos do asfalto: a cor dela, a do céu a 9 m dela e a do céu longe, em quadrados de 2 a 3 m */
+  const { copa } = m.marcos.torre, centro = new T.Vector3((copa.x0 + copa.x1) / 2, (copa.y0 + copa.y1) / 2, (copa.z0 + copa.z1) / 2), marco = {};
+  const daEstrada = () => [[440, 30], [470, -121], [455, 180]].map(([x, z]) => {
+    const o = new T.Vector3(x, MP.heightAt(x, z) + 1.65, z), q = quadro(o, centro), d = o.distanceTo(centro), k = q.h / 2 * cam.projectionMatrix.elements[5] / d;
+    const cor = (dx, dy, r) => { const c = [0, 0, 0]; let n = 0; for (let y = Math.floor(q.h / 2 + (dy - r) * k); y < q.h / 2 + (dy + r) * k; y++) for (let u = Math.floor(q.w / 2 + (dx - r) * k); u < q.w / 2 + (dx + r) * k; u++, n++) for (let j = 0; j < 3; j++) c[j] += q.b[(y * q.w + u) * 4 + j]; return c.map(v => Math.round(v / n)); };
+    return { d: Math.round(d), tanque: cor(0, 0, 1.5), perto: [-9, 9].map(dx => cor(dx, 1, 1)), ceu: cor(0, 42, 2) };
+  });
   const noite = {};
   for (const [nome, tod] of [['dia', 0.42], ['noite', 0.97], ['dia2', 0.42], ['noite2', 0.97]]) {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
-    noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) };
+    noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) }; marco[nome] = daEstrada();
   }
-  return { dia, chegada, noite, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+  return { dia, chegada, noite, marco, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
 
   /* texturas (em milhões de pixels) e programas que sobem no primeiro quadro que mostra o morro */
   function primeiraVista() {
@@ -158,6 +167,12 @@ describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado
     for (const [nome, q] of Object.entries(r.noite)) assert.equal(q.luzes, q.luzesSem, `${nome}: ${q.luzes} luzes com o morro, ${q.luzesSem} sem ele`);
     assert.equal(noite.luzes, dia.luzes); assert.deepEqual([noite.programas, dia2.programas, noite2.programas], [dia.programas, dia.programas, dia.programas], 'anoitecer compilou shader');
     assert.ok(noite.acesos > 0.25, `da boca do morro só ${(noite.acesos * 100).toFixed(1)}% da tela acende`); assert.ok(noite.acesosSem < 0.02, `cenário: ${(noite.acesosSem * 100).toFixed(1)}% da tela já era clara sem o morro`);
+  });
+  it('da estrada, o vagalume da caixa-d\'água se destaca do céu de dia e de noite', t => {
+    const luz = c => c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722, { dia, noite } = r.marco;
+    const deDia = dia.map(v => Math.min(...v.perto.map(c => Math.hypot(...c.map((k, i) => k - v.tanque[i]))))), aceso = noite.map(v => luz(v.tanque) / luz(v.ceu)), clarao = noite.map(v => Math.min(...v.perto.map(luz)) / luz(v.ceu)), diz = l => l.map((k, i) => `${k.toFixed(1)} a ${dia[i].d} m`).join(', ');
+    t.diagnostic(`de dia, a cor difere da do céu em ${diz(deDia)}; de noite a luz dela é ${diz(aceso)} vezes a do céu, e a do céu em volta ${diz(clarao)}`);
+    assert.ok(Math.min(...deDia) > 100, `de dia: ${diz(deDia)}`); assert.ok(Math.min(...aceso) > 2.5, `de noite: ${diz(aceso)}`); assert.ok(Math.min(...clarao) > 1.4, `o clarão em volta: ${diz(clarao)}`);
   });
   it('de longe o morro muda: a tinta escurece contra a névoa, o cômodo some no escuro e a lâmpada cresce', t => {
     const { tinta, comodo, lampada, rua } = r.longe, x = p => p[1] / p[0]; t.diagnostic(JSON.stringify(r.longe));
