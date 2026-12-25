@@ -50,7 +50,8 @@ export function criarFuzilDeOuro({ arma, scene, SFX = {}, farol = () => {}, ganh
     if (vestida === ouro) return;
     vestida = ouro; pintar(ouro);
     Object.assign(arma, ouro ? { name: NOME, magSize: PENTE, dmg: DANO } : DE_FABRICA);
-    if (!ouro && arma.mag > arma.magSize) { arma.reserve += arma.mag - arma.magSize; arma.mag = arma.magSize; }
+    /* trancada, é o começo da partida online, que enche o pente pela medida de ouro: a sobra não é dele */
+    if (!ouro && arma.mag > arma.magSize) { if (!arma.locked) arma.reserve += arma.mag - arma.magSize; arma.mag = arma.magSize; }
     atualizar();
   }
   /* a do chão: as peças da arma do jogador, que já estão no lugar umas das outras, numa
