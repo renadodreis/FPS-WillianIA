@@ -189,7 +189,8 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
   it('reta que bate no acabamento desenhado: a bala para nele (±15 cm)', t => {
     t.diagnostic(`${r.retas} retas, ${r.noAcab} com o acabamento na frente (${r.rua} até 4 m do chão, ${r.alto} no alto, ${r.topo} no topo da Torre, ${r.fachada} em fachada e pódio, ${r.postes} postes); ` +
       `a bala atravessou ${r.atravessou.length}` + (r.atravessou[0] ? ` — ex.: ${JSON.stringify(r.atravessou[0])}` : ''));
-    assert.ok(r.noAcab >= 200 && r.rua >= 60 && r.alto >= 60 && r.topo >= 15 && r.fachada >= 20 && r.postes === 28,
+    // eram 28 postes: dois nasciam dentro de prédio (lotes 3 e 11), onde nenhuma reta da rua chega
+    assert.ok(r.noAcab >= 200 && r.rua >= 60 && r.alto >= 60 && r.topo >= 15 && r.fachada >= 20 && r.postes === 26,
       `cenário não exercita o acabamento: ${r.noAcab} (${r.rua} na rua, ${r.alto} no alto, ${r.topo} no topo da Torre)`);
     assert.ok(r.atravessou.length <= r.noAcab * 0.03, `a bala atravessou o acabamento em ${r.atravessou.length} de ${r.noAcab} retas`);
   });
