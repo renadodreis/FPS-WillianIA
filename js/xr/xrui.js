@@ -488,7 +488,9 @@ export function createXrUi({
     return [
       { id: 'retomar', tipo: 'botao', peso: 'principal', txt: 'RETOMAR' },
       ...opcoes(),
-      { id: 'sair', tipo: 'botao', txt: 'SAIR DA PARTIDA' },
+      /* no solo é por aqui que se recomeça: sair volta ao menu, e a primeira linha dele é
+         JOGAR SOLO. Uma linha a mais deixaria cada uma com 1,9° de altura, e a mão erra */
+      { id: 'sair', tipo: 'botao', txt: morteDoServidor() ? 'SAIR DA PARTIDA' : 'SAIR OU RECOMEÇAR' },
       /* tirar o aparelho não pode exigir largar a partida: o jogo fica pausado na
          página. A ação é a do menu principal. */
       ...(men ? [{ id: ID_SAIR_VR, tipo: 'botao', txt: 'SAIR DO VR' }] : []),
