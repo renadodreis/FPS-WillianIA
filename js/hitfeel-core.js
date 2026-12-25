@@ -31,7 +31,12 @@
 export const SHOT_RANGE = { FACA: 4, ESCOPETA: 120 };
 export const SHOT_RANGE_DEFAULT = 320;
 export const SHOT_DMG_CAP = 95;
-export const BLAST_DMG_CAP = 130;
+export const BLAST_DMG_CAP = 130;                 // a granada (e o teto de antes)
+export const BLAST_DMG_CAP_BY_KIND = { GRANADA: 130, BAZUCA: 200 };
+/* o balde do foguete no servidor (`detonacaoAceita`): 3 fichas, uma de volta a
+   cada 2,6 s; a mesma detonação (0,5 m, 300 ms) fere várias vítimas, cada uma
+   uma vez */
+export const ROCKET_BUCKET = { tokens: 3, refillMs: 2600, sameMs: 300, sameM: 0.5 };
 export const DMG_BUDGET_PER_S = 520;
 export const HITS_PER_S = 12;
 export const BLAST_REACH = { BAZUCA: 340, GRANADA: 80 };
@@ -63,6 +68,25 @@ export function createHitGate() {
      porque no servidor é o MESMO par de janelas por atirador */
   const hitAt = [];          // timestamps
   const dmgAt = [];          // { t, d }
+  const balde = { fichas: ROCKET_BUCKET.tokens, t: null, ultima: null };
+  /* sem `impact` não há como saber se é a mesma detonação: não se inventa recusa */
+  function detonacao(now, impact, victim) {
+    if (!impact) return true;
+    const u = balde.ultima;
+    if (u && now - u.t <= ROCKET_BUCKET.sameMs &&
+        Math.hypot(impact[0] - u.pos[0], impact[1] - u.pos[1], impact[2] - u.pos[2]) <= ROCKET_BUCKET.sameM) {
+      if (u.vitimas.has(victim)) return false;
+      u.vitimas.add(victim);
+      return true;
+    }
+    if (balde.t === null) balde.t = now;
+    balde.fichas = Math.min(ROCKET_BUCKET.tokens, balde.fichas + (now - balde.t) / ROCKET_BUCKET.refillMs);
+    balde.t = now;
+    if (balde.fichas < 1) return false;
+    balde.fichas -= 1;
+    balde.ultima = { t: now, pos: [impact[0], impact[1], impact[2]], vitimas: new Set([victim]) };
+    return true;
+  }
 
   function prune(now) {
     while (hitAt.length && now - hitAt[0] >= WINDOW_MS) hitAt.shift();
@@ -108,7 +132,10 @@ export function createHitGate() {
       if (p.shooterImmune || p.victimImmune) return NO('immune');
       if (!(p.distShooterToImpact <= BLAST_REACH[p.kind])) return NO('reach');
       if (!(p.distImpactToVictim <= BLAST_VICTIM_RADIUS)) return NO('radius');
-      return meter(now, clampDmg(p.dmg, BLAST_DMG_CAP));
+      const dmg = clampDmg(p.dmg, BLAST_DMG_CAP_BY_KIND[p.kind]);
+      if (dmg <= 0) return NO('dmg');
+      if (p.kind === 'BAZUCA' && !detonacao(now, p.impact, p.victim)) return NO('bucket');
+      return meter(now, dmg);
     },
     /* QA/depuração: o que a janela enxerga agora */
     stats(now) {
