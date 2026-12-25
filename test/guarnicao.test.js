@@ -164,6 +164,19 @@ describe('Guarnição do morro', () => {
     assert.equal(perto.size, 6, `dos seis, chegaram ${perto.size} em 90 s`);
   });
 
+  /* a luta com o chefe segura o diretor em descanso até o fim: quem ele chamava andava 15 s
+     e parava no beco, com "dois seguranças a caminho" na tela */
+  it('quem o chefe chama vem mesmo no respiro, e ainda assim não fere quem não o provocou', async () => {
+    let chegaram = 0, chamados = 0, longe = 0;
+    for (let s = 1; s <= 3; s++) {
+      const c = M.morro.chefe, P = await noMorro(M, { semente: s, onde: { x: c.x, y: c.y + 0.5, z: c.z }, guarnicao: { chefe: { vivo: () => true } } }), respira = () => { P.D.fase = 'DESCANSO'; };
+      P.passo(1, respira); P.G.reforco(4, c); const vem = P.G.tropa.filter(e => e.guarda.escolta), veio = new Set(), d = e => e.group.position.distanceTo(P.player.pos); chamados += vem.length; longe = Math.max(longe, ...vem.map(d));
+      P.passo(45, () => { respira(); for (const e of vem) if (d(e) < 14) veio.add(e); }); chegaram += veio.size;
+      assert.equal(dano(P), 0, `semente ${s}: ${dano(P)} de dano no respiro`);
+    }
+    assert.ok(longe > 25, `cenário: o mais longe estava a ${longe.toFixed(0)} m`); assert.equal(chegaram, chamados, `dos ${chamados} chamados, ${chegaram} chegaram em 45 s`);
+  });
+
   /* quem é de posto recua sem escolher abrigo (sai da beira e pronto): chamado para a rua
      no meio do recuo, não tinha para onde ir, e o laço do jogo caía em todo quadro */
   it('ferido no posto e chamado para a rua no mesmo instante, ele vem; e o laço não cai', async () => {
@@ -192,6 +205,16 @@ describe('Guarnição do morro', () => {
     }
   });
 
+  /* no headset o painel tem um lugar só e aviso de evento espera a vez: com um por morte, o
+     morro já era seu e o painel ainda dizia "FALTA UM" */
+  it('quem derruba vários de uma vez lê um aviso só, com o número que falta, e nenhum depois do último', async () => {
+    const P = await noMorro(M, { onde: { x: 492, z: 74 } }), T = P.G.tropa, leva = (de, ate) => { const n = P.avisos.length; for (const e of T.slice(de, ate)) deitar(P, e); P.passo(0.6); return P.avisos.slice(n).map(a => a.titulo).filter(x => x !== 'FOGUETE NO AR'); };
+    P.passo(0.5); const total = T.length;
+    assert.deepEqual(leva(0, total - 21), [], 'avisou antes de faltarem 20'); assert.deepEqual(leva(total - 21, total - 19), ['FALTAM 19']); assert.deepEqual(leva(total - 19, total - 17), [], 'repetiu o mesmo marco');
+    assert.deepEqual(leva(total - 17, total - 2), ['FALTAM 2']); assert.match(P.avisos.at(-1).sub, /últimos vêm/); assert.deepEqual(leva(total - 2, total), ['MORRO DOMINADO']);
+    assert.deepEqual([...new Set(P.avisos.map(a => a.canal))], ['morro'], 'avisos do morro em mais de um canal: no headset, um espera o outro');
+  });
+
   it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
     let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
     P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);
@@ -204,5 +227,6 @@ describe('Guarnição do morro', () => {
     P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0; P.por(250, 20);
     P.passo(2); assert.equal(P.G.restam, 42); assert.ok(!P.G.dominado && !P.G.alarme.ligado); assert.equal(placar.at(-1), '');
     P.por(440, 22.5); P.passo(12, () => !P.rojoes.length); assert.ok(P.rojoes.length, 'na segunda partida o olheiro não avisa');
+    for (const e of P.G.tropa.slice(0, 22)) deitar(P, e); P.passo(0.6); assert.equal(P.avisos.at(-1).titulo, 'FALTAM 20', 'na segunda partida ninguém conta quantos faltam');
   });
 });
