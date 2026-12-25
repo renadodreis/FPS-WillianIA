@@ -1532,13 +1532,11 @@ function muzzleFlash(scale = 1) {
   muzzle.scale.setScalar(rand(0.8, 1.35) * scale);
 }
 
-/* O nome da arma vai num <span class="wn"> só para o celular poder escondê-lo
-   por CSS e manter número + cadeado: o arsenal é a única leitura de qual arma
-   vem e do que está trancado, e no toque a troca é o botão `swap` (que só anda
-   pra frente). No desktop o <span> é inline sem estilo — layout idêntico. */
+/* a lista do computador, só com as armas que o jogador TEM (no celular é o cartão da
+   arma, js/touchcontrols.js) */
 function updateSlotsHUD() {
-  ui.slots.innerHTML = arsenal.map((w, i) =>
-    `<div class="slot${w === gun ? ' active' : ''}${w.locked ? ' tranc' : ''}"><b>${i + 1}</b>${w.locked ? '🔒 ' : ''}<span class="wn">${w.name}</span></div>`).join('');
+  ui.slots.innerHTML = arsenal.map((w, i) => (w.locked ? ''
+    : `<div class="slot${w === gun ? ' active' : ''}"><b>${i + 1}</b>${w.name}</div>`)).join('');
 }
 function switchWeapon(idx) {
   if (arsenal[idx] === gun || state.driving) return;
