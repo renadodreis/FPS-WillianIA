@@ -1,5 +1,6 @@
 /* ================================================================
-   O BAÚ DA MANSÃO (js/interact.js, js/pickups.js, js/recompensa.js), em Node, no
+   O BAÚ DA MANSÃO (js/interact.js, js/pickups.js, js/recompensa.js e, no headset,
+   js/xr/xrinteract.js), em Node, no
    morro de verdade da semente: a sala, os pisos e as paredes de js/favela.js.
 
    Medido antes, por um validador que dominou o morro duas vezes (42 abates): o baú deu
@@ -14,11 +15,12 @@ const assert = require('node:assert/strict');
 const { mundoComPisos, importar } = require('./helpers/piso-node');
 
 const DT = 1 / 60, INERTE = new Proxy({}, { get: () => () => {} });
-let THREE, criarJogo, criarBolsa, saqueDaMansao, NOME, W;
+let THREE, criarJogo, criarBolsa, criarLetreiro, saqueDaMansao, NOME, W;
 before(async () => {
   globalThis.window = globalThis;
   THREE = await import('three');
   ({ createInteract: criarJogo } = await importar('interact.js')); ({ createPickups: criarBolsa } = await importar('pickups.js')); ({ saqueDaMansao } = await importar('recompensa.js'));
+  ({ createXrInteract: criarLetreiro } = await importar('xr/xrinteract.js'));
   W = await mundoComPisos(); NOME = W.morro.baus.find(b => b.chave === 'favela-chefe');
 });
 
@@ -58,6 +60,28 @@ describe('trancado, ele não convida', () => {
   it('dominado o morro, na mesma hora ele convida e o facho acende', () => {
     const c = cena({ falta: 1 }); c.G.falta = 0; c.passar(0.1);
     assert.match(c.tela(), /^<b>E<\/b> .*ABRIR BAÚ$/); assert.equal(c.prompt.style.opacity, '1'); assert.equal(c.fachos.at(-1), true);
+  });
+});
+
+/* medido no headset emulado: o letreiro sobre o baú trancado saía verde e com o X, a mesma cara de "ABRIR BAÚ" */
+describe('no headset, o letreiro em cima do baú', () => {
+  /* o que foi pintado na placa, com a cor de cada texto, e a cor do anel no chão */
+  function headset(c) {
+    let pintado = [];
+    const papel = { clearRect() { pintado = []; }, fillRect() {}, beginPath() {}, arc() {}, fill() {}, fillText(t) { pintado.push(`${t} ${this.fillStyle}`); } };
+    const scene = new THREE.Scene(), win = { document: { createElement: () => ({ getContext: () => papel }) } };
+    const X = criarLetreiro({ THREE, scene, player: c.player, state: {}, heightAt: W.entrega.heightAt, Structures: { chestSpots: [c.spot] }, arsenal: c.arsenal, win, despachar: false, verboDoBau: c.J.verboDoBau });
+    return { ver() { c.passar(0.1); X.update({ dt: DT }); const anel = scene.getObjectByName('xrInteracaoMarcador').children.find(o => o.geometry.type === 'RingGeometry'); return [pintado, anel.material.color.getHexString()]; } };
+  }
+  const longe = c => { c.player.pos.x += 5; };
+
+  it('trancado: diz quantos faltam, em laranja e sem o X, ao lado dele e de longe', () => {
+    const c = cena({ falta: 12 }), H = headset(c), so = n => [[`BAÚ TRANCADO · FALTAM ${n} #ffd7a0`], 'ffb347'];
+    assert.deepEqual(H.ver(), so(12)); c.G.falta = 3; assert.deepEqual(H.ver(), so(3)); longe(c); assert.deepEqual(H.ver(), so(3));
+  });
+  it('dominado o morro: verde e com o X; de longe, pede para chegar perto', () => {
+    const c = cena(), H = headset(c);
+    assert.deepEqual(H.ver(), [['X #0b1420', 'ABRIR BAÚ #9dffb8'], '5ce27a']); longe(c); assert.deepEqual(H.ver(), [['ABRIR BAÚ (aproxime-se) #ffd7a0'], 'ffb347']);
   });
 });
 
