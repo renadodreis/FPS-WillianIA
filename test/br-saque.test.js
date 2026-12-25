@@ -184,6 +184,17 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
 });
 
+/* A RÉGUA é assentar TODOS de novo, em grupos soltos, na malha que está à vista: só os da cidade se mexem no jogo,
+   e o resultado tem de ser este, na queda e na volta */
+async function comoSeFossemTodos(caiu) {
+  const [{ assentarBaus }, { ondeFica }] = await Promise.all([import('/js/chestmodel.js'), import('/js/baus.js')]), G = window.__game, MP = window.__MP, { Baus } = window.__BR_debug, agora = () => performance.now(), antes = Baus.lista.map(b => b.g.position.y);
+  G.Structures.city.setState(caiu ? 'destroyed' : 'intact'); const t1 = agora(); Baus.cidade(caiu); const jogo = agora() - t1;
+  const todos = Baus.lista.map(b => { const l = ondeFica(b.dado, caiu), group = new MP.THREE.Group(); group.rotation.y = b.dado.ry; group.position.set(l.x, l.y, l.z); return { ...l, group }; });
+  const t2 = agora(); assentarBaus(MP.scene, todos, G.groundAt); const regua = agora() - t2, n = g => [...g.position.toArray(), g.rotation.x, g.rotation.y, g.rotation.z];
+  return { n: todos.length, jogo, regua, mexeram: antes.filter((y, i) => y !== Baus.lista[i].g.position.y).length,
+    diferentes: Baus.lista.filter((b, i) => n(b.g).some((v, k) => v !== n(todos[i].group)[k])).map(b => b.key) };
+}
+
 describe('Os baús quando a cidade cai no meio da partida', { skip: !CHROME && 'Chrome não encontrado', timeout: 300000 }, () => {
   let h, bot;
   before(async () => {
@@ -210,5 +221,14 @@ describe('Os baús quando a cidade cai no meio da partida', { skip: !CHROME && '
     const d = await h.play(() => ({ aberto: window.__BR_debug.crates.find(o => o.key === 'torre').opened, bazuca: !window.__game.arsenal[3].locked }));
     console.log(`      heliponto a ${antes.y.toFixed(1)} m -> ${t.y.toFixed(1)} m (relevo ${t.solo.toFixed(1)}); ${r.length} baús na cidade caída, pior quina a ${pior(r[0])} m; ${JSON.stringify(d)}`);
     assert.ok(pior(r[0]) <= 0.15, JSON.stringify(r.slice(0, 3))); assert.match(t.aviso, /ABRIR BAÚ/); assert.deepEqual(d, { aberto: true, bazuca: true });
+  });
+
+  it('só os da cidade são assentados de novo, e o resultado é o de assentar todos, na volta e na queda', async () => {
+    const r = [];
+    for (const caiu of [false, true, false, true]) r.push(await h.play(comoSeFossemTodos, caiu));
+    assert.deepEqual(r.flatMap((x, i) => x.diferentes.map(k => `${k} com a cidade ${i % 2 ? 'no chão' : 'de pé'}`)), [], 'baú fora do lugar');
+    const tempos = r.map(x => x.jogo / x.regua);
+    console.log(`      ${r[0].n} baús, ${r.map(x => x.mexeram).join('/')} se mexem; tempo do jogo sobre o de assentar todos: ${tempos.map(t => t.toFixed(2)).join(' ')}`);
+    assert.ok(r.every(x => x.n >= 40 && x.mexeram >= 2), 'cenário: ninguém na cidade'); assert.ok(Math.min(...tempos) < 0.6, 'assentou o mapa inteiro no quadro do ataque');
   });
 });
