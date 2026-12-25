@@ -728,6 +728,7 @@ const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.Po
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
+  prewarm.sombras();
   if (prewarmBusy || nowMs < prewarmNextAt) return;
   prewarmBusy = true;
   prewarmNextAt = nowMs + 1000;
