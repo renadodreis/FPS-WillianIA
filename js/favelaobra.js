@@ -15,12 +15,17 @@ const LADOS = { L: [1, 0, 0], O: [-1, 0, 0], S: [0, 0, 1], N: [0, 0, -1], T: [0,
 
 /* ---------------- estilo de uma face ---------------- */
 const _c = new THREE.Color(), tintas = new Map();
+/* cal e pano branco não são espelho: acima de meio branco a tinta cede, até 23 %. O sol do fim da tarde bate de frente no morro, e a parede
+   da capela passava do limiar do bloom (30 % da tela a 2,4 m dela). `v`: a cor linear */
+export const cal = v => { const k = 1 / (1 + Math.max(0, Math.max(...v) - 0.5) * 0.6); return v.map(q => q * k); };
 /* raiz da cor linear em 8 bits: o shader eleva ao quadrado, e o escuro não vira degrau */
-function tinta(hex) {
-  if (!tintas.has(hex)) { _c.setHex(hex); tintas.set(hex, [_c.r, _c.g, _c.b].map(v => Math.round(Math.sqrt(v) * 255))); }
-  return tintas.get(hex);
+function tinta(hex, clara) {
+  const k = clara ? hex : -1 - hex;
+  if (!tintas.has(k)) { _c.setHex(hex); const v = [_c.r, _c.g, _c.b]; tintas.set(k, (clara ? v : cal(v)).map(q => Math.round(Math.sqrt(q) * 255))); }
+  return tintas.get(k);
 }
-export const E = (pele, cor = 0xffffff, { sem = 0, luz = 0, tr = 0, ao = 1, ao0 = ao } = {}) => ({ pele, c: tinta(cor), sem: sem & 255, luz: Math.round(clamp(luz, 0, 1) * 255), tr, ao: Math.round(ao * 255), ao0: Math.round(ao0 * 255) });
+/* o que tem luz própria e o que multiplica desenho do atlas (janela, letreiro, porta: peles de 16 em diante) guarda o branco */
+export const E = (pele, cor = 0xffffff, { sem = 0, luz = 0, tr = 0, ao = 1, ao0 = ao } = {}) => ({ pele, c: tinta(cor, luz > 0 || pele > 15), sem: sem & 255, luz: Math.round(clamp(luz, 0, 1) * 255), tr, ao: Math.round(ao * 255), ao0: Math.round(ao0 * 255) });
 
 const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 const mesma = (a, b) => a === b || (a.pele === b.pele && a.c === b.c && a.sem === b.sem && a.luz === b.luz && a.tr === b.tr && a.ao === b.ao && a.ao0 === b.ao0);

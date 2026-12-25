@@ -32,7 +32,7 @@ const comodoEm = (c, z) => c.comodos.find(q => z < q.z1 + 0.1) || c.comodos[c.co
 const liso = (pele, cor, barrado = 0) => ({ pele, cor, barrado });
 const PROPRIO = {
   mansao: MANSAO,
-  igreja: { sem: 60, tij: 0xe9eef0, frente: [liso(P.PINTURA, 0xf0ece0, 0x4f86a8)], lado: [liso(P.PINTURA, 0xf0ece0, 0x4f86a8)], base: { pele: P.PEDRA, cor: 0xa39a8c }, topo: liso(P.PINTURA, 0x4f86a8), laje: [P.FIBRO, 0xb0503a], piso: [P.XADREZ, 0x3b5a72], dentro: 0xf0e8d6 },
+  igreja: { sem: 60, tij: 0xe9eef0, frente: [liso(P.PINTURA, 0xd6ccb6, 0x4f86a8)], lado: [liso(P.PINTURA, 0xd6ccb6, 0x4f86a8)], base: { pele: P.PEDRA, cor: 0xa39a8c }, topo: liso(P.PINTURA, 0x4f86a8), laje: [P.FIBRO, 0xb0503a], piso: [P.XADREZ, 0x3b5a72], dentro: 0xf0e8d6 },
   bar: { sem: 130, tij: 0xf0c84a, frente: [liso(P.TIJOLO_PINTADO, 0xf0b820, 0x2f7f4a)], lado: [liso(P.TIJOLO_PINTADO, 0xf0b820, 0x2f7f4a)], base: { pele: P.CONCRETO, cor: 0xa39a8c }, topo: CINTA, laje: [P.LAJE, 0xa8a195], piso: [P.XADREZ, 0x7a2a20], dentro: 0xe6d6a8 },
 };
 /* a laje em que se anda tem dono: caco de cerâmica, vermelhão, verde de quadra ou o cimento cru */

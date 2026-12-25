@@ -98,7 +98,7 @@ async function medir() {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
     noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) }; marco[nome] = daEstrada();
   }
-  return { tinta: await tinta(), dia, chegada, noite, marco, estouro: await estouro(), cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+  return { tinta: await tinta(), dia, chegada, noite, marco, estouro: await estouro(), semPos: semPos(), cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
 
   /* quanto da tela passa do limiar do bloom, na luz linear da cena: é o que ganha halo e vira branco. Ao sol, a esquadria e o pedestal
      do leão; no fim da tarde e à noite, a capela e a vitrine do salão, de 2,4 m dela */
@@ -110,6 +110,18 @@ async function medir() {
     const c = vitrine.getCenter(new T.Vector3()), vistas = { esquadria: [em(503.4, 21.6, 19), em(504, 25.4, 20.4)], leao: [em(533.4, -4, 26.8), em(531.6, -1, 26)], capela: [em(486.2, 23.6, 12.1), em(494, 22.5, 13.2)], salao: [c.clone().addScaledVector(n.normalize(), 2.4), c] }, r = { limiar };
     for (const [tod, nomes] of [[0.42, ['esquadria', 'leao']], [0.72, ['capela', 'salao']], [0.9, ['capela', 'salao']]]) { hora(tod); for (const k of nomes) r[`${k} ${tod}`] = passa(...vistas[k]); }
     alvo.dispose(); return r;
+  }
+
+  /* o headset não tem pós: a cena vai direto ao quadro final. Quantos pixels do morro, a 200 m, só ficam brancos por causa dos halos */
+  function semPos() {
+    const o = new T.Vector3(270, MP.groundAt(270, 22, 999) + 1.62, 22), p = new T.Vector3(497, y0 + 14, 25), pts = D.malhas.find(q => q.name === 'favelaVagalumes'), pai = pts.parent, r = {};
+    const brancos = () => {
+      quadro(o, p); R.setRenderTarget(null); R.clear(); R.render(MP.scene, cam);
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, b = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, b); let n = 0;
+      for (let i = 0; i < b.length; i += 4) if (b[i] > 244 && b[i + 1] > 244 && b[i + 2] > 200) n++; return 1e6 * n / (w * h);
+    };
+    for (const tod of [0.72, 0.9]) { hora(tod); const com = brancos(); pai.remove(pts); const sem = brancos(); pai.add(pts); r[tod] = { com: Math.round(com), sem: Math.round(sem), acesos: pts.visible }; }
+    return r;
   }
 
   /* os bytes que o worker mandou contra os que esta página pinta */
@@ -228,6 +240,12 @@ describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado
     t.diagnostic(JSON.stringify(r.estouro)); const { limiar, ...vistas } = r.estouro;
     // o que pode passar é a própria luz: a cruz, o letreiro e as lâmpadas
     const teto = { esquadria: 0.2, leao: 0.2, capela: 2, salao: 4 }; assert.equal(limiar, 1); assert.deepEqual(Object.entries(vistas).filter(([k, v]) => v > teto[k.split(' ')[0]]).map(([k, v]) => `${k}: ${v} % da tela acima do limiar do bloom`), []);
+  });
+  it('no headset, de longe e à noite, o morro é um enxame de luzes, e não um borrão branco', t => {
+    for (const [tod, q] of Object.entries(r.semPos)) {
+      t.diagnostic(`às ${tod}, a 200 m: ${q.com} pixels brancos por milhão com os halos, ${q.sem} sem eles`); assert.ok(q.acesos, 'cenário: halos apagados');
+      assert.ok(q.com - q.sem < 200, `às ${tod} os halos deixam ${q.com - q.sem} pixels por milhão brancos`);
+    }
   });
   it('no celular e no headset as luzes do morro não acendem quando se vira a cabeça', t => {
     const { longe, perto } = r.enxame; t.diagnostic(JSON.stringify(r.enxame));

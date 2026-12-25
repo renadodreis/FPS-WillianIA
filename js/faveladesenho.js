@@ -359,8 +359,8 @@ function malhaDeHalos(u) {
     fragmentShader: `varying vec3 vCor; varying float vMiolo;
       void main() {
         float r = length( gl_PointCoord - 0.5 ) * 2.0, k = max( 0.0, 1.0 - r );
+        // sem a conversão para sRGB: no headset não há pós, os halos se somam já no quadro final, e convertidos estouravam o morro num borrão branco
         gl_FragColor = vec4( vCor * ( k * k * 0.55 + vMiolo * 1.5 * ( 1.0 - smoothstep( 0.0, 0.35, r ) ) ), 1.0 );
-        #include <colorspace_fragment>
       }`,
   }));
   m.name = 'favelaVagalumes'; m.visible = false; m.renderOrder = 2; m.matrixAutoUpdate = false;
