@@ -61,7 +61,7 @@ function instalar() {
     },
     limpar() {
       window.CENA.cheio(false);
-      $('banner').classList.remove('show'); $('centerMsg').style.opacity = '0';
+      G.Tela.limpar();   // a fila de avisos também: quem espera a vez entraria no meio da foto seguinte
       for (const id of ['killfeed', 'brChatLog', 'brToast']) if ($(id)) $(id).innerHTML = '';
       const h = $('brHint'); if (h && /NA NAVE/.test(h.innerText)) h.style.display = 'none';
       G.Inventario.fechar(); G.Touch.leque(false);
@@ -122,6 +122,41 @@ async function percorrer(h, d, telas, estados) {
     }
   }
   await margens(cdp);
+  return ruins;
+}
+/* a parte da tela que o HUD toma de quem ANDA: o dedo no analógico, de verdade. Sem ele a
+   conta sai menor: é o estado em que se joga, e o que o disco cheio do analógico velava */
+async function andando(h, d, vp) {
+  await h.page.setViewport(celular(vp)); await sleep(350);
+  for (let i = 0; i < 4 && await h.play(() => window.__game.state.paused); i++) { await d.tap(19, vp.width * 0.6, 60); await sleep(300); }
+  await h.play(() => { window.CENA.limpar(); window.CENA.base(); });
+  const fala = () => h.play(() => ['banner', 'centerMsg', 'killfeed', 'itensGanhos'].some(id => { const e = document.getElementById(id); return window.TELA.visivel(e) && e.textContent.trim(); }));
+  for (let i = 0; i < 60 && await fala(); i++) await sleep(200);
+  const c = await h.play(() => window.TELA.centro('#tcMove'));
+  await d.down(1, c.x, c.y); await d.puxar(1, 10, -32); await sleep(450);
+  const r = await h.play(() => ({ dedo: document.getElementById('tcMove').classList.contains('on'), v: Math.hypot(window.__MP.player.vel.x, window.__MP.player.vel.z), pequenos: window.TELA.conferir().pequenos }));
+  r.toma = await tomado(h);
+  await d.up(1);
+  assert.ok(r.dedo && r.v > 1, `cenário: o dedo no analógico não anda (${r.v.toFixed(1)} m/s)`);
+  assert.equal(await fala(), false, 'cenário: um aviso entrou na foto');
+  assert.deepEqual(r.pequenos, [], 'o desenho encolheu e levou o alvo junto');
+  return r.toma;
+}
+/* a barra do chefe e a faixa, com o que o jogo diz com ela acesa */
+async function barraEFaixa(h, d, falas) {
+  const ruins = [];
+  for (const nome of ['667x375', '844x390', '915x412']) {
+    await virar(h, d, TELAS[nome]);
+    for (const [titulo, sub] of falas) {
+      await h.play((t, s) => { window.CENA.limpar(); document.documentElement.classList.add('comChefe'); window.__MP.showBanner(`${t}<small>${s}</small>`, 60000); }, titulo, sub); await sleep(500);
+      const r = await h.play(() => { const T = window.TELA, b = document.getElementById('bossWrap'), f = document.getElementById('banner'); return { veem: T.visivel(b) && T.visivel(f), diz: f.textContent, vao: T.caixa(f).t - T.caixa(b).b, pilulas: Math.max(0, ...[...document.querySelectorAll('#brTop .pill')].filter(T.visivel).map(p => T.caixa(p).b)), topo: T.caixa(b).t, bate: T.conferir().bate }; });
+      assert.ok(r.veem && r.diz.includes(titulo), `cenário: ${nome} "${titulo}" — ${JSON.stringify(r)}`);
+      if (r.vao < 6) ruins.push(`${nome} "${titulo}": a faixa a ${r.vao.toFixed(0)} px da barra`);
+      if (r.topo < r.pilulas) ruins.push(`${nome}: a barra começa ${(r.pilulas - r.topo).toFixed(0)} px dentro dos contadores`);
+      ruins.push(...r.bate.map(x => `${nome} "${titulo}": ${x}`));
+    }
+    await h.play(() => { document.documentElement.classList.remove('comChefe'); window.CENA.limpar(); });
+  }
   return ruins;
 }
 const voltar = async (h, d) => { await h.page.setViewport(celular(V)); await sleep(350); for (let i = 0; i < 4 && await h.play(() => window.__game.state.paused); i++) { await d.tap(19, 420, 60); await sleep(300); } };
@@ -190,6 +225,22 @@ describe('campo de visão no celular: solo', { skip: !CHROME && 'Chrome não enc
     assert.ok(n.inventario <= 34, `com o inventário aberto o HUD toma ${n.inventario.toFixed(1)} %`);
   });
 
+  /* antes: 24,0 % em 667×375 e 18,8 % em 844×390 — os botões pintavam o alvo inteiro e o
+     analógico em uso era um disco cheio */
+  it('andando com o dedo no analógico, o HUD toma ≤ 17 % do telefone pequeno (667×375) e ≤ 15 % do 844×390', async t => {
+    const a = await andando(h, d, TELAS['667x375']), b = await andando(h, d, V);
+    t.diagnostic(`667×375 ${a.toFixed(1)} % · 844×390 ${b.toFixed(1)} %`);
+    assert.ok(a > 8 && b > 6, 'cenário: a foto não viu o HUD');
+    assert.ok(a <= 17, `em 667×375 o HUD de quem anda toma ${a.toFixed(1)} %`);
+    assert.ok(b <= 15, `em 844×390 o HUD de quem anda toma ${b.toFixed(1)} %`);
+  });
+
+  it('a barra do chefe e a faixa não disputam o lugar, com as falas do dono do morro e os prêmios', async () => {
+    const ruins = await barraEFaixa(h, d, [['“AGORA É SÉRIO!”', 'DONO DO MORRO · primeiro quebre o colete · dois seguranças a caminho'],
+      ['COLETE JÁ ERA', 'agora é na carne · caiu munição no chão'], ['MISSÃO CONCLUÍDA', 'O Visitante · PLASMA "ZÊNITE" · +800 pts'], ['COLOSSO DESPERTOU', 'destrua o núcleo brilhante no peito']]);
+    assert.deepEqual(ruins, [], ruins.join('\n'));
+  });
+
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
 });
 
@@ -230,6 +281,19 @@ describe('campo de visão no celular: Battle Royale', { skip: !CHROME && 'Chrome
       ['bandeja com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="inv"]'); }],
     ]);
     t.diagnostic(`${Object.keys(ENTALHES).length * 5} telas conferidas`);
+    assert.deepEqual(ruins, [], ruins.join('\n'));
+  });
+
+  /* antes: 26,9 % em 667×375, com o gás marcado no mapa e no contador */
+  it('andando com o dedo no analógico, o HUD da partida toma ≤ 20 % do telefone pequeno e ≤ 17 % do 844×390', async t => {
+    const a = await andando(h, d, TELAS['667x375']), b = await andando(h, d, V);
+    t.diagnostic(`667×375 ${a.toFixed(1)} % · 844×390 ${b.toFixed(1)} %`);
+    assert.ok(a <= 20, `em 667×375 o HUD de quem anda toma ${a.toFixed(1)} %`);
+    assert.ok(b <= 17, `em 844×390 o HUD de quem anda toma ${b.toFixed(1)} %`);
+  });
+
+  it('a barra do chefe, os contadores e a faixa: cada um no seu lugar', async () => {
+    const ruins = await barraEFaixa(h, d, [['O VISITANTE', 'algo saiu dos destroços...'], ['GOLEM ELIMINADO', 'o baú lendário está no facho dourado']]);
     assert.deepEqual(ruins, [], ruins.join('\n'));
   });
 
