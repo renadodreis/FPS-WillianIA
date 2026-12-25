@@ -452,8 +452,35 @@ function observeVehicleFromUpdate(world, update) {
   const id = Number.isInteger(update.car) && update.car >= 0 ? String(update.car) : update.heli ? 'heli' : null;
   const v = id && world.vehicleById.get(id);
   if (!v) return;
+  if (id === 'heli') {   // a velocidade e a hora da última pose de piloto: sem piloto, desce dali (heliSemPiloto)
+    const agora = Date.now(), dt = (agora - (v.poseT || 0)) / 1000;
+    if (dt > 0.03 && dt < 1) v.vel = Math.hypot(pos[0] - v.pose.x, pos[1] - v.pose.y, pos[2] - v.pose.z) / dt;
+    v.poseT = agora; v.solto = null;
+  }
   v.pose.x = pos[0]; v.pose.y = pos[1]; v.pose.z = pos[2];
   if (Number.isFinite(Number(update.rotY))) v.pose.yaw = Number(update.rotY);
+}
+/* O HELICÓPTERO SEM PILOTO DESCE (js/veiculo-vida.js HELI_SOLTO, a conta do servidor e do cliente):
+   meio segundo sem pose de piloto é helicóptero largado; desce da última pose até o chão do bot
+   (relevo, pisos da semente, rocha do vulcão) ou a água. Sem isso o bot o via parado no ar, onde o
+   piloto saiu, e não atirava através dele. Só depois de alguém pilotar: o pousado no heliponto fica. */
+const HELI_SEM_PILOTO_MS = 500;
+function heliSemPiloto(world, now = Date.now()) {
+  const v = world.vehicleById && world.vehicleById.get('heli'), T = world.terrain;
+  if (!v || !VV || !VV.alturaDoHeliSolto || !v.inteiro || !v.poseT || !T || now - v.poseT < HELI_SEM_PILOTO_MS) return;
+  if (!v.solto) {
+    const p = v.pose, W = activeWalls(world);
+    let chao = Math.max(T.groundAt ? T.groundAt(p.x, p.z, p.y) : -Infinity, chaoDoBot(T, p.x, p.z));
+    // o topo do que sustenta, como o servidor (superficieSob): menos o acabamento só de bala
+    for (const w of W ? W.walls : []) {
+      if (w.noCollide && (w.acabamento || w.soBala)) continue;
+      if (p.x >= w.x0 && p.x <= w.x1 && p.z >= w.z0 && p.z <= w.z1 && w.y1 <= p.y + 0.05 && w.y1 > chao) chao = w.y1;
+    }
+    v.solto = { y0: p.y, t0: v.poseT, apoio: VV.apoioDoHeli(chao, T.WATER_LEVEL) };
+  }
+  if (v.solto.pousou) return;
+  v.pose.y = VV.alturaDoHeliSolto(v.solto.y0, (now - v.solto.t0) / 1000, v.solto.apoio);
+  if (VV.heliSoltoPousou(v.pose.y, v.solto.apoio)) v.solto.pousou = true;   // a explosão, se bateu, vem do servidor
 }
 /* o carro solto (`carRola` ou o `solto` do playerUpdate): sem isso o bot o
    via onde o motorista SAIU — 14 disparos e 8 acertos em humano escondido
@@ -1792,6 +1819,7 @@ function tickBots(world, t, rng = Math.random) {
   world.lastT = t;
   const zone = plan ? zoneAt(Math.max(t, 0), plan) : null, caminhos = terrain && terrain.caminhos;
   if (caminhos) { caminhos.cidade(world.cityDestroyed); caminhos.tique(world.vehicles); }
+  heliSemPiloto(world);
   for (const b of bots) {
     if (!b.alive) continue;
     if (b.phase === 'SHIP') {
@@ -1962,5 +1990,5 @@ module.exports = {
   perceive, knownTargets, lineOfSight, chaoDoBot, observeLooseCar, inViewCone, hitChance, createHitDirector, decideShot,
   onPlayerFired, onBotHit,
   createBotSolids, createBotObstacles, createBotWorldGeometry, applyCityState, activeWalls, clearSight,
-  loadVehicleRules, applyVehicleFleet, observeVehicleFromUpdate, vehicleOut, vehicleOnSegment, eyeInsideVehicle,
+  loadVehicleRules, applyVehicleFleet, observeVehicleFromUpdate, heliSemPiloto, vehicleOut, vehicleOnSegment, eyeInsideVehicle,
 };

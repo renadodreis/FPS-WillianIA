@@ -116,6 +116,9 @@ export function criarVeiculos(deps) {
     return saidaSegura(it.pose, it.tipo, mundoDaSaida.sem(it), { forcar: forcar || it.estado !== 'inteiro' });
   }
   Heli.ondeSair = forcar => saida(Heli, forcar);
+  /* largado rápido no ar, bateu no chão (js/veiculo-vida.js HELI_SOLTO): no solo explode aqui;
+     online o servidor faz a mesma conta e manda o `vehicleExploded` */
+  Heli.aoBater = () => { if (heliItem && !online()) explodir(heliItem.id); };
   /* o corpo a pé contra a lataria dos carros da frota (o helicóptero tem o empurrão dele, js/heli.js) */
   const carros = () => itens.filter(it => it.ref !== Heli && Car.vehicles.includes(it.ref));
   let _carros = null;
