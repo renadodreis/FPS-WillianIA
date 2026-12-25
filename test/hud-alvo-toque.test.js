@@ -1,6 +1,6 @@
 /* ================================================================
    C2 — TODO ALVO DE TOQUE TEM ≥ 44 × 44 px CSS (docs/mobile/criterio-aaa.md)
-   C3 — a barra de ARMAS (C7) não cobre HUD essencial nem controle.
+   C3 — nenhum controle cobre HUD essencial nem outro controle.
 
    Fonte do limiar: Apple HIG, "a button needs a hit region of at least 44x44
    pt"; WCAG 2.2 2.5.5 (AAA), "at least 44 by 44 CSS pixels" (referência
@@ -12,9 +12,13 @@
    Ler `width`/`min-height` do CSS diria 48 px para o botão de cantos de 14 px
    que o validador mediu com 40 — o raio recorta o hit test, e o CSS não sabe.
 
-   Estados cobertos: partida BR (cluster com os contextuais acesos, 2º ATIRAR
-   ligado, as 8 armas destrancadas) em V1–V5 e no retrato liberado; ajustes
-   com a seção de toque; lobby do BR. Viewports da régua: V1 667×375, V2
+   Estados cobertos: partida BR (contextuais acesos, 2º ATIRAR ligado, as 8
+   armas destrancadas) com a tela LIMPA, com o LEQUE aberto e com a BANDEJA do
+   inventário aberta, em V1–V5 e no retrato liberado; ajustes com a seção de
+   toque; lobby do BR. REESCRITO com o HUD novo: as armas e o inventário só
+   existem quando o jogador abre, então medir uma tela só deixava 8 + 14 alvos de
+   fora; e o ≡, o inventário, o chat e o cartão da arma são `position: fixed`,
+   então a caixa do #tcBtns não os cobre mais — a sobreposição é botão a botão. Viewports da régua: V1 667×375, V2
    800×360, V3 844×390, V4 932×430, V5 1180×820, VR 390×844 — todos com
    hasTouch/isMobile (trocar só largura/altura não recria o contexto).
 
@@ -24,6 +28,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness.js');
+const { sleep, criarDedos, instalarTela, virar } = require('./helpers/toque.js');
 
 const PORT = 4013;
 const BASE = { hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
@@ -77,12 +82,6 @@ function instalar() {
       }
       return out;
     },
-    rect(sel) {
-      const el = document.querySelector(sel);
-      if (!el || !visivel(el)) return null;
-      const r = el.getBoundingClientRect();
-      return { l: r.left, t: r.top, r: r.right, b: r.bottom };
-    },
   };
 }
 
@@ -97,11 +96,13 @@ function tudoNaTela() {
   QA.tick(4);
 }
 
-describe('C2/C3 — alvos de toque e a barra de armas', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  let h, bot;
+describe('C2/C3 — alvos de toque', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  let h, bot, dedos;
   before(async () => {
     h = await bootGame({ port: PORT, query: '?mobile=1', viewport: { ...PAISAGEM.V3, ...BASE } });
     await h.play(instalar);
+    await h.play(instalarTela);
+    dedos = criarDedos(await h.page.target().createCDPSession());
     bot = await startBRMatch(h);
   });
   after(async () => {
@@ -111,101 +112,77 @@ describe('C2/C3 — alvos de toque e a barra de armas', { skip: !CHROME && 'Chro
   const play = (fn, ...args) => h.play(fn, ...args);
   const tela = async vp => { await h.page.setViewport({ ...vp, ...BASE }); };
 
-  it('dado a partida em cada paisagem (V1–V5), então todo controle de toque tem ≥ 44 px úteis', async () => {
+  /* a partida na tela pedida, com o que o jogador abriu: nada, o leque de armas
+     ou a bandeja do inventário — abertos pelo DEDO, no botão */
+  const VISTAS = { limpa: null, leque: '.tcBtn[data-act="swap"]', bandeja: '.tcBtn[data-act="inv"]' };
+  const SELETOR = '#tcBtns .tcBtn, #tcBtnsL .tcBtn, #tcArmas .tcArma, #invPanel button.invCel, #prompt.tocavel';
+  async function por(vp, vista) {
+    await virar(h, dedos, vp);
+    await play(tudoSrc => { window.QA.G.Touch.leque(false); window.QA.G.Inventario.fechar(); new Function(`return (${tudoSrc})`)()(); }, tudoNaTela.toString());
+    if (!VISTAS[vista]) return;
+    const c = await play(sel => window.TELA.centro(sel), VISTAS[vista]);
+    await dedos.tap(3, c.x, c.y); await sleep(120);
+  }
+  const TODAS = { ...PAISAGEM, VR: RETRATO };
+
+  it('dado a partida em cada tela (V1–V5 e retrato), limpa, com o leque e com a bandeja, então todo alvo tem ≥ 44 px úteis', async () => {
     const falhas = [];
-    for (const [nomeVp, vp] of Object.entries(PAISAGEM)) {
-      await tela(vp);
-      const r = await play(tudoSrc => {
-        new Function(`return (${tudoSrc})`)()();
-        const A = window.TQA_alvo;
-        const ctx = ['use', 'eat', 'med', 'nade'].map(a => A.visivel(document.querySelector(`.tcBtn[data-act="${a}"]`)));
-        return { ctx, medidas: A.medir('#tcBtns .tcBtn, #tcBtnsL .tcBtn, #tcArmas .tcArma') };
-      }, tudoNaTela.toString());
-      assert.deepEqual(r.ctx, [true, true, true, true], `${nomeVp}: cenário inválido — os contextuais não acenderam`);
-      assert.ok(r.medidas.length >= 15 + 8, `${nomeVp}: só ${r.medidas.length} controles medidos`);
-      const min = r.medidas.reduce((m, x) => (x.px < m.px ? x : m));
-      console.log(`  [C2] ${nomeVp} ${vp.width}×${vp.height}: ${r.medidas.length} controles, menor ${min.px} px (${min.nome})`);
-      for (const m of r.medidas) if (m.px < 44) falhas.push(`${nomeVp} ${m.nome}: ${m.px} px`);
+    for (const [nomeVp, vp] of Object.entries(TODAS)) {
+      const linha = [];
+      for (const vista of Object.keys(VISTAS)) {
+        await por(vp, vista);
+        const r = await play(sel => {
+          const A = window.TQA_alvo, v = s => [...document.querySelectorAll(s)].filter(A.visivel).length;
+          return { ctx: ['use', 'eat', 'med', 'nade'].map(a => A.visivel(document.querySelector(`.tcBtn[data-act="${a}"]`))), pausado: window.QA.G.state.paused,
+            armas: v('#tcArmas .tcArma'), cels: v('#invPanel button.invCel'), aviso: v('#prompt.tocavel'), medidas: A.medir(sel) };
+        }, SELETOR);
+        assert.equal(r.pausado, false, `${nomeVp}: cenário inválido — o jogo está pausado`);
+        assert.equal(r.armas, vista === 'leque' ? 8 : 0, `${nomeVp}/${vista}: ${r.armas} armas do leque na tela`);
+        assert.ok(vista === 'bandeja' ? r.cels >= 10 : r.cels === 0, `${nomeVp}/${vista}: ${r.cels} células da bandeja na tela`);
+        if (vista === 'limpa') {
+          assert.deepEqual(r.ctx, [true, true, true, true], `${nomeVp}: cenário inválido — os contextuais não acenderam`);
+          assert.equal(r.aviso, 1, `${nomeVp}: cenário inválido — o aviso do carro não está na tela`);
+          assert.ok(r.medidas.length >= 15, `${nomeVp}: só ${r.medidas.length} controles medidos`);
+        }
+        const min = r.medidas.reduce((m, x) => (x.px < m.px ? x : m));
+        linha.push(`${vista} ${r.medidas.length} alvos, menor ${min.px} px (${min.nome})`);
+        for (const m of r.medidas) if (m.px < 44) falhas.push(`${nomeVp}/${vista} ${m.nome}: ${m.px} px`);
+      }
+      console.log(`  [C2] ${nomeVp} ${vp.width}×${vp.height}: ${linha.join(' · ')}`);
     }
     assert.deepEqual(falhas, [], `alvos abaixo de 44 px:\n${falhas.join('\n')}`);
   });
 
-  it('dado o retrato liberado (390×844), então todo controle de toque tem ≥ 44 px úteis', async () => {
-    await tela(RETRATO);
-    const r = await play(tudoSrc => {
-      const QA = window.QA, G = QA.G;
-      G.Orient.allowPortrait();
-      if (G.state.paused) document.getElementById('overlay').click();
-      new Function(`return (${tudoSrc})`)()();
-      return { pausado: G.state.paused, medidas: window.TQA_alvo.medir('#tcBtns .tcBtn, #tcBtnsL .tcBtn, #tcArmas .tcArma') };
-    }, tudoNaTela.toString());
-    assert.equal(r.pausado, false, 'cenário inválido: o retrato liberado não retomou a partida');
-    const min = r.medidas.reduce((m, x) => (x.px < m.px ? x : m));
-    console.log(`  [C2] VR 390×844: ${r.medidas.length} controles, menor ${min.px} px (${min.nome})`);
-    const falhas = r.medidas.filter(m => m.px < 44).map(m => `${m.nome}: ${m.px} px`);
-    assert.deepEqual(falhas, [], `retrato: alvos abaixo de 44 px:\n${falhas.join('\n')}`);
-  });
-
-  it('dados os controles (barra de armas e 2º ATIRAR inclusos), então nenhum cobre HUD essencial nem outro controle (V1–V5 e retrato)', async () => {
+  it('dados os controles, um a um, então nenhum cobre HUD essencial nem outro controle (V1–V5 e retrato, limpa, leque e bandeja)', async () => {
     const falhas = [];
-    const vps = { ...PAISAGEM, VR: RETRATO };
-    for (const [nomeVp, vp] of Object.entries(vps)) {
-      await tela(vp);
-      const r = await play((tudoSrc, retrato) => {
-        const QA = window.QA, G = QA.G, A = window.TQA_alvo;
-        if (retrato) { G.Orient.allowPortrait(); if (G.state.paused) document.getElementById('overlay').click(); }
-        new Function(`return (${tudoSrc})`)()();
-        /* HUD cheio: 5 abates no killfeed, e o HUD do SOLO (pontos, missão)
-           forçado a aparecer — ele divide o canto com a barra fora do BR */
+    for (const [nomeVp, vp] of Object.entries(TODAS)) for (const vista of Object.keys(VISTAS)) {
+      await por(vp, vista);
+      const r = await play(() => {
+        const QA = window.QA, A = window.TQA_alvo;
+        /* HUD cheio: 5 abates na lista e o chefe na faixa dele */
         for (let i = 0; i < 5; i++) QA.MP.addKillFeed(`<b>Jogador${i}</b> ☠ Alvo${i}`);
-        const solo = ['score', 'mission'].map(id => document.getElementById(id));
-        const antes = solo.map(e => e.style.display);
-        for (const e of solo) e.style.display = 'block';
-        const inv = document.getElementById('invPanel');
-        G.Interact.renderInv();
-        const essenciais = ['#healthWrap', '#inv', '#minimapWrap', '#brTop', '#brZoneMap', '#brRoster',
-          '#bossWrap', '#brBossBar', '#prompt', '#brHint', '#ammoWrap', '#killfeed', '#brChat', '#fps',
-          '#score', '#mission'];
-        /* os CONTROLES de toque, cada um contra o HUD essencial e contra os
-           outros controles (a barra nova e o 2º ATIRAR são os que mudaram) */
-        const controles = ['#tcArmas', '#tcBtnsL', '#tcBtns', '#tcMove'];
-        const barra = A.rect('#tcArmas');
-        const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) *
-          Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-        const cobre = [];
-        for (let i = 0; i < controles.length; i++) {
-          const c = A.rect(controles[i]);
-          if (!c) continue;
-          for (const s of [...essenciais, ...controles.slice(i + 1)]) {
-            const q = A.rect(s);
-            if (q && area(c, q) > 0) cobre.push(`${controles[i]} × ${s}: ${Math.round(area(c, q))} px²`);
-          }
-        }
-        inv.classList.add('open');
-        const qi = A.rect('#invPanel');
-        for (const s of controles) {
-          const c = A.rect(s);
-          if (qi && c && area(c, qi) > 0) cobre.push(`${s} × #invPanel aberto: ${Math.round(area(c, qi))} px²`);
-        }
-        inv.classList.remove('open');
-        solo.forEach((e, i) => { e.style.display = antes[i]; });
-        /* o centro de cada ícone destrancado recebe o próprio ícone */
-        const tampados = [];
-        for (const c of document.querySelectorAll('#tcArmas .tcArma:not(.tranc)')) {
-          const b = c.getBoundingClientRect();
-          const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-          if (!hit || (hit !== c && !c.contains(hit))) tampados.push(`arma ${c.dataset.slot}`);
-        }
-        const dentro = barra && barra.l >= 0 && barra.t >= 0 && barra.r <= innerWidth && barra.b <= innerHeight;
-        return { barra, cobre, tampados, dentro };
-      }, tudoNaTela.toString(), nomeVp === 'VR');
-      assert.ok(r.barra, `${nomeVp}: cenário inválido — a barra de armas não está na tela`);
-      if (!r.dentro) falhas.push(`${nomeVp}: a barra sai da tela ${JSON.stringify(r.barra)}`);
-      for (const c of r.cobre) falhas.push(`${nomeVp}: cobre ${c}`);
-      for (const t of r.tampados) falhas.push(`${nomeVp}: ${t} tampada`);
+        document.getElementById('brBossBar').style.display = 'block';
+        const essenciais = ['#healthWrap', '#inv', '#minimapWrap', '#brTop', '#brZoneMap', '#brRoster', '#bossWrap', '#brBossBar',
+          '#brHint', '#killfeed', '#brChat', '#fps', '#speedo', '#score', '#mission'];
+        const ctr = [...document.querySelectorAll('#tcBtns .tcBtn, #tcBtnsL .tcBtn, #tcArmas .tcArma, #invPanel, #prompt, #tcMove')].filter(A.visivel);
+        const lidos = essenciais.map(s => document.querySelector(s)).filter(e => e && A.visivel(e) && +getComputedStyle(e).opacity > 0.05);
+        const cx = e => e.getBoundingClientRect();
+        const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        const cobre = [], fora = [];
+        ctr.forEach((c, i) => {
+          const a = cx(c);
+          if (a.left < -0.5 || a.top < -0.5 || a.right > innerWidth + 0.5 || a.bottom > innerHeight + 0.5) fora.push(A.nome(c));
+          for (const q of [...lidos, ...ctr.slice(i + 1)]) if (area(a, cx(q)) > 1) cobre.push(`${A.nome(c)} × ${A.nome(q)}: ${Math.round(area(a, cx(q)))} px²`);
+        });
+        document.getElementById('brBossBar').style.display = '';
+        return { n: ctr.length, lidos: lidos.length, cobre, fora };
+      });
+      assert.ok(r.n >= 9 && r.lidos >= 5, `${nomeVp}/${vista}: cenário inválido — ${r.n} controles e ${r.lidos} leituras na tela`);
+      for (const c of r.cobre) falhas.push(`${nomeVp}/${vista}: ${c}`);
+      for (const f of r.fora) falhas.push(`${nomeVp}/${vista}: ${f} sai da tela`);
     }
+    await play(() => { window.QA.G.Orient.revokePortrait(); window.QA.G.Inventario.fechar(); });
     await tela(PAISAGEM.V3);
-    await play(() => { window.QA.G.Orient.revokePortrait(); });
     assert.deepEqual(falhas, [], falhas.join('\n'));
   });
 
