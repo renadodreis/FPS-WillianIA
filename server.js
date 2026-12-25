@@ -540,10 +540,11 @@ const WEAPON_TIERS = [ // idx do arsenal: 1=escopeta 0=fuzil 2=DMR 3=bazuca 4=pl
   { rarity: 'épico',    weapon: 2, ammo: 24 },
   { rarity: 'lendário', weapon: 3, ammo: 3 },
 ];
-/* espólio fixo, de quem foi buscar longe: o do golem e o do heliponto da TORRE NEXUS */
+/* espólio fixo, de quem foi buscar longe: o do golem, o do heliponto da TORRE NEXUS e o da sala do chefe, no alto do morro */
 const BAU_FIXO = {
   boss: [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 160 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'med' }],
   torre: [{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: 6 }, { type: 'armor', amount: 50 }, { type: 'med' }],
+  'favela-chefe': [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 120 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'nade' }],
 };
 function rollChest(rng, luck = 0) {
   const items = [];

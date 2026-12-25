@@ -108,6 +108,18 @@ describe('Baús da partida no servidor', () => {
     assert.deepEqual([longe.ok, perto.ok], [false, true]); assert.equal(perto.items[0].rarity, 'lendário');
   });
 
+  /* pedido do dono: o da mansão é o melhor do morro. Só o golem dá mais */
+  it('o morro tem os seus na lista, e o da sala do chefe dá o que nenhum sorteado dá: canhão de plasma e colete cheio', async t => {
+    const { a, b } = await partida(t), chave = 'favela-chefe', L = a.init.baus.filter(x => /^(favela-|m\d)/.test(x.key)), bau = L.find(x => x.key === chave);
+    assert.ok(L.length >= 9 && ['favela-chefe', 'favela-norte', 'favela-sul'].every(k => L.some(x => x.key === k)), JSON.stringify(L.map(x => x.key)));
+    const aberto = ouvir(b, 'chestOpened'); await vai(a, bau.x + 1, bau.y, bau.z);
+    const { ok, items } = await pede(a, 'openChest', { key: chave }); assert.ok(ok); assert.equal((await aberto).key, chave);
+    const tem = (l, tipo) => l.find(i => i.type === tipo) || {}, sorteados = Array.from({ length: 20000 }, (_, s) => rollChest(mulberry32(s + 1))), colete = Math.max(...sorteados.map(l => tem(l, 'armor').amount || 0));
+    console.log(`      sala do chefe: ${items.map(i => `${i.type} ${i.rarity || i.amount || ''}`.trim()).join(', ')}; o maior colete de 20 mil sorteados é de ${colete}`);
+    assert.deepEqual([tem(items, 'weapon').weapon, tem(items, 'weapon').rarity, tem(items, 'armor').amount], [4, 'lendário', 100]); assert.ok(tem(items, 'med').type && tem(items, 'nade').type);
+    assert.ok(colete < 100 && !sorteados.some(l => tem(l, 'weapon').weapon === 4));
+  });
+
   it('o espólio leva a sniper e a rajada (as armas 7 e 8 sumiam)', async t => {
     const { a, b } = await partida(t), caiu = ouvir(b, 'dropSpawn');
     await vai(a, 10, 5, 10);

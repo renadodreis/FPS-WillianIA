@@ -31,6 +31,7 @@ const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { mundoReal, comEstruturas, importar } = require('./helpers/pve-mundo.js');
 const { criarPasseio, bolsos, corpo } = require('./helpers/a-pe.js');
+const Bots = require('../scripts/bots.js');
 
 const AREA = { x0: 425, x1: 539, z0: -62, z1: 112 };
 const SEMENTES = [424242, 1, 2, 3, 777, 20240611, 99999, 31337, 4096, 65535, 123456789, 3141592653];
@@ -104,7 +105,10 @@ describe('Morro do Vagalume: os caminhos', () => {
       const M = await morro(s), m = M.m, r = criarPasseio({ t: M.t, paredes: M.paredes, area: AREA, pulo: false }).encher(asfalto(M));
       const lajes = m.casas.filter(c => c.pisavel && c.uso === 'casa').map(c => ({ x: (c.x0 + c.x1) / 2, y: c.laje, z: (c.z0 + c.z1) / 2 }));
       assert.ok(lajes.length >= 20, `só ${lajes.length} lajes de pisar`);
-      const lugares = [...m.caminhos.nos, ...lajes, ...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos, ...m.baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
+      /* os da partida online, os três do solo entre eles: em frente a cada um */
+      const baus = (await Bots.createBotWorldGeometry(s)).baus.filter(b => M.t.heightAt.favela.dentro(b.x, b.z, 2)).map(b => ({ x: b.x + Math.sin(b.ry) * 0.9, y: b.y, z: b.z + Math.cos(b.ry) * 0.9 }));
+      assert.ok(baus.length >= 9, `semente ${s}: ${baus.length} baús no morro`);
+      const lugares = [...m.caminhos.nos, ...lajes, ...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos, ...baus, ...m.baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
       const sem = lugares.filter(p => !Number.isFinite(r.tempo(p.x, p.z, p.y, 0.75)));
       assert.deepEqual(sem.map(p => rel(M, p)), [], `semente ${s}: ${sem.length} lugares sem alcance`);
     }

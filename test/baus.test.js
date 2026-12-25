@@ -9,21 +9,26 @@
 
    T_SEMENTES=400 roda a varredura completa (T_DE escolhe a primeira); sem ela,
    as primeiras e as que já deram errado na varredura (baú na defensa da pista,
-   baú debaixo da escada da torre de vigia; no solo, dentro de uma pedra e no
-   fundo de um lago);
+   baú debaixo da escada da torre de vigia; no solo, no fundo de um lago e em
+   chão torto na beira dele);
    T_MUTANTE=relevo repõe o baú do castelo no relevo, como era;
    T_MUTANTE=balcao tira os troncos, pedras e balcões do que o módulo recebe;
    T_MUTANTE=corpo põe o baú do golem onde ele caiu e deixa o do heliponto no ar;
    T_MUTANTE=marcado deixa o do solo onde js/structures.js marcou.
+   Os do morro (js/baus.js, `espalharNoMorro`), com o número que este arquivo deu:
+   - sem `morro` na lista, como era: 0 baús no morro em toda semente;
+   - sem olhar parede e laje em volta: um dos espalhados se abre sem ver de 65,9 % dos lugares;
+   - sem ver se ele encosta em alguma coisa: 3 de 33 com parede ou móvel desenhado dentro.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { mundoComPisos, bausDoSolo, importar } = require('./helpers/piso-node.js');
+const { favelaDesenhada } = require('./helpers/favela-desenho.js');
 const Bots = require('../scripts/bots.js');
 
 const DE = +process.env.T_DE || 1, MUTANTE = process.env.T_MUTANTE || '';
-const SEMENTES = Array.from({ length: +process.env.T_SEMENTES || 10 }, (_, i) => DE + i).concat(process.env.T_SEMENTES ? [] : [19, 252, 268, 363, 242, 325]), N = SEMENTES.length;
+const SEMENTES = Array.from({ length: +process.env.T_SEMENTES || 10 }, (_, i) => DE + i).concat(process.env.T_SEMENTES ? [] : [19, 252, 268, 363, 242, 1463]), N = SEMENTES.length;
 const TAU = Math.PI * 2;
 
 describe('Baús da partida pela semente', () => {
@@ -51,9 +56,18 @@ describe('Baús da partida pela semente', () => {
         for (let k = 0; k < 24; k++) { const x = b.x + Math.sin(k * TAU / 24) * 3, z = b.z + Math.cos(k * TAU / 24) * 3; if (ve(x, L.piso(x, z, b.y + 0.3), z, b)) vistos++; }
         /* quem está ao lado dele: por onde anda, a menos de 2,4 m (o raio de abrir), e de quantos desses lugares o vê */
         const { casas } = L.anda(b, 2.4), alto = b.key === 'torre', parada = mundo.plano.sites.some(s => s.bau && Math.hypot(s.bau.x - b.x, s.bau.z - b.z) < 0.05);
-        /* o piso é o mais alto da coluna (o que se vê de cima: pátio, laje, relevo); só a sala da parada tem telhado */
-        return { semente, ...b, ouro: ouro(b, casas), desnivel: +(L.piso(b.x, b.z, parada ? b.y + 1.3 : 1e4) - b.y).toFixed(3), vistos, casas: casas.length, veem: +(casas.filter(c => ve(...c, b)).length / (casas.length || 1)).toFixed(2),
-          sai: alto || L.anda(b, 12).saiu, livre: L.livre(b.x, b.y, b.z, 0.5), agua: b.y - t.WATER_LEVEL, ladeira: t.slopeAt(b.x, b.z),
+        const teto = L.piso(b.x, b.z, 1e4) > b.y + 1.3, morro = !t.heightAt.favela.dentro(b.x, b.z, 2) ? '' : teto ? 'casa' : b.y - t.heightAt(b.x, b.z) > 2.2 ? 'laje' : 'rua';
+        /* de pé a um braço dele, em qualquer andar, chegue-se ali ou não: de quantos desses lugares uma parede ou laje o esconde */
+        let dePe = 0, cegos = 0;
+        if (morro) for (let i = -9; i <= 9; i++) for (let k = -9; k <= 9; k++) {
+          const x = b.x + i * 0.25, z = b.z + k * 0.25, cotas = new Set();
+          if (Math.hypot(i, k) * 0.25 <= 2.4) for (let h = b.y - 3.6; h < b.y + 3; h += 0.3) cotas.add(L.piso(x, z, h));
+          for (const y of cotas) if (Math.abs(y - b.y) < 3 && L.livre(x, y, z)) { dePe++; if (!ve(x, y, z, b)) cegos++; }
+        }
+        /* o piso é o mais alto da coluna (o que se vê de cima: pátio, laje, relevo); só a sala da parada e as casas do morro têm telhado */
+        return { semente, ...b, morro, atraves: cegos / (dePe || 1), ouro: ouro(b, casas), desnivel: +(L.piso(b.x, b.z, parada || morro ? b.y + 1.3 : 1e4) - b.y).toFixed(3), vistos, casas: casas.length, veem: +(casas.filter(c => ve(...c, b)).length / (casas.length || 1)).toFixed(2),
+          sai: alto || L.anda(b, 12).saiu,
+          livre: L.livre(b.x, b.y, b.z, 0.5), agua: b.y - t.WATER_LEVEL, ladeira: t.slopeAt(b.x, b.z),
           forte: Math.hypot(b.x - mundo.plano.forte.x, b.z - mundo.plano.forte.z) < 18, mercado: Math.hypot(b.x - obst.pois.mercado.x, b.z - obst.pois.mercado.z) < 20, parada };
       };
       for (const b of lista) R.push(medir(b));
@@ -90,9 +104,9 @@ describe('Baús da partida pela semente', () => {
     assert.equal(preso.length, 0, `dentro de sólido: ${mostra(preso)}`); assert.equal(sem.length, 0, `sem lugar ao lado: ${mostra(sem)}`); assert.equal(fechado.length, 0, `não se chega: ${mostra(fechado)}`);
   });
 
-  it('cada um se vê: de 12 das 24 direções a 3 m (o do mercado era de 4); em sala, de onde se anda ao lado dele', () => {
-    const fora = R.filter(b => !b.parada && b.vistos < 12), dentro = R.filter(b => b.veem < 2 / 3);
-    console.log(`      a céu aberto o pior é ${Math.min(...R.filter(b => !b.parada).map(b => b.vistos))} de 24; de quem está ao lado, o pior é visto de ${Math.min(...R.map(b => b.veem)) * 100} % dos lugares`);
+  it('cada um se vê: de 12 das 24 direções a 3 m (o do mercado era de 4); em sala e no morro, de onde se anda ao lado dele', () => {
+    const fora = R.filter(b => !b.parada && !b.morro && b.vistos < 12), dentro = R.filter(b => b.veem < 2 / 3);
+    console.log(`      a céu aberto o pior é ${Math.min(...R.filter(b => !b.parada && !b.morro).map(b => b.vistos))} de 24; de quem está ao lado, o pior é visto de ${Math.min(...R.map(b => b.veem)) * 100} % dos lugares`);
     assert.equal(fora.length, 0, `escondidos: ${mostra(fora)}`); assert.equal(dentro.length, 0, `quem está ao lado não vê: ${mostra(dentro)}`);
   });
 
@@ -130,19 +144,44 @@ describe('Baús da partida pela semente', () => {
     assert.equal(colado.length, 0, `dentro do corpo: ${mostra(colado)}`); assert.equal(ruim.length, 0, mostra(ruim)); assert.ok(lado > 0.8, `só ${Math.round(lado * 100)} % do lado do jogador`);
   });
 
-  /* a favela traz os dela prontos (js/favela.js, montadaDe().baus): entram como vieram, e o
-     sorteio do campo não põe mais nenhum no morro (o de mentira fica longe das construções,
-     que têm baú de lugar marcado). `laje`: no alto da torre, com a frente para o parapeito */
-  it('no morro só entram os baús que a favela trouxe, na altura que ela deu e de costas para a parede', async () => {
-    const [B, O, { CFG }] = await Promise.all(['baus.js', 'obstaculos.js', 'config.js'].map(importar)), { t, mundo } = await mundoComPisos(DE);
-    const base = { worldSeed: DE, slopeAt: t.slopeAt, biomeAt: t.biomeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, VOLCANO: t.VOLCANO }, monta = (heightAt, extras) => B.montarBaus({ ...base, heightAt, mundo, obstaculos, extras }).lista;
-    const obstaculos = O.construirObstaculos({ ...base, heightAt: t.heightAt, noise: (x, z) => t.simplex.noise(x, z), sitios: mundo.plano.sites, WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT });
-    const sem = monta(t.heightAt, []), alvo = sem.find(b => b.key[0] === 'c' && sem.every(o => o.key[0] === 'c' || Math.hypot(o.x - b.x, o.z - b.z) > 75)), dentro = (x, z) => Math.hypot(x - alvo.x, z - alvo.z) < 70, comMorro = Object.assign((x, z) => t.heightAt(x, z), { favela: { dentro } });
-    const extras = [{ chave: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z }, { chave: 'favela-1', x: alvo.x + 9, y: 27.5, z: alvo.z - 4, ry: 1.2 }, { chave: 'laje', x: mundo.cidade.cx, y: mundo.cidade.nexus.info.towerTopY, z: mundo.cidade.cz + 7.9 }], com = monta(comMorro, extras), morro = com.filter(b => dentro(b.x, b.z));
-    console.log(`      no morro: ${sem.filter(b => dentro(b.x, b.z)).length} do sorteio -> ${morro.map(b => b.key).join(', ')}`);
-    assert.deepEqual(morro, [{ key: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z, ry: 0 }, { key: 'favela-1', x: +(alvo.x + 9).toFixed(2), y: 27.5, z: +(alvo.z - 4).toFixed(2), ry: 1.2 }]);
-    assert.equal(com.filter(b => b.key[0] === 'c').length, 34, 'o morro comeu baús do campo');
-    assert.equal(com.find(b => b.key === 'laje').ry, 3.142, 'o da laje abre para o parapeito');
+  /* o morro (js/favela.js) traz três baús, os mesmos do solo; com só três não valia pular lá, e a partida espalha outros */
+  it('o morro vale a queda: 9 a 12 baús em toda semente, na rua, em cima de laje e dentro de casa, longe uns dos outros', () => {
+    const noMorro = R.filter(b => b.morro), por = {}, lugares = new Set();
+    for (const s of SEMENTES) {
+      const l = noMorro.filter(b => b.semente === s), tipos = ['rua', 'laje', 'casa'].map(q => l.filter(b => b.morro === q).length), perto = Math.min(...l.flatMap((a, i) => l.slice(i + 1).map(b => Math.hypot(a.x - b.x, a.z - b.z))));
+      assert.ok(l.length >= 9 && l.length <= 12, `semente ${s}: ${l.length} baús no morro`); assert.ok(Math.min(...tipos) >= 2, `semente ${s}: rua, laje, casa: ${tipos}`); assert.ok(perto > 6, `semente ${s}: dois baús a ${perto.toFixed(1)} m`);
+      for (const b of l) { por[b.morro] = (por[b.morro] || 0) + 1; lugares.add(`${Math.round(b.x / 3)},${Math.round(b.z / 3)}`); }
+      assert.deepEqual(l.filter(b => b.key.startsWith('favela-')).map(b => b.key), ['favela-chefe', 'favela-norte', 'favela-sul']);
+      assert.deepEqual(l.filter(b => !/^(favela-|m\d)/.test(b.key)), [], `semente ${s}: o sorteio do campo pôs baú no morro`);
+    }
+    console.log(`      ${noMorro.length} no morro em ${N} sementes: ${JSON.stringify(por)}, em ${lugares.size} lugares diferentes`);
+    assert.ok(lugares.size > 40, `a semente não muda o lugar: ${lugares.size} lugares em ${N} partidas`);      // em 16; com a mesma lista toda partida seriam 11
+  });
+
+  /* o braço de quem abre é uma distância em linha reta, sem olhar parede (js/bausdapartida.js): 2,4 m e 3 m de altura */
+  it('nenhum dos espalhados no morro se abre através de parede ou de laje', () => {
+    const cegos = R.filter(b => /^m\d/.test(b.key) && b.atraves > 0.02);
+    console.log(`      o pior dos espalhados se abre sem ver de ${(100 * Math.max(...R.filter(b => /^m\d/.test(b.key)).map(b => b.atraves))).toFixed(1)} % dos lugares`);
+    assert.deepEqual(cegos.map(b => `${b.semente} ${b.key}: ${(100 * b.atraves).toFixed(0)} %`), []);
+  });
+
+  /* contra a malha que se vê, e não contra as caixas que o módulo leu. A tinta do chão passa até 10 cm do piso em que se anda */
+  it('nenhum dos do morro está enterrado nem dentro de móvel: nada do que se desenha atravessa a caixa dele', async () => {
+    const dentro = []; let n = 0;
+    for (const s of [14, 514, 424242]) {
+      const { t, malhas, THREE: T } = await favelaDesenhada(s, { guarda: false }), tri = new T.Triangle(), P = ['a', 'b', 'c'].map(k => tri[k]), L = ['a', 'b', 'c'].map(() => new T.Vector3());
+      const caixa = new T.Box3(new T.Vector3(-0.44, 0.12, -0.29), new T.Vector3(0.44, 0.6, 0.29));
+      const baus = (await Bots.createBotWorldGeometry(s)).baus.filter(b => t.heightAt.favela.dentro(b.x, b.z, 2)).map(b => ({ ...b, volta: new T.Matrix4().makeRotationY(b.ry).setPosition(b.x, b.y, b.z).invert(), quem: 0 })); n += baus.length;
+      for (const m of malhas) for (let i = 0, I = m.geometry.index; i < I.count; i += 3) {
+        L.forEach((v, k) => v.fromBufferAttribute(m.geometry.attributes.position, I.getX(i + k)));
+        for (const b of baus) {
+          if (Math.min(L[0].x, L[1].x, L[2].x) > b.x + 0.6 || Math.max(L[0].x, L[1].x, L[2].x) < b.x - 0.6 || Math.min(L[0].z, L[1].z, L[2].z) > b.z + 0.6 || Math.max(L[0].z, L[1].z, L[2].z) < b.z - 0.6) continue;
+          P.forEach((v, k) => v.copy(L[k]).applyMatrix4(b.volta)); if (caixa.intersectsTriangle(tri)) b.quem++;
+        }
+      }
+      dentro.push(...baus.filter(b => b.quem).map(b => `semente ${s}, ${b.key} em (${b.x}, ${b.z}): ${b.quem} triângulos`));
+    }
+    console.log(`      ${n} do morro contra a malha desenhada: ${dentro.length} com desenho dentro`); assert.ok(n >= 27); assert.deepEqual(dentro, []);
   });
 
   it('o bot procura arma nos mesmos baús, chave por chave', { skip: MUTANTE ? 'mutante' : false }, async () => {

@@ -26,6 +26,7 @@ import { paredesDasAtracoes } from './maptoys-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { isCityRoad, cityCategory } from './citylayout.js';
 import { towerPlatforms } from './watchtower.js';
+import { montadaDe } from './favela.js';
 import { cabeDePe } from './entrega.js';
 
 const TAU = Math.PI * 2;
@@ -34,6 +35,9 @@ const RAIO = 0.6, ALTO = 0.9;                       // o baú, com um palmo de f
 const CORPO = 0.42, GENTE = 1.7, DEGRAU = 0.65;     // quem abre (game.js, updatePlayer)
 const OLHO = 1.6, LONGE = 3, DIRECOES = 24, VISTO = 14, PES = 5;
 const TOCO = 13;                                    // o que sobra da Torre Nexus: lado, em m (js/paredes.js, escombros)
+/* NO MORRO vêm prontos os três do lugar (js/favela.js), os mesmos do solo; com só três não valia pular lá. A partida
+   espalha mais oito, longe uns dos outros: na rua (beco, campinho), em cima de laje e dentro de casa aberta */
+const NO_MORRO = ['rua', 'laje', 'casa', 'rua', 'laje', 'casa', 'rua', 'laje'], SAL_MORRO = 0x3A9F17, ANDAR = 3;      // a diferença de altura em que se abre (js/bausdapartida.js); o braço é de 2,4 m
 const TERRACO = [[4.5, 4.5], [4.5, 6.8], [6.8, 4], [2.5, 6.5], [6.5, -4.5], [-4.5, 6.5]];   // ao lado da caixa da bazuca
 
 /* A ronda do golem em volta do castelo, pelo relógio da partida: a mesma conta
@@ -47,10 +51,10 @@ export const ondeFica = (bau, cidadeCaiu) => (cidadeCaiu && bau.cai) || bau;
    trás ela o tapa inteiro (medido na malha). Nas paradas da estrada a frente dava
    para a parede, e quem abria via as costas da tampa. Fica o giro pedido se quase
    todo lugar de pé em volta vê o ouro; senão, o giro de que mais lugares o veem, e
-   mais de frente. `cabe(dx, dz)`: cabe gente ali? */
+   mais de frente. `cabe(dx, dz)`: cabe gente ali? `raios`: a que distâncias dele se olha */
 const VE_O_OURO = -0.26;   // cos 105°
-export function frenteDoBau(cabe, ry) {
-  const giros = Array.from({ length: DIRECOES }, (_, k) => k * TAU / DIRECOES), pes = giros.filter(a => cabe(Math.sin(a) * 1.2, Math.cos(a) * 1.2));
+export function frenteDoBau(cabe, ry, raios = [1.2]) {
+  const giros = Array.from({ length: DIRECOES }, (_, k) => k * TAU / DIRECOES), pes = raios.flatMap(r => giros.filter(a => cabe(Math.sin(a) * r, Math.cos(a) * r)));
   const veem = giro => pes.reduce((n, a) => { const c = Math.cos(a - giro); return c > VE_O_OURO ? n + 1 + c / 100 : n; }, 0);
   let melhor = ry;
   for (const a of giros) if (veem(a) > veem(melhor)) melhor = a;
@@ -81,12 +85,11 @@ export function lugarDoBau(mundo, x, y, z) {
 }
 
 /* `mundo`: construirMundoSolido (js/paredes.js). `obstaculos`: construirObstaculos
-   (js/obstaculos.js), da mesma semente. `extras`: baús que o lugar já traz
-   prontos, [{ x, y, z, chave }]. Devolve:
+   (js/obstaculos.js), da mesma semente. `morro`: montadaDe (js/favela.js). Devolve:
      lista     [{ key, x, y, z, ry, cai? }]
      doGolem   (x, z, de) => o baú dele, fora do corpo caído em (x, z) e do lado
                de quem o derrubou */
-export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WATER_LEVEL, VOLCANO, mundo, obstaculos, extras = [] }) {
+export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WATER_LEVEL, VOLCANO, mundo, obstaculos, morro = montadaDe(heightAt) }) {
   const { plano: { sites, forte }, castelo, cidade } = mundo, LIM = worldSize / 2, pista = pistaDoRelevo(heightAt);
   const paredes = paredesDoJogo(mundo).concat(paredesDasAtracoes(obstaculos.atracoes, heightAt));
   const rng = mulberry32((Number(worldSeed) ^ SAL_BAUS) >>> 0), baus = [];
@@ -177,7 +180,7 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
     if (y < WATER_LEVEL + 1.2 || slopeAt(x, z) > 0.5) return null;
     if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) return null;   // a rocha desenhada passa do relevo
     if (isCityRoad(x, z) || naEmenda(x, z) || naRuina(x, z) || (pista && pista.dentro(x, z, 1))) return null;
-    if (heightAt.favela && heightAt.favela.dentro(x, z, 2)) return null;     // no morro, só os dele (`extras`)
+    if (heightAt.favela && heightAt.favela.dentro(x, z, 2)) return null;     // no morro, só os dele
     return avaliar(x, z, y, ry);
   }
   /* o primeiro ponto que serve, em anéis em volta do lugar */
@@ -203,8 +206,8 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
     return null;
   }
 
-  function curto(key, { x, y, z, ry }) {
-    const v = vizinhos(x, z, 2), giro = frenteDoBau((dx, dz) => !encosta(v, x + dx, y, z + dz, CORPO, GENTE, true), ry);
+  function curto(key, { x, y, z, ry, cabe }) {
+    const v = vizinhos(x, z, 2), giro = cabe ? frenteDoBau(cabe, ry, [1.3, 1.8, 2.2]) : frenteDoBau((dx, dz) => !encosta(v, x + dx, y, z + dz, CORPO, GENTE, true), ry);      // em beco e sala o que está a 1,2 m não diz o resto
     return { key, x: +x.toFixed(2), y: +y.toFixed(3), z: +z.toFixed(2), ry: +giro.toFixed(3) };
   }
   const por = (key, c) => { if (c) baus.push(curto(key, c)); return !!c; };
@@ -225,7 +228,51 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
   const topo = cidade.nexus.info.towerTopY;
   por('torre', TERRACO.map(([x, z]) => avaliar(cidade.cx + x, cidade.cz + z, topo, 0, true)).find(Boolean) || { x: cidade.cx + 4.5, y: topo, z: cidade.cz + 4.5, ry: 0 });
   baus[baus.length - 1].cai = aoPeDaTorre();
-  for (const e of extras) por(e.chave, { ...e, ry: e.ry || 0 });
+  if (morro) { for (const b of morro.baus) por(b.chave, { ...b, ry: 0 }); espalharNoMorro(); }
+
+  /* ---------------- o morro ----------------
+     cada baú sai de perto de um nó dos caminhos, que o corpo faz a pé (test/favela-caminhos): em piso plano, sem encostar
+     em nada, com o nó à vista e a reta até ele livre. E só abre para quem o vê: o jogo mede o braço em linha reta, e
+     rente à parede ou logo abaixo da laje se abriria o baú do vizinho */
+  function espalharNoMorro() {
+    const sorte = mulberry32((Number(worldSeed) ^ SAL_MORRO) >>> 0), nos = morro.caminhos.nos.map(p => [sorte(), p]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+    const lugar = p => {
+      const c = morro.casas.find(q => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1);
+      if (!c) return p.y - heightAt(p.x, p.z) < 0.5 ? 'rua' : '';          // passarela e patamar de escada não: no chão os bots também o acham
+      return c.uso === 'mansao' ? '' : c.uso === 'praca' || p.y > c.laje - 0.1 ? 'laje' : 'casa';
+    };
+    const topo = (q, x, z) => (q.superficie ? q.superficie(x, z) : q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? (x - q.x0) / (q.x1 - q.x0) : (z - q.z0) / (q.z1 - q.z0)) : q.y);
+    function serve(x, y, z, no) {
+      const v = vizinhos(x, z, LONGE + 1), pisos = morro.pisos.filter(q => x + LONGE > q.x0 && x - LONGE < q.x1 && z + LONGE > q.z0 && z - LONGE < q.z1);
+      const cotas = (px, pz) => [heightAt(px, pz), ...pisos.filter(q => px >= q.x0 && px <= q.x1 && pz >= q.z0 && pz <= q.z1).map(q => topo(q, px, pz))];
+      const chao = (px, pz, de) => Math.max(...cotas(px, pz).filter(h => h <= de + DEGRAU)), dePe = (px, h, pz, r = CORPO) => !encosta(v, px, h, pz, r, GENTE, true);
+      if (encosta(v, x, y - 0.1, z, RAIO, ALTO, false) || [-0.5, 0.5].some(a => [-0.5, 0.5].some(b => Math.abs(chao(x + a, z + b, y) - y) > 0.03))) return null;
+      const D = Math.hypot(no.x - x, no.z - z);
+      for (let d = D, h = no.y; d > 0.7; d -= 0.3) {
+        const px = x + (no.x - x) * d / D, pz = z + (no.z - z) * d / D, g = chao(px, pz, h);
+        if (Math.abs(g - h) > 0.3 || !dePe(px, g, pz)) return null;
+        h = g;
+      }
+      const cabe = (dx, dz) => { const g = chao(x + dx, z + dz, y); return Math.abs(g - y) <= DEGRAU && dePe(x + dx, g, z + dz); };
+      let pes = 0;
+      for (let k = 0; k < 8; k++) if (cabe(Math.sin(k * TAU / 8) * 1.2, Math.cos(k * TAU / 8) * 1.2)) pes++;
+      if (pes < 3) return null;
+      // de 25 em 25 cm, até um palmo além do braço, e com um corpo mais fino: quem está rente ao muro cai entre dois pontos
+      for (let i = -10; i <= 10; i++) for (let k = -10; k <= 10; k++) {
+        const px = x + i / 4, pz = z + k / 4;
+        if (i * i + k * k < 107) for (const h of cotas(px, pz)) if (Math.abs(h - y) < ANDAR && dePe(px, h, pz, CORPO - 0.18) && barrado(v, px, h + OLHO, pz, x, y + 0.5, z)) return null;
+      }
+      return barrado(v, no.x, no.y + OLHO, no.z, x, y + 0.5, z) ? null : { x, y, z, ry: Math.round(Math.atan2(no.x - x, no.z - z) / (TAU / 4)) * TAU / 4, cabe };
+    }
+    const achar = (tipo, longe) => {
+      for (const p of nos) if (lugar(p) === tipo) for (const r of [1, 1.5, 2.1]) for (let k = 0, a = sorte() * TAU; k < 8; k++, a += TAU / 8) {
+        const x = +(p.x + Math.sin(a) * r).toFixed(2), z = +(p.z + Math.cos(a) * r).toFixed(2), c = baus.some(b => Math.hypot(b.x - x, b.z - z) < longe) ? null : serve(x, p.y, z, p);
+        if (c) return c;
+      }
+      return null;
+    };
+    NO_MORRO.forEach((tipo, i) => por('m' + i, achar(tipo, 18) || achar(tipo, 12) || achar(tipo, 6)));
+  }
 
   /* rua e praça servem: a cidade já não está lá */
   function aoPeDaTorre() {
