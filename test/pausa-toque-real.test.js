@@ -1,10 +1,11 @@
 /* ================================================================
    O ≡ SEGURA A PAUSA COM O TOQUE DE VERDADE — laudo 1ae1a81, §A.5 (C9, E9).
 
-   O ≡ pausa na DESCIDA do dedo, e o #overlay aparece no mesmo quadro. O
-   `preventDefault()` do `pointerdown` corta o mouse de compatibilidade, mas
-   NÃO o `click` do toque: o navegador o manda, depois do `pointerup`, para o
-   que estiver no TOPO naquele ponto — já o #overlay, cujo `click` retoma.
+   O ≡ pausa ao SOLTAR o dedo (na descida até a rodada do HUD novo), e o
+   #overlay aparece no mesmo quadro. O `preventDefault()` do `pointerdown` corta
+   o mouse de compatibilidade, mas NÃO o `click` do toque: o navegador o manda,
+   depois do `pointerup`, para o que estiver no TOPO naquele ponto — já o
+   #overlay, cujo `click` retoma.
    Medido em r16: em 844×390, 932×430, 1180×820 e no retrato a pausa durava
    4–11 ms; em 667×375 o mesmo `click` caía no CONFIGURAÇÕES.
 
@@ -121,24 +122,35 @@ describe('o ≡ tocado de verdade segura a pausa', { skip: !CHROME && 'Chrome n�
     assert.equal((await h.play(leitura)).paused, false, 'o toque seguinte, no mesmo ponto, não retomou');
   });
 
-  it('o avesso: ≡ ARRASTADO para fora (sem click do gesto) e logo um toque no mesmo ponto — retoma (V3)', async t => {
+  /* ERA "≡ arrastado para fora PAUSA, e o toque seguinte retoma". Mudou por
+     pedido do dono ("overlays de UI não podem bloquear a movimentação da
+     câmera"): arrasto que começa no ≡ é mira — gira a vista e não pausa. O que
+     este caso guardava continua: o gesto sem `click` deixa o clickbuster
+     armado, e ele não pode comer o toque que vem logo depois. */
+  it('o avesso: ≡ ARRASTADO para fora gira a vista e NÃO pausa; o toque seguinte no ≡ pausa, e o outro retoma (V3)', async t => {
     await h.page.setViewport({ width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     await sleep(400);
     await retomar();
     const a = await h.play(leitura);
+    const olhando = () => h.play(() => { const d = window.__game.camera.getWorldDirection(window.__game.camera.position.clone()); return Math.atan2(-d.x, -d.z); });
+    const yaw = await olhando();
     const cdp = await h.page.target().createCDPSession();
     const p = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 2, radiusX: 5, radiusY: 5, force: 1 }] });
     await p('touchStart', a.btn.x, a.btn.y);
     for (let k = 1; k <= 6; k++) { await sleep(16); await p('touchMove', a.btn.x - 12 * k, a.btn.y); }
     await p('touchEnd', a.btn.x - 72, a.btn.y);
     await sleep(150);
-    const meio = await h.play(leitura);
-    assert.equal(meio.paused, true, 'cenário: o ≡ arrastado não pausou (ou o gesto gerou click e retomou)');
+    const girou = Math.abs(await olhando() - yaw) * 180 / Math.PI;
+    assert.equal((await h.play(leitura)).paused, false, 'arrastar a mira a partir do ≡ pausou o jogo');
+    assert.ok(girou > 8, `o arrasto de 72 px a partir do ≡ girou só ${girou.toFixed(2)}°`);
     await dedo.tap(a.btn.x, a.btn.y);
     await sleep(400);
     const r = await h.play(leitura);
-    t.diagnostic(`depois do ≡ arrastado, o toque no mesmo ponto: paused=${r.paused}`);
-    assert.equal(r.paused, false, 'o toque seguinte no lugar do ≡ foi engolido');
+    t.diagnostic(`o arrasto girou ${girou.toFixed(1)}°; o toque seguinte no ≡: paused=${r.paused}`);
+    assert.equal(r.paused, true, 'o toque seguinte no ≡ foi engolido (ou o click dele retomou)');
+    await dedo.tap(a.btn.x, a.btn.y);
+    await sleep(400);
+    assert.equal((await h.play(leitura)).paused, false, 'o toque na tela de pausa, no lugar do ≡, foi engolido');
   });
 
   it('o avesso: o click do toque que cai no PRÓPRIO botão segue (é o gesto que destrava o áudio)', async () => {

@@ -58,6 +58,37 @@
   <div class="tick" style="width:14px;height:2.5px;transform:translate(-50%,calc(-50% + 16vmin))"></div>
   <div class="dot"></div>
 </div>
+<!-- ÍCONES DO HUD (SVG próprio, uma vez só; quem usa é <use href="#i-…">).
+     O sinal de texto dependia da fonte de cada aparelho (🍖 e 🔭 saíam
+     coloridos e de outro tamanho). `arma-N` é a silhueta da arma N do arsenal
+     (ordem de js/weapons.js). -->
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
+  <symbol id="i-fire" viewBox="0 0 24 24"><g transform="rotate(42 12 12)"><path d="M12 1c2.7 2.3 4.1 5 4.1 8.4v.9H7.9v-.9C7.9 6 9.3 3.3 12 1z"/><path d="M7.9 11.7h8.2v8H7.9z"/><path d="M6.9 21.1h10.2V23H6.9z"/></g></symbol>
+  <symbol id="i-ads" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 4.2a7.8 7.8 0 1 0 0 15.6 7.8 7.8 0 0 0 0-15.6zm0 2.3a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z"/><path d="M10.9 1h2.2v6.2h-2.2zM10.9 16.8h2.2V23h-2.2zM1 10.9h6.2v2.2H1zM16.8 10.9H23v2.2h-6.2z"/><circle cx="12" cy="12" r="1.5"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 1.8l8.4 9.2h-5v6.2H8.6V11h-5z"/><path d="M5 19.4h14V22H5z"/></symbol>
+  <symbol id="i-crouch" viewBox="0 0 24 24"><path d="M12 17.2L3.6 8h5V1.8h6.8V8h5z"/><path d="M5 19.4h14V22H5z"/></symbol>
+  <symbol id="i-reload" viewBox="0 0 24 24"><path d="M12 3.2a8.8 8.8 0 1 0 8.8 9.3h-2.9a5.9 5.9 0 1 1-1.9-4.7l-3 3h8.4V2.4l-3.3 3.3A8.76 8.76 0 0 0 12 3.2z"/></symbol>
+  <symbol id="i-nade" viewBox="0 0 24 24"><path d="M11 9.6c4 0 6.7 2.6 6.7 6.3S15 22.6 11 22.6s-6.7-3-6.7-6.7S7 9.6 11 9.6z"/><path d="M8.4 4.6h5.2v3.6H8.4z"/><path d="M8.4 1.8h5.9l5 2.7c.6.3.9.8.9 1.5v6.2h-2.2V6.7l-4.3-2.3H8.4z"/></symbol>
+  <symbol id="i-med" viewBox="0 0 24 24"><path d="M8.8 2.6h6.4v6.2h6.2v6.4h-6.2v6.2H8.8v-6.2H2.6V8.8h6.2z"/></symbol>
+  <symbol id="i-eat" viewBox="0 0 24 24"><path d="M14.9 1.8c4.2 0 7.3 3 7.3 6.9 0 4.3-3.5 7.4-7.9 7.4-1 0-2-.2-2.9-.5l-3.2 3.2c.4 1.2 0 2.3-.9 2.9-1.1.7-2.4.3-3-.7l-.2-.7-.7-.2c-1-.6-1.4-1.9-.7-3 .6-.9 1.7-1.3 2.9-.9l3.2-3.2c-.4-1-.6-2.1-.6-3.3 0-4.4 2.9-7.9 6.7-7.9z"/></symbol>
+  <symbol id="i-sight" viewBox="0 0 24 24"><path d="M1.2 6.8h4.6l2.3 2h7.8l2.3-2h4.6v8.4h-4.6l-2.3-2H8.1l-2.3 2H1.2z"/><path d="M10 4.4h4v3h-4z"/><path d="M8.6 14.4h2v3.4h-2zM13.4 14.4h2v3.4h-2z"/><path d="M6.8 17.9h10.4v2H6.8z"/></symbol>
+  <symbol id="i-use" viewBox="0 0 24 24"><path d="M9.4 3.3a1.8 1.8 0 0 1 3.6 0v6.6c1.2-.5 2.3 0 2.7.9 1.2-.4 2.3.1 2.7 1.1 1.4-.2 2.5.7 2.5 2v3.2c0 3.3-2.3 5.5-5.6 5.5h-2c-2 0-3.5-.8-4.6-2.4l-4.2-6.1c-.6-.9-.4-2 .4-2.5.8-.6 1.9-.5 2.6.3l1.9 2z"/></symbol>
+  <symbol id="i-inv" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8 5.3v-.7C8 2.5 9.7 1.2 12 1.2s4 1.3 4 3.4v.7c2.4.9 3.9 3 3.9 5.7v9c0 1.5-1 2.5-2.5 2.5H6.6c-1.5 0-2.5-1-2.5-2.5v-9c0-2.7 1.5-4.8 3.9-5.7zm2-.5h4c0-1-.8-1.6-2-1.6s-2 .6-2 1.6zM7.6 8.7v1.7h8.8V8.7zm0 4.3v6.4h8.8V13zm3 1.2h2.8v2h-2.8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M5.6 3.6h4.6v16.8H5.6zM13.8 3.6h4.6v16.8h-4.6z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4.4 3h15.2c1.3 0 2.2.9 2.2 2.2v9.6c0 1.3-.9 2.2-2.2 2.2h-7.4L6.8 21.6V17H4.4c-1.3 0-2.2-.9-2.2-2.2V5.2C2.2 3.9 3.1 3 4.4 3zm2.4 5.6v2.6h2.6V8.6zm3.9 0v2.6h2.6V8.6zm3.9 0v2.6h2.6V8.6z"/></symbol>
+  <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 1.6l8.4 3v6.6c0 5.2-3.4 9.2-8.4 11.3-5-2.1-8.4-6.1-8.4-11.3V4.6z"/></symbol>
+  <symbol id="i-cadeado" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M6.8 10V7.4a5.2 5.2 0 0 1 10.4 0V10h1.2c.9 0 1.6.7 1.6 1.6v8.8c0 .9-.7 1.6-1.6 1.6H5.6c-.9 0-1.6-.7-1.6-1.6v-8.8c0-.9.7-1.6 1.6-1.6zm2.5 0h5.4V7.4a2.7 2.7 0 0 0-5.4 0z"/></symbol>
+  <symbol id="i-fecha" viewBox="0 0 24 24"><path d="M5.2 2.6L12 9.4l6.8-6.8 2.6 2.6L14.6 12l6.8 6.8-2.6 2.6L12 14.6l-6.8 6.8-2.6-2.6L9.4 12 2.6 5.2z"/></symbol>
+  <symbol id="i-estrela" viewBox="0 0 24 24"><path d="M12 1.4l3.3 6.8 7.4 1-5.4 5.2 1.3 7.5-6.6-3.6-6.6 3.6 1.3-7.5L1.3 9.2l7.4-1z"/></symbol>
+  <symbol id="arma-0" viewBox="0 0 48 18"><path d="M1 5.6l8.2-.8 1.6-1.2H14V2.2h7.4v1.4H25l1 1h9V3h1.6v1.6H47v2H37v1.8H27.6l-1.3 1.4h-2l1.9 5.6-4 1.3-2.5-6.9h-3l-1.7 4.8h-3.7l1.5-5.2H9.4L3.2 12H1z"/></symbol>
+  <symbol id="arma-1" viewBox="0 0 48 18"><path d="M1 8.8l9-2.6 3.4-1.8H47v1.9H36.4V10H25V8h-4l-1.3 1.8h-2.4L16 13h-3.3l.9-3.6-3 .2-7.4 4.6H1z"/><path d="M37.4 7.3H45v1.9h-7.6z"/></symbol>
+  <symbol id="arma-2" viewBox="0 0 48 18"><path d="M1 7.6l8.4-1.4L11 5.2h5V4h1.4V1.6h10V4h1.4v1.2H37v.6h10v1.6H37v1.7H26v4.7h-4.7V9.1h-4.1L15.6 13h-3.4l1.1-3.9H9.6l-6 4.1H1z"/></symbol>
+  <symbol id="arma-3" viewBox="0 0 48 18"><path d="M1 3.8h5.4l2.2 1.3h25.8l3.8-1.8v8.6l-3.8-1.8H24.8l-1.3 5h-3.2l1.2-5h-5.9l-1 4h-3l1-4H8.6L6.4 11.4H1z"/><path d="M39.6 4.6h2.6L47 7.6l-4.8 3h-2.6z"/><path d="M15 2.2h7v1.9h-7z"/></symbol>
+  <symbol id="arma-4" viewBox="0 0 48 18"><path d="M1 5.6h6.2l2-2h11.2l1.8 1.6h3.2V3h2.4v2.2h1.6V3h2.4v2.2h1.6V3h2.4v2.2H38l2.2-1.8H47v2.4h-5.4v3.6H47v2.4h-6.8L38 10h-2.2v2.2h-2.4V10h-1.6v2.2h-2.4V10h-1.6v2.2h-2.4V10H19l-1.7 5h-4.2l1.2-5H8.6l-3.4 2.6H1z"/></symbol>
+  <symbol id="arma-5" viewBox="0 0 48 18"><path d="M1.6 6.6h13.2V4h2.6v2.6H41c2.8 0 4.8.9 6 2.6-3.4 2-7.6 2.8-13 2.8H17.4v2.4h-2.6V12H1.6C1 12 .8 11.6.8 11V7.6c0-.6.2-1 .8-1z"/></symbol>
+  <symbol id="arma-6" viewBox="0 0 48 18"><path d="M1 7.8l8.8-1.6 1.4-.8H16V4h-2V1.4h5l1 .8h6l1-.8h4.6V4H28v1.4h4.6V6H47v1.5H35l2.8 7.7h-1.9L33.1 7.7 32.4 9H22v3.6h-3.8V9h-1.4l-1.5 4h-3.4l1.1-4H9.8l-6.2 4.2H1z"/></symbol>
+  <symbol id="arma-7" viewBox="0 0 48 18"><path d="M1 6.2l8.2-1.4V3.2H33v1.5h12v3H33v1.7h-5.4a4.7 4.7 0 1 1-8.7 0h-1.5L15.7 14h-3.6l1.3-4.6H9.6L3.4 13H1z"/></symbol>
+</svg>
 <div id="hud">
   <div id="crosshair">
     <div class="l h" id="ch-l" style="right: var(--gap); top:-1px;"></div>
@@ -82,6 +113,9 @@
   <div id="speedo"><div id="speedVal">0</div><small>KM/H &nbsp;·&nbsp; E PARA SAIR</small></div>
   <div id="prompt"><b>E</b> &nbsp;ENTRAR NO VEÍCULO</div>
   <div id="centerMsg"></div>
+  <!-- PROCURADO: lugar reservado (style.css) para as estrelas; escondido até
+       o jogo pôr data-nivel="1..5" e tirar o hidden. -->
+  <div id="procurado" role="img" aria-label="Nível de procurado" hidden><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg></div>
   <div id="score">PONTOS <b id="scoreVal">0</b><br>ABATES <span id="killsVal">0</span></div>
   <div id="slots"></div>
   <div id="inv">
@@ -168,7 +202,7 @@
           <h4>Combate</h4>
           <div class="ctl"><span class="keys"><span class="key mouse">🖱 ESQ</span><span class="key mouse">DIR</span></span><b>Atirar / mirar</b></div>
           <div class="ctl"><span class="keys"><button type="button" class="key keyBtn" data-act="reload">R</button></span><b>Recarregar</b></div>
-          <div class="ctl"><span class="keys"><span class="key">1</span><span class="key dash">–</span><span class="key">5</span></span><b>Trocar de arma <i>(ou scroll)</i></b></div>
+          <div class="ctl"><span class="keys"><span class="key">1</span><span class="key dash">–</span><span class="key">8</span></span><b>Trocar de arma <i>(ou scroll)</i></b></div>
           <div class="ctl"><span class="keys"><button type="button" class="key keyBtn" data-act="grenade">G</button></span><b>Granada</b></div>
           <div class="ctl"><span class="keys"><button type="button" class="key keyBtn" data-act="sight">T</button></span><b>Acessório da mira</b></div>
         </div>
@@ -298,25 +332,32 @@
      ================================================================ -->
 <div id="touchUI">
   <div id="tcLook" aria-hidden="true"></div>
+  <!-- metade esquerda de baixo: o analógico vem para debaixo do dedo que
+       encosta aqui (js/touchcontrols.js) -->
+  <div id="tcZona" aria-hidden="true"></div>
   <!-- #tcTrava: o alvo da TRAVA DE CORRIDA (PUBG "running mode", WZM "lock
        Auto Sprint to a button above the virtual stick"). Só aparece quando o
        dedo passa do talo subindo; quem posiciona é js/touchcontrols.js. -->
   <div id="tcMove" aria-hidden="true"><div id="tcMoveKnob"></div><div id="tcTrava" aria-hidden="true">⇈</div></div>
   <div id="tcBtns">
-    <button type="button" class="tcBtn" data-act="chat"   aria-label="Abrir o chat da partida">💬</button>
-    <button type="button" class="tcBtn" data-act="pause"  aria-label="Pausar">≡</button>
-    <button type="button" class="tcBtn" data-act="inv"    aria-label="Inventário">INV</button>
-    <button type="button" class="tcBtn" data-act="med"    aria-label="Usar kit médico">✚</button>
-    <button type="button" class="tcBtn" data-act="ads"    aria-label="Mirar">MIRA</button>
-    <button type="button" class="tcBtn" data-act="sight"  aria-label="Trocar o acessório de mira">🔭</button>
-    <button type="button" class="tcBtn" data-act="use"    aria-label="Usar: veículo ou baú">USAR</button>
-    <button type="button" class="tcBtn" data-act="nade"   aria-label="Jogar granada">●</button>
-    <button type="button" class="tcBtn" data-act="reload" aria-label="Recarregar">⟳</button>
-    <button type="button" class="tcBtn" data-act="fire"   aria-label="Atirar">◉</button>
-    <button type="button" class="tcBtn" data-act="eat"    aria-label="Comer carne">🍖</button>
-    <button type="button" class="tcBtn" data-act="swap"   aria-label="Trocar de arma">⇄</button>
-    <button type="button" class="tcBtn" data-act="crouch" aria-label="Agachar">⇩</button>
-    <button type="button" class="tcBtn" data-act="jump"   aria-label="Pular">⇧</button>
+    <!-- .nm = o nome do botão nos textos do jogo (dicas, tutorial), que o
+         leem do DOM; o desenho é o ícone. -->
+    <button type="button" class="tcBtn" data-act="chat" aria-label="Abrir o chat da partida"><svg class="ic"><use href="#i-chat"/></svg><span class="nm">💬</span></button>
+    <button type="button" class="tcBtn" data-act="pause" aria-label="Pausar"><svg class="ic"><use href="#i-pause"/></svg><span class="nm">≡</span></button>
+    <button type="button" class="tcBtn" data-act="inv" aria-label="Inventário"><svg class="ic"><use href="#i-inv"/></svg><span class="rt">INV</span></button>
+    <button type="button" class="tcBtn" data-act="med" aria-label="Usar kit médico"><svg class="ic"><use href="#i-med"/></svg><span class="nm">✚</span></button>
+    <button type="button" class="tcBtn" data-act="ads" aria-label="Mirar"><svg class="ic"><use href="#i-ads"/></svg><span class="rt">MIRA</span></button>
+    <button type="button" class="tcBtn" data-act="sight" aria-label="Trocar o acessório de mira"><svg class="ic"><use href="#i-sight"/></svg><span class="nm">🔭</span></button>
+    <button type="button" class="tcBtn" data-act="use" aria-label="Usar: veículo ou baú"><svg class="ic"><use href="#i-use"/></svg><span class="rt">USAR</span></button>
+    <button type="button" class="tcBtn" data-act="nade" aria-label="Jogar granada"><svg class="ic"><use href="#i-nade"/></svg><span class="nm">●</span></button>
+    <button type="button" class="tcBtn" data-act="reload" aria-label="Recarregar"><svg class="ic"><use href="#i-reload"/></svg><span class="nm">⟳</span></button>
+    <button type="button" class="tcBtn" data-act="fire" aria-label="Atirar"><svg class="ic"><use href="#i-fire"/></svg><span class="nm">◉</span></button>
+    <button type="button" class="tcBtn" data-act="eat" aria-label="Comer carne"><svg class="ic"><use href="#i-eat"/></svg><span class="nm">🍖</span></button>
+    <!-- o cartão da arma: a que está na mão e a munição (js/touchcontrols.js
+         põe o #ammoWrap aqui dentro). Tocar abre o leque #tcArmas. -->
+    <button type="button" class="tcBtn" data-act="swap" aria-label="Trocar de arma" aria-haspopup="true"><svg class="silhueta"><use href="#arma-0"/></svg><span class="nm">⇄</span></button>
+    <button type="button" class="tcBtn" data-act="crouch" aria-label="Agachar"><svg class="ic"><use href="#i-crouch"/></svg><span class="nm">⇩</span></button>
+    <button type="button" class="tcBtn" data-act="jump" aria-label="Pular"><svg class="ic"><use href="#i-jump"/></svg><span class="nm">⇧</span></button>
   </div>
   <!-- SEGUNDO ATIRAR, do polegar ESQUERDO (PUBG Mobile tem por padrão; CoD
        Mobile e Critical Ops permitem). FORA do #tcBtns de propósito: o cluster
@@ -324,14 +365,13 @@
        escondido — só aparece com html.fireL (ajuste "Segundo ATIRAR à
        esquerda"). Arrastar ele também gira a câmera, igual ao da direita. -->
   <div id="tcBtnsL">
-    <button type="button" class="tcBtn" data-act="fireL" aria-label="Atirar (esquerda)">◉</button>
+    <button type="button" class="tcBtn" data-act="fireL" aria-label="Atirar (esquerda)"><svg class="ic"><use href="#i-fire"/></svg><span class="nm">◉</span></button>
   </div>
-  <!-- ARMAS COMO ÍCONES TOCÁVEIS (critério C7: qualquer arma em UM toque).
-       CoD Mobile: "Tapping the stowed weapon will take it out and make it the
-       current weapon". Fora do cluster (a zona do polegar já está cheia), no
-       topo direito. Os botões nascem no JS, um por arma do arsenal e na ordem
-       dele — só existem com a fiação do game.js; sem ela o #slots de sempre
-       continua na tela (html.armas, ver style.css). -->
+  <!-- LEQUE DE ARMAS: abre do cartão da arma e fecha sozinho. Apertar o cartão,
+       deslizar até a arma e soltar troca num gesto só; tocar e tocar também
+       vale (CoD Mobile: "Tapping the stowed weapon will take it out"). Um
+       ícone por arma do arsenal, na ordem dele; nascem no JS com a fiação do
+       game.js. -->
   <div id="tcArmas" role="toolbar" aria-label="Armas"></div>
 </div>
 

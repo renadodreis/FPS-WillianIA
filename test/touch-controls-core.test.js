@@ -27,10 +27,10 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 
-let createTouchCore, clampPitch, TOUCH_ACTS, STICK_DEADZONE, STICK_RADIUS,
+let createTouchCore, clampPitch, TOUCH_ACTS, ARRASTO_PX, STICK_DEADZONE, STICK_RADIUS,
   PITCH_LIMIT, SPRINT_MAG, LOOK_RAD_PER_CSS_PX, createOrientationGate;
 before(async () => {
-  ({ createTouchCore, clampPitch, TOUCH_ACTS, STICK_DEADZONE, STICK_RADIUS,
+  ({ createTouchCore, clampPitch, TOUCH_ACTS, ARRASTO_PX, STICK_DEADZONE, STICK_RADIUS,
     PITCH_LIMIT, SPRINT_MAG, LOOK_RAD_PER_CSS_PX,
     createOrientationGate } = await import('../js/touchcontrols.js'));
 });
@@ -511,10 +511,36 @@ describe('núcleo dos controles de toque — ATIRAR que mira', () => {
     assert.equal(c.takeLook().dx, -25);
   });
 
-  it('dado outro botão arrastado, então NÃO mira (só o gatilho gira)', () => {
+  /* ERA "outro botão arrastado NÃO mira (só o gatilho gira)". Mudou por pedido
+     do dono ("overlays de UI não podem bloquear a movimentação da câmera"): os
+     botões tomam 21 % da metade direita, e um arrasto que começava em cima de
+     um deles girava 0°. Vale para TODOS, e o tremor de um toque não gira. */
+  it('dado QUALQUER botão arrastado, então ele mira a partir de ARRASTO_PX; antes disso é toque', () => {
+    for (const act of TOUCH_ACTS) {
+      if (act === 'fire' || act === 'fireL') continue;
+      const c = createTouchCore();
+      c.press(act, 5, 600, 200);
+      c.onPressMove(5, 600 + ARRASTO_PX - 4, 200);
+      assert.equal(c.takeLook().dx, 0, `${act}: o tremor do toque girou a câmera`);
+      assert.equal(c.arrastou(5), false, `${act}: toque parado contou como arrasto`);
+      c.onPressMove(5, 680, 200);
+      assert.equal(c.arrastou(5), true, `${act}: 80 px e ainda conta como toque`);
+      assert.ok(Math.abs(c.takeLook().dx - (80 - ARRASTO_PX)) < 1e-9, `${act}: o arrasto não mira só o que passa da folga`);
+      c.onPressMove(5, 700, 170);
+      const l = c.takeLook();
+      assert.deepEqual([l.dx, l.dy], [20, -30], `${act}: depois da folga, 1 px do dedo é 1 px de olhar`);
+    }
+  });
+
+  it('dado o botão solto e outro dedo no lugar, então a folga recomeça', () => {
     const c = createTouchCore();
     c.press('jump', 5, 0, 0);
-    assert.equal(c.onPressMove(5, 80, 0), false);
+    c.onPressMove(5, 60, 0);
+    c.releasePointer(5);
+    c.takeLook();
+    c.press('jump', 6, 60, 0);
+    c.onPressMove(6, 68, 0);
+    assert.equal(c.arrastou(6), false);
     assert.equal(c.takeLook().dx, 0);
   });
 
@@ -941,12 +967,14 @@ describe('núcleo dos controles de toque — botões contextuais', () => {
     ({ botaoVisivel, CONTEXT_ACTS } = await import('../js/touchcontrols.js'));
   });
 
-  it('dado o contrato, então USAR, COMER, KIT e GRANADA são os contextuais (e o gatilho nunca é)', () => {
-    assert.deepEqual([...CONTEXT_ACTS].sort(), ['eat', 'med', 'nade', 'use']);
+  /* a LUNETA entrou: só uma arma do arsenal tem mais de uma mira, e nas outras
+     sete o botão não fazia nada */
+  it('dado o contrato, então USAR, COMER, KIT, GRANADA e LUNETA são os contextuais (e o gatilho nunca é)', () => {
+    assert.deepEqual([...CONTEXT_ACTS].sort(), ['eat', 'med', 'nade', 'sight', 'use']);
   });
 
   it('dada a condição de jogo, então o botão acompanha: aparece com, some sem', () => {
-    const tem = { use: false, eat: false, med: false, nade: false };
+    const tem = { use: false, eat: false, med: false, nade: false, sight: false };
     const disp = act => tem[act];
     for (const act of CONTEXT_ACTS) {
       assert.equal(botaoVisivel(act, disp, false), false, `${act} visível sem ter o que fazer`);
@@ -989,6 +1017,39 @@ describe('núcleo dos controles de toque — rótulo das armas', () => {
   it('dado lixo, então rótulo vazio sem lançar', () => {
     for (const lixo of [undefined, null, 42, {}, ''])
       assert.equal(rotuloArma(lixo), '', `rótulo de ${String(lixo)}`);
+  });
+});
+
+/* ================================================================
+   LEQUE DE ARMAS — qual casa está sob o dedo. Grade de 4 colunas; a folga em
+   volta é da casa da borda, menos do lado do cartão, que é de onde o dedo vem.
+   ================================================================ */
+describe('núcleo dos controles de toque — casas do leque', () => {
+  let casaDoLeque, LEQUE_FOLGA;
+  before(async () => { ({ casaDoLeque, LEQUE_FOLGA } = await import('../js/touchcontrols.js')); });
+  const r = { left: 100, right: 300, top: 200, bottom: 300, width: 200, height: 100 };
+
+  it('dado o dedo no meio de cada casa, então sai o número da arma dela', () => {
+    for (let i = 0; i < 8; i++)
+      assert.equal(casaDoLeque(r, 8, 125 + 50 * (i % 4), 225 + 50 * (i >> 2)), i);
+    assert.equal(casaDoLeque(r, 7, 275, 275), -1, 'casa vazia no fim da grade virou arma');
+  });
+
+  it('deitado (o leque abre PARA CIMA), então a folga vale em cima e dos lados, e não embaixo', () => {
+    assert.equal(casaDoLeque(r, 8, 125, 200 - LEQUE_FOLGA + 1), 0);
+    assert.equal(casaDoLeque(r, 8, 100 - LEQUE_FOLGA + 1, 275), 4);
+    assert.equal(casaDoLeque(r, 8, 300 + LEQUE_FOLGA - 1, 225), 3);
+    assert.equal(casaDoLeque(r, 8, 125, 200 - LEQUE_FOLGA - 1), -1);
+    assert.equal(casaDoLeque(r, 8, 125, 301), -1, 'o dedo ainda no cartão já apontava uma arma');
+  });
+
+  it('em pé (o leque abre PARA BAIXO), então é o contrário', () => {
+    assert.equal(casaDoLeque(r, 8, 125, 300 + LEQUE_FOLGA - 1, false), 4);
+    assert.equal(casaDoLeque(r, 8, 125, 199, false), -1, 'o dedo ainda no cartão já apontava uma arma');
+  });
+
+  it('dado leque fechado (sem retângulo), então nenhuma', () => {
+    for (const lixo of [null, undefined, { ...r, width: 0 }]) assert.equal(casaDoLeque(lixo, 8, 150, 250), -1);
   });
 });
 

@@ -84,6 +84,10 @@ function installPointerHelpers() {
       const r = el.getBoundingClientRect();
       return getComputedStyle(el).display !== 'none' && r.width > 1 && r.height > 1;
     },
+    visivelEl(el) {
+      const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+      return s.display !== 'none' && s.visibility === 'visible' && r.width > 1 && r.height > 1;
+    },
     /* O painel do lobby BR (.brPanel, z-index 300) é modal e nasce aberto no
        boot de QA. Escondê-lo é o que deixa o hit test medir o que interessa:
        os controles por cima do HUD e do canvas. */
@@ -161,11 +165,17 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
      próprio defeito escrito como requisito: USAR, COMER, KIT e GRANADA
      ocupando a zona do polegar com 0 carne, 0 kit e nada ao alcance. Agora:
      o CONTRATO DO HTML continua com os 14 `data-act` (o módulo depende deles);
-     os DEZ fixos estão na tela e recebem o dedo; os QUATRO contextuais estão
+     os NOVE fixos estão na tela e recebem o dedo; os CINCO contextuais estão
      na tela exatamente quando o jogo tem o que fazer com eles — e a condição
-     é lida do JOGO (inventário, #prompt), não do módulo de toque. Os casos
-     de transição, "não anda de lugar" e "não some debaixo do dedo" moram em
-     test/hud-contexto.test.js. */
+     é lida do JOGO (inventário, #prompt, miras da arma), não do módulo de
+     toque. Os casos de transição, "não anda de lugar" e "não some debaixo do
+     dedo" moram em test/hud-contexto.test.js.
+     A LUNETA saiu dos fixos: só o fuzil tem mais de uma mira.
+     A ÁREA DE MIRA era "o centro de #tcLook está na metade direita". Hoje
+     #tcLook é a tela inteira, com #tcZona (o analógico) por cima da metade
+     esquerda de baixo, e a exigência é a que o dedo sente: TODO ponto da
+     metade direita é mira ou botão (que também mira ao arrastar), e nenhum
+     ponto da tela é morto — 93 % da metade esquerda era. */
   it('dado o modo celular em partida, então os fixos estão na tela, os contextuais seguem o jogo, e todos recebem o dedo', async () => {
     const r = await play(() => {
       const doc = document;
@@ -182,7 +192,8 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       const vis = {};
       for (const a of btns) vis[a] = window.TQA.semLobby(() => naTela(a));
       const jogo = { use: doc.getElementById('prompt').style.opacity === '1' || !!window.__BR_bauPerto,
-        eat: G.inventory.meat > 0, med: G.inventory.medkits > 0, nade: G.inventory.nades > 0 };
+        eat: G.inventory.meat > 0, med: G.inventory.medkits > 0, nade: G.inventory.nades > 0,
+        sight: G.WeaponRig.miras(G.gun) > 1 };
       /* O painel do lobby BR (.brPanel, z-index 300) é modal e nasce aberto no
          boot de QA — em partida ele fecha. Ele é escondido aqui só para o hit
          test medir o que interessa: os controles POR CIMA do HUD e do canvas. */
@@ -194,19 +205,23 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
         return el ? (el.id || el.className || el.tagName) : null;
       };
       const fire = doc.querySelector('.tcBtn[data-act="fire"]').getBoundingClientRect();
-      const alvos = { stick: alvo('#tcMove'), look: alvo('#tcLook'),
-        fire: alvo('.tcBtn[data-act="fire"]') };
+      const alvos = { stick: alvo('#tcMove'), fire: alvo('.tcBtn[data-act="fire"]') };
+      const papel = { direita: {}, esquerda: {} };
+      for (let y = 5; y < innerHeight; y += 10) for (let x = 5; x < innerWidth; x += 10) {
+        const el = doc.elementFromPoint(x, y), b = el && el.closest('.tcBtn');
+        const p = b ? 'botão' : el && el.closest('#tcLook') ? 'mira' : el && el.closest('#tcZona, #tcMove') ? 'anda' : 'morto';
+        const lado = x > innerWidth / 2 ? papel.direita : papel.esquerda;
+        lado[p] = (lado[p] || 0) + 1;
+      }
       for (const m of modais) m.style.display = '';
       return {
         touchUI: window.TQA.visible('touchUI'),
         move: window.TQA.visible('tcMove'),
         look: window.TQA.visible('tcLook'),
-        btns, vis, jogo,
+        btns, vis, jogo, papel,
         alvoStick: alvos.stick,
-        alvoLook: alvos.look,
         alvoFire: alvos.fire,
         fireLado: Math.min(fire.width, fire.height),
-        lookMetadeDireita: window.TQA.at('#tcLook')[0] > window.innerWidth / 2,
         rotateGate: getComputedStyle(doc.getElementById('rotateGate')).display,
       };
     });
@@ -216,16 +231,23 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
     // contrato do HTML (o módulo liga os 14 data-act): presença no DOM, não na tela
     assert.deepEqual([...r.btns].sort(), ['ads', 'chat', 'crouch', 'eat', 'fire', 'inv', 'jump', 'med',
       'nade', 'pause', 'reload', 'sight', 'swap', 'use'], `contrato do HTML: ${r.btns.join(',')}`);
-    for (const act of ['fire', 'ads', 'jump', 'crouch', 'reload', 'swap', 'inv', 'pause', 'sight', 'chat'])
+    for (const act of ['fire', 'ads', 'jump', 'crouch', 'reload', 'swap', 'inv', 'pause', 'chat'])
       assert.equal(r.vis[act], true, `o botão FIXO ${act} não está na tela (ou não recebe o dedo)`);
-    for (const act of ['use', 'eat', 'med', 'nade'])
+    for (const act of ['use', 'eat', 'med', 'nade', 'sight'])
       assert.equal(r.vis[act], r.jogo[act],
         `${act}: na tela = ${r.vis[act]}, mas o jogo ${r.jogo[act] ? 'TEM' : 'não tem'} o que fazer com ele`);
     // hit test REAL: o que está sob o dedo é o controle, não o HUD
     assert.equal(r.alvoStick, 'tcMove', `dedo no analógico caiu em ${r.alvoStick}`);
-    assert.equal(r.alvoLook, 'tcLook', `dedo na área de mira caiu em ${r.alvoLook}`);
     assert.equal(r.alvoFire, 'tcBtn', `dedo no gatilho caiu em ${r.alvoFire}`);
-    assert.equal(r.lookMetadeDireita, true, 'a área de mira não está na metade direita');
+    const total = o => Object.values(o).reduce((a, b) => a + b, 0);
+    assert.deepEqual(Object.keys(r.papel.direita).sort(), ['botão', 'mira'],
+      `a metade direita tem ponto que não mira: ${JSON.stringify(r.papel.direita)}`);
+    // com os mesmos botões acesos o HUD antigo deixava 72 %: o novo não pode tomar mira
+    assert.ok(r.papel.direita.mira / total(r.papel.direita) > 0.73,
+      `só ${(100 * r.papel.direita.mira / total(r.papel.direita)).toFixed(1)} % da metade direita é mira livre`);
+    assert.equal(r.papel.esquerda.morto || 0, 0, `pontos mortos à esquerda: ${JSON.stringify(r.papel.esquerda)}`);
+    assert.ok(r.papel.esquerda.anda / total(r.papel.esquerda) > 0.5,
+      `só ${(100 * r.papel.esquerda.anda / total(r.papel.esquerda)).toFixed(1)} % da metade esquerda anda`);
     assert.ok(r.fireLado >= 44, `gatilho de ${r.fireLado}px é alvo de toque pequeno demais`);
     assert.equal(r.rotateGate, 'none', 'aviso de girar o celular aparecendo em paisagem');
   });
@@ -756,22 +778,42 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
     assert.equal(r.invFechado, true, 'botão de inventário não fechou o painel');
   });
 
-  it('dado o botão de troca, então cicla a arma pulando as trancadas', async () => {
+  /* ERA "o botão de troca cicla a arma". O ⇄ andava só para a frente (até sete
+     toques entre duas das oito); agora ele é o cartão da arma e abre o leque.
+     Os 56 pares, a trancada e o deslizar moram em test/hud-armas.test.js. */
+  it('dado o cartão da arma, então o toque abre o leque e o toque na arma troca; trancada não', async () => {
     const r = await play(() => {
       const QA = window.QA, T = window.TQA, G = QA.G;
       QA.reset();
+      G.switchWeapon(0);
       QA.tick(10);
-      const nomes = [G.gun.name];
-      for (let i = 0; i < 3; i++) {
+      const passos = [];
+      const aberto = () => T.visible('tcArmas');
+      const toca = i => {
         T.tap('.tcBtn[data-act="swap"]', 1);
+        QA.tick(1);
+        const abriu = aberto();
+        const [x, y] = T.at(`.tcArma[data-slot="${i}"]`);
+        const alvo = document.elementFromPoint(x, y);
+        alvo.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+        alvo.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
         QA.tick(2);
-        nomes.push(G.gun.name);
-      }
-      return { nomes, trancadas: G.arsenal.filter(w => w.locked).map(w => w.name) };
+        const arma = G.arsenal.indexOf(G.gun);
+        const fechou = !aberto();
+        G.Touch.leque(false);
+        passos.push({ i, abriu, fechou, arma });
+      };
+      const fechadoNoInicio = !aberto();
+      const tranc = G.arsenal.findIndex(w => w.locked);
+      toca(1); toca(0); toca(tranc);
+      return { passos, tranc, fechadoNoInicio };
     });
-    assert.notEqual(r.nomes[1], r.nomes[0], `troca não mudou de arma (${r.nomes.join(' -> ')})`);
-    for (const nome of r.nomes) assert.ok(!r.trancadas.includes(nome),
-      `a troca parou numa arma TRANCADA: ${nome}`);
+    assert.ok(r.tranc > 0, 'cenário inválido: nenhuma arma trancada');
+    assert.equal(r.fechadoNoInicio, true, 'o leque já nasceu aberto por cima do jogo');
+    const [um, zero, tranc] = r.passos;
+    assert.deepEqual(um, { i: 1, abriu: true, fechou: true, arma: 1 });
+    assert.deepEqual(zero, { i: 0, abriu: true, fechou: true, arma: 0 });
+    assert.equal(tranc.arma, 0, `tocar a ${tranc.i + 1} (trancada) trocou para a ${tranc.arma + 1}`);
   });
 
   it('dado o botão de pausa, então pausa e o toque na tela retoma', async () => {
@@ -826,7 +868,11 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
     return true;
   }
 
-  it('C5: dado um toque em área VAZIA da tela (canvas nu), então a arma NÃO dispara', async () => {
+  /* Hoje nenhum ponto da tela é canvas nu (#tcLook e #tcZona a cobrem e cancelam
+     o toque), então o mouse de compatibilidade nem nasce ali. A guarda do
+     game.js continua necessária — tela girada, dedo na borda da área segura — e
+     segue medida despachando no próprio canvas, nos mesmos pontos vazios. */
+  it('C5: dado um toque em área VAZIA da tela, então a arma NÃO dispara — nem se ele chegar ao canvas', async () => {
     const r = await play(toqueSrc => {
       const toque = new Function(`return (${toqueSrc})`)();
       const QA = window.QA, G = QA.G;
@@ -843,27 +889,36 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       QA.tick(30);
       try {
         const canvas = document.querySelector('canvas#game') || document.querySelector('canvas');
-        /* pontos de canvas NU: o que está por cima no ponto é o próprio canvas */
         const pontos = [];
+        let nu = 0;
         for (let y = 20; y < innerHeight - 20; y += 40)
-          for (let x = 20; x < innerWidth - 20; x += 40)
-            if (document.elementFromPoint(x, y) === canvas) pontos.push([x, y]);
+          for (let x = 20; x < innerWidth - 20; x += 40) {
+            const el = document.elementFromPoint(x, y);
+            if (el === canvas) nu++;
+            if (el === canvas || el.closest('#tcLook, #tcZona')) pontos.push([x, y, el]);
+          }
+        const passo = Math.floor(pontos.length / 12);
         const antes = G.gun.mag;
-        let compat = 0, id = 700;
+        let compat = 0, daTela = 0, id = 700;
         let n = 0;
-        for (const [x, y] of pontos.slice(0, 12)) {
+        for (let k = 0; k < 12; k++) {
+          const [x, y, el] = pontos[k * passo];
+          if (toque(el, x, y, id++)) daTela++;                      // quem está por cima
+          QA.tick(3);
           if (toque(canvas, x, y, id++, n++ % 2 === 1)) compat++;   // metade "Safari"
           QA.tick(3);
         }
-        return { pontos: pontos.length, compat, antes, depois: G.gun.mag, atirando: G.mouse.shooting };
+        return { pontos: pontos.length, nu, daTela, compat, antes, depois: G.gun.mag, atirando: G.mouse.shooting };
       } finally {
         G.arsenal[2].locked = travaAntes;
         G.switchWeapon(armaAntes);
         QA.tick(30);
       }
     }, toqueComCompat.toString());
-    assert.ok(r.pontos > 0, 'cenário inválido: nenhum ponto de canvas nu na tela em partida');
-    assert.ok(r.compat > 0, 'cenário inválido: nenhum toque gerou mouse de compatibilidade');
+    assert.ok(r.pontos > 60, `cenário inválido: só ${r.pontos} pontos vazios na tela em partida`);
+    assert.equal(r.nu, 0, `${r.nu} pontos da tela não são de controle nenhum`);
+    assert.equal(r.daTela, 0, 'a área de mira ou a do analógico deixou nascer mouse de compatibilidade');
+    assert.equal(r.compat, 12, 'cenário inválido: o toque no canvas não gerou mouse de compatibilidade');
     assert.equal(r.depois, r.antes,
       `toque em canvas nu DISPAROU: pente ${r.antes} → ${r.depois} (${r.compat} toques)`);
     assert.equal(r.atirando, false, 'gatilho ficou preso depois dos toques');
@@ -960,7 +1015,9 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
   /* C10: o jogo chama `Touch.releaseAll()` ao abrir o chat e ao morrer (outra
      frente). Aqui: ele cobre TUDO que o critério lista — W/A/S/D, Space,
      ControlLeft, Tab, E, gatilho, mira, `.on`, trava de corrida, velocidade 0,5
-     s depois — e os dedos que CONTINUAM na tela, arrastando, não religam nada. */
+     s depois — e os dedos que CONTINUAM na tela, arrastando, não religam nada.
+     O quinto dedo era o INV; ele e o USAR agora agem ao SOLTAR e não seguram
+     tecla, então quem prova o keyup do cluster é o RECARREGAR. */
   it('C10: dado releaseAll com cinco dedos na tela, então tudo solta e o dedo que segue arrastando não religa', async () => {
     const r = await play(() => {
       const QA = window.QA, T = window.TQA, G = QA.G, P = QA.MP.player;
@@ -971,11 +1028,11 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       T.down('.tcBtn[data-act="fire"]', 112);
       T.down('.tcBtn[data-act="crouch"]', 113);
       T.down('.tcBtn[data-act="jump"]', 114);
-      T.down('.tcBtn[data-act="inv"]', 115);
+      T.down('.tcBtn[data-act="reload"]', 115);
       T.tap('.tcBtn[data-act="ads"]', 116);
       QA.tick(3);
       const antes = { trava: G.Touch.sprintLocked, fogo: G.mouse.shooting, mira: G.mouse.aiming,
-        ctrl: !!G.keys.ControlLeft, space: !!G.keys.Space, tab: !!G.keys.Tab };
+        ctrl: !!G.keys.ControlLeft, space: !!G.keys.Space, recarga: !!G.keys.KeyR };
       G.Touch.releaseAll();
       /* os dedos NÃO saíram da tela: seguem arrastando */
       for (let i = 1; i <= 10; i++) {
@@ -985,18 +1042,16 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       }
       const k = G.keys;
       const out = { antes,
-        teclas: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ControlLeft', 'Tab', 'KeyE'].filter(c => k[c]),
+        teclas: ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ControlLeft', 'KeyR', 'Tab', 'KeyE'].filter(c => k[c]),
         fogo: G.mouse.shooting, mira: G.mouse.aiming, trava: G.Touch.sprintLocked,
         mag: G.Touch.getMove().mag, vel: Math.hypot(P.vel.x, P.vel.z),
         acesos: [...document.querySelectorAll('.tcBtn.on, #tcMove.on, #tcMove.trava')].map(b => b.dataset.act || b.id) };
-      /* devolve: dedos saem, inventário fecha */
       for (const [sel, id] of [['#tcMove', 111], ['.tcBtn[data-act="fire"]', 112], ['.tcBtn[data-act="crouch"]', 113],
-        ['.tcBtn[data-act="jump"]', 114], ['.tcBtn[data-act="inv"]', 115]]) T.up(sel, id);
-      document.getElementById('invPanel').classList.remove('open');
+        ['.tcBtn[data-act="jump"]', 114], ['.tcBtn[data-act="reload"]', 115]]) T.up(sel, id);
       QA.tick(10);
       return out;
     });
-    assert.deepEqual(r.antes, { trava: true, fogo: true, mira: true, ctrl: true, space: true, tab: true },
+    assert.deepEqual(r.antes, { trava: true, fogo: true, mira: true, ctrl: true, space: true, recarga: true },
       'cenário inválido: os cinco dedos + a mira não foram montados');
     assert.deepEqual(r.teclas, [], `teclas presas depois do releaseAll: ${r.teclas.join(',')}`);
     assert.equal(r.fogo, false, 'gatilho preso depois do releaseAll');
@@ -1211,6 +1266,7 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       window.removeEventListener('keydown', espia);
       const btn = document.querySelector('.tcBtn[data-act="chat"]');
       const rc = btn.getBoundingClientRect();
+      T.tap('.tcBtn[data-act="chat"]', 1);   // fecha: os casos seguintes jogam, não digitam
       return { vistos, lado: Math.min(rc.width, rc.height),
         visivel: getComputedStyle(btn).display !== 'none' };
     });
@@ -1232,19 +1288,23 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       QA.tick(4);
       const prompt = document.getElementById('prompt').innerHTML;
       const speedo = document.querySelector('#speedo small').textContent;
-      return { inv, h3, prompt, speedo };
+      const casa = document.querySelector('.tcBtn[data-act="use"]');
+      return { inv, h3, prompt, speedo, usar: casa.textContent };
     });
     const teclasFantasma = /\[[A-Z]+\]/;
     assert.ok(!teclasFantasma.test(r.inv),
       `o inventário anuncia tecla inalcançável no celular: "${r.inv}"`);
     assert.ok(!teclasFantasma.test(r.h3),
       `o título do inventário anuncia tecla inalcançável: "${r.h3}"`);
-    assert.ok(/INV/i.test(r.h3),
-      `o inventário aberto não diz como fechar: "${r.h3}"`);
+    /* como FECHAR saiu do título: a bandeja tem um X, e ele é medido em
+       test/inventario-celular.test.js */
+    assert.ok(/INV/i.test(r.h3), `o painel não diz o que é: "${r.h3}"`);
     assert.ok(!/<b>E<\/b>/.test(r.prompt),
       `o prompt de interação ainda manda apertar E: "${r.prompt}"`);
     assert.ok(/USAR/i.test(r.prompt), `o prompt não aponta pro botão USAR: "${r.prompt}"`);
-    assert.ok(/USAR/i.test(r.speedo), `o velocímetro perdeu a dica de toque: "${r.speedo}"`);
+    /* o velocímetro dizia "USAR PARA SAIR" ao lado do aviso "USAR — SAIR" */
+    assert.ok(!/ESC|\bE\b/.test(r.speedo) && /KM\/H/.test(r.speedo), `o velocímetro cita tecla: "${r.speedo}"`);
+    assert.ok(/USAR/.test(r.usar), `o botão que o prompt cita não tem esse nome escrito: "${r.usar}"`);
   });
 
   it('dado o inventário ABERTO, então ele não cobre nenhum controle de toque', async () => {
@@ -1252,23 +1312,27 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       const QA = window.QA, T = window.TQA;
       QA.reset();
       QA.tick(4);
-      QA.G.Interact.renderInv();
-      document.getElementById('invPanel').classList.add('open');
+      T.tap('.tcBtn[data-act="inv"]', 1);
       QA.tick(2);
-      return { painel: T.rect('#invPanel'), stick: T.rect('#tcMove'), btns: T.rect('#tcBtns') };
+      const out = { painel: T.rect('#invPanel'), stick: T.rect('#tcMove'),
+        btns: [...document.querySelectorAll('#tcBtns .tcBtn')].filter(b => getComputedStyle(b).visibility === 'visible')
+          .map(b => [b.dataset.act, T.rect(`.tcBtn[data-act="${b.dataset.act}"]`)]) };
+      T.tap('.tcBtn[data-act="inv"]', 1);
+      QA.tick(2);
+      return out;
     });
     assert.ok(r.painel.width > 40, 'inventário aberto sem área — cenário inválido');
-    assert.equal(overlapArea(r.painel, r.stick), 0,
-      'o inventário cobre o analógico (e, dentro de #hud, não recebe o dedo)');
-    assert.equal(overlapArea(r.painel, r.btns), 0,
-      'o inventário cobre o cluster de botões (e não recebe o dedo)');
+    assert.ok(r.btns.length >= 9, 'cenário inválido: faltam botões na tela');
+    assert.equal(overlapArea(r.painel, r.stick), 0, 'o inventário cobre o analógico');
+    for (const [act, b] of r.btns) assert.equal(overlapArea(r.painel, b), 0, `o inventário cobre o botão ${act}`);
   });
 
-  /* O arsenal do celular agora é a barra de ARMAS TOCÁVEIS (#tcArmas, C7) —
-     o #slots do HUD sai de cena em partida porque a barra É a mesma leitura
-     (qual está na mão, quais estão trancadas). A troca em um toque é medida
-     em test/hud-armas.test.js; aqui fica a leitura. */
-  it('dado o celular, então o arsenal continua legível (agora tocável) e fora dos controles', async () => {
+  /* O arsenal do celular: o CARTÃO da arma na mão (silhueta, nome e munição)
+     fica na tela e o LEQUE (#tcArmas) mostra as oito quando ele é tocado. As
+     oito fixas no topo eram 408 px sobre a visão — o pedido do dono foi campo
+     de visão livre. A troca é medida em test/hud-armas.test.js; aqui, a
+     leitura e o lugar. */
+  it('dado o celular, então o arsenal continua legível (cartão e leque) e fora dos controles', async () => {
     const r = await play(() => {
       const QA = window.QA, T = window.TQA, G = QA.G;
       QA.reset();
@@ -1278,26 +1342,40 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       G.switchWeapon(0);
       QA.tick(2);
       const barra = document.getElementById('tcArmas');
-      const out = {
+      const cartao = document.querySelector('.tcBtn[data-act="swap"]');
+      const lido = { silhueta: cartao.querySelector('.silhueta use').getAttribute('href'),
+        texto: cartao.textContent, arma: G.gun.name.trim(), pente: String(G.gun.mag) };
+      const fechado = T.visible('tcArmas');
+      T.tap('.tcBtn[data-act="swap"]', 1);
+      QA.tick(1);
+      const out = { lido, fechado,
         visivel: T.visible('tcArmas'),
-        texto: barra.textContent,
+        cadeados: [...barra.querySelectorAll('.tcArma')].filter(c => T.visivelEl(c.querySelector('.cad'))).map(c => +c.dataset.slot),
+        trancadas: G.arsenal.map((w, i) => (w.locked ? i : -1)).filter(i => i >= 0),
         ativos: barra.querySelectorAll('.tcArma.ativa').length,
         ativaCerta: !!barra.querySelector(`.tcArma.ativa[data-slot="${G.arsenal.indexOf(G.gun)}"]`),
-        rect: T.rect('#tcArmas'),
-        stick: T.rect('#tcMove'), btns: T.rect('#tcBtns'), ammo: T.rect('#ammoWrap'),
+        rect: T.rect('#tcArmas'), stick: T.rect('#tcMove'),
+        btns: [...document.querySelectorAll('#tcBtns .tcBtn')].filter(b => getComputedStyle(b).visibility === 'visible')
+          .map(b => [b.dataset.act, T.rect(`.tcBtn[data-act="${b.dataset.act}"]`)]),
+        ammo: T.rect('#ammoWrap'), cruz: { left: innerWidth / 2 - 16, right: innerWidth / 2 + 16, top: innerHeight / 2 - 16, bottom: innerHeight / 2 + 16 },
       };
+      G.Touch.leque(false);
       G.arsenal[2].locked = trava2;
       QA.tick(1);
       return out;
     });
-    assert.equal(r.visivel, true,
-      'o celular escondeu o arsenal inteiro — sem leitura de qual arma vem nem do que está trancado');
-    assert.ok(/🔒/.test(r.texto), `nenhum cadeado no arsenal: "${r.texto}"`);
+    assert.equal(r.fechado, false, 'o leque está aberto sem ninguém pedir');
+    assert.equal(r.lido.silhueta, '#arma-0', 'a silhueta do cartão não é a da arma na mão');
+    assert.ok(r.lido.texto.includes(r.lido.arma) && r.lido.texto.includes(r.lido.pente),
+      `o cartão não diz a arma e o pente: "${r.lido.texto}"`);
+    assert.equal(r.visivel, true, 'o cartão não abriu o leque: sem leitura do que está trancado');
+    assert.deepEqual(r.cadeados, r.trancadas, 'os cadeados desenhados não são os das trancadas');
     assert.equal(r.ativos, 1, `esperava 1 arma acesa, achei ${r.ativos}`);
     assert.equal(r.ativaCerta, true, 'a arma acesa não é a que está na mão');
-    assert.equal(overlapArea(r.rect, r.stick), 0, 'o arsenal cobre o analógico');
-    assert.equal(overlapArea(r.rect, r.btns), 0, 'o arsenal cobre o cluster de botões');
-    assert.equal(overlapArea(r.rect, r.ammo), 0, 'o arsenal cobre a munição');
+    assert.equal(overlapArea(r.rect, r.stick), 0, 'o leque cobre o analógico');
+    for (const [act, b] of r.btns) assert.equal(overlapArea(r.rect, b), 0, `o leque cobre o botão ${act}`);
+    assert.equal(overlapArea(r.rect, r.ammo), 0, 'o leque cobre a munição');
+    assert.equal(overlapArea(r.rect, r.cruz), 0, 'o leque cobre a mira');
   });
 
   /* ================================================================
@@ -1658,14 +1736,16 @@ describe('Controles de toque — chat do BR no celular',
 
     /* C4 (laudo 7515734, REGRESSÃO): o chat aberto no celular dizia "Enter
        envia · Esc fecha" — o celular não tem Esc, e quem envia e fecha é o
-       próprio 💬. O texto é lido do CAMPO FOCADO, que é o que o jogador vê. */
+       próprio balão (hoje desenhado, não o emoji). O texto é lido do CAMPO
+       FOCADO, que é o que o jogador vê, e o botão tem de SER um balão. */
     it('C4: dado o chat aberto no celular, então o texto de ajuda cita o botão, não tecla', async () => {
       const r = await h.play(() => {
         const S = window.__BR_debug.S, T = window.TQA;
         window.QA.tick(2);
         T.tap('.tcBtn[data-act="chat"]', 131);
         const campo = document.getElementById('brChatInput');
-        const out = { aberto: !!S.chatOpen, foco: document.activeElement === campo, ajuda: campo.placeholder };
+        const out = { aberto: !!S.chatOpen, foco: document.activeElement === campo, ajuda: campo.placeholder,
+          desenho: document.querySelector('.tcBtn[data-act="chat"] .ic use').getAttribute('href') };
         campo.value = '';
         T.tap('.tcBtn[data-act="chat"]', 131);
         out.fechou = !S.chatOpen;
@@ -1674,7 +1754,8 @@ describe('Controles de toque — chat do BR no celular',
       assert.equal(r.aberto && r.foco, true, 'cenário inválido: o chat não abriu com o campo focado');
       assert.ok(!/\b(enter|esc|escape)\b|clique|mouse|\[[A-Z]+\]/i.test(r.ajuda),
         `o chat do celular cita tecla que o aparelho não tem: "${r.ajuda}"`);
-      assert.ok(/💬/.test(r.ajuda), `o texto de ajuda não aponta o botão que envia: "${r.ajuda}"`);
+      assert.ok(/bal[ãa]o/i.test(r.ajuda), `o texto de ajuda não aponta o botão que envia: "${r.ajuda}"`);
+      assert.equal(r.desenho, '#i-chat', 'o botão que o texto chama de balão não é o balão');
       assert.equal(r.fechou, true);
     });
 

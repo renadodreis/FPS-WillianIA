@@ -40,12 +40,19 @@
    enquanto arrasta, multiplicado por um fator próprio (0 desliga). Nada
    muda no caminho do tiro.
 
+   NENHUM BOTÃO SEGURA A MIRA. O dedo que encosta num botão qualquer e arrasta
+   mais de ARRASTO_PX também gira a câmera (antes girava 0° em 21 % da metade
+   direita). Por isso ≡, INV, chat e USAR agem ao SOLTAR sem arrasto: o arrasto
+   que começa em cima deles é mira, e não pausa, não abre painel, não ejeta.
+
    HUD QUE SERVE (referência §4 e P2-7; critérios C7/C8 da régua do celular):
-   · ARMAS COMO ÍCONES (#tcArmas): uma arma por toque, pelo índice — o ⇄ só
-     andava pra frente (até 7 toques entre duas das 8 do BR).
-   · BOTÕES CONTEXTUAIS: USAR, COMER, KIT e GRANADA só aparecem quando o jogo
-     tem o que fazer com eles (`disponivel`, lido do jogo). Some por
+   · CARTÃO DA ARMA e LEQUE (#tcArmas): apertar o cartão, deslizar até a arma e
+     soltar — uma arma por gesto, pelo índice. Tocar e tocar também vale.
+   · BOTÕES CONTEXTUAIS: USAR, COMER, KIT, GRANADA e LUNETA só aparecem quando
+     o jogo tem o que fazer com eles (`disponivel`, lido do jogo). Some por
      `visibility`, a célula fica: nada anda de lugar debaixo do polegar.
+   · ANALÓGICO NO DEDO: encostar em qualquer ponto da metade esquerda de baixo
+     (#tcZona) traz o anel para debaixo do dedo.
    · TRAVA DE CORRIDA: arrastar o analógico além de um ponto acima dele trava
      a corrida (SPRINT_LOCK_R). O jogo não precisa saber: travado, o módulo
      sai 1 e o `mag > SPRINT_MAG` de sempre corre.
@@ -66,8 +73,15 @@ import { tanRatio } from './aimassist.js';
 export const TOUCH_ACTS = Object.freeze(['fire', 'ads', 'jump', 'crouch', 'reload',
   'nade', 'use', 'med', 'swap', 'inv', 'pause', 'eat', 'sight', 'chat', 'fireL']);
 
-/* os gatilhos: os únicos botões cujo arrasto também gira a câmera */
+/* os gatilhos: o arrasto deles gira a câmera desde o primeiro px, com fator
+   próprio (`fireLook`). O dos outros botões, só depois de ARRASTO_PX. */
 const AIM_ACTS = new Set(['fire', 'fireL']);
+/* quanto o dedo anda num botão até ser arrasto, e não um toque tremido (o
+   "touch slop" do Android é 8 dp) */
+export const ARRASTO_PX = 12;
+/* agem ao SOLTAR sem arrasto: param o jogo, abrem algo por cima dele ou tiram
+   o jogador do veículo — nada que um arrasto de mira possa disparar */
+const AO_SOLTAR = new Set(['pause', 'inv', 'chat', 'use']);
 
 /* Raio útil do analógico em px de CSS. O analógico é FLUTUANTE: a origem
    é onde o dedo encostou, não o centro do desenho — polegar de celular
@@ -212,8 +226,8 @@ export function createTouchCore(options) {
   /* Um dedo, uma função. `owners` é pointerId -> 'stick' | 'look' | act. */
   const owners = new Map();
   const held = new Set();
-  /* último ponto do dedo de cada GATILHO (pointerId -> {x, y}) — o arrasto
-     dele vira olhar. Aloca só no toque, nunca por pointermove. */
+  /* último ponto do dedo de cada BOTÃO (pointerId -> {x, y, x0, y0, olha}) — o
+     arrasto dele vira olhar. Aloca só no toque, nunca por pointermove. */
   const drag = new Map();
   /* objetos FIXOS: o loop roda a 60 FPS num celular fraco e alocar por
      evento/frame no caminho quente paga GC exatamente no tiroteio */
@@ -365,15 +379,15 @@ export function createTouchCore(options) {
     return lookOut;
   }
 
-  /* `x`/`y` (opcionais) = onde o dedo encostou. Só os gatilhos guardam: é a
-     origem do arrasto que mira — encostar não gira nada, igual ao olhar. */
+  /* `x`/`y` (opcionais) = onde o dedo encostou: a origem do arrasto que mira.
+     Encostar não gira nada, igual ao olhar. */
   function press(act, id, x, y, t) {
     if (!ACTS.has(act)) return false;
     if (owners.has(id)) return false;   // esse dedo já controla outra coisa
     if (held.has(act)) return false;    // botão já é de outro dedo
     held.add(act);
     owners.set(id, act);
-    if (AIM_ACTS.has(act)) drag.set(id, { x: num(x), y: num(y), t: relogio(t) });
+    drag.set(id, { x: num(x), y: num(y), x0: num(x), y0: num(y), t: relogio(t), olha: AIM_ACTS.has(act) });
     return true;
   }
   function release(act) {
@@ -381,22 +395,37 @@ export function createTouchCore(options) {
     for (const [id, role] of owners) if (role === act) { owners.delete(id); drag.delete(id); break; }
     return true;
   }
-  /* arrasto do dedo que segura um GATILHO: soma no mesmo acumulador do olhar */
+  /* arrasto do dedo que segura um BOTÃO: soma no mesmo acumulador do olhar. O
+     gatilho olha desde o primeiro px; os outros, só o que passa de ARRASTO_PX
+     (tremor de toque não gira, e o gesto rápido não perde o começo). */
   function onPressMove(id, x, y, t) {
     const p = drag.get(id);
-    if (!p || !AIM_ACTS.has(owners.get(id))) return false;
+    if (!p) return false;
     const nx = num(x), ny = num(y);
-    if (fireLook > 0) {
+    const k = AIM_ACTS.has(owners.get(id)) ? fireLook : 1;
+    if (p.olha && k > 0) {
       const ddx = nx - p.x, ddy = ny - p.y;
-      const g = ganhoDoPedaco(ddx, ddy, t, p.t) * fireLook;
+      const g = ganhoDoPedaco(ddx, ddy, t, p.t) * k;
       look.dx += ddx * g;
       look.dy += ddy * g;
+    } else if (!p.olha) {
+      const ax = nx - p.x0, ay = ny - p.y0, len = Math.hypot(ax, ay);
+      if (len > ARRASTO_PX) {
+        p.olha = true;
+        look.dx += ax * (1 - ARRASTO_PX / len);
+        look.dy += ay * (1 - ARRASTO_PX / len);
+      }
     }
     p.x = nx;
     p.y = ny;
     const tt = relogio(t);
     if (Number.isFinite(tt)) p.t = tt;
     return true;
+  }
+  /* o dedo deste botão já virou mira? (gatilho: sempre) */
+  function arrastou(id) {
+    const p = drag.get(id);
+    return !!p && p.olha;
   }
   function setFireLook(k) { fireLook = fatorGatilho(k); }
   function setLookAccel(k) { accel = ajusteAccel(k); }
@@ -435,7 +464,7 @@ export function createTouchCore(options) {
     onStickStart, onStickMove, onStickEnd,
     onLookStart, onLookMove, onLookEnd, takeLook,
     press, release, releasePointer, releaseAll,
-    onPressMove, setFireLook, setSprintLock, setLookAccel, setRadius,
+    onPressMove, arrastou, setFireLook, setSprintLock, setLookAccel, setRadius,
     get fireLook() { return fireLook; },
     get lookAccel() { return accel; },
     pressed: act => held.has(act),
@@ -461,8 +490,9 @@ export function createTouchCore(options) {
 /* Os botões que só aparecem quando servem (referência §4.1/§4.5: CoD Mobile
    "this button will pop-up"; Critical Ops "The touch button appears when you
    can pick up an item"). O resto do cluster é fixo: o gatilho, a mira, pular,
-   agachar e recarregar servem sempre. */
-export const CONTEXT_ACTS = Object.freeze(['use', 'eat', 'med', 'nade']);
+   agachar e recarregar servem sempre. A luneta (`sight`) entrou porque só o
+   fuzil tem mais de uma mira: nas outras sete armas era um botão morto. */
+export const CONTEXT_ACTS = Object.freeze(['use', 'eat', 'med', 'nade', 'sight']);
 const CONTEXT_SET = new Set(CONTEXT_ACTS);
 
 /* `disponivel(act)` é a leitura do JOGO (inventário, #prompt, baú do BR). As
@@ -477,17 +507,31 @@ export function botaoVisivel(act, disponivel, pressionado) {
 }
 
 /* ================================================================
-   ARMAS COMO ÍCONES (C7) — puro
+   LEQUE DE ARMAS (C7) — puro
    ================================================================ */
 
 /* Rótulo curto do ícone: a primeira palavra do nome declarado em
-   js/weapons.js ("FUZIL", "DMR", "FACA"...). O número do slot mora no próprio
-   ícone, então as duas ESCOPETAS continuam distintas. */
+   js/weapons.js ("FUZIL", "DMR", "FACA"...). O número do slot e a silhueta
+   moram no próprio ícone, então as duas ESCOPETAS continuam distintas. */
 export function rotuloArma(nome) {
   if (typeof nome !== 'string') return '';
   const t = nome.trim();
   if (!t) return '';
   return t.split(/\s+/)[0];
+}
+
+/* Qual das `n` casas do leque (4 por linha, dentro do retângulo `r`) está sob
+   o dedo? A folga em volta conta para a casa da borda: ninguém solta o dedo
+   dentro da linha. Do lado do cartão não há folga — é dali que o dedo vem.
+   `sobe`: o leque está acima do cartão (deitado) ou embaixo (em pé). */
+export const LEQUE_COL = 4, LEQUE_FOLGA = 28;
+export function casaDoLeque(r, n, x, y, sobe = true) {
+  if (!r || !(r.width > 0) || y > r.bottom + (sobe ? 0 : LEQUE_FOLGA) || y < r.top - (sobe ? LEQUE_FOLGA : 0) ||
+      x < r.left - LEQUE_FOLGA || x > r.right + LEQUE_FOLGA) return -1;
+  const linhas = Math.ceil(n / LEQUE_COL);
+  const casa = (v, ini, tam, k) => Math.min(k - 1, Math.max(0, Math.floor((v - ini) / tam * k)));
+  const i = casa(y, r.top, r.height, linhas) * LEQUE_COL + casa(x, r.left, r.width, LEQUE_COL);
+  return i < n ? i : -1;
 }
 
 /* ================================================================
@@ -604,7 +648,8 @@ const KEY_OF = {
 
 const IDS = { root: 'touchUI', move: 'tcMove', knob: 'tcMoveKnob', look: 'tcLook', btns: 'tcBtns',
   btnsL: 'tcBtnsL',     // segundo ATIRAR, à esquerda (fora do cluster: é do polegar ESQUERDO)
-  armas: 'tcArmas',     // armas como ícones tocáveis (C7)
+  armas: 'tcArmas',     // leque de armas (C7)
+  zona: 'tcZona',       // metade esquerda de baixo: o analógico vem até o dedo
   trava: 'tcTrava' };   // alvo da trava de corrida, acima do analógico
 /* aviso de orientação: o nó do aviso e o botão de escape (ver createOrientationGate) */
 const GATE_IDS = { gate: 'rotateGate', play: 'rgPlay' };
@@ -684,7 +729,7 @@ export function createTouchControls(deps) {
       core, enabled: false, fallback: false, el: null,
       getMove: core.getMove,
       takeLook: core.takeLook,
-      setPlaying() {}, releaseAll() {}, soltarBotoes() {}, frame() {},
+      setPlaying() {}, releaseAll() {}, soltarBotoes() {}, frame() {}, leque() {}, assumir() {},
       lookSens: LOOK_RAD_PER_CSS_PX,
       /* sem toque não há ajuste de toque, escala de ADS nem tiro automático:
          o mouse segue com o `pointerSpeed` de sempre */
@@ -695,9 +740,9 @@ export function createTouchControls(deps) {
 
   /* LEITURAS DO JOGO (fiação em game.js; todas opcionais — sem elas o toque
      se comporta como antes desta rodada, e nenhum botão some):
-     · `arsenal` + `armaAtiva()` + `trocarArma(i)` — C7, armas como ícones
-       tocáveis: qualquer arma em UM toque, pelo índice (CoD Mobile: "Tapping
-       the stowed weapon will take it out and make it the current weapon").
+     · `arsenal` + `armaAtiva()` + `trocarArma(i)` — C7, o cartão da arma e o
+       leque: qualquer arma em UM gesto, pelo índice (CoD Mobile: "Tapping the
+       stowed weapon will take it out and make it the current weapon").
      · `disponivel(act)` — C8, o botão aparece quando serve (ver botaoVisivel).
      Nenhuma delas aloca por chamada: são lidas uma vez por frame. */
   const arsenal = Array.isArray(d.arsenal) ? d.arsenal : null;
@@ -733,7 +778,7 @@ export function createTouchControls(deps) {
     /* false se algum ponteiro que moveu mira/analógico desde o último
        takeLook não era dedo — game.js desliga assistência e automático */
     get lookIsTouch() { return dedoNoQuadro; },
-    setPlaying, releaseAll, soltarBotoes, frame, bindSettings,
+    setPlaying, releaseAll, soltarBotoes, frame, bindSettings, leque, assumir,
     /* corrida travada pelo analógico (SPRINT_LOCK_R). O jogo não precisa ler:
        travado, o módulo sai 1 e o `mag > SPRINT_MAG` de sempre já corre. */
     get sprintLocked() { return core.locked(); },
@@ -760,6 +805,7 @@ export function createTouchControls(deps) {
   const btnsEl = doc.getElementById(IDS.btns);
   const btnsLEl = doc.getElementById(IDS.btnsL);
   const armasEl = doc.getElementById(IDS.armas);
+  const zonaEl = doc.getElementById(IDS.zona);
   /* alvo da trava de corrida: nasce aqui se o HTML não o trouxe (andaime) */
   let travaEl = doc.getElementById(IDS.trava);
   if (!travaEl && moveEl) {
@@ -774,7 +820,23 @@ export function createTouchControls(deps) {
 
   /* `touch-action:none` é FUNCIONAL, não enfeite: sem ele o navegador
      rola/dá zoom e cancela a sequência de pointermove no meio do arrasto. */
-  for (const el of [moveEl, lookEl, btnsEl, btnsLEl, armasEl]) if (el) el.style.touchAction = 'none';
+  for (const el of [moveEl, lookEl, btnsEl, btnsLEl, armasEl, zonaEl]) if (el) el.style.touchAction = 'none';
+
+  /* NÚMEROS DO HUD QUE SÃO DE UM BOTÃO moram nele: a munição no cartão da
+     arma, quantas granadas e kits sobram nos botões deles. São os MESMOS nós
+     que o game.js escreve, só mudam de casa. O painel do inventário também vem
+     para cá: dentro do #hud ele não recebia o dedo e ficava atrás das camadas
+     do BR (z 40-45). */
+  const botaoDe = act => (btnsEl ? btnsEl.querySelector(`.tcBtn[data-act="${act}"]`) : null);
+  const cartaoEl = botaoDe('swap'), recargaEl = botaoDe('reload');
+  const painelEl = doc.getElementById('invPanel');
+  const mudar = (el, casa) => { if (el && casa) casa.appendChild(el); return el; };
+  mudar(doc.getElementById('ammoWrap'), cartaoEl);
+  for (const [id, act] of [['nadeCount', 'nade'], ['medCount', 'med']]) {
+    const n = mudar(doc.getElementById(id), botaoDe(act));
+    if (n) n.className = 'qt';
+  }
+  mudar(painelEl, root);
 
   /* ---- C8: botões contextuais (act -> elementos), lidos UMA vez ---- */
   const ctxEls = {};
@@ -787,9 +849,18 @@ export function createTouchControls(deps) {
     }
   }
 
-  /* ---- C7: armas como ícones. Um botão por arma, na ORDEM do arsenal: a
-     posição de cada arma nunca muda (memória do polegar), a trancada fica no
-     lugar dela, apagada e sem receber toque. ---- */
+  /* ---- C7: as casas do LEQUE. Uma por arma, na ORDEM do arsenal: a posição
+     de cada arma nunca muda (memória do polegar), a trancada fica no lugar
+     dela, apagada e sem receber toque. ---- */
+  const SVG = 'http://www.w3.org/2000/svg';
+  function icone(id, classe) {
+    if (!doc.createElementNS) return null;
+    const s = doc.createElementNS(SVG, 'svg'), u = doc.createElementNS(SVG, 'use');
+    u.setAttribute('href', `#${id}`);
+    if (classe) s.setAttribute('class', classe);
+    s.appendChild(u);
+    return s;
+  }
   const chips = [];
   if (arsenal && armaAtiva && trocarArma && armasEl) {
     for (let i = 0; i < arsenal.length; i++) {
@@ -802,13 +873,15 @@ export function createTouchControls(deps) {
       n.textContent = String(i + 1);
       const r = doc.createElement('small');
       r.textContent = rotuloArma(w.name);
-      b.append(n, r);
-      b.setAttribute('aria-label', `Arma ${i + 1}: ${typeof w.name === 'string' ? w.name : ''}`);
+      b.append(n);
+      for (const s of [icone(`arma-${i}`), icone('i-cadeado', 'cad')]) if (s) b.appendChild(s);
+      b.append(r);
       armasEl.appendChild(b);
-      chips.push({ el: b, rotulo: r, nome: r.textContent });
+      chips.push({ el: b, nome: typeof w.name === 'string' ? w.name : '' });
     }
-    html.classList.add('armas');   // CSS troca o #slots do HUD por esta barra
+    html.classList.add('armas');   // CSS troca o #slots do HUD pelo cartão e o leque
   }
+  const silhuetaEl = cartaoEl ? cartaoEl.querySelector('.silhueta use') : null;
 
   const KeyEv = win.KeyboardEvent || (typeof KeyboardEvent !== 'undefined' ? KeyboardEvent : null);
   const WheelEv = win.WheelEvent || (typeof WheelEvent !== 'undefined' ? WheelEvent : null);
@@ -821,6 +894,11 @@ export function createTouchControls(deps) {
   let originX = 0, originY = 0;    // origem flutuante do analógico
   let knobSpan = STICK_RADIUS;
   let knobX = 0, knobY = 0, knobOX = 0, knobOY = 0;
+  let anelFora = false;            // o anel do analógico está debaixo de um dedo, fora do canto
+  /* leque: retângulo lido UMA vez ao abrir, casa sob o dedo, e até quando fica */
+  const LEQUE_MS = 2500, LEQUE_LADO = 24;
+  let lequeAberto = false, lequeRect = null, lequeAlvo = -1, lequeFim = 0, lequeSegundo = false;
+  let lequeX = 0, lequeY = 0;      // onde o dedo apertou o cartão
 
   /* menu, pausa e lobby não consomem input de jogo (mesmo portão do
      mousedown de game.js:1103) */
@@ -841,10 +919,10 @@ export function createTouchControls(deps) {
       /* ADS é ALTERNADO de propósito: segurar consumiria um terceiro dedo
          permanente e mirar+girar+atirar junto ficaria impossível */
       case 'ads': adsOn = !adsOn; mouse.aiming = adsOn; return;
-      /* roda sintética em vez de Digit1/2/3: o handler de `wheel`
-         (game.js:1107) já pula armas trancadas e cobre as OITO do BR —
-         Digit só alcançaria três, e as 4-8 dependem do listener do BR */
+      /* com o arsenal ligado o cartão abre o leque. Sem ele, roda sintética: o
+         handler de `wheel` do game.js já pula armas trancadas */
       case 'swap':
+        if (chips.length) { lequeSegundo = lequeAberto; leque(true); return; }
         if (WheelEv) {
           try { win.dispatchEvent(new WheelEv('wheel', { deltaY: 100, bubbles: true })); }
           catch (e) { /* idem */ }
@@ -862,7 +940,7 @@ export function createTouchControls(deps) {
   function releaseAct(act) {
     /* dois gatilhos (e o automático): soltar UM não solta o que o outro segura */
     if (AIM_ACTS.has(act)) { mouse.shooting = core.pressed('fire') || core.pressed('fireL') || autoFire; return; }
-    if (act === 'ads' || act === 'swap' || act === 'pause') return; // sem tecla casada
+    if (act === 'ads' || act === 'swap' || AO_SOLTAR.has(act)) return; // sem tecla presa
     const code = KEY_OF[act];
     if (code) sendKey('keyup', code);
   }
@@ -870,6 +948,12 @@ export function createTouchControls(deps) {
     const el = pressedEl.get(act);
     if (!el) return;
     el.classList.toggle('on', act === 'ads' ? adsOn : core.pressed(act));
+  }
+  /* o toque dos AO_SOLTAR: tecla que desce e sobe (o ≡ não tem tecla) */
+  function tocar(act) {
+    pressAct(act);
+    const code = KEY_OF[act];
+    if (code) sendKey('keyup', code);
   }
   function letGo(act) {
     if (!core.pressed(act)) return;
@@ -894,27 +978,93 @@ export function createTouchControls(deps) {
     pressedEl.set(act, btn);
     capture(btn, e.pointerId);
     armarFantasma(e, btn);
-    pressAct(act);
+    lequeX = e.clientX; lequeY = e.clientY;
+    if (!AO_SOLTAR.has(act)) pressAct(act);
     paint(act);
   }
 
-  /* ---- analógico ---- */
+  /* ---- LEQUE DE ARMAS ----
+     Dois jeitos de escolher, no mesmo controle:
+       · apertar o cartão, deslizar até a arma, soltar em cima dela;
+       · tocar o cartão (o leque fica LEQUE_MS aberto) e tocar a arma.
+     Um segundo toque no cartão fecha. Arrasto de lado, na altura do cartão, ou
+     para além do leque é MIRA: o leque fecha e o dedo vira olhar. */
+  function leque(on) {
+    const abre = !!on && chips.length > 0 && live() && !state.driving;
+    if (abre) lequeFim = agora() + LEQUE_MS;
+    if (abre === lequeAberto) return;
+    lequeAberto = abre;
+    html.classList.toggle('leque', abre);
+    if (cartaoEl) cartaoEl.setAttribute('aria-expanded', abre ? 'true' : 'false');
+    if (abre) { syncArmas(); lequeRect = armasEl.getBoundingClientRect(); }
+    else apontar(-1);
+  }
+  function apontar(i) {
+    if (i === lequeAlvo) return;
+    if (chips[lequeAlvo]) chips[lequeAlvo].el.classList.remove('alvo');
+    lequeAlvo = i;
+    if (chips[i]) chips[i].el.classList.add('alvo');
+  }
+  function escolher(i) {
+    const w = arsenal[i];
+    leque(false);
+    if (!w || w.locked) return;
+    trocarArma(i);
+    syncArmas();                      // o cartão anda no mesmo quadro do toque
+  }
+  function moverNoLeque(e) {
+    const x = e.clientX, y = e.clientY, r = lequeRect, sobe = r.bottom < lequeY;
+    const i = casaDoLeque(r, chips.length, x, y, sobe);
+    apontar(i >= 0 && !arsenal[i].locked ? i : -1);
+    if (i >= 0) return;
+    /* na altura do cartão e ainda a caminho de uma arma: espera. O caminho até
+       as da esquerda é raso (20°), mas vai na direção do leque — para cima com a
+       tela deitada, para baixo em pé; arrasto de mira sai reto de lado */
+    const rumo = sobe ? lequeY - y : y - lequeY;
+    const reto = Math.abs(x - lequeX) > LEQUE_LADO && rumo < LEQUE_LADO / 4;
+    if ((sobe ? y > r.bottom : y < r.top) && rumo > -LEQUE_LADO && !reto &&
+        x > r.left - LEQUE_FOLGA && x < r.right + LEQUE_FOLGA / 2) return;
+    viraOlhar(e);
+  }
+  /* o dedo larga o cartão e segue como dedo do olhar, dali */
+  function viraOlhar(e) {
+    letGo('swap');
+    leque(false);
+    core.onLookStart(e.pointerId, e.clientX, e.clientY, e.timeStamp);
+  }
+
+  /* ---- analógico ----
+     O ANEL VEM ATÉ O DEDO: encostar no anel ou em qualquer ponto da metade
+     esquerda de baixo (#tcZona) o centra ali, inteiro dentro da tela. Solto,
+     ele volta ao canto. A conta do movimento não muda: a origem sempre foi o
+     ponto em que o dedo encostou. */
+  function moverAnel(dx, dy) {
+    anelFora = dx !== 0 || dy !== 0;
+    moveEl.style.transform = anelFora ? `translate3d(${dx}px,${dy}px,0)` : '';
+  }
   function onMoveDown(e) {
     if (!live()) return;
     e.preventDefault();
     if (!core.onStickStart(e.pointerId, 0, 0)) return;
     tipoDoPonteiro(e);
+    if (anelFora) moverAnel(0, 0);    // mede no canto
     /* rect lido UMA vez por gesto (nunca no pointermove: leitura de
        layout no caminho quente é reflow por evento) */
     const r = moveEl.getBoundingClientRect();
     originX = e.clientX;
     originY = e.clientY;
+    const mx = r.width / 2, my = r.height / 2, cx = r.left + mx, cy = r.top + my;
+    const preso = (v, a, b) => (b > a ? Math.min(b, Math.max(a, v)) : a);
+    const ax = preso(originX, Math.min(cx, mx + 4), (win.innerWidth || 0) - mx - 4);
+    const ay = preso(originY, my + 4, Math.max(cy, (win.innerHeight || 0) - my - 4));
+    const dx = Math.round(ax - cx), dy = Math.round(ay - cy);
+    moverAnel(dx, dy);
     // curso do knob: raio do anel menos o raio do knob (--tcKnob = 0.4 do
     // diâmetro em style.css) => 0,5 - 0,2 = 0,3 do lado. Sem isto a bolinha
     // vaza pra fora do círculo desenhado.
     knobSpan = Math.max(12, Math.min(r.width, r.height) * 0.3);
-    knobOX = originX - (r.left + r.width / 2);
-    knobOY = originY - (r.top + r.height / 2);
+    knobOX = originX - cx - dx;
+    knobOY = originY - cy - dy;
     /* o alvo da trava fica ONDE ela engata: SPRINT_LOCK_R raios acima do
        ponto em que o dedo encostou (a origem é flutuante). Escrito uma vez por
        gesto — só aparece quando o dedo passa do talo subindo (`perto`). */
@@ -922,27 +1072,24 @@ export function createTouchControls(deps) {
       /* o filho absoluto mede a partir da caixa de PADDING do anel, dentro
          da borda de 2 px — sem descontar a borda o alvo saía 2 px abaixo do
          ponto em que a trava engata (o teste achou 90,5 px contra 92,8) */
-      const tx = originX - r.left - (moveEl.clientLeft || 0);
-      const ty = originY - r.top - (moveEl.clientTop || 0) - core.radius * SPRINT_LOCK_R;
+      const tx = originX - r.left - dx - (moveEl.clientLeft || 0);
+      const ty = originY - r.top - dy - (moveEl.clientTop || 0) - core.radius * SPRINT_LOCK_R;
       travaEl.style.transform = `translate3d(${tx.toFixed(1)}px,${ty.toFixed(1)}px,0)`;
     }
     capture(moveEl, e.pointerId);
   }
 
-  /* ---- C7: toque no ícone de uma arma = essa arma, já ----
-     Na DESCIDA do dedo, como todo botão deste módulo: é o quadro mais cedo
-     possível, e um dedo que depois arrasta não vira olhar (ele não é dono de
-     nada no núcleo, então o pointermove dele é ignorado). */
+  /* ---- C7: com o leque aberto, tocar uma arma a escolhe na DESCIDA do dedo — o
+     quadro mais cedo possível — e o mesmo dedo segue mirando. ---- */
   function onArmaDown(e) {
     const b = e.target && e.target.closest ? e.target.closest('.tcArma[data-slot]') : null;
     if (!b) return;
     e.preventDefault();               // mesmo motivo do onBtnDown (mouse de compatibilidade)
     if (!live()) return;
-    const i = Number(b.dataset.slot);
-    const w = arsenal[i];
+    const i = Number(b.dataset.slot), w = arsenal[i];
     if (!w || w.locked) return;
-    trocarArma(i);
-    syncArmas();                      // o destaque anda no mesmo quadro do toque
+    escolher(i);
+    onLookDown(e);
   }
 
   /* ---- olhar ---- */
@@ -952,6 +1099,13 @@ export function createTouchControls(deps) {
     if (!core.onLookStart(e.pointerId, e.clientX, e.clientY, e.timeStamp)) return;
     tipoDoPonteiro(e);
     capture(lookEl, e.pointerId);
+  }
+  /* um dedo que começou num painel já fechado (js/inventario.js) e arrastou:
+     passa a ser do que estava embaixo — nada na tela segura o jogo */
+  function assumir(e) {
+    const alvo = doc.elementFromPoint(e.clientX, e.clientY);
+    if (alvo && (alvo === zonaEl || (moveEl && moveEl.contains(alvo)))) onMoveDown(e);
+    else onLookDown(e);
   }
 
   function capture(el, id) {
@@ -969,8 +1123,8 @@ export function createTouchControls(deps) {
     if (role === null) return;
     if (naoDedo.has(e.pointerId)) naoDedoNoQuadro = true;
     if (role === 'stick') { core.onStickMove(e.pointerId, e.clientX - originX, e.clientY - originY); return; }
+    if (role === 'swap' && lequeAberto) { moverNoLeque(e); return; }
     const olhar = role === 'look';
-    if (!olhar && !AIM_ACTS.has(role)) return;
     /* COM ACELERAÇÃO, cada amostra do digitalizador conta com o PRÓPRIO
        relógio: o navegador agrupa os pointermove por quadro (rAF), e ler só
        o último faria a velocidade do dedo — e o ganho — depender da taxa de
@@ -985,14 +1139,26 @@ export function createTouchControls(deps) {
         else core.onPressMove(e.pointerId, a.clientX, a.clientY, a.timeStamp);
       }
     } else if (olhar) core.onLookMove(e.pointerId, e.clientX, e.clientY, e.timeStamp);
-    else core.onPressMove(e.pointerId, e.clientX, e.clientY, e.timeStamp); // o gatilho mira
+    else core.onPressMove(e.pointerId, e.clientX, e.clientY, e.timeStamp); // o botão também mira
+    // arrastou: este dedo é mira, e soltar não vai agir — o botão apaga para dizer isso
+    if (AO_SOLTAR.has(role) && core.arrastou(e.pointerId)) {
+      const el = pressedEl.get(role);
+      if (el) el.classList.remove('on');
+    }
   }
   function onPointerUp(e) {
     naoDedo.delete(e.pointerId);
     const role = core.roleOf(e.pointerId);
     if (role === null) return;
-    if (role === 'stick' || role === 'look') core.releasePointer(e.pointerId);
-    else letGo(role);
+    if (role === 'stick' || role === 'look') { core.releasePointer(e.pointerId); return; }
+    /* só o dedo que SUBIU aperta (cancelado ou captura perdida, não) */
+    const toque = e.type === 'pointerup' && !core.arrastou(e.pointerId);
+    letGo(role);
+    if (toque && AO_SOLTAR.has(role) && (role === 'pause' || live())) tocar(role);
+    if (role !== 'swap' || !lequeAberto) return;
+    if (e.type === 'pointerup' && lequeAlvo >= 0) escolher(lequeAlvo);
+    else if (!toque || lequeSegundo) leque(false);
+    else lequeFim = agora() + LEQUE_MS;
   }
   /* pointercancel é o SISTEMA tomando o gesto (notificação puxada, gesto de
      borda, chamada). Cada dedo cancelado solta o que segurava, como no
@@ -1016,7 +1182,9 @@ export function createTouchControls(deps) {
     autoHeld = false;
     for (const el of pressedEl.values()) el.classList.remove('on');
     pressedEl.clear();
+    recolher();
     if (moveEl) moveEl.classList.remove('on');
+    if (anelFora) moverAnel(0, 0);
     for (const code in veh) if (veh[code]) { veh[code] = false; sendKey('keyup', code); }
     core.releaseAll();
   }
@@ -1035,6 +1203,14 @@ export function createTouchControls(deps) {
     autoHeld = false;
     for (const el of pressedEl.values()) el.classList.remove('on');
     pressedEl.clear();
+    recolher();
+  }
+  /* toda troca de situação (veículo, pausa, morte, chat, aba) fecha o que estava
+     aberto por cima do jogo. Do inventário basta tirar o `open`: o resto é
+     dele (js/inventario.js). */
+  function recolher() {
+    leque(false);
+    if (painelEl) painelEl.classList.remove('open');
   }
 
   /* ---- por frame ---- */
@@ -1102,20 +1278,27 @@ export function createTouchControls(deps) {
       if (els) for (let k = 0; k < els.length; k++) els[k].classList.toggle('tcFora', !on);
     }
   }
-  /* ---- C7: a barra de armas acompanha o arsenal ----
+  /* ---- C7: o cartão e o leque acompanham o arsenal ----
      Assinatura numérica (arma ativa + máscara de trancadas): comparar um
      número por frame, reescrever o DOM só quando o arsenal muda. */
-  let armasSig = -1;
+  let armasSig = -1, semRecarga = null;
   function syncArmas() {
     if (!chips.length) return;
     let ativa;
     try { ativa = armaAtiva(); } catch (e) { ativa = -1; }
     if (typeof ativa !== 'number' || !Number.isInteger(ativa)) ativa = -1;
+    /* RECARREGAR sem o que recarregar (pente cheio, sem reserva, faca) apaga */
+    const g = arsenal[ativa], inerte = !!g && (g.mag >= g.magSize || !(g.reserve > 0));
+    if (inerte !== semRecarga) {
+      semRecarga = inerte;
+      if (recargaEl) recargaEl.classList.toggle('inerte', inerte);
+    }
     let mask = 0;
     for (let i = 0; i < chips.length && i < 30; i++) if (arsenal[i] && arsenal[i].locked) mask |= 1 << i;
     const sig = mask * 64 + (ativa + 1);
     if (sig === armasSig) return;
     armasSig = sig;
+    if (silhuetaEl && ativa >= 0) silhuetaEl.setAttribute('href', `#arma-${ativa}`);
     for (let i = 0; i < chips.length; i++) {
       const c = chips[i];
       const tranc = !!(arsenal[i] && arsenal[i].locked);
@@ -1123,8 +1306,23 @@ export function createTouchControls(deps) {
       c.el.classList.toggle('tranc', tranc);
       c.el.setAttribute('aria-pressed', i === ativa ? 'true' : 'false');
       c.el.setAttribute('aria-disabled', tranc ? 'true' : 'false');
-      c.rotulo.textContent = tranc ? '🔒' : c.nome;
+      c.el.setAttribute('aria-label', `Arma ${i + 1}: ${c.nome}${tranc ? ' (trancada)' : ''}`);
     }
+  }
+
+  /* ---- O QUE A SITUAÇÃO USA ----
+     Uma classe por situação no <html>; quem esconde e muda de lugar é o CSS.
+     Dirigindo, sete botões não faziam nada; assistindo, o HUD de combate era do
+     morto; digitando, a metade esquerda é do campo do chat. */
+  const SITUACOES = ['dirige', 'voa', 'assiste', 'cai', 'digita'];
+  let situacao = -1;
+  function syncSituacao() {
+    const assiste = !!win.__BR_espectador, foco = doc.activeElement;
+    const bits = (state.driving ? 1 : 0) | (state.flying ? 2 : 0) | (assiste ? 4 : 0) |
+      (win.__BR_active && win.__BR_freeze && !assiste ? 8 : 0) | (foco && foco.id === 'brChatInput' ? 16 : 0);
+    if (bits === situacao) return;
+    situacao = bits;
+    for (let i = 0; i < SITUACOES.length; i++) html.classList.toggle(SITUACOES[i], !!(bits & (1 << i)));
   }
 
   /* ---- O AVISO É O BOTÃO ----
@@ -1137,7 +1335,7 @@ export function createTouchControls(deps) {
      mira) e o #brHint sobe de camada SÓ quando é a dica do baú; os dois só
      aceitam o dedo enquanto ACESOS (classe `tocavel`), senão comeriam o
      arrasto de mira que começa em cima deles. O toque vira o MESMO `use` do
-     botão USAR (KeyE, com keyup casado no pointerup). */
+     botão USAR — ao soltar sem arrasto (AO_SOLTAR). */
   let avisoPrompt = doc.getElementById('prompt'), avisoBR = null;
   if (avisoPrompt && root && avisoPrompt.parentNode !== root) root.appendChild(avisoPrompt);
   function avisoAceso(el) {
@@ -1147,16 +1345,19 @@ export function createTouchControls(deps) {
   }
   function syncAvisos() {
     if (!avisoBR) avisoBR = doc.getElementById('brHint');
-    for (const el of [avisoPrompt, avisoBR]) if (el) el.classList.toggle('tocavel', live() && avisoAceso(el));
+    let algum = false;
+    for (const el of [avisoPrompt, avisoBR]) if (el && el.classList.toggle('tocavel', live() && avisoAceso(el))) algum = true;
+    html.classList.toggle('aviso', algum);
   }
   function onAvisoDown(e) {
     const el = e.currentTarget;
     if (!el.classList.contains('tocavel') || !live()) return;
     e.preventDefault();               // sem isto vem mousedown de compatibilidade
-    if (!core.press('use', e.pointerId, e.clientX, e.clientY)) return;
+    if (!core.press('use', e.pointerId, e.clientX, e.clientY, e.timeStamp)) return;
     tipoDoPonteiro(e);
+    pressedEl.set('use', el);         // quem acende é o próprio aviso
     capture(el, e.pointerId);
-    pressAct('use');
+    armarFantasma(e, el);
     paint('use');
   }
   let avisoBRLigado = false;
@@ -1164,9 +1365,12 @@ export function createTouchControls(deps) {
   function frame(inVehicle) {
     syncMouse();
     syncBR();
+    syncSituacao();
     syncContexto();
     syncArmas();
     syncAvisos();
+    /* o leque sai sozinho; e atirar, com qualquer dedo, o tira da frente */
+    if (lequeAberto && (mouse.shooting || (!core.pressed('swap') && agora() > lequeFim))) leque(false);
     if (avisoBR && !avisoBRLigado) { avisoBR.addEventListener('pointerdown', onAvisoDown); avisoBRLigado = true; }
     /* dirigindo, a trava de corrida sai: o analógico vira volante binário */
     core.setSprintLock(!inVehicle);
@@ -1187,7 +1391,7 @@ export function createTouchControls(deps) {
     if (!knobEl) return;
     // dedo fora: a origem flutuante deixa de valer e a bolinha volta ao centro
     // desenhado (senão ela fica parada onde o último toque começou)
-    if (!m.active) { knobOX = 0; knobOY = 0; }
+    if (!m.active) { knobOX = 0; knobOY = 0; if (anelFora) moverAnel(0, 0); }
     /* O CSS centra o knob por MARGEM NEGATIVA justamente pra deixar o
        `transform` inteiro pro JS (style.css:583). Uma escrita por frame e só
        quando o valor MUDA — mesmo motivo do styleOnce de game.js:1360. */
@@ -1282,6 +1486,7 @@ export function createTouchControls(deps) {
   if (avisoPrompt) avisoPrompt.addEventListener('pointerdown', onAvisoDown);
   if (btnsLEl) btnsLEl.addEventListener('pointerdown', onBtnDown);
   if (moveEl) moveEl.addEventListener('pointerdown', onMoveDown);
+  if (zonaEl && moveEl) zonaEl.addEventListener('pointerdown', onMoveDown);
   if (lookEl) lookEl.addEventListener('pointerdown', onLookDown);
   if (armasEl && chips.length) armasEl.addEventListener('pointerdown', onArmaDown);
   win.addEventListener('pointermove', onPointerMove);

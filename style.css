@@ -72,6 +72,8 @@
 
   /* Velocímetro do carro */
   #speedo { position: fixed; right: 30px; bottom: 22px; text-align: right; color: #fff; text-shadow: 0 2px 6px rgba(0,0,0,.85); display: none; }
+  /* no helicóptero a munição continua na tela (só o volante a esconde): lado a lado */
+  #ammoWrap:not([style*="none"]) ~ #speedo { right: 230px; }
   #speedVal { font-size: 44px; font-weight: 700; line-height: 1; }
   #speedo small { font-size: 12px; letter-spacing: 3px; opacity: .7; }
 
@@ -823,8 +825,13 @@
 
   /* ===== Slots de arma ===== */
   #slots { position: fixed; right: 30px; bottom: 108px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
-  .slot { color: rgba(255,255,255,0.45); font-size: 11px; letter-spacing: 2px; text-shadow: 0 1px 3px #000;
-    padding: 3px 10px; border-right: 2px solid rgba(255,255,255,0.18); transition: all .15s; }
+  /* só as armas que o jogador TEM. A lista é refeita a cada troca e a cada arma
+     nova: acende, fica 3 s e some (a arma da mão segue escrita sob a munição) */
+  .slot { color: rgba(255,255,255,0.62); font-size: 11px; letter-spacing: 2px; text-shadow: 0 1px 3px #000;
+    padding: 3px 10px; border-right: 2px solid rgba(255,255,255,0.18); animation: slotSome 3.6s ease-in forwards; }
+  @keyframes slotSome { 0%, 82% { opacity: 1; } 100% { opacity: 0; } }
+  .slot.tranc { display: none; }
+  #invPanel.open ~ #slots { visibility: hidden; }   /* o painel abre por cima dela */
   .slot b { opacity: .7; margin-right: 7px; }
   .slot.active { color: #ffd76a; border-right-color: #ffd76a; font-size: 13px;
     background: linear-gradient(270deg, rgba(255,215,106,0.12), transparent); }
@@ -846,6 +853,14 @@
   #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3b1d, #ff9a3d);
     box-shadow: 0 0 12px rgba(255,90,30,0.7); transition: width .2s ease-out; }
 
+  /* ===== PROCURADO (estrelas) — lugar reservado; o nível é o data-nivel ===== */
+  #procurado { position: fixed; right: 12px; top: 80px; display: flex; gap: 3px; z-index: 11; pointer-events: none; }
+  #procurado[hidden] { display: none; }
+  #procurado svg { width: 20px; height: 20px; fill: rgba(8,12,18,0.45); stroke: rgba(255,255,255,0.55); stroke-width: 1.6; }
+  #procurado[data-nivel="1"] svg:nth-child(-n+1), #procurado[data-nivel="2"] svg:nth-child(-n+2),
+  #procurado[data-nivel="3"] svg:nth-child(-n+3), #procurado[data-nivel="4"] svg:nth-child(-n+4),
+  #procurado[data-nivel="5"] svg { fill: #ffd76a; stroke: rgba(60,30,0,0.85); }
+
   /* ===== Indicador de direção do dano ===== */
   #dmgDir { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 11; opacity: 0; transition: opacity .3s; }
   #dmgDir .arr { position: absolute; left: -16px; top: -110px; width: 0; height: 0;
@@ -853,12 +868,14 @@
     border-bottom: 18px solid rgba(255,60,40,0.85); filter: drop-shadow(0 0 6px rgba(255,40,20,.7)); }
 
   /* ===== Banner central (boss derrotado etc.) ===== */
-  #banner { position: fixed; left: 50%; top: 30%; transform: translate(-50%,-50%) scale(.8); text-align: center;
+  /* ancorado por BAIXO, logo acima do #centerMsg (38%): os dois aparecem juntos
+     ao ganhar uma arma e se cruzavam */
+  #banner { position: fixed; left: 50%; bottom: 64%; transform: translate(-50%,0) scale(.8); transform-origin: 50% 100%; text-align: center;
     font-size: 42px; font-weight: 800; letter-spacing: 10px; color: transparent;
     background: linear-gradient(180deg, #fff, #ffd76a 60%, #ff9a3d);
     -webkit-background-clip: text; background-clip: text; opacity: 0; pointer-events: none; z-index: 50;
     transition: opacity .4s, transform .4s; text-shadow: 0 0 50px rgba(255,170,60,.35); }
-  #banner.show { opacity: 1; transform: translate(-50%,-50%) scale(1); }
+  #banner.show { opacity: 1; transform: translate(-50%,0) scale(1); }
   #banner small { display: block; font-size: 14px; letter-spacing: 4px; color: rgba(255,255,255,0.8);
     -webkit-text-fill-color: rgba(255,255,255,0.8); margin-top: 8px; }
 
@@ -898,7 +915,7 @@
     --tcEdgeY: clamp(8px, 2.4vh, 22px);
     --tcStick: clamp(108px, 30vmin, 168px);        /* diâmetro do analógico */
     --tcKnob: calc(var(--tcStick) * 0.4);
-    --tcClusterW: calc(var(--tcb) * 6 + var(--tcGap) * 5);
+    --tcClusterW: calc(var(--tcb) * 5 + var(--tcGap) * 4);
     --tcClusterH: calc(var(--tcb) * 3 + var(--tcGap) * 2);
     /* bordas do HUD já com o notch descontado (em landscape o recorte
        come a LATERAL, por isso left E right) */
@@ -908,15 +925,38 @@
     --hudL: calc(env(safe-area-inset-left, 0px) + 8px);
     --mm: clamp(72px, 16vmin, 116px);              /* minimapa */
     --zoneH: clamp(64px, 15vmin, 104px);           /* mapa da zona (BR) */
+    --vidaW: clamp(96px, 26vw, 200px);             /* barra de vida, ao lado do minimapa */
+    /* botões de SISTEMA (≡, INV, chat): canto de cima à direita, fora do arco
+       do polegar que mira — um arrasto não passa por eles */
+    --sis: clamp(44px, 7vmin, 54px); --sisGap: 6px;
+    --sisW: calc(var(--sis) * 3 + var(--sisGap) * 2);
+    /* faixa do topo entre a vida e os botões de sistema: contadores do BR e
+       barra de chefe */
+    --faixaL: calc(var(--hudL) + var(--mm) + 10px + var(--vidaW) + 10px);
+    --faixaR: calc(var(--hudR) + var(--sisW) + 8px);
+    /* linha das dicas (tutorial, nave, queda): abaixo da faixa do topo e acima
+       da cruz */
+    --dicaT: calc(var(--hudT) + var(--sis) + 16px); --dicaW: 52vw;
     /* BORDAS DA ZONA DE POLEGAR, derivadas dos MESMOS números que posicionam
        #tcMove/#tcBtns. Quem for encostar num controle mede por aqui — usar
        --hudB/--hudL no lugar destes deixava 3px de invasão em tablet, porque
        --tcEdgeX/Y crescem com a tela e --hudL/B não. */
     --stickR: calc(env(safe-area-inset-left, 0px) + var(--tcEdgeX) + var(--tcStick));   /* x da borda direita do analógico */
-    --stickT: calc(env(safe-area-inset-bottom, 0px) + var(--tcEdgeY) + var(--tcStick)); /* altura ocupada pelo analógico */
-    --clusterT: calc(env(safe-area-inset-bottom, 0px) + var(--tcEdgeY) + var(--tcClusterH));
+    /* pé dos controles: a faixa do gesto do sistema JÁ é margem — somar a nossa
+       a ela empurrava o leque de armas para cima da cruz no iPhone com entalhe */
+    --pe: max(var(--tcEdgeY), env(safe-area-inset-bottom, 0px));
+    --stickT: calc(var(--pe) + var(--tcStick));    /* altura ocupada pelo analógico */
+    --clusterT: calc(var(--pe) + var(--tcClusterH));
     /* faixa livre no rodapé, entre o analógico e o cluster de botões */
     --ammoR: calc(env(safe-area-inset-right, 0px) + var(--tcEdgeX) + var(--tcClusterW) + 12px);
+    /* o CARTÃO DA ARMA mora nela, colado ao cluster; em cima dele abre o leque
+       e, no veículo, o aviso de sair */
+    --cartaoW: max(128px, calc(var(--tcb) * 2.4)); --cartaoH: max(48px, calc(var(--tcb) * 0.8));
+    --cartaoR: var(--ammoR);
+    --cartaoB: var(--pe);
+    --cartaoT: calc(var(--cartaoB) + var(--cartaoH) + 4px);
+    --lequeC: max(54px, calc(var(--tcb) * 0.9));   /* largura de uma casa do leque */
+    --cel: clamp(48px, 12.6vmin, 60px);            /* célula da bandeja do inventário */
     overscroll-behavior: none;
   }
   /* o canvas é a única superfície que precisa recusar gesto do navegador;
@@ -929,17 +969,22 @@
     -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
   html.mobile.playing #touchUI { display: block; }
 
-  /* área de mira: metade direita. PRIMEIRA no DOM e z-index 0 — fica
-     embaixo do analógico e dos botões, que por isso ganham o dedo. */
-  #tcLook { position: absolute; z-index: 0; width: 50%;
-    top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
-    bottom: env(safe-area-inset-bottom, 0px);
+  /* área de mira: a tela INTEIRA. PRIMEIRA no DOM e z-index 0 — fica embaixo
+     da zona do analógico e dos botões, que por isso ganham o dedo. Nenhum toque
+     em partida cai no vazio. */
+  #tcLook { position: absolute; z-index: 0;
+    inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
     background: transparent; pointer-events: auto; touch-action: none; }
+
+  /* metade esquerda de baixo: o dedo que encosta aqui chama o analógico para
+     debaixo dele (js/touchcontrols.js). Antes, 93 % desta metade não fazia nada. */
+  #tcZona { position: absolute; z-index: 0; left: 0; width: 50%; top: 45%;
+    bottom: env(safe-area-inset-bottom, 0px); pointer-events: auto; touch-action: none; }
 
   /* analógico esquerdo */
   #tcMove { position: absolute; z-index: 1;
     left: calc(env(safe-area-inset-left, 0px) + var(--tcEdgeX));
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tcEdgeY));
+    bottom: var(--pe);
     width: var(--tcStick); height: var(--tcStick); border-radius: 50%;
     border: 2px solid rgba(255,255,255,0.22); background: rgba(10,14,22,0.26);
     pointer-events: auto; touch-action: none; }
@@ -957,35 +1002,31 @@
 
   /* cluster direito. O grid é desenhado pelo ALCANCE DO POLEGAR: o canto
      inferior direito é o pivô, então `fire` mora lá (e é 2x2), `ads` logo
-     acima, `jump`/`reload`/`crouch` ao lado; `pause` vai pro canto mais
-     distante — o menos urgente e o que não pode ser apertado sem querer.
+     acima, `jump`/`reload`/`crouch` ao lado. Os situacionais (USAR, granada,
+     carne, kit, luneta) ficam na borda de fora: apagados, viram área de mira.
 
-     A coluna de `chat`/`sight`/`eat` foi ACRESCENTADA À ESQUERDA, e não
-     enfiada no meio: o cluster é ancorado pela direita, então as nove
-     posições antigas continuam à MESMA distância do polegar, e as três novas
-     (todas situacionais) ficam na coluna mais longe dele. */
+     Fora do grid, e de propósito:
+     · ≡, INV e chat no canto de cima (--sis). Estavam no meio do arco do
+       polegar: arrastar a mira a partir dali pausava ou abria o inventário;
+     · a troca de arma no cartão do rodapé, junto da munição. */
   #tcBtns { position: absolute; z-index: 2;
     right: calc(env(safe-area-inset-right, 0px) + var(--tcEdgeX));
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tcEdgeY));
+    bottom: var(--pe);
     display: grid; gap: var(--tcGap);
-    grid-template-columns: repeat(6, var(--tcb));
+    grid-template-columns: repeat(5, var(--tcb));
     grid-template-rows: repeat(3, var(--tcb));
     grid-template-areas:
-      "chat   pause  inv    med    ads    ads"
-      "sight  use    nade   reload fire   fire"
-      "eat    swap   crouch jump   fire   fire"; }
-  .tcBtn[data-act="chat"]   { grid-area: chat; }
+      "sight  .      med    ads    ads"
+      "use    nade   reload fire   fire"
+      "eat    crouch jump   fire   fire"; }
   .tcBtn[data-act="sight"]  { grid-area: sight; }
   .tcBtn[data-act="eat"]    { grid-area: eat; }
-  .tcBtn[data-act="pause"]  { grid-area: pause; }
-  .tcBtn[data-act="inv"]    { grid-area: inv; }
   .tcBtn[data-act="med"]    { grid-area: med; }
   .tcBtn[data-act="ads"]    { grid-area: ads; }
   .tcBtn[data-act="use"]    { grid-area: use; }
   .tcBtn[data-act="nade"]   { grid-area: nade; }
   .tcBtn[data-act="reload"] { grid-area: reload; }
   .tcBtn[data-act="fire"]   { grid-area: fire; }
-  .tcBtn[data-act="swap"]   { grid-area: swap; }
   .tcBtn[data-act="crouch"] { grid-area: crouch; }
   .tcBtn[data-act="jump"]   { grid-area: jump; }
 
@@ -1011,23 +1052,57 @@
     text-shadow: 0 1px 2px rgba(0,0,0,0.85); }
   .tcBtn::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
     border: 1px solid var(--tcBd); border-radius: var(--tcR); background: var(--tcBg); }
-  .tcBtn[data-act="fire"] { border-radius: 50%; --tcR: 50%; font-size: clamp(24px, 6vmin, 40px);
+  /* ÍCONES: preenchidos, com um fio escuro em volta — leem sobre céu claro,
+     mata e parede sem precisar de fundo mais forte. .nm é o nome do botão para
+     quem lê a tela e para os textos do jogo (que o copiam do DOM). */
+  .tcBtn .ic { display: block; flex: none; width: 50%; height: 50%; pointer-events: none; }
+  #touchUI svg { fill: currentColor; stroke: rgba(4,8,14,0.6); stroke-width: 1.4; stroke-linejoin: round;
+    paint-order: stroke; overflow: visible; }
+  /* o ícone de um botão dentro de um texto (legenda do lobby, primeiros passos) */
+  .icTxt, #passos kbd .ic { width: 1.1em; height: 1.1em; vertical-align: -.18em; fill: currentColor; }
+  .nm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tcBtn .rt { pointer-events: none; font-size: clamp(9px, 2.3vmin, 14px); letter-spacing: .08em; }
+  .tcBtn[data-act="use"], .tcBtn[data-act="inv"] { flex-direction: column; gap: 3px; }
+  .tcBtn[data-act="use"] .ic, .tcBtn[data-act="inv"] .ic { width: 44%; height: 44%; }
+  .tcBtn[data-act="ads"] { gap: 8px; }
+  .tcBtn[data-act="ads"] .ic { width: auto; height: 52%; aspect-ratio: 1; }
+  .tcBtn[data-act="ads"] .rt { font-size: clamp(11px, 2.9vmin, 17px); }
+
+  .tcBtn[data-act="fire"] { border-radius: 50%; --tcR: 50%;
     --tcBd: rgba(255,255,255,0.42); --tcBg: rgba(18,24,34,0.46); }
-  /* C8 — O BOTÃO APARECE QUANDO SERVE (USAR, COMER, KIT, GRANADA; ver
+  .tcBtn[data-act="fire"] .ic { width: 42%; height: 42%; }
+  /* C8 — O BOTÃO APARECE QUANDO SERVE (USAR, COMER, KIT, GRANADA, LUNETA; ver
      botaoVisivel em js/touchcontrols.js). `visibility` e NÃO `display`: a
      célula do grid continua ocupada, nenhum outro botão anda (memória do
      polegar), e o buraco devolve área de MIRA ao polegar direito — o toque
      ali cai no #tcLook. */
   .tcBtn.tcFora { visibility: hidden; }
-  .tcBtn[data-act="ads"], .tcBtn[data-act="use"], .tcBtn[data-act="inv"]
-    { font-size: clamp(10px, 2.4vmin, 14px); letter-spacing: .12em; }
+  .tcBtn[data-act="use"] { --tcBd: rgba(255,215,106,0.75); color: #ffe9b0; }   /* acende perto de carro e baú */
   .tcBtn[data-act="med"] { color: #ff8478; }
-  .tcBtn[data-act="pause"] { font-size: clamp(17px, 4vmin, 26px); opacity: .8; }
-  /* o chat é do Battle Royale (o Enter que ele emula só é lido lá): fora do BR
-     o botão sai do grid em vez de virar um botão morto. `html.br` é escrita
-     pelo JS a partir da flag que o próprio BR publica. */
-  .tcBtn[data-act="chat"] { display: none; }
+  /* pente cheio ou sem reserva: RECARREGAR continua no lugar, apagado */
+  .tcBtn.inerte .ic { opacity: .38; }
+  /* quantos sobram, no canto do próprio botão (os mesmos números do #inv, que
+     no celular saía numa segunda faixa ao lado do minimapa) */
+  .tcBtn .qt { position: absolute; right: 5px; bottom: 4px; pointer-events: none; color: #fff;
+    font-size: clamp(11px, 2.9vmin, 16px); font-weight: 800; }
+
+  /* SISTEMA: ≡, INV e chat, no canto de cima à direita. O chat é do Battle
+     Royale (o Enter que ele emula só é lido lá): fora do BR ele sai. `html.br`
+     é escrita pelo JS a partir da flag que o próprio BR publica. */
+  .tcBtn:is([data-act="pause"], [data-act="inv"], [data-act="chat"]) { position: fixed; top: var(--hudT);
+    right: calc(var(--hudR) + (var(--sis) + var(--sisGap)) * var(--casa)); --casa: 0; --tcR: 10px;
+    width: var(--sis); height: var(--sis); min-width: var(--sis); min-height: var(--sis); }
+  .tcBtn[data-act="inv"]  { --casa: 1; }
+  .tcBtn[data-act="chat"] { --casa: 2; display: none; }
   html.mobile.br .tcBtn[data-act="chat"] { display: flex; }
+
+  /* CARTÃO DA ARMA: a que está na mão, o pente e a reserva. Tocar abre o leque
+     das outras; o risco dourado em cima diz que abre. */
+  .tcBtn[data-act="swap"] { position: fixed; right: var(--cartaoR); bottom: var(--cartaoB);
+    width: var(--cartaoW); height: var(--cartaoH); --tcR: 10px; }
+  .tcBtn[data-act="swap"]::after { content: ''; position: absolute; left: 50%; top: 3px; width: 22px; height: 3px;
+    margin-left: -11px; border-radius: 2px; background: rgba(255,215,106,0.8); pointer-events: none; }
+  .tcBtn[data-act="swap"] .silhueta { position: absolute; left: 7%; top: 21%; width: 40%; height: 40%; pointer-events: none; }
   /* pressionado: SÓ cor. Sem filter, sem box-shadow espalhado, sem
      transição — o dedo precisa da resposta no frame do toque. */
   .tcBtn.on { --tcBg: rgba(255,182,66,0.42); --tcBd: #ffd76a; color: #fff6de; }
@@ -1037,14 +1112,13 @@
   /* SEGUNDO ATIRAR (polegar esquerdo). Nasce escondido: só com o ajuste
      ligado (`html.fireL`, escrito por js/touchcontrols.js). Mora na faixa
      livre do rodapé, colado à DIREITA do analógico — o mesmo polegar desliza
-     do stick pro gatilho. 1,4 botão de lado: o topo fica abaixo do chat do BR
-     (--hudB + 72px), que ocupa a mesma faixa logo acima. */
+     do stick pro gatilho. */
   #tcBtnsL { position: absolute; z-index: 2; display: none;
     left: calc(var(--stickR) + var(--tcGap));
-    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--tcEdgeY)); }
+    bottom: var(--pe); }
   html.mobile.fireL #tcBtnsL { display: block; }
   .tcBtn[data-act="fireL"] { width: calc(var(--tcb) * 1.4); height: calc(var(--tcb) * 1.4);
-    border-radius: 50%; --tcR: 50%; font-size: clamp(22px, 5.4vmin, 36px);
+    border-radius: 50%; --tcR: 50%;
     --tcBd: rgba(255,255,255,0.42); --tcBg: rgba(18,24,34,0.46); }
 
   /* TRAVA DE CORRIDA (js/touchcontrols.js, SPRINT_LOCK_R — PUBG "running
@@ -1065,52 +1139,46 @@
     color: #ffd76a; font-size: 14px; font-weight: 800; line-height: 1; pointer-events: none;
     text-shadow: 0 1px 2px rgba(0,0,0,0.85); }
 
-  /* ARMAS COMO ÍCONES TOCÁVEIS (critério C7 — CoD Mobile: "Tapping the stowed
-     weapon will take it out and make it the current weapon"). Antes, a troca
-     era o ⇄ que só anda pra frente: até 7 toques entre duas das 8 armas do BR,
-     e tocar a arma no #slots caía no canvas (#hud é pointer-events: none).
-     · TOPO DIREITO, fora do cluster: a zona do polegar já está cheia, e o
-       topo direito é o vão livre mais perto do polegar direito (o centro fica
-       longe dos dois). A barra encosta à direita e, em V1 (667 px), ainda
-       sobra vão até a barra de VIDA.
+  /* LEQUE DE ARMAS (critério C7 — CoD Mobile: "Tapping the stowed weapon will
+     take it out and make it the current weapon"). Abre em cima do cartão e
+     fecha sozinho: parado, não ocupa um pixel. Antes eram oito ícones fixos no
+     topo (376 × 44 px), de 44 px cada e longe do polegar.
      · Uma posição FIXA por arma, na ordem do arsenal (1..8): a trancada fica
        no lugar dela, apagada e sem receber toque — nada anda quando uma arma
        destranca (memória do polegar).
-     · 44 px de ALVO (Apple HIG / WCAG 2.5.5), quadrado inteiro: o desenho
-       arredondado mora no ::before, como no .tcBtn.
-     Só existe com a fiação do game.js (`html.armas`); sem ela o #slots de
-     sempre continua na tela. */
-  html.mobile {
-    --tcArma: 44px; --tcArmaGap: 3px;
-    --tcArmasW: calc(var(--tcArma) * 8 + var(--tcArmaGap) * 7);
-  }
-  #tcArmas { position: absolute; z-index: 2; display: none; pointer-events: none;
-    top: var(--hudT); right: var(--hudR); gap: var(--tcArmaGap); }
-  html.mobile.armas #tcArmas { display: flex; }
+     · O alvo é o quadrado inteiro: o desenho arredondado mora no ::before. */
+  #tcArmas { position: fixed; z-index: 4; display: none; pointer-events: none; gap: 4px;
+    right: var(--cartaoR); bottom: var(--cartaoT);
+    grid-template-columns: repeat(4, var(--lequeC)); grid-auto-rows: max(46px, calc(var(--tcb) * 0.76)); }
+  html.mobile.armas.leque #tcArmas { display: grid; }
   .tcArma { pointer-events: auto; touch-action: none; position: relative; isolation: isolate;
-    flex: none; width: var(--tcArma); height: var(--tcArma); padding: 0; margin: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    padding: 0; margin: 0; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     -webkit-appearance: none; appearance: none; border: 0; border-radius: 0; background: transparent;
-    color: rgba(240,248,255,0.9); font-family: inherit; line-height: 1; cursor: pointer;
+    color: rgba(240,248,255,0.94); font-family: inherit; line-height: 1; cursor: pointer;
     -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
     text-shadow: 0 1px 2px rgba(0,0,0,0.85); }
   .tcArma::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    border: 1px solid rgba(255,255,255,0.26); border-radius: 8px; background: rgba(8,12,18,0.62); }
-  .tcArma b { font-size: 15px; font-weight: 800; }
-  .tcArma small { font-size: 7.5px; font-weight: 700; letter-spacing: 0; opacity: .88;
+    border: 1px solid rgba(255,255,255,0.32); border-radius: 9px; background: rgba(8,12,18,0.74); }
+  .tcArma svg { width: 74%; height: 36%; pointer-events: none; }
+  .tcArma b { position: absolute; left: 5px; top: 4px; font-size: 9px; font-weight: 800; opacity: .7; }
+  .tcArma .cad { display: none; position: absolute; right: 4px; top: 4px; width: 11px; height: 11px; }
+  .tcArma.tranc .cad { display: block; }
+  .tcArma small { font-size: calc(var(--lequeC) * 0.166); font-weight: 700; letter-spacing: 0;
     max-width: calc(100% - 4px); overflow: hidden; white-space: nowrap; }
   .tcArma.ativa { color: #fff6de; }
-  .tcArma.ativa::before { background: rgba(255,182,66,0.42); border-color: #ffd76a; }
+  .tcArma.ativa::before { background: rgba(120,78,16,0.86); border-color: #ffd76a; }
+  /* o dedo que veio do cartão está em cima desta */
+  .tcArma.alvo { color: #180d02; text-shadow: none; }
+  .tcArma.alvo svg { stroke: none; }
+  .tcArma.alvo::before { background: #ffd76a; border-color: #fff6de; }
   /* trancada: continua no lugar (leitura do que falta), mas não é alvo — o
      toque ali cai na área de mira */
-  .tcArma.tranc { pointer-events: none; opacity: .38; }
+  .tcArma.tranc { pointer-events: none; opacity: .4; }
   .tcArma:focus-visible { outline: 2px solid #ffd76a; outline-offset: 1px; }
-  /* a barra SUBSTITUI o #slots do HUD em partida (é a mesma leitura: qual está
-     ativa, quais estão trancadas). Na pausa o #touchUI some e o #slots volta. */
+  /* o cartão e o leque SUBSTITUEM o #slots do HUD no celular */
   html.mobile.playing.armas #slots { display: none; }
-  /* o FPS/ping e os pontos do solo desciam por baixo da barra */
-  html.mobile.armas #fps { top: calc(var(--hudT) + var(--tcArma) + 6px); }
-  html.mobile.armas #score { top: calc(var(--hudT) + var(--tcArma) + 20px); }
+  html.mobile.armas:not(.playing) #slots { visibility: hidden; }
 
   /* AJUSTES DE TOQUE no menu: só existem no celular. O `<output>` mostra o
      valor do slider ao lado do rótulo (sensibilidade sem número é chute). */
@@ -1185,36 +1253,43 @@
 
   /* ================================================================
      HUD DE POLEGAR — só com `html.mobile`, porque só aí existe #touchUI
-     na tela para cobrir o HUD. Mapa do rodapé em landscape:
-       [ analógico ] ....... faixa livre (munição/chat) ....... [ botões ]
+     na tela para cobrir o HUD. O mapa da tela deitada:
+
+       minimapa · vida | contadores, barra de chefe |  chat INV ≡
+       missão / gás    |        dica (--dicaT)      |  pontos, saque
+       feed            |   banner · mensagem        |
+                       |           CRUZ             |  <- nada tocável aqui
+       feed            |   aviso de interação       |  situacionais
+       [ analógico ]   |    leque / [cartão]        |  [ botões ]
+
      Todo elemento ancorado numa borda usa --hudT/R/B/L, que já descontam
-     env(safe-area-inset-*).
+     env(safe-area-inset-*). test/hud-cruz-livre.test.js mede os retângulos
+     em seis telas.
      ================================================================ */
 
-  /* --- coluna esquerda no topo: minimapa, vida, itens --- */
+  /* --- coluna esquerda no topo: minimapa e vida --- */
   html.mobile #minimapWrap { left: var(--hudL); top: var(--hudT);
     width: var(--mm); height: var(--mm); border-width: 1px; box-shadow: none; }
   html.mobile #healthWrap { top: var(--hudT); bottom: auto;
-    left: calc(var(--hudL) + var(--mm) + 10px); width: clamp(96px, 26vw, 200px); }
+    left: calc(var(--hudL) + var(--mm) + 10px); width: var(--vidaW); }
   html.mobile #healthLabel { font-size: 9px; letter-spacing: 2px; margin-bottom: 3px; }
   html.mobile #healthBar { height: 7px; }
-  html.mobile #inv { bottom: auto; top: calc(var(--hudT) + 32px);
-    left: calc(var(--hudL) + var(--mm) + 10px); gap: 6px; }
-  html.mobile .invItem { padding: 3px 8px; font-size: 12px; }
-  html.mobile .invItem .ic { font-size: 13px; }
-  /* a letra da TECLA (G/Q) não existe no celular: o botão do cluster já
-     tem o mesmo ícone do contador, então a letra só promete tecla ausente */
-  html.mobile .invItem small { display: none; }
+  /* granadas e kits: o número mora no botão de cada um (js/touchcontrols.js) */
+  html.mobile #inv { display: none; }
 
   /* --- coluna esquerda, sob o minimapa: missão (solo) / mapa da zona (BR),
-         e o killfeed embaixo. O killfeed sai da direita porque lá moram o
-         roster e os toasts do BR — e para no `max-height` antes de encostar
-         no analógico. --- */
-  html.mobile #mission { left: var(--hudL); top: calc(var(--hudT) + var(--mm) + 40px);
-    max-width: clamp(118px, 32vw, 220px); font-size: 10.5px; letter-spacing: .5px; padding: 5px 8px; }
-  html.mobile #mission b { font-size: 9px; letter-spacing: 2px; }
-  html.mobile #brZoneMap { left: var(--hudL); top: calc(var(--hudT) + var(--mm) + 40px);
+         e o killfeed embaixo. O killfeed sai da direita porque lá moram os
+         toasts do BR — e para no `max-height` antes de encostar no
+         analógico. --- */
+  html.mobile #mission { left: var(--hudL); top: calc(var(--hudT) + var(--mm) + 8px);
+    max-width: clamp(118px, 32vw, 220px); font-size: 10.5px; letter-spacing: .5px; padding: 4px 8px; }
+  html.mobile #mission b { font-size: 9px; letter-spacing: 2px; margin-bottom: 1px; }
+  html.mobile #brZoneMap { left: var(--hudL); top: calc(var(--hudT) + var(--mm) + 8px);
     width: var(--zoneH); height: var(--zoneH); }
+  /* sem gás marcado o mapa e a pílula dele são uma caixa vazia (`semgas` é do
+     br-game.js); na nave e na queda ficam: é onde sai a rota */
+  html.mobile.semgas:not(.cai) #brZoneMap { visibility: hidden; }
+  html.mobile.semgas:not(.cai) #brZonePill { display: none; }
   /* ANCORADO PELO RODAPÉ + column-reverse, não pelo topo. O game.js dá
      `prepend` (mais novo primeiro no DOM) e mantém 5 entradas; em 360px de
      altura só cabem ~2. Ancorando pelo topo, as 3 sobrando transbordavam PARA
@@ -1226,7 +1301,11 @@
     top: auto; bottom: calc(var(--stickT) + 8px);
     flex-direction: column-reverse; gap: 4px;
     max-width: clamp(130px, 30vw, 240px); overflow: hidden;
-    max-height: min(96px, calc(100vh - var(--stickT) - var(--hudT) - var(--mm) - var(--zoneH) - 56px)); }
+    max-height: min(96px, calc(100vh - var(--stickT) - var(--hudT) - var(--mm) - var(--zoneH) - 24px)); }
+  /* linhas INTEIRAS: quatro em pé e no tablet, três no telefone deitado — o
+     recorte da caixa deixava a mais velha cortada ao meio */
+  html.mobile .kf:nth-child(n+5) { display: none; }
+  @media (max-height: 500px) { html.mobile .kf:nth-child(n+4) { display: none; } }
   /* uma linha por entrada (com reticências): dois nicks longos quebravam em 2
      linhas e comiam metade do espaço disponível */
   html.mobile .kf { font-size: 10.5px; padding: 3px 8px; border-left-width: 2px;
@@ -1234,105 +1313,173 @@
     animation-name: kfInL; }
   @keyframes kfInL { from { transform: translateX(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-  /* --- topo direita: fps, pontos, roster do BR --- */
-  html.mobile #fps { top: var(--hudT); right: var(--hudR); font-size: 10px; }
-  html.mobile #score { top: calc(var(--hudT) + 15px); right: var(--hudR);
+  /* --- coluna direita, sob os botões de sistema: fps, pontos (solo), saque
+         (BR). O placar de abates do BR só aparece com o inventário aberto e
+         para quem assiste: parado, ele tampava a metade da mira. --- */
+  html.mobile #fps { top: calc(var(--hudT) + var(--sis) + 4px); right: var(--hudR); font-size: 10px; }
+  html.mobile #score { top: calc(var(--hudT) + var(--sis) + 18px); right: var(--hudR);
     font-size: 11px; letter-spacing: 1px; }
   html.mobile #score b { font-size: 14px; }
-  html.mobile #brRoster { top: calc(var(--hudT) + var(--mm) + 40px); right: var(--hudR);
-    font-size: 10.5px; min-width: 104px; max-height: clamp(58px, 20vh, 130px); }
+  html.mobile #brRoster { top: calc(var(--hudT) + var(--sis) + 22px); right: var(--hudR);
+    font-size: 10.5px; min-width: 104px; max-height: clamp(58px, 24vh, 130px); }
+  html.mobile:not(.bandeja):not(.assiste) #brRoster { visibility: hidden; }
+  /* o mais novo EM CIMA (o jogo dá `appendChild`): o recorte come os velhos */
+  html.mobile #brToast { top: calc(var(--hudT) + var(--sis) + 22px); right: var(--hudR); bottom: auto;
+    flex-direction: column-reverse; justify-content: flex-end; font-size: 11px; max-height: 100px; overflow: hidden; }
+  html.mobile #brToast div { padding: 3px 9px; flex: none; }
+  html.mobile #brToast div:nth-last-child(n+4) { display: none; }
+  /* estrelas de PROCURADO: na coluna da vida, sob ela */
+  html.mobile #procurado { right: auto; left: calc(var(--hudL) + var(--mm) + 10px); top: calc(var(--hudT) + 36px); }
+  html.mobile #procurado svg { width: 17px; height: 17px; }
 
-  /* --- centro, LOGO ABAIXO da faixa do minimapa/vida ---
-     No topo (top: --hudT) a barra do boss, com 420px centrados, atravessava a
-     barra de VIDA: em 640px de largura a faixa superior não tem espaço
-     horizontal para os dois. Descer uma faixa resolve sem estreitar nada, e
-     nessa altura a coluna esquerda já acabou — a barra pode continuar larga.
-     A largura em vw ainda existe para não encostar no roster do BR à direita. */
-  html.mobile #bossWrap { top: calc(var(--hudT) + var(--mm) + 8px); width: min(420px, 62vw); }
-  html.mobile #bossName { font-size: clamp(9px, 2.6vmin, 15px);
-    letter-spacing: clamp(2px, .8vmin, 6px); margin-bottom: 4px; }
+  /* --- topo, entre a vida e os botões de sistema: contadores do BR e barra de
+         chefe. Embaixo deles, a linha das dicas. --- */
+  html.mobile #bossWrap, html.mobile #brTop, html.mobile #brBossBar { left: var(--faixaL); right: var(--faixaR);
+    width: auto; max-width: none; transform: none; }
+  html.mobile #bossWrap { top: calc(var(--hudT) + 2px); }
+  html.mobile #bossName { font-size: clamp(9px, 2.6vmin, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    letter-spacing: clamp(1px, .5vmin, 6px); margin-bottom: 4px; }
   html.mobile #bossBar { height: 8px; }
-  html.mobile #brTop { top: calc(var(--hudT) + var(--mm) + 8px); max-width: 62vw; }
-  html.mobile #brTop .pill { font-size: 11px; padding: 4px 11px; }
-  html.mobile #brBossBar { top: calc(var(--hudT) + var(--mm) + 40px); width: min(300px, 52vw); }
+  html.mobile #brTop { top: var(--hudT); justify-content: center; gap: 6px; }
+  /* a faixa é mais larga à direita: este calço traz os contadores para o meio
+     da TELA e encolhe quando a pílula do gás precisa do lugar */
+  html.mobile #brTop .pill { flex: none; }
+  html.mobile #brTop::after { content: ''; flex: 0 1 calc(var(--faixaL) - var(--faixaR)); }
+  html.mobile #brTop .pill { font-size: 11px; padding: 4px 10px; }
+  html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 32px); }
+  html.mobile #brBossBar .lbl { line-height: 1.2; }
 
-  /* --- faixa livre do rodapé: munição/velocímetro à direita do vão,
-         chat do BR à esquerda dele. Os dois SAEM de baixo do polegar. --- */
-  html.mobile #ammoWrap, html.mobile #speedo { right: var(--ammoR); bottom: var(--hudB); }
-  html.mobile #ammoMag, html.mobile #speedVal { font-size: clamp(22px, 5.6vmin, 34px); }
-  html.mobile #ammoReserve { font-size: 12px; letter-spacing: 1px; }
-  html.mobile #weaponName { font-size: 9px; letter-spacing: 2px; margin-top: 2px; }
+  /* --- munição: dentro do cartão da arma; o velocímetro toma o lugar dele
+         dirigindo e encosta nele voando (lá o cartão continua) --- */
+  #touchUI #ammoWrap { position: absolute; inset: 0; pointer-events: none;
+    display: grid; grid-template: 1fr auto / 1fr auto auto; align-items: end; column-gap: 4px;
+    padding: 5px 9px 5px 8px; font-weight: 400; text-align: right; }
+  html.mobile #ammoMag { grid-area: 1 / 2; font-size: max(21px, calc(var(--tcb) * 0.42)); letter-spacing: 0; line-height: .95; }
+  html.mobile #ammoReserve { grid-area: 1 / 3; font-size: max(11px, calc(var(--tcb) * 0.21)); letter-spacing: 0; line-height: 1.2; }
+  html.mobile #weaponName { grid-area: 2 / 1 / 3 / 4; font-size: max(8.5px, calc(var(--tcb) * 0.15)); letter-spacing: .06em;
+    margin: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
+  html.mobile #speedo { right: var(--cartaoR); bottom: var(--cartaoB); }
+  html.mobile #speedVal { font-size: clamp(22px, 7vmin, 44px); }
   html.mobile #speedo small { font-size: 9px; letter-spacing: 2px; }
-  /* a faixa livre vira TRÊS andares empilhados: munição no rodapé, chat acima,
-     toasts acima do chat. Lado a lado não cabe — reservar 96px à direita para
-     a munição deixava o chat cruzando "| 180 / FUZIL VAGALUME" por 19px. */
-  html.mobile #brChat { bottom: calc(var(--hudB) + 72px); width: auto; font-size: 11.5px;
+  html.mobile.voa #speedo { right: calc(var(--cartaoR) + var(--cartaoW) + 10px); }
+
+  /* --- chat do BR: um andar acima do cartão --- */
+  html.mobile #brChat { bottom: var(--cartaoT); width: auto; font-size: 11.5px;
     left: calc(var(--stickR) + 12px); right: calc(var(--ammoR) + 4px); }
   /* `justify-content: flex-end` num flex de altura limitada empacota as linhas
      no RODAPÉ: o recorte come as mais velhas (em cima) e a última mensagem
-     aparece inteira, na ordem natural do chat. Sem o teto, o log crescia até
-     cruzar os toasts. */
+     aparece inteira, na ordem natural do chat. */
   html.mobile #brChatLog { display: flex; flex-direction: column; justify-content: flex-end;
-    max-height: 46px; overflow: hidden; }
+    max-height: 44px; overflow: hidden;
+    /* mensagem de duas linhas empurra a de cima para fora: ela some esmaecendo */
+    -webkit-mask-image: linear-gradient(transparent, #000 6px); mask-image: linear-gradient(transparent, #000 6px); }
   html.mobile #brChatLog div { font-size: 11px; padding: 2px 8px; flex: none; }
-  /* mesmo truque do killfeed: o toast dá `appendChild` (mais novo por último),
-     então ancorar pelo rodapé + recortar corta os MAIS VELHOS no topo */
-  html.mobile #brToast { right: var(--ammoR); bottom: calc(var(--hudB) + 132px);
-    font-size: 11px; max-height: clamp(52px, 18vh, 120px); overflow: hidden; }
-  html.mobile #brToast div { padding: 3px 9px; flex: none; }
-  /* com o SEGUNDO ATIRAR ligado, o chat e os toasts sobem acima dele. O
-     "topo do 2º ATIRAR fica abaixo do chat" só valia com o botão de 48 px: no
-     tablet (V5, --tcb 74) ele tem 104 px e entrava 2376 px² no chat. */
-  html.mobile { --fireLTop: calc(env(safe-area-inset-bottom, 0px) + var(--tcEdgeY) + var(--tcb) * 1.4); }
-  html.mobile.fireL #brChat { bottom: max(calc(var(--hudB) + 72px), calc(var(--fireLTop) + 6px)); }
-  html.mobile.fireL #brToast { bottom: max(calc(var(--hudB) + 132px), calc(var(--fireLTop) + 66px)); }
-  /* ARSENAL COMPACTO. Esconder os slots apagava a ÚNICA leitura de qual arma
-     está ativa e de quais estão trancadas (🔒) — e no toque a troca é o botão
-     `swap`, que só anda pra frente: ciclar às cegas custa até 7 toques. O nome
-     completo sai (já está no #weaponName) e ficam número + cadeado, numa fita
-     horizontal no topo centro. Esse é o único vão livre em paisagem: minimapa
-     à esquerda, FPS/pontos à direita, controles todos embaixo. Continua dentro
-     de #hud (pointer-events: none), então não rouba dedo de ninguém. */
-  html.mobile #slots { right: auto; bottom: auto;
-    left: 50%; transform: translateX(-50%); top: var(--hudT);
-    flex-direction: row; align-items: center; gap: 3px;
-    max-width: 56vw; overflow: hidden; }
-  html.mobile .slot { font-size: 10px; letter-spacing: 1px; padding: 2px 5px;
+  /* com o SEGUNDO ATIRAR ligado, o chat começa à direita dele: subir punha as
+     mensagens na linha do aviso de interação */
+  html.mobile.fireL #brChat { left: calc(var(--stickR) + var(--tcGap) + var(--tcb) * 1.4 + 6px); }
+
+  html.mobile #slots { right: auto; bottom: auto; left: 50%; transform: translateX(-50%); top: var(--hudT);
+    flex-direction: row; align-items: center; gap: 3px; max-width: 56vw; overflow: hidden; }
+  html.mobile .slot { font-size: 10px; letter-spacing: 1px; padding: 2px 5px; animation: none;
     border-right: none; border-radius: 5px; background: rgba(8,12,18,0.66); }
+  html.mobile .slot.tranc { display: block; }
   html.mobile .slot b { margin-right: 0; opacity: .9; }
   html.mobile .slot .wn { display: none; }   /* ver updateSlotsHUD em game.js */
   html.mobile .slot.active { font-size: 11px; color: #ffd76a; background: rgba(255,182,66,0.34); }
 
-  /* --- avisos centrais: sobem para cima do cluster de botões --- */
-  html.mobile #prompt { bottom: calc(var(--clusterT) + 14px);
-    font-size: 12px; padding: 7px 13px; }
-  html.mobile #brSpect { bottom: calc(var(--clusterT) + 14px);
-    font-size: 12px; padding: 7px 16px; }
-  html.mobile #brHint { top: auto; bottom: calc(var(--clusterT) + 46px);
-    font-size: 12.5px; padding: 6px 13px; max-width: 76vw; }
-  html.mobile #centerMsg { top: 32%; font-size: 13px; letter-spacing: 1px; }
+  /* --- AVISOS. Os que se TOCAM (entrar no carro, abrir baú) moram logo abaixo
+         da cruz, nunca sobre ela: a 28 px do centro, com 44 px de altura. No
+         veículo o aviso de sair desce para cima do cartão, fora do caminho do
+         dedo que mira. Os que só se LEEM ficam acima da cruz. --- */
+  html.mobile #prompt, html.mobile #brHint.tocavel { top: calc(50% + 28px); bottom: auto; min-height: 44px; box-sizing: border-box;
+    font-size: 12.5px; line-height: 18px; padding: 12px 14px; white-space: nowrap; }
+  html.mobile:is(.dirige, .voa) #prompt { top: auto; left: auto; transform: none;
+    right: var(--cartaoR); bottom: calc(var(--cartaoT) + 4px); }
+  html.mobile.dirige #prompt { bottom: calc(var(--cartaoB) + clamp(22px, 7vmin, 44px) + 24px); }
+  html.mobile #brHint:not(.tocavel) { top: var(--dicaT); bottom: auto; font-size: 12.5px; padding: 6px 13px;
+    box-sizing: border-box; width: max-content; max-width: var(--dicaW); }   /* sem o width, o left: 50% limita a meia tela */
+  html.mobile #brSpect { bottom: calc(var(--hudB) + 6px); font-size: 12px; padding: 7px 16px; }
+  html.mobile #centerMsg { top: auto; bottom: calc(50% + 28px); max-width: 64vw; text-align: center;
+    font-size: 13px; line-height: 1.25; letter-spacing: 1px; }
+  html.mobile #banner { bottom: calc(50% + 64px); }
 
-  /* --- inventário: vai pra ESQUERDA e por cima dos controles. À direita ele
-         cobriria justamente o botão `inv` que o fecha. Ancorado no TOPO (e não
-         centrado): em 360px de altura, um painel centrado com altura de
-         inventário cheio invade o analógico por 44px — não há altura para
-         centrar. Em troca ele cobre o minimapa enquanto está aberto. --- */
-  html.mobile #invPanel { left: var(--hudL); right: auto; z-index: 70;
-    top: var(--hudT); transform: none;
-    width: min(64vw, 320px); overflow: hidden;
-    /* TETO PELO CLUSTER, não só pelo analógico: o painel vive dentro de #hud
-       (pointer-events: none), então cobrir um controle não o deixa "por cima"
-       — deixa o jogador apertando um botão que não vê. --ammoR já é a distância
-       da borda direita até um pouco antes do cluster. */
-    max-width: calc(100vw - var(--hudL) - var(--ammoR));
-    max-height: calc(100vh - var(--hudT) - var(--stickT) - 10px);
-    padding: 12px 14px; font-size: 12px; }
-  /* ...e pela barra de ARMAS no topo direito (C7): em 667 px o painel de
-     320 px entrava 36 px embaixo dos ícones — que ficam POR CIMA (#touchUI) */
-  html.mobile.armas #invPanel { max-width: min(calc(100vw - var(--hudL) - var(--ammoR)),
-    calc(100vw - var(--hudL) - var(--hudR) - var(--tcArmasW) - 8px)); }
-  html.mobile #invPanel h3 { font-size: 11px; letter-spacing: 2px; margin-bottom: 8px; }
-  html.mobile .invRow { padding: 3px 0; }
+  /* --- INVENTÁRIO: bandeja de 5 × 3 células sob o minimapa, com X. Dentro do
+         #touchUI (recebe o dedo) e acima das camadas do BR. Só na mão do
+         jogador: fecha no X, tocando no jogo, ao atirar e em toda troca de
+         situação (js/inventario.js). --- */
+  html.mobile #invPanel { left: var(--hudL); right: auto; z-index: 5; top: calc(var(--hudT) + var(--mm) + 8px); transform: none;
+    width: auto; max-width: none; max-height: none; overflow: visible; box-sizing: border-box;
+    padding: 4px; border: 0; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255,215,106,0.35);
+    font-size: 11px; pointer-events: auto; touch-action: none; }
+  html.mobile #invPanel h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+  html.mobile #invList { display: grid; gap: 4px; grid-template-columns: repeat(5, var(--cel)); grid-auto-rows: max(44px, calc(var(--cel) * 0.94)); }
+  /* como no .tcBtn: o alvo é o quadrado inteiro, o canto redondo é do ::before */
+  .invCel { position: relative; isolation: isolate; min-width: 0; padding: 0; margin: 0; border: 0; background: none;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+    --fundo: rgba(255,255,255,0.10); color: #eef5fc; font-family: inherit; line-height: 1; }
+  .invCel::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: 9px; background: var(--fundo); }
+  .invCel svg { width: 42%; height: 42%; pointer-events: none; }
+  .invCel svg.sil { width: 80%; height: 36%; margin-top: 5px; }
+  .invCel small { font-size: calc(var(--cel) * 0.168); font-weight: 700; letter-spacing: 0; max-width: 100%; overflow: hidden; white-space: nowrap; }
+  .invCel .qt { position: absolute; right: 5px; top: 4px; font-size: clamp(10px, 2.6vmin, 14px); font-weight: 800; }
+  .invCel .sil + .qt { right: auto; left: 5px; font-size: 9px; opacity: .7; }
+  .invCel.kit svg { color: #ff8478; }
+  .invCel.granada, .invCel.colete { cursor: default; --fundo: none; }   /* só leitura */
+  .invCel.colete svg { color: #7fc0ff; }
+  /* o X toma duas casas: é o maior alvo da bandeja */
+  .invCel.fecha { grid-area: 1 / 5 / 3 / 6; --fundo: rgba(255,120,100,0.26); color: #ffd9d2; }
+  .invCel.fecha svg { width: 48%; height: auto; aspect-ratio: 1; }
+  .invCel.mira { grid-area: 3 / 5; }
+  .invCel.ativa { --fundo: rgba(255,182,66,0.42); }
+  .invCel.ativa::before { box-shadow: inset 0 0 0 1px #ffd76a; }
+  .invCel.vazia, .invCel.tranc { opacity: .36; }
+  .invCel.on { --fundo: #ffd76a; color: #180d02; }
+  .invCel.on svg { stroke: none; }
+
+  /* ---- O QUE CADA SITUAÇÃO USA. As classes são de js/touchcontrols.js
+     (dirige, voa, assiste, cai, digita, leque) e js/inventario.js (bandeja).
+     `visibility`: nada muda de lugar quando a situação acaba. ---- */
+  html.mobile.dirige .tcBtn:is([data-act="fire"], [data-act="fireL"], [data-act="ads"], [data-act="reload"], [data-act="sight"],
+    [data-act="nade"], [data-act="crouch"], [data-act="swap"]),
+  html.mobile.voa .tcBtn:is([data-act="sight"], [data-act="nade"]),
+  html.mobile:is(.assiste, .cai) .tcBtn:not([data-act="jump"], [data-act="chat"], [data-act="pause"]),
+  html.mobile.assiste :is(#tcMove, #tcZona, #healthWrap, #crosshair),
+  html.mobile.cai #crosshair { visibility: hidden; }
+  /* dirigindo, o PULAR é o freio de mão */
+  html.mobile.dirige .tcBtn[data-act="jump"]::after { content: 'FREIO'; font-size: clamp(10px, 2.6vmin, 15px); letter-spacing: .04em; }
+  html.mobile.dirige .tcBtn[data-act="jump"] .ic { display: none; }
+  /* aberto o leque ou a bandeja, o que passaria por baixo dela sai */
+  html.mobile.leque :is(#prompt, #brHint, #brChat, #killfeed),
+  html.mobile.bandeja :is(#prompt, #brHint, #brToast, #killfeed, #mission, #brZoneMap, #passos) { visibility: hidden; }
+  /* digitando no chat, o dedo na esquerda é do campo de texto, que toma o
+     lugar do feed */
+  html.mobile.digita #tcZona { pointer-events: none; }
+  html.mobile.digita #killfeed { visibility: hidden; }
+
+  /* deitado, o aviso de entrar/abrir cresce para a ESQUERDA: centrado, o nome
+     comprido ("ENTRAR — CAMINHÃO MILITAR") entrava na coluna dos botões */
+  @media (orientation: landscape) {
+    html.mobile #prompt, html.mobile #brHint.tocavel { left: auto; right: max(var(--ammoR), calc(50% - 104px)); transform: none; }
+  }
+  /* no telefone deitado o feed divide a altura com ele: sobe e fica com dois */
+  @media (orientation: landscape) and (max-height: 500px) {
+    html.mobile.aviso:not(.dirige):not(.voa) #killfeed { bottom: calc(50% - 17px); }
+    html.mobile.aviso:not(.dirige):not(.voa) .kf:nth-child(n+3) { display: none; }
+  }
+
+  /* telefone pequeno deitado (667 × 375): a faixa do topo é estreita e o vão do
+     rodapé também */
+  @media (orientation: landscape) and (max-width: 760px) {
+    html.mobile { --dicaT: calc(var(--hudT) + 84px); --vidaW: 22vw; }
+    html.mobile #prompt, html.mobile #brHint.tocavel { top: calc(50% + 21px); }
+    html.mobile #brToast, html.mobile #brRoster { top: calc(var(--hudT) + var(--sis) + 34px); }
+    html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 51px); }
+  }
+
+  /* com o recorte do iPhone (812 × 375) o leque chega ao SEGUNDO ATIRAR */
+  @media (orientation: landscape) and (max-width: 830px) { html.mobile.leque #tcBtnsL { visibility: hidden; } }
 
   /* --- morte --- */
   html.mobile #deathScreen { text-align: center;
@@ -1357,8 +1504,9 @@
   html.mobile #prompt { z-index: 3; }
   html.mobile #prompt.tocavel, html.mobile #brHint.tocavel { pointer-events: auto; touch-action: none;
     cursor: pointer; border: 1px solid rgba(255,215,106,0.65); }
+  html.mobile #prompt.on, html.mobile #brHint.on { background: rgba(120,78,16,0.92); }
   html.mobile #brHint.tocavel { z-index: 61; }
-  html.mobile #invPanel { background: rgba(8,12,20,0.94); }
+  html.mobile #invPanel { background: rgba(8,12,20,0.88); }
   html.mobile #brTop .pill { background: rgba(8,12,18,0.8); }
   html.mobile .brPanel { background: rgba(5,9,14,0.97); }
 
@@ -1478,44 +1626,39 @@
     html.mobile.portraitok {
       --tcb: clamp(44px, 13vmin, 60px);
       --tcClusterW: calc(var(--tcb) * 4 + var(--tcGap) * 3);
-      --tcClusterH: calc(var(--tcb) * 5 + var(--tcGap) * 4);
+      --tcClusterH: calc(var(--tcb) * 4 + var(--tcGap) * 3);
+      /* em pé o cartão da arma sobe para cima do cluster, na borda direita */
+      --cartaoR: var(--hudR);
+      --cartaoB: calc(var(--clusterT) + 8px); --lequeC: var(--tcb);
+      /* e a faixa dos contadores desce para baixo do minimapa, na largura toda */
+      --faixaL: var(--hudL); --faixaR: var(--hudR);
+      /* a dica, na largura toda, embaixo do mapa da zona e dos itens ganhos */
+      --dicaT: calc(var(--hudT) + var(--mm) + 162px); --dicaW: calc(100vw - 16px);
     }
     html.mobile.portraitok #tcBtns {
       grid-template-columns: repeat(4, var(--tcb));
-      grid-template-rows: repeat(5, var(--tcb));
+      grid-template-rows: repeat(4, var(--tcb));
       grid-template-areas:
-        "chat   pause  inv    med"
-        "sight  eat    use    nade"
-        "swap   crouch ads    ads"
+        "eat    med    use    nade"
+        "sight  crouch ads    ads"
         "reload jump   fire   fire"
         ".      .      fire   fire"; }
-    /* a área de mira não pode ser "metade direita" numa tela em pé: o polegar
-       direito mal alcança o meio. Vira a metade de CIMA, acima dos controles. */
-    html.mobile.portraitok #tcLook { width: auto; left: env(safe-area-inset-left, 0px);
-      bottom: calc(var(--clusterT) + 8px); }
-    html.mobile.portraitok #ammoWrap,
-    html.mobile.portraitok #speedo { right: var(--hudR); bottom: calc(var(--clusterT) + 8px); }
-    html.mobile.portraitok #brChat { left: var(--hudL); right: var(--hudR);
-      bottom: calc(var(--clusterT) + 74px); }
-    html.mobile.portraitok #brToast { right: var(--hudR);
-      bottom: calc(var(--clusterT) + 134px); }
-    html.mobile.portraitok #prompt,
-    html.mobile.portraitok #brSpect { bottom: calc(var(--clusterT) + 66px); }
-    html.mobile.portraitok #brHint { bottom: calc(var(--clusterT) + 98px); }
-    /* o arsenal cabe inteiro numa tela estreita se ceder o centro */
-    html.mobile.portraitok #slots { max-width: calc(100vw - var(--hudL) - var(--hudR)); }
-    /* ARMAS em pé: a faixa do topo (minimapa + vida) não tem largura pra 8
-       ícones de 44 px ao lado. A barra ganha a PRÓPRIA faixa no topo e tudo que
-       se ancora em --hudT desce junto — a altura é o recurso que sobra em pé. */
-    html.mobile.portraitok.armas {
-      --tcArmasH: var(--tcArma);
-      --hudT: calc(env(safe-area-inset-top, 0px) + 6px + var(--tcArmasH) + 6px);
-    }
-    html.mobile.portraitok.armas #tcArmas { display: grid; top: calc(env(safe-area-inset-top, 0px) + 6px);
-      left: var(--hudL); right: var(--hudR); justify-content: center;
-      grid-template-columns: repeat(8, var(--tcArma)); }
-    html.mobile.portraitok.armas #fps { top: var(--hudT); }
-    html.mobile.portraitok.armas #score { top: calc(var(--hudT) + 15px); }
+    html.mobile.portraitok #tcZona { width: 40%; top: auto; height: var(--clusterT); }
+    /* em pé o leque abre EMBAIXO do cartão, no lugar das duas fileiras de cima
+       dos botões: acima dele está a cruz */
+    html.mobile.portraitok #tcArmas { right: calc(env(safe-area-inset-right, 0px) + var(--tcEdgeX));
+      bottom: calc(var(--pe) + (var(--tcb) + var(--tcGap)) * 2); gap: var(--tcGap); grid-auto-rows: var(--tcb); }
+    html.mobile.portraitok.leque .tcBtn:is([data-act="eat"], [data-act="med"], [data-act="use"], [data-act="nade"],
+      [data-act="sight"], [data-act="crouch"], [data-act="ads"]) { visibility: hidden; }
+    html.mobile.portraitok #brTop, html.mobile.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 8px); }
+    html.mobile.portraitok #brBossBar, html.mobile.br.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 40px);
+      left: calc(var(--hudL) + var(--zoneH) + 8px); }
+    html.mobile.portraitok #mission, html.mobile.portraitok #brZoneMap { top: calc(var(--hudT) + var(--mm) + 44px); }
+    html.mobile.portraitok #brToast, html.mobile.portraitok #brRoster { top: calc(var(--hudT) + var(--mm) + 74px); }
+    html.mobile.portraitok #invPanel { top: calc(var(--hudT) + var(--mm) + 74px); }
+    html.mobile.portraitok #brChat { left: var(--hudL); right: var(--hudR); bottom: calc(var(--cartaoT) + 2px); }
+    html.mobile.portraitok #brSpect { bottom: calc(var(--clusterT) + 8px); }
+    html.mobile.portraitok.bandeja #brRoster { top: calc(var(--hudT) + var(--mm) + 100px + var(--cel) * 3); }
     /* SEGUNDO ATIRAR em pé: à direita do analógico ele sentava em cima do
        RECARREGAR (em 390 px sobram 32 px entre o analógico e o cluster) —
        medido: ⟳ com 36 px úteis. Em pé ele sobe para CIMA do analógico, no
@@ -1523,11 +1666,20 @@
     html.mobile.portraitok #tcBtnsL { left: calc(env(safe-area-inset-left, 0px) + var(--tcEdgeX));
       bottom: calc(var(--stickT) + var(--tcGap)); }
     html.mobile.portraitok.fireL #killfeed { bottom: calc(var(--stickT) + var(--tcb) * 1.4 + 16px); }
+    html.mobile.portraitok.fireL .kf:nth-child(n+4) { display: none; }
+    html.mobile.portraitok.fireL #brChat { left: var(--hudL); }
   }
-  /* em pé e estreito (360 px): 8 × 44 não cabem numa linha — duas de quatro */
-  @media (orientation: portrait) and (max-width: 388px) {
-    html.mobile.portraitok.armas { --tcArmasH: calc(var(--tcArma) * 2 + var(--tcArmaGap)); }
-    html.mobile.portraitok.armas #tcArmas { grid-template-columns: repeat(4, var(--tcArma)); }
+  /* telefone curto em pé (375 × 667): entre a cruz e o cartão não cabe uma
+     linha — o aviso e o chat vão para o lado do cartão, um de cada vez */
+  @media (orientation: portrait) and (max-height: 740px) {
+    html.mobile.portraitok { --aoLado: calc(var(--cartaoR) + var(--cartaoW) + 8px); }
+    html.mobile.portraitok #brChat { right: var(--aoLado); bottom: var(--cartaoB); }
+    html.mobile.portraitok:not(.dirige):not(.voa) #prompt, html.mobile.portraitok #brHint.tocavel { top: auto; left: auto; transform: none;
+      right: var(--aoLado); bottom: var(--cartaoB); max-width: calc(100vw - var(--aoLado) - var(--hudL));
+      white-space: normal; font-size: 11.5px; line-height: 14px; padding: 8px 10px; }
+    html.mobile.portraitok.aviso #brChat, html.mobile.portraitok.bandeja #brRoster { visibility: hidden; }
+    html.mobile.portraitok.digita #brChatLog { max-height: 20px; }
+    html.mobile.portraitok.fireL .kf:nth-child(n+2) { display: none; }
   }
 
   /* landscape curto: com os controles em 44-48px as 7 linhas de CONFIGURAÇÕES
