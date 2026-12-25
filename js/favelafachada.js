@@ -74,7 +74,7 @@ function trechos(K, { a0, a1, y, pt, livre, marcas }) {
   const out = [];
   for (let u = a0 + 0.35, ini = null; ; u += 0.2) {
     const fim = u > a1 - 0.35, [px, pz] = pt(u, 0.3);
-    const ok = !fim && K.heightAt(px, pz) < y + 0.3 && livre(u, y + 1.2, 0.3) && livre(u, y + 2.0, 0.3) && livre(u, y + 1.6, 0.12) && !livre(u, y + 1.6, -0.05) && !marcas.some(m => cruza(m, u, u, y, y + 2.3, 0.2));
+    const ok = !fim && !marcas.some(m => cruza(m, u, u, y, y + 2.3, 0.2)) && K.heightAt(px, pz) < y + 0.3 && !livre(u, y + 1.6, -0.05) && livre(u, y + 1.2, 0.3) && livre(u, y + 2.0, 0.3) && livre(u, y + 1.6, 0.12);
     if (ok && ini === null) ini = u;
     if (!ok && ini !== null) { if (u - 0.2 - ini > 0.8) out.push([ini, u - 0.2]); ini = null; }
     if (fim) return out;

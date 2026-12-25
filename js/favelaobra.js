@@ -61,10 +61,10 @@ export class Obra {
   quad(a, b, c, d, e, uv, sombra = false, n) {
     if (!n) {                                                       // pelas diagonais: vale também quando dois cantos coincidem
       const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2]; n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-      const l = Math.hypot(...n); if (l < 1e-9) return; n = [n[0] / l, n[1] / l, n[2] / l];   // normal nula vira NaN no shader, e o bloom apaga a tela inteira
+      const l = Math.hypot(n[0], n[1], n[2]); if (l < 1e-9) return; n = [n[0] / l, n[1] / l, n[2] / l];   // normal nula vira NaN no shader, e o bloom apaga a tela inteira
     }
-    const [u0, v0, u1, v1] = uv || [0, 0, 0, 0];
-    const i = this.ponto(...a, ...n, u0, v0, e, e.ao0); this.ponto(...b, ...n, u1, v0, e, e.ao0); this.ponto(...c, ...n, u1, v1, e, e.ao); this.ponto(...d, ...n, u0, v1, e, e.ao);
+    const [u0, v0, u1, v1] = uv || [0, 0, 0, 0], [x, y, z] = n, i = this.ponto(a[0], a[1], a[2], x, y, z, u0, v0, e, e.ao0);      // sem espalhar os vetores: é por aqui que passa quase todo vértice do morro
+    this.ponto(b[0], b[1], b[2], x, y, z, u1, v0, e, e.ao0); this.ponto(c[0], c[1], c[2], x, y, z, u1, v1, e, e.ao); this.ponto(d[0], d[1], d[2], x, y, z, u0, v1, e, e.ao);
     this.tri(i, i + 1, i + 2, sombra); if (!igual(a, d) && !igual(c, d)) this.tri(i, i + 2, i + 3, sombra);
   }
   /* face alinhada aos eixos: `fixo` é o plano; u corre em z (L, O) ou em x (N, S, T, B) */

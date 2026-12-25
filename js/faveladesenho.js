@@ -107,7 +107,7 @@ function arruma(K) {
   const G = 4, grade = new Map();
   for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
   const perto = (x, z) => grade.get(Math.floor(x / G) * 1000 + Math.floor(z / G)) || [];
-  K.dentroDePeca = (x, y, z) => perto(x, z).some(b => !b.noBullet && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1);
+  K.dentroDePeca = (x, y, z) => { for (const b of perto(x, z)) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1 && !b.noBullet) return true; return false; };
   /* face de móvel a menos de 10 cm da parede ou do chão: do lado de cá ninguém a vê */
   const _q = [0, 0, 0];
   K.colada = (lado, f, u0, u1, v0, v1) => {
@@ -132,7 +132,7 @@ function arruma(K) {
       R.push([a0, a1, c0, c1]);
     }
     if (R.length < 2) return R.length;
-    const corte = (k, a, b_) => [a, ...R.flatMap(r => [r[k], r[k + 1]]).filter(q => q > a && q < b_).sort((p, q) => p - q), b_], us = corte(0, u0, u1), vs = corte(2, v0, v1);
+    const corte = (k, a, b_) => { const l = [a, b_]; for (const r of R) { if (r[k] > a) l.push(r[k]); if (r[k + 1] < b_) l.push(r[k + 1]); } return l.sort((p, q) => p - q); }, us = corte(0, u0, u1), vs = corte(2, v0, v1);
     for (let i = 1; i < us.length; i++) for (let k = 1; k < vs.length; k++) { const u = (us[i - 1] + us[i]) / 2, v = (vs[k - 1] + vs[k]) / 2; if (!R.some(r => u > r[0] && u < r[1] && v > r[2] && v < r[3])) return 1; }
     return 2;
   };
