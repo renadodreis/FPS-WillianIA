@@ -18,7 +18,14 @@
    5. árvore decidida pelo relevo novo: 61 em lugar novo;
    6. `antesDaFavela` só até a cerca: erra 20,84 m;
    7. baú com a cota de baixo: a 0,65 m do chão;
-   8. sem os pisos em `plataformas` (server.js): 5,69 m entre cliente e servidor.
+   8. sem os pisos em `plataformas` (server.js): 5,69 m entre cliente e servidor;
+   9. o morro começando em x = 450 em todo z (`PE_DO_MORRO`): 5,2 m de barranco à mostra;
+  10. sem as casas da rua: frente aberta em z -37,7; arrimo na cota fixa, sem seguir a rua
+      da semente: frente aberta em z 59,3 na 1174428396;
+  11. sem os degraus das bocas (`BOCAS` vazia): 2,01 m de terra dentro do beco N5; com a rampa
+      do pé no chão do beco: o pé a 1,01 m do degrau;
+  12. a mata subindo já atrás da parede da mansão: 0,65 m de terra dentro da garagem;
+  13. a viela da S2 na célula da escadaria (z 28,7): 0,54 m de terra por cima dos degraus.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -32,6 +39,8 @@ const semente = k => (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0;
 /* com torre, cabana ou ruína dentro do morro antes de ele existir (varredura de 3000) */
 const COM_SITIO = [2009336932, 1732074734, 2577816642, 3608476908];
 const Z0 = -38.1, Z1 = 88.4;
+/* doze, com as duas em que a pista mais sobe (4,3 m no norte e 5,8 no sul) e mais desce entre a entrada e as pontas */
+const BEIRA = [424242, 1174428396, 3591341525, 3293651375, ...Array.from({ length: 8 }, (_, k) => semente(k + 1))];
 
 let Fav, Par, Ob, CFG;
 before(async () => { [Fav, Par, Ob, { CFG }] = await Promise.all(['favela.js', 'paredes.js', 'obstaculos.js', 'config.js'].map(importar)); });
@@ -82,6 +91,62 @@ describe('Morro do Vagalume: o sítio', () => {
       }
       assert.ok(fora < 1e-6 && dentro < 1e-6, `semente ${s}: mexeu ${fora.toFixed(3)} m fora do morro; antesDaFavela erra ${dentro.toFixed(3)} m`);
       assert.ok(subiu > 10, `semente ${s}: o morro só subiu ${subiu.toFixed(1)} m`);
+    }
+  });
+
+  it('a beira da estrada não tem barranco: onde o morro sobe, quem segura é casa ou muro de arrimo', async () => {
+    const segura = p => p.parte === 'arrimo' || p.parte === 'casa' || p.parte === 'fundacao';
+    const ENCOSTA = 0.7;         // 35°: acima disso é degrau de terra; abaixo é rampa de subir a pé (a do largo chega a 1,5 m)
+    for (const s of BEIRA) {
+      const t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt), E = eixo(t), antes = relevoDeAntes(t), solidas = m.pecas.filter(p => !p.movel && p.x0 < 492 && p.parte !== 'contraforte'); let pior = 0, onde = '';
+      for (let z = Z0 + 0.4; z < Z1 - 0.3; z += 0.5) {
+        const aqui = E.filter(q => Math.abs(q[1] - z) < 0.5), borda = aqui.reduce((a, q) => a + q[0], 0) / aqui.length + 5.4, rua = t.heightAt(borda, z), posto = x => t.heightAt(x, z) - Math.max(rua, antes(x, z));      // quanta terra o morro pôs ali
+        /* do asfalto até 4 m para dentro da linha das casas, ou até a primeira parede; fora do largo e das duas vielas dele, tem de haver uma */
+        let fechada = z > -0.5 && z < 42.4;
+        for (let x = borda; x < Fav.frenteEm(z) + 4; x += 0.25) {
+          const h = t.heightAt(x, z), muro = solidas.find(p => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && p.y0 < h + 0.3 && p.y1 > h + 1.2);
+          if (!muro) { if (posto(x) > pior && t.slopeAt(x, z) > ENCOSTA) { pior = posto(x); onde = `(${x.toFixed(1)}, ${z.toFixed(1)})`; } continue; }
+          fechada = true; let atras = -Infinity; for (let u = 0; u <= 1.5; u += 0.25) atras = Math.max(atras, posto(x + u));
+          if (atras > 1.2) assert.ok(segura(muro) && muro.y1 >= t.heightAt(Math.min(muro.x1, x + 1.5), z), `semente ${s}: ${muro.parte} não segura o morro em (${x.toFixed(1)}, ${z.toFixed(1)})`);
+          break;
+        }
+        assert.ok(fechada, `semente ${s}: a frente está aberta em z ${z.toFixed(1)}`);
+      }
+      assert.ok(pior <= 1.2, `semente ${s}: ${pior.toFixed(1)} m de barranco à mostra em ${onde}`);
+      assert.ok(m.arrimos.length >= 8 && m.arrimos.every(a => a.y1 - a.y0 > 1.2 && m.pecas.some(p => p.parte === 'contraforte' && p.x0 < a.x - 0.2 && p.x1 >= a.x - 0.02 && p.z0 >= a.z0 - 0.02 && p.z1 <= a.z1 + 0.02)), `semente ${s}: arrimo sem contraforte ou enterrado`);
+    }
+  });
+
+  it('em beco, viela, escada, largo, adro e casa a terra fica debaixo do piso: de 0,5 em 0,5 m, na largura toda', async () => {
+    for (const s of BEIRA) {
+      const t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt), y0 = t.heightAt.favela.y0; let n = 0, pior = 0, erro = '';
+      const acusa = (v, txt) => { if (v > pior) { pior = v; erro = `semente ${s}, ${txt}`; } };
+      const cobertura = m.pecas.filter(p => (p.parte === 'degrau' || p.parte === 'aterro') && !p.movel), pecaEm = (x, z) => cobertura.reduce((y, p) => (!p.casa && x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 ? Math.max(y, p.y1) : y), -Infinity);
+      /* `folga`: quanto a terra pode passar do piso; `vazio`: quanto o piso pode ficar acima dela sem peça embaixo */
+      const passa = (nome, q, piso, folga = 0.05, vazio = 0.1) => {
+        const nx = Math.ceil((q.x1 - q.x0) / 0.5), nz = Math.ceil((q.z1 - q.z0) / 0.5), e = 0.01;
+        for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) {
+          const x = q.x0 + e + (q.x1 - q.x0 - 2 * e) * i / nx, z = q.z0 + e + (q.z1 - q.z0 - 2 * e) * j / nz, h = t.heightAt(x, z), p = pecaEm(x, z), y = Math.max(piso(x, z), p); n++;
+          if (h - y > folga) acusa(h - y, `${nome}: a terra passa ${(h - y).toFixed(2)} m do piso em (${x.toFixed(1)}, ${z.toFixed(1)})`);
+          if (p === -Infinity && y - h > vazio) acusa(y - h, `${nome}: o piso está ${(y - h).toFixed(2)} m no ar em (${x.toFixed(1)}, ${z.toFixed(1)})`);
+        }
+      };
+      const reta = (q, eixo) => (x, z) => q.y0 + (q.y1 - q.y0) * (eixo === 'x' ? (x - q.x0) / (q.x1 - q.x0) : (z - q.z0) / (q.z1 - q.z0));
+      for (const v of m.vias) passa(`beco ${v.id}`, v, () => v.y);
+      for (const q of m.escadarias) { const naRua = q.uso === 'viela' && q.x0 < 466; passa(`escada ${q.uso} de z ${q.z0}`, q, reta(q, 'x'), naRua ? 0.3 : 0.05, naRua ? 0.7 : 0.1); }      // as duas vielas da rua acompanham a calçada, que tem caimento
+      for (const q of m.ladeiras) passa(`ladeira do ${q.id}`, q, reta(q, 'z'));
+      for (const q of cobertura) passa(`${q.parte} ${q.casa || ''}`, q, () => q.y1, 0.02, Infinity);
+      for (const c of m.casas) if (c.entravel) passa(`casa ${c.id}`, c, () => c.y0, 0, Infinity);
+      passa('adro', { x0: 485.7, x1: 489, z0: 20, z1: 35.6 }, () => y0 + 10.5); passa('campinho', m.marcos.campinho, () => m.marcos.campinho.y);
+      /* o largo: do ponto em que o morro começa a mexer no relevo ao pé da escadaria, 10 m sem lombada (0,23 m na pior de 44 sementes) */
+      for (let z = 5; z <= 40; z += 0.5) { const teto = Math.max(t.heightAt(450, z), t.heightAt(460, z)); passa('largo', { x0: 450, x1: 460, z0: z, z1: z + 0.03 }, () => teto, 0.25, Infinity); }
+      /* nas bocas o pé fica no degrau: a rampa em que ele sobe passa no meio deles */
+      for (const b of m.bocas) for (let z = b.z0 + 0.1; z < b.z1; z += 0.25) for (let x = b.x0 + 0.4; x < b.x1 - 0.3; x += 0.4) {
+        const degrau = pecaEm(x, z); let pe = t.heightAt(x, z);
+        for (const q of m.pisos) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) { const h = q.ramp ? reta(q, q.axis)(x, z) : q.y; if (h < degrau + 0.5) pe = Math.max(pe, h); }
+        if (Math.abs(degrau - pe) > 0.36) acusa(Math.abs(degrau - pe), `boca do ${b.id}: o pé a ${(degrau - pe).toFixed(2)} m do degrau em (${x.toFixed(1)}, ${z.toFixed(1)})`);
+      }
+      assert.equal(erro, ''); assert.ok(n > 6000, `só ${n} amostras`);
     }
   });
 
