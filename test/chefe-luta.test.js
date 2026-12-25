@@ -82,6 +82,8 @@ describe('O dono do morro', () => {
     const lutas = async (n, op, mundo) => { const L = []; for (let s = 1; s <= n; s++) L.push(lutar(await noChefe(M, { semente: s, ...mundo }), { semente: s, comeco: HALL, ...op })); return L; };
     const bom = await lutas(8, { erro: 1.7, reacao: 0.25, desvio: 0.25 }), comum = await lutas(12);
     const parado = await lutas(4, { parado: true, ate: 60, comeco: PORTA }, { guardas: 0 }), firme = await lutas(4, { parado: true, ate: 60, comeco: PORTA, erro: 1.1, reacao: 0.2 }, { guardas: 0, armadura: 100 });
+    /* de tocaia no hall ele leva 80 s para dar com o jogador; na janela, 45 */
+    const hall = await lutas(5, { parado: true, ate: 130 }, { guardas: 0 }), janela = await lutas(5, { parado: true, ate: 100, comeco: JANELA, erro: 1.1, reacao: 0.2 }, { guardas: 0, armadura: 100 });
     const conta = L => L.map(f => `${f.venceu ? 'V' : 'M'}${f.dura.toFixed(0)}s/${f.dano}`).join(' ');
     const dura = L => mediana(L.filter(f => f.venceu).map(f => f.dura));
     assert.ok(bom.filter(f => f.venceu).length >= 6, 'quem atira bem: ' + conta(bom)); assert.ok(comum.filter(f => f.venceu).length >= 8, 'o comum: ' + conta(comum));
@@ -91,6 +93,8 @@ describe('O dono do morro', () => {
     /* com 150 de vida ele fugia para o jardim, e quem tinha a mão firme e não saía da porta ficava ali o resto da
        partida, sem vencer nem perder. Agora a granada entra rolando, sem que ele apareça */
     assert.ok(![...parado, ...firme].some(f => f.venceu), `parado venceu: ${conta(parado)} | ${conta(firme)}`); assert.ok([...parado, ...firme].filter(f => f.morreu).length >= 7, `parado sobreviveu 60 s: ${conta(parado)} | ${conta(firme)}`);
+    /* saindo à procura, ele dava com quem esperava na mira, e ali morria: 7 de 12 no hall, 12 de 12 na janela com a mão firme */
+    assert.ok(hall.filter(f => f.morreu).length >= 4 && janela.filter(f => f.morreu).length >= 4, `de tocaia ele é presa fácil: hall ${conta(hall)} | janela ${conta(janela)}`);
   });
 
   it('a reta vermelha mostra de onde e para onde ele vai atirar, quase um segundo antes, e quem anda de lado sai dela', async () => {
@@ -302,19 +306,32 @@ describe('O dono do morro', () => {
   });
 
   /* quem espera na mira da porta não o vê: a granada cai do lado de dentro e rola até ele. Sem rolar, da sacada e do
-     corredor não havia arco que servisse, e ele aparecia para levar tiro */
+     corredor não havia arco que servisse, e ele aparecia para levar tiro. Caindo só nos nós do caminho, no hall e na
+     janela também não: ali quem esperava de tocaia vencia sempre. `meia`: a granada tem 19 cm de grossura */
   it('contra quem o espera na mira da porta, a granada entra rolando antes dele, sem atravessar parede', async () => {
-    for (const [nome, de] of [['do corredor', { x: 535.1, y: 56.48, z: 18.2 }], ['da ponta da sacada', { x: 522.9, y: 56.48, z: 33.5 }]]) {
-      const P = await palco({ semente: 2 }), p = P.C.e.group.position, G = P.C.granada, olho = new P.THREE.Vector3(), alvo = new P.THREE.Vector3(), antes = new P.THREE.Vector3(); P.em(PORTA); P.andar(7); const t0 = P.t; let saiu = null, longe = 0, passo = 0;
+    const RUA = { x: 523.4, y: 52.4, z: 39.6 }, PONTA = { x: 522.9, y: 56.48, z: 33.5 }, meia = [-0.09, 0, 0.09];
+    for (const [nome, onde, de] of [['do corredor', PORTA, { x: 535.1, y: 56.48, z: 18.2 }], ['da ponta da sacada', PORTA, PONTA], ['da ponta da sacada, na janela', JANELA, PONTA], ['da varanda de baixo, no hall', HALL, RUA]]) {
+      const P = await palco({ semente: 2 }), p = P.C.e.group.position, G = P.C.granada, olho = new P.THREE.Vector3(), alvo = new P.THREE.Vector3(), antes = new P.THREE.Vector3(); P.em(onde); P.andar(7); const t0 = P.t; let saiu = null, longe = 0, passo = 0;
       P.andar(24, t => {
         p.set(de.x, de.y, de.z); olho.set(P.player.pos.x, P.player.pos.y + 1.62, P.player.pos.z); for (const h of [1, 1.7, 2]) assert.ok(P.S.segBlocked(olho, alvo.set(p.x, p.y + h, p.z)), 'cenário: dali se vê o jogador');
         if (!G.viva || t - t0 < 3) return !P.estouros.length;
         if (saiu === null) { saiu = t; antes.copy(G.p); }
-        assert.ok(!P.S.segBlocked(antes, G.p), `${nome}: atravessou a parede em ${G.p.toArray().map(v => v.toFixed(1))}`);
+        for (const m of meia) assert.ok(!P.S.segBlocked(olho.set(antes.x, antes.y + m, antes.z), alvo.set(G.p.x, G.p.y + m, G.p.z)), `${nome}: atravessou a parede em ${G.p.toArray().map(v => v.toFixed(1))}`);
         passo = Math.max(passo, antes.distanceTo(G.p)); if (G.p.y - P.player.pos.y < 0.2) longe = Math.max(longe, plano(G.p, P.player.pos)); antes.copy(G.p); return true;
       });
-      assert.ok(saiu !== null, `${nome}: 24 s, e nenhuma granada em quem espera na porta`); assert.ok(longe > 2, 'caiu direto em cima dele: o caso não mede a que rola'); assert.ok(passo < 0.6, `pulou ${passo.toFixed(1)} m num quadro`);
+      assert.ok(saiu !== null, `${nome}: 24 s, e nenhuma granada em quem o espera`); assert.ok(longe > 1, `${nome}: caiu a ${longe.toFixed(1)} m dele: o caso não mede a que rola`); assert.ok(passo < 0.6, `pulou ${passo.toFixed(1)} m num quadro`);
       const [q] = P.estouros; assert.ok(plano(q.p, P.player.pos) < 0.4, `parou a ${plano(q.p, P.player.pos).toFixed(1)} m dele`); assert.ok(q.t - saiu > 2.7, `${(q.t - saiu).toFixed(1)} s para sair do círculo`);
+    }
+  });
+
+  /* quem entra e se cala antes de aparecer: ele descia direto para a mira de quem o esperava no hall. A granada vai antes,
+     para onde ele o ouviu entrar, que é o que ele sabe: não para onde o jogador foi depois */
+  it('quem entrou e ele nunca viu também recebe a granada antes de ele chegar, e onde entrou', async () => {
+    for (const semente of [1, 2, 3]) for (const depois of [null, GARAGEM]) {
+      const P = await palco({ semente }), e = P.C.e, G = P.C.granada; P.em(HALL); P.andar(2); if (depois) P.em(depois); let saiu = null, onde = 99;
+      P.andar(58, t => { if (G.viva) { saiu = t; onde = plano(G.para, HALL); } return saiu === null && e.losT < t - 0.1; });
+      assert.ok(saiu !== null && saiu > 25, `semente ${semente}: ${saiu === null ? 'chegou sem mandar a granada' : 'granada aos ' + saiu.toFixed(0) + ' s, antes de a espera acabar'}`);
+      assert.ok(onde < 0.6, `ela foi para ${onde.toFixed(1)} m de onde o jogador entrou${depois ? ', e ele já não está lá' : ''}`);
     }
   });
 

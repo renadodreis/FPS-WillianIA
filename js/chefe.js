@@ -208,28 +208,42 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   }
 
   /* ================= GRANADA ================= */
-  const ACIMA = 1.9, ROLA_M = 5.5;
+  const ACIMA = 1.9, ROLA_M = 5.5, CORPO = 0.1, CORDAS = 8;
   /* o arco livre da mão dele a `G.quica`, do mais alto ao mais raso: dentro de casa o teto está a 3,1 m */
   function arco() {
     for (const voo of [1, 0.85, 0.7, 0.57, 0.45]) {
       G.v.copy(G.quica).sub(G.de).divideScalar(voo); G.v.y += QUEDA * voo / 2; G.voo = voo;
-      let livre = true;
-      noArco(0, _a);
-      for (let k = 1; k <= 8 && livre; k++) { noArco(voo * k / 8, _b); livre = !Structures.segBlocked(_a, _b); _a.copy(_b); }
-      if (livre) return true;
+      if (passa(-CORPO) && passa(CORPO)) return true;
     }
     return false;
   }
+  /* em cordas, por baixo e por cima dela: medida só pelo meio, raspava por dentro da verga da porta.
+     Cada corda começa um pouco ANTES do fim da outra: com a face da parede bem na emenda, uma
+     acabava nela, a outra já nascia dentro, e a granada atravessava */
+  function passa(sobe) {
+    for (let k = 0; k < CORDAS; k++) {
+      noArco(G.voo * Math.max(0, k - 0.05) / CORDAS, _a).y += sobe; noArco(G.voo * (k + 1) / CORDAS, _b).y += sobe;
+      if (Structures.segBlocked(_a, _b)) return false;
+    }
+    return true;
+  }
   /* direto em cima dele. Em quem sumiu, também pela porta: cai num ponto do caminho que se
-     vê dos dois lados e rola até lá, sem que ele tenha de aparecer para quem espera na mira */
+     vê dos dois lados e rola até lá, sem que ele tenha de aparecer para quem espera na mira.
+     De metro em metro: o nó da porta fica do lado de fora, e com degrau */
   function mirarGranada() {
     const p = G.para.set(S.parado.x, groundAt(S.parado.x, S.parado.z, V.y + 0.4), S.parado.z);
     G.de.set(pe.x, pe.y + ACIMA, pe.z); G.quica.copy(p);
     if (arco()) return true;
     if (agora - V.em < SUMIU_S) return false;
+    let a = p;
     for (const i of R.rota(R.perto(p.x, p.y, p.z), R.perto(pe.x, pe.y, pe.z), _rota)) {
-      const n = nos[i]; if (plano(n, p) > ROLA_M || Math.abs(n.y - p.y) > 0.3) break;
-      if (!Structures.segBlocked(_a.set(n.x, p.y + 0.25, n.z), _b.set(p.x, p.y + 0.25, p.z)) && arco(G.quica.set(n.x, p.y, n.z))) return true;
+      const n = nos[i], k = Math.ceil(plano(a, n));
+      for (let s = 1; s <= k; s++) {
+        const x = a.x + (n.x - a.x) * s / k, z = a.z + (n.z - a.z) * s / k;
+        if (Math.hypot(x - p.x, z - p.z) > ROLA_M || Math.abs(groundAt(x, z, p.y + 0.4) - p.y) > 0.3) return false;
+        if (!Structures.segBlocked(_a.set(x, p.y + 0.25, z), _b.set(p.x, p.y + 0.25, p.z)) && arco(G.quica.set(x, p.y, z))) return true;
+      }
+      a = n;
     }
     return false;
   }
@@ -238,7 +252,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const quantas = () => (V.em - S.parado.em > PARADO_S ? 3 : 1);
   function querGranada(t) {
     const d = plano(S.parado, pe), some = t - V.em;
-    if (t < S.granadaEm || G.viva || t - S.parado.em < PARADO_S || (some > 7 && (some < SUMIU_S || !S.contato || S.jogou >= quantas())) || d < 5 || d > 22) return false;
+    if (t < S.granadaEm || G.viva || t - S.parado.em < PARADO_S || (some > 7 && (some < SUMIU_S || S.jogou >= quantas())) || d < 5 || d > 22) return false;
     if (!mirarGranada()) { S.granadaEm = t + (S.procura ? 0.2 : 1.2); return false; }
     S.gesto = t + GESTO_S; S.granadaEm = t + FASES[S.fase - 1].granada;
     if (SFX.enemyAim) SFX.enemyAim(pe);
@@ -423,7 +437,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (S.fase || !e.alive) return;
     fase(1, ondeEsta() + ' · quebre o colete');
     S.posto = null; S.trocaEm = 0; S.granadaEm = agora + 7; S.parado.em = agora; e.nextBurst = agora + 0.6;
-    V.x = player.pos.x; V.y = player.pos.y; V.z = player.pos.z; V.em = agora;
+    V.x = S.parado.x = player.pos.x; V.y = player.pos.y; V.z = S.parado.z = player.pos.z; V.em = agora;
     if (SFX.roar) SFX.roar(pe);
   }
   const calar = s => { e.avisoAte = 0; e.burstLeft = 0; S.gesto = 0; S.zonzo = agora + s; e.nextBurst = Math.max(e.nextBurst, S.zonzo + 0.3); D.soltar(e); };
