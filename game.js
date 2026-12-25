@@ -4378,7 +4378,7 @@ const XRHud = createXrHud({
 });
 /* quem fala no painel, quando e por quanto tempo (js/xr/xravisos.js) */
 const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHud.avisoEmissoes, mostrarItem: XRHud.itemPego, itemCabe: XRHud.itemCabe,
-  mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, o); return XRHud.avisoEmissoes; } });
+  mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, { ...o, perigo: Avisos.estado().atual.nivel === NIVEL.PERIGO }); return XRHud.avisoEmissoes; } });
 
 /* ================== minimapa / radar (canvas 2D) ================== */
 const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -5370,6 +5370,9 @@ function sinalDeVida(dt) {
   XRTato.emitir('coracao', { mao: 'left' });
 }
 let letreiroXR = null;   // o sprite do "X ABRIR BAÚ" (js/xr/xrinteract.js): nasce uma vez e volta em cada sessão
+const _barraXR = new THREE.Vector3();
+/* o meio da barra de vida que o dono do morro tem no mundo (js/chefe.js): o aviso pousa fora dela */
+const barraDoChefe = () => (Chefe.acordado() ? _barraXR.copy(Chefe.e.group.position).setY(Chefe.e.group.position.y + 2.3) : null);
 function atualizarHudXR(dt) {
   sinalDeVida(dt);
   if (!letreiroXR && XRInterage.montado) letreiroXR = scene.getObjectByName('xrInteracaoMarcador').children.find(o => o.isSprite);
@@ -5382,7 +5385,7 @@ function atualizarHudXR(dt) {
     cabeca: camera.getWorldPosition(_xrCabeca),
     /* o aviso central mora no espaço do RIG e persegue a cabeça amortecido:
        precisa dos dois e do passo de tempo (ver o cabeçalho de js/xr/xrhud.js) */
-    rig: XR.rig, camera, dt, letreiro: letreiroXR,
+    rig: XR.rig, camera, dt, letreiro: letreiroXR, barraChefe: barraDoChefe(),
   });
 }
 

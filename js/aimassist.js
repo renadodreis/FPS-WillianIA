@@ -205,6 +205,17 @@ function puxa(n, resto, k) {
 
 const MAX_SPH = 8;
 
+/* DESCARTE ANTES DAS ESFERAS. `hitSpheres()` de um corpo articulado resolve a pose
+   inteira e, com ele fora da vista, acha o chão debaixo de cada pé: com a tropa do
+   morro viva eram 0,13 a 0,16 ms por quadro. No plano, quem está longe da linha não
+   é tocado por ela em altura nenhuma, e para saber isso basta a posição do grupo.
+   As folgas vão dela até a borda da esfera mais afastada, em qualquer pose (o maior
+   é o golem de braço esticado: 3,2 e 6,6 m; medido em test/mira-descarte.test.js). */
+export const LADO = 4;     // m, na horizontal
+export const CORPO = 8;    // m, em qualquer direção
+const SEM_LUGAR = { x: NaN, y: NaN, z: NaN };       // não se descarta: comparação com NaN é falsa
+const lugarDe = t => { const g = t.group || t.mesh; return (g && g.position) || SEM_LUGAR; };
+
 export function createAimAssist(deps) {
   const d = deps && typeof deps === 'object' ? deps : {};
   const los = typeof d.los === 'function' ? d.los : () => false;   // sem teste de visada: nada é visto
@@ -285,6 +296,7 @@ export function createAimAssist(deps) {
     const floor = AIM.FLOOR_DEG * DEG * fs, hyst = AIM.HYST_DEG * DEG * fs;
     const maxR = +f.maxRange > 0 ? +f.maxRange : Infinity;
     const range = Math.min(AIM.RANGE / fs, maxR);
+    const abre = Math.sin(outer + hyst + floor);       // o cone mais largo em que uma esfera ainda conta
 
     /* ---- 1. coleta: desenhado, no frustum, no alcance, perto da cruz ---- */
     let n = 0;
@@ -295,6 +307,8 @@ export function createAimAssist(deps) {
       for (const t of list) {
         if (!t || !t.alive || t.enabled === false || t.ship === true) continue;
         if (typeof t.hitSpheres !== 'function') continue;
+        const p = lugarDe(t), px = p.x - ex, py = p.y - ey, pz = p.z - ez, ate = Math.hypot(px, py, pz) + CORPO;
+        if (ate - 2 * CORPO > range || px * fx + py * fy + pz * fz < -CORPO || Math.abs(px * rx + pz * rz) - LADO > ate * abre) continue;
         if (!isRendered(t.group || t.mesh, root)) continue;
         const sph = t.hitSpheres();
         if (!sph || !sph.length) continue;
@@ -534,12 +548,15 @@ export function createReticula(deps) {
   const b = { t: null, tIn: Infinity, proj: 0, x: 0, y: 0, z: 0, r: 0 };
   function primeiraEsfera(lists, ex, ey, ez, dx, dy, dz) {
     b.t = null; b.tIn = Infinity;
+    const h = Math.hypot(dx, dz), hx = h > 1e-9 ? dx / h : 0, hz = h > 1e-9 ? dz / h : 1;       // a linha, no plano
     for (let li = 0; li < lists.length; li++) {
       const list = lists[li];
       if (!list || typeof list[Symbol.iterator] !== 'function') continue;
       for (const t of list) {
         if (!t || !t.alive || t.enabled === false || t.ship === true) continue;
         if (typeof t.hitSpheres !== 'function') continue;
+        const p = lugarDe(t), px = p.x - ex, pz = p.z - ez;
+        if (Math.abs(px * hz - pz * hx) > LADO || px * hx + pz * hz < -LADO) continue;      // longe da linha, ou atrás do olho
         const sph = t.hitSpheres();
         if (!sph || !sph.length) continue;
         for (let i = 0; i < sph.length; i++) {
