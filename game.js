@@ -4041,7 +4041,8 @@ const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX
 /* ================================================================
    ANIMAIS — cervos (carne) e lobos (selvagens, mordem)
    ================================================================ */
-const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, SFX, state });
+const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, SFX, state,
+  groundAt, estrada: Estrada, lastShotInfo, carros: Car.vehicles, morro: Structures.favela && Structures.favela.montada, paradas: Estrada.paradas });
 
 /* ================================================================
    CRIATURAS DA NOITE — zumbis e fantasmas (somem ao amanhecer)
@@ -5731,6 +5732,7 @@ function resetarPartida() {
     a.group.visible = s.alive;
   }
   // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
+  Animals.recomecar();
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
 
