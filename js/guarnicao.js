@@ -375,7 +375,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   function soltarRojao(e) {
     ligar(); A.quem = null; A.suspeita = 0; A.foguetes++;
     rojao.soltar(e.group.position);
-    if (A.foguetes === 1) dizer({ titulo: 'FOGUETE NO AR', sub: 'o morro sabe que você chegou', cor: '#ff8a3c' });
+    if (A.foguetes === 1) dizer({ titulo: 'FOGUETE NO AR', sub: 'o morro já sabe de você', cor: '#ff8a3c' });
   }
   function ligar() { A.ligado = true; A.novo = false; A.no = R.perto(A.x, A.y, A.z); }
   function sossegar() {
@@ -466,7 +466,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
       viramCair(e);
       if (e.guarda.avisa === OLHA_M && !A.foguetes) {
         let f = 0; for (const x of tropa) if (x.alive && x.guarda.avisa === OLHA_M) f++;
-        dizer({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} para subir sem foguete` : 'ninguém mais avisa o morro', cor: '#9fe8c0', prio: 'nota' });
+        dizer({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} · depois, sem foguete` : 'ninguém mais avisa', cor: '#9fe8c0', prio: 'nota' });
       }
     }
   }
@@ -475,7 +475,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const m = FALTAM.findLast(f => n <= f);
     if (!m || m >= marco) return;
     marco = m;
-    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a', vale: () => marco === m && !dominado });
+    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'eles vêm atrás de você' : '', cor: '#ffd76a', vale: () => marco === m && !dominado });
   }
   function dominar() {
     if (dominado) return;
@@ -499,9 +499,9 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (faltava < 0 || falta > faltava) faltava = falta;
     avancou = faltava - falta > AVANCO_M;
   }
-  /* quantos faltam, só para quem está no morro */
+  /* quantos faltam, só para quem está no morro. Uma palavra do nome: com ele inteiro, no telefone deitado ia a duas linhas */
   function contar(n) {
-    const p = player.pos, txt = ativo() && !player.dead && dentro(p.x, p.z, escrito ? 10 : 2) ? `${morro.lugar.nome} · ${n ? 'FALTAM ' + n : 'DOMINADO'}` : '';
+    const p = player.pos, txt = ativo() && !player.dead && dentro(p.x, p.z, escrito ? 10 : 2) ? `${morro.lugar.nome.split(' ')[0]} · ${n ? 'FALTAM ' + n : 'DOMINADO'}` : '';
     if (txt !== escrito) placar(escrito = txt);
   }
 

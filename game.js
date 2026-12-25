@@ -4326,7 +4326,7 @@ const legendaDoEspectador = () => {
   if (!D || !D.S || D.S.phase !== 'SPECT') return '';
   return ($('brSpect').textContent || '').replace(/^[^A-ZÀ-Ú]+/, '').replace(/\[ESPAÇO\] troca/, 'A: TROCAR');
 };
-let placarDoMorro = '';     // js/guarnicao.js: "MORRO DO VAGALUME · FALTAM 12", só para quem está nele
+let placarDoMorro = '';     // js/guarnicao.js: "MORRO · FALTAM 12", só para quem está nele
 const XRHud = createXrHud({
   THREE,
   ler: () => ({
@@ -4627,7 +4627,7 @@ const MENU_TOD = 0.715, GAME_TOD = 0.33;
       além de ~260 m vira névoa; todos os raios ficam abaixo disso.
 
    Os ângulos iniciais (a0) foram escolhidos contra o azimute do sol do golden
-   hour (~101°, ver MENU_TOD): a luz entra de RASPÃO no assunto (sombras
+   hour (~259°, ver MENU_TOD): a luz entra de RASPÃO no assunto (sombras
    longas, volume) em vez de estourar de frente ou virar silhueta. */
 const MENU_SHOTS = [
   { key: 'carro', dur: 9,
@@ -4643,14 +4643,14 @@ const MENU_SHOTS = [
     at: v => v.set(Structures.FORT_POS.x,
       menuFortY || (menuFortY = heightAt(Structures.FORT_POS.x, Structures.FORT_POS.z) + 9),
       Structures.FORT_POS.z),
-    r0: 88, r1: 58, h0: 32, h1: 16, a0: 0.62, spin: -0.030, fov0: 46, fov1: 52,
+    r0: 88, r1: 58, h0: 32, h1: 16, a0: -0.62, spin: 0.030, fov0: 46, fov1: 52,
     pan: -0.26, tilt: 0.02 },
   { key: 'vulcao', dur: 10,
     // câmera ABAIXO do meio do cone: o vulcão recorta contra o céu do fim de
     // tarde e a boca de lava fica acima do centro. De cima (o plano antigo) o
     // que se via era uma mancha escura de basalto ocupando a tela inteira.
     at: v => v.set(VOLCANO.x, VOLCANO.baseY + VOLCANO.h * 0.66, VOLCANO.z),
-    r0: 288, r1: 224, h0: -8, h1: -26, a0: 3.30, spin: 0.024, fov0: 42, fov1: 48,
+    r0: 288, r1: 224, h0: -8, h1: -26, a0: -3.30, spin: -0.024, fov0: 42, fov1: 48,
     pan: -0.20, tilt: -0.07 },
 ];
 const MenuCam = createMenuCamera({ THREE, camera, heightAt, shots: MENU_SHOTS,

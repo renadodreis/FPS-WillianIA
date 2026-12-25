@@ -303,7 +303,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (G.viva || (S.jogou && t < S.seguraAte)) { o.olhar = Math.atan2(V.x - pe.x, V.z - pe.z); return true; }      // não entra no próprio círculo, nem na mira de quem estava plantado
     if (!S.procura) {
       S.procura = true; S.canto = -1; S.espiaEm = 0; olhou.fill(0);
-      dizer({ titulo: '“CADÊ VOCÊ?”', sub: 'o dono do morro saiu à sua procura' });
+      dizer({ titulo: '“CADÊ VOCÊ?”', sub: 'ele saiu à sua procura' });
     }
     if (t > S.olhaEm) {
       S.olhaEm = t + 0.25; _a.set(pe.x, pe.y + 1.7, pe.z);
@@ -383,7 +383,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   function desviar() {
     const para = agora - S.desde < CORRIDA_S ? paraOnde() : null, antes = S.indo;
     rumar(para);
-    if (para && para !== antes) dizer({ titulo: 'ELE DEU A VOLTA', sub: `o dono do morro ${ONDE[para]}` });
+    if (para && para !== antes) dizer({ titulo: 'ELE DEU A VOLTA', sub: `ele ${ONDE[para]}` });
     if (!para) ficar(maisPerto());
   }
   /* por qual nó ele entra no caminho: o de menos chão até lá entre os que o CORPO alcança em
@@ -491,7 +491,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, _c, 1 - (e.avisoAte - agora) / e.arma.aviso);
   };
   function vigiar(t) {
-    if (!S.avisou && naCasa(AVISO_M)) { S.avisou = true; if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
+    if (!S.avisou && naCasa(AVISO_M)) { S.avisou = true; if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'ele espera lá em cima · de colete' }); }
     if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); }
     if (!S.fase && !player.dead && !state.flying && (naCasa(0) || naSacada() || restam() <= 1)) acordar();
     if (!S.visto && e.corpo.visto && plano(player.pos, pe) < 90) {

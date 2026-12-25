@@ -791,7 +791,7 @@ export function createXrHud({
     const br = d.br || null;
     /* "Você ▸ Contenção-32 · deixou kit médico" não cabia: saía "deixou kit m" */
     const feed = Array.isArray(d.feed) ? d.feed.slice(-3).map(f => String(f).replace(/^Você ▸ (.+) · deixou /, '$1: ')) : [];
-    /* no solo, quem está no morro lê aqui quantos faltam: "MORRO DO VAGALUME · FALTAM 12" */
+    /* no solo, quem está no morro lê aqui quantos faltam: "MORRO · FALTAM 12" */
     const [lugar, faltam] = br || !d.morro ? [] : d.morro.split(' · ');
     const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : d.morro || 'solo',
       num(d.granadas), num(d.medkits), num(d.carne), num(d.abates), feed.join('~')].join('|');

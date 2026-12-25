@@ -38,7 +38,7 @@ async function contraste(h, aviso) {
   c.sort((a, b) => a - b);
   return { px: c.length, pior: c[Math.floor(c.length * 0.1)] || 0 };
 }
-const FOGUETE = { titulo: 'FOGUETE NO AR', sub: 'o morro sabe que você chegou', cor: '#ff8a3c', ms: 60000 }, MISSAO = { titulo: 'MISSÃO CONCLUÍDA', sub: 'O Colosso · +2000 pts', prio: 'vitoria', ms: 60000 };
+const FOGUETE = { titulo: 'FOGUETE NO AR', sub: 'o morro já sabe de você', cor: '#ff8a3c', ms: 60000 }, MISSAO = { titulo: 'MISSÃO CONCLUÍDA', sub: 'O Colosso · +2000 pts', prio: 'vitoria', ms: 60000 };
 const legivel = async (h, t, onde) => {
   for (const m of [FOGUETE, MISSAO]) {
     const r = await contraste(h, m); t.diagnostic(`${onde}, ${m.titulo}: ${r.pior.toFixed(1)}:1 em ${r.px} px de letra`);

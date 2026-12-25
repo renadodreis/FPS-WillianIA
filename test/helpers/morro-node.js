@@ -6,6 +6,12 @@ const path = require('node:path');
 const { importar, comEstruturas } = require('./pve-mundo');
 
 const mundos = new Map();
+/* o painel do headset tem duas linhas, e a de baixo leva 26 letras (`avisar`, game.js): ele corta no ' · ', e o que vem antes
+   dele tem de caber. "o dono do morro espera no andar de cima, de colete" saía espremido a 55 % da largura */
+function cabeNoPainel(a) {
+  for (const [q, s] of [['título', a.titulo], ['subtítulo', (a.sub || '').split(' · ')[0]]]) if (s.length > 26) throw new Error(`o ${q} "${s}" tem ${s.length} letras, e no headset cabem 26`);
+  return a;
+}
 async function morroReal(raiz = path.join(__dirname, '..', '..')) {
   if (!mundos.has(raiz)) mundos.set(raiz, (async () => {
     const Bots = require(path.join(raiz, 'scripts/bots.js'));
@@ -79,7 +85,7 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   const { linhaLivre } = await importar('aihelpers.js');
   P.linhaLivre = (a, b) => linhaLivre(a, b, { Structures: S, heightAt: M.heightAt, retaNoRelevo: M.retaNoRelevo });
   P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car, Structures: S, groundAt, lastShotInfo: P.tiro, dentro: M.dentro, semente, heli: P.heli, voo: () => P.heli.y - M.heightAt(P.heli.x, P.heli.z),
-    rojao: { soltar: q => P.rojoes.push({ t: P.t, x: q.x, y: q.y, z: q.z }), update: nada, recomecar: nada }, avisar: a => P.avisos.push({ t: P.t, ...a }), addScore: n => { P.pontos += n; }, ...guarnicao });
+    rojao: { soltar: q => P.rojoes.push({ t: P.t, x: q.x, y: q.y, z: q.z }), update: nada, recomecar: nada }, avisar: a => P.avisos.push({ t: P.t, ...cabeNoPainel(a) }), addScore: n => { P.pontos += n; }, ...guarnicao });
   P.por = (x, z, y = M.heightAt(x, z)) => { player.pos.set(x, groundAt(x, z, y + 0.1), z); return player.pos; };
   if (onde) P.por(onde.x, onde.z, onde.y);
   P.passo = (segundos, cada = null, dt = 1 / 60) => { for (const fim = P.t + segundos; P.t < fim - 1e-9;) { P.t += dt; P.G.update(dt, P.t); P.E.update(dt, P.t); if (cada && cada(P.t, dt) === false) break; } };
@@ -118,4 +124,4 @@ function aVista(P, ate = 45) {
 /* um tiro do jogador, que o morro ouve */
 function atirar(P, e, dano) { P.tiro.pos.copy(P.player.pos); P.tiro.t = P.t; return e.damage(dano, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), false); }
 
-module.exports = { morroReal, noMorro, carroNoMorro, helicopteroNoMorro, chaoSobre, subida, andar, aVista, atirar };
+module.exports = { morroReal, cabeNoPainel, noMorro, carroNoMorro, helicopteroNoMorro, chaoSobre, subida, andar, aVista, atirar };

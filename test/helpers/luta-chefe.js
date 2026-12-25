@@ -11,7 +11,7 @@
    as pernas e a mão são as do game.js (velocidade, gatilho, câmera, pente e recarga). */
 'use strict';
 const { importar } = require('./pve-mundo');
-const { noMorro } = require('./morro-node');
+const { noMorro, cabeNoPainel } = require('./morro-node');
 
 const FUZIL = { dano: 26, intervalo: 60 / 690, pente: 30, reserva: 150, recarga: 1.55 };
 const ANDA = 5.2, MIRA = 3.4, RAIO = 0.42, VIDA = 100;
@@ -36,7 +36,7 @@ async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null,
   P.estouros = []; P.premios = []; P.registros = []; P.bosses = []; P.flags = { chefe: false }; P.ativo = true; P.danoDoChefe = 0;
   real = P.C = criarChefe({ morro: M.morro, Enemies: P.E, player: P.player, state: P.state, Structures: P.S, groundAt: P.groundAt, lastShotInfo: P.tiro, heli: P.heli, scene: new P.THREE.Scene(), semente,
     playerDamage: bate, explodir: p => P.estouros.push({ t: P.t, p: p.clone(), vida: P.player.health }), Pickups: { spawn: bolsa.spawn, farol: bolsa.farol, entregar: o => { P.premios.push(o); bolsa.entregar(o); } }, arma: ouro ? P.arma : null, MFlags: P.flags, Bosses: P.bosses,
-    barra: { registrar: o => P.registros.push(o) }, avisar: a => (avisos || P.avisos).push({ t: P.t, ...a }), setTimeScale: v => P.setTempo && P.setTempo(v), reforco: (n, q) => P.G.reforco(n, q), restam: () => P.restam ?? P.G.restam, ativo: () => P.ativo });
+    barra: { registrar: o => P.registros.push(o) }, avisar: a => (avisos || P.avisos).push({ t: P.t, ...cabeNoPainel(a) }), setTimeScale: v => P.setTempo && P.setTempo(v), reforco: (n, q) => P.G.reforco(n, q), restam: () => P.restam ?? P.G.restam, ativo: () => P.ativo });
   P.andar = (seg, cada, dt = 1 / 60) => P.passo(seg, (t, d) => { P.C.update(d, t); P.bolsa.update(d, t); return cada ? cada(t, d) : undefined; }, dt);
   /* o resto do morro já caiu no caminho: ficam os `guardas` mais perto dele */
   const longe = e => Math.hypot(e.guarda.x - M.morro.chefe.x, e.guarda.z - M.morro.chefe.z);

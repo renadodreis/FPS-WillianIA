@@ -61,7 +61,7 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.n >= 32 && r.vivos === r.total, `${r.vivos} de ${r.total}`); assert.deepEqual(r.fora, []);
-    assert.equal(r.longe, ''); assert.match(r.dentro, new RegExp(`MORRO DO VAGALUME · FALTAM ${r.total}`));
+    assert.equal(r.longe, ''); assert.match(r.dentro, new RegExp(`^MORRO · FALTAM ${r.total}`));
   });
 
   it('chegou perto, o foguete sobe de verdade, o aviso aparece, e a bala fere', async t => {
