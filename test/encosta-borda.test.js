@@ -24,13 +24,13 @@ describe('a encosta e a borda do mapa', { skip: !CHROME && 'Chrome não encontra
   it('a pedra da encosta é quente, com mata em manchas, e nenhuma mata nasce em duna', async t => {
     const r = await h.play(() => {
       const G = window.__game, g = G.terrainMesh.geometry, p = g.attributes.position, c = g.attributes.color, n = g.attributes.normal;
-      const q = { pedras: 0, frias: 0, exemplo: null, encosta: 0, mata: 0, dunas: 0, verdes: 0 };
+      const q = { pedras: 0, frias: 0, exemplo: null, encosta: 0, verde: 0, luz: 0, dunas: 0, verdes: 0 };
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i), sobe = Math.sqrt(1 - n.getY(i) ** 2) / n.getY(i), r = c.getX(i), v = c.getY(i), a = c.getZ(i);
         if (Math.hypot(x - 420, z + 420) < 190 || Math.hypot(x + 340, z - 130) < 100) continue;                          // vulcão e cidade
         const favela = Math.abs(x - 540) < 130 && z > -140 && z < 260;
         if (sobe > 1.05 && (favela || y < 17) && v <= Math.max(r, a) * 1.02) { q.pedras++; if (a >= r) { q.frias++; q.exemplo = q.exemplo || [x, z, r, v, a].map(k => +k.toFixed(3)); } }
-        if (favela && sobe > 0.6) { q.encosta++; if (v > r * 1.35 && v < 0.2) q.mata++; }
+        if (favela && sobe > 0.6) { q.encosta++; q.luz += 0.2126 * r + 0.7152 * v + 0.0722 * a; if (v > r * 1.35) q.verde++; }
         if (G.biomeAt(x, z) < -0.5 && sobe > 0.35 && y > 1) { q.dunas++; if (v > r) q.verdes++; }
       }
       return q;
@@ -38,8 +38,10 @@ describe('a encosta e a borda do mapa', { skip: !CHROME && 'Chrome não encontra
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.pedras > 30 && r.encosta > 300 && r.dunas > 300, `cenário: ${r.pedras} pedras, ${r.encosta} de encosta, ${r.dunas} de duna`);
     assert.equal(r.frias, 0, `${r.frias} de ${r.pedras} vértices de pedra têm mais azul que vermelho (${r.exemplo}): lê lilás`);
-    const parte = r.mata / r.encosta;
-    assert.ok(parte > 0.35 && parte < 0.85, `${(parte * 100).toFixed(0)}% da encosta em volta da favela é mata: sem mancha ela é lisa`);
+    const parte = r.verde / r.encosta, luz = r.luz / r.encosta;
+    assert.ok(parte > 0.45 && parte < 0.85, `${(parte * 100).toFixed(0)}% da encosta em volta da favela é verde: sem mancha ela é lisa`);
+    // o cinza de antes dava 0,200. Com 0,164 o soldado a 80 m perdia 10 a 15 % do contraste contra ela, de dia e de noite
+    assert.ok(luz > 0.195, `a encosta em volta da favela reflete ${luz.toFixed(3)}: escura assim ela esconde soldado`);
     assert.equal(r.verdes, 0, `${r.verdes} de ${r.dunas} vértices de duna viraram mata`);
   });
 
