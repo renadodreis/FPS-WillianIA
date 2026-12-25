@@ -1469,7 +1469,7 @@
         (err, res) => { if (!err && res && res.placement) S.myPlacement = res.placement; });
     };
     // morreu dirigindo/voando: sai do veículo, senão a câmera fica presa no carro no espectador
-    const sairDoVeiculo = () => { try { if (G.state.driving || G.state.flying) G.tryToggleCar(); } catch (e) {} };
+    const sairDoVeiculo = () => { try { if (G.state.driving || G.state.flying) G.tryToggleCar(true); } catch (e) {} };
     window.__MP_respawn = function () { // chamado pelo jogo 3.6s após a morte
       if (S.phase === 'SPECT') return;  // já apertou ASSISTIR: nada de resumo por cima
       MP.setTimeScale(1);
@@ -1992,7 +1992,7 @@
       socket.timeout(2500).emit('enterCar', { idx }, (err, res) => {
         if (err || !res || !res.ok) {
           if (G.state.driving && myCarClaim === idx) {
-            G.tryToggleCar();
+            G.tryToggleCar(true);
             MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
           }
           myCarClaim = -1;
@@ -2002,7 +2002,7 @@
     socket.on('carTaken', d => { // outro levou o carro que estou tentando usar
       if (carroSolto && carroSolto.idx === d.idx) carroSolto = null;   // a física passou a ser dele
       if (d.id !== INIT.id && G.state.driving && myCarClaim === d.idx) {
-        G.tryToggleCar();
+        G.tryToggleCar(true);
         MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
         myCarClaim = -1;
       }

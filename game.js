@@ -2242,15 +2242,9 @@ function playerUpdate(dt, t) {
     }
   }
   Structures.collide(player.pos, player.radius, 1.7); // paredes das construções
-  // colisão com veículos (círculo aproximado do chassi — antes dava pra atravessar)
-  if (!state.driving) for (const v of Car.vehicles) {
-    const vp = v.group.position;
-    if (Math.abs(player.pos.y - vp.y) > 3) continue;
-    const r = Math.max(v.cfg.half[0], v.cfg.half[2]) * 0.9 + player.radius;
-    const dx = player.pos.x - vp.x, dz = player.pos.z - vp.z;
-    const d = Math.hypot(dx, dz);
-    if (d < r && d > 1e-4) { player.pos.x = vp.x + dx / d * r; player.pos.z = vp.z + dz / d * r; }
-  }
+  // colisão com veículos: o corpo encosta na lataria (js/saida-veiculo.js), não num círculo em volta
+  // e se a lataria empurrou contra uma parede, a parede tem a última palavra (o corpo não atravessa)
+  if (!state.driving && Veiculos.empurrarCorpo(player.pos, player.radius)) Structures.collide(player.pos, player.radius, 1.7);
   // limites do mundo
   const lim = CFG.WORLD_SIZE * 0.49;
   player.pos.x = clamp(player.pos.x, -lim, lim);
@@ -3777,13 +3771,13 @@ const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, c
 const ARMA_POR_INDICE = ['FUZIL', 'ESCOPETA', 'DMR', 'BAZUCA', 'PLASMA', 'FACA', 'SNIPER', 'ESCOPETA']; // posicional com o arsenal
 const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   getGrenades: () => Grenades,
-  sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(); },
+  sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(true); },
   matarOcupante: () => playerDamage(99999, null, { type: 'explosion' }),
   avisar: (msg, ms) => centerMsg(msg, ms),
   painel: ui.speedo,
   aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
-  rayBlockedAt });
+  rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
    grade suave dela, e a rocha passa dele em quase metade da superfície (a
    calota de lava cobre o poço da cratera). A bala e a visada param no que
@@ -3842,13 +3836,13 @@ function soltarToqueDaTroca(entrando = false) {
   if (entrando) Touch.soltarBotoes(); else Touch.releaseAll();
 }
 
-function tryToggleCar() {
-  if (state.flying) { Heli.exit(); return; }
+function tryToggleCar(forcar = false) {
+  if (state.flying) { Heli.exit(forcar); return; }
   if (state.driving) {
-    // sair: posiciona o player ao lado esquerdo do veículo
-    _v1.set(0, 0, -2.6).applyQuaternion(Car.group.quaternion).add(Car.group.position);
-    const gy = heightAt(_v1.x, _v1.z);
-    player.pos.set(_v1.x, Math.max(gy, _v1.y - 0.5), _v1.z);
+    // sair pelo lado que tem espaço (js/saida-veiculo.js); sem nenhum, fica no banco
+    const s = Veiculos.saida(Car.atual, forcar);
+    if (!s) { centerMsg('Sem espaço para sair por aqui', 1400, { canal: BOTAO }); return; }
+    player.pos.set(s.x, s.y, s.z);
     player.vel.set(0, 0, 0);
     state.driving = false;
     ui.speedo.style.display = 'none';
@@ -3858,7 +3852,7 @@ function tryToggleCar() {
   } else {
     if (Heli.tryEnter()) return;
     const { v, d } = Car.nearest(player.pos);
-    if (d < 4.5) {
+    if (d < 4.5 && Veiculos.alcanca(player.pos, v)) {
       // BR online: carro com outro jogador dentro não aceita segundo motorista
       if (window.__BR_takenCars && window.__BR_takenCars.has(Car.vehicles.indexOf(v))) {
         centerMsg('Veículo ocupado!', 1400, { canal: BOTAO });
@@ -4127,7 +4121,8 @@ let Cannon = null; // Canhão de Circo — criado no FIM do init (pós-worldgen)
 let MapToys = null; // 5 atrações do mapa — idem; Interact e playerUpdate leem via referência
 let Secrets = null; // 3 segredos (armas trancadas) — depende de MapToys, vem por último
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
-const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
+const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
+  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
      segue (js/xr/xrrig.js); a régua passa a ser a CABEÇA, descontado o que o
      mundo RECUSOU. Fora de XR os dois são `null`/0 e nada muda.
@@ -4155,6 +4150,7 @@ const XRInterage = createXrInteract({
   cabecaXR: alvo => (XR.presenting ? XR.headWorldPosition(alvo) : null),
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
   verboDoBau: s => Interact.verboDoBau(s),
+  escolhaDoUsar: () => Interact.alvoDoUsar(),
 });
 /* O QUE A PAREDE COMEU VOLTA PRO RIG. Sem isto o passo físico saía do
    acumulado, a colisão empurrava `player.pos` de volta, e a CABEÇA era
@@ -5678,7 +5674,7 @@ function resetarPartida() {
   if (!__inicio) return false;
   const I = __inicio;
   /* fora de veículo ANTES de tudo: sair reposiciona o player e mexe no HUD */
-  if (state.driving || state.flying) tryToggleCar();
+  if (state.driving || state.flying) tryToggleCar(true);
 
   /* ---- jogador ---- */
   Object.assign(player, I.player);
@@ -6087,20 +6083,15 @@ Cannon = createCannon({ scene, camera, player, SFX, FX, csmMat, heightAt, center
       const dMin = Math.hypot(cx - (ax + ux * k), cz - (az + uz * k));
       return dMin < r - 1e-3 && dMin < Math.hypot(cx - ax, cz - az) - 1e-3;
     };
-    if (Car.vehicles.some(v => {
-      if (v.destruido) return false;
-      const p = v.group.position;
-      if (Math.abs(p.y - ay) > 3) return false;
-      return barra(p.x, p.z, Math.max(v.cfg.half[0], v.cfg.half[2]) * 0.9 + player.radius);
-    })) return false;
-    // e o helicóptero pousado: as mesmas caixas que empurram o corpo (js/heli.js),
+    // o carro e o helicóptero pousado: a lataria que empurra o corpo (js/saida-veiculo.js, js/heli.js),
     // pela regra dos círculos — barra se o caminho entra MAIS FUNDO do que o
     // jogador já está (encostado com ele atrás, o puxão para longe acontece; com
     // ele na frente, atravessar era o caminho "que começa dentro": laudo 1ae1a81)
     const n = Math.max(1, Math.ceil(Math.sqrt(L2) / 0.15));
-    const fundo0 = Heli.profundidadeNaFuselagem(ax, ay, az, player.radius);
+    const fundo = (x, z) => Math.max(Heli.profundidadeNaFuselagem(x, ay, z, player.radius), Veiculos.fundoNosCarros(x, ay, z, player.radius));
+    const fundo0 = fundo(ax, az);
     for (let i = 1; i <= n; i++) {
-      if (Heli.profundidadeNaFuselagem(ax + ux * i / n, ay, az + uz * i / n, player.radius) > fundo0 + 1e-3) return false;
+      if (fundo(ax + ux * i / n, az + uz * i / n) > fundo0 + 1e-3) return false;
     }
     /* e pedra, árvore, cacto, barril, tenda: o mesmo círculo e a mesma faixa
        de altura do empurrão do corpo (updatePlayer) — o puxão atravessava
