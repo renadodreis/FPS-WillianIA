@@ -12,7 +12,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { mundoComPisos, bausDoSolo } = require('./helpers/piso-node');
-const { quinasDosBaus, pior, vistosNaRuina } = require('./helpers/quinas-do-bau');
+const { quinasDosBaus, pior, vistosNaRuina, ouroAVista } = require('./helpers/quinas-do-bau');
 
 describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
@@ -44,6 +44,13 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
     console.log(`      ${r.length} baús; pior quina a ${piores[0][0]} m do chão desenhado (${JSON.stringify(piores[0][1])})`);
     assert.ok(r.length >= 10, 'cenário: poucos baús');
     assert.ok(piores[0][0] <= 0.1, `quina a ${piores[0][0]} m do chão que se vê: ${JSON.stringify(piores.slice(0, 3))}`);
+  });
+
+  /* nas paradas da estrada a frente dava para a parede: quem abria via as costas da tampa */
+  it('aberto, o ouro se vê de metade ou mais dos lugares de pé em volta', async () => {
+    const r = await h.play(ouroAVista, 'solo');
+    console.log(`      ouro à vista (lugares que o veem / lugares de pé): ${r.map(b => `${b.veem}/${b.lugares}`).join(' ')}`);
+    assert.deepEqual(r.filter(b => b.lugares < 5 || b.veem < b.lugares / 2), []);
   });
 
   it('um baú custa dois comandos de desenho (eram oito)', async () => {
@@ -140,10 +147,11 @@ describe('Baú do solo: o lugar medido em Node é o do jogo', { skip: !CHROME &&
   for (const semente of [424242, 242, 325]) it(`semente ${semente}`, async () => {
     const espero = await bausDoSolo(await mundoComPisos(semente)), h = await bootGame({ port: 29068, online: false, worldSeed: String(semente) });
     try {
-      const tem = await h.play(() => window.__game.Structures.chestSpots.map(s => ({ x: s.x, y: s.mesh.position.y, z: s.z })));
+      const tem = await h.play(() => window.__game.Structures.chestSpots.map(s => ({ x: s.x, z: s.z, ry: Math.atan2(s.mesh.matrixWorld.elements[8], s.mesh.matrixWorld.elements[10]) })));
       const erro = espero.map((b, i) => Math.hypot(tem[i].x - b.x, tem[i].z - b.z)), saiu = espero.filter(b => b.andou > 1).map(b => `${b.key} ${b.andou} m`);
       console.log(`      ${tem.length} baús; o mais longe da conta a ${Math.max(...erro).toFixed(3)} m; saíram do lugar marcado: ${saiu.join(', ') || 'nenhum'}`);
       assert.equal(tem.length, espero.length); assert.ok(Math.max(...erro) < 0.05, JSON.stringify(erro));
+      assert.deepEqual(espero.filter((b, i) => Math.cos(tem[i].ry - b.ry) < 0.98).map(b => b.key), [], 'virado para outro lado');
       if (semente !== 424242) assert.equal(saiu.length, 1, 'cenário: nenhum baú precisou sair do lugar marcado');
     } finally { await h.close(); }
   });

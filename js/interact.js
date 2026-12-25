@@ -100,7 +100,7 @@ export function createInteract(deps) {
     const l = lugarDoBau(mundo, s.x, pisoDoBau(s), s.z);
     if (l.x !== s.x || l.z !== s.z) { s.x = l.x; s.z = l.z; if (s.y !== undefined) s.y = l.y; }
     const { group, lid, glow, loot } = buildChest(csmMat);
-    group.position.set(s.x, pisoDoBau(s), s.z);
+    group.position.set(s.x, pisoDoBau(s), s.z); group.rotation.y = l.ry;
     scene.add(group);
     /* O mesh fica guardado no próprio spot: em VR o alvo de interação é
        destacado no MUNDO (não há centro de tela onde pendurar dica), e sem a

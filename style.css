@@ -1407,7 +1407,8 @@
     box-sizing: border-box; width: max-content; max-width: var(--dicaW); }   /* sem o width, o left: 50% limita a meia tela */
   html.mobile #brSpect { bottom: calc(var(--hudB) + 6px); font-size: 12px; padding: 7px 16px; }
   html.mobile #centerMsg { top: auto; bottom: calc(50% + 28px); max-width: 64vw; text-align: center;
-    font-size: clamp(13px, 2vmin, 17px); line-height: 1.25; letter-spacing: 1px; }
+    font-size: clamp(13px, 2vmin, 17px); line-height: 1.25; letter-spacing: .5px; box-sizing: border-box;
+    padding: 1px 8px; border-radius: 5px; background: rgba(10,14,22,0.5); }   /* "GRANADA, saia do círculo" se lê em cima de capim */
   html.mobile #banner { bottom: calc(50% + 67px); }
 
   /* --- INVENTÁRIO: bandeja de 5 × 3 células sob o minimapa, com X. Dentro do
@@ -1782,7 +1783,7 @@
     html.mobile.bandeja #banner { max-width: min(var(--meioW), calc(100vw - var(--hudL) - var(--hudR) - var(--cel) * 5 - 131px)); }
   }
   @media (orientation: landscape) and (max-width: 760px) {
-    html.mobile.br #banner { bottom: calc(50% + 62px); }   /* sob a barra do chefe da partida */
+    html.mobile.br #banner { bottom: calc(50% + 65px); }   /* sob a barra do chefe da partida */
   }
   html.mobile.bandeja #banner { font-size: 18px; letter-spacing: 2px; }   /* cabe entre a bandeja e o placar */
 
