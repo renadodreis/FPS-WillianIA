@@ -15,7 +15,7 @@ import { TIPOS } from './favelamoveis.js';
 const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
 
-export function lugares(K) { comodos(K); salaDoChefe(K); cobertura(K); jardim(K); baile(K); mirante(K); muroNobre(K); arrimos(K); pichacoes(K); }
+export function lugares(K) { comodos(K); salaDoChefe(K); cobertura(K); jardim(K); baile(K); mirante(K); caixaDoMorro(K); muroNobre(K); arrimos(K); pichacoes(K); }
 
 /* lâmpada pendurada: uma gota de três triângulos (são centenas) */
 export function bulbo(o, [x, y, z], e) { if (!o.leve) o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
@@ -181,7 +181,7 @@ function baile(K) {
   [-3.5, 0, 3.5].forEach((d, i) => cordao(K, K.miudo[K.B(t.z)], [t.x + d, y, t.z], [clamp(t.x + d * 1.5 - 3, q.x0 + 0.4, q.x1 - 0.4), alto, zf], 1.1, 1.1, k => [HEX[(k + i) % 4], CORES[(k + i) % 4]]));
 }
 
-/* ---------------- o mirante: bandeira e o vagalume grande do morro ---------------- */
+/* ---------------- o mirante: bandeira e lanterna ---------------- */
 function mirante(K) {
   const g = K.moveis.find(m => m.tipo === 'guarita');
   if (!g) return;
@@ -195,6 +195,32 @@ function mirante(K) {
   }
   o.cilindro(x, z, 0.13, 0.13, y1, y1 + 0.26, 7, E(P.LISO, 0xe8ff5a, { luz: 1 }));
   K.halos.push(x, y1 + 0.15, z, 0.85, 1, 0.25, 5); K.lampadas.push({ x: g.x, y: g.y + 2.2, z: g.z, cor: [1, 0.62, 0.28], raio: 6, forca: 0.9 });
+}
+
+/* ---------------- a caixa-d'água da mansão, o marco do morro ---------------- */
+/* os quatro murais são de js/favelaparede.js; aqui, a casa de bombas, a escada, o farol e os cordões que descem para as
+   lajes em volta: de longe, à noite, o alto do morro é uma tenda de vagalumes. De tão alto a lâmpada é só o halo */
+function caixaDoMorro(K) {
+  const t = (K.montada.marcos || {}).torre, casa = t && K.pecas.find(p => p.parte === 'torre' && p.x1 - p.x0 > 3 && p.y1 - p.y0 > 1); if (!casa) return;
+  const { x, z, y, copa } = t, o = K.casca[K.B(z)], chao = K.heightAt(casa.x1 + 0.4, z), cz = casa.z1 + 0.012, fio = (...p) => { for (let i = 1; i < p.length; i++) K.fios.push(...p[i - 1], ...p[i]); };
+  naAvulsa(K, casa, 'L', 'muralAgua', casa.z0 + 0.1, casa.z1 - 0.1, chao + 0.85, chao + 2.1, { luz: 0.3 });
+  o.face('S', cz, x - 1.5, x - 0.6, chao, chao + 2.02, E(P.PORTA, 0x2f6f9a, { tr: T.RENTE }), uvDaArte('dFerro')); o.face('S', cz, x + 0.3, x + 1.5, chao + 1.1, chao + 1.95, E(P.JANELA, 0xffb95e, { tr: T.RENTE }), uvDaArte('jCobogo'));
+  K.lampadas.push({ x: casa.x1 + 1.4, y: chao + 2.4, z: z + 1.4, cor: [1, 0.86, 0.62], raio: 7, forca: 1 }); K.halos.push(casa.x1 + 0.2, casa.y1 - 0.12, z, 1, 0.84, 0.6, 0.9);
+  // escada de marinheiro na prumada, guarda-corpo em cima, estais e o farol do mastro
+  const q = z + 0.55, aco = E(P.LISO, 0x9aa3a8, { tr: T.METAL });
+  for (const a of [-0.2, 0.2]) o.vara([x + a, casa.y1, q], [x + a, copa.y0, q], 0.02, aco, true);
+  for (let h = casa.y1 + 0.3; h < copa.y0; h += 0.33) fio([x - 0.2, h, q], [x + 0.2, h, q]);
+  const quina = (d, h) => [[copa.x0 + d, h, copa.z0 + d], [copa.x1 - d, h, copa.z0 + d], [copa.x1 - d, h, copa.z1 - d], [copa.x0 + d, h, copa.z1 - d], [copa.x0 + d, h, copa.z0 + d]];
+  for (const h of [0.5, 1]) fio(...quina(0.06, copa.y1 + h));
+  for (const [i, c] of quina(0.06, copa.y1).entries()) { const n = quina(0.06, copa.y1)[i + 1]; if (n) for (let k = 0; k < 4; k++) { const p = c.map((v, j) => v + (n[j] - v) * k / 4); fio(p, [p[0], p[1] + 1, p[2]]); } fio(c, [x, y - 0.3, z]); }
+  o.cilindro(x, z, 0.17, 0.17, y, y + 0.3, 6, E(P.LISO, 0xff2a1a, { luz: 1, tr: T.PISCA })); K.halos.push(x, y + 0.16, z, 1, 0.16, 0.1, 4.2, x, (copa.y0 + copa.y1) / 2, z, 1, 0.74, 0.2, 26);
+  // um cordão para cada lado, até a laje mais perto a que se chega sem furar parede
+  const lados = new Set(), livre = (a, b) => { for (let i = 1; i < 40; i++) { const s = i / 40; if (K.dentroDePeca(a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s - 4.8 * s * (1 - s), a[2] + (b[2] - a[2]) * s)) return false; } return true; };
+  for (const c of K.casas.map(c => ({ p: [clamp(x, c.x0 + 0.1, c.x1 - 0.1), c.laje + 1.1, clamp(z, c.z0 + 0.1, c.z1 - 0.1)] })).map(c => ({ ...c, d: Math.hypot(c.p[0] - x, c.p[2] - z) })).filter(c => c.d > 7 && c.d < 30 && c.p[1] < copa.y0 - 5).sort((a, b) => a.d - b.d)) {
+    const g = Math.round(Math.atan2(c.p[0] - x, c.p[2] - z) / (PI / 5)), de = [clamp(c.p[0], copa.x0, copa.x1), copa.y0 - 0.05, clamp(c.p[2], copa.z0, copa.z1)];
+    if (lados.has(g) || !livre(de, c.p)) continue;
+    lados.add(g); cordao(K, { leve: true }, de, c.p, 1.2, 1.25, i => (i % 3 ? quente() : [0, [0.72, 1, 0.24]]));
+  }
 }
 
 /* ---------------- o muro do chefe: arame farpado, hera e refletor ---------------- */
@@ -216,7 +242,7 @@ function muroNobre(K) {
 /* desenho com alfa em cima de uma peça avulsa: repete a tinta, a semente e a sombra de pé que ela tem ali. Devolve
    falso se a face não foi desenhada */
 export function naAvulsa(K, p, l, arte, u0, u1, y0, y1, { luz = 0, d = 0.006, uv = uvDaArte(arte) } = {}) {
-  const pe = K.pes.get(p.parte + l + p.x0 + ',' + p.z0), [pele, cor] = tintaAvulsa(p), x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, ao = v => AO_PE + (1 - AO_PE) * clamp((v - pe) / (p.y1 - pe), 0, 1);
+  const pe = K.pes.get([p.parte + l, p.x0, p.y0, p.z0].join()), [pele, cor] = tintaAvulsa(p), x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, ao = v => AO_PE + (1 - AO_PE) * clamp((v - pe) / (p.y1 - pe), 0, 1);
   if (pe === undefined) return false;
   K.casca[K.B(x ? (u0 + u1) / 2 : f)].face(l, f + s * d, u0, u1, y0, y1, E(P.SOBRE + pele, cor, { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE, luz, ao0: ao(y0), ao: ao(y1) }), uv);
   return true;

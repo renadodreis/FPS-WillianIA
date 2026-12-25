@@ -127,6 +127,19 @@ function muralAgua(p) {                         // o reservatório da comunidade
   for (const [x, y, c, s] of [[80, 116, '#f3a712', 1], [410, 132, '#ee6c4d', -1], [250, 140, '#f4e285', 1]]) { p.circ(c, x, y, 20, 1, 10); p.poli(c, [[x - 16 * s, y], [x - 34 * s, y - 11], [x - 34 * s, y + 11]], 1); p.circ('#16202c', x + 11 * s, y - 2, 2.5, 1); }
   p.letra('ÁGUA É DO MORRO', 256, 40, 50, '#fdf6e3', { l: 1, borda: '#0f3f63', bl: 1, larg: 11, max: 470, fonte: 'Impact, "Arial Black", sans-serif', peso: '900' });
 }
+/* os quatro lados da caixa-d'água da mansão, que se vê de quase toda a estrada. De dia o bicho está na frente de um sol;
+   à noite o sol é a lanterna dele, e o brilho cai em anéis */
+function muralCopa(p) {
+  const w = 380, h = 256, cx = 150, cy = 118, sol = (r, l) => { p.circ('#f7ab17', cx, cy, r, l); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + 0.1, b = a + 0.26; p.poli('#e8641c', [[cx, cy], [cx + r * Math.cos(a), cy + r * Math.sin(a)], [cx + r * Math.cos(b), cy + r * Math.sin(b)]], l); } };
+  p.ret('#f7ab17', 0, 0, w, h, 0.26); sol(420, 0.26); sol(150, 0.42); sol(104, 0.7);
+  const N = '#14213d', bicho = (x, y, r, ry, a, dentro, l) => { p.circ(N, x, y, r + 6, 0, ry + 6, a); p.circ(dentro, x, y, r, l, ry, a); };
+  bicho(236, 48, 66, 20, -0.62, '#dff4ff', 0.9); bicho(186, 40, 58, 18, -1.25, '#a9dcf0', 0.9);
+  bicho(cx, cy + 4, 60, 42, -0.36, '#c8ff3a', 1); p.circ('#fbffd6', cx - 6, cy + 6, 34, 1, 22, -0.36);
+  p.circ(N, 222, 90, 36, 0, 28, -0.4); p.circ(N, 266, 74, 24); p.circ('#ffffff', 273, 68, 7, 1);
+  for (const q of [[[272, 54], [288, 28], [310, 24]], [[284, 62], [310, 48], [328, 54]], [[214, 112], [226, 142], [246, 146]], [[240, 106], [256, 134], [276, 134]], [[188, 122], [196, 156], [214, 164]]]) p.risco(N, q, 7);
+  p.ret(N, 0, 0, w, 12); p.ret(N, 0, 182, w, 74); p.ret('#c8ff3a', 0, 182, w, 5, 1);
+  p.letra('VAGALUME', w / 2, 221, 62, '#fff2c0', { l: 1, max: w - 28, fonte: 'Impact, "Arial Black", sans-serif', peso: 'italic 900' });
+}
 /* no alto do arrimo de concreto, que vem em três lances recuados: cada lance é um painel inteiro com a palavra dele,
    e se lê de qualquer ponto da curva */
 function muralLuz(p) {
@@ -148,7 +161,7 @@ function muralLuz(p) {
 /* ---------------- a lista ---------------- */
 const ARTE = {
   muralLuz: [448, 320, muralLuz],
-  muralNoite: [640, 320, muralNoite], muralCasas: [512, 256, muralCasas], muralPipa: [512, 256, muralPipa], muralAgua: [512, 160, muralAgua],
+  muralNoite: [640, 320, muralNoite], muralCasas: [512, 256, muralCasas], muralPipa: [512, 256, muralPipa], muralAgua: [512, 160, muralAgua], muralCopa: [380, 256, muralCopa],
   // letreiros
   MORRO: [896, 112, p => {
     p.ret('#1c1512', 0, 0, 896, 112); p.risco('#f2b134', [[8, 8], [888, 8], [888, 104], [8, 104], [8, 8]], 5, 1);
@@ -215,7 +228,7 @@ const ARTE = {
   som2: [112, 176, p => { p.ret('#141416', 0, 0, 112, 176); p.ret('#26262a', 5, 5, 102, 166); for (const [x, y] of [[32, 34], [80, 34]]) { p.circ('#0a0a0b', x, y, 19); p.circ('#5a5a62', x, y, 6); } p.circ('#ff3bd0', 56, 112, 47, 1); p.circ('#0a0a0b', 56, 112, 43); p.circ('#3a3a40', 56, 112, 37); p.circ('#17171a', 56, 112, 28); p.circ('#ff3bd0', 56, 112, 8, 1); }],
   capitone: [192, 120, p => { p.ret('#7a1420', 0, 0, 192, 120, 1); for (let j = -1; j < 6; j++) for (let i = -1; i < 9; i++) { const x = i * 24 + (j % 2 ? 12 : 0), y = j * 24 + 6; p.poli('#94202e', [[x, y - 20], [x + 11, y], [x, y + 20], [x - 11, y]], 1); p.poli('#a62c3a', [[x, y - 17], [x + 8, y - 2], [x, y + 4], [x - 8, y - 2]], 1); } for (let j = -1; j < 6; j++) for (let i = -1; i < 9; i++) { p.circ('#4a0a12', i * 24 + (j % 2 ? 12 : 0) + 12, j * 24 + 6, 3.4, 1); p.circ('#d9b04a', i * 24 + (j % 2 ? 12 : 0) + 12, j * 24 + 5.4, 1.8, 1); } p.ret('#5a0e18', 0, 0, 192, 7, 1); }],
   cortinao: [96, 192, p => { p.ret('#6a1028', 0, 0, 96, 192, 0.4); for (let i = 0; i < 8; i++) { p.ret('#8f1a38', 2 + i * 12, 0, 5, 192, 0.55); p.ret('#430818', 9 + i * 12, 0, 3, 192, 0.25); } p.ret('#d9b04a', 0, 0, 96, 6, 0.6); p.ret('#d9b04a', 0, 122, 96, 5, 0.6); }],
-  emblema: [256, 256, p => {                       // o vagalume do morro em neon, num disco: o letreiro do alto da mansão, o chão do baile e a parede do trono
+  emblema: [256, 256, p => {                       // o vagalume do morro em neon, num disco: o chão do baile e a parede do trono
     p.ret('#0b0912', 0, 0, 256, 256); p.circ('#12101c', 128, 128, 112); p.arco('#c8ff3a', 128, 128, 119, 0, 7, 9, 1); p.arco('#ff3bd0', 128, 128, 106, 0, 7, 3, 0.8);
     const asa = (c, f, x, y, a) => { p.circ(c, x, y, 46, 1, 21, a); p.circ(f, x, y, 40, 0.22, 15, a); };
     asa('#8a5cff', '#1c1440', 164, 68, -1.05); asa('#19e0ff', '#0a2c38', 116, 66, -1.95);
@@ -303,9 +316,10 @@ export function atlasDaFavela(THREE, escala = 1) {
 }
 function* pintaAtlas(t, escala) {
   const { data: d, width: W, height: H } = t.image, { pecas } = arranjo(), tela = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
-  const cor = tela(), luz = tela(), p = pincel(cor, luz);
+  const cor = tela(); cor.getImageData(0, 0, 1, 1); yield;
+  const luz = tela(), p = pincel(cor, luz);
   luz.fillStyle = '#000'; luz.fillRect(0, 0, W, H);
-  let k = 0;
+  let area = 0;
   for (const n in pecas) {
     const q = pecas[n];
     for (const g of [cor, luz]) {
@@ -314,7 +328,7 @@ function* pintaAtlas(t, escala) {
     }
     ARTE[n][2](p);
     for (const g of [cor, luz]) g.restore();
-    if (++k % 8 === 0) { cor.getImageData(0, 0, 1, 1); luz.getImageData(0, 0, 1, 1); yield; }          // ler um pixel obriga a tela a pintar já o que recebeu: senão tudo cai na última leitura
+    if ((area += q.w * q.h) > 130000) { area = 0; cor.getImageData(0, 0, 1, 1); luz.getImageData(0, 0, 1, 1); yield; }          // ler um pixel obriga a tela a pintar já o que recebeu: senão tudo cai na última leitura
   }
   // um pixel por vez, em 32 bits: RGB de uma tela, o vermelho da outra no alfa; a textura começa embaixo
   const D = new Uint32Array(d.buffer), T = 256;

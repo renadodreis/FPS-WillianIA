@@ -111,8 +111,6 @@ export const TIPOS = {
   tapete: { l: 3.0, p: 2.0, h: 0.02, caixas: [] },
   ofuro: { l: 2.24, p: 2.60, h: 0.78, caixas: [...redondo(1.10, 10, 0, 0.72).map(([a, b, h0, h1, z0, z1]) => [a, b, h0, h1, z0 - 0.2, z1 - 0.2]), [-0.40, 0.40, 0, 0.32, 0.92, 1.28]] },
   estante: { l: 1.10, p: 0.30, h: 1.96, caixas: [[-0.55, 0.55, 0, 1.96, -0.15, 0.15]] },
-  // o letreiro redondo do alto: fatias deitadas dentro do disco, e os dois pés
-  vagalume: { l: 5.9, p: 1.9, h: 11.1, caixas: [...redondo(2.9, 12, 0, 0).map(([a, b, , , c, d]) => [a, b, 8.2 + c, 8.2 + d, -0.11, 0.11, BALA]), [-1.68, -1.52, 0, 9.8, -0.27, -0.11, BALA], [1.52, 1.68, 0, 9.8, -0.27, -0.11, BALA]] },
   mesaFogo: { l: 0.96, p: 0.96, h: 0.80, caixas: [[-0.44, 0.44, 0, 0.42, -0.44, 0.44]] },
   luneta: { l: 0.60, p: 0.60, h: 1.50, caixas: [[-0.05, 0.05, 0, 1.30, -0.05, 0.05]] },
   espreguicadeira: { l: 0.70, p: 1.90, h: 0.80, caixas: [[-0.32, 0.32, 0.26, 0.34, -0.60, 0.94]] },
@@ -490,9 +488,6 @@ function mansao(montada, { poe, encosta, espalha }) {
   alto('mesaFogo', x0 + 5.5, c.z0 + 6.8, 0); alto('sofaLuxo', x0 + 5.8, c.z0 + 4.4, 0); alto('sofaLuxo', x0 + 3.1, c.z0 + 6.9, PI / 2); alto('sofaLuxo', x0 + 4.2, c.z0 + 8.9, PI);
   alto('ofuro', x0 + 3.8, c.z0 + 16.9, 0); alto('luneta', x0 + 0.65, c.z0 + 13.1, PI / 2); for (const z of [8.4, 10.8]) alto('estante', x1 - 0.12, c.z0 + z, -PI / 2);
   for (const x of [x1 - 1.0, x1 - 2.4, x1 - 5.6, x1 - 7.0]) alto('espreguicadeira', x, z1 - 1.25, 0); alto('guardasol', x1 - 1.7, z1 - 1.2, 0, 0xc8321f);
-  // o marco do morro: em cima da coberta, de frente para a estrada
-  const coberta = montada.pecas.find(p => p.parte === 'laje' && p.casa === c.id && p.y0 > y + 1);
-  if (coberta) poe('vagalume', coberta.x0 + 0.4, coberta.y1, (coberta.z0 + coberta.z1) / 2, -PI / 2, {}, { livre: true });
   if (bar) for (const z of [0.45, 1.4, 2.35]) alto('banqueta', bar.x0 - 0.36, bar.z0 + z, 0, 0xe4dcc8);
   for (const [x, z] of [[x0 + 0.5, c.z0 + 0.2], [x0 + 0.5, c.z0 + 3.9], [x1 - 0.5, z1 - 3.6], [x0 + 0.5, z1 - 0.5], [x1 - 0.5, c.z0 + 14.9], [x0 + 5.2, z1 - 0.5]]) alto('vasoLuxo', x, z, 0);
   const jardim = montada.portoes && montada.portoes[0]; if (jardim) espalha('palmeira', { x0: 520.8, x1: 535.2, z0: jardim.z + 1, z1: c.z0 - 1 }, 4, null, 3.6, sorteio(0x9A14), {}, 'borda');

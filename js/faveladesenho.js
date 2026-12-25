@@ -186,7 +186,7 @@ function chao(K) {
     for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) {
       const a = i + u * l, b = Math.min(a + l, x1), c = Math.max(k + v * l, z0), d = Math.min(k + v * l + l, z1), mx = (a + b) / 2, mz = (c + d) / 2;
       if (b - a < 0.01 || d - c < 0.01 || soCasa(a, b, c, d)) continue;
-      const rota = K.daRota(mx, mz), beira = rota > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
+      const rota = K.daRota(mx, mz), D = naBeira ? 6 : 2.6, beira = rota > 3.4 && !casas.some(q => mx > q.x0 - D && mx < q.x1 + D && mz > q.z0 - D && mz < q.z1 + D);      // da calçada até a porta é tudo cimentado
       const e = rico ? (rota < 1.5 ? PED : GRA) : beira ? TER : CIM;
       let pol = retangulo(a, b, c, d);
       if (naBeira) {
@@ -289,7 +289,7 @@ function malhaDeHalos(u) {
         gl_Position = projectionMatrix * v;
         float d = - v.z, treme = 0.86 + 0.14 * sin( uTempo * 1.7 + position.x * 5.1 + position.z * 3.7 );
         gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, max( 46.0, aHalo.w * 12.0 ) );
-        vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco fica atrás do disco, sem miolo
+        vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco nasce dentro da caixa-d'água, sem miolo
         gl_Position.z -= vMiolo * 0.00002 * gl_Position.w;
         vCor = aHalo.rgb * uNoite * treme * smoothstep( 420.0, 200.0, d ) * mix( 1.5, 0.22, smoothstep( 70.0, 10.0, d ) );
       }`,
