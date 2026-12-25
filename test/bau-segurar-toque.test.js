@@ -39,7 +39,9 @@ describe('guardar no baú com o dedo (844×390)', { skip: !CHROME && 'Chrome nã
         ler() {
           const i = G.inventory, p = document.getElementById('prompt'), v = new MP.THREE.Vector3(); MP.camera.getWorldDirection(v);
           return { bolsa: [i.medkits, i.nades, i.meat], aviso: p.style.opacity === '1' ? p.innerText : '', msg: document.getElementById('centerMsg').innerText,
-            tecla: !!G.keys.KeyE, enche: +p.style.getPropertyValue('--segura') || 0, rumo: Math.atan2(v.x, v.z) * 180 / Math.PI };
+            tecla: !!G.keys.KeyE,
+            // o que está PINTADO: um fundo por cima do degradê deixava a conta andando e o aviso parado
+            enche: +(/gradient\([^%]*?\) ([\d.]+)%/.exec(getComputedStyle(p).backgroundImage) || [])[1] / 100 || 0, rumo: Math.atan2(v.x, v.z) * 180 / Math.PI };
         },
       };
     });
