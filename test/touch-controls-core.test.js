@@ -532,6 +532,19 @@ describe('núcleo dos controles de toque — ATIRAR que mira', () => {
     }
   });
 
+  /* em PIXEL, não na constante do produto: 8 dp é o tremor de um toque para o
+     Android ("touch slop"), e com 20 px o jogador já acha que a mira travou */
+  it('dados 8 px, então ainda é toque; dados 20 px, então já é mira', () => {
+    for (const act of ['pause', 'inv', 'use', 'swap', 'reload']) {
+      const c = createTouchCore();
+      c.press(act, 5, 600, 200);
+      c.onPressMove(5, 608, 200);
+      assert.equal(c.arrastou(5), false, `${act}: 8 px contaram como arrasto — o toque se perde`);
+      c.onPressMove(5, 620, 200);
+      assert.equal(c.arrastou(5), true, `${act}: 20 px e o botão ainda segura a mira`);
+    }
+  });
+
   it('dado o botão solto e outro dedo no lugar, então a folga recomeça', () => {
     const c = createTouchCore();
     c.press('jump', 5, 0, 0);

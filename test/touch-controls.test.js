@@ -242,8 +242,8 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
     const total = o => Object.values(o).reduce((a, b) => a + b, 0);
     assert.deepEqual(Object.keys(r.papel.direita).sort(), ['botão', 'mira'],
       `a metade direita tem ponto que não mira: ${JSON.stringify(r.papel.direita)}`);
-    // com os mesmos botões acesos o HUD antigo deixava 72 %: o novo não pode tomar mira
-    assert.ok(r.papel.direita.mira / total(r.papel.direita) > 0.73,
+    // com os mesmos botões acesos o HUD antigo deixava 73,1 % (medido no 6530f5e): o novo não pode tomar mira
+    assert.ok(r.papel.direita.mira / total(r.papel.direita) > 0.74,
       `só ${(100 * r.papel.direita.mira / total(r.papel.direita)).toFixed(1)} % da metade direita é mira livre`);
     assert.equal(r.papel.esquerda.morto || 0, 0, `pontos mortos à esquerda: ${JSON.stringify(r.papel.esquerda)}`);
     assert.ok(r.papel.esquerda.anda / total(r.papel.esquerda) > 0.5,
