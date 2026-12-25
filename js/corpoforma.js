@@ -18,8 +18,9 @@ export const OSSOS = Object.freeze(['pelve', 'torso', 'cabeca', 'bracoE', 'anteb
   'coxaE', 'canelaE', 'peE', 'coxaD', 'canelaD', 'peD', 'arma']);
 export const O = Object.freeze(Object.fromEntries(OSSOS.map((k, i) => [k, i])));
 
-/* CLASSE: peça que só alguns vestem (bit na máscara de cada um) */
-export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16 });
+/* CLASSE: peça que só alguns vestem (bit na máscara de cada um). CHEFE é o dono do morro
+   e BLINDAGEM, o colete dele, que cai quando quebra (js/chefe.js) */
+export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16, CHEFE: 32, BLINDAGEM: 64 });
 
 /* medidas do rig por espécie, em metros antes da escala do grupo.
    quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril.
@@ -35,17 +36,21 @@ export const MEDIDAS = Object.freeze({
   golem: { coxa: 0.98, canela: 0.92, tornozelo: 0.36, quadrilX: 0.68, pescoco: 1.98, ombroX: 1.5, ombroY: 1.6, braco: 1.12, antebraco: 1.1, ponta: 0.9, calcanhar: 0.44, ciclo: 2.5, alto: 0.24, rola: 0.55, tam: 2.4, casa: 1.04, resto: [0.6, 0.75, 0.55, 0.5, 0.5, 0.5, 0.5, 0.42, 0.5, 0.8, 0.42, 0.5, 0.8, 0.5] },
 });
 
-/* O ÍNDICE SAI EM TRECHOS: executivo | contorno | miúda. O corpo é uma malha só, e
-   quem não veste uma peça a pagava zerada no shader: cada soldado carregava os
-   3 614 triângulos do Executivo, em cada olho e em cada cascata da sombra.
-   js/corpos.js desenha só o trecho que alguém na tela usa.
+/* O ÍNDICE SAI EM TRECHOS: chefe | gente | executivo | contorno | miúda. O corpo é uma
+   malha só, e quem não veste uma peça a pagava zerada no shader: cada soldado
+   carregava os 3 614 triângulos do Executivo, em cada olho e em cada cascata da sombra.
+   js/corpos.js desenha só o trecho que alguém na tela usa. `gente` é o rosto e as mãos
+   que o chefe e o Executivo dividem, entre as peças de um e as do outro.
 
    MIÚDA é a peça que não faz contorno: a segunda maior medida dela abaixo disto
    (fivela, dedo, fita, lente). De longe e na sombra ela não é desenhada; sem elas
    a silhueta recua no máximo 6 cm. A ARMA fica inteira: sem o cano e o guarda-mão
    o fuzil perdia 40 cm, e o tiro que conta neles bateria no vazio. */
 const MIUDA_M = 0.1;
-const TRECHOS = Object.freeze({ executivo: 0, contorno: 1, miuda: 2 });
+const TRECHOS = Object.freeze({ chefe: 0, gente: 1, executivo: 2, contorno: 3, miuda: 4 });
+const DO_CHEFE = CLASSE.CHEFE | CLASSE.BLINDAGEM;
+const trechoDe = (classe, miuda) => (classe && !(classe & ~DO_CHEFE) ? TRECHOS.chefe : classe === (CLASSE.EXECUTIVO | CLASSE.CHEFE) ? TRECHOS.gente
+  : classe === CLASSE.EXECUTIVO ? TRECHOS.executivo : miuda ? TRECHOS.miuda : TRECHOS.contorno);
 
 function oficina({ miudas = false } = {}) {
   const partes = [], m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
@@ -65,12 +70,12 @@ function oficina({ miudas = false } = {}) {
     c.setHex(mat.cor);
     const cor = enche('aCor', c.r, c.g, c.b);
     for (let i = 0; i < n; i++) {             // a face de baixo é mais escura: a sombra do corpo nele mesmo
-      const k = tom * (t0 ? t0.getX(i) : 1) * (1 - 0.32 * Math.max(0, -nor.getY(i)));
-      for (let j = 0; j < 3; j++) cor[i * 3 + j] *= k;
+      const k = tom * (1 - 0.32 * Math.max(0, -nor.getY(i)));
+      for (let j = 0; j < 3; j++) cor[i * 3 + j] *= k * (t0 ? t0.getComponent(i, j) : 1);
     }
     geo.deleteAttribute('tom');
     c.setHex(mat.brilho || 0).multiplyScalar(mat.forca ?? 1); enche('aBrilho', c.r, c.g, c.b);
-    partes.push({ geo, trecho: classe === CLASSE.EXECUTIVO ? TRECHOS.executivo : miudas && ehMiuda(geo, osso) ? TRECHOS.miuda : TRECHOS.contorno });
+    partes.push({ geo, trecho: trechoDe(classe, miudas && ehMiuda(geo, osso)) });
   }
   const caixa = new THREE.Box3(), lado = new THREE.Vector3();
   function ehMiuda(geo, osso) {
@@ -82,21 +87,37 @@ function oficina({ miudas = false } = {}) {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
     g.setIndex(ix);
     if (nor) g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(nor), 3)); else g.computeVertexNormals();
-    if (tom) g.setAttribute('tom', new THREE.BufferAttribute(new Float32Array(tom), 1));
+    if (tom) g.setAttribute('tom', new THREE.BufferAttribute(new Float32Array(tom), 3));
     return g;
   };
+  /* TINTA POR FACE (tatuagem): a face pintada ganha vértices só dela, então a cor tem
+     aresta viva e a normal continua alisada. `faces`: [triângulo, [r, g, b]] */
+  function pintar(g, faces) {
+    const P = [...g.attributes.position.array], N = [...g.attributes.normal.array], C = [...g.attributes.tom.array], ix = [...g.index.array];
+    for (const [t, cor] of faces) for (let k = 0; k < 3; k++) {
+      const v = ix[t * 3 + k], novo = P.length / 3;
+      for (let j = 0; j < 3; j++) { P.push(P[v * 3 + j]); N.push(N[v * 3 + j]); C.push(cor[j]); }
+      ix[t * 3 + k] = novo;
+    }
+    const f = geometria(P, N, ix); f.setAttribute('tom', new THREE.BufferAttribute(new Float32Array(C), 3));
+    return f;
+  }
   /* anéis de baixo para cima: [y, raioX, raioZ, desvioX, desvioZ, tom]; raio 0 = ponta */
   /* `rasgo`: a barra de baixo em pontas (m); `abre`: lados da frente que faltam
-     (camisa aberta); `mancha`: pele sem cor uniforme */
-  function tubo(osso, mat, aneis, { lados = 8, quina = 2, aberto = false, rasgo = 0, abre = 0, mancha = 0, ...op } = {}) {
-    const pos = [], ix = [], tom = [], ini = [], raso = v => Math.sign(v) * Math.abs(v) ** (2 / quina), falta = i => Math.min(i, lados - 1 - i) < abre / 2;
+     (camisa aberta); `mancha`: pele sem cor uniforme; `molde(anel, lado, v)`: acerta o
+     vértice à mão (decote); `risco(anel, lado, metade)`: a tinta [r, g, b] daquela face,
+     ou nada, com a diagonal espelhada para o desenho sair igual dos dois lados.
+     O tom do anel é um número ou [r, g, b] */
+  function tubo(osso, mat, aneis, { lados = 8, quina = 2, aberto = false, rasgo = 0, abre = 0, mancha = 0, molde = null, risco = null, ...op } = {}) {
+    const pos = [], ix = [], tom = [], ini = [], faces = [], raso = v => Math.sign(v) * Math.abs(v) ** (2 / quina), falta = i => Math.min(i, lados - 1 - i) < abre / 2;
     for (const [y, a, b, dx = 0, dz = 0, t = 1] of aneis) {
       ini.push(pos.length / 3);
       for (let i = 0; i < (a ? lados : 1); i++) {
         const g = (i + 0.5) / lados * Math.PI * 2;
         const barra = rasgo && ini.length === 1 ? rasgo * [0, 0.9, 0.25, 1, 0.1, 0.6][i % 6] : 0;
-        pos.push(dx + a * raso(Math.sin(g)), y + barra, dz + b * raso(Math.cos(g)));
-        tom.push(t * (1 - mancha * (0.5 + 0.5 * Math.sin(i * 2.7 + y * 31 + ini.length * 1.9))));
+        const v = [dx + a * raso(Math.sin(g)), y + barra, dz + b * raso(Math.cos(g))], m = 1 - mancha * (0.5 + 0.5 * Math.sin(i * 2.7 + y * 31 + ini.length * 1.9));
+        if (molde) molde(ini.length - 1, i, v);
+        pos.push(...v); for (let j = 0; j < 3; j++) tom.push((t.length ? t[j] : t) * m);
       }
     }
     for (let k = 0; k + 1 < aneis.length; k++) {
@@ -104,16 +125,38 @@ function oficina({ miudas = false } = {}) {
       for (let i = 0; i < lados; i++) {
         const j = (i + 1) % lados;
         if (abre && (falta(i) || falta(j))) continue;
-        if (pA) ix.push(A, B + j, B + i); else if (pB) ix.push(A + i, A + j, B); else ix.push(A + i, A + j, B + j, A + i, B + j, B + i);
+        for (let m = 0; risco && m < (pA || pB ? 1 : 2); m++) { const tinta = risco(k, i, m); if (tinta) faces.push([ix.length / 3 + m, tinta]); }
+        if (pA) ix.push(A, B + j, B + i); else if (pB) ix.push(A + i, A + j, B); else if (risco && i >= lados / 2) ix.push(A + j, B + j, B + i, A + i, A + j, B + i); else ix.push(A + i, A + j, B + j, A + i, B + j, B + i);
       }
     }
     if (!aberto) for (const [k, vira] of [[0, true], [aneis.length - 1, false]]) {
       const [y, a, , dx = 0, dz = 0, t = 1] = aneis[k];
       if (!a) continue;
-      const m = pos.length / 3; pos.push(dx, y, dz); tom.push(t);
+      const m = pos.length / 3; pos.push(dx, y, dz); for (let j = 0; j < 3; j++) tom.push(t.length ? t[j] : t);
       for (let i = 0; i < lados; i++) { const j = (i + 1) % lados; ix.push(m, ini[k] + (vira ? j : i), ini[k] + (vira ? i : j)); }
     }
-    peca(geometria(pos, null, ix, tom), osso, mat, op);
+    const g = geometria(pos, null, ix, tom);
+    peca(faces.length ? pintar(g, faces) : g, osso, mat, op);
+  }
+  /* CORDÃO por `pontos` [x, y, z, raio]. Cada anel gira meio passo e a face fica plana:
+     são os gomos da corrente */
+  function cordao(osso, mat, pontos, { lados = 4, ...op } = {}) {
+    const n = pontos.length, pos = [], ix = [], V = i => new THREE.Vector3(...pontos[Math.min(n - 1, Math.max(0, i))]);
+    for (let i = 0; i < n; i++) {
+      const p0 = V(i), t = V(i + 1).sub(V(i - 1)).normalize(), fora = new THREE.Vector3(p0.x, 0, p0.z), b = new THREE.Vector3().crossVectors(t, fora.addScaledVector(t, -fora.dot(t)).normalize());
+      for (let k = 0; k < lados; k++) { const a = (k + i % 2 / 2) / lados * Math.PI * 2, r = pontos[i][3]; pos.push(...p0.clone().addScaledVector(fora, r * Math.cos(a)).addScaledVector(b, r * Math.sin(a)).toArray()); }
+      const A = i * lados, B = A + lados, m = i % 2;
+      for (let k = 0; i + 1 < n && k < lados; k++) { const j = (k + 1) % lados; ix.push(A + k, B + (m ? j : k), A + j, B + k, B + j, A + (m ? k : j)); }
+    }
+    const g = geometria(pos, null, ix).toNonIndexed(); g.computeVertexNormals(); g.setIndex([...Array(g.attributes.position.count).keys()]);
+    peca(g, osso, mat, op);
+  }
+  /* caixa de quina viva, 12 triângulos: o que é fino ou pequeno demais para o chanfro aparecer */
+  function chapa(osso, mat, w, h, d, op = {}) {
+    const g = new THREE.BoxGeometry(w, h, d), P = g.attributes.position, [tx, tz] = op.topo || [1, 1];
+    g.deleteAttribute('uv');
+    for (let i = 0; i < P.count; i++) if (P.getY(i) > 0) { P.setX(i, P.getX(i) * tx); P.setZ(i, P.getZ(i) * tz); }
+    peca(g, osso, mat, op);
   }
   /* 24 vértices; `topo` afina a face de cima (peito em cunha, lâmina, mandíbula) */
   function bloco(osso, mat, w, h, d, op = {}) {
@@ -145,19 +188,19 @@ function oficina({ miudas = false } = {}) {
   /* `trechos`: onde cada um ACABA no índice */
   function fechar() {
     partes.sort((a, b) => a.trecho - b.trecho);          // estável: dentro do trecho fica a ordem em que se modelou
-    const g = mergeGeometries(partes.map(q => q.geo), false), fim = { executivo: 0, contorno: 0, miuda: 0 };
+    const g = mergeGeometries(partes.map(q => q.geo), false), fim = { chefe: 0, gente: 0, executivo: 0, contorno: 0, miuda: 0 };
     for (const q of partes) for (const k in TRECHOS) if (TRECHOS[k] >= q.trecho) fim[k] += q.geo.index.count;
     g.userData.trechos = fim;
     return g;
   }
-  return { tubo, bloco, fechar };
+  return { tubo, bloco, chapa, cordao, fechar };
 }
 
 const LADOS = [['E', 1], ['D', -1]];          // de frente para +Z, a esquerda dele é +X
 
 /* ---------------- SOLDADO, guarda e EXECUTIVO ---------------- */
 function soldado({ tubo, bloco }) {
-  const S = CLASSE.SOLDADO, X = CLASSE.EXECUTIVO, V = CLASSE.COLETE;
+  const S = CLASSE.SOLDADO, X = CLASSE.EXECUTIVO, V = CLASSE.COLETE, G = X | CLASSE.CHEFE, F = S | CLASSE.CHEFE;       // G: gente, o rosto e as mãos que o Executivo e o chefe dividem; F: a calça e o cinto da farda, que o chefe usa na cor dele
   const farda = { cor: 0xffffff, rug: 0.88, tinge: 1 }, couro = { cor: 0x2a2620, rug: 0.7 }, borracha = { cor: 0x17181a, rug: 0.9 };
   /* o COLETE se reconhece a 15 m, de dia e de noite: pano no verde do colete que ele
      larga (COLETES.colete1, js/recompensa.js) e faixa de lona clara dando a volta no
@@ -168,7 +211,7 @@ function soldado({ tubo, bloco }) {
   const luva = { cor: 0x24262a, rug: 0.85 }, lente = { cor: 0x1a0505, rug: 0.25, brilho: 0xff2a14, forca: 2.2 };
   const terno = { cor: 0x2a3042, rug: 0.7 }, sapato = { cor: 0x120f0e, rug: 0.35 }, camisa = { cor: 0xe6e8ec, rug: 0.7 }, gravata = { cor: 0x8a1620, rug: 0.6 }, cabelo = { cor: 0x1d1612, rug: 0.8 };
   for (const [l, s] of LADOS) {
-    tubo('coxa' + l, farda, [[-0.49, 0.078, 0.086], [-0.36, 0.096, 0.106], [-0.16, 0.118, 0.128], [0.0, 0.132, 0.142, 0, 0, 0.9], [0.07, 0.1, 0.11, 0, 0, 0.75]], { mancha: 0.34, lados: 9, classe: S });
+    tubo('coxa' + l, farda, [[-0.49, 0.078, 0.086], [-0.36, 0.096, 0.106], [-0.16, 0.118, 0.128], [0.0, 0.132, 0.142, 0, 0, 0.9], [0.07, 0.1, 0.11, 0, 0, 0.75]], { mancha: 0.34, lados: 9, classe: F });
     tubo('canela' + l, farda, [[-0.33, 0.082, 0.09, 0, 0, 0.7], [-0.24, 0.102, 0.108, 0, -0.012], [-0.12, 0.1, 0.106, 0, -0.014], [0.05, 0.078, 0.084]], { mancha: 0.34, lados: 9, classe: S });
     tubo('braco' + l, farda, [[-0.33, 0.064, 0.068], [-0.16, 0.08, 0.085], [-0.03, 0.094, 0.098], [0.06, 0.07, 0.08, -s * 0.03, 0, 0.9]], { mancha: 0.34, lados: 9, classe: S });
     tubo('antebraco' + l, farda, [[-0.25, 0.052, 0.056, 0, 0, 0.8], [-0.12, 0.068, 0.072], [0.04, 0.064, 0.068]], { mancha: 0.34, lados: 9, classe: S });
@@ -186,7 +229,7 @@ function soldado({ tubo, bloco }) {
     tubo('canela' + l, couro, [[-0.45, 0.078, 0.088], [-0.38, 0.084, 0.094], [-0.28, 0.092, 0.1]], { classe: S });
     bloco('pe' + l, couro, 0.145, 0.12, 0.31, { y: -0.025, z: 0.06, chanfro: 0.04, classe: S });
     bloco('pe' + l, borracha, 0.155, 0.035, 0.32, { y: -0.072, z: 0.06, chanfro: 0.01, classe: S });
-    for (const [mat, classe] of [[luva, S], [pele, X]]) {        // palma e dedos fechados no fuzil
+    for (const [mat, classe] of [[luva, S], [pele, G]]) {        // palma e dedos fechados no fuzil
       bloco('antebraco' + l, mat, 0.076, 0.09, 0.05, { y: -0.29, z: 0.004, chanfro: 0.02, classe });
       for (const x of [-0.027, -0.009, 0.009, 0.027]) tubo('antebraco' + l, mat, [[-0.075, 0, 0], [-0.062, 0.009, 0.01], [0, 0.0105, 0.013]], { x, y: -0.325, z: 0.012, rx: -0.75, lados: 5, aberto: true, classe });
       tubo('antebraco' + l, mat, [[-0.06, 0, 0], [-0.05, 0.01, 0.011], [0, 0.013, 0.015]], { x: -s * 0.038, y: -0.285, z: 0.02, rx: -0.5, rz: -s * 0.5, lados: 5, aberto: true, classe });
@@ -195,10 +238,10 @@ function soldado({ tubo, bloco }) {
     bloco('coxa' + l, couro, 0.055, 0.18, 0.13, { x: s * 0.13, y: -0.16, chanfro: 0.02, classe: S });
   }
   /* tronco: bacia e jaqueta; paletó no executivo */
-  tubo('pelve', farda, [[-0.1, 0.12, 0.12, 0, 0, 0.7], [-0.02, 0.2, 0.165], [0.09, 0.212, 0.168], [0.16, 0.2, 0.155]], { lados: 10, mancha: 0.3, classe: S });
+  tubo('pelve', farda, [[-0.1, 0.12, 0.12, 0, 0, 0.7], [-0.02, 0.2, 0.165], [0.09, 0.212, 0.168], [0.16, 0.2, 0.155]], { lados: 10, mancha: 0.3, classe: F });
   tubo('torso', farda, [[0.08, 0.205, 0.158, 0, 0, 0.8], [0.22, 0.232, 0.172], [0.38, 0.272, 0.186], [0.5, 0.292, 0.182], [0.58, 0.24, 0.15], [0.63, 0.11, 0.105, 0, 0, 0.8]], { lados: 14, quina: 2.3, mancha: 0.3, classe: S });
   tubo('torso', farda, [[0.6, 0.125, 0.125, 0, 0.005, 0.8], [0.67, 0.105, 0.112, 0, 0.012], [0.672, 0.09, 0.096, 0, 0.012, 0.6]], { lados: 10, aberto: true, classe: S });
-  tubo('pelve', couro, [[0.08, 0.216, 0.174], [0.095, 0.228, 0.186], [0.145, 0.228, 0.186], [0.16, 0.214, 0.17]], { lados: 10, aberto: true, classe: S });
+  tubo('pelve', couro, [[0.08, 0.216, 0.174], [0.095, 0.228, 0.186], [0.145, 0.228, 0.186], [0.16, 0.214, 0.17]], { lados: 10, aberto: true, classe: F });
   bloco('pelve', aco, 0.07, 0.05, 0.03, { y: 0.12, z: 0.185, chanfro: 0.01, classe: S });
   /* paletó: cintura marcada, aba que cai por cima do quadril, ombro em rampa */
   tubo('pelve', terno, [[-0.13, 0.254, 0.196, 0, 0.004, 0.72], [-0.11, 0.254, 0.196, 0, 0.004], [0.0, 0.24, 0.184], [0.1, 0.21, 0.162], [0.17, 0.2, 0.15]], { lados: 14, quina: 2.2, classe: X });
@@ -249,14 +292,14 @@ function soldado({ tubo, bloco }) {
   bloco('cabeca', { cor: 0x33342e, rug: 0.9 }, 0.13, 0.09, 0.09, { y: Y(0.07), z: 0.135, chanfro: 0.03, classe: S });
   for (const s of [-1, 1]) bloco('cabeca', borracha, 0.05, 0.13, 0.11, { x: s * 0.195, y: Y(0.16), chanfro: 0.02, classe: S });
   /* rosto: queixo, maçãs, boca fechada, nariz em cunha, orelha com o fone de segurança */
-  tubo('cabeca', pele, [[Y(0.015), 0.062, 0.075, 0, 0.034, 0.75], [Y(0.05), 0.098, 0.118, 0, 0.026, 0.95], [Y(0.11), 0.126, 0.146, 0, 0.014], [Y(0.19), 0.148, 0.164, 0, 0.004], [Y(0.28), 0.146, 0.162], [Y(0.35), 0.11, 0.125, 0, -0.006], [Y(0.385), 0, 0]], { lados: 14, quina: 2.15, classe: X });
-  bloco('cabeca', pele, 0.075, 0.042, 0.04, { y: Y(0.035), z: 0.128, chanfro: 0.018, classe: X });
-  bloco('cabeca', { cor: 0x7a4a3c, rug: 0.8 }, 0.07, 0.011, 0.012, { y: Y(0.083), z: 0.154, chanfro: 0.004, classe: X });
-  bloco('cabeca', pele, 0.054, 0.09, 0.05, { y: Y(0.155), z: 0.172, rx: -0.2, chanfro: 0.014, topo: [0.5, 0.5], tom: 1.05, classe: X });
+  tubo('cabeca', pele, [[Y(0.015), 0.062, 0.075, 0, 0.034, 0.75], [Y(0.05), 0.098, 0.118, 0, 0.026, 0.95], [Y(0.11), 0.126, 0.146, 0, 0.014], [Y(0.19), 0.148, 0.164, 0, 0.004], [Y(0.28), 0.146, 0.162], [Y(0.35), 0.11, 0.125, 0, -0.006], [Y(0.385), 0, 0]], { lados: 14, quina: 2.15, classe: G });
+  bloco('cabeca', pele, 0.075, 0.042, 0.04, { y: Y(0.035), z: 0.128, chanfro: 0.018, classe: G });
+  bloco('cabeca', { cor: 0x7a4a3c, rug: 0.8 }, 0.07, 0.011, 0.012, { y: Y(0.083), z: 0.154, chanfro: 0.004, classe: G });
+  bloco('cabeca', pele, 0.054, 0.09, 0.05, { y: Y(0.155), z: 0.172, rx: -0.2, chanfro: 0.014, topo: [0.5, 0.5], tom: 1.05, classe: G });
   tubo('cabeca', cabelo, [[Y(0.12), 0.128, 0.09, 0, -0.072, 0.8], [Y(0.2), 0.152, 0.13, 0, -0.045], [Y(0.28), 0.158, 0.158, 0, -0.018], [Y(0.35), 0.132, 0.146, 0, -0.008, 1.3], [Y(0.395), 0.07, 0.085, 0, -0.01, 1.5], [Y(0.405), 0, 0]], { lados: 14, mancha: 0.35, classe: X });
   for (const [x, w, y, r] of [[0.07, 0.09, 0.352, -0.25], [-0.03, 0.16, 0.364, 0.12]]) bloco('cabeca', cabelo, w, 0.055, 0.1, { x, y: Y(y), z: 0.095, rz: r, rx: -0.35, chanfro: 0.022, tom: 1.35, classe: X });
   for (const s of [-1, 1]) {
-    bloco('cabeca', pele, 0.026, 0.072, 0.046, { x: s * 0.153, y: Y(0.17), z: -0.004, ry: s * 0.25, chanfro: 0.011, tom: 0.92, classe: X });
+    bloco('cabeca', pele, 0.026, 0.072, 0.046, { x: s * 0.153, y: Y(0.17), z: -0.004, ry: s * 0.25, chanfro: 0.011, tom: 0.92, classe: G });
     bloco('cabeca', cabelo, 0.016, 0.07, 0.036, { x: s * 0.146, y: Y(0.2), z: 0.04, chanfro: 0.006, classe: X });
     bloco('cabeca', cabelo, 0.07, 0.015, 0.02, { x: s * 0.052, y: Y(0.236), z: 0.158, rz: -s * 0.1, ry: s * 0.3, chanfro: 0.006, classe: X });
     bloco('cabeca', { cor: 0x07080a, rug: 0.12, metal: 0.4 }, 0.088, 0.054, 0.018, { x: s * 0.052, y: Y(0.197), z: 0.17, ry: s * 0.24, chanfro: 0.008, topo: [1.12, 1], classe: X });
@@ -277,6 +320,71 @@ function soldado({ tubo, bloco }) {
   bloco('arma', aco, 0.04, 0.05, 0.14, { y: 0.15, z: 0.1, chanfro: 0.012 });
   bloco('arma', lente, 0.022, 0.026, 0.012, { y: 0.15, z: 0.174, chanfro: 0.004 });
   tubo('arma', { cor: 0xffe2a8, brilho: 0xffb545, forca: 6 }, [[0, 0, 0], [0.09, 0.075, 0.075], [0.3, 0, 0]], { y: 0.075, z: 0.78, rx: Math.PI / 2, lados: 6, classe: CLASSE.FOGO });
+}
+
+/* ---------------- O DONO DO MORRO: o alvo da favela (js/chefe.js) ----------------
+   Tem de ser achado a 60 m no meio da guarnição e aguentar o olhar de perto: cabelo
+   descolorido, camisa clara aberta e ouro onde os outros têm farda, capacete e lona.
+   O colete (B) cai quando quebra, e aparecem o peito, a tatuagem e a corrente inteira.
+   A calça e o cinto são os da farda, na cor dele (`tinta`); rosto e mãos, os de gente. */
+function donoDoMorro({ tubo, bloco, chapa, cordao }) {
+  const C = { classe: CLASSE.CHEFE }, B = { classe: CLASSE.BLINDAGEM }, Y = y => y + 0.02;
+  const pele = { cor: 0xb98a68, rug: 0.62 }, camisa = { cor: 0xddd6c6, rug: 0.9 }, brim = { cor: 0xffffff, rug: 0.88, tinge: 1 }, preto = { cor: 0x121317, rug: 0.55, metal: 0.05 };
+  const ouro = { cor: 0xf0b83a, rug: 0.26, metal: 0.82 }, tenis = { cor: 0xcfcfca, rug: 0.8 }, sola = { cor: 0xb8b09c, rug: 0.85 }, loiro = { cor: 0xf2dfa0, rug: 0.75 }, barba = { cor: 0x1c1512, rug: 0.9 };
+  const luz = { cor: 0x2a3a08, brilho: 0xc8ff3a, forca: 1.8 }, tinta = [0.2, 0.27, 0.36], leve = [0.42, 0.48, 0.56], raiz = [0.1, 0.066, 0.056];
+  for (const [l, s] of LADOS) {
+    /* barra larga da bermuda, bolso, canela, meia e tênis de sola grossa */
+    tubo('coxa' + l, brim, [[-0.53, 0.132, 0.15, 0, -0.006, 0.75], [-0.2, 0.128, 0.142]], { ...C, lados: 9 });
+    chapa('coxa' + l, brim, 0.03, 0.15, 0.15, { ...C, x: s * 0.125, y: -0.3, tom: 1.35 });
+    tubo('canela' + l, pele, [[-0.29, 0.056, 0.062, 0, -0.004], [-0.17, 0.074, 0.08, 0, -0.014], [0.02, 0.062, 0.07]], { ...C, aberto: true });
+    tubo('canela' + l, tenis, [[-0.42, 0.056, 0.062], [-0.25, 0.066, 0.074, 0, -0.01]], { ...C, aberto: true });
+    tubo('pe' + l, tenis, [[-0.06, 0.066, 0.152, 0, 0.055], [-0.01, 0.066, 0.146, 0, 0.05], [0.03, 0.054, 0.098, 0, 0.014], [0.075, 0.052, 0.062, 0, -0.012]], { ...C, quina: 2.8, aberto: true });
+    tubo('pe' + l, sola, [[-0.09, 0.07, 0.158, 0, 0.055], [-0.048, 0.076, 0.166, 0, 0.055]], { ...C, quina: 2.8 });
+    chapa('pe' + l, ouro, 0.13, 0.022, 0.09, { ...C, y: -0.012, z: 0.045, rx: 0.65 });
+    /* manga curta e larga, braço forte, tatuagem de triângulos: fechada no esquerdo, faixa no direito */
+    tubo('braco' + l, camisa, [[-0.2, 0.118, 0.124, 0, 0, 0.82], [-0.04, 0.112, 0.118, -s * 0.002], [0.06, 0.084, 0.096, -s * 0.03], [0.09, 0, 0, -s * 0.05]], { ...C, aberto: true });
+    tubo('braco' + l, pele, [[-0.34, 0.063, 0.067], [-0.25, 0.078, 0.084], [-0.16, 0.086, 0.092]], { ...C, aberto: true, risco: (k, i, m) => (l === 'E' ? m === i % 2 : !k && m) && tinta });
+    tubo('antebraco' + l, pele, l === 'E' ? [[-0.255, 0.046, 0.05], [-0.2, 0.054, 0.058], [-0.145, 0.063, 0.068], [-0.09, 0.07, 0.075], [-0.03, 0.071, 0.076], [0.045, 0.06, 0.064]] : [[-0.255, 0.046, 0.05], [-0.13, 0.066, 0.071], [-0.03, 0.071, 0.076], [0.045, 0.06, 0.064]],
+      { ...C, aberto: true, risco: (k, i, m) => l === 'E' && (k === 2 ? tinta : (i + k) % 2 ? !m && tinta : m && k < 4 && leve) });
+  }
+  /* o peito, com a tatuagem no alto; a camisa aberta por cima, a aba solta e a gola */
+  tubo('torso', pele, [[0.03, 0.208, 0.164, 0, 0, 0.85], [0.2, 0.232, 0.184], [0.32, 0.272, 0.2, 0, 0.002], [0.4, 0.294, 0.208, 0, 0.004], [0.48, 0.302, 0.196], [0.56, 0.255, 0.158], [0.64, 0.108, 0.108, 0, 0, 0.85]],
+    { ...C, lados: 14, quina: 2.3, aberto: true, risco: (k, i, m) => { const n = Math.min(i, 13 - i); return k > 1 && k < 5 && n < 3 && n > 0 === (m === k % 2) && (k > 2 ? tinta : leve); } });
+  tubo('torso', camisa, [[0.04, 0.24, 0.196, 0, -0.004, 0.9], [0.2, 0.256, 0.206, 0, -0.004], [0.4, 0.31, 0.222, 0, -0.004], [0.51, 0.312, 0.198, 0, -0.006], [0.585, 0.216, 0.15, 0, -0.01], [0.65, 0.128, 0.13, 0, -0.008, 0.95]], { ...C, lados: 14, quina: 2.3, aberto: true, abre: 2, molde: (k, i, v) => { if (k > 2 && Math.min(i, 13 - i) === 1) { v[0] *= 1.28; v[2] *= 0.6; } } });
+  tubo('pelve', camisa, [[-0.2, 0.312, 0.258, 0, -0.004, 0.8], [0.0, 0.274, 0.224, 0, -0.002], [0.12, 0.236, 0.194, 0, -0.004, 0.95]], { ...C, lados: 14, quina: 2.5, aberto: true, abre: 2 });
+  for (const s of [-1, 1]) chapa('torso', camisa, 0.07, 0.13, 0.014, { ...C, x: s * 0.118, y: 0.605, z: 0.09, rz: s * 0.62, ry: s * 0.6, rx: -0.5, tom: 1.05 });
+  chapa('pelve', ouro, 0.085, 0.055, 0.02, { ...C, y: 0.095, z: 0.192 });
+  /* corrente grossa deitada na pele, no decote do colete, e a medalha que acende */
+  const meia = [[0, 0.476, 0.217], [0.036, 0.49, 0.216], [0.066, 0.527, 0.194], [0.086, 0.57, 0.156], [0.094, 0.612, 0.108], [0.092, 0.64, 0.05]], elos = [];
+  for (let i = -8; i <= 8; i++) {
+    const u = 5 * (Math.abs(i) / 8) ** 1.15, k = Math.min(4, Math.floor(u)), f = u - k, [P, Q] = [meia[k], meia[k + 1]];
+    elos.push([(P[0] + (Q[0] - P[0]) * f) * Math.sign(i), P[1] + (Q[1] - P[1]) * f, P[2] + (Q[2] - P[2]) * f, 0.018]);
+  }
+  cordao('torso', ouro, elos, C);
+  tubo('torso', ouro, [[0, 0.05, 0.05], [0.016, 0.05, 0.05], [0.022, 0.036, 0.036]], { ...C, y: 0.425, z: 0.206, rx: Math.PI / 2 }); chapa('torso', luz, 0.03, 0.03, 0.012, { ...C, y: 0.425, z: 0.23, rz: Math.PI / 4 });
+  /* cabeça: descolorido no alto e raspado dos lados, óculos de armação dourada, barba desenhada */
+  tubo('cabeca', loiro, [[Y(0.13), 0.146, 0.112, 0, -0.052, raiz], [Y(0.2), 0.154, 0.138, 0, -0.036, raiz], [Y(0.262), 0.158, 0.16, 0, -0.018, [0.64, 0.53, 0.42]], [Y(0.335), 0.146, 0.162, 0, 0.006, 1.05], [Y(0.4), 0.092, 0.112, 0, 0.012, 1.12], [Y(0.418), 0, 0, 0, 0.004, 1.12]], { ...C, lados: 12, mancha: 0.12 });
+  tubo('cabeca', barba, [[Y(-0.006), 0.052, 0.066, 0, -0.04, 0.8], [Y(0.03), 0.098, 0.126, 0, -0.032], [Y(0.056), 0.112, 0.136, 0, -0.024]], { ...C, lados: 14, quina: 2.15, aberto: true, abre: 6, ry: Math.PI });
+  for (const s of [-1, 1]) {
+    bloco('cabeca', { cor: 0x07080a, rug: 0.08, metal: 0.5 }, 0.106, 0.064, 0.02, { ...C, x: s * 0.058, y: Y(0.198), z: 0.172, ry: s * 0.3, chanfro: 0.012, topo: [1.1, 1] });
+    chapa('cabeca', ouro, 0.114, 0.009, 0.024, { ...C, x: s * 0.058, y: Y(0.232), z: 0.172, ry: s * 0.3 });
+    chapa('cabeca', ouro, 0.009, 0.014, 0.17, { ...C, x: s * 0.14, y: Y(0.216), z: 0.08, ry: -s * 0.25 });
+    chapa('cabeca', barba, 0.066, 0.017, 0.016, { ...C, x: s * 0.03, y: Y(0.104), z: 0.16, ry: s * 0.18, rz: -s * 0.2 }); chapa('cabeca', barba, 0.013, 0.05, 0.014, { ...C, x: s * 0.056, y: Y(0.072), z: 0.153, ry: s * 0.35, rz: s * 0.16 });
+  }
+  /* relógio no pulso que segura o guarda-mão */
+  tubo('antebracoE', ouro, [[-0.245, 0.055, 0.059], [-0.205, 0.06, 0.064]], { ...C, aberto: true }); chapa('antebracoE', ouro, 0.056, 0.056, 0.022, { ...C, x: 0.052, y: -0.225, z: 0.03, ry: 1.05 });
+  /* COLETE: preto, de decote baixo; em ouro, as duas placas do peito, a barra e o vagalume das costas */
+  const decote = (k, i, v) => { const n = Math.min(i, 11 - i); if (k > 2 && n < 2) { const f = k === 3 ? [0.075, 0.035][n] : [0.147, 0.09][n]; v[1] -= f; v[2] += k === 3 ? [0.022, 0.012][n] : [0.07, 0.08][n]; } };
+  tubo('torso', preto, [[0.08, 0.268, 0.226, 0, 0, 0.8], [0.26, 0.288, 0.236], [0.42, 0.332, 0.248], [0.53, 0.322, 0.222, 0, -0.004], [0.607, 0.222, 0.172, 0, -0.008]], { ...B, lados: 12, quina: 2.4, aberto: true, molde: decote });
+  tubo('torso', ouro, [[0.075, 0.272, 0.231], [0.105, 0.277, 0.235]], { ...B, lados: 12, quina: 2.4, aberto: true });
+  bloco('torso', ouro, 0.3, 0.115, 0.034, { ...B, y: 0.335, z: 0.243, chanfro: 0.015, topo: [1.12, 1] }); bloco('torso', ouro, 0.25, 0.1, 0.034, { ...B, y: 0.212, z: 0.234, rx: -0.08, chanfro: 0.015, topo: [1.16, 1] });
+  chapa('torso', preto, 0.016, 0.066, 0.012, { ...B, y: 0.342, z: 0.258 }); chapa('torso', luz, 0.018, 0.02, 0.012, { ...B, y: 0.3, z: 0.259 });
+  for (const s of [-1, 1]) {
+    chapa('torso', preto, 0.026, 0.085, 0.012, { ...B, x: s * 0.052, y: 0.348, z: 0.257, rz: -s * 1.05, topo: [2, 1] }); chapa('torso', preto, 0.02, 0.06, 0.012, { ...B, x: s * 0.042, y: 0.315, z: 0.257, rz: -s * 1.85, topo: [2, 1] });
+    chapa('torso', ouro, 0.07, 0.2, 0.014, { ...B, x: s * 0.1, y: 0.43, z: -0.25, rz: -s * 0.95, topo: [1.9, 1] });
+    chapa('torso', ouro, 0.05, 0.15, 0.014, { ...B, x: s * 0.085, y: 0.335, z: -0.246, rz: -s * 1.75, topo: [1.9, 1], tom: 0.85 });
+  }
+  chapa('torso', ouro, 0.06, 0.2, 0.03, { ...B, y: 0.38, z: -0.248, topo: [0.7, 1] }); chapa('torso', luz, 0.056, 0.075, 0.034, { ...B, y: 0.25, z: -0.244, topo: [1.15, 1] });
 }
 
 /* ---------------- ESQUELETO: osso de verdade, com cota e espada ---------------- */
@@ -579,7 +687,7 @@ function golem({ tubo, bloco }) {
   tufo('cabeca', -0.2, 0.98, -0.3, 1.1);
 }
 
-const FORMAS = { soldado, esqueleto, zumbi, robo, golem };
+const FORMAS = { soldado: of => { soldado(of); donoDoMorro(of); }, esqueleto, zumbi, robo, golem };
 export const ESPECIES = Object.freeze(Object.keys(FORMAS));
 export function montarCorpo(especie) {
   const of = oficina({ miudas: especie === 'soldado' });   // é o que se vê em bando; nos outros o osso e o farrapo SÃO o contorno

@@ -70,6 +70,8 @@ function shaderDoCorpo(sh) {
     mat4 osso = _ossoDoCorpo();
     objectNormal = mat3(osso) * objectNormal;
     vSup = aSup; vCorDaPeca = aCor * mix(vec3(1.0), _doCorpo(${COR}).rgb, aPeca.z);
+    // o fuzil do chefe é o de todos, com o aço em ouro
+    if (aPeca.x > ${O.arma}.0 - 0.5 && aSup.y > 0.5 && (int(_doCorpo(${COR}).a + 0.5) & ${CLASSE.CHEFE}) != 0) { vSup = vec2(0.26, 0.82); vCorDaPeca = vec3(0.87, 0.48, 0.042); }
     vBrilho = aBrilho * _doCorpo(${COR + 1}).x + aCor * _doCorpo(${COR + 1}).y;`);
   troca(sh, 'vertexShader', '#include <begin_vertex>', '#include <begin_vertex>\n    transformed = (osso * vec4(transformed, 1.0)).xyz;');
   troca(sh, 'fragmentShader', '#include <common>', '#include <common>\n  flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;');
@@ -123,7 +125,7 @@ const moldes = {}, _bolas = [], _saida = [];
 function moldar(especie, g, repartir) {
   const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
   for (let t = 0; t < ix.length; t += 3) {
-    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 64 + cl;
+    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 128 + cl;
     if ((cl & CLASSE.FOGO) || (o === O.arma && especie !== 'soldado' && especie !== 'robo')) continue;
     let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
     const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
@@ -136,7 +138,7 @@ function moldar(especie, g, repartir) {
     }
   }
   const out = [];
-  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 6, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 63); }
+  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 7, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 127); }
   return out;
 }
 const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
@@ -646,7 +648,7 @@ function criar(scene, csmMat) {
       if (especies[especie]) return especies[especie];
       return noSeed(() => {
         const base = montarCorpo(especie), g = instanciada(base);
-        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null, miudas: null, trechos: base.userData.trechos, inicio: 0, fim: 0 };
+        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null, miudas: null, chefe: null, trechos: base.userData.trechos, inicio: 0, fim: 0 };
         const mat = new THREE.MeshStandardMaterial();
         mat.name = 'corpoDeInimigo';
         if (csmMat) csmMat(mat);
@@ -667,6 +669,12 @@ function criar(scene, csmMat) {
           E.miudas.geometry.setDrawRange(E.trechos.contorno, E.trechos.miuda - E.trechos.contorno);
           m.add(E.miudas);
         }
+        if (E.trechos.chefe) {                          // o chefe é UM: as peças dele num comando só dele, e só com ele à vista
+          const q = E.chefe = new THREE.Mesh(instanciada(base), mat);
+          q.name = 'chefe:' + especie; q.frustumCulled = false; q.visible = false; q.castShadow = q.receiveShadow = true; q.customDepthMaterial = sombra;
+          q.geometry.instanceCount = 1;
+          m.add(q);
+        }
         raiz.add(m); aquecer = 4;                      // espécie que chega depois (o golem, na partida) aquece ainda na cabine
         return especies[especie] = E;
       });
@@ -681,12 +689,14 @@ function criar(scene, csmMat) {
     }
     /* UM COMANDO POR ESPÉCIE, só com o trecho que alguém na tela usa. Todos perto, ou
        todos longe: um comando. Misturados: o contorno de todos, e as miúdas num
-       segundo comando para as primeiras linhas, que são as de quem está perto. */
-    function trechos(E, n, pertos, executivo) {
+       segundo comando para as primeiras linhas, que são as de quem está perto. O chefe
+       fica na linha 0, antes de todos (`n` e `pertos` não o contam). */
+    function trechos(E, n, pertos, executivo, chefe) {
       const T = E.trechos, juntas = pertos === n, g = E.malha.geometry;
-      E.inicio = executivo ? 0 : T.executivo; E.fim = juntas ? T.miuda : T.contorno;
-      g.instanceCount = n; g.setDrawRange(E.inicio, E.fim - E.inicio);
-      if (E.miudas) { E.miudas.visible = pertos > 0 && !juntas; E.miudas.geometry.instanceCount = pertos; }
+      E.inicio = executivo ? T.chefe : T.executivo; E.fim = juntas ? T.miuda : T.contorno;
+      g.instanceCount = n + chefe; g.setDrawRange(E.inicio, E.fim - E.inicio);
+      if (E.miudas) { E.miudas.visible = pertos > 0 && !juntas; E.miudas.geometry.instanceCount = pertos + chefe; }
+      if (E.chefe) { E.chefe.visible = chefe > 0; E.chefe.geometry.setDrawRange(0, executivo ? T.chefe : T.gente); }      // com Executivo à vista, o rosto e as mãos já vão no comando de todos
     }
     function crescer(E) {
       if (E.lista.length <= E.linhas) return;
@@ -731,7 +741,7 @@ function criar(scene, csmMat) {
       const miudasAte = MIUDAS_ATE * Math.max(1, camera.projectionMatrix.elements[5] / ZOOM);
       let verba = VERBA;
       for (const k in especies) {
-        const E = especies[k]; let n = 0, pertos = 0, executivo = false;
+        const E = especies[k]; let n = 0, pertos = 0, executivo = false, chefe = null;
         for (const c of E.lista) {
           c.visto = false;
           if (!aparece(c)) continue;
@@ -741,13 +751,15 @@ function criar(scene, csmMat) {
           if (!frustum.intersectsSphere(esfera)) continue;
           c.perto = d < 32 * c.md.tam; c.visto = true; c.sente = c.dor.viva && d < PERTO * c.md.tam && verba-- > 0;
           c.longe = d > (c.longe ? miudasAte - 2 : miudasAte);        // a folga: quem para na divisa não fica piscando
+          if (c.classe & CLASSE.CHEFE && !chefe) { chefe = c; continue; }
           n++; if (!c.longe) pertos++;
           if (c.classe & CLASSE.EXECUTIVO) executivo = true;
         }
-        let perto = 0, longe = pertos;
-        for (const c of E.lista) if (c.visto) gravar(E, c, c.longe ? longe++ : perto++);
-        E.malha.visible = n > 0 || aquecer > 0; trechos(E, n, pertos, executivo);
-        if (n) E.uCorpos.value.needsUpdate = true;
+        const um = chefe ? 1 : 0; let perto = um, longe = um + pertos;
+        if (chefe) gravar(E, chefe, 0);
+        for (const c of E.lista) if (c.visto && c !== chefe) gravar(E, c, c.longe ? longe++ : perto++);
+        E.malha.visible = n + um > 0 || aquecer > 0; trechos(E, n, pertos, executivo, um);
+        if (n + um) E.uCorpos.value.needsUpdate = true;
       }
       if (aquecer) aquecer--;
     };
