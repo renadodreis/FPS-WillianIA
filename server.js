@@ -932,8 +932,8 @@ function carregarRegrasDeVeiculo() {
   return Promise.all([import(url('veiculo-vida.js')), import(url('terrain.js')), import(url('config.js')), import(url('paredes.js'))])
     .then(([vv, terrain, config, paredes]) => { VV = vv; MundoNode = { terrain, CFG: config.CFG, paredes }; })
     .then(() => Promise.all([import(url('obstaculos.js')), import(url('maptoys-core.js')), import(url('vulcao-solido.js')),
-      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js'))]))
-    .then(([obst, toys, vulcao, castelo, torre, favela, baus]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus }); })
+      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js')), import(url('saida-veiculo.js'))]))
+    .then(([obst, toys, vulcao, castelo, torre, favela, baus, saida]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus, saida }); })
     .catch(err => {
       // falha BARULHENTA: sem a regra, veículo vira cobertura eterna
       console.error(`[VEICULOS] regras indisponíveis: ${err && err.message} — veículo NÃO terá vida nesta execução`);
@@ -1141,10 +1141,29 @@ function atravessou(p, d, pos, now) {
     console.log(`[PAREDE] ${paraLog(p.nick, 14)} a pé dentro de parede ${p.paredes}× (${faseDoJogador(p)}${tempoDePartida()}) perto de ${pos.map(v => v.toFixed(1)).join(', ')}`);
 }
 /* onde o jogador esteve (o que o servidor aceitou), para a folga do `seVe` */
-function anotarRastro(p, pos, now) {
-  const r = p.rastro || (p.rastro = Array.from({ length: 32 }, () => [0, 0, 0, -Infinity]));   // 1,6 s a 20 por segundo
+function anotarRastro(p, pos, now, aPe = true) {
+  const r = p.rastro || (p.rastro = Array.from({ length: 32 }, () => [0, 0, 0, -Infinity, false]));   // 1,6 s a 20 por segundo
   const q = r[p.rastroI = ((p.rastroI | 0) + 1) % r.length];
-  q[0] = pos[0]; q[1] = pos[1]; q[2] = pos[2]; q[3] = now;
+  q[0] = pos[0]; q[1] = pos[1]; q[2] = pos[2]; q[3] = now; q[4] = aPe;   // a pé (fora de veículo, nave e queda)
+}
+/* EMBARCAR, a regra do cliente (js/saida-veiculo.js `alcancaVeiculo`): o pé a até 2,2 m do piso do
+   veículo e a visada do peito à lataria. De onde o jogador está ou esteve A PÉ no último segundo e
+   meio (a pose do servidor é a do último pacote), com meio metro de folga no desnível pela pose
+   atrasada do veículo. Do 10º andar da Torre o helicóptero do terraço fica 3,5 m acima, atrás da laje */
+const EMBARQUE_FOLGA_M = 0.5, _peE = { x: 0, y: 0, z: 0 };
+function embarcaDaqui(p, veh, agoraPos = null) {
+  const E = soloAtual(), S = MundoNode && MundoNode.saida;
+  if (!E || !S || !veh) return true;   // sem o mundo da semente, só a distância de sempre
+  const { piso } = S.pontosDoVeiculo(veh, veh.tipo), lim = S.DESNIVEL_EMBARQUE;
+  const ate = Date.now() - VISTO_S * 1000, bloqueia = (a, b) => E.corpo.segmentoBloqueado(a, b);
+  const vale = q => {
+    if (Math.abs(q[1] - piso) > lim + EMBARQUE_FOLGA_M || Math.hypot(q[0] - veh.x, q[2] - veh.z) > POSSE_VEICULO_M) return false;
+    _peE.x = q[0]; _peE.y = Math.max(piso - lim, Math.min(piso + lim, q[1])); _peE.z = q[2];
+    return S.alcancaVeiculo(_peE, veh, veh.tipo, bloqueia);
+  };
+  if (agoraPos && vale(agoraPos)) return true;
+  for (const q of p.rastro || []) if (q[3] >= ate && q[4] && vale(q)) return true;
+  return false;
 }
 /* o golem caiu: o baú dele fica fora do corpo, do lado de quem o derrubou */
 function bauDoGolem(p) {
@@ -1338,7 +1357,7 @@ function poseDoOcupante(socketId, p, d) {
   if (d.heli && !p.ship && !p.fall && heli.estado !== 'destruido' && heliNoAr(p.pos)) {
     const dono = match.heliOwner && players.get(match.heliOwner);
     // o primeiro a pilotar leva — estando ao lado dele
-    if ((!dono || !dono.alive) && pertoDoVeiculo(p, heli)) match.heliOwner = socketId;
+    if ((!dono || !dono.alive) && pertoDoVeiculo(p, heli) && embarcaDaqui(p, heli)) match.heliOwner = socketId;
     if (match.heliOwner === socketId) { heli.x = p.pos[0]; heli.y = p.pos[1]; heli.z = p.pos[2]; heli.yaw = +d.rotY || 0; }
   } else if (match.heliOwner === socketId) match.heliOwner = null;
 }
@@ -1569,7 +1588,8 @@ io.on('connection', socket => {
     if (!p || !p.alive || match.phase !== 'PLAYING' || idx < 0 || idx > 31) return cb({ ok: false });
     const owner = match.carOwners[idx];
     if (owner && owner !== socket.id && players.has(owner)) return cb({ ok: false });
-    if (posseArbitrada() && owner !== socket.id && !pertoDoVeiculo(p, veiculoPorId(idx))) return cb({ ok: false });
+    if (posseArbitrada() && owner !== socket.id && (!pertoDoVeiculo(p, veiculoPorId(idx))
+      || !embarcaDaqui(p, veiculoPorId(idx), Array.isArray(p.pos) ? [p.pos[0], p.pos[1], p.pos[2], Date.now(), true] : null))) return cb({ ok: false });
     match.carOwners[idx] = socket.id;
     { const veh = veiculoPorId(idx); if (veh) veh.vel = 0; }   // a velocidade é de quem dirige AGORA
     socket.broadcast.emit('carTaken', { idx, id: socket.id });
@@ -1752,7 +1772,7 @@ io.on('connection', socket => {
       }
       p.lastPos = pos;
       p.lastPosT = now;
-      anotarRastro(p, pos, now);
+      anotarRastro(p, pos, now, !d.heli && !d.ship && !d.fall && !d.chute && !(Number.isInteger(d.car) && d.car >= 0));
     } else {
       p.lastPos = pos;
       p.lastPosT = now;
