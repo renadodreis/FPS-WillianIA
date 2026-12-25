@@ -26,7 +26,7 @@ const ASFALTO = `
 	// asfalto: mais claro no acostamento, escuro onde o pneu passa
 	vec3 asf = vec3( 0.062, 0.062, 0.066 ) * ( 0.62 + 0.5 * fino + 0.42 * largo );
 	asf *= 1.0 + 0.3 * smoothstep( 3.6, 3.9, al );
-	float trilha = smoothstep( 0.55, 0.0, abs( abs( al - 1.8 ) - 0.8 ) );
+	float trilha = 1.0 - smoothstep( 0.0, 0.55, abs( abs( al - 1.8 ) - 0.8 ) );
 	asf *= 1.0 - 0.2 * trilha;
 	// remendo: trechos de 7 m em que uma faixa escureceu, com a borda gasta (0,9 m, torta)
 	float bloco = floor( s / 7.0 ), quem = fract( sin( bloco * 12.9898 + sign( lado ) * 4.7 ) * 43758.5453 );
@@ -35,7 +35,7 @@ const ASFALTO = `
 		* smoothstep( 0.2, 0.9, al + 0.5 * torta ) * ( 1.0 - smoothstep( 2.6, 3.4, al + 0.5 * torta ) );
 	// tinta: borda branca, eixo amarelo (tracejado 4 m por 8 m; dupla na curva)
 	float borda = ( 1.0 - smoothstep( 0.07, 0.07 + fl, abs( al - 3.6 ) ) ) * ( lado < 0.0 ? vMarca.x : vMarca.y );
-	float traco = smoothstep( 0.5 * fs, -0.5 * fs, abs( mod( s, 12.0 ) - 6.0 ) - 2.0 );
+	float traco = 1.0 - smoothstep( -0.5 * fs, 0.5 * fs, abs( mod( s, 12.0 ) - 6.0 ) - 2.0 );
 	float simples = ( 1.0 - smoothstep( 0.06, 0.06 + fl, al ) ) * traco;
 	float dupla = 1.0 - smoothstep( 0.05, 0.05 + fl, abs( al - 0.13 ) );
 	float eixo = mix( simples, dupla, step( 0.5, vMarca.z ) );
@@ -130,7 +130,7 @@ function criarOlhos({ THREE, scene, pista, heightAt }) {
         gl_Position.z -= 0.0002 * gl_Position.w;
         float d = - v.z;
         gl_PointSize = clamp( 260.0 / max( d, 1.0 ), 2.0, 9.0 );
-        vCor = color * uNoite * smoothstep( 230.0, 60.0, d ) * smoothstep( 1.0, 5.0, d );
+        vCor = color * uNoite * ( 1.0 - smoothstep( 60.0, 230.0, d ) ) * smoothstep( 1.0, 5.0, d );
       }`,
     fragmentShader: `varying vec3 vCor;
       void main() {
