@@ -95,6 +95,8 @@ import { paredesDasAtracoes } from './js/maptoys-core.js';
 import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
 import { criarEventos } from './js/eventos.js';
+import { criarGuarnicao } from './js/guarnicao.js';
+import { criarRojao } from './js/rojao.js';
 import { criarDesenhoDosEventos, criarFrota } from './js/eventosdesenho.js';
 import { paradasDe } from './js/paradas.js';
 import { criarVoltaDaPista } from './js/voltadapista.js';
@@ -3831,7 +3833,7 @@ const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
 function setTimeScale(v) { timeScale = v; }
 const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
-const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
+const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state, Veiculos });
 
 /* registro do último tiro do player (os inimigos "ouvem") */
 /* alvos extras (animais, zumbis, fantasmas) e lista de bosses */
@@ -5055,7 +5057,7 @@ function tick(forceDt) {
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
-  if (!window.__BR_active) Enemies.update(dt, t); // BR: sem inimigos comuns
+  if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active || (window.__BR_debug && window.__BR_debug.S.phase === 'PLAY')) Skeletons.update(dt, t);
   Animals.update(dt, t);
   if (!window.__BR_active || window.__BR_zumbis) Night.update(dt, t); // BR: zumbis só se a sala ligar
@@ -5563,7 +5565,7 @@ function resetarPartida() {
   // criaturas da noite nascem TODAS dormentes: quem as acorda é a noite fechada
   for (const c of Night.list) { c.alive = false; c.hp = 0; c.group.visible = false; c.group.scale.y = 1; }
   // memória, golpe e casa: cada módulo repõe o que é dele, sem gastar o sorteio semeado
-  Enemies.recomecar(); Skeletons.recomecar();
+  Enemies.recomecar(); Morro.recomecar(); Skeletons.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
 
   /* ---- bosses ---- */
@@ -6020,6 +6022,19 @@ noSeed(() => {
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
 });
+/* A GUARNIÇÃO DO MORRO DO VAGALUME (js/guarnicao.js): os postos vêm da planta, e cada um
+   é um soldado de js/enemies.js. Só no solo. O baú da mansão abre com o morro limpo */
+const Morro = noSeed(() => {
+  const morro = Structures.favela.montada, rojao = criarRojao({ scene, SFX }), bau = morro.baus.find(b => b.chave === 'favela-chefe');
+  prewarm.schedule(rojao.malha);
+  const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
+    voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
+    avisar: a => showBanner(a.sub ? `${a.titulo}<small>${a.sub}</small>` : a.titulo, 4200),
+    placar: txt => { const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
+    ativo: () => !window.__BR_active && !window.__MP_active });
+  for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
+  return G;
+});
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
 const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: Avisos.ocupada, addScore, sorte: sorteador(Date.now() >>> 0),
@@ -6078,7 +6093,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Estrada, VoltaDaPista, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Estrada, VoltaDaPista, Eventos, EventosVista, Morro, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
