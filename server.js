@@ -1043,7 +1043,8 @@ function* montarSolo(seed, terreno, plano) {
     // pisável: tudo menos o que é só de bala — o acabamento da cidade (cobertura, caixa d'água) e, no morro, telha, guarita e
     // pórtico (`soBala`; o que se pisa lá entra por `pisos`). O carro bate nos mesmos: no que segura corpo e nas lajes
     const piso = paredes.filter(w => !(w.noCollide && (w.acabamento || w.soBala))), corpo = M.paredes.criarConsultaParedes(piso);
-    return { piso, celulas: indexar(piso), corpo, plataformas: plats, celulasPlat: indexar(plats) };
+    // `soCorpo`: só o que segura o corpo (a conta de quem atravessa parede a pé; a laje de bala não entra)
+    return { piso, celulas: indexar(piso), corpo, soCorpo: M.paredes.criarConsultaParedes(piso.filter(w => !w.noCollide)), plataformas: plats, celulasPlat: indexar(plats) };
   };
   if (vulcaoLido === undefined) try {
     vulcaoLido = M.vulcao.montarVulcao(fs.readFileSync(path.join(__dirname, M.vulcao.VULCAO_GLB.replace(/^\//, ''))), terreno.VOLCANO);
@@ -1104,7 +1105,46 @@ function bauAoAlcance(p, key) {
   const bau = key === 'boss' ? match.bauDoGolem : bausDaPartida().porChave.get(key);
   if (!bau || !Array.isArray(p.pos)) return false;
   const l = MundoNode.baus.ondeFica(bau, match.cityDestruction && match.cityDestruction.state === 'destroyed');
-  return Math.hypot(p.pos[0] - l.x, p.pos[2] - l.z) <= BAU_M && Math.abs(p.pos[1] - l.y) <= BAU_ALTO;
+  return Math.hypot(p.pos[0] - l.x, p.pos[2] - l.z) <= BAU_M && Math.abs(p.pos[1] - l.y) <= BAU_ALTO && seVe(p, l.x, l.y, l.z);
+}
+/* ...e se VÊ (js/baus.js `veOBau`): a distância deixava abrir pela parede. Com folga, porque a
+   posição que o servidor tem é a do último pacote, e quem acabou de passar pela porta ainda está do
+   lado de fora dela: vale de onde ele está ou de onde esteve no último segundo e meio. As paredes
+   são as do chão que o servidor já tem */
+const VISTO_S = 1.5, _pe = { x: 0, y: 0, z: 0 };
+function seVe(p, x, y, z) {
+  const E = soloAtual();
+  if (!E) return true;
+  const ate = Date.now() - VISTO_S * 1000, alvo = { x, y, z };
+  for (let i = -1; i < (p.rastro ? p.rastro.length : 0); i++) {
+    const q = i < 0 ? p.pos : p.rastro[i];
+    if (i >= 0 && q[3] < ate) continue;
+    _pe.x = q[0]; _pe.y = q[1]; _pe.z = q[2];
+    if (MundoNode.baus.veOBau(E.corpo.segmentoBloqueado, _pe, alvo)) return true;
+  }
+  return false;
+}
+/* A PÉ PELA PAREDE: por enquanto só CONTADO no log, sem recusa nem marca. Entre dois pacotes
+   seguidos de quem anda a pé, as retas da cintura e do peito batem no que segura o corpo. Pacote
+   atrasado ou passo longo (a reta corta a esquina que o corpo contornou) não entra na conta */
+const _de = { x: 0, y: 0, z: 0 }, _para = { x: 0, y: 0, z: 0 };
+function atravessou(p, d, pos, now) {
+  const E = soloAtual(), q = p.lastPos;
+  if (!E || !q || now - p.lastPosT > 250 || d.ship || d.fall || d.chute || d.heli || (Number.isInteger(d.car) && d.car >= 0)) return;
+  if (Math.hypot(pos[0] - q[0], pos[2] - q[2]) > 1 || Math.abs(pos[1] - q[1]) > 0.7) return;
+  for (const h of [0.9, 1.4]) {
+    _de.x = q[0]; _de.y = q[1] + h; _de.z = q[2]; _para.x = pos[0]; _para.y = pos[1] + h; _para.z = pos[2];
+    if (!E.soCorpo.segmentoBloqueado(_de, _para)) return;
+  }
+  p.paredes = (p.paredes || 0) + 1;
+  if (p.paredes === 1 || p.paredes === 10 || p.paredes % 100 === 0)
+    console.log(`[PAREDE] ${paraLog(p.nick, 14)} a pé dentro de parede ${p.paredes}× (${faseDoJogador(p)}${tempoDePartida()}) perto de ${pos.map(v => v.toFixed(1)).join(', ')}`);
+}
+/* onde o jogador esteve (o que o servidor aceitou), para a folga do `seVe` */
+function anotarRastro(p, pos, now) {
+  const r = p.rastro || (p.rastro = Array.from({ length: 32 }, () => [0, 0, 0, -Infinity]));   // 1,6 s a 20 por segundo
+  const q = r[p.rastroI = ((p.rastroI | 0) + 1) % r.length];
+  q[0] = pos[0]; q[1] = pos[1]; q[2] = pos[2]; q[3] = now;
 }
 /* o golem caiu: o baú dele fica fora do corpo, do lado de quem o derrubou */
 function bauDoGolem(p) {
@@ -1707,10 +1747,12 @@ io.on('connection', socket => {
         } else {
           p.recusaDesde = 0;
           if (hSpd > 55) p.strikes = (p.strikes || 0) + 1; // suspeito, mas passa
+          atravessou(p, d, pos, now);
         }
       }
       p.lastPos = pos;
       p.lastPosT = now;
+      anotarRastro(p, pos, now);
     } else {
       p.lastPos = pos;
       p.lastPosT = now;
@@ -1988,9 +2030,9 @@ io.on('connection', socket => {
     if (!p || !p.alive || !drop) return cb({ ok: false });
     if (drop.taken === socket.id) return cb({ ok: true, items: drop.items });   // a resposta se perdeu, como no openChest
     if (drop.taken) return cb({ ok: false });
-    // só pega se está perto de verdade (anti "aspirador" de loot à distância)
+    // só pega se está perto de verdade (anti "aspirador" de loot à distância), e de onde o vê
     const dx = p.pos[0] - drop.pos[0], dz = p.pos[2] - drop.pos[2];
-    if (dx * dx + dz * dz > 12 * 12) return cb({ ok: false });
+    if (dx * dx + dz * dz > 12 * 12 || !seVe(p, drop.pos[0], drop.pos[1], drop.pos[2])) return cb({ ok: false });
     drop.taken = socket.id;
     io.emit('dropTaken', { id: d.id });
     cb({ ok: true, items: drop.items });

@@ -7,7 +7,7 @@
    br-game.js é script clássico e recebe os dois por window.__game.
    ================================================================ */
 import { buildChest, assentarBaus, tirarEntulho, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
-import { ondeFica } from './baus.js';
+import { ondeFica, veOBau } from './baus.js';
 import { CITY_CENTER, CITY_RADIUS } from './citylayout.js';
 
 const VER_M = 260, SOMBRA_M = 90; // além disso o baú nem entra no desenho; e a sombra dele, a 90 m, tem 5 px
@@ -79,11 +79,15 @@ export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {}, 
       if (b.sombra !== sombra) { b.sombra = sombra; for (const m of b.g.children) m.castShadow = sombra; }
     }
   }
+  /* o mais perto que se VÊ: pela parede o servidor recusa (server.js `seVe`, a mesma conta com
+     folga), então pela parede o botão nem aparece. As paredes são as da bala, que o jogo põe em
+     window.__game (sem elas, a distância decide sozinha, como antes) */
+  const bloqueia = (a, b) => { const S = globalThis.__game && globalThis.__game.Structures; return !!(S && S.segBlocked && S.segBlocked(a, b)); };
   function perto(p) {
     let melhor = null, d2 = ABRE_M * ABRE_M;
     for (const b of lista) {
       const dx = p.x - b.x, dz = p.z - b.z, d = dx * dx + dz * dz;
-      if (!b.opened && d < d2 && Math.abs(p.y - b.g.position.y) < ANDAR_M) { d2 = d; melhor = b; }
+      if (!b.opened && d < d2 && Math.abs(p.y - b.g.position.y) < ANDAR_M && veOBau(bloqueia, p, b.g.position)) { d2 = d; melhor = b; }
     }
     return melhor;
   }
