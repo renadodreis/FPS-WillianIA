@@ -31,6 +31,15 @@ test('perigo corta na hora; quem mal apareceu volta depois', async () => {
   assert.equal(p.tela.length, 4, 'já lido, não volta');
 });
 
+/* 0,3 s depois da granada, "COLETE QUEBROU" tomava o painel e ela não voltava */
+test('o perigo que manda sair daí não é coberto pelo que só conta, e corta esse', async () => {
+  let p = await painel(); const granada = () => p.A.dizer('⚠ GRANADA · saia do círculo', 4200, { nivel: p.NIVEL.PERIGO, canal: 'chefe' });
+  granada(); p.anda(0.3); p.A.dizer('COLETE QUEBROU', 1500); assert.equal(p.tela.length, 1, 'a granada saiu do painel com 0,3 s');
+  p.anda(2.4); assert.equal(p.tela.at(-1).texto, 'COLETE QUEBROU');
+  p = await painel();
+  p.A.dizer('COLETE QUEBROU', 1500); p.anda(0.3); granada(); assert.match(p.tela.at(-1).texto, /GRANADA/);
+});
+
 test('nota espera o evento e vence; sem evento, a mais nova vale na hora', async () => {
   const p = await painel();
   p.A.dizer('Mira: holo', 1100); p.anda(0.1); p.A.dizer('Veículo ocupado!', 1400); assert.equal(p.tela.length, 2);

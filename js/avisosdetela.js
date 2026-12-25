@@ -11,16 +11,25 @@
      ITENS   o que entrou na bolsa, SOMADO: três caixas viram "+135 munição"
 
    Quem está na tela fica LEITURA_MS antes de dar lugar; quem chega espera. Só
-   passam na frente: o MESMO aviso com o número andando (troca o texto no lugar) e
-   PERIGO, que corta; o cortado volta depois e completa a leitura. Na espera, quem é
-   do mesmo assunto (`canal`) toma o lugar do anterior, e a espera tem validade:
-   "Veículo ocupado!" de cinco segundos atrás mente.
+   passam na frente:
+     · o MESMO aviso com o número andando: troca o texto no lugar;
+     · PERIGO, de quem pesa menos. E o que manda SAIR DAÍ (⚠, EM CHAMAS) passa
+       também do perigo que só conta ("COLETE QUEBROU"), que não o cobre: a granada
+       do chefe estoura em 2,9 s, e o aviso dela esperava 2,2 s por ele;
+     · a resposta de um BOTÃO, de outra nota: quem apertou está olhando.
+   O cortado volta depois e completa a leitura, menos quando o novo o desmente (o
+   perigo de antes, a resposta do aperto anterior). Na espera, quem é do mesmo
+   assunto (`canal`) toma o lugar do anterior, e a espera tem validade: "Veículo
+   ocupado!" de cinco segundos atrás mente.
    ================================================================ */
 export const PRIO = Object.freeze({ nota: 1, evento: 2, perigo: 3, vitoria: 4 });
 export const LEITURA_MS = 2200, ITENS_MS = 2800;
+export const PERIGO = /⚠|EM CHAMAS|SEM MUNIÇÃO|COLETE QUEBROU/, URGE = /⚠|EM CHAMAS/;
+export const BOTAO = 'botao';   // o `canal` de quem responde a um botão
 const VALE_MS = { 1: 4500, 2: 20000, 3: 6000, 4: 60000 }, FILA = { 1: 2, 2: 4, 3: 2, 4: 1 };
-const PERIGO = /⚠|EM CHAMAS|SEM MUNIÇÃO|COLETE QUEBROU/;
 const chaveDe = t => String(t).replace(/\d+/g, '#');
+const corta = (m, a) => (m.prio >= PRIO.perigo ? m.prio > a.prio || (m.prio === a.prio && m.urge) : m.canal === BOTAO && m.prio === a.prio);
+const desmente = (m, a) => (m.urge && a.urge) || (m.canal === BOTAO && a.canal === BOTAO);
 
 /* uma faixa: um aviso por vez. `pintar(m)` e `apagar()` mexem no elemento */
 function criarFaixa({ pintar, apagar, aoMostrar, agora, marcar, desmarcar }) {
@@ -49,8 +58,8 @@ function criarFaixa({ pintar, apagar, aoMostrar, agora, marcar, desmarcar }) {
     const t = agora(), igual = o => (m.canal ? o.canal === m.canal : o.chave === m.chave);
     m.lido = 0; m.nasceu = t; m.ate = t + (m.validade || VALE_MS[m.prio]);
     if (!atual || m.chave === atual.chave) por(m);
-    else if (m.prio > atual.prio && m.prio >= PRIO.perigo) {
-      if (lido(t) < LEITURA_MS) { atual.lido = lido(t); fila.unshift(atual); }
+    else if (corta(m, atual)) {
+      if (lido(t) < LEITURA_MS && !desmente(m, atual)) { atual.lido = lido(t); fila.unshift(atual); }
       por(m);
     } else {
       fila = fila.filter(o => !igual(o)); fila.push(m);
@@ -84,7 +93,7 @@ export function criarAvisosDeTela({ banner, centro, itens, aoMostrar = () => {},
     centro: criarFaixa({ ...comum, pintar(m) { centro.textContent = m.html; centro.style.opacity = '1'; }, apagar() { centro.style.opacity = '0'; } }),
   };
   const mandar = (faixa, html, ms, { prio, canal = null, vale = null, validade, cor } = {}) =>
-    F[faixa].dizer({ html, chave: chaveDe(html), ms, prio: PERIGO.test(html) ? PRIO.perigo : prio, canal, vale, validade: validade && validade * 1000, cor });
+    F[faixa].dizer({ html, chave: chaveDe(html), ms, prio: PERIGO.test(html) ? PRIO.perigo : prio, urge: URGE.test(html), canal, vale, validade: validade && validade * 1000, cor });
 
   /* ---- a linha do que se ganhou ---- */
   const ganhos = new Map();
@@ -104,7 +113,7 @@ export function criarAvisosDeTela({ banner, centro, itens, aoMostrar = () => {},
   }
 
   return {
-    /* o que o jogo já chamava: showBanner(html, ms, regra) e centerMsg(texto, ms) */
+    /* o que o jogo já chamava: showBanner(html, ms, regra) e centerMsg(texto, ms, regra) */
     banner: (html, ms = 3500, regra = null) => mandar('banner', html, ms, { prio: PRIO.evento, ...regra }),
     centro: (texto, ms = 1800, regra = null) => mandar('centro', texto, ms, { prio: PRIO.nota, ...regra }),
     /* o jeito novo: { titulo, sub, cor ('#rrggbb'), prio: 'nota' | 'evento' | 'perigo' | 'vitoria', ms, canal, vale } */
