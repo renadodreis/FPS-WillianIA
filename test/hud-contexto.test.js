@@ -13,6 +13,10 @@
    · USAR ⇔ interação ao alcance — a âncora é o #prompt que o js/interact.js
      acende (opacidade no DOM) e, no BR, o baú ao alcance; COMER ⇔ carne > 0;
      KIT ⇔ kits > 0; GRANADA ⇔ granadas > 0 (inventário do JOGO);
+   · LUNETA ⇔ a arma na mão tem mais de uma mira. REESCRITO: ela era cobrada como
+     botão fixo, e só o fuzil troca de mira — nas outras sete armas era um botão
+     de 46 px que não fazia nada, no meio da tela que o dono pediu livre. A
+     âncora é a TECLA: se T não muda a mira da arma, o botão não pode estar lá;
    · a transição sai em ≤ 1 quadro;
    · os botões que ficam NÃO mudam de lugar (retângulos idênticos em todos
      os estados) — memória do polegar;
@@ -31,7 +35,7 @@ const PORT = 4011;
 const PORT_BR = 4012;
 const PHONE = { width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
 const CONTEXTUAIS = ['use', 'eat', 'med', 'nade'];
-const FIXOS = ['fire', 'ads', 'jump', 'crouch', 'reload', 'swap', 'inv', 'pause', 'sight', 'chat'];
+const FIXOS = ['fire', 'ads', 'jump', 'crouch', 'reload', 'swap', 'inv', 'pause', 'chat'];
 
 function instalar() {
   const doc = document;
@@ -95,7 +99,7 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
       const T = window.TQC;
       const out = { prompt: T.promptAceso(), ctx: {}, debaixo: {}, fixos: {} };
       for (const a of ['use', 'eat', 'med', 'nade']) { out.ctx[a] = T.visivel(a); out.debaixo[a] = T.debaixo(a); }
-      for (const a of ['fire', 'ads', 'jump', 'crouch', 'reload', 'swap', 'inv', 'pause', 'sight', 'chat'])
+      for (const a of ['fire', 'ads', 'jump', 'crouch', 'reload', 'swap', 'inv', 'pause', 'chat'])
         out.fixos[a] = T.visivel(a);
       return out;
     }, vazio.toString());
@@ -128,6 +132,38 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
       assert.equal(c.entrou, true, `${c.act}: o item chegou e o botão não apareceu em 1 quadro`);
       assert.deepEqual(c.outros, [false, false], `${c.act}: acender um botão acendeu outro`);
       assert.equal(c.saiu, true, `${c.act}: o item acabou e o botão ficou na tela`);
+    }
+  });
+
+  it('dada cada arma, então a LUNETA aparece em 1 quadro só na que tem mira para trocar — e o lugar dela vira MIRA nas outras', async () => {
+    const r = await play(vazioSrc => {
+      new Function(`return (${vazioSrc})`)()();
+      const QA = window.QA, G = QA.G, T = window.TQC, W = G.WeaponRig;
+      const mira = () => (W.activeSight(G.gun) || {}).id;
+      const teclaT = () => { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'KeyT', bubbles: true })); QA.tick(1); };
+      const abertas = G.arsenal.map(w => w.locked);
+      for (const w of G.arsenal) w.locked = false;
+      const out = [];
+      for (let i = G.arsenal.length - 1; i >= 0; i--) {
+        G.switchWeapon(i); QA.tick(1);
+        const aparece = T.visivel('sight'), debaixo = T.debaixo('sight'), antes = mira();
+        teclaT();
+        const mudou = mira() !== antes;
+        for (let k = 0; k < 6 && mira() !== antes; k++) teclaT();   // devolve a mira que estava
+        out.push({ arma: G.gun.name, aparece, mudou, debaixo, voltou: mira() === antes, lugar: T.rects().sight });
+      }
+      G.arsenal.forEach((w, i) => { w.locked = abertas[i]; });
+      G.switchWeapon(0); QA.tick(1);
+      return out;
+    }, vazio.toString());
+    console.log(`  [C8] luneta: ${r.map(x => `${x.arma} ${x.aparece ? 'sim' : 'não'}`).join(' · ')}`);
+    assert.equal(r.length, 8, `cenário: ${r.length} armas`);
+    assert.ok(r.some(x => x.mudou) && r.some(x => !x.mudou), 'cenário inválido: precisa de arma que troca de mira e de arma que não troca');
+    for (const x of r) {
+      assert.ok(x.voltou, `cenário: a mira da ${x.arma} não voltou`);
+      assert.equal(x.aparece, x.mudou, `${x.arma}: T ${x.mudou ? 'troca' : 'não troca'} a mira e o botão ${x.aparece ? 'está' : 'não está'} na tela`);
+      if (!x.mudou) assert.equal(x.debaixo, 'tcLook', `${x.arma}: o lugar da luneta escondida caiu em ${x.debaixo}`);
+      assert.deepEqual(x.lugar, r[0].lugar, `${x.arma}: a luneta mudou de lugar`);
     }
   });
 
