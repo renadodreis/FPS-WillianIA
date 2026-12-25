@@ -1,0 +1,106 @@
+/* ================================================================
+   A OBRA: junta face por face a malha da favela, com os atributos que o
+   material de js/pelefavela.js lê (pele, semente, brilho, bandeiras).
+
+   28 bytes por vértice: normal, cor e pele vão em 8 bits. Quem faz sombra entra
+   numa lista à parte e sai primeiro no índice, para o passe de sombra desenhar
+   só ele.
+   ================================================================ */
+import * as THREE from 'three';
+
+const TAU = Math.PI * 2;
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const sorteio = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const LADOS = { L: [1, 0, 0], O: [-1, 0, 0], S: [0, 0, 1], N: [0, 0, -1], T: [0, 1, 0], B: [0, -1, 0] };
+
+/* ---------------- estilo de uma face ---------------- */
+const _c = new THREE.Color(), tintas = new Map();
+/* raiz da cor linear em 8 bits: o shader eleva ao quadrado, e o escuro não vira degrau */
+function tinta(hex) {
+  if (!tintas.has(hex)) { _c.setHex(hex); tintas.set(hex, [_c.r, _c.g, _c.b].map(v => Math.round(Math.sqrt(v) * 255))); }
+  return tintas.get(hex);
+}
+export const E = (pele, cor = 0xffffff, { sem = 0, luz = 0, tr = 0, ao = 1, ao0 = ao } = {}) => ({ pele, c: tinta(cor), sem: sem & 255, luz: Math.round(clamp(luz, 0, 1) * 255), tr, ao: Math.round(ao * 255), ao0: Math.round(ao0 * 255) });
+
+const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+
+/* ---------------- a malha que cresce ---------------- */
+export class Obra {
+  constructor() { this.n = 0; this.cabe(2048); this.sombra = []; this.liso = []; }
+  cabe(n) {
+    const novo = (T_, k, velho) => { const a = new T_(n * k); if (velho) a.set(velho); return a; };
+    this.pos = novo(Float32Array, 3, this.pos); this.nor = novo(Int8Array, 4, this.nor); this.cor = novo(Uint8Array, 4, this.cor); this.pele = novo(Uint8Array, 4, this.pele); this.uv = novo(Float32Array, 2, this.uv); this.cap = n;
+  }
+  ponto(x, y, z, nx, ny, nz, u, v, e, ao) {
+    if (this.n === this.cap) this.cabe(this.cap * 2);
+    const i = this.n++, a = i * 4;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.nor[a] = Math.round(nx * 127); this.nor[a + 1] = Math.round(ny * 127); this.nor[a + 2] = Math.round(nz * 127);
+    this.cor[a] = e.c[0]; this.cor[a + 1] = e.c[1]; this.cor[a + 2] = e.c[2]; this.cor[a + 3] = ao;
+    this.pele[a] = e.pele; this.pele[a + 1] = e.sem; this.pele[a + 2] = e.luz; this.pele[a + 3] = e.tr;
+    this.uv[i * 2] = u; this.uv[i * 2 + 1] = v;
+    return i;
+  }
+  tri(a, b, c, sombra) { (sombra ? this.sombra : this.liso).push(a, b, c); }
+  /* a, b, c, d em ordem anti-horária vistos da frente; uv [u0, v0, u1, v1] */
+  quad(a, b, c, d, e, uv, sombra = false, n) {
+    if (!n) {                                                       // pelas diagonais: vale também quando dois cantos coincidem
+      const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - b[0], vy = d[1] - b[1], vz = d[2] - b[2]; n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      const l = Math.hypot(...n); if (l < 1e-9) return; n = [n[0] / l, n[1] / l, n[2] / l];   // normal nula vira NaN no shader, e o bloom apaga a tela inteira
+    }
+    const [u0, v0, u1, v1] = uv || [0, 0, 0, 0];
+    const i = this.ponto(...a, ...n, u0, v0, e, e.ao0); this.ponto(...b, ...n, u1, v0, e, e.ao0); this.ponto(...c, ...n, u1, v1, e, e.ao); this.ponto(...d, ...n, u0, v1, e, e.ao);
+    this.tri(i, i + 1, i + 2, sombra); if (!igual(a, d) && !igual(c, d)) this.tri(i, i + 2, i + 3, sombra);
+  }
+  /* face alinhada aos eixos: `fixo` é o plano; u corre em z (L, O) ou em x (N, S, T, B) */
+  face(lado, fixo, u0, u1, v0, v1, e, uv, sombra) {
+    const n = LADOS[lado], f = fixo;
+    if (lado === 'L') this.quad([f, v0, u1], [f, v0, u0], [f, v1, u0], [f, v1, u1], e, uv, sombra, n);
+    else if (lado === 'O') this.quad([f, v0, u0], [f, v0, u1], [f, v1, u1], [f, v1, u0], e, uv, sombra, n);
+    else if (lado === 'S') this.quad([u0, v0, f], [u1, v0, f], [u1, v1, f], [u0, v1, f], e, uv, sombra, n);
+    else if (lado === 'N') this.quad([u1, v0, f], [u0, v0, f], [u0, v1, f], [u1, v1, f], e, uv, sombra, n);
+    else if (lado === 'T') this.quad([u0, f, v1], [u1, f, v1], [u1, f, v0], [u0, f, v0], e, uv, sombra, n);
+    else this.quad([u0, f, v0], [u1, f, v0], [u1, f, v1], [u0, f, v1], e, uv, sombra, n);
+  }
+  caixa(b, e, { sem = 'B', sombra = false, topo = e } = {}) {
+    for (const l of 'LONSTB') {
+      if (sem.includes(l)) continue;
+      const x = l === 'L' || l === 'O', y = l === 'T' || l === 'B';
+      this.face(l, l === 'L' ? b.x1 : l === 'O' ? b.x0 : l === 'S' ? b.z1 : l === 'N' ? b.z0 : l === 'T' ? b.y1 : b.y0,
+        x ? b.z0 : b.x0, x ? b.z1 : b.x1, y ? b.z0 : b.y0, y ? b.z1 : b.y1, y ? topo : e, null, sombra);
+    }
+  }
+  /* tronco de cone em pé, com ou sem tampa */
+  cilindro(x, z, r0, r1, y0, y1, n, e, { sombra = false, tampa = e, fase = 0 } = {}) {
+    const i0 = this.n, k = (r0 - r1) / Math.max(1e-6, y1 - y0), q = 1 / Math.hypot(1, k);
+    for (let i = 0; i <= n; i++) { const a = fase + i / n * TAU, s = Math.sin(a), c = Math.cos(a); this.ponto(x + s * r0, y0, z + c * r0, s * q, k * q, c * q, 0, 0, e, e.ao0); this.ponto(x + s * r1, y1, z + c * r1, s * q, k * q, c * q, 0, 1, e, e.ao); }
+    for (let i = 0; i < n; i++) { const a = i0 + i * 2; if (r0 > 1e-4) this.tri(a, a + 2, a + 3, sombra); if (r1 > 1e-4) this.tri(a, a + 3, a + 1, sombra); }
+    if (tampa && r1 > 0.01) { const m = this.n; for (let i = 0; i < n; i++) { const a = fase + i / n * TAU; this.ponto(x + Math.sin(a) * r1, y1, z + Math.cos(a) * r1, 0, 1, 0, 0, 0, tampa, tampa.ao); } for (let i = 1; i < n - 1; i++) this.tri(m, m + i, m + i + 1, sombra); }
+  }
+  /* vara de 3 faces entre dois pontos */
+  vara(a, b, r, e, sombra = false) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, w = d.map(v => v / l), h = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+    let u = [w[1] * h[2] - w[2] * h[1], w[2] * h[0] - w[0] * h[2], w[0] * h[1] - w[1] * h[0]]; const lu = Math.hypot(...u); u = u.map(v => v / lu);
+    const v = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]], i0 = this.n;
+    for (let i = 0; i <= 3; i++) { const t = i / 3 * TAU, c = Math.cos(t), s = Math.sin(t), n = [0, 1, 2].map(k => u[k] * c + v[k] * s); for (const q of [a, b]) this.ponto(q[0] + n[0] * r, q[1] + n[1] * r, q[2] + n[2] * r, ...n, 0, 0, e, e.ao); }
+    for (let i = 0; i < 3; i++) { const q = i0 + i * 2; this.tri(q, q + 2, q + 3, sombra); this.tri(q, q + 3, q + 1, sombra); }
+  }
+  malha(nome, mat, sombra) {
+    if (!this.n) return null;
+    const g = new THREE.BufferGeometry(), n = this.n, idx = this.sombra.concat(this.liso);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 4), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(this.cor.slice(0, n * 4), 4, true));
+    g.setAttribute('aPele', new THREE.BufferAttribute(this.pele.slice(0, n * 4), 4));
+    g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, n * 2), 2));
+    g.setIndex(n > 65535 ? new THREE.BufferAttribute(Uint32Array.from(idx), 1) : new THREE.BufferAttribute(Uint16Array.from(idx), 1));
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat), so = this.sombra.length;
+    m.name = nome; m.receiveShadow = true; m.castShadow = sombra && so > 0;
+    // só o começo do índice faz sombra: chão, janela e letreiro não
+    if (m.castShadow) { m.onBeforeShadow = () => g.setDrawRange(0, so); m.onAfterShadow = () => g.setDrawRange(0, Infinity); }
+    m.matrixAutoUpdate = false;
+    return m;
+  }
+}
+

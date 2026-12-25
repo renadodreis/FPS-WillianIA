@@ -1,0 +1,131 @@
+/* ================================================================
+   OS LUGARES DO MORRO QUE TÊM CARA PRÓPRIA: a sala do chefe, o baile, o
+   mirante, o muro da mansão, o paredão do campinho.
+
+   Como js/favelaenfeites.js: só o que não barra nada (tinta, luz, pano, fio).
+   ================================================================ */
+import { E, clamp, sorteio } from './favelaobra.js';
+import { PELE as P, TRACO as T } from './pelefavela.js';
+import { uvDaArte, proporcao } from './favelaatlas.js';
+
+const PI = Math.PI;
+const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
+
+export function lugares(K) { salaDoChefe(K); baile(K); mirante(K); muroNobre(K); pichacoes(K); }
+
+/* lâmpada pendurada: uma gota de três triângulos (são centenas) */
+export function bulbo(o, [x, y, z], e) { o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
+/* cordão com barriga: o fio e uma lâmpada a cada `passo` */
+export function cordao(K, o, a, b, barriga, passo, cor) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / passo)), em = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  for (let i = 0; i < n; i++) {
+    K.fios.push(...em(i / n), ...em((i + 1) / n));
+    const s = em((i + 0.5) / n), [hex, rgb] = cor(i); bulbo(o, s, E(P.LISO, hex, { luz: 0.9 })); K.halos.push(s[0], s[1] - 0.08, s[2], ...rgb, 0.55);
+  }
+}
+export const quente = () => [0xffc27a, [1, 0.68, 0.32]];
+
+/* ---------------- a sala do chefe ---------------- */
+function salaDoChefe(K) {
+  const S = K.montada.chefe && K.montada.chefe.sala, c = K.casas.find(q => q.uso === 'mansao');
+  if (!S || !c) return;
+  const o = K.miudo[K.B((S.z0 + S.z1) / 2)], teto = c.laje - 0.2, casa = (p, cor, op) => E(p, cor, { tr: T.DENTRO, luz: 0.5, ...op }), trono = K.moveis.find(m => m.tipo === 'trono'), tapete = K.moveis.find(m => m.tipo === 'tapete');
+  // fita de led na volta do forro: acesa de dia também
+  const led = E(P.LISO, 0x9a3cff, { luz: 0.55, tr: T.SEMPRE });
+  for (const [l, f, a, b] of [['L', S.x0 + 0.02, S.z0, S.z1], ['O', S.x1 - 0.02, S.z0, S.z1], ['S', S.z0 + 0.02, S.x0, S.x1], ['N', S.z1 - 0.02, S.x0, S.x1]]) o.face(l, f, a, b, teto - 0.13, teto - 0.06, led);
+  // cortina dos dois lados de cada janela
+  for (const j of c.janelas) {
+    if (j.y0 < S.y) continue;
+    const x = j.face === 'O' || j.face === 'L', a = x ? j.z0 : j.x0, b = x ? j.z1 : j.x1, f = { O: S.x0, L: S.x1, N: S.z0, S: S.z1 }[j.face], s = j.face === 'O' || j.face === 'N' ? 1 : -1;
+    if (a < (x ? S.z0 : S.x0) || b > (x ? S.z1 : S.x1) || (j.face === 'N') || (j.face === 'L')) continue;
+    for (const [u0, u1] of [[a - 0.42, a + 0.08], [b - 0.08, b + 0.42]]) o.face({ O: 'L', L: 'O', N: 'S', S: 'N' }[j.face], f + s * 0.05, clamp(u0, x ? S.z0 : S.x0, u1), clamp(u1, u0, x ? S.z1 : S.x1), S.y + 0.04, S.y + 2.72, casa(P.PORTA, 0x9c9c9c), uvDaArte('cortinao'));
+  }
+  if (trono) {                                                      // o emblema atrás do trono e os quadros dos lados
+    const f = S.x1 - 0.03, z = trono.z;
+    o.face('O', f, z - 0.82, z + 0.82, S.y + 1.72, S.y + 3.0, E(P.LETREIRO, 0xffffff, { luz: 0.85, tr: T.SEMPRE }), uvDaArte('emblema'));
+    for (const d of [-2.1, 2.1]) if (z + d - 0.7 > S.z0 && z + d + 0.7 < S.z1) o.face('O', f, z + d - 0.7, z + d + 0.7, S.y + 1.25, S.y + 2.23, casa(P.PORTA, 0x9c9c9c), uvDaArte('quadro'));
+  }
+  if (tapete) lustre(K, o, tapete.x, teto, tapete.z);
+  // em cima da mesa do chefe: computador, abajur, maço de dinheiro e o rádio
+  const m = K.pecas.find(p => p.parte === 'mesa' && p.casa === c.id);
+  if (m) {
+    const x = (m.x0 + m.x1) / 2, z = (m.z0 + m.z1) / 2, y = m.y1, cx = (a, b, h0, h1, d0, d1, e) => o.caixa({ x0: x + a, x1: x + b, y0: y + h0, y1: y + h1, z0: z + d0, z1: z + d1 }, e);
+    cx(-0.26, 0.22, 0, 0.02, -0.2, 0.12, casa(P.LISO, 0x2a2d31)); cx(-0.26, 0.22, 0.02, 0.32, 0.10, 0.12, casa(P.LISO, 0x2a2d31)); o.face('N', z + 0.098, x - 0.24, x + 0.20, y + 0.04, y + 0.30, E(P.LETREIRO, 0xffffff, { luz: 0.5, tr: T.SEMPRE }), uvDaArte('tv'));
+    for (const [a, d, n] of [[0.55, -0.2, 4], [0.76, -0.16, 3], [0.62, 0.12, 5]]) cx(a, a + 0.17, 0, n * 0.035, d, d + 0.09, casa(P.LISO, 0x6f9a5a));
+    o.cilindro(x - 0.85, z, 0.09, 0.03, y, y + 0.30, 6, casa(P.LISO, 0xd2a437, { tr: T.METAL | T.DENTRO }), { tampa: null }); o.cilindro(x - 0.85, z, 0.17, 0.10, y + 0.28, y + 0.50, 8, E(P.LISO, 0xffd9a0, { luz: 0.55, tr: T.SEMPRE }));
+  }
+}
+/* dois aros dourados com lâmpadas */
+function lustre(K, o, x, teto, z) {
+  const ouro = E(P.LISO, 0xe0a92e, { tr: T.METAL | T.DENTRO, luz: 0.6 }), luz = E(P.LISO, 0xffd9a0, { luz: 0.6, tr: T.SEMPRE });
+  o.vara([x, teto - 0.62, z], [x, teto, z], 0.02, ouro);
+  for (const [r, y, n] of [[0.62, teto - 0.62, 9], [0.34, teto - 0.40, 6]]) {
+    o.cilindro(x, z, r, r, y, y + 0.05, 12, ouro, { tampa: null }); o.cilindro(x, z, r - 0.03, r - 0.03, y + 0.05, y, 12, ouro, { tampa: null });
+    for (let i = 0; i < n; i++) { const a = i / n * PI * 2; o.cilindro(x + Math.sin(a) * r, z + Math.cos(a) * r, 0.045, 0, y + 0.05, y + 0.17, 4, luz, { tampa: null }); }
+    for (let i = 0; i < 3; i++) { const a = i * 2.094; K.fios.push(x, teto - 0.1, z, x + Math.sin(a) * r, y + 0.05, z + Math.cos(a) * r); }
+  }
+}
+
+/* ---------------- o baile do alto do norte ---------------- */
+function baile(K) {
+  const q = K.montada.marcos && K.montada.marcos.baile, t = K.moveis.find(m => m.tipo === 'trelica');
+  if (!q || !t) return;
+  const o = K.casca[K.B(t.z)], y = t.y + 4.78, w = 2.4, h = w * 2 * 88 / 448;
+  o.caixa({ x0: t.x - w - 0.06, x1: t.x + w + 0.06, y0: y + 0.2, y1: y + 0.32 + h, z0: t.z - 0.05, z1: t.z + 0.05 }, E(P.LISO, 0x15121c), { sem: '', sombra: true });
+  for (const [l, d] of [['S', 0.056], ['N', -0.056]]) o.face(l, t.z + d, t.x - w, t.x + w, y + 0.26, y + 0.26 + h, E(P.LETREIRO, 0xffffff, { luz: 1 }), uvDaArte('BAILE'));
+  K.halos.push(t.x, y + 0.6, t.z + 0.6, 0.6, 0.4, 1, 3);
+  // o chão do baile em quatro cores: só o mapa de luz, sem luz do three
+  for (let i = 0; i < 6; i++) K.lampadas.push({ x: q.x0 + 3 + (i % 3) * 5, y: q.y + 4.2, z: t.z + 3.5 + Math.floor(i / 3) * 5.5, cor: CORES[(i * 3) % 4], raio: 6.5, forca: 1.5 });
+  // cordões da treliça até o muro da mansão, por cima de todo mundo
+  const muro = K.pecas.find(p => p.parte === 'muro' && Math.abs(p.z1 - q.z1) < 12 && p.x1 - p.x0 > 4 && p.z0 > q.z0), zf = muro ? muro.z0 : q.z1 + 7.8, alto = muro ? muro.y1 + 0.4 : t.y + 3.4;
+  [-3.7, 0, 3.7].forEach((d, i) => cordao(K, K.miudo[K.B(t.z)], [t.x + d, y, t.z], [clamp(t.x + d * 1.5 - 3, q.x0 + 0.4, q.x1 - 0.4), alto, zf], 1.1, 1.1, k => [HEX[(k + i) % 4], CORES[(k + i) % 4]]));
+}
+
+/* ---------------- o mirante: bandeira e o vagalume grande do morro ---------------- */
+function mirante(K) {
+  const g = K.moveis.find(m => m.tipo === 'guarita');
+  if (!g) return;
+  const o = K.casca[K.B(g.z)], x = g.x + 1.6, z = g.z - 1.6, y0 = g.y + 2.42, y1 = y0 + 3.6;
+  o.vara([x, y0, z], [x, y1, z], 0.035, E(P.LISO, 0x8f9496), true);
+  // a bandeira tremula para o lado do vale
+  const a = [x, y1 - 0.05, z], pano = E(P.LISO, 0x1f8a4c, { tr: T.VENTO }), sol = E(P.LISO, 0xf2c21f, { tr: T.VENTO, luz: 0.2 });
+  for (const s of [1, -1]) {
+    const faixa = (u0, u1, v0, v1, e, d) => { const p = (u, v) => [a[0] - 1.7 * u, a[1] - 1.05 * v, a[2] + d * s], i = o.n; for (const [u, v] of s > 0 ? [[u0, v0], [u0, v1], [u1, v1], [u1, v0]] : [[u0, v0], [u1, v0], [u1, v1], [u0, v1]]) o.ponto(...p(u, v), 0, 0, s, u * 2.2, 0.4, e, 255); o.tri(i, i + 1, i + 2, false); o.tri(i, i + 2, i + 3, false); };
+    faixa(0, 0.5, 0, 1, pano, 0.004); faixa(0.5, 1, 0, 1, pano, 0.004); faixa(0.30, 0.70, 0.28, 0.72, sol, 0.012);
+  }
+  o.cilindro(x, z, 0.13, 0.13, y1, y1 + 0.26, 7, E(P.LISO, 0xe8ff5a, { luz: 1 }));
+  K.halos.push(x, y1 + 0.15, z, 0.85, 1, 0.25, 5); K.lampadas.push({ x: g.x, y: g.y + 2.2, z: g.z, cor: [1, 0.62, 0.28], raio: 6, forca: 0.9 });
+}
+
+/* ---------------- o muro do chefe: arame farpado, hera e refletor ---------------- */
+function muroNobre(K) {
+  const r = sorteio(0x3B0), uv = uvDaArte('hera');
+  for (const m of K.pecas) {
+    if (m.parte !== 'muro' || m.z1 - m.z0 < 30) continue;
+    const x = (m.x0 + m.x1) / 2, y = m.y1 + 0.17;
+    for (let z = m.z0 + 0.2, k = 0, p = null; z < m.z1 - 0.2; z += 0.075, k++) { const a = k * PI / 3, q = [x + Math.cos(a) * 0.17, y + Math.sin(a) * 0.17, z]; if (p) K.fios.push(...p, ...q); p = q; }
+    for (const [l, f] of [['O', m.x0 - 0.012], ['L', m.x1 + 0.012]]) for (let z = m.z0 + 1.2 + r() * 2; z < m.z1 - 4; z += 5 + r() * 4) {
+      const larg = 2.6 + r() * 1.2, zc = z + larg / 2, px = l === 'O' ? f - 0.3 : f + 0.3;
+      if (K.dentroDePeca(px, m.y1 - 0.8, zc) || K.casas.some(c => px > c.x0 && px < c.x1 && zc > c.z0 && zc < c.z1 && c.laje > m.y1 - 1)) continue;
+      K.casca[K.B(zc)].face(l, f, z, z + larg, m.y1 - 0.16 - larg * 0.5, m.y1 - 0.16, E(P.SOBRE + P.LISO, 0xcfc9bb, { tr: T.RENTE }), uv);
+    }
+  }
+}
+
+/* ---------------- pichação grande nos muros compridos ---------------- */
+const MURO = { divisa: [P.TIJOLO_PINTADO, 0xcfc5b2], mureta: [P.CONCRETO, 0xaca393], passarela: [P.CONCRETO, 0xb0a797] };
+function pichacoes(K) {
+  const r = sorteio(0x91C40), NOMES = ['pVGL', 'pCRIA', 'pTAG', 'pLUZ', 'pPAZ', 'pVGL', 'pCORACAO'];
+  let k = 0;
+  for (const p of K.pecas) {
+    const base = MURO[p.parte]; if (!base || p.casa) continue;
+    for (const l of 'OLNS') {
+      const x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, a = x ? p.z0 : p.x0, b = x ? p.z1 : p.x1;
+      if (b - a < 2.6 || r() > 0.7) continue;
+      const nome = NOMES[k++ % NOMES.length], [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4), em = d => (x ? [f + s * d, u] : [u, f + s * d]), [px, pz] = em(0.3);
+      const y = Math.max(...[-w / 2, 0, w / 2].map(d => K.heightAt(x ? f + s * 0.2 : u + d, x ? u + d : f + s * 0.2))) + 0.45;
+      if (p.y1 - y < h + 0.1 || p.y0 > y || K.dentroDePeca(px, y + 0.6, pz)) continue;
+      K.casca[K.B(pz)].face(l, f + s * 0.006, u - w / 2, u + w / 2, y, y + h, E(P.SOBRE + base[0], base[1], { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE }), uvDaArte(nome));
+    }
+  }
+}

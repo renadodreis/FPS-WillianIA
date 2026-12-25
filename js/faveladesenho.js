@@ -1,38 +1,210 @@
 /* ================================================================
-   DESENHO DA FAVELA (provisório): as caixas da planta pintadas por função, com
-   portas e janelas chapadas. Serve para olhar o volume e a circulação.
+   A FAVELA DESENHADA. O dado (casas, paredes, pisos, caminhos) é de
+   js/favela.js e os móveis, de js/favelamoveis.js; aqui só há malha.
+
+   A REGRA: toda caixa de `pecas` é desenhada exatamente onde está, face por
+   face, e a pele sai de onde a face mora (qual casa, qual andar, dentro ou
+   fora). Assim o que se vê é o que segura bala, por construção. O que se
+   acrescenta por cima (janela, cano, fio, roupa) é rente à parede ou vazado.
+
+   SÃO SEIS COMANDOS DE DESENHO, um material nas malhas:
+     - `favelaCasca0/1`: parede, laje, chão, janela e móvel grande, metade norte
+       e metade sul. Quem faz sombra vem primeiro no índice.
+     - `favelaMiudo0/1`: peitoril, roupa, vergalhão, móvel de dentro. Some além
+       de LONGE_MIUDO e não faz sombra.
+     - `favelaFios`: a fiação e os alambrados, em linhas.
+     - `favelaVagalumes`: o halo de cada lâmpada, só de noite.
+   Chame dentro de `noSeed`: objeto do three consome o Math.random semeado.
    ================================================================ */
 import * as THREE from 'three';
+import { Obra, E, clamp } from './favelaobra.js';
+import { PELE as P, TRACO as T, pilhaDePeles, mapaDeLuz, peleDaFavela } from './pelefavela.js';
+import { atlasDaFavela } from './favelaatlas.js';
+import { moveisDaFavela } from './favelamoveis.js';
+import { jeitoDaCasa, paredes } from './favelaparede.js';
+import { fachadas } from './favelafachada.js';
+import { desenharMoveis } from './favelapecas.js';
+import { enfeitar } from './favelaenfeites.js';
+import { lugares } from './favelalugares.js';
 
-const COR = { casa: 0xb7a28c, fundacao: 0x8d8a83, parede: 0xb98a6c, laje: 0xa3a099, degrau: 0x9b978d, passarela: 0x8f9296, prancha: 0x8a6a48, mureta: 0xa59f94, frade: 0xd9b44a, bloco: 0x9a9a96,
-  soleira: 0x8d8a83, barricada: 0x7d7f80, divisa: 0x9c9890, muro: 0xd8d0bf, pilar: 0xcfc7b6, verga: 0xd8d0bf, poste: 0x6d7174, telha: 0x4f7f9b, piscina: 0x4fb3d9, porta: 0x5d4632, janela: 0x2a3540 };
-const TIJOLO = [0xb5654a, 0xa9573f, 0xbf7352, 0xa39d92, 0x968f84, 0x7fa9c0, 0xd3b25a, 0xc27a80, 0x86ac88, 0xd6cdbb];
+export const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
+/* ================================================================ */
+export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false }) {
+  const casca = [new Obra(), new Obra()], miudo = [new Obra(), new Obra()], fios = [], halos = [], lampadas = [];
+  const zMeio = montada.lugar.z, B = z => (z < zMeio ? 0 : 1);
+  const moveis = montada.moveis || moveisDaFavela(montada, heightAt), pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
+  const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, lojas: 0, cartazes: 0 };
 
-export function desenharFavela({ scene, montada, csmMat }) {
-  const pos = [], nor = [], cor = [], idx = [], c = new THREE.Color();
-  const face = (q, n) => { const k = pos.length / 3; for (const p of q) { pos.push(...p); nor.push(...n); cor.push(c.r, c.g, c.b); } idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
-  const caixa = ({ x0, x1, y0, y1, z0, z1 }) => {
-    face([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0]); face([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]);
-    face([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1]); face([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1]);
-    face([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0]); face([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], [-1, 0, 0]);
+  /* as caixas por célula: dona da casa, vizinha que tapa, parede ao lado */
+  const G = 4, grade = new Map();
+  for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
+  const perto = (x, z) => grade.get(Math.floor(x / G) * 1000 + Math.floor(z / G)) || [];
+  K.dentroDePeca = (x, y, z) => perto(x, z).some(b => !b.noBullet && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1);
+  /* a face está inteira encostada noutra caixa? */
+  K.tapada = (b, lado, u0, u1, v0, v1) => {
+    const x = lado === 'L' || lado === 'O', y = lado === 'T' || lado === 'B', f = lado === 'L' ? b.x1 + 0.015 : lado === 'O' ? b.x0 - 0.015 : lado === 'S' ? b.z1 + 0.015 : lado === 'N' ? b.z0 - 0.015 : lado === 'T' ? b.y1 + 0.015 : b.y0 - 0.015, e = 0.012;
+    const px = x ? f : (u0 + u1) / 2, pz = y ? (v0 + v1) / 2 : x ? (u0 + u1) / 2 : f;
+    for (const q of perto(px, pz)) {
+      if (q === b || q.noBullet) continue;
+      if (x ? (f > q.x0 && f < q.x1 && u0 > q.z0 - e && u1 < q.z1 + e && v0 > q.y0 - e && v1 < q.y1 + e)
+        : y ? (f > q.y0 && f < q.y1 && u0 > q.x0 - e && u1 < q.x1 + e && v0 > q.z0 - e && v1 < q.z1 + e)
+          : (f > q.z0 && f < q.z1 && u0 > q.x0 - e && u1 < q.x1 + e && v0 > q.y0 - e && v1 < q.y1 + e)) return true;
+    }
+    return false;
   };
-  const porId = new Map(montada.casas.map(q => [q.id, q]));
-  for (const p of montada.pecas) {
-    const casa = porId.get(p.casa);
-    c.setHex(casa && casa.uso === 'casa' && (p.parte === 'casa' || p.parte === 'parede') ? TIJOLO[casa.semente % TIJOLO.length] : casa && casa.uso === 'mansao' && p.parte === 'parede' ? 0xe9e2d3 : COR[p.parte] || 0x8a8478);
-    caixa(p);
+  const porId = new Map(casas.map(c => [c.id, c]));
+  K.dona = b => porId.get(b.casa) || null;
+  K.jeitos = new Map(casas.map(c => [c, jeitoDaCasa(c)]));
+  // o jardim do chefe: o retângulo dentro do muro comprido e dos dois portões
+  const longos = pecas.filter(p => p.parte === 'muro' && p.z1 - p.z0 > 30), portoes = montada.portoes || [];
+  K.jardim = portoes.length > 1 && longos.length ? { x0: Math.min(...longos.map(p => p.x1)), x1: Math.max(...longos.map(p => p.x0)), z0: Math.min(...portoes.map(p => p.z)), z1: Math.max(...portoes.map(p => p.z)) } : null;
+  // o flanco da escada do campinho, que a quadra inteira vê: vira um mural só
+  const campo = montada.marcos && montada.marcos.campinho, lances = campo ? pecas.filter(p => p.parte === 'degrau' && Math.abs(p.x0 - campo.x1) < 0.2 && p.z0 > campo.z0) : [];
+  if (lances.length > 4) K.flanco = { x: lances[0].x0, z0: Math.min(...lances.map(p => p.z0)), z1: Math.max(...lances.map(p => p.z1)) + 2.6, y0: Math.min(...lances.map(p => p.y0)), y1: Math.max(...lances.map(p => p.y1)) };
+
+  paredes(K);
+  chao(K);
+  escadarias(K);
+  enfeitar(K);                 // antes das fachadas: a janela desvia do mural
+  lugares(K);
+  fachadas(K);
+  desenharMoveis(K);
+
+  /* ---------------- material e malhas ---------------- */
+  const cx = montada.lugar, ext = casas.reduce((q, c) => ({ x0: Math.min(q.x0, c.x0), x1: Math.max(q.x1, c.x1), z0: Math.min(q.z0, c.z0), z1: Math.max(q.z1, c.z1), y: Math.min(q.y, c.yBase) }), { x0: cx.x, x1: cx.x, z0: cx.z, z1: cx.z, y: Infinity });
+  const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
+  const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
+  mat.name = 'favela';
+  const u = peleDaFavela(THREE, mat, { pilha: pilhaDePeles(THREE), atlas: atlasDaFavela(THREE, celular ? 0.5 : 1), luz });
+  const malhas = [], miudos = [];
+  casca.forEach((o, i) => { const m = o.malha(`favelaCasca${i}`, mat, true); if (m) malhas.push(m); });
+  miudo.forEach((o, i) => { const m = o.malha(`favelaMiudo${i}`, mat, false); if (m) { malhas.push(m); miudos.push(m); } });
+  const linhas = malhaDeFios(fios), brilho = malhaDeHalos(halos, u);
+  for (const m of [...malhas, linhas, brilho]) if (m) scene.add(m);
+
+  const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO;
+  return {
+    malhas: [...malhas, linhas, brilho].filter(Boolean), colisorVisual: malhas, uniforms: u, moveis, lampadas,
+    /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde */
+    update(camera, noite, ouro = 0, t = performance.now() / 1000) {
+      noite = Math.max(noite, ouro * 0.4);
+      u.uNoite.value = noite; u.uTempo.value = t % 3600;
+      brilho.visible = noite > 0.03;
+      _p.setFromMatrixPosition(camera.matrixWorld);
+      for (const m of miudos) m.visible = m.geometry.boundingBox.distanceToPoint(_p) < longe;
+      linhas.visible = linhas.geometry.boundingSphere.distanceToPoint(_p) < 160;
+    },
+  };
+}
+/* ================================================================
+   CHÃO: tira sobre o relevo, nunca grama. Cimento entre as casas, terra na beira
+   da estrada, jardim na mansão, quadra pintada no campinho
+   ================================================================ */
+const G = 5;                                                        // o passo da grade do relevo: a tira cai exata em cima dela
+function chao(K) {
+  const { casca, B, heightAt, montada, casas } = K, M = montada.marcos || {}, nus = montada.nus, jardim = K.jardim, SOBE = 0.045;
+  const segs = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
+  const linhaPerto = (x, z) => { let d = 9; for (const [a, b] of segs) { if (Math.abs(a.x - x) > 9 && Math.abs(b.x - x) > 9) continue; const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return d; };
+  const noNu = (x, z) => nus.some(n => x > n.x0 && x < n.x1 && z > n.z0 && z < n.z1);
+  /* um retângulo do chão, na mesma diagonal b–d do relevo */
+  const tira = (a, b, c, d, e, sobe) => {
+    const o = casca[B((c + d) / 2)], h = (x, z) => heightAt(x, z) + sobe, A = [a, h(a, c), c], D = [b, h(b, c), c], C = [b, h(b, d), d], Bq = [a, h(a, d), d];
+    for (const [p, q, r] of [[A, Bq, D], [Bq, C, D]]) o.quad(p, q, r, r, e);
+  };
+  const casa = (x, z) => casas.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  const soCasa = (a, b, c, d) => { for (let i = 0.02; i < 1; i += 0.24) for (let k = 0.02; k < 1; k += 0.24) if (!casa(a + (b - a) * i, c + (d - c) * k)) return false; return true; };
+  const x0 = Math.floor(Math.min(...nus.map(n => n.x0)) / G) * G, x1 = Math.max(...nus.map(n => n.x1)), z0 = Math.floor(Math.min(...nus.map(n => n.z0)) / G) * G, z1 = Math.max(...nus.map(n => n.z1));
+  const CIM = E(P.CIMENTO, 0xa79d8c, { tr: T.RENTE }), TER = E(P.TERRA, 0xa07c52, { tr: T.RENTE }), GRA = E(P.TERRA, 0x6f9a44, { tr: T.RENTE }), PED = E(P.PEDRA, 0xc2b8a6, { tr: T.RENTE });
+  for (let i = x0; i < x1; i += G) for (let k = z0; k < z1; k += G) {
+    const rico = jardim && i >= jardim.x0 - 1 && k >= jardim.z0 - 1 && k < jardim.z1 - 1, S = rico || i < 470 || k < z0 + G || k >= z1 - G ? 2 : 1, l = G / S;     // na beira e no jardim, ladrilho menor
+    for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) {
+      const a = i + u * l, b = a + l, c = k + v * l, d = c + l, mx = a + l / 2, mz = c + l / 2;
+      if (!noNu(mx, mz) || soCasa(a, b, c, d)) continue;
+      if (rico) { tira(a, b, c, d, linhaPerto(mx, mz) < 1.5 ? PED : GRA, SOBE); continue; }
+      const beira = linhaPerto(mx, mz) > 3.4 && !casas.some(q => mx > q.x0 - 2.6 && mx < q.x1 + 2.6 && mz > q.z0 - 2.6 && mz < q.z1 + 2.6);
+      tira(a, b, c, d, beira ? TER : CIM, SOBE);
+    }
   }
-  for (const q of montada.casas) for (const [lista, tom] of [[q.portas, COR.porta], [q.entravel ? [] : q.janelas, COR.janela]]) for (const v of lista) {
-    c.setHex(tom); const e = 0.03;
-    if (v.face === 'O') caixa({ x0: q.x0 - e, x1: q.x0, y0: v.y0, y1: v.y1, z0: v.z0, z1: v.z1 });
-    if (v.face === 'L') caixa({ x0: q.x1, x1: q.x1 + e, y0: v.y0, y1: v.y1, z0: v.z0, z1: v.z1 });
-    if (v.face === 'N') caixa({ x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1, z0: q.z0 - e, z1: q.z0 });
-    if (v.face === 'S') caixa({ x0: v.x0, x1: v.x1, y0: v.y0, y1: v.y1, z0: q.z1, z1: q.z1 + e });
+  // valeta: a água corre no canto do beco, num rasgo escuro e molhado
+  for (const v of montada.vias || []) { const x = v.x1 - 0.32, y = v.y + SOBE + 0.012, o = casca[B((v.z0 + v.z1) / 2)]; if (v.z1 - v.z0 > 3) { o.face('T', y, x - 0.13, x + 0.13, v.z0 + 0.6, v.z1 - 0.6, E(P.CIMENTO, 0x3f3c34, { tr: T.RENTE | T.POLIDO })); } }
+  if (M.campinho) quadra(K, M.campinho, tira);
+}
+/* a quadra: piso verde, área em outra cor e as linhas */
+function quadra(K, q, tira) {
+  const x0 = q.x0 + 0.5, x1 = q.x1 - 0.5, gols = (q.gols || []).map(g => g.z).sort((a, b) => a - b), z0 = gols.length > 1 ? gols[0] + 0.35 : q.z0 + 1, z1 = gols.length > 1 ? gols[1] - 0.35 : q.z1 - 1, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, L = 0.05;
+  const cor = c => E(P.CIMENTO, c, { tr: T.RENTE }), b = cor(0xc9c4b6);
+  const pinta = (a, b_, c, d, e, sobe) => { for (let i = Math.floor(a / G) * G; i < b_; i += G) for (let k = Math.floor(c / G) * G; k < d; k += G) { const p = Math.max(a, i), r = Math.min(b_, i + G), s = Math.max(c, k), t = Math.min(d, k + G); if (r > p + 1e-3 && t > s + 1e-3) tira(p, r, s, t, e, sobe); } };
+  pinta(x0, x1, z0, z1, cor(0x2f7f5a), 0.065);
+  for (const [a, c] of [[z0, z0 + 3.4], [z1 - 3.4, z1]]) pinta(cx - 3.2, cx + 3.2, a, c, cor(0xc8653a), 0.08);
+  for (const [a, b_, c, d] of [[x0, x1, z0, z0 + 2 * L], [x0, x1, z1 - 2 * L, z1], [x0, x0 + 2 * L, z0, z1], [x1 - 2 * L, x1, z0, z1], [x0, x1, cz - L, cz + L], [cx - 3.2, cx + 3.2, z0 + 3.4 - L, z0 + 3.4 + L], [cx - 3.2, cx + 3.2, z1 - 3.4 - L, z1 - 3.4 + L], [cx - 3.2 - L, cx - 3.2 + L, z0, z0 + 3.4], [cx + 3.2 - L, cx + 3.2 + L, z0, z0 + 3.4], [cx - 3.2 - L, cx - 3.2 + L, z1 - 3.4, z1], [cx + 3.2 - L, cx + 3.2 + L, z1 - 3.4, z1]]) pinta(a, b_, c, d, b, 0.095);
+  const o = K.casca[K.B(cz)], y = (x, z) => K.heightAt(x, z) + 0.095, R = 2.1, N = 18;
+  for (let i = 0; i < N; i++) { const p = (k, r) => { const t = k / N * Math.PI * 2, x = cx + Math.sin(t) * r, z = cz + Math.cos(t) * r; return [x, y(x, z), z]; }; o.quad(p(i, R + L), p(i + 1, R + L), p(i + 1, R - L), p(i, R - L), b); }
+}
+
+/* ---------------- escadaria: degraus sobre a rampa do relevo ---------------- */
+const MOSAICO = [0xd8392b, 0xf2b81f, 0x2f8f5a, 0x2466b0, 0xe8762c, 0xf0ead8, 0x8a2f7a, 0x28a0b8];
+/* a principal é a das cores; nas vielas, cada morador pintou a sua */
+const VIELAS = [MOSAICO, null, [0x2466b0, 0xf0ead8], null, [0x2f8f5a, 0xf2b81f], [0xd8392b, 0xf0ead8], null, [0x28a0b8, 0x2466b0, 0x8a2f7a], null, [0xe8762c, 0xf2b81f, 0xd8392b], null, [0xf0ead8, 0x2f8f5a]];
+function escadarias(K) {
+  const { casca, B, heightAt, montada } = K; let v = 0;
+  for (const q of montada.escadarias || []) {
+    const principal = q.uso === 'principal', cores = principal ? MOSAICO : VIELAS[v++ % VIELAS.length], folga = principal ? 0.45 : 0.02, z0 = q.z0 + folga, z1 = q.z1 - folga, zc = (z0 + z1) / 2, o = casca[B(zc)];
+    const n = Math.max(1, Math.round((q.y1 - q.y0) / 0.15)), alt = x => Math.max(heightAt(x, z0 + 0.05), heightAt(x, zc), heightAt(x, z1 - 0.05)) + 0.05, em = i => q.x0 + (q.x1 - q.x0) * i / n;
+    let y = alt(q.x0);
+    for (let i = 0; i < n; i++) {
+      const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));
+      const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7 }) : E(P.CIMENTO, 0xa79d8c, { sem: i }), pis = E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
+      o.face('O', a, z0, z1, y - 0.05, y1, esp); o.face('T', y1, a, b, z0, z1, pis);
+      if (principal) for (const l of ['N', 'S']) o.face(l, l === 'N' ? z0 : z1, a, b, y1 - 0.35, y1, pis);
+      y = y1;
+    }
   }
+}
+
+/* ================================================================
+   FIOS E HALOS
+   ================================================================ */
+function malhaDeFios(fios) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3)); g.setIndex(idx);
-  const malha = new THREE.Mesh(g, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 })));
-  malha.name = 'favela'; malha.castShadow = malha.receiveShadow = true;
-  scene.add(malha);
-  return { malhas: [malha], update() {}, colisorVisual: malha };
+  g.setAttribute('position', new THREE.Float32BufferAttribute(fios.length ? fios : [0, 0, 0, 0, 0, 0], 3));
+  g.computeBoundingSphere();
+  // fio de 2,5 cm: a partir de ~14 m ele é mais fino que o pixel, e some aos poucos em vez de virar rabisco preto
+  const mat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, depthWrite: false });
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFio;').replace('#include <project_vertex>', '#include <project_vertex>\nvFio = clamp( 15.0 / max( gl_Position.w, 0.1 ), 0.16, 1.0 );');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFio;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vFio;');
+  };
+  const l = new THREE.LineSegments(g, mat);
+  l.name = 'favelaFios'; l.matrixAutoUpdate = false;
+  return l;
+}
+/* o halo de cada lâmpada e janela acesa: de longe, é ele que faz o morro virar um
+   enxame. Cresce de perto e nunca passa de um borrão */
+function malhaDeHalos(halos, u) {
+  // sete números por halo: onde, cor e tamanho
+  const n = halos.length / 7, pos = new Float32Array(n * 3), cor = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = halos[i * 7 + k]; for (let k = 0; k < 4; k++) cor[i * 4 + k] = halos[i * 7 + 3 + k]; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aHalo', new THREE.BufferAttribute(cor, 4));
+  g.computeBoundingSphere();
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { uNoite: u.uNoite, uTempo: u.uTempo }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; uniform float uNoite; uniform float uTempo;
+      void main() {
+        vec4 v = modelViewMatrix * vec4( position, 1.0 );
+        gl_Position = projectionMatrix * v;
+        float d = - v.z, treme = 0.86 + 0.14 * sin( uTempo * 1.7 + position.x * 5.1 + position.z * 3.7 );
+        gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, 46.0 );
+        gl_Position.z -= 0.00002 * gl_Position.w;
+        vCor = aHalo.rgb * uNoite * treme * smoothstep( 420.0, 200.0, d ) * mix( 1.5, 0.22, smoothstep( 70.0, 10.0, d ) );
+      }`,
+    fragmentShader: `varying vec3 vCor;
+      void main() {
+        float r = length( gl_PointCoord - 0.5 ) * 2.0, k = max( 0.0, 1.0 - r );
+        gl_FragColor = vec4( vCor * ( k * k * 0.55 + 1.5 * smoothstep( 0.35, 0.0, r ) ), 1.0 );
+        #include <colorspace_fragment>
+      }`,
+  }));
+  m.name = 'favelaVagalumes'; m.visible = false; m.renderOrder = 2; m.matrixAutoUpdate = false;
+  return m;
 }

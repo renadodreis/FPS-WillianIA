@@ -1,0 +1,262 @@
+/* ================================================================
+   O ATLAS DA FAVELA: tudo o que tem letra ou desenho próprio, numa folha só.
+
+   Janela, porta, letreiro, mural, pichação, cartaz e a frente dos móveis. Cada
+   peça se pinta duas vezes ao mesmo tempo: a cor (RGB) e o ALFA, que na janela
+   e no letreiro é o que acende à noite, na porta é o que a tinta não colore, e
+   na pichação e no mural é o que a tinta cobre da parede.
+
+   Nenhuma marca real. Nada que pareça gente: num jogo de tiro, rosto e corpo
+   pintados na parede viram alvo falso.
+
+   O arranjo na folha é puro (`arranjo()`), para o teste conferir em Node que
+   nenhuma peça invade a outra; só `atlasDaFavela` precisa de canvas.
+   ================================================================ */
+
+/* pincel de uma peça: coordenadas dela, em pixels, y para baixo */
+const pincel = (cor, luz) => {
+  const nos = [[cor, 0], [luz, 1]];
+  const tom = (k, c, l) => k ? `rgb(${l * 255 | 0},${l * 255 | 0},${l * 255 | 0})` : c;
+  const p = {
+    ret(c, x, y, w, h, l = 0) { for (const [g, k] of nos) { g.fillStyle = tom(k, c, l); g.fillRect(x, y, w, h); } },
+    poli(c, pts, l = 0) { for (const [g, k] of nos) { g.fillStyle = tom(k, c, l); g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); } },
+    circ(c, x, y, r, l = 0, ry = r, a = 0) { for (const [g, k] of nos) { g.fillStyle = tom(k, c, l); g.beginPath(); g.ellipse(x, y, r, ry, a, 0, 7); g.fill(); } },
+    risco(c, pts, larg, l = 0) { for (const [g, k] of nos) { g.strokeStyle = tom(k, c, l); g.lineWidth = larg; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); } },
+    arco(c, x, y, r, a0, a1, larg, l = 0) { for (const [g, k] of nos) { g.strokeStyle = tom(k, c, l); g.lineWidth = larg; g.lineCap = 'round'; g.beginPath(); g.arc(x, y, r, a0, a1); g.stroke(); } },
+    letra(t, x, y, h, c, { l = 0, borda = null, bl = l, larg = h * 0.14, max, gira = 0, fonte = '"Arial Narrow", Arial, sans-serif', peso = 'bold', alinha = 'center' } = {}) {
+      for (const [g, k] of nos) {
+        g.save(); g.translate(x, y); g.rotate(gira); g.font = `${peso} ${h}px ${fonte}`; g.textAlign = alinha; g.textBaseline = 'middle'; g.lineJoin = 'round';
+        if (borda) { g.strokeStyle = tom(k, borda, bl); g.lineWidth = larg; g.strokeText(t, 0, h * 0.04, max); }
+        g.fillStyle = tom(k, c, l); g.fillText(t, 0, h * 0.04, max); g.restore();
+      }
+    },
+  };
+  return p;
+};
+
+/* ---------------- janelas (128 × 112: 1,2 × 1,05 m) ---------------- */
+const vidro = (p, x, y, w, h, c = '#1b252d') => { p.ret(c, x, y, w, h, 1); p.poli('#31414d', [[x + w * 0.12, y + h], [x + w * 0.52, y], [x + w * 0.80, y], [x + w * 0.40, y + h]], 1); p.ret('#141c22', x, y, w, 3, 0.8); };
+const cortina = (p, c, d, x, y, w, h) => { p.ret(c, x, y, w, h, 0.9); for (let i = 3; i < w - 1; i += 7) p.ret(d, x + i, y, 2, h, 0.75); };
+const quadro = (p, c, d, w = 128, h = 112) => { p.ret(d, 0, 0, w, h); p.ret(c, 2, 2, w - 4, h - 4); };
+const ripas = (p, c, d, x, y, w, h, passo = 6, l = 0) => { p.ret(c, x, y, w, h); for (let k = passo; k < h - 1; k += passo) p.ret(d, x + 3, y + k, w - 6, 2, l); };
+
+const JANELAS = {
+  jAluminio(p) { quadro(p, '#c3c9cc', '#6b7276'); vidro(p, 8, 8, 53, 96); vidro(p, 66, 8, 54, 96); cortina(p, '#cfc2a4', '#a4977a', 8, 8, 24, 96); p.ret('#8b9297', 60, 6, 6, 100); p.ret('#e4e8ea', 60, 6, 2, 100); },
+  jAberta(p) { quadro(p, '#c3c9cc', '#6b7276'); p.ret('#10161b', 8, 8, 112, 96, 1); vidro(p, 62, 8, 58, 96); cortina(p, '#b9533f', '#8b392b', 8, 8, 14, 96); p.ret('#8b9297', 60, 6, 5, 100); p.ret('#3a2a20', 24, 70, 30, 34, 0.35); },
+  jVenezianaAzul(p) { p.ret('#2d4f66', 0, 0, 128, 112); ripas(p, '#4f86a8', '#2b5470', 3, 4, 34, 104); ripas(p, '#4f86a8', '#2b5470', 91, 4, 34, 104); p.ret('#e9e4d6', 38, 0, 52, 112); vidro(p, 43, 6, 20, 99); vidro(p, 66, 6, 20, 99); p.ret('#e9e4d6', 43, 52, 43, 4); },
+  jVenezianaVerde(p) { p.ret('#2c4a34', 0, 0, 128, 112); ripas(p, '#5c8a5e', '#35593a', 4, 4, 58, 104, 6, 0.55); ripas(p, '#5c8a5e', '#35593a', 66, 4, 58, 104, 6, 0.55); p.ret('#223a28', 62, 2, 4, 108); },
+  jBasculante(p) { quadro(p, '#5d4a3c', '#2f2620'); for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) { const c = ['#8fa3a4', '#1b252d', '#7c9092', '#a9b8b4'][(i * 5 + j * 3) % 4]; p.ret(c, 7 + i * 39, 7 + j * 25, 35, 21, 1); p.ret('#c5d0cc', 7 + i * 39, 7 + j * 25, 35, 3, 1); } },
+  jGrade(p) { quadro(p, '#d8d2c4', '#8a8374'); vidro(p, 9, 9, 110, 94); cortina(p, '#d9cfb4', '#b3a88a', 82, 9, 37, 94); for (let i = 0; i < 9; i++) p.ret('#e6e2d8', 11 + i * 13, 4, 3, 104); for (const y of [20, 55, 90]) p.ret('#cfcabd', 5, y, 118, 3); for (let i = 0; i < 4; i++) p.arco('#e6e2d8', 24 + i * 27, 38, 8, 0, 7, 2.5); },
+  jVitro(p) { quadro(p, '#efeadd', '#9a927f'); for (let i = 0; i < 4; i++) vidro(p, 7 + i * 29, 32, 26, 73); for (let i = 0; i < 2; i++) vidro(p, 7 + i * 58, 7, 55, 20); cortina(p, '#c98a3a', '#9d6722', 7, 32, 26, 73); cortina(p, '#c98a3a', '#9d6722', 94, 32, 26, 73); },
+  jTapume(p) { quadro(p, '#7a7168', '#3b3631'); vidro(p, 8, 8, 52, 96); p.risco('#93a3ad', [[14, 30], [32, 52], [22, 84]], 1.5, 0.7); p.risco('#93a3ad', [[32, 52], [56, 40]], 1.5, 0.7); p.ret('#a07a4a', 62, 6, 60, 100); p.ret('#7d5c34', 62, 54, 60, 3); for (const [x, y] of [[67, 12], [115, 12], [67, 98], [115, 98]]) p.circ('#3b3631', x, y, 2.4); p.letra('OBRA', 92, 32, 20, '#4a3520'); },
+  jCobogo(p) { p.ret('#b7a894', 0, 0, 128, 112); for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { const x = 3 + i * 21, y = 3 + j * 22; p.ret('#8d7f6c', x, y, 18, 19); p.ret('#17130f', x + 3, y + 3, 14, 15, 1); p.risco('#a99a85', [[x + 3, y + 3], [x + 17, y + 18]], 3); p.risco('#a99a85', [[x + 17, y + 3], [x + 3, y + 18]], 3); } },
+  jMadeira(p) { p.ret('#d9cdb6', 0, 0, 128, 112); for (const x of [2, 96]) { p.ret('#7b3f2a', x, 3, 30, 106); p.ret('#5a2b1b', x + 4, 9, 22, 40); p.ret('#5a2b1b', x + 4, 60, 22, 42); p.ret('#8f4d35', x + 7, 12, 16, 34); p.ret('#8f4d35', x + 7, 63, 16, 36); } vidro(p, 37, 8, 25, 96); vidro(p, 66, 8, 25, 96); cortina(p, '#e6ded0', '#c4b9a4', 37, 8, 25, 44); cortina(p, '#e6ded0', '#c4b9a4', 66, 8, 25, 44); p.ret('#eee6d6', 37, 53, 54, 4); },
+  jAr(p) { quadro(p, '#c9cdd0', '#72797e'); vidro(p, 8, 8, 112, 40); p.ret('#8b9297', 62, 8, 4, 40); p.ret('#dcdad0', 14, 52, 100, 54); p.ret('#98968c', 14, 100, 100, 6); for (let k = 0; k < 7; k++) p.ret('#a9a79d', 20, 58 + k * 6, 62, 3); p.ret('#b7b5ab', 88, 58, 20, 38); p.circ('#4c4a45', 98, 68, 5); p.circ('#4c4a45', 98, 84, 5); },
+};
+
+/* ---------------- letreiro ---------------- */
+const neon = (t, w, h, fundo, cor, miolo, extra) => [w, h, p => {
+  p.ret(fundo, 0, 0, w, h, 0); p.risco(cor, [[7, 7], [w - 7, 7], [w - 7, h - 7], [7, h - 7], [7, 7]], 4, 0.9);
+  if (extra) extra(p);
+  const m = extra ? w * 0.74 : w * 0.88, cx = extra ? w * 0.58 : w / 2;
+  p.letra(t, cx, h / 2, h * 0.58, miolo, { l: 1, borda: cor, larg: h * 0.13, max: m });
+}];
+const pintado = (linhas, w, h, fundo, cor, borda = null) => [w, h, p => {
+  p.ret(fundo, 0, 0, w, h, 0.12); if (borda) p.risco(borda, [[5, 5], [w - 5, 5], [w - 5, h - 5], [5, h - 5], [5, 5]], 4, 0.12);
+  linhas.forEach((t, i) => p.letra(t, w / 2, h * (i + 0.5) / linhas.length + (linhas.length > 1 ? (i ? -h * 0.05 : h * 0.05) : 0), h / linhas.length * 0.66, cor, { l: 0.2, max: w - 22 }));
+}];
+
+/* ---------------- pichação: o alfa é a tinta ---------------- */
+const spray = (t, c1, c2, extra) => [256, 128, p => {
+  p.ret(c1, 0, 0, 256, 128, 0);
+  if (extra) extra(p);
+  p.letra(t, 128, 62, 78, c2, { l: 1, borda: '#14110f', bl: 1, larg: 15, max: 226, gira: -0.06, fonte: 'Impact, "Arial Black", sans-serif', peso: 'italic 900' });
+  p.letra(t, 125, 59, 78, c1, { l: 1, max: 226, gira: -0.06, fonte: 'Impact, "Arial Black", sans-serif', peso: 'italic 900' });
+  for (const [x, y, d] of [[52, 92, 24], [118, 88, 30], [196, 80, 34]]) p.risco(c1, [[x, y], [x, y + d]], 3, 0.9);   // escorrido
+}];
+
+/* ---------------- murais ---------------- */
+function muralNoite(p) {                        // o vagalume do morro: o que se vê da estrada
+  const w = 640, h = 320;
+  p.ret('#10204a', 0, 0, w, h, 1);
+  for (let i = 0; i < 8; i++) p.ret(['#10204a', '#152a5c', '#1b3570', '#234284', '#2f5196', '#4a63a4', '#7a74a8', '#b9839a'][i], 0, i * 24, w, 25, 1);
+  p.circ('#f3e6b0', 520, 74, 44, 1); p.circ('#e2cf8c', 506, 62, 9, 1); p.circ('#e2cf8c', 534, 88, 12, 1);
+  for (let i = 0; i < 46; i++) p.circ('#f7f0d2', (i * 137.5) % w, (i * i * 7.3) % 150, 1.2 + (i % 3) * 0.6, 1);
+  p.poli('#0c1533', [[0, 190], [90, 130], [170, 178], [270, 112], [380, 176], [480, 138], [w, 186], [w, h], [0, h]], 1);
+  // o morro: blocos com janela acesa
+  const tons = ['#b5563b', '#d08a3c', '#3f7f8f', '#8f3f55', '#4f8a5a', '#c9b48a'];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 22; i++) {
+    const x = i * 30 + (j % 2) * 14 - 8, y = 168 + j * 27 - 34 * Math.exp(-(((x - 270) / 130) ** 2));
+    p.ret(tons[(i * 5 + j * 7) % 6], x, y, 27, 60, 1); p.ret('#0b0f1c', x, y, 27, 3, 1);
+    p.ret((i * 3 + j) % 3 ? '#ffd76a' : '#1a2038', x + 6, y + 9, 6, 8, 1); p.ret((i + j * 2) % 4 ? '#1a2038' : '#ffb84a', x + 16, y + 9, 6, 8, 1);
+  }
+  p.ret('#0b1026', 0, 262, w, 58, 1);
+  // o bicho: asas, corpo e a lanterna
+  for (const [r, c] of [[74, '#3a5a72'], [56, '#7a8a4a'], [40, '#c9b83a'], [26, '#ffe96a'], [13, '#fffbd8']]) p.circ(c, 214, 150, r, 1);
+  p.circ('#cfe6ee', 292, 66, 62, 1, 20, -0.75); p.circ('#a9cfe0', 262, 54, 56, 1, 17, -1.35); p.risco('#5f8aa0', [[250, 112], [326, 28]], 3, 1); p.risco('#5f8aa0', [[246, 108], [272, 6]], 3, 1);
+  p.circ('#241a16', 258, 128, 34, 1, 17, -0.45); p.circ('#5a2f22', 292, 110, 17, 1); p.circ('#f2d24a', 298, 105, 5, 1);
+  p.risco('#241a16', [[302, 100], [330, 88], [342, 70]], 4, 1); p.risco('#241a16', [[306, 108], [336, 104], [352, 92]], 4, 1);
+  p.letra('VAGALUME', 330, 288, 60, '#ffd23f', { l: 1, borda: '#c1272d', bl: 1, larg: 14, max: 600, fonte: 'Impact, "Arial Black", sans-serif', peso: 'italic 900' });
+}
+function muralCasas(p) {                        // faixas de cor em diagonal, casa por casa
+  const tons = ['#e4572e', '#f3a712', '#2e86ab', '#5fa777', '#a23b72', '#f4e285', '#1f4e5f', '#ef798a', '#8cc7d6'];
+  p.ret('#f4e285', 0, 0, 512, 256, 1);
+  for (let j = 0; j < 4; j++) for (let i = -1; i < 9; i++) {
+    const x = i * 60 + (j % 2) * 30, y = j * 64, a = tons[(i * 4 + j * 5 + 9) % 9], b = tons[(i * 7 + j * 2 + 13) % 9];
+    p.poli(a, [[x, y], [x + 60, y], [x + 60, y + 64], [x, y + 64]], 1); p.poli(b, [[x, y + 64], [x + 60, y], [x + 60, y + 64]], 1);
+    p.poli('#1a1a1e', [[x + 8, y + 34], [x + 20, y + 28], [x + 20, y + 46], [x + 8, y + 52]], 1); p.poli('#fff3d6', [[x + 38, y + 30], [x + 50, y + 24], [x + 50, y + 40], [x + 38, y + 46]], 1);
+  }
+}
+function muralPipa(p) {
+  p.ret('#f2b134', 0, 0, 512, 256, 1);
+  for (let i = 0; i < 18; i++) { const a = i * Math.PI / 9; p.poli(i % 2 ? '#f2b134' : '#ee8a2b', [[150, 250], [150 + 700 * Math.cos(a), 250 + 700 * Math.sin(a)], [150 + 700 * Math.cos(a + 0.18), 250 + 700 * Math.sin(a + 0.18)]], 1); }
+  p.circ('#d8432b', 150, 250, 74, 1);
+  const pipa = (x, y, s, a, b, r) => { const q = (u, v) => [x + s * (u * Math.cos(r) - v * Math.sin(r)), y + s * (u * Math.sin(r) + v * Math.cos(r))]; p.poli(a, [q(0, -1), q(0.72, -0.1), q(0, 1), q(-0.72, -0.1)], 1); p.poli(b, [q(0, -1), q(0.72, -0.1), q(0, 1)], 1); p.risco('#2b2320', [q(0, -1), q(0, 1)], 2.5, 1); p.risco('#2b2320', [q(-0.72, -0.1), q(0.72, -0.1)], 2.5, 1); p.risco('#2b2320', [q(0, 1), q(0.3, 1.7), q(-0.2, 2.3), q(0.2, 3)], 3, 1); };
+  pipa(300, 70, 46, '#1d6fa5', '#e9e4d4', 0.35); pipa(420, 104, 36, '#2f8f5b', '#f4e285', -0.3); pipa(214, 60, 26, '#a23b72', '#f7c6d0', 0.6);
+  p.letra('PAZ NO MORRO', 350, 212, 58, '#fdf6e3', { l: 1, borda: '#1f2d4d', bl: 1, larg: 13, max: 300, fonte: 'Impact, "Arial Black", sans-serif', peso: '900' });
+}
+function muralAgua(p) {                         // o reservatório da comunidade
+  p.ret('#2a8fc0', 0, 0, 512, 160, 1);
+  for (let j = 0; j < 5; j++) { const pts = [[0, 160]]; for (let x = 0; x <= 512; x += 16) pts.push([x, 66 + j * 20 + 9 * Math.sin(x * 0.049 + j * 1.9)]); pts.push([512, 160]); p.poli(['#3fa7d6', '#2a8fc0', '#59c3c3', '#1c6e9c', '#144f73'][j], pts, 1); }
+  for (const [x, y, c, s] of [[80, 116, '#f3a712', 1], [410, 132, '#ee6c4d', -1], [250, 140, '#f4e285', 1]]) { p.circ(c, x, y, 20, 1, 10); p.poli(c, [[x - 16 * s, y], [x - 34 * s, y - 11], [x - 34 * s, y + 11]], 1); p.circ('#16202c', x + 11 * s, y - 2, 2.5, 1); }
+  p.letra('ÁGUA É DO MORRO', 256, 40, 50, '#fdf6e3', { l: 1, borda: '#0f3f63', bl: 1, larg: 11, max: 470, fonte: 'Impact, "Arial Black", sans-serif', peso: '900' });
+}
+
+/* ---------------- a lista ---------------- */
+const ARTE = {
+  muralNoite: [640, 320, muralNoite], muralCasas: [512, 256, muralCasas], muralPipa: [512, 256, muralPipa], muralAgua: [512, 160, muralAgua],
+  // letreiros
+  MORRO: [896, 112, p => {
+    p.ret('#1c1512', 0, 0, 896, 112); p.risco('#f2b134', [[8, 8], [888, 8], [888, 104], [8, 104], [8, 8]], 5, 1);
+    for (let x = 24; x < 880; x += 26) for (const y of [8, 104]) p.circ('#ffe9a8', x, y, 6, 1);
+    p.letra('MORRO DO VAGALUME', 448, 57, 72, '#fff2b0', { l: 1, borda: '#d8541f', larg: 13, max: 820, fonte: 'Impact, "Arial Black", sans-serif', peso: '900' });
+  }],
+  BAR: neon('BAR DA LAJE', 448, 88, '#2a0f12', '#ff3b3b', '#ffe3c4', p => { p.poli('#ffc23a', [[34, 26], [76, 26], [70, 70], [40, 70]], 1); p.ret('#fff6dc', 32, 18, 46, 11, 1); p.arco('#ffc23a', 78, 46, 11, -1.4, 1.4, 5, 1); }),
+  MOTOTAXI: neon('MOTOTÁXI 24H', 448, 88, '#0d1a12', '#2bd36b', '#e9ffe0', p => { p.arco('#ffd23f', 36, 58, 13, 0, 7, 5, 1); p.arco('#ffd23f', 88, 58, 13, 0, 7, 5, 1); p.risco('#ffd23f', [[36, 58], [52, 36], [76, 36], [88, 58], [58, 58], [52, 36]], 5, 1); }),
+  BARBEARIA: neon('BARBEARIA NA RÉGUA', 512, 88, '#0c1430', '#3f8cff', '#f3f7ff', p => { p.ret('#f5f5f0', 34, 14, 26, 60, 1); for (let k = 0; k < 4; k++) p.poli(k % 2 ? '#2f62d8' : '#e03a3a', [[34, 26 + k * 14], [60, 14 + k * 14], [60, 22 + k * 14], [34, 34 + k * 14]], 1); }),
+  IGREJA: neon('LUZ DO MORRO', 448, 80, '#1a1630', '#c9a6ff', '#ffffff'),
+  LAN: neon('LAN HOUSE', 320, 72, '#16092a', '#ff3bd0', '#d9fbff'),
+  ACAI: neon('AÇAÍ', 224, 80, '#1c0a2c', '#a94bff', '#f7e6ff'),
+  BAILE: neon('BAILE DO VAGA', 448, 88, '#120a1e', '#19e0ff', '#ff7bf2'),
+  MERCADO: pintado(['MERCADINHO BOA LAJE'], 512, 72, '#c8321f', '#fff1c4', '#f4c430'),
+  SALAO: pintado(['SALÃO DA JU', 'escova · unha · trança'], 320, 96, '#e0559a', '#fff4fa', '#fff4fa'),
+  DEPOSITO: pintado(['DEPÓSITO DE BEBIDAS'], 448, 64, '#f2b705', '#231a10'),
+  GAS: pintado(['GÁS E ÁGUA', 'entrega na laje'], 256, 96, '#1f5fa8', '#ffffff', '#ffffff'),
+  VENDE: pintado(['VENDE-SE', 'ESTA LAJE'], 192, 96, '#e9e2cf', '#b3261e'),
+  ALUGA: pintado(['ALUGA-SE', 'QUITINETE'], 192, 96, '#e9e2cf', '#1d3f8a'),
+  GELO: pintado(['TEM', 'SACOLÉ'], 160, 96, '#fdf6e3', '#c2185b', '#2a8fc0'),
+  CAO: pintado(['CUIDADO', 'cão bravo'], 160, 80, '#fdf6e3', '#141414', '#c8321f'),
+  BECO1: pintado(['BECO DO SOSSEGO'], 288, 48, '#1b3f7a', '#ffffff'),
+  BECO2: pintado(['ESCADARIA DAS CORES'], 320, 48, '#1b3f7a', '#ffffff'),
+  BECO3: pintado(['VIELA DA PIPA'], 256, 48, '#1b3f7a', '#ffffff'),
+  FAIXA: [704, 72, p => { p.ret('#f7f3e6', 0, 0, 704, 72); p.ret('#1f8a4c', 0, 0, 704, 9); p.ret('#1f8a4c', 0, 63, 704, 9); p.letra('VAGALUME F.C. CAMPEÃO DO MORRO', 352, 37, 44, '#c2261c', { max: 670 }); }],
+  // pichação e tinta na parede
+  pVGL: spray('VGL', '#38d0e8', '#1a5fa0'), pCRIA: spray('CRIA', '#ff5a8a', '#7a1f6a'), pPAZ: spray('PAZ', '#ffd23f', '#d8541f'), pLUZ: spray('LUZ', '#b6f03c', '#2a7a3a'),
+  pTAG: [256, 128, p => { p.ret('#20242c', 0, 0, 256, 128, 0); p.risco('#20242c', [[20, 90], [40, 30], [60, 92], [84, 40], [70, 70], [112, 66], [128, 26], [124, 98], [168, 34], [150, 80], [200, 58], [236, 88]], 7, 0.95); p.risco('#20242c', [[16, 108], [240, 100]], 5, 0.9); p.letra('é nóis', 190, 26, 26, '#20242c', { l: 0.9, peso: 'italic bold' }); }],
+  pCORACAO: [128, 128, p => { p.ret('#d32f45', 0, 0, 128, 128, 0); p.circ('#d32f45', 44, 48, 26, 1); p.circ('#d32f45', 84, 48, 26, 1); p.poli('#d32f45', [[21, 60], [107, 60], [64, 112]], 1); p.circ('#f28a98', 36, 40, 8, 1); }],
+  pSETA: [256, 64, p => { p.ret('#f7f3e6', 0, 0, 256, 64, 0); p.letra('SUBIDA', 96, 32, 40, '#f7f3e6', { l: 0.95, max: 160 }); p.poli('#f7f3e6', [[186, 25], [214, 25], [214, 12], [246, 32], [214, 52], [214, 39], [186, 39]], 0.95); }],
+  musgo: [256, 128, p => { p.ret('#3a4a24', 0, 0, 256, 128, 0); for (let i = 0; i < 90; i++) { const x = (i * 61.8) % 256, y = 128 - ((i * i * 3.7) % 100) * (0.4 + 0.6 * Math.abs(Math.sin(x * 0.03))); p.circ(['#3a4a24', '#2c3a1c', '#4a5a2c'][i % 3], x, y, 5 + i % 9, 0.55 + (i % 4) * 0.1); } }],
+  hera: [256, 128, p => { p.ret('#35622c', 0, 0, 256, 128, 0); for (let i = 0; i < 210; i++) { const x = (i * 61.8) % 256, d = 34 + 78 * Math.abs(Math.sin(x * 0.045 + 0.6)) * Math.abs(Math.cos(x * 0.019)), y = ((i * 37.7) % 100) / 100 * d; p.circ(['#35622c', '#4c8238', '#2a4f26', '#629a44'][i % 4], x, y, 4 + (i % 4), 1, 3 + (i % 3), i); } }],
+  ferrugem: [128, 192, p => { p.ret('#5a3a22', 0, 0, 128, 192, 0); for (let i = 0; i < 12; i++) { const x = 8 + (i * 47) % 112, c = 60 + (i * 53) % 120; for (let k = 0; k < 10; k++) p.ret('#5a3a22', x + (k % 3) - 1, k * c / 10, 5 - k * 0.35, c / 10 + 1, 0.5 * (1 - k / 11)); } }],
+  // cartazes
+  cBAILE: [96, 128, p => { p.ret('#1a0f2e', 0, 0, 96, 128, 0.1); p.circ('#ff4fa3', 48, 44, 26); p.circ('#1a0f2e', 48, 44, 8); p.arco('#19e0ff', 48, 44, 17, 0, 7, 2); p.letra('BAILE', 48, 90, 28, '#ffd23f', { max: 84 }); p.letra('SÁBADO 23H', 48, 113, 15, '#ffffff', { max: 84 }); }],
+  cGATO: [96, 128, p => { p.ret('#f4eedc', 0, 0, 96, 128, 0.1); p.letra('PROCURA-SE', 48, 14, 16, '#b3261e', { max: 86 }); p.circ('#3a3330', 48, 66, 24, 0, 20); p.poli('#3a3330', [[27, 58], [30, 34], [46, 48]]); p.poli('#3a3330', [[69, 58], [66, 34], [50, 48]]); p.circ('#e6c93a', 40, 63, 4); p.circ('#e6c93a', 56, 63, 4); p.letra('CHUVISCO', 48, 112, 17, '#1a1a1a', { max: 84 }); }],
+  cFRETE: [96, 128, p => { p.ret('#ffe15a', 0, 0, 96, 128, 0.1); p.letra('FRETE', 48, 24, 30, '#141414', { max: 86 }); p.ret('#1f5fa8', 14, 52, 46, 28); p.ret('#1f5fa8', 60, 62, 20, 18); p.circ('#141414', 28, 82, 7); p.circ('#141414', 68, 82, 7); p.letra('sobe o morro!', 48, 110, 15, '#b3261e', { max: 86 }); }],
+  cFUTEBOL: [96, 128, p => { p.ret('#1f8a4c', 0, 0, 96, 128, 0.1); p.circ('#f7f7f2', 48, 50, 27); p.poli('#1a1a1a', [[48, 38], [59, 46], [55, 59], [41, 59], [37, 46]]); for (const a of [0, 1.26, 2.51, 3.77, 5.03]) p.risco('#1a1a1a', [[48 + 12 * Math.sin(a), 50 - 12 * Math.cos(a)], [48 + 27 * Math.sin(a), 50 - 27 * Math.cos(a)]], 3); p.letra('FINAL', 48, 94, 24, '#ffe15a', { max: 84 }); p.letra('dom. 16h na quadra', 48, 115, 13, '#ffffff', { max: 88 }); }],
+  // frentes de móvel
+  tv: [192, 112, p => { p.ret('#101214', 0, 0, 192, 112); p.ret('#2f9a45', 6, 6, 180, 96, 1); for (let i = 0; i < 6; i += 2) p.ret('#38ab50', 6 + i * 30, 6, 30, 96, 1); p.risco('#eafbe8', [[96, 6], [96, 102]], 2, 1); p.arco('#eafbe8', 96, 54, 18, 0, 7, 2, 1); p.ret('#eafbe8', 6, 30, 22, 2, 1); p.ret('#eafbe8', 6, 78, 22, 2, 1); p.ret('#eafbe8', 26, 30, 2, 50, 1); p.circ('#ffffff', 122, 44, 3, 1); p.ret('#10203f', 14, 12, 60, 12, 1); p.letra('VAG 2 x 1 PRA', 44, 18, 10, '#ffffff', { l: 1, max: 56 }); }],
+  fogao: [96, 96, p => { p.ret('#dfe1df', 0, 0, 96, 96); p.ret('#a9adac', 0, 20, 96, 3); for (let i = 0; i < 5; i++) p.circ('#26282a', 14 + i * 17, 10, 5); p.ret('#1b1d1f', 12, 34, 72, 42, 0.0); p.ret('#3a3d40', 16, 38, 64, 12); p.ret('#8f9493', 12, 28, 72, 3); }],
+  geladeira: [96, 176, p => { p.ret('#d9dcd8', 0, 0, 96, 176); p.ret('#a4a8a4', 0, 54, 96, 4); p.ret('#8c908d', 84, 14, 5, 32); p.ret('#8c908d', 84, 70, 5, 56); for (const [x, y, c] of [[20, 20, '#e4572e'], [40, 30, '#2e86ab'], [28, 84, '#f3a712'], [52, 74, '#5fa777'], [18, 110, '#a23b72']]) p.ret(c, x, y, 11, 9); p.ret('#fdf6e3', 44, 96, 24, 30); p.ret('#c9c2ae', 48, 102, 16, 2); p.ret('#c9c2ae', 48, 108, 16, 2); }],
+  freezer: [112, 176, p => { p.ret('#c8321f', 0, 0, 112, 176, 0.2); p.letra('GELADA', 56, 17, 25, '#ffffff', { l: 1, max: 100 }); p.ret('#0f1a20', 8, 34, 96, 128, 0.5); for (let j = 0; j < 4; j++) { p.ret('#8fd3ea', 10, 38 + j * 31, 92, 28, 1); for (let i = 0; i < 9; i++) p.ret(['#7a4a1c', '#2f7a3a', '#c8a02c', '#b3261e'][(i * 2 + j) % 4], 13 + i * 10, 42 + j * 31, 7, 22, 0.55); p.ret('#d7dde0', 10, 65 + j * 31, 92, 2, 0.6); } p.ret('#e9e9e6', 98, 80, 4, 40); }],
+  garrafas: [256, 112, p => { p.ret('#4a2f1c', 0, 0, 256, 112); for (let j = 0; j < 2; j++) { p.ret('#1d120a', 5, 5 + j * 53, 246, 49, 0.25); for (let i = 0; i < 19; i++) { const c = ['#2f6b3a', '#8a5a1c', '#c9c2a8', '#7a1f1f', '#b98a2c', '#3a5f8a'][(i * 5 + j * 3) % 6], a = 26 + (i * 7 + j * 5) % 12; p.ret(c, 9 + i * 12.8, 52 + j * 53 - a, 8, a, 0.35); p.ret(c, 11 + i * 12.8, 44 + j * 53 - a, 4, 9, 0.35); p.ret('#e9e2cf', 9 + i * 12.8, 38 + j * 53, 8, 6, 0.3); } p.ret('#7a5230', 0, 51 + j * 53, 256, 5); } }],
+  espelho: [192, 128, p => { p.ret('#6b4a2e', 0, 0, 192, 128); p.ret('#8fb0bc', 7, 7, 178, 114, 0.35); p.poli('#b9d2da', [[24, 121], [80, 7], [112, 7], [56, 121]], 0.45); p.poli('#b9d2da', [[72, 121], [128, 7], [138, 7], [82, 121]], 0.45); for (let i = 0; i < 6; i++) p.circ('#fff3cf', 18 + i * 31, 7, 5, 1); }],
+  cofre: [128, 128, p => { p.ret('#3c4146', 0, 0, 128, 128); p.ret('#565d63', 8, 8, 112, 112); p.ret('#2b2f33', 14, 14, 100, 100); p.ret('#4b5157', 17, 17, 94, 94); p.circ('#1c1f22', 64, 58, 26); p.circ('#c9a23a', 64, 58, 20); p.circ('#2b2f33', 64, 58, 13); for (let i = 0; i < 12; i++) p.ret('#f2e6b8', 63 + 17 * Math.sin(i * 0.5236), 57 - 17 * Math.cos(i * 0.5236), 2, 2); p.risco('#c9a23a', [[64, 96], [40, 104]], 5); p.risco('#c9a23a', [[64, 96], [88, 104]], 5); p.risco('#c9a23a', [[64, 96], [64, 80]], 5); }],
+  tapete: [256, 160, p => { p.ret('#7a1722', 0, 0, 256, 160); p.risco('#d9b04a', [[8, 8], [248, 8], [248, 152], [8, 152], [8, 8]], 5); p.risco('#2a0a10', [[18, 18], [238, 18], [238, 142], [18, 142], [18, 18]], 4); for (let i = 0; i < 9; i++) for (let j = 0; j < 5; j++) p.poli(['#d9b04a', '#1f3a5f', '#e9dcc0'][(i + j) % 3], [[32 + i * 24, 28 + j * 26], [42 + i * 24, 40 + j * 26], [32 + i * 24, 52 + j * 26], [22 + i * 24, 40 + j * 26]]); p.circ('#d9b04a', 128, 80, 34, 0, 24); p.circ('#7a1722', 128, 80, 26, 0, 17); p.circ('#e9dcc0', 128, 80, 10); }],
+  quadro: [160, 112, p => { p.ret('#b98a2c', 0, 0, 160, 112); p.ret('#5a3d12', 7, 7, 146, 98); p.ret('#e79b5a', 10, 10, 140, 60); p.ret('#c9633f', 10, 38, 140, 34); p.circ('#fff0c0', 110, 42, 15); p.poli('#23463f', [[10, 80], [42, 40], [70, 74], [96, 52], [150, 84], [150, 102], [10, 102]]); p.ret('#2a6f8a', 10, 84, 140, 18); }],
+  cardapio: [128, 160, p => { p.ret('#5a3d22', 0, 0, 128, 160); p.ret('#1d2a24', 6, 6, 116, 148, 0.1); p.letra('HOJE', 64, 24, 24, '#ffd98a', { l: 0.3 }); ['feijoada', 'torresmo', 'caldo verde', 'pastel', 'gelada'].forEach((t, i) => { p.letra(t, 14, 52 + i * 22, 15, '#eef2e6', { l: 0.3, alinha: 'left', max: 74, peso: 'normal' }); p.letra(['18', '9', '12', '6', '8'][i], 112, 52 + i * 22, 15, '#ffd98a', { l: 0.3 }); }); }],
+  som: [112, 176, p => { p.ret('#141416', 0, 0, 112, 176); p.ret('#26262a', 5, 5, 102, 166); for (const [y, r] of [[122, 42], [48, 28]]) { p.circ('#0a0a0b', 56, y, r); p.circ('#3a3a40', 56, y, r * 0.86); p.circ('#17171a', 56, y, r * 0.66); p.circ('#5a5a62', 56, y, r * 0.24); } p.ret('#19e0ff', 14, 12, 84, 5, 1); }],
+  som2: [112, 176, p => { p.ret('#141416', 0, 0, 112, 176); p.ret('#26262a', 5, 5, 102, 166); for (const [x, y] of [[32, 34], [80, 34]]) { p.circ('#0a0a0b', x, y, 19); p.circ('#5a5a62', x, y, 6); } p.circ('#ff3bd0', 56, 112, 47, 1); p.circ('#0a0a0b', 56, 112, 43); p.circ('#3a3a40', 56, 112, 37); p.circ('#17171a', 56, 112, 28); p.circ('#ff3bd0', 56, 112, 8, 1); }],
+  capitone: [192, 120, p => { p.ret('#7a1420', 0, 0, 192, 120, 1); for (let j = -1; j < 6; j++) for (let i = -1; i < 9; i++) { const x = i * 24 + (j % 2 ? 12 : 0), y = j * 24 + 6; p.poli('#94202e', [[x, y - 20], [x + 11, y], [x, y + 20], [x - 11, y]], 1); p.poli('#a62c3a', [[x, y - 17], [x + 8, y - 2], [x, y + 4], [x - 8, y - 2]], 1); } for (let j = -1; j < 6; j++) for (let i = -1; i < 9; i++) { p.circ('#4a0a12', i * 24 + (j % 2 ? 12 : 0) + 12, j * 24 + 6, 3.4, 1); p.circ('#d9b04a', i * 24 + (j % 2 ? 12 : 0) + 12, j * 24 + 5.4, 1.8, 1); } p.ret('#5a0e18', 0, 0, 192, 7, 1); }],
+  cortinao: [96, 192, p => { p.ret('#6a1028', 0, 0, 96, 192, 0.4); for (let i = 0; i < 8; i++) { p.ret('#8f1a38', 2 + i * 12, 0, 5, 192, 0.55); p.ret('#430818', 9 + i * 12, 0, 3, 192, 0.25); } p.ret('#d9b04a', 0, 0, 96, 6, 0.6); p.ret('#d9b04a', 0, 122, 96, 5, 0.6); }],
+  emblema: [288, 224, p => {                       // o vagalume em neon: tubo de luz sobre fundo preto
+    p.ret('#0d0a14', 0, 0, 288, 224); p.circ('#5a6a10', 118, 138, 56, 0.5); p.circ('#b6d020', 118, 138, 40, 0.9); p.circ('#f4ff9a', 118, 138, 24, 1);
+    p.arco('#19e0ff', 176, 60, 46, -2.4, 0.9, 7, 1); p.risco('#19e0ff', [[142, 28], [128, 92], [150, 106], [204, 96]], 7, 1); p.arco('#8a5cff', 104, 48, 36, 1.9, 5.6, 6, 1); p.risco('#8a5cff', [[92, 82], [122, 94], [132, 24]], 6, 1);
+    p.risco('#ff3bd0', [[86, 164], [100, 176], [130, 174], [168, 140], [184, 116], [176, 100], [156, 100], [120, 120], [92, 142], [86, 164]], 6, 1); p.arco('#ff3bd0', 198, 104, 15, 0, 7, 6, 1); p.risco('#ff3bd0', [[206, 92], [226, 70], [244, 72]], 5, 1); p.risco('#ff3bd0', [[212, 100], [238, 92], [252, 98]], 5, 1);
+    p.letra('MORRO DO CHEFE', 144, 204, 25, '#fff2c0', { l: 1, borda: '#d8541f', larg: 6, max: 262 });
+  }],
+  muralGol: [640, 304, p => {                      // o flanco da escada do campinho: só a metade de baixo da diagonal existe
+    p.ret('#123a6b', 0, 0, 640, 304, 1); for (let i = 0; i < 26; i++) { const a = i * 0.2417; p.poli(i % 2 ? '#1a5290' : '#e9b52a', [[520, 196], [520 + 760 * Math.cos(a), 196 + 760 * Math.sin(a)], [520 + 760 * Math.cos(a + 0.15), 196 + 760 * Math.sin(a + 0.15)]], 1); }
+    p.poli('#1f8a4c', [[0, 290], [640, 262], [640, 304], [0, 304]], 1); p.circ('#f7f7f2', 520, 196, 84, 1); p.poli('#16181c', [[520, 163], [551, 186], [539, 223], [501, 223], [489, 186]], 1);
+    for (const a of [0, 1.2566, 2.5133, 3.7699, 5.0265]) { const e = (r, d = 0) => [520 + r * Math.sin(a + d), 196 - r * Math.cos(a + d)]; p.risco('#16181c', [e(33), e(62)], 6, 1); p.poli('#16181c', [e(62), e(82, -0.3), e(82, 0.3)], 1); }
+    p.letra('VAGALUME F.C.', 268, 214, 58, '#fff6dc', { l: 1, borda: '#c1272d', bl: 1, larg: 14, max: 330, gira: -0.44, fonte: 'Impact, "Arial Black", sans-serif', peso: 'italic 900' });
+    for (let i = 0; i < 4; i++) { const x = 250 + i * 58, q = []; for (let k = 0; k < 10; k++) { const a = k * 0.6283, r = k % 2 ? 7 : 17; q.push([x + r * Math.sin(a), 268 - i * 3 - r * Math.cos(a)]); } p.poli('#ffd23f', q, 1); }
+  }],
+  fliper: [96, 176, p => { p.ret('#241240', 0, 0, 96, 176); p.letra('NAVE', 48, 16, 24, '#ffe15a', { l: 1, max: 80 }); p.ret('#0a0a14', 10, 32, 76, 60, 1); for (let i = 0; i < 18; i++) p.ret(['#58f07a', '#ff5a8a', '#38d0e8'][i % 3], 14 + (i * 23) % 66, 36 + (i * 17) % 50, 5, 5, 1); p.ret('#3a1f66', 6, 98, 84, 18); p.circ('#e03a3a', 28, 107, 6); p.circ('#f3c93a', 56, 107, 5); p.circ('#3f8cff', 70, 107, 5); p.poli('#ff4fa3', [[0, 130], [96, 118], [96, 134], [0, 146]]); }],
+  armario: [128, 176, p => { p.ret('#6e4a2c', 0, 0, 128, 176); for (const x of [5, 67]) { p.ret('#825a36', x, 6, 56, 164); p.ret('#6e4a2c', x + 6, 14, 44, 70); p.ret('#6e4a2c', x + 6, 94, 44, 68); } p.ret('#d9b04a', 56, 82, 4, 18); p.ret('#d9b04a', 69, 82, 4, 18); }],
+  relogio: [64, 80, p => { p.ret('#9aa0a2', 0, 0, 64, 80); p.ret('#7c8386', 4, 4, 56, 72); p.circ('#e9eceb', 32, 30, 17); p.circ('#1f2426', 32, 30, 12); p.ret('#e9eceb', 23, 27, 18, 6); p.ret('#c8321f', 18, 56, 28, 8); }],
+  roda: [80, 80, p => { p.ret('#141416', 0, 0, 80, 80); p.circ('#1c1c1f', 40, 40, 39); p.circ('#aab0b4', 40, 40, 31); p.circ('#26282b', 40, 40, 27); for (let i = 0; i < 5; i++) { const a = i * 1.2566; p.risco('#aab0b4', [[40, 40], [40 + 27 * Math.sin(a), 40 - 27 * Math.cos(a)]], 6); } p.circ('#c4c9cc', 40, 40, 7); }],
+  condensador: [112, 88, p => { p.ret('#dfe0da', 0, 0, 112, 88); p.ret('#aeb0a9', 0, 80, 112, 8); p.circ('#7e817c', 44, 42, 34); p.circ('#2f3233', 44, 42, 31); for (let i = 0; i < 9; i++) p.arco('#b9bbb4', 44, 42, 4 + i * 3.4, 0, 7, 1.2); for (let k = 0; k < 9; k++) p.ret('#b3b5ae', 86, 10 + k * 7, 20, 3); }],
+  // portas: cinza (a tinta do vértice colore); alfa = fica com a cor dela
+  dMadeira: [96, 192, p => { p.ret('#8a8a8a', 0, 0, 96, 192); p.ret('#aaaaaa', 5, 4, 86, 188); for (const [x, y, w, h] of [[14, 14, 30, 46], [52, 14, 30, 46], [14, 72, 30, 46], [52, 72, 30, 46], [14, 130, 68, 50]]) { p.ret('#7d7d7d', x, y, w, h); p.ret('#b4b4b4', x + 4, y + 4, w - 7, h - 7); } p.circ('#c9a23a', 84, 104, 4, 1); }],
+  dFerro: [96, 192, p => { p.ret('#777777', 0, 0, 96, 192); p.ret('#a2a2a2', 5, 4, 86, 188); p.ret('#1d272e', 14, 14, 68, 82, 1); p.poli('#33434e', [[22, 96], [48, 14], [66, 14], [40, 96]], 1); for (let i = 0; i < 5; i++) p.ret('#8d8d8d', 20 + i * 13, 12, 4, 86); for (let i = 0; i < 4; i++) p.ret('#8d8d8d', 14, 28 + i * 18, 68, 3); p.ret('#8c8c8c', 14, 110, 68, 70); p.ret('#b0b0b0', 18, 114, 60, 62); p.circ('#e0e0e0', 82, 104, 4, 1); }],
+  dGrade: [96, 192, p => { p.ret('#12100e', 0, 0, 96, 192, 1); p.ret('#7a7a7a', 0, 0, 96, 5); p.ret('#7a7a7a', 0, 0, 5, 192); p.ret('#7a7a7a', 91, 0, 5, 192); for (let i = 1; i < 8; i++) p.ret('#9d9d9d', 4 + i * 11, 4, 4, 188); for (const y of [40, 96, 150]) p.ret('#9d9d9d', 4, y, 88, 5); for (let i = 0; i < 3; i++) p.arco('#9d9d9d', 22 + i * 26, 68, 9, 0, 7, 3); }],
+  dEnrolar: [256, 208, p => { p.ret('#5f5f5f', 0, 0, 256, 208); p.ret('#8f8f8f', 6, 18, 244, 190); for (let k = 0; k < 24; k++) { p.ret('#b0b0b0', 6, 20 + k * 8, 244, 4); p.ret('#757575', 6, 26 + k * 8, 244, 2); } p.ret('#4a4a4a', 0, 0, 256, 18); p.ret('#c9c9c9', 118, 196, 20, 7, 1); }],
+  dGaragem: [256, 192, p => { p.ret('#6a6a6a', 0, 0, 256, 192); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { p.ret('#8b8b8b', 5 + i * 63, 5 + j * 47, 58, 42); p.ret('#a8a8a8', 9 + i * 63, 9 + j * 47, 50, 34); } }],
+  dTabua: [96, 192, p => { p.ret('#5a5a5a', 0, 0, 96, 192); for (let i = 0; i < 6; i++) p.ret(['#8f8f8f', '#a6a6a6', '#7d7d7d'][i % 3], 3 + i * 15.4, 3, 13, 189); p.ret('#6f6f6f', 3, 34, 90, 11); p.ret('#6f6f6f', 3, 146, 90, 11); p.poli('#6f6f6f', [[8, 146], [20, 146], [88, 45], [76, 45]]); p.circ('#2a2a2a', 82, 100, 4, 1); }],
+  jPorta: [160, 192, p => { p.ret('#e6e8e8', 0, 0, 160, 192, 1); vidro(p, 8, 8, 68, 178); vidro(p, 84, 8, 68, 178); cortina(p, '#d8d2c2', '#b3ac9a', 8, 8, 30, 178); }],
+  jVidraca: [192, 176, p => { p.ret('#1c1f22', 0, 0, 192, 176); for (const [x, w] of [[6, 88], [98, 88]]) { p.ret('#26323a', x, 6, w, 164, 0.9); p.poli('#3d4f5b', [[x + w * 0.05, 170], [x + w * 0.62, 6], [x + w * 0.95, 6], [x + w * 0.38, 170]], 1); p.poli('#31414b', [[x, 120], [x + w * 0.3, 6], [x + w * 0.42, 6], [x, 160]], 0.95); } cortina(p, '#e9e2d2', '#cfc5b0', 6, 6, 26, 164); cortina(p, '#e9e2d2', '#cfc5b0', 160, 6, 26, 164); p.ret('#1c1f22', 0, 168, 192, 8); }],
+  jVitrine: [256, 128, p => { p.ret('#3a2f28', 0, 0, 256, 128); p.ret('#e9cf94', 7, 7, 242, 104, 1); for (let j = 0; j < 2; j++) { p.ret('#7a5230', 7, 56 + j * 50, 242, 5, 0.4); for (let i = 0; i < 14; i++) { const c = ['#c8321f', '#1f5fa8', '#f3a712', '#2f8f5b', '#e9e2cf', '#7c3f86'][(i * 5 + j * 2) % 6], a = 20 + (i * 11 + j * 7) % 18; p.ret(c, 13 + i * 17, 56 + j * 50 - a, 13, a, 0.55); } } p.ret('#3a2f28', 126, 7, 4, 104); }],
+};
+for (const k in JANELAS) ARTE[k] = [128, 112, JANELAS[k]];
+/* as janelas de fachada, na ordem em que o desenho as sorteia */
+export const JANELAS_COMUNS = Object.keys(JANELAS);
+
+/* ---------------- o arranjo: prateleiras, da peça mais alta à mais baixa ---------------- */
+const LARG = 2048, FOLGA = 6;
+let feito = null;
+export function arranjo() {
+  if (feito) return feito;
+  const nomes = Object.keys(ARTE).sort((a, b) => ARTE[b][1] - ARTE[a][1] || ARTE[b][0] - ARTE[a][0]), pecas = {}, linhas = [];
+  let alto = 0;
+  for (const n of nomes) {
+    const w = ARTE[n][0] + FOLGA, h = ARTE[n][1] + FOLGA;
+    let l = linhas.find(q => q.x + w <= LARG && q.h >= h);
+    if (!l) { l = { x: 0, y: alto, h }; alto += h; linhas.push(l); }
+    pecas[n] = { x: l.x + FOLGA / 2, y: l.y + FOLGA / 2, w: ARTE[n][0], h: ARTE[n][1] };
+    l.x += w;
+  }
+  return (feito = { L: LARG, A: Math.ceil(alto / 64) * 64, pecas });
+}
+/* [u0, v0, u1, v1] da peça, 1 px para dentro: a borda não mistura com a vizinha */
+export function uvDaArte(nome) {
+  const { L, A, pecas } = arranjo(), q = pecas[nome];
+  return [(q.x + 1) / L, 1 - (q.y + q.h - 1) / A, (q.x + q.w - 1) / L, 1 - (q.y + 1) / A];
+}
+
+export const proporcao = nome => { const q = arranjo().pecas[nome]; return [q.w, q.h]; };
+
+/* `escala` 0,5 no celular: um quarto da memória */
+export function atlasDaFavela(THREE, escala = 1) {
+  const { L, A, pecas } = arranjo(), W = L * escala, H = A * escala, tela = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
+  const cor = tela(), luz = tela(), p = pincel(cor, luz);
+  luz.fillStyle = '#000'; luz.fillRect(0, 0, W, H);
+  for (const n in pecas) {
+    const q = pecas[n];
+    for (const g of [cor, luz]) {
+      g.setTransform(escala, 0, 0, escala, q.x * escala, q.y * escala);
+      g.save(); g.beginPath(); g.rect(-FOLGA / 2, -FOLGA / 2, q.w + FOLGA, q.h + FOLGA); g.clip();
+    }
+    ARTE[n][2](p);
+    for (const g of [cor, luz]) g.restore();
+  }
+  const a = cor.getImageData(0, 0, W, H).data, b = luz.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const de = y * W * 4, para = (H - 1 - y) * W * 4;            // a textura começa embaixo
+    for (let i = 0; i < W * 4; i += 4) { d[para + i] = a[de + i]; d[para + i + 1] = a[de + i + 1]; d[para + i + 2] = a[de + i + 2]; d[para + i + 3] = b[de + i]; }
+  }
+  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+  return t;
+}
