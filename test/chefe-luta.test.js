@@ -138,6 +138,12 @@ describe('O dono do morro', () => {
       const leva = em - saiu; assert.ok(leva < (para === 'sacada' ? 4 : 11), `${leva.toFixed(1)} s até ${para}: rodou a casa`);
     }
     assert.ok(foi.has('cobertura') && foi.size >= 2, [...foi].join());
+    /* quem o derruba depressa no lugar novo o faz correr de novo; a corrida (8 s até a cobertura) não conta como briga */
+    for (const brigou of [1, 10]) {
+      const P = await palco({ semente: 3 }); P.em(JANELA); P.andar(1); P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41); assert.equal(P.C.estado.indo, 'cobertura');
+      P.andar(15, () => !!P.C.estado.indo); assert.equal(P.C.lugar, 'cobertura'); P.andar(brigou); P.fere(VIDA * 0.31);
+      assert.equal(P.C.fase, 3); assert.equal(!!P.C.estado.indo, brigou === 1, `${brigou} s depois de chegar, ${P.C.estado.indo ? 'correu' : 'ficou'}`);
+    }
   });
 
   it('o colete segura 300 antes da carne, quebra à vista e o deixa zonzo; sem ele o corpo aparece', async () => {
@@ -147,7 +153,20 @@ describe('O dono do morro', () => {
     assert.ok(P.titulos().some(t => /COLETE/.test(t)));
     P.andar(1 / 60); const cacos = P.C.malhas[1]; assert.ok(cacos.visible && cacos.count >= 15, 'quebrou sem um caco');
     const tiros = P.tracos.length; P.andar(0.9); assert.equal(P.tracos.length, tiros, 'atirou zonzo');
+    /* e deixa munição: perder por ter ficado sem bala não é culpa de quem perdeu */
+    const caixa = P.bolsa.actives().filter(i => i.type === 'ammo' && plano(i.root.position, PORTA) > 3); assert.equal(caixa.length, 1); const tinha = P.arma.reserve;
+    P.em(caixa[0].root.position); P.andar(1); assert.ok(P.arma.reserve >= tinha + 60, `a caixa deu ${P.arma.reserve - tinha} balas`);
     P.andar(9); assert.ok(P.C.malhas[1].count < 5, 'os cacos não somem');
+  });
+
+  it('à espera ele não fica plantado: troca de quina a cada poucos segundos, sem sair do lugar dele', async () => {
+    const P = await palco({ semente: 2 }), p = P.C.e.group.position, s = M.morro.chefe.sala, quinas = [], fica = p.clone(); P.em(HALL); P.andar(4); let parado = 0, pior = 0;
+    P.andar(40, (t, dt) => {
+      if (p.distanceTo(fica) < 0.3) { parado += dt; pior = Math.max(pior, parado); return; }
+      if (parado > 1 && !quinas.some(q => plano(q, fica) < 0.8)) quinas.push(fica.clone());
+      fica.copy(p); parado = 0; assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1, 'saiu da sala');
+    });
+    assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 3, `só ${quinas.length} pontos em 40 s`);
   });
 
   it('não persegue: com o jogador longe ele sai da vista e sara, até o teto da fase', async () => {

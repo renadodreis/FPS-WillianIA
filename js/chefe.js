@@ -108,7 +108,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   function emboscada() {
     const antes = S.posto, farto = agora > S.fartoEm;
     for (const i of R.rota(R.perto(V.x, V.y, V.z), LUGAR[S.lugar].no, _rota)) {
-      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n); return d < 3.5 || (farto && antes && plano(p, antes) < 2) ? -99 : -Math.abs(d - 7) - plano(p, pe) * 0.2; }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
+      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n), fica = antes ? plano(p, antes) : 9; return d < 3.5 || (farto && fica < 2) ? -99 : sorte(1.5) - Math.abs(d - 7) - plano(p, pe) * 0.2 + (fica < 0.1 ? 9 : 0); }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
       if (!q) continue;
       if (q !== antes) S.fartoEm = agora + sorte(3, 5.5);
       S.porta = n; return q;
@@ -259,7 +259,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (o.ve && o.d < 5 && (e.avisoAte || e.burstLeft || o.t >= e.nextBurst) && D.pedir(e, e.peso, o.d, true)) { o.mira = true; o.olhar = o.rumo; }      // colado nele, atira correndo
     /* pisou no lugar novo, já briga dali: não atravessa a laje inteira de costas para o jogador */
     if (!seguir(o, LUGAR[S.indo].no) && !LUGAR[S.indo].pontos.some(q => plano(q, pe) < 0.9 && Math.abs(q.y - pe.y) < 0.4)) return;
-    S.lugar = S.indo; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0;
+    S.lugar = S.indo; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0; S.desde = agora;
     e.nextBurst = Math.max(e.nextBurst, o.t + 0.4);
   }
   /* por qual nó ele entra no caminho: o de menos chão até lá entre os que alcança em reta.
