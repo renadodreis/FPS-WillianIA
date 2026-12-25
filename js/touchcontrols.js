@@ -900,6 +900,7 @@ export function createTouchControls(deps) {
   let lequeAberto = false, lequeRect = null, lequeAlvo = -1, lequeFim = 0, lequeSegundo = false;
   let lequeX = 0, lequeY = 0;      // onde o dedo apertou o cartão
   let lequeSobe = true, lequeDY = 0;
+  let atirava = false;             // o gatilho no quadro anterior
 
   /* menu, pausa e lobby não consomem input de jogo (mesmo portão do
      mousedown de game.js:1103) */
@@ -1394,8 +1395,11 @@ export function createTouchControls(deps) {
     syncContexto();
     syncArmas();
     syncAvisos();
-    /* o leque sai sozinho; e atirar, com qualquer dedo, o tira da frente */
-    if (lequeAberto && (mouse.shooting || (!core.pressed('swap') && agora() > lequeFim))) leque(false);
+    /* o leque sai sozinho; e COMEÇAR a atirar, com qualquer dedo, o tira da frente. Quem
+       o abre já atirando (o segundo ATIRAR no polegar esquerdo) escolhe sem parar: antes
+       ele fechava no quadro seguinte e o cartão parecia morto */
+    if (lequeAberto && ((mouse.shooting && !atirava) || (!core.pressed('swap') && agora() > lequeFim))) leque(false);
+    atirava = mouse.shooting;
     if (avisoBR && !avisoBRLigado) { avisoBR.addEventListener('pointerdown', onAvisoDown); avisoBRLigado = true; }
     /* dirigindo, a trava de corrida sai: o analógico vira volante binário */
     core.setSprintLock(!inVehicle);
@@ -1524,6 +1528,13 @@ export function createTouchControls(deps) {
   });
   win.addEventListener('blur', releaseAll);
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) releaseAll(); });
+  /* VIRAR O APARELHO muda a coordenada de todo dedo que está na tela: o do olhar chicoteava
+     a câmera (até 177° medidos) e o do analógico virava talo para um lado
+     qualquer. Os dedos soltam, e o gesto seguinte começa certo. De um lado deitado para o
+     outro só o `orientationchange` avisa */
+  const emPe = typeof win.matchMedia === 'function' ? win.matchMedia('(orientation: portrait)') : null;
+  if (emPe && emPe.addEventListener) emPe.addEventListener('change', releaseAll);
+  win.addEventListener('orientationchange', releaseAll);
 
   /* ---- MENU: seção "Controles de toque" (index.html, só aparece com
      html.mobile). Cada linha grava em SETTINGS e vale NA HORA; persistir é
