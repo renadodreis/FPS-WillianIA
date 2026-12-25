@@ -289,7 +289,7 @@ function malhaDeHalos(u) {
         gl_Position = projectionMatrix * v;
         float d = - v.z, treme = 0.86 + 0.14 * sin( uTempo * 1.7 + position.x * 5.1 + position.z * 3.7 );
         gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, max( 46.0, aHalo.w * 12.0 ) );
-        vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco fica atrás do disco, sem miolo
+        vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco nasce dentro da caixa-d'água, sem miolo
         gl_Position.z -= vMiolo * 0.00002 * gl_Position.w;
         vCor = aHalo.rgb * uNoite * treme * smoothstep( 420.0, 200.0, d ) * mix( 1.5, 0.22, smoothstep( 70.0, 10.0, d ) );
       }`,

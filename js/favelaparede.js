@@ -102,7 +102,7 @@ export function* paredes(K) {
       }
       if (j && j.cinta && b.parte === 'mureta') { guardaDeVidro(o, l, f, u0, u1, v0, v1); continue; }
       if (b.parte === 'divisa' && ((l === 'N' && f < fora[0] + 0.01) || (l === 'S' && f > fora[1] - 0.01))) { avesso(o, b, l, f, u0, u1, v0, v1, heightAt); continue; }
-      if (avulsa) { K.pes.set(b.parte + l + b.x0 + ',' + b.z0, v0); peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1, heightAt); continue; }
+      if (avulsa) { K.pes.set([b.parte + l, b.x0, b.y0, b.z0].join(), v0); peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1, heightAt); continue; }
       const m = (u0 + u1) / 2, d = l === 'L' || l === 'S' ? 0.1 : -0.1, px = x ? f + d : m, pz = y ? (v0 + v1) / 2 : x ? m : f + d;
       const dentro = c.entravel && px > c.x0 && px < c.x1 && pz > c.z0 && pz < c.z1 && (y ? f : v0) < c.laje - 0.05;
       if (y) { deitada(o, c, j, l, f, u0, u1, v0, v1, dentro); continue; }
@@ -163,6 +163,7 @@ const CARA = {
   contraforte: [P.CONCRETO, 0xa09686, P.CONCRETO, 0xaca393], aterro: [P.CONCRETO, 0xa79d8d, P.CIMENTO, 0xb0a593],
   divisa: [P.TIJOLO_PINTADO, 0xcfc5b2, P.CONCRETO, 0xa39a8c], muro: [P.LISO, MURO_NOBRE, P.LISO, 0x3a3d41], pilar: [P.LISO, 0xcbc4b6, P.LISO, 0xd2a437], verga: [P.LISO, 0xcbc4b6, P.LISO, 0x3a3d41],
   caixadagua: [P.LISO, 0xc4bdb0, P.LAJE, 0xa8a195], churrasqueira: [P.TIJOLO, 0xb5613c, P.LISO, 0x55585a], piscina: [P.AZULEJO, 0xdfe8e6, P.LISO, 0xd0cabd],
+  torre: [P.PEDRA, 0x7d7263, P.LAJE, 0xa8a195], reservatorio: [P.PINTURA, 0xe8a018, P.CIMENTO, 0x5f7f9a, { luz: 0.2 }], mastro: [P.LISTRA, 0xd8392b, P.LISO, 0xd8392b, { tr: T.GIRA }],
   cercaviva: [P.FOLHA, 0x4f8a3c, P.FOLHA, 0x66a548], palco: [P.LISO, 0x1a1a20, P.MADEIRA, 0x4a3426], mesadesom: [P.LISO, 0x1d1d24, P.LISO, 0x2a2a34], barraca: [P.MADEIRA, 0x8a4f2c, P.ZINCO, 0xa9b0b2], som: [P.LISO, 0x17171c, P.LISO, 0x17171c],
 };
 const QUINTAL = [P.CONCRETO, 0xa79d8d, P.TERRA, 0x8a6242];               // o terraço pequeno do arrimo é terra de planta
@@ -217,12 +218,17 @@ function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre, chao) {
   const q = b.parte === 'barricada' ? BARRICADA[sem % 4] : b.parte === 'muro' && !nobre ? [P.PEDRA, 0x9a9184, P.CONCRETO, 0xa39a8c] : rico && NOBRE[b.parte] ? NOBRE[b.parte][rico - 1] : b.parte === 'aterro' && lx * lz < 20 ? QUINTAL : tintaAvulsa(b) || CARA.degrau, op = q[4] || {};
   const tr = (op.tr || 0) | (b.parte === 'prancha' && lx < lz ? T.GIRA : 0), e = E(topo ? q[2] : q[0], topo ? q[3] : q[1], { sem, luz: op.luz || 0, tr, ao0: l === 'B' ? 0.7 : AO_PE, ao: l === 'B' ? 0.7 : 1 });
   if (nobre && b.parte === 'muro' && !topo && v1 - v0 > 0.5) { muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao); return; }
+  if (b.parte === 'reservatorio' && !topo && l !== 'B') { o.face(l, f, u0, u1, v0, v1, E(P.LETREIRO, 0xffffff, { luz: 1 }), uvDaArte('muralCopa'), true); return; }
+  if (b.parte === 'torre' && !topo && l !== 'B' && lx < 1) { perna(o, b, l, f, u0, u1); return; }
   if (b.parte === 'som' && !topo && l !== 'B') { paredao(o, l, f, u0, u1, v0, v1); return; }
   if (b.parte === 'sofa' && !topo) { o.face(l, f, u0, u1, v0, v0 + 0.1, E(P.LISO, 0xb98a2c, { tr: T.DENTRO | T.METAL, luz: 0.5 })); o.face(l, f, u0, u1, v0 + 0.1, v1, E(P.SOBRE + P.LISO, q[1], DENTRO), capitone(u1 - u0), true); return; }
   o.face(l, f, u0, u1, v0, v1, e, null, true);
   if (b.parte === 'palco' && !topo) o.face(l, f + (l === 'L' || l === 'S' ? 0.008 : -0.008), u0, u1, v1 - 0.09, v1 - 0.03, E(P.LISO, 0xff3bd0, { luz: 0.8, tr: T.RENTE }));
   if (b.parte === 'piscina' && topo) o.face('T', f + 0.006, u0 + 0.35, u1 - 0.35, v0 + 0.35, v1 - 0.35, E(P.AGUA, 0x2fb4dc, { luz: 0.6, tr: T.RENTE }));
 }
+/* a perna da caixa-d'água troca de cor a cada laje, como a escadaria do largo */
+const PERNA = [0xd8392b, 0xf2b81f, 0x2f8f5a, 0x2466b0, 0xe8762c, 0x28a0b8];
+function perna(o, b, l, f, u0, u1) { const k = Math.round(b.x0 * 3 + b.z0 * 5); [0, 0.33, 0.655].forEach((q, i, t) => { const y = a => b.y0 + (b.y1 - b.y0) * a; o.face(l, f, u0, u1, y(q), y(t[i + 1] ?? 1), E(P.AZULEJO, PERNA[(k + i * 2) % 6], { luz: 0.08 }), null, true); }); }
 /* couro com botão: a parte da peça do atlas que cabe naquela largura */
 function capitone(larg) { const [a, b, c, d] = uvDaArte('capitone'); return [a, b, a + (c - a) * Math.min(1, larg / 1.6), d]; }
 /* o paredão do baile: caixa de som lado a lado, do chão ao alto */

@@ -312,17 +312,6 @@ export const DESENHO = {
   },
   /* a estante do bar: garrafas acesas em cima, porta embaixo */
   estante(q, d) { const m = d(P.MADEIRA, 0x4a2c1a); q.cx(-0.55, 0.55, 0, 1.96, -0.15, 0.15, m, { sombra: true }); for (const y of [0.95, 1.42]) q.arte('garrafas', 'S', 0.156, -0.51, 0.51, y, y + 0.44, E(P.LETREIRO, 0xffffff, { luz: 0.75 })); q.quad([-0.55, 0.84, 0.16], [0.55, 0.84, 0.16], [0.55, 0.90, 0.16], [-0.55, 0.90, 0.16], d(P.LISO, 0xd2a437, T.METAL)); },
-  /* o vagalume do alto da mansão: disco de neon dos dois lados, aro aceso, torre de aço treliçada. Alto assim porque
-     da estrada as casas da frente tapam o que passa menos que isso da coberta */
-  vagalume(q, d, K) {
-    const N = 12, R = 2.9, Y = 8.2, f = d(P.LISO, 0x2b2e32), aro = E(P.LISO, 0xc8ff3a, { luz: 0.8 }), p = (i, z) => { const a = i / N * PI * 2; return [Math.sin(a) * R, Y + Math.cos(a) * R, z]; }, s = { sombra: true, sem: '' }, cor = [0.72, 1, 0.24];
-    for (const l of [1, -1]) q.escudo('emblema', Y, R, 0.12, N, E(P.LETREIRO, 0xffffff, { luz: 1 }), l);
-    for (let i = 0; i < N; i++) q.quad(p(i, 0.12), p(i + 1, 0.12), p(i + 1, -0.12), p(i, -0.12), aro, null, true);
-    for (const x of [-1.6, 1.6]) { q.cx(x - 0.08, x + 0.08, 0, 9.8, -0.27, -0.11, f, s); q.vara([x, 0, -1.5], [x, 5.2, -0.2], 0.05, f, true); }
-    for (const y of [0.3, 2.8]) for (const x of [-1.6, 1.6]) q.vara([x, y, -0.19], [-x, y + 2.4, -0.19], 0.04, f, true);
-    K.halos.push(...q.w(0, Y, 0), ...cor, 20);                          // atrás do disco: sobra só a auréola em volta dele
-    for (const [x, y, z] of [[-1.6, 2.6, 2.2], [1.6, 2.6, 2.2], [0, 1.6, -2.6]]) { const l = q.w(x, y, z); K.lampadas.push({ x: l[0], y: l[1], z: l[2], cor: [0.62, 1, 0.22], raio: 9, forca: 1.1 }); }
-  },
   mesaFogo(q, d) {
     q.cx(-0.48, 0.48, 0, 0.42, -0.48, 0.48, d(P.PEDRA, 0x5f584f), { sombra: true }); q.cx(-0.30, 0.30, 0.42, 0.43, -0.30, 0.30, d(P.LISO, 0x101010), { sem: 'BLONS' });
     for (const [x, z, r, h] of [[0, 0, 0.17, 0.42], [0.13, -0.1, 0.10, 0.28], [-0.13, 0.1, 0.10, 0.32]]) q.cil(x, z, r, 0, 0.42, 0.42 + h, 5, E(P.FOGO, 0xffffff, { sem: x * 400 + 99 }), { tampa: null });
@@ -363,7 +352,7 @@ function barril(q, d, c) {
 }
 
 /* quem se vê de longe vai na casca, com sombra */
-const NA_CASCA = new Set(['torreSom', 'carrocinha', 'tenda', 'vagalume', 'estante', 'ofuro', 'mesaFogo', 'caixadagua', 'puxadinho', 'cobertura', 'espera', 'sacada', 'portico', 'sacos', 'latao', 'fogueira', 'poste', 'piscininha', 'leao', 'palmeira', 'letreiro', 'gol', 'alambrado', 'arvore', 'guardasol', 'tanqueLaje', 'caracol', 'guarita', 'trelica']);
+const NA_CASCA = new Set(['torreSom', 'carrocinha', 'tenda', 'estante', 'ofuro', 'mesaFogo', 'caixadagua', 'puxadinho', 'cobertura', 'espera', 'sacada', 'portico', 'sacos', 'latao', 'fogueira', 'poste', 'piscininha', 'leao', 'palmeira', 'letreiro', 'gol', 'alambrado', 'arvore', 'guardasol', 'tanqueLaje', 'caracol', 'guarita', 'trelica']);
 export function* desenharMoveis(K) {
   let feitos = 0;
   for (const m of K.moveis) {
