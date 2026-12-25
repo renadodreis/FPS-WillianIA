@@ -133,10 +133,13 @@ export function buildChest(csmMat) {
   return noSeed(() => {
     const unir = corpoComSombra(csmMat);
     let cheio = true, brilho = BRILHO.CHEIO;
-    const doCorpo = () => fundir(`corpo ${cheio} ${brilho}`, g => montarCorpo(g, cheio, brilho), unir);
-    const corpo = doCorpo(), lid = fundir('tampa', montarTampa, unir);
+    /* `brilho` VAZIO é o baú sem a pilha: apagar o ouro e tirar a pilha dão na mesma geometria, venha o que vier primeiro */
+    const doCorpo = b => fundir(`corpo ${b}`, g => montarCorpo(g, b !== BRILHO.VAZIO, b), unir);
+    // as três caras nascem com o primeiro baú, no carregamento: fundir uma leva ~10 ms, e o primeiro saque era o tranco
+    for (const b of [BRILHO.VAZIO, BRILHO.CHEFE]) if (!RECEITAS.has(`corpo ${b}`)) doCorpo(b);
+    const corpo = doCorpo(brilho), lid = fundir('tampa', montarTampa, unir);
     lid.position.set(0, Y + H, -D / 2);
-    const vestir = () => { corpo.geometry = doCorpo().geometry; };
+    const vestir = () => { corpo.geometry = doCorpo(cheio ? brilho : BRILHO.VAZIO).geometry; };
     const group = new THREE.Group();
     group.add(corpo, lid);
     return { group, lid,

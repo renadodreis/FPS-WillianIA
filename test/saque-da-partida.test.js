@@ -47,6 +47,13 @@ describe('Saque da partida online', () => {
     assert.equal(w.arsenal[0].reserve, 154, 'as 64 balas não chegaram à arma'); assert.match(txt(b), /\+64 munição/); assert.equal(w.s.guardada, 0);
   });
 
+  it('de faca na mão, a munição que já espera não é contada de novo a cada baú (o segundo colete repetia "+24 munição")', () => {
+    const w = mundo(), diz = l => txt(w.s.receber(l));
+    assert.match(diz([{ type: 'ammo', amount: 24 }]), /\+24 munição para a primeira arma/);
+    assert.equal(diz([{ type: 'armor', amount: 50 }]), '🛡 +50 armadura'); assert.equal(diz([{ type: 'ammo', amount: 40 }]), '📦 +40 munição para a primeira arma');
+    assert.equal(w.s.guardada, 64); w.s.receber([{ type: 'weapon', weapon: 0, ammo: 50 }]); assert.equal(w.arsenal[0].reserve, 114);
+  });
+
   it('kit e granada que não cabem não são prometidos; ferido, o kit vira vida', () => {
     const w = mundo({ kits: 3, granadas: 5 }), r = w.s.receber([{ type: 'med' }, { type: 'nade' }]);
     assert.deepEqual([w.inventory.medkits, w.inventory.nades, w.player.healPool], [3, 5, 0]);
@@ -74,5 +81,14 @@ describe('Saque da partida online', () => {
       assert.ok(r.cartoes.length <= 5, `${r.cartoes.length} cartões`); if (armas.length < 6) assert.match(r.cartoes[0].txt, /^🔫 .*BAZUCA/);
       assert.equal(w.balas() - antes, 7 * 90 + 30); assert.deepEqual([w.inventory.medkits, w.player.healPool, w.player.armor, w.inventory.nades], [3, 30, 50, 1]);
     }
+  });
+
+  /* No headset o baú é desenhado duas vezes e fica fora do lote do cenário: até 14 deles à vista a 260 m eram 56 comandos, 1,5 ms do quadro */
+  it('longe, o baú sai do desenho: a 260 m na tela, a 120 m no headset', async () => {
+    const { criarBausDaPartida } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'bausdapartida.js')).href), { Scene } = await import('three');
+    let xr = false; const B = criarBausDaPartida({ scene: new Scene(), csmMat: m => m, groundAt: () => 0, emXR: () => xr });
+    B.montar([100, 150, 280].map(x => ({ key: 'b' + x, x, y: 0, z: 0, ry: 0 })));
+    const vistos = () => { B.ver({ x: 0, y: 0, z: 0 }); return B.lista.map(b => b.g.visible); };
+    assert.deepEqual(vistos(), [true, true, false]); xr = true; assert.deepEqual(vistos(), [true, false, false]); xr = false; assert.deepEqual(vistos(), [true, true, false]);
   });
 });
