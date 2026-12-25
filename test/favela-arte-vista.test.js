@@ -26,7 +26,7 @@ const assert = require('node:assert/strict');
 const { favelaDesenhada, eixoDaPista, importar } = require('./helpers/favela-desenho.js');
 
 const SEMENTES = [424242, 8, 777123, 3, 12, 2484178312, 826826201];
-const NOMES = 'MORRO BAR MOTOTAXI BARBEARIA IGREJA LAN ACAI BAILE MERCADO SALAO DEPOSITO PADARIA PASTEL CONSERTO BAZAR GAS'.split(' '), TEXTOS = [...NOMES, ...'VENDE ALUGA GELO CAO cBAILE cGATO cFRETE cFUTEBOL pVGL pCRIA pPAZ pLUZ pTAG'.split(' ')];
+const NOMES = 'MORRO BAR MOTOTAXI BARBEARIA IGREJA LAN ACAI BAILE MERCADO SALAO DEPOSITO PADARIA PASTEL CONSERTO BAZAR GAS'.split(' '), TEXTOS = [...NOMES, ...'VENDE ALUGA GELO CAO cBAILE cGATO cFRETE cFUTEBOL cPIPA cSAMBA cRIFA cFEIRA pVGL pCRIA pPAZ pLUZ pTAG pAMOR pVIVE pVAGA pESTRELA'.split(' ')];
 const G = 4, celula = (x, z) => Math.floor(x / G) * 4096 + Math.floor(z / G), longe = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /* triângulos numa grade de 4 m: o Raycaster do three varreria os 59 mil a cada reta */
@@ -103,7 +103,7 @@ describe('Morro do Vagalume: o que foi feito para ser visto se vê', () => {
   });
   it('nada pendurado na frente das letras: poste, cano, toldo', t => {
     t.diagnostic(`${placas.length} textos`); assert.ok(placas.length >= SEMENTES.length * 40, `cenário: só ${placas.length} textos`);
-    // mutante: sem `naPorta` (js/favelamoveis.js) a escada caracol cai no meio da frente da loja, e o poste dela tapa de 12 a 18 cm de três letreiros
+    // mutante: `arruma` sem a copa das plantas (js/faveladesenho.js): na semente 8 a folha do pneu tapa 32 cm do VAGA
     // no nome do comércio, nada; pichação e cartaz convivem com um guidão ou um botijão
     assert.deepEqual(placas.filter(p => p.tapa > (NOMES.includes(p.nome) ? 0.02 : p.larg * 0.2)).map(p => `semente ${p.s}: ${p.nome} em (${p.meio.map(v => v.toFixed(1))}): ${(p.tapa * 100).toFixed(0)} cm tapados`), []);
   });

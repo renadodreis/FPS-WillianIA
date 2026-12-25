@@ -9,12 +9,13 @@
 import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao, JANELAS_COMUNS } from './favelaatlas.js';
-import { PINTADA, faixaEm, AO_FUNDO } from './favelaparede.js';
+import { PINTADA, faixaEm, tintaAvulsa, AO_FUNDO } from './favelaparede.js';
 
 const LUZES = [0xffa43c, 0xffb95e, 0xffc98a, 0xffd9a8, 0xff9a3a, 0xbfd8ff];
 /* um comércio por fileira de casa, na vaga mais perto da escadaria, e na rua o que se vê do carro (pelo número da
    casa); o resto da rua é aço de enrolar ou porta */
-const LOJAS = { N1: 'LAN', N2: 'SALAO', N3: 'BARBEARIA', N4: 'BAILE', S2: 'BAZAR', S3: 'ACAI', S4: 'GAS', R2: 'PADARIA', R5: 'DEPOSITO', R10: 'MERCADO', R9: 'PASTEL', R13: 'CONSERTO', R3: 'dEnrolar', R8: 'dGaragem', R14: 'dEnrolar' }, PICHO = ['pVGL', 'pCRIA', 'pPAZ', 'pLUZ', 'pTAG', 'pCORACAO', 'pTAG'];
+const LOJAS = { N1: 'LAN', N2: 'SALAO', N3: 'BARBEARIA', N4: 'BAILE', S2: 'BAZAR', S3: 'ACAI', S4: 'GAS', R2: 'PADARIA', R5: 'DEPOSITO', R10: 'MERCADO', R9: 'PASTEL', R13: 'CONSERTO', R3: 'dEnrolar', R8: 'dGaragem', R14: 'dEnrolar' };
+export const PICHO = ['pVGL', 'pCRIA', 'pPAZ', 'pLUZ', 'pTAG', 'pCORACAO', 'pAMOR', 'pVIVE', 'pVAGA', 'pESTRELA'], CARTAZES = ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO', 'cPIPA', 'cSAMBA', 'cRIFA', 'cFEIRA'];
 const NEON = { LAN: [1, 0.3, 0.85], ACAI: [0.7, 0.35, 1], BAILE: [0.25, 0.85, 1], BARBEARIA: [0.35, 0.6, 1] };
 const cruza = (a, u0, u1, y0, y1, d = 0) => u0 < a.u1 + d && u1 > a.u0 - d && y0 < a.y1 && y1 > a.y0;
 
@@ -35,6 +36,7 @@ export function* fachadas(K) {
       const marcas = [...(naFace.get(c.id + l) || [])];
       // atrás de poste não se pendura nada
       for (const m of postes) if (((x ? m.x : m.z) - f) * s > 0 && ((x ? m.x : m.z) - f) * s < 0.5) { const q = x ? m.z : m.x; if (q > a0 && q < a1) marcas.push({ u0: q - 0.28, u1: q + 0.28, y0: m.y - 1, y1: m.y + 6.6 }); }
+      for (const m of K.reservas) if (m.l === l && Math.abs(m.f - f) < 0.03 && m.u1 > a0 && m.u0 < a1) marcas.push(m);
       if (l === 'O') for (const m of K.murais) if (Math.abs(m.x - f) < 0.03 && m.z1 > a0 && m.z0 < a1) marcas.push({ u0: m.z0, u1: m.z1, y0: m.y0, y1: m.y1 });
       for (const [a, porta] of [...[c.porta, ...(c.portas || [])].map(q => [q, true]), ...c.janelas.map(q => [q, false])]) {       // a porta primeiro: janela da planta cai em cima dela
         if (!a || a.face !== l) continue;
@@ -43,7 +45,7 @@ export function* fachadas(K) {
           moldura(K, v, a, u0, u1, porta, rico);
           // parede dos dois lados do vão, onde a folha da veneziana encosta aberta
           const w = (u1 - u0) / 2, cabe = !porta && !rico && [u0 - w, u0 - 0.1, u1 + 0.1, u1 + w].every(q => q > a0 + 0.05 && q < a1 - 0.05 && !livre(q, ym, -0.05) && livre(q, ym, 0.1) && !marcas.some(m => cruza(m, q - 0.05, q + 0.05, a.y0, a.y1)));
-          if (!porta || (rico && a.y0 > c.y0 + 2)) vestida(K, v, a, u0, u1, rico, cabe && r() < 0.55, porta);
+          if (c.uso !== 'bar' && (!porta || (rico && a.y0 > c.y0 + 2))) vestida(K, v, a, u0, u1, rico, cabe && r() < 0.55, porta);
           marcas.push({ u0: cabe ? u0 - w : u0, u1: cabe ? u1 + w : u1, y0: a.y0, y1: a.y1 }); continue;
         }
         if (!livre(u, ym, 0.1) || marcas.some(m => cruza(m, u0, u1, a.y0, a.y1, 0.1))) continue;
@@ -109,9 +111,9 @@ function portaFechada(K, v, u, y, h) {
 }
 /* o vão de verdade: três tábuas em volta e o peitoril */
 function moldura(K, v, a, u0, u1, porta, rico) {
-  const [, m] = v.em((u0 + u1) / 2), e = E(P.LISO, rico ? 0x2b2e32 : [0xe6e0d2, 0x4f86a8, 0x5c8a5e, 0x8a4a2c][Math.floor(v.r() * 4)], { tr: T.RENTE }), g = rico ? 0.10 : 0.07;
+  const [, m] = v.em((u0 + u1) / 2), e = E(P.LISO, rico ? 0x2b2e32 : [0xc6bfaf, 0x4f86a8, 0x5c8a5e, 0x8a4a2c][Math.floor(v.r() * 4)], { tr: T.RENTE }), g = rico ? 0.10 : 0.07;
   cola(m, v, null, u0 - g, u0, a.y0, a.y1 + g, e); cola(m, v, null, u1, u1 + g, a.y0, a.y1 + g, e); cola(m, v, null, u0, u1, a.y1, a.y1 + g, e);
-  if (!porta) saliente(m, v, u0 - 0.09, u1 + 0.09, a.y0 - 0.07, a.y0, 0.1, rico ? e : E(P.CONCRETO, 0xc4baa8), false);
+  if (!porta) saliente(m, v, u0 - 0.09, u1 + 0.09, a.y0 - 0.07, a.y0, 0.1, rico ? e : E(P.CONCRETO, 0xaca393), false);
   else if (u1 - u0 < 3) lampada(K, v, u1 + 0.28, a.y1 + 0.05);
 }
 /* o que veste o vão: folha de veneziana aberta contra a parede, ou cortina presa dos dois lados com o bandô em
@@ -125,7 +127,7 @@ function vestida(K, v, a, u0, u1, rico, folhas, porta) {
     for (const [p, q] of [[u0 - w / 2 - 0.03, u0 - 0.03], [u1 + 0.03, u1 + w / 2 + 0.03]]) o.face(v.l, v.f + v.s * 0.03, p, q, a.y0, a.y1, e, uv);
   }
   if (rico) {                                                       // na mansão, persiana baixada até a metade: a vista fica, o céu estourado não
-    const e = E(P.LISO, 0x8d8474, { ao0: 0.7 }), ate = porta ? a.y0 + 2.05 : a.y1 - (a.y1 - a.y0) * 0.52; for (let y = a.y1 - 0.05; y > ate; y -= 0.105) pano(u0, u1, y - 0.052, y, -0.10, e, 0);
+    const e = E(P.LISO, 0x8d8474, { ao0: 0.7 }), ate = porta ? a.y0 + 2.05 : a.y1 - (a.y1 - a.y0) * 0.52; for (let y = a.y1 - 0.05; y > ate; y -= 0.14) pano(u0, u1, y - 0.07, y, -0.10, e, 0);
     if (porta) { const c = E(P.LISO, 0x7a1f2a, { tr: T.VENTO, ao0: 0.75 }); pano(u0, u0 + 0.52, a.y0 + 0.02, a.y1, -0.05, c, 0.4); pano(u1 - 0.52, u1, a.y0 + 0.02, a.y1, -0.05, c, 0.4); }      // e o cortinão, aberto dos dois lados
   } else if (!folhas || r() < 0.4) {
     const c = PANO[Math.floor(r() * PANO.length)], e = E(r() < 0.6 ? P.LISO : P.LISTRA, c, { tr: T.VENTO, sem: Math.floor(r() * 256), ao0: 0.8 }), k = w * 0.23, d = -0.09;
@@ -146,20 +148,29 @@ function vidraca(v, y, q0, q1, ripado) {
   }
 }
 
+/* uma arte da lista que não há por perto, ou nada: repetida a cada 5 m, a pichação virava papel de parede */
+export function nova(K, r, x, y, z, lista, raio = 13) {
+  const i = Math.floor(r() * lista.length), n = lista.map((_, d) => lista[(i + d) % lista.length]).find(q => !K.usadas.some(p => p.n === q && Math.abs(p.y - y) < 4 && Math.hypot(p.x - x, p.z - z) < raio));
+  return n && { n, usa: () => K.usadas.push({ n, x, y, z }) };
+}
 /* o que cobre a parede lisa que sobrou */
 function resto(K, v, u, y, larg, rua) {
-  const { r, j } = v, [o] = v.em(u), q = r(), fila = v.c.id.slice(0, 2), no = d => (v.x ? [v.f + v.s * d, u] : [u, v.f + v.s * d]);
+  const { r, j } = v, [o] = v.em(u), q = r(), onde = v.x ? [v.f, y, u] : [u, y, v.f], fila = v.c.id.slice(0, 2), no = d => (v.x ? [v.f + v.s * d, u] : [u, v.f + v.s * d]);
   // atrás do letreiro tem de haver parede: do lado de uma escada, a parede acaba no degrau
   const alto = d => { const w = v.f - v.s * 0.05; return v.x ? [w, y + 2.65, u + d] : [u + d, y + 2.65, w]; };
   if (rua && larg > 1.7 && LOJAS[fila] && !v.comLoja.has(fila) && !v.rua && K.daRota(...no(0.6)) < 2.3 && [-1, 0, 1].every(k => K.dentroDePeca(...alto(k * Math.min(larg, 2.4) / 2))) && !K.moveis.some(m => ALTO.has(m.tipo) && Math.hypot(m.x - (v.x ? v.f + v.s * 1.2 : u), m.z - (v.x ? u : v.f + v.s * 1.2)) < 1.7)) { v.comLoja.add(fila); loja(K, v, u, y, larg, LOJAS[fila]); return; }
   if (v.c.uso !== 'casa') { if (larg > 1.2 && q < 0.5) janelinha(K, v, u, y); return; }        // capela e bar: ninguém picha
-  if (rua ? q < 0.62 : q < 0.05) {                                    // pichação: a tinta pega na parede que há
+  const picho = (rua ? q < 0.62 : q < 0.05) && nova(K, r, ...onde, PICHO);
+  if (picho) {                                                        // pichação: a tinta pega na parede que há
     if (larg < 0.9) return;
-    const n = PICHO[Math.floor(r() * PICHO.length)], [pw, ph] = proporcao(n), w = Math.min(larg - 0.1, (0.72 + r() * 0.35) * pw / ph), h = w * ph / pw;
+    const { n, usa } = picho, [pw, ph] = proporcao(n), w = Math.min(larg - 0.1, (0.72 + r() * 0.35) * pw / ph), h = w * ph / pw;
     let y0 = y + 0.45; const f = faixaEm(v.c, j, v.l, y0); if (f[1] < y0 + h) y0 = f[1] + 0.04;       // não atravessa a emenda do barrado
-    if (!K.escondido(v.l, v.f, u - w / 2, u + w / 2, y0, y0 + h)) naTinta(o, v, n, u - w / 2, u + w / 2, y0, y0 + h); return;
+    // onde a escada de fora tapa a parede, quem recebe a tinta é o lado dela: com a cor da casa, a arte saía num quadrado vermelho no concreto
+    const apoio = [[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([a, b]) => { const q = v.f - v.s * 0.05, z = u + a * w / 2, k = y0 + b * h; return v.x ? K.pecaEm(q, k, z) : K.pecaEm(z, k, q); }), solta = apoio.map(p => p && !!tintaAvulsa(p));
+    if (apoio.every(Boolean) && solta.every(s => s === solta[0]) && !K.escondido(v.l, v.f, u - w / 2, u + w / 2, y0, y0 + h)) { naTinta(o, v, n, u - w / 2, u + w / 2, y0, y0 + h, solta[0] && tintaAvulsa(apoio[0])); usa(); } return;
   }
-  if (rua && q < 0.74 && K.cartazes < 26 && !K.escondido(v.l, v.f, u - 0.23, u + 0.23, y + 1.2, y + 1.82)) { const a = ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'][K.cartazes++ % 4], h = 0.62; cola(o, v, a, u - h * 0.375, u + h * 0.375, y + 1.2, y + 1.2 + h, E(P.LETREIRO, 0xffffff, { luz: 0, tr: T.RENTE })); return; }
+  const cartaz = rua && q < 0.74 && K.cartazes < 26 && !K.escondido(v.l, v.f, u - 0.23, u + 0.23, y + 1.2, y + 1.82) && nova(K, r, ...onde, CARTAZES);
+  if (cartaz) { const h = 0.62; K.cartazes++; cartaz.usa(); cola(o, v, cartaz.n, u - h * 0.375, u + h * 0.375, y + 1.2, y + 1.2 + h, E(P.LETREIRO, 0xffffff, { luz: 0, tr: T.RENTE })); return; }
   if (q > 0.80 || larg < 0.7) { medidor(K, o, v, u, y); return; }
   if (larg > (v.rua ? 1.05 : 1.5) && r() < (v.rua ? 0.85 : 0.5)) janela(K, v, u, y + 1, clamp(larg - 0.3, 0.8, 1.35), 1.1); else janelinha(K, v, u, y);
 }
@@ -169,7 +180,7 @@ function janelinha(K, v, u, y) {
   saliente(m, v, u - 0.36, u + 0.36, y + 1.54, y + 1.6, 0.07, E(P.CONCRETO, 0xc4baa8));
 }
 /* o que tapa letreiro para quem vem pelo beco */
-const ALTO = new Set(['poste', 'caracol', 'arvore', 'portico']);
+const ALTO = new Set(['poste', 'arvore', 'portico']);
 /* comércio na porta da rua: a loja aberta com o letreiro em cima e, para quem passa de carro, o toldo; ou só a porta de aço */
 function loja(K, v, u, y, larg, nome) {
   const { r } = v, [o, m] = v.em(u), w = Math.min(larg, 2.4), p = (d, h, a = u) => (v.x ? [v.f + v.s * d, y + h, a] : [a, y + h, v.f + v.s * d]);
@@ -181,8 +192,8 @@ function loja(K, v, u, y, larg, nome) {
   const [hx, hy, hz] = p(0.4, 2.4), cor = NEON[nome] || [1, 0.66, 0.34]; K.halos.push(hx, hy, hz, ...cor, 1.3); K.lampadas.push({ x: hx, y: hy, z: hz, cor, raio: 5.5, forca: 0.9 });
 }
 /* desenho com alfa em cima da tinta que a parede tem naquela altura */
-function naTinta(o, v, arte, u0, u1, y0, y1) {
-  const a = faixaEm(v.c, v.j, v.l, (y0 + y1) / 2)[2], u = (u0 + u1) / 2, y = (y0 + y1) / 2, q = (v.pes || []).find(t => u > t[0] && u < t[1] && y > t[2] && y < t[3]), ao = h => (q ? AO_FUNDO + (1 - AO_FUNDO) * clamp((h - q[2]) / (q[3] - q[2]), 0, 1) : 1);
+function naTinta(o, v, arte, u0, u1, y0, y1, solta) {
+  const a = solta ? { pele: solta[0], cor: solta[1] } : faixaEm(v.c, v.j, v.l, (y0 + y1) / 2)[2], u = (u0 + u1) / 2, y = (y0 + y1) / 2, q = (v.pes || []).find(t => u > t[0] && u < t[1] && y > t[2] && y < t[3]), ao = h => (q ? AO_FUNDO + (1 - AO_FUNDO) * clamp((h - q[2]) / (q[3] - q[2]), 0, 1) : 1);
   cola(o, v, arte, u0, u1, y0, y1, E(P.SOBRE + a.pele, a.cor, { sem: v.j.sem, tr: T.RENTE, ao0: ao(y0), ao: ao(y1) }), 0.006);
 }
 /* cano da laje ao chão, num canto da fachada */
@@ -207,10 +218,10 @@ function medidor(K, o, v, u, y) {
   cola(o, v, 'relogio', u - 0.17, u + 0.17, y + 1.25, y + 1.68, E(P.PORTA, 0x9c9c9c, { tr: T.RENTE }), 0.03);
   const d = v.f + v.s * 0.03, p = h => (v.x ? [d, y + h, u] : [u, y + h, d]); K.fios.push(...p(1.68), ...p(2.66), ...p(1.25), ...p(0.9));
 }
-/* luminária de parede: prato de lata num braço, e a lâmpada embaixo */
+/* luminária de parede: prato de lata num braço e, dentro dele, a lâmpada: solta embaixo ela lia como um triângulo de papel */
 function lampada(K, v, u, y) {
   const [, m] = v.em(u), em = d => (v.x ? [v.f + v.s * d, u] : [u, v.f + v.s * d]), [x, z] = em(0.2), [hx, hz] = em(0.28), [wx, wz] = em(0);
-  m.cilindro(x, z, 0.12, 0, y - 0.02, y + 0.12, 5, E(P.LISO, 0x3f5148), { tampa: null }); m.cilindro(x, z, 0, 0.05, y - 0.11, y - 0.01, 3, E(P.LISO, 0xffc27a, { luz: 1 }), { tampa: null });
+  m.cilindro(x, z, 0.14, 0, y - 0.03, y + 0.12, 5, E(P.LISO, 0x3f5148), { tampa: null, fundo: E(P.LISO, 0xffc27a, { luz: 1 }) });
   K.fios.push(wx, y + 0.2, wz, x, y + 0.12, z);
   K.halos.push(hx, y - 0.06, hz, 1.0, 0.62, 0.26, 1); K.lampadas.push({ x: hx, y, z: hz, cor: [1.0, 0.60, 0.26], raio: 5.5, forca: 0.75 });
 }
