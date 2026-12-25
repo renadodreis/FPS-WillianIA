@@ -53,8 +53,10 @@ describe('Draw calls dos veículos', { skip: !CHROME && 'Chrome não encontrado'
         const v = G.Car.vehicles[idx], THREE = MP.THREE;
         v.group.updateMatrixWorld(true);
         const ocultos = [];
+        /* `isLOD`: a raiz dos inimigos e a dos bonecos reabrem as próprias malhas no meio do desenho, e quem estivesse
+           na direção da câmera entrava na conta do carro (o buggy dava 20 e 24 com 2 e 6 espécies à vista; ele gasta 18) */
         MP.scene.traverse(o => {
-          if (!(o.isMesh || o.isPoints || o.isSprite || o.isLine) || !o.visible) return;
+          if (!(o.isMesh || o.isPoints || o.isSprite || o.isLine || o.isLOD) || !o.visible) return;
           let p = o, meu = false;
           while (p) { if (p === v.group) { meu = true; break; } p = p.parent; }
           if (!meu) { o.visible = false; ocultos.push(o); }
