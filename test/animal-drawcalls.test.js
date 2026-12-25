@@ -38,11 +38,17 @@ const { CHROME, bootGame } = require('./helpers/harness');
 const { LER_PECAS } = require('./helpers/pecas');
 const { contarSorteio } = require('./helpers/sorteio');
 
-/* Amplitude máxima do balanço das pernas em js/animals.js:
-   sw = sin(...) * 0.55 * clamp(spd/4, 0.12, 1)  =>  |sw| <= 0.55.
-   A pose aplicada é a MESMA que o update produz: legs[0]=legs[3]=sw,
-   legs[1]=legs[2]=-sw, e só em rotation.x. */
+/* A pose dos DOURADOS: o balanço antigo das pernas (|sw| <= 0,55 em rotation.x,
+   legs[0]=legs[3]=sw, legs[1]=legs[2]=-sw), que é a pose em que eles foram colhidos
+   antes da fusão. Ela continua servindo para provar que a fusão não muda a silhueta
+   (o osso rígido leva a peça para onde o galho levava, em qualquer pose); a faixa que o
+   update produz hoje é a de baixo, e é ela que a esfera tem de cobrir. */
 const SW = 0.55;
+/* E a faixa que o update produz desde a passada nova (js/bichoforma.js: a perna gira
+   em rotation.z, estica até o chão; a cabeça é osso): `ang − nariz do corpo` vai até
+   0,644 + 0,7 rad, o tombo descontado até 0,6, o comprimento de 62 % a 128 %, e a
+   cabeça vira 1,1 rad e baixa 1 (pastar) ou sobe 0,6 (latir) */
+const PERNA_MAX = 1.35, TOMBO_MAX = 0.6, ESTICA = [0.62, 1.28], CABECA = [[0, 0], [1.1, -1], [-1.1, -1], [1.1, 0.6], [-1.1, 0.6]];
 
 /* Teto de draw calls de COR por animal: uma malha (`unir`, js/meshutils.js).
    Eram 4 (cervo) e 2 (lobo) com uma por material. */
@@ -191,7 +197,8 @@ describe('Animais — corpo fundido sem mudar o que aparece',
     let h, r;
     before(async () => {
       h = await bootGame({ port: 3249, protocolTimeout: 600000, initScripts: [contarSorteio] });
-      r = await h.play((SW, LER) => {
+      r = await h.play((SW, LER, FAIXA) => {
+        const { PERNA_MAX, TOMBO_MAX, ESTICA, CABECA } = FAIXA;
         const G = window.__game, MP = window.__MP, THREE = MP.THREE, R = MP.renderer;
         const ler = (0, eval)('(' + LER + ')')(THREE);
         const rd = v => +v.toFixed(3);
@@ -201,11 +208,21 @@ describe('Animais — corpo fundido sem mudar o que aparece',
           g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(1);
           a.legs[0].rotation.set(sw, 0, 0); a.legs[3].rotation.set(sw, 0, 0);
           a.legs[1].rotation.set(-sw, 0, 0); a.legs[2].rotation.set(-sw, 0, 0);
+          for (const l of a.legs) l.scale.set(1, 1, 1);
+          if (a.cabeca) a.cabeca.rotation.set(0, 0, 0);
           g.updateMatrixWorld(true);
           if (a.skeleton) a.skeleton.update();
           a.group.traverse(o => {
             if (o.isSkinnedMesh && o.skeleton) o.skeleton.update();
           });
+        };
+        /* a pose nova: perna (x, 0, z) com o comprimento `e`, cabeça (0, cy, cp) */
+        const poseNova = (a, x, z, e, cy, cp) => {
+          pose(a, 0);
+          for (const l of a.legs) { l.rotation.set(x, 0, z); l.scale.set(1, e, 1); }
+          a.cabeca.rotation.set(0, cy, cp);
+          a.group.updateMatrixWorld(true);
+          a.group.traverse(o => { if (o.isSkinnedMesh && o.skeleton) o.skeleton.update(); });
         };
         const vertsLocal = (mesh, cb, indices = null) => {
           const v = new THREE.Vector3();
@@ -304,9 +321,18 @@ describe('Animais — corpo fundido sem mudar o que aparece',
             if (!o.boundingSphere) semEsfera++;
             else raio = Math.max(raio, o.boundingSphere.radius);
           }
-          for (let k = 0; k <= 12; k++) {
-            const sw = -SW + (2 * SW * k) / 12;
-            pose(a, sw);
+          /* a faixa de pose: a de sempre (balanço em rotation.x, que é a dos dourados) e a
+             que o update produz HOJE (js/bichoforma.js): perna para a frente e para trás até
+             PERNA_MAX (a abertura mais o nariz do corpo na ladeira, que ela desconta para
+             ficar de prumo), o tombo de lado descontado, esticada ou encolhida até o chão,
+             e a cabeça virada e baixa de pastar ou erguida de latir */
+          const poses = [];
+          for (let k = 0; k <= 12; k++) poses.push(() => pose(a, -SW + (2 * SW * k) / 12));
+          for (const z of [-PERNA_MAX, 0, PERNA_MAX]) for (const x of [-TOMBO_MAX, 0, TOMBO_MAX]) for (const e of ESTICA) for (const [cy, cp] of CABECA)
+            poses.push(() => poseNova(a, x, z, e, cy, cp));
+          for (const [k, fazer] of poses.entries()) {
+            const sw = k <= 12 ? -SW + (2 * SW * k) / 12 : 1;
+            fazer();
             for (const o of fundidasList) {
               if (!o.boundingSphere) continue;
               const c = o.boundingSphere.center, rr = o.boundingSphere.radius;
@@ -335,7 +361,7 @@ describe('Animais — corpo fundido sem mudar o que aparece',
             ...draws(a) };
         });
         return { sorteio: window.__sorteio, perfis };
-      }, SW, LER_PECAS);
+      }, SW, LER_PECAS, { PERNA_MAX, TOMBO_MAX, ESTICA, CABECA });
     });
     after(async () => { if (h) await h.close(); });
 
@@ -402,7 +428,7 @@ describe('Animais — corpo fundido sem mudar o que aparece',
       for (const [i, a] of r.perfis.entries()) {
         assert.ok(a.fundidas > 0, `animal ${i}: nenhuma malha fundida (SkinnedMesh)`);
         assert.equal(a.semEsfera, 0, `animal ${i}: SkinnedMesh sem boundingSphere própria`);
-        if (a.foraDaEsfera) soltos.push(`animal ${i}: ${a.foraDaEsfera} vértices fora`);
+        if (a.foraDaEsfera) soltos.push(`animal ${i}: ${a.foraDaEsfera} vértices fora (o fator que cobre a pose é ${a.fatorMinimo}× o repouso)`);
       }
       assert.deepEqual(soltos, [],
         `vértice fora da bounding sphere: o animal some da tela ao andar\n${soltos.join('\n')}`);

@@ -122,8 +122,19 @@ describe('Animais — orientação, lifecycle e mordida física',
           const wolf = animals.list.find(a => a.predator);
           wolf.group.position.set(0, 0, 0);
           wolf.biteT = 0;
+          /* provocado (levou tiro do jogador): sabe onde ele está mesmo sem vê-lo, então
+             quem segura a mordida é o bloqueio, e não o lobo não ter notado ninguém */
           animals.update(1 / 60, 0);
-          return { damage, cause };
+          wolf.damage(1, wolf.group.position, new THREE.Vector3(0, 0, -1), false);
+          /* o lobo avisa antes de morder (rosna parado, de 0,55 a 0,85 s): a mordida de
+             controle leva até ~1,5 s. Dá 3 s e marca quando ele rosnou */
+          let rosnouEm = -1, mordeuEm = -1;
+          for (let i = 1; i <= 180 && mordeuEm < 0; i++) {
+            animals.update(1 / 60, i / 60);
+            if (wolf.estado === 'ROSNA' && rosnouEm < 0) rosnouEm = i / 60;
+            if (damage > 0) mordeuEm = i / 60;
+          }
+          return { damage, cause, rosnouEm, mordeuEm };
         }
 
         return {
@@ -137,6 +148,8 @@ describe('Animais — orientação, lifecycle e mordida física',
       assert.equal(result.tree.damage, 0, 'mordeu através de árvore/pedra');
       assert.ok(result.clear.damage > 0, 'linha livre não produziu mordida de controle');
       assert.deepEqual(result.clear.cause, { type: 'animal' });
+      assert.ok(result.clear.rosnouEm >= 0 && result.clear.mordeuEm - result.clear.rosnouEm >= 0.5,
+        `o lobo mordeu sem avisar: rosnou em ${result.clear.rosnouEm} s, mordeu em ${result.clear.mordeuEm} s`);
     });
 
     it('animal contorna obstáculo em vez de atravessar o tronco', async () => {
