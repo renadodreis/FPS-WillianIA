@@ -192,7 +192,7 @@ describe('O dono do morro', () => {
     assert.deepEqual(losango.hitSpheres(), [], 'o mesmo tiro valeria dois');
     P.fere(COLETE + 9); P.andar(2); P.fere(VIDA); assert.ok(!e.alive && P.flags.chefe); assert.equal(lenta, 0.3); P.andar(2); assert.equal(lenta, 1, 'câmera lenta sem fim');
     assert.equal(P.premios.length, 1); const [o] = P.premios; assert.equal(o.pts, 2500); assert.ok(o.garantido); assert.ok(o.evita(e.group.position.x, e.group.position.z) && !o.evita(e.group.position.x + 2, e.group.position.z));
-    assert.deepEqual(o.itens.map(i => i[0]).sort(), ['ammo', 'colete3', 'med', 'nade']); assert.ok(!B.ativo() && !losango.alive);
+    assert.deepEqual(o.itens.map(i => i[0]).sort(), ['ammo', 'colete3', 'med']); assert.ok(!B.ativo() && !losango.alive);
     /* o fuzil dele: do lado de quem o matou, no mesmo piso, sem corpo nem caixa em cima */
     const f = P.C.trofeu.noChao; assert.ok(f && P.C.trofeu.malha.visible, 'não largou o fuzil'); assert.ok(plano(f, e.group.position) > 1 && Math.abs(f.y - e.group.position.y) < 0.1);
     assert.ok(P.bolsa.actives().filter(i => i.premio).every(i => plano(i.root.position, f) > 0.9), 'uma caixa em cima do fuzil'); assert.ok(plano(f, P.player.pos) < plano(e.group.position, P.player.pos), 'caiu para o outro lado');

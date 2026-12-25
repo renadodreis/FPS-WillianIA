@@ -345,7 +345,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     const f = livre(1.1, player.pos.x, player.pos.z);      // o fuzil cai do lado de quem o matou, e o resto em volta, sem nada em cima do corpo
     if (Trofeu) Trofeu.largar(f);
     if (Pickups) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1 || Math.hypot(x - f.x, z - f.z) < 1, pts: PONTOS, garantido: true,
-      itens: [['colete3', 2], ['ammo', 2], ['med', 2], ['nade', 2]], titulo: 'O CHEFE CAIU', sub: 'pegue o que era dele', cor: OURO });
+      itens: [['colete3', 2], ['ammo', 2], ['med', 2]], titulo: 'O CHEFE CAIU', sub: 'pegue o que era dele', cor: OURO });
   }
 
   /* ================= CADA QUADRO ================= */
