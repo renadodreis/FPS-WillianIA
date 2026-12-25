@@ -164,7 +164,8 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
       const P = window.__MP.player.pos, facho = window.__fachoEm(c.x, c.z), longe = Math.hypot(P.x - c.x, P.z - c.z), corpo = Math.hypot(c.x - x, c.z - z);
       const T = document.getElementById('brZoneMap') || [...document.querySelectorAll('canvas')].find(o => o.id && /zone/i.test(o.id)), L = window.__MP.CFG.WORLD_SIZE / 2, W = u => Math.round((u + L) / (2 * L) * T.width);
       const cor = [...T.getContext('2d').getImageData(W(c.x), W(c.z), 1, 1).data];
-      await window.__levar(c.x + 1.4, G.groundAt(c.x + 1.4, c.z, c.g.position.y + 0.6), c.z); window.__limpaBolsa(); G.arsenal[4].locked = true; G.arsenal[4].reserve = 0; await new Promise(r => setTimeout(r, 200));
+      // na frente dele: 1,4 m a leste, como era, dá na muralha em 7 de cada 100 lugares em que ele cai
+      const s = Math.sin(c.dado.ry) * 1.3, k = Math.cos(c.dado.ry) * 1.3; await window.__levar(c.x + s, G.groundAt(c.x + s, c.z + k, c.g.position.y + 0.6), c.z + k); window.__limpaBolsa(); G.arsenal[4].locked = true; G.arsenal[4].reserve = 0; await new Promise(r => setTimeout(r, 200));
       return { facho, longe, corpo, cor, q: eval('(' + quinas + ')')('br').find(o => o.key === 'boss'), ...window.__bolsa() };
     }, quinasDosBaus.toString());
     await h.page.keyboard.press('e'); await dorme(1800);
