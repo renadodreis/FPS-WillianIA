@@ -18,7 +18,7 @@ const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1
 export function lugares(K) { comodos(K); salaDoChefe(K); cobertura(K); jardim(K); baile(K); mirante(K); muroNobre(K); arrimos(K); pichacoes(K); }
 
 /* lâmpada pendurada: uma gota de três triângulos (são centenas) */
-export function bulbo(o, [x, y, z], e) { o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
+export function bulbo(o, [x, y, z], e) { if (!o.leve) o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
 /* cordão com barriga: o fio e uma lâmpada a cada `passo` */
 export function cordao(K, o, a, b, barriga, passo, cor) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / passo)), em = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];

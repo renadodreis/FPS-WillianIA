@@ -37,6 +37,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
   mat.name = 'favela';
   const casca = [0, 1].map(i => new Obra(`favelaCasca${i}`, mat, true)), miudo = [0, 1].map(i => new Obra(`favelaMiudo${i}`, mat, false)), fios = [], halos = [], lampadas = [];
+  for (const o of miudo) o.leve = celular;                    // no telefone, sem peitoril nem bojo de lâmpada: têm 1 ou 2 px
   const zMeio = montada.lugar.z, B = z => (z < zMeio ? 0 : 1);
   const moveis = montada.moveis || moveisDaFavela(montada, heightAt), pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
   const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, cartazes: 0 };
