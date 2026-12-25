@@ -43,7 +43,7 @@ const FALA = [null, '“ERROU DE CASA!”', '“SEGURA ELE AÍ!”', '“AGORA �
 const OURO = '#ffcf4a', plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function criarChefe({ morro, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat = m => m, SFX = {}, FX = null, playerDamage, explodir = () => {},
-  Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, semente = 1 }) {
+  Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, noHeadset = () => false, semente = 1 }) {
   const { sala, recuos: [sacada, cobertura, jardim], ...casa } = morro.chefe, C = morro.casas.find(c => c.id === 'MANSAO');
   const R = criarRotas(morro.caminhos), nos = R.nos, D = diretorDe(player), sorte = sorteador(semente ^ 0xC4EFE), cena = criarCena({ scene, csmMat, sorte });
   /* os quatro lugares dele: o nó de cada um, até onde vai, e os pontos em que ele cabe */
@@ -381,6 +381,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
       if (e.alive) {
         if (t >= olhaEm || olhaEm - t > 1) { olhaEm = t + 0.2; vigiar(t); }
         if (e.avisoAte) apontar();
+        if (noHeadset() && S.fase && t - S.foraEm < SARA_S) cena.vida(_a.set(pe.x, pe.y + 2.3, pe.z), player.pos, (e.health + Math.max(0, e.colete)) / (VIDA + COLETE));      // de headset não há a barra da página
         if (S.chegou || S.fase) { let c = 8; for (const k in LUGAR) if (!LUGAR[k].pronto) c = medir(LUGAR[k], c); }
       }
     }
@@ -416,7 +417,7 @@ function criarCena({ scene, csmMat, sorte }) {
   const [luz, solido] = noSeed(() => {
     const lataria = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.7 }); csmMat(lataria);
     const s = criar('chefe:solido', new THREE.IcosahedronGeometry(1, 0), lataria, CACOS + 1); s.castShadow = true;
-    return [criar('chefe:luz', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), GOMOS + PONTEIRO + 1 + CORTES.length), s];
+    return [criar('chefe:luz', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), GOMOS + PONTEIRO + 1 + CORTES.length + 2), s];
   });
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler(), _d = new THREE.Vector3();
   const caco = Array.from({ length: CACOS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), g: new THREE.Vector3(), w: 0, vida: 0, ouro: true, tam: 0, chao: 0 }));
@@ -436,6 +437,12 @@ function criarCena({ scene, csmMat, sorte }) {
       const w = g * Math.min(1, Math.max(0.15, Math.hypot(fora, (de + ate) / 2 - ao) / 6));
       _p.copy(a).addScaledVector(_d, (de + ate) / 2); _s.set(w, w, ate - de); por(luz, (3 + 9 * k) * f, 0.25 * f, 0.12 * f);
     }
+  }
+  /* a barra de vida no mundo, de frente para `olho`: o fundo e, colado à esquerda, o que resta */
+  function vida(p, olho, k) {
+    const a = Math.atan2(olho.x - p.x, olho.z - p.z); _q.setFromAxisAngle(_y, a);
+    _p.copy(p); _s.set(0.94, 0.11, 0.02); por(luz, 0.012, 0.012, 0.015);
+    _d.set(Math.cos(a), 0, -Math.sin(a)); _p.addScaledVector(_d, (k - 1) * 0.45); _p.x += Math.sin(a) * 0.012; _p.z += Math.cos(a) * 0.012; _s.set(0.9 * k, 0.07, 0.02); por(luz, 1.5, 0.36, 0.06);
   }
   /* anel no raio do estouro, e por dentro o que fecha com o tempo que falta */
   function granada(p, para, raio, k, giro) {
@@ -469,5 +476,5 @@ function criarCena({ scene, csmMat, sorte }) {
     }
     for (const m of [luz, solido]) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
   }
-  return { malhas: [luz, solido], limpar, reta, granada, cacos, fechar, recomecar() { vivos = 0; limpar(); luz.visible = solido.visible = false; } };
+  return { malhas: [luz, solido], limpar, reta, vida, granada, cacos, fechar, recomecar() { vivos = 0; limpar(); luz.visible = solido.visible = false; } };
 }
