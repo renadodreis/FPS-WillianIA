@@ -107,7 +107,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
     if (!ativo() || player.dead) return;
     if (fila.length) falar(dt);
     const { x, z } = player.pos, dirige = !!state.driving;
-    if (dirige || vistas.size) contarParada(x, z);
+    if ((dirige || vistas.size) && !state.flying) contarParada(x, z);   // voando, `player.pos` é o chão lá embaixo
     const e = dirige ? Estrada.em(x, z) : null, q = e && e.via === Estrada.circuito.id && e.d < NA_PISTA.NO_EIXO ? e : null;
     const ds = cronometrar(dt, q);
     if (dirige) pegar(x, z);
