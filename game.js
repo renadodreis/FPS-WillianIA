@@ -109,12 +109,15 @@ import { criarChefe } from './js/chefe.js';
 import { criarDesenhoDosEventos, criarFrota } from './js/eventosdesenho.js';
 import { paradasDe } from './js/paradas.js';
 import { criarVoltaDaPista } from './js/voltadapista.js';
-import { sorteador } from './js/mente.js';
+import { sorteador, diretorDe } from './js/mente.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarBausDaPartida, criarSaque } from './js/bausdapartida.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, criarObjetivoDoMorro, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
+import { criarCivis, criarVista, lugaresDosCivis } from './js/civis.js';
+import { criarPatrulha } from './js/patrulha.js';
+import { criarProcurado } from './js/procurado.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
 // o que o alarme mudou: sem isto o aviso de rotação sumia a sessão inteira (laudo cbfb44a)
@@ -2365,6 +2368,15 @@ const Oclusao = createOclusao({
    chamadas no mesmo quadro pagariam o orçamento de rasterização (2 ms) e o da
    grama (1 ms) em dobro. */
 let _quadroN = 0, _oclusaoN = -1;
+/* CIVIL NÃO É ALVO DE MIRA (js/civis.js): o tiro acerta, mas a retícula, a ajuda do toque e o
+   ímã do headset passam por cima. Os `extraTargets` sem eles, refeitos uma vez por quadro */
+const _extrasDaMira = []; let _extrasN = -1;
+function extrasDaMira() {
+  if (_extrasN === _quadroN) return _extrasDaMira;
+  _extrasN = _quadroN; _extrasDaMira.length = 0;
+  for (const t of extraTargets) if (t.civil !== true) _extrasDaMira.push(t);
+  return _extrasDaMira;
+}
 function oclusaoDoQuadro() {
   if (_oclusaoN === _quadroN) return;
   _oclusaoN = _quadroN;
@@ -2432,7 +2444,7 @@ const Ima = criarIma(THREE, {
   visivel: (e, c, r, t) => linhaDeVisada(e, c, r, t) && !gramaNoCaminho(e, c, r),
   listas: () => {
     _imaListas[0] = window.__MP_remotePlayers || _aaVazio;
-    _imaListas[1] = extraTargets; _imaListas[2] = Bosses; _imaListas[3] = Enemies.list;
+    _imaListas[1] = extrasDaMira(); _imaListas[2] = Bosses; _imaListas[3] = Enemies.list;
     return _imaListas;
   },
 });
@@ -2492,7 +2504,7 @@ function reticulaDoQuadro(dt) {
     const neblina = scene.fog ? scene.fog.near + (scene.fog.far - scene.fog.near) * 0.5 : Infinity;
     q.range = Math.min(alcanceUtil(gun, adsT), neblina);
     _rtLists[0] = window.__MP_remotePlayers || _aaVazio;
-    _rtLists[1] = extraTargets; _rtLists[2] = Bosses; _rtLists[3] = Enemies.list;
+    _rtLists[1] = extrasDaMira(); _rtLists[2] = Bosses; _rtLists[3] = Enemies.list;
   }
   const r = Reticula.step(q);
   if (r.vermelha !== _reticulaVermelha) {
@@ -2535,7 +2547,7 @@ function applyTouchLook(dt) {
     // alcance visível: metade da faixa da neblina (a névoa engole o resto)
     q.maxRange = scene.fog ? scene.fog.near + (scene.fog.far - scene.fog.near) * 0.5 : 0;
     _aaLists[0] = window.__MP_remotePlayers || _aaVazio;
-    _aaLists[1] = extraTargets; _aaLists[2] = Bosses; _aaLists[3] = Enemies.list;
+    _aaLists[1] = extrasDaMira(); _aaLists[2] = Bosses; _aaLists[3] = Enemies.list;
     const r = AimAssist.step(q);
     dYaw = r.yaw; dPitch = r.pitch;
     Touch.setAutoFire(r.fire);
@@ -4397,6 +4409,7 @@ const XRHud = createXrHud({
   THREE,
   ler: () => ({
     morro: placarDoMorro,
+    procurado: Procurado.selo(),
     oculto: state.driving || state.flying || !state.started || state.paused || XRUI.aberto,
     painel: XRUI.aberto,
     pulsoSempre: XRUI.prefs.pulso === 'sempre',
@@ -5212,6 +5225,7 @@ function tick(forceDt) {
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
+  Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   Chefe.update(dt, t);   // sempre: fora do solo ele só apaga o que desenhou
   if (!window.__BR_active || (window.__BR_debug && window.__BR_debug.S.phase === 'PLAY')) Skeletons.update(dt, t);
@@ -5731,7 +5745,7 @@ function resetarPartida() {
     a.group.visible = s.alive;
   }
   // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
-  Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
+  Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar(); Civis.recomecar(); Patrulha.recomecar(); Procurado.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
 
   /* ---- missões ---- */
@@ -6208,6 +6222,32 @@ const Morro = noSeed(() => {
   s.saque = () => saqueDaMansao({ arsenal, inventory });
   return Object.assign(G, { bau: s });
 });
+/* A CIDADE VIVA (js/civis.js): gente comum pelo mapa. Quem abate civil vira PROCURADO
+   (js/procurado.js) e a patrulha de robôs (js/patrulha.js) o caça. Só no solo, e antes do
+   instantâneo da partida: os robôs guardados são soldados de js/enemies.js */
+const soloSemSala = () => !window.__BR_active && !window.__MP_active;
+const Procurado = criarProcurado({ avisar, ativo: soloSemSala, addScore });
+const _vistaF = new THREE.Vector3();
+const frenteDoJogador = () => olhoMundo.getWorldDirection(_vistaF);
+const vistaDoJogador = criarVista({ olho: () => olhoMundo.position, frente: frenteDoJogador, livre: Enemies.visada });
+const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL, estrada: Estrada, player, state, Car, Enemies, lastShotInfo,
+  alvos: extraTargets, procurado: Procurado, ve: vistaDoJogador, addKillFeed, ativo: soloSemSala,
+  lista: lugaresDosCivis({ lugares: paradasDe(Estrada, heightAt).lugares, morro: Structures.favela.montada, groundAt, heightAt, walls: Structures.walls, obstaculos: obstaclesNear, estrada: Estrada, WATER_LEVEL }).civis }));
+/* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
+const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));
+const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt, heightAt, WATER_LEVEL, ve: vistaDoJogador, rumo: rumoDoJogador, reto: Enemies.reto, diretor: diretorDe(player), ativo: soloSemSala });
+/* o selo do procurado (index.html #procurado): só escreve no DOM quando muda */
+let _seloAssin = -1;
+function pintarProcurado() {
+  const s = Procurado.selo(), assin = s ? s.nivel * 1e4 + s.resta * 2 + (s.busca ? 1 : 0) : 0;
+  if (assin === _seloAssin) return;
+  _seloAssin = assin;
+  const el = $('procurado'); if (!el) return;
+  el.hidden = !s;
+  if (!s) return;
+  el.dataset.nivel = String(s.nivel); el.classList.toggle('busca', s.busca);
+  $('procuradoTempo').textContent = Math.floor(s.resta / 60) + ':' + String(s.resta % 60).padStart(2, '0');
+}
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
 const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: () => Tela.ocupada() || Avisos.ocupada(), addScore, sorte: sorteador(Date.now() >>> 0),
