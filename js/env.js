@@ -233,7 +233,7 @@ export function createEnv(deps) {
         }
         // classificação POR FRAME e por gota: consulta O(1) na grade de
         // telhados (~450/frame), zero raycast; pega gota que ATRAVESSA teto
-        const hidden = dropCovered(cp.x + p.x, cp.y + p.y - 8, cp.z + p.z);
+        const hidden = dropCovered(cp.x + p.x, cp.y + p.y - 8 - 0.425 * (p.len || 1), cp.z + p.z);
         _dummy2.position.set(cp.x + p.x, cp.y + p.y - 8, cp.z + p.z);
         _dummy2.scale.set(1, hidden ? 0 : (p.len || 1), 1);
         _dummy2.updateMatrix();

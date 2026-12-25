@@ -157,7 +157,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
   it('120 sementes: tudo construído, rampa ≤ 30°, órbita do Golem livre de cidade e de base', async () => {
     const P = await importar('paredes.js');
     const falhas = [];
-    let ms = 0, contagem = null, daEstrada = 0, doMorro = 0;
+    let ms = 0, contagem = null, daEstrada = 0, doMorro = 0, daTorre = 0;
     for (let s = 0; s < 120; s++) {
       const semente = s === 0 ? 424242 : (Math.imul(s, 2654435761) >>> 0);
       const t = await Bots.createBotTerrain(semente);
@@ -180,7 +180,8 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
       }
       for (const st of pl.sites) if (st.type !== 'cidade' && t.heightAt(st.x, st.z) < t.WATER_LEVEL + 1.5)
         pb.push(`${st.type} dentro d'água`);
-      if (contagem === null) { contagem = m.paredes.length; daEstrada = m.origens.filter(o => o === 'ponte' || o === 'parada').length; doMorro = m.origens.filter(o => o === 'favela').length; }
+      if (contagem === null) { contagem = m.paredes.length; daEstrada = m.origens.filter(o => o === 'ponte' || o === 'parada').length; doMorro = m.origens.filter(o => o === 'favela').length;
+        daTorre = m.origens.filter(o => o.startsWith('nexus/') || o.startsWith('acabamento/torre')).length; }
       if (pb.length) falhas.push(`${semente}: ${pb.join('; ')}`);
     }
     assert.deepEqual(falhas, []);
@@ -209,7 +210,12 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // 1176 → 1154: dois dos 28 postes nasciam dentro de prédio (um na sala do
     // lote 3, outro no lote 11) e não nascem mais: 11 caixas cada um
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
-    assert.equal(contagem - daEstrada - doMorro, 1154, 'a semente 424242 devia ter 1154 paredes fora da estrada e do morro (sem o cofre)');
+    // A Torre Nexus (casca, interior e acabamento dela) tem conta própria desde a Fase 2: eram 303 das 1154
+    assert.equal(contagem - daEstrada - doMorro - daTorre, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro e da torre (sem o cofre)');
+    // 303 → 563: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
+    // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
+    // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo: 17 → 24)
+    assert.equal(daTorre, 563, 'a Torre Nexus da semente 424242 devia ter 563 paredes');
     assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
     assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');

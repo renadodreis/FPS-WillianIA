@@ -536,17 +536,21 @@ function criarEstruturas(deps, noSeed) {
     iBox(0.08, panelH, 2 * HALF, HALF - 0.08, panelY, 0, panelC);    // leste
     iBox(HALF - 2.4, panelH, 0.08, -(HALF + 2.4) / 2, panelY, HALF - 0.08, panelC); // sul-esq (evita porta)
     iBox(HALF - 2.4, panelH, 0.08, (HALF + 2.4) / 2, panelY, HALF - 0.08, panelC);  // sul-dir
+    iBox(4.9, panelH - fh, 0.08, 0, gy + fh + (panelH - fh) / 2, HALF - 0.08, panelC); // sul, acima da porta
     // o piso do saguão e a soleira são lajes das ops (js/paredes.js); os 4 pilares também
     // numeração dos andares: 1 atlas em CanvasTexture (planos mesclados = 1 draw call)
-    const signCv = document.createElement('canvas'); signCv.width = 64 * NF; signCv.height = 64;
+    const signCv = document.createElement('canvas'); signCv.width = 64 * (NF + 2); signCv.height = 64;
     const sctx = signCv.getContext('2d');
     sctx.fillStyle = '#0b0e13'; sctx.fillRect(0, 0, signCv.width, signCv.height);
     sctx.fillStyle = '#8fd8ff'; sctx.font = 'bold 40px sans-serif'; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
     for (let f = 1; f <= NF; f++) sctx.fillText(String(f), (f - 0.5) * 64, 36);
+    { let s = 7; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;      // luzes de rack
+      for (let y = 3; y < 62; y += 5) for (let x = 4; x < 60; x += 6) if (r() < 0.55) { sctx.fillStyle = ['#35e07a', '#35e07a', '#4fb8ff', '#ffb23e'][(r() * 4) | 0]; sctx.fillRect(NF * 64 + x, y, 3, 2); }
+      sctx.fillStyle = '#ffb23e'; sctx.fillRect((NF + 1) * 64, 0, 64, 64); }              // baliza
     cityInteriorSignTex = new THREE.CanvasTexture(signCv); cityInteriorSignTex.colorSpace = THREE.SRGBColorSpace;
     const floorSign = ({ andar: f, x, y, z }) => {                  // placa do andar f, olhando pro leste (+x)
       const g = new THREE.PlaneGeometry(0.9, 0.9);
-      const u = g.attributes.uv, c0 = (f - 1) / NF, c1 = f / NF;
+      const u = g.attributes.uv, c0 = (f - 1) / (NF + 2), c1 = f / (NF + 2);
       for (let i = 0; i < u.count; i++) u.setX(i, c0 + u.getX(i) * (c1 - c0));
       g.rotateY(Math.PI / 2); g.translate(cx + x, y, cz + z);
       cityInteriorSignGeos.push(g);
@@ -570,8 +574,24 @@ function criarEstruturas(deps, noSeed) {
       degrau: op => degrau(op),
       corrimaoInclinado: op => railSlope(op),
       luminaria: op => iLamp(op.w, op.d, op.x, op.y, op.z),
-      placa: op => floorSign(op),
+      placa: op => { floorSign(op); for (const s of [-1, 1]) iBox(0.03, 3.16 - 2.75, 0.03, op.x - 0.02, op.y + 0.45 + 0.205, op.z + s * 0.3, 0x3a4048); },
+      muro: op => iBox(op.x1 - op.x0, op.y1 - op.y0, op.z1 - op.z0, (op.x0 + op.x1) / 2, (op.y0 + op.y1) / 2, (op.z0 + op.z1) / 2, op.cor),
+      movel: op => {
+        if (op.modo === 'l') return painelAceso(op);
+        iBox(op.x1 - op.x0, op.y1 - op.y0, op.z1 - op.z0, (op.x0 + op.x1) / 2, (op.y0 + op.y1) / 2, (op.z0 + op.z1) / 2, op.cor);
+        if (op.plataforma) platforms.push(op.plataforma);
+      },
     };
+    // painel aceso (rack, baliza): célula do atlas das placas, plano na face de fora
+    function painelAceso(op, celula = NF) {
+      const dx = op.x1 - op.x0, dz = op.z1 - op.z0, fino = dx < dz;
+      const g = new THREE.PlaneGeometry(fino ? dz : dx, op.y1 - op.y0), u = g.attributes.uv;
+      for (let i = 0; i < u.count; i++) u.setX(i, (celula + 0.03 + u.getX(i) * 0.94) / (NF + 2));
+      const fora = op.fora || (fino ? Math.sign((op.x0 + op.x1) / 2 - op.cx0) : Math.sign((op.z0 + op.z1) / 2 - op.cz0)) || 1;
+      if (fino) g.rotateY(fora > 0 ? Math.PI / 2 : -Math.PI / 2); else if (fora < 0) g.rotateY(Math.PI);
+      g.translate(cx + (op.x0 + op.x1) / 2, (op.y0 + op.y1) / 2, cz + (op.z0 + op.z1) / 2);
+      cityInteriorSignGeos.push(g);
+    }
     for (const op of nexus.ops) desenhaOp[op.tipo](op);
     // ---- TELHADO: heliponto (o deck e o guarda-corpo do poço são ops) ----
     const padGeo = new THREE.CylinderGeometry(5.2, 5.2, 0.1, 24); padGeo.translate(cx, towerTopY + 0.06, cz);
@@ -579,6 +599,17 @@ function criarEstruturas(deps, noSeed) {
     iBox(3.4, 0.06, 0.7, 0, towerTopY + 0.12, 0, 0xe8eef4);         // "H"
     iBox(0.7, 0.06, 2.6, -1.35, towerTopY + 0.12, 0, 0xe8eef4);
     iBox(0.7, 0.06, 2.6, 1.35, towerTopY + 0.12, 0, 0xe8eef4);
+    const aro = new THREE.RingGeometry(4.7, 4.95, 40); aro.rotateX(-Math.PI / 2); aro.translate(cx, towerTopY + 0.115, cz);
+    paintGeometry(aro, _ic.setHex(0xe0b03a)); cityInteriorGeos.push(aro);
+    for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * Math.PI * 2, x = Math.cos(a) * 5.5, z = Math.sin(a) * 5.5;
+      iBox(0.2, 0.1, 0.2, x, towerTopY + 0.05, z, 0x2b2f36);
+      for (const [w, d, ox, oz, f] of [[0.16, 0, 0, 0.101, 1], [0.16, 0, 0, -0.101, -1], [0, 0.16, 0.101, 0, 1], [0, 0.16, -0.101, 0, -1]])
+        painelAceso({ x0: x + ox - w / 2, x1: x + ox + w / 2, z0: z + oz - d / 2, z1: z + oz + d / 2, y0: towerTopY + 0.02, y1: towerTopY + 0.08, fora: f }, NF + 1);
+      const t = new THREE.PlaneGeometry(0.16, 0.16), u = t.attributes.uv; for (let j = 0; j < 4; j++) u.setX(j, (NF + 1.5) / (NF + 2));
+      t.rotateX(-Math.PI / 2); t.translate(cx + x, towerTopY + 0.102, cz + z); cityInteriorSignGeos.push(t); }
+    { const C = nexus.info.casa, y0 = gy + panelH, y1 = towerTopY + C.pe, ym = (y0 + y1) / 2, h = y1 - y0;
+      iBox(C.x1 + HALF, h, 0.08, (C.x1 - HALF) / 2, ym, -HALF + 0.08, panelC);
+      iBox(0.08, h, C.z1 + HALF, -HALF + 0.08, ym, (C.z1 - HALF) / 2, panelC); }
     // parapeitos, caixa da bazuca, antena e casa de máquinas: js/paredes.js
     // (acabamento: barram bala)
     for (const p of Acab.topo) {
