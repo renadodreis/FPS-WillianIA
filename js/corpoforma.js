@@ -35,7 +35,19 @@ export const MEDIDAS = Object.freeze({
   golem: { coxa: 0.98, canela: 0.92, tornozelo: 0.36, quadrilX: 0.68, pescoco: 1.98, ombroX: 1.5, ombroY: 1.6, braco: 1.12, antebraco: 1.1, ponta: 0.9, calcanhar: 0.44, ciclo: 2.5, alto: 0.24, rola: 0.55, tam: 2.4, casa: 1.04, resto: [0.6, 0.75, 0.55, 0.5, 0.5, 0.5, 0.5, 0.42, 0.5, 0.8, 0.42, 0.5, 0.8, 0.5] },
 });
 
-function oficina() {
+/* O ÍNDICE SAI EM TRECHOS: executivo | contorno | miúda. O corpo é uma malha só, e
+   quem não veste uma peça a pagava zerada no shader: cada soldado carregava os
+   3 614 triângulos do Executivo, em cada olho e em cada cascata da sombra.
+   js/corpos.js desenha só o trecho que alguém na tela usa.
+
+   MIÚDA é a peça que não faz contorno: a segunda maior medida dela abaixo disto
+   (fivela, dedo, fita, lente). De longe e na sombra ela não é desenhada; sem elas
+   a silhueta recua no máximo 6 cm. A ARMA fica inteira: sem o cano e o guarda-mão
+   o fuzil perdia 40 cm, e o tiro que conta neles bateria no vazio. */
+const MIUDA_M = 0.1;
+const TRECHOS = Object.freeze({ executivo: 0, contorno: 1, miuda: 2 });
+
+function oficina({ miudas = false } = {}) {
   const partes = [], m4 = new THREE.Matrix4(), e = new THREE.Euler(), q = new THREE.Quaternion();
   const p = new THREE.Vector3(), um = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
   /* mat: { cor, rug, metal, brilho } — `tinge`: a cor do indivíduo multiplica a da peça */
@@ -58,7 +70,12 @@ function oficina() {
     }
     geo.deleteAttribute('tom');
     c.setHex(mat.brilho || 0).multiplyScalar(mat.forca ?? 1); enche('aBrilho', c.r, c.g, c.b);
-    partes.push(geo);
+    partes.push({ geo, trecho: classe === CLASSE.EXECUTIVO ? TRECHOS.executivo : miudas && ehMiuda(geo, osso) ? TRECHOS.miuda : TRECHOS.contorno });
+  }
+  const caixa = new THREE.Box3(), lado = new THREE.Vector3();
+  function ehMiuda(geo, osso) {
+    const [, meio, comprida] = caixa.setFromBufferAttribute(geo.attributes.position).getSize(lado).toArray().sort((a, b) => a - b);
+    return osso === 'arma' ? comprida < MIUDA_M : meio < MIUDA_M;
   }
   const geometria = (pos, nor, ix, tom) => {
     const g = new THREE.BufferGeometry();
@@ -125,7 +142,15 @@ function oficina() {
     for (const i of [-1, 1]) for (const j of [-1, 1]) for (const l of [-1, 1]) tri(v(0, [i, j, l]), v(1, [i, j, l]), v(2, [i, j, l]));
     peca(geometria(pos, nor, ix), osso, mat, op);
   }
-  return { tubo, bloco, fechar: () => mergeGeometries(partes, false) };
+  /* `trechos`: onde cada um ACABA no índice */
+  function fechar() {
+    partes.sort((a, b) => a.trecho - b.trecho);          // estável: dentro do trecho fica a ordem em que se modelou
+    const g = mergeGeometries(partes.map(q => q.geo), false), fim = { executivo: 0, contorno: 0, miuda: 0 };
+    for (const q of partes) for (const k in TRECHOS) if (TRECHOS[k] >= q.trecho) fim[k] += q.geo.index.count;
+    g.userData.trechos = fim;
+    return g;
+  }
+  return { tubo, bloco, fechar };
 }
 
 const LADOS = [['E', 1], ['D', -1]];          // de frente para +Z, a esquerda dele é +X
@@ -557,7 +582,7 @@ function golem({ tubo, bloco }) {
 const FORMAS = { soldado, esqueleto, zumbi, robo, golem };
 export const ESPECIES = Object.freeze(Object.keys(FORMAS));
 export function montarCorpo(especie) {
-  const of = oficina();
+  const of = oficina({ miudas: especie === 'soldado' });   // é o que se vê em bando; nos outros o osso e o farrapo SÃO o contorno
   FORMAS[especie](of);
   return of.fechar();
 }
