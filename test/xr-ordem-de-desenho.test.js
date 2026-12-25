@@ -10,6 +10,9 @@
    Quest real falta processador, e só por distância trocava de programa 60 % mais
    no canhão. Fora de ordem é, então, desenhar algo a menos de UM QUARTO da
    distância de quem veio antes. O outro lado da conta está em test/xr-custo-por-comando.test.js.
+
+   O TAPETE DE GRAMA fica fora da conta de distância: ele é uma malha só por detalhe, com o centro na origem do mapa, e por
+   regra sai depois de todo sólido (js/xr/xrquality.js, `ordemDe`). Aqui se cobra isso dele.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -35,7 +38,7 @@ describe('ordem de desenho na sessão de VR', { skip: !CHROME && 'Chrome não en
         R.renderBufferDirect = function (c, s, g, m, o, k) {
           // fora do passe de sombra (lá o material é de profundidade) e uma vista só
           if (lista && !m.isMeshDepthMaterial && !m.isMeshDistanceMaterial && !m.transparent && s === S)
-            lista.push({ o, ro: o.renderOrder, chao: o === G.terrainMesh, ceu: !!o.isSky, m: m.id, cam: c,
+            lista.push({ o, ro: o.renderOrder, grama: o.name === 'tapeteDeGrama', chao: o === G.terrainMesh, ceu: !!o.isSky, m: m.id, cam: c,
               z: v.copy((o.boundingSphere || g.boundingSphere).center).applyMatrix4(o.matrixWorld).applyMatrix4(c.matrixWorldInverse).z * -1 });
           return rbd.call(R, c, s, g, m, o, k);
         };
@@ -44,18 +47,21 @@ describe('ordem de desenho na sessão de VR', { skip: !CHROME && 'Chrome não en
         for (let i = 0; i < 40 && !pronta; i++) await espera(50);
         R.render = orig; R.renderBufferDirect = rbd;
         const cam = pronta[0].cam, l = pronta.filter(d => d.cam === cam), i = l.findIndex(d => d.chao), ceu = l.findIndex(d => d.ceu);
-        const base = l.filter(d => d.ro === 0);
+        const base = l.filter(d => d.ro === 0 && !d.grama), grama = l.findIndex(d => d.grama), ultimoSolido = l.length - 1 - [...l].reverse().findIndex(d => d.ro === 0 && !d.grama);
         const perto = d => Math.max(0, d.z);   // centro atrás da câmera: é quem cerca o jogador
         const conta = fora => { let n = 0; for (let k = 1; k < base.length; k++) if (fora(perto(base[k - 1]), perto(base[k]))) n++; return n; };
         const foraDeOrdem = conta((antes, z) => z < antes - 0.5), trocas = conta((antes, z) => z < antes / 4 - 0.5);
-        return { n: l.length, base: base.length, foraDeOrdem, trocas, chao: i, opacosDepoisDoChao: l.slice(i + 1).filter(d => d.ro === 0).length, ceu };
+        return { n: l.length, base: base.length, faixas: new Set(base.map(d => Math.floor(Math.log(Math.max(1, d.z)) / Math.log(4)))).size, grama, ultimoSolido, foraDeOrdem, trocas, chao: i, opacosDepoisDoChao: l.slice(i + 1).filter(d => d.ro === 0).length, ceu };
       };
       const vr = await medir();
       await G.XR.exit(); await espera(800);
       return { vr, monitor: await medir() };
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.vr.base > 50 && r.vr.chao >= 0, 'cenário: quase nada na vista');
+    /* Pedia mais de 50 comandos; o cenário solto virou 8 comandos de lote (js/lotecena.js) e sobraram 44 na mesma vista.
+       O que faz a cena valer é ter coisa em várias distâncias. */
+    assert.ok(r.vr.base > 30 && r.vr.faixas >= 4 && r.vr.chao >= 0, `cenário: ${r.vr.base} comandos em ${r.vr.faixas} faixas de distância`);
+    assert.ok(r.vr.grama > r.vr.ultimoSolido, 'a grama saiu antes de quem a tapa');
     assert.equal(r.vr.opacosDepoisDoChao, 0, 'o chão saiu antes de quem o tapa');
     assert.ok(r.vr.ceu < 0 || r.vr.ceu > r.vr.chao, 'o céu tem de vir depois do chão');
     assert.ok(r.vr.trocas === 0, `${r.vr.trocas} de ${r.vr.base} desenhos fora da faixa de distância`);
