@@ -26,7 +26,12 @@ const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 
 /* ---------------- a malha que cresce ---------------- */
 export class Obra {
-  constructor() { this.n = 0; this.cabe(2048); this.sombra = []; this.liso = []; }
+  /* a malha nasce vazia (o three sorteia o nome dela: quem chama está em `noSeed`) e `fecha` a enche */
+  constructor(nome, mat, sombra) {
+    this.n = 0; this.cabe(2048); this.sombra = []; this.liso = [];
+    const m = this.m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    m.name = nome; m.receiveShadow = true; m.castShadow = sombra; m.matrixAutoUpdate = false;
+  }
   cabe(n) {
     const novo = (T_, k, velho) => { const a = new T_(n * k); if (velho) a.set(velho); return a; };
     this.pos = novo(Float32Array, 3, this.pos); this.nor = novo(Int8Array, 4, this.nor); this.cor = novo(Uint8Array, 4, this.cor); this.pele = novo(Uint8Array, 4, this.pele); this.uv = novo(Float32Array, 2, this.uv); this.cap = n;
@@ -85,9 +90,8 @@ export class Obra {
     for (let i = 0; i <= 3; i++) { const t = i / 3 * TAU, c = Math.cos(t), s = Math.sin(t), n = [0, 1, 2].map(k => u[k] * c + v[k] * s); for (const q of [a, b]) this.ponto(q[0] + n[0] * r, q[1] + n[1] * r, q[2] + n[2] * r, ...n, 0, 0, e, e.ao); }
     for (let i = 0; i < 3; i++) { const q = i0 + i * 2; this.tri(q, q + 2, q + 3, sombra); this.tri(q, q + 3, q + 1, sombra); }
   }
-  malha(nome, mat, sombra) {
-    if (!this.n) return null;
-    const g = new THREE.BufferGeometry(), n = this.n, idx = this.sombra.concat(this.liso);
+  fecha() {
+    const m = this.m, g = m.geometry, n = this.n, idx = this.sombra.concat(this.liso), so = this.sombra.length;
     g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 4), 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(this.cor.slice(0, n * 4), 4, true));
@@ -95,12 +99,8 @@ export class Obra {
     g.setAttribute('uv', new THREE.BufferAttribute(this.uv.slice(0, n * 2), 2));
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(Uint32Array.from(idx), 1) : new THREE.BufferAttribute(Uint16Array.from(idx), 1));
     g.computeBoundingBox(); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat), so = this.sombra.length;
-    m.name = nome; m.receiveShadow = true; m.castShadow = sombra && so > 0;
     // só o começo do índice faz sombra: chão, janela e letreiro não
     if (m.castShadow) { m.onBeforeShadow = () => g.setDrawRange(0, so); m.onAfterShadow = () => g.setDrawRange(0, Infinity); }
-    m.matrixAutoUpdate = false;
-    return m;
   }
 }
 

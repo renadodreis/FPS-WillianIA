@@ -16,10 +16,12 @@ const LOJAS = ['LAN', 'ACAI', 'SALAO', 'DEPOSITO', 'GAS', 'MERCADO', 'BARBEARIA'
 const NEON = { LAN: [1, 0.3, 0.85], ACAI: [0.7, 0.35, 1], BAILE: [0.25, 0.85, 1], BARBEARIA: [0.35, 0.6, 1] };
 const cruza = (a, u0, u1, y0, y1, d = 0) => u0 < a.u1 + d && u1 > a.u0 - d && y0 < a.y1 && y1 > a.y0;
 
-export function fachadas(K) {
+export function* fachadas(K) {
   const postes = K.moveis.filter(m => m.tipo === 'poste'), naFace = new Map();
   for (const m of K.moveis) if (m.parede) { const k = m.parede.casa + m.parede.face; if (!naFace.has(k)) naFace.set(k, []); naFace.get(k).push(m.parede); }
+  let feitas = 0;
   for (const c of K.casas) {
+    if (++feitas % 30 === 0) yield;
     if (c.uso === 'praca') continue;
     const r = sorteio(c.semente ^ 0xFACE), j = K.jeitos.get(c), rico = c.uso === 'mansao';
     for (const l of 'OLNS') {

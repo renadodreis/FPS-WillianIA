@@ -14,7 +14,6 @@
        de LONGE_MIUDO e não faz sombra.
      - `favelaFios`: a fiação e os alambrados, em linhas.
      - `favelaVagalumes`: o halo de cada lâmpada, só de noite.
-   Chame dentro de `noSeed`: objeto do three consome o Math.random semeado.
    ================================================================ */
 import * as THREE from 'three';
 import { Obra, E, clamp } from './favelaobra.js';
@@ -28,13 +27,61 @@ import { enfeitar } from './favelaenfeites.js';
 import { lugares } from './favelalugares.js';
 
 export const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
-/* ================================================================ */
+/* ================================================================
+   Todo objeto do three nasce aqui, dentro do `noSeed` de quem chama; o trabalho
+   (malha e textura) é de `monta`, um gerador: cada `next()` são poucos ms, o boot
+   os gasta cedendo a vez, e o que sobrar o primeiro `update` termina. Ele devolve
+   'malha' quando a geometria está pronta e só falta tinta
+   ================================================================ */
 export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false }) {
-  const casca = [new Obra(), new Obra()], miudo = [new Obra(), new Obra()], fios = [], halos = [], lampadas = [];
+  const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
+  mat.name = 'favela';
+  const casca = [0, 1].map(i => new Obra(`favelaCasca${i}`, mat, true)), miudo = [0, 1].map(i => new Obra(`favelaMiudo${i}`, mat, false)), fios = [], halos = [], lampadas = [];
   const zMeio = montada.lugar.z, B = z => (z < zMeio ? 0 : 1);
   const moveis = montada.moveis || moveisDaFavela(montada, heightAt), pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
   const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, lojas: 0, cartazes: 0 };
 
+  const cx = montada.lugar, ext = casas.reduce((q, c) => ({ x0: Math.min(q.x0, c.x0), x1: Math.max(q.x1, c.x1), z0: Math.min(q.z0, c.z0), z1: Math.max(q.z1, c.z1), y: Math.min(q.y, c.yBase) }), { x0: cx.x, x1: cx.x, z0: cx.z, z1: cx.z, y: Infinity });
+  const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
+  const pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, celular ? 0.5 : 1), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
+  const obras = [...casca, ...miudo], linhas = malhaDeFios(), brilho = malhaDeHalos(u), malhas = obras.map(o => o.m);
+
+  const monta = (function* () {
+    arruma(K); yield;
+    yield* paredes(K); yield;
+    chao(K); yield;
+    escadarias(K); longarinas(K); yield;
+    yield* enfeitar(K);        // antes das fachadas: a janela desvia do mural
+    lugares(K); yield;
+    yield* fachadas(K); yield;
+    yield* desenharMoveis(K); yield;
+    for (const o of obras) { o.fecha(); yield; }
+    linhas.enche(fios); brilho.enche(halos);
+    scene.add(...malhas, linhas.m, brilho.m);
+    yield 'malha';
+    yield* luz.pinta; yield* pilha.pinta; yield* atlas.pinta;
+  })();
+
+  const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO;
+  let falta = true;
+  return {
+    monta, malhas: [...malhas, linhas.m, brilho.m], uniforms: u, moveis, lampadas,
+    /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde.
+       `leve`: no headset cada malha é desenhada uma vez por olho, e o detalhe miúdo some na distância do celular */
+    update(camera, noite, ouro = 0, leve = false, t = performance.now() / 1000) {
+      if (falta) { while (!monta.next().done); falta = false; }
+      noite = Math.max(noite, ouro * 0.4);
+      u.uNoite.value = noite; u.uTempo.value = t % 3600;
+      brilho.m.visible = noite > 0.03;
+      _p.setFromMatrixPosition(camera.matrixWorld);
+      for (const o of miudo) o.m.visible = o.m.geometry.boundingBox.distanceToPoint(_p) < (leve ? LONGE_MIUDO_CELULAR : longe);
+      linhas.m.visible = linhas.m.geometry.boundingSphere.distanceToPoint(_p) < 160;
+    },
+  };
+}
+/* o que os desenhistas perguntam: quem tapa quem, de quem é a parede, onde é o jardim */
+function arruma(K) {
+  const { pecas, casas, montada } = K;
   /* as caixas por célula: dona da casa, vizinha que tapa, parede ao lado */
   const G = 4, grade = new Map();
   for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
@@ -66,46 +113,6 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   // o flanco da escada do campinho, que a quadra inteira vê: vira um mural só
   const campo = montada.marcos && montada.marcos.campinho, lances = campo ? pecas.filter(p => p.parte === 'degrau' && Math.abs(p.x0 - campo.x1) < 0.2 && p.z0 > campo.z0) : [];
   if (lances.length > 4) K.flanco = { x: lances[0].x0, z0: Math.min(...lances.map(p => p.z0)), z1: Math.max(...lances.map(p => p.z1)) + 2.6, y0: Math.min(...lances.map(p => p.y0)), y1: Math.max(...lances.map(p => p.y1)) };
-
-  paredes(K);
-  chao(K);
-  escadarias(K);
-  longarinas(K);
-  enfeitar(K);                 // antes das fachadas: a janela desvia do mural
-  lugares(K);
-  fachadas(K);
-  desenharMoveis(K);
-
-  /* ---------------- material e malhas ---------------- */
-  const cx = montada.lugar, ext = casas.reduce((q, c) => ({ x0: Math.min(q.x0, c.x0), x1: Math.max(q.x1, c.x1), z0: Math.min(q.z0, c.z0), z1: Math.max(q.z1, c.z1), y: Math.min(q.y, c.yBase) }), { x0: cx.x, x1: cx.x, z0: cx.z, z1: cx.z, y: Infinity });
-  const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
-  const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
-  mat.name = 'favela';
-  const pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, celular ? 0.5 : 1), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
-  const malhas = [], miudos = [];
-  casca.forEach((o, i) => { const m = o.malha(`favelaCasca${i}`, mat, true); if (m) malhas.push(m); });
-  miudo.forEach((o, i) => { const m = o.malha(`favelaMiudo${i}`, mat, false); if (m) { malhas.push(m); miudos.push(m); } });
-  const linhas = malhaDeFios(fios), brilho = malhaDeHalos(halos, u);
-  for (const m of [...malhas, linhas, brilho]) if (m) scene.add(m);
-
-  const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO, pinta = (function* () { yield* luz.pinta; yield* pilha.pinta; yield* atlas.pinta; })();
-  let falta = true;
-  return {
-    /* a tinta das texturas, em fatias de poucos ms: o boot as gasta cedendo a vez, e o que sobrar o 1º quadro termina */
-    pinta,
-    malhas: [...malhas, linhas, brilho].filter(Boolean), colisorVisual: malhas, uniforms: u, moveis, lampadas,
-    /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde.
-       `leve`: no headset cada malha é desenhada uma vez por olho, e o detalhe miúdo some na distância do celular */
-    update(camera, noite, ouro = 0, leve = false, t = performance.now() / 1000) {
-      if (falta) { while (!pinta.next().done); falta = false; }
-      noite = Math.max(noite, ouro * 0.4);
-      u.uNoite.value = noite; u.uTempo.value = t % 3600;
-      brilho.visible = noite > 0.03;
-      _p.setFromMatrixPosition(camera.matrixWorld);
-      for (const m of miudos) m.visible = m.geometry.boundingBox.distanceToPoint(_p) < (leve ? LONGE_MIUDO_CELULAR : longe);
-      linhas.visible = linhas.geometry.boundingSphere.distanceToPoint(_p) < 160;
-    },
-  };
 }
 /* ================================================================
    CHÃO: tira sobre o relevo, nunca grama. Na beira da estrada ele acompanha a
@@ -235,10 +242,8 @@ function longarinas(K) {
 /* ================================================================
    FIOS E HALOS
    ================================================================ */
-function malhaDeFios(fios) {
+function malhaDeFios() {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(fios.length ? fios : [0, 0, 0, 0, 0, 0], 3));
-  g.computeBoundingSphere();
   // fio de 2,5 cm: a partir de ~14 m ele é mais fino que o pixel, e some aos poucos em vez de virar rabisco preto
   const mat = new THREE.LineBasicMaterial({ color: 0x17181a, transparent: true, depthWrite: false });
   mat.onBeforeCompile = sh => {
@@ -247,17 +252,12 @@ function malhaDeFios(fios) {
   };
   const l = new THREE.LineSegments(g, mat);
   l.name = 'favelaFios'; l.matrixAutoUpdate = false;
-  return l;
+  return { m: l, enche(fios) { g.setAttribute('position', new THREE.Float32BufferAttribute(fios, 3)); g.computeBoundingSphere(); } };
 }
 /* o halo de cada lâmpada e janela acesa: de longe, é ele que faz o morro virar um
    enxame. Cresce de perto e nunca passa de um borrão */
-function malhaDeHalos(halos, u) {
-  // sete números por halo: onde, cor e tamanho
-  const n = halos.length / 7, pos = new Float32Array(n * 3), cor = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = halos[i * 7 + k]; for (let k = 0; k < 4; k++) cor[i * 4 + k] = halos[i * 7 + 3 + k]; }
+function malhaDeHalos(u) {
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aHalo', new THREE.BufferAttribute(cor, 4));
-  g.computeBoundingSphere();
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: { uNoite: u.uNoite, uTempo: u.uTempo }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `attribute vec4 aHalo; varying vec3 vCor; uniform float uNoite; uniform float uTempo;
@@ -277,5 +277,9 @@ function malhaDeHalos(halos, u) {
       }`,
   }));
   m.name = 'favelaVagalumes'; m.visible = false; m.renderOrder = 2; m.matrixAutoUpdate = false;
-  return m;
+  return { m, enche(halos) {                                           // sete números por halo: onde, cor e tamanho
+    const n = halos.length / 7, pos = new Float32Array(n * 3), cor = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = halos[i * 7 + k]; for (let k = 0; k < 4; k++) cor[i * 4 + k] = halos[i * 7 + 3 + k]; }
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aHalo', new THREE.BufferAttribute(cor, 4)); g.computeBoundingSphere();
+  } };
 }

@@ -20,6 +20,7 @@ async function favelaDesenhada(semente = 424242, { celular = false, guarda = tru
   const THREE = await import('three'), F = await importar('favela.js'), D = await importar('faveladesenho.js');
   const t = await Bots.createBotTerrain(semente), m = F.montadaDe(t.heightAt);
   const desenho = D.desenharFavela({ scene: new THREE.Scene(), montada: m, heightAt: t.heightAt, csmMat: x => x, celular });
+  while (desenho.monta.next().value !== 'malha');             // a tinta não interessa aqui
   const pronta = { t, m, desenho, THREE, malhas: desenho.malhas.filter(q => q.isMesh) };
   if (guarda) prontas.set(chave, pronta);
   return pronta;

@@ -74,10 +74,12 @@ export const faixaEm = (c, j, lado, y) => faixas(c, j, lado).find(q => y >= q[0]
 
 /* ---------------- a obra ---------------- */
 const NAO_E_CASA = new Set(['degrau', 'passarela', 'prancha', 'soleira', 'balcao', 'altar', 'mesa', 'sofa', 'caixadagua', 'churrasqueira', 'piscina', 'banco', 'canteiro', 'poste', 'telha', 'bloco', 'frade', 'barricada', 'divisa', 'muro', 'verga', 'pilar', 'cercaviva', 'som', 'palco', 'mesadesom', 'barraca']);
-export function paredes(K) {
+export function* paredes(K) {
   const { casca, B, pecas, heightAt, flanco, jardim } = K;
   K.pes = new Map();                                                // onde começou cada face que escurece no pé: a pichação por cima repete a sombra dela
+  let feitas = 0;
   for (const b of pecas) {
+    if (++feitas % 300 === 0) yield;
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
     const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte);
     for (const l of 'LONSTB') {

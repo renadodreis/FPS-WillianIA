@@ -349,8 +349,10 @@ function barril(q, d, c) {
 
 /* quem se vê de longe vai na casca, com sombra */
 const NA_CASCA = new Set(['torreSom', 'carrocinha', 'ofuro', 'mesaFogo', 'caixadagua', 'puxadinho', 'cobertura', 'espera', 'sacada', 'portico', 'sacos', 'latao', 'fogueira', 'poste', 'piscininha', 'leao', 'palmeira', 'letreiro', 'gol', 'alambrado', 'arvore', 'guardasol', 'reservatorio', 'tanqueLaje', 'caracol', 'guarita', 'trelica']);
-export function desenharMoveis(K) {
+export function* desenharMoveis(K) {
+  let feitos = 0;
   for (const m of K.moveis) {
+    if (++feitos % 150 === 0) yield;
     const f = DESENHO[m.tipo]; if (!f) continue;
     const o = (NA_CASCA.has(m.tipo) && !m.dentro ? K.casca : K.miudo)[K.B(m.z)], sem = Math.floor(Math.abs(m.x * 17 + m.z * 31)) & 255;
     // móvel de dentro recebe a luz da casa; o de fora, a da rua

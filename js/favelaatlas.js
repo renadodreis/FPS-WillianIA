@@ -275,7 +275,7 @@ function* pintaAtlas(t, escala) {
     }
     ARTE[n][2](p);
     for (const g of [cor, luz]) g.restore();
-    if (++k % 8 === 0) yield;
+    if (++k % 8 === 0) { cor.getImageData(0, 0, 1, 1); luz.getImageData(0, 0, 1, 1); yield; }          // ler um pixel obriga a tela a pintar já o que recebeu: senão tudo cai na última leitura
   }
   // um pixel por vez, em 32 bits: RGB de uma tela, o vermelho da outra no alfa; a textura começa embaixo
   const D = new Uint32Array(d.buffer), T = 256;

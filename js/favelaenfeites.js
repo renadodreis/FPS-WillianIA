@@ -31,7 +31,7 @@ const porFora = (K, a, b, barriga) => {
   return true;
 };
 
-export function enfeitar(K) { fiacao(K); lajes(K); festa(K); murais(K); placas(K); cruzes(K); mato(K); pipas(K); }
+export function* enfeitar(K) { for (const f of [fiacao, lajes, festa, murais, placas, cruzes, mato, pipas]) { f(K); yield; } }
 
 /* ---------------- a gambiarra: poste a poste, poste a casa, e o novelo ---------------- */
 function fiacao(K) {
