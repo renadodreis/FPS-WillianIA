@@ -61,6 +61,7 @@ function collectTextures(material, out) {
 export function createPrewarm({ renderer, scene, camera, alvo = null }) {
   const warmed = new Set();          // uuids já linkados
   const queue = [];                  // raízes que chegaram em hora ruim
+  let emCurso = 0;                   // as que o flush já tirou da fila e ainda não aqueceu
   const stats = { runs: 0, materials: 0, textures: 0, errors: 0, lastMs: 0, variantes: 0 };
 
   function collectNew(root) {
@@ -223,9 +224,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
     async flush() {
       const totals = { materials: 0, textures: 0, ms: 0, skipped: true };
       const roots = queue.splice(0, queue.length);
-      roots.push(scene);
+      roots.push(scene); emCurso += roots.length;
       for (const root of roots) {
-        const r = await warmRoot(root);
+        const r = await warmRoot(root); emCurso--;
         totals.materials += r.materials;
         totals.textures += r.textures;
         totals.ms += r.ms;
@@ -238,6 +239,6 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
        relinka o programa. Esquecer o que foi aquecido força novo warm. */
     invalidate() { warmed.clear(); },
 
-    get stats() { return { ...stats, queued: queue.length, warmed: warmed.size }; },
+    get stats() { return { ...stats, queued: queue.length + emCurso, warmed: warmed.size }; },
   };
 }

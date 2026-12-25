@@ -333,6 +333,7 @@ export function peleDaFavela(THREE, mat, { pilha, atlas, luz }) {
   };
   const chave = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => `${chave()}|favela`;
+  mat.uniforms = u;   // é onde js/prewarm.js e js/xr/multiview.js acham as texturas: sem isto subiam todas no primeiro quadro com o morro à vista
   mat.needsUpdate = true;
   return u;
 }

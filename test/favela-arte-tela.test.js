@@ -24,7 +24,9 @@
    5. sinal da distância trocado, como nasceu (`- vViewPosition.z`, js/pelefavela.js; no three o z dela já é
       positivo à frente): tinta, cômodo e lâmpada saem com 100 % da luz de perto (70 %, 35 % e 179 % no lugar);
    6. sem o teto da parede debaixo da lâmpada (`favLuz += rua`, idem): 3,02 de noite e 1,87 no fim da tarde (0,99 nas duas no lugar);
-   7. halo apagando a 420 m e pela profundidade, como nasceu (`malhaDeHalos`, js/faveladesenho.js): com o enxame inteiro além dos 300 m, 0 de frente e 2 938 com a cabeça virada (a 200 m, 6 938); com a cabeça parada ou virada, 0 e 0 no lugar.
+   7. halo apagando a 420 m e pela profundidade, como nasceu (`malhaDeHalos`, js/faveladesenho.js): com o enxame inteiro além dos 300 m, 0 de frente e 2 938 com a cabeça virada (a 200 m, 6 938); com a cabeça parada ou virada, 0 e 0 no lugar;
+   8. o enxame posto na cena só na primeira noite, fora do aquecimento do menu (idem): 83 programas de noite contra 82 de dia;
+   9. `mat.uniforms = u` arrancado (js/pelefavela.js): 4,9 milhões de pixels de textura sobem no primeiro quadro com o morro à vista (0,01 no lugar).
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -40,6 +42,10 @@ async function medir() {
   const malhas = D.malhas.filter(q => q.isMesh), rc = new T.Raycaster(); malhas.forEach(q => q.updateWorldMatrix(true, true));
   const bate = (o, d, ate) => { rc.set(o, d); rc.far = ate; const h = rc.intersectObjects(malhas, false)[0]; return h ? h.distance : Infinity; };
   const luzes = () => { let n = 0; MP.scene.traverseVisible(o => { if (o.isLight) n++; }); return n; };
+  /* O AQUECIMENTO DO JOGO acaba antes de se medir. Ele começa no primeiro quadro do boot e anda entre um quadro e outro; esta função,
+     que não solta a linha, o deixava parado no meio, e o anoitecer "compilava" dois programas (o enxame e o halo) que nenhum jogador
+     vê compilar: quem está no menu já os tem prontos quando aperta JOGAR. */
+  for (const t = performance.now(); (!G.prewarm.stats.runs || G.prewarm.stats.queued) && performance.now() - t < 60000;) await new Promise(ok => setTimeout(ok, 50));
   /* o quadro visto de `o` para `p` */
   const quadro = (o, p) => {
     G.state.cinematic = false; MP.player.pos.set(o.x, MP.groundAt(o.x, o.z, o.y), o.z); G.tick(0.016); G.state.cinematic = true;
@@ -66,10 +72,9 @@ async function medir() {
     let n = 0, l = 0, claro = 0, m = 0, r = 0; for (let y = V[2]; y < V[3]; y++) for (let x = V[0]; x < V[1]; x++) { const k = lum(x, y); if (x >= M[0] && x < M[1] && y >= M[2] && y < M[3]) { n++; l += k; if (k > 190) claro++; } else if (x < D[0] || x >= D[1] || y < D[2] || y >= D[3]) { m++; r += k; } }
     return { quem: `${v.c.id} ${v.porta ? 'porta' : 'janela'} ${v.a.face} em ${[v.p.x, v.p.y - MP.heightAt.favela.y0, v.p.z].map(k => k.toFixed(1)).join(' ')} a ${v.d} m`, n, luz: Math.round(l / n), claro: +(claro / n).toFixed(3), parede: Math.round(r / m) };
   };
-  hora(0.42); const dia = vaos.map(ler);
-
-  /* da boca do morro, olhando para cima: o que o morro custa por quadro e o que acende */
+  /* da boca do morro, olhando para cima: o que chegar lá pela primeira vez põe na placa, o que o morro custa por quadro e o que acende */
   const y0 = MP.heightAt.favela.y0, olho = new T.Vector3(452, MP.heightAt(452, 22.5) + 1.65, 22.5), alto = new T.Vector3(490, y0 + 12, 22.5), grupo = D.malhas;
+  hora(0.42); const chegada = primeiraVista(), dia = vaos.map(ler);
   const custo = () => { R.info.autoReset = false; R.info.reset(); MP.composer.render(); const r = { comandos: R.info.render.calls, tri: R.info.render.triangles }; R.info.autoReset = true; return r; };
   const sem = f => { const pai = grupo[0].parent; for (const q of grupo) pai.remove(q); const r = f(); pai.add(...grupo); return r; };
   const acesos = q => { let n = 0; for (let i = 0; i < q.b.length; i += 4) if (q.b[i] * 0.2126 + q.b[i + 1] * 0.7152 + q.b[i + 2] * 0.0722 > 70) n++; return n / (q.w * q.h); };
@@ -78,7 +83,16 @@ async function medir() {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
     noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) };
   }
-  return { dia, noite, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+  return { dia, chegada, noite, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+
+  /* texturas (em milhões de pixels) e programas que sobem no primeiro quadro que mostra o morro */
+  function primeiraVista() {
+    const pai = grupo[0].parent, nomes = ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D']; for (const q of grupo) pai.remove(q); quadro(olho, alto); pai.add(...grupo);
+    let px = 0; const antes = R.info.programs.length;
+    for (const n of nomes) { const f = gl[n], k = n.endsWith('3D') ? 5 : 4; gl[n] = function (...a) { const im = a[a.length - 1]; px += im && im.width ? im.width * im.height : (a[k] || 0) * (a[k + 1] || 0) * (k === 5 ? a[7] || 0 : 1); return f.apply(this, a); }; }
+    quadro(olho, alto); for (const n of nomes) delete gl[n];
+    return { Mpx: +(px / 1e6).toFixed(3), programas: R.info.programs.length - antes };
+  }
 
   /* as luzes do morro na vista de 300 m do celular e do headset, de frente e com a cabeça virada 40°: luz somada no quadro,
      com todas elas logo depois do fim da vista e com o morro no meio dela */
@@ -133,6 +147,10 @@ describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado
     // sobra o cômodo de parede clara visto de perto, com o sol entrando
     assert.ok(estoura.length <= l.length * 0.03, `${estoura.length} de ${l.length} vãos estourados: ${estoura.slice(0, 6).map(diz).join(' | ')}`);
     assert.ok(l[0].luz - l[0].parede < 80, diz(l[0]));
+  });
+  /* ele fica a 445 m do nascimento e fora dos planos do menu: sem aquecer, tudo subia com o jogador já andando */
+  it('a primeira vista do morro não manda textura nem programa para a placa', t => {
+    t.diagnostic(JSON.stringify(r.chegada)); assert.ok(r.chegada.Mpx < 0.5, `${r.chegada.Mpx} milhões de pixels de textura`); assert.equal(r.chegada.programas, 0, 'programas');
   });
   it('de noite o morro acende sem luz nova e sem compilar nada', t => {
     const { dia, noite, dia2, noite2 } = r.noite;

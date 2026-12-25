@@ -133,6 +133,15 @@ describe('prewarm — fila de assets tardios', () => {
     assert.equal(pw.stats.queued, 0);
   });
 
+  /* o menu só corta de plano com a fila vazia (`mayTour`, game.js): ela dizia zero assim que o flush começava */
+  it('enquanto o flush trabalha, a fila não diz que acabou', async () => {
+    let solta; const renderer = fakeRenderer(); renderer.compileAsync = () => new Promise(r => { solta = r; });
+    const pw = P.createPrewarm({ renderer, scene: node([node([], mat())]), camera });
+    pw.schedule(node([node([], mat())]));
+    const f = pw.flush(); assert.equal(pw.stats.queued, 2); solta(); await new Promise(setImmediate);
+    assert.equal(pw.stats.queued, 1, 'a cena ainda não foi aquecida'); solta(); await f; assert.equal(pw.stats.queued, 0);
+  });
+
   it('flush com fila vazia ainda cobre a cena principal', async () => {
     const renderer = fakeRenderer();
     const root = node([node([], mat())]);
