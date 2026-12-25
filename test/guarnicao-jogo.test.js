@@ -7,6 +7,8 @@
 
    ÂNCORAS: o piso DESENHADO debaixo de cada posto (raio nas malhas, não a lista de
    pisos), a vida do veículo, a vida do jogador e o que está escrito na tela.
+   Com o dono do morro no jogo (js/chefe.js) ele conta como mais um e cai primeiro: aqui
+   se mede a guarnição.
    Portas 29042 e 29043.
    ================================================================ */
 'use strict';
@@ -27,6 +29,7 @@ const PREPARA = () => {
     usar() { for (const t of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(t, { code: 'KeyE', key: 'e', bubbles: true })); window.QA.tick(2); },
     ate(s, fim) { for (let i = 0; i < s * 60; i++) { G.tick(1 / 60); if (fim(i / 60)) return i / 60; } return null; },
     deNovo() { P.health = 0; P.dead = true; return G.restartMatch(); },
+    semChefe() { const C = G.Chefe; for (let i = 0; C && C.e.alive && i < 60; i++) { Object.assign(C.estado, { indo: null, mudou: true, desde: -99 }); C.e.damage(200, C.e.group.position.clone(), new MP.THREE.Vector3(1, 0, 0), false); window.QA.tick(6); } },
     matar(quem) { for (const e of quem) if (e.alive) e.damage(1e4, e.group.position.clone(), new MP.THREE.Vector3(1, 0, 0), false); },
   };
 };
@@ -51,14 +54,14 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
         const h = raio.intersectObjects(malhas, false)[0], d = h ? h.distance - 1.2 : 99;
         if (Math.abs(d) > 0.12) fora.push(`${e.name}: piso desenhado a ${d.toFixed(2)} m do pé`);
       }
-      const out = { n: M.tropa.length, vivos: M.restam, fora };
+      const out = { n: M.tropa.length, total: M.total, vivos: M.restam, fora };
       K.por(400, -90); window.QA.tick(20); out.longe = K.placar();
       K.por(485, 27.6); window.QA.tick(20); out.dentro = K.placar();
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.n >= 32 && r.vivos === r.n, `${r.vivos} de ${r.n}`); assert.deepEqual(r.fora, []);
-    assert.equal(r.longe, ''); assert.match(r.dentro, new RegExp(`MORRO DO VAGALUME · FALTAM ${r.n}`));
+    assert.ok(r.n >= 32 && r.vivos === r.total, `${r.vivos} de ${r.total}`); assert.deepEqual(r.fora, []);
+    assert.equal(r.longe, ''); assert.match(r.dentro, new RegExp(`MORRO DO VAGALUME · FALTAM ${r.total}`));
   });
 
   it('chegou perto, o foguete sobe de verdade, o aviso aparece, e a bala fere', async t => {
@@ -116,7 +119,7 @@ describe('Guarnição do morro no jogo solo', { skip: !CHROME && 'Chrome não en
       const { G } = window.QA, { M } = K, s = G.Structures.chestSpots.find(b => b.trancado), pontos = () => +K.texto('scoreVal').replace(/\D/g, ''), casa = M.tropa.map(e => [e.guarda.x, e.guarda.y, e.guarda.z]), out = { baus: G.Structures.chestSpots.filter(b => b.trancado).length };
       K.deNovo(); K.por(s.x - 1.2, s.z, M.tropa.find(e => e.guarda.papel === 'portao' && e.guarda.y > 50).guarda.y + 3.4);
       out.noAndar = Math.abs(K.P.pos.y - s.y); K.P.invulnUntil = 1e12; K.usar(); out.trancado = [s.cheio, K.texto('centerMsg')];
-      K.matar(M.tropa.slice(1)); window.QA.tick(40); out.falta = [K.placar(), M.dominado]; const antes = pontos(); K.matar(M.tropa); window.QA.tick(40); out.banner = K.banner(); out.ganhou = pontos() - antes; out.placar = K.placar(); out.dominado = M.dominado;
+      K.semChefe(); K.matar(M.tropa.slice(1)); window.QA.tick(40); out.falta = [K.placar(), M.dominado]; const antes = pontos(); K.matar(M.tropa); window.QA.tick(40); out.banner = K.banner(); out.ganhou = pontos() - antes; out.placar = K.placar(); out.dominado = M.dominado;
       K.usar(); out.abriu = !s.cheio;
       out.deNovo = K.deNovo(); window.QA.tick(20);
       Object.assign(out, { vivos: M.restam, foraDoPosto: M.tropa.filter((e, i) => Math.hypot(e.group.position.x - casa[i][0], e.group.position.y - casa[i][1], e.group.position.z - casa[i][2]) > 2.5).length, livre: M.dominado, alarme: M.alarme.ligado, placarDepois: K.placar(), cheio: s.cheio });

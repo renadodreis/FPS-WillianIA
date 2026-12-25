@@ -5,6 +5,7 @@
    é o que está no painel. Aqui o morro inteiro roda sem o contador na página, o foguete
    sobe para quem chega, a bala fere, e o painel diz o que vale AGORA. O que cada soldado
    decide está em test/guarnicao.test.js; a fiação da tela, em test/guarnicao-jogo.test.js.
+   Com o dono do morro no jogo (js/chefe.js), ele cai antes de se contar a guarnição.
    Porta 29044.
    ================================================================ */
 'use strict';
@@ -26,6 +27,7 @@ describe('Guarnição do morro no VR', { skip: !CHROME && 'Chrome não encontrad
         olhar(x, z, ax, az) { P.pos.set(x, G.groundAt(x, z, 999), z); P.vel.set(0, 0, 0); dev.position.set(0, 1.62, 0); q.setFromEuler(new T.Euler(0, Math.atan2(x - ax, z - az), 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w); },
         /* quanto levou até `f`, em segundos de relógio */
         ate: async (s, f) => { const t0 = performance.now(); while (performance.now() - t0 < s * 1000) { if (f()) return (performance.now() - t0) / 1000; await V.espera(30); } return null; },
+        async semChefe() { const C = G.Chefe; for (let i = 0; C && C.e.alive && i < 60; i++) { Object.assign(C.estado, { indo: null, mudou: true, desde: -99 }); C.e.damage(200, C.e.group.position.clone(), new T.Vector3(1, 0, 0), false); await V.espera(110); } },
         matar(n) { for (const e of V.M.tropa) if (n && e.alive) { n--; e.damage(1e4, e.group.position.clone(), new T.Vector3(1, 0, 0), false); } } };
     });
     await new Promise(f => setTimeout(f, 6500));               // a missão da abertura sai do painel
@@ -46,7 +48,7 @@ describe('Guarnição do morro no VR', { skip: !CHROME && 'Chrome não encontrad
 
   it('com o último, o painel diz que o morro é seu, sem esperar a vez atrás de quanto faltava', async t => {
     const r = await h.play(async () => {
-      const { M, P, G } = V, out = {}; P.invulnUntil = 1e9; await V.ate(20, () => !V.painel());
+      const { M, P, G } = V, out = {}; P.invulnUntil = 1e9; await V.semChefe(); await V.ate(20, () => !V.painel());
       V.matar(M.tropa.length - 3); out.tres = await V.ate(4, () => /FALTAM 3/.test(V.painel()));
       V.matar(2); out.um = await V.ate(4, () => /FALTA UM/.test(V.painel()));
       V.matar(1); out.seu = await V.ate(8, () => /MORRO DOMINADO/.test(V.painel())); out.dominado = M.dominado; out.erros = G.errors.length;
