@@ -19,7 +19,7 @@ import * as THREE from 'three';
 import { Obra, E, clamp } from './favelaobra.js';
 import { PELE as P, TRACO as T, CIMENTO, pilhaDePeles, mapaDeLuz, peleDaFavela } from './pelefavela.js';
 import { atlasDaFavela } from './favelaatlas.js';
-import { moveisDaFavela, doEixo } from './favelamoveis.js';
+import { doEixo } from './favelamoveis.js';
 import { degrausDaEscadaria, folgaDaEscadaria, topoDaEscadaria } from './favela.js';
 import { SOBE, deQuintal, jeitoDaCasa, paredes } from './favelaparede.js';
 import { fachadas } from './favelafachada.js';
@@ -27,7 +27,7 @@ import { desenharMoveis } from './favelapecas.js';
 import { enfeitar } from './favelaenfeites.js';
 import { lugares } from './favelalugares.js';
 
-export const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
+const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
 /* A TINTA SAI EM OUTRO NÚCLEO (js/favelaoficina.js) enquanto a malha se monta aqui: era quase metade do tempo do morro no
    carregamento. Onde não há worker com tela, ou se ele falhar ou calar por 20 s, `monta` pinta aqui mesmo, como antes. */
 function abrirOficina(escala) {
@@ -53,7 +53,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const casca = [0, 1].map(i => new Obra(`favelaCasca${i}`, mat, true)), miudo = [0, 1].map(i => new Obra(`favelaMiudo${i}`, mat, false)), fios = [], halos = [], lampadas = [];
   for (const o of miudo) o.leve = celular;                    // no telefone, sem peitoril nem bojo de lâmpada: têm 1 ou 2 px
   const zMeio = montada.lugar.z, B = z => (z < zMeio ? 0 : 1);
-  const moveis = montada.moveis || moveisDaFavela(montada, heightAt), pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
+  const moveis = montada.moveis, pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
   const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, cartazes: 0, reservas: [], usadas: [] };      // `reservas`: pedaço de parede já ocupado, de que a janela desvia; `usadas`: pichação e cartaz, e onde estão
   const rotas = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
   /* metros até o caminho mais perto, no plano (9 = longe) */

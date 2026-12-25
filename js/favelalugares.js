@@ -8,7 +8,7 @@ import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao } from './favelaatlas.js';
 import { AO_PE, MURO_NOBRE, PILAR, vaosDoMuro, vaoDeRipa, tintaAvulsa } from './favelaparede.js';
-import { bandeirinhas } from './favelaenfeites.js';
+import { bandeirinhas, bulbo, cordao, quente } from './favelaenfeites.js';
 import { lugar } from './favelapecas.js';
 import { TIPOS } from './favelamoveis.js';
 import { CARTAZES, PICHO, nova } from './favelafachada.js';
@@ -17,18 +17,6 @@ const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
 
 export function lugares(K) { luzDaEscadaria(K); comodos(K); terreoDoChefe(K); salaDoChefe(K); cobertura(K); jardim(K); baile(K); mirante(K); caixaDoMorro(K); muroNobre(K); arrimos(K); pichacoes(K); }
-
-/* lâmpada pendurada: uma gota de três triângulos (são centenas) */
-export function bulbo(o, [x, y, z], e) { if (!o.leve) o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
-/* cordão com barriga: o fio e uma lâmpada a cada `passo` */
-export function cordao(K, o, a, b, barriga, passo, cor) {
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / passo)), em = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];
-  for (let i = 0; i < n; i++) {
-    K.fios.push(...em(i / n), ...em((i + 1) / n));
-    const s = em((i + 0.5) / n), [hex, rgb] = cor(i); bulbo(o, s, E(P.LISO, hex, { luz: 0.9 })); K.halos.push(s[0], s[1] - 0.08, s[2], ...rgb, 0.55);
-  }
-}
-export const quente = () => [0xffc27a, [1, 0.68, 0.32]];
 
 /* ---------------- dentro das casas: o que se pendura na parede e o que se estende no chão ---------------- */
 const PENDURA = [['quadro', 0.80, 0.56], ['cFUTEBOL', 0.46, 0.61], ['cBAILE', 0.46, 0.61], ['quadro', 0.80, 0.56], ['cGATO', 0.46, 0.61]];
@@ -283,7 +271,7 @@ function muroNobre(K) {
 
 /* desenho com alfa em cima de uma peça avulsa: repete a tinta, a semente e a sombra de pé que ela tem ali. Devolve
    falso se a face não foi desenhada */
-export function naAvulsa(K, p, l, arte, u0, u1, y0, y1, { luz = 0, d = 0.006, uv = uvDaArte(arte) } = {}) {
+function naAvulsa(K, p, l, arte, u0, u1, y0, y1, { luz = 0, d = 0.006, uv = uvDaArte(arte) } = {}) {
   const pe = K.pes.get([p.parte + l, p.x0, p.y0, p.z0].join()), [pele, cor] = tintaAvulsa(p), x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, ao = v => AO_PE + (1 - AO_PE) * clamp((v - pe) / (p.y1 - pe), 0, 1);
   if (pe === undefined) return false;
   K.casca[K.B(x ? (u0 + u1) / 2 : f)].face(l, f + s * d, u0, u1, y0, y1, E(P.SOBRE + pele, cor, { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE, luz, ao0: ao(y0), ao: ao(y1) }), uv);

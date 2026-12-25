@@ -920,7 +920,7 @@ function montar(fav, heightAt) {
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
     lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, bocas, ladeiras, arrimos, frades: L.frades, marcos: { ...L.marcos, torre }, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
   reservas.set(montada, () => reservar(montada, fav, heightAt));
-  montada.moveis = moveisDaFavela(montada, heightAt);
+  montada.moveis = moveisDaFavela(montada, heightAt, q => livreParaMovel(montada, q));
   for (const m of montada.moveis) {
     for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
     const t = TIPOS[m.tipo].topo; if (!t) continue;

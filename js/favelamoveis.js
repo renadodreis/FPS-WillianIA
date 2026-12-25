@@ -10,10 +10,8 @@
    FOLGA_BECO da linha de `caminhos`, fora do vão das portas, da chegada das
    passarelas e do posto dos guardas.
    ================================================================ */
-import { livreParaMovel } from './favela.js';
-
 const PI = Math.PI, ESP = 0.2;
-export const FOLGA_BECO = 0.78;
+const FOLGA_BECO = 0.78;
 /* nada do morro fica mais perto do eixo da pista: é o recuo das casas (FAVELA.RECUO) */
 export const RECUO = 11.5;
 /* metros até o eixo da pista: negativo do outro lado dela, Infinity onde a pista não alcança */
@@ -162,14 +160,8 @@ export function entrada({ caminhos, entradas }) {
   return e;
 }
 
-const cache = new WeakMap();
-/* `heightAt` assenta o que fica no chão de terra; sem ele a cota sai dos nós do caminho */
-export function moveisDaFavela(montada, heightAt = null) {
-  if (!cache.has(montada)) cache.set(montada, mobiliar(montada, heightAt));
-  return cache.get(montada);
-}
-
-function mobiliar(montada, heightAt) {
+/* `heightAt` assenta o que fica no chão de terra; `deixaPassar(caixa)` diz se ela não fecha nenhuma passagem (js/favela.js, livreParaMovel) */
+export function moveisDaFavela(montada, heightAt, deixaPassar) {
   const out = [], pecas = montada.pecas.filter(p => !p.movel), linha = linhaDosCaminhos(montada.caminhos);
   // paredes por célula de 4 m: toda pergunta de lugar é local
   const G = 4, grade = new Map();
@@ -182,11 +174,6 @@ function mobiliar(montada, heightAt) {
   /* chegada de passarela, prancha e escada: 0,8 m em volta da ponta do piso */
   const naPorta = (x, z, hx, hz, y) => portas.some(p => Math.abs(p.y - y) < 1.5 && x - hx < p.x1 && x + hx > p.x0 && z - hz < p.z1 && z + hz > p.z0);
 
-  /* cota do chão; sem o relevo, a dos nós do caminho em volta */
-  const chao = heightAt || ((x, z) => {
-    let s = 0, w = 0; for (const n of montada.caminhos.nos) { const d = Math.hypot(n.x - x, n.z - z); if (d < 9) { const k = 1 / (0.05 + d * d) ** 2; s += n.y * k; w += k; } }
-    return w ? s / w : montada.casas[0].y0;
-  });
   /* esta peça deixaria um canto em que o corpo cabe e de onde não sai (cai-se nele da laje de cima)? São os pedaços
      de chão em volta dela, sem ela e com ela: se aumentam, ela fechou um */
   function fechaCanto(caixas, y) {
@@ -210,15 +197,15 @@ function mobiliar(montada, heightAt) {
     const [hx, hz] = pegada(tipo, giro);
     if (y === null) {
       let alta = -Infinity; y = Infinity;
-      for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const h = chao(x + i * hx, z + k * hz); y = Math.min(y, h); alta = Math.max(alta, h); }
+      for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const h = heightAt(x + i * hx, z + k * hz); y = Math.min(y, h); alta = Math.max(alta, h); }
       if (alta - y > ladeira) return null;
-    } else if (chao(x, z) > y + 0.1) return null;                    // na laje que entra pela encosta, debaixo da terra não se põe nada
+    } else if (heightAt(x, z) > y + 0.1) return null;                    // na laje que entra pela encosta, debaixo da terra não se põe nada
     // o eixo é convexo para fora do morro: o ponto da pegada mais perto dele é sempre um canto
     const copa = TIPOS[tipo].copa || 0;
     if (x < 505 && [[-hx, -hz], [-hx, hz], [hx, -hz], [hx, hz]].some(([a, b]) => doEixo(heightAt, x + a, z + b) - copa < RECUO)) return null;
     if (!livre && (ocupado(x - hx + 0.02, x + hx - 0.02, y + 0.06, y + alto, z - hz + 0.02, z + hz - 0.02) || linha.barra(x, z, hx, hz, y, folga) || naPorta(x, z, hx, hz, y))) return null;
     const m = { tipo, x, y, z, giro, ...extra, caixas: [...TIPOS[tipo].caixas, ...((extra.trafo && TIPOS[tipo].trafo) || [])].map(c => caixaNoMundo(c, x, y, z, giro)) };
-    if (!m.caixas.every(q => livreParaMovel(montada, q)) || (!livre && fechaCanto(m.caixas, y))) return null;
+    if (!m.caixas.every(deixaPassar) || (!livre && fechaCanto(m.caixas, y))) return null;
     out.push(m);
     // o próximo não entra na pegada deste, nem debaixo do tampo da mesa
     entra({ x0: x - hx, x1: x + hx, y0: y, y1: y + alto, z0: z - hz, z1: z + hz, caixas: m.caixas });
@@ -254,7 +241,7 @@ function mobiliar(montada, heightAt) {
   }
   /* passagem que não é linha de caminho (carro, boca do pórtico): nenhum móvel entra */
   const reserva = (x0, x1, z0, z1, y) => entra({ x0, x1, y0: y - 1, y1: y + 2.4, z0, z1 });
-  const A = { poe, encosta, espalha, ocupado, linha, pecas, chao, out, reserva, cel, grade };
+  const A = { poe, encosta, espalha, ocupado, linha, pecas, chao: heightAt, out, reserva, cel, grade };
   marcos(montada, A);                      // primeiro os lugares: o resto se arruma em volta deles
   casas(montada, A); naFachada(montada, A); becos(montada, A);
   return out;

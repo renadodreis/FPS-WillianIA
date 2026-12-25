@@ -22,8 +22,8 @@
    assunto (`canal`) toma o lugar do anterior, e a espera tem validade: "Veículo
    ocupado!" de cinco segundos atrás mente.
    ================================================================ */
-export const PRIO = Object.freeze({ nota: 1, evento: 2, perigo: 3, vitoria: 4 });
-export const LEITURA_MS = 2200, ITENS_MS = 2800;
+const PRIO = Object.freeze({ nota: 1, evento: 2, perigo: 3, vitoria: 4 });
+const LEITURA_MS = 2200, ITENS_MS = 2800;
 export const PERIGO = /⚠|EM CHAMAS|SEM MUNIÇÃO|COLETE QUEBROU/, URGE = /⚠|EM CHAMAS/;
 export const BOTAO = 'botao';   // o `canal` de quem responde a um botão
 const VALE_MS = { 1: 4500, 2: 20000, 3: 6000, 4: 60000 }, FILA = { 1: 2, 2: 4, 3: 2, 4: 1 };

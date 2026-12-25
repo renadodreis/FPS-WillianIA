@@ -275,7 +275,7 @@ export const DICA_SOBE = 0.37, DICA_ESCALA = 0.72;
    perto: 52 % dos quadros de uma luta. Se fosse cobrir, o aviso pousa logo acima dela; se isso passar de 20,5° da
    linha de vista (a metade dos "center 41°" do Android XR, docs/vr/referencia-ui.md §3.2), logo abaixo, que a essa
    distância ainda é bem acima da mira. */
-export const AVISO_TETO = 20.5 * Math.PI / 180;
+const AVISO_TETO = 20.5 * Math.PI / 180;
 const BARRA_MEIA = 0.055, BARRA_FOLGA = 0.015;
 const AVISO_TAU = 0.22;      // constante de tempo do amortecimento, em s
 const AVISO_FADE = 0.25;     // esmaecimento no fim da mensagem, em s

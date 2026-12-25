@@ -10,7 +10,6 @@ import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte } from './favelaatlas.js';
 import { TIPOS, RECUO, doEixo } from './favelamoveis.js';
-import { cordao, quente } from './favelalugares.js';
 import { muroSolto, deQuintal } from './favelaparede.js';
 
 const PI = Math.PI;
@@ -24,6 +23,18 @@ function fio(K, a, b, barriga, n = 7) {
   for (let i = 1; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t]; K.fios.push(...p, ...q); p = q; }
 }
 const noFio = (a, b, barriga, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+
+/* lâmpada pendurada: uma gota de três triângulos (são centenas) */
+export function bulbo(o, [x, y, z], e) { if (!o.leve) o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
+/* cordão com barriga: o fio e uma lâmpada a cada `passo` */
+export function cordao(K, o, a, b, barriga, passo, cor) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / passo)), em = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];
+  for (let i = 0; i < n; i++) {
+    K.fios.push(...em(i / n), ...em((i + 1) / n));
+    const s = em((i + 0.5) / n), [hex, rgb] = cor(i); bulbo(o, s, E(P.LISO, hex, { luz: 0.9 })); K.halos.push(s[0], s[1] - 0.08, s[2], ...rgb, 0.55);
+  }
+}
+export const quente = () => [0xffc27a, [1, 0.68, 0.32]];
 
 /* o fio passa por fora das casas e não cruza o jardim do chefe */
 const porFora = (K, a, b, barriga) => {
