@@ -116,9 +116,9 @@
   <div id="speedo"><div id="speedVal">0</div><small>KM/H &nbsp;·&nbsp; E PARA SAIR</small></div>
   <div id="prompt"><b>E</b> &nbsp;ENTRAR NO VEÍCULO</div>
   <div id="centerMsg"></div>
-  <!-- PROCURADO: lugar reservado (style.css) para as estrelas; escondido até
-       o jogo pôr data-nivel="1..5" e tirar o hidden. -->
-  <div id="procurado" role="img" aria-label="Nível de procurado" hidden><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg></div>
+  <!-- PROCURADO (js/procurado.js): as estrelas do nível (data-nivel="1..3") e o tempo
+       que falta; escondido enquanto o jogador não é procurado. -->
+  <div id="procurado" role="img" aria-label="Nível de procurado" hidden><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><svg><use href="#i-estrela"/></svg><b id="procuradoTempo"></b></div>
   <div id="score">PONTOS <b id="scoreVal">0</b><br>ABATES <span id="killsVal">0</span></div>
   <div id="slots"></div>
   <div id="inv">
