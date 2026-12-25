@@ -25,6 +25,7 @@ import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
 import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes, pintarTerreiros } from './js/biomes.js';
+import { continuarRelevo } from './js/borda.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
@@ -772,7 +773,8 @@ world.defaultContactMaterial.restitution = 0.05;
 const COL_GRASS_A = new THREE.Color(0x55973e); // grama base
 const COL_GRASS_B = new THREE.Color(0x6fae4a); // grama clara
 const COL_SAND    = new THREE.Color(0xd7c08c);
-const COL_ROCK    = new THREE.Color(0x8d8f96);
+const COL_ROCK    = new THREE.Color(0x7f6d58); // granito quente: o cinza azulado de antes lia lilás ao lado do verde
+const COL_MATA    = new THREE.Color(0x2c6430); // mata fechada na encosta
 const COL_DIRT    = new THREE.Color(0x9a7e54);
 const COL_FOREST  = new THREE.Color(0x3e7a31);
 const COL_SNOW    = new THREE.Color(0xe8eef4);
@@ -783,12 +785,13 @@ let terrainMesh;
 {
   const g = new THREE.PlaneGeometry(CFG.WORLD_SIZE, CFG.WORLD_SIZE, CFG.TERRAIN_SEGS, CFG.TERRAIN_SEGS);
   g.rotateX(-Math.PI / 2);
+  const dentro = continuarRelevo(g, { lado: CFG.WORLD_SIZE, segs: CFG.TERRAIN_SEGS, heightAt, WATER_LEVEL });   // e o relevo segue para fora do mapa
   const pos = g.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    const h = heightAt(x, z);
+    const h = i < dentro ? heightAt(x, z) : pos.getY(i);
     pos.setY(i, h);
     const slope = slopeAt(x, z);
     const nVar = simplex.noise(x * 0.02, z * 0.02) * 0.5 + 0.5;
@@ -800,9 +803,14 @@ let terrainMesh;
     if (h < 0.9) c.lerp(COL_SAND, THREE.MathUtils.smoothstep(0.9 - h, 0, 1.4));       // baixadas arenosas
     if (cls.beiraK) c.lerp(COL_DIRT, 0.8 * cls.beiraK);   // chão batido na beira da estrada e nas paradas
     // a serra da estrada e o Morro do Vagalume são morro verde: nem barranco, nem rocha, nem pico (js/biomes.js)
-    const morro = heightAt.favela, hPico = h - Estrada.serra(x, z) - (morro ? morro.serra(x, z) : 0), talude = !!morro && morro.moldou(x, z);
+    const morro = heightAt.favela, talude = !!morro && morro.moldou(x, z), hPico = talude ? 0 : h - Estrada.serra(x, z);
     if (slope > 0.45 && !talude) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
     if (slope > 0.7 && !talude) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
+    // a encosta não é lisa: manchas de mata, com a pedra e o barranco entre elas. No deserto não nasce mata
+    if (slope > 0.3) {
+      const mancha = simplex.noise(x * 0.035 + 9, z * 0.035 - 4) * 0.6 + simplex.noise(x * 0.11 - 20, z * 0.11 + 31) * 0.4;
+      c.lerp(COL_MATA, THREE.MathUtils.smoothstep(mancha, -0.05, 0.15) * THREE.MathUtils.smoothstep(slope, 0.3, 0.55) * (1 - 0.6 * THREE.MathUtils.smoothstep(slope, 1.2, 1.8)) * (1 - cls.desertK) * (1 - cls.beiraK));
+    }
     if (hPico > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(hPico, 17, 26));               // topos rochosos
     if (hPico > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(hPico, 21, 28));               // picos nevados
     // vulcão: basalto escuro cobre neve/rocha clara (casa com o modelo 3D)
