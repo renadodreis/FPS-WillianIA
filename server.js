@@ -1053,7 +1053,7 @@ function* montarSolo(seed, terreno, plano) {
   const baus = yield* M.baus.bausEmEtapas({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
     WATER_LEVEL: terreno.WATER_LEVEL, VOLCANO: terreno.VOLCANO, mundo, obstaculos });
   return {
-    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao: vulcaoLido, forte: plano.forte, baus,
+    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao: vulcaoLido, forte: plano.forte, baus, aguaY: terreno.WATER_LEVEL,
     deFe: estado(M.paredes.paredesDoJogo(mundo).concat(extras), plataformas.concat(daTorre)),
     destruida: estado(M.paredes.paredesComCidadeDestruida(mundo).concat(extras), plataformas),
   };
@@ -1276,9 +1276,28 @@ function explodirVeiculo(veh) {
   }
   if (mudou) { broadcastRoster(); checkVictory(); }
 }
+/* SEM PILOTO, O HELICÓPTERO DESCE (js/veiculo-vida.js HELI_SOLTO, a conta do cliente e dos bots):
+   a partir da última pose do piloto, até o chão que sustenta ou a água; largado rápido no ar, bate
+   e explode ao tocar. Antes ficava parado no ar onde o piloto saiu — cobertura flutuante */
+function descerHeliSolto(heli, now) {
+  const dono = match.heliOwner && players.get(match.heliOwner);
+  if ((dono && dono.alive) || heli.estado === 'destruido' || !match.solo || !VV.alturaDoHeliSolto) return;
+  if (!heli.solto) {
+    const apoio = VV.apoioDoHeli(superficieSob(heli.x, heli.z, heli.y), match.solo.aguaY);
+    if (VV.heliSoltoPousou(heli.y, apoio)) return;   // pousado: nada a fazer
+    heli.solto = { y0: heli.y, t0: heli.poseT || now, apoio, bate: VV.heliSoltoBate(heli.y, heli.vel || 0, apoio) };
+  }
+  const S = heli.solto;
+  heli.y = VV.alturaDoHeliSolto(S.y0, (now - S.t0) / 1000, S.apoio);
+  if (!VV.heliSoltoPousou(heli.y, S.apoio)) return;
+  heli.solto = null; heli.vel = 0;
+  if (S.bate) { console.log('[VEICULOS] helicóptero sem piloto bateu no chão'); explodirVeiculo(heli); }
+}
 setInterval(() => {
   if (match.phase !== 'PLAYING' || !match.veiculos) return;
   const now = Date.now();
+  const heli = match.veiculos.get('heli');
+  if (heli) descerHeliSolto(heli, now);
   for (const veh of match.veiculos.values()) {
     if (veh.estado !== 'queimando' || now < veh.explodeEm) continue;
     explodirVeiculo(veh);
@@ -1358,7 +1377,11 @@ function poseDoOcupante(socketId, p, d) {
     const dono = match.heliOwner && players.get(match.heliOwner);
     // o primeiro a pilotar leva — estando ao lado dele
     if ((!dono || !dono.alive) && pertoDoVeiculo(p, heli) && embarcaDaqui(p, heli)) match.heliOwner = socketId;
-    if (match.heliOwner === socketId) { heli.x = p.pos[0]; heli.y = p.pos[1]; heli.z = p.pos[2]; heli.yaw = +d.rotY || 0; }
+    if (match.heliOwner === socketId) {
+      const agora = Date.now(), dtv = (agora - (heli.poseT || 0)) / 1000;
+      if (dtv > 0.03 && dtv < 1) heli.vel = Math.hypot(p.pos[0] - heli.x, p.pos[1] - heli.y, p.pos[2] - heli.z) / dtv;
+      heli.x = p.pos[0]; heli.y = p.pos[1]; heli.z = p.pos[2]; heli.yaw = +d.rotY || 0; heli.poseT = agora; heli.solto = null;
+    }
   } else if (match.heliOwner === socketId) match.heliOwner = null;
 }
 
