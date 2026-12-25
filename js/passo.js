@@ -24,6 +24,7 @@ const VISTA_M = 3.2;                         // até onde o desvio olha
 const N = 48, CEL = 0.7;                     // grade da rota: 33,6 m de lado
 const SUBIDA_MAX = 1.2;                      // tangente do barranco que não se sobe (50°)
 const ANDAR_M = 1.2;                         // daí para cima o destino está em outro andar
+const CONFERE_S = 0.25;                      // de quanto em quanto tempo quem está parado olha o chão, a parede e o vizinho
 
 /* BUSCAR ROTA custa até 4,3 ms, e trinta soldados travados no mesmo beco pediam no
    mesmo quadro. É uma por quadro para o jogo inteiro: quem não levou a vez segue no
@@ -34,7 +35,7 @@ const podeBuscar = () => !turno.quadro || (buscouEm !== turno.quadro && !!(busco
 
 export function novoPasso() {
   return { vx: 0, vz: 0, vy: 0, w: 0, yaw: 0, dx: 0, dz: 1, decide: 0, lado: 0, ladoAte: 0, vel: 0, andou: 0, chegou: false, preso: false,
-    paredes: [], pxC: NaN, pzC: NaN, pyC: NaN, nC: -1, ult: null, rota: null, fx: NaN, fz: NaN, mx: NaN, mz: NaN, mt: 0, falhas: 0, melhor: Infinity, melhorEm: 0, relogio: 0 };
+    paredes: [], pxC: NaN, pzC: NaN, pyC: NaN, nC: -1, ult: null, rota: null, fx: NaN, fz: NaN, mx: NaN, mz: NaN, mt: 0, falhas: 0, melhor: Infinity, melhorEm: 0, relogio: 0, assente: 0, ax: NaN, ay: NaN, az: NaN };
 }
 
 export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundAt = null, WATER_LEVEL = -Infinity }) {
@@ -236,6 +237,9 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
     if (Math.abs(falta) < 0.01 && Math.abs(c.w) < 0.2) c.w = 0;
     c.yaw = anguloCurto(c.yaw + c.w * dt);
 
+    /* de guarda no posto, assentado: nada muda de um quadro para o outro */
+    if (!quer && piso === null && c.relogio < c.assente && p.x === c.ax && p.y === c.ay && p.z === c.az) { c.vel *= 0.8; return c; }
+
     let vx = c.dx, vz = c.dz, k = 1;
     if (olhar === null && quer > 0) {         // anda para onde está virado; de costas, primeiro vira
       const f = Math.abs(falta);
@@ -290,6 +294,7 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
     const g = piso !== null ? piso : chao(p.x, p.z, p.y + 0.1), dy = g - p.y, natural = 0.03 + mov * 1.4;
     if (dy < -0.5) { c.vy -= 18 * dt; p.y = Math.max(g, p.y + c.vy * dt); }
     else { c.vy = 0; p.y = Math.abs(dy) <= natural ? g : p.y + Math.sign(dy) * Math.min(Math.abs(dy), Math.max(natural, 4 * dt)); }
+    if (!quer && mov < 1e-5 && p.y === g && !c.vx && !c.vz) { c.assente = c.relogio + CONFERE_S; c.ax = p.x; c.ay = p.y; c.az = p.z; }
     return c;
   }
   return { andar, livre, tracar, chao };
