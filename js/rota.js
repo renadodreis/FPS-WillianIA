@@ -21,7 +21,7 @@ const ANDAR = 3;                      // um metro de altura vale três de chão:
    laje não tem parede do lado, e quem anda nela não pode passar da beira */
 export const RUA = 0, LAJE = 1, ESCADA = 2;
 
-const CORTA_M = 12;                   // até onde se procura atalho
+const CORTA_M = 12;                   // até onde se procura atalho, e por onde entrar
 
 /* `reto(p, q)`: o corpo vai em linha reta de um ao outro? (js/passo.js) */
 export function criarRotas({ nos, arestas }, peso = PESO, reto = () => false) {
@@ -37,15 +37,16 @@ export function criarRotas({ nos, arestas }, peso = PESO, reto = () => false) {
   });
 
   /* o trecho mais perto do ponto, e a que altura dele (0 no nó a, 1 no b). É trecho e
-     não nó: no meio de um beco de 10 m o nó mais perto pode ser o do beco vizinho */
+     não nó: no meio de um beco de 10 m o nó mais perto pode ser o do beco vizinho.
+     `alem`: o seguinte, na ordem de perto para longe */
   const T = { aresta: -1, k: 0, d: Infinity };
-  function trecho(x, y, z) {
+  function trecho(x, y, z, alem = -1) {
     T.aresta = -1; T.k = 0; T.d = Infinity;
     for (let i = 0; i < M; i++) {
       const A = nos[arestas[i][0]], B = nos[arestas[i][1]], ux = B.x - A.x, uz = B.z - A.z, l = ux * ux + uz * uz;
       const k = l > 0 ? Math.max(0, Math.min(1, ((x - A.x) * ux + (z - A.z) * uz) / l)) : 0;
       const ex = x - A.x - ux * k, ez = z - A.z - uz * k, d = Math.sqrt(ex * ex + ez * ez) + ANDAR * Math.abs(y - A.y - (B.y - A.y) * k);
-      if (d < T.d) { T.d = d; T.k = k; T.aresta = i; }
+      if (d < T.d && d > alem) { T.d = d; T.k = k; T.aresta = i; }
     }
     return T;
   }
@@ -70,12 +71,25 @@ export function criarRotas({ nos, arestas }, peso = PESO, reto = () => false) {
     return c;
   }
   /* de um ponto qualquer, a ponta do trecho por onde se chega antes: quem está no meio
-     do beco não volta ao começo dele para depois ir */
+     do beco não volta ao começo dele para depois ir. O trecho é o mais perto a que o CORPO
+     chega: do canto de uma laje, o mais perto era a escada do outro lado da mureta, e
+     o guarda chamado para a rua empurrava a mureta até a partida acabar. E se dali ao nó não
+     há reta (a mesa da laje no meio), `porta` é por onde se passa antes de ir a ele */
+  const _p = { x: 0, y: 0, z: 0 }, _q = { x: 0, y: 0, z: 0 }; let porta = null;
+  function chega() {
+    const A = nos[arestas[T.aresta][0]], B = nos[arestas[T.aresta][1]];
+    _q.x = A.x + (B.x - A.x) * T.k; _q.y = A.y + (B.y - A.y) * T.k; _q.z = A.z + (B.z - A.z) * T.k;
+    return reto(_p, _q);
+  }
   function entrar(x, y, z, para) {
+    _p.x = x; _p.y = y; _p.z = z;
     trecho(x, y, z);
+    while (T.aresta >= 0 && T.d < CORTA_M && !chega()) trecho(x, y, z, T.d);
+    if (T.aresta < 0 || T.d >= CORTA_M) trecho(x, y, z);                    // a nenhum: o mais perto, e o desvio que se vire
     if (T.aresta < 0) return -1;
-    const [a, b] = arestas[T.aresta], c = campo(para).dist, A = nos[a], B = nos[b], l = Math.hypot(B.x - A.x, B.z - A.z);
-    return c[a] + l * T.k <= c[b] + l * (1 - T.k) ? a : b;
+    const [a, b] = arestas[T.aresta], c = campo(para).dist, A = nos[a], B = nos[b], l = Math.hypot(B.x - A.x, B.z - A.z), no = c[a] + l * T.k <= c[b] + l * (1 - T.k) ? a : b;
+    porta = !reto(_p, nos[no]) && chega() ? _q : null;
+    return no;
   }
   /* o mesmo para quem está ENTRE dois nós vizinhos, a e b, e já sabe disso. Perguntar à
      geometria, na escada, dava a laje encostada nela: o par da ronda saía por cima das
@@ -103,6 +117,7 @@ export function criarRotas({ nos, arestas }, peso = PESO, reto = () => false) {
   }
   return {
     nos, perto, entrar, sair, cortar, campo, rota, modo,
+    get porta() { return porta; },
     /* ... e no trecho em que `perto` e `entrar` puseram o ponto; e a outra ponta dele */
     get modoDaqui() { return T.aresta < 0 ? RUA : modos[T.aresta]; },
     outraPonta: i => (T.aresta < 0 ? i : arestas[T.aresta][0] === i ? arestas[T.aresta][1] : arestas[T.aresta][0]),

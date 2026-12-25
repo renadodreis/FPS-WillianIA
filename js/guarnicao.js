@@ -124,9 +124,11 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   /* pelo grafo até o nó `para`; true quando chegou */
   function seguir(e, o, para, vel) {
     const G = e.guarda, p = e.group.position;
-    if (G.no < 0 || e.preso) { G.no = R.entrar(p.x, p.y, p.z, para); G.antes = R.outraPonta(G.no); G.modo = R.modoDaqui; }
+    if (G.no < 0 || e.preso) { G.no = R.entrar(p.x, p.y, p.z, para); G.antes = R.outraPonta(G.no); G.modo = R.modoDaqui; G.porta = R.porta && { ...R.porta }; }
     else if (G.rumo !== para) { const b = G.no; G.no = R.sair(p, G.antes, b, para); if (G.no !== b) G.antes = b; }
     G.rumo = para;
+    if (G.porta && plano(G.porta, p) > 0.35) { o.alvo = G.porta; o.vel = vel; o.chega = 0.1; o.espaco = 0.4; o.queda = G.modo === LAJE ? BEIRA : 0; return false; }
+    G.porta = null;
     if (o.t > G.cortaEm) { G.cortaEm = o.t + 0.5; R.cortar(G, p, para); }
     let depois = R.campo(para).prox[G.no];
     for (let k = 0; k < 2; k++) {

@@ -19,11 +19,13 @@ const LONGE = { x: 380, z: 25 }, ASFALTO = [430, 22.5];
 const deitar = (P, e) => e.damage(1e4, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), true);
 const papel = (P, q) => P.G.tropa.filter(e => e.guarda.papel === q);
 const dano = P => P.golpes.reduce((a, g) => a + g[1], 0);
-/* conta a cada quadro quem saiu do morro, quem está no ar e quem está preso há mais de 5 s.
-   No ar é o voo mais comprido, não a soma: descer um degrau de 0,6 m leva 0,2 s, e quem
-   briga na boca de uma escada desce vários */
+/* conta a cada quadro quem saiu do morro, quem está no ar e quem tem ordem de andar e, sem
+   estar brigando, não sai do lugar há mais de 5 s. No ar é o voo mais comprido, não a soma: descer um degrau de
+   0,6 m leva 0,2 s, e quem briga na boca de uma escada desce vários. Parado se mede pelos pés:
+   `preso` acende um quadro a cada 2 s, e a soma dele dava 1,6 s para um guarda que passou
+   137 s empurrando uma mureta */
 function fiscal(P) {
-  const F = { fora: new Set(), ar: new Map(), voo: new Map(), preso: new Map(), vindo: 0, atirando: 0 };
+  const F = { fora: new Set(), ar: new Map(), voo: new Map(), ancora: new Map(), parado: new Map(), vindo: 0, atirando: 0 };
   F.olhar = (t, dt) => {
     let vindo = 0, atira = 0;
     for (const e of P.G.tropa) {
@@ -31,13 +33,15 @@ function fiscal(P) {
       const p = e.group.position;
       if (!M.dentro(p.x, p.z, 4)) F.fora.add(e.name);
       F.voo.set(e, Math.abs(p.y - P.groundAt(p.x, p.z, p.y + 0.3)) > 0.35 ? (F.voo.get(e) || 0) + dt : 0); F.ar.set(e.name, Math.max(F.ar.get(e.name) || 0, F.voo.get(e)));
-      if (e.preso) F.preso.set(e.name, (F.preso.get(e.name) || 0) + dt);
+      const a = F.ancora.get(e), c = e.passo;
+      if (!a || c.fx !== c.fx || c.chegou || e.fsm === 'ATACAR' || Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) > 0.6) F.ancora.set(e, { x: p.x, y: p.y, z: p.z, t });
+      else if (t - a.t > 5) F.parado.set(e.name, `${(t - a.t).toFixed(0)} s em ${p.x.toFixed(1)};${p.y.toFixed(1)};${p.z.toFixed(1)}`);
       if (e.guarda.caca) vindo++;
       if ((e.avisoAte || e.burstLeft) && !e.contem) atira++;
     }
     F.vindo = Math.max(F.vindo, vindo); F.atirando = Math.max(F.atirando, atira);
   };
-  F.limpo = () => { assert.deepEqual([...F.fora], [], 'saiu do morro'); assert.deepEqual([...F.ar].filter(a => a[1] > 0.4).map(a => a[0]), [], 'ficou no ar'); assert.deepEqual([...F.preso].filter(a => a[1] > 5).map(a => a[0]), [], 'ficou preso mais de 5 s'); };
+  F.limpo = () => { assert.deepEqual([...F.fora], [], 'saiu do morro'); assert.deepEqual([...F.ar].filter(a => a[1] > 0.4).map(a => a[0]), [], 'ficou no ar'); assert.deepEqual([...F.parado], [], 'com ordem de andar, não saiu do lugar por mais de 5 s'); };
   return F;
 }
 
@@ -206,6 +210,20 @@ describe('Guarnição do morro', () => {
     }
     assert.equal(deLonge, 0, `${deLonge} golpes no respiro sem ninguém a menos de 6 m`);
     assert.ok(longe > 25, `cenário: o mais longe estava a ${longe.toFixed(0)} m`); assert.equal(chegaram, chamados, `dos ${chamados} chamados, ${chegaram} chegaram em 45 s`);
+  });
+
+  /* do canto da laje, a um metro do patamar da escada do outro lado da mureta, o guarda entrava
+     no caminho por ela: empurrava a mureta até a partida acabar, e "FALTA UM". Noutra laje, o
+     nó ficava atrás da mesa, e ele entalava entre a cadeira e a mureta */
+  it('chamado para a rua de qualquer beira do posto, ele acha a saída: ninguém fica empurrando mureta', async () => {
+    const P = await noMorro(M, { semente: 1, onde: LONGE }), dePosto = P.G.tropa.filter(e => e.guarda.papel !== 'ronda'); P.passo(3); P.por(485, 27.6);
+    const beiras = dePosto.map(e => (e.guarda.espias || []).slice()), n = beiras.flat().length; assert.ok(n > 200, `cenário: ${n} beiras medidas em ${dePosto.length} postos`);
+    for (let k = 0; k < 12; k++) {
+      P.G.recomecar(); P.passo(0.1); const F = fiscal(P);
+      dePosto.forEach((e, i) => { const q = beiras[i][k % (beiras[i].length || 1)]; if (q) e.group.position.set(q.x, P.groundAt(q.x, q.z, q.y + 0.1), q.z); });
+      P.G.reforco(P.G.tropa.length, P.player.pos); P.passo(12, F.olhar);
+      assert.deepEqual([...F.parado], [], `da beira ${k}`);
+    }
   });
 
   /* quem é de posto recua sem escolher abrigo (sai da beira e pronto): chamado para a rua

@@ -60,6 +60,22 @@ describe('Rotas do morro', () => {
     assert.ok(n > 10000 && fora > 0, `cenário: ${n} casos, ${fora} em que a geometria daria outro trecho`);
   });
 
+  /* o trecho mais perto podia estar do outro lado da mureta, e o nó atrás da mesa da laje:
+     chamado para a rua, o guarda empurrava uma das duas até a partida acabar. Os cantos são
+     medidos aqui, no piso e nas paredes de verdade, e quem prova é o passo de verdade */
+  it('de qualquer canto em volta do posto o corpo chega ao caminho: primeiro à porta dele, depois ao nó', async () => {
+    const S = await comEstruturas(M.paredes), groundAt = chaoSobre(M.heightAt, M.pisos), { criarPasso, novoPasso } = await importar('passo.js'); S.collide = (await importar('paredes.js')).criarConsultaParedes(M.paredes).empurrar;
+    const passo = criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: M.heightAt, groundAt }), Q = F.criarRotas(M.morro.caminhos, undefined, passo.reto), largo = M.morro.guardas.find(g => g.tipo === 'portao').no, ruins = [], l = { x: 0, y: 0, z: 0 }; let n = 0, portas = 0;
+    for (const g of M.morro.guardas) for (let i = 0; i < 12; i++) {
+      const dx = Math.sin(i / 6 * Math.PI), dz = Math.cos(i / 6 * Math.PI), p = { x: g.x, y: g.y, z: g.z };
+      for (let k = 0.3; k <= 4.5; k += 0.3) { const x = l.x = g.x + dx * k, z = l.z = g.z + dz * k, y = l.y = groundAt(x, z, p.y + 0.1); S.collide(l, 0.42, 1.9); if (Math.abs(y - p.y) > 0.4 || Math.hypot(l.x - x, l.z - z) > 0.02) break; p.x = x; p.y = y; p.z = z; }
+      const de = `${p.x.toFixed(1)};${p.y.toFixed(1)};${p.z.toFixed(1)}`, no = Q.entrar(p.x, p.y, p.z, largo), porta = Q.porta && { ...Q.porta }, trilho = Q.modoDaqui === F.ESCADA, c = novoPasso(); let t = 0; n++; if (porta) portas++;
+      for (const q of porta ? [porta, Q.nos[no]] : [Q.nos[no]]) while (Math.hypot(q.x - p.x, q.z - p.z) > 0.35 && t < 15) { passo.andar(c, p, q, 2.8, 1 / 60, { r: 0.42, h: 1.9, giro: 6, chega: 0.1, queda: 1, trilho: trilho && q !== porta }); t += 1 / 60; }
+      if (t >= 15) ruins.push(`de ${de} ao nó ${no}: 15 s, e está em ${p.x.toFixed(1)};${p.y.toFixed(1)};${p.z.toFixed(1)}`);
+    }
+    assert.deepEqual(ruins, []); assert.ok(n === M.morro.guardas.length * 12 && portas > 5, `cenário: ${n} cantos, ${portas} pela porta`);
+  });
+
   /* mutante: escada andada como rua (sem trilho) deixa rotas paradas no pé dela. Cortando as
      quinas (`cortar`) as mesmas rotas têm de chegar, sem cair, e mais curtas */
   it('o soldado completa as 82 rotas entre o largo e os postos, a 2,6 e a 3,8 m/s, sem cair; e cortando a quina, por menos chão', async t => {
