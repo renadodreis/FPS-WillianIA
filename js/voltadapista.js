@@ -48,10 +48,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
   }
   function porItem(s, sentido) {
     const q = Estrada.pontoEm(s + sentido * NA_PISTA.ADIANTE), l = sentido * NA_PISTA.FAIXA;
-    const x = q.x - q.tz * l, z = q.z + q.tx * l;
-    Pickups.drop({ x, y: q.y, z }, false, 'executivo');
-    item = Pickups.actives().find(p => Math.hypot(p.root.position.x - x, p.root.position.z - z) < 0.01) || null;
-    if (!item) return;
+    item = Pickups.drop({ x: q.x - q.tz * l, y: q.y, z: q.z + q.tx * l }, false, 'executivo');
     grandes.push({ p: item, era: item.root.scale.x, idade: 0 });
     item.root.scale.setScalar(item.root.scale.x * NA_PISTA.PORTE);
     item.y += NA_PISTA.SOBE; item.root.position.y = item.y;
@@ -64,13 +61,13 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
     }
   }
   /* o ímã de js/pickups.js é de quem está a pé: puxa devagar, e o carro já passou.
-     Aqui, passou por cima, entrou */
+     Aqui, passou por cima, entrou; o que não cabe na bolsa vira outra coisa */
   function pegar(x, z) {
     if (!item) return;
     if (!item.live) { item = null; return; }
     const o = item.root.position;
     if (Math.hypot(o.x - x, o.z - z) > NA_PISTA.PEGA) return;
-    o.set(x, player.pos.y + 0.9, z); item = null;       // js/pickups.js recolhe e diz o que deu
+    Pickups.recolher(item, true); item = null;
   }
   function contarParada(x, z) {
     for (let i = 0; i < paradas.length; i++) {
@@ -78,8 +75,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
       if (vistas.has(i) || Math.abs(x - p.x) > p.hx + NA_PISTA.PARADA || Math.abs(z - p.z) > p.hz + NA_PISTA.PARADA) continue;
       vistas.add(i);
       if (vistas.size < paradas.length) { dizer(`PARADA ${vistas.size} DE ${paradas.length}<small>${NOME[p.tipo] || p.tipo}</small>`, 2600); return; }
-      Pickups.spawn({ x, y: player.pos.y, z }, 'colete3'); addScore(800);
-      dizer('PISTA COMPLETA<small>colete pesado · +800 pts</small>', 4200, NA_PISTA.PAGO_S);
+      dizer(`PISTA COMPLETA<small>${Pickups.creditar([['colete3']], 800)}</small>`, 4200, NA_PISTA.PAGO_S);
       return;
     }
   }

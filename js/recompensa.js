@@ -25,6 +25,10 @@
      granada  1 / 2 / 3
      colete   o do inimigo; raro sobe um nível
 
+   Só que a conta era feita morte a morte: os seis soldados de uma base deixavam
+   cinco granadas para um jogador em que cabiam duas. Agora o que já está no chão
+   perto também conta como estoque.
+
    Puro: sem THREE e sem o Math.random semeado.
    ================================================================ */
 export const COLETES = Object.freeze({
@@ -65,13 +69,24 @@ export function falta(tipo, { player, inventory, gun }) {
   return 0;
 }
 
+/* quanto ainda falta com o que já está no chão: cada item igual à espera corta a
+   nota para menos da metade, e colete só serve um, o melhor */
+function faltaCom(tipo, contexto, chao) {
+  const colete = coleteDe(tipo);
+  let iguais = 0;
+  for (const c of chao) if (c === tipo || (colete && coleteDe(c) && coleteDe(c).nivel >= colete.nivel)) iguais++;
+  if (colete && iguais) return 0;
+  return falta(tipo, contexto) * Math.pow(0.45, iguais);
+}
+
 /* { tipo, q } — `sorte()` devolve 0..1. Um pouco de acaso desempata: com tudo
-   sobrando o jogador não recebe sempre a mesma caixa. */
-export function escolher(quem, contexto, sorte, farto = false) {
+   sobrando o jogador não recebe sempre a mesma caixa. `chao`: os tipos que já
+   esperam por perto (js/pickups.js). */
+export function escolher(quem, contexto, sorte, farto = false, chao = []) {
   const lista = CARREGA[quem] || CARREGA.soldado;
   let tipo = lista[0], melhor = -1;
   for (const t of lista) {
-    const nota = falta(t, contexto) + sorte() * 0.22;
+    const nota = faltaCom(t, contexto, chao) + sorte() * 0.22;
     if (nota > melhor) { melhor = nota; tipo = t; }
   }
   const r = sorte();
