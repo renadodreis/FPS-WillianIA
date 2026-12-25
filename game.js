@@ -233,18 +233,20 @@ function paintMenu() {
      A partida é autoritativa no SERVIDOR. Parar o brTick local daria
      imunidade e dessincronizaria (é o vetor que playerDamage protege), então
      em vez de fingir congelamento a pausa conta a verdade. `brlive` é o
-     gancho pro visual encolher o painel — ver docs/2026-08-09-menu-unico.md. */
+     gancho pro visual encolher o painel — ver docs/2026-08-09-menu-unico.md.
+     Com o placar final no painel ela acabou, e não há o que avisar. */
   const ov = document.getElementById('overlay');
   const tag = document.getElementById('pausedTagText');
   const warn = document.getElementById('pausedWarn');
   const brAoVivo = jogando && pausado && !!window.__BR_active;
+  const D = window.__BR_debug, continua = brAoVivo && !(D && D.S.phase === 'ENDED');
   if (ov) ov.classList.toggle('brlive', brAoVivo);
-  if (tag) tag.textContent = brAoVivo ? '— MENU ABERTO · A PARTIDA CONTINUA —' : '— PAUSADO —';
+  if (tag) tag.textContent = continua ? '— MENU ABERTO · A PARTIDA CONTINUA —' : brAoVivo ? '' : '— PAUSADO —';
   if (warn) {
-    warn.textContent = brAoVivo
+    warn.textContent = continua
       ? 'A partida é do servidor: o gás, os tiros e o GOLEM não param enquanto este menu está aberto.'
       : '';
-    warn.hidden = !brAoVivo;
+    warn.hidden = !continua;
   }
 }
 /* PROGRESSO HONESTO DO BOOT — troca a etiqueta "CARREGANDO O MUNDO..." por
