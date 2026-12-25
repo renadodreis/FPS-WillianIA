@@ -217,7 +217,8 @@ describe('chão pelado que vem no relevo', () => {
       const q = { x0: a.x - 30, x1: a.x + 30, z0: a.z - 20, z1: a.z + 20 }, n = tudo(ob).filter(([, o]) => fora(q, o.x, o.z) === 0).length;
       if (n > dentro) { dentro = n; r = q; }
     }
-    const novo = Ob.construirObstaculos({ ...args, heightAt: Object.assign((x, z) => args.heightAt(x, z), args.heightAt, { favela: { nus: [r] } }) });
+    const favela = { ...args.heightAt.favela, nus: [...((args.heightAt.favela || {}).nus || []), r] };
+    const novo = Ob.construirObstaculos({ ...args, heightAt: Object.assign((x, z) => args.heightAt(x, z), args.heightAt, { favela }) });
     const agora = new Set(tudo(novo).map(o => JSON.stringify(o))), sumiu = tudo(ob).filter(o => !agora.has(JSON.stringify(o)));
     t0.diagnostic(`${dentro} plantas e pedras no retângulo; ${sumiu.length} sumiram ou se ajeitaram, de ${tudo(ob).length}`);
     assert.ok(dentro >= 6, `o exemplo só tem ${dentro} plantas: não mede`);
