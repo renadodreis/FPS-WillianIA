@@ -69,8 +69,9 @@ const SEED = '424242';
    capturas seguidas: mesmo retrato byte a byte.
 
    2026-12-25: a guarnição do Morro do Vagalume (pedido do dono) entrou no FIM da lista
-   de inimigos. Ela não sai do sorteio, e sim dos postos da planta (js/favela.js), e o
-   retrato acima não mudou uma vírgula: aqui os dois se medem separados. */
+   de inimigos, e o chefe dela (js/chefe.js) logo antes. Não saem do sorteio, e sim dos
+   postos da planta (js/favela.js), e o retrato acima não mudou uma vírgula: aqui os dois
+   se medem separados. */
 const ANTES = {
   castle: { x: -213.69, z: -288.33 },
   sitesCount: 28,
@@ -163,7 +164,7 @@ function retrato() {
   const G = window.__game;
   const r2 = n => Math.round(n * 100) / 100;
   const pos2 = o => ({ x: r2(o.x), z: r2(o.z) });
-  const L = G.Enemies.list, doStream = L.length - G.Morro.tropa.length;
+  const L = G.Enemies.list, doStream = L.length - G.Morro.tropa.length - (G.Chefe ? 1 : 0);
   return {
     castle: pos2(G.Structures.castle.center),
     sitesCount: G.Structures.sites.length,
@@ -192,9 +193,10 @@ describe('mundo determinístico pela mesma seed (Chrome headless)', { skip: !CHR
       'ou o planejador das construções mudou (js/paredes.js: castelo/sítios/vagas)');
   });
 
-  it('a guarnição do morro vem depois de todos os do sorteio, cada um no posto da planta', async () => {
+  it('o chefe e a guarnição do morro vêm depois de todos os do sorteio, cada um no posto da planta', async () => {
     const r = await h.play(() => {
-      const G = window.__game, T = G.Morro.tropa, L = G.Enemies.list, P = G.Structures.favela.montada.guardas;
+      const G = window.__game, T = G.Morro.tropa, L = G.Enemies.list, P = G.Structures.favela.montada.guardas, C = G.Structures.favela.montada.chefe, c = L[L.length - T.length - 1];
+      if (c !== G.Chefe.e || Math.hypot(c.group.position.x - C.x, c.group.position.z - C.z) > 0.01) return { chefe: 'fora do lugar' };
       return { total: T.length, postos: P.length, noFim: T.every((e, i) => L[L.length - T.length + i] === e), longe: T.map((e, i) => Math.hypot(e.group.position.x - P[i].x, e.group.position.z - P[i].z)).filter(d => d > 0.01).length };
     });
     assert.ok(r.total >= 32, `${r.total} na guarnição`);

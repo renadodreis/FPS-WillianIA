@@ -18,7 +18,7 @@ const _cache = new Map();
 async function mundoComPisos(semente = 424242) {
   if (_cache.has(semente)) return _cache.get(semente);
   const { t, mundo, paredes } = await mundoReal(semente);
-  const [Cas, Tor, Par, Est, Vul] = await Promise.all(['castle.js', 'watchtower.js', 'paradas.js', 'estrada.js', 'vulcao-solido.js'].map(importar));
+  const [Cas, Tor, Par, Est, Vul, Fav] = await Promise.all(['castle.js', 'watchtower.js', 'paradas.js', 'estrada.js', 'vulcao-solido.js', 'favela.js'].map(importar)), morro = Fav.montadaDe(t.heightAt);
   const S = await comEstruturas(paredes), P = t.platforms, poe = l => { for (const p of l) P.push(p); };
   const castelo = Cas.castleGeometry({ center: mundo.plano.forte, heightAt: t.heightAt });
   poe(castelo.walkSurfaces);
@@ -26,7 +26,7 @@ async function mundoComPisos(semente = 424242) {
   poe(mundo.cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma));
   poe(mundo.cidade.lotes.map(({ volume: v }) => ({ x0: v.x - v.w / 2, x1: v.x + v.w / 2, z0: v.z - v.d / 2, z1: v.z + v.d / 2, y: v.y + v.h / 2 })));
   const pista = Est.pistaDoRelevo(t.heightAt);
-  P.push(Par.pisoDaPonte(pista.ponte)); poe(Par.paradasDe(pista, t.heightAt).pisos);
+  P.push(Par.pisoDaPonte(pista.ponte)); poe(Par.paradasDe(pista, t.heightAt).pisos); if (morro) poe(morro.pisos);
   const vulcao = Vul.montarVulcao(fs.readFileSync(path.join(__dirname, '..', '..', Vul.VULCAO_GLB)), t.VOLCANO);
   P.push({ x0: vulcao.x0, x1: vulcao.x0 + vulcao.nx * vulcao.celula, z0: vulcao.z0, z1: vulcao.z0 + vulcao.nz * vulcao.celula,
     superficie: (x, z) => Vul.chaoDoVulcao(vulcao, x, z, t.heightAt, t.VOLCANO) });
@@ -99,7 +99,7 @@ async function mundoComPisos(semente = 424242) {
   /* a mesma régua só com o que está a `R` metros de (x, z): as listas têm milhares de peças */
   const perto = (x, z, R) => regua(P.filter(p => x + R > p.x0 && x - R < p.x1 && z + R > p.z0 && z - R < p.z1),
     paredes.filter(b => x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1), solidos.filter(o => Math.hypot(o.x - x, o.z - z) < R + o.r));
-  const out = { t, mundo, S, castelo, pista, vulcao, solidos, perto, ...regua(P, paredes, solidos),
+  const out = { t, mundo, S, castelo, pista, vulcao, morro, solidos, perto, ...regua(P, paredes, solidos),
     entrega: { groundAt: t.groundAt, heightAt: t.heightAt, collide: S.collide, obstaclesNear: t.obstaclesNear, WATER_LEVEL: t.WATER_LEVEL } };
   _cache.set(semente, out);
   return out;
@@ -111,11 +111,12 @@ async function mundoComPisos(semente = 424242) {
 async function bausDoSolo(W, { mutante = false } = {}) {
   const [{ paradasDe }, { lugarDoBau }] = await Promise.all(['paradas.js', 'baus.js'].map(importar)), { t, mundo: { cidade, plano } } = W;
   const marcados = [['cidade', cidade.cx + 21.5, cidade.cz + 18], ...plano.bases.map(b => ['base', b.x - 5, b.z - 8]),
-    ...paradasDe(W.pista, t.heightAt).lugares.filter(l => l.bau).map(l => ['parada', l.bau.x, l.bau.z]), ['spawn', 5, 0.5]];
-  return marcados.map(([key, x0, z0]) => {
-    const p = { x: x0, y: t.heightAt(x0, z0) + 0.3, z: z0 };
+    ...paradasDe(W.pista, t.heightAt).lugares.filter(l => l.bau).map(l => ['parada', l.bau.x, l.bau.z]),
+    ...(W.morro ? W.morro.baus : []).map(b => ['morro', b.x, b.z, b.y]), ['spawn', 5, 0.5]];
+  return marcados.map(([key, x0, z0, y0]) => {
+    const alto = (x, z) => y0 ?? t.heightAt(x, z), p = { x: x0, y: alto(x0, z0) + 0.3, z: z0 };      // o de dentro de casa traz a cota do piso
     for (let i = 0; i < 4; i++) W.S.collide(p, 0.5, 0.6);
-    const y = t.heightAt(p.x, p.z), l = mutante ? { x: p.x, y, z: p.z } : lugarDoBau(W.entrega, p.x, y, p.z);
+    const y = alto(p.x, p.z), l = mutante ? { x: p.x, y, z: p.z } : lugarDoBau(W.entrega, p.x, y, p.z);
     return { key, ...l, andou: +Math.hypot(l.x - x0, l.z - z0).toFixed(2) };
   });
 }
