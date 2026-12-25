@@ -18,7 +18,7 @@ const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1
 export function lugares(K) { comodos(K); salaDoChefe(K); cobertura(K); jardim(K); baile(K); mirante(K); muroNobre(K); arrimos(K); pichacoes(K); }
 
 /* lâmpada pendurada: uma gota de três triângulos (são centenas) */
-export function bulbo(o, [x, y, z], e) { o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
+export function bulbo(o, [x, y, z], e) { if (!o.leve) o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
 /* cordão com barriga: o fio e uma lâmpada a cada `passo` */
 export function cordao(K, o, a, b, barriga, passo, cor) {
   const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / passo)), em = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];
@@ -231,11 +231,11 @@ function arrimos(K) {
     if (p.pele === 'pedra') {
       naAvulsa(K, p, 'O', 'hera', p.z0, p.z1, p.y1 - 0.08 - L * 0.55, p.y1 - 0.08); naAvulsa(K, p, 'O', 'musgo', p.z0, p.z1, chao - 0.15, chao + 0.95);
       if (i % 3 !== 1) for (const k of [0.42, 0.74]) naAvulsa(K, p, 'O', 'dreno', p.z0 + L * k - 0.19, p.z0 + L * k + 0.19, chao + 1.1, chao + 2.6);
-      else { const n = ['pVGL', 'pLUZ'][i % 2], w = 1.9; naAvulsa(K, p, 'O', n, p.z1 - w - 0.1, p.z1 - 0.1, chao + 1.05, chao + 1.05 + w / 2); }
+      else { const n = ['pVGL', 'pLUZ'][i % 2], w = 1.9, z = p.z1 - w - 0.1; if (!K.escondido('O', p.x0, z, z + w, chao + 1.05, chao + 1.05 + w / 2)) naAvulsa(K, p, 'O', n, z, z + w, chao + 1.05, chao + 1.05 + w / 2); }
     } else if (!alto(p)) {
       const [a, b, c, d] = uvDaArte('cortina');
       for (let y = p.y1; y > chao + 0.2; y -= L) { const h = Math.min(L, y - chao + 0.1); naAvulsa(K, p, 'O', '', p.z0, p.z1, y - h, y, { uv: [a, d - (d - b) * h / L, c, d] }); }
-      ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'].slice(i % 2).forEach((n, k) => K.casca[K.B(p.z0)].face('O', p.x0 - 0.03, p.z0 + 0.75 + k * 0.5, p.z0 + 1.21 + k * 0.5, chao + 1.15 + (k % 2) * 0.05, chao + 1.76 + (k % 2) * 0.05, E(P.LETREIRO, 0xffffff, { tr: T.RENTE }), uvDaArte(n)));
+      ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'].slice(i % 2).forEach((n, k) => { const q = [p.x0 - 0.03, p.z0 + 0.75 + k * 0.5, p.z0 + 1.21 + k * 0.5, chao + 1.15 + (k % 2) * 0.05, chao + 1.76 + (k % 2) * 0.05]; if (!K.escondido('O', ...q)) K.casca[K.B(p.z0)].face('O', ...q, E(P.LETREIRO, 0xffffff, { tr: T.RENTE }), uvDaArte(n)); });
     }
   });
   // o mural passa por cima dos contrafortes: visto de frente é um só
@@ -255,9 +255,9 @@ function pichacoes(K) {
     for (const l of 'OLNS') {
       const x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, a = x ? p.z0 : p.x0, b = x ? p.z1 : p.x1;
       if (b - a < 2.6 || r() > 0.7) continue;
-      const nome = NOMES[k++ % NOMES.length], [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4), em = d => (x ? [f + s * d, u] : [u, f + s * d]), [px, pz] = em(0.3);
+      const nome = NOMES[k++ % NOMES.length], [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4);
       const y = Math.max(...[-w / 2, 0, w / 2].map(d => K.heightAt(x ? f + s * 0.2 : u + d, x ? u + d : f + s * 0.2))) + 0.45;
-      if (p.y1 - y < h + 0.1 || p.y0 > y || K.dentroDePeca(px, y + 0.6, pz)) continue;
+      if (p.y1 - y < h + 0.1 || p.y0 > y || K.escondido(l, f, u - w / 2, u + w / 2, y, y + h)) continue;
       naAvulsa(K, p, l, nome, u - w / 2, u + w / 2, y, y + h);
     }
   }

@@ -85,6 +85,7 @@ function trechos(K, { a0, a1, y, pt, livre, marcas }) {
 function cola(o, v, arte, u0, u1, y0, y1, e, dist = 0.012) { o.face(v.l, v.f + v.s * dist, u0, u1, y0, y1, e, arte && uvDaArte(arte)); }
 /* saliência rente à fachada, `p` para fora: um chanfro só, que cai para a rua (ou, no alto, para quem olha de baixo) */
 function saliente(o, v, u0, u1, y0, y1, p, e, alto = true) {
+  if (o.leve) return;
   const a = v.f, b = v.f + v.s * p, ya = alto ? y0 : y1, yb = alto ? y1 : y0, w = (d, y, u) => (v.x ? [d, y, u] : [u, y, d]), baixo = Math.min(ya, yb) === ya ? [a, ya] : [b, yb], cima = baixo[0] === a ? [b, yb] : [a, ya];
   // anti-horário visto da rua: a face L anda ao contrário em z, a N ao contrário em x
   const [e0, e1] = v.l === 'L' || v.l === 'N' ? [u1, u0] : [u0, u1]; o.quad(w(...baixo, e0), w(...baixo, e1), w(...cima, e1), w(...cima, e0), e);
@@ -97,7 +98,7 @@ function janela(K, v, u, y0, larg, alt) {
   cola(o, v, arte, u - w / 2, u + w / 2, y, y + h, E(P.JANELA, LUZES[Math.floor(r() * LUZES.length)], { luz: acesa ? 0.45 + r() * 0.5 : 0, sem: Math.floor(r() * 256), tr: T.RENTE | (acesa && r() < 0.08 ? T.PISCA : 0) }));
   if (acesa) halo(K, v, u, y + h / 2, 0.5);
   if (r() < 0.34) saliente(m, v, u - w / 2 - 0.07, u + w / 2 + 0.07, y - 0.07, y, 0.09, E(P.CONCRETO, 0xc4baa8), !baixo);
-  if (r() < 0.10 && !K.celular) saliente(m, v, u - w / 2 - 0.1, u + w / 2 + 0.1, y + h, y + h + 0.06, 0.16, E(P.CONCRETO, 0xb8ae9c));
+  if (r() < 0.10) saliente(m, v, u - w / 2 - 0.1, u + w / 2 + 0.1, y + h, y + h + 0.06, 0.16, E(P.CONCRETO, 0xb8ae9c));
   if (r() < 0.25) naTinta(o, v, 'ferrugem', u - w / 2, u + w / 2, y - 0.85, y - 0.07);          // escorrido do peitoril
 }
 function portaFechada(K, v, u, y, h) {
@@ -156,9 +157,9 @@ function resto(K, v, u, y, larg, rua) {
     if (larg < 0.9) return;
     const n = PICHO[Math.floor(r() * PICHO.length)], [pw, ph] = proporcao(n), w = Math.min(larg - 0.1, (0.72 + r() * 0.35) * pw / ph), h = w * ph / pw;
     let y0 = y + 0.45; const f = faixaEm(v.c, j, v.l, y0); if (f[1] < y0 + h) y0 = f[1] + 0.04;       // não atravessa a emenda do barrado
-    naTinta(o, v, n, u - w / 2, u + w / 2, y0, y0 + h); return;
+    if (!K.escondido(v.l, v.f, u - w / 2, u + w / 2, y0, y0 + h)) naTinta(o, v, n, u - w / 2, u + w / 2, y0, y0 + h); return;
   }
-  if (rua && q < 0.74 && K.cartazes < 26) { const a = ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'][K.cartazes++ % 4], h = 0.62; cola(o, v, a, u - h * 0.375, u + h * 0.375, y + 1.2, y + 1.2 + h, E(P.LETREIRO, 0xffffff, { luz: 0, tr: T.RENTE })); return; }
+  if (rua && q < 0.74 && K.cartazes < 26 && !K.escondido(v.l, v.f, u - 0.23, u + 0.23, y + 1.2, y + 1.82)) { const a = ['cBAILE', 'cFRETE', 'cFUTEBOL', 'cGATO'][K.cartazes++ % 4], h = 0.62; cola(o, v, a, u - h * 0.375, u + h * 0.375, y + 1.2, y + 1.2 + h, E(P.LETREIRO, 0xffffff, { luz: 0, tr: T.RENTE })); return; }
   if (q > 0.80 || larg < 0.7) { medidor(K, o, v, u, y); return; }
   if (larg > (v.rua ? 1.05 : 1.5) && r() < (v.rua ? 0.85 : 0.5)) janela(K, v, u, y + 1, clamp(larg - 0.3, 0.8, 1.35), 1.1); else janelinha(K, v, u, y);
 }

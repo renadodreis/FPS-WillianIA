@@ -9,7 +9,14 @@
       estrada, a -18,96 m;
    2. `poe` sem o recuo (js/favelamoveis.js): guarda-sol a 10,19 m do eixo;
    3. `chao` sem o corte pela beira (js/faveladesenho.js): cimento em cima do
-      asfalto e até -19,62 m, do lado de lá.
+      asfalto e até -19,62 m, do lado de lá;
+   4. `bulbo` de seis lados (js/favelalugares.js): 61 134 triângulos;
+   5. ponta de cone com dois triângulos por gomo (js/favelaobra.js): 67 868
+      triângulos sem área;
+   6. sem `K.empata` (js/favelaparede.js): 633 pares de faces no mesmo plano;
+   7. vidro da carrocinha sem a peça do atlas (js/favelapecas.js): 64 faces
+      lendo o canto da folha;
+   8. `fachadas` sorteando no `Math.random`: 419 827 números da semente.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -30,6 +37,9 @@ function medir(malhas) {
     for (let i = 0; i < I.length; i += 3) {
       const [a, b, c] = [I[i] * 3, I[i + 1] * 3, I[i + 2] * 3], e = [0, 1, 2].map(k => P[b + k] - P[a + k]), f = [0, 1, 2].map(k => P[c + k] - P[a + k]);
       if (Math.hypot(e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]) < 1e-7) r.ruins++;
+    }
+    for (let i = 0; i < I.length; i += 3) {
+      const a = I[i] * 3;
       if (I[i + 3] !== I[i] || I[i + 4] !== I[i + 2]) continue;                                      // só o retângulo: dois triângulos com a diagonal em comum
       const vs = [I[i], I[i + 1], I[i + 2], I[i + 5]], k = [0, 1, 2].find(q => vs.every(v => Math.abs(P[v * 3 + q] - P[a + q]) < 5e-4)); i += 3;
       if (k === undefined) continue;
@@ -95,15 +105,23 @@ describe('Morro do Vagalume: o desenho', () => {
     assert.ok(pior('comandos').comandos <= 7, `${pior('comandos').comandos} comandos`);
     assert.ok(pior('vertices').vertices < 60000, `malha de ${pior('vertices').vertices} vértices não entra no lote do VR (js/lotecena.js)`);
     assert.ok(pior('maiorMalha').maiorMalha < 80000, `malha de ${pior('maiorMalha').maiorMalha} triângulos não entra na oclusão (js/oclusao.js)`);
-    for (const q of M) if (q.celular) assert.ok(q.celular.tri <= q.tri, `semente ${q.semente}: celular com ${q.celular.tri} triângulos, PC com ${q.tri}`);
+    for (const q of M) if (q.celular) assert.ok(q.celular.tri < q.tri - 2000, `semente ${q.semente}: celular com ${q.celular.tri} triângulos, PC com ${q.tri}`);
   });
-  it('malha sã: sem NaN, normal nula nem triângulo sem área', () => assert.deepEqual(M.filter(q => q.ruins).map(q => `semente ${q.semente}: ${q.ruins}`), []));
+  it('malha sã: sem NaN, normal nula nem triângulo sem área', () => assert.equal(M.reduce((n, q) => n + q.ruins, 0), 0));
   it('nenhuma face pisca: duas tintas no mesmo plano têm ordem', t => {
     const l = M.flatMap(q => q.brigas.map(b => `semente ${q.semente}: ${b}`)); t.diagnostic(`${l.length} pares no mesmo plano`);
     assert.deepEqual(l.slice(0, 12), []);
   });
   it('a arte não se mistura: peças do atlas sem cruzar, e cada face dentro de uma só', () => {
     assert.deepEqual(arteRepartida, []); assert.deepEqual(arteFora.slice(0, 12), [], `${arteFora.length} faces`);
+  });
+  it('de longe o detalhe miúdo não se desenha; no headset e no celular ele some antes', async () => {
+    const THREE = await import('three'), vistos = async (dist, { celular = false, leve = false } = {}) => {
+      const { desenho } = await favelaDesenhada(semente(0), { guarda: false, celular }), cam = new THREE.PerspectiveCamera(), miudos = desenho.malhas.filter(q => /Miudo/.test(q.name)), oeste = Math.min(...miudos.map(q => q.geometry.boundingBox.min.x)), b = miudos[0].geometry.boundingBox;
+      cam.position.set(oeste - dist, b.min.y + 5, (b.min.z + b.max.z) / 2); cam.updateMatrixWorld(true); desenho.update(cam, 0, 0, leve, 1);
+      return miudos.filter(q => q.visible).length;
+    };
+    assert.deepEqual({ perto: await vistos(20), meio: await vistos(60), longe: await vistos(90), headsetMeio: await vistos(60, { leve: true }), celularMeio: await vistos(60, { celular: true }), celularPerto: await vistos(20, { celular: true }) }, { perto: 2, meio: 2, longe: 0, headsetMeio: 0, celularMeio: 0, celularPerto: 2 });
   });
   it('montar e pintar o morro não gasta sorteio da semente do mundo', () => assert.equal(sorteios, 0));
 });
