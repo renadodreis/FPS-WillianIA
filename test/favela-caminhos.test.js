@@ -20,13 +20,15 @@
       a regra recusa 807 caixas que não atrapalham ninguém; sem a chegada do carro
       reservada, o largo não o recebe;
    9. divisa em trechos de 5 m medida só pelo chão rente: 6 pulos da encosta de fora caem
-      no campinho, e a sala do chefe fica a 21,8 s.
+      no campinho, e a sala do chefe fica a 21,8 s;
+   10. escada caracol sem a folga dos lados (`solta`, js/favelamoveis.js): 3 bolsos na semente
+      424242 e 6 em duas outras; quem cai da laje ali anda até 1,4 m e não sai mais.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { mundoReal, comEstruturas, importar } = require('./helpers/pve-mundo.js');
-const { criarPasseio } = require('./helpers/a-pe.js');
+const { criarPasseio, bolsos } = require('./helpers/a-pe.js');
 
 const AREA = { x0: 425, x1: 539, z0: -62, z1: 112 };
 const SEMENTES = [424242, 1, 2, 3, 777, 20240611, 99999, 31337, 4096, 65535, 123456789, 3141592653];
@@ -114,6 +116,15 @@ describe('Morro do Vagalume: os caminhos', () => {
       assert.ok(melhor < 32, `semente ${s}: ${melhor.toFixed(1)} s, longe demais`);
       const presos = r.presos();
       assert.equal(presos.length, 0, `semente ${s}: sem volta em ${presos.slice(0, 5).map(p => rel(M, { x: p[0], y: p[2], z: p[1] })).join(' ')}`);
+    }
+  });
+
+  it('quem cai de uma laje sai andando: não há vão em que o corpo entre e a parede não o deixe sair', async () => {
+    const { criarConsultaParedes } = await importar('paredes.js');
+    for (const s of [424242, 1, 3, 1174428396, 3293651375]) {
+      const M = await morro(s), { quedas, presos } = bolsos({ t: M.t, empurrar: criarConsultaParedes(M.paredes).empurrar, area: { x0: 455, x1: 538.4, z0: -37, z1: 87.5 }, dentro: (x, z) => M.t.heightAt.favela.dentro(x, z, 0) });
+      assert.ok(quedas > 35000, `só ${quedas} quedas`);
+      assert.deepEqual(presos.map(([x, z, y, d]) => `${rel(M, { x, y, z })} anda ${d.toFixed(2)} m`), [], `semente ${s}: ${presos.length} bolsos de onde não se sai`);
     }
   });
 

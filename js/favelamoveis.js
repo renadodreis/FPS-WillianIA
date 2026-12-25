@@ -447,9 +447,11 @@ function marcos(montada, A) {
     const x1 = c.telha ? c.telha.x1 : c.x1; if (x1 - c.x0 < 4.7) continue;
     if (poe('tanqueLaje', c.x0 + 2.35, c.laje, (c.z0 + c.z1) / 2, -PI / 2, {}, { folga: 0.8 })) break;
   }
-  // escada caracol: no pé de uma parede, onde há largo
+  /* escada caracol: no pé de uma parede, onde há largo. O corpo encosta na parede e no cilindro a 1,08 m do poste e
+     sobra até 1,50: com outra parede antes disso, quem caía da laje ficava preso para sempre atrás da escada */
   let voltas = 0;
-  for (const c of [...montada.casas].sort((a, b) => a.x0 - b.x0)) for (const [l, x, z] of [['S', c.x1 - 1.0, c.z1 + 0.88], ['N', c.x1 - 1.0, c.z0 - 0.88], ['S', c.x0 + 1.0, c.z1 + 0.88], ['N', c.x0 + 1.0, c.z0 - 0.88], ['O', c.x0 - 0.88, (c.z0 + c.z1) / 2]]) if (voltas < 2 && c.uso === 'casa' && !out.some(m => m.tipo === 'caracol' && Math.hypot(m.x - x, m.z - z) < 24) && poe('caracol', x, null, z, 0, { cor: TINTAS[voltas * 3 + 1], lado: l }, { folga: 0.85, ladeira: 0.3 })) voltas++;
+  const solta = (l, x, z) => { const y = chao(x, z), L = 1.6, W = 0.86; return !(l === 'O' ? ocupado(x - L, x + W, y + 0.15, y + 1.6, z - L, z + L) : ocupado(x - L, x + L, y + 0.15, y + 1.6, z - (l === 'S' ? W : L), z + (l === 'S' ? L : W))); };
+  for (const c of [...montada.casas].sort((a, b) => a.x0 - b.x0)) for (const [l, x, z] of [['S', c.x1 - 1.0, c.z1 + 0.88], ['N', c.x1 - 1.0, c.z0 - 0.88], ['S', c.x0 + 1.0, c.z1 + 0.88], ['N', c.x0 + 1.0, c.z0 - 0.88], ['O', c.x0 - 0.88, (c.z0 + c.z1) / 2]]) if (voltas < 2 && c.uso === 'casa' && !out.some(m => m.tipo === 'caracol' && Math.hypot(m.x - x, m.z - z) < 24) && solta(l, x, z) && poe('caracol', x, null, z, 0, { cor: TINTAS[voltas * 3 + 1], lado: l }, { folga: 0.85, ladeira: 0.3 })) voltas++;
   mansao(montada, A);
   // posto de guarda: sacos de areia na frente de quem vigia, virados para a estrada. No largo não: ali passa carro
   for (const g of montada.guardas) if (g.x > 470 && (g.tipo === 'portao' || g.tipo === 'vigia')) poe('sacos', g.x - 1.15, g.y, g.z, -PI / 2, {});
