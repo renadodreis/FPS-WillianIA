@@ -21,7 +21,8 @@
         do portão de uma base;
      3. o pátio da base é terra, e não um campo verde pelado;
      4. árvore, pedra e cacto, pelos vértices do modelo desenhado: nenhum
-        dentro de construção, e nenhuma árvore com um pé a mais de 30 cm no ar.
+        dentro de construção, e nenhuma árvore com um pé a mais de 30 cm no ar;
+     5. poste de rua da cidade: nenhum com laje ou telhado de prédio por cima.
 
    Fora da regra 1 ficam os MÓVEIS da estrada (guarda-corpo, placa e poste da
    rede): o capim cresce no pé deles, como em toda beira de estrada.
@@ -213,6 +214,18 @@ async function medir(vaos) {
     if (k >= 0) nota('florDentro', A[e + 12], A[e + 14], k);
   }
 
+  /* ---- os postes da cidade: a haste é a peça fina de 4,2 m, com a luminária em cima
+     (até 4,26 m). O que houver acima disso é laje ou telhado ---- */
+  r.postes = [];
+  const { CITY_CENTER } = await import('/js/citylayout.js');
+  for (let k = 0; k < total; k += 9) {
+    const alto = max(k, 1) - min(k, 1), x = (W[k] + W[k + 3] + W[k + 6]) / 3, z = (W[k + 2] + W[k + 5] + W[k + 8]) / 3;
+    if (alto < 4.15 || alto > 4.25 || Math.hypot(max(k, 0) - min(k, 0), max(k, 2) - min(k, 2)) > 0.2) continue;
+    if (Math.hypot(x - CITY_CENTER.x, z - CITY_CENTER.z) > 80 || r.postes.some(p => Math.hypot(p.x - x, p.z - z) < 1)) continue;
+    const t = teto(x, min(k, 1), z, 4.3, true, 60);
+    r.postes.push({ x: +x.toFixed(1), z: +z.toFixed(1), sob: t < 0 ? null : dono(t), a: t < 0 ? null : +(min(t, 1) - min(k, 1)).toFixed(1) });
+  }
+
   /* ---- árvore, pedra e cacto: os vértices DESENHADOS de cada um ---- */
   for (let i = 0; i < 150 && !G.treeVariantMeshes; i++) await new Promise(f => setTimeout(f, 200));
   const m4 = new T.Matrix4(), eu = new T.Euler(), qt = new T.Quaternion();
@@ -273,6 +286,11 @@ describe('chão limpo: a grama e a malha desenhada', { skip: !CHROME && 'Chrome 
         assert.ok(b.verde <= 0, `chão verde no pátio de (${b.x}, ${b.z}): ${b.verde}`);
       }
       assert.deepEqual(r.erros, []);
+    });
+    it('nenhum poste de rua nasce dentro de prédio', t => {
+      t.diagnostic(`${r.postes.length} postes`);
+      assert.ok(r.postes.length >= 20, `só ${r.postes.length} hastes achadas na malha da cidade`);
+      assert.deepEqual(r.postes.filter(p => p.sob), []);
     });
     it('nenhuma pedra, cacto ou tronco dentro de construção, e nenhuma árvore com o pé no ar', t => {
       const { vegetacao: v } = r;
