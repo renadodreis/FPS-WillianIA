@@ -38,12 +38,12 @@ async function entra(t, porta) {
   const s = io(`http://localhost:${porta}`, { transports: ['websocket'] }); t.after(() => s.close());
   return { s, init: await new Promise(r => s.once('init', r)) };
 }
-async function partida(t, env) {
-  const porta = await servidor(t, env), a = await entra(t, porta), b = await entra(t, porta);
-  a.s.emit('hello', { nick: 'A' }); b.s.emit('hello', { nick: 'B' });
-  const comeca = Promise.all([ouvir(a, 'matchStart'), ouvir(b, 'matchStart')]);
+async function partida(t, env, trio) {
+  const porta = await servidor(t, env), a = await entra(t, porta), b = await entra(t, porta), c = trio && await entra(t, porta), todos = [a, b, c].filter(Boolean);
+  todos.forEach((q, i) => q.s.emit('hello', { nick: 'ABC'[i] }));
+  const comeca = Promise.all(todos.map(q => ouvir(q, 'matchStart')));
   await pede(a, 'claimHost', { code: 'QA123' }); a.s.emit('requestStart'); await comeca;
-  return { porta, a, b };
+  return { porta, a, b, c };
 }
 /* o jogador em (x, y, z), na pose que o servidor aceita; 350 ms: o intervalo entre dois baús */
 const vai = async (c, x, y, z) => { c.s.emit('state', { pos: [x, y, z], rotY: 0 }); await sleep(350); };
@@ -73,6 +73,23 @@ describe('Baús da partida no servidor', () => {
     assert.ok(R['a 11 m'].items.length > 0);
   });
 
+  it('quem abriu e não recebeu a resposta pede de novo e leva os mesmos itens; para os outros ele já foi aberto', async t => {
+    const { porta, a, b } = await partida(t), bau = a.init.baus.find(x => x.key.startsWith('c')); let avisos = 0; b.s.on('chestOpened', () => avisos++);
+    await vai(a, bau.x + 1, bau.y, bau.z); await vai(b, bau.x - 1, bau.y, bau.z);
+    const um = await pede(a, 'openChest', { key: bau.key }), dois = await pede(a, 'openChest', { key: bau.key }), outro = await pede(b, 'openChest', { key: bau.key });
+    await vai(a, bau.x + 40, bau.y, bau.z); const longe = await pede(a, 'openChest', { key: bau.key });      // na rede engasgada ele segue andando
+    assert.ok(um.ok && um.items.length); assert.deepEqual([dois, longe], [um, um]); assert.deepEqual(outro, { ok: false, opened: true }); assert.equal(avisos, 1, 'os outros ouviram que ele abriu mais de uma vez');
+    const c = await entra(t, porta); assert.deepEqual(c.init.openedChests, [bau.key], 'quem entra depois recebe a lista de chaves');
+  });
+
+  it('o espólio de quem morreu também: quem o pegou leva os mesmos itens de novo, e os outros, nada', async t => {
+    const { a, b, c } = await partida(t, {}, true), p = a.init.baus.find(x => x.key.startsWith('c')), dado = [{ type: 'weapon', weapon: 6, ammo: 10 }, { type: 'med' }];
+    await sleep(1000); for (const [q, d] of [[a, 0], [b, 2], [c, 4]]) await vai(q, p.x + d, p.y, p.z);      // 1 s: da nave até aqui é longe
+    const caiu = ouvir(b, 'dropSpawn'); a.s.emit('deathDrop', { items: dado }); a.s.emit('died', { cause: { type: 'environment' } });
+    const { id } = await caiu, R = [await pede(b, 'takeDrop', { id }), await pede(b, 'takeDrop', { id }), await pede(c, 'takeDrop', { id })];
+    assert.deepEqual(R.map(r => r.ok), [true, true, false]); assert.deepEqual(R[1].items, R[0].items); assert.equal(R[0].items.length, 2);
+  });
+
   it('com a cidade destruída, o baú da Torre abre no chão onde caiu, e não onde era o telhado', async t => {
     const porta = await servidor(t, { CITY_DESTRUCTION_DELAY_MS: '600', CITY_DESTRUCTION_IMPACT_DELAY_MS: '500' }), a = await entra(t, porta), b = await entra(t, porta);
     a.s.emit('hello', { nick: 'A' }); b.s.emit('hello', { nick: 'B' });
@@ -97,6 +114,18 @@ describe('Baús da partida no servidor', () => {
     const perto = await pede(a, 'openChest', { key: 'boss' });
     console.log(`      baú do golem em (${bau.x}, ${bau.y}, ${bau.z}); de longe: ${longe.ok ? 'abriu' : 'não'}; ao lado: ${perto.ok ? perto.items.map(i => i.type).join(', ') : 'não'}`);
     assert.deepEqual([longe.ok, perto.ok], [false, true]); assert.equal(perto.items[0].rarity, 'lendário');
+  });
+
+  /* pedido do dono: o da mansão é o melhor do morro. Só o golem dá mais */
+  it('o morro tem os seus na lista, e o da sala do chefe dá o que nenhum sorteado dá: canhão de plasma e colete cheio', async t => {
+    const { a, b } = await partida(t), chave = 'favela-chefe', L = a.init.baus.filter(x => /^(favela-|m\d)/.test(x.key)), bau = L.find(x => x.key === chave);
+    assert.ok(L.length >= 9 && ['favela-chefe', 'favela-norte', 'favela-sul'].every(k => L.some(x => x.key === k)), JSON.stringify(L.map(x => x.key)));
+    const aberto = ouvir(b, 'chestOpened'); await vai(a, bau.x + 1, bau.y, bau.z);
+    const { ok, items } = await pede(a, 'openChest', { key: chave }); assert.ok(ok); assert.equal((await aberto).key, chave);
+    const tem = (l, tipo) => l.find(i => i.type === tipo) || {}, sorteados = Array.from({ length: 20000 }, (_, s) => rollChest(mulberry32(s + 1))), colete = Math.max(...sorteados.map(l => tem(l, 'armor').amount || 0));
+    console.log(`      sala do chefe: ${items.map(i => `${i.type} ${i.rarity || i.amount || ''}`.trim()).join(', ')}; o maior colete de 20 mil sorteados é de ${colete}`);
+    assert.deepEqual([tem(items, 'weapon').weapon, tem(items, 'weapon').rarity, tem(items, 'armor').amount], [4, 'lendário', 100]); assert.ok(tem(items, 'med').type && tem(items, 'nade').type);
+    assert.ok(colete < 100 && !sorteados.some(l => tem(l, 'weapon').weapon === 4));
   });
 
   it('o espólio leva a sniper e a rajada (as armas 7 e 8 sumiam)', async t => {

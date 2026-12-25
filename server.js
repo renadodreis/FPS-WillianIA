@@ -420,7 +420,7 @@ const match = {
   t0: 0,                     // Date.now() do início (nave decola)
   plan: null,                // { ship, zone, boss } enviado a todos
   aliveCount: 0,
-  openedChests: new Set(),
+  openedChests: new Map(),   // chave do baú -> quem o abriu
   drops: new Map(),          // dropId -> { pos, items, taken }
   dropSeq: 0,
   bossHp: 0, bossMaxHp: 0, bossDead: false,
@@ -540,6 +540,12 @@ const WEAPON_TIERS = [ // idx do arsenal: 1=escopeta 0=fuzil 2=DMR 3=bazuca 4=pl
   { rarity: 'épico',    weapon: 2, ammo: 24 },
   { rarity: 'lendário', weapon: 3, ammo: 3 },
 ];
+/* espólio fixo, de quem foi buscar longe: o do golem, o do heliponto da TORRE NEXUS e o da sala do chefe, no alto do morro */
+const BAU_FIXO = {
+  boss: [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 160 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'med' }],
+  torre: [{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: 6 }, { type: 'armor', amount: 50 }, { type: 'med' }],
+  'favela-chefe': [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 120 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'nade' }],
+};
 function rollChest(rng, luck = 0) {
   const items = [];
   const r = rng() + luck;
@@ -936,7 +942,8 @@ function frotaDaSemente(seed) {
   const plano = P.planejarEstruturas({ rng: P.rngEstruturas(P.sementeNormalizada(s)), heightAt: terreno.heightAt,
     slopeAt: terreno.slopeAt, WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY });
   const frota = VV.frotaDoPlano(plano, terreno.heightAt);
-  if (frotaCache.size > 4) {
+  // só a partida atual e a seguinte: cada mundo guardado pesa uns 13 MB
+  if (frotaCache.size > 1) {
     const velha = frotaCache.keys().next().value;
     frotaCache.delete(velha); relevoCache.delete(velha); soloCache.delete(velha); terrenoCache.delete(velha);
   }
@@ -993,10 +1000,9 @@ function montarSolo(seed, terreno) {
     return celulas;
   };
   const estado = (paredes, plats) => {
-    // pisável: tudo menos o acabamento sem corpo (cobertura, caixa d'água de bala...)
-    const piso = paredes.filter(w => !(w.noCollide && w.acabamento));
-    // o carro bate no que segura corpo e nas lajes (piso de andar)
-    const corpo = M.paredes.criarConsultaParedes(paredes.filter(w => !w.noCollide || !w.acabamento));
+    // pisável: tudo menos o que é só de bala — o acabamento da cidade (cobertura, caixa d'água) e, no morro, telha, guarita e
+    // pórtico (`soBala`; o que se pisa lá entra por `pisos`). O carro bate nos mesmos: no que segura corpo e nas lajes
+    const piso = paredes.filter(w => !(w.noCollide && (w.acabamento || w.soBala))), corpo = M.paredes.criarConsultaParedes(piso);
     return { piso, celulas: indexar(piso), corpo, plataformas: plats, celulasPlat: indexar(plats) };
   };
   let vulcao = null;
@@ -1014,6 +1020,7 @@ function montarSolo(seed, terreno) {
 }
 const soloAtual = () => (match.solo ? (match.cityDestruction && match.cityDestruction.state === 'destroyed' ? match.solo.destruida : match.solo.deFe) : null);
 const topoDaPlataforma = (p, x, z) => {
+  if (p.superficie) return p.superficie(x, z);          // a borda da piscina do morro
   if (!p.ramp) return p.y;
   if (typeof p.heightAt === 'function') return p.heightAt(p.axis === 'x' ? x : z);
   const k = p.axis === 'x' ? (x - p.x0) / (p.x1 - p.x0) : (z - p.z0) / (p.z1 - p.z0);
@@ -1334,7 +1341,7 @@ io.on('connection', socket => {
       plan: match.phase === 'PLAYING' || match.phase === 'ENDED' ? match.plan : null,
       bossHp: match.bossHp, bossMaxHp: match.bossMaxHp, bossDead: match.bossDead, bauDoGolem: match.bauDoGolem,
       baus: bausDaPartida().lista,
-      openedChests: [...match.openedChests],
+      openedChests: [...match.openedChests.keys()],
       drops: [...match.drops.entries()].filter(([, d]) => !d.taken).map(([id, d]) => ({ id, pos: d.pos, items: d.items.length })),
       hostId,
       flags: match.flags,
@@ -1902,24 +1909,20 @@ io.on('connection', socket => {
     // espectador/morto abrindo baú = grief (queima o loot dos vivos)
     if (!p || !p.alive) return cb({ ok: false });
     if (match.phase !== 'PLAYING' || !d || !d.key) return cb({ ok: false });
+    const key = String(d.key).slice(0, 32), dono = match.openedChests.get(key);
+    const itens = () => BAU_FIXO[key] || rollChest(mulberry32((match.seed ^ [...key].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0));
+    // quem já o abriu e pede de novo não recebeu a resposta (o cliente desiste em 3 s): são os mesmos itens, não outro baú
+    if (dono === socket.id) return cb({ ok: true, items: itens() });
     // anti-cheat: ninguém abre 2 baús em menos de 300ms (varredura automatizada)
     const nowC = Date.now();
     if (nowC - (p.lastChest || 0) < 300) return cb({ ok: false });
     p.lastChest = nowC;
-    const key = String(d.key).slice(0, 32);
     // baú lendário só existe depois do GOLEM cair — e só se o GOLEM existe na sala
     if (!bauAoAlcance(p, key)) return cb({ ok: false });
-    if (match.openedChests.has(key)) return cb({ ok: false, opened: true });
-    match.openedChests.add(key);
-    const rng = mulberry32((match.seed ^ [...key].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0);
-    // 'torre' = baú do heliponto: recompensa fixa por escalar a TORRE NEXUS
-    const items = key === 'boss'
-      ? [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 160 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'med' }]
-      : key === 'torre'
-        ? [{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: 6 }, { type: 'armor', amount: 50 }, { type: 'med' }]
-        : rollChest(rng);
+    if (dono) return cb({ ok: false, opened: true });
+    match.openedChests.set(key, socket.id);
     socket.broadcast.emit('chestOpened', { key });
-    cb({ ok: true, items });
+    cb({ ok: true, items: itens() });
   });
 
   /* drop de morte: espalha itens no chão, primeiro a pegar leva */
@@ -1943,11 +1946,13 @@ io.on('connection', socket => {
     if (typeof cb !== 'function') return;
     const p = players.get(socket.id);
     const drop = d && match.drops.get(d.id);
-    if (!p || !p.alive || !drop || drop.taken) return cb({ ok: false });
+    if (!p || !p.alive || !drop) return cb({ ok: false });
+    if (drop.taken === socket.id) return cb({ ok: true, items: drop.items });   // a resposta se perdeu, como no openChest
+    if (drop.taken) return cb({ ok: false });
     // só pega se está perto de verdade (anti "aspirador" de loot à distância)
     const dx = p.pos[0] - drop.pos[0], dz = p.pos[2] - drop.pos[2];
     if (dx * dx + dz * dz > 12 * 12) return cb({ ok: false });
-    drop.taken = true;
+    drop.taken = socket.id;
     io.emit('dropTaken', { id: d.id });
     cb({ ok: true, items: drop.items });
   });

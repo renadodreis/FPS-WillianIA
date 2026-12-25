@@ -91,6 +91,7 @@ describe('Morro do Vagalume: o que foi feito para ser visto se vê', () => {
   });
   it('nada pendurado na frente das letras: poste, cano, toldo', t => {
     t.diagnostic(`${placas.length} textos`); assert.ok(placas.length >= SEMENTES.length * 40, `cenário: só ${placas.length} textos`);
+    // mutante: sem `naPorta` (js/favelamoveis.js) a escada caracol cai no meio da frente da loja, e o poste dela tapa de 12 a 18 cm de três letreiros
     // no nome do comércio, nada; pichação e cartaz convivem com um guidão ou um botijão
     assert.deepEqual(placas.filter(p => p.tapa > (NOMES.includes(p.nome) ? 0.02 : p.larg * 0.2)).map(p => `semente ${p.s}: ${p.nome} em (${p.meio.map(v => v.toFixed(1))}): ${(p.tapa * 100).toFixed(0)} cm tapados`), []);
   });

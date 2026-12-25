@@ -18,12 +18,14 @@
         décimo da altura tem de estar a 1,6 m do que está desenhado — do
         triângulo, ou do contorno (casca convexa dos vértices) de quem tem vão
         no meio —, debaixo dele (o avesso do vulcão), ou no chão batido: a boca
-        do portão de uma base e, com a favela no mapa, o morro dela (os `nus` do
-        relevo, só do lado de lá da estrada);
+        do portão de uma base e, com a favela no mapa, o morro dela (os `nus` e os
+        `fundos` do relevo, só do lado de lá da estrada);
      3. o pátio da base é terra, e não um campo verde pelado;
      4. árvore, pedra e cacto, pelos vértices do modelo desenhado: nenhum
         dentro de construção, e nenhuma árvore com um pé a mais de 30 cm no ar;
-     5. poste de rua da cidade: nenhum com laje ou telhado de prédio por cima.
+     5. poste de rua da cidade: nenhum com laje ou telhado de prédio por cima;
+     6. a mata que sobe atrás e dos lados do Morro do Vagalume tem chão de mata. Com a cor de rocha das
+        encostas, o mesmo capim lia como mato ralo em cima de pedra (30 a 48 vértices de 173 a 183).
 
    Fora da regra 1 ficam os MÓVEIS da estrada (guarda-corpo, placa e poste da
    rede): o capim cresce no pé deles, como em toda beira de estrada.
@@ -177,7 +179,7 @@ async function medir(vaos) {
   });
   /* o morro da favela é chão batido entre as casas; do outro lado da pista, não */
   const { favela, pista } = MP.heightAt, noMorro = (x, z) => !!favela && !((pista.em(x, z) || {}).lado < 0)
-    && favela.nus.some(q => Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) <= LIMITE);
+    && [...favela.nus, ...favela.fundos].some(q => Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) <= LIMITE);
   /* as bases: os muros, e o verde do chão do pátio (o canal G menos o maior dos outros dois, no vértice mais verde) */
   const P = G.terrainMesh.geometry.attributes.position, K = G.terrainMesh.geometry.attributes.color;
   const bases = cascas.filter(c => c.nome === 'base').map(({ x, z, pontos }) => {
@@ -186,12 +188,20 @@ async function medir(vaos) {
       b.verde = Math.max(b.verde, +(K.getY(i) - Math.max(K.getX(i), K.getZ(i))).toFixed(3));
     return b;
   });
+  /* a encosta que o morro mudou, para cima ou para baixo (o vértice ou o do lado: a rampa começa nele), longe da estrada e fora
+     do chão pintado: vértice de cor morta é rocha ou neve */
+  const mata = { n: 0, pedra: 0 }, mudou = (x, z) => Math.abs(MP.heightAt(x, z) - MP.heightAt.antesDaFavela(x, z)) > 1;
+  for (let i = 0; favela && i < P.count; i++) {
+    const x = P.getX(i), z = P.getZ(i), e = pista.em(x, z), [a1, a2, a3] = [K.getX(i), K.getY(i), K.getZ(i)], forte = Math.max(a1, a2, a3);
+    if (!(mudou(x, z) || mudou(x + 5, z) || mudou(x, z + 5) || mudou(x, z - 5)) || (e && e.d < 14) || noMorro(x, z)) continue;
+    mata.n++; if (forte - Math.min(a1, a2, a3) < forte / 2) mata.pedra++;
+  }
 
   /* ---- a varredura: cada pedaço com alguma coisa desenhada, ou que a máscara alcança ---- */
   const { lista } = Grama.chaoLimpo, alvo = new Set(), pede = (x, z) => alvo.add(`${Math.round(x / PED)},${Math.round(z / PED)}`);
   for (let i = -MEIO; i < MEIO; i++) for (let j = -MEIO; j < MEIO; j++) { const c = cel(i, j); if (ini[c + 1] > ini[c]) pede(i + 0.5, j + 0.5); }
   for (const p of lista) for (let x = p.x0 - 2; x < p.x1 + 12; x += PED) for (let z = p.z0 - 2; z < p.z1 + 12; z += PED) pede(Math.min(x, p.x1 + 2), Math.min(z, p.z1 + 2));
-  const r = { triangulos: total / 9, moveis: daEstrada.reduce((s, n) => s + n, 0), pedacos: alvo.size, flores: flores ? flores.count : 0, bases, laminas: 0,
+  const r = { triangulos: total / 9, moveis: daEstrada.reduce((s, n) => s + n, 0), pedacos: alvo.size, flores: flores ? flores.count : 0, bases, mata, laminas: 0,
     dentro: 0, dentroSem: 0, fura: 0, furaSem: 0, florDentro: 0, toco: 0, mudou: 0, campo: 0, ex: [] };
   const nota = (q, x, z, k) => { r[q]++; if (r.ex.filter(e => e[0] === q).length < 12) r.ex.push([q, +x.toFixed(1), +z.toFixed(1), k === undefined ? '' : dono(k)]); };
   const vivas = q => { const l = [], A = q.matrizes; for (let e = 0; e < A.length; e += 16) l.push([A[e + 12] + q.x, A[e + 13], A[e + 14] + q.z, A[e + 4], A[e + 5], A[e + 6]]); return l; };
@@ -293,6 +303,11 @@ describe('chão limpo: a grama e a malha desenhada', { skip: !CHROME && 'Chrome 
         assert.ok(b.verde <= 0, `chão verde no pátio de (${b.x}, ${b.z}): ${b.verde}`);
       }
       assert.deepEqual(r.erros, []);
+    });
+    it('a mata em volta do Morro do Vagalume tem chão de mata, não de rocha nem de neve', t => {
+      t.diagnostic(`${r.mata.pedra} de ${r.mata.n} vértices da encosta com cor de pedra`);
+      assert.ok(r.mata.n >= 100, `só ${r.mata.n} vértices na encosta`);
+      assert.equal(r.mata.pedra, 0);
     });
     it('nenhum poste de rua nasce dentro de prédio', t => {
       t.diagnostic(`${r.postes.length} postes`);

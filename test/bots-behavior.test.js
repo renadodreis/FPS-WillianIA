@@ -212,21 +212,50 @@ describe('Bots gerenciados', () => {
      do jogador quando algum caía debaixo do pátio ou da rocha. A lista agora é uma
      só (js/baus.js, com ladeira, água e parede medidas em test/baus.test.js), e o
      que se cobra do bot é o que ele faz com ela, no mapa de verdade. */
-  it('procura arma nos baús da partida que alcança: os 34 espalhados e os das construções, menos o do pátio do castelo e o do heliponto', async () => {
-    const { baus, terrain, solids } = await helper('createBotWorldGeometry')(424242), forte = solids.mundo.plano.forte;
+  it('procura arma nos baús da partida que alcança: os 34 espalhados e os das construções, menos o do pátio do castelo, o do heliponto e, no morro, os de laje e de casa', async () => {
+    const { baus, terrain, solids } = await helper('createBotWorldGeometry')(424242), forte = solids.mundo.plano.forte, morro = terrain.heightAt.favela;
     const meus = helper('bausDoBot')(baus, terrain), fora = baus.filter(b => !meus.includes(b));
 
     assert.equal(meus.filter(b => /^c\d+$/.test(b.key)).length, 34);
     assert.ok(meus.length > 60, `só ${meus.length} baús ao alcance do bot`);
-    for (const b of meus) assert.ok(Math.abs(b.y - Bots.chaoDoBot(terrain, b.x, b.z)) < 2.2, `${b.key} fora do alcance do bot`);
+    for (const b of meus) assert.ok(Math.abs(b.y - Bots.chaoDoBot(terrain, b.x, b.z)) < 0.65, `${b.key} fora do alcance do bot`);
     assert.ok(fora.some(b => b.key === 'torre'), 'o bot procura o baú do alto da torre pelo chão');
-    assert.ok(fora.every(b => b.key === 'torre' || Math.hypot(b.x - forte.x, b.z - forte.z) < 18), `ficaram de fora ${JSON.stringify(fora)}`);
+    assert.ok(fora.every(b => b.key === 'torre' || Math.hypot(b.x - forte.x, b.z - forte.z) < 18 || morro.dentro(b.x, b.z, 2)), `ficaram de fora ${JSON.stringify(fora)}`);
+    assert.ok(meus.some(b => morro.dentro(b.x, b.z, 2)) && fora.some(b => b.key === 'favela-chefe'), 'o bot procura os dos becos do morro, e não o da sala do chefe');
   });
 
   it('não procura baú que já foi saqueado', async () => {
     const { baus, terrain } = await helper('createBotWorldGeometry')(424242), bausDoBot = helper('bausDoBot');
     const antes = bausDoBot(baus, terrain), depois = bausDoBot(baus, terrain, ['c0', 'c7', 's3', 'boss']);
     assert.deepEqual(antes.filter(b => !depois.includes(b)).map(b => b.key), ['c0', 'c7', 's3']);
+  });
+
+  /* o laço real, com um servidor de mentira que abre a quem o de verdade abriria (12 m, 5 m de altura). Sem os baús do morro
+     (js/baus.js) nenhum é aberto lá; sem a regra de altura do `bausDoBot` ele fica parado debaixo de uma laje */
+  it('quem desce no morro acha arma nos becos: anda até o baú e abre, sem ficar parado', async () => {
+    const { mulberry32 } = require(path.join(__dirname, '..', 'server.js'));
+    let noMorro = 0;
+    for (const s of [424242, 1, 2, 3, 777, 4096]) {
+      const { baus, terrain, solids, obstacles } = await helper('createBotWorldGeometry')(s), morro = terrain.heightAt.favela, rng = mulberry32(s), world = Bots.createBotWorld(), abertos = [];
+      Object.assign(world, { terrain, solids, obstacles, plan: { zone: [] } });
+      for (const c of Bots.bausDoBot(baus, terrain)) world.chests.set(c.key, c);
+      for (let i = 0; i < 10; i++) {
+        const abre = (ev, { key }, cb) => {
+          const c = world.chests.get(key), b = world.bots[i]; if (Math.hypot(c.x - b.x, c.z - b.z) > 12 || Math.abs(c.y - b.y) > 5) return cb(null, { ok: false });
+          world.chests.delete(key); abertos.push(c); cb(null, { ok: true, items: [{ type: 'weapon', weapon: 0, ammo: 90 }] });
+        };
+        const b = Bots.resetBotForMatch(Bots.createBotState(i, { emit() {}, volatile: { emit() {} }, timeout: () => ({ emit: abre }) }, rng));
+        do { b.x = 455 + rng() * 82; b.z = -36 + rng() * 122; } while (!morro.dentro(b.x, b.z));
+        world.bots.push(Object.assign(b, { id: 'b' + i, phase: 'FALL', y: terrain.heightAt(b.x, b.z) + 60, hp: 1e9 }));
+      }
+      const parado = world.bots.map(() => 0);
+      for (let k = 0; k < 250; k++) {
+        const antes = world.bots.map(b => [b.x, b.z]); Bots.tickBots(world, k / 10, rng);
+        world.bots.forEach((b, i) => { parado[i] = b.phase === 'PLAY' && b.weapon === 'FACA' && Math.hypot(b.x - antes[i][0], b.z - antes[i][1]) < 0.01 ? parado[i] + 1 : 0; assert.ok(parado[i] < 10, `semente ${s}: bot ${i} parado há 1 s em (${b.x.toFixed(1)}, ${b.z.toFixed(1)})`); });
+      }
+      noMorro += abertos.filter(c => morro.dentro(c.x, c.z, 2)).length;
+    }
+    assert.ok(noMorro >= 12, `em seis partidas, só ${noMorro} baús do morro abertos por bot`);
   });
 
   it('reconstrói altura determinística do terreno para o bot não flutuar', async () => {

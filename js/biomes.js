@@ -57,8 +57,8 @@ export function createBiomes(deps) {
     take('urban', cat && cat !== 'green' ? 1 : 1 - smoothstep(dc, CORE_RADIUS, GRASS_FADE1));
 
     // a serra da estrada é morro verde, e o Morro do Vagalume também: nem neve nem rocha
-    const morro = favela ? favela.serra(x, z) : 0, hPico = (pista ? h - pista.serra(x, z) : h) - morro;
-    take('alpine', Math.max(smoothstep(hPico, 17, 26), morro > 0.5 ? 0 : smoothstep(slope, 38, 52)));
+    const hPico = h - (pista ? pista.serra(x, z) : 0) - (favela ? favela.serra(x, z) : 0);
+    take('alpine', Math.max(smoothstep(hPico, 17, 26), favela && favela.moldou(x, z) ? 0 : smoothstep(slope, 38, 52)));
 
     const desertK = smoothstep(-bio, 0.18, 0.45);
     const forestK = smoothstep(bio, 0.34, 0.62);

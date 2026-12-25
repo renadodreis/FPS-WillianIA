@@ -206,8 +206,10 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // 1143 → 1176: a frente dos térreos sem sala (pilares, testeira, toldo: 44
     // lajes) no lugar das 16 da porta, que ficavam DENTRO do pódio e ninguém
     // via, e de 3 marquises; mais 8 testeiras nos 4 térreos que se atravessam
+    // 1176 → 1154: dois dos 28 postes nasciam dentro de prédio (um na sala do
+    // lote 3, outro no lote 11) e não nascem mais: 11 caixas cada um
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
-    assert.equal(contagem - daEstrada - doMorro, 1176, 'a semente 424242 devia ter 1176 paredes fora da estrada e do morro (sem o cofre)');
+    assert.equal(contagem - daEstrada - doMorro, 1154, 'a semente 424242 devia ter 1154 paredes fora da estrada e do morro (sem o cofre)');
     assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
     assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');

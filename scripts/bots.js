@@ -1042,10 +1042,12 @@ function botColors(i) {
 }
 
 /* Os baús da partida (js/baus.js) que o bot alcança: ele anda no relevo e
-   atravessa casa, então o do pátio do castelo e o do heliponto são só de gente. */
+   atravessa casa, então os de um degrau para cima (o pátio do castelo, o
+   heliponto e, no morro, laje e casa) são só de gente. Com 2,2 m de folga ele
+   abria o da casa de dentro do alicerce, 1,9 m debaixo do piso. */
 function bausDoBot(baus, terrain, abertos = []) {
   const saqueados = new Set(abertos);
-  return baus.filter(b => !saqueados.has(b.key) && Math.abs(b.y - chaoDoBot(terrain, b.x, b.z)) < 2.2);
+  return baus.filter(b => !saqueados.has(b.key) && Math.abs(b.y - chaoDoBot(terrain, b.x, b.z)) < 0.65);
 }
 
 function resetBotForMatch(bot) {

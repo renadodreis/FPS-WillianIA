@@ -20,13 +20,18 @@
       a regra recusa 807 caixas que não atrapalham ninguém; sem a chegada do carro
       reservada, o largo não o recebe;
    9. divisa em trechos de 5 m medida só pelo chão rente: 6 pulos da encosta de fora caem
-      no campinho, e a sala do chefe fica a 21,8 s.
+      no campinho, e a sala do chefe fica a 21,8 s;
+   10. escada caracol sem a folga dos lados (`solta`, js/favelamoveis.js): 3 bolsos na semente
+      424242 e 6 em duas outras; quem cai da laje ali anda até 1,4 m e não sai mais;
+   11. móvel de laje sem o piso de cima (`topo`, js/favelamoveis.js): 347 de 37 721 quedas jogam o
+      corpo a mais de 1 m, até 2,03; piscina da mansão com piso no bloco inteiro: anda-se por cima da água.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { mundoReal, comEstruturas, importar } = require('./helpers/pve-mundo.js');
-const { criarPasseio } = require('./helpers/a-pe.js');
+const { criarPasseio, bolsos, corpo } = require('./helpers/a-pe.js');
+const Bots = require('../scripts/bots.js');
 
 const AREA = { x0: 425, x1: 539, z0: -62, z1: 112 };
 const SEMENTES = [424242, 1, 2, 3, 777, 20240611, 99999, 31337, 4096, 65535, 123456789, 3141592653];
@@ -95,12 +100,15 @@ describe('Morro do Vagalume: os caminhos', () => {
     }
   });
 
-  it('o jogador chega a pé, sem pular, a tudo que o morro oferece, em 12 sementes', async () => {
-    for (const s of SEMENTES) {
+  it('o jogador chega a pé, sem pular, a tudo que o morro oferece, em 13 sementes', async () => {
+    for (const s of [533, ...SEMENTES]) {        // na 533 a rua desce em frente ao bar, e a porta ficava a 0,67 m dela: só pulando
       const M = await morro(s), m = M.m, r = criarPasseio({ t: M.t, paredes: M.paredes, area: AREA, pulo: false }).encher(asfalto(M));
       const lajes = m.casas.filter(c => c.pisavel && c.uso === 'casa').map(c => ({ x: (c.x0 + c.x1) / 2, y: c.laje, z: (c.z0 + c.z1) / 2 }));
       assert.ok(lajes.length >= 20, `só ${lajes.length} lajes de pisar`);
-      const lugares = [...m.caminhos.nos, ...lajes, ...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos, ...m.baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
+      /* os da partida online, os três do solo entre eles: em frente a cada um */
+      const baus = (await Bots.createBotWorldGeometry(s)).baus.filter(b => M.t.heightAt.favela.dentro(b.x, b.z, 2)).map(b => ({ x: b.x + Math.sin(b.ry) * 0.9, y: b.y, z: b.z + Math.cos(b.ry) * 0.9 }));
+      assert.ok(baus.length >= 9, `semente ${s}: ${baus.length} baús no morro`);
+      const lugares = [...m.caminhos.nos, ...lajes, ...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos, ...baus, ...m.baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
       const sem = lugares.filter(p => !Number.isFinite(r.tempo(p.x, p.z, p.y, 0.75)));
       assert.deepEqual(sem.map(p => rel(M, p)), [], `semente ${s}: ${sem.length} lugares sem alcance`);
     }
@@ -114,6 +122,32 @@ describe('Morro do Vagalume: os caminhos', () => {
       assert.ok(melhor < 32, `semente ${s}: ${melhor.toFixed(1)} s, longe demais`);
       const presos = r.presos();
       assert.equal(presos.length, 0, `semente ${s}: sem volta em ${presos.slice(0, 5).map(p => rel(M, { x: p[0], y: p[2], z: p[1] })).join(' ')}`);
+    }
+  });
+
+  it('quem cai de uma laje sai andando, e em cima do puxadinho, do tanque e da torre de som fica em pé', async () => {
+    const { criarConsultaParedes } = await importar('paredes.js');
+    for (const s of [424242, 1, 3, 1174428396, 3293651375]) {
+      const M = await morro(s), { quedas, presos, jogados } = bolsos({ t: M.t, empurrar: criarConsultaParedes(M.paredes).empurrar, area: { x0: 455, x1: 538.4, z0: -37, z1: 87.5 }, dentro: (x, z) => M.t.heightAt.favela.dentro(x, z, 0) });
+      assert.ok(quedas > 35000, `só ${quedas} quedas`);
+      assert.deepEqual(presos.map(([x, z, y, d]) => `${rel(M, { x, y, z })} anda ${d.toFixed(2)} m`), [], `semente ${s}: ${presos.length} bolsos de onde não se sai`);
+      /* sobra quem cai na quina de duas caixas: o colisor empurra duas vezes */
+      assert.ok(jogados.length < quedas * 0.005, `semente ${s}: ${jogados.length} de ${quedas} quedas jogam o corpo a mais de 1 m, a pior a ${Math.max(...jogados.map(q => q[3])).toFixed(2)} m`);
+    }
+  });
+
+  it('a piscina da mansão: a bala para na água, e o corpo pisa na borda, desce até o fundo e sai pelo outro lado sem pular', async () => {
+    const { criarConsultaParedes } = await importar('paredes.js');
+    for (const s of SEMENTES.slice(0, 4)) {
+      const M = await morro(s), Q = criarConsultaParedes(M.paredes), anda = corpo({ t: M.t, empurrar: Q.empurrar }), p = M.m.pecas.find(q => q.parte === 'piscina'), xm = (p.x0 + p.x1) / 2, zm = (p.z0 + p.z1) / 2, L = 1.2;
+      const agua = 60 - Q.raio({ x: xm, y: 60, z: zm }, { x: 0, y: -1, z: 0 }, 60), cai = anda({ x: xm, y: agua + 2, z: zm }, 0, 0, 1);
+      assert.ok(Math.abs(agua - p.y1) < 0.01, `semente ${s}: a bala para a ${(p.y1 - agua).toFixed(2)} m da água`);
+      assert.ok(cai.chao && agua - cai.y > 0.5, `semente ${s}: na piscina o pé fica a ${(agua - cai.y).toFixed(2)} m da água`);
+      for (const [x, z, dx, dz, longe] of [[p.x0 - L, zm, 1, 0, p.x1 - p.x0], [p.x1 + L, zm, -1, 0, p.x1 - p.x0], [xm, p.z0 - L, 0, 1, p.z1 - p.z0], [xm, p.z1 + L, 0, -1, p.z1 - p.z0]]) {
+        let e = anda({ x, y: M.t.groundAt(x, z, p.y0 + 1), z }, 0, 0, 0.1), topo = -1e9, fundo = 1e9;
+        for (let k = 0; k < 30; k++) { e = anda(e, dx, dz, 0.05); topo = Math.max(topo, e.y); fundo = Math.min(fundo, e.y); if (Math.hypot(e.x - x, e.z - z) > longe + 1.5 * L) break; }
+        assert.ok(topo > agua - 0.05 && fundo < agua - 0.5 && Math.hypot(e.x - x, e.z - z) > longe + 1.2 * L, `semente ${s}: de ${rel(M, { x, y: e.y, z })} o corpo vai a ${rel(M, e)}, do alto ${(topo - agua).toFixed(2)} ao fundo ${(fundo - agua).toFixed(2)} m da água`);
+      }
     }
   });
 

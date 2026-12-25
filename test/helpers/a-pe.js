@@ -108,4 +108,43 @@ function criarPasseio({ t, paredes, area, pulo = true, fechado = null }) {
   }
   return { encher, bate };
 }
-module.exports = { criarPasseio };
+
+/* O corpo do jogador quadro a quadro, com o chão e a colisão do jogo: anda no rumo (dx, dz) por `seg` segundos e devolve
+   onde está e o mais longe que foi */
+function corpo({ t, empurrar }) {
+  const Q = 1 / 60;
+  return (e, dx, dz, seg, pula = false) => {
+    const p = { x: e.x, y: e.y, z: e.z }; let vy = e.vy || 0, chao = !!e.chao, longe = 0;
+    for (let k = 0; k < seg * 60; k++) {
+      p.x += dx * VEL * Q; p.z += dz * VEL * Q; if (pula && chao) { vy = V0; chao = false; }
+      vy -= G * Q; p.y += vy * Q; const g = t.groundAt(p.x, p.z, p.y);
+      if (p.y <= g || (chao && p.y - g < 0.55 && vy <= 0)) { p.y = g; vy = 0; chao = true; } else chao = false;
+      empurrar(p, 0.42, ALTO); longe = Math.max(longe, Math.hypot(p.x - e.x, p.z - e.z));
+    }
+    return { ...p, vy, chao, longe };
+  };
+}
+
+/* Onde o corpo cai e não sai. A grade acima só conhece lugar em que o corpo CABE; o pior bolso é aquele em que ele não
+   cabe: a parede o empurra para o móvel, o móvel o devolve, e ele fica ali. Aqui é a física do jogo, quadro a quadro
+   (gravidade 22, corrida 8,6, pulo 8,4, degrau 0,65), com `empurrar` e `groundAt` de verdade: cai em cada ponto de
+   `area` onde `dentro(x, z)`, de cima do que houver, assenta 0,7 s e tenta 16 rumos, andando e pulando. Quem não anda
+   1,7 m vai para a busca longa: preso é não chegar a 6 m por caminho nenhum. Devolve `presos` [[x, z, y, até onde foi]]
+   e `jogados` [[x, z, y, quanto]]: quem o colisor levou a mais de 1 m de onde caiu */
+function bolsos({ t, empurrar, area, dentro, passo = 0.5 }) {
+  const anda = corpo({ t, empurrar }), rumo = k => [Math.cos(k * Math.PI / 8), Math.sin(k * Math.PI / 8)];
+  const vistos = new Set(), presos = [], jogados = []; let quedas = 0;
+  for (let x = area.x0; x < area.x1; x += passo) for (let z = area.z0; z < area.z1; z += passo) {
+    if (!dentro(x, z)) continue; quedas++;
+    const e = anda({ x, y: t.groundAt(x, z, 500) + 0.2, z }, 0, 0, 0.7, false), foi = Math.hypot(e.x - x, e.z - z); if (foi < 0.12) continue;      // não encostou em nada
+    if (foi > 1) jogados.push([x, z, e.y, foi]);
+    const c = `${Math.round(e.x * 4)},${Math.round(e.y * 2)},${Math.round(e.z * 4)}`; if (vistos.has(c)) continue; vistos.add(c);
+    let m = 0; for (let k = 0; k < 16 && m < 1.7; k++) for (const pula of [false, true]) m = Math.max(m, anda(e, ...rumo(k), 0.6, pula).longe);
+    if (m >= 1.7) continue;
+    const visto = new Set(), fila = [e], chave = q => `${Math.round(q.x * 5)},${Math.round(q.y * 2)},${Math.round(q.z * 5)},${q.chao},${Math.round(q.vy / 3)}`; let longe = 0;
+    while (fila.length && visto.size < 3000 && longe < 6) { const q = fila.shift(); for (let k = 0; k < 16; k++) for (const pula of [false, true]) { const r = anda(q, ...rumo(k), 0.2, pula), h = chave(r); if (visto.has(h)) continue; visto.add(h); fila.push(r); longe = Math.max(longe, Math.hypot(r.x - e.x, r.z - e.z)); } }
+    if (longe < 6) presos.push([e.x, e.z, e.y, longe]);
+  }
+  return { quedas, presos, jogados };
+}
+module.exports = { criarPasseio, bolsos, corpo };

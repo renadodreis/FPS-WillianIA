@@ -812,9 +812,10 @@ let terrainMesh;
     c.lerp(COL_FOREST, cls.forestK);  // bioma floresta
     if (h < 0.9) c.lerp(COL_SAND, THREE.MathUtils.smoothstep(0.9 - h, 0, 1.4));       // baixadas arenosas
     if (cls.beiraK) c.lerp(COL_DIRT, 0.8 * cls.beiraK);   // chão batido na beira da estrada e nas paradas
-    if (slope > 0.45) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
-    if (slope > 0.7) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
-    const hPico = h - Estrada.serra(x, z);   // a serra da estrada é morro verde, não pico
+    // a serra da estrada e o Morro do Vagalume são morro verde: nem barranco, nem rocha, nem pico (js/biomes.js)
+    const morro = heightAt.favela, hPico = h - Estrada.serra(x, z) - (morro ? morro.serra(x, z) : 0), talude = !!morro && morro.moldou(x, z);
+    if (slope > 0.45 && !talude) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
+    if (slope > 0.7 && !talude) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
     if (hPico > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(hPico, 17, 26));               // topos rochosos
     if (hPico > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(hPico, 21, 28));               // picos nevados
     // vulcão: basalto escuro cobre neve/rocha clara (casa com o modelo 3D)
