@@ -54,6 +54,18 @@ describe('Cor do céu (Chrome headless)', { skip: !CHROME && 'Chrome não encont
         q.luzes.sort((x, y) => x - y);
         return { fora: q.fora, n: q.n, pior: q.pior, sat: q.sat / q.n, sol: q.sol, lua: q.lua, meio: q.luzes[q.luzes.length >> 1], calor: q.poente[0] / q.poente[2], calorOposto: q.oposto[0] / q.oposto[2] };
       };
+      /* o lago sozinho, visto da margem (olho a 1,7 m, olhando pouco abaixo do horizonte), em volta toda */
+      let lago = null; MP.scene.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.uShallow) lago = o; });
+      window.__lago = (tod, clima) => {
+        const { calor } = window.__ceu(tod, clima), pai = lago.parent, q = [0, 0, 0]; let n = 0;
+        cena.add(lago);
+        for (let k = 0; k < 6; k++) {
+          olha(k * Math.PI / 3, 0); lente.position.set(0, lago.position.y + 1.7, 0); lente.updateMatrixWorld(true); R.setRenderTarget(alvo); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, N, N, b);
+          for (let i = 0; i < N * N / 2 - N; i++) { n++; for (let j = 0; j < 3; j++) q[j] += b[i * 4 + j]; }   // a metade de baixo do quadro
+        }
+        pai.add(lago); R.setRenderTarget(null);
+        return { ceu: calor, lago: q[0] / q[2], brilho: luz(...q) / n };
+      };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -75,6 +87,15 @@ describe('Cor do céu (Chrome headless)', { skip: !CHROME && 'Chrome não encont
       assert.ok(limpo.sat > 0.6, `às ${tod} a cor do horizonte é ${limpo.sat.toFixed(2)} (0 é branco; espremido canal por canal dava 0,41 a 0,44)`);
       assert.ok(chuva.sat < limpo.sat - 0.15, `às ${tod} o céu de chuva tem cor ${chuva.sat.toFixed(2)} contra ${limpo.sat.toFixed(2)} do limpo: chove de céu azul`);
     }
+  });
+
+  it('o lago espelha o céu: azul de dia, cinza na chuva, quente no entardecer', async t => {
+    const r = await h.play(() => ({ dia: window.__lago(0.42, 'limpo'), chuva: window.__lago(0.42, 'chuva'), tarde: window.__lago(0.72, 'limpo'), noite: window.__lago(0.90, 'limpo') }));
+    t.diagnostic(Object.entries(r).map(([k, q]) => `${k}: vermelho/azul ${q.lago.toFixed(2)} no lago e ${q.ceu.toFixed(2)} no céu, brilho ${q.brilho.toFixed(3)}`).join('; '));
+    assert.ok(r.dia.lago < 0.4, `de dia o vermelho do lago é ${r.dia.lago.toFixed(2)} do azul debaixo de um céu de ${r.dia.ceu.toFixed(2)}: água cinza (era 0,54)`);
+    assert.ok(r.chuva.lago > r.dia.lago + 0.15, `na chuva o lago tem ${r.chuva.lago.toFixed(2)} e no tempo limpo ${r.dia.lago.toFixed(2)}: lago azul debaixo de céu de chuva`);
+    assert.ok(r.tarde.lago > 1.25, `no entardecer o vermelho do lago é ${r.tarde.lago.toFixed(2)} vezes o azul (era 1,15)`);
+    assert.ok(r.dia.brilho > 0.27 && r.tarde.brilho > 0.28, `o lago escureceu: ${r.dia.brilho.toFixed(3)} de dia e ${r.tarde.brilho.toFixed(3)} no entardecer (era 0,286 e 0,293)`);
   });
 
   it('no fim da tarde o sol se põe laranja, de frente para a fachada do morro', async t => {

@@ -120,7 +120,8 @@ export function createEnv(deps) {
 
   const COL_GOLD_SUN = new THREE.Color(0xffa050);   // sol dourado do fim de tarde
   const COL_GOLD_FOG = new THREE.Color(0xf0a988);   // horizonte pêssego
-  const COL_GOLD_SKYW = new THREE.Color(0xffb984);  // água quente
+  // o lago espelha o céu de cima do horizonte: com a cor da névoa, em todo tempo a mesma, a água lia asfalto molhado
+  const LAGO_DIA = new THREE.Color(0.32, 0.66, 1.04), LAGO_CHUVA = new THREE.Color(0.57, 0.63, 0.645), LAGO_OURO = new THREE.Color(1.15, 0.72, 0.64);
   const COL_GOLD_GRASS = new THREE.Color(0xffc07a); // luz quente na grama (verde fica verde)
 
   function update(dt, t) {
@@ -176,7 +177,7 @@ export function createEnv(deps) {
     // a cor da água não recebe luz: de noite ela tem de escurecer junto com o resto
     Water.uniforms.uDeep.value.copy(AGUA_FUNDA).multiplyScalar(lerp(0.3, 1, dayK));
     Water.uniforms.uShallow.value.copy(AGUA_RASA).multiplyScalar(lerp(0.3, 1, dayK));
-    Water.uniforms.uSky.value.copy(FOG_DAY).lerp(FOG_NIGHT, nightK).lerp(COL_GOLD_SKYW, gk * 0.5);
+    Water.uniforms.uSky.value.copy(LAGO_DIA).lerp(LAGO_CHUVA, weatherK * 0.75).lerp(LAGO_OURO, gk * (0.9 - 0.5 * weatherK)).lerp(FOG_NIGHT, nightK);
     // janelas começam a acender no fim da tarde e seguem acesas à noite
     Structures.cityMat.emissiveIntensity = 0.12 + nightK * 1.6 + gk * 0.5;
     // sol dourado/alaranjado no golden hour (fora dele: branco original)
