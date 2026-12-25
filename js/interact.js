@@ -2,6 +2,7 @@
 import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
 import { lugarDoBau } from './baus.js';
 import { pintarLista } from './inventario.js';
+import { BOTAO } from './avisosdetela.js';
 
 /* ================================================================
    DE ONDE SE MEDE O ALCANCE — a régua, e por que ela tem desconto.
@@ -63,7 +64,13 @@ export const BAU_CHEIO_S = 300;   // o baú do solo se enche de novo: a segunda 
 /* Guardar é SEGURAR. O segundo aperto tirava itens da bolsa de quem só queria
    pegar tudo depressa (medido: granadas 3 → 1 e kits 2 → 1). */
 export const SEGURAR_S = 0.6;
+/* A régua do baú, uma só: o marcador do headset (js/xr/xrinteract.js) promete o que
+   esta aceita. A altura é a do PISO: baú dentro de casa traz a cota dela em `y`. */
+export const ALCANCE_BAU = 2.4;
+export const pisoDe = (s, heightAt) => s.y ?? heightAt(s.x, s.z);
+export const alcancaBau = (P, s, piso) => Math.hypot(P.x - s.x, P.z - s.z) < ALCANCE_BAU && Math.abs(P.y - piso) < 2.2;   // do telhado de cima não se abre
 const ABRE_S = 0.28, OURO_S = 0.75;   // a tampa sobe, o ouro aparece, e só então ele some
+const RESPOSTA = { canal: BOTAO };
 
 export function pontoDeAlcance(out, corpo, cabeca, foraM) {
   out.copy(corpo);
@@ -87,8 +94,7 @@ export function createInteract(deps) {
     cabecaXR = null, foraXR = null, Pickups = null } = deps;
   /* no celular não existe tecla: o aviso cita o botão */
   const USAR = isMobile ? 'USAR' : 'E';
-  /* A altura é a do PISO: baú dentro de casa traz a cota dela em `y`. */
-  const pisoDoBau = s => s.y ?? heightAt(s.x, s.z);
+  const pisoDoBau = s => pisoDe(s, heightAt);
   const mundo = { groundAt, heightAt, collide: Structures.collide, obstaclesNear, WATER_LEVEL };
   for (const s of Structures.chestSpots) {
     // não nasce dentro de parede, pedra nem lago: empurra o spot pra fora de
@@ -136,7 +142,7 @@ export function createInteract(deps) {
   }
   function abrirBau(s) {
     const porque = s.trancado && s.trancado();          // o da mansão só abre com o morro dominado
-    if (porque) { SFX.empty(); centerMsg(porque, 2200); return; }
+    if (porque) { SFX.empty(); centerMsg(porque, 2200, RESPOSTA); return; }
     s.cheio = false; s.abriuEm = agora; s.encheEm = agora + BAU_CHEIO_S; acender(s);
     /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
        mais alto que o relevo, e no mesmo ponto um item escondia o outro */
@@ -154,7 +160,7 @@ export function createInteract(deps) {
   /* o toque simples no baú vazio não mexe na bolsa: diz como se guarda */
   function comoGuardar(s) {
     const min = Math.ceil((s.encheEm - agora) / 60);
-    centerMsg(sobra() ? `Baú: segure ${USAR} para guardar o que sobra` : `Baú: vazio${min > 0 && min < 99 ? ` · enche de novo em ${min} min` : ''}`, 1600);
+    centerMsg(sobra() ? `Baú: segure ${_emXR ? 'X' : USAR} para guardar o que sobra` : `Baú: vazio${min > 0 && min < 99 ? ` · enche de novo em ${min} min` : ''}`, 1600, RESPOSTA);
   }
   function chestSwap() {
     if (guardado() > 0) {
@@ -164,16 +170,22 @@ export function createInteract(deps) {
       inventory.nades += tn; chest.nades -= tn;
       const tc = Math.min(inventory.meatMax - inventory.meat, chest.meat);
       inventory.meat += tc; chest.meat -= tc;
-      centerMsg('Baú: itens retirados', 1300);
-    } else if (!sobra()) { centerMsg('Baú: nada sobrando para guardar', 1300); return; }
+      centerMsg('Baú: itens retirados', 1300, RESPOSTA);
+    } else if (!sobra()) { centerMsg('Baú: nada sobrando para guardar', 1300, RESPOSTA); return; }
     else {
       const dm = Math.max(0, inventory.medkits - 1); chest.medkits += dm; inventory.medkits -= dm;
       const dn = Math.max(0, inventory.nades - 1); chest.nades += dn; inventory.nades -= dn;
       chest.meat += inventory.meat; inventory.meat = 0;
-      centerMsg('Baú: excedente guardado (mantém 1 de cada)', 1600);
+      centerMsg('Baú: excedente guardado (mantém 1 de cada)', 1600, RESPOSTA);
     }
     SFX.pickup();
     updateInvHUD();
+  }
+  /* o que o aperto faz neste baú; o letreiro do headset lê daqui */
+  function verboDoBau(s) {
+    if (s.cheio && Pickups) return { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) };
+    if (guardado() > 0) return { txt: 'PEGAR O QUE GUARDEI', fn: chestSwap };
+    return { txt: 'GUARDAR ITENS NO BAÚ', fn: chestSwap, segurar: SEGURAR_S, toque: () => comoGuardar(s) };
   }
   /* `Vector3` não é `Object3D` nem `BufferGeometry`: clonar aqui não gasta
      número do `Math.random` seedado, e a ordem de consumo do worldgen fica
@@ -210,13 +222,7 @@ export function createInteract(deps) {
       const bz = Structures.bazookaSpot;
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
         return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) };
-      for (const s of Structures.chestSpots)
-        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4 && Math.abs(P.y - pisoDoBau(s)) < 2.2) {   // do telhado de cima não se abre
-          if (s.cheio && Pickups) return { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) };
-          if (guardado() > 0) return { txt: 'PEGAR O QUE GUARDEI', fn: chestSwap };
-          /* no headset o gesto já É segurar (a empunhadura, js/xr/xrinteract.js) */
-          return { txt: 'GUARDAR ITENS NO BAÚ', fn: chestSwap, segurar: _emXR ? 0 : SEGURAR_S, toque: () => comoGuardar(s) };
-        }
+      for (const s of Structures.chestSpots) if (alcancaBau(P, s, pisoDoBau(s))) return verboDoBau(s);
     }
     if (!window.__BR_heliTaken && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
     const near = Car.nearest(P, true);
@@ -271,7 +277,12 @@ export function createInteract(deps) {
     if (!c || player.dead) { segurando = keys.KeyE ? -1 : 0; return; }
     const apertou = justPressed.has('KeyE');
     if (!c.segurar) { segurando = keys.KeyE ? -1 : 0; if (apertou) c.fn(); return; }
-    if (!keys.KeyE) { if (segurando > 0 || (apertou && !segurando)) c.toque(); segurando = 0; return; }
+    if (!keys.KeyE) {
+      /* a empunhadura do headset chega inteira num quadro, e quem a segurou foi a mão (js/xr/xrinteract.js) */
+      if (_emXR && apertou && !segurando) c.fn();
+      else if (segurando > 0 || (apertou && !segurando)) c.toque();
+      segurando = 0; return;
+    }
     if (apertou) segurando = 0;
     if (segurando < 0) return;   // o aperto que abriu o baú não começa a guardar
     segurando += dt;
@@ -293,5 +304,5 @@ export function createInteract(deps) {
      o dublê" foi o defeito mais caro desta base. */
   const alcance = () => alcanceDe().toArray();
 
-  return { update, renderInv, chest, alcance, recomecar };
+  return { update, renderInv, chest, alcance, verboDoBau, recomecar };
 }
