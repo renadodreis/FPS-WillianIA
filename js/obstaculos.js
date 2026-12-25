@@ -56,7 +56,7 @@ import { mulberry32, sementeNormalizada } from './paredes.js';
 import { planejarAtracoes } from './maptoys-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { paradasDe, moveisDe } from './paradas.js';
-import { pegadasDoMundo, criarChaoLimpo } from './chaolimpo.js';
+import { pegadasDoMundo, criarChaoLimpo, disco } from './chaolimpo.js';
 import { telhadosDoCampo } from './telhados.js';
 
 const TAU = Math.PI * 2;
@@ -592,10 +592,13 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   const pois = planejarPois({ worldSeed: semente, heightAt, slopeAt, biomeAt, WATER_LEVEL, sitios: construcoes, rng: rngs.pois });
   // canhão e atrações: evitam construções E POIs (os sítios da semente, não os
   // de `Structures.sites`, que ganham o mercado quando o GLB dele chega)
-  const pista = pistaDoRelevo(heightAt);
+  const pista = pistaDoRelevo(heightAt), moveis = pista && moveisDe(pista, heightAt);
   const atracoes = planejarAtracoes({ sitios: construcoes.concat(pois.sitios, sitiosDaPista(heightAt)), heightAt, slopeAt, WATER_LEVEL, CITY });
   const pegadas = pegadasDoMundo({ sitios: construcoes, pois, atracoes, pista, heightAt });
-  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista }), chao = criarChaoLimpo(pegadas);
+  // o poste da rede fica além da faixa livre da pista: em 1 de 4 sementes uma
+  // árvore nascia em volta dele. Só a vegetação de porte foge; o capim no pé fica
+  const postes = moveis ? moveis.circulos.filter(c => c.y1 - c.y0 > 3).map(c => disco('poste', c.x, c.z, c.r)) : [];
+  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista }), chao = criarChaoLimpo(pegadas.concat(postes));
   const arvores = planejarArvores({ rng: rngs.arvores || rngArvores(semente), heightAt, slopeAt, biomeAt, noise,
     sitios: construcoes.concat(pois.sitios), exclui, chao, WORLD_SIZE, TREE_COUNT });
   const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, chao, WORLD_SIZE, ROCK_COUNT });
@@ -643,7 +646,6 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   // desenhada (só bala); o corpo bate no poste e na linha do guarda-corpo, que
   // se PULA (`corpoAte` baixo: acima de 0,7 m do pé dele o corpo passa)
   if (pista) {
-    const moveis = moveisDe(pista, heightAt);
     for (const m of [...paradasDe(pista, heightAt).malhas, ...moveis.malhas]) solidos.push(solidoDaMalha(m));
     for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista-corpo', bala: false, pista: true,
       y0: c.y0, y1: c.y1, ...(c.y1 - c.y0 < 3 ? { corpoAte: c.y0 } : {}) });

@@ -37,7 +37,7 @@ export const VOLTA = 1;              // e o mato volta à altura cheia em 1 m
      terreiro  o chão ali é terra batida (js/biomes.js, pintarTerreiros).
    Um retângulo cru {x0, x1, z0, z1} já vale (os `nus` da favela). */
 const centrada = (nome, x, z, a, b, margem) => ({ nome, x0: x - a, x1: x + a, z0: z - b, z1: z + b, margem });
-const disco = (nome, x, z, raio, margem) => ({ ...centrada(nome, x, z, raio, raio, margem), raio });
+export const disco = (nome, x, z, raio, margem) => ({ ...centrada(nome, x, z, raio, raio, margem), raio });
 /* ponto do modelo no mundo; `ry` é o rotation.y do three */
 const noMundo = (x, z, ry, lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
 /* retângulo [x0, x1, z0, z1] do modelo, girado `ry` em volta de (x, z) */
