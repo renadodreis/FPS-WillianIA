@@ -10,7 +10,7 @@
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { morroReal } = require('./helpers/morro-node');
+const { morroReal, subida, andar } = require('./helpers/morro-node');
 const { noChefe, lutar } = require('./helpers/luta-chefe');
 const { importar } = require('./helpers/pve-mundo');
 
@@ -58,6 +58,23 @@ describe('O dono do morro', () => {
       assert.ok(!P.C.acordado(), 'acordou sozinho'); assert.equal(P.tracos.filter(q => plano(q.a, p) < 1).length, 0, 'atirou dormindo');
       faz(P); P.andar(0.5); assert.ok(P.C.acordado(), `não acordou ao ${nome}`);
       assert.ok(P.avisos.some(a => /ERROU DE CASA/.test(a.titulo) && /quebre o colete/.test(a.sub)), 'acordou sem dizer por onde começar');
+    }
+  });
+
+  /* a 12 m da casa, "MANSÃO DO CHEFE" dava lugar a "ERROU DE CASA!" em 1,5 a 2,8 s; e quem entrava
+     pela garagem via a barra cheia por 25 s sem saber em que andar ele estava */
+  it('a tela diz de quem é a casa a tempo de se ler, em que andar ele está, e dos seguranças uma vez só', async () => {
+    for (const nome of ['escadaria', 'norte', 'sul', 'campinho']) {
+      const P = await palco({ onde: { x: 380, z: 25 }, guardas: 6 }), rota = await subida(M, nome); P.andar(0.2); P.em(rota[0]); let i = 0;
+      P.andar(120, (t, dt) => { if (andar(P, rota[i], 8.6, dt)) i++; return i < rota.length && !P.C.acordado(); });
+      const mansao = P.avisos.findIndex(a => a.titulo === 'MANSÃO DO CHEFE'), errou = P.avisos.findIndex(a => /ERROU DE CASA/.test(a.titulo)); assert.ok(mansao >= 0 && errou > mansao, `${nome}: ${P.titulos()}`);
+      const s = P.avisos[errou].t - P.avisos[mansao].t; assert.ok(s > 3, `${nome}, correndo: "MANSÃO DO CHEFE" teve ${s.toFixed(1)} s`);
+    }
+    for (const [onde, diz] of [[HALL, /andar de cima/], [{ x: 530, y: 59.8, z: 24 }, /andar de baixo/], [PORTA, /^DONO DO MORRO/], [{ x: 523.6, y: 56.48, z: 22 }, /^DONO DO MORRO/], [LONGE, /alto da mansão/]]) {
+      const P = await palco({ guardas: 8 }); P.em(onde); assert.ok(Math.abs(P.player.pos.y - onde.y) < 0.5, `cenário: pisou em ${P.player.pos.y}`); P.andar(1); P.fere(1); P.andar(0.5);      // de longe e de cima da laje quem o acorda é o tiro
+      const { sub } = P.avisos.find(a => /ERROU DE CASA/.test(a.titulo)); assert.match(sub, diz); assert.ok(sub.length <= 69, `${sub.length} letras: a faixa quebra em duas linhas no celular`);
+      P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41); P.andar(14); P.fere(VIDA * 0.31); assert.equal(P.C.fase, 3);
+      assert.equal(P.avisos.filter(a => /segurança/.test(a.sub || '')).length, 1, `dos seguranças a tela falou: ${P.avisos.map(a => a.sub).filter(x => /segurança/.test(x)).join(' | ')}`);
     }
   });
 
@@ -118,6 +135,18 @@ describe('O dono do morro', () => {
     /* quem anda não recebe nenhuma */
     const P = await palco({ semente: 2 }); P.em(PORTA); P.andar(30, t => { P.player.pos.x = 529.4 + 3 * Math.sin(t * 0.9); P.player.pos.z = 23; });
     assert.equal(P.estouros.length, 0, 'granada em quem não parou');
+  });
+
+  /* "GRANADA · saia do círculo" saía no começo do gesto. Se ele perdia a linha, ou caía no meio
+     dele, o jogador fugia de um círculo que não existia, e o aviso ficava embaixo de O CHEFE CAIU */
+  it('o aviso de granada é da granada que saiu da mão: gesto largado, ou chefe morto no meio dele, não avisa', async () => {
+    const avisos = P => P.avisos.filter(a => /GRANADA/.test(a.titulo)), noGesto = async () => { const P = await palco({ semente: 2 }); P.em(PORTA); P.andar(40, () => !P.C.estado.gesto); assert.ok(P.C.estado.gesto, 'pré-condição: nenhum gesto em 40 s'); return P; };
+    const P = await noGesto(), t0 = P.t; assert.equal(avisos(P).length, 0, 'avisou com a granada ainda na mão');
+    P.andar(3, () => !P.C.granada.viva); assert.ok(P.C.granada.viva); const [a] = avisos(P); assert.ok(a && Math.abs(a.t - P.t) < 0.02 && a.t - t0 > 0.6, 'a granada saiu e a tela não disse'); assert.ok(a.vale(), 'o aviso já não vale com a granada no ar');
+    P.C.e.colete = 0; P.fere(1e5); assert.ok(!P.C.e.alive && a.vale(), 'ele caiu com a granada no ar: ela estoura do mesmo jeito'); P.andar(4, () => !P.estouros.length);
+    assert.ok(P.estouros[0].t - a.t > 2.7, `${(P.estouros[0].t - a.t).toFixed(2)} s do aviso ao estouro`); assert.ok(!a.vale(), 'depois do estouro o aviso ainda vale');
+    const morto = await noGesto(); morto.C.e.colete = 0; morto.fere(1e5); assert.ok(!morto.C.e.alive); morto.andar(4); assert.deepEqual([avisos(morto).length, morto.estouros.length], [0, 0], 'morreu com o braço para cima e a tela mandou sair do círculo');
+    const tapado = await noGesto(); tapado.S.segBlocked = () => true; tapado.andar(3); assert.deepEqual([avisos(tapado).length, tapado.estouros.length], [0, 0], 'perdeu a linha, largou o gesto e a tela mandou sair do círculo');
   });
 
   /* a destruição da cidade prende o jogador 12 s: diante dele eram de 231 a 290 de dano sem

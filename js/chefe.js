@@ -33,13 +33,14 @@ const FASES = [
 ];
 const ANDA = 3.4, CORRE = 5.6, SOBE = 3.8, BOCA = 1.43;      // m/s (em SOBE, na escada), e a altura de onde o tiro dele sai (js/enemies.js, `enemyFire`)
 const REDOR_M = 12, FOLGA_M = 2.4;               // daí para fora da casa ele não briga: some da vista; e a que distância do jogador ele passa quando troca de lugar
+const AVISO_M = 28;                              // de onde a tela diz de quem é a casa: a 12 m, quem corria já estava na porta em 1,5 s
 const ULTIMO = 150, ATROPELO_S = 8;              // de vida que lhe sobra na última corrida; fase perdida mais depressa que isso é atropelo
 const CORRIDA_S = 16, EMPACA_S = 3;              // passou de CORRIDA_S correndo, ele briga onde está; há EMPACA_S sem chegar mais perto, procura outro lugar
 const SARA_S = 12, SARA = 40;                    // sem ninguém por perto há tanto tempo, tantos de vida por segundo
 const OUVE_M = 75;                               // de até onde ele ouve o tiro, como os soldados
 const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-/* granada: quem não anda PARADO_M em PARADO_S a recebe; do anel no chão ao estouro, FUGA_S no mínimo */
-const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.2, RAIO = 4.6, DANO = 78, QUEDA = 18;
+/* granada: quem não anda PARADO_M em PARADO_S a recebe; do aviso e do anel no chão ao estouro, FUGA_S no mínimo */
+const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.8, RAIO = 4.6, DANO = 78, QUEDA = 18;
 const ONDE = { cobertura: 'subiu para a cobertura', jardim: 'desceu para o jardim', sacada: 'saiu para a sacada', sala: 'voltou para a sala' };
 const FALA = [null, '“ERROU DE CASA!”', '“SEGURA ELE AÍ!”', '“AGORA É SÉRIO!”'];     // até 17 letras: com mais, o aviso quebra em duas linhas
 /* na tela de morte: morrer para ele tem de ensinar a não morrer de novo */
@@ -65,7 +66,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const pe = e.group.position;
 
   const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, presaAte: 0, falta: Infinity, avancou: 0, no: -1, rumo: -1, modo: RUA, cortaEm: 0, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
-    granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0, matou: null });
+    granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0, matou: null, avisou: false, chamou: false });
   /* o que ele sabe do jogador: onde o viu ou ouviu pela última vez */
   const V = { x: 0, y: 0, z: 0, em: -99 };
   const G = { viva: false, t: 0, voo: 0, fim: 0, de: new THREE.Vector3(), v: new THREE.Vector3(), para: new THREE.Vector3(), p: new THREE.Vector3() };
@@ -220,10 +221,10 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!mirarGranada()) { S.granadaEm = t + 1.2; return false; }
     S.gesto = t + GESTO_S; S.granadaEm = t + FASES[S.fase - 1].granada;
     if (SFX.enemyAim) SFX.enemyAim(pe);
-    dizer({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800 });
     return true;
   }
-  /* braço para o alto, e só então solta */
+  /* braço para o alto, e só então solta. O aviso é da granada que saiu da mão: dado no começo
+     do gesto, mandava fugir de um círculo que às vezes nunca vinha */
   function arremessar(o) {
     o.ceu = true; o.olhar = Math.atan2(G.para.x - pe.x, G.para.z - pe.z);
     if (o.t < S.gesto) return;
@@ -231,6 +232,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!mirarGranada()) return;                            // saiu do lugar no meio do gesto
     G.viva = true; G.t = 0; G.fim = Math.max(FUGA_S, G.voo + 1.4);
     if (SFX.throwNade) SFX.throwNade(G.de);
+    dizer({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800, vale: () => G.viva });      // ele cai, e ela estoura do mesmo jeito
   }
   function granada(dt) {
     if (!G.viva) return;
@@ -342,12 +344,14 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   /* ================= O QUE ACONTECE COM ELE ================= */
   function fase(n, sub) {
     S.fase = n; S.desde = agora; S.presaAte = agora + CORRIDA_S; Object.assign(e.arma, FASES[n - 1].arma);
-    const vem = reforco(2, pe);
-    dizer({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · ') });
+    const vem = reforco(2, pe), dizVem = vem && !S.chamou; if (dizVem) S.chamou = true;      // vêm a cada fase; repetido nas três falas, tapava a novidade de cada uma
+    dizer({ titulo: FALA[n], sub: [sub, dizVem && (vem > 1 ? 'vêm dois seguranças' : 'vem um segurança')].filter(Boolean).join(' · ') });
   }
+  /* quem entra pela garagem não o vê: a barra cheia ficava até 25 s na tela sem dizer onde ele está */
+  const ondeEsta = () => { const d = pe.y - player.pos.y; return !naCasa(0) && !naSacada() ? 'ele está no alto da mansão' : d > 1.6 ? 'ele está no andar de cima' : d < -1.6 ? 'ele está no andar de baixo' : 'DONO DO MORRO'; };
   function acordar() {
     if (S.fase || !e.alive) return;
-    fase(1, 'DONO DO MORRO · primeiro quebre o colete');
+    fase(1, ondeEsta() + ' · quebre o colete');
     S.posto = null; S.trocaEm = 0; S.granadaEm = agora + 7; S.parado.em = agora; e.nextBurst = agora + 0.6;
     V.x = player.pos.x; V.y = player.pos.y; V.z = player.pos.z; V.em = agora;
     if (SFX.roar) SFX.roar(pe);
@@ -403,7 +407,8 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, _c, 1 - (e.avisoAte - agora) / e.arma.aviso);
   };
   function vigiar(t) {
-    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
+    if (!S.avisou && naCasa(AVISO_M)) { S.avisou = true; if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
+    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); }
     if (!S.fase && !player.dead && !state.flying && (naCasa(0) || naSacada() || restam() <= 1)) acordar();
     if (!S.visto && e.corpo.visto && plano(player.pos, pe) < 90) {
       _a.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
