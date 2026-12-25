@@ -3948,7 +3948,7 @@ const Env = createEnv({ CFG, clamp, lerp, damp, rand, TAU, SFX, scene, camera: o
    VIDA AMBIENTE — borboletas, pássaros, pólen, fogueira, fumaça,
    bandeiras tremulando e canto de passarinhos
    ================================================================ */
-const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player });
+const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player, isCovered: Cover.isCovered });
 
 /* ================================================================
    ANIMAIS — cervos (carne) e lobos (selvagens, mordem)
