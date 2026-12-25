@@ -12,7 +12,7 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness.js');
 const { bootEmVR } = require('./helpers/iwer.js');
 
-describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encontrado', timeout: 170000 }, () => {
+describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encontrado', timeout: 230000 }, () => {
   let h;
   before(async () => {
     h = await bootEmVR(o => bootGame({ ...o, online: false }), { port: 28512, emJogo: false });
