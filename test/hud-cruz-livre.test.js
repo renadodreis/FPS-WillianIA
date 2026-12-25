@@ -73,13 +73,13 @@ function instalar() {
       document.documentElement.classList.toggle('comChefe', on);
       ig.innerHTML = on ? ['+120 munição', '+2 kits médicos', '+2 granadas', 'ARMADURA DO GUARDIÃO +150'].map(t => `<span class="ganho">${t}</span>`).join('') : '';
       ig.classList.toggle('show', on); ig.style.opacity = on ? 1 : 0;
-      $('morroInfo').textContent = 'MORRO DO VAGALUME · FALTAM 34'; $('morroInfo').hidden = !on || br;   // o morro é do solo
+      $('morroInfo').textContent = 'MORRO · FALTAM 34'; $('morroInfo').hidden = !on || br;   // o morro é do solo
       $('procurado').dataset.nivel = '5'; $('procurado').hidden = !on;
       $('missionText').textContent = on ? 'Invada o Morro do Vagalume e elimine o chefe' : 'Elimine 6 inimigos';
       if (!on) return;
       MP.showBanner(br ? 'GOLEM ELIMINADO<small>o baú lendário está no facho dourado</small>'
         : '“QUEM DEIXOU ESSE AÍ SUBIR?”<small>DONO DO MORRO · primeiro quebre o colete · dois seguranças a caminho</small>', 60000);
-      MP.centerMsg(br ? 'Partida em andamento — você entra na próxima!' : 'Olheiro calado: faltam 5 para subir sem foguete', 60000);
+      MP.centerMsg(br ? 'Partida em andamento — você entra na próxima!' : 'Olheiro calado: faltam 5 · depois, sem foguete', 60000);
       for (let i = 0; i < 5; i++) MP.addKillFeed(`<b>Recruta123${i}</b> ☠ BotDoServidor${i}`);
       if (br) {
         $('brToast').innerHTML = '<div class="rar-raro">🔫 ESCOPETA "TROVÃO" · raro</div><div>📦 +30 munição</div><div>✚ kit médico</div>';

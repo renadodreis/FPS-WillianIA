@@ -18,6 +18,8 @@ const _from = new THREE.Vector3(), _to = new THREE.Vector3();
    "mirar no helicóptero": bicho no chão não alcança a cabine, e o soldado
    comum não tem arma antiaérea neste jogo — atirar para cima numa fuselagem
    blindada seria dano que o jogador não tem como evitar nem ver de onde vem.
+   A exceção é a tropa do morro (`CONTRA_HELI`, js/guarnicao.js): quem atira nela de
+   cima, ou paira perto, leva tiro NO HELICÓPTERO, nunca no piloto, e com aviso antes.
    PvP segue igual (quem decide é o servidor).
 
    CARRO NÃO ENTRA NESTA REGRA, de propósito: os veículos são abertos

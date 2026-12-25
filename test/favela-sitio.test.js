@@ -205,9 +205,10 @@ describe('Morro do Vagalume: o sítio', () => {
     for (const s of [424242, 3, 99999]) {
       const { t } = await mundoReal(s), m = Fav.montadaDe(t.heightAt), chao = (p, folga = 0.05) => { let y = t.heightAt(p.x, p.z); for (const q of m.pisos) if (p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1) { const k = q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? (p.x - q.x0) / (q.x1 - q.x0) : (p.z - q.z0) / (q.z1 - q.z0)) : q.y; if (k <= p.y + folga && k > y) y = k; } return y; };
       /* o piso de cima do móvel (`topo`, js/favelamoveis.js) conta à parte, como a caixa dele: são 22 a 28 quadrados, e
-         pela grade de 8 m do `groundAt` não custam (medido com 113 deles: 124 ns por consulta, contra 130 sem nenhum) */
-      const proprias = m.pecas.filter(p => !p.movel), pisos = m.pisos.filter(p => !p.movel), topos = m.pisos.length - pisos.length;
-      assert.ok(proprias.length <= 1100 && pisos.length <= 200 && topos > 15 && topos <= 40, `${proprias.length} peças, ${pisos.length} pisos e ${topos} de móvel`);
+         pela grade de 8 m do `groundAt` não custam (medido com 113 deles: 124 ns por consulta, contra 130 sem nenhum). A rampa de
+         cada escadaria larga (`escadaria`) também: uma por escadaria, nem mais nem menos */
+      const proprias = m.pecas.filter(p => !p.movel), pisos = m.pisos.filter(p => !p.movel && !p.escadaria), topos = m.pisos.filter(p => p.movel).length, rampas = m.pisos.length - pisos.length - topos;
+      assert.ok(proprias.length <= 1100 && pisos.length <= 200 && topos > 15 && topos <= 40 && rampas === m.escadarias.length, `${proprias.length} peças, ${pisos.length} pisos, ${topos} de móvel e ${rampas} de escadaria`);
       const tipos = m.guardas.reduce((g, q) => { g[q.tipo] = (g[q.tipo] || 0) + 1; return g; }, {});
       assert.ok(m.guardas.length >= 32 && tipos.laje >= 12 && tipos.ronda >= 16 && tipos.vigia + tipos.portao >= 4, JSON.stringify(tipos));
       for (const [i, a] of m.guardas.entries()) for (const b of m.guardas.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 3, `dois guardas a menos de 3 m: ${JSON.stringify([a, b])}`);

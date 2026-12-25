@@ -169,6 +169,21 @@ describe('menu único no navegador (Chrome headless)', { skip: !CHROME && 'Chrom
     assert.ok(r.temVoltar, 'o VOLTAR das configurações sumiu');
   });
 
+  it('dado quem entra e sai da sala, então a sala anterior não fica na memória, e o boneco segue lá, girando', async t => {
+    const cdp = await h.page.createCDPSession(); await cdp.send('Performance.enable'); await cdp.send('HeapProfiler.enable');
+    const conta = async () => { for (let i = 0; i < 3; i++) { await cdp.send('HeapProfiler.collectGarbage'); await new Promise(r => setTimeout(r, 120)); } const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(q => [q.name, q.value])); return { nos: m.Nodes, ouvintes: m.JSEventListeners }; };
+    const visita = () => h.play(async () => {
+      const dorme = ms => new Promise(r => setTimeout(r, ms)), foto = () => { const c = document.getElementById('brPreview'), k = document.createElement('canvas'); k.width = c.width; k.height = c.height; const x = k.getContext('2d'); return new Promise(ok => requestAnimationFrame(() => { x.drawImage(c, 0, 0); const d = x.getImageData(0, 0, k.width, k.height).data; let n = 0, s = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 200) { n++; s = (s * 31 + d[i - 3] * 7 + d[i - 2] * 3 + d[i - 1]) % 1e9; } ok({ n, s }); })); };
+      window.__MP_lobby.show(); await dorme(500); const a = await foto(); await dorme(400); const b = await foto();
+      document.querySelectorAll('.brPreset')[1].click(); await dorme(200); const c = await foto();
+      window.__game.MENU.close(); await dorme(300); return { boneco: a.n, girou: a.s !== b.s, cor: c.n };
+    });
+    const V = [await visita()], antes = await conta(); for (let i = 0; i < 3; i++) V.push(await visita()); const depois = await conta();
+    t.diagnostic(`${JSON.stringify(antes)} → ${JSON.stringify(depois)}; ${JSON.stringify(V)}`);
+    for (const v of V) assert.ok(v.boneco > 1000 && v.girou && v.cor > 1000, `o boneco sumiu da sala: ${JSON.stringify(V)}`);
+    assert.ok(depois.nos - antes.nos < 60 && depois.ouvintes - antes.ouvintes < 5, `três visitas deixaram ${depois.nos - antes.nos} nós e ${depois.ouvintes - antes.ouvintes} ouvintes`);
+  });
+
   it('dado o botão de gráficos do lobby, então CONFIGURAÇÕES abre no mesmo lugar e o VOLTAR devolve o lobby', async () => {
     const r = await h.play(() => {
       const mp = document.getElementById('mpPanel'), st = document.getElementById('settings');

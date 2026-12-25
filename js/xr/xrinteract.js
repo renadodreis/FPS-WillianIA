@@ -287,7 +287,7 @@ export function createXrInteract({
         const y = pisoDe(s, heightAt);   // no relevo, a marca do baú do morro ficava 4 m embaixo da casa
         if (Math.hypot(P.x - s.x, P.y - y, P.z - s.z) >= OLHAR_LONGE) continue;
         const v = verboDoBau(s);
-        baus.push({ id: 'bau', txt: v.txt, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) });
+        baus.push({ id: 'bau', txt: v.txt, leitura: !!v.leitura, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) });
       }
       if (baus.length) fora.push(baus);
     }
@@ -446,11 +446,12 @@ export function createXrInteract({
     anel.scale.setScalar(alvo.raio);
     anel.position.y = 0.05;   // fora do z-fighting com o chão
     pulso += dt || 0;
-    anel.material.color.setHex(alvo.acionavel ? COR_PODE : COR_LONGE);
+    const pode = alvo.acionavel && !alvo.leitura;   // baú trancado: o letreiro informa, e não chama para apertar o X
+    anel.material.color.setHex(pode ? COR_PODE : COR_LONGE);
     anel.material.opacity = 0.4 + 0.22 * (0.5 + 0.5 * Math.sin(pulso * 3.2));
     if (rotulo) {
       rotulo.position.set(0, 1.35, 0);
-      escrever(alvo.acionavel ? alvo.txt : alvo.txt + ' (aproxime-se)', alvo.acionavel);
+      escrever(pode || alvo.leitura ? alvo.txt : alvo.txt + ' (aproxime-se)', pode);
     }
   }
 

@@ -33,6 +33,7 @@ export const RITMO_EVENTO = Object.freeze({
   RESPIRO_S: [60, 95],     // do fim de um ao começo do outro
   VOLTA_S: 18,             // depois de morte, voo, cinemática
   TENTA_S: 5,              // não havia lugar: olha de novo
+  CALMA_S: 20,             // do fim do assalto ao morro (ou de tomado) ao próximo
 });
 export const TIPOS_DE_EVENTO = Object.freeze(['suprimento', 'comboio', 'invasao']);
 export const SUPRIMENTO = Object.freeze({ PERTO: 105, LONGE: 175, ALTO: 78, AVIAO: 52, DESCE: 6.2, GUARDAS: 3, ESPERA_S: 100, ABRE: 2.7 });
@@ -104,6 +105,7 @@ export function criarEventos(deps) {
   const { player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo = null, Estrada = null, lugares = [], atracoes = [],
     Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, calar = () => {}, addScore = () => {},
     frente = () => ({ x: 0, z: -1 }), ocupado = () => false, aprendendo = null, altoDoOlho = 1.6,
+    emLuta = () => false,                               // no assalto ao Morro do Vagalume
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
   const sorte = sorteador(semente ^ 0xE7E9705), combate = diretorDe(player);
   const diretor = criarDiretorDeEventos(sorte);
@@ -137,11 +139,13 @@ export function criarEventos(deps) {
   /* O AVISO NÃO ENVELHECE NA TELA. "40 m à frente" sai quando a frase deixa de ser
      verdade: chegou perto, ou o lugar mudou de lado (quem se vira para olhar já
      leu; o mínimo é para quem estava girando a cabeça quando ele nasceu). E com
-     inimigo à vista a menos de 60 m qualquer aviso daqui dura no máximo 2 s. */
-  let av = null;
+     inimigo à vista a menos de 60 m qualquer aviso daqui dura no máximo 2 s.
+     No assalto ao morro, o que acontece longe se cala: "CAIXA NO CHÃO, fumaça a 170 m"
+     era o maior texto da tela com o chefe atirando e em cima do baú final. */
+  let av = null, calma = 0;
   function dizer(html, ms, alvo = null, comLado = false) {
     const d = alvo ? longe(alvo, player.pos) : 0;
-    if (comLado && d < AVISO.PERTO) return;
+    if ((comLado && d < AVISO.PERTO) || (calma && d > AVISO.BRIGA)) return;
     const a = comLado ? angulo(alvo) : 0;
     const este = av = { html, t: 0, fim: ms / 1000, alvo: alvo && { x: alvo.x, z: alvo.z }, chega: d >= AVISO.PERTO, setor: comLado ? setorDe(a) : null, olhar: 0, briga: false };
     avisar(html, ms, { canal: 'evento', vale: () => av === este });   // se esperou a vez, só entra se ainda for verdade
@@ -682,8 +686,10 @@ export function criarEventos(deps) {
     },
     update(dt) {
       if (!state.started || !(dt > 0)) return;
-      const ev = api.atual;
-      api.livre = !ocupado() && !player.dead && !state.flying && !state.cinematic && (!combate.emGraca || api.abrigado) && combate.atacantes === 0 && combate.intensidade < 0.7;   // o abrigo protege, não cala o mapa
+      const ev = api.atual, luta = emLuta();
+      calma = luta ? RITMO_EVENTO.CALMA_S : Math.max(0, calma - dt);
+      if (calma) diretor.proximo = Math.max(diretor.proximo, diretor.relogio + calma);
+      api.livre = !luta && !ocupado() && !player.dead && !state.flying && !state.cinematic && (!combate.emGraca || api.abrigado) && combate.atacantes === 0 && combate.intensidade < 0.7;   // o abrigo protege, não cala o mapa
       diretor.passo(dt, api.livre, tentar, aprendendo);
       if (ev) {
         ev.t += dt;
@@ -704,7 +710,7 @@ export function criarEventos(deps) {
     },
     /* JOGAR DE NOVO: tudo sai de cena; a casa de cada soldado volta pelo instantâneo do game.js */
     recomecar() {
-      api.atual = api.seguro = api.ultimoPosto = null; api.abrigado = false; av = null; api.premios = 0; api.historia.length = 0;
+      api.atual = api.seguro = api.ultimoPosto = null; api.abrigado = false; av = null; calma = 0; api.premios = 0; api.historia.length = 0;
       emprestados.clear();
       for (const k of [cena.aviao, cena.paraquedas, cena.fumaca, cena.bandeira, ...cena.caixas, ...cena.carros]) k.on = false;
       for (const c of cena.carros) if (c.item) { frota.tirar(c.item); c.item = null; }

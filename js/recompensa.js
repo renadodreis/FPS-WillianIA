@@ -50,6 +50,19 @@ export const CARREGA = Object.freeze({
 });
 export const PENTES = [1.5, 2.5, 4];
 
+/* O BAÚ DA MANSÃO. Só abre para quem dominou o morro, e dava o mesmo que um baú de
+   estrada: +100 de colete e +68 de munição a quem tinha derrubado 42. Agora enche a
+   bolsa, abastece TODAS as armas e abre a BAZUCA; quem já a tem leva o dobro da
+   munição. A SNIPER, a RAJADA e a FACA continuam de quem acha os segredos do mapa. */
+export function saqueDaMansao({ arsenal, inventory }) {
+  const bazuca = arsenal.findIndex(w => w.rocket), nova = arsenal[bazuca].locked, pentes = nova ? 4 : 8;
+  const itens = [['colete3', 2], ['ammo', 2]];
+  for (let n = Math.max(1, inventory.medkitsMax - inventory.medkits); n > 0; n -= 2) itens.push(['med', 2]);
+  for (let n = Math.max(1, inventory.nadesMax - inventory.nades); n > 0; n -= 3) itens.push(['nade', 2]);
+  return { titulo: 'TESOURO DO MORRO', cor: '#ffc93c', itens, pentes, arma: nova ? bazuca : null, pts: nova ? 1000 : 3000,
+    sub: nova ? '' : `+${arsenal[bazuca].magSize * pentes} foguetes · munição em todas as armas` };
+}
+
 /* quanto FALTA de cada coisa: 0 = sobra, 1 = acabou */
 export function falta(tipo, { player, inventory, gun }) {
   const colete = coleteDe(tipo);

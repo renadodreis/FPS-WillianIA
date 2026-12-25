@@ -224,6 +224,24 @@ describe('menus do headset usados por uma pessoa: solo', { skip: !CHROME && 'Chr
     assert.equal(r.comBotao, 'morte', 'o botão de menu fechou a tela de morte do solo');
     assert.equal(r.vivo, true, 'JOGAR DE NOVO não respondeu depois de soltar o gatilho');
   });
+
+  /* na tela de morte, o "FALTAM 4" que ainda estava no ar tapava a linha MORTE · CONVERSA · PLACAR · SALA */
+  it('na pausa e na tela de morte, só o aviso de perigo aparece por cima do painel', async () => {
+    const r = await h.play(async () => {
+      const S = window.__S, A = window.__A, MP = window.__MP, G = window.__game;
+      const ve = async () => { await A.espera(300); const a = G.XRHud.estado().aviso; return [G.XRUI.aberto && G.XRUI.modo, a.visivel ? a.texto : '']; };
+      const caso = async (abrir, perigo) => { MP.showBanner('FALTAM 4', 9000); const r = [await ve()]; await abrir(); r.push(await ve()); MP.centerMsg(perigo, 3000); r.push(await ve()); return r; };
+      MP.player.invulnUntil = 0;
+      const pausa = await caso(() => S.toque('thumbstick'), '⚠ MÍSSEIS SE APROXIMANDO DA CIDADE'); await S.toque('thumbstick'); await A.espera(3200);
+      const morte = await caso(() => { MP.playerDamage(9999, null, { type: 'test' }); return A.espera(1500); }, '⚠ GRANADA');
+      A.botao('right', 'trigger', 0); await S.usar('reaparecer');
+      return { pausa, morte, vivo: !MP.player.dead };
+    });
+    const [M, D] = ['⚠ MÍSSEIS SE APROXIMANDO DA CIDADE', '⚠ GRANADA'];
+    assert.deepEqual(r.pausa, [[false, 'FALTAM 4'], ['pausa', ''], ['pausa', M]]);
+    assert.deepEqual(r.morte, [[false, 'FALTAM 4'], ['morte', ''], ['morte', D]]);
+    assert.ok(r.vivo);
+  });
 });
 
 describe('menus do headset usados por uma pessoa: da sala ao fim da partida', { skip: !CHROME && 'Chrome não encontrado' }, () => {

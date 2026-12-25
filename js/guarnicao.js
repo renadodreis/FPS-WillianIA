@@ -42,21 +42,30 @@ const DEGRAU = 0.35, BEIRA = 1;               // m: o que se sobe andando, e o q
 const FALTAM = [20, 10, 5, 3, 1];
 const AVANCO_M = 14;                          // o que se sobe, por rua, antes de acabar o respiro
 const CORRE = 6.5, CORRIDA_S = 2;             // m/s, e há quanto tempo sem parar: já não é ir de uma cobertura à outra
+/* QUEM ATACA O MORRO DE HELICÓPTERO LEVA TIRO, na lataria e nunca no piloto. Quem só passa
+   voando segue fora de alvo (decisão do dono, js/aihelpers.js): isto vale para quem atirou
+   no morro, ou parou em cima de alguém. De lá morriam 14 em 33 s sem um tiro de volta.
+   `false` desliga tudo isto */
+export const CONTRA_HELI = true;
+const PAIRA_M = 25, PAIRA_S = 6, CALADO_S = 8;      // tão perto por tanto tempo já é ataque; longe ou calado por tanto, deixam ir
+const NO_AR_M = 110, DAO_A_CARA = 6;          // até onde atiram para cima, e quantos se mostram para isso: a vez é de dois (js/mente.js)
+const ABRIGO_M = 50, SOME = 4.8;              // até onde se corre, pelo caminho de js/rota.js, para sair da vista dele, e a que velocidade
 
 export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, dentro, rojao, chefe = null,
-  voo = () => 0, avisar = () => {}, placar = () => {}, addScore = () => {}, ativo = () => true, semente = 1 }) {
+  voo = () => 0, heli = null, contraHeli = CONTRA_HELI, avisar = () => {}, placar = () => {}, addScore = () => {}, ativo = () => true, semente = 1 }) {
   const R = criarRotas(morro.caminhos, undefined, Enemies.reto), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
   const A = { ligado: false, x: 0, y: 0, z: 0, no: -1, novo: false, vistoEm: -99, suspeita: 0, quem: null, gestoAte: 0, foguetes: 0 };
   const tropa = [], _p = { x: 0, y: 0, z: 0 }, _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
   let avancou = false, faltava = -1, corrida = 0, poucos = false, marco = 99;
   let agora = 0, olhaEm = 0, mediuEm = -1, tiroVisto = -99, dominado = false, escrito = '';
+  let noAr = false, atacouEm = -99, avisouEm = -99, buscouEm = -1;
   const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const olheiro = e => e.alive && e.guarda.avisa > 0;
 
   /* ================= QUEM É QUEM ================= */
   const mente = { decidir, ferido, ouviu, morreu };
   const memoria = () => ({ no: -1, antes: -1, rumo: -1, modo: RUA, espia: null, lugar: -1, abrigo: -1, boca: -1, alvo: -1, caca: false, escolta: false, i: 0,
-    ate: 0, base: 0, cortaEm: 0, trocaEm: 0, recua: 0, avisado: 0, gritou: -99, pensou: -99, rajada: false });
+    ate: 0, base: 0, cortaEm: 0, trocaEm: 0, recua: 0, avisado: 0, gritou: -99, pensou: -99, rajada: false, longe: 0, paira: 0, atira: false, vai: -1, cego: 0 });
   const noAltoDoMorro = p => Math.hypot(p.x - morro.chefe.x, p.z - morro.chefe.z);
   const doHall = morro.guardas.filter(p => p.tipo === 'ronda').sort((a, b) => noAltoDoMorro(a) - noAltoDoMorro(b))[0];
   for (const p of morro.guardas) {
@@ -152,6 +161,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     G.pensou = t;
     if (sees) viu(e, t);
     if (A.quem === e) { o.estado = 'ALERTA'; o.ceu = true; o.olhar = Math.atan2(A.x - p.x, A.z - p.z); return; }
+    if (e.noAr && state.flying) return noCeu(e, o, t);
     /* acabou a rajada: sai da mira por um instante, ou troca de lugar */
     if (G.rajada && !e.burstLeft && !e.heavy) { if (sorte() < 0.45) recuar(e, sorte(1.2, 2.2)); else G.trocaEm = Math.min(G.trocaEm, t + 0.4); }
     G.rajada = e.burstLeft > 0;
@@ -163,11 +173,48 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (papel === 'ronda') naRua(e, o, briga, alerta, d, t); else noPosto(e, o, briga, alerta, t);
   }
 
+  /* contra o helicóptero. Quem dá a cara para onde o vê e atira na vez dele; quem não dá sai
+     da vista: em pé na laje à espera, morria um atrás do outro */
+  function noCeu(e, o, t) {
+    const G = e.guarda;
+    o.estado = G.atira ? 'ATACAR' : 'ALERTA'; o.olhar = o.rumo;
+    if (G.papel !== 'ronda' || G.modo !== RUA) o.queda = BEIRA;
+    if (e.avisoAte || e.burstLeft || (G.atira && o.ve)) {
+      o.mira = o.insiste = true; G.vai = -1;
+      if (!e.avisoAte && !e.burstLeft && G.papel !== 'ronda' && noPostoDele(e)) noPosto(e, o, true, true, t);      // à espera da vez, anda de uma beira à outra
+      return;
+    }
+    if (G.vai < 0 && o.ve !== G.atira && t > G.trocaEm) procurar(e, G.atira, t);
+    if (G.vai < 0) return;
+    const fim = nos[G.vai], p = e.group.position;
+    if (t > G.trocaEm || (plano(fim, p) < 0.7 && Math.abs(fim.y - p.y) < 0.6) || seguir(e, o, G.vai, SOME)) G.vai = -1; else o.olhar = null;
+  }
+  /* o nó mais perto, por caminho, de onde se atira nele (`visto`) ou onde ele não acha ninguém: nem
+     a cabeça nem o peito. Uma busca por quadro, e no pior caso trinta retas */
+  const _nos = []; let _dist = null;
+  const porCaminho = (a, b) => _dist[a] - _dist[b];
+  const daCabine = (q, h) => { _b.x = q.x; _b.y = q.y + h; _b.z = q.z; return Enemies.visada(_h, _b); };
+  function tomado(e, i) { for (const x of tropa) if (x !== e && x.alive && x.guarda.vai === i) return true; return false; }
+  function procurar(e, visto, t) {
+    if (buscouEm === agora) return;
+    buscouEm = agora; e.guarda.trocaEm = t + 1.5;
+    const p = e.group.position; _dist = R.campo(R.perto(p.x, p.y, p.z)).dist;
+    _nos.length = 0;
+    for (let i = 0; i < nos.length; i++) if (_dist[i] < ABRIGO_M && !tomado(e, i)) _nos.push(i);
+    _nos.sort(porCaminho).length = Math.min(_nos.length, 16);
+    for (const i of _nos) {
+      if (visto ? !daCabine(nos[i], 1.3) : daCabine(nos[i], 1.7) || daCabine(nos[i], 1.2)) continue;
+      e.guarda.vai = i; e.guarda.trocaEm = t + 10; return;
+    }
+    if (visto) e.guarda.cego = t + 8;                        // daqui de perto não se vê: a cara é de outro
+  }
+
   /* laje, torre e portão: de uma beira à outra, sem sair do lugar */
+  const noPostoDele = e => { const G = e.guarda, p = e.group.position; return Math.abs(p.y - G.y) <= 1.6 && plano(p, G) <= RAIO_DO_POSTO[G.papel] + 2; };
   function noPosto(e, o, briga, alerta, t) {
     const G = e.guarda, p = e.group.position;
     if (!G.espias && !medir(e)) return;
-    if (Math.abs(p.y - G.y) > 1.6 || plano(p, G) > RAIO_DO_POSTO[G.papel] + 2) { seguir(e, o, G.casa, alerta ? 3.4 : 1.9); return; }
+    if (!noPostoDele(e)) { seguir(e, o, G.casa, alerta ? 3.4 : 1.9); return; }
     G.no = -1; o.chega = 0.35;
     if (!briga && !alerta) return sossegado(e, o, t);
     if (!briga) o.olhar = Math.atan2(A.x - p.x, A.z - p.z);
@@ -302,6 +349,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (e.health <= 0) return;
     G.avisado = t + 14; suspeitar(t);
     if (olheiro(e)) pedirRojao(e, t);
+    if (state.flying) atacouEm = t;
     // não sabe de onde veio: fica abaixado mais tempo, em vez de voltar para a mira de quem está longe
     if (!e.heavy && t > G.recua) recuar(e, t - e.losT > 1.5 ? sorte(5, 9) : sorte(1.8, 3));
   }
@@ -327,12 +375,41 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   function soltarRojao(e) {
     ligar(); A.quem = null; A.suspeita = 0; A.foguetes++;
     rojao.soltar(e.group.position);
-    if (A.foguetes === 1) dizer({ titulo: 'FOGUETE NO AR', sub: 'o morro sabe que você chegou', cor: '#ff8a3c' });
+    if (A.foguetes === 1) dizer({ titulo: 'FOGUETE NO AR', sub: 'o morro já sabe de você', cor: '#ff8a3c' });
   }
   function ligar() { A.ligado = true; A.novo = false; A.no = R.perto(A.x, A.y, A.z); }
   function sossegar() {
     A.ligado = false; A.quem = null; A.suspeita = 0;
     for (const e of tropa) { const G = e.guarda; G.caca = G.escolta = false; G.boca = G.alvo = G.lugar = -1; G.no = -1; G.ate = 0; G.espia = null; }
+  }
+
+  /* ================= QUEM ATACA DO AR ================= */
+  const _h = { x: 0, y: 0, z: 0 }, _ceu = [], porNota = (a, b) => a.guarda.nota - b.guarda.nota;      // o meio da cabine
+  function vigiarCeu(t) {
+    if (!contraHeli || !heli || !state.flying || player.dead) { for (const e of tropa) e.guarda.paira = 0; tregua(); return; }
+    _h.x = heli.x; _h.y = heli.y + 1.15; _h.z = heli.z;
+    if (t - lastShotInfo.t < 0.5 && dentro(_h.x, _h.z, CARRO_M)) atacouEm = lastShotInfo.t;
+    for (const e of tropa) {
+      const G = e.guarda, p = e.group.position;
+      G.longe = Math.hypot(p.x - _h.x, p.y + 1.4 - _h.y, p.z - _h.z);
+      G.paira = e.alive && G.longe < PAIRA_M ? G.paira + 0.25 : 0;
+      if (G.paira > PAIRA_S) atacouEm = t;
+    }
+    if (t - atacouEm > CALADO_S) { tregua(); return; }
+    /* dão a cara os mais perto que o veem; faltando quem veja, os mais perto */
+    _ceu.length = 0;
+    for (const e of tropa) {
+      const G = e.guarda; e.noAr = e.alive && G.longe < NO_AR_M;
+      if (e.noAr && t >= G.recua) { G.nota = G.longe - (G.atira ? 20 : 0) + (t - e.losT < 0.6 ? 0 : 35) + (t < G.cego ? 90 : 0); _ceu.push(e); } else if (G.atira) { G.atira = false; G.vai = -1; }
+    }
+    _ceu.sort(porNota);
+    _ceu.forEach((e, i) => { const G = e.guarda, a = i < DAO_A_CARA; if (a !== G.atira) { G.atira = a; G.vai = -1; G.trocaEm = 0; } });
+    if (!noAr && _ceu.length) { noAr = true; if (t - avisouEm > 30) { avisouEm = t; dizer({ titulo: '⚠ ATIRAM NO HELICÓPTERO', sub: 'afaste-se', prio: 'perigo', ms: 3200 }); } }
+  }
+  function tregua() {
+    if (!noAr) return;
+    noAr = false;
+    for (const e of tropa) { e.noAr = false; Object.assign(e.guarda, { atira: false, vai: -1, no: -1 }); }
   }
 
   /* QUEM VEM E QUEM FECHA. Vêm os quatro mais perto por rua; os outros ficam nas bocas
@@ -349,7 +426,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
       _rua.push(e);
     }
     _rua.sort(porFalta);
-    const quantos = todos ? ULTIMOS : state.driving ? 0 : CACADORES;       // ninguém corre atrás de carro
+    const quantos = state.flying ? 0 : todos ? ULTIMOS : state.driving ? 0 : CACADORES;       // ninguém corre atrás de carro, nem para debaixo do helicóptero
     let n = 0;
     _rua.forEach(e => {
       const G = e.guarda, vem = G.escolta || (n < quantos && (todos || G.falta < 90) && ++n > 0);
@@ -389,7 +466,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
       viramCair(e);
       if (e.guarda.avisa === OLHA_M && !A.foguetes) {
         let f = 0; for (const x of tropa) if (x.alive && x.guarda.avisa === OLHA_M) f++;
-        dizer({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} para subir sem foguete` : 'ninguém mais avisa o morro', cor: '#9fe8c0', prio: 'nota' });
+        dizer({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} · depois, sem foguete` : 'ninguém mais avisa', cor: '#9fe8c0', prio: 'nota' });
       }
     }
   }
@@ -398,11 +475,11 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const m = FALTAM.findLast(f => n <= f);
     if (!m || m >= marco) return;
     marco = m;
-    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a', vale: () => marco === m && !dominado });
+    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'eles vêm atrás de você' : '', cor: '#ffd76a', vale: () => marco === m && !dominado });
   }
   function dominar() {
     if (dominado) return;
-    dominado = true; sossegar();
+    dominado = true; sossegar(); tregua();
     addScore(2000);                                                    // prêmio, não abate: o último homem já contou o dele
     dizer({ titulo: 'MORRO DOMINADO', sub: 'o baú da mansão abriu · +2000 pts', cor: '#7ee081', prio: 'vitoria', vale: () => dominado });
   }
@@ -422,9 +499,9 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (faltava < 0 || falta > faltava) faltava = falta;
     avancou = faltava - falta > AVANCO_M;
   }
-  /* quantos faltam, só para quem está no morro */
+  /* quantos faltam, só para quem está no morro. Uma palavra do nome: com ele inteiro, no telefone deitado ia a duas linhas */
   function contar(n) {
-    const p = player.pos, txt = ativo() && !player.dead && dentro(p.x, p.z, escrito ? 10 : 2) ? `${morro.lugar.nome} · ${n ? 'FALTAM ' + n : 'DOMINADO'}` : '';
+    const p = player.pos, txt = ativo() && !player.dead && dentro(p.x, p.z, escrito ? 10 : 2) ? `${morro.lugar.nome.split(' ')[0]} · ${n ? 'FALTAM ' + n : 'DOMINADO'}` : '';
     if (txt !== escrito) placar(escrito = txt);
   }
 
@@ -438,11 +515,12 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     contar(faltam); poucos = vivos() <= ULTIMOS;
     if (!ativo() || dominado) return;
     if (!faltam) { dominar(); return; }
+    vigiarCeu(t);
     marcar(faltam);
     const p = player.pos, chegando = !player.dead && dentro(p.x, p.z, CARRO_M);
     if (chegando) folego(p);
     if (!A.ligado && !A.quem) {
-      /* carro chegando (e helicóptero baixo: dele ninguém atira, mas o morro avisa) */
+      /* carro chegando, e helicóptero baixo: em quem só passa ninguém atira, mas o morro avisa */
       const motor = chegando && (state.driving ? Car.speedKmh() > 6 : state.flying && voo() < BAIXO_M);
       const quem = motor ? olheiroPerto(p, 130) : A.suspeita && t - A.suspeita > 2.5 ? olheiroPerto(A, 80) : null;
       if (quem) { if (motor) esta(p.x, p.z, t); pedirRojao(quem, t); }
@@ -467,7 +545,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
      `update`, e "FALTAM 41" ficava na tela até o fim dela */
   function recomecar() {
     if (escrito) placar(escrito = '');
-    sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; poucos = false; marco = 99; olhaEm = 0; tiroVisto = -99; agora = 0;
+    sossegar(); tregua(); atacouEm = avisouEm = -99; A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; poucos = false; marco = 99; olhaEm = 0; tiroVisto = -99; agora = 0;
     for (const e of tropa) Object.assign(e.guarda, memoria());
     rojao.recomecar();
   }

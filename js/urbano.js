@@ -244,12 +244,12 @@ if ( vidro > 0.02 ) {
 /* Chame DEPOIS do csmMat (o CSM instala o onBeforeCompile dele) e dentro de
    `noSeed`. `gy` é a cota da rua. */
 export function peleUrbana(THREE, mat, { gy, fachada = false }) {
-  const uSolo = { value: ruidoDoSolo(THREE) }, uChao = { value: gy }, uTelhas = fachada ? { value: telhasDeFachada(THREE) } : null;
+  const u = mat.uniforms = { uSolo: { value: ruidoDoSolo(THREE) }, uChao: { value: gy } };   // em `uniforms`, o aquecimento do menu acha as texturas
+  if (fachada) u.uTelhas = { value: telhasDeFachada(THREE) };
   const doCsm = mat.onBeforeCompile;
   mat.onBeforeCompile = function (sh, r) {
     doCsm.call(this, sh, r);
-    sh.uniforms.uSolo = uSolo; sh.uniforms.uChao = uChao;
-    if (fachada) sh.uniforms.uTelhas = uTelhas;
+    Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VARY}${fachada ? '' : ' varying float vPiso;'}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvUrb = position; vUrbN = normal;${fachada ? '' : ` vPiso = step( ${U_PISO - 1}.0, uv.x );`}`);

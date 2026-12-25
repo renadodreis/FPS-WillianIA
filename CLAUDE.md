@@ -582,6 +582,60 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   recarga, queda com o `pingTimeout` de produção (o QA usa 10 min) e rede
   degradada só aparecem assim.
 
+## Frente favela (Morro do Vagalume)
+
+A favela fica a leste da estrada, morro acima (x > 460, z de −38 a 88). É dado puro: a planta é uma só, e
+da semente só vem a cota da pista na entrada. Quem mexe nela mexe em cliente,
+servidor e bots ao mesmo tempo.
+
+- **O dado é um, e o desenho sai dele.** `js/favela.js` (`montadaDe(heightAt)`)
+  dá peças, pisos, casas, guardas e caminhos; `js/favelamoveis.js`, os móveis;
+  `js/faveladesenho.js` só faz malha. Toda caixa de `pecas` é desenhada onde
+  está, face por face: o que se vê é o que segura bala. **Enfeite que parece
+  sólido entra no dado**; varal, fio, roupa e antena não têm caixa.
+- **O corpo anda em `pisos`, não no degrau desenhado.** Degrau sem rampa no meio
+  dele enterra a bota: nas escadarias largas eram 14 cm, até 31, porque se
+  andava no relevo por baixo. O teto é de 200 pisos próprios
+  (`test/favela-sitio`), fora os topos de móvel e uma rampa por escadaria.
+- **Todo caminho novo passa pelo grafo** (`caminhos`: conexo, cada aresta
+  provada com o `js/passo.js` de verdade nos dois sentidos). A guarnição e o
+  chefe andam só por ele (`js/rota.js`); porta ou beco fora do grafo é lugar
+  aonde ninguém vai.
+- **Muitos no morro, poucos atirando.** São 41 com posto, no máximo quatro saem
+  atrás do jogador, e quem atira ao mesmo tempo é limite de `js/mente.js`
+  (`GRADE`), o mesmo do resto do mapa. O dono pediu mais de 30 e, na véspera,
+  reclamara de "enxame": número no LUGAR, não em cima do jogador. Não aumente o
+  `GRADE` para deixar o morro mais difícil.
+- **Helicóptero não limpa o morro de graça** (`CONTRA_HELI`, js/guarnicao.js):
+  quem atira nele de cima, ou paira a menos de 25 m por mais de 6 s, leva tiro
+  no CASCO, nunca no piloto. Soldado também não mata motorista com o carro
+  inteiro (decisão do dono sobre veículo).
+- **Prêmio de objetivo tem uma porta só**, `Pickups.entregar`: aparece, avisa e,
+  se ninguém pegar em 12 s, entra na bolsa sozinho. Chefe que chama
+  `Pickups.drop` volta a "matei e não ganhei nada".
+- **Aviso tem uma fila só**, `avisar({ titulo, sub, cor, prio })`. O headset
+  leva 26 letras por linha e corta o subtítulo no ` · `: o que vem antes dele
+  tem de caber sozinho (`cabeNoPainel`, test/helpers/morro-node.js).
+- **Construção nova diz a pegada dela à grama** (`js/chaolimpo.js`; na favela,
+  `nus`). Medida copiada à mão envelhece no dia em que a parede muda.
+- **Baú é do servidor** (`js/baus.js`, no `init`): o navegador desenha onde ele
+  diz. Lugar novo passa por `cabeDePe` e pela visada de 14 das 24 direções.
+- **Branco de parede tem teto** (`cal`, js/favelaobra.js). No fim da tarde o sol
+  bate de frente no morro, e a capela branca passava do limiar do bloom em 30 %
+  da tela. Cor clara nova: `test/favela-arte-tela` cobra menos de 2 %.
+- **Halo que se acumula soma em luz linear, sem `colorspace_fragment`.** O
+  headset desenha direto no quadro final: com a conversão, o morro visto de 200 m
+  à noite virava borrão branco (858 pixels por milhão contra 15). Efeito que
+  soma (`AdditiveBlending`) se confere com pós (tela) e sem (XR).
+- **Textura que só o shader conhece** (uniform posto no `onBeforeCompile`)
+  precisa estar também em `material.uniforms`, com `needsUpdate`, para subir no
+  menu (`js/prewarm.js`). Senão ela sobe no quadro em que o primeiro bicho ou
+  jogador aparece (`test/textura-no-menu`).
+- **Reta em trechos SOBREPÕE os trechos.** `segBlocked` não vê a parede em que o
+  trecho começa: emenda exatamente na face, e nenhum dos dois a enxerga.
+- **Pano de janela é estreito** (12 cm, js/favelafachada.js): cortina deixa bala
+  e visão passar, e larga ela escondia o soldado que atirava de dentro.
+
 ## Fluxo de trabalho (git flow)
 
 `dev` → `hom` → `prod`. Trabalho novo sai de `dev`; `hom` é o que está em

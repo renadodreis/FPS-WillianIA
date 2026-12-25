@@ -15,12 +15,17 @@ const LADOS = { L: [1, 0, 0], O: [-1, 0, 0], S: [0, 0, 1], N: [0, 0, -1], T: [0,
 
 /* ---------------- estilo de uma face ---------------- */
 const _c = new THREE.Color(), tintas = new Map();
+/* cal e pano branco não são espelho: acima de meio branco a tinta cede, até 23 %. O sol do fim da tarde bate de frente no morro, e a parede
+   da capela passava do limiar do bloom (30 % da tela a 2,4 m dela). `v`: a cor linear */
+export const cal = v => { const k = 1 / (1 + Math.max(0, Math.max(...v) - 0.5) * 0.6); return v.map(q => q * k); };
 /* raiz da cor linear em 8 bits: o shader eleva ao quadrado, e o escuro não vira degrau */
-function tinta(hex) {
-  if (!tintas.has(hex)) { _c.setHex(hex); tintas.set(hex, [_c.r, _c.g, _c.b].map(v => Math.round(Math.sqrt(v) * 255))); }
-  return tintas.get(hex);
+function tinta(hex, clara) {
+  const k = clara ? hex : -1 - hex;
+  if (!tintas.has(k)) { _c.setHex(hex); const v = [_c.r, _c.g, _c.b]; tintas.set(k, (clara ? v : cal(v)).map(q => Math.round(Math.sqrt(q) * 255))); }
+  return tintas.get(k);
 }
-export const E = (pele, cor = 0xffffff, { sem = 0, luz = 0, tr = 0, ao = 1, ao0 = ao } = {}) => ({ pele, c: tinta(cor), sem: sem & 255, luz: Math.round(clamp(luz, 0, 1) * 255), tr, ao: Math.round(ao * 255), ao0: Math.round(ao0 * 255) });
+/* o que tem luz própria e o que multiplica desenho do atlas (janela, letreiro, porta: peles de 16 em diante) guarda o branco */
+export const E = (pele, cor = 0xffffff, { sem = 0, luz = 0, tr = 0, ao = 1, ao0 = ao } = {}) => ({ pele, c: tinta(cor, luz > 0 || pele > 15), sem: sem & 255, luz: Math.round(clamp(luz, 0, 1) * 255), tr, ao: Math.round(ao * 255), ao0: Math.round(ao0 * 255) });
 
 const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
 const mesma = (a, b) => a === b || (a.pele === b.pele && a.c === b.c && a.sem === b.sem && a.luz === b.luz && a.tr === b.tr && a.ao === b.ao && a.ao0 === b.ao0);
@@ -90,12 +95,13 @@ export class Obra {
       const q = [x ? b.z0 : b.x0, x ? b.z1 : b.x1, y ? b.z0 : b.y0, y ? b.z1 : b.y1]; if (!this.colada || !this.colada(l, f, ...q)) this.face(l, f, ...q, y ? topo : e, null, sombra);
     }
   }
-  /* tronco de cone em pé, com ou sem tampa */
-  cilindro(x, z, r0, r1, y0, y1, n, e, { sombra = false, tampa = e, fase = 0 } = {}) {
+  /* tronco de cone em pé, com ou sem tampa; `fundo` é a de baixo: a lâmpada dentro do prato da luminária */
+  cilindro(x, z, r0, r1, y0, y1, n, e, { sombra = false, tampa = e, fase = 0, fundo = null } = {}) {
     const i0 = this.n, k = (r0 - r1) / Math.max(1e-6, y1 - y0), q = 1 / Math.hypot(1, k);
     for (let i = 0; i <= n; i++) { const a = fase + i / n * TAU, s = Math.sin(a), c = Math.cos(a); this.ponto(x + s * r0, y0, z + c * r0, s * q, k * q, c * q, 0, 0, e, e.ao0); this.ponto(x + s * r1, y1, z + c * r1, s * q, k * q, c * q, 0, 1, e, e.ao); }
     for (let i = 0; i < n; i++) { const a = i0 + i * 2; if (r0 > 1e-4) this.tri(a, a + 2, a + 3, sombra); if (r1 > 1e-4) this.tri(a, a + 3, a + 1, sombra); }
     if (tampa && r1 > 0.01) { const m = this.n; for (let i = 0; i < n; i++) { const a = fase + i / n * TAU; this.ponto(x + Math.sin(a) * r1, y1, z + Math.cos(a) * r1, 0, 1, 0, 0, 0, tampa, tampa.ao); } for (let i = 1; i < n - 1; i++) this.tri(m, m + i, m + i + 1, sombra); }
+    if (fundo) { const m = this.n; for (let i = 0; i < n; i++) { const a = fase + i / n * TAU; this.ponto(x + Math.sin(a) * r0 * 0.92, y0 + 0.004, z + Math.cos(a) * r0 * 0.92, 0, -1, 0, 0, 0, fundo, fundo.ao); } for (let i = 1; i < n - 1; i++) this.tri(m, m + i + 1, m + i); }
   }
   /* vara de 3 faces entre dois pontos */
   vara(a, b, r, e, sombra = false) {

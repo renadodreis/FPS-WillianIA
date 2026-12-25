@@ -23,7 +23,7 @@
    ================================================================ */
 import { rotuloArma, ARRASTO_PX } from './touchcontrols.js';
 
-export const FECHA_MS = 8000;
+const FECHA_MS = 8000;
 
 /* ---- a lista do desktop ---- */
 const TECLA = { med: '[Q] usar', nade: '[G] lançar', eat: '[F] comer', sight: '[T] troca mira' };

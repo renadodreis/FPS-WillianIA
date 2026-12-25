@@ -538,18 +538,18 @@
     ];
     function randColor() { return '#' + (0x1000000 + Math.floor(Math.random() * 0xffffff)).toString(16).slice(1); }
     /* preview 3D do próprio boneco: reusa buildVoxelBody (fonte única) numa cena
-       three mínima. Auto-descarta quando o lobby some (offsetParent null). */
+       three mínima. UMA por página, e é o canvas que muda de card: a sala nasce de
+       novo a cada abertura, e um desenhista novo por vez ficava preso às peças que
+       o boneco divide com o jogo, com a sala anterior inteira atrás (653 nós por ida
+       e volta). O laço para quando ela some (offsetParent null). */
     let preview = null;
-    function disposePreview() { if (preview) { preview.dispose(); preview = null; } }
-    function initPreview() {
-      disposePreview();
-      const cv = document.getElementById('brPreview');
+    function criarPreview(cv) {
       const THREE = window.__MP && window.__MP.THREE;
       const dbg = window.__BR_debug;
-      if (!cv || !THREE || !dbg || typeof dbg.buildBody !== 'function') return;
+      if (!THREE || !dbg || typeof dbg.buildBody !== 'function') return null;
       let renderer;
       try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); }
-      catch (e) { return; } // sem contexto WebGL extra: preview é opcional
+      catch (e) { return null; } // sem contexto WebGL extra: preview é opcional
       const w = cv.clientWidth || 132, h = cv.clientHeight || 168;
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.setSize(w, h, false);
@@ -562,24 +562,21 @@
       const body = dbg.buildBody(S.myColors, bonecos);
       scene.add(body.g);
       bonecos.entra(body);
-      let raf = 0, t = 0, live = true;
+      let raf = 0, t = 0;
       function loop() {
-        if (!live) return;
-        // some quando o lobby fecha (display:none → offsetParent null) ou é recriado
-        if (document.getElementById('brPreview') !== cv || cv.offsetParent === null) { disposePreview(); return; }
+        raf = 0;
+        if (cv.offsetParent === null) return;
         t += 0.016; body.g.rotation.y = 0.5 + t * 0.7;
         renderer.render(scene, cam);
         raf = requestAnimationFrame(loop);
       }
-      loop();
-      preview = {
-        retint(colors) { body.retint(colors); },
-        dispose() {
-          live = false; cancelAnimationFrame(raf);
-          bonecos.descartar();
-          renderer.dispose();
-        },
-      };
+      return { cv, retint(colors) { body.retint(colors); }, girar() { if (!raf) loop(); } };
+    }
+    function initPreview() {
+      const cv = document.getElementById('brPreview');
+      if (!cv || !(preview || (preview = criarPreview(cv)))) return;
+      if (cv !== preview.cv) { cv.replaceWith(preview.cv); preview.retint(S.myColors); }
+      preview.girar();
     }
     function applyColors(cols) { // aplica 4 cores nos inputs + salva + preview + hello
       S.myColors = window.BRColors.sanitizeColors(cols);
@@ -661,6 +658,7 @@
       const st = document.getElementById('settings');
       if (st && st.closest('#brLobby'))
         console.error('[BR] #settings está DENTRO do lobby — reescrever aqui destrói o painel do jogo');
+      if (preview) preview.cv.remove();   // senão ele segura o card que está saindo
       lobby.innerHTML = html;
     }
     const soltarMouse = () => {

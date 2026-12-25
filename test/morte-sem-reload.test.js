@@ -313,6 +313,24 @@ describe('morte solo no navegador (Chrome headless)', { skip: !CHROME && 'Chrome
       `o jogador não voltou pro spawn: ${JSON.stringify(d.pos)}`);
   });
 
+  it('dado quem recomeça logo depois de morrer, então a tela da morte antiga não aparece na partida nova', async () => {
+    assert.ok(await matar(), 'o dano letal não matou o jogador');
+    const recomecou = await h.play(() => window.QA.G.restartMatch());
+    await espera(1100);                                // a tela entra 600 ms depois da morte
+    const r = await h.play(() => ({ naTela: document.getElementById('deathScreen').classList.contains('show'), morto: window.QA.MP.player.dead }));
+    assert.equal(recomecou, true, 'cenário'); assert.deepEqual(r, { naTela: false, morto: false }, 'a morte de antes cobriu a partida nova');
+  });
+
+  it('dado o morro dominado e a pausa no computador, então RECOMEÇAR O SOLO pergunta uma vez e recomeça', async () => {
+    const r = await h.play(() => {
+      const { G, MP } = window.QA, b = document.getElementById('btnNew'), out = {}; G.restartMatch(); G.Missions.idx = 4; MP.player.pos.set(60, MP.groundAt(60, 80, 999), 80);
+      MP.setPaused(true); out.texto = b.textContent; out.travado = b.classList.contains('disabled'); out.multi = getComputedStyle(document.getElementById('btnMulti')).fontSize === getComputedStyle(b).fontSize;
+      b.click(); out.pergunta = b.textContent; out.aindaLa = [MP.state.paused, G.Missions.idx]; b.click(); out.depois = [MP.state.paused, G.Missions.idx, Math.hypot(MP.player.pos.x, MP.player.pos.z - 4) < 3, getComputedStyle(document.getElementById('overlay')).display]; return out;
+    });
+    assert.deepEqual([r.texto, r.travado, r.multi], ['RECOMEÇAR O SOLO', false, true], 'a segunda porta não está aberta, ou grita mais que as outras');
+    assert.match(r.pergunta, /CERTEZA/); assert.deepEqual(r.aindaLa, [true, 4], 'um clique só já recomeçou'); assert.deepEqual(r.depois, [false, 0, true, 'none']);
+  });
+
   it('dado VOLTAR AO MENU, então o menu volta e dá pra começar de novo', async () => {
     const r = await h.play(() => {
       const { G, MP } = window.QA;
@@ -374,6 +392,15 @@ describe('o reinício de partida não vaza pro BR (Chrome headless)', { skip: !C
     assert.ok(r.andou < 0.01, `JOGAR DE NOVO teleportou o jogador no BR (${r.andou.toFixed(2)} m)`);
     assert.equal(r.mag, 0, 'JOGAR DE NOVO recarregou a arma no BR');
     assert.equal(r.causa, 'player', 'JOGAR DE NOVO apagou o autor do golpe (crédito de kill)');
+  });
+
+  it('dada a pausa do BR, então RECOMEÇAR O SOLO não existe, e clicar no lugar dele não mexe na partida', async () => {
+    const r = await h.play(() => {
+      const { MP } = window.QA, P = MP.player, b = document.getElementById('btnNew'); P.dead = false; P.health = 37; MP.setPaused(true);
+      const antes = [P.pos.x, P.pos.z], out = { texto: b.textContent, travado: b.classList.contains('disabled') }; b.click(); b.click();
+      Object.assign(out, { vida: P.health, andou: Math.hypot(P.pos.x - antes[0], P.pos.z - antes[1]), pausado: MP.state.paused }); MP.setPaused(false); return out;
+    });
+    assert.doesNotMatch(r.texto, /RECOMEÇAR/); assert.deepEqual([r.travado, r.vida, r.andou, r.pausado], [true, 37, 0, true]);
   });
 
   it('dada a morte no BR, então a tela de morte nasce SEM os botões do solo', async () => {

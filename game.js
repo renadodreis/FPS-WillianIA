@@ -25,6 +25,7 @@ import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
 import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes, pintarTerreiros } from './js/biomes.js';
+import { continuarRelevo } from './js/borda.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
@@ -35,6 +36,7 @@ import { createFX } from './js/fx.js';
 import { createDmgNums } from './js/dmgnums.js';
 import * as HitCore from './js/hitfeel-core.js';
 import * as InterpRede from './js/interp-rede.js';
+import { criarQueda, novaQueda } from './js/quedalivre.js';
 import { createHitFeel } from './js/hitfeel.js';
 import { createWeapons } from './js/weapons.js';
 import { createWeaponRig } from './js/weaponrig.js';
@@ -47,9 +49,10 @@ import { createHeli } from './js/heli.js';
 import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
 import { createPickups, COR_DO_TIPO } from './js/pickups.js';
-import { COLETES } from './js/recompensa.js';
-import { criarAvisosDeTela, BOTAO } from './js/avisosdetela.js';
+import { COLETES, saqueDaMansao } from './js/recompensa.js';
+import { criarAvisosDeTela, comoMorri, BOTAO } from './js/avisosdetela.js';
 import { criarBarraDeChefe } from './js/barrachefe.js';
+import { criarBarraNoMundo } from './js/xr/xrbarra.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
@@ -99,7 +102,7 @@ import { createMapToys } from './js/maptoys.js';
 import { paredesDasAtracoes } from './js/maptoys-core.js';
 import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
-import { criarEventos } from './js/eventos.js';
+import { criarEventos, ladoDe } from './js/eventos.js';
 import { criarGuarnicao } from './js/guarnicao.js';
 import { criarRojao } from './js/rojao.js';
 import { criarChefe } from './js/chefe.js';
@@ -110,7 +113,7 @@ import { sorteador } from './js/mente.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarBausDaPartida, criarSaque } from './js/bausdapartida.js';
 import { criarVeiculos } from './js/veiculos.js';
-import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
+import { criarPrimeirosPassos, alvoDaMissao, criarObjetivoDoMorro, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
@@ -170,6 +173,13 @@ const emSolo = () => MenuGate.soloChosen || !!window.__MP_soloOnly;
 const temSala = () => !!__mpSocket && !brQuebrado();
 // ...e a sala está ATIVA agora: conectado, inteiro e com o jogador dentro dela
 const salaNoAr = () => temSala() && !MenuGate.dropped && !emSolo();
+/* RECOMEÇAR O SOLO, na pausa dele: com o morro dominado, só recomeçava quem morria ou quem
+   saía pela sala. São dois toques: um só apagava a campanha inteira por engano */
+let recomecaAte = 0;   // até quando o segundo toque vale
+function podeRecomecar() {
+  const S = window.__game && window.__game.state;
+  return !!S && S.started && S.paused && !window.__BR_active && !window.__MP_active && !salaNoAr();
+}
 function paintMenu() {
   const btn = document.getElementById('btnNew');
   if (!btn) return;
@@ -183,6 +193,7 @@ function paintMenu() {
   const S = window.__game ? window.__game.state : null;
   const jogando = !!(S && S.started);
   const pausado = !!(S && S.paused);
+  if (!pausado) recomecaAte = 0;   // voltou ao jogo: a próxima pausa pergunta de novo
   /* SOLO VALE SEMPRE. Ele já foi travado enquanto `salaNoAr()` fosse
      verdadeiro — e em produção o servidor está SEMPRE no ar, então o botão
      nunca era clicável: o menu tinha um botão morto. Hoje o único motivo pra
@@ -196,6 +207,7 @@ function paintMenu() {
   if (!MenuGate.wired) texto = 'CARREGANDO O MUNDO...' + (MenuGate.bootLabel ? ` (${MenuGate.bootLabel})` : '');
   else if (!jogando && soloPedido) texto = '⏳ ENTRANDO NO JOGO...';   // ouviu o clique: ver pedirSolo
   else if (!jogando) { travado = false; texto = __mpSocket ? '▶ JOGAR SOLO' : '▶ NOVO JOGO — SOLO'; }
+  else if (podeRecomecar()) { travado = false; texto = performance.now() < recomecaAte ? 'ZERA PONTOS E MISSÕES. CERTEZA?' : 'RECOMEÇAR O SOLO'; }
   if (MenuGate.wired && MenuGate.voltando)
     motivo = '⏳ VOLTANDO PRA SALA ONLINE... SE O MAPA JÁ TIVER MUDADO, A PÁGINA RECARREGA.';
   else if (MenuGate.wired && emSolo() && temSala())
@@ -529,7 +541,7 @@ sky.scale.setScalar(45000);
    em seguida. Com z = w ele só pinta onde nada escreveu profundidade. */
 sky.renderOrder = 1;
 scene.add(sky);
-const SUN_ELEV = 27, SUN_AZIM = 155; // fim de tarde dourado
+const SUN_ELEV = 27, SUN_AZIM = 205; // o meio do caminho do sol (js/env.js)
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZIM));
 // ambiente PMREM: o que metal, vidro e sombra recebem do céu e do chão
 scene.environment = noSeed(() => ambienteDoCeu(THREE, renderer, sunDir));
@@ -545,23 +557,7 @@ scene.environmentIntensity = 0.38;
     u.cloudCoverage.value = 0.38;
     u.cloudDensity.value = 0.45;
   }
-  /* Compressão soft-Reinhard do glare HDR do céu: `texColor/(1+k*texColor)`
-     satura em 1/k, então k decide QUANTO do céu passa do limiar do bloom.
-
-     Antes k era fixo em 0,55 (teto 1,82) e o limiar do bloom é 1,0 — ou seja,
-     todo céu com radiância bruta acima de 2,22 florescia. No golden hour o
-     `mieCoefficient` sobe de 0,0008 para 0,0078 (~10×) e o halo do sol vira
-     uma área enorme acima desse valor: o horizonte inteiro virava um borrão
-     branco. Agora k é uniform e acompanha o próprio mie — quanto maior o
-     halo, mais apertada a compressão. Fora do golden hour nada muda. */
-  noSeed(() => nuvensPorTextura(THREE, sky.material));
-  u.uGlare = { value: CFG.GLARE_BASE };
-  sky.material.fragmentShader = sky.material.fragmentShader
-    .replace('void main() {', 'uniform float uGlare;\nvoid main() {')
-    .replace(
-      'gl_FragColor = vec4( texColor, 1.0 );',
-      'gl_FragColor = vec4( texColor / ( 1.0 + uGlare * texColor ), 1.0 );'
-    );
+  noSeed(() => nuvensPorTextura(THREE, sky.material));   // a curva de brilho e cor do céu é de js/env.js
 }
 
 /* ---- luzes ---- */
@@ -834,7 +830,8 @@ world.defaultContactMaterial.restitution = 0.05;
 const COL_GRASS_A = new THREE.Color(0x55973e); // grama base
 const COL_GRASS_B = new THREE.Color(0x6fae4a); // grama clara
 const COL_SAND    = new THREE.Color(0xd7c08c);
-const COL_ROCK    = new THREE.Color(0x8d8f96);
+const COL_ROCK    = new THREE.Color(0xad9874); // granito quente: o cinza azulado de antes lia lilás ao lado do verde
+const COL_MATA    = new THREE.Color(0x41903c); // mata na encosta, clara: contra mata escura o soldado some
 const COL_DIRT    = new THREE.Color(0x9a7e54);
 const COL_FOREST  = new THREE.Color(0x3e7a31);
 const COL_SNOW    = new THREE.Color(0xe8eef4);
@@ -845,12 +842,13 @@ let terrainMesh;
 {
   const g = new THREE.PlaneGeometry(CFG.WORLD_SIZE, CFG.WORLD_SIZE, CFG.TERRAIN_SEGS, CFG.TERRAIN_SEGS);
   g.rotateX(-Math.PI / 2);
+  const dentro = continuarRelevo(g, { lado: CFG.WORLD_SIZE, segs: CFG.TERRAIN_SEGS, heightAt, WATER_LEVEL });   // e o relevo segue para fora do mapa
   const pos = g.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i);
-    const h = heightAt(x, z);
+    const h = i < dentro ? heightAt(x, z) : pos.getY(i);
     pos.setY(i, h);
     const slope = slopeAt(x, z);
     const nVar = simplex.noise(x * 0.02, z * 0.02) * 0.5 + 0.5;
@@ -862,9 +860,14 @@ let terrainMesh;
     if (h < 0.9) c.lerp(COL_SAND, THREE.MathUtils.smoothstep(0.9 - h, 0, 1.4));       // baixadas arenosas
     if (cls.beiraK) c.lerp(COL_DIRT, 0.8 * cls.beiraK);   // chão batido na beira da estrada e nas paradas
     // a serra da estrada e o Morro do Vagalume são morro verde: nem barranco, nem rocha, nem pico (js/biomes.js)
-    const morro = heightAt.favela, hPico = h - Estrada.serra(x, z) - (morro ? morro.serra(x, z) : 0), talude = !!morro && morro.moldou(x, z);
+    const morro = heightAt.favela, talude = !!morro && morro.moldou(x, z), hPico = talude ? 0 : h - Estrada.serra(x, z);
     if (slope > 0.45 && !talude) c.lerp(COL_DIRT, THREE.MathUtils.smoothstep(slope, 0.45, 0.75)); // barranco
     if (slope > 0.7 && !talude) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(slope, 0.7, 1.05));   // rocha
+    // a encosta não é lisa: manchas de mata, com a pedra e o barranco entre elas. No deserto não nasce mata
+    if (slope > 0.42) {
+      const mancha = simplex.noise(x * 0.035 + 9, z * 0.035 - 4) * 0.6 + simplex.noise(x * 0.11 - 20, z * 0.11 + 31) * 0.4;
+      c.lerp(COL_MATA, THREE.MathUtils.smoothstep(mancha, -0.05, 0.15) * THREE.MathUtils.smoothstep(slope, 0.42, 0.65) * (1 - 0.6 * THREE.MathUtils.smoothstep(slope, 1.2, 1.8)) * (1 - cls.desertK) * (1 - cls.beiraK));
+    }
     if (hPico > 17) c.lerp(COL_ROCK, THREE.MathUtils.smoothstep(hPico, 17, 26));               // topos rochosos
     if (hPico > 21) c.lerp(COL_SNOW, THREE.MathUtils.smoothstep(hPico, 21, 28));               // picos nevados
     // vulcão: basalto escuro cobre neve/rocha clara (casa com o modelo 3D)
@@ -1502,13 +1505,14 @@ function showHitmarker(flavor) {
   XRTato.emitir('acerto', { sabor, mao: 'right' });
 }
 let abateNaLinha = null;
-/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate) */
-function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(' · ' + txt); }
+/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate).
+   Elemento próprio: no celular quem encolhe é o nome, nunca o que ele deixou (style.css, `.kf`) */
+function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(Object.assign(document.createElement('span'), { className: 'deixou', textContent: ' · ' + txt })); }
 function addKillFeed(html) {
   const div = abateNaLinha = document.createElement('div');
   queueMicrotask(() => { abateNaLinha = null; });
   div.className = 'kf';
-  div.innerHTML = html;
+  div.innerHTML = `<span class="quem">${html.replace('<b>Você</b> ▸ ', '<span class="eu">$&</span>').replace('<b>· na cabeça', '<b class="cabeca">· na cabeça')}</span>`;
   ui.killfeed.prepend(div);
   while (ui.killfeed.children.length > 5) ui.killfeed.lastChild.remove();
   setTimeout(() => { div.style.opacity = '0'; }, 3600);
@@ -1753,6 +1757,8 @@ const Orient = createOrientationGate({
    ================================================================ */
 const Morte = {
   soltando: false,   // a soltura do mouse que ainda vai chegar foi pedida por mostrar()
+  linhas: [],        // quem me derrubou, de onde, o que faltava (js/avisosdetela.js); guardadas no golpe
+  licao: () => (Chefe.licao ? [Chefe.licao, ...Morte.linhas.slice(1)] : Morte.linhas),   // o dono do morro ensina como não morrer assim
   get naTela() { return ui.deathScreen.classList.contains('show'); },
   // a tela de morte tem saída própria? (só o solo tem)
   get temSaida() { return Morte.naTela && !!ui.deathBtns && !ui.deathBtns.hidden; },
@@ -1770,11 +1776,7 @@ const Morte = {
     const podeAssistir = !solo && !!window.__BR_assistir;
     ui.btnAssistir.hidden = !podeAssistir;
     if (podeAssistir && !__mobile) ui.btnAssistir.textContent = `👁 \u00a0ASSISTIR A PARTIDA · ${Passos.controle('jump', 'pc')}`;
-    if (ui.deathSub) {
-      ui.deathSub.textContent = solo
-        ? Chefe.licao || 'o mundo continua o mesmo — escolha como seguir'
-        : 'a partida continua sem você';
-    }
+    if (ui.deathSub) ui.deathSub.textContent = solo ? Morte.licao().join('\n') : 'a partida continua sem você';
     ui.deathScreen.classList.add('show');
     if (solo) Tela.limpar();      // o banner ficava atrás do título
     if (podeAssistir) try { Morte.soltando = state.pointerLocked; controls.unlock(); } catch (e) {}
@@ -1795,6 +1797,14 @@ const Morte = {
     ui.btnAssistir.hidden = true;
   },
 };
+/* quem estava na ponta do tiro (`js/enemies.js` só manda o lugar), a que distância e de que lado */
+function deOndeVeio(p, causa) {
+  if (!p) return null;
+  let quem = null, perto = 3;
+  if (causa === 'enemy') for (const e of Enemies.list) { const d = e.alive ? e.group.position.distanceTo(p) : perto; if (d < perto) { perto = d; quem = e; } }
+  const dx = p.x - player.pos.x, dz = p.z - player.pos.z;
+  return { nome: quem ? quem.name : '', dist: Math.hypot(dx, dz), alto: p.y - player.pos.y - 1.6, lado: ladoDe(new THREE.Vector3(0, 0, -1).applyQuaternion(vistaMundo()), dx, dz) };
+}
 
 function setPaused(p) {
   /* Celular em retrato bloqueado: o #rotateGate cobre a tela inteira (z 400)
@@ -3659,6 +3669,14 @@ const coleteCheio = () => (window.__BR_active ? player.armorMax : COLETES.colete
 function updateArmorHUD() {
   ui.armorFill.style.width = (player.armor / coleteCheio() * 100) + '%';
 }
+/* a seta vermelha: de onde veio o golpe, no corpo ou na lataria */
+function setaDoGolpe(de) {
+  _euler.setFromQuaternion(camera.quaternion);
+  const worldAng = Math.atan2(de.x - player.pos.x, de.z - player.pos.z);
+  const deg = (_euler.y + Math.PI - worldAng) * 180 / Math.PI;
+  ui.dmgDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  dmgDirT = 0.9;
+}
 function playerDamage(dmg, fromPos, cause) {
   // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio). No solo, a
   // destruição da cidade tira o comando por 12 s: a bala e a granada que já vinham não contam
@@ -3691,13 +3709,7 @@ function playerDamage(dmg, fromPos, cause) {
   SFX.hurt();
   // dano é no CORPO, não na arma: as duas mãos
   XRTato.emitir('dano', { dano: dmg, letal: lethalNext });
-  if (fromPos) { // seta apontando de onde veio o dano
-    _euler.setFromQuaternion(camera.quaternion);
-    const worldAng = Math.atan2(fromPos.x - player.pos.x, fromPos.z - player.pos.z);
-    const deg = (_euler.y + Math.PI - worldAng) * 180 / Math.PI;
-    ui.dmgDir.style.transform = `rotate(${deg.toFixed(1)}deg)`;
-    dmgDirT = 0.9;
-  }
+  if (fromPos) setaDoGolpe(fromPos);
   updateHealthHUD();
   if (player.health <= 0) {
     player.health = 0;
@@ -3706,7 +3718,8 @@ function playerDamage(dmg, fromPos, cause) {
     SFX.deathSting();
     timeScale = 0.35; // câmera lenta enquanto cai
     addKillFeed('<b>Você</b> caiu em combate');
-    setTimeout(() => Morte.mostrar(), 600);
+    Morte.linhas = comoMorri({ causa: causeType, ...deOndeVeio(fromPos, causeType), faltam: placarDoMorro && !Morro.dominado ? Morro.restam : 0 });
+    setTimeout(() => { if (player.dead) Morte.mostrar(); }, 600);      // quem recomeçou nesse meio tempo não a vê
     /* ONLINE segue igual: o desfecho é do servidor (recap → espectador).
        SOLO não recarrega mais a página — a tela de morte ganhou saída
        própria e JOGAR DE NOVO reinicia a PARTIDA, não o MUNDO (o worldgen
@@ -3748,6 +3761,8 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(); },
   matarOcupante: () => playerDamage(99999, null, { type: 'explosion' }),
   avisar: (msg, ms) => centerMsg(msg, ms),
+  painel: ui.speedo,
+  aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
   rayBlockedAt });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
@@ -3943,7 +3958,7 @@ const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainN
    BOSS — COLOSSO, guardião do forte (o núcleo brilhante é o ponto fraco)
    ================================================================ */
 let timeScale = 1; // câmera lenta cinematográfica na morte do boss
-const BarraChefe = criarBarraDeChefe({ ui, player });
+const BarraChefe = criarBarraDeChefe({ ui, player }), BarraNoMundo = criarBarraNoMundo({ scene });
 const Boss = createBoss({ clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, barra: BarraChefe, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state });
 /* Rockets criado APOS o Boss (dependencia declarada) — só é usado em runtime */
 const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets });
@@ -4002,7 +4017,7 @@ const Env = createEnv({ CFG, clamp, lerp, damp, rand, TAU, SFX, scene, camera: o
    VIDA AMBIENTE — borboletas, pássaros, pólen, fogueira, fumaça,
    bandeiras tremulando e canto de passarinhos
    ================================================================ */
-const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player });
+const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player, isCovered: Cover.isCovered });
 
 /* ================================================================
    ANIMAIS — cervos (carne) e lobos (selvagens, mordem)
@@ -4060,26 +4075,29 @@ const Missions = (() => {
     { nome: 'Noite inteira', text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
     { nome: 'Morro', text: 'Invada o Morro do Vagalume e elimine o chefe', ok: () => MFlags.chefe, itens: () => ate('nade', inventory.nadesMax - inventory.nades), pts: 1500, alvo: () => Structures.favela.montada.chefe },
   ];
-  let idx = 0, escrito = '';
+  let idx = 0, escrito = '', etapa = '', noMorro = null;   // `noMorro`: o objetivo de quem assalta o morro (js/primeirospassos.js), no lugar da missão da vez
+  const daVez = () => (noMorro ? noMorro.texto : idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!');
   function refresh() {
-    ui.missionText.textContent = escrito = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
+    ui.missionText.textContent = escrito = daVez(); etapa = noMorro ? noMorro.etapa : '';
   }
   // o painel da missão é DOM: em VR ela é dita no começo e a cada troca
-  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12 });
+  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12, canal: 'missao' });
   function update() {
+    /* chegou ao morro, saiu dele, ou a torre caiu no meio da missão dela. "Cace os 11" depois
+       de "Cace os 12" muda no painel e não se diz de novo */
+    if (daVez() !== escrito) { const antes = etapa; refresh(); if (XR.presenting && !(etapa && etapa === antes)) dizer(); }
     if (idx >= list.length) return;
-    if (list[idx].text !== escrito) { refresh(); if (XR.presenting) dizer(); }   // a torre caiu no meio dela
     if (list[idx].ok()) {
       const m = list[idx];
       avisar({ titulo: 'MISSÃO CONCLUÍDA', sub: `${m.nome} · ${Pickups.creditar(m.itens ? m.itens() : [], m.pts, m.arma)}` });
       SFX.unlock();
       idx++;
       refresh();
-      if (XR.presenting) setTimeout(() => { if (state.started && !player.dead) dizer(); }, 4400);
+      if (XR.presenting && !noMorro) setTimeout(() => { if (state.started && !player.dead) dizer(); }, 4400);
     }
   }
   refresh();
-  return { update, dizer, get texto() { return idx < list.length ? list[idx].text : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
+  return { update, dizer, set noMorro(o) { noMorro = o; }, get texto() { return noMorro || idx < list.length ? daVez() : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
 })();
 await bootFase('criaturas e missões');
 
@@ -4108,7 +4126,9 @@ const Inventario = criarInventario({ painel: ui.invPanel, lista: ui.invList, isM
    de tela onde pendurar retículo nem dica de "aperte E". */
 const XRArma = createXrWeapon({ THREE, WeaponRig, arsenal });
 const XRInterage = createXrInteract({
-  THREE, scene, player, state, heightAt, Structures, Car, Heli, arsenal,
+  THREE, scene, player, state, heightAt, Structures, arsenal,
+  // em chamas não há o que oferecer, como em js/interact.js
+  Car: { nearest(p, livre) { const n = Car.nearest(p, livre); if (n.v.semMotor) n.d = Infinity; return n; } }, Heli: { get group() { return Heli.semSustentacao ? null : Heli.group; } },
   getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets,
   /* A MESMA RÉGUA do js/interact.js, e isso é contrato: o marcador diz "dá pra
      usar daqui" e quem resolve a tecla é o outro módulo. Duas réguas = o
@@ -4264,7 +4284,7 @@ const XRUI = createXrUi({
     reaparecer: () => restartMatch(),
     // em partida online o morto fica morto até a rodada acabar
     podeReaparecer: () => !window.__BR_active,
-    licao: () => Chefe.licao,
+    licao: () => Morte.licao(),
     morto: () => Morte.naTela,
     assistir: () => window.__BR_assistir && window.__BR_assistir(),
   },
@@ -4353,7 +4373,7 @@ const legendaDoEspectador = () => {
   if (!D || !D.S || D.S.phase !== 'SPECT') return '';
   return ($('brSpect').textContent || '').replace(/^[^A-ZÀ-Ú]+/, '').replace(/\[ESPAÇO\] troca/, 'A: TROCAR');
 };
-let placarDoMorro = '';     // js/guarnicao.js: "MORRO DO VAGALUME · FALTAM 12", só para quem está nele
+let placarDoMorro = '';     // js/guarnicao.js: "MORRO · FALTAM 12", só para quem está nele
 const XRHud = createXrHud({
   THREE,
   ler: () => ({
@@ -4402,7 +4422,7 @@ const XRHud = createXrHud({
 });
 /* quem fala no painel, quando e por quanto tempo (js/xr/xravisos.js) */
 const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHud.avisoEmissoes, mostrarItem: XRHud.itemPego, itemCabe: XRHud.itemCabe,
-  mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, o); return XRHud.avisoEmissoes; } });
+  mostrar: (t, ms, o) => { calarPassos(ms); XRHud.mensagem(t, ms, { ...o, perigo: Avisos.estado().atual.nivel === NIVEL.PERIGO }); return XRHud.avisoEmissoes; } });
 
 /* ================== minimapa / radar (canvas 2D) ================== */
 const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -4609,7 +4629,9 @@ const ToysRadar = (() => {
       ctx.beginPath(); ctx.arc(x, y, far ? 2.6 : 3.8, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.stroke();
     }
-    if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw);
+    let noLosango = false;
+    for (const b of Bosses) if (b.alive && b.pos() === alvoMissao) noLosango = true;
+    if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw, noLosango);
     if (Eventos) Eventos.pintar(ctx, C, 95, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
   }
@@ -4652,7 +4674,7 @@ const MENU_TOD = 0.715, GAME_TOD = 0.33;
       além de ~260 m vira névoa; todos os raios ficam abaixo disso.
 
    Os ângulos iniciais (a0) foram escolhidos contra o azimute do sol do golden
-   hour (~101°, ver MENU_TOD): a luz entra de RASPÃO no assunto (sombras
+   hour (~259°, ver MENU_TOD): a luz entra de RASPÃO no assunto (sombras
    longas, volume) em vez de estourar de frente ou virar silhueta. */
 const MENU_SHOTS = [
   { key: 'carro', dur: 9,
@@ -4668,14 +4690,14 @@ const MENU_SHOTS = [
     at: v => v.set(Structures.FORT_POS.x,
       menuFortY || (menuFortY = heightAt(Structures.FORT_POS.x, Structures.FORT_POS.z) + 9),
       Structures.FORT_POS.z),
-    r0: 88, r1: 58, h0: 32, h1: 16, a0: 0.62, spin: -0.030, fov0: 46, fov1: 52,
+    r0: 88, r1: 58, h0: 32, h1: 16, a0: -0.62, spin: 0.030, fov0: 46, fov1: 52,
     pan: -0.26, tilt: 0.02 },
   { key: 'vulcao', dur: 10,
     // câmera ABAIXO do meio do cone: o vulcão recorta contra o céu do fim de
     // tarde e a boca de lava fica acima do centro. De cima (o plano antigo) o
     // que se via era uma mancha escura de basalto ocupando a tela inteira.
     at: v => v.set(VOLCANO.x, VOLCANO.baseY + VOLCANO.h * 0.66, VOLCANO.z),
-    r0: 288, r1: 224, h0: -8, h1: -26, a0: 3.30, spin: 0.024, fov0: 42, fov1: 48,
+    r0: 288, r1: 224, h0: -8, h1: -26, a0: -3.30, spin: -0.024, fov0: 42, fov1: 48,
     pan: -0.20, tilt: -0.07 },
 ];
 const MenuCam = createMenuCamera({ THREE, camera, heightAt, shots: MENU_SHOTS,
@@ -5183,7 +5205,7 @@ function tick(forceDt) {
   if (!window.__BR_active) { Boss.update(dt, t); Missions.update(); }
   // Visitante volta ao BR quando a sala permite (playtest: "o alien sumiu")
   if (!window.__BR_active || window.__BR_alien) Alien.update(dt, t);
-  BarraChefe.update();
+  BarraChefe.update(); BarraNoMundo.update(XR.presenting ? BarraChefe.chefe : null, olhoMundo.position);
   if (xrOn) XRInterage.update({
     maoRaio: XR.mao('left'), maoPunho: XR.punho('left'),
     fontes: (renderer.xr.getSession && renderer.xr.getSession() || {}).inputSources, dt,
@@ -5393,8 +5415,13 @@ function sinalDeVida(dt) {
   _coracao = 0.7 + f * 1.4;   // quanto menos vida, mais depressa
   XRTato.emitir('coracao', { mao: 'left' });
 }
+let letreiroXR = null;   // o sprite do "X ABRIR BAÚ" (js/xr/xrinteract.js): nasce uma vez e volta em cada sessão
+const _barraXR = new THREE.Vector3();
+/* o meio da barra de vida do chefe no mundo (js/xr/xrbarra.js; a do dono do morro é de js/chefe.js): o aviso pousa fora dela */
+const barraDoChefe = () => BarraNoMundo.onde() || (Chefe.acordado() ? _barraXR.copy(Chefe.e.group.position).setY(Chefe.e.group.position.y + 2.3) : null);
 function atualizarHudXR(dt) {
   sinalDeVida(dt);
+  if (!letreiroXR && XRInterage.montado) letreiroXR = scene.getObjectByName('xrInteracaoMarcador').children.find(o => o.isSprite);
   /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
@@ -5404,7 +5431,7 @@ function atualizarHudXR(dt) {
     cabeca: camera.getWorldPosition(_xrCabeca),
     /* o aviso central mora no espaço do RIG e persegue a cabeça amortecido:
        precisa dos dois e do passo de tempo (ver o cabeçalho de js/xr/xrhud.js) */
-    rig: XR.rig, camera, dt,
+    rig: XR.rig, camera, dt, letreiro: letreiroXR, barraChefe: barraDoChefe(),
   });
 }
 
@@ -5412,8 +5439,13 @@ function atualizarHudXR(dt) {
    jogador faz. O dono: "o onboarding do jogo é muito confuso" — e, antes, "cadê
    o botão de mira? como eu corro?". Aqui fica só a leitura do jogo. */
 let alvoMissao = null;   // onde a missão está (a estrela do radar); null = sem lugar
+const objetivoDoMorro = criarObjetivoDoMorro();
 function mirarMissao() {
-  if (window.__BR_active || window.__MP_active) { alvoMissao = null; return; }
+  if (player.dead) return;   // morto não está em lugar nenhum: atrás da tela de morte fica o que ele fazia
+  const solo = !window.__BR_active && !window.__MP_active;
+  const m = solo ? objetivoDoMorro({ eu: player.pos, dentro: !!placarDoMorro, alarme: Morro.alarme.ligado, morro: Morro, chefe: Chefe, casa: Structures.favela.montada.chefe }) : null;
+  Missions.noMorro = m;
+  if (m || !solo) { alvoMissao = m && m.alvo; return; }
   alvoMissao = Missions.alvo || alvoDaMissao(Missions.idx, {
     eu: player.pos, inimigos: Missions.idx ? [] : Enemies.list.filter(e => e.alive).map(e => e.group.position),
     bases: Structures.baseSites, torre: Structures.heliSpot, colosso: Boss.pos(), visitante: Alien.pos(),
@@ -5427,6 +5459,7 @@ function lerPassos(plataforma, modo) {
   // levando tiro, ou com a dica da partida na tela: a do tutorial espera
   e.ocupado = state.gameTime - player.lastDamageT < 3
     || (plataforma !== 'quest' && !!bh && bh.style.display === 'block');
+  e.combate = !br && (Morro.alarme.ligado || Chefe.acordado());   // assaltando o morro ninguém lê lição
   e.x = player.pos.x; e.z = player.pos.z; e.velY = player.vel.y; e.noChao = player.onGround;
   e.vel = Math.hypot(player.vel.x, player.vel.z); e.velCorrer = XRAndar.correr;
   e.yaw = _eulerVista.setFromQuaternion(vistaMundo(), 'YXZ').y; e.giro = XR.giro.yaw; e.giroLigado = XR.giro.prefs.modo !== 'desligado';
@@ -5744,15 +5777,15 @@ function voltarAoMenu() {
 }
 
 /* ---- menu: botões + painéis ---- */
-$('btnRetry').addEventListener('click', e => {
-  e.stopPropagation();
+function jogarDeNovo(e) {
   if (!restartMatch()) return;
   // celular nunca trava o ponteiro (ver startGame); no desktop o clique é a
   // janela em que o navegador aceita o pedido de lock
   if (e.isTrusted && !Touch.enabled) {
     try { controls.lock(); } catch (err) { state.lockFailed = true; }
   }
-});
+}
+$('btnRetry').addEventListener('click', e => { e.stopPropagation(); jogarDeNovo(e); });
 $('btnAssistir').addEventListener('click', e => { e.stopPropagation(); if (window.__BR_assistir) window.__BR_assistir(); });
 $('btnDeathMenu').addEventListener('click', e => { e.stopPropagation(); voltarAoMenu(); });
 /* ENTER/ESPAÇO nos botões da morte. A navegação por teclado do menu
@@ -5861,6 +5894,12 @@ function chegouNaSala() {
 }
 $('btnNew').addEventListener('click', e => {
   e.stopPropagation();
+  if (podeRecomecar()) {
+    const certeza = performance.now() < recomecaAte;
+    recomecaAte = certeza ? 0 : performance.now() + 4000;
+    if (certeza) jogarDeNovo(e); else { paintMenu(); setTimeout(paintMenu, 4050); }
+    return;
+  }
   if (state.started || soloPedido) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
   if (window.__MP_lobby) window.__MP_lobby.lembrar(false);
   entrarEmSolo();
@@ -6122,7 +6161,8 @@ noSeed(() => {
     aprendendo: () => Passos.falta(aparelhoEmUso(), 'solo'),   // o primeiro evento espera os primeiros passos
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
     ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
-      || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104) });
+      || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104),
+    emLuta: () => !Morro.dominado && (!!placarDoMorro || Morro.alarme.ligado || Chefe.acordado()) });
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
@@ -6130,7 +6170,7 @@ noSeed(() => {
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
    os guardas: é ele que JOGAR DE NOVO devolve inteiro */
 const Chefe = noSeed(() => criarChefe({ morro: Structures.favela.montada, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat, SFX, FX, playerDamage, explodir: p => Grenades.explodeFx(p),
-  Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, noHeadset: () => XR.presenting, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
+  heli: Heli.group.position, Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, noHeadset: () => XR.presenting, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
 for (const m of Chefe.malhas) prewarm.schedule(m);
 /* A GUARNIÇÃO DO MORRO DO VAGALUME (js/guarnicao.js): os postos vêm da planta, e cada um
    é um soldado de js/enemies.js. Só no solo. O baú da mansão abre com o morro limpo */
@@ -6138,11 +6178,13 @@ const Morro = noSeed(() => {
   const morro = Structures.favela.montada, rojao = criarRojao({ scene, SFX }), bau = morro.baus.find(b => b.chave === 'favela-chefe');
   prewarm.schedule(rojao.malha);
   const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, chefe: Chefe, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
-    voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
+    heli: Heli.group.position, voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
     avisar, placar: txt => { placarDoMorro = txt; const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
-  for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
-  return G;
+  const s = Structures.chestSpots.find(s => Math.hypot(s.x - bau.x, s.z - bau.z) < 2); let n = -1, porque = '';
+  s.trancado = () => { if (G.dominado) return ''; if (n !== G.restam) { n = G.restam; porque = `BAÚ TRANCADO · FALTAM ${n}`; } return porque; };
+  s.saque = () => saqueDaMansao({ arsenal, inventory });
+  return Object.assign(G, { bau: s });
 });
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
@@ -6450,6 +6492,7 @@ window.__MP = {
   HitCore, HitFeel,
   // boneco dos outros desenhado entre os pacotes (br-game.js; js/interp-rede.js)
   InterpRede,
+  criarQueda, novaQueda,         // a queda com corpo (js/quedalivre.js)
   criarBonecos: createBonecos,   // a sala inteira num comando (js/bonecos.js)
   FX, DmgNums, SFX, somDosPassos, rayBlockedAt, weaponRoot, centerMsg, showBanner,
   WATER_LEVEL, slopeAt, justPressed, world,

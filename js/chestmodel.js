@@ -156,7 +156,7 @@ export function buildChest(csmMat) {
    pontos pedidos, e responde pela superfície mais alta até um degrau (0,65 m)
    acima do piso.
    ================================================================ */
-export function chaoDesenhado(malhas, pontos, raio = 0.75) {
+function chaoDesenhado(malhas, pontos, raio = 0.75) {
   const perto = pontos.map(() => []);
   for (const { geometry: { attributes: { position: p }, index } } of malhas) {
     const n = index ? index.count : p.count, a = p.array;

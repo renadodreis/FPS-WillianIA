@@ -8,19 +8,31 @@ import * as THREE from 'three';
 import { todStep, weatherAt, windAt, goldenHourK } from './climate.js';
 import { DIR_LUA, LUZ_DA_NOITE as LUAR, luaK, ceuDaNoite, coresDasEstrelas } from './luar.js';
 
-/* O HORIZONTE NÃO FLORESCE. Rente ao chão o céu passa de 1,5 o dia inteiro e o limiar do bloom é 1: a faixa toda virava
-   fonte de brilho e punha um véu branco no que se recorta nela, o morro e as árvores de 40 m em diante. Longe do sol e
-   da lua a cor para logo abaixo do limiar; só os dois florescem */
-function horizonteSemVeu(material) {
-  const SAIDA = 'gl_FragColor = vec4( texColor / ( 1.0 + uGlare * texColor ), 1.0 );';
-  if (!material.fragmentShader.includes(SAIDA)) { console.warn('[céu] o Sky do three mudou: o horizonte volta a lavar o que está na frente dele'); return; }
-  material.fragmentShader = material.fragmentShader.replace(SAIDA, `vec3 ceu = texColor / ( 1.0 + uGlare * texColor );
-    float astro = smoothstep( 0.9962, 0.9990, cosTheta );
+/* A COR DO CÉU NA TELA, numa conta só. O céu cru vai de 0,1 a mais de 10. Espremido canal por canal, vermelho, verde e
+   azul chegavam ao mesmo teto: o horizonte virava branco, e branco acima do limiar do bloom é um véu no que se recorta
+   nele, o morro e as árvores de 40 m em diante. Aqui a curva mexe só no BRILHO e a cor fica como veio. Longe do sol e da
+   lua o teto para logo abaixo do limiar; só os dois florescem. No fim da tarde o horizonte é laranja do lado do sol e
+   lilás do outro; com chuva ou neve o azul vira cinza */
+function corDoCeu(material, { CEU_TETO, CEU_ASTRO }) {
+  const SAIDA = 'gl_FragColor = vec4( texColor, 1.0 );';
+  if (!material.fragmentShader.includes(SAIDA)) { console.warn('[céu] o Sky do three mudou: o horizonte volta a estourar em branco'); return null; }
+  const u = { uOuro: { value: 0 }, uNublado: { value: 0 } };
+  Object.assign(material.uniforms, u);
+  material.fragmentShader = material.fragmentShader.replace('void main() {', 'uniform float uOuro, uNublado;\nvoid main() {').replace(SAIDA, `
+    // 1 no disco, metade a 1,8° dele, nada a 5°: sem bloom (celular e headset) é isto que faz o clarão
+    float sol = vSunE > 0.0 ? pow( max( cosTheta, 0.0 ), 1400.0 ) : 0.0, astro = sol;
     #ifdef COM_LUA
       astro = max( astro, uNoite * smoothstep( 0.9985, 0.9995, dot( direction, uLua ) ) );
     #endif
-    gl_FragColor = vec4( ceu * mix( min( 1.0, 0.97 / max( dot( ceu, vec3( 0.299, 0.587, 0.114 ) ), 1e-4 ) ), 1.0, astro ), 1.0 );`);
+    float lado = cosTheta * 0.5 + 0.5;
+    texColor *= mix( vec3( 1.0 ), mix( vec3( 1.12, 0.90, 1.00 ), vec3( 1.50, 0.85, 0.42 ), lado * lado ), uOuro * pow( 1.0 - max( direction.y, 0.0 ), 5.0 ) );
+    // a luminância é a mesma conta do limiar do bloom
+    float brilho = max( dot( texColor, vec3( 0.299, 0.587, 0.114 ) ), 1e-5 ), teto = mix( ${CEU_TETO.toFixed(3)}, ${CEU_ASTRO.toFixed(3)}, astro );
+    vec3 cor = mix( texColor / brilho, vec3( 0.93, 1.03, 1.05 ), uNublado * 0.75 );   // ardósia: mais azul que isto o cinza lê lilás
+    cor = mix( cor, vec3( 1.07, 1.00, 0.85 ), sol );
+    gl_FragColor = vec4( cor * teto * ( 1.0 - exp( -brilho / teto ) ), 1.0 );`);
   material.needsUpdate = true;
+  return u;
 }
 
 export function createEnv(deps) {
@@ -103,12 +115,14 @@ export function createEnv(deps) {
   const AGUA_FUNDA = Water.uniforms.uDeep.value.clone(), AGUA_RASA = Water.uniforms.uShallow.value.clone();
   const dirLua = new THREE.Vector3(...DIR_LUA), noite = ceuDaNoite(THREE, sky.material);
   if (noite) sky.material.defines = { ...sky.material.defines, COM_LUA: '' };
-  horizonteSemVeu(sky.material);
+  const ceu = corDoCeu(sky.material, CFG);
   const _f = new THREE.Color(), _sd2 = new THREE.Vector3();
 
   const COL_GOLD_SUN = new THREE.Color(0xffa050);   // sol dourado do fim de tarde
   const COL_GOLD_FOG = new THREE.Color(0xf0a988);   // horizonte pêssego
-  const COL_GOLD_SKYW = new THREE.Color(0xffb984);  // água quente
+  /* o lago espelha o céu de cima do horizonte: com a cor da névoa, em todo tempo a mesma, a água lia asfalto molhado.
+     A cor é uma só para a volta toda, então no entardecer ela é malva, que serve do lado do sol e do lado do azul */
+  const LAGO_DIA = new THREE.Color(0.32, 0.66, 1.04), LAGO_CHUVA = new THREE.Color(0.57, 0.63, 0.645), LAGO_OURO = new THREE.Color(0.80, 0.52, 0.60);
   const COL_GOLD_GRASS = new THREE.Color(0xffc07a); // luz quente na grama (verde fica verde)
 
   function update(dt, t) {
@@ -118,21 +132,25 @@ export function createEnv(deps) {
     goldenK = goldenHourK(tod);
     const ang = (tod - 0.25) * TAU; // nascer do sol ~6h
     const elevDeg = Math.sin(ang) * 58;
-    const azimDeg = 155 + Math.cos(ang) * 55;
+    // nasce atrás do Morro do Vagalume e se põe de frente para a fachada dele
+    const azimDeg = 205 - Math.cos(ang) * 55;
     dayK = clamp((elevDeg + 4) / 14, 0, 1);
     nightK = 1 - dayK;
     const gk = goldenK * dayK; // golden hour só enquanto há sol
-    // sol em movimento: céu, CSM, grama e água acompanham
+    // sol em movimento: céu, CSM, grama e água acompanham. A LUZ não desce de 2° (sombra sem fim); o sol DESENHADO
+    // desce: parado a 2° o clarão dele ficava aceso no horizonte a noite inteira
     _sd2.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(elevDeg, 2)), THREE.MathUtils.degToRad(azimDeg));
     sunDir.copy(_sd2);
-    sky.material.uniforms.sunPosition.value.copy(_sd2);
+    sky.material.uniforms.sunPosition.value.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(elevDeg, -3)), THREE.MathUtils.degToRad(azimDeg));
     // de noite as mesmas luzes são a lua; a direção troca com a intensidade em zero
     const lk = luaK(elevDeg), nublado = 1 - weatherK * 0.55, luz = lk > 0 ? dirLua : _sd2;
     if (elevDeg > -2 || lk > 0) csm.lightDirection.copy(luz).negate().normalize();
-    for (const l of csm.lights) l.intensity = (1.8 * dayK * (1 - gk * 0.15) + LUAR.lua * lk) * nublado;
-    hemiLight.intensity = lerp(LUAR.hemi, 0.51, dayK);
+    // a cor dourada tem metade do brilho da branca: na hora dela o sol compensa e a sombra aprofunda
+    for (const l of csm.lights) l.intensity = (1.8 * dayK * (1 + gk * 0.45) + LUAR.lua * lk) * nublado;
+    const sombra = 1 - gk * 0.25;
+    hemiLight.intensity = lerp(LUAR.hemi, 0.51, dayK) * sombra;
     hemiLight.color.copy(HEMI_DAY).lerp(HEMI_NIGHT, nightK);
-    ambLight.intensity = lerp(LUAR.ambiente, 0.21, dayK);
+    ambLight.intensity = lerp(LUAR.ambiente, 0.21, dayK) * sombra;
     // exposição CONTROLADA: golden hour soma no máx +0.02 (nada estoura)
     renderer.toneMappingExposure = lerp(LUAR.exposicao, CFG.EXPOSURE, dayK) + gk * 0.02;
     scene.environmentIntensity = lerp(LUAR.reflexo, 0.43, dayK);
@@ -141,14 +159,7 @@ export function createEnv(deps) {
     // gradiente pêssego/rosa/lilás do horizonte — referência Vice City)
     u.rayleigh.value = lerp(0.55, 1.15, dayK) + gk * 2.6;
     u.mieCoefficient.value = 0.0008 + weatherK * 0.0035 + gk * 0.007;
-    /* O halo de Mie é o que estoura no bloom: quanto maior, mais céu passa do
-       limiar e mais o horizonte vira borrão branco. A compressão do céu segue
-       o próprio halo — no mie base nada muda, no pico do golden hour aperta e
-       só o núcleo do sol continua florescendo. */
-    if (u.uGlare) {
-      const haloK = clamp((u.mieCoefficient.value - CFG.MIE_BASE) / CFG.MIE_HALO_SPAN, 0, 1);
-      u.uGlare.value = lerp(CFG.GLARE_BASE, CFG.GLARE_MAX, haloK);
-    }
+    if (ceu) { ceu.uOuro.value = gk; ceu.uNublado.value = weatherK * (0.32 + 0.68 * dayK); }
     scene.userData.noite = nightK;       // js/bonecos.js: o visor aceso não pode delatar no escuro
     if (noite) { noite.uNoite.value = nightK; noite.uLimpo.value = 1 - weatherK; }
     if (u.cloudCoverage) u.cloudCoverage.value = 0.38 + weatherK * 0.45;
@@ -167,7 +178,7 @@ export function createEnv(deps) {
     // a cor da água não recebe luz: de noite ela tem de escurecer junto com o resto
     Water.uniforms.uDeep.value.copy(AGUA_FUNDA).multiplyScalar(lerp(0.3, 1, dayK));
     Water.uniforms.uShallow.value.copy(AGUA_RASA).multiplyScalar(lerp(0.3, 1, dayK));
-    Water.uniforms.uSky.value.copy(FOG_DAY).lerp(FOG_NIGHT, nightK).lerp(COL_GOLD_SKYW, gk * 0.5);
+    Water.uniforms.uSky.value.copy(LAGO_DIA).lerp(LAGO_CHUVA, weatherK * 0.75).lerp(LAGO_OURO, gk * (0.9 - 0.5 * weatherK)).lerp(FOG_NIGHT, nightK);
     // janelas começam a acender no fim da tarde e seguem acesas à noite
     Structures.cityMat.emissiveIntensity = 0.12 + nightK * 1.6 + gk * 0.5;
     // sol dourado/alaranjado no golden hour (fora dele: branco original)
