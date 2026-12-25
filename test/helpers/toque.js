@@ -121,4 +121,7 @@ async function virar(h, dedos, vp) {
   for (let i = 0; i < 4 && await h.play(() => window.__game.state.paused); i++) { await dedos.tap(19, 12, 12); await sleep(300); }
 }
 
-module.exports = { sleep, TELAS, celular, criarDedos, instalarTela, virar };
+/* a margem do entalhe e da faixa do sistema (env(safe-area-inset-*)), em px */
+const margens = (cdp, m = {}) => cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, right: 0, bottom: 0, left: 0, ...m } });
+
+module.exports = { sleep, TELAS, celular, criarDedos, instalarTela, virar, margens };
