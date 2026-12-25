@@ -1,125 +1,202 @@
 /* ================================================================
    Modelo de BAÚ compartilhado — solo (js/interact.js) e BR (br-game.js).
-   Corpo OCO de verdade (4 paredes + fundo): aberto, mostra a CAVIDADE e
-   uma pilha de tesouro dourada — saqueado, a pilha some e o brilho apaga.
-   Tampa abaulada (meio-cilindro) com painel interno fechando o vão da
-   corda — sem face aberta/see-through quando a tampa levanta.
+   Arca de tábuas com cintas de ferro e friso dourado; corpo OCO: aberto,
+   mostra a cavidade e a pilha de ouro. Saqueado, a pilha some e o ouro apaga.
 
-   Perf: geometrias MESCLADAS por material e CACHEADAS (compartilhadas por
-   todos os baús) — 8 draw calls por baú oco, contra 11 da versão sólida.
-   Criação inteira (geometria E meshes) roda em noSeed: nunca consome o
-   rand seedado do worldgen (interact.js constrói baús na fase seedada).
+   DUAS malhas por baú (corpo e tampa), as duas com sombra; eram oito comandos
+   de desenho. O que separava os materiais eram números, e número vira atributo
+   do vértice no MESMO material dos bonecos (`corpoComSombra`, js/meshutils.js):
+   nenhum programa novo para compilar no meio da partida.
+   O que muda com o baú (pilha, brilho) troca a GEOMETRIA do corpo entre
+   variantes em cache; a da tampa é uma só para todos os baús.
 
-   buildChest(matFn) → { group, lid, glow, loot }:
+   Tudo em noSeed: nunca consome o rand seedado do worldgen (interact.js
+   constrói baús na fase seedada).
+
+   buildChest(csmMat) → { group, lid, glow, loot }:
      - group: baú inteiro, origem no chão (assenta em y=0 local)
-     - lid  : grupo da tampa (pivô na dobradiça; rotation.x negativo = abre)
-     - glow : material emissivo da faixa/fechadura (achável ↔ apagado)
-     - loot : pilha dourada dentro da cavidade (esconder = saqueado)
+     - lid  : a tampa (pivô na dobradiça; rotation.x negativo = abre)
+     - glow : `emissiveIntensity` do ouro do corpo (cheio ↔ saqueado ↔ de chefe)
+     - loot : `visible` da pilha dentro da cavidade (false = saqueado)
    ================================================================ */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { corpoComSombra, fuseBody, noSeed } from './meshutils.js';
 
-let _us = 0xBEEF12 >>> 0;
-function noSeed(fn) {
-  const R = Math.random;
-  Math.random = () => (_us = (_us * 1664525 + 1013904223) >>> 0) / 4294967296;
-  try { return fn(); } finally { Math.random = R; }
+export const TAMPA_ABERTA = -1.15;
+export const BRILHO = Object.freeze({ CHEIO: 1, VAZIO: 0.12, CHEFE: 1.4 });
+
+const W = 0.9, H = 0.44, D = 0.6, T = 0.055, Y = 0.02;   // corpo externo: y 0,02..0,46; parede T
+const TINTA = {
+  tabua: { color: 0x7d5230, roughness: 0.74 },
+  tabuaEscura: { color: 0x5c3a20, roughness: 0.8 },
+  dentro: { color: 0x2b1b0f, roughness: 0.9 },
+  // ferro FORJADO fosco: metalness alto espelhava o céu em ângulo rasante e
+  // vazava um risco branco na ponta da tampa (parecia defeito de mesh)
+  ferro: { color: 0x2e2b26, metalness: 0.3, roughness: 0.7 },
+  ouro: { color: 0xf2c14e, metalness: 0.7, roughness: 0.3, emissive: 0xf7b93c },
+  rubi: { color: 0xc62a34, roughness: 0.35, emissive: 0x8a1018 },
+  safira: { color: 0x2f6fd8, roughness: 0.35, emissive: 0x123c94 },
+};
+
+/* junta peças num grupo que o fuseBody transforma em UMA malha */
+function pincel(g, brilho) {
+  const mats = {};
+  const mat = t => mats[t] || (mats[t] = new THREE.MeshStandardMaterial({ ...TINTA[t], emissiveIntensity: brilho }));
+  const por = (geo, tinta, sombra = false) => {
+    const m = new THREE.Mesh(geo, mat(tinta));
+    m.castShadow = sombra; m.receiveShadow = true;
+    g.add(m); return m;
+  };
+  return { por, caixa: (w, h, d, x, y, z, tinta, sombra) => por(new THREE.BoxGeometry(w, h, d), tinta, sombra).position.set(x, y, z) };
 }
 
-let CACHE = null;
-function geos() {
-  if (CACHE) return CACHE;
-  CACHE = noSeed(() => {
-    const box = (w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; };
-    const merged = list => { const g = mergeGeometries(list); for (const x of list) x.dispose(); return g; };
-    const W = 0.9, H = 0.44, D = 0.6, T = 0.055, Y = 0.02; // corpo externo y 0.02..0.46; parede T
-    // tampa em coords locais ao pivô da dobradiça (grupo em (0, 0.46, -0.3))
-    // comprimento 0.9 = FLUSH com as paredes: domo maior deixava fresta de ar
-    // sob a aba nas pontas (fundo claro vazava como friso branco)
-    const dome = new THREE.CylinderGeometry(0.34, 0.34, 0.9, 16, 1, false, 0, Math.PI);
-    dome.rotateZ(-Math.PI / 2);  // eixo do cilindro ao longo de X (a largura)
-    dome.rotateX(Math.PI);       // curva pra CIMA, corda embaixo
-    dome.translate(0, 0, 0.3);
-    return {
-      woodStatic: merged([ // 4 paredes → cavidade REAL (aberto mostra o oco)
-        box(W, H, T, 0, Y + H / 2, (D - T) / 2),
-        box(W, H, T, 0, Y + H / 2, -(D - T) / 2),
-        box(T, H, D - 2 * T, -(W - T) / 2, Y + H / 2, 0),
-        box(T, H, D - 2 * T, (W - T) / 2, Y + H / 2, 0),
-      ]),
-      wood2Static: merged([ // fundo interno escuro + pés
-        box(W - 2 * T, T, D - 2 * T, 0, Y + T / 2, 0),
-        box(0.13, 0.14, 0.13, -0.34, 0.05, -0.22), box(0.13, 0.14, 0.13, 0.34, 0.05, -0.22),
-        box(0.13, 0.14, 0.13, -0.34, 0.05, 0.22), box(0.13, 0.14, 0.13, 0.34, 0.05, 0.22),
-      ]),
-      ironStatic: merged([ // ferragens laterais embutidas; altura 0.44 = termina NA borda (nada fura a tampa)
-        box(0.06, 0.44, 0.64, -0.455, 0.24, 0), box(0.06, 0.44, 0.64, 0.455, 0.24, 0),
-      ]),
-      glowStatic: merged([ // faixa dourada em MOLDURA (por fora das paredes) + fechadura
-        box(0.94, 0.1, 0.02, 0, 0.24, 0.31), box(0.94, 0.1, 0.02, 0, 0.24, -0.31),
-        box(0.02, 0.1, 0.64, -0.46, 0.24, 0), box(0.02, 0.1, 0.64, 0.46, 0.24, 0),
-        box(0.17, 0.2, 0.05, 0, 0.3, 0.33),
-      ]),
-      lidWood: dome,
-      // painel interno: fecha o vão do meio-cilindro E cobre a borda das paredes
-      // quando fechado (sem friso claro entre tampa e corpo)
-      // painel: fechado, cobre o TOPO das paredes (y 0.435..0.485 > borda 0.46) —
-      // sem friso ensolarado vazando; recuado (0.88×0.66) pra não z-fightar
-      lidWood2: box(0.88, 0.05, 0.66, 0, -0.005, 0.3),
-      lidIron: box(0.86, 0.07, 0.66, 0, 0.12, 0.3), // aro de ferro recuado (sem face coplanar com as tampas do domo)
-      loot: merged([ // pilha de tesouro ALTA o bastante pra aparecer sobre a borda
-        box(0.62, 0.2, 0.36, 0, Y + T + 0.1, 0), box(0.34, 0.14, 0.24, 0, Y + T + 0.24, 0),
-      ]),
-    };
-  });
-  return CACHE;
-}
-
-let SHARED = null; // wood/wood2/iron IGUAIS em todos os baús → compartilhados.
-export function buildChest(matFn) {
-  return noSeed(() => {
-    const g = geos();
-    // PERF (medido): 65 baús × 4 materiais únicos = 260 materiais pagavam
-    // compilação/setup na PRIMEIRA entrada no frustum — hitch de ~0,5 s "ao
-    // entrar no mapa". Sem matFn (BR), wood/wood2/iron são de módulo (criados
-    // 1×); só o glow é por baú (markOpened/boss mexem em emissiveIntensity).
-    // Com matFn (solo usa csmMat), mantém materiais próprios — são 3 baús.
-    let wood, wood2, iron;
-    if (!matFn && SHARED) ({ wood, wood2, iron } = SHARED);
-    else {
-      const f = matFn || ((m) => m);
-      wood  = f(new THREE.MeshStandardMaterial({ color: 0x6e4a2a, roughness: 0.72 }));
-      wood2 = f(new THREE.MeshStandardMaterial({ color: 0x3f2a17, roughness: 0.85 }));
-      // ferro FORJADO fosco: metalness alto espelhava o céu em ângulo rasante e
-      // vazava um risco branco na ponta da tampa (parecia defeito de mesh)
-      iron  = f(new THREE.MeshStandardMaterial({ color: 0x2e2b26, metalness: 0.3, roughness: 0.7 }));
-      if (!matFn) SHARED = { wood, wood2, iron };
+function montarCorpo(g, cheio, brilho) {
+  const { por, caixa } = pincel(g, brilho);
+  // paredes em três tábuas; a do meio entra 6 mm, e a quina entre elas pega luz
+  const h = H / 3;
+  for (let i = 0; i < 3; i++) {
+    const saia = i ? 0 : 0.05;   // a de baixo entra no chão: em piso torto não sobra fresta
+    const y = Y + h * (i + 0.5) - saia / 2, e = i === 1 ? 0.006 : 0, t = i === 1 ? 'tabuaEscura' : 'tabua';
+    for (const s of [-1, 1]) {
+      caixa(W - 2 * e, h + saia, T, 0, y, s * ((D - T) / 2 - e), t, true);
+      caixa(T, h + saia, D - 2 * T, s * ((W - T) / 2 - e), y, 0, t, true);
     }
-    const glow = (matFn || ((m) => m))(new THREE.MeshStandardMaterial({ color: 0xf2c14e, metalness: 0.7, roughness: 0.3, emissive: 0xf7b93c, emissiveIntensity: 1.0 }));
+  }
+  caixa(W - 2 * T, T, D - 2 * T, 0, Y + T / 2, 0, 'dentro');
+  for (const x of [-1, 1]) {
+    for (const z of [-1, 1]) {
+      caixa(0.085, H, 0.014, x * 0.4145, H / 2, z * (D / 2 + 0.005), 'ferro');        // cantoneira
+      caixa(0.014, H, 0.085, x * (W / 2 + 0.005), H / 2, z * 0.2645, 'ferro');
+      caixa(0.07, H, 0.012, x * 0.24, H / 2, z * (D / 2 + 0.004), 'ferro');           // cinta, no prumo da da tampa
+    }
+    caixa(0.012, 0.03, 0.2, x * (W / 2 + 0.028), 0.29, 0, 'ferro');                       // alça
+    for (const z of [-0.09, 0.09]) caixa(0.03, 0.03, 0.02, x * (W / 2 + 0.013), 0.29, z, 'ferro');
+  }
+  /* friso da boca em MOLDURA e o espelho da fechadura: é o que se acha de longe.
+     Passa 3 mm da borda da madeira (rente, as duas faces piscavam) */
+  for (const s of [-1, 1]) {
+    caixa(W + 0.04, 0.055, 0.02, 0, 0.4355, s * (D / 2 + 0.008), 'ouro');
+    caixa(0.02, 0.055, D + 0.02, s * (W / 2 + 0.01), 0.4355, 0, 'ouro');
+  }
+  caixa(0.19, 0.2, 0.026, 0, 0.31, D / 2 + 0.014, 'ouro');
+  caixa(0.034, 0.06, 0.006, 0, 0.275, D / 2 + 0.028, 'dentro');
+  if (!cheio) return;
+  // a pilha chega à altura da boca: de pé ao lado dele se vê o ouro
+  const monte = por(new THREE.SphereGeometry(0.3, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), 'ouro');
+  monte.scale.set(1.22, 1.15, 0.74); monte.position.y = Y + T;
+  for (let i = 0; i < 7; i++) {   // moedas espetadas no monte
+    const a = i * 2.4, r = 0.09 + 0.2 * ((i * 4) % 7) / 7;
+    const m = por(new THREE.CylinderGeometry(0.055, 0.055, 0.016, 7), 'ouro');
+    m.position.set(Math.cos(a) * r * 1.2, Y + T + 0.345 * Math.sqrt(1 - (r / 0.31) ** 2) + 0.014, Math.sin(a) * r * 0.72);
+    m.rotation.set(Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9);
+  }
+  for (const [x, z, t, giro] of [[-0.13, 0.07, 'rubi', 0.5], [0.15, -0.03, 'safira', 0.9], [0.03, 0.12, 'rubi', 1.3]]) {
+    const m = por(new THREE.OctahedronGeometry(0.045), t);
+    m.position.set(x, 0.43 - Math.abs(x) * 0.25 - z * 0.5, z); m.rotation.y = giro;
+  }
+}
 
+/* coordenadas locais ao pivô da dobradiça: a boca vai de z 0 a D */
+const RAIO = 0.315, ALTO = 0.92, TABUAS = 6;
+function montarTampa(g) {
+  const { por, caixa } = pincel(g, 0.6);
+  const abobada = (r, larg, x, tinta, sombra) => {   // meio-cilindro deitado na largura, curva para cima
+    const geo = new THREE.CylinderGeometry(r, r, larg, 12, 1, false, 0, Math.PI);
+    geo.rotateZ(-Math.PI / 2); geo.rotateX(Math.PI);
+    const m = por(geo, tinta, sombra); m.scale.y = ALTO; m.position.set(x, 0, D / 2);
+  };
+  abobada(RAIO - 0.012, W - 0.02, 0, 'tabuaEscura', true);
+  const passo = Math.PI / TABUAS, corda = 2 * RAIO * Math.sin(passo / 2) + 0.004;
+  for (let i = 0; i < TABUAS; i++) {
+    const a = passo * (i + 0.5), r = RAIO * Math.cos(passo / 2) - 0.012;
+    const m = por(new THREE.BoxGeometry(W, 0.024, corda), i % 2 ? 'tabuaEscura' : 'tabua');
+    m.position.set(0, Math.sin(a) * r * ALTO, D / 2 + Math.cos(a) * r);
+    m.rotation.x = Math.PI / 2 - a;
+  }
+  for (const x of [-0.24, 0.24]) abobada(RAIO + 0.01, 0.07, x, 'ferro');
+  for (const x of [-1, 1]) abobada(RAIO + 0.006, 0.034, x * (W / 2 - 0.01), 'ferro');
+  // painel de dentro: fecha o vão do meio-cilindro e cobre a borda das paredes
+  caixa(W - 0.03, 0.03, D + 0.01, 0, 0.007, D / 2, 'dentro');
+  caixa(W + 0.03, 0.05, 0.018, 0, 0.03, D / 2 + RAIO + 0.006, 'ouro');
+  caixa(0.11, 0.15, 0.028, 0, -0.012, D / 2 + RAIO + 0.02, 'ouro');   // o fecho desce sobre o espelho
+}
+
+const RECEITAS = new Map();
+const fundir = (chave, montar, unir) => noSeed(() => {
+  const g = new THREE.Group();
+  if (!RECEITAS.has(chave)) montar(g);
+  return fuseBody(g, { unir, cache: RECEITAS, cacheKey: chave }).meshes[0];
+});
+
+export function buildChest(csmMat) {
+  return noSeed(() => {
+    const unir = corpoComSombra(csmMat);
+    let cheio = true, brilho = BRILHO.CHEIO;
+    const doCorpo = () => fundir(`corpo ${cheio} ${brilho}`, g => montarCorpo(g, cheio, brilho), unir);
+    const corpo = doCorpo(), lid = fundir('tampa', montarTampa, unir);
+    lid.position.set(0, Y + H, -D / 2);
+    const vestir = () => { corpo.geometry = doCorpo().geometry; };
     const group = new THREE.Group();
-    const add = (geo, m, shadow) => {
-      const mesh = new THREE.Mesh(geo, m);
-      if (shadow) mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      return mesh;
-    };
-    add(g.woodStatic, wood, true);
-    add(g.wood2Static, wood2, false);
-    add(g.ironStatic, iron, false);
-    add(g.glowStatic, glow, false);
-
-    const lid = new THREE.Group();
-    lid.position.set(0, 0.46, -0.3);
-    const dm = new THREE.Mesh(g.lidWood, wood); dm.castShadow = true; lid.add(dm);
-    lid.add(new THREE.Mesh(g.lidWood2, wood2));
-    lid.add(new THREE.Mesh(g.lidIron, iron));
-    group.add(lid);
-
-    const loot = new THREE.Mesh(g.loot, glow);
-    group.add(loot);
-
-    return { group, lid, glow, loot };
+    group.add(corpo, lid);
+    return { group, lid,
+      glow: { get emissiveIntensity() { return brilho; }, set emissiveIntensity(v) { if (v !== brilho) { brilho = v; vestir(); } } },
+      loot: { get visible() { return cheio; }, set visible(v) { if (v !== cheio) { cheio = v; vestir(); } } } };
   });
+}
+
+/* ================================================================
+   O BAÚ NO CHÃO QUE A TELA MOSTRA. Laje, calçada, asfalto e pavimento são
+   desenhados de 5 a 50 cm acima do relevo em que o pé pisa, e o baú assentado
+   no relevo aparecia enterrado (na faixa de pedestres da cidade, 31 dos 46 cm
+   do corpo). `chaoDesenhado` lê os triângulos dessas malhas UMA vez, para os
+   pontos pedidos, e responde pela superfície mais alta até um degrau (0,65 m)
+   acima do piso.
+   ================================================================ */
+export function chaoDesenhado(malhas, pontos, raio = 0.75) {
+  const perto = pontos.map(() => []);
+  for (const { geometry: { attributes: { position: p }, index } } of malhas) {
+    const n = index ? index.count : p.count, a = p.array;
+    for (let t = 0; t < n; t += 3) {
+      const i = 3 * (index ? index.array[t] : t), j = 3 * (index ? index.array[t + 1] : t + 1), k = 3 * (index ? index.array[t + 2] : t + 2);
+      const x0 = Math.min(a[i], a[j], a[k]) - raio, x1 = Math.max(a[i], a[j], a[k]) + raio;
+      const z0 = Math.min(a[i + 2], a[j + 2], a[k + 2]) - raio, z1 = Math.max(a[i + 2], a[j + 2], a[k + 2]) + raio;
+      for (let q = 0; q < pontos.length; q++) {
+        const o = pontos[q];
+        if (o.x > x0 && o.x < x1 && o.z > z0 && o.z < z1) perto[q].push([a[i], a[i + 1], a[i + 2], a[j], a[j + 1], a[j + 2], a[k], a[k + 1], a[k + 2]]);
+      }
+    }
+  }
+  return (q, x, z, piso) => {
+    let alto = piso;
+    for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of perto[q]) {
+      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(det) < 1e-9) continue;   // parede: não se pisa
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const y = u * ay + v * by + (1 - u - v) * cy;
+      if (y > alto && y <= piso + 0.65) alto = y;
+    }
+    return alto;
+  };
+}
+
+/* Deita o baú na encosta: reto numa ladeira, um lado entrava no chão e o outro
+   ficava no ar. `chao(x, z)` é a altura do que se vê; degrau ou beirada não
+   inclina ninguém. Chamar com `position.x/z` e `rotation.y` já postos. */
+export function assentarBau(group, chao) {
+  const { x, z } = group.position, a = group.rotation.y, c = Math.cos(a), s = Math.sin(a), ex = 0.4, ez = 0.25;
+  const em = (lx, lz) => chao(x + lx * c + lz * s, z - lx * s + lz * c);
+  const frente = em(0, ez), tras = em(0, -ez), dir = em(ex, 0), esq = em(-ex, 0), meio = em(0, 0);
+  const plano = Math.max(frente, tras, dir, esq, meio) - Math.min(frente, tras, dir, esq, meio) > 0.45;
+  group.rotation.order = 'YXZ';
+  group.rotation.x = plano ? 0 : Math.atan2(tras - frente, 2 * ez);
+  group.rotation.z = plano ? 0 : Math.atan2(dir - esq, 2 * ex);
+  group.position.y = plano ? meio : (frente + tras + dir + esq) / 4;
+}
+
+const PAVIMENTOS = new Set(['estruturas', 'cityTrimMesh', 'pistaMesh']);
+/* a lista toda de uma vez: `baus` = [{ x, y (piso), z, group }] */
+export function assentarBaus(scene, baus, groundAt) {
+  const chao = chaoDesenhado(scene.children.filter(o => PAVIMENTOS.has(o.name) && o.visible), baus);
+  baus.forEach((b, q) => assentarBau(b.group, (x, z) => chao(q, x, z, groundAt(x, z, b.y))));
 }

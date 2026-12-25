@@ -38,7 +38,8 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
     });
     console.log('      ' + JSON.stringify(r));
     assert.ok(r.longe < 35, 'cenário: não é o baú do posto'); assert.ok(r.alto < 0.8, `cenário: o jogador está a ${r.alto} m do chão do baú`);
-    assert.match(r.t1, /ABRIR BAÚ/); assert.match(r.t2, /USAR BAÚ/);
+    /* era USAR BAÚ, e o segundo aperto tirava itens da bolsa: pedido do dono, agora guardar é SEGURAR e o aviso diz isso (test/bau-solo.test.js) */
+    assert.match(r.t1, /ABRIR BAÚ/); assert.match(r.t2, /GUARDAR ITENS/);
     const mudou = Object.keys(r.antes).filter(k => r.depois[k] > r.antes[k]), menos = Object.keys(r.antes).filter(k => r.depois[k] < r.antes[k]);
     assert.ok(mudou.length >= 1, 'abriu e não ganhou nada'); assert.deepEqual(menos, [], 'saiu com menos do que entrou');
     assert.ok(r.encheu && r.deNovo);
