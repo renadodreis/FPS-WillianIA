@@ -22,7 +22,9 @@
    11. sem emendar os pedaços da mesma parede, nem descartar a costa do móvel
       encostado: 60 117 triângulos na semente 2484178312 (hoje 58 065);
    12. `fecha` sem soltar os vetores dela: 9,5 MB de rascunho presos;
-   13. móvel fora da casca (`abriga` sempre falso, js/favelapecas.js): 284 de 833 retas param no ar, no PC (hoje 9 de 558).
+   13. móvel fora da casca (`abriga` sempre falso, js/favelapecas.js): 284 de 833 retas param no ar, no PC (hoje 9 de 558);
+   14. `scene.add` antes da tinta (js/faveladesenho.js): seis malhas na cena com a textura vazia, casa preta; sem o worker,
+      a página pinta tudo (`respostas` 0 em test/favela-arte-tela).
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -216,6 +218,25 @@ describe('Morro do Vagalume: o desenho', () => {
     const pronta = await favelaDesenhada(semente(0), { guarda: false, tinta: true }), fica = [pronta.t, pronta.m, pronta.desenho.malhas, pronta.desenho.uniforms], antes = await limpa();
     pronta.desenho = null; const sobra = antes - await limpa(); t.diagnostic(`${sobra.toFixed(1)} MB além de ${fica[2].length} malhas e as texturas`);
     assert.ok(sobra < 3, `${sobra.toFixed(1)} MB de rascunho presos`);
+  });
+  /* a tinta era quase metade do tempo do morro no carregamento (js/favelaoficina.js). Os três fins da conversa, com um worker de mentira */
+  it('a tinta vem de outro núcleo; se ele falhar ou calar, o morro se pinta aqui; e só entra na cena pintado', async () => {
+    const { t, m, THREE } = await favelaDesenhada(semente(0)), { desenharFavela } = await importar('faveladesenho.js'), { pintaPeles } = await importar('favelapeles.js'), { arranjo } = await importar('favelaatlas.js');
+    const doWorker = [new Uint8Array(256 * 256 * 4 * 16).fill(7), new Uint8Array(arranjo().L * arranjo().A * 4).fill(9)], cam = new THREE.PerspectiveCamera(), relogio = globalThis.setTimeout;
+    const g = pintaPeles(); let daqui; for (let q; !(q = g.next()).done || !(daqui = q.value););
+    for (const caso of ['responde', 'falha', 'cala']) {
+      let w, estoura; const cena = new THREE.Scene();
+      globalThis.OffscreenCanvas = class {}; globalThis.Worker = class { constructor(url, { type }) { w = this; this.url = `${url} ${type}`; } postMessage(e) { this.pedido = e; } terminate() { this.fechado = true; } };
+      globalThis.setTimeout = (f, ms, ...a) => { estoura = () => f(...a); return relogio(() => {}, 0); };
+      let d; try { d = desenharFavela({ scene: cena, montada: m, heightAt: t.heightAt, csmMat: x => x }); } finally { globalThis.setTimeout = relogio; delete globalThis.Worker; delete globalThis.OffscreenCanvas; }
+      let q; while (!(q = d.monta.next()).done && q.value !== 'espera'); assert.equal(q.value, 'espera', caso);
+      d.update(cam, 0); assert.equal(cena.children.length, 0, `${caso}: na cena sem tinta`);
+      ({ responde: () => w.onmessage({ data: doWorker }), falha: () => w.onerror(), cala: () => estoura() })[caso]();
+      d.update(cam, 0); assert.equal(cena.children.length, 6, `${caso}: fora da cena`); assert.ok(w.fechado, `${caso}: o worker ficou aberto`); assert.match(w.url, /favelaoficina\.js module$/); assert.equal(w.pedido, 1);
+      const [peles, atlas] = [d.uniforms.uPeles.value, d.uniforms.uAtlas.value]; assert.ok(peles.version > 0 && atlas.version > 0, `${caso}: textura que nunca sobe`);
+      if (caso === 'responde') assert.deepEqual([peles.image.data === doWorker[0], atlas.image.data === doWorker[1]], [true, true]);
+      else assert.ok(Buffer.from(peles.image.data.buffer).equals(Buffer.from(daqui.buffer)), `${caso}: peles trocadas`);
+    }
   });
   it('montar e pintar o morro não gasta sorteio da semente do mundo', () => assert.equal(sorteios, 0));
 });

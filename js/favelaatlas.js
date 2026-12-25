@@ -10,7 +10,8 @@
    pintados na parede viram alvo falso.
 
    O arranjo na folha é puro (`arranjo()`), para o teste conferir em Node que
-   nenhuma peça invade a outra; só `atlasDaFavela` precisa de canvas.
+   nenhuma peça invade a outra; só `pintaAtlas` precisa de canvas. Este arquivo
+   NÃO importa nada: roda também no worker de js/favelaoficina.js.
    ================================================================ */
 
 /* pincel de uma peça: coordenadas dela, em pixels, y para baixo */
@@ -308,14 +309,15 @@ export const proporcao = nome => { const q = arranjo().pecas[nome]; return [q.w,
 
 /* `escala` 0,5 no celular: um quarto da memória. Devolve { tex, pinta }, como `pilhaDePeles` */
 export function atlasDaFavela(THREE, escala = 1) {
-  const { L, A } = arranjo(), t = new THREE.DataTexture(new Uint8Array(L * escala * A * escala * 4), L * escala, A * escala, THREE.RGBAFormat);
+  const { L, A } = arranjo(), t = new THREE.DataTexture(null, L * escala, A * escala, THREE.RGBAFormat);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true; t.anisotropy = 8;
-  return { tex: t, pinta: pintaAtlas(t, escala) };
+  return { tex: t, pinta: pintaAtlas(escala) };
 }
-function* pintaAtlas(t, escala) {
-  const { data: d, width: W, height: H } = t.image, { pecas } = arranjo(), tela = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
+export function* pintaAtlas(escala) {
+  const { L, A, pecas } = arranjo(), W = L * escala, H = A * escala;
+  const tela = () => { const c = globalThis.document ? document.createElement('canvas') : new OffscreenCanvas(W, H); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
   const cor = tela(); cor.getImageData(0, 0, 1, 1); yield;
   const luz = tela(), p = pincel(cor, luz);
   luz.fillStyle = '#000'; luz.fillRect(0, 0, W, H);
@@ -331,11 +333,11 @@ function* pintaAtlas(t, escala) {
     if ((area += q.w * q.h) > 130000) { area = 0; cor.getImageData(0, 0, 1, 1); luz.getImageData(0, 0, 1, 1); yield; }          // ler um pixel obriga a tela a pintar já o que recebeu: senão tudo cai na última leitura
   }
   // um pixel por vez, em 32 bits: RGB de uma tela, o vermelho da outra no alfa; a textura começa embaixo
-  const D = new Uint32Array(d.buffer), T = 256;
+  const D = new Uint32Array(W * H), T = 256;
   for (let y0 = 0; y0 < H; y0 += T) {
     yield;
     const h = Math.min(T, H - y0), [a, b] = [cor, luz].map(g => new Uint32Array(g.getImageData(0, y0, W, h).data.buffer));
     for (let y = 0; y < h; y++) for (let i = y * W, para = (H - 1 - y0 - y) * W, fim = i + W; i < fim; i++, para++) D[para] = (a[i] & 0xffffff) | (b[i] << 24);
   }
-  t.needsUpdate = true;
+  return new Uint8Array(D.buffer);
 }

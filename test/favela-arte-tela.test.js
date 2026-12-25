@@ -28,7 +28,8 @@
    8. o enxame posto na cena só na primeira noite, fora do aquecimento do menu (idem): 83 programas de noite contra 82 de dia;
    9. `mat.uniforms = u` arrancado (js/pelefavela.js): 4,9 milhões de pixels de textura sobem no primeiro quadro com o morro à vista (0,01 no lugar);
    10. o mural da caixa-d'água sem `luz` (js/favelaparede.js): de noite, a 143 m, 1,3 vez a luz do céu (3,0 no lugar); sem a auréola
-      (js/favelalugares.js): o céu em volta dela com 0,9 da luz do resto do céu (1,9 no lugar).
+      (js/favelalugares.js): o céu em volta dela com 0,9 da luz do resto do céu (1,9 no lugar);
+   11. um bit trocado a cada mil bytes do atlas no worker (js/favelaoficina.js): 15 205 bytes diferentes (0 no lugar).
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -92,7 +93,14 @@ async function medir() {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
     noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) }; marco[nome] = daEstrada();
   }
-  return { dia, chegada, noite, marco, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+  return { tinta: await tinta(), dia, chegada, noite, marco, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+
+  /* os bytes que o worker mandou contra os que esta página pinta */
+  async function tinta() {
+    const { pintaPeles } = await import('/js/favelapeles.js'), { pintaAtlas } = await import('/js/favelaatlas.js'), U = D.uniforms, tudo = g => { for (;;) { const q = g.next(); if (q.done) return q.value; } };
+    const dif = (a, b) => { let n = a.length === b.length ? 0 : Infinity; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+    return { respostas: window.__oficina, peles: dif(U.uPeles.value.image.data, tudo(pintaPeles())), atlas: dif(U.uAtlas.value.image.data, tudo(pintaAtlas(1))) };
+  }
 
   /* texturas (em milhões de pixels) e programas que sobem no primeiro quadro que mostra o morro */
   function primeiraVista() {
@@ -146,9 +154,15 @@ async function medir() {
 
 describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, r;
-  before(async () => { h = await bootGame({ port: PORT, query: '?tier=alto' }); r = await h.play(medir); });
+  before(async () => {
+    h = await bootGame({ port: PORT, query: '?tier=alto', initScripts: ['window.__oficina = 0; window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener("message", () => { window.__oficina++; }); } };'] });
+    r = await h.play(medir);
+  });
   after(async () => { if (h) await h.close(); });
 
+  it('a tinta do morro chega pronta de outro núcleo, igual à que a página pintaria', t => {
+    t.diagnostic(JSON.stringify(r.tinta)); assert.deepEqual(r.tinta, { respostas: 1, peles: 0, atlas: 0 });
+  });
   it('de dia, janela e porta abertas mostram cômodo, nunca um retângulo branco', t => {
     const l = [...r.dia].sort((a, b) => b.luz - b.parede - a.luz + a.parede), estoura = l.filter(q => q.luz > q.parede + 45), diz = q => `${q.quem}: ${q.luz} contra ${q.parede} da parede, ${(q.claro * 100).toFixed(0)}% claro`;
     t.diagnostic(`${l.length} vistas; ${estoura.length} com o vão estourado contra a parede; as piores: ${l.slice(0, 3).map(diz).join(' | ')}`);

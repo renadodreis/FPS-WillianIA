@@ -27,11 +27,24 @@ import { enfeitar } from './favelaenfeites.js';
 import { lugares } from './favelalugares.js';
 
 export const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
+/* A TINTA SAI EM OUTRO NÚCLEO (js/favelaoficina.js) enquanto a malha se monta aqui: era quase metade do tempo do morro no
+   carregamento. Onde não há worker com tela, ou se ele falhar ou calar por 20 s, `monta` pinta aqui mesmo, como antes. */
+function abrirOficina(escala) {
+  if (typeof Worker !== 'function' || typeof OffscreenCanvas !== 'function') return null;
+  const o = { falta: true, tinta: null };
+  try {
+    const w = new Worker(new URL('./favelaoficina.js', import.meta.url), { type: 'module' });
+    const fim = tinta => { o.tinta = tinta; o.falta = false; w.terminate(); clearTimeout(prazo); }, prazo = setTimeout(fim, 20000, null);
+    w.onmessage = e => fim(e.data); w.onerror = () => fim(null); w.postMessage(escala);
+  } catch { return null; }
+  return o;
+}
 /* ================================================================
    Todo objeto do three nasce aqui, dentro do `noSeed` de quem chama; o trabalho
    (malha e textura) é de `monta`, um gerador: cada `next()` são poucos ms, o boot
-   os gasta cedendo a vez, e o que sobrar o primeiro `update` termina. Ele devolve
-   'malha' quando a geometria está pronta e só falta tinta
+   os gasta cedendo a vez, e o que sobrar o `update` termina. Ele devolve 'malha'
+   quando a geometria está pronta e só falta tinta, e 'espera' enquanto a tinta não
+   chega do outro núcleo
    ================================================================ */
 export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false }) {
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
@@ -47,7 +60,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
 
   const cx = montada.lugar, ext = casas.reduce((q, c) => ({ x0: Math.min(q.x0, c.x0), x1: Math.max(q.x1, c.x1), z0: Math.min(q.z0, c.z0), z1: Math.max(q.z1, c.z1), y: Math.min(q.y, c.yBase) }), { x0: cx.x, x1: cx.x, z0: cx.z, z1: cx.z, y: Infinity });
   const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
-  const pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, celular ? 0.5 : 1), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
+  const escala = celular ? 0.5 : 1, pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, escala), oficina = abrirOficina(escala), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
   const obras = [...casca, ...miudo], linhas = malhaDeFios(), brilho = malhaDeHalos(u), malhas = obras.map(o => o.m);
 
   const monta = (function* () {
@@ -61,9 +74,11 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     yield* desenharMoveis(K); yield;
     for (const o of obras) { o.fecha(); yield; }
     linhas.enche(fios); brilho.enche(halos); fios.length = halos.length = 0;
-    scene.add(...malhas, linhas.m, brilho.m);
     yield 'malha';
-    yield* luz.pinta; yield* pilha.pinta; yield* atlas.pinta;
+    yield* luz.pinta;
+    while (oficina && oficina.falta) yield 'espera';
+    for (const [i, q] of [pilha, atlas].entries()) { q.tex.image.data = oficina && oficina.tinta ? oficina.tinta[i] : yield* q.pinta; q.tex.needsUpdate = true; }
+    scene.add(...malhas, linhas.m, brilho.m);        // só com a tinta seca: textura vazia é casa preta
   })();
 
   const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO;
@@ -73,7 +88,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde.
        `leve`: no headset cada malha é desenhada uma vez por olho, e o detalhe miúdo some na distância do celular */
     update(camera, noite, ouro = 0, leve = false, t = performance.now() / 1000) {
-      if (falta) { while (!monta.next().done); falta = false; }
+      for (let q; falta && (q = monta.next()).value !== 'espera';) falta = !q.done;
       noite = Math.max(noite, ouro * 0.4);
       u.uNoite.value = noite; u.uTempo.value = t % 3600;
       brilho.m.visible = noite > 0.03;
