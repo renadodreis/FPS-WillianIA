@@ -134,3 +134,47 @@ test('dois foguetes simultâneos não compartilham posição/alvo', () => {
   const hasZ = booms.some(b => b.z > 7.5 && Math.abs(b.x) < 1);
   assert.ok(hasX && hasZ, `cada foguete no seu alvo: ${JSON.stringify(booms)}`);
 });
+
+/* ESPOLETA NO CORPO (fase 2, laudo das armas): ela media do PÉ (1,52 m; chefe
+   2,6 m), e o foguete mirado no peito ou na cabeça atravessava robô, Colosso e
+   Visitante e estourava dezenas de metros atrás. Os corpos aqui são as esferas
+   de acerto de cada tipo, nas alturas dos de verdade (js/boss.js e js/alien.js
+   para os chefes; o robô com 2,1 m). Cada foguete tem de estourar NA esfera
+   mirada, avisando quem levou o acerto direto. */
+function corpoDeEsferas(pe, alturas, r) {
+  const sph = alturas.map((y, i) => ({ c: new THREE.Vector3(pe.x, pe.y + y, pe.z), r, part: i === alturas.length - 1 ? 'head' : 'body' }));
+  return { alive: true, enabled: true, group: { position: pe.clone() }, pos: () => pe, hitSpheres: () => sph, sph };
+}
+test('espoleta: estoura em cada esfera de robô, Colosso e Visitante, de 8 a 33 m', () => {
+  const tipos = [
+    ['robo', 'Enemies', [0.5, 1.2, 1.8], 0.35],
+    ['colosso', 'Bosses', [1.0, 2.2, 3.35], 1.0],
+    ['visitante', 'Bosses', [0.6, 1.4, 2.1], 0.5],
+  ];
+  let casos = 0;
+  for (const [nome, lista, alturas, r] of tipos) for (const dist of [8, 15, 25, 33]) for (let k = 0; k < alturas.length; k++) {
+    const pe = V(dist, 0, 0), alvo = corpoDeEsferas(pe, alturas, r);
+    const { R, booms, deps } = makeRockets({ terrainY: -999 });
+    let quem = null;
+    deps.Grenades.explode = (pos, tag, q) => { booms.push({ x: pos.x, y: pos.y, z: pos.z, tag }); quem = q && q.alvo; };
+    if (lista === 'Enemies') deps.Enemies.list.push(alvo); else deps.Bosses.push(alvo);
+    const y = alturas[k];
+    R.fire(V(0, y, 0), V(1, 0, 0));   // reto na altura da esfera: até 33 m a gravidade o baixa 0,38 m, menos que esfera + folga
+    for (let i = 0; i < 200 && booms.length === 0; i++) R.update(1 / 60);
+    assert.equal(booms.length, 1, `${nome} a ${dist} m na esfera ${k}: não estourou`);
+    assert.ok(booms[0].x > dist - r - 0.4 && booms[0].x < dist, `${nome} a ${dist} m na esfera ${k}: estourou em x=${booms[0].x.toFixed(2)}`);
+    assert.equal(quem, alvo, `${nome} a ${dist} m na esfera ${k}: o acerto direto não foi dele`);
+    casos++;
+  }
+  assert.equal(casos, 36);
+});
+
+test('espoleta: alvo atrás da parede não puxa o foguete através dela', () => {
+  const pe = V(12, 0, 0), alvo = corpoDeEsferas(pe, [0.5, 1.2, 1.8], 0.35);
+  const { R, booms, deps } = makeRockets({ walls: [{ x0: 10, x1: 10.5, y0: 0, y1: 6, z0: -5, z1: 5 }] });
+  deps.Enemies.list.push(alvo);
+  R.fire(V(0, 1.2, 0), V(1, 0, 0));
+  for (let i = 0; i < 100 && booms.length === 0; i++) R.update(1 / 60);
+  assert.equal(booms.length, 1);
+  assert.ok(booms[0].x < 10.05, `estourou em x=${booms[0].x}, atrás da parede`);
+});

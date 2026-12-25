@@ -190,10 +190,16 @@ describe('vida e dano (quantos tiros até parar de proteger)', () => {
     assert.deepEqual(['buggy', 'esportivo', 'caminhao', 'heli'].map(t => tiros(t, 'FUZIL')), [30, 45, 68, 84]);
   });
 
-  it('bazuca direta: buggy num tiro, esportivo e caminhão em dois, helicóptero em três (Panzerfaust do PUBG)', async () => {
+  /* pedido do dono (fase 2): a bazuca "capaz de explodir a nave/helicóptero";
+     o aceite: helicóptero 2 foguetes, carro 1, caminhão 2 — também a 1 m do casco */
+  it('bazuca direta: buggy e esportivo num tiro, caminhão e helicóptero em dois', async () => {
     const V = await VV();
-    const n = tipo => Math.ceil(V.TIPOS[tipo].vida / V.danoExplosivoNoVeiculo('BAZUCA', V.EXPLOSIVO_MAX));
-    assert.deepEqual(['buggy', 'esportivo', 'caminhao', 'heli'].map(n), [1, 2, 2, 3]);
+    const { danoDaExplosao } = await import('../js/explosivo.js');
+    for (const d of [0, 1]) {
+      const n = tipo => Math.ceil(V.TIPOS[tipo].vida / V.danoExplosivoNoVeiculo('BAZUCA', danoDaExplosao({ kind: 'BAZUCA', d, alvo: 'veiculo' })));
+      assert.deepEqual(['buggy', 'esportivo', 'caminhao', 'heli'].map(n), [1, 1, 2, 2], `a ${d} m do casco`);
+    }
+    assert.ok(V.danoExplosivoNoVeiculo('BAZUCA', V.EXPLOSIVO_MAX) <= V.VEICULO_DANO_POR_S, 'o foguete cabe no teto por segundo');
   });
 
   it('explosivo desconhecido não fere veículo; dano negativo, NaN e acima do teto são limitados', async () => {

@@ -38,12 +38,13 @@ const GRANADA = Object.freeze({
    (×1,6) cede. Chefe: o estilhaço é o de inimigo; o acerto DIRETO é o que
    conta (`DIRETO`). Jogador no BR: 20 + 180·(1 − u)^1,5 com u = (d − 1,2)/7,3
    (laudo das armas): mata sem colete até 4,26 m, com colete cheio só de
-   perto. Lataria: 130 até 1,5 m, que o multiplicador de js/veiculo-vida.js
-   leva a 1 170 — o esportivo cai com um. Em si mesmo, a conta de sempre: a
+   perto. Lataria: a reta de sempre, 130 no casco e 20 na borda, agora de 9 m
+   (js/veiculos.js a calcula assim: `max·(1 − d/raio) + 20`, `linhaDoVeiculo`);
+   o multiplicador de js/veiculo-vida.js faz o resto. Em si mesmo, a conta de sempre: a
    bazuca não vira suicídio em VR nem em lugar fechado. */
 const BAZUCA = Object.freeze({
   humano: c(250, 25, 9, 1.2, 1.2), robo: c(250, 25, 9, 1.2, 1.2), bicho: c(250, 25, 9, 1.2, 1.2),
-  chefe: c(250, 25, 9.5, 1.2, 1.2), jogador: c(200, 20, 8.5, 1.2, 1.5), veiculo: c(130, 20, 9, 1.5, 1),
+  chefe: c(250, 25, 9.5, 1.2, 1.2), jogador: c(200, 20, 8.5, 1.2, 1.5), veiculo: c(130, 20, 9),
   eu: c(55, 0, 6.5),
 });
 
@@ -69,6 +70,13 @@ export function raioDaExplosao(kind) {
   let r = 0;
   for (const k in t) if (t[k].raio > r) r = t[k].raio;
   return r;
+}
+
+/* o que js/veiculos.js `explosao(p, kind, raio, max)` recebe: a reta dele é
+   `max·(1 − d/raio) + 20`, a mesma da curva 'veiculo' daqui */
+export function linhaDoVeiculo(kind) {
+  const k = (CURVAS[kind] || GRANADA).veiculo;
+  return { raio: k.raio, max: k.max - k.piso };
 }
 
 const fin = v => (typeof v === 'number' && Number.isFinite(v) ? v : Infinity);

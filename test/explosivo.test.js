@@ -87,9 +87,13 @@ test('BR: jogador sem colete morre a 4,26 m; acerto direto mata colete cheio', (
   assert.equal(X.danoDaExplosao({ kind: 'BAZUCA', d: 0, alvo: 'eu' }), 55, 'em si mesmo não mudou');
 });
 
-test('lataria: o foguete dá 130 até 1,5 m', () => {
-  for (const d of [0, 0.8, 1.5]) assert.equal(X.danoDaExplosao({ kind: 'BAZUCA', d, alvo: 'veiculo' }), 130);
-  assert.ok(X.danoDaExplosao({ kind: 'BAZUCA', d: 3, alvo: 'veiculo' }) < 130);
+test('lataria: a reta que js/veiculos.js calcula, com o raio do tipo', () => {
+  for (const kind of ['GRANADA', 'BAZUCA']) {
+    const { raio, max } = X.linhaDoVeiculo(kind);
+    for (const d of [0, 1, 3, 6]) assert.equal(X.danoDaExplosao({ kind, d, alvo: 'veiculo' }), Math.round(max * (1 - d / raio) + 20), `${kind} a ${d}`);
+  }
+  assert.deepEqual(X.linhaDoVeiculo('GRANADA'), { raio: 7.5, max: 110 });
+  assert.deepEqual(X.linhaDoVeiculo('BAZUCA'), { raio: 9, max: 110 });
 });
 
 test('raio por tipo e o bit de chefe é o de js/corpoforma.js', async () => {
