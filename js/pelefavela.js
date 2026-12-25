@@ -37,15 +37,15 @@ const acaso = (i, j, k = 0) => { let h = Math.imul(i + 71, 374761393) ^ Math.imu
 
 /* manchas que se repetem na borda da telha: soma de ruído de grade, 0 a 1 */
 function manchas(rng, periodo, oitavas) {
-  const out = new Float32Array(LADO * LADO);
+  const out = new Float32Array(LADO * LADO), I = new Int32Array(LADO), J = new Int32Array(LADO), T = new Float64Array(LADO);
   for (let o = 0, P = periodo, a = 1; o < oitavas; o++, P *= 2, a *= 0.5) {
-    const g = Float32Array.from({ length: P * P }, rng);
-    for (let y = 0; y < LADO; y++) {
-      const fy = y * P / LADO, j = Math.floor(fy), ty = suave(0, 1, fy - j), a0 = (j % P) * P, a1 = ((j + 1) % P) * P;
-      for (let x = 0; x < LADO; x++) {
-        const fx = x * P / LADO, i = Math.floor(fx), tx = suave(0, 1, fx - i), i1 = (i + 1) % P;
-        const p = g[a0 + i] + (g[a0 + i1] - g[a0 + i]) * tx, q = g[a1 + i] + (g[a1 + i1] - g[a1 + i]) * tx;
-        out[y * LADO + x] += a * (p + (q - p) * ty);
+    const g = new Float32Array(P * P); for (let k = 0; k < g.length; k++) g[k] = rng();
+    for (let x = 0; x < LADO; x++) { const f = x * P / LADO; I[x] = Math.floor(f); J[x] = (I[x] + 1) % P; T[x] = suave(0, 1, f - I[x]); }
+    for (let y = 0, k = 0; y < LADO; y++) {
+      const a0 = I[y] * P, a1 = J[y] * P, ty = T[y];
+      for (let x = 0; x < LADO; x++, k++) {
+        const i = I[x], i1 = J[x], p = g[a0 + i] + (g[a0 + i1] - g[a0 + i]) * T[x], q = g[a1 + i] + (g[a1 + i1] - g[a1 + i]) * T[x];
+        out[k] += a * (p + (q - p) * ty);
       }
     }
   }
@@ -57,87 +57,92 @@ function manchas(rng, periodo, oitavas) {
 
 /* pedras: distância até a divisa entre as duas células mais próximas, e quem é a dona */
 function celulas(n, semente) {
-  const div = new Float32Array(LADO * LADO), dona = new Float32Array(LADO * LADO);
-  for (let y = 0; y < LADO; y++) for (let x = 0; x < LADO; x++) {
-    const u = x * n / LADO, v = y * n / LADO, i0 = Math.floor(u), j0 = Math.floor(v);
-    let d1 = 9, d2 = 9, id = 0;
-    for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
-      const a = (i + n) % n, b = (j + n) % n;
-      const d = Math.hypot(i + 0.15 + 0.7 * acaso(a, b, semente) - u, j + 0.15 + 0.7 * acaso(a, b, semente + 1) - v);
-      if (d < d1) { d2 = d1; d1 = d; id = acaso(a, b, semente + 2); } else if (d < d2) d2 = d;
+  const div = new Float32Array(LADO * LADO), dona = new Float32Array(LADO * LADO), M = n + 2, X = new Float64Array(M * M), Y = new Float64Array(M * M), quem = new Float64Array(M * M);
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const a = (i - 1 + n) % n, b = (j - 1 + n) % n, k = j * M + i; X[k] = i - 0.85 + 0.7 * acaso(a, b, semente); Y[k] = j - 0.85 + 0.7 * acaso(a, b, semente + 1); quem[k] = acaso(a, b, semente + 2); }
+  for (let y = 0, q = 0; y < LADO; y++) for (let x = 0; x < LADO; x++, q++) {
+    const u = x * n / LADO, v = y * n / LADO, k0 = Math.floor(v) * M + Math.floor(u);
+    let d1 = 81, d2 = 81, id = 0;
+    for (let j = k0; j <= k0 + 2 * M; j += M) for (let k = j; k < j + 3; k++) {
+      const dx = X[k] - u, dy = Y[k] - v, d = dx * dx + dy * dy;
+      if (d < d1) { d2 = d1; d1 = d; id = k; } else if (d < d2) d2 = d;
     }
-    div[y * LADO + x] = d2 - d1; dona[y * LADO + x] = id;
+    div[q] = Math.sqrt(d2) - Math.sqrt(d1); dona[q] = quem[id];
   }
   return { div, dona };
 }
 
-/* As 16 peles. Cada uma devolve [altura, claro-escuro, tinta] do ponto; `fundo`
+/* As 16 peles. Cada uma dá a `sai` a altura, o claro-escuro e a tinta do ponto; `fundo`
    é a altura do relevo em metros e entra na inclinação. */
-function peles() {
-  const rng = sorteio(0x7A6A1), larga = manchas(rng, 3, 5), media = manchas(rng, 9, 4), fina = manchas(rng, 64, 2), outra = manchas(rng, 4, 5);
-  const pedras = celulas(5, 11), folhas = celulas(24, 23), trincas = celulas(3, 37);
+let alto = 0, claro = 0, tinta = 0;
+const sai = (a, c, t) => { alto = a; claro = c; tinta = t; };
+function* peles() {
+  const rng = sorteio(0x7A6A1), larga = manchas(rng, 3, 5); yield; const media = manchas(rng, 9, 4); yield; const fina = manchas(rng, 64, 2), outra = manchas(rng, 4, 5); yield;
+  const pedras = celulas(5, 11); yield; const folhas = celulas(24, 23); yield; const trincas = celulas(3, 37); yield;
   const tijolo = (x, y, pintado) => {
     const v = y * 10 / LADO, lin = Math.floor(v), u = x * 7 / LADO + (lin & 1) * 0.5, col = Math.floor(u) % 7, fu = u - Math.floor(u), fv = v - lin, q = y * LADO + x;
     const d = Math.min(Math.min(fu, 1 - fu) * 0.2857, Math.min(fv, 1 - fv) * 0.2), k = suave(0.005 + 0.007 * media[q], 0.013 + 0.007 * media[q], d);
     const id = acaso(col, lin, 3), risco = 0.5 + 0.5 * Math.cos(fv * 7 * TAU), massa = suave(0.62, 0.74, larga[q]);
-    if (pintado) return [k * 0.7 + 0.1 * fina[q], k > 0.5 ? 0.99 + 0.07 * (id - 0.5) : 0.86, 1];
-    return [k * (0.65 + 0.12 * risco) * (1 - 0.5 * massa), k * (0.80 + 0.42 * id) * (id > 0.92 ? 0.7 : 1) * (0.92 + 0.12 * risco) + (1 - k) * (0.85 + 0.3 * fina[q]), k * (1 - 0.75 * massa * suave(0.3, 0.7, fina[q]))];
+    if (pintado) return sai(k * 0.7 + 0.1 * fina[q], k > 0.5 ? 0.99 + 0.07 * (id - 0.5) : 0.86, 1);
+    return sai(k * (0.65 + 0.12 * risco) * (1 - 0.5 * massa), k * (0.80 + 0.42 * id) * (id > 0.92 ? 0.7 : 1) * (0.92 + 0.12 * risco) + (1 - k) * (0.85 + 0.3 * fina[q]), k * (1 - 0.75 * massa * suave(0.3, 0.7, fina[q])));
   };
   const onda = (x, n) => 0.5 + 0.5 * Math.cos(x * n / LADO * TAU);
   const F = [];
-  F[PELE.LISO] = [0, (x, y, q) => [0, 0.97 + 0.06 * media[q], 1]];
+  F[PELE.LISO] = [0, (x, y, q) => sai(0, 0.97 + 0.06 * media[q], 1)];
   F[PELE.TIJOLO] = [0.012, (x, y) => tijolo(x, y, false)];
   F[PELE.TIJOLO_PINTADO] = [0.007, (x, y) => tijolo(x, y, true)];
   // G é a altura da casca de tinta: quem decide onde ela caiu é o shader, casa por casa
-  F[PELE.PINTURA] = [0.004, (x, y, q) => [0.6 * media[q] + 0.4 * fina[q], 0.93 + 0.14 * fina[q], 0.62 * larga[q] + 0.38 * media[q]]];
+  F[PELE.PINTURA] = [0.004, (x, y, q) => sai(0.6 * media[q] + 0.4 * fina[q], 0.93 + 0.14 * fina[q], 0.62 * larga[q] + 0.38 * media[q])];
   F[PELE.CONCRETO] = [0.006, (x, y, q) => {
     const f = y * 5 / LADO, tabua = Math.abs(f - Math.round(f)) < 0.02 && media[q] > 0.4 ? 1 : 0, furo = fina[q] > 0.9 ? 1 : 0;
-    return [0.8 - 0.25 * tabua - 0.4 * furo + 0.3 * media[q], (0.82 + 0.34 * outra[q] + 0.06 * (acaso(0, Math.floor(f), 9) - 0.5)) * (1 - 0.12 * tabua - 0.2 * furo), 1 - 0.55 * suave(0.62, 0.9, larga[q])];
+    return sai(0.8 - 0.25 * tabua - 0.4 * furo + 0.3 * media[q], (0.82 + 0.34 * outra[q] + 0.06 * (acaso(0, Math.floor(f), 9) - 0.5)) * (1 - 0.12 * tabua - 0.2 * furo), 1 - 0.55 * suave(0.62, 0.9, larga[q]));
   }];
   F[PELE.ZINCO] = [0.016, (x, y, q) => {
     const w = onda(x, 26), emenda = y % 128 < 3 ? 1 : 0, sujo = suave(0.5, 0.72, 0.72 * larga[q] + 0.28 * fina[q] + (y % 128 < 40 ? 0.12 * (1 - (y % 128) / 40) : 0));
-    return [w, (0.70 + 0.42 * w) * (1 - 0.35 * emenda) * (0.9 + 0.2 * media[q]), 1 - sujo];
+    return sai(w, (0.70 + 0.42 * w) * (1 - 0.35 * emenda) * (0.9 + 0.2 * media[q]), 1 - sujo);
   }];
   F[PELE.AZULEJO] = [0.004, (x, y, q) => {
     const u = x * 14 / LADO, v = y * 14 / LADO, i = Math.floor(u), j = Math.floor(v), d = Math.min(u - i, i + 1 - u, v - j, j + 1 - v), id = acaso(i, j, 17), k = id > 0.985 ? 0 : suave(0.03, 0.08, d);
-    return [k, k * (0.92 + 0.14 * id) + (1 - k) * (0.9 + 0.2 * fina[q]), k];
+    return sai(k, k * (0.92 + 0.14 * id) + (1 - k) * (0.9 + 0.2 * fina[q]), k);
   }];
   F[PELE.CIMENTO] = [0.006, (x, y, q) => {
     const racha = (1 - suave(0.004, 0.014, trincas.div[q])) * suave(0.5, 0.75, outra[q]);
-    return [0.6 * media[q] + 0.4 * fina[q] - racha, (0.80 + 0.22 * outra[q] + 0.16 * fina[q]) * (1 - 0.4 * racha), 1 - 0.38 * suave(0.55, 0.95, larga[q])];
+    return sai(0.6 * media[q] + 0.4 * fina[q] - racha, (0.80 + 0.22 * outra[q] + 0.16 * fina[q]) * (1 - 0.4 * racha), 1 - 0.38 * suave(0.55, 0.95, larga[q]));
   }];
   F[PELE.MADEIRA] = [0.006, (x, y, q) => {
     const u = x * 10 / LADO, i = Math.floor(u), f = Math.min(u - i, i + 1 - u), k = suave(0.02, 0.06, f), id = acaso(i, 4, 7), veio = media[((y >> 3) * LADO + ((x * 5) & 255)) % (LADO * LADO)];
-    return [k * 0.8 + 0.2 * veio, (0.66 + 0.4 * id) * (0.82 + 0.36 * veio), k];
+    return sai(k * 0.8 + 0.2 * veio, (0.66 + 0.4 * id) * (0.82 + 0.36 * veio), k);
   }];
-  F[PELE.PEDRA] = [0.02, (x, y, q) => { const k = suave(0.05, 0.16, pedras.div[q]); return [k * (0.7 + 0.3 * media[q]), k * (0.66 + 0.6 * pedras.dona[q]) * (0.85 + 0.3 * fina[q]) + (1 - k) * 0.9, k]; }];
-  F[PELE.XADREZ] = [0.003, (x, y, q) => { const u = x * 6 / LADO, v = y * 6 / LADO, i = Math.floor(u), j = Math.floor(v), k = suave(0.012, 0.035, Math.min(u - i, i + 1 - u, v - j, j + 1 - v)); return [k, (0.45 + 0.55 * k) * (0.92 + 0.16 * outra[q]), (i + j) & 1]; }];
-  F[PELE.FIBRO] = [0.03, (x, y, q) => { const w = onda(x, 11), emenda = y % 128 < 4 ? 1 : 0; return [w, (0.72 + 0.36 * w) * (0.86 + 0.28 * outra[q]) * (1 - 0.3 * emenda), 1 - 0.85 * suave(0.6, 0.78, 0.6 * media[q] + 0.4 * larga[q])]; }];
-  F[PELE.LAJE] = [0.004, (x, y, q) => [0.5 * media[q] + 0.5 * fina[q], (0.8 + 0.3 * outra[q] + 0.1 * fina[q]) * (1 - 0.3 * (1 - suave(0.004, 0.016, trincas.div[q])) * suave(0.5, 0.7, media[q])), 1 - 0.8 * suave(0.5, 0.78, larga[q])]];
-  F[PELE.LISTRA] = [0, (x, y, q) => [0, 0.94 + 0.12 * fina[q], (Math.floor(x * 8 / LADO) & 1)]];
-  F[PELE.FOLHA] = [0.02, (x, y, q) => { const k = suave(0, 0.35, folhas.div[q]); return [k, (0.45 + 0.95 * folhas.dona[q]) * (0.55 + 0.45 * k), 0.35 + 0.65 * k]; }];
-  F[PELE.TERRA] = [0.008, (x, y, q) => { const seixo = folhas.dona[q] > 0.9 ? suave(0.1, 0.3, folhas.div[q]) : 0; return [0.6 * media[q] + 0.4 * seixo, 0.80 + 0.18 * outra[q] + 0.22 * fina[q] + 0.18 * seixo, 1 - 0.3 * suave(0.5, 0.9, media[q])]; }];
+  F[PELE.PEDRA] = [0.02, (x, y, q) => { const k = suave(0.05, 0.16, pedras.div[q]); return sai(k * (0.7 + 0.3 * media[q]), k * (0.66 + 0.6 * pedras.dona[q]) * (0.85 + 0.3 * fina[q]) + (1 - k) * 0.9, k); }];
+  F[PELE.XADREZ] = [0.003, (x, y, q) => { const u = x * 6 / LADO, v = y * 6 / LADO, i = Math.floor(u), j = Math.floor(v), k = suave(0.012, 0.035, Math.min(u - i, i + 1 - u, v - j, j + 1 - v)); return sai(k, (0.45 + 0.55 * k) * (0.92 + 0.16 * outra[q]), (i + j) & 1); }];
+  F[PELE.FIBRO] = [0.03, (x, y, q) => { const w = onda(x, 11), emenda = y % 128 < 4 ? 1 : 0; return sai(w, (0.72 + 0.36 * w) * (0.86 + 0.28 * outra[q]) * (1 - 0.3 * emenda), 1 - 0.85 * suave(0.6, 0.78, 0.6 * media[q] + 0.4 * larga[q])); }];
+  F[PELE.LAJE] = [0.004, (x, y, q) => sai(0.5 * media[q] + 0.5 * fina[q], (0.8 + 0.3 * outra[q] + 0.1 * fina[q]) * (1 - 0.3 * (1 - suave(0.004, 0.016, trincas.div[q])) * suave(0.5, 0.7, media[q])), 1 - 0.8 * suave(0.5, 0.78, larga[q]))];
+  F[PELE.LISTRA] = [0, (x, y, q) => sai(0, 0.94 + 0.12 * fina[q], (Math.floor(x * 8 / LADO) & 1))];
+  F[PELE.FOLHA] = [0.02, (x, y, q) => { const k = suave(0, 0.35, folhas.div[q]); return sai(k, (0.45 + 0.95 * folhas.dona[q]) * (0.55 + 0.45 * k), 0.35 + 0.65 * k); }];
+  F[PELE.TERRA] = [0.008, (x, y, q) => { const seixo = folhas.dona[q] > 0.9 ? suave(0.1, 0.3, folhas.div[q]) : 0; return sai(0.6 * media[q] + 0.4 * seixo, 0.80 + 0.18 * outra[q] + 0.22 * fina[q] + 0.18 * seixo, 1 - 0.3 * suave(0.5, 0.9, media[q])); }];
   return F;
 }
+/* pinta em fatias (um `yield` a cada ~5 ms): a textura nasce vazia e só sobe para a placa pronta */
+function* pintaPeles(t) {
+  const F = yield* peles(), N = LADO * LADO, d = new Uint8ClampedArray(t.image.data.buffer), h = new Float32Array(N);
+  for (let c = 0; c < F.length; c++) {
+    const [fundo, cor] = F[c], b = c * N * 4, k = 127.5 * fundo / (2 * METROS / LADO);
+    for (let y = 0, q = 0; y < LADO; y++) for (let x = 0; x < LADO; x++, q++) { cor(x, y, q); h[q] = alto; d[b + q * 4] = claro * 127.5; d[b + q * 4 + 1] = tinta * 255; }
+    for (let y = 0, q = 0; y < LADO; y++) {
+      const L = y * LADO, S = ((y + 1) & 255) * LADO, I = ((y + 255) & 255) * LADO;
+      for (let x = 0; x < LADO; x++, q++) { d[b + q * 4 + 2] = 127.5 - (h[L + ((x + 1) & 255)] - h[L + ((x + 255) & 255)]) * k; d[b + q * 4 + 3] = 127.5 - (h[S + x] - h[I + x]) * k; }
+    }
+    yield;
+  }
+  t.needsUpdate = true;
+}
+/* { tex, pinta }: `pinta` é o gerador que a preenche, como nas outras duas texturas */
 export function pilhaDePeles(THREE) {
-  const F = peles(), N = LADO * LADO, d = new Uint8Array(N * 4 * F.length), h = new Float32Array(N), oito = v => Math.max(0, Math.min(255, Math.round(v * 255)));
-  F.forEach(([fundo, cor], c) => {
-    const b = c * N * 4, k = fundo / (2 * METROS / LADO);
-    for (let y = 0, q = 0; y < LADO; y++) for (let x = 0; x < LADO; x++, q++) {
-      const [a, r, g] = cor(x, y, q);
-      h[q] = a; d[b + q * 4] = oito(r * 0.5); d[b + q * 4 + 1] = oito(g);
-    }
-    for (let y = 0, q = 0; y < LADO; y++) for (let x = 0; x < LADO; x++, q++) {
-      const L = y * LADO, dx = h[L + ((x + 1) & 255)] - h[L + ((x + 255) & 255)], dy = h[((y + 1) & 255) * LADO + x] - h[((y + 255) & 255) * LADO + x];
-      d[b + q * 4 + 2] = oito(0.5 - 0.5 * dx * k); d[b + q * 4 + 3] = oito(0.5 - 0.5 * dy * k);
-    }
-  });
-  const t = new THREE.DataArrayTexture(d, LADO, LADO, F.length);
+  const t = new THREE.DataArrayTexture(new Uint8Array(LADO * LADO * 4 * FUNDO.length), LADO, LADO, FUNDO.length);
   t.format = THREE.RGBAFormat;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
-  return t;
+  t.generateMipmaps = true; t.anisotropy = 4;
+  return { tex: t, pinta: pintaPeles(t) };
 }
 /* o que aparece onde a tinta falta, em cor linear */
 const FUNDO = [[1, 1, 1], [0.33, 0.31, 0.28], [0.44, 0.40, 0.34], [0.24, 0.23, 0.21], [0.20, 0.085, 0.04], [0.34, 0.33, 0.31], [0.17, 0.125, 0.085], [0.03, 0.022, 0.016],
@@ -149,15 +154,21 @@ const FUNDO = [[1, 1, 1], [0.33, 0.31, 0.28], [0.44, 0.40, 0.34], [0.24, 0.23, 0
    a reta (`obras`: caixas com topo). O shader lê o ponto NA FRENTE da parede,
    então o outro lado da casa fica no escuro. */
 export const LUZ_PASSO = 0.6;
-export function mapaDeLuz(THREE, { x0, x1, z0, z1, y0, lampadas, obras, chao }) {
-  const W = Math.ceil((x1 - x0) / LUZ_PASSO), H = Math.ceil((z1 - z0) / LUZ_PASSO), topo = new Float32Array(W * H).fill(-1e9);
+export function mapaDeLuz(THREE, m) {
+  const W = Math.ceil((m.x1 - m.x0) / LUZ_PASSO), H = Math.ceil((m.z1 - m.z0) / LUZ_PASSO), t = new THREE.DataTexture(new Uint8Array(W * H * 4), W, H, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  return { tex: t, pinta: espalhaLuz(t, m), origem: new THREE.Vector3(m.x0, m.y0, m.z0), escala: new THREE.Vector2(1 / (W * LUZ_PASSO), 1 / (H * LUZ_PASSO)) };
+}
+function* espalhaLuz(t, { x0, z0, y0, lampadas, obras, chao }) {
+  const { data: d, width: W, height: H } = t.image, topo = new Float32Array(W * H).fill(-1e9);
   for (const b of obras) {
     const i0 = Math.max(0, Math.ceil((b.x0 - x0) / LUZ_PASSO - 0.5)), i1 = Math.min(W - 1, Math.floor((b.x1 - x0) / LUZ_PASSO - 0.5));
     const j0 = Math.max(0, Math.ceil((b.z0 - z0) / LUZ_PASSO - 0.5)), j1 = Math.min(H - 1, Math.floor((b.z1 - z0) / LUZ_PASSO - 0.5));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) topo[j * W + i] = Math.max(topo[j * W + i], b.y1);
   }
-  const soma = new Float32Array(W * H * 5);
+  const soma = new Float32Array(W * H * 5); let feitas = 0;
   for (const l of lampadas) {
+    if (++feitas % 64 === 0) yield;
     const ci = (l.x - x0) / LUZ_PASSO - 0.5, cj = (l.z - z0) / LUZ_PASSO - 0.5, R = l.raio / LUZ_PASSO;
     for (let j = Math.max(0, Math.ceil(cj - R)); j <= Math.min(H - 1, cj + R); j++) for (let i = Math.max(0, Math.ceil(ci - R)); i <= Math.min(W - 1, ci + R); i++) {
       const d = Math.hypot(i - ci, j - cj) / R;
@@ -170,7 +181,7 @@ export function mapaDeLuz(THREE, { x0, x1, z0, z1, y0, lampadas, obras, chao }) 
       soma[q] += l.cor[0] * f; soma[q + 1] += l.cor[1] * f; soma[q + 2] += l.cor[2] * f; soma[q + 3] += l.y * f; soma[q + 4] += f;
     }
   }
-  const d = new Uint8Array(W * H * 4);
+  yield;
   for (let q = 0; q < W * H; q++) {
     const s = soma[q * 5 + 4];
     for (let c = 0; c < 3; c++) d[q * 4 + c] = Math.min(255, 255 * Math.sqrt(soma[q * 5 + c] * 0.5));
@@ -178,9 +189,7 @@ export function mapaDeLuz(THREE, { x0, x1, z0, z1, y0, lampadas, obras, chao }) 
   }
   // o texel sem luz herda a altura do vizinho aceso: a interpolação não puxa a lâmpada para o fundo do morro
   for (let volta = 0; volta < 2; volta++) for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const q = j * W + i; if (!d[q * 4 + 3]) d[q * 4 + 3] = Math.max(d[(q - 1) * 4 + 3], d[(q + 1) * 4 + 3], d[(q - W) * 4 + 3], d[(q + W) * 4 + 3]); }
-  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
-  t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  return { tex: t, origem: new THREE.Vector3(x0, y0, z0), escala: new THREE.Vector2(1 / (W * LUZ_PASSO), 1 / (H * LUZ_PASSO)) };
+  t.needsUpdate = true;
 }
 
 /* ---------------- o shader ---------------- */

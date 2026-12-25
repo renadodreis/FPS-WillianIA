@@ -51,7 +51,7 @@ const JANELAS = {
   jTapume(p) { quadro(p, '#7a7168', '#3b3631'); vidro(p, 8, 8, 52, 96); p.risco('#93a3ad', [[14, 30], [32, 52], [22, 84]], 1.5, 0.7); p.risco('#93a3ad', [[32, 52], [56, 40]], 1.5, 0.7); p.ret('#a07a4a', 62, 6, 60, 100); p.ret('#7d5c34', 62, 54, 60, 3); for (const [x, y] of [[67, 12], [115, 12], [67, 98], [115, 98]]) p.circ('#3b3631', x, y, 2.4); p.letra('OBRA', 92, 32, 20, '#4a3520'); },
   jCobogo(p) { p.ret('#b7a894', 0, 0, 128, 112); for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) { const x = 3 + i * 21, y = 3 + j * 22; p.ret('#8d7f6c', x, y, 18, 19); p.ret('#17130f', x + 3, y + 3, 14, 15, 1); p.risco('#a99a85', [[x + 3, y + 3], [x + 17, y + 18]], 3); p.risco('#a99a85', [[x + 17, y + 3], [x + 3, y + 18]], 3); } },
   jMadeira(p) { p.ret('#d9cdb6', 0, 0, 128, 112); for (const x of [2, 96]) { p.ret('#7b3f2a', x, 3, 30, 106); p.ret('#5a2b1b', x + 4, 9, 22, 40); p.ret('#5a2b1b', x + 4, 60, 22, 42); p.ret('#8f4d35', x + 7, 12, 16, 34); p.ret('#8f4d35', x + 7, 63, 16, 36); } vidro(p, 37, 8, 25, 96); vidro(p, 66, 8, 25, 96); cortina(p, '#e6ded0', '#c4b9a4', 37, 8, 25, 44); cortina(p, '#e6ded0', '#c4b9a4', 66, 8, 25, 44); p.ret('#eee6d6', 37, 53, 54, 4); },
-  jAr(p) { quadro(p, '#c9cdd0', '#72797e'); vidro(p, 8, 8, 112, 40); p.ret('#8b9297', 62, 8, 4, 40); p.ret('#dcdad0', 14, 52, 100, 54); p.ret('#98968c', 14, 100, 100, 6); for (let k = 0; k < 7; k++) p.ret('#a9a79d', 20, 58 + k * 6, 62, 3); p.ret('#b7b5ab', 88, 58, 20, 38); p.circ('#4c4a45', 98, 68, 5); p.circ('#4c4a45', 98, 84, 5); },
+  jAr(p) { quadro(p, '#c9cdd0', '#72797e'); vidro(p, 8, 8, 112, 58); p.ret('#8b9297', 62, 8, 4, 58); p.ret('#8a6238', 8, 66, 112, 46); for (const y of [81, 96]) p.ret('#6b4a28', 8, y, 112, 2); p.ret('#dcdad0', 32, 68, 66, 42); p.ret('#98968c', 32, 105, 66, 5); for (let k = 0; k < 6; k++) p.ret('#a9a79d', 36, 73 + k * 5, 40, 2.5); p.ret('#b7b5ab', 80, 73, 14, 29); p.circ('#4c4a45', 87, 80, 3.5); p.circ('#4c4a45', 87, 93, 3.5); },
 };
 
 /* ---------------- letreiro ---------------- */
@@ -254,11 +254,19 @@ export function uvDaArte(nome) {
 
 export const proporcao = nome => { const q = arranjo().pecas[nome]; return [q.w, q.h]; };
 
-/* `escala` 0,5 no celular: um quarto da memória */
+/* `escala` 0,5 no celular: um quarto da memória. Devolve { tex, pinta }, como `pilhaDePeles` */
 export function atlasDaFavela(THREE, escala = 1) {
-  const { L, A, pecas } = arranjo(), W = L * escala, H = A * escala, tela = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
+  const { L, A } = arranjo(), t = new THREE.DataTexture(new Uint8Array(L * escala * A * escala * 4), L * escala, A * escala, THREE.RGBAFormat);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 8;
+  return { tex: t, pinta: pintaAtlas(t, escala) };
+}
+function* pintaAtlas(t, escala) {
+  const { data: d, width: W, height: H } = t.image, { pecas } = arranjo(), tela = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
   const cor = tela(), luz = tela(), p = pincel(cor, luz);
   luz.fillStyle = '#000'; luz.fillRect(0, 0, W, H);
+  let k = 0;
   for (const n in pecas) {
     const q = pecas[n];
     for (const g of [cor, luz]) {
@@ -267,15 +275,14 @@ export function atlasDaFavela(THREE, escala = 1) {
     }
     ARTE[n][2](p);
     for (const g of [cor, luz]) g.restore();
+    if (++k % 8 === 0) yield;
   }
-  const a = cor.getImageData(0, 0, W, H).data, b = luz.getImageData(0, 0, W, H).data, d = new Uint8Array(W * H * 4);
-  for (let y = 0; y < H; y++) {
-    const de = y * W * 4, para = (H - 1 - y) * W * 4;            // a textura começa embaixo
-    for (let i = 0; i < W * 4; i += 4) { d[para + i] = a[de + i]; d[para + i + 1] = a[de + i + 1]; d[para + i + 2] = a[de + i + 2]; d[para + i + 3] = b[de + i]; }
+  // um pixel por vez, em 32 bits: RGB de uma tela, o vermelho da outra no alfa; a textura começa embaixo
+  const D = new Uint32Array(d.buffer), T = 256;
+  for (let y0 = 0; y0 < H; y0 += T) {
+    yield;
+    const h = Math.min(T, H - y0), [a, b] = [cor, luz].map(g => new Uint32Array(g.getImageData(0, y0, W, h).data.buffer));
+    for (let y = 0; y < h; y++) for (let i = y * W, para = (H - 1 - y0 - y) * W, fim = i + W; i < fim; i++, para++) D[para] = (a[i] & 0xffffff) | (b[i] << 24);
   }
-  const t = new THREE.DataTexture(d, W, H, THREE.RGBAFormat);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-  return t;
+  t.needsUpdate = true;
 }

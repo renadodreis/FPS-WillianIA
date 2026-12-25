@@ -76,15 +76,16 @@ export const faixaEm = (c, j, lado, y) => faixas(c, j, lado).find(q => y >= q[0]
 const NAO_E_CASA = new Set(['degrau', 'passarela', 'prancha', 'soleira', 'balcao', 'altar', 'mesa', 'sofa', 'caixadagua', 'churrasqueira', 'piscina', 'banco', 'canteiro', 'poste', 'telha', 'bloco', 'frade', 'barricada', 'divisa', 'muro', 'verga', 'pilar', 'cercaviva', 'som', 'palco', 'mesadesom', 'barraca']);
 export function paredes(K) {
   const { casca, B, pecas, heightAt, flanco, jardim } = K;
+  K.pes = new Map();                                                // onde começou cada face que escurece no pé: a pichação por cima repete a sombra dela
   for (const b of pecas) {
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
     const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte);
     for (const l of 'LONSTB') {
       const x = l === 'L' || l === 'O', y = l === 'T' || l === 'B';
       const u0 = x ? b.z0 : b.x0, u1 = x ? b.z1 : b.x1, v1 = y ? b.z1 : b.y1, f = l === 'L' ? b.x1 : l === 'O' ? b.x0 : l === 'S' ? b.z1 : l === 'N' ? b.z0 : l === 'T' ? b.y1 : b.y0;
-      let v0 = y ? b.z0 : b.y0;
+      let v0 = y ? b.z0 : b.y0, h = -Infinity;
       if (!y) {                                                     // o que está debaixo da terra não se desenha
-        let h = Infinity; for (let i = 0; i <= 4; i++) { const q = u0 + (u1 - u0) * i / 4; h = Math.min(h, x ? heightAt(f + (l === 'L' ? 0.05 : -0.05), q) : heightAt(q, f + (l === 'S' ? 0.05 : -0.05))); }
+        h = Infinity; for (let i = 0; i <= 4; i++) { const q = u0 + (u1 - u0) * i / 4; h = Math.min(h, x ? heightAt(f + (l === 'L' ? 0.05 : -0.05), q) : heightAt(q, f + (l === 'S' ? 0.05 : -0.05))); }
         if (v1 < h) continue;
         v0 = Math.max(v0, h - 0.25);
       } else if (l === 'B' && f < Math.max(heightAt(b.x0, b.z0), heightAt(b.x1, b.z1), heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) continue;
@@ -94,17 +95,21 @@ export function paredes(K) {
         o.face(l, f, u0, u1, v0, v1, E(P.SOBRE + P.CONCRETO, 0xa39a8c, { luz: 0.1 }), [s(u0), t(v0), s(u1), t(v1)], true); continue;
       }
       if (j && j.cinta && b.parte === 'mureta') { guardaDeVidro(o, l, f, u0, u1, v0, v1); continue; }
-      if (avulsa) { peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1); continue; }
+      if (avulsa) { K.pes.set(b.parte + l + b.x0 + ',' + b.z0, v0); peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1, heightAt); continue; }
       const m = (u0 + u1) / 2, d = l === 'L' || l === 'S' ? 0.1 : -0.1, px = x ? f + d : m, pz = y ? (v0 + v1) / 2 : x ? m : f + d;
       const dentro = c.entravel && px > c.x0 && px < c.x1 && pz > c.z0 && pz < c.z1 && (y ? f : v0) < c.laje - 0.05;
       if (y) { deitada(o, c, j, l, f, u0, u1, v0, v1, dentro); continue; }
       if (dentro) { interna(o, c, j, l, f, u0, u1, v0, v1); continue; }
       // fachada: faixas por andar e coluna de concreto na quina do que é tijolo
-      const a0 = x ? c.z0 : c.x0, a1 = x ? c.z1 : c.x1;
+      const a0 = x ? c.z0 : c.x0, a1 = x ? c.z1 : c.x1; let pe = v0;
       for (const [y0, y1, a] of faixas(c, j, l)) {
-        const p0 = Math.max(y0, v0), p1 = Math.min(y1, v1);
-        if (p1 - p0 < 0.004 || (capa && K.tapada(b, l, u0, u1, p0, p1) === 2)) continue;
-        const e = E(a.pele, a.cor, { sem: j.sem, ao0: p0 < c.andares[0].y0 - 0.02 ? 0.80 : 1, ao: 1 });
+        const p0 = Math.max(Math.min(y0, pe), v0), p1 = Math.min(y1, v1);
+        if (p1 - p0 < 0.004) continue;
+        if (p1 < h + 0.15 && p1 < v1 - 0.004) continue;             // desta faixa só sobra um filete fora da terra: a de cima desce
+        pe = Infinity;
+        if (capa && K.tapada(b, l, u0, u1, p0, p1) === 2) continue;
+        const funda = p0 < c.andares[0].y0 - 0.02, e = E(a.pele, a.cor, { sem: j.sem, ao0: funda ? AO_FUNDO : 1, ao: 1 });
+        if (funda) { const k = c.id + l; if (!K.pes.has(k)) K.pes.set(k, []); K.pes.get(k).push([u0, u1, p0, p1]); }
         if (!a.colunas || p1 - p0 < 0.5) { o.face(l, f, u0, u1, p0, p1, e, null, true); continue; }
         const col = E(P.CONCRETO, 0xaca393, { sem: j.sem }), q0 = clamp(a0 + 0.2, u0, u1), q1 = clamp(a1 - 0.2, u0, u1);
         if (q0 > u0 + 1e-3) o.face(l, f, u0, q0, p0, p1, col, null, true);
@@ -136,10 +141,11 @@ function interna(o, c, j, l, f, u0, u1, v0, v1) {
 
 /* ---------------- o que não é parede de casa ---------------- */
 const DENTRO = { tr: T.DENTRO, luz: 0.5 };
-export const MURO_NOBRE = 0xb9b1a1;                                     // a hera de js/favelalugares.js é colada em cima desta tinta
+export const AO_PE = 0.86, AO_FUNDO = 0.80;                             // a parede avulsa e a fundação escurecem no pé
+export const MURO_NOBRE = 0xb9b1a1, vaosDoMuro = l => Math.max(1, Math.round(l / 5)), PILAR = 0.42;      // a hera de js/favelalugares.js é colada em cima desta tinta, entre um pilar e outro
 /* as mesmas partes na mansão, [na casa, na cobertura]: nada de azulejo de boteco no terraço do chefe */
 const DEGRAU_NOBRE = [P.LISO, 0xcbc4b6, P.LISO, 0x4a4d50], ACO = [P.LISO, 0x2b2e32, P.LISO, 0x2b2e32], ARDOSIA = [P.PEDRA, 0x6a635a, P.LISO, 0x26292c];
-const NOBRE = { degrau: [DEGRAU_NOBRE, DEGRAU_NOBRE], passarela: [DEGRAU_NOBRE, DEGRAU_NOBRE], pilar: [[P.LISO, 0xcbc4b6, P.LISO, 0x2b2e32], [P.MADEIRA, 0x6b4327, P.LISO, 0x2b2e32]], balcao: [ARDOSIA, ARDOSIA], churrasqueira: [ARDOSIA, ARDOSIA], banco: [ACO, [P.LISO, 0x2b2e32, P.LISO, 0xd8cfbd]], caixadagua: [ACO, ACO] };
+const NOBRE = { degrau: [DEGRAU_NOBRE, DEGRAU_NOBRE], passarela: [DEGRAU_NOBRE, DEGRAU_NOBRE], pilar: [[P.LISO, 0xcbc4b6, P.LISO, 0x2b2e32], [P.MADEIRA, 0x6b4327, P.LISO, 0x2b2e32]], balcao: [ARDOSIA, ARDOSIA], churrasqueira: [ARDOSIA, ARDOSIA], banco: [ACO, [P.MADEIRA, 0x6b4327, P.LISO, 0x2f7f86]], caixadagua: [ACO, ACO] };
 /* parte → [pele e cor do lado, pele e cor de cima, opções] */
 const CARA = {
   degrau: [P.CONCRETO, 0xaca393, P.CIMENTO, 0xb8ad9a], passarela: [P.CONCRETO, 0xb0a797, P.CIMENTO, 0xa99f8e], soleira: [P.CIMENTO, 0xb0a797, P.CIMENTO, 0xb8ad9a],
@@ -159,13 +165,22 @@ function guardaDeVidro(o, l, f, u0, u1, v0, v1) {
 }
 /* barricada: bloco de concreto, caixote, pilha de tijolo ou tapume listrado */
 const BARRICADA = [[P.CONCRETO, 0xa89f90, P.CONCRETO, 0xb4aa9a], [P.MADEIRA, 0x9a7244, P.MADEIRA, 0x8a6238], [P.TIJOLO, 0xc46c42, P.TIJOLO, 0xb5613c], [P.LISTRA, 0xf0b820, P.CONCRETO, 0xb0a797]];
-function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre) {
+/* embasamento de pedra que acompanha a ladeira, pilar de pedra a cada 5 m e rufo escuro */
+function muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao) {
+  const n = vaosDoMuro(u1 - u0), a = (u1 - u0) / n, d = l === 'L' || l === 'S' ? 0.012 : -0.012, x = l === 'L' || l === 'O', solo = u => (x ? chao(f + d * 8, u) : chao(u, f + d * 8)), pedra = E(P.PEDRA, 0x7d7263, { ao0: 0.8 }), topo = v1 - 0.16;
+  for (let i = 0; i < n; i++) {
+    const p = u0 + a * i, q = p + a, s = [solo(p), solo((p + q) / 2), solo(q)], m = clamp(Math.max(...s) + 0.75, v0, topo), pe = Math.max(v0, Math.min(...s) - 0.25);
+    if (m > pe) o.face(l, f, p, q, pe, m, pedra, null, true);
+    if (topo > m) o.face(l, f, p, q, m, topo, e, null, true);
+    if (topo > m && a > 2) o.face(l, f + d, p, p + PILAR, m, topo, E(P.PEDRA, 0x7d7263, { tr: T.RENTE }));
+  }
+  o.face(l, f, u0, u1, topo, v1, E(P.LISO, 0x3a3d41), null, true);
+}
+function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre, chao) {
   const sem = Math.floor((b.x0 * 7.3 + b.z0 * 3.1) * 10) & 255, topo = l === 'T', lx = b.x1 - b.x0, lz = b.z1 - b.z0;
   const q = b.parte === 'barricada' ? BARRICADA[sem % 4] : b.parte === 'muro' && !nobre ? [P.PEDRA, 0x9a9184, P.CONCRETO, 0xa39a8c] : rico && NOBRE[b.parte] ? NOBRE[b.parte][rico - 1] : CARA[b.parte] || CARA.degrau, op = q[4] || {};
-  const tr = (op.tr || 0) | (b.parte === 'prancha' && lx < lz ? T.GIRA : 0), e = E(topo ? q[2] : q[0], topo ? q[3] : q[1], { sem, luz: op.luz || 0, tr, ao0: l === 'B' ? 0.7 : 0.86, ao: l === 'B' ? 0.7 : 1 });
-  if (nobre && b.parte === 'muro' && !topo && v1 - v0 > 0.5) {               // o muro do chefe tem rufo escuro
-    o.face(l, f, u0, u1, v0, v1 - 0.16, e, null, true); o.face(l, f, u0, u1, v1 - 0.16, v1, E(P.LISO, 0x3a3d41), null, true); return;
-  }
+  const tr = (op.tr || 0) | (b.parte === 'prancha' && lx < lz ? T.GIRA : 0), e = E(topo ? q[2] : q[0], topo ? q[3] : q[1], { sem, luz: op.luz || 0, tr, ao0: l === 'B' ? 0.7 : AO_PE, ao: l === 'B' ? 0.7 : 1 });
+  if (nobre && b.parte === 'muro' && !topo && v1 - v0 > 0.5) { muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao); return; }
   if (b.parte === 'som' && !topo && l !== 'B') { paredao(o, l, f, u0, u1, v0, v1); return; }
   if (b.parte === 'sofa' && !topo) { o.face(l, f, u0, u1, v0, v0 + 0.1, E(P.LISO, 0xb98a2c, { tr: T.DENTRO | T.METAL, luz: 0.5 })); o.face(l, f, u0, u1, v0 + 0.1, v1, E(P.SOBRE + P.LISO, q[1], DENTRO), capitone(u1 - u0), true); return; }
   o.face(l, f, u0, u1, v0, v1, e, null, true);

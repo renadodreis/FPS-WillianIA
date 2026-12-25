@@ -25,7 +25,11 @@ function fio(K, a, b, barriga, n = 7) {
 const noFio = (a, b, barriga, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 4 * barriga * t * (1 - t), a[2] + (b[2] - a[2]) * t];
 
 /* o fio passa por fora das casas e não cruza o jardim do chefe */
-const porFora = (K, a, b, barriga) => { for (let t = 0.05; t < 0.96; t += 0.05) { const [x, y, z] = noFio(a, b, barriga, t); if ((K.jardim && x > K.jardim.x0 && z > K.jardim.z0 && z < K.jardim.z1) || K.casas.some(c => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.laje + 0.1 && y > c.yBase)) return false; } return true; };
+const porFora = (K, a, b, barriga) => {
+  const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[2], b[2]), z1 = Math.max(a[2], b[2]), casas = K.casas.filter(c => c.x0 < x1 && c.x1 > x0 && c.z0 < z1 && c.z1 > z0), j = K.jardim && x1 > K.jardim.x0 ? K.jardim : null;
+  if (casas.length || j) for (let t = 0.05; t < 0.96; t += 0.05) { const [x, y, z] = noFio(a, b, barriga, t); if ((j && x > j.x0 && z > j.z0 && z < j.z1) || casas.some(c => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.laje + 0.1 && y > c.yBase)) return false; }
+  return true;
+};
 
 export function enfeitar(K) { fiacao(K); lajes(K); festa(K); murais(K); placas(K); cruzes(K); mato(K); pipas(K); }
 
@@ -58,7 +62,7 @@ function lajes(K) {
     if (c.uso === 'mansao') continue;
     const r = sorteio(c.semente ^ 0x1A3E), y = topo(c), o = K.miudo[K.B((c.z0 + c.z1) / 2)], larg = c.z1 - c.z0, x1 = c.telha ? c.telha.x1 : c.x1;
     // varal: atravessa a laje, com a roupa ao vento
-    if (r() < 0.44 && larg > 3) {
+    if (r() < 0.38 && larg > 3) {
       const x = c.x0 + 0.5 + r() * (c.pisavel ? 0.3 : x1 - c.x0 - 1.4), a = [x, y + 1.85, c.z0 + 0.3], b = [x, y + 1.85, c.z1 - 0.3];
       if (!cheio(c, x, (a[2] + b[2]) / 2, -0.4)) {
         for (const q of [a, b]) o.vara([q[0], y, q[2]], [q[0], q[1] + 0.05, q[2]], 0.03, E(P.LISO, 0x6e4a2c));
@@ -74,7 +78,7 @@ function lajes(K) {
     if (r() < (c.pisavel ? 0.85 : 0.26) && larg > 3.2) {
       const a = [c.x0 + 0.16, y + 2.15, c.z0 + 0.12], b = [c.x0 + 0.16, y + 2.15, c.z1 - 0.12];
       for (const q of [a, b]) o.vara([q[0], y, q[2]], q, 0.025, E(P.LISO, 0x6e4a2c));
-      cordao(K, o, a, b, 0.28, 0.8, quente);
+      cordao(K, o, a, b, 0.28, 0.95, quente);
       K.lampadas.push({ x: c.x0 + 1.2, y: y + 2, z: (c.z0 + c.z1) / 2, cor: [1, 0.64, 0.30], raio: 5, forca: 0.8 });
     }
     if (r() < 0.36) parabolica(K, o, r() < 0.5 ? c.x0 + 0.1 : x1 - 0.12, y + 0.85, c.z0 + 0.5 + r() * (larg - 1), r);
@@ -128,11 +132,13 @@ function festa(K) {
     const d0 = parede(a.x, y, a.z, uz, -ux), d1 = parede(b.x, y, b.z, -uz, ux);
     if (!d0 || !d1) continue;
     const p = [a.x + uz * d0, y, a.z - ux * d0], q = [b.x - uz * d1, y + (r() - 0.5) * 0.5, b.z + ux * d1], comp = Math.hypot(q[0] - p[0], q[2] - p[2]), bar = 0.25 + comp * 0.03, o = K.miudo[K.B((a.z + b.z) / 2)];
+    let bate = false; for (let t = 0.06; t < 0.95 && !bate; t += 0.04) { const s = noFio(p, q, bar, t); bate = K.dentroDePeca(s[0], s[1], s[2]) || K.dentroDePeca(s[0], s[1] - 0.25, s[2]); }
+    if (bate) continue;                                       // o cordão não atravessa a quina de ninguém
     if (k++ % 2) {                                            // bandeirinhas de São João
       bandeirinhas(K, o, p, q, bar, k);
     } else {
       const morna = r() < 0.72, CORES = [[0xff5a4a, [1, 0.25, 0.2]], [0x58d07a, [0.25, 0.8, 0.4]], [0x6a90ff, [0.3, 0.5, 1]], [0xffd25a, [1, 0.75, 0.2]]];
-      cordao(K, o, p, q, bar, 0.7, morna ? quente : i => CORES[i % 4]);
+      cordao(K, o, p, q, bar, 0.85, morna ? quente : i => CORES[i % 4]);
       const s = noFio(p, q, bar, 0.5); K.lampadas.push({ x: s[0], y: s[1], z: s[2], cor: morna ? [1, 0.64, 0.30] : [0.9, 0.6, 0.5], raio: 6, forca: 0.7 });
     }
   }
@@ -200,12 +206,12 @@ function mato(K) {
   // nem no meio do baile, da quadra ou da praça
   const M = K.montada.marcos || {}, lugares = ['baile', 'campinho', 'praca', 'mototaxi', 'mirante'].map(k => M[k]).filter(Boolean), publico = (x, z) => lugares.some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
   let bananas = 0, tufos = 0;
-  for (let i = 0; i < 1500 && (bananas < 9 || tufos < 56); i++) {
+  for (let i = 0; i < 1500 && (bananas < 8 || tufos < 44); i++) {
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
     if (naEscada(x, z) || publico(x, z)) continue;
     const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
-    if (bananas < 9 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
-    else if (tufos < 56 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
+    if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
+    else if (tufos < 44 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
   }
 }
 /* touceira: folhas em leque, uma lâmina de dois lados cada */

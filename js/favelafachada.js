@@ -9,7 +9,7 @@
 import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao, JANELAS_COMUNS } from './favelaatlas.js';
-import { PINTADA, faixaEm } from './favelaparede.js';
+import { PINTADA, faixaEm, AO_FUNDO } from './favelaparede.js';
 
 const LUZES = [0xffa43c, 0xffb95e, 0xffc98a, 0xffd9a8, 0xff9a3a, 0xbfd8ff];
 const LOJAS = ['LAN', 'ACAI', 'SALAO', 'DEPOSITO', 'GAS', 'MERCADO', 'BARBEARIA', 'BAILE'], PICHO = ['pVGL', 'pCRIA', 'pPAZ', 'pLUZ', 'pTAG', 'pCORACAO', 'pTAG'];
@@ -17,17 +17,19 @@ const NEON = { LAN: [1, 0.3, 0.85], ACAI: [0.7, 0.35, 1], BAILE: [0.25, 0.85, 1]
 const cruza = (a, u0, u1, y0, y1, d = 0) => u0 < a.u1 + d && u1 > a.u0 - d && y0 < a.y1 && y1 > a.y0;
 
 export function fachadas(K) {
+  const postes = K.moveis.filter(m => m.tipo === 'poste'), naFace = new Map();
+  for (const m of K.moveis) if (m.parede) { const k = m.parede.casa + m.parede.face; if (!naFace.has(k)) naFace.set(k, []); naFace.get(k).push(m.parede); }
   for (const c of K.casas) {
     if (c.uso === 'praca') continue;
     const r = sorteio(c.semente ^ 0xFACE), j = K.jeitos.get(c), rico = c.uso === 'mansao';
     for (const l of 'OLNS') {
       const x = l === 'L' || l === 'O', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? c.x1 : l === 'O' ? c.x0 : l === 'S' ? c.z1 : c.z0, a0 = x ? c.z0 : c.x0, a1 = x ? c.z1 : c.x1;
       const pt = (u, d) => (x ? [f + s * d, u] : [u, f + s * d]), livre = (u, y, d) => { const [px, pz] = pt(u, d); return !K.dentroDePeca(px, y, pz); };
-      const v = { c, j, l, f, s, x, r, em: u => { const b = K.B(x ? u : f); return [K.casca[b], K.miudo[b]]; } };
+      const v = { c, j, l, f, s, x, r, pes: K.pes.get(c.id + l), em: u => { const b = K.B(x ? u : f); return [K.casca[b], K.miudo[b]]; } };
       // o que já ocupa esta face: sacada, ar-condicionado, mural
-      const marcas = K.moveis.filter(m => m.parede && m.parede.casa === c.id && m.parede.face === l).map(m => m.parede);
+      const marcas = [...(naFace.get(c.id + l) || [])];
       // atrás de poste não se pendura nada
-      for (const m of K.moveis) if (m.tipo === 'poste' && ((x ? m.x : m.z) - f) * s > 0 && ((x ? m.x : m.z) - f) * s < 0.5) { const q = x ? m.z : m.x; if (q > a0 && q < a1) marcas.push({ u0: q - 0.28, u1: q + 0.28, y0: m.y - 1, y1: m.y + 6.6 }); }
+      for (const m of postes) if (((x ? m.x : m.z) - f) * s > 0 && ((x ? m.x : m.z) - f) * s < 0.5) { const q = x ? m.z : m.x; if (q > a0 && q < a1) marcas.push({ u0: q - 0.28, u1: q + 0.28, y0: m.y - 1, y1: m.y + 6.6 }); }
       if (l === 'O') for (const m of K.murais) if (Math.abs(m.x - f) < 0.03 && m.z1 > a0 && m.z0 < a1) marcas.push({ u0: m.z0, u1: m.z1, y0: m.y0, y1: m.y1 });
       for (const [a, porta] of [...c.janelas.map(q => [q, false]), ...[c.porta, ...(c.portas || [])].map(q => [q, true])]) {
         if (!a || a.face !== l) continue;
@@ -36,10 +38,11 @@ export function fachadas(K) {
           moldura(K, v, a, u0, u1, porta, rico);
           // parede dos dois lados do vão, onde a folha da veneziana encosta aberta
           const w = (u1 - u0) / 2, cabe = !porta && !rico && [u0 - w, u0 - 0.1, u1 + 0.1, u1 + w].every(q => q > a0 + 0.05 && q < a1 - 0.05 && !livre(q, ym, -0.05) && livre(q, ym, 0.1) && !marcas.some(m => cruza(m, q - 0.05, q + 0.05, a.y0, a.y1)));
-          if (!porta) vestida(K, v, a, u0, u1, rico, cabe && r() < 0.55);
+          if (!porta || (rico && a.y0 > c.y0 + 2)) vestida(K, v, a, u0, u1, rico, cabe && r() < 0.55, porta);
           marcas.push({ u0: cabe ? u0 - w : u0, u1: cabe ? u1 + w : u1, y0: a.y0, y1: a.y1 }); continue;
         }
         if (!livre(u, ym, 0.1) || marcas.some(m => cruza(m, u0, u1, a.y0, a.y1, 0.1))) continue;
+        if (!porta && [u0, u, u1].some(q => K.heightAt(...pt(q, 0.1)) > a.y0 - 0.1)) continue;          // meio enterrada na encosta
         marcas.push({ u0, u1, y0: a.y0 - 0.1, y1: a.y1 + 0.1 });
         if (porta) portaFechada(K, v, u, a.y0, Math.min(a.y1 - a.y0, 2.1)); else janela(K, v, u, a.y0, u1 - u0, a.y1 - a.y0);
       }
@@ -105,7 +108,7 @@ function moldura(K, v, a, u0, u1, porta, rico) {
 /* o que veste o vão: folha de veneziana aberta contra a parede, ou cortina presa dos dois lados com o bandô em
    cima; de vez em quando, a grade. O meio fica sempre aberto: quem está dentro vê e atira por ali */
 const PANO = [0xb9533f, 0xc98a3a, 0x4f7f96, 0x7d9a5a, 0xa8587a, 0xcdbf9c, 0x6d5a8a];
-function vestida(K, v, a, u0, u1, rico, folhas) {
+function vestida(K, v, a, u0, u1, rico, folhas, porta) {
   const { r } = v, [o, m] = v.em((u0 + u1) / 2), w = u1 - u0, w3 = (d, y, u) => (v.x ? [v.f + v.s * d, y, u] : [u, y, v.f + v.s * d]);
   const pano = (p, q, y0, y1, d, e, solto) => { for (const s of [1, -1]) { const [a0, b0] = (v.l === 'L' || v.l === 'N') === s > 0 ? [q, p] : [p, q]; m.quad(w3(d, y1, a0), w3(d, y0, a0), w3(d, y0, b0), w3(d, y1, b0), e, [0, r(), solto, r()]); } };
   if (folhas) {
@@ -113,7 +116,8 @@ function vestida(K, v, a, u0, u1, rico, folhas) {
     for (const [p, q] of [[u0 - w / 2 - 0.03, u0 - 0.03], [u1 + 0.03, u1 + w / 2 + 0.03]]) o.face(v.l, v.f + v.s * 0.03, p, q, a.y0, a.y1, e, uv);
   }
   if (rico) {                                                       // na mansão, persiana baixada até a metade: a vista fica, o céu estourado não
-    const e = E(P.LISO, 0x8d8474, { ao0: 0.7 }); for (let y = a.y1 - 0.05; y > a.y1 - (a.y1 - a.y0) * 0.52; y -= 0.105) pano(u0, u1, y - 0.052, y, -0.10, e, 0);
+    const e = E(P.LISO, 0x8d8474, { ao0: 0.7 }), ate = porta ? a.y0 + 2.05 : a.y1 - (a.y1 - a.y0) * 0.52; for (let y = a.y1 - 0.05; y > ate; y -= 0.105) pano(u0, u1, y - 0.052, y, -0.10, e, 0);
+    if (porta) { const c = E(P.LISO, 0x7a1f2a, { tr: T.VENTO, ao0: 0.75 }); pano(u0, u0 + 0.52, a.y0 + 0.02, a.y1, -0.05, c, 0.4); pano(u1 - 0.52, u1, a.y0 + 0.02, a.y1, -0.05, c, 0.4); }      // e o cortinão, aberto dos dois lados
   } else if (!folhas || r() < 0.4) {
     const c = PANO[Math.floor(r() * PANO.length)], e = E(r() < 0.6 ? P.LISO : P.LISTRA, c, { tr: T.VENTO, sem: Math.floor(r() * 256), ao0: 0.8 }), k = w * 0.23, d = -0.09;
     pano(u0, u0 + k, a.y0, a.y1, d, e, 0.5); pano(u1 - k, u1, a.y0, a.y1, d, e, 0.5); pano(u0, u1, a.y1 - 0.17, a.y1, d + 0.012, e, 0.15);
@@ -163,7 +167,10 @@ function loja(K, v, u, y, larg) {
   const [hx, hy, hz] = p(0.4, 2.4), cor = NEON[nome] || [1, 0.66, 0.34]; K.halos.push(hx, hy, hz, ...cor, 1.3); K.lampadas.push({ x: hx, y: hy, z: hz, cor, raio: 5.5, forca: 0.9 });
 }
 /* desenho com alfa em cima da tinta que a parede tem naquela altura */
-function naTinta(o, v, arte, u0, u1, y0, y1) { const a = faixaEm(v.c, v.j, v.l, (y0 + y1) / 2)[2]; cola(o, v, arte, u0, u1, y0, y1, E(P.SOBRE + a.pele, a.cor, { sem: v.j.sem, tr: T.RENTE }), 0.006); }
+function naTinta(o, v, arte, u0, u1, y0, y1) {
+  const a = faixaEm(v.c, v.j, v.l, (y0 + y1) / 2)[2], u = (u0 + u1) / 2, y = (y0 + y1) / 2, q = (v.pes || []).find(t => u > t[0] && u < t[1] && y > t[2] && y < t[3]), ao = h => (q ? AO_FUNDO + (1 - AO_FUNDO) * clamp((h - q[2]) / (q[3] - q[2]), 0, 1) : 1);
+  cola(o, v, arte, u0, u1, y0, y1, E(P.SOBRE + a.pele, a.cor, { sem: v.j.sem, tr: T.RENTE, ao0: ao(y0), ao: ao(y1) }), 0.006);
+}
 /* cano da laje ao chão, num canto da fachada */
 function descida(K, v, a0, a1, pt, livre, marcas) {
   if (v.r() > 0.36 || a1 - a0 < 2.4) return;

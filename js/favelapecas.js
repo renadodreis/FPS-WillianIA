@@ -83,13 +83,13 @@ export const DESENHO = {
   geladeira(q, d) { q.cx(-0.31, 0.31, 0, 1.56, -0.31, 0.31, d(P.LISO, 0xd4d7d3)); q.arte('geladeira', 'S', 0.315, -0.30, 0.30, 0.02, 1.55, d(P.PORTA, 0x9c9c9c)); },
   armario(q, d) { q.cx(-0.55, 0.55, 0, 1.90, -0.25, 0.25, d(P.MADEIRA, 0x7a5232)); q.arte('armario', 'S', 0.255, -0.54, 0.54, 0.02, 1.89, d(P.PORTA, 0x9c9c9c)); },
   mesa(q, d) { const c = q.m.bar ? q.m.cor : 0x8a5a34; q.cx(-0.45, 0.45, 0.70, 0.75, -0.35, 0.35, d(q.m.bar ? P.LISO : P.MADEIRA, c), { sem: '' }); pes(q, 0.38, 0.28, 0.70, 0.022, d(P.LISO, q.m.bar ? c : 0x5a3a24)); if (q.m.bar) for (const [x, z] of [[-0.12, 0.05], [0.14, -0.08]]) q.cil(x, z, 0.036, 0.018, 0.75, 0.98, 4, d(P.LISO, x > 0.1 ? 0x2f6b3a : 0x7a4a1c, T.POLIDO), { tampa: null }); },
-  cadeira(q, d) { const e = d(P.LISO, q.m.cor); q.cx(-0.20, 0.20, 0.40, 0.45, -0.20, 0.21, e); q.cx(-0.20, 0.20, 0.45, 0.82, -0.22, -0.18, e, { sem: 'BLO' }); pes(q, 0.17, 0.17, 0.40, 0.022, e); },
+  cadeira(q, d) { const e = d(P.LISO, q.m.cor); q.cx(-0.20, 0.20, 0.40, 0.45, -0.20, 0.21, e, { sem: 'BN' }); q.cx(-0.20, 0.20, 0.40, 0.82, -0.22, -0.18, e, { sem: 'BLO' }); pes(q, 0.17, 0.17, 0.40, 0.022, e); },
   pia(q, d) { q.cx(-0.65, 0.65, 0, 0.84, -0.25, 0.23, d(P.LISO, 0xe4ddcb)); q.cx(-0.65, 0.65, 0.84, 0.88, -0.26, 0.26, d(P.LISO, 0x8f8a80, T.POLIDO)); q.cx(-0.42, -0.02, 0.875, 0.885, -0.14, 0.16, d(P.LISO, 0x55585a, T.POLIDO)); q.vara([-0.22, 0.88, -0.2], [-0.22, 1.12, -0.12], 0.015, d(P.LISO, 0xbfc4c6, T.METAL)); for (const [x, h, c] of [[0.2, 0.18, 0xc8452f], [0.38, 0.12, 0xdadada], [0.5, 0.2, 0x3f8a5a]]) q.cil(x, -0.05, 0.06, 0.05, 0.88, 0.88 + h, 6, d(P.LISO, c)); },
   freezer(q, d) { q.cx(-0.35, 0.35, 0, 1.86, -0.33, 0.33, d(P.LISO, 0xb82a1c)); q.arte('freezer', 'S', 0.335, -0.34, 0.34, 0.04, 1.84, E(P.LETREIRO, 0xffffff, { luz: 0.55 })); },
   prateleira(q, d) { q.cx(-0.90, 0.90, 1.20, 1.95, -0.13, 0.12, d(P.MADEIRA, 0x5a3a24)); q.arte('garrafas', 'S', 0.13, -0.90, 0.90, 1.20, 1.95, E(P.LETREIRO, 0xffffff, { luz: 0.4 })); },
   sinuca(q, d) { q.cx(-1.05, 1.05, 0.62, 0.84, -0.58, 0.58, d(P.MADEIRA, 0x6e3a1f, T.GIRA)); q.cx(-0.93, 0.93, 0.835, 0.846, -0.46, 0.46, d(P.LISO, 0x1f7a4a)); for (const [x, z] of [[-0.9, -0.42], [0.9, -0.42], [-0.9, 0.42], [0.9, 0.42]]) q.cx(x - 0.07, x + 0.07, 0, 0.62, z - 0.07, z + 0.07, d(P.MADEIRA, 0x5a2e18)); [[0.3, 0, 0xf4f0e2], [-0.4, 0.1, 0xc8321f], [-0.5, -0.05, 0xf0b400], [-0.46, 0.2, 0x2f5fa8], [0.05, -0.2, 0x151515]].forEach(([x, z, c]) => q.cil(x, z, 0.03, 0.018, 0.846, 0.90, 5, d(P.LISO, c, T.POLIDO))); },
   fliper(q, d) { q.cx(-0.31, 0.31, 0, 1.72, -0.33, 0.02, d(P.LISO, 0x2a1450)); q.cx(-0.31, 0.31, 0, 0.95, 0.02, 0.33, d(P.LISO, 0x3a1f66)); q.arte('fliper', 'S', 0.335, -0.30, 0.30, 0.02, 0.92, E(P.LETREIRO, 0xffffff, { luz: 0.1 })); tela(q, 0.03, -0.27, 0.27, 1.02, 1.42); q.cx(-0.30, 0.30, 1.48, 1.70, 0.02, 0.05, E(P.LISO, 0xff4fd0, { luz: 0.7 })); },
-  som(q, d) { q.cx(-0.33, 0.33, 0, 1.04, -0.26, 0.26, d(P.LISO, 0x17181a)); q.arte('som', 'S', 0.265, -0.32, 0.32, 0.01, 1.03, E(P.LETREIRO, 0xffffff, { luz: 0.5 })); },
+  som(q, d) { q.cx(-0.33, 0.33, 0, 1.04, -0.26, 0.26, d(P.MADEIRA, [0x6e4a2c, 0x4a3426, 0x7a3a2a][(q.m.semente || 0) % 3])); q.arte('som', 'S', 0.265, -0.32, 0.32, 0.01, 1.03, E(P.LETREIRO, 0xffffff, { luz: 0.5 })); },
   barbeiro(q, d) { const e = d(P.LISO, q.m.cor, T.POLIDO), a = d(P.LISO, 0xc4c8ca, T.METAL); q.cil(0, 0, 0.26, 0.20, 0, 0.08, 8, a); q.cx(-0.06, 0.06, 0.08, 0.42, -0.06, 0.06, a); q.cx(-0.30, 0.30, 0.42, 0.58, -0.28, 0.34, e, { sem: '' }); q.cx(-0.26, 0.26, 0.58, 1.22, -0.36, -0.24, e); q.cx(-0.14, 0.14, 1.22, 1.40, -0.34, -0.26, e); for (const x of [-0.33, 0.33]) q.cx(x - 0.04, x + 0.04, 0.70, 0.76, -0.26, 0.20, a, { sem: '' }); q.cx(-0.2, 0.2, 0.16, 0.20, 0.36, 0.52, a, { sem: '' }); },
   bancada(q, d) { q.cx(-1.0, 1.0, 0.78, 0.88, -0.21, 0.21, d(P.MADEIRA, 0x6e4a2c, T.GIRA), { sem: '' }); for (const x of [-0.93, 0.93]) q.cx(x - 0.05, x + 0.05, 0, 0.78, -0.19, 0.19, d(P.MADEIRA, 0x5a3a24)); if (q.m.espelho) q.arte('espelho', 'S', -0.185, -0.95, 0.95, 1.05, 2.05, E(P.JANELA, 0xffe0b0, { luz: 0.5, tr: T.DENTRO })); [[-0.7, 0x2f6da8], [-0.55, 0xc8321f], [-0.4, 0xf4f0e2], [0.3, 0x3f8a5a], [0.5, 0xd8d8d8]].forEach(([x, c]) => q.cil(x, -0.05, 0.035, 0.025, 0.88, 1.06, 5, d(P.LISO, c))); },
   banco(q, d) { const e = d(P.MADEIRA, q.m.cor || MADEIRA, T.GIRA), w = TIPOS[q.m.tipo].l / 2; q.cx(-w, w, 0.40, 0.46, -0.20, 0.21, e, { sem: '' }); q.cx(-w, w, 0.50, 0.90, -0.23, -0.18, e, { sem: '' }); for (const x of [0.15 - w, w - 0.15]) q.cx(x - 0.03, x + 0.03, 0, 0.90, -0.24, 0.18, e); },
@@ -239,13 +239,13 @@ export const DESENHO = {
     const a = (n - 1) * passo; linha(em(a, r - 0.03, h + 0.92), [0, 3.75, 0]);
   },
   guarita(q, d) {
-    const s = { sombra: true }, m = d(P.MADEIRA, 0x7a5632); for (const x of [-1.6, 1.6]) for (const z of [-1.6, 1.6]) q.cx(x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05, m, s);
+    const s = { sombra: true }, m = d(P.MADEIRA, 0x7a5632); for (const [x0, x1, , , z0, z1] of TIPOS.guarita.caixas.slice(0, 4)) q.cx(x0, x1, 0, 2.35, z0, z1, m, s);
     q.cx(-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, d(P.ZINCO, 0xa9b0b2), { ...s, sem: '' }); q.cx(-1.66, 1.66, 2.22, 2.32, -1.63, -1.57, m, { sem: 'T' }); q.cx(-1.66, 1.66, 2.22, 2.32, 1.57, 1.63, m, { sem: 'T' });
   },
   /* pórtico de alumínio com refletor: a luz do baile */
   trelica(q, d, K) {
     const e = d(P.LISO, 0xb4babd, T.METAL), s = { sombra: true }, linha = (a, b) => K.fios.push(...q.w(...a), ...q.w(...b));
-    for (const x of [-3.78, 3.78]) q.cx(x - 0.08, x + 0.08, 0, 4.9, -0.08, 0.08, e, s); q.cx(-3.86, 3.86, 4.66, 4.90, -0.10, 0.10, e, { ...s, sem: '' });
+    for (const x of [-3.55, 3.55]) q.cx(x - 0.08, x + 0.08, 0, 4.9, -0.08, 0.08, e, s); q.cx(-3.63, 3.63, 4.66, 4.90, -0.10, 0.10, e, { ...s, sem: '' });
     for (let i = 0; i < 6; i++) {
       const x = -3.0 + i * 1.2, c = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff][i % 4], rgb = [[1, 0.23, 0.82], [0.1, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]][i % 4], z = 0.28;
       q.cil(x, z, 0.14, 0.08, 4.30, 4.62, 6, d(P.LISO, 0x1a1b1e), { tampa: null }); q.cil(x, z, 0.0, 0.12, 4.27, 4.34, 6, E(P.LISO, c, { luz: 1, tr: T.PISCA, sem: i * 40 }), { tampa: null }); linha([x, 4.6, z], [x, 4.8, 0.08]);

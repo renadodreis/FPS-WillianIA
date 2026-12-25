@@ -10,6 +10,8 @@
    FOLGA_BECO da linha de `caminhos`, fora do vão das portas, da chegada das
    passarelas e do posto dos guardas.
    ================================================================ */
+import { livreParaMovel } from './favela.js';
+
 const PI = Math.PI, ESP = 0.2;
 export const FOLGA_BECO = 0.78;
 /* nada do morro fica mais perto do eixo da pista: é o recuo das casas (FAVELA.RECUO) */
@@ -96,8 +98,8 @@ export const TIPOS = {
   guardasol: { l: 0.30, p: 0.30, h: 2.5, copa: 1.15, caixas: [[-0.03, 0.03, 0, 2.4, -0.03, 0.03]] },
   reservatorio: tanque(4.4), tanqueLaje: tanque(1.2),
   caracol: { l: 1.66, p: 1.66, h: 3.9, caixas: [[-0.06, 0.06, 0, 3.8, -0.06, 0.06], ...redondo(0.74, 0, 2.85, CORPO), ...degrausDoCaracol()] },
-  guarita: { l: 3.4, p: 3.4, h: 2.7, caixas: [...[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].map(([x, z]) => [x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05]), [-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, BALA]] },
-  trelica: { l: 7.8, p: 0.30, h: 5.4, caixas: [[-3.86, -3.70, 0, 4.9, -0.08, 0.08], [3.70, 3.86, 0, 4.9, -0.08, 0.08], [-3.86, 3.86, 4.66, 4.90, -0.10, 0.10, BALA]] },
+  guarita: { l: 3.4, p: 3.4, h: 2.7, caixas: [...[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 0.1]].map(([x, z]) => [x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05]), [-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, BALA]] },
+  trelica: { l: 7.3, p: 0.30, h: 5.4, caixas: [[-3.63, -3.47, 0, 4.9, -0.08, 0.08], [3.47, 3.63, 0, 4.9, -0.08, 0.08], [-3.63, 3.63, 4.66, 4.90, -0.10, 0.10, BALA]] },
   // mansão
   trono: { l: 1.10, p: 0.95, h: 1.90, caixas: [[-0.50, 0.50, 0, 0.50, -0.45, 0.45], [-0.50, 0.50, 0.50, 1.80, -0.45, -0.28], [-0.50, -0.34, 0.50, 0.78, -0.28, 0.42], [0.34, 0.50, 0.50, 0.78, -0.28, 0.42]] },
   sofaLuxo: { l: 2.60, p: 0.95, h: 0.86, caixas: [[-1.30, 1.30, 0.08, 0.44, -0.47, 0.47], [-1.30, 1.30, 0.44, 0.84, -0.47, -0.24], [-1.30, -1.08, 0.44, 0.62, -0.24, 0.47], [1.08, 1.30, 0.44, 0.62, -0.24, 0.47]] },
@@ -173,8 +175,6 @@ function mobiliar(montada, heightAt) {
   const portas = montada.casas.filter(c => c.porta).map(c => { const p = c.porta, a = p.z0 !== undefined; const fx = p.face === 'L' ? c.x1 : c.x0, fz = p.face === 'S' ? c.z1 : c.z0; return a ? { x0: fx - 1.1, x1: fx + 1.1, z0: p.z0 - 0.1, z1: p.z1 + 0.1, y: p.y0 } : { x0: p.x0 - 0.1, x1: p.x1 + 0.1, z0: fz - 1.1, z1: fz + 1.1, y: p.y0 }; });
   /* chegada de passarela, prancha e escada: 0,8 m em volta da ponta do piso */
   const naPorta = (x, z, hx, hz, y) => portas.some(p => Math.abs(p.y - y) < 1.5 && x - hx < p.x1 && x + hx > p.x0 && z - hz < p.z1 && z + hz > p.z0);
-  const baus = montada.baus || [], postos = [...montada.guardas, ...(montada.moradores || []), ...(montada.chefe ? [montada.chefe, ...(montada.chefe.recuos || [])] : []), ...baus, ...baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
-  const noPosto = (x, z, hx, hz, y, r = 0.7) => postos.some(g => Math.abs(g.y - y) < 1.5 && Math.hypot(Math.max(0, Math.abs(g.x - x) - hx), Math.max(0, Math.abs(g.z - z) - hz)) < r);
 
   /* cota do chão; sem o relevo, a dos nós do caminho em volta */
   const chao = heightAt || ((x, z) => {
@@ -189,12 +189,13 @@ function mobiliar(montada, heightAt) {
       let alta = -Infinity; y = Infinity;
       for (const i of [-1, 0, 1]) for (const k of [-1, 0, 1]) { const h = chao(x + i * hx, z + k * hz); y = Math.min(y, h); alta = Math.max(alta, h); }
       if (alta - y > ladeira) return null;
-    }
+    } else if (chao(x, z) > y + 0.1) return null;                    // na laje que entra pela encosta, debaixo da terra não se põe nada
     // o eixo é convexo para fora do morro: o ponto da pegada mais perto dele é sempre um canto
     const copa = TIPOS[tipo].copa || 0;
     if (x < 505 && [[-hx, -hz], [-hx, hz], [hx, -hz], [hx, hz]].some(([a, b]) => doEixo(heightAt, x + a, z + b) - copa < RECUO)) return null;
-    if (!livre && (ocupado(x - hx + 0.02, x + hx - 0.02, y + 0.06, y + alto, z - hz + 0.02, z + hz - 0.02) || linha.barra(x, z, hx, hz, y, folga) || naPorta(x, z, hx, hz, y) || noPosto(x, z, hx, hz, y))) return null;
+    if (!livre && (ocupado(x - hx + 0.02, x + hx - 0.02, y + 0.06, y + alto, z - hz + 0.02, z + hz - 0.02) || linha.barra(x, z, hx, hz, y, folga) || naPorta(x, z, hx, hz, y))) return null;
     const m = { tipo, x, y, z, giro, ...extra, caixas: TIPOS[tipo].caixas.map(c => caixaNoMundo(c, x, y, z, giro)) };
+    if (!m.caixas.every(q => livreParaMovel(montada, q))) return null;
     out.push(m);
     // o próximo não entra na pegada deste, nem debaixo do tampo da mesa
     entra({ x0: x - hx, x1: x + hx, y0: y, y1: y + alto, z0: z - hz, z1: z + hz });
@@ -230,7 +231,7 @@ function mobiliar(montada, heightAt) {
   }
   /* passagem que não é linha de caminho (carro, boca do pórtico): nenhum móvel entra */
   const reserva = (x0, x1, z0, z1, y) => entra({ x0, x1, y0: y - 1, y1: y + 2.4, z0, z1 });
-  const A = { poe, encosta, espalha, ocupado, linha, pecas, chao, out, reserva };
+  const A = { poe, encosta, espalha, ocupado, linha, pecas, chao, out, reserva, cel, grade };
   marcos(montada, A);                      // primeiro os lugares: o resto se arruma em volta deles
   casas(montada, A); naFachada(montada, A); becos(montada, A);
   return out;
@@ -266,7 +267,7 @@ function casas(montada, { poe, encosta, linha }) {
     const larg = q.z1 - q.z0, usada = c.pisavel || linha.segs.some(s => s.tipo === 'laje' && Math.abs(s.a.y - y) < 1 && s.a.x > c.x0 && s.a.x < c.x1 && s.a.z > c.z0 && s.a.z < c.z1);
     if (rng() < (usada ? 0.2 : 0.42) && larg > 3.4) encosta(rng() < 0.55 ? 'puxadinho' : 'cobertura', q, rng, 'NSOL', { cor: cor(), semente: c.semente >>> 3 }, op);
     if (rng() < 0.78) encosta('caixadagua', q, rng, 'LNS', { cor: rng() < 0.86 ? 0x2f78b8 : 0x8fa3a8 }, op);
-    if (!c.pisavel) for (const [x, z] of [[c.x0 + 0.13, c.z0 + 0.13], [c.x0 + 0.13, c.z1 - 0.13], [q.x1 + 0.11, c.z0 + 0.13], [q.x1 + 0.11, c.z1 - 0.13]]) if (rng() < 0.36) poe('espera', x, y, z, 0, { semente: Math.floor(rng() * 256) }, { folga: 0.5 });
+    if (!c.pisavel) for (const [x, z] of [[c.x0 + 0.13, c.z0 + 0.13], [c.x0 + 0.13, c.z1 - 0.13], [q.x1 + 0.11, c.z0 + 0.13], [q.x1 + 0.11, c.z1 - 0.13]]) if (rng() < 0.34) poe('espera', x, y, z, 0, { semente: Math.floor(rng() * 256) }, { folga: 0.5 });
     if (c.pisavel) {
       for (const t of VIDA_DE_LAJE[vida++ % VIDA_DE_LAJE.length]) {
         if (t !== 'mesaBar') { encosta(t, q, rng, 'NSOL', { cor: cor(), semente: Math.floor(rng() * 256) }, op); continue; }
@@ -302,16 +303,16 @@ function naFachada(montada, { poe, ocupado }) {
 }
 
 /* ---------------- nos becos: encostado na parede dos dois lados ---------------- */
-function becos(montada, { poe, linha, pecas }) {
+function becos(montada, { poe, linha, cel, grade }) {
   const rng = sorteio(0xBEC0), RUA = ['vaso', 'botijao', 'engradado', 'pneu', 'lixeira', 'vaso', 'sacoLixo', 'cadeira', 'moto', 'vaso', 'bicicleta', 'engradado', 'sofaVelho', 'tijolos', 'vaso', 'placa', 'latao'];
   /* a primeira parede para o lado (dx, dz), até 3 m */
   const parede = (x, y, z, dx, dz) => {
     let d = 3.2;
-    for (const p of pecas) {
-      if (p.y0 > y + 0.4 || p.y1 < y + 0.9 || p.noCollide || p.noBullet) continue;
+    cel(Math.min(x, x + dx * d), Math.max(x, x + dx * d), Math.min(z, z + dz * d), Math.max(z, z + dz * d), k => { for (const p of grade.get(k) || []) {
+      if (!p.parte || p.y0 > y + 0.4 || p.y1 < y + 0.9 || p.noCollide || p.noBullet) continue;      // sem `parte` é móvel já posto
       if (dx) { if (z < p.z0 + 0.3 || z > p.z1 - 0.3) continue; const f = dx > 0 ? p.x0 - x : x - p.x1; if (f >= 0 && f < d) d = f; }
       else { if (x < p.x0 + 0.3 || x > p.x1 - 0.3) continue; const f = dz > 0 ? p.z0 - z : z - p.z1; if (f >= 0 && f < d) d = f; }
-    }
+    } });
     return d < 3.2 ? d : null;
   };
   // poste de luz primeiro: é o que não pode faltar no beco

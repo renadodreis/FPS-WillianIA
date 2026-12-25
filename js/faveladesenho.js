@@ -70,6 +70,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   paredes(K);
   chao(K);
   escadarias(K);
+  longarinas(K);
   enfeitar(K);                 // antes das fachadas: a janela desvia do mural
   lugares(K);
   fachadas(K);
@@ -80,18 +81,22 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
   mat.name = 'favela';
-  const u = peleDaFavela(THREE, mat, { pilha: pilhaDePeles(THREE), atlas: atlasDaFavela(THREE, celular ? 0.5 : 1), luz });
+  const pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, celular ? 0.5 : 1), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
   const malhas = [], miudos = [];
   casca.forEach((o, i) => { const m = o.malha(`favelaCasca${i}`, mat, true); if (m) malhas.push(m); });
   miudo.forEach((o, i) => { const m = o.malha(`favelaMiudo${i}`, mat, false); if (m) { malhas.push(m); miudos.push(m); } });
   const linhas = malhaDeFios(fios), brilho = malhaDeHalos(halos, u);
   for (const m of [...malhas, linhas, brilho]) if (m) scene.add(m);
 
-  const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO;
+  const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO, pinta = (function* () { yield* luz.pinta; yield* pilha.pinta; yield* atlas.pinta; })();
+  let falta = true;
   return {
+    /* a tinta das texturas, em fatias de poucos ms: o boot as gasta cedendo a vez, e o que sobrar o 1º quadro termina */
+    pinta,
     malhas: [...malhas, linhas, brilho].filter(Boolean), colisorVisual: malhas, uniforms: u, moveis, lampadas,
     /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde */
     update(camera, noite, ouro = 0, t = performance.now() / 1000) {
+      if (falta) { while (!pinta.next().done); falta = false; }
       noite = Math.max(noite, ouro * 0.4);
       u.uNoite.value = noite; u.uTempo.value = t % 3600;
       brilho.visible = noite > 0.03;
@@ -138,7 +143,7 @@ function chao(K) {
   const segs = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
   const linhaPerto = (x, z) => { let d = 9; for (const [a, b] of segs) { if (Math.abs(a.x - x) > 9 && Math.abs(b.x - x) > 9) continue; const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return d; };
   const casa = (x, z) => casas.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
-  const soCasa = (a, b, c, d) => { for (let i = 0.02; i < 1; i += 0.24) for (let k = 0.02; k < 1; k += 0.24) if (!casa(a + (b - a) * i, c + (d - c) * k)) return false; return true; };
+  const soCasa = (a, b, c, d) => { if (!casas.some(q => a < q.x1 && b > q.x0 && c < q.z1 && d > q.z0)) return false; for (let i = 0.02; i < 1; i += 0.24) for (let k = 0.02; k < 1; k += 0.24) if (!casa(a + (b - a) * i, c + (d - c) * k)) return false; return true; };
   const x1 = Math.max(...nus.map(n => n.x1)), z0 = Math.min(...nus.map(n => n.z0)), z1 = Math.max(...nus.map(n => n.z1));
   const CIM = E(P.CIMENTO, 0xa79d8c, { tr: T.RENTE }), TER = E(P.TERRA, 0xa07c52, { tr: T.RENTE }), GRA = E(P.TERRA, 0x6f9a44, { tr: T.RENTE }), PED = E(P.PEDRA, 0xc2b8a6, { tr: T.RENTE }), CAL = E(P.CIMENTO, 0xb4aa99, { tr: T.RENTE, sem: 90 });
   const ponto = (x, z) => { const d = doEixo(heightAt, x, z); return [x, z, d, d - beiraEm(z)]; };
@@ -206,6 +211,19 @@ function escadarias(K) {
       o.face('O', a, z0, z1, y - 0.05, y1, esp); o.face('T', y1, a, b, z0, z1, pis);
       if (principal) for (const l of ['N', 'S']) o.face(l, l === 'N' ? z0 : z1, a, b, y1 - 0.35, y1, pis);
       y = y1;
+    }
+  }
+}
+
+/* escada solta na parede (degrau de 20 cm sem nada embaixo): a viga dos dois lados que segura os degraus */
+function longarinas(K) {
+  const e = E(P.CONCRETO, 0xa39a8c, { ao0: 0.8 });
+  for (const r of K.montada.pisos) {
+    if (!r.ramp || !K.pecas.some(p => p.parte === 'degrau' && p.y1 - p.y0 < 0.25 && p.x0 > r.x0 - 0.1 && p.x1 < r.x1 + 0.1 && p.z0 > r.z0 - 0.1 && p.z1 < r.z1 + 0.1)) continue;
+    const o = K.casca[K.B(r.z0)], z = [r.z0, r.z1], y = [r.y0, r.y1];                       // todas correm em z
+    for (const [a, b] of [[r.x0 + 0.03, r.x0 + 0.13], [r.x1 - 0.13, r.x1 - 0.03]]) {
+      const p = (x, i, d) => [x, y[i] - d, z[i]];
+      o.quad(p(a, 0, 0.36), p(a, 1, 0.36), p(a, 1, 0.14), p(a, 0, 0.14), e, null, true); o.quad(p(b, 1, 0.36), p(b, 0, 0.36), p(b, 0, 0.14), p(b, 1, 0.14), e, null, true); o.quad(p(a, 0, 0.36), p(b, 0, 0.36), p(b, 1, 0.36), p(a, 1, 0.36), e);
     }
   }
 }

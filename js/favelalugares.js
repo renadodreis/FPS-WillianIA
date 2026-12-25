@@ -7,7 +7,7 @@
 import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao } from './favelaatlas.js';
-import { MURO_NOBRE } from './favelaparede.js';
+import { AO_PE, MURO_NOBRE, PILAR, vaosDoMuro } from './favelaparede.js';
 import { bandeirinhas } from './favelaenfeites.js';
 
 const PI = Math.PI;
@@ -124,7 +124,7 @@ function baile(K) {
   for (const f of K.moveis) if (f.tipo === 'carrocinha') { K.halos.push(f.x, f.y + 1.75, f.z, 1, 0.72, 0.36, 1.2); K.lampadas.push({ x: f.x, y: f.y + 1.9, z: f.z, cor: [1, 0.7, 0.36], raio: 4.5, forca: 1 }); }
   // bandeirinha de um lado a outro da pista de dança
   [0.30, 0.62].forEach((k, i) => { const z = q.z0 + (q.z1 - q.z0) * k; bandeirinhas(K, K.miudo[K.B(z)], [q.x0 + 0.2, alto - 0.2 + i * 0.3, z - 1], [q.x1 - 0.2, alto + 0.5 - i * 0.3, z + 1.2], 0.9, i); });
-  [-3.7, 0, 3.7].forEach((d, i) => cordao(K, K.miudo[K.B(t.z)], [t.x + d, y, t.z], [clamp(t.x + d * 1.5 - 3, q.x0 + 0.4, q.x1 - 0.4), alto, zf], 1.1, 1.1, k => [HEX[(k + i) % 4], CORES[(k + i) % 4]]));
+  [-3.5, 0, 3.5].forEach((d, i) => cordao(K, K.miudo[K.B(t.z)], [t.x + d, y, t.z], [clamp(t.x + d * 1.5 - 3, q.x0 + 0.4, q.x1 - 0.4), alto, zf], 1.1, 1.1, k => [HEX[(k + i) % 4], CORES[(k + i) % 4]]));
 }
 
 /* ---------------- o mirante: bandeira e o vagalume grande do morro ---------------- */
@@ -150,9 +150,10 @@ function muroNobre(K) {
     if (m.parte !== 'muro' || m.z1 - m.z0 < 30) continue;
     const x = (m.x0 + m.x1) / 2, y = m.y1 + 0.17;
     for (let z = m.z0 + 0.2, k = 0, p = null; z < m.z1 - 0.2; z += 0.075, k++) { const a = k * PI / 3, q = [x + Math.cos(a) * 0.17, y + Math.sin(a) * 0.17, z]; if (p) K.fios.push(...p, ...q); p = q; }
-    for (const [l, f] of [['O', m.x0 - 0.012], ['L', m.x1 + 0.012]]) for (let z = m.z0 + 1.2 + r() * 2; z < m.z1 - 4; z += 5 + r() * 4) {
-      const larg = 2.6 + r() * 1.2, zc = z + larg / 2, px = l === 'O' ? f - 0.3 : f + 0.3;
-      if (K.dentroDePeca(px, m.y1 - 0.8, zc) || K.casas.some(c => px > c.x0 && px < c.x1 && zc > c.z0 && zc < c.z1 && c.laje > m.y1 - 1)) continue;
+    const n = vaosDoMuro(m.z1 - m.z0), a = (m.z1 - m.z0) / n;
+    for (const [l, f] of [['O', m.x0 - 0.012], ['L', m.x1 + 0.012]]) for (let i = 0; i < n; i++) {
+      const larg = 2.6 + r() * 1.2, z = m.z0 + a * i + PILAR + r() * (a - PILAR - larg), zc = z + larg / 2, px = l === 'O' ? f - 0.3 : f + 0.3;
+      if (r() < 0.3 || K.dentroDePeca(px, m.y1 - 0.8, zc) || K.casas.some(c => px > c.x0 && px < c.x1 && zc > c.z0 && zc < c.z1 && c.laje > m.y1 - 1)) continue;
       K.casca[K.B(zc)].face(l, f, z, z + larg, m.y1 - 0.16 - larg * 0.5, m.y1 - 0.16, E(P.SOBRE + P.LISO, MURO_NOBRE, { tr: T.RENTE }), uv);
     }
   }
@@ -170,8 +171,9 @@ function pichacoes(K) {
       if (b - a < 2.6 || r() > 0.7) continue;
       const nome = NOMES[k++ % NOMES.length], [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4), em = d => (x ? [f + s * d, u] : [u, f + s * d]), [px, pz] = em(0.3);
       const y = Math.max(...[-w / 2, 0, w / 2].map(d => K.heightAt(x ? f + s * 0.2 : u + d, x ? u + d : f + s * 0.2))) + 0.45;
-      if (p.y1 - y < h + 0.1 || p.y0 > y || K.dentroDePeca(px, y + 0.6, pz)) continue;
-      K.casca[K.B(pz)].face(l, f + s * 0.006, u - w / 2, u + w / 2, y, y + h, E(P.SOBRE + base[0], base[1], { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE }), uvDaArte(nome));
+      const pe = K.pes.get(p.parte + l + p.x0 + ',' + p.z0), ao = v => AO_PE + (1 - AO_PE) * (v - pe) / (p.y1 - pe);
+      if (pe === undefined || p.y1 - y < h + 0.1 || p.y0 > y || K.dentroDePeca(px, y + 0.6, pz)) continue;
+      K.casca[K.B(pz)].face(l, f + s * 0.006, u - w / 2, u + w / 2, y, y + h, E(P.SOBRE + base[0], base[1], { sem: Math.floor((p.x0 * 7.3 + p.z0 * 3.1) * 10) & 255, tr: T.RENTE, ao0: ao(y), ao: ao(y + h) }), uvDaArte(nome));
     }
   }
 }
