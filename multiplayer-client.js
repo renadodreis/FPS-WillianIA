@@ -269,7 +269,7 @@
        js/touchcontrols.js no boot do game.js, que pode rodar DEPOIS daqui: por
        isso a escolha é refeita a cada foco, que é quando o texto aparece. */
     const chatAjuda = () => (document.documentElement.classList.contains('mobile')
-      ? 'escreva · toque 💬 para enviar' : 'Enter envia · Esc fecha');
+      ? 'escreva e toque no balão' : 'Enter envia · Esc fecha');
     {
       const campo = chatBox.querySelector('#brChatInput');
       campo.placeholder = chatAjuda();
@@ -342,6 +342,8 @@
     /* A SALA RESPONDE TRÊS PERGUNTAS, NESTA ORDEM: o que acontece agora, quem está
        aqui e quem sou eu. Todo o resto (código, regras, controles, ranking) é
        consulta e nasce fechado: aberto junto, ninguém achava o que apertar. */
+    // o MESMO desenho do botão (index.html): a legenda não cita sinal que não está na tela
+    const icone = n => `<svg class="icTxt"><use href="#i-${n}"/></svg>`;
     const dobra = (id, titulo, corpo) =>
       `<details class="brDobra" id="${id}"><summary>${titulo}</summary>${corpo}</details>`;
     function lobbyHtml(extra) {
@@ -421,24 +423,23 @@
               <span><b>WASD</b> mover</span><span><b>SHIFT</b> correr</span>
               <span><b>ESPAÇO</b> pular/paraquedas</span><span><b>CTRL</b> agachar/deslizar</span>
               <span><b>🖱</b> atirar · dir. mirar</span><span><b>R</b> recarregar</span>
-              <span><b>1-6</b> armas (ou scroll)</span><span><b>G</b> granada</span>
+              <span><b>1-8</b> armas (ou scroll)</span><span><b>G</b> granada</span>
               <span><b>Q</b> kit médico</span><span><b>F</b> comer carne</span>
               <span><b>E</b> veículo / baú</span><span><b>T</b> troca de mira</span>
               <span><b>TAB</b> inventário</span><span><b>ENTER</b> chat da sala</span>
             </div>
             <div class="brKeys brKeysToque">
-              <span><b>analógico</b> mover · no talo corre</span><span><b>⇈</b> arraste acima dele: trava a corrida</span>
-              <span><b>arrastar</b> à direita mira</span><span><b>◉</b> atirar (arrastando, mira)</span>
-              <span><b>MIRA</b> liga/desliga mira</span><span><b>1–8</b> no topo: toque a arma</span>
-              <span><b>⇧</b> pular/paraquedas</span><span><b>⇩</b> agachar (segure)</span>
-              <span><b>⟳</b> recarregar</span><span><b>⇄</b> próxima arma</span>
-              <span><b>●</b> granada</span><span><b>✚</b> kit médico</span>
-              <span><b>🍖</b> comer carne</span><span><b>🔭</b> troca de mira</span>
-              <span><b>USAR</b> veículo / baú</span><span><b>INV</b> inventário</span>
-              <span><b>💬</b> chat da sala</span><span><b>≡</b> pausa</span>
+              <span><b>dedo à esquerda</b> anda · no talo corre</span><span><b>⇈</b> arraste acima: trava a corrida</span>
+              <span><b>dedo à direita</b> mira</span><span><b>${icone('fire')}</b> atirar (arrastando, mira)</span>
+              <span><b>${icone('ads')} MIRA</b> liga/desliga</span><span><b>arma na mão</b> toque nela: abre as outras</span>
+              <span><b>${icone('jump')}</b> pular / paraquedas</span><span><b>${icone('crouch')}</b> agachar (segure)</span>
+              <span><b>${icone('reload')}</b> recarregar</span><span><b>${icone('nade')}</b> granada</span>
+              <span><b>${icone('med')}</b> kit médico</span><span><b>${icone('eat')}</b> comer carne</span>
+              <span><b>${icone('sight')}</b> troca a luneta</span><span><b>${icone('use')} USAR</b> veículo / baú</span>
+              <span><b>${icone('inv')} INV</b> inventário</span><span><b>${icone('chat')}</b> chat da sala</span>
             </div>
             <div class="brKeysToque" style="font-size:11px;opacity:.7;margin-top:4px">
-              USAR, granada, kit e carne só aparecem quando há o que usar.</div>
+              USAR, granada, kit, carne e luneta só aparecem quando há o que usar.</div>
             <div class="brKeys brKeysVr">
               <span><b>analógico esq.</b> andar · clique corre</span><span><b>analógico dir.</b> girar · para baixo agacha</span>
               <span><b>gatilho dir.</b> atirar</span><span><b>gatilho esq.</b> mirar</span>

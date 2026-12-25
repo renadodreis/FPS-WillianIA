@@ -2064,13 +2064,6 @@
       }
       // dirigindo ou voando a tecla é de SAIR (js/interact.js): um aperto, uma coisa
       if (e.code === 'KeyE' && S.phase === 'PLAY' && !MP.player.dead && !MP.state.paused && aPe()) tryOpenCrate();
-      if (S.phase === 'PLAY') {
-        if (e.code === 'Digit4') G.switchWeapon(3);
-        if (e.code === 'Digit5') G.switchWeapon(4);
-        if (e.code === 'Digit6') G.switchWeapon(KNIFE);
-        if (e.code === 'Digit7') G.switchWeapon(6); // SNIPER "AGULHA"
-        if (e.code === 'Digit8') G.switchWeapon(7); // ESCOPETA "RAJADA"
-      }
     });
 
     /* posse de veículo arbitrada no servidor (mata a corrida do "mesmo carro") */
@@ -2642,11 +2635,9 @@
       promptAcc += dt;
       if (promptAcc > 0.15) {
         promptAcc = 0;
-        if (S.phase === 'PLAY' && !MP.player.dead) {
-          const c = aPe() && nearestCrate();
-          if (c) UI.hint(`<b style="color:#ffd76a">${nomeDoControle('use')}</b> — ABRIR BAÚ`);
-          else if (UI.hintBox.innerHTML.includes('ABRIR BAÚ')) UI.hint('');
-        }
+        // o `else` vale em toda fase: quem morria ao lado do baú assistia com a dica na tela
+        if (window.__BR_bauPerto) UI.hint(`<b style="color:#ffd76a">${nomeDoControle('use')}</b> — ABRIR BAÚ`);
+        else if (UI.hintBox.innerHTML.includes('ABRIR BAÚ')) UI.hint('');
       }
       /* PERF: baú a mais de 260 m nem entra no pipeline (65 baús × 8 meshes
          somavam ~240 draw calls extras olhando o mapa). Cadência de 0,5 s. */
@@ -2661,6 +2652,8 @@
         UI.pillAlive.innerHTML = `👥 <b>${S.aliveCount}</b> vivos · ☠ <b>${S.myKills}</b>`;
         UI.pillZone.textContent = zc.label || '—';
         UI.pillZone.className = 'pill' + (zc.shrinking ? ' warn' : '');
+        // sem gás, o mapa e a pílula dele são caixas vazias (o CSS do celular os esconde)
+        document.documentElement.classList.toggle('semgas', !!S.plan && (S.plan.gas === 'off' || !S.plan.zone.length));
         drawZoneMap();
       }
     }

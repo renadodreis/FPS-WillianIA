@@ -63,6 +63,7 @@ import { createNight } from './js/night.js';
 import { createSkeletons } from './js/skeletons.js';
 import { createAlien } from './js/alien.js';
 import { createInteract } from './js/interact.js';
+import { criarInventario } from './js/inventario.js';
 import { createPrewarm } from './js/prewarm.js';
 import { createResolutionScaler } from './js/adaptivequality.js';
 import { installFastSAP } from './js/sapbroadphase.js';
@@ -1466,11 +1467,14 @@ scene.add(camera); // necessário p/ renderizar filhos da câmera (a arma)
 
 const { weaponRoot, weaponKick, arsenal, knuckleMat } = createWeapons({ camera });
 const WeaponRig = createWeaponRig({ arsenal, camera, weaponRoot });
-function unlockWeapon(i, msg) {
+/* `de` = de onde ela veio ("segredo: ..."). Como equipar sai daqui, na língua do
+   controle em uso: quem chama escrevia "tecla 4" até no celular */
+function unlockWeapon(i, de) {
   if (!arsenal[i].locked) return;
   arsenal[i].locked = false;
   SFX.unlock();
-  showBanner(`${arsenal[i].name} DESBLOQUEADA<small>${msg || 'pressione ' + (i + 1) + ' para equipar'}</small>`, 4200);
+  const como = { toque: 'toque no cartão da arma', quest: 'B: trocar de arma' }[aparelhoEmUso()] || `tecla ${i + 1} para equipar`;
+  showBanner(`${arsenal[i].name} DESBLOQUEADA<small>${de && !/tecla \d/.test(de) ? `${de} · ` : ''}${como}</small>`, 4200);
   updateSlotsHUD();
 }
 let gun = arsenal[0];
@@ -1515,7 +1519,7 @@ function muzzleFlash(scale = 1) {
    pra frente). No desktop o <span> é inline sem estilo — layout idêntico. */
 function updateSlotsHUD() {
   ui.slots.innerHTML = arsenal.map((w, i) =>
-    `<div class="slot${w === gun ? ' active' : ''}" style="${w.locked ? 'opacity:.35' : ''}"><b>${i + 1}</b>${w.locked ? '🔒 ' : ''}<span class="wn">${w.name}</span></div>`).join('');
+    `<div class="slot${w === gun ? ' active' : ''}${w.locked ? ' tranc' : ''}"><b>${i + 1}</b>${w.locked ? '🔒 ' : ''}<span class="wn">${w.name}</span></div>`).join('');
 }
 function switchWeapon(idx) {
   if (arsenal[idx] === gun || state.driving) return;
@@ -1570,6 +1574,7 @@ const justPressed = new Set();
 window.addEventListener('keydown', e => {
   // digitando num campo (nick, chat, código do anfitrião): o jogo não captura teclas
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (e.code === 'Tab' && e.altKey) return;   // Alt+Tab troca de janela, não abre o inventário
   if (e.code === 'Space' || e.code === 'ControlLeft' || e.code === 'Tab') e.preventDefault();
   if (!keys[e.code]) justPressed.add(e.code);
   keys[e.code] = true;
@@ -1739,7 +1744,7 @@ function setPaused(p) {
    desktop. Ver js/touchcontrols.js.
    ================================================================ */
 const Touch = createTouchControls({ isMobile: __mobile, mouse, state, setPaused, settings: SETTINGS,
-  /* C7: armas como ícones tocáveis — qualquer arma em UM toque, pelo índice */
+  /* C7: cartão da arma e leque — qualquer arma em UM gesto, pelo índice */
   arsenal, armaAtiva: () => arsenal.indexOf(gun), trocarArma: i => switchWeapon(i),
   /* C8: o botão aparece quando serve. USAR = a MESMA condição que acende o
      #prompt (js/interact.js escreve a opacidade) ou o baú do BR ao alcance. */
@@ -1748,19 +1753,16 @@ const Touch = createTouchControls({ isMobile: __mobile, mouse, state, setPaused,
     if (act === 'eat') return inventory.meat > 0;
     if (act === 'med') return inventory.medkits > 0;
     if (act === 'nade') return inventory.nades > 0;
+    if (act === 'sight') return podeAgora().mira;
     return true;
   } });
 /* HUD com nome de TECLA: no celular não existe "E". Só o JS resolve texto (o
    CSS não reescreve conteúdo), e o botão equivalente se chama USAR. */
 if (__mobile) {
-  // os espaços em volta do "·" são os MESMOS &nbsp; do index.html
-  /* "[TAB]" no título do inventário é a mesma promessa vazia: o painel abre e
-     fecha pelo BOTÃO INV. Dentro de #hud (pointer-events: none) ele nunca
-     recebe o dedo — sem essa linha parece um modal que ignora o toque. */
   const invTitle = ui.invPanel.querySelector('h3');
-  if (invTitle) invTitle.textContent = 'INVENTÁRIO  ·  BOTÃO INV FECHA';
+  if (invTitle) invTitle.textContent = 'INVENTÁRIO';
   const speedoHint = ui.speedo.querySelector('small');
-  if (speedoHint) speedoHint.textContent = 'KM/H  ·  USAR PARA SAIR';
+  if (speedoHint) speedoHint.textContent = 'KM/H';   // como sair, diz o aviso logo acima
 }
 
 /* ================================================================
@@ -2724,7 +2726,8 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
   weaponKick.position.z = recoil.kickZ;
   weaponKick.position.y = -slap * 0.03;
   weaponKick.rotation.x = recoil.kickRot + slap * 0.07;
-  weaponRoot.visible = !state.driving && !state.flying && scopedK < 0.85; // na luneta, vê só o retículo
+  // na luneta, vê só o retículo; quem assiste não segura a arma de quem morreu
+  weaponRoot.visible = !state.driving && !state.flying && scopedK < 0.85 && !window.__BR_espectador;
 
   // modelos GLB: animações embutidas da arma + rig de miras/mecanismos + IK
   WeaponRig.update(dt, t, gun, adsT);
@@ -3509,19 +3512,15 @@ function fire(t) {
   }
 }
 
+// as oito do arsenal, nos dois modos: no solo, da 4 à 8 só chegava pela roda do mouse
+const TECLAS_DE_ARMA = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8'];
 function shootUpdate(dt, t) {
   updateReload(t);
   if (justPressed.has('KeyR')) startReload(t);
-  if (justPressed.has('Digit1')) switchWeapon(0);
-  if (justPressed.has('Digit2')) switchWeapon(1);
-  if (justPressed.has('Digit3')) switchWeapon(2);
+  for (let i = 0; i < TECLAS_DE_ARMA.length; i++) if (justPressed.has(TECLAS_DE_ARMA[i])) switchWeapon(i);
   if (justPressed.has('KeyQ')) useMedkit(t);
   if (justPressed.has('KeyF')) eatMeat();
-  if (justPressed.has('Tab')) {
-    const open = !ui.invPanel.classList.contains('open');
-    ui.invPanel.classList.toggle('open', open);
-    if (open) Interact.renderInv();
-  }
+  if (justPressed.has('Tab')) Inventario.alternar();
   if (justPressed.has('KeyT')) { // troca o acessório de mira (só armas com 2+ miras)
     const s = WeaponRig.cycleSight(gun);
     if (s) {
@@ -3999,6 +3998,9 @@ const Interact = createInteract({ heightAt, SFX, scene, csmMat, Structures, ui, 
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
   Pickups,
 });
+const Inventario = criarInventario({ painel: ui.invPanel, lista: ui.invList, isMobile: __mobile, pintarDesktop: Interact.renderInv,
+  state, mouse, player, inventory, arsenal, armaAtiva: () => arsenal.indexOf(gun), trocarArma: i => switchWeapon(i),
+  miras: () => WeaponRig.miras(gun), aoArrastar: e => Touch.assumir(e) });
 /* A arma na mão e o alvo de interação marcado no MUNDO: em VR não existe centro
    de tela onde pendurar retículo nem dica de "aperte E". */
 const XRArma = createXrWeapon({ THREE, WeaponRig, arsenal });
@@ -5021,6 +5023,7 @@ function tick(forceDt) {
   /* toque: volante binário do carro/heli + posição do analógico na tela.
      Antes da simulação porque js/car.js e js/heli.js leem `keys`. */
   Touch.frame(state.driving || state.flying);
+  Inventario.quadro();
 
   /* simulação */
   Env.update(dt, t);
@@ -6162,6 +6165,7 @@ window.__game = {
   soltarEntrada, // br-game.js: abrir o chat solta teclas, mouse e dedos (C10)
   isMobile: __mobile, // br-game.js pula o pointer lock com isto (script clássico)
   Touch,              // QA: núcleo do toque, elementos e estado do analógico
+  Inventario,         // QA: a bandeja do celular e o painel do desktop
   AimAssist,          // QA: assistência de mira do toque (last = saída do último frame)
   Oclusao,            // QA: o que a tela desenha e a bala não conhece (estado(), prontoJa())
   Reticula,           // QA: retícula vermelha (last = motivo do último quadro; a medida é a cor da cruz)
