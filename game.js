@@ -3868,7 +3868,9 @@ function carCameraUpdate(dt) {
    ================================================================ */
 const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
 function setTimeScale(v) { timeScale = v; }
-const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, obstaclesNear, WATER_LEVEL, state, arsenal, addScore, ganhar, avisar, liberarArma, anotarAbate, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
+/* no celular quem diz como comer é o botão, que acende com a primeira carne */
+const comoComer = () => (aparelhoEmUso() === 'pc' ? ` (${Passos.controle('eat', 'pc')} para comer)` : '');
+const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, obstaclesNear, WATER_LEVEL, state, arsenal, addScore, ganhar, avisar, liberarArma, anotarAbate, comoComer, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
 const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state, Veiculos });
 

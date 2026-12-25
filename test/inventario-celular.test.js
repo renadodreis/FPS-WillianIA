@@ -301,6 +301,22 @@ describe('inventário no computador', { skip: !CHROME && 'Chrome não encontrado
     assert.equal((await ler()).opaca, 0, 'quatro segundos depois a lista continua na tela');
   });
 
+  /* aqui há tecla, e o aviso a ensina: a que o JOGADOR escolheu, não sempre o F */
+  it('pegar carne diz a tecla de comer que está valendo', async () => {
+    const pegar = () => h.play(async () => {
+      const G = window.__game, P = G.player.pos;
+      G.inventory.meat = 0; G.Pickups.spawn({ x: P.x, y: P.y, z: P.z }, 'meat');
+      for (let i = 0; i < 40 && !G.inventory.meat; i++) window.QA.tick(1);
+      const lido = ['centerMsg', 'itensGanhos'].map(id => document.getElementById(id)?.textContent || '').find(t => /carne/.test(t));
+      G.inventory.meat = 0; G.MP?.updateInvHUD?.(); return lido;
+    });
+    assert.equal(await pegar(), '+ carne (F para comer)');
+    await h.play(() => localStorage.setItem('callofai_keys', JSON.stringify({ eat: 'KeyZ' })));
+    await sleep(3400);   // o aviso anterior sai da tela e o nome guardado vence
+    try { assert.equal(await pegar(), '+ carne (Z para comer)'); }
+    finally { await h.play(() => localStorage.removeItem('callofai_keys')); }
+  });
+
   it('1 a 8 põem na mão as oito armas também no solo', async () => {
     await h.play(() => { for (const w of window.__game.arsenal) w.locked = false; });
     const r = [];

@@ -137,6 +137,29 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
     }
   });
 
+  /* o aviso dizia "+ carne (F para comer)" no telefone. Aqui a carne cai aos pés e é
+     PEGA de verdade; lê-se tudo o que está pintado na tela */
+  it('dada a carne pega do chão, então o aviso não cita tecla e quem diz como comer é o botão', async () => {
+    const r = await play(async vazioSrc => {
+      new Function(`return (${vazioSrc})`)()();
+      const QA = window.QA, G = QA.G, P = G.player.pos;
+      G.Pickups.spawn({ x: P.x, y: P.y, z: P.z }, 'meat');
+      for (let i = 0; i < 40 && !G.inventory.meat; i++) QA.tick(1);
+      QA.tick(1);
+      await new Promise(f => setTimeout(f, 350));   // o aviso entra com transição
+      const lidos = ['centerMsg', 'itensGanhos', 'banner'].map(id => document.getElementById(id))
+        .filter(e => e && +getComputedStyle(e).opacity > 0.05 && e.textContent.trim()).map(e => e.textContent.trim());
+      const out = { carne: G.inventory.meat, lidos, botao: window.TQC.visivel('eat') };
+      G.inventory.meat = 0; QA.MP.updateInvHUD(); QA.tick(2);
+      return out;
+    }, vazio.toString());
+    assert.equal(r.carne, 1, 'cenário inválido: a carne não foi pega');
+    const aviso = r.lidos.find(t => /carne/i.test(t));
+    assert.ok(aviso, `cenário inválido: nenhum aviso de carne na tela (${JSON.stringify(r.lidos)})`);
+    assert.equal(aviso, '+ carne', `no telefone o aviso diz "${aviso}"`);
+    assert.equal(r.botao, true, 'pegou carne e o botão COMER não apareceu');
+  });
+
   it('dada cada arma, então a LUNETA aparece em 1 quadro só na que tem mira para trocar — e o lugar dela vira MIRA nas outras', async () => {
     const r = await play(vazioSrc => {
       new Function(`return (${vazioSrc})`)()();

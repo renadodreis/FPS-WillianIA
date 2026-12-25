@@ -34,7 +34,8 @@ export function createPickups(deps) {
     /* tela: a linha do que se ganhou, o aviso do prêmio e a nota no abate (js/avisosdetela.js) */
     ganhar = lista => centerMsg(lista.map(([, n, diz]) => diz(n)).join(' · '), 900),
     avisar = ({ titulo, sub }) => showBanner(sub ? `${titulo}<small>${sub}</small>` : titulo, 4200),
-    liberarArma = () => '', anotarAbate = () => {} } = deps;
+    liberarArma = () => '', anotarAbate = () => {},
+    comoComer = () => '' } = deps;   // " (F para comer)", só onde há tecla
   const sorte = sorteador(worldSeed ^ 0x10075E);
   /* Receita fundida por TIPO de drop: os 26 do pool montam os mesmos 5
      modelos, então a geometria mesclada é a mesma pra todos (`cache` de
@@ -283,7 +284,7 @@ export function createPickups(deps) {
   /* ---- PEGAR ---- */
   const FRASE = {
     ammo: n => `+${n} munição`, med: n => `+${n} ${n > 1 ? 'kits médicos' : 'kit médico'}`, vida: () => '+ vida', nade: n => (n > 1 ? `+${n} granadas` : '+ granada'),
-    meat: n => (n > 1 ? `+${n} carnes` : '+ carne (F para comer)'), pts: n => `+${n} pts`,
+    meat: n => (n > 1 ? `+${n} carnes` : `+ carne${comoComer()}`), pts: n => `+${n} pts`,
   };
   const ferido = () => player.health < player.maxHealth;
   function cabe(tipo) {
