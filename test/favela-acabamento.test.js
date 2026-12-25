@@ -40,6 +40,7 @@
    h. `nova` sem olhar o que há por perto (js/favelafachada.js): a mesma arte a 1,6 m;
    i. cúpula e planta de dentro sem DENTRO: 36 e 54 triângulos na luz da rua; j. sem os pratos da escadaria: 15 metros no escuro;
    k. pé da parabólica a 85 cm da laje (js/favelaenfeites.js): 105 pés no ar.
+   l. sem a rampa das escadarias largas (`montar`, js/favela.js): a bota dentro do degrau em 4 369 de 7 150 pontos, até 31 cm.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -154,6 +155,17 @@ describe('Morro do Vagalume: o acabamento', () => {
     nada(q => lances(q).flatMap(({ a, b, em, r }) => passos(0.2, 0.85, 0.1).flatMap(k => passos(0.4, 1.8, 0.15).flatMap(h => {          // de 40 cm antes do pé até o alto, paralelo à subida: só se bate no que o corpo também sente
       const [o, p] = (r.y1 > r.y0 ? [a - 0.4, b - 0.05] : [b + 0.4, a + 0.05]).map(u => { const [x, z] = em(u, k); return [x, r.y0 + (r.y1 - r.y0) * (u - a) / (b - a) + h, z]; }), D = Math.hypot(...p.map((v, i) => v - o[i])), [d, quem] = q.L.reta(o, p.map((v, i) => (v - o[i]) / D), D); return quem && !q.solido(o.map((v, i) => v + (p[i] - v) / D * d), 0.05) ? [`pele ${quem.pele} a ${(d - 0.4).toFixed(1)} m do pé, ${onde(q, quem.meio)}`] : [];
     }))));
+  });
+  it('na escadaria larga e na viela, a bota fica no degrau que se vê, e não dentro dele', t => {
+    for (const q of M) {
+      const { s, m, H, L, solido } = q, l = [];
+      const pe = (x, z) => { let g = H(x, z); for (const p of m.pisos) if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) { const y = p.ramp ? p.y0 + (p.y1 - p.y0) * (p.axis === 'x' ? (x - p.x0) / (p.x1 - p.x0) : (z - p.z0) / (p.z1 - p.z0)) : p.y; if (y > g && y <= H(x, z) + 0.65) g = y; } return g; };
+      for (const e of m.escadarias) for (const x of passos(e.x0 + 0.03, e.x1, 0.07)) for (const k of [0.15, 0.35, 0.5, 0.65, 0.85]) {
+        const z = e.z0 + 0.45 + (e.z1 - e.z0 - 0.9) * k, y = pe(x, z), d = L.piso(x, z, y + 0.6)[0] - y; if (![0.3, 1, 1.7].some(h => solido([x, y + h, z]))) l.push([Math.abs(d), `${(d * 100).toFixed(0)} cm na ${e.uso} em ${x.toFixed(1)}; ${z.toFixed(1)}`]);
+      }
+      l.sort((a, b) => b[0] - a[0]); const fora = l.filter(v => v[0] > 0.12);
+      t.diagnostic(`${s}: ${l.length} pontos em ${m.escadarias.length} escadarias, pior ${l[0][1]}`); assert.ok(m.escadarias.length > 10, 'cenário'); assert.deepEqual(fora.slice(0, 4).map(v => v[1]), [], `semente ${s}: ${fora.length} de ${l.length} pontos`);
+    }
   });
   it('a escada que se põe como móvel leva a algum piso', () => nada(({ m, desenho }) => desenho.moveis.filter(q => {
     const alturas = [...new Set((q.caixas || []).map(c => +c.y1.toFixed(2)))].sort((a, b) => a - b), sobe = alturas.slice(1).filter((v, i) => v - alturas[i] > 0.15 && v - alturas[i] < 0.5).length > 4, c = sobe && q.caixas.reduce((a, b) => (b.y1 > a.y1 ? b : a));

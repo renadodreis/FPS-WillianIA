@@ -20,6 +20,7 @@ import { Obra, E, clamp } from './favelaobra.js';
 import { PELE as P, TRACO as T, CIMENTO, pilhaDePeles, mapaDeLuz, peleDaFavela } from './pelefavela.js';
 import { atlasDaFavela } from './favelaatlas.js';
 import { moveisDaFavela, doEixo } from './favelamoveis.js';
+import { degrausDaEscadaria, folgaDaEscadaria, topoDaEscadaria } from './favela.js';
 import { SOBE, deQuintal, jeitoDaCasa, paredes } from './favelaparede.js';
 import { fachadas } from './favelafachada.js';
 import { desenharMoveis } from './favelapecas.js';
@@ -299,8 +300,8 @@ const VIELAS = [MOSAICO, [0xd9568f, 0xf0ead8], [0x2466b0, 0xf0ead8], [0xf2b81f, 
 function escadarias(K) {
   const { casca, B, heightAt, montada } = K; let v = 0;
   for (const q of montada.escadarias || []) {
-    const principal = q.uso === 'principal', cores = principal ? MOSAICO : VIELAS[v++ % VIELAS.length], folga = principal ? 0.45 : 0.02, z0 = q.z0 + folga, z1 = q.z1 - folga, zc = (z0 + z1) / 2, o = casca[B(zc)];
-    const n = Math.max(1, Math.round((q.y1 - q.y0) / (principal ? 0.15 : 0.18))), alt = x => Math.max(heightAt(x, z0 + 0.05), heightAt(x, zc), heightAt(x, z1 - 0.05)) + 0.05, em = i => q.x0 + (q.x1 - q.x0) * i / n;
+    const principal = q.uso === 'principal', cores = principal ? MOSAICO : VIELAS[v++ % VIELAS.length], folga = folgaDaEscadaria(q), z0 = q.z0 + folga, z1 = q.z1 - folga, zc = (z0 + z1) / 2, o = casca[B(zc)];
+    const n = degrausDaEscadaria(q), alt = x => topoDaEscadaria(q, x, heightAt), em = i => q.x0 + (q.x1 - q.x0) * i / n;
     let y = alt(q.x0);
     for (let i = 0; i < n; i++) {
       const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));

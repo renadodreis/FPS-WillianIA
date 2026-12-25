@@ -874,6 +874,13 @@ export const livreParaMovel = (montada, caixa) => estorvoDoMovel(montada, caixa)
 
 /* dois pisos na mesma cota viram um só quando um cabe no outro, quando juntos são um retângulo, ou quando um chega
    ao fim do outro só por cima do que já é piso: é o patamar da escada, entre a laje dela e a da casa ao lado */
+/* a escadaria larga: quantos degraus, a sobra de cada lado e o topo do degrau em cima do relevo. O desenho (js/faveladesenho.js) e o piso leem daqui */
+export const degrausDaEscadaria = q => Math.max(1, Math.round((q.y1 - q.y0) / (q.uso === 'principal' ? 0.15 : 0.18)));
+export const folgaDaEscadaria = q => (q.uso === 'principal' ? 0.45 : 0.02);
+export function topoDaEscadaria(q, x, heightAt) {
+  const f = folgaDaEscadaria(q), z0 = q.z0 + f, z1 = q.z1 - f;
+  return Math.max(heightAt(x, z0 + 0.05), heightAt(x, (z0 + z1) / 2), heightAt(x, z1 - 0.05)) + 0.05;
+}
 function juntarPisos(pisos) {
   const igual = (a, b) => Math.abs(a - b) < 1e-6;
   const ePiso = (y, x0, x1, z0, z1) => pisos.filter(q => !q.ramp && igual(q.y, y) && q.z0 <= z0 && q.z1 >= z1 - 1e-6).sort((a, b) => a.x0 - b.x0).reduce((x, q) => (q.x0 <= x + 1e-6 ? Math.max(x, q.x1) : x), x0) >= x1 - 1e-6;
@@ -904,6 +911,12 @@ function montar(fav, heightAt) {
     { x0: 500.2, x1: 514.8, z0: 20, z1: 25, eixo: 'x', y0: y0 + 16.88, y1: y0 + 23.02, uso: 'alto' },
     ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + (v.f.baixo ? v.a : O.cume(v.x0, v.x0, v.z0, v.z1)), y1: y0 + v.b, uso: 'viela' }))];
   juntarPisos(O.pisos);
+  /* os degraus largos ficam por cima do relevo, e quem andava nele tinha a bota 14 cm dentro deles (até 31): o corpo anda numa
+     rampa no meio dos degraus, como nas escadas de casa. O relevo ali é reto, então basta uma por escadaria */
+  for (const q of escadarias) {
+    const alto = [q.x0, q.x1].map(x => topoDaEscadaria(q, x, heightAt)), meio = (alto[1] - alto[0]) / degrausDaEscadaria(q) / 2;
+    O.pisos.push({ x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1, ramp: true, axis: 'x', y0: alto[0] + meio, y1: alto[1] + meio, escadaria: true });
+  }
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
     lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, bocas, ladeiras, arrimos, frades: L.frades, marcos: { ...L.marcos, torre }, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
   reservas.set(montada, () => reservar(montada, fav, heightAt));
