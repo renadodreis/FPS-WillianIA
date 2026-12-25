@@ -31,7 +31,7 @@ export function lugar(o, m) {
     },
     tampo(nome, y, x0, x1, z0, z1, e) { const uv = uvDaArte(nome); o.quad(w(x0, y, z1), w(x1, y, z1), w(x1, y, z0), w(x0, y, z0), e, uv); },
     quad(a, b, c_, d, e, uv, sombra) { o.quad(w(...a), w(...b), w(...c_), w(...d), e, uv, sombra); },
-    folha(a, b, c_, d, e, uv, sombra, n) { const f = [w(...a), w(...b), w(...c_), w(...d)], [p, q, r] = f, alto = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0; o.quad(...(alto ? f : [f[1], f[0], f[3], f[2]]), e, uv, sombra, n); },     // só o lado de cima
+    folha(a, b, c_, d, e, uv, sombra, n) { const f = [w(...a), w(...b), w(...c_), w(...d)], [p, q, r] = f, alto = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]) > 0; o.quad(...(alto ? f : [f[1], f[0], f[3], f[2]]), e, alto || !uv ? uv : [uv[2], uv[1], uv[0], uv[3]], sombra, n); },     // só o lado de cima
     /* folha de pano: os dois lados */
     pano(a, b, c_, d, e, uv, sombra, n) { o.quad(w(...a), w(...b), w(...c_), w(...d), e, uv, sombra, n); o.quad(w(...b), w(...a), w(...d), w(...c_), e, uv && [uv[2], uv[1], uv[0], uv[3]], false, n); },
     cil(x, z, r0, r1, y0, y1, n, e, op) { const a = w(x, 0, z); o.cilindro(a[0], a[2], r0, r1, m.y + y0, m.y + y1, n, e, op); },
@@ -66,9 +66,9 @@ const claro = (hex, k) => { const f = s => clamp(Math.round((hex >> s & 255) * k
 function folhagem(q, y, alto, n, sem, cor = 0x3f7a34, x = 0, z = 0) {
   const r = sorteio(sem * 77 + 5);
   for (let i = 0; i < n; i++) {
-    const a = i / n * PI * 2 + r() * 0.8, l = alto * (0.7 + r() * 0.5), c = Math.cos(a), s = Math.sin(a), g = 0.05 + r() * 0.04, e = E(P.LISO, claro(cor, 0.8 + r() * 0.6), { sem: sem + i * 9, ao0: 0.7 });
+    const a = i / n * PI * 2 + r() * 0.8, l = alto * (0.7 + r() * 0.5), c = Math.cos(a), s = Math.sin(a), g = 0.05 + r() * 0.04, e = E(P.LISO, claro(cor, 0.8 + r() * 0.6), { sem: sem + i * 9, ao0: 0.7, tr: T.VENTO });
     const p = [[x - s * g, y, z + c * g], [x + s * g, y, z - c * g], [x + c * l * 0.5 + s * g, y + l * 0.75, z + s * l * 0.5 - c * g], [x + c * l * 0.62, y + l, z + s * l * 0.62]];
-    q.pano(p[0], p[1], p[2], p[3], e);
+    q.pano(p[0], p[3], p[2], p[1], e, [0, i * 0.13, 0.8, i * 0.13]);
   }
 }
 /* pé de mesa e de cadeira: só as duas faces de fora (são centenas) */
@@ -117,7 +117,7 @@ export const DESENHO = {
   botijao(q, d) { const e = d(P.LISO, 0x2f6ea6); q.cil(0, 0, 0.18, 0.18, 0.02, 0.32, 6, e, { tampa: null }); q.cil(0, 0, 0.18, 0.09, 0.32, 0.43, 6, e, { tampa: null }); q.cil(0, 0, 0.11, 0.10, 0.41, 0.52, 3, d(P.LISO, 0x9aa0a4)); },
   engradado(q, d) { const c = [0xc8321f, 0xf0b400, 0x2f6da8][q.m.semente % 3], e = d(P.LISO, c); q.cx(-0.22, 0.22, 0, 0.27, -0.16, 0.16, e, { sem: 'BT' }); q.cx(-0.21, 0.21, 0.29, 0.56, -0.155, 0.155, e, { topo: d(P.LISO, 0x2a1c10) }); for (const [x, z] of [[-0.1, 0.05], [0.08, -0.04]]) q.cil(x, z, 0.03, 0, 0.55, 0.68, 3, d(P.LISO, 0x5a3a18, T.POLIDO), { tampa: null }); },
   pneu(q, d) {
-    for (let k = 0; k < 3; k++) q.cil((k - 1) * 0.02, 0, 0.29, 0.31, k * 0.19, k * 0.19 + 0.185, 7, d(P.LISO, k === 2 && q.m.semente % 2 ? 0xe6e0d2 : 0x232326), { tampa: k === 2 ? d(P.LISO, 0x1b1b1d) : null });
+    for (let k = 0; k < 3; k++) q.cil((k - 1) * 0.02, 0, 0.29, 0.31, k * 0.19, k * 0.19 + 0.185, 8, d(P.LISO, k === 2 && q.m.semente % 2 ? 0xe6e0d2 : 0x232326), { tampa: k === 2 ? d(P.LISO, 0x1b1b1d) : null });
     q.tampa(0.02, 0.557, 0, 0.16, 5, d(P.LISO, 0x050505)); if (q.m.semente % 2) folhagem(q, 0.55, 0.5, 4, q.m.semente);
   },
   lixeira(q, d) { const c = [0x3f6b4a, 0x5a5e62, 0x2f5f8a][q.m.semente % 3]; q.cil(0, 0, 0.20, 0.25, 0, 0.70, 8, d(P.LISO, c), { tampa: null }); q.cil(0, 0, 0.26, 0.24, 0.70, 0.76, 8, d(P.LISO, claro(c, 1.2))); },
@@ -161,7 +161,7 @@ export const DESENHO = {
   poste(q, d, K) {
     const e = E(P.CONCRETO, 0xb4aca0), m = d(P.MADEIRA, 0x6e4a2c, T.GIRA); q.cil(0, 0, 0.13, 0.09, -0.4, 6.6, 6, e, { sombra: true, tampa: null });
     q.cx(-0.75, 0.75, 6.05, 6.15, -0.06, 0.06, m, { sem: 'TLO' }); q.cx(-0.5, 0.5, 5.35, 5.43, -0.05, 0.05, m, { sem: 'TLO' });
-    if (q.m.trafo) q.cil(0.0, 0.32, 0.22, 0.22, 4.7, 5.35, 7, d(P.LISO, 0x9aa09c));
+    if (q.m.trafo) q.cil(0.0, 0.32, 0.22, 0.22, 4.7, 5.35, 8, d(P.LISO, 0x9aa09c));
     q.vara([0, 4.9, 0], [0, 5.25, 0.95], 0.03, d(P.LISO, 0x8f9496)); q.cx(-0.09, 0.09, 5.16, 5.26, 0.82, 1.22, d(P.LISO, 0x8f9496)); q.cx(-0.07, 0.07, 5.15, 5.2, 0.86, 1.20, E(P.LISO, 0xffb347, { luz: 1 }), { sem: 'TLONS' });
     const l = q.w(0, 5.1, 1.0); K.halos.push(l[0], l[1], l[2], 1.0, 0.60, 0.22, 1.7); K.lampadas.push({ x: l[0], y: l[1], z: l[2], cor: [1.0, 0.56, 0.20], raio: 9, forca: 1.15 });
   },
@@ -201,7 +201,7 @@ export const DESENHO = {
   },
   /* amendoeira de praça: copa em andares, larga e chata */
   arvore(q, d) {
-    const t = d(P.CONCRETO, 0x7a6248), so = { sombra: true, tampa: null }; q.cil(0, 0, 0.26, 0.17, -0.1, 2.7, 7, t, so);
+    const t = d(P.CONCRETO, 0x7a6248), so = { sombra: true, tampa: null }; q.cil(0, 0, 0.26, 0.18, -0.1, 2.7, 8, t, so);
     for (const [x, z] of [[1.1, 0.5], [-0.9, 0.8], [-0.3, -1.1]]) q.vara([0, 2.3, 0], [x, 3.7, z], 0.08, t, true);
     for (const [x, y, z, r, h, c] of [[0.9, 3.7, 0.5, 1.7, 0.62, 0x4f8a3a], [-1.0, 3.9, 0.7, 1.6, 0.6, 0x5c9a42], [-0.2, 4.0, -1.2, 1.6, 0.6, 0x477f36], [0, 4.7, 0, 1.6, 0.75, 0x66a548]]) q.bola(x, y, z, r, h, r, d(P.FOLHA, c), 9, true);
   },
@@ -283,11 +283,11 @@ export const DESENHO = {
   },
   palmeira(q, d) {
     const h = 5.4, r = sorteio(q.m.semente * 31 + 7), t = d(P.MADEIRA, 0x9a8462), s = { sombra: true, tampa: null };
-    q.cil(0, 0, 0.19, 0.13, -0.1, 0.6, 6, t, s); q.cil(0, 0, 0.13, 0.11, 0.6, h, 6, t, s); q.cil(0, 0, 0.13, 0.20, h - 0.45, h - 0.1, 5, d(P.LISO, 0x7a8a48), { tampa: null });
+    q.cil(0, 0, 0.19, 0.13, -0.1, 0.6, 8, t, s); q.cil(0, 0, 0.13, 0.11, 0.6, h, 8, t, s); q.cil(0, 0, 0.13, 0.20, h - 0.45, h - 0.1, 5, d(P.LISO, 0x7a8a48), { tampa: null });
     for (let i = 0; i < 8; i++) {
-      const a = i / 8 * PI * 2 + r() * 0.3, L = 1.9 + r() * 0.6, c = Math.cos(a), n = Math.sin(a), sobe = i % 2 ? 0.55 : 0.15, e = E(P.LISO, [0x4f8f3a, 0x63a548, 0x3f7a30][i % 3], { sem: i * 23, ao0: 0.8 });
+      const a = i / 8 * PI * 2 + r() * 0.3, L = 1.9 + r() * 0.6, c = Math.cos(a), n = Math.sin(a), sobe = i % 2 ? 0.55 : 0.15, e = E(P.LISO, [0x4f8f3a, 0x63a548, 0x3f7a30][i % 3], { sem: i * 23, ao0: 0.8, tr: T.VENTO });
       const p = (k, g, y) => [c * L * k - n * g, h + 0.1 + y, n * L * k + c * g], anel = [[0, 0.06, 0], [0.5, 0.26, sobe], [1, 0.03, sobe - 0.95]];
-      for (let j = 0; j < 2; j++) { const [k0, g0, y0] = anel[j], [k1, g1, y1] = anel[j + 1]; for (const l of [-1, 1]) q[j ? 'pano' : 'folha'](p(k0, 0, y0), p(k0, l * g0, y0 - g0 * 0.7), p(k1, l * g1, y1 - g1 * 0.7), p(k1, 0, y1), e, null, true, [c * 0.35 - n * l * 0.4, 0.85, n * 0.35 + c * l * 0.4]); }
+      for (let j = 0; j < 2; j++) { const [k0, g0, y0] = anel[j], [k1, g1, y1] = anel[j + 1]; for (const l of [-1, 1]) q[j ? 'pano' : 'folha'](p(k0, 0, y0), p(k1, 0, y1), p(k1, l * g1, y1 - g1 * 0.7), p(k0, l * g0, y0 - g0 * 0.7), e, [k0 * k0, i * 0.17, k1 * k1, i * 0.17], true, [c * 0.35 - n * l * 0.4, 0.85, n * 0.35 + c * l * 0.4]); }
     }
   },
   carrao(q, d) {
@@ -317,10 +317,10 @@ export const DESENHO = {
   caixadagua(q, d) {
     const c = q.m.cor, so = { sombra: true, tampa: null };
     q.cx(-0.44, 0.44, 0, 0.36, -0.44, 0.44, d(P.TIJOLO, 0xb5613c), { sombra: true, sem: 'BT' });
-    q.cil(0, 0, 0.46, 0.57, 0.34, 1.18, 7, d(P.LISO, c), so); q.cil(0, 0, 0.62, 0, 1.17, 1.38, 7, d(P.LISO, claro(c, 1.12)), so);
+    q.cil(0, 0, 0.53, 0.58, 0.34, 1.18, 8, d(P.LISO, c), so); q.cil(0, 0, 0.62, 0, 1.17, 1.29, 8, d(P.LISO, claro(c, 1.12)), so);
   },
   churrasqueira(q, d) { const e = d(P.TIJOLO, 0xa85638); q.cx(-0.36, 0.36, 0, 0.84, -0.26, 0.26, e); q.cx(-0.18, 0.18, 0.84, 1.28, -0.26, 0.0, e); q.cx(-0.24, 0.24, 0.50, 0.78, 0.255, 0.265, d(P.LISO, 0x14100e), { sem: 'BNLOT' }); q.cx(-0.32, 0.32, 0.84, 0.86, 0.02, 0.25, d(P.LISO, 0x55585a), { sem: 'BNLOS' }); },
-  piscininha(q, d) { q.cil(0, 0, 1.0, 1.0, 0, 0.32, 11, d(P.LISTRA, 0x2f8fc8), { tampa: d(P.LISO, 0x9fd4ea) }); q.cil(0, 0, 0.90, 0.90, 0.32, 0.325, 8, E(P.AGUA, 0x38a8d0, { luz: 0.10 })); },
+  piscininha(q, d) { q.cil(0, 0, 1.0, 1.0, 0, 0.32, 12, d(P.LISTRA, 0x2f8fc8), { tampa: d(P.LISO, 0x9fd4ea) }); q.cil(0, 0, 0.90, 0.90, 0.32, 0.325, 8, E(P.AGUA, 0x38a8d0, { luz: 0.10 })); },
   espera(q, d, K) { const h = 0.55 + (q.m.semente % 4) * 0.15; q.cx(-0.10, 0.10, 0, 1.0, -0.10, 0.10, d(P.CONCRETO, 0xb0a797), { sombra: true }); for (const x of [-0.065, 0.065]) for (const z of [-0.065, 0.065]) { const a = q.w(x, 1.0, z), b = q.w(x * (1 + ((q.m.semente >> 3) % 3) * 0.4), 1.0 + h, z * 1.3); K.fios.push(...a, ...b); } },
   puxadinho(q, d) {
     const s = q.m.semente || 1, tij = s % 3 ? d(P.TIJOLO, 0xb5613c) : d(P.PINTURA, q.m.cor), z = d(s % 2 ? P.ZINCO : P.FIBRO, s % 2 ? 0xa9b0b2 : 0xa8a59a, T.GIRA);

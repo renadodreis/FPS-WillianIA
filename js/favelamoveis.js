@@ -21,11 +21,13 @@ export const doEixo = (heightAt, x, z) => { const e = heightAt && heightAt.pista
 const TINTAS = [0xc8452f, 0x2f6d8c, 0xe0a83a, 0x4d7a4a, 0x7c3f86, 0xb8a88a, 0x3b5f9a, 0xa8432c];
 const sorteio = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
-/* cilindro de raio r: caixas dentro do círculo. O vaso e o botijão são tão finos que uma basta */
-const redondo = (r, y0, y1, f) => (r < 0.2 ? [[0.74, 0.74]] : r < 0.5 ? [[0.86, 0.48], [0.48, 0.86]] : [[0.90, 0.36], [0.36, 0.90], [0.68, 0.68]]).map(([a, b]) => [-r * a, r * a, y0, y1, -r * b, r * b, f]);
+/* cilindro desenhado com N lados e raio R (o mais fino, se afunila): caixas com a quina NO polígono, nenhuma para
+   fora. Com a quina no círculo a caixa sobrava do desenho e a bala parava no ar. Os ângulos dividem sen² em partes
+   iguais, que é o que deixa a fresta entre as caixas menor: 5 cm no barril, 7 na caixa d'água, 9 no tanque grande */
+const redondo = (R, N, y0, y1, f) => { const n = R < 0.18 ? 1 : R < 0.35 ? 2 : R < 0.7 ? 3 : R < 1.2 ? 5 : 10, g = 2 * PI / N; return Array.from({ length: n }, (_, i) => { const t = Math.asin(Math.sqrt((i + 1) / (n + 1))), r = 0.99 * R * Math.cos(g / 2) / (N % 4 ? 1 : Math.cos(t % g - g / 2)), a = r * Math.cos(t), b = r * Math.sin(t); return [-a, a, y0, y1, -b, b, f]; }); };
 const BALA = { noCollide: true }, CORPO = { noBullet: true };
 /* a caixa d'água da comunidade em cima de quatro pés de altura `pe` */
-const tanque = pe => ({ l: 4.0, p: 4.0, h: pe + 4, pe, caixas: [...[[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]].map(([x, z]) => [x - 0.18, x + 0.18, pe > 3 ? -0.5 : 0, pe, z - 0.18, z + 0.18]), [-1.45, 1.45, pe, pe + 0.3, -1.45, 1.45], ...redondo(1.9, pe + 0.3, pe + 3.5)] });
+const tanque = pe => ({ l: 4.0, p: 4.0, h: pe + 4, pe, caixas: [...[[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]].map(([x, z]) => [x - 0.18, x + 0.18, pe > 3 ? -0.5 : 0, pe, z - 0.18, z + 0.18]), [-1.45, 1.45, pe, pe + 0.3, -1.45, 1.45], ...redondo(1.93, 16, pe + 0.3, pe + 3.5), ...redondo(1.1, 16, pe + 3.5, pe + 3.7)] });
 /* escada caracol: o poste, um calço por degrau e, para o corpo, o cilindro inteiro */
 export const CARACOL = { n: 15, r: 0.78, h: 2.85, passo: 0.46 };
 const degrausDoCaracol = () => Array.from({ length: CARACOL.n }, (_, i) => { const a = i * CARACOL.passo, y = (i + 1) * CARACOL.h / CARACOL.n, x = Math.sin(a) * 0.47, z = Math.cos(a) * 0.47; return [x - 0.12, x + 0.12, y - 0.05, y, z - 0.12, z + 0.12, BALA]; });
@@ -54,24 +56,24 @@ export const TIPOS = {
   bancada: { l: 2.0, p: 0.42, h: 0.88, caixas: [[-1.0, 1.0, 0.78, 0.88, -0.21, 0.21], [-0.98, -0.88, 0, 0.78, -0.19, 0.19], [0.88, 0.98, 0, 0.78, -0.19, 0.19]] },
   banco: { l: 2.0, p: 0.46, h: 0.90, caixas: [[-1.0, 1.0, 0.40, 0.46, -0.20, 0.21], [-1.0, 1.0, 0.50, 0.90, -0.23, -0.18]] },
   bancoIgreja: { l: 1.5, p: 0.46, h: 0.90, caixas: [[-0.75, 0.75, 0.40, 0.46, -0.20, 0.21], [-0.75, 0.75, 0.50, 0.90, -0.23, -0.18]] },
-  banqueta: { l: 0.34, p: 0.34, h: 0.74, caixas: [[-0.12, 0.12, 0, 0.72, -0.12, 0.12]] },
+  banqueta: { l: 0.34, p: 0.34, h: 0.74, caixas: redondo(0.12, 8, 0, 0.72) },
   pulpito: { l: 0.70, p: 0.50, h: 1.12, caixas: [[-0.32, 0.32, 0, 1.12, -0.24, 0.24]] },
   // rua
   moto: { l: 0.70, p: 1.96, h: 1.05, caixas: [[-0.06, 0.06, 0.02, 0.60, 0.42, 0.94], [-0.06, 0.06, 0.02, 0.60, -0.94, -0.42], [-0.15, 0.15, 0.28, 0.86, -0.32, 0.40], [-0.12, 0.12, 0.66, 0.84, -0.78, -0.10]] },
   bicicleta: { l: 0.36, p: 1.70, h: 0.98, caixas: [[-0.05, 0.05, 0, 0.92, -0.80, 0.80, CORPO]] },
-  botijao: { l: 0.38, p: 0.38, h: 0.52, caixas: redondo(0.18, 0.02, 0.44) },
+  botijao: { l: 0.38, p: 0.38, h: 0.52, caixas: redondo(0.18, 6, 0.02, 0.36) },
   engradado: { l: 0.46, p: 0.34, h: 0.62, caixas: [[-0.22, 0.22, 0, 0.58, -0.16, 0.16]] },
-  pneu: { l: 0.66, p: 0.66, h: 0.60, caixas: redondo(0.31, 0, 0.56) },
-  lixeira: { l: 0.54, p: 0.54, h: 0.80, caixas: redondo(0.24, 0, 0.74) },
+  pneu: { l: 0.66, p: 0.66, h: 0.60, caixas: redondo(0.28, 8, 0, 0.56) },
+  lixeira: { l: 0.54, p: 0.54, h: 0.80, caixas: redondo(0.20, 8, 0, 0.74) },
   sacoLixo: { l: 0.60, p: 0.50, h: 0.42, caixas: [[-0.20, 0.20, 0, 0.32, -0.15, 0.15]] },
-  vaso: { l: 0.40, p: 0.40, h: 0.90, caixas: redondo(0.15, 0, 0.30) },
-  latao: { l: 0.62, p: 0.62, h: 0.90, caixas: redondo(0.29, 0, 0.88) },
-  fogueira: { l: 0.62, p: 0.62, h: 1.60, caixas: redondo(0.29, 0, 0.86) },
+  vaso: { l: 0.40, p: 0.40, h: 0.90, caixas: redondo(0.13, 5, 0, 0.28) },
+  latao: { l: 0.62, p: 0.62, h: 0.90, caixas: redondo(0.29, 8, 0, 0.88) },
+  fogueira: { l: 0.62, p: 0.62, h: 1.60, caixas: redondo(0.29, 8, 0, 0.88) },
   sacos: { l: 1.90, p: 0.46, h: 0.92, caixas: [[-0.92, 0.92, 0, 0.60, -0.20, 0.20], [-0.72, 0.72, 0.60, 0.88, -0.17, 0.17]] },
   tijolos: { l: 0.84, p: 0.46, h: 0.62, caixas: [[-0.40, 0.40, 0, 0.60, -0.21, 0.21]] },
   sofaVelho: { l: 1.76, p: 0.80, h: 0.84, caixas: null },
   placa: { l: 0.70, p: 0.50, h: 0.95, caixas: [[-0.32, 0.32, 0.10, 0.92, -0.04, 0.04, BALA]] },
-  poste: { l: 0.26, p: 0.26, h: 6.6, caixas: [[-0.09, 0.09, 0, 6.6, -0.09, 0.09]] },
+  poste: { l: 0.26, p: 0.26, h: 6.6, caixas: [...redondo(0.09, 6, 0, 6.6), [-0.09, 0.09, 5.16, 5.26, 0.82, 1.22, BALA]], trafo: redondo(0.22, 8, 4.7, 5.35, BALA).map(([a, b, c, d, e, f, g]) => [a, b, c, d, e + 0.32, f + 0.32, g]) },
   braco: { l: 0.20, p: 0.10, h: 0.6, caixas: [] },               // luminária de rua presa na parede: onde o poste não cabe
   isopor: { l: 0.64, p: 0.44, h: 0.50, caixas: [[-0.30, 0.30, 0, 0.46, -0.20, 0.20]] },
   carrinhoMao: { l: 0.62, p: 1.40, h: 0.62, caixas: [[-0.26, 0.26, 0.24, 0.52, -0.30, 0.36]] },
@@ -79,9 +81,9 @@ export const TIPOS = {
   torreSom: { l: 1.16, p: 0.88, h: 2.70, caixas: [[-0.56, 0.56, 0, 2.64, -0.42, 0.42]] },
   carrocinha: { l: 1.36, p: 0.80, h: 2.10, caixas: [[-0.62, 0.62, 0.24, 1.28, -0.34, 0.34], [-0.68, 0.68, 1.94, 2.02, -0.44, 0.44, BALA]] },
   // laje
-  caixadagua: { l: 1.20, p: 1.20, h: 1.42, caixas: [[-0.44, 0.44, 0, 0.34, -0.44, 0.44], ...redondo(0.55, 0.34, 1.34)] },
+  caixadagua: { l: 1.20, p: 1.20, h: 1.36, caixas: [[-0.44, 0.44, 0, 0.34, -0.44, 0.44], ...redondo(0.53, 8, 0.34, 1.20)] },
   churrasqueira: { l: 0.74, p: 0.54, h: 1.30, caixas: [[-0.36, 0.36, 0, 0.84, -0.26, 0.26], [-0.18, 0.18, 0.84, 1.28, -0.26, 0.0]] },
-  piscininha: { l: 2.0, p: 2.0, h: 0.34, caixas: redondo(0.98, 0, 0.32) },
+  piscininha: { l: 2.0, p: 2.0, h: 0.34, caixas: redondo(1.0, 12, 0, 0.32) },
   espera: { l: 0.22, p: 0.22, h: 1.9, caixas: [[-0.10, 0.10, 0, 1.0, -0.10, 0.10]] },
   puxadinho: { l: 2.6, p: 2.3, h: 2.35, caixas: [[-1.30, 1.30, 0, 2.20, -1.15, 1.15], [-1.42, 1.42, 2.20, 2.27, -1.27, 1.30, BALA]] },
   cobertura: { l: 3.0, p: 2.6, h: 2.30, caixas: [[-1.45, -1.37, 0, 2.2, -1.25, -1.17], [1.37, 1.45, 0, 2.2, -1.25, -1.17], [-1.45, -1.37, 0, 2.1, 1.17, 1.25], [1.37, 1.45, 0, 2.1, 1.17, 1.25], [-1.58, 1.58, 2.20, 2.25, -1.38, 0, BALA], [-1.58, 1.58, 2.12, 2.17, 0, 1.38, BALA]] },
@@ -94,22 +96,22 @@ export const TIPOS = {
   // lugares do morro
   gol: { l: 3.4, p: 0.95, h: 2.2, caixas: [[-1.70, -1.62, 0, 2.16, 0.36, 0.44], [1.62, 1.70, 0, 2.16, 0.36, 0.44], [-1.70, 1.70, 2.08, 2.16, 0.36, 0.44, BALA]] },
   alambrado: { l: 3.0, p: 0.10, h: 3.0, caixas: [[-1.5, 1.5, 0, 3.0, -0.04, 0.04, CORPO]] },
-  arvore: { l: 0.60, p: 0.60, h: 5.5, copa: 2.6, caixas: [[-0.17, 0.17, 0, 2.6, -0.17, 0.17]] },
+  arvore: { l: 0.60, p: 0.60, h: 5.5, copa: 2.6, caixas: redondo(0.18, 8, 0, 2.6) },
   guardasol: { l: 0.30, p: 0.30, h: 2.5, copa: 1.15, caixas: [[-0.03, 0.03, 0, 2.4, -0.03, 0.03]] },
   reservatorio: tanque(4.4), tanqueLaje: tanque(1.2),
-  caracol: { l: 1.66, p: 1.66, h: 3.9, caixas: [[-0.06, 0.06, 0, 3.8, -0.06, 0.06], ...redondo(0.74, 0, 2.85, CORPO), ...degrausDoCaracol()] },
+  caracol: { l: 1.66, p: 1.66, h: 3.9, caixas: [[-0.06, 0.06, 0, 3.8, -0.06, 0.06], ...redondo(0.75, 64, 0, 2.85, CORPO), ...degrausDoCaracol()] },
   guarita: { l: 3.4, p: 3.4, h: 2.7, caixas: [...[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 0.1]].map(([x, z]) => [x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05]), [-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, BALA]] },
-  trelica: { l: 7.3, p: 0.30, h: 5.4, caixas: [[-3.63, -3.47, 0, 4.9, -0.08, 0.08], [3.47, 3.63, 0, 4.9, -0.08, 0.08], [-3.63, 3.63, 4.66, 4.90, -0.10, 0.10, BALA]] },
+  trelica: { l: 7.3, p: 0.30, h: 6.1, caixas: [[-2.46, 2.46, 4.98, 6.04, -0.05, 0.05, BALA], [-3.63, -3.47, 0, 4.9, -0.08, 0.08], [3.47, 3.63, 0, 4.9, -0.08, 0.08], [-3.63, 3.63, 4.66, 4.90, -0.10, 0.10, BALA]] },
   // mansão
   trono: { l: 1.10, p: 0.95, h: 1.90, caixas: [[-0.50, 0.50, 0, 0.50, -0.45, 0.45], [-0.50, 0.50, 0.50, 1.80, -0.45, -0.28], [-0.50, -0.34, 0.50, 0.78, -0.28, 0.42], [0.34, 0.50, 0.50, 0.78, -0.28, 0.42]] },
   sofaLuxo: { l: 2.60, p: 0.95, h: 0.86, caixas: [[-1.30, 1.30, 0.08, 0.44, -0.47, 0.47], [-1.30, 1.30, 0.44, 0.84, -0.47, -0.24], [-1.30, -1.08, 0.44, 0.62, -0.24, 0.47], [1.08, 1.30, 0.44, 0.62, -0.24, 0.47]] },
-  vasoLuxo: { l: 0.50, p: 0.50, h: 1.7, caixas: redondo(0.19, 0, 0.62) },
+  vasoLuxo: { l: 0.50, p: 0.50, h: 1.7, caixas: [...redondo(0.14, 8, 0, 0.3), ...redondo(0.18, 8, 0.3, 0.62)] },
   cofre: { l: 0.90, p: 0.76, h: 1.20, caixas: [[-0.45, 0.45, 0, 1.18, -0.38, 0.38]] },
   telao: { l: 2.20, p: 0.46, h: 1.90, caixas: [[-1.10, 1.10, 0, 0.42, -0.22, 0.22], [-1.0, 1.0, 0.62, 1.80, -0.16, -0.08]] },
   mesaCentro: { l: 1.20, p: 0.64, h: 0.40, caixas: [[-0.60, 0.60, 0.32, 0.38, -0.32, 0.32], [-0.52, -0.44, 0, 0.32, -0.26, 0.26], [0.44, 0.52, 0, 0.32, -0.26, 0.26]] },
   escrivaninha: { l: 1.90, p: 0.90, h: 0.80, caixas: [[-0.95, 0.95, 0.70, 0.78, -0.45, 0.45], [-0.90, -0.48, 0, 0.70, -0.40, 0.38], [0.48, 0.90, 0, 0.70, -0.40, 0.38]] },
   leao: { l: 0.84, p: 1.44, h: 1.95, caixas: [[-0.40, 0.40, 0, 0.62, -0.70, 0.70], [-0.20, 0.20, 0.70, 1.22, -0.52, 0.30], [-0.24, 0.24, 1.10, 1.72, 0.08, 0.52]] },
-  palmeira: { l: 0.60, p: 0.60, h: 6.4, copa: 2.5, caixas: [[-0.10, 0.10, 0, 5.4, -0.10, 0.10]] },
+  palmeira: { l: 0.60, p: 0.60, h: 6.4, copa: 2.5, caixas: [...redondo(0.18, 8, 0, 0.3), ...redondo(0.11, 8, 0.3, 5.4)] },
   carrao: { l: 1.96, p: 4.50, h: 1.40, caixas: [[-0.94, 0.94, 0.28, 0.82, -2.15, 2.15], [-0.74, 0.74, 0.82, 1.32, -1.25, 0.65]] },
   tapete: { l: 3.0, p: 2.0, h: 0.02, caixas: [] },
   quadro: { l: 1.2, p: 0.06, h: 0.84, caixas: [] },
@@ -194,7 +196,7 @@ function mobiliar(montada, heightAt) {
     const copa = TIPOS[tipo].copa || 0;
     if (x < 505 && [[-hx, -hz], [-hx, hz], [hx, -hz], [hx, hz]].some(([a, b]) => doEixo(heightAt, x + a, z + b) - copa < RECUO)) return null;
     if (!livre && (ocupado(x - hx + 0.02, x + hx - 0.02, y + 0.06, y + alto, z - hz + 0.02, z + hz - 0.02) || linha.barra(x, z, hx, hz, y, folga) || naPorta(x, z, hx, hz, y))) return null;
-    const m = { tipo, x, y, z, giro, ...extra, caixas: TIPOS[tipo].caixas.map(c => caixaNoMundo(c, x, y, z, giro)) };
+    const m = { tipo, x, y, z, giro, ...extra, caixas: [...TIPOS[tipo].caixas, ...((extra.trafo && TIPOS[tipo].trafo) || [])].map(c => caixaNoMundo(c, x, y, z, giro)) };
     if (!m.caixas.every(q => livreParaMovel(montada, q))) return null;
     out.push(m);
     // o próximo não entra na pegada deste, nem debaixo do tampo da mesa
