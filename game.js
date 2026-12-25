@@ -1285,15 +1285,15 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
   let placed = 0, tries = 0;
   while (placed < CFG.FLOWER_COUNT && tries++ < CFG.FLOWER_COUNT * 8) {
     const x = rand(-lim, lim), z = rand(-lim, lim);
-    if (slopeAt(x, z) > 0.4) continue;
+    // quem decide é o relevo de antes do morro: a sorte dos bichos e inimigos vem depois desta
+    if (slopeAt(x, z, heightAt.antesDaFavela) > 0.4 || heightAt.antesDaFavela(x, z) < 0.9) continue;
     const y = heightAt(x, z);
-    if (y < 0.9) continue;
     if (biomeAt(x, z) < -0.12) continue; // sem flores no deserto
     if (simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue; // em manchas
     const isExcluded = (CITY && Math.hypot(x - CITY.x, z - CITY.z) < 92) ||
                        (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
                        Structures.castle.excludesDecoration(x, z) ||
-                       Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z);   // nem no asfalto
+                       heightAt.favela.dentro(x, z, 2) || Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z);   // nem no asfalto
     const rot = rand(TAU);
     const scaleRand = rand(0.7, 1.5);
     const scale = isExcluded ? 0.0001 : scaleRand;
@@ -5101,6 +5101,7 @@ function tick(forceDt) {
   Amb.update(dt, t);
   Water.update(t);
   Volcano.update(dt, t);
+  Structures.favela.desenho.update(camera, Env.nightK);
 
   /* áudio: listener na câmera (sai barato — parado não reagenda nada) + clima */
   SFX.updateListener();
