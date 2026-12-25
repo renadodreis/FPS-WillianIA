@@ -1415,7 +1415,9 @@
   html.mobile #brSpect { bottom: calc(var(--hudB) + 6px); font-size: 12px; padding: 7px 16px; }
   html.mobile #centerMsg { top: auto; bottom: calc(50% + 28px); max-width: 64vw; text-align: center;
     font-size: 13px; line-height: 1.25; letter-spacing: 1px; }
-  html.mobile #banner { bottom: calc(50% + 67px); }
+  html.mobile #banner { bottom: calc(50% + 67px); filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
+  /* letra miúda por cima de fachada, areia e céu: contorno escuro rente, não só a sombra difusa */
+  html.mobile :is(#centerMsg, #banner small) { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 2px 8px #000; }
 
   /* --- INVENTÁRIO: bandeja de 5 × 3 células sob o minimapa, com X. Dentro do
          #touchUI (recebe o dedo) e acima das camadas do BR. Só na mão do
