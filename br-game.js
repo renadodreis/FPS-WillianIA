@@ -1776,12 +1776,17 @@
     /* alto da cabeça: dentro do capacete desenhado (topo a 0,25 m do centro
        da esfera de 0,28 m) */
     const ALTO_DA_CABECA = 0.2;
+    /* as beiradas do corpo DESENHADO, por dentro dele: [à direita, acima do quadril ao longo do tronco, à
+       frente]: ombro, cotovelo, antebraço e mochila; de faca na mão, e armado (o tronco gira 32°). E as canelas */
+    const BEIRADAS = [
+      [[0.4, 0.33, -0.06], [-0.4, 0.33, -0.06], [0.34, 0.54, 0], [-0.34, 0.54, 0], [0, 0.35, -0.22]],
+      [[0.33, 0.31, -0.11], [-0.28, 0.54, 0.18], [0.04, 0.4, 0.38], [0, 0.35, -0.22]],
+    ];
     socket.on('youWereHit', d => {
-      const f = d.fromPos;
+      const f = d.fromPos, estouro = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA';
       // granada/bazuca: o fromPos É o ponto de impacto. O estouro acontece
       // mesmo que a cobertura anule o dano — a explosão existiu ali.
-      if (d.weapon === 'GRANADA' || d.weapon === 'BAZUCA') remoteBlast(f[0], f[1], f[2]);
-      _bv.set(f[0], f[1], f[2]);
+      if (estouro) remoteBlast(f[0], f[1], f[2]);
       /* cobertura: recusa o dano só se o TRONCO E a CABEÇA estão tampados. Um
          ponto só (pé + 1 m) dentro de um sólido recusava tudo — inclusive o tiro
          na cabeça que a tela do atirador mostrava (laudo afb1ae8, §4.5–6).
@@ -1790,17 +1795,25 @@
          da inclinação) e o alto do capacete. Com o OLHO (1,62 m) no lugar da
          cabeça, atrás de muro de 1,62–1,94 m a tela dele mostrava o alto da
          cabeça e eu recusava (laudo a9a4ffd, §4.7) */
-      const P = MP.player, e = esferasDoCorpo(P.crouchT || 0);
+      const P = MP.player, c = P.crouchT || 0, e = esferasDoCorpo(c);
       const yaw = G.yawDaVista(), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-      let alcanca = false;
-      for (const [h, av] of [[e.tronco.y, e.tronco.f], [e.cabeca.y, e.cabeca.f], [e.cabeca.y + ALTO_DA_CABECA, e.cabeca.f]]) {
-        _bp.set(P.pos.x + fx * av, P.pos.y + h, P.pos.z + fz * av);
-        _bp.sub(_bv);
-        const len = _bp.length();
-        if (len <= 1e-4) { alcanca = true; break; }
-        _bp.multiplyScalar(1 / len);
+      /* da altura `y` de quem atirou ao ponto do meu corpo (à direita, acima do pé, à frente) */
+      const livre = (y, l, h, av, folga = 0.15) => {
+        _bv.set(f[0], y, f[2]);
+        const len = _bp.set(P.pos.x + fx * av - fz * l, P.pos.y + h, P.pos.z + fz * av + fx * l).sub(_bv).length();
         // veículo INTEIRO no caminho recusa o dano; o MEU veículo não conta
-        if (!(MP.rayBlockedAt(_bv, _bp, len, VEI.meu()) < len - 0.15)) { alcanca = true; break; }
+        return len <= 1e-4 || !(MP.rayBlockedAt(_bv, _bp.multiplyScalar(1 / len), len, VEI.meu()) < len - folga);
+      };
+      const eixo = y => livre(y, 0, e.tronco.y, e.tronco.f) || livre(y, 0, e.cabeca.y, e.cabeca.f) || livre(y, 0, e.cabeca.y + ALTO_DA_CABECA, e.cabeca.f);
+      let alcanca = eixo(f[1]);
+      /* Encostado numa quina, só o braço e a perna de fora: a tela dele mostrava o número do dano e a minha vida não
+         mexia (4 a 5 % dos pares que se veem no morro, 3 % na cidade). O tiro sai do OLHO dele, e não do pé + 1,5 m;
+         e como o ponto fica dentro do boneco, a reta livre até ele é corpo que aparece na tela, nunca quem está coberto */
+      if (!alcanca && !estouro) {
+        const at = remotes.get(d.shooterId), y = f[1] + (at && !at.bot && !at.heli ? 0.12 - AGACHA.QUEDA * at.crouch : 0);
+        const q = AGACHA.quadril(c), co = Math.cos(AGACHA.INCLINA * c), se = Math.sin(AGACHA.INCLINA * c);
+        alcanca = eixo(y) || livre(y, -0.15, 0.3 - 0.15 * c, 0.33 * c, 0) || livre(y, 0.15, 0.3 - 0.22 * c, 0.06 * c, 0)
+          || BEIRADAS[localWeaponCode() === 'FACA' ? 0 : 1].some(([l, h, z]) => livre(y, l, q + h * co - z * se, h * se + z * co, 0));
       }
       /* conta para o log (`diag`): tiro que o atirador viu entrar e a minha
          posição de AGORA tampou — com RTT + atraso de desenho, quem dobra a
