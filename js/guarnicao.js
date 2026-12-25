@@ -1,0 +1,373 @@
+/* ================================================================
+   A GUARNIÇÃO DO MORRO
+
+   O dono pediu "mais de 30 inimigos armados posicionados em lajes, becos e vielas...
+   hostis contra qualquer pessoa ou carro que se aproxime da área", e no dia anterior
+   reclamara de inimigo "em enxames, já está ficando chato". Cabem os dois pedidos
+   quando o número está no LUGAR e não em cima do jogador: todos têm posto, quatro no
+   máximo saem atrás dele, quem tem laje fica na laje, quem está na rua fecha as bocas
+   dos becos, e ninguém passa da divisa do morro. Quantos atiram ao mesmo tempo segue
+   sendo de js/mente.js.
+
+   O ALARME costura tudo. O olheiro (vigia do alto e quem guarda os portões) vê o
+   jogador, ouve um tiro ou um carro chegando, para, aponta para o céu e solta um rojão
+   (js/rojao.js). Só então quem está perto do lugar toma posição. Matou os olheiros
+   primeiro, entrou calado: sem eles ninguém avisa o morro, só quem está ao lado.
+
+   Quem morre não volta até o fim da partida. Mortos todos, o morro é do jogador.
+
+   Aqui se decide; quem percebe, atira e anda é js/enemies.js, e por onde ir é
+   js/rota.js, no grafo que o morro publica (js/favela.js). Sorteio próprio.
+   ================================================================ */
+import { criarRotas, RUA, LAJE, ESCADA } from './rota.js';
+import { sorteador, diretorDe } from './mente.js';
+
+const TAU = Math.PI * 2;
+const DORME_M = 220;                          // daí para fora ninguém pensa nem se mexe
+const CARRO_M = 45, BAIXO_M = 40;             // carro (ou helicóptero baixo) a esta distância da divisa já é alarme
+const VIZINHANCA_M = 60;                      // até onde o alarme tira gente do sossego
+const OUVE_M = 75;
+const CACADORES = 4, ULTIMOS = 3;             // quantos saem atrás dele; e quando sobram poucos, vêm todos
+const GESTO_S = 0.8, SOSSEGA_S = 40, FORA_S = 14, ACORDA_S = 12;
+const ALCANCE = { laje: 58, vigia: 62, portao: 44, ronda: 38 };
+const NOME = { laje: 'Contenção', vigia: 'Fogueteiro', portao: 'Segurança', ronda: 'Soldado' };
+const RAIO_DO_POSTO = { laje: 6, vigia: 4, portao: 3.5, ronda: 2.2 };
+const DEGRAU = 0.35, BEIRA = 1;               // m: o que se sobe andando, e o quanto ninguém desce de uma vez
+const FALTAM = [20, 10, 5, 3, 1];
+
+export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, dentro, rojao, chefe = null,
+  voo = () => 0, avisar = () => {}, addScore = () => {}, aoDominar = () => {}, ativo = () => true, semente = 1 }) {
+  const R = criarRotas(morro.caminhos), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
+  const A = { ligado: false, x: 0, y: 0, z: 0, no: -1, novo: false, vistoEm: -99, suspeita: 0, quem: null, gestoAte: 0, foguetes: 0 };
+  const tropa = [], _p = { x: 0, y: 0, z: 0 }, _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
+  let agora = 0, olhaEm = 0, mediuEm = -1, tiroVisto = -99, dominado = false;
+  const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const olheiro = e => e.alive && (e.guarda.papel === 'vigia' || e.guarda.papel === 'portao');
+
+  /* ================= QUEM É QUEM ================= */
+  const mente = { decidir, ferido, ouviu, morreu };
+  const memoria = () => ({ no: -1, rumo: -1, modo: RUA, espia: null, lugar: -1, abrigo: -1, boca: -1, alvo: -1, caca: false, i: 0,
+    ate: 0, base: 0, trocaEm: 0, recua: 0, avisado: 0, gritou: -99, pensou: -99, rajada: false });
+  const noAltoDoMorro = p => Math.hypot(p.x - morro.chefe.x, p.z - morro.chefe.z);
+  const doHall = morro.guardas.filter(p => p.tipo === 'ronda').sort((a, b) => noAltoDoMorro(a) - noAltoDoMorro(b))[0];
+  for (const p of morro.guardas) {
+    const pesado = p.tipo === 'portao' || p === doHall;
+    const e = Enemies.criar({ x: p.x, y: p.y, z: p.z, tipo: pesado ? 'pesado' : 'soldado', nome: NOME[p.tipo], dorme: DORME_M, ve: p.tipo === 'vigia' ? 1.35 : 1, grupo: 'favela', mente });
+    e.guarda = Object.assign({ papel: pesado ? 'portao' : p.tipo, casa: p.no, x: p.x, y: p.y, z: p.z, espias: null, dupla: null, lider: false, volta: null }, memoria());
+    tropa.push(e);
+  }
+  /* RONDA AOS PARES: os que moram mais perto um do outro, pela rua, andam juntos; os
+     que sobram guardam a esquina deles */
+  {
+    const rua = tropa.filter(e => e.guarda.papel === 'ronda'), pares = [];
+    for (let i = 0; i < rua.length; i++) for (let k = i + 1; k < rua.length; k++) pares.push([R.campo(rua[i].guarda.casa).dist[rua[k].guarda.casa], rua[i], rua[k]]);
+    pares.sort((a, b) => a[0] - b[0]);
+    let faltam = Math.round(rua.length / 3);
+    for (const [d, a, b] of pares) {
+      if (!faltam || d > 34 || a.guarda.dupla || b.guarda.dupla) continue;
+      a.guarda.dupla = b; b.guarda.dupla = a; a.guarda.lider = true; a.guarda.volta = circuito(a.guarda.casa); faltam--;
+    }
+  }
+  /* três lugares longe um do outro, a menos de 34 m de rua do posto, sem passar em laje */
+  function circuito(casa) {
+    const { dist } = R.campo(casa), bons = [], r = [];
+    for (let i = 0; i < nos.length; i++) {
+      if (!(dist[i] > 8 && dist[i] < 34)) continue;
+      R.rota(i, casa, r);
+      let rua = true;
+      for (let j = 0; j + 1 < r.length && rua; j++) for (let k = 0; k < R.grau(r[j]); k++) if (R.vizinho(r[j], k) === r[j + 1] && R.porLaje(r[j], k)) rua = false;
+      if (rua) bons.push(i);
+    }
+    const volta = [casa];
+    while (volta.length < 4 && bons.length) {
+      let m = 0, md = -1;
+      bons.forEach((i, k) => { const d = Math.min(...volta.map(v => plano(nos[v], nos[i]))); if (d > md) { md = d; m = k; } });
+      if (md < 5) break;
+      volta.push(bons.splice(m, 1)[0]);
+    }
+    return volta;
+  }
+
+  /* DE ONDE SE OLHA: a beira do que ele tem em volta, medida no mundo de verdade em 12
+     rumos, com o corpo dele. Custa ~1 ms: uma por quadro, no primeiro pensamento */
+  function medir(e) {
+    if (mediuEm === agora) return false;
+    mediuEm = agora;
+    const G = e.guarda; G.espias = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU, dx = Math.sin(a), dz = Math.cos(a); let r = 0, y = G.y;
+      for (let k = 0.3; k <= RAIO_DO_POSTO[G.papel]; k += 0.3) {
+        const x = _p.x = G.x + dx * k, z = _p.z = G.z + dz * k, g = groundAt(x, z, y + 0.1);
+        if (Math.abs(g - y) > DEGRAU) break;
+        _p.y = g; Structures.collide(_p, 0.42, 1.7);
+        if (Math.hypot(_p.x - x, _p.z - z) > 0.02) break;
+        r = k; y = g;
+      }
+      if (r >= 0.6) G.espias.push({ x: G.x + dx * r, y, z: G.z + dz * r, a, r });
+    }
+    return true;
+  }
+
+  /* ================= ANDAR ================= */
+  /* pelo grafo até o nó `para`; true quando chegou */
+  function seguir(e, o, para, vel) {
+    const G = e.guarda, p = e.group.position;
+    if (G.rumo !== para || G.no < 0 || e.preso) { G.rumo = para; G.no = R.entrar(p.x, p.y, p.z, para); G.modo = R.modoDaqui; }
+    let depois = R.campo(para).prox[G.no];
+    for (let k = 0; k < 2; k++) {
+      const a = nos[G.no];
+      if (plano(a, p) > (livre(G, depois) ? 0.7 : 0.35) || Math.abs(a.y - p.y) > 1.2) break;
+      if (G.no === para) return true;
+      G.modo = R.modo(G.no, depois); G.no = depois; depois = R.campo(para).prox[G.no];
+    }
+    o.alvo = nos[G.no]; o.vel = G.modo === ESCADA ? Math.min(vel, 2.8) : vel;
+    o.chega = 0.1; o.segue = livre(G, depois); o.trilho = G.modo === ESCADA; o.espaco = 0.4; o.queda = G.modo === LAJE ? BEIRA : 0;
+    return false;
+  }
+  /* rua antes e rua depois: passa pelo nó sem parar nele */
+  const livre = (G, depois) => G.modo === RUA && depois !== G.no && R.modo(G.no, depois) === RUA;
+  const voltarAoPosto = e => { const G = e.guarda; e.group.position.set(G.x, G.y, G.z); Object.assign(G, memoria()); };
+
+  /* ================= O QUE CADA UM FAZ ================= */
+  function decidir(e, o, sees, d, rumo, t) {
+    const G = e.guarda, p = e.group.position;
+    if (t - G.pensou > ACORDA_S && !A.ligado) voltarAoPosto(e);       // dormiu, e ninguém estava olhando
+    G.pensou = t;
+    if (sees) viu(e, t);
+    if (A.quem === e) { o.estado = 'ALERTA'; o.ceu = true; o.olhar = Math.atan2(A.x - p.x, A.z - p.z); return; }
+    /* acabou a rajada: sai da mira por um instante, ou troca de lugar */
+    if (G.rajada && !e.burstLeft && !e.heavy) { if (sorte() < 0.45) recuar(e, sorte(1.2, 2.2)); else G.trocaEm = Math.min(G.trocaEm, t + 0.4); }
+    G.rajada = e.burstLeft > 0;
+    const papel = A.ligado && G.caca ? 'ronda' : G.papel;
+    const alerta = t < G.avisado || (A.ligado && (G.caca || plano(A, p) < VIZINHANCA_M)), briga = sees && d < ALCANCE[G.papel];
+    o.estado = briga ? 'ATACAR' : alerta ? (G.caca ? 'PERSEGUIR' : 'ALERTA') : 'PATRULHA';
+    if (briga) { o.olhar = rumo; o.mira = t >= G.recua; if (e.avisoAte || e.burstLeft) return; }      // atirando, fica parado
+    if (papel === 'ronda') naRua(e, o, briga, alerta, d, t); else noPosto(e, o, briga, alerta, t);
+  }
+
+  /* laje, torre e portão: de uma beira à outra, sem sair do lugar */
+  function noPosto(e, o, briga, alerta, t) {
+    const G = e.guarda, p = e.group.position;
+    if (!G.espias && !medir(e)) return;
+    if (Math.abs(p.y - G.y) > 1.6 || plano(p, G) > RAIO_DO_POSTO[G.papel] + 2) { seguir(e, o, G.casa, alerta ? 3.4 : 1.9); return; }
+    G.no = -1; o.queda = BEIRA; o.chega = 0.35;
+    if (!briga && !alerta) return sossegado(e, o, t);
+    if (!briga) o.olhar = Math.atan2(A.x - p.x, A.z - p.z);
+    if (!G.espias.length) return;
+    if (!G.espia || t > G.trocaEm) {
+      const quer = briga ? o.olhar : Math.atan2(A.x - G.x, A.z - G.z); let nota = -9;
+      for (const q of G.espias) { const n = Math.cos(q.a - quer) + sorte(0.5) - (q === G.espia ? 0.5 : 0); if (n > nota) { nota = n; G.espia = q; } }
+      G.trocaEm = t + sorte(4, 8);
+    }
+    const q = G.espia, k = t < G.recua ? Math.max(0.1, 1 - 2.6 / q.r) : 1;
+    _alvo(e, G.x + (q.x - G.x) * k, q.y, G.z + (q.z - G.z) * k);
+    if (plano(e.guarda.ponto, p) > 0.4) { o.alvo = G.ponto; o.vel = t < G.recua ? 3.4 : 2.2; }
+  }
+  function _alvo(e, x, y, z) { const q = e.guarda.ponto || (e.guarda.ponto = { x: 0, y: 0, z: 0 }); q.x = x; q.y = y; q.z = z; }
+  /* ninguém à vista: passeia devagar entre as beiras e olha para fora */
+  function sossegado(e, o, t) {
+    const G = e.guarda, p = e.group.position;
+    if (desconfiado(e, o, t)) return;
+    if (t < G.ate || !G.espias.length) { o.olhar = G.base + Math.sin(t * 0.5 + e.id) * 0.8; return; }
+    if (!G.espia) G.espia = G.espias[Math.floor(sorte(G.espias.length))];
+    if (plano(G.espia, p) < 0.5 || e.preso) { G.ate = t + sorte(4, 11); G.base = G.espia.a; G.espia = null; return; }
+    o.alvo = G.espia; o.vel = 1.2;
+  }
+  /* viu um vulto ou ouviu alguma coisa: para e encara o lado */
+  function desconfiado(e, o, t) {
+    if (e.olharPara === null || e.olharPara === undefined) return false;
+    o.olhar = e.olharPara;
+    if (e.medo <= 0.3 && t > e.paradoAte) e.olharPara = null;
+    return true;
+  }
+
+  /* beco e viela: ronda, caça, boca fechada e briga de esquina */
+  function naRua(e, o, briga, alerta, d, t) {
+    const G = e.guarda, p = e.group.position;
+    if (briga) {
+      if (t > G.trocaEm || G.lugar < 0) { G.lugar = lugarDeTiro(e); G.trocaEm = t + sorte(2.5, 5); }
+      seguir(e, o, t < G.recua ? G.abrigo : G.lugar, t < G.recua ? 3.6 : 1.9);
+      return;
+    }
+    G.lugar = -1;
+    if (!alerta) return rondar(e, o, t);
+    const aoAlvo = Math.atan2(A.x - p.x, A.z - p.z);
+    if (t < G.recua && G.abrigo >= 0) { if (seguir(e, o, G.abrigo, 3.6)) o.olhar = aoAlvo; return; }
+    if (G.caca) {
+      /* o respiro é de todos: no descanso do diretor quem vem para onde está */
+      if ((D.calmo && d > 12) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
+      if (G.alvo < 0) G.alvo = A.no;
+      if (seguir(e, o, G.alvo, 3.8)) { G.ate = t + sorte(0.8, 1.8); G.alvo = R.vizinho(G.alvo, Math.floor(sorte(R.grau(G.alvo)))); }   // procura por perto
+      return;
+    }
+    if (G.boca < 0) { o.olhar = aoAlvo; return; }
+    if (seguir(e, o, G.boca, 3)) { const q = nos[R.campo(A.no).prox[G.boca]]; o.olhar = Math.atan2(q.x - p.x, q.z - p.z) + Math.sin(t * 0.9 + e.id) * 0.3; }
+  }
+  /* entre 9 e 20 m do jogador, num nó encostado no dele e que ninguém tomou */
+  function lugarDeTiro(e) {
+    const p = e.group.position, aqui = R.perto(p.x, p.y, p.z), longe = D.calmo ? 13 : 9; let melhor = aqui, nota = -Infinity;
+    for (let k = -1; k < R.grau(aqui); k++) {
+      const i = k < 0 ? aqui : R.vizinho(aqui, k), q = nos[i];
+      if (k >= 0 && (R.porLaje(aqui, k) || plano(q, p) > 9)) continue;
+      const d = plano(q, player.pos);
+      let n = sorte(1.5) - 0.5 * Math.max(0, longe - d, d - 20);
+      for (const x of tropa) if (x !== e && x.alive && x.guarda.lugar === i) n -= 3;
+      if (n > nota) { nota = n; melhor = i; }
+    }
+    return melhor;
+  }
+  /* sai da mira: na laje, para longe da beira; na rua, para o nó vizinho que o jogador não vê */
+  function recuar(e, s) {
+    const G = e.guarda, p = e.group.position;
+    G.recua = agora + s; G.trocaEm = 0;
+    if (G.papel !== 'ronda' && !G.caca) return;
+    const aqui = R.perto(p.x, p.y, p.z);
+    G.abrigo = aqui;
+    _a.x = player.pos.x; _a.y = player.pos.y + 1.6; _a.z = player.pos.z;
+    for (let k = 0; k < R.grau(aqui); k++) {
+      const q = nos[R.vizinho(aqui, k)]; _b.x = q.x; _b.y = q.y + 1.3; _b.z = q.z;
+      if (plano(q, p) < 9 && plano(q, player.pos) > 5 && Structures.segBlocked(_a, _b)) { G.abrigo = R.vizinho(aqui, k); return; }
+    }
+  }
+  function rondar(e, o, t) {
+    const G = e.guarda, x = G.dupla;
+    if (desconfiado(e, o, t)) return;
+    if (x && x.alive && !G.lider) return acompanhar(e, o, x, t);
+    if (!G.volta && x) G.volta = x.guarda.volta;                       // o da frente caiu: a ronda é dele agora
+    if (!G.volta) {                                                    // guarda a esquina
+      if (plano(e.group.position, G) > 3.5) seguir(e, o, G.casa, 1.7); else if (G.espias || medir(e)) sossegado(e, o, t);
+      return;
+    }
+    if (t < G.ate) { o.olhar = G.base + Math.sin(t * 0.7 + e.id) * 0.9; return; }
+    if (seguir(e, o, G.volta[G.i], 1.6)) { G.i = (G.i + 1) % G.volta.length; G.ate = t + sorte(2.5, 7); G.base = e.yaw; }
+  }
+  function acompanhar(e, o, x, t) {
+    const p = e.group.position, q = x.group.position, d = plano(p, q);
+    if (d > 6 || Math.abs(p.y - q.y) > 1.8) { seguir(e, o, x.guarda.no >= 0 ? x.guarda.no : x.guarda.casa, 2.5); return; }
+    e.guarda.no = -1;
+    if (d > 2.3) { o.alvo = q; o.vel = d > 3.5 ? 2.3 : 1.6; o.chega = 1.9; } else o.olhar = x.yaw + 2.4 + Math.sin(t * 0.6 + e.id) * 0.7;   // cobre as costas do outro
+  }
+
+  /* ================= O QUE ELES SABEM ================= */
+  const esta = (x, z, t) => { A.x = x; A.y = player.pos.y; A.z = z; A.vistoEm = t; A.novo = true; };
+  function viu(e, t) {
+    esta(player.pos.x, player.pos.z, t);
+    if (A.ligado) return;
+    if (olheiro(e)) { pedirRojao(e, t); return; }
+    if (!A.suspeita) A.suspeita = t;
+    const G = e.guarda;
+    if (t - G.gritou < 6) return;
+    G.gritou = t;                                                      // sem rojão, só quem está ao lado
+    for (const x of tropa) if (x !== e && x.alive && plano(x.group.position, e.group.position) < 22 && Math.abs(x.group.position.y - e.group.position.y) < 7) x.guarda.avisado = t + 14;
+  }
+  function ouviu(e, tiro, t) {
+    const p = e.group.position;
+    e.olharPara = Math.atan2(e.lastKnown.x - p.x, e.lastKnown.z - p.z); e.paradoAte = t + 2.5;
+    if (!tiro || !olheiro(e) || A.ligado) return;
+    esta(e.lastKnown.x, e.lastKnown.z, t);
+    pedirRojao(e, t);
+  }
+  function ferido(e) {
+    const G = e.guarda, t = agora;
+    G.avisado = t + 14;
+    if (!A.ligado && !A.suspeita) { A.suspeita = t; esta(player.pos.x, player.pos.z, t); }
+    // não sabe de onde veio: fica abaixado mais tempo, em vez de voltar para a mira de quem está longe
+    if (!e.heavy && e.alive && t > G.recua) recuar(e, t - e.losT > 1.5 ? sorte(5, 9) : sorte(1.8, 3));
+  }
+  function pedirRojao(e, t) { if (!A.quem && !A.ligado) { A.quem = e; A.gestoAte = t + GESTO_S; } }
+  function olheiroPerto(p, ate) {
+    let m = null, md = ate;
+    for (const e of tropa) { if (!olheiro(e)) continue; const d = plano(e.group.position, p); if (d < md) { md = d; m = e; } }
+    return m;
+  }
+
+  function soltarRojao(e) {
+    ligar(); A.quem = null; A.suspeita = 0; A.foguetes++;
+    rojao.soltar(e.group.position);
+    if (A.foguetes === 1) avisar({ titulo: 'FOGUETE NO AR', sub: 'O morro sabe que você chegou', cor: '#ff8a3c', prio: 2 });
+  }
+  function ligar() { A.ligado = true; A.novo = false; A.no = R.perto(A.x, A.y, A.z); }
+  function sossegar() {
+    A.ligado = false; A.quem = null; A.suspeita = 0;
+    for (const e of tropa) { const G = e.guarda; G.caca = false; G.boca = G.alvo = G.lugar = -1; G.no = -1; G.ate = 0; G.espia = null; }
+  }
+
+  /* QUEM VEM E QUEM FECHA. Vêm os quatro mais perto por rua; os outros ficam nas bocas
+     dos becos, um em cada, entre 12 e 36 m de caminho do lugar */
+  const _rua = [], porFalta = (a, b) => a.guarda.falta - b.guarda.falta;
+  function distribuir() {
+    const dist = R.campo(A.no).dist, todos = vivos() <= ULTIMOS;
+    _rua.length = 0;
+    for (const e of tropa) {
+      const G = e.guarda;
+      if (!e.alive || !(todos || (G.papel === 'ronda' && plano(A, e.group.position) < VIZINHANCA_M))) { G.caca = false; G.boca = -1; continue; }
+      const p = e.group.position;
+      G.falta = dist[G.no >= 0 ? G.no : R.perto(p.x, p.y, p.z)] - (G.caca ? 12 : 0);
+      _rua.push(e);
+    }
+    _rua.sort(porFalta);
+    const quantos = todos ? ULTIMOS : state.driving ? 0 : CACADORES;       // ninguém corre atrás de carro
+    _rua.forEach((e, i) => {
+      const G = e.guarda, vem = i < quantos && (todos || G.falta < 90);
+      if (vem) { if (!G.caca || G.alvoDe !== A.no) { G.alvo = A.no; G.alvoDe = A.no; G.ate = 0; } G.caca = true; G.boca = -1; return; }
+      G.caca = false;
+      if (G.boca >= 0 && dist[G.boca] > 8 && dist[G.boca] < 44) return;
+      let nota = Infinity; G.boca = -1;
+      for (let k = 0; k < nos.length; k++) {
+        if (R.grau(k) < 3 || dist[k] < 12 || dist[k] > 36) continue;
+        const n = plano(nos[k], e.group.position) + 3 * Math.abs(nos[k].y - e.group.position.y);
+        if (n < nota && n < 40 && !_rua.some(x => x !== e && x.guarda.boca === k)) { nota = n; G.boca = k; }
+      }
+    });
+  }
+
+  /* ================= O MORRO TODO ================= */
+  const vivos = () => { let n = 0; for (const e of tropa) if (e.alive) n++; return n; };
+  const restam = () => vivos() + (chefe && chefe.alive ? 1 : 0);
+  function morreu() {
+    const n = restam();
+    if (!n) dominar(); else if (FALTAM.includes(n)) avisar({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n <= ULTIMOS ? 'Os últimos vêm atrás de você' : '', cor: '#ffd76a', prio: 1 });
+  }
+  function dominar() {
+    if (dominado) return;
+    dominado = true; sossegar();
+    addScore(2000, true);
+    avisar({ titulo: 'MORRO DOMINADO', sub: `${morro.lugar.nome} é seu · o baú da mansão abriu`, cor: '#7ee081', prio: 3 });
+    aoDominar();
+  }
+
+  function update(dt, t) {
+    agora = t; rojao.update(dt);
+    if (A.quem) { if (!A.quem.alive) A.quem = null; else if (t >= A.gestoAte) soltarRojao(A.quem); }
+    if (t < olhaEm && olhaEm - t < 1) return;                          // o relógio volta a zero numa partida nova
+    olhaEm = t + 0.25;
+    if (!ativo() || dominado) return;
+    const p = player.pos, chegando = !player.dead && dentro(p.x, p.z, CARRO_M);
+    if (!A.ligado && !A.quem) {
+      /* carro chegando (e helicóptero baixo: dele ninguém atira, mas o morro avisa) */
+      const motor = chegando && (state.driving ? Car.speedKmh() > 6 : state.flying && voo() < BAIXO_M);
+      const quem = motor ? olheiroPerto(p, 130) : A.suspeita && t - A.suspeita > 2.5 ? olheiroPerto(A, 80) : null;
+      if (quem) { if (motor) esta(p.x, p.z, t); pedirRojao(quem, t); }
+      if (A.suspeita && t - A.vistoEm > 10) A.suspeita = 0;
+      if (!chegando || vivos() > ULTIMOS || !dentro(p.x, p.z, 0)) return;
+      esta(p.x, p.z, t); ligar();                                      // os últimos não esperam ser achados
+    }
+    /* tiro do jogador no meio do alarme diz onde ele está */
+    if (lastShotInfo.t > tiroVisto) {
+      tiroVisto = lastShotInfo.t;
+      if (t - tiroVisto < 1 && dentro(lastShotInfo.pos.x, lastShotInfo.pos.z, CARRO_M) && tropa.some(e => e.alive && plano(e.group.position, lastShotInfo.pos) < OUVE_M)) {
+        esta(lastShotInfo.pos.x, lastShotInfo.pos.z, t);
+      }
+    }
+    if (t - A.vistoEm > (chegando ? SOSSEGA_S : FORA_S)) { sossegar(); return; }
+    if (A.novo) { A.novo = false; A.no = R.perto(A.x, A.y, A.z); }
+    distribuir();
+  }
+  /* JOGAR DE NOVO: vida, posto e posição o instantâneo do game.js repõe; daqui sai a memória */
+  function recomecar() {
+    sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; olhaEm = 0; tiroVisto = -99; agora = 0;
+    for (const e of tropa) Object.assign(e.guarda, memoria());
+    rojao.recomecar();
+  }
+  return { tropa, alarme: A, rotas: R, update, recomecar, mente, get dominado() { return dominado; }, get restam() { return restam(); } };
+}

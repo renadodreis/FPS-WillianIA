@@ -8,10 +8,11 @@ import { corposDe, CLASSE, LONGE } from './corpos.js';
 import { meleeBlocked, noHelicoptero, primeiroObstaculo, linhaLivre } from './aihelpers.js';
 import { diretorDe, sorteador, noCampo, tempoDeNotar, anguloCurto, PESO } from './mente.js';
 import { criarPasso, novoPasso } from './passo.js';
+import { noSeed } from './meshutils.js';
 
 export function createEnemies(deps) {
   const { state = null } = deps;
-  const { CFG, clamp, lerp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, lastShotInfo, worldSeed = 424242 } = deps;
+  const { CFG, clamp, lerp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, lastShotInfo, Veiculos = null, worldSeed = 424242 } = deps;
   const D = diretorDe(player), sorte = sorteador(worldSeed ^ 0x501DAD);
   const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
   /* O CORPO é de js/corpos.js: soldado, Executivo e robô, um comando de desenho
@@ -32,6 +33,11 @@ export function createEnemies(deps) {
      bala no PEITO agachado (0,95 m), através do caixote (80 de dano medido,
      test/pve-parede.test.js). */
   const mundo = { Structures, heightAt, retaNoRelevo, obstaclesNear };
+  /* quem guarda um lugar (js/guarnicao.js) atira no CARRO do jogador: a visada dele
+     passa pela lataria de quem ele procura, e a bala para nela. Os outros seguem sem
+     ver quem dirige, como sempre foi */
+  const carroDoAlvo = e => (Veiculos && state && state.driving && e.plan && e.plan.mente ? Veiculos.meu() : null);
+  const semCarro = { Structures: { rayHit: (o, d, max) => Structures.rayHit(o, d, max, Veiculos.meu()) }, heightAt, retaNoRelevo, obstaclesNear };
   const hasLOS = (from, to) => linhaLivre(from, to, mundo);
   // o jogador está ao alcance do PvE? (morto não; no helicóptero não — ver aihelpers)
   const alcancavel = () => !player.dead && !noHelicoptero(state);
@@ -61,6 +67,10 @@ export function createEnemies(deps) {
      o último o pôs: quem está na tela não dá pulo. Antes, além de 160 m, a lista
      inteira pensava no mesmo quadro (65 de 65, picos de 3 ms). */
   const PERTO = 60, MEIO = 120, MEIO_S = 1 / 15, LONGE_S = 1 / 5;
+  const BALA_NO_CARRO = 16, ALCANCE_NO_CARRO = 120;
+  /* o que a mente de quem guarda um lugar manda fazer neste pensamento (js/guarnicao.js).
+     `ceu`: arma para o alto (o rojão) */
+  const ordem = { estado: '', alvo: null, vel: 0, mira: false, olhar: null, queda: 0, chega: 0, segue: false, trilho: false, espaco: 1, ceu: false };
 
   /* ================================================================
      O ANDAR DO POSTO É A LAJE DELE (executivos da Torre Nexus).
@@ -107,7 +117,9 @@ export function createEnemies(deps) {
   }
   // piso sob o corpo: a laje do posto (se está nela); fora dela, o de sempre
   function pisoDe(e, naLaje) {
-    const h = heightAt(e.group.position.x, e.group.position.z);
+    const p = e.group.position;
+    if (e.plan && e.plan.y !== undefined) return groundAt(p.x, p.z, p.y + 0.3);
+    const h = heightAt(p.x, p.z);
     if (!e.plan || e.plan.floorY === undefined) return h;
     return naLaje ? e.plan.floorY : Math.max(h, e.plan.floorY);
   }
@@ -165,7 +177,7 @@ export function createEnemies(deps) {
   const HUMAN_SCALE = 1.75 / 2.1;
 
   function makeEnemy(idx, plan) {
-    const heavy = !plan && idx % 4 === 3;
+    const heavy = plan ? plan.tipo === 'pesado' : idx % 4 === 3, M = (plan && plan.mente) || null;
     const suit = !!(plan && plan.suit);
     const g = new THREE.Group();
     gastar(suit ? 320 : heavy ? 372 : 364);
@@ -176,11 +188,11 @@ export function createEnemies(deps) {
       heavy, suit, plan: plan || null,
       maxHp: heavy ? 180 : suit ? 120 : 100,
       flinchT: 0,
-      name: (suit ? 'Executivo' : plan && plan.army ? 'Soldado' : heavy ? 'Robô' : NAMES[idx % NAMES.length]) + '-' + String(idx + 1).padStart(2, '0'),
+      name: (suit ? 'Executivo' : plan && plan.nome ? plan.nome : plan && plan.army ? 'Soldado' : heavy ? 'Robô' : NAMES[idx % NAMES.length]) + '-' + String(idx + 1).padStart(2, '0'),
       group: g,
-      corpo: Corpos.corpo(heavy ? 'robo' : 'soldado', g, { fica: !!plan, chao: plan && plan.floorY !== undefined ? null : heightAt,
+      corpo: Corpos.corpo(heavy ? 'robo' : 'soldado', g, { fica: !!plan, chao: M ? (x, z) => groundAt(x, z, g.position.y + 0.3) : plan && plan.floorY !== undefined ? null : heightAt,
         classe: suit ? CLASSE.EXECUTIVO : CLASSE.SOLDADO | (idx % 2 && !comColete ? CLASSE.MOCHILA : 0),   // a mochila tapava a faixa das costas
-        tinta: heavy ? 0x7d8791 : plan ? AREIA : FARDAS[idx % 3] }),
+        tinta: plan && plan.tinta !== undefined ? plan.tinta : heavy ? 0x7d8791 : plan ? AREIA : FARDAS[idx % 3] }),
       colete: 0, comColete, socoT: -1, socou: false, nextMelee: 0,
       alive: true, health: 100,
       fsm: 'PATRULHA',
@@ -207,8 +219,9 @@ export function createEnemies(deps) {
         this.health -= dmg;
         this.flinchT = 1; this.corpo.sentir(hitPos, dir, dmg); // a parte atingida reage (js/reacao.js)
         // levar tiro acorda o inimigo
+        if (M) M.ferido(this);
         this.lastKnown.copy(player.pos); this.medo = 1; this.provocadoAte = D.relogio + 10; this.losT = this.agora;
-        if (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA') this.fsm = 'PERSEGUIR';
+        if (!M && (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA')) this.fsm = 'PERSEGUIR';
         if (this.health <= 0) { this.die(dir, head ? 'na cabeça' : null); return true; }
         return false;
       },
@@ -217,7 +230,7 @@ export function createEnemies(deps) {
         this.fsm = 'MORTO';
         this.deadT = 0;
         this.corpo.morrer(dir.x, dir.z);
-        this.respawnT = this.plan ? rand(7, 12) : sorte(...VOLTA_S);
+        this.respawnT = M ? Infinity : this.plan ? rand(7, 12) : sorte(...VOLTA_S);   // da guarnição, quem morreu não volta
         D.morreu(this, this.group.position.distanceTo(player.pos));
         // empurrão de tiro, não de explosão: voava 7 m
         this.ragVel.set(dir.x, 0, dir.z).normalize().multiplyScalar((this.heavy ? 0.4 : 1) * sorte(1.2, 2.4));
@@ -225,6 +238,7 @@ export function createEnemies(deps) {
         addKillFeed(`<b>Você</b> ▸ ${this.name}${headTag ? ' <b>· ' + headTag + '</b>' : ''}`);
         addScore(headTag ? 150 : 100, true);
         Pickups.drop(this.group.position, false, this.suit ? 'executivo' : this.heavy ? 'pesado' : 'soldado');   // todo inimigo entrega (js/recompensa.js)
+        if (M) M.morreu(this);
       },
       respawn() {
         let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn();
@@ -237,7 +251,7 @@ export function createEnemies(deps) {
           const a = (i / 4) * TAU + rand(0.6);
           this.waypoints.push({ x: s.x + Math.cos(a) * rand(wr[0], wr[1]), z: s.z + Math.sin(a) * rand(wr[0], wr[1]) });
         }
-        const gy = this.plan && this.plan.floorY !== undefined ? this.plan.floorY : heightAt(s.x, s.z);
+        const gy = plan && plan.floorY !== undefined ? plan.floorY : plan && plan.y !== undefined ? plan.y : heightAt(s.x, s.z);
         this.group.position.set(s.x, gy, s.z);
         this.group.rotation.set(0, this.yaw, 0);
         this.group.scale.setScalar(this.heavy ? 1.16 : HUMAN_SCALE);
@@ -264,8 +278,9 @@ export function createEnemies(deps) {
     SFX.enemyShot(_eFrom); // som sai do cano: dá pra achar de onde levou tiro
     // mira no peito; se o peito está coberto e a cabeça não (quem espia por
     // cima da cobertura), mira na cabeça
-    peitoDoJogador(_eTo);
-    if (!hasLOS(_eFrom, _eTo)) olhoDoJogador(_eTo);
+    const carro = carroDoAlvo(e);
+    if (carro) { _eTo.copy(Car.group.position); _eTo.y += 0.35; }
+    else { peitoDoJogador(_eTo); if (!hasLOS(_eFrom, _eTo)) olhoDoJogador(_eTo); }
     // atira para onde a MIRA está; ela persegue o corpo com atraso (AVISO_S)
     _eDir.copy(_eTo).sub(_eFrom);
     if (e.miraEm > -99) { _eDir.x += e.mira.x - player.pos.x; _eDir.z += e.mira.z - player.pos.z; }
@@ -275,6 +290,7 @@ export function createEnemies(deps) {
       _eDir.x += _eDir.z * lado; _eDir.z -= dx * lado; _eDir.y += sorte(0, 0.02);
     } else { _eDir.x += rand(-0.045, 0.045); _eDir.y += rand(-0.03, 0.03); _eDir.z += rand(-0.045, 0.045); }
     _eDir.normalize();
+    if (carro) return tiroNoCarro(carro);
     // aproximação mais próxima do raio ao alvo
     _eV.copy(_eTo).sub(_eFrom);
     const proj = Math.max(0, _eV.dot(_eDir));
@@ -316,6 +332,16 @@ export function createEnemies(deps) {
         terrainNormal(_eFim.x, _eFim.z, _eN); FX.burst(_eFim, _eN, 'dirt');
       }
     }
+  }
+
+  /* o dano é da LATARIA (js/veiculo-vida.js): quem dirige não se fere, vê o carro
+     soltar fumaça, pegar fogo e tem 5 s para pular fora */
+  function tiroNoCarro(carro) {
+    const h = Veiculos.raio(_eFrom, _eDir, ALCANCE_NO_CARRO), ate = h ? h.t : ALCANCE_NO_CARRO, bate = primeiroObstaculo(_eFrom, _eDir, ate, semCarro);
+    _eFim.copy(_eFrom).addScaledVector(_eDir, Math.min(bate, ate));
+    FX.spawnTracer(_eFrom, _eFim, 0xff8866); SFX.passagem?.(_eFrom, _eFim);
+    if (bate < ate) { deps.somImpacto?.(_eFim); FX.burst(_eFim, _eN.copy(_eDir).negate(), 'spark'); }
+    else if (h && h.alvo === carro) Veiculos.acertarBala(carro, BALA_NO_CARRO, 'FUZIL', _eFim);
   }
 
   /* quem viu avisa quem está ao lado: os dois mais próximos, não o mapa */
@@ -365,7 +391,7 @@ export function createEnemies(deps) {
         continue;
       }
 
-      const dPlayer = g.position.distanceTo(player.pos);
+      const dPlayer = g.position.distanceTo(player.pos), M = e.plan && e.plan.mente;
       e.agora = t;
 
       /* ---------- atropelamento ---------- */
@@ -396,10 +422,10 @@ export function createEnemies(deps) {
       if (e.senseAcc > 0.16) {
         const passou = Math.min(0.4, e.senseAcc), sabe = e.fsm !== 'PATRULHA';
         e.senseAcc = 0;
-        const alcance = (sabe ? VE_ATENTO : VE) * (1 - 0.35 * ((scene.userData && scene.userData.noite) || 0));
+        const alcance = (sabe ? VE_ATENTO : VE) * ((e.plan && e.plan.ve) || 1) * (1 - 0.35 * ((scene.userData && scene.userData.noite) || 0));
         // vê a CABEÇA (olho da câmera), não um olho fixo de quem está em pé
         const ve = podeVer && dPlayer < alcance && (sabe || noCampo(dPlayer, anguloCurto(rumoP - e.yaw), alcance, false)) &&
-          hasLOS(_eOlho.set(g.position.x, g.position.y + 1.7 * g.scale.y, g.position.z), olhoDoJogador(_pOlho));
+          linhaLivre(_eOlho.set(g.position.x, g.position.y + 1.7 * g.scale.y, g.position.z), olhoDoJogador(_pOlho), carroDoAlvo(e) ? semCarro : mundo);
         e.medo = ve ? Math.min(1, e.medo + passou / tempoDeNotar(dPlayer, alcance, player.crouchT || 0)) : Math.max(0, e.medo - passou / 3.5);
         sees = ve && (sabe || e.medo >= 1);
         if (ve && !sees && e.medo > 0.3) e.olharPara = rumoP;            // desconfiou: para e encara
@@ -415,7 +441,8 @@ export function createEnemies(deps) {
             const erro = Math.min(dPlayer, dTiro) * 0.1;
             e.lastKnown.copy(tiro ? lastShotInfo.pos : player.pos);
             e.lastKnown.x += sorte(-erro, erro); e.lastKnown.z += sorte(-erro, erro);
-            if ((passos || dTiro < VEM_OLHAR) && D.podeInvestigar(e, Math.min(dPlayer, dTiro))) { e.fsm = 'ALERTA'; e.alertT = t; e.chegouEm = 0; }
+            if (M) M.ouviu(e, tiro, t);
+            else if ((passos || dTiro < VEM_OLHAR) && D.podeInvestigar(e, Math.min(dPlayer, dTiro))) { e.fsm = 'ALERTA'; e.alertT = t; e.chegouEm = 0; }
             else { e.olharPara = Math.atan2(e.lastKnown.x - g.position.x, e.lastKnown.z - g.position.z); e.paradoAte = t + 2.5; }
           }
         }
@@ -426,7 +453,12 @@ export function createEnemies(deps) {
       /* ---------- FSM ---------- */
       let moveTarget = null, moveSpeed = 0, aiming = false, olhar = null;
       if (e.fsm !== 'PATRULHA') { e.wpMelhor = undefined; e.olharPara = null; } // volta à patrulha com o relógio zerado
-      switch (e.fsm) {
+      if (M) {
+        ordem.estado = e.fsm; ordem.alvo = ordem.olhar = null; ordem.vel = ordem.queda = 0; ordem.chega = 0.6; ordem.espaco = 1; ordem.mira = ordem.segue = ordem.trilho = ordem.ceu = false;
+        M.decidir(e, ordem, sees, dPlayer, rumoP, t);
+        e.fsm = ordem.estado; moveTarget = ordem.alvo; moveSpeed = ordem.vel; aiming = ordem.mira; olhar = ordem.olhar;
+        if (!aiming && (e.burstLeft || e.avisoAte)) { e.burstLeft = e.avisoAte = 0; D.soltar(e); }
+      } else switch (e.fsm) {
         case 'PATRULHA': {
           const wp = e.waypoints[e.wpIdx];
           const dWp = Math.hypot(wp.x - g.position.x, wp.z - g.position.z);
@@ -486,8 +518,8 @@ export function createEnemies(deps) {
       moveSpeed *= e.heavy ? 0.62 : 1;           // o robô é lento e não para de vir
       const px = g.position.x, pz = g.position.z, py = g.position.y, naLaje0 = !!(e.plan && e.plan.floorY !== undefined);
       e.passo.yaw = e.yaw;
-      const como = { olhar: aiming || sees ? rumoP : olhar, r: 0.42, h: 1.9, giro: e.heavy ? 1.9 : e.fsm === 'PATRULHA' ? 3 : 6,
-        chega: e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null };
+      const como = { olhar: aiming || (sees && !M) ? rumoP : olhar, r: 0.42, h: 1.9, giro: e.heavy ? 1.9 : e.fsm === 'PATRULHA' ? 3 : 6,
+        chega: M ? ordem.chega : e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null, queda: M ? ordem.queda : 0, segue: !!M && ordem.segue, trilho: !!M && ordem.trilho, espaco: M ? ordem.espaco : 1 };
       // o pensamento de longe vale 0,2 s: em passos de 0,1, senão o corpo salta para o outro lado da parede fina
       for (let s = q; s > 1e-6; s -= 0.1) passo.andar(e.passo, g.position, moveTarget, moveSpeed, Math.min(s, 0.1), como);
       e.preso = e.passo.preso;
@@ -505,8 +537,9 @@ export function createEnemies(deps) {
       e.passo.andou = 0;
       g.rotation.set(0, e.yaw, 0);
       const C = e.corpo, pose = C.pose, atirando = e.avisoAte || e.burstLeft > 0;
-      pose.mira = aiming ? (atirando ? 1 : 0.7) : e.fsm === 'ALERTA' ? 0.35 : 0;
-      pose.alto = aiming ? clamp(Math.atan2(player.pos.y + 1.3 - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, 0.6) : 0;
+      const ceu = !!M && ordem.ceu;
+      pose.mira = ceu ? 1 : aiming ? (atirando ? 1 : 0.7) : e.fsm === 'ALERTA' ? 0.35 : 0;
+      pose.alto = ceu ? 0.6 : aiming ? clamp(Math.atan2(player.pos.y + 1.3 - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, 0.6) : 0;
       const desvio = e.fsm === 'PATRULHA' ? Math.sin(t * 0.6 + e.id) * 0.35 : clamp(anguloCurto(rumoP - e.yaw), -0.9, 0.9);
       pose.cabeca += (desvio - pose.cabeca) * Math.min(1, q * 5);
       pose.aviso = e.avisoAte ? clamp(1 - (e.avisoAte - t) / e.avisoS, 0, 1) : 0;
@@ -528,16 +561,18 @@ export function createEnemies(deps) {
         e.nextMelee = t + 2.4; e.socoT = 0; e.socou = false;
       }
 
-      /* ---------- ataque em rajadas ---------- */
+      /* ---------- ataque em rajadas ----------
+         contra a lataria valem quatro de cada vez, e não dois: quem está dentro não se fere */
+      const peso = carroDoAlvo(e) ? 1 : e.heavy ? PESO.pesado : PESO.soldado;
       if (aiming && e.socoT < 0) {
         if (e.burstLeft > 0) {
           if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + (e.heavy ? 0.11 : 0.13); enemyFire(e); if (!e.burstLeft) D.soltar(e, sorte(0.8, 1.2)); }
         } else if (e.avisoAte) {
-          if (!e.contem) D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, true);
+          if (!e.contem) D.pedir(e, peso, dPlayer, true);
           if (t >= e.avisoAte) { e.avisoAte = 0; e.burstLeft = e.heavy ? 5 : 3; e.nextShot = t; e.nextBurst = t + rand(1.4, 2.4); }
         } else if (t >= e.nextBurst) {
           // só ergue a arma quem tem a vez; os outros se mexem e esperam
-          const vez = D.pedir(e, e.heavy ? PESO.pesado : PESO.soldado, dPlayer, D.relogio < e.provocadoAte || dPlayer < 9);
+          const vez = D.pedir(e, peso, dPlayer, D.relogio < e.provocadoAte || dPlayer < (M ? 5 : 9));   // no beco todo mundo está a 9 m
           e.contem = vez || e.heavy || !D.conter(dPlayer, sorte) ? 0 : sorte() < 0.5 ? -1 : 1;
           if (vez || e.contem) { e.avisoS = e.heavy ? AVISO_S * 2 : AVISO_S; e.avisoAte = t + e.avisoS; if (SFX.enemyAim) SFX.enemyAim(g.position); }
           else e.nextBurst = t + 0.35;
@@ -558,5 +593,10 @@ export function createEnemies(deps) {
     }
   }
 
-  return { list, update, recomecar };
+  /* SOLDADO A MAIS, pedido por quem guarda um lugar (js/guarnicao.js, js/chefe.js). Antes
+     do instantâneo da partida (game.js), que repõe a lista por ÍNDICE. plano: { x, y, z,
+     tipo: 'soldado' | 'pesado', nome, tinta, dorme (m), ve, mente } */
+  const criar = plano => noSeed(() => makeEnemy(list.length, plano));
+
+  return { list, update, recomecar, criar };
 }

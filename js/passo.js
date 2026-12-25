@@ -188,8 +188,11 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
      Torre: o bloqueio que há debaixo dos degraus (js/paredes.js, `vao`) parece
      parede a quem está no pé dele, e ninguém subia.
      `queda`: quantos metros ele aceita descer de uma vez. Quem tem posto em laje não
-     pula da beirada, nem empurrado; sem ele vale a regra do barranco. */
-  function andar(c, p, destino, vel, dt, { olhar = null, r = 0.35, h = 1.8, chega = 0.5, giro = 5, acel = 9, vizinhos = null, eu = null, piso = null, trilho = false, queda = 0 } = {}) {
+     pula da beirada, nem empurrado; sem ele vale a regra do barranco.
+     `segue`: o ponto é de passagem (nó de rota): não freia para chegar nele.
+     `espaco`: quanto do empurrão dos outros ele sente. Quem vem por um beco passa por
+     quem está parado na esquina, e é o parado que se encolhe. */
+  function andar(c, p, destino, vel, dt, { olhar = null, r = 0.35, h = 1.8, chega = 0.5, giro = 5, acel = 9, vizinhos = null, eu = null, piso = null, trilho = false, queda = 0, segue = false, espaco = 1 } = {}) {
     if (dt <= 0) return c;
     c.relogio += dt;
     let quer = 0;
@@ -222,7 +225,7 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
         }
         if (trilho) { c.rota = null; c.dx = tx / d; c.dz = tz / d; c.mx = NaN; }
         else if (c.relogio >= c.decide) { c.decide = c.relogio + 0.1; escolher(c, p, gx, gz, gd, r, h, queda); }
-        quer = vel * (d < 1.4 ? Math.max(0.4, d / 1.4) : 1);
+        quer = vel * (d < 1.4 && !segue ? Math.max(0.4, d / 1.4) : 1);
       }
     } else { c.mx = NaN; c.fx = NaN; c.rota = null; }
 
@@ -245,7 +248,7 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
       if (o === eu || !o.alive) continue;
       const q = o.group.position, ex = p.x - q.x, ez = p.z - q.z, d2 = ex * ex + ez * ez;
       if (d2 > 1.7 * 1.7 || d2 < 1e-6 || Math.abs(p.y - q.y) > 2) continue;
-      const d = Math.sqrt(d2), f = (1.7 - d) / 1.7 * 3;
+      const d = Math.sqrt(d2), f = (1.7 - d) / 1.7 * 3 * espaco;
       vx += ex / d * f; vz += ez / d * f;
     }
     const ax = vx - c.vx, az = vz - c.vz, a = Math.hypot(ax, az), am = acel * dt;
