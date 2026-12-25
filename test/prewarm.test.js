@@ -207,3 +207,220 @@ describe('prewarm — nunca derruba o jogo', () => {
     assert.equal(pw.stats.queued, 0, 'fila drenada apesar do item podre');
   });
 });
+
+/* A FATIA prepara cada SITUAÇÃO de desenho (contagem de luzes, monitor ou headset)
+   sem pôr nada na cena e sem deixar rastro no material. */
+describe('prewarm — fatias por contexto', () => {
+  let T;
+  before(async () => { T = await import('three'); });
+  const buffer = { nome: 'buffer do pós' };
+  function montar({ custo = 0, pronto = () => true } = {}) {
+    const S = new T.Scene(), feitos = [], progs = new Map();
+    let alvo = buffer, t = 0;
+    const renderer = {
+      properties: { get: m => ({ currentProgram: progs.get(m) }) }, shadowMap: { enabled: true },
+      info: { render: { calls: 7 }, autoReset: true }, xr: { enabled: true }, desenhos: [], subidas: [],
+      getRenderTarget: () => alvo, setRenderTarget: a => { alvo = a; },
+      initTexture(x) { this.subidas.push(x); },
+      compile(o, cam, palco) {
+        t += custo;
+        let luzes = 0; palco.traverseVisible(l => { if (l.isLight) luzes++; });
+        const p = { program: {}, isReady: pronto, lidos: 0, getUniforms() { this.lidos++; }, getAttributes() {} };
+        progs.set(o.material, p);
+        feitos.push({ m: o.material, luzes, alvo, cascatas: o.material.defines && o.material.defines.CSM_CASCADES, p, naCena: S.children.length });
+      },
+      render(palco, cam) { this.desenhos.push([palco.children.filter(o => o.isMesh).length, alvo, this.xr.enabled]); },
+    };
+    const pw = P.createPrewarm({ renderer, scene: S, camera: new T.PerspectiveCamera(), alvo: () => buffer, palco: new T.Scene(),
+      olhoDoEnsaio: new T.PerspectiveCamera(), novaProfundidade: () => new T.MeshDepthMaterial() });
+    return { S, pw, renderer, feitos, real: performance.now, relogio() { performance.now = () => t; }, passa: ms => { t += ms; } };
+  }
+  const caixa = (m, sombra) => { const o = new T.Mesh(new T.BoxGeometry(), m); o.castShadow = !!sombra; return o; };
+  const rodar = (pw, c, n = 50) => { let i = 0; while (pw.fatia(c, 1000) && ++i < n); return i; };
+
+  it('cada contexto compila com as luzes e o alvo dele, e a cena não muda', () => {
+    const k = montar(), sol = new T.DirectionalLight(), longe = new T.DirectionalLight(), apagada = new T.PointLight(), nave = new T.PointLight();
+    apagada.visible = false; k.S.add(sol, longe, apagada, caixa(new T.MeshStandardMaterial()));
+    rodar(k.pw, [{ id: 'a', alvo: () => buffer }, { id: 'nave', luzes: [nave], alvo: () => buffer }, { id: 'vr', fora: [longe], alvo: () => null }]);
+    assert.deepEqual(k.feitos.map(f => [f.luzes, f.alvo]), [[2, buffer], [3, buffer], [1, null]]);
+    assert.equal(k.S.children.length, 4);
+    assert.equal(k.renderer.getRenderTarget(), buffer, 'o alvo voltou');
+    assert.ok(k.pw.pronto(['a', 'nave', 'vr']) && !k.pw.pronto(['outro']));
+  });
+
+  it('a mudança do material vale só durante a compilação', () => {
+    const k = montar(), m = new T.MeshStandardMaterial(); m.defines = { CSM_CASCADES: 4 };
+    k.S.add(caixa(m));
+    rodar(k.pw, [{ id: 'vr', alvo: () => null, vestir: x => { x.defines.CSM_CASCADES = 2; return () => { x.defines.CSM_CASCADES = 4; }; } }]);
+    assert.equal(k.feitos[0].cascatas, 2); assert.equal(m.defines.CSM_CASCADES, 4);
+  });
+
+  it('para no tempo dado e continua no quadro seguinte', () => {
+    const k = montar({ custo: 3 });
+    for (let i = 0; i < 9; i++) k.S.add(caixa(new T.MeshStandardMaterial()));
+    k.relogio();
+    try {
+      const c = [{ id: 'vr', alvo: () => null }], por = [];
+      for (let antes = 0; k.pw.fatia(c, 4); antes = k.feitos.length) por.push(k.feitos.length - antes);
+      assert.ok(Math.max(...por) <= 2, `${por}`); assert.equal(k.feitos.length, 9);
+    } finally { performance.now = k.real; }
+  });
+
+  it('não lê o programa que o driver ainda está linkando', () => {
+    let ok = false; const k = montar({ pronto: () => ok });
+    k.S.add(caixa(new T.MeshStandardMaterial()));
+    const c = [{ id: 'vr' }];
+    assert.equal(k.pw.fatia(c, 1000), true); assert.equal(k.pw.fatia(c, 1000), true);
+    assert.equal(k.feitos[0].p.lidos, 0); assert.equal(k.pw.pronto(['vr']), false);
+    ok = true; k.pw.fatia(c, 1000);
+    assert.equal(k.feitos[0].p.lidos, 1); assert.equal(k.pw.pronto(['vr']), true);
+  });
+
+  it('quem projeta sombra ganha o programa da sombra, e o entregue é desenhado uma vez na miniatura', () => {
+    const k = montar(), g = new T.Group(), mini = { nome: 'mini' };
+    g.add(caixa(new T.MeshStandardMaterial({ map: new T.Texture({}) }), true));
+    k.pw.entregar(g);
+    const c = [{ id: 'vr', alvo: () => null, miniatura: mini }];
+    rodar(k.pw, c); rodar(k.pw, c);
+    assert.deepEqual(k.feitos.map(f => [f.m.type, f.alvo]), [['MeshStandardMaterial', null], ['MeshDepthMaterial', buffer]]);
+    assert.deepEqual(k.renderer.desenhos, [[1, mini, false]]);
+    assert.equal(k.renderer.subidas.length, 1);
+    assert.deepEqual([k.renderer.info.render.calls, k.renderer.info.autoReset, k.renderer.xr.enabled], [7, true, true]);
+    assert.equal(k.pw.stats.queued, 0, 'o que é só do headset não entra na fila do monitor');
+  });
+
+  it('sombra: quem só a liga no meio da partida diz antes, e a conta de luzes de ANTES da entrada em VR também sai pronta', () => {
+    const k = montar(), sol = new T.DirectionalLight(), longe = new T.DirectionalLight(), o = caixa(new T.MeshStandardMaterial());
+    o.userData.sombraDepois = true; k.S.add(sol, longe, o);
+    rodar(k.pw, [{ id: 'vr', fora: [longe], alvo: () => null }]);
+    assert.deepEqual(k.feitos.filter(f => f.m.isMeshDepthMaterial).map(f => f.luzes), [1, 2]);
+    assert.equal(o.castShadow, false, 'o aquecimento não liga a sombra de ninguém');
+  });
+
+  it('uma peça por programa primeiro: a repetida só vai depois de todos os contextos terem o deles', () => {
+    const k = montar(), ids = new Map();
+    const compile = k.renderer.compile;
+    // o dublê do cache do three: mesma cor e mesma conta de luzes, mesmo programa
+    k.renderer.compile = function (o, cam, palco) {
+      compile.call(this, o, cam, palco);
+      const f = k.feitos[k.feitos.length - 1], ch = `${f.m.color.getHex()}|${f.luzes}`;
+      if (!ids.has(ch)) ids.set(ch, ids.size);
+      f.p.id = ids.get(ch);
+    };
+    for (const cor of [1, 1, 2, 1, 2]) k.S.add(caixa(new T.MeshStandardMaterial({ color: cor })));
+    const lampada = new T.PointLight(), nave = new T.PointLight();
+    rodar(k.pw, [{ id: 'vr0', familia: 'vr' }, { id: 'vr1', familia: 'vr', luzes: [lampada] }, { id: 'vr2', familia: 'vr', luzes: [lampada, nave] }]);
+    assert.deepEqual(k.feitos.map(f => f.luzes), [0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1, 1, 2, 2, 2]);
+    assert.deepEqual(new Set(k.feitos.slice(5, 7).map(f => f.m.color.getHex())), new Set([1, 2]));
+  });
+
+  it('luz da cena que acende no meio do menu refaz o contexto; entrar em VR, com a mesma conta, não', () => {
+    const k = montar(), sol = new T.DirectionalLight(), longe = new T.DirectionalLight(), farol = new T.PointLight();
+    farol.visible = false; k.S.add(sol, longe, farol, caixa(new T.MeshStandardMaterial()));
+    k.relogio();
+    try {
+      const menu = [{ id: 'vr0', familia: 'vr', fora: [longe] }], sessao = [{ id: 'vr0', familia: 'vr' }];
+      const gira = c => { for (let i = 0; i < 6; i++) { k.passa(600); k.pw.fatia(c, 1000); } };
+      gira(menu); assert.deepEqual(k.feitos.map(f => f.luzes), [1]);
+      longe.visible = false; gira(sessao); assert.equal(k.feitos.length, 1, 'refez o que já estava pronto');
+      farol.visible = true; gira(sessao); assert.deepEqual(k.feitos.map(f => f.luzes), [1, 2]);
+    } finally { performance.now = k.real; }
+  });
+});
+
+/* O ATAQUE À CIDADE troca a contagem de luzes duas vezes, e o lobby deixa tudo
+   pronto: aqui, o que faltava para nenhum programa ficar para a hora. */
+describe('prewarm — nada fica para o ataque', () => {
+  let T;
+  before(async () => { T = await import('three'); });
+  /* dublê do three: um programa por (material, contagem de luzes); o transparente
+     dos dois lados liga costas e frente, e só a frente fica no material */
+  function montar({ pronto = () => true } = {}) {
+    const S = new T.Scene(), props = new Map(), programs = [], feitos = [];
+    const renderer = {
+      info: { programs, render: {} }, shadowMap: { enabled: true }, xr: {},
+      properties: { get(m) { if (!props.has(m)) props.set(m, {}); return props.get(m); } },
+      getRenderTarget: () => null, setRenderTarget() {}, initTexture() {},
+      compile(raiz, cam, palco) {
+        let luzes = 0; palco.traverseVisible(l => { if (l.isLight) luzes++; });
+        raiz.traverse(o => {
+          const m = o.material; if (!m) return;
+          const doisLados = m.transparent && m.side === T.DoubleSide && !m.forceSinglePass;
+          for (const lado of doisLados ? ['costas', 'frente'] : ['unico']) {
+            const p = { program: {}, lidos: 0, lado, isReady: pronto, getUniforms() { this.lidos++; }, getAttributes() {} };
+            programs.push(p); this.properties.get(m).currentProgram = p;
+          }
+          feitos.push({ o, m, luzes });
+        });
+      },
+    };
+    const pw = P.createPrewarm({ renderer, scene: S, camera: new T.PerspectiveCamera(), alvo: () => null, palco: new T.Scene(),
+      olhoDoEnsaio: new T.PerspectiveCamera(), novaProfundidade: () => new T.MeshDepthMaterial() });
+    return { S, pw, renderer, programs, feitos };
+  }
+  const caixa = m => new T.Mesh(new T.BoxGeometry(), m);
+  const luzes = n => Array.from({ length: n }, () => new T.PointLight());
+  const rodar = (pw, c, ...a) => { for (let i = 0; i < 80 && pw.fatia(c, 1000, ...a); i++); };
+
+  it('quem não conta luz fica com um programa só; o iluminado e o transparente dos dois lados ganham um por contagem', () => {
+    const k = montar(), ceu = new T.MeshBasicMaterial(), casa = new T.MeshStandardMaterial(), anel = new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide });
+    k.S.add(caixa(ceu), caixa(casa), caixa(anel));
+    rodar(k.pw, [{ id: 'a' }, { id: 'b', luzes: luzes(3) }, { id: 'c', luzes: luzes(2) }]);
+    const contagens = m => k.feitos.filter(f => f.m === m).map(f => f.luzes).sort();
+    assert.deepEqual([contagens(ceu), contagens(casa), contagens(anel)], [[0], [0, 2, 3], [0, 2, 3]]);
+  });
+
+  it('o transparente dos dois lados sai com os DOIS programas lidos: o que faltasse parava a tela no primeiro desenho', () => {
+    const k = montar();
+    k.S.add(caixa(new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide })));
+    rodar(k.pw, [{ id: 'a' }]);
+    assert.deepEqual(k.programs.map(p => [p.lado, p.lidos]), [['costas', 1], ['frente', 1]]);
+  });
+
+  it('a versão do material sai carimbada: sem isso o primeiro desenho refaz a chave com as luzes daquela hora', () => {
+    const k = montar(), nova = new T.MeshBasicMaterial(), usada = new T.MeshBasicMaterial();
+    nova.needsUpdate = true; k.renderer.properties.get(usada).__version = 7;
+    k.S.add(caixa(nova), caixa(usada));
+    rodar(k.pw, [{ id: 'a' }]);
+    assert.equal(k.renderer.properties.get(nova).__version, nova.version);
+    assert.equal(k.renderer.properties.get(usada).__version, 7, 'quem já foi desenhado é do three');
+  });
+
+  it('sombra que se apaga no meio do menu sai em todas as contagens: vale a que foi anotada', () => {
+    const k = montar(), o = caixa(new T.MeshStandardMaterial()); o.castShadow = true; k.S.add(o);
+    const c = [{ id: 'a' }, { id: 'b', luzes: luzes(3) }];
+    k.pw.fatia(c, 1000, 1); o.castShadow = false; rodar(k.pw, c);
+    assert.deepEqual(k.feitos.filter(f => f.m.isMeshDepthMaterial).map(f => f.luzes), [0, 3]);
+  });
+
+  it('não passa de `noAr` programas à espera do driver', () => {
+    const k = montar({ pronto: () => false });
+    for (let i = 0; i < 9; i++) k.S.add(caixa(new T.MeshStandardMaterial()));
+    for (let i = 0; i < 5; i++) k.pw.fatia([{ id: 'a' }], 1000, 2);
+    assert.equal(k.programs.length, 2);
+  });
+
+  it('as luzes da nave saem da conta sem pedir sombra a mais, e a conta é a do lobby', () => {
+    const k = montar(), sol = new T.DirectionalLight(), nave = luzes(4), o = caixa(new T.MeshStandardMaterial());
+    o.castShadow = true; k.S.add(sol, o);
+    rodar(k.pw, [{ id: 'b', luzes: luzes(3) }]);
+    const antes = k.feitos.length;
+    assert.deepEqual(k.feitos.map(f => f.luzes), [4, 4], 'material e sombra, com o sol e as 3 do ataque');
+    k.S.add(...nave);
+    const relogio = performance.now; let t = relogio.call(performance);
+    try { performance.now = () => (t += 700); rodar(k.pw, [{ id: 'b', luzes: luzes(3), fora: nave }]); } finally { performance.now = relogio; }
+    assert.equal(k.feitos.length, antes, 'refez o que o lobby já tinha feito');
+    const semLobby = montar(); semLobby.S.add(new T.DirectionalLight(), ...nave, o);
+    rodar(semLobby.pw, [{ id: 'b', luzes: luzes(3), fora: nave }]);
+    assert.deepEqual(semLobby.feitos.map(f => f.luzes), [4, 4], 'quem entra direto na nave');
+  });
+
+  it('flush: um modelo que chega depois compila sozinho, com todo objeto que veste o material novo', async () => {
+    const k = montar(), casa = new T.MeshStandardMaterial(), chegou = new T.MeshStandardMaterial();
+    k.S.add(caixa(casa)); await k.pw.flush();
+    assert.equal(k.feitos.length, 1);
+    const a = caixa(chegou), b = new T.InstancedMesh(new T.BoxGeometry(), chegou, 2); k.S.add(a, b);
+    await k.pw.flush();
+    assert.deepEqual(k.feitos.slice(1).map(f => f.o), [a, b]);
+  });
+});

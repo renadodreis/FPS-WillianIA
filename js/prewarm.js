@@ -12,12 +12,13 @@
    regressiva), onde ninguém sente. Este módulo não muda um pixel do
    visual: só antecipa trabalho que aconteceria de qualquer jeito.
 
-   Limite conhecido e honesto: `renderer.compile` não prepara os
+   Limite conhecido e honesto DO `flush`: `renderer.compile` não prepara os
    materiais de profundidade do shadow map — ele só chama prepareMaterial
    no material do próprio objeto. Objetos que entram na cena depois ainda
    podem linkar o programa de sombra no primeiro frame em que projetam
    sombra — por isso `schedule`/`flush` existem, pra levar os GLBs
-   tardios de volta a uma janela segura.
+   tardios de volta a uma janela segura. A `fatia` (mais abaixo) prepara, com um
+   material igual ao do three: em VR a sombra nasce com outra contagem de luzes.
 
    POR QUE O `compile` NÃO BASTA, E O QUE SE FAZ (`sombras`, abaixo). A fusão do
    corpo dos inimigos (js/meshutils.js:fuseBody) criou a permutação
@@ -55,7 +56,9 @@ function collectTextures(material, out) {
   }
 }
 
-export function createPrewarm({ renderer, scene, camera, alvo = null }) {
+/* `palco` (Scene vazia), `olhoDoEnsaio` (câmera), `novaProfundidade` e `alvoDaSombra`
+   só servem a `fatia`; sem eles, o módulo faz o de sempre: warm, schedule e flush. */
+export function createPrewarm({ renderer, scene, camera, alvo = null, palco = null, olhoDoEnsaio = null, novaProfundidade = null, alvoDaSombra = alvo }) {
   const warmed = new Set();          // uuids já linkados
   const queue = [];                  // raízes que chegaram em hora ruim
   let emCurso = 0;                   // as que o flush já tirou da fila e ainda não aqueceu
@@ -63,8 +66,8 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
 
   function collectNew(root) {
     const materials = [];
-    const textures = new Set();
-    if (!root || typeof root.traverse !== 'function') return { materials, textures };
+    const textures = new Set(), novos = new Set(), donos = [];
+    if (!root || typeof root.traverse !== 'function') return { materials, textures, donos };
     /* GLB meio carregado ou nó já descartado pode explodir no traverse. O
        loop chama isto SEM await: deixar rejeitar viraria unhandledrejection
        no console do jogador por causa de uma otimização. */
@@ -76,15 +79,20 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
         for (const m of list) {
           if (!m || warmed.has(m.uuid)) continue;
           warmed.add(m.uuid);
-          materials.push(m);
+          materials.push(m); novos.add(m);
           collectTextures(m, textures);
         }
+        if (list.some(m => novos.has(m))) donos.push(object);
       });
     } catch (e) {
       stats.errors++;
     }
-    return { materials, textures };
+    return { materials, textures, donos };
   }
+  /* Só quem veste material novo vai ao `compile`. Com a raiz inteira, um GLB que
+     chegasse com a cidade no chão ligava de novo a cena toda na contagem de luzes
+     daquela hora: 25 programas e meio segundo de tela parada no fim da partida. */
+  const soEstes = objetos => ({ traverseVisible() {}, traverse(fn) { for (const o of objetos) fn(o); } });
 
   /* O ALVO entra na chave do programa: tone mapping e espaço de cor saem do
      render target em que se desenha. O jogo desenha a cena no buffer do
@@ -128,9 +136,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
 
   async function warmRoot(root) {
     const started = (typeof performance !== 'undefined' ? performance : Date).now();
-    const { materials, textures } = collectNew(root);
+    const { materials, textures, donos } = collectNew(root);
     if (!materials.length) return { materials: 0, textures: 0, ms: 0, skipped: true };
-    await compile(root);
+    await compile(soEstes(donos));
     const uploaded = uploadTextures(textures);
     const ms = (typeof performance !== 'undefined' ? performance : Date).now() - started;
     stats.runs++;
@@ -140,66 +148,235 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
     return { materials: materials.length, textures: uploaded, ms, skipped: false };
   }
 
-  /* VARIANTES DE LUZ (2026-10-17). A chave do programa carrega a CONTAGEM
-     de luzes da cena, e o three guarda um programa por material POR contagem
-     (`materialProperties.programs` é um Map). Quando a nave aparece (+4) ou
-     a cidade cai (+2 ruínas, +1 explosão), todo material relinka no quadro
-     seguinte — medido numa partida real (RTX 3050): 14–24 programas e
-     188–288 ms por troca; o ANGLE/D3D11 do Windows compila várias vezes mais
-     devagar. Aqui cada contagem extra é linkada na janela segura. As luzes de
-     aquecimento (intensidade 0) entram e saem DENTRO desta chamada — o
-     `compile` é síncrono antes da espera —, então nenhum quadro é desenhado
-     com elas. Em FATIAS de 20 ms (objeto a objeto): a cena inteira de uma
-     vez travou o lobby por 2,7 s com a máquina carregada — e a cena inteira
-     já tinha travado o boot (br-game.js, ao lado do `buildShip`). Material
-     que chega depois (GLB tardio) entra na próxima fatia. */
-  const porVariante = new Map();      // nº de luzes extras → chaves já linkadas nela
-  const FATIA_MS = 20;                // por quadro: o lobby continua fluido em máquina lenta
+  /* CONTEXTOS (2026-12-24). O three guarda um programa por material POR situação
+     de desenho, e duas situações do jogo trocavam todos de uma vez no quadro
+     seguinte:
+     • a CONTAGEM DE LUZES: a nave (+4), a cidade caída (+2 ruínas, +1 explosão) —
+       14 a 24 programas e 188 a 288 ms por troca (RTX 3050);
+     • ENTRAR EM VR: o alvo deixa de ser o buffer do pós, saem duas cascatas de sol
+       e o vidro passa a um passe — 68 a 126 programas, até 1,3 s de imagem
+       congelada, e a partida do BR em VR começava com as contagens dela só do monitor.
+     Cada contexto diz como o quadro dele vai ser desenhado, e as peças são
+     compiladas UMA a uma no tempo que o quadro tem de folga. As luzes entram num
+     `palco` à parte (a lista, não o objeto): a cena não é tocada, e o three não
+     percorre os ~4 000 nós dela a cada peça.
+       { id, luzes: [extras], fora: [luzes que saem], alvo: () => target,
+         vestir: material => desfazer, miniatura: target 1×1 com a mesma chave,
+         familia: nome comum aos que só diferem nas luzes }
+     `miniatura` liga o ENSAIO: o que foi entregue por `schedule` e todo corpo com
+     ossos é desenhado uma vez nela: a geometria e a textura de ossos sobem à placa
+     ali, não ao sentar. */
+  const NOS_POR_VEZ = 1200;        // nós da cena por varredura
   const agora = () => (typeof performance !== 'undefined' ? performance : Date).now();
-  /* a chave do programa também depende do OBJETO (instanciado, skinado):
-     material + tipo de malha */
-  const chaveDe = (o, m) => m.uuid + (o.isInstancedMesh ? 'i' : '') + (o.isSkinnedMesh ? 's' : '') + (o.isBatchedMesh ? 'b' : '');
-  function pendentesDa(feitos) {
-    const fila = [];
-    try {
-      scene.traverse(object => {
-        const material = object && object.material;
-        if (!material || !(object.isMesh || object.isPoints || object.isLine || object.isSprite)) return;
-        for (const m of Array.isArray(material) ? material : [material])
-          if (m && !feitos.has(chaveDe(object, m))) { fila.push(object); return; }
-      });
-    } catch (e) {
-      stats.errors++;
+  const estados = new Map();       // id → { feitos, vistos, espera, fila, resto, grupos, lidas }
+  /* UMA PEÇA POR PROGRAMA PRIMEIRO. As ~500 peças da cena dão ~110 programas, e quem
+     divide o programa num contexto divide nos outros da mesma família (só muda a
+     conta de luzes). O 1º contexto da família diz quem divide com quem; nos outros
+     vai um de cada, e as repetidas (`resto`: só o cadastro do material no three, sem
+     programa novo) ficam para o fim. Com o processador 4x mais lento, as contagens
+     da partida do BR não ficavam prontas em 30 s de menu. */
+  const familias = new Map();      // família → Map(chave da peça → programas dela)
+  const soltas = new Map();        // chave → { o, m } do que foi entregue (pode estar fora da cena)
+  let daCena = new Map();          // o mesmo, da cena, refeito a cada varredura: quem morreu não fica preso
+  const raizes = [];               // [raiz, só do headset] entregues e ainda não varridas: podem estar fora da cena
+  const ensaios = [];              // malhas a desenhar uma vez, na ordem de chegada
+  const depths = new Map(), vestidos = new WeakSet();
+  let luzesDaCena = null, pilha = null, novas = null, luzesNovas = null, varrerEm = 0, varreduras = 0, haEnsaio = false, chegou = false;
+
+  /* o programa depende também do OBJETO: instanciado, com cor por instância, com
+     ossos, com alfa por vértice; e de projetar sombra, que é outro programa */
+  const chaveDe = (o, m) => {
+    const a = o.geometry && o.geometry.attributes, cor = a && a.color;
+    return m.uuid + (o.isInstancedMesh ? (o.instanceColor ? 'ic' : 'i') : '') + (o.isSkinnedMesh ? 's' : '') + (o.isBatchedMesh ? 'b' : '') +
+      (cor && cor.itemSize === 4 ? 'a' : '') + (o.geometry && o.geometry.morphAttributes && o.geometry.morphAttributes.position ? 'm' : '') +
+      (temSombra(o) ? 'd' : '') + (m.transparent ? 't' : '');
+  };
+  /* `userData.sombraDepois`: a malha está no menu sem sombra e a liga no meio da
+     partida (a caixa de suprimento, js/eventosdesenho.js) */
+  const temSombra = o => o.castShadow || !!(o.userData && o.userData.sombraDepois);
+  /* Quem troca de programa com a CONTAGEM de luzes: o iluminado, quem projeta
+     sombra e o transparente dos dois lados (2 = DoubleSide), que o three desenha
+     em duas passadas e confere a chave em cada uma. O resto fica com o programa em
+     que nasceu: ligar céu, partícula e HUD em cada contagem eram ~90 programas na
+     memória do celular sem ninguém usar. */
+  const contaLuz = ({ m, sombra }) => !!(m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial || m.isShadowMaterial || m.lights === true)
+    || sombra || (m.transparent && m.side === 2 && !m.forceSinglePass);
+  const lista = m => (Array.isArray(m) ? m : [m]);
+  const desenha = o => o.isMesh || o.isPoints || o.isLine || o.isSprite;
+
+  /* anda pela cena aos poucos; true = a varredura desta rodada terminou */
+  function varrer() {
+    if (!pilha) {
+      if (agora() < varrerEm) return true;
+      for (const [g, soVr] of raizes.splice(0)) g.traverse(o => anotar(o, soltas, soVr));
+      pilha = [scene]; luzesNovas = []; novas = new Map();
     }
-    return fila;
+    for (let n = NOS_POR_VEZ; n > 0 && pilha.length; n--) {
+      const o = pilha.pop();
+      if (o.isLight) { if (acesa(o)) luzesNovas.push(o); }
+      else anotar(o, novas);
+      for (const f of o.children) pilha.push(f);
+    }
+    if (pilha.length) return false;
+    pilha = null; luzesDaCena = luzesNovas; daCena = novas; varrerEm = agora() + 1000; varreduras++; chegou = raizes.length > 0;
+    return true;
   }
-  async function warmLightVariant(extras, luzes, fatiaMs = FATIA_MS) {
-    if (!renderer) return false;
-    for (const k of extras) {
-      let feitos = porVariante.get(k);
-      if (!feitos) porVariante.set(k, (feitos = new Set()));
-      const fila = pendentesDa(feitos);
-      if (!fila.length) continue;
-      const usadas = luzes.slice(0, k);
-      const prontos = [];
-      const t0 = agora();
-      for (const l of usadas) scene.add(l);
-      try {
-        for (const o of fila) {
-          prontos.push(compilarAgora(o));
-          for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m) feitos.add(chaveDe(o, m));
-          if (agora() - t0 > fatiaMs) break;
-        }
-      } catch (e) {
-        stats.errors++;
-      } finally {
-        for (const l of usadas) scene.remove(l);
-      }
-      stats.variantes++;
-      try { await Promise.all(prontos); } catch (e) { stats.errors++; }
-      return true;
+  function anotar(o, onde, soVr = false) {
+    // peça que já está num lote (js/lotecena.js) não é desenhada: a camada dela não é de câmera nenhuma
+    if (o.material && desenha(o) && o.layers.test(camera.layers)) for (const m of lista(o.material)) if (m) {
+      const k = chaveDe(o, m);
+      /* a sombra fica ANOTADA: a peça dos eventos projeta sombra só no começo do menu, e relida contagem a contagem a
+         das outras ficava sem programa: 2 no meio do ataque, um a cada troca de luz */
+      if (!onde.has(k)) onde.set(k, { o, m, soVr, sombra: temSombra(o) });
     }
+    /* cada corpo com ossos tem a textura deles, que só nascia quando ele era visto.
+       Sem headset ninguém ensaia: a fila só seguraria quem já morreu */
+    if (haEnsaio && o.isSkinnedMesh && !vestidos.has(o)) { vestidos.add(o); ensaios.push(o); }
+  }
+  function acesa(l) {
+    for (let o = l; o; o = o.parent) { if (!o.visible) return false; if (o === scene) return true; }
     return false;
+  }
+
+  /* o objeto sozinho, sem os filhos e sempre à vista, sem tocar no de verdade */
+  const FOLHA = { children: { value: [] }, visible: { value: true }, frustumCulled: { value: false },
+    parent: { value: null, writable: true }, onBeforeRender: { value() {} }, onAfterRender: { value() {} } };
+  const folha = (o, material = o.material) =>
+    Object.create(o, { ...FOLHA, material: { value: material }, layers: { value: camera.layers } });
+
+  const luzesDe = c => luzesDaCena.filter(l => !(c.fora && c.fora.includes(l))).concat(c.luzes || []);
+  /* o que a conta de luzes põe na chave do programa */
+  const contaDe = c => luzesDe(c).map(l => l.type + (l.castShadow ? '+s' : '')).sort().join();
+  /* roda `fn` como se o quadro fosse o do contexto, e devolve tudo ao lugar */
+  function noContexto(c, alvoDele, mats, fn) {
+    const anterior = renderer.getRenderTarget();
+    const desfazer = c.vestir ? mats.map(c.vestir) : [];
+    palco.children = luzesDe(c);
+    palco.fog = scene.fog; palco.environment = scene.environment;
+    palco.environmentIntensity = scene.environmentIntensity; palco.environmentRotation = scene.environmentRotation;
+    try {
+      if (alvoDele !== undefined && alvoDele !== anterior) renderer.setRenderTarget(alvoDele);
+      return fn();
+    } finally {
+      if (renderer.getRenderTarget() !== anterior) renderer.setRenderTarget(anterior);
+      for (const d of desfazer) if (d) d();
+      palco.children = [];
+    }
+  }
+
+  /* A SOMBRA TEM PROGRAMA PRÓPRIO, e `compile` não o alcança: o three escolhe o
+     material de profundidade lá dentro. O programa é achado pela CHAVE, então um
+     material igual ao dele deixa o programa pronto. */
+  function materialDaSombra(o, m) {
+    const lado = m.shadowSide !== null && m.shadowSide !== undefined ? m.shadowSide : [1, 0, 2][m.side];
+    if (o.customDepthMaterial) { o.customDepthMaterial.side = lado; return o.customDepthMaterial; }
+    // o three copia textura e recorte para o dele mesmo quando o material é opaco: tudo isso é chave
+    const id = [lado, m.wireframe, m.alphaTest, m.alphaToCoverage, m.map && m.map.uuid, m.alphaMap && m.alphaMap.uuid].join();
+    if (!depths.has(id)) {
+      const d = novaProfundidade();
+      d.side = lado; d.wireframe = !!m.wireframe;
+      d.map = m.map || null; d.alphaMap = m.alphaMap || null; d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest;
+      depths.set(id, d);
+    }
+    return depths.get(id);
+  }
+
+  function compilarPeca(c, e, [k, { o, m, sombra: projeta }]) {
+    const usados = [];
+    const estreia = p => { if (p && !e.vistos.has(p)) { e.vistos.add(p); e.espera.push(p); } };
+    /* o transparente dos dois lados liga DOIS programas (costas e frente) e só o
+       segundo fica no material: o outro vem da lista do renderer. Sem ler os dois, o
+       anel da explosão parava a tela à espera do driver no meio da cinemática */
+    const todos = (renderer.info && renderer.info.programs) || []; let conhecidos = todos.length;
+    const guardar = mat => {
+      const p = renderer.properties.get(mat).currentProgram;
+      usados.push(p ? p.id : k); estreia(p);
+      while (conhecidos < todos.length) estreia(todos[conhecidos++]);
+    };
+    noContexto(c, c.alvo ? c.alvo() : undefined, [m], () => { renderer.compile(folha(o, m), camera, palco); guardar(m); });
+    /* o `compile` não carimba a versão, e sem o carimbo o PRIMEIRO desenho refaz a
+       chave com as luzes daquela hora: a lâmpada de dentro da torre, que nem conta
+       luz, ligava outro programa ao ser vista pela primeira vez com a cidade no chão */
+    const cadastro = renderer.properties.get(m); if (cadastro.__version === undefined) cadastro.__version = m.version;
+    if (projeta && renderer.shadowMap.enabled) {
+      const d = materialDaSombra(o, m);
+      const sombra = x => noContexto(x, alvoDaSombra ? alvoDaSombra() : undefined, [], () => { palco.fog = palco.environment = null; renderer.compile(folha(o, d), camera, palco); guardar(d); });
+      sombra(c);
+      /* a sombra é desenhada ANTES de o three recontar as luzes: no quadro em que duas
+         cascatas saem, ela ainda pede a conta de antes */
+      if (c.fora && c.fora.some(l => l.isDirectionalLight)) sombra({ luzes: c.luzes });
+    }
+    if (c.familia && !familias.get(c.familia).has(k)) familias.get(c.familia).set(k, usados.join());
+    const texturas = new Set();
+    collectTextures(m, texturas);
+    for (const t of texturas) if (t.image && !t.isRenderTargetTexture && !subidas.has(t)) { subidas.add(t); renderer.initTexture(t); }
+  }
+  const subidas = new WeakSet();
+
+  /* desenha UMA malha no alvo de 1×1: sobe geometria, ossos e liga os atributos */
+  function ensaiar(c, o) {
+    const { info, shadowMap, xr } = renderer, r = info.render;
+    const antes = [r.calls, r.triangles, r.points, r.lines, info.autoReset, shadowMap.autoUpdate, shadowMap.needsUpdate, xr.enabled];
+    info.autoReset = false; shadowMap.autoUpdate = shadowMap.needsUpdate = xr.enabled = false;
+    try { noContexto(c, c.miniatura, lista(o.material), () => { palco.children.push(folha(o)); renderer.render(palco, olhoDoEnsaio); }); }
+    finally { [r.calls, r.triangles, r.points, r.lines, info.autoReset, shadowMap.autoUpdate, shadowMap.needsUpdate, xr.enabled] = antes; }
+  }
+
+  function fatia(contextos, ms, noAr = 12) {
+    if (!renderer || !palco) return false;
+    const fim = agora() + ms;
+    haEnsaio = contextos.some(c => c.miniatura);
+    try {
+      const inteira = varrer();
+      if (!luzesDaCena) return true;   // sem a conta das luzes não há chave certa
+      for (const c of contextos) {
+        let e = estados.get(c.id);
+        if (!e) estados.set(c.id, (e = { feitos: new Set(), vistos: new Set(), espera: [], lidas: -1, fila: [], resto: [], grupos: new Set() }));
+        if (c.familia && !familias.has(c.familia)) familias.set(c.familia, new Map());
+        /* a 1ª leitura dos uniformes é que espera a linkagem: só depois de pronta */
+        for (let i = e.espera.length - 1; i >= 0 && agora() < fim; i--) {
+          const p = e.espera[i];
+          if (p.isReady && !p.isReady()) continue;
+          e.espera.splice(i, 1);
+          if (p.program) { p.getUniforms(); p.getAttributes(); }
+        }
+        if (e.lidas !== varreduras) {
+          e.lidas = varreduras;
+          // uma luz da cena acendeu ou apagou (modelo que chegou da rede): a chave de tudo mudou
+          const conta = contaDe(c);
+          if (e.conta !== conta) { e.conta = conta; e.feitos.clear(); e.grupos.clear(); e.fila = []; e.resto = []; }
+          for (const m of [soltas, daCena]) for (const [k, peca] of m) if (!e.feitos.has(k) && (c.miniatura || !peca.soVr) && (!(c.luzes && c.luzes.length) || contaLuz(peca))) {
+            e.feitos.add(k);
+            const g = c.familia && familias.get(c.familia).get(k), repetida = g && e.grupos.has(g);
+            if (g) e.grupos.add(g);
+            (repetida ? e.resto : e.fila).push([k, peca]);
+          }
+        }
+        while (e.fila.length && e.espera.length < noAr && agora() < fim) {
+          try { compilarPeca(c, e, e.fila.shift()); } catch (x) { stats.errors++; }
+          stats.variantes++;
+        }
+        if (e.fila.length || e.espera.length) return true;
+        if (!c.miniatura || !inteira) continue;
+        while (ensaios.length && agora() < fim) try { ensaiar(c, ensaios.shift()); } catch (x) { stats.errors++; }
+        if (ensaios.length) return true;
+      }
+      for (const c of contextos) {
+        const e = estados.get(c.id);
+        while (e.resto.length && agora() < fim) try { compilarPeca(c, e, e.resto.shift()); } catch (x) { stats.errors++; }
+        if (e.resto.length) return true;
+      }
+      return !inteira;
+    } catch (x) {
+      stats.errors++; pilha = null; varrerEm = agora() + 1000;
+      return false;
+    }
+  }
+
+  function entregar(root, soVr = false) {
+    if (!root || !palco || typeof root.traverse !== 'function') return;
+    raizes.push([root, soVr]); chegou = true; varrerEm = 0;
+    try { root.traverse(o => { if (o.material && desenha(o) && !vestidos.has(o)) { vestidos.add(o); ensaios.push(o); } }); } catch (e) { stats.errors++; }
   }
 
   /* A SOMBRA TEM PROGRAMA PRÓPRIO, que o `compile` não prepara, e a chave dele também conta as luzes: no headset as cascatas do
@@ -231,11 +408,16 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
   }
 
   return {
-    /* Linka uma fatia (≤ 20 ms) do que falta na primeira contagem de luzes
-       extras com pendência; true = trabalhou (chame de novo no próximo
-       quadro). `luzes`: PointLights de intensidade 0 criadas por quem chama
-       (criar Object3D consome o rand seedado). `fatiaMs`: teto por quadro. */
-    luzes(extras, luzes, fatiaMs) { return warmLightVariant(extras, luzes, fatiaMs); },
+    /* Trabalha até `ms` nos contextos, na ordem dada; true = ainda há o que fazer
+       (chame de novo no próximo quadro). */
+    fatia,
+    /* os programas de tudo o que se conhece já estão prontos nestes contextos? */
+    pronto(ids) {
+      return varreduras > 0 && !chegou && ids.every(id => {
+        const e = estados.get(id);
+        return !!e && !e.fila.length && !e.espera.length && e.lidas === varreduras;
+      });
+    },
 
     /* Linka tudo que ainda falta na raiz dada (padrão: a cena toda).
        Chame só em janela segura — boot, lobby, contagem regressiva. */
@@ -243,7 +425,10 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
 
     /* Um GLB terminou de carregar durante a partida: guarda pra depois
        em vez de travar o frame agora. */
-    schedule(root) { if (root) queue.push(root); },
+    schedule(root) { if (root) { queue.push(root); entregar(root); } },
+    /* o que a `fatia` tem de conhecer e pode estar fora da cena; não passa pelo
+       `flush`. `soVr`: o monitor não o desenha */
+    entregar,
 
     /* Janela segura chegou: drena a fila e revisa a cena principal. */
     async flush() {
@@ -265,7 +450,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null }) {
 
     /* Trocar sombra/qualidade marca os materiais com needsUpdate, o que
        relinka o programa. Esquecer o que foi aquecido força novo warm. */
-    invalidate() { warmed.clear(); comSombra.clear(); vistos.clear(); },
+    invalidate() { warmed.clear(); estados.clear(); familias.clear(); comSombra.clear(); vistos.clear(); },
 
     get stats() { return { ...stats, queued: queue.length + emCurso, warmed: warmed.size }; },
   };
