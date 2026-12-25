@@ -35,17 +35,20 @@ describe('a bala e a crista do relevo', { skip: !CHROME && 'Chrome não encontra
       malha.updateWorldMatrix(true, false);
       /* os triângulos DESENHADOS, em mundo, separados por célula de grade */
       const pos = malha.geometry.attributes.position, idx = malha.geometry.index;
-      const P = new Float64Array(pos.count * 3), v = new T.Vector3();
-      for (let i = 0; i < pos.count; i++) {
+      // só o mapa em que se joga: a mesma malha segue para fora dele até a névoa (js/borda.js), onde não há em quem atirar
+      const n = MP.CFG.TERRAIN_SEGS + 1, total = n * n;
+      const P = new Float64Array(total * 3), v = new T.Vector3();
+      for (let i = 0; i < total; i++) {
         v.fromBufferAttribute(pos, i).applyMatrix4(malha.matrixWorld);
         P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z;
       }
       let minX = Infinity, maxX = -Infinity;
-      for (let i = 0; i < pos.count; i++) { minX = Math.min(minX, P[i * 3]); maxX = Math.max(maxX, P[i * 3]); }
-      const n = Math.round(Math.sqrt(pos.count)), cel = (maxX - minX) / (n - 1);
+      for (let i = 0; i < total; i++) { minX = Math.min(minX, P[i * 3]); maxX = Math.max(maxX, P[i * 3]); }
+      const cel = (maxX - minX) / (n - 1);
       const balde = new Map(), chave = (i, j) => i * 100000 + j;
       for (let f = 0; f < idx.count; f += 3) {
         const a = idx.getX(f), b = idx.getX(f + 1), c = idx.getX(f + 2);
+        if (Math.max(a, b, c) >= total) continue;
         const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
         const k = chave(Math.floor((cx - minX) / cel), Math.floor((cz - minX) / cel));
         let l = balde.get(k); if (!l) balde.set(k, l = []);
