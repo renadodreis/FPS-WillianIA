@@ -117,7 +117,7 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 		float suja = texture2D( uSolo, deitado ? vFavP.zx * ( 0.5 / ${L} ) + 0.21 : vec2( ( vFavP.x + vFavP.z ) * ( 2.6 / ${L} ), vFavP.y * ( 0.13 / ${L} ) ) ).r;
 		if ( camada == ${PELE.PINTURA}.0 ) {
 			// descasca onde a água escorre, e cada casa um tanto
-			float cai = ( 0.16 + 0.26 * fract( sem * 7.31 ) ) * smoothstep( 0.62, 0.30, suja ) * ( dentro ? 0.5 : 1.0 );
+			float cai = ( 0.16 + 0.26 * fract( sem * 7.31 ) ) * ( 1.0 - smoothstep( 0.30, 0.62, suja ) ) * ( dentro ? 0.5 : 1.0 );
 			resta = smoothstep( cai - 0.035, cai + 0.035, t.g );
 			t.r *= 1.0 - 0.30 * resta * ( 1.0 - resta ) * 4.0;
 		} else if ( camada == ${PELE.CONCRETO}.0 || camada == ${PELE.CIMENTO}.0 || camada == ${PELE.LAJE}.0 || camada == ${PELE.TERRA}.0 ) {
@@ -150,7 +150,7 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 	} else if ( camada < ${PELE.AGUA}.5 ) {
 		// duas ondas que andam em sentidos opostos e a rede de luz no fundo
 		float o1 = texture2D( uSolo, vFavP.xz * ( 7.0 / ${L} ) + uTempo * 0.006 ).r, o2 = texture2D( uSolo, vFavP.zx * ( 9.0 / ${L} ) - uTempo * 0.007 ).r;
-		float rede = smoothstep( 0.10, 0.0, abs( o1 - o2 ) );
+		float rede = 1.0 - smoothstep( 0.0, 0.10, abs( o1 - o2 ) );
 		c = tinta * ( 0.75 + 0.9 * rede );
 		favDn = vec3( o1 - 0.5, 0.0, o2 - 0.5 ) * 0.35; favVidro = 0.8;
 		favLuz += tinta * ( ( 0.8 + 1.5 * rede ) * forca * 2.2 * noite );
@@ -173,7 +173,7 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 		float dy = vFavP.y - uLuzO.y - l.a * 63.75;
 		// chão acima da lâmpada não recebe dela; na parede ela sobe pouco e desce muito
 		float cai = dy > 0.0 ? exp( - dy * dy * 0.45 ) : exp( - dy * dy * 0.03 );
-		if ( deitado ) cai *= vFavN.y > 0.0 ? smoothstep( 0.2, -0.5, dy ) : smoothstep( -0.5, 0.2, dy );
+		if ( deitado ) cai *= vFavN.y > 0.0 ? 1.0 - smoothstep( -0.5, 0.2, dy ) : smoothstep( -0.5, 0.2, dy );
 		vec3 rua = c * l.rgb * l.rgb * ( cai * 2.7 * uNoite );
 		// parede iluminada não é lâmpada: somada ao sol baixo ou à lua ela fica abaixo do limiar do bloom (a capela branca virava um clarão)
 		favLuz += rua / max( 1.0, dot( rua, vec3( mix( 2.2, 0.55, smoothstep( 0.4, 1.0, uNoite ) ) ) ) );

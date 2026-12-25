@@ -239,5 +239,10 @@ describe('Morro do Vagalume: o desenho', () => {
       else assert.ok(Buffer.from(peles.image.data.buffer).equals(Buffer.from(daqui.buffer)), `${caso}: peles trocadas`);
     }
   });
+  /* o GLSL não define o resultado com a borda de cima antes da de baixo: na placa desta máquina dava certo, na do telefone é sorte */
+  it('smoothstep do morro e do céu tem as bordas em ordem', () => {
+    const l = ['pelefavela.js', 'faveladesenho.js', 'env.js'].flatMap(f => [...require('node:fs').readFileSync(require('node:path').join(__dirname, '../js', f), 'utf8').matchAll(/smoothstep\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,/g)].map(m => [f, +m[1], +m[2]]));
+    assert.ok(l.length > 9, `cenário: só ${l.length} achados`); assert.deepEqual(l.filter(([, a, b]) => a >= b), []);
+  });
   it('montar e pintar o morro não gasta sorteio da semente do mundo', () => assert.equal(sorteios, 0));
 });
