@@ -1517,7 +1517,11 @@ export function createTouchControls(deps) {
   win.addEventListener('pointermove', onPointerMove);
   win.addEventListener('pointerup', onPointerUp);
   win.addEventListener('pointercancel', onPointerCancel);
-  win.addEventListener('lostpointercapture', onPointerUp);
+  /* captura que só MUDOU de elemento (o dedo que veio da bandeja para a mira ou
+     para o analógico) não é dedo perdido */
+  win.addEventListener('lostpointercapture', e => {
+    if (![lookEl, moveEl].some(el => el && el.hasPointerCapture && el.hasPointerCapture(e.pointerId))) onPointerUp(e);
+  });
   win.addEventListener('blur', releaseAll);
   doc.addEventListener('visibilitychange', () => { if (doc.hidden) releaseAll(); });
 

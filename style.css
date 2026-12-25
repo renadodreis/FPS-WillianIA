@@ -1417,8 +1417,8 @@
 
   /* --- INVENTÁRIO: bandeja de 5 × 3 células sob o minimapa, com X. Dentro do
          #touchUI (recebe o dedo) e acima das camadas do BR. Só na mão do
-         jogador: fecha no X, tocando no jogo, ao atirar e em toda troca de
-         situação (js/inventario.js). --- */
+         jogador: fecha no X, no INV, ao atirar, em 8 s sem toque e em toda troca
+         de situação (js/inventario.js). --- */
   html.mobile #invPanel { left: var(--hudL); right: auto; z-index: 5; top: calc(var(--hudT) + var(--mm) + 8px); transform: none;
     width: auto; max-width: none; max-height: none; overflow: visible; box-sizing: border-box;
     padding: 4px; border: 0; border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(255,215,106,0.35);
