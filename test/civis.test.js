@@ -89,6 +89,23 @@ describe('Civis: a rotina', () => {
     for (const c of P.Civis.list) assert.equal(c.estado, 'ROTINA');
   });
 
+  it('quem senta senta num banco de verdade: o tampo fica de 0,38 a 0,58 m acima dos pés (banco de praça e de ponto), e os pés no chão em que o banco está', async () => {
+    const P = await naCidade(M), ruins = [];
+    for (const c of P.Civis.list.filter(q => q.L.papel === 'senta')) {
+      P.por(c.L.x + 20, c.L.z); P.passo(3);
+      const p = c.group.position;
+      /* o banco é a peça baixa debaixo do quadril (a parede do mapa, não o que o módulo guardou) */
+      const q = { x: p.x - Math.sin(c.L.giro) * 0.45, z: p.z - Math.cos(c.L.giro) * 0.45 };
+      const b = M.paredes.filter(w => q.x > w.x0 && q.x < w.x1 && q.z > w.z0 && q.z < w.z1 && w.y1 - w.y0 < 0.6 && w.y1 > p.y + 0.3 && w.y1 < p.y + 0.9).sort((u, v) => v.y1 - u.y1)[0];
+      if (!b) { ruins.push(`${c.L.onde}: sem banco debaixo do quadril`); continue; }
+      const h = b.y1 - p.y, chao = P.groundAt(p.x, p.z, p.y + 0.3);
+      if (h < 0.38 || h > 0.58) ruins.push(`${c.L.onde}: o tampo a ${h.toFixed(2)} m dos pés`);
+      if (p.y < chao - 0.01 || (p.y > chao + 0.01 && Math.abs(p.y - b.y0) > 0.03)) ruins.push(`${c.L.onde}: pés a ${(p.y - chao).toFixed(2)} m do chão e ${(p.y - b.y0).toFixed(2)} da base do banco`);
+      if (c.corpo.pose.senta < 0.95) ruins.push(`${c.L.onde}: sentado só ${c.corpo.pose.senta.toFixed(2)}`);
+    }
+    assert.deepEqual(ruins, []);
+  });
+
   it('longe do jogador ninguém pensa: o corpo fica onde está', async () => {
     const P = await naCidade(M);
     const c = P.Civis.list.find(q => q.L.papel === 'anda'), p0 = c.group.position.clone();

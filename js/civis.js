@@ -106,10 +106,11 @@ export function naPista(x, z, estrada = null, folga = 0.4) {
 }
 
 /* o banco debaixo de (x, z): a peça baixa e fina mais alta ali, com o topo de 0,35 a 0,85 m acima do chão (o da praça fica no nível do meio dela, e a ponta oeste flutua sobre a encosta) */
+const _banco = { topo: -Infinity, base: 0 };
 function bancoEm(walls, x, z, chao) {
-  let topo = -Infinity;
-  for (const w of walls) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && w.y1 - w.y0 < 0.6 && w.y1 - chao > 0.35 && w.y1 - chao < 0.85 && w.y1 > topo) topo = w.y1;
-  return topo;
+  _banco.topo = -Infinity;
+  for (const w of walls) if (x > w.x0 && x < w.x1 && z > w.z0 && z < w.z1 && w.y1 - w.y0 < 0.6 && w.y1 - chao > 0.35 && w.y1 - chao < 0.85 && w.y1 > _banco.topo) { _banco.topo = w.y1; _banco.base = w.y0; }
+  return _banco.topo;
 }
 /* em pé ali, com o corpo de r 0,3: nenhuma parede sólida, nem tronco nem pedra */
 function cabe(walls, obstaculos, x, y, z, r = 0.3) {
@@ -139,11 +140,14 @@ export function lugaresDosCivis({ lugares = [], morro = null, groundAt, heightAt
       const m = mundo(spec.x, spec.z);
       if (spec.papel === 'senta') {
         /* o meio do banco é (x, z); os pés ficam PES_M à frente da beira, e o quadril QUADRIL_M atrás dela */
-        const gy = chao(m.x, m.z, yRef), topo = bancoEm(walls, m.x, m.z, gy), dx = Math.sin(c.giro), dz = Math.cos(c.giro);
+        const gy = chao(m.x, m.z, yRef), topo = bancoEm(walls, m.x, m.z, gy), base = _banco.base, dx = Math.sin(c.giro), dz = Math.cos(c.giro);
         if (!(topo > -Infinity)) { recusas.push({ x: m.x, y: gy, z: m.z, por, motivo: 'sem banco' }); return null; }
         let fundo = 0; for (let k = 0.05; k < 1.2; k += 0.05) if (bancoEm(walls, m.x + dx * k, m.z + dz * k, gy) > -Infinity) fundo = k;   // até onde vai o assento
         const p = { x: m.x + dx * (fundo + CIVIS.PES_M), z: m.z + dz * (fundo + CIVIS.PES_M) };
+        /* os pés no chão em que o banco está: o da praça fica no piso desenhado dela, até 0,26 m
+           acima do chão em que se anda (js/structures.js desenha o piso plano sobre a encosta) */
         p.y = chao(p.x, p.z, gy + 0.3);
+        if (base > p.y && base - p.y < 0.35) p.y = base;
         c.banco = { topo, recua: CIVIS.PES_M + CIVIS.QUADRIL_M };
         Object.assign(c, p);
         /* o banco é móvel do mapa: quem senta nele fica onde ele está (os da praça ficam no pátio da torre) */
@@ -380,6 +384,13 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     return c.passo.chegou;
   }
   function parar(c, dt, giro = null) {
+    const p = c.group.position;
+    /* no banco o passo poria o pé no chão de andar e o empurraria da mesa: aqui só se vira */
+    if (c.L.banco && Math.hypot(p.x - c.L.x, p.z - c.L.z) < 0.05) {
+      if (giro !== null) c.group.rotation.y = anguloCurto(c.group.rotation.y + Math.max(-4 * dt, Math.min(4 * dt, anguloCurto(giro - c.group.rotation.y))));
+      p.y += (c.L.y - p.y) * Math.min(1, dt * 6);
+      return;
+    }
     c.passo.yaw = c.group.rotation.y;
     como.olhar = giro; como.vizinhos = null;
     passo.andar(c.passo, c.group.position, null, 0, dt, como);
