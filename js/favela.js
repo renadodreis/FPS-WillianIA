@@ -418,8 +418,9 @@ function erguerArrimos(O) {
 /* ---------------- as bocas dos becos na escadaria ----------------
    A escadaria é a rampa do relevo, e a grade de 5 m não sabe parar a rampa na parede: a
    terra entra no beco plano em cunha, até 2 m de altura no lado de cima. Degraus de parede
-   a parede a cobrem, e o pé sobe por uma rampa no meio deles. Ela chega 10 cm abaixo do
-   último: do lado de baixo da boca, a soleira já é o degrau mais alto que se sobe andando. */
+   a parede a cobrem. O pé sobe por uma rampa no meio dos que se veem, dois por caixa e um
+   antes da primeira (js/favelaparede.js), e chega 10 cm abaixo do último: do lado de baixo
+   da boca, a soleira já é o degrau mais alto que se sobe andando. */
 function degrausDasBocas(O) {
   const nc = { noCollide: true };
   const rampa = (x0, x1, a, b, ya, yb) => { O.pisos.push({ x0, x1, z0: a, z1: b, ramp: true, axis: 'z', y0: O.y0 + ya, y1: O.y0 + yb }); O.cobertos.push({ x0, x1, z0: a, z1: b, em: z => ya + (yb - ya) * (z - a) / (b - a) }); };
@@ -429,7 +430,7 @@ function degrausDasBocas(O) {
     const fora = k > 1, a = fora ? 16.4 + 0.9 * (k - 2) : 15 + 0.7 * k, b = a + (fora ? 0.9 : 0.7), x0 = fora ? 486.1 : 490.2;
     O.caixa(x0, 492.3, O.fundo(x0, 492.3, a, b), O.cume(x0, 492.3, a, a), a, b, 'degrau', nc);
   }
-  rampa(486.1, 492.3, 15, 20, 12.6, 10.6);
+  plano(490.2, 492.3, 15, 15.7, 12.6); rampa(486.1, 492.3, 15.7, 20.3, 12.57, 10.63);
   const adro = { id: 'N3', x0: 490.2, x1: 492.3, z0: 15, z1: 20, y0: O.y0 + BECOS.N3.y, y1: O.y0 + 10.5 };
   return [adro, ...BOCAS.map(([id, z]) => {
     const { y } = BECOS[id], s = z > 22 ? 1 : -1, xm = meioDoBeco(BECOS[id], z), x0 = xm - LARGO / 2, x1 = xm + LARGO / 2;
@@ -437,14 +438,14 @@ function degrausDasBocas(O) {
     const H = cunha(0); let alto = 0; while (cunha(alto + 0.1) > H - 0.02) alto += 0.1;       // o trecho em que a cunha não desce
     let fim = alto; while (cunha(fim) > 0.02) fim += 0.1;
     if (alto < 0.3) alto = 0;
-    const n = Math.round(H / 0.34), h = H / n, passo = (fim - alto) / n, raso = alto || n > 3 ? alto + passo : 0, em = raso ? H - h / 2 : H - 0.1;
+    const n = Math.round(H / 0.34), passo = (fim - alto) / n, cai = cunha(alto + passo) / (fim - alto - passo);
     for (let k = 0; k < n; k++) {
       const d = k === n - 1 ? 0 : fim - passo * (k + 1), [a, b] = entre(d, fim - passo * k);
       O.caixa(x0, x1, O.fundo(x0, x1, a, b), y + cunha(d), a, b, 'degrau', nc);
     }
-    rampa(x0, x1, ...entre(raso, fim), y + (s > 0 ? em : h / 2), y + (s > 0 ? h / 2 : em));
-    if (raso) plano(x0, x1, ...entre(0, raso), y + H - 0.1);
-    if (id === 'S1') { plano(x0 - 1.2, x0, z, z + 1, y + H - 0.1); O.caixa(x0 - 1.2, x0, O.fundo(x0 - 1.2, x0, z, z + 1), y + H, z, z + 1, 'degrau', nc); }       // o pé da escada da S1.1
+    const pe = fim + passo / 2, em = H - 0.1, raso = pe - em / cai + passo / 4, base = cai * passo / 4;
+    rampa(x0, x1, ...entre(raso, pe), y + (s > 0 ? em : base), y + (s > 0 ? base : em)); plano(x0, x1, ...entre(0, raso), y + em);
+    if (id === 'S1') { plano(x0 - 1.2, x0, ...entre(0, raso), y + em); O.caixa(x0 - 1.2, x0, O.fundo(x0 - 1.2, x0, z, z + 1), y + H, z, z + 1, 'degrau', nc); }       // o pé da escada da S1.1
     const [z0, z1] = entre(0, fim);
     return { id, x0, x1, z0, z1, y0: O.y0 + y, y1: O.y0 + y + H };
   })];
@@ -871,15 +872,18 @@ export function estorvoDoMovel(montada, { x0, x1, y0, y1, z0, z1 }) {
 }
 export const livreParaMovel = (montada, caixa) => estorvoDoMovel(montada, caixa) === null;
 
-/* dois pisos na mesma cota viram um só quando um cabe no outro ou quando, juntos, são um retângulo */
+/* dois pisos na mesma cota viram um só quando um cabe no outro, quando juntos são um retângulo, ou quando um chega
+   ao fim do outro só por cima do que já é piso: é o patamar da escada, entre a laje dela e a da casa ao lado */
 function juntarPisos(pisos) {
   const igual = (a, b) => Math.abs(a - b) < 1e-6;
+  const ePiso = (y, x0, x1, z0, z1) => pisos.filter(q => !q.ramp && igual(q.y, y) && q.z0 <= z0 && q.z1 >= z1 - 1e-6).sort((a, b) => a.x0 - b.x0).reduce((x, q) => (q.x0 <= x + 1e-6 ? Math.max(x, q.x1) : x), x0) >= x1 - 1e-6;
   for (let i = 0; i < pisos.length; i++) for (let j = 0; j < pisos.length; j++) {
     const a = pisos[i], b = pisos[j];
     if (i === j || a.ramp || b.ramp || !igual(a.y, b.y)) continue;
     const cabe = b.x0 >= a.x0 && b.x1 <= a.x1 && b.z0 >= a.z0 && b.z1 <= a.z1 + 1e-6;
     if (igual(a.x0, b.x0) && igual(a.x1, b.x1) && b.z0 >= a.z0 && b.z0 <= a.z1 + 1e-6) a.z1 = Math.max(a.z1, b.z1);
     else if (igual(a.z0, b.z0) && igual(a.z1, b.z1) && b.x0 >= a.x0 && b.x0 <= a.x1 + 1e-6) a.x1 = Math.max(a.x1, b.x1);
+    else if (b.x0 >= a.x0 && b.x1 <= a.x1 + 1e-6 && b.z0 < a.z0 && ePiso(a.y, a.x0, a.x1, b.z0, a.z0)) a.z0 = b.z0;
     else if (!cabe) continue;
     pisos.splice(j, 1); if (j < i) i--; j = -1;
   }
