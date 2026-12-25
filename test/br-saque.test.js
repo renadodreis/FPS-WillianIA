@@ -121,6 +121,40 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
     assert.deepEqual(R.map(r => r.pedidos), [1, 2]);
   });
 
+  /* quem vem andando vê o baú um passo antes de o servidor saber: o pedido chegava com a posição do passo de trás, era
+     recusado, e o baú só abria na segunda tentativa, 0,7 s depois do aperto. Aqui: 1,8 s onde NÃO se vê (o rastro do servidor
+     vence), um passo de 0,3 m ou menos para onde se vê, e o E no mesmo instante */
+  it('quem chega andando e aperta E no primeiro passo em que vê o baú o abre na hora', async () => {
+    const casos = await h.play(() => {
+      const G = window.__game, D = window.__BR_debug, P = window.__MP.player.pos, out = [], v = P.clone();
+      const pisa = (c, a, r) => { const x = c.x + Math.sin(a) * r, z = c.z + Math.cos(a) * r, y = G.groundAt(x, z, c.g.position.y + 0.6); v.set(x, y, z); G.Structures.collide(v, 0.42, 1.7); return Math.abs(y - c.g.position.y) < 0.7 && Math.hypot(v.x - x, v.z - z) < 0.01 ? [x, y, z] : null; };
+      for (const c of [...D.crates].filter(o => !o.opened).sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))) {
+        let achou = null;
+        for (let r = 0.9; r < 2.3 && !achou; r += 0.2) for (let k = 0; k < 96 && !achou; k++) {
+          const a = k * Math.PI / 48, p = pisa(c, a, r), q = pisa(c, a + Math.PI / 48, r); if (!p || !q || Math.hypot(p[0] - q[0], p[2] - q[2]) > 0.3) continue;
+          const ve = o => D.Baus.perto({ x: o[0], y: o[1], z: o[2] }) === c, vp = ve(p), vq = ve(q);
+          // atrás do que tapa, e não na quina: mais dois passos para o mesmo lado e ele segue sem se ver
+          if (vp !== vq) { const s = vp ? 1 : -1, fundo = pisa(c, a + (vp ? 1 : 0) * Math.PI / 48 + s * Math.PI / 24, r); if (fundo && !ve(fundo)) achou = { key: c.key, cego: vp ? q : p, visto: vp ? p : q }; }
+        }
+        if (achou) out.push(achou); if (out.length === 9) break;
+      }
+      return out;
+    });
+    const R = [], fora = [];
+    for (const c of casos) { if (R.length === 3) break; const r = await h.play(async ({ key, cego, visto }) => {
+      const b = window.__BR_debug.crates.find(o => o.key === key), P = window.__MP.player; await window.__levar(...cego);
+      for (const t0 = performance.now(); performance.now() - t0 < 1800;) { P.pos.set(...cego); P.vel.set(0, 0, 0); await window.__quadro(); }
+      // pedra e tronco empurram o corpo: só vale onde ele fica mesmo, e fica sem ver
+      if (Math.hypot(P.pos.x - cego[0], P.pos.z - cego[2]) > 0.02 || window.__BR_debug.Baus.perto(P.pos) === b) return null;
+      window.__rede.pedidos = {}; P.pos.set(...visto); P.vel.set(0, 0, 0);
+      const t0 = performance.now(); document.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', key: 'e', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', key: 'e', bubbles: true }));
+      while (!b.opened && performance.now() - t0 < 2500) { P.pos.set(...visto); await window.__quadro(); }
+      return { key, passo: +Math.hypot(cego[0] - visto[0], cego[2] - visto[2]).toFixed(2), ms: b.opened ? Math.round(performance.now() - t0) : null, pedidos: window.__rede.pedidos.openChest };
+    }, c); if (r) R.push(r); else fora.push(c.key); }
+    console.log('      ' + R.map(r => `${r.key}: passo de ${r.passo} m, ${r.pedidos} pedido(s), abriu em ${r.ms} ms`).join('; ') + (fora.length ? `; sem cenário: ${fora}` : ''));
+    assert.equal(R.length, 3, 'cenário: três baús com algo que os tape'); assert.deepEqual(R.filter(r => r.pedidos !== 1 || r.ms === null || r.ms > 500), []);
+  });
+
   it('o facho do baú vai até 60 m, some ao lado dele, e apaga quando alguém o abre', async () => {
     const r = await h.play(() => {
       const P = window.__MP.player.pos, G = window.__game, volta = P.clone(), L = [...window.__BR_debug.crates].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));

@@ -1158,6 +1158,7 @@
     /* sem resposta em 3 s ela se perdeu, mas o servidor sabe quem abriu e a repete: insiste, esteja o jogador onde estiver */
     function pedirBau(c, vezes) {
       pedidos.add(c.key);
+      mandarEstado();   // quem vem andando vê o baú daqui, e o servidor ainda me tinha no passo de trás: recusava, e o baú abria 0,7 s depois
       socket.timeout(3000).emit('openChest', { key: c.key }, (err, res) => {
         if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500, { canal: 'botao' }); return; }
         /* recusado: com a rede engasgada o pedido chega antes da minha posição. Pede mais
@@ -1198,6 +1199,7 @@
        servidor repete os itens, como no baú): ele sumia do chão e não entrava na bolsa */
     function pedirDrop(id, dr, vezes) {
       dr.pedido = true;
+      mandarEstado();
       socket.timeout(2000).emit('takeDrop', { id }, (err, res) => {
         if (!err && res && res.ok) { removeDrop(id); applyItems(res.items, 'loot recuperado'); }
         else if (err && vezes) pedirDrop(id, dr, vezes - 1);
@@ -2012,7 +2014,7 @@
        atraso na tela deles. O servidor conta o anti-teleporte e o teto de
        `state` pelo RELÓGIO, não por pacote — o ritmo não muda regra nenhuma. */
     const ENVIO_MS = 50;
-    setInterval(() => {
+    function mandarEstado() {
       if (!window.__BR_active || !MP.state.started || MP.state.paused) return;
       if (S.phase === 'SPECT' || S.phase === 'ENDED' || MP.player.dead) return;
       let p = MP.player.pos, rotY, car = -1, heli = false, soltoDoTique = null;
@@ -2085,7 +2087,8 @@
          se perde: sai no próximo flush */
       if (tomar >= 0) claimCar(tomar);
       if (largar >= 0) socket.emit('leaveCar', { idx: largar });
-    }, ENVIO_MS);
+    }
+    setInterval(mandarEstado, ENVIO_MS);
     const _eul = new THREE.Euler(0, 0, 0, 'YXZ'), _eulSolto = new THREE.Euler(0, 0, 0, 'YXZ');
     /* o carro solto de OUTRO: segue a pose que o servidor repassou, como o
        carro de quem dirige (abaixo), até os pacotes pararem */
