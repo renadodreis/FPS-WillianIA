@@ -24,7 +24,7 @@ import { createAimAssist, weaponClass, createReticula, alcanceUtil } from './js/
 import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
 import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
-import { createBiomes } from './js/biomes.js';
+import { createBiomes, pintarTerreiros } from './js/biomes.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
@@ -53,6 +53,7 @@ import { criarBarraDeChefe } from './js/barrachefe.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
+import { criarChaoLimpo, disco } from './js/chaolimpo.js';
 import { createLoteCena } from './js/lotecena.js';
 import { createBonecos } from './js/bonecos.js';
 import { createVolcano } from './js/volcano.js';
@@ -863,8 +864,9 @@ const Water = createWater({ CFG, WATER_LEVEL, scene, sunDir });
    A criação da Grass NÃO pode mudar de lugar: ela consome o rand seedado e
    qualquer reordenação muda o layout do mundo inteiro pra mesma seed. */
 const grassClearings = [];
+const ChaoLimpo = criarChaoLimpo();   // idem: as pegadas das construções chegam com os obstáculos
 const Grass = createGrass({ CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings: grassClearings, cityGrassFactor: CityLayout.cityGrassFactor,
-  worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, surfaceAt,
+  worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, surfaceAt, chaoLimpo: ChaoLimpo,
   // celular: menos chunks re-preenchidos por frame. É só PACING — o conteúdo
   // de cada chunk é determinístico por (cx,cz) no RNG local da grama, então
   // QUANDO ele é preenchido não muda um byte do mundo.
@@ -1064,6 +1066,8 @@ const Obstaculos = construirObstaculos({
   WATER_LEVEL, CITY, VOLCANO, sitios: Structures.sites,
   WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT,
 });
+ChaoLimpo.lista.push(...Obstaculos.pegadas);
+pintarTerreiros(terrainMesh.geometry, Obstaculos.pegadas, COL_DIRT);   // as bases militares
 /* registra no `obstaclesNear` exatamente o que o Node vê, família por família */
 function registrarObstaculos(sourceId) {
   for (const o of Obstaculos.solidos) {
@@ -1277,6 +1281,7 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     }
   }
   registrarObstaculos('rock');
+  registrarObstaculos('telhado');       // cabanas e torres de vigia (só bala)
   registrarObstaculos('pista');         // guarda-corpo, placas, postes e telhados da estrada (só bala)
   registrarObstaculos('pista-corpo');   // poste e linha do guarda-corpo (só corpo)
   rocks.count = placed;
@@ -1304,7 +1309,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     const isExcluded = (CITY && Math.hypot(x - CITY.x, z - CITY.z) < 92) ||
                        (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
                        Structures.castle.excludesDecoration(x, z) ||
-                       heightAt.favela.dentro(x, z, 2) || Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z);   // nem no asfalto
+                       heightAt.favela.dentro(x, z, 2) || Estrada.dentro(x, z, 0.4) || Estrada.semMato(x, z) ||   // nem no asfalto
+                       ChaoLimpo.toca(x, z, 0.3);                              // nem dentro de casa
     const rot = rand(TAU);
     const scaleRand = rand(0.7, 1.5);
     const scale = isExcluded ? 0.0001 : scaleRand;
@@ -5932,6 +5938,8 @@ window.addEventListener('resize', () => {
 
 /* clareiras de grama sob os veículos: refill no FIM do init — fillChunk
    consome o rand seedado e antes daqui deslocaria o layout do mundo */
+ChaoLimpo.rocha = Volcano;
+ChaoLimpo.lista.push(disco('disco voador', Alien.SITE.x, Alien.SITE.z, 6.9, 0.1));
 Grass.refreshAll();
 
 /* Canhão de Circo: criado DEPOIS de todo o worldgen — a geometria é feita em

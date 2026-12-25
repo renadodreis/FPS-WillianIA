@@ -57,6 +57,8 @@ import { planejarAtracoes } from './maptoys-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo } from './favela.js';
 import { paradasDe, moveisDe } from './paradas.js';
+import { pegadasDoMundo, criarChaoLimpo, disco } from './chaolimpo.js';
+import { telhadosDoCampo } from './telhados.js';
 
 const TAU = Math.PI * 2;
 
@@ -83,6 +85,7 @@ export const VEGETACAO = Object.freeze({
   LIMITE: 0.47,            // × WORLD_SIZE: faixa onde árvore/pedra/cacto nascem
   PISTA_LIVRE_M: 4,        // do asfalto e das paradas ao tronco mais perto
   CIDADE_LIVRE_M: 92,      // nada de vegetação no distrito urbano
+  ARVORE_LIVRE_M: 1.5,     // da pegada de uma construção ao pé da árvore (js/chaolimpo.js)
   CACTOS_MAX: 160,         // capacidade da InstancedMesh dos cactos (game.js)
 });
 /* ESPELHO de RIGID_CLEAR_RADIUS (js/castle.js, `excludesGuardRoute`): a rota
@@ -173,13 +176,27 @@ export const ARVORE = Object.freeze({
     [[[-0.08, 0.43, 0.61, 0.8], [-0.08, 0.39, 0.54, 1.1], [-0.08, 0.35, 0.51, 1.4], [-0.08, 0.30, 0.48, 1.7], [-0.08, 0.25, 0.45, null]]],
     // retorcida
     [[[0.14, -1.00, 0.44, 0.8], [0.15, -1.04, 0.37, 1.1], [0.12, -1.05, 0.31, 1.4], [0.08, -1.04, 0.26, 1.7], [0.06, -1.02, 0.26, null]]],
-    // bosquete: árvore seca, pinheiro, árvore vermelha
+    // bosquete: árvore seca, pinheiro, árvore vermelha e o toco de galho da seca (raio 0: até ali não há madeira)
     [[[3.25, -0.10, 0.405, 0.8], [3.05, -0.01, 0.357, 1.1], [3.08, -0.04, 0.309, 1.4], [3.19, -0.07, 0.267, 1.7], [3.30, 0.11, 0.219, null]],
       [[0.67, 0.03, 0.394, 0.8], [0.67, 0.04, 0.349, 1.1], [0.53, 0.04, 0.309, 1.4], [0.34, 0.05, 0.278, 1.7], [0.27, 0.04, 0.232, null]],
-      [[-3.39, 0.13, 0.322, 0.8], [-3.40, 0.02, 0.249, 1.1], [-3.40, -0.09, 0.200, 1.4], [-3.40, -0.18, 0.161, 1.7], [-3.51, -0.22, 0.172, null]]],
+      [[-3.39, 0.13, 0.322, 0.8], [-3.40, 0.02, 0.249, 1.1], [-3.40, -0.09, 0.200, 1.4], [-3.40, -0.18, 0.161, 1.7], [-3.51, -0.22, 0.172, null]],
+      [[3.52, 0.12, 0, 1.15], [3.52, 0.12, 0.08, 1.27], [3.67, 0.16, 0.08, 1.4]]],
     // mudas
     [],
   ].map(troncos => Object.freeze(troncos.map(fatias => Object.freeze(fatias.map(f => Object.freeze(f))))))),
+  /* PÉS: o que cada modelo encosta no chão — disco [dx, dz, r, y] (raiz, toco e
+     caule; `y` é a altura da base dele no modelo), medido nas ilhas da malha.
+     O bosquete são três árvores e um toco em 8 m de fila: com a altura do pivô,
+     87 dos 105 da semente 424242 tinham um pé a mais de 30 cm no ar, o pior a
+     2,5 m (`assentar`) */
+  PES: Object.freeze([
+    [[-0.08, 0.5, 0.75, 0]],
+    [[0.11, -0.92, 0.54, 0]],
+    [[-3.42, 0.27, 0.8, 0], [-1.23, 0.05, 0.55, 0.11], [0.7, 0.05, 0.9, 0.11], [3.2, -0.4, 0.95, 0.11]],
+    [[0, -2.2, 0.45, 0], [0, 2.1, 0.45, 0]],
+  ]),
+  ALCANCE: 4.3,           // do pivô à borda do pé mais distante (o bosquete)
+  DESNIVEL_MAX: 0.7,      // bosquete em chão mais torto que isto vira a retorcida, de um pé só
   /* o tronco em que a árvore procedural de LONGE fica (-1: nenhuma — de
      longe não se desenha árvore grande onde de perto há muda) */
   PRINCIPAL: Object.freeze([0, 0, 1, -1]),
@@ -208,11 +225,39 @@ export function troncosDaArvore(a) {
     let y0 = a.y - 50;
     for (const [dx, dz, r, ate] of fatias) {
       const y1 = ate === null ? a.y + BALA.TETO_M : base + ate * a.s;
-      out.push({ x: a.x + (dx * c + dz * sn) * a.s, z: a.z + (-dx * sn + dz * c) * a.s, rMadeira: r * a.s, y0, y1, tronco });
+      if (r) out.push({ x: a.x + (dx * c + dz * sn) * a.s, z: a.z + (-dx * sn + dz * c) * a.s, rMadeira: r * a.s, y0, y1, tronco });
       y0 = y1;
     }
   });
   return out;
+}
+/* os pés da árvore no mundo (o mesmo giro dos troncos) */
+export function pesDaArvore(a) {
+  const c = Math.cos(a.rot), sn = Math.sin(a.rot);
+  return ARVORE.PES[a.modelo].map(([dx, dz, r, y]) => ({ x: a.x + (dx * c + dz * sn) * a.s, z: a.z + (-dx * sn + dz * c) * a.s, r: r * a.s, y: y * a.s }));
+}
+/* ASSENTAR: o modelo é rígido e o chão não é plano. Primeiro o giro: entre 24,
+   o mais perto do sorteado que deixa os pés na mesma altura a menos de 10 cm do
+   melhor — em ladeira a fila do bosquete acompanha a curva de nível. Depois a
+   altura: desce até o pé mais baixo encostar em toda a volta. `serve(a)` diz se
+   a árvore pode ficar assim. Sem sorteio: o stream é o mesmo. */
+function assentar(a, heightAt, serve) {
+  let b = a;
+  if (ARVORE.PES[a.modelo].length > 1) {
+    const giros = [];
+    for (let k = 0; k < 24; k++) {
+      const g = { ...a, rot: a.rot + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TAU / 24 };
+      const ys = pesDaArvore(g).map(p => heightAt(p.x, p.z) - p.y);
+      giros.push({ g, desnivel: Math.max(...ys) - Math.min(...ys) });
+    }
+    const melhor = [...giros].sort((p, q) => p.desnivel - q.desnivel).find(q => serve(q.g)).desnivel;
+    b = giros.find(q => q.desnivel <= melhor + 0.1 && serve(q.g)).g;
+    if (melhor > ARVORE.DESNIVEL_MAX && serve({ ...a, modelo: 1 })) b = { ...a, modelo: 1 };
+  }
+  let base = b.y - ARVORE.AFUNDA;
+  for (const p of pesDaArvore(b)) for (let i = 0; i < 8; i++)
+    base = Math.min(base, heightAt(p.x + Math.cos(i * TAU / 8) * p.r * 0.7, p.z + Math.sin(i * TAU / 8) * p.r * 0.7) - p.y);
+  return { ...b, y: base + ARVORE.AFUNDA };
 }
 export const raioDaPedra = s => s * 0.8;
 
@@ -419,7 +464,7 @@ export function planejarPois({ worldSeed, heightAt, slopeAt, biomeAt, WATER_LEVE
   return { mercado, refugio, barris, sitios: refugio ? [mercado.sitio, refugio.sitio] : [mercado.sitio] };
 }
 
-function solidoDaMalha({ tris, pecas }) {
+function solidoDaMalha({ tris, pecas }, familia = { sourceId: 'pista', pista: true }) {
   const t = new Float64Array(tris.length * 3);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   tris.forEach((v, i) => {
@@ -429,7 +474,7 @@ function solidoDaMalha({ tris, pecas }) {
   const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
   let r = 0;
   for (const v of tris) r = Math.max(r, Math.hypot(v[0] - x, v[2] - z));
-  return { x, z, r: r + 1e-6, category: 'rigid', sourceId: 'pista', corpo: false, pista: true, malha: t, ...(pecas ? { pecas } : {}), y0, y1 };
+  return { x, z, r: r + 1e-6, category: 'rigid', ...familia, corpo: false, malha: t, ...(pecas ? { pecas } : {}), y0, y1 };
 }
 /* a estrada como lista de sítios: refúgio, canhão e atrações fogem dela */
 const sitiosDaPista = heightAt => { const p = pistaDoRelevo(heightAt); return p ? p.sitios : []; };
@@ -441,13 +486,15 @@ const sitiosDaPista = heightAt => { const p = pistaDoRelevo(heightAt); return p 
 const relevoDoSorteio = heightAt => heightAt.antesDaFavela || heightAt;
 
 /* cidade, vulcão e rota do castelo: o lugar conta no teto do laço, mas nada
-   nasce ali (antes nascia com escala 0,0001 a 100 m debaixo do chão) */
+   nasce ali (antes nascia com escala 0,0001 a 100 m debaixo do chão). A pegada
+   das construções (`chao`, js/chaolimpo.js) conta igual: 31 % das sementes
+   tinham pedra dentro de uma base militar, e 10 % um tronco na cama elástica */
 function criarExclusao({ CITY, VOLCANO, sitios, pista, favela }) {
   const forte = sitios.find(s => s.type === 'forte');
-  return (x, z) => (!!pista && pista.dentro(x, z, VEGETACAO.PISTA_LIVRE_M)) || (!!favela && favela.dentro(x, z, 2)) ||
-    (CITY && Math.hypot(x - CITY.x, z - CITY.z) < VEGETACAO.CIDADE_LIVRE_M) ||
-    (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) ||
-    (!!forte && Math.hypot(x - forte.x, z - forte.z) <= CASTELO_ROTA_LIVRE_M);
+  return (x, z, folga = 0) => (!!pista && pista.dentro(x, z, VEGETACAO.PISTA_LIVRE_M + folga)) || (!!favela && favela.dentro(x, z, 2 + folga)) ||
+    (CITY && Math.hypot(x - CITY.x, z - CITY.z) < VEGETACAO.CIDADE_LIVRE_M + folga) ||
+    (VOLCANO && Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r + folga) ||
+    (!!forte && Math.hypot(x - forte.x, z - forte.z) <= CASTELO_ROTA_LIVRE_M + folga);
 }
 
 /* variação de cor por região: verdes, outono dourado e tons profundos */
@@ -460,7 +507,7 @@ const tintaDaArvore = cv => (cv > 0.45 ? 0xffaa58 : cv > 0.3 ? 0xffd98a : cv < -
    da candidata (`contadas`), que não muda quando outra é excluída — o
    índice na lista mudava, e excluir uma árvore trocaria o modelo de todas
    as seguintes. Nada disso consome sorteio: o stream é o mesmo. */
-export function planejarArvores({ rng, heightAt, slopeAt, biomeAt, noise, sitios, exclui, WORLD_SIZE, TREE_COUNT }) {
+export function planejarArvores({ rng, heightAt, slopeAt, biomeAt, noise, sitios, exclui, chao, WORLD_SIZE, TREE_COUNT }) {
   const rand = sorteador(rng);
   const lim = WORLD_SIZE * VEGETACAO.LIMITE, antes = relevoDoSorteio(heightAt);
   const arvores = [];
@@ -481,15 +528,19 @@ export function planejarArvores({ rng, heightAt, slopeAt, biomeAt, noise, sitios
     if (exclui(x, z) || slopeAt(x, z) > 0.5) continue;         // o talude novo do morro também é barranco
     const modelo = modeloDaArvore(n, bio), y = heightAt(x, z);
     const a = { x, y, z, s: escalaDoModelo(n, modelo, s), rot, modelo, tint: tintaDaArvore(noise(x * 0.004 - 90, z * 0.004 + 60)) };
-    if (troncosDaArvore(a).some(t => Math.hypot(t.x, t.z) < 26 || exclui(t.x, t.z)
-      || sitios.some(st => Math.hypot(t.x - st.x, t.z - st.z) < st.r + 4))) continue;
-    arvores.push(a);
+    const estorva = (px, pz, folga) => Math.hypot(px, pz) < 26 + folga || exclui(px, pz, folga)
+      || sitios.some(st => Math.hypot(px - st.x, pz - st.z) < st.r + 4 + folga);
+    // longe de tudo (o disco que cerca o modelo em qualquer giro) não se pergunta pé a pé
+    const cerca = ARVORE.ALCANCE * a.s, longe = !estorva(x, z, cerca) && !chao.toca(x, z, cerca + VEGETACAO.ARVORE_LIVRE_M);
+    const serve = b => longe || (!troncosDaArvore(b).some(t => estorva(t.x, t.z, 0))
+      && !pesDaArvore(b).some(p => chao.toca(p.x, p.z, p.r + VEGETACAO.ARVORE_LIVRE_M)));
+    if (serve(a)) arvores.push(assentar(a, heightAt, serve));
   }
   return arvores;
 }
 
 /* Pedras: icosaedro deformado; só a partir de s > 1,1 viram colisor. */
-export function planejarPedras({ rng, heightAt, exclui, WORLD_SIZE, ROCK_COUNT }) {
+export function planejarPedras({ rng, heightAt, exclui, chao, WORLD_SIZE, ROCK_COUNT }) {
   const rand = sorteador(rng);
   const lim = WORLD_SIZE * VEGETACAO.LIMITE;
   const pedras = [];
@@ -501,7 +552,7 @@ export function planejarPedras({ rng, heightAt, exclui, WORLD_SIZE, ROCK_COUNT }
     const rX = rand(-0.3, 0.3), rY = rand(TAU), rZ = rand(-0.3, 0.3);
     const scX = rand(0.8, 1.3), scZ = rand(0.8, 1.3);
     postas++;
-    if (exclui(x, z)) continue;
+    if (exclui(x, z) || chao.toca(x, z, 1.28 * s * Math.max(scX, scZ))) continue;   // a deformação vai até 1,28 (formaDaPedra)
     pedras.push({ x, y: heightAt(x, z) - s * 0.3, z, s, rX, rY, rZ, scX, scZ, solida: s > 1.1 });
   }
   return pedras;
@@ -509,7 +560,7 @@ export function planejarPedras({ rng, heightAt, exclui, WORLD_SIZE, ROCK_COUNT }
 
 /* Cactos saguaro no deserto: "vegetação macia" — barram o jogador e a bala,
    não o carro (sem corpo Cannon, de propósito). */
-export function planejarCactos({ rng, heightAt, slopeAt, biomeAt, WATER_LEVEL, exclui, WORLD_SIZE }) {
+export function planejarCactos({ rng, heightAt, slopeAt, biomeAt, WATER_LEVEL, exclui, chao, WORLD_SIZE }) {
   const rand = sorteador(rng);
   const lim = WORLD_SIZE * VEGETACAO.LIMITE, antes = relevoDoSorteio(heightAt);
   const cactos = [];
@@ -520,7 +571,7 @@ export function planejarCactos({ rng, heightAt, slopeAt, biomeAt, WATER_LEVEL, e
     if (antes(x, z) < WATER_LEVEL + 0.5) continue;             // cacto não nasce no lago
     const rY = rand(TAU), rZ = rand(-0.06, 0.06), s = rand(0.7, 1.5);
     n++;
-    if (exclui(x, z)) continue;
+    if (exclui(x, z) || chao.toca(x, z, 0.7 * s)) continue;     // o braço vai a 0,66·s
     cactos.push({ x, y: heightAt(x, z), z, s, rY, rZ });
   }
   return cactos;
@@ -542,11 +593,20 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   const semente = sementeNormalizada(worldSeed);
   const construcoes = sitios.map(s => ({ x: s.x, z: s.z, r: s.r, type: s.type }));
   const pois = planejarPois({ worldSeed: semente, heightAt, slopeAt, biomeAt, WATER_LEVEL, sitios: construcoes, rng: rngs.pois });
-  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista: pistaDoRelevo(heightAt), favela: favelaDoRelevo(heightAt) });
+  // canhão e atrações: evitam construções E POIs (os sítios da semente, não os
+  // de `Structures.sites`, que ganham o mercado quando o GLB dele chega)
+  const pista = pistaDoRelevo(heightAt), moveis = pista && moveisDe(pista, heightAt);
+  const atracoes = planejarAtracoes({ sitios: construcoes.concat(pois.sitios, sitiosDaPista(heightAt)), heightAt, slopeAt, WATER_LEVEL, CITY });
+  // `nus`: o chão pelado do morro (js/favela.js), pendurado no relevo como a pista
+  const pegadas = pegadasDoMundo({ sitios: construcoes, pois, atracoes, pista, heightAt, extras: heightAt.favela ? heightAt.favela.nus : [] });
+  // o poste da rede fica além da faixa livre da pista: em 1 de 4 sementes uma
+  // árvore nascia em volta dele. Só a vegetação de porte foge; o capim no pé fica
+  const postes = moveis ? moveis.circulos.filter(c => c.y1 - c.y0 > 3).map(c => disco('poste', c.x, c.z, c.r)) : [];
+  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista, favela: favelaDoRelevo(heightAt) }), chao = criarChaoLimpo(pegadas.concat(postes));
   const arvores = planejarArvores({ rng: rngs.arvores || rngArvores(semente), heightAt, slopeAt, biomeAt, noise,
-    sitios: construcoes.concat(pois.sitios), exclui, WORLD_SIZE, TREE_COUNT });
-  const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, WORLD_SIZE, ROCK_COUNT });
-  const cactos = planejarCactos({ rng: rngs.cactos || rngCactos(semente), heightAt, slopeAt, biomeAt, WATER_LEVEL, exclui, WORLD_SIZE });
+    sitios: construcoes.concat(pois.sitios), exclui, chao, WORLD_SIZE, TREE_COUNT });
+  const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, chao, WORLD_SIZE, ROCK_COUNT });
+  const cactos = planejarCactos({ rng: rngs.cactos || rngCactos(semente), heightAt, slopeAt, biomeAt, WATER_LEVEL, exclui, chao, WORLD_SIZE });
 
   const solidos = [];
   const aBala = Math.sqrt(BALA.FATOR_R2);
@@ -583,20 +643,18 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
     const chao = heightAt(b.x, b.z);
     solidos.push({ x: b.x, z: b.z, r: PROPS.barril.r, category: 'rigid', sourceId: 'barrel', y0: chao - 50, y1: chao + PROPS.barril.altura });
   }
+  // telhado de cabana e de torre de vigia: a malha desenhada (só bala)
+  for (const { malhas } of telhadosDoCampo(construcoes, heightAt))
+    solidos.push(solidoDaMalha({ tris: malhas.flatMap(m => m.tris), pecas: malhas.flatMap(m => m.pecas) }, { sourceId: 'telhado' }));
   // a estrada: guarda-corpo, placa, poste e telhado inclinado são a malha
   // desenhada (só bala); o corpo bate no poste e na linha do guarda-corpo, que
   // se PULA (`corpoAte` baixo: acima de 0,7 m do pé dele o corpo passa)
-  const pista = pistaDoRelevo(heightAt);
   if (pista) {
-    const moveis = moveisDe(pista, heightAt);
     for (const m of [...paradasDe(pista, heightAt).malhas, ...moveis.malhas]) solidos.push(solidoDaMalha(m));
     for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista-corpo', bala: false, pista: true,
       y0: c.y0, y1: c.y1, ...(c.y1 - c.y0 < 3 ? { corpoAte: c.y0 } : {}) });
   }
-  // canhão e atrações: evitam construções E POIs (os sítios da semente, não os
-  // de `Structures.sites`, que ganham o mercado quando o GLB dele chega)
-  const atracoes = planejarAtracoes({ sitios: construcoes.concat(pois.sitios, sitiosDaPista(heightAt)), heightAt, slopeAt, WATER_LEVEL, CITY });
-  return { semente, pois, arvores, pedras, cactos, solidos, atracoes };
+  return { semente, pois, arvores, pedras, cactos, solidos, atracoes, pegadas };
 }
 
 /* só as atrações (o bot monta as paredes sem precisar da vegetação): a MESMA

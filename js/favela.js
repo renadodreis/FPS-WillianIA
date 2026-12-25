@@ -111,6 +111,8 @@ export function criarFavela({ base, pista }) {
     for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || (e.lado > 0 && e.d > 5.2)) { x0 = Math.max(x0, x); break; } }
     nus.push({ x0, x1: 537.4, z0: z, z1 });
   }
+  // os muros da divisa passam 2,2 m da última faixa
+  for (const z of [F.Z0 - 0.1, F.Z1 - 0.3]) nus.push({ x0: 537.4, x1: 539.6, z0: z, z1: z + 0.3 });
   return { FAVELA: F, y0, altura, serra, dentro, nus, pista };
 }
 

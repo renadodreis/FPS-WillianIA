@@ -6,6 +6,23 @@
 
 import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo } from './favela.js';
+import { distanciaDaPegada } from './chaolimpo.js';
+
+/* TERREIRO: sem o mato (js/chaolimpo.js) a base militar virava um campo verde e
+   pelado entre os muros. A malha do terreno já está pintada quando as bases se
+   decidem, então a terra batida entra por cima, nos vértices delas; a grade é de
+   5 m, e a borda se dissolve em 4 m para fora do muro. */
+export function pintarTerreiros(geo, pegadas, terra) {
+  const p = geo.attributes.position, c = geo.attributes.color, terreiros = pegadas.filter(q => q.terreiro);
+  for (let i = 0; i < p.count; i++) {
+    let d = 4;
+    for (const q of terreiros) d = Math.min(d, distanciaDaPegada(q, p.getX(i), p.getZ(i)));
+    if (d >= 4) continue;
+    const k = 0.92 * (1 - Math.max(d, 0) / 4);
+    c.setXYZ(i, c.getX(i) + (terra.r - c.getX(i)) * k, c.getY(i) + (terra.g - c.getY(i)) * k, c.getZ(i) + (terra.b - c.getZ(i)) * k);
+  }
+  c.needsUpdate = true;
+}
 
 export function createBiomes(deps) {
   // slopeAt: gradiente SUAVIZADO (diferença central) — contínuo entre células;
