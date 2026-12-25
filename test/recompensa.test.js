@@ -95,6 +95,23 @@ describe('Dá para ver e pegar', () => {
     B.passar(300);
     assert.equal(B.P.actives().length, 3);
   });
+  /* quem parava em cima de uma granada, com a bolsa em 5/5, tinha a haste verde na frente da mira.
+     A régua: o ponto mais alto DESENHADO da haste contra o olho de quem está de pé, 1,62 m */
+  it('o facho não corta a mira de quem está perto, e o item que não cabe não sobe até o olho a distância nenhuma', async t => {
+    const THREE = await import('three'), scene = new THREE.Scene(), B = await bolsa({ scene, groundAt: () => 0 }), m = new THREE.Matrix4(), v = new THREE.Vector3(), OLHO = 1.62;
+    const topo = d => {
+      B.player.pos.set(d, 0, 0); B.passar(1 / 60);
+      const f = scene.getObjectByName('fachos-de-loot'), p = f.geometry.getAttribute('position'), anel = f.geometry.getAttribute('aAnel'); let y = 0;
+      for (let n = 0; n < f.count; n++) { f.getMatrixAt(n, m); for (let i = 0; i < p.count; i++) if (!anel.getX(i)) y = Math.max(y, v.fromBufferAttribute(p, i).applyMatrix4(m).y); }
+      return +y.toFixed(2);
+    };
+    B.P.spawn({ x: 0, z: 0 }, 'nade', 2); const cabe = [12, 8, 5].map(topo);
+    B.inventory.nades = B.inventory.nadesMax; const naoCabe = [12, 8, 5, 3, 2.2, 1.2, 0.5].map(topo);
+    B.P.recomecar(); B.inventory.nades = 0; B.P.entregar({ x: 0, y: 0, z: 0, itens: [['nade', 1]] }); const p = B.P.actives()[0].root.position; p.set(0, p.y, 0); const colado = topo(2);
+    t.diagnostic(JSON.stringify({ cabe, naoCabe, colado }));
+    assert.ok(cabe.every(y => y > OLHO + 0.5), `controle: de longe a haste se vê: ${cabe}`);
+    assert.ok(naoCabe.every(y => y < OLHO - 0.1), `a granada que não cabe sobe a ${naoCabe} m`); assert.deepEqual(naoCabe.slice(-3), [0.04, 0.04, 0.04], 'a 2,2 m ainda há haste'); assert.ok(colado < 0.1, `o prêmio, a 2 m, sobe a ${colado} m`);
+  });
   it('de faca na mão a munição espera, em vez de virar nada', async () => {
     const B = await bolsa({ gun: { melee: true, magSize: 1, reserve: 0 } });
     B.P.spawn({ x: 0, z: 0 }, 'ammo'); B.player.pos.set(1, 0, 0); B.passar(3);

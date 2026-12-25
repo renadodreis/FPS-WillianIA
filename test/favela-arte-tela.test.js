@@ -29,7 +29,12 @@
    9. `mat.uniforms = u` arrancado (js/pelefavela.js): 4,9 milhões de pixels de textura sobem no primeiro quadro com o morro à vista (0,01 no lugar);
    10. o mural da caixa-d'água sem `luz` (js/favelaparede.js): de noite, a 143 m, 1,3 vez a luz do céu (3,0 no lugar); sem a auréola
       (js/favelalugares.js): o céu em volta dela com 0,9 da luz do resto do céu (1,9 no lugar);
-   11. um bit trocado a cada mil bytes do atlas no worker (js/favelaoficina.js): 15 205 bytes diferentes (0 no lugar).
+   11. um bit trocado a cada mil bytes do atlas no worker (js/favelaoficina.js): 15 205 bytes diferentes (0 no lugar);
+   12. a vitrine com a luz antiga (`x * mix( 1.5, 4.6, longe )`, js/pelefavela.js): 9,3 % da tela de quem passa no Salão da Ju
+      à noite acima do limiar do bloom (2,3 no lugar); sem o `* 0.72` da janela, 9,0 %. Com as tintas e o desenho de antes a
+      janela branca ao sol dava 0,99 %, o leão da mansão 0,78 % e o salão 14 % (0, 0,04 e 2,3 no lugar);
+   13. o mutante 6 visto de frente para a capela: 31 % da tela às 0,72 e 43 % à noite (0,7 e 1,2 no lugar);
+   14. o caco sem a matriz (`if ( caco ) m = ...`, idem): o desenho muda a cada 5 cm, como o da pedra grande (1,5 no lugar).
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -93,7 +98,19 @@ async function medir() {
     hora(tod); const q = quadro(olho, alto), com = custo(), semMorro = sem(custo);
     noite[nome] = { luzes: luzes(), luzesSem: sem(luzes), programas: R.info.programs.length, comandos: com.comandos - semMorro.comandos, tri: com.tri - semMorro.tri, acesos: +acesos(q).toFixed(3), acesosSem: sem(() => +acesos(quadro(olho, alto)).toFixed(3)) }; marco[nome] = daEstrada();
   }
-  return { tinta: await tinta(), dia, chegada, noite, marco, cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+  return { tinta: await tinta(), dia, chegada, noite, marco, estouro: await estouro(), cascatas: MP.csm ? MP.csm.lights.length : 1, longe: await distancia(), enxame: enxame() };
+
+  /* quanto da tela passa do limiar do bloom, na luz linear da cena: é o que ganha halo e vira branco. Ao sol, a esquadria e o pedestal
+     do leão; no fim da tarde e à noite, a capela e a vitrine do salão, de 2,4 m dela */
+  async function estouro() {
+    const L = 480, A = 270, alvo = new T.WebGLRenderTarget(L, A, { type: T.FloatType }), b = new Float32Array(L * A * 4), limiar = MP.composer.passes.find(p => p.threshold !== undefined).threshold;
+    const passa = (o, p) => { quadro(o, p); R.setRenderTarget(alvo); R.clear(); R.render(MP.scene, cam); R.readRenderTargetPixels(alvo, 0, 0, L, A, b); R.setRenderTarget(null); let n = 0; for (let i = 0; i < b.length; i += 4) if (b[i] * 0.299 + b[i + 1] * 0.587 + b[i + 2] * 0.114 > limiar) n++; return +(100 * n / (L * A)).toFixed(2); };
+    const em = (x, z, r) => new T.Vector3(x, y0 + r, z), { uvDaArte } = await import('/js/favelaatlas.js'), [u0, v0, u1, v1] = uvDaArte('vSALAO'), vitrine = new T.Box3(), n = new T.Vector3();
+    for (const q of malhas) { const { uv, position, normal } = q.geometry.attributes; for (let i = 0; i < uv.count; i++) if (uv.getX(i) > u0 - 1e-4 && uv.getX(i) < u1 + 1e-4 && uv.getY(i) > v0 - 1e-4 && uv.getY(i) < v1 + 1e-4) { vitrine.expandByPoint(new T.Vector3().fromBufferAttribute(position, i)); n.fromBufferAttribute(normal, i); } }
+    const c = vitrine.getCenter(new T.Vector3()), vistas = { esquadria: [em(503.4, 21.6, 19), em(504, 25.4, 20.4)], leao: [em(533.4, -4, 26.8), em(531.6, -1, 26)], capela: [em(486.2, 23.6, 12.1), em(494, 22.5, 13.2)], salao: [c.clone().addScaledVector(n.normalize(), 2.4), c] }, r = { limiar };
+    for (const [tod, nomes] of [[0.42, ['esquadria', 'leao']], [0.72, ['capela', 'salao']], [0.9, ['capela', 'salao']]]) { hora(tod); for (const k of nomes) r[`${k} ${tod}`] = passa(...vistas[k]); }
+    alvo.dispose(); return r;
+  }
 
   /* os bytes que o worker mandou contra os que esta página pinta */
   async function tinta() {
@@ -127,7 +144,7 @@ async function medir() {
   /* a conta de distância do shader: um ladrilho de 2 x 2 m com o material do morro, sempre enchendo o quadro (a lente fecha
      conforme o olho se afasta, então a textura cai na mesma resolução), sem névoa e sem bloom, na luz linear da placa */
   async function distancia() {
-    const { PELE, TRACO, LUZ_PASSO } = await import('/js/pelefavela.js'), U = D.uniforms, mat = malhas[0].material, cena = new T.Scene(), ar = new T.AmbientLight(0xffffff, 1.2), alvo = new T.WebGLRenderTarget(48, 48, { type: T.FloatType }), lente = new T.PerspectiveCamera();
+    const { PELE, TRACO, LUZ_PASSO } = await import('/js/pelefavela.js'), U = D.uniforms, mat = malhas[0].material, cena = new T.Scene(), ar = new T.AmbientLight(0xffffff, 1.2), alvos = {}, lente = new T.PerspectiveCamera();
     cena.add(ar);                                                    // 1,2 é o que a lua e o céu da noite somam na parede de frente para eles; 2,4, o sol baixo
     const ladrilho = (tipo, cor, forca, bits, em, uv = [0, 0, 1, 1]) => {
       const g = new T.BufferGeometry(), f = (n, k, v) => g.setAttribute(n, new T.Float32BufferAttribute(v, k));
@@ -135,10 +152,17 @@ async function medir() {
       f('color', 4, Array(4).fill([...cor, 1]).flat()); f('aPele', 4, Array(4).fill([tipo, 60, forca, bits]).flat()); f('uv', 2, [uv[0], uv[1], uv[2], uv[1], uv[2], uv[3], uv[0], uv[3]]); g.setIndex([0, 1, 2, 0, 2, 3]);
       const o = new T.Mesh(g, mat); o.frustumCulled = false; return o;
     };
-    const brilho = (o, em, d, noite) => {
+    const brilho = (o, em, d, noite, N = 48) => {
+      const alvo = alvos[N] = alvos[N] || new T.WebGLRenderTarget(N, N, { type: T.FloatType });
       lente.position.set(em.x, em.y, em.z + d); lente.lookAt(em); lente.fov = 2 * Math.atan(1 / d) * 180 / Math.PI; lente.near = d / 2; lente.far = d * 2; lente.updateProjectionMatrix(); lente.updateMatrixWorld(true);
-      const antes = [U.uNoite.value, cena.fog], b = new Float32Array(48 * 48 * 4); U.uNoite.value = noite; cena.add(o); R.setRenderTarget(alvo); R.clear(); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, 48, 48, b); R.setRenderTarget(null); cena.remove(o); U.uNoite.value = antes[0];
-      let l = 0, m = 0; for (let i = 0; i < b.length; i += 4) { const k = b[i] * 0.2126 + b[i + 1] * 0.7152 + b[i + 2] * 0.0722; l += k; m = Math.max(m, k); } return { l: l / (48 * 48), m };
+      const antes = [U.uNoite.value, cena.fog], b = new Float32Array(N * N * 4); U.uNoite.value = noite; cena.add(o); R.setRenderTarget(alvo); R.clear(); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, N, N, b); R.setRenderTarget(null); cena.remove(o); U.uNoite.value = antes[0];
+      let l = 0, m = 0; for (let i = 0; i < b.length; i += 4) { const k = b[i] * 0.2126 + b[i + 1] * 0.7152 + b[i + 2] * 0.0722; l += k; m = Math.max(m, k); } return { l: l / (N * N), m, b };
+    };
+    /* o tamanho do desenho: a quantos centímetros um ponto da pele já não se parece com o vizinho (metade da variância) */
+    const grao = bits => {
+      const N = 400, { b } = brilho(ladrilho(PELE.PEDRA, [0.4, 0.4, 0.4], 0, bits, escuro), escuro, 6, 0, N), f = Float32Array.from({ length: N * N }, (_, i) => b[i * 4 + 1]), media = f.reduce((a, v) => a + v, 0) / f.length, varia = f.reduce((a, v) => a + (v - media) ** 2, 0) / f.length;
+      for (let d = 1; d < N / 2; d++) { let s = 0, n = 0; for (let y = 0; y < N; y += 3) for (let x = 0; x + d < N; x++, n++) s += (f[y * N + x + d] - f[y * N + x]) ** 2; if (s / n > varia) return +(d * 200 / N).toFixed(1); }
+      return Infinity;
     };
     // longe de toda lâmpada de rua; e, para a parede acesa, o ponto mais claro do mapa de luz
     const escuro = new T.Vector3(U.uLuzO.value.x - 60, y0 + 6, U.uLuzO.value.z - 60), { data, width } = U.uLuzes.value.image; let q = 0; for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > data[q] + data[q + 1] + data[q + 2]) q = i;
@@ -147,7 +171,7 @@ async function medir() {
     const parede = ladrilho(PELE.PINTURA, [1, 1, 1], 0, 0, lampada), rua = [brilho(parede, lampada, 14, 1).m]; ar.intensity = 2.4; rua.push(brilho(parede, lampada, 14, 0.4).m); ar.intensity = 1.2;
     return {
       tinta: par(ladrilho(PELE.PINTURA, tijolo, 0, 0, escuro), escuro, 30, 140, 0), comodo: par(ladrilho(PELE.PINTURA, tijolo, 0, TRACO.DENTRO, escuro), escuro, 3, 18, 0),
-      lampada: par(ladrilho(PELE.PINTURA, [1, 0.9, 0.7], 200, 0, escuro), escuro, 8, 72, 1), rua,
+      lampada: par(ladrilho(PELE.PINTURA, [1, 0.9, 0.7], 200, 0, escuro), escuro, 8, 72, 1), rua, pedra: grao(0), caco: grao(TRACO.GIRA),
     };
   }
 }
@@ -195,6 +219,15 @@ describe('Morro do Vagalume na tela', { skip: !CHROME && 'Chrome não encontrado
     assert.ok(x(comodo) < 0.6, `da rua, a 18 m, o cômodo sai com ${(x(comodo) * 100).toFixed(0)}% da luz de 3 m: vira retângulo claro`);
     assert.ok(x(lampada) > 1.6, `a 72 m a lâmpada sai com ${(x(lampada) * 100).toFixed(0)}% da luz de 8 m: some no morro`);
     assert.ok(Math.max(...rua) < 1, `parede branca debaixo da lâmpada chega a ${rua.map(v => v.toFixed(2)).join(' de noite e ')} no fim da tarde: passa do limiar do bloom (1) e vira clarão`);
+  });
+  it('o caco das lajes é pedaço de ladrilho, e não laje de 40 cm', t => {
+    const { pedra, caco } = r.longe; t.diagnostic(`o desenho muda a cada ${pedra} cm na pedra e ${caco} cm no caco`);
+    assert.ok(pedra > 4 && pedra < 40, `cenário: pedra de ${pedra} cm`); assert.ok(caco < pedra * 0.5, `caco de ${caco} cm contra pedra de ${pedra}`);
+  });
+  it('esquadria e leão ao sol, capela e vitrine à noite: nada vira branco', t => {
+    t.diagnostic(JSON.stringify(r.estouro)); const { limiar, ...vistas } = r.estouro;
+    // o que pode passar é a própria luz: a cruz, o letreiro e as lâmpadas
+    const teto = { esquadria: 0.2, leao: 0.2, capela: 2, salao: 4 }; assert.equal(limiar, 1); assert.deepEqual(Object.entries(vistas).filter(([k, v]) => v > teto[k.split(' ')[0]]).map(([k, v]) => `${k}: ${v} % da tela acima do limiar do bloom`), []);
   });
   it('no celular e no headset as luzes do morro não acendem quando se vira a cabeça', t => {
     const { longe, perto } = r.enxame; t.diagnostic(JSON.stringify(r.enxame));

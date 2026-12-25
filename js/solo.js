@@ -36,11 +36,11 @@ export const ruidoDoSolo = THREE => ruido || (ruido = noSeed(() => texturaDeRuid
 /* Chame DEPOIS do csmMat: o CSM instala o `onBeforeCompile` dele, e este entra
    por cima sem o tirar. */
 export function soloDetalhado(THREE, mat) {
-  const uSolo = { value: ruidoDoSolo(THREE) };
+  const u = mat.uniforms = { uSolo: { value: ruidoDoSolo(THREE) } };   // em `uniforms`, o aquecimento do menu acha a textura (js/prewarm.js)
   const doCsm = mat.onBeforeCompile;
   mat.onBeforeCompile = function (sh, r) {
     doCsm.call(this, sh, r);
-    sh.uniforms.uSolo = uSolo;
+    Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSolo;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSolo = vec3( position.xz, 0.0 );')

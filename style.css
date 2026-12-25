@@ -525,6 +525,10 @@
      tela. Então a segunda porta encolhe pro tamanho das outras... */
   #overlay.paused #btnMulti { min-width: clamp(180px, 20vw, 260px);
     font-size: clamp(10px, .78vw, 12.5px); letter-spacing: .26em; }
+  /* ...RECOMEÇAR O SOLO é porta de segunda, do tamanho das outras... */
+  #overlay.paused #btnNew:not(.disabled) { min-width: clamp(180px, 20vw, 260px); padding: clamp(9px, 1.4vh, 15px) clamp(18px, 2.4vw, 32px);
+    font-size: clamp(10px, .78vw, 12.5px); letter-spacing: .26em; color: #fff; text-shadow: 0 1px 3px #000; box-shadow: none; border-radius: 10px;
+    background: linear-gradient(100deg, rgba(255,154,61,0.16), rgba(255,215,106,0.05)); border-color: rgba(255,200,120,0.42); }
   /* ...e "▶ JOGAR SOLO" travado, que é rótulo velho e não ação, vira placa. */
   #overlay.paused #btnNew.disabled {
     min-width: clamp(200px, 26vw, 340px);
@@ -794,7 +798,8 @@
     transition: opacity 1s; opacity: 0; }
   #deathScreen.show { display: flex; opacity: 1; }
   #deathTitle { font-size: 56px; font-weight: 800; letter-spacing: 16px; color: #ff4030; text-shadow: 0 0 40px rgba(255,40,20,0.6); }
-  #deathSub { color: rgba(255,255,255,0.7); letter-spacing: 3px; font-size: 14px; margin-top: 14px; }
+  #deathSub { color: rgba(255,255,255,0.7); letter-spacing: 1px; font-size: 14px; line-height: 1.6; margin-top: 14px; text-align: center; white-space: pre-line; }
+  #deathSub::first-line { color: #fff; font-size: 17px; font-weight: 700; }   /* quem me derrubou */
   /* ---- saída da morte (só no SOLO: online quem manda no desfecho é o
      servidor, e o game.js só revela o bloco lá — index.html, #deathBtns).
      `[hidden]` de novo: quem alterna é o ATRIBUTO. Sem esta linha o
@@ -877,10 +882,14 @@
   /* ===== Banner central (boss derrotado etc.) ===== */
   /* ancorado por BAIXO, logo acima do #centerMsg (38%): os dois aparecem juntos
      ao ganhar uma arma e se cruzavam */
-  #banner { position: fixed; left: 50%; bottom: 64%; transform: translate(-50%,0) scale(.8); transform-origin: 50% 100%; text-align: center;
+  /* duas camadas de fundo: a tinta da letra e, atrás dela, uma faixa escura que some nas
+     pontas. Sem a faixa, "FOGUETE NO AR" se misturava com o néon do pórtico, da mesma cor */
+  #banner { --faixa: linear-gradient(90deg, transparent, rgba(6,10,16,.7) 16% 84%, transparent);
+    position: fixed; left: 50%; bottom: calc(64% - 10px); width: max-content; max-width: 92vw; padding: 8px 60px 10px;   /* sem o width, o left: 50% limita a meia tela */
+    transform: translate(-50%,0) scale(.8); transform-origin: 50% 100%; text-align: center;
     font-size: 42px; font-weight: 800; letter-spacing: 10px; color: transparent;
-    background: linear-gradient(180deg, #fff, #ffd76a 60%, #ff9a3d);
-    -webkit-background-clip: text; background-clip: text; opacity: 0; pointer-events: none; z-index: 50;
+    background-image: linear-gradient(180deg, #fff, #ffd76a 60%, #ff9a3d), var(--faixa);
+    -webkit-background-clip: text, border-box; background-clip: text, border-box; opacity: 0; pointer-events: none; z-index: 50;
     transition: opacity .4s, transform .4s; text-shadow: 0 0 50px rgba(255,170,60,.35); filter: drop-shadow(0 1px 2px rgba(0,0,0,.8)); }
   #banner.show { opacity: 1; transform: translate(-50%,0) scale(1); }
   #banner small { display: block; font-size: 14px; letter-spacing: 4px; color: rgba(255,255,255,0.8);
@@ -1328,6 +1337,14 @@
     flex: none; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     animation-name: kfInL; }
   @keyframes kfInL { from { transform: translateX(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+  /* "Você ▸ Soldado-42 · na cabeça · deixou munição" não cabia, e o que sumia era o item: em metade
+     dos abates. No solo todo abate é seu, o tiro na cabeça vira um sinal, e quem encolhe é o nome */
+  html.mobile .kf { display: flex; align-items: baseline; }
+  html.mobile .kf .quem { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  html.mobile .kf .deixou { flex: none; white-space: pre; }
+  html.mobile:not(.br) .kf .eu { display: none; }
+  html.mobile .kf .cabeca { font-size: 0; letter-spacing: 0; }
+  html.mobile .kf .cabeca::before { content: '◎'; font-size: 11px; }
 
   /* --- coluna direita, sob os botões de sistema: fps, pontos (solo), saque
          (BR). O placar de abates do BR só aparece com o inventário aberto e
@@ -1414,7 +1431,7 @@
   html.mobile #centerMsg { top: auto; bottom: calc(50% + 28px); max-width: 64vw; text-align: center;
     font-size: clamp(13px, 2vmin, 17px); line-height: 1.25; letter-spacing: .5px; box-sizing: border-box;
     padding: 1px 8px; border-radius: 5px; background: rgba(10,14,22,0.5); }   /* "GRANADA, saia do círculo" se lê em cima de capim */
-  html.mobile #banner { bottom: calc(50% + 67px); }
+  html.mobile #banner { --faixa: linear-gradient(90deg, transparent, rgba(6,10,16,.7) 7% 93%, transparent); bottom: calc(50% + 64px); padding: 3px 8px; }
 
   /* --- INVENTÁRIO: bandeja de 5 × 3 células sob o minimapa, com X. Dentro do
          #touchUI (recebe o dedo) e acima das camadas do BR. Só na mão do
@@ -1502,6 +1519,7 @@
     html.mobile #mission { letter-spacing: 0; }
     html.mobile #mission b { display: none; }
     html.mobile #itensGanhos .ganho { font-size: 11px; padding: 2px 6px; letter-spacing: 0; border-left-width: 3px; }
+    html.mobile .kf { letter-spacing: 0; padding: 3px 6px; }
   }
   @media (orientation: landscape) and (max-height: 375px) {
     html.mobile #itensGanhos.show ~ #brToast div:nth-last-child(n+2),
@@ -1516,7 +1534,8 @@
   html.mobile #deathScreen { text-align: center;
     padding: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-right, 0px) + 14px)
              calc(env(safe-area-inset-bottom, 0px) + 12px) calc(env(safe-area-inset-left, 0px) + 14px); }
-  html.mobile #deathSub { font-size: 12px; letter-spacing: 2px; margin-top: 10px; }
+  html.mobile #deathSub { font-size: 12.5px; letter-spacing: .5px; margin-top: 10px; }
+  html.mobile #deathSub::first-line { font-size: 15px; }
 
   /* --- backdrop-filter no HUD é leitura de framebuffer por frame: no
          celular sai TODO. A opacidade do fundo sobe para não perder
@@ -1697,7 +1716,7 @@
       top: calc(var(--hudT) + var(--mm) + var(--zoneH) + 50px); }
     html.mobile.br.portraitok #itensGanhos { max-width: 56vw; }   /* à direita, o saque */
     html.mobile.portraitok.bandeja :is(#banner, #centerMsg) { left: calc(50% - 60px); max-width: calc(100vw - 130px); }
-    html.mobile.portraitok.bandeja #banner { bottom: auto; top: calc(50% + 24px); }   /* o aviso de interação saiu: o lugar é dela */
+    html.mobile.portraitok.bandeja #banner { bottom: auto; top: calc(50% + 24px); padding: 0; }   /* o aviso de interação saiu: o lugar é dela */
     html.mobile.portraitok:not(.br) #itensGanhos { top: calc(var(--hudT) + var(--mm) + 104px); }   /* no solo não há mapa da zona */
     html.mobile.portraitok.aviso #brChatLog { max-height: 20px; }
     html.mobile.portraitok #brToast, html.mobile.portraitok #brRoster { top: calc(var(--hudT) + var(--mm) + 74px); }
@@ -1787,10 +1806,10 @@
     html.mobile #banner { max-width: var(--meioW); font-size: clamp(18px, 5.4vmin, 22px); letter-spacing: 2.5px; }
     html.mobile #banner small { font-size: 10.5px; letter-spacing: 1.5px; margin-top: 4px; }
     /* entre a bandeja (5 casas e as bordas) e o placar da partida */
-    html.mobile.bandeja #banner { max-width: min(var(--meioW), calc(100vw - var(--hudL) - var(--hudR) - var(--cel) * 5 - 131px)); }
+    html.mobile.bandeja #banner { max-width: min(var(--meioW), calc(100vw - var(--hudL) - var(--hudR) - var(--cel) * 5 - 133px)); }
   }
   @media (orientation: landscape) and (max-width: 760px) {
-    html.mobile.br #banner { bottom: calc(50% + 65px); }   /* sob a barra do chefe da partida */
+    html.mobile.br #banner { bottom: calc(50% + 63px); padding-block: 2px; }   /* sob a barra do chefe da partida */
   }
   html.mobile.bandeja #banner { font-size: 18px; letter-spacing: 2px; }   /* cabe entre a bandeja e o placar */
 

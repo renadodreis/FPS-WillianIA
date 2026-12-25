@@ -9,9 +9,9 @@
    para sair dele.
 
    A 60 % e a 30 % da vida ele troca de lugar pelos caminhos da casa (`chefe.recuos`, de
-   js/favela.js), sem cruzar com o jogador, e chama dois seguranças (js/guarnicao.js). Não
-   sai da mansão; e de fora dela não se ganha: sem ninguém por perto ele sai da vista e
-   sara até o teto da fase.
+   js/favela.js), sem cruzar com o jogador, e chama dois seguranças (js/guarnicao.js). Quem
+   some ele procura, pela casa e pelo jardim. Não sai da mansão; e de fora dela não se ganha:
+   sem ninguém por perto ele sai da vista e sara até o teto da fase.
 
    Quem percebe, atira e anda é js/enemies.js (a `mente` do plano); o corpo é de
    js/corpoforma.js. Um por partida, nunca no BR.
@@ -33,13 +33,17 @@ const FASES = [
 ];
 const ANDA = 3.4, CORRE = 5.6, SOBE = 3.8, BOCA = 1.43;      // m/s (em SOBE, na escada), e a altura de onde o tiro dele sai (js/enemies.js, `enemyFire`)
 const REDOR_M = 12, FOLGA_M = 2.4;               // daí para fora da casa ele não briga: some da vista; e a que distância do jogador ele passa quando troca de lugar
+const AVISO_M = 28;                              // de onde a tela diz de quem é a casa: a 12 m, quem corria já estava na porta em 1,5 s
 const ULTIMO = 150, ATROPELO_S = 8;              // de vida que lhe sobra na última corrida; fase perdida mais depressa que isso é atropelo
 const CORRIDA_S = 16, EMPACA_S = 3;              // passou de CORRIDA_S correndo, ele briga onde está; há EMPACA_S sem chegar mais perto, procura outro lugar
 const SARA_S = 12, SARA = 40;                    // sem ninguém por perto há tanto tempo, tantos de vida por segundo
 const OUVE_M = 75;                               // de até onde ele ouve o tiro, como os soldados
+/* sem ver nem ouvir o jogador: tempo de sarar em paz, a granada onde ele sumiu, e aí vai atrás. Quem entrou na casa e ele
+   ainda não viu, espera lá no alto por ESPERA_S. De cada canto, enxerga até ESPIA_M */
+const SUMIU_S = 15, PROCURA_S = 20, ESPERA_S = 25, ESPIA_M = 13;
 const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-/* granada: quem não anda PARADO_M em PARADO_S a recebe; do anel no chão ao estouro, FUGA_S no mínimo */
-const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.2, RAIO = 4.6, DANO = 78, QUEDA = 18;
+/* granada: quem não anda PARADO_M em PARADO_S a recebe; do aviso e do anel no chão ao estouro, FUGA_S no mínimo */
+const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.8, RAIO = 4.6, DANO = 78, QUEDA = 18;
 const ONDE = { cobertura: 'subiu para a cobertura', jardim: 'desceu para o jardim', sacada: 'saiu para a sacada', sala: 'voltou para a sala' };
 const FALA = [null, '“ERROU DE CASA!”', '“SEGURA ELE AÍ!”', '“AGORA É SÉRIO!”'];     // até 17 letras: com mais, o aviso quebra em duas linhas
 /* na tela de morte: morrer para ele tem de ensinar a não morrer de novo */
@@ -47,14 +51,16 @@ const LICAO = { rajada: 'DONO DO MORRO · saia da reta vermelha antes de ela pis
 const OURO = '#ffcf4a', plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function criarChefe({ morro, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat = m => m, SFX = {}, FX = null, playerDamage, explodir = () => {},
-  Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, noHeadset = () => false, semente = 1 }) {
+  heli = null, Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, noHeadset = () => false, semente = 1 }) {
   const { sala, recuos: [sacada, cobertura, jardim], ...casa } = morro.chefe, C = morro.casas.find(c => c.id === 'MANSAO');
   const R = criarRotas(morro.caminhos, undefined, (p, q) => daParaCortar(p, q)), nos = R.nos, D = diretorDe(player), sorte = sorteador(semente ^ 0xC4EFE), cena = criarCena({ scene, csmMat, sorte });
-  /* os quatro lugares dele: o nó de cada um, até onde vai, e os pontos em que ele cabe */
+  /* os lugares dele: o nó de cada um, até onde vai, e os pontos em que ele cabe. Ao térreo (e
+     à calçada em volta) ele só desce atrás de quem sumiu */
   const naSala = (x, z) => x > sala.x0 && x < sala.x1 && z > sala.z0 && z < sala.z1;
   const LUGAR = {
     sala: { no: casa.no, raio: 9, vale: naSala }, cobertura: { no: cobertura.no, raio: 9 },
     sacada: { no: sacada.no, raio: 14, vale: (x, z) => !naSala(x, z) && x < C.x0 }, jardim: { no: jardim.no, raio: 9 },
+    terreo: { no: R.perto((C.x0 + C.x1) / 2, C.y0, (C.porta.z0 + C.porta.z1) / 2), raio: 19, vale: (x, z) => x > C.x0 - 4 && x < C.x1 && z > C.z0 && z < C.z1 + 4 },
   };
   for (const k in LUGAR) Object.assign(LUGAR[k], { meio: nos[LUGAR[k].no], pontos: [], fila: null, feito: null, pronto: false });
   const pontaSul = R.perto(sacada.x, sacada.y, sala.z1 - 3);      // a sacada tem duas pontas
@@ -65,10 +71,10 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const pe = e.group.position;
 
   const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, presaAte: 0, falta: Infinity, avancou: 0, no: -1, rumo: -1, modo: RUA, cortaEm: 0, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
-    granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0, matou: null });
+    granadaEm: 0, gesto: 0, jogou: 0, seguraAte: 0, contato: false, procura: false, canto: -1, olhaEm: 0, espiaEm: 0, voltouEm: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0, matou: null, avisou: false, chamou: false });
   /* o que ele sabe do jogador: onde o viu ou ouviu pela última vez */
   const V = { x: 0, y: 0, z: 0, em: -99 };
-  const G = { viva: false, t: 0, voo: 0, fim: 0, de: new THREE.Vector3(), v: new THREE.Vector3(), para: new THREE.Vector3(), p: new THREE.Vector3() };
+  const G = { viva: false, t: 0, voo: 0, fim: 0, de: new THREE.Vector3(), v: new THREE.Vector3(), quica: new THREE.Vector3(), para: new THREE.Vector3(), p: new THREE.Vector3() };
   let S = novo(), agora = 0, olhaEm = 0;
   /* todo aviso dele é do mesmo assunto: o novo toma o lugar do que ainda espera a vez, e morto ele se cala */
   const dizer = a => { if (!player.dead) avisar({ canal: 'chefe', vale: () => e.alive, cor: OURO, ...a }); };
@@ -109,15 +115,17 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   }
   const alveja = q => !Structures.segBlocked(_a.set(q.x, q.y + BOCA, q.z), _b.set(V.x, V.y + 1.2, V.z));
   const coberto = q => { _b.set(V.x, V.y + 1.62, V.z); return Structures.segBlocked(_b, _a.set(q.x, q.y + 1.2, q.z)) && Structures.segBlocked(_b, _a.set(q.x, q.y + 1.85, q.z)); };
-  const novoPosto = () => { const antes = S.posto; return escolher(q => { const d = plano(q, V); return d < 4.5 ? -99 : sorte(1.4) - Math.abs(d - 9.5) * 0.35 - plano(q, pe) * 0.3 - (q === antes ? 4 : 0); }, alveja); };
-  const novoAbrigo = () => escolher(q => { const d = plano(q, pe); return d > 6 || plano(q, V) < 3 ? -99 : -d; }, coberto);
+  /* os outros são um cômodo só; no térreo o ponto pode estar atrás da parede do vizinho */
+  const chego = q => S.lugar !== 'terreo' || Enemies.reto(pe, q);
+  const novoPosto = () => { const antes = S.posto; return escolher(q => { const d = plano(q, V); return d < 4.5 ? -99 : sorte(1.4) - Math.abs(d - 9.5) * 0.35 - plano(q, pe) * 0.3 - (q === antes ? 4 : 0); }, q => alveja(q) && chego(q)); };
+  const novoAbrigo = () => escolher(q => { const d = plano(q, pe); return d > 6 || plano(q, V) < 3 ? -99 : -d; }, q => coberto(q) && chego(q));
   /* de lugar nenhum daqui se vê o jogador: espera na mira da porta por onde ele vem, que é
      o primeiro ponto do caminho dele que se enxerga daqui. Nunca muito tempo no mesmo: quem
      espia de novo não pode achá-lo já na mira */
   function emboscada() {
     const antes = S.posto, farto = agora > S.fartoEm;
     for (const i of R.rota(R.perto(V.x, V.y, V.z), LUGAR[S.lugar].no, _rota)) {
-      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n), fica = antes ? plano(p, antes) : 9; return d < 3.5 || (farto && fica < 2) ? -99 : sorte(1.5) - Math.abs(d - 7) - plano(p, pe) * 0.2 + (fica < 0.1 ? 9 : 0); }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
+      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n), fica = antes ? plano(p, antes) : 9; return d < 3.5 || (farto && fica < 2) ? -99 : sorte(1.5) - Math.abs(d - 7) - plano(p, pe) * 0.2 + (fica < 0.1 ? 9 : 0); }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)) && chego(p));
       if (!q) continue;
       if (q !== antes) S.fartoEm = agora + sorte(3, 5.5);
       S.porta = n; return q;
@@ -127,7 +135,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
 
   /* ================= O QUE ELE SABE ================= */
   function sabe(p, t) {
-    V.x = p.x; V.y = p.y; V.z = p.z; V.em = t;
+    V.x = p.x; V.y = p.y; V.z = p.z; V.em = t; S.jogou = 0; S.contato = true;
     if (plano(S.parado, V) > PARADO_M) { S.parado.x = V.x; S.parado.z = V.z; S.parado.em = t; }
   }
   const naCasa = folga => { const p = player.pos; return p.x > C.x0 - folga && p.x < C.x1 + folga && p.z > C.z0 - folga && p.z < C.z1 + folga && p.y > C.y0 - 1 - folga * 0.3 && p.y < C.laje + 4; };
@@ -139,19 +147,20 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     const t = o.t;
     if (!S.fase) return dormir(o);
     /* js/enemies.js só avisa do barulho quem está de patrulha: acordado, ele mesmo escuta */
-    if (o.ve || (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2)) sabe(player.pos, t);
+    if (state.flying && heli) { V.x = heli.x; V.y = heli.y - 0.47; V.z = heli.z; V.em = t; }      // o motor diz onde ele está, e é da cabine que ele se esconde: voando, player.pos é o chão lá embaixo
+    else if (o.ve || (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2)) sabe(player.pos, t);
     else if (lastShotInfo.t > Math.max(V.em, t - 0.4) && plano(lastShotInfo.pos, pe) < OUVE_M) sabe(lastShotInfo.pos, lastShotInfo.t);
     o.estado = 'ATACAR'; o.insiste = true; o.espaco = 0.4; o.chega = 0.25;
     /* empurrado da sacada, ele ficava lá embaixo tentando pisar num ponto de cima: volta pela escada */
-    if (!S.indo && S.lugar !== 'jardim' && Math.abs(LUGAR[S.lugar].meio.y - pe.y) > 1.2) correr(S.lugar);
+    if (!S.indo && !S.procura && S.lugar !== 'jardim' && Math.abs(LUGAR[S.lugar].meio.y - pe.y) > 1.2) correr(S.lugar);
     if (S.indo) return mudar(o);
     const para = S.porta && t - V.em > 1.5 ? S.porta : V;
     o.olhar = o.ve ? o.rumo : Math.atan2(para.x - pe.x, para.z - pe.z);
     if (t < S.zonzo) return;
-    if (D.emGraca) { S.gesto = 0; return sumir(o); }         // acabou a cinemática da cidade: a granada que ele ia lançar não vale mais
+    if (D.emGraca) { S.gesto = 0; if (!S.procura) sumir(o); return; }         // acabou a cinemática da cidade: a granada que ele ia lançar não vale mais
     if (S.gesto) return arremessar(o);
-    if (!aoAlcance()) return sumir(o);
-    if (!e.avisoAte && !e.burstLeft && querGranada(t)) return;
+    if (!aoAlcance()) { S.voltouEm = t; if (S.procura || S.lugar === 'terreo') desistir(); else sumir(o); return; }
+    if (!e.avisoAte && !e.burstLeft && (querGranada(t) || procurar(o))) return;
     lutar(o);
   }
   /* ninguém o incomodou: da janela para a mesa, olhando o morro dele */
@@ -199,45 +208,74 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   }
 
   /* ================= GRANADA ================= */
-  const ACIMA = 1.9;
-  /* o arco livre, do mais alto ao mais raso: dentro de casa o teto está a 3,1 m */
-  function mirarGranada() {
-    G.de.set(pe.x, pe.y + ACIMA, pe.z);
-    G.para.set(S.parado.x, groundAt(S.parado.x, S.parado.z, V.y + 0.4), S.parado.z);
-    for (const voo of [1, 0.8, 0.6, 0.45]) {
-      G.v.copy(G.para).sub(G.de).divideScalar(voo); G.v.y += QUEDA * voo / 2; G.voo = voo;
-      let livre = true;
-      noArco(0, _a);
-      for (let k = 1; k <= 8 && livre; k++) { noArco(voo * k / 8, _b); if (k === 8) _b.y += 0.15; livre = !Structures.segBlocked(_a, _b); _a.copy(_b); }
-      if (livre) return true;
+  const ACIMA = 1.9, ROLA_M = 5.5, CORPO = 0.1, CORDAS = 8;
+  /* o arco livre da mão dele a `G.quica`, do mais alto ao mais raso: dentro de casa o teto está a 3,1 m */
+  function arco() {
+    for (const voo of [1, 0.85, 0.7, 0.57, 0.45]) {
+      G.v.copy(G.quica).sub(G.de).divideScalar(voo); G.v.y += QUEDA * voo / 2; G.voo = voo;
+      if (passa(-CORPO) && passa(CORPO)) return true;
     }
     return false;
   }
-  const noArco = (s, out) => { out.copy(G.de).addScaledVector(G.v, s); out.y -= QUEDA * s * s / 2; return out; };
-  function querGranada(t) {
-    const d = plano(S.parado, pe);
-    if (t < S.granadaEm || G.viva || t - S.parado.em < PARADO_S || t - V.em > 7 || d < 5 || d > 22) return false;
-    if (!mirarGranada()) { S.granadaEm = t + 1.2; return false; }
-    S.gesto = t + GESTO_S; S.granadaEm = t + FASES[S.fase - 1].granada;
-    if (SFX.enemyAim) SFX.enemyAim(pe);
-    dizer({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800 });
+  /* em cordas, por baixo e por cima dela: medida só pelo meio, raspava por dentro da verga da porta.
+     Cada corda começa um pouco ANTES do fim da outra: com a face da parede bem na emenda, uma
+     acabava nela, a outra já nascia dentro, e a granada atravessava */
+  function passa(sobe) {
+    for (let k = 0; k < CORDAS; k++) {
+      noArco(G.voo * Math.max(0, k - 0.05) / CORDAS, _a).y += sobe; noArco(G.voo * (k + 1) / CORDAS, _b).y += sobe;
+      if (Structures.segBlocked(_a, _b)) return false;
+    }
     return true;
   }
-  /* braço para o alto, e só então solta */
+  /* direto em cima dele. Em quem sumiu, também pela porta: cai num ponto do caminho que se
+     vê dos dois lados e rola até lá, sem que ele tenha de aparecer para quem espera na mira.
+     De metro em metro: o nó da porta fica do lado de fora, e com degrau */
+  function mirarGranada() {
+    const p = G.para.set(S.parado.x, groundAt(S.parado.x, S.parado.z, V.y + 0.4), S.parado.z);
+    G.de.set(pe.x, pe.y + ACIMA, pe.z); G.quica.copy(p);
+    if (arco()) return true;
+    if (agora - V.em < SUMIU_S) return false;
+    let a = p;
+    for (const i of R.rota(R.perto(p.x, p.y, p.z), R.perto(pe.x, pe.y, pe.z), _rota)) {
+      const n = nos[i], k = Math.ceil(plano(a, n));
+      for (let s = 1; s <= k; s++) {
+        const x = a.x + (n.x - a.x) * s / k, z = a.z + (n.z - a.z) * s / k;
+        if (Math.hypot(x - p.x, z - p.z) > ROLA_M || Math.abs(groundAt(x, z, p.y + 0.4) - p.y) > 0.3) return false;
+        if (!Structures.segBlocked(_a.set(x, p.y + 0.25, z), _b.set(p.x, p.y + 0.25, p.z)) && arco(G.quica.set(x, p.y, z))) return true;
+      }
+      a = n;
+    }
+    return false;
+  }
+  const noArco = (s, out) => { out.copy(G.de).addScaledVector(G.v, s); out.y += 0.12 - QUEDA * s * s / 2; return out; };      // o meio dela, que no chão fica a 12 cm
+  /* onde ele sumiu vai uma; onde estava plantado, e deve estar ainda, três antes de ir ver */
+  const quantas = () => (V.em - S.parado.em > PARADO_S ? 3 : 1);
+  function querGranada(t) {
+    const d = plano(S.parado, pe), some = t - V.em;
+    if (t < S.granadaEm || G.viva || t - S.parado.em < PARADO_S || (some > 7 && (some < SUMIU_S || S.jogou >= quantas())) || d < 5 || d > 22) return false;
+    if (!mirarGranada()) { S.granadaEm = t + (S.procura ? 0.2 : 1.2); return false; }
+    S.gesto = t + GESTO_S; S.granadaEm = t + FASES[S.fase - 1].granada;
+    if (SFX.enemyAim) SFX.enemyAim(pe);
+    return true;
+  }
+  /* braço para o alto, e só então solta. O aviso é da granada que saiu da mão: dado no começo
+     do gesto, mandava fugir de um círculo que às vezes nunca vinha */
   function arremessar(o) {
     o.ceu = true; o.olhar = Math.atan2(G.para.x - pe.x, G.para.z - pe.z);
     if (o.t < S.gesto) return;
     S.gesto = 0;
-    if (!mirarGranada()) return;                            // saiu do lugar no meio do gesto
+    if (!mirarGranada()) { if (o.t - V.em > SUMIU_S) S.granadaEm = o.t + 0.2; return; }      // saiu do lugar no meio do gesto
+    S.seguraAte = ++S.jogou < quantas() ? S.granadaEm + 0.1 : 0;
     G.viva = true; G.t = 0; G.fim = Math.max(FUGA_S, G.voo + 1.4);
     if (SFX.throwNade) SFX.throwNade(G.de);
+    if (plano(G.para, player.pos) < RAIO + 5 && Math.abs(G.para.y - player.pos.y) < 2.4) dizer({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800, vale: () => G.viva });      // ele cai, e ela estoura do mesmo jeito; quem está longe, ou noutro andar, não tem de que fugir
   }
   function granada(dt) {
     if (!G.viva) return;
     const antes = G.t; G.t += dt;
-    noArco(Math.min(G.t, G.voo), G.p); G.p.y += 0.12;
+    if (G.t < G.voo) noArco(G.t, G.p); else { G.p.lerpVectors(G.para, G.quica, Math.max(0, 1 - (G.t - G.voo) / 0.9) ** 2); G.p.y += 0.12; }
     if (antes < G.voo && G.t >= G.voo && SFX.bounce) SFX.bounce(G.p);
-    cena.granada(G.p, G.para, RAIO, G.t / G.fim, G.t < G.voo ? G.t * 9 : 0);
+    cena.granada(G.p, G.para, RAIO, G.t / G.fim, G.t < G.voo || G.p.distanceToSquared(G.para) > 0.02 ? G.t * 9 : 0);
     if (G.t < G.fim) return;
     G.viva = false; explodir(G.p);
     const d = player.pos.distanceTo(G.p);
@@ -248,10 +286,49 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (player.dead) S.matou = LICAO.granada;
   }
 
+  /* ================= ATRÁS DE QUEM SUMIU =================
+     Calado numa quina da casa, o jogador ficava em paz o resto da partida: ele o esperava para
+     sempre no lugar dele (em 37 de 49 esconderijos, 90 s sem uma granada nem um passo). Sai
+     pelos cantos, do mais perto de onde o viu ou ouviu por último para os outros, e cada um que
+     ele enxerga está olhado. Onde o jogador ESTÁ, só vendo ou ouvindo: aí para e briga dali */
+  const muros = morro.portoes.map(p => p.z), cantos = nos.map((_, i) => i).filter(i => { const q = nos[i]; return q.x > C.x0 - 5 && q.x < C.x1 && q.z > Math.min(...muros) && q.z < Math.max(...muros) && q.y > C.y0 - 1.3 && q.y < C.laje + 1; });
+  const olhou = new Uint8Array(nos.length);
+  function procurar(o) {
+    const { t } = o;
+    if (t - Math.max(V.em, S.voltouEm) < (S.contato ? PROCURA_S : ESPERA_S)) {
+      if (S.procura) { brigar(maisPerto()); if (o.ve) S.trocaEm = t + 1.5; }      // deu com ele: atira dali mesmo, antes de procurar onde ficar
+      return false;
+    }
+    o.estado = 'ALERTA';
+    if (G.viva || (S.jogou && t < S.seguraAte)) { o.olhar = Math.atan2(V.x - pe.x, V.z - pe.z); return true; }      // não entra no próprio círculo, nem na mira de quem estava plantado
+    if (!S.procura) {
+      S.procura = true; S.canto = -1; S.espiaEm = 0; olhou.fill(0);
+      dizer({ titulo: '“CADÊ VOCÊ?”', sub: 'o dono do morro saiu à sua procura' });
+    }
+    if (t > S.olhaEm) {
+      S.olhaEm = t + 0.25; _a.set(pe.x, pe.y + 1.7, pe.z);
+      for (const i of cantos) { const q = nos[i]; if (!olhou[i] && plano(q, pe) < ESPIA_M && !Structures.segBlocked(_a, _b.set(q.x, q.y + 1.2, q.z))) olhou[i] = 1; }
+    }
+    if (S.canto >= 0 && (olhou[S.canto] || empacou(S.canto))) { olhou[S.canto] = 1; S.canto = -1; S.espiaEm = t + 0.9; S.base = e.yaw; }
+    if (t < S.espiaEm) { o.olhar = S.base + Math.sin((S.espiaEm - t) * 7) * 0.9; return true; }      // na porta de cada cômodo, olha para os dois lados
+    if (S.canto < 0) {
+      const { dist } = R.campo(R.perto(pe.x, pe.y, pe.z)); let menor = Infinity;
+      for (const i of cantos) { const q = nos[i], n = dist[i] + 2 * plano(q, V) + 6 * Math.abs(q.y - V.y); if (!olhou[i] && n < menor) { menor = n; S.canto = i; } }
+      if (S.canto < 0) { desistir(); return true; }
+      parar();
+    }
+    o.olhar = null;
+    if (seguir(o, S.canto)) olhou[S.canto] = 1;
+    o.vel = Math.min(o.vel, ANDA);
+    return true;
+  }
+  /* olhou tudo, ou o jogador foi embora: volta para onde estava (do térreo, para a sala), e daqui a PROCURA_S recomeça */
+  function desistir() { S.procura = false; S.voltouEm = agora; correr(S.lugar === 'terreo' ? 'sala' : S.lugar); }
+
   /* ================= DE UM LUGAR PARA OUTRO ================= */
   /* o melhor lugar aonde se chega sem passar pelo jogador: a cobertura, o ponto mais alto; se
      ele a corta, a sacada; o jardim, por último. Sem nenhum, ele fica e briga ali */
-  const _rota = [], GOSTA = { cobertura: 14, sacada: 0, sala: 0, jardim: -6 };
+  const _rota = [], GOSTA = { sala: 0, cobertura: 14, sacada: 0, jardim: -6 };
   /* indo de `a` a `b` ele passa a menos de `raio` m do jogador? */
   function cruza(a, b, raio) {
     const p = player.pos, n = Math.max(1, Math.ceil(plano(a, b)));
@@ -262,7 +339,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     let melhor = null, nota = -Infinity;
     const rente = Math.abs(pe.y - player.pos.y) < FOLGA_M ? Math.min(FOLGA_M, plano(pe, player.pos)) : FOLGA_M;      // colado nele, serve o caminho que se afasta
     LUGAR.sacada.no = plano(nos[sacada.no], player.pos) > plano(nos[pontaSul], player.pos) ? sacada.no : pontaSul;
-    for (const k in LUGAR) {
+    for (const k in GOSTA) {
       if (k === S.lugar) continue;
       const para = LUGAR[k].no, de = entrada(para); let compr = 0, nele = plano(nos[para], player.pos) < 7 && Math.abs(nos[para].y - player.pos.y) < 2, ant = pe;
       for (const i of R.rota(de, para, _rota)) { const q = nos[i]; nele = nele || cruza(ant, q, rente); compr += plano(ant, q); ant = q; }
@@ -272,20 +349,32 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     }
     return melhor;
   }
-  const rumar = k => { S.indo = k; S.no = -1; S.falta = Infinity; S.avancou = agora; e.preso = false; };
+  const parar = () => { S.no = -1; S.falta = Infinity; S.avancou = agora; e.preso = false; };
+  const rumar = k => { S.indo = k; parar(); };
   const correr = k => { rumar(k); S.desde = agora; return !!k; };
+  /* há EMPACA_S sem chegar mais perto do nó `para`? */
+  function empacou(para) {
+    const falta = S.no < 0 ? Infinity : R.campo(para).dist[S.no] + plano(nos[S.no], pe);
+    if (falta < S.falta - 0.5) { S.falta = falta; S.avancou = agora; }
+    return e.preso || agora - S.avancou > EMPACA_S;
+  }
   function mudar(o) {
     o.estado = 'PERSEGUIR'; o.olhar = null;
-    const falta = S.no < 0 ? Infinity : R.campo(LUGAR[S.indo].no).dist[S.no] + plano(nos[S.no], pe);
-    if (falta < S.falta - 0.5) { S.falta = falta; S.avancou = agora; }
-    if (e.preso || agora - S.avancou > EMPACA_S || agora - S.desde > CORRIDA_S) { desviar(); if (!S.indo) return; }
+    if (empacou(LUGAR[S.indo].no) || agora - S.desde > CORRIDA_S) { desviar(); if (!S.indo) return; }
     if (o.ve && o.d < 5 && (e.avisoAte || e.burstLeft || o.t >= e.nextBurst) && D.pedir(e, e.peso, o.d, true)) { o.mira = true; o.olhar = o.rumo; }      // colado nele, atira correndo
     /* pisou no lugar novo, já briga dali: não atravessa a laje inteira de costas para o jogador */
     if (seguir(o, LUGAR[S.indo].no) || LUGAR[S.indo].pontos.some(q => plano(q, pe) < 0.9 && Math.abs(q.y - pe.y) < 0.4)) ficar(S.indo);
   }
-  function ficar(k) {
-    S.lugar = k; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0; S.desde = agora;
+  function brigar(k) {
+    S.lugar = k; S.indo = S.posto = S.abrigo = S.porta = null; S.procura = false; S.trocaEm = 0;
     e.nextBurst = Math.max(e.nextBurst, agora + 0.4);
+  }
+  const ficar = k => { brigar(k); S.desde = agora; };
+  /* de que lugar é o chão em que ele está */
+  function maisPerto() {
+    let aqui = S.lugar, d = Infinity;
+    for (const k in LUGAR) for (const q of LUGAR[k].pontos) { const n = plano(q, pe) + 4 * Math.abs(q.y - pe.y); if (n < d) { d = n; aqui = k; } }
+    return aqui;
   }
   /* NÃO PASSA: o jogador tomou a escada, ou o derrubou dela, ou está de pé na passagem. Dali
      mesmo ele escolhe de novo um lugar sem cruzar com o jogador; sem nenhum, ou se já corre há
@@ -295,10 +384,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     const para = agora - S.desde < CORRIDA_S ? paraOnde() : null, antes = S.indo;
     rumar(para);
     if (para && para !== antes) dizer({ titulo: 'ELE DEU A VOLTA', sub: `o dono do morro ${ONDE[para]}` });
-    if (para) return;
-    let aqui = S.lugar, d = Infinity;
-    for (const k in LUGAR) for (const q of LUGAR[k].pontos) { const n = plano(q, pe) + 4 * Math.abs(q.y - pe.y); if (n < d) { d = n; aqui = k; } }
-    ficar(aqui);
+    if (!para) ficar(maisPerto());
   }
   /* por qual nó ele entra no caminho: o de menos chão até lá entre os que o CORPO alcança em
      reta. `R.entrar` não conhece parede, e ele ia ao canto da sala atrás do qual está a escada;
@@ -342,14 +428,16 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   /* ================= O QUE ACONTECE COM ELE ================= */
   function fase(n, sub) {
     S.fase = n; S.desde = agora; S.presaAte = agora + CORRIDA_S; Object.assign(e.arma, FASES[n - 1].arma);
-    const vem = reforco(2, pe);
-    dizer({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · ') });
+    const vem = reforco(2, pe), dizVem = vem && !S.chamou; if (dizVem) S.chamou = true;      // vêm a cada fase; repetido nas três falas, tapava a novidade de cada uma
+    dizer({ titulo: FALA[n], sub: [sub, dizVem && (vem > 1 ? 'vêm dois seguranças' : 'vem um segurança')].filter(Boolean).join(' · ') });
   }
+  /* quem entra pela garagem não o vê: a barra cheia ficava até 25 s na tela sem dizer onde ele está */
+  const ondeEsta = () => { const d = pe.y - player.pos.y; return !naCasa(0) && !naSacada() ? 'ele está no alto da mansão' : d > 1.6 ? 'ele está no andar de cima' : d < -1.6 ? 'ele está no andar de baixo' : 'DONO DO MORRO'; };
   function acordar() {
     if (S.fase || !e.alive) return;
-    fase(1, 'DONO DO MORRO · primeiro quebre o colete');
+    fase(1, ondeEsta() + ' · quebre o colete');
     S.posto = null; S.trocaEm = 0; S.granadaEm = agora + 7; S.parado.em = agora; e.nextBurst = agora + 0.6;
-    V.x = player.pos.x; V.y = player.pos.y; V.z = player.pos.z; V.em = agora;
+    V.x = S.parado.x = player.pos.x; V.y = player.pos.y; V.z = S.parado.z = player.pos.z; V.em = agora;
     if (SFX.roar) SFX.roar(pe);
   }
   const calar = s => { e.avisoAte = 0; e.burstLeft = 0; S.gesto = 0; S.zonzo = agora + s; e.nextBurst = Math.max(e.nextBurst, S.zonzo + 0.3); D.soltar(e); };
@@ -403,14 +491,15 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, _c, 1 - (e.avisoAte - agora) / e.arma.aviso);
   };
   function vigiar(t) {
-    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
+    if (!S.avisou && naCasa(AVISO_M)) { S.avisou = true; if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
+    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); }
     if (!S.fase && !player.dead && !state.flying && (naCasa(0) || naSacada() || restam() <= 1)) acordar();
     if (!S.visto && e.corpo.visto && plano(player.pos, pe) < 90) {
       _a.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
       S.visto = !Structures.segBlocked(_a, _b.set(pe.x, pe.y + 1.5, pe.z));
     }
     if (aoAlcance()) S.foraEm = t;
-    else if (S.fase && t - S.foraEm > SARA_S) e.health = Math.max(e.health, Math.min(VIDA * FASES[S.fase - 1].ate, e.health + SARA * 0.2));
+    else if (S.fase && t - S.foraEm > SARA_S) { S.contato = false; e.health = Math.max(e.health, Math.min(VIDA * FASES[S.fase - 1].ate, e.health + SARA * 0.2)); }
   }
   function update(dt, t) {
     cena.limpar();

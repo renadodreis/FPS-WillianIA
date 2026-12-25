@@ -48,7 +48,7 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
       };
       window.__F = {
         quadro,
-        pose: (x, z, alto) => { window.QA.reset(x, z); window.QA.tick(30); cam.position.y += alto; cam.lookAt(x + 30, cam.position.y - 4, z + 30); cam.updateMatrixWorld(true); MP.setTimeScale(0); },
+        pose: (x, z, alto, dx = 30) => { window.QA.reset(x, z); window.QA.tick(30); cam.position.y += alto; cam.lookAt(x + dx, cam.position.y - 4, z + 30); cam.updateMatrixWorld(true); MP.setTimeScale(0); },
         /* o shader original: todo trecho que js/luzpontual.js trocou volta ao
            texto do three (com o CSM), de uma vez */
         original: f => {
@@ -85,12 +85,13 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
   after(async () => { if (h) await h.close(); });
 
   // 'clarão': a luz do tiro acesa a 4 m, que é quando a pontual tem o que somar.
-  // 'sombra': na rua, com a sombra da torre atravessada na vista
+  // 'sombra': na rua, com a sombra da torre atravessada na vista. O sol passou a nascer atrás do morro (js/env.js), e a
+  // sombra da manhã trocou de lado: a pose é o espelho da antiga, que ficou com 0,68 nível de sombra onde pede 4
   for (const pose of ['campo', 'cidade', 'clarão', 'sombra']) {
     it(`fosco (${pose}): o quadro é o do three, a menos de 2 níveis em média`, async t => {
       const r = await h.play(pose => {
         const F = window.__F, c = F.cidade;
-        if (pose === 'campo') F.pose(30, 30, 0); else if (pose === 'sombra') F.pose(c.x + 6, c.z + 20, 0); else F.pose(c.x, c.z, 0);
+        if (pose === 'campo') F.pose(30, 30, 0); else if (pose === 'sombra') F.pose(c.x - 6, c.z + 20, 0, -30); else F.pose(c.x, c.z, 0);
         if (pose === 'clarão') F.acender();
         const a = F.quadro(), b = F.quadro();
         const o = F.original(() => F.quadro());

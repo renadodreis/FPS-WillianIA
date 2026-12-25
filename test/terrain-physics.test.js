@@ -17,12 +17,14 @@ describe('Heightfield físico = malha visual do terreno', { skip: !CHROME && 'Ch
     const r = await h.play(() => {
       const MP = window.QA.MP;
       const hf = MP.world.bodies.find(b => b.shapes[0] && b.shapes[0].elementSize !== undefined);
-      const g = window.QA.G.terrainMesh.geometry;
+      const p = window.QA.G.terrainMesh.geometry.attributes.position, meio = MP.CFG.WORLD_SIZE / 2 + 0.01;
+      let noMapa = 0;   // a malha segue para fora do mapa, só no desenho (js/borda.js)
+      for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < meio && Math.abs(p.getZ(i)) < meio) noMapa++;
       return {
         elementSize: hf && hf.shapes[0].elementSize,
         esperado: MP.CFG.WORLD_SIZE / MP.CFG.TERRAIN_SEGS,
         pontosFisica: hf && hf.shapes[0].data.length,
-        pontosVisual: Math.sqrt(g.attributes.position.count),
+        pontosVisual: Math.sqrt(noMapa),
       };
     });
     assert.equal(r.elementSize, r.esperado, 'célula do heightfield ≠ célula do PlaneGeometry');

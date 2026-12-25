@@ -26,6 +26,28 @@ import { origemDoEstilhaco } from './estilhaco.js';
 
 /* o tipo de vida de cada modelo de js/car.js */
 const TIPO_DO_CFG = { BUGGY: 'buggy', 'ESPORTIVO GT': 'esportivo', 'CAMINHÃO MILITAR': 'caminhao' };
+const EM_VOLTA_M = VV.EXPLOSAO.raio + 1;      // de quem está a pé perto do que vai explodir
+/* bolas chapadas (js/fx.js): em vários cinzas elas leem como fumaça; num preto só, como buraco na tela */
+const FUMACA = { queimando: [0x4f4a45, 0x6b645d, 0x867e76], critico: [0x716b64, 0x8a837b], ferido: [0xada8a0, 0xc2beb7] };
+
+/* a vida do veículo em que se está, junto do velocímetro (`painel`): aparece no primeiro golpe.
+   No celular ela vai ao lado do número: em cima dele fica o USAR */
+function criarBarra(painel) {
+  const doc = painel.ownerDocument, novo = css => { const e = doc.createElement('div'); e.style.cssText = css; return e; };
+  const onde = doc.documentElement.classList.contains('mobile') ? 'position:absolute;right:calc(100% + 12px);bottom:2px' : 'margin-bottom:8px';
+  const caixa = novo(`display:none;font-size:10px;letter-spacing:2px;${onde}`), nome = novo('white-space:nowrap');
+  const trilho = novo('width:120px;height:5px;margin:4px 0 0 auto;border-radius:3px;overflow:hidden;background:rgba(0,0,0,.55)'), cheio = novo('height:100%');
+  trilho.append(cheio); caixa.append(nome, trilho); painel.prepend(caixa);
+  let pintado = -1;
+  return it => {
+    const k = it && it.vida < it.vidaMax ? Math.ceil(100 * it.vida / it.vidaMax) : -1;
+    if (k === pintado) return;
+    pintado = k; caixa.style.display = k < 0 ? 'none' : 'block';
+    if (k < 0) return;
+    nome.textContent = VV.TIPOS[it.tipo].nome; cheio.style.width = `${k}%`;
+    cheio.style.background = k <= 25 ? '#ff5a48' : k <= 50 ? '#ffb347' : '#e8eef2';
+  };
+}
 
 export function criarVeiculos(deps) {
   const { Car, Heli, FX, rand, state,
@@ -33,6 +55,8 @@ export function criarVeiculos(deps) {
     sairDoVeiculo = () => {},          // tira o jogador do carro/heli (game.js tryToggleCar)
     matarOcupante = () => {},          // solo: quem está dentro morre
     avisar = () => {},                 // centerMsg
+    aoApanhar = () => {},              // (de onde) a bala que pegou no MEU veículo: a seta
+    painel = null,                     // o velocímetro
     codigoDaArma = () => null,         // índice do arsenal → código (FUZIL, ...)
     rayBlockedAt = null,               // cobertura do estilhaço (game.js)
     agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), // ms (QA injeta)
@@ -61,6 +85,12 @@ export function criarVeiculos(deps) {
   const heliItem = novoItem(VV.HELI, 'heli', Heli.group, Heli);
   const porId = id => itens.find(it => String(it.id) === String(id)) || null;
   const deCarro = v => itens.find(it => it.ref === v) || null;
+  const barra = painel ? criarBarra(painel) : () => {};
+
+  /* no que está em chamas não se entra nem se convida a entrar: os dois leem o `nearest` */
+  const perto = Car.nearest, embarcar = Heli.tryEnter;
+  Car.nearest = (p, soLivre) => { const c = perto(p, soLivre); return c.v.semMotor ? { v: c.v, d: Infinity } : c; };
+  Heli.tryEnter = () => !Heli.semSustentacao && embarcar();
 
   /* o veículo em que EU estou (a vítima não é coberta pelo próprio veículo:
      quem atirou já decidiu que a esfera veio antes da lataria) */
@@ -90,10 +120,11 @@ export function criarVeiculos(deps) {
   const online = () => !!(api.rede && typeof window !== 'undefined' && window.__BR_active);
 
   /* `arma`: o código (FUZIL, ...) que o projétil carrega, ou o objeto da
-     arma na mão (hitscan) */
-  function acertarBala(item, dano, arma, ponto) {
+     arma na mão (hitscan). `de`: a boca do cano de quem atirou em mim */
+  function acertarBala(item, dano, arma, ponto, de = null) {
     if (!item || !item.inteiro) return;
     if (ponto) FX.burst(ponto, _normalPara(item, ponto), 'spark');
+    if (de && item === meu()) aoApanhar(de);
     if (online()) { api.rede.bala(item, dano, arma, ponto); return; }
     danificarLocal(item, VV.danoDeBalaNoVeiculo(typeof arma === 'string' ? arma : codigoDaArma(arma), dano));
   }
@@ -136,7 +167,7 @@ export function criarVeiculos(deps) {
     // quem está dentro sente o veículo apanhar (Warzone: "critical damage")
     if (it === meu()) {
       const k = it.vida / it.vidaMax;
-      if (k <= 0.25 && it.avisou < 2) { it.avisou = 2; avisar('⚠ DANO CRÍTICO — saia do veículo!', 1800); }
+      if (k <= 0.25 && it.avisou < 2) { it.avisou = 2; avisar(it.ref === Heli ? '⚠ DANO CRÍTICO — afaste-se ou pouse!' : '⚠ DANO CRÍTICO — saia do veículo!', 1800); }
       else if (k <= 0.5 && it.avisou < 1) { it.avisou = 1; avisar('Veículo danificado', 1400); }
     }
   }
@@ -150,8 +181,16 @@ export function criarVeiculos(deps) {
     it.queimaAte = agora() + VV.QUEIMA_S * 1000;
     if (it.ref === Heli) Heli.semSustentacao = true;
     else it.ref.semMotor = true;
-    if (it === meu()) avisar('🔥 VEÍCULO EM CHAMAS — SAIA!', 2600);
+    it.disse = null; mandarSair(it, null, agora());
   }
+  /* enquanto queima, a tela diz o que fazer a quem está dentro e a quem está em volta. O
+     "SAIA!" sumia na metade dos 5 s, e continuava na tela de quem já tinha saído */
+  function mandarSair(it, camPos, t) {
+    const eu = meu(), diz = it === eu ? '🔥 VEÍCULO EM CHAMAS — SAIA!'
+      : !eu && camPos && distancia(camPos, it) < EM_VOLTA_M ? '⚠ VAI EXPLODIR — AFASTE-SE!' : null;
+    if (diz && diz !== it.disse) { it.disse = diz; avisar(diz, it.queimaAte - t); }
+  }
+  const distancia = (p, it) => Math.hypot(p.x - it.pose.x, p.y - it.pose.y, p.z - it.pose.z);
   /* explodiu: o veículo SOME (Fortnite: "be removed"); no solo, a explosão
      fere em volta e mata quem ficou dentro; online, isso é do servidor */
   function explodir(id, pos, silencioso = false) {
@@ -200,25 +239,32 @@ export function criarVeiculos(deps) {
     multiplyScalar(k) { this.x *= k; this.y *= k; this.z *= k; return this; } };
   function update(dt, camPos) {
     const t = agora();
+    barra(meu());
     for (const it of itens) {
       if (it.estado === 'destruido') continue;
       if (it.estado === 'queimando' && !online() && t >= it.queimaAte) { explodir(it.id); continue; }
+      if (it.estado === 'queimando') mandarSair(it, camPos, t);
       const k = it.vida / it.vidaMax;
       if (k > 0.5) continue;
-      if (camPos && Math.hypot(camPos.x - it.pose.x, camPos.z - it.pose.z) > 160) continue;
+      const longe = camPos ? distancia(camPos, it) : 8;
+      if (longe > 160) continue;
       it.fumacaAcc += dt;
       const passo = it.estado === 'queimando' ? 0.05 : k <= 0.25 ? 0.09 : 0.16;
       if (it.fumacaAcc < passo) continue;
       it.fumacaAcc = 0;
       const topo = VV.TIPOS[it.tipo].caixas[0].max[1];
-      _v.set(it.pose.x + rand(-0.4, 0.4), it.pose.y + topo, it.pose.z + rand(-0.4, 0.4));
-      _w.set(rand(-0.4, 0.4), rand(1.2, 2.2), rand(-0.4, 0.4));
+      /* a coluna guarda na tela a largura que tem a 8 m, a distância da câmera de perseguição: para
+         quem acabou de sair do carro, a 2,6 m, ela tapava um quarto da vista */
+      const p = Math.min(1, Math.max(0.2, longe / 8)), a = 0.4 * p;
+      _v.set(it.pose.x + rand(-a, a), it.pose.y + topo, it.pose.z + rand(-a, a));
+      _w.set(rand(-a, a), rand(1.2, 2.2), rand(-a, a));
+      const cinza = FUMACA[it.estado === 'queimando' ? 'queimando' : k <= 0.25 ? 'critico' : 'ferido'], cor = cinza[Math.floor(rand(0, cinza.length - 1e-3))];
       if (it.estado === 'queimando') {
-        FX.spawnParticle(_v, _w, rand() < 0.5 ? 0xff7a22 : 0xffb347, rand(0.3, 0.55), rand(0.35, 0.6), -1.5, true);
-        _w.set(rand(-0.3, 0.3), rand(1.8, 2.8), rand(-0.3, 0.3));
-        FX.spawnParticle(_v, _w, 0x1e1e20, rand(0.5, 0.9), rand(1.2, 1.8), -0.8);
+        FX.spawnParticle(_v, _w, rand() < 0.5 ? 0xff7a22 : 0xffb347, rand(0.3, 0.55) * p, rand(0.35, 0.6), -1.5, true);
+        _w.set(rand(-a, a), rand(1.8, 2.8), rand(-a, a));
+        FX.spawnParticle(_v, _w, cor, rand(0.5, 0.9) * p, rand(1.2, 1.8), -0.8);
       } else {
-        FX.spawnParticle(_v, _w, k <= 0.25 ? 0x2c2c2e : 0x77746e, rand(0.35, 0.65), rand(1.0, 1.6), -0.6);
+        FX.spawnParticle(_v, _w, cor, rand(0.35, 0.65) * p, rand(1.0, 1.6), -0.6);
       }
     }
   }

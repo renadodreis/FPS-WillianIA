@@ -56,13 +56,28 @@ function celulas(n, semente) {
   return { div, dona };
 }
 
+/* folhagem: folha comprida em cima de folha, cada uma com a sua direção, o seu verde e a nervura no meio */
+function* folhagem(rng, n) {
+  const A = new Float32Array(LADO * LADO), C = new Float32Array(LADO * LADO).fill(0.34), M = LADO - 1;
+  for (let k = 0; k < n; k++) {
+    if (k % 400 === 0) yield;
+    const cx = rng() * LADO, cy = rng() * LADO, a = rng() * TAU, L = 8 + rng() * 5, w = L * (0.30 + rng() * 0.12), c = Math.cos(a), s = Math.sin(a), tom = 0.62 + 0.62 * rng(), fila = k / n;
+    for (let y = Math.floor(cy - L); y <= cy + L; y++) for (let x = Math.floor(cx - L); x <= cx + L; x++) {
+      const dx = x - cx, dy = y - cy, u = (dx * c + dy * s) / L, v = Math.abs(dy * c - dx * s) / w, b = (1 - u * u) * (u < 0 ? 1 : 1 - 0.45 * u);      // a ponta é mais fina que o cabo
+      if (Math.abs(u) >= 1 || v >= b) continue;
+      const q = (y & M) * LADO + (x & M); A[q] = 0.35 * fila + 0.65 * (1 - v / b); C[q] = tom * (v < 0.10 ? 0.78 : 0.84 + 0.24 * (1 - v / b)) * (0.86 + 0.14 * u);
+    }
+  }
+  return { alta: A, tom: C };
+}
+
 /* As 16 peles. Cada uma dá a `sai` a altura, o claro-escuro e a tinta do ponto; `fundo`
    é a altura do relevo em metros e entra na inclinação. */
 let alto = 0, claro = 0, tinta = 0;
 const sai = (a, c, t) => { alto = a; claro = c; tinta = t; };
 function* peles() {
   const rng = sorteio(0x7A6A1), larga = manchas(rng, 3, 5); yield; const media = manchas(rng, 9, 4); yield; const fina = manchas(rng, 64, 2), outra = manchas(rng, 4, 5); yield;
-  const pedras = celulas(5, 11); yield; const folhas = celulas(24, 23); yield; const trincas = celulas(3, 37); yield;
+  const pedras = celulas(5, 11); yield; const seixos = celulas(24, 23); yield; const folhas = yield* folhagem(rng, 2600); yield; const trincas = celulas(3, 37); yield;
   const tijolo = (x, y, pintado) => {
     const v = y * 10 / LADO, lin = Math.floor(v), u = x * 7 / LADO + (lin & 1) * 0.5, col = Math.floor(u) % 7, fu = u - Math.floor(u), fv = v - lin, q = y * LADO + x;
     const d = Math.min(Math.min(fu, 1 - fu) * 0.2857, Math.min(fv, 1 - fv) * 0.2), k = suave(0.005 + 0.007 * media[q], 0.013 + 0.007 * media[q], d);
@@ -102,8 +117,8 @@ function* peles() {
   F[PELE.FIBRO] = [0.03, (x, y, q) => { const w = onda(x, 11), emenda = y % 128 < 4 ? 1 : 0; return sai(w, (0.72 + 0.36 * w) * (0.86 + 0.28 * outra[q]) * (1 - 0.3 * emenda), 1 - 0.85 * suave(0.6, 0.78, 0.6 * media[q] + 0.4 * larga[q])); }];
   F[PELE.LAJE] = [0.004, (x, y, q) => sai(0.5 * media[q] + 0.5 * fina[q], (0.8 + 0.3 * outra[q] + 0.1 * fina[q]) * (1 - 0.3 * (1 - suave(0.004, 0.016, trincas.div[q])) * suave(0.5, 0.7, media[q])), 1 - 0.8 * suave(0.5, 0.78, larga[q]))];
   F[PELE.LISTRA] = [0, (x, y, q) => sai(0, 0.94 + 0.12 * fina[q], (Math.floor(x * 8 / LADO) & 1))];
-  F[PELE.FOLHA] = [0.02, (x, y, q) => { const k = suave(0, 0.35, folhas.div[q]); return sai(k, (0.45 + 0.95 * folhas.dona[q]) * (0.55 + 0.45 * k), 0.35 + 0.65 * k); }];
-  F[PELE.TERRA] = [0.008, (x, y, q) => { const seixo = folhas.dona[q] > 0.9 ? suave(0.1, 0.3, folhas.div[q]) : 0; return sai(0.6 * media[q] + 0.4 * seixo, 0.80 + 0.18 * outra[q] + 0.22 * fina[q] + 0.18 * seixo, 1 - 0.3 * suave(0.5, 0.9, media[q])); }];
+  F[PELE.FOLHA] = [0.02, (x, y, q) => sai(folhas.alta[q], folhas.tom[q], 1)];
+  F[PELE.TERRA] = [0.008, (x, y, q) => { const seixo = seixos.dona[q] > 0.9 ? suave(0.1, 0.3, seixos.div[q]) : 0; return sai(0.6 * media[q] + 0.4 * seixo, 0.80 + 0.18 * outra[q] + 0.22 * fina[q] + 0.18 * seixo, 1 - 0.3 * suave(0.5, 0.9, media[q])); }];
   return F;
 }
 /* pinta em fatias (um `yield` a cada ~5 ms) e devolve os bytes */

@@ -6,10 +6,10 @@
    ÚNICA do que é sólido no jogo (Structures.walls sai dali).
 
    A consulta de parede é `criarConsultaParedes`, a MESMA conta do
-   `Structures.rayHit`/`segBlocked` (slab test) — ver js/paredes.js.
-   `collide` é CÓPIA LITERAL de js/structures.js:collide (o módulo de
-   lá monta malha e não roda em Node); se um dia divergir, os testes
-   que dependem de movimento ficam avisados aqui.
+   `Structures.rayHit`/`segBlocked`/`collide` — ver js/paredes.js. (O
+   `collide` foi uma cópia da varredura antiga, 45 vezes mais lenta com as
+   4 461 paredes do morro; quem prova que a grade dá o mesmo número, bit a
+   bit, é test/paredes-grade.test.js.)
 
    ÂNCORA INDEPENDENTE: os testes medem o que cruza o quê com
    `cruzaCaixa()` daqui, que é geometria pura sobre a caixa da peça —
@@ -44,32 +44,11 @@ function estruturas(paredes) {
     if (!consulta || visto !== walls.length) { consulta = P.criarConsultaParedes(walls); visto = walls.length; }
     return consulta;
   };
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   return {
     walls,
     rayHit: (o, d, max) => q().raio(o, d, max),
     segBlocked: (a, b) => q().segmentoBloqueado(a, b),
-    /* cópia literal de js/structures.js:collide */
-    collide(pos, radius, height) {
-      for (const b of walls) {
-        if (b.noCollide) continue;
-        if (pos.y + height < b.y0 || pos.y >= b.y1 - 0.12) continue;
-        const nx = clamp(pos.x, b.x0, b.x1), nz = clamp(pos.z, b.z0, b.z1);
-        const dx = pos.x - nx, dz = pos.z - nz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= radius * radius) continue;
-        if (d2 > 1e-6) {
-          const d = Math.sqrt(d2);
-          pos.x = nx + dx / d * radius;
-          pos.z = nz + dz / d * radius;
-        } else {
-          const px = Math.min(pos.x - b.x0, b.x1 - pos.x);
-          const pz = Math.min(pos.z - b.z0, b.z1 - pos.z);
-          if (px < pz) pos.x = (pos.x - b.x0 < b.x1 - pos.x) ? b.x0 - radius : b.x1 + radius;
-          else pos.z = (pos.z - b.z0 < b.z1 - pos.z) ? b.z0 - radius : b.z1 + radius;
-        }
-      }
-    },
+    collide: (p, r, h) => q().empurrar(p, r, h),
     enemyCamps: [],
   };
 }

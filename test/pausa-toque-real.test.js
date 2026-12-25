@@ -154,8 +154,9 @@ describe('o ≡ tocado de verdade segura a pausa', { skip: !CHROME && 'Chrome n�
   });
 
   /* A pausa do celular mostrava "▶ JOGAR SOLO" travado no alto (tocar ali não fazia
-     nada) e não dizia em lugar nenhum como voltar: a linha do ESC é do teclado */
-  it('a pausa diz como voltar, tocar na frase volta, e o "JOGAR SOLO" travado não está lá', async () => {
+     nada) e não dizia em lugar nenhum como voltar: a linha do ESC é do teclado.
+     O lugar do botão travado ficou vazio; hoje é RECOMEÇAR O SOLO, que funciona (caso abaixo) */
+  it('a pausa diz como voltar, tocar na frase volta, e nenhum botão travado está lá', async () => {
     for (const vp of VIEWPORTS) {
       await h.page.setViewport({ width: vp.width, height: vp.height, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
       await sleep(400);
@@ -167,14 +168,33 @@ describe('o ≡ tocado de verdade segura a pausa', { skip: !CHROME && 'Chrome n�
         const e = document.getElementById('pausedComo'), q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
         const t = document.elementFromPoint(x, y);
         return { x, y, w: q.width, h: q.height, texto: e.textContent, naTela: q.top >= 0 && q.bottom <= innerHeight, naFrente: !!(t && t.closest('#overlay')),
-          solo: document.getElementById('btnNew').getBoundingClientRect().width };
+          travado: document.getElementById('btnNew').classList.contains('disabled'), solo: document.getElementById('btnNew').textContent };
       });
       assert.ok(r.w * r.h > 0 && r.naTela && r.naFrente, `${vp.nome}: a frase não está à vista: ${JSON.stringify(r)}`);
       assert.match(r.texto, /toque na tela/i);
-      assert.equal(r.solo, 0, `${vp.nome}: o "JOGAR SOLO" travado continua na pausa`);
+      assert.deepEqual([r.travado, r.solo], [false, 'RECOMEÇAR O SOLO'], `${vp.nome}: o "JOGAR SOLO" travado continua na pausa`);
       await dedo.tap(r.x, r.y);
       await sleep(400);
       assert.equal((await h.play(leitura)).paused, false, `${vp.nome}: tocar em "${r.texto}" não voltou ao jogo`);
+    }
+  });
+
+  it('RECOMEÇAR O SOLO: o primeiro toque pergunta e o segundo recomeça; quem volta ao jogo no meio não perde nada', async t => {
+    const botao = () => h.play(() => { const b = document.getElementById('btnNew'), q = b.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2, e = document.elementFromPoint(x, y);
+      return { x, y, alto: q.height, naTela: q.left >= 0 && q.right <= innerWidth && q.top >= 0 && q.bottom <= innerHeight, noTopo: e === b, texto: b.textContent }; });
+    const jogo = () => h.play(() => { const P = window.__MP.player; return { pausado: window.__game.state.paused, pontos: +document.getElementById('scoreVal').textContent, longe: Math.hypot(P.pos.x, P.pos.z - 4), missao: window.__game.Missions.idx }; });
+    for (const vp of VIEWPORTS) {
+      await h.page.setViewport({ width: vp.width, height: vp.height, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }); await sleep(400); await retomar();
+      await h.play(() => { const { player: P } = window.__MP, G = window.__game, e = G.Enemies.list[0]; P.invulnUntil = 1e12; e.alive = true; e.health = 1; e.damage(1e4, e.group.position.clone(), new window.__MP.THREE.Vector3(1, 0, 0), false); G.Missions.idx = 3; P.pos.set(40, window.__MP.groundAt(40, 60, 999), 60); });
+      const a = await h.play(leitura); await dedo.tap(a.btn.x, a.btn.y); await sleep(500);
+      const antes = await jogo(), b = await botao(); assert.ok(antes.pausado && antes.pontos > 0 && antes.longe > 30, `cenário: ${JSON.stringify(antes)}`);
+      assert.ok(b.naTela && b.noTopo && b.alto >= 44, `${vp.nome}: ${JSON.stringify(b)}`);
+      await dedo.tap(b.x, b.y); await sleep(300); const c = await botao(), d = await jogo(); assert.match(c.texto, /ZERA PONTOS E MISSÕES.*CERTEZA/); assert.ok(c.naTela); assert.deepEqual([d.pausado, d.pontos], [true, antes.pontos], `${vp.nome}: um toque só já apagou a partida`);
+      /* mudou de ideia: volta ao jogo, pausa de novo, e a pergunta não ficou armada */
+      await dedo.tap(12, 12); await sleep(300); const v = await jogo(); assert.deepEqual([v.pausado, v.pontos, v.missao], [false, antes.pontos, antes.missao]);
+      await dedo.tap(a.btn.x, a.btn.y); await sleep(500); const e = await botao(); assert.equal(e.texto, 'RECOMEÇAR O SOLO', `${vp.nome}: voltou da pausa anterior já perguntando`);
+      await dedo.tap(e.x, e.y); await sleep(200); await dedo.tap(e.x, e.y); await sleep(500); const f = await jogo();
+      t.diagnostic(`${vp.nome}: ${JSON.stringify({ antes, depois: f, alto: b.alto })}`); assert.deepEqual([f.pausado, f.pontos, f.missao], [false, 0, 0]); assert.ok(f.longe < 3, `${vp.nome}: recomeçou a ${f.longe.toFixed(1)} m do acampamento`);
     }
   });
 

@@ -5,7 +5,7 @@ import { noSeed, fuseBody } from './meshutils.js';
 import { TENDA, faixaDaTenda } from './obstaculos.js';
 
 export function createAmb(deps) {
-  const { rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player } = deps;
+  const { rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player, isCovered } = deps;
   /* ---- borboletas perto do player ---- */
   const bflies = [];
   const wingGeo = new THREE.PlaneGeometry(0.16, 0.12);
@@ -27,7 +27,7 @@ export function createAmb(deps) {
     const w1 = new THREE.Mesh(wingGeo, mat);
     const w2 = new THREE.Mesh(wingGeo, mat); w2.scale.x = -1;
     g.add(w1, w2);
-    bflies.push({ g, w1, w2, anchor: new THREE.Vector3(), phase: rand(TAU), speed: rand(0.5, 1.2), life: 0 });
+    bflies.push({ g, w1, w2, anchor: new THREE.Vector3(), phase: rand(TAU), speed: rand(0.5, 1.2), life: 0, cresce: 0 });
   }
   /* ---- FUSÃO DAS ASAS: 88 draw calls viram 1 -----------------------------
      Cada asa era `new THREE.Mesh` com MATERIAL PRÓPRIO (22 materiais para 5
@@ -135,14 +135,18 @@ export function createAmb(deps) {
   /* ---- pólen dourado flutuando (1 draw call) ---- */
   const MOTES = 70;
   const moteGeo = new THREE.BufferGeometry();
-  const motePos = new Float32Array(MOTES * 3);
+  const motePos = new Float32Array(MOTES * 3), moteAlt = new Float32Array(MOTES);
   for (let i = 0; i < MOTES; i++) {
-    motePos[i * 3] = rand(-22, 22); motePos[i * 3 + 1] = rand(0.3, 3.4); motePos[i * 3 + 2] = rand(-22, 22);
+    motePos[i * 3] = rand(-22, 22); motePos[i * 3 + 1] = moteAlt[i] = rand(0.3, 3.4); motePos[i * 3 + 2] = rand(-22, 22);
   }
   moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
   const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
-    color: 0xffe9b0, size: 0.055, transparent: true, opacity: 0.45,
+    color: 0xffe9b0, size: 0.075, transparent: true, opacity: 0.45,
     blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  // o ponto da placa é um quadrado: aqui ele vira grão, redondo e de borda macia
+  motes.material.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <map_particle_fragment>',
+    'diffuseColor.a *= 1.0 - smoothstep( 0.1, 0.5, length( gl_PointCoord - 0.5 ) );'); };
+  motes.name = 'polen';
   motes.frustumCulled = false;
   scene.add(motes);
 
@@ -235,6 +239,11 @@ export function createAmb(deps) {
       const py = b.anchor.y + Math.sin(b.phase * 2.1) * 0.35;
       b.g.rotation.y = Math.atan2(px - b.g.position.x, pz - b.g.position.z);
       b.g.position.set(px, py, pz);
+      // debaixo de teto não há borboleta: ela some na parede e abre as asas noutro canto a céu aberto
+      const dentro = isCovered(px, py, pz);
+      if (dentro) b.life = 0;
+      b.cresce = dentro ? 0 : Math.min(1, b.cresce + dt * 4);
+      b.g.scale.setScalar(b.cresce);
       const flap = 0.3 + Math.abs(Math.sin(t * 16 + b.phase * 7)) * 1.0;
       b.w1.rotation.y = flap;
       b.w2.rotation.y = -flap;
@@ -255,6 +264,13 @@ export function createAmb(deps) {
     // pólen acompanha o player
     motes.position.set(player.pos.x, player.pos.y, player.pos.z);
     motes.rotation.y += dt * 0.025;
+    // e dentro de casa também não há pólen: o grão sob teto espera embaixo da terra
+    const cr = Math.cos(motes.rotation.y), sr = Math.sin(motes.rotation.y);
+    for (let i = 0; i < MOTES; i++) {
+      const x = motePos[i * 3], z = motePos[i * 3 + 2];
+      motePos[i * 3 + 1] = isCovered(player.pos.x + x * cr + z * sr, player.pos.y + moteAlt[i], player.pos.z + z * cr - x * sr) ? -1e4 : moteAlt[i];
+    }
+    moteGeo.attributes.position.needsUpdate = true;
     // fogueira tremeluz
     for (let i = 0; i < fireFlames.length; i++) {
       const f = fireFlames[i];

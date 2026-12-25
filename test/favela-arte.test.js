@@ -31,7 +31,7 @@ const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { favelaDesenhada, eixoDaPista, doEixo, importar } = require('./helpers/favela-desenho.js');
 
-const semente = k => (k ? (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0 : 424242);
+const semente = k => (k === 39 ? 1476478184 : k ? (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0 : 424242);      // a última é a mais pesada de 300 sorteadas
 /* duas faces planas na mesma cota (3 mm), viradas para o mesmo lado, de cara diferente e sem folga de profundidade: piscam quando a câmera anda */
 const JUNTAS = 0.003;
 

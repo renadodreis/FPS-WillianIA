@@ -169,6 +169,25 @@ describe('primeiros passos — a regra', () => {
     assert.equal(pc.anda(1500).id, 'olhar', 'gesto do headset ensinado no monitor');
   });
 
+  /* "Troque de arma com os números ou a roda do mouse" cobria o alto da tela com o chefe
+     do morro atirando: 24 a 46 s de cartão depois do alarme, conforme a corrida */
+  it('assaltando o morro a lição some, e volta inteira depois; a dica que serve à luta fica', () => {
+    for (const plataforma of ['pc', 'toque']) {
+      const m = mesa(); m.e.plataforma = plataforma;
+      assert.equal(m.anda(1500).id, 'olhar'); m.anda(8000);
+      m.e.combate = true; let naTela = 0; m.anda(60000, () => { if (m.motor.quadro(m.e, m.t)) naTela++; });
+      assert.equal(naTela, 0, `${plataforma}: lição na tela no meio do tiroteio`);
+      m.e.combate = false; const v = m.anda(100);
+      assert.equal(v.id, 'olhar'); assert.ok(v.resta > M.TETO_MS - 300, `${plataforma}: voltou com ${v.resta} ms de tela`);
+      /* o que ele fez na luta está feito: ninguém ensina a atirar quem acabou de atirar */
+      m.e.combate = true; m.anda(500, e => { e.pente = 12; }); m.e.combate = false;
+      assert.ok(m.motor.vistos[plataforma].includes('atirar'));
+    }
+    const q = mesa(); Object.assign(q.e, { plataforma: 'quest', combate: true, vida: 1, kits: 1 });
+    assert.equal(q.anda(3000), null, 'lição no headset no meio do tiroteio');
+    q.e.vida = 0.4; assert.equal(q.anda(100).id, 'kit', 'ferido no assalto, e o headset não diz como se curar');
+  });
+
   it('o giro desligado no headset tira o passo de virar', () => {
     const m = mesa(); Object.assign(m.e, { plataforma: 'quest', giroLigado: false });
     assert.equal(m.anda(1500).id, 'andar');
@@ -205,11 +224,40 @@ describe('onde fica a missão', () => {
     assert.equal(M.alvoDaMissao(0, k, k.inimigos[0]), k.inimigos[1]);
     assert.equal(M.alvoDaMissao(0, k, { x: 1, z: 0 }), k.inimigos[1]);
   });
+  it('no morro, ou com o alarme dele ligado, o objetivo é o dele: o chefe, quem falta, o baú; fora dele, a missão da vez', () => {
+    const soldado = (x, y, z) => ({ alive: true, group: { position: { x, y, z } } }), chefe = { vai: true, acorda: false, e: soldado(7, 0, 7), vivo() { return this.vai; }, acordado() { return this.vai && this.acorda; } };
+    const morro = { dominado: false, tropa: [soldado(30, 0, 0), soldado(0, 12, 20), soldado(0, 0, 90)], bau: { x: 5, z: 6, cheio: true }, get restam() { return this.tropa.filter(e => e.alive).length + (chefe.vai ? 1 : 0); } };
+    const eu = { x: 0, y: 0, z: 0 }, casa = { x: 1, z: 2 }, objetivo = M.criarObjetivoDoMorro(), ler = (dentro, alarme) => { const o = objetivo({ eu, dentro, alarme, morro, chefe, casa }); return o && [o.etapa, o.texto, o.alvo]; };
+    assert.equal(ler(false, false), null, 'longe dali, a missão é a da vez');
+    assert.deepEqual(ler(true, false), ['chefe', 'Derrube o chefe na mansão', casa]);
+    assert.deepEqual(ler(false, true)[0], 'chefe', 'fugindo com o alarme ligado ainda é o assalto');
+    chefe.acorda = true; assert.equal(ler(true, true)[2], chefe.e.group.position, 'acordado ele sai da sala, e a estrela vai com ele');
+    chefe.vai = false; assert.deepEqual(ler(true, true), ['caca', 'Cace os 3 do morro', morro.tropa[0].group.position]);
+    /* o de cima da laje está a 20 m no mapa, e não é o mais perto; e a estrela não pula por pouco */
+    eu.z = 8; assert.equal(ler(true, true)[2], morro.tropa[0].group.position, 'trocou de guarda por um pouco mais perto');
+    morro.tropa[0].alive = false; assert.deepEqual(ler(true, true), ['caca', 'Cace os 2 do morro', morro.tropa[1].group.position]);
+    morro.tropa[1].alive = false; assert.equal(ler(true, true)[1], 'Cace o último do morro');
+    morro.tropa[2].alive = false; morro.dominado = true; assert.deepEqual(ler(true, false), ['bau', 'Abra o baú da mansão', morro.bau]);
+    assert.equal(ler(false, false), null, 'saiu do morro dominado e a missão não voltou');
+    morro.bau.cheio = false; assert.equal(ler(true, false), null, 'baú aberto, e a tela ainda manda abrir');
+  });
   it('a estrela encosta na borda quando está longe, na direção certa', () => {
     const onde = alvo => { let p; const nada = () => {}; M.pintarEstrela({ save: nada, restore: nada, rotate: nada, beginPath: nada, lineTo: nada,
       closePath: nada, stroke: nada, fill: nada, translate: (x, y) => { p = [x, y]; } }, 84, 95, { x: 0, z: 0 }, alvo, 0); return p; };
     assert.deepEqual(onde({ x: 47.5, z: 0 }), [42, 0]);
     const [x, y] = onde({ x: 0, z: -400 });
     assert.ok(Math.abs(x) < 1e-9 && Math.abs(y + 84 * 0.8) < 1e-9, `${x}, ${y}`);
+  });
+  it('chefe já visto: a estrela não tapa o losango dele nem sai do radar, de qualquer lado e em qualquer giro', () => {
+    let piorSobra = 99, maisFora = 0;
+    for (let yaw = -3; yaw <= 3; yaw += 0.5) for (let a = 0; a < 6.28; a += 0.26) for (const d of [0, 20, 50, 60, 95, 300]) {
+      /* só as contas do ctx: onde caiu o centro da estrela, na tela */
+      let px = 0, py = 0, g = yaw; const nada = () => {}, alvo = { x: Math.cos(a) * d, z: Math.sin(a) * d };
+      M.pintarEstrela({ save: nada, restore: nada, beginPath: nada, lineTo: nada, closePath: nada, stroke: nada, fill: nada, rotate: r => { g += r; },
+        translate: (x, y) => { px += x * Math.cos(g) - y * Math.sin(g); py += x * Math.sin(g) + y * Math.cos(g); } }, 84, 95, { x: 0, z: 0 }, alvo, yaw, true);
+      const ly = Math.min(d / 95 * 84, 84 * 0.84) * Math.sin(a + yaw);      // o losango: 11 × 14 px (game.js, MiniMap)
+      const estrela = py > ly ? [py - 8.5, ly + 7] : [ly - 7, py + 6.9]; piorSobra = Math.min(piorSobra, estrela[0] - estrela[1]); maisFora = Math.max(maisFora, Math.abs(py) + 8.5, Math.abs(px) + 8.5);
+    }
+    assert.ok(piorSobra >= 0, `a estrela cobre ${(-piorSobra).toFixed(1)} px do losango`); assert.ok(maisFora <= 84, `a estrela passa ${(maisFora - 84).toFixed(1)} px da borda do radar`);
   });
 });

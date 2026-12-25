@@ -10,7 +10,7 @@
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { morroReal } = require('./helpers/morro-node');
+const { morroReal, subida, andar } = require('./helpers/morro-node');
 const { noChefe, lutar } = require('./helpers/luta-chefe');
 const { importar } = require('./helpers/pve-mundo');
 
@@ -61,17 +61,40 @@ describe('O dono do morro', () => {
     }
   });
 
+  /* a 12 m da casa, "MANSÃO DO CHEFE" dava lugar a "ERROU DE CASA!" em 1,5 a 2,8 s; e quem entrava
+     pela garagem via a barra cheia por 25 s sem saber em que andar ele estava */
+  it('a tela diz de quem é a casa a tempo de se ler, em que andar ele está, e dos seguranças uma vez só', async () => {
+    for (const nome of ['escadaria', 'norte', 'sul', 'campinho']) {
+      const P = await palco({ onde: { x: 380, z: 25 }, guardas: 6 }), rota = await subida(M, nome); P.andar(0.2); P.em(rota[0]); let i = 0;
+      P.andar(120, (t, dt) => { if (andar(P, rota[i], 8.6, dt)) i++; return i < rota.length && !P.C.acordado(); });
+      const mansao = P.avisos.findIndex(a => a.titulo === 'MANSÃO DO CHEFE'), errou = P.avisos.findIndex(a => /ERROU DE CASA/.test(a.titulo)); assert.ok(mansao >= 0 && errou > mansao, `${nome}: ${P.titulos()}`);
+      const s = P.avisos[errou].t - P.avisos[mansao].t; assert.ok(s > 3, `${nome}, correndo: "MANSÃO DO CHEFE" teve ${s.toFixed(1)} s`);
+    }
+    for (const [onde, diz] of [[HALL, /andar de cima/], [{ x: 530, y: 59.8, z: 24 }, /andar de baixo/], [PORTA, /^DONO DO MORRO/], [{ x: 523.6, y: 56.48, z: 22 }, /^DONO DO MORRO/], [LONGE, /alto da mansão/]]) {
+      const P = await palco({ guardas: 8 }); P.em(onde); assert.ok(Math.abs(P.player.pos.y - onde.y) < 0.5, `cenário: pisou em ${P.player.pos.y}`); P.andar(1); P.fere(1); P.andar(0.5);      // de longe e de cima da laje quem o acorda é o tiro
+      const { sub } = P.avisos.find(a => /ERROU DE CASA/.test(a.titulo)); assert.match(sub, diz); assert.ok(sub.length <= 69, `${sub.length} letras: a faixa quebra em duas linhas no celular`);
+      P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41); P.andar(14); P.fere(VIDA * 0.31); assert.equal(P.C.fase, 3);
+      assert.equal(P.avisos.filter(a => /segurança/.test(a.sub || '')).length, 1, `dos seguranças a tela falou: ${P.avisos.map(a => a.sub).filter(x => /segurança/.test(x)).join(' | ')}`);
+    }
+  });
+
   it('com fuzil a luta dura de 25 a 45 s para quem joga direito, e ele vence; parado ninguém vence, nem com a mão firme e colete cheio', async () => {
     const lutas = async (n, op, mundo) => { const L = []; for (let s = 1; s <= n; s++) L.push(lutar(await noChefe(M, { semente: s, ...mundo }), { semente: s, comeco: HALL, ...op })); return L; };
     const bom = await lutas(8, { erro: 1.7, reacao: 0.25, desvio: 0.25 }), comum = await lutas(12);
-    const parado = await lutas(4, { parado: true, ate: 40, comeco: PORTA }, { guardas: 0 }), firme = await lutas(4, { parado: true, ate: 40, comeco: PORTA, erro: 1.1, reacao: 0.2 }, { guardas: 0, armadura: 100 });
+    const parado = await lutas(4, { parado: true, ate: 60, comeco: PORTA }, { guardas: 0 }), firme = await lutas(4, { parado: true, ate: 60, comeco: PORTA, erro: 1.1, reacao: 0.2 }, { guardas: 0, armadura: 100 });
+    /* de tocaia no hall ele leva 80 s para dar com o jogador; na janela, 45 */
+    const hall = await lutas(5, { parado: true, ate: 130 }, { guardas: 0 }), janela = await lutas(5, { parado: true, ate: 100, comeco: JANELA, erro: 1.1, reacao: 0.2 }, { guardas: 0, armadura: 100 });
     const conta = L => L.map(f => `${f.venceu ? 'V' : 'M'}${f.dura.toFixed(0)}s/${f.dano}`).join(' ');
     const dura = L => mediana(L.filter(f => f.venceu).map(f => f.dura));
     assert.ok(bom.filter(f => f.venceu).length >= 6, 'quem atira bem: ' + conta(bom)); assert.ok(comum.filter(f => f.venceu).length >= 8, 'o comum: ' + conta(comum));
     assert.ok(dura(comum) >= 25 && dura(comum) <= 45, `o comum leva ${dura(comum).toFixed(0)} s: ${conta(comum)}`);
     assert.ok(dura(bom) >= 20 && dura(bom) < dura(comum) + 5, `quem atira bem leva ${dura(bom).toFixed(0)} s: ${conta(bom)}`);
     assert.ok(mediana(comum.map(f => f.dano)) > 90, 'passeio: ' + conta(comum));
-    assert.ok(![...parado, ...firme].some(f => f.venceu), `parado venceu: ${conta(parado)} | ${conta(firme)}`); assert.ok(parado.filter(f => f.morreu).length >= 3, 'parado sobreviveu: ' + conta(parado));
+    /* com 150 de vida ele fugia para o jardim, e quem tinha a mão firme e não saía da porta ficava ali o resto da
+       partida, sem vencer nem perder. Agora a granada entra rolando, sem que ele apareça */
+    assert.ok(![...parado, ...firme].some(f => f.venceu), `parado venceu: ${conta(parado)} | ${conta(firme)}`); assert.ok([...parado, ...firme].filter(f => f.morreu).length >= 7, `parado sobreviveu 60 s: ${conta(parado)} | ${conta(firme)}`);
+    /* saindo à procura, ele dava com quem esperava na mira, e ali morria: 7 de 12 no hall, 12 de 12 na janela com a mão firme */
+    assert.ok(hall.filter(f => f.morreu).length >= 4 && janela.filter(f => f.morreu).length >= 4, `de tocaia ele é presa fácil: hall ${conta(hall)} | janela ${conta(janela)}`);
   });
 
   it('a reta vermelha mostra de onde e para onde ele vai atirar, quase um segundo antes, e quem anda de lado sai dela', async () => {
@@ -118,6 +141,18 @@ describe('O dono do morro', () => {
     /* quem anda não recebe nenhuma */
     const P = await palco({ semente: 2 }); P.em(PORTA); P.andar(30, t => { P.player.pos.x = 529.4 + 3 * Math.sin(t * 0.9); P.player.pos.z = 23; });
     assert.equal(P.estouros.length, 0, 'granada em quem não parou');
+  });
+
+  /* "GRANADA · saia do círculo" saía no começo do gesto. Se ele perdia a linha, ou caía no meio
+     dele, o jogador fugia de um círculo que não existia, e o aviso ficava embaixo de O CHEFE CAIU */
+  it('o aviso de granada é da granada que saiu da mão: gesto largado, ou chefe morto no meio dele, não avisa', async () => {
+    const avisos = P => P.avisos.filter(a => /GRANADA/.test(a.titulo)), noGesto = async () => { const P = await palco({ semente: 2 }); P.em(PORTA); P.andar(40, () => !P.C.estado.gesto); assert.ok(P.C.estado.gesto, 'pré-condição: nenhum gesto em 40 s'); return P; };
+    const P = await noGesto(), t0 = P.t; assert.equal(avisos(P).length, 0, 'avisou com a granada ainda na mão');
+    P.andar(3, () => !P.C.granada.viva); assert.ok(P.C.granada.viva); const [a] = avisos(P); assert.ok(a && Math.abs(a.t - P.t) < 0.02 && a.t - t0 > 0.6, 'a granada saiu e a tela não disse'); assert.ok(a.vale(), 'o aviso já não vale com a granada no ar');
+    P.C.e.colete = 0; P.fere(1e5); assert.ok(!P.C.e.alive && a.vale(), 'ele caiu com a granada no ar: ela estoura do mesmo jeito'); P.andar(4, () => !P.estouros.length);
+    assert.ok(P.estouros[0].t - a.t > 2.7, `${(P.estouros[0].t - a.t).toFixed(2)} s do aviso ao estouro`); assert.ok(!a.vale(), 'depois do estouro o aviso ainda vale');
+    const morto = await noGesto(); morto.C.e.colete = 0; morto.fere(1e5); assert.ok(!morto.C.e.alive); morto.andar(4); assert.deepEqual([avisos(morto).length, morto.estouros.length], [0, 0], 'morreu com o braço para cima e a tela mandou sair do círculo');
+    const tapado = await noGesto(); tapado.S.segBlocked = () => true; tapado.andar(3); assert.deepEqual([avisos(tapado).length, tapado.estouros.length], [0, 0], 'perdeu a linha, largou o gesto e a tela mandou sair do círculo');
   });
 
   /* a destruição da cidade prende o jogador 12 s: diante dele eram de 231 a 290 de dano sem
@@ -205,14 +240,22 @@ describe('O dono do morro', () => {
     P.andar(9); assert.ok(P.C.malhas[1].count < 5, 'os cacos não somem');
   });
 
-  it('à espera ele não fica plantado: troca de quina a cada poucos segundos, sem sair do lugar dele', async () => {
-    const P = await palco({ semente: 2 }), p = P.C.e.group.position, s = M.morro.chefe.sala, quinas = [], fica = p.clone(); P.em(HALL); P.andar(4); let parado = 0, pior = 0;
-    P.andar(40, (t, dt) => {
-      if (p.distanceTo(fica) < 0.3) { parado += dt; pior = Math.max(pior, parado); return; }
-      if (parado > 1 && !quinas.some(q => plano(q, fica) < 0.8)) quinas.push(fica.clone());
-      fica.copy(p); parado = 0; assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1, 'saiu da sala');
-    });
-    assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 3, `só ${quinas.length} pontos em 40 s`);
+  /* a espera durava a partida toda (o caso media 44 s dela). Com o pedido de que ninguém fique escondido dele por mais de
+     25 s, ela tem fim: aí ele desce. A janela encurtou, e as sementes foram de uma para seis */
+  it('à espera ele não fica plantado: troca de quina a cada poucos segundos, sem sair do lugar dele; aos 25 s vai ver quem é', async () => {
+    let soma = 0; const s = M.morro.chefe.sala, naSala = p => p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && Math.abs(p.y - s.y) < 0.4;
+    for (let semente = 1; semente <= 6; semente++) {
+      const P = await palco({ semente }), p = P.C.e.group.position, quinas = [], fica = p.clone(); P.em(HALL); P.andar(4); let parado = 0, pior = 0, saiu = null;
+      P.andar(20.5, (t, dt) => {
+        if (p.distanceTo(fica) < 0.3) { parado += dt; pior = Math.max(pior, parado); return; }
+        if (parado > 1 && !quinas.some(q => plano(q, fica) < 0.8)) quinas.push(fica.clone());
+        fica.copy(p); parado = 0; assert.ok(naSala(p), 'saiu da sala');
+      });
+      assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 2, `só ${quinas.length} pontos em 20 s`); soma += quinas.length;
+      P.andar(12, t => { if (!naSala(p)) saiu = t; return saiu === null; }); assert.ok(saiu !== null && saiu < 33, `aos ${P.t.toFixed(0)} s com alguém no térreo ele ainda está na sala`);
+      assert.ok(P.avisos.some(a => /CADÊ/.test(a.titulo) && a.t > 24 && a.t < 26), 'desceu sem dizer nada, ou fora da hora');
+    }
+    assert.ok(soma >= 15, `${soma} pontos nas seis esperas`);
   });
 
   /* js/enemies.js só avisa do barulho quem está de patrulha: acordado, o chefe não ouvia tiro
@@ -225,6 +268,91 @@ describe('O dono do morro', () => {
       const calado = olhar(false), atirando = olhar(true);
       assert.ok(calado > 45, `sem barulho ele já olhava para o lado certo (${calado.toFixed(0)}°): sabe sem ter como`); assert.ok(atirando < 20, `atirou por 5 s e ele olhava ${atirando.toFixed(0)}° para o lado`);
     }
+  });
+
+  /* quem se calava numa quina da casa ficava em paz o resto da partida: em 37 de 49 esconderijos, 90 s
+     sem uma granada nem um passo dele. `some`: visto na sala, sai pela porta para o corredor (é a última
+     coisa que ele vê), e daí em diante está parado e mudo em `onde` */
+  const some = async (onde, semente, seg, cada = () => {}) => {
+    const P = await palco({ semente }), e = P.C.e, olho = new P.THREE.Vector3(), peito = new P.THREE.Vector3(); P.em(PORTA); P.andar(2); assert.ok(e.losT > P.t - 0.3, 'cenário: ele não viu o jogador na sala');
+    P.em({ x: 532.5, y: 56.48, z: 18.3 }); P.andar(0.6); assert.ok(e.losT < P.t - 0.3, 'cenário: o corredor está à vista'); P.em(onde);
+    const F = { P, granada: null, chamou: null, saiu: null, achou: null, golpe: null, passos: [] }, t0 = P.t, s0 = M.morro.chefe.sala, ng = P.golpes.length;
+    P.andar(seg, (t, dt) => {
+      const s = t - t0, p = e.group.position; F.passos.push(p.x, p.y, p.z);
+      if (F.granada === null && P.C.granada.viva) F.granada = s;
+      if (F.chamou === null && P.avisos.some(a => /CADÊ VOCÊ/.test(a.titulo))) F.chamou = s;
+      if (F.saiu === null && (p.x < s0.x0 || p.x > s0.x1 || p.z < s0.z0 || p.z > s0.z1)) F.saiu = s;
+      olho.set(p.x, p.y + 1.7 * 1.18, p.z); peito.set(P.player.pos.x, P.player.pos.y + 1.62, P.player.pos.z);
+      if (F.achou === null && s > 1 && !P.S.segBlocked(olho, peito) && olho.distanceTo(peito) < 40) F.achou = s;
+      if (F.golpe === null && P.golpes.length > ng && P.golpes[P.golpes.length - 1][2] === 'chefe') F.golpe = s;
+      return cada(F, s, dt);
+    });
+    return F;
+  };
+  const GARAGEM = { x: 530.4, y: 53.18, z: 16 }, QUINTAL = { x: 524.1, y: 53.1, z: 6.5 }, ESCONDE = { garagem: GARAGEM, cozinha: { x: 528.5, y: 53.18, z: 31.6 }, quintal: QUINTAL, corredor: { x: 535.1, y: 56.48, z: 18.2 }, 'canto da laje': { x: 526.4, y: 59.78, z: 34.2 }, 'beco do lado': { x: 521.6, y: 51.7, z: 27 } };
+  it('quem some e se cala tem 15 s em paz; depois vem a granada onde ele sumiu, ou ele vem, e acha quem ficou na casa', async () => {
+    for (const [nome, onde] of Object.entries(ESCONDE)) for (const semente of [1, 2]) {
+      const F = await some(onde, semente, 100, G => G.golpe === null), agiu = Math.min(F.granada ?? 99, F.chamou ?? 99), { P } = F;
+      assert.ok(agiu > 13, `${nome}: ${agiu.toFixed(1)} s de sossego: não dá para sarar`); assert.ok(agiu < 25, `${nome}: ${agiu.toFixed(0)} s escondido, sem uma granada nem um passo dele`);
+      assert.ok(F.saiu < 32, `${nome}: disse que vinha, e aos ${(F.saiu ?? 100).toFixed(0)} s ainda está na sala`);
+      assert.ok(F.achou !== null, `${nome}: 100 s procurando e não achou`); assert.ok(F.golpe !== null && F.golpe - F.achou > 1.2, `${nome}: do primeiro olhar ao primeiro tiro, ${(F.golpe - F.achou).toFixed(1)} s`);
+      /* anda, de arma na mão: correndo a 5,6 m/s ele chega junto com o aviso */
+      const seg = f => Math.round(f * 60) * 3, vel = []; for (let i = seg(F.chamou + 1); i + 30 * 3 < seg(F.achou); i += 30 * 3) vel.push(Math.hypot(F.passos[i + 90] - F.passos[i], F.passos[i + 92] - F.passos[i + 2]) / 0.5);
+      if (vel.length) assert.ok(Math.max(...vel) < 3.9, `${nome}: procurando a ${Math.max(...vel).toFixed(1)} m/s`);
+      const chama = P.avisos.find(a => /CADÊ VOCÊ/.test(a.titulo)); assert.ok(chama && chama.titulo.length <= 17 && chama.sub.length <= 69, `${nome}: ele saiu atrás do jogador e a tela não disse, ou não cabe`);
+      /* a que cai no corredor, um andar acima de quem está na garagem, não é para ele sair de círculo nenhum */
+      for (const a of P.avisos.filter(a => /GRANADA/.test(a.titulo))) { const q = P.estouros.find(q => q.t > a.t); assert.ok(!q || (plano(q.p, P.player.pos) < 10 && Math.abs(q.p.y - P.player.pos.y) < 2.6), `${nome}: "saia do círculo" de uma granada a ${q && q.p.distanceTo(P.player.pos).toFixed(1)} m`); }
+    }
+  });
+
+  /* quem espera na mira da porta não o vê: a granada cai do lado de dentro e rola até ele. Sem rolar, da sacada e do
+     corredor não havia arco que servisse, e ele aparecia para levar tiro. Caindo só nos nós do caminho, no hall e na
+     janela também não: ali quem esperava de tocaia vencia sempre. `meia`: a granada tem 19 cm de grossura */
+  it('contra quem o espera na mira da porta, a granada entra rolando antes dele, sem atravessar parede', async () => {
+    const RUA = { x: 523.4, y: 52.4, z: 39.6 }, PONTA = { x: 522.9, y: 56.48, z: 33.5 }, meia = [-0.09, 0, 0.09];
+    for (const [nome, onde, de] of [['do corredor', PORTA, { x: 535.1, y: 56.48, z: 18.2 }], ['da ponta da sacada', PORTA, PONTA], ['da ponta da sacada, na janela', JANELA, PONTA], ['da varanda de baixo, no hall', HALL, RUA]]) {
+      const P = await palco({ semente: 2 }), p = P.C.e.group.position, G = P.C.granada, olho = new P.THREE.Vector3(), alvo = new P.THREE.Vector3(), antes = new P.THREE.Vector3(); P.em(onde); P.andar(7); const t0 = P.t; let saiu = null, longe = 0, passo = 0;
+      P.andar(24, t => {
+        p.set(de.x, de.y, de.z); olho.set(P.player.pos.x, P.player.pos.y + 1.62, P.player.pos.z); for (const h of [1, 1.7, 2]) assert.ok(P.S.segBlocked(olho, alvo.set(p.x, p.y + h, p.z)), 'cenário: dali se vê o jogador');
+        if (!G.viva || t - t0 < 3) return !P.estouros.length;
+        if (saiu === null) { saiu = t; antes.copy(G.p); }
+        for (const m of meia) assert.ok(!P.S.segBlocked(olho.set(antes.x, antes.y + m, antes.z), alvo.set(G.p.x, G.p.y + m, G.p.z)), `${nome}: atravessou a parede em ${G.p.toArray().map(v => v.toFixed(1))}`);
+        passo = Math.max(passo, antes.distanceTo(G.p)); if (G.p.y - P.player.pos.y < 0.2) longe = Math.max(longe, plano(G.p, P.player.pos)); antes.copy(G.p); return true;
+      });
+      assert.ok(saiu !== null, `${nome}: 24 s, e nenhuma granada em quem o espera`); assert.ok(longe > 1, `${nome}: caiu a ${longe.toFixed(1)} m dele: o caso não mede a que rola`); assert.ok(passo < 0.6, `pulou ${passo.toFixed(1)} m num quadro`);
+      const [q] = P.estouros; assert.ok(plano(q.p, P.player.pos) < 0.4, `parou a ${plano(q.p, P.player.pos).toFixed(1)} m dele`); assert.ok(q.t - saiu > 2.7, `${(q.t - saiu).toFixed(1)} s para sair do círculo`);
+    }
+  });
+
+  /* quem entra e se cala antes de aparecer: ele descia direto para a mira de quem o esperava no hall. A granada vai antes,
+     para onde ele o ouviu entrar, que é o que ele sabe: não para onde o jogador foi depois */
+  it('quem entrou e ele nunca viu também recebe a granada antes de ele chegar, e onde entrou', async () => {
+    for (const semente of [1, 2, 3]) for (const depois of [null, GARAGEM]) {
+      const P = await palco({ semente }), e = P.C.e, G = P.C.granada; P.em(HALL); P.andar(2); if (depois) P.em(depois); let saiu = null, onde = 99;
+      P.andar(58, t => { if (G.viva) { saiu = t; onde = plano(G.para, HALL); } return saiu === null && e.losT < t - 0.1; });
+      assert.ok(saiu !== null && saiu > 25, `semente ${semente}: ${saiu === null ? 'chegou sem mandar a granada' : 'granada aos ' + saiu.toFixed(0) + ' s, antes de a espera acabar'}`);
+      assert.ok(onde < 0.6, `ela foi para ${onde.toFixed(1)} m de onde o jogador entrou${depois ? ', e ele já não está lá' : ''}`);
+    }
+  });
+
+  /* sem trapaça: o que ele sabe é onde o viu por último. Com o jogador em dois lugares diferentes, ele tem de dar os
+     MESMOS passos até que um dos dois lhe apareça */
+  it('procurando, ele não sabe onde o jogador está: anda igual com o jogador em outro canto, até vê-lo', async () => {
+    let juntos = 0;
+    for (const semente of [1, 2, 3]) for (const [a, b] of [[GARAGEM, QUINTAL], [ESCONDE.cozinha, QUINTAL], [ESCONDE['canto da laje'], GARAGEM]]) {
+      const [A, B] = [await some(a, semente, 60, G => G.achou === null), await some(b, semente, 60, G => G.achou === null)], n = Math.min(A.passos.length, B.passos.length) - 3 * 20;      // o olhar dele pega o ombro antes de o teste ver a cabeça
+      let igual = 0; while (igual < n && Math.abs(A.passos[igual] - B.passos[igual]) < 1e-9) igual++;
+      assert.ok(igual >= n, `aos ${(igual / 3 / 60).toFixed(1)} s (de ${(n / 180).toFixed(1)}) ele foi para outro lado, sem ter visto ninguém`); juntos = Math.max(juntos, n / 180);
+    }
+    assert.ok(juntos > 28, `só ${juntos.toFixed(0)} s comparados: ele nem saiu da sala`);
+  });
+
+  it('o térreo não é o lugar dele: se quem ele procura vai embora, volta para o alto; e quem volta calado tem a espera inteira outra vez', async () => {
+    const s = M.morro.chefe.sala, naSala = p => p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && Math.abs(p.y - s.y) < 0.4;
+    const F = await some(QUINTAL, 1, 90, G => Math.abs(G.P.C.e.group.position.y - 53.18) > 0.3); const { P } = F, p = P.C.e.group.position; assert.ok(Math.abs(p.y - 53.18) < 0.3, 'cenário: ele não desceu'); P.em(LONGE); P.andar(16); assert.ok(naSala(p), `o jogador foi embora e ele ficou em ${p.x.toFixed(0)}, ${p.y.toFixed(1)}, ${p.z.toFixed(0)}`);
+    const n = P.avisos.length; P.em(HALL); P.andar(24, () => { assert.ok(naSala(p), 'o jogador voltou, calado, e ele já estava descendo'); }); assert.ok(!P.avisos.slice(n).some(a => /CADÊ/.test(a.titulo)));
+    /* e o mesmo depois de brigar lá embaixo */
+    const { P: Q } = await some(GARAGEM, 2, 100, G => G.golpe === null), q = Q.C.e.group.position; assert.equal(Q.C.lugar, 'terreo'); Q.em(LONGE); Q.andar(18); assert.ok(naSala(q), `brigou no térreo, o jogador foi embora, e ele ficou em ${q.x.toFixed(0)}, ${q.y.toFixed(1)}, ${q.z.toFixed(0)}`);
   });
 
   it('não persegue: com o jogador longe ele sai da vista e sara, até o teto da fase', async () => {
