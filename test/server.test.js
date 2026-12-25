@@ -501,6 +501,20 @@ describe('Combate', () => {
   });
 });
 
+  /* a lista saía antes de o servidor recontar: o painel dizia 3 vivos com dois na partida */
+  it('depois de cada morte, a lista diz tantos vivos quantos mostra: morte, inatividade e saída', async t => {
+    const { clients } = await playing(t, 5, { BR_FAST: '1', FLY_TIME: '1' });
+    const [a, b, parado, d, e] = clients, listas = collect(a.s, 'roster'), mortes = collect(a.s, 'playerKilled');
+    const iv = setInterval(() => { for (const c of [a, d, e]) c.s.emit('state', { pos: [5, 5, 5], rotY: 0 }); }, 200);
+    t.after(() => clearInterval(iv));
+    await ack(b.s, 'died', { cause: { type: 'gas' } });
+    for (let i = 0; i < 100 && mortes.length < 2; i++) await sleep(100);
+    assert.deepEqual(mortes.map(m => m.victimId), [b.init.id, parado.init.id], 'cenário: o parado não caiu por inatividade');
+    e.s.disconnect(); await sleep(300);
+    assert.deepEqual([...new Set(listas.map(l => l.aliveCount))], [4, 3, 2]);
+    for (const l of listas) assert.equal(l.aliveCount, l.players.filter(p => p.alive && !p.spectator).length, 'o total não é o da lista');
+  });
+
   it('dados os dois últimos morrendo juntos, então ainda sai um vencedor coerente', async t => {
     const { clients } = await playing(t, 2);
     const [a, b] = clients;

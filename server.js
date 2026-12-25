@@ -574,7 +574,13 @@ function roster(withPos) {
   }));
 }
 const sysChat = msg => io.emit('chat', { sys: true, msg });
-const broadcastRoster = () => io.emit('roster', { phase: match.phase, players: roster(false), aliveCount: match.aliveCount, hostId });
+const vivos = () => [...players].filter(([, p]) => !p.spectator && p.alive);
+/* o total é contado AQUI: quem morre manda a lista antes do `checkVictory`, e o
+   painel de todos ficava com um vivo a mais até a morte seguinte */
+const broadcastRoster = () => {
+  match.aliveCount = vivos().length;
+  io.emit('roster', { phase: match.phase, players: roster(false), aliveCount: match.aliveCount, hostId });
+};
 
 function startCountdown() {
   if (match.phase !== 'LOBBY') return;
@@ -747,7 +753,7 @@ function publishDrop(p, items) {
 
 function checkVictory() {
   if (match.phase !== 'PLAYING') return;
-  const alive = [...players.entries()].filter(([, p]) => !p.spectator && p.alive);
+  const alive = vivos();
   match.aliveCount = alive.length;
   if (alive.length === 1) endMatch(alive[0][0]);
   else if (alive.length === 0) endMatch(match.lastDead || null); // morte mútua: último a cair vence
@@ -802,9 +808,6 @@ setInterval(() => {
       });
       console.log(`[CIDADE] ${p.nick} morreu no ataque de mísseis`);
     }
-    // o roster sai ANTES do checkVictory, então a contagem tem que já estar
-    // descontada aqui (o checkVictory recalcula depois, de forma idempotente)
-    match.aliveCount = colocacao;
     cityBroadcast();
     broadcastRoster();
     checkVictory();
