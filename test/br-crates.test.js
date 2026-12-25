@@ -46,17 +46,24 @@ describe('Baús do BR — modelo e placement', { skip: !CHROME && 'Chrome não e
       const hiddenFar = !c.g.visible;
       P.set(c.x, c.g.position.y, c.z);
       dbg.cullCrates();
-      const visibleNear = c.g.visible;
+      const visibleNear = c.g.visible, sombras = [];
+      c.g.traverse(o => { if (o.isMesh) sombras.push(o); });
+      const perto = sombras.filter(o => o.castShadow).length;
+      P.set(c.x + 120, c.g.position.y, c.z);
+      dbg.cullCrates();
+      const longe = c.g.visible ? sombras.filter(o => o.castShadow).length : -1;
       const unchanged = c.opened === state.opened &&
         c.lid.rotation.x === state.lidX && c.loot.visible === state.loot;
       P.copy(saved);
       dbg.cullCrates();
-      return { api: true, hiddenFar, visibleNear, unchanged };
+      return { api: true, hiddenFar, visibleNear, unchanged, perto, longe };
     });
     assert.equal(r.api, true, 'API interna de culling dos baús ausente');
     assert.equal(r.hiddenFar, true, 'baú a 261 m continuou no pipeline');
     assert.equal(r.visibleNear, true, 'baú próximo ficou oculto');
     assert.equal(r.unchanged, true, 'culling alterou abertura/loot do baú');
+    /* 2026-12: a 120 m ele se vê, mas a sombra tem 4 px e custava 2 comandos por cascata */
+    assert.deepEqual([r.perto, r.longe], [2, 0], `sombras a 0 e a 120 m: ${r.perto} e ${r.longe}`);
   });
 
   it('baú aberto mostra o INTERIOR saqueado: tampa gira, tesouro some, brilho apaga', async () => {
