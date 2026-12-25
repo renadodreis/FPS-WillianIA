@@ -83,8 +83,11 @@ async function comInimigos(P, { tropa, semente }) {
     playerDamage: d => { P.golpes.push([P.t, d]); player.health -= d; }, Car: P.Car, Pickups: { drop: nada, spawn: nada }, lastShotInfo: P.tiro, state: P.state, Veiculos: P.V, worldSeed: 77 + semente });
   P.D = diretorDe(player);
   P.rumo = 0;
+  /* a mesma regra que o game.js passa: fora de prédio da cidade e de casa do morro */
+  const L = await importar('citylayout.js');
+  P.rua = (x, z) => !L.isCityFootprint(x, z) && !M.t.heightAt.favela.dentro(x, z, 2);
   P.Patrulha = criarPatrulha({ Enemies: P.E, procurado: P.W, player, groundAt: P.groundAt, heightAt: M.t.heightAt, WATER_LEVEL: M.t.WATER_LEVEL, ve: P.ve, rumo: () => P.rumo,
-    reto: P.E.reto, diretor: P.D, ativo: () => P.solo, semente });
+    reto: P.E.reto, rua: P.rua, diretor: P.D, ativo: () => P.solo, semente });
   if (tropa) {
     const { criarGuarnicao } = await importar('guarnicao.js');
     P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car: P.Car, Structures: S, groundAt: P.groundAt, lastShotInfo: P.tiro, dentro: M.t.heightAt.favela.dentro, semente,

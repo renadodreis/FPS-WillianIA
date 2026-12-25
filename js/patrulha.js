@@ -45,8 +45,10 @@ export const PATRULHA = Object.freeze({
 });
 
 /* `ve(x, y, z)`: o jogador vê o ponto (js/civis.js `criarVista`). `rumo()`: para onde ele vai,
-   em rad (vista no mundo, ou o passo). `reto(p, q)`: o corpo vai de um ao outro (Enemies.reto) */
-export function criarPatrulha({ Enemies, procurado, player, groundAt, heightAt, WATER_LEVEL = -Infinity, ve = () => false, rumo = () => 0, reto = () => true,
+   em rad (vista no mundo, ou o passo). `reto(p, q)`: o corpo vai de um ao outro (Enemies.reto).
+   `rua(x, z)`: dá para chegar dali pela rua — fora de prédio e de casa (a sala do térreo oco
+   da cidade tem chão e porta, e o robô saía de dentro da loja) */
+export function criarPatrulha({ Enemies, procurado, player, groundAt, heightAt, WATER_LEVEL = -Infinity, ve = () => false, rumo = () => 0, reto = () => true, rua = () => true,
   diretor = null, ativo = () => true, semente = 0xB0B0 }) {
   const P = PATRULHA, sorte = sorteador(semente), robos = [];
   const S = { nivel: 0, chegaEm: Infinity, reforcoEm: Infinity, chamados: 0, agora: 0 };
@@ -76,7 +78,7 @@ export function criarPatrulha({ Enemies, procurado, player, groundAt, heightAt, 
     for (let volta = 0; volta < 2; volta++) for (let k = 0; k < 18; k++) {
       const a = volta ? sorte(Math.PI * 2) : r0 + sorte(-P.ADIANTE, P.ADIANTE), D = sorte(...P.NASCE_M);
       const x = px + Math.sin(a) * D, z = pz + Math.cos(a) * D, y = groundAt(x, z, heightAt(x, z) + 0.6);   // no chão, não no telhado
-      if (!(y > WATER_LEVEL + 0.4) || ve(x, y + 1.9, z) || ve(x, y + 1, z)) continue;
+      if (!(y > WATER_LEVEL + 0.4) || !rua(x, z) || ve(x, y + 1.9, z) || ve(x, y + 1, z)) continue;
       /* cabe ali, e sai andando para o lado do jogador */
       _q.x = x; _q.y = y; _q.z = z; _r.x = x + (px - x) / D * 2; _r.z = z + (pz - z) / D * 2; _r.y = groundAt(_r.x, _r.z, y + 0.6);
       if (!reto(_q, _r)) continue;
@@ -169,5 +171,5 @@ export function criarPatrulha({ Enemies, procurado, player, groundAt, heightAt, 
     S.nivel = 0; S.chegaEm = S.reforcoEm = Infinity; S.chamados = 0;
   }
 
-  return { robos, update, recomecar, estado: S, get vivos() { return naCaca(); } };
+  return { robos, update, recomecar, lugar, estado: S, get vivos() { return naCaca(); } };
 }

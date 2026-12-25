@@ -11,9 +11,10 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { cidadeReal, naCidade } = require('./helpers/cidade-node');
+const { importar } = require('./helpers/pve-mundo');
 
-let M;
-before(async () => { M = await cidadeReal(); });
+let M, L;
+before(async () => { M = await cidadeReal(); L = await importar('citylayout.js'); });
 
 const vivos = P => P.Patrulha.robos.filter(e => e.alive);
 const visto = (P, e) => { const p = e.group.position; return P.ve(p.x, p.y + 1.9, p.z) || P.ve(p.x, p.y + 1, p.z); };
@@ -50,6 +51,7 @@ describe('Patrulha', () => {
         for (const e of v) {
           const p = e.group.position, d = Math.hypot(p.x - P.player.pos.x, p.z - P.player.pos.z);
           assert.ok(!visto(P, e), `${e.name} nasceu à vista`);
+          assert.ok(!L.isCityFootprint(p.x, p.z), `${e.name} nasceu dentro de prédio`);
           assert.ok(d >= 55 && d <= 95, `${e.name} nasceu a ${d.toFixed(1)} m`);
           const desvio = Math.abs(Math.atan2(Math.sin(Math.atan2(p.x - P.player.pos.x, p.z - P.player.pos.z) - P.rumo), Math.cos(Math.atan2(p.x - P.player.pos.x, p.z - P.player.pos.z) - P.rumo)));
           assert.ok(desvio <= 1.11, `${e.name} nasceu a ${(desvio * 57.3).toFixed(0)}° do rumo`);
@@ -68,6 +70,17 @@ describe('Patrulha', () => {
       if (vivos(P).length) chegou = true;
     });
     assert.ok(chegou);
+  });
+
+  it('ninguém nasce dentro de prédio da cidade nem de casa do morro: cem chamadas em volta da praça', async () => {
+    const P = await crime(), ruins = [];
+    for (let k = 0; k < 100; k++) {
+      const a = k * 2.399, x = -340 + Math.sin(a) * 30, z = 130 + Math.cos(a) * 30;
+      P.por(x, z); P.olhar(-340, 3, 130); P.rumo = a + Math.PI;
+      const q = P.Patrulha.lugar();
+      if (q && L.isCityFootprint(q.x, q.z)) ruins.push(`${q.x.toFixed(1)}, ${q.z.toFixed(1)}`);
+    }
+    assert.deepEqual(ruins, []);
   });
 
   it('caça: chega perto, acha o jogador e ataca — e nunca dois atiram ao mesmo tempo', async () => {
