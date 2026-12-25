@@ -36,6 +36,7 @@ const REDOR_M = 12;                              // daí para fora da casa ele n
 const ULTIMO = 150, ATROPELO_S = 8;              // de vida que lhe sobra na última corrida; fase perdida mais depressa que isso é atropelo
 const CORRIDA_S = 16;                            // em 180 lutas a corrida mais longa levou 12 s; passou disto, ele briga onde está
 const SARA_S = 12, SARA = 40;                    // sem ninguém por perto há tanto tempo, tantos de vida por segundo
+const OUVE_M = 75;                               // de até onde ele ouve o tiro, como os soldados
 const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* granada: quem não anda PARADO_M em PARADO_S a recebe; do anel no chão ao estouro, FUGA_S no mínimo */
 const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.2, RAIO = 4.6, DANO = 78, QUEDA = 18;
@@ -59,7 +60,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const pontaSul = R.perto(sacada.x, sacada.y, sala.z1 - 3);      // a sacada tem duas pontas
 
   const e = Enemies.criar({ x: casa.x, y: casa.y, z: casa.z, tipo: 'soldado', nome: 'DONO DO MORRO', vida: VIDA, placa: COLETE, classe: CLASSE.CHEFE | CLASSE.BLINDAGEM, tinta: 0x23262d, escala: 1.18, peso: 3,
-    volta: false, saque: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, ouviu: (_, tiro, t) => { if (S.fase && tiro) sabe(lastShotInfo.pos, t); }, morreu } });
+    volta: false, saque: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, morreu } });
   e.name = 'DONO DO MORRO'; e.semPonto = true;      // no minimapa ele é losango (lá embaixo), nunca o ponto dos soldados
   const pe = e.group.position;
 
@@ -126,7 +127,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
 
   /* ================= O QUE ELE SABE ================= */
   function sabe(p, t) {
-    V.x = p.x; V.y = player.pos.y; V.z = p.z; V.em = t;
+    V.x = p.x; V.y = p.y; V.z = p.z; V.em = t;
     if (plano(S.parado, V) > PARADO_M) { S.parado.x = V.x; S.parado.z = V.z; S.parado.em = t; }
   }
   const naCasa = folga => { const p = player.pos; return p.x > C.x0 - folga && p.x < C.x1 + folga && p.z > C.z0 - folga && p.z < C.z1 + folga && p.y > C.y0 - 1 - folga * 0.3 && p.y < C.laje + 4; };
@@ -137,7 +138,9 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   function decidir(_, dt, o) {
     const t = o.t;
     if (!S.fase) return dormir(o);
-    if (o.ve) sabe(player.pos, t); else if (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2) sabe(player.pos, t);
+    /* js/enemies.js só avisa do barulho quem está de patrulha: acordado, ele mesmo escuta */
+    if (o.ve || (plano(player.pos, pe) < D.passos && Math.abs(player.pos.y - pe.y) < 2)) sabe(player.pos, t);
+    else if (lastShotInfo.t > Math.max(V.em, t - 0.4) && plano(lastShotInfo.pos, pe) < OUVE_M) sabe(lastShotInfo.pos, lastShotInfo.t);
     o.estado = 'ATACAR'; o.insiste = true; o.espaco = 0.4; o.chega = 0.25;
     /* empurrado da sacada, ele ficava lá embaixo tentando pisar num ponto de cima: volta pela escada */
     if (!S.indo && S.lugar !== 'jardim' && Math.abs(LUGAR[S.lugar].meio.y - pe.y) > 1.2) correr(S.lugar);
@@ -237,7 +240,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (G.t < G.fim) return;
     G.viva = false; explodir(G.p);
     const d = player.pos.distanceTo(G.p);
-    if (d >= RAIO || player.dead) return;
+    if (d >= RAIO || player.dead || state.flying) return;    // voando, player.pos é o chão debaixo do helicóptero
     _a.copy(G.p); _a.y += 0.25;
     if (![0.9, 1.55].some(h => !Structures.segBlocked(_a, _b.set(player.pos.x, player.pos.y + h, player.pos.z)))) return;      // a parede segura
     playerDamage(Math.round(DANO * (1 - 0.8 * d / RAIO)), G.p, { type: 'explosion' });

@@ -99,7 +99,7 @@ describe('O dono do morro', () => {
   });
 
   it('quem fica no mesmo lugar recebe a granada: avisa, desenha o círculo, dá mais de 2 s, e a parede segura', async () => {
-    const leva = { fica: 0, sai: 0, parede: 0 };
+    const leva = { fica: 0, sai: 0, parede: 0, voa: 0 };
     for (const jeito of Object.keys(leva)) {
       const P = await palco({ semente: 2 }); P.em(PORTA); let visto = null, foge = 0;
       P.andar(40, (t, dt) => {
@@ -107,13 +107,14 @@ describe('O dono do morro', () => {
         if (G.viva && visto === null) { visto = t; assert.ok(P.titulos().some(x => /GRANADA/.test(x)), 'jogou sem avisar'); assert.ok(plano(G.para, P.player.pos) < 1.2, 'mirou em outro lugar'); }
         if (visto !== null && jeito === 'sai' && t - visto > 0.6 && foge < 5) { P.player.pos.z -= 4.5 * dt; foge += 4.5 * dt; P.player.pos.x += (527.4 - P.player.pos.x) * 0.2; }
         if (visto !== null && jeito === 'parede') P.em({ x: 529.4, y: 56.48, z: 19.9 });       // do outro lado da parede da sala, a 3 m
+        P.state.flying = visto !== null && jeito === 'voa';                                    // decolou; player.pos fica no chão, debaixo do helicóptero
         return !P.estouros.length;
       });
       assert.ok(P.estouros.length, 'quarenta segundos parado e nenhuma granada'); assert.ok(P.estouros[0].t - visto > 2, `${(P.estouros[0].t - visto).toFixed(2)} s para fugir`);
       leva[jeito] = P.golpes.filter(g => g[2] === 'granada').reduce((a, g) => a + g[1], 0);
       if (jeito === 'parede') assert.ok(plano(P.estouros[0].p, P.player.pos) < 4, 'longe demais: o caso não mede a parede');
     }
-    assert.ok(leva.fica > 50 && leva.fica < 100, `quem fica leva ${leva.fica}`); assert.equal(leva.sai, 0); assert.equal(leva.parede, 0, 'atravessou a parede');
+    assert.ok(leva.fica > 50 && leva.fica < 100, `quem fica leva ${leva.fica}`); assert.equal(leva.sai, 0); assert.equal(leva.parede, 0, 'atravessou a parede'); assert.equal(leva.voa, 0, 'estourou em quem já tinha decolado');
     /* quem anda não recebe nenhuma */
     const P = await palco({ semente: 2 }); P.em(PORTA); P.andar(30, t => { P.player.pos.x = 529.4 + 3 * Math.sin(t * 0.9); P.player.pos.z = 23; });
     assert.equal(P.estouros.length, 0, 'granada em quem não parou');
@@ -190,6 +191,18 @@ describe('O dono do morro', () => {
       fica.copy(p); parado = 0; assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1, 'saiu da sala');
     });
     assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 3, `só ${quinas.length} pontos em 40 s`);
+  });
+
+  /* js/enemies.js só avisa do barulho quem está de patrulha: acordado, o chefe não ouvia tiro
+     nenhum, e quem dava a volta na casa atirava nas costas dele (132° de erro, em média) */
+  it('acordado, ele ouve o tiro de quem sumiu da vista e se vira para lá; calado, ninguém lhe conta onde está', async () => {
+    for (const semente of [1, 2]) {
+      const P = await palco({ semente }), e = P.C.e, p = e.group.position, erro = () => { const r = Math.atan2(P.player.pos.x - p.x, P.player.pos.z - p.z) - e.yaw; return Math.abs(Math.atan2(Math.sin(r), Math.cos(r))) * 180 / Math.PI; };
+      const olhar = atira => { let soma = 0, n = 0, prox = 0; const t0 = P.t; P.andar(5, t => { if (atira && t > prox) { prox = t + 0.5; P.tiro.pos.copy(P.player.pos); P.tiro.t = t; } if (t - t0 > 1) { soma += erro(); n++; assert.ok(e.losT < t0 + 0.3, 'ele o vê: o caso não mede o ouvido'); } }); return soma / n; };
+      P.em(PORTA); P.andar(2); P.em({ x: 540, y: 53.2, z: 30 });                       // atrás da casa, um andar abaixo
+      const calado = olhar(false), atirando = olhar(true);
+      assert.ok(calado > 45, `sem barulho ele já olhava para o lado certo (${calado.toFixed(0)}°): sabe sem ter como`); assert.ok(atirando < 20, `atirou por 5 s e ele olhava ${atirando.toFixed(0)}° para o lado`);
+    }
   });
 
   it('não persegue: com o jogador longe ele sai da vista e sara, até o teto da fase', async () => {
