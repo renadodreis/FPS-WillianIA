@@ -28,8 +28,8 @@ onmessage = (ev) => {
   ctx.rotate(yaw); // gira o mundo: "pra cima" = direção do olhar
   const put = (wx, wz) => [(wx - px) / RANGE * C, (wz - pz) / RANGE * C];
   // a estrada: só o que passa perto, em faixas [x, z, x, z...] recebidas no init
-  ctx.strokeStyle = 'rgba(214,206,186,0.5)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';
-  ctx.save(); ctx.beginPath(); ctx.arc(0, 0, C * 0.96, 0, TAU); ctx.clip();
+  ctx.save(); ctx.strokeStyle = 'rgba(214,206,186,0.5)'; ctx.lineWidth = 6; ctx.lineJoin = 'round';      // dentro do save: a borda do losango dos chefes saía com estes 6 px e o cobria de preto
+  ctx.beginPath(); ctx.arc(0, 0, C * 0.96, 0, TAU); ctx.clip();
   ctx.beginPath();
   for (const v of vias) {
     let dentro = false;
