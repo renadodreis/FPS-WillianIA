@@ -293,8 +293,10 @@ describe('menu: SOLO com a sala no ar (Chrome headless)', { skip: !CHROME && 'Ch
     assert.equal(antes.players.length, 2, 'cenário inválido: a página não estava na sala');
 
     const sumiu = esperaRoster(espiao, r => r.players.length === 1, 12000);
+    // o clique pode esperar o aquecimento do solo por até ~1 s (test/solo-sem-compilar)
+    await h.play(() => document.getElementById('btnNew').click());
+    await h.page.waitForFunction('window.__game.state.started', { timeout: 3000 }).catch(() => {});
     const r = await h.play(() => {
-      document.getElementById('btnNew').click();
       const G = window.__game;
       // servidor voltando/lobby insistindo: o BR não pode tomar a tela do solo
       if (window.__MP_lobby) { window.__MP_lobby.show(); window.__MP_lobby.overlay('<div>fim</div>'); }
