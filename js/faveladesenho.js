@@ -42,10 +42,10 @@ function abrirOficina(escala) {
 }
 /* ================================================================
    Todo objeto do three nasce aqui, dentro do `noSeed` de quem chama; o trabalho
-   (malha e textura) é de `monta`, um gerador: cada `next()` são poucos ms, o boot
-   os gasta cedendo a vez, e o que sobrar o `update` termina. Ele devolve 'malha'
-   quando a geometria está pronta e só falta tinta, e 'espera' enquanto a tinta não
-   chega do outro núcleo
+   (malha e textura) é de `monta`, um gerador: cada `next()` são poucos ms, e o menu
+   os gasta quadro a quadro (`adiantar`). Quem entra na partida antes do fim leva o
+   resto no primeiro `update`. Ele devolve 'malha' quando a geometria está pronta e só
+   falta tinta, e 'espera' enquanto a tinta não chega do outro núcleo
    ================================================================ */
 export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false }) {
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
@@ -86,10 +86,16 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   let falta = true;
   return {
     monta, malhas: [...malhas, linhas.m, brilho.m], uniforms: u, moveis, lampadas,
+    /* até `ms` de montagem; devolve se ainda falta. Esperando a tinta, não insiste: ela chega entre um quadro e outro */
+    adiantar(ms = Infinity) {
+      for (let t = performance.now(), q; falta && (q = monta.next()).value !== 'espera' && performance.now() - t < ms;) falta = !q.done;
+      return falta;
+    },
+    get falta() { return falta; },
     /* `noite` e `ouro` são o Env.nightK e o Env.goldenK do quadro: como na cidade, as luzes acendem no fim da tarde.
        `leve`: no headset cada malha é desenhada uma vez por olho, e o detalhe miúdo some na distância do celular */
     update(camera, noite, ouro = 0, leve = false, t = performance.now() / 1000) {
-      for (let q; falta && (q = monta.next()).value !== 'espera';) falta = !q.done;
+      if (falta) this.adiantar();
       noite = Math.max(noite, ouro * 0.4);
       u.uNoite.value = noite; u.uTempo.value = t % 3600;
       brilho.m.visible = noite > 0.03;

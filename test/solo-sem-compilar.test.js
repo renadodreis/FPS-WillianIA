@@ -26,6 +26,9 @@ const ESPIA = `(() => {
   Element.prototype.requestPointerLock = function (...a) { R.lock.push([performance.now(), navigator.userActivation.isActive]); try { return rpl.apply(this, a); } catch (e) { return undefined; } };
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#btnNew')) R.clique = performance.now(); }, true);
   const iv = setInterval(() => { const G = window.__game; if (!G || !G.state) return; clearInterval(iv);
+    /* o desenho do morro: ainda faltava quando o carregamento acabou? e quanto cada quadro gastou nele */
+    const D = G.Structures.favela.desenho, f = D.adiantar, M = R.morro = { faltava: D.falta, fatias: [], naEntrada: null };
+    D.adiantar = ms => { const t = performance.now(), falta = f.call(D, ms); M.fatias.push(performance.now() - t); return falta; };
     const S = G.state; let v = S.started;
     Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = performance.now(); v = x; } }); }, 5);
 })();`;
@@ -65,6 +68,15 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     assert.equal(r.logo.texto, '⏳ ENTRANDO NO JOGO...', 'o botão não disse que ouviu o clique');
     assert.ok(r.espera <= 1600, `o jogo levou ${r.espera} ms para entrar`);
     assert.ok(r.lock.length && r.lock.every(x => x[1]), `o mouse foi pedido sem o gesto: ${JSON.stringify(r.lock)}`);
+  });
+
+  it('o carregamento não espera a malha do morro: ela é montada com o menu na tela, em fatias, e o jogo entra com ela pronta', async t => {
+    const r = await play(() => { const M = window.__solo.morro, D = window.__game.Structures.favela.desenho, s = [...M.fatias].sort((a, b) => a - b), gastas = M.fatias.filter(q => q > 0.5);
+      return { faltava: M.faltava, falta: D.falta, naCena: D.malhas.every(m => m.parent), fatias: gastas.length, soma: Math.round(gastas.reduce((a, b) => a + b, 0)), maior: Math.round(s[s.length - 1]) }; });
+    t.diagnostic(JSON.stringify(r));
+    assert.equal(r.faltava, true, 'o botão só soltou depois da malha inteira');
+    assert.deepEqual([r.falta, r.naCena], [false, true], 'o jogo começou e o morro não está na cena');
+    assert.ok(r.fatias >= 4 && r.maior <= r.soma * 0.6, `a malha saiu de uma vez: ${JSON.stringify(r)}`);
   });
 
   it('se a fila não esvazia, o teto solta o jogo em cerca de 1 s, e o gesto ainda vale', async t => {

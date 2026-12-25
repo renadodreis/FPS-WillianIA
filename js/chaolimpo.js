@@ -28,7 +28,7 @@ import { PLAZA } from './citylayout.js';
 /* da parede à primeira lâmina: a ponta deita com o vento (~0,3 m no normal,
    até 1 m na tempestade) e entrava pela parede com a raiz do lado de fora */
 const MARGEM = 0.45;
-export const VOLTA = 1;              // e o mato volta à altura cheia em 1 m
+const VOLTA = 1;              // e o mato volta à altura cheia em 1 m
 const TOCO = 0.4;                    // começando daqui: mais curta, o vento a deita e ela lê como folha picada
 
 /* Pegada: { nome, x0, x1, z0, z1 } — a caixa no MUNDO — e, quando é o caso:

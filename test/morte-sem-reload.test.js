@@ -344,9 +344,11 @@ describe('morte solo no navegador (Chrome headless)', { skip: !CHROME && 'Chrome
         morteNaTela: document.getElementById('deathScreen').classList.contains('show'),
       };
       btn.click();
-      return { meio, started: MP.state.started, pausado: MP.state.paused,
-        overlay: getComputedStyle(ov).display };
+      return { meio };
     });
+    // o clique pode esperar o aquecimento do solo por até ~1 s (test/solo-sem-compilar)
+    await h.page.waitForFunction('window.__game.state.started', { timeout: 3000 }).catch(() => {});
+    Object.assign(r, await h.play(() => ({ started: window.__MP.state.started, pausado: window.__MP.state.paused, overlay: getComputedStyle(document.getElementById('overlay')).display })));
     assert.equal(r.meio.started, false, 'VOLTAR AO MENU não saiu da partida');
     assert.equal(r.meio.pausado, true, 'VOLTAR AO MENU não trouxe o menu');
     assert.notEqual(r.meio.overlay, 'none', 'o menu não apareceu');

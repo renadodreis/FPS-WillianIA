@@ -30,7 +30,7 @@ import { montadaDe } from './favela.js';
 import { cabeDePe } from './entrega.js';
 
 const TAU = Math.PI * 2;
-export const SAL_BAUS = 0xC0FFEE, ESPALHADOS = 34;
+const SAL_BAUS = 0xC0FFEE, ESPALHADOS = 34;
 const RAIO = 0.6, ALTO = 0.9;                       // o baú, com um palmo de folga
 const CORPO = 0.42, GENTE = 1.7, DEGRAU = 0.65;     // quem abre (game.js, updatePlayer)
 const OLHO = 1.6, LONGE = 3, DIRECOES = 24, VISTO = 14, PES = 5;
@@ -42,7 +42,7 @@ const TERRACO = [[4.5, 4.5], [4.5, 6.8], [6.8, 4], [2.5, 6.5], [6.5, -4.5], [-4.
 
 /* A ronda do golem em volta do castelo, pelo relógio da partida: a mesma conta
    que o desenha (br-game.js, bossStep). Serve para o servidor saber onde ele caiu. */
-export const RONDA_M = 30;
+const RONDA_M = 30;
 export const rondaDoGolem = (t, forte) => ({ x: forte.x + Math.cos(t * 0.055) * RONDA_M, z: forte.z + Math.sin(t * 0.055) * RONDA_M });
 /* onde o baú está agora: o do heliponto desce quando a cidade cai */
 export const ondeFica = (bau, cidadeCaiu) => (cidadeCaiu && bau.cai) || bau;
@@ -70,7 +70,7 @@ export function veOBau(bloqueia, pe, bau) {
    todo lugar de pé em volta vê o ouro; senão, o giro de que mais lugares o veem, e
    mais de frente. `cabe(dx, dz)`: cabe gente ali? `raios`: a que distâncias dele se olha */
 const VE_O_OURO = -0.26;   // cos 105°
-export function frenteDoBau(cabe, ry, raios = [1.2]) {
+function frenteDoBau(cabe, ry, raios = [1.2]) {
   const giros = Array.from({ length: DIRECOES }, (_, k) => k * TAU / DIRECOES), pes = raios.flatMap(r => giros.filter(a => cabe(Math.sin(a) * r, Math.cos(a) * r)));
   const veem = giro => pes.reduce((n, a) => { const c = Math.cos(a - giro); return c > VE_O_OURO ? n + 1 + c / 100 : n; }, 0);
   let melhor = ry;

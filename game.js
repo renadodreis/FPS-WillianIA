@@ -751,18 +751,28 @@ function prewarmIfIdle(nowMs) {
      pronto em 25 s (um por vez, 48 s; doze, travadas de 2,6 s no menu). */
   if (!state.started) prewarm.fatia(XR.presenting ? AQUECER.vr : AQUECER.pos, XR.presenting ? 4 : soloPedido ? 24 : 8, XR.presenting ? 2 : soloPedido ? 4 : 2);
 }
+/* A MALHA DO MORRO É MONTADA COM O MENU NA TELA, uns ms por quadro: no carregamento eram 0,2 s
+   de botão preso no PC e perto de 1 s num celular. Não consome sorteio (os objetos do three
+   nasceram no createStructures), e quem começa antes do fim leva o resto no primeiro quadro */
+function montarOMorro() {
+  const D = Structures.favela.desenho, faltava = D.falta;
+  if (D.adiantar(XR.presenting ? 4 : soloPedido ? 24 : 8)) return;
+  if (faltava) for (const m of D.malhas) prewarm.schedule(m);
+  D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
+}
 /* JOGAR SOLO NO INSTANTE EM QUE O BOTÃO SOLTA: o aquecimento do menu ainda não tinha
    acabado, e o resto (16 a 32 programas no PC, 30 no celular) ligava nos primeiros 7 s de
    jogo. O clique fica guardado até a fila do solo esvaziar, por no máximo 1 s, com o menu
    parado e mais tempo por quadro para ela. O gesto vale até lá: o navegador dá 5 s a ele
    para travar o mouse e abrir a tela cheia, e o som já destravou no primeiro toque. */
+const soloPronto = () => !Structures.favela.desenho.falta && prewarm.pronto([XR.presenting ? 'vr0' : 'pos0']);
 function pedirSolo(trusted) {
-  if (prewarm.pronto([XR.presenting ? 'vr0' : 'pos0'])) { startGame(trusted); return; }
+  if (soloPronto()) { startGame(trusted); return; }
   soloPedido = { trusted, ate: setTimeout(() => soltarSolo(true), 1000) };
   paintMenu();
 }
 function soltarSolo(jaDeu) {
-  if (!soloPedido || (!jaDeu && !prewarm.pronto([XR.presenting ? 'vr0' : 'pos0']))) return;
+  if (!soloPedido || (!jaDeu && !soloPronto())) return;
   const { trusted, ate } = soloPedido; soloPedido = null; clearTimeout(ate);
   startGame(trusted);
   paintMenu();
@@ -1159,10 +1169,6 @@ const treeSpots = []; // posições das árvores (LOD + minimapa)
   registrarObstaculos('tree');
 }
 await bootFase('construções e árvores');
-/* a malha do morro sai em fatias, com a vez cedida a cada ~25 ms: de uma vez travaria o menu. A tinta sai em outro núcleo, e
-   se ainda não chegou ('espera') o boot segue: o `update` do primeiro quadro a recebe. Não consomem sorteio: os objetos do
-   three nasceram no createStructures */
-for (let t = performance.now(), f = Structures.favela.desenho.monta, q; !(q = f.next()).done && q.value !== 'espera';) if (performance.now() - t > 25) { await cederVezNoBoot(); t = performance.now(); }
 
 /* re-balanceia LOD por distância (perto = detalhada, longe = barata) */
 const TREE_LOD_DIST = 70;
@@ -4707,7 +4713,7 @@ const MenuCam = createMenuCamera({ THREE, camera, heightAt, shots: MENU_SHOTS,
      na hora (síncrono) — segundos de main thread travada em GPU fraca, o
      socket cai e o multiplayer recarrega a página no meio do menu (raiz do
      cancelamento em cadeia de test/br-drops; ver test/menuscene-gate.test.js). */
-  mayTour: () => { const s = prewarm.stats; return s.runs > 0 && s.queued === 0; } });
+  mayTour: () => { const s = prewarm.stats; return s.runs > 0 && s.queued === 0 && !Structures.favela.desenho.falta; } });
 await bootFase('cenário e câmeras');
 
 /* O DONO DO LOOP É O RENDERER, e não o `requestAnimationFrame` da janela.
@@ -5129,7 +5135,7 @@ function tick(forceDt) {
     Grass.update(state.started ? olhoMundo.position : player.pos,
       carPosV.copy(Car.group.position), menuT);
     Env.update(dt, menuT);
-    Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK, XR.presenting);
+    montarOMorro();
     Car.update(dt, menuT);
     prepararVeiculos();
     prepararEventos();
