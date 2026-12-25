@@ -71,10 +71,14 @@ const SEED = '424242';
    2026-12-25: a guarnição do Morro do Vagalume (pedido do dono) entrou no FIM da lista
    de inimigos, e o chefe dela (js/chefe.js) logo antes. Não saem do sorteio, e sim dos
    postos da planta (js/favela.js), e o retrato acima não mudou uma vírgula: aqui os dois
-   se medem separados. */
+   se medem separados.
+
+   Também 2026-12-25: os lugares passam de 28 a 30. O mercado e o refúgio na árvore entram
+   na lista quando o modelo 3D deles chega (o lugar é da semente), e o retrato saía antes ou
+   depois disso conforme a demora do boot: com o morro deu 29. Agora ele espera os dois. */
 const ANTES = {
   castle: { x: -213.69, z: -288.33 },
-  sitesCount: 28,
+  sitesCount: 30,
   sites: [
     { type: 'forte', x: -213.69, z: -288.33, r: 28 },
     { type: 'torre', x: 85.49, z: 333.15, r: 5 },
@@ -104,6 +108,8 @@ const ANTES = {
     { type: 'parada', x: 80, z: -468, r: 17 },
     { type: 'parada', x: -240, z: -468, r: 15 },
     { type: 'parada', x: 452.26, z: 128, r: 13 },
+    { type: 'mercado', x: -236, z: 112, r: 9.37 },
+    { type: 'refúgio', x: 312.38, z: -161.39, r: 8.7 },
   ],
   towerClearings: [
     { x: 88.09, z: 332.55 },
@@ -182,7 +188,10 @@ function retrato() {
 
 describe('mundo determinístico pela mesma seed (Chrome headless)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
-  before(async () => { h = await bootGame({ port: 3425, worldSeed: SEED, autoStart: false }); });
+  before(async () => {
+    h = await bootGame({ port: 3425, worldSeed: SEED, autoStart: false });
+    await h.page.waitForFunction(() => window.__game.Structures.sites.some(s => s.type === 'refúgio'), { timeout: 60000 });
+  });
   after(async () => { if (h) await h.close(); });
 
   it('dada a seed 424242, então castelo/sítios/clareiras/vagas/inimigos/boss/alien/altura saem BYTE A BYTE iguais ao retrato de referência', async () => {
