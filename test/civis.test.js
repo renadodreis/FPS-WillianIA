@@ -168,8 +168,13 @@ describe('Civis: o abate', () => {
 
   it('o morto cai e some só fora da vista; volta para casa minutos depois, também fora da vista e longe', async () => {
     const P = await naCidade(M);
-    const c = P.Civis.list.find(q => q.L.papel === 'fica' && q.L.onde === 'cidade');
+    /* quem tem a casa à vista de algum ponto a 90 m (a vista é a do jogo: campo do olho, parede e relevo) */
+    const de90 = q => Array.from({ length: 16 }, (_, k) => [q.L.x + 90 * Math.cos(k * Math.PI / 8), q.L.z + 90 * Math.sin(k * Math.PI / 8)])
+      .find(([x, z]) => { P.por(x, z); P.olhar(q.L.x, q.L.y + 1, q.L.z); return P.ve(q.L.x, q.L.y + 1, q.L.z); });
+    const c = P.Civis.list.find(q => q.L.papel === 'fica' && de90(q));
+    assert.ok(c, 'nenhum civil parado tem a casa à vista de 90 m');
     P.por(c.L.x + 15, c.L.z); P.olhar(c.L.x, c.L.y + 0.5, c.L.z);
+    assert.ok(P.ve(c.L.x, c.L.y + 0.5, c.L.z), 'de 15 m não se vê o corpo');
     c.damage(500, c.group.position, null, false);
     P.passo(30);
     assert.equal(c.group.visible, true, 'sumiu na frente do jogador');
@@ -178,10 +183,7 @@ describe('Civis: o abate', () => {
     assert.equal(c.group.visible, false, 'de costas, o corpo não sumiu');
     P.passo(200);
     assert.equal(c.alive, false, 'voltou com o jogador a 15 m');
-    /* a 90 m, de onde se vê a casa dele (a vista é a do jogo: campo do olho e parede) */
-    const de = [0, 1, 2, 3, 4, 5, 6, 7].map(k => [c.L.x + 90 * Math.cos(k * 0.785), c.L.z + 90 * Math.sin(k * 0.785)])
-      .find(([x, z]) => { P.por(x, z); P.olhar(c.L.x, c.L.y + 1, c.L.z); return P.ve(c.L.x, c.L.y + 1, c.L.z); });
-    assert.ok(de, 'nenhum ponto a 90 m vê a casa');
+    de90(c);
     P.passo(30);
     assert.equal(c.alive, false, 'voltou na frente do jogador');
     P.olhar(2 * P.olho.x - c.L.x, P.olho.y, 2 * P.olho.z - c.L.z);       // de costas para a casa
