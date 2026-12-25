@@ -288,6 +288,17 @@ export function createEnemies(deps) {
 
   /* tiro do inimigo: hitscan com spread, tracer e chance de errar */
   const _eFrom = new THREE.Vector3(), _eTo = new THREE.Vector3(), _eDir = new THREE.Vector3();
+  /* O RISCO DA BALA para antes do olho. Ele tem 2,5 cm: a meio metro da câmera era uma
+     faixa laranja atravessando a tela, em todo tiro que vinha de frente. O que passa ao
+     lado (a contenção, a 1,2 m) continua passando inteiro */
+  const RENTE = 1.1, PARA_A = 2.2, _eR = new THREE.Vector3(), _eRumo = new THREE.Vector3();
+  function risco(de, ate) {
+    _eRumo.copy(ate).sub(de); let L = _eRumo.length(); _eRumo.divideScalar(L || 1);
+    _eR.copy(olhoDoJogador(_pOlho)).sub(de);
+    const ao = _eR.dot(_eRumo), fora2 = _eR.lengthSq() - ao * ao;
+    if (ao > 0 && fora2 < RENTE * RENTE) L = Math.min(L, Math.max(0.4, ao - Math.sqrt(PARA_A * PARA_A - fora2)));
+    FX.spawnTracer(de, _eR.copy(de).addScaledVector(_eRumo, L), 0xff8866);
+  }
   function enemyFire(e) {
     e.flashT = 0.06;
     _eFrom.copy(e.group.position); _eFrom.y += (e.heavy ? 1.2 : 1.45) * e.group.scale.y;   // a altura do cano desenhado
@@ -329,19 +340,19 @@ export function createEnemies(deps) {
     }
     if (bate < ate || (acerta && bate < range)) {
       _eFim.copy(_eFrom).addScaledVector(_eDir, bate);
-      FX.spawnTracer(_eFrom, _eFim, 0xff8866);
+      risco(_eFrom, _eFim);
       SFX.passagem?.(_eFrom, _eFim);
       deps.somImpacto?.(_eFim);
       FX.burst(_eFim, _eN.copy(_eDir).negate(), 'spark');
       return;
     }
     if (acerta) {
-      FX.spawnTracer(_eFrom, _eTo, 0xff8866);
+      risco(_eFrom, _eTo);
       playerDamage(rand(...e.arma.dano) | 0, _eFrom, { type: 'enemy' });
     } else {
       _eFim.copy(_eFrom).addScaledVector(_eDir, ate);
       _eFim.y = Math.max(_eFim.y, heightAt(_eFim.x, _eFim.z));
-      FX.spawnTracer(_eFrom, _eFim, 0xff8866);
+      risco(_eFrom, _eFim);
       SFX.passagem?.(_eFrom, _eFim);
       if (_eFim.y <= heightAt(_eFim.x, _eFim.z) + 0.1) {
         deps.somImpacto?.(_eFim);
@@ -355,7 +366,7 @@ export function createEnemies(deps) {
   function tiroNoCarro(carro) {
     const h = Veiculos.raio(_eFrom, _eDir, ALCANCE_NO_CARRO), ate = h ? h.t : ALCANCE_NO_CARRO, bate = primeiroObstaculo(_eFrom, _eDir, ate, semCarro);
     _eFim.copy(_eFrom).addScaledVector(_eDir, Math.min(bate, ate));
-    FX.spawnTracer(_eFrom, _eFim, 0xff8866); SFX.passagem?.(_eFrom, _eFim);
+    risco(_eFrom, _eFim); SFX.passagem?.(_eFrom, _eFim);
     if (bate < ate) { deps.somImpacto?.(_eFim); FX.burst(_eFim, _eN.copy(_eDir).negate(), 'spark'); }
     else if (h && h.alvo === carro) Veiculos.acertarBala(carro, BALA_NO_CARRO, 'FUZIL', _eFim);
   }
@@ -557,7 +568,7 @@ export function createEnemies(deps) {
       const C = e.corpo, pose = C.pose, atirando = e.avisoAte || e.burstLeft > 0;
       const ceu = !!M && ordem.ceu;
       pose.mira = ceu ? 1 : aiming ? (atirando ? 1 : 0.7) : e.fsm === 'ALERTA' ? 0.35 : 0;
-      pose.alto = ceu ? 0.6 : aiming ? clamp(Math.atan2(player.pos.y + 1.3 - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, 0.6) : 0;
+      pose.alto = ceu ? 1.15 : aiming ? clamp(Math.atan2(player.pos.y + 1.3 - (g.position.y + 1.45 * g.scale.y), Math.max(1, dPlayer)), -0.6, 0.6) : 0;
       const desvio = e.fsm === 'PATRULHA' ? Math.sin(t * 0.6 + e.id) * 0.35 : clamp(anguloCurto(rumoP - e.yaw), -0.9, 0.9);
       pose.cabeca += (desvio - pose.cabeca) * Math.min(1, q * 5);
       pose.aviso = e.avisoAte ? clamp(1 - (e.avisoAte - t) / e.arma.aviso, 0, 1) : 0;

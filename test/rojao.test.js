@@ -27,6 +27,19 @@ describe('Rojão do olheiro', () => {
     assert.deepEqual(sons, ['assobio', 'estouro', 'estouro', 'estouro']);
     assert.ok(t < 7 && !J.malha.visible && J.malha.count === 0, `ainda desenhado depois de ${t.toFixed(1)} s`);
   });
+  it('a fumaça são tufos pequenos, e de noite não acende', async () => {
+    for (const noite of [0, 1]) {
+      const { THREE, J, scene } = await cena(), m = new THREE.Matrix4(), v = new THREE.Vector3(); scene.userData.noite = noite;
+      J.soltar({ x: 0, y: 0, z: 0 }); let maior = 0, mais = 0, claro = 0;
+      for (let t = 0; t < 4; t += 1 / 60) {
+        J.update(1 / 60); let n = 0;
+        for (let i = 0; i < J.malha.count; i++) { const c = J.malha.instanceColor.getX(i); if (c > 1) continue; J.malha.getMatrixAt(i, m); maior = Math.max(maior, ...v.setFromMatrixScale(m)); claro = Math.max(claro, c); n++; }
+        mais = Math.max(mais, n);
+      }
+      assert.ok(maior < 0.6, `tufo de ${maior.toFixed(2)} m de raio: opaco, vira pedregulho no céu`); assert.ok(mais > 20, `${mais} tufos`);
+      assert.ok(noite ? claro < 0.2 : claro > 0.5, `fumaça ${claro.toFixed(2)} ${noite ? 'de noite' : 'de dia'}`);
+    }
+  });
   it('é uma malha só, sem luz e sem mexer no sorteio do mundo', async () => {
     const R = Math.random; let n = 0, luz = 0; Math.random = () => { n++; return R(); };
     try { const { J, scene } = await cena(); J.soltar({ x: 0, y: 0, z: 0 }); for (let i = 0; i < 200; i++) J.update(1 / 60); scene.traverse(o => { if (o.isLight) luz++; }); assert.equal(scene.children.length, 1); assert.equal(J.malha.material.toneMapped, false); }
