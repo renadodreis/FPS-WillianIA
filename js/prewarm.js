@@ -162,10 +162,16 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
      percorre os ~4 000 nós dela a cada peça.
        { id, luzes: [extras], fora: [luzes que saem], alvo: () => target,
          vestir: material => desfazer, miniatura: target 1×1 com a mesma chave,
-         familia: nome comum aos que só diferem nas luzes }
+         familia: nome comum aos que só diferem nas luzes,
+         prova: target 1×1 com o formato do desenho, estreiam: () => malhas }
      `miniatura` liga o ENSAIO: o que foi entregue por `schedule` e todo corpo com
      ossos é desenhado uma vez nela: a geometria e a textura de ossos sobem à placa
-     ali, não ao sentar. */
+     ali, não ao sentar.
+     `prova`: cada programa pronto é DESENHADO uma vez nela. O driver ainda termina o
+     programa no primeiro desenho: na queda da cidade todos trocam de conta juntos, e
+     os ~50 de uma vez seguravam a tela do PC por até 400 ms sem nada para ligar.
+     `estreiam`: quem só aparece com este contexto (as ruínas): malha por malha, a
+     geometria sobe e os atributos ficam ligados. */
   const NOS_POR_VEZ = 1200;        // nós da cena por varredura
   const agora = () => (typeof performance !== 'undefined' ? performance : Date).now();
   const estados = new Map();       // id → { feitos, vistos, espera, fila, resto, grupos, lidas }
@@ -283,17 +289,19 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
 
   function compilarPeca(c, e, [k, { o, m, sombra: projeta }]) {
     const usados = [];
-    const estreia = p => { if (p && !e.vistos.has(p)) { e.vistos.add(p); e.espera.push(p); } };
     /* o transparente dos dois lados liga DOIS programas (costas e frente) e só o
        segundo fica no material: o outro vem da lista do renderer. Sem ler os dois, o
        anel da explosão parava a tela à espera do driver no meio da cinemática */
     const todos = (renderer.info && renderer.info.programs) || []; let conhecidos = todos.length;
-    const guardar = mat => {
-      const p = renderer.properties.get(mat).currentProgram;
-      usados.push(p ? p.id : k); estreia(p);
-      while (conhecidos < todos.length) estreia(todos[conhecidos++]);
+    const guardar = (mat, x, sombra) => {
+      const p = renderer.properties.get(mat).currentProgram, novos = [p, ...todos.slice(conhecidos)].filter((q, i, l) => q && !e.vistos.has(q) && l.indexOf(q) === i);
+      conhecidos = todos.length;
+      usados.push(p ? p.id : k);
+      if (!novos.length) return;
+      for (const q of novos) e.vistos.add(q);
+      e.espera.push({ novos, c: x, o, mat, sombra });
     };
-    noContexto(c, c.alvo ? c.alvo() : undefined, [m], () => { renderer.compile(folha(o, m), camera, palco); guardar(m); });
+    noContexto(c, c.alvo ? c.alvo() : undefined, [m], () => { renderer.compile(folha(o, m), camera, palco); guardar(m, c, false); });
     /* o `compile` não carimba a versão, e sem o carimbo o PRIMEIRO desenho refaz a
        chave com as luzes daquela hora: a lâmpada de dentro da torre, que nem conta
        luz, ligava outro programa ao ser vista pela primeira vez com a cidade no chão */
@@ -303,7 +311,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     if (!(c.luzes && c.luzes.length)) warmed.add(m.uuid);
     if (projeta && renderer.shadowMap.enabled) {
       const d = materialDaSombra(o, m);
-      const sombra = x => noContexto(x, alvoDaSombra ? alvoDaSombra() : undefined, [], () => { palco.fog = palco.environment = null; renderer.compile(folha(o, d), camera, palco); guardar(d); });
+      const sombra = x => noContexto(x, alvoDaSombra ? alvoDaSombra() : undefined, [], () => { palco.fog = palco.environment = null; renderer.compile(folha(o, d), camera, palco); guardar(d, x, true); });
       sombra(c);
       /* a sombra é desenhada ANTES de o three recontar as luzes: no quadro em que duas
          cascatas saem, ela ainda pede a conta de antes */
@@ -317,11 +325,11 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
   const subidas = new WeakSet();
 
   /* desenha UMA malha no alvo de 1×1: sobe geometria, ossos e liga os atributos */
-  function ensaiar(c, o) {
+  function ensaiar(c, alvoDele, o, m = o.material, sombra = false) {
     const { info, shadowMap, xr } = renderer, r = info.render;
     const antes = [r.calls, r.triangles, r.points, r.lines, info.autoReset, shadowMap.autoUpdate, shadowMap.needsUpdate, xr.enabled];
     info.autoReset = false; shadowMap.autoUpdate = shadowMap.needsUpdate = xr.enabled = false;
-    try { noContexto(c, c.miniatura, lista(o.material), () => { palco.children.push(folha(o)); renderer.render(palco, olhoDoEnsaio); }); }
+    try { noContexto(c, alvoDele, lista(m), () => { if (sombra) palco.fog = palco.environment = null; palco.children.push(folha(o, m)); renderer.render(palco, olhoDoEnsaio); }); }
     finally { [r.calls, r.triangles, r.points, r.lines, info.autoReset, shadowMap.autoUpdate, shadowMap.needsUpdate, xr.enabled] = antes; }
   }
 
@@ -334,20 +342,21 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
       if (!luzesDaCena) return true;   // sem a conta das luzes não há chave certa
       for (const c of contextos) {
         let e = estados.get(c.id);
-        if (!e) estados.set(c.id, (e = { feitos: new Set(), vistos: new Set(), espera: [], lidas: -1, fila: [], resto: [], grupos: new Set() }));
+        if (!e) estados.set(c.id, (e = { feitos: new Set(), vistos: new Set(), espera: [], lidas: -1, fila: [], resto: [], grupos: new Set(), estreias: null }));
         if (c.familia && !familias.has(c.familia)) familias.set(c.familia, new Map());
         /* a 1ª leitura dos uniformes é que espera a linkagem: só depois de pronta */
         for (let i = e.espera.length - 1; i >= 0 && agora() < fim; i--) {
-          const p = e.espera[i];
-          if (p.isReady && !p.isReady()) continue;
+          const { novos, c: x, o, mat, sombra } = e.espera[i];
+          if (novos.some(p => p.isReady && !p.isReady())) continue;
           e.espera.splice(i, 1);
-          if (p.program) { p.getUniforms(); p.getAttributes(); }
+          for (const p of novos) if (p.program) { p.getUniforms(); p.getAttributes(); }
+          if (c.prova) try { ensaiar(x, c.prova, o, mat, sombra); } catch (y) { stats.errors++; }
         }
         if (e.lidas !== varreduras) {
           e.lidas = varreduras;
           // uma luz da cena acendeu ou apagou (modelo que chegou da rede): a chave de tudo mudou
           const conta = contaDe(c);
-          if (e.conta !== conta) { e.conta = conta; e.feitos.clear(); e.grupos.clear(); e.fila = []; e.resto = []; }
+          if (e.conta !== conta) { e.conta = conta; e.feitos.clear(); e.grupos.clear(); e.fila = []; e.resto = []; e.estreias = null; }
           for (const m of [soltas, daCena]) for (const [k, peca] of m) if (!e.feitos.has(k) && (c.miniatura || !peca.soVr) && (!(c.luzes && c.luzes.length) || contaLuz(peca))) {
             e.feitos.add(k);
             const g = c.familia && familias.get(c.familia).get(k), repetida = g && e.grupos.has(g);
@@ -360,8 +369,13 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
           stats.variantes++;
         }
         if (e.fila.length || e.espera.length) return true;
+        if (c.estreiam) {
+          e.estreias ??= c.estreiam();
+          while (e.estreias.length && agora() < fim) try { ensaiar(c, c.prova, e.estreias.pop()); } catch (x) { stats.errors++; }
+          if (e.estreias.length) return true;
+        }
         if (!c.miniatura || !inteira) continue;
-        while (ensaios.length && agora() < fim) try { ensaiar(c, ensaios.shift()); } catch (x) { stats.errors++; }
+        while (ensaios.length && agora() < fim) try { ensaiar(c, c.miniatura, ensaios.shift()); } catch (x) { stats.errors++; }
         if (ensaios.length) return true;
       }
       for (const c of contextos) {
@@ -418,7 +432,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     pronto(ids) {
       return varreduras > 0 && !chegou && ids.every(id => {
         const e = estados.get(id);
-        return !!e && !e.fila.length && !e.espera.length && e.lidas === varreduras;
+        return !!e && !e.fila.length && !e.espera.length && !(e.estreias && e.estreias.length) && e.lidas === varreduras;
       });
     },
 

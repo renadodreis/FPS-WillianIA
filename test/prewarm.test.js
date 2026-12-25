@@ -289,6 +289,22 @@ describe('prewarm — fatias por contexto', () => {
     assert.equal(k.pw.stats.queued, 0, 'o que é só do headset não entra na fila do monitor');
   });
 
+  /* a queda da cidade troca a conta de luzes de todos: cinquenta programas prontos, mas nunca
+     desenhados, seguravam a tela do PC por até 400 ms no quadro do impacto */
+  it('na prova, cada programa é desenhado UMA vez depois de pronto, com as luzes do contexto; quem estreia nele, malha por malha', () => {
+    let ok = false; const k = montar({ pronto: () => ok }), prova = { nome: 'prova' }, visto = [], ruina = new T.MeshStandardMaterial();
+    k.renderer.render = palco => { const o = palco.children.find(f => f.isMesh); visto.push([o.material.type, palco.children.filter(f => f.isLight).length, k.renderer.getRenderTarget()]); };
+    k.S.add(caixa(new T.MeshStandardMaterial(), true));
+    const c = [{ id: 'a', alvo: () => buffer, prova }, { id: 'b', luzes: [new T.PointLight(), new T.PointLight()], alvo: () => buffer, prova, estreiam: () => [caixa(ruina), caixa(ruina), caixa(ruina)] }];
+    k.pw.fatia(c, 1000); assert.deepEqual(visto, [], 'desenhou com o driver ainda ligando: a tela esperava por ele');
+    ok = true; rodar(k.pw, c); rodar(k.pw, c);
+    const de = n => visto.filter(v => v[1] === n).map(v => v[0]).sort();
+    assert.deepEqual(de(0), ['MeshDepthMaterial', 'MeshStandardMaterial']);
+    assert.deepEqual(de(2), ['MeshDepthMaterial', ...Array(4).fill('MeshStandardMaterial')]);
+    assert.ok(visto.every(v => v[2] === prova)); assert.equal(k.renderer.getRenderTarget(), buffer, 'o alvo voltou');
+    assert.ok(k.pw.pronto(['a', 'b']));
+  });
+
   it('sombra: quem só a liga no meio da partida diz antes, e a conta de luzes de ANTES da entrada em VR também sai pronta', () => {
     const k = montar(), sol = new T.DirectionalLight(), longe = new T.DirectionalLight(), o = caixa(new T.MeshStandardMaterial());
     o.userData.sombraDepois = true; k.S.add(sol, longe, o);

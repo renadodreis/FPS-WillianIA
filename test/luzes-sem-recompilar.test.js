@@ -8,7 +8,7 @@
    (volta), a cidade cair (+2 ruínas +1 explosão), a explosão apagar.
    Com o cache de vídeo frio, 5,5 a 6,8 s de tela parada no impacto.
    A explosão deixou de mudar a conta (2026-12-25): a luz dela entra no
-   lugar da luz da granada, e são 55 programas a menos no celular.
+   lugar da luz da granada: de 46 a 53 programas a menos no celular.
 
    Partida de verdade, do lobby ao fim da explosão da cidade, COM pixels
    (o harness desliga o render; aqui ele volta). A régua é do three: a

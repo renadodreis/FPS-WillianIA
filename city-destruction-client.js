@@ -257,7 +257,7 @@
       luz.userData.boom = 'luz';
       boom.add(luz);
       /* ...e a luz da granada, apagada, sai enquanto esta existe: uma luz a mais na conta
-         pedia de cada material um programa só para estes dois segundos (55 no celular) */
+         pedia de cada material um programa só para estes dois segundos (46 a 53 no celular) */
       G.Grenades.boomLight.visible = false;
       MP.scene.add(boom);
     }
