@@ -213,6 +213,14 @@
         padding: 6px 16px; color: #e8f1f8; font-size: 13px; font-weight: 600; white-space: nowrap; backdrop-filter: blur(4px); }
       #brTop .pill b { color: #ffd76a; }
       #brTop .pill.warn { border-color: #ff7043; color: #ffb59e; }
+      /* sem o servidor os contadores mentem: o aviso toma o lugar deles, e por isso não cobre mais nada */
+      #brTop #brRede { display: none; background: #a3231a; border-color: #ff9a86; color: #fff; text-align: center;
+        font-size: 17px; border-radius: 12px; padding: 8px 22px; }
+      #brRede small { display: block; font-size: 12.5px; font-weight: 500; }
+      html.mobile #brTop #brRede { font-size: 12.5px; padding: 5px 13px; }
+      html.mobile #brRede small { display: none; }
+      #brTop.semrede .pill:not(#brRede) { display: none; }
+      #brTop.semrede #brRede { display: block; }
       #brZoneMap { position: fixed; left: 22px; top: 202px; z-index: 40; border-radius: 10px; display: none;
         border: 1px solid rgba(255,255,255,.16); background: rgba(8,12,18,.55); pointer-events: none; }
       #brRoster { position: fixed; right: 12px; top: 60px; z-index: 40; background: rgba(8,12,18,.55); display: none;
@@ -249,7 +257,8 @@
     /* ---------- DOM do HUD BR ---------- */
     const div = (id, parent) => { const d = document.createElement('div'); if (id) d.id = id; (parent || document.body).appendChild(d); return d; };
     const topBar = div('brTop');
-    topBar.innerHTML = `<div class="pill" id="brAlive">—</div><div class="pill" id="brZonePill">—</div>`;
+    topBar.innerHTML = `<div class="pill" id="brAlive">—</div><div class="pill" id="brZonePill">—</div>
+      <div class="pill" id="brRede">⚠ CONEXÃO CAIU · reconectando<small>seu lugar na partida fica guardado por 2 minutos</small></div>`;
     const gasTint = div('gasTint');
     const zoneMapC = document.createElement('canvas');
     zoneMapC.id = 'brZoneMap'; zoneMapC.width = 190; zoneMapC.height = 190;
@@ -811,6 +820,7 @@
       const t0 = performance.now();
       socket.timeout(4000).emit('pingx', (err, horaServidor) => {
         if (!err) {
+          ouviu(); chegouTudo();
           const rtt = performance.now() - t0;
           window.__MP_ping = Math.round(rtt);
           S.halfRtt = rtt / 2; // o serverNow chegou atrasado ~meia viagem
@@ -832,6 +842,64 @@
     }
     pingar();   // o 1º já no boot: quem entra no meio não espera 2 s com o relógio velho
     setInterval(pingar, 2000);
+
+    /* ---------- a conexão cai com a partida correndo ----------
+       O mundo parava, os tiros não contavam e a tela não dizia nada. Conta-se o
+       SILÊNCIO do servidor: a conexão que morre sem fechar (elevador, túnel, troca de
+       rede) o transporte só nota até 45 s depois. Com a sala quieta, um `pingx`
+       pergunta. Cada volta do relógio soma no máximo meio segundo: página congelada ou
+       em segundo plano não é servidor mudo, e o que chegou está na fila dela. */
+    const PERGUNTA_MS = 500, SEGURA_MS = 1000, AVISA_MS = 1500, DESISTE_MS = 6000;
+    let silencio = 0, voltaEm = performance.now(), semRede = false;
+    const jogando = () => !window.__MP_soloOnly && /^(SHIP|FALL|PLAY|SPECT)$/.test(S.phase);
+    function ouviu() { silencio = 0; if (semRede) avisarQueda(false); }
+    function avisarQueda(caiu) {
+      semRede = caiu;
+      topBar.classList.toggle('semrede', caiu);
+      if (G.XR.presenting && !caiu && painelDiz()) G.XRHud.mensagem(' ', 1);
+    }
+    /* no headset a tela do computador não existe: o mesmo aviso no painel dele, dito
+       de novo se outro perigo o tirou de lá */
+    const painelDiz = () => { const a = G.XRHud.estado().aviso; return !!a && a.visivel && /CONEXÃO CAIU/.test(a.texto); };
+
+    /* POSIÇÃO VELHA NÃO SAI. Com a conexão caída a biblioteca guarda até o que é
+       volátil, e a muda empilha tudo no caminho: a volta despejava segundos de posições
+       de uma vez, e a de agora, metros adiante, virava salto recusado. Sem notícia do
+       servidor o `state` não sai. O que já estava no caminho chega antes do próximo
+       `pingx`: da resposta dele até a posição de agora caber no tempo, espera. */
+    const volatil = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(socket), 'volatile').get;
+    let noCaminho = false, soltaEm = 0, saiu = null, quis = null;
+    const calado = { emit(ev, d) { if (ev === 'state') quis = d.pos; } };
+    Object.defineProperty(socket, 'volatile', { get: () => (
+      socket.connected && !noCaminho && performance.now() >= soltaEm ? volatil.call(socket) : calado) });
+    socket.onAnyOutgoing((ev, d) => { if (ev === 'state') saiu = d.pos; });
+    function chegouTudo() {
+      if (!noCaminho) return;
+      noCaminho = false;
+      const m = saiu && quis ? Math.hypot(quis[0] - saiu[0], quis[1] - saiu[1], quis[2] - saiu[2]) : 0;
+      soltaEm = performance.now() + Math.min(3000, m / 45 * 1000);
+    }
+    /* o tiro dado sem rede também não vale na volta: acertaria quem já saiu dali */
+    const SO_NA_HORA = /^(shotFired|shotHit|explosionHit|vehicleHit|vehicleBlast|bossHit)$/;
+
+    socket.onAny(ouviu);
+    socket.on('connect', () => { ouviu(); chegouTudo(); });
+    socket.on('disconnect', motivo => { if (motivo !== 'io client disconnect') silencio = AVISA_MS; vigiar(); });
+    function vigiar() {
+      const t = performance.now();
+      silencio += Math.min(500, t - voltaEm); voltaEm = t;
+      if (!jogando()) { if (semRede) avisarQueda(false); return; }
+      if (!socket.connected) socket.sendBuffer = socket.sendBuffer.filter(p => !SO_NA_HORA.test(p.data[0]));
+      if (silencio >= PERGUNTA_MS || noCaminho) pingar();
+      if (socket.connected && silencio >= SEGURA_MS) noCaminho = true;
+      if (silencio >= AVISA_MS) {
+        if (!semRede) avisarQueda(true);
+        if (G.XR.presenting && !painelDiz()) G.avisoVR('⚠ CONEXÃO CAIU<small>reconectando</small>', 10000, { nivel: 3, canal: 'rede' });
+      }
+      // muda há segundos: a rede nova não ressuscita a conexão velha, e esperar por ela custa até 45 s
+      if (socket.connected && silencio >= DESISTE_MS) socket.io.engine.close();
+    }
+    setInterval(vigiar, 250);
 
     /* ---------- reivindica anfitrião: código salvo ou ?host=CODIGO na URL ----------
        mesma fonte usada pela reconexão no lobby (ver handler de `init`) */

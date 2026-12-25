@@ -226,6 +226,18 @@ const io = new Server(server, {
   ...(process.env.QA_BOOT_TOKEN ? { pingTimeout: 10 * 60 * 1000 } : {}),
   connectionStateRecovery: { maxDisconnectionDuration: RECONEXAO_S * 1000, skipMiddlewares: true },
 });
+/* QUEM TROCA DE REDE (Wi-Fi → 4G) chega pela conexão nova com a velha ainda aberta
+   deste lado: ela morreu sem fechar, e só o ping diz isso, até 45 s depois. A sessão só
+   era guardada quando a velha fechava; ele ganhava outra identidade, a página
+   recarregava e a partida acabava para ele. O `pid` só quem o recebeu conhece: quem
+   chega com ele é o dono, e a conexão velha fecha na hora. */
+{
+  const sala = io.of('/'), restaurar = sala.adapter.restoreSession.bind(sala.adapter);
+  sala.adapter.restoreSession = (pid, offset) => {
+    for (const s of sala.sockets.values()) if (s.pid === pid) { s.conn.close(true); break; }
+    return restaurar(pid, offset);
+  };
+}
 
 /* ---------------- utilidades ---------------- */
 const clean = s => String(s == null ? '' : s).replace(/[<>&"']/g, '').trim();
@@ -1293,7 +1305,8 @@ function poseDoOcupante(socketId, p, d) {
 
 /* o jogador sai da sala de vez: na desconexão por escolha, ou quando a janela
    de reconexão de quem caiu acaba (MP-2) */
-const QUEDA_INVOLUNTARIA = new Set(['transport close', 'transport error', 'ping timeout']);
+const QUEDA_INVOLUNTARIA = new Set(['transport close', 'transport error', 'ping timeout',
+  'forced close']);   // a conexão velha de quem já voltou por outra (`restoreSession`, acima)
 function sairDaSala(id, p, motivo) {
   players.delete(id);
   // host não migra pra gente aleatória: fica vago até alguém dar o código de novo
