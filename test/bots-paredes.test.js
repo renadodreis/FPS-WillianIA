@@ -75,12 +75,16 @@ function dentroDeAlguma(caixas, p) {
   for (const w of caixas) if (dentro(w, p)) return true;
   return false;
 }
-/* marcha de `passo` m ao longo do segmento: algum ponto dentro de alguma caixa */
-function paredeEntre(caixas, a, b, passo = 0.02) {
+/* as caixas que tocam a do segmento: nas outras ele não tem ponto nenhum */
+function noCaminho(caixas, a, b) {
   const lx = Math.min(a.x, b.x), hx = Math.max(a.x, b.x);
   const ly = Math.min(a.y, b.y), hy = Math.max(a.y, b.y);
   const lz = Math.min(a.z, b.z), hz = Math.max(a.z, b.z);
-  const perto = caixas.filter(w => w.x1 >= lx && w.x0 <= hx && w.y1 >= ly && w.y0 <= hy && w.z1 >= lz && w.z0 <= hz);
+  return caixas.filter(w => w.x1 >= lx && w.x0 <= hx && w.y1 >= ly && w.y0 <= hy && w.z1 >= lz && w.z0 <= hz);
+}
+/* marcha de `passo` m ao longo do segmento: algum ponto dentro de alguma caixa */
+function paredeEntre(caixas, a, b, passo = 0.02) {
+  const perto = noCaminho(caixas, a, b);
   if (!perto.length) return false;
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
   const n = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / passo));
@@ -531,10 +535,11 @@ describe('B7 — bots não veem através de prédio, castelo nem construção (p
     const cortar = (a, b) => {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz);
       const nPassos = Math.ceil(len / 0.02);
+      const perto = noCaminho(intactas, a, b);
       let L = len;
       for (let i = 1; i < nPassos; i++) {
         const k = i / nPassos, p = { x: a.x + dx * k, y: a.y + dy * k, z: a.z + dz * k };
-        if (dentroDeAlguma(intactas, p)) { L = len * k; break; }
+        if (dentroDeAlguma(perto, p)) { L = len * k; break; }
       }
       for (let s = 1.6; s < L; s += 1.6) {
         const k = s / len;
