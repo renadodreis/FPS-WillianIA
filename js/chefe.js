@@ -55,7 +55,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
 
   const e = Enemies.criar({ x: casa.x, y: casa.y, z: casa.z, tipo: 'soldado', nome: 'DONO DO MORRO', vida: VIDA, placa: COLETE, classe: CLASSE.CHEFE | CLASSE.BLINDAGEM, tinta: 0x23262d, escala: 1.18, peso: 3,
     volta: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, ouviu: (_, tiro, t) => { if (S.fase && tiro) sabe(lastShotInfo.pos, t); }, morreu } });
-  e.name = 'DONO DO MORRO';
+  e.name = 'DONO DO MORRO'; e.semPonto = true;      // no minimapa ele é losango (lá embaixo), nunca o ponto dos soldados
   const pe = e.group.position;
 
   const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,

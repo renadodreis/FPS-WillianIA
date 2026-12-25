@@ -100,6 +100,7 @@ import { createSecrets } from './js/secrets.js';
 import { criarEventos } from './js/eventos.js';
 import { criarGuarnicao } from './js/guarnicao.js';
 import { criarRojao } from './js/rojao.js';
+import { criarChefe } from './js/chefe.js';
 import { criarDesenhoDosEventos, criarFrota } from './js/eventosdesenho.js';
 import { paradasDe } from './js/paradas.js';
 import { criarVoltaDaPista } from './js/voltadapista.js';
@@ -3864,7 +3865,7 @@ const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp
 /* alvos extras (animais, zumbis, fantasmas) e lista de bosses */
 const extraTargets = [];
 const Bosses = [];
-const MFlags = { colosso: false, alien: false, night: false }; // marcos de missão
+const MFlags = { colosso: false, alien: false, night: false, chefe: false }; // marcos de missão
 
 const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets });
 
@@ -3985,6 +3986,7 @@ const Missions = (() => {
     { text: 'Derrote o COLOSSO no forte', ok: () => MFlags.colosso, pts: 600 },
     { text: 'Investigue a queda no deserto: O VISITANTE', ok: () => MFlags.alien, pts: 800 },
     { text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
+    { text: 'Invada o Morro do Vagalume e elimine o chefe', ok: () => MFlags.chefe, itens: () => ate('nade', inventory.nadesMax - inventory.nades), pts: 1500, alvo: () => Structures.favela.montada.chefe },
   ];
   let idx = 0;
   function refresh() {
@@ -4004,7 +4006,7 @@ const Missions = (() => {
     }
   }
   refresh();
-  return { update, dizer, get texto() { return idx < list.length ? list[idx].text : ''; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
+  return { update, dizer, get texto() { return idx < list.length ? list[idx].text : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
 })();
 await bootFase('criaturas e missões');
 
@@ -4361,7 +4363,7 @@ const MiniMap = (() => {
 
   function pack() {
     const picks = Pickups.actives();
-    const ens = Enemies.list.filter(e => e.alive);
+    const ens = Enemies.list.filter(e => e.alive && !e.semPonto);
     const bs = Bosses.filter(b => b.alive);
     const buf = new Float32Array(6 + picks.length * 3 + 1 + ens.length * 3 + 1 + bs.length * 3);
     let i = 0;
@@ -4451,7 +4453,7 @@ const MiniMap = (() => {
       ctx.fillStyle = '#' + COR_DO_TIPO[p.type].toString(16).padStart(6, '0'); ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
     }
     for (const e of Enemies.list) {
-      if (!e.alive) continue;
+      if (!e.alive || e.semPonto) continue;
       const [x, y] = put(e.group.position.x, e.group.position.z);
       if (x * x + y * y > C * C * 0.92) continue;
       const hot = e.fsm === 'PERSEGUIR' || e.fsm === 'ATACAR';
@@ -5084,6 +5086,7 @@ function tick(forceDt) {
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
+  Chefe.update(dt, t);   // sempre: fora do solo ele só apaga o que desenhou
   if (!window.__BR_active || (window.__BR_debug && window.__BR_debug.S.phase === 'PLAY')) Skeletons.update(dt, t);
   Animals.update(dt, t);
   if (!window.__BR_active || window.__BR_zumbis) Night.update(dt, t); // BR: zumbis só se a sala ligar
@@ -5324,7 +5327,7 @@ function atualizarHudXR(dt) {
 let alvoMissao = null;   // onde a missão está (a estrela do radar); null = sem lugar
 function mirarMissao() {
   if (window.__BR_active || window.__MP_active) { alvoMissao = null; return; }
-  alvoMissao = alvoDaMissao(Missions.idx, {
+  alvoMissao = Missions.alvo || alvoDaMissao(Missions.idx, {
     eu: player.pos, inimigos: Missions.idx ? [] : Enemies.list.filter(e => e.alive).map(e => e.group.position),
     bases: Structures.baseSites, torre: Structures.heliSpot, colosso: Boss.pos(), visitante: Alien.pos(),
   }, alvoMissao);
@@ -5586,7 +5589,7 @@ function resetarPartida() {
     a.group.visible = s.alive;
   }
   // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
-  Enemies.recomecar(); Morro.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
+  Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
 
   /* ---- missões ---- */
@@ -6034,12 +6037,17 @@ noSeed(() => {
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
 });
+/* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
+   os guardas: é ele que JOGAR DE NOVO devolve inteiro */
+const Chefe = noSeed(() => criarChefe({ morro: Structures.favela.montada, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat, SFX, FX, playerDamage, explodir: p => Grenades.explodeFx(p),
+  Pickups, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
+for (const m of Chefe.malhas) prewarm.schedule(m);
 /* A GUARNIÇÃO DO MORRO DO VAGALUME (js/guarnicao.js): os postos vêm da planta, e cada um
    é um soldado de js/enemies.js. Só no solo. O baú da mansão abre com o morro limpo */
 const Morro = noSeed(() => {
   const morro = Structures.favela.montada, rojao = criarRojao({ scene, SFX }), bau = morro.baus.find(b => b.chave === 'favela-chefe');
   prewarm.schedule(rojao.malha);
-  const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
+  const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, chefe: Chefe, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
     voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
     avisar: a => (a.prio === 'nota' ? centerMsg(`${a.titulo}: ${a.sub}`, 3200) : showBanner(a.sub ? `${a.titulo}<small>${a.sub}</small>` : a.titulo, 4200)),
     placar: txt => { const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
@@ -6105,7 +6113,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
