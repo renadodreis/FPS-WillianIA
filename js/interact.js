@@ -116,6 +116,8 @@ export function createInteract(deps) {
     s.arte.lid.rotation.x = cheio ? 0 : -1.15; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? 1 : 0.12;
   }
   function abrirBau(s) {
+    const porque = s.trancado && s.trancado();          // o da mansão só abre com o morro dominado
+    if (porque) { SFX.empty(); centerMsg(porque, 2200); return; }
     porCheio(s, false); s.encheEm = agora + BAU_CHEIO_S;
     /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
        mais alto que o relevo, e no mesmo ponto um item escondia o outro */
