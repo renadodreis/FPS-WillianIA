@@ -21,6 +21,8 @@ import { noSeed } from './meshutils.js';
 import { CLASSE } from './corpos.js';
 import { criarRotas, RUA, LAJE, ESCADA } from './rota.js';
 import { sorteador, diretorDe } from './mente.js';
+import { lugaresDeEntrega } from './entrega.js';
+import { criarFuzilDeOuro } from './fuzildeouro.js';
 
 export const VIDA = 1400, COLETE = 300, PONTOS = 2500;
 /* cada fase começa abaixo de `ate` da vida. A pausa conta do começo da rajada */
@@ -37,11 +39,11 @@ const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* granada: quem não anda PARADO_M em PARADO_S a recebe; do anel no chão ao estouro, FUGA_S no mínimo */
 const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.2, RAIO = 4.6, DANO = 78, QUEDA = 18;
 const ONDE = { cobertura: 'subiu para a cobertura', jardim: 'desceu para o jardim', sacada: 'saiu para a sacada', sala: 'voltou para a sala' };
-const FALA = [null, '“QUEM DEIXOU ESSE AÍ SUBIR?”', '“SEGURA ELE AÍ!”', '“CANSEI DE BRINCAR!”'];
+const FALA = [null, '“ERROU DE CASA!”', '“SEGURA ELE AÍ!”', '“AGORA É SÉRIO!”'];     // até 17 letras: com mais, o aviso quebra em duas linhas
 const OURO = '#ffcf4a', plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function criarChefe({ morro, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat = m => m, SFX = {}, FX = null, playerDamage, explodir = () => {},
-  Pickups = null, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, semente = 1 }) {
+  Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, semente = 1 }) {
   const { sala, recuos: [sacada, cobertura, jardim], ...casa } = morro.chefe, C = morro.casas.find(c => c.id === 'MANSAO');
   const R = criarRotas(morro.caminhos), nos = R.nos, D = diretorDe(player), sorte = sorteador(semente ^ 0xC4EFE), cena = criarCena({ scene, csmMat, sorte });
   /* os quatro lugares dele: o nó de cada um, até onde vai, e os pontos em que ele cabe */
@@ -54,7 +56,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const pontaSul = R.perto(sacada.x, sacada.y, sala.z1 - 3);      // a sacada tem duas pontas
 
   const e = Enemies.criar({ x: casa.x, y: casa.y, z: casa.z, tipo: 'soldado', nome: 'DONO DO MORRO', vida: VIDA, placa: COLETE, classe: CLASSE.CHEFE | CLASSE.BLINDAGEM, tinta: 0x23262d, escala: 1.18, peso: 3,
-    volta: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, ouviu: (_, tiro, t) => { if (S.fase && tiro) sabe(lastShotInfo.pos, t); }, morreu } });
+    volta: false, saque: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, ouviu: (_, tiro, t) => { if (S.fase && tiro) sabe(lastShotInfo.pos, t); }, morreu } });
   e.name = 'DONO DO MORRO'; e.semPonto = true;      // no minimapa ele é losango (lá embaixo), nunca o ponto dos soldados
   const pe = e.group.position;
 
@@ -64,6 +66,9 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const V = { x: 0, y: 0, z: 0, em: -99 };
   const G = { viva: false, t: 0, voo: 0, fim: 0, de: new THREE.Vector3(), v: new THREE.Vector3(), para: new THREE.Vector3(), p: new THREE.Vector3() };
   let S = novo(), agora = 0, olhaEm = 0;
+  /* todo aviso dele é do mesmo assunto: o novo toma o lugar do que ainda espera a vez, e morto ele se cala */
+  const dizer = a => avisar({ canal: 'chefe', vale: () => e.alive, cor: OURO, ...a });
+  const Trofeu = arma && criarFuzilDeOuro({ arma, scene, SFX, farol: Pickups.farol, ganhar, avisar, atualizar: atualizarArmas });      // o fuzil dele
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _notas = new Float32Array(600);
 
   /* ================= O LUGAR ================= */
@@ -206,7 +211,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!mirarGranada()) { S.granadaEm = t + 1.2; return false; }
     S.gesto = t + GESTO_S; S.granadaEm = t + FASES[S.fase - 1].granada;
     if (SFX.enemyAim) SFX.enemyAim(pe);
-    avisar({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800 });
+    dizer({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800 });
     return true;
   }
   /* braço para o alto, e só então solta */
@@ -296,7 +301,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   function fase(n, sub) {
     S.fase = n; S.desde = agora; Object.assign(e.arma, FASES[n - 1].arma);
     const vem = reforco(2, pe);
-    avisar({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · '), cor: OURO });
+    dizer({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · ') });
   }
   function acordar() {
     if (S.fase || !e.alive) return;
@@ -314,8 +319,10 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
       _c.set(pe.x, pe.y + 1.25, pe.z);
       if (FX) FX.burst(_c, _b.set(Math.sin(e.yaw), 0.4, Math.cos(e.yaw)), 'spark');
       if (SFX.impacto) SFX.impacto(_c, 'metal');
-      if (Pickups) Pickups.spawn(pe, 'ammo', 1);              // a luta gasta uns quatro pentes, e ninguém pode perdê-la por ter ficado sem bala
-      avisar({ titulo: 'O COLETE DELE JÁ ERA', sub: 'agora é na carne · caiu munição no chão', cor: OURO, ms: 2400 });
+      /* a luta gasta uns quatro pentes, e ninguém pode perdê-la por ter ficado sem bala. Ao
+         lado dele: na frente, a caixa e o facho dela tapavam o chefe zonzo */
+      if (Pickups) Pickups.spawn(livre(1.3, pe.x + pe.z - player.pos.z, pe.z + player.pos.x - pe.x), 'ammo', 1);
+      dizer({ titulo: 'COLETE JÁ ERA', sub: 'agora é na carne · caiu munição no chão', ms: 2400 });
     }
     /* O FUZIL TIRA UMA FASE EM 2 S, e quem tem a mão firme o matava em 9, de pé na porta.
        Enquanto ele corre para o lugar novo a vida não passa do limiar seguinte: cada
@@ -329,12 +336,16 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!S.mudou || agora - S.desde < ATROPELO_S) S.mudou = !!(S.indo = paraOnde());
     fase(n, S.indo ? `ele ${ONDE[S.indo]}` : 'ele não corre mais');
   }
+  /* onde pôr no chão uma coisa dele: a mais de `folga` m do corpo, do lado de (x, z), aonde se chega andando */
+  const livre = (folga, x, z) => lugaresDeEntrega({ fonte: pe, para: { x, z }, mundo: { groundAt, collide: Structures.collide }, evita: (a, b) => Math.hypot(a - pe.x, b - pe.z) < folga })[0] || pe;
   function morreu() {
     MFlags.chefe = true; S.indo = null;
     if (SFX.victory) SFX.victory();
     setTimeScale(0.3); S.lento = 0.3;
-    if (Pickups) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1, pts: PONTOS, garantido: true,
-      itens: [['colete3', 2], ['ammo', 2], ['med', 2], ['nade', 2]], titulo: 'O DONO DO MORRO CAIU', sub: 'pegue o que era dele', cor: OURO });
+    const f = livre(1.1, player.pos.x, player.pos.z);      // o fuzil cai do lado de quem o matou, e o resto em volta, sem nada em cima do corpo
+    if (Trofeu) Trofeu.largar(f);
+    if (Pickups) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1 || Math.hypot(x - f.x, z - f.z) < 1, pts: PONTOS, garantido: true,
+      itens: [['colete3', 2], ['ammo', 2], ['med', 2], ['nade', 2]], titulo: 'O CHEFE CAIU', sub: 'pegue o que era dele', cor: OURO });
   }
 
   /* ================= CADA QUADRO ================= */
@@ -350,7 +361,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, _c, 1 - (e.avisoAte - agora) / e.arma.aviso);
   };
   function vigiar(t) {
-    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (!S.fase) avisar({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete', cor: OURO }); }
+    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
     if (!S.fase && !player.dead && !state.flying && (naCasa(0) || naSacada() || restam() <= 1)) acordar();
     if (!S.visto && e.corpo.visto && plano(player.pos, pe) < 90) {
       _a.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
@@ -361,8 +372,10 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   }
   function update(dt, t) {
     cena.limpar();
+    if (Trofeu) Trofeu.vestir(ativo());                   // na partida online o fuzil volta a ser o de sempre
     if (ativo()) {
       agora = t;
+      if (Trofeu) Trofeu.update(dt, player, state.flying);
       if (S.lento > 0 && (S.lento -= dt) <= 0 && !player.dead) setTimeScale(1);
       granada(dt);
       if (e.alive) {
@@ -376,7 +389,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   /* JOGAR DE NOVO: vida, corpo e posição já voltaram (game.js, js/enemies.js) */
   function recomecar() {
     S = novo(); agora = olhaEm = 0; V.em = -99; G.viva = false; MFlags.chefe = false;
-    Object.assign(e.arma, FASES[0].arma); cena.recomecar();
+    Object.assign(e.arma, FASES[0].arma); cena.recomecar(); if (Trofeu) Trofeu.recomecar();
   }
 
   if (barra) barra.registrar({ id: 'favela', nome: 'DONO DO MORRO', vida: () => e.health + Math.max(0, e.colete), max: () => VIDA + COLETE, pos: () => pe, ativo: () => ativo() && e.alive && S.fase > 0 && agora - S.foraEm < SARA_S });
@@ -385,7 +398,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const nada = [];
   Bosses.push({ name: 'DONO DO MORRO', group: e.group, semCorpo: true, pos: () => pe, hitSpheres: () => nada, damage: () => false, get alive() { return ativo() && e.alive && S.visto; } });
 
-  return { e, malhas: cena.malhas, update, recomecar, acordar, vivo: () => e.alive, acordado: () => S.fase > 0 && e.alive, get fase() { return S.fase; }, get lugar() { return S.lugar; }, get estado() { return S; }, granada: G, LUGAR, medir };
+  return { e, malhas: cena.malhas, update, recomecar, acordar, vivo: () => e.alive, acordado: () => S.fase > 0 && e.alive, get fase() { return S.fase; }, get lugar() { return S.lugar; }, get estado() { return S; }, granada: G, trofeu: Trofeu, LUGAR, medir };
 }
 
 /* ---------------- o que a luta põe na tela ----------------

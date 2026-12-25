@@ -16,7 +16,7 @@ const { noMorro } = require('./morro-node');
 const FUZIL = { dano: 26, intervalo: 60 / 690, pente: 30, reserva: 150, recarga: 1.55 };
 const ANDA = 5.2, MIRA = 3.4, RAIO = 0.42, VIDA = 100;
 
-async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null, avisos = null } = {}) {
+async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null, avisos = null, ouro = false } = {}) {
   const { criarChefe } = await importar('chefe.js'), { createPickups } = await importar('pickups.js');
   let real = null, P = null, bolsa = null; const nada = () => {};
   /* de quem veio: o tiro sai de cima do atirador (js/enemies.js, `enemyFire`) */
@@ -30,17 +30,25 @@ async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null,
   P.player.health = P.player.maxHealth = VIDA; P.player.armor = armadura; P.player.radius = RAIO;
   Object.assign(P.player, { armorMax: 50, healPool: 0 });
   P.arma = { magSize: FUZIL.pente, mag: FUZIL.pente, reserve: FUZIL.reserva }; P.inventario = { nades: 3, nadesMax: 5, medkits: 1, medkitsMax: 3, meat: 0, meatMax: 6 };
+  if (ouro) P.arma.group = await fuzilDoJogador();
   P.bolsa = bolsa = createPickups({ heightAt: M.heightAt, groundAt: P.groundAt, WATER_LEVEL: M.WATER_LEVEL, SFX: { pickup: nada }, scene: new P.THREE.Scene(), Structures: P.S, showBanner: nada, centerMsg: nada, getGun: () => P.arma,
     updateAmmoHUD: nada, updateInvHUD: nada, updateArmorHUD: nada, player: P.player, inventory: P.inventario, worldSeed: semente });
   P.estouros = []; P.premios = []; P.registros = []; P.bosses = []; P.flags = { chefe: false }; P.ativo = true; P.danoDoChefe = 0;
   real = P.C = criarChefe({ morro: M.morro, Enemies: P.E, player: P.player, state: P.state, Structures: P.S, groundAt: P.groundAt, lastShotInfo: P.tiro, scene: new P.THREE.Scene(), semente,
-    playerDamage: bate, explodir: p => P.estouros.push({ t: P.t, p: p.clone(), vida: P.player.health }), Pickups: { spawn: bolsa.spawn, entregar: o => { P.premios.push(o); bolsa.entregar(o); } }, MFlags: P.flags, Bosses: P.bosses,
+    playerDamage: bate, explodir: p => P.estouros.push({ t: P.t, p: p.clone(), vida: P.player.health }), Pickups: { spawn: bolsa.spawn, farol: bolsa.farol, entregar: o => { P.premios.push(o); bolsa.entregar(o); } }, arma: ouro ? P.arma : null, MFlags: P.flags, Bosses: P.bosses,
     barra: { registrar: o => P.registros.push(o) }, avisar: a => (avisos || P.avisos).push({ t: P.t, ...a }), setTimeScale: v => P.setTempo && P.setTempo(v), reforco: (n, q) => P.G.reforco(n, q), restam: () => P.restam ?? P.G.restam, ativo: () => P.ativo });
   P.andar = (seg, cada, dt = 1 / 60) => P.passo(seg, (t, d) => { P.C.update(d, t); P.bolsa.update(d, t); return cada ? cada(t, d) : undefined; }, dt);
   /* o resto do morro já caiu no caminho: ficam os `guardas` mais perto dele */
   const longe = e => Math.hypot(e.guarda.x - M.morro.chefe.x, e.guarda.z - M.morro.chefe.z);
   [...P.G.tropa].sort((a, b) => longe(a) - longe(b)).forEach((e, i) => { if (i >= guardas) { e.alive = false; e.health = 0; e.deadT = 99; e.respawnT = Infinity; } });
   return P;
+}
+
+/* a malha do fuzil que o jogador segura, como js/weaponmodels.js a pendura */
+async function fuzilDoJogador() {
+  const THREE = await import('three'), { forjar } = await importar('armaria.js'), f = forjar(0), g = new THREE.Group();
+  g.add(f.corpo, ...Object.values(f.pecas).map(p => p.malha));
+  return g;
 }
 
 function sorteio(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -252,4 +260,4 @@ function pilotoNaPagina() {
 }
 /* o que injetar: as funções daqui, como texto */
 const piloto = () => `const FUZIL = ${JSON.stringify(FUZIL)}, ANDA = ${ANDA}, MIRA = ${MIRA}, RAIO = ${RAIO}, VIDA = ${VIDA};\n${sorteio}\n${acerta}\n${lutar}\n(${pilotoNaPagina})();`;
-module.exports = { noChefe, lutar, piloto, FUZIL };
+module.exports = { noChefe, lutar, piloto, fuzilDoJogador, FUZIL };
