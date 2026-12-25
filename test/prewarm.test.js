@@ -248,6 +248,19 @@ describe('prewarm — fatias por contexto', () => {
     assert.ok(k.pw.pronto(['a', 'nave', 'vr']) && !k.pw.pronto(['outro']));
   });
 
+  /* quem vira protótipo de outro objeto ganha do V8 uma forma interna só dele (medido no jogo em
+     test/solo-sem-compilar): a peça vestida para o aquecimento leva os dados da de verdade, sem encostar nela */
+  it('a peça vai ao compilador com os dados dela, e volta com a mesma forma interna de uma que nunca foi', () => {
+    require('node:v8').setFlagsFromString('--allow-natives-syntax'); const mesma = new Function('a', 'b', 'return %HaveSameMap(a, b)');
+    const k = montar(), foram = [], prova = {}, longe = new T.Scene(), compila = k.renderer.compile, novas = () => [caixa(new T.MeshStandardMaterial(), true), new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 3), new T.SkinnedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial())];
+    k.renderer.compile = function (o, ...a) { foram.push(o); return compila.call(this, o, ...a); }; k.renderer.render = palco => { foram.push(palco.children.find(f => f.isMesh)); };
+    const pecas = novas(), irmas = novas(); k.S.add(...pecas); longe.add(...irmas);
+    const c = [{ id: 'a', alvo: () => buffer, prova }]; rodar(k.pw, c); rodar(k.pw, c);
+    pecas.forEach((o, i) => { const v = foram.filter(f => f.geometry === o.geometry); assert.ok(v.length >= 2, 'cenário: a peça não passou pelo compilador e pela prova');
+      for (const f of v) { assert.notEqual(f, o); for (const q of ['id', 'matrixWorld', 'modelViewMatrix', 'normalMatrix', 'position', 'instanceMatrix', 'skeleton', 'bindMatrix']) assert.equal(f[q], o[q], q); assert.deepEqual([f.children.length, f.visible, f.frustumCulled], [0, true, false]); }
+      assert.ok(mesma(o, irmas[i]), `${o.isInstancedMesh ? 'InstancedMesh' : o.type}: ficou com uma forma só dela`); });
+  });
+
   it('a mudança do material vale só durante a compilação', () => {
     const k = montar(), m = new T.MeshStandardMaterial(); m.defines = { CSM_CASCADES: 4 };
     k.S.add(caixa(m));

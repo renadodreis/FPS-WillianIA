@@ -145,6 +145,7 @@ async function bootGame({
      do goto de propósito: chamar setViewport depois do boot RECRIA o contexto
      de execução e apaga o window.QA injetado aqui. null = não chama nada. */
   viewport = null,
+  chromeArgs = [],            // bandeira do navegador que só este arquivo pede (ex.: --js-flags)
   /* true (padrão histórico) = o harness chama G.forceStart() e entrega a
      página JÁ em jogo. false = para no MENU, com window.QA montado do mesmo
      jeito: é o único modo de testar o próprio menu (botão travado, aviso de
@@ -199,7 +200,7 @@ async function bootGame({
       headless: 'new',
       protocolTimeout,
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio',
-        '--window-size=800,600', ...backendArgs()],
+        '--window-size=800,600', ...backendArgs(), ...chromeArgs],
     });
     const page = await browser.newPage();
     // antes de tudo: runtime emulado, polyfill, o que o chamador precisar

@@ -38,7 +38,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não encontrado', timeout: 200000 }, () => {
   let h, p;
   before(async () => {
-    h = await bootGame({ port: 4226, autoStart: false, online: false });
+    h = await bootGame({ port: 4226, autoStart: false, online: false, chromeArgs: ['--js-flags=--allow-natives-syntax'] });
     await h.page.goto('about:blank');   // a da bancada sai: o servidor fica, e a GPU é só da página do jogador
     p = await h.browser.newPage();
     await p.evaluateOnNewDocument(ESPIA);
@@ -77,6 +77,17 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     assert.equal(r.faltava, true, 'o botão só soltou depois da malha inteira');
     assert.deepEqual([r.falta, r.naCena], [false, true], 'o jogo começou e o morro não está na cena');
     assert.ok(r.fatias >= 4 && r.maior <= r.soma * 0.6, `a malha saiu de uma vez: ${JSON.stringify(r)}`);
+  });
+
+  /* objeto que vira protótipo de outro ganha do V8 uma forma interna só dele. O aquecimento vestia cada peça assim: 324
+     formas onde havia 33, e a varredura de matriz e a lista de desenho custavam o dobro em TODO quadro (+1,2 ms de JS;
+     num celular com processador 4× mais lento, de 60 para 46 quadros por segundo). Quem diz a forma é o próprio V8 */
+  it('depois do aquecimento as peças da cena seguem com as poucas formas internas de sempre', async t => {
+    const r = await play(() => { const mesma = new Function('a', 'b', 'return %HaveSameMap(a, b)'), F = []; let nos = 0;
+      window.__MP.scene.traverse(o => { nos++; const f = F.find(x => mesma(x.o, o)); if (f) f.n++; else F.push({ o, n: 1 }); });
+      return { nos, formas: F.length, sozinhas: F.filter(f => f.n === 1).length }; });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.nos > 1500, 'cenário: a cena não está montada'); assert.ok(r.formas <= 80, `${r.formas} formas para ${r.nos} nós, ${r.sozinhas} delas de uma peça só`);
   });
 
   it('se a fila não esvazia, o teto solta o jogo em cerca de 1 s, e o gesto ainda vale', async t => {
