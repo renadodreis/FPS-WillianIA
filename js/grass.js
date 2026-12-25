@@ -5,7 +5,7 @@ import { pistaDoRelevo } from './estrada.js';
 
 export function createGrass(deps) {
   const { CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings = [],
-    cityGrassFactor = null, worldSeed = 424242, rebuildBudget = 6,
+    cityGrassFactor = null, chaoLimpo = null, worldSeed = 424242, rebuildBudget = 6,
     emXR = () => false } = deps;   // sessão de VR: o tapete inteiro em até 3 comandos (ver tapeteUnico)
   /* RNG LOCAL por chunk: (seed, cx, cz) → mesmo conteúdo SEMPRE — preencher,
      reciclar, sair e voltar produz exatamente as mesmas matrizes/fases/cores,
@@ -25,6 +25,14 @@ export function createGrass(deps) {
   const SIZE = CFG.GRASS_CHUNK_SIZE;
   const PER_CHUNK = Math.floor(CFG.GRASS_TOTAL / (N * N));
   const PATCH_RADIUS = (N / 2) * SIZE;              // raio do tapete de grama
+  /* LÂMINA VIVA. Onde o mato não nasce (rua, sala, asfalto, castelo, lago) a
+     lâmina é "zerada" na altura, mas a LARGURA e a curvinha dela ficam: 10 × 18 cm
+     de verde deitados no chão e empurrados pelo vento — as lascas verdes no piso
+     dos térreos da cidade. Abaixo deste corte ela não se desenha: some a lasca e
+     somem os triângulos (na rua, 94 % das lâminas em volta estão zeradas).
+     É o mesmo corte da oclusão da retícula (js/oclusao.js) e dos testes: 5 cm de
+     grama não escondem ninguém. */
+  const VIVA = 0.05;
 
   // geometria da lâmina: quad afunilado com leve curvatura, raiz em y=0
   function bladeGeometry(segmentos = 4) {
@@ -181,8 +189,8 @@ export function createGrass(deps) {
       uniform float uPatchRadius;
       #ifdef TAPETE_UNICO
         /* x = camada do pedaço na textura, y = desconto para gl_InstanceID virar
-           o índice da lâmina DENTRO do pedaço (o atributo anda de pedaço em
-           pedaço, não de lâmina em lâmina) */
+           o índice da lâmina DENTRO do pedaço (o atributo anda de fatia em
+           fatia, não de lâmina em lâmina) */
         attribute vec2 aPedaco;
         uniform highp usampler2DArray uLaminas;
         float aPhase, aTrack; vec3 aTint;
@@ -256,6 +264,10 @@ export function createGrass(deps) {
         float edgeFade = 1.0 - smoothstep(uPatchRadius * 0.72, uPatchRadius * 0.97, dCam);
         transformed.y *= edgeFade;
         transformed.x *= edgeFade;
+        #ifdef TAPETE_UNICO
+          // a última fatia do pedaço leva junto algumas lâminas zeradas: elas não pintam
+          transformed.x *= step(${VIVA.toFixed(3)}, length(eixoY));
+        #endif
 
         vec4 wpos = instanceWorld * vec4(transformed, 1.0);
 
@@ -350,11 +362,13 @@ export function createGrass(deps) {
     /* a clareira longe demais para tocar este pedaço sai da conta UMA vez, e não
        por lâmina (a folga passa da meia diagonal do pedaço) */
     const clareiras = clearings.filter(c => Math.hypot(wx - c.x, wz - c.z) < (c.r || 4.5) + SIZE);
+    // e a pegada das construções também (null na maior parte do mapa)
+    const limpo = chaoLimpo && chaoLimpo.pedaco(wx, wz, SIZE / 2);
     let minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i < PER_CHUNK; i++) {
+    let vivas = 0, zeradas = PER_CHUNK;                // as vivas enchem do começo; as zeradas, do fim
+    for (let n = 0; n < PER_CHUNK; n++) {
       const lx = r(-SIZE / 2, SIZE / 2);
       const lz = r(-SIZE / 2, SIZE / 2);
-      chunk.roots[i * 2] = lx; chunk.roots[i * 2 + 1] = lz;
       // raiz na superfície CANÔNICA (a mesma da malha/física) + fatores centrais
       const y = heightAt(wx + lx, wz + lz);
       minY = Math.min(minY, y); maxY = Math.max(maxY, y);
@@ -397,6 +411,13 @@ export function createGrass(deps) {
       for (const c of clareiras) {
         if (Math.hypot(wx + lx - c.x, wz + lz - c.z) < (c.r || 4.5)) { s = 0.0001; break; }
       }
+      // dentro de casa não nasce mato, e na volta dela ele cresce de zero (js/chaolimpo.js)
+      if (limpo) {
+        const k = limpo(wx + lx, wz + lz);
+        if (k < 1) s = Math.max(s * k, 0.0001);
+      }
+      const i = s < VIVA ? --zeradas : vivas++;
+      chunk.roots[i * 2] = lx; chunk.roots[i * 2 + 1] = lz;
       dummy.scale.set(r(0.8, 1.25), s, 1);
       dummy.updateMatrix();
       chunk.mesh.setMatrixAt(i, dummy.matrix);
@@ -412,6 +433,8 @@ export function createGrass(deps) {
     phase.needsUpdate = true;
     tint.needsUpdate = true;
     chunk.mesh.instanceMatrix.needsUpdate = true;
+    chunk.vivas = vivas;
+    chunk.mesh.visible = vivas > 0;                    // pedaço todo na rua: nem entra na lista do quadro
     /* CULLING: a esfera tem que ser a do MESH, não a da geometria. O three
        r185 (Frustum.intersectsObject) usa `object.boundingSphere` sempre que
        a propriedade existe — e InstancedMesh a define. Deixá-la nula fazia o
@@ -459,6 +482,9 @@ export function createGrass(deps) {
      sendo PER_CHUNK para todo mundo que lê contagem de lâmina — inclusive o
      vigia anti-trapaça do scripts/soak.js e o test/grass-decor.test.js.
 
+     Pelo mesmo caminho saem as lâminas ZERADAS (ver VIVA): `fillChunk` põe as
+     vivas na frente e o desenho para nelas.
+
      A distância é medida em XZ contra o QUADRADO do chunk (a raiz mais
      próxima possível). A do shader é 3D, portanto SEMPRE maior ou igual: o
      corte erra para o lado de desenhar demais, nunca de esconder grama. */
@@ -485,9 +511,12 @@ export function createGrass(deps) {
   function distanciaAoPedaco(p, x, z) {
     return Math.hypot(Math.max(0, Math.abs(x - p.x) - SIZE / 2), Math.max(0, Math.abs(z - p.z) - SIZE / 2));
   }
-  function instalarCorteDeFade(mesh) {
+  function instalarCorteDeFade(chunk) {
+    const { mesh } = chunk;
     mesh.onBeforeRender = (renderer, cena, camera) => {
-      if (corteLigado && foraDoFade(mesh, camera)) { mesh.count = 0; cortesNoFrame++; }
+      const fora = corteLigado && foraDoFade(mesh, camera);
+      mesh.count = fora ? 0 : chunk.vivas;
+      if (fora) cortesNoFrame++;
     };
     mesh.onAfterRender = () => { mesh.count = PER_CHUNK; };
   }
@@ -501,8 +530,8 @@ export function createGrass(deps) {
     const mesh = new THREE.InstancedMesh(geo, material, PER_CHUNK);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = true;   // culling por chunk
-    instalarCorteDeFade(mesh);   // e o corte do que o shader já apaga (ver acima)
-    const chunk = { mesh, cx: 99999, cz: 99999, roots: new Float32Array(PER_CHUNK * 2), nivel: 0 };
+    const chunk = { mesh, cx: 99999, cz: 99999, roots: new Float32Array(PER_CHUNK * 2), vivas: 0, nivel: 0 };
+    instalarCorteDeFade(chunk);  // e o corte do que o shader já apaga (ver acima)
     legacyConsume(cx, cz); // preserva o consumo do stream seedado (ver comentário)
     fillChunk(chunk, cx, cz);
     scene.add(mesh);
@@ -552,16 +581,20 @@ export function createGrass(deps) {
 
      As lâminas dos 169 pedaços moram numa textura, uma camada por pedaço; o
      desenho é instanciado e só com os pedaços do quadro: `aPedaco` anda de
-     PER_CHUNK em PER_CHUNK lâminas (o divisor do atributo) e diz a camada. Quem
-     entra na lista é decidido pela MESMA esfera e pelo MESMO corte de borda dos
-     pedaços soltos — mesma grama, mesma altura, mesmo alcance, mesma sombra de
-     vento. Lâmina a menos aqui seria wallhack contra quem está agachado, e
-     test/grama-tapete.test.js compara as duas pixel a pixel.
+     FATIA em FATIA lâminas (o divisor do atributo) e diz a camada. Quem entra na
+     lista é decidido pela MESMA esfera e pelo MESMO corte de borda dos pedaços
+     soltos — mesma grama, mesma altura, mesmo alcance, mesma sombra de vento — e
+     de cada pedaço entram só as fatias que têm lâmina viva (as vivas vêm na
+     frente; as zeradas que sobram na última, o shader apaga). Lâmina a menos aqui
+     seria wallhack contra quem está agachado, e test/xr-lote-cena.test.js compara
+     as duas pixel a pixel.
 
      Os pedaços continuam na cena, visíveis, e são a fonte da verdade: a oclusão
      da retícula e os testes leem deles. Em VR só a camada (`layers`) muda. */
   function criarTapete() {
     const LARG = 64, ALT = Math.ceil(PER_CHUNK * 2 / LARG), T = LARG * ALT * 4;
+    let FATIA = Math.min(64, PER_CHUNK);     // o pedaço se divide em fatias iguais: 1005 = 15 × 67
+    while (PER_CHUNK % FATIA) FATIA++;
     const dados = new Uint32Array(T * chunks.length), flut = new Float32Array(dados.buffer);
     const tex = new THREE.DataArrayTexture(dados, LARG, ALT, chunks.length);
     tex.format = THREE.RGBAIntegerFormat; tex.type = THREE.UnsignedIntType; tex.internalFormat = 'RGBA32UI';
@@ -582,7 +615,8 @@ export function createGrass(deps) {
     function copiar(ch) {
       const k = chunks.indexOf(ch), M = ch.mesh.instanceMatrix.array, g = ch.mesh.geometry.attributes;
       const F = g.aPhase.array, C = g.aTint.array, R = g.aTrack.array, ox = ch.mesh.position.x, oz = ch.mesh.position.z;
-      for (let i = 0, m = 0, d = T * k; i < PER_CHUNK; i++, m += 16, d += 8) {
+      const fim = Math.ceil(ch.vivas / FATIA) * FATIA;     // o que nunca se desenha não se copia
+      for (let i = 0, m = 0, d = T * k; i < fim; i++, m += 16, d += 8) {
         flut[d] = M[m + 12] + ox; flut[d + 1] = M[m + 13]; flut[d + 2] = M[m + 14] + oz; flut[d + 3] = R[i];
         // o eixo Y vai ×16: a lâmina colapsada tem 0,0001 m e cairia no subnormal da meia precisão
         dados[d + 4] = par(M[m], M[m + 1]);
@@ -595,7 +629,7 @@ export function createGrass(deps) {
     }
     function copiarTrilha(ch) {
       const k = chunks.indexOf(ch), R = ch.mesh.geometry.attributes.aTrack.array;
-      for (let i = 0, d = T * k + 3; i < PER_CHUNK; i++, d += 8) flut[d] = R[i];
+      for (let i = 0, d = T * k + 3; i < ch.vivas; i++, d += 8) flut[d] = R[i];
       subir(k);
     }
     for (const ch of chunks) copiar(ch);
@@ -608,7 +642,7 @@ export function createGrass(deps) {
       geo.setIndex(src.index);
       geo.setAttribute('position', src.attributes.position);
       geo.setAttribute('uv', src.attributes.uv);
-      const pedaco = new THREE.InstancedBufferAttribute(new Float32Array(chunks.length * 2), 2, false, PER_CHUNK);
+      const pedaco = new THREE.InstancedBufferAttribute(new Float32Array(chunks.length * PER_CHUNK / FATIA * 2), 2, false, FATIA);
       pedaco.setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aPedaco', pedaco);
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4);
@@ -638,20 +672,24 @@ export function createGrass(deps) {
         esf.center.copy(ch.mesh.boundingSphere.center).add(p); esf.radius = ch.mesh.boundingSphere.radius;
         if (!fr.intersectsSphere(esf)) continue;
         ch.perto = (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz);
-        ch.fatia = k;
+        ch.camada = k;
         niveis[ch.nivel].lista.push(ch);
       }
       for (const n of niveis) {
         n.lista.sort((a, b) => a.perto - b.perto);
         const A = n.pedaco.array;
-        let mudou = false;
-        for (let i = 0; i < n.lista.length; i++) {
-          const f = n.lista[i].fatia;
-          if (A[i * 2] !== f || A[i * 2 + 1] !== -i * PER_CHUNK) { A[i * 2] = f; A[i * 2 + 1] = -i * PER_CHUNK; mudou = true; }
+        let mudou = false, i = 0;                          // i: a fatia dentro do comando
+        for (const ch of n.lista) for (let l = 0; l < ch.vivas; l += FATIA, i++) {
+          if (A[i * 2] === ch.camada && A[i * 2 + 1] === l - i * FATIA) continue;
+          A[i * 2] = ch.camada; A[i * 2 + 1] = l - i * FATIA; mudou = true;
         }
-        if (mudou) n.pedaco.needsUpdate = true;
-        n.geo.instanceCount = n.lista.length * PER_CHUNK;
-        n.malha.visible = n.lista.length > 0;
+        if (mudou) {                                       // sobe só o que o quadro usa
+          const r = n.pedaco.updateRanges[0];
+          if (r) r.count = Math.max(r.count, i * 2); else n.pedaco.addUpdateRange(0, i * 2);
+          n.pedaco.needsUpdate = true;
+        }
+        n.geo.instanceCount = i * FATIA;
+        n.malha.visible = i > 0;
       }
     }
     return { raiz, copiar, copiarTrilha, listar, niveis };
@@ -790,7 +828,7 @@ export function createGrass(deps) {
       const abx = (x1 - ox) - ax, abz = (z1 - oz) - az;
       const ab2 = abx * abx + abz * abz || 1e-6;
       let dirty = false;
-      for (let i = 0; i < PER_CHUNK; i++) {
+      for (let i = 0; i < ch.vivas; i++) {
         const px = ch.roots[i * 2] - ax, pz = ch.roots[i * 2 + 1] - az;
         let t = (px * abx + pz * abz) / ab2;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -858,6 +896,7 @@ export function createGrass(deps) {
        zerar antes de medir o que a grama cobre (senão mede grama velha) */
     get pendentes() { return pending.length; },
     debugLod, debugAneis, debugBladeShapes, debugForceLod, debugCorteDeFade, debugCortes,
+    chaoLimpo,   // QA: o teste esvazia a lista das pegadas para comparar com e sem
     /* QA: `false` volta aos pedaços soltos dentro da sessão, para o A/B */
     debugTapete(sim) { tapeteLiberado = sim !== false; },
     get tapete() { return tapete && { ligado: tapeteLigado, niveis: tapete.niveis.map(n => n.lista.length) }; } };
