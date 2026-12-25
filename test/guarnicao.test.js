@@ -214,5 +214,6 @@ describe('Guarnição do morro', () => {
     P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0; P.por(250, 20);
     P.passo(2); assert.equal(P.G.restam, 42); assert.ok(!P.G.dominado && !P.G.alarme.ligado); assert.equal(placar.at(-1), '');
     P.por(440, 22.5); P.passo(12, () => !P.rojoes.length); assert.ok(P.rojoes.length, 'na segunda partida o olheiro não avisa');
+    for (const e of P.G.tropa.slice(0, 22)) deitar(P, e); P.passo(0.6); assert.equal(P.avisos.at(-1).titulo, 'FALTAM 20', 'na segunda partida ninguém conta quantos faltam');
   });
 });
