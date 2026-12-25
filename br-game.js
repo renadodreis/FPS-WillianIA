@@ -1144,14 +1144,16 @@
       if (G.XR.presenting && resumo) MP.centerMsg(resumo, 4000); else if (sourceLabel) MP.centerMsg(sourceLabel, 900);
     }
     let bausMeus = 0;   // os que EU abri: é o que risca o passo do baú (game.js, lerPassos)
-    function tryOpenCrate(denovo) {
-      const c = nearestCrate();
-      if (!c) return;
+    const pedidos = new Set();   // a resposta deles ainda vem: tocar de novo não é outro pedido
+    function tryOpenCrate() { const c = nearestCrate(); if (c && !pedidos.has(c.key)) pedirBau(c, 2); }
+    /* sem resposta em 3 s ela se perdeu, mas o servidor sabe quem abriu e a repete: insiste, esteja o jogador onde estiver */
+    function pedirBau(c, vezes) {
+      pedidos.add(c.key);
       socket.timeout(3000).emit('openChest', { key: c.key }, (err, res) => {
         if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500); return; }
         /* recusado: com a rede engasgada o pedido chega antes da minha posição. Pede mais
            uma vez, como o espólio, em vez de deixar o toque sem resposta */
-        if (err || !res || !res.ok) { if (denovo !== true) setTimeout(() => tryOpenCrate(true), 700); return; }
+        if (err || !res || !res.ok) { if (vezes) setTimeout(pedirBau, 700, c, err ? vezes - 1 : 0); else pedidos.delete(c.key); return; }
         Baus.abrir(c.key);
         bausMeus++;
         applyItems(res.items, 'baú aberto');

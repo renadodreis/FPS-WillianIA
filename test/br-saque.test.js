@@ -93,6 +93,36 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
     console.log(`      cartão na tela por ${(Math.min(...lidos) / 1000).toFixed(1)} s ou mais`); assert.ok(Math.min(...lidos) >= 2000);
   });
 
+  /* a rede ruim, no socket de verdade: o que chega do servidor atrasa, ou fica preso e chega de uma vez, sempre na ordem.
+     Antes: com dois toques, o segundo pedido voltava "já aberto" e a tela dizia BAÚ JÁ SAQUEADO a quem acabara de abri-lo;
+     com a resposta a mais de 3 s, o cliente desistia, pedia de novo, ouvia o mesmo e os itens se perdiam */
+  it('com a rede ruim quem abriu leva o que é dele, uma vez só, e não lê que o baú já foi saqueado', async () => {
+    const R = [], noBau = () => h.play(async () => {
+      const MP = window.__MP, P = MP.player.pos, c = window.__BR_debug.crates.filter(o => !o.opened && o.key !== 'torre').sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))[0], s = Math.sin(c.dado.ry), z = Math.cos(c.dado.ry);
+      await window.__levar(c.x + s * 1.3, window.__game.groundAt(c.x + s * 1.3, c.z + z * 1.3, c.g.position.y + 0.6), c.z + z * 1.3); window.__limpaBolsa(); await new Promise(r => setTimeout(r, 200));
+      if (!window.__rede) {
+        const ws = MP.socket.io.engine.transport.ws, chega = ws.onmessage, emit = MP.socket.emit, diz = MP.centerMsg, V = window.__rede = { ms: 0, presas: null };
+        ws.onmessage = e => { if (V.presas) V.presas.push(e); else if (V.ms) setTimeout(() => chega.call(ws, e), V.ms); else chega.call(ws, e); };
+        V.soltar = () => { const l = V.presas; V.presas = null; for (const e of l) chega.call(ws, e); };
+        MP.socket.emit = function (ev) { if (ev === 'openChest') V.pedidos++; return emit.apply(this, arguments); };
+        MP.centerMsg = function (txt) { V.ditos.push(txt); return diz.apply(this, arguments); };
+      }
+      window.__rede.pedidos = 0; window.__rede.ditos = []; return { key: c.key, ...window.__bolsa() };
+    });
+    const conta = async (nome, a) => {
+      const d = await h.play(k => ({ aberto: window.__BR_debug.crates.find(o => o.key === k).opened, ...window.__bolsa(), novos: window.__cartoes.map(o => o.txt), pedidos: window.__rede.pedidos, ditos: window.__rede.ditos }), a.key), cartoes = d.novos.slice(a.cartoes);
+      R.push({ nome, aberto: d.aberto, pedidos: d.pedidos, ganhou: ganhou(a, d), disse: dito(cartoes), cartoes, saqueado: d.ditos.filter(t => /SAQUEADO/.test(t)).length });
+    };
+    let a = await noBau(); await h.play(() => { window.__rede.ms = 900; });
+    for (let i = 0; i < 2; i++) { await h.page.keyboard.press('e'); await dorme(450); }
+    await dorme(2000); await h.play(() => { window.__rede.ms = 0; }); await dorme(1000); await conta('dois toques, com 0,9 s de atraso', a);
+    a = await noBau(); await h.play(() => { window.__rede.presas = []; });
+    await h.page.keyboard.press('e'); await dorme(3400); await h.play(() => window.__rede.soltar()); await dorme(1500); await conta('a resposta chega 3,4 s depois', a);
+    for (const r of R) console.log(`      ${r.nome}: ${r.pedidos} ${r.pedidos > 1 ? 'pedidos' : 'pedido'}; ${r.aberto ? 'abriu' : 'não abriu'}; ${r.cartoes.join(' | ') || 'nada na bolsa'}`);
+    for (const r of R) { assert.equal(r.saqueado, 0, `${r.nome}: leu que o baú já foi saqueado`); assert.ok(r.aberto && r.cartoes.length, r.nome); assert.deepEqual(r.ganhou, r.disse, r.nome); }
+    assert.deepEqual(R.map(r => r.pedidos), [1, 2]);
+  });
+
   it('o facho do baú vai até 60 m, some ao lado dele, e apaga quando alguém o abre', async () => {
     const r = await h.play(() => {
       const P = window.__MP.player.pos, G = window.__game, volta = P.clone(), L = [...window.__BR_debug.crates].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z));

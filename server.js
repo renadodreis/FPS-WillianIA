@@ -420,7 +420,7 @@ const match = {
   t0: 0,                     // Date.now() do início (nave decola)
   plan: null,                // { ship, zone, boss } enviado a todos
   aliveCount: 0,
-  openedChests: new Set(),
+  openedChests: new Map(),   // chave do baú -> quem o abriu
   drops: new Map(),          // dropId -> { pos, items, taken }
   dropSeq: 0,
   bossHp: 0, bossMaxHp: 0, bossDead: false,
@@ -540,6 +540,11 @@ const WEAPON_TIERS = [ // idx do arsenal: 1=escopeta 0=fuzil 2=DMR 3=bazuca 4=pl
   { rarity: 'épico',    weapon: 2, ammo: 24 },
   { rarity: 'lendário', weapon: 3, ammo: 3 },
 ];
+/* espólio fixo, de quem foi buscar longe: o do golem e o do heliponto da TORRE NEXUS */
+const BAU_FIXO = {
+  boss: [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 160 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'med' }],
+  torre: [{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: 6 }, { type: 'armor', amount: 50 }, { type: 'med' }],
+};
 function rollChest(rng, luck = 0) {
   const items = [];
   const r = rng() + luck;
@@ -1335,7 +1340,7 @@ io.on('connection', socket => {
       plan: match.phase === 'PLAYING' || match.phase === 'ENDED' ? match.plan : null,
       bossHp: match.bossHp, bossMaxHp: match.bossMaxHp, bossDead: match.bossDead, bauDoGolem: match.bauDoGolem,
       baus: bausDaPartida().lista,
-      openedChests: [...match.openedChests],
+      openedChests: [...match.openedChests.keys()],
       drops: [...match.drops.entries()].filter(([, d]) => !d.taken).map(([id, d]) => ({ id, pos: d.pos, items: d.items.length })),
       hostId,
       flags: match.flags,
@@ -1903,24 +1908,20 @@ io.on('connection', socket => {
     // espectador/morto abrindo baú = grief (queima o loot dos vivos)
     if (!p || !p.alive) return cb({ ok: false });
     if (match.phase !== 'PLAYING' || !d || !d.key) return cb({ ok: false });
+    const key = String(d.key).slice(0, 32), dono = match.openedChests.get(key);
+    const itens = () => BAU_FIXO[key] || rollChest(mulberry32((match.seed ^ [...key].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0));
+    // quem já o abriu e pede de novo não recebeu a resposta (o cliente desiste em 3 s): são os mesmos itens, não outro baú
+    if (dono === socket.id) return cb({ ok: true, items: itens() });
     // anti-cheat: ninguém abre 2 baús em menos de 300ms (varredura automatizada)
     const nowC = Date.now();
     if (nowC - (p.lastChest || 0) < 300) return cb({ ok: false });
     p.lastChest = nowC;
-    const key = String(d.key).slice(0, 32);
     // baú lendário só existe depois do GOLEM cair — e só se o GOLEM existe na sala
     if (!bauAoAlcance(p, key)) return cb({ ok: false });
-    if (match.openedChests.has(key)) return cb({ ok: false, opened: true });
-    match.openedChests.add(key);
-    const rng = mulberry32((match.seed ^ [...key].reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7)) >>> 0);
-    // 'torre' = baú do heliponto: recompensa fixa por escalar a TORRE NEXUS
-    const items = key === 'boss'
-      ? [{ type: 'weapon', rarity: 'lendário', weapon: 4, ammo: 160 }, { type: 'armor', amount: 100 }, { type: 'med' }, { type: 'med' }]
-      : key === 'torre'
-        ? [{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: 6 }, { type: 'armor', amount: 50 }, { type: 'med' }]
-        : rollChest(rng);
+    if (dono) return cb({ ok: false, opened: true });
+    match.openedChests.set(key, socket.id);
     socket.broadcast.emit('chestOpened', { key });
-    cb({ ok: true, items });
+    cb({ ok: true, items: itens() });
   });
 
   /* drop de morte: espalha itens no chão, primeiro a pegar leva */

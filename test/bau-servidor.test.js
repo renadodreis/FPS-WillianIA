@@ -73,6 +73,15 @@ describe('Baús da partida no servidor', () => {
     assert.ok(R['a 11 m'].items.length > 0);
   });
 
+  it('quem abriu e não recebeu a resposta pede de novo e leva os mesmos itens; para os outros ele já foi aberto', async t => {
+    const { porta, a, b } = await partida(t), bau = a.init.baus.find(x => x.key.startsWith('c')); let avisos = 0; b.s.on('chestOpened', () => avisos++);
+    await vai(a, bau.x + 1, bau.y, bau.z); await vai(b, bau.x - 1, bau.y, bau.z);
+    const um = await pede(a, 'openChest', { key: bau.key }), dois = await pede(a, 'openChest', { key: bau.key }), outro = await pede(b, 'openChest', { key: bau.key });
+    await vai(a, bau.x + 40, bau.y, bau.z); const longe = await pede(a, 'openChest', { key: bau.key });      // na rede engasgada ele segue andando
+    assert.ok(um.ok && um.items.length); assert.deepEqual([dois, longe], [um, um]); assert.deepEqual(outro, { ok: false, opened: true }); assert.equal(avisos, 1, 'os outros ouviram que ele abriu mais de uma vez');
+    const c = await entra(t, porta); assert.deepEqual(c.init.openedChests, [bau.key], 'quem entra depois recebe a lista de chaves');
+  });
+
   it('com a cidade destruída, o baú da Torre abre no chão onde caiu, e não onde era o telhado', async t => {
     const porta = await servidor(t, { CITY_DESTRUCTION_DELAY_MS: '600', CITY_DESTRUCTION_IMPACT_DELAY_MS: '500' }), a = await entra(t, porta), b = await entra(t, porta);
     a.s.emit('hello', { nick: 'A' }); b.s.emit('hello', { nick: 'B' });
