@@ -307,9 +307,12 @@ describe('menu: SOLO com a sala no ar (Chrome headless)', { skip: !CHROME && 'Ch
         mpAtivo: !!window.__MP_active,
         overlay: getComputedStyle(document.getElementById('overlay')).display,
         aviso: (document.getElementById('menuNotice').textContent || '').trim(),
+        conversa: [...document.querySelectorAll('#brChatLog > *')].map(e => ({ txt: e.textContent, naTela: e.getBoundingClientRect().height > 0 })),
       };
     });
     assert.ok(r.started, 'clique em SOLO com a sala no ar não iniciou a partida');
+    assert.ok(r.conversa.length, 'cenário: a sala não disse nada antes do solo');
+    assert.deepEqual(r.conversa.filter(c => c.naTela), [], 'a conversa da sala ficou na tela do solo');
     assert.equal(r.pausado, false, 'a partida solo começou pausada');
     assert.ok(r.soloOnly, 'a escolha de solo não foi registrada');
     assert.equal(r.conectado, false,

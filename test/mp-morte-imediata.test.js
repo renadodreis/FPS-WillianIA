@@ -107,5 +107,8 @@ describe('Morte que encerra a partida — o perdedor vê a própria queda antes 
       const cabecalho = await h.play(() => ['pausedTagText', 'pausedWarn'].map(id => document.getElementById(id))
         .filter(e => e.getBoundingClientRect().height > 0).map(e => e.textContent));
       assert.deepEqual(cabecalho, [], 'em cima do placar final');
+      // no telefone o mesmo painel mandava "toque na tela para voltar ao jogo", e não há jogo para voltar
+      const noTelefone = await h.play(() => { const C = document.documentElement.classList; C.add('mobile'); try { const e = document.getElementById('pausedComo'); return e.getBoundingClientRect().height > 0 ? e.textContent : ''; } finally { C.remove('mobile'); } });
+      assert.equal(noTelefone, '', 'em cima do placar final, no telefone');
     });
   });

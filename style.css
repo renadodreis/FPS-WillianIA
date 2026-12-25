@@ -374,7 +374,7 @@
     line-height: 1.5; text-shadow: 0 1px 3px rgba(0,0,0,.7);
     background: linear-gradient(90deg, rgba(104,44,6,0.68), rgba(104,44,6,0.14)); }
   #pausedWarn[hidden] { display: none; }
-  html:not(.mobile) #pausedComo { display: none; }   /* no computador quem diz é a linha do ESC */
+  html:not(.mobile) #pausedComo, #pausedComo[hidden] { display: none !important; }   /* no computador quem diz é a linha do ESC */
   @keyframes pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
   #overlay.paused #pausedTag { display: block; }
 

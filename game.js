@@ -256,6 +256,7 @@ function paintMenu() {
   const D = window.__BR_debug, continua = brAoVivo && !(D && D.S.phase === 'ENDED');
   if (ov) ov.classList.toggle('brlive', brAoVivo);
   if (tag) tag.textContent = continua ? '— MENU ABERTO · A PARTIDA CONTINUA —' : brAoVivo ? '' : '— PAUSADO —';
+  document.getElementById('pausedComo').hidden = brAoVivo && !continua;   // acabou: não há jogo para onde voltar
   if (warn) {
     warn.textContent = continua
       ? 'A partida é do servidor: o gás, os tiros e o GOLEM não param enquanto este menu está aberto.'

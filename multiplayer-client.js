@@ -234,6 +234,7 @@
       #brChatLog .sys { color: #9fd8ff; font-style: italic; }
       #brChatLog b { color: #ffd76a; }
       #brChatInput { display: none; margin-top: 5px; pointer-events: auto; }
+      html:not(.brsala) #brChat { display: none; }   /* a conversa é da sala: no solo ficava "Fulano saiu" na tela */
       #brSpect { position: fixed; left: 50%; bottom: 13%; transform: translateX(-50%); z-index: 45;
         background: rgba(8,12,18,.7); border: 1px solid rgba(255,255,255,.16); border-radius: 10px;
         padding: 9px 22px; color: #e8f1f8; font: 14px system-ui, sans-serif; display: none; text-align: center; }
