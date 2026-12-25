@@ -125,16 +125,19 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
       MP.scene.updateMatrixWorld(true); const malhas = []; MP.scene.traverseVisible(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.geometry.isInstancedBufferGeometry && o.name !== 'fuzilDeOuro') malhas.push(o); });
       for (const p of [fuzil, ...itens.map(i => i.root.position)]) { raio.set(new MP.THREE.Vector3(p.x, pe.y + 1.4, p.z), baixo); raio.far = 9; const q = raio.intersectObjects(malhas, false).find(q => q.distance > 1.1); piso.push({ corpo: Math.hypot(p.x - pe.x, p.z - pe.z), piso: q ? pe.y + 1.4 - q.distance - pe.y : -9 }); }
       out.piso = piso; out.tipos = itens.map(i => i.type).sort(); out.soltos = G.Pickups.actives().filter(i => !i.premio && Math.hypot(i.root.position.x - pe.x, i.root.position.z - pe.z) < 8).map(i => i.type); out.fuzil = C.trofeu.malha.visible;
-      out.lido = await K.lido(9); out.missao = K.texto('missionText');
+      out.lido = await K.lido(9); K.ate(0.5); out.missao = K.texto('missionText');
       const bolsa = () => ({ colete: P.armor, kits: G.inventory.medkits, bala: G.arsenal[0].reserve }), tinha = bolsa();
       for (const p of [...itens.map(i => i.root.position.clone()), { ...fuzil }]) { K.por(p.x, pe.y, p.z); K.ate(0.8); }
-      const tem = bolsa(); Object.assign(out, { ganhou: Object.fromEntries(Object.keys(tem).map(k => [k, tem[k] - tinha[k]])), sobrou: G.Pickups.actives().filter(i => i.premio).length, arma: [G.arsenal[0].name, G.arsenal[0].mag, G.arsenal[0].dmg], itens: G.Tela.estado().itens, lista: K.texto('slots').includes('FUZIL DE OURO'), erros: G.errors.length }); P.invulnUntil = 0;
+      const tem = bolsa(); Object.assign(out, { ganhou: Object.fromEntries(Object.keys(tem).map(k => [k, tem[k] - tinha[k]])), sobrou: G.Pickups.actives().filter(i => i.premio).length, arma: [G.arsenal[0].name, G.arsenal[0].mag, G.arsenal[0].dmg], itens: G.Tela.estado().itens, lista: K.texto('slots').includes('FUZIL DE OURO'), erros: G.errors.length });
+      K.por(0, G.groundAt(0, 4, 999), 4); out.calou = K.ate(120, () => !G.Morro.alarme.ligado); K.ate(0.3); out.fora = K.texto('missionText'); P.invulnUntil = 0;
       return out;
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.morto && r.fuzil); assert.deepEqual(r.tipos, ['ammo', 'colete3', 'med']); assert.deepEqual(r.soltos.filter(t => t !== 'ammo'), [], 'além do prêmio, ele largou item de soldado'); assert.equal(r.pontos, 100 + 2500 + 1500, 'abate, chefe e missão');
     for (const p of r.piso) assert.ok(p.corpo > 1 && p.corpo < 6 && Math.abs(p.piso) < 0.15, `caiu a ${p.corpo.toFixed(1)} m dele, com o piso a ${p.piso.toFixed(2)} m`);
-    assert.ok(r.lido['O CHEFE CAIU'] >= 2, `o aviso ficou ${r.lido['O CHEFE CAIU']} s`); assert.ok(r.lido['MISSÃO CONCLUÍDA'] >= 2); assert.match(r.missao, /Mundo livre/);
+    assert.ok(r.lido['O CHEFE CAIU'] >= 2, `o aviso ficou ${r.lido['O CHEFE CAIU']} s`); assert.ok(r.lido['MISSÃO CONCLUÍDA'] >= 2);
+    /* Era 'Mundo livre' já ali dentro. O dono pediu o objetivo do morro no painel enquanto se está nele: faltam os três que `sozinho` deixou */
+    assert.equal(r.missao, 'Cace os 3 que faltam no morro'); assert.ok(r.calou !== null, 'cenário: o alarme não se calou'); assert.match(r.fora, /Mundo livre/, 'a missão acabou, e fora do morro o painel não diz');
     assert.equal(r.ganhou.colete, 150); assert.equal(r.ganhou.kits, 2); assert.ok(r.ganhou.bala >= 90 + 45 && !r.sobrou); assert.deepEqual(r.arma, ['FUZIL DE OURO', 45, 31]); assert.ok(r.lista, 'a lista de armas não o diz');
     assert.ok(r.itens.includes('FUZIL DE OURO'), r.itens.join(' | ')); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
