@@ -24,9 +24,15 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const sharp = require('sharp');
 const { CHROME, bootGame, startBRMatch } = require('./helpers/harness.js');
-const { sleep, TELAS, celular, criarDedos, instalarTela, virar } = require('./helpers/toque.js');
+const { sleep, TELAS, celular, criarDedos, instalarTela, virar, margens } = require('./helpers/toque.js');
 
 const V = TELAS['844x390'];
+/* o iPhone deitado perde 44 a 59 px de CADA lado e 21 embaixo; em pé, aberto pela
+   tela de início, 47 em cima e 34 embaixo */
+const ENTALHES = {
+  'entalhe 844x390': [V, { left: 47, right: 47, bottom: 21 }], 'entalhe 932x430': [{ width: 932, height: 430 }, { left: 59, right: 59, bottom: 21 }],
+  'entalhe 812x375': [{ width: 812, height: 375 }, { left: 44, right: 44, bottom: 21 }], 'entalhe 390x844': [TELAS['390x844'], { top: 47, bottom: 34 }],
+};
 
 /* roda na página */
 function instalar() {
@@ -39,6 +45,8 @@ function instalar() {
     :where(.ganho) { color: #fff; background: rgba(8,12,18,.78); font-size: 15px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; border-left: 4px solid; padding: 4px 11px; }
     :where(html.mobile) .ganho { font-size: 12px; padding: 3px 8px; }`;   // o cartão de js/avisosdetela.js, nas medidas dele
   document.head.appendChild(css);
+  const canto = document.createElement('i'); canto.id = 'cantoTeste';   // onde a margem do aparelho começa
+  canto.style.cssText = 'position:fixed;left:env(safe-area-inset-left,0px);top:env(safe-area-inset-top,0px)'; document.body.append(canto);
   /* os itens ganhos são de js/avisosdetela.js; aqui interessa o LUGAR deles, que
      no index.html vem antes do #brToast (o style.css conta com isso) */
   if (!$('itensGanhos')) { const e = document.createElement('div'); e.id = 'itensGanhos'; e.style.cssText = 'position:fixed;display:flex;flex-wrap:wrap'; if ($('brToast')) $('brToast').before(e); else document.body.append(e); }
@@ -58,17 +66,20 @@ function instalar() {
       const h = $('brHint'); if (h && /NA NAVE/.test(h.innerText)) h.style.display = 'none';
       G.Inventario.fechar(); G.Touch.leque(false);
     },
-    /* tudo o que o jogo pode dizer AO MESMO TEMPO, nos textos mais longos */
+    /* tudo o que o jogo pode dizer AO MESMO TEMPO, nos textos mais compridos que ele
+       escreve de verdade (a missão, a fala e o prêmio do dono do morro, o olheiro) */
     cheio(on) {
       const ig = $('itensGanhos'), br = document.documentElement.classList.contains('brsala');
       document.documentElement.classList.toggle('comChefe', on);
-      ig.innerHTML = on ? ['+60 munição', '+2 kits médicos', '+2 granadas', 'ARMADURA DO GUARDIÃO +150'].map(t => `<span class="ganho">${t}</span>`).join('') : '';
+      ig.innerHTML = on ? ['+120 munição', '+2 kits médicos', '+2 granadas', 'ARMADURA DO GUARDIÃO +150'].map(t => `<span class="ganho">${t}</span>`).join('') : '';
       ig.classList.toggle('show', on); ig.style.opacity = on ? 1 : 0;
       $('morroInfo').textContent = 'MORRO DO VAGALUME · FALTAM 34'; $('morroInfo').hidden = !on || br;   // o morro é do solo
       $('procurado').dataset.nivel = '5'; $('procurado').hidden = !on;
+      $('missionText').textContent = on ? 'Invada o Morro do Vagalume e elimine o chefe' : 'Elimine 6 inimigos';
       if (!on) return;
-      MP.showBanner('COLOSSO DERROTADO<small>PLASMA desbloqueada · +2500</small>', 60000);
-      MP.centerMsg('Colete +25 · Kit médico · 60 munição', 60000);
+      MP.showBanner(br ? 'GOLEM ELIMINADO<small>o baú lendário está no facho dourado</small>'
+        : '“QUEM DEIXOU ESSE AÍ SUBIR?”<small>DONO DO MORRO · primeiro quebre o colete · dois seguranças a caminho</small>', 60000);
+      MP.centerMsg(br ? 'Partida em andamento — você entra na próxima!' : 'Olheiro calado: faltam 5 para subir sem foguete', 60000);
       for (let i = 0; i < 5; i++) MP.addKillFeed(`<b>Recruta123${i}</b> ☠ BotDoServidor${i}`);
       if (br) {
         $('brToast').innerHTML = '<div class="rar-raro">🔫 ESCOPETA "TROVÃO" · raro</div><div>📦 +30 munição</div><div>✚ kit médico</div>';
@@ -95,9 +106,12 @@ const defeitos = c => [...c.pequenos.map(x => `alvo pequeno: ${x}`), ...c.bate.m
 
 /* passa pelas telas, põe cada estado e confere; devolve os defeitos */
 async function percorrer(h, d, telas, estados) {
-  const ruins = [];
+  const ruins = [], cdp = await h.page.target().createCDPSession();
   for (const nome of telas) {
-    await virar(h, d, TELAS[nome]);
+    const [vp, margem] = ENTALHES[nome] || [TELAS[nome]];
+    await margens(cdp, margem); await virar(h, d, vp);
+    const canto = await h.play(() => { const r = document.getElementById('cantoTeste').getBoundingClientRect(); return [r.left, r.top]; });
+    assert.deepEqual(canto, margem ? [margem.left || 0, margem.top || 0] : [0, 0], `cenário: a margem de ${nome} não entrou`);
     for (const [est, por, tirar] of estados) {
       await h.play(() => { window.CENA.limpar(); window.CENA.base(); }); await sleep(120);
       await por(); await sleep(260);
@@ -107,6 +121,7 @@ async function percorrer(h, d, telas, estados) {
       if (tirar) { await tirar(); await sleep(200); }
     }
   }
+  await margens(cdp);
   return ruins;
 }
 const voltar = async (h, d) => { await h.page.setViewport(celular(V)); await sleep(350); for (let i = 0; i < 4 && await h.play(() => window.__game.state.paused); i++) { await d.tap(19, 420, 60); await sleep(300); } };
@@ -144,6 +159,18 @@ describe('campo de visão no celular: solo', { skip: !CHROME && 'Chrome não enc
       ['leque', () => tocar('.tcBtn[data-act="swap"]')],
     ]);
     t.diagnostic(`${Object.keys(TELAS).length * 9} telas conferidas`);
+    assert.deepEqual(ruins, [], ruins.join('\n'));
+  });
+
+  it('com o entalhe do iPhone, deitado e em pé, vale o mesmo', async t => {
+    const ruins = await percorrer(h, d, Object.keys(ENTALHES), [
+      ['a pé', async () => {}],
+      ['tudo aceso', () => play(() => window.CENA.cheio(true))],
+      ['tudo aceso ao lado do carro', async () => { await noCarro(); await play(() => window.CENA.cheio(true)); }],
+      ['bandeja com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="inv"]'); }],
+      ['leque com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="swap"]'); }],
+    ]);
+    t.diagnostic(`${Object.keys(ENTALHES).length * 5} telas conferidas`);
     assert.deepEqual(ruins, [], ruins.join('\n'));
   });
 
@@ -191,6 +218,18 @@ describe('campo de visão no celular: Battle Royale', { skip: !CHROME && 'Chrome
       ['leque com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="swap"]'); }],
     ]);
     t.diagnostic(`${Object.keys(TELAS).length * 7} telas conferidas`);
+    assert.deepEqual(ruins, [], ruins.join('\n'));
+  });
+
+  it('com o entalhe do iPhone, deitado e em pé, vale o mesmo', async t => {
+    const ruins = await percorrer(h, d, Object.keys(ENTALHES), [
+      ['no baú', noBau],
+      ['tudo aceso', () => play(() => window.CENA.cheio(true))],
+      ['tudo aceso no baú', async () => { await noBau(); await play(() => window.CENA.cheio(true)); }],
+      ['tudo aceso ao lado do carro', async () => { await play(() => { window.__game.teleportToCar(); }); await play(() => window.CENA.cheio(true)); }],
+      ['bandeja com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="inv"]'); }],
+    ]);
+    t.diagnostic(`${Object.keys(ENTALHES).length * 5} telas conferidas`);
     assert.deepEqual(ruins, [], ruins.join('\n'));
   });
 
