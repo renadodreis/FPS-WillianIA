@@ -290,14 +290,14 @@ export function createEnemies(deps) {
   const _eFrom = new THREE.Vector3(), _eTo = new THREE.Vector3(), _eDir = new THREE.Vector3();
   /* O RISCO DA BALA para antes do olho. Ele tem 2,5 cm: a meio metro da câmera era uma
      faixa laranja atravessando a tela, em todo tiro que vinha de frente. O que passa ao
-     lado (a contenção, a 1,2 m) continua passando inteiro */
+     lado (a contenção, a 1,2 m) continua passando inteiro. À queima-roupa fica só o clarão */
   const RENTE = 1.1, PARA_A = 2.2, _eR = new THREE.Vector3(), _eRumo = new THREE.Vector3();
   function risco(de, ate) {
     _eRumo.copy(ate).sub(de); let L = _eRumo.length(); _eRumo.divideScalar(L || 1);
     _eR.copy(olhoDoJogador(_pOlho)).sub(de);
     const ao = _eR.dot(_eRumo), fora2 = _eR.lengthSq() - ao * ao;
-    if (ao > 0 && fora2 < RENTE * RENTE) L = Math.min(L, Math.max(0.4, ao - Math.sqrt(PARA_A * PARA_A - fora2)));
-    FX.spawnTracer(de, _eR.copy(de).addScaledVector(_eRumo, L), 0xff8866);
+    if (ao > 0 && fora2 < RENTE * RENTE) L = Math.min(L, ao - Math.sqrt(PARA_A * PARA_A - fora2));
+    if (L > 0.4) FX.spawnTracer(de, _eR.copy(de).addScaledVector(_eRumo, L), 0xff8866);
   }
   function enemyFire(e) {
     e.flashT = 0.06;
@@ -547,7 +547,7 @@ export function createEnemies(deps) {
       const px = g.position.x, pz = g.position.z, py = g.position.y, naLaje0 = !!(e.plan && e.plan.floorY !== undefined);
       e.passo.yaw = e.yaw;
       const como = { olhar: aiming || (sees && !M) ? rumoP : olhar, r: 0.42, h: 1.9, giro: e.heavy ? 1.9 : e.fsm === 'PATRULHA' ? 3 : 6,
-        chega: M ? ordem.chega : e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null, queda: M ? ordem.queda : 0, segue: !!M && ordem.segue, trilho: !!M && ordem.trilho, espaco: M ? ordem.espaco : 1 };
+        chega: M ? ordem.chega : e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null, queda: M ? ordem.queda : 0, segue: !!M && ordem.segue, trilho: !!M && ordem.trilho, espaco: M ? ordem.espaco : 1, evita: alcancavel() ? player.pos : null };
       // o pensamento de longe vale 0,2 s: em passos de 0,1, senão o corpo salta para o outro lado da parede fina
       for (let s = q; s > 1e-6; s -= 0.1) passo.andar(e.passo, g.position, moveTarget, moveSpeed, Math.min(s, 0.1), como);
       e.preso = e.passo.preso;

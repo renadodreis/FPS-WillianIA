@@ -24,6 +24,7 @@ const VISTA_M = 3.2;                         // até onde o desvio olha
 const N = 48, CEL = 0.7;                     // grade da rota: 33,6 m de lado
 const SUBIDA_MAX = 1.2;                      // tangente do barranco que não se sobe (50°)
 const ANDAR_M = 1.2;                         // daí para cima o destino está em outro andar
+const BRACO_M = 1.2;                         // até onde um soldado chega de quem ele caça
 const CONFERE_S = 0.25;                      // de quanto em quanto tempo quem está parado olha o chão, a parede e o vizinho
 
 /* BUSCAR ROTA custa até 4,3 ms, e trinta soldados travados no mesmo beco pediam no
@@ -192,8 +193,9 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
      pula da beirada, nem empurrado; sem ele vale a regra do barranco.
      `segue`: o ponto é de passagem (nó de rota): não freia para chegar nele.
      `espaco`: quanto do empurrão dos outros ele sente. Quem vem por um beco passa por
-     quem está parado na esquina, e é o parado que se encolhe. */
-  function andar(c, p, destino, vel, dt, { olhar = null, r = 0.35, h = 1.8, chega = 0.5, giro = 5, acel = 9, vizinhos = null, eu = null, piso = null, trilho = false, queda = 0, segue = false, espaco = 1 } = {}) {
+     quem está parado na esquina, e é o parado que se encolhe.
+     `evita`: os pés de quem ele não atravessa (o jogador). Quem morde não passa isto. */
+  function andar(c, p, destino, vel, dt, { olhar = null, r = 0.35, h = 1.8, chega = 0.5, giro = 5, acel = 9, vizinhos = null, eu = null, piso = null, trilho = false, queda = 0, segue = false, espaco = 1, evita = null } = {}) {
     if (dt <= 0) return c;
     c.relogio += dt;
     let quer = 0;
@@ -254,6 +256,15 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
       if (d2 > 1.7 * 1.7 || d2 < 1e-6 || Math.abs(p.y - q.y) > 2) continue;
       const d = Math.sqrt(d2), f = (1.7 - d) / 1.7 * 3 * espaco;
       vx += ex / d * f; vz += ez / d * f;
+    }
+    /* o corpo do jogador é uma quina macia: quanto mais perto, mais devagar se chega, e a
+       menos de BRACO_M só se sai ou se contorna */
+    if (evita && Math.abs(p.y - evita.y) < 1.8) {
+      const ex = p.x - evita.x, ez = p.z - evita.z, d = Math.hypot(ex, ez);
+      if (d < BRACO_M + 1 && d > 1e-3) {
+        const sai = (BRACO_M - d) * 4 - (vx * ex + vz * ez) / d;
+        if (sai > 0) { vx += ex / d * sai; vz += ez / d * sai; }
+      }
     }
     const ax = vx - c.vx, az = vz - c.vz, a = Math.hypot(ax, az), am = acel * dt;
     if (a > am) { c.vx += ax / a * am; c.vz += az / a * am; } else { c.vx = vx; c.vz = vz; }

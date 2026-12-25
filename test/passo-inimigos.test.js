@@ -93,6 +93,17 @@ describe('Passo do inimigo', () => {
     p.x = 5; p.y = 3; P.andar(c, p, null, 0, DT); assert.ok(p.y < 3, 'posto noutro lugar, não olhou o chão na hora');
   });
 
+  /* o guarda da praça passava por dentro de quem parava no posto dele: a 25 cm da câmera */
+  it('contorna o jogador a um braço dele, e se afasta quando é ele quem chega', async () => {
+    const A = await pista(), p = { x: 0, y: 0, z: 0 }, eu = { x: 0.05, y: 0, z: 5 }; let perto = 9;
+    const r = correr(A, p, { x: 0, z: 10 }, { s: 12, vel: 2.6, o: { evita: eu }, aCada: q => { perto = Math.min(perto, Math.hypot(q.x - eu.x, q.z - eu.z)); } });
+    assert.ok(perto > 1, `passou a ${perto.toFixed(2)} m`); assert.ok(r.chegou > 0, `não passou por ele: parou em (${p.x.toFixed(1)}; ${p.z.toFixed(1)})`);
+    for (let i = 0; i < 60; i++) A.P.andar(A.c, p, null, 0, DT, { evita: eu });
+    eu.x = p.x + 0.3; eu.z = p.z; for (let i = 0; i < 90; i++) A.P.andar(A.c, p, null, 0, DT, { evita: eu });
+    const d = Math.hypot(p.x - eu.x, p.z - eu.z); assert.ok(d > 1, `o jogador encostou e ele ficou a ${d.toFixed(2)} m`);
+    eu.y = 3.4; p.x = eu.x; p.z = eu.z; const x = p.x; for (let i = 0; i < 60; i++) A.P.andar(A.c, p, null, 0, DT, { evita: eu }); assert.equal(p.x, x, 'fugiu de quem está no andar de cima');
+  });
+
   it('dois indo ao mesmo ponto não viram um só', async () => {
     const A = await pista(), B = await pista(); const mk = (x) => ({ alive: true, group: { position: { x, y: 0, z: 0 } } });
     const a = mk(-0.3), b = mk(0.3), v = [a, b];

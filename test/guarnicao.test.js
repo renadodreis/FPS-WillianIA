@@ -19,16 +19,18 @@ const LONGE = { x: 380, z: 25 }, ASFALTO = [430, 22.5];
 const deitar = (P, e) => e.damage(1e4, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), true);
 const papel = (P, q) => P.G.tropa.filter(e => e.guarda.papel === q);
 const dano = P => P.golpes.reduce((a, g) => a + g[1], 0);
-/* conta a cada quadro quem saiu do morro, quem está no ar e quem está preso há mais de 5 s */
+/* conta a cada quadro quem saiu do morro, quem está no ar e quem está preso há mais de 5 s.
+   No ar é o voo mais comprido, não a soma: descer um degrau de 0,6 m leva 0,2 s, e quem
+   briga na boca de uma escada desce vários */
 function fiscal(P) {
-  const F = { fora: new Set(), ar: new Map(), preso: new Map(), vindo: 0, atirando: 0 };
+  const F = { fora: new Set(), ar: new Map(), voo: new Map(), preso: new Map(), vindo: 0, atirando: 0 };
   F.olhar = (t, dt) => {
     let vindo = 0, atira = 0;
     for (const e of P.G.tropa) {
       if (!e.alive) continue;
       const p = e.group.position;
       if (!M.dentro(p.x, p.z, 4)) F.fora.add(e.name);
-      if (Math.abs(p.y - P.groundAt(p.x, p.z, p.y + 0.3)) > 0.35) F.ar.set(e.name, (F.ar.get(e.name) || 0) + dt);
+      F.voo.set(e, Math.abs(p.y - P.groundAt(p.x, p.z, p.y + 0.3)) > 0.35 ? (F.voo.get(e) || 0) + dt : 0); F.ar.set(e.name, Math.max(F.ar.get(e.name) || 0, F.voo.get(e)));
       if (e.preso) F.preso.set(e.name, (F.preso.get(e.name) || 0) + dt);
       if (e.guarda.caca) vindo++;
       if ((e.avisoAte || e.burstLeft) && !e.contem) atira++;
@@ -134,9 +136,10 @@ describe('Guarnição do morro', () => {
   });
 
   /* o traço da bala tem 2,5 cm: rente ao olho vira uma faixa de lado a lado da tela */
-  it('o risco da bala para antes do olho, e o que passa ao lado continua passando', async () => {
-    const P = await noMorro(M, { semente: 3, onde: { x: 485, z: 27.6 } }), olho = P.player.pos.clone(), L = new P.THREE.Line3(), q = new P.THREE.Vector3(); olho.y += 1.62;
-    P.passo(25); assert.ok(P.golpes.length > 5 && P.tracos.length > 20, `cenário: ${P.golpes.length} golpes em ${P.tracos.length} tiros`);
+  it('o risco da bala para antes do olho, o que passa ao lado continua passando, e ninguém passa por dentro dele', async () => {
+    const P = await noMorro(M, { semente: 3, onde: { x: 485, z: 27.6 } }), olho = P.player.pos.clone(), L = new P.THREE.Line3(), q = new P.THREE.Vector3(); olho.y += 1.62; let colado = 9;
+    P.passo(25, () => { for (const e of P.G.tropa) { const p = e.group.position; if (e.alive && Math.abs(p.y - P.player.pos.y) < 1.5) colado = Math.min(colado, Math.hypot(p.x - P.player.pos.x, p.z - P.player.pos.z)); } });
+    assert.ok(colado > 0.9, `um guarda chegou a ${colado.toFixed(2)} m do meio dele`); assert.ok(P.golpes.length > 5 && P.tracos.length > 20, `cenário: ${P.golpes.length} golpes em ${P.tracos.length} tiros`);
     const perto = P.tracos.map(r => L.set(r.a, r.b).closestPointToPoint(olho, true, q).distanceTo(olho)), passou = P.tracos.filter((r, i) => perto[i] < 2.4 && L.set(r.a, r.b).closestPointToPointParameter(olho, false) < 0.95);
     assert.ok(Math.min(...perto) > 1, `risco a ${Math.min(...perto).toFixed(2)} m do olho`); assert.ok(passou.length > 2, `só ${passou.length} balas passaram ao lado`);
   });
@@ -183,7 +186,7 @@ describe('Guarnição do morro', () => {
         P.por(430, 22.5); P.passo(0.5); P.por(x, z);                             // some da vista deles na estrada, e não onde vai aparecer: o que eles sabem é velho
         const t0 = P.t, veio = new Map(), R = P.G.rotas, no = q => R.perto(q.x, q.y, q.z), dist = R.campo(no(P.player.pos)).dist;
         const prazo = new Map(fica.map(e => [e, 12 + dist[no(e.group.position)] / (e.heavy ? 1.9 : 2.8)]));      // o caminho dele a passo de escada, e 12 s de folga: o robô é lento
-        P.passo(Math.max(...prazo.values()), () => { olho.copy(P.player.pos).y += 1.62; for (const e of fica) { alvo.copy(e.group.position).y += 1.35; if (!veio.has(e) && olho.distanceTo(alvo) < 45 && P.linhaLivre(olho, alvo)) veio.set(e, P.t - t0); } return veio.size < 3; });
+        P.passo(Math.max(...prazo.values()), () => { olho.copy(P.player.pos).y += 1.62; for (const e of fica) { alvo.copy(e.group.position).y += 1.7 * e.group.scale.y; if (!veio.has(e) && olho.distanceTo(alvo) < 45 && P.linhaLivre(olho, alvo)) veio.set(e, P.t - t0); } return veio.size < 3; });
         for (const e of fica) assert.ok(veio.get(e) <= prazo.get(e), `semente ${semente}, em (${x}; ${z}): ${e.name} ${veio.has(e) ? `levou ${veio.get(e).toFixed(0)} s` : 'não apareceu'}; o caminho pede ${prazo.get(e).toFixed(0)}`);
       }
     }
