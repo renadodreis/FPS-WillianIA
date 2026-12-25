@@ -13,7 +13,7 @@ async function morroReal(raiz = path.join(__dirname, '..', '..')) {
     const morro = F.montadaDe(t.heightAt);
     if (!morro) return null;
     const mundo = P.construirMundoSolido({ worldSeed: 424242, heightAt: t.heightAt, slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
-    return { morro, heightAt: t.heightAt, slopeAt: t.slopeAt, paredes: P.paredesDoJogo(mundo), pisos: morro.pisos, dentro: t.heightAt.favela.dentro, WATER_LEVEL: t.WATER_LEVEL };
+    return { morro, heightAt: t.heightAt, slopeAt: t.slopeAt, retaNoRelevo: t.retaNoRelevo, paredes: P.paredesDoJogo(mundo), pisos: morro.pisos, dentro: t.heightAt.favela.dentro, WATER_LEVEL: t.WATER_LEVEL };
   })());
   return mundos.get(raiz);
 }
@@ -59,12 +59,14 @@ async function noMorro(M, { semente = 1, onde = null, deps = {}, guarnicao = {} 
   const Car = { speedKmh: () => P.kmh || 0, group: { position: new THREE.Vector3(1e6, 0, 1e6) }, chassisBody: { velocity: new THREE.Vector3() } };
   P.Car = Car;
   P.E = createEnemies({ CFG: { ENEMY_COUNT: 0, WORLD_SIZE: 1100, VIEW_DIST: 420 }, clamp: U.clamp, lerp: U.lerp, rand, TAU: U.TAU, _v1: U._v1,
-    heightAt: M.heightAt, groundAt, slopeAt: M.slopeAt, terrainNormal: (x, z, o) => o.set(0, 1, 0), WATER_LEVEL: M.WATER_LEVEL, obstaclesNear: () => [], SFX: mudo,
+    heightAt: M.heightAt, groundAt, retaNoRelevo: M.retaNoRelevo, slopeAt: M.slopeAt, terrainNormal: (x, z, o) => o.set(0, 1, 0), WATER_LEVEL: M.WATER_LEVEL, obstaclesNear: () => [], SFX: mudo,
     FX: { ...mudo, burst: nada, spawnTracer: (a, b) => P.tracos.push({ t: P.t, a: a.clone(), b: b.clone() }) },
     scene: new THREE.Scene(), csmMat: m => m, Structures: S, addScore: n => { P.pontos += n; }, addKillFeed: nada, player, addTrauma: nada,
     playerDamage: d => { P.golpes.push([P.t, d]); player.health -= d; },   // o diretor (js/mente.js) mede a pressão pela vida que cai
     Car, Pickups: { drop: nada, spawn: nada }, lastShotInfo: P.tiro, state: P.state, Veiculos: P.V, worldSeed: 77 + semente, ...deps });
   P.D = diretorDe(player);
+  const { linhaLivre } = await importar('aihelpers.js');
+  P.linhaLivre = (a, b) => linhaLivre(a, b, { Structures: S, heightAt: M.heightAt, retaNoRelevo: M.retaNoRelevo });
   P.G = criarGuarnicao({ morro: M.morro, Enemies: P.E, player, state: P.state, Car, Structures: S, groundAt, lastShotInfo: P.tiro, dentro: M.dentro, semente,
     rojao: { soltar: q => P.rojoes.push({ t: P.t, x: q.x, y: q.y, z: q.z }), update: nada, recomecar: nada }, avisar: a => P.avisos.push({ t: P.t, ...a }), addScore: n => { P.pontos += n; }, ...guarnicao });
   P.por = (x, z, y = M.heightAt(x, z)) => { player.pos.set(x, groundAt(x, z, y + 0.1), z); return player.pos; };
@@ -90,7 +92,7 @@ function andar(P, q, vel, dt) {
   p.x += dx * k; p.z += dz * k; p.y = P.groundAt(p.x, p.z, p.y + 0.1);
   return false;
 }
-/* quem ele vê primeiro, a até `ate` m */
+/* quem ele vê primeiro, a até `ate` m. O relevo conta: do pé do terraço não se vê quem está em cima dele */
 function aVista(P, ate = 45) {
   const olho = P._olho || (P._olho = new P.THREE.Vector3()), alvo = P._alvo || (P._alvo = new P.THREE.Vector3()); let m = null, md = ate;
   olho.copy(P.player.pos); olho.y += 1.62;
@@ -98,7 +100,7 @@ function aVista(P, ate = 45) {
     if (!e.alive) continue;
     const d = e.group.position.distanceTo(P.player.pos); if (d >= md) continue;
     alvo.copy(e.group.position); alvo.y += 1.35;
-    if (!P.S.segBlocked(olho, alvo)) { m = e; md = d; }
+    if (P.linhaLivre(olho, alvo)) { m = e; md = d; }
   }
   return m;
 }
