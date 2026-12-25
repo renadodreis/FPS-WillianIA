@@ -705,7 +705,9 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
     const mx = (a.x + x) / 2, mz = (a.z + z) / 2;
     if (!corpo.cabe(x, g, z)) return false;
     if (a.y - g > DEGRAU) { for (let h = a.y; h > g; h -= 1.2) if (!corpo.cabe(x, h, z)) return false; return corpo.cabe(mx, a.y, mz); }
-    return corpo.cabe(mx, Math.max(groundAt(mx, mz, a.y), Math.min(a.y, g)), mz);
+    /* o vão entre dois móveis: não se passa andando por cima, e quem cai nele fica entalado */
+    const y = Math.min(a.y, g), g1 = cota((2 * a.x + x) / 3, (2 * a.z + z) / 3, a.y), g2 = cota((a.x + 2 * x) / 3, (a.z + 2 * z) / 3, a.y);
+    return y - Math.min(g1, g2) <= DEGRAU && corpo.cabe(mx, Math.max(g1, g2, y), mz);
   }
   /* o pulo rumo a (ux, uz): onde ele cai, ou nada. Contra o parapeito sobe no lugar; passado ele, desce reto */
   function pular(a, ux, uz) {
@@ -783,10 +785,7 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
       pts = m < Infinity && noChao(b) ? rota(b, R.nos[de].x, R.nos[de].z) : null;
       if (!pts) return null;
     }
-    /* do meio da escada o grafo o mandava de volta ao pé dela: vai ao último nó a que já se anda em reta */
-    let n = 0; R.rota(de, para, _rota);
-    if (!pts.length) while (n + 1 < _rota.length && plano(b, R.nos[_rota[n + 1]]) < 12 && aPe(b, R.nos[_rota[n + 1]])) n++;
-    for (; n < _rota.length; n++) pts.push(R.nos[_rota[n]]);
+    for (const i of R.rota(de, para, _rota)) pts.push(R.nos[i]);
     return pts;
   }
 
@@ -839,7 +838,7 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
   function andar(b, alvo, t) {
     saiu.como = 'indo'; saiu.dx = saiu.dz = 0;
     let I = b.ida;
-    if (!alvo) { mover(b, 0, 0); if (I) I.em = t; return saiu; }      // parado, guarda o caminho; e o chão ainda pode sumir debaixo dele
+    if (!alvo) { mover(b, 0, 0); if (I) I.em = t; return saiu; }      // parado, guarda o caminho: refeito do meio da escada, ele descia ao pé dela e nunca chegava. E o chão ainda pode sumir debaixo dele
     /* o alvo andou: outra ida (a velha serve até chegar a vez de planejar) */
     if (!I || ((!I.pts || verba > 0) && (Math.hypot(alvo.x - I.x, alvo.z - I.z) > (I.pts ? 3 : 0.01) || Math.abs((alvo.y ?? 0) - (I.y ?? 0)) > 1.2)))
       I = b.ida = { x: alvo.x, y: alvo.y, z: alvo.z, pts: null, n: 0, travas: I && !I.pts ? I.travas : 0, px: I ? I.px : b.x, pz: I ? I.pz : b.z, em: I ? I.em : t };

@@ -132,8 +132,8 @@ describe('Bots com corpo', () => {
   /* de um lado, um baú; do outro, outro: dando a volta na casa, o segundo ficava mais perto a cada passo */
   it('entre dois baús, escolhe um e vai', () => {
     const rng = mulberry32(3), noMorro = Bots.bausDoBot(geo.baus, T).filter(c => T.heightAt.favela.dentro(c.x, c.z, 2)); let casos = 0; const falhas = [];
-    for (const a of noMorro) for (const b of noMorro) for (let i = 0; i < 60 && a.key < b.key && perto(a, b) < 40; i++, casos++) {
-      const w = mundo(1, rng, { baus: [a, b] }), [q] = w.bots, g = rng() * 6.283, r = rng() * 20;
+    for (const a of noMorro) for (const b of noMorro) for (let i = 0; i < 40 && a.key < b.key && perto(a, b) < 60; i++, casos++) {
+      const w = mundo(1, rng, { baus: [a, b] }), [q] = w.bots, g = rng() * 6.283, r = rng() * 30;
       Object.assign(q, { x: Math.min(538, (a.x + b.x) / 2 + Math.cos(g) * r), z: (a.z + b.z) / 2 + Math.sin(g) * r, y: Math.max(a.y, b.y) + 30 });
       for (let k = 0; k < 700 && w.chests.size > 1; k++) Bots.tickBots(w, k * TQ, rng);
       if (w.chests.size > 1) falhas.push(`${a.key} e ${b.key}, parado em ${[q.x, q.y, q.z].map(v => v.toFixed(1)).join(' ')}`);
@@ -227,13 +227,13 @@ describe('Bots com corpo', () => {
   /* o parapeito tem 1,1 m e o degrau vai a 0,65 m: sem o pulo, quem descia de paraquedas no alto da torre ficava lá até o gás */
   it('do alto da torre e dos telhados com parapeito, ele sai: pula a mureta e desce', () => {
     const rng = mulberry32(19), { cx, cz, lotes } = geo.solids.mundo.cidade, falhas = [];
-    /* o segundo é a boca da escada da torre: quem cai nela pousa entre dois andares */
-    for (const [x, z, h, r = 3] of [[cx, cz, 60], [cx - 6, cz - 7.5, 60, 0.8], ...lotes.map(l => [l.volume.x, l.volume.z, l.volume.h])]) for (let i = 0; i < 4; i++) {
+    /* o segundo é o poço da escada da torre: quem cai nele pousa entre dois andares, e a volta da escada passa duas vezes na mesma planta */
+    for (const [x, z, h, r = 3, s = 90, n = 4] of [[cx, cz, 60], [cx - 6.7, cz - 6.3, 60, 1.5, 15, 30], ...lotes.map(l => [l.volume.x, l.volume.z, l.volume.h])]) for (let i = 0; i < n; i++) {
       const w = mundo(1, rng), [b] = w.bots; Object.assign(b, { x: x + (rng() * 2 - 1) * r, z: z + (rng() * 2 - 1) * r, y: 130 });
       let k = 0; for (; b.phase !== 'PLAY'; k++) Bots.tickBots(w, k * TQ, rng);
-      const y0 = b.y, fim = k + 900, alto = () => b.y - T.heightAt(b.x, b.z); if (alto() < 2) continue;
+      const y0 = b.y, fim = k + s * 10, alto = () => b.y - T.heightAt(b.x, b.z); if (alto() < 2) continue;
       for (; k < fim && alto() > 1.2; k++) { b.wp = [cx + 60, cz + 60]; Bots.tickBots(w, k * TQ, rng); }
-      if (k === fim) falhas.push(`${[x, z].map(v => v.toFixed(0)).join(' ')} (telhado a ${h.toFixed(0)} m): pousou em ${y0.toFixed(1)} e 90 s depois está em ${[b.x, b.y, b.z].map(v => v.toFixed(1)).join(' ')}`);
+      if (k === fim) falhas.push(`${[x, z].map(v => v.toFixed(0)).join(' ')} (telhado a ${h.toFixed(0)} m): pousou em ${y0.toFixed(1)} e ${s} s depois está em ${[b.x, b.y, b.z].map(v => v.toFixed(1)).join(' ')}`);
     }
     assert.deepEqual(falhas, []);
   });
