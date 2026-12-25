@@ -9,7 +9,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { praca } = require('./helpers/tiroteio-node');
-const { importar } = require('./helpers/pve-mundo');
+const { importar, mundoReal } = require('./helpers/pve-mundo');
 
 /* uma praça vazia, com o que se ouve anotado: `erguer` a arma e cada `tiro` */
 async function vazia(semente = 1) {
@@ -117,6 +117,16 @@ describe('Inimigo sob medida', () => {
       P.passo(12); return P.golpes.length;
     };
     assert.ok(await mede(true) >= 6); assert.equal(await mede(false), 0);
+  });
+  /* a beira do morro entra 1 m no anel em que os doze do mapa são sorteados (até 462 m do meio) */
+  it('o morro não mexe na sorte de quem já existia: o lugar do soldado do mapa se decide pelo relevo de antes dele', async () => {
+    const { t } = await mundoReal(424242), beira = { x: 461.5, z: 19.25 }, bom = (p, h) => t.slopeAt(p.x, p.z, h) < 0.5 && h(p.x, p.z) > t.WATER_LEVEL + 0.8;
+    const outro = [100, 150, 200, 250, 300].map(z => ({ x: 0, z })).find(p => bom(p, t.heightAt));
+    assert.ok(bom(beira, t.heightAt.antesDaFavela) && !bom(beira, t.heightAt), 'cenário: um lugar que servia e que o morro inclinou');
+    const fila = [beira, outro]; let n = 0;
+    const rand = (a = 1, b) => { if (a === 70) { n++; const q = fila.length > 1 ? fila.shift() : fila[0]; return Math.hypot(q.x, q.z); } return b === undefined ? (a > 6 ? Math.atan2(fila[0].z, fila[0].x) : a / 2) : (a + b) / 2; };
+    await praca(1, { sabem: false, deps: { rand, heightAt: t.heightAt, slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL } });
+    assert.equal(n, 1, `sorteou ${n} vezes: dali em diante o mundo dessa semente é outro`);
   });
   it('partida nova devolve a placa e o corpo; e criar não gasta o sorteio do mundo', async () => {
     const P = await vazia(), { SOLDADO, COLETE } = P.CLASSE, orig = Math.random; let n = 0; Math.random = () => { n++; return orig(); };

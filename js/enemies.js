@@ -68,6 +68,7 @@ export function createEnemies(deps) {
     pesado: { dano: [5, 9], rajada: 5, cadencia: 0.11, pausa: [1.4, 2.4], alcance: 26, erro: 0.045, aviso: 1.1, atraso: 0.576 },
   };
   const PLACA = 40;                       // o colete da farda, que segura metade do golpe até quebrar
+  const CENA_S = 2;                       // acabou a cinemática, ninguém o percebe por este tempo: é o de achar de novo onde se está
   /* IA POR DISTÂNCIA. Até 60 m pensa todo quadro; até 120 m, 15 vezes por segundo;
      além, 5. Cada um no seu quadro, e entre dois pensamentos o corpo desliza até onde
      o último o pôs: quem está na tela não dá pulo. Antes, além de 160 m, a lista
@@ -169,11 +170,14 @@ export function createEnemies(deps) {
   /* o soldado sem posto patrulhava o mapa e voltava em 7–12 s, a 45 m: matar não
      adiantava. Agora o lugar limpo fica limpo, e ele volta longe e sem ser visto */
   const VOLTA_S = [70, 110], NASCE_LONGE = 130;
-  function randomSpawn() {
+  /* na criação do mundo decide o relevo de antes do morro, como nas flores: um lugar recusado
+     por causa dele gastaria mais dois números, e os postos, os bichos e o visitante sairiam do lugar */
+  const deAntes = heightAt.antesDaFavela || heightAt;
+  function randomSpawn(relevo) {
     for (let i = 0; i < 40; i++) {
       const a = rand(TAU), r = rand(70, CFG.WORLD_SIZE * 0.42);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (Math.hypot(x - player.pos.x, z - player.pos.z) > 45 && slopeAt(x, z) < 0.5 && heightAt(x, z) > WATER_LEVEL + 0.8) return { x, z };
+      if (Math.hypot(x - player.pos.x, z - player.pos.z) > 45 && slopeAt(x, z, relevo) < 0.5 && relevo(x, z) > WATER_LEVEL + 0.8) return { x, z };
     }
     return { x: 90, z: 90 };
   }
@@ -227,6 +231,7 @@ export function createEnemies(deps) {
       hitSpheres() { return this.corpo.esferas(); },
       damage(dmg, hitPos, dir, head) {
         if (!this.alive) return false;
+        const tinha = this.health + this.colete;
         if (this.colete > 0) {                    // placa: a da farda segura metade, a do plano o golpe todo; quebrada, some do corpo
           const seg = Math.min(this.colete, plan && plan.placa ? dmg : dmg * 0.5); this.colete -= seg; dmg -= seg;
           if (this.colete <= 0) { this.corpo.classe &= ~CLASSE.COLETE; if (SFX.pop) SFX.pop(); }
@@ -237,6 +242,7 @@ export function createEnemies(deps) {
         this.flinchT = 1; this.corpo.sentir(hitPos, dir, dmg); // a parte atingida reage (js/reacao.js)
         // levar tiro acorda o inimigo
         if (M) M.ferido?.(this, dmg);
+        this.emVao = this.health + this.colete >= tinha;      // a mente segurou a vida (o chefe do morro trocando de lugar): a tela não diz que o golpe valeu
         this.lastKnown.copy(player.pos); this.medo = 1; this.provocadoAte = D.relogio + 10; this.losT = this.agora;
         if (!M && (this.fsm === 'PATRULHA' || this.fsm === 'ALERTA')) this.fsm = 'PERSEGUIR';
         if (this.health <= 0) { this.die(dir, head ? 'na cabeça' : null); return true; }
@@ -258,8 +264,8 @@ export function createEnemies(deps) {
         if (M) M.morreu?.(this);
       },
       respawn() {
-        let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn();
-        for (let i = 0; this.jaNasceu && !this.plan && i < 8 && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < NASCE_LONGE; i++) s = randomSpawn();
+        let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn(this.jaNasceu ? heightAt : deAntes);
+        for (let i = 0; this.jaNasceu && !this.plan && i < 8 && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < NASCE_LONGE; i++) s = randomSpawn(heightAt);
         this.jaNasceu = true; this.dura = 0; this.medo = 0; this.avisoAte = 0; this.paradoAte = 0; Object.assign(this.passo, novoPasso());
         this.home = s;
         this.waypoints = [];
@@ -390,6 +396,11 @@ export function createEnemies(deps) {
 
   function update(dt, t) {
     D.passo(t);
+    /* A DESTRUIÇÃO DA CIDADE toma a câmera e o comando por 12 s, e parado no meio do morro o
+       jogador levava de 123 a 290 de dano sem poder fazer nada. Enquanto ela dura cada um
+       espera onde está: só cegos, cinco já o cercavam quando a vista voltava (no BR isto não roda) */
+    const cena = !!(state && state.cinematic);
+    if (cena) D.graca(CENA_S);
     for (const e of list) {
       const g = e.group;
 
@@ -480,7 +491,8 @@ export function createEnemies(deps) {
       /* ---------- FSM ---------- */
       let moveTarget = null, moveSpeed = 0, aiming = false, olhar = null;
       if (e.fsm !== 'PATRULHA') { e.wpMelhor = undefined; e.olharPara = null; } // volta à patrulha com o relógio zerado
-      if (M) {
+      if (cena) e.burstLeft = 0;
+      else if (M) {
         ordem.ve = sees; ordem.d = dPlayer; ordem.rumo = rumoP; ordem.t = t;
         ordem.estado = e.fsm; ordem.alvo = ordem.olhar = null; ordem.vel = ordem.queda = 0; ordem.chega = 0.6; ordem.espaco = 1; ordem.mira = ordem.insiste = ordem.cruzado = ordem.segue = ordem.trilho = ordem.ceu = false;
         M.decidir(e, q, ordem);
@@ -636,5 +648,5 @@ export function createEnemies(deps) {
                  no lugar da patrulha; `ordem` está lá em cima */
   const criar = plano => noSeed(() => makeEnemy(list.length, plano));
 
-  return { list, update, recomecar, criar };
+  return { list, update, recomecar, criar, reto: passo.reto };
 }

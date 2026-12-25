@@ -19,11 +19,13 @@ const LONGE = { x: 380, z: 25 }, ASFALTO = [430, 22.5];
 const deitar = (P, e) => e.damage(1e4, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), true);
 const papel = (P, q) => P.G.tropa.filter(e => e.guarda.papel === q);
 const dano = P => P.golpes.reduce((a, g) => a + g[1], 0);
-/* conta a cada quadro quem saiu do morro, quem está no ar e quem está preso há mais de 5 s.
-   No ar é o voo mais comprido, não a soma: descer um degrau de 0,6 m leva 0,2 s, e quem
-   briga na boca de uma escada desce vários */
+/* conta a cada quadro quem saiu do morro, quem está no ar e quem tem ordem de andar e, sem
+   estar brigando, não sai do lugar há mais de 5 s. No ar é o voo mais comprido, não a soma: descer um degrau de
+   0,6 m leva 0,2 s, e quem briga na boca de uma escada desce vários. Parado se mede pelos pés:
+   `preso` acende um quadro a cada 2 s, e a soma dele dava 1,6 s para um guarda que passou
+   137 s empurrando uma mureta */
 function fiscal(P) {
-  const F = { fora: new Set(), ar: new Map(), voo: new Map(), preso: new Map(), vindo: 0, atirando: 0 };
+  const F = { fora: new Set(), ar: new Map(), voo: new Map(), ancora: new Map(), parado: new Map(), vindo: 0, atirando: 0 };
   F.olhar = (t, dt) => {
     let vindo = 0, atira = 0;
     for (const e of P.G.tropa) {
@@ -31,13 +33,15 @@ function fiscal(P) {
       const p = e.group.position;
       if (!M.dentro(p.x, p.z, 4)) F.fora.add(e.name);
       F.voo.set(e, Math.abs(p.y - P.groundAt(p.x, p.z, p.y + 0.3)) > 0.35 ? (F.voo.get(e) || 0) + dt : 0); F.ar.set(e.name, Math.max(F.ar.get(e.name) || 0, F.voo.get(e)));
-      if (e.preso) F.preso.set(e.name, (F.preso.get(e.name) || 0) + dt);
+      const a = F.ancora.get(e), c = e.passo;
+      if (!a || c.fx !== c.fx || c.chegou || e.fsm === 'ATACAR' || Math.hypot(p.x - a.x, p.y - a.y, p.z - a.z) > 0.6) F.ancora.set(e, { x: p.x, y: p.y, z: p.z, t });
+      else if (t - a.t > 5) F.parado.set(e.name, `${(t - a.t).toFixed(0)} s em ${p.x.toFixed(1)};${p.y.toFixed(1)};${p.z.toFixed(1)}`);
       if (e.guarda.caca) vindo++;
       if ((e.avisoAte || e.burstLeft) && !e.contem) atira++;
     }
     F.vindo = Math.max(F.vindo, vindo); F.atirando = Math.max(F.atirando, atira);
   };
-  F.limpo = () => { assert.deepEqual([...F.fora], [], 'saiu do morro'); assert.deepEqual([...F.ar].filter(a => a[1] > 0.4).map(a => a[0]), [], 'ficou no ar'); assert.deepEqual([...F.preso].filter(a => a[1] > 5).map(a => a[0]), [], 'ficou preso mais de 5 s'); };
+  F.limpo = () => { assert.deepEqual([...F.fora], [], 'saiu do morro'); assert.deepEqual([...F.ar].filter(a => a[1] > 0.4).map(a => a[0]), [], 'ficou no ar'); assert.deepEqual([...F.parado], [], 'com ordem de andar, não saiu do lugar por mais de 5 s'); };
   return F;
 }
 
@@ -157,6 +161,49 @@ describe('Guarnição do morro', () => {
   });
 
   /* quatro já viriam por conta própria: o pedido é de seis */
+  /* os nós dos degraus ao lado da capela ficam em Z: o guarda descia dois metros, virava de lado,
+     andava 4,5 m pelo mesmo degrau e virava de novo (10,4 m a pé para 8,4 em linha reta) */
+  it('desce e sobe os degraus ao lado da capela na diagonal, como gente, e não em Z', async () => {
+    const C = M.morro.casas.find(c => c.id === 'CAPELA'), beco = { x: C.x0 + 2.3, z: C.z0 - 4.6 }, adro = { x: C.x0 - 2.1, z: C.z0 + 2.5 }, reta = Math.hypot(beco.x - adro.x, beco.z - adro.z);
+    for (const [de, ate, longe] of [[beco, adro, { x: 482, z: 31 }], [adro, beco, { x: 491.3, z: 4 }]]) {
+      const P = await noMorro(M, {}), e = P.G.tropa.find(k => k.guarda.papel === 'ronda' && !k.heavy), p = e.group.position, y = P.groundAt(de.x, de.z, C.y0 + 2.2);
+      for (const k of P.G.tropa) if (k !== e) { k.alive = false; k.health = 0; k.respawnT = Infinity; }
+      P.por(longe.x, longe.z, P.groundAt(longe.x, longe.z, C.y0 + 3)); P.D.graca(60); p.set(de.x, y, de.z); P.G.reforco(1, P.player.pos);
+      let andou = 0, chegou = false; const antes = p.clone();
+      P.passo(12, () => { andou += Math.hypot(p.x - antes.x, p.z - antes.z); antes.copy(p); chegou = Math.hypot(p.x - ate.x, p.z - ate.z) < 0.8; return !chegou; });
+      assert.ok(chegou, `não chegou: parou em ${p.x.toFixed(1)}; ${p.z.toFixed(1)}`); assert.ok(andou < reta * 1.15, `andou ${andou.toFixed(1)} m para ${reta.toFixed(1)} em linha reta`);
+    }
+  });
+
+  /* a destruição da cidade toma a câmera e o comando por 12 s: parado na escadaria ele levava
+     de 123 a 193 de dano. E só cegar os guardas não bastava: eles iam procurá-lo onde o tinham
+     visto, e cinco já o cercavam quando a vista voltava */
+  /* a escada do jardim da mansão é aberta dos lados: quem brigava em cima dela com outro ao lado
+     era empurrado para fora e caía de 3 m */
+  it('três brigando lado a lado na escada: ninguém é empurrado para fora dela', async () => {
+    const lance = M.pisos.find(s => s.ramp && s.axis === 'z' && Math.abs(s.x0 - 522.2) < 0.1 && s.z1 - s.z0 > 4), meio = (lance.x0 + lance.x1) / 2, z = lance.z0 + 1.5, caiu = []; let tiros = 0;
+    for (let s = 1; s <= 6; s++) {
+      const P = await noMorro(M, { semente: s, onde: { x: meio, y: 52.2, z: lance.z1 + 5 } }), tres = P.G.tropa.filter(e => e.guarda.papel === 'ronda').slice(0, 3); P.passo(0.5);
+      P.G.reforco(P.G.tropa.length, P.player.pos); tres.forEach((e, i) => { const x = meio + (i - 1) * 0.35; e.group.position.set(x, P.groundAt(x, z + i * 0.5, 57), z + i * 0.5); });
+      const F = fiscal(P); P.passo(6, (t, dt) => { F.olhar(t, dt); for (const e of tres) if (e.burstLeft) tiros++; });
+      for (const e of tres) if (F.ar.get(e.name) > 0.25) caiu.push(`semente ${s}: ${e.name}, ${F.ar.get(e.name).toFixed(2)} s no ar`);
+    }
+    assert.ok(tiros > 90, 'cenário: os três nem brigaram'); assert.deepEqual(caiu, []);
+  });
+
+  it('na destruição da cidade, que lhe tira o comando, ninguém atira nem fecha o cerco; depois ele tem 2 s, e a briga volta', async () => {
+    for (const semente of [1, 4]) {
+      const P = await noMorro(M, { semente }), p = P.player.pos, perto = () => P.E.list.filter(e => e.alive && Math.hypot(e.group.position.x - p.x, e.group.position.z - p.z) < 6).length;
+      P.player.health = P.player.maxHealth = 1e6; P.por(484, 22.5);
+      for (let k = 0; k < 6; k++) { P.tiro.pos.copy(p); P.tiro.t = P.t; P.passo(1); }
+      const golpes = P.golpes.length, riscos = P.tracos.length, cerco = perto(); assert.ok(golpes > 3 && riscos > 10, `cenário: ${golpes} golpes em 6 s`);
+      P.state.cinematic = true; P.passo(12);
+      assert.deepEqual([P.golpes.length - golpes, P.tracos.length - riscos], [0, 0], 'atiraram em quem estava sem comando'); assert.ok(perto() <= cerco, `de ${cerco} a menos de 6 m dele foram a ${perto()}`);
+      P.state.cinematic = false; const t0 = P.t; P.passo(8, () => P.golpes.length === golpes);
+      assert.ok(P.t - t0 > 2 && P.golpes.length > golpes, `o primeiro golpe veio ${(P.t - t0).toFixed(1)} s depois de a vista voltar`);
+    }
+  });
+
   it('o chefe chama reforço, e quem ele chama chega ao andar dele', async () => {
     const chefe = { vivo: () => true }, P = await noMorro(M, { semente: 1, onde: { x: 527.4, y: 57, z: 26 }, guarnicao: { chefe } }), c = M.morro.chefe;
     P.passo(1); assert.equal(P.G.reforco(6, c), 6); const vem = P.G.tropa.filter(e => e.guarda.escolta); assert.equal(vem.length, 6);
@@ -176,6 +223,20 @@ describe('Guarnição do morro', () => {
     }
     assert.equal(deLonge, 0, `${deLonge} golpes no respiro sem ninguém a menos de 6 m`);
     assert.ok(longe > 25, `cenário: o mais longe estava a ${longe.toFixed(0)} m`); assert.equal(chegaram, chamados, `dos ${chamados} chamados, ${chegaram} chegaram em 45 s`);
+  });
+
+  /* do canto da laje, a um metro do patamar da escada do outro lado da mureta, o guarda entrava
+     no caminho por ela: empurrava a mureta até a partida acabar, e "FALTA UM". Noutra laje, o
+     nó ficava atrás da mesa, e ele entalava entre a cadeira e a mureta */
+  it('chamado para a rua de qualquer beira do posto, ele acha a saída: ninguém fica empurrando mureta', async () => {
+    const P = await noMorro(M, { semente: 1, onde: LONGE }), dePosto = P.G.tropa.filter(e => e.guarda.papel !== 'ronda'); P.passo(3); P.por(485, 27.6);
+    const beiras = dePosto.map(e => (e.guarda.espias || []).slice()), n = beiras.flat().length; assert.ok(n > 200, `cenário: ${n} beiras medidas em ${dePosto.length} postos`);
+    for (let k = 0; k < 12; k++) {
+      P.G.recomecar(); P.passo(0.1); const F = fiscal(P);
+      dePosto.forEach((e, i) => { const q = beiras[i][k % (beiras[i].length || 1)]; if (q) e.group.position.set(q.x, P.groundAt(q.x, q.z, q.y + 0.1), q.z); });
+      P.G.reforco(P.G.tropa.length, P.player.pos); P.passo(12, F.olhar);
+      assert.deepEqual([...F.parado], [], `da beira ${k}`);
+    }
   });
 
   /* quem é de posto recua sem escolher abrigo (sai da beira e pronto): chamado para a rua
@@ -216,16 +277,30 @@ describe('Guarnição do morro', () => {
     assert.deepEqual([...new Set(P.avisos.map(a => a.canal))], ['morro'], 'avisos do morro em mais de um canal: no headset, um espera o outro');
   });
 
+  /* a tela de verdade (js/avisosdetela.js) no relógio do jogo: a vitória corta "FALTA UM", e o
+     que é cortado volta para completar a leitura */
+  it('depois de "MORRO DOMINADO" nenhum outro aviso do morro volta à tela', async () => {
+    const { criarAvisosDeTela } = await importar('avisosdetela.js'), alarmes = new Map(), lido = []; let id = 0, T = null;
+    const el = () => { const c = new Set(); return { style: {}, innerHTML: '', classList: { add: x => c.add(x), remove: x => c.delete(x), has: x => c.has(x) }, replaceChildren() {} }; }, banner = el();
+    const P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { avisar: a => T.avisar(a) } }), tropa = P.G.tropa;
+    T = criarAvisosDeTela({ banner, centro: el(), itens: el(), criar: el, agora: () => P.t * 1000, marcar: (f, ms) => { alarmes.set(++id, { f, em: P.t * 1000 + ms }); return id; }, desmarcar: i => alarmes.delete(i) });
+    const olhar = () => { for (const [i, a] of [...alarmes]) if (a.em <= P.t * 1000) { alarmes.delete(i); a.f(); } const x = banner.classList.has('show') ? banner.innerHTML.split('<')[0] : ''; if (x !== lido.at(-1)) lido.push(x); };
+    P.passo(0.5, olhar); for (const e of tropa.slice(1)) deitar(P, e); P.passo(8, () => { olhar(); return lido.at(-1) !== 'FALTA UM'; }); P.passo(0.8, olhar); assert.equal(lido.at(-1), 'FALTA UM');
+    deitar(P, tropa[0]); P.passo(20, olhar);
+    const i = lido.indexOf('MORRO DOMINADO'); assert.ok(i > 0, lido.join(' | ')); assert.deepEqual(lido.slice(i + 1), [''], `na tela: ${lido.join(' | ')}`);
+  });
+
   it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
-    let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
+    let vivo = true; const placar = [], bonus = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s), addScore: (n, abate) => bonus.push([n, !!abate]) } }), casa = P.G.tropa.map(e => e.group.position.clone());
     P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);
     for (const e of P.G.tropa) deitar(P, e);
     P.passo(1); assert.equal(P.G.restam, 1); assert.ok(!P.G.dominado, 'dominado com o chefe de pé');
-    vivo = false; const antes = P.pontos; P.passo(3);
-    assert.ok(P.G.dominado); assert.equal(P.avisos.filter(a => a.titulo === 'MORRO DOMINADO').length, 1); assert.equal(P.pontos - antes, 2000); assert.match(placar.at(-1), /DOMINADO/);
+    vivo = false; P.passo(3);
+    assert.ok(P.G.dominado); assert.equal(P.avisos.filter(a => a.titulo === 'MORRO DOMINADO').length, 1); assert.deepEqual(bonus, [[2000, false]], 'o prêmio contou como abate: 41 caídos, 42 no placar'); assert.match(placar.at(-1), /DOMINADO/);
     P.passo(130); assert.ok(P.G.tropa.every(e => !e.alive), 'voltou gente num morro dominado');
     /* o que o game.js repõe por índice, e o resto por `recomecar` */
-    P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0; P.por(250, 20);
+    P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0;
+    assert.equal(placar.at(-1), '', 'do solo à partida online, onde o morro não tem mais quadro, o contador ficava na tela'); P.por(250, 20);
     P.passo(2); assert.equal(P.G.restam, 42); assert.ok(!P.G.dominado && !P.G.alarme.ligado); assert.equal(placar.at(-1), '');
     P.por(440, 22.5); P.passo(12, () => !P.rojoes.length); assert.ok(P.rojoes.length, 'na segunda partida o olheiro não avisa');
     for (const e of P.G.tropa.slice(0, 22)) deitar(P, e); P.passo(0.6); assert.equal(P.avisos.at(-1).titulo, 'FALTAM 20', 'na segunda partida ninguém conta quantos faltam');

@@ -35,13 +35,15 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
       const E = G.Enemies.list, alvos = {
         esqueleto: G.Skeletons.list[0], zumbi: G.Night.list.find(c => !c.ghost),
         soldado: E.find(e => e.plan && e.plan.army) || E.find(e => !e.heavy), robo: E.find(e => !e.suit && !e.heavy), brutamontes: E.find(e => e.heavy),
-        executivo: E.find(e => e.suit),
+        executivo: E.find(e => e.suit), 'guarda do morro': G.Morro.tropa.find(e => !e.heavy), 'chefe, colete': G.Chefe.e, 'chefe, sem': G.Chefe.e,
       };
-      for (const b of G.Bosses) alvos[b.name] = b;
+      // o dono do morro está nesta lista só para o losango do radar (`semCorpo`): o corpo dele, o que leva o tiro, é o de cima
+      for (const b of G.Bosses) if (!b.semCorpo) alvos[b.name] = b;
       const ray = new T.Raycaster(), chefe = a => G.Bosses.includes(a);
       for (const [nome, a] of Object.entries(alvos)) {
         if (!a) continue;
         const g = a.group; a.alive = true; g.visible = true;
+        if (nome === 'chefe, sem') { a.damage(a.colete, g.position.clone(), new T.Vector3(1, 0, 0), false); a.corpo.viver(); }      // quebrado, o colete sai do corpo; o tranco do golpe não entra na medida
         if (!chefe(a)) g.position.set(30, G.groundAt(30, 30, 999), 30);
         g.updateMatrixWorld(true);
         const ms = [];
@@ -96,6 +98,7 @@ describe('corpo desenhado como alvo', { skip: !CHROME && 'Chrome não encontrado
     }
     assert.ok(r.esqueleto.lado.espada > 0, 'a cimitarra não foi achada: o osso da mão mudou de nome?');
     assert.ok(r.esqueleto && r.zumbi && r.executivo && r.brutamontes && (r.soldado || r.robo), 'faltou bicho para medir: ' + Object.keys(r));
+    assert.ok(r['guarda do morro'] && r['chefe, colete'].frente.esf > r['chefe, sem'].frente.esf, 'o chefe sem o colete foi medido com ele');
     assert.deepEqual(ruins, []);
   });
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));

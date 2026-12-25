@@ -46,6 +46,8 @@ describe('O fuzil de ouro', () => {
     F.vestir(false); assert.deepEqual([arma.name, arma.magSize, arma.mag, arma.dmg, arma.reserve], ['FUZIL "VAGALUME"', 30, 30, 26, 165], 'na partida online o dano e o pente são os de todos');
     assert.deepEqual(retrato(ms), antes);
     F.vestir(true); assert.equal(arma.dmg, 31); assert.ok(douradoEm(ms) > 0.45);
+    /* do solo à partida online sem recarregar a página: o br-game.js tranca, zera a reserva e enche o pente, e só depois o fuzil troca de pele */
+    Object.assign(arma, { locked: true, reserve: 0, mag: arma.magSize }); F.vestir(false); assert.deepEqual([arma.mag, arma.reserve], [30, 0], 'começa a partida online com bala que ninguém mais tem');
   });
 
   it('no chão é uma malha só, dourada, com facho; voa para quem chega perto, e não para quem passa longe ou voando', async () => {

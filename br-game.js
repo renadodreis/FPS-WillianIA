@@ -661,17 +661,20 @@
         const head = bestPart === 'head' || bestPart === 'core';
         const outRemote = dmg * (head ? 1.75 : 1); // remote damage() não tem lógica de cabeça — aplica aqui (como as balas)
         _bv.copy(origin).addScaledVector(dir, bestD);
-        MP.FX.burst(_bv, dir.clone().negate(), bestMeta.boss ? 'spark' : 'blood');
         if (bestMeta.remote && !bestMeta.boss) {
           bestMeta.target.damage(outRemote, _bv, { head }); // predição: portão decide
         } else {
-          MP.DmgNums.spawn(_bv, Math.round(bestMeta.remote ? outRemote : dmg), head);
-          MP.showHitmarker(head ? 'head' : 'hit');
-          if (head) MP.SFX.headshot(); else MP.SFX.hit();
           if (bestMeta.remote) bestMeta.target.damage(outRemote, _bv, { head }); // GOLEM: bossHit
           else if (bestMeta.boss) bestMeta.target.damage(dmg, _bv, dir, bestPart);
           else bestMeta.target.damage(dmg, _bv, dir, head);
+          if (bestMeta.target.emVao) MP.SFX.impacto(_bv, 'metal');   // no solo, o chefe do morro trocando de lugar: o golpe não tirou vida (js/chefe.js)
+          else {
+            MP.DmgNums.spawn(_bv, Math.round(bestMeta.remote ? outRemote : dmg), head);
+            MP.showHitmarker(head ? 'head' : 'hit');
+            if (head) MP.SFX.headshot(); else MP.SFX.hit();
+          }
         }
+        MP.FX.burst(_bv, dir.clone().negate(), bestMeta.boss || bestMeta.target.emVao ? 'spark' : 'blood');
       }
     };
 
