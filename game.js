@@ -714,35 +714,55 @@ const perfHud = createPerfHud({ renderer,
   getScale: () => resScaler.scale, getCeiling: () => resScaler.ceiling });
 
 /* ---- prewarm: linka os programas WebGL fora do tiroteio ---- */
-// o alvo do desenho de verdade: o buffer do pós (fora de XR) ou a tela/sessão
-const prewarm = createPrewarm({ renderer, scene, camera, alvo: () => (XR.presenting ? null : composer.readBuffer) });
+// o alvo do desenho de verdade: o buffer do pós (fora de XR) ou a tela/sessão; o do mapa de sombra nunca é a tela
+const prewarm = noSeed(() => createPrewarm({ renderer, scene, camera, alvo: () => (XR.presenting ? null : composer.readBuffer),
+  palco: new THREE.Scene(), olhoDoEnsaio: new THREE.PerspectiveCamera(), alvoDaSombra: () => composer.readBuffer,
+  novaProfundidade: () => noSeed(() => new THREE.MeshDepthMaterial()) }));
 let prewarmBusy = false, prewarmNextAt = 0;
-/* As contagens de luz que uma partida do BR visita, além da base (sol em
+/* As contagens de luz que uma partida visita, além da base (0: sol em
    cascatas, fogueira, vulcão, granada e o clarão da arma — todas sempre na
    cena): +4 da nave (br-game.js, buildShip), +3 com a cidade caída e a
    explosão acesa (2 brasas das ruínas, js/structures.js; 1 luz da explosão,
    city-destruction-client.js) e +2 depois que a explosão apaga. Luz nova
    num desses lugares muda a conta: test/luzes-sem-recompilar mede. */
-const LUZES_EXTRAS_DO_BR = [4, 3, 2];
 const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff, 0)));
+const contagens = (nome, alvo, extras) => extras.map(k => ({ id: nome + k, familia: nome, luzes: luzesDeAquecer.slice(0, k), alvo }));
+const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 3, 2]), vr: contagens('vr', () => null, [0, 4, 3, 2]) };
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
   prewarm.sombras();
-  if (prewarmBusy || nowMs < prewarmNextAt) return;
-  prewarmBusy = true;
-  prewarmNextAt = nowMs + 1000;
-  // sem await no loop: rejeição aqui viraria unhandledrejection no console
-  Promise.resolve(prewarm.flush())
-    /* no BR, depois do que falta na contagem de agora, as contagens da
-       partida — só ANTES de ela começar: a pausa do BR não para o mundo (em
-       VR, abrir o painel caindo com 20 ms de compilação por quadro deixou o
-       painel 13,4 m atrás do olho, test/xr-criterio-i4-estados). Em VR a
-       fatia é de 4 ms: o quadro do headset tem 13,9 ms. */
-    .then(() => (window.__BR_active && !state.started
-      ? prewarm.luzes(LUZES_EXTRAS_DO_BR, luzesDeAquecer, XR.presenting ? 4 : 20) : false))
-    .then(trabalhou => { if (trabalhou) prewarmNextAt = 0; })   // fatia feita: a próxima no quadro seguinte
-    .catch(() => {}).finally(() => { prewarmBusy = false; });
+  if (prewarmBusy) return;
+  if (nowMs >= prewarmNextAt) {
+    prewarmBusy = true;
+    prewarmNextAt = nowMs + 1000;
+    // sem await no loop: rejeição aqui viraria unhandledrejection no console
+    Promise.resolve(prewarm.flush()).catch(() => {}).finally(() => { prewarmBusy = false; });
+    return;
+  }
+  /* as contagens da partida só ANTES de ela começar: a pausa do BR não para o
+     mundo (em VR, abrir o painel caindo com 20 ms de compilação por quadro
+     deixou o painel 13,4 m atrás do olho, test/xr-criterio-i4-estados). E não
+     se pergunta por `__BR_active`, que só liga no `matchStart`: com ele aqui o
+     lobby de verdade nunca aquecia, e a cidade caía com 21 programas por ligar.
+     Dois por vez esperando o driver: com o cache de vídeo frio o lobby fica
+     pronto em 25 s (um por vez, 48 s; doze, travadas de 2,6 s no menu). */
+  if (!state.started) prewarm.fatia(XR.presenting ? AQUECER.vr : AQUECER.pos, XR.presenting ? 4 : 8, 2);
+}
+/* NA PARTIDA, até a cidade cair: quem entrou com a contagem já correndo leva
+   o que o lobby não terminou. Um programa por vez e com folga entre eles (o
+   driver segura a tela enquanto liga cada um), e sem as luzes da nave na
+   conta: no ataque ela já foi embora. */
+let aquecerEm = 0, doAtaque = null;
+function aquecerAteOAtaque(nowMs) {
+  const cidade = window.__CityDestruction;
+  if (nowMs < aquecerEm || !cidade || !cidade.porVir) return;
+  if (!doAtaque) {
+    const nave = scene.getObjectByName('shipExterior'), fora = [];
+    if (nave) nave.parent.traverse(o => { if (o.isLight) fora.push(o); });
+    doAtaque = {}; for (const k in AQUECER) doAtaque[k] = AQUECER[k].filter(c => c.luzes.length !== 4).map(c => ({ ...c, fora }));
+  }
+  aquecerEm = nowMs + (prewarm.fatia(XR.presenting ? doAtaque.vr : doAtaque.pos, XR.presenting ? 3 : 6, 1) ? 400 : 3000);
 }
 
 /* ================== física (cannon-es) ================== */
@@ -5276,6 +5296,7 @@ function tick(forceDt) {
   reticulaDoQuadro(dt);
   perf.simMs = performance.now() - now; // CPU do jogo; o resto do frame é render
   renderFrame();
+  if (forceDt === undefined) aquecerAteOAtaque(now);
 
   /* Qualidade adaptativa: o teto continua sendo a escolha do jogador; a
      escala só desce quando quem estoura o frame é o render, nunca quando o
