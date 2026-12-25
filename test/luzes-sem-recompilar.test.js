@@ -52,6 +52,12 @@ describe('Luzes — a contagem muda sem recompilar no meio da partida', { skip: 
     await h.play(() => { delete window.__MP.composer.render; });
     const t0 = Date.now(), ids = ['pos0', 'pos4', 'pos2'];
     while (!(await h.play(x => window.__game.prewarm.pronto(x), ids)) && Date.now() - t0 < 90000) await sleep(500);
+    /* e o número de programas parou de crescer (o que o menu ainda revisa fora das contagens): tempo fixo
+       caía com a máquina carregada, e a régua não é a palavra do próprio aquecimento */
+    const programas = () => h.play(() => window.__MP.renderer.info.programs.length);
+    for (let n = await programas(), quieto = Date.now(); Date.now() - quieto < 2500 && Date.now() - t0 < 110000; await sleep(250)) {
+      const m = await programas(); if (m !== n) { n = m; quieto = Date.now(); }
+    }
     const lobby = await h.play(x => ({ pronto: window.__game.prewarm.pronto(x), programas: window.__MP.renderer.info.programs.length }), ids);
     t.diagnostic(`lobby pronto em ${((Date.now() - t0) / 1000).toFixed(1)} s, ${lobby.programas} programas`);
     assert.ok(lobby.pronto, `em 90 s de lobby o aquecimento não terminou (${lobby.programas} programas)`);
