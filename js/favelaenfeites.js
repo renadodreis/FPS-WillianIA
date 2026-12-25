@@ -31,7 +31,7 @@ const porFora = (K, a, b, barriga) => {
   return true;
 };
 
-export function* enfeitar(K) { for (const f of [fiacao, lajes, festa, murais, placas, cruzes, mato, pipas]) { f(K); yield; } }
+export function* enfeitar(K) { for (const f of [fiacao, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas]) { f(K); yield; } }
 
 /* ---------------- a gambiarra: poste a poste, poste a casa, e o novelo ---------------- */
 function fiacao(K) {
@@ -70,7 +70,7 @@ function lajes(K) {
         for (let z = 0.35; z < larg - 1.0; ) {
           const q = r(), corte = q < 0.24 ? 'lencol' : q < 0.68 ? 'camisa' : 'calca', w = corte === 'lencol' ? 0.7 + r() * 0.5 : corte === 'camisa' ? 0.72 : 0.44, h = corte === 'lencol' ? 0.8 + r() * 0.3 : corte === 'camisa' ? 0.62 : 0.5 + r() * 0.4;
           roupa(o, noFio(a, b, 0.12, z / (larg - 0.6)), noFio(a, b, 0.12, Math.min(1, (z + w) / (larg - 0.6))), h, corte, E(r() < 0.25 ? P.LISTRA : P.LISO, ROUPA[Math.floor(r() * ROUPA.length)], { sem: Math.floor(r() * 256), tr: T.VENTO }), r());
-          z += w + 0.14 + r() * 0.42;
+          z += w + 0.2 + r() * 0.6;
         }
       }
     }
@@ -91,6 +91,27 @@ function lajes(K) {
     if (r() < 0.42) antena(K, c.x0 + 0.4 + r() * 1.5, y, r() < 0.5 ? c.z0 + 0.12 : c.z1 - 0.12, r);
   }
 }
+/* o chão da laje em que se anda: amarelinha, nome pintado grande e canga estendida, onde não há móvel nem escada */
+const CANGA = [0xd8392b, 0x2f7fb0, 0xf0b400, 0x3f9a6a, 0xd85a9a];
+function chaoDaLaje(K) {
+  for (const c of K.casas) {
+    if (!c.pisavel || c.uso === 'mansao') continue;
+    const r = sorteio(c.semente ^ 0x15A0), y = topo(c), [pele, cor] = K.jeitos.get(c).laje, sem = K.jeitos.get(c).sem, o = K.casca[K.B((c.z0 + c.z1) / 2)], cheio = K.pecas.filter(p => p.y1 > y + 0.05 && p.y0 < y + 2 && p.x1 > c.x0 && p.x0 < c.x1 && p.z1 > c.z0 && p.z0 < c.z1);
+    for (const m of K.moveis) if (Math.abs(m.y - y) < 0.3) { const k = Math.max(TIPOS[m.tipo].l, TIPOS[m.tipo].p) / 2; cheio.push({ x0: m.x - k, x1: m.x + k, z0: m.z - k, z1: m.z + k }); }
+    const nomes = ['amarelinha', ['pVGL', 'pCRIA', 'pPAZ', 'pCORACAO'][Math.floor(r() * 4)], '', ''];
+    if (r() < 0.5) nomes.reverse();
+    let feitas = 0;
+    for (const nome of nomes) for (let k = 0; k < 14 && feitas < 3; k++) {
+      const [w, h] = nome === 'amarelinha' ? [0.96, 2.4] : nome === 'pCORACAO' ? [1.7, 1.7] : nome ? [2.6, 1.3] : [0.86, 1.66], dx = w / 2 + 0.3, dz = h / 2 + 0.3; if (c.x1 - c.x0 < 2 * dx || c.z1 - c.z0 < 2 * dz) break;
+      const x = c.x0 + dx + r() * (c.x1 - c.x0 - 2 * dx), z = c.z0 + dz + r() * (c.z1 - c.z0 - 2 * dz), q = { x0: x - w / 2, x1: x + w / 2, z0: z - h / 2, z1: z + h / 2 };
+      if (cheio.some(p => p.x0 < q.x1 + 0.12 && p.x1 > q.x0 - 0.12 && p.z0 < q.z1 + 0.12 && p.z1 > q.z0 - 0.12)) continue;
+      cheio.push(q); feitas++;
+      if (nome) o.face('T', y + 0.006, q.x0, q.x1, q.z0, q.z1, E(P.SOBRE + pele, cor, { sem, tr: T.RENTE }), uvDaArte(nome));
+      else o.face('T', y + 0.012, q.x0, q.x1, q.z0, q.z1, E(P.LISTRA, CANGA[Math.floor(r() * 5)], { tr: T.RENTE, ao: 0.72 }));
+      break;
+    }
+  }
+}
 /* roupa no varal: `w` ao longo do fio, `h` para baixo. Lençol, toalha, camisa e
    calça têm recorte de verdade; preso em cima, solto embaixo (uv.x) */
 const CORTES = {
@@ -109,7 +130,7 @@ function roupa(o, a, b, h, corte, e, fase) {
 }
 function parabolica(K, o, x, y, z, r) {
   const e = E(P.LISO, r() < 0.7 ? 0xd9dad6 : 0xb0483a), f = E(P.LISO, 0x9a9c98), ax = -0.55 + r() * 0.3, ang = r() * 0.8 - 0.4, R = 0.36 + r() * 0.12, n = [ax * Math.cos(ang), 0.62, ax * Math.sin(ang)], l = Math.hypot(...n), w = n.map(v => v / l);
-  const u = [w[2], 0, -w[0]], lu = Math.hypot(...u), U = u.map(v => v / lu), V = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]], c = [x, y + 0.42, z], N = 7;
+  const u = [w[2], 0, -w[0]], lu = Math.hypot(...u), U = u.map(v => v / lu), V = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]], c = [x, y + 0.42, z], N = 6;
   const aro = i => { const t = i / N * PI * 2; return [0, 1, 2].map(k => c[k] + (U[k] * Math.cos(t) + V[k] * Math.sin(t)) * R); }, fundo = [0, 1, 2].map(k => c[k] - w[k] * 0.12);
   for (let i = 0; i < N; i++) { const p = aro(i), q = aro(i + 1); o.quad(fundo, p, q, fundo, e, null); o.quad(fundo, q, p, fundo, f, null); }
   o.vara([x, y - 0.05, z], fundo, 0.025, E(P.LISO, 0x6d7174)); K.fios.push(...[0, 1, 2].map(k => c[k] - V[k] * R * 0.9), ...[0, 1, 2].map(k => c[k] + w[k] * 0.34));

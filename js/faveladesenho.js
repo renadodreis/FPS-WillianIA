@@ -219,7 +219,7 @@ function escadarias(K) {
     let y = alt(q.x0);
     for (let i = 0; i < n; i++) {
       const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));
-      const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7 }) : E(P.CIMENTO, 0xa79d8c, { sem: i }), pis = E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
+      const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7 }) : E(P.CIMENTO, 0xa79d8c, { sem: i }), pis = principal || q.uso === 'alto' ? E(P.AZULEJO, 0xa8402c, { sem: 90 + (i % 3) * 5 }) : E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
       o.face('O', a, z0, z1, y - 0.05, y1, esp); o.face('T', y1, a, b, z0, z1, pis);
       if (principal) for (const l of ['N', 'S']) o.face(l, l === 'N' ? z0 : z1, a, b, y1 - 0.35, y1, pis);
       y = y1;
@@ -261,19 +261,20 @@ function malhaDeHalos(u) {
   const g = new THREE.BufferGeometry();
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: { uNoite: u.uNoite, uTempo: u.uTempo }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; uniform float uNoite; uniform float uTempo;
+    vertexShader: `attribute vec4 aHalo; varying vec3 vCor; varying float vMiolo; uniform float uNoite; uniform float uTempo;
       void main() {
         vec4 v = modelViewMatrix * vec4( position, 1.0 );
         gl_Position = projectionMatrix * v;
         float d = - v.z, treme = 0.86 + 0.14 * sin( uTempo * 1.7 + position.x * 5.1 + position.z * 3.7 );
-        gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, 46.0 );
-        gl_Position.z -= 0.00002 * gl_Position.w;
+        gl_PointSize = clamp( aHalo.w * 620.0 / max( d, 1.0 ), 4.0, max( 46.0, aHalo.w * 12.0 ) );
+        vMiolo = step( aHalo.w, 12.0 );                   // a auréola do marco fica atrás do disco, sem miolo
+        gl_Position.z -= vMiolo * 0.00002 * gl_Position.w;
         vCor = aHalo.rgb * uNoite * treme * smoothstep( 420.0, 200.0, d ) * mix( 1.5, 0.22, smoothstep( 70.0, 10.0, d ) );
       }`,
-    fragmentShader: `varying vec3 vCor;
+    fragmentShader: `varying vec3 vCor; varying float vMiolo;
       void main() {
         float r = length( gl_PointCoord - 0.5 ) * 2.0, k = max( 0.0, 1.0 - r );
-        gl_FragColor = vec4( vCor * ( k * k * 0.55 + 1.5 * smoothstep( 0.35, 0.0, r ) ), 1.0 );
+        gl_FragColor = vec4( vCor * ( k * k * 0.55 + vMiolo * 1.5 * smoothstep( 0.35, 0.0, r ) ), 1.0 );
         #include <colorspace_fragment>
       }`,
   }));

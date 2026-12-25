@@ -27,6 +27,8 @@ const PROPRIO = {
   igreja: { sem: 60, tij: 0xe9eef0, frente: [liso(P.PINTURA, 0xf0ece0, 0x4f86a8)], lado: [liso(P.PINTURA, 0xf0ece0, 0x4f86a8)], base: { pele: P.PEDRA, cor: 0xa39a8c }, topo: liso(P.PINTURA, 0x4f86a8), laje: [P.FIBRO, 0xb0503a], piso: [P.XADREZ, 0x3b5a72], dentro: 0xf0e8d6 },
   bar: { sem: 130, tij: 0xf0c84a, frente: [liso(P.TIJOLO_PINTADO, 0xf0b820, 0x2f7f4a)], lado: [liso(P.TIJOLO_PINTADO, 0xf0b820, 0x2f7f4a)], base: { pele: P.CONCRETO, cor: 0xa39a8c }, topo: CINTA, laje: [P.LAJE, 0xa8a195], piso: [P.XADREZ, 0x7a2a20], dentro: 0xe6d6a8 },
 };
+/* a laje em que se anda tem dono: caco de cerâmica, vermelhão, verde de quadra ou o cimento cru */
+const PISAVEL = [[P.PEDRA, 0xa84a30], [P.LAJE, 0xa8a195], [P.CIMENTO, 0x9c4a38], [P.PEDRA, 0xb8683e], [P.CIMENTO, 0x4f8560], [P.LAJE, 0xb9ae9c]];
 /* como a casa comum se acabou: a frente ganha tinta, o lado fica no tijolo, e o
    andar de cima é mais novo que o de baixo */
 export function jeitoDaCasa(c) {
@@ -46,7 +48,7 @@ export function jeitoDaCasa(c) {
   return {
     sem, tij, frente, lado, topo: sem % 3 ? { pele: P.TIJOLO, cor: tij } : { pele: P.CONCRETO, cor: 0xb0a797 },
     base: pe < 0.34 ? { pele: P.PEDRA, cor: 0x9a9184 } : pe < 0.62 ? { pele: P.CONCRETO, cor: 0xa39a8c } : pe < 0.84 ? { pele: P.TIJOLO, cor: tij, colunas: true } : { pele: P.PINTURA, cor: pinta },
-    laje: r() < 0.62 ? [P.LAJE, 0xa8a195] : r() < 0.5 ? [P.CIMENTO, 0x9c4a38] : [P.LAJE, 0xb9ae9c],
+    laje: c.pisavel ? PISAVEL[c.semente % PISAVEL.length] : r() < 0.62 ? [P.LAJE, 0xa8a195] : r() < 0.5 ? [P.CIMENTO, 0x9c4a38] : [P.LAJE, 0xb9ae9c],
     piso: [[P.XADREZ, 0x6a3a30], [P.AZULEJO, 0xc9b896], [P.CIMENTO, 0xa4483a], [P.MADEIRA, 0xa87a4c]][Math.floor(r() * 4)],
     dentro: [0xd9cba6, 0x9cc2b4, 0xe0b48c, 0xaebfd4, 0xe4d7c0, 0xd8a29a][Math.floor(r() * 6)],
   };
@@ -126,7 +128,7 @@ export function* paredes(K) {
 /* laje, piso e teto de uma casa */
 function deitada(o, c, j, l, f, u0, u1, v0, v1, dentro) {
   const quiosque = j.cinta && f > c.laje + 1;                       // a coberta do alto: forro de ripa que acende, e em cima o heliponto
-  if (l === 'B') { o.face(l, f, u0, u1, v0, v1, dentro ? E(P.LISO, 0xe2dccd, { sem: j.sem, tr: T.DENTRO, luz: 0.5 }) : quiosque ? E(P.MADEIRA, 0xa8743f, { luz: 0.07 }) : E(P.CONCRETO, 0xa39a8c, { sem: j.sem, ao: 0.7 }), null, true); return; }
+  if (l === 'B') { o.face(l, f, u0, u1, v0, v1, dentro ? j.cinta && f > c.laje - 0.5 ? E(P.MADEIRA, 0x7a4a2a, { tr: T.DENTRO, luz: 0.42 }) : E(P.LISO, 0xe2dccd, { sem: j.sem, tr: T.DENTRO, luz: 0.5 }) : quiosque ? E(P.MADEIRA, 0xa8743f, { luz: 0.07 }) : E(P.CONCRETO, 0xa39a8c, { sem: j.sem, ao: 0.7 }), null, true); return; }
   const [p, cor] = quiosque ? [P.CONCRETO, 0x6d6a66] : !dentro ? j.laje : j.cinta && f > c.y0 + 1 ? [P.XADREZ, 0x2a2d31] : Math.abs(f - c.y0) < 0.1 || j.cinta ? j.piso : [P.CIMENTO, 0xb3a996];
   o.face(l, f, u0, u1, v0, v1, E(p, cor, { sem: j.sem, tr: dentro ? T.DENTRO | (p === P.XADREZ && j.cinta ? T.POLIDO : 0) : 0, luz: dentro ? 0.42 : 0 }), null, true);
 }
@@ -149,7 +151,7 @@ export const AO_PE = 0.86, AO_FUNDO = 0.80;                             // a par
 export const MURO_NOBRE = 0xb9b1a1, vaosDoMuro = l => Math.max(1, Math.round(l / 5)), PILAR = 0.42;      // a hera de js/favelalugares.js é colada em cima desta tinta, entre um pilar e outro
 /* as mesmas partes na mansão, [na casa, na cobertura]: nada de azulejo de boteco no terraço do chefe */
 const DEGRAU_NOBRE = [P.LISO, 0xcbc4b6, P.LISO, 0x4a4d50], ACO = [P.LISO, 0x2b2e32, P.LISO, 0x2b2e32], ARDOSIA = [P.PEDRA, 0x6a635a, P.LISO, 0x26292c];
-const NOBRE = { degrau: [DEGRAU_NOBRE, DEGRAU_NOBRE], passarela: [DEGRAU_NOBRE, DEGRAU_NOBRE], pilar: [[P.LISO, 0xcbc4b6, P.LISO, 0x2b2e32], [P.MADEIRA, 0x6b4327, P.LISO, 0x2b2e32]], balcao: [ARDOSIA, ARDOSIA], churrasqueira: [ARDOSIA, ARDOSIA], banco: [ACO, [P.MADEIRA, 0x6b4327, P.LISO, 0x2f7f86]], caixadagua: [ACO, ACO] };
+const NOBRE = { degrau: [DEGRAU_NOBRE, DEGRAU_NOBRE], passarela: [DEGRAU_NOBRE, DEGRAU_NOBRE], pilar: [[P.LISO, 0xcbc4b6, P.LISO, 0x2b2e32], [P.MADEIRA, 0x6b4327, P.LISO, 0x2b2e32]], balcao: [ARDOSIA, ARDOSIA], churrasqueira: [ARDOSIA, ARDOSIA], banco: [ACO, [P.MADEIRA, 0x6b4327, P.LISO, 0xe4dccb]], caixadagua: [ACO, ACO] };
 /* parte → [pele e cor do lado, pele e cor de cima, opções] */
 const CARA = {
   degrau: [P.CONCRETO, 0xaca393, P.CIMENTO, 0xb8ad9a], passarela: [P.CONCRETO, 0xb0a797, P.CIMENTO, 0xa99f8e], soleira: [P.CIMENTO, 0xb0a797, P.CIMENTO, 0xb8ad9a],
@@ -193,7 +195,9 @@ function guardaDeVidro(o, l, f, u0, u1, v0, v1) {
 }
 /* barricada: bloco de concreto, caixote, pilha de tijolo ou tapume listrado */
 const BARRICADA = [[P.CONCRETO, 0xa89f90, P.CONCRETO, 0xb4aa9a], [P.MADEIRA, 0x9a7244, P.MADEIRA, 0x8a6238], [P.TIJOLO, 0xc46c42, P.TIJOLO, 0xb5613c], [P.LISTRA, 0xf0b820, P.CONCRETO, 0xb0a797]];
-/* embasamento de pedra que acompanha a ladeira, pilar de pedra a cada 5 m e rufo escuro */
+/* no muro do chefe, um vão a cada três é de ripa de madeira; nos outros pende a hera de js/favelalugares.js */
+export const vaoDeRipa = i => i % 3 === 1;
+/* embasamento de pedra que acompanha a ladeira, pilar de pedra a cada 5 m, rufo escuro e a fita de luz debaixo dele */
 function muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao) {
   const n = vaosDoMuro(u1 - u0), a = (u1 - u0) / n, d = l === 'L' || l === 'S' ? 0.012 : -0.012, x = l === 'L' || l === 'O', solo = u => (x ? chao(f + d * 8, u) : chao(u, f + d * 8)), pedra = E(P.PEDRA, 0x7d7263, { ao0: 0.8 }), topo = v1 - 0.16;
   for (let i = 0; i < n; i++) {
@@ -201,7 +205,9 @@ function muroDoChefe(o, l, f, u0, u1, v0, v1, e, chao) {
     if (m > pe) o.face(l, f, p, q, pe, m, pedra, null, true);
     if (topo > m) o.face(l, f, p, q, m, topo, e, null, true);
     if (topo > m && a > 2) o.face(l, f + d, p, p + PILAR, m, topo, E(P.PEDRA, 0x7d7263, { tr: T.RENTE }));
+    if (topo > m + 1 && a > 2 && vaoDeRipa(i)) o.face(l, f + d, p + PILAR + 0.5, q - 0.5, m + 0.12, topo - 0.22, E(P.MADEIRA, 0x7a4c2c, { tr: T.RENTE }));
   }
+  if (u1 - u0 > 4) o.face(l, f + d, u0, u1, topo - 0.09, topo - 0.03, E(P.LISO, 0xffd9a0, { luz: 0.7, tr: T.RENTE }));
   o.face(l, f, u0, u1, topo, v1, E(P.LISO, 0x3a3d41), null, true);
 }
 function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre, chao) {
