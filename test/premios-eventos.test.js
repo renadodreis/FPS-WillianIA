@@ -170,5 +170,21 @@ describe('As seis missões pagam o que dizem', { skip: !CHROME && 'Chrome não e
     }
   });
 
+  /* quem abre a página com uma partida andando e joga SOLO recebe a cidade que cai:
+     a missão pedia o topo de uma torre no chão, e a 4, a 5 e a 6 nunca vinham */
+  it('com a torre no chão, a missão 3 pede as ruínas dela, e quem chega a pé leva a BAZUCA', async () => {
+    const r = await h.play(async () => {
+      const W = window.__W, { G, P } = W, S = G.Structures, C = S.city.center, texto = () => document.getElementById('missionText').textContent;
+      G.Missions.idx = 6; W.por(C.x + 34, G.groundAt(C.x + 34, C.z + 3, 999), C.z + 3); W.limpa(); G.arsenal[3].locked = true; await W.espera(200);
+      G.Missions.idx = 2; await W.espera(200); const pe = texto(); S.city.destroy(); await W.espera(300); W.zerarTela(); const chao = texto(), cedo = G.Missions.idx !== 2, a = W.bolsa();
+      const parou = await W.andar(C.x + 8, C.z + 3, 1, 14000, () => G.Missions.idx !== 2), onde = Math.hypot(P.pos.x - C.x, P.pos.z - C.z);
+      await W.quadro(); const d = W.bolsa(); await W.espera(2600); const r = { pe, chao, cedo, passou: G.Missions.idx === 3, parou, onde: +onde.toFixed(1), y: +(P.pos.y - G.heightAt(P.pos.x, P.pos.z)).toFixed(1), ganhou: W.ganhou(a, d), vistos: W.vistos, hud: W.hud() };
+      G.Missions.idx = 6; S.city.restore(); return r;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.match(r.pe, /topo da TORRE NEXUS/); assert.match(r.chao, /ruínas da TORRE NEXUS/); assert.ok(!r.cedo, 'cumpriu de longe'); assert.ok(r.passou, `não concluiu a ${r.onde} m do centro`);
+    assert.deepEqual([r.ganhou.armas, r.ganhou.pontos], [[3], 800]); assert.ok(tempo(r, /MISSÃO CONCLUÍDA.*BAZUCA/) >= 2000, JSON.stringify(r.vistos)); assert.deepEqual(r.hud.tela, r.hud.jogo);
+  });
+
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
 });
