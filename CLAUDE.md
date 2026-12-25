@@ -577,6 +577,17 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   navegador e teste rodam na MESMA máquina, então o relógio dela é a régua.
 - **Esfriamento do código diz que é espera** (`esfriando`, `faltam`) e não
   apaga o código salvo. A política (5 erros por IP) é do dono.
+- **O que só a partida pede nasce na sala, fora da cena** (`prepararNave`,
+  br-game.js, pelo `LOBBY.aoAbrir`). A nave nascia no `matchStart`, e os
+  programas dela seguravam a tela no começo da partida. Peça que só se desenha
+  com uma conta de luzes leva `userData.soCom` (js/prewarm.js). No `beginMatch`
+  nada compila: `renderer.compile` ali liga o programa da TELA, e fora do
+  headset o jogo é desenhado no alvo do pós. `test/luzes-sem-recompilar` cobra 0
+  programa no quadro em que a partida começa.
+- **Baú e espólio só saem de onde se vê** (`veOBau`, js/baus.js): a mesma conta
+  no cliente, que oferece, no letreiro do headset e no servidor, que confere com
+  folga de 1,5 s. Botão que oferece o que o servidor recusa mente ao jogador
+  (`test/bau-ve`).
 - **Teste de multiplayer de verdade = navegadores pelo lobby**, não
   `startBRMatch` (pula a nave) nem dublê de socket. Partida, `nextMatch` com
   recarga, queda com o `pingTimeout` de produção (o QA usa 10 min) e rede
@@ -633,6 +644,10 @@ servidor e bots ao mesmo tempo.
   jogador aparece (`test/textura-no-menu`).
 - **Reta em trechos SOBREPÕE os trechos.** `segBlocked` não vê a parede em que o
   trecho começa: emenda exatamente na face, e nenhum dos dois a enxerga.
+- **A malha do morro é montada com o menu na tela** (`montarOMorro`, game.js),
+  8 ms por quadro. No carregamento ela prendia o botão 0,2 s no PC e perto de
+  1 s num celular. Quem clica no instante em que o botão solta entra em até 1 s,
+  com o morro na cena e nada por ligar (`test/solo-sem-compilar`).
 - **Pano de janela é estreito** (12 cm, js/favelafachada.js): cortina deixa bala
   e visão passar, e larga ela escondia o soldado que atirava de dentro.
 
