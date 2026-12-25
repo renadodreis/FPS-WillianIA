@@ -117,6 +117,17 @@ function arruma(K) {
     }
     return false;
   };
+  /* parede, móvel, placa ou touceira de pé a menos de 0,9 m deste pedaço de face, por mais de um décimo dele: ali não se escreve nada, ninguém lê */
+  const doMovel = new Map(); K.anota = q => { for (let i = Math.floor(q.x0 / G); i <= q.x1 / G; i++) for (let j = Math.floor(q.z0 / G); j <= q.z1 / G; j++) { const k = i * 1000 + j; if (!doMovel.has(k)) doMovel.set(k, []); doMovel.get(k).push(q); } };
+  for (const m of K.moveis) m.caixas.forEach(K.anota);
+  K.escondido = (lado, f, u0, u1, y0, y1) => {
+    const x = lado === 'L' || lado === 'O', s = lado === 'L' || lado === 'S' ? 1 : -1, d0 = Math.min(f + s * 0.02, f + s * 0.9), d1 = Math.max(f + s * 0.02, f + s * 0.9); let n = 0;
+    for (let i = 0; i < 10; i++) {
+      const u = u0 + (u1 - u0) * (i + 0.5) / 10, tapa = q => (x ? q.x0 < d1 && q.x1 > d0 && u > q.z0 && u < q.z1 : q.z0 < d1 && q.z1 > d0 && u > q.x0 && u < q.x1) && q.y0 < y1 - 0.05 && q.y1 > y0 + 0.05;
+      if ([d0, d1].some(d => { const k = Math.floor((x ? d : u) / G) * 1000 + Math.floor((x ? u : d) / G); return (grade.get(k) || []).some(q => !q.noBullet && tapa(q)) || (doMovel.get(k) || []).some(tapa); })) n++;
+    }
+    return n > 1;
+  };
   const porId = new Map(casas.map(c => [c.id, c]));
   K.dona = b => porId.get(b.casa) || null;
   K.jeitos = new Map(casas.map(c => [c, jeitoDaCasa(c)]));

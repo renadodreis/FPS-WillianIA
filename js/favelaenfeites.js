@@ -234,25 +234,26 @@ function mato(K) {
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
     if (naEscada(x, z) || publico(x, z)) continue;
     const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
-    if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
-    else if (tufos < 44 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
+    if (bananas < 8 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(K, o, x, y, z, r); }
+    else if (tufos < 44 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(K, o, x, y, z, r); }
   }
   // o terraço pequeno atrás do arrimo é quintal: a bananeira passa por cima do muro e a rua vê
   for (const p of K.pecas) if (p.parte === 'aterro' && (p.x1 - p.x0) * (p.z1 - p.z0) < 20) {
-    const o = K.casca[K.B(p.z0)], z = p.z0 + (p.z1 - p.z0) * (0.35 + r() * 0.3); bananeira(o, p.x0 + 0.55, p.y1, z, r);
-    for (const k of [0.15, 0.85]) capim(o, p.x0 + 0.3 + r() * (p.x1 - p.x0 - 0.6), p.y1, p.z0 + (p.z1 - p.z0) * k, r);
+    const o = K.casca[K.B(p.z0)], z = p.z0 + (p.z1 - p.z0) * (0.35 + r() * 0.3); bananeira(K, o, p.x0 + 0.55, p.y1, z, r);
+    for (const k of [0.15, 0.85]) capim(K, o, p.x0 + 0.3 + r() * (p.x1 - p.x0 - 0.6), p.y1, p.z0 + (p.z1 - p.z0) * k, r);
   }
 }
 /* touceira: folhas em leque, uma lâmina de dois lados cada */
-function capim(o, x, y, z, r) {
+function capim(K, o, x, y, z, r) {
+  K.anota({ x0: x - 0.4, x1: x + 0.4, y0: y, y1: y + 0.8, z0: z - 0.4, z1: z + 0.4 });
   for (let i = 0, n = 6; i < n; i++) {
     const a = i / n * PI * 2 + r(), h = 0.45 + r() * 0.5, l = h * (0.3 + r() * 0.4), c = Math.cos(a), s = Math.sin(a), g = 0.045, e = E(P.LISO, [0x5f8f34, 0x77a640, 0x4c7a2c][i % 3], { sem: i * 9, ao0: 0.55 });
     const A = [x + c * 0.05 - s * g, y - 0.05, z + s * 0.05 + c * g], B = [x + c * 0.05 + s * g, y - 0.05, z + s * 0.05 - c * g], C = [x + c * l, y + h, z + s * l];
     o.quad(A, B, C, C, e); o.quad(B, A, C, C, e);
   }
 }
-function bananeira(o, x, y, z, r) {
-  const h = 1.5 + r() * 1.2; o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 6, E(P.LISO, 0x8f9a55, { ao0: 0.55 }), { tampa: null });
+function bananeira(K, o, x, y, z, r) {
+  const h = 1.5 + r() * 1.2; K.anota({ x0: x - 1, x1: x + 1, y0: y + h - 0.2, y1: y + h + 0.5, z0: z - 1, z1: z + 1 }); o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 6, E(P.LISO, 0x8f9a55, { ao0: 0.55 }), { tampa: null });
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * PI * 2 + r() * 0.5, l = 1.1 + r() * 0.6, c = Math.cos(a), s = Math.sin(a), g = 0.19, e = E(P.LISO, [0x5c9a3a, 0x6fae48, 0x4c8a34][i % 3], { sem: i * 31, ao0: 0.78 });
     const p = (t, k, d) => [x + c * l * t - s * g * k, y + h + d, z + s * l * t + c * g * k];
