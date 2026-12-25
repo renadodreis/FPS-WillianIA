@@ -375,7 +375,7 @@ export function createEnemies(deps) {
     _eFim.copy(_eFrom).addScaledVector(_eDir, Math.min(bate, ate));
     risco(_eFrom, _eFim); SFX.passagem?.(_eFrom, _eFim);
     if (bate < ate) { deps.somImpacto?.(_eFim); FX.burst(_eFim, _eN.copy(_eDir).negate(), 'spark'); }
-    else if (h && h.alvo === carro) Veiculos.acertarBala(carro, BALA_NO_CARRO, 'FUZIL', _eFim);
+    else if (h && h.alvo === carro) { SFX.impacto?.(_eFim, 'metal'); Veiculos.acertarBala(carro, BALA_NO_CARRO, 'FUZIL', _eFim, _eFrom); }
   }
 
   /* quem viu avisa quem está ao lado: os dois mais próximos, não o mapa */
