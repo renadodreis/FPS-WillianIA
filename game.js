@@ -1396,7 +1396,7 @@ function ganhar(lista) {
 function avisar(a) {
   Tela.avisar(a);
   const curto = (a.sub || '').split(' · ').reduce((s, p) => (!s ? p : s.length + p.length < 24 ? `${s} · ${p}` : s), '');
-  avisoVR(curto ? `${a.titulo}<small>${curto}</small>` : a.titulo, 4200, { nivel: NIVEL.EVENTO });
+  avisoVR(curto ? `${a.titulo}<small>${curto}</small>` : a.titulo, 4200, { nivel: a.prio === 'perigo' ? NIVEL.PERIGO : a.prio === 'nota' ? NIVEL.NOTA : NIVEL.EVENTO, canal: a.canal, vale: a.vale });
 }
 /* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
    se outra mensagem já tomou o lugar, não mexe nela */
@@ -1413,7 +1413,8 @@ let _avisoVRChave = '', _avisoVREm = -1e9;
 function avisoVR(html, ms = 3500, regra = undefined) {
   if (!XR.presenting) return false;
   const txt = textoVR(html), chave = chaveDoAviso(txt), agora = performance.now();
-  if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < 12000)) return false;
+  // o perigo que volta (a segunda granada do chefe, 6 s depois) é dito de novo
+  if (!txt || (chave === _avisoVRChave && agora - _avisoVREm < (regra && regra.nivel === NIVEL.PERIGO ? 3000 : 12000))) return false;
   _avisoVRChave = chave; _avisoVREm = agora;
   calarPassos(ms);
   Avisos.dizer(txt, ms, regra);
@@ -6050,7 +6051,7 @@ noSeed(() => {
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
    os guardas: é ele que JOGAR DE NOVO devolve inteiro */
 const Chefe = noSeed(() => criarChefe({ morro: Structures.favela.montada, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat, SFX, FX, playerDamage, explodir: p => Grenades.explodeFx(p),
-  Pickups, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
+  Pickups, arma: arsenal[0], ganhar, atualizarArmas: () => { updateSlotsHUD(); updateAmmoHUD(); }, MFlags, Bosses, barra: BarraChefe, avisar, setTimeScale, reforco: (n, onde) => Morro.reforco(n, onde), restam: () => Morro.restam, noHeadset: () => XR.presenting, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
 for (const m of Chefe.malhas) prewarm.schedule(m);
 /* A GUARNIÇÃO DO MORRO DO VAGALUME (js/guarnicao.js): os postos vêm da planta, e cada um
    é um soldado de js/enemies.js. Só no solo. O baú da mansão abre com o morro limpo */
@@ -6059,8 +6060,7 @@ const Morro = noSeed(() => {
   prewarm.schedule(rojao.malha);
   const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, chefe: Chefe, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
     voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
-    avisar: a => (a.prio === 'nota' ? centerMsg(`${a.titulo}: ${a.sub}`, 3200) : showBanner(a.sub ? `${a.titulo}<small>${a.sub}</small>` : a.titulo, 4200)),
-    placar: txt => { const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
+    avisar, placar: txt => { const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
   for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
   return G;

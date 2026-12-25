@@ -1,8 +1,9 @@
 /* A LUTA COM O CHEFE EM NODE: o morro de verdade (test/helpers/morro-node.js), js/chefe.js
    e um jogador razoável, que não é um robô: demora a reagir, erra metade dos tiros, sai de
    lado quando vê a reta vermelha, se esconde para sarar e foge do círculo da granada.
-   As armas são as do game.js: fuzil de 26 de dano, 690 tiros por minuto, pente de 30 e
-   1,55 s de recarga; vida 100 que volta 14 por segundo depois de 5 s sem dano.
+   As armas são as do game.js: fuzil de 26 de dano, 690 tiros por minuto, pente de 30, 150
+   de reserva e 1,55 s de recarga; vida 100 que volta 14 por segundo depois de 5 s sem dano.
+   O que cai no chão é de verdade (js/pickups.js): munição, kit e colete dos seguranças.
 
    `parado: true` é o jogador que não sai do lugar: ele tem de perder.
 
@@ -12,12 +13,12 @@
 const { importar } = require('./pve-mundo');
 const { noMorro } = require('./morro-node');
 
-const FUZIL = { dano: 26, intervalo: 60 / 690, pente: 30, recarga: 1.55 };
+const FUZIL = { dano: 26, intervalo: 60 / 690, pente: 30, reserva: 150, recarga: 1.55 };
 const ANDA = 5.2, MIRA = 3.4, RAIO = 0.42, VIDA = 100;
 
-async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null, avisos = null } = {}) {
-  const { criarChefe } = await importar('chefe.js');
-  let real = null, P = null;
+async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null, avisos = null, ouro = false } = {}) {
+  const { criarChefe } = await importar('chefe.js'), { createPickups } = await importar('pickups.js');
+  let real = null, P = null, bolsa = null; const nada = () => {};
   /* de quem veio: o tiro sai de cima do atirador (js/enemies.js, `enemyFire`) */
   const bate = (d, de, info) => {
     if (P.player.dead) return;
@@ -25,17 +26,29 @@ async function noChefe(M, { semente = 1, guardas = 6, armadura = 0, onde = null,
     const absorve = Math.min(P.player.armor, d * 0.7);                 // js/hitfeel-core.js, `armorAbsorb`
     P.player.armor -= absorve; P.golpes.push([P.t, d, fonte]); P.player.health -= d - absorve;
   };
-  P = await noMorro(M, { semente, onde: onde || { x: 420, z: 25 }, deps: { playerDamage: bate }, guarnicao: { chefe: { vivo: () => !!real && real.vivo() } } });
+  P = await noMorro(M, { semente, onde: onde || { x: 420, z: 25 }, deps: { playerDamage: bate, Pickups: { drop: (...a) => bolsa.drop(...a), spawn: nada } }, guarnicao: { chefe: { vivo: () => !!real && real.vivo() } } });
   P.player.health = P.player.maxHealth = VIDA; P.player.armor = armadura; P.player.radius = RAIO;
+  Object.assign(P.player, { armorMax: 50, healPool: 0 });
+  P.arma = { magSize: FUZIL.pente, mag: FUZIL.pente, reserve: FUZIL.reserva }; P.inventario = { nades: 3, nadesMax: 5, medkits: 1, medkitsMax: 3, meat: 0, meatMax: 6 };
+  if (ouro) P.arma.group = await fuzilDoJogador();
+  P.bolsa = bolsa = createPickups({ heightAt: M.heightAt, groundAt: P.groundAt, WATER_LEVEL: M.WATER_LEVEL, SFX: { pickup: nada }, scene: new P.THREE.Scene(), Structures: P.S, showBanner: nada, centerMsg: nada, getGun: () => P.arma,
+    updateAmmoHUD: nada, updateInvHUD: nada, updateArmorHUD: nada, player: P.player, inventory: P.inventario, worldSeed: semente });
   P.estouros = []; P.premios = []; P.registros = []; P.bosses = []; P.flags = { chefe: false }; P.ativo = true; P.danoDoChefe = 0;
   real = P.C = criarChefe({ morro: M.morro, Enemies: P.E, player: P.player, state: P.state, Structures: P.S, groundAt: P.groundAt, lastShotInfo: P.tiro, scene: new P.THREE.Scene(), semente,
-    playerDamage: bate, explodir: p => P.estouros.push({ t: P.t, p: p.clone(), vida: P.player.health }), Pickups: { entregar: o => P.premios.push(o) }, MFlags: P.flags, Bosses: P.bosses,
+    playerDamage: bate, explodir: p => P.estouros.push({ t: P.t, p: p.clone(), vida: P.player.health }), Pickups: { spawn: bolsa.spawn, farol: bolsa.farol, entregar: o => { P.premios.push(o); bolsa.entregar(o); } }, arma: ouro ? P.arma : null, MFlags: P.flags, Bosses: P.bosses,
     barra: { registrar: o => P.registros.push(o) }, avisar: a => (avisos || P.avisos).push({ t: P.t, ...a }), setTimeScale: v => P.setTempo && P.setTempo(v), reforco: (n, q) => P.G.reforco(n, q), restam: () => P.restam ?? P.G.restam, ativo: () => P.ativo });
-  P.andar = (seg, cada, dt = 1 / 60) => P.passo(seg, (t, d) => { P.C.update(d, t); return cada ? cada(t, d) : undefined; }, dt);
+  P.andar = (seg, cada, dt = 1 / 60) => P.passo(seg, (t, d) => { P.C.update(d, t); P.bolsa.update(d, t); return cada ? cada(t, d) : undefined; }, dt);
   /* o resto do morro já caiu no caminho: ficam os `guardas` mais perto dele */
   const longe = e => Math.hypot(e.guarda.x - M.morro.chefe.x, e.guarda.z - M.morro.chefe.z);
   [...P.G.tropa].sort((a, b) => longe(a) - longe(b)).forEach((e, i) => { if (i >= guardas) { e.alive = false; e.health = 0; e.deadT = 99; e.respawnT = Infinity; } });
   return P;
+}
+
+/* a malha do fuzil que o jogador segura, como js/weaponmodels.js a pendura */
+async function fuzilDoJogador() {
+  const THREE = await import('three'), { forjar } = await importar('armaria.js'), f = forjar(0), g = new THREE.Group();
+  g.add(f.corpo, ...Object.values(f.pecas).map(p => p.malha));
+  return g;
 }
 
 function sorteio(s) { return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -49,7 +62,7 @@ function acerta(meia, d, erro) {
 function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado = false, esquiva = true, foge = true, ate = 180, olhar = null, comeco = null } = {}) {
   const { player, C, S, THREE } = P, r = sorteio(4242 + semente * 977), { rotas: R } = P.G, chefe = C.e, pos = player.pos;
   const olho = new THREE.Vector3(), alvo = new THREE.Vector3(), dir = new THREE.Vector3(), prova = new THREE.Vector3();
-  const J = { pente: FUZIL.pente, recarrega: 0, tiro: 0, serie: 0, alvo: null, desde: 0, lado: r() < 0.5 ? -1 : 1, ladoEm: 0, rota: null, i: 0, esconde: false, no: -1, viuGranada: 0, viuAviso: 0 };
+  const J = { recarrega: 0, tiro: 0, serie: 0, alvo: null, desde: 0, lado: r() < 0.5 ? -1 : 1, ladoEm: 0, rota: null, i: 0, esconde: false, no: -1, viuGranada: 0, viuAviso: 0 };
   const F = { venceu: false, morreu: false, acordou: NaN, contato: NaN, fim: NaN, dano: 0, granadas: 0, noAnel: 0, rajadas: 0, exposto: 0, tempo: {}, de: {}, tiros: 0, acertos: 0, minVida: VIDA, semVer: 0, maxSemVer: 0, lugares: [], fases: [], passos: 0, fora: 0, recuos: 0 };
   if (comeco) { pos.set(comeco.x, comeco.y, comeco.z); }
   const ve = e => { const p = e.group.position; if (!e.alive || p.distanceTo(pos) > 45) return false; olho.set(pos.x, pos.y + 1.62, pos.z); return !S.segBlocked(olho, alvo.set(p.x, p.y + 1.25, p.z)) || !S.segBlocked(olho, alvo.set(p.x, p.y + 1.75 * e.group.scale.y, p.z)); };
@@ -105,7 +118,10 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
     F.minVida = Math.min(F.minVida, player.health);
     if (player.health <= 0) { player.dead = true; F.morreu = true; F.fim = t; return false; }
     if (!chefe.alive) { F.venceu = true; F.fim = t; return false; }
-    if (!P.mao && t - ultimoDano > 5) player.health = Math.min(VIDA, player.health + 14 * dt);
+    if (!P.mao) {
+      const cura = Math.min(player.healPool, 55 * dt); player.healPool -= cura;
+      player.health = Math.min(VIDA, player.health + cura + (t - ultimoDano > 5 ? 14 * dt : 0));
+    }
 
     /* ---- olhos ---- */
     const veChefe = ve(chefe);
@@ -120,19 +136,21 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
     }
 
     /* ---- mão ---- */
-    if (J.recarrega && t >= J.recarrega) { J.recarrega = 0; J.pente = FUZIL.pente; }
+    const arma = P.arma, recarrega = () => { if (arma.reserve > 0 && !J.recarrega) J.recarrega = t + FUZIL.recarga; };
+    if (!P.mao && J.recarrega && t >= J.recarrega) { const n = Math.min(arma.magSize - arma.mag, arma.reserve); J.recarrega = 0; arma.mag += n; arma.reserve -= n; }
     let atirando = false;
     if (P.mao) atirando = P.mao(quem && !J.esconde && t - J.desde > reacao ? quem : null, erro * (J.correu ? 1.35 : 1), J, F, r);
     else if (quem && !J.recarrega && !J.esconde && t - J.desde > reacao) {
-      atirando = true;
-      if (t >= J.tiro) {
+      atirando = arma.mag > 0;
+      if (t >= J.tiro && atirando) {
         J.tiro = t + FUZIL.intervalo; if (++J.serie >= 9) { J.serie = 0; J.tiro += 0.28; }
         F.tiros++; P.tiro.pos.copy(pos); P.tiro.t = t;
         const d = quem.group.position.distanceTo(pos), p = acerta(quem === chefe ? 0.34 : 0.28, d, erro * (J.correu ? 1.35 : 1) * (quem.passo && quem.passo.vel > 2 ? 1.3 : 1));      // atirar correndo, ou em quem corre, é pior
         if (r() < p) { F.acertos++; const cab = r() < 0.12; dir.copy(quem.group.position).sub(pos).normalize(); alvo.copy(quem.group.position); alvo.y += cab ? 1.8 : 1.3; quem.damage(FUZIL.dano * (cab ? 2 : 1), alvo, dir, cab); }
-        if (--J.pente <= 0) J.recarrega = t + FUZIL.recarga;
-      }
-    } else if (!quem && J.pente < 22 && !J.recarrega) J.recarrega = t + FUZIL.recarga;
+        if (--arma.mag <= 0) recarrega();
+      } else if (!atirando) recarrega();
+    } else if (!quem && arma.mag < 22) recarrega();
+    if (!P.mao) F.reserva = arma.reserve;
 
     /* ---- pernas ---- */
     J.correu = false;
@@ -242,4 +260,4 @@ function pilotoNaPagina() {
 }
 /* o que injetar: as funções daqui, como texto */
 const piloto = () => `const FUZIL = ${JSON.stringify(FUZIL)}, ANDA = ${ANDA}, MIRA = ${MIRA}, RAIO = ${RAIO}, VIDA = ${VIDA};\n${sorteio}\n${acerta}\n${lutar}\n(${pilotoNaPagina})();`;
-module.exports = { noChefe, lutar, piloto, FUZIL };
+module.exports = { noChefe, lutar, piloto, fuzilDoJogador, FUZIL };

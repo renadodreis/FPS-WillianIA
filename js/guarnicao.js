@@ -48,7 +48,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   const R = criarRotas(morro.caminhos), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
   const A = { ligado: false, x: 0, y: 0, z: 0, no: -1, novo: false, vistoEm: -99, suspeita: 0, quem: null, gestoAte: 0, foguetes: 0 };
   const tropa = [], _p = { x: 0, y: 0, z: 0 }, _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
-  let avancou = false, faltava = -1, corrida = 0, poucos = false;
+  let avancou = false, faltava = -1, corrida = 0, poucos = false, marco = 99;
   let agora = 0, olhaEm = 0, mediuEm = -1, tiroVisto = -99, dominado = false, escrito = '';
   const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const olheiro = e => e.alive && e.guarda.avisa > 0;
@@ -180,7 +180,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   function _alvo(e, x, y, z) { const q = e.guarda.ponto || (e.guarda.ponto = { x: 0, y: 0, z: 0 }); q.x = x; q.y = y; q.z = z; }
   /* sentinela olha para FORA do morro, e de vez em quando para trás: com a beira
      sorteada por igual, o porteiro dava as costas para a estrada por até 28 s com o
-     jogador parado a 14 m dele */
+     jogador parado a 27 m dele */
   function beiraDeFora(G) {
     const fora = Math.atan2(G.x - morro.chefe.x, G.z - morro.chefe.z); let m = null, nota = -9;
     for (const q of G.espias) { const n = 1.2 * Math.cos(q.a - fora) + sorte(2); if (n > nota) { nota = n; m = q; } }
@@ -218,10 +218,11 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (t < G.recua && G.abrigo >= 0) { if (seguir(e, o, G.abrigo, 3.6)) o.olhar = aoAlvo; return; }
     if (G.caca) {
       /* o respiro é de todos: no descanso do diretor quem vem para onde está. Menos os
-         últimos: quem limpou o morro não procura três homens parados num beco */
-      if ((D.calmo && d > 12 && !poucos) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
+         últimos (quem limpou o morro não procura três homens parados num beco) e quem o
+         chefe chamou: a luta com ele é um descanso só, do diretor, e ninguém chegava */
+      if ((D.calmo && d > 12 && !poucos && !G.escolta) || t < G.ate) { o.olhar = aoAlvo + Math.sin(t * 1.3 + e.id) * 0.6; return; }
       if (G.alvo < 0) G.alvo = A.no;
-      if (seguir(e, o, G.alvo, 3.8)) { G.ate = t + sorte(0.8, 1.8); G.alvo = R.vizinho(G.alvo, Math.floor(sorte(R.grau(G.alvo)))); }   // procura por perto
+      if (seguir(e, o, G.alvo, G.escolta && d > 14 ? 5 : 3.8)) { G.ate = t + sorte(0.8, 1.8); G.alvo = R.vizinho(G.alvo, Math.floor(sorte(R.grau(G.alvo)))); }   // procura por perto
       return;
     }
     if (G.boca < 0) { o.olhar = aoAlvo; return; }
@@ -322,7 +323,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   function soltarRojao(e) {
     ligar(); A.quem = null; A.suspeita = 0; A.foguetes++;
     rojao.soltar(e.group.position);
-    if (A.foguetes === 1) avisar({ titulo: 'FOGUETE NO AR', sub: 'o morro sabe que você chegou', cor: '#ff8a3c' });
+    if (A.foguetes === 1) dizer({ titulo: 'FOGUETE NO AR', sub: 'o morro sabe que você chegou', cor: '#ff8a3c' });
   }
   function ligar() { A.ligado = true; A.novo = false; A.no = R.perto(A.x, A.y, A.z); }
   function sossegar() {
@@ -373,24 +374,31 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   }
 
   /* ================= O MORRO TODO ================= */
+  /* o morro é um assunto só: o aviso novo toma o lugar do velho, no banner e no headset */
+  const dizer = a => avisar({ canal: 'morro', ...a });
   const vivos = () => { let n = 0; for (const e of tropa) if (e.alive) n++; return n; };
   const restam = () => vivos() + (chefe && chefe.vivo() ? 1 : 0);
   function morreu(e) {
-    const n = restam();
     if (!A.ligado) {
       viramCair(e);
       if (e.guarda.avisa === OLHA_M && !A.foguetes) {
         let f = 0; for (const x of tropa) if (x.alive && x.guarda.avisa === OLHA_M) f++;
-        avisar({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} para subir sem foguete` : 'ninguém mais avisa o morro', cor: '#9fe8c0', prio: 'nota' });
+        dizer({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} para subir sem foguete` : 'ninguém mais avisa o morro', cor: '#9fe8c0', prio: 'nota' });
       }
     }
-    if (FALTAM.includes(n)) avisar({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a' });
+  }
+  /* um aviso por marco, no tique e não na morte: bazuca que leva quatro não faz fila no headset */
+  function marcar(n) {
+    const m = FALTAM.findLast(f => n <= f);
+    if (!m || m >= marco) return;
+    marco = m;
+    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a' });
   }
   function dominar() {
     if (dominado) return;
     dominado = true; sossegar();
     addScore(2000, true);
-    avisar({ titulo: 'MORRO DOMINADO', sub: `${morro.lugar.nome} é seu · o baú da mansão abriu · +2000 pts`, cor: '#7ee081', prio: 'vitoria' });
+    dizer({ titulo: 'MORRO DOMINADO', sub: 'o baú da mansão abriu · +2000 pts', cor: '#7ee081', prio: 'vitoria' });
   }
   /* SÓ CORRER NÃO LEVA À MANSÃO. Quem corria do asfalto à sala do chefe, sem dar um tiro,
      chegava em 23 de 32 vezes: na escadaria 9 a 11 guardas o viam e 8 esperavam a vez,
@@ -424,6 +432,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     contar(faltam); poucos = vivos() <= ULTIMOS;
     if (!ativo() || dominado) return;
     if (!faltam) { dominar(); return; }
+    marcar(faltam);
     const p = player.pos, chegando = !player.dead && dentro(p.x, p.z, CARRO_M);
     if (chegando) folego(p);
     if (!A.ligado && !A.quem) {
@@ -449,7 +458,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   }
   /* JOGAR DE NOVO: vida, posto e posição o instantâneo do game.js repõe; daqui sai a memória */
   function recomecar() {
-    sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; poucos = false; olhaEm = 0; tiroVisto = -99; agora = 0;
+    sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; poucos = false; marco = 99; olhaEm = 0; tiroVisto = -99; agora = 0;
     for (const e of tropa) Object.assign(e.guarda, memoria());
     rojao.recomecar();
   }

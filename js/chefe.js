@@ -21,6 +21,8 @@ import { noSeed } from './meshutils.js';
 import { CLASSE } from './corpos.js';
 import { criarRotas, RUA, LAJE, ESCADA } from './rota.js';
 import { sorteador, diretorDe } from './mente.js';
+import { lugaresDeEntrega } from './entrega.js';
+import { criarFuzilDeOuro } from './fuzildeouro.js';
 
 export const VIDA = 1400, COLETE = 300, PONTOS = 2500;
 /* cada fase começa abaixo de `ate` da vida. A pausa conta do começo da rajada */
@@ -37,11 +39,11 @@ const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* granada: quem não anda PARADO_M em PARADO_S a recebe; do anel no chão ao estouro, FUGA_S no mínimo */
 const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.2, RAIO = 4.6, DANO = 78, QUEDA = 18;
 const ONDE = { cobertura: 'subiu para a cobertura', jardim: 'desceu para o jardim', sacada: 'saiu para a sacada', sala: 'voltou para a sala' };
-const FALA = [null, '“QUEM DEIXOU ESSE AÍ SUBIR?”', '“SEGURA ELE AÍ!”', '“CANSEI DE BRINCAR!”'];
+const FALA = [null, '“ERROU DE CASA!”', '“SEGURA ELE AÍ!”', '“AGORA É SÉRIO!”'];     // até 17 letras: com mais, o aviso quebra em duas linhas
 const OURO = '#ffcf4a', plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function criarChefe({ morro, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat = m => m, SFX = {}, FX = null, playerDamage, explodir = () => {},
-  Pickups = null, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, semente = 1 }) {
+  Pickups = null, arma = null, ganhar, atualizarArmas, MFlags = {}, Bosses = [], barra = null, avisar = () => {}, setTimeScale = () => {}, reforco = () => 0, restam = () => 99, ativo = () => true, noHeadset = () => false, semente = 1 }) {
   const { sala, recuos: [sacada, cobertura, jardim], ...casa } = morro.chefe, C = morro.casas.find(c => c.id === 'MANSAO');
   const R = criarRotas(morro.caminhos), nos = R.nos, D = diretorDe(player), sorte = sorteador(semente ^ 0xC4EFE), cena = criarCena({ scene, csmMat, sorte });
   /* os quatro lugares dele: o nó de cada um, até onde vai, e os pontos em que ele cabe */
@@ -54,16 +56,19 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const pontaSul = R.perto(sacada.x, sacada.y, sala.z1 - 3);      // a sacada tem duas pontas
 
   const e = Enemies.criar({ x: casa.x, y: casa.y, z: casa.z, tipo: 'soldado', nome: 'DONO DO MORRO', vida: VIDA, placa: COLETE, classe: CLASSE.CHEFE | CLASSE.BLINDAGEM, tinta: 0x23262d, escala: 1.18, peso: 3,
-    volta: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, ouviu: (_, tiro, t) => { if (S.fase && tiro) sabe(lastShotInfo.pos, t); }, morreu } });
+    volta: false, saque: false, dorme: 220, arma: FASES[0].arma, mente: { decidir, ferido, ouviu: (_, tiro, t) => { if (S.fase && tiro) sabe(lastShotInfo.pos, t); }, morreu } });
   e.name = 'DONO DO MORRO'; e.semPonto = true;      // no minimapa ele é losango (lá embaixo), nunca o ponto dos soldados
   const pe = e.group.position;
 
-  const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
+  const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
     granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0 });
   /* o que ele sabe do jogador: onde o viu ou ouviu pela última vez */
   const V = { x: 0, y: 0, z: 0, em: -99 };
   const G = { viva: false, t: 0, voo: 0, fim: 0, de: new THREE.Vector3(), v: new THREE.Vector3(), para: new THREE.Vector3(), p: new THREE.Vector3() };
   let S = novo(), agora = 0, olhaEm = 0;
+  /* todo aviso dele é do mesmo assunto: o novo toma o lugar do que ainda espera a vez, e morto ele se cala */
+  const dizer = a => avisar({ canal: 'chefe', vale: () => e.alive, cor: OURO, ...a });
+  const Trofeu = arma && criarFuzilDeOuro({ arma, scene, SFX, farol: Pickups.farol, ganhar, avisar, atualizar: atualizarArmas });      // o fuzil dele
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _notas = new Float32Array(600);
 
   /* ================= O LUGAR ================= */
@@ -103,11 +108,15 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const novoPosto = () => { const antes = S.posto; return escolher(q => { const d = plano(q, V); return d < 4.5 ? -99 : sorte(1.4) - Math.abs(d - 9.5) * 0.35 - plano(q, pe) * 0.3 - (q === antes ? 4 : 0); }, alveja); };
   const novoAbrigo = () => escolher(q => { const d = plano(q, pe); return d > 6 || plano(q, V) < 3 ? -99 : -d; }, coberto);
   /* de lugar nenhum daqui se vê o jogador: espera na mira da porta por onde ele vem, que é
-     o primeiro ponto do caminho dele que se enxerga daqui */
+     o primeiro ponto do caminho dele que se enxerga daqui. Nunca muito tempo no mesmo: quem
+     espia de novo não pode achá-lo já na mira */
   function emboscada() {
+    const antes = S.posto, farto = agora > S.fartoEm;
     for (const i of R.rota(R.perto(V.x, V.y, V.z), LUGAR[S.lugar].no, _rota)) {
-      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n); return d < 3.5 ? -99 : -Math.abs(d - 7) - plano(p, pe) * 0.2; }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
-      if (q) { S.porta = n; return q; }
+      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n), fica = antes ? plano(p, antes) : 9; return d < 3.5 || (farto && fica < 2) ? -99 : sorte(1.5) - Math.abs(d - 7) - plano(p, pe) * 0.2 + (fica < 0.1 ? 9 : 0); }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
+      if (!q) continue;
+      if (q !== antes) S.fartoEm = agora + sorte(3, 5.5);
+      S.porta = n; return q;
     }
     return null;
   }
@@ -202,7 +211,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!mirarGranada()) { S.granadaEm = t + 1.2; return false; }
     S.gesto = t + GESTO_S; S.granadaEm = t + FASES[S.fase - 1].granada;
     if (SFX.enemyAim) SFX.enemyAim(pe);
-    avisar({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800 });
+    dizer({ titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800 });
     return true;
   }
   /* braço para o alto, e só então solta */
@@ -255,7 +264,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (o.ve && o.d < 5 && (e.avisoAte || e.burstLeft || o.t >= e.nextBurst) && D.pedir(e, e.peso, o.d, true)) { o.mira = true; o.olhar = o.rumo; }      // colado nele, atira correndo
     /* pisou no lugar novo, já briga dali: não atravessa a laje inteira de costas para o jogador */
     if (!seguir(o, LUGAR[S.indo].no) && !LUGAR[S.indo].pontos.some(q => plano(q, pe) < 0.9 && Math.abs(q.y - pe.y) < 0.4)) return;
-    S.lugar = S.indo; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0;
+    S.lugar = S.indo; S.indo = S.posto = S.abrigo = S.porta = null; S.trocaEm = 0; S.desde = agora;
     e.nextBurst = Math.max(e.nextBurst, o.t + 0.4);
   }
   /* por qual nó ele entra no caminho: o de menos chão até lá entre os que alcança em reta.
@@ -292,7 +301,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   function fase(n, sub) {
     S.fase = n; S.desde = agora; Object.assign(e.arma, FASES[n - 1].arma);
     const vem = reforco(2, pe);
-    avisar({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · '), cor: OURO });
+    dizer({ titulo: FALA[n], sub: [sub, vem && (vem > 1 ? 'dois seguranças a caminho' : 'um segurança a caminho')].filter(Boolean).join(' · ') });
   }
   function acordar() {
     if (S.fase || !e.alive) return;
@@ -310,7 +319,10 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
       _c.set(pe.x, pe.y + 1.25, pe.z);
       if (FX) FX.burst(_c, _b.set(Math.sin(e.yaw), 0.4, Math.cos(e.yaw)), 'spark');
       if (SFX.impacto) SFX.impacto(_c, 'metal');
-      avisar({ titulo: 'O COLETE DELE JÁ ERA', sub: 'agora é na carne', cor: OURO, ms: 2400 });
+      /* a luta gasta uns quatro pentes, e ninguém pode perdê-la por ter ficado sem bala. Ao
+         lado dele: na frente, a caixa e o facho dela tapavam o chefe zonzo */
+      if (Pickups) Pickups.spawn(livre(1.3, pe.x + pe.z - player.pos.z, pe.z + player.pos.x - pe.x), 'ammo', 1);
+      dizer({ titulo: 'COLETE JÁ ERA', sub: 'agora é na carne · caiu munição no chão', ms: 2400 });
     }
     /* O FUZIL TIRA UMA FASE EM 2 S, e quem tem a mão firme o matava em 9, de pé na porta.
        Enquanto ele corre para o lugar novo a vida não passa do limiar seguinte: cada
@@ -324,12 +336,16 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (!S.mudou || agora - S.desde < ATROPELO_S) S.mudou = !!(S.indo = paraOnde());
     fase(n, S.indo ? `ele ${ONDE[S.indo]}` : 'ele não corre mais');
   }
+  /* onde pôr no chão uma coisa dele: a mais de `folga` m do corpo, do lado de (x, z), aonde se chega andando */
+  const livre = (folga, x, z) => lugaresDeEntrega({ fonte: pe, para: { x, z }, mundo: { groundAt, collide: Structures.collide }, evita: (a, b) => Math.hypot(a - pe.x, b - pe.z) < folga })[0] || pe;
   function morreu() {
     MFlags.chefe = true; S.indo = null;
     if (SFX.victory) SFX.victory();
     setTimeScale(0.3); S.lento = 0.3;
-    if (Pickups && Pickups.entregar) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1, pts: PONTOS, garantido: true,
-      itens: [['colete3', 2], ['ammo', 2], ['med', 2], ['nade', 2]], titulo: 'O DONO DO MORRO CAIU', sub: 'pegue o que era dele', cor: OURO });
+    const f = livre(1.1, player.pos.x, player.pos.z);      // o fuzil cai do lado de quem o matou, e o resto em volta, sem nada em cima do corpo
+    if (Trofeu) Trofeu.largar(f);
+    if (Pickups) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1 || Math.hypot(x - f.x, z - f.z) < 1, pts: PONTOS, garantido: true,
+      itens: [['colete3', 2], ['ammo', 2], ['med', 2]], titulo: 'O CHEFE CAIU', sub: 'pegue o que era dele', cor: OURO });
   }
 
   /* ================= CADA QUADRO ================= */
@@ -345,7 +361,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, _c, 1 - (e.avisoAte - agora) / e.arma.aviso);
   };
   function vigiar(t) {
-    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (!S.fase) avisar({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete', cor: OURO }); }
+    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (Trofeu) Trofeu.preparar(); if (!S.fase) dizer({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete' }); }
     if (!S.fase && !player.dead && !state.flying && (naCasa(0) || naSacada() || restam() <= 1)) acordar();
     if (!S.visto && e.corpo.visto && plano(player.pos, pe) < 90) {
       _a.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
@@ -356,13 +372,16 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   }
   function update(dt, t) {
     cena.limpar();
+    if (Trofeu) Trofeu.vestir(ativo());                   // na partida online o fuzil volta a ser o de sempre
     if (ativo()) {
       agora = t;
+      if (Trofeu) Trofeu.update(dt, player, state.flying);
       if (S.lento > 0 && (S.lento -= dt) <= 0 && !player.dead) setTimeScale(1);
       granada(dt);
       if (e.alive) {
         if (t >= olhaEm || olhaEm - t > 1) { olhaEm = t + 0.2; vigiar(t); }
         if (e.avisoAte) apontar();
+        if (noHeadset() && S.fase && t - S.foraEm < SARA_S) cena.vida(_a.set(pe.x, pe.y + 2.3, pe.z), player.pos, (e.health + Math.max(0, e.colete)) / (VIDA + COLETE));      // de headset não há a barra da página
         if (S.chegou || S.fase) { let c = 8; for (const k in LUGAR) if (!LUGAR[k].pronto) c = medir(LUGAR[k], c); }
       }
     }
@@ -371,7 +390,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   /* JOGAR DE NOVO: vida, corpo e posição já voltaram (game.js, js/enemies.js) */
   function recomecar() {
     S = novo(); agora = olhaEm = 0; V.em = -99; G.viva = false; MFlags.chefe = false;
-    Object.assign(e.arma, FASES[0].arma); cena.recomecar();
+    Object.assign(e.arma, FASES[0].arma); cena.recomecar(); if (Trofeu) Trofeu.recomecar();
   }
 
   if (barra) barra.registrar({ id: 'favela', nome: 'DONO DO MORRO', vida: () => e.health + Math.max(0, e.colete), max: () => VIDA + COLETE, pos: () => pe, ativo: () => ativo() && e.alive && S.fase > 0 && agora - S.foraEm < SARA_S });
@@ -380,7 +399,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const nada = [];
   Bosses.push({ name: 'DONO DO MORRO', group: e.group, semCorpo: true, pos: () => pe, hitSpheres: () => nada, damage: () => false, get alive() { return ativo() && e.alive && S.visto; } });
 
-  return { e, malhas: cena.malhas, update, recomecar, acordar, vivo: () => e.alive, acordado: () => S.fase > 0 && e.alive, get fase() { return S.fase; }, get lugar() { return S.lugar; }, get estado() { return S; }, granada: G, LUGAR, medir };
+  return { e, malhas: cena.malhas, update, recomecar, acordar, vivo: () => e.alive, acordado: () => S.fase > 0 && e.alive, get fase() { return S.fase; }, get lugar() { return S.lugar; }, get estado() { return S; }, granada: G, trofeu: Trofeu, LUGAR, medir };
 }
 
 /* ---------------- o que a luta põe na tela ----------------
@@ -398,7 +417,7 @@ function criarCena({ scene, csmMat, sorte }) {
   const [luz, solido] = noSeed(() => {
     const lataria = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.7 }); csmMat(lataria);
     const s = criar('chefe:solido', new THREE.IcosahedronGeometry(1, 0), lataria, CACOS + 1); s.castShadow = true;
-    return [criar('chefe:luz', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), GOMOS + PONTEIRO + 1 + CORTES.length), s];
+    return [criar('chefe:luz', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), GOMOS + PONTEIRO + 1 + CORTES.length + 2), s];
   });
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler(), _d = new THREE.Vector3();
   const caco = Array.from({ length: CACOS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), g: new THREE.Vector3(), w: 0, vida: 0, ouro: true, tam: 0, chao: 0 }));
@@ -418,6 +437,12 @@ function criarCena({ scene, csmMat, sorte }) {
       const w = g * Math.min(1, Math.max(0.15, Math.hypot(fora, (de + ate) / 2 - ao) / 6));
       _p.copy(a).addScaledVector(_d, (de + ate) / 2); _s.set(w, w, ate - de); por(luz, (3 + 9 * k) * f, 0.25 * f, 0.12 * f);
     }
+  }
+  /* a barra de vida no mundo, de frente para `olho`: o fundo e, colado à esquerda, o que resta */
+  function vida(p, olho, k) {
+    const a = Math.atan2(olho.x - p.x, olho.z - p.z); _q.setFromAxisAngle(_y, a);
+    _p.copy(p); _s.set(0.94, 0.11, 0.02); por(luz, 0.012, 0.012, 0.015);
+    _d.set(Math.cos(a), 0, -Math.sin(a)); _p.addScaledVector(_d, (k - 1) * 0.45); _p.x += Math.sin(a) * 0.012; _p.z += Math.cos(a) * 0.012; _s.set(0.9 * k, 0.07, 0.02); por(luz, 1.5, 0.36, 0.06);
   }
   /* anel no raio do estouro, e por dentro o que fecha com o tempo que falta */
   function granada(p, para, raio, k, giro) {
@@ -451,5 +476,5 @@ function criarCena({ scene, csmMat, sorte }) {
     }
     for (const m of [luz, solido]) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; }
   }
-  return { malhas: [luz, solido], limpar, reta, granada, cacos, fechar, recomecar() { vivos = 0; limpar(); luz.visible = solido.visible = false; } };
+  return { malhas: [luz, solido], limpar, reta, vida, granada, cacos, fechar, recomecar() { vivos = 0; limpar(); luz.visible = solido.visible = false; } };
 }

@@ -57,7 +57,7 @@ describe('O dono do morro', () => {
       P.andar(40, () => { andou = Math.max(andou, plano(p, casa)); assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && Math.abs(p.y - s.y) < 0.1, 'saiu da sala dele'); });
       assert.ok(!P.C.acordado(), 'acordou sozinho'); assert.equal(P.tracos.filter(q => plano(q.a, p) < 1).length, 0, 'atirou dormindo');
       faz(P); P.andar(0.5); assert.ok(P.C.acordado(), `não acordou ao ${nome}`);
-      assert.ok(P.avisos.some(a => /QUEM DEIXOU/.test(a.titulo) && /quebre o colete/.test(a.sub)), 'acordou sem dizer por onde começar');
+      assert.ok(P.avisos.some(a => /ERROU DE CASA/.test(a.titulo) && /quebre o colete/.test(a.sub)), 'acordou sem dizer por onde começar');
     }
   });
 
@@ -138,6 +138,12 @@ describe('O dono do morro', () => {
       const leva = em - saiu; assert.ok(leva < (para === 'sacada' ? 4 : 11), `${leva.toFixed(1)} s até ${para}: rodou a casa`);
     }
     assert.ok(foi.has('cobertura') && foi.size >= 2, [...foi].join());
+    /* quem o derruba depressa no lugar novo o faz correr de novo; a corrida (8 s até a cobertura) não conta como briga */
+    for (const brigou of [1, 10]) {
+      const P = await palco({ semente: 3 }); P.em(JANELA); P.andar(1); P.fere(COLETE); P.andar(1.5); P.fere(VIDA * 0.41); assert.equal(P.C.estado.indo, 'cobertura');
+      P.andar(15, () => !!P.C.estado.indo); assert.equal(P.C.lugar, 'cobertura'); P.andar(brigou); P.fere(VIDA * 0.31);
+      assert.equal(P.C.fase, 3); assert.equal(!!P.C.estado.indo, brigou === 1, `${brigou} s depois de chegar, ${P.C.estado.indo ? 'correu' : 'ficou'}`);
+    }
   });
 
   it('o colete segura 300 antes da carne, quebra à vista e o deixa zonzo; sem ele o corpo aparece', async () => {
@@ -147,7 +153,21 @@ describe('O dono do morro', () => {
     assert.ok(P.titulos().some(t => /COLETE/.test(t)));
     P.andar(1 / 60); const cacos = P.C.malhas[1]; assert.ok(cacos.visible && cacos.count >= 15, 'quebrou sem um caco');
     const tiros = P.tracos.length; P.andar(0.9); assert.equal(P.tracos.length, tiros, 'atirou zonzo');
+    /* e deixa munição: perder por ter ficado sem bala não é culpa de quem perdeu */
+    const caixa = P.bolsa.actives().filter(i => i.type === 'ammo' && plano(i.root.position, PORTA) > 3); assert.equal(caixa.length, 1); const tinha = P.arma.reserve, q = caixa[0].root.position, pc = e.group.position;
+    const fora = Math.abs((q.x - PORTA.x) * (pc.z - PORTA.z) - (q.z - PORTA.z) * (pc.x - PORTA.x)) / plano(pc, PORTA); assert.ok(plano(q, pc) < 3 && fora > 0.8, `a caixa caiu a ${fora.toFixed(1)} m da linha de quem olha para ele: tapa o chefe zonzo`);
+    P.em(caixa[0].root.position); P.andar(1); assert.ok(P.arma.reserve >= tinha + 60, `a caixa deu ${P.arma.reserve - tinha} balas`);
     P.andar(9); assert.ok(P.C.malhas[1].count < 5, 'os cacos não somem');
+  });
+
+  it('à espera ele não fica plantado: troca de quina a cada poucos segundos, sem sair do lugar dele', async () => {
+    const P = await palco({ semente: 2 }), p = P.C.e.group.position, s = M.morro.chefe.sala, quinas = [], fica = p.clone(); P.em(HALL); P.andar(4); let parado = 0, pior = 0;
+    P.andar(40, (t, dt) => {
+      if (p.distanceTo(fica) < 0.3) { parado += dt; pior = Math.max(pior, parado); return; }
+      if (parado > 1 && !quinas.some(q => plano(q, fica) < 0.8)) quinas.push(fica.clone());
+      fica.copy(p); parado = 0; assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1, 'saiu da sala');
+    });
+    assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 3, `só ${quinas.length} pontos em 40 s`);
   });
 
   it('não persegue: com o jogador longe ele sai da vista e sara, até o teto da fase', async () => {
@@ -166,17 +186,20 @@ describe('O dono do morro', () => {
   });
 
   it('cai uma vez só, entrega o prêmio fora do corpo, e JOGAR DE NOVO o devolve inteiro na sala', async () => {
-    const P = await palco(), e = P.C.e, casa = e.group.position.clone(), B = P.registros[0], losango = P.bosses[0]; let lenta = 1; P.setTempo = v => { lenta = v; };
+    const P = await palco({ ouro: true }), e = P.C.e, casa = e.group.position.clone(), B = P.registros[0], losango = P.bosses[0]; let lenta = 1; P.setTempo = v => { lenta = v; };
     P.em({ x: LONGE.x - 60, y: 40, z: LONGE.z }); P.andar(1); assert.ok(!B.ativo() && !losango.alive, 'barra ou marcador antes da hora');
     P.em(PORTA); P.andar(3); assert.ok(B.ativo()); assert.equal(B.max(), VIDA + COLETE); assert.equal(B.vida(), VIDA + COLETE); assert.equal(B.nome, 'DONO DO MORRO');
     assert.deepEqual(losango.hitSpheres(), [], 'o mesmo tiro valeria dois');
     P.fere(COLETE + 9); P.andar(2); P.fere(VIDA); assert.ok(!e.alive && P.flags.chefe); assert.equal(lenta, 0.3); P.andar(2); assert.equal(lenta, 1, 'câmera lenta sem fim');
     assert.equal(P.premios.length, 1); const [o] = P.premios; assert.equal(o.pts, 2500); assert.ok(o.garantido); assert.ok(o.evita(e.group.position.x, e.group.position.z) && !o.evita(e.group.position.x + 2, e.group.position.z));
-    assert.deepEqual(o.itens.map(i => i[0]).sort(), ['ammo', 'colete3', 'med', 'nade']); assert.ok(!B.ativo() && !losango.alive);
+    assert.deepEqual(o.itens.map(i => i[0]).sort(), ['ammo', 'colete3', 'med']); assert.ok(!B.ativo() && !losango.alive);
+    /* o fuzil dele: do lado de quem o matou, no mesmo piso, sem corpo nem caixa em cima */
+    const f = P.C.trofeu.noChao; assert.ok(f && P.C.trofeu.malha.visible, 'não largou o fuzil'); assert.ok(plano(f, e.group.position) > 1 && Math.abs(f.y - e.group.position.y) < 0.1);
+    assert.ok(P.bolsa.actives().filter(i => i.premio).every(i => plano(i.root.position, f) > 0.9), 'uma caixa em cima do fuzil'); assert.ok(plano(f, P.player.pos) < plano(e.group.position, P.player.pos), 'caiu para o outro lado');
     /* o que o game.js repõe por índice, e o resto por `recomecar` */
     P.em(LONGE); e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa); P.E.recomecar(); P.G.recomecar(); P.C.recomecar(); P.t = 0; P.andar(3);
     assert.ok(!P.C.acordado() && !P.flags.chefe && !B.ativo() && P.C.fase === 0 && P.C.lugar === 'sala'); assert.equal(e.colete, COLETE); assert.ok(e.corpo.classe & CLASSE.BLINDAGEM);
-    assert.ok(P.C.malhas.every(m => !m.visible), 'sobrou efeito da partida anterior');
+    assert.ok(P.C.malhas.every(m => !m.visible) && !P.C.trofeu.malha.visible, 'sobrou efeito da partida anterior');
     P.em(PORTA); P.andar(6); assert.equal(P.C.fase, 1); assert.ok(P.tracos.length, 'na segunda partida ele não briga');
   });
 
