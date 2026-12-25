@@ -937,14 +937,14 @@
       if (out.lengthSq() > 1) out.normalize();
       return out;
     }
-    let fallVy = 0;
+    /* A conta da queda é de js/quedalivre.js: o corpo que cai é o de quem anda, com a tela viva e com a aba
+       oculta. Aqui moram o rumo do controle, o aviso e a troca de fase. */
     const _mv = new THREE.Vector3(), _fw = new THREE.Vector3(), _rt = new THREE.Vector3();
+    const _queda = MP.novaQueda(), _carros = [];
+    const queda = MP.criarQueda({ groundAt: MP.groundAt, heightAt: MP.heightAt, obstaclesNear: G.obstaclesNear, collide: G.Structures.collide,
+      vulcao: G.Volcano.chao, veiculos: () => _carros, borda: MP.CFG.WORLD_SIZE * 0.49 });
     function fallStep(dt) {
       const P = MP.player;
-      const maxFall = S.chuteOpen ? 8.5 : 46;
-      const acc = S.chuteOpen ? 26 : 34;
-      fallVy = Math.max(fallVy - acc * dt, -maxFall);
-      if (S.chuteOpen && fallVy < -8.5) fallVy += (Math.min(-8.5 - fallVy, 60 * dt)); // freia ao abrir
       /* Deriva horizontal (WASD ou analógico) na direção da VISTA — pelo yaw de mundo, a
          mesma fonte única que a nave, o minimapa e o `rotY` mandado ao servidor
          já usam (game.js, `yawDaVista`). Medido em sessão imersiva: aqui o
@@ -958,20 +958,19 @@
       const yawQueda = G.yawDaVista();
       _fw.set(-Math.sin(yawQueda), 0, -Math.cos(yawQueda));
       _rt.set(-_fw.z, 0, _fw.x);
-      rumoComandado(_fw, _rt, _mv).multiplyScalar(S.chuteOpen ? 10.5 : 13);
-      P.pos.x += _mv.x * dt;
-      P.pos.z += _mv.z * dt;
-      P.pos.y += fallVy * dt;
-      P.pos.x = Math.max(-LIM + 8, Math.min(LIM - 8, P.pos.x));
-      P.pos.z = Math.max(-LIM + 8, Math.min(LIM - 8, P.pos.z));
-      const gy = MP.groundAt(P.pos.x, P.pos.z, P.pos.y);
-      if (!S.chuteOpen && P.pos.y - gy < 120) {
+      rumoComandado(_fw, _rt, _mv);
+      G.Car.vehicles.forEach((v, i) => {      // o círculo em que quem anda bate (playerUpdate)
+        const c = _carros[i] || (_carros[i] = {}), g = v.group.position;
+        c.x = g.x; c.y = g.y; c.z = g.z; c.r = Math.max(v.cfg.half[0], v.cfg.half[2]) * 0.9;
+      });
+      _queda.aberto = S.chuteOpen;
+      const pousou = queda.passo(P.pos, _mv.x, _mv.z, dt, _queda);
+      if (_queda.aberto && !S.chuteOpen) {
         S.chuteOpen = true;
         window.__FP_pose = 'chute'; // mãos do rig seguram as alças
         UI.hint(`🪂 paraquedas aberto — ${nomeDoControle('mover')} pra planar`, 2500);
       }
-      if (P.pos.y <= gy + 0.4) { // pousou
-        P.pos.y = gy + 0.2;
+      if (pousou) {
         P.vel.set(0, 0, 0);
         S.chuteOpen = false;
         S.phase = 'PLAY';
@@ -994,7 +993,7 @@
       S.phase = 'FALL';
       S.jumped = true;
       shipLocalPos = null; // estado da cabine morre aqui; a pos MUNDIAL fica intacta
-      fallVy = -4;
+      Object.assign(_queda, MP.novaQueda());
       window.__FP_pose = 'fall'; // braços abertos na queda livre
       UI.hint(`🌀 caindo — ${PULO()} abre o paraquedas antes`, 3000);
     }

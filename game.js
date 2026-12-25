@@ -35,6 +35,7 @@ import { createFX } from './js/fx.js';
 import { createDmgNums } from './js/dmgnums.js';
 import * as HitCore from './js/hitfeel-core.js';
 import * as InterpRede from './js/interp-rede.js';
+import { criarQueda, novaQueda } from './js/quedalivre.js';
 import { createHitFeel } from './js/hitfeel.js';
 import { createWeapons } from './js/weapons.js';
 import { createWeaponRig } from './js/weaponrig.js';
@@ -6401,6 +6402,7 @@ window.__MP = {
   HitCore, HitFeel,
   // boneco dos outros desenhado entre os pacotes (br-game.js; js/interp-rede.js)
   InterpRede,
+  criarQueda, novaQueda,         // a queda com corpo (js/quedalivre.js)
   criarBonecos: createBonecos,   // a sala inteira num comando (js/bonecos.js)
   FX, DmgNums, SFX, somDosPassos, rayBlockedAt, weaponRoot, centerMsg, showBanner,
   WATER_LEVEL, slopeAt, justPressed, world,
