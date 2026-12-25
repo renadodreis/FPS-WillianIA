@@ -52,7 +52,7 @@ export function ceuDaNoite(THREE, material) {
     .replace(SAIDA, `if ( uNoite > 0.0 ) {
       float h = max( direction.y, 0.0 ), m = dot( direction, uLua );
       // o horizonte é mais claro que o alto: é contra ele que gente e árvore viram silhueta
-      vec3 noite = mix( vec3( 0.060, 0.120, 0.225 ), vec3( 0.010, 0.026, 0.080 ), sqrt( h ) );
+      vec3 noite = mix( vec3( 0.150, 0.335, 0.640 ) * ( 1.15 - 0.15 * uLimpo ), vec3( 0.012, 0.030, 0.088 ), sqrt( h ) );
       float perto = max( m, 0.0 ), p2 = perto * perto, p8 = p2 * p2 * p2 * p2, p32 = p8 * p8 * p8 * p8;
       noite += vec3( 0.10, 0.17, 0.28 ) * ( 0.55 * p2 * p2 * p2 + 1.3 * p32 * p32 * p32 ) * ( 0.35 + 0.65 * uLimpo );
       // via láctea: uma faixa larga que atravessa o céu, rasgada pelo ruído das nuvens

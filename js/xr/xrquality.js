@@ -157,11 +157,14 @@ const GRAMA = 'tapeteDeGrama', ordemDe = a => a.renderOrder || (a.object.name ==
 export const daFrentePraTras = (a, b) =>
   a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id;
 const faixaDe = z => (z < 1 ? 0 : (33 - Math.clz32(z)) >> 1);   // < 1 m, 1–4, 4–16, 16–64, 64–256, 256–1024
-export function criarOrdemDeDesenho(programaDoMaterial, faixa = faixaDe) {
-  const programa = [];   // id do material → id do programa; perguntar ao three a cada comparação custaria mais que a troca
+export function criarOrdemDeDesenho(programaDoMaterial, faixa = faixaDe, quadro = () => 0) {
+  /* id do material → id do programa, perguntado uma vez por quadro: a cada comparação custaria mais que a troca, e
+     guardado para sempre a ordem ficava velha quando uma luz acende (cada material passa a usar outro programa) */
+  const programa = [], visto = [];
   const de = m => {
-    const p = programa[m.id];
-    return p === undefined ? (programa[m.id] = programaDoMaterial(m) || undefined) || 0 : p;
+    const q = quadro();
+    if (visto[m.id] !== q || !programa[m.id]) { visto[m.id] = q; programa[m.id] = programaDoMaterial(m) || 0; }
+    return programa[m.id];
   };
   return (a, b) => a.groupOrder - b.groupOrder || ordemDe(a) - ordemDe(b)
     || faixa(a.z) - faixa(b.z)
@@ -329,7 +332,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null, sce
     if (renderer.xr.setFoveation) renderer.xr.setFoveation(foveacao || p.foveacao);
     if (renderer.setOpaqueSort) {
       const doThree = m => { const p = renderer.properties && renderer.properties.get(m).currentProgram; return p ? p.id : 0; };
-      renderer.setOpaqueSort(criarOrdemDeDesenho(doThree));
+      renderer.setOpaqueSort(criarOrdemDeDesenho(doThree, undefined, () => renderer.info.render.frame));
     }
     vidroNumPasseSo(true);
     if (THREE) devolverMiudo = criarCorteDoMiudo(THREE, renderer);

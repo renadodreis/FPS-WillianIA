@@ -27,6 +27,19 @@ describe('Cascata distante: quando pode esperar (conta pura)', () => {
   });
 });
 
+describe('Ordem por programa (conta pura)', () => {
+  test('uma luz acende, os materiais trocam de programa, e a ordem do quadro seguinte já é a nova', async () => {
+    const { criarOrdemDeDesenho } = await import('../js/xr/xrquality.js');
+    let quadro = 1, programa = { 1: 7, 2: 8, 3: 7, 4: 8 };
+    const ordem = criarOrdemDeDesenho(m => programa[m.id], undefined, () => quadro);
+    const lista = [4, 3, 2, 1].map(id => ({ id, groupOrder: 0, renderOrder: 0, z: 2, object: {}, material: { id } }));
+    const trocas = () => { const p = [...lista].sort(ordem).map(q => programa[q.material.id]); return p.filter((v, i) => i && v !== p[i - 1]).length; };
+    assert.strictEqual(trocas(), 1);
+    quadro++; programa = { 1: 7, 2: 7, 3: 8, 4: 8 };
+    assert.strictEqual(trocas(), 1, `a ordem segue a do quadro anterior: ${trocas()} trocas de programa em 4 desenhos`);
+  });
+});
+
 describe('Custo por comando em VR', () => {
   let h;
   before(async () => {
@@ -58,17 +71,19 @@ describe('Custo por comando em VR', () => {
       const doProduto = await mede();
       R.setOpaqueSort(antiga); const comAntiga = await mede();
       const a = C.olhos(), a2 = C.olhos();
-      R.setOpaqueSort(nova); const b = C.olhos();
-      return { doProduto, comAntiga, comandos: R.info.render.calls,
+      R.setOpaqueSort(nova); const b = C.olhos(), comNova = await mede();
+      return { doProduto, comAntiga, comNova, comandos: R.info.render.calls,
         dif: [C.diferenca(a[0], b[0]), C.diferenca(a[1], b[1])], ruido: C.diferenca(a[0], a2[0]), claro: a[0].reduce((s, v) => s + v, 0) / a[0].length };
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.comandos > 300 && r.claro > 20, `cenário: ${r.comandos} comandos, brilho ${r.claro}`);
     /* A conta somava sombra e vidro, 36 a 42 trocas por quadro que esta ordem não alcança (o vidro sai de trás para a
        frente), e com menos materiais no jogo elas passaram a pesar: 108 contra 126 no total, 14 %. No passe opaco são
-       74 a 76 contra 90; com a ordem recém-criada, 68 a 70 (a do jogo guarda o programa de cada material e não o
-       confere quando as luzes mudam). O piso é 58, os 29 programas de cada olho. */
+       68 a 70 contra 90. O piso é 58, os 29 programas de cada olho. */
     assert.ok(r.doProduto < r.comAntiga * 0.85, `trocas de programa no passe opaco: ${r.doProduto.toFixed(0)} contra ${r.comAntiga.toFixed(0)} só por distância`);
+    /* a do jogo está instalada desde o começo da sessão, e as luzes já mudaram: guardando para sempre o programa de cada
+       material ela dava 74 a 76, contra 68 a 70 de uma ordem recém-criada */
+    assert.ok(r.doProduto <= r.comNova + 3, `a ordem do jogo envelheceu: ${r.doProduto.toFixed(0)} trocas de programa, contra ${r.comNova.toFixed(0)} de uma recém-criada`);
     assert.ok(Math.max(...r.dif) <= 0.05, `a ordem mudou a imagem: ${r.dif} % dos pixels`);
   });
 

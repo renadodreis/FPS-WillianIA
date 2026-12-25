@@ -119,6 +119,9 @@ export function createBonecos({ scene }) {
     const matNomes = new THREE.SpriteMaterial({ depthTest: true, transparent: true });
     matNomes.onBeforeCompile = sh => { sh.uniforms.uNomes = uNomes; shaderDosNomes(sh); };
     matNomes.customProgramCacheKey = () => 'bonecosNomes';
+    /* é aqui que o aquecimento do menu acha as texturas (js/prewarm.js): sem isto as duas
+       eram criadas na placa no quadro em que o primeiro jogador aparecia */
+    matCorpo.uniforms = matCordas.uniforms = { uBonecos }; matNomes.uniforms = { uNomes };
 
     const corpos = new THREE.Mesh(instanciar(montarPecas()), matCorpo);
     const cordas = new THREE.LineSegments(instanciar(montarCordas()), matCordas);
@@ -139,6 +142,7 @@ export function createBonecos({ scene }) {
       if (uBonecos.value) uBonecos.value.dispose();
       dados = new Float32Array(COLUNAS * linhas * 4);
       uBonecos.value = noSeed(() => new THREE.DataTexture(dados, COLUNAS, linhas, THREE.RGBAFormat, THREE.FloatType));
+      uBonecos.value.needsUpdate = true;
     }
 
     /* ---------------- nomes: uma camada da pilha por jogador ---------------- */
@@ -154,7 +158,7 @@ export function createBonecos({ scene }) {
       uNomes.value = noSeed(() => {
         const t = new THREE.DataArrayTexture(px, NOME_L, NOME_A, n);
         t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-        t.generateMipmaps = true; for (let i = 0; i < escritas; i++) t.addLayerUpdate(i);
+        t.generateMipmaps = t.needsUpdate = true; for (let i = 0; i < escritas; i++) t.addLayerUpdate(i);
         return t;
       });
     }
@@ -309,7 +313,7 @@ export function createBonecos({ scene }) {
       }
       nomes.visible = m > 0; nomes.geometry.instanceCount = m;
     };
-    crescer(1);
+    crescer(1); maisCamadas();
     scene.add(raiz);
 
     return {
@@ -317,7 +321,7 @@ export function createBonecos({ scene }) {
       descartar() {
         raiz.removeFromParent();
         for (const m of [corpos, cordas, nomes]) { m.geometry.dispose(); m.material.dispose(); }
-        uBonecos.value.dispose(); if (uNomes.value) uNomes.value.dispose();
+        uBonecos.value.dispose(); uNomes.value.dispose();
         presentes.length = 0;
       },
       /* QA: a malha e as linhas que a placa recebeu no último quadro */
