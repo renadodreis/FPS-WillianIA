@@ -51,9 +51,9 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   const noAltoDoMorro = p => Math.hypot(p.x - morro.chefe.x, p.z - morro.chefe.z);
   const doHall = morro.guardas.filter(p => p.tipo === 'ronda').sort((a, b) => noAltoDoMorro(a) - noAltoDoMorro(b))[0];
   for (const p of morro.guardas) {
-    const pesado = p.tipo === 'portao' || p === doHall;
-    const e = Enemies.criar({ x: p.x, y: p.y, z: p.z, tipo: pesado ? 'pesado' : 'soldado', nome: NOME[p.tipo], dorme: DORME_M, ve: p.tipo === 'vigia' ? 1.35 : 1, grupo: 'favela', mente });
-    e.guarda = Object.assign({ papel: pesado ? 'portao' : p.tipo, casa: p.no, x: p.x, y: p.y, z: p.z, espias: null, dupla: null, lider: false, volta: null }, memoria());
+    const pesado = p.tipo === 'portao' || p === doHall, papel = pesado ? 'portao' : p.tipo;
+    const e = Enemies.criar({ x: p.x, y: p.y, z: p.z, tipo: pesado ? 'pesado' : 'soldado', nome: NOME[p.tipo], dorme: DORME_M, ve: papel === 'vigia' ? 1.35 : 1, volta: false, arma: { alcance: ALCANCE[papel] }, mente });
+    e.guarda = Object.assign({ papel, casa: p.no, x: p.x, y: p.y, z: p.z, espias: null, dupla: null, lider: false, volta: null }, memoria());
     tropa.push(e);
   }
   /* RONDA AOS PARES: os que moram mais perto um do outro, pela rua, andam juntos; os
@@ -129,8 +129,8 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   const voltarAoPosto = e => { const G = e.guarda; e.group.position.set(G.x, G.y, G.z); Object.assign(G, memoria()); };
 
   /* ================= O QUE CADA UM FAZ ================= */
-  function decidir(e, o, sees, d, rumo, t) {
-    const G = e.guarda, p = e.group.position;
+  function decidir(e, dt, o) {
+    const G = e.guarda, p = e.group.position, { ve: sees, d, rumo, t } = o;
     if (t - G.pensou > ACORDA_S && !A.ligado) voltarAoPosto(e);       // dormiu, e ninguém estava olhando
     G.pensou = t;
     if (sees) viu(e, t);
@@ -139,7 +139,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (G.rajada && !e.burstLeft && !e.heavy) { if (sorte() < 0.45) recuar(e, sorte(1.2, 2.2)); else G.trocaEm = Math.min(G.trocaEm, t + 0.4); }
     G.rajada = e.burstLeft > 0;
     const papel = A.ligado && G.caca ? 'ronda' : G.papel;
-    const alerta = t < G.avisado || (A.ligado && (G.caca || plano(A, p) < VIZINHANCA_M)), briga = sees && d < ALCANCE[G.papel];
+    const alerta = t < G.avisado || (A.ligado && (G.caca || plano(A, p) < VIZINHANCA_M)), briga = sees && d < e.arma.alcance;
     o.estado = briga ? 'ATACAR' : alerta ? (G.caca ? 'PERSEGUIR' : 'ALERTA') : 'PATRULHA';
     if (briga) { o.olhar = rumo; o.mira = t >= G.recua; if (e.avisoAte || e.burstLeft) return; }      // atirando, fica parado
     if (papel === 'ronda') naRua(e, o, briga, alerta, d, t); else noPosto(e, o, briga, alerta, t);
