@@ -3606,8 +3606,9 @@ function updateArmorHUD() {
   ui.armorFill.style.width = (player.armor / coleteCheio() * 100) + '%';
 }
 function playerDamage(dmg, fromPos, cause) {
-  // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio)
-  if (player.dead || (state.paused && !window.__BR_active)) return;
+  // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio). No solo, a
+  // destruição da cidade tira o comando por 12 s: a bala e a granada que já vinham não contam
+  if (player.dead || ((state.paused || state.cinematic) && !window.__BR_active)) return;
   if (state.gameTime < (player.invulnUntil || 0)) return; // proteção de spawn
   const shield = HitCore.armorAbsorb(player.armor, dmg); // azul absorve 70% até quebrar
   if (shield.absorbed > 0) {
