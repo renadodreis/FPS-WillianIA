@@ -11,7 +11,18 @@
    nem o mapa, nem a colisão que os bots usam. O castelo e a torre têm baú que só
    gente alcança (pátio e heliponto): ficam de fora.
 
-   Reinjeções, cada uma vermelha: ver os números no fim do arquivo.
+   Reinjeções, uma de cada vez, com o caso que fica vermelho: a queda reta de antes
+   (20,85 % dentro de parede no morro); sem o empurrão das paredes (3,77 % no castelo);
+   sempre em linha reta (15 de 900 presos nos cantos); sem o grafo do morro (nenhum baú
+   de lá, 473 de 1 280 no par de baús); sem a procura da saída (118 de 900); sem pular
+   (5); sem passos curtos (2); a casa do mapa do outro lado do muro (3); a saída do
+   morro em reta (3); sem replanejar quem empaca (3); sem as portas estreitas (s31, s32
+   e s34 fechados); trocando de baú a cada tique (39 de 1 280); por cima do vão
+   entre dois móveis (1 de 1 280); a rota alisada sem o carro (o caminhão atravessado); o
+   caminho refeito a cada parada (nunca chega à laje); dois andares da escada como um só
+   (18 a 23 s no poço da torre, contra 11); baú aberto através da parede; faca medida só
+   em planta (golpe de 4,1 m abaixo); a beira da cratera num tique (38 m/s); e a cidade
+   que nunca cai (passa a 5,7 m do meio do lote vazio).
    ================================================================ */
 
 const { describe, it, before } = require('node:test');
