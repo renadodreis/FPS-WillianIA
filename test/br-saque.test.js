@@ -110,14 +110,14 @@ describe('Saque na partida online', { skip: !CHROME && 'Chrome não encontrado',
     await h.page.waitForFunction('window.__BR_debug.drops.size === 1', { timeout: 8000 });
     const r = await h.play(async p => {
       const G = window.__game, D = window.__BR_debug, P = window.__MP.player; for (const i of [6, 7]) { G.arsenal[i].locked = true; G.arsenal[i].reserve = 0; } window.__limpaBolsa();
-      const a = window.__bolsa(), dr = [...D.drops.values()][0], passos = [];
+      const a = window.__bolsa(), dr = [...D.drops.values()][0];
       P.pos.set(p[0] + 0.6, p[1], p[2]); P.vel.set(0, 0, 0);          // um salto: o servidor recusa por 1 s
-      const t0 = performance.now(); let recusado = 0;
-      while (performance.now() - t0 < 6000 && D.drops.size) { await new Promise(r => setTimeout(r, 50)); if (dr.pedido) recusado = 1; passos.push(D.drops.size && dr.g.parent ? 1 : 0); }
-      await new Promise(r => setTimeout(r, 300)); return { a, d: window.__bolsa(), recusado, ms: performance.now() - t0, noChao: passos.filter(Boolean).length * 50, cartoes: window.__cartoes.slice(a.cartoes).map(c => c.txt) };
+      const t0 = performance.now(); let pedidos = 0, noChao = 0; window.__MP.socket.onAnyOutgoing(ev => { if (ev === 'takeDrop') pedidos++; });
+      while (performance.now() - t0 < 6000 && D.drops.size) { await new Promise(r => setTimeout(r, 50)); if (D.drops.size && dr.g.parent) noChao = Math.round(performance.now() - t0); }
+      await new Promise(r => setTimeout(r, 300)); return { a, d: window.__bolsa(), pedidos, noChao, cartoes: window.__cartoes.slice(a.cartoes).map(c => c.txt) };
     }, onde);
-    console.log(`      no chão por ${r.noChao} ms depois do pedido; ${JSON.stringify(ganhou(r.a, r.d))}, ${r.d.balas - r.a.balas} balas; ${r.cartoes.join(' | ')}`);
-    assert.ok(r.noChao >= 600, 'cenário: o servidor aceitou de primeira'); assert.deepEqual([6, 7].map(i => r.d.armas.includes(i)), [true, true], 'as armas 7 e 8 do espólio não abriram');
+    console.log(`      ${r.pedidos} pedidos, no chão por ${r.noChao} ms; ${JSON.stringify(ganhou(r.a, r.d))}, ${r.d.balas - r.a.balas} balas; ${r.cartoes.join(' | ')}`);
+    assert.ok(r.pedidos >= 2, 'cenário: o servidor aceitou de primeira'); assert.deepEqual([6, 7].map(i => r.d.armas.includes(i)), [true, true], 'as armas 7 e 8 do espólio não abriram');
     assert.deepEqual(ganhou(r.a, r.d), { kits: 1, granadas: 0, colete: 0, armas: 2 }); assert.equal(r.d.balas - r.a.balas, 67); assert.deepEqual(r.d.tela, r.d.jogo);
   });
 
