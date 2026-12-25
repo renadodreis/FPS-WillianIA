@@ -35,12 +35,15 @@ const NOME = { laje: 'Contenção', vigia: 'Fogueteiro', portao: 'Segurança', r
 const RAIO_DO_POSTO = { laje: 6, vigia: 4, portao: 3.5, ronda: 2.2 };
 const DEGRAU = 0.35, BEIRA = 1;               // m: o que se sobe andando, e o quanto ninguém desce de uma vez
 const FALTAM = [20, 10, 5, 3, 1];
+const AVANCO_M = 14;                          // o que se sobe, por rua, antes de acabar o respiro
+const CORRE = 6.5, CORRIDA_S = 2;             // m/s, e há quanto tempo sem parar: já não é ir de uma cobertura à outra
 
 export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, dentro, rojao, chefe = null,
   voo = () => 0, avisar = () => {}, placar = () => {}, addScore = () => {}, ativo = () => true, semente = 1 }) {
   const R = criarRotas(morro.caminhos), nos = R.nos, sorte = sorteador(semente ^ 0x6A110), D = diretorDe(player);
   const A = { ligado: false, x: 0, y: 0, z: 0, no: -1, novo: false, vistoEm: -99, suspeita: 0, quem: null, gestoAte: 0, foguetes: 0 };
   const tropa = [], _p = { x: 0, y: 0, z: 0 }, _a = { x: 0, y: 0, z: 0 }, _b = { x: 0, y: 0, z: 0 };
+  let avancou = false, faltava = -1, corrida = 0;
   let agora = 0, olhaEm = 0, mediuEm = -1, tiroVisto = -99, dominado = false, escrito = '';
   const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const olheiro = e => e.alive && (e.guarda.papel === 'vigia' || e.guarda.papel === 'portao');
@@ -142,7 +145,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const papel = A.ligado && G.caca ? 'ronda' : G.papel;
     const alerta = t < G.avisado || (A.ligado && (G.caca || plano(A, p) < VIZINHANCA_M)), briga = sees && d < e.arma.alcance;
     o.estado = briga ? 'ATACAR' : alerta ? (G.caca ? 'PERSEGUIR' : 'ALERTA') : 'PATRULHA';
-    if (briga) { o.olhar = rumo; o.mira = t >= G.recua; if (e.avisoAte || e.burstLeft) return; }      // atirando, fica parado
+    if (briga) { o.olhar = rumo; o.mira = t >= G.recua; o.insiste = avancou; o.cruzado = corrida > CORRIDA_S; if (e.avisoAte || e.burstLeft) return; }      // atirando, fica parado
     if (papel === 'ronda') naRua(e, o, briga, alerta, d, t); else noPosto(e, o, briga, alerta, t);
   }
 
@@ -361,6 +364,22 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     addScore(2000, true);
     avisar({ titulo: 'MORRO DOMINADO', sub: `${morro.lugar.nome} é seu · o baú da mansão abriu · +2000 pts`, cor: '#7ee081', prio: 'vitoria' });
   }
+  /* SÓ CORRER NÃO LEVA À MANSÃO. Quem corria do asfalto à sala do chefe, sem dar um tiro,
+     chegava em 23 de 32 vezes: na escadaria 9 a 11 guardas o viam e 8 esperavam a vez,
+     porque só dois atiram juntos. Duas regras, só no morro:
+     · correndo há mais de CORRIDA_S sem parar, o fogo é cruzado: até quatro juntos, e a
+       mira acompanha quem vai reto (acertavam 25 %, porque ela chega 0,32 s atrasada). De
+       uma cobertura à outra seguem valendo dois;
+     · o respiro é de quem fica. Left 4 Dead: o descanso dura "30-45 seconds, or until
+       Survivors have traveled far enough toward the next safe room" (Booth, Valve, 2009).
+       Só conta subir: quem recua para se curar segue em paz */
+  const ateOChefe = R.campo(morro.chefe.no).dist;
+  function folego(p) {
+    if (!D.calmo) { avancou = false; faltava = -1; return; }
+    const falta = ateOChefe[R.perto(p.x, p.y, p.z)];
+    if (faltava < 0 || falta > faltava) faltava = falta;
+    avancou = faltava - falta > AVANCO_M;
+  }
   /* quantos faltam, só para quem está no morro */
   function contar(n) {
     const p = player.pos, txt = ativo() && !player.dead && dentro(p.x, p.z, escrito ? 10 : 2) ? `${morro.lugar.nome} · ${n ? 'FALTAM ' + n : 'DOMINADO'}` : '';
@@ -369,6 +388,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
 
   function update(dt, t) {
     agora = t; rojao.update(dt);
+    corrida = A.ligado && D.velocidade > CORRE && !state.driving && !state.flying ? corrida + dt : 0;
     if (A.quem) { if (!A.quem.alive) A.quem = null; else if (t >= A.gestoAte) soltarRojao(A.quem); }
     if (t < olhaEm && olhaEm - t < 1) return;                          // o relógio volta a zero numa partida nova
     olhaEm = t + 0.25;
@@ -377,6 +397,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (!ativo() || dominado) return;
     if (!faltam) { dominar(); return; }
     const p = player.pos, chegando = !player.dead && dentro(p.x, p.z, CARRO_M);
+    if (chegando) folego(p);
     if (!A.ligado && !A.quem) {
       /* carro chegando (e helicóptero baixo: dele ninguém atira, mas o morro avisa) */
       const motor = chegando && (state.driving ? Car.speedKmh() > 6 : state.flying && voo() < BAIXO_M);
