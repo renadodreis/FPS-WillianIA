@@ -97,7 +97,7 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
      baú seguinte. Mede-se o DESENHADO, no plano da vista: os cantos do painel, os da linha do item e a
      faixa pintada no canvas do letreiro */
   it('olhando para o baú, de perto ou de longe, nem o aviso nem a linha do prêmio cobrem o letreiro dele', async t => {
-    const r = await h.play(async () => {
+    const { r, solto, deLado } = await h.play(async () => {
       const { G, P, esp } = window.__E, MP = window.__MP, T = MP.THREE, cam = MP.camera, dev = window.__xrEmulado, q = new T.Quaternion(), v = new T.Vector3(), out = [];
       G.Passos.calar(60000); G.Eventos.recomecar(); const b = G.Structures.chestSpots.find(b => !b.trancado && Math.hypot(b.x, b.z) > 60); b.cheio = true;
       const caixa = ps => { const l = ps.map(p => { v.copy(p).applyMatrix4(cam.matrixWorldInverse); return [v.x / -v.z, v.y / -v.z]; }); return { x0: Math.min(...l.map(p => p[0])), x1: Math.max(...l.map(p => p[0])), y0: Math.min(...l.map(p => p[1])), y1: Math.max(...l.map(p => p[1])) }; };
@@ -109,21 +109,23 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
         return caixa([[-w, y0], [w, y0], [w, y1], [-w, y1]].map(([x, y]) => c.clone().addScaledVector(dir, x).addScaledVector(cima, y * s.scale.y)));
       };
       const tapa = (a, l) => (a ? Math.max(0, Math.min(a.x1, l.x1) - Math.max(a.x0, l.x0)) * Math.max(0, Math.min(a.y1, l.y1) - Math.max(a.y0, l.y0)) / ((l.x1 - l.x0) * (l.y1 - l.y0)) : 0);
-      for (const d of [1.2, 2.2, 5]) {
-        P.pos.set(b.x, G.groundAt(b.x, b.z + d, 999), b.z + d); P.vel.set(0, 0, 0); dev.position.set(0, 1.62, 0);
-        for (const graus of [0, -10, -20, -30, -45]) {
-          q.setFromEuler(new T.Euler(graus * Math.PI / 180, 0, 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w); G.XRHud.mensagem('MISSÃO CONCLUÍDA · Baú · +2 granadas', 30000); G.XRHud.itemPego('+45 munição', 30000); await esp(1300);
-          cam.updateMatrixWorld(true); const l = letreiro(), a = painel(G.XRHud.aviso), i = painel(G.XRHud.item); if (!l || !a || !i) { out.push({ d, graus, falta: [!l, !a, !i] }); continue; }
-          out.push({ d, graus, aviso: +tapa(a, l).toFixed(2), item: +tapa(i, l).toFixed(2), acima: +(Math.atan(a.y0) * 57.3).toFixed(1) });
-        }
-      }
-      dev.quaternion.set(0, 0, 0, 1); G.XRHud.mensagem('.', 1); G.XRHud.itemPego('.', 1); return out;
+      const olhar = async (d, graus, giro = 0, soItem = false) => {
+        P.pos.set(b.x, G.groundAt(b.x, b.z + d, 999), b.z + d); P.vel.set(0, 0, 0); dev.position.set(0, 1.62, 0); q.setFromEuler(new T.Euler(graus * Math.PI / 180, giro * Math.PI / 180, 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w);
+        G.XRHud.mensagem(soItem ? '.' : 'MISSÃO CONCLUÍDA · Baú · +2 granadas', soItem ? 1 : 30000); G.XRHud.itemPego('+45 munição', 30000); await esp(1300);
+        cam.updateMatrixWorld(true); const l = letreiro(), a = painel(G.XRHud.aviso), i = painel(G.XRHud.item), acima = a && +(Math.atan(a.y0) * 57.3).toFixed(1);
+        return l && i && !a === soItem ? { d, graus, soItem, aviso: +tapa(a, l).toFixed(2), item: +tapa(i, l).toFixed(2), acima } : { d, graus, falta: [!l, !a, !i], acima };
+      };
+      for (const d of [1.2, 2.2, 5]) { for (const graus of [0, -10, -20, -28, -35, -45]) out.push(await olhar(d, graus)); for (const graus of [-28, -35]) out.push(await olhar(d, graus, 0, true)); }
+      const solto = await olhar(30, -20), deLado = await olhar(2.2, -20, 60);
+      dev.quaternion.set(0, 0, 0, 1); G.XRHud.mensagem('.', 1); G.XRHud.itemPego('.', 1); return { r: out, solto, deLado };
     });
-    t.diagnostic(r.map(x => `${x.d} m ${x.graus}°: ${x.falta ? 'FALTA ' + x.falta : `aviso ${x.aviso} item ${x.item} a ${x.acima}°`}`).join(' | '));
+    t.diagnostic(r.map(x => `${x.d} m ${x.graus}°: ${x.falta ? 'FALTA ' + x.falta : x.soItem ? `só o item ${x.item}` : `aviso ${x.aviso} item ${x.item} a ${x.acima}°`}`).join(' | ') + ` | sem baú: a ${solto.acima}° | baú 60° ao lado: a ${deLado.acima}°`);
     assert.equal(r.filter(x => x.falta).length, 0, 'cenário: letreiro, aviso ou linha do item fora da tela');
     assert.deepEqual(r.filter(x => x.aviso > 0 || x.item > 0), [], 'um pedaço do letreiro ficou coberto (fração da área dele)');
     /* e continua à vista: a borda de baixo a menos de 36° do centro da vista */
     assert.ok(r.every(x => x.acima < 36), `o aviso foi parar a ${Math.max(...r.map(x => x.acima))}° acima de onde se olha`);
+    assert.ok(solto.falta && solto.falta[0] && !deLado.falta, 'cenário: a 30 m não há letreiro, e o do baú ao lado segue aceso');
+    assert.ok(Math.abs(deLado.acima - solto.acima) < 1, `o baú está 60° ao lado e o aviso subiu de ${solto.acima}° para ${deLado.acima}° sem precisar`);
   });
 
   /* na página o contador fica debaixo do radar; o headset não desenha a página */
