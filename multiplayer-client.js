@@ -281,6 +281,16 @@
     const spectBar = div('brSpect');
     const hintBox = div('brHint');
     const toastBox = div('brToast');
+    /* no PC os avisos de prêmio se apoiam no topo da lista de armas (#slots, que cresce para cima da
+       base): na altura fixa de 190 px, com 5 ou 6 armas eles cobriam as linhas de cima. No celular a
+       regra é a do style.css (no topo, e a lista nem aparece) */
+    const slotsEl = document.getElementById('slots');
+    const apoiarAvisos = () => {
+      const r = slotsEl && !document.documentElement.classList.contains('mobile') ? slotsEl.getBoundingClientRect() : null;
+      toastBox.style.bottom = r && r.height ? Math.max(190, Math.round(innerHeight - r.top + 8)) + 'px' : '';
+    };
+    if (slotsEl && typeof ResizeObserver === 'function') new ResizeObserver(apoiarAvisos).observe(slotsEl);
+    addEventListener('resize', apoiarAvisos);
 
     const UI = {
       topBar, zoneMapC, rosterBox, spectBar, hintBox, gasTint,
@@ -298,6 +308,7 @@
         d.className = 'brFadeOut rar-' + (rarity || 'comum');
         d.innerHTML = html;
         toastBox.appendChild(d);
+        apoiarAvisos();
         setTimeout(() => d.remove(), 5200);
         while (toastBox.children.length > 5) toastBox.firstChild.remove();
       },
