@@ -1,7 +1,7 @@
 /* Worker do minimapa (PARALELISMO): recebe um Float32Array compacto de posições
    e desenha o radar num OffscreenCanvas — fora da thread principal do jogo.
    Layout do buffer: [yaw, px, pz, carX, carZ,
-     nPickups, (x,z)*n, nInimigos, (x,z,hot)*n, nBosses, (x,z,alien)*n] */
+     nPickups, (x,z,cor)*n, nInimigos, (x,z,hot)*n, nBosses, (x,z,alien)*n] */
 'use strict';
 const TAU = Math.PI * 2;
 const S = 168, C = S / 2, RANGE = 95;
@@ -54,10 +54,11 @@ onmessage = (ev) => {
     if (x * x + y * y < C * C * 0.92) ctx.fillRect(x - 2, y - 2, 4, 4);
   }
   let n = b[i++]; // pickups
-  ctx.fillStyle = '#7dff8a';
   for (let k = 0; k < n; k++) {
-    const [x, y] = put(b[i++], b[i++]);
-    if (x * x + y * y < C * C * 0.92) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+    const [x, y] = put(b[i++], b[i++]), cor = b[i++];
+    if (x * x + y * y > C * C * 0.92) continue;
+    ctx.fillStyle = 'rgba(8,12,18,0.85)'; ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+    ctx.fillStyle = '#' + cor.toString(16).padStart(6, '0'); ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
   }
   n = b[i++]; // inimigos
   for (let k = 0; k < n; k++) {

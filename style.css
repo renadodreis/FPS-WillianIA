@@ -1578,3 +1578,28 @@
     letter-spacing: clamp(2px, 1.6vmin, 10px); max-width: min(92vw, 660px); line-height: 1.12; }
   html.mobile #banner small { font-size: clamp(10px, 2.4vmin, 14px);
     letter-spacing: clamp(2px, .7vmin, 4px); }
+
+  /* ================================================================
+     AVISOS DE PRÊMIO (js/avisosdetela.js) — o que acabou de entrar na bolsa,
+     numa linha só dela, abaixo da cruz; a cor é a do facho do item.
+     ================================================================ */
+  #itensGanhos { position: fixed; left: 50%; top: 63%; transform: translate(-50%, 6px); z-index: 12;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 92vw;
+    opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; }
+  #itensGanhos.show { opacity: 1; transform: translate(-50%, 0); }
+  .ganho { --cor: #dfe8e4; color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .5px; white-space: nowrap;
+    background: rgba(8,12,18,.78); border-left: 4px solid var(--cor); border-radius: 5px; padding: 4px 11px; }
+  .ganho.ammo { --cor: #ffd21e; } .ganho.med, .ganho.vida { --cor: #ff3b3b; } .ganho.nade { --cor: #7dff3a; }
+  .ganho.meat { --cor: #ff9a5a; } .ganho.colete, .ganho.conserto { --cor: #2fd0ff; }
+  .invItem[hidden] { display: none; }
+  /* os 150 do colete pesado, com marca nos 50 e nos 100 */
+  #armorBar { position: relative; }
+  #armorBar::after { content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent calc(100%/3 - 1px), rgba(8,12,18,.9) 0 calc(100%/3 + 1px), transparent 0 calc(200%/3 - 1px), rgba(8,12,18,.9) 0 calc(200%/3 + 1px), transparent 0); }
+  html.brsala #armorBar::after { display: none; }   /* na partida o escudo é de 50 */
+  /* no celular, no vão entre o analógico e os botões */
+  html.mobile #itensGanhos { left: 38%; top: 60%; max-width: 40vw; gap: 4px; }
+  html.mobile.fireL #itensGanhos { left: 62%; }
+  html.mobile .ganho { font-size: 12px; padding: 3px 8px; }
+  /* com o banner no ar a mensagem desce: nos dois lugares de sempre uma cobria a outra */
+  html.mobile #hud:has(#banner.show) #centerMsg { top: calc(30% + 40px); }

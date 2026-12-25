@@ -2007,7 +2007,7 @@
       };
       if (won) {
         MP.SFX.victory();
-        MP.showBanner('🏆 <b>VITÓRIA</b><small>último de pé</small>', VICTORY_BEAT_MS);
+        MP.showBanner('🏆 <b>VITÓRIA</b><small>último de pé</small>', VICTORY_BEAT_MS, { prio: 4 });   // passa na frente do que estiver na tela
         MP.setTimeScale(0.42);
         setTimeout(finish, VICTORY_BEAT_MS);
       } else {

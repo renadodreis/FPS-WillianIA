@@ -46,7 +46,10 @@ import { createCar } from './js/car.js';
 import { createHeli } from './js/heli.js';
 import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
-import { createPickups } from './js/pickups.js';
+import { createPickups, COR_DO_TIPO } from './js/pickups.js';
+import { COLETES } from './js/recompensa.js';
+import { criarAvisosDeTela } from './js/avisosdetela.js';
+import { criarBarraDeChefe } from './js/barrachefe.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
@@ -1366,25 +1369,34 @@ const ui = {
   ammoWrap: $('ammoWrap'), overlay: $('overlay'), fps: $('fps'), minimap: $('minimap'),
   weaponName: $('weaponName'), slots: $('slots'), scoreVal: $('scoreVal'), killsVal: $('killsVal'),
   nadeCount: $('nadeCount'), medCount: $('medCount'), invNade: $('invNade'), invMed: $('invMed'),
-  bossWrap: $('bossWrap'), bossFill: $('bossFill'), dmgDir: $('dmgDir'), banner: $('banner'),
+  bossWrap: $('bossWrap'), bossFill: $('bossFill'), bossName: $('bossName'), itensGanhos: $('itensGanhos'), dmgDir: $('dmgDir'), banner: $('banner'),
   scope: $('scope'), waterTint: $('waterTint'), healFx: $('healFx'), armorFill: $('armorFill'),
   missionText: $('missionText'), invPanel: $('invPanel'), invList: $('invList'), deathScreen: $('deathScreen'),
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
-let bannerTimer = null, bannerHtml = '';
+/* no computador e no celular os avisos esperam a vez (js/avisosdetela.js); no headset, js/xr/xravisos.js */
+const Tela = criarAvisosDeTela({ banner: ui.banner, centro: ui.centerMsg, itens: ui.itensGanhos,
+  aoMostrar: (m, ms) => { if (!XR.presenting) calarPassos(ms); } });
 function showBanner(html, dur = 3500, regra = null) {
-  bannerHtml = html;
-  ui.banner.innerHTML = html;
-  ui.banner.classList.add('show');
-  clearTimeout(bannerTimer);
-  bannerTimer = setTimeout(() => ui.banner.classList.remove('show'), dur);
+  Tela.banner(html, dur, regra);
   if (state.started && !BOAS_VINDAS.test(html)) avisoVR(html, Math.max(dur, 2500), { nivel: NIVEL.EVENTO, ...regra });
-  if (!XR.presenting) { Avisos.ocupar(dur); calarPassos(dur); }
+}
+/* o que entrou na bolsa: linha própria, somada */
+function ganhar(lista) {
+  Tela.ganhar(lista);
+  if (XR.presenting) Avisos.dizer(textoVR(lista.map(([, n, diz]) => diz(n)).join(' · ')), 900);
+}
+/* { titulo, sub, cor, prio }: o aviso de prêmio, de missão e de chefe. A segunda
+   linha do headset leva 26 letras: entra o que couber, na ordem */
+function avisar(a) {
+  Tela.avisar(a);
+  const curto = (a.sub || '').split(' · ').reduce((s, p) => (!s ? p : s.length + p.length < 24 ? `${s} · ${p}` : s), '');
+  avisoVR(curto ? `${a.titulo}<small>${curto}</small>` : a.titulo, 4200, { nivel: NIVEL.EVENTO });
 }
 /* tira ESTE banner antes da hora (js/eventos.js: o que ele diz deixou de valer);
    se outra mensagem já tomou o lugar, não mexe nela */
 function calarBanner(html) {
-  if (bannerHtml === html) { clearTimeout(bannerTimer); ui.banner.classList.remove('show'); }
+  Tela.calar(html);
   if (XR.presenting) { const a = XRHud.estado().aviso; if (a && a.visivel && a.texto === textoVR(html)) XRHud.mensagem(' ', 1); }
 }
 const BOAS_VINDAS = /^CALL OF AI/;   // em VR esse instante é dos primeiros passos
@@ -1423,8 +1435,12 @@ function showHitmarker(flavor) {
   // o tato conta a MESMA história que a tela: hit < head < kill
   XRTato.emitir('acerto', { sabor, mao: 'right' });
 }
+let abateNaLinha = null;
+/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate) */
+function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(' · ' + txt); }
 function addKillFeed(html) {
-  const div = document.createElement('div');
+  const div = abateNaLinha = document.createElement('div');
+  queueMicrotask(() => { abateNaLinha = null; });
   div.className = 'kf';
   div.innerHTML = html;
   ui.killfeed.prepend(div);
@@ -1436,24 +1452,21 @@ let flashT = 0;
 function damageFlash(strength = 1) {
   flashT = Math.max(flashT, 0.5 * strength);
 }
-let msgTimer = null;
 function centerMsg(text, dur = 1800) {
-  ui.centerMsg.textContent = text;
-  ui.centerMsg.style.opacity = '1';
-  clearTimeout(msgTimer);
-  msgTimer = setTimeout(() => ui.centerMsg.style.opacity = '0', dur);
+  Tela.centro(text, dur);
+  if (!XR.presenting) return;
   /* MENSAGEM DO JOGO MANDA. Os primeiros passos usam o mesmo painel, e
      `XRHud.mensagem` SUBSTITUI o texto: uma dica em cima de "⚠ MÍSSEIS SE
      APROXIMANDO DA CIDADE" apagaria o aviso que decide se o jogador sai da
      cidade a tempo. A dica se cala pelo tempo da mensagem inteira. */
-  if (XR.presenting && !textoVR(text)) return;   // só fala de mouse: no headset não existe
+  if (!textoVR(text)) return;   // só fala de mouse: no headset não existe
   calarPassos(dur);
   /* O MESMO AVISO DENTRO DO MUNDO. A sessão `immersive-vr` sem `dom-overlay`
      não desenha DOM: sem esta linha "⚠ MÍSSEIS SE APROXIMANDO DA CIDADE"
      simplesmente não existe no headset, e quem está de costas para a cidade
      não recebe sinal nenhum. `XRHud` é declarado bem mais abaixo, mas o ramo
      só é avaliado com sessão viva — muito depois do módulo terminar. */
-  if (XR.presenting) Avisos.dizer(textoVR(text), dur);
+  Avisos.dizer(textoVR(text), dur);
 }
 
 /* números de dano flutuantes (pool de divs) */
@@ -1467,11 +1480,15 @@ scene.add(camera); // necessário p/ renderizar filhos da câmera (a arma)
 const { weaponRoot, weaponKick, arsenal, knuckleMat } = createWeapons({ camera });
 const WeaponRig = createWeaponRig({ arsenal, camera, weaponRoot });
 function unlockWeapon(i, msg) {
-  if (!arsenal[i].locked) return;
+  if (liberarArma(i)) showBanner(`${arsenal[i].name} DESBLOQUEADA<small>${msg || 'pressione ' + (i + 1) + ' para equipar'}</small>`, 4200);
+}
+/* destranca sem falar: quem chama põe a arma no próprio aviso. '' = já estava aberta */
+function liberarArma(i) {
+  if (!arsenal[i].locked) return '';
   arsenal[i].locked = false;
   SFX.unlock();
-  showBanner(`${arsenal[i].name} DESBLOQUEADA<small>${msg || 'pressione ' + (i + 1) + ' para equipar'}</small>`, 4200);
   updateSlotsHUD();
+  return __mobile ? arsenal[i].name : `${arsenal[i].name} · tecla ${i + 1} para equipar`;
 }
 let gun = arsenal[0];
 gun.group.visible = true;
@@ -2797,7 +2814,11 @@ function applyFpsCamera(dt, t, vistaPronta = false, olhoPronto = false) {
 /* ---- inventário, pontuação, kit médico ---- */
 const inventory = { nades: 3, nadesMax: 5, medkits: 1, medkitsMax: 3, meat: 0, meatMax: 6 };
 let healAnimT = 0;
+/* a carne só ocupa lugar quando há alguma: caçar não mudava nada na tela */
+const invCarne = Object.assign(document.createElement('div'), { id: 'invCarne', className: 'invItem', hidden: true, innerHTML: '<span class="ic">🍖</span><span></span><small>F</small>' });
+ui.invMed.after(invCarne);
 function updateInvHUD() {
+  invCarne.hidden = !inventory.meat; invCarne.children[1].textContent = inventory.meat;
   ui.nadeCount.textContent = inventory.nades;
   ui.medCount.textContent = inventory.medkits;
   ui.invNade.classList.toggle('zero', inventory.nades === 0);
@@ -3563,8 +3584,11 @@ function updateHealthHUD() {
   ui.healthFill.classList.toggle('low', h < 35);
   ui.healLow.style.opacity = h < 35 ? ((1 - h / 35) * 0.85).toFixed(2) : '0';
 }
+/* no solo a barra inteira são os 150 do colete pesado: dividindo pelo máximo do
+   colete vestido, os três enchiam a mesma barra e trocar não mudava nada */
+const coleteCheio = () => (window.__BR_active ? player.armorMax : COLETES.colete3.max);
 function updateArmorHUD() {
-  ui.armorFill.style.width = (player.armor / player.armorMax * 100) + '%';
+  ui.armorFill.style.width = (player.armor / coleteCheio() * 100) + '%';
 }
 function playerDamage(dmg, fromPos, cause) {
   // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio)
@@ -3829,7 +3853,7 @@ function carCameraUpdate(dt) {
    ================================================================ */
 const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
 function setTimeScale(v) { timeScale = v; }
-const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
+const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, obstaclesNear, WATER_LEVEL, state, arsenal, addScore, ganhar, avisar, liberarArma, anotarAbate, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
 const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state });
 
@@ -3847,7 +3871,8 @@ const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainN
    BOSS — COLOSSO, guardião do forte (o núcleo brilhante é o ponto fraco)
    ================================================================ */
 let timeScale = 1; // câmera lenta cinematográfica na morte do boss
-const Boss = createBoss({ clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, ui, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state });
+const BarraChefe = criarBarraDeChefe({ ui, player });
+const Boss = createBoss({ clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, barra: BarraChefe, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state });
 /* Rockets criado APOS o Boss (dependencia declarada) — só é usado em runtime */
 const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets });
 
@@ -3924,7 +3949,7 @@ for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
-const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, unlockWeapon, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars });
+const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe });
 
 /* ================================================================
    MISSÕES — cadeia com recompensas
@@ -3944,19 +3969,19 @@ const Missions = (() => {
     }
     return false;
   }
+  /* o prêmio entra por Pickups.creditar, que devolve o que entrou DE VERDADE:
+     "+2 granadas" era dito a quem já tinha cinco, e a bazuca nunca vinha */
+  const ate = (tipo, falta) => Array(Math.max(1, falta)).fill([tipo, 0]);   // completa a bolsa
+  const topo = Structures.heliSpot;
   const list = [
-    { text: 'Elimine 6 inimigos', ok: () => kills >= 6,
-      rw() { inventory.nades = Math.min(inventory.nadesMax, inventory.nades + 2); updateInvHUD(); addScore(300); }, rt: '+2 granadas · +300 pts' },
+    { text: 'Elimine 6 inimigos', ok: () => kills >= 6, itens: () => [['nade', 1]], pts: 300 },
     { text: 'Limpe uma base militar (■ no radar)', ok: baseCleared,
-      rw() { inventory.medkits = inventory.medkitsMax; updateInvHUD(); addScore(500); }, rt: 'kits médicos cheios · +500 pts' },
-    { text: 'Chegue ao topo da TORRE NEXUS (cidade)', ok: () => player.pos.y > Structures.towerTopY - 1.5,
-      rw() { addScore(800); }, rt: 'BAZUCA e helicóptero no telhado · +800 pts' },
-    { text: 'Derrote o COLOSSO no forte oriental', ok: () => MFlags.colosso,
-      rw() { addScore(600); }, rt: 'ARMADURA azul do guardião · +600 pts' },
-    { text: 'Investigue a queda no deserto: O VISITANTE', ok: () => MFlags.alien,
-      rw() { addScore(800); }, rt: 'rifle de PLASMA · +800 pts' },
-    { text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night,
-      rw() { inventory.meat = inventory.meatMax; updateInvHUD(); addScore(1000); }, rt: 'provisões cheias · +1000 pts' },
+      itens: () => [...ate('med', inventory.medkitsMax - inventory.medkits), ['ammo', 2]], pts: 500 },
+    { text: 'Chegue ao topo da TORRE NEXUS (cidade)', pts: 800, arma: 3,   // só a altura: no alto do vulcão também valia
+      ok: () => player.pos.y > Structures.towerTopY - 1.5 && Math.hypot(player.pos.x - topo.x, player.pos.z - topo.z) < 14 },
+    { text: 'Derrote o COLOSSO no forte', ok: () => MFlags.colosso, pts: 600 },
+    { text: 'Investigue a queda no deserto: O VISITANTE', ok: () => MFlags.alien, pts: 800 },
+    { text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
   ];
   let idx = 0;
   function refresh() {
@@ -3968,8 +3993,7 @@ const Missions = (() => {
     if (idx >= list.length) return;
     if (list[idx].ok()) {
       const m = list[idx];
-      m.rw();
-      showBanner('MISSÃO CONCLUÍDA<small>' + m.rt + '</small>', 4200);
+      avisar({ titulo: 'MISSÃO CONCLUÍDA', sub: Pickups.creditar(m.itens ? m.itens() : [], m.pts, m.arma) });
       SFX.unlock();
       idx++;
       refresh();
@@ -4257,7 +4281,7 @@ const XRHud = createXrHud({
     fixo: legendaDoEspectador(),
     ads: mouse.aiming,
     vida: player.health / player.maxHealth,
-    armadura: player.armor / player.armorMax,
+    armadura: player.armor / coleteCheio(),
     arma: gun ? gun.name : '',
     melee: !!(gun && gun.melee),
     pente: gun ? gun.mag : 0,
@@ -4336,12 +4360,12 @@ const MiniMap = (() => {
     const picks = Pickups.actives();
     const ens = Enemies.list.filter(e => e.alive);
     const bs = Bosses.filter(b => b.alive);
-    const buf = new Float32Array(6 + picks.length * 2 + 1 + ens.length * 3 + 1 + bs.length * 3);
+    const buf = new Float32Array(6 + picks.length * 3 + 1 + ens.length * 3 + 1 + bs.length * 3);
     let i = 0;
     buf[i++] = ultimoYaw; buf[i++] = player.pos.x; buf[i++] = player.pos.z;
     buf[i++] = Car.group.position.x; buf[i++] = Car.group.position.z;
     buf[i++] = picks.length;
-    for (const p of picks) { buf[i++] = p.root.position.x; buf[i++] = p.root.position.z; }
+    for (const p of picks) { buf[i++] = p.root.position.x; buf[i++] = p.root.position.z; buf[i++] = COR_DO_TIPO[p.type]; }
     buf[i++] = ens.length;
     for (const e of ens) {
       buf[i++] = e.group.position.x; buf[i++] = e.group.position.z;
@@ -4417,10 +4441,11 @@ const MiniMap = (() => {
       const [x, y] = put(s.x, s.z);
       if (x * x + y * y < C * C * 0.92) ctx.fillRect(x - 2, y - 2, 4, 4);
     }
-    ctx.fillStyle = '#7dff8a';
     for (const p of Pickups.actives()) {
       const [x, y] = put(p.root.position.x, p.root.position.z);
-      if (x * x + y * y < C * C * 0.92) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      if (x * x + y * y > C * C * 0.92) continue;
+      ctx.fillStyle = 'rgba(8,12,18,0.85)'; ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+      ctx.fillStyle = '#' + COR_DO_TIPO[p.type].toString(16).padStart(6, '0'); ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
     }
     for (const e of Enemies.list) {
       if (!e.alive) continue;
@@ -5066,6 +5091,7 @@ function tick(forceDt) {
   if (!window.__BR_active) { Boss.update(dt, t); Missions.update(); }
   // Visitante volta ao BR quando a sala permite (playtest: "o alien sumiu")
   if (!window.__BR_active || window.__BR_alien) Alien.update(dt, t);
+  BarraChefe.update();
   if (xrOn) XRInterage.update({
     maoRaio: XR.mao('left'), maoPunho: XR.punho('left'),
     fontes: (renderer.xr.getSession && renderer.xr.getSession() || {}).inputSources, dt,
@@ -5492,10 +5518,6 @@ function capturarInicio() {
     animals: Animals.list.map(a => ({
       alive: a.alive, enabled: a.enabled, hp: a.hp, yaw: a.yaw, pos: _xyz(a.group.position),
     })),
-    boss: _planos(Boss.state), bossPos: _xyz(Boss.pos()),
-    alien: _planos(Alien.state), alienPos: _xyz(Alien.pos()),
-    // loot inicial das cabanas/ruínas: o spawn é público e não consome rand
-    pickups: Pickups.actives().map(p => ({ type: p.type, x: p.root.position.x, z: p.root.position.z })),
     veiculos: Car.vehicles.map(v => ({
       pos: _xyz(v.chassisBody.position),
       quat: [v.chassisBody.quaternion.x, v.chassisBody.quaternion.y, v.chassisBody.quaternion.z, v.chassisBody.quaternion.w],
@@ -5559,25 +5581,18 @@ function resetarPartida() {
     a.group.position.set(s.pos[0], s.pos[1], s.pos[2]);
     a.group.visible = s.alive;
   }
-  // criaturas da noite nascem TODAS dormentes: quem as acorda é a noite fechada
-  for (const c of Night.list) { c.alive = false; c.hp = 0; c.group.visible = false; c.group.scale.y = 1; }
-  // memória, golpe e casa: cada módulo repõe o que é dele, sem gastar o sorteio semeado
-  Enemies.recomecar(); Skeletons.recomecar();
+  // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
+  Enemies.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
 
-  /* ---- bosses ---- */
-  Object.assign(Boss.state, I.boss);
-  Boss.pos().set(I.bossPos[0], I.bossPos[1], I.bossPos[2]);
-  Object.assign(Alien.state, I.alien);
-  Alien.pos().set(I.alienPos[0], I.alienPos[1], I.alienPos[2]);
+  /* ---- missões ---- */
   Object.assign(MFlags, I.mflags);
   Missions.idx = I.missao;
 
   /* ---- projéteis e loot ---- */
   Grenades.clear();
   Rockets.clear();
-  for (const p of Pickups.actives()) { p.live = false; p.root.visible = false; }
-  for (const s of I.pickups) Pickups.spawn({ x: s.x, z: s.z }, s.type);
+  Pickups.recomecar();
 
   /* ---- veículos (posição E sono do Cannon) ---- */
   Veiculos.restaurar(); // os que explodiram voltam inteiros, na vaga de antes
@@ -5603,11 +5618,7 @@ function resetarPartida() {
   updateHealthHUD(); updateArmorHUD(); updateAmmoHUD(); updateInvHUD(); updateSlotsHUD();
   addScore(0); // repinta pontos/abates zerados
   ui.killfeed.innerHTML = '';
-  Avisos.limpar();
-  clearTimeout(bannerTimer);
-  ui.banner.classList.remove('show');
-  clearTimeout(msgTimer);
-  ui.centerMsg.style.opacity = '0';
+  Avisos.limpar(); Tela.limpar();
   ui.invPanel.classList.remove('open');
   ui.dmgDir.style.opacity = '0';
   return true;
@@ -6021,7 +6032,7 @@ noSeed(() => {
 });
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
-const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: Avisos.ocupada, addScore, sorte: sorteador(Date.now() >>> 0),
+const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: () => Tela.ocupada() || Avisos.ocupada(), addScore, sorte: sorteador(Date.now() >>> 0),
   ativo: () => !window.__BR_active && !window.__MP_active,
   recorde: { ler: () => { try { return Number(localStorage.getItem(RECORDE_DA_VOLTA)) || 0; } catch { return 0; } },
     gravar: v => { try { localStorage.setItem(RECORDE_DA_VOLTA, v.toFixed(2)); } catch { /* sem armazenamento: vale a sessão */ } } } });
@@ -6077,7 +6088,7 @@ capturarInicio();
 const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
-  Estrada, VoltaDaPista, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
+  Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
