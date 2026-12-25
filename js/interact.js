@@ -1,5 +1,6 @@
 /* interação (tecla E): baús, bazuca, veículos — extraído de game.js; deps explícitas */
 import { buildChest, assentarBaus, BRILHO, TAMPA_ABERTA } from './chestmodel.js';
+import { lugarDoBau } from './baus.js';
 
 /* ================================================================
    DE ONDE SE MEDE O ALCANCE — a régua, e por que ela tem desconto.
@@ -78,7 +79,7 @@ export function pontoDeAlcance(out, corpo, cabeca, foraM) {
 }
 
 export function createInteract(deps) {
-  const { heightAt, groundAt, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, isMobile,
+  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, isMobile,
     /* Pose de MUNDO da cabeça (preenche e devolve o alvo), ou null fora de XR;
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
@@ -93,13 +94,16 @@ export function createInteract(deps) {
     : { med: '[Q] usar', nade: '[G] lançar', eat: '[F] comer', sight: '[T] troca mira', use: 'E' };
   /* A altura é a do PISO: baú dentro de casa traz a cota dela em `y`. */
   const pisoDoBau = s => s.y ?? heightAt(s.x, s.z);
+  const mundo = { groundAt, heightAt, collide: Structures.collide, obstaclesNear, WATER_LEVEL };
   for (const s of Structures.chestSpots) {
-    // não nasce dentro de parede: empurra o spot pra fora de qualquer estrutura
-    // (collide não consome rand — seguro na fase seedada). Mantém proximidade e
-    // mesh coerentes mutando o próprio spot.
+    // não nasce dentro de parede, pedra nem lago: empurra o spot pra fora de
+    // qualquer estrutura (collide não consome rand — seguro na fase seedada).
+    // Mantém proximidade e mesh coerentes mutando o próprio spot.
     const p = { x: s.x, y: pisoDoBau(s) + 0.3, z: s.z };
     for (let i = 0; i < 4; i++) Structures.collide(p, 0.5, 0.6);
     s.x = p.x; s.z = p.z;
+    const l = lugarDoBau(mundo, s.x, pisoDoBau(s), s.z);
+    if (l.x !== s.x || l.z !== s.z) { s.x = l.x; s.z = l.z; if (s.y !== undefined) s.y = l.y; }
     const { group, lid, glow, loot } = buildChest(csmMat);
     group.position.set(s.x, pisoDoBau(s), s.z);
     scene.add(group);

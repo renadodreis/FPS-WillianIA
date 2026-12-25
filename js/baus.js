@@ -1,0 +1,230 @@
+/* ================================================================
+   OS BAÚS DA PARTIDA, PELA SEMENTE. Puro: sem three, sem DOM.
+
+   Uma lista só: o servidor monta e a manda no `init`, o navegador desenha onde ela
+   diz, e os bots montam a mesma. O navegador fazia a conta dele, em
+   `Structures.sites` AO VIVO (o mercado e o refúgio entram lá quando o GLB deles
+   chega: a ordem das chaves dependia da rede), e os bots só conheciam os 34
+   espalhados.
+
+   O lugar só serve se:
+   - fica no piso em que se anda: o pátio no castelo, a sala na parada da
+     estrada, o relevo a céu aberto no resto (o baú do castelo nascia no relevo
+     DEBAIXO do pátio em 400 de 400 sementes);
+   - não encosta em parede, balcão, tronco, pedra nem poste, e sobra lugar para
+     ficar de pé ao lado dele;
+   - é visto de pelo menos 14 das 24 direções a 3 m, da altura do olho (o do
+     mercado nascia debaixo do balcão: 4 de 24);
+   - na cidade, vale com ela de pé e em ruínas (ela cai no meio da partida).
+   E ele abre de frente para o lado mais livre.
+
+   O baú do heliponto cai com a Torre Nexus: `cai` diz onde ele fica depois
+   (`ondeFica`). Ficava no ar, a 34 m do chão.
+   ================================================================ */
+import { mulberry32, paredesDoJogo, LOTES_ESCOMBROS } from './paredes.js';
+import { paredesDasAtracoes } from './maptoys-core.js';
+import { pistaDoRelevo } from './estrada.js';
+import { isCityRoad } from './citylayout.js';
+import { towerPlatforms } from './watchtower.js';
+import { cabeDePe } from './entrega.js';
+
+const TAU = Math.PI * 2;
+export const SAL_BAUS = 0xC0FFEE, ESPALHADOS = 34;
+const RAIO = 0.6, ALTO = 0.9;                       // o baú, com um palmo de folga
+const CORPO = 0.42, GENTE = 1.7, DEGRAU = 0.65;     // quem abre (game.js, updatePlayer)
+const OLHO = 1.6, LONGE = 3, DIRECOES = 24, VISTO = 14, PES = 5;
+const TOCO = 13;                                    // o que sobra da Torre Nexus: lado, em m (js/paredes.js, escombros)
+const TERRACO = [[4.5, 4.5], [4.5, 6.8], [6.8, 4], [2.5, 6.5], [6.5, -4.5], [-4.5, 6.5]];   // ao lado da caixa da bazuca
+
+/* A ronda do golem em volta do castelo, pelo relógio da partida: a mesma conta
+   que o desenha (br-game.js, bossStep). Serve para o servidor saber onde ele caiu. */
+export const RONDA_M = 30;
+export const rondaDoGolem = (t, forte) => ({ x: forte.x + Math.cos(t * 0.055) * RONDA_M, z: forte.z + Math.sin(t * 0.055) * RONDA_M });
+/* onde o baú está agora: o do heliponto desce quando a cidade cai */
+export const ondeFica = (bau, cidadeCaiu) => (cidadeCaiu && bau.cai) || bau;
+
+/* OS DO SOLO têm lugar marcado (js/structures.js). Em 2 de 4.400 ele caía dentro
+   de uma pedra ou no fundo de um lago: aí vale o ponto livre mais perto.
+   `mundo`: { groundAt, heightAt, collide, obstaclesNear, WATER_LEVEL }. */
+export function lugarDoBau(mundo, x, y, z) {
+  const serve = (px, py, pz, seco) => py > mundo.WATER_LEVEL + seco && cabeDePe(mundo, px, py, pz);
+  if (serve(x, y, z, 0.5)) return { x, y, z };
+  for (const r of [1.5, 3, 4.5, 6, 8, 10, 13, 16, 20]) for (let k = 0; k < 12; k++) {
+    const px = x + Math.sin(k * TAU / 12) * r, pz = z + Math.cos(k * TAU / 12) * r, py = mundo.heightAt(px, pz);
+    let pes = 0;
+    for (let q = 0; q < 8; q++) {
+      const ax = px + Math.sin(q * TAU / 8) * 1.2, az = pz + Math.cos(q * TAU / 8) * 1.2, ay = mundo.heightAt(ax, az);
+      if (Math.abs(ay - py) <= DEGRAU && serve(ax, ay, az, 0.5)) pes++;
+    }
+    if (pes >= PES && serve(px, py, pz, 1.2)) return { x: px, y: py, z: pz };
+  }
+  return { x, y, z };
+}
+
+/* `mundo`: construirMundoSolido (js/paredes.js). `obstaculos`: construirObstaculos
+   (js/obstaculos.js), da mesma semente. `extras`: baús que o lugar já traz
+   prontos, [{ x, y, z, chave }]. Devolve:
+     lista     [{ key, x, y, z, ry, cai? }]
+     doGolem   (x, z, de) => o baú dele, fora do corpo caído em (x, z) e do lado
+               de quem o derrubou */
+export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WATER_LEVEL, VOLCANO, mundo, obstaculos, extras = [] }) {
+  const { plano: { sites, forte }, castelo, cidade } = mundo, LIM = worldSize / 2, pista = pistaDoRelevo(heightAt);
+  const paredes = paredesDoJogo(mundo).concat(paredesDasAtracoes(obstaculos.atracoes, heightAt));
+  const rng = mulberry32((Number(worldSeed) ^ SAL_BAUS) >>> 0), baus = [];
+
+  /* ---------------- o que há em volta ----------------
+     as listas têm milhares de peças: numa grade de 16 m */
+  const CEL = 16, celulas = new Map();
+  function guardar(o, qual, x0, x1, z0, z1) {
+    for (let a = Math.floor(x0 / CEL); a <= Math.floor(x1 / CEL); a++) for (let b = Math.floor(z0 / CEL); b <= Math.floor(z1 / CEL); b++) {
+      const k = a * 4096 + b;
+      if (!celulas.has(k)) celulas.set(k, { caixas: [], troncos: [] });
+      celulas.get(k)[qual].push(o);
+    }
+  }
+  for (const w of paredes) guardar(w, 'caixas', w.x0, w.x1, w.z0, w.z1);
+  // a escada e o deque da torre de vigia são piso, não parede: debaixo deles não se põe baú
+  for (const t of mundo.plano.torres) for (const p of towerPlatforms(t.x, t.z, t.y))
+    guardar({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: -1e3, y1: p.ramp ? Math.max(p.y0, p.y1) : p.y, noCollide: true, noBullet: true }, 'caixas', p.x0, p.x1, p.z0, p.z1);
+  // a malha da pista é uma peça de dezenas de metros: dela conta o círculo de corpo
+  for (const o of obstaculos.solidos) if (!(o.pista && o.malha)) guardar(o, 'troncos', o.x - o.r, o.x + o.r, o.z - o.r, o.z + o.r);
+  function vizinhos(x, z, R) {
+    const v = { caixas: [], troncos: [] };
+    for (let a = Math.floor((x - R) / CEL); a <= Math.floor((x + R) / CEL); a++) for (let b = Math.floor((z - R) / CEL); b <= Math.floor((z + R) / CEL); b++) {
+      const c = celulas.get(a * 4096 + b);
+      if (!c) continue;
+      for (const w of c.caixas) if (x + R > w.x0 && x - R < w.x1 && z + R > w.z0 && z - R < w.z1) v.caixas.push(w);
+      for (const o of c.troncos) if (Math.hypot(o.x - x, o.z - z) < R + o.r) v.troncos.push(o);
+    }
+    return v;
+  }
+  // `corpoAte` é da regra do corpo (na defensa da pista, abaixo do desenho; no mercado, acima do teto da bala): vale o mais alto
+  const topoDe = o => Math.max(o.corpoAte ?? -Infinity, o.y1 ?? heightAt(o.x, o.z) + 3.4);
+  /* um cilindro de raio r e altura `alto`, em pé em (x, y, z), encosta em algo? */
+  const encosta = (v, x, y, z, r, alto, corpo) => v.caixas.some(b => {
+    if ((corpo && b.noCollide) || y + alto <= b.y0 || y >= b.y1 - 0.12) return false;
+    const dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+    return dx * dx + dz * dz < r * r;
+  }) || v.troncos.some(o => Math.hypot(o.x - x, o.z - z) < o.r + r && y < topoDe(o) && !(y + alto < o.y0));
+  /* laje, telhado, tabuleiro ou pátio por cima: o relevo ali não é onde se anda */
+  const coberto = (v, x, y, z) => v.caixas.some(b => b.y1 > y + 0.3 && x > b.x0 - RAIO && x < b.x1 + RAIO && z > b.z0 - RAIO && z < b.z1 + RAIO);
+  function barrado(v, ax, ay, az, bx, by, bz) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    for (const b of v.caixas) {
+      if (b.noBullet) continue;
+      let t0 = 0, t1 = 1;
+      for (const [o, d, m, M] of [[ax, dx, b.x0, b.x1], [ay, dy, b.y0, b.y1], [az, dz, b.z0, b.z1]]) {
+        if (Math.abs(d) < 1e-9) { if (o < m || o > M) t0 = 2; continue; }
+        t0 = Math.max(t0, Math.min((m - o) / d, (M - o) / d)); t1 = Math.min(t1, Math.max((m - o) / d, (M - o) / d));
+      }
+      if (t0 <= t1) return true;
+    }
+    for (const o of v.troncos) {
+      const t = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / (dx * dx + dz * dz))), y = ay + dy * t;
+      if (Math.hypot(ax + dx * t - o.x, az + dz * t - o.z) < o.r && y < topoDe(o) && !(y < o.y0)) return true;
+    }
+    for (const t of [0.33, 0.66]) if (heightAt(ax + dx * t, az + dz * t) > ay + dy * t) return true;
+    return false;
+  }
+
+  /* o que sobra da cidade, como é DESENHADO: metade dos prédios caídos não tem
+     parede nenhuma, e os cotos são tortos (daí o metro de folga) */
+  const naRuina = (x, z) => Math.max(Math.abs(x - cidade.cx), Math.abs(z - cidade.cz)) < TOCO / 2 + 1.5
+    || LOTES_ESCOMBROS.some(([ox, oz, w]) => Math.max(Math.abs(x - cidade.cx - ox), Math.abs(z - cidade.cz - oz)) < w / 2 + 1);
+
+  /* serve? devolve o lugar, com a frente do baú (+z dele) para `ry` se dali se vê
+     o baú; senão, para o meio do maior vão livre */
+  function avaliar(x, z, y, ry, naSala = false) {
+    if (baus.some(b => Math.hypot(b.x - x, b.z - z) < 4)) return null;
+    const v = vizinhos(x, z, LONGE + 1), noPatio = Math.abs(y - castelo.floorY) < 0.01;
+    const piso = (px, pz) => (noPatio ? y : heightAt(px, pz));
+    if (encosta(v, x, y, z, RAIO, ALTO, false) || (!naSala && coberto(v, x, y, z))) return null;
+    const livre = [], de = k => [Math.sin(k * TAU / DIRECOES), Math.cos(k * TAU / DIRECOES)];
+    let pes = 0;
+    for (let k = 0; k < DIRECOES; k++) {
+      const [s, c] = de(k), ex = x + s * LONGE, ez = z + c * LONGE;
+      livre.push(!barrado(v, x, y + 0.5, z, ex, piso(ex, ez) + OLHO, ez));
+      if (k % 3) continue;
+      const px = x + s * 1.2, pz = z + c * 1.2, g = piso(px, pz);
+      if (Math.abs(g - y) <= DEGRAU && !encosta(v, px, g, pz, CORPO, GENTE, true)) pes++;
+    }
+    if (pes < PES || livre.filter(Boolean).length < VISTO) return null;
+    const vao = k => { let n = 0; while (n < DIRECOES / 2 && livre[(k + n) % DIRECOES] && livre[(k - n + DIRECOES) % DIRECOES]) n++; return n; };
+    if (vao(Math.round(ry / TAU * DIRECOES + DIRECOES) % DIRECOES) < 3) {
+      let melhor = 0;
+      for (let k = 1; k < DIRECOES; k++) if (vao(k) > vao(melhor)) melhor = k;
+      ry = melhor * TAU / DIRECOES;
+    }
+    return { x, y, z, ry };
+  }
+  function noRelevo(x, z, ry) {
+    if (Math.abs(x) > LIM - 20 || Math.abs(z) > LIM - 20) return null;
+    const y = heightAt(x, z);
+    if (y < WATER_LEVEL + 1.2 || slopeAt(x, z) > 0.5) return null;
+    if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) return null;   // a rocha desenhada passa do relevo
+    if (isCityRoad(x, z) || naRuina(x, z) || (pista && pista.dentro(x, z, 1))) return null;
+    if (heightAt.favela && heightAt.favela.dentro(x, z, 2)) return null;     // no morro, só os dele (`extras`)
+    return avaliar(x, z, y, ry);
+  }
+  /* o primeiro ponto que serve, em anéis em volta do lugar */
+  function emVolta(s, r, ry) {
+    const prop = s.type === 'mercado' || s.type === 'refúgio';   // o GLB passa do círculo que segura o corpo
+    for (let rad = prop ? s.r - 2 : Math.max(3, r * 0.4); rad <= r + 10; rad += 3) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * TAU + rad * 0.7, c = noRelevo(s.x + Math.cos(a) * rad, s.z + Math.sin(a) * rad, ry);
+        if (c) return c;
+      }
+    }
+    return null;
+  }
+  /* diante da porta da torre do meio, de frente para o portão (no +z): é o que se
+     vê ao entrar. Sem lugar ali, em volta do pátio */
+  function noCastelo() {
+    for (const rad of [2.6, 10, 7, 13]) for (let k = 0; k < 8; k++) {
+      const a = Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TAU / 8, dx = Math.sin(a) * rad, dz = Math.cos(a) * rad;
+      const c = avaliar(forte.x + dx, forte.z + dz, castelo.floorY, Math.atan2(-dx, 19 - dz));
+      if (c) return c;
+    }
+    return null;
+  }
+
+  const curto = (key, c) => ({ key, x: +c.x.toFixed(2), y: +c.y.toFixed(3), z: +c.z.toFixed(2), ry: +c.ry.toFixed(3) });
+  const por = (key, c) => { if (c) baus.push(curto(key, c)); return !!c; };
+  /* a ordem dos sorteios é a de sempre: dois por tentativa, e o giro */
+  for (let n = 0, vezes = 0; n < ESPALHADOS && vezes < 400; vezes++) {
+    const x = (rng() * 2 - 1) * (LIM - 70), z = (rng() * 2 - 1) * (LIM - 70);
+    if (noRelevo(x, z, 0)) por('c' + n++, noRelevo(x, z, rng() * TAU));
+  }
+  let si = 0;
+  for (const s of sites.concat(obstaculos.pois.sitios)) {
+    const giro = rng() * TAU, r = s.r || 4;
+    const c = s.bau ? avaliar(s.bau.x, s.bau.z, heightAt(s.bau.x, s.bau.z), giro, true) || { ...s.bau, y: heightAt(s.bau.x, s.bau.z), ry: giro }
+      : s.type === 'forte' ? noCastelo() : emVolta(s, r, giro);
+    if (por('s' + si, c)) si++;
+    if (rng() < 0.4 && por('s' + si, emVolta(s, r + 7, rng() * TAU))) si++;
+  }
+  // heliponto da Torre Nexus: a recompensa fixa de quem escala (chave 'torre')
+  const topo = cidade.nexus.info.towerTopY;
+  por('torre', TERRACO.map(([x, z]) => avaliar(cidade.cx + x, cidade.cz + z, topo, 0, true)).find(Boolean) || { x: cidade.cx + 4.5, y: topo, z: cidade.cz + 4.5, ry: 0 });
+  baus[baus.length - 1].cai = aoPeDaTorre();
+  for (const e of extras) por(e.chave, { ...e, ry: e.ry || 0 });
+
+  /* rua e praça servem: a cidade já não está lá */
+  function aoPeDaTorre() {
+    for (let r = TOCO / 2 + 3; r < 30; r += 2) for (let k = 0; k < 12; k++) {
+      const a = Math.PI / 4 + k * TAU / 12, x = cidade.cx + Math.sin(a) * r, z = cidade.cz + Math.cos(a) * r;
+      if (!naRuina(x, z) && !baus.some(b => Math.hypot(b.x - x, b.z - z) < 4)) return { x: +x.toFixed(2), y: +heightAt(x, z).toFixed(3), z: +z.toFixed(2) };
+    }
+    return { x: cidade.cx + TOCO, y: heightAt(cidade.cx + TOCO, cidade.cz), z: cidade.cz };
+  }
+  // a ronda passa por dentro d'água: aí o baú fica na margem mais perto
+  function doGolem(x, z, de = null) {
+    const rumo = de ? Math.atan2(de.x - x, de.z - z) : 0;
+    for (const r of [4.5, 6, 8, 11, 14, 18, 22, 28]) for (let k = 0; k < 12; k++) {
+      const a = rumo + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TAU / 12, c = noRelevo(x + Math.sin(a) * r, z + Math.cos(a) * r, a);
+      if (c) return curto('boss', c);
+    }
+    return curto('boss', noCastelo());
+  }
+  return { lista: baus, doGolem };
+}

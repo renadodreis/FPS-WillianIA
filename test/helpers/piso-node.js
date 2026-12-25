@@ -33,10 +33,12 @@ async function mundoComPisos(semente = 424242) {
   const { solidos } = await Bots.createBotObstacles(semente, t, mundo.plano);
   for (const { x, z, r, ...meta } of solidos) t.addObstacle(x, z, r, meta);
 
-  /* ---------------- régua ---------------- */
+  /* ---------------- régua ----------------
+     `pisos`, `muros` e `tocos`: as listas do mundo, inteiras ou só as de perto */
+  const regua = (pisos, muros, tocos) => {
   const piso = (x, z, y) => {
     let g = t.heightAt(x, z);
-    for (const p of P) {
+    for (const p of pisos) {
       if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
       let topo = p.y;
       if (p.superficie) topo = p.superficie(x, z);
@@ -48,12 +50,12 @@ async function mundoComPisos(semente = 424242) {
   };
   /* o corpo de 40 cm de raio e 1,7 m cabe em pé ali? */
   const livre = (x, y, z, r = 0.4) => {
-    for (const b of paredes) {
+    for (const b of muros) {
       if (b.noCollide || y + 1.7 < b.y0 || y >= b.y1 - 0.12) continue;
       const dx = Math.max(b.x0 - x, 0, x - b.x1), dz = Math.max(b.z0 - z, 0, z - b.z1);
       if (dx * dx + dz * dz < r * r) return false;
     }
-    for (const o of solidos) {
+    for (const o of tocos) {
       if (o.corpo === false || Math.hypot(o.x - x, o.z - z) >= o.r + r) continue;
       const topo = o.corpoAte ?? o.y1 ?? t.heightAt(o.x, o.z) + 3.4;
       if (y <= topo + 1.7 && !(o.y0 !== undefined && y + 1.7 < o.y0)) return false;
@@ -77,10 +79,45 @@ async function mundoComPisos(semente = 424242) {
     }
     return ok;
   };
-  const out = { t, mundo, S, castelo, pista, vulcao, solidos, piso, livre, inunda,
+  /* em pé ao lado de `f`, a pé até `raio` metros: as casas de 0,25 m aonde se chega
+     ([x, y, z]), e se deu para ir até lá */
+  const anda = (f, raio) => {
+    const visto = new Set(), fila = [], R2 = (raio / 0.25) ** 2;
+    let saiu = false;
+    const poe = (i, k, y) => {
+      const x = f.x + i * 0.25, z = f.z + k * 0.25, ny = piso(x, z, y), c = i + ',' + k + ',' + Math.round(ny / 0.4);
+      if (Math.abs(ny - y) > 0.66 || visto.has(c) || !livre(x, ny, z)) return;
+      if (i * i + k * k > R2) { saiu = true; return; }
+      visto.add(c); fila.push([i, k, ny]);
+    };
+    for (let i = -8; i <= 8; i++) for (let k = -8; k <= 8; k++) { const d = Math.hypot(i, k) / 4; if (d >= 0.9 && d < 1.4) poe(i, k, f.y); }
+    for (let q = 0; q < fila.length; q++) { const [i, k, y] = fila[q]; poe(i + 1, k, y); poe(i - 1, k, y); poe(i, k + 1, y); poe(i, k - 1, y); }
+    return { casas: fila.map(([i, k, y]) => [f.x + i * 0.25, y, f.z + k * 0.25]), saiu };
+  };
+  return { piso, livre, inunda, anda };
+  };
+  /* a mesma régua só com o que está a `R` metros de (x, z): as listas têm milhares de peças */
+  const perto = (x, z, R) => regua(P.filter(p => x + R > p.x0 && x - R < p.x1 && z + R > p.z0 && z - R < p.z1),
+    paredes.filter(b => x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1), solidos.filter(o => Math.hypot(o.x - x, o.z - z) < R + o.r));
+  const out = { t, mundo, S, castelo, pista, vulcao, solidos, perto, ...regua(P, paredes, solidos),
     entrega: { groundAt: t.groundAt, heightAt: t.heightAt, collide: S.collide, obstaclesNear: t.obstaclesNear, WATER_LEVEL: t.WATER_LEVEL } };
   _cache.set(semente, out);
   return out;
 }
+/* OS BAÚS DO SOLO têm lugar marcado em js/structures.js (chestSpots), que não roda
+   em Node: `marcados` é a cópia da conta dele, na mesma ordem, e o resto é o que
+   js/interact.js faz antes de pousar cada um. test/bau-solo.test.js confere a
+   cópia com o jogo de verdade. */
+async function bausDoSolo(W, { mutante = false } = {}) {
+  const [{ paradasDe }, { lugarDoBau }] = await Promise.all(['paradas.js', 'baus.js'].map(importar)), { t, mundo: { cidade, plano } } = W;
+  const marcados = [['cidade', cidade.cx + 21.5, cidade.cz + 18], ...plano.bases.map(b => ['base', b.x - 5, b.z - 8]),
+    ...paradasDe(W.pista, t.heightAt).lugares.filter(l => l.bau).map(l => ['parada', l.bau.x, l.bau.z]), ['spawn', 5, 0.5]];
+  return marcados.map(([key, x0, z0]) => {
+    const p = { x: x0, y: t.heightAt(x0, z0) + 0.3, z: z0 };
+    for (let i = 0; i < 4; i++) W.S.collide(p, 0.5, 0.6);
+    const y = t.heightAt(p.x, p.z), l = mutante ? { x: p.x, y, z: p.z } : lugarDoBau(W.entrega, p.x, y, p.z);
+    return { key, ...l, andou: +Math.hypot(l.x - x0, l.z - z0).toFixed(2) };
+  });
+}
 const sorteador = s => () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-module.exports = { mundoComPisos, sorteador, importar };
+module.exports = { mundoComPisos, bausDoSolo, sorteador, importar };

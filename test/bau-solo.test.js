@@ -5,12 +5,14 @@
 
    Réguas: o chão é a MALHA desenhada (raio para baixo em toda a cena, não a
    lista de pavimentos de js/chestmodel.js); os comandos são os que o renderer
-   conta; a bolsa é o inventário.
+   conta; a bolsa é o inventário; o lugar é o de bausDoSolo (test/helpers), que
+   test/baus.test.js mede em 400 sementes.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
+const { mundoComPisos, bausDoSolo } = require('./helpers/piso-node');
 
 describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
@@ -129,5 +131,20 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
       return { perto, alto, cheio: window.B.bau.cheio };
     });
     assert.match(r.perto, /ABRIR BAÚ/); assert.ok(!/BAÚ|GUARDAR/.test(r.alto), `3,4 m acima ele oferece "${r.alto}"`); assert.ok(r.cheio, 'abriu de um andar acima');
+  });
+});
+
+/* Na 242 o baú de uma base caía 17 cm debaixo d'água e na 325 dentro de uma pedra:
+   são as duas em que ele sai do lugar marcado */
+describe('Baú do solo: o lugar medido em Node é o do jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  for (const semente of [424242, 242, 325]) it(`semente ${semente}`, async () => {
+    const espero = await bausDoSolo(await mundoComPisos(semente)), h = await bootGame({ port: 29068, online: false, worldSeed: String(semente) });
+    try {
+      const tem = await h.play(() => window.__game.Structures.chestSpots.map(s => ({ x: s.x, y: s.mesh.position.y, z: s.z })));
+      const erro = espero.map((b, i) => Math.hypot(tem[i].x - b.x, tem[i].z - b.z)), saiu = espero.filter(b => b.andou > 1).map(b => `${b.key} ${b.andou} m`);
+      console.log(`      ${tem.length} baús; o mais longe da conta a ${Math.max(...erro).toFixed(3)} m; saíram do lugar marcado: ${saiu.join(', ') || 'nenhum'}`);
+      assert.equal(tem.length, espero.length); assert.ok(Math.max(...erro) < 0.05, JSON.stringify(erro));
+      if (semente !== 424242) assert.equal(saiu.length, 1, 'cenário: nenhum baú precisou sair do lugar marcado');
+    } finally { await h.close(); }
   });
 });
