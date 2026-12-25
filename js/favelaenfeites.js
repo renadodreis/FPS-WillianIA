@@ -73,7 +73,7 @@ function lajes(K) {
     if (c.uso === 'mansao') continue;
     const r = sorteio(c.semente ^ 0x1A3E), y = topo(c), o = K.miudo[K.B((c.z0 + c.z1) / 2)], larg = c.z1 - c.z0, x1 = c.telha ? c.telha.x1 : c.x1;
     // varal: atravessa a laje, com a roupa ao vento
-    if (r() < 0.38 && larg > 3) {
+    if (r() < 0.34 && larg > 3) {
       const x = c.x0 + 0.5 + r() * (c.pisavel ? 0.3 : x1 - c.x0 - 1.4), a = [x, y + 1.85, c.z0 + 0.3], b = [x, y + 1.85, c.z1 - 0.3];
       if (!cheio(c, x, (a[2] + b[2]) / 2, -0.4)) {
         for (const q of [a, b]) o.vara([q[0], y, q[2]], [q[0], q[1] + 0.05, q[2]], 0.03, E(P.LISO, 0x6e4a2c));
@@ -92,7 +92,7 @@ function lajes(K) {
       cordao(K, o, a, b, 0.28, 0.95, quente);
       K.lampadas.push({ x: c.x0 + 1.2, y: y + 2, z: (c.z0 + c.z1) / 2, cor: [1, 0.64, 0.30], raio: 5, forca: 0.8 });
     }
-    if (r() < 0.36) parabolica(K, o, r() < 0.5 ? c.x0 + 0.1 : x1 - 0.12, y + 0.85, c.z0 + 0.5 + r() * (larg - 1), r);
+    if (r() < 0.32) parabolica(K, o, r() < 0.5 ? c.x0 + 0.1 : x1 - 0.12, y + 0.85, c.z0 + 0.5 + r() * (larg - 1), r, c.pisavel ? y + 0.9 : y);
     // guarda-corpo improvisado na beira da laje: pau e vergalhão. Só onde ninguém anda, porque ele não segura nada
     if (!c.pisavel && !c.telha && larg > 3 && r() < 0.5) {
       const x = c.x0 + 0.08, n = Math.max(2, Math.round(larg / 1.7)), z = i => c.z0 + 0.25 + (larg - 0.5) * i / n;
@@ -139,12 +139,14 @@ function roupa(o, a, b, h, corte, e, fase) {
     o.tri(i, i + 1, i + 2, false); if (q.length > 3) o.tri(i, i + 2, i + 3, false);
   }
 }
-function parabolica(K, o, x, y, z, r) {
+/* `pe`: onde o tripé assenta, a mureta ou a laje */
+function parabolica(K, o, x, y, z, r, pe) {
   const e = E(P.LISO, r() < 0.7 ? 0xd9dad6 : 0xb0483a), f = E(P.LISO, 0x9a9c98), ax = -0.55 + r() * 0.3, ang = r() * 0.8 - 0.4, R = 0.36 + r() * 0.12, n = [ax * Math.cos(ang), 0.62, ax * Math.sin(ang)], l = Math.hypot(...n), w = n.map(v => v / l);
   const u = [w[2], 0, -w[0]], lu = Math.hypot(...u), U = u.map(v => v / lu), V = [w[1] * U[2] - w[2] * U[1], w[2] * U[0] - w[0] * U[2], w[0] * U[1] - w[1] * U[0]], c = [x, y + 0.42, z], N = 6;
   const aro = i => { const t = i / N * PI * 2; return [0, 1, 2].map(k => c[k] + (U[k] * Math.cos(t) + V[k] * Math.sin(t)) * R); }, fundo = [0, 1, 2].map(k => c[k] - w[k] * 0.12);
   for (let i = 0; i < N; i++) { const p = aro(i), q = aro(i + 1); o.quad(fundo, p, q, fundo, e, null); o.quad(fundo, q, p, fundo, f, null); }
-  o.vara([x, y - 0.05, z], fundo, 0.025, E(P.LISO, 0x6d7174)); K.fios.push(...[0, 1, 2].map(k => c[k] - V[k] * R * 0.9), ...[0, 1, 2].map(k => c[k] + w[k] * 0.34));
+  for (const d of [-0.28, 0, 0.28]) K.fios.push(x, pe, z + d, ...fundo);
+  K.fios.push(...[0, 1, 2].map(k => c[k] - V[k] * R * 0.9), ...[0, 1, 2].map(k => c[k] + w[k] * 0.34));
 }
 /* espinha de peixe: linhas */
 function antena(K, x, y, z, r) {

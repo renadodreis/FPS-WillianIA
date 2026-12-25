@@ -86,7 +86,7 @@ export const DESENHO = {
   fogao(q, d) { q.cx(-0.28, 0.28, 0, 0.88, -0.29, 0.29, d(P.LISO, 0xdadcda), COSTAS); q.arte('fogao', 'S', 0.295, -0.27, 0.27, 0.10, 0.86, d(P.PORTA, 0x9c9c9c)); for (const x of [-0.13, 0.13]) for (const z of [-0.12, 0.13]) q.cx(x - 0.07, x + 0.07, 0.88, 0.89, z - 0.07, z + 0.07, d(P.LISO, PRETO), { sem: 'BNLO' }); },
   geladeira(q, d) { q.cx(-0.31, 0.31, 0, 1.56, -0.31, 0.31, d(P.LISO, 0xd4d7d3), CARA); q.arte('geladeira', 'S', 0.31, -0.31, 0.31, 0, 1.56, d(P.PORTA, 0x9c9c9c)); },
   armario(q, d) { q.cx(-0.55, 0.55, 0, 1.90, -0.25, 0.25, d(P.MADEIRA, 0x7a5232), CARA); q.arte('armario', 'S', 0.25, -0.55, 0.55, 0, 1.90, d(P.PORTA, 0x9c9c9c)); },
-  mesa(q, d) { const c = q.m.bar ? q.m.cor : 0x8a5a34; q.cx(-0.45, 0.45, 0.70, 0.75, -0.35, 0.35, d(q.m.bar ? P.LISO : P.MADEIRA, c), { sem: '' }); pes(q, 0.38, 0.28, 0.70, 0.022, d(P.LISO, q.m.bar ? c : 0x5a3a24)); if (q.m.bar) for (const [x, z] of [[-0.12, 0.05], [0.14, -0.08]]) q.cil(x, z, 0.036, 0.018, 0.75, 0.98, 4, d(P.LISO, x > 0.1 ? 0x2f6b3a : 0x7a4a1c, T.POLIDO), { tampa: null }); },
+  mesa(q, d) { const c = q.m.bar ? q.m.cor : 0x8a5a34; q.cx(-0.45, 0.45, 0.70, 0.75, -0.35, 0.35, d(q.m.bar ? P.LISO : P.MADEIRA, c), { sem: '' }); pes(q, 0.38, 0.28, 0.70, 0.022, d(P.LISO, q.m.bar ? c : 0x5a3a24)); if (q.m.bar) for (const [x, z] of [[-0.12, 0.05], [0.14, -0.08]]) q.cil(x, z, 0.038, 0.018, 0.75, 0.98, 3, d(P.LISO, x > 0.1 ? 0x2f6b3a : 0x7a4a1c, T.POLIDO), { tampa: null }); },
   cadeira(q, d) { const e = d(P.LISO, q.m.cor); q.cx(-0.20, 0.20, 0.40, 0.45, -0.20, 0.21, e, { sem: 'BN' }); q.cx(-0.20, 0.20, 0.40, 0.82, -0.22, -0.18, e, { sem: 'BLO' }); pes(q, 0.17, 0.17, 0.40, 0.022, e); },
   pia(q, d) { q.cx(-0.65, 0.65, 0, 0.84, -0.25, 0.23, d(P.LISO, 0xe4ddcb), COSTAS); q.cx(-0.65, 0.65, 0.84, 0.88, -0.26, 0.26, d(P.LISO, 0x8f8a80, T.POLIDO), COSTAS); q.cx(-0.42, -0.02, 0.875, 0.885, -0.14, 0.16, d(P.LISO, 0x55585a, T.POLIDO), { sem: 'BNSLO' }); q.vara([-0.22, 0.88, -0.2], [-0.22, 1.12, -0.12], 0.015, d(P.LISO, 0xbfc4c6, T.METAL)); for (const [x, h, c] of [[0.2, 0.18, 0xc8452f], [0.38, 0.12, 0xdadada], [0.5, 0.2, 0x3f8a5a]]) q.cil(x, -0.05, 0.06, 0.05, 0.88, 0.88 + h, 5, d(P.LISO, c), { tampa: null }); },
   freezer(q, d) { q.cx(-0.35, 0.35, 0, 1.86, -0.33, 0.33, d(P.LISO, 0xb82a1c), CARA); q.arte('freezer', 'S', 0.33, -0.35, 0.35, 0, 1.86, E(P.LETREIRO, 0xffffff, { luz: 0.55 })); },
@@ -114,7 +114,7 @@ export const DESENHO = {
     for (const [a, b] of [[[0, 0.33, 0.52], [0, 0.90, 0.38]], [[0, 0.33, -0.52], [0, 0.76, -0.2]], [[0, 0.30, -0.04], [0, 0.82, -0.22]], [[0, 0.30, -0.04], [0, 0.78, 0.40]], [[0, 0.76, -0.2], [0, 0.78, 0.40]]]) q.vara(a, b, 0.018, e);
     linha([0, 0.33, -0.52], [0, 0.30, -0.04]); q.vara([-0.26, 0.92, 0.36], [0.26, 0.92, 0.36], 0.014, p); q.cx(-0.07, 0.07, 0.82, 0.88, -0.36, -0.14, p);
   },
-  botijao(q, d) { const e = d(P.LISO, 0x2f6ea6); q.cil(0, 0, 0.18, 0.18, 0.02, 0.32, 6, e, { tampa: null }); q.cil(0, 0, 0.18, 0.09, 0.32, 0.43, 6, e, { tampa: null }); q.cil(0, 0, 0.11, 0.10, 0.41, 0.52, 3, d(P.LISO, 0x9aa0a4)); },
+  botijao(q, d) { const e = d(P.LISO, 0x2f6ea6); q.cil(0, 0, 0.18, 0.18, 0.02, 0.32, 6, e, { tampa: null }); q.cil(0, 0, 0.18, 0, 0.32, 0.50, 6, e, { tampa: null }); q.cil(0, 0, 0.11, 0.10, 0.38, 0.52, 3, d(P.LISO, 0x9aa0a4)); },
   engradado(q, d) { const c = [0xc8321f, 0xf0b400, 0x2f6da8][q.m.semente % 3], e = d(P.LISO, c); q.cx(-0.22, 0.22, 0, 0.27, -0.16, 0.16, e, { sem: 'BT' }); q.cx(-0.21, 0.21, 0.29, 0.56, -0.155, 0.155, e, { topo: d(P.LISO, 0x2a1c10) }); for (const [x, z] of [[-0.1, 0.05], [0.08, -0.04]]) q.cil(x, z, 0.03, 0, 0.55, 0.68, 3, d(P.LISO, 0x5a3a18, T.POLIDO), { tampa: null }); },
   pneu(q, d) {
     for (let k = 0; k < 3; k++) q.cil((k - 1) * 0.02, 0, 0.29, 0.31, k * 0.19, k * 0.19 + 0.185, 8, d(P.LISO, k === 2 && q.m.semente % 2 ? 0xe6e0d2 : 0x232326), { tampa: k === 2 ? d(P.LISO, 0x1b1b1d) : null });
@@ -350,7 +350,7 @@ export const DESENHO = {
     q.arte(['dTabua', 'dFerro', 'dMadeira'][s % 3], 'S', 1.165, -0.95, -0.15, 0.02, 1.95, E(P.PORTA, [0x4f86a8, 0x8a4a2c, 0x5c8a5e, 0xb0b4b4][s % 4]));
     const luz = s % 5 < 3 ? 0.75 : 0;
     for (const [l, f, u] of [['S', 1.165, 0.55], ['L', 1.315, 0], ['O', -1.315, 0], ['N', -1.165, 0]]) q.arte(s % 2 ? 'jBasculante' : 'jAluminio', l, f, u - 0.38, u + 0.38, 1.05, 1.70, E(P.JANELA, 0xffb95e, { luz }));
-    q.cx(-0.9, -0.7, 2.27, 2.36, 0.2, 0.42, tij); q.cx(0.6, 0.8, 2.27, 2.36, -0.5, -0.28, tij);          // tijolo segurando a telha
+    q.cx(-0.9, -0.7, 2.27, 2.36, 0.2, 0.42, tij);                                 // tijolo segurando a telha
   },
   cobertura(q, d) {
     const s = q.m.semente || 1, p = d(P.LISO, 0x6e4a2c), z = d(s % 2 ? P.ZINCO : P.FIBRO, [0xa9b0b2, 0xa8a59a, 0x8f5a44][s % 3]), so = { sombra: true };

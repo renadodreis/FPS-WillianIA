@@ -6,7 +6,7 @@
    e, para a luz, o mapa que o shader lê. A lista de móveis só entra para dizer
    ONDE olhar, e as caixas da planta, o que há atrás.
 
-   Contra a árvore de antes do conserto (989a198) os 19 casos caem, na semente 424242:
+   Contra a árvore de antes do conserto (989a198) os 20 casos caem, na semente 424242:
    1. térreo do chefe: 125 m² de cimento no chão, 38 triângulos da altura do rodapé à da porta (hoje 0 m² e 744);
    2. 226 triângulos lá dentro com a luz da rua;
    3. 9 pedaços de LED e de quadro no ar;
@@ -23,19 +23,22 @@
    14. cinco vielas de 12 sem cor, e a mesma pichação a 1,6 m dela mesma;
    15. muros soltos e barricadas de uma tinta só, sem arte;
    16. nada no céu do sul; 17. 108 lâmpadas sem um cm² aceso para quem está embaixo;
-   18. 24 de 24 triângulos de caco no corte de 40 cm; 19. rejunte: 6,77 % da pele numa mancha só (hoje 0,43 %).
+   18. 24 de 24 triângulos de caco no corte de 40 cm; 19. nenhuma das 47 parabólicas com pé: 43 tinham uma haste que acabava 80 cm
+   acima da laje; 20. rejunte: 6,77 % da pele numa mancha só (hoje 0,43 %).
 
    Mutantes, um a um, na árvore de hoje:
    a. `temTerra` pelo peso do ponto, e não pelo que a tela interpola (js/faveladesenho.js): 3 folhas na calçada; sem olhar a terra, 32;
    b. `tapado` sem o piso do quintal (js/favelaenfeites.js): capim saindo do cimento em (489,9; 85,5);
    c. `rasantes` só com o terraço que encosta na tinta (js/favelaparede.js): fresta de 4,5 cm em 9 pontos;
-   d. sem `calco`: primeiro degrau de 48 cm; sem `lancesSoltos`: 143 de 32 a 41 cm; a caixa no meio da rampa, e não um quarto de
-      espelho acima do pé dela (`escada`, js/favela.js): o pé até 18 cm dentro do degrau, em 414 de 1 196 pontos;
+   d. sem `calco`: primeiro degrau de 38 cm; sem `lancesSoltos`: 143 de 32 a 41 cm, e sem o patamar nele: o pé 13 cm acima do último
+      degrau, em 19 pontos; a caixa no meio da rampa, e não um quarto de espelho acima do pé dela (`escada`, js/favela.js): o pé até
+      18 cm dentro do degrau, em 414 de 1 196;
    e. `longarinas` sempre em z (js/faveladesenho.js): 9 retas batem na viga atravessada no pé da escada da cobertura;
    f. palmeira a 1 m da casa (js/favelamoveis.js): 49 folhas dentro dela;
    g. contraforte até o alto (js/favela.js): 286 retas;
    h. `nova` sem olhar o que há por perto (js/favelafachada.js): a mesma arte a 1,6 m;
-   i. cúpula e planta de dentro sem DENTRO: 36 e 54 triângulos na luz da rua; j. sem os pratos da escadaria: 15 metros no escuro.
+   i. cúpula e planta de dentro sem DENTRO: 36 e 54 triângulos na luz da rua; j. sem os pratos da escadaria: 15 metros no escuro;
+   k. pé da parabólica a 85 cm da laje (js/favelaenfeites.js): 105 pés no ar.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -220,6 +223,15 @@ describe('Morro do Vagalume: o acabamento', () => {
   });
   it('o piso de caco é caco: em cima das lajes a pedra vem no corte miúdo', () => {
     let n = 0; nada(({ m, L }) => L.todos.filter(r => r.n[1] > 0.95 && r.pele === P.PEDRA && m.casas.some(c => c.pisavel && Math.abs(r.meio[1] - c.laje) < 0.35 && dentro(c, r.meio[0], r.meio[2]))).filter(r => { n++; return !(r.bits & T.GIRA); }).map(r => r.meio.map(v => v.toFixed(1)).join('; '))); assert.ok(n > 40, `cenário: ${n} triângulos`);
+  });
+  it('a parabólica tem pé, e ele chega à laje ou à mureta', () => {
+    const no = p => p.map(v => v.toFixed(2)).join(); let n = 0;
+    nada(({ desenho, L }) => {                                                          // o prato: 12 triângulos num vértice só, 6 de cada lado, com 36 a 50 cm de raio
+      const leque = new Map(), f = desenho.malhas.find(m => m.name === 'favelaFios').geometry.attributes.position.array, pes = new Map();
+      for (const r of L.todos) r.v.forEach((v, i) => { const k = no(v), q = leque.get(k) || { v, n: 0, s: [0, 0, 0], raio: 0 }; q.n++; q.s = q.s.map((w, j) => w + r.n[j]); q.raio = Math.max(q.raio, Math.hypot(...r.v[(i + 1) % 3].map((w, j) => w - v[j]))); leque.set(k, q); });
+      for (let i = 0; i < f.length; i += 3) { const k = no([f[i], f[i + 1], f[i + 2]]), j = i % 6 ? i - 3 : i + 3; if (leque.has(k)) pes.set(k, [...(pes.get(k) || []), [f[j], f[j + 1], f[j + 2]]]); }
+      return [...leque].filter(([, q]) => q.n === 12 && Math.hypot(...q.s) < 1e-3 && q.raio > 0.36 && q.raio < 0.52).flatMap(([k, q]) => { n++; const p = pes.get(k); return !p ? [`sem pé em ${k}`] : p.filter(b => Math.abs(b[1] - L.piso(b[0], b[2], b[1] + 0.12)[0]) > 0.05).map(b => `pé no ar em ${no(b)}`); });
+    }); assert.ok(n > 60, `cenário: ${n} pratos`);
   });
   it('a folhagem é folha em cima de folha, sem rejunte em volta', async t => {
     const { pintaPeles, PELE, LADO } = await importar('favelapeles.js'), g = pintaPeles(); let d; for (let q; !(q = g.next()).done || !(d = q.value););
