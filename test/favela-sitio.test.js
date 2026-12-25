@@ -97,16 +97,16 @@ describe('Morro do Vagalume: o sítio', () => {
 
   it('a beira da estrada não tem barranco: onde o morro sobe, quem segura é casa ou muro de arrimo', async () => {
     const segura = p => p.parte === 'arrimo' || p.parte === 'casa' || p.parte === 'fundacao';
-    const ENCOSTA = 0.7;         // 35°: acima disso é degrau de terra; abaixo é rampa de subir a pé (a do largo chega a 1,5 m)
     for (const s of BEIRA) {
       const t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt), E = eixo(t), antes = relevoDeAntes(t), solidas = m.pecas.filter(p => !p.movel && p.x0 < 492 && p.parte !== 'contraforte'); let pior = 0, onde = '';
       for (let z = Z0 + 0.4; z < Z1 - 0.3; z += 0.5) {
-        const aqui = E.filter(q => Math.abs(q[1] - z) < 0.5), borda = aqui.reduce((a, q) => a + q[0], 0) / aqui.length + 5.4, rua = t.heightAt(borda, z), posto = x => t.heightAt(x, z) - Math.max(rua, antes(x, z));      // quanta terra o morro pôs ali
-        /* do asfalto até 4 m para dentro da linha das casas, ou até a primeira parede; fora do largo e das duas vielas dele, tem de haver uma */
-        let fechada = z > -0.5 && z < 42.4;
-        for (let x = borda; x < Fav.frenteEm(z) + 4; x += 0.25) {
+        const aqui = E.filter(q => Math.abs(q[1] - z) < 0.5), borda = aqui.reduce((a, q) => a + q[0], 0) / aqui.length + 5.4, rua = t.heightAt(borda, z), noLargo = z > -0.5 && z < 42.4;
+        const entrada = z > -3 && z < 45 ? t.heightAt.favela.y0 : -Infinity, posto = x => t.heightAt(x, z) - Math.max(rua, antes(x, z), entrada);      // quanta terra o morro pôs ali; o largo é plano, na cota da entrada, e desce para a pista com 3 m de sobra dos lados
+        /* do asfalto até 4 m para dentro da linha das casas (no largo, até o pé da escada), ou até a primeira parede; fora do largo tem de haver uma */
+        let fechada = noLargo;
+        for (let x = borda; x < (noLargo ? 470 : Fav.frenteEm(z) + 4) && !m.escadarias.some(q => x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1); x += 0.25) {
           const h = t.heightAt(x, z), muro = solidas.find(p => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && p.y0 < h + 0.3 && p.y1 > h + 1.2);
-          if (!muro) { if (posto(x) > pior && t.slopeAt(x, z) > ENCOSTA) { pior = posto(x); onde = `(${x.toFixed(1)}, ${z.toFixed(1)})`; } continue; }
+          if (!muro) { if (posto(x) > pior) { pior = posto(x); onde = `(${x.toFixed(1)}, ${z.toFixed(1)})`; } continue; }
           fechada = true; let atras = -Infinity; for (let u = 0; u <= 1.5; u += 0.25) atras = Math.max(atras, posto(x + u));
           if (atras > 1.2) assert.ok(segura(muro) && muro.y1 >= t.heightAt(Math.min(muro.x1, x + 1.5), z), `semente ${s}: ${muro.parte} não segura o morro em (${x.toFixed(1)}, ${z.toFixed(1)})`);
           break;
