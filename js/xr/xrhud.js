@@ -364,7 +364,7 @@ export function createXrHud({
   /* AVISO CENTRAL (ver o cabeçalho da seção). Estado próprio: o painel tem
      ciclo de vida de MENSAGEM, não de frame. */
   const aviso = {
-    obj: null, ctx: null, tex: null, texto: '', pintado: '', dica: false, fixo: false,
+    obj: null, ctx: null, tex: null, texto: '', pintado: '', dica: false, perigo: false, fixo: false,
     fim: 0, dur: 0, emissoes: 0, repondo: false, relogio: 0,
     /* posição em espaço LOCAL DO RIG, e não em mundo: o rig é o corpo do
        jogador, então guardar aqui faz o painel viajar com quem anda de
@@ -485,10 +485,10 @@ export function createXrHud({
 
   /* A MENSAGEM. Espelha o `centerMsg` do game.js: mesmo texto, mesma
      duração. Só aqui o painel é criado — nunca no boot, nunca no update. */
-  function mensagem(texto, ms = 1800, { dica = false } = {}) {
+  function mensagem(texto, ms = 1800, { dica = false, perigo = false } = {}) {
     const t = String(texto == null ? '' : texto);
     if (!t) return false;
-    aviso.dica = !!dica; aviso.fixo = false;
+    aviso.dica = !!dica; aviso.perigo = !!perigo; aviso.fixo = false;
     criarAviso();
     aviso.texto = t;
     aviso.dur = Math.max(1, num(ms, 1800));
@@ -590,8 +590,9 @@ export function createXrHud({
     }
     if (!aviso.obj && !temItem) return false;
     /* a dica cede para o que o jogador está fazendo: mirando, ela sai da
-       frente; com o painel aberto, ela falaria por cima dele */
-    const mudo = !aviso.obj || !aviso.texto || t >= aviso.fim || (aviso.dica && (d.ads || d.painel || temItem));
+       frente. Com o painel aberto só o PERIGO fala por cima dele: na tela de
+       morte, "FALTAM 4" tapava a linha das abas */
+    const mudo = !aviso.obj || !aviso.texto || t >= aviso.fim || (d.painel && !aviso.perigo) || (aviso.dica && (d.ads || temItem));
     if (mudo) {
       if (aviso.obj) aviso.obj.visible = false;
       if (!temItem) { aviso.relogio = t; return false; }
