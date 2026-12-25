@@ -86,7 +86,7 @@ export function criarAvisosDeTela({ banner, centro, itens, aoMostrar = () => {},
     banner: criarFaixa({ ...comum,
       pintar(m) {
         banner.innerHTML = m.html;
-        banner.style.backgroundImage = m.cor ? `linear-gradient(180deg, #fff, ${m.cor} 70%)` : '';
+        banner.style.backgroundImage = m.cor ? `linear-gradient(180deg, #fff, ${m.cor} 70%), var(--faixa)` : '';   // a faixa é de style.css
         banner.classList.add('show');
       },
       apagar() { banner.classList.remove('show'); } }),
