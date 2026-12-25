@@ -6235,7 +6235,8 @@ const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstac
   lista: lugaresDosCivis({ lugares: paradasDe(Estrada, heightAt).lugares, morro: Structures.favela.montada, groundAt, heightAt, walls: Structures.walls, obstaculos: obstaclesNear, estrada: Estrada, WATER_LEVEL }).civis }));
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
 const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));
-const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt, heightAt, WATER_LEVEL, ve: vistaDoJogador, rumo: rumoDoJogador, reto: Enemies.reto, diretor: diretorDe(player), ativo: soloSemSala });
+const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt, heightAt, WATER_LEVEL, ve: vistaDoJogador, rumo: rumoDoJogador, reto: Enemies.reto,
+  rua: (x, z) => !CityLayout.isCityFootprint(x, z) && !heightAt.favela.dentro(x, z, 2), diretor: diretorDe(player), ativo: soloSemSala });
 /* o selo do procurado (index.html #procurado): só escreve no DOM quando muda */
 let _seloAssin = -1;
 function pintarProcurado() {
