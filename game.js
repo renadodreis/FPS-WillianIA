@@ -6029,7 +6029,7 @@ const Morro = noSeed(() => {
   prewarm.schedule(rojao.malha);
   const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
     voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
-    avisar: a => (a.prio === 'nota' ? centerMsg(`${a.titulo}: ${a.sub}`, 3200) : showBanner(a.sub ? `${a.titulo}<small>${a.sub}</small>` : a.titulo, 4200)),
+    avisar: a => (a.prio === 'nota' ? centerMsg(`${a.titulo}: ${a.sub}`, 3200) : showBanner(a.sub ? `${a.titulo}<small>${a.sub}</small>` : a.titulo, 4200, { canal: a.canal })),
     placar: txt => { const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
   for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
