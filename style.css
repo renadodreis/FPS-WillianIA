@@ -374,6 +374,7 @@
     line-height: 1.5; text-shadow: 0 1px 3px rgba(0,0,0,.7);
     background: linear-gradient(90deg, rgba(104,44,6,0.68), rgba(104,44,6,0.14)); }
   #pausedWarn[hidden] { display: none; }
+  html:not(.mobile) #pausedComo { display: none; }   /* no computador quem diz é a linha do ESC */
   @keyframes pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
   #overlay.paused #pausedTag { display: block; }
 
@@ -1492,9 +1493,9 @@
     html.mobile #brToast, html.mobile #brRoster { top: calc(var(--hudT) + var(--sis) + 34px); }
     html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 51px); }
     html.mobile #itensGanhos { max-width: 29vw; }
-    html.mobile #itensGanhos .ganho { font-size: 11px; padding: 2px 7px; }
+    html.mobile #itensGanhos .ganho { font-size: 11px; padding: 2px 6px; letter-spacing: 0; border-left-width: 3px; }
   }
-  @media (orientation: landscape) and (max-height: 370px) {
+  @media (orientation: landscape) and (max-height: 375px) {
     html.mobile #itensGanhos.show ~ #brToast div:nth-last-child(n+2) { display: none; }
   }
 
@@ -1544,10 +1545,14 @@
      porta e JOGAR DE NOVO existe: nenhum dos dois pode cair abaixo de 48 */
   html.mobile #btnMulti { min-height: 48px; padding-block: 16px; }
   html.mobile #btnRetry, html.mobile #btnAssistir { min-height: 54px; }
-  /* a placa de pausa NÃO é alvo de toque (o `.disabled` já a deixa sem
-     ponteiro): manter os 54 px do botão deixava a etiqueta boiando no topo
-     de uma caixa vazia — o texto não está centrado porque .mbtn é bloco */
-  html.mobile #overlay.paused #btnNew.disabled { min-height: 0; }
+  /* PAUSA: em cima, o que se faz para voltar. O "▶ JOGAR SOLO" travado sai: era a primeira
+     coisa que se tocava, e não respondia */
+  html.mobile #overlay.paused #btnNew.disabled { display: none; }
+  html.mobile #overlay.paused #panel { display: flex; flex-direction: column; align-items: center; }
+  html.mobile #overlay.paused #pausedTag { order: -1; margin: 0 0 12px; }
+  html.mobile #overlay.paused :is(#titleWrap, #subtitle) { display: none; }
+  html.mobile #pausedTagText { letter-spacing: .14em; text-wrap: balance; }
+  #pausedComo { display: block; margin-top: 4px; color: #fff; font-size: 16px; text-shadow: 0 1px 3px #000; }
   html.mobile .srow { gap: 12px; font-size: 12.5px; }
   html.mobile .srow select { min-height: 44px; padding: 8px 10px; font-size: 16px; }
   html.mobile .srow input[type=range] { min-height: 44px; height: 44px;
@@ -1567,7 +1572,8 @@
     max-width: min(94vw, 430px); margin-top: 8px; padding: 7px 10px; }
   /* pausa com partida AO VIVO: no celular a tela inteira é o campo de visão
      e os dedos já moram nas bordas — o cartão encolhe mais um passo */
-  html.mobile #overlay.brlive #panel { max-width: min(360px, 62vw); }
+  html.mobile #overlay.brlive #panel { max-width: min(360px, 62vw); margin-top: 48px; }   /* abaixo da vida e dos vivos */
+  @media (orientation: portrait) { html.mobile #overlay.brlive #panel { max-width: min(360px, 88vw); margin-top: 128px; } }
   html.mobile #overlay.brlive #pausedWarn { font-size: 11px; padding: 7px 10px; }
   /* lobby do BR (CSS injetado pelo multiplayer-client). O escopo virou
      #mpPanel porque o cartão mudou de casa — e porque as regras de coesão

@@ -153,6 +153,31 @@ describe('o ≡ tocado de verdade segura a pausa', { skip: !CHROME && 'Chrome n�
     assert.equal((await h.play(leitura)).paused, false, 'o toque na tela de pausa, no lugar do ≡, foi engolido');
   });
 
+  /* A pausa do celular mostrava "▶ JOGAR SOLO" travado no alto (tocar ali não fazia
+     nada) e não dizia em lugar nenhum como voltar: a linha do ESC é do teclado */
+  it('a pausa diz como voltar, tocar na frase volta, e o "JOGAR SOLO" travado não está lá', async () => {
+    for (const vp of VIEWPORTS) {
+      await h.page.setViewport({ width: vp.width, height: vp.height, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+      await sleep(400);
+      await retomar();
+      const a = await h.play(leitura);
+      await dedo.tap(a.btn.x, a.btn.y);
+      await sleep(500);
+      const r = await h.play(() => {
+        const e = document.getElementById('pausedComo'), q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+        const t = document.elementFromPoint(x, y);
+        return { x, y, w: q.width, h: q.height, texto: e.textContent, naTela: q.top >= 0 && q.bottom <= innerHeight, naFrente: !!(t && t.closest('#overlay')),
+          solo: document.getElementById('btnNew').getBoundingClientRect().width };
+      });
+      assert.ok(r.w * r.h > 0 && r.naTela && r.naFrente, `${vp.nome}: a frase não está à vista: ${JSON.stringify(r)}`);
+      assert.match(r.texto, /toque na tela/i);
+      assert.equal(r.solo, 0, `${vp.nome}: o "JOGAR SOLO" travado continua na pausa`);
+      await dedo.tap(r.x, r.y);
+      await sleep(400);
+      assert.equal((await h.play(leitura)).paused, false, `${vp.nome}: tocar em "${r.texto}" não voltou ao jogo`);
+    }
+  });
+
   it('o avesso: o click do toque que cai no PRÓPRIO botão segue (é o gesto que destrava o áudio)', async () => {
     await h.page.setViewport({ width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
     await sleep(400);
