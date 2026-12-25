@@ -53,7 +53,7 @@ export function createStructures(deps) {
 }
 
 function criarEstruturas(deps, noSeed) {
-  const { clamp, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry } = deps;
+  const { TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry } = deps;
   /* A semente que MONTOU este mundo: a mesma leitura que o game.js faz para a
      grama e os POIs (`init` do servidor; solo sem servidor cai em 424242). */
   const worldSeed = deps.worldSeed !== undefined ? deps.worldSeed
@@ -717,152 +717,9 @@ function criarEstruturas(deps, noSeed) {
   const cityVisual = [cityMesh, cityTrimMesh,
     cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh];
 
-  /* ---- caixas empacotadas: MESMA ordem, MESMOS números ----
-     `walls` guarda objetos de 5+ formatos diferentes (cru, `city`,
-     `noCollide`, `cityRuin`, `castle`+`part`), então `b.x0` é uma leitura
-     MEGAMÓRFICA — a pior que existe em V8. E o array é varrido inteiro por
-     frame pelo jogador + 12 inimigos + 7 esqueletos + 14 noturnos + 13
-     animais + helicóptero, e uma vez por bala em `rayHit`.
-
-     O espelho abaixo é um Float64Array com os 6 limites em sequência: a
-     varredura passa a ser leitura de typed array, na mesma ordem e com as
-     mesmas contas. Semântica intocada — só o custo por parede.
-
-     Índice espacial NÃO serve aqui: `collide` MUTA `pos` no meio do laço,
-     então o conjunto de candidatos depende da posição que ainda vai mudar;
-     pré-filtrar por região trocaria o resultado em caso de encaixe.
-
-     Revalidação: o array é EXPORTADO e recebe push/splice em runtime (as
-     ruínas no destroy da cidade, o castelo ao carregar o GLB, o QA). Trocou
-     o tamanho ou o último elemento, reempacota; `invalidateWallCache()`
-     força na mão. */
-  let wpack = new Float64Array(0), wnc = new Uint8Array(0), wnb = new Uint8Array(0);
-  /* BLOCOS para a bala: paredes CONSECUTIVAS (a mesma origem — um lote, um
-     poste, um lance de escada) em grupos de BLOCO com a caixa-união. A reta
-     que não cruza a caixa do bloco não cruza nenhuma dele: o rayHit pula o
-     bloco inteiro com um teste. Mesmo resultado por construção; o acabamento
-     da cidade (js/paredes.js) dobrou a lista, e a varredura linear dobrava o
-     custo de toda bala e de toda linha de visada.
-     `collide` pula por bloco também, com a caixa-união do que segura CORPO
-     (`cbox`), e o resultado é exatamente o da varredura linear: a posição só
-     muda quando uma parede toca o corpo, e um bloco cuja união está a mais de
-     um raio dele não tem parede que toque. A ordem das paredes é a mesma. */
-  const BLOCO = 16;
-  let wbox = new Float64Array(0), cbox = new Float64Array(0);
-  let wpackLen = -1, wpackLast;
-  function packWalls() {
-    const n = walls.length;
-    if (wpack.length < n * 6) {
-      wpack = new Float64Array(n * 6 + 768);
-      wnc = new Uint8Array(n + 128);
-      wnb = new Uint8Array(n + 128);
-      wbox = new Float64Array(Math.ceil((n + 128) / BLOCO) * 6);
-      cbox = new Float64Array(wbox.length);
-    }
-    for (let i = 0, o = 0; i < n; i++, o += 6) {
-      const b = walls[i];
-      wpack[o] = b.x0; wpack[o + 1] = b.x1;
-      wpack[o + 2] = b.y0; wpack[o + 3] = b.y1;
-      wpack[o + 4] = b.z0; wpack[o + 5] = b.z1;
-      wnc[i] = b.noCollide ? 1 : 0;
-      wnb[i] = b.noBullet ? 1 : 0;
-    }
-    for (let k = 0, i0 = 0; i0 < n; k++, i0 += BLOCO) {
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (let i = i0, o = i0 * 6; i < Math.min(n, i0 + BLOCO); i++, o += 6) {
-        if (wnb[i]) continue;                       // guarda-corpo não barra bala: fora da caixa
-        if (wpack[o] < x0) x0 = wpack[o]; if (wpack[o + 1] > x1) x1 = wpack[o + 1];
-        if (wpack[o + 2] < y0) y0 = wpack[o + 2]; if (wpack[o + 3] > y1) y1 = wpack[o + 3];
-        if (wpack[o + 4] < z0) z0 = wpack[o + 4]; if (wpack[o + 5] > z1) z1 = wpack[o + 5];
-      }
-      const q = k * 6;
-      cbox[q] = cbox[q + 2] = cbox[q + 4] = Infinity; cbox[q + 1] = cbox[q + 3] = cbox[q + 5] = -Infinity;
-      for (let i = i0, o = i0 * 6; i < Math.min(n, i0 + BLOCO); i++, o += 6) {
-        if (wnc[i]) continue;
-        for (let e = 0; e < 6; e += 2) { cbox[q + e] = Math.min(cbox[q + e], wpack[o + e]); cbox[q + e + 1] = Math.max(cbox[q + e + 1], wpack[o + e + 1]); }
-      }
-      wbox[q] = x0; wbox[q + 1] = x1; wbox[q + 2] = y0; wbox[q + 3] = y1; wbox[q + 4] = z0; wbox[q + 5] = z1;
-    }
-    wpackLen = n;
-    wpackLast = walls[n - 1]; // n = 0 => undefined, e o teste abaixo bate
-  }
-  function syncWalls() {
-    if (wpackLen !== walls.length || wpackLast !== walls[walls.length - 1]) packWalls();
-    return wpackLen;
-  }
-  function invalidateWallCache() { wpackLen = -1; }
-
-  /* ---- raio vs AABBs (slab test, sem alocação) ----
-     Guarda-corpo (`noBullet`, js/paredes.js) segura corpo e deixa a bala
-     passar: o desenho dele é grade vazada. */
-  /* a reta cruza a caixa em [0, best]? (a MESMA conta das paredes, abaixo) */
-  function cruzaCaixa(o, d, best, c, q) {
-    let t0 = 0, t1 = best, ta, tb;
-    if (Math.abs(d.x) < 1e-8) { if (o.x < c[q] || o.x > c[q + 1]) return false; }
-    else { ta = (c[q] - o.x) / d.x; tb = (c[q + 1] - o.x) / d.x; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false; }
-    if (Math.abs(d.y) < 1e-8) { if (o.y < c[q + 2] || o.y > c[q + 3]) return false; }
-    else { ta = (c[q + 2] - o.y) / d.y; tb = (c[q + 3] - o.y) / d.y; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false; }
-    if (Math.abs(d.z) < 1e-8) { if (o.z < c[q + 4] || o.z > c[q + 5]) return false; }
-    else { ta = (c[q + 4] - o.z) / d.z; tb = (c[q + 5] - o.z) / d.z; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) return false; }
-    return true;
-  }
-  function rayHit(o, d, maxDist) {
-    let best = maxDist;
-    const n = syncWalls(), w = wpack;
-    for (let i = 0, p = 0; i < n; i++, p += 6) {
-      if (i % BLOCO === 0 && !cruzaCaixa(o, d, best, wbox, (i / BLOCO) * 6)) { i += BLOCO - 1; p += (BLOCO - 1) * 6; continue; }
-      if (wnb[i]) continue;
-      let t0 = 0, t1 = best, ta, tb;
-      const bx0 = w[p], bx1 = w[p + 1], by0 = w[p + 2], by1 = w[p + 3], bz0 = w[p + 4], bz1 = w[p + 5];
-      if (Math.abs(d.x) < 1e-8) { if (o.x < bx0 || o.x > bx1) continue; }
-      else { ta = (bx0 - o.x) / d.x; tb = (bx1 - o.x) / d.x; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
-      if (Math.abs(d.y) < 1e-8) { if (o.y < by0 || o.y > by1) continue; }
-      else { ta = (by0 - o.y) / d.y; tb = (by1 - o.y) / d.y; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
-      if (Math.abs(d.z) < 1e-8) { if (o.z < bz0 || o.z > bz1) continue; }
-      else { ta = (bz0 - o.z) / d.z; tb = (bz1 - o.z) / d.z; if (ta > tb) { const m = ta; ta = tb; tb = m; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); if (t0 > t1) continue; }
-      if (t0 > 0 && t0 < best) best = t0;
-    }
-    return best === maxDist ? Infinity : best;
-  }
-  const _sd = new THREE.Vector3();
-  function segBlocked(from, to) {
-    _sd.copy(to).sub(from);
-    const len = _sd.length();
-    if (len < 1e-4) return false;
-    _sd.multiplyScalar(1 / len);
-    return rayHit(from, _sd, len) < len;
-  }
-
-  /* ---- empurra círculo (player/inimigo) para fora das paredes ---- */
-  function collide(pos, radius, height) {
-    const n = syncWalls(), w = wpack;
-    for (let i = 0, p = 0; i < n; i++, p += 6) {
-      if (i % BLOCO === 0) {
-        const q = (i / BLOCO) * 6;
-        if (pos.x + radius <= cbox[q] || pos.x - radius >= cbox[q + 1] || pos.z + radius <= cbox[q + 4] || pos.z - radius >= cbox[q + 5] ||
-            pos.y + height < cbox[q + 2] || pos.y >= cbox[q + 3] - 0.12) { i += BLOCO - 1; p += (BLOCO - 1) * 6; continue; }
-      }
-      if (wnc[i]) continue; // lajes: pisáveis, não empurram
-      // pés no nível do topo = está PISANDO no bloco (telhado) — não expulsa
-      const by0 = w[p + 2], by1 = w[p + 3];
-      if (pos.y + height < by0 || pos.y >= by1 - 0.12) continue;
-      const bx0 = w[p], bx1 = w[p + 1], bz0 = w[p + 4], bz1 = w[p + 5];
-      const nx = clamp(pos.x, bx0, bx1), nz = clamp(pos.z, bz0, bz1);
-      const dx = pos.x - nx, dz = pos.z - nz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 >= radius * radius) continue;
-      if (d2 > 1e-6) {
-        const d = Math.sqrt(d2);
-        pos.x = nx + dx / d * radius;
-        pos.z = nz + dz / d * radius;
-      } else {
-        const px = Math.min(pos.x - bx0, bx1 - pos.x);
-        const pz = Math.min(pos.z - bz0, bz1 - pos.z);
-        if (px < pz) pos.x = (pos.x - bx0 < bx1 - pos.x) ? bx0 - radius : bx1 + radius;
-        else pos.z = (pos.z - bz0 < bz1 - pos.z) ? bz0 - radius : bz1 + radius;
-      }
-    }
-  }
+  /* bala, visada e corpo contra as paredes: a grade de js/paredes.js sobre esta mesma lista,
+     que recebe push e splice em jogo (ruínas da cidade, castelo, cofre, QA) */
+  const { raio: rayHit, segmentoBloqueado: segBlocked, empurrar: collide, invalidar: invalidateWallCache } = Paredes.criarConsultaParedes(walls);
 
   /* ============ DESTRUIÇÃO DA CIDADE — módulo fundo, interface pequena ============
      Registro de tudo que é urbano (walls/platforms marcados city:true, corpos

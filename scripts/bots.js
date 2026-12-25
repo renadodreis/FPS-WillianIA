@@ -309,12 +309,7 @@ function gridCrossingsClear(a0, a1, above) {
    escombros entram — `paredesComCidadeDestruida`); quem diz qual vale é o
    servidor (`cityDestruction`, ver `applyCityState`).
 
-   A consulta é a conta do `Structures.rayHit` (slab test de paredes.js),
-   dividida em grupos por vizinhança com uma caixa envolvente cada: o segmento
-   que não encosta na caixa do grupo (alargada 1 mm, folga para o arredondamento
-   das duas parametrizações) não pode bater em nenhuma parede dele, então o
-   resultado é o MESMO da consulta inteira — só mais barato (o teste compara
-   os dois em 40 000 segmentos). A cidade sozinha tem 139 caixas.
+   A consulta é a do próprio `Structures.rayHit`: a grade de paredes.js.
 
    Árvores, pedras, cactos, a tenda e os POIs entram pela consulta de
    OBSTÁCULOS (abaixo, `createBotObstacles`): mesma ideia, outro módulo puro.
@@ -324,56 +319,10 @@ function gridCrossingsClear(a0, a1, above) {
    Discovery — Weapon Fire"; TLOU — "either visibly or by shooting his gun";
    referência de bots §3.5): o bot ouve quem atira atrás do prédio, vira e vai
    investigar — mas atirar continua exigindo VER. */
-const WALL_CELL_M = 24, WALL_GROUP_PAD_M = 1e-3;
-
-/* o trecho [t0, t1] do segmento (parâmetro em [0, 1]) que cabe entre lo e hi
-   num eixo; devolve false se não sobra nada */
-function slab(o, d, lo, hi, span) {
-  if (Math.abs(d) < 1e-12) return o >= lo && o <= hi;
-  let ta = (lo - o) / d, tb = (hi - o) / d;
-  if (ta > tb) { const m = ta; ta = tb; tb = m; }
-  if (ta > span[0]) span[0] = ta;
-  if (tb < span[1]) span[1] = tb;
-  return span[0] <= span[1];
-}
-
 function createWallQuery(walls, Par) {
-  const groups = new Map();
-  for (const w of walls) {
-    const key = Math.floor((w.x0 + w.x1) / 2 / WALL_CELL_M) + ',' + Math.floor((w.z0 + w.z1) / 2 / WALL_CELL_M);
-    let g = groups.get(key);
-    if (!g) { g = { walls: [], x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity }; groups.set(key, g); }
-    g.walls.push(w);
-    g.x0 = Math.min(g.x0, w.x0 - WALL_GROUP_PAD_M); g.x1 = Math.max(g.x1, w.x1 + WALL_GROUP_PAD_M);
-    g.y0 = Math.min(g.y0, w.y0 - WALL_GROUP_PAD_M); g.y1 = Math.max(g.y1, w.y1 + WALL_GROUP_PAD_M);
-    g.z0 = Math.min(g.z0, w.z0 - WALL_GROUP_PAD_M); g.z1 = Math.max(g.z1, w.z1 + WALL_GROUP_PAD_M);
-  }
-  const list = [...groups.values()].map(g => Object.assign(g, { q: Par.criarConsultaParedes(g.walls) }));
-  const span = [0, 1];
-  /* o segmento a→b encosta na caixa envolvente do grupo? */
-  function touches(g, a, dx, dy, dz) {
-    span[0] = 0; span[1] = 1;
-    return slab(a.x, dx, g.x0, g.x1, span) && slab(a.y, dy, g.y0, g.y1, span) && slab(a.z, dz, g.z0, g.z1, span);
-  }
-  return {
-    walls, groups: list.length,
-    /* a reta a→b bate numa parede antes de chegar em b (Structures.segBlocked) */
-    segmentBlocked(a, b) {
-      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-      for (const g of list) if (touches(g, a, dx, dy, dz) && g.q.segmentoBloqueado(a, b)) return true;
-      return false;
-    },
-    /* o ponto está dentro de alguma parede (bot que atravessou uma andando) */
-    contains(p) {
-      for (const g of list) {
-        if (p.x < g.x0 || p.x > g.x1 || p.y < g.y0 || p.y > g.y1 || p.z < g.z0 || p.z > g.z1) continue;
-        for (const w of g.walls) {
-          if (p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.z > w.z0 && p.z < w.z1) return true;
-        }
-      }
-      return false;
-    },
-  };
+  const { segmentoBloqueado, contem } = Par.criarConsultaParedes(walls);
+  /* a reta a→b bate numa parede antes de chegar em b; o ponto está dentro de uma (bot que atravessou andando) */
+  return { walls, segmentBlocked: segmentoBloqueado, contains: contem };
 }
 
 /* As paredes da semente, nos dois estados da cidade. `terrain` é o de
