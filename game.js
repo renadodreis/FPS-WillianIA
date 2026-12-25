@@ -1456,13 +1456,14 @@ function showHitmarker(flavor) {
   XRTato.emitir('acerto', { sabor, mao: 'right' });
 }
 let abateNaLinha = null;
-/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate) */
-function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(' · ' + txt); }
+/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate).
+   Elemento próprio: no celular quem encolhe é o nome, nunca o que ele deixou (style.css, `.kf`) */
+function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(Object.assign(document.createElement('span'), { className: 'deixou', textContent: ' · ' + txt })); }
 function addKillFeed(html) {
   const div = abateNaLinha = document.createElement('div');
   queueMicrotask(() => { abateNaLinha = null; });
   div.className = 'kf';
-  div.innerHTML = html;
+  div.innerHTML = `<span class="quem">${html.replace('<b>Você</b> ▸ ', '<span class="eu">$&</span>').replace('<b>· na cabeça', '<b class="cabeca">· na cabeça')}</span>`;
   ui.killfeed.prepend(div);
   while (ui.killfeed.children.length > 5) ui.killfeed.lastChild.remove();
   setTimeout(() => { div.style.opacity = '0'; }, 3600);
