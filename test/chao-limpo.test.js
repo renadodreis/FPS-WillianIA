@@ -192,7 +192,7 @@ async function medir(vaos) {
   for (let i = -MEIO; i < MEIO; i++) for (let j = -MEIO; j < MEIO; j++) { const c = cel(i, j); if (ini[c + 1] > ini[c]) pede(i + 0.5, j + 0.5); }
   for (const p of lista) for (let x = p.x0 - 2; x < p.x1 + 12; x += PED) for (let z = p.z0 - 2; z < p.z1 + 12; z += PED) pede(Math.min(x, p.x1 + 2), Math.min(z, p.z1 + 2));
   const r = { triangulos: total / 9, moveis: daEstrada.reduce((s, n) => s + n, 0), pedacos: alvo.size, flores: flores ? flores.count : 0, bases, laminas: 0,
-    dentro: 0, dentroSem: 0, fura: 0, furaSem: 0, florDentro: 0, mudou: 0, campo: 0, ex: [] };
+    dentro: 0, dentroSem: 0, fura: 0, furaSem: 0, florDentro: 0, toco: 0, mudou: 0, campo: 0, ex: [] };
   const nota = (q, x, z, k) => { r[q]++; if (r.ex.filter(e => e[0] === q).length < 12) r.ex.push([q, +x.toFixed(1), +z.toFixed(1), k === undefined ? '' : dono(k)]); };
   const vivas = q => { const l = [], A = q.matrizes; for (let e = 0; e < A.length; e += 16) l.push([A[e + 12] + q.x, A[e + 13], A[e + 14] + q.z, A[e + 4], A[e + 5], A[e + 6]]); return l; };
   let n = 0;
@@ -206,8 +206,10 @@ async function medir(vaos) {
     for (const l of com) { const k = teto(l[0], l[1], l[2]); if (k >= 0) nota('dentro', l[0], l[2], k); else { const f = atravessa(l); if (f >= 0) nota('fura', l[0], l[2], f); } }
     for (const l of sem) {
       if (teto(l[0], l[1], l[2]) >= 0) r.dentroSem++; else if (atravessa(l) >= 0) r.furaSem++;
-      if ((alturas.get(l[0] * 4096 + l[2]) || 0) > l[4] * 0.9) continue;
+      const ficou = alturas.get(l[0] * 4096 + l[2]) || 0;
+      if (ficou > l[4] * 0.9) continue;
       r.mudou++;
+      if (ficou > 0 && ficou < l[4] * 0.35) nota('toco', l[0], l[2]);
       if (perto(l[0], l[1], l[2]) || noContorno(l[0], l[2]) || noMorro(l[0], l[2]) || bases.some(b => Math.abs(l[0] - b.x) < 5.2 && l[2] > b.z1 && l[2] < b.z1 + 6)) continue;
       nota('campo', l[0], l[2]);
     }
@@ -274,10 +276,11 @@ describe('chão limpo: a grama e a malha desenhada', { skip: !CHROME && 'Chrome 
     });
     it('o mapa inteiro: nenhuma lâmina nem flor nasce dentro, debaixo ou através do que está desenhado', t => {
       t.diagnostic(`${r.pedacos} pedaços, ${r.triangulos} triângulos desenhados (${r.moveis} de móvel da estrada), ${r.laminas} lâminas. Com a máscara / sem ela: ` +
-        `dentro ${r.dentro} / ${r.dentroSem}, atravessando ${r.fura} / ${r.furaSem}, flores ${r.florDentro} de ${r.flores}; encurtadas ${r.mudou}, no campo ${r.campo}`);
+        `dentro ${r.dentro} / ${r.dentroSem}, atravessando ${r.fura} / ${r.furaSem}, flores ${r.florDentro} de ${r.flores}; tocos ${r.toco}; encurtadas ${r.mudou}, no campo ${r.campo}`);
       assert.ok(r.flores > 1500 && r.pedacos > 900 && r.triangulos > 100000 && r.moveis > 5000, `cenário incompleto: ${JSON.stringify(r)}`);
       assert.ok(r.dentroSem > 10000 && r.furaSem > 100, `sem a máscara só ${r.dentroSem} lâminas dentro e ${r.furaSem} atravessando: a sonda não vê o defeito`);
       assert.deepEqual({ dentro: r.dentro, atravessando: r.fura, flores: r.florDentro }, { dentro: 0, atravessando: 0, flores: 0 }, JSON.stringify(r.ex));
+      assert.equal(r.toco, 0, 'na volta da construção sobrou lâmina com menos de 35 % da altura: o vento a deita e ela lê como folha picada no chão');
     });
     it('ANTI-TRAPAÇA: longe do que está desenhado a máscara não tira lâmina nenhuma', () => {
       assert.ok(r.mudou > 10000, `a máscara só mexeu em ${r.mudou} lâminas: o caso não mede`);
