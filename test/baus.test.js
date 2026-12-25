@@ -55,7 +55,7 @@ describe('Baús da partida pela semente', () => {
           forte: Math.hypot(b.x - mundo.plano.forte.x, b.z - mundo.plano.forte.z) < 18, mercado: Math.hypot(b.x - obst.pois.mercado.x, b.z - obst.pois.mercado.z) < 20, parada };
       };
       for (const b of lista) R.push(medir(b));
-      for (const b of await bausDoSolo(W, { mutante: MUTANTE === 'marcado' })) S.push(medir(b));
+      for (const b of await bausDoSolo(W, { mutante: MUTANTE === 'marcado' })) if (b.key !== 'morro') S.push(medir(b));      // os do morro ficam dentro de casa: quem os mede é test/favela-sitio.test.js
       /* a cidade caída, como js/structures.js a desenha: doze cotos e o toco da torre (13 m) */
       const { cx, cz } = mundo.cidade, cotos = P.LOTES_ESCOMBROS.map(([ox, oz, w]) => [cx + ox, cz + oz, w / 2]).concat([[cx, cz, 6.5]]);
       const folga = (x, z) => Math.min(...cotos.map(([X, Z, m]) => Math.hypot(Math.max(0, Math.abs(x - X) - m), Math.max(0, Math.abs(z - Z) - m))));
