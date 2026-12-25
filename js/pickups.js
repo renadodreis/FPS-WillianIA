@@ -366,12 +366,16 @@ export function createPickups(deps) {
   function porFarois(n) {
     for (let i = 0; i < farois.length && n < pool.length + FAROIS; i++) {
       const f = farois[i], d = Math.hypot(player.pos.x - f.x, player.pos.z - f.z), longe = f.alcance === Infinity;
-      if (d > f.alcance || d < 3) continue;        // ao lado dele, a haste passava na frente do baú
+      if (d > f.alcance || d < PERTO_DEMAIS) continue;        // ao lado dele, a haste passava na frente do baú
       if (f.teto === null) f.teto = Structures.rayHit ? Structures.rayHit(_o.set(f.x, f.y + 1, f.z), CIMA, 14) + 1 : Infinity;
-      porFacho(n++, f.x, f.y + 0.04, f.z, Math.max(1, d * 0.17), Math.min(Math.max(1.15, d * (longe ? 0.116 : 0.058)), (f.teto - 0.1) / (FACHO_H + PONTA)), OURO, OURO);
+      porFacho(n++, f.x, f.y + 0.04, f.z, Math.max(1, d * 0.17), Math.min(Math.max(1.15, d * (longe ? 0.116 : 0.058)), (f.teto - 0.1) / (FACHO_H + PONTA)) * dePerto(d), OURO, OURO);
     }
     return n;
   }
+  /* chegando perto, a haste e o losango descem até sumir, e fica o anel no chão. Quem parava
+     em cima de uma granada que não cabia na bolsa tinha o facho na frente da mira */
+  const PERTO_DEMAIS = 2.4, INTEIRO_M = 4;
+  const dePerto = d => Math.min(1, Math.max(0, (d - PERTO_DEMAIS) / (INTEIRO_M - PERTO_DEMAIS)));
   function porFacho(n, x, y, z, larg, alto, cor, anel) {
     _m.makeScale(larg, alto, larg).setPosition(x, y, z);
     fachos.setMatrixAt(n, _m); fachos.setColorAt(n, _cor.setHex(cor));
@@ -407,7 +411,8 @@ export function createPickups(deps) {
       if (p.root.visible && d < 90) {
         /* de longe o facho cresce com a distância: 0,34° de largura e 6,3° de altura */
         if (p.teto === null) p.teto = tetoDe(p);
-        const larg = Math.max(1, d * 0.17), alto = Math.min(Math.max(1, d * 0.058) * (1 + p.q * 0.35), (p.teto + 0.4) / (FACHO_H + PONTA));
+        const leva = !!p.premio || cabe(p.type);            // o que não se leva não chama: baixo e fino, abaixo da mira
+        const larg = Math.max(1, d * 0.17) * (leva ? 1 : 0.6), alto = Math.min(Math.max(1, d * 0.058) * (leva ? 1 + p.q * 0.35 : 0.6), (p.teto + 0.4) / (FACHO_H + PONTA)) * dePerto(d);
         porFacho(n++, o.x, p.y - 0.46, o.z, larg, alto, COR_DO_TIPO[p.type], COR_Q[p.q]);
       }
     }
