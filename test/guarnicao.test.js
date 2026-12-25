@@ -216,16 +216,30 @@ describe('Guarnição do morro', () => {
     assert.deepEqual([...new Set(P.avisos.map(a => a.canal))], ['morro'], 'avisos do morro em mais de um canal: no headset, um espera o outro');
   });
 
+  /* a tela de verdade (js/avisosdetela.js) no relógio do jogo: a vitória corta "FALTA UM", e o
+     que é cortado volta para completar a leitura */
+  it('depois de "MORRO DOMINADO" nenhum outro aviso do morro volta à tela', async () => {
+    const { criarAvisosDeTela } = await importar('avisosdetela.js'), alarmes = new Map(), lido = []; let id = 0, T = null;
+    const el = () => { const c = new Set(); return { style: {}, innerHTML: '', classList: { add: x => c.add(x), remove: x => c.delete(x), has: x => c.has(x) }, replaceChildren() {} }; }, banner = el();
+    const P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { avisar: a => T.avisar(a) } }), tropa = P.G.tropa;
+    T = criarAvisosDeTela({ banner, centro: el(), itens: el(), criar: el, agora: () => P.t * 1000, marcar: (f, ms) => { alarmes.set(++id, { f, em: P.t * 1000 + ms }); return id; }, desmarcar: i => alarmes.delete(i) });
+    const olhar = () => { for (const [i, a] of [...alarmes]) if (a.em <= P.t * 1000) { alarmes.delete(i); a.f(); } const x = banner.classList.has('show') ? banner.innerHTML.split('<')[0] : ''; if (x !== lido.at(-1)) lido.push(x); };
+    P.passo(0.5, olhar); for (const e of tropa.slice(1)) deitar(P, e); P.passo(8, () => { olhar(); return lido.at(-1) !== 'FALTA UM'; }); P.passo(0.8, olhar); assert.equal(lido.at(-1), 'FALTA UM');
+    deitar(P, tropa[0]); P.passo(20, olhar);
+    const i = lido.indexOf('MORRO DOMINADO'); assert.ok(i > 0, lido.join(' | ')); assert.deepEqual(lido.slice(i + 1), [''], `na tela: ${lido.join(' | ')}`);
+  });
+
   it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
-    let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
+    let vivo = true; const placar = [], bonus = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s), addScore: (n, abate) => bonus.push([n, !!abate]) } }), casa = P.G.tropa.map(e => e.group.position.clone());
     P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);
     for (const e of P.G.tropa) deitar(P, e);
     P.passo(1); assert.equal(P.G.restam, 1); assert.ok(!P.G.dominado, 'dominado com o chefe de pé');
-    vivo = false; const antes = P.pontos; P.passo(3);
-    assert.ok(P.G.dominado); assert.equal(P.avisos.filter(a => a.titulo === 'MORRO DOMINADO').length, 1); assert.equal(P.pontos - antes, 2000); assert.match(placar.at(-1), /DOMINADO/);
+    vivo = false; P.passo(3);
+    assert.ok(P.G.dominado); assert.equal(P.avisos.filter(a => a.titulo === 'MORRO DOMINADO').length, 1); assert.deepEqual(bonus, [[2000, false]], 'o prêmio contou como abate: 41 caídos, 42 no placar'); assert.match(placar.at(-1), /DOMINADO/);
     P.passo(130); assert.ok(P.G.tropa.every(e => !e.alive), 'voltou gente num morro dominado');
     /* o que o game.js repõe por índice, e o resto por `recomecar` */
-    P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0; P.por(250, 20);
+    P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0;
+    assert.equal(placar.at(-1), '', 'do solo à partida online, onde o morro não tem mais quadro, o contador ficava na tela'); P.por(250, 20);
     P.passo(2); assert.equal(P.G.restam, 42); assert.ok(!P.G.dominado && !P.G.alarme.ligado); assert.equal(placar.at(-1), '');
     P.por(440, 22.5); P.passo(12, () => !P.rojoes.length); assert.ok(P.rojoes.length, 'na segunda partida o olheiro não avisa');
     for (const e of P.G.tropa.slice(0, 22)) deitar(P, e); P.passo(0.6); assert.equal(P.avisos.at(-1).titulo, 'FALTAM 20', 'na segunda partida ninguém conta quantos faltam');

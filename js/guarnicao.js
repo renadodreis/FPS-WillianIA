@@ -374,8 +374,10 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   }
 
   /* ================= O MORRO TODO ================= */
-  /* o morro é um assunto só: o aviso novo toma o lugar do velho, no banner e no headset */
-  const dizer = a => avisar({ canal: 'morro', ...a });
+  /* o morro é um assunto só: o aviso novo toma o lugar do velho, no banner e no headset. O
+     que a vitória corta volta depois para acabar de ser lido, e "FALTA UM" aparecia num morro
+     já dominado: depois dela nenhum outro vale */
+  const dizer = a => avisar({ canal: 'morro', vale: () => !dominado, ...a });
   const vivos = () => { let n = 0; for (const e of tropa) if (e.alive) n++; return n; };
   const restam = () => vivos() + (chefe && chefe.vivo() ? 1 : 0);
   function morreu(e) {
@@ -392,13 +394,13 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const m = FALTAM.findLast(f => n <= f);
     if (!m || m >= marco) return;
     marco = m;
-    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a' });
+    dizer({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a', vale: () => marco === m && !dominado });
   }
   function dominar() {
     if (dominado) return;
     dominado = true; sossegar();
-    addScore(2000, true);
-    dizer({ titulo: 'MORRO DOMINADO', sub: 'o baú da mansão abriu · +2000 pts', cor: '#7ee081', prio: 'vitoria' });
+    addScore(2000);                                                    // prêmio, não abate: o último homem já contou o dele
+    dizer({ titulo: 'MORRO DOMINADO', sub: 'o baú da mansão abriu · +2000 pts', cor: '#7ee081', prio: 'vitoria', vale: () => dominado });
   }
   /* SÓ CORRER NÃO LEVA À MANSÃO. Quem corria do asfalto à sala do chefe, sem dar um tiro,
      chegava em 23 de 32 vezes: na escadaria 9 a 11 guardas o viam e 8 esperavam a vez,
@@ -456,8 +458,11 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     if (A.novo) { A.novo = false; A.no = R.perto(A.x, A.y, A.z); }
     distribuir();
   }
-  /* JOGAR DE NOVO: vida, posto e posição o instantâneo do game.js repõe; daqui sai a memória */
+  /* JOGAR DE NOVO: vida, posto e posição o instantâneo do game.js repõe; daqui sai a memória.
+     O contador também: quem vai do solo à sala chega à partida online sem mais nenhum
+     `update`, e "FALTAM 41" ficava na tela até o fim dela */
   function recomecar() {
+    if (escrito) placar(escrito = '');
     sossegar(); A.vistoEm = -99; A.foguetes = 0; A.no = -1; dominado = false; poucos = false; marco = 99; olhaEm = 0; tiroVisto = -99; agora = 0;
     for (const e of tropa) Object.assign(e.guarda, memoria());
     rojao.recomecar();
