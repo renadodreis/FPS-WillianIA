@@ -203,3 +203,36 @@ describe('obstaculos.js é dado puro', () => {
     assert.equal(q.contem({ x: pedra.x + pedra.r + 0.05, y: (y + pedra.y1) / 2, z: pedra.z }), false, 'fora do círculo que a cerca');
   });
 });
+
+/* A favela pendura no relevo os retângulos em que não cresce mato
+   (`heightAt.favela.nus`, js/favela.js). O exemplo é o lugar com mais vegetação. */
+describe('chão pelado que vem no relevo', () => {
+  it('no retângulo não nasce árvore, pedra nem cacto, a grama é zero, e fora dele nada muda', async t0 => {
+    const { Ob, args, ob } = await obstaculosDe(424242);
+    const { criarChaoLimpo } = await importar('chaolimpo.js');
+    const fora = (r, x, z) => Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+    const tudo = o => [...o.arvores.map(a => ['árvore', a]), ...o.pedras.map(p => ['pedra', p]), ...o.cactos.map(c => ['cacto', c])];
+    let r = null, dentro = 0;
+    for (const a of ob.arvores) {
+      const q = { x0: a.x - 30, x1: a.x + 30, z0: a.z - 20, z1: a.z + 20 }, n = tudo(ob).filter(([, o]) => fora(q, o.x, o.z) === 0).length;
+      if (n > dentro) { dentro = n; r = q; }
+    }
+    const novo = Ob.construirObstaculos({ ...args, heightAt: Object.assign((x, z) => args.heightAt(x, z), args.heightAt, { favela: { nus: [r] } }) });
+    const agora = new Set(tudo(novo).map(o => JSON.stringify(o))), sumiu = tudo(ob).filter(o => !agora.has(JSON.stringify(o)));
+    t0.diagnostic(`${dentro} plantas e pedras no retângulo; ${sumiu.length} sumiram ou se ajeitaram, de ${tudo(ob).length}`);
+    assert.ok(dentro >= 6, `o exemplo só tem ${dentro} plantas: não mede`);
+    assert.deepEqual(tudo(novo).filter(([, o]) => fora(r, o.x, o.z) === 0), []);
+    assert.deepEqual(novo.arvores.flatMap(a => Ob.troncosDaArvore(a)).filter(p => fora(r, p.x, p.z) === 0), []);
+    // 8 m: o alcance da maior árvore mais a folga dela
+    assert.deepEqual(sumiu.filter(([, o]) => fora(r, o.x, o.z) > 8), [], 'mudou coisa longe do retângulo');
+    assert.deepEqual(novo.atracoes, ob.atracoes);
+
+    // a grama, ponto a ponto: 0 dentro, a mesma de antes a partir de 1,5 m
+    const [antes, depois] = [ob, novo].map(o => criarChaoLimpo(o.pegadas).pedaco((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, 40));
+    for (let x = r.x0 - 6; x <= r.x1 + 6; x += 0.5) for (let z = r.z0 - 6; z <= r.z1 + 6; z += 0.5) {
+      const d = fora(r, x, z), k = depois(x, z, args.heightAt(x, z)), k0 = antes ? antes(x, z, args.heightAt(x, z)) : 1;
+      if (d === 0) assert.equal(k, 0, `mato em (${x}, ${z}), dentro do retângulo`);
+      else if (d >= 1.5) assert.equal(k, k0, `o mato mudou em (${x}, ${z}), a ${d.toFixed(2)} m do retângulo`);
+    }
+  });
+});
