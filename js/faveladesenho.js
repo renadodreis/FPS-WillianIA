@@ -91,6 +91,17 @@ function arruma(K) {
   for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
   const perto = (x, z) => grade.get(Math.floor(x / G) * 1000 + Math.floor(z / G)) || [];
   K.dentroDePeca = (x, y, z) => perto(x, z).some(b => !b.noBullet && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1);
+  /* face de móvel a menos de 10 cm da parede ou do chão: do lado de cá ninguém a vê */
+  const _q = [0, 0, 0];
+  K.colada = (lado, f, u0, u1, v0, v1) => {
+    const x = lado === 'L' || lado === 'O', y = lado === 'T' || lado === 'B', s = lado === 'L' || lado === 'S' || lado === 'T' ? 0.1 : -0.1, du = (u1 - u0) * 0.04, dv = (v1 - v0) * 0.04;
+    for (let i = 0; i < 5; i++) {
+      const u = i === 4 ? (u0 + u1) / 2 : i & 1 ? u1 - du : u0 + du, v = i === 4 ? (v0 + v1) / 2 : i & 2 ? v1 - dv : v0 + dv;
+      _q[0] = x ? f + s : u; _q[1] = y ? f + s : v; _q[2] = x ? u : y ? v : f + s;
+      if (!K.dentroDePeca(..._q)) return false;
+    }
+    return true;
+  };
   /* o quanto da face está encostado noutras caixas: 2 é tudo (não se desenha), 1 é um pedaço, 0 é nada. Soma as
      vizinhas: a parede atrás de duas casas não some atrás de nenhuma sozinha */
   K.tapada = (b, lado, u0, u1, v0, v1) => {
@@ -243,7 +254,7 @@ function escadarias(K) {
       const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));
       const esp = cores ? E(P.AZULEJO, cores[i % cores.length], { sem: i * 7, tr: T.RENTE }) : E(P.CIMENTO, 0xa79d8c, { sem: i, tr: T.RENTE }), pis = principal || q.uso === 'alto' ? E(P.AZULEJO, 0xa8402c, { sem: 90 + (i % 3) * 5 }) : E(P.CIMENTO, cores ? 0xb8ad9a : 0xb0a593, { sem: v });
       o.face('O', a, z0, z1, y - 0.05, y1, esp); o.face('T', y1, a, b, z0, z1, pis);
-      if (principal) for (const l of ['N', 'S']) o.face(l, l === 'N' ? z0 : z1, a, b, y1 - 0.35, y1, pis);
+      if (principal) for (const [l, z, d] of [['N', z0, -0.04], ['S', z1, 0.04]]) if (Math.min(heightAt(a, z + d), heightAt(b, z + d)) < y1 - 0.03 && !K.dentroDePeca((a + b) / 2, y1 + 0.3, z + d * 14)) o.face(l, z, a, b, y1 - 0.35, y1, pis);
       y = y1;
     }
   }

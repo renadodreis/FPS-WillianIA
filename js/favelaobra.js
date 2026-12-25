@@ -23,12 +23,22 @@ function tinta(hex) {
 export const E = (pele, cor = 0xffffff, { sem = 0, luz = 0, tr = 0, ao = 1, ao0 = ao } = {}) => ({ pele, c: tinta(cor), sem: sem & 255, luz: Math.round(clamp(luz, 0, 1) * 255), tr, ao: Math.round(ao * 255), ao0: Math.round(ao0 * 255) });
 
 const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+const mesma = (a, b) => a === b || (a.pele === b.pele && a.c === b.c && a.sem === b.sem && a.luz === b.luz && a.tr === b.tr && a.ao === b.ao && a.ao0 === b.ao0);
+/* os quatro cantos de uma face, em ordem anti-horária vistos da frente */
+function cantos(lado, f, u0, u1, v0, v1) {
+  if (lado === 'L') return [[f, v0, u1], [f, v0, u0], [f, v1, u0], [f, v1, u1]];
+  if (lado === 'O') return [[f, v0, u0], [f, v0, u1], [f, v1, u1], [f, v1, u0]];
+  if (lado === 'S') return [[u0, v0, f], [u1, v0, f], [u1, v1, f], [u0, v1, f]];
+  if (lado === 'N') return [[u1, v0, f], [u0, v0, f], [u0, v1, f], [u1, v1, f]];
+  if (lado === 'T') return [[u0, f, v1], [u1, f, v1], [u1, f, v0], [u0, f, v0]];
+  return [[u0, f, v0], [u1, f, v0], [u1, f, v1], [u0, f, v1]];
+}
 
 /* ---------------- a malha que cresce ---------------- */
 export class Obra {
   /* a malha nasce vazia (o three sorteia o nome dela: quem chama está em `noSeed`) e `fecha` a enche */
   constructor(nome, mat, sombra) {
-    this.n = 0; this.cabe(2048); this.sombra = []; this.liso = []; this.rente = 0;                // `rente`: traço somado a tudo que se escreve
+    this.n = 0; this.cabe(2048); this.sombra = []; this.liso = []; this.pedacos = new Map(); this.rente = 0; this.colada = null;      // `rente`: traço somado a tudo que se escreve; `colada`: a face de caixa encostada na parede, que ninguém vê
     const m = this.m = new THREE.Mesh(new THREE.BufferGeometry(), mat);
     m.name = nome; m.receiveShadow = true; m.castShadow = sombra; m.matrixAutoUpdate = false;
   }
@@ -58,21 +68,26 @@ export class Obra {
     this.tri(i, i + 1, i + 2, sombra); if (!igual(a, d) && !igual(c, d)) this.tri(i, i + 2, i + 3, sombra);
   }
   /* face alinhada aos eixos: `fixo` é o plano; u corre em z (L, O) ou em x (N, S, T, B) */
-  face(lado, fixo, u0, u1, v0, v1, e, uv, sombra) {
-    const n = LADOS[lado], f = fixo;
-    if (lado === 'L') this.quad([f, v0, u1], [f, v0, u0], [f, v1, u0], [f, v1, u1], e, uv, sombra, n);
-    else if (lado === 'O') this.quad([f, v0, u0], [f, v0, u1], [f, v1, u1], [f, v1, u0], e, uv, sombra, n);
-    else if (lado === 'S') this.quad([u0, v0, f], [u1, v0, f], [u1, v1, f], [u0, v1, f], e, uv, sombra, n);
-    else if (lado === 'N') this.quad([u1, v0, f], [u0, v0, f], [u0, v1, f], [u1, v1, f], e, uv, sombra, n);
-    else if (lado === 'T') this.quad([u0, f, v1], [u1, f, v1], [u1, f, v0], [u0, f, v0], e, uv, sombra, n);
-    else this.quad([u0, f, v0], [u1, f, v0], [u1, f, v1], [u0, f, v1], e, uv, sombra, n);
+  face(lado, fixo, u0, u1, v0, v1, e, uv, sombra) { this.quad(...cantos(lado, fixo, u0, u1, v0, v1), e, uv, sombra, LADOS[lado]); }
+  /* parede lisa, cortada em pedaços em volta do vão e na emenda das caixas: o que continua um pedaço já feito, no
+     mesmo plano e com a mesma cara, estica aquele em vez de nascer (a textura é presa no mundo, não na face) */
+  parede(lado, fixo, u0, u1, v0, v1, e) {
+    const k = lado + Math.round(fixo * 1000), bate = (a, b) => Math.abs(a - b) < 1e-3, P = this.pedacos.get(k) || [];
+    for (const q of P) {
+      if (q.rente !== this.rente || !mesma(q.e, e)) continue;
+      if (bate(q.v0, v0) && bate(q.v1, v1) && (bate(q.u1, u0) || bate(q.u0, u1))) { q.u0 = Math.min(q.u0, u0); q.u1 = Math.max(q.u1, u1); }
+      else if (e.ao === e.ao0 && bate(q.u0, u0) && bate(q.u1, u1) && (bate(q.v1, v0) || bate(q.v0, v1))) { q.v0 = Math.min(q.v0, v0); q.v1 = Math.max(q.v1, v1); }
+      else continue;
+      cantos(lado, q.fixo, q.u0, q.u1, q.v0, q.v1).forEach((c, i) => this.pos.set(c, (q.i + i) * 3)); return;
+    }
+    if (!P.length) this.pedacos.set(k, P);
+    P.push({ i: this.n, fixo, u0, u1, v0, v1, e, rente: this.rente }); this.face(lado, fixo, u0, u1, v0, v1, e, null, true);
   }
   caixa(b, e, { sem = 'B', sombra = false, topo = e } = {}) {
     for (const l of 'LONSTB') {
       if (sem.includes(l)) continue;
-      const x = l === 'L' || l === 'O', y = l === 'T' || l === 'B';
-      this.face(l, l === 'L' ? b.x1 : l === 'O' ? b.x0 : l === 'S' ? b.z1 : l === 'N' ? b.z0 : l === 'T' ? b.y1 : b.y0,
-        x ? b.z0 : b.x0, x ? b.z1 : b.x1, y ? b.z0 : b.y0, y ? b.z1 : b.y1, y ? topo : e, null, sombra);
+      const x = l === 'L' || l === 'O', y = l === 'T' || l === 'B', f = l === 'L' ? b.x1 : l === 'O' ? b.x0 : l === 'S' ? b.z1 : l === 'N' ? b.z0 : l === 'T' ? b.y1 : b.y0;
+      const q = [x ? b.z0 : b.x0, x ? b.z1 : b.x1, y ? b.z0 : b.y0, y ? b.z1 : b.y1]; if (!this.colada || !this.colada(l, f, ...q)) this.face(l, f, ...q, y ? topo : e, null, sombra);
     }
   }
   /* tronco de cone em pé, com ou sem tampa */

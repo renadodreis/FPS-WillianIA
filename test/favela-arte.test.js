@@ -16,7 +16,11 @@
    6. sem `K.empata` (js/favelaparede.js): 633 pares de faces no mesmo plano;
    7. vidro da carrocinha sem a peça do atlas (js/favelapecas.js): 64 faces
       lendo o canto da folha;
-   8. `fachadas` sorteando no `Math.random`: 419 827 números da semente.
+   8. `fachadas` sorteando no `Math.random`: 419 827 números da semente;
+   9. face descartada com só um pedaço dela tapado (`K.tapada` valendo 1): 21 686 de 40 018 retas param numa parede que não aparece;
+   10. `parede` esticando o pedaço vizinho de outra altura: 34 de 40 030;
+   11. sem emendar os pedaços da mesma parede, nem descartar a costa do móvel
+      encostado: 60 117 triângulos na semente 2484178312 (hoje 58 065).
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -62,6 +66,47 @@ function medir(malhas) {
   return r;
 }
 
+/* O que segura o corpo e a vista alcança está desenhado? De olhos em cima do piso do morro, `n` retas contra as CAIXAS
+   da colisão (a âncora) e contra a malha: onde a caixa para a reta, tem de haver face a 5 cm dela, ou antes */
+function buracos({ malhas, t, m }, n) {
+  const G = 3, chave = (i, j, k) => i * 4194304 + j * 2048 + k, grade = new Map(), pisos = [], r = { retas: 0, furos: [] };
+  let s = 77; const sorteio = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const poe = (lo, hi, q) => { const [a, b] = [lo, hi].map(l => l.map(v => Math.floor(v / G))); for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (let k = a[2]; k <= b[2]; k++) { const c = chave(i, j, k); if (!grade.has(c)) grade.set(c, []); grade.get(c).push(q); } };
+  for (const q of malhas) {
+    const P = q.geometry.attributes.position.array, I = q.geometry.index.array;
+    for (let i = 0; i < I.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(k => P.subarray(I[i + k] * 3, I[i + k] * 3 + 3)), e = [0, 1, 2].map(k => b[k] - a[k]), f = [0, 1, 2].map(k => c[k] - a[k]), tri = { a, e, f };
+      poe([0, 1, 2].map(k => Math.min(a[k], b[k], c[k])), [0, 1, 2].map(k => Math.max(a[k], b[k], c[k])), tri);
+      if (e[2] * f[0] - e[0] * f[2] > 0.6) pisos.push(tri);
+    }
+  }
+  for (const b of m.pecas) if (!b.movel && !b.noBullet) poe([b.x0, b.y0, b.z0], [b.x1, b.y1, b.z1], b);
+  const dentro = o => (grade.get(chave(...o.map(v => Math.floor(v / G)))) || []).some(b => !b.a && o[0] > b.x0 && o[0] < b.x1 && o[1] > b.y0 && o[1] < b.y1 && o[2] > b.z0 && o[2] < b.z1);
+  const cruz = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], pt = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2], E = 1e-6;
+  const naFace = (o, d, { a, e, f }) => { const p = cruz(d, f), det = pt(e, p); if (det < 1e-9) return Infinity; const w = [o[0] - a[0], o[1] - a[1], o[2] - a[2]], u = pt(w, p) / det, q = cruz(w, e), v = pt(d, q) / det, h = pt(f, q) / det; return u < -E || v < -E || u + v > 1 + E || h < 1e-4 ? Infinity : h; };
+  const naCaixa = (o, d, b) => { let lo = 0, hi = Infinity; [[b.x0, b.x1], [b.y0, b.y1], [b.z0, b.z1]].forEach((l, k) => { const [p, q] = l.map(v => (v - o[k]) / (d[k] || 1e-12)); lo = Math.max(lo, Math.min(p, q)); hi = Math.min(hi, Math.max(p, q)); }); return lo < hi && lo > 0 ? lo : Infinity; };
+  /* [metros até o desenho, metros até a caixa, a caixa], de célula em célula */
+  const reta = (o, d, ate) => {
+    let face = ate, caixa = ate, qual = null; const i = o.map(v => Math.floor(v / G)), passo = d.map(v => Math.abs(G / (v || 1e-12))), sai = i.map((q, k) => ((q + (d[k] > 0 ? 1 : 0)) * G - o[k]) / (d[k] || 1e-12));
+    for (let h = 0; h < Math.min(face, caixa + 0.2);) {
+      for (const q of grade.get(chave(...i)) || []) if (q.a) face = Math.min(face, naFace(o, d, q)); else { const w = naCaixa(o, d, q); if (w < caixa) { caixa = w; qual = q; } }
+      const k = sai.indexOf(Math.min(...sai)); h = sai[k]; sai[k] += passo[k]; i[k] += d[k] > 0 ? 1 : -1;
+    }
+    return [face, caixa, qual];
+  };
+  while (r.retas < n) {
+    const q = pisos[Math.floor(sorteio() * pisos.length)], [u, v] = [sorteio(), sorteio()].sort((a, b) => a - b), o = [0, 1, 2].map(k => q.a[k] + q.e[k] * u + q.f[k] * (1 - v)); o[1] += 0.5 + sorteio() * 1.2;
+    if (dentro(o) || t.heightAt(o[0], o[2]) > o[1] - 0.2 || reta(o, [0, -1, 0], 3)[0] > 1.75) continue;
+    for (let j = 0; j < 12; j++) {
+      const az = sorteio() * Math.PI * 2, el = (sorteio() - 0.45) * 1.6, d = [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)], [face, caixa, qual] = reta(o, d, 50), em = h => o.map((w, k) => w + d[k] * h);
+      let terra = caixa >= 50; for (let h = 0.2; h < caixa && !terra; h += 0.3) { const p = em(h); terra = t.heightAt(p[0], p[2]) > p[1] - 0.05; }
+      if (terra) continue;
+      r.retas++; if (face > caixa + 0.05) r.furos.push(`${qual.parte} em (${em(caixa).map(w => w.toFixed(1))}), visto de (${o.map(w => w.toFixed(1))})`);
+    }
+  }
+  return r;
+}
+
 describe('Morro do Vagalume: o desenho', () => {
   const M = []; let sorteios = 0, dePe = Infinity, tinta = Infinity, ondePe = '', ondeTinta = '', arteFora = [], arteRepartida = [];
   before(async () => {
@@ -69,9 +114,10 @@ describe('Morro do Vagalume: o desenho', () => {
     for (const [i, [a, p]] of arte.entries()) for (const [b, q] of arte.slice(i + 1)) if (p.x < q.x + q.w && p.x + p.w > q.x && p.y < q.y + q.h && p.y + p.h > q.y) arteRepartida.push(`${a} em cima de ${b}`);
     for (const [n, p] of arte) if (p.x < 0 || p.y < 0 || p.x + p.w > L || p.y + p.h > A) arteRepartida.push(`${n} fora da folha`);
     for (let k = 0; k < 40; k++) {
-      const { t, desenho, malhas, sorteios: s } = await favelaDesenhada(semente(k), { guarda: false, tinta: !k }), eixo = eixoDaPista(t);
+      const pronta = await favelaDesenhada(semente(k), { guarda: false, tinta: !k }), { t, desenho, malhas, sorteios: s } = pronta, eixo = eixoDaPista(t);
       sorteios += s;
       M.push({ semente: semente(k), comandos: desenho.malhas.length, ...medir(malhas) });
+      if (k % 8 === 0) M[k].buracos = buracos(pronta, 8000);
       if (k % 8 === 0) M[k].celular = medir((await favelaDesenhada(semente(k), { guarda: false, celular: true })).malhas);
       for (const q of desenho.malhas) {
         const p = q.geometry.attributes.position.array;
@@ -108,6 +154,10 @@ describe('Morro do Vagalume: o desenho', () => {
     for (const q of M) if (q.celular) assert.ok(q.celular.tri < q.tri - 2000, `semente ${q.semente}: celular com ${q.celular.tri} triângulos, PC com ${q.tri}`);
   });
   it('malha sã: sem NaN, normal nula nem triângulo sem área', () => assert.equal(M.reduce((n, q) => n + q.ruins, 0), 0));
+  it('nada que o jogador enxergue ficou sem desenhar: parede, laje e degrau têm face onde a vista chega', t => {
+    const l = M.flatMap(q => (q.buracos ? q.buracos.furos.map(b => `semente ${q.semente}: ${b}`) : [])), n = M.reduce((a, q) => a + (q.buracos ? q.buracos.retas : 0), 0); t.diagnostic(`${n} retas, ${l.length} sem desenho`);
+    assert.ok(n >= 40000, `cenário: só ${n} retas`); assert.deepEqual(l.slice(0, 12), [], `${l.length} de ${n} retas param numa caixa sem desenho`);
+  });
   it('nenhuma face pisca: duas tintas no mesmo plano têm ordem', t => {
     const l = M.flatMap(q => q.brigas.map(b => `semente ${q.semente}: ${b}`)); t.diagnostic(`${l.length} pares no mesmo plano`);
     assert.deepEqual(l.slice(0, 12), []);
