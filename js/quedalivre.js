@@ -21,7 +21,7 @@
    Puro: o jogo (br-game.js), os bots (scripts/bots.js) e os testes entram com o
    mundo deles. Um `novaQueda()` por corpo que cai.
    ================================================================ */
-import { dentroDaMalha } from './obstaculos.js';
+import { dentroDaMalha, retaNaMalha } from './obstaculos.js';
 
 export const RAIO = 0.42, ALTO = 1.7;
 export const FATIA = 0.35;             // m por fatia: menos que o raio
@@ -82,6 +82,16 @@ export function criarQueda({ groundAt, heightAt, obstaclesNear, collide, vulcao 
     encostar(c);
     return c.levou < 1e-3;
   }
+  /* telhado é chapa de 16 cm: passa entre uma altura e a outra. A reta de (ax, ay, az) a (bx, by, bz) entra em alguma malha? */
+  function fura(ax, ay, az, bx, by, bz) {
+    for (const o of obstaclesNear(bx, bz)) {
+      if (!o.malha || Math.max(ay, by) < o.y0 || Math.min(ay, by) > o.y1 || Math.hypot(o.x - bx, o.z - bz) > o.r + FATIA) continue;
+      const h = retaNaMalha(o.malha, ax, ay, az, bx - ax, by - ay, bz - az);
+      if (h && h.entra && h.t <= 1) return true;
+    }
+    return false;
+  }
+  const passa = (p, x, y, z) => !fura(p.x, p.y + TRONCO, p.z, x, y + TRONCO, z) && !fura(p.x, p.y + OLHO, p.z, x, y + OLHO, z);
   /* encosta até parar quieto a no máximo `ate` metros de (x, z); falso = ali o corpo não cabe */
   function assentar(p, x, z, ate) {
     for (let k = 0; k < 4; k++) {
@@ -99,7 +109,7 @@ export function criarQueda({ groundAt, heightAt, obstaclesNear, collide, vulcao 
   /* daqui o corpo desce inteiro até o chão, e em pé nele cabe? */
   function desce(x, y, z) {
     const g = groundAt(x, z, y);
-    if (!cabe(x, g, z)) return false;
+    if (!cabe(x, g, z) || fura(x, y + OLHO, z, x, g + TRONCO, z)) return false;
     for (let h = y - 0.2; h > g; h -= 1.5) if (!cabe(x, h, z)) return false;
     return true;
   }
@@ -144,13 +154,13 @@ export function criarQueda({ groundAt, heightAt, obstaclesNear, collide, vulcao 
       let sx = Math.max(-bx, Math.min(bx, lx)), sz = Math.max(-bz, Math.min(bz, lz));
       if (quina(sx, sz, h)) { if (!quina(p.x, sz, h)) sx = p.x; else { sz = p.z; if (quina(sx, sz, h)) sx = p.x; } }
       const livre = !e.rota.length && !e.poco;
-      if (livre && assentar(q.em(sx, h, sz), p.x, p.z, Math.hypot(sx - p.x, sz - p.z)) && !quina(q.x, q.z, h)) {
+      if (livre && assentar(q.em(sx, h, sz), p.x, p.z, Math.hypot(sx - p.x, sz - p.z)) && !quina(q.x, q.z, h) && passa(p, q.x, h, q.z)) {
         solto &&= q.x === lx && q.z === lz;
         p.x = q.x; p.y = h; p.z = q.z;
       } else {
         solto = false;
         const anda = RESVALO * dt / n;
-        if (livre && cabe(p.x, h, p.z)) p.y = h;      // no canto entre dois sólidos o rumo não leva a lugar nenhum: desce parado
+        if (livre && cabe(p.x, h, p.z) && passa(p, p.x, h, p.z)) p.y = h;      // no canto entre dois sólidos o rumo não leva a lugar nenhum: desce parado
         else if (e.rota.length || saida(p, vx / v, vz / v, e.rota)) { e.poco = false; resvalar(p, anda, e.rota); }
         else {
           e.poco = cabe(p.x, p.y + anda, p.z);

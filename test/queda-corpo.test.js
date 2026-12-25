@@ -200,6 +200,30 @@ describe('a queda tem corpo', () => {
     }
   });
 
+  /* a chapa do telhado tem 16 cm e cada fatia da queda 35: ou o corpo passava por ela, ou achava saída num ponto em que
+     a sonda de 1,5 m não a via, batia nela no passo seguinte e ficava pairando ali para sempre */
+  it('telhado de cabana e de torre de vigia: quem cai reto não fura a chapa nem fica pairando', async () => {
+    let n = 0; const furou = [], pairou = [];
+    for (const semente of [424242, 4163524149]) {
+      const M = await mundo(semente), sorte = sorteador(11), telhados = M.W.solidos.filter(o => o.sourceId === 'telhado');
+      assert.ok(telhados.length >= 8, `só ${telhados.length} telhados`);
+      for (const o of telhados) for (let k = 0; k < 30; k++) {
+        const a = sorte() * 6.283, d = Math.sqrt(sorte()) * o.r, p = { x: o.x + Math.cos(a) * d, y: o.y1 + 4 + sorte(), z: o.z + Math.sin(a) * d }, e = QL.novaQueda(), rapido = k % 2; let pousou = false, dentro = null; n++;
+        for (let i = 0; i < 400 && !pousou; i++) {
+          const y = p.y, { x, z } = p;
+          pousou = rapido ? M.queda.cair(p, 0, -42, 0, 0.1, e) : M.queda.passo(p, 0, 0, Q, e);
+          /* o tronco e o olho, de 4 em 4 cm, só na descida reta (de lado ele resvala por fora) */
+          if (p.x === x && p.z === z) for (const alto of [1, 1.62]) for (let h = y; h > p.y && !dentro; h -= 0.04) if (Obst.dentroDaMalha(o.malha, x, h + alto, z, o.pecas)) dentro = h;
+        }
+        const onde = `${semente}: ${[p.x, p.y, p.z].map(v => v.toFixed(2))}`;
+        if (dentro) furou.push(onde);
+        if (!pousou) pairou.push(onde);
+      }
+    }
+    assert.deepEqual(pairou.slice(0, 3), [], `${pairou.length} de ${n} não pousam`);
+    assert.deepEqual(furou.slice(0, 3), [], `${furou.length} de ${n} furam o telhado`);
+  });
+
   it('em campo aberto a trajetória é a de sempre, bit a bit', async () => {
     const M = await mundo(4163524149), { t } = M, antes = semCorpo(t), sorte = sorteador(31);
     let iguais = 0, lentas = 0;
