@@ -650,6 +650,17 @@ servidor e bots ao mesmo tempo.
   com o morro na cena e nada por ligar (`test/solo-sem-compilar`).
 - **Pano de janela é estreito** (12 cm, js/favelafachada.js): cortina deixa bala
   e visão passar, e larga ela escondia o soldado que atirava de dentro.
+- **Peça da cena nunca vira protótipo nem empresta a matriz.** O aquecimento
+  vestia cada uma com `Object.create(peça)`. O V8 dá uma forma interna só dele a
+  quem vira protótipo: 33 formas viraram 324, e TODO quadro do jogo ficou 1,2 ms
+  mais caro (num celular lento, de 60 para 46 quadros por segundo). E o `render`
+  do palco escrevia na `matrixWorld` dividida a pose de quem não tem pai, que
+  `js/matrizes.js` não refaz: com 12 s de menu, o Mercado nascia em volta do
+  jogador. É cópia rasa, com `updateMatrixWorld` vazio; `test/solo-sem-compilar`
+  conta as formas e as malhas fora do lugar.
+- **Mudar o tamanho do canvas apaga a imagem.** A troca da resolução automática
+  espera o quadro seguinte e entra ANTES do desenho (`resMudou`, game.js); depois
+  dele, a tela piscava preta.
 
 ## Fluxo de trabalho (git flow)
 
