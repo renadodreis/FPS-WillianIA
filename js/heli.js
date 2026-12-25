@@ -117,7 +117,7 @@ export function createHeli(deps) {
   function tryEnter() {
     if (api.destruido) return false;
     if (player.pos.distanceTo(group.position) > 5) return false;
-    if (window.__BR_heliTaken) { centerMsg('Helicóptero ocupado!', 1400); return false; }
+    if (window.__BR_heliTaken) { centerMsg('Helicóptero ocupado!', 1400, { canal: 'botao' }); return false; }
     state.flying = true;
     yaw = group.rotation.y;
     pitchK = -group.rotation.z;

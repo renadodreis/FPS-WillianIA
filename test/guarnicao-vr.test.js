@@ -28,9 +28,12 @@ describe('Guarnição do morro no VR', { skip: !CHROME && 'Chrome não encontrad
         /* quanto levou até `f`, em segundos de relógio */
         ate: async (s, f) => { const t0 = performance.now(); while (performance.now() - t0 < s * 1000) { if (f()) return (performance.now() - t0) / 1000; await V.espera(30); } return null; },
         async semChefe() { const C = G.Chefe; for (let i = 0; C && C.e.alive && i < 60; i++) { Object.assign(C.estado, { indo: null, mudou: true, desde: -99 }); C.e.damage(200, C.e.group.position.clone(), new T.Vector3(1, 0, 0), false); await V.espera(110); } },
+        /* tudo o que passou pelo painel, na ordem, sem repetir o que ficou parado nele */
+        dito: [], ouvir() { let antes = ''; setInterval(() => { const x = V.painel(); if (x !== antes) { antes = x; if (x) V.dito.push(x); } }, 30); }, missoes: () => V.dito.filter(x => /^MISSÃO/.test(x)),
         matar(n) { for (const e of V.M.tropa) if (n && e.alive) { n--; e.damage(1e4, e.group.position.clone(), new T.Vector3(1, 0, 0), false); } } };
     });
     await new Promise(f => setTimeout(f, 6500));               // a missão da abertura sai do painel
+    await h.play(() => V.ouvir());
   });
   after(async () => { if (h) await h.close(); });
 
@@ -38,24 +41,29 @@ describe('Guarnição do morro no VR', { skip: !CHROME && 'Chrome não encontrad
     const r = await h.play(async () => {
       const { P, G } = V, out = {}; V.olhar(440, 22.5, 500, 25);
       out.foguete = await V.ate(40, () => V.foguete.visible); out.aviso = await V.ate(5, () => /FOGUETE NO AR/.test(V.painel()));
+      out.missao = await V.ate(20, () => V.missoes().length > 0); out.missoes = V.missoes();
       V.olhar(485, 27.6, 500, 27); P.health = 100; P.invulnUntil = 0; out.feriu = await V.ate(40, () => P.health < 100); P.invulnUntil = 1e9; out.erros = G.errors.length;
       return out;
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.foguete !== null, 'em 40 s na estrada ninguém soltou o foguete'); assert.ok(r.aviso !== null, 'o foguete subiu e o painel não disse');
+    assert.deepEqual(r.missoes, ['MISSÃO: Derrube o chefe na mansão'], 'chegou ao morro e o headset não diz o que fazer nele');
     assert.ok(r.feriu !== null, 'quarenta segundos na praça e ninguém acertou'); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
 
   it('com o último, o painel diz que o morro é seu, sem esperar a vez atrás de quanto faltava', async t => {
     const r = await h.play(async () => {
-      const { M, P, G } = V, out = {}; P.invulnUntil = 1e9; await V.semChefe(); await V.ate(20, () => !V.painel());
-      V.matar(M.tropa.length - 3); out.tres = await V.ate(4, () => /FALTAM 3/.test(V.painel()));
+      const { M, P, G } = V, out = {}; P.invulnUntil = 1e9; await V.semChefe(); await V.ate(20, () => !V.painel()); for (let i = 0; i < 3; i++) { V.matar(1); await V.espera(2600); }
+      V.matar(M.tropa.length - 6); out.tres = await V.ate(4, () => /FALTAM 3/.test(V.painel()));
       V.matar(2); out.um = await V.ate(4, () => /FALTA UM/.test(V.painel()));
-      V.matar(1); out.seu = await V.ate(8, () => /MORRO DOMINADO/.test(V.painel())); out.dominado = M.dominado; out.erros = G.errors.length;
+      out.antes = V.missoes().length; V.matar(1); out.seu = await V.ate(8, () => /MORRO DOMINADO/.test(V.painel())); out.dominado = M.dominado;
+      out.bau = await V.ate(20, () => /^MISSÃO: Abra o baú/.test(V.painel())); out.missoes = V.missoes(); out.erros = G.errors.length;
       return out;
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.tres !== null, 'faltam 3 e o painel não disse'); assert.ok(r.dominado);
+    /* a missão de caçar é dita uma vez, e não a cada um que cai: quem conta é o "FALTAM" */
+    assert.ok(r.missoes.filter(x => /^MISSÃO: Cace/.test(x)).length === 1, r.missoes.join(' | ')); assert.ok(r.bau !== null, `tomou o morro e o headset não manda ao baú: ${r.missoes.join(' | ')}`);
     assert.ok(r.um !== null && r.um < 1.2, `"FALTA UM" levou ${r.um} s`); assert.ok(r.seu !== null && r.seu < 1.2, `"MORRO DOMINADO" levou ${r.seu} s para chegar ao painel`);
     assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });

@@ -284,6 +284,7 @@ export const ITEM_SOBE = AVISO_SOBE + (AVISO_H + ITEM_H) / 2 + 0.04;   // a folg
 /* 1,1° de altura, toda em maiúscula: em 46 px e minúscula, o "munição" tinha 0,6° e
    não se lia (docs/vr/referencia-ui.md: alvo 0,7°). O aviso ao lado tem 1,3° */
 const ITEM_PX = 51;
+const LETREIRO_FAIXA = 40 / 128;      // meia altura do que o letreiro pinta, sobre a do sprite (js/xr/xrinteract.js, `escrever`)
 
 const GRAU = Math.PI / 180;
 
@@ -370,7 +371,7 @@ export function createXrHud({
        analógico e ficar PARADO para quem anda pelo quarto (o rig compensa o
        passo físico — é o desenho de js/xr/xrrig.js). Guardar em mundo faria
        o painel escorregar para trás a cada metro de locomoção artificial. */
-    pos: new THREE.Vector3(), temPos: false,
+    pos: new THREE.Vector3(), temPos: false, porCima: false,
   };
   const agora = () => (win && win.performance && typeof win.performance.now === 'function'
     ? win.performance.now() : Date.now());
@@ -507,8 +508,27 @@ export function createXrHud({
     if (aviso.dica && !aviso.fixo) { aviso.texto = ''; aviso.fim = 0; }
   }
 
+  /* O LETREIRO DO QUE ESTÁ À FRENTE ("X ABRIR BAÚ", o sprite de js/xr/xrinteract.js) fica de
+     5° a 15° abaixo do olho, e quem abre um baú olha para baixo: o aviso descia com a vista e
+     parava em cima do letreiro (70 % dele, a 2,2 m). Se fosse cobrir, o aviso pousa logo
+     acima; quando a vista já desceu tanto que ele passa por baixo, fica onde sempre ficou.
+     Contas no cilindro de 1 m em volta do olho, onde aviso e linha do item moram: `y` é a
+     altura que o aviso teria; `baixo` e `alto`, de onde até onde os dois vão, a partir dela. */
+  function livreDoLetreiro(rig, letreiro, y, baixo, alto) {
+    const antes = aviso.porCima; aviso.porCima = false;
+    if (!letreiro || !letreiro.parent || !letreiro.parent.visible || !letreiro.parent.parent) return y;
+    rig.worldToLocal(letreiro.getWorldPosition(_aTmp)).sub(_olhoL);
+    const d = Math.max(0.3, Math.hypot(_aTmp.x, _aTmp.z)), lado = Math.atan2(_aTmp.x, _aTmp.z);
+    if (aviso.temPos) _aDir.copy(aviso.pos).sub(_olhoL); else _aDir.copy(_fwdL);
+    const vao = Math.abs(Math.atan2(Math.sin(lado - Math.atan2(_aDir.x, _aDir.z)), Math.cos(lado - Math.atan2(_aDir.x, _aDir.z))));
+    if (vao > Math.atan(AVISO_W / 2) + Math.atan(letreiro.scale.x / 2 / d)) return y;
+    const meia = letreiro.scale.y * LETREIRO_FAIXA / d + 0.02, pousado = _aTmp.y / d + meia - baixo, pendurado = _aTmp.y / d - meia - alto;
+    aviso.porCima = y < pousado && y > pendurado - (antes ? 0.06 : 0);   // a folga é para não ir e voltar na divisa
+    return aviso.porCima ? pousado : y;
+  }
+
   /* Onde o painel deveria estar AGORA, em espaço local do rig. */
-  function alvoDoAviso(rig, camera, olho) {
+  function alvoDoAviso(rig, camera, olho, letreiro, temItem, temAviso) {
     _olhoL.copy(olho);
     rig.worldToLocal(_olhoL);
     /* a frente do olhar, levada ao espaço do rig por um ponto auxiliar: é
@@ -537,14 +557,16 @@ export function createXrHud({
        olhar para cima"). Olhando reto o termo é zero e a altura volta a
        ser a de sempre. `horiz` no denominador (não `cosθ` cru) evita
        divisão por quase-zero olhando quase reto para cima/baixo. */
-    _aAlvo.y = _olhoL.y + DIST_AVISO * pitchY / Math.max(0.2, horiz) + (aviso.dica ? DICA_SOBE : AVISO_SOBE);
+    const sobe = aviso.dica ? DICA_SOBE : AVISO_SOBE, meio = AVISO_H / 2 * (aviso.dica ? DICA_ESCALA : 1), linha = ITEM_SOBE - sobe;
+    _aAlvo.y = _olhoL.y + livreDoLetreiro(rig, letreiro, DIST_AVISO * pitchY / Math.max(0.2, horiz) + sobe,
+      temAviso ? -meio : linha - ITEM_H / 2, temItem ? linha + ITEM_H / 2 : meio);
     return _aAlvo;
   }
 
-  function atualizarAviso(rig, camera, olho, dt, d) {
+  function atualizarAviso(rig, camera, olho, dt, d, letreiro) {
     const t = agora(), temItem = !!item.texto && t < item.fim && !d.painel && !!rig && !!camera && !!olho;
     if (item.obj) item.obj.visible = temItem;
-    const aceso = seguirAviso(rig, camera, olho, dt, d, temItem);
+    const aceso = seguirAviso(rig, camera, olho, dt, d, temItem, letreiro);
     if (temItem) {
       if (item.obj.parent !== rig) rig.add(item.obj);
       item.obj.position.copy(aviso.pos); item.obj.position.y += ITEM_SOBE - (aviso.dica ? DICA_SOBE : AVISO_SOBE);
@@ -553,7 +575,7 @@ export function createXrHud({
     }
     return aceso;
   }
-  function seguirAviso(rig, camera, olho, dt, d, temItem) {
+  function seguirAviso(rig, camera, olho, dt, d, temItem, letreiro) {
     const t = agora();
     /* LEGENDA PERMANENTE (`d.fixo`): quem está sendo assistido. Só ocupa o
        lugar quando não há mensagem viva, e não conta como emissão. */
@@ -586,7 +608,7 @@ export function createXrHud({
       : Math.min(0.1, Math.max(0, (t - aviso.relogio) / 1000));
     aviso.relogio = t;
 
-    const alvo = alvoDoAviso(rig, camera, olho);
+    const alvo = alvoDoAviso(rig, camera, olho, letreiro, temItem, !mudo);
     if (!aviso.temPos) { aviso.pos.copy(alvo); aviso.temPos = true; aviso.repondo = false; }
 
     /* A ALTURA acompanha o PITCH da mira TODO FRAME, com atraso — não é o
@@ -792,9 +814,9 @@ export function createXrHud({
   /* `arma` é o `weaponRoot`; `pulso` é o `gripSpace` da mão ESQUERDA
      (js/xr/xrhands.js `punho('left')`) — a palma, não o raio de mira;
      `cabeca` é a posição de MUNDO do olho (em XR `camera.position` é local
-     ao rig e não serve). */
+     ao rig e não serve). `letreiro` é o sprite do que está à frente. */
   function update({ arma = null, pulso = null, cabeca = null,
-    rig = null, camera = null, dt = null } = {}) {
+    rig = null, camera = null, dt = null, letreiro = null } = {}) {
     const d = ler() || {};
     ultima = d;
     const olho = cabeca || null;
@@ -804,7 +826,7 @@ export function createXrHud({
        precisa da mensagem do mesmo jeito, e é dirigindo que ele mais precisa
        (o carro leva para dentro da cidade). Fica ANTES do laço dos painéis
        diegéticos para que uma saída antecipada de lá nunca o cale. */
-    atualizarAviso(rig, camera, olho, dt, d);
+    atualizarAviso(rig, camera, olho, dt, d, letreiro);
 
     criar('arma', ARMA_W, ARMA_H, ARMA_CV_W, ARMA_CV_H, 'xrHudArma');
     criar('pulso', PULSO_W, PULSO_H, PULSO_CV_W, PULSO_CV_H, 'xrHudPulso');

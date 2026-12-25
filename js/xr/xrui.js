@@ -367,7 +367,7 @@ export function createXrUi({
   /* o que a tela de morte e a de fim CONTAM: { titulo, linhas: [texto] } */
   const resumo = () => ((modo === 'morte' || modo === 'fim') &&
     ((soc && soc.resumo(modo)) ||
-      { titulo: modo === 'morte' ? 'VOCÊ MORREU' : 'FIM DE PARTIDA', linhas: [modo === 'morte' && acoes.licao && acoes.licao()].filter(Boolean) })) || null;
+      { titulo: modo === 'morte' ? 'VOCÊ MORREU' : 'FIM DE PARTIDA', linhas: (modo === 'morte' && acoes.licao && acoes.licao()) || [] })) || null;
   const morteDoServidor = () => !!acoes.podeReaparecer && !acoes.podeReaparecer();
   const morto = () => !!acoes.morto && !!acoes.morto();
 
@@ -488,7 +488,9 @@ export function createXrUi({
     return [
       { id: 'retomar', tipo: 'botao', peso: 'principal', txt: 'RETOMAR' },
       ...opcoes(),
-      { id: 'sair', tipo: 'botao', txt: 'SAIR DA PARTIDA' },
+      /* no solo é por aqui que se recomeça: sair volta ao menu, e a primeira linha dele é
+         JOGAR SOLO. Uma linha a mais deixaria cada uma com 1,9° de altura, e a mão erra */
+      { id: 'sair', tipo: 'botao', txt: morteDoServidor() ? 'SAIR DA PARTIDA' : 'SAIR OU RECOMEÇAR' },
       /* tirar o aparelho não pode exigir largar a partida: o jogo fica pausado na
          página. A ação é a do menu principal. */
       ...(men ? [{ id: ID_SAIR_VR, tipo: 'botao', txt: 'SAIR DO VR' }] : []),
@@ -628,9 +630,11 @@ export function createXrUi({
     ctx.font = `bold 62px ${FONTE}`;
     ctx.fillText(titulo, CANVAS_W / 2, TITULO_PX + 74, CANVAS_W - 80);
     ctx.font = `38px ${FONTE}`;
+    let n = 0;
     txts.slice(0, 7).forEach((t, i) => {
       ctx.fillStyle = i ? COR.fraco : COR.texto;
-      ctx.fillText(t, CANVAS_W / 2, TITULO_PX + 152 + i * 56, CANVAS_W - 80);
+      /* a frase que não cabe vira duas no " · ": o canvas a achatava em 18 % da largura */
+      for (const p of ctx.measureText(t).width > CANVAS_W - 80 ? t.split(' · ') : [t]) ctx.fillText(p, CANVAS_W / 2, TITULO_PX + 152 + n++ * 56, CANVAS_W - 80);
     });
   }
 

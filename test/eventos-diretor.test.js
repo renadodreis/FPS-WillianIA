@@ -25,7 +25,7 @@ async function montar(semente, { em = null, sorteio = 7, aprendendo = null } = {
     por(i, c, sumiu) { frota.postos++; return { vida: 100, estado: 'inteiro', c, sumiu }; }, tirar() { frota.tirados++; } };
   const atracoes = (await importar('obstaculos.js')).atracoesDaSemente({ worldSeed: semente, heightAt: jogo.t.heightAt, slopeAt: jogo.t.slopeAt, biomeAt: jogo.t.biomeAt, WATER_LEVEL: jogo.t.WATER_LEVEL, CITY: jogo.t.CITY, sitios: jogo.S.sites });
   const deps = { ...jogo.comum, atracoes: Object.values(atracoes), Enemies: jogo.Enemies, Estrada: E, lugares, semente: semente + sorteio * 977, frota, avisar: h => avisos.push(h), calar: h => calados.push({ h, t: jogo.state.gameTime }),
-    frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, aprendendo, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
+    frente: () => jogo.olhar || { x: 0, z: -1 }, ocupado: () => !!jogo.bloqueio, emLuta: () => !!jogo.luta, aprendendo, Pickups: { spawn: (p, tipo, q) => itens.push({ x: p.x, z: p.z, tipo, q }), drop() {} } };
   const Ev = criarEventos(deps);
   if (em) jogo.player.pos.set(em[0], jogo.t.heightAt(em[0], em[1]), em[1]);
   const passo = dt => { jogo.passo(dt); Ev.update(dt); };
@@ -381,6 +381,28 @@ test('o aviso sai quando deixa de valer, e não tapa a briga', async t => {
   assert.ok(r.briga <= 2.05 && r.briga > 1.5, `COMBOIO PAROU ficou ${r.briga} s`);
   /* e nenhum texto se lê como direção ou estoura a linha */
   for (const h of avisos) assert.doesNotMatch(h, />para a /);
+});
+
+/* "SUPRIMENTO NO AR, 110 a 170 m" era o maior texto da tela com o chefe do morro atirando,
+   e entrou um segundo antes de o baú final abrir: em cinco corridas gravadas */
+test('no assalto ao morro evento novo não começa, o que já ia fica mudo, e o próximo vem 20 s depois de tomado', async t => {
+  const correr = async assalta => {
+    const m = await montar(424242), { jogo, Ev, avisos } = m, r = { mudo: 0, novos: 0, depois: null };
+    const anda = (s, cada = () => {}) => { for (let i = 0; i < s / DT; i++) { jogo.player.health = 100; m.passo(DT); cada(); if (r.fim) return; } };
+    while (!Ev.atual) m.passo(DT);
+    const avisosAntes = avisos.length; r.primeiro = Ev.atual.tipo;
+    jogo.luta = assalta;                                         // entrou no morro com o avião no ar
+    anda(420); r.mudo = avisos.length - avisosAntes; r.novos = Ev.historia.length - 1;
+    jogo.luta = false; const tomado = Ev.diretor.relogio, tinha = Ev.historia.length;
+    anda(200, () => { if (Ev.historia.length > tinha && r.depois === null) r.depois = Ev.diretor.relogio - tomado; });
+    return r;
+  };
+  const com = await correr(true), sem = await correr(false);
+  t.diagnostic(JSON.stringify({ com, sem }));
+  assert.ok(sem.mudo >= 2 && sem.novos >= 1, 'cenário: sem assalto o evento fala e vem outro');
+  assert.equal(com.novos, 0, `${com.novos} eventos começaram no meio do assalto`);
+  assert.equal(com.mudo, 0, `${com.mudo} avisos de coisa longe no meio do assalto`);
+  assert.ok(com.depois >= 20 - 2 * DT && com.depois < 60, `o próximo evento veio ${com.depois} s depois`);
 });
 
 /* O dono: "o onboarding do jogo é muito confuso". O aviso do primeiro evento (28 a

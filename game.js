@@ -47,8 +47,8 @@ import { createHeli } from './js/heli.js';
 import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
 import { createPickups, COR_DO_TIPO } from './js/pickups.js';
-import { COLETES } from './js/recompensa.js';
-import { criarAvisosDeTela, BOTAO } from './js/avisosdetela.js';
+import { COLETES, saqueDaMansao } from './js/recompensa.js';
+import { criarAvisosDeTela, comoMorri, BOTAO } from './js/avisosdetela.js';
 import { criarBarraDeChefe } from './js/barrachefe.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
@@ -99,7 +99,7 @@ import { createMapToys } from './js/maptoys.js';
 import { paredesDasAtracoes } from './js/maptoys-core.js';
 import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
-import { criarEventos } from './js/eventos.js';
+import { criarEventos, ladoDe } from './js/eventos.js';
 import { criarGuarnicao } from './js/guarnicao.js';
 import { criarRojao } from './js/rojao.js';
 import { criarChefe } from './js/chefe.js';
@@ -110,7 +110,7 @@ import { sorteador } from './js/mente.js';
 import { buildChest } from './js/chestmodel.js';
 import { criarBausDaPartida, criarSaque } from './js/bausdapartida.js';
 import { criarVeiculos } from './js/veiculos.js';
-import { criarPrimeirosPassos, alvoDaMissao, pintarEstrela } from './js/primeirospassos.js';
+import { criarPrimeirosPassos, alvoDaMissao, criarObjetivoDoMorro, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
@@ -169,6 +169,13 @@ const emSolo = () => MenuGate.soloChosen || !!window.__MP_soloOnly;
 const temSala = () => !!__mpSocket && !brQuebrado();
 // ...e a sala está ATIVA agora: conectado, inteiro e com o jogador dentro dela
 const salaNoAr = () => temSala() && !MenuGate.dropped && !emSolo();
+/* RECOMEÇAR O SOLO, na pausa dele: com o morro dominado, só recomeçava quem morria ou quem
+   saía pela sala. São dois toques: um só apagava a campanha inteira por engano */
+let recomecaAte = 0;   // até quando o segundo toque vale
+function podeRecomecar() {
+  const S = window.__game && window.__game.state;
+  return !!S && S.started && S.paused && !window.__BR_active && !window.__MP_active && !salaNoAr();
+}
 function paintMenu() {
   const btn = document.getElementById('btnNew');
   if (!btn) return;
@@ -182,6 +189,7 @@ function paintMenu() {
   const S = window.__game ? window.__game.state : null;
   const jogando = !!(S && S.started);
   const pausado = !!(S && S.paused);
+  if (!pausado) recomecaAte = 0;   // voltou ao jogo: a próxima pausa pergunta de novo
   /* SOLO VALE SEMPRE. Ele já foi travado enquanto `salaNoAr()` fosse
      verdadeiro — e em produção o servidor está SEMPRE no ar, então o botão
      nunca era clicável: o menu tinha um botão morto. Hoje o único motivo pra
@@ -194,6 +202,7 @@ function paintMenu() {
   // que acabou de terminar (ver bootFase) — nunca uma barra fake.
   if (!MenuGate.wired) texto = 'CARREGANDO O MUNDO...' + (MenuGate.bootLabel ? ` (${MenuGate.bootLabel})` : '');
   else if (!jogando) { travado = false; texto = __mpSocket ? '▶ JOGAR SOLO' : '▶ NOVO JOGO — SOLO'; }
+  else if (podeRecomecar()) { travado = false; texto = performance.now() < recomecaAte ? 'ZERA PONTOS E MISSÕES. CERTEZA?' : 'RECOMEÇAR O SOLO'; }
   if (MenuGate.wired && MenuGate.voltando)
     motivo = '⏳ VOLTANDO PRA SALA ONLINE... SE O MAPA JÁ TIVER MUDADO, A PÁGINA RECARREGA.';
   else if (MenuGate.wired && emSolo() && temSala())
@@ -1456,13 +1465,14 @@ function showHitmarker(flavor) {
   XRTato.emitir('acerto', { sabor, mao: 'right' });
 }
 let abateNaLinha = null;
-/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate) */
-function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(' · ' + txt); }
+/* "deixou munição" na linha do abate DESTE instante (item da pista e do baú não têm abate).
+   Elemento próprio: no celular quem encolhe é o nome, nunca o que ele deixou (style.css, `.kf`) */
+function anotarAbate(txt) { if (abateNaLinha) abateNaLinha.append(Object.assign(document.createElement('span'), { className: 'deixou', textContent: ' · ' + txt })); }
 function addKillFeed(html) {
   const div = abateNaLinha = document.createElement('div');
   queueMicrotask(() => { abateNaLinha = null; });
   div.className = 'kf';
-  div.innerHTML = html;
+  div.innerHTML = `<span class="quem">${html.replace('<b>Você</b> ▸ ', '<span class="eu">$&</span>').replace('<b>· na cabeça', '<b class="cabeca">· na cabeça')}</span>`;
   ui.killfeed.prepend(div);
   while (ui.killfeed.children.length > 5) ui.killfeed.lastChild.remove();
   setTimeout(() => { div.style.opacity = '0'; }, 3600);
@@ -1707,6 +1717,8 @@ const Orient = createOrientationGate({
    ================================================================ */
 const Morte = {
   soltando: false,   // a soltura do mouse que ainda vai chegar foi pedida por mostrar()
+  linhas: [],        // quem me derrubou, de onde, o que faltava (js/avisosdetela.js); guardadas no golpe
+  licao: () => (Chefe.licao ? [Chefe.licao, ...Morte.linhas.slice(1)] : Morte.linhas),   // o dono do morro ensina como não morrer assim
   get naTela() { return ui.deathScreen.classList.contains('show'); },
   // a tela de morte tem saída própria? (só o solo tem)
   get temSaida() { return Morte.naTela && !!ui.deathBtns && !ui.deathBtns.hidden; },
@@ -1724,11 +1736,7 @@ const Morte = {
     const podeAssistir = !solo && !!window.__BR_assistir;
     ui.btnAssistir.hidden = !podeAssistir;
     if (podeAssistir && !__mobile) ui.btnAssistir.textContent = `👁 \u00a0ASSISTIR A PARTIDA · ${Passos.controle('jump', 'pc')}`;
-    if (ui.deathSub) {
-      ui.deathSub.textContent = solo
-        ? Chefe.licao || 'o mundo continua o mesmo — escolha como seguir'
-        : 'a partida continua sem você';
-    }
+    if (ui.deathSub) ui.deathSub.textContent = solo ? Morte.licao().join('\n') : 'a partida continua sem você';
     ui.deathScreen.classList.add('show');
     if (solo) Tela.limpar();      // o banner ficava atrás do título
     if (podeAssistir) try { Morte.soltando = state.pointerLocked; controls.unlock(); } catch (e) {}
@@ -1749,6 +1757,14 @@ const Morte = {
     ui.btnAssistir.hidden = true;
   },
 };
+/* quem estava na ponta do tiro (`js/enemies.js` só manda o lugar), a que distância e de que lado */
+function deOndeVeio(p, causa) {
+  if (!p) return null;
+  let quem = null, perto = 3;
+  if (causa === 'enemy') for (const e of Enemies.list) { const d = e.alive ? e.group.position.distanceTo(p) : perto; if (d < perto) { perto = d; quem = e; } }
+  const dx = p.x - player.pos.x, dz = p.z - player.pos.z;
+  return { nome: quem ? quem.name : '', dist: Math.hypot(dx, dz), alto: p.y - player.pos.y - 1.6, lado: ladoDe(new THREE.Vector3(0, 0, -1).applyQuaternion(vistaMundo()), dx, dz) };
+}
 
 function setPaused(p) {
   /* Celular em retrato bloqueado: o #rotateGate cobre a tela inteira (z 400)
@@ -3660,6 +3676,7 @@ function playerDamage(dmg, fromPos, cause) {
     SFX.deathSting();
     timeScale = 0.35; // câmera lenta enquanto cai
     addKillFeed('<b>Você</b> caiu em combate');
+    Morte.linhas = comoMorri({ causa: causeType, ...deOndeVeio(fromPos, causeType), faltam: placarDoMorro && !Morro.dominado ? Morro.restam : 0 });
     setTimeout(() => Morte.mostrar(), 600);
     /* ONLINE segue igual: o desfecho é do servidor (recap → espectador).
        SOLO não recarrega mais a página — a tela de morte ganhou saída
@@ -4014,26 +4031,29 @@ const Missions = (() => {
     { nome: 'Noite inteira', text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
     { nome: 'Morro', text: 'Invada o Morro do Vagalume e elimine o chefe', ok: () => MFlags.chefe, itens: () => ate('nade', inventory.nadesMax - inventory.nades), pts: 1500, alvo: () => Structures.favela.montada.chefe },
   ];
-  let idx = 0, escrito = '';
+  let idx = 0, escrito = '', etapa = '', noMorro = null;   // `noMorro`: o objetivo de quem assalta o morro (js/primeirospassos.js), no lugar da missão da vez
+  const daVez = () => (noMorro ? noMorro.texto : idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!');
   function refresh() {
-    ui.missionText.textContent = escrito = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
+    ui.missionText.textContent = escrito = daVez(); etapa = noMorro ? noMorro.etapa : '';
   }
   // o painel da missão é DOM: em VR ela é dita no começo e a cada troca
-  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12 });
+  const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12, canal: 'missao' });
   function update() {
+    /* chegou ao morro, saiu dele, ou a torre caiu no meio da missão dela. "Cace os 11" depois
+       de "Cace os 12" muda no painel e não se diz de novo */
+    if (daVez() !== escrito) { const antes = etapa; refresh(); if (XR.presenting && !(etapa && etapa === antes)) dizer(); }
     if (idx >= list.length) return;
-    if (list[idx].text !== escrito) { refresh(); if (XR.presenting) dizer(); }   // a torre caiu no meio dela
     if (list[idx].ok()) {
       const m = list[idx];
       avisar({ titulo: 'MISSÃO CONCLUÍDA', sub: `${m.nome} · ${Pickups.creditar(m.itens ? m.itens() : [], m.pts, m.arma)}` });
       SFX.unlock();
       idx++;
       refresh();
-      if (XR.presenting) setTimeout(() => { if (state.started && !player.dead) dizer(); }, 4400);
+      if (XR.presenting && !noMorro) setTimeout(() => { if (state.started && !player.dead) dizer(); }, 4400);
     }
   }
   refresh();
-  return { update, dizer, get texto() { return idx < list.length ? list[idx].text : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
+  return { update, dizer, set noMorro(o) { noMorro = o; }, get texto() { return noMorro || idx < list.length ? daVez() : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
 })();
 await bootFase('criaturas e missões');
 
@@ -4062,7 +4082,9 @@ const Inventario = criarInventario({ painel: ui.invPanel, lista: ui.invList, isM
    de tela onde pendurar retículo nem dica de "aperte E". */
 const XRArma = createXrWeapon({ THREE, WeaponRig, arsenal });
 const XRInterage = createXrInteract({
-  THREE, scene, player, state, heightAt, Structures, Car, Heli, arsenal,
+  THREE, scene, player, state, heightAt, Structures, arsenal,
+  // em chamas não há o que oferecer, como em js/interact.js
+  Car: { nearest(p, livre) { const n = Car.nearest(p, livre); if (n.v.semMotor) n.d = Infinity; return n; } }, Heli: { get group() { return Heli.semSustentacao ? null : Heli.group; } },
   getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets,
   /* A MESMA RÉGUA do js/interact.js, e isso é contrato: o marcador diz "dá pra
      usar daqui" e quem resolve a tecla é o outro módulo. Duas réguas = o
@@ -4218,7 +4240,7 @@ const XRUI = createXrUi({
     reaparecer: () => restartMatch(),
     // em partida online o morto fica morto até a rodada acabar
     podeReaparecer: () => !window.__BR_active,
-    licao: () => Chefe.licao,
+    licao: () => Morte.licao(),
     morto: () => Morte.naTela,
     assistir: () => window.__BR_assistir && window.__BR_assistir(),
   },
@@ -4563,7 +4585,9 @@ const ToysRadar = (() => {
       ctx.beginPath(); ctx.arc(x, y, far ? 2.6 : 3.8, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.stroke();
     }
-    if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw);
+    let noLosango = false;
+    for (const b of Bosses) if (b.alive && b.pos() === alvoMissao) noLosango = true;
+    if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw, noLosango);
     if (Eventos) Eventos.pintar(ctx, C, 95, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
   }
@@ -5345,8 +5369,10 @@ function sinalDeVida(dt) {
   _coracao = 0.7 + f * 1.4;   // quanto menos vida, mais depressa
   XRTato.emitir('coracao', { mao: 'left' });
 }
+let letreiroXR = null;   // o sprite do "X ABRIR BAÚ" (js/xr/xrinteract.js): nasce uma vez e volta em cada sessão
 function atualizarHudXR(dt) {
   sinalDeVida(dt);
+  if (!letreiroXR && XRInterage.montado) letreiroXR = scene.getObjectByName('xrInteracaoMarcador').children.find(o => o.isSprite);
   /* PAINEL ABERTO OU ASSISTINDO: sem arma. Ela saía na frente do painel (na
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
@@ -5356,7 +5382,7 @@ function atualizarHudXR(dt) {
     cabeca: camera.getWorldPosition(_xrCabeca),
     /* o aviso central mora no espaço do RIG e persegue a cabeça amortecido:
        precisa dos dois e do passo de tempo (ver o cabeçalho de js/xr/xrhud.js) */
-    rig: XR.rig, camera, dt,
+    rig: XR.rig, camera, dt, letreiro: letreiroXR,
   });
 }
 
@@ -5364,8 +5390,13 @@ function atualizarHudXR(dt) {
    jogador faz. O dono: "o onboarding do jogo é muito confuso" — e, antes, "cadê
    o botão de mira? como eu corro?". Aqui fica só a leitura do jogo. */
 let alvoMissao = null;   // onde a missão está (a estrela do radar); null = sem lugar
+const objetivoDoMorro = criarObjetivoDoMorro();
 function mirarMissao() {
-  if (window.__BR_active || window.__MP_active) { alvoMissao = null; return; }
+  if (player.dead) return;   // morto não está em lugar nenhum: atrás da tela de morte fica o que ele fazia
+  const solo = !window.__BR_active && !window.__MP_active;
+  const m = solo ? objetivoDoMorro({ eu: player.pos, dentro: !!placarDoMorro, alarme: Morro.alarme.ligado, morro: Morro, chefe: Chefe, casa: Structures.favela.montada.chefe }) : null;
+  Missions.noMorro = m;
+  if (m || !solo) { alvoMissao = m && m.alvo; return; }
   alvoMissao = Missions.alvo || alvoDaMissao(Missions.idx, {
     eu: player.pos, inimigos: Missions.idx ? [] : Enemies.list.filter(e => e.alive).map(e => e.group.position),
     bases: Structures.baseSites, torre: Structures.heliSpot, colosso: Boss.pos(), visitante: Alien.pos(),
@@ -5379,6 +5410,7 @@ function lerPassos(plataforma, modo) {
   // levando tiro, ou com a dica da partida na tela: a do tutorial espera
   e.ocupado = state.gameTime - player.lastDamageT < 3
     || (plataforma !== 'quest' && !!bh && bh.style.display === 'block');
+  e.combate = !br && (Morro.alarme.ligado || Chefe.acordado());   // assaltando o morro ninguém lê lição
   e.x = player.pos.x; e.z = player.pos.z; e.velY = player.vel.y; e.noChao = player.onGround;
   e.vel = Math.hypot(player.vel.x, player.vel.z); e.velCorrer = XRAndar.correr;
   e.yaw = _eulerVista.setFromQuaternion(vistaMundo(), 'YXZ').y; e.giro = XR.giro.yaw; e.giroLigado = XR.giro.prefs.modo !== 'desligado';
@@ -5696,15 +5728,15 @@ function voltarAoMenu() {
 }
 
 /* ---- menu: botões + painéis ---- */
-$('btnRetry').addEventListener('click', e => {
-  e.stopPropagation();
+function jogarDeNovo(e) {
   if (!restartMatch()) return;
   // celular nunca trava o ponteiro (ver startGame); no desktop o clique é a
   // janela em que o navegador aceita o pedido de lock
   if (e.isTrusted && !Touch.enabled) {
     try { controls.lock(); } catch (err) { state.lockFailed = true; }
   }
-});
+}
+$('btnRetry').addEventListener('click', e => { e.stopPropagation(); jogarDeNovo(e); });
 $('btnAssistir').addEventListener('click', e => { e.stopPropagation(); if (window.__BR_assistir) window.__BR_assistir(); });
 $('btnDeathMenu').addEventListener('click', e => { e.stopPropagation(); voltarAoMenu(); });
 /* ENTER/ESPAÇO nos botões da morte. A navegação por teclado do menu
@@ -5813,6 +5845,12 @@ function chegouNaSala() {
 }
 $('btnNew').addEventListener('click', e => {
   e.stopPropagation();
+  if (podeRecomecar()) {
+    const certeza = performance.now() < recomecaAte;
+    recomecaAte = certeza ? 0 : performance.now() + 4000;
+    if (certeza) jogarDeNovo(e); else { paintMenu(); setTimeout(paintMenu, 4050); }
+    return;
+  }
   if (state.started) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
   if (window.__MP_lobby) window.__MP_lobby.lembrar(false);
   entrarEmSolo();
@@ -6073,7 +6111,8 @@ noSeed(() => {
     aprendendo: () => Passos.falta(aparelhoEmUso(), 'solo'),   // o primeiro evento espera os primeiros passos
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
     ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
-      || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104) });
+      || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104),
+    emLuta: () => !Morro.dominado && (!!placarDoMorro || Morro.alarme.ligado || Chefe.acordado()) });
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
@@ -6092,8 +6131,10 @@ const Morro = noSeed(() => {
     voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
     avisar, placar: txt => { placarDoMorro = txt; const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
-  for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
-  return G;
+  const s = Structures.chestSpots.find(s => Math.hypot(s.x - bau.x, s.z - bau.z) < 2); let n = -1, porque = '';
+  s.trancado = () => { if (G.dominado) return ''; if (n !== G.restam) { n = G.restam; porque = `BAÚ TRANCADO · FALTAM ${n}`; } return porque; };
+  s.saque = () => saqueDaMansao({ arsenal, inventory });
+  return Object.assign(G, { bau: s });
 });
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
