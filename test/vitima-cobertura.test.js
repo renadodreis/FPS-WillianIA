@@ -29,21 +29,28 @@ const PORT = 4160;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 describe('onde a vítima testa a cobertura', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  let h, host;
+  let h, host, pagina;                       // `pagina`: onde o servidor diz que a vítima está
   before(async () => {
     h = await bootGame({ port: PORT, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
     host = await startBRMatch(h, { serverPort: h.port, flags: { cidade: false } });
+    host.on('playerUpdate', d => { pagina = d.pos; });
+    await h.play(() => { window.__MP.socket.on('playerUpdate', d => { window.__anfitriao = d.pos; }); });
   });
   after(async () => { if (host) host.close(); if (h) await h.close(); });
 
-  /* põe a página em (x, z) e o host em `hp`, com o servidor aceitando os dois */
+  /* põe a página em (x, z) e o anfitrião em `hp`, e espera o servidor aceitar os dois: mudar de lugar assim ele recusa
+     por 1 s seguido antes de aceitar (RECUSA_ANCORA_MS). Com 0,4 s de estados o anfitrião continuava a 540 m, o acerto
+     caía no limite de `fromPos` e o teste lia "a vítima recusou"; passava só quando o pulso de 5 s do harness ajudava */
   async function cena(vx, vz, hp) {
     await h.play((x, z) => {
       window.QA.reset(x, z); window.QA.tick(4);
       const P = window.__MP.player; P.health = 100; P.armor = 0; P.invulnUntil = 0;
     }, vx, vz);
-    for (let i = 0; i < 14; i++) { host.emit('state', { pos: hp, rotY: 0, heldWeapon: 'FUZIL' }); await sleep(30); }
-    await sleep(1100);   // janelas de 1 s do servidor
+    const la = (p, x, z) => p && Math.hypot(p[0] - x, p[2] - z) < 0.5;
+    for (let i = 0; !la(pagina, vx, vz) || !la(await h.play(() => window.__anfitriao), hp[0], hp[2]); i++) {
+      assert.ok(i < 160, 'cenário: em 8 s o servidor não aceitou o lugar dos dois');
+      host.emit('state', { pos: hp, rotY: 0, heldWeapon: 'FUZIL' }); await sleep(50);
+    }
   }
 
   it('(a) mureta na cintura e muro na altura do olho: com a cabeça de fora o tiro entra; com a parede alta, não', async t => {
