@@ -3,9 +3,9 @@
 
    Enche uma grade de 0,25 m com as regras do corpo (game.js): raio 0,42, 1,7 m
    de altura, sobe degrau de até 0,65 m, cai de qualquer altura, corre a 8,6 m/s,
-   pula 1,6 m para cima e, correndo, por cima de um vão. O chão é o `groundAt` do
-   jogo e as paredes são as do jogo; as rotas da favela (`caminhos`) não entram na
-   conta: é por isso que ela serve de prova para elas.
+   pula 1,6 m para cima e, correndo, por cima de um vão, ou desce da beirada devagar,
+   rente à parede. O chão é o `groundAt` do jogo e as paredes são as do jogo; as rotas
+   da favela (`caminhos`) não entram na conta: é por isso que ela serve de prova para elas.
 
    Estado = casa da grade + altura em passos de 0,5 m (a laje e o beco debaixo
    dela são dois estados). O tempo é o do caminho mais curto na grade de 16
@@ -67,7 +67,7 @@ function criarPasseio({ t, paredes, area, pulo = true, fechado = null }) {
         if (bate(X, g, Z)) { beira = true; continue; }
         poe(u, v, g, c + d / VEL, k);
       }
-      if (pulo && beira && par) for (const [dx, dz] of RUMOS) for (let T = 0.05; T < 1.6; T += 0.05) {
+      if (pulo && beira && par) for (const [dx, dz] of RUMOS) for (let T = 0.05; T < 2.4; T += 0.05) {
         const X = x + dx * VEL * T, Z = z + dz * VEL * T, Y = y + V0 * T - G / 2 * T * T;
         if (X < x0 || X > area.x1 || Z < z0 || Z > area.z1) break;
         const g = t.groundAt(X, Z, Y - 0.5);
@@ -77,6 +77,12 @@ function criarPasseio({ t, paredes, area, pulo = true, fechado = null }) {
           break;
         }
         if (bate(X, Y, Z)) break;
+      }
+      if (beira) for (const [dx, dz] of RUMOS) for (let d = 0.5; d < 1.1; d += 0.25) {      // um passo para fora da beirada
+        const u = Math.round((x + dx * d - x0) / P), v = Math.round((z + dz * d - z0) / P), X = x0 + u * P, Z = z0 + v * P, g = t.groundAt(X, Z, y);
+        if (g > y - 0.7 || u < 0 || v < 0 || u >= nx || v >= nz) continue;
+        let livre = true; for (let h = y; livre && h > g; h -= 0.8) livre = !bate(X, h, Z);
+        if (livre && !bate(X, g, Z)) { poe(u, v, g, c + d / 3 + Math.sqrt(2 * (y - g) / G), k); break; }
       }
     }
     const perto = (x, z, y, folga, f) => {
