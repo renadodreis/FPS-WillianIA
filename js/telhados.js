@@ -48,6 +48,10 @@ export function telhadoDaCabana({ x, y, z, flip }) {
   const baixo = d => forro + (borda - d) * CAIMENTO, topo = baixo(0) + TELHA_ESP, a = W / 2 + 0.55;
   const agua = l => emX(x - a, x + a, [[z, baixo(0)], [z, topo], [z + l * beira, baixo(beira) + TELHA_ESP], [z + l * beira, baixo(beira)]]);
   const oitao = xx => emX(xx - 0.06, xx + 0.06, [[z - borda, forro], [z, baixo(0)], [z + borda, forro]]);
+  /* frechal: a parede acaba 11 cm abaixo do forro, e quem olhava pela porta via
+     um risco de céu no alto da parede do fundo */
+  const px = W / 2 + 0.17, pz = D / 2 + 0.17, viga = (x0, x1, z0, z1) => caixa(x + x0, x + x1, y + H + 0.1, forro - 0.16, z + z0, z + z1);
+  const frechal = [viga(-px, px, -pz, 0.34 - pz), viga(-px, px, pz - 0.34, pz), viga(-px, 0.34 - px, -pz, pz), viga(px - 0.34, px, -pz, pz)];
   // a chaminé de js/paredes.js acabava rente à telha: esta a veste e passa 40 cm da cumeeira
   const cx = x + W * 0.28, cz = z - D * 0.18, boca = topo + 0.4;
   return {
@@ -55,6 +59,7 @@ export function telhadoDaCabana({ x, y, z, flip }) {
       malha(TELHA, [agua(1), agua(-1)]),
       malha(CUMEEIRA, [caixa(x - a - 0.04, x + a + 0.04, topo - 0.1, topo + 0.05, z - 0.14, z + 0.14)]),
       malha(TABUA, [oitao(x - W / 2), oitao(x + W / 2)]),
+      malha(MADEIRA, frechal),
       malha(PEDRA, [caixa(cx - 0.26, cx + 0.26, forro, boca, cz - 0.26, cz + 0.26), caixa(cx - 0.32, cx + 0.32, boca - 0.16, boca, cz - 0.32, cz + 0.32)]),
     ],
     clima: [{ x0: x - a, x1: x + a, z0: z - beira, z1: z + beira, roofY: forro }],

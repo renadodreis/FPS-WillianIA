@@ -70,7 +70,7 @@ async function medir() {
     const { s } = w, chao = MP.heightAt(s.x, s.z), tudo = malha(w.tudo), telha = malha(w.telha);
     const topo = (x, z) => { const h = bate(telha, o.set(x, chao + 30, z), BAIXO); return h ? h.point.y : null; };
     if (s.type === 'cabana') {
-      const cx = new T.Box3().setFromBufferAttribute(telha.geometry.attributes.position), r = { x: s.x, z: s.z, cai: 99, naSala: 0, salas: 0 };
+      const cx = new T.Box3().setFromBufferAttribute(telha.geometry.attributes.position), r = { x: s.x, z: s.z, cai: 99, naSala: 0, salas: 0, pelaPorta: 0, ceu: 0 };
       // a telha cai do meio para as duas beiras (a cumeeira é ao longo de x)
       for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) { const x = cx.min.x + (cx.max.x - cx.min.x) * f, m = topo(x, s.z + 0.2); for (const z of [cx.min.z + 0.05, cx.max.z - 0.05]) r.cai = Math.min(r.cai, m - topo(x, z)); }
       // da sala olha-se para cima: o que se vê é o forro, nunca a telha
@@ -79,6 +79,14 @@ async function medir() {
         const a = bate(tudo, o, CIMA, 6), t = bate(telha, o, CIMA, 6);
         if (!a || a.point.y > chao + 4.2) continue;           // fora da sala
         r.salas++; if (t && t.distance < a.distance + 1e-4) r.naSala++;
+      }
+      // de fora, pela porta (fachada +z), para o alto da parede do fundo: a parede acabava 11 cm abaixo do forro
+      const fundo = bate(tudo, o.set(s.x + 0.3, chao + 1.5, s.z), d.set(0, 0, -1), 4).distance;
+      for (const L of [3, 4.5, 6, 8]) for (let i = -4; i <= 4; i++) for (let h = 2.6; h < 3.05; h += 0.01) {
+        const x = s.x + i * 0.1, z = s.z + fundo + L;
+        o.set(x, MP.heightAt(x, z) + 1.62, z); d.set(x, chao + h, s.z - fundo).sub(o);
+        if (o.y + d.y * L / (L + 2 * fundo) > chao + 2.4) continue;                 // por cima da verga
+        r.pelaPorta++; if (!bate(tudo, o, d.normalize(), 30)) r.ceu++;
       }
       r.balas = balas({ tudo, telha }, chao + 3.5);
       out.cabanas.push(r); continue;
@@ -126,13 +134,15 @@ describe('telhados do campo: a cabana e a torre de vigia desenhadas', { skip: !C
     before(async () => { const h = await bootGame({ port, worldSeed: semente }); try { r = await h.play(medir); r.erros = h.pageErrors; } finally { await h.close(); } });
     const mostra = (t, l) => t.diagnostic(JSON.stringify(l));
 
-    it('cabana: a telha cai para as beiras e não aparece dentro da sala', t => {
-      mostra(t, r.cabanas.map(({ cai, naSala, salas }) => ({ cai: +cai.toFixed(2), naSala, salas })));
+    it('cabana: a telha cai para as beiras, não aparece dentro da sala, e o forro fecha com a parede', t => {
+      mostra(t, r.cabanas.map(({ cai, naSala, salas, ceu, pelaPorta }) => ({ cai: +cai.toFixed(2), naSala, salas, ceu, pelaPorta })));
       assert.equal(r.cabanas.length, 6);
       for (const c of r.cabanas) {
         assert.ok(c.salas > 60, `sala mal amostrada: ${JSON.stringify(c)}`);
         assert.ok(c.cai > 0.8, `a cumeeira está ${c.cai.toFixed(2)} m acima da beira em (${c.x}, ${c.z}): telhado virado`);
         assert.equal(c.naSala, 0, `telha dentro da sala em (${c.x}, ${c.z})`);
+        assert.ok(c.pelaPorta > 100, `olhares pela porta de menos: ${c.pelaPorta}`);
+        assert.equal(c.ceu, 0, `de fora, ${c.ceu} de ${c.pelaPorta} olhares pela porta veem o céu entre a parede e o forro`);
       }
     });
     it('torre: quem está no tampo vê e é visto, e pula sem enfiar o olho na telha', t => {
