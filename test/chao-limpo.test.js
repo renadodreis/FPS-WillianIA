@@ -17,8 +17,9 @@
         O mesmo pedaço é refeito SEM ela, e toda lâmina que perdeu mais de um
         décimo da altura tem de estar a 1,6 m do que está desenhado — do
         triângulo, ou do contorno (casca convexa dos vértices) de quem tem vão
-        no meio —, debaixo dele (o avesso do vulcão), ou no chão batido da boca
-        do portão de uma base;
+        no meio —, debaixo dele (o avesso do vulcão), ou no chão batido: a boca
+        do portão de uma base e, com a favela no mapa, o morro dela (os `nus` do
+        relevo, só do lado de lá da estrada);
      3. o pátio da base é terra, e não um campo verde pelado;
      4. árvore, pedra e cacto, pelos vértices do modelo desenhado: nenhum
         dentro de construção, e nenhuma árvore com um pé a mais de 30 cm no ar;
@@ -174,6 +175,9 @@ async function medir(vaos) {
     }
     return dentro;
   });
+  /* o morro da favela é chão batido entre as casas; do outro lado da pista, não */
+  const { favela, pista } = MP.heightAt, noMorro = (x, z) => !!favela && !((pista.em(x, z) || {}).lado < 0)
+    && favela.nus.some(q => Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)) <= LIMITE);
   /* as bases: os muros, e o verde do chão do pátio (o canal G menos o maior dos outros dois, no vértice mais verde) */
   const P = G.terrainMesh.geometry.attributes.position, K = G.terrainMesh.geometry.attributes.color;
   const bases = cascas.filter(c => c.nome === 'base').map(({ x, z, pontos }) => {
@@ -204,7 +208,7 @@ async function medir(vaos) {
       if (teto(l[0], l[1], l[2]) >= 0) r.dentroSem++; else if (atravessa(l) >= 0) r.furaSem++;
       if ((alturas.get(l[0] * 4096 + l[2]) || 0) > l[4] * 0.9) continue;
       r.mudou++;
-      if (perto(l[0], l[1], l[2]) || noContorno(l[0], l[2]) || bases.some(b => Math.abs(l[0] - b.x) < 5.2 && l[2] > b.z1 && l[2] < b.z1 + 6)) continue;
+      if (perto(l[0], l[1], l[2]) || noContorno(l[0], l[2]) || noMorro(l[0], l[2]) || bases.some(b => Math.abs(l[0] - b.x) < 5.2 && l[2] > b.z1 && l[2] < b.z1 + 6)) continue;
       nota('campo', l[0], l[2]);
     }
     if (++n % 50 === 0) await new Promise(f => setTimeout(f, 0));
