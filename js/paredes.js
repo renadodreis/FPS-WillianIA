@@ -1089,14 +1089,15 @@ export function paredeDoCofre(interiores, centro) {
 
 /* ---------------- o mundo sólido inteiro ----------------
    `rng` é opcional (padrão: rngEstruturas(worldSeed)); existe para o teste
-   de paridade provar que um consumo a mais em UM dos lados aparece. */
-export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL, CITY, rng }) {
+   de paridade provar que um consumo a mais em UM dos lados aparece. `plano`,
+   de quem já o tem (o servidor, da frota): a planta não é sorteada de novo. */
+export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL, CITY, rng, plano: pronto }) {
   for (const [nome, fn] of [['heightAt', heightAt], ['slopeAt', slopeAt]])
     if (typeof fn !== 'function') throw new Error(`construirMundoSolido: ${nome} ausente`);
   if (!Number.isFinite(WATER_LEVEL)) throw new Error('construirMundoSolido: WATER_LEVEL ausente');
   if (!CITY || !Number.isFinite(CITY.x) || !Number.isFinite(CITY.z)) throw new Error('construirMundoSolido: CITY ausente');
   const semente = sementeNormalizada(worldSeed);
-  const plano = planejarEstruturas({ rng: rng || rngEstruturas(semente), heightAt, slopeAt, WATER_LEVEL, CITY });
+  const plano = pronto || planejarEstruturas({ rng: rng || rngEstruturas(semente), heightAt, slopeAt, WATER_LEVEL, CITY });
   const pista = pistaDoRelevo(heightAt);
   const paredes = [], origens = [];
   const add = (parede, origem) => { paredes.push(parede); origens.push(origem); };
