@@ -341,10 +341,11 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     const ate = Math.min(60, Structures.rayHit(_a, _b, 60));
     _b.multiplyScalar(ate).add(_a);
     e.group.updateMatrixWorld();
-    cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, 1 - (e.avisoAte - agora) / e.arma.aviso);
+    _c.set(player.pos.x, player.pos.y + 1.62 - 0.58 * (player.crouchT || 0), player.pos.z);
+    cena.reta(_a.set(0, 0.075, 0.8).applyMatrix4(e.corpo.ossos[13]).applyMatrix4(e.group.matrixWorld), _b, _c, 1 - (e.avisoAte - agora) / e.arma.aviso);
   };
   function vigiar(t) {
-    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (!S.fase) avisar({ titulo: 'A MANSÃO DO DONO DO MORRO', sub: 'ele espera no andar de cima, de colete', cor: OURO }); }
+    if (!S.chegou && naCasa(REDOR_M)) { S.chegou = true; if (!S.fase) avisar({ titulo: 'MANSÃO DO CHEFE', sub: 'o dono do morro espera no andar de cima, de colete', cor: OURO }); }
     if (!S.fase && !player.dead && !state.flying && (naCasa(0) || naSacada() || restam() <= 1)) acordar();
     if (!S.visto && e.corpo.visto && plano(player.pos, pe) < 90) {
       _a.set(player.pos.x, player.pos.y + 1.6, player.pos.z);
@@ -386,7 +387,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
    A reta da mira, a granada com o anel dela e os cacos do colete. Duas malhas instanciadas,
    invisíveis fora de uso: a que acende (cor acima do branco, que o brilho do pós espalha;
    nenhuma luz) e a que pega a luz do dia. */
-const GOMOS = 30, PONTEIRO = 18, CACOS = 22;
+const GOMOS = 30, PONTEIRO = 18, CACOS = 22, CORTES = [-99, -10, -4.5, -2, -0.8, 0.8, 2, 4.5, 10, 99];      // m, ao longo da reta, a partir de onde ela passa mais perto do olho
 function criarCena({ scene, csmMat, sorte }) {
   const criar = (nome, geo, mat, n) => {
     const m = new THREE.InstancedMesh(geo, mat, n);
@@ -397,20 +398,26 @@ function criarCena({ scene, csmMat, sorte }) {
   const [luz, solido] = noSeed(() => {
     const lataria = new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.7 }); csmMat(lataria);
     const s = criar('chefe:solido', new THREE.IcosahedronGeometry(1, 0), lataria, CACOS + 1); s.castShadow = true;
-    return [criar('chefe:luz', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), GOMOS + PONTEIRO + 3), s];
+    return [criar('chefe:luz', new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), GOMOS + PONTEIRO + 1 + CORTES.length), s];
   });
-  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler();
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _z = new THREE.Vector3(0, 0, 1), _y = new THREE.Vector3(0, 1, 0), _e = new THREE.Euler(), _d = new THREE.Vector3();
   const caco = Array.from({ length: CACOS }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), g: new THREE.Vector3(), w: 0, vida: 0, ouro: true, tam: 0, chao: 0 }));
   let vivos = 0;
   function por(m, r, g, b) { const i = m.count++; m.setMatrixAt(i, _m.compose(_p, _q, _s)); m.instanceColor.setXYZ(i, r, g, b); }
   function limpar() { luz.count = solido.count = 0; }
-  /* k: 0 quando ele ergue a arma, 1 quando atira. Engrossa, e pisca no fim */
-  function reta(a, b, k) {
-    const d = _s.copy(b).sub(a).length(); if (d < 0.1) return;
-    _q.setFromUnitVectors(_z, _s.divideScalar(d)); _p.copy(a).add(b).multiplyScalar(0.5);
-    const g = 0.012 + 0.016 * k, f = k > 0.7 && Math.sin(k * 90) < 0 ? 0.35 : 1; _s.set(g, g, d);
-    por(luz, (3 + 9 * k) * f, 0.25 * f, 0.12 * f);
-    _p.copy(b); _s.setScalar(0.05 + 0.05 * k); por(luz, 9 * f, 0.6 * f, 0.3 * f);
+  /* k: 0 quando ele ergue a arma, 1 quando atira. Engrossa, e pisca no fim. Em trechos que
+     afinam perto do `olho`: inteira, a que vem para o jogador era uma faixa de 70 px na tela.
+     O ponto em que ela bate é a primeira peça */
+  function reta(a, b, olho, k) {
+    const f = k > 0.7 && Math.sin(k * 90) < 0 ? 0.35 : 1, L = _d.copy(b).sub(a).length(); if (L < 0.1) return;
+    _p.copy(b); _q.identity(); _s.setScalar(0.05 + 0.05 * k); por(luz, 9 * f, 0.6 * f, 0.3 * f);
+    _q.setFromUnitVectors(_z, _d.divideScalar(L));
+    const ao = _p.copy(olho).sub(a).dot(_d), fora = Math.sqrt(Math.max(0, _p.lengthSq() - ao * ao)), g = 0.012 + 0.016 * k;
+    for (let i = 0; i < CORTES.length - 1; i++) {
+      const de = Math.max(0, ao + CORTES[i]), ate = Math.min(L, ao + CORTES[i + 1]); if (ate - de < 0.01) continue;
+      const w = g * Math.min(1, Math.max(0.15, Math.hypot(fora, (de + ate) / 2 - ao) / 6));
+      _p.copy(a).addScaledVector(_d, (de + ate) / 2); _s.set(w, w, ate - de); por(luz, (3 + 9 * k) * f, 0.25 * f, 0.12 * f);
+    }
   }
   /* anel no raio do estouro, e por dentro o que fecha com o tempo que falta */
   function granada(p, para, raio, k, giro) {

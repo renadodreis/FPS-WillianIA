@@ -30,13 +30,20 @@ async function palco(op = {}) {
   P.titulos = () => P.avisos.map(a => a.titulo);
   return P;
 }
-/* o que está desenhado na malha que acende: a reta é a primeira peça, o ponto dela a segunda */
+/* o que está desenhado na malha que acende: o ponto em que a reta bate é a primeira peça, e
+   a seguir vêm os trechos dela. `grossa`: em graus, a largura do que passa mais perto do olho */
 function reta(P) {
-  const luz = P.C.malhas[0], m = new P.THREE.Matrix4();
+  const luz = P.C.malhas[0], m = new P.THREE.Matrix4(), e = m.elements, olho = P.player.pos.clone(), q = new P.THREE.Vector3(), z = new P.THREE.Vector3(); olho.y += 1.62;
   if (!luz.visible || luz.count < 2) return null;
-  luz.getMatrixAt(0, m); const e = m.elements, comprida = Math.hypot(e[8], e[9], e[10]);
+  let comprida = 0, grossa = 0;
+  for (let i = 1; i < luz.count; i++) {
+    luz.getMatrixAt(i, m); const L = Math.hypot(e[8], e[9], e[10]), w = Math.hypot(e[0], e[1], e[2]);
+    if (Math.abs(w - Math.hypot(e[4], e[5], e[6])) > 1e-4) break;                             // daí em diante é o anel da granada
+    q.setFromMatrixPosition(m).sub(olho); z.set(e[8], e[9], e[10]).divideScalar(L); comprida += L;
+    q.addScaledVector(z, Math.max(-L / 2, Math.min(L / 2, -q.dot(z)))); grossa = Math.max(grossa, w / q.length() * 180 / Math.PI);
+  }
   if (comprida < 0.5) return null;
-  luz.getMatrixAt(1, m); return { fim: new P.THREE.Vector3().setFromMatrixPosition(m), comprida };
+  luz.getMatrixAt(0, m); return { fim: new P.THREE.Vector3().setFromMatrixPosition(m), comprida, grossa };
 }
 
 describe('O dono do morro', () => {
@@ -73,7 +80,7 @@ describe('O dono do morro', () => {
       const P = await palco({ semente: 3 }), p = P.C.e.group.position; P.em(PORTA); let aviso = null, tiros = 0, lado = 1, avisos = 0;
       P.andar(45, (t, dt) => {
         const r = reta(P), novo = P.tracos.length > tiros && P.tracos[tiros];
-        if (r) { if (!aviso) aviso = { desde: t }; aviso.fim = r.fim; aviso.em = t; }
+        if (r) { if (!aviso) aviso = { desde: t }; aviso.fim = r.fim; aviso.em = t; assert.ok(r.grossa < 0.8, `a reta que vem para o olho tem ${r.grossa.toFixed(1)}° de largura na tela`); }
         else if (novo && aviso) {
           avisos++; assert.ok(aviso.em - aviso.desde > 0.85 && t - aviso.em < 0.1, `avisou por ${(aviso.em - aviso.desde).toFixed(2)} s`);
           const graus = novo.b.clone().sub(novo.a).angleTo(aviso.fim.sub(novo.a)) * 180 / Math.PI; assert.ok(graus < 6.5, `a bala saiu a ${graus.toFixed(1)}° da reta`);

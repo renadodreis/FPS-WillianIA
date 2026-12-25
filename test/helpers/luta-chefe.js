@@ -4,7 +4,10 @@
    As armas são as do game.js: fuzil de 26 de dano, 690 tiros por minuto, pente de 30 e
    1,55 s de recarga; vida 100 que volta 14 por segundo depois de 5 s sem dano.
 
-   `parado: true` é o jogador que não sai do lugar: ele tem de perder. */
+   `parado: true` é o jogador que não sai do lugar: ele tem de perder.
+
+   `piloto()` põe o mesmo jogador no jogo de verdade, no navegador: a cabeça é a mesma, e
+   as pernas e a mão são as do game.js (velocidade, gatilho, câmera, pente e recarga). */
 'use strict';
 const { importar } = require('./pve-mundo');
 const { noMorro } = require('./morro-node');
@@ -53,6 +56,7 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
   const pisa = (x, z, y) => { const g = P.groundAt(x, z, y + 0.1); return Math.abs(g - y) < 0.66 ? g : null; };
   function anda(dx, dz, vel, dt) {
     const d = Math.hypot(dx, dz); if (d < 1e-6) return 0;
+    if (P.pernas) return P.pernas(dx / d, dz / d, Math.min(vel, d / dt), dt, F);
     const x0 = pos.x, z0 = pos.z, k = Math.min(1, vel * dt / d);
     prova.set(pos.x + dx * k, pos.y, pos.z + dz * k); S.collide(prova, RAIO, 1.7);
     let g = P.groundAt(prova.x, prova.z, pos.y + 0.1);
@@ -91,7 +95,7 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
 
   let golpes = P.golpes.length, ultimoDano = -99, estouros = P.estouros.length, burst = 0;
   const passar = (t, dt) => {
-    if (player.dead) return false;
+    if (player.dead) { if (!F.morreu) { F.morreu = true; F.fim = t; } return false; }
     if (C.acordado() && !(F.acordou >= 0)) F.acordou = t;
     if (F.fases[F.fases.length - 1] !== C.fase) { F.fases.push(C.fase); }
     if (F.lugares[F.lugares.length - 1] !== C.lugar) F.lugares.push(C.lugar);
@@ -101,7 +105,7 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
     F.minVida = Math.min(F.minVida, player.health);
     if (player.health <= 0) { player.dead = true; F.morreu = true; F.fim = t; return false; }
     if (!chefe.alive) { F.venceu = true; F.fim = t; return false; }
-    if (t - ultimoDano > 5) player.health = Math.min(VIDA, player.health + 14 * dt);
+    if (!P.mao && t - ultimoDano > 5) player.health = Math.min(VIDA, player.health + 14 * dt);
 
     /* ---- olhos ---- */
     const veChefe = ve(chefe);
@@ -118,7 +122,8 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
     /* ---- mão ---- */
     if (J.recarrega && t >= J.recarrega) { J.recarrega = 0; J.pente = FUZIL.pente; }
     let atirando = false;
-    if (quem && !J.recarrega && !J.esconde && t - J.desde > reacao) {
+    if (P.mao) atirando = P.mao(quem && !J.esconde && t - J.desde > reacao ? quem : null, erro * (J.correu ? 1.35 : 1), J, F, r);
+    else if (quem && !J.recarrega && !J.esconde && t - J.desde > reacao) {
       atirando = true;
       if (t >= J.tiro) {
         J.tiro = t + FUZIL.intervalo; if (++J.serie >= 9) { J.serie = 0; J.tiro += 0.28; }
@@ -182,4 +187,59 @@ function lutar(P, { erro = 2.4, reacao = 0.35, desvio = 0.3, semente = 1, parado
   F.restava = Math.max(0, chefe.health) + Math.max(0, chefe.colete);
   return F;
 }
-module.exports = { noChefe, lutar, FUZIL };
+
+/* roda na página (test/helpers/harness.js): `Piloto.lutar(op)` joga uma luta inteira */
+function pilotoNaPagina() {
+  const { G, MP } = window.QA, T = MP.THREE, player = MP.player, fala = { x: 0, z: 0, vel: 0 }, prova = new T.Vector3(), alvo = new T.Vector3(), giro = new T.Quaternion(), eixo = new T.Vector3();
+  const amort = dt => Math.exp(-11 * dt);                 // o quanto o playerUpdate freia num quadro sem tecla
+  function mundo() {
+    const P = { player, C: G.Chefe, S: G.Structures, G: G.Morro, THREE: T, groundAt: MP.groundAt, golpes: [], estouros: [], tiro: { pos: new T.Vector3(), t: 0 }, get t() { return G.state.gameTime; } };
+    let mirou = 0, erroX = 0, erroY = 0, pausa = 0, pente = -1, serie = 0;
+    /* a velocidade que, depois do freio, dá o passo pedido; quem bate em parede e quem cai é o jogo que diz */
+    P.pernas = (x, z, vel, dt, F) => {
+      const p = player.pos, feito = fala.vel ? Math.hypot(p.x - fala.x, p.z - fala.z) / (fala.vel * dt) : 1;
+      let k = vel * dt;
+      prova.set(p.x + x * k, p.y, p.z + z * k); P.S.collide(prova, player.radius, 1.7);
+      if (P.groundAt(prova.x, prova.z, p.y + 0.1) < p.y - 1.2) {
+        k += 0.35; prova.set(p.x + x * k, p.y, p.z + z * k); P.S.collide(prova, player.radius, 1.7);
+        if (P.groundAt(prova.x, prova.z, p.y + 0.1) < p.y - 0.66) return 0;
+      }
+      player.vel.x = x * k / dt / amort(dt); player.vel.z = z * k / dt / amort(dt); F.passos += vel * dt * Math.min(1, feito);
+      fala.x = p.x; fala.z = p.z; fala.vel = vel; fala.anda = true;
+      return feito;
+    };
+    /* a mira cai em volta do peito, com o erro da mão; outro erro a cada tiro */
+    P.mao = (quem, erro, J, F, r) => {
+      const arma = G.arsenal[G.gunIndex], t = G.state.gameTime, gauss = () => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2832 * r());
+      if (pente >= 0 && arma.mag < pente) { F.tiros += pente - arma.mag; if (++serie >= 9) { serie = 0; pausa = t + 0.28; } mirou = 0; }
+      pente = arma.mag; J.recarrega = arma.reloading ? 1 : 0; F.reserva = arma.reserve;
+      if (!mirou) { mirou = 1; erroX = gauss() * erro * Math.PI / 180; erroY = gauss() * erro * 0.6 * Math.PI / 180; }
+      const c = MP.camera, p = quem ? quem.group.position : null;
+      if (p) {
+        c.position.set(player.pos.x, player.pos.y + 1.62, player.pos.z); c.lookAt(alvo.set(p.x, p.y + 1.25 * quem.group.scale.y / 0.8333, p.z));
+        c.quaternion.premultiply(giro.setFromAxisAngle(eixo.set(0, 1, 0), erroX)).multiply(giro.setFromAxisAngle(eixo.set(1, 0, 0), erroY)); c.updateMatrixWorld(true);
+      }
+      G.mouse.aiming = !!p && P.deMira; G.mouse.shooting = !!p && t >= pausa;
+      if (!p && !arma.reloading && arma.mag < 22 && arma.reserve > 0) MP.justPressed.add('KeyR');
+      return !!p && !arma.reloading;
+    };
+    P.andar = (ate, passar) => {
+      const dt = 1 / 60, t0 = P.t; let anel = false;
+      while (P.t - t0 < ate) {
+        const antes = player.health + player.armor; fala.anda = false;
+        if (passar(P.t, dt) === false) break;
+        if (!fala.anda) fala.vel = player.vel.x = player.vel.z = 0;      // quem solta a tecla na beira da escada não escorrega 40 cm para fora dela
+        G.tick(dt);
+        const caiu = antes - player.health - player.armor; if (caiu > 0.5) P.golpes.push([P.t, caiu, 'alguem']);
+        if (anel && !P.C.granada.viva) P.estouros.push({ t: P.t }); anel = P.C.granada.viva;
+        if (P.cada && P.cada(P.t) === false) break;
+      }
+      G.mouse.shooting = G.mouse.aiming = false;
+    };
+    return P;
+  }
+  window.Piloto = { mundo, lutar };
+}
+/* o que injetar: as funções daqui, como texto */
+const piloto = () => `const FUZIL = ${JSON.stringify(FUZIL)}, ANDA = ${ANDA}, MIRA = ${MIRA}, RAIO = ${RAIO}, VIDA = ${VIDA};\n${sorteio}\n${acerta}\n${lutar}\n(${pilotoNaPagina})();`;
+module.exports = { noChefe, lutar, piloto, FUZIL };
