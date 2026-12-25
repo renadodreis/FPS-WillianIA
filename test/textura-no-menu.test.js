@@ -44,9 +44,8 @@ describe('textura de shader sobe no menu', { skip: !CHROME && 'Chrome não encon
       return { lidas, porSubir: [...porSubir], quadros: R.info.render.frame };
     });
     t.diagnostic(`${JSON.stringify(Object.fromEntries(Object.entries(r.lidas).map(([k, v]) => [k, v.length])))}; por subir: ${r.porSubir.join(', ') || 'nenhuma'}`);
-    for (const k of ['uSolo', 'uTelhas', 'uBonecos', 'uNomes']) assert.ok(r.lidas[k], `cenário: nenhum shader da cena lê ${k}`);
-    // a de cada TIPO de inimigo (js/corpos.js: 44 × 8 pixels) nasce vazia e sobe com o primeiro dele
-    assert.deepEqual(r.porSubir.filter(q => !q.endsWith(': uCorpos')), [], 'texturas que ficaram para o meio da partida');
+    for (const k of ['uSolo', 'uTelhas', 'uBonecos', 'uNomes', 'uCorpos']) assert.ok(r.lidas[k], `cenário: nenhum shader da cena lê ${k}`);
+    assert.deepEqual(r.porSubir, [], 'texturas que ficaram para o meio da partida');
   });
 
   it('o primeiro jogador que aparece não cria textura nenhuma na placa', async t => {

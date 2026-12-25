@@ -682,6 +682,9 @@ function criar(scene, csmMat) {
         const sombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
         sombra.onBeforeCompile = sh => { sh.uniforms.uCorpos = E.uCorpos; shaderDaSombra(sh); };
         sombra.customProgramCacheKey = () => 'inimigosSombra';
+        /* é aqui que o aquecimento do menu acha a textura (js/prewarm.js), como em js/bonecos.js: sem isto a de cada
+           espécie era criada na placa no quadro em que o primeiro bicho dela aparecia */
+        mat.uniforms = sombra.uniforms = { uCorpos: E.uCorpos }; crescer(E, 1);
         const m = E.malha = new THREE.Mesh(g, mat);
         m.name = 'inimigos:' + especie; m.frustumCulled = false; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = sombra;
         /* a sombra é do contorno, e só de quem está perto (as primeiras linhas): fivela e
@@ -724,12 +727,13 @@ function criar(scene, csmMat) {
       if (E.miudas) { E.miudas.visible = pertos > 0 && !juntas; E.miudas.geometry.instanceCount = pertos + chefe; }
       if (E.chefe) { E.chefe.visible = chefe > 0; E.chefe.geometry.setDrawRange(0, executivo ? T.chefe : T.gente); }      // com Executivo à vista, o rosto e as mãos já vão no comando de todos
     }
-    function crescer(E) {
-      if (E.lista.length <= E.linhas) return;
-      E.linhas = Math.max(E.lista.length, E.linhas * 2, 8);
+    function crescer(E, n = E.lista.length) {
+      if (n <= E.linhas) return;
+      E.linhas = Math.max(n, E.linhas * 2, 8);
       if (E.uCorpos.value) E.uCorpos.value.dispose();
       E.dados = new Float32Array(COLUNAS * E.linhas * 4);
       E.uCorpos.value = noSeed(() => new THREE.DataTexture(E.dados, COLUNAS, E.linhas, THREE.RGBAFormat, THREE.FloatType));
+      E.uCorpos.value.needsUpdate = true;
     }
     /* os primeiros quadros (menu) desenham as quatro espécies com zero instâncias:
        é o que linka o programa da SOMBRA, que o prewarm não alcança — senão ele
