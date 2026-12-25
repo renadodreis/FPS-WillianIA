@@ -728,8 +728,10 @@ let prewarmBusy = false, prewarmNextAt = 0;
    luz da granada, city-destruction-client.js). Luz nova num desses lugares
    muda a conta: test/luzes-sem-recompilar mede. */
 const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff, 0)));
-const contagens = (nome, alvo, extras) => extras.map(k => ({ id: nome + k, familia: nome, luzes: luzesDeAquecer.slice(0, k), alvo }));
-const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 2]), vr: contagens('vr', () => null, [0, 4, 2]) };
+const contagens = (nome, alvo, extras, prova) => extras.map(k => ({ id: nome + k, familia: nome, luzes: luzesDeAquecer.slice(0, k), alvo, prova }));
+const provaDoPos = noSeed(() => composer.readBuffer.clone()); provaDoPos.setSize(1, 1);
+const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 2], provaDoPos), vr: contagens('vr', () => null, [0, 4, 2]) };
+AQUECER.pos[2].estreiam = () => scene.getObjectByName('cidadeDestruida').children.filter(o => o.isMesh);
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
