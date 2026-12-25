@@ -95,7 +95,7 @@ export function criarFavela({ base, pista }) {
     for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || e.d > beira) { x0 = Math.max(x0, x); break; } }
     nus.push({ x0, x1: 537.4, z0: z, z1 });
   }
-  return { FAVELA: F, y0, altura, serra, dentro, nus };
+  return { FAVELA: F, y0, altura, serra, dentro, nus, pista };
 }
 
 /* ---------------- a planta ---------------- */
@@ -473,7 +473,7 @@ function fazerLugares(O, C) {
     caixa(x0, x0 + 0.12, y + h, y + h + 0.9, z0, z1, 'mureta'); caixa(x0 + 0.12, x1, y + h, y + h + 0.9, z0, z0 + 0.12, 'mureta');
     caixa(x1 - 0.12, x1, y + h, y + h + 0.9, z0 + 0.12, z1, 'mureta'); caixa(x0 + 0.12, x1 - 1.2, y + h, y + h + 0.9, z1 - 0.12, z1, 'mureta');
     marcos.mirante = { x0: 520.1, x1: 530, z0: -37.6, z1: -25.4, y: O.y0 + T, torre: { x0, x1, z0, z1, y: O.y0 + T + h } };
-    marcos.torrePe = r.pe; marcos.torre = trilha('escada', r.pe, r.topo, ponto((x0 + x1) / 2, (z0 + z1) / 2, y + h)); }
+    marcos.torrePe = r.pe; marcos.torre = trilha('escada', r.pe, r.topo, ponto(x1 - 0.6, z1 - 0.9, y + h), ponto((x0 + x1) / 2, (z0 + z1) / 2, y + h)); }
 
   /* O BAILE: o paredão de som corta o alto do norte ao meio, e o palco olha para o portão */
   caixa(527.9, 534.4, T - 0.4, T + 3, -25.4, -24.4, 'som'); caixa(529.2, 533.2, T - 0.4, T + 0.5, -24.4, -22.2, 'palco'); piso(529.2, 533.2, -24.4, -22.2, T + 0.5);
@@ -483,10 +483,11 @@ function fazerLugares(O, C) {
   /* COBERTURA nos lugares largos: jérsei de concreto, tonel e entulho na altura do peito */
   const B = [[467.6, 468.3, 20.15, 21.7], [473, 473.7, 23.25, 24.85], [479.7, 480.4, 20.15, 21.7],
     [455.2, 457.4, 20.9, 21.5], [453.6, 454.2, 15, 17.2], [457.2, 457.8, 37.6, 39.4], [464.3, 466.3, 43.2, 43.8],
-    [487.4, 489, 66, 66.7], [494.6, 495.3, 69.6, 71.4], [488.6, 489.3, 76.4, 78.2], [494, 495.6, 79.6, 80.3],
-    [520.9, 522.2, 57.4, 58], [517.9, 519.2, 81.6, 82.2], [533.3, 534.9, 75.4, 76],
+    [488.8, 490.4, 66.2, 66.9], [495.8, 496.5, 71.2, 73], [488.6, 489.3, 76.4, 78.2], [494, 495.6, 79.6, 80.3],
+    [520.9, 522.2, 57.4, 58], [517.9, 519.2, 81.6, 82.2], [530.8, 532.4, 75.4, 76],
     [524.6, 526.4, -12.4, -11.8], [528.4, 529, -20.6, -18.8], [533, 534.8, -15.2, -14.6], [523, 523.6, -7.4, -5.6], [529.4, 531.2, -5.4, -4.8]];
   for (const [x0, x1, z0, z1] of B) { const r = Math.max(0, frenteEm(z0) - x0, frenteEm(z1) - x0); bloco(x0 + r, x1 + r, z0, z1, 1.05); }   // no largo, o recuo da pista
+  marcos.largo = { x0: 445, x1: 458.6, z0: 21.55, z1: 24.2, y: O.y0 + O.chao(457.3, 22.5) };      // por onde o carro chega até a escadaria
   return { marcos, frades, paredao };
 }
 
@@ -578,12 +579,12 @@ function erguerMansao(O, C) {
     const hall = ponto(527, 24.8, g), pe1 = ponto(531.9, 29.2, g), sala = ponto(527.4, 25.2, f1), centro = ponto(527.4, 28.8, f1), corredor = ponto(526.3, 18.2, f1);
     const porta = ponto(523.8, 24.8), portaoN = ponto(534.9, 2.2), portaoS = ponto(532.7, 47.8), jardim = ponto(524.4, 47.6), patio = ponto(524.3, 38.2), frente = ponto(524.1, 6.5);
     trilha('chao', porta, hall, ponto(531.9, 24.8, g), pe1, e1.pe); trilha('escada', e1.pe, e1.topo);
-    trilha('chao', e1.topo, ponto(535.1, 18.2, f1), corredor, ponto(527.4, 19.4, f1), ponto(527.4, 22.6, f1), sala, centro);
+    trilha('chao', e1.topo, ponto(535.1, 18.2, f1), corredor, ponto(527.4, 19.4, f1), ponto(527.4, 22.6, f1), sala, centro, ponto(532.2, 29.9, f1), ponto(534.8, 32.2, f1));
     trilha('chao', portaoN, ponto(534.4, 6.5), ponto(530.4, 9.4), ponto(530.4, 11.2), ponto(530.4, 16, g), ponto(526.75, 17.9, g), ponto(526.75, 21.4, g), hall);
-    trilha('chao', ponto(530.4, 9.4), frente, ponto(524.1, 9.6), ponto(521.3, 11.2), ponto(521.3, 14.6), porta, ponto(524.25, 31), patio, ponto(524.4, 41), jardim, portaoS);
+    trilha('chao', ponto(530.4, 9.4), frente, ponto(524.1, 11.1), ponto(521.2, 11.1), ponto(521.2, 24.8), porta, ponto(524.2, 31), patio, ponto(524.4, 41), ponto(522.5, 42.9), ponto(522.5, 45), jardim, portaoS);
     trilha('chao', patio, ponto(527.6, 37.2), ponto(527.6, 33, g), ponto(528.5, 31.6, g), ponto(528.5, 28.8, g), pe1);
     trilha('escada', ponto(524.4, 41), e3.pe, e3.topo); const sacada = ponto(523.7, 19.4, f1);
-    trilha('chao', e3.topo, ponto(523.4, 31.6, f1), ponto(523.7, 25.2, f1), sala); trilha('chao', ponto(523.7, 25.2, f1), sacada);
+    trilha('chao', e3.topo, ponto(523, 31.9, f1), ponto(523.7, 25.2, f1), sala); trilha('chao', ponto(523.7, 25.2, f1), sacada);
     trilha('escada', corredor, e2.pe, e2.topo); const cobertura = trilha('laje', e2.topo, ponto(534.3, 13.95, f2), ponto(534.6, 18, f2), ponto(530, 24, f2));
     return { casa: c, g, f1, f2, portaoN, portaoS, jardim, hall, frente, sala, centro, sacada, cobertura, sala_: { x0: x0 + E, x1: 533.7, z0: 21.1, z1: z1 - E, y: O.y0 + f1 } };
   });
@@ -616,7 +617,7 @@ function tracarRotas(O, C, L, X) {
   trilha('escada', largo, E(462.6), E(466.4), E(471.4), E(478.6), E(483.6), alto);
   trilha('chao', boca.S1, E(466.4)); trilha('chao', boca.N1, E(471.4)); trilha('chao', boca.S2, E(478.6)); trilha('chao', boca.N2, E(483.6));
   /* o largo: mototáxi e viela do norte, bar e viela do sul */
-  trilha('chao', largo, ponto(457.6, 15.4), ponto(461.1, 14.6), ponto(461.1, 7), C.vielas.find(v => v.f.id === 'N1').no[0]);
+  trilha('chao', largo, ponto(458.5, 21), ponto(457.9, 15.4), ponto(461.1, 14.6), ponto(461.1, 7), C.vielas.find(v => v.f.id === 'N1').no[0]);
   const bar = C.casas.find(c => c.id === 'BAR'), porta = ponto(bar.x0 + 3.15, bar.z0 - 1.5);
   trilha('chao', largo, porta, ponto(452.9, 26.1), ponto(452.9, 35.9), C.vielas.find(v => v.f.id === 'S1').no[0]);
   /* praça, e a ligação dela com os becos do norte */
@@ -628,7 +629,7 @@ function tracarRotas(O, C, L, X) {
   /* campinho e paredão */
   const campo = ponto(492, 74);
   trilha('chao', boca.S3s, ponto(487.4, 59.4), ponto(488, 65), C.de('S3.6').fora, campo, ponto(496.9, 68.2), L.paredao.pe); trilha('escada', boca.S4s, ponto(496.4, 60), ponto(496.9, 68.2)); trilha('chao', ponto(487.4, 59.4), ponto(496.4, 60));
-  trilha('escada', L.paredao.pe, L.paredao.topo, ponto(499.6, 83, 18.92), ponto(503.4, 83, 18.92), boca.S5s); trilha('chao', campo, ponto(490, 84));
+  trilha('escada', L.paredao.pe, L.paredao.topo, ponto(499.25, 82.9, 18.92), ponto(503.4, 83, 18.92), boca.S5s); trilha('chao', campo, ponto(490, 84));
   /* os dois altos e os portões da mansão */
   const sul = boca.S6s, norte = ponto(527.2, -15.95), esquina = ponto(532.7, 79.4);
   trilha('chao', sul, ponto(521.4, 71.9), ponto(521.4, 79.6), ponto(526.4, 79.4), esquina, ponto(533.85, 70.8), ponto(533.85, 62.8), C.de('S7.2').fora, ponto(532.7, 53), X.portaoS); trilha('chao', ponto(521.4, 79.6), ponto(520.3, 86));
@@ -657,6 +658,70 @@ function porGente(O, C, L, X, R) {
   return { guardas, moradores, chefe, baus };
 }
 
+/* ---------------- onde um móvel não pode ficar ----------------
+   Os móveis vêm de fora (js/favelamoveis.js). A planta diz onde um deles fecharia o
+   morro: em volta da reta de cada rota, nos vãos de porta, em cima das escadas, nas
+   bocas, na chegada do carro, no posto de quem mora ou vigia e em volta dos baús.
+   A folga da rota é medida, não gosto: com o morro cheio de caixas encostadas nela, o
+   passo real dos inimigos (corpo de 0,42 m) trava a 0,50 m e não trava a 0,55. */
+const FOLGA_DO_MOVEL = Object.freeze({ rota: 0.6, boca: 1.5, posto: 0.7, bau: 1, porta: 0.9 });
+const PE = 0.12, CABECA = 1.95, RC = 4;          // o que o pé ignora, o inimigo de pé, e o lado da casa da grade
+const reservas = new WeakMap();
+function reservar(montada, fav, heightAt) {
+  const grade = new Map(), casa = (x, z) => Math.floor(x / RC) * 4096 + Math.floor(z / RC);
+  const guarda = q => { for (let i = Math.floor(q.x0 / RC); i <= Math.floor(q.x1 / RC); i++) for (let j = Math.floor(q.z0 / RC); j <= Math.floor(q.z1 / RC); j++) { const k = i * 4096 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(q); } };
+  const zona = (motivo, x0, x1, z0, z1, y, y1 = y) => guarda({ motivo, x0, x1, z0, z1, y0: y + PE, y1: y1 + CABECA });
+  const roda = (motivo, x, z, r, y, y1 = y) => guarda({ motivo, x, z, r, x0: x - r, x1: x + r, z0: z - r, z1: z + r, y0: y + PE, y1: y1 + CABECA });
+  const pisos = new Map(); for (const q of montada.pisos) for (let i = Math.floor(q.x0 / RC); i <= Math.floor(q.x1 / RC); i++) for (let j = Math.floor(q.z0 / RC); j <= Math.floor(q.z1 / RC); j++) { const k = i * 4096 + j; if (!pisos.has(k)) pisos.set(k, []); pisos.get(k).push(q); }
+  const altoEm = (q, x, z) => (q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? (x - q.x0) / (q.x1 - q.x0) : (z - q.z0) / (q.z1 - q.z0)) : q.y);
+  const chao = (x, z, y) => { let m = heightAt(x, z); for (const q of pisos.get(casa(x, z)) || []) if (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1) { const h = altoEm(q, x, z); if (h > m && h <= y + 0.65) m = h; } return m; };
+
+  const { nos, arestas } = montada.caminhos, f = FOLGA_DO_MOVEL;
+  /* na ladeira vale o piso mais baixo de 3 m em volta: é de lá que o inimigo olha para a frente */
+  const linha = (motivo, A, B) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(B.x - A.x, B.z - A.z) / 0.3)), em = [], cota = []; let y = A.y;
+    for (let k = 0; k <= n; k++) { const x = A.x + (B.x - A.x) * k / n, z = A.z + (B.z - A.z) * k / n; em.push([x, z]); cota.push(y = chao(x, z, y)); }
+    em.forEach(([x, z], k) => roda(motivo, x, z, f.rota, Math.min(...cota.slice(Math.max(0, k - 10), k + 11)), cota[k]));
+  };
+  for (const [a, b] of arestas) linha('rota', nos[a], nos[b]);
+  /* o lance inteiro, de parede a parede e da cota do PÉ para cima: quem vai subir olha 3 m
+     à frente na altura em que está, e uma caixa debaixo dos degraus parece parede. E o pé,
+     com folga para os lados: quem erra o primeiro degrau passa reto pelo beco */
+  for (const q of montada.pisos) if (q.ramp) {
+    const emX = q.axis === 'x', L = emX ? q.x1 - q.x0 : q.z1 - q.z0, n = Math.ceil(L / 0.5), pe = Math.min(q.y0, q.y1);
+    const fatia = (u, v, lado, h) => (emX ? zona('escada', q.x0 + u, q.x0 + v, q.z0 - lado, q.z1 + lado, pe, h) : zona('escada', q.x0 - lado, q.x1 + lado, q.z0 + u, q.z0 + v, pe, h));
+    for (let k = 0; k < n; k++) fatia(L * k / n, L * (k + 1) / n, 0, q.y0 + (q.y1 - q.y0) * (k + 0.5) / n);
+    if (q.y0 < q.y1) fatia(-1.3, 0, 0.45, pe); else fatia(L, L + 1.3, 0.45, pe);
+  }
+  for (const c of montada.casas) if (c.entravel) for (const v of [c.porta, ...(c.uso === 'mansao' ? c.portas : [])]) {
+    if (!v) continue;
+    const aoZ = v.z0 !== undefined, l = v.face === 'L' ? c.x1 : v.face === 'O' ? c.x0 : v.face === 'S' ? c.z1 : c.z0;
+    if (aoZ) zona('porta', l - f.porta, l + f.porta, v.z0, v.z1, v.y0); else zona('porta', v.x0, v.x1, l - f.porta, l + f.porta, v.y0);
+  }
+  for (const p of montada.entradas) roda('boca', p.x, p.z, f.boca, p.y);
+  for (const p of [...montada.guardas, ...montada.moradores, montada.chefe, ...montada.chefe.recuos]) roda('posto', p.x, p.z, f.posto, p.y);
+  for (const p of montada.baus) {                                          // o baú e a chegada nele
+    const de = nos.reduce((m, q) => { const d = Math.hypot(q.x - p.x, q.z - p.z) + 9 * Math.abs(q.y - p.y); return d < m[0] ? [d, q] : m; }, [Infinity, null])[1];
+    roda('baú', p.x, p.z, f.bau, p.y); linha('baú', de, p);
+  }
+  const l = montada.marcos.largo; zona('carro', l.x0, l.x1, l.z0, l.z1, l.y - 0.6, l.y + 0.6);
+  return { grade, fav };
+}
+/* O que esta caixa atrapalharia ('rota', 'escada', 'porta', 'boca', 'posto', 'baú', 'carro',
+   'pista'), ou null. Vale para toda caixa, também a que só segura bala: quem anda não
+   atravessa coisa desenhada. O que está rente ao chão ou acima da cabeça passa. */
+export function estorvoDoMovel(montada, { x0, x1, y0, y1, z0, z1 }) {
+  let r = reservas.get(montada); if (typeof r === 'function') reservas.set(montada, r = r());
+  if (z0 < F.Z0 || z1 > F.Z1 || x0 < 450) return 'pista';
+  if (x0 < 500) for (const z of [z0, z1]) { const e = r.fav.pista.em(x0, z); if (e && (e.d < F.RECUO || e.lado < 0)) return 'pista'; }      // o eixo dobra para longe do morro: o mais perto é sempre um canto
+  for (let i = Math.floor(x0 / RC); i <= Math.floor(x1 / RC); i++) for (let j = Math.floor(z0 / RC); j <= Math.floor(z1 / RC); j++) for (const q of r.grade.get(i * 4096 + j) || []) {
+    if (q.y0 >= y1 || q.y1 <= y0 || q.x0 >= x1 || q.x1 <= x0 || q.z0 >= z1 || q.z1 <= z0) continue;
+    if (q.r === undefined || (q.x - Math.max(x0, Math.min(x1, q.x))) ** 2 + (q.z - Math.max(z0, Math.min(z1, q.z))) ** 2 < q.r * q.r) return q.motivo;
+  }
+  return null;
+}
+export const livreParaMovel = (montada, caixa) => estorvoDoMovel(montada, caixa) === null;
+
 function montar(fav, heightAt) {
   const O = abrirObra(fav, heightAt), C = levantarCasas(O);
   ligarLajes(O, C);
@@ -670,7 +735,8 @@ function montar(fav, heightAt) {
     ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + v.a, y1: y0 + v.b, uso: 'viela' }))];
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
     lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
-  montada.moveis = moveisDaFavela(montada);
+  reservas.set(montada, () => reservar(montada, fav, heightAt));
+  montada.moveis = moveisDaFavela(montada, heightAt);
   for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
   return montada;
 }
