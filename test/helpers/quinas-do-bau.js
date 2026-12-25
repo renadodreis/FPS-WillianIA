@@ -47,4 +47,23 @@ const vistosNaRuina = modo => {
     return { key: b.key, x: +(b.x - C.x).toFixed(1), z: +(b.z - C.z).toFixed(1), vistos };
   });
 };
-module.exports = { quinasDosBaus, pior, vistosNaRuina };
+
+/* ABERTO, DE ONDE SE VÊ O OURO: das 24 direções a 1,2 m em que o jogo deixa ficar de
+   pé, em quantas ao menos um quarto do topo da pilha não está atrás da tampa. */
+const ouroAVista = modo => {
+  const G = window.__game, MP = window.__MP, T = MP.THREE, r = new T.Raycaster(), o = new T.Vector3(), d = new T.Vector3();
+  const lista = modo === 'solo' ? G.Structures.chestSpots.map((s, i) => ({ key: 'solo ' + i, g: s.mesh, lid: s.arte.lid })) : window.__BR_debug.crates;
+  return lista.map(({ key, g, lid }) => {
+    const antes = lid.rotation.x, { x, y, z } = g.position, pilha = []; let lugares = 0, veem = 0;
+    lid.rotation.x = -1.15; g.updateMatrixWorld(true);
+    for (const a of [-0.24, -0.12, 0, 0.12, 0.24]) for (const b of [-0.1, 0, 0.1]) pilha.push(new T.Vector3(a, 0.42, b).applyMatrix4(g.matrixWorld));
+    for (let k = 0; k < 24; k++) {
+      const p = { x: x + Math.sin(k * Math.PI / 12) * 1.2, y: 0, z: z + Math.cos(k * Math.PI / 12) * 1.2 }, chao = p.y = G.groundAt(p.x, p.z, y + 0.3), q = { ...p };
+      G.Structures.collide(q, 0.42, 1.7); if (Math.abs(chao - y) > 0.65 || Math.hypot(q.x - p.x, q.z - p.z) > 0.02) continue;
+      lugares++; o.set(p.x, chao + 1.62, p.z);
+      if (pilha.filter(v => { d.copy(v).sub(o); r.far = d.length() - 0.05; r.set(o, d.normalize()); return !r.intersectObjects(g.children, false).length; }).length >= pilha.length / 4) veem++;
+    }
+    lid.rotation.x = antes; return { key, lugares, veem };
+  });
+};
+module.exports = { quinasDosBaus, pior, vistosNaRuina, ouroAVista };
