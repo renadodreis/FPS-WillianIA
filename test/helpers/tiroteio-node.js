@@ -22,8 +22,12 @@ async function praca(N, { semente = 0, raio = [14, 23], sabem = true, planos = n
   P.D = diretorDe(player);
   P.E.list.forEach((e, i) => {
     const a = i / N * 6.2832 + prng() * 0.2, r = raio[0] + prng() * (raio[1] - raio[0]);
-    e.group.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); e.home = { x: e.group.position.x, z: e.group.position.z };
-    e.yaw = e.passo.yaw = Math.atan2(-Math.cos(a), -Math.sin(a)); e.nextBurst = 0;
+    e.nextBurst = 0;
+    if (!planos) {                                       // quem tem posto nasce nele; os outros, em volta do jogador, com a ronda ali
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      e.group.position.set(x, 0, z); e.home = { x, z }; e.yaw = e.passo.yaw = Math.atan2(-x, -z);
+      e.waypoints = [0, 1, 2, 3].map(k => ({ x: x + Math.cos(a + k * 1.57) * 8, z: z + Math.sin(a + k * 1.57) * 8 }));
+    }
     if (sabem) { e.fsm = 'PERSEGUIR'; e.losT = 0; e.lastKnown.copy(player.pos); }
   });
   P.passo = (segundos, cada = null, dt = 1 / 60) => { for (const fim = P.t + segundos; P.t < fim - 1e-9;) { P.t += dt; P.E.update(dt, P.t); if (cada && cada(P.t) === false) break; } };

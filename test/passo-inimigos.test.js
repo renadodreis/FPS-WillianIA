@@ -103,6 +103,7 @@ describe('No mapa de verdade', () => {
     const { t } = await mundoReal(424242);
     const casa = [...W.S.sites].find(s => s.type === 'ruína');
     P.pos.set(casa.x + 25, t.heightAt(casa.x + 25, casa.z), casa.z); P.health = P.maxHealth = 1e9;
+    W.Enemies.list.forEach(e => { e.corpo.visto = true; });      // aqui não há câmera e se olha a volta inteira: todos na tela (fora dela o soldado de longe não desliza)
     let dentro = 0, solto = 0, giro = 0, quem = '', n = 0; const yaw = new Map();
     for (let i = 0; i < 180 * 60; i++) {
       W.passo(DT);

@@ -4,7 +4,7 @@
    js/passo.js. deps explícitas. */
 import * as THREE from 'three';
 import { pularEscondido } from './matrizes.js';
-import { corposDe, CLASSE } from './corpos.js';
+import { corposDe, CLASSE, LONGE } from './corpos.js';
 import { meleeBlocked, noHelicoptero, primeiroObstaculo, linhaLivre } from './aihelpers.js';
 import { diretorDe, sorteador, noCampo, tempoDeNotar, anguloCurto, PESO } from './mente.js';
 import { criarPasso, novoPasso } from './passo.js';
@@ -56,6 +56,11 @@ export function createEnemies(deps) {
   /* a rajada se anuncia: ergue a arma, trava a mira e só então atira. A mira
      segue o jogador com atraso, então quem anda de lado sai dela */
   const AVISO_S = 0.55, MIRA_ATRASO = 0.32;
+  /* IA POR DISTÂNCIA. Até 60 m pensa todo quadro; até 120 m, 15 vezes por segundo;
+     além, 5. Cada um no seu quadro, e entre dois pensamentos o corpo desliza até onde
+     o último o pôs: quem está na tela não dá pulo. Antes, além de 160 m, a lista
+     inteira pensava no mesmo quadro (65 de 65, picos de 3 ms). */
+  const PERTO = 60, MEIO = 120, MEIO_S = 1 / 15, LONGE_S = 1 / 5;
 
   /* ================================================================
      O ANDAR DO POSTO É A LAJE DELE (executivos da Torre Nexus).
@@ -187,7 +192,9 @@ export function createEnemies(deps) {
       avisoS: AVISO_S, burstLeft: 0, nextBurst: rand(1, 2), nextShot: 0, flashT: 0,
       ragVel: new THREE.Vector3(), deadT: 0, respawnT: 0,
       passo: novoPasso(), medo: 0, avisoAte: 0, provocadoAte: -99, posto: null, postoAte: 0, olharBase: 0, paradoAte: 0, chegouEm: 0, tiroOuvido: -99,
-      mira: new THREE.Vector3(), miraEm: -99, espera: 0, preso: false, contem: 0,
+      mira: new THREE.Vector3(), miraEm: -99, preso: false, contem: 0,
+      // o trecho entre dois pensamentos: de onde, até onde, onde o corpo está, quanto dura, quanto já passou e o tempo que se deve ao corpo
+      de: new THREE.Vector3(), para: new THREE.Vector3(), onde: new THREE.Vector3(), deYaw: 0, dura: 0, espera: 0, deve: 0,
       hitSpheres() { return this.corpo.esferas(); },
       damage(dmg, hitPos, dir, head) {
         if (!this.alive) return false;
@@ -206,7 +213,7 @@ export function createEnemies(deps) {
         return false;
       },
       die(dir, headTag) {
-        this.alive = false;
+        this.alive = false; this.dura = 0;
         this.fsm = 'MORTO';
         this.deadT = 0;
         this.corpo.morrer(dir.x, dir.z);
@@ -222,7 +229,7 @@ export function createEnemies(deps) {
       respawn() {
         let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn();
         for (let i = 0; this.jaNasceu && !this.plan && i < 8 && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < NASCE_LONGE; i++) s = randomSpawn();
-        this.jaNasceu = true; this.medo = 0; this.avisoAte = 0; this.paradoAte = 0; Object.assign(this.passo, novoPasso());
+        this.jaNasceu = true; this.dura = 0; this.medo = 0; this.avisoAte = 0; this.paradoAte = 0; Object.assign(this.passo, novoPasso());
         this.home = s;
         this.waypoints = [];
         const wr = this.plan ? [2.5, 5] : [9, 17];
@@ -321,6 +328,13 @@ export function createEnemies(deps) {
     }
   }
 
+  function deslizar(e, dt) {
+    const k = Math.min(1, e.espera / e.dura);
+    e.group.position.lerpVectors(e.de, e.para, k);
+    e.group.rotation.y = e.deYaw + anguloCurto(e.yaw - e.deYaw) * k;
+    e.onde.copy(e.group.position); e.corpo.quadro(dt + e.deve); e.deve = 0;
+  }
+
   function update(dt, t) {
     D.passo(t);
     for (const e of list) {
@@ -361,9 +375,19 @@ export function createEnemies(deps) {
         addTrauma(0.2);
         continue;
       }
-      /* longe de todo mundo o passo é mais grosso: a névoa fecha antes */
-      let q = dt;
-      if (dPlayer > 160 && dt > 0) { e.espera += dt; if (e.espera < 0.1) continue; q = e.espera; e.espera = 0; }
+      /* guarda de lugar distante dorme: não pensa nem anda, só termina o passo que estava dando */
+      if (e.plan && dPlayer > e.plan.dorme) { e.dura = 0; if (dPlayer < LONGE) e.corpo.quadro(dt); continue; }
+      if (e.dura && (g.position.x !== e.onde.x || g.position.z !== e.onde.z)) { e.dura = 0; Object.assign(e.passo, novoPasso()); }   // alguém o pôs em outro lugar: sem embalo nem rota de lá
+      if (e.dura) {
+        e.espera += dt;
+        if (e.espera < e.dura) { if (e.corpo.visto) deslizar(e, dt); else e.deve += dt; continue; }   // fora da tela não há o que deslizar
+        g.position.copy(e.para);
+      }
+      /* q é o tempo que este pensamento resolve: até o próximo, e não desde o anterior.
+         O primeiro dura uma fração própria de cada um, para não pensarem juntos */
+      const faixa = dPlayer > MEIO ? LONGE_S : dPlayer > PERTO ? MEIO_S : 0, sobra = e.dura ? Math.min(e.espera - e.dura, faixa * 0.9) : 0;
+      const q = !faixa ? dt : e.dura ? faixa : faixa * (0.1 + 0.9 * (e.id * 0.618 % 1));
+      if (faixa) { e.de.copy(g.position); e.deYaw = e.yaw; }
 
       /* ---------- sentidos (escalonado p/ performance) ---------- */
       e.senseAcc += q;
@@ -462,8 +486,10 @@ export function createEnemies(deps) {
       moveSpeed *= e.heavy ? 0.62 : 1;           // o robô é lento e não para de vir
       const px = g.position.x, pz = g.position.z, py = g.position.y, naLaje0 = !!(e.plan && e.plan.floorY !== undefined);
       e.passo.yaw = e.yaw;
-      passo.andar(e.passo, g.position, moveTarget, moveSpeed, q, { olhar: aiming || sees ? rumoP : olhar, r: 0.42, h: 1.9,
-        giro: e.heavy ? 1.9 : e.fsm === 'PATRULHA' ? 3 : 6, chega: e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null });
+      const como = { olhar: aiming || sees ? rumoP : olhar, r: 0.42, h: 1.9, giro: e.heavy ? 1.9 : e.fsm === 'PATRULHA' ? 3 : 6,
+        chega: e.fsm === 'PATRULHA' ? 1 : 0.6, vizinhos: list, eu: e, piso: naLaje0 ? py : null };
+      // o pensamento de longe vale 0,2 s: em passos de 0,1, senão o corpo salta para o outro lado da parede fina
+      for (let s = q; s > 1e-6; s -= 0.1) passo.andar(e.passo, g.position, moveTarget, moveSpeed, Math.min(s, 0.1), como);
       e.preso = e.passo.preso;
       if (naLaje0) g.position.y = pisoDe(e, prenderNaLaje(e, px, pz));
       e.yaw = e.passo.yaw;
@@ -484,7 +510,8 @@ export function createEnemies(deps) {
       const desvio = e.fsm === 'PATRULHA' ? Math.sin(t * 0.6 + e.id) * 0.35 : clamp(anguloCurto(rumoP - e.yaw), -0.9, 0.9);
       pose.cabeca += (desvio - pose.cabeca) * Math.min(1, q * 5);
       pose.aviso = e.avisoAte ? clamp(1 - (e.avisoAte - t) / e.avisoS, 0, 1) : 0;
-      C.quadro(q);
+      e.dura = faixa ? q : 0;
+      if (faixa) { e.para.copy(g.position); e.espera = Math.min(sobra, q * 0.9); deslizar(e, dt); } else { C.quadro(q); e.deve = 0; }
 
       /* ---------- colou nele: coronhada (o robô, o punho) ----------
          recolhe por meio segundo e só então estica. Era um setTimeout de
@@ -525,7 +552,7 @@ export function createEnemies(deps) {
      posto e posição; isto repõe o que é daqui — memória, golpe, placa e corpo */
   function recomecar() {
     for (const e of list) {
-      Object.assign(e.passo, novoPasso()); e.corpo.viver();
+      Object.assign(e.passo, novoPasso()); e.corpo.viver(); e.dura = 0;
       e.medo = e.avisoAte = e.paradoAte = e.nextMelee = e.miraEm = e.contem = 0; e.provocadoAte = e.tiroOuvido = e.losT = -99; e.socoT = -1; e.posto = null;
       e.colete = e.comColete ? 40 : 0; if (e.comColete) e.corpo.classe |= CLASSE.COLETE;
     }

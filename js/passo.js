@@ -17,12 +17,19 @@
    O sólido é o de sempre: `Structures.walls` (js/paredes.js) e a grade de
    árvores e pedras (js/obstaculos.js). Nenhum Object3D, nenhum sorteio.
    ================================================================ */
-import { anguloCurto } from './mente.js';
+import { anguloCurto, turno } from './mente.js';
 
 const RODA = [0, 0.3, -0.3, 0.62, -0.62, 0.98, -0.98, 1.38, -1.38, 1.85, -1.85, 2.45, -2.45];
 const VISTA_M = 3.2;                         // até onde o desvio olha
 const N = 48, CEL = 0.7;                     // grade da rota: 33,6 m de lado
 const SUBIDA_MAX = 1.2;                      // tangente do barranco que não se sobe (50°)
+
+/* BUSCAR ROTA custa até 4,3 ms, e trinta soldados travados no mesmo beco pediam no
+   mesmo quadro. É uma por quadro para o jogo inteiro: quem não levou a vez segue no
+   desvio e pede de novo no quadro seguinte. Sem diretor contando (o passo sozinho)
+   não há fila. */
+let buscouEm = 0;
+const podeBuscar = () => !turno.quadro || (buscouEm !== turno.quadro && !!(buscouEm = turno.quadro));
 
 export function novoPasso() {
   return { vx: 0, vz: 0, vy: 0, w: 0, yaw: 0, dx: 0, dz: 1, decide: 0, lado: 0, ladoAte: 0, vel: 0, andou: 0, chegou: false, preso: false,
@@ -191,8 +198,9 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
         if (!(c.mx === c.mx)) { c.mx = p.x; c.mz = p.z; c.mt = c.relogio; }
         if (c.relogio - c.mt > 1.1) {
           const foi = Math.hypot(p.x - c.mx, p.z - c.mz), parado = foi < vel * 1.1 * 0.3, rodando = c.relogio - c.melhorEm > 5;
-          c.mx = p.x; c.mz = p.z; c.mt = c.relogio;
-          if (parado || rodando) {
+          if (!(parado || rodando)) { c.mx = p.x; c.mz = p.z; c.mt = c.relogio; }
+          else if (podeBuscar()) {
+            c.mx = p.x; c.mz = p.z; c.mt = c.relogio;
             c.rota = tracar(p, destino.x, destino.z, r + 0.08, h); c.melhorEm = c.relogio; c.falhas++;
             if (!c.rota || c.falhas > 3) { c.preso = true; c.falhas = 0; c.rota = null; }
           }

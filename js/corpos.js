@@ -25,7 +25,7 @@ import { VERBA, PERTO, TOMBO, novaDor, esquecer, empurrar, molas, aplicar } from
 
 export { CLASSE };
 const N_OSSOS = OSSOS.length, COR = N_OSSOS * 3, COLUNAS = COR + 2;
-const LONGE = 320;                              // além da névoa
+export const LONGE = 320;                            // além da névoa
 /* daqui em diante as peças miúdas (js/corpoforma.js) não se desenham: o que elas
    tiram do contorno (6 cm) é menos de um pixel. Quem olha por luneta aproxima, e a
    conta segue o que ela mostra. ZOOM: 1 / tan(fov / 2) da vista de sempre */

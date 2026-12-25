@@ -55,6 +55,9 @@ export const RITMO = Object.freeze({
   CONTENCAO_S: [2.6, 4.4],               // no descanso, de quanto em quanto tempo alguém atira para não acertar
 });
 const diretores = new WeakMap();
+/* o quadro do jogo, contado aqui porque todo módulo de inimigo chama o diretor uma
+   vez por quadro. js/passo.js usa para dar UMA busca de rota por quadro a todos */
+export const turno = { quadro: 0 };
 
 export function diretorDe(player) {
   let d = diretores.get(player);
@@ -78,6 +81,7 @@ function criarDiretor(player) {
     /* cada módulo chama uma vez por quadro; o relógio anda na primeira */
     passo(agora) {
       if (agora === t) return;
+      turno.quadro++;
       const dt = Number.isFinite(t) ? Math.max(0, Math.min(0.5, agora - t)) : 0;
       t = agora; relogio += dt;
       vence(vagas); vence(curiosos);
