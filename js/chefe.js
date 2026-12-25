@@ -58,7 +58,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   e.name = 'DONO DO MORRO'; e.semPonto = true;      // no minimapa ele é losango (lá embaixo), nunca o ponto dos soldados
   const pe = e.group.position;
 
-  const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
+  const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
     granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0 });
   /* o que ele sabe do jogador: onde o viu ou ouviu pela última vez */
   const V = { x: 0, y: 0, z: 0, em: -99 };
@@ -103,11 +103,15 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const novoPosto = () => { const antes = S.posto; return escolher(q => { const d = plano(q, V); return d < 4.5 ? -99 : sorte(1.4) - Math.abs(d - 9.5) * 0.35 - plano(q, pe) * 0.3 - (q === antes ? 4 : 0); }, alveja); };
   const novoAbrigo = () => escolher(q => { const d = plano(q, pe); return d > 6 || plano(q, V) < 3 ? -99 : -d; }, coberto);
   /* de lugar nenhum daqui se vê o jogador: espera na mira da porta por onde ele vem, que é
-     o primeiro ponto do caminho dele que se enxerga daqui */
+     o primeiro ponto do caminho dele que se enxerga daqui. Nunca muito tempo no mesmo: quem
+     espia de novo não pode achá-lo já na mira */
   function emboscada() {
+    const antes = S.posto, farto = agora > S.fartoEm;
     for (const i of R.rota(R.perto(V.x, V.y, V.z), LUGAR[S.lugar].no, _rota)) {
-      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n); return d < 3.5 ? -99 : -Math.abs(d - 7) - plano(p, pe) * 0.2; }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
-      if (q) { S.porta = n; return q; }
+      const n = nos[i], q = Math.abs(n.y - pe.y) < 1.6 && plano(n, pe) < 16 && escolher(p => { const d = plano(p, n); return d < 3.5 || (farto && antes && plano(p, antes) < 2) ? -99 : -Math.abs(d - 7) - plano(p, pe) * 0.2; }, p => !Structures.segBlocked(_a.set(p.x, p.y + BOCA, p.z), _b.set(n.x, n.y + 1.2, n.z)));
+      if (!q) continue;
+      if (q !== antes) S.fartoEm = agora + sorte(3, 5.5);
+      S.porta = n; return q;
     }
     return null;
   }
@@ -310,7 +314,8 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
       _c.set(pe.x, pe.y + 1.25, pe.z);
       if (FX) FX.burst(_c, _b.set(Math.sin(e.yaw), 0.4, Math.cos(e.yaw)), 'spark');
       if (SFX.impacto) SFX.impacto(_c, 'metal');
-      avisar({ titulo: 'O COLETE DELE JÁ ERA', sub: 'agora é na carne', cor: OURO, ms: 2400 });
+      if (Pickups) Pickups.spawn(pe, 'ammo', 1);              // a luta gasta uns quatro pentes, e ninguém pode perdê-la por ter ficado sem bala
+      avisar({ titulo: 'O COLETE DELE JÁ ERA', sub: 'agora é na carne · caiu munição no chão', cor: OURO, ms: 2400 });
     }
     /* O FUZIL TIRA UMA FASE EM 2 S, e quem tem a mão firme o matava em 9, de pé na porta.
        Enquanto ele corre para o lugar novo a vida não passa do limiar seguinte: cada
@@ -328,7 +333,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     MFlags.chefe = true; S.indo = null;
     if (SFX.victory) SFX.victory();
     setTimeScale(0.3); S.lento = 0.3;
-    if (Pickups && Pickups.entregar) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1, pts: PONTOS, garantido: true,
+    if (Pickups) Pickups.entregar({ fonte: 'favela', x: pe.x, y: pe.y, z: pe.z, evita: (x, z) => Math.hypot(x - pe.x, z - pe.z) < 1.1, pts: PONTOS, garantido: true,
       itens: [['colete3', 2], ['ammo', 2], ['med', 2], ['nade', 2]], titulo: 'O DONO DO MORRO CAIU', sub: 'pegue o que era dele', cor: OURO });
   }
 
