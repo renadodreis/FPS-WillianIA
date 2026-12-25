@@ -183,6 +183,23 @@ function mobiliar(montada, heightAt) {
     let s = 0, w = 0; for (const n of montada.caminhos.nos) { const d = Math.hypot(n.x - x, n.z - z); if (d < 9) { const k = 1 / (0.05 + d * d) ** 2; s += n.y * k; w += k; } }
     return w ? s / w : montada.casas[0].y0;
   });
+  /* esta peça deixaria um canto em que o corpo cabe e de onde não sai (cai-se nele da laje de cima)? São os pedaços
+     de chão em volta dela, sem ela e com ela: se aumentam, ela fechou um */
+  function fechaCanto(caixas, y) {
+    const P = 0.18, R = 0.41, barra = q => !q.noCollide && q.y0 < y + 1.6 && q.y1 > y + 0.15, dela = caixas.filter(barra), duros = []; if (!dela.length) return false;
+    let a = Infinity, b = -Infinity, c = Infinity, d = -Infinity; for (const q of dela) { a = Math.min(a, q.x0 - 1); b = Math.max(b, q.x1 + 1); c = Math.min(c, q.z0 - 1); d = Math.max(d, q.z1 + 1); }
+    cel(a, b, c, d, k => { for (const q of grade.get(k) || []) for (const w of q.caixas || [q]) if (w.x0 < b + R && w.x1 > a - R && w.z0 < d + R && w.z1 > c - R && barra(w) && !duros.includes(w)) duros.push(w); });
+    if (!duros.length) return false;
+    // casa da grade: 2 cabe com ela, 1 só sem ela, 0 não cabe; a borda é 0
+    const nx = Math.ceil((b - a) / P) + 2, nz = Math.ceil((d - c) / P) + 2, cabe = new Uint8Array(nx * nz), pilha = new Int32Array(nx * nz);
+    for (let j = 1; j < nz - 1; j++) cabe.fill(2, j * nx + 1, j * nx + nx - 1);
+    for (const [l, v] of [[dela, 1], [duros, 0]]) for (const q of l) for (let j = Math.max(1, Math.ceil((q.z0 - R - c) / P + 0.5)); j < nz - 1; j++) {
+      const z = c + (j - 0.5) * P, u = Math.max(q.z0 - z, z - q.z1, 0); if (u >= R) break;
+      const w = Math.sqrt(R * R - u * u), i0 = Math.max(1, Math.ceil((q.x0 - w - a) / P + 0.5)), i1 = Math.min(nx - 1, Math.floor((q.x1 + w - a) / P + 0.5) + 1); if (i1 > i0) cabe.fill(v, j * nx + i0, j * nx + i1);
+    }
+    const pedacos = min => { const g = cabe.slice(); let n = 0; for (let k = nx; k < g.length - nx; k++) if (g[k] >= min) { n++; let t = 0; g[k] = 0; pilha[t++] = k; while (t) { const q = pilha[--t]; for (let f = 0; f < 4; f++) { const v = f === 0 ? q - 1 : f === 1 ? q + 1 : f === 2 ? q - nx : q + nx; if (g[v] >= min) { g[v] = 0; pilha[t++] = v; } } } } return n; };
+    const com = pedacos(2); return com > 1 && com > pedacos(1);
+  }
   /* põe o móvel se couber: sem parede dentro dele, fora da passagem, da porta e do posto.
      `y` nulo é no chão de terra: assenta no ponto mais baixo da pegada, e ladeira não serve */
   function poe(tipo, x, y, z, giro, extra = {}, { folga = FOLGA_BECO, alto = TIPOS[tipo].h, livre = false, ladeira = 0.22 } = {}) {
@@ -197,10 +214,10 @@ function mobiliar(montada, heightAt) {
     if (x < 505 && [[-hx, -hz], [-hx, hz], [hx, -hz], [hx, hz]].some(([a, b]) => doEixo(heightAt, x + a, z + b) - copa < RECUO)) return null;
     if (!livre && (ocupado(x - hx + 0.02, x + hx - 0.02, y + 0.06, y + alto, z - hz + 0.02, z + hz - 0.02) || linha.barra(x, z, hx, hz, y, folga) || naPorta(x, z, hx, hz, y))) return null;
     const m = { tipo, x, y, z, giro, ...extra, caixas: [...TIPOS[tipo].caixas, ...((extra.trafo && TIPOS[tipo].trafo) || [])].map(c => caixaNoMundo(c, x, y, z, giro)) };
-    if (!m.caixas.every(q => livreParaMovel(montada, q))) return null;
+    if (!m.caixas.every(q => livreParaMovel(montada, q)) || (!livre && fechaCanto(m.caixas, y))) return null;
     out.push(m);
     // o próximo não entra na pegada deste, nem debaixo do tampo da mesa
-    entra({ x0: x - hx, x1: x + hx, y0: y, y1: y + alto, z0: z - hz, z1: z + hz });
+    entra({ x0: x - hx, x1: x + hx, y0: y, y1: y + alto, z0: z - hz, z1: z + hz, caixas: m.caixas });
     return m;
   }
   /* encosta numa das paredes do cômodo, no primeiro lugar livre a partir de um sorteado */
