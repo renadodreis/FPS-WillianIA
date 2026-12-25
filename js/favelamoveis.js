@@ -511,5 +511,5 @@ function mansao(montada, { poe, encosta, espalha }) {
   for (const x of [x1 - 1.0, x1 - 2.4, x1 - 5.6, x1 - 7.0]) alto('espreguicadeira', x, z1 - 1.25, 0); alto('guardasol', x1 - 1.7, z1 - 1.2, 0, 0xc8321f);
   if (bar) for (const z of [0.45, 1.4, 2.35]) alto('banqueta', bar.x0 - 0.36, bar.z0 + z, 0, 0xe4dcc8);
   for (const [x, z] of [[x0 + 0.5, c.z0 + 0.2], [x0 + 0.5, c.z0 + 3.9], [x1 - 0.5, z1 - 3.6], [x0 + 0.5, z1 - 0.5], [x1 - 0.5, c.z0 + 14.9], [x0 + 5.2, z1 - 0.5]]) alto('vasoLuxo', x, z, 0);
-  const jardim = montada.portoes && montada.portoes[0]; if (jardim) espalha('palmeira', { x0: 520.8, x1: 535.2, z0: jardim.z + 1, z1: c.z0 - 1 }, 4, null, 3.6, sorteio(0x9A14), {}, 'borda');
+  const jardim = montada.portoes && montada.portoes[0]; if (jardim) espalha('palmeira', { x0: 520.8, x1: 535.2, z0: jardim.z + 1, z1: c.z0 - 2.4 }, 4, null, 3.6, sorteio(0x9A14), {}, 'borda');
 }

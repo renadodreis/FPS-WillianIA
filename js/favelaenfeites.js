@@ -236,7 +236,7 @@ function cruzes(K) {
 /* ---------------- capim e bananeira no que é barranco ---------------- */
 function mato(K) {
   const r = sorteio(0x3A70), { nus, caminhos } = K.montada, segs = caminhos.arestas.map(([a, b]) => [caminhos.nos[a], caminhos.nos[b]]);
-  const livre = (x, z, d) => !K.casas.some(c => x > c.x0 - d && x < c.x1 + d && z > c.z0 - d && z < c.z1 + d) && !segs.some(([a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < d + 1.2; }) && !K.dentroDePeca(x, K.heightAt(x, z) + 0.4, z);
+  const livre = (x, z, d) => !K.casas.some(c => x > c.x0 - d && x < c.x1 + d && z > c.z0 - d && z < c.z1 + d) && !segs.some(([a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < d + 1.2; }) && ![0.05, 0.4].some(k => K.dentroDePeca(x, K.heightAt(x, z) + k, z));      // nem debaixo do piso do quintal, com a ponta de fora
   const naEscada = (x, z) => (K.montada.escadarias || []).some(q => x > q.x0 - 1 && x < q.x1 + 1 && z > q.z0 - 1 && z < q.z1 + 1);
   // nem no meio do baile, da quadra ou da praça
   const M = K.montada.marcos || {}, lugares = ['baile', 'campinho', 'praca', 'mototaxi', 'mirante'].map(k => M[k]).filter(Boolean), publico = (x, z) => lugares.some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);

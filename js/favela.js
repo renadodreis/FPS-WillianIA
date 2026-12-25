@@ -386,7 +386,8 @@ function levantarCasas(O) {
 /* ---------------- os arrimos: onde o morro encosta na rua sem casa na frente ----------------
    Terraço cheio, com a face no recuo da pista em trechos de 2 a 3 m, parapeito e
    contrafortes, sempre pelo menos 1,3 m acima da calçada. O do campinho é alto: até a
-   metade ele engrossa (`pe`: quanto). */
+   metade ele engrossa (`pe`: quanto) e o contraforte para ali, senão ele corta ao meio,
+   para quem passa na pista, o mural que está pintado na metade de cima. */
 const ARRIMOS = [
   { z: [-25, -16], n: 3, x1: 474.8, topo: 4.2, pe: 0, pele: 'pedra' },
   { z: [59, 66], n: 3, x1: 472.6, topo: 3.2, pe: 0, pele: 'pedra' },
@@ -403,7 +404,7 @@ function erguerArrimos(O) {
       if (pe) muro(xf, x0, base, h);
       muro(x0, x0 + 0.3, base, topo + 0.95); if (x1 - x0 > 0.5) O.aterro(x0 + 0.3, x1, z0, z1, topo);
       for (const zc of i === n - 1 ? [z0 + 0.3, z1 - 0.3] : [z0 + 0.3]) {                           // o contraforte
-        O.caixa(xf - 0.45, x0, base, topo - 0.35, zc - 0.25, zc + 0.25, 'contraforte', { pele });
+        O.caixa(xf - 0.45, x0, base, pe ? h : topo - 0.35, zc - 0.25, zc + 0.25, 'contraforte', { pele });
       }
     });
   }

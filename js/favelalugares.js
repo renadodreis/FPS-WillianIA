@@ -98,7 +98,7 @@ function terreoDoChefe(K) {
 }
 /* cúpula pendurada no fio: `desce` metros do teto */
 function pendente(K, o, x, teto, z, desce) {
-  const y = teto - desce; K.fios.push(x, teto, z, x, y + 0.2, z); o.cilindro(x, z, 0.17, 0.03, y, y + 0.2, 6, E(P.LISO, 0x2b2e32), { tampa: null }); o.cilindro(x, z, 0, 0.09, y - 0.07, y + 0.03, 5, E(P.LISO, 0xffc27a, { luz: 1 }), { tampa: null }); K.halos.push(x, y - 0.05, z, 1, 0.68, 0.32, 0.9);
+  const y = teto - desce; K.fios.push(x, teto, z, x, y + 0.2, z); o.cilindro(x, z, 0.17, 0.03, y, y + 0.2, 6, E(P.LISO, 0x2b2e32, { tr: T.DENTRO, luz: 0.5 }), { tampa: null }); o.cilindro(x, z, 0, 0.09, y - 0.07, y + 0.03, 5, E(P.LISO, 0xffc27a, { luz: 1 }), { tampa: null }); K.halos.push(x, y - 0.05, z, 1, 0.68, 0.32, 0.9);
 }
 
 /* ---------------- a sala do chefe ---------------- */
@@ -293,7 +293,7 @@ export function naAvulsa(K, p, l, arte, u0, u1, y0, y1, { luz = 0, d = 0.006, uv
 /* ---------------- os arrimos da beira da pista ---------------- */
 /* pedra com dreno escorrido, musgo no pé e hera caindo do alto; a cortina de concreto tem tirante embaixo e o mural em cima */
 function arrimos(K) {
-  const muros = K.pecas.filter(p => p.parte === 'arrimo' && p.z1 - p.z0 > 2), alto = p => muros.some(q => q !== p && q.z0 === p.z0 && q.x1 <= p.x0 + 0.01); let painel = 0;
+  const muros = K.pecas.filter(p => p.parte === 'arrimo' && p.z1 - p.z0 > 2), pe = p => muros.find(q => q !== p && q.z0 === p.z0 && q.x1 <= p.x0 + 0.01), alto = p => !!pe(p); let painel = 0;
   muros.forEach((p, i) => {
     const chao = Math.max(...[p.z0, (p.z0 + p.z1) / 2, p.z1].map(z => K.heightAt(p.x0 - 0.1, z))), L = p.z1 - p.z0;
     if (p.pele === 'pedra') {
@@ -306,14 +306,11 @@ function arrimos(K) {
       painel++; [0, 1, 2, 3].slice(i % 2).forEach(k => { const n = CARTAZES[(painel * 4 + k) % 8], q = [p.x0 - 0.03, p.z0 + 0.75 + k * 0.5, p.z0 + 1.21 + k * 0.5, chao + 1.15 + (k % 2) * 0.05, chao + 1.76 + (k % 2) * 0.05]; if (!K.escondido('O', ...q)) K.casca[K.B(p.z0)].face('O', ...q, E(P.LETREIRO, 0xffffff, { tr: T.RENTE }), uvDaArte(n)); });
     }
   });
-  // o mural passa por cima dos contrafortes: visto de frente é um só
+  // o mural, um pedaço em cada pano da cortina, acima do pé grosso dela e do contraforte: de frente e de esguelha a letra sai inteira.
+  // Onde a rua é alta o pé sobe junto, e o mural se aperta no que sobra
   const tela = muros.filter(alto); if (!tela.length) return;
-  const z0 = Math.min(...tela.map(p => p.z0)), z1 = Math.max(...tela.map(p => p.z1)), y1 = Math.min(...tela.map(p => p.y1)) - 0.3, y0 = y1 - (z1 - z0) * 320 / 448, [a, b, c, d] = uvDaArte('muralLuz'), U = z => a + (c - a) * (z - z0) / (z1 - z0), V = y => b + (d - b) * (y - y0) / (y1 - y0);
-  for (const p of [...tela, ...K.pecas.filter(q => q.parte === 'contraforte' && q.pele === 'concreto' && q.y1 > y0 + 1 && q.y0 > K.heightAt(q.x0, q.z0) + 3)]) {
-    const p0 = Math.max(p.y0, y0), p1 = Math.min(p.y1, y1), D = p.x1 - p.x0, pinta = (l, a0, a1, m, n) => naAvulsa(K, p, l, '', a0, a1, p0, p1, { luz: 0.3, uv: [U(m), V(p0), U(n), V(p1)] }); pinta('O', p.z0, p.z1, p.z0, p.z1);
-    // e pelos lados deles também: de esguelha, que é como se passa na pista, o flanco mostra o pedaço de letra que o contraforte tapa
-    if (p.parte === 'contraforte') { pinta('N', p.x0, p.x1, p.z0, p.z0 + D); pinta('S', p.x0, p.x1, p.z1 - D, p.z1); }
-  }
+  const z0 = Math.min(...tela.map(p => p.z0)), z1 = Math.max(...tela.map(p => p.z1)), y1 = Math.min(...tela.map(p => p.y1)) - 0.3, y0 = Math.max(y1 - (z1 - z0) * 320 / 448, ...tela.map(p => pe(p).y1 + 0.15)), [a, b, c, d] = uvDaArte('muralLuz'), U = z => a + (c - a) * (z - z0) / (z1 - z0);
+  for (const p of tela) naAvulsa(K, p, 'O', '', p.z0, p.z1, y0, y1, { luz: 0.3, uv: [U(p.z0), b, U(p.z1), d] });
   for (const p of tela) { const z = (p.z0 + p.z1) / 2; K.lampadas.push({ x: p.x0 - 1.8, y: y0 + 1.5, z, cor: [1, 0.86, 0.62], raio: 7.5, forca: 1 }); K.halos.push(p.x0 - 0.8, y0 - 0.1, z, 1, 0.84, 0.6, 0.9); }
 }
 

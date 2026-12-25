@@ -68,7 +68,7 @@ const claro = (hex, k) => { const f = s => clamp(Math.round((hex >> s & 255) * k
 function folhagem(q, y, alto, n, sem, cor = 0x3f7a34, x = 0, z = 0) {
   const r = sorteio(sem * 77 + 5);
   for (let i = 0; i < n; i++) {
-    const a = i / n * PI * 2 + r() * 0.8, l = alto * (0.7 + r() * 0.5), c = Math.cos(a), s = Math.sin(a), g = 0.05 + r() * 0.04, e = E(P.LISO, claro(cor, 0.8 + r() * 0.6), { sem: sem + i * 9, ao0: 0.7, tr: T.VENTO });
+    const a = i / n * PI * 2 + r() * 0.8, l = alto * (0.7 + r() * 0.5), c = Math.cos(a), s = Math.sin(a), g = 0.05 + r() * 0.04, e = E(P.LISO, claro(cor, 0.8 + r() * 0.6), { sem: sem + i * 9, ao0: 0.7, ...(q.m.dentro ? { tr: T.VENTO | T.DENTRO, luz: 0.5 } : { tr: T.VENTO }) });
     const p = [[x - s * g, y, z + c * g], [x + s * g, y, z - c * g], [x + c * l * 0.5 + s * g, y + l * 0.75, z + s * l * 0.5 - c * g], [x + c * l * 0.62, y + l, z + s * l * 0.62]];
     q.pano(p[0], p[3], p[2], p[1], e, [0, i * 0.13, 0.8, i * 0.13]);
   }

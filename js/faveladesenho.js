@@ -234,10 +234,14 @@ function chao(K) {
   const caimento = (x, z) => 10 * Math.hypot(heightAt(x + 0.05, z) - heightAt(x - 0.05, z), heightAt(x, z + 0.05) - heightAt(x, z - 0.05)), meio = (t, i) => t.reduce((q, p) => q + p[i], 0) / t.length;
   const solo = t => { const w = t.map(p => peso(p[0], p[1])), a = Math.min(...w), b = Math.max(...w); return b < 0.5 && caimento(meio(t, 0), meio(t, 1)) > 1.15 ? ROCHA : a > 0.999 ? CIM : b < 0.001 ? TER : MISTO; };
   const ponto = (x, z) => { const d = doEixo(heightAt, x, z); return [x, z, d, d - beiraEm(z)]; }, noJardim = (x, z) => jardim && x >= jardim.x0 - 1 && z >= jardim.z0 - 1 && z < jardim.z1 - 1, dePedra = (x, z) => K.daRota((Math.floor(x * 2 / G) + 0.5) * G / 2, (Math.floor(z * 2 / G) + 0.5) * G / 2) < 1.5;
+  // na beira e no jardim, ladrilho menor
+  const beira = (i, k) => doEixo(heightAt, i + G / 2, k + G / 2) < CALCADA[1] + G, corte = (i, k) => (noJardim(i, k) || beira(i, k) || k < z0 + G || k >= z1 - G ? 2 : 1);
+  /* o cimento que se vê no ponto: a tela interpola o peso dos cantos do ladrilho, e o do ponto sozinho dava terra onde já é calçada */
+  const visto = (x, z) => { const l = G / corte(Math.floor(x / G) * G, Math.floor(z / G) * G), a = Math.floor(x / l) * l, c = Math.floor(z / l) * l, u = (x - a) / l, v = (z - c) / l; return (peso(a, c) * (1 - u) + peso(a + l, c) * u) * (1 - v) + (peso(a, c + l) * (1 - u) + peso(a + l, c + l) * u) * v; };
   /* onde o mato pode nascer: na terra e na grama do jardim. Na calçada, no cimento e no caminho, nunca */
-  K.temTerra = (x, z) => (noJardim(Math.floor(x / G) * G, Math.floor(z / G) * G) ? !dePedra(x, z) : peso(x, z) < 0.12 && doEixo(heightAt, x, z) > CALCADA[1] + 0.4);
+  K.temTerra = (x, z) => (noJardim(Math.floor(x / G) * G, Math.floor(z / G) * G) ? ![-0.3, 0.3].some(a => dePedra(x + a, z - 0.3) || dePedra(x + a, z + 0.3)) : visto(x, z) < 0.12 && doEixo(heightAt, x, z) > CALCADA[1] + 0.4);
   for (let i = 445; i < x1; i += G) for (let k = Math.floor(z0 / G) * G; k < z1; k += G) {
-    const rico = noJardim(i, k), naBeira = doEixo(heightAt, i + G / 2, k + G / 2) < CALCADA[1] + G, S = rico || naBeira || k < z0 + G || k >= z1 - G ? 2 : 1, l = G / S;     // na beira e no jardim, ladrilho menor
+    const rico = noJardim(i, k), naBeira = beira(i, k), S = corte(i, k), l = G / S;
     for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) for (const [a, b, c, d] of fora(i + u * l, Math.min(i + u * l + l, x1), Math.max(k + v * l, z0), Math.min(k + v * l + l, z1), campo)) {
       if (b - a < 0.01 || d - c < 0.01 || soCasa(a, b, c, d)) continue;
       let pol = retangulo(a, b, c, d);
@@ -305,14 +309,13 @@ function escadarias(K) {
 
 /* escada solta na parede (degrau de 20 cm sem nada embaixo): a viga dos dois lados que segura os degraus */
 function longarinas(K) {
-  const e = E(P.CONCRETO, 0xa39a8c, { ao0: 0.8 });
+  const rua = E(P.CONCRETO, 0xa39a8c, { ao0: 0.8 }), casa = E(P.LISO, 0x4a4d50, { tr: T.DENTRO, luz: 0.5 });
   for (const r of K.montada.pisos) {
     if (!r.ramp || !K.pecas.some(p => p.parte === 'degrau' && p.y1 - p.y0 < 0.25 && p.x0 > r.x0 - 0.1 && p.x1 < r.x1 + 0.1 && p.z0 > r.z0 - 0.1 && p.z1 < r.z1 + 0.1)) continue;
-    const o = K.casca[K.B(r.z0)], z = [r.z0, r.z1], y = [r.y0, r.y1];                       // todas correm em z
-    for (const [a, b] of [[r.x0 + 0.03, r.x0 + 0.13], [r.x1 - 0.13, r.x1 - 0.03]]) {
-      const p = (x, i, d) => [x, y[i] - d, z[i]];
-      o.quad(p(a, 0, 0.36), p(a, 1, 0.36), p(a, 1, 0.14), p(a, 0, 0.14), e, null, true); o.quad(p(b, 1, 0.36), p(b, 0, 0.36), p(b, 0, 0.14), p(b, 1, 0.14), e, null, true); o.quad(p(a, 0, 0.36), p(b, 0, 0.36), p(b, 1, 0.36), p(a, 1, 0.36), e);
-    }
+    // a da cobertura do chefe sobe em x, e as outras em z: trocar os eixos espelha a face, então a ordem dos cantos inverte
+    const o = K.casca[K.B(r.z0)], X = r.axis === 'x', [l0, l1] = X ? [r.z0, r.z1] : [r.x0, r.x1], corre = X ? [r.x0, r.x1] : [r.z0, r.z1], y = [r.y0, r.y1], p = (u, i, d) => (X ? [corre[i], y[i] - d, u] : [u, y[i] - d, corre[i]]);
+    const e = K.casas.some(c => c.entravel && r.x0 > c.x0 && r.x1 < c.x1 && r.z0 > c.z0 && r.z1 < c.z1) ? casa : rua, face = (l, sombra) => o.quad(...(X ? l.reverse() : l), e, null, sombra);
+    for (const [a, b] of [[l0 + 0.03, l0 + 0.13], [l1 - 0.13, l1 - 0.03]]) { face([p(a, 0, 0.36), p(a, 1, 0.36), p(a, 1, 0.14), p(a, 0, 0.14)], true); face([p(b, 1, 0.36), p(b, 0, 0.36), p(b, 0, 0.14), p(b, 1, 0.14)], true); face([p(a, 0, 0.36), p(b, 0, 0.36), p(b, 1, 0.36), p(a, 1, 0.36)], false); }
   }
 }
 

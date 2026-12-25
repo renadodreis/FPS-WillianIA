@@ -112,18 +112,19 @@ function emDois(b, l, f, u0, u1, v0, v1, { para, h }) {
    Na laje e na ponte o primeiro já tem meia altura */
 function calco(b, { para, h }, heightAt) {
   const emX = para === 'L' || para === 'O', mais = para === 'L' || para === 'S', f = emX ? (mais ? b.x0 : b.x1) : mais ? b.z0 : b.z1, d = mais ? -0.36 : 0.36, [a0, a1] = emX ? [b.z0, b.z1] : [b.x0, b.x1], y = b.y1 - h / 2;
-  const chao = Math.min(...[0.1, 0.5, 0.9].map(k => (emX ? heightAt(f + d, a0 + (a1 - a0) * k) : heightAt(a0 + (a1 - a0) * k, f + d)))); if (y - chao < 0.1 || y - chao > 0.3) return [];
-  const [q0, q1] = [Math.min(f, f + d), Math.max(f, f + d)]; return [[OPOSTA[para], f + d, a0, a1, chao - 0.1, y], emX ? ['T', y, q0, q1, a0, a1] : ['T', y, a0, a1, q0, q1]];
+  // no terreno entre dois terraços o chão cai de lado: quem decide é o meio do degrau, e o calço desce até o canto mais baixo
+  const [chao, meio] = [0.1, 0.5, 0.9].map(k => (emX ? heightAt(f + d, a0 + (a1 - a0) * k) : heightAt(a0 + (a1 - a0) * k, f + d))).sort((p, q) => p - q); if (y - meio < 0.1 || y - meio > 0.6) return [];
+  const [q0, q1] = [Math.min(f, f + d), Math.max(f, f + d)], pe = chao - 0.1; return [[OPOSTA[para], f + d, a0, a1, pe, y], emX ? ['T', y, q0, q1, a0, a1] : ['T', y, a0, a1, q0, q1], [emX ? 'N' : 'O', a0, q0, q1, pe, y], [emX ? 'S' : 'L', a1, q0, q1, pe, y]];
 }
 export function* paredes(K) {
-  const { casca, B, pecas, heightAt, flanco, jardim } = K, campo = (K.montada.marcos || {}).campinho, vez = [0, 0], lances = lancesSoltos(pecas);
+  const { casca, B, pecas, heightAt, flanco, jardim } = K, campo = (K.montada.marcos || {}).campinho, vez = [0, 0], lances = lancesSoltos(pecas), sobem = rasantes(pecas, heightAt);
   K.pes = new Map();                                                // onde começou cada face que escurece no pé: a pichação por cima repete a sombra dela
   const fora = [Math.min(...pecas.map(p => p.z0)), Math.max(...pecas.map(p => p.z1))];       // as duas pontas do morro
   let feitas = 0;
   for (const b of pecas) {
     if (++feitas % 150 === 0) yield;
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
-    const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte), sobe = b.parte === 'aterro' && rasante(b, heightAt) ? SOBE : 0;
+    const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte), sobe = sobem.has(b) ? SOBE : 0;
     const noCampo = campo && b.x0 > campo.x0 && b.x1 < campo.x1 && b.z0 > campo.z0 && b.z1 < campo.z1, bar = b.parte === 'barricada' && (noCampo ? DA_QUADRA : BARRICADA)[vez[+!!noCampo]++ % (noCampo ? 4 : 5)];
     const lance = lances.get(b), como = [!!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1, heightAt, !!c && deDentro(c, b)];
     if (lance && lance.pe) { o.rente = 0; for (const q of calco(b, lance, heightAt)) peca(o, b, ...q, ...como); }
@@ -269,6 +270,12 @@ function barricada(o, [arte, topo, cor, pele, tinta], l, f, u0, u1, v0, v1, sem)
    relógios dos dois lados; os fios que saem dele são de js/favelaenfeites.js */
 /* aterro que continua o chão ao lado, na mesma cota: o alto dele emenda na tinta do chão. 4,5 cm abaixo dela, a beira virava um tracejado */
 const rasante = (b, H) => [0.25, 0.5, 0.75].some(k => { const x = b.x0 + (b.x1 - b.x0) * k, z = b.z0 + (b.z1 - b.z0) * k; return [[x, b.z0 - 0.2], [x, b.z1 + 0.2], [b.x0 - 0.2, z], [b.x1 + 0.2, z]].some(p => Math.abs(H(...p) - b.y1) < 0.03); });
+/* e o terraço encostado nele, na mesma cota, sobe junto: senão a fresta só mudava de lugar */
+function rasantes(pecas, H) {
+  const l = pecas.filter(p => p.parte === 'aterro'), sobem = new Set(l.filter(b => rasante(b, H))), junto = (a, b) => Math.abs(a.y1 - b.y1) < 1e-3 && a.x0 < b.x1 + 0.01 && a.x1 > b.x0 - 0.01 && a.z0 < b.z1 + 0.01 && a.z1 > b.z0 - 0.01;
+  for (const b of sobem) for (const a of l) if (!sobem.has(a) && junto(a, b)) sobem.add(a);       // o Set visita também quem entra no meio da volta
+  return sobem;
+}
 export const muroSolto = b => b.parte === 'muro' && Math.max(b.x1 - b.x0, b.z1 - b.z0) < 2.2;
 function padraoDeLuz(o, l, f, u0, u1, v0, v1, sem) {
   if (l === 'B') return;
