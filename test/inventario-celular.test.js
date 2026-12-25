@@ -287,6 +287,20 @@ describe('inventário no computador', { skip: !CHROME && 'Chrome não encontrado
     assert.equal(await aberta(), false, 'TAB não fechou');
   });
 
+  /* a lista mostrava as oito, com cadeado nas que faltam, por cima da arma e para sempre */
+  it('a lista de armas mostra só as que o jogador tem, com a da mão marcada, e some sozinha', async () => {
+    const ler = () => h.play(() => ({ nomes: [...document.querySelectorAll('#slots .slot')].map(e => e.innerText.trim()), ativa: document.querySelector('#slots .slot.active')?.innerText.trim(),
+      opaca: Math.max(0, ...[...document.querySelectorAll('#slots .slot')].map(e => +getComputedStyle(e).opacity)) }));
+    await h.play(() => { window.__game.arsenal.forEach((w, i) => { w.locked = i > 2; }); });
+    await tecla('Digit3'); await tecla('Digit2');
+    const a = await ler();
+    assert.deepEqual(a.nomes.map(t => t[0]), ['1', '2', '3'], a.nomes.join(' | '));
+    assert.equal(a.ativa[0], '2', 'a marcada não é a da mão');
+    assert.equal(a.opaca, 1, 'trocar de arma não acendeu a lista');
+    await sleep(3900);
+    assert.equal((await ler()).opaca, 0, 'quatro segundos depois a lista continua na tela');
+  });
+
   it('1 a 8 põem na mão as oito armas também no solo', async () => {
     await h.play(() => { for (const w of window.__game.arsenal) w.locked = false; });
     const r = [];
