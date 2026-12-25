@@ -454,7 +454,8 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
      que os bots e o servidor calculam em Node (js/obstaculos.js, js/secrets-core.js),
      mais o afastamento de cada mastro. O tamanho e a base são os das 6 malhas soltas
      de 3cc8eea: 1,9 × 46 × 1,9 m com a base no chão, e 1,6 × 32 × 1,6 m acima do
-     telhado da torre (tampo a 6,34 m, mais 3,2). */
+     telhado da torre (tampo a 6,34 m, mais 4,3: o telhado subiu para cima da cabeça
+     de quem está no tampo, e o feixe do ninho subiu junto). */
   const FEIXES = {
     'd7343a': ['canhao', 3.2, 0], '8a3ffb': ['cama', 3.4, 0], 'ffe14a': ['galeria', -6, 0],
     'ff8ad4': ['fogos', 2.2, 2.2], '53c7ff': ['xilofone', 0, -3], 'ff3b30': ['ninho', 0, 0],
@@ -558,7 +559,7 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
       `as cores dos feixes mudaram: ${cores.join(',')}`);
     for (const cor of cores) {
       const [nome, dx, dz] = FEIXES[cor], { x, z } = P[nome], ninho = nome === 'ninho';
-      const meia = ninho ? 0.8 : 0.95, base = ninho ? 9.54 : 0, alto = ninho ? 32 : 46;
+      const meia = ninho ? 0.8 : 0.95, base = ninho ? 10.64 : 0, alto = ninho ? 32 : 46;
       const [a, b] = r.porCor[cor], y = r.chao[cor];
       perto([[a[0], a[1] - y, a[2]], [b[0], b[1] - y, b[2]]],
         [[x + dx - meia, base, z + dz - meia], [x + dx + meia, base + alto, z + dz + meia]], `feixe ${cor} (${nome})`);

@@ -104,10 +104,10 @@ export function createSecrets(deps) {
     nest.box = g;
     g.position.set(nest.pos.x, nest.pos.y, nest.pos.z);
     root.add(g);
-    // o feixe começa ACIMA do telhado cônico (topo ~deck+2,5): nascendo no
-    // nível do tampo, quem subia ficava DENTRO dele e a varanda inteira
-    // virava névoa vermelha — o miradouro perdia justamente a visão
-    beam(t.x, y + 3.2, t.z, 0xff3b30, 32);
+    // o feixe começa ACIMA da telha (a 0,8 m do eixo ela passa a 4,26 m do tampo):
+    // mais baixo, aparecia por dentro do forro; no nível do tampo, quem subia
+    // ficava DENTRO dele e o miradouro perdia justamente a visão
+    beam(t.x, y + 4.3, t.z, 0xff3b30, 32);
     marks.push({ x: t.x, z: t.z, color: 0xff3b30, kind: 'segredo' });
   });
 
