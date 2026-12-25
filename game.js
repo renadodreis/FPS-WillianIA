@@ -3392,7 +3392,7 @@ function fire(t) {
      mira e nunca a origem contra a geometria da arma. */
   _origemDoTiro.copy(_rayOrig);
 
-  let hitAny = false, killAny = false, headAny = false, totalDmg = 0;
+  let hitAny = false, killAny = false, headAny = false, totalDmg = 0, emVao = false;
   let remoteHit = false, missEndSet = false;
   for (let p = 0; p < gun.pellets; p++) {
     // a direção é a da MIRA (salvo tiro preso na parede): a origem já está na linha dela
@@ -3507,7 +3507,6 @@ function fire(t) {
       FX.spawnTracer(_v3, _hitPos, gun.laser ? 0x52ffe6 : 0xffe9a8);
     } else if (bestEnemy || bestBoss || bestExtra || bestRemote) {
       _hitPos.copy(_rayOrig).addScaledVector(_rayDir, bestT);
-      FX.burst(_hitPos, _rayDir.clone().negate(), bestBoss ? 'spark' : 'blood');
       FX.spawnTracer(_v3, _hitPos, gun.laser ? 0x52ffe6 : 0xffe9a8);
       const head = bestPart === 'head' || bestPart === 'core';
       let dmg = head ? gun.dmg * 2 : gun.dmg;
@@ -3526,11 +3525,12 @@ function fire(t) {
         else if (bestBoss) died = bestBossObj.damage(dmg, _hitPos, _rayDir, bestPart);
         else if (bestExtra) died = bestExtra.damage(dmg, _hitPos, _rayDir, head);
         else died = bestEnemy.damage(dmg, _hitPos, _rayDir, bestPart === 'head');
-        hitAny = true; totalDmg += dmg;
-        headAny = headAny || head;
         _hitAgg.copy(_hitPos);
+        if (bestEnemy && bestEnemy.emVao) emVao = true;
+        else { hitAny = true; totalDmg += dmg; headAny = headAny || head; }
         if (died) killAny = true; // pontuação é creditada no die() do alvo
       }
+      FX.burst(_hitPos, _rayDir.clone().negate(), bestBoss || (bestEnemy && bestEnemy.emVao) ? 'spark' : 'blood');
     } else {
       _hitPos.copy(_rayOrig).addScaledVector(_rayDir, 240);
       FX.spawnTracer(_v3, _hitPos, gun.laser ? 0x52ffe6 : 0xffe9a8);
@@ -3546,7 +3546,7 @@ function fire(t) {
     if (killAny) { SFX.kill(); }
     else if (headAny) SFX.headshot();
     else SFX.hit();
-  }
+  } else if (emVao) SFX.impacto(_hitAgg, 'metal');   // o chefe do morro, trocando de lugar: faísca e metal, sem número nem marcador, porque a vida dele não desceu
 }
 
 // as oito do arsenal, nos dois modos: no solo, da 4 à 8 só chegava pela roda do mouse

@@ -34,6 +34,18 @@ const PREPARA = () => {
     pontos: () => +texto('scoreVal').replace(/\D/g, ''),
     /* quantos pixels mudam quando se tira o corpo dos soldados da cena: se só ele está ali, é o desenho dele */
     desenho() { const a = foto(), antes = corpos.visible; corpos.visible = false; const b = foto(); corpos.visible = antes; let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++; return n; },
+    /* atira nele enquanto ele troca de lugar, e conta por tiro: a vida desceu? a tela mostrou número ou marcador? tocou metal? */
+    atirar(s, perto = null) {
+      const { SFX, justPressed } = MP, som = SFX.impacto, n = { valeu: 0, mudo: 0, emVao: 0, mentiu: 0 }, marca = el('hitmarker'), numeros = document.getElementsByClassName('dmgnum'); let metal = 0; SFX.impacto = (p, m) => { metal += m === 'metal'; return som(p, m); };
+      for (let i = 0; i < s * 60 && C.estado.indo; i++) {
+        if (perto) perto(); K.olha(); G.mouse.aiming = !perto; G.mouse.shooting = true; justPressed.add('Mouse0'); for (const d of numeros) d.textContent = ''; marca.classList.remove('show'); metal = 0;
+        const antes = e.health; G.tick(1 / 60); const mostrou = marca.classList.contains('show') || [...numeros].some(d => d.textContent);
+        if (e.health < antes) n[mostrou ? 'valeu' : 'mudo']++; else if (mostrou) n.mentiu++; else if (metal) n.emVao++;
+      }
+      G.mouse.shooting = G.mouse.aiming = false; SFX.impacto = som; return n;
+    },
+    /* sem colete, e correndo para o lugar novo com a vida a `sobra` do limiar em que ela para */
+    correndo(sobra) { P.invulnUntil = 1e12; K.por(527.4, 56.48, 22.6); K.ate(1, null, () => K.olha()); K.ferir(300); K.ate(1.5); K.ferir(1400 * 0.41); e.health = 1400 * 0.3 + 1 + sobra; return C.estado.indo; },
     /* o que ficou escrito na tela, e por quanto tempo de relógio cada título */
     async lido(s) { const vistos = {}, t0 = performance.now(); let antes = t0; while (performance.now() - t0 < s * 1000) { await K.espera(40); const t = performance.now(), b = el('banner'); if (b.classList.contains('show')) { const q = b.firstChild.textContent; vistos[q] = (vistos[q] || 0) + (t - antes) / 1000; } antes = t; } return vistos; },
   };
@@ -96,6 +108,15 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
     assert.ok(L.every(l => !l.erros)); assert.deepEqual(h.pageErrors, []);
   });
 
+  /* trocando de lugar ele não perde a fase seguinte: a vida para no limiar. A tela dizia que
+     cada tiro valia, com número, marcador e som de carne, e a barra parada */
+  it('o tiro que não lhe tira vida toca metal e não mostra número nem marcador; o que tira, mostra', async t => {
+    const r = await h.play(() => { const { G } = window.QA; G.restartMatch(); K.sozinho(); const indo = K.correndo(80), n = K.atirar(6); K.P.invulnUntil = 0; return { indo, ...n, erros: G.errors.length }; });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.indo && r.valeu >= 2, 'cenário: antes do limiar o tiro vale, e a tela mostra'); assert.equal(r.mudo, 0); assert.equal(r.mentiu, 0, `${r.mentiu} tiros sem efeito com número ou marcador na tela`);
+    assert.ok(r.emVao >= 4, `só ${r.emVao} tiros em vão com som de metal`); assert.equal(r.erros, 0);
+  });
+
   it('caiu: o prêmio fica no piso da sala, o aviso se lê, a missão conclui, e tudo entra na bolsa', async t => {
     const r = await h.play(async () => {
       const { G, MP } = window.QA, { C, P, e } = K, out = {}, raio = new MP.THREE.Raycaster(), baixo = new MP.THREE.Vector3(0, -1, 0); G.restartMatch(); G.Tela.limpar(); K.sozinho(); G.Missions.idx = 6;
@@ -151,14 +172,24 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
 });
 
 describe('No BR o dono do morro não existe', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  let h, bot;
+  let h, bot, faca;
   before(async () => {
     h = await bootGame({ port: 29052, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } }); await h.play(PREPARA);
+    /* antes da partida ainda é solo, e é só com o servidor no ar que a faca golpeia (br-game.js) */
+    faca = await h.play(() => {
+      const { G, MP } = window.QA, { C, P, e } = K, arma = G.gunIndex; K.sozinho(); const indo = K.correndo(80); G.switchWeapon(5); K.ate(0.6);
+      const n = K.atirar(6, () => { const p = e.group.position; K.por(p.x, p.y, p.z - 1.1); }); G.switchWeapon(arma); C.recomecar(); e.respawn(); P.invulnUntil = 0; MP.player.vel.set(0, 0, 0); return { indo, ...n };
+    });
     /* ganhou o troféu no solo, antes de a partida começar */
     await h.play(() => { K.C.trofeu.largar({ x: K.P.pos.x, y: K.P.pos.y, z: K.P.pos.z }); for (let i = 0; i < 90 && !K.C.trofeu.tem; i++) K.C.trofeu.update(1 / 60, K.P, false); });
     bot = await startBRMatch(h, { serverPort: h.port, flags: { cidade: false } });
   });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); });
+
+  it('a faca também: em vão, toca metal e não mostra número', t => {
+    t.diagnostic(JSON.stringify(faca));
+    assert.ok(faca.indo && faca.valeu >= 1, 'cenário'); assert.equal(faca.mentiu, 0, `${faca.mentiu} golpes sem efeito com número na tela`); assert.ok(faca.emVao >= 3, `só ${faca.emVao} golpes em vão com som de metal`);
+  });
 
   it('na sala dele: ninguém, nenhuma barra, nenhum losango, nenhum erro; e o fuzil é o de todos', async t => {
     const r = await h.play(async () => {
