@@ -236,9 +236,28 @@ function surfaceAt(x, z) {
 }
 /* plataformas pisáveis (andares e rampas de prédios) além do terreno */
 const platforms = []; // {x0,x1,z0,z1,y} | rampa linear ou com heightAt(coordenada) | superficie(x, z)
+/* GRADE DE 8 m sobre a lista. `groundAt` roda dezenas de vezes por quadro
+   (jogador, soldado, bicho, projétil) e varria TODOS os pisos do mundo: 167
+   custam 2 a 2,4 µs por consulta, e mais 250 lajes levam a 4,7. Pela célula são
+   0,17 µs com qualquer total, e a resposta é a mesma, ponto a ponto
+   (test/chao-em-grade.test.js). A lista continua um array cru, em que cidade,
+   castelo e vulcão põem e tiram pisos; a grade se refaz quando muda o TAMANHO ou
+   o ÚLTIMO item. Contrato: piso publicado não se altera — tira um e põe outro. */
+const PISO_CELL = 8, SEM_PISO = [];
+let pisosPorCelula = new Map(), pisosN = -1, pisoUltimo = null;
+function indexarPisos() {
+  pisosPorCelula = new Map(); pisosN = platforms.length; pisoUltimo = platforms[pisosN - 1];
+  for (const p of platforms)
+    for (let i = Math.floor(p.x0 / PISO_CELL); i <= Math.floor(p.x1 / PISO_CELL); i++)
+      for (let j = Math.floor(p.z0 / PISO_CELL); j <= Math.floor(p.z1 / PISO_CELL); j++) {
+        const k = gkey(i, j), l = pisosPorCelula.get(k);
+        if (l) l.push(p); else pisosPorCelula.set(k, [p]);
+      }
+}
 function groundAt(x, z, curY) {
   let g = heightAt(x, z);
-  for (const p of platforms) {
+  if (platforms.length !== pisosN || platforms[pisosN - 1] !== pisoUltimo) indexarPisos();
+  for (const p of pisosPorCelula.get(gkey(Math.floor(x / PISO_CELL), Math.floor(z / PISO_CELL))) || SEM_PISO) {
     if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
     let top = p.y;
     if (typeof p.superficie === 'function') {

@@ -40,6 +40,10 @@ describe('Helicóptero no jogo real: nenhum PvE fere quem está nele', { skip: !
       G.Veiculos.porId('heli').inteiro = false;
       window.QA.reset(hx + 2, hz);
       P.health = P.maxHealth; P.armor = 0; P.invulnUntil = 0;
+      /* cada cena começa sem a memória da anterior: o respiro do diretor
+         (js/mente.js, 38 s sem ninguém atacar) vazava de uma para a outra e o
+         controle a pé deixava de sangrar 2 vezes em 6 */
+      G.Skeletons.diretor.graca(0);
       if (embarca) {
         if (!G.Heli.tryEnter()) return { erro: 'não embarcou' };
       }
@@ -57,6 +61,7 @@ describe('Helicóptero no jogo real: nenhum PvE fere quem está nele', { skip: !
         const sk = G.Skeletons.list[0];
         const p = perto(3, 0);
         sk.alive = true; sk.hp = 90; sk.enabled = true; sk.group.visible = true; sk.group.position.set(p.x, p.y, p.z);
+        sk.yaw = sk.passo.yaw = Math.atan2(base.x - p.x, base.z - p.z);   // de frente: de costas ele pode nem notar
         update = (dt, t) => G.Skeletons.update(dt, t);
       } else if (quem === 'soldado') {
         const e = G.Enemies.list.find(x => !x.suit);
