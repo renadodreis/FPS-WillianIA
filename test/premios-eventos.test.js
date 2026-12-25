@@ -172,6 +172,19 @@ describe('As seis missões pagam o que dizem', { skip: !CHROME && 'Chrome não e
     }
   });
 
+  /* quem mata os dois antes de subir a torre cumpre a 4 e a 5 em quadros seguidos: as
+     duas dizem "+N pts", e para a fila da tela eram o mesmo aviso */
+  it('duas missões cumpridas juntas: os dois avisos se leem, cada um com o nome dela', async () => {
+    const r = await h.play(async () => {
+      const W = window.__W, { G } = W; G.Missions.idx = 6; await W.espera(5000); W.limpa(false); W.zerarTela(); for (const k in G.MFlags) G.MFlags[k] = false;
+      G.MFlags.colosso = G.MFlags.alien = true; G.Missions.idx = 3;
+      for (const t0 = performance.now(); performance.now() - t0 < 6500;) await W.espera(50);
+      const r = { idx: G.Missions.idx, vistos: W.vistos }; G.Missions.idx = 6; for (const k in G.MFlags) G.MFlags[k] = false; return r;
+    });
+    console.log('      ' + JSON.stringify(r)); assert.equal(r.idx, 5);
+    assert.ok(tempo(r, /MISSÃO CONCLUÍDA.*Colosso.*600 pts/) >= 2000, JSON.stringify(r.vistos)); assert.ok(tempo(r, /MISSÃO CONCLUÍDA.*Visitante.*800 pts/) >= 2000, JSON.stringify(r.vistos));
+  });
+
   /* quem abre a página com uma partida andando e joga SOLO recebe a cidade que cai:
      a missão pedia o topo de uma torre no chão, e a 4, a 5 e a 6 nunca vinham */
   it('com a torre no chão, a missão 3 pede as ruínas dela, e quem chega a pé leva a BAZUCA', async () => {

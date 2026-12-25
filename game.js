@@ -48,7 +48,7 @@ import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
 import { createPickups, COR_DO_TIPO } from './js/pickups.js';
 import { COLETES } from './js/recompensa.js';
-import { criarAvisosDeTela } from './js/avisosdetela.js';
+import { criarAvisosDeTela, BOTAO } from './js/avisosdetela.js';
 import { criarBarraDeChefe } from './js/barrachefe.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
@@ -1467,8 +1467,9 @@ let flashT = 0;
 function damageFlash(strength = 1) {
   flashT = Math.max(flashT, 0.5 * strength);
 }
-function centerMsg(text, dur = 1800) {
-  Tela.centro(text, dur);
+/* `regra`: { canal, vale, validade }, a mesma nos dois donos de aviso */
+function centerMsg(text, dur = 1800, regra = undefined) {
+  Tela.centro(text, dur, regra);
   if (!XR.presenting) return;
   /* MENSAGEM DO JOGO MANDA. Os primeiros passos usam o mesmo painel, e
      `XRHud.mensagem` SUBSTITUI o texto: uma dica em cima de "⚠ MÍSSEIS SE
@@ -1481,7 +1482,7 @@ function centerMsg(text, dur = 1800) {
      simplesmente não existe no headset, e quem está de costas para a cidade
      não recebe sinal nenhum. `XRHud` é declarado bem mais abaixo, mas o ramo
      só é avaliado com sessão viva — muito depois do módulo terminar. */
-  Avisos.dizer(textoVR(text), dur);
+  Avisos.dizer(textoVR(text), dur, regra);
 }
 
 /* números de dano flutuantes (pool de divs) */
@@ -1553,7 +1554,7 @@ function updateSlotsHUD() {
 }
 function switchWeapon(idx) {
   if (arsenal[idx] === gun || state.driving) return;
-  if (arsenal[idx].locked) { centerMsg('Arma trancada — encontre-a explorando o mundo', 1400); return; }
+  if (arsenal[idx].locked) { centerMsg('Arma trancada — encontre-a explorando o mundo', 1400, { canal: BOTAO }); return; }
   gun.reloading = false; // troca cancela recarga
   gun.group.visible = false;
   gun = arsenal[idx];
@@ -1754,6 +1755,7 @@ function setPaused(p) {
     if (Morte.temSaida) return;  // SOLO: a saída está na tela; nada sobe atrás dela
     Morte.esconder();            // ONLINE: o desfecho do servidor tem prioridade
   }
+  if (!p) justPressed.clear();   // a tecla apertada na pausa valia na volta: G jogava uma granada
   SFX.setPaused(p);
   __paused = p; // ÚNICA escrita do valor (ver o acessor de state.paused)
   ui.overlay.classList.toggle('hidden', !p);
@@ -2194,8 +2196,9 @@ function playerUpdate(dt, t) {
     if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting, null, pisoDoPe()); }
   }
 
-  // kit médico: cura gradual
-  if (player.healPool > 0 && !player.dead && player.health < player.maxHealth) {
+  /* kit médico: cura gradual. O relógio dele corre também com a vida cheia: parado, a
+     sobra ficava guardada, com a borda verde acesa, e curava sozinha no tiro seguinte */
+  if (player.healPool > 0 && !player.dead) {
     const h = Math.min(player.healPool, 55 * dt, player.maxHealth - player.health);
     player.health += h;
     player.healPool -= 55 * dt;
@@ -3563,7 +3566,7 @@ function shootUpdate(dt, t) {
     if (s) {
       gun.adsFov = s.fov;
       WeaponRig.applySightVisibility(gun);
-      centerMsg('Mira: ' + s.label, 1100);
+      centerMsg('Mira: ' + s.label, 1100, { canal: BOTAO });
       SFX.switchW();
     }
   }
@@ -3772,7 +3775,7 @@ function tryToggleCar() {
     if (d < 4.5) {
       // BR online: carro com outro jogador dentro não aceita segundo motorista
       if (window.__BR_takenCars && window.__BR_takenCars.has(Car.vehicles.indexOf(v))) {
-        centerMsg('Veículo ocupado!', 1400);
+        centerMsg('Veículo ocupado!', 1400, { canal: BOTAO });
         return;
       }
       Car.setCur(v);
@@ -3990,18 +3993,20 @@ const Missions = (() => {
      "+2 granadas" era dito a quem já tinha cinco, e a bazuca nunca vinha */
   const ate = (tipo, falta) => Array(Math.max(1, falta)).fill([tipo, 0]);   // completa a bolsa
   const topo = Structures.heliSpot, noChao = () => Structures.city.getState() === 'destroyed';
+  /* `nome` abre o aviso: duas cumpridas juntas diriam "+600 pts" e "+800 pts", que para
+     as filas são o mesmo aviso. Curto, para sobrar lugar ao prêmio na linha do headset */
   const list = [
-    { text: 'Elimine 6 inimigos', ok: () => kills >= 6, itens: () => [['nade', 1]], pts: 300 },
-    { text: 'Limpe uma base militar (■ no radar)', ok: baseCleared,
+    { nome: '6 inimigos', text: 'Elimine 6 inimigos', ok: () => kills >= 6, itens: () => [['nade', 1]], pts: 300 },
+    { nome: 'Base', text: 'Limpe uma base militar (■ no radar)', ok: baseCleared,
       itens: () => [...ate('med', inventory.medkitsMax - inventory.medkits), ['ammo', 2]], pts: 500 },
     /* a cidade cai no solo de quem abriu a página com uma partida andando: sem torre,
        a missão pede as ruínas dela (o topo não existia mais, e a 4, a 5 e a 6 nunca vinham) */
-    { get text() { return noChao() ? 'Chegue às ruínas da TORRE NEXUS (cidade)' : 'Chegue ao topo da TORRE NEXUS (cidade)'; }, pts: 800, arma: 3,
+    { nome: 'Torre', get text() { return noChao() ? 'Chegue às ruínas da TORRE NEXUS (cidade)' : 'Chegue ao topo da TORRE NEXUS (cidade)'; }, pts: 800, arma: 3,
       ok: () => (noChao() || player.pos.y > Structures.towerTopY - 1.5) && Math.hypot(player.pos.x - topo.x, player.pos.z - topo.z) < 14 },   // só a altura: no alto do vulcão também valia
-    { text: 'Derrote o COLOSSO no forte', ok: () => MFlags.colosso, pts: 600 },
-    { text: 'Investigue a queda no deserto: O VISITANTE', ok: () => MFlags.alien, pts: 800 },
-    { text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
-    { text: 'Invada o Morro do Vagalume e elimine o chefe', ok: () => MFlags.chefe, itens: () => ate('nade', inventory.nadesMax - inventory.nades), pts: 1500, alvo: () => Structures.favela.montada.chefe },
+    { nome: 'Colosso', text: 'Derrote o COLOSSO no forte', ok: () => MFlags.colosso, pts: 600 },
+    { nome: 'O Visitante', text: 'Investigue a queda no deserto: O VISITANTE', ok: () => MFlags.alien, pts: 800 },
+    { nome: 'Noite inteira', text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
+    { nome: 'Morro', text: 'Invada o Morro do Vagalume e elimine o chefe', ok: () => MFlags.chefe, itens: () => ate('nade', inventory.nadesMax - inventory.nades), pts: 1500, alvo: () => Structures.favela.montada.chefe },
   ];
   let idx = 0, escrito = '';
   function refresh() {
@@ -4014,7 +4019,7 @@ const Missions = (() => {
     if (list[idx].text !== escrito) { refresh(); if (XR.presenting) dizer(); }   // a torre caiu no meio dela
     if (list[idx].ok()) {
       const m = list[idx];
-      avisar({ titulo: 'MISSÃO CONCLUÍDA', sub: Pickups.creditar(m.itens ? m.itens() : [], m.pts, m.arma) });
+      avisar({ titulo: 'MISSÃO CONCLUÍDA', sub: `${m.nome} · ${Pickups.creditar(m.itens ? m.itens() : [], m.pts, m.arma)}` });
       SFX.unlock();
       idx++;
       refresh();
@@ -4058,6 +4063,7 @@ const XRInterage = createXrInteract({
      jogador vê verde e o jogo recusa. */
   cabecaXR: alvo => (XR.presenting ? XR.headWorldPosition(alvo) : null),
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
+  verboDoBau: s => Interact.verboDoBau(s),
 });
 /* O QUE A PAREDE COMEU VOLTA PRO RIG. Sem isto o passo físico saía do
    acumulado, a colisão empurrava `player.pos` de volta, e a CABEÇA era
@@ -4295,9 +4301,11 @@ const legendaDoEspectador = () => {
   if (!D || !D.S || D.S.phase !== 'SPECT') return '';
   return ($('brSpect').textContent || '').replace(/^[^A-ZÀ-Ú]+/, '').replace(/\[ESPAÇO\] troca/, 'A: TROCAR');
 };
+let placarDoMorro = '';     // js/guarnicao.js: "MORRO DO VAGALUME · FALTAM 12", só para quem está nele
 const XRHud = createXrHud({
   THREE,
   ler: () => ({
+    morro: placarDoMorro,
     oculto: state.driving || state.flying || !state.started || state.paused || XRUI.aberto,
     painel: XRUI.aberto,
     pulsoSempre: XRUI.prefs.pulso === 'sempre',
@@ -6076,7 +6084,7 @@ const Morro = noSeed(() => {
   prewarm.schedule(rojao.malha);
   const G = criarGuarnicao({ morro, Enemies, player, state, Car, Structures, groundAt, lastShotInfo, rojao, chefe: Chefe, dentro: heightAt.favela.dentro, semente: Date.now() >>> 0,
     voo: () => Heli.group.position.y - heightAt(Heli.group.position.x, Heli.group.position.z), addScore,
-    avisar, placar: txt => { const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
+    avisar, placar: txt => { placarDoMorro = txt; const el = $('morroInfo'); if (el) { el.textContent = txt; el.hidden = !txt; } },
     ativo: () => !window.__BR_active && !window.__MP_active });
   for (const s of Structures.chestSpots) if (Math.hypot(s.x - bau.x, s.z - bau.z) < 2) s.trancado = () => (G.dominado ? '' : 'Baú trancado: domine o morro');
   return G;

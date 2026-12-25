@@ -1148,7 +1148,7 @@
       const c = nearestCrate();
       if (!c) return;
       socket.timeout(3000).emit('openChest', { key: c.key }, (err, res) => {
-        if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500); return; }
+        if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500, { canal: 'botao' }); return; }
         /* recusado: com a rede engasgada o pedido chega antes da minha posição. Pede mais
            uma vez, como o espólio, em vez de deixar o toque sem resposta */
         if (err || !res || !res.ok) { if (denovo !== true) setTimeout(() => tryOpenCrate(true), 700); return; }
@@ -1964,7 +1964,7 @@
         if (err || !res || !res.ok) {
           if (G.state.driving && myCarClaim === idx) {
             G.tryToggleCar();
-            MP.centerMsg('Veículo ocupado!', 1500);
+            MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
           }
           myCarClaim = -1;
         }
@@ -1974,7 +1974,7 @@
       if (carroSolto && carroSolto.idx === d.idx) carroSolto = null;   // a física passou a ser dele
       if (d.id !== INIT.id && G.state.driving && myCarClaim === d.idx) {
         G.tryToggleCar();
-        MP.centerMsg('Veículo ocupado!', 1500);
+        MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
         myCarClaim = -1;
       }
     });

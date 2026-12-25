@@ -77,4 +77,58 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
     assert.deepEqual(r.cabem, [], 'item do jogo que não cabe na linha dele');
     assert.ok(r.so.item.length === 1 && /munição/i.test(r.so.item[0].t)); assert.equal(r.so.painel.length, 0);
   });
+
+  /* as duas dizem "+N pts": para o painel eram o mesmo aviso, e a segunda sumia */
+  it('duas missões cumpridas no mesmo instante: as duas se leem, cada uma com o nome e o prêmio', async t => {
+    const r = await h.play(async () => {
+      const { G, esp, filma } = window.__E; G.Passos.calar(60000); await esp(4500);
+      G.MFlags.colosso = G.MFlags.alien = true; G.Missions.idx = 3;
+      const f = await filma(7); G.Missions.idx = 7; return f.painel;
+    });
+    t.diagnostic(JSON.stringify(r));
+    for (const [nome, pts] of [['Colosso', 600], ['O Visitante', 800]]) {
+      const v = r.find(x => /^MISSÃO CONCLUÍDA/.test(x.t) && x.t.includes(nome));
+      assert.ok(v, `a missão "${nome}" foi cumprida e o painel não disse`);
+      assert.ok(v.t.includes(`+${pts} pts`), v.t); assert.ok(v.fim - v.de >= 2.2, `${nome} ficou ${(v.fim - v.de).toFixed(2)} s`);
+    }
+  });
+
+  /* na página o contador fica debaixo do radar; o headset não desenha a página */
+  it('no morro, o pulso diz quantos faltam, e DOMINADO quando acabou', async t => {
+    const r = await h.play(async () => {
+      const { G, P, esp } = window.__E, T = window.__MP.THREE, M = G.Morro, cx = new T.Vector3(1, 0, 0), out = { total: M.restam };
+      /* o gesto do relógio: a mão erguida diante do rosto, e a cabeça baixa para ela */
+      const dev = window.__xrEmulado, q = new T.Quaternion().setFromEuler(new T.Euler(-0.45, 0.25, 0, 'YXZ')), y = dev.position.y;
+      dev.quaternion.set(q.x, q.y, q.z, q.w); dev.controllers.right.position.set(0.35, y - 0.7, -0.1);
+      dev.controllers.left.position.set(-0.12, y - 0.22, -0.32); dev.controllers.left.quaternion.set(0, 0, 0, 1);
+      /* o que o pulso ESCREVE: cada texto com a caixa que ocupa */
+      const le = async muda => {
+        const c = G.XRHud.pulso.material.map.image.getContext('2d'), pinta = c.fillText; let t = [];
+        const limpa = c.clearRect; c.clearRect = function (...a) { t = []; return limpa.apply(this, a); };
+        c.fillText = function (s, x, y, max) { const w = Math.min(this.measureText(s).width, max || 1e9); t.push({ s, y, x0: this.textAlign === 'right' ? x - w : x, x1: this.textAlign === 'right' ? x : x + w }); return pinta.apply(this, arguments); };
+        await muda(); await esp(900); delete c.fillText; delete c.clearRect; return t;
+      };
+      const vai = (x, z) => () => { P.pos.set(x, G.groundAt(x, z, 999), z); P.vel.set(0, 0, 0); };
+      vai(0, 40)(); await esp(600); out.aceso = G.XRHud.pulso.visible;
+      out.dentro = await le(vai(485, 27.6)); out.faltam = M.restam;
+      out.menos = await le(() => { for (const e of M.tropa.slice(0, 5)) e.damage(1e4, e.group.position.clone(), cx, false); }); out.depois = M.restam;
+      out.fim = await le(async () => {
+        for (let i = 0, C = G.Chefe; C.e.alive && i < 60; i++) { Object.assign(C.estado, { indo: null, mudou: true, desde: -99 }); C.e.damage(200, C.e.group.position.clone(), cx, false); await esp(110); }
+        for (const e of M.tropa) if (e.alive) e.damage(1e4, e.group.position.clone(), cx, false);
+        for (let i = 0; i < 40 && !M.dominado; i++) await esp(100);
+      });
+      out.longe = await le(vai(0, 40)); return out;
+    });
+    const diz = l => l.map(x => x.s).join(' | ');
+    t.diagnostic(`${r.total} no morro. dentro: ${diz(r.dentro)} // ${diz(r.menos)} // ${diz(r.fim)} // longe: ${diz(r.longe)}`);
+    assert.ok(r.aceso, 'cenário: o painel do pulso não acendeu'); assert.ok(r.faltam > 20 && r.depois <= r.faltam - 5, `cenário: ${r.faltam} → ${r.depois}`);
+    assert.ok(diz(r.dentro).includes(`FALTAM ${r.faltam}`), diz(r.dentro)); assert.ok(diz(r.menos).includes(`FALTAM ${r.depois}`), diz(r.menos));
+    assert.match(diz(r.fim), /MORRO \| DOMINADO/); assert.ok(!/MORRO|FALTAM|DOMINADO/.test(diz(r.longe)), 'fora do morro o contador não interessa');
+    const feed = r.menos.filter(x => /^Contenção|^Segurança/.test(x.s));
+    assert.ok(feed.length && feed.every(x => /: (munição|kit médico|granada|carne|colete (leve|tático|pesado))$/.test(x.s)), `linha de abate cortada: ${diz(feed)}`);
+    for (const l of [r.dentro, r.menos, r.fim]) for (const a of l) {
+      assert.ok(a.x0 >= 10 && a.x1 <= 502, `"${a.s}" sai do painel`);
+      for (const b of l) assert.ok(a === b || a.y !== b.y || a.x1 + 12 <= b.x0 || b.x1 + 12 <= a.x0, `"${a.s}" e "${b.s}" um em cima do outro`);
+    }
+  });
 });
