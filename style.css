@@ -1525,7 +1525,8 @@
   html.mobile #prompt { z-index: 3; }
   html.mobile #prompt.tocavel, html.mobile #brHint.tocavel { pointer-events: auto; touch-action: none;
     cursor: pointer; border: 1px solid rgba(255,215,106,0.65); }
-  html.mobile #prompt.on, html.mobile #brHint.on { background: rgba(120,78,16,0.92); }
+  /* ação de segurar: quem mostra o dedo embaixo é o próprio enchimento do aviso */
+  html.mobile #prompt.on:not(.segurar), html.mobile #brHint.on { background: rgba(120,78,16,0.92); }
   html.mobile #brHint.tocavel { z-index: 61; }
   html.mobile #invPanel { background: rgba(8,12,20,0.88); }
   html.mobile #brTop .pill { background: rgba(8,12,18,0.8); }
