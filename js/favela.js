@@ -518,6 +518,7 @@ function fazerLugares(O, C) {
   /* carro não passa das bocas: dois frades na escadaria, blocos nas vielas da frente (1,46 m livres) */
   for (const z of [21.6, 23.4]) frade(460.35, z);
   for (const [x0, x1] of [[460.2, 462.3], [462.3, 464.4]]) caixa(x0, x1, O.fundo(x0, x1, 19.75, 20), O.cume(x0, x1, 19.75, 20) + 0.95, 19.75, 20, 'mureta');
+  O.aterro(460.6, 464.4, 15.4, 19.75, 1.9);      // o canteiro entre a escadaria e a primeira casa: ali o relevo sobe em cunha
   for (const v of C.vielas) if (v.f.id === 'N1' || v.f.id === 'S1') for (const [a, b] of [[v.z0, v.zc - 0.73], [v.zc + 0.73, v.z1]]) bloco(v.x0 + 0.2, v.x0 + 0.65, a, b, 0.95, 'bloco');
 
   /* o bar: balcão para a pista, porta para a escadaria */
@@ -665,7 +666,7 @@ function erguerMansao(O, C) {
     const e1 = O.escada({ x0: 534.1, x1: x1 - E, z0: 22.6, z1: 28.5 }, 'N', g, f1, { base: g, guarda: 'O', fecha: true });
     caixa(533.86, 534.02, g, f1 - 0.2, 22.5, 26.6, 'parede');
     /* 1º andar: laje com o poço da escada */
-    for (const [p, q, r, s] of [[x0, 533.9, z0, z1], [533.9, x1, z0, 22.6], [533.9, x1, 28.6, z1]]) { fina(p, q, f1 - 0.2, f1, r, s, 'laje'); piso(p, q, r, s, f1); }
+    for (const [p, q, r, s, mais = 0] of [[x0, 533.9, z0, z1], [533.9, x1, z0, 22.6, 1.05], [533.9, x1, 28.6, z1]]) { fina(p, q, f1 - 0.2, f1, r, s, 'laje'); piso(p, q, r, s + mais, f1); }      // o do norte leva junto o patamar da escada
     a = f1; b = f2 - 0.2;
     parede('z', z0, z1, x0 + e, a, b, [jan('O', 15, 18, a + 0.9, 1.4), v(24, 26.4, a, a + 2.5), jan('O', 28.6, 32.6, a + 0.55, 1.9)], E);
     parede('z', z0, z1, x1 - e, a, b, [jan('L', 30.6, 33, a + 0.95, 1.3)], E);
@@ -847,15 +848,16 @@ export function estorvoDoMovel(montada, { x0, x1, y0, y1, z0, z1 }) {
 }
 export const livreParaMovel = (montada, caixa) => estorvoDoMovel(montada, caixa) === null;
 
-/* dois pisos na mesma cota que, juntos, são um retângulo viram um só */
+/* dois pisos na mesma cota viram um só quando um cabe no outro ou quando, juntos, são um retângulo */
 function juntarPisos(pisos) {
   const igual = (a, b) => Math.abs(a - b) < 1e-6;
   for (let i = 0; i < pisos.length; i++) for (let j = 0; j < pisos.length; j++) {
     const a = pisos[i], b = pisos[j];
     if (i === j || a.ramp || b.ramp || !igual(a.y, b.y)) continue;
+    const cabe = b.x0 >= a.x0 && b.x1 <= a.x1 && b.z0 >= a.z0 && b.z1 <= a.z1 + 1e-6;
     if (igual(a.x0, b.x0) && igual(a.x1, b.x1) && b.z0 >= a.z0 && b.z0 <= a.z1 + 1e-6) a.z1 = Math.max(a.z1, b.z1);
     else if (igual(a.z0, b.z0) && igual(a.z1, b.z1) && b.x0 >= a.x0 && b.x0 <= a.x1 + 1e-6) a.x1 = Math.max(a.x1, b.x1);
-    else continue;
+    else if (!cabe) continue;
     pisos.splice(j, 1); if (j < i) i--; j = -1;
   }
 }
