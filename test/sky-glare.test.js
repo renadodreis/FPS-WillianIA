@@ -1,138 +1,109 @@
 /* ================================================================
-   QA — glare do céu (compressão soft-Reinhard adaptativa).
+   QA — a cor do céu na tela (js/env.js, `corDoCeu`).
 
-   Bug: no golden hour o `mieCoefficient` sobe ~10× (0,0008 -> 0,0078) e o
-   halo do sol vira uma área enorme acima do limiar do bloom (1,0). O céu
-   saturava em 1/0,55 = 1,82, então TODA radiância bruta acima de 2,22
-   florescia — o horizonte inteiro virava borrão branco.
+   O céu cru vai de 0,1 a mais de 10 e o limiar do bloom é 1. Duas queixas
+   já saíram daí: o horizonte em volta toda passava do limiar e punha um véu
+   branco no que se recorta nele, e a curva que segurava isso espremia
+   vermelho, verde e azul no mesmo teto, então o azul virava branco.
 
-   Correção: a compressão vira uniform e acompanha o próprio halo. Fora do
-   golden hour o valor é EXATAMENTE o antigo.
-
-   E o que ficou de fora daquela correção: de dia, com 1/0,55 de teto, o céu
-   rente ao chão ainda passava do limiar em volta toda, e o bloom punha um véu
-   branco no morro e nas árvores de 40 m em diante. Longe do sol e da lua a cor
-   agora para logo abaixo do limiar (js/env.js, `horizonteSemVeu`). O último
-   caso mede isso no céu desenhado, na luz linear da placa: sem a função,
-   2 a 37 % do anel de 0 a 16° acima do chão passa de 1.
+   Este arquivo media os uniforms daquela curva (uGlare, GLARE_BASE,
+   GLARE_MAX): igualdade com a própria configuração, que passava com o céu
+   branco. A curva saiu, e agora se mede o céu DESENHADO, na luz linear da
+   placa, que é a que o bloom lê. Os números de antes, no commit 989a198,
+   estão na mensagem de cada caso.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert');
 const { CHROME, bootGame } = require('./helpers/harness.js');
 
-describe('Glare do céu (Chrome headless)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+describe('Cor do céu (Chrome headless)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
-  before(async () => { h = await bootGame({ port: 3295 }); });
-  after(async () => { if (h) await h.close(); });
-
-  const noCeu = fn => h.play(fn);
-
-  it('o céu expõe uGlare e o shader realmente usa o uniform', async () => {
-    const r = await noCeu(() => {
-      let ceu = null;
-      window.QA.MP.scene.traverse(o => {
-        if (!ceu && o.material && o.material.uniforms && o.material.uniforms.sunPosition) ceu = o;
-      });
-      return {
-        temUniform: !!(ceu && ceu.material.uniforms.uGlare),
-        declara: !!(ceu && /uniform float uGlare;/.test(ceu.material.fragmentShader)),
-        usa: !!(ceu && /1\.0 \+ uGlare \* texColor/.test(ceu.material.fragmentShader)),
-        semLiteralAntigo: !!(ceu && !/1\.0 \+ 0\.55 \* texColor/.test(ceu.material.fragmentShader)),
+  before(async () => {
+    h = await bootGame({ port: 3295 });
+    /* só o céu, sem mundo na frente, num quadro de 64 × 64 em ponto flutuante. Cada faixa é a volta toda de 0 a 16°
+       acima do chão, separada pelo lado do sol (o rumo, sem a altura) */
+    await h.play(() => {
+      const G = window.QA.G, MP = window.QA.MP, T = MP.THREE, R = MP.renderer, N = 64;
+      const alvo = new T.WebGLRenderTarget(N, N, { type: T.FloatType }), cena = new T.Scene(), lente = new T.PerspectiveCamera(30, 1, 0.1, 1000);
+      let ceu = null; MP.scene.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.sunPosition) ceu = o; });
+      const b = new Float32Array(N * N * 4), v = new T.Vector3();
+      const olha = (az, el) => { lente.position.set(0, 0, 0); lente.lookAt(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)); lente.updateMatrixWorld(true); R.setRenderTarget(alvo); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, N, N, b); };
+      const cada = f => { for (let i = 0; i < N * N; i++) { v.set((i % N + 0.5) / N * 2 - 1, (Math.floor(i / N) + 0.5) / N * 2 - 1, 0.5).unproject(lente).normalize(); f(b[i * 4], b[i * 4 + 1], b[i * 4 + 2], v); } };
+      const luz = (r, g, z) => r * 0.299 + g * 0.587 + z * 0.114;
+      window.__ceu = (tod, clima) => {
+        G.Env.weather = clima;
+        for (let i = 0; i < 8; i++) { G.Env.tod = tod; G.Env.update(4, G.state.gameTime); }   // a chuva entra devagar
+        G.Env.tod = tod; G.Env.update(1e-4, G.state.gameTime);
+        const pai = ceu.parent; cena.add(ceu);
+        const U = ceu.material.uniforms, sol = U.sunPosition.value.clone().normalize(), plano = Math.hypot(sol.x, sol.z);
+        const q = { fora: 0, n: 0, pior: 0, sat: 0, sol: 0, lua: 0, luzes: [], poente: [0, 0, 0], oposto: [0, 0, 0] };
+        for (let k = 0; k < 12; k++) {
+          olha(k * Math.PI / 6, 0.14);
+          cada((r, g, z, d) => {
+            if (d.y < 0 || d.y > 0.28 || d.dot(sol) > 0.994) return;
+            const l = luz(r, g, z), lado = (d.x * sol.x + d.z * sol.z) / plano / Math.hypot(d.x, d.z);
+            q.n++; if (l > 1) q.fora++; q.pior = Math.max(q.pior, l); q.luzes.push(l);
+            q.sat += 1 - Math.min(r, g, z) / Math.max(r, g, z);
+            const onde = d.y < 0.12 && (lado > 0.7 ? q.poente : lado < -0.7 ? q.oposto : null);
+            if (onde) { onde[0] += r; onde[1] += g; onde[2] += z; }
+          });
+        }
+        for (const [nome, a] of [['sol', sol], ['lua', U.uLua.value]]) { olha(Math.atan2(a.z, a.x), Math.asin(a.y)); cada((r, g, z, d) => { if (d.dot(a) > 0.9995) q[nome] = Math.max(q[nome], luz(r, g, z)); }); }
+        pai.add(ceu); R.setRenderTarget(null);
+        q.luzes.sort((x, y) => x - y);
+        return { fora: q.fora, n: q.n, pior: q.pior, sat: q.sat / q.n, sol: q.sol, lua: q.lua, meio: q.luzes[q.luzes.length >> 1], calor: q.poente[0] / q.poente[2], calorOposto: q.oposto[0] / q.oposto[2] };
       };
     });
-    assert.equal(r.temUniform, true, 'uniform uGlare ausente');
-    assert.equal(r.declara, true, 'o shader não declara uGlare — compilaria quebrado');
-    assert.equal(r.usa, true, 'o shader não usa uGlare na compressão');
-    assert.equal(r.semLiteralAntigo, true, 'sobrou o 0.55 fixo no shader');
   });
-
-  it('dia normal NÃO muda: sem golden hour nem chuva, a compressão é a de antes', async () => {
-    const r = await noCeu(() => {
-      const G = window.QA.G;
-      G.Env.weather = 'limpo';
-      G.Env.tod = 0.50;              // meio-dia: goldenK = 0
-      window.QA.tick(4);
-      let ceu = null;
-      window.QA.MP.scene.traverse(o => {
-        if (!ceu && o.material && o.material.uniforms && o.material.uniforms.uGlare) ceu = o;
-      });
-      return { glare: ceu.material.uniforms.uGlare.value, golden: G.Env.goldenK,
-        base: window.QA.MP.CFG.GLARE_BASE };
-    });
-    assert.equal(r.golden, 0, 'pré-condição: meio-dia não é golden hour');
-    assert.equal(r.glare, r.base, `compressão do dia mudou: ${r.glare} != ${r.base}`);
-  });
-
-  it('golden hour aperta a compressão até o teto configurado', async () => {
-    const r = await noCeu(() => {
-      const G = window.QA.G;
-      G.Env.weather = 'limpo';
-      G.Env.tod = 0.72;              // pico do golden hour
-      window.QA.tick(4);
-      let ceu = null;
-      window.QA.MP.scene.traverse(o => {
-        if (!ceu && o.material && o.material.uniforms && o.material.uniforms.uGlare) ceu = o;
-      });
-      const CFG = window.QA.MP.CFG;
-      return { glare: ceu.material.uniforms.uGlare.value, golden: G.Env.goldenK,
-        mie: ceu.material.uniforms.mieCoefficient.value, max: CFG.GLARE_MAX, base: CFG.GLARE_BASE };
-    });
-    assert.equal(r.golden, 1, 'pré-condição: tod 0.72 tem que ser golden hour pleno');
-    assert.ok(r.mie > 0.007, `pré-condição: halo de Mie não cresceu (${r.mie})`);
-    assert.ok(Math.abs(r.glare - r.max) < 1e-6, `compressão não chegou ao teto: ${r.glare}`);
-    assert.ok(r.glare > r.base, 'compressão não apertou no golden hour');
-  });
-
-  it('a faixa de céu que floresce encolhe pelo menos 2× no golden hour', async () => {
-    // brilha acima de t onde t/(1+k*t) = 1  =>  t = 1/(1-k)
-    const r = await noCeu(() => {
-      const CFG = window.QA.MP.CFG;
-      return { base: CFG.GLARE_BASE, max: CFG.GLARE_MAX };
-    });
-    const limiar = k => 1 / (1 - k);
-    assert.ok(r.max < 1, 'GLARE_MAX >= 1 mataria o brilho do sol por completo');
-    assert.ok(limiar(r.max) >= 2 * limiar(r.base),
-      `barra do bloom subiu pouco: ${limiar(r.base).toFixed(2)} -> ${limiar(r.max).toFixed(2)}`);
-  });
-
-  it('chuva também aperta (mie sobe com o clima)', async () => {
-    const r = await noCeu(() => {
-      const G = window.QA.G;
-      G.Env.tod = 0.50;
-      G.Env.weather = 'limpo'; window.QA.tick(4);
-      let ceu = null;
-      window.QA.MP.scene.traverse(o => {
-        if (!ceu && o.material && o.material.uniforms && o.material.uniforms.uGlare) ceu = o;
-      });
-      const limpo = ceu.material.uniforms.uGlare.value;
-      G.Env.weather = 'chuva'; window.QA.tick(400); // weatherK sobe suavizado
-      return { limpo, chuva: ceu.material.uniforms.uGlare.value };
-    });
-    assert.ok(r.chuva > r.limpo, `chuva não apertou a compressão: ${r.limpo} -> ${r.chuva}`);
-  });
+  after(async () => { if (h) await h.close(); });
 
   it('longe do sol o horizonte não passa do limiar do bloom, em hora nenhuma; o sol passa', async t => {
-    const r = await noCeu(() => {
-      const G = window.QA.G, MP = window.QA.MP, T = MP.THREE, R = MP.renderer, N = 64, alvo = new T.WebGLRenderTarget(N, N, { type: T.FloatType }), cena = new T.Scene(), lente = new T.PerspectiveCamera(30, 1, 0.1, 1000);
-      let ceu = null; MP.scene.traverse(o => { if (o.material && o.material.uniforms && o.material.uniforms.sunPosition) ceu = o; });
-      const saida = {}, b = new Float32Array(N * N * 4), v = new T.Vector3(), sol = new T.Vector3();
-      for (const tod of [0.30, 0.42, 0.50, 0.60, 0.72]) {
-        G.Env.weather = 'limpo'; G.Env.tod = tod; window.QA.tick(4);
-        const pai = ceu.parent, q = { fora: 0, n: 0, pior: 0, sol: 0 }; cena.add(ceu); sol.copy(ceu.material.uniforms.sunPosition.value).normalize();
-        const olha = (az, el) => { lente.position.set(0, 0, 0); lente.lookAt(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)); lente.updateMatrixWorld(true); R.setRenderTarget(alvo); R.render(cena, lente); R.readRenderTargetPixels(alvo, 0, 0, N, N, b); };
-        const cada = f => { for (let i = 0; i < N * N; i++) { v.set((i % N + 0.5) / N * 2 - 1, (Math.floor(i / N) + 0.5) / N * 2 - 1, 0.5).unproject(lente).normalize(); f(b[i * 4] * 0.299 + b[i * 4 + 1] * 0.587 + b[i * 4 + 2] * 0.114, v); } };
-        for (let k = 0; k < 12; k++) { olha(k * Math.PI / 6, 0.14); cada((l, d) => { if (d.y < 0 || d.y > 0.28 || d.dot(sol) > 0.994) return; q.n++; if (l > 1) q.fora++; q.pior = Math.max(q.pior, l); }); }
-        olha(Math.atan2(sol.z, sol.x), Math.asin(sol.y)); cada((l, d) => { if (d.dot(sol) > 0.9995) q.sol = Math.max(q.sol, l); });
-        pai.add(ceu); saida[tod] = q;
-      }
-      R.setRenderTarget(null); return saida;
-    });
+    const r = await h.play(() => Object.fromEntries([0.30, 0.42, 0.50, 0.60, 0.72].map(tod => [tod, window.__ceu(tod, 'limpo')])));
     t.diagnostic(JSON.stringify(r));
     for (const [tod, q] of Object.entries(r)) {
       assert.ok(q.n > 10000, `cenário: só ${q.n} pixels de horizonte às ${tod}`);
       assert.equal(q.fora, 0, `às ${tod}, ${(q.fora / q.n * 100).toFixed(0)}% do horizonte passa do limiar (até ${q.pior.toFixed(2)}): vira véu branco no que se recorta nele`);
       assert.ok(q.sol > 1, `às ${tod} o sol chega a ${q.sol.toFixed(2)}: não floresce mais`);
+    }
+  });
+
+  it('o horizonte do dia é azul, e não branco; com chuva fica cinza', async t => {
+    const r = await h.play(() => [0.42, 0.50, 0.60].map(tod => [tod, window.__ceu(tod, 'limpo'), window.__ceu(tod, 'chuva')]));
+    for (const [tod, limpo, chuva] of r) {
+      t.diagnostic(`às ${tod}: cor ${limpo.sat.toFixed(2)} no tempo limpo e ${chuva.sat.toFixed(2)} na chuva`);
+      assert.ok(limpo.sat > 0.6, `às ${tod} a cor do horizonte é ${limpo.sat.toFixed(2)} (0 é branco; espremido canal por canal dava 0,41 a 0,44)`);
+      assert.ok(chuva.sat < limpo.sat - 0.15, `às ${tod} o céu de chuva tem cor ${chuva.sat.toFixed(2)} contra ${limpo.sat.toFixed(2)} do limpo: chove de céu azul`);
+    }
+  });
+
+  it('no fim da tarde o sol se põe laranja, de frente para a fachada do morro', async t => {
+    const r = await h.play(() => {
+      const { MP, G } = window.QA, A = MP.heightAt, f = { x: 0, z: 0 };
+      // para onde o morro desce: a fachada olha para lá. Sai do relevo, que não sabe onde o sol anda
+      for (let x = 480; x <= 530; x += 5) for (let z = 0; z <= 45; z += 5) { f.x += A(x - 4, z) - A(x + 4, z); f.z += A(x, z - 4) - A(x, z + 4); }
+      const m = Math.hypot(f.x, f.z), bate = tod => {
+        window.__ceu(tod, 'limpo'); G.tick(1e-5);
+        let l = null; MP.scene.traverse(o => { if (o.isDirectionalLight && o.intensity > 0) l = o; });
+        const d = l.position.clone().sub(l.target.position).normalize();
+        return (d.x * f.x + d.z * f.z) / m;
+      };
+      return { fachada: [f.x / m, f.z / m], manha: bate(0.28), tarde: bate(0.72), ceu: window.__ceu(0.72, 'limpo') };
+    });
+    t.diagnostic(`fachada ${r.fachada.map(v => v.toFixed(2))}; luz nela ${r.manha.toFixed(2)} às 0.28 e ${r.tarde.toFixed(2)} às 0.72; vermelho/azul ${r.ceu.calor.toFixed(2)} do lado do sol e ${r.ceu.calorOposto.toFixed(2)} do outro`);
+    assert.ok(r.tarde > 0.6, `às 0.72 a luz bate na fachada com ${r.tarde.toFixed(2)}: o morro fica no escuro na hora mais bonita (com o sol se pondo atrás dele era -0,96)`);
+    assert.ok(r.manha < 0, `às 0.28 a luz bate na fachada com ${r.manha.toFixed(2)}: o sol nasce e se põe do mesmo lado`);
+    assert.ok(r.ceu.calor > 2.5, `do lado do sol o vermelho é ${r.ceu.calor.toFixed(2)} vezes o azul: entardecer cinza (era 1,17)`);
+    assert.ok(r.ceu.calor > r.ceu.calorOposto * 2, `os dois lados do céu têm a mesma cor (${r.ceu.calor.toFixed(2)} e ${r.ceu.calorOposto.toFixed(2)})`);
+  });
+
+  it('de noite o sol some do céu, com tempo limpo ou chuva, e a lua fica', async t => {
+    const r = await h.play(() => [0.76, 0.78, 0.90, 0.20].flatMap(tod => ['limpo', 'chuva'].map(c => [tod, c, window.__ceu(tod, c)])));
+    for (const [tod, clima, q] of r) {
+      t.diagnostic(`às ${tod}, ${clima}: horizonte ${q.meio.toFixed(2)}, o mais claro ${q.pior.toFixed(2)}, onde o sol está ${q.sol.toFixed(2)}, lua ${q.lua.toFixed(2)}`);
+      assert.ok(Math.max(q.pior, q.sol) < 0.45, `às ${tod} (${clima}) há um clarão de ${Math.max(q.pior, q.sol).toFixed(2)} no horizonte de ${q.meio.toFixed(2)}: o sol ficou aceso (era 1,82, e 0,97 em volta)`);
+      assert.ok(q.meio > 0.135, `às ${tod} (${clima}) o horizonte caiu para ${q.meio.toFixed(3)}: gente em pé some contra ele`);
+      if (clima === 'limpo') assert.ok(q.lua > 1, `às ${tod} a lua chega a ${q.lua.toFixed(2)}: não floresce`);
     }
   });
 
