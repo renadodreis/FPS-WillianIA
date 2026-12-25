@@ -119,6 +119,7 @@ export function createHeli(deps) {
     if (player.pos.distanceTo(group.position) > 5) return false;
     if (window.__BR_heliTaken) { centerMsg('Helicóptero ocupado!', 1400, { canal: 'botao' }); return false; }
     state.flying = true;
+    vel.set(0, 0, 0);   // a velocidade de quem pilotou antes não volta (12,3 m em 1 s sem comando)
     yaw = group.rotation.y;
     pitchK = -group.rotation.z;
     rollK = group.rotation.x;
@@ -137,15 +138,24 @@ export function createHeli(deps) {
     aoTrocar(true);   // entrando: o analógico já voa (decisão do dono)
     return true;
   }
-  function exit() {
+  /* SAIR pelo lado que tem espaço (js/saida-veiculo.js, via js/veiculos.js `ondeSair`):
+     sem espaço, fica no banco — no telhado, a porta da borda não larga ninguém no ar */
+  function exit(forcar = false) {
+    const s = api.ondeSair ? api.ondeSair(forcar) : null;
+    if (api.ondeSair && !s) { centerMsg('Sem espaço para sair por aqui', 1400, { canal: 'botao' }); return false; }
     state.flying = false;
-    _v1.set(0, 0, -2.6).applyQuaternion(group.quaternion).add(group.position);
-    player.pos.set(_v1.x, Math.max(groundAt(_v1.x, _v1.z, group.position.y + 1), group.position.y - 0.6), _v1.z);
+    if (s) player.pos.set(s.x, s.y, s.z);
+    else {
+      _v1.set(0, 0, -2.6).applyQuaternion(group.quaternion).add(group.position);
+      player.pos.set(_v1.x, Math.max(groundAt(_v1.x, _v1.z, group.position.y + 1), group.position.y - 0.6), _v1.z);
+    }
     player.vel.set(0, 0, 0);
+    vel.set(0, 0, 0);
     ui.speedo.style.display = 'none';
     ui.ammoWrap.style.display = '';
     SFX.carDoor();
     aoTrocar();
+    return true;
   }
   function update(dt, t) {
     const on = state.flying && !state.paused;
@@ -257,7 +267,7 @@ export function createHeli(deps) {
     if (group.position.y < -1000) group.position.set(hs.x, hs.y + 0.05, hs.z);
   }
   const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, profundidadeNaFuselagem, setRemotePose,
-    destruido: false, semSustentacao: false, get vel() { return vel; },
+    destruido: false, semSustentacao: false, ondeSair: null, get vel() { return vel; },
     /* metros do trem de pouso até o que há embaixo (telhado inclusive) */
     altura: () => Math.max(0, group.position.y - groundAt(group.position.x, group.position.z, group.position.y) - 0.55) };
   return api;

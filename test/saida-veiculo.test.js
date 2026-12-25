@@ -156,6 +156,25 @@ describe('js/saida-veiculo.js — sair e entrar no mundo de verdade', () => {
     assert.equal(SV.alcancaVeiculo({ x: 1.5, y: 1.2, z: 1 }, pose, 'heli', livre), true, 'no degrau ao lado não embarcou');
   });
 
+  it('o corpo encosta na lataria (flanco, bico e quina), não num círculo; em cima do teto não empurra', () => {
+    for (const tipo of ['buggy', 'esportivo', 'caminhao']) {
+      const cs = VV.TIPOS[tipo].casco, r = SV.CORPO_R, yaw = 0.7, q = quat(yaw), pose = { x: 10, y: 1, z: -5, q };
+      const mundo = (lx, lz) => ({ x: pose.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z: pose.z - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
+      for (const [lx, lz, nome] of [[0, cs.min[2] - 0.3, 'flanco'], [cs.max[0] + 0.1, 0, 'bico'], [cs.max[0] + 0.1, cs.max[2] + 0.1, 'quina'], [0.2, 0.05, 'dentro']]) {
+        const p = { ...mundo(lx, lz), y: pose.y + cs.min[1] };
+        SV.fundoNoCasco(p.x, p.y, p.z, r, pose, tipo, p);
+        /* a âncora: a distância do centro do corpo ao retângulo da planta, no referencial do chassi, à mão */
+        const dx = p.x - pose.x, dz = p.z - pose.z, ux = dx * Math.cos(yaw) - dz * Math.sin(yaw), uz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+        const ex = Math.max(cs.min[0] - ux, 0, ux - cs.max[0]), ez = Math.max(cs.min[2] - uz, 0, uz - cs.max[2]);
+        assert.ok(Math.abs(Math.hypot(ex, ez) - r) < 1e-6, `${tipo} ${nome}: o corpo ficou a ${Math.hypot(ex, ez)} m da lataria`);
+      }
+      const longe = { ...mundo(0, cs.min[2] - r - 0.01), y: pose.y };
+      assert.equal(SV.fundoNoCasco(longe.x, longe.y, longe.z, r, pose, tipo), 0, `${tipo}: empurrou quem não encosta`);
+      const emCima = mundo(0, 0);
+      assert.equal(SV.fundoNoCasco(emCima.x, pose.y + cs.max[1], emCima.z, r, pose, tipo), 0, `${tipo}: empurrou quem está em cima`);
+    }
+  });
+
   it('no ar, sair é pular: a saída fica debaixo da porta, sem chão por perto', () => {
     const x = posto.x + 40, z = posto.z + 40, g = W.t.heightAt(x, z);
     const pose = { x, y: g + 30, z, q: quat(0) };
@@ -171,10 +190,10 @@ describe('js/saida-veiculo.js — sair e entrar no mundo de verdade', () => {
     const terraco = gy + NEXUS.NF * NEXUS.FH + 0.25;
     const pose = { x: cx, y: terraco + 0.05, z: cz, q: quat(0) };
     const bloqueia = (a, b) => W.S.segBlocked(a, b);
-    const andar10 = W.piso(cx + 3, cz + 3, terraco - 1);
+    const andar10 = W.piso(cx + 2, cz + 2, terraco - 1);
     assert.ok(terraco - andar10 > 2.5 && terraco - andar10 < 4.5, `o 10º andar fica ${terraco - andar10} m abaixo do terraço`);
-    assert.equal(SV.alcancaVeiculo({ x: cx + 3, y: andar10, z: cz + 3 }, pose, 'heli', bloqueia), false, 'embarcou através da laje');
-    assert.equal(SV.alcancaVeiculo({ x: cx + 3, y: terraco, z: cz + 3 }, pose, 'heli', bloqueia), true, 'no terraço, ao lado, não embarcou');
+    assert.equal(SV.alcancaVeiculo({ x: cx + 2, y: andar10, z: cz + 2 }, pose, 'heli', bloqueia), false, 'embarcou através da laje');
+    assert.equal(SV.alcancaVeiculo({ x: cx + 2, y: terraco, z: cz + 2 }, pose, 'heli', bloqueia), true, 'no terraço, ao lado, não embarcou');
   });
 
   it('entrar: com a parede da loja no meio o carro não embarca; do lado de fora, sim', () => {

@@ -158,3 +158,35 @@ function distanciaPontoReta(px, pz, ax, az, bx, bz) {
   const t = L2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 }
+
+/* O CORPO ENCOSTA NA LATARIA, não num círculo em volta do carro. O círculo de
+   0,9 × o maior meio-lado deixava folga invisível de 0,77 / 0,83 / 1,38 m no
+   flanco (buggy / esportivo / caminhão) e o bico entrava 0,18 a 0,27 m na
+   lataria — e o empurrão do flanco largava quem acabava de sair do carro do
+   outro lado da parede. Aqui: o círculo do corpo contra a planta do casco, no
+   giro do chassi. Devolve o quanto o corpo está dentro (0 = fora) e, com
+   `pos`, o empurra para fora pela face mais perto. Quem está acima do teto
+   (pé no topo) ou abaixo do chassi não é empurrado. */
+export function fundoNoCasco(x, y, z, r, pose, tipo, pos = null) {
+  const cs = TIPOS[tipo].casco;
+  if (y + CORPO_H < pose.y + cs.min[1] || y >= pose.y + cs.max[1] - 0.12) return 0;
+  const yaw = yawDe(pose.q), c = Math.cos(yaw), s = Math.sin(yaw);
+  const dx = x - pose.x, dz = z - pose.z;
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;          // o inverso de mx/mz da saída
+  const x0 = cs.min[0], x1 = cs.max[0], z0 = cs.min[2], z1 = cs.max[2];
+  const px = Math.max(x0, Math.min(x1, lx)), pz = Math.max(z0, Math.min(z1, lz));
+  let ex = lx - px, ez = lz - pz;
+  const d = Math.hypot(ex, ez);
+  let fundo, nx = lx, nz = lz;
+  if (d > 1e-6) {
+    if (d >= r) return 0;
+    fundo = r - d; ex /= d; ez /= d;
+    nx = px + ex * r; nz = pz + ez * r;
+  } else {   // o centro dentro da planta: sai pela face mais perto
+    const fx0 = lx - x0, fx1 = x1 - lx, fz0 = lz - z0, fz1 = z1 - lz, m = Math.min(fx0, fx1, fz0, fz1);
+    fundo = m + r;
+    if (m === fx0) nx = x0 - r; else if (m === fx1) nx = x1 + r; else if (m === fz0) nz = z0 - r; else nz = z1 + r;
+  }
+  if (pos) { pos.x = pose.x + nx * c + nz * s; pos.z = pose.z - nx * s + nz * c; }
+  return fundo;
+}
