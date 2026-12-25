@@ -198,29 +198,44 @@ describe('atalhos de shader contra o shader do three', { skip: !CHROME && 'Chrom
      grama começa em 991 e os inimigos nascem no mesmo lugar). Por isso o lugar esperado
      sai da semente: as flores começam no 1.588.130 e sobram 10.427 até o primeiro
      inimigo. Com o chão de antes da estrada refeito da semente, as mesmas duas contas dão
-     as casas que este caso guardava: [282,01; 67,33], [293,88; −40,17], [−28,02; −359,70]. */
-  const ATE_A_GRAMA = 992, ATE_AS_FLORES = 1588130, ATE_O_INIMIGO = 10427, POR_INIMIGO = 384;
+     as casas que este caso guardava: [282,01; 67,33], [293,88; −40,17], [−28,02; −359,70].
+
+     O MORRO (js/favela.js) subiu o relevo, e as flores e os inimigos passaram a decidir
+     pelo de ANTES dele (`heightAt.antesDaFavela`), para a sorte não andar. Este caso refazia a
+     conta com o relevo novo e esperava outras casas; o jogo dava as mesmas de antes do
+     morro, os 28 e os bichos, nas sementes 424242, 7 e 1234. Agora confere os 28, com a
+     ronda de cada um: os doze do mapa e os dezesseis de posto, que gastam conforme o que
+     são. A guarnição e o chefe nascem depois deles, sem tirar número nenhum. */
+  const ATE_A_GRAMA = 992, ATE_AS_FLORES = 1588130, ATE_O_INIMIGO = 10427, GASTA = { soldado: 372, robo: 380, executivo: 328 };
   it('trocar o ambiente não mudou o mundo: os inimigos nascem onde a semente manda', async t => {
-    const { grama, casas } = await h.play(() => ({ grama: window.__ateAGrama, casas: window.__game.Enemies.list.slice(0, 3).map(e => [+e.home.x.toFixed(2), +e.home.z.toFixed(2)]) }));
+    const { grama, lista } = await h.play(() => { const f = p => [+p.x.toFixed(2), +p.z.toFixed(2)]; return { grama: window.__ateAGrama, lista: window.__game.Enemies.list.map(e => ({ lugar: [f(e.home), ...e.waypoints.map(f)], novo: !!(e.plan && e.plan.mente) })) }; });
     assert.equal(grama, ATE_A_GRAMA, 'o que nasce antes da grama gastou outra quantidade de sorteios: o mundo de toda semente anda');
     const { CFG } = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'config.js')).href);
     const T = await Bots.createBotTerrain(SEMENTE), sorteio = mulberry32(SEMENTE);
     const rand = (a, b) => a + sorteio() * (b - a), gastar = n => { while (n-- > 0) sorteio(); };
     gastar(ATE_AS_FLORES);
-    const lim = CFG.WORLD_SIZE * 0.45;
+    const lim = CFG.WORLD_SIZE * 0.45, antes = T.heightAt.antesDaFavela;
     for (let n = 0, i = 0; n < CFG.FLOWER_COUNT && i < CFG.FLOWER_COUNT * 8; i++) {   // o laço das flores do game.js
       const x = rand(-lim, lim), z = rand(-lim, lim);
-      if (T.slopeAt(x, z) > 0.4 || T.heightAt(x, z) < 0.9 || T.biomeAt(x, z) < -0.12 || T.simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue;
+      if (T.slopeAt(x, z, antes) > 0.4 || antes(x, z) < 0.9 || T.biomeAt(x, z) < -0.12 || T.simplex.noise(x * 0.01 - 200, z * 0.01 + 140) < 0.18) continue;
       gastar(3); n++;                                                                 // giro, tamanho e cor
     }
-    gastar(ATE_O_INIMIGO);
-    const daSemente = casas.map(() => {
+    gastar(ATE_O_INIMIGO - GASTA.soldado);
+    const { plano } = (await Bots.createBotSolids(SEMENTE, T)).mundo, postos = plano.campsNexus.concat(...plano.bases.map(b => b.guardas));
+    const sorteia = () => {
       for (;;) {                                                                      // o randomSpawn do js/enemies.js (o jogador está na origem)
         const a = rand(0, Math.PI * 2), r = rand(70, CFG.WORLD_SIZE * 0.42), x = Math.cos(a) * r, z = Math.sin(a) * r;
-        if (T.slopeAt(x, z) < 0.5 && T.heightAt(x, z) > T.WATER_LEVEL + 0.8) { gastar(POR_INIMIGO); return [+x.toFixed(2), +z.toFixed(2)]; }
+        if (T.slopeAt(x, z, antes) < 0.5 && antes(x, z) > T.WATER_LEVEL + 0.8) return { x, z };
       }
+    };
+    const f = p => [+p.x.toFixed(2), +p.z.toFixed(2)], daSemente = Array.from({ length: CFG.ENEMY_COUNT + postos.length }, (_, i) => {
+      const posto = postos[i - CFG.ENEMY_COUNT];
+      gastar(posto ? (posto.suit ? GASTA.executivo : GASTA.soldado) : i % 4 === 3 ? GASTA.robo : GASTA.soldado);
+      const casa = posto || sorteia(), perto = posto ? [2.5, 5] : [9, 17];
+      return [f(casa), ...[0, 1, 2, 3].map(k => { const a = k / 4 * Math.PI * 2 + rand(0, 0.6); return f({ x: casa.x + Math.cos(a) * rand(...perto), z: casa.z + Math.sin(a) * rand(...perto) }); })];
     });
-    t.diagnostic(`a grama começa no sorteio ${grama}; casas ${JSON.stringify(casas)}`);
-    assert.deepEqual(casas, daSemente);
+    t.diagnostic(`a grama começa no sorteio ${grama}; ${lista.length} na lista, casas ${JSON.stringify(lista.slice(0, 3).map(e => e.lugar[0]))}`);
+    assert.equal(daSemente.length, 28); assert.deepEqual(lista.slice(0, 28).map(e => e.lugar), daSemente);
+    assert.ok(lista.length > 28 && lista.slice(28).every(e => e.novo), 'alguém da guarnição entrou na frente dos que já existiam');
   });
 });

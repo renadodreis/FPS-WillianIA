@@ -170,11 +170,14 @@ export function createEnemies(deps) {
   /* o soldado sem posto patrulhava o mapa e voltava em 7–12 s, a 45 m: matar não
      adiantava. Agora o lugar limpo fica limpo, e ele volta longe e sem ser visto */
   const VOLTA_S = [70, 110], NASCE_LONGE = 130;
-  function randomSpawn() {
+  /* na criação do mundo decide o relevo de antes do morro, como nas flores: um lugar recusado
+     por causa dele gastaria mais dois números, e os postos, os bichos e o visitante sairiam do lugar */
+  const deAntes = heightAt.antesDaFavela || heightAt;
+  function randomSpawn(relevo) {
     for (let i = 0; i < 40; i++) {
       const a = rand(TAU), r = rand(70, CFG.WORLD_SIZE * 0.42);
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (Math.hypot(x - player.pos.x, z - player.pos.z) > 45 && slopeAt(x, z) < 0.5 && heightAt(x, z) > WATER_LEVEL + 0.8) return { x, z };
+      if (Math.hypot(x - player.pos.x, z - player.pos.z) > 45 && slopeAt(x, z, relevo) < 0.5 && relevo(x, z) > WATER_LEVEL + 0.8) return { x, z };
     }
     return { x: 90, z: 90 };
   }
@@ -261,8 +264,8 @@ export function createEnemies(deps) {
         if (M) M.morreu?.(this);
       },
       respawn() {
-        let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn();
-        for (let i = 0; this.jaNasceu && !this.plan && i < 8 && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < NASCE_LONGE; i++) s = randomSpawn();
+        let s = this.plan ? { x: this.plan.x, z: this.plan.z } : randomSpawn(this.jaNasceu ? heightAt : deAntes);
+        for (let i = 0; this.jaNasceu && !this.plan && i < 8 && Math.hypot(s.x - player.pos.x, s.z - player.pos.z) < NASCE_LONGE; i++) s = randomSpawn(heightAt);
         this.jaNasceu = true; this.dura = 0; this.medo = 0; this.avisoAte = 0; this.paradoAte = 0; Object.assign(this.passo, novoPasso());
         this.home = s;
         this.waypoints = [];
