@@ -493,7 +493,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     if (!liga) { susto.length = 0; return; }
     const px = player.pos.x, pz = player.pos.z;
     for (const c of civis) {
-      if (!c.alive) { morto(c, t); continue; }
+      if (!c.alive) { if (!c.sumiu) c.corpo.quadro(dt); morto(c, t); continue; }      // o tombo anda no relógio do corpo
       const p = c.group.position, d = Math.hypot(p.x - px, p.z - pz);
       if (d > CIVIS.MEIO_M) { c.deve = 0; continue; }                     // longe: parado onde está
       c.deve += dt;

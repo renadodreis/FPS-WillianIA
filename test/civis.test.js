@@ -193,7 +193,9 @@ describe('Civis: o abate', () => {
     P.por(c.L.x + 15, c.L.z); P.olhar(c.L.x, c.L.y + 0.5, c.L.z);
     assert.ok(P.ve(c.L.x, c.L.y + 0.5, c.L.z), 'de 15 m não se vê o corpo');
     c.damage(500, c.group.position, null, false);
-    P.passo(30);
+    P.passo(3);
+    assert.ok(c.corpo.morte > 2.9, `o tombo andou só ${c.corpo.morte.toFixed(2)} s em 3 s`);
+    P.passo(27);
     assert.equal(c.group.visible, true, 'sumiu na frente do jogador');
     P.olhar(c.L.x + 100, c.L.y, c.L.z);                                // de costas
     P.passo(0.2);
