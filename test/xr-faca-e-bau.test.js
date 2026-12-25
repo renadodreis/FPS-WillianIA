@@ -162,5 +162,12 @@ describe('faca e botão de usar na partida (sessão imersiva)', { skip: !CHROME 
     assert.deepEqual([r.kits, r.abriu], [1, 0], 'o aperto no quadril usou o kit e abriu o baú');
   });
 
+  /* cada baú são dois comandos por olho (js/bausdapartida.js); com os 260 m do monitor, os do meio do caminho seguiam no desenho */
+  it('no headset, baú a mais de 120 m não entra no desenho', async () => {
+    const r = await h.play(async () => { await window.__V.esp(1200); const P = window.__MP.player.pos; return window.__BR_debug.crates.map(c => [Math.round(Math.hypot(c.x - P.x, c.z - P.z)), c.g.visible]); });
+    const meio = r.filter(([d]) => d > 125 && d < 255), perto = r.filter(([d]) => d < 115); console.log(`      ${meio.length} baús entre 125 e 255 m, ${meio.filter(q => q[1]).length} desenhados; ${perto.length} mais perto`);
+    assert.ok(meio.length > 3 && perto.length, 'cenário: nenhum baú a meia distância'); assert.deepEqual(meio.filter(q => q[1]), []); assert.ok(perto.every(q => q[1]), 'baú perto fora do desenho');
+  });
+
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
 });
