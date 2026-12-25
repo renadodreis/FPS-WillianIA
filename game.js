@@ -926,7 +926,7 @@ grassClearings.push({ x: 7.5, z: -6, r: 4.5 },
 /* paredes das construções também são sólidas pra física dos veículos —
    sem isso carro/caminhão atravessavam prédios, fortes e muros */
 for (const b of Structures.walls) {
-  if (b.noCollide) continue;
+  if (b.noCollide || b.semCarro) continue;      // semCarro: veículo nenhum chega perto (js/favela.js)
   const hx = (b.x1 - b.x0) / 2, hy = (b.y1 - b.y0) / 2, hz = (b.z1 - b.z0) / 2;
   if (hx < 0.04 || hy < 0.04 || hz < 0.04) continue;
   const wb = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
