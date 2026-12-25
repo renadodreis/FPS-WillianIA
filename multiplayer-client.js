@@ -226,12 +226,6 @@
       #brChatLog .sys { color: #9fd8ff; font-style: italic; }
       #brChatLog b { color: #ffd76a; }
       #brChatInput { display: none; margin-top: 5px; pointer-events: auto; }
-      #brBossBar { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); z-index: 40; width: 300px;
-        display: none; pointer-events: none; font-family: system-ui, sans-serif; }
-      #brBossBar .lbl { text-align: center; font-size: 10px; letter-spacing: 3px; color: #ffb59e; margin-bottom: 3px;
-        text-shadow: 0 1px 4px #000; }
-      #brBossBar .bar { height: 9px; border-radius: 5px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,120,80,.5); overflow: hidden; }
-      #brBossBar .fill { height: 100%; background: linear-gradient(90deg,#ff5f3c,#ffb03c); width: 100%; }
       #brSpect { position: fixed; left: 50%; bottom: 13%; transform: translateX(-50%); z-index: 45;
         background: rgba(8,12,18,.7); border: 1px solid rgba(255,255,255,.16); border-radius: 10px;
         padding: 9px 22px; color: #e8f1f8; font: 14px system-ui, sans-serif; display: none; text-align: center; }
@@ -275,17 +269,14 @@
       campo.placeholder = chatAjuda();
       campo.addEventListener('focus', () => { campo.placeholder = chatAjuda(); });
     }
-    const bossBar = div('brBossBar');
-    bossBar.innerHTML = `<div class="lbl">⛰ GOLEM DA FORTALEZA</div><div class="bar"><div class="fill" id="brBossFill"></div></div>`;
     const spectBar = div('brSpect');
     const hintBox = div('brHint');
     const toastBox = div('brToast');
 
     const UI = {
-      topBar, zoneMapC, rosterBox, bossBar, spectBar, hintBox, gasTint,
+      topBar, zoneMapC, rosterBox, spectBar, hintBox, gasTint,
       pillAlive: document.getElementById('brAlive'),
       pillZone: document.getElementById('brZonePill'),
-      bossFill: document.getElementById('brBossFill'),
       chatLog: document.getElementById('brChatLog'),
       chatInput: document.getElementById('brChatInput'),
       showHud(on) {

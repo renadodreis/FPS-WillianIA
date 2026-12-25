@@ -41,7 +41,7 @@ function instalar() {
   css.textContent = `html.fundo canvas:not(#minimap):not(#brZoneMap) { visibility: hidden !important; }
     html.fundo, html.fundo body { background: var(--fundoTeste) !important; }
     html.fundo :is(#vignette, #damageFlash, #healLow, #waterTint, #healFx, #gasTint, #launchFx, #scope) { visibility: hidden !important; }
-    html.comChefe:not(.brsala) #bossWrap { opacity: 1 !important; } html.brsala.comChefe #brBossBar { display: block !important; }
+    html.comChefe #bossWrap { opacity: 1 !important; }
     :where(.ganho) { color: #fff; background: rgba(8,12,18,.78); font-size: 15px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; border-left: 4px solid; padding: 4px 11px; }
     :where(html.mobile) .ganho { font-size: 12px; padding: 3px 8px; }`;   // o cartão de js/avisosdetela.js, nas medidas dele
   document.head.appendChild(css);

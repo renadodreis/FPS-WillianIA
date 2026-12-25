@@ -466,6 +466,7 @@
   html.headset #loadingMsg { font-size: 0; margin-top: 0; }
   html.headset #menuNotice { font-size: 13px; letter-spacing: .04em; }
   html.brsala #mission, html.brsala #score { display: none; }
+  html.brsala #bossWrap { top: 54px; }   /* sob os contadores da partida */
 
   /* ===== MULTIJOGADOR é a SEGUNDA PORTA, não um item de lista =====
      O jogo tem dois modos, e o menu tinha um botão gigante (SOLO) e um
@@ -885,7 +886,7 @@
   #banner small { display: block; font-size: 14px; letter-spacing: 4px; color: rgba(255,255,255,0.8);
     -webkit-text-fill-color: rgba(255,255,255,0.8); margin-top: 8px; }
   /* letra miúda por cima de fachada, areia e céu claro: contorno escuro rente, não só a sombra difusa */
-  html :is(#centerMsg, #banner small, #brBossBar .lbl) { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 2px 8px #000; }
+  html :is(#centerMsg, #banner small) { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 2px 8px #000; }
 
   /* ================================================================
      MOBILE — CONTROLES DE TOQUE, AVISO DE ORIENTAÇÃO E HUD DE POLEGAR
@@ -1350,7 +1351,7 @@
 
   /* --- topo, entre a vida e os botões de sistema: contadores do BR e barra de
          chefe. Embaixo deles, a linha das dicas. --- */
-  html.mobile #bossWrap, html.mobile #brTop, html.mobile #brBossBar { left: var(--faixaL); right: var(--faixaR);
+  html.mobile #bossWrap, html.mobile #brTop { left: var(--faixaL); right: var(--faixaR);
     width: auto; max-width: none; transform: none; }
   html.mobile #bossWrap { top: calc(var(--hudT) + 2px); }
   html.mobile #bossName { font-size: clamp(9px, 2.6vmin, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1362,8 +1363,7 @@
   html.mobile #brTop .pill { flex: none; }
   html.mobile #brTop::after { content: ''; flex: 0 1 calc(var(--faixaL) - var(--faixaR)); }
   html.mobile #brTop .pill { font-size: 11px; padding: 4px 10px; }
-  html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 32px); }
-  html.mobile #brBossBar .lbl { line-height: 1.2; }
+  html.mobile.br #bossWrap { top: calc(var(--hudT) + 32px); }
 
   /* --- munição: dentro do cartão da arma; o velocímetro toma o lugar dele
          dirigindo e encosta nele voando (lá o cartão continua) --- */
@@ -1492,7 +1492,7 @@
     html.mobile { --dicaT: calc(var(--hudT) + 84px); --vidaW: 22vw; --ganhoW: 29vw; }
     html.mobile #prompt, html.mobile #brHint.tocavel { top: calc(50% + 21px); }
     html.mobile #brToast, html.mobile #brRoster { top: calc(var(--hudT) + var(--sis) + 34px); }
-    html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 51px); }
+    html.mobile.br #bossWrap { top: calc(var(--hudT) + 51px); }
     html.mobile #mission { letter-spacing: 0; }
     html.mobile #itensGanhos .ganho { font-size: 11px; padding: 2px 6px; letter-spacing: 0; border-left-width: 3px; }
   }
@@ -1682,7 +1682,7 @@
       [data-act="sight"], [data-act="crouch"], [data-act="ads"]) { visibility: hidden; }
     html.mobile.portraitok #brTop { top: calc(var(--hudT) + var(--mm) + 8px); }
     html.mobile.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 20px); }   /* sob os pontos */
-    html.mobile.portraitok #brBossBar, html.mobile.br.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 40px);
+    html.mobile.br.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 40px);
       left: calc(var(--hudL) + var(--zoneH) + 8px); }
     html.mobile.portraitok #sobRadar, html.mobile.portraitok #brZoneMap { top: calc(var(--hudT) + var(--mm) + 44px); }
     html.mobile.portraitok #sobRadar { max-width: calc(100vw - 2 * var(--hudL)); }   /* ao lado não há nada: uma linha cada */
