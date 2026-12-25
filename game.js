@@ -1369,7 +1369,7 @@ const ui = {
   nadeCount: $('nadeCount'), medCount: $('medCount'), invNade: $('invNade'), invMed: $('invMed'),
   bossWrap: $('bossWrap'), bossFill: $('bossFill'), dmgDir: $('dmgDir'), banner: $('banner'),
   scope: $('scope'), waterTint: $('waterTint'), healFx: $('healFx'), armorFill: $('armorFill'),
-  missionText: $('missionText'), invPanel: $('invPanel'), invList: $('invList'), deathScreen: $('deathScreen'),
+  missionText: $('missionText'), meatCount: $('meatCount'), invPanel: $('invPanel'), invList: $('invList'), deathScreen: $('deathScreen'),
   deathSub: $('deathSub'), deathBtns: $('deathBtns'), btnAssistir: $('btnAssistir'),
 };
 let bannerTimer = null, bannerHtml = '';
@@ -2803,6 +2803,7 @@ let healAnimT = 0;
 function updateInvHUD() {
   ui.nadeCount.textContent = inventory.nades;
   ui.medCount.textContent = inventory.medkits;
+  ui.meatCount.textContent = inventory.meat;   // no botão COMER do celular
   ui.invNade.classList.toggle('zero', inventory.nades === 0);
   ui.invMed.classList.toggle('zero', inventory.medkits === 0);
 }

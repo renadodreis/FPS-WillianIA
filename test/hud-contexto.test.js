@@ -118,13 +118,14 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
       const casos = [['eat', 'meat'], ['med', 'medkits'], ['nade', 'nades']];
       const out = [];
       for (const [act, campo] of casos) {
-        G.inventory[campo] = 1;
+        G.inventory[campo] = 3; QA.MP.updateInvHUD();
         QA.tick(1);
         const entrou = T.visivel(act);
         const outros = casos.filter(c => c[0] !== act).map(c => T.visivel(c[0]));
-        G.inventory[campo] = 0;
+        const qt = T.btn(act).querySelector('.qt').textContent;
+        G.inventory[campo] = 0; QA.MP.updateInvHUD();
         QA.tick(1);
-        out.push({ act, entrou, outros, saiu: !T.visivel(act) });
+        out.push({ act, entrou, outros, qt, saiu: !T.visivel(act) });
       }
       return out;
     }, vazio.toString());
@@ -132,6 +133,7 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
       assert.equal(c.entrou, true, `${c.act}: o item chegou e o botão não apareceu em 1 quadro`);
       assert.deepEqual(c.outros, [false, false], `${c.act}: acender um botão acendeu outro`);
       assert.equal(c.saiu, true, `${c.act}: o item acabou e o botão ficou na tela`);
+      assert.equal(c.qt, '3', `${c.act}: com 3 na bolsa o botão diz "${c.qt}"`);
     }
   });
 
