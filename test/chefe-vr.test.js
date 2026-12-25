@@ -50,6 +50,20 @@ describe('O dono do morro no VR', { skip: !CHROME && 'Chrome não encontrado', t
     assert.ok(r.granada !== null && r.segunda !== null, 'cenário: não jogou'); assert.ok(r.avisou !== null, 'granada sem aviso no painel'); assert.ok(r.avisou2 !== null, 'a segunda granada veio calada'); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
 
+  it('quem morre para ele lê no painel de morte como não morrer assim', async t => {
+    const r = await h.play(async () => {
+      const { C, G, P } = V, out = {}, painel = () => { const s = G.XRUI.estado(); return s.aberto && s.modo === 'morte' && s.resumo ? s.resumo.linhas.join(' | ') : null; };
+      V.por(527.4, 56.48, 22.6); C.estado.granadaEm = 1e9; P.invulnUntil = 0; P.armor = 0; const vida = setInterval(() => { if (!P.dead) P.health = 4; }, 20); out.morreu = await V.ate(25, () => P.dead); clearInterval(vida);
+      out.painel = await V.ate(6, () => painel() !== null); out.diz = painel(); G.XRUI.fechar(); G.restartMatch(); P.invulnUntil = 1e9;      // o JOGAR DE NOVO do painel faz estes dois (js/xr/xrui.js)
+      out.fechou = await V.ate(6, () => painel() === null); out.fase = C.fase;
+      const casa = V.casa, longe = g => Math.hypot(g.guarda.x - casa.x, g.guarda.z - casa.z); [...G.Morro.tropa].sort((a, b) => longe(b) - longe(a)).slice(3).forEach(g => { g.alive = false; g.health = 0; g.deadT = 99; g.respawnT = Infinity; g.group.visible = false; });
+      V.por(527.4, 56.48, 22.6); await V.ate(6, () => C.fase > 0); out.erros = G.errors.length; return out;
+    });
+    t.diagnostic(JSON.stringify(r));
+    /* vale a lição do golpe que matou: a granada do caso anterior ainda pode estar no ar */
+    assert.ok(r.morreu !== null, 'cenário: não morreu'); assert.ok(r.painel !== null, 'o painel de morte não abriu'); assert.match(r.diz, /DONO DO MORRO · .*(saia da reta vermelha|saia do círculo)/); assert.ok(r.fechou !== null); assert.equal(r.fase, 0); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
+  });
+
   it('caiu: o painel diz, a barra some, e o fuzil de ouro chega à mão', async t => {
     const r = await h.play(async () => {
       const { C, G, e, P } = V, out = {}; for (let i = 0; i < 40 && e.alive; i++) { C.estado.indo = null; C.estado.mudou = true; C.estado.desde = -99; V.ferir(200); await V.espera(30); }

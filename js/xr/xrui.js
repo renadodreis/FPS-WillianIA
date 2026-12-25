@@ -367,7 +367,7 @@ export function createXrUi({
   /* o que a tela de morte e a de fim CONTAM: { titulo, linhas: [texto] } */
   const resumo = () => ((modo === 'morte' || modo === 'fim') &&
     ((soc && soc.resumo(modo)) ||
-      { titulo: modo === 'morte' ? 'VOCÊ MORREU' : 'FIM DE PARTIDA', linhas: [] })) || null;
+      { titulo: modo === 'morte' ? 'VOCÊ MORREU' : 'FIM DE PARTIDA', linhas: [modo === 'morte' && acoes.licao && acoes.licao()].filter(Boolean) })) || null;
   const morteDoServidor = () => !!acoes.podeReaparecer && !acoes.podeReaparecer();
   const morto = () => !!acoes.morto && !!acoes.morto();
 

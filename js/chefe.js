@@ -40,6 +40,8 @@ const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.2, RAIO = 4.6, DANO = 78, QUEDA = 18;
 const ONDE = { cobertura: 'subiu para a cobertura', jardim: 'desceu para o jardim', sacada: 'saiu para a sacada', sala: 'voltou para a sala' };
 const FALA = [null, '“ERROU DE CASA!”', '“SEGURA ELE AÍ!”', '“AGORA É SÉRIO!”'];     // até 17 letras: com mais, o aviso quebra em duas linhas
+/* na tela de morte: morrer para ele tem de ensinar a não morrer de novo */
+const LICAO = { rajada: 'DONO DO MORRO · saia da reta vermelha antes de ela piscar', granada: 'DONO DO MORRO · a granada caiu: saia do círculo' };
 const OURO = '#ffcf4a', plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function criarChefe({ morro, Enemies, player, state, Structures, groundAt, lastShotInfo, scene, csmMat = m => m, SFX = {}, FX = null, playerDamage, explodir = () => {},
@@ -61,13 +63,13 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const pe = e.group.position;
 
   const novo = () => ({ fase: 0, lugar: 'sala', indo: null, mudou: false, desde: 0, no: -1, rumo: -1, modo: RUA, posto: null, abrigo: null, porta: null, fartoEm: 0, trocaEm: 0, cobreEm: 0, atirava: false, rajadas: 0, zonzo: 0, lento: 0,
-    granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0 });
+    granadaEm: 0, gesto: 0, parado: { x: 0, z: 0, em: 0 }, visto: false, chegou: false, foraEm: 0, passeia: 0, base: 0, matou: null });
   /* o que ele sabe do jogador: onde o viu ou ouviu pela última vez */
   const V = { x: 0, y: 0, z: 0, em: -99 };
   const G = { viva: false, t: 0, voo: 0, fim: 0, de: new THREE.Vector3(), v: new THREE.Vector3(), para: new THREE.Vector3(), p: new THREE.Vector3() };
   let S = novo(), agora = 0, olhaEm = 0;
   /* todo aviso dele é do mesmo assunto: o novo toma o lugar do que ainda espera a vez, e morto ele se cala */
-  const dizer = a => avisar({ canal: 'chefe', vale: () => e.alive, cor: OURO, ...a });
+  const dizer = a => { if (!player.dead) avisar({ canal: 'chefe', vale: () => e.alive, cor: OURO, ...a }); };
   const Trofeu = arma && criarFuzilDeOuro({ arma, scene, SFX, farol: Pickups.farol, ganhar, avisar, atualizar: atualizarArmas });      // o fuzil dele
   const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _notas = new Float32Array(600);
 
@@ -236,6 +238,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     _a.copy(G.p); _a.y += 0.25;
     if (![0.9, 1.55].some(h => !Structures.segBlocked(_a, _b.set(player.pos.x, player.pos.y + h, player.pos.z)))) return;      // a parede segura
     playerDamage(Math.round(DANO * (1 - 0.8 * d / RAIO)), G.p, { type: 'explosion' });
+    if (player.dead) S.matou = LICAO.granada;
   }
 
   /* ================= DE UM LUGAR PARA OUTRO ================= */
@@ -375,6 +378,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
     if (Trofeu) Trofeu.vestir(ativo());                   // na partida online o fuzil volta a ser o de sempre
     if (ativo()) {
       agora = t;
+      if (!player.dead) S.matou = null; else if (S.matou === null) S.matou = e.alive && e.flashT > 0 ? LICAO.rajada : '';      // o tiro que o derrubou saiu neste quadro
       if (Trofeu) Trofeu.update(dt, player, state.flying);
       if (S.lento > 0 && (S.lento -= dt) <= 0 && !player.dead) setTimeScale(1);
       granada(dt);
@@ -399,7 +403,7 @@ export function criarChefe({ morro, Enemies, player, state, Structures, groundAt
   const nada = [];
   Bosses.push({ name: 'DONO DO MORRO', group: e.group, semCorpo: true, pos: () => pe, hitSpheres: () => nada, damage: () => false, get alive() { return ativo() && e.alive && S.visto; } });
 
-  return { e, malhas: cena.malhas, update, recomecar, acordar, vivo: () => e.alive, acordado: () => S.fase > 0 && e.alive, get fase() { return S.fase; }, get lugar() { return S.lugar; }, get estado() { return S; }, granada: G, trofeu: Trofeu, LUGAR, medir };
+  return { e, malhas: cena.malhas, update, recomecar, acordar, vivo: () => e.alive, acordado: () => S.fase > 0 && e.alive, get fase() { return S.fase; }, get lugar() { return S.lugar; }, get estado() { return S; }, get licao() { return S.matou || ''; }, granada: G, trofeu: Trofeu, LUGAR, medir };
 }
 
 /* ---------------- o que a luta põe na tela ----------------
