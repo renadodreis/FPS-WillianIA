@@ -161,8 +161,8 @@ describe('C2/C3 — alvos de toque', { skip: !CHROME && 'Chrome não encontrado'
         const QA = window.QA, A = window.TQA_alvo;
         /* HUD cheio: 5 abates na lista e o chefe na faixa dele */
         for (let i = 0; i < 5; i++) QA.MP.addKillFeed(`<b>Jogador${i}</b> ☠ Alvo${i}`);
-        document.getElementById('brBossBar').style.display = 'block';
-        const essenciais = ['#healthWrap', '#inv', '#minimapWrap', '#brTop', '#brZoneMap', '#brRoster', '#bossWrap', '#brBossBar',
+        document.getElementById('bossWrap').style.opacity = '1';
+        const essenciais = ['#healthWrap', '#inv', '#minimapWrap', '#brTop', '#brZoneMap', '#brRoster', '#bossWrap',
           '#brHint', '#killfeed', '#brChat', '#fps', '#speedo', '#score', '#mission'];
         const ctr = [...document.querySelectorAll('#tcBtns .tcBtn, #tcBtnsL .tcBtn, #tcArmas .tcArma, #invPanel, #prompt, #tcMove')].filter(A.visivel);
         const lidos = essenciais.map(s => document.querySelector(s)).filter(e => e && A.visivel(e) && +getComputedStyle(e).opacity > 0.05);
@@ -174,7 +174,7 @@ describe('C2/C3 — alvos de toque', { skip: !CHROME && 'Chrome não encontrado'
           if (a.left < -0.5 || a.top < -0.5 || a.right > innerWidth + 0.5 || a.bottom > innerHeight + 0.5) fora.push(A.nome(c));
           for (const q of [...lidos, ...ctr.slice(i + 1)]) if (area(a, cx(q)) > 1) cobre.push(`${A.nome(c)} × ${A.nome(q)}: ${Math.round(area(a, cx(q)))} px²`);
         });
-        document.getElementById('brBossBar').style.display = '';
+        document.getElementById('bossWrap').style.opacity = '';
         return { n: ctr.length, lidos: lidos.length, cobre, fora };
       });
       assert.ok(r.n >= 9 && r.lidos >= 5, `${nomeVp}/${vista}: cenário inválido — ${r.n} controles e ${r.lidos} leituras na tela`);

@@ -93,6 +93,12 @@ describe('As sete paradas', () => {
     assert.equal(M.player.armor, 150, 'o colete pesado não chegou no corpo');
     for (const { m } of M.falas) for (const l of m.replace('</small>', '').split('<small>')) assert.ok(l.length <= (l === l.toUpperCase() ? 19 : 26), `não cabe na linha do headset: "${l}"`);
   });
+  it('de helicóptero não conta; pousado, conta de novo', async () => {
+    const M = await montar(), n = () => M.V.paradas;
+    while (!n()) M.ir(20, 90);
+    M.state.driving = false; M.state.flying = true; M.ir(M.E.comprimento, 200); assert.equal(n(), 1, `voando ele contou ${n()} paradas`);
+    M.state.flying = false; M.ir(M.E.comprimento, 90); assert.equal(n(), 7);
+  });
   it('JOGAR DE NOVO zera a conta', async () => {
     const M = await montar(); M.ir(M.E.comprimento, 90); M.V.recomecar(); M.falas.length = 0;
     M.ir(M.E.comprimento, 90);

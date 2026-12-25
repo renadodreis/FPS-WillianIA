@@ -218,6 +218,20 @@ describe('Jogabilidade (Chrome headless + tick manual)', { skip: !CHROME && 'Chr
     assert.ok(r.health > 55, `curou pouco: ${r.health}`);
   });
 
+  /* 90 de vida e um kit de 65: 55 ficavam guardados, com a borda verde acesa, e curavam sozinhos no tiro seguinte */
+  it('dado um kit que cura mais do que falta, então a sobra não fica guardada para depois', async t => {
+    const r = await play(() => {
+      const QA = window.QA, G = QA.G, P = QA.MP.player, borda = document.getElementById('healFx');
+      QA.reset(); P.health = 90; G.inventory.medkits = 1;
+      QA.MP.justPressed.add('KeyQ'); QA.tick(120);
+      const cheia = P.health, borda1 = +getComputedStyle(borda).opacity;
+      P.health = 60; P.lastDamageT = G.state.gameTime; QA.tick(60);
+      return { cheia, borda1, depois: P.health };
+    });
+    assert.equal(r.cheia, 100, 'o kit não curou'); assert.equal(r.borda1, 0, `vida cheia e a borda verde a ${r.borda1}`);
+    assert.equal(r.depois, 60, `levou um tiro e curou ${(r.depois - 60).toFixed(0)} sem usar nada`);
+  });
+
   it('dados 5s sem tomar dano, então a vida regenera sozinha', async t => {
     const r = await play(() => {
       const QA = window.QA, P = QA.MP.player;
@@ -458,6 +472,18 @@ describe('Jogabilidade (Chrome headless + tick manual)', { skip: !CHROME && 'Chr
     assert.notEqual(r.antes, r.depois, 'T não trocou a mira ativa do rig');
   });
 
+  /* quem apertou está olhando: a resposta esperava 2,2 s atrás de um "GRANADAS CHEIAS" */
+  it('dada outra nota na tela, então a resposta do botão aparece na hora', async t => {
+    const r = await play(() => {
+      const { QA } = window, { G, MP } = QA, msg = document.getElementById('centerMsg'), diz = () => (msg.style.opacity === '1' ? msg.textContent : ''), out = {};
+      QA.reset(); G.switchWeapon(0); const nota = () => { G.Tela.limpar(); MP.centerMsg('GRANADAS CHEIAS 5/5', 2000); };
+      nota(); MP.justPressed.add('KeyT'); QA.tick(1); out.mira = diz();
+      nota(); const tranca = G.arsenal[6].locked; G.arsenal[6].locked = true; G.switchWeapon(6); G.arsenal[6].locked = tranca; out.arma = diz();
+      G.Tela.limpar(); return out;
+    });
+    assert.match(r.mira, /^Mira: /); assert.match(r.arma, /^Arma trancada/);
+  });
+
   it('dado TAB, então o painel de inventário abre — e fecha no segundo toque', async t => {
     const r = await play(() => {
       const QA = window.QA;
@@ -689,6 +715,20 @@ describe('Jogabilidade (Chrome headless + tick manual)', { skip: !CHROME && 'Chr
     assert.ok(r.morto.preso, 'cenário: morto com o mouse preso');
     assert.deepEqual([r.morto.pausou, r.morto.naTela], [true, false], 'morto online, o ESC não abriu o menu');
     assert.ok(r.overlayPausa, 'menu de pausa não apareceu no ESC');
+  });
+
+  it('dada uma tecla apertada com a pausa aberta, então ela não vale quando o jogo volta', async t => {
+    const r = await play(() => {
+      const QA = window.QA, { MP, G } = QA, P = MP.player, I = G.inventory;
+      const bate = code => { for (const tipo of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(tipo, { code, bubbles: true })); };
+      const conta = () => [I.nades, I.medkits];
+      QA.reset(); P.health = 40; I.nades = 3; I.medkits = 2;
+      MP.setPaused(true); bate('KeyG'); bate('KeyQ'); MP.setPaused(false); QA.tick(3); const pausa = conta();
+      bate('KeyG'); bate('KeyQ'); QA.tick(3); const jogo = conta();
+      document.getElementById('overlay').classList.add('hidden'); P.healPool = 0; return { pausa, jogo };
+    });
+    assert.deepEqual(r.pausa, [3, 2], 'o que se apertou na pausa gastou granada ou kit na volta');
+    assert.deepEqual(r.jogo, [2, 1], 'cenário: fora da pausa as teclas valem');
   });
 
   it('dado o início da partida, então o menu some IMEDIATAMENTE (sem esperar transição de opacity)', async t => {

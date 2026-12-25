@@ -282,6 +282,36 @@ describe('BR — geometria e combate do Golem', { skip: !CHROME && 'Chrome não 
       `Golem chegou a ${debug.minWallClearance.toFixed(2)}m dos colliders do castelo`);
   });
 
+  /* O Visitante ganhou barra e o golem tinha a dele: na partida as duas caíam no mesmo
+     lugar, e a do Visitante nascia debaixo dos contadores (34 px do topo, eles vão até 45) */
+  it('a barra de vida é uma só, a do chefe mais perto, e fica abaixo dos contadores', async () => {
+    const ler = () => h.play(async () => {
+      await new Promise(r => setTimeout(r, 700));   // ela acende em meio segundo
+      const barra = document.getElementById('bossWrap'), b = barra.getBoundingClientRect(), nome = document.getElementById('bossName').getBoundingClientRect();
+      const pilulas = Math.max(...[...document.querySelectorAll('#brTop .pill')].map(p => p.getBoundingClientRect().bottom));
+      return { nome: document.getElementById('bossName').textContent, acesa: +getComputedStyle(barra).opacity, cheia: parseFloat(document.getElementById('bossFill').style.width),
+        vao: b.top - pilulas, linhas: Math.round(nome.height), barras: document.querySelectorAll('[id*=oss][id$=ar]').length };
+    });
+    const r = {};
+    await h.play(() => { const { boss } = window.__BR_debug, P = window.__MP.player, g = boss.group.position; window.__BR_freeze = true; P.invulnUntil = Infinity;
+      P.pos.set(g.x + 40, window.__MP.heightAt(g.x + 40, g.z), g.z); });
+    r.golem = await ler();
+    await h.play(() => { const A = window.__game.Alien, P = window.__MP.player.pos; A.state.active = true; A.group.position.set(P.x + 14, P.y, P.z); });
+    r.visitante = await ler();
+    await h.play(() => { const A = window.__game.Alien, F = window.__game.Structures.FORT_POS, P = window.__MP.player.pos; A.state.active = false; A.group.position.set(A.SITE.x, A.group.position.y, A.SITE.z); P.set(F.x + 260, 40, F.z); });
+    r.longe = await ler();
+    await h.play(() => { window.__BR_freeze = false; });
+    assert.equal(r.golem.nome, 'GOLEM DA FORTALEZA'); assert.equal(r.visitante.nome, 'O VISITANTE');
+    for (const k of ['golem', 'visitante']) {
+      assert.equal(r[k].acesa, 1, `${k}: a barra não acendeu (${JSON.stringify(r[k])})`);
+      assert.ok(r[k].cheia > 90, `${k}: barra em ${r[k].cheia} % com o chefe inteiro`);
+      assert.ok(r[k].vao >= 4, `${k}: a barra começa a ${r[k].vao.toFixed(0)} px do pé dos contadores`);
+      assert.ok(r[k].linhas < 26, `${k}: o nome quebrou de linha (${r[k].linhas} px)`);
+    }
+    assert.equal(r.longe.acesa, 0, 'a barra ficou acesa longe de todos');
+    assert.equal(r.golem.barras, 1, `${r.golem.barras} barras de chefe na página`);
+  });
+
   it('ataca à distância quando o jogador está fora do alcance do soco', async () => {
     const beforeShots = await h.play(() => {
       const { boss, S } = window.__BR_debug;

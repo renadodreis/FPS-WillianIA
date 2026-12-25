@@ -73,7 +73,7 @@ function instalarTela() {
   const CONTROLES = '.tcBtn, .tcArma:not(.tranc), button.invCel, #tcMove, #prompt.tocavel, #brHint.tocavel, #passos button';
   /* tudo o que se lê por cima do jogo, no solo e na partida */
   const LEITURA = ['healthWrap', 'minimapWrap', 'mission', 'morroInfo', 'procurado', 'score', 'fps', 'killfeed', 'bossWrap', 'banner',
-    'centerMsg', 'prompt', 'speedo', 'slots', 'inv', 'invPanel', 'passos', 'brTop', 'brZoneMap', 'brRoster', 'brBossBar', 'brHint', 'brSpect',
+    'centerMsg', 'prompt', 'speedo', 'slots', 'inv', 'invPanel', 'passos', 'brTop', 'brZoneMap', 'brRoster', 'brHint', 'brSpect',
     'brChat', 'brToast', 'itensGanhos'];
   const centro = sel => {
     const e = typeof sel === 'string' ? document.querySelector(sel) : sel;

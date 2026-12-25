@@ -215,6 +215,7 @@ export function createPickups(deps) {
     entregas.push(e);
     const { nova, veio } = armar(arma);
     if (veio.length) ganhar(veio);
+    if (naPartida()) pts = 0;                      // lá o placar não existe: anunciar pontos era prometer nada
     if (pts) addScore(pts);
     const linha = [nova, sub, pts && `+${pts} pts`].filter(Boolean).join(' · ');
     if (titulo) avisar({ titulo, sub: linha, cor, prio: 'evento' });
@@ -329,6 +330,7 @@ export function createPickups(deps) {
       else if ((arsenal || []).some(w => !w.melee && !w.locked)) return dar('ammo', Math.min(q, 1), true);
       updateInvHUD();
     }
+    if (!disse.length && naPartida()) return tipo === 'ammo' ? disse : dar('ammo', Math.min(q, 1), true);
     if (!disse.length) { addScore(TROCO); disse.push(['pts', TROCO, FRASE.pts]); }
     return disse;
   }
@@ -336,7 +338,7 @@ export function createPickups(deps) {
   function recolher(p, garantido = !!p.premio) {
     const veio = dar(p.type, p.q, garantido);
     if (!veio) return false;
-    ganhar(veio);
+    if (veio.length) ganhar(veio);
     SFX.pickup();
     some(p);
     return true;

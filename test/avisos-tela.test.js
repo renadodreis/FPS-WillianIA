@@ -85,6 +85,35 @@ describe('O que passa na frente', () => {
     p.anda(6000);
     assert.ok(s(p.visto['SEU COLETE É MELHOR']) >= 2, `${s(p.visto['SEU COLETE É MELHOR'])} s`);
   });
+  /* a granada do chefe estoura 2,9 s depois do aviso: atrás do "COLETE QUEBROU" ele só entrava
+     2,2 s depois, e a frase ficava na tela até passar o estouro */
+  it('PERIGO corta PERIGO: a granada não espera o colete, e o colete não cobre a granada', async () => {
+    const granada = { titulo: '⚠ GRANADA', sub: 'saia do círculo', prio: 'perigo', ms: 1800, canal: 'chefe' };
+    let p = await tela();
+    p.T.centro('COLETE QUEBROU', 1500); p.anda(300); p.T.avisar(granada);
+    assert.match(p.ler()[0], /GRANADA/, `0,3 s depois do colete a tela ainda diz "${p.ler()[0]}"`);
+    p.anda(6000);
+    for (const f of ['COLETE QUEBROU', '⚠ GRANADA · saia do círculo']) assert.ok(s(p.visto[f]) >= 2, `"${f}" ficou ${s(p.visto[f])} s`);
+    p = await tela();
+    p.T.avisar(granada); p.anda(300); p.T.centro('COLETE QUEBROU', 1500);
+    assert.match(p.ler()[0], /GRANADA/, 'o colete quebrado tirou a granada da tela');
+    p.anda(6000); assert.deepEqual(p.ordem, ['⚠ GRANADA · saia do círculo', 'COLETE QUEBROU']);
+  });
+  it('o perigo de antes não volta por cima do de agora', async () => {
+    const p = await tela();
+    p.T.centro('⚠ DANO CRÍTICO — saia do veículo!', 1800); p.anda(400); p.T.centro('🔥 VEÍCULO EM CHAMAS — SAIA!', 2600);
+    assert.match(p.ler()[0], /EM CHAMAS/); p.anda(8000);
+    assert.equal(s(p.visto['⚠ DANO CRÍTICO — saia do veículo!']), .4); assert.ok(s(p.visto['🔥 VEÍCULO EM CHAMAS — SAIA!']) >= 2.5);
+  });
+  it('a resposta de um botão entra na hora: a do aperto anterior sai de vez, a nota volta', async () => {
+    const p = await tela(), botao = { canal: 'botao' };
+    p.T.centro('KITS CHEIOS 3/3', 2000); p.anda(300); p.T.centro('Mira: Red Dot', 1100, botao);
+    assert.deepEqual(p.ler(), ['Mira: Red Dot']);
+    p.anda(300); p.T.centro('Mira: Luneta 2x', 1100, botao); assert.deepEqual(p.ler(), ['Mira: Luneta 2x'], 'a tela diz a mira de antes');
+    p.anda(8000);
+    assert.equal(s(p.visto['Mira: Red Dot']), .3); assert.ok(s(p.visto['KITS CHEIOS 3/3']) >= 2);
+    p.T.centro('COLETE QUEBROU', 1500); p.anda(200); p.T.centro('Mira: Ferro', 1100, botao); assert.deepEqual(p.ler(), ['COLETE QUEBROU'], 'botão não passa de perigo');
+  });
   it('a vitória corta o banner que estiver na tela', async () => {
     const p = await tela();
     p.T.banner('CAIXA CAINDO<small>120 m à frente</small>', 4000); p.anda(200);

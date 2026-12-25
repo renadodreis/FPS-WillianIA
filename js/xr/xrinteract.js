@@ -83,7 +83,7 @@
    ================================================================ */
 
 import { criarRadialXR, RADIAL_FATIAS } from './xrinput.js';
-import { pontoDeAlcance } from '../interact.js';
+import { pontoDeAlcance, alcancaBau, pisoDe, ALCANCE_BAU, SEGURAR_S } from '../interact.js';
 
 /* Alcance da MÃO (não do jogo): dentro disto o alvo é "pegável" e a escolha é
    por distância; fora, a escolha é por ÂNGULO, como o distance grab da Meta
@@ -202,6 +202,8 @@ export function createXrInteract({
      o marcador diz ao jogador "dá pra usar daqui", e a tecla que o gesto emite
      é resolvida lá. Duas réguas seria o jogador ver verde e o jogo recusar. */
   cabecaXR = null, foraXR = null,
+  /* o que o aperto faz no baú do solo (o mesmo de js/interact.js, que é quem resolve a tecla) */
+  verboDoBau = () => ({ txt: 'ABRIR BAÚ' }),
 } = {}) {
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
   const _maoPos = new THREE.Vector3(), _maoDir = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -282,10 +284,10 @@ export function createXrInteract({
       }
       const baus = [];
       for (const s of Structures.chestSpots || []) {
-        const d = hipot(P.x, P.z, s.x, s.z);
-        if (d < OLHAR_LONGE) {
-          baus.push({ id: 'bau', txt: s.cheio ? 'ABRIR BAÚ' : 'USAR BAÚ', pos: _pto(s.x, heightAt(s.x, s.z), s.z), raio: 2.4, casca: CASCA.bau, acionavel: d < 2.4 });
-        }
+        const y = pisoDe(s, heightAt);   // no relevo, a marca do baú do morro ficava 4 m embaixo da casa
+        if (Math.hypot(P.x - s.x, P.y - y, P.z - s.z) >= OLHAR_LONGE) continue;
+        const v = verboDoBau(s);
+        baus.push({ id: 'bau', txt: v.txt, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) });
       }
       if (baus.length) fora.push(baus);
     }
@@ -367,6 +369,14 @@ export function createXrInteract({
       if (d < dj) { dj = d; melhor = c; }
     }
     return melhor || lista[0] || null;
+  }
+
+  /* O LETREIRO É O QUE O X FAZ. js/interact.js obedece à primeira classe com algo AO ALCANCE; aqui valia a primeira
+     que a vista alcança, e um baú a até 9 m tapava o carro do lado: sem letreiro, e a mão não entrava nele. O que
+     está longe só se marca quando não há nada ao alcance. */
+  function alvoDaVez(grupos) {
+    for (const g of grupos) { const aqui = g.filter(c => c.acionavel); if (aqui.length) return escolher(aqui); }
+    return grupos.length ? escolher(grupos[0]) : null;
   }
 
   /* ---------------------------------------------------------------- */
@@ -670,8 +680,7 @@ export function createXrInteract({
       _maoDir.set(0, 0, -1);
     }
 
-    const grupos = classes();
-    alvoAtual = grupos.length ? escolher(grupos[0]) : null;
+    alvoAtual = alvoDaVez(classes());
     mostrar(alvoAtual, dt);
 
     const grip = gripDaMao(fontes, 'left');
@@ -725,7 +734,10 @@ export function createXrInteract({
        O parâmetro é OPCIONAL de propósito — quem chama sem ele se comporta
        exatamente como antes. */
     if (alvoAtual && alvoAtual.acionavel && grip && !apoiando) {
-      if (perto) { if (bordaGrip) modo = 'direto'; }
+      /* guardar no baú é SEGURAR, com a mão também: o segundo aperto de quem só
+         queria pegar tudo depressa tirava itens da bolsa */
+      if (alvoAtual.segurar) { if ((perto || alvoAtual.porMao) && !agarrouNesteAperto && gripSeguraT >= SEGURAR_S) modo = perto ? 'direto' : 'distancia'; }
+      else if (perto) { if (bordaGrip) modo = 'direto'; }
       else if (alvoAtual.porMao && !agarrouNesteAperto &&
         (puxao(dt) >= FLICK_VEL || gripSeguraT >= HOLD_LONGE)) modo = 'distancia';
     }

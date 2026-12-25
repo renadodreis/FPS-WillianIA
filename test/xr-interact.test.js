@@ -116,10 +116,14 @@ function instalarFerramentas() {
     /* D3: o gesto é a EMPUNHADURA. E como a mão fica a mais de 7,5 cm da casca
        do baú (ela está no peito, apontando), o que vale aqui é o agarre à
        DISTÂNCIA — que é verbo separado e pede confirmação: mantém o grip
-       apontado além de HOLD_LONGE (0,30 s). */
+       apontado além de HOLD_LONGE (0,30 s).
+       São 0,8 s, e não os 0,45 de antes, porque os baús deste arquivo já estão
+       abertos: o verbo é GUARDAR, que agora pede SEGURAR 0,6 s também no headset
+       (js/interact.js, SEGURAR_S). Com um aperto curto, quem abria o baú e
+       apertava de novo devolvia nele o que tinha acabado de pegar. */
     async gesto() {
       window.__A.botao('left', 'squeeze', 1);
-      await window.__A.espera(450);
+      await window.__A.espera(800);
       window.__A.botao('left', 'squeeze', 0);
       await window.__A.espera(180);
     },

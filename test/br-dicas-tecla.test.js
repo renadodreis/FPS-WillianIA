@@ -2,7 +2,7 @@
    QA — a dica da partida cita o controle que está na mão do jogador.
 
    Com pular, usar e andar remapeados, a nave dizia "[ESPAÇO]" e o baú "E",
-   teclas que já não faziam nada. A âncora é a tecla de verdade: a que a dica
+   teclas que já não faziam nada. O aviso do veículo (e do baú do solo) seguia dizendo "E". A âncora é a tecla de verdade: a que a dica
    mostra é a que o teste aperta, e ela tem de funcionar.
 
    E o passo do baú dos primeiros passos: só conta o que EU abri.
@@ -78,6 +78,16 @@ describe('dica da partida com a tecla do jogador', { skip: pular, timeout: 20000
     for (let i = 0; i < 12 && !await h.play(() => window.__bau.opened); i++) { await h.page.keyboard.press('b', { delay: 50 }); await dorme(600); }
     await dorme(300);
     assert.deepEqual(await h.play(() => [window.__bau.opened, window.__game.Passos.fatos.baus]), [true, 1], 'o baú que eu abri não contou');
+  });
+
+  it('o aviso do veículo diz a tecla escolhida, ela entra, e a troca feita ali aparece sem sair do lugar', async () => {
+    await h.play(() => { const P = window.__game.player, v = window.__game.Car.vehicles[0].group.position; P.pos.set(v.x + 3, window.__MP.groundAt(v.x + 3, v.z, v.y + 1.5), v.z); P.vel.set(0, 0, 0); });
+    const aviso = async re => { let t = ''; for (const fim = Date.now() + 5000; Date.now() < fim; await dorme(60)) { t = await h.play(() => { const p = document.getElementById('prompt'); return p.style.opacity === '1' ? p.innerText.replace(/\s+/g, ' ') : ''; }); if (re.test(t)) return; } assert.fail(`esperava ${re} no aviso; está "${t}"`); };
+    await aviso(/^B ENTRAR — /);
+    await h.play(() => localStorage.setItem('callofai_keys', JSON.stringify({ use: 'KeyU' }))); await aviso(/^U ENTRAR — /);
+    await h.play(m => localStorage.setItem('callofai_keys', JSON.stringify(m)), MAPA); await aviso(/^B ENTRAR — /);
+    await h.page.keyboard.press('b', { delay: 60 });
+    await h.page.waitForFunction('window.__game.state.driving === true', { timeout: 6000 });
   });
 
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));

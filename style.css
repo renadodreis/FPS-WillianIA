@@ -466,6 +466,7 @@
   html.headset #loadingMsg { font-size: 0; margin-top: 0; }
   html.headset #menuNotice { font-size: 13px; letter-spacing: .04em; }
   html.brsala #mission, html.brsala #score { display: none; }
+  html.brsala #bossWrap { top: 54px; }   /* sob os contadores da partida */
 
   /* ===== MULTIJOGADOR é a SEGUNDA PORTA, não um item de lista =====
      O jogo tem dois modos, e o menu tinha um botão gigante (SOLO) e um
@@ -885,7 +886,7 @@
   #banner small { display: block; font-size: 14px; letter-spacing: 4px; color: rgba(255,255,255,0.8);
     -webkit-text-fill-color: rgba(255,255,255,0.8); margin-top: 8px; }
   /* letra miúda por cima de fachada, areia e céu claro: contorno escuro rente, não só a sombra difusa */
-  html :is(#centerMsg, #banner small, #brBossBar .lbl) { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 2px 8px #000; }
+  html :is(#centerMsg, #banner small) { text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 2px 8px #000; }
 
   /* ================================================================
      MOBILE — CONTROLES DE TOQUE, AVISO DE ORIENTAÇÃO E HUD DE POLEGAR
@@ -919,6 +920,7 @@
   html.mobile {
     --tcb: clamp(48px, 11vmin, 74px);              /* lado de 1 botão — piso 48px = alvo de toque */
     --tcGap: clamp(6px, 1.5vmin, 12px);
+    --folga: 3px;                                  /* entre a borda do alvo e o desenho do botão */
     --tcEdgeX: clamp(10px, 2.2vw, 30px);
     --tcEdgeY: clamp(8px, 2.4vh, 22px);
     --tcStick: clamp(108px, 30vmin, 168px);        /* diâmetro do analógico */
@@ -1007,7 +1009,7 @@
     border-radius: 50%; background: rgba(236,246,255,0.40);
     border: 1px solid rgba(255,255,255,0.55); will-change: transform;
     pointer-events: none;   /* todo toque cai em #tcMove: o JS não precisa filtrar e.target */ }
-  #tcMove.on { border-color: rgba(255,215,106,0.75); background: rgba(10,14,22,0.26); }
+  #tcMove.on { border-color: rgba(255,215,106,0.75); }   /* em uso também: cheio, velava 4 % da tela do telefone pequeno o tempo todo */
   #tcMove.on #tcMoveKnob { background: rgba(255,236,190,0.62); }
 
   /* cluster direito. O grid é desenhado pelo ALCANCE DO POLEGAR: o canto
@@ -1047,7 +1049,10 @@
      "a button needs a hit region of at least 44x44 pt" — REGIÃO DE TOQUE, não
      desenho. O visual não mudou um pixel; os cantos passaram a ser do botão.
      O gatilho é a exceção de propósito: continua círculo (72 px úteis de
-     sobra) e os cantos dele seguem sendo área de mira. */
+     sobra) e os cantos dele seguem sendo área de mira.
+     E O DESENHO É MENOR QUE O ALVO (--folga em volta, redondo): o dedo
+     acerta os mesmos 48 px e o jogo aparece no resto. Com o quadrado inteiro
+     pintado, o HUD de quem andava no telefone de 667 × 375 tomava 24 % da tela. */
   .tcBtn { pointer-events: auto; touch-action: none;
     -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
     min-width: 48px; min-height: 48px;   /* alvo de toque REAL, não padding */
@@ -1055,12 +1060,12 @@
     -webkit-appearance: none; appearance: none; cursor: pointer;
     position: relative; isolation: isolate;
     border: 0; border-radius: 0; background: transparent;
-    --tcBd: rgba(255,255,255,0.30); --tcBg: rgba(10,14,22,0.40); --tcR: 14px;
+    --tcBd: rgba(255,255,255,0.34); --tcBg: rgba(10,14,22,0.40); --tcR: 50vmin; --tcF: var(--folga);
     color: rgba(240,248,255,0.92);
     font-family: inherit; font-weight: 700; line-height: 1;
     font-size: clamp(15px, 3.6vmin, 22px); letter-spacing: .04em;
     text-shadow: 0 1px 2px rgba(0,0,0,0.85); }
-  .tcBtn::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  .tcBtn::before { content: ''; position: absolute; inset: var(--tcF); z-index: -1; pointer-events: none;
     border: 1px solid var(--tcBd); border-radius: var(--tcR); background: var(--tcBg); }
   /* ÍCONES: preenchidos, com um fio escuro em volta — leem sobre céu claro,
      mata e parede sem precisar de fundo mais forte. .nm é o nome do botão para
@@ -1078,7 +1083,7 @@
   .tcBtn[data-act="ads"] .ic { width: auto; height: 52%; aspect-ratio: 1; }
   .tcBtn[data-act="ads"] .rt { font-size: clamp(11px, 2.9vmin, 17px); }
 
-  .tcBtn[data-act="fire"] { border-radius: 50%; --tcR: 50%;
+  .tcBtn[data-act="fire"] { border-radius: 50%; --tcF: calc(var(--folga) + 2px);
     --tcBd: rgba(255,255,255,0.42); --tcBg: rgba(18,24,34,0.46); }
   .tcBtn[data-act="fire"] .ic { width: 42%; height: 42%; }
   /* C8 — O BOTÃO APARECE QUANDO SERVE (USAR, COMER, KIT, GRANADA, LUNETA; ver
@@ -1093,7 +1098,8 @@
   .tcBtn.inerte .ic { opacity: .38; }
   /* quantos sobram, no canto do próprio botão (os mesmos números do #inv, que
      no celular saía numa segunda faixa ao lado do minimapa) */
-  .tcBtn .qt { position: absolute; right: 5px; bottom: 4px; pointer-events: none; color: #fff;
+  .tcBtn .qt { position: absolute; right: 2px; bottom: 2px; pointer-events: none; color: #fff; box-sizing: border-box;
+    min-width: 1.45em; padding: .14em .3em; border-radius: 1em; background: rgba(10,14,22,0.72); text-align: center;
     font-size: clamp(11px, 2.9vmin, 16px); font-weight: 800; }
 
   /* SISTEMA: ≡, INV e chat, no canto de cima à direita. O chat é do Battle
@@ -1128,7 +1134,7 @@
     bottom: var(--pe); }
   html.mobile.fireL #tcBtnsL { display: block; }
   .tcBtn[data-act="fireL"] { width: calc(var(--tcb) * 1.4); height: calc(var(--tcb) * 1.4);
-    border-radius: 50%; --tcR: 50%;
+    border-radius: 50%; --tcF: calc(var(--folga) + 1px);
     --tcBd: rgba(255,255,255,0.42); --tcBg: rgba(18,24,34,0.46); }
 
   /* TRAVA DE CORRIDA (js/touchcontrols.js, SPRINT_LOCK_R — PUBG "running
@@ -1143,7 +1149,7 @@
     color: #ffd76a; font-size: 20px; font-weight: 800; line-height: 1;
     text-shadow: 0 1px 2px rgba(0,0,0,0.85); pointer-events: none; }
   #tcMove.perto #tcTrava { display: flex; }
-  #tcMove.trava { border-color: #ffd76a; background: rgba(255,182,66,0.16); }
+  #tcMove.trava { border-color: #ffd76a; }
   #tcMove.trava #tcMoveKnob { background: rgba(255,215,106,0.85); border-color: #fff6de; }
   #tcMove.trava::after { content: '⇈'; position: absolute; left: 50%; top: 5px; transform: translateX(-50%);
     color: #ffd76a; font-size: 14px; font-weight: 800; line-height: 1; pointer-events: none;
@@ -1350,7 +1356,7 @@
 
   /* --- topo, entre a vida e os botões de sistema: contadores do BR e barra de
          chefe. Embaixo deles, a linha das dicas. --- */
-  html.mobile #bossWrap, html.mobile #brTop, html.mobile #brBossBar { left: var(--faixaL); right: var(--faixaR);
+  html.mobile #bossWrap, html.mobile #brTop { left: var(--faixaL); right: var(--faixaR);
     width: auto; max-width: none; transform: none; }
   html.mobile #bossWrap { top: calc(var(--hudT) + 2px); }
   html.mobile #bossName { font-size: clamp(9px, 2.6vmin, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1362,8 +1368,7 @@
   html.mobile #brTop .pill { flex: none; }
   html.mobile #brTop::after { content: ''; flex: 0 1 calc(var(--faixaL) - var(--faixaR)); }
   html.mobile #brTop .pill { font-size: 11px; padding: 4px 10px; }
-  html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 32px); }
-  html.mobile #brBossBar .lbl { line-height: 1.2; }
+  html.mobile.br #bossWrap { top: calc(var(--hudT) + 34px); }   /* sob os contadores da partida */
 
   /* --- munição: dentro do cartão da arma; o velocímetro toma o lugar dele
          dirigindo e encosta nele voando (lá o cartão continua) --- */
@@ -1489,11 +1494,13 @@
   /* telefone pequeno deitado (667 × 375): a faixa do topo é estreita e o vão do
      rodapé também */
   @media (orientation: landscape) and (max-width: 760px) {
-    html.mobile { --dicaT: calc(var(--hudT) + 84px); --vidaW: 22vw; --ganhoW: 29vw; }
+    html.mobile { --dicaT: calc(var(--hudT) + 84px); --vidaW: 22vw; --ganhoW: 29vw; --folga: 4px; }
     html.mobile #prompt, html.mobile #brHint.tocavel { top: calc(50% + 21px); }
     html.mobile #brToast, html.mobile #brRoster { top: calc(var(--hudT) + var(--sis) + 34px); }
-    html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 51px); }
+    html.mobile #brTop .pill { font-size: 10.5px; padding: 3px 8px; }
+    /* o risco dourado já diz que é a missão */
     html.mobile #mission { letter-spacing: 0; }
+    html.mobile #mission b { display: none; }
     html.mobile #itensGanhos .ganho { font-size: 11px; padding: 2px 6px; letter-spacing: 0; border-left-width: 3px; }
   }
   @media (orientation: landscape) and (max-height: 375px) {
@@ -1682,7 +1689,7 @@
       [data-act="sight"], [data-act="crouch"], [data-act="ads"]) { visibility: hidden; }
     html.mobile.portraitok #brTop { top: calc(var(--hudT) + var(--mm) + 8px); }
     html.mobile.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 20px); }   /* sob os pontos */
-    html.mobile.portraitok #brBossBar, html.mobile.br.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 40px);
+    html.mobile.br.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 40px);
       left: calc(var(--hudL) + var(--zoneH) + 8px); }
     html.mobile.portraitok #sobRadar, html.mobile.portraitok #brZoneMap { top: calc(var(--hudT) + var(--mm) + 44px); }
     html.mobile.portraitok #sobRadar { max-width: calc(100vw - 2 * var(--hudL)); }   /* ao lado não há nada: uma linha cada */

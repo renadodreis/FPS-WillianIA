@@ -1151,7 +1151,7 @@
       const c = nearestCrate();
       if (!c) return;
       socket.timeout(3000).emit('openChest', { key: c.key }, (err, res) => {
-        if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500); return; }
+        if (!err && res && res.opened) { Baus.abrir(c.key); MP.centerMsg('BAÚ JÁ SAQUEADO', 1500, { canal: 'botao' }); return; }
         /* recusado: com a rede engasgada o pedido chega antes da minha posição. Pede mais
            uma vez, como o espólio, em vez de deixar o toque sem resposta */
         if (err || !res || !res.ok) { if (denovo !== true) setTimeout(() => tryOpenCrate(true), 700); return; }
@@ -1253,6 +1253,9 @@
         },
       };
       window.__MP_remotePlayers.push(boss);
+      /* a mesma barra dos outros chefes: a do Visitante caía em cima da dele */
+      G.BarraChefe.registrar({ id: 'golem', nome: 'GOLEM DA FORTALEZA', vida: () => bossHp, max: () => bossMaxHp,
+        pos: () => boss.group.position, ativo: () => boss.alive && boss.group.position.distanceTo(MP.player.pos) < 75 });
     }
     function faceBoss(fwx, fwz) {
       boss.fw = { x: fwx, z: fwz };
@@ -1279,7 +1282,6 @@
           boss.golem.queda(dt);
           if (bossDeadAnim >= 1) boss.group.visible = false;
         }
-        UI.bossBar.style.display = 'none';
         return;
       }
       const t = forcedT === undefined ? S.matchT() : forcedT;
@@ -1333,10 +1335,6 @@
         alto: Math.atan2(P.y + 1 - by - 4.6, Math.max(2, d)),
         rumo: luta && d < 68 ? Math.atan2(dxPlayer, dzPlayer) : null,
       });
-      // barra de vida
-      const near = d < 75;
-      UI.bossBar.style.display = near ? 'block' : 'none';
-      if (near) UI.bossFill.style.width = (bossHp / bossMaxHp * 100) + '%';
     }
 
     /* continua abaixo: espectador, morte, vitória, eventos, loops */
@@ -1967,7 +1965,7 @@
         if (err || !res || !res.ok) {
           if (G.state.driving && myCarClaim === idx) {
             G.tryToggleCar();
-            MP.centerMsg('Veículo ocupado!', 1500);
+            MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
           }
           myCarClaim = -1;
         }
@@ -1977,7 +1975,7 @@
       if (carroSolto && carroSolto.idx === d.idx) carroSolto = null;   // a física passou a ser dele
       if (d.id !== INIT.id && G.state.driving && myCarClaim === d.idx) {
         G.tryToggleCar();
-        MP.centerMsg('Veículo ocupado!', 1500);
+        MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
         myCarClaim = -1;
       }
     });

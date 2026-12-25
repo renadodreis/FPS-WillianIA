@@ -13,6 +13,10 @@
    roda sozinho e as âncoras são do JOGO: rumo da câmera, posição do corpo, bala que
    saiu do pente, arma na mão, `state`.
 
+   E tudo de uma vez, nas duas mãos: com o gatilho apertado a bandeja e o leque
+   fechavam no quadro seguinte (o cartão e o INV pareciam mortos para quem atira com o
+   polegar esquerdo), e virar o aparelho com os dedos na tela girava a câmera até 177°.
+
    Porta 29104.
    ================================================================ */
 'use strict';
@@ -192,6 +196,103 @@ describe('os dedos não se atrapalham (844×390, toque de verdade)', { skip: !CH
     assert.equal(b.arma, 2, 'tocar o cartão e a arma, andando, não trocou');
     assert.ok(veloz(a, b) > 3, `trocar de arma parou o analógico (${veloz(a, b).toFixed(1)} m/s)`);
     assert.equal(b.leque, false, 'o leque ficou aberto depois da escolha');
+  });
+
+  /* o que pode ficar preso, lido do jogo: tecla, gatilho, dedo com dono, botão aceso, corpo andando, vista girando */
+  async function nadaPreso(depois) {
+    await sleep(450);
+    const a = await ler(); await sleep(350); const b = await ler();
+    const r = await h.play(() => { const G = window.__game; return { teclas: Object.keys(G.keys).filter(k => G.keys[k]), atira: G.mouse.shooting, donos: G.Touch.core.ativos(),
+      acesos: [...document.querySelectorAll('.tcBtn.on, #tcMove.on, #tcMove.trava, .invCel.on, #prompt.on')].map(e => e.dataset.act || e.id || e.className) }; });
+    assert.deepEqual(r, { teclas: [], atira: false, donos: 0, acesos: [] }, `${depois}: ficou preso`);
+    assert.ok(veloz(a, b) < 0.3, `${depois}: seguiu andando a ${veloz(a, b).toFixed(1)} m/s`);
+    assert.ok(grau(a.rumo, b.rumo) < 0.5, `${depois}: a vista seguiu girando`);
+  }
+  const gatilho = (canhoto = false) => h.play(on => { const f = document.getElementById('setTFireL'); f.value = on ? '1' : '0'; f.dispatchEvent(new Event('change')); }, canhoto);
+
+  for (const [mao, act] of [['destro', 'fire'], ['canhoto (segundo ATIRAR à esquerda)', 'fireL']])
+    it(`${mao}: andando, olhando e atirando, o INV abre, o X fecha e o cartão troca a arma; solto, nada fica preso`, async t => {
+      await gatilho(act === 'fireL');
+      await h.play(() => { window.GEST.arrumar(); const G = window.__game, MP = window.__MP; for (const w of G.arsenal) { w.locked = false; w.mag = w.magSize; w.reserve = 300; } G.switchWeapon(1); G.switchWeapon(0);
+        MP.player.pos.set(60, MP.groundAt(60, 60, 999), 60); MP.player.vel.set(0, 0, 0); MP.camera.rotation.set(0, 0, 0); });
+      await sleep(800);
+      const fogo = await onde(`.tcBtn[data-act="${act}"]`), inv = await onde('.tcBtn[data-act="inv"]'), cartao = await onde('.tcBtn[data-act="swap"]');
+      assert.ok(fogo, `cenário: o gatilho ${act} não está na tela`);
+      const a = await ler();
+      await d.down(1, 110, 300); await d.puxar(1, 0, -50, 4, 8);
+      await d.down(2, 640, 120); await d.down(3, fogo.x, fogo.y); await d.puxar(2, -60, 0, 8, 12);
+      await d.tap(4, inv.x, inv.y); await sleep(300);
+      assert.equal((await ler()).bandeja, true, 'com o gatilho apertado, o INV não abriu a bandeja');
+      const x = await onde('.invCel.fecha'); await d.tap(4, x.x, x.y); await sleep(120);
+      assert.equal((await ler()).bandeja, false, 'o X não fechou a bandeja');
+      await d.tap(4, cartao.x, cartao.y); await sleep(300);
+      const casa = await onde('.tcArma[data-slot="1"]'); assert.ok(casa, 'com o gatilho apertado, tocar o cartão não abriu o leque');
+      await d.tap(4, casa.x, casa.y); await sleep(200);
+      assert.equal((await ler()).arma, 1, 'tocar a arma no leque não trocou');
+      await d.down(4, cartao.x, cartao.y); await sleep(90);
+      const c0 = await onde('.tcArma[data-slot="0"]'); assert.ok(c0, 'apertar o cartão atirando não abriu o leque');
+      await d.puxar(4, c0.x - cartao.x, c0.y - cartao.y, 8, 12); await d.up(4); await sleep(500);
+      const b = await ler();
+      assert.equal(b.arma, 0, 'apertar, deslizar e soltar não trocou');
+      assert.equal(await h.play(() => window.__game.mouse.shooting), true, 'trocar de arma soltou o gatilho que o dedo segura');
+      assert.ok(b.pente < 30, `a arma nova não atirou com o dedo ainda no gatilho (pente em ${b.pente})`);
+      assert.ok(veloz(a, b) > 3 && grau(a.rumo, b.rumo) > 6, `andou a ${veloz(a, b).toFixed(1)} m/s e girou ${grau(a.rumo, b.rumo).toFixed(0)}° durante tudo isso`);
+      t.diagnostic(`${(b.t - a.t).toFixed(1)} s andando a ${veloz(a, b).toFixed(1)} m/s`);
+      await d.soltarTudo(); await nadaPreso('soltar tudo');
+      /* o avesso: COMEÇAR a atirar tira da frente o leque e a bandeja */
+      for (const [oQue, c] of [['leque', cartao], ['bandeja', inv]]) {
+        await d.tap(4, c.x, c.y); await sleep(150);
+        assert.equal((await ler())[oQue], true, `cenário: ${oQue} não abriu`);
+        await d.tap(3, fogo.x, fogo.y); await sleep(120);
+        assert.equal((await ler())[oQue], false, `começar a atirar não fechou: ${oQue}`);
+      }
+      await gatilho(false); await nadaPreso('os avessos');
+    });
+
+  it('virar o aparelho com os dedos na tela solta os dedos: a vista não chicoteia, o corpo para, e um gesto novo anda', async t => {
+    const cdp = await h.page.target().createCDPSession(), W = V.width, H = V.height;
+    const virada = (w, hh, type, angle) => cdp.send('Emulation.setDeviceMetricsOverride', { width: w, height: hh, deviceScaleFactor: 2, mobile: true, screenOrientation: { type, angle } });
+    const deitado = () => virada(W, H, 'landscapePrimary', 90);
+    /* onde o MESMO ponto do vidro cai depois da virada */
+    const casos = [
+      ['deitado para em pé', () => virada(H, W, 'portraitPrimary', 0), (x, y) => [y, W - x], true],
+      ['de um lado deitado para o outro', () => virada(W, H, 'landscapeSecondary', 270), (x, y) => [W - x, H - y], false],
+      ['a janela fica em pé sem orientationchange (Split View)', () => virada(H, W, 'landscapePrimary', 90), (x, y) => [y, W - x], false],
+    ];
+    await h.play(() => window.__game.Orient.allowPortrait());
+    for (const [nome, virar, novo, travado] of casos) {
+      await deitado(); await sleep(400);
+      await h.play(() => { window.GEST.arrumar(); const MP = window.__MP; MP.player.pos.set(60, MP.groundAt(60, 60, 999), 60); MP.player.vel.set(0, 0, 0); MP.camera.rotation.set(0, 0, 0); });
+      const dedos = { 1: [110, 250], 2: [640, 120] }, fogo = await onde('.tcBtn[data-act="fire"]');
+      await d.down(1, 110, 300); await d.puxar(1, 0, -50, 4, 8); await d.down(2, ...dedos[2]);
+      if (!travado) { await d.down(3, fogo.x, fogo.y); dedos[3] = [fogo.x, fogo.y]; }
+      await sleep(350);
+      const a = await ler(); assert.ok(!a.pausado && await h.play(() => window.__game.Touch.core.ativos()) >= 2, `cenário: ${nome}`);
+      await virar(); await sleep(250);
+      const b = await ler(); assert.equal(b.pausado, false, `cenário: ${nome} pausou`);
+      for (const id in dedos) await d.move(+id, ...novo(...dedos[id]));
+      await sleep(300);
+      const c = await ler(); await sleep(300); const e = await ler();
+      t.diagnostic(`${nome}: girou ${grau(a.rumo, c.rumo).toFixed(1)}°, andou a ${veloz(c, e).toFixed(1)} m/s com os dedos velhos`);
+      assert.ok(grau(a.rumo, c.rumo) < 1, `${nome}: a vista chicoteou ${grau(a.rumo, c.rumo).toFixed(0)}°`);
+      assert.ok(veloz(c, e) < 0.3, `${nome}: o dedo do analógico ficou empurrando (${veloz(c, e).toFixed(1)} m/s)`);
+      await d.soltarTudo(); await nadaPreso(nome);
+      const m = await onde('#tcMove'), f = await ler();
+      await d.down(1, m.x, m.y); await d.puxar(1, 0, -45, 4, 8); await sleep(700);
+      assert.ok(veloz(f, await ler()) > 3, `${nome}: o gesto novo não anda`);
+      await d.soltarTudo(); await sleep(200);
+    }
+    /* o leque e a corrida travada também não sobrevivem à virada */
+    await deitado(); await sleep(400); await h.play(() => window.GEST.arrumar());
+    const m = await onde('#tcMove'); await d.down(1, m.x, m.y); await d.puxar(1, 0, -100, 10, 12); await sleep(150);
+    assert.equal(await h.play(() => window.__game.Touch.sprintLocked), true, 'cenário: a corrida não travou');
+    const k = await onde('.tcBtn[data-act="swap"]'); await d.tap(4, k.x, k.y); await sleep(120);
+    assert.equal((await ler()).leque, true, 'cenário: o leque não abriu');
+    await virada(H, W, 'portraitPrimary', 0); await sleep(300);
+    assert.equal((await ler()).leque, false, 'o leque ficou aberto na tela virada');
+    await nadaPreso('corrida travada e virada, com o dedo ainda na tela'); await d.soltarTudo();
+    await h.play(() => window.__game.Orient.revokePortrait()); await deitado(); await sleep(400);
+    for (let i = 0; i < 4 && (await ler()).pausado; i++) { await d.tap(19, 430, 60); await sleep(300); }
   });
 
   it('USAR: ação de toque sai ao SOLTAR; ação de SEGURAR (guardar no baú) desce com o dedo e sobe com ele', async () => {

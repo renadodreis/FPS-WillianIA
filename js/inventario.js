@@ -13,8 +13,8 @@
        1        2        3        4        X
        5        6        7        8        MIRA
 
-   · abre só no INV; fecha no X, no INV, ao atirar, ao trocar de arma, em
-     FECHA_MS sem toque e em toda mudança de situação;
+   · abre só no INV; fecha no X, no INV, ao COMEÇAR a atirar, ao trocar de arma,
+     em FECHA_MS sem toque e em toda mudança de situação;
    · a célula age ao SOLTAR sem arrasto. Dedo que arrasta em cima dela é do
      jogo: vira analógico ou olhar ali mesmo (`aoArrastar`);
    · granada e colete são só leitura: quem joga a granada é o botão dela, onde
@@ -57,6 +57,7 @@ export function criarInventario(deps) {
 
   const agora = () => win.performance.now();
   let fim = 0, situacaoAoAbrir = 0, ligada = false, sigA = -1, sigB = -1;
+  let atirava = false;             // quem abre com o gatilho já apertado fica com ela
 
   /* ---- as células, uma vez ---- */
   const celulas = {};
@@ -137,6 +138,7 @@ export function criarInventario(deps) {
   function abrir() {
     if (naoAbre()) return;
     situacaoAoAbrir = situacao();
+    atirava = mouse.shooting;
     fim = agora() + FECHA_MS;
     pintar();
     painel.classList.add('open');
@@ -152,7 +154,8 @@ export function criarInventario(deps) {
     const on = aberto();
     marcar(on);
     if (!on) return;
-    if (situacao() !== situacaoAoAbrir || mouse.shooting || agora() > fim) { fechar(); return; }
+    if (situacao() !== situacaoAoAbrir || (mouse.shooting && !atirava) || agora() > fim) { fechar(); return; }
+    atirava = mouse.shooting;
     pintar();
   }
   // virar o aparelho muda a bandeja de lugar debaixo do dedo

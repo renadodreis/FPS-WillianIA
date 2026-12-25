@@ -5,7 +5,9 @@
    munição ("+45 munição") tirava da vista onde o suprimento caiu, e quem lê
    um aviso de VR leva mais de um segundo para achá-lo. A regra é uma:
 
-     PERIGO  mísseis, veículo em chamas, sem munição: corta quem estiver.
+     PERIGO  mísseis, veículo em chamas, sem munição: corta quem estiver. O que
+             manda SAIR DAÍ (⚠) não é coberto pelo que só conta ("COLETE QUEBROU"
+             0,3 s depois apagava a granada do chefe); esse espera.
      EVENTO  evento do mapa, missão, chefe, arma nova: corta NOTA; outro
              EVENTO espera a vez (e quem está na tela sai em LEITURA_S).
      NOTA    resposta a um botão e dica da partida: a mais nova vale sobre a
@@ -19,11 +21,12 @@
    Quem foi cortado antes de dar para ler volta para a fila, enquanto valer.
    ================================================================ */
 import { chaveDoAviso } from './xrtexto.js';
+import { PERIGO, URGE } from '../avisosdetela.js';
 
 export const NIVEL = Object.freeze({ ITEM: 0, NOTA: 1, EVENTO: 2, PERIGO: 3 });
 export const LEITURA_S = 2.5, CORTE_S = 1.2, FILA_MAX = 4, ITENS = 3;
 export const VALIDADE_S = Object.freeze({ [NIVEL.NOTA]: 2.5, [NIVEL.EVENTO]: 8, [NIVEL.PERIGO]: 4 });
-const PERIGO = /⚠|EM CHAMAS|SEM MUNIÇÃO|COLETE QUEBROU/, ITEM = /^\+\s?\S|· segura \d+ de dano$/;
+const ITEM = /^\+\s?\S|· segura \d+ de dano$/;
 const ITEM_MS = 1600, ITEM_S = 1;   // o que dura mais que isto é o resumo de um baú, resposta a um botão, e vai para o painel
 const curto = t => t.replace(/ · segura (\d+) de dano$/, ' +$1');   // na linha pequena, com letra que se lê
 
@@ -67,13 +70,13 @@ export function criarAvisos({ agora, mostrar, emissao = null, mostrarItem = () =
     if (!texto) return null;
     const t = seg(), n = nivelDe(texto, nivel, ms);
     if (n === NIVEL.ITEM && itemCabe(curto(texto))) { if (chegando.length < 6) chegando.push(curto(texto)); andarItens(t); return 'item'; }
-    const m = { texto, ms, nivel: n || NIVEL.NOTA, canal, chave: chaveDoAviso(texto), nasceu: t, ate: t + (validade || Math.max(VALIDADE_S[n || NIVEL.NOTA], n <= NIVEL.NOTA ? ms / 1000 : 0)), vale, opcoes };
+    const m = { texto, ms, nivel: n || NIVEL.NOTA, urge: URGE.test(texto), canal, chave: chaveDoAviso(texto), nasceu: t, ate: t + (validade || Math.max(VALIDADE_S[n || NIVEL.NOTA], n <= NIVEL.NOTA ? ms / 1000 : 0)), vale, opcoes };
     if (!noAr(t)) { if (!fila.length) { por(m, t); return 'tela'; } esperar(m); andar(t); return 'fila'; }
     const mesmo = canal ? canal === atual.canal : m.chave === atual.chave;
-    if (mesmo || m.nivel > atual.nivel || (m.nivel === atual.nivel && n !== NIVEL.EVENTO)) {
+    if (mesmo || m.nivel > atual.nivel || (m.nivel === atual.nivel && n !== NIVEL.EVENTO && (m.urge || !atual.urge))) {
       const a = atual;
       por(m, t);
-      if (!mesmo && m.nivel > a.nivel && t - a.desde < CORTE_S && a.ate > t) esperar(a);
+      if (!mesmo && (m.nivel > a.nivel || (m.urge && !a.urge)) && t - a.desde < CORTE_S && a.ate > t) esperar(a);
       return 'tela';
     }
     esperar(m);

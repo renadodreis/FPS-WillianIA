@@ -130,6 +130,8 @@ export function criarEventos(deps) {
   const olho = () => _olho.set(player.pos.x, player.pos.y + altoDoOlho, player.pos.z);
   const avista = (x, y, z) => { _p.set(x, y, z); return olho().distanceTo(_p) < 420 && linhaLivre(_olho, _p, mundo); };
   const some = (x, y, z, alto = 1.5, minimo = 90) => { const d = Math.hypot(x - player.pos.x, z - player.pos.z); return d > 300 || (d > minimo && !avista(x, y + alto, z)); };
+  /* a mão chega lá? Voando, `player.pos` é o chão debaixo do helicóptero, e o prêmio é de quem VAI até o lugar */
+  const alcanca = (q, r) => !player.dead && !state.flying && longe(q, player.pos) < r && Math.abs(player.pos.y - q.y) < 3;
   const onde = p => `${Math.max(10, Math.round(longe(p, player.pos) / 10) * 10)} m ${ladoDe(frente(), p.x - player.pos.x, p.z - player.pos.z)}`;
 
   /* O AVISO NÃO ENVELHECE NA TELA. "40 m à frente" sai quando a frase deixa de ser
@@ -326,10 +328,10 @@ export function criarEventos(deps) {
           F.on = true; F.forca = 0; F.x = ev.x; F.z = ev.z; F.y = ev.y;
           dizer(`CAIXA NO CHÃO<small>fumaça a ${onde(ev)}</small>`, 4500, ev, true);
         }
-      } else if (Q.on) { Q.abre -= dt / 1.6; if (Q.abre <= 0) Q.on = false; }     // o pano murcha
+      }
       if (ev.fase === 'chao') {
         F.forca = Math.min(1, F.forca + dt / 3);
-        if (!player.dead && !state.flying && longe(ev, P) < SUPRIMENTO.ABRE && Math.abs(P.y - ev.y) < 3) { mudar(ev, 'abrindo'); if (SFX.uiToggle) SFX.uiToggle(); }
+        if (alcanca(ev, SUPRIMENTO.ABRE)) { mudar(ev, 'abrindo'); if (SFX.uiToggle) SFX.uiToggle(); }
         else if (ev.t - ev.desde > SUPRIMENTO.ESPERA_S * (vemVindo(ev) ? 2 : 1) && longe(ev, P) > 45) ev.fim = 'ignorado';
       }
       if (ev.fase === 'abrindo') {
@@ -481,8 +483,7 @@ export function criarEventos(deps) {
       /* a carga: chegar atrás do último, ou explodi-lo */
       if (ev.v < 0.2 && !ev.pagou) {
         const q = traseira(ultimo);
-        const alcanca = !player.dead && !state.flying && Math.hypot(q.x - P.x, q.z - P.z) < COMBOIO.CARGA && Math.abs(P.y - q.y) < 3;
-        if (!ultimo.on || alcanca || ultimo.aberta > 0) {
+        if (!ultimo.on || alcanca(q, COMBOIO.CARGA) || ultimo.aberta > 0) {
           if (ultimo.on && ev.fase !== 'briga') { mudar(ev, 'briga'); return; }
           ultimo.aberta = Math.min(1, ultimo.aberta + dt / 0.6);
           if (ultimo.aberta >= 1) {
@@ -572,7 +573,7 @@ export function criarEventos(deps) {
         return;
       }
       B.livre = Math.min(1, B.livre + dt / 1.5); abrir(C, dt / 0.8);
-      if (!player.dead && Math.hypot(C.x - P.x, C.z - P.z) < 3.2) {
+      if (alcanca(C, 3.2)) {
         premiar('CAIXA DO INVASOR', C.x, C.y, C.z, [['colete3'], ['ammo', 2], ['med', 2], ['nade', 1]]);
         ev.fim = 'ganhou';
       } else if (ev.t - ev.desde > 120 && d > 60) ev.fim = 'largado';
@@ -691,8 +692,10 @@ export function criarEventos(deps) {
         if (ev.fim) { api.atual = null; diretor.acabou(); }
       } else cuidarDaGente(dt);
       vigiarAviso(dt, ev);
-      const F = cena.fumaca;
+      const F = cena.fumaca, Q = cena.paraquedas;
       if (F.on && !(api.atual && api.atual.tipo === 'suprimento')) F.forca = Math.max(0, F.forca - dt / 8);
+      /* o pano murcha aqui, e não no passo: aberta a caixa logo no pouso, o evento acaba antes e ele ficava parado no ar */
+      if (Q.on && !(ev && ev.fase === 'caindo') && (Q.abre -= dt / 1.6) <= 0) Q.on = false;
       if (!state.driving && !state.flying) empurrar(player.pos, player.radius || 0.42);
       for (const e of emprestados.keys()) if (e.alive) empurrar(e.group.position, 0.4);
       abrigo();

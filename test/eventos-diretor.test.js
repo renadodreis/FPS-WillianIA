@@ -283,6 +283,36 @@ test('a caixa abre com o lado de dentro para quem a abriu', async () => {
   }
 });
 
+/* quem espera embaixo abre a caixa 0,7 s depois do pouso, e o evento acaba com o pano ainda aberto */
+test('aberta a caixa logo no pouso, o pano do paraquedas murcha e sai de cena', async () => {
+  const { jogo, Ev } = await montar(777), P = jogo.player.pos, Q = Ev.cena.paraquedas;
+  P.set(0, jogo.t.heightAt(0, 40), 40);
+  let ev = null; for (let i = 0; i < 40 && !ev; i++) ev = Ev.comecar('suprimento');
+  for (let i = 0; i < 1200 && ev.fase !== 'caindo'; i++) Ev.update(DT);
+  P.set(ev.x + 1.5, ev.y, ev.z);
+  for (let i = 0; i < 1200 && !ev.fim; i++) Ev.update(DT);
+  assert.equal(ev.fim, 'ganhou'); assert.ok(Q.on, 'cenário: o pano já tinha saído');
+  Ev.diretor.proximo = 1e9; for (let i = 0; i < 3 / DT; i++) Ev.update(DT);
+  assert.equal(Q.on, false, `3 s depois do fim o pano está parado no ar, com abertura ${Q.abre.toFixed(2)}`);
+});
+
+test('caixa é de quem vai até ela: voando por cima, nenhuma abre', async () => {
+  for (const [tipo, x, z, i] of [['suprimento', 0, 40, 0], ['invasao', 150, 300, 1]]) {
+    const { jogo, Ev } = await montar(777), P = jogo.player.pos, C = Ev.cena.caixas[i];
+    P.set(x, jogo.t.heightAt(x, z), z);
+    let ev = null; for (let k = 0; k < 40 && !ev; k++) ev = Ev.comecar(tipo);
+    for (let k = 0; k < 1200 && !/chao|livre/.test(ev.fase); k++) { for (const e of ev.gente) if (e.alive) e.damage(9999, e.group.position, { x: 0, y: 0, z: 1 }, false); Ev.update(DT); }
+    assert.match(ev.fase, /chao|livre/, `cenário: ${tipo} não chegou na caixa`);
+    /* voando, `player.pos` é o chão debaixo do helicóptero */
+    jogo.state.flying = true; for (let k = 0; k < 5 / DT; k++) { P.set(C.x + 1, C.y, C.z); Ev.update(DT); }
+    assert.ok(!ev.fim, `${tipo}: a caixa abriu para quem passou de helicóptero`);
+    jogo.state.flying = false; P.y = C.y + 6; for (let k = 0; k < 1 / DT; k++) Ev.update(DT);
+    assert.ok(!ev.fim, `${tipo}: abriu para quem estava 6 m acima`);
+    for (let k = 0; k < 5 / DT && !ev.fim; k++) { P.set(C.x + 1, C.y, C.z); Ev.update(DT); }
+    assert.equal(ev.fim, 'ganhou', `${tipo}: a pé não abriu`);
+  }
+});
+
 /* a base DESENHADA contra o relevo: vértices da malha, na pose do osso */
 test('na encosta mais íngreme que o sorteio aceita, a caixa encosta no chão em toda a volta', async t => {
   const { apoioDaCaixa } = await importar('eventos.js'), { criarDesenhoDosEventos } = await importar('eventosdesenho.js');

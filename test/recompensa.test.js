@@ -9,14 +9,14 @@ const assert = require('node:assert/strict');
 const { importar } = require('./helpers/pve-mundo');
 const { criarSolo, lcg } = require('./helpers/solo-node');
 
-async function bolsa({ gun = {}, heightAt = () => 0, sites = [], baseSites = [], castle = null } = {}) {
+async function bolsa({ gun = {}, heightAt = () => 0, sites = [], baseSites = [], castle = null, ...resto } = {}) {
   const THREE = await import('three');
   const { createPickups } = await importar('pickups.js');
   const player = { pos: new THREE.Vector3(500, 0, 500), health: 100, maxHealth: 100, armor: 0, armorMax: 50, healPool: 0, dead: false };
   const inventory = { nades: 0, nadesMax: 5, medkits: 0, medkitsMax: 3, meat: 0, meatMax: 6 };
   const arma = { magSize: 30, mag: 30, reserve: 60, ...gun }, falas = [];
   const P = createPickups({ heightAt, SFX: { pickup() {} }, scene: new THREE.Scene(), Structures: { sites, baseSites, castle }, showBanner: m => falas.push(m),
-    centerMsg: m => falas.push(m), getGun: () => arma, updateAmmoHUD() {}, updateInvHUD() {}, updateArmorHUD() {}, player, inventory });
+    centerMsg: m => falas.push(m), getGun: () => arma, updateAmmoHUD() {}, updateInvHUD() {}, updateArmorHUD() {}, player, inventory, ...resto });
   let t = 0;
   return { P, player, inventory, arma, falas, passar(s) { for (let i = 0; i < s * 60; i++) P.update(1 / 60, t += 1 / 60); } };
 }
@@ -144,6 +144,20 @@ describe('Colete', () => {
       assert.ok(B.P.actives().length > antes, 'pré-condição: largou alguma coisa');
       assert.equal(B.P.actives().filter(p => /colete|armor/.test(p.type) && p.root.position.x > 80).length, 0);
     } finally { delete global.window; }
+  });
+  it('o prêmio da partida não fala em pontos, que lá ninguém vê: o que não cabe vira bala', async () => {
+    const cenario = async partida => {
+      let pts = 0; const B = await bolsa({ addScore: n => { pts += n; } });
+      Object.assign(B.inventory, { nades: 5, medkits: 3 }); B.player.pos.set(1, 0, 0);
+      if (partida) { global.window = { __BR_active: true }; B.passar(0.1); }
+      try { B.P.entregar({ x: 0, y: 0, z: 0, pts: 2000, itens: [['med', 2], ['nade', 1]], titulo: 'VISITANTE ELIMINADO' }); B.passar(16); } finally { delete global.window; }
+      assert.equal(B.P.entregas.length, 0, 'cenário: o prêmio não chegou');
+      return { pts, bala: B.arma.reserve - 60, falas: B.falas.join(' | ') };
+    };
+    const solo = await cenario(false), sala = await cenario(true);
+    assert.ok(solo.pts >= 2000 && /\+2000 pts/.test(solo.falas), `controle, no solo: ${JSON.stringify(solo)}`);
+    assert.ok(!/pts/.test(sala.falas), `a partida prometeu pontos: ${sala.falas}`); assert.equal(sala.pts, 0);
+    assert.ok(sala.bala > 0 && /munição/.test(sala.falas), `o que não coube sumiu: ${JSON.stringify(sala)}`);
   });
   it('quebrou: avisa por escrito, uma vez', async () => {
     const B = await bolsa();
