@@ -2486,9 +2486,10 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
 let quadrosDeJogo = 0;
 function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
-/* o caminhão do comboio sai do GLB da frota, que chega depois do boot */
+/* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
+   andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
 function prepararEventos() {
-  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) prewarm.schedule(m);
+  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) (state.started ? prewarm.warm : prewarm.schedule)(m);
   if (EventosVista && !state.started) EventosVista.aquecer(csm.lights.length);   // este ramo também é a pausa
 }
 function eventosDoQuadro(dt, t) {
@@ -3975,26 +3976,29 @@ const Missions = (() => {
   /* o prêmio entra por Pickups.creditar, que devolve o que entrou DE VERDADE:
      "+2 granadas" era dito a quem já tinha cinco, e a bazuca nunca vinha */
   const ate = (tipo, falta) => Array(Math.max(1, falta)).fill([tipo, 0]);   // completa a bolsa
-  const topo = Structures.heliSpot;
+  const topo = Structures.heliSpot, noChao = () => Structures.city.getState() === 'destroyed';
   const list = [
     { text: 'Elimine 6 inimigos', ok: () => kills >= 6, itens: () => [['nade', 1]], pts: 300 },
     { text: 'Limpe uma base militar (■ no radar)', ok: baseCleared,
       itens: () => [...ate('med', inventory.medkitsMax - inventory.medkits), ['ammo', 2]], pts: 500 },
-    { text: 'Chegue ao topo da TORRE NEXUS (cidade)', pts: 800, arma: 3,   // só a altura: no alto do vulcão também valia
-      ok: () => player.pos.y > Structures.towerTopY - 1.5 && Math.hypot(player.pos.x - topo.x, player.pos.z - topo.z) < 14 },
+    /* a cidade cai no solo de quem abriu a página com uma partida andando: sem torre,
+       a missão pede as ruínas dela (o topo não existia mais, e a 4, a 5 e a 6 nunca vinham) */
+    { get text() { return noChao() ? 'Chegue às ruínas da TORRE NEXUS (cidade)' : 'Chegue ao topo da TORRE NEXUS (cidade)'; }, pts: 800, arma: 3,
+      ok: () => (noChao() || player.pos.y > Structures.towerTopY - 1.5) && Math.hypot(player.pos.x - topo.x, player.pos.z - topo.z) < 14 },   // só a altura: no alto do vulcão também valia
     { text: 'Derrote o COLOSSO no forte', ok: () => MFlags.colosso, pts: 600 },
     { text: 'Investigue a queda no deserto: O VISITANTE', ok: () => MFlags.alien, pts: 800 },
     { text: 'Sobreviva a uma noite inteira', ok: () => MFlags.night, itens: () => ate('meat', inventory.meatMax - inventory.meat), pts: 1000 },
     { text: 'Invada o Morro do Vagalume e elimine o chefe', ok: () => MFlags.chefe, itens: () => ate('nade', inventory.nadesMax - inventory.nades), pts: 1500, alvo: () => Structures.favela.montada.chefe },
   ];
-  let idx = 0;
+  let idx = 0, escrito = '';
   function refresh() {
-    ui.missionText.textContent = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
+    ui.missionText.textContent = escrito = idx < list.length ? list[idx].text : 'Mundo livre — cace, dirija, explore!';
   }
   // o painel da missão é DOM: em VR ela é dita no começo e a cada troca
   const dizer = () => avisoVR('MISSÃO: ' + ui.missionText.textContent, 5000, { validade: 12 });
   function update() {
     if (idx >= list.length) return;
+    if (list[idx].text !== escrito) { refresh(); if (XR.presenting) dizer(); }   // a torre caiu no meio dela
     if (list[idx].ok()) {
       const m = list[idx];
       avisar({ titulo: 'MISSÃO CONCLUÍDA', sub: Pickups.creditar(m.itens ? m.itens() : [], m.pts, m.arma) });
@@ -5084,7 +5088,10 @@ function tick(forceDt) {
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
-  if (!(++quadrosDeJogo % 12)) prepararVeiculos();   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
+  if (!(++quadrosDeJogo % 12)) {   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
+    prepararVeiculos();
+    if (!window.__BR_active) prepararEventos();   // sem isto o comboio de quem clicou depressa era invisível até a 1ª pausa
+  }
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
