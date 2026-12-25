@@ -11,7 +11,8 @@
    · LIMPO → PROCURADO 1 ao abater um civil. Outro civil ou um robô da patrulha
      abatido sobe um nível (até 3) e o relógio volta ao cheio.
    · O relógio é de 90, 120 e 150 s; a patrulha tem 2, 3 e 4 robôs vivos.
-   · 12 s sem robô nenhum o ver: BUSCA, o relógio corre em dobro. Visto, volta.
+   · 12 s sem robô nenhum o ver (contados da chegada da patrulha): BUSCA, o relógio
+     corre em dobro. Visto, volta.
    · Acaba no zero, na morte e no JOGAR DE NOVO.
 
    Os números são proposta de desenho (laudo-ia T7), para o dono calibrar jogando.
@@ -65,6 +66,9 @@ export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore
     E.vistoEm = E.agora; E.busca = false;
     E.x = p.x; E.y = p.y; E.z = p.z; E.onde = true;
   }
+  /* a patrulha chegou (js/patrulha.js): a fuga conta daqui. Contada do crime, o "fora da vista"
+     saía 4 a 6 s depois de os robôs chegarem, antes de algum ter tido tempo de procurar */
+  function chegou() { if (E.nivel) E.vistoEm = E.agora; }
   /* `morto`: o jogador morreu (acaba aqui); `t` é o relógio do jogo */
   function update(dt, { morto = false } = {}) {
     E.agora += dt;
@@ -78,7 +82,7 @@ export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore
     if (E.resta <= 0 && limpar('tempo')) avisar({ ...AVISO.fim, prio: 'nota' });
   }
   return {
-    estado: E, abateu, visto, update,
+    estado: E, abateu, visto, chegou, update,
     get nivel() { return E.nivel; },
     get robos() { return P.ROBOS[E.nivel]; },
     /* o que a tela mostra: estrelas e o tempo que falta, em segundos inteiros */

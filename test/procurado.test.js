@@ -60,6 +60,14 @@ describe('Procurado', () => {
     assert.equal(avisos.filter(a => /FORA DA VISTA/.test(a.titulo)).length, 1);
   });
 
+  it('a fuga conta da chegada da patrulha: com ela chegando aos 7 s, a busca começa aos 19 s', async () => {
+    const { W, correr } = await novo();
+    W.abateu('civil'); let busca = -1;
+    correr(7); W.chegou();
+    correr(20, t => { if (busca < 0 && W.selo().busca) busca = 7 + t; });
+    assert.ok(Math.abs(busca - 19) < 0.1, `busca aos ${busca.toFixed(2)} s`);
+  });
+
   it('ser visto na busca volta ao relógio normal', async () => {
     const { W, correr } = await novo();
     W.abateu('civil'); correr(13);
