@@ -39,7 +39,7 @@ const AVISO = {
 /* `avisar({ titulo, sub, prio })` é a fila única da tela (game.js); `ativo()` diz se é o solo */
 export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore = () => {} } = {}) {
   const E = { nivel: 0, resta: 0, busca: false, agora: 0, vistoEm: -99, crimes: 0, x: 0, y: 0, z: 0, onde: false, fimEm: -99, motivo: '' };
-  const P = PROCURADO;
+  const P = PROCURADO, _selo = { nivel: 0, resta: 0, busca: false };
 
   function limpar(motivo) {
     const tinha = E.nivel > 0;
@@ -85,8 +85,13 @@ export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore
     estado: E, abateu, visto, chegou, update,
     get nivel() { return E.nivel; },
     get robos() { return P.ROBOS[E.nivel]; },
-    /* o que a tela mostra: estrelas e o tempo que falta, em segundos inteiros */
-    selo: () => (E.nivel ? { nivel: E.nivel, resta: Math.max(0, Math.ceil(E.resta)), busca: E.busca } : null),
+    /* o que a tela mostra: estrelas e o tempo que falta, em segundos inteiros. Lido todo quadro
+       (o selo da tela e o pulso do headset): o objeto é sempre o mesmo */
+    selo() {
+      if (!E.nivel) return null;
+      _selo.nivel = E.nivel; _selo.resta = Math.max(0, Math.ceil(E.resta)); _selo.busca = E.busca;
+      return _selo;
+    },
     recomecar() { limpar('recomeco'); E.vistoEm = -99; E.crimes = 0; E.fimEm = -99; E.agora = 0; },
   };
 }

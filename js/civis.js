@@ -31,7 +31,9 @@
    ================================================================ */
 import { CIVIL } from './corpoforma.js';
 import { CITY_CENTER, ROADS } from './citylayout.js';
-import { novoPasso } from './passo.js';
+import { criarPasso, novoPasso } from './passo.js';
+import { corposDe } from './corpos.js';
+import { pularEscondido } from './matrizes.js';
 import { criarRotas } from './rota.js';
 import { sorteador, anguloCurto } from './mente.js';
 
@@ -234,11 +236,13 @@ export function criarVista({ olho, frente, livre, campo = 1.15, longe = 170 }) {
 }
 
 /* ================= O MÓDULO NO JOGO =================
-   `Corpos` (js/corpos.js `corposDe`), `passo` (js/passo.js `criarPasso`), `ve` (criarVista).
+   O corpo é o instanciado dos inimigos (js/corpos.js, espécie 'civil': uma chamada de desenho),
+   o passo é o deles (js/passo.js), e `ve` é a vista do jogador (criarVista).
    `procurado`: quem recebe o crime. `alvos`: o `extraTargets` do jogo. `ativo()`: só no solo */
-export function criarCivis({ THREE, scene, Corpos, passo, estrada = null, groundAt, lista, player, state = {}, Car = null, Enemies = null, lastShotInfo = null, alvos = [], procurado = null,
-  ve = () => true, addKillFeed = () => {}, ativo = () => true, pularEscondido = g => g, semente = 0x5EC1 }) {
-  const sorte = sorteador(semente), civis = [], _tmp = { x: 0, y: 0, z: 0 };
+export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL, estrada = null, lista, player, state = {}, Car = null, Enemies = null,
+  lastShotInfo = null, alvos = [], procurado = null, ve = () => true, addKillFeed = () => {}, ativo = () => true, semente = 0x5EC1 }) {
+  const Corpos = corposDe(scene, csmMat), passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
+  const sorte = sorteador(semente), civis = [];
   const susto = [];                                  // explosões avisadas de fora (Grenades)
   let relogio = 0, quadro = 0, ligado = true;
 

@@ -36,12 +36,11 @@ async function cidadeReal(semente = 424242) {
    guarnição do morro), as mesmas peças e dublês de test/helpers/morro-node.js */
 async function naCidade(M, { onde = null, inimigos = false, tropa = false, semente = 3 } = {}) {
   const THREE = await import('three');
-  const { criarPasso } = await importar('passo.js'), C = await importar('civis.js'), { corposDe } = await importar('corpos.js'), { criarProcurado } = await importar('procurado.js');
+  const C = await importar('civis.js'), { criarProcurado } = await importar('procurado.js');
   const S = await comEstruturas(M.paredes);
   const groundAt = (x, z, y = 1e3) => M.t.groundAt(x, z, y);
-  const passo = criarPasso({ Structures: S, obstaclesNear: M.t.obstaclesNear, heightAt: M.t.heightAt, groundAt, WATER_LEVEL: M.t.WATER_LEVEL });
   const { civis: lista, recusas } = C.lugaresDosCivis({ lugares: M.lugares, morro: M.morro, groundAt, heightAt: M.t.heightAt, walls: M.paredes, obstaculos: M.t.obstaclesNear, estrada: M.pista, WATER_LEVEL: M.t.WATER_LEVEL });
-  const scene = new THREE.Scene(), Corpos = corposDe(scene, null);
+  const scene = new THREE.Scene();
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), dead: false, crouchT: 0, health: 100, maxHealth: 100 };
   const P = { THREE, M, S, groundAt, player, t: 0, avisos: [], feed: [], pontos: 0, alvos: [], solo: true, olho: new THREE.Vector3(), frente: new THREE.Vector3(0, 0, -1), lista, recusas, C,
     state: { driving: false, flying: false }, tiro: { pos: new THREE.Vector3(), t: -99 } };
@@ -50,7 +49,7 @@ async function naCidade(M, { onde = null, inimigos = false, tropa = false, semen
   const livre = (a, b) => !S.segBlocked(a, b) && M.t.retaNoRelevo(a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, 1) >= 1;
   P.ve = C.criarVista({ olho: () => P.olho, frente: () => P.frente, livre });
   if (inimigos) await comInimigos(P, { tropa, semente });
-  P.Civis = C.criarCivis({ THREE, scene, Corpos, passo, estrada: M.pista, groundAt, lista, player, state: P.state, Car: P.Car, Enemies: P.E || null, lastShotInfo: P.tiro, alvos: P.alvos,
+  P.Civis = C.criarCivis({ THREE, scene, Structures: S, obstaclesNear: M.t.obstaclesNear, heightAt: M.t.heightAt, groundAt, WATER_LEVEL: M.t.WATER_LEVEL, estrada: M.pista, lista, player, state: P.state, Car: P.Car, Enemies: P.E || null, lastShotInfo: P.tiro, alvos: P.alvos,
     procurado: P.W, ve: P.ve, addKillFeed: h => P.feed.push(h), ativo: () => P.solo, semente });
   P.por = (x, z, y = 1e3) => { player.pos.set(x, groundAt(x, z, y), z); P.olho.set(player.pos.x, player.pos.y + 1.62, player.pos.z); return player.pos; };
   P.olhar = (x, y, z) => P.frente.set(x - P.olho.x, y - P.olho.y, z - P.olho.z).normalize();
