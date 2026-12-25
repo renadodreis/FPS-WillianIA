@@ -153,6 +153,7 @@ const MenuGate = {
   bootFases: [],      // histórico das fases já anunciadas — QA/teste de progresso honesto
 };
 let __voltaTimer = 0;
+let soloPedido = null;   // o clique em JOGAR SOLO esperando o aquecimento (pedirSolo); antes do paintMenu por causa da TDZ
 /* multiplayer-client.js é script CLÁSSICO e roda ANTES deste módulo
    (deferido): a falha do br-game.js pode ser anterior ao boot daqui. Por
    isso o portão além de receber o empurrão (__MP_onlineDown) também PUXA
@@ -193,6 +194,7 @@ function paintMenu() {
   // /CARREGANDO/i é o sinal que outros testes/scripts já leem) + a fase REAL
   // que acabou de terminar (ver bootFase) — nunca uma barra fake.
   if (!MenuGate.wired) texto = 'CARREGANDO O MUNDO...' + (MenuGate.bootLabel ? ` (${MenuGate.bootLabel})` : '');
+  else if (!jogando && soloPedido) texto = '⏳ ENTRANDO NO JOGO...';   // ouviu o clique: ver pedirSolo
   else if (!jogando) { travado = false; texto = __mpSocket ? '▶ JOGAR SOLO' : '▶ NOVO JOGO — SOLO'; }
   if (MenuGate.wired && MenuGate.voltando)
     motivo = '⏳ VOLTANDO PRA SALA ONLINE... SE O MAPA JÁ TIVER MUDADO, A PÁGINA RECARREGA.';
@@ -751,7 +753,23 @@ function prewarmIfIdle(nowMs) {
      lobby de verdade nunca aquecia, e a cidade caía com 21 programas por ligar.
      Dois por vez esperando o driver: com o cache de vídeo frio o lobby fica
      pronto em 25 s (um por vez, 48 s; doze, travadas de 2,6 s no menu). */
-  if (!state.started) prewarm.fatia(XR.presenting ? AQUECER.vr : AQUECER.pos, XR.presenting ? 4 : 8, 2);
+  if (!state.started) prewarm.fatia(XR.presenting ? AQUECER.vr : AQUECER.pos, XR.presenting ? 4 : soloPedido ? 24 : 8, XR.presenting ? 2 : soloPedido ? 4 : 2);
+}
+/* JOGAR SOLO NO INSTANTE EM QUE O BOTÃO SOLTA: o aquecimento do menu ainda não tinha
+   acabado, e o resto (16 a 32 programas no PC, 30 no celular) ligava nos primeiros 7 s de
+   jogo. O clique fica guardado até a fila do solo esvaziar, por no máximo 1 s, com o menu
+   parado e mais tempo por quadro para ela. O gesto vale até lá: o navegador dá 5 s a ele
+   para travar o mouse e abrir a tela cheia, e o som já destravou no primeiro toque. */
+function pedirSolo(trusted) {
+  if (prewarm.pronto([XR.presenting ? 'vr0' : 'pos0'])) { startGame(trusted); return; }
+  soloPedido = { trusted, ate: setTimeout(() => soltarSolo(true), 1000) };
+  paintMenu();
+}
+function soltarSolo(jaDeu) {
+  if (!soloPedido || (!jaDeu && !prewarm.pronto([XR.presenting ? 'vr0' : 'pos0']))) return;
+  const { trusted, ate } = soloPedido; soloPedido = null; clearTimeout(ate);
+  startGame(trusted);
+  paintMenu();
 }
 /* NA PARTIDA, até a cidade cair: quem entrou com a contagem já correndo leva
    o que o lobby não terminou. Um programa por vez e com folga entre eles (o
@@ -5105,6 +5123,7 @@ function tick(forceDt) {
     renderFrame();
     // menu/lobby/pausa: melhor janela que existe pra linkar shader
     if (forceDt === undefined) prewarmIfIdle(now);
+    soltarSolo(false);
     return;
   }
 
@@ -5842,14 +5861,15 @@ function chegouNaSala() {
 }
 $('btnNew').addEventListener('click', e => {
   e.stopPropagation();
-  if (state.started) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
+  if (state.started || soloPedido) return; // partida em andamento: SOLO não é saída (ver entrarEmSolo)
   if (window.__MP_lobby) window.__MP_lobby.lembrar(false);
   entrarEmSolo();
   MENU.close();
-  startGame(e.isTrusted);
+  pedirSolo(e.isTrusted);
 });
 $('btnMulti').addEventListener('click', e => {
   e.stopPropagation();
+  if (soloPedido) return;   // o solo já foi pedido e entra em até 1 s
   if (emSolo()) { voltarParaSala(); return; }
   if (!salaNoAr()) return;
   /* redesenha o lobby ANTES de abrir: o painel pode estar com a tela de
