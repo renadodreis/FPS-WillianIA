@@ -127,3 +127,27 @@ describe('Baús da partida pela semente', () => {
     assert.deepEqual(baus.map(({ key, x, y, z }) => ({ key, x, y, z })), meus);
   });
 });
+
+/* js/chestmodel.js, `assentarBau`: as quinas levadas ao mundo pela matriz do three,
+   contra o chão dado */
+describe('O baú assenta no que está debaixo dele', () => {
+  const assenta = async (chao, giro) => {
+    const [{ assentarBau }, T] = await Promise.all([importar('chestmodel.js'), import('three')]), g = new T.Object3D();
+    g.position.set(3, 0, -2); g.rotation.y = giro; assentarBau(g, chao); g.updateMatrixWorld(true);
+    const quinas = [[0.44, 0.29], [-0.44, 0.29], [0.44, -0.29], [-0.44, -0.29]].map(([x, z]) => { const v = new T.Vector3(x, 0, z).applyMatrix4(g.matrixWorld); return v.y - chao(v.x, v.z); });
+    return { quinas, torto: Math.acos(Math.min(1, new T.Vector3(0, 1, 0).applyQuaternion(g.quaternion).y)) * 180 / Math.PI };
+  };
+
+  it('na ladeira ele deita junto, com as quatro quinas no chão', async () => {
+    let pior = 0;
+    for (let k = 0; k < 12; k++) pior = Math.max(pior, ...(await assenta((x, z) => 0.4 * x - 0.25 * z, k * TAU / 12)).quinas.map(Math.abs));
+    console.log(`      quina a ${(pior * 100).toFixed(1)} cm do chão numa ladeira de 25°`); assert.ok(pior < 0.03);
+  });
+
+  it('no meio-fio ele fica reto, em cima do lado alto, e não tombado', async () => {
+    for (let k = 0; k < 12; k++) for (const beira of [2.75, 3, 3.2]) {
+      const r = await assenta(x => (x > beira ? 0.2 : 0), k * TAU / 12), baixo = Math.min(...r.quinas);
+      assert.ok(r.torto < 0.01, `tombado ${r.torto.toFixed(0)}° num degrau de 20 cm`); assert.ok(baixo > -0.01, `enterrado ${(-baixo * 100).toFixed(0)} cm no lado alto`);
+    }
+  });
+});

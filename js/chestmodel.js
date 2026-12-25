@@ -24,6 +24,7 @@ import { corpoComSombra, fuseBody, noSeed } from './meshutils.js';
 
 export const TAMPA_ABERTA = -1.15;
 export const BRILHO = Object.freeze({ CHEIO: 1, VAZIO: 0.12, CHEFE: 1.4 });
+export const FACHO_M = 60;   // de até onde se vê o facho de um baú cheio (js/pickups.js, `farol`)
 
 const W = 0.9, H = 0.44, D = 0.6, T = 0.055, Y = 0.02;   // corpo externo: y 0,02..0,46; parede T
 const TINTA = {
@@ -181,17 +182,21 @@ export function chaoDesenhado(malhas, pontos, raio = 0.75) {
 }
 
 /* Deita o baú na encosta: reto numa ladeira, um lado entrava no chão e o outro
-   ficava no ar. `chao(x, z)` é a altura do que se vê; degrau ou beirada não
-   inclina ninguém. Chamar com `position.x/z` e `rotation.y` já postos. */
+   ficava no ar. `chao(x, z)` é a altura do que se vê. Degrau não é ladeira: nele o
+   baú fica reto, apoiado no lado alto (inclinava 22° num meio-fio de 20 cm).
+   Chamar com `position.x/z` e `rotation.y` já postos. */
+const PONTOS = [-1, -0.5, 0, 0.5, 1];
 export function assentarBau(group, chao) {
   const { x, z } = group.position, a = group.rotation.y, c = Math.cos(a), s = Math.sin(a), ex = 0.4, ez = 0.25;
   const em = (lx, lz) => chao(x + lx * c + lz * s, z - lx * s + lz * c);
-  const frente = em(0, ez), tras = em(0, -ez), dir = em(ex, 0), esq = em(-ex, 0), meio = em(0, 0);
-  const plano = Math.max(frente, tras, dir, esq, meio) - Math.min(frente, tras, dir, esq, meio) > 0.45;
+  const lado = PONTOS.map(k => em(k * ex, 0)), fundo = PONTOS.map(k => em(0, k * ez)), meio = lado[2];
+  // de um ponto ao seguinte, mais de 35°: nenhum lugar de baú é tão íngreme
+  const degrau = (v, passo) => v.some((y, i) => i > 0 && Math.abs(y - v[i - 1]) > passo * 0.7);
+  const reto = degrau(lado, ex / 2) || degrau(fundo, ez / 2);
   group.rotation.order = 'YXZ';
-  group.rotation.x = plano ? 0 : Math.atan2(tras - frente, 2 * ez);
-  group.rotation.z = plano ? 0 : Math.atan2(dir - esq, 2 * ex);
-  group.position.y = plano ? meio : (frente + tras + dir + esq) / 4;
+  group.rotation.x = reto ? 0 : Math.atan2(fundo[0] - fundo[4], 2 * ez);
+  group.rotation.z = reto ? 0 : Math.atan2(lado[4] - lado[0], 2 * ex);
+  group.position.y = reto ? Math.max(...lado.concat(fundo).filter(y => y <= meio + 0.3)) : (fundo[0] + fundo[4] + lado[0] + lado[4]) / 4;
 }
 
 const PAVIMENTOS = new Set(['estruturas', 'cityTrimMesh', 'pistaMesh']);

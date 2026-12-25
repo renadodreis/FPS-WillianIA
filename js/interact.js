@@ -1,5 +1,5 @@
 /* interação (tecla E): baús, bazuca, veículos — extraído de game.js; deps explícitas */
-import { buildChest, assentarBaus, BRILHO, TAMPA_ABERTA } from './chestmodel.js';
+import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
 import { lugarDoBau } from './baus.js';
 
 /* ================================================================
@@ -120,10 +120,13 @@ export function createInteract(deps) {
      itens (o que mais falta, js/recompensa.js) e ele se enche de novo em
      `BAU_CHEIO_S`. Vazio, volta a ser o baú de guardar. */
   let agora = 0;
+  /* o facho de quem está cheio: no capim o baú some a 9 m */
+  const acender = s => { if (Pickups && Pickups.farol) Pickups.farol(s, s.cheio && !modoBR ? s.mesh.position : null, FACHO_M); };
   /* cheio, fechado e aceso; vazio, de tampa aberta e apagado, como o do BR */
   function porCheio(s, cheio) {
     s.cheio = cheio; s.abriuEm = -1;
     s.arte.lid.rotation.x = cheio ? 0 : TAMPA_ABERTA; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? BRILHO.CHEIO : BRILHO.VAZIO;
+    acender(s);
   }
   /* a tampa sobe em 0,28 s e o ouro fica à vista antes de sumir: trocando tudo no
      mesmo quadro, ninguém via o que havia dentro */
@@ -136,7 +139,7 @@ export function createInteract(deps) {
     }
   }
   function abrirBau(s) {
-    s.cheio = false; s.abriuEm = agora; s.encheEm = agora + BAU_CHEIO_S;
+    s.cheio = false; s.abriuEm = agora; s.encheEm = agora + BAU_CHEIO_S; acender(s);
     /* um de cada lado (de quem olha), na altura de quem abriu: o piso da parada é
        mais alto que o relevo, e no mesmo ponto um item escondia o outro */
     const dx = s.x - player.pos.x, dz = s.z - player.pos.z, k = 0.42 / (Math.hypot(dx, dz) || 1), y = player.pos.y + 0.75;
@@ -253,7 +256,7 @@ export function createInteract(deps) {
     const br = !!window.__BR_active;
     if (br === modoBR) return;
     modoBR = br;
-    for (const s of Structures.chestSpots) if (s.mesh) s.mesh.visible = !br;
+    for (const s of Structures.chestSpots) if (s.mesh) { s.mesh.visible = !br; acender(s); }
   }
   let segurando = 0;   // s de tecla no alvo de segurar; negativo = já valeu (ou começou em outro alvo): espera soltar
   function agir(c, dt) {

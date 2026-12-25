@@ -22,6 +22,7 @@ import { cabeDePe, lugaresDeEntrega } from './entrega.js';
 /* cor do facho: o que é, a 60 m. A da qualidade fica no anel, que se lê de perto */
 export const COR_DO_TIPO = Object.freeze({ ammo: 0xffd21e, med: 0xff3b3b, nade: 0x7dff3a, meat: 0xff9a5a,
   colete1: 0x2fd0ff, colete2: 0x2fd0ff, colete3: 0x2fd0ff, armor: 0x2fd0ff });
+const OURO = 0xffb92e;                             // o facho dos baús
 const NOME_DO_TIPO = { ammo: 'munição', med: 'kit médico', nade: 'granada', meat: 'carne', armor: 'armadura' };
 const nomeDoTipo = tipo => NOME_DO_TIPO[tipo] || coleteDe(tipo).nome.toLowerCase();
 const ESCALA = 1.3, FACHO_H = 1.9, PONTA = 0.24;   // tamanho do item; altura da haste e meia altura do losango, em m
@@ -116,6 +117,7 @@ export function createPickups(deps) {
   const VIVE_S = 90, PUXA_M = 3.4, PEGA_M = 1.0, RECUSA_M = 1.6;
   const PRAZO_S = 12, LONGE_M = 40, LONGE_S = 4, VOO_S = 2;   // o prêmio não pego vem voando; quem foi embora recebe antes do prazo
   const PERTO_M = 40;                              // o que está no chão a esta distância conta como estoque
+  const FAROIS = 12;                               // baús à vista ao mesmo tempo (`farol`)
   let fachos = null, qualidade = null;
   noSeed(() => {
     const mColete = {};
@@ -135,10 +137,10 @@ export function createPickups(deps) {
     }
     for (const p of pool) { p.root.scale.setScalar(ESCALA); p.ordem = 0; p.teto = null; p.premio = null; p.disse = false; }
     /* o facho e o anel de TODOS os itens num comando de desenho só */
-    fachos = new THREE.InstancedMesh(geometriaDoFacho(), materialDoFacho(), pool.length);
+    fachos = new THREE.InstancedMesh(geometriaDoFacho(), materialDoFacho(), pool.length + FAROIS);
     fachos.name = 'fachos-de-loot'; fachos.frustumCulled = false; fachos.count = 0; fachos.visible = false;
     fachos.setColorAt(0, new THREE.Color());
-    fachos.geometry.setAttribute('aQualidade', qualidade = new THREE.InstancedBufferAttribute(new Float32Array(pool.length * 3), 3));
+    fachos.geometry.setAttribute('aQualidade', qualidade = new THREE.InstancedBufferAttribute(new Float32Array((pool.length + FAROIS) * 3), 3));
     scene.add(fachos);
   });
   const _m = new THREE.Matrix4(), _cor = new THREE.Color(), CIMA = new THREE.Vector3(0, 1, 0), _o = new THREE.Vector3();
@@ -346,6 +348,31 @@ export function createPickups(deps) {
     naoDito = p.type; naoEm = t;
     centerMsg(porque(p.type), 2000);
   }
+  /* O FACHO DE UM BAÚ, no mesmo comando de desenho. No capim ele some a 9 m: sobra
+     um brilho entre as lâminas. `farol(chave, { x, y, z }, alcance)`; sem lugar,
+     apaga; sem alcance, vê-se do mapa inteiro e com o dobro da altura (o do golem) */
+  const farois = [];
+  function farol(chave, pos, alcance = Infinity) {
+    const i = farois.findIndex(f => f.chave === chave);
+    if (i >= 0) farois.splice(i, 1);
+    if (!pos) return;
+    const f = { chave, x: pos.x, y: pos.y, z: pos.z, alcance, teto: null };
+    if (alcance === Infinity) farois.unshift(f); else farois.push(f);   // sem vaga para todos, o do golem é o que fica
+  }
+  function porFarois(n) {
+    for (let i = 0; i < farois.length && n < pool.length + FAROIS; i++) {
+      const f = farois[i], d = Math.hypot(player.pos.x - f.x, player.pos.z - f.z), longe = f.alcance === Infinity;
+      if (d > f.alcance || d < 3) continue;        // ao lado dele, a haste passava na frente do baú
+      if (f.teto === null) f.teto = Structures.rayHit ? Structures.rayHit(_o.set(f.x, f.y + 1, f.z), CIMA, 14) + 1 : Infinity;
+      porFacho(n++, f.x, f.y + 0.04, f.z, Math.max(1, d * 0.17), Math.min(Math.max(1.15, d * (longe ? 0.116 : 0.058)), (f.teto - 0.1) / (FACHO_H + PONTA)), OURO, OURO);
+    }
+    return n;
+  }
+  function porFacho(n, x, y, z, larg, alto, cor, anel) {
+    _m.makeScale(larg, alto, larg).setPosition(x, y, z);
+    fachos.setMatrixAt(n, _m); fachos.setColorAt(n, _cor.setHex(cor));
+    _cor.setHex(anel); qualidade.setXYZ(n, _cor.r, _cor.g, _cor.b);
+  }
   const ESCUDO = player.armorMax;                  // o escudo de sempre: é o que vale online
   let vestia = 0;
   function update(dt, t) {
@@ -377,11 +404,10 @@ export function createPickups(deps) {
         /* de longe o facho cresce com a distância: 0,34° de largura e 6,3° de altura */
         if (p.teto === null) p.teto = tetoDe(p);
         const larg = Math.max(1, d * 0.17), alto = Math.min(Math.max(1, d * 0.058) * (1 + p.q * 0.35), (p.teto + 0.4) / (FACHO_H + PONTA));
-        _m.makeScale(larg, alto, larg).setPosition(o.x, p.y - 0.46, o.z);
-        fachos.setMatrixAt(n, _m); fachos.setColorAt(n, _cor.setHex(COR_DO_TIPO[p.type]));
-        _cor.setHex(COR_Q[p.q]); qualidade.setXYZ(n, _cor.r, _cor.g, _cor.b); n++;
+        porFacho(n++, o.x, p.y - 0.46, o.z, larg, alto, COR_DO_TIPO[p.type], COR_Q[p.q]);
       }
     }
+    n = porFarois(n);
     fachos.count = n; fachos.visible = n > 0;
     if (n) { fachos.instanceMatrix.needsUpdate = true; fachos.instanceColor.needsUpdate = true; qualidade.needsUpdate = true; }
   }
@@ -393,7 +419,7 @@ export function createPickups(deps) {
     entregas.length = 0; naoDito = ''; vestia = 0;
     reporCasas();
   }
-  return { spawn, drop, entregar, creditar, recolher, update, actives, recomecar, get entregas() { return entregas; } };
+  return { spawn, drop, entregar, creditar, recolher, farol, update, actives, recomecar, get entregas() { return entregas; } };
 }
 
 /* peitoral com ombreiras, gola e três bolsos: um volume só, que se lê como

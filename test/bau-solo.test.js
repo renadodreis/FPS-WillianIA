@@ -3,8 +3,7 @@
    comandos de desenho, com o ouro à vista ao abrir, e sem tirar nada da bolsa de
    quem aperta E duas vezes. Porta 29068.
 
-   Réguas: o chão é a MALHA desenhada (raio para baixo em toda a cena, não a
-   lista de pavimentos de js/chestmodel.js); os comandos são os que o renderer
+   Réguas: o chão é a MALHA desenhada (helpers/quinas-do-bau.js); os comandos são os que o renderer
    conta; a bolsa é o inventário; o lugar é o de bausDoSolo (test/helpers), que
    test/baus.test.js mede em 400 sementes.
    ================================================================ */
@@ -13,6 +12,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { mundoComPisos, bausDoSolo } = require('./helpers/piso-node');
+const { quinasDosBaus, pior } = require('./helpers/quinas-do-bau');
 
 describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
@@ -39,28 +39,8 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   after(async () => { if (h) await h.close(); });
 
   it('todo baú assenta no chão desenhado: nem enterrado na calçada, nem no ar', async () => {
-    const r = await h.play(() => {
-      const MP = window.__MP, T = MP.THREE, S = window.QA.G.Structures.chestSpots, baus = new Set(S.map(s => s.mesh)), alvos = [];
-      MP.scene.updateMatrixWorld(true);
-      MP.scene.traverse(o => {
-        if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh) return;
-        for (let p = o; p; p = p.parent) if (!p.visible || baus.has(p)) return;
-        if (o.material.transparent || /facho|agua|sky|ceu/i.test(o.name)) return;
-        alvos.push(o);
-      });
-      const r = new T.Raycaster(), v = new T.Vector3(), out = []; r.far = 3;
-      for (const s of S) {
-        // as quatro quinas do fundo, levadas ao mundo pela matriz do próprio baú
-        const quinas = [[0.44, 0.29], [-0.44, 0.29], [0.44, -0.29], [-0.44, -0.29]].map(([x, z]) => {
-          v.set(x, 0, z).applyMatrix4(s.mesh.matrixWorld); const y = v.y;
-          r.set(v.clone().setY(y + 1.2), new T.Vector3(0, -1, 0));
-          const b = r.intersectObjects(alvos, false)[0]; return b ? +(b.point.y - y).toFixed(3) : null;
-        });
-        out.push({ x: +s.x.toFixed(0), z: +s.z.toFixed(0), quinas });
-      }
-      return out;
-    });
-    const piores = r.map(b => [Math.max(...b.quinas.map(q => Math.abs(q ?? 9))), b]).sort((a, b) => b[0] - a[0]);
+    const r = await h.play(quinasDosBaus, 'solo');
+    const piores = r.map(b => [pior(b), b]).sort((a, b) => b[0] - a[0]);
     console.log(`      ${r.length} baús; pior quina a ${piores[0][0]} m do chão desenhado (${JSON.stringify(piores[0][1])})`);
     assert.ok(r.length >= 10, 'cenário: poucos baús');
     assert.ok(piores[0][0] <= 0.1, `quina a ${piores[0][0]} m do chão que se vê: ${JSON.stringify(piores.slice(0, 3))}`);

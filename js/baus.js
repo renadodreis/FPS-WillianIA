@@ -24,7 +24,7 @@
 import { mulberry32, paredesDoJogo, LOTES_ESCOMBROS } from './paredes.js';
 import { paredesDasAtracoes } from './maptoys-core.js';
 import { pistaDoRelevo } from './estrada.js';
-import { isCityRoad } from './citylayout.js';
+import { isCityRoad, cityCategory } from './citylayout.js';
 import { towerPlatforms } from './watchtower.js';
 import { cabeDePe } from './entrega.js';
 
@@ -132,6 +132,10 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
   const naRuina = (x, z) => Math.max(Math.abs(x - cidade.cx), Math.abs(z - cidade.cz)) < TOCO / 2 + 1.5
     || LOTES_ESCOMBROS.some(([ox, oz, w]) => Math.max(Math.abs(x - cidade.cx - ox), Math.abs(z - cidade.cz - oz)) < w / 2 + 1);
 
+  /* rua, calçada, praça e quadra são lajes de alturas diferentes: na emenda ele
+     ficava torto, um lado em cima de cada uma */
+  const naEmenda = (x, z) => [-1, 1].some(a => [-1, 1].some(b => cityCategory(x + a * 0.75, z + b * 0.75) !== cityCategory(x, z)));
+
   /* serve? devolve o lugar, com a frente do baú (+z dele) para `ry` se dali se vê
      o baú; senão, para o meio do maior vão livre */
   function avaliar(x, z, y, ry, naSala = false) {
@@ -162,7 +166,7 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
     const y = heightAt(x, z);
     if (y < WATER_LEVEL + 1.2 || slopeAt(x, z) > 0.5) return null;
     if (Math.hypot(x - VOLCANO.x, z - VOLCANO.z) < VOLCANO.r) return null;   // a rocha desenhada passa do relevo
-    if (isCityRoad(x, z) || naRuina(x, z) || (pista && pista.dentro(x, z, 1))) return null;
+    if (isCityRoad(x, z) || naEmenda(x, z) || naRuina(x, z) || (pista && pista.dentro(x, z, 1))) return null;
     if (heightAt.favela && heightAt.favela.dentro(x, z, 2)) return null;     // no morro, só os dele (`extras`)
     return avaliar(x, z, y, ry);
   }
@@ -178,9 +182,10 @@ export function montarBaus({ worldSeed, worldSize = 1100, heightAt, slopeAt, WAT
     return null;
   }
   /* diante da porta da torre do meio, de frente para o portão (no +z): é o que se
-     vê ao entrar. Sem lugar ali, em volta do pátio */
+     vê ao entrar. A escada dela começa a 2,9 m do centro. Sem lugar ali, em volta
+     do pátio */
   function noCastelo() {
-    for (const rad of [2.6, 10, 7, 13]) for (let k = 0; k < 8; k++) {
+    for (const rad of [1.6, 10, 7, 13]) for (let k = 0; k < 8; k++) {
       const a = Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * TAU / 8, dx = Math.sin(a) * rad, dz = Math.cos(a) * rad;
       const c = avaliar(forte.x + dx, forte.z + dz, castelo.floorY, Math.atan2(-dx, 19 - dz));
       if (c) return c;
