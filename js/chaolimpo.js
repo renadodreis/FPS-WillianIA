@@ -29,6 +29,7 @@ import { PLAZA } from './citylayout.js';
    até 1 m na tempestade) e entrava pela parede com a raiz do lado de fora */
 export const MARGEM = 0.45;
 export const VOLTA = 1;              // e o mato volta à altura cheia em 1 m
+const TOCO = 0.4;                    // começando daqui: mais curta, o vento a deita e ela lê como folha picada
 
 /* Pegada: { nome, x0, x1, z0, z1 } — a caixa no MUNDO — e, quando é o caso:
      margem  outra que não a MARGEM;
@@ -129,7 +130,8 @@ export function criarChaoLimpo(lista = []) {
        a saia da rocha passa do relevo, e o capim da beira a furava */
     rocha: null,
     /* o que alcança o pedaço de centro (cx, cz) e meia-largura `meia`: null, ou
-       (x, z, y do chão) → fator da altura da lâmina, 0 na pegada e 1 a partir da VOLTA */
+       (x, z, y do chão) → fator da altura da lâmina: 0 na pegada (e no TOCO em volta
+       dela), 1 a partir da VOLTA */
     pedaco(cx, cz, meia) {
       const V = this.rocha && this.rocha.VOLCANO;
       const rocha = V && Math.abs(cx - V.x) < V.r + meia && Math.abs(cz - V.z) < V.r + meia ? this.rocha : null;
@@ -144,7 +146,7 @@ export function criarChaoLimpo(lista = []) {
         for (const p of perto) {
           if (y < p.desde) continue;
           const d = distanciaDaPegada(p, x, z) - margemDe(p);
-          if (d <= 0) return 0;
+          if (d <= TOCO) return 0;
           if (d < k * VOLTA) k = d / VOLTA;
         }
         return k;
