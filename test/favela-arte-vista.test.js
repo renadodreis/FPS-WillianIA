@@ -10,7 +10,9 @@
    1. `K.escondido` sempre falso (js/faveladesenho.js): 31 textos atrás de parede,
       banco, placa ou bananeira, até com os 2 m tapados;
    2. o disco do vagalume a 3,2 m da laje em vez de 8,2 (js/favelapecas.js): visto
-      de 13 % dos pontos da estrada na semente 424242 (24 % no lugar certo).
+      de 13 % dos pontos da estrada na semente 424242 (24 % no lugar certo);
+   3. escada caracol no meio da frente da loja (sem `naPorta`, js/favelamoveis.js): o poste dela
+      tapa de 12 a 18 cm de três letreiros.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');

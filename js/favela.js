@@ -17,7 +17,7 @@
    Por dentro as cotas são relativas à entrada; tudo que sai daqui é ABSOLUTO.
    ================================================================ */
 
-import { moveisDaFavela } from './favelamoveis.js';
+import { moveisDaFavela, caixaNoMundo, TIPOS } from './favelamoveis.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const suave = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -235,6 +235,8 @@ function abrirObra(fav, heightAt) {
   const cume = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.max);
   const rente = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.max, solo);
   const calcada = (x0, z0, z1) => rente(x0 - 0.6, x0, z0, z1);      // a cota do que passa em frente a esta parede
+  /* a do meio dela: o terraço do vizinho ou a ponta do talude não puxam o térreo para 2 a 6 m acima da rua */
+  const passeio = (x0, z0, z1) => Array.from({ length: 11 }, (_, k) => solo(x0 - 0.3, z0 + (z1 - z0) * (k + 1) / 12)).sort((p, q) => p - q)[5];
   /* chão cheio por baixo: onde a grade de 5 m não consegue pôr o relevo na cota */
   const aterro = (x0, x1, z0, z1, y) => { caixa(x0, x1, fundo(x0, x1, z0, z1), y, z0, z1, 'aterro'); piso(x0, x1, z0, z1, y); cobertos.push({ x0, x1, z0, z1, y }); };
   /* parede com vãos: `eixo` é o do comprimento, `fixo` o centro da espessura */
@@ -277,7 +279,7 @@ function abrirObra(fav, heightAt) {
   const paradas = Object.fromEntries(Object.keys(BECOS).map(k => [k, new Set()]));
   const noBeco = (id, z) => { paradas[id].add(z); return ponto(meioDoBeco(BECOS[id], z), z); };
 
-  return { fav, y0, chao, pecas, pisos, telhados, nos, arestas, paradas, caixa, fina, piso, teto, fundo, cume, calcada, rente, cobertos, aterro, parede, escada, soleira, ponto, liga, trilha, noBeco,
+  return { fav, y0, chao, pecas, pisos, telhados, nos, arestas, paradas, caixa, fina, piso, teto, fundo, cume, calcada, passeio, rente, cobertos, aterro, parede, escada, soleira, ponto, liga, trilha, noBeco,
     sob(id, fn) { const antes = dona; dona = id; const r = fn(); dona = antes; return r; } };
 }
 /* vão ou janela, na cota do mundo. Faces: N = −z, S = +z, L = +x (morro acima), O = −x (vista da pista) */
@@ -291,15 +293,21 @@ function levantarCasas(O) {
     const n = Math.floor((b - a) / 2.6), passo = (b - a) / Math.max(1, n);
     for (let i = 0; i < n; i++) {
       if (dado() < 0.2) continue;
-      const m = a + passo * (i + 0.5), w = 0.45 + dado() * 0.3;
-      if (emFrente(c, face, m - w, m + w) < y + 0.9) c.janelas.push(vao(O, face, m - w, m + w, y + 1, 1.15));
+      const m = a + passo * (i + 0.5), w = 0.45 + dado() * 0.3, q = vao(O, face, m - w, m + w, y + 1, 1.15);
+      if (emFrente(c, face, m - w, m + w) < y + 0.9 && !c.portas.some(p => cruzam(p, q))) c.janelas.push(q);
     }
   };
-  /* a cota do que passa rente a este trecho da parede, e a porta de enfeite que sobe até ela se couber */
+  /* a cota do que passa rente a este trecho da parede, e a porta de enfeite. Ela é no chão em frente dela, e não na cota
+     do andar: na rua a calçada desce ao longo da casa e a porta ficava até 1,4 m no alto. Sem chão até 2 m abaixo do
+     andar é vão no vazio, e o desenho faz dele janela */
   const emFrente = (c, face, a, b) => (face === 'L' ? O.rente(c.x1, c.x1 + 0.5, a, b) : face === 'O' ? O.rente(c.x0 - 0.5, c.x0, a, b) : face === 'N' ? O.rente(a, b, c.z0 - 0.5, c.z0) : O.rente(a, b, c.z1, c.z1 + 0.5));
-  const portinha = (c, face, zc, w, y, h) => { const r = Math.max(y, emFrente(c, face, zc - w, zc + w)); if (O.y0 + r + h < c.laje) c.portas.push(vao(O, face, zc - w, zc + w, r, h)); };
+  const cruzam = (p, q) => p.face === q.face && p.y0 < q.y1 && p.y1 > q.y0 && (p.z0 === undefined ? p.x0 < q.x1 && p.x1 > q.x0 : p.z0 < q.z1 && p.z1 > q.z0);
+  const portinha = (c, face, zc, w, y, h) => {
+    const g = emFrente(c, face, zc - w, zc + w), r = Math.max(g, y - g > 2 ? y : Math.min(y, g + F.PISO)), p = vao(O, face, zc - w, zc + w, r, h);
+    if (O.y0 + r + h < c.laje && !c.janelas.some(q => cruzam(p, q))) c.portas.push(p);
+  };
   function casa({ id, x0, x1, z0, z1, a, b, cod, cima = null, livres = { N: true, S: true }, uso = 'casa', rua = false, topo: busca = null }) {
-    if (rua) a = O.calcada(x0, z0, z1);
+    if (rua) a = busca ? O.passeio(x0, z0, z1) : O.calcada(x0, z0, z1);
     if (busca) { b = a; cod = String(Math.max(1, Math.round((busca - a) / F.ANDAR))); }
     const baixa = cod === 'b', n = baixa ? 1 : parseInt(cod, 10), entravel = cod.includes('e'), temEscada = cod.includes('s');
     const yF = (baixa ? a : b) + F.PISO, topo = yF + F.ANDAR * n, base = O.fundo(x0, x1, z0, z1), L = z1 - z0, e = F.ESP / 2;
@@ -706,7 +714,10 @@ function erguerMansao(O, C) {
     const pe = O.cume(s0, 523.5, 38.8, 39.6), e3 = O.escada({ x0: s0, x1: 523.5, z0: sb, z1: 39.4 }, 'N', pe, f1, { base: O.fundo(s0, 523.5, sb, 39.4), guarda: 'OL', fecha: true });
     /* jardim: piscina de borda alta e a cerca-viva que não deixa ver de portão a portão */
     for (const [p, q, r, u] of [[520.1, 523.2, 9.2, 9.9], [522.4, 525, 12.3, 13], [520.1, 521.6, 41.6, 42.3], [523.4, 525.4, 43.4, 44]]) caixa(p, q, O.fundo(p, q, r, u), O.cume(p, q, r, u) + 1.75, r, u, 'cercaviva');
-    caixa(526, 533.6, T - 0.6, T + 0.42, 39.6, 46.4, 'piscina'); piso(526, 533.6, 39.6, 46.4, T + 0.42);
+    /* a piscina é um bloco para o desenho e para a bala, que para na água. O corpo pisa na borda, mais baixa que o passo
+       (0,65 m), e desce até o fundo, no chão do jardim: com piso no bloco inteiro andava-se por cima da água */
+    const agua = T + 0.6, borda = 0.35, naAgua = (x, z) => x > 526 + borda && x < 533.6 - borda && z > 39.6 + borda && z < 46.4 - borda;
+    fina(526, 533.6, T - 0.6, agua, 39.6, 46.4, 'piscina'); O.pisos.push({ x0: 526, x1: 533.6, z0: 39.6, z1: 46.4, superficie: (x, z) => (naAgua(x, z) ? -Infinity : O.y0 + agua) });
 
     /* ---- os caminhos de dentro ---- */
     const hall = ponto(527, 24.8, g), pe1 = ponto(531.9, 29.2, g), sala = ponto(527.4, 25.2, f1), centro = ponto(527.4, 28.8, f1), corredor = ponto(526.3, 18.2, f1);
@@ -888,7 +899,13 @@ function montar(fav, heightAt) {
     lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, bocas, ladeiras, arrimos, frades: L.frades, marcos: { ...L.marcos, torre }, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
   reservas.set(montada, () => reservar(montada, fav, heightAt));
   montada.moveis = moveisDaFavela(montada, heightAt);
-  for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
+  for (const m of montada.moveis) {
+    for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });
+    const t = TIPOS[m.tipo].topo; if (!t) continue;
+    const { x0, x1, z0, z1, y1 } = caixaNoMundo([t[0], t[1], 0, t[4], t[2], t[3]], m.x, m.y, m.z, m.giro); montada.pisos.push({ x0, x1, z0, z1, y: y1, movel: true });
+  }
+  /* o que só segura bala não sustenta ninguém: o servidor tira do chão dele (montarSolo), senão o piloto que passa rente à telha conta como a pé */
+  for (const p of montada.pecas) if (p.noCollide) p.soBala = true;
   /* o miolo, a mais de 3,5 m de onde um veículo chega: não vira corpo da física deles, que custa a cada passo em qualquer ponto do mapa */
   for (const p of montada.pecas) if (p.x0 > Math.max(468, frenteEm(p.z0) + 6, frenteEm(p.z1) + 6) && p.x1 < 534 && p.z0 > F.Z0 + 7 && p.z1 < F.Z1 - 7) p.semCarro = true;
   return montada;

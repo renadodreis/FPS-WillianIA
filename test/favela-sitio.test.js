@@ -26,16 +26,19 @@
       do pé no chão do beco: o pé a 1,01 m do degrau;
   12. a mata subindo já atrás da parede da mansão: 0,65 m de terra dentro da garagem;
   13. a viela da S2 na célula da escadaria (z 28,7): 0,54 m de terra por cima dos degraus;
-  14. a torre 10 m mais baixa: só 31 % do asfalto a vê (sem torre, a mansão aparece em 8 a 26 %).
+  14. a torre 10 m mais baixa: só 31 % do asfalto a vê (sem torre, a mansão aparece em 8 a 26 %);
+  15. porta na cota do andar, e não no chão em frente: a 0,72 m do beco na S3.6; o térreo da casa da rua pela ponta
+      mais alta da calçada: a porta da R12 a 4,24 m dela; janela sem olhar a porta: cruza a da N1.3;
+  16. a peça só de bala no chão do servidor (sem `soBala`, js/favela.js): rente à telha o piloto conta como a pé
+      nos 1 924 lugares medidos.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs'), path = require('node:path');
 const Bots = require('../scripts/bots.js');
 const { mundoReal, importar } = require('./helpers/pve-mundo.js');
+const { soloDoServidor } = require('./helpers/solo-do-servidor.js');
 
-const RAIZ = path.join(__dirname, '..');
 const semente = k => (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0;
 /* com torre, cabana ou ruína dentro do morro antes de ele existir (varredura de 3000) */
 const COM_SITIO = [2009336932, 1732074734, 2577816642, 3608476908];
@@ -201,8 +204,10 @@ describe('Morro do Vagalume: o sítio', () => {
   it('o orçamento, os postos e os baús: cada um no chão do seu andar e fora de parede', async () => {
     for (const s of [424242, 3, 99999]) {
       const { t } = await mundoReal(s), m = Fav.montadaDe(t.heightAt), chao = (p, folga = 0.05) => { let y = t.heightAt(p.x, p.z); for (const q of m.pisos) if (p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1) { const k = q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? (p.x - q.x0) / (q.x1 - q.x0) : (p.z - q.z0) / (q.z1 - q.z0)) : q.y; if (k <= p.y + folga && k > y) y = k; } return y; };
-      const proprias = m.pecas.filter(p => !p.movel);
-      assert.ok(proprias.length <= 1100 && m.pisos.length <= 200, `${proprias.length} peças e ${m.pisos.length} pisos`);
+      /* o piso de cima do móvel (`topo`, js/favelamoveis.js) conta à parte, como a caixa dele: são 22 a 28 quadrados, e
+         pela grade de 8 m do `groundAt` não custam (medido com 113 deles: 124 ns por consulta, contra 130 sem nenhum) */
+      const proprias = m.pecas.filter(p => !p.movel), pisos = m.pisos.filter(p => !p.movel), topos = m.pisos.length - pisos.length;
+      assert.ok(proprias.length <= 1100 && pisos.length <= 200 && topos > 15 && topos <= 40, `${proprias.length} peças, ${pisos.length} pisos e ${topos} de móvel`);
       const tipos = m.guardas.reduce((g, q) => { g[q.tipo] = (g[q.tipo] || 0) + 1; return g; }, {});
       assert.ok(m.guardas.length >= 32 && tipos.laje >= 12 && tipos.ronda >= 16 && tipos.vigia + tipos.portao >= 4, JSON.stringify(tipos));
       for (const [i, a] of m.guardas.entries()) for (const b of m.guardas.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 3, `dois guardas a menos de 3 m: ${JSON.stringify([a, b])}`);
@@ -220,22 +225,42 @@ describe('Morro do Vagalume: o sítio', () => {
     }
   });
 
-  it('o servidor pisa em cada piso do morro na mesma altura que o cliente', async () => {
-    const fonte = fs.readFileSync(path.join(RAIZ, 'server.js'), 'utf8'), a = fonte.indexOf('function carregarRegrasDeVeiculo()'), b = fonte.indexOf('/* estado da partida: id (índice da frota');
-    assert.ok(a > 0 && b > a, 'o trecho do sólido mudou de lugar no server.js');
-    const servidor = new Function('require', '__dirname', 'fs', 'path', 'mulberry32', 'match', `let VV = null, MundoNode = null; const frotaCache = new Map(), relevoCache = new Map(), soloCache = new Map(), terrenoCache = new Map();
-      ${fonte.slice(a, b)}; return { carregarRegrasDeVeiculo, frotaDaSemente, soloDaSemente, superficieSob };`);
+  it('porta de casa é no chão em frente dela, na rua e nos becos, e nenhuma janela atravessa porta', async () => {
+    let portas = 0;
+    for (const s of BEIRA) {
+      const { t } = await mundoReal(s), m = Fav.montadaDe(t.heightAt);
+      const alto = (x, z, y) => { let g = t.heightAt(x, z); for (const q of m.pisos) if (!q.superficie && !q.movel && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) { const h = q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? (x - q.x0) / (q.x1 - q.x0) : (z - q.z0) / (q.z1 - q.z0)) : q.y; if (h > g && h < y + 0.3) g = h; } return g; };
+      for (const c of m.casas) for (const p of c.portas) {
+        const cruza = c.janelas.find(j => j.face === p.face && j.y0 < p.y1 && j.y1 > p.y0 && (p.z0 === undefined ? j.x0 < p.x1 && j.x1 > p.x0 : j.z0 < p.z1 && j.z1 > p.z0));
+        assert.equal(cruza, undefined, `semente ${s}: janela por cima da porta ${p.face} da ${c.id}`);
+        const pt = (k, d) => (p.z0 === undefined ? [p.x0 + (p.x1 - p.x0) * k, p.face === 'N' ? c.z0 - d : c.z1 + d] : [p.face === 'O' ? c.x0 - d : c.x1 + d, p.z0 + (p.z1 - p.z0) * k]);
+        /* a praça não tem fachada, e a porta que dá no vazio o desenho faz janela (js/favelafachada.js) */
+        if (c.uso === 'praca' || (c.id[0] !== 'R' && t.heightAt(...pt(0.5, 0.4)) < p.y0 - 1.2)) continue;
+        const d = p.y0 - Math.max(...[0.05, 0.25, 0.5, 0.75, 0.95].map(k => alto(...pt(k, 0.25), p.y0))); portas++;
+        assert.ok(d < 0.65 && d > -0.25, `semente ${s}: a porta ${p.face} da ${c.id} fica a ${d.toFixed(2)} m do chão em frente`);
+      }
+    }
+    assert.ok(portas > 1000, `só ${portas} portas`);
+  });
+
+  it('o servidor pisa em cada piso do morro na mesma altura que o cliente, e não dá por a pé o piloto rente à telha', async () => {
     for (const s of [424242, 777]) {
-      const match = {}, S = servidor(require, RAIZ, fs, path, Par.mulberry32, match);
-      await S.carregarRegrasDeVeiculo(); S.frotaDaSemente(s); match.solo = S.soloDaSemente(s); assert.ok(match.solo, 'o servidor não montou o sólido'); match.alturaDoChao = match.solo.heightAt;
-      const t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt); t.platforms.push(...m.pisos);
+      const S = await soloDoServidor(s), t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt); t.platforms.push(...m.pisos);
       let pior = 0, onde = '', n = 0;
       for (const q of m.pisos) for (const u of [0.04, 0.3, 0.5, 0.7, 0.96]) for (const v of [0.1, 0.5, 0.9]) {
-        const x = q.x0 + (q.x1 - q.x0) * u, z = q.z0 + (q.z1 - q.z0) * v, y = q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? u : v) : q.y;
+        const x = q.x0 + (q.x1 - q.x0) * u, z = q.z0 + (q.z1 - q.z0) * v, y = q.superficie ? Math.max(t.heightAt(x, z), q.superficie(x, z)) : q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? u : v) : q.y;
         const cliente = t.groundAt(x, z, y - 0.6), dele = S.superficieSob(x, z, Math.max(y, cliente) + 0.02), d = Math.abs(dele - Math.max(y, cliente)); n++;
         if (d > pior) { pior = d; onde = `(${x.toFixed(1)}, ${z.toFixed(1)}) cliente ${Math.max(y, cliente).toFixed(2)} servidor ${dele.toFixed(2)}`; }
       }
       assert.ok(n > 2000 && pior < 0.13, `semente ${s}: ${pior.toFixed(2)} m de diferença em ${onde}`);
+      /* o helicóptero atravessa o que só segura bala: a 20 cm da telha ele não está pisando em nada. O servidor tira a posse
+         de quem está a menos de 0,4 m de um chão dele */
+      const telhas = m.pecas.filter(w => w.noCollide), aPe = {}; let pontos = 0;
+      for (const w of telhas) for (let x = w.x0 + 0.1; x < w.x1; x += 0.5) for (let z = w.z0 + 0.1; z < w.z1; z += 0.5) {
+        const y = w.y1 + 0.2; if (t.groundAt(x, z, y) > y - 0.45 || m.pecas.some(b => !b.noCollide && b.y1 > y - 0.45 && b.y0 < y + 2.2 && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1)) continue;
+        pontos++; if (y - S.superficieSob(x, z, y) < 0.4) aPe[w.parte] = (aPe[w.parte] || 0) + 1;
+      }
+      assert.ok(pontos > 300, `só ${pontos} pontos rentes a telha`); assert.deepEqual(aPe, {}, `semente ${s}: de ${pontos} pontos rentes a telha, o piloto conta como a pé nestes`);
     }
   });
 });

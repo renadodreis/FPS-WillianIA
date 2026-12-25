@@ -32,7 +32,10 @@ export const CARACOL = { n: 15, r: 0.78, h: 2.85, passo: 0.46 };
 const degrausDoCaracol = () => Array.from({ length: CARACOL.n }, (_, i) => { const a = i * CARACOL.passo, y = (i + 1) * CARACOL.h / CARACOL.n, x = Math.sin(a) * 0.47, z = Math.cos(a) * 0.47; return [x - 0.12, x + 0.12, y - 0.05, y, z - 0.12, z + 0.12, BALA]; });
 
 /* medida de cada tipo: `l` ao longo da parede, `p` de fundo, `h`; a frente olha para +z.
-   `caixas`: [x0, x1, y0, y1, z0, z1, bandeira] no referencial do móvel; `copa` é o raio do que passa da pegada no alto */
+   `caixas`: [x0, x1, y0, y1, z0, z1, bandeira] no referencial do móvel; `copa` é o raio do que passa da pegada no alto;
+   `topo`: [x0, x1, z0, z1, y] do que se pisa em cima dele. Sem piso ali, quem descia de paraquedas ou de uma laje mais
+   alta no puxadinho atravessava a telha e era jogado de 1 a 2 m para o lado. Só no que é alto demais para pular em cima:
+   com piso na caixa d'água pula-se dela para o puxadinho e dele para a laje de cima (17,9 s do asfalto ao chefe) */
 export const TIPOS = {
   // casa
   cama: { l: 0.96, p: 1.96, h: 0.95, caixas: [[-0.46, 0.46, 0, 0.50, -0.96, 0.96], [-0.48, 0.48, 0, 0.92, -0.98, -0.91]] },
@@ -73,16 +76,16 @@ export const TIPOS = {
   isopor: { l: 0.64, p: 0.44, h: 0.50, caixas: [[-0.30, 0.30, 0, 0.46, -0.20, 0.20]] },
   carrinhoMao: { l: 0.62, p: 1.40, h: 0.62, caixas: [[-0.26, 0.26, 0.24, 0.52, -0.30, 0.36]] },
   cimento: { l: 0.72, p: 0.50, h: 0.44, caixas: [[-0.33, 0.33, 0, 0.42, -0.22, 0.22]] },
-  torreSom: { l: 1.16, p: 0.88, h: 2.70, caixas: [[-0.56, 0.56, 0, 2.64, -0.42, 0.42]] },
+  torreSom: { l: 1.16, p: 0.88, h: 2.70, caixas: [[-0.56, 0.56, 0, 2.64, -0.42, 0.42]], topo: [-0.56, 0.56, -0.42, 0.42, 2.64] },
   carrocinha: { l: 1.36, p: 0.80, h: 2.10, caixas: [[-0.62, 0.62, 0.24, 1.28, -0.34, 0.34], [-0.68, 0.68, 1.94, 2.02, -0.44, 0.44, BALA]] },
   /* barraca de lona do baile: balcão na frente, quatro paus e o teto listrado */
   tenda: { l: 2.60, p: 1.90, h: 2.75, caixas: [[-1.20, 1.20, 0, 1.0, 0.50, 0.82], ...[[-1.22, -0.86], [1.22, -0.86], [-1.22, 0.86], [1.22, 0.86]].map(([x, z]) => [x - 0.03, x + 0.03, 0, 2.1, z - 0.03, z + 0.03])] },
   // laje
   caixadagua: { l: 1.20, p: 1.20, h: 1.36, caixas: [[-0.44, 0.44, 0, 0.34, -0.44, 0.44], ...redondo(0.53, 8, 0.34, 1.20)] },
   churrasqueira: { l: 0.74, p: 0.54, h: 1.30, caixas: [[-0.36, 0.36, 0, 0.84, -0.26, 0.26], [-0.18, 0.18, 0.84, 1.28, -0.26, 0.0]] },
-  piscininha: { l: 2.0, p: 2.0, h: 0.34, caixas: redondo(1.0, 12, 0, 0.32) },
+  piscininha: { l: 2.0, p: 2.0, h: 0.34, caixas: redondo(1.0, 12, 0, 0.32, BALA) },          // o corpo entra nela: a água é rasa
   espera: { l: 0.22, p: 0.22, h: 1.9, caixas: [[-0.10, 0.10, 0, 1.0, -0.10, 0.10]] },
-  puxadinho: { l: 2.6, p: 2.3, h: 2.35, caixas: [[-1.30, 1.30, 0, 2.20, -1.15, 1.15], [-1.42, 1.42, 2.20, 2.27, -1.27, 1.30, BALA]] },
+  puxadinho: { l: 2.6, p: 2.3, h: 2.35, caixas: [[-1.30, 1.30, 0, 2.20, -1.15, 1.15], [-1.42, 1.42, 2.20, 2.27, -1.27, 1.30, BALA]], topo: [-1.3, 1.3, -1.15, 1.15, 2.27] },
   cobertura: { l: 3.0, p: 2.6, h: 2.30, caixas: [[-1.45, -1.37, 0, 2.2, -1.25, -1.17], [1.37, 1.45, 0, 2.2, -1.25, -1.17], [-1.45, -1.37, 0, 2.1, 1.17, 1.25], [1.37, 1.45, 0, 2.1, 1.17, 1.25], [-1.58, 1.58, 2.20, 2.25, -1.38, 0, BALA], [-1.58, 1.58, 2.12, 2.17, 0, 1.38, BALA]] },
   // fachada: só a bala para nelas (estão acima da cabeça ou rente à parede)
   condensador: { l: 0.82, p: 0.32, h: 0.60, caixas: [[-0.39, 0.39, 0.02, 0.58, -0.16, 0.14, BALA]] },
@@ -95,7 +98,7 @@ export const TIPOS = {
   alambrado: { l: 3.0, p: 0.10, h: 3.0, caixas: [[-1.5, 1.5, 0, 3.0, -0.04, 0.04, CORPO]] },
   arvore: { l: 0.60, p: 0.60, h: 5.5, copa: 2.6, caixas: redondo(0.18, 8, 0, 2.6) },
   guardasol: { l: 0.30, p: 0.30, h: 2.5, copa: 1.15, caixas: [[-0.03, 0.03, 0, 2.4, -0.03, 0.03]] },
-  tanqueLaje: { l: 4.0, p: 4.0, h: 5.2, caixas: [...[[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]].map(([x, z]) => [x - 0.18, x + 0.18, 0, 1.2, z - 0.18, z + 0.18]), [-1.45, 1.45, 1.2, 1.5, -1.45, 1.45], ...redondo(1.93, 16, 1.5, 4.7), ...redondo(1.1, 16, 4.7, 4.9)] },
+  tanqueLaje: { l: 4.0, p: 4.0, h: 5.2, caixas: [...[[-1.25, -1.25], [1.25, -1.25], [-1.25, 1.25], [1.25, 1.25]].map(([x, z]) => [x - 0.18, x + 0.18, 0, 1.2, z - 0.18, z + 0.18]), [-1.45, 1.45, 1.2, 1.5, -1.45, 1.45], ...redondo(1.93, 16, 1.5, 4.7), ...redondo(1.1, 16, 4.7, 4.9)], topo: [-1.6, 1.6, -1.6, 1.6, 4.9] },
   caracol: { l: 1.66, p: 1.66, h: 3.9, caixas: [[-0.06, 0.06, 0, 3.8, -0.06, 0.06], ...redondo(0.75, 64, 0, 2.85, CORPO), ...degrausDoCaracol()] },
   guarita: { l: 3.4, p: 3.4, h: 2.7, caixas: [...[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 0.1]].map(([x, z]) => [x - 0.05, x + 0.05, 0, 2.35, z - 0.05, z + 0.05]), [-1.9, 1.9, 2.35, 2.42, -1.9, 1.9, BALA]] },
   trelica: { l: 7.3, p: 0.30, h: 6.1, caixas: [[-2.46, 2.46, 4.98, 6.04, -0.05, 0.05, BALA], [-3.63, -3.47, 0, 4.9, -0.08, 0.08], [3.47, 3.63, 0, 4.9, -0.08, 0.08], [-3.63, 3.63, 4.66, 4.90, -0.10, 0.10, BALA]] },
@@ -448,10 +451,12 @@ function marcos(montada, A) {
     if (poe('tanqueLaje', c.x0 + 2.35, c.laje, (c.z0 + c.z1) / 2, -PI / 2, {}, { folga: 0.8 })) break;
   }
   /* escada caracol: no pé de uma parede, onde há largo. O corpo encosta na parede e no cilindro a 1,08 m do poste e
-     sobra até 1,50: com outra parede antes disso, quem caía da laje ficava preso para sempre atrás da escada */
+     sobra até 1,50: com outra parede antes disso, quem caía da laje ficava preso para sempre atrás da escada. E longe de
+     porta: no meio da frente ela tapava a loja e o letreiro */
   let voltas = 0;
+  const naPorta = (c, l, x, z) => c.portas.some(p => p.face === l && p.y0 < chao(x, z) + 3 && Math.abs(l === 'O' ? (p.z0 + p.z1) / 2 - z : (p.x0 + p.x1) / 2 - x) < 2.1);
   const solta = (l, x, z) => { const y = chao(x, z), L = 1.6, W = 0.86; return !(l === 'O' ? ocupado(x - L, x + W, y + 0.15, y + 1.6, z - L, z + L) : ocupado(x - L, x + L, y + 0.15, y + 1.6, z - (l === 'S' ? W : L), z + (l === 'S' ? L : W))); };
-  for (const c of [...montada.casas].sort((a, b) => a.x0 - b.x0)) for (const [l, x, z] of [['S', c.x1 - 1.0, c.z1 + 0.88], ['N', c.x1 - 1.0, c.z0 - 0.88], ['S', c.x0 + 1.0, c.z1 + 0.88], ['N', c.x0 + 1.0, c.z0 - 0.88], ['O', c.x0 - 0.88, (c.z0 + c.z1) / 2]]) if (voltas < 2 && c.uso === 'casa' && !out.some(m => m.tipo === 'caracol' && Math.hypot(m.x - x, m.z - z) < 24) && solta(l, x, z) && poe('caracol', x, null, z, 0, { cor: TINTAS[voltas * 3 + 1], lado: l }, { folga: 0.85, ladeira: 0.3 })) voltas++;
+  for (const c of [...montada.casas].sort((a, b) => a.x0 - b.x0)) for (const [l, x, z] of [['S', c.x1 - 1.0, c.z1 + 0.88], ['N', c.x1 - 1.0, c.z0 - 0.88], ['S', c.x0 + 1.0, c.z1 + 0.88], ['N', c.x0 + 1.0, c.z0 - 0.88], ['O', c.x0 - 0.88, (c.z0 + c.z1) / 2], ['O', c.x0 - 0.88, c.z0 + 1], ['O', c.x0 - 0.88, c.z1 - 1]]) if (voltas < 2 && c.uso === 'casa' && !naPorta(c, l, x, z) && !out.some(m => m.tipo === 'caracol' && Math.hypot(m.x - x, m.z - z) < 24) && solta(l, x, z) && poe('caracol', x, null, z, 0, { cor: TINTAS[voltas * 3 + 1], lado: l }, { folga: 0.85, ladeira: 0.3 })) voltas++;
   mansao(montada, A);
   // posto de guarda: sacos de areia na frente de quem vigia, virados para a estrada. No largo não: ali passa carro
   for (const g of montada.guardas) if (g.x > 470 && (g.tipo === 'portao' || g.tipo === 'vigia')) poe('sacos', g.x - 1.15, g.y, g.z, -PI / 2, {});
@@ -481,7 +486,7 @@ function mansao(montada, { poe, encosta, espalha }) {
   if (ag) {
     const beira = { x0: ag.x0 - 3.6, x1: Math.min(ag.x1 + 2.0, 535.4), z0: ag.z0 - 2.4, z1: ag.z1 + 2.4 };
     for (let z = ag.z0 + 0.8; z < ag.z1 - 0.5; z += 2.1) { if (poe('espreguicadeira', ag.x1 + 1.3, null, z, -PI / 2, {}, { folga: 0.6 }) === null) poe('espreguicadeira', ag.x1 + 0.7, null, z, 0, {}, { folga: 0.6 }); }
-    for (let z = ag.z0 + 1.85; z < ag.z1; z += 4.2) poe('guardasol', ag.x1 + 0.45, null, z, 0, { cor: 0xf4f1ea }, { folga: 0.6 });
+    for (let z = ag.z0 + 0.8; z < ag.z1; z += 4.2) poe('guardasol', ag.x1 + 0.2, null, z, 0, { cor: 0xf4f1ea }, { folga: 0.6 });      // na linha da espreguiçadeira: entre duas o pé dele fechava o vão
     espalha('palmeira', beira, 4, null, 3.4, sorteio(0x9A13), {}, 'borda');
   }
   /* a cobertura: três sofás em volta do fogo debaixo da coberta, ofurô no meio do deque, espreguiçadeira ao sul e o

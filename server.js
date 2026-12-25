@@ -993,10 +993,9 @@ function montarSolo(seed, terreno) {
     return celulas;
   };
   const estado = (paredes, plats) => {
-    // pisável: tudo menos o acabamento sem corpo (cobertura, caixa d'água de bala...)
-    const piso = paredes.filter(w => !(w.noCollide && w.acabamento));
-    // o carro bate no que segura corpo e nas lajes (piso de andar)
-    const corpo = M.paredes.criarConsultaParedes(paredes.filter(w => !w.noCollide || !w.acabamento));
+    // pisável: tudo menos o que é só de bala — o acabamento da cidade (cobertura, caixa d'água) e, no morro, telha, guarita e
+    // pórtico (`soBala`; o que se pisa lá entra por `pisos`). O carro bate nos mesmos: no que segura corpo e nas lajes
+    const piso = paredes.filter(w => !(w.noCollide && (w.acabamento || w.soBala))), corpo = M.paredes.criarConsultaParedes(piso);
     return { piso, celulas: indexar(piso), corpo, plataformas: plats, celulasPlat: indexar(plats) };
   };
   let vulcao = null;
@@ -1014,6 +1013,7 @@ function montarSolo(seed, terreno) {
 }
 const soloAtual = () => (match.solo ? (match.cityDestruction && match.cityDestruction.state === 'destroyed' ? match.solo.destruida : match.solo.deFe) : null);
 const topoDaPlataforma = (p, x, z) => {
+  if (p.superficie) return p.superficie(x, z);          // a borda da piscina do morro
   if (!p.ramp) return p.y;
   if (typeof p.heightAt === 'function') return p.heightAt(p.axis === 'x' ? x : z);
   const k = p.axis === 'x' ? (x - p.x0) / (p.x1 - p.x0) : (z - p.z0) / (p.z1 - p.z0);
