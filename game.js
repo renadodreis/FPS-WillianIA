@@ -723,13 +723,13 @@ const prewarm = noSeed(() => createPrewarm({ renderer, scene, camera, alvo: () =
 let prewarmBusy = false, prewarmNextAt = 0;
 /* As contagens de luz que uma partida visita, além da base (0: sol em
    cascatas, fogueira, vulcão, granada e o clarão da arma — todas sempre na
-   cena): +4 da nave (br-game.js, buildShip), +3 com a cidade caída e a
-   explosão acesa (2 brasas das ruínas, js/structures.js; 1 luz da explosão,
-   city-destruction-client.js) e +2 depois que a explosão apaga. Luz nova
-   num desses lugares muda a conta: test/luzes-sem-recompilar mede. */
+   cena): +4 da nave (br-game.js, buildShip) e +2 com a cidade caída (as
+   brasas das ruínas, js/structures.js; a luz da explosão entra no lugar da
+   luz da granada, city-destruction-client.js). Luz nova num desses lugares
+   muda a conta: test/luzes-sem-recompilar mede. */
 const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff, 0)));
 const contagens = (nome, alvo, extras) => extras.map(k => ({ id: nome + k, familia: nome, luzes: luzesDeAquecer.slice(0, k), alvo }));
-const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 3, 2]), vr: contagens('vr', () => null, [0, 4, 3, 2]) };
+const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 2]), vr: contagens('vr', () => null, [0, 4, 2]) };
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
@@ -753,8 +753,9 @@ function prewarmIfIdle(nowMs) {
 }
 /* NA PARTIDA, até a cidade cair: quem entrou com a contagem já correndo leva
    o que o lobby não terminou. Um programa por vez e com folga entre eles (o
-   driver segura a tela enquanto liga cada um), e sem as luzes da nave na
-   conta: no ataque ela já foi embora. */
+   driver segura a tela enquanto liga cada um); dentro da nave, onde ninguém
+   mira, dois por vez e quase sem folga. As luzes dela ficam fora da conta: no
+   ataque ela já foi embora. */
 let aquecerEm = 0, doAtaque = null;
 function aquecerAteOAtaque(nowMs) {
   const cidade = window.__CityDestruction;
@@ -764,7 +765,10 @@ function aquecerAteOAtaque(nowMs) {
     if (nave) nave.parent.traverse(o => { if (o.isLight) fora.push(o); });
     doAtaque = {}; for (const k in AQUECER) doAtaque[k] = AQUECER[k].filter(c => c.luzes.length !== 4).map(c => ({ ...c, fora }));
   }
-  aquecerEm = nowMs + (prewarm.fatia(XR.presenting ? doAtaque.vr : doAtaque.pos, XR.presenting ? 3 : 6, 1) ? 400 : 3000);
+  const D = window.__BR_debug, naNave = !!D && D.S.phase === 'SHIP', antes = prewarm.stats.variantes;
+  const falta = prewarm.fatia(XR.presenting ? doAtaque.vr : doAtaque.pos, XR.presenting ? 3 : 6, naNave ? 2 : 1);
+  // a folga é de quem ligou programa: o quadro que só leu o que o driver aprontou não espera de novo
+  aquecerEm = nowMs + (!falta ? 3000 : prewarm.stats.variantes === antes ? 0 : naNave ? 60 : XR.presenting ? 400 : 200);
 }
 
 /* ================== física (cannon-es) ================== */
