@@ -33,10 +33,11 @@ export function createEnemies(deps) {
      bala no PEITO agachado (0,95 m), através do caixote (80 de dano medido,
      test/pve-parede.test.js). */
   const mundo = { Structures, heightAt, retaNoRelevo, obstaclesNear };
-  /* quem guarda um lugar (js/guarnicao.js) atira no CARRO do jogador: a visada dele
-     passa pela lataria de quem ele procura, e a bala para nela. Os outros seguem sem
-     ver quem dirige, como sempre foi */
-  const carroDoAlvo = e => (Veiculos && state && state.driving && e.plan && e.plan.mente ? Veiculos.meu() : null);
+  /* QUEM DIRIGE ESTÁ DENTRO DA LATARIA: todo soldado atira no CARRO. A visada passa pela
+     lataria de quem ele procura, a bala para nela, e quem está dentro sai quando pega fogo.
+     Valia só para a tropa do morro: ao lado de uma base, 6,4 s matavam o motorista e
+     deixavam o carro inteiro */
+  const carroDoAlvo = () => (Veiculos && state && state.driving ? Veiculos.meu() : null);
   const semCarro = { Structures: { rayHit: (o, d, max) => Structures.rayHit(o, d, max, Veiculos.meu()) }, heightAt, retaNoRelevo, obstaclesNear };
   const hasLOS = (from, to) => linhaLivre(from, to, mundo);
   // o jogador está ao alcance do PvE? (morto não; no helicóptero não — ver aihelpers)
@@ -311,7 +312,7 @@ export function createEnemies(deps) {
     SFX.enemyShot(_eFrom); // som sai do cano: dá pra achar de onde levou tiro
     // mira no peito; se o peito está coberto e a cabeça não (quem espia por
     // cima da cobertura), mira na cabeça
-    const carro = carroDoAlvo(e);
+    const carro = carroDoAlvo();
     if (carro) { _eTo.copy(Car.group.position); _eTo.y += 0.35; }
     else { peitoDoJogador(_eTo); if (!hasLOS(_eFrom, _eTo)) olhoDoJogador(_eTo); }
     // atira para onde a MIRA está; ela persegue o corpo com atraso (ARMAS)
@@ -463,7 +464,7 @@ export function createEnemies(deps) {
         const alcance = (sabe ? VE_ATENTO : VE) * ((e.plan && e.plan.ve) || 1) * (1 - 0.35 * ((scene.userData && scene.userData.noite) || 0));
         // vê a CABEÇA (olho da câmera), não um olho fixo de quem está em pé
         const ve = podeVer && dPlayer < alcance && (sabe || noCampo(dPlayer, anguloCurto(rumoP - e.yaw), alcance, false)) &&
-          linhaLivre(_eOlho.set(g.position.x, g.position.y + 1.7 * g.scale.y, g.position.z), olhoDoJogador(_pOlho), carroDoAlvo(e) ? semCarro : mundo);
+          linhaLivre(_eOlho.set(g.position.x, g.position.y + 1.7 * g.scale.y, g.position.z), olhoDoJogador(_pOlho), carroDoAlvo() ? semCarro : mundo);
         e.medo = ve ? Math.min(1, e.medo + passou / tempoDeNotar(dPlayer, alcance, player.crouchT || 0)) : Math.max(0, e.medo - passou / 3.5);
         sees = ve && (sabe || e.medo >= 1);
         if (ve && !sees && e.medo > 0.3) e.olharPara = rumoP;            // desconfiou: para e encara
@@ -594,17 +595,17 @@ export function createEnemies(deps) {
         e.socoT += q / 0.95; pose.golpe = e.socoT;
         if (!e.socou && e.socoT > 0.55) {
           e.socou = true;
-          if (alcancavel() && dPlayer < 2.5 && Math.abs(anguloCurto(rumoP - e.yaw)) < 0.8 && !meleeBlocked(g, player.pos, Structures, obstaclesNear))
+          if (alcancavel() && !carroDoAlvo() && dPlayer < 2.5 && Math.abs(anguloCurto(rumoP - e.yaw)) < 0.8 && !meleeBlocked(g, player.pos, Structures, obstaclesNear))
             playerDamage(e.heavy ? 16 : 9, g.position, { type: 'enemy' });
         }
         if (e.socoT >= 1) { e.socoT = pose.golpe = -1; }
-      } else if (aiming && !e.suit && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
+      } else if (aiming && !e.suit && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !carroDoAlvo() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
         e.nextMelee = t + 2.4; e.socoT = 0; e.socou = false;
       }
 
       /* ---------- ataque em rajadas ----------
          contra a lataria valem quatro de cada vez, e não dois: quem está dentro não se fere */
-      const peso = cruzado || carroDoAlvo(e) ? 1 : e.peso, A = e.arma;
+      const peso = cruzado || carroDoAlvo() ? 1 : e.peso, A = e.arma;
       if (aiming && e.socoT < 0) {
         if (e.burstLeft > 0) {
           if (t >= e.nextShot) { e.burstLeft--; e.nextShot = t + A.cadencia; enemyFire(e); if (!e.burstLeft) D.soltar(e, cruzado ? 0 : sorte(0.8, 1.2)); }
