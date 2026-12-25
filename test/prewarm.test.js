@@ -253,9 +253,14 @@ describe('prewarm — fatias por contexto', () => {
   it('a peça vai ao compilador com os dados dela, e volta com a mesma forma interna de uma que nunca foi', () => {
     require('node:v8').setFlagsFromString('--allow-natives-syntax'); const mesma = new Function('a', 'b', 'return %HaveSameMap(a, b)');
     const k = montar(), foram = [], prova = {}, longe = new T.Scene(), compila = k.renderer.compile, novas = () => [caixa(new T.MeshStandardMaterial(), true), new T.InstancedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial(), 3), new T.SkinnedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial())];
-    k.renderer.compile = function (o, ...a) { foram.push(o); return compila.call(this, o, ...a); }; k.renderer.render = palco => { foram.push(palco.children.find(f => f.isMesh)); };
-    const pecas = novas(), irmas = novas(); k.S.add(...pecas); longe.add(...irmas);
+    k.renderer.compile = function (o, ...a) { foram.push(o); return compila.call(this, o, ...a); };
+    k.renderer.render = palco => { palco.updateMatrixWorld(); foram.push(palco.children.find(f => f.isMesh)); };   // o `render` do three começa por aí
+    /* o grupo está longe da origem, e a peça tem a dela dentro dele: o Mercado, a bandeira do castelo e a casa na árvore
+       eram desenhados em cima de onde o jogador nasce, porque a prova escrevia neles a matriz LOCAL */
+    const pecas = novas(), irmas = novas(), grupo = p => { const g = new T.Group(); g.position.set(-236, 7, 112); p.forEach(o => o.position.set(3, 1, 0)); return g.add(...p); };
+    k.S.add(grupo(pecas)); longe.add(grupo(irmas)); k.S.updateMatrixWorld(); longe.updateMatrixWorld();
     const c = [{ id: 'a', alvo: () => buffer, prova }]; rodar(k.pw, c); rodar(k.pw, c);
+    pecas.forEach((o, i) => { assert.deepEqual(o.matrixWorld.elements, irmas[i].matrixWorld.elements, 'a prova levou a peça para outro lugar do mundo'); if (o.isSkinnedMesh) assert.deepEqual(o.bindMatrixInverse.elements, irmas[i].bindMatrixInverse.elements, 'e os ossos dela'); });
     pecas.forEach((o, i) => { const v = foram.filter(f => f.geometry === o.geometry); assert.ok(v.length >= 2, 'cenário: a peça não passou pelo compilador e pela prova');
       for (const f of v) { assert.notEqual(f, o); for (const q of ['id', 'matrixWorld', 'modelViewMatrix', 'normalMatrix', 'position', 'instanceMatrix', 'skeleton', 'bindMatrix']) assert.equal(f[q], o[q], q); assert.deepEqual([f.children.length, f.visible, f.frustumCulled], [0, true, false]); }
       assert.ok(mesma(o, irmas[i]), `${o.isInstancedMesh ? 'InstancedMesh' : o.type}: ficou com uma forma só dela`); });

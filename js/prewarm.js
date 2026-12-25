@@ -250,11 +250,14 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
   /* O objeto sozinho, sem os filhos e sempre à vista: uma cópia rasa, com a geometria, as matrizes e os
      ossos do de verdade. NUNCA `Object.create(o)`: quem vira protótipo ganha do V8 uma forma interna só
      dele, e com 290 peças da cena assim a varredura de matriz e a lista de desenho custavam o dobro em
-     todo quadro do jogo (+1,2 ms de JS). Os três primeiros não são enumeráveis: vão por nome. */
+     todo quadro do jogo (+1,2 ms de JS). Os três primeiros não são enumeráveis: vão por nome.
+     E ela não atualiza matriz: as que leva são as DA DE VERDADE, e o `render` do palco escrevia nelas a
+     pose de quem não tem pai. js/matrizes.js não refaz quem não andou: com 12 s de menu o Mercado, a
+     bandeira do castelo e a casa na árvore ficavam desenhados em volta de quem nascia. */
   const nada = () => {};
   const folha = (o, material = o.material) => Object.assign(Object.create(Object.getPrototypeOf(o)), o,
     { id: o.id, modelViewMatrix: o.modelViewMatrix, normalMatrix: o.normalMatrix, children: [], visible: true, frustumCulled: false,
-      parent: null, onBeforeRender: nada, onAfterRender: nada, material, layers: camera.layers });
+      parent: null, updateMatrixWorld: nada, onBeforeRender: nada, onAfterRender: nada, material, layers: camera.layers });
 
   const luzesDe = c => luzesDaCena.filter(l => !(c.fora && c.fora.includes(l))).concat(c.luzes || []);
   /* o que a conta de luzes põe na chave do programa */

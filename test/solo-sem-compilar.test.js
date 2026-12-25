@@ -17,6 +17,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
+const { foraDoLugar } = require('./helpers/fora-do-lugar.js');
 
 const ESPIA = `(() => {
   const R = window.__solo = { links: [], lock: [], clique: 0, comecou: 0 };
@@ -106,5 +107,15 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     const r = await clicar(); t.diagnostic(JSON.stringify(r));
     assert.equal(r.logo.jogando, true, 'o clique com o aquecimento pronto não entrou no mesmo instante');
     assert.ok(r.espera <= 50, `${r.espera} ms`);
+  });
+
+  /* a prova desenha uma cópia de cada peça num palco à parte, e escrevia nela a matriz de quem não tem pai: com 12 s de
+     menu o Mercado da cidade nascia em volta do jogador (laudo do headset, 25/12) */
+  it('com o aquecimento INTEIRO feito, tudo é desenhado no lugar em que está', async t => {
+    await play(() => window.__game.voltarAoMenu());
+    await p.waitForFunction('window.__game.prewarm.pronto(["pos0", "pos4", "pos2"])', { timeout: 90000 });
+    await play(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const r = await play(foraDoLugar); t.diagnostic(`${r.malhas} malhas à vista`);
+    assert.ok(r.malhas > 250, 'cenário: a cena não está montada'); assert.deepEqual(r.erradas, []);
   });
 });
