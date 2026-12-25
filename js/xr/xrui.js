@@ -630,9 +630,11 @@ export function createXrUi({
     ctx.font = `bold 62px ${FONTE}`;
     ctx.fillText(titulo, CANVAS_W / 2, TITULO_PX + 74, CANVAS_W - 80);
     ctx.font = `38px ${FONTE}`;
+    let n = 0;
     txts.slice(0, 7).forEach((t, i) => {
       ctx.fillStyle = i ? COR.fraco : COR.texto;
-      ctx.fillText(t, CANVAS_W / 2, TITULO_PX + 152 + i * 56, CANVAS_W - 80);
+      /* a frase que não cabe vira duas no " · ": o canvas a achatava em 18 % da largura */
+      for (const p of ctx.measureText(t).width > CANVAS_W - 80 ? t.split(' · ') : [t]) ctx.fillText(p, CANVAS_W / 2, TITULO_PX + 152 + n++ * 56, CANVAS_W - 80);
     });
   }
 
