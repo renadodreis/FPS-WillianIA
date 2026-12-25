@@ -162,6 +162,36 @@ describe('faca e botão de usar na partida (sessão imersiva)', { skip: !CHROME 
     assert.deepEqual([r.kits, r.abriu], [1, 0], 'o aperto no quadril usou o kit e abriu o baú');
   });
 
+  /* o servidor só entrega o baú a quem o vê (test/bau-ve): do outro lado da parede o letreiro aceso chamava para um
+     aperto que não fazia nada. Régua: atrás da parede é onde NENHUMA de 315 retas, do corpo inteiro ao baú inteiro, passa */
+  it('pela parede o letreiro do baú não acende; do lado de onde se vê, acende e o aperto pede', async () => {
+    const r = await h.play(async () => {
+      const V = window.__V, G = window.__game, P = window.__MP.player, S = G.Structures; if (G.state.driving) { G.tryToggleCar(); await V.esp(300); }
+      await V.descanso(); G.XR.giro.yaw = 0; window.__xrEmulado.position.set(0, 1.62, 0);
+      const passam = (x, y, z, c) => { const L = Math.hypot(c.x - x, c.z - z), ux = -(c.z - z) / L, uz = (c.x - x) / L; let n = 0;
+        for (const s of [-0.4, -0.27, -0.13, 0, 0.13, 0.27, 0.4]) for (const a of [0.3, 0.8, 1.3, 1.55, 1.7]) for (const w of [-0.45, 0, 0.45]) for (const q of [0.2, 0.45, 0.7])
+          if (!S.segBlocked({ x: x + ux * s, y: y + a, z: z + uz * s }, { x: c.x + ux * w, y: c.g.position.y + q, z: c.z + uz * w })) n++;
+        return n; };
+      const achar = visto => { for (const c of window.__BR_debug.crates) if (!c.opened) for (let i = 0; i < 24; i++) for (const d of [1.7, 2, 2.2]) {
+        const a = i / 24 * 2 * Math.PI, x = c.x + Math.cos(a) * d, z = c.z + Math.sin(a) * d, y = G.groundAt(x, z, c.g.position.y + 0.5);
+        if (Math.abs(y - c.g.position.y) < 0.6 && (visto ? passam(x, y, z, c) > 250 : passam(x, y, z, c) === 0) && !S.walls.some(w => !w.noCollide && x > w.x0 - 0.45 && x < w.x1 + 0.45 && z > w.z0 - 0.45 && z < w.z1 + 0.45 && y + 1.7 > w.y0 && y + 0.3 < w.y1)) return { c, x, y, z };
+      } return null; };
+      const out = {};
+      for (const [nome, visto] of [['parede', false], ['vista', true]]) {
+        const q = achar(visto); if (!q) { out[nome] = null; continue; }
+        for (let i = 0; i < 8; i++) { P.pos.set(q.x, q.y, q.z); P.vel.set(0, 0, 0); V.por('right', new (window.__MP.THREE.Vector3)(q.c.x, q.c.g.position.y + 0.3, q.c.z)); await V.esp(60); }
+        const e = G.XRInterage.estado(), n = V.pedidos.length; await V.usar();
+        out[nome] = { baus: q.c.key, d: +Math.hypot(P.pos.x - q.c.x, P.pos.z - q.c.z).toFixed(2), alvo: e.alvo && [e.alvo.id, e.alvo.acionavel], pediu: V.pedidos.length - n };
+      }
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.parede && r.vista && r.parede.d < 2.4 && r.vista.d < 2.4, 'cenário: sem baú dos dois lados de uma parede');
+    assert.deepEqual(r.vista.alvo, ['bauBR', true]); assert.ok(r.vista.pediu >= 1, 'de onde se vê, o aperto não pediu o baú');
+    assert.ok(!r.parede.alvo || r.parede.alvo[0] !== 'bauBR' || !r.parede.alvo[1], 'o letreiro acendeu do outro lado da parede');
+    assert.equal(r.parede.pediu, 0);
+  });
+
   /* cada baú são dois comandos por olho (js/bausdapartida.js); com os 260 m do monitor, os do meio do caminho seguiam no desenho */
   it('no headset, baú a mais de 120 m não entra no desenho', async () => {
     const r = await h.play(async () => { await window.__V.esp(1200); const P = window.__MP.player.pos; return window.__BR_debug.crates.map(c => [Math.round(Math.hypot(c.x - P.x, c.z - P.z)), c.g.visible]); });

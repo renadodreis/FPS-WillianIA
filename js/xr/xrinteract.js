@@ -294,15 +294,17 @@ export function createXrInteract({
 
     /* Baús do BR: caminho paralelo (br-game.js), com o MESMO raio de 2,4 m e a
        banda vertical de 3 m que ele já usa. Sem isto o alvo mais apertado da
-       partida ficaria invisível justamente no modo principal. */
+       partida ficaria invisível justamente no modo principal. Aceso só o que o
+       botão abre (`Baus.perto`): pela parede o servidor recusa, e o letreiro
+       chamava para um aperto que não fazia nada. */
     const crates = win && win.__BR_debug && win.__BR_debug.crates;
     if (noBR && crates && crates.length) {
-      const lista = [];
+      const lista = [], B = win.__BR_debug.Baus, abre = B && B.perto ? B.perto(P) : null;
       for (const c of crates) {
         if (!c || c.opened || !c.g) continue;
         const d = hipot(P.x, P.z, c.g.position.x, c.g.position.z);
         if (d < OLHAR_LONGE && Math.abs(P.y - c.g.position.y) < 3) {
-          lista.push({ id: 'bauBR', txt: 'ABRIR BAÚ', pos: _pto(c.g.position.x, c.g.position.y, c.g.position.z), raio: 2.4, casca: CASCA.bauBR, acionavel: d < 2.4 });
+          lista.push({ id: 'bauBR', txt: 'ABRIR BAÚ', pos: _pto(c.g.position.x, c.g.position.y, c.g.position.z), raio: 2.4, casca: CASCA.bauBR, acionavel: B ? c === abre : d < 2.4 });
         }
       }
       if (lista.length) fora.push(lista);
