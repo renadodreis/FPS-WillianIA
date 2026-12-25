@@ -1568,6 +1568,9 @@ scene.add(camera); // necessário p/ renderizar filhos da câmera (a arma)
 
 const { weaponRoot, weaponKick, arsenal, knuckleMat } = createWeapons({ camera });
 const WeaponRig = createWeaponRig({ arsenal, camera, weaponRoot });
+/* os estojos: uma malha instanciada por tipo, na cena desde o boot e aquecidas no menu (o
+   primeiro tiro da partida não liga programa) */
+for (const m of WeaponRig.estojos()) { scene.add(m); prewarm.schedule(m); }
 /* como se põe na mão a arma `i`, na língua do controle em uso: quem chama escrevia
    "tecla 4" até no celular */
 const comoEquipar = i => ({ toque: 'toque no cartão da arma', quest: 'B: trocar de arma' })[aparelhoEmUso()] || `tecla ${i + 1} para equipar`;
