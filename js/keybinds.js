@@ -55,10 +55,10 @@ export const STORAGE_KEY = 'callofai_keys';
    FORA daqui de propósito (ver README do relatório final):
      · "Atirar / mirar" (botão do MOUSE) — o pedido foi remapeamento de
        TECLAS ("aperta a tecla nova"); botão de mouse é outro contrato.
-     · "Trocar de arma" (1–5 / scroll) — são 5 códigos (Digit1..Digit5)
-       mais scroll, com semântica de ORDEM (slot 1, slot 2...) que o
-       BR ainda estende até Digit8/faca/sniper/escopeta em br-game.js.
-       Remapear dígito por dígito é escopo de outra rodada.
+     · "Trocar de arma" (1–8 / scroll) — são oito códigos (Digit1..Digit8,
+       em game.js, nos dois modos) mais scroll, com semântica de ORDEM
+       (slot 1, slot 2...). Remapear dígito por dígito é escopo de outra
+       rodada.
      · ESC (pausa) — no BR ela nem passa por `keys`: é o `unlock` nativo
        do Pointer Lock. Não dá pra remapear e também é a tecla universal
        de CANCELAR a captura de uma nova tecla (ver a camada fina).

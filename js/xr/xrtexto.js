@@ -17,7 +17,7 @@ const TROCAS = [
   [/WASD/g, 'ANALÓGICO ESQ.'],
   [/\[E\]/g, 'X'],
   [/\s*\(F para comer\)/g, ''],
-  [/tecla \d para equipar|pressione \d para equipar/g, 'B: trocar de arma'],
+  [/(?:equipável na tecla|tecla|pressione) \d(?: para equipar)?/g, 'B: trocar de arma'],
 ];
 
 export function textoVR(html) {

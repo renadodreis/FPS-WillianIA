@@ -74,10 +74,10 @@ export const PASSOS = Object.freeze([
     toque: c => `Toque em [${c.botao('reload')}] para recarregar`,
     pode: e => !e.corpoACorpo && e.pente < e.penteMax && e.reserva > 0,
     feito: f => f.recargas > 0 },
-  { id: 'trocar', nome: 'Trocar de arma', modos: ['solo', 'br'], alvo: '#tcArmas',
+  { id: 'trocar', nome: 'Trocar de arma', modos: ['solo', 'br'], alvo: '[data-act="swap"]',
     quest: 'Aperte B para trocar de arma',
     pc: 'Troque de arma com os números ou a roda do mouse',
-    toque: 'Toque numa arma no alto da tela para trocar',
+    toque: 'Toque na arma da sua mão e escolha outra',
     pode: e => e.armas >= 2,
     feito: f => f.trocas > 0 },
   { id: 'correr', nome: 'Correr', modos: ['solo', 'br'], teto: 10000, alvo: '#tcMove',
@@ -335,14 +335,13 @@ const CSS = `
 #passos.feito { border-color: #7dff8a; }
 #passos.feito .pn { color: #7dff8a; font-size: 18px; }
 #passos.feito button { visibility: hidden; }
-html.mobile #passos { top: calc(var(--hudT) + var(--mm) + 8px); max-width: 52vw; padding: 5px 14px 5px 6px; gap: 9px; font-size: 13.5px; }
-html.mobile #passos.br { top: calc(var(--hudT) + var(--mm) + 42px); }
+html.mobile #passos { top: var(--dicaT); box-sizing: border-box; width: max-content; max-width: var(--dicaW); padding: 5px 14px 5px 6px; gap: 9px; font-size: 13.5px; }
 html.mobile #passos .ps { font-size: 11.5px; }
 /* PULAR à esquerda: a metade direita é a de olhar, e o dedo que começa no botão não gira a vista */
 html.mobile #passos button { order: -1; pointer-events: auto; touch-action: manipulation; min-width: 44px; min-height: 44px; padding: 0 10px 0 4px;
   border-left: 0; border-right: 1px solid rgba(255,255,255,0.2); }
 html.mobile .passoAlvo { outline: 3px solid #ffd23c; outline-offset: 2px; border-radius: 14px; }
-html.mobile #tcMove.passoAlvo { border-radius: 50%; }
+html.mobile #tcMove.passoAlvo, html.mobile .tcBtn[data-act="fire"].passoAlvo { border-radius: 50%; }
 `;
 
 /* tecla de pular: a primeira que o jogador não usa para jogar */
@@ -354,7 +353,8 @@ export function criarPrimeirosPassos({
 }) {
   const motor = criarMotor({ armazem });
   let el = null, naTela = '', emVR = false, vrAte = 0, aceso = [], plataforma = 'pc', mostrados = 0;
-  const botao = act => { const b = doc.querySelector(`#touchUI [data-act="${act}"]`); return b ? b.textContent.trim() : ''; };
+  const rotuloDe = act => { const b = doc.querySelector(`#touchUI [data-act="${act}"]`); return b && (b.querySelector('.nm, .rt') || b); };
+  const botao = act => { const r = rotuloDe(act); return r ? r.textContent.trim() : ''; };
   /* COMO SE CHAMA o controle que faz `acao` no aparelho que está na mão: a tecla
      que o jogador escolheu, o botão da tela ou o do Touch. É daqui que saem as
      dicas da partida (br-game.js). `mover` são as quatro direções juntas.
@@ -384,13 +384,19 @@ export function criarPrimeirosPassos({
     el.querySelector('button').addEventListener('click', ev => { ev.stopPropagation(); pular(); });
     doc.body.appendChild(el);
   }
-  /* "[W]" vira tecla desenhada — por nó de texto, nunca por HTML */
-  function escrever(alvo, txt) {
+  /* "[W]" vira tecla desenhada — por nó de texto, nunca por HTML. No celular a
+     tecla é o BOTÃO: leva o desenho dele, e o nome fica para quem ouve a tela */
+  function escrever(alvo, txt, toque) {
     alvo.textContent = '';
     txt.split(/\[(.+?)\]/).forEach((t, i) => {
       if (!t) return;
-      if (i % 2) { const k = doc.createElement('kbd'); k.textContent = t; alvo.appendChild(k); }
-      else alvo.appendChild(doc.createTextNode(t));
+      if (i % 2 === 0) { alvo.appendChild(doc.createTextNode(t)); return; }
+      const k = doc.createElement('kbd');
+      const b = toque && [...doc.querySelectorAll('#touchUI [data-act]')].find(x => botao(x.dataset.act) === t);
+      const ic = b && b.querySelector('.ic'), nome = b && rotuloDe(b.dataset.act);
+      if (ic) k.append(ic.cloneNode(true), nome.cloneNode(true));
+      else k.textContent = t;
+      alvo.appendChild(k);
     });
   }
   function acender(sel) {
@@ -421,9 +427,8 @@ export function criarPrimeirosPassos({
     } else {
       if (!el) criarCartao();
       el.classList.toggle('feito', feito);
-      el.classList.toggle('br', e.modo === 'br');
       el.querySelector('.pn').textContent = feito ? '✓' : `${v.n}/${v.total}`;
-      escrever(el.querySelector('.px'), texto);
+      escrever(el.querySelector('.px'), texto, e.plataforma === 'toque');
       el.querySelector('.ps').textContent = feito ? '' : dizer(p.sub);
       const b = el.querySelector('button');
       b.textContent = e.plataforma === 'pc' ? `${teclaPular()[1]} pula as dicas` : 'PULAR';
