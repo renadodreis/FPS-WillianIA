@@ -40,7 +40,7 @@ const SARA_S = 12, SARA = 40;                    // sem ninguém por perto há t
 const OUVE_M = 75;                               // de até onde ele ouve o tiro, como os soldados
 /* sem ver nem ouvir o jogador: tempo de sarar em paz, a granada onde ele sumiu, e aí vai atrás. Quem entrou na casa e ele
    ainda não viu, espera lá no alto por ESPERA_S. De cada canto, enxerga até ESPIA_M */
-const SUMIU_S = 15, PROCURA_S = 20, ESPERA_S = 45, ESPIA_M = 13;
+const SUMIU_S = 15, PROCURA_S = 20, ESPERA_S = 25, ESPIA_M = 13;
 const CELULA = 0.8, DAI = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /* granada: quem não anda PARADO_M em PARADO_S a recebe; do aviso e do anel no chão ao estouro, FUGA_S no mínimo */
 const PARADO_M = 2.6, PARADO_S = 5, GESTO_S = 0.7, FUGA_S = 2.8, RAIO = 4.6, DANO = 78, QUEDA = 18;

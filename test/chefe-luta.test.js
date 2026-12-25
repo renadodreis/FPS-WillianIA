@@ -236,14 +236,22 @@ describe('O dono do morro', () => {
     P.andar(9); assert.ok(P.C.malhas[1].count < 5, 'os cacos não somem');
   });
 
-  it('à espera ele não fica plantado: troca de quina a cada poucos segundos, sem sair do lugar dele', async () => {
-    const P = await palco({ semente: 2 }), p = P.C.e.group.position, s = M.morro.chefe.sala, quinas = [], fica = p.clone(); P.em(HALL); P.andar(4); let parado = 0, pior = 0;
-    P.andar(40, (t, dt) => {
-      if (p.distanceTo(fica) < 0.3) { parado += dt; pior = Math.max(pior, parado); return; }
-      if (parado > 1 && !quinas.some(q => plano(q, fica) < 0.8)) quinas.push(fica.clone());
-      fica.copy(p); parado = 0; assert.ok(p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1, 'saiu da sala');
-    });
-    assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 3, `só ${quinas.length} pontos em 40 s`);
+  /* a espera durava a partida toda (o caso media 44 s dela). Com o pedido de que ninguém fique escondido dele por mais de
+     25 s, ela tem fim: aí ele desce. A janela encurtou, e as sementes foram de uma para seis */
+  it('à espera ele não fica plantado: troca de quina a cada poucos segundos, sem sair do lugar dele; aos 25 s vai ver quem é', async () => {
+    let soma = 0; const s = M.morro.chefe.sala, naSala = p => p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && Math.abs(p.y - s.y) < 0.4;
+    for (let semente = 1; semente <= 6; semente++) {
+      const P = await palco({ semente }), p = P.C.e.group.position, quinas = [], fica = p.clone(); P.em(HALL); P.andar(4); let parado = 0, pior = 0, saiu = null;
+      P.andar(20.5, (t, dt) => {
+        if (p.distanceTo(fica) < 0.3) { parado += dt; pior = Math.max(pior, parado); return; }
+        if (parado > 1 && !quinas.some(q => plano(q, fica) < 0.8)) quinas.push(fica.clone());
+        fica.copy(p); parado = 0; assert.ok(naSala(p), 'saiu da sala');
+      });
+      assert.ok(pior < 7, `${pior.toFixed(0)} s no mesmo ponto`); assert.ok(quinas.length >= 2, `só ${quinas.length} pontos em 20 s`); soma += quinas.length;
+      P.andar(12, t => { if (!naSala(p)) saiu = t; return saiu === null; }); assert.ok(saiu !== null && saiu < 33, `aos ${P.t.toFixed(0)} s com alguém no térreo ele ainda está na sala`);
+      assert.ok(P.avisos.some(a => /CADÊ/.test(a.titulo) && a.t > 24 && a.t < 26), 'desceu sem dizer nada, ou fora da hora');
+    }
+    assert.ok(soma >= 15, `${soma} pontos nas seis esperas`);
   });
 
   /* js/enemies.js só avisa do barulho quem está de patrulha: acordado, o chefe não ouvia tiro
@@ -322,11 +330,10 @@ describe('O dono do morro', () => {
     assert.ok(juntos > 28, `só ${juntos.toFixed(0)} s comparados: ele nem saiu da sala`);
   });
 
-  it('o térreo não é o lugar dele: se quem ele procura vai embora, volta para o alto; e não desce por quem nunca viu', async () => {
+  it('o térreo não é o lugar dele: se quem ele procura vai embora, volta para o alto; e quem volta calado tem a espera inteira outra vez', async () => {
     const s = M.morro.chefe.sala, naSala = p => p.x > s.x0 && p.x < s.x1 && p.z > s.z0 && p.z < s.z1 && Math.abs(p.y - s.y) < 0.4;
     const F = await some(QUINTAL, 1, 90, G => Math.abs(G.P.C.e.group.position.y - 53.18) > 0.3); const { P } = F, p = P.C.e.group.position; assert.ok(Math.abs(p.y - 53.18) < 0.3, 'cenário: ele não desceu'); P.em(LONGE); P.andar(16); assert.ok(naSala(p), `o jogador foi embora e ele ficou em ${p.x.toFixed(0)}, ${p.y.toFixed(1)}, ${p.z.toFixed(0)}`);
-    const n = P.avisos.length; P.em(HALL); P.andar(40, () => { assert.ok(naSala(p), 'o jogador voltou, calado, e ele desceu sem o ter visto'); }); assert.ok(!P.avisos.slice(n).some(a => /CADÊ/.test(a.titulo)));
-    let desceu = false; P.andar(30, () => { desceu = !naSala(p); return !desceu; }); assert.ok(desceu, 'setenta segundos com alguém no térreo, e ele lá em cima');      // mas não para sempre
+    const n = P.avisos.length; P.em(HALL); P.andar(24, () => { assert.ok(naSala(p), 'o jogador voltou, calado, e ele já estava descendo'); }); assert.ok(!P.avisos.slice(n).some(a => /CADÊ/.test(a.titulo)));
     /* e o mesmo depois de brigar lá embaixo */
     const { P: Q } = await some(GARAGEM, 2, 100, G => G.golpe === null), q = Q.C.e.group.position; assert.equal(Q.C.lugar, 'terreo'); Q.em(LONGE); Q.andar(18); assert.ok(naSala(q), `brigou no térreo, o jogador foi embora, e ele ficou em ${q.x.toFixed(0)}, ${q.y.toFixed(1)}, ${q.z.toFixed(0)}`);
   });
