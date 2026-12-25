@@ -894,7 +894,7 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
     for (const v of veiculos || []) if (v.inteiro && VV && VV.TIPOS[v.tipo] && v.tipo !== VV.HELI) carros.push({ x: v.pose.x, y: v.pose.y, z: v.pose.z, r: VV.TIPOS[v.tipo].planta[0] * 0.9 });
   }
   cidade(false);
-  return { andar, cair, alcanca, cidade, tique, corpo, mapa: { casa, N, em, base, rota, reta }, saida, planejar, bocas: () => bocas };
+  return { andar, cair, alcanca, cidade, tique, corpo };
 }
 
 /* postura de um candidato: número em [0, 1]; qualquer outra coisa é em pé */
