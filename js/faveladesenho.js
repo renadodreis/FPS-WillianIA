@@ -100,6 +100,8 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     },
   };
 }
+/* até onde vai a planta, meia largura e altura: ela passa da caixa de bala do vaso, e tapava a pichação atrás dele */
+const COPA = { vaso: [0.3, 0.9], pneu: [0.35, 1.15], vasoLuxo: [0.45, 1.8] };
 /* o que os desenhistas perguntam: quem tapa quem, de quem é a parede, onde é o jardim */
 function arruma(K) {
   const { pecas, casas, montada } = K;
@@ -150,7 +152,7 @@ function arruma(K) {
   };
   /* parede, móvel, placa ou touceira de pé a menos de 0,9 m deste pedaço de face, por mais de um décimo dele: ali não se escreve nada, ninguém lê */
   const doMovel = new Map(); K.anota = q => { for (let i = Math.floor(q.x0 / G); i <= q.x1 / G; i++) for (let j = Math.floor(q.z0 / G); j <= q.z1 / G; j++) { const k = i * 1000 + j; if (!doMovel.has(k)) doMovel.set(k, []); doMovel.get(k).push(q); } };
-  for (const m of K.moveis) m.caixas.forEach(K.anota);
+  for (const m of K.moveis) { m.caixas.forEach(K.anota); const c = COPA[m.tipo]; if (c) K.anota({ x0: m.x - c[0], x1: m.x + c[0], y0: m.y, y1: m.y + c[1], z0: m.z - c[0], z1: m.z + c[0] }); }
   K.escondido = (lado, f, u0, u1, y0, y1) => {
     const x = lado === 'L' || lado === 'O', s = lado === 'L' || lado === 'S' ? 1 : -1, d0 = Math.min(f + s * 0.02, f + s * 0.9), d1 = Math.max(f + s * 0.02, f + s * 0.9); let n = 0;
     for (let i = 0; i < 10; i++) {

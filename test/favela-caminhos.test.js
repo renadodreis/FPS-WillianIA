@@ -21,9 +21,7 @@
       reservada, o largo não o recebe;
    9. divisa em trechos de 5 m medida só pelo chão rente: 6 pulos da encosta de fora caem
       no campinho, e a sala do chefe fica a 21,8 s;
-   10. escada caracol sem a folga dos lados (`solta`, js/favelamoveis.js): 3 bolsos na semente
-      424242 e 6 em duas outras; quem cai da laje ali anda até 1,4 m e não sai mais;
-   11. móvel de laje sem o piso de cima (`topo`, js/favelamoveis.js): 347 de 37 721 quedas jogam o
+   10. móvel de laje sem o piso de cima (`topo`, js/favelamoveis.js): 347 de 37 721 quedas jogam o
       corpo a mais de 1 m, até 2,03; piscina da mansão com piso no bloco inteiro: anda-se por cima da água.
    ================================================================ */
 'use strict';
