@@ -1757,6 +1757,14 @@ const Morte = {
     ui.btnAssistir.hidden = true;
   },
 };
+/* quem estava na ponta do tiro (`js/enemies.js` só manda o lugar), a que distância e de que lado */
+function deOndeVeio(p, causa) {
+  if (!p) return null;
+  let quem = null, perto = 3;
+  if (causa === 'enemy') for (const e of Enemies.list) { const d = e.alive ? e.group.position.distanceTo(p) : perto; if (d < perto) { perto = d; quem = e; } }
+  const dx = p.x - player.pos.x, dz = p.z - player.pos.z;
+  return { nome: quem ? quem.name : '', dist: Math.hypot(dx, dz), alto: p.y - player.pos.y - 1.6, lado: ladoDe(new THREE.Vector3(0, 0, -1).applyQuaternion(vistaMundo()), dx, dz) };
+}
 
 function setPaused(p) {
   /* Celular em retrato bloqueado: o #rotateGate cobre a tela inteira (z 400)
@@ -3620,14 +3628,6 @@ function updateHealthHUD() {
 const coleteCheio = () => (window.__BR_active ? player.armorMax : COLETES.colete3.max);
 function updateArmorHUD() {
   ui.armorFill.style.width = (player.armor / coleteCheio() * 100) + '%';
-}
-/* quem estava na ponta do tiro (`js/enemies.js` só manda o lugar), a que distância e de que lado */
-function deOndeVeio(p, causa) {
-  if (!p) return null;
-  let quem = null, perto = 3;
-  if (causa === 'enemy') for (const e of Enemies.list) { const d = e.alive ? e.group.position.distanceTo(p) : perto; if (d < perto) { perto = d; quem = e; } }
-  const dx = p.x - player.pos.x, dz = p.z - player.pos.z;
-  return { nome: quem ? quem.name : '', dist: Math.hypot(dx, dz), alto: p.y - player.pos.y - 1.6, lado: ladoDe(new THREE.Vector3(0, 0, -1).applyQuaternion(vistaMundo()), dx, dz) };
 }
 function playerDamage(dmg, fromPos, cause) {
   // no BR online, pausar NÃO pode dar imunidade (senão vira exploit em tiroteio). No solo, a
