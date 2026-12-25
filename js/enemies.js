@@ -254,7 +254,7 @@ export function createEnemies(deps) {
         this.ragVel.y = this.heavy ? 0 : sorte(0.4, 1.2);
         addKillFeed(`<b>Você</b> ▸ ${this.name}${headTag ? ' <b>· ' + headTag + '</b>' : ''}`);
         addScore(headTag ? 150 : 100, true);
-        Pickups.drop(this.group.position, false, this.suit ? 'executivo' : this.heavy ? 'pesado' : 'soldado');   // todo inimigo entrega (js/recompensa.js)
+        if (!plan || plan.saque !== false) Pickups.drop(this.group.position, false, this.suit ? 'executivo' : this.heavy ? 'pesado' : 'soldado');   // todo inimigo entrega (js/recompensa.js); o chefe tem prêmio próprio
         if (M) M.morreu?.(this);
       },
       respawn() {
@@ -631,6 +631,7 @@ export function createEnemies(deps) {
        arma      o que mudar de ARMAS         peso    na GRADE de js/mente.js (2; pesado 3)
        volta     false: morto, não renasce    dorme   m: mais longe que isso não pensa
        ve        multiplica a vista (50 m; 78 já sabendo do jogador)
+       saque     false: não larga item ao morrer (o prêmio dele é outro)
        mente     { decidir(e, dt, ordem), ferido?(e, dano), ouviu?(e, tiro, t), morreu?(e) }
                  no lugar da patrulha; `ordem` está lá em cima */
   const criar = plano => noSeed(() => makeEnemy(list.length, plano));
