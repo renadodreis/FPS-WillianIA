@@ -1662,7 +1662,8 @@
         hm.turn = Math.atan2(Math.sin(heading - rp.targetYaw), Math.cos(heading - rp.targetYaw)) / elapsed;
       } else { hm.speed = 0; hm.turn = 0; }
       hm.at = d.heli ? now : 0;
-      rp.targetPos.set(d.pos[0], groundedBot ? MP.heightAt(d.pos[0], d.pos[2]) : d.pos[1], d.pos[2]);
+      // o bot anda em laje, escada e telhado: a altura é a que ele manda, nunca abaixo do relevo (posto no relevo, aparecia dentro da casa)
+      rp.targetPos.set(d.pos[0], groundedBot ? Math.max(d.pos[1], MP.heightAt(d.pos[0], d.pos[2])) : d.pos[1], d.pos[2]);
       rp.targetYaw = d.rotY || 0;
       MP.InterpRede.receber(rp.interp, d.t, performance.now(),
         rp.targetPos.x, rp.targetPos.y, rp.targetPos.z, rp.targetYaw);
