@@ -66,7 +66,12 @@ async function instalar() {
   const muda = (a, b, lim = 24) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > lim) n++; return n; };
   window.__C = {
     NO_CORPO,
-    async hora(tod) { G.Env.tod = tod; G.Env.weather = 'limpo'; await new Promise(x => setTimeout(x, 1500)); G.Env.tod = tod; await new Promise(x => setTimeout(x, 200)); },
+    async hora(tod) {
+      G.Env.tod = tod; G.Env.weather = 'limpo'; await new Promise(x => setTimeout(x, 1500)); G.Env.tod = tod; await new Promise(x => setTimeout(x, 200));
+      /* js/prewarm.js tira do corte de vista, até o oitavo desenho, um objeto de cada tipo que projeta sombra. No jogo são 8
+         quadros de menu; aqui o quadro do jogo não desenha, e quem os gastava era a série: 109 comandos viravam 106 no meio */
+      for (let i = 0; i < 10; i++) quadro();
+    },
     /* a pessoa olha `graus` para baixo, com a cabeça a `y` e a arma no quadril */
     async pose(graus, y = 1.65) {
       const d = window.__xrEmulado, a = -graus * Math.PI / 360;

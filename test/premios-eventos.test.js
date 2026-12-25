@@ -176,7 +176,8 @@ describe('As seis missões pagam o que dizem', { skip: !CHROME && 'Chrome não e
      duas dizem "+N pts", e para a fila da tela eram o mesmo aviso */
   it('duas missões cumpridas juntas: os dois avisos se leem, cada um com o nome dela', async () => {
     const r = await h.play(async () => {
-      const W = window.__W, { G } = W; G.Missions.idx = 6; await W.espera(5000); W.limpa(false); W.zerarTela(); for (const k in G.MFlags) G.MFlags[k] = false;
+      const W = window.__W, { G } = W; G.Missions.idx = 6; await W.espera(5000); W.limpa(false); W.zerarTela();
+      G.Night.recomecar(); for (const k in G.MFlags) G.MFlags[k] = false;   // a noite do caso anterior ainda conta: sem isto a missão 6 se cumpre junto
       G.MFlags.colosso = G.MFlags.alien = true; G.Missions.idx = 3;
       for (const t0 = performance.now(); performance.now() - t0 < 6500;) await W.espera(50);
       const r = { idx: G.Missions.idx, vistos: W.vistos }; G.Missions.idx = 6; for (const k in G.MFlags) G.MFlags[k] = false; return r;

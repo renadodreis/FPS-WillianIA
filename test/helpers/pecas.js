@@ -9,16 +9,16 @@
 function lerPecas(THREE) {
   const cor = new THREE.Color();
   const n3 = v => +v.toFixed(3);
-  // o passe de sombra real chama onBeforeShadow e desenha só o drawRange
+  // o passe de sombra real chama onBeforeShadow e desenha só o drawRange; o sexto argumento, o material de profundidade, nunca vem vazio
   const sombra = o => {
     const S = new Set();
     if (!o.castShadow) return S;
     const g = o.geometry, ix = g.index, n = ix ? ix.count : g.attributes.position.count;
     const antes = { ...g.drawRange };
-    o.onBeforeShadow(null, o, null, null, g, null, null);
+    o.onBeforeShadow(null, o, null, null, g, {}, null);
     const ini = g.drawRange.start, fim = Math.min(n, ini + g.drawRange.count);
     for (let i = ini; i < fim; i++) S.add(ix ? ix.getX(i) : i);
-    o.onAfterShadow(null, o, null, null, g, null, null);
+    o.onAfterShadow(null, o, null, null, g, {}, null);
     if (g.drawRange.start !== antes.start || g.drawRange.count !== antes.count)
       throw new Error('o passe de sombra deixou o drawRange mexido: a cor perderia peças');
     return S;

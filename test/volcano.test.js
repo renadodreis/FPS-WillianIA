@@ -123,21 +123,24 @@ describe('Vulcão (canto do mapa + lava que machuca)', { skip: !CHROME && 'Chrom
 });
 
 describe('Vulcão — servidor serve e cacheia o modelo', () => {
-  let srv;
-  const PORT = 3174;
+  let srv, base;
   before(async () => {
     const { spawn } = require('node:child_process');
     const os = require('node:os');
     const path = require('node:path');
     srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],
-      { env: { ...process.env, PORT: String(PORT),
-        RANK_FILE: path.join(os.tmpdir(), `fps-volcano-rank-${process.pid}.json`) }, stdio: 'ignore' });
-    await new Promise(r => setTimeout(r, 700));
+      { env: { ...process.env, PORT: '0',
+        RANK_FILE: path.join(os.tmpdir(), `fps-volcano-rank-${process.pid}.json`) }, stdio: ['ignore', 'pipe', 'ignore'] });
+    /* espera a linha do servidor: os 700 ms fixos de antes viravam "fetch failed" com a máquina ocupada */
+    base = await new Promise((ok, nao) => {
+      let s = ''; const fim = setTimeout(() => nao(new Error('o servidor não subiu em 20 s: ' + s)), 20000);
+      srv.stdout.on('data', c => { s += c; const m = /no ar em (http:\/\/\S+)/.exec(s); if (m) { clearTimeout(fim); ok(m[1]); } });
+    });
   });
   after(() => { if (srv) srv.kill(); });
 
   it('dado /assets/models/volcano.v1.glb, então responde 200 com cache de 1 dia', async () => {
-    const res = await fetch(`http://localhost:${PORT}/assets/models/volcano.v1.glb`);
+    const res = await fetch(`${base}/assets/models/volcano.v1.glb`);
     assert.equal(res.status, 200, 'modelo não está na whitelist do servidor');
     const cc = res.headers.get('cache-control') || '';
     assert.match(cc, /max-age=[1-9]/, `modelo pesado sem cache longo: "${cc}"`);
