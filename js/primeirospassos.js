@@ -244,6 +244,9 @@ export function criarMotor({ armazem = null } = {}) {
     if (vivo < INICIO_MS) return null;
     if (agora < caladoAte || e.ocupado) { interrompe(); if (fase === 'feito') { atual = null; fase = 'pede'; } return null; }
     if (fase === 'feito' && agora - feitoEm >= FEITO_MS) { atual = null; fase = 'pede'; }
+    /* no tiroteio do morro a lição espera, e volta inteira depois. A dica de ocasião do
+       headset (kit, granada, pente) serve à luta, e fica */
+    if (e.combate && lista.includes(atual)) { atual = null; fase = 'pede'; }
     if (atual && fase === 'pede') {
       gasto += dt;
       const vale = atual.segue || atual.pode;
@@ -256,7 +259,7 @@ export function criarMotor({ armazem = null } = {}) {
     const urgente = fase === 'pede' && ocasioes.find(p => p.urgente && cabe(p));
     if (urgente && atual !== urgente) atual = null;   // o passo que estava na tela volta depois
     if (!atual) {
-      atual = urgente || lista.find(cabe)
+      atual = urgente || (e.combate ? null : lista.find(cabe))
         || (Math.min(vivo, agora - saiu) >= DESCANSO_MS && ocasioes.find(cabe)) || null;
       gasto = 0;
       if (!atual) return null;
@@ -294,6 +297,38 @@ export function alvoDaMissao(idx, m, antes = null) {
   }
   if (idx === 1) return perto(m.bases);
   return [null, null, m.torre, m.colosso, m.visitante][idx] || null;
+}
+
+/* ================================================================
+   O OBJETIVO DO MORRO, para quem está nele ou com o alarme dele ligado. O painel dizia
+   "Limpe uma base militar" e a estrela mandava para 300 m dali durante o assalto inteiro,
+   com o chefe de pé, com ele no chão e com o morro dominado.
+   A função que sai daqui recebe { eu, dentro, alarme, morro, chefe, casa } (`morro` e
+   `chefe` são os de js/guarnicao.js e js/chefe.js) e devolve { etapa, texto, alvo }, sempre
+   o mesmo objeto, ou null: aí vale a missão da vez.
+   ================================================================ */
+export function criarObjetivoDoMorro() {
+  const O = { etapa: '', texto: '', alvo: null };
+  let quem = null, contou = -1, cacem = '';
+  /* o guarda vivo mais perto; andar de cima ou de baixo pesa em dobro. Só troca por um bem mais perto */
+  function maisPerto(eu, tropa) {
+    const d = e => { const p = e.group.position; return Math.hypot(p.x - eu.x, (p.y - eu.y) * 2, p.z - eu.z); };
+    let novo = null, dn = Infinity;
+    for (const e of tropa) if (e.alive) { const k = d(e); if (k < dn) { dn = k; novo = e; } }
+    if (!quem || !quem.alive || dn < d(quem) * 0.7) quem = novo;
+    return quem && quem.group.position;
+  }
+  return ({ eu, dentro, alarme, morro, chefe, casa }) => {
+    if (morro.dominado ? !dentro || !morro.bau.cheio : !dentro && !alarme) return null;
+    if (morro.dominado) { O.etapa = 'bau'; O.texto = 'Abra o baú da mansão'; O.alvo = morro.bau; }
+    else if (chefe.vivo()) { O.etapa = 'chefe'; O.texto = 'Suba até a mansão e derrube o chefe'; O.alvo = chefe.acordado() ? chefe.e.group.position : casa; }
+    else {
+      const n = morro.restam;
+      if (n !== contou) { contou = n; cacem = n > 1 ? `Cace os ${n} que faltam no morro` : 'Cace o último que falta no morro'; }
+      O.etapa = 'caca'; O.texto = cacem; O.alvo = maisPerto(eu, morro.tropa);
+    }
+    return O;
+  };
 }
 
 /* A estrela no radar (raio C, centro no jogador, `yaw` já aplicado ao ctx).
@@ -352,7 +387,7 @@ export function criarPrimeirosPassos({
   armazem = null, doc = document, agora = () => performance.now(),
 }) {
   const motor = criarMotor({ armazem });
-  let el = null, naTela = '', emVR = false, vrAte = 0, aceso = [], plataforma = 'pc', mostrados = 0;
+  let el = null, naTela = '', missaoDita = '', emVR = false, vrAte = 0, aceso = [], plataforma = 'pc', mostrados = 0;
   const rotuloDe = act => { const b = doc.querySelector(`#touchUI [data-act="${act}"]`); return b && (b.querySelector('.nm, .rt') || b); };
   const botao = act => { const r = rotuloDe(act); return r ? r.textContent.trim() : ''; };
   /* COMO SE CHAMA o controle que faz `acao` no aparelho que está na mão: a tecla
@@ -413,9 +448,9 @@ export function criarPrimeirosPassos({
   }
   function mostrar(v, e) {
     const chave = v.id + v.fase + e.plataforma, t = agora();
-    if (chave === naTela && (!emVR || t < vrAte)) return;
+    if (chave === naTela && e.missao === missaoDita && (!emVR || t < vrAte)) return;   // a missão muda com o cartão dela na tela
     const nova = chave !== naTela;
-    naTela = chave;
+    naTela = chave; missaoDita = e.missao;
     const c = { tecla, botao, e }, p = v.passo, feito = v.fase === 'feito';
     const dizer = x => (typeof x === 'function' ? x(c) : x || '');
     const texto = feito ? p.nome : dizer(p[e.plataforma]);
