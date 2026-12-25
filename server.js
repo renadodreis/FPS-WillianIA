@@ -936,7 +936,8 @@ function frotaDaSemente(seed) {
   const plano = P.planejarEstruturas({ rng: P.rngEstruturas(P.sementeNormalizada(s)), heightAt: terreno.heightAt,
     slopeAt: terreno.slopeAt, WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY });
   const frota = VV.frotaDoPlano(plano, terreno.heightAt);
-  if (frotaCache.size > 4) {
+  // só a partida atual e a seguinte: cada mundo guardado pesa uns 13 MB
+  if (frotaCache.size > 1) {
     const velha = frotaCache.keys().next().value;
     frotaCache.delete(velha); relevoCache.delete(velha); soloCache.delete(velha); terrenoCache.delete(velha);
   }
