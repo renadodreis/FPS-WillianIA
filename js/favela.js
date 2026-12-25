@@ -78,12 +78,14 @@ export function criarFavela({ base, pista }) {
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
   const alem = z => Math.max(F.Z0 - z, z - F.Z1, 0);          // metros para fora do muro
+  /* 0 a 1: quanto o morro manda no relevo dali */
+  const peso = (x, z) => { const e = x < peDoMorro(z) || alem(z) >= F.MARGEM ? { d: 0 } : pista.em(x, z); return (e ? suave(e.d, F.PISTA[0], F.PISTA[1]) : 1) * (1 - suave(alem(z), 9, F.MARGEM)); };
   /* quanto cada NÓ da grade sobe além do relevo de antes; entre eles vale o triângulo da malha */
   const nos = new Map();
   const subidaDoNo = (x, z) => {
     if (x < peDoMorro(z) || alem(z) >= F.MARGEM) return x === 470 && CALCO[z] ? clamp(base(x, z) - y0, ...CALCO[z]) + y0 - base(x, z) : 0;
     const k = x * 4096 + z; if (nos.has(k)) return nos.get(k);
-    const e = pista.em(x, z), w = (e ? suave(e.d, F.PISTA[0], F.PISTA[1]) : 1) * (1 - suave(alem(z), 9, F.MARGEM));
+    const w = peso(x, z);
     const h = w > 0 ? (y0 + nivel(x, clamp(z, F.Z0, F.Z1)) - F.GROTA * suave(alem(z), 2, 9) - base(x, z)) * w : 0;
     nos.set(k, h); return h;
   };
@@ -96,24 +98,27 @@ export function criarFavela({ base, pista }) {
     const c = subidaDoNo(i + G, j + G); return c + (b - c) * (1 - u) + (d - c) * (1 - v);
   };
   const altura = (x, z) => base(x, z) + subida(x, z);
-  /* a cor do pico nevado não vale no que o morro subiu */
-  const serra = (x, z) => Math.max(0, subida(x, z));
+  /* a cor do pico nevado não vale no que o morro subiu, nem a do barranco na encosta que ele moldou: atrás da mansão o relevo
+     de antes já era mais alto, e ali ele só cortou o talude. O nó ao lado conta: a rampa começa nele */
+  const serra = (x, z) => Math.max(0, subida(x, z)), moldou = (x, z) => [[0, 0], [G, 0], [0, G], [0, -G]].some(([a, b]) => peso(x + a, z + b) > 0);
   const dentro = (x, z, folga = 0) => {
     if (x < 450 - folga || z < F.Z0 - 2 - folga || z > F.Z1 + 2 + folga) return false;
     const e = pista.em(x, z);
     return !e || e.d > F.RECUO - 1 - folga;
   };
-  /* chão pelado: uma faixa por passo de 5 m em z, do fim do acostamento até a mata */
-  const nus = [];
-  for (let z = F.Z0; z < F.Z1; z += 5) {
-    const z1 = Math.min(z + 5, F.Z1);
-    let x0 = 445;                                            // encosta no asfalto (5,2 m do eixo), do lado do morro
-    for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || (e.lado > 0 && e.d > 5.2)) { x0 = Math.max(x0, x); break; } }
-    nus.push({ x0, x1: 537.4, z0: z, z1 });
+  /* chão pelado, que js/faveladesenho.js pinta: uma faixa por metro de z, do fim do acostamento até a mata. Com faixa de
+     5 m a curva da pista deixava 160 m² de mato em pé no cimento do largo */
+  const nus = [], norte = F.Z0 - 0.1, sul = F.Z1, muros = [norte, sul - 0.3], faixa = (x0, x1, z0, z1) => ({ x0, x1, z0, z1 });
+  /* o primeiro x a 5,2 m do eixo, do lado do morro: encosta no asfalto */
+  const beira = z => { let x = 440; while (x < 500) { const e = pista.em(x, z); if (!e || (e.lado > 0 && e.d > 5.2)) break; x += 0.5; } return Math.max(445, x); };
+  for (let z = norte, a = beira(z); z < sul; z += 1) {
+    const z1 = Math.min(z + 1, sul), b = beira(z1), x0 = Math.max(a, b), q = nus[nus.length - 1]; a = b;
+    if (q && q.x0 === x0) q.z1 = z1; else nus.push(faixa(x0, 537.4, z, z1));
   }
-  // os muros da divisa passam 2,2 m da última faixa
-  for (const z of [F.Z0 - 0.1, F.Z1 - 0.3]) nus.push({ x0: 537.4, x1: 539.6, z0: z, z1: z + 0.3 });
-  return { FAVELA: F, y0, altura, serra, dentro, nus, pista };
+  for (const z of muros) nus.push(faixa(537.4, 539.6, z, z + 0.3));
+  /* atrás da mansão e no muro da divisa, que segue até a borda do mapa: ali não se planta enfeite, mas o mato também não nasce */
+  const fundos = [faixa(537.4, 539.6, norte, sul), ...muros.map(z => faixa(539.6, 549.8, z, z + 0.3))];
+  return { FAVELA: F, y0, altura, serra, moldou, dentro, nus, fundos, pista };
 }
 
 /* ---------------- a planta ---------------- */
