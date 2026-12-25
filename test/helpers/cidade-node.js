@@ -1,0 +1,68 @@
+/* ================================================================
+   A CIDADE VIVA EM NODE: relevo, pisos, paredes, árvores e pedras de verdade
+   (as mesmas fontes do cliente: js/terrain.js `groundAt` com as plataformas que
+   o game.js empilha, js/paredes.js, js/obstaculos.js), os civis de verdade
+   (js/civis.js), o procurado e a patrulha. Relógio de jogo; o teste dirige o
+   jogador, o tiro e o carro.
+   ================================================================ */
+'use strict';
+const { importar, comEstruturas } = require('./pve-mundo');
+const Bots = require('../../scripts/bots.js');
+
+const mundos = new Map();
+async function cidadeReal(semente = 424242) {
+  if (!mundos.has(semente)) mundos.set(semente, (async () => {
+    const [Par, Castelo, Torre, Paradas, Estrada, Favela] = await Promise.all(['paredes', 'castle', 'watchtower', 'paradas', 'estrada', 'favela'].map(n => importar(n + '.js')));
+    const t = await Bots.createBotTerrain(semente);
+    const mundo = Par.construirMundoSolido({ worldSeed: semente, heightAt: t.heightAt, slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
+    const { plano: lugares, cidade } = mundo, pista = Estrada.pistaDoRelevo(t.heightAt), morro = Favela.montadaDe(t.heightAt);
+    /* o que se pisa: a mesma lista que scripts/bots.js (createBotBody) empilha, como o cliente */
+    const topo = v => ({ x0: v.x - v.w / 2, x1: v.x + v.w / 2, z0: v.z - v.d / 2, z1: v.z + v.d / 2, y: v.y + v.h / 2, city: true });
+    t.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt: t.heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)),
+      ...cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma),
+      ...cidade.lotes.map(l => topo(l.volume)), ...cidade.lotes.flatMap(l => (l.interior ? [topo(l.interior.cobertura[0])] : [])),
+      ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, t.heightAt).pisos] : []), ...(morro ? morro.pisos : []));
+    const { solidos } = await Bots.createBotObstacles(semente, t, lugares);
+    for (const { x, z, r, ...meta } of solidos) t.addObstacle(x, z, r, meta);
+    const paredes = Par.paredesDoJogo(mundo);
+    const paradas = pista ? Paradas.paradasDe(pista, t.heightAt) : null;
+    return { t, mundo, paredes, pista, morro, paradas, lugares: paradas ? paradas.lugares : [] };
+  })());
+  return mundos.get(semente);
+}
+
+/* o jogo: civis, procurado e (se pedir) a patrulha, com o jogador num ponto */
+async function naCidade(M, { onde = null, patrulha = false, semente = 3 } = {}) {
+  const THREE = await import('three');
+  const { criarPasso } = await importar('passo.js'), C = await importar('civis.js'), { corposDe } = await importar('corpos.js'), { criarProcurado } = await importar('procurado.js');
+  const S = await comEstruturas(M.paredes);
+  const groundAt = (x, z, y = 1e3) => M.t.groundAt(x, z, y);
+  const passo = criarPasso({ Structures: S, obstaclesNear: M.t.obstaclesNear, heightAt: M.t.heightAt, groundAt, WATER_LEVEL: M.t.WATER_LEVEL });
+  const { civis: lista, recusas } = C.lugaresDosCivis({ lugares: M.lugares, morro: M.morro, groundAt, heightAt: M.t.heightAt, walls: M.paredes, obstaculos: M.t.obstaclesNear, estrada: M.pista, WATER_LEVEL: M.t.WATER_LEVEL });
+  const scene = new THREE.Scene(), Corpos = corposDe(scene, null);
+  const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), dead: false, crouchT: 0, health: 100, maxHealth: 100 };
+  const P = { THREE, M, S, groundAt, player, t: 0, avisos: [], feed: [], pontos: 0, alvos: [], solo: true, olho: new THREE.Vector3(), frente: new THREE.Vector3(0, 0, -1), lista, recusas, C,
+    state: { driving: false, flying: false }, tiro: { pos: new THREE.Vector3(), t: -99 } };
+  P.Car = { speedKmh: () => Math.hypot(P.Car.chassisBody.velocity.x, P.Car.chassisBody.velocity.z) * 3.6, group: { position: new THREE.Vector3(1e6, 0, 1e6) }, chassisBody: { velocity: new THREE.Vector3() } };
+  P.W = criarProcurado({ avisar: a => P.avisos.push({ t: P.t, ...a }), ativo: () => P.solo, addScore: n => { P.pontos += n; } });
+  const livre = (a, b) => !S.segBlocked(a, b);
+  P.ve = C.criarVista({ olho: () => P.olho, frente: () => P.frente, livre });
+  P.Civis = C.criarCivis({ THREE, scene, Corpos, passo, estrada: M.pista, groundAt, lista, player, state: P.state, Car: P.Car, Enemies: P.E || null, lastShotInfo: P.tiro, alvos: P.alvos,
+    procurado: P.W, ve: P.ve, addKillFeed: h => P.feed.push(h), ativo: () => P.solo, semente });
+  P.por = (x, z, y = 1e3) => { player.pos.set(x, groundAt(x, z, y), z); P.olho.set(player.pos.x, player.pos.y + 1.62, player.pos.z); return player.pos; };
+  P.olhar = (x, y, z) => P.frente.set(x - P.olho.x, y - P.olho.y, z - P.olho.z).normalize();
+  if (onde) P.por(onde.x, onde.z);
+  else P.por(1e4, 1e4);
+  P.atirar = () => { P.tiro.pos.copy(player.pos); P.tiro.t = P.t; };
+  P.passo = (segundos, cada = null, dt = 1 / 60) => {
+    for (const fim = P.t + segundos; P.t < fim - 1e-9;) {
+      P.t += dt; P.Civis.update(dt, P.t); P.W.update(dt, { morto: player.dead });
+      if (P.Patrulha) P.Patrulha.update(dt, P.t);
+      if (P.E) P.E.update(dt, P.t);
+      if (cada && cada(P.t, dt) === false) break;
+    }
+  };
+  return P;
+}
+
+module.exports = { cidadeReal, naCidade };
