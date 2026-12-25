@@ -1,0 +1,165 @@
+/* ================================================================
+   A GUARNIÇÃO DO MORRO (js/guarnicao.js), no morro de verdade (js/favela.js), com os
+   soldados de js/enemies.js e um jogador que o teste dirige.
+
+   O dono pediu "mais de 30 inimigos armados posicionados em lajes, becos e vielas...
+   hostis contra qualquer pessoa ou carro", e no dia anterior: "enxames, já está ficando
+   chato". Cada caso mede um dos dois lados: que o morro é cheio e perigoso, e que não
+   persegue, não amontoa e não prende ninguém. Relógio de jogo, sorteio por semente.
+   ================================================================ */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { morroReal, noMorro, carroNoMorro, subida, andar, aVista, atirar } = require('./helpers/morro-node');
+
+let M;
+before(async () => { M = await morroReal(); });
+const LONGE = { x: 380, z: 25 }, ASFALTO = [430, 22.5];
+const deitar = (P, e) => e.damage(1e4, e.group.position.clone(), new P.THREE.Vector3(1, 0, 0), true);
+const papel = (P, q) => P.G.tropa.filter(e => e.guarda.papel === q);
+const dano = P => P.golpes.reduce((a, g) => a + g[1], 0);
+/* conta a cada quadro quem saiu do morro, quem está no ar e quem está preso há mais de 5 s */
+function fiscal(P) {
+  const F = { fora: new Set(), ar: new Map(), preso: new Map(), vindo: 0, atirando: 0 };
+  F.olhar = (t, dt) => {
+    let vindo = 0, atira = 0;
+    for (const e of P.G.tropa) {
+      if (!e.alive) continue;
+      const p = e.group.position;
+      if (!M.dentro(p.x, p.z, 4)) F.fora.add(e.name);
+      if (Math.abs(p.y - P.groundAt(p.x, p.z, p.y + 0.3)) > 0.35) F.ar.set(e.name, (F.ar.get(e.name) || 0) + dt);
+      if (e.preso) F.preso.set(e.name, (F.preso.get(e.name) || 0) + dt);
+      if (e.guarda.caca) vindo++;
+      if ((e.avisoAte || e.burstLeft) && !e.contem) atira++;
+    }
+    F.vindo = Math.max(F.vindo, vindo); F.atirando = Math.max(F.atirando, atira);
+  };
+  F.limpo = () => { assert.deepEqual([...F.fora], [], 'saiu do morro'); assert.deepEqual([...F.ar].filter(a => a[1] > 0.4).map(a => a[0]), [], 'ficou no ar'); assert.deepEqual([...F.preso].filter(a => a[1] > 5).map(a => a[0]), [], 'ficou preso mais de 5 s'); };
+  return F;
+}
+
+describe('Guarnição do morro', () => {
+  it('são mais de 32, cada um pisando no posto dele: laje, beco, alto e portão', async () => {
+    const P = await noMorro(M, { onde: LONGE }), v = { x: 0, y: 0, z: 0 };
+    assert.ok(P.G.tropa.length >= 32, `${P.G.tropa.length} homens`);
+    assert.ok(papel(P, 'laje').length >= 10 && papel(P, 'ronda').length >= 12 && papel(P, 'vigia').length === 3 && papel(P, 'portao').length === 4);
+    assert.equal(P.G.tropa.filter(e => e.heavy).length, 4);
+    for (const e of P.G.tropa) {
+      const p = e.group.position, chao = P.groundAt(p.x, p.z, p.y + 0.3);
+      assert.ok(Math.abs(p.y - chao) < 0.05, `${e.name} a ${(p.y - chao).toFixed(2)} m do piso`);
+      if (e.guarda.papel === 'laje') assert.ok(p.y - M.heightAt(p.x, p.z) > 2.5, `${e.name} devia estar na laje`);
+      Object.assign(v, { x: p.x, y: p.y + 0.02, z: p.z }); P.S.collide(v, 0.42, 1.7); assert.ok(Math.hypot(v.x - p.x, v.z - p.z) < 0.02, `${e.name} nasceu dentro da parede`);
+    }
+  });
+
+  it('sossegado, o morro vive e não incomoda: a ronda anda aos pares, ninguém atira nem sai do lugar dele', async () => {
+    const P = await noMorro(M, { onde: { x: 400, z: -90 } }), F = fiscal(P), de = new Map(P.G.tropa.map(e => [e, e.group.position.clone()])), andou = new Map(), junto = new Map();
+    P.passo(100, (t, dt) => { F.olhar(t, dt); for (const [e, q] of de) andou.set(e, Math.max(andou.get(e) || 0, e.group.position.distanceTo(q))); for (const e of P.G.tropa) if (e.guarda.lider) junto.set(e, (junto.get(e) || 0) + (e.group.position.distanceTo(e.guarda.dupla.group.position) < 7 ? dt : 0)); });
+    F.limpo(); assert.equal(P.tracos.length + P.rojoes.length, 0, 'atirou ou deu alarme à toa');
+    const lideres = [...junto.keys()]; assert.ok(lideres.length >= 5, `${lideres.length} duplas`);
+    for (const e of lideres) { assert.ok(andou.get(e) > 7, `${e.name} fez ronda de ${andou.get(e).toFixed(1)} m`); assert.ok(junto.get(e) > 60, `${e.name} andou sozinho: ${junto.get(e).toFixed(0)} de 100 s com o par`); }
+    for (const e of papel(P, 'laje')) assert.ok(andou.get(e) < 9 && Math.abs(e.group.position.y - e.guarda.y) < 0.4, `${e.name} saiu da laje dele`);
+  });
+
+  it('o olheiro vê, aponta para o céu e solta o foguete; morto no gesto, o morro não fica sabendo', async () => {
+    for (const calar of [false, true]) {
+      const P = await noMorro(M, { onde: LONGE }); P.passo(1); P.por(440, 22.5);
+      let quem = null, gesto = 0;
+      P.passo(12, (t, dt) => { if (P.G.alarme.quem) { quem = P.G.alarme.quem; gesto += dt; if (calar && gesto > 0.8) { for (const e of P.G.tropa) if (e.guarda.avisa) deitar(P, e); return false; } } return !P.rojoes.length; });
+      assert.ok(quem && quem.guarda.avisa, 'ninguém pediu o foguete');
+      if (calar) { P.passo(6); assert.equal(P.rojoes.length, 0, 'morreu com o braço para cima e o foguete subiu'); assert.ok(!P.G.alarme.ligado); continue; }
+      assert.ok(gesto > 1.1 && gesto < 1.6, `${gesto.toFixed(2)} s de gesto: menos que isso o jogador não reage`);
+      const p = quem.group.position; assert.ok(Math.hypot(P.rojoes[0].x - p.x, P.rojoes[0].z - p.z) < 1, 'o foguete saiu de outro lugar'); assert.ok(P.G.alarme.ligado);
+      assert.deepEqual(P.avisos.map(a => a.titulo), ['FOGUETE NO AR']);
+    }
+  });
+
+  /* cada um tem de onde ser morto sem que outro ouça: os pontos são os da sonda (visada livre) */
+  it('calados os quatro olheiros de fora, sobe-se o morro sem foguete; falta um, e ele sobe', async () => {
+    const DE = [[M.morro.guardas.findIndex(g => g.tipo === 'portao' && g.x < 470), 375, 0], ...M.morro.guardas.map((g, i) => (g.tipo !== 'vigia' ? null : g.z < 0 ? [i, 540, -110] : g.z > 50 ? [i, 495, 165] : [i, 395, -25])).filter(Boolean)];
+    for (const quantos of [4, 3]) {
+      const P = await noMorro(M, { onde: LONGE, semente: 3 }), rota = (await subida(M, 'escadaria')).slice(0, 7); P.passo(1);
+      for (const [i, x, z] of DE.slice(0, quantos)) { P.por(x, z); P.passo(0.4); const e = P.G.tropa[i]; assert.ok(e.guarda.avisa, `${e.name} não é olheiro`); atirar(P, e, 1e4); P.passo(4); }
+      assert.equal(P.rojoes.length, 0, 'foi ouvido na hora de calar');
+      assert.match(P.avisos[quantos - 1].sub, quantos === 4 ? /ninguém mais avisa/ : /falta 1/);
+      P.por(...ASFALTO); let i = 0; P.passo(25, (t, dt) => { if (andar(P, rota[i], 4, dt)) i = Math.min(i + 1, rota.length - 1); });
+      assert.equal(P.rojoes.length > 0, quantos === 3, `${quantos} calados: ${P.rojoes.length} foguetes`);
+    }
+  });
+
+  it('subir correndo pela escadaria mata: em 6 sementes ninguém chega à sala do chefe', async () => {
+    const rota = await subida(M, 'escadaria'), fim = [];
+    for (let s = 1; s <= 6; s++) {
+      const P = await noMorro(M, { semente: s, onde: LONGE }); P.passo(4); P.por(...ASFALTO); let i = 0;
+      P.passo(45, (t, dt) => (dano(P) >= 100 ? false : !(andar(P, rota[i], 8.6, dt) && ++i >= rota.length)));
+      if (i >= rota.length) fim.push(`semente ${s}: chegou com ${100 - dano(P)} de vida`);
+    }
+    assert.deepEqual(fim, []);
+  });
+
+  it('subir com fuzil e cobertura se vence: chega ao alto com no máximo uma morte, sem mais de dois atirando juntos nem quatro vindo', async () => {
+    const rota = await subida(M, 'escadaria');
+    for (let s = 1; s <= 2; s++) {
+      const P = await noMorro(M, { semente: s, onde: LONGE }), F = fiscal(P); P.passo(4); P.por(...ASFALTO);
+      let vida = 100, g = 0, ult = -99, mortes = 0, i = 0, exposto = 0, vitima = null, foge = false, volta = 0;
+      P.passo(400, (t, dt) => {
+        F.olhar(t, dt);
+        while (g < P.golpes.length) { vida -= P.golpes[g++][1]; ult = t; }
+        if (vida <= 0) { mortes++; vida = 100; P.por(...ASFALTO); i = 0; foge = false; return true; }
+        if (t - ult > 5) vida = Math.min(100, vida + 14 * dt);                                   // game.js: 14 por segundo depois de 5 s
+        const m = aVista(P);
+        if (vida < 45) foge = true; else if (vida > 90) foge = false;
+        if (foge) { if ((m || t - ult < 1) && andar(P, rota[volta], 5, dt)) volta = Math.max(0, volta - 1); return true; }
+        if (m) { if (m !== vitima) { vitima = m; exposto = 0; } exposto += dt; if (exposto > 1.4 * (0.6 + m.group.position.distanceTo(P.player.pos) / 45) * (m.heavy ? 1.8 : 1)) { atirar(P, m, 1e4); exposto = 0; } return true; }
+        if (andar(P, rota[i], 5, dt)) { volta = i; return ++i < rota.length; }
+      });
+      assert.ok(i >= rota.length, `semente ${s}: em 400 s só chegou ao trecho ${i} de ${rota.length}`);
+      assert.ok(mortes <= 1, `semente ${s}: ${mortes} mortes`); assert.ok(dano(P) > 60, `semente ${s}: passeio, ${dano(P)} de dano`);
+      assert.ok(F.atirando <= 2, `${F.atirando} atirando juntos`); assert.ok(F.vindo <= 4, `${F.vindo} vindo juntos`); F.limpo();
+    }
+  });
+
+  it('carro chegando é alarme, e a bala é na lataria: buggy parado na boca pega fogo, e quem dirige não se fere', async () => {
+    const P = await noMorro(M, { semente: 2 }); await carroNoMorro(P, 'buggy', 370, 22.5); P.kmh = 40;
+    let x = 370, alarme = null, chegou = null;
+    P.passo(90, (t, dt) => { if (x < 452) P.estacionar(x += 11 * dt, 22.5); else { P.kmh = 0; if (chegou === null) chegou = t; } if (P.rojoes.length && alarme === null) alarme = x; return !P.V.queimou; });
+    assert.ok(alarme !== null && alarme < 430, `foguete com o carro em x = ${alarme}`);
+    assert.ok(P.V.queimou, `${P.V.balas.length} balas na lataria e ${P.V.item.vida} de vida`);
+    const s = P.V.queimou - chegou; assert.ok(s > 10 && s < 45, `${s.toFixed(0)} s do freio ao fogo`);
+    assert.equal(P.golpes.length, 0, 'feriu quem dirige'); assert.ok(!P.G.tropa.some(e => e.guarda.caca), 'correu atrás de carro');
+  });
+
+  it('quem foge é deixado em paz: ninguém passa da divisa, e cada um volta ao posto', async () => {
+    const P = await noMorro(M, { semente: 4, onde: { x: 485, z: 29 } }), F = fiscal(P);
+    P.passo(12, F.olhar); assert.ok(P.G.alarme.ligado); assert.ok(P.G.tropa.some(e => e.guarda.caca), 'ninguém veio');
+    P.por(330, 20); const n = P.tracos.length; P.passo(110, F.olhar);
+    F.limpo(); assert.ok(!P.G.alarme.ligado, 'o alarme não acaba'); assert.equal(P.tracos.length, n, 'atirou em quem já foi');
+    const longe = () => P.G.tropa.filter(e => !e.guarda.volta && !e.guarda.dupla && Math.hypot(e.group.position.x - e.guarda.x, e.group.position.z - e.guarda.z) > 9).map(e => e.name);
+    assert.deepEqual(longe(), [], 'não voltou ao posto');
+    /* de carro ele some antes de alguém chegar em casa: quem dormiu no meio da rua acorda no posto */
+    P.por(485, 29); P.passo(12); P.por(200, 20); P.passo(20); assert.ok(longe().length, 'ninguém dormiu no caminho: o caso não mede nada');
+    P.por(330, 20); P.passo(1); assert.deepEqual(longe(), [], 'acordou onde tinha dormido');
+  });
+
+  /* quatro já viriam por conta própria: o pedido é de seis */
+  it('o chefe chama reforço, e quem ele chama chega ao andar dele', async () => {
+    const chefe = { vivo: () => true }, P = await noMorro(M, { semente: 1, onde: { x: 527.4, y: 57, z: 26 }, guarnicao: { chefe } }), c = M.morro.chefe;
+    P.passo(1); assert.equal(P.G.reforco(6, c), 6); const vem = P.G.tropa.filter(e => e.guarda.escolta); assert.equal(vem.length, 6);
+    const perto = new Set(); P.passo(90, () => { for (const e of vem) if (Math.hypot(e.group.position.x - c.x, e.group.position.z - c.z) < 14) perto.add(e); return perto.size < 6; });
+    assert.equal(perto.size, 6, `dos seis, chegaram ${perto.size} em 90 s`);
+  });
+
+  it('o último cai e o morro é seu, uma vez só; com o chefe vivo, ainda não; e JOGAR DE NOVO repõe', async () => {
+    let vivo = true; const placar = [], P = await noMorro(M, { onde: { x: 492, z: 74 }, guarnicao: { chefe: { vivo: () => vivo }, placar: s => placar.push(s) } }), casa = P.G.tropa.map(e => e.group.position.clone());
+    P.passo(0.5); assert.match(placar[0], /MORRO DO VAGALUME · FALTAM 42/);
+    for (const e of P.G.tropa) deitar(P, e);
+    P.passo(1); assert.equal(P.G.restam, 1); assert.ok(!P.G.dominado, 'dominado com o chefe de pé');
+    vivo = false; const antes = P.pontos; P.passo(3);
+    assert.ok(P.G.dominado); assert.equal(P.avisos.filter(a => a.titulo === 'MORRO DOMINADO').length, 1); assert.equal(P.pontos - antes, 2000); assert.match(placar.at(-1), /DOMINADO/);
+    P.passo(130); assert.ok(P.G.tropa.every(e => !e.alive), 'voltou gente num morro dominado');
+    /* o que o game.js repõe por índice, e o resto por `recomecar` */
+    P.G.tropa.forEach((e, i) => { e.alive = true; e.health = e.maxHp; e.fsm = 'PATRULHA'; e.group.position.copy(casa[i]); }); P.E.recomecar(); P.G.recomecar(); vivo = true; P.t = 0; P.por(250, 20);
+    P.passo(2); assert.equal(P.G.restam, 42); assert.ok(!P.G.dominado && !P.G.alarme.ligado); assert.equal(placar.at(-1), '');
+    P.por(440, 22.5); P.passo(12, () => !P.rojoes.length); assert.ok(P.rojoes.length, 'na segunda partida o olheiro não avisa');
+  });
+});

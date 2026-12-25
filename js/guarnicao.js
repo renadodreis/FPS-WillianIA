@@ -9,10 +9,12 @@
    dos becos, e ninguém passa da divisa do morro. Quantos atiram ao mesmo tempo segue
    sendo de js/mente.js.
 
-   O ALARME costura tudo. O olheiro (vigia do alto e quem guarda os portões) vê o
-   jogador, ouve um tiro ou um carro chegando, para, aponta para o céu e solta um rojão
-   (js/rojao.js). Só então quem está perto do lugar toma posição. Matou os olheiros
-   primeiro, entrou calado: sem eles ninguém avisa o morro, só quem está ao lado.
+   O ALARME costura tudo. O olheiro vê o jogador, ouve um tiro ou um carro chegando,
+   para, aponta para o céu e, 1,3 s depois, solta um rojão (js/rojao.js). Só então quem
+   está perto do lugar toma posição. São quatro os que olham para fora, os três do alto e
+   o porteiro do largo, e cada um tem de onde ser morto longe do ouvido dos outros
+   (test/guarnicao.test.js). Calados os quatro, entra-se em silêncio: só reage quem está
+   ao lado, até chegar perto dos portões da mansão, que têm os olheiros deles.
 
    Quem morre não volta até o fim da partida. Mortos todos, e o chefe (js/chefe.js), o
    morro é do jogador.
@@ -29,9 +31,10 @@ const CARRO_M = 45, BAIXO_M = 40;             // carro (ou helicóptero baixo) a
 const VIZINHANCA_M = 60;                      // até onde o alarme tira gente do sossego
 const OUVE_M = 75;
 const CACADORES = 4, ULTIMOS = 3;             // quantos saem atrás dele; e quando sobram poucos, vêm todos
-const GESTO_S = 0.8, SOSSEGA_S = 40, FORA_S = 14, ACORDA_S = 12;
+const GESTO_S = 1.3, SOSSEGA_S = 40, FORA_S = 14, ACORDA_S = 12;
 const ALCANCE = { laje: 58, vigia: 62, portao: 44, ronda: 38 };
 const NOME = { laje: 'Contenção', vigia: 'Fogueteiro', portao: 'Segurança', ronda: 'Soldado' };
+const OLHA_M = 80, OLHA_PORTAO_M = 30;        // até onde cada olheiro responde pelo que acontece
 const RAIO_DO_POSTO = { laje: 6, vigia: 4, portao: 3.5, ronda: 2.2 };
 const DEGRAU = 0.35, BEIRA = 1;               // m: o que se sobe andando, e o quanto ninguém desce de uma vez
 const FALTAM = [20, 10, 5, 3, 1];
@@ -46,7 +49,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   let avancou = false, faltava = -1, corrida = 0;
   let agora = 0, olhaEm = 0, mediuEm = -1, tiroVisto = -99, dominado = false, escrito = '';
   const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-  const olheiro = e => e.alive && (e.guarda.papel === 'vigia' || e.guarda.papel === 'portao');
+  const olheiro = e => e.alive && e.guarda.avisa > 0;
 
   /* ================= QUEM É QUEM ================= */
   const mente = { decidir, ferido, ouviu, morreu };
@@ -56,8 +59,10 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   const doHall = morro.guardas.filter(p => p.tipo === 'ronda').sort((a, b) => noAltoDoMorro(a) - noAltoDoMorro(b))[0];
   for (const p of morro.guardas) {
     const pesado = p.tipo === 'portao' || p === doHall, papel = pesado ? 'portao' : p.tipo;
+    /* o do hall está debaixo da laje da mansão: dali não sai foguete */
+    const avisa = papel === 'vigia' ? OLHA_M : p.tipo === 'portao' ? (noAltoDoMorro(p) > 50 ? OLHA_M : OLHA_PORTAO_M) : 0;
     const e = Enemies.criar({ x: p.x, y: p.y, z: p.z, tipo: pesado ? 'pesado' : 'soldado', nome: NOME[p.tipo], dorme: DORME_M, ve: papel === 'vigia' ? 1.35 : 1, volta: false, arma: { alcance: ALCANCE[papel] }, mente });
-    e.guarda = Object.assign({ papel, casa: p.no, x: p.x, y: p.y, z: p.z, espias: null, dupla: null, lider: false, volta: null }, memoria());
+    e.guarda = Object.assign({ papel, avisa, casa: p.no, x: p.x, y: p.y, z: p.z, espias: null, dupla: null, lider: false, volta: null }, memoria());
     tropa.push(e);
   }
   /* RONDA AOS PARES: os que moram mais perto um do outro, pela rua, andam juntos; os
@@ -267,7 +272,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   function ouviu(e, tiro, t) {
     const p = e.group.position;
     e.olharPara = Math.atan2(e.lastKnown.x - p.x, e.lastKnown.z - p.z); e.paradoAte = t + 2.5;
-    if (!tiro || !olheiro(e) || A.ligado) return;
+    if (!tiro || !olheiro(e) || A.ligado || plano(e.lastKnown, p) > e.guarda.avisa) return;
     esta(e.lastKnown.x, e.lastKnown.z, t);
     pedirRojao(e, t);
   }
@@ -276,6 +281,7 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
     const G = e.guarda, t = agora;
     if (e.health <= 0) return;
     G.avisado = t + 14; suspeitar(t);
+    if (olheiro(e)) pedirRojao(e, t);
     // não sabe de onde veio: fica abaixado mais tempo, em vez de voltar para a mira de quem está longe
     if (!e.heavy && t > G.recua) recuar(e, t - e.losT > 1.5 ? sorte(5, 9) : sorte(1.8, 3));
   }
@@ -290,10 +296,11 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
       if (!Structures.segBlocked(_b, _a)) { x.guarda.avisado = agora + 14; suspeitar(agora); }
     }
   }
+  /* 1,3 s de braço para cima: dá tempo de ver quem é, e de calar */
   function pedirRojao(e, t) { if (!A.quem && !A.ligado) { A.quem = e; A.gestoAte = t + GESTO_S; } }
   function olheiroPerto(p, ate) {
     let m = null, md = ate;
-    for (const e of tropa) { if (!olheiro(e)) continue; const d = plano(e.group.position, p); if (d < md) { md = d; m = e; } }
+    for (const e of tropa) { if (!olheiro(e)) continue; const d = plano(e.group.position, p); if (d < md && (e.guarda.avisa === OLHA_M || d < e.guarda.avisa)) { md = d; m = e; } }
     return m;
   }
 
@@ -355,7 +362,13 @@ export function criarGuarnicao({ morro, Enemies, player, state, Car, Structures,
   const restam = () => vivos() + (chefe && chefe.vivo() ? 1 : 0);
   function morreu(e) {
     const n = restam();
-    if (!A.ligado) viramCair(e);
+    if (!A.ligado) {
+      viramCair(e);
+      if (e.guarda.avisa === OLHA_M && !A.foguetes) {
+        let f = 0; for (const x of tropa) if (x.alive && x.guarda.avisa === OLHA_M) f++;
+        avisar({ titulo: 'OLHEIRO CALADO', sub: f ? `${f > 1 ? 'faltam' : 'falta'} ${f} para subir sem foguete` : 'ninguém mais avisa o morro', cor: '#9fe8c0', prio: 'nota' });
+      }
+    }
     if (FALTAM.includes(n)) avisar({ titulo: n === 1 ? 'FALTA UM' : `FALTAM ${n}`, sub: n > 1 && n <= ULTIMOS ? 'os últimos vêm atrás de você' : '', cor: '#ffd76a' });
   }
   function dominar() {
