@@ -212,10 +212,11 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
     // A Torre Nexus (casca, interior e acabamento dela) tem conta própria desde a Fase 2: eram 303 das 1154
     assert.equal(contagem - daEstrada - doMorro - daTorre, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro e da torre (sem o cofre)');
-    // 303 → 563: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
+    // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
-    // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo: 17 → 24)
-    assert.equal(daTorre, 563, 'a Torre Nexus da semente 424242 devia ter 563 paredes');
+    // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,
+    // parede a parede, com o tubo e o estojo dos foguetes: 7 → 33)
+    assert.equal(daTorre, 572, 'a Torre Nexus da semente 424242 devia ter 572 paredes');
     assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
     assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');

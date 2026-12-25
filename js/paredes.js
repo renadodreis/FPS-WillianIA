@@ -867,7 +867,7 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
     acab(W, 0.6, 0.4, cx, towerTopY + 0.3, cz + W / 2 - 0.2, 0x3a3f48),
     acab(0.4, 0.6, 11.75, cx - W / 2 + 0.2, towerTopY + 0.3, cz + 3.125, 0x3a3f48), // oeste: dela para o sul
     acab(0.4, 0.6, W, cx + W / 2 - 0.2, towerTopY + 0.3, cz, 0x3a3f48),
-    macica(acab(1.2, 0.7, 0.7, cx + 6.5, towerTopY + 0.35, cz + 6.5, 0x4a5240)),   // caixa da bazuca
+    ...caixaDaBazuca(cx + BAZUCA_NO_TERRACO.x, cz + BAZUCA_NO_TERRACO.z, towerTopY),
     acab(13.95, 0.24, 0.66, cx + 2.375, towerTopY + 0.71, cz - W / 2, 0x2f343c),     // rufo norte
     acab(0.66, 0.24, 12.05, cx - W / 2, towerTopY + 0.71, cz + 3.275, 0x2f343c),     // rufo oeste
     acab(0.66, 0.24, W + 0.6, cx + W / 2, towerTopY + 0.71, cz, 0x2f343c),           // rufo leste
@@ -877,10 +877,10 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
     macica(acab(1, 0.95, 0.8, cx + 4.9, towerTopY + 0.475, cz - 8, 0x8d949c)),
     macica(acab(1, 0.95, 0.8, cx + 3.4, towerTopY + 0.475, cz - 8, 0x8d949c)),
     macica(acab(0.5, 0.45, 3.7, cx + 8.2, towerTopY + 0.4, cz - 4.95, 0x9aa1a8)),
-    // SO: ninho de sacos de areia virado para o heliponto
-    macica(acab(2.6, 0.9, 0.5, cx - 6.5, towerTopY + 0.45, cz + 4.9, 0x8a7c5a)),
-    macica(acab(0.5, 0.9, 2.2, cx - 4.95, towerTopY + 0.45, cz + 6.5, 0x8a7c5a)),
-    // SE: caixotes ao lado da caixa da bazuca
+    // L: ninho de sacos de areia na beira do heliponto, virado para a porta da casa de escada
+    macica(acab(0.5, 0.9, 2.8, cx + 6.2, towerTopY + 0.45, cz, 0x8a7c5a)),
+    macica(acab(1.45, 0.9, 0.5, cx + 7.18, towerTopY + 0.45, cz - 1.65, 0x8a7c5a)),
+    // SE: caixotes
     macica(acab(0.9, 0.9, 0.9, cx + 8, towerTopY + 0.45, cz + 4.7, 0x3f5a42)),
     macica(acab(0.9, 0.5, 0.7, cx + 8, towerTopY + 0.25, cz + 3.6, 0x3f5a42)),
   ].map(p => ({ ...p, malha: 'interior' })).concat([
@@ -947,6 +947,33 @@ export function cascaNexus(cx, cz, gy) {
     { w: W / 2 - 2, h: NF * fh + 1, d: 0.5, x: cx - W / 4 - 1, y: gy + (NF * fh + 1) / 2, z: cz + W / 2 }, // sul-esq
     { w: W / 2 - 2, h: NF * fh + 1, d: 0.5, x: cx + W / 4 + 1, y: gy + (NF * fh + 1) / 2, z: cz + W / 2 }, // sul-dir
     { w: 4.2, h: NF * fh + 1 - 3, d: 0.5, x: cx, y: gy + 3 + (NF * fh - 2) / 2, z: cz + W / 2 },    // acima da porta
+  ];
+}
+
+/* A CAIXA DA BAZUCA: o prêmio de quem sobe a torre, e o que se vê da porta da casa de escada.
+   Caixa militar aberta sobre um palete, a tampa em pé atrás dela com duas luzes âmbar, o tubo
+   deitado no berço de espuma e, ao lado, o estojo dos foguetes em pé (o desenho deles é do
+   js/structures.js: quantos, quem diz é o arsenal). Cada parede da caixa é parede de verdade
+   (corpo e bala) e o tubo tem a caixa INSCRITA no cilindro: bala = desenho. A medida que o
+   resto do jogo conhece não muda: centro (bx, bz), pegada 1,4 x 0,6 m. */
+/* onde ela fica no terraço (local ao centro da torre): a sudoeste, em frente à porta da casa de
+   escada e fora do disco do heliponto. A sudeste o helicóptero parado a tapava de quem saía */
+export const BAZUCA_NO_TERRACO = Object.freeze({ x: -6.6, z: 5.9 });
+export const CAIXA_BAZUCA = Object.freeze({ meioX: 0.7, meioZ: 0.32, alto: 0.62, palete: 0.1, tampa: 0.6, estojo: { dx: -1.12, meio: 0.26, alto: 0.44 } });
+export function caixaDaBazuca(bx, bz, T) {
+  const C = CAIXA_BAZUCA, E = C.estojo, ola = 0x4a5240, ola2 = 0x3c4434, h = C.alto - C.palete, ym = T + C.palete + h / 2, e = 0.05;
+  const ex = bx + E.dx, eh = E.alto - C.palete;
+  return [
+    acab(2.3, C.palete, 0.84, bx - 0.35, T + C.palete / 2, bz, 0x5c4b33),                                 // palete (laje: 10 cm não empurra)
+    macica(acab(2 * C.meioX, e, 2 * C.meioZ, bx, T + C.palete + e / 2, bz, ola2)),                       // fundo
+    macica(acab(2 * C.meioX, h, e, bx, ym, bz - C.meioZ + e / 2, ola)),                                  // frente (norte)
+    macica(acab(2 * C.meioX, h, e, bx, ym, bz + C.meioZ - e / 2, ola)),                                  // fundo (sul)
+    macica(acab(e, h, 2 * C.meioZ - 2 * e, bx - C.meioX + e / 2, ym, bz, ola)),                          // oeste
+    macica(acab(e, h, 2 * C.meioZ - 2 * e, bx + C.meioX - e / 2, ym, bz, ola)),                          // leste
+    acab(2 * C.meioX - 2 * e, 0.1, 2 * C.meioZ - 2 * e, bx, T + C.palete + e + 0.05, bz, 0x23272c),     // berço de espuma
+    macica(acab(2 * C.meioX, C.tampa, 0.04, bx, T + C.alto + C.tampa / 2, bz + C.meioZ + 0.02, ola)),    // tampa aberta, em pé
+    { ...acab(1.22, 0.106, 0.106, bx, T + C.palete + e + 0.1 + 0.075, bz - 0.08, 0x2b3a2a), tubo: 0.075 }, // o tubo: caixa inscrita
+    macica(acab(2 * E.meio, eh, 2 * E.meio, ex, T + C.palete + eh / 2, bz, ola2)),                       // estojo dos foguetes
   ];
 }
 

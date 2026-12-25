@@ -499,6 +499,44 @@ function criarEstruturas(deps, noSeed) {
       paintGeometry(g, _sc.setHex(LUZ_FRIA));
       cityInteriorLampGeos.push(g);
     };
+    // cilindro deitado no eixo x (o tubo da bazuca, o foguete); `n` lados
+    const iTubo = (r, len, x, y, z, hex, n = 10, r1 = r) => {
+      const g = new THREE.CylinderGeometry(r1, r, len, n); g.rotateZ(Math.PI / 2); g.translate(cx + x, y, cz + z);
+      paintGeometry(g, _ic.setHex(hex)); cityInteriorGeos.push(g);
+    };
+    const iCilindro = (r, h, x, y, z, hex, n = 10, r1 = r) => {
+      const g = new THREE.CylinderGeometry(r1, r, h, n); g.translate(cx + x, y, cz + z);
+      paintGeometry(g, _ic.setHex(hex)); cityInteriorGeos.push(g);
+    };
+    /* o que a caixa da bazuca tem de desenho fino (js/paredes.js, caixaDaBazuca, tem as paredes):
+       mira e punho do tubo, a faixa de perigo, as luzes âmbar da tampa, o contorno no piso e os
+       foguetes em pé no estojo. Foguetes: os do arsenal (deps.foguetesNaCaixa), até 6 à vista */
+    function caixaDaBazuca(bx, bz) {
+      const C = Paredes.CAIXA_BAZUCA, E = C.estojo, T = towerTopY, yT = T + C.palete + 0.05 + 0.1 + 0.075, zT = bz - 0.08;
+      iTubo(0.09, 0.14, bx + 0.55, yT, zT, 0x1d241c, 14);                         // boca
+      iTubo(0.085, 0.1, bx - 0.56, yT, zT, 0x1d241c, 14);                         // culatra
+      iBox(0.16, 0.07, 0.05, bx + 0.12, yT + 0.105, zT, 0x15181c);               // mira
+      iBox(0.05, 0.13, 0.04, bx - 0.05, yT - 0.11, zT, 0x15181c);                // punho
+      for (const [y, hex] of [[T + C.alto - 0.1, 0xd9a21f], [T + C.alto - 0.16, 0x16181b], [T + C.alto - 0.22, 0xd9a21f]])
+        iBox(2 * C.meioX + 0.004, 0.05, 0.004, bx, y, bz - C.meioZ - 0.002, hex);  // faixa de perigo na frente
+      iBox(0.5, 0.006, 0.24, bx - 0.25, T + C.alto - 0.05 + 0.003, bz - C.meioZ + 0.08, 0xc9ced2);   // etiqueta na borda
+      for (const lx of [-0.45, 0.45])                                             // luzes âmbar na face de dentro da tampa
+        painelAceso({ x0: bx + lx - 0.16, x1: bx + lx + 0.16, z0: bz + C.meioZ - 0.002, z1: bz + C.meioZ, y0: T + C.alto + 0.36, y1: T + C.alto + 0.5, fora: -1 }, NF + 1);
+      painelAceso({ x0: bx - 0.6, x1: bx + 0.6, z0: bz + C.meioZ + 0.04, z1: bz + C.meioZ + 0.042, y0: T + C.alto + C.tampa - 0.06, y1: T + C.alto + C.tampa - 0.02, fora: 1 }, NF + 1);
+      // contorno amarelo no piso, em volta do palete
+      for (const [w, d, x, z] of [[2.7, 0.08, bx - 0.35, bz - 0.62], [2.7, 0.08, bx - 0.35, bz + 0.62], [0.08, 1.16, bx - 1.66, bz], [0.08, 1.16, bx + 0.96, bz]])
+        iBox(w, 0.008, d, x, T + 0.006, z, 0xd9a21f);
+      // foguetes em pé no estojo: furo escuro, corpo verde, cinta e ogiva
+      const n = Math.max(0, Math.min(6, deps.foguetesNaCaixa ?? 5)), ex = bx + E.dx, yE = T + E.alto;
+      for (let i = 0; i < 6; i++) {
+        const fx = ex + (i % 3 - 1) * 0.16, fz = bz + (i < 3 ? -0.1 : 0.1);
+        iBox(0.1, 0.004, 0.1, fx, yE + 0.002, fz, 0x0d0f12);
+        if (i >= n) continue;
+        iCilindro(0.042, 0.3, fx, yE + 0.15, fz, 0x46553c, 10);
+        iCilindro(0.044, 0.03, fx, yE + 0.25, fz, 0xd9a21f, 10);
+        iCilindro(0.004, 0.13, fx, yE + 0.365, fz, 0x5a6066, 10, 0.042);
+      }
+    }
     // laje/patamar: desenho + plataforma pisável (a parede noCollide já está em walls)
     const iSlab = ({ x0, x1, z0, z1, y, plataforma, cor }, hex = cor || 0x9297a0) => {
       iBox(x1 - x0, SLABT, z1 - z0, (x0 + x1) / 2, y - SLABT / 2, (z0 + z1) / 2, hex);
@@ -528,7 +566,7 @@ function criarEstruturas(deps, noSeed) {
     const degrau = d => iBox(d.x1 - d.x0, d.y1 - d.y0, d.z1 - d.z0, (d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2, (d.z0 + d.z1) / 2, 0x83888f);
 
     heliSpot = { x: cx, y: towerTopY, z: cz };
-    bazookaSpot = { x: cx + 6.5, y: towerTopY, z: cz + 6.5 };
+    bazookaSpot = { x: cx + Paredes.BAZUCA_NO_TERRACO.x, y: towerTopY, z: cz + Paredes.BAZUCA_NO_TERRACO.z };
     // painéis internos (escondem a fachada externa vista por dentro) — sem colisão
     const panelH = NF * fh, panelY = gy + panelH / 2, panelC = 0x565b64;
     iBox(2 * HALF, panelH, 0.08, 0, panelY, -HALF + 0.08, panelC);   // norte
@@ -613,9 +651,11 @@ function criarEstruturas(deps, noSeed) {
     // parapeitos, caixa da bazuca, antena e casa de máquinas: js/paredes.js
     // (acabamento: barram bala)
     for (const p of Acab.topo) {
-      if (p.malha === 'interior') iBox(p.w, p.h, p.d, p.x - cx, p.y, p.z - cz, p.cor);
+      if (p.tubo) iTubo(p.tubo, p.w, p.x - cx, p.y, p.z - cz, p.cor, 14);
+      else if (p.malha === 'interior') iBox(p.w, p.h, p.d, p.x - cx, p.y, p.z - cz, p.cor);
       else desenhar(p);
     }
+    caixaDaBazuca(bazookaSpot.x - cx, bazookaSpot.z - cz);
     // inimigos de terno em andares alternados (sorteio das construções: variedade por seed)
     for (const c of plano.campsNexus) enemyCamps.push({ ...c });
   }

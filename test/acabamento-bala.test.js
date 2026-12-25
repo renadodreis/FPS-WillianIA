@@ -96,7 +96,8 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
       const sitio = G.Structures.sites.find(st => st.type === 'cidade');
       const cobertura = pt => {
         const dx = pt.x - sitio.x, dz = pt.z - sitio.z;
-        return Math.max(Math.abs(dx), Math.abs(dz)) > 9 - 0.5 || (Math.abs(dx - 6.5) < 0.7 && Math.abs(dz - 6.5) < 0.45);
+        const b = G.Structures.bazookaSpot;   // a caixa da bazuca (js/paredes.js, caixaDaBazuca)
+        return Math.max(Math.abs(dx), Math.abs(dz)) > 9 - 0.5 || (Math.abs(pt.x - b.x) < 0.7 && Math.abs(pt.z - b.z) < 0.45);
       };
       const vazado = pt => G.Structures.walls.some(w => w.noBullet && pt.x > w.x0 - 0.05 && pt.x < w.x1 + 0.05 &&
         pt.y > w.y0 - 0.05 && pt.y < w.y1 + 0.05 && pt.z > w.z0 - 0.05 && pt.z < w.z1 + 0.05);
