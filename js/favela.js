@@ -579,7 +579,7 @@ function fazerLugares(O, C) {
     caixa(x0, x0 + 0.12, y + h, y + h + 0.9, z0, z1, 'mureta'); caixa(x0 + 0.12, x1, y + h, y + h + 0.9, z0, z0 + 0.12, 'mureta');
     caixa(x1 - 0.12, x1, y + h, y + h + 0.9, z0 + 0.12, z1, 'mureta'); caixa(x0 + 0.12, x1 - 1.2, y + h, y + h + 0.9, z1 - 0.12, z1, 'mureta');
     marcos.mirante = { x0: 520.1, x1: 530, z0: -37.6, z1: -25.4, y: O.y0 + T, torre: { x0, x1, z0, z1, y: O.y0 + T + h } };
-    marcos.torrePe = r.pe; marcos.torre = trilha('escada', r.pe, r.topo, ponto(x1 - 0.6, z1 - 0.9, y + h), ponto((x0 + x1) / 2, (z0 + z1) / 2, y + h)); }
+    marcos.vigiaPe = r.pe; marcos.vigia = trilha('escada', r.pe, r.topo, ponto(x1 - 0.6, z1 - 0.9, y + h), ponto((x0 + x1) / 2, (z0 + z1) / 2, y + h)); }
 
   /* O BAILE: o paredão de som corta o alto do norte ao meio, e o palco olha para o portão */
   caixa(527.9, 534.4, T - 0.4, T + 3, -25.4, -24.4, 'som'); caixa(529.2, 533.2, T - 0.4, T + 0.5, -24.4, -22.2, 'palco'); piso(529.2, 533.2, -24.4, -22.2, T + 0.5);
@@ -760,7 +760,7 @@ function tracarRotas(O, C, L, X) {
   trilha('chao', sul, ponto(521.4, 71.9), ponto(521.4, 79.6), ponto(526.4, 79.4), esquina, ponto(533.85, 70.8), ponto(533.85, 62.8), C.de('S7.2').fora, ponto(532.7, 53), X.portaoS); trilha('chao', ponto(521.4, 79.6), ponto(520.3, 86));
   trilha('chao', C.vielas.find(v => v.f.id === 'N6').no[1], norte, ponto(533.4, -8.6), ponto(534.9, -2.4), X.portaoN);
   trilha('chao', C.vielas.find(v => v.f.id === 'N6').no[1], C.de('N6.2').fora);
-  trilha('chao', norte, ponto(526.6, -23.4), L.marcos.torrePe); trilha('chao', ponto(526.6, -23.4), ponto(528, -31.5));
+  trilha('chao', norte, ponto(526.6, -23.4), L.marcos.vigiaPe); trilha('chao', ponto(526.6, -23.4), ponto(528, -31.5));
   return { largo, alto, praca, campo, sul, norte, mirante: ponto(528, -31.5), porta };
 }
 
@@ -773,7 +773,7 @@ function porGente(O, C, L, X, R) {
     ...['S1.1', 'S1.2', 'S2.2', 'S2.4', 'N2.4', 'N2.6', 'N3.7', 'N4.2', 'N4.5', 'N5.4', 'S5.3', 'S6.3'].map(laje),
     ...[[471.4, 11], [474, -4], [481.4, -2], [483.6, -20], [493.6, -6], [491.4, -28], [501.4, -12], [503.6, -30], [513.6, -13], [513.6, 18], [478.6, 34], [476.4, 44], [488.6, 34], [496.4, 47], [508.6, 48], [506.4, 64], [516.2, 41],
       [492, 74], [518.8, 71.8], [533.85, 70.8], [527.2, -15.95]].map(([x, z]) => em(perto(x, z), { tipo: 'ronda' })),
-    em(L.marcos.torre, { tipo: 'vigia' }), em(perto(481.4, 28, 10.52), { tipo: 'vigia' }), em(perto(499.6, 83, 18.92), { tipo: 'vigia' }),
+    em(L.marcos.vigia, { tipo: 'vigia' }), em(perto(481.4, 28, 10.52), { tipo: 'vigia' }), em(perto(499.6, 83, 18.92), { tipo: 'vigia' }),
     em(R.largo, { tipo: 'portao' }), em(X.portaoN, { tipo: 'portao' }), em(X.portaoS, { tipo: 'portao' }), em(X.hall, { tipo: 'ronda' }), em(X.jardim, { tipo: 'ronda' }),
   ];
   const moradores = C.casas.filter(c => c.sala !== undefined && c.id !== 'MANSAO').map(c => em(c.quarto ?? c.sala));
