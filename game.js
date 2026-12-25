@@ -1586,6 +1586,7 @@ function liberarArma(i) {
 let gun = arsenal[0];
 gun.group.visible = true;
 let switchAnim = 1; // 0 = arma abaixada, 1 = pronta
+const Gatilho = HitCore.criarGatilho();   // o aperto da semiautomática que chega antes da hora
 
 /* flash do cano: compartilhado, reanexado à arma ativa */
 const muzzle = new THREE.Group();
@@ -1629,6 +1630,7 @@ function switchWeapon(idx) {
   if (arsenal[idx] === gun || state.driving) return;
   if (arsenal[idx].locked) { centerMsg('Arma trancada — encontre-a explorando o mundo', 1400, { canal: BOTAO }); return; }
   gun.reloading = false; // troca cancela recarga
+  Gatilho.soltar();      // e o aperto guardado da arma de antes
   gun.group.visible = false;
   gun = arsenal[idx];
   gun.group.visible = true;
@@ -3581,7 +3583,7 @@ function fire(t) {
       const vh = Veiculos.raio(_rayOrig, _rayDir, blockT + 1e-3, meuVeiculo);
       const lataria = vh && vh.t <= blockT + 1e-6;
       somImpacto(_hitPos, lataria);
-      if (lataria) Veiculos.acertarBala(vh.alvo, gun.dmg, gun, _hitPos);
+      if (lataria) Veiculos.acertarBala(vh.alvo, HitCore.danoNaDistancia(gun, blockT), gun, _hitPos);
       else {
         terrainNormal(_hitPos.x, _hitPos.z, _v1);
         FX.burst(_hitPos, _v1, p % 2 ? 'spark' : 'dirt');
@@ -3591,7 +3593,9 @@ function fire(t) {
       _hitPos.copy(_rayOrig).addScaledVector(_rayDir, bestT);
       FX.spawnTracer(_v3, _hitPos, gun.laser ? 0x52ffe6 : 0xffe9a8);
       const head = bestPart === 'head' || bestPart === 'core';
-      let dmg = head ? gun.dmg * 2 : gun.dmg;
+      // a queda com a distância e a cabeça da arma (js/weapons.js: `queda`, `cabeca` só no solo)
+      const noCorpo = HitCore.danoNaDistancia(gun, bestT);
+      let dmg = head ? noCorpo * (gun.cabeca && !window.__BR_active ? gun.cabeca : 2) : noCorpo;
       let died;
       if (bestRemote && !bestRemote.isBoss) {
         // JOGADOR REMOTO: o acerto é PREDIÇÃO — o servidor ainda pode recusar
@@ -3650,15 +3654,18 @@ function shootUpdate(dt, t) {
     }
   }
   // no helicóptero PODE atirar (porta aberta); dirigindo não — as mãos estão no volante
-  if (tiroBloqueado()) { mouse.clicked = false; return; }
+  if (tiroBloqueado()) { mouse.clicked = false; Gatilho.soltar(); return; }
   if (justPressed.has('KeyG') && !state.flying) Grenades.throwNade(t);
   const interval = 60 / gun.rpm;
-  const want = gun.auto ? mouse.shooting : mouse.clicked;
+  if (Inventario.aberto) Gatilho.soltar();  // com o inventário aberto o aperto vale só na hora
+  if (mouse.clicked) Gatilho.apertou(t);   // o aperto cedo fica guardado (js/hitfeel-core.js)
+  const want = gun.auto ? mouse.shooting : Gatilho.quer(t, dt);
   if (want && switchAnim > 0.8 && t - gun.lastShot >= interval) {
     if (gun.reloading && gun.mag > 0) gun.reloading = false; // atirar CANCELA a recarga (mantém o já carregado)
     if (!gun.reloading) {
+      Gatilho.gastou();
       if (gun.mag > 0) {
-        gun.lastShot = t;
+        gun.lastShot = HitCore.proximoLastShot(gun.lastShot, t, interval, dt);   // o ritmo da arma, não o do quadro
         fire(t);
       } else if (t - gun.lastShot > 0.25) {
         /* GATILHO SECO. Zero `fire()`, zero mensagem ao servidor — e um pulso
@@ -5706,7 +5713,7 @@ function resetarPartida() {
     // `locked` de propósito FORA daqui: ver o cabeçalho deste bloco
   }
   switchWeapon(0);
-  switchAnim = 1;
+  switchAnim = 1; Gatilho.soltar();
 
   /* ---- inimigos e bichos ---- */
   if (Eventos) Eventos.recomecar();   // antes: solta os soldados emprestados e tira os caminhões da frota
@@ -6273,6 +6280,7 @@ window.__game = {
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
   Corpo, Ima,   // js/corpo.js (também o br-game.js) e js/xr/xrima.js
+  HitCore,      // a queda de dano do projétil do BR (br-game.js)
   XRArma, XRInterage, XRUI, XRHud, Avisos, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
   /* QA + menu de VR: a preferência de empunhadura (`apertar`/`manter`) e os
      getters `mirando()`/`apoiando()`. Sem isto não há como um teste — nem o

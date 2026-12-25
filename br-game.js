@@ -504,7 +504,7 @@
       const boca = new THREE.Vector3().fromArray(G.canoPosDoTiro());
       bullets.push({
         p: origin.clone(), v: dir.clone().multiplyScalar(gun.projSpeed),
-        drop: gun.projDrop || 6, life: 1.7, dmg: gun.dmg, laser: !!gun.laser,
+        drop: gun.projDrop || 6, life: 1.7, dmg: gun.dmg, queda: gun.queda, laser: !!gun.laser,
         vis: boca.clone(),                                // início do desenho
         from: boca, weapon: localWeaponCode(), // p/ replicar o erro (e o traçante remoto)
         ignorar: VEI.meu(),                    // de dentro do heli, a própria lataria não conta
@@ -604,7 +604,7 @@
           const vh = VEI.raio(b.p, _bp, blockD + 1e-3, b.ignorar);
           const lataria = vh && vh.t <= blockD + 1e-6;
           MP.somImpacto(_bv, lataria);
-          if (lataria) VEI.acertarBala(vh.alvo, b.dmg, b.weapon, _bv);
+          if (lataria) VEI.acertarBala(vh.alvo, G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from)), b.weapon, _bv);
           else MP.FX.burst(_bv, _bp.clone().negate(), 'dirt');
           window.__BR_shotMiss(b.from, _bv, b.weapon);
           bullets.splice(i, 1);
@@ -614,7 +614,8 @@
           _bv.copy(b.p).addScaledVector(_bp, bestD);
           MP.FX.spawnTracer(b.vis, _bv, col);   // DESENHO: parte da boca no 1º passo
           const head = bestPart === 'head' || bestPart === 'core';
-          const dmg = b.dmg * (head ? 1.75 : 1);
+          // a queda com a distância é a do hitscan (js/hitfeel-core.js), da boca até o acerto
+          const dmg = G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from)) * (head ? 1.75 : 1);
           MP.FX.burst(_bv, _bp.clone().negate(), bestMeta.boss ? 'spark' : 'blood');
           if (bestMeta.remote && !bestMeta.boss) {
             // jogador remoto = predição: o portão em flushHits decide se o
