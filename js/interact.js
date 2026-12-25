@@ -1,5 +1,6 @@
 /* interação (tecla E): baús, bazuca, veículos — extraído de game.js; deps explícitas */
 import { buildChest } from './chestmodel.js';
+import { pintarLista } from './inventario.js';
 
 /* ================================================================
    DE ONDE SE MEDE O ALCANCE — a régua, e por que ela tem desconto.
@@ -79,14 +80,8 @@ export function createInteract(deps) {
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
     cabecaXR = null, foraXR = null, Pickups = null } = deps;
-  /* COMO O HUD CHAMA CADA AÇÃO. No celular não existe tecla nenhuma: anunciar
-     "[F] comer" num aparelho sem teclado é prometer ação inalcançável — era
-     literalmente o caso da carne, que entrava no inventário e nunca saía. Aqui
-     o HUD passa a citar o BOTÃO do cluster de toque, no mesmo tom do
-     "USAR PARA SAIR" do velocímetro. Fora do celular nada muda. */
-  const NAMES = isMobile
-    ? { med: 'botão ✚', nade: 'botão ●', eat: 'botão 🍖', sight: 'botão 🔭', use: 'USAR' }
-    : { med: '[Q] usar', nade: '[G] lançar', eat: '[F] comer', sight: '[T] troca mira', use: 'E' };
+  /* no celular não existe tecla: o aviso cita o botão */
+  const USAR = isMobile ? 'USAR' : 'E';
   for (const s of Structures.chestSpots) {
     // não nasce dentro de parede: empurra o spot pra fora de qualquer estrutura
     // (collide não consome rand — seguro na fase seedada). Mantém proximidade e
@@ -179,7 +174,7 @@ export function createInteract(deps) {
     if (!window.__BR_active) { // BR: sem baú de guardar, sem bazuca grátis (loot vem dos baús BR)
       const bz = Structures.bazookaSpot;
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
-        return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3, 'tecla 4 para equipar') };
+        return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) };
       for (const s of Structures.chestSpots)
         if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.cheio && Pickups ? { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) } : { txt: 'USAR BAÚ', fn: chestSwap };
     }
@@ -193,7 +188,7 @@ export function createInteract(deps) {
   let promptTxt = null, promptOpacity = null;
   function setPrompt(txt) {
     if (txt !== null && txt !== promptTxt) {
-      ui.prompt.innerHTML = `<b>${NAMES.use}</b> &nbsp;${txt}`;
+      ui.prompt.innerHTML = `<b>${USAR}</b> &nbsp;${txt}`;
       promptTxt = txt;
     }
     const op = txt === null ? '0' : '1';
@@ -228,15 +223,7 @@ export function createInteract(deps) {
     setPrompt(c ? c.txt : null);
     if (c && justPressed.has('KeyE') && !player.dead) c.fn();
   }
-  function renderInv() {
-    ui.invList.innerHTML =
-      `<div class="invRow"><span>✚ Kit médico × ${inventory.medkits}</span><span class="k">${NAMES.med}</span></div>
-       <div class="invRow"><span>● Granada × ${inventory.nades}</span><span class="k">${NAMES.nade}</span></div>
-       <div class="invRow"><span>🍖 Carne × ${inventory.meat}</span><span class="k">${NAMES.eat}</span></div>
-       <div class="invRow"><span>🛡 Armadura ${Math.round(player.armor)}/${player.armorMax}</span><span class="k">do COLOSSO</span></div>
-       <div class="invRow"><span>Arsenal ${arsenal.filter(w => !w.locked).length}/5</span><span class="k">${NAMES.sight}</span></div>
-       <div class="invRow"><span>Baú: ${chest.medkits}✚ ${chest.nades}● ${chest.meat}🍖</span><span class="k">guarde em baús</span></div>`;
-  }
+  const renderInv = () => pintarLista(ui.invList, { inventory, player, arsenal, chest, solo: !window.__BR_active });
   /* leitura pura para QA: DE ONDE este módulo mediu neste instante. Sem isto
      não há como verificar de fora que a fiação de VR chegou — e "o teste mede
      o dublê" foi o defeito mais caro desta base. */
