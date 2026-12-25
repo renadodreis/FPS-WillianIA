@@ -77,6 +77,22 @@ function criarFaixa({ pintar, apagar, aoMostrar, agora, marcar, desmarcar }) {
   };
 }
 
+/* ================================================================
+   COMO MORRI: as linhas da tela de morte do solo, no monitor e no headset. Ela dizia "o
+   mundo continua o mesmo — escolha como seguir" a quem levou seis tiros pelas costas; e
+   não continua: JOGAR DE NOVO devolve os 42 do morro e zera pontos, bolsa e missões. Só
+   as armas achadas ficam (`resetarPartida`, no game.js).
+   `lado` é o do `ladoDe` de js/eventos.js; `alto`, quantos metros acima de mim ele estava.
+   ================================================================ */
+const DE_ONDE = { 'à frente': 'de frente', 'atrás': 'pelas costas', 'à direita': 'pela direita', 'à esquerda': 'pela esquerda' };
+const QUEM = { boss: 'O Colosso', alien: 'O Visitante', ghost: 'Um fantasma', zombie: 'Um zumbi', skeleton: 'Um esqueleto', animal: 'Um bicho', enemy: 'Um tiro' };
+export function comoMorri({ causa, nome = '', dist = 0, alto = 0, lado = '', faltam = 0 }) {
+  const quem = nome.replace(/-\d+$/, '') || QUEM[causa], doAlto = lado !== 'atrás' && alto > Math.max(3.5, dist * 0.25);
+  const golpe = quem ? (dist < 3 ? `${quem} te pegou ${DE_ONDE[lado] || 'de perto'}` : `${quem} te acertou ${doAlto ? 'do alto' : DE_ONDE[lado]}, a ${Math.round(dist)} m`)
+    : causa === 'explosion' ? (dist ? 'Uma explosão perto demais' : 'O veículo explodiu com você dentro') : causa === 'lava' ? 'A lava te queimou' : '';
+  return [golpe, faltam > 1 ? `Faltavam ${faltam} no morro` : faltam ? 'Faltava só 1 no morro' : '', 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam'].filter(Boolean);
+}
+
 /* `banner`, `centro` e `itens`: os elementos. `aoMostrar(aviso, ms)`: chamado
    quando um aviso ENTRA na tela (a dica dos primeiros passos se cala) */
 export function criarAvisosDeTela({ banner, centro, itens, aoMostrar = () => {}, agora = () => performance.now(),

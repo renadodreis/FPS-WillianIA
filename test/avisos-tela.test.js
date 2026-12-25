@@ -169,3 +169,25 @@ describe('A linha do que se ganhou', () => {
     assert.match(p.itens.filhos[0].className, /\bganho\b.*\bcolete\b/);
   });
 });
+
+describe('Como morri', () => {
+  const ULTIMA = 'JOGAR DE NOVO recomeça no acampamento · só as armas ficam';
+  it('a tela de morte diz quem, de que lado e a que distância; o golpe de perto, o tiro de cima, o carro e a lava também', async () => {
+    const { comoMorri } = await modulo(), um = o => comoMorri(o)[0];
+    assert.equal(um({ causa: 'enemy', nome: 'Vigia-33', dist: 15.2, lado: 'atrás' }), 'Vigia te acertou pelas costas, a 15 m');
+    assert.equal(um({ causa: 'enemy', nome: 'Vigia-33', dist: 20, alto: 9, lado: 'à frente' }), 'Vigia te acertou do alto, a 20 m');
+    assert.equal(um({ causa: 'enemy', nome: 'Vigia-33', dist: 20, alto: 9, lado: 'atrás' }), 'Vigia te acertou pelas costas, a 20 m', 'de costas é o que ele precisa saber primeiro');
+    assert.equal(um({ causa: 'enemy', nome: 'Vigia-33', dist: 60, alto: 9, lado: 'à direita' }), 'Vigia te acertou pela direita, a 60 m', 'nove metros a sessenta de distância não é o alto');
+    assert.equal(um({ causa: 'enemy', nome: 'Pesado-4', dist: 1.2, lado: 'à esquerda' }), 'Pesado te pegou pela esquerda');
+    assert.equal(um({ causa: 'zombie', dist: 1, lado: 'atrás' }), 'Um zumbi te pegou pelas costas'); assert.equal(um({ causa: 'enemy', dist: 40, lado: 'à frente' }), 'Um tiro te acertou de frente, a 40 m', 'quem atirou já caiu');
+    assert.equal(um({ causa: 'explosion', dist: 2.4, lado: 'à frente' }), 'Uma explosão perto demais'); assert.equal(um({ causa: 'explosion' }), 'O veículo explodiu com você dentro'); assert.equal(um({ causa: 'lava' }), 'A lava te queimou');
+  });
+  it('no morro diz quantos faltavam; e todo rumo do jogo tem frase', async () => {
+    const { comoMorri } = await modulo(), { ladoDe } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'eventos.js')));
+    assert.deepEqual(comoMorri({ causa: 'lava', faltam: 22 }), ['A lava te queimou', 'Faltavam 22 no morro', ULTIMA]); assert.equal(comoMorri({ causa: 'lava', faltam: 1 })[1], 'Faltava só 1 no morro');
+    assert.deepEqual(comoMorri({ causa: 'lava' }), ['A lava te queimou', ULTIMA], 'fora do morro não se fala dele'); assert.deepEqual(comoMorri({ causa: 'environment' }), [ULTIMA], 'sem saber de quê, não inventa');
+    const lados = new Set();
+    for (let g = 0; g < 360; g += 5) { const a = g * Math.PI / 180, lado = ladoDe({ x: 0, z: -1 }, Math.sin(a) * 9, -Math.cos(a) * 9); lados.add(lado); for (const dist of [1, 9]) assert.match(comoMorri({ causa: 'enemy', nome: 'Vigia-1', dist, lado })[0], /^Vigia te (pegou|acertou) (de frente|pelas costas|pela direita|pela esquerda)/, `${g}°`); }
+    assert.equal(lados.size, 4);
+  });
+});

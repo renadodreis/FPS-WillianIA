@@ -794,7 +794,8 @@
     transition: opacity 1s; opacity: 0; }
   #deathScreen.show { display: flex; opacity: 1; }
   #deathTitle { font-size: 56px; font-weight: 800; letter-spacing: 16px; color: #ff4030; text-shadow: 0 0 40px rgba(255,40,20,0.6); }
-  #deathSub { color: rgba(255,255,255,0.7); letter-spacing: 3px; font-size: 14px; margin-top: 14px; }
+  #deathSub { color: rgba(255,255,255,0.7); letter-spacing: 1px; font-size: 14px; line-height: 1.6; margin-top: 14px; text-align: center; white-space: pre-line; }
+  #deathSub::first-line { color: #fff; font-size: 17px; font-weight: 700; }   /* quem me derrubou */
   /* ---- saída da morte (só no SOLO: online quem manda no desfecho é o
      servidor, e o game.js só revela o bloco lá — index.html, #deathBtns).
      `[hidden]` de novo: quem alterna é o ATRIBUTO. Sem esta linha o
@@ -1529,7 +1530,8 @@
   html.mobile #deathScreen { text-align: center;
     padding: calc(env(safe-area-inset-top, 0px) + 12px) calc(env(safe-area-inset-right, 0px) + 14px)
              calc(env(safe-area-inset-bottom, 0px) + 12px) calc(env(safe-area-inset-left, 0px) + 14px); }
-  html.mobile #deathSub { font-size: 12px; letter-spacing: 2px; margin-top: 10px; }
+  html.mobile #deathSub { font-size: 12.5px; letter-spacing: .5px; margin-top: 10px; }
+  html.mobile #deathSub::first-line { font-size: 15px; }
 
   /* --- backdrop-filter no HUD é leitura de framebuffer por frame: no
          celular sai TODO. A opacidade do fundo sobe para não perder
