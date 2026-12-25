@@ -121,6 +121,19 @@ describe('Baús da partida pela semente', () => {
     assert.equal(colado.length, 0, `dentro do corpo: ${mostra(colado)}`); assert.equal(ruim.length, 0, mostra(ruim)); assert.ok(lado > 0.8, `só ${Math.round(lado * 100)} % do lado do jogador`);
   });
 
+  /* a favela traz os dela prontos (js/favela.js, montadaDe().baus): entram como vieram, e o
+     sorteio do campo não põe mais nenhum no morro */
+  it('no morro só entram os baús que a favela trouxe, na altura que ela deu', async () => {
+    const [B, O, { CFG }] = await Promise.all(['baus.js', 'obstaculos.js', 'config.js'].map(importar)), { t, mundo } = await mundoComPisos(DE);
+    const base = { worldSeed: DE, slopeAt: t.slopeAt, biomeAt: t.biomeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, VOLCANO: t.VOLCANO }, monta = (heightAt, extras) => B.montarBaus({ ...base, heightAt, mundo, obstaculos, extras }).lista;
+    const obstaculos = O.construirObstaculos({ ...base, heightAt: t.heightAt, noise: (x, z) => t.simplex.noise(x, z), sitios: mundo.plano.sites, WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT });
+    const sem = monta(t.heightAt, []), alvo = sem.find(b => b.key === 'c0'), dentro = (x, z) => Math.hypot(x - alvo.x, z - alvo.z) < 70, comMorro = Object.assign((x, z) => t.heightAt(x, z), { favela: { dentro } });
+    const extras = [{ chave: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z }, { chave: 'favela-1', x: alvo.x + 9, y: 27.5, z: alvo.z - 4, ry: 1.2 }], com = monta(comMorro, extras), morro = com.filter(b => dentro(b.x, b.z));
+    console.log(`      no morro: ${sem.filter(b => dentro(b.x, b.z)).length} do sorteio -> ${morro.map(b => b.key).join(', ')}`);
+    assert.deepEqual(morro, [{ key: 'favela-0', x: alvo.x, y: 31.25, z: alvo.z, ry: 0 }, { key: 'favela-1', x: +(alvo.x + 9).toFixed(2), y: 27.5, z: +(alvo.z - 4).toFixed(2), ry: 1.2 }]);
+    assert.equal(com.filter(b => b.key[0] === 'c').length, 34, 'o morro comeu baús do campo'); assert.equal(sem.length + 2, com.length);
+  });
+
   it('o bot procura arma nos mesmos baús, chave por chave', { skip: MUTANTE ? 'mutante' : false }, async () => {
     const { baus } = await Bots.createBotWorldGeometry(DE);
     const meus = R.filter(b => b.semente === DE).map(({ key, x, y, z }) => ({ key, x, y, z }));

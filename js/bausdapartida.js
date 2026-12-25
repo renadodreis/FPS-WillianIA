@@ -9,7 +9,7 @@
 import { buildChest, assentarBaus, tirarEntulho, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
 import { ondeFica } from './baus.js';
 
-const VER_M = 260;                // além disso o baú nem entra no desenho
+const VER_M = 260, SOMBRA_M = 90; // além disso o baú nem entra no desenho; e a sombra dele, a 90 m, tem 5 px
 const ABRE_M = 2.4, ANDAR_M = 3;  // o braço e a diferença de altura, os mesmos de js/xr/xrinteract.js
 const ABRE_S = 0.28, OURO_S = 0.9;
 
@@ -67,7 +67,11 @@ export function criarBausDaPartida({ scene, csmMat, groundAt, farol = () => {} }
     if (caiu) tirarEntulho(scene, lista);
   }
   function ver(p) {
-    for (const b of lista) { const dx = p.x - b.x, dz = p.z - b.z; b.g.visible = dx * dx + dz * dz < VER_M * VER_M; }
+    for (const b of lista) {
+      const dx = p.x - b.x, dz = p.z - b.z, d2 = dx * dx + dz * dz, sombra = d2 < SOMBRA_M * SOMBRA_M;
+      b.g.visible = d2 < VER_M * VER_M;
+      if (b.sombra !== sombra) { b.sombra = sombra; for (const m of b.g.children) m.castShadow = sombra; }
+    }
   }
   function perto(p) {
     let melhor = null, d2 = ABRE_M * ABRE_M;
