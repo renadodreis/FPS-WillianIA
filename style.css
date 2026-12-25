@@ -982,8 +982,9 @@
     background: transparent; pointer-events: auto; touch-action: none; }
 
   /* metade esquerda de baixo: o dedo que encosta aqui chama o analógico para
-     debaixo dele (js/touchcontrols.js). Antes, 93 % desta metade não fazia nada. */
-  #tcZona { position: absolute; z-index: 0; left: 0; width: 50%; top: 45%;
+     debaixo dele (js/touchcontrols.js). Antes, 93 % desta metade não fazia nada.
+     Para antes da cruz: em cima dela o dedo mira. */
+  #tcZona { position: absolute; z-index: 0; left: 0; width: calc(50% - 24px); top: 45%;
     bottom: env(safe-area-inset-bottom, 0px); pointer-events: auto; touch-action: none; }
 
   /* analógico esquerdo */
@@ -991,8 +992,8 @@
     left: calc(env(safe-area-inset-left, 0px) + var(--tcEdgeX));
     bottom: var(--pe);
     width: var(--tcStick); height: var(--tcStick); border-radius: 50%;
-    border: 2px solid rgba(255,255,255,0.22); background: rgba(10,14,22,0.26);
-    pointer-events: auto; touch-action: none; }
+    border: 2px solid rgba(255,255,255,0.34); box-shadow: 0 0 0 1px rgba(10,14,22,0.28), inset 0 0 0 1px rgba(10,14,22,0.28);
+    pointer-events: auto; touch-action: none; }   /* solto, só o anel: o disco cheio velava 3 % da tela */
   /* CENTRADO POR MARGEM NEGATIVA, NÃO POR TRANSFORM: o JS é dono do
      `transform` do knob (translate3d). Um translate(-50%,-50%) aqui seria
      apagado no primeiro movimento e a bolinha saltaria. */
@@ -1002,7 +1003,7 @@
     border-radius: 50%; background: rgba(236,246,255,0.40);
     border: 1px solid rgba(255,255,255,0.55); will-change: transform;
     pointer-events: none;   /* todo toque cai em #tcMove: o JS não precisa filtrar e.target */ }
-  #tcMove.on { border-color: rgba(255,215,106,0.75); }
+  #tcMove.on { border-color: rgba(255,215,106,0.75); background: rgba(10,14,22,0.26); }
   #tcMove.on #tcMoveKnob { background: rgba(255,236,190,0.62); }
 
   /* cluster direito. O grid é desenhado pelo ALCANCE DO POLEGAR: o canto
@@ -1464,7 +1465,9 @@
   html.mobile.dirige .tcBtn[data-act="jump"] .ic { display: none; }
   /* aberto o leque ou a bandeja, o que passaria por baixo dela sai */
   html.mobile.leque :is(#prompt, #brHint, #brChat, #killfeed),
-  html.mobile.bandeja :is(#prompt, #brHint, #brToast, #killfeed, #sobRadar, #brZoneMap, #passos) { visibility: hidden; }
+  html.mobile.bandeja :is(#prompt, #brHint, #brToast, #itensGanhos, #killfeed, #sobRadar, #brZoneMap, #passos) { visibility: hidden; }
+  /* e a faixa e a mensagem vão para o vão entre a bandeja e o placar da partida */
+  html.mobile.bandeja :is(#banner, #centerMsg) { left: calc(50% + (var(--cel) * 5 - 91px) / 2); }
   /* digitando no chat, o dedo na esquerda é do campo de texto, que toma o
      lugar do feed */
   html.mobile.digita #tcZona { pointer-events: none; }
@@ -1488,6 +1491,11 @@
     html.mobile #prompt, html.mobile #brHint.tocavel { top: calc(50% + 21px); }
     html.mobile #brToast, html.mobile #brRoster { top: calc(var(--hudT) + var(--sis) + 34px); }
     html.mobile #brBossBar, html.mobile.br #bossWrap { top: calc(var(--hudT) + 51px); }
+    html.mobile #itensGanhos { max-width: 29vw; }
+    html.mobile #itensGanhos .ganho { font-size: 11px; padding: 2px 7px; }
+  }
+  @media (orientation: landscape) and (max-height: 370px) {
+    html.mobile #itensGanhos.show ~ #brToast div:nth-last-child(n+2) { display: none; }
   }
 
   /* com o recorte do iPhone (812 × 375) o leque chega ao SEGUNDO ATIRAR */
@@ -1662,14 +1670,15 @@
       bottom: calc(var(--pe) + (var(--tcb) + var(--tcGap)) * 2); gap: var(--tcGap); grid-auto-rows: var(--tcb); }
     html.mobile.portraitok.leque .tcBtn:is([data-act="eat"], [data-act="med"], [data-act="use"], [data-act="nade"],
       [data-act="sight"], [data-act="crouch"], [data-act="ads"]) { visibility: hidden; }
-    html.mobile.portraitok #brTop, html.mobile.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 8px); }
+    html.mobile.portraitok #brTop { top: calc(var(--hudT) + var(--mm) + 8px); }
+    html.mobile.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 20px); }   /* sob os pontos */
     html.mobile.portraitok #brBossBar, html.mobile.br.portraitok #bossWrap { top: calc(var(--hudT) + var(--mm) + 40px);
       left: calc(var(--hudL) + var(--zoneH) + 8px); }
     html.mobile.portraitok #sobRadar, html.mobile.portraitok #brZoneMap { top: calc(var(--hudT) + var(--mm) + 44px); }
     html.mobile.portraitok #itensGanhos { left: var(--hudL); right: auto; bottom: auto; max-width: 94vw; justify-content: flex-start;
       top: calc(var(--hudT) + var(--mm) + var(--zoneH) + 50px); }
     html.mobile.br.portraitok #itensGanhos { max-width: 56vw; }   /* à direita, o saque */
-    html.mobile.portraitok.bandeja #itensGanhos { visibility: hidden; }
+    html.mobile.portraitok.bandeja :is(#banner, #centerMsg) { left: calc(50% - 60px); max-width: calc(100vw - 130px); }
     html.mobile.portraitok #brToast, html.mobile.portraitok #brRoster { top: calc(var(--hudT) + var(--mm) + 74px); }
     html.mobile.portraitok #invPanel { top: calc(var(--hudT) + var(--mm) + 74px); }
     html.mobile.portraitok #brChat { left: var(--hudL); right: var(--hudR); bottom: calc(var(--cartaoT) + 2px); }
@@ -1748,4 +1757,8 @@
     letter-spacing: clamp(2px, .7vmin, 4px); }
   /* em pé, sem o width, o left: 50% limita a meia tela e quebra o texto */
   @media (orientation: portrait) { html.mobile :is(#banner, #centerMsg) { width: max-content; max-width: 94vw; } }
-  @media (orientation: landscape) and (max-width: 760px) { html.mobile #banner { font-size: 19px; letter-spacing: 3px; } }
+  @media (orientation: landscape) and (max-width: 760px) {
+    html.mobile #banner { font-size: 19px; letter-spacing: 3px; }
+    html.mobile.br #banner { bottom: calc(50% + 62px); }   /* sob a barra do chefe da partida */
+  }
+  html.mobile.bandeja #banner { font-size: 18px; letter-spacing: 2px; }   /* cabe entre a bandeja e o placar */
