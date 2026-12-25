@@ -84,8 +84,39 @@ export const faixaEm = (c, j, lado, y) => faixas(c, j, lado).find(q => y >= q[0]
 
 /* ---------------- a obra ---------------- */
 const NAO_E_CASA = new Set(['degrau', 'passarela', 'prancha', 'soleira', 'balcao', 'altar', 'mesa', 'sofa', 'caixadagua', 'churrasqueira', 'piscina', 'banco', 'canteiro', 'poste', 'telha', 'bloco', 'frade', 'barricada', 'divisa', 'muro', 'verga', 'pilar', 'cercaviva', 'som', 'palco', 'mesadesom', 'barraca', 'arrimo', 'contraforte', 'aterro']);
+/* Escada solta: o degrau do dado tem de 32 a 41 cm, altura de joelho, porque ele é caixa de bala e o corpo anda numa rampa.
+   No desenho cada um vira dois: a metade da frente na altura da caixa, a de trás meio espelho acima. O passo fica nos 17 cm
+   da escadaria grande, com o dado como está */
+function lancesSoltos(pecas) {
+  const D = pecas.filter(p => p.parte === 'degrau'), m = new Map(), encosta = (a, b) => Math.abs(a - b) < 0.03, junto = (a, b, e) => Math.min(a[e + 1], b[e + 1]) - Math.max(a[e + 0], b[e + 0]) > 0.9;
+  for (const p of D) {
+    let para = '', h = 0, pe = true;
+    for (const q of D) {
+      const d = q.y1 - p.y1, l = junto(p, q, 'z') ? (encosta(p.x1, q.x0) ? 'L' : encosta(p.x0, q.x1) ? 'O' : '') : junto(p, q, 'x') ? (encosta(p.z1, q.z0) ? 'S' : encosta(p.z0, q.z1) ? 'N' : '') : '';
+      if (!l || Math.abs(d) < 0.24 || Math.abs(d) > 0.5) continue;
+      if (d > 0) { para = l; h = d; } else pe = false;
+    }
+    if (para) m.set(p, { para, h, pe });
+  }
+  return m;
+}
+const OPOSTA = { L: 'O', O: 'L', S: 'N', N: 'S' };
+function emDois(b, l, f, u0, u1, v0, v1, { para, h }) {
+  const emX = para === 'L' || para === 'O', mais = para === 'L' || para === 'S', m = emX ? (b.x0 + b.x1) / 2 : (b.z0 + b.z1) / 2, s = h / 2;
+  if (l === 'B' || l === para) return [[f, u0, u1, v0, v1]];
+  if (l === OPOSTA[para]) return [[f, u0, u1, v0, v1], [m, u0, u1, v1, v1 + s]];
+  if (l === 'T') return emX ? [[mais ? f : f + s, u0, m, v0, v1], [mais ? f + s : f, m, u1, v0, v1]] : [[mais ? f : f + s, u0, u1, v0, m], [mais ? f + s : f, u0, u1, m, v1]];
+  return [[f, u0, m, v0, mais ? v1 : v1 + s], [f, m, u1, v0, mais ? v1 + s : v1]];
+}
+/* o primeiro espelho de quem sobe da terra do beco também se parte: um calço de meia altura encostado nele, de parede a parede.
+   Na laje e na ponte o primeiro já tem meia altura */
+function calco(b, { para, h }, heightAt) {
+  const emX = para === 'L' || para === 'O', mais = para === 'L' || para === 'S', f = emX ? (mais ? b.x0 : b.x1) : mais ? b.z0 : b.z1, d = mais ? -0.36 : 0.36, [a0, a1] = emX ? [b.z0, b.z1] : [b.x0, b.x1], y = b.y1 - h / 2;
+  const chao = Math.min(...[0.1, 0.5, 0.9].map(k => (emX ? heightAt(f + d, a0 + (a1 - a0) * k) : heightAt(a0 + (a1 - a0) * k, f + d)))); if (y - chao < 0.1 || y - chao > 0.3) return [];
+  const [q0, q1] = [Math.min(f, f + d), Math.max(f, f + d)]; return [[OPOSTA[para], f + d, a0, a1, chao - 0.1, y], emX ? ['T', y, q0, q1, a0, a1] : ['T', y, a0, a1, q0, q1]];
+}
 export function* paredes(K) {
-  const { casca, B, pecas, heightAt, flanco, jardim } = K, campo = (K.montada.marcos || {}).campinho, vez = [0, 0];
+  const { casca, B, pecas, heightAt, flanco, jardim } = K, campo = (K.montada.marcos || {}).campinho, vez = [0, 0], lances = lancesSoltos(pecas);
   K.pes = new Map();                                                // onde começou cada face que escurece no pé: a pichação por cima repete a sombra dela
   const fora = [Math.min(...pecas.map(p => p.z0)), Math.max(...pecas.map(p => p.z1))];       // as duas pontas do morro
   let feitas = 0;
@@ -94,6 +125,8 @@ export function* paredes(K) {
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
     const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte), sobe = b.parte === 'aterro' && rasante(b, heightAt) ? SOBE : 0;
     const noCampo = campo && b.x0 > campo.x0 && b.x1 < campo.x1 && b.z0 > campo.z0 && b.z1 < campo.z1, bar = b.parte === 'barricada' && (noCampo ? DA_QUADRA : BARRICADA)[vez[+!!noCampo]++ % (noCampo ? 4 : 5)];
+    const lance = lances.get(b), como = [!!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1, heightAt, !!c && deDentro(c, b)];
+    if (lance && lance.pe) { o.rente = 0; for (const q of calco(b, lance, heightAt)) peca(o, b, ...q, ...como); }
     for (const l of 'LONSTB') {
       const x = l === 'L' || l === 'O', y = l === 'T' || l === 'B';
       const u0 = x ? b.z0 : b.x0, u1 = x ? b.z1 : b.x1, v1 = y ? b.z1 : b.y1 + sobe, f = l === 'L' ? b.x1 : l === 'O' ? b.x0 : l === 'S' ? b.z1 : l === 'N' ? b.z0 : l === 'T' ? b.y1 + sobe : b.y0;
@@ -105,14 +138,16 @@ export function* paredes(K) {
       } else if (l === 'B' && f < Math.max(heightAt(b.x0, b.z0), heightAt(b.x1, b.z1), heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) continue;
       const capa = v1 - v0 < 1e-3 ? 2 : K.tapada(b, l, u0, u1, v0, v1); if (capa === 2) continue;
       o.rente = K.empata(b, l, u0, u1, v0, v1) ? T.RENTE : 0;
+      const partes = lance ? emDois(b, l, f, u0, u1, v0, v1, lance) : [[f, u0, u1, v0, v1]];
       if (l === 'O' && flanco && Math.abs(f - flanco.x) < 0.02 && u0 > flanco.z0 - 0.1 && u1 < flanco.z1 + 0.1) {        // o mural do campinho, degrau por degrau
         const [a0, a1, a2, a3] = uvDaArte('muralGol'), s = u => a0 + (a2 - a0) * (u - flanco.z0) / (flanco.z1 - flanco.z0), t = v => a1 + (a3 - a1) * clamp((v - flanco.y0) / (flanco.y1 - flanco.y0), 0, 1);
-        o.face(l, f, u0, u1, v0, v1, E(P.SOBRE + P.CONCRETO, 0xa39a8c, { luz: 0.1 }), [s(u0), t(v0), s(u1), t(v1)], true); continue;
+        for (const [f_, a, b_, d, e] of partes) o.face(l, f_, a, b_, d, e, E(P.SOBRE + P.CONCRETO, 0xa39a8c, { luz: 0.1 }), [s(a), t(d), s(b_), t(e)], true);
+        continue;
       }
       if (j && j.cinta && b.parte === 'mureta') { guardaDeVidro(o, l, f, u0, u1, v0, v1); continue; }
       if (b.parte === 'divisa' && ((l === 'N' && f < fora[0] + 0.01) || (l === 'S' && f > fora[1] - 0.01))) { avesso(o, b, l, f, u0, u1, v0, v1, heightAt); continue; }
       if (bar) { barricada(o, bar, l, f, u0, u1, v0, v1, vez[0] * 31 & 255); continue; }
-      if (avulsa) { K.pes.set([b.parte + l, b.x0, b.y0, b.z0].join(), v0); peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1, heightAt, !!c && deDentro(c, b)); continue; }
+      if (avulsa) { K.pes.set([b.parte + l, b.x0, b.y0, b.z0].join(), v0); for (const q of partes) peca(o, b, l, ...q, ...como); continue; }
       const m = (u0 + u1) / 2, d = l === 'L' || l === 'S' ? 0.1 : -0.1, px = x ? f + d : m, pz = y ? (v0 + v1) / 2 : x ? m : f + d;
       const dentro = c.entravel && px > c.x0 && px < c.x1 && pz > c.z0 && pz < c.z1 && (y ? f : v0) < c.laje - 0.05;
       if (y) { deitada(o, c, j, l, f, u0, u1, v0, v1, dentro); continue; }

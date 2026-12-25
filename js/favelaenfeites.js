@@ -32,7 +32,7 @@ const porFora = (K, a, b, barriga) => {
   return true;
 };
 
-export function* enfeitar(K) { for (const f of [fiacao, padroes, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas]) { f(K); yield; } }
+export function* enfeitar(K) { for (const f of [fiacao, padroes, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas, pipao]) { f(K); yield; } }
 
 /* ---------------- a gambiarra: poste a poste, poste a casa, e o novelo ---------------- */
 function fiacao(K) {
@@ -257,7 +257,7 @@ function mato(K) {
 /* touceira: folhas em leque, uma lâmina de dois lados cada */
 function capim(K, o, x, y, z, r) {
   K.anota({ x0: x - 0.4, x1: x + 0.4, y0: y, y1: y + 0.8, z0: z - 0.4, z1: z + 0.4 });
-  for (let i = 0, n = 6; i < n; i++) {
+  for (let i = 0, n = 5; i < n; i++) {
     const a = i / n * PI * 2 + r(), h = 0.45 + r() * 0.5, l = h * (0.3 + r() * 0.4), c = Math.cos(a), s = Math.sin(a), g = 0.045, e = E(P.LISO, [0x5f8f34, 0x77a640, 0x4c7a2c][i % 3], { sem: i * 9, ao0: 0.55 });
     const A = [x + c * 0.05 - s * g, y - 0.05, z + s * 0.05 + c * g], B = [x + c * 0.05 + s * g, y - 0.05, z + s * 0.05 - c * g], C = [x + c * l, y + h, z + s * l];
     o.quad(A, B, C, C, e); o.quad(B, A, C, C, e);
@@ -265,8 +265,8 @@ function capim(K, o, x, y, z, r) {
 }
 function bananeira(K, o, x, y, z, r) {
   const h = 1.5 + r() * 1.2; K.anota({ x0: x - 1.7, x1: x + 1.7, y0: y + h - 0.2, y1: y + h + 0.5, z0: z - 1.7, z1: z + 1.7 }); K.anota({ x0: x - 0.12, x1: x + 0.12, y0: y, y1: y + h, z0: z - 0.12, z1: z + 0.12 }); o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 6, E(P.LISO, 0x8f9a55, { ao0: 0.55 }), { tampa: null });
-  for (let i = 0; i < 7; i++) {
-    const a = i / 7 * PI * 2 + r() * 0.5, l = 1.1 + r() * 0.6, c = Math.cos(a), s = Math.sin(a), g = 0.19, e = E(P.LISO, [0x5c9a3a, 0x6fae48, 0x4c8a34][i % 3], { sem: i * 31, ao0: 0.78 });
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * PI * 2 + r() * 0.5, l = 1.1 + r() * 0.6, c = Math.cos(a), s = Math.sin(a), g = 0.19, e = E(P.LISO, [0x5c9a3a, 0x6fae48, 0x4c8a34][i % 3], { sem: i * 31, ao0: 0.78 });
     const p = (t, k, d) => [x + c * l * t - s * g * k, y + h + d, z + s * l * t + c * g * k];
     for (const [A, B, C, D] of [[p(0, 0.3, 0), p(0, -0.3, 0), p(0.5, -1, 0.42), p(0.5, 1, 0.42)], [p(0.5, 1, 0.42), p(0.5, -1, 0.42), p(1, -0.25, -0.12), p(1, 0.25, -0.12)]]) { const n = [c * 0.4, 0.85, s * 0.4]; o.quad(A, B, C, D, e, null, true, n); o.quad(B, A, D, C, e, null, false, n); }     // a folha é translúcida: o avesso não fica preto
   }
@@ -282,4 +282,17 @@ function pipas(K) {
     for (const [A, B, C, k] of [[P0, P1, P2, 0], [P0, P2, P3, 1]]) for (const inv of [0, 1]) { const e = E(P.LISO, cor[k], { tr: T.VENTO }), j = o.n; for (const q of inv ? [A, C, B] : [A, B, C]) o.ponto(...q, inv ? -1 : 1, 0.2, 0, 4, 0.3 + i, e, 255); o.tri(j, j + 1, j + 2, false); }
     let p = P2; for (let k = 1; k < 7; k++) { const q = [P2[0] + 0.12 * k, P2[1] - 0.42 * k, P2[2] + 0.22 * Math.sin(k * 1.6)]; K.fios.push(...p, ...q); const e = E(P.LISO, cor[k % 2], { tr: T.VENTO }), j = o.n; for (const v of [[q[0], q[1], q[2] - 0.12], [q[0], q[1], q[2] + 0.12], [q[0], q[1] - 0.2, q[2]]]) o.ponto(...v, -1, 0, 0, 4, 0.3 + i, e, 255); o.tri(j, j + 1, j + 2, false); o.tri(j, j + 2, j + 1, false); p = q; }
   });
+}
+/* o pipão do morro: 8,4 m de pipa, a 44 m do largo, na ponta sul. Quem vem de lá pela estrada tem um morrote na frente até a
+   curva, e só o que voa acima dele diz que ali tem favela. De noite o vagalume do meio acende */
+const PIPAO = { x: 482, y: 44, z: 82, alto: 4.2, largo: 3.0 };
+function pipao(K) {
+  const { x, z, alto, largo } = PIPAO, y = K.heightAt(460, 22.5) + PIPAO.y, o = K.casca[K.B(z)], casa = K.casas.filter(c => c.uso === 'casa').reduce((m, c) => (Math.hypot(c.x0 - x, c.z1 - z) < Math.hypot(m.x0 - x, m.z1 - z) ? c : m));
+  const n = [-0.6, 0.15, 0.79], p = (u, v, d = 0) => [x + 0.8 * u + n[0] * d, y + v, z + 0.6 * u + n[2] * d], folha = (l, e) => { for (const s of [1, -1]) { const j = o.n; for (const q of s > 0 ? l : [...l].reverse()) o.ponto(...q, n[0] * s, n[1] * s, n[2] * s, 5, 0.7, e, 255); for (let i = 1; i < l.length - 1; i++) o.tri(j, j + i, j + i + 1, false); } };
+  const cor = (c, luz = 0) => E(P.LISO, c, { tr: T.VENTO, luz }), meio = 1.2;
+  for (const [u, v, c] of [[-largo, alto, 0x2f8f5a], [largo, alto, 0xf2b81f], [-largo, -alto, 0xf2b81f], [largo, -alto, 0x2466b0]]) folha(u * v > 0 ? [p(0, v), p(0, meio), p(u, meio)] : [p(u, meio), p(0, meio), p(0, v)], cor(c, 0.12));
+  for (const d of [0.03, -0.03]) folha(Array.from({ length: 6 }, (_, i) => p(Math.cos(i * PI / 3) * 1.1, meio + Math.sin(i * PI / 3) * 1.1, d)), cor(0xfff0a0, 1));
+  let q = p(0, -alto); for (let k = 1; k < 9; k++) { const b = p(0.5 * Math.sin(k * 1.3), -alto - k * 1.25); K.fios.push(...q, ...b); folha([[b[0] - 0.4, b[1], b[2] - 0.3], [b[0], b[1] - 0.75, b[2]], [b[0] + 0.4, b[1], b[2] + 0.3]], cor([0xd8392b, 0xf4f0e2, 0x2466b0][k % 3])); q = b; }
+  fio(K, [(casa.x0 + casa.x1) / 2, topo(casa) + 1, (casa.z0 + casa.z1) / 2], p(0, meio), 2.5, 14);
+  K.halos.push(...p(0, meio), 1, 0.9, 0.45, 6); for (const [u, v] of [[0, alto], [largo, meio], [0, -alto], [-largo, meio]]) K.halos.push(...p(u, v), 1, 0.8, 0.4, 1.6);
 }

@@ -113,12 +113,13 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 	if ( camada < 15.5 ) {
 		vec2 m = deitado ? vFavP.xz : na.x > na.z ? vFavP.zy : vFavP.xy;
 		vec3 T = ! deitado && na.x > na.z ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 ), B = deitado ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );
-		// terra que gira é chão misto, e pedra que gira é caco de cerâmica: pedaço de 10 cm, e não laje de 40
-		bool gira = ${bit(TRACO.GIRA)}, misto = gira && camada == ${PELE.TERRA}.0;
-		if ( gira && camada == ${PELE.PEDRA}.0 ) { m *= 4.0; gira = false; }
-		gira = gira && ! misto;
+		// terra que gira é chão misto, e pedra que gira é caco de cerâmica: pedaço de 12 cm, e não laje de 40. Em diagonal, a repetição não faz fila com a parede
+		bool gira = ${bit(TRACO.GIRA)}, misto = gira && camada == ${PELE.TERRA}.0, caco = gira && camada == ${PELE.PEDRA}.0;
+		if ( caco ) m = mat2( 3.2, 1.2, -1.2, 3.2 ) * m;
+		gira = gira && ! misto && ! caco;
 		vec4 t = texture( uPeles, vec3( ( gira ? m.yx : m ) * ${(1 / METROS).toFixed(2)} + sem * vec2( 7.0, 3.0 ), camada ) );
 		float resta = t.g, cimento = 0.0;
+		if ( caco ) t.r = mix( 0.5, t.r, 0.72 ) * ( 0.84 + 0.32 * texture2D( uSolo, vFavP.xz * ( 2.3 / ${L} ) + 0.4 ).r );
 		if ( misto ) {
 			// chão de beco: uv.x diz quanto dele é cimento, e a borda da calçada quebrada sai do ruído
 			float r = 0.62 * texture2D( uSolo, m * ( 1.7 / ${L} ) + 0.13 ).r + 0.38 * texture2D( uSolo, m.yx * ( 6.3 / ${L} ) + 0.71 ).r;

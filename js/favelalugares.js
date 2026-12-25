@@ -11,7 +11,7 @@ import { AO_PE, MURO_NOBRE, PILAR, vaosDoMuro, vaoDeRipa, tintaAvulsa } from './
 import { bandeirinhas } from './favelaenfeites.js';
 import { lugar } from './favelapecas.js';
 import { TIPOS } from './favelamoveis.js';
-import { CARTAZES } from './favelafachada.js';
+import { CARTAZES, PICHO, nova } from './favelafachada.js';
 
 const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
@@ -293,7 +293,7 @@ export function naAvulsa(K, p, l, arte, u0, u1, y0, y1, { luz = 0, d = 0.006, uv
 /* ---------------- os arrimos da beira da pista ---------------- */
 /* pedra com dreno escorrido, musgo no pé e hera caindo do alto; a cortina de concreto tem tirante embaixo e o mural em cima */
 function arrimos(K) {
-  const muros = K.pecas.filter(p => p.parte === 'arrimo' && p.z1 - p.z0 > 2), alto = p => muros.some(q => q !== p && q.z0 === p.z0 && q.x1 <= p.x0 + 0.01);
+  const muros = K.pecas.filter(p => p.parte === 'arrimo' && p.z1 - p.z0 > 2), alto = p => muros.some(q => q !== p && q.z0 === p.z0 && q.x1 <= p.x0 + 0.01); let painel = 0;
   muros.forEach((p, i) => {
     const chao = Math.max(...[p.z0, (p.z0 + p.z1) / 2, p.z1].map(z => K.heightAt(p.x0 - 0.1, z))), L = p.z1 - p.z0;
     if (p.pele === 'pedra') {
@@ -303,7 +303,7 @@ function arrimos(K) {
     } else if (!alto(p)) {
       const [a, b, c, d] = uvDaArte('cortina');
       for (let y = p.y1; y > chao + 0.2; y -= L) { const h = Math.min(L, y - chao + 0.1); naAvulsa(K, p, 'O', '', p.z0, p.z1, y - h, y, { uv: [a, d - (d - b) * h / L, c, d] }); }
-      [0, 1, 2, 3].slice(i % 2).forEach(k => { const n = CARTAZES[(i * 3 + k) % 8]; const q = [p.x0 - 0.03, p.z0 + 0.75 + k * 0.5, p.z0 + 1.21 + k * 0.5, chao + 1.15 + (k % 2) * 0.05, chao + 1.76 + (k % 2) * 0.05]; if (!K.escondido('O', ...q)) K.casca[K.B(p.z0)].face('O', ...q, E(P.LETREIRO, 0xffffff, { tr: T.RENTE }), uvDaArte(n)); });
+      painel++; [0, 1, 2, 3].slice(i % 2).forEach(k => { const n = CARTAZES[(painel * 4 + k) % 8], q = [p.x0 - 0.03, p.z0 + 0.75 + k * 0.5, p.z0 + 1.21 + k * 0.5, chao + 1.15 + (k % 2) * 0.05, chao + 1.76 + (k % 2) * 0.05]; if (!K.escondido('O', ...q)) K.casca[K.B(p.z0)].face('O', ...q, E(P.LETREIRO, 0xffffff, { tr: T.RENTE }), uvDaArte(n)); });
     }
   });
   // o mural passa por cima dos contrafortes: visto de frente é um só
@@ -320,17 +320,17 @@ function arrimos(K) {
 /* ---------------- pichação grande nos muros compridos ---------------- */
 const PICHAVEL = new Set(['divisa', 'mureta', 'passarela']);
 function pichacoes(K) {
-  const r = sorteio(0x91C40), NOMES = ['pVGL', 'pCRIA', 'pTAG', 'pVAGA', 'pPAZ', 'pAMOR', 'pCORACAO', 'pLUZ', 'pVIVE', 'pESTRELA'];
-  let k = 0;
+  const r = sorteio(0x91C40);
   for (const p of K.pecas) {
     if (!PICHAVEL.has(p.parte) || p.casa) continue;
     for (const l of 'OLNS') {
       const x = l === 'O' || l === 'L', s = l === 'L' || l === 'S' ? 1 : -1, f = l === 'L' ? p.x1 : l === 'O' ? p.x0 : l === 'S' ? p.z1 : p.z0, a = x ? p.z0 : p.x0, b = x ? p.z1 : p.x1;
       if (b - a < 2.6 || r() > 0.7) continue;
-      const nome = NOMES[k++ % NOMES.length], [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4);
+      const meio = (a + b) / 2, pega = nova(K, r, x ? f : meio, K.heightAt(x ? f + s * 0.2 : meio, x ? meio : f + s * 0.2), x ? meio : f, PICHO); if (!pega) continue;
+      const nome = pega.n, [pw, ph] = proporcao(nome), h = 1.05 + r() * 0.35, w = h * pw / ph, u = a + 0.2 + w / 2 + r() * Math.max(0, b - a - w - 0.4);
       const y = Math.max(...[-w / 2, 0, w / 2].map(d => K.heightAt(x ? f + s * 0.2 : u + d, x ? u + d : f + s * 0.2))) + 0.45;
       if (p.y1 - y < h + 0.1 || p.y0 > y || K.escondido(l, f, u - w / 2, u + w / 2, y, y + h)) continue;
-      naAvulsa(K, p, l, nome, u - w / 2, u + w / 2, y, y + h);
+      naAvulsa(K, p, l, nome, u - w / 2, u + w / 2, y, y + h); pega.usa();
     }
   }
 }

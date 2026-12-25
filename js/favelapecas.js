@@ -339,7 +339,7 @@ export const DESENHO = {
   caixadagua(q, d) {
     const c = q.m.cor, so = { sombra: true, tampa: null };
     q.cx(-0.44, 0.44, 0, 0.36, -0.44, 0.44, d(P.TIJOLO, 0xb5613c), { sombra: true, sem: 'BT' });
-    q.cil(0, 0, 0.53, 0.58, 0.34, 1.18, 8, d(P.LISO, c), so); q.cil(0, 0, 0.62, 0, 1.17, 1.29, 8, d(P.LISO, claro(c, 1.12)), so);
+    q.cil(0, 0, 0.53, 0.58, 0.34, 1.18, 7, d(P.LISO, c), so); q.cil(0, 0, 0.62, 0, 1.17, 1.29, 7, d(P.LISO, claro(c, 1.12)), so);
   },
   churrasqueira(q, d) { const e = d(P.TIJOLO, 0xa85638); q.cx(-0.36, 0.36, 0, 0.84, -0.26, 0.26, e); q.cx(-0.18, 0.18, 0.84, 1.28, -0.26, 0.0, e); q.cx(-0.24, 0.24, 0.50, 0.78, 0.255, 0.265, d(P.LISO, 0x14100e), { sem: 'BNLOT' }); q.cx(-0.32, 0.32, 0.84, 0.86, 0.02, 0.25, d(P.LISO, 0x55585a), { sem: 'BNLOS' }); },
   piscininha(q, d) { q.cil(0, 0, 1.0, 1.0, 0, 0.32, 12, d(P.LISTRA, 0x2f8fc8), { tampa: d(P.LISO, 0x9fd4ea) }); q.tampa(0, 0.325, 0, 0.90, 8, E(P.AGUA, 0x38a8d0, { luz: 0.10 })); },

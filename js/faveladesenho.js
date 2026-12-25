@@ -53,7 +53,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   for (const o of miudo) o.leve = celular;                    // no telefone, sem peitoril nem bojo de lâmpada: têm 1 ou 2 px
   const zMeio = montada.lugar.z, B = z => (z < zMeio ? 0 : 1);
   const moveis = montada.moveis || moveisDaFavela(montada, heightAt), pecas = montada.pecas.filter(p => !p.movel), casas = montada.casas;
-  const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, cartazes: 0, reservas: [], usadas: new Map() };      // `reservas`: pedaço de parede já ocupado, de que a janela desvia; `usadas`: a arte que cada beco já tem
+  const K = { casca, miudo, B, fios, halos, lampadas, heightAt, montada, moveis, pecas, casas, celular, cartazes: 0, reservas: [], usadas: [] };      // `reservas`: pedaço de parede já ocupado, de que a janela desvia; `usadas`: pichação e cartaz, e onde estão
   const rotas = montada.caminhos.arestas.map(([a, b]) => [montada.caminhos.nos[a], montada.caminhos.nos[b]]);
   /* metros até o caminho mais perto, no plano (9 = longe) */
   K.daRota = (x, z) => { let d = 9; for (const [a, b] of rotas) { if (Math.abs(a.x - x) > 9 && Math.abs(b.x - x) > 9) continue; const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); d = Math.min(d, Math.hypot(a.x + dx * t - x, a.z + dz * t - z)); } return d; };
@@ -107,7 +107,8 @@ function arruma(K) {
   const G = 4, grade = new Map();
   for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
   const perto = (x, z) => grade.get(Math.floor(x / G) * 1000 + Math.floor(z / G)) || [];
-  K.dentroDePeca = (x, y, z) => { for (const b of perto(x, z)) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1 && !b.noBullet) return true; return false; };
+  K.pecaEm = (x, y, z) => { for (const b of perto(x, z)) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1 && !b.noBullet) return b; return null; };
+  K.dentroDePeca = (x, y, z) => !!K.pecaEm(x, y, z);
   /* face de móvel a menos de 10 cm da parede ou do chão: do lado de cá ninguém a vê */
   const _q = [0, 0, 0];
   K.colada = (lado, f, u0, u1, v0, v1) => {
