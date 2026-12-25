@@ -161,6 +161,7 @@ export function criarEventos(deps) {
   /* ---------------- chão que serve ---------------- */
   function andavel(x, z, folga = 0.6) {
     if (Math.abs(x) > 500 || Math.abs(z) > 500) return false;
+    if (heightAt.favela && heightAt.favela.dentro(x, z, 8)) return false;      // o morro tem dono
     const y = heightAt(x, z);
     if (y < WATER_LEVEL + 0.6 || slopeAt(x, z) > 0.45) return false;
     for (const o of obstaclesNear(x, z)) if (Math.hypot(o.x - x, o.z - z) < o.r + folga) return false;

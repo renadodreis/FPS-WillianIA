@@ -91,11 +91,11 @@ export function createInteract(deps) {
     // não nasce dentro de parede: empurra o spot pra fora de qualquer estrutura
     // (collide não consome rand — seguro na fase seedada). Mantém proximidade e
     // mesh coerentes mutando o próprio spot.
-    const p = { x: s.x, y: heightAt(s.x, s.z) + 0.3, z: s.z };
+    const chao = s.y ?? heightAt(s.x, s.z), p = { x: s.x, y: chao + 0.3, z: s.z };   // baú dentro de casa traz a cota do piso
     for (let i = 0; i < 4; i++) Structures.collide(p, 0.5, 0.6);
     s.x = p.x; s.z = p.z;
     const { group, lid, glow, loot } = buildChest(csmMat);
-    group.position.set(s.x, heightAt(s.x, s.z), s.z);
+    group.position.set(s.x, s.y ?? heightAt(s.x, s.z), s.z);
     scene.add(group);
     /* O mesh fica guardado no próprio spot: em VR o alvo de interação é
        destacado no MUNDO (não há centro de tela onde pendurar dica), e sem a
@@ -181,7 +181,7 @@ export function createInteract(deps) {
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
         return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3, 'tecla 4 para equipar') };
       for (const s of Structures.chestSpots)
-        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4) return s.cheio && Pickups ? { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) } : { txt: 'USAR BAÚ', fn: chestSwap };
+        if (Math.hypot(P.x - s.x, P.z - s.z) < 2.4 && Math.abs(P.y - s.mesh.position.y) < 2.2) return s.cheio && Pickups ? { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) } : { txt: 'USAR BAÚ', fn: chestSwap };
     }
     if (!window.__BR_heliTaken && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
     const near = Car.nearest(P, true);

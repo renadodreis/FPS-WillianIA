@@ -1,0 +1,133 @@
+/* ================================================================
+   MORRO DO VAGALUME: DÁ PARA ANDAR NELE.
+
+   Quem anda aqui não é um grafo: é o passo REAL dos inimigos (js/passo.js) e o
+   corpo do jogador numa grade (test/helpers/a-pe.js), sobre as paredes e o chão
+   do jogo. O dado da favela só diz para onde ir.
+
+   Mutantes (js/favela.js), com o número que este arquivo deu:
+   1. degrau maciço (sem `noCollide`): 14 rotas de escada o inimigo não completa;
+   2. corredor do beco 0,9 m mais estreito: 41 rotas travam;
+   3. abertura da escada da mansão 0,6 m menor (a fresta do protótipo): 34 lugares
+      sem alcance;
+   4. os dois lados da quina encostados (LADO 5,2/7,4 e LARGO 2,4): 27,5 m de visada;
+   5. muro da mansão com 1,4 m: pula-se, e a sala do chefe fica a 20,5 s;
+   6. muro de trás com as pontas fechadas: 780 lugares de onde não se volta;
+   7. boca sem frade: o carro entra; frade tapando a viela: a subida norte some.
+   ================================================================ */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const { mundoReal, comEstruturas, importar } = require('./helpers/pve-mundo.js');
+const { criarPasseio } = require('./helpers/a-pe.js');
+
+const AREA = { x0: 425, x1: 539, z0: -62, z1: 112 };
+const SEMENTES = [424242, 1, 2, 3, 777, 20240611, 99999, 31337, 4096, 65535, 123456789, 3141592653];
+const prontos = new Map();
+async function morro(semente) {
+  if (prontos.has(semente)) return prontos.get(semente);
+  const F = await importar('favela.js'), { t, paredes } = await mundoReal(semente), m = F.montadaDe(t.heightAt);
+  for (const p of m.pisos) t.platforms.push(p);
+  const M = { t, m, y0: t.heightAt.favela.y0, paredes: paredes.filter(b => b.x1 > 420 && b.z1 > -70 && b.z0 < 120) };
+  prontos.set(semente, M); return M;
+}
+/* o asfalto em frente ao morro: de onde se chega */
+function asfalto({ t }) {
+  const l = [];
+  for (let x = AREA.x0; x < AREA.x1; x += 0.5) for (let z = AREA.z0; z < AREA.z1; z += 0.5) { const e = t.heightAt.pista.em(x, z); if (e && e.d < 5) l.push([x, z, t.heightAt(x, z)]); }
+  return l;
+}
+const rel = (M, p) => `(${p.x.toFixed(1)}, ${(p.y - M.y0).toFixed(1)}, ${p.z.toFixed(1)})`;
+
+describe('Morro do Vagalume: os caminhos', () => {
+  let Passo;
+  before(async () => { Passo = await importar('passo.js'); });
+
+  it('o grafo é um só, e cada nó está no chão', async () => {
+    for (const s of SEMENTES) {
+      const M = await morro(s), { nos, arestas } = M.m.caminhos, viz = nos.map(() => []);
+      for (const [a, b, tipo] of arestas) { viz[a].push(b); viz[b].push(a); assert.ok(['chao', 'escada', 'laje'].includes(tipo)); }
+      const visto = new Set([0]), pilha = [0]; while (pilha.length) for (const q of viz[pilha.pop()]) if (!visto.has(q)) { visto.add(q); pilha.push(q); }
+      assert.deepEqual(nos.filter((_, i) => !visto.has(i)).map(p => rel(M, p)), [], `semente ${s}: nós soltos`);
+      const noAr = nos.filter(p => Math.abs(M.t.groundAt(p.x, p.z, p.y) - p.y) > 0.35);
+      assert.deepEqual(noAr.map(p => rel(M, p)), [], `semente ${s}: nós fora do chão`);
+    }
+  });
+
+  it('o passo real dos inimigos faz toda aresta, nos dois sentidos, andando e correndo', async () => {
+    for (const s of SEMENTES.slice(0, 3)) {
+      const M = await morro(s), S = await comEstruturas(M.paredes), { nos, arestas } = M.m.caminhos, falhas = new Set();
+      const P = Passo.criarPasso({ Structures: S, obstaclesNear: () => [], heightAt: M.t.heightAt, groundAt: M.t.groundAt, WATER_LEVEL: M.t.WATER_LEVEL });
+      for (const [a, b, tipo] of arestas) for (const [de, para] of [[a, b], [b, a]]) for (const v of [1.9, 2.6, 4.2]) {
+        const A = nos[de], B = nos[para], p = { x: A.x, y: A.y, z: A.z }, c = Passo.novoPasso(), D = Math.hypot(B.x - A.x, B.z - A.z), teto = D / v * 2 + 3;
+        c.yaw = Math.atan2(B.x - A.x, B.z - A.z); let ok = false;
+        for (let T = 0; T < teto && !ok; T += 1 / 60) { P.andar(c, p, { x: B.x, z: B.z }, v, 1 / 60, { r: 0.42, h: 1.9, chega: 0.4 }); ok = Math.hypot(p.x - B.x, p.z - B.z) < (v > 3 ? 0.7 : 0.5) && Math.abs(p.y - B.y) < 1.2; }
+        if (!ok) falhas.add(`${tipo} ${rel(M, A)} -> ${rel(M, B)}`);
+      }
+      assert.deepEqual([...falhas], [], `semente ${s}: rotas que o inimigo não completa`);
+    }
+  });
+
+  it('o jogador chega a pé, sem pular, a tudo que o morro oferece, em 12 sementes', async () => {
+    for (const s of SEMENTES) {
+      const M = await morro(s), m = M.m, r = criarPasseio({ t: M.t, paredes: M.paredes, area: AREA, pulo: false }).encher(asfalto(M));
+      const lajes = m.casas.filter(c => c.pisavel && c.uso === 'casa').map(c => ({ x: (c.x0 + c.x1) / 2, y: c.laje, z: (c.z0 + c.z1) / 2 }));
+      assert.ok(lajes.length >= 20, `só ${lajes.length} lajes de pisar`);
+      const lugares = [...m.caminhos.nos, ...lajes, ...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos, ...m.baus.map(b => ({ x: b.x, y: b.y, z: b.z + 0.9 }))];
+      const sem = lugares.filter(p => !Number.isFinite(r.tempo(p.x, p.z, p.y, 0.75)));
+      assert.deepEqual(sem.map(p => rel(M, p)), [], `semente ${s}: ${sem.length} lugares sem alcance`);
+    }
+  });
+
+  it('correndo e pulando, são 22 s ou mais do asfalto à sala do chefe, e não há onde ficar preso', async () => {
+    for (const s of SEMENTES.slice(0, 4)) {
+      const M = await morro(s), r = criarPasseio({ t: M.t, paredes: M.paredes, area: AREA }).encher(asfalto(M)), S = M.m.chefe.sala;
+      let melhor = Infinity; for (let x = S.x0 + 0.5; x < S.x1; x += 0.5) for (let z = S.z0 + 0.5; z < S.z1; z += 0.5) melhor = Math.min(melhor, r.tempo(x, z, S.y, 0.25));
+      assert.ok(melhor >= 22, `semente ${s}: chega à sala em ${melhor.toFixed(1)} s`);
+      assert.ok(melhor < 32, `semente ${s}: ${melhor.toFixed(1)} s, longe demais`);
+      const presos = r.presos();
+      assert.equal(presos.length, 0, `semente ${s}: sem volta em ${presos.slice(0, 5).map(p => rel(M, { x: p[0], y: p[2], z: p[1] })).join(' ')}`);
+    }
+  });
+
+  it('são quatro subidas de verdade: cada uma leva à sala com as outras fechadas', async () => {
+    const M = await morro(424242), fecha = lista => (x, z) => lista.some(q => x > q[0] && x < q[1] && z > q[2] && z < q[3]);
+    const NORTE = [519, 538, -14, 12], SUL = [519, 538, 44, 62], ESCADARIA = [461, 473, 19, 26], VIELA_N = [460, 472, -1, 9], VIELA_S = [459, 468, 36, 46], MEIO = [499, 512, 20, 60];
+    const c = M.m.chefe, de = asfalto(M), rota = fechado => criarPasseio({ t: M.t, paredes: M.paredes, area: AREA, fechado: fecha(fechado) }).encher(de).tempo(c.x, c.z, c.y);
+    const T = { 'viela norte': rota([ESCADARIA, VIELA_S, SUL]), 'escadaria e becos do sul': rota([VIELA_N, VIELA_S, NORTE]), 'viela sul': rota([ESCADARIA, VIELA_N, NORTE]), 'campinho e paredão': rota([VIELA_N, NORTE, MEIO]) };
+    for (const [nome, s] of Object.entries(T)) assert.ok(s >= 22 && s < 34, `${nome}: ${s.toFixed(1)} s`);
+    assert.equal(rota([VIELA_N, ESCADARIA, VIELA_S]), Infinity, 'as três bocas fechadas ainda deixam entrar: há uma quarta que ninguém planejou');
+  });
+
+  it('nenhum beco deixa ver mais de 25 m em linha reta', async () => {
+    const M = await morro(424242), S = await comEstruturas(M.paredes), { t, m } = M, becos = {};
+    for (const v of m.vias) for (let x = v.x0 + 0.5; x < v.x1 - 0.2; x += 0.6) for (let z = v.z0 + 0.3; z < v.z1; z += 1) {
+      const p = { x, y: t.groundAt(x, z, t.heightAt(x, z) + 0.5), z }, q = { ...p, y: p.y + 0.02 }; S.collide(q, 0.42, 1.7);
+      if (Math.hypot(q.x - x, q.z - z) < 0.02) (becos[v.id] || (becos[v.id] = [])).push(p);
+    }
+    for (const [id, l] of Object.entries(becos)) {
+      let pior = 0;
+      for (const a of l) for (const b of l) {
+        const o = { x: a.x, y: a.y + 1.5, z: a.z }, q = { x: b.x, y: b.y + 1.1, z: b.z }, d = Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z);
+        if (d <= pior || S.segBlocked(o, q)) continue;
+        if (t.retaNoRelevo(o, { x: (q.x - o.x) / d, y: (q.y - o.y) / d, z: (q.z - o.z) / d }, d) >= d - 0.3) pior = d;
+      }
+      assert.ok(pior <= 25.5, `beco ${id}: ${pior.toFixed(1)} m de visada`);
+    }
+  });
+
+  it('carro não passa das bocas; o largo e a rua em frente recebem carro', async () => {
+    for (const s of SEMENTES.slice(0, 4)) {
+      const M = await morro(s), { t, m } = M, L = 0.95, P = 0.25, nx = 456, nz = 700, x0 = 425, z0 = -62, visto = new Uint8Array(nx * nz), pilha = [];
+      const perto = new Map(); for (const w of M.paredes) if (!w.noCollide) for (let a = Math.floor((w.x0 - L) / 4); a <= Math.floor((w.x1 + L) / 4); a++) for (let b = Math.floor((w.z0 - L) / 4); b <= Math.floor((w.z1 + L) / 4); b++) { const k = a * 4096 + b; if (!perto.has(k)) perto.set(k, []); perto.get(k).push(w); }
+      const cabe = (x, z) => { const y = t.heightAt(x, z); return !(perto.get(Math.floor(x / 4) * 4096 + Math.floor(z / 4)) || []).some(w => w.y0 < y + 1.5 && w.y1 > y + 0.35 && Math.hypot(x - Math.max(w.x0, Math.min(w.x1, x)), z - Math.max(w.z0, Math.min(w.z1, z))) < L); };
+      const poe = (i, j) => { if (i < 0 || j < 0 || i >= nx || j >= nz || visto[j * nx + i] || !cabe(x0 + i * P, z0 + j * P)) return; visto[j * nx + i] = 1; pilha.push(i, j); };
+      for (const [x, z] of asfalto(M)) poe(Math.round((x - x0) / P), Math.round((z - z0) / P));
+      while (pilha.length) { const j = pilha.pop(), i = pilha.pop(), h = t.heightAt(x0 + i * P, z0 + j * P); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if ((t.heightAt(x0 + (i + a) * P, z0 + (j + b) * P) - h) / P < 1.2) poe(i + a, j + b); }
+      const chega = p => visto[Math.round((p.z - z0) / P) * nx + Math.round((p.x - x0) / P)] === 1 && Math.abs(p.y - t.heightAt(p.x, p.z)) < 0.6;
+      const dentro = m.caminhos.nos.filter(p => p.x > 466 && chega(p));
+      assert.deepEqual(dentro.map(p => rel(M, p)), [], `semente ${s}: o carro entrou no morro`);
+      assert.ok(chega({ x: 457.3, z: 22.5, y: t.heightAt(457.3, 22.5) }), `semente ${s}: o largo não recebe carro`);
+    }
+  });
+});
