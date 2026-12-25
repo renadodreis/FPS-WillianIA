@@ -318,12 +318,6 @@ export function createBonecos({ scene }) {
 
     return {
       raiz, corpo, entra, sai,
-      descartar() {
-        raiz.removeFromParent();
-        for (const m of [corpos, cordas, nomes]) { m.geometry.dispose(); m.material.dispose(); }
-        uBonecos.value.dispose(); uNomes.value.dispose();
-        presentes.length = 0;
-      },
       /* QA: a malha e as linhas que a placa recebeu no último quadro */
       malha: corpos, get dados() { return dados; }, get presentes() { return presentes.map(p => p.corpo); },
     };
