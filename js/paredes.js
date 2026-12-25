@@ -51,6 +51,7 @@ import * as CityLayout from './citylayout.js';
 import * as CityInterior from './cityinterior.js';
 import { pickVaultInterior } from './secrets-core.js';
 import { pistaDoRelevo } from './estrada.js';
+import { favelaDoRelevo, montadaDe } from './favela.js';
 import { pecasDaPonte, paradasDe } from './paradas.js';
 
 const TAU = Math.PI * 2;
@@ -374,13 +375,14 @@ export function planejarEstruturas({ rng, heightAt, slopeAt, WATER_LEVEL, CITY }
   const rand = (a = 1, b) => (b === undefined ? rng() * a : a + rng() * (b - a));
   const sites = [];   // {x, z, r, type} — mesma ordem de Structures.sites
 
-  const pista = pistaDoRelevo(heightAt);
+  const pista = pistaDoRelevo(heightAt), favela = favelaDoRelevo(heightAt);
   function clearOf(x, z, need = 16, cityNeed = 100, longeDaPista = 9) {
     if (Math.hypot(x, z) < 42) return false;
     if (Math.hypot(x - CITY.x, z - CITY.z) < cityNeed) return false;
     if (heightAt(x, z) < WATER_LEVEL + 1.5) return false; // nada construído dentro de lago
     for (const s of sites) if (Math.hypot(x - s.x, z - s.z) < s.r + need) return false;
     if (pista && pista.dentro(x, z, longeDaPista)) return false;   // nada nasce no asfalto nem numa parada
+    if (favela && favela.dentro(x, z, longeDaPista)) return false;
     return true;
   }
   /* acha pontos planos e sem sobreposição: consome SEMPRE 2 × tries */
@@ -1135,6 +1137,10 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   pecas.bases.forEach((p, i) => solidas(p, `base#${i}`));
   solidas(pecas.ponte, 'ponte');
   for (const p of pecas.paradas) if (p.solida) add(caixaDaPeca(p, p.laje ? { noCollide: true } : null), 'parada');
+
+  /* o Morro do Vagalume, casa a casa: `rayHit` poda por blocos de 16 paredes seguidas */
+  const favela = montadaDe(heightAt);
+  if (favela) for (const p of favela.pecas) add(p, 'favela');
 
   const castelo = medirSitioCastelo({ center: plano.forte, heightAt });
   for (const w of paredesDoCastelo(castelo)) add(w, `castelo/${w.part}`);

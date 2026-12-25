@@ -1,0 +1,163 @@
+/* ================================================================
+   MORRO DO VAGALUME: O LUGAR DELE NO MAPA.
+
+   O morro muda o relevo ao lado da pista e ocupa um lugar onde antes podia
+   nascer de tudo. Aqui se cobra que ele não encoste na pista, que não mexa em
+   mais nada do mundo, que nada nasça dentro dele e que o servidor pise no mesmo
+   chão que o jogador.
+
+   Âncoras próprias: o eixo da pista é a polilinha do circuito (não o `em`, que é
+   quem o produto consulta); o relevo de antes é a grade de `pista.altura`
+   interpolada aqui; o chão do servidor é o texto do server.js, rodado.
+
+   Mutantes, com o número que este arquivo deu:
+   1. recuo 3 m menor (js/favela.js): peça a 9,50 m do eixo;
+   2. PISTA [12.6, 18] → [6, 12]: o asfalto muda 2,53 m de altura;
+   3. sem a recusa em `clearOf` (js/paredes.js): 21 coisas dentro;
+   4. sem a exclusão em js/obstaculos.js: 1 031 dentro;
+   5. árvore decidida pelo relevo novo: 61 em lugar novo;
+   6. `antesDaFavela` só até a cerca: erra 20,84 m;
+   7. baú com a cota de baixo: a 0,65 m do chão;
+   8. sem os pisos em `plataformas` (server.js): 5,69 m entre cliente e servidor.
+   ================================================================ */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path');
+const Bots = require('../scripts/bots.js');
+const { mundoReal, importar } = require('./helpers/pve-mundo.js');
+
+const RAIZ = path.join(__dirname, '..');
+const semente = k => (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0;
+/* com torre, cabana ou ruína dentro do morro antes de ele existir (varredura de 3000) */
+const COM_SITIO = [2009336932, 1732074734, 2577816642, 3608476908];
+const Z0 = -38.1, Z1 = 88.4;
+
+let Fav, Par, Ob, CFG;
+before(async () => { [Fav, Par, Ob, { CFG }] = await Promise.all(['favela.js', 'paredes.js', 'obstaculos.js', 'config.js'].map(importar)); });
+
+/* o eixo da pista perto do morro, de meio em meio metro */
+function eixo(t) {
+  const P = t.heightAt.pista.circuito.pontos, l = [];
+  P.forEach((p, i) => { const q = P[(i + 1) % P.length], n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 0.5); if (p.x > 400 && p.z > -140 && p.z < 190) for (let k = 0; k < n; k++) l.push([p.x + (q.x - p.x) * k / n, p.z + (q.z - p.z) * k / n]); });
+  return l;
+}
+/* do lado do morro e a mais de `m` metros do eixo */
+const noMorro = (E, x, z, m = 11.5) => z > Z0 && z < Z1 && x > 440 && E.every(q => Math.hypot(q[0] - x, q[1] - z) > m) && E.some(q => Math.abs(q[1] - z) < 0.5 && x > q[0]);
+/* a grade do relevo de antes, montada aqui */
+function relevoDeAntes(t) {
+  const cel = CFG.WORLD_SIZE / CFG.TERRAIN_SEGS, M = CFG.WORLD_SIZE / 2, no = new Map();
+  const h = (i, j) => { const k = i * 4096 + j; if (!no.has(k)) no.set(k, Math.fround(t.heightAt.pista.altura(-M + i * cel, -M + j * cel))); return no.get(k); };
+  return (x, z) => {
+    const i = Math.floor((x + M) / cel), j = Math.floor((z + M) / cel), u = (x + M) / cel - i, v = (z + M) / cel - j, a = h(i, j), b = h(i, j + 1), c = h(i + 1, j + 1), d = h(i + 1, j);
+    return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  };
+}
+
+describe('Morro do Vagalume: o sítio', () => {
+  it('nada construído a menos de 11,5 m do eixo, e o asfalto na altura de sempre, em 120 sementes', async () => {
+    let perto = Infinity, onde = '', muda = 0;
+    for (let k = 0; k < 120; k++) {
+      const s = k ? semente(k) : 424242, t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt), E = eixo(t), antes = relevoDeAntes(t);
+      for (const p of m.pecas) for (const q of E) {
+        const d = Math.hypot(q[0] - Math.max(p.x0, Math.min(p.x1, q[0])), q[1] - Math.max(p.z0, Math.min(p.z1, q[1])));
+        if (d < perto) { perto = d; onde = `semente ${s}: ${p.parte} ${p.casa || ''} em (${p.x0.toFixed(1)}, ${p.z0.toFixed(1)})`; }
+      }
+      for (let i = 1; i < E.length; i += 3) {
+        const [x, z] = E[i], dx = E[i][0] - E[i - 1][0], dz = E[i][1] - E[i - 1][1], L = Math.hypot(dx, dz) || 1;
+        for (const l of [-5.5, -3, 0, 3, 5.5]) muda = Math.max(muda, Math.abs(t.heightAt(x - dz / L * l, z + dx / L * l) - antes(x - dz / L * l, z + dx / L * l)));
+      }
+    }
+    assert.ok(perto >= 11.5, `${perto.toFixed(2)} m do eixo — ${onde}`);
+    assert.ok(muda < 1e-6, `o asfalto mudou ${(muda * 100).toFixed(1)} cm de altura`);
+  });
+
+  it('fora do morro o relevo é o de antes, e `antesDaFavela` o devolve também dentro', async () => {
+    for (const s of [424242, 1, 777]) {
+      const t = await Bots.createBotTerrain(s), antes = relevoDeAntes(t); let fora = 0, dentro = 0, subiu = 0;
+      for (let x = -547; x < 548; x += 3.7) for (let z = -547; z < 548; z += 3.7) {
+        const a = antes(x, z), longe = x < 440 || z < Z0 - 32 || z > Z1 + 32;
+        if (longe) fora = Math.max(fora, Math.abs(t.heightAt(x, z) - a)); else subiu = Math.max(subiu, t.heightAt(x, z) - a);
+        dentro = Math.max(dentro, Math.abs(t.heightAt.antesDaFavela(x, z) - a));
+      }
+      assert.ok(fora < 1e-6 && dentro < 1e-6, `semente ${s}: mexeu ${fora.toFixed(3)} m fora do morro; antesDaFavela erra ${dentro.toFixed(3)} m`);
+      assert.ok(subiu > 10, `semente ${s}: o morro só subiu ${subiu.toFixed(1)} m`);
+    }
+  });
+
+  it('nada nasce dentro do morro em 304 sementes', async () => {
+    const achou = [];
+    for (let k = 0; k < 304; k++) {
+      const s = k < 4 ? COM_SITIO[k] : semente(k), t = await Bots.createBotTerrain(s), E = eixo(t);
+      const { plano } = Par.construirMundoSolido({ worldSeed: s, heightAt: t.heightAt, slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
+      const o = Ob.construirObstaculos({ worldSeed: s, heightAt: t.heightAt, slopeAt: t.slopeAt, biomeAt: t.biomeAt, noise: (x, z) => t.simplex.noise(x, z), WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, VOLCANO: t.VOLCANO,
+        sitios: plano.sites, WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT });
+      const coisas = [...plano.sites.map(q => [q.type, q.x, q.z]), ...plano.bases.flatMap(b => b.guardas.map(g => ['guarda de base', g.x, g.z])), ...o.arvores.map(q => ['árvore', q.x, q.z]),
+        ...o.pedras.map(q => ['pedra', q.x, q.z]), ...o.cactos.map(q => ['cacto', q.x, q.z]), ...Object.values(o.atracoes).filter(Boolean).map(q => ['atração', q.x, q.z])];
+      for (const [nome, x, z] of coisas) if (noMorro(E, x, z)) achou.push(`${s}: ${nome} (${x.toFixed(0)}, ${z.toFixed(0)})`);
+    }
+    assert.deepEqual(achou.slice(0, 8), [], `${achou.length} coisas dentro do morro`);
+  });
+
+  it('o sorteio do mundo não anda: o morro só tira o que cairia nele', async () => {
+    for (const s of [424242, 1, 2, 777, 20240611]) {
+      const t = await Bots.createBotTerrain(s), semMorro = relevoDeAntes(t); semMorro.pista = t.heightAt.pista;
+      const incl = (x, z, h = semMorro) => Math.hypot(h(x + 0.6, z) - h(x - 0.6, z), h(x, z + 0.6) - h(x, z - 0.6)) / 1.2;
+      const gerar = (heightAt, slopeAt) => {
+        const { plano } = Par.construirMundoSolido({ worldSeed: s, heightAt, slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
+        const o = Ob.construirObstaculos({ worldSeed: s, heightAt, slopeAt, biomeAt: t.biomeAt, noise: (x, z) => t.simplex.noise(x, z), WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, VOLCANO: t.VOLCANO,
+          sitios: plano.sites, WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT });
+        const nome = q => `${q.x.toFixed(3)},${q.z.toFixed(3)},${(q.s || q.r || 0).toFixed(3)}`;
+        return { sitios: plano.sites.map(nome), arvores: o.arvores.map(nome), pedras: o.pedras.map(nome), cactos: o.cactos.map(nome), atracoes: Object.values(o.atracoes).filter(Boolean).map(nome) };
+      };
+      const com = gerar(t.heightAt, t.slopeAt), sem = gerar(semMorro, incl);
+      for (const tipo of Object.keys(sem)) {
+        const A = new Set(com[tipo]), B = new Set(sem[tipo]), novos = com[tipo].filter(q => !B.has(q)), sumiu = sem[tipo].filter(q => !A.has(q));
+        assert.deepEqual(novos, [], `semente ${s}: ${novos.length} de ${tipo} em lugar novo`);
+        const longe = sumiu.filter(q => { const [x, z] = q.split(',').map(Number); return !(x > 440 && z > Z0 - 30 && z < Z1 + 30); });
+        assert.deepEqual(longe, [], `semente ${s}: ${longe.length} de ${tipo} sumiram longe do morro`);
+      }
+    }
+  });
+
+  it('o orçamento, os postos e os baús: cada um no chão do seu andar e fora de parede', async () => {
+    for (const s of [424242, 3, 99999]) {
+      const { t } = await mundoReal(s), m = Fav.montadaDe(t.heightAt), chao = (p, folga = 0.05) => { let y = t.heightAt(p.x, p.z); for (const q of m.pisos) if (p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1) { const k = q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? (p.x - q.x0) / (q.x1 - q.x0) : (p.z - q.z0) / (q.z1 - q.z0)) : q.y; if (k <= p.y + folga && k > y) y = k; } return y; };
+      const proprias = m.pecas.filter(p => !p.movel);
+      assert.ok(proprias.length <= 1100 && m.pisos.length <= 200, `${proprias.length} peças e ${m.pisos.length} pisos`);
+      const tipos = m.guardas.reduce((g, q) => { g[q.tipo] = (g[q.tipo] || 0) + 1; return g; }, {});
+      assert.ok(m.guardas.length >= 32 && tipos.laje >= 12 && tipos.ronda >= 16 && tipos.vigia + tipos.portao >= 4, JSON.stringify(tipos));
+      for (const [i, a] of m.guardas.entries()) for (const b of m.guardas.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) > 3, `dois guardas a menos de 3 m: ${JSON.stringify([a, b])}`);
+      assert.ok(m.moradores.length >= 10 && m.chefe.recuos.length >= 2 && m.baus.length === 3 && new Set(m.baus.map(b => b.chave)).size === 3);
+      for (const p of [...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos]) { const n = m.caminhos.nos[p.no]; assert.ok(n && Math.hypot(n.x - p.x, n.y - p.y, n.z - p.z) < 0.01, 'posto fora do nó dele'); }
+      const S = m.chefe.sala; assert.ok(m.chefe.x > S.x0 && m.chefe.x < S.x1 && m.chefe.z > S.z0 && m.chefe.z < S.z1 && Math.abs(m.chefe.y - S.y) < 0.05);
+      for (const [nome, l, r] of [['posto', [...m.guardas, ...m.moradores, m.chefe, ...m.chefe.recuos], 0.4], ['baú', m.baus, 0.45]]) for (const p of l) {
+        assert.ok(Math.abs(chao(p) - p.y) < 0.1, `semente ${s}: ${nome} a ${(p.y - chao(p)).toFixed(2)} m do chão`);
+        const w = m.pecas.find(b => !b.noCollide && p.y + 0.9 > b.y0 && p.y + 0.15 < b.y1 && Math.hypot(p.x - Math.max(b.x0, Math.min(b.x1, p.x)), p.z - Math.max(b.z0, Math.min(b.z1, p.z))) < r);
+        assert.equal(w, undefined, `semente ${s}: ${nome} dentro de ${w && w.parte}`);
+      }
+      /* a sala do chefe é o piso habitado mais alto do morro, no meio da frente dele */
+      assert.ok(m.casas.every(c => c.uso === 'mansao' || c.andares.every(q => q.y0 < S.y)), 'há casa com andar acima da sala do chefe');
+      assert.ok(Math.abs((S.z0 + S.z1) / 2 - (Z0 + Z1) / 2) < 12, 'a mansão saiu do meio');
+    }
+  });
+
+  it('o servidor pisa em cada piso do morro na mesma altura que o cliente', async () => {
+    const fonte = fs.readFileSync(path.join(RAIZ, 'server.js'), 'utf8'), a = fonte.indexOf('function carregarRegrasDeVeiculo()'), b = fonte.indexOf('/* estado da partida: id (índice da frota');
+    assert.ok(a > 0 && b > a, 'o trecho do sólido mudou de lugar no server.js');
+    const servidor = new Function('require', '__dirname', 'fs', 'path', 'mulberry32', 'match', `let VV = null, MundoNode = null; const frotaCache = new Map(), relevoCache = new Map(), soloCache = new Map(), terrenoCache = new Map();
+      ${fonte.slice(a, b)}; return { carregarRegrasDeVeiculo, frotaDaSemente, soloDaSemente, superficieSob };`);
+    for (const s of [424242, 777]) {
+      const match = {}, S = servidor(require, RAIZ, fs, path, Par.mulberry32, match);
+      await S.carregarRegrasDeVeiculo(); S.frotaDaSemente(s); match.solo = S.soloDaSemente(s); assert.ok(match.solo, 'o servidor não montou o sólido'); match.alturaDoChao = match.solo.heightAt;
+      const t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt); t.platforms.push(...m.pisos);
+      let pior = 0, onde = '', n = 0;
+      for (const q of m.pisos) for (const u of [0.04, 0.3, 0.5, 0.7, 0.96]) for (const v of [0.1, 0.5, 0.9]) {
+        const x = q.x0 + (q.x1 - q.x0) * u, z = q.z0 + (q.z1 - q.z0) * v, y = q.ramp ? q.y0 + (q.y1 - q.y0) * (q.axis === 'x' ? u : v) : q.y;
+        const cliente = t.groundAt(x, z, y - 0.6), dele = S.superficieSob(x, z, Math.max(y, cliente) + 0.02), d = Math.abs(dele - Math.max(y, cliente)); n++;
+        if (d > pior) { pior = d; onde = `(${x.toFixed(1)}, ${z.toFixed(1)}) cliente ${Math.max(y, cliente).toFixed(2)} servidor ${dele.toFixed(2)}`; }
+      }
+      assert.ok(n > 2000 && pior < 0.13, `semente ${s}: ${pior.toFixed(2)} m de diferença em ${onde}`);
+    }
+  });
+});

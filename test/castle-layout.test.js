@@ -817,7 +817,7 @@ describe('Castelo GLB — layout síncrono e worldgen', {
           s.x, s.z, s.suit ? 'suit' : s.army ? 'army' : 'unknown',
           s.floorY === undefined ? null : s.floorY,
         ]),
-        chests: S.chestSpots.map(s => [s.x, s.z]),
+        chests: S.chestSpots.filter(s => s.y === undefined).map(s => [s.x, s.z]),   // os do morro têm cota própria (test/favela-sitio)
       };
     });
 
