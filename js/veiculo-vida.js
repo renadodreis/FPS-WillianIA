@@ -138,10 +138,11 @@ export const QUEIMA_S = 5;
 export const EXPLOSAO = Object.freeze({ raio: 8, max: 110, piso: 10 });
 
 /* teto de dano EM VEÍCULO por atirador por segundo (já com o multiplicador
-   do explosivo). O legítimo mais alto: o foguete direto (1 300); a bala que
-   chegar no mesmo segundo dele não desconta (o foguete já levou o casco quase
-   todo, e o teto não sobe). */
-export const VEICULO_DANO_POR_S = 1300;
+   do explosivo). O legítimo mais alto: foguete direto (1 300, com o ×10 da
+   bazuca) + fuzil no mesmo segundo (~300) = 1 600. Era 1 300 com o ×7,5: com o
+   foguete novo, uma bala no segundo anterior fazia o foguete inteiro ser
+   recusado (medido em test/veiculo-vida-jogo). */
+export const VEICULO_DANO_POR_S = 1600;
 
 const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
