@@ -29,7 +29,7 @@ const ESPIA = `(() => {
   const iv = setInterval(() => { const G = window.__game; if (!G || !G.state) return; clearInterval(iv);
     /* o desenho do morro: ainda faltava quando o carregamento acabou? e quanto cada quadro gastou nele */
     const D = G.Structures.favela.desenho, f = D.adiantar, M = R.morro = { faltava: D.falta, fatias: [], naEntrada: null };
-    D.adiantar = ms => { const t = performance.now(), falta = f.call(D, ms); M.fatias.push(performance.now() - t); return falta; };
+    D.adiantar = ms => { if (window.__lento && !G.state.started) return true; const t = performance.now(), falta = f.call(D, ms); M.fatias.push(performance.now() - t); return falta; };
     const S = G.state; let v = S.started;
     Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = performance.now(); v = x; } }); }, 5);
 })();`;
@@ -117,5 +117,30 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     await play(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const r = await play(foraDoLugar); t.diagnostic(`${r.malhas} malhas à vista`);
     assert.ok(r.malhas > 250, 'cenário: a cena não está montada'); assert.deepEqual(r.erradas, []);
+  });
+
+  /* celular lento, clique no instante em que o botão solta: 1 s depois o jogo entra com o morro por montar. Ele acaba no
+     primeiro quadro de jogo, e a tinta e os programas dele só subiam quando o jogador o via, a 445 m dali: 5,31 milhões de
+     pixels e 2 programas de uma vez, no meio da luta. Âncoras: o que o WebGL recebe e o `linkProgram` */
+  it('quem entra antes de o morro ficar pronto não paga por ele na primeira vista', async t => {
+    await p.evaluateOnNewDocument('window.__lento = true');
+    await p.goto(`http://localhost:${h.port}/?tier=alto`, { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled")', { timeout: 120000, polling: 'mutation' });
+    const noMenu = await play(() => { document.getElementById('btnNew').click(); return window.__game.Structures.favela.desenho.falta; });
+    await p.waitForFunction('window.__solo.comecou > 0 && !window.__game.Structures.favela.desenho.falta', { timeout: 20000 });
+    await sleep(2500);
+    const r = await play(async () => {
+      const G = window.__game, MP = window.__MP, grupo = G.Structures.favela.desenho.malhas, pai = grupo[0].parent, gl = MP.renderer.getContext(), S = window.__solo;
+      const quadros = n => new Promise(ok => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : ok()); f(); });
+      for (const q of grupo) pai.remove(q);                                              // o resto do que se vê dali sobe antes, sem ele
+      MP.player.pos.set(440, MP.groundAt(440, 22.5, 999), 22.5); MP.camera.rotation.set(0, -Math.PI / 2, 0); await quadros(60);
+      const nomes = ['texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D']; let px = 0; const links = S.links.length;
+      for (const n of nomes) { const f = gl[n], k = n.endsWith('3D') ? 5 : 4; gl[n] = function (...a) { const im = a[a.length - 1]; px += im && im.width ? im.width * im.height : (a[k] || 0) * (a[k + 1] || 0) * (k === 5 ? a[7] || 0 : 1); return f.apply(this, a); }; }
+      pai.add(...grupo); await quadros(4); for (const n of nomes) delete gl[n];
+      return { Mpx: +(px / 1e6).toFixed(2), links: S.links.length - links, visiveis: grupo.filter(m => m.visible).length, pausado: G.state.paused };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(noMenu && !r.pausado && r.visiveis >= 3, `cenário: ${JSON.stringify({ noMenu, ...r })}`);
+    assert.equal(r.links, 0, 'programa ligado na primeira vista do morro'); assert.ok(r.Mpx < 0.5, `${r.Mpx} milhões de pixels de textura na primeira vista do morro`);
   });
 });

@@ -764,6 +764,14 @@ function montarOMorro() {
   if (faltava) for (const m of D.malhas) prewarm.schedule(m);
   D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
 }
+/* NA PARTIDA. Quem entrou antes do fim (celular lento, clique no instante em que o botão solta) leva
+   o resto no primeiro quadro, e a tinta e os programas sobem ali mesmo: subiam na primeira vista do
+   morro, com o jogador já lutando (5,3 milhões de pixels de uma vez no PC, 2,2 no celular) */
+function morroDoQuadro() {
+  const D = Structures.favela.desenho, faltava = D.falta;
+  D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
+  if (faltava && !D.falta) for (const m of D.malhas) prewarm.warm(m);
+}
 /* JOGAR SOLO NO INSTANTE EM QUE O BOTÃO SOLTA: o aquecimento do menu ainda não tinha
    acabado, e o resto (16 a 32 programas no PC, 30 no celular) ligava nos primeiros 7 s de
    jogo. O clique fica guardado até a fila do solo esvaziar, por no máximo 1 s, com o menu
@@ -5252,7 +5260,7 @@ function tick(forceDt) {
   Amb.update(dt, t);
   Water.update(t);
   Volcano.update(dt, t);
-  Structures.favela.desenho.update(camera, Env.nightK, Env.goldenK, XR.presenting);
+  morroDoQuadro();
 
   /* áudio: listener na câmera (sai barato — parado não reagenda nada) + clima */
   SFX.updateListener();
