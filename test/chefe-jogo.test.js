@@ -103,7 +103,7 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
       const fuzil = C.trofeu.noChao, itens = G.Pickups.actives().filter(i => i.premio), piso = [];
       MP.scene.updateMatrixWorld(true); const malhas = []; MP.scene.traverseVisible(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.geometry.isInstancedBufferGeometry && o.name !== 'fuzilDeOuro') malhas.push(o); });
       for (const p of [fuzil, ...itens.map(i => i.root.position)]) { raio.set(new MP.THREE.Vector3(p.x, pe.y + 1.4, p.z), baixo); raio.far = 9; const q = raio.intersectObjects(malhas, false).find(q => q.distance > 1.1); piso.push({ corpo: Math.hypot(p.x - pe.x, p.z - pe.z), piso: q ? pe.y + 1.4 - q.distance - pe.y : -9 }); }
-      out.piso = piso; out.tipos = itens.map(i => i.type).sort(); out.fuzil = C.trofeu.malha.visible;
+      out.piso = piso; out.tipos = itens.map(i => i.type).sort(); out.soltos = G.Pickups.actives().filter(i => !i.premio && Math.hypot(i.root.position.x - pe.x, i.root.position.z - pe.z) < 8).map(i => i.type); out.fuzil = C.trofeu.malha.visible;
       out.lido = await K.lido(9); out.missao = K.texto('missionText');
       const bolsa = () => ({ colete: P.armor, kits: G.inventory.medkits, bala: G.arsenal[0].reserve }), tinha = bolsa();
       for (const p of [...itens.map(i => i.root.position.clone()), { ...fuzil }]) { K.por(p.x, pe.y, p.z); K.ate(0.8); }
@@ -111,7 +111,7 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.morto && r.fuzil); assert.deepEqual(r.tipos, ['ammo', 'colete3', 'med']); assert.equal(r.pontos, 100 + 2500 + 1500, 'abate, chefe e missão');
+    assert.ok(r.morto && r.fuzil); assert.deepEqual(r.tipos, ['ammo', 'colete3', 'med']); assert.deepEqual(r.soltos.filter(t => t !== 'ammo'), [], 'além do prêmio, ele largou item de soldado'); assert.equal(r.pontos, 100 + 2500 + 1500, 'abate, chefe e missão');
     for (const p of r.piso) assert.ok(p.corpo > 1 && p.corpo < 6 && Math.abs(p.piso) < 0.15, `caiu a ${p.corpo.toFixed(1)} m dele, com o piso a ${p.piso.toFixed(2)} m`);
     assert.ok(r.lido['O CHEFE CAIU'] >= 2, `o aviso ficou ${r.lido['O CHEFE CAIU']} s`); assert.ok(r.lido['MISSÃO CONCLUÍDA'] >= 2); assert.match(r.missao, /Mundo livre/);
     assert.equal(r.ganhou.colete, 150); assert.equal(r.ganhou.kits, 2); assert.ok(r.ganhou.bala >= 90 + 45 && !r.sobrou); assert.deepEqual(r.arma, ['FUZIL DE OURO', 45, 31]); assert.ok(r.lista, 'a lista de armas não o diz');

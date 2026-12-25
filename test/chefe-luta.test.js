@@ -204,7 +204,8 @@ describe('O dono do morro', () => {
   });
 
   it('fora do solo ele não existe: nada desenha, nada avisa, a barra e o marcador ficam apagados', async () => {
-    const P = await palco(); P.ativo = false; P.em(PORTA); const n = P.avisos.length; P.andar(3, null);
-    assert.ok(!P.C.acordado()); assert.equal(P.avisos.length, n); assert.ok(!P.registros[0].ativo() && !P.bosses[0].alive && P.C.malhas.every(m => !m.visible));
+    const P = await palco(); P.ativo = false; P.em(PORTA); P.andar(3, null);
+    assert.ok(!P.C.acordado()); assert.deepEqual(P.avisos.filter(a => a.canal !== 'morro'), []);      // a guarnição, aqui, segue ligada e conta quantos faltam
+    assert.ok(!P.registros[0].ativo() && !P.bosses[0].alive && P.C.malhas.every(m => !m.visible));
   });
 });
