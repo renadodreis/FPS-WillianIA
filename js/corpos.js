@@ -648,7 +648,7 @@ function criar(scene, csmMat) {
       if (especies[especie]) return especies[especie];
       return noSeed(() => {
         const base = montarCorpo(especie), g = instanciada(base);
-        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null, miudas: null, chefe: null, trechos: base.userData.trechos, inicio: 0, fim: 0 };
+        const E = { lista: [], uCorpos: { value: null }, dados: null, linhas: 0, malha: null, miudas: null, chefe: null, trechos: base.userData.trechos, inicio: 0, fim: 0, naTela: 0, comSombra: 0 };
         const mat = new THREE.MeshStandardMaterial();
         mat.name = 'corpoDeInimigo';
         if (csmMat) csmMat(mat);
@@ -660,9 +660,11 @@ function criar(scene, csmMat) {
         sombra.customProgramCacheKey = () => 'inimigosSombra';
         const m = E.malha = new THREE.Mesh(g, mat);
         m.name = 'inimigos:' + especie; m.frustumCulled = false; m.visible = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = sombra;
-        // a sombra é do contorno: fivela e dedo não chegam a um texel dela
-        m.onBeforeShadow = () => g.setDrawRange(E.inicio, E.trechos.contorno - E.inicio);
-        m.onAfterShadow = () => g.setDrawRange(E.inicio, E.fim - E.inicio);
+        /* a sombra é do contorno, e só de quem está perto (as primeiras linhas): fivela e
+           dedo não chegam a um texel dela, e a de um homem a 45 m são dois pixels. Com a
+           guarnição do morro à vista eram 111 mil triângulos por cascata */
+        m.onBeforeShadow = () => { g.setDrawRange(E.inicio, E.trechos.contorno - E.inicio); g.instanceCount = E.comSombra; };
+        m.onAfterShadow = () => { g.setDrawRange(E.inicio, E.fim - E.inicio); g.instanceCount = E.naTela; };
         if (E.trechos.miuda > E.trechos.contorno) {     // o segundo comando, só quando há gente de perto E de longe
           E.miudas = new THREE.Mesh(instanciada(base), mat);
           E.miudas.name = 'miudas:' + especie; E.miudas.frustumCulled = false; E.miudas.visible = false; E.miudas.receiveShadow = true;
@@ -694,7 +696,7 @@ function criar(scene, csmMat) {
     function trechos(E, n, pertos, executivo, chefe) {
       const T = E.trechos, juntas = pertos === n, g = E.malha.geometry;
       E.inicio = executivo ? T.chefe : T.executivo; E.fim = juntas ? T.miuda : T.contorno;
-      g.instanceCount = n + chefe; g.setDrawRange(E.inicio, E.fim - E.inicio);
+      E.comSombra = pertos + chefe; g.instanceCount = E.naTela = n + chefe; g.setDrawRange(E.inicio, E.fim - E.inicio);
       if (E.miudas) { E.miudas.visible = pertos > 0 && !juntas; E.miudas.geometry.instanceCount = pertos + chefe; }
       if (E.chefe) { E.chefe.visible = chefe > 0; E.chefe.geometry.setDrawRange(0, executivo ? T.chefe : T.gente); }      // com Executivo à vista, o rosto e as mãos já vão no comando de todos
     }

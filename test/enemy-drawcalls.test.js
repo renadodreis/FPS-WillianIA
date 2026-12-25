@@ -64,8 +64,8 @@ describe('Inimigos — um comando de desenho por espécie', { skip: !CHROME && '
       const raiz = S.children.find(o => o.name === 'inimigos');
       const vis = new Map(); S.children.forEach(c => { vis.set(c, c.visible); if (c !== raiz && !c.isLight) c.visible = false; });
       R.shadowMap.enabled = false; R.info.autoReset = true;
-      const grupos = { soldado: G.Enemies.list.filter(e => !e.heavy), robo: G.Enemies.list.filter(e => e.heavy), esqueleto: G.Skeletons.list, zumbi: G.Night.list.filter(c => !c.ghost) };
-      const todos = Object.values(grupos).flat();
+      const dono = G.Chefe.e, grupos = { soldado: G.Enemies.list.filter(e => !e.heavy && e !== dono), robo: G.Enemies.list.filter(e => e.heavy), esqueleto: G.Skeletons.list, zumbi: G.Night.list.filter(c => !c.ghost) };
+      const todos = [...Object.values(grupos).flat(), dono];
       const conta = (lista, atras) => {
         todos.forEach(e => { e.group.visible = false; });
         lista.forEach((e, i) => { e.group.visible = true; e.group.position.set((i % 9 - 4) * 1.1, 0, -Math.floor(i / 9) * 1.5 + (atras ? 60 : 0)); });
@@ -75,9 +75,9 @@ describe('Inimigos — um comando de desenho por espécie', { skip: !CHROME && '
       };
       const fundo = conta([]).calls, custo = {};
       for (const k in grupos) { const c = conta(grupos[k]); custo[k] = { n: grupos[k].length, calls: c.calls - fundo, tris: c.tris }; }
-      const tudo = conta(todos), atras = conta(todos, true);
+      const tudo = conta(todos.filter(e => e !== dono)), comDono = conta(todos), atras = conta(todos, true);
       S.children.forEach(c => { c.visible = vis.get(c); }); R.shadowMap.enabled = true;
-      return { semente, custo, tudo: tudo.calls - fundo, atras: atras.calls - fundo, malhas: raiz.children.length,
+      return { semente, custo, tudo: tudo.calls - fundo, dono: { calls: comDono.calls - tudo.calls, tris: comDono.tris - tudo.tris }, atras: atras.calls - fundo, malhas: raiz.children.length,
         semCsm: raiz.children.filter(m => !G.csmDebug.hasMaterial(m.material)).length, sombra: raiz.children.every(m => m.castShadow && m.customDepthMaterial),
         glb: performance.getEntriesByType('resource').map(e => e.name).filter(n => /Guardiao|skeleton\.v1/.test(n)) };
     });
@@ -91,6 +91,12 @@ describe('Inimigos — um comando de desenho por espécie', { skip: !CHROME && '
       assert.ok(c.tris > c.n * 1000, `pré-condição: ${c.tris} triângulos na tela`);
     }
     assert.equal(r.tudo, 4, `os quatro tipos juntos custam ${r.tudo}`);
+  });
+  /* o dono do morro (js/chefe.js, 25/12) é um só no mapa: as peças dele saem num comando
+     próprio, e só com ele à vista. A gente comum não paga por elas */
+  it('o dono do morro à vista: mais 1 comando, com um soldado e menos de 2 mil triângulos dele', () => {
+    const dele = r.dono.tris - r.custo.soldado.tris / r.custo.soldado.n;
+    assert.equal(r.dono.calls, 1); assert.ok(dele > 1000 && dele < 2000, `${dele} triângulos só dele`);
   });
   it('atrás da câmera, zero', () => assert.equal(r.atras, 0));
   it('recebem o sol das cascatas e projetam a própria pose na sombra', () => {

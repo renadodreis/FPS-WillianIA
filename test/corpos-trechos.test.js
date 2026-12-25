@@ -97,6 +97,14 @@ describe('Corpo em trechos: o que vai para a placa', () => {
     assert.equal(pagos(), antes); assert.equal(g.instanceCount, 2);
     assert.ok(!E.miudas.castShadow);
   });
+  it('de longe ninguém faz sombra: só as linhas de quem está perto vão ao mapa dela', () => {
+    cena([[S, LONGE], [S, PERTO], [S, LONGE], [S, 20]]);
+    const g = E.malha.geometry, antes = pagos();
+    E.malha.onBeforeShadow(); assert.equal(g.instanceCount, 2, 'mandou a sombra de quem está a mais de 45 m'); E.malha.onAfterShadow();
+    assert.equal(g.instanceCount, 4); assert.equal(pagos(), antes);
+    cena([[S, LONGE], [S, LONGE]]);
+    E.malha.onBeforeShadow(); assert.equal(g.instanceCount, 0); E.malha.onAfterShadow(); assert.equal(g.instanceCount, 2);
+  });
   it('sem as miúdas o contorno recua menos de um pixel a 45 m: ninguém fica mais fino de longe', () => {
     let pior = 0, onde = '', falta = 0, total = 0;
     for (const [roupa, mira] of [[S, 0], [S, 1], [S | COLETE | MOCHILA, 1]]) {
