@@ -809,18 +809,20 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
     return { tinta, pecas };
   });
 
-  // postes nas calçadas da avenida e da transversal (coordenadas locais da cidade)
-  const eo = CityLayout.CITY_CONST.SIDEWALK_W + 0.5, postes = [];
+  // postes nas calçadas da avenida e da transversal (coordenadas locais da
+  // cidade); o que cairia dentro de um prédio não nasce: havia um na sala do lote 3
+  const eo = CityLayout.CITY_CONST.SIDEWALK_W + 0.5, plantas = CityLayout.LOTS.map(l => CityLayout.footprintRect(l));
+  const postes = [], poste = p => { if (!plantas.some(r => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1)) postes.push(p); };
   const nasCalcadas = r => {
     if (r.x1 - r.x0 > r.z1 - r.z0) {
       for (let x = r.x0 + 4; x < r.x1 - 2; x += 13) {
-        postes.push({ x, z: r.z0 - eo, hz: 0.7, hx: 0 });
-        postes.push({ x, z: r.z1 + eo, hz: -0.7, hx: 0 });
+        poste({ x, z: r.z0 - eo, hz: 0.7, hx: 0 });
+        poste({ x, z: r.z1 + eo, hz: -0.7, hx: 0 });
       }
     } else {
       for (let z = r.z0 + 4; z < r.z1 - 2; z += 13) {
-        postes.push({ x: r.x0 - eo, z, hx: 0.7, hz: 0 });
-        postes.push({ x: r.x1 + eo, z, hx: -0.7, hz: 0 });
+        poste({ x: r.x0 - eo, z, hx: 0.7, hz: 0 });
+        poste({ x: r.x1 + eo, z, hx: -0.7, hz: 0 });
       }
     }
   };
