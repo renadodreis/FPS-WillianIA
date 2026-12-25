@@ -1184,6 +1184,17 @@
       const d = drops.get(id);
       if (d) { MP.scene.remove(d.g); disposeGroup(d.g); drops.delete(id); }
     }
+    /* some da tela só quando o servidor diz de quem é: recusado, ele sumia só para
+       quem tentou pegar. E a resposta que a rede ruim perdeu se pede de novo (o
+       servidor repete os itens, como no baú): ele sumia do chão e não entrava na bolsa */
+    function pedirDrop(id, dr, vezes) {
+      dr.pedido = true;
+      socket.timeout(2000).emit('takeDrop', { id }, (err, res) => {
+        if (!err && res && res.ok) { removeDrop(id); applyItems(res.items, 'loot recuperado'); }
+        else if (err && vezes) pedirDrop(id, dr, vezes - 1);
+        else setTimeout(() => { dr.pedido = false; }, 600);
+      });
+    }
     for (const d of INIT.drops || []) spawnDrop(d.id, d.pos);
 
     /* =============== BOSS — golem sincronizado =============== */
@@ -2503,15 +2514,7 @@
       for (const [id, dr] of drops) {
         dr.box.rotation.y += dt * 2;
         if (S.phase === 'PLAY' && !MP.player.dead &&
-            !dr.pedido && dr.g.position.distanceToSquared(MP.player.pos) < 2.2 * 2.2) {
-          /* some da tela só quando o servidor diz de quem é: recusado, ele sumia
-             só para quem tentou pegar */
-          dr.pedido = true;
-          socket.timeout(2000).emit('takeDrop', { id }, (err, res) => {
-            if (!err && res && res.ok) { removeDrop(id); applyItems(res.items, 'loot recuperado'); }
-            else setTimeout(() => { dr.pedido = false; }, 600);
-          });
-        }
+            !dr.pedido && dr.g.position.distanceToSquared(MP.player.pos) < 2.2 * 2.2) pedirDrop(id, dr, 2);
       }
 
       /* C8 (docs/mobile/criterio-aaa.md): o botão USAR do toque aparece com um

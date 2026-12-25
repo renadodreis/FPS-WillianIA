@@ -1946,11 +1946,13 @@ io.on('connection', socket => {
     if (typeof cb !== 'function') return;
     const p = players.get(socket.id);
     const drop = d && match.drops.get(d.id);
-    if (!p || !p.alive || !drop || drop.taken) return cb({ ok: false });
+    if (!p || !p.alive || !drop) return cb({ ok: false });
+    if (drop.taken === socket.id) return cb({ ok: true, items: drop.items });   // a resposta se perdeu, como no openChest
+    if (drop.taken) return cb({ ok: false });
     // só pega se está perto de verdade (anti "aspirador" de loot à distância)
     const dx = p.pos[0] - drop.pos[0], dz = p.pos[2] - drop.pos[2];
     if (dx * dx + dz * dz > 12 * 12) return cb({ ok: false });
-    drop.taken = true;
+    drop.taken = socket.id;
     io.emit('dropTaken', { id: d.id });
     cb({ ok: true, items: drop.items });
   });

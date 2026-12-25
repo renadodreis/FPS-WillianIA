@@ -38,12 +38,12 @@ async function entra(t, porta) {
   const s = io(`http://localhost:${porta}`, { transports: ['websocket'] }); t.after(() => s.close());
   return { s, init: await new Promise(r => s.once('init', r)) };
 }
-async function partida(t, env) {
-  const porta = await servidor(t, env), a = await entra(t, porta), b = await entra(t, porta);
-  a.s.emit('hello', { nick: 'A' }); b.s.emit('hello', { nick: 'B' });
-  const comeca = Promise.all([ouvir(a, 'matchStart'), ouvir(b, 'matchStart')]);
+async function partida(t, env, trio) {
+  const porta = await servidor(t, env), a = await entra(t, porta), b = await entra(t, porta), c = trio && await entra(t, porta), todos = [a, b, c].filter(Boolean);
+  todos.forEach((q, i) => q.s.emit('hello', { nick: 'ABC'[i] }));
+  const comeca = Promise.all(todos.map(q => ouvir(q, 'matchStart')));
   await pede(a, 'claimHost', { code: 'QA123' }); a.s.emit('requestStart'); await comeca;
-  return { porta, a, b };
+  return { porta, a, b, c };
 }
 /* o jogador em (x, y, z), na pose que o servidor aceita; 350 ms: o intervalo entre dois baús */
 const vai = async (c, x, y, z) => { c.s.emit('state', { pos: [x, y, z], rotY: 0 }); await sleep(350); };
@@ -80,6 +80,14 @@ describe('Baús da partida no servidor', () => {
     await vai(a, bau.x + 40, bau.y, bau.z); const longe = await pede(a, 'openChest', { key: bau.key });      // na rede engasgada ele segue andando
     assert.ok(um.ok && um.items.length); assert.deepEqual([dois, longe], [um, um]); assert.deepEqual(outro, { ok: false, opened: true }); assert.equal(avisos, 1, 'os outros ouviram que ele abriu mais de uma vez');
     const c = await entra(t, porta); assert.deepEqual(c.init.openedChests, [bau.key], 'quem entra depois recebe a lista de chaves');
+  });
+
+  it('o espólio de quem morreu também: quem o pegou leva os mesmos itens de novo, e os outros, nada', async t => {
+    const { a, b, c } = await partida(t, {}, true), p = a.init.baus.find(x => x.key.startsWith('c')), dado = [{ type: 'weapon', weapon: 6, ammo: 10 }, { type: 'med' }];
+    await sleep(1000); for (const [q, d] of [[a, 0], [b, 2], [c, 4]]) await vai(q, p.x + d, p.y, p.z);      // 1 s: da nave até aqui é longe
+    const caiu = ouvir(b, 'dropSpawn'); a.s.emit('deathDrop', { items: dado }); a.s.emit('died', { cause: { type: 'environment' } });
+    const { id } = await caiu, R = [await pede(b, 'takeDrop', { id }), await pede(b, 'takeDrop', { id }), await pede(c, 'takeDrop', { id })];
+    assert.deepEqual(R.map(r => r.ok), [true, true, false]); assert.deepEqual(R[1].items, R[0].items); assert.equal(R[0].items.length, 2);
   });
 
   it('com a cidade destruída, o baú da Torre abre no chão onde caiu, e não onde era o telhado', async t => {
