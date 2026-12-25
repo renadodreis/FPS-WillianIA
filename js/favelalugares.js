@@ -7,11 +7,13 @@
 import { E, clamp, sorteio } from './favelaobra.js';
 import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao } from './favelaatlas.js';
+import { MURO_NOBRE } from './favelaparede.js';
+import { bandeirinhas } from './favelaenfeites.js';
 
 const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
 
-export function lugares(K) { salaDoChefe(K); baile(K); mirante(K); muroNobre(K); pichacoes(K); }
+export function lugares(K) { salaDoChefe(K); cobertura(K); baile(K); mirante(K); muroNobre(K); pichacoes(K); }
 
 /* lâmpada pendurada: uma gota de três triângulos (são centenas) */
 export function bulbo(o, [x, y, z], e) { o.cilindro(x, z, 0.0, 0.052, y - 0.14, y - 0.03, 3, e, { fase: x * 7, tampa: null }); }
@@ -66,6 +68,27 @@ function lustre(K, o, x, teto, z) {
   }
 }
 
+/* ---------------- a cobertura do chefe: heliponto em cima do quiosque, luz pendurada e o bar servido ---------------- */
+function cobertura(K) {
+  const c = K.casas.find(q => q.uso === 'mansao'), da = p => K.pecas.find(q => q.parte === p && q.casa === c.id && q.y0 > c.laje - 0.1), t = c && K.pecas.find(q => q.parte === 'laje' && q.casa === c.id && q.y0 > c.laje + 1), bar = c && da('balcao');
+  if (!t) return;
+  const zc = (t.z0 + t.z1) / 2, o = K.casca[K.B(zc)], m = K.miudo[K.B(zc)], tanque = da('caixadagua'), livre = tanque ? tanque.z0 : t.z1, r = Math.min(2.9, (livre - t.z0) / 2 - 0.1), hx = (t.x0 + t.x1) / 2 - 0.4, hz = t.z0 + r + 0.1;
+  o.face('T', t.y1 + 0.006, hx - r, hx + r, hz - r, hz + r, E(P.SOBRE + P.CONCRETO, 0x6d6a66, { luz: 0.35, tr: T.RENTE }), uvDaArte('heliponto'));
+  // cordão na volta do quiosque e três pendentes em cima do balcão
+  const y = t.y0 - 0.06, q = [[t.x0 + 0.1, t.z0 + 0.1], [t.x0 + 0.1, t.z1 - 0.1], [t.x1 - 0.1, t.z1 - 0.1], [t.x1 - 0.1, t.z0 + 0.1]];
+  for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4]; cordao(K, m, [a[0], y, a[1]], [b[0], y, b[1]], 0.32, 1.0, quente); }
+  for (const [x, z] of [[t.x0 + 2, zc - 2], [t.x0 + 2, zc + 2.4], [t.x1 - 2, zc]]) K.lampadas.push({ x, y: y - 0.4, z, cor: [1, 0.66, 0.32], raio: 6.5, forca: 1.1 });
+  if (bar) {
+    const x = (bar.x0 + bar.x1) / 2, copo = E(P.LISO, 0xdfe9ec, { tr: T.POLIDO }), VIDROS = [0x2f6b3a, 0x8a5a1c, 0x7a1f1f, 0x3a5f8a, 0xb98a2c];
+    for (const z of [bar.z0 + 0.5, (bar.z0 + bar.z1) / 2, bar.z1 - 0.5]) { K.fios.push(x, y + 0.06, z, x, y - 0.75, z); m.cilindro(x, z, 0.17, 0.03, y - 0.95, y - 0.75, 6, E(P.LISO, 0x2b2e32), { tampa: null }); m.cilindro(x, z, 0, 0.09, y - 1.02, y - 0.92, 5, E(P.LISO, 0xffc27a, { luz: 1 }), { tampa: null }); K.halos.push(x, y - 1.0, z, 1, 0.68, 0.32, 0.9); }
+    for (let i = 0; i < 7; i++) { const a = x + 0.35 + (i % 2) * 0.16, z = bar.z0 + 0.35 + i * 0.36; m.cilindro(a, z, 0.045, 0.045, bar.y1, bar.y1 + 0.20, 5, E(P.LISO, VIDROS[i % 5], { tr: T.POLIDO }), { tampa: null }); m.cilindro(a, z, 0.045, 0.014, bar.y1 + 0.20, bar.y1 + 0.32, 5, E(P.LISO, VIDROS[i % 5], { tr: T.POLIDO })); }
+    for (const z of [0.5, 0.75, 1.6, 2.2]) m.cilindro(bar.x0 + 0.22, bar.z0 + z, 0.03, 0.045, bar.y1, bar.y1 + 0.12, 5, copo, { tampa: null });
+  }
+  // fita de luz debaixo da laje, na volta da casa: é o risco que se vê da estrada
+  const f0 = c.laje - 0.24, luz = E(P.LISO, 0xffd9a0, { luz: 0.8, tr: T.RENTE });
+  for (const [l, f, a, b] of [['O', c.x0 - 0.012, c.z0, c.z1], ['N', c.z0 - 0.012, c.x0, c.x1], ['S', c.z1 + 0.012, c.x0, c.x1]]) o.face(l, f, a, b, f0 - 0.05, f0, luz);
+}
+
 /* ---------------- o baile do alto do norte ---------------- */
 function baile(K) {
   const q = K.montada.marcos && K.montada.marcos.baile, t = K.moveis.find(m => m.tipo === 'trelica');
@@ -78,6 +101,29 @@ function baile(K) {
   for (let i = 0; i < 6; i++) K.lampadas.push({ x: q.x0 + 3 + (i % 3) * 5, y: q.y + 4.2, z: t.z + 3.5 + Math.floor(i / 3) * 5.5, cor: CORES[(i * 3) % 4], raio: 6.5, forca: 1.5 });
   // cordões da treliça até o muro da mansão, por cima de todo mundo
   const muro = K.pecas.find(p => p.parte === 'muro' && Math.abs(p.z1 - q.z1) < 12 && p.x1 - p.x0 > 4 && p.z0 > q.z0), zf = muro ? muro.z0 : q.z1 + 7.8, alto = muro ? muro.y1 + 0.4 : t.y + 3.4;
+  // o globo de espelho no meio da treliça
+  const g = [t.x, y - 0.75, t.z + 0.35], esp = E(P.XADREZ, 0xb8c4cc, { tr: T.METAL, luz: 0.25 }); o.cilindro(g[0], g[2], 0.05, 0.26, g[1] - 0.26, g[1], 9, esp, { tampa: null }); o.cilindro(g[0], g[2], 0.26, 0.05, g[1], g[1] + 0.26, 9, esp, { tampa: null }); K.fios.push(g[0], g[1] + 0.2, g[2], g[0], y, g[2]); K.halos.push(...g, 0.8, 0.9, 1, 1.6);
+  // a mesa do DJ: dois pratos, o misturador, o computador e o painel aceso na frente
+  const dj = K.pecas.find(p => p.parte === 'mesadesom');
+  if (dj) {
+    const m = K.miudo[K.B(dj.z0)], cx = (dj.x0 + dj.x1) / 2, cz = (dj.z0 + dj.z1) / 2, h = dj.y1, aco = E(P.LISO, 0x9aa3a8, { tr: T.METAL }), preto = E(P.LISO, 0x101114);
+    for (const d of [-0.5, 0.5]) { m.caixa({ x0: cx + d - 0.22, x1: cx + d + 0.22, y0: h, y1: h + 0.07, z0: cz - 0.2, z1: cz + 0.2 }, aco); m.cilindro(cx + d, cz, 0.17, 0.17, h + 0.07, h + 0.09, 10, preto); m.cilindro(cx + d, cz, 0.05, 0.05, h + 0.09, h + 0.095, 6, E(P.LISO, d > 0 ? 0xff3bd0 : 0x19e0ff, { luz: 0.8 })); }
+    m.caixa({ x0: cx - 0.18, x1: cx + 0.18, y0: h, y1: h + 0.09, z0: cz - 0.18, z1: cz + 0.18 }, preto); m.caixa({ x0: cx - 0.16, x1: cx + 0.16, y0: h + 0.09, y1: h + 0.34, z0: cz - 0.2, z1: cz - 0.18 }, preto); m.face('S', cz - 0.175, cx - 0.15, cx + 0.15, h + 0.11, h + 0.32, E(P.LISO, 0x38d0e8, { luz: 0.7, tr: T.SEMPRE }));
+    const w = (dj.x1 - dj.x0) / 2 - 0.04; o.face('S', dj.z1 + 0.01, cx - w, cx + w, h - 0.40, h - 0.40 + w * 2 * 88 / 448, E(P.LETREIRO, 0xffffff, { luz: 1, tr: T.PISCA }), uvDaArte('BAILE'));
+  }
+  // a barraca do churrasquinho: o balcão aceso para a pista e o toldo listrado
+  const b = K.pecas.find(p => p.parte === 'barraca');
+  if (b) {
+    const c = K.casca[K.B(b.z0)], y0 = Math.max(b.y0, K.heightAt(b.x0, (b.z0 + b.z1) / 2)), yt = b.y1 - 0.12, tol = E(P.LISTRA, 0xc8321f, { ao0: 0.9, tr: T.GIRA }), av = 0.95, za = b.z0 + 0.1, zb = b.z1 - 0.1;
+    c.face('O', b.x0 - 0.012, za, zb, y0 + 0.02, y0 + 2.0, E(P.LETREIRO, 0xffffff, { luz: 0.8, tr: T.RENTE }), uvDaArte('barraca'));
+    for (const s of [0, 1]) { const A = [b.x0, yt, za], B = [b.x0, yt, zb], C = [b.x0 - av, yt - 0.34, zb], D = [b.x0 - av, yt - 0.34, za]; if (s) c.quad(A, B, C, D, tol); else c.quad(B, A, D, C, tol, null, true); }
+    for (const z of [za, zb]) K.fios.push(b.x0 - av, yt - 0.34, z, b.x0, yt - 0.7, z);
+    for (let i = 0; i < 7; i++) { const p = [b.x0 - av, yt - 0.36, za + (zb - za) * (i + 0.5) / 7]; bulbo(c, p, E(P.LISO, 0xffc27a, { luz: 0.9 })); K.halos.push(p[0], p[1] - 0.08, p[2], 1, 0.68, 0.32, 0.5); }
+    K.lampadas.push({ x: b.x0 - 0.8, y: yt - 0.3, z: (za + zb) / 2, cor: [1, 0.66, 0.34], raio: 5.5, forca: 1.2 });
+  }
+  for (const f of K.moveis) if (f.tipo === 'carrocinha') { K.halos.push(f.x, f.y + 1.75, f.z, 1, 0.72, 0.36, 1.2); K.lampadas.push({ x: f.x, y: f.y + 1.9, z: f.z, cor: [1, 0.7, 0.36], raio: 4.5, forca: 1 }); }
+  // bandeirinha de um lado a outro da pista de dança
+  [0.30, 0.62].forEach((k, i) => { const z = q.z0 + (q.z1 - q.z0) * k; bandeirinhas(K, K.miudo[K.B(z)], [q.x0 + 0.2, alto - 0.2 + i * 0.3, z - 1], [q.x1 - 0.2, alto + 0.5 - i * 0.3, z + 1.2], 0.9, i); });
   [-3.7, 0, 3.7].forEach((d, i) => cordao(K, K.miudo[K.B(t.z)], [t.x + d, y, t.z], [clamp(t.x + d * 1.5 - 3, q.x0 + 0.4, q.x1 - 0.4), alto, zf], 1.1, 1.1, k => [HEX[(k + i) % 4], CORES[(k + i) % 4]]));
 }
 
@@ -107,7 +153,7 @@ function muroNobre(K) {
     for (const [l, f] of [['O', m.x0 - 0.012], ['L', m.x1 + 0.012]]) for (let z = m.z0 + 1.2 + r() * 2; z < m.z1 - 4; z += 5 + r() * 4) {
       const larg = 2.6 + r() * 1.2, zc = z + larg / 2, px = l === 'O' ? f - 0.3 : f + 0.3;
       if (K.dentroDePeca(px, m.y1 - 0.8, zc) || K.casas.some(c => px > c.x0 && px < c.x1 && zc > c.z0 && zc < c.z1 && c.laje > m.y1 - 1)) continue;
-      K.casca[K.B(zc)].face(l, f, z, z + larg, m.y1 - 0.16 - larg * 0.5, m.y1 - 0.16, E(P.SOBRE + P.LISO, 0xcfc9bb, { tr: T.RENTE }), uv);
+      K.casca[K.B(zc)].face(l, f, z, z + larg, m.y1 - 0.16 - larg * 0.5, m.y1 - 0.16, E(P.SOBRE + P.LISO, MURO_NOBRE, { tr: T.RENTE }), uv);
     }
   }
 }

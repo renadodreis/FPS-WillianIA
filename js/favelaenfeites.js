@@ -58,7 +58,7 @@ function lajes(K) {
     if (c.uso === 'mansao') continue;
     const r = sorteio(c.semente ^ 0x1A3E), y = topo(c), o = K.miudo[K.B((c.z0 + c.z1) / 2)], larg = c.z1 - c.z0, x1 = c.telha ? c.telha.x1 : c.x1;
     // varal: atravessa a laje, com a roupa ao vento
-    if (r() < 0.48 && larg > 3) {
+    if (r() < 0.44 && larg > 3) {
       const x = c.x0 + 0.5 + r() * (c.pisavel ? 0.3 : x1 - c.x0 - 1.4), a = [x, y + 1.85, c.z0 + 0.3], b = [x, y + 1.85, c.z1 - 0.3];
       if (!cheio(c, x, (a[2] + b[2]) / 2, -0.4)) {
         for (const q of [a, b]) o.vara([q[0], y, q[2]], [q[0], q[1] + 0.05, q[2]], 0.03, E(P.LISO, 0x6e4a2c));
@@ -66,22 +66,22 @@ function lajes(K) {
         for (let z = 0.35; z < larg - 1.0; ) {
           const q = r(), corte = q < 0.24 ? 'lencol' : q < 0.68 ? 'camisa' : 'calca', w = corte === 'lencol' ? 0.7 + r() * 0.5 : corte === 'camisa' ? 0.72 : 0.44, h = corte === 'lencol' ? 0.8 + r() * 0.3 : corte === 'camisa' ? 0.62 : 0.5 + r() * 0.4;
           roupa(o, noFio(a, b, 0.12, z / (larg - 0.6)), noFio(a, b, 0.12, Math.min(1, (z + w) / (larg - 0.6))), h, corte, E(r() < 0.25 ? P.LISTRA : P.LISO, ROUPA[Math.floor(r() * ROUPA.length)], { sem: Math.floor(r() * 256), tr: T.VENTO }), r());
-          z += w + 0.10 + r() * 0.25;
+          z += w + 0.14 + r() * 0.42;
         }
       }
     }
     // cordão de lâmpadas de ponta a ponta da laje, do lado do vale
-    if (r() < 0.30 && larg > 3.2) {
+    if (r() < (c.pisavel ? 0.85 : 0.26) && larg > 3.2) {
       const a = [c.x0 + 0.16, y + 2.15, c.z0 + 0.12], b = [c.x0 + 0.16, y + 2.15, c.z1 - 0.12];
       for (const q of [a, b]) o.vara([q[0], y, q[2]], q, 0.025, E(P.LISO, 0x6e4a2c));
-      cordao(K, o, a, b, 0.28, 0.66, quente);
+      cordao(K, o, a, b, 0.28, 0.8, quente);
       K.lampadas.push({ x: c.x0 + 1.2, y: y + 2, z: (c.z0 + c.z1) / 2, cor: [1, 0.64, 0.30], raio: 5, forca: 0.8 });
     }
     if (r() < 0.36) parabolica(K, o, r() < 0.5 ? c.x0 + 0.1 : x1 - 0.12, y + 0.85, c.z0 + 0.5 + r() * (larg - 1), r);
     // guarda-corpo improvisado na beira da laje: pau e vergalhão. Só onde ninguém anda, porque ele não segura nada
     if (!c.pisavel && !c.telha && larg > 3 && r() < 0.5) {
       const x = c.x0 + 0.08, n = Math.max(2, Math.round(larg / 1.7)), z = i => c.z0 + 0.25 + (larg - 0.5) * i / n;
-      for (let i = 0; i <= n; i++) o.vara([x, y, z(i)], [x, y + 0.95 + (i % 2) * 0.08, z(i)], 0.028, E(P.LISO, i % 3 ? 0x6e4a2c : 0x7f8b90));
+      for (let i = 0; i <= n; i++) for (const l of ['O', 'L']) o.face(l, x, z(i) - 0.032, z(i) + 0.032, y, y + 0.95 + (i % 2) * 0.08, E(P.LISO, i % 3 ? 0x6e4a2c : 0x7f8b90));
       for (const h of [0.45, 0.68, 0.92]) for (let i = 0; i < n; i++) K.fios.push(x, y + h, z(i), x, y + h - 0.03 + (i % 2) * 0.05, z(i + 1));
     }
     if (r() < 0.42) antena(K, c.x0 + 0.4 + r() * 1.5, y, r() < 0.5 ? c.z0 + 0.12 : c.z1 - 0.12, r);
@@ -129,15 +129,18 @@ function festa(K) {
     if (!d0 || !d1) continue;
     const p = [a.x + uz * d0, y, a.z - ux * d0], q = [b.x - uz * d1, y + (r() - 0.5) * 0.5, b.z + ux * d1], comp = Math.hypot(q[0] - p[0], q[2] - p[2]), bar = 0.25 + comp * 0.03, o = K.miudo[K.B((a.z + b.z) / 2)];
     if (k++ % 2) {                                            // bandeirinhas de São João
-      fio(K, p, q, bar, 8);
-      const n = Math.floor(comp / 0.34);
-      for (let i = 0; i < n; i++) { const A = noFio(p, q, bar, (i + 0.12) / n), B = noFio(p, q, bar, (i + 0.88) / n), e = E(P.LISO, FESTA[(i + k) % FESTA.length], { tr: T.VENTO, sem: i * 30 }), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - 0.30, (A[2] + B[2]) / 2], nx = (p[2] - q[2]) / comp, nz = (q[0] - p[0]) / comp; for (const s of [1, -1]) { const j = o.n; o.ponto(...(s > 0 ? A : B), nx * s, 0, nz * s, 0, i * 0.13, e, 255); o.ponto(...m, nx * s, 0, nz * s, 0.8, i * 0.13, e, 255); o.ponto(...(s > 0 ? B : A), nx * s, 0, nz * s, 0, i * 0.13, e, 255); o.tri(j, j + 1, j + 2, false); } }
+      bandeirinhas(K, o, p, q, bar, k);
     } else {
       const morna = r() < 0.72, CORES = [[0xff5a4a, [1, 0.25, 0.2]], [0x58d07a, [0.25, 0.8, 0.4]], [0x6a90ff, [0.3, 0.5, 1]], [0xffd25a, [1, 0.75, 0.2]]];
       cordao(K, o, p, q, bar, 0.7, morna ? quente : i => CORES[i % 4]);
       const s = noFio(p, q, bar, 0.5); K.lampadas.push({ x: s[0], y: s[1], z: s[2], cor: morna ? [1, 0.64, 0.30] : [0.9, 0.6, 0.5], raio: 6, forca: 0.7 });
     }
   }
+}
+export function bandeirinhas(K, o, p, q, bar, k) {
+  const comp = Math.hypot(q[0] - p[0], q[2] - p[2]), n = Math.floor(comp / 0.34);
+  fio(K, p, q, bar, 8);
+  for (let i = 0; i < n; i++) { const A = noFio(p, q, bar, (i + 0.12) / n), B = noFio(p, q, bar, (i + 0.88) / n), e = E(P.LISO, FESTA[(i + k) % FESTA.length], { tr: T.VENTO, sem: i * 30 }), m = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2 - 0.30, (A[2] + B[2]) / 2], nx = (p[2] - q[2]) / comp, nz = (q[0] - p[0]) / comp; for (const s of [1, -1]) { const j = o.n; o.ponto(...(s > 0 ? A : B), nx * s, 0, nz * s, 0, i * 0.13, e, 255); o.ponto(...m, nx * s, 0, nz * s, 0.8, i * 0.13, e, 255); o.ponto(...(s > 0 ? B : A), nx * s, 0, nz * s, 0, i * 0.13, e, 255); o.tri(j, j + 1, j + 2, false); } }
 }
 
 /* ---------------- mural: a fachada inteira que a estrada vê ---------------- */
@@ -194,13 +197,15 @@ function mato(K) {
   const r = sorteio(0x3A70), { nus, caminhos } = K.montada, segs = caminhos.arestas.map(([a, b]) => [caminhos.nos[a], caminhos.nos[b]]);
   const livre = (x, z, d) => !K.casas.some(c => x > c.x0 - d && x < c.x1 + d && z > c.z0 - d && z < c.z1 + d) && !segs.some(([a, b]) => { const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); return Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < d + 1.2; }) && !K.dentroDePeca(x, K.heightAt(x, z) + 0.4, z);
   const naEscada = (x, z) => (K.montada.escadarias || []).some(q => x > q.x0 - 1 && x < q.x1 + 1 && z > q.z0 - 1 && z < q.z1 + 1);
+  // nem no meio do baile, da quadra ou da praça
+  const M = K.montada.marcos || {}, lugares = ['baile', 'campinho', 'praca', 'mototaxi', 'mirante'].map(k => M[k]).filter(Boolean), publico = (x, z) => lugares.some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
   let bananas = 0, tufos = 0;
-  for (let i = 0; i < 1500 && (bananas < 9 || tufos < 70); i++) {
+  for (let i = 0; i < 1500 && (bananas < 9 || tufos < 56); i++) {
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
-    if (naEscada(x, z)) continue;
+    if (naEscada(x, z) || publico(x, z)) continue;
     const eixo = doEixo(K.heightAt, x, z);                  // as faixas de `nus` atravessam o asfalto
     if (bananas < 9 && r() < 0.3 && eixo > RECUO + 1.8 && livre(x, z, 1.5)) { bananas++; bananeira(o, x, y, z, r); }
-    else if (tufos < 70 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
+    else if (tufos < 56 && eixo > RECUO + 0.7 && livre(x, z, 0.35)) { tufos++; capim(o, x, y, z, r); }
   }
 }
 /* touceira: folhas em leque, uma lâmina de dois lados cada */
@@ -212,11 +217,11 @@ function capim(o, x, y, z, r) {
   }
 }
 function bananeira(o, x, y, z, r) {
-  const h = 1.5 + r() * 1.2; o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 5, E(P.FOLHA, 0x8a9a58, { ao0: 0.7 }), { tampa: null });
+  const h = 1.5 + r() * 1.2; o.cilindro(x, z, 0.11, 0.08, y - 0.1, y + h, 6, E(P.LISO, 0x8f9a55, { ao0: 0.55 }), { tampa: null });
   for (let i = 0; i < 7; i++) {
     const a = i / 7 * PI * 2 + r() * 0.5, l = 1.1 + r() * 0.6, c = Math.cos(a), s = Math.sin(a), g = 0.19, e = E(P.LISO, [0x5c9a3a, 0x6fae48, 0x4c8a34][i % 3], { sem: i * 31, ao0: 0.78 });
     const p = (t, k, d) => [x + c * l * t - s * g * k, y + h + d, z + s * l * t + c * g * k];
-    for (const [A, B, C, D] of [[p(0, 0.3, 0), p(0, -0.3, 0), p(0.5, -1, 0.42), p(0.5, 1, 0.42)], [p(0.5, 1, 0.42), p(0.5, -1, 0.42), p(1, -0.25, -0.12), p(1, 0.25, -0.12)]]) { o.quad(A, B, C, D, e); o.quad(B, A, D, C, e); }
+    for (const [A, B, C, D] of [[p(0, 0.3, 0), p(0, -0.3, 0), p(0.5, -1, 0.42), p(0.5, 1, 0.42)], [p(0.5, 1, 0.42), p(0.5, -1, 0.42), p(1, -0.25, -0.12), p(1, 0.25, -0.12)]]) { const n = [c * 0.4, 0.85, s * 0.4]; o.quad(A, B, C, D, e, null, true, n); o.quad(B, A, D, C, e, null, false, n); }     // a folha é translúcida: o avesso não fica preto
   }
 }
 

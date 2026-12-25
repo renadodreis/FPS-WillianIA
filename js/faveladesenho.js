@@ -40,17 +40,22 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   for (const b of pecas) for (let i = Math.floor((b.x0 - 0.1) / G); i <= (b.x1 + 0.1) / G; i++) for (let j = Math.floor((b.z0 - 0.1) / G); j <= (b.z1 + 0.1) / G; j++) { const k = i * 1000 + j; if (!grade.has(k)) grade.set(k, []); grade.get(k).push(b); }
   const perto = (x, z) => grade.get(Math.floor(x / G) * 1000 + Math.floor(z / G)) || [];
   K.dentroDePeca = (x, y, z) => perto(x, z).some(b => !b.noBullet && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && y > b.y0 && y < b.y1);
-  /* a face está inteira encostada noutra caixa? */
+  /* o quanto da face está encostado noutras caixas: 2 é tudo (não se desenha), 1 é um pedaço, 0 é nada. Soma as
+     vizinhas: a parede atrás de duas casas não some atrás de nenhuma sozinha */
   K.tapada = (b, lado, u0, u1, v0, v1) => {
-    const x = lado === 'L' || lado === 'O', y = lado === 'T' || lado === 'B', f = lado === 'L' ? b.x1 + 0.015 : lado === 'O' ? b.x0 - 0.015 : lado === 'S' ? b.z1 + 0.015 : lado === 'N' ? b.z0 - 0.015 : lado === 'T' ? b.y1 + 0.015 : b.y0 - 0.015, e = 0.012;
-    const px = x ? f : (u0 + u1) / 2, pz = y ? (v0 + v1) / 2 : x ? (u0 + u1) / 2 : f;
-    for (const q of perto(px, pz)) {
-      if (q === b || q.noBullet) continue;
-      if (x ? (f > q.x0 && f < q.x1 && u0 > q.z0 - e && u1 < q.z1 + e && v0 > q.y0 - e && v1 < q.y1 + e)
-        : y ? (f > q.y0 && f < q.y1 && u0 > q.x0 - e && u1 < q.x1 + e && v0 > q.z0 - e && v1 < q.z1 + e)
-          : (f > q.z0 && f < q.z1 && u0 > q.x0 - e && u1 < q.x1 + e && v0 > q.y0 - e && v1 < q.y1 + e)) return true;
+    const x = lado === 'L' || lado === 'O', y = lado === 'T' || lado === 'B', f = lado === 'L' ? b.x1 + 0.015 : lado === 'O' ? b.x0 - 0.015 : lado === 'S' ? b.z1 + 0.015 : lado === 'N' ? b.z0 - 0.015 : lado === 'T' ? b.y1 + 0.015 : b.y0 - 0.015, e = 0.012, R = [];
+    const [i0, i1, j0, j1] = (x ? [f, f, u0, u1] : y ? [u0, u1, v0, v1] : [u0, u1, f, f]).map(q => Math.floor(q / G));
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) for (const q of grade.get(i * 1000 + j) || []) {
+      if (q === b || q.noBullet || !(x ? f > q.x0 && f < q.x1 : y ? f > q.y0 && f < q.y1 : f > q.z0 && f < q.z1)) continue;
+      const a0 = (x ? q.z0 : q.x0) - e, a1 = (x ? q.z1 : q.x1) + e, c0 = (y ? q.z0 : q.y0) - e, c1 = (y ? q.z1 : q.y1) + e;
+      if (a0 >= u1 || a1 <= u0 || c0 >= v1 || c1 <= v0) continue;
+      if (a0 < u0 && a1 > u1 && c0 < v0 && c1 > v1) return 2;
+      R.push([a0, a1, c0, c1]);
     }
-    return false;
+    if (R.length < 2) return R.length;
+    const corte = (k, a, b_) => [a, ...R.flatMap(r => [r[k], r[k + 1]]).filter(q => q > a && q < b_).sort((p, q) => p - q), b_], us = corte(0, u0, u1), vs = corte(2, v0, v1);
+    for (let i = 1; i < us.length; i++) for (let k = 1; k < vs.length; k++) { const u = (us[i - 1] + us[i]) / 2, v = (vs[k - 1] + vs[k]) / 2; if (!R.some(r => u > r[0] && u < r[1] && v > r[2] && v < r[3])) return 1; }
+    return 2;
   };
   const porId = new Map(casas.map(c => [c.id, c]));
   K.dona = b => porId.get(b.casa) || null;
@@ -193,7 +198,7 @@ function escadarias(K) {
   const { casca, B, heightAt, montada } = K; let v = 0;
   for (const q of montada.escadarias || []) {
     const principal = q.uso === 'principal', cores = principal ? MOSAICO : VIELAS[v++ % VIELAS.length], folga = principal ? 0.45 : 0.02, z0 = q.z0 + folga, z1 = q.z1 - folga, zc = (z0 + z1) / 2, o = casca[B(zc)];
-    const n = Math.max(1, Math.round((q.y1 - q.y0) / 0.15)), alt = x => Math.max(heightAt(x, z0 + 0.05), heightAt(x, zc), heightAt(x, z1 - 0.05)) + 0.05, em = i => q.x0 + (q.x1 - q.x0) * i / n;
+    const n = Math.max(1, Math.round((q.y1 - q.y0) / (principal ? 0.15 : 0.18))), alt = x => Math.max(heightAt(x, z0 + 0.05), heightAt(x, zc), heightAt(x, z1 - 0.05)) + 0.05, em = i => q.x0 + (q.x1 - q.x0) * i / n;
     let y = alt(q.x0);
     for (let i = 0; i < n; i++) {
       const a = em(i), b = em(i + 1), y1 = Math.max(y, alt(b));

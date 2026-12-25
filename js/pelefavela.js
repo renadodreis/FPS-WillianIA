@@ -217,7 +217,7 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 		float suja = texture2D( uSolo, deitado ? vFavP.zx * ( 0.5 / ${L} ) + 0.21 : vec2( ( vFavP.x + vFavP.z ) * ( 2.6 / ${L} ), vFavP.y * ( 0.13 / ${L} ) ) ).r;
 		if ( camada == ${PELE.PINTURA}.0 ) {
 			// descasca onde a água escorre, e cada casa um tanto
-			float cai = ( 0.16 + 0.26 * fract( sem * 7.31 ) ) * smoothstep( 0.62, 0.30, suja );
+			float cai = ( 0.16 + 0.26 * fract( sem * 7.31 ) ) * smoothstep( 0.62, 0.30, suja ) * ( dentro ? 0.5 : 1.0 );
 			resta = smoothstep( cai - 0.035, cai + 0.035, t.g );
 			t.r *= 1.0 - 0.30 * resta * ( 1.0 - resta ) * 4.0;
 		} else if ( camada == ${PELE.CONCRETO}.0 || camada == ${PELE.CIMENTO}.0 || camada == ${PELE.LAJE}.0 || camada == ${PELE.TERRA}.0 ) {
@@ -259,9 +259,16 @@ float favVidro = 0.0, favRug = 0.0, favMetal = 0.0;
 		c = vec3( 0.02 );
 		favLuz += mix( mix( vec3( 3.4, 2.1, 0.7 ), vec3( 2.9, 0.95, 0.12 ), smoothstep( 0.0, 0.5, vFavUv.y ) ), vec3( 1.1, 0.12, 0.02 ), smoothstep( 0.5, 1.0, vFavUv.y ) ) * ( 0.8 + 0.3 * sin( uTempo * 17.0 + vFavP.y * 6.0 + sem * 50.0 ) );
 	}
-	// no cômodo: um pouco de luz de dia (o forro recebe a que o piso devolve) e a lâmpada da casa à noite
-	if ( dentro ) favLuz += c * mix( vec3( vFavN.y < -0.5 ? 0.46 : 0.16 ), vec3( 1.7, 1.04, 0.50 ) * forca, uNoite );
-	else if ( uNoite > 0.01 ) {
+	// no cômodo o céu não entra, e a luz ambiente do three não sabe disso: visto da rua o vão é escuro, e de
+	// perto o olho se acostuma. O forro recebe a que o piso devolve; à noite, a lâmpada da casa
+	if ( dentro ) {
+		c *= mix( mix( 0.62, 0.22, smoothstep( 4.0, 16.0, - vViewPosition.z ) ), 1.0, uNoite );
+		favLuz += c * mix( vec3( vFavN.y < -0.5 ? 0.46 : 0.16 ), vec3( 1.7, 1.04, 0.50 ) * forca, uNoite );
+	} else {
+		// a névoa clareia tudo no alto do morro; a tinta de longe já sai mais escura e mais viva para compensar
+		c *= mix( vec3( 1.0 ), clamp( c * 1.7 + 0.12, 0.35, 1.0 ), smoothstep( 35.0, 140.0, - vViewPosition.z ) * ( 1.0 - uNoite ) );
+	}
+	if ( ! dentro && uNoite > 0.01 ) {
 		vec4 l = texture2D( uLuzes, ( vFavP.xz + vFavN.xz * 0.55 - uLuzO.xz ) * uLuzE );
 		float dy = vFavP.y - uLuzO.y - l.a * 63.75;
 		// chão acima da lâmpada não recebe dela; na parede ela sobe pouco e desce muito

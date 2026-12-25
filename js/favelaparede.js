@@ -17,9 +17,10 @@ const BARRADO = [0x7a3f34, 0x3b5a72, 0x4a5a48, 0x6b6660, 0x8a4a2c, 0x35506a, 0x5
 const CINTA = { pele: P.CONCRETO, cor: 0xaca393 };
 
 /* ---------------- o jeito de cada casa ---------------- */
-/* a do chefe é outra arquitetura: branca, com linha escura em cada laje e pedra embaixo */
-const RICO = { pele: P.LISO, cor: 0xdad5ca };                         // mais claro que isto o sol estoura e o brilho come a casa
-const MANSAO = { sem: 9, tij: 0xdad5ca, frente: [RICO], lado: [RICO], base: { pele: P.PEDRA, cor: 0xb9b2a4 }, cinta: { pele: P.LISO, cor: 0x33373b }, topo: RICO, laje: [P.LAJE, 0xbdb6a8], piso: [P.CIMENTO, 0xa9a396], dentro: 0xdcd5c8 };
+/* a do chefe é outra arquitetura: térreo de pedra escura, a caixa branca pousada em cima, linha escura em cada
+   laje, deque de madeira e guarda-corpo de vidro. O branco é um cinza quente: mais claro, o sol e a névoa comem a casa */
+const RICO = { pele: P.LISO, cor: 0xcbc4b6 }, MOLEDO = { pele: P.PEDRA, cor: 0x7d7263 };
+const MANSAO = { sem: 9, tij: 0xcbc4b6, frente: [MOLEDO, RICO], lado: [MOLEDO, RICO], base: MOLEDO, cinta: { pele: P.LISO, cor: 0x2b2e32 }, topo: { pele: P.LISO, cor: 0x2b2e32 }, laje: [P.MADEIRA, 0x8f6440], piso: [P.CIMENTO, 0xa9a396], dentro: 0xdcd5c8 };
 const liso = (pele, cor, barrado = 0) => ({ pele, cor, barrado });
 const PROPRIO = {
   mansao: MANSAO,
@@ -87,12 +88,13 @@ export function paredes(K) {
         if (v1 < h) continue;
         v0 = Math.max(v0, h - 0.25);
       } else if (l === 'B' && f < Math.max(heightAt(b.x0, b.z0), heightAt(b.x1, b.z1), heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2))) continue;
-      if (v1 - v0 < 1e-3 || K.tapada(b, l, u0, u1, v0, v1)) continue;
+      const capa = v1 - v0 < 1e-3 ? 2 : K.tapada(b, l, u0, u1, v0, v1); if (capa === 2) continue;
       if (l === 'O' && flanco && Math.abs(f - flanco.x) < 0.02 && u0 > flanco.z0 - 0.1 && u1 < flanco.z1 + 0.1) {        // o mural do campinho, degrau por degrau
         const [a0, a1, a2, a3] = uvDaArte('muralGol'), s = u => a0 + (a2 - a0) * (u - flanco.z0) / (flanco.z1 - flanco.z0), t = v => a1 + (a3 - a1) * clamp((v - flanco.y0) / (flanco.y1 - flanco.y0), 0, 1);
         o.face(l, f, u0, u1, v0, v1, E(P.SOBRE + P.CONCRETO, 0xa39a8c, { luz: 0.1 }), [s(u0), t(v0), s(u1), t(v1)], true); continue;
       }
-      if (avulsa) { peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1); continue; }
+      if (j && j.cinta && b.parte === 'mureta') { guardaDeVidro(o, l, f, u0, u1, v0, v1); continue; }
+      if (avulsa) { peca(o, b, l, f, u0, u1, v0, v1, !!(j && j.cinta) && (b.y0 > c.laje - 0.1 ? 2 : 1), !!jardim && b.z1 > jardim.z0 - 1 && b.z0 < jardim.z1 + 0.1 && b.x0 > jardim.x0 - 1); continue; }
       const m = (u0 + u1) / 2, d = l === 'L' || l === 'S' ? 0.1 : -0.1, px = x ? f + d : m, pz = y ? (v0 + v1) / 2 : x ? m : f + d;
       const dentro = c.entravel && px > c.x0 && px < c.x1 && pz > c.z0 && pz < c.z1 && (y ? f : v0) < c.laje - 0.05;
       if (y) { deitada(o, c, j, l, f, u0, u1, v0, v1, dentro); continue; }
@@ -101,7 +103,7 @@ export function paredes(K) {
       const a0 = x ? c.z0 : c.x0, a1 = x ? c.z1 : c.x1;
       for (const [y0, y1, a] of faixas(c, j, l)) {
         const p0 = Math.max(y0, v0), p1 = Math.min(y1, v1);
-        if (p1 - p0 < 0.004) continue;
+        if (p1 - p0 < 0.004 || (capa && K.tapada(b, l, u0, u1, p0, p1) === 2)) continue;
         const e = E(a.pele, a.cor, { sem: j.sem, ao0: p0 < c.andares[0].y0 - 0.02 ? 0.80 : 1, ao: 1 });
         if (!a.colunas || p1 - p0 < 0.5) { o.face(l, f, u0, u1, p0, p1, e, null, true); continue; }
         const col = E(P.CONCRETO, 0xaca393, { sem: j.sem }), q0 = clamp(a0 + 0.2, u0, u1), q1 = clamp(a1 - 0.2, u0, u1);
@@ -114,8 +116,9 @@ export function paredes(K) {
 }
 /* laje, piso e teto de uma casa */
 function deitada(o, c, j, l, f, u0, u1, v0, v1, dentro) {
-  if (l === 'B') { o.face(l, f, u0, u1, v0, v1, dentro ? E(P.LISO, 0xe2dccd, { sem: j.sem, tr: T.DENTRO, luz: 0.5 }) : E(P.CONCRETO, 0xa39a8c, { sem: j.sem, ao: 0.7 }), null, true); return; }
-  const [p, cor] = !dentro ? j.laje : j.cinta && f > c.y0 + 1 ? [P.XADREZ, 0x2a2d31] : Math.abs(f - c.y0) < 0.1 || j.cinta ? j.piso : [P.CIMENTO, 0xb3a996];
+  const quiosque = j.cinta && f > c.laje + 1;                       // a coberta do alto: forro de ripa que acende, e em cima o heliponto
+  if (l === 'B') { o.face(l, f, u0, u1, v0, v1, dentro ? E(P.LISO, 0xe2dccd, { sem: j.sem, tr: T.DENTRO, luz: 0.5 }) : quiosque ? E(P.MADEIRA, 0xa8743f, { luz: 0.07 }) : E(P.CONCRETO, 0xa39a8c, { sem: j.sem, ao: 0.7 }), null, true); return; }
+  const [p, cor] = quiosque ? [P.CONCRETO, 0x6d6a66] : !dentro ? j.laje : j.cinta && f > c.y0 + 1 ? [P.XADREZ, 0x2a2d31] : Math.abs(f - c.y0) < 0.1 || j.cinta ? j.piso : [P.CIMENTO, 0xb3a996];
   o.face(l, f, u0, u1, v0, v1, E(p, cor, { sem: j.sem, tr: dentro ? T.DENTRO | (p === P.XADREZ && j.cinta ? T.POLIDO : 0) : 0, luz: dentro ? 0.42 : 0 }), null, true);
 }
 /* parede vista de dentro do cômodo: tinta clara e o rodapé gasto */
@@ -126,28 +129,39 @@ function interna(o, c, j, l, f, u0, u1, v0, v1) {
     if (v1 > r + 1e-3) o.face(l, f, u0, u1, r, v1, nobre ? E(P.MADEIRA, 0x6b3a20, { tr: T.DENTRO, luz: 0.6 }) : E(P.LISO, j.dentro, { tr: T.DENTRO, luz: 0.62 }), null, true);
     return;
   }
-  const m = clamp(c.y0 + 1.15, v0, v1), azulejo = c.uso === 'bar' || (c.uso === 'casa' && j.sem % 3 === 0);
-  if (m > v0 + 1e-3) o.face(l, f, u0, u1, v0, m, E(azulejo ? P.AZULEJO : P.PINTURA, azulejo ? 0xd9e2e0 : j.dentro, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.34, ao0: 0.72 }), null, true);
-  if (v1 > m + 1e-3) o.face(l, f, u0, u1, m, v1, E(P.PINTURA, j.dentro, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.55 }), null, true);
+  const azulejo = c.uso === 'bar' || (c.uso === 'casa' && j.sem % 3 === 0), m = clamp(azulejo ? c.y0 + 1.15 : v0, v0, v1);     // só o azulejo tem barra
+  if (m > v0 + 1e-3) o.face(l, f, u0, u1, v0, m, E(P.AZULEJO, 0xd9e2e0, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.34, ao0: 0.72 }), null, true);
+  if (v1 > m + 1e-3) o.face(l, f, u0, u1, m, v1, E(P.PINTURA, j.dentro, { sem: j.sem + 40, tr: T.DENTRO, luz: 0.5, ao0: azulejo ? 1 : 0.74 }), null, true);
 }
 
 /* ---------------- o que não é parede de casa ---------------- */
 const DENTRO = { tr: T.DENTRO, luz: 0.5 };
+export const MURO_NOBRE = 0xb9b1a1;                                     // a hera de js/favelalugares.js é colada em cima desta tinta
+/* as mesmas partes na mansão, [na casa, na cobertura]: nada de azulejo de boteco no terraço do chefe */
+const DEGRAU_NOBRE = [P.LISO, 0xcbc4b6, P.LISO, 0x4a4d50], ACO = [P.LISO, 0x2b2e32, P.LISO, 0x2b2e32], ARDOSIA = [P.PEDRA, 0x6a635a, P.LISO, 0x26292c];
+const NOBRE = { degrau: [DEGRAU_NOBRE, DEGRAU_NOBRE], passarela: [DEGRAU_NOBRE, DEGRAU_NOBRE], pilar: [[P.LISO, 0xcbc4b6, P.LISO, 0x2b2e32], [P.MADEIRA, 0x6b4327, P.LISO, 0x2b2e32]], balcao: [ARDOSIA, ARDOSIA], churrasqueira: [ARDOSIA, ARDOSIA], banco: [ACO, [P.LISO, 0x2b2e32, P.LISO, 0xd8cfbd]], caixadagua: [ACO, ACO] };
 /* parte → [pele e cor do lado, pele e cor de cima, opções] */
 const CARA = {
   degrau: [P.CONCRETO, 0xaca393, P.CIMENTO, 0xb8ad9a], passarela: [P.CONCRETO, 0xb0a797, P.CIMENTO, 0xa99f8e], soleira: [P.CIMENTO, 0xb0a797, P.CIMENTO, 0xb8ad9a],
   prancha: [P.MADEIRA, 0x9a7048, P.MADEIRA, 0x9a7048], frade: [P.LISTRA, 0xd8392b, P.LISO, 0xd8392b, { tr: T.GIRA }], bloco: [P.LISTRA, 0xf0b820, P.CONCRETO, 0xb0a797],
   balcao: [P.AZULEJO, 0x2f8f5a, P.MADEIRA, 0x6e4a2c, DENTRO], altar: [P.MADEIRA, 0x7a5232, P.LISO, 0xf4efe2, DENTRO], mesa: [P.MADEIRA, 0x4a2614, P.LISO, 0x3a1e10, { tr: T.DENTRO | T.POLIDO, luz: 0.5 }], sofa: [P.LISO, 0x7a1420, P.LISO, 0x8f1a28, DENTRO],
   poste: [P.MADEIRA, 0x7a5632, P.MADEIRA, 0x7a5632], telha: [P.ZINCO, 0xb0a89a, P.ZINCO, 0xb9a48c], canteiro: [P.AZULEJO, 0x2f7fb0, P.TERRA, 0x6a4a2c], banco: [P.AZULEJO, 0xe0a83a, P.CIMENTO, 0xb8ad9a],
-  divisa: [P.TIJOLO_PINTADO, 0xcfc5b2, P.CONCRETO, 0xa39a8c], muro: [P.LISO, 0xcfc9bb, P.LISO, 0x3a3d41], pilar: [P.LISO, 0xdad5ca, P.LISO, 0xd2a437], verga: [P.LISO, 0xdad5ca, P.LISO, 0x3a3d41],
-  caixadagua: [P.LISO, 0xd2ccc0, P.LAJE, 0xbdb6a8], churrasqueira: [P.TIJOLO, 0xb5613c, P.LISO, 0x55585a], piscina: [P.AZULEJO, 0xdfe8e6, P.LISO, 0xd0cabd],
-  cercaviva: [P.FOLHA, 0x4f8a3c, P.FOLHA, 0x66a548], palco: [P.LISO, 0x1a1a20, P.MADEIRA, 0x4a3426], mesadesom: [P.LISO, 0x1d1d24, P.LISO, 0x2a2a34], barraca: [P.TIJOLO_PINTADO, 0x2f7f8f, P.ZINCO, 0xa9b0b2], som: [P.LISO, 0x17171c, P.LISO, 0x17171c],
+  divisa: [P.TIJOLO_PINTADO, 0xcfc5b2, P.CONCRETO, 0xa39a8c], muro: [P.LISO, MURO_NOBRE, P.LISO, 0x3a3d41], pilar: [P.LISO, 0xcbc4b6, P.LISO, 0xd2a437], verga: [P.LISO, 0xcbc4b6, P.LISO, 0x3a3d41],
+  caixadagua: [P.LISO, 0xc4bdb0, P.LAJE, 0xa8a195], churrasqueira: [P.TIJOLO, 0xb5613c, P.LISO, 0x55585a], piscina: [P.AZULEJO, 0xdfe8e6, P.LISO, 0xd0cabd],
+  cercaviva: [P.FOLHA, 0x4f8a3c, P.FOLHA, 0x66a548], palco: [P.LISO, 0x1a1a20, P.MADEIRA, 0x4a3426], mesadesom: [P.LISO, 0x1d1d24, P.LISO, 0x2a2a34], barraca: [P.MADEIRA, 0x8a4f2c, P.ZINCO, 0xa9b0b2], som: [P.LISO, 0x17171c, P.LISO, 0x17171c],
 };
+/* o guarda-corpo da mansão: painel de vidro fumê com corrimão de aço. É opaco de propósito: segura bala */
+function guardaDeVidro(o, l, f, u0, u1, v0, v1) {
+  if (l === 'T' || u1 - u0 < 0.3) { o.face(l, f, u0, u1, v0, v1, E(P.LISO, l === 'T' ? 0xaab1b5 : 0x2f3f46, { tr: T.METAL }), null, true); return; }
+  if (l === 'B') return;
+  const n = Math.max(1, Math.round((u1 - u0) / 1.7)), a = (u1 - u0) / n;
+  for (let i = 0; i < n; i++) o.face(l, f, u0 + a * i, u0 + a * (i + 1), v0, v1, E(P.JANELA, 0x9fe8ff, { luz: 0.5, sem: i * 31 }), uvDaArte('guarda'), true);
+}
 /* barricada: bloco de concreto, caixote, pilha de tijolo ou tapume listrado */
 const BARRICADA = [[P.CONCRETO, 0xa89f90, P.CONCRETO, 0xb4aa9a], [P.MADEIRA, 0x9a7244, P.MADEIRA, 0x8a6238], [P.TIJOLO, 0xc46c42, P.TIJOLO, 0xb5613c], [P.LISTRA, 0xf0b820, P.CONCRETO, 0xb0a797]];
 function peca(o, b, l, f, u0, u1, v0, v1, rico, nobre) {
   const sem = Math.floor((b.x0 * 7.3 + b.z0 * 3.1) * 10) & 255, topo = l === 'T', lx = b.x1 - b.x0, lz = b.z1 - b.z0;
-  const q = b.parte === 'barricada' ? BARRICADA[sem % 4] : b.parte === 'muro' && !nobre ? [P.PEDRA, 0x9a9184, P.CONCRETO, 0xa39a8c] : rico && (b.parte === 'degrau' || b.parte === 'passarela') ? [P.LISO, 0xdad5ca, P.LISO, 0x4a4d50] : CARA[b.parte] || CARA.degrau, op = q[4] || {};
+  const q = b.parte === 'barricada' ? BARRICADA[sem % 4] : b.parte === 'muro' && !nobre ? [P.PEDRA, 0x9a9184, P.CONCRETO, 0xa39a8c] : rico && NOBRE[b.parte] ? NOBRE[b.parte][rico - 1] : CARA[b.parte] || CARA.degrau, op = q[4] || {};
   const tr = (op.tr || 0) | (b.parte === 'prancha' && lx < lz ? T.GIRA : 0), e = E(topo ? q[2] : q[0], topo ? q[3] : q[1], { sem, luz: op.luz || 0, tr, ao0: l === 'B' ? 0.7 : 0.86, ao: l === 'B' ? 0.7 : 1 });
   if (nobre && b.parte === 'muro' && !topo && v1 - v0 > 0.5) {               // o muro do chefe tem rufo escuro
     o.face(l, f, u0, u1, v0, v1 - 0.16, e, null, true); o.face(l, f, u0, u1, v1 - 0.16, v1, E(P.LISO, 0x3a3d41), null, true); return;
