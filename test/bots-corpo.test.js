@@ -18,7 +18,7 @@
    (5); sem passos curtos (2); a casa do mapa do outro lado do muro (3); a saída do
    morro em reta (3); sem replanejar quem empaca (3); sem as portas estreitas (s31, s32
    e s34 fechados); trocando de baú a cada tique (39 de 1 280); por cima do vão
-   entre dois móveis (1 de 1 280); a rota alisada sem o carro (o caminhão atravessado); o
+   entre dois móveis (1 de 1 280); a descida da beirada conferida só no meio (4 presos entre a caixa d'água e a parede); a rota alisada sem o carro (o caminhão atravessado); o
    caminho refeito a cada parada (nunca chega à laje); dois andares da escada como um só
    (18 a 23 s no poço da torre, contra 11); baú aberto através da parede; faca medida só
    em planta (golpe de 4,1 m abaixo); a beira da cratera num tique (38 m/s); e a cidade
@@ -141,6 +141,18 @@ describe('Bots com corpo', () => {
   });
 
   /* de um lado, um baú; do outro, outro: dando a volta na casa, o segundo ficava mais perto a cada passo */
+  it('de qualquer ponto de qualquer laje do morro ele sai andando', async t => {
+    const m = (await import('../js/favela.js')).montadaDe(T.heightAt), alvos = [geo.baus.find(c => c.key === 'm1'), { x: 440, z: 22 }], presos = []; let pontos = 0;
+    for (const c of m.casas) for (let x = c.x0 + 0.1; x < c.x1; x += 0.6) for (let z = c.z0 + 0.1; z < c.z1; z += 0.6) {
+      const y = T.groundAt(x, z, 1e3); if (y - T.heightAt(x, z) < 1.5 || !cabeEm(x, y, z)) continue;
+      const b = { x, y, z, vy: 0, ida: null, espera: 0 }, a = alvos[pontos++ % 2]; let foi = false;
+      for (let k = 0; k < 450 && !foi; k++) { T.caminhos.tique([]); foi = T.caminhos.andar(b, a, k * TQ).como === 'chegou' || Math.hypot(b.x - x, b.z - z) > 6 || Math.abs(b.y - y) > 3; }
+      if (!foi) presos.push(`${c.id} em ${[b.x, b.y, b.z].map(v => v.toFixed(1)).join(' ')}`);
+    }
+    t.diagnostic(`${pontos} pontos de pé em ${m.casas.length} casas`); assert.ok(pontos > 5000, 'cenário');
+    assert.deepEqual(presos.slice(0, 3), [], `${presos.length} de ${pontos}: 45 s sem sair do lugar`);
+  });
+
   it('entre dois baús, escolhe um e vai', () => {
     const rng = mulberry32(3), noMorro = Bots.bausDoBot(geo.baus, T).filter(c => T.heightAt.favela.dentro(c.x, c.z, 2)); let casos = 0; const falhas = [];
     for (const a of noMorro) for (const b of noMorro) for (let i = 0; i < 40 && a.key < b.key && perto(a, b) < 60; i++, casos++) {

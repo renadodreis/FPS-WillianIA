@@ -704,7 +704,7 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
   function pisar(a, x, z, g) {
     const mx = (a.x + x) / 2, mz = (a.z + z) / 2;
     if (!corpo.cabe(x, g, z)) return false;
-    if (a.y - g > DEGRAU) { for (let h = a.y; h > g; h -= 1.2) if (!corpo.cabe(x, h, z)) return false; return corpo.cabe(mx, a.y, mz); }
+    if (a.y - g > DEGRAU) { for (let h = a.y; h > g; h -= 1.2) if (!corpo.cabe(x, h, z)) return false; return [0.25, 0.5, 0.75].every(f => corpo.cabe(a.x + (x - a.x) * f, a.y, a.z + (z - a.z) * f)); }      // até 2 m: só no meio, passava entre dois sólidos em que o corpo não cabe
     /* o vão entre dois móveis: não se passa andando por cima, e quem cai nele fica entalado */
     const y = Math.min(a.y, g), g1 = cota((2 * a.x + x) / 3, (2 * a.z + z) / 3, a.y), g2 = cota((a.x + 2 * x) / 3, (a.z + 2 * z) / 3, a.y);
     return y - Math.min(g1, g2) <= DEGRAU && corpo.cabe(mx, Math.max(g1, g2, y), mz);
