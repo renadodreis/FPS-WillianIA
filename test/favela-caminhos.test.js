@@ -12,7 +12,7 @@
       sem alcance;
    4. os dois lados da quina encostados (LADO 5,2/7,4 e LARGO 2,4): 27,5 m de visada;
    5. muro da mansão com 1,4 m: pula-se, e a sala do chefe fica a 20,5 s;
-   6. muro de trás com as pontas fechadas: 780 lugares de onde não se volta;
+   6. muro de trás com as pontas fechadas: 2 000 lugares de onde não se volta;
    7. boca sem frade: o carro entra; frade tapando a viela: a subida norte some;
    8. folga da rota nos móveis a 0,35 m: com o morro cheio, 52 rotas travam; a 1,2 m:
       a regra recusa 807 caixas que não atrapalham ninguém; sem a chegada do carro

@@ -48,6 +48,15 @@ export function frenteEm(z) {
 /* ---------------- o relevo ---------------- */
 const NORTE = { 465: 0, 470: 4.2, 475: 4.2, 480: 8.4, 485: 8.4, 490: 12.6, 495: 12.6, 500: 16.8, 505: 16.8, 510: 21, 515: 21 };
 const SUL = { 465: 2.1, 470: 2.1, 475: 6.3, 480: 6.3, 485: 10.5, 490: 10.5, 495: 14.7, 500: 14.7, 505: 18.9, 510: 18.9, 515: 23.1, 520: 23.1 };
+/* Onde o morro começa em cada linha da grade: [até z, x]. Dali para a pista nenhum nó sobe.
+   A grade é de 5 m, então um degrau de 4 a 12 m leva 5 m de rampa: ela fica DEBAIXO da
+   primeira casa ou do arrimo. Com ela à mostra, a beira da estrada virava pirâmides. */
+const PE_DO_MORRO = [[-35, 490], [-30, 485], [-15, 480], [-5, 475], [45, 455], [50, 470], [60, 475], [70, 480], [80, 485], [Infinity, 490]];
+const peDoMorro = z => PE_DO_MORRO.find(p => z <= p[0])[1];
+/* a cota mínima de quatro nós de x = 470, por z, debaixo da viela da N2 e da casa S2.6: onde a
+   pista desce muito, a rampa que chega ao piso passava de 54° e segurava quem anda por cima
+   dele (js/passo.js, o barranco) */
+const CALCO = { '-10': -2.2, '-5': -2.2, 55: -0.6, 60: -0.6 };
 /* a mata atrás da mansão: um cocuruto só, fora do centro, que cai para os lados */
 const mata = z => 5 + 10 * Math.exp(-(((z - 38) / 24) ** 2)) + 2.2 * Math.sin(z * 0.11 + 1) + 1.3 * Math.sin(z * 0.27);
 /* cota dos nós da grade (múltiplos de 5), relativa à pista na entrada */
@@ -72,15 +81,26 @@ export function criarFavela({ base, pista }) {
     return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
   }
   const alem = z => Math.max(F.Z0 - z, z - F.Z1, 0);          // metros para fora do muro
-  const peso = (x, z) => {
-    if (x < 445 || alem(z) >= F.MARGEM) return 0;
-    const e = pista.em(x, z);
-    return (e ? suave(e.d, F.PISTA[0], F.PISTA[1]) : 1) * (1 - suave(alem(z), 9, F.MARGEM));
+  /* quanto cada NÓ da grade sobe além do relevo de antes; entre eles vale o triângulo da malha */
+  const nos = new Map();
+  const subidaDoNo = (x, z) => {
+    if (x < peDoMorro(z) || alem(z) >= F.MARGEM) return x === 470 && CALCO[z] !== undefined ? Math.max(0, y0 + CALCO[z] - base(x, z)) : 0;
+    const k = x * 4096 + z; if (nos.has(k)) return nos.get(k);
+    const e = pista.em(x, z), w = (e ? suave(e.d, F.PISTA[0], F.PISTA[1]) : 1) * (1 - suave(alem(z), 9, F.MARGEM));
+    const h = w > 0 ? (y0 + nivel(x, clamp(z, F.Z0, F.Z1)) - F.GROTA * suave(alem(z), 0, 7) - base(x, z)) * w : 0;
+    nos.set(k, h); return h;
   };
-  const cota = (x, z) => y0 + nivel(x, clamp(z, F.Z0, F.Z1)) - F.GROTA * suave(alem(z), 0, 7);
-  const altura = (x, z) => { const h = base(x, z), w = peso(x, z); return w > 0 ? h + (cota(x, z) - h) * w : h; };
-  /* quanto o morro sobe além do relevo de antes: a cor do pico nevado não vale aqui */
-  const serra = (x, z) => { const w = peso(x, z); return w > 0 ? Math.max(0, (cota(x, z) - base(x, z)) * w) : 0; };
+  const subida = (x, z) => {
+    if (x <= 450 || alem(z) >= F.MARGEM + G) return 0;
+    const i = Math.floor(x / G) * G, j = Math.floor(z / G) * G, u = (x - i) / G, v = (z - j) / G;
+    if (u === 0 && v === 0) return subidaDoNo(i, j);
+    const d = subidaDoNo(i + G, j), b = subidaDoNo(i, j + G);
+    if (u + v <= 1) { const a = subidaDoNo(i, j); return a + (d - a) * u + (b - a) * v; }
+    const c = subidaDoNo(i + G, j + G); return c + (b - c) * (1 - u) + (d - c) * (1 - v);
+  };
+  const altura = (x, z) => base(x, z) + subida(x, z);
+  /* a cor do pico nevado não vale no que o morro subiu */
+  const serra = (x, z) => Math.max(0, subida(x, z));
   const dentro = (x, z, folga = 0) => {
     if (x < 450 - folga || z < F.Z0 - 2 - folga || z > F.Z1 + 2 + folga) return false;
     const e = pista.em(x, z);
@@ -90,13 +110,10 @@ export function criarFavela({ base, pista }) {
   const nus = [];
   for (let z = F.Z0; z < F.Z1; z += 5) {
     const z1 = Math.min(z + 5, F.Z1);
-    let x0 = 445;
-    const beira = z > 5 && z < 40 ? 6 : 9.5;                 // no largo, o chão batido encosta no asfalto
-    for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || (e.lado > 0 && e.d > beira)) { x0 = Math.max(x0, x); break; } }
+    let x0 = 445;                                            // encosta no asfalto (5,2 m do eixo), do lado do morro
+    for (const zz of [z, (z + z1) / 2, z1]) for (let x = 440; x < 500; x += 0.5) { const e = pista.em(x, zz); if (!e || (e.lado > 0 && e.d > 5.2)) { x0 = Math.max(x0, x); break; } }
     nus.push({ x0, x1: 537.4, z0: z, z1 });
   }
-  // os muros da divisa passam 2,2 m da última faixa
-  for (const z of [F.Z0 - 0.1, F.Z1 - 0.3]) nus.push({ x0: 537.4, x1: 539.6, z0: z, z1: z + 0.3 });
   return { FAVELA: F, y0, altura, serra, dentro, nus, pista };
 }
 
@@ -107,13 +124,13 @@ export function criarFavela({ base, pista }) {
    corredores encostados via-se 58 m por dentro da quina). */
 const LARGO = 2.1, FOLGA = 0.2, QUINA = 1, LADO = [5.2, 7.7];
 const BECOS = {
-  N1: { xr: 465, y: 4.2, z0: -11, z1: 20, lados: [[-99, 1], [6.5, 0]] },
-  N2: { xr: 475, y: 8.4, z0: -26, z1: 20, lados: [[-99, 1], [-12, 0], [6.5, 1]] },
+  N1: { xr: 465, y: 4.2, z0: -10, z1: 20, lados: [[-99, 1], [6.5, 0]] },
+  N2: { xr: 475, y: 8.4, z0: -25, z1: 20, lados: [[-99, 1], [-12, 0], [6.5, 1]] },
   N3: { xr: 485, y: 12.6, z0: -37, z1: 19.8, lados: [[-99, 0], [-16, 1], [2, 0]] },
   N4: { xr: 495, y: 16.8, z0: -37, z1: 22.5, lados: [[-99, 1], [-20, 0], [-8, 1], [4.9, 0]] },
   N5: { xr: 505, y: 21, z0: -37, z1: 25.2, lados: [[-99, 0], [-24.2, 1], [-4, 0], [10, 1]] },
-  S1: { xr: 460, y: 2.1, z0: 25, z1: 51, lados: [[-99, 0], [38.5, 1]] },
-  S2: { xr: 470, y: 6.3, z0: 25, z1: 62, lados: [[-99, 1], [38.5, 0], [47.5, 1]] },
+  S1: { xr: 460, y: 2.1, z0: 25, z1: 45, lados: [[-99, 0], [38.5, 1]] },
+  S2: { xr: 470, y: 6.3, z0: 25, z1: 60, lados: [[-99, 1], [38.5, 0], [47.5, 1]] },
   S3: { xr: 480, y: 10.5, z0: 35.6, z1: 57.8, lados: [[-99, 1], [47.5, 0]] },
   S4: { xr: 490, y: 14.7, z0: 30.5, z1: 57, lados: [[-99, 1], [42, 0]] },
   S5: { xr: 500, y: 18.9, z0: 25.4, z1: 88, lados: [[-99, 0], [42, 1], [56, 0], [72, 1]] },
@@ -135,26 +152,31 @@ function facesDoBeco(b, z0, z1) {
    'e' porta aberta · 'm' laje que se pisa, com mureta · 's' escada de fora até a
    laje · 'b' casa baixa, de frente para o beco de baixo · 'v' viela. */
 const FILEIRAS = [
-  { id: 'N1', xr: 465, a: 0, cima: 'N1', z: -11, casas: [[-4.2, '2'], [2.7, '3'], [5.3, 'v'], [12.4, '2'], [20, '2e']] },
-  { id: 'N2', xr: 475, a: 4.2, baixo: 'N1', cima: 'N2', z: -26, casas: [[-19.5, '3'], [-13.2, '2'], [-9.3, '1e'], [-6.7, 'v'], [0.6, '1ms'], [7.7, '1me'], [13.8, '1m'], [20, '1m']] },
+  { id: 'N1', xr: 465, a: 0, cima: 'N1', z: -10, casas: [[-7, '3'], [-4.2, '2'], [2.7, '3'], [5.3, 'v'], [12.4, '2'], [20, '2e']] },
+  { id: 'N2', xr: 475, a: 4.2, baixo: 'N1', cima: 'N2', z: -25, casas: [[-19.5, '3'], [-13.2, '2'], [-9.3, '1e'], [-6.7, 'v'], [0.6, '1ms'], [7.7, '1me'], [13.8, '1m'], [20, '1m']] },
   { id: 'N3', xr: 485, a: 8.4, baixo: 'N2', cima: 'N3', z: -37, casas: [[-30.5, '2'], [-23.3, '1e'], [-20.7, 'v'], [-14.8, '3'], [-10.8, '2'], [-5, '2'], [0.8, '1me'], [5.3, '1m'], [10.8, '1m'], [16.4, '3']] },
   { id: 'N4', xr: 495, a: 12.6, baixo: 'N3', cima: 'N4', z: -37, casas: [[-29, '2'], [-21.2, '1me'], [-17.2, '1m'], [-11.3, '1m'], [-5.4, '1me'], [-2.8, 'v'], [3.8, '1m'], [9.6, '3'], [14.6, '2'], [19.6, '1e']] },
   { id: 'N5', xr: 505, a: 16.8, baixo: 'N4', cima: 'N5', z: -37, casas: [[-33.3, '1'], [-30.7, 'v'], [-23.2, '2'], [-18.8, '1m'], [-9.2, '1me'], [-5.2, '2'], [0.2, '1'], [5.95, '1e'], [11.2, '1'], [15.4, '2'], [19.6, '1']] },
   { id: 'N6', xr: 515, a: 21, baixo: 'N5', z: -25.2, casas: [[-18.5, '2'], [-14.7, 'v'], [-8.6, '1e'], [-2.8, '1'], [3, 'b'], [8.8, 'b'], [14, 'b'], [19.6, 'b'], [25.2, 'b']] },
-  { id: 'S1', xr: 460, a: 0, cima: 'S1', z: 25, casas: [[32, '1ms'], [39.7, '1me'], [42.3, 'v'], [46.6, '2'], [51, '1']] },
-  { id: 'S2', xr: 470, a: 2.1, baixo: 'S1', cima: 'S2', z: 25, casas: [[28.7, '1m'], [31.3, 'v'], [37.3, '1ms'], [43, '1me'], [48.7, '1m'], [55.5, '3'], [62, '2e']] },
-  { id: 'S3', xr: 480, a: 6.3, baixo: 'S2', cima: 'S3', z: 35.6, casas: [[39.7, '1'], [46.3, '2e'], [50.6, '1'], [55.2, '2'], [57.8, 'v'], [64.5, '1'], [71, '1e'], [77.5, '1'], [84, '2'], [88, '1']] },
+  { id: 'S1', xr: 460, a: 0, cima: 'S1', z: 25, casas: [[32, '1ms'], [39.7, '1me'], [42.3, 'v'], [45, '2']] },
+  { id: 'S2', xr: 470, a: 2.1, baixo: 'S1', cima: 'S2', z: 25, casas: [[28.7, '1m'], [31.3, 'v'], [37.3, '1ms'], [43, '1me'], [48.7, '1m'], [55.5, '3'], [60, '2e']] },
+  { id: 'S3', xr: 480, a: 6.3, baixo: 'S2', cima: 'S3', z: 35.6, casas: [[39.7, '1'], [46.3, '2e'], [50.6, '1'], [55.2, '2'], [57.8, 'v'], [64.5, '1'], [71, '1e'], [80, '2']] },
   { id: 'S4', xr: 490, a: 10.5, baixo: 'S3', cima: 'S4', z: 25.4, casas: [[30.5, '2'], [35.6, '1e'], [40.8, '1'], [48.7, '2'], [51.3, 'v'], [57, '1']] },
   { id: 'S5', xr: 500, a: 14.7, baixo: 'S4', cima: 'S5', z: 25.4, casas: [[32.7, '1e'], [35.3, 'v'], [43.2, '1ms'], [49, '1m'], [54.8, '1me'], [61, '2'], [67, '1'], [73.2, '2'], [81.7, '1'], [84.3, 'v'], [88, '1']] },
   { id: 'S6', xr: 510, a: 18.9, baixo: 'S5', cima: 'S6', z: 25.4, casas: [[33, '1'], [40.8, '1e'], [49, '1ms'], [57.2, '2'], [60.7, '1'], [63.3, 'v'], [70.8, '1e'], [79, '2'], [88, '1']] },
 ];
-/* fora de fileira: as que fecham a ponta de um beco, a de trás da capela, as de
-   baixo do mirante e as do alto */
+/* As da beira da estrada: [z de cada divisa], x do fundo e a altura que cada uma busca.
+   A pista desce ou sobe até 5 m entre a entrada e as pontas, conforme a semente: o
+   térreo delas é na calçada em frente, e o que muda é o número de andares. */
+const RUA = [
+  { z: [-37.8, -34.4, -31, -28.1, -25], x1: 484.8, topos: [8.5, 11.3, 14.2, 11.3] },
+  { z: [-16, -13, -10], x1: 474.8, topos: [10, 7.1] },
+  { z: [45, 48.4, 52, 55.5, 59], x1: 469.8, topos: [10.8, 5, 7.9, 10.2] },
+  { z: [60, 66], x0: 472.6, x1: 479.8, topos: [12.1] },
+  { z: [66, 69.8, 74.5, 77.4, 80], x1: 479.8, topos: [10.2, 13, 7.3, 13.1] },
+];
+/* fora de fileira: a de trás da capela, as de baixo do mirante e as do alto */
 const AVULSAS = [
-  { id: 'N1x', x: [0, 474.8], z: [-16, -11], a: 1.5, b: 4.2, cod: '2' },
-  { id: 'N2x', x: [0, 484.8], z: [-31, -26], a: 5, b: 8.4, cod: '2' },
-  { id: 'S1x', x: [0, 469.8], z: [51, 56], a: 0, b: 2.1, cod: '2' },
-  { id: 'S2x', x: [0, 479.8], z: [62, 67], a: 2.1, b: 6.3, cod: '2' },
   { id: 'C1', x: [495.4, 500.2], z: [19.6, 25.4], a: 10.5, b: 16.8, cod: '1' },
   { id: 'M1', x: [512.3, 519.85], z: [-37.8, -31.5], a: 21, b: 25.2, cod: 'b' },
   { id: 'M2', x: [512.3, 519.85], z: [-31.5, -25.2], a: 21, b: 25.2, cod: 'b' },
@@ -172,8 +194,9 @@ const AVULSAS = [
 /* ---------------- a obra: o que todas as partes usam ----------------
    Cota relativa à entrada para dentro; `y0 +` só na hora de guardar. */
 function abrirObra(fav, heightAt) {
-  const y0 = fav.y0, pecas = [], pisos = [], telhados = [], nos = [], arestas = [];
+  const y0 = fav.y0, pecas = [], pisos = [], telhados = [], nos = [], arestas = [], aterros = [];
   const chao = (x, z) => heightAt(x, z) - y0;
+  const solo = (x, z) => aterros.reduce((y, q) => (x >= q.x0 && x <= q.x1 && z >= q.z0 && z <= q.z1 ? Math.max(y, q.y) : y), chao(x, z));
   let dona = null;                         // a casa que está sendo levantada: vai em `casa` de cada peça
   const caixa = (x0, x1, a, b, z0, z1, parte, extra) => {
     if (x1 - x0 < 1e-3 || b - a < 1e-3 || z1 - z0 < 1e-3) return;
@@ -181,7 +204,7 @@ function abrirObra(fav, heightAt) {
   };
   /* ---- o grafo dos caminhos ---- */
   const achado = new Map();
-  const ponto = (x, z, y = chao(x, z)) => {
+  const ponto = (x, z, y = solo(x, z)) => {
     const k = `${Math.round(x * 10)},${Math.round(z * 10)},${Math.round(y * 2)}`;
     if (!achado.has(k)) { achado.set(k, nos.length); nos.push({ x, y: y0 + y, z }); }
     return achado.get(k);
@@ -192,14 +215,17 @@ function abrirObra(fav, heightAt) {
   const fina = (x0, x1, a, b, z0, z1, parte) => caixa(x0, x1, a, b, z0, z1, parte, { noCollide: true });
   const piso = (x0, x1, z0, z1, y) => pisos.push({ x0, x1, z0, z1, y: y0 + y });
   const teto = (x0, x1, z0, z1, y) => telhados.push({ x0, x1, z0, z1, y: y0 + y });
-  const medir = (x0, x1, z0, z1, f) => {
+  const medir = (x0, x1, z0, z1, f, de = chao) => {
     let m = f === Math.min ? Infinity : -Infinity;
     const nx = Math.ceil((x1 - x0) / 0.5), nz = Math.ceil((z1 - z0) / 0.5);
-    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) m = f(m, chao(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz));
+    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) m = f(m, de(x0 + (x1 - x0) * i / nx, z0 + (z1 - z0) * j / nz));
     return m;
   };
   const fundo = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.min) - 0.3;      // o pé da fundação
   const cume = (x0, x1, z0, z1) => medir(x0, x1, z0, z1, Math.max);
+  const calcada = (x0, z0, z1) => medir(x0 - 0.6, x0, z0, z1, Math.max, solo);      // a cota do que passa em frente a esta parede
+  /* chão cheio por baixo: onde a grade de 5 m não consegue pôr o relevo na cota */
+  const aterro = (x0, x1, z0, z1, y) => { caixa(x0, x1, fundo(x0, x1, z0, z1), y, z0, z1, 'aterro'); piso(x0, x1, z0, z1, y); aterros.push({ x0, x1, z0, z1, y }); };
   /* parede com vãos: `eixo` é o do comprimento, `fixo` o centro da espessura */
   const parede = (eixo, a0, a1, fixo, u0, u1, vaos = [], esp = F.ESP, parte = 'parede') => {
     const pc = (a, b, u, v) => (eixo === 'x' ? caixa(a, b, u, v, fixo - esp / 2, fixo + esp / 2, parte) : caixa(fixo - esp / 2, fixo + esp / 2, u, v, a, b, parte));
@@ -240,7 +266,7 @@ function abrirObra(fav, heightAt) {
   const paradas = Object.fromEntries(Object.keys(BECOS).map(k => [k, new Set()]));
   const noBeco = (id, z) => { paradas[id].add(z); return ponto(meioDoBeco(BECOS[id], z), z); };
 
-  return { fav, y0, chao, pecas, pisos, telhados, nos, arestas, paradas, caixa, fina, piso, teto, fundo, cume, parede, escada, soleira, ponto, liga, trilha, noBeco,
+  return { fav, y0, chao, pecas, pisos, telhados, nos, arestas, paradas, caixa, fina, piso, teto, fundo, cume, calcada, aterro, parede, escada, soleira, ponto, liga, trilha, noBeco,
     sob(id, fn) { const antes = dona; dona = id; const r = fn(); dona = antes; return r; } };
 }
 /* vão ou janela, na cota do mundo. Faces: N = −z, S = +z, L = +x (morro acima), O = −x (vista da pista) */
@@ -254,13 +280,15 @@ function levantarCasas(O) {
     const n = Math.floor((b - a) / 2.6), passo = (b - a) / Math.max(1, n);
     for (let i = 0; i < n; i++) { if (dado() < 0.2) continue; const m = a + passo * (i + 0.5), w = 0.45 + dado() * 0.3; c.janelas.push(vao(O, face, m - w, m + w, y + 1, 1.15)); }
   };
-  function casa({ id, x0, x1, z0, z1, a, b, cod, cima = null, livres = { N: true, S: true }, uso = 'casa' }) {
+  function casa({ id, x0, x1, z0, z1, a, b, cod, cima = null, livres = { N: true, S: true }, uso = 'casa', rua = false, topo: busca = null }) {
+    if (rua) a = O.calcada(x0, z0, z1);
+    if (busca) { b = a; cod = String(Math.max(1, Math.round((busca - a) / F.ANDAR))); }
     const baixa = cod === 'b', n = baixa ? 1 : parseInt(cod, 10), entravel = cod.includes('e'), temEscada = cod.includes('s');
     const yF = (baixa ? a : b) + F.PISO, topo = yF + F.ANDAR * n, base = O.fundo(x0, x1, z0, z1), L = z1 - z0, e = F.ESP / 2;
     const c = { id, x0, x1, z0, z1, y0: O.y0 + yF, yBase: O.y0 + base, andares: [], laje: O.y0 + topo, porta: null, portas: [], janelas: [],
       entravel, pisavel: cod.includes('m'), uso, livres, semente: Math.floor(dado() * 0xffffffff) >>> 0 };
-    const fundos = !baixa && b - a > 2.6;                     // o andar dos fundos, com porta para o beco de baixo
-    if (fundos) c.andares.push({ y0: O.y0 + a + F.PISO, y1: O.y0 + yF });
+    const fundos = !baixa && b - a > 2.6, k0 = Math.max(1, Math.round((b - a) / F.ANDAR));      // os andares dos fundos, com porta para o beco de baixo ou para a rua
+    if (fundos) for (let k = 0; k < k0; k++) c.andares.push({ y0: O.y0 + a + F.PISO + (b - a) * k / k0, y1: O.y0 + a + F.PISO + (b - a) * (k + 1) / k0 });
     for (let k = 0; k < n; k++) c.andares.push({ y0: O.y0 + yF + F.ANDAR * k, y1: O.y0 + yF + F.ANDAR * (k + 1) });
     const xv = temEscada ? x1 - 1.2 : x1;
     if (entravel) {
@@ -286,7 +314,7 @@ function levantarCasas(O) {
       O.caixa(x0, xv, base, topo, z0, z1, 'casa');
       if (cima && !temEscada) { const zc = z0 + 1.2 + dado() * Math.max(0, L - 2.4); c.portas.push(vao(O, 'L', zc - 0.5, zc + 0.5, yF, 2.1)); }
     }
-    if (fundos || baixa) { const zc = z0 + 1 + dado() * Math.max(0, L - 2); c.portas.push(vao(O, 'O', zc - 0.45, zc + 0.45, a + F.PISO, 2.05)); }
+    if (fundos || baixa || busca) { const zc = z0 + 1 + dado() * Math.max(0, L - 2); c.portas.push(vao(O, 'O', zc - 0.45, zc + 0.45, a + F.PISO, 2.05)); }
     for (const q of c.andares) {
       const y = q.y0 - O.y0, terreo = Math.abs(y - yF) < 0.01;
       if (!(entravel && terreo)) janelas(c, 'O', z0 + 0.3, z1 - 0.3, y);
@@ -320,12 +348,44 @@ function levantarCasas(O) {
       x0 = Math.max(x0, frenteEm(z0), frenteEm(z1));
       const viz = d => { const v = f.casas[k + d]; return !v || v[1] === 'v' || v[1] === '-'; };
       const id = `${f.id}.${++i}`;
-      O.sob(id, () => casa({ id, x0, x1, z0, z1, a: f.a, b: f.id === 'S3' && z0 > 57 ? 12.6 : b, cod, cima: f.cima, livres: { N: viz(-1), S: viz(1) } }));
+      O.sob(id, () => casa({ id, x0, x1, z0, z1, a: f.a, b: f.id === 'S3' && z0 > 57 ? 12.6 : b, cod, cima: f.cima, livres: { N: viz(-1), S: viz(1) }, rua: !f.baixo }));
     });
   }
   for (const v of AVULSAS) O.sob(v.id, () => casa({ id: v.id, x0: Math.max(v.x[0], frenteEm(v.z[0]), frenteEm(v.z[1])), x1: v.x[1], z0: v.z[0], z1: v.z[1], a: v.a, b: v.b, cod: v.cod }));
+  let r = 0;
+  for (const q of RUA) q.topos.forEach((topo, i) => { const id = `R${++r}`, z0 = q.z[i], z1 = q.z[i + 1]; O.sob(id, () => casa({ id, x0: q.x0 || Math.max(frenteEm(z0), frenteEm(z1)), x1: q.x1, z0, z1, rua: true, topo })); });
   const de = id => { const c = porId.get(id); if (!c) throw new Error(`favela: a casa ${id} não existe`); return c; };
   return { casas, vielas, casa, de };
+}
+
+/* ---------------- os arrimos: onde o morro encosta na rua sem casa na frente ----------------
+   Terraço cheio, com a face no recuo da pista em trechos de 2 a 3 m, parapeito e
+   contrafortes, sempre pelo menos 1,3 m acima da calçada. O do campinho é alto: até a
+   metade ele engrossa (`pe`: quanto). */
+const ARRIMOS = [
+  { z: [-25, -16], n: 3, x1: 474.8, topo: 4.2, pe: 0, pele: 'pedra' },
+  { z: [59, 66], n: 3, x1: 472.6, topo: 3.2, pe: 0, pele: 'pedra' },
+  { z: [80, 88.1], n: 3, x1: 490.2, topo: 12.6, pe: 0.4, pele: 'concreto' },
+];
+function erguerArrimos(O) {
+  const lista = [];
+  for (const { z: [za, zb], n, x1, topo: quer, pele, pe } of ARRIMOS) {
+    const partes = Array.from({ length: n }, (_, i) => { const z0 = za + (zb - za) * i / n, z1 = za + (zb - za) * (i + 1) / n, xf = Math.max(frenteEm(z0), frenteEm(z1)); return { z0, z1, xf, rua: O.calcada(xf, z0, z1) }; });
+    const topo = Math.max(quer, ...partes.map(p => p.rua + 1.3));
+    partes.forEach(({ z0, z1, xf, rua }, i) => {
+      const x0 = xf + pe, base = O.fundo(xf - 0.6, xf + 1, z0, z1), h = rua + (topo - rua) * 0.5;
+      const muro = (x, xx, a, b) => { O.caixa(x, xx, a, b, z0, z1, 'arrimo', { pele }); lista.push({ face: 'O', x, z0, z1, y0: O.y0 + a, y1: O.y0 + b, pele }); };
+      if (pe) muro(xf, x0, base, h);
+      muro(x0, x0 + 0.3, base, topo + 0.95); if (x1 - x0 > 0.5) O.aterro(x0 + 0.3, x1, z0, z1, topo);
+      for (const zc of i === n - 1 ? [z0 + 0.3, z1 - 0.3] : [z0 + 0.3]) {                           // o contraforte: largo embaixo, mais raso em cima
+        O.caixa(xf - 0.45, xf, base, h, zc - 0.25, zc + 0.25, 'contraforte', { pele }); O.caixa(x0 - 0.25, x0, h, topo - 0.35, zc - 0.25, zc + 0.25, 'contraforte', { pele });
+      }
+    });
+  }
+  const canto = [475.05, 476.1, -26.1, -25];     // entre a casa R4 e o terraço
+  O.caixa(canto[0], canto[1], O.fundo(...canto), O.cume(...canto) + 0.8, canto[2], canto[3], 'arrimo', { pele: 'pedra' });
+  O.aterro(472.7, 475, -10, 0, 4.2);             // a ponta norte do beco N1: ali o relevo ainda está subindo
+  return lista;
 }
 
 /* ---------------- as lajes: passarela por cima do beco, escada na fachada, prancha ---------------- */
@@ -336,8 +396,7 @@ function ligarLajes(O, C) {
   function subida(deLaje, paraLaje, z, dir) {
     const A = C.de(deLaje).telha, B = C.de(paraLaje).telha, xf = B.x0, zi = z + dir * 0.6, zt = zi + dir * 5, zl = zt + dir * 1.2;
     O.fina(A.x1, xf, A.y - 0.14, A.y, z - 0.6, z + 0.6, 'passarela'); O.piso(A.x1 - 0.1, xf, z - 0.6, z + 0.6, A.y); O.teto(A.x1, xf, z - 0.6, z + 0.6, A.y);
-    const [p, q] = dir > 0 ? [zt, zl] : [zl, zt], r = O.escada({ x0: xf - 1.15, x1: xf, z0: Math.min(zi, zl), z1: Math.max(zi, zl) }, dir > 0 ? 'S' : 'N', A.y, B.y, { patamar: 1.2 });
-    O.piso(xf - 0.1, xf + 0.1, p, q, B.y);
+    const [p, q] = dir > 0 ? [zt, zl] : [zl, zt], r = O.escada({ x0: xf - 1.15, x1: xf + 0.1, z0: Math.min(zi, zl), z1: Math.max(zi, zl) }, dir > 0 ? 'S' : 'N', A.y, B.y, { patamar: 1.2 });
     A.vaos.push(['L', z - 0.6, z + 0.6]); B.vaos.push(['O', p, q]);
     O.trilha('laje', O.ponto(A.x1 - 0.9, z, A.y), O.ponto(xf - 0.575, z, A.y), r.topo, O.ponto(B.x0 + 0.9, (p + q) / 2, B.y));
   }
@@ -355,8 +414,7 @@ function ligarLajes(O, C) {
   prancha('S2.1', 'S2.2', 471.5);
   /* a ponte de zinco sobre a escadaria: das lajes do sul às do norte, 2,1 m acima */
   { const A = C.de('S2.1').telha, B = C.de('N2.7').telha, x = 475;
-    O.escada({ x0: x - 0.65, x1: x + 0.65, z0: 19.95, z1: 24.6 }, 'N', A.y, B.y, { patamar: 1.35 }); O.teto(x - 0.65, x + 0.65, 20, 25, B.y);
-    O.fina(x - 0.65, x + 0.65, A.y - 0.16, A.y, 24.6, 25, 'passarela'); O.piso(x - 0.65, x + 0.65, 24.5, 25.1, A.y);
+    O.escada({ x0: x - 0.65, x1: x + 0.65, z0: 19.95, z1: 25.05 }, 'N', A.y, B.y, { patamar: 1.35 }); O.teto(x - 0.65, x + 0.65, 20, 25, B.y);
     A.vaos.push(['N', x - 0.65, x + 0.65]); B.vaos.push(['S', x - 0.65, x + 0.65]);
     O.trilha('laje', O.ponto(x, 25.9, A.y), O.ponto(x, 20.65, B.y), O.ponto(x, 19.1, B.y)); }
   /* a última: da laje da N5 ao talude da viela da N6, com o vão debaixo dela cheio */
@@ -461,7 +519,7 @@ function fazerLugares(O, C) {
   });
 
   /* O CAMPINHO e a escada do paredão, que leva dele ao beco do alto */
-  marcos.campinho = { x0: 485.4, x1: 498.5, z0: 61, z1: 87.8, y: O.y0 + 12.6, gols: [{ x: 492, z: 62.4, giro: 0 }, { x: 492, z: 86.4, giro: Math.PI }] };
+  marcos.campinho = { x0: 485.4, x1: 498.5, z0: 61, z1: 79.8, y: O.y0 + 12.6, gols: [{ x: 492, z: 62.4, giro: 0 }, { x: 492, z: 78.6, giro: Math.PI }] };
   const paredao = O.escada({ x0: 498.55, x1: 499.8, z0: 70.4, z1: 81.7 }, 'S', 12.6, 18.92, { base: 12.3, guarda: 'O' });
   caixa(498.55, 505.2, O.fundo(498.55, 505.2, 81.7, 84.3), 18.92, 81.7, 84.3, 'casa'); piso(498.55, 505.4, 81.7, 84.3, 18.92);
   caixa(498.55, 498.7, 18.92, 19.82, 81.7, 84.3, 'mureta'); caixa(498.7, 499.8, 18.92, 19.82, 84.16, 84.3, 'mureta');
@@ -485,7 +543,7 @@ function fazerLugares(O, C) {
   /* COBERTURA nos lugares largos: jérsei de concreto, tonel e entulho na altura do peito */
   const B = [[467.6, 468.3, 20.15, 21.7], [473, 473.7, 23.25, 24.85], [479.7, 480.4, 20.15, 21.7],
     [455.2, 457.4, 20.9, 21.5], [453.6, 454.2, 15, 17.2], [457.2, 457.8, 37.6, 39.4], [464.3, 466.3, 43.2, 43.8],
-    [488.8, 490.4, 66.2, 66.9], [495.8, 496.5, 71.2, 73], [488.6, 489.3, 76.4, 78.2], [494, 495.6, 79.6, 80.3],
+    [488.8, 490.4, 66.2, 66.9], [495.8, 496.5, 71.2, 73], [488.6, 489.3, 76.4, 78.2], [495.4, 497, 81.2, 81.9],
     [520.9, 522.2, 57.4, 58], [517.9, 519.2, 81.6, 82.2], [530.8, 532.4, 75.4, 76],
     [524.6, 526.4, -12.4, -11.8], [528.4, 529, -20.6, -18.8], [533, 534.8, -15.2, -14.6], [523, 523.6, -7.4, -5.6], [529.4, 531.2, -5.4, -4.8]];
   for (const [x0, x1, z0, z1] of B) { const r = Math.max(0, frenteEm(z0) - x0, frenteEm(z1) - x0); bloco(x0 + r, x1 + r, z0, z1, 1.05); }   // no largo, o recuo da pista
@@ -496,8 +554,8 @@ function fazerLugares(O, C) {
 /* ---------------- os muros: a divisa do morro e o da mansão ---------------- */
 function erguerMuros(O) {
   /* muro em trechos, com o topo `alto` acima do chão mais alto dos dois lados: ninguém pula */
-  const muro = (x0, x1, z0, z1, alto, parte = 'muro') => {
-    const emX = x1 - x0 > z1 - z0, L = emX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(L / 4.2));
+  const muro = (x0, x1, z0, z1, alto, parte = 'muro', trecho = 4.2) => {
+    const emX = x1 - x0 > z1 - z0, L = emX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.round(L / trecho));
     for (let i = 0; i < n; i++) {
       const u = L * i / n, v = L * (i + 1) / n, [a, b, c, d] = emX ? [x0 + u, x0 + v, z0, z1] : [x0, x1, z0 + u, z0 + v];
       O.caixa(a, b, O.fundo(a, b, c, d), O.cume(a - 0.6, b + 0.6, c - 0.6, d + 0.6) + alto, c, d, parte);
@@ -506,11 +564,11 @@ function erguerMuros(O) {
   muro(frenteEm(-38), 539.6, -38.1, -37.8, 2.6, 'divisa');
   muro(frenteEm(88.4), 539.6, 88.1, 88.4, 2.6, 'divisa');
   O.caixa(517.4, 519.85, 22.5, 25.8, 25.2, 25.4, 'muro');       // a ponta do beco S6
-  muro(535, 535.25, 50.15, 82.4, 2.6);                          // o arrimo da mata, a leste do último beco
+  muro(535, 535.25, 50.15, 82.4, 2.6, 'muro', 8);                          // o arrimo da mata, a leste do último beco
   muro(533, 535, 59.6, 59.85, 2.4); muro(472.3, 472.7, 4.5, 5.5, 2.4); muro(502.3, 502.7, -7, -5.4, 2.4);      // muros de ponta: cortam a visada do pátio e das bocas de viela
   const y = T + 2.9;
   O.caixa(519.85, 520.1, O.fundo(519.85, 520.1, 0, 50), y, -0.15, 50.15, 'muro');
-  muro(537.4, 537.65, -0.15, 50.15, 2.6);      // por trás ninguém entra, e quem pular do telhado para o mato sai pelo alto do norte
+  muro(537.4, 537.65, -0.15, 50.15, 2.6, 'muro', 8);      // por trás ninguém entra, e quem pular do telhado para o mato sai pelo alto do norte
   for (const [z0, z1, a, b] of [[-0.15, 0.1, 533.2, 536.6], [49.9, 50.15, 531, 534.4]]) {
     const base = Math.min(O.fundo(520.1, 537.4, z0, z1), T - 0.8);
     O.caixa(520.1, a, base, y, z0, z1, 'muro'); O.caixa(b, 537.4, base, y, z0, z1, 'muro');
@@ -554,13 +612,15 @@ function erguerMansao(O, C) {
     parede('z', 21.1, 28.6, 533.8, a, b, [], 0.2);
     parede('x', 533.9, x1 - E, 28.7, a, b, [], 0.2);
     caixa(530.4, 530.9, a, b, 25.6, 26.1, 'pilar'); caixa(530.4, 530.9, a, b, 31, 31.5, 'pilar');
-    caixa(527.6, 530, a, a + 0.95, 31.4, 32.4, 'mesa'); caixa(528.8, 529.6, a, a + 1.05, 23, 24.6, 'sofa');
+    caixa(527.6, 530, a, a + 0.95, 31.4, 32.4, 'mesa'); 
+    for (const [p, q, h, r, s] of [[528.8, 529.36, 0.44, 23.2, 24.4], [529.36, 529.6, 0.9, 23, 24.6], [528.8, 529.36, 0.62, 23, 23.2], [528.8, 529.36, 0.62, 24.4, 24.6]]) caixa(p, q, a, a + h, r, s, 'sofa');
     /* escada da cobertura, no corredor do norte */
     const e2 = O.escada({ x0: 527.2, x1: 533, z0: z0 + E, z1: z0 + E + 1.4 }, 'L', f1, f2, { base: f1, guarda: 'S', fecha: true });
     caixa(529.6, 533.1, f1, f2 - 0.2, z0 + E + 1.48, z0 + E + 1.6, 'parede');
     /* a cobertura */
     const cx0 = x0 - 0.4, cx1 = x1 + 0.4, cz0 = z0 - 0.4, cz1 = z1 + 0.4, p0 = 527.2, p1 = 533, q1 = z0 + E + 1.6;
-    for (const [p, q, r, s] of [[cx0, p0, cz0, cz1], [p0, p1, q1, cz1], [p1, cx1, cz0, cz1], [p0, p1, cz0, z0 + E - 0.05]]) { fina(p, q, f2 - 0.2, f2, r, s, 'laje'); piso(p, q, r, s, f2); }
+    for (const [p, q, r, s] of [[cx0, p0, cz0, cz1], [p0, p1, q1, cz1], [p1, cx1, cz0, cz1]]) { fina(p, q, f2 - 0.2, f2, r, s, 'laje'); piso(p, q, r, s, f2); }
+    fina(p0, p1, f2 - 0.2, f2, cz0, z0 + E - 0.05, 'laje');
     for (const [p, q, r, s] of [[cx0, cx0 + 0.16, cz0, cz1], [cx1 - 0.16, cx1, cz0, cz1], [cx0 + 0.16, cx1 - 0.16, cz0, cz0 + 0.16], [cx0 + 0.16, cx1 - 0.16, cz1 - 0.16, cz1], [p0 - 0.14, p0 + 5, q1, q1 + 0.14], [p0 - 0.14, p0, cz0 + 0.16, q1]]) caixa(p, q, f2, f2 + 1, r, s, 'mureta');
     { const qa = 527.6, qb = 535.4, qc = 17.6, qd = 27.6, qy = f2 + 2.9;            // o quiosque: a sombra e o cimo da silhueta
       for (const x of [qa + 0.15, qb - 0.15]) for (const z of [qc + 0.15, (qc + qd) / 2, qd - 0.15]) caixa(x - 0.15, x + 0.15, f2, qy - 0.18, z - 0.15, z + 0.15, 'pilar');
@@ -631,7 +691,7 @@ function tracarRotas(O, C, L, X) {
   /* campinho e paredão */
   const campo = ponto(492, 74);
   trilha('chao', boca.S3s, ponto(487.4, 59.4), ponto(488, 65), C.de('S3.6').fora, campo, ponto(496.9, 68.2), L.paredao.pe); trilha('escada', boca.S4s, ponto(496.4, 60), ponto(496.9, 68.2)); trilha('chao', ponto(487.4, 59.4), ponto(496.4, 60));
-  trilha('escada', L.paredao.pe, L.paredao.topo, ponto(499.25, 82.9, 18.92), ponto(503.4, 83, 18.92), boca.S5s); trilha('chao', campo, ponto(490, 84));
+  trilha('escada', L.paredao.pe, L.paredao.topo, ponto(499.25, 82.9, 18.92), ponto(503.4, 83, 18.92), boca.S5s); trilha('chao', campo, ponto(494.6, 80), ponto(494.4, 84.6));
   /* os dois altos e os portões da mansão */
   const sul = boca.S6s, norte = ponto(527.2, -15.95), esquina = ponto(532.7, 79.4);
   trilha('chao', sul, ponto(521.4, 71.9), ponto(521.4, 79.6), ponto(526.4, 79.4), esquina, ponto(533.85, 70.8), ponto(533.85, 62.8), C.de('S7.2').fora, ponto(532.7, 53), X.portaoS); trilha('chao', ponto(521.4, 79.6), ponto(520.3, 86));
@@ -725,7 +785,7 @@ export function estorvoDoMovel(montada, { x0, x1, y0, y1, z0, z1 }) {
 export const livreParaMovel = (montada, caixa) => estorvoDoMovel(montada, caixa) === null;
 
 function montar(fav, heightAt) {
-  const O = abrirObra(fav, heightAt), C = levantarCasas(O);
+  const O = abrirObra(fav, heightAt), arrimos = erguerArrimos(O), C = levantarCasas(O);
   ligarLajes(O, C);
   const L = fazerLugares(O, C), portoes = erguerMuros(O), X = erguerMansao(O, C), R = tracarRotas(O, C, L, X), g = porGente(O, C, L, X, R), y0 = O.y0;
   const vias = [];                         // o pavimento dos becos, trecho a trecho: só desenho
@@ -736,7 +796,7 @@ function montar(fav, heightAt) {
   const escadarias = [{ x0: 460, x1: 485, z0: 20, z1: 25, eixo: 'x', y0, y1: y0 + 10.5, uso: 'principal' },
     ...C.vielas.filter(v => !(v.f.id === 'S5' && v.z0 > 60)).map(v => ({ x0: v.x0, x1: v.x1, z0: v.z0, z1: v.z1, eixo: 'x', y0: y0 + v.a, y1: y0 + v.b, uso: 'viela' }))];
   const montada = { pecas: O.pecas, pisos: O.pisos, telhados: O.telhados, casas: C.casas, caminhos: { nos: O.nos, arestas: O.arestas }, ...g, nus: fav.nus,
-    lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
+    lugar: { x: 497, z: 25, r: 68, nome: F.NOME }, vias, escadarias, arrimos, frades: L.frades, marcos: L.marcos, portoes, entradas: [{ x: 460, z: 22.5 }, { x: 464.5, z: 4 }, { x: 459.5, z: 41 }].map(p => ({ ...p, y: heightAt(p.x, p.z) })) };
   reservas.set(montada, () => reservar(montada, fav, heightAt));
   montada.moveis = moveisDaFavela(montada, heightAt);
   for (const m of montada.moveis) for (const q of m.caixas) montada.pecas.push({ parte: m.tipo, movel: true, ...q });

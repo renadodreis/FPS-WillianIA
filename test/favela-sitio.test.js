@@ -18,7 +18,10 @@
    5. árvore decidida pelo relevo novo: 61 em lugar novo;
    6. `antesDaFavela` só até a cerca: erra 20,84 m;
    7. baú com a cota de baixo: a 0,65 m do chão;
-   8. sem os pisos em `plataformas` (server.js): 5,69 m entre cliente e servidor.
+   8. sem os pisos em `plataformas` (server.js): 5,69 m entre cliente e servidor;
+   9. o morro começando em x = 450 em todo z (`PE_DO_MORRO`): 5,2 m de barranco à mostra;
+  10. sem as casas da rua: frente aberta em z -37,7; arrimo na cota fixa, sem seguir a rua
+      da semente: frente aberta em z 59,3 na 1174428396.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -32,6 +35,8 @@ const semente = k => (Math.imul(k + 11, 0x9E3779B1) ^ 0x5bd1e995) >>> 0;
 /* com torre, cabana ou ruína dentro do morro antes de ele existir (varredura de 3000) */
 const COM_SITIO = [2009336932, 1732074734, 2577816642, 3608476908];
 const Z0 = -38.1, Z1 = 88.4;
+/* doze, com as duas em que a pista mais sobe (4,3 m no norte e 5,8 no sul) e mais desce entre a entrada e as pontas */
+const BEIRA = [424242, 1174428396, 3591341525, 3293651375, ...Array.from({ length: 8 }, (_, k) => semente(k + 1))];
 
 let Fav, Par, Ob, CFG;
 before(async () => { [Fav, Par, Ob, { CFG }] = await Promise.all(['favela.js', 'paredes.js', 'obstaculos.js', 'config.js'].map(importar)); });
@@ -82,6 +87,29 @@ describe('Morro do Vagalume: o sítio', () => {
       }
       assert.ok(fora < 1e-6 && dentro < 1e-6, `semente ${s}: mexeu ${fora.toFixed(3)} m fora do morro; antesDaFavela erra ${dentro.toFixed(3)} m`);
       assert.ok(subiu > 10, `semente ${s}: o morro só subiu ${subiu.toFixed(1)} m`);
+    }
+  });
+
+  it('a beira da estrada não tem barranco: onde o morro sobe, quem segura é casa ou muro de arrimo', async () => {
+    const segura = p => p.parte === 'arrimo' || p.parte === 'casa' || p.parte === 'fundacao';
+    const ENCOSTA = 0.7;         // 35°: acima disso é degrau de terra; abaixo é rampa de subir a pé (a do largo chega a 1,5 m)
+    for (const s of BEIRA) {
+      const t = await Bots.createBotTerrain(s), m = Fav.montadaDe(t.heightAt), E = eixo(t), antes = relevoDeAntes(t), solidas = m.pecas.filter(p => !p.movel && p.x0 < 492 && p.parte !== 'contraforte'); let pior = 0, onde = '';
+      for (let z = Z0 + 0.4; z < Z1 - 0.3; z += 0.5) {
+        const aqui = E.filter(q => Math.abs(q[1] - z) < 0.5), borda = aqui.reduce((a, q) => a + q[0], 0) / aqui.length + 5.4, rua = t.heightAt(borda, z), posto = x => t.heightAt(x, z) - Math.max(rua, antes(x, z));      // quanta terra o morro pôs ali
+        /* do asfalto até 4 m para dentro da linha das casas, ou até a primeira parede; fora do largo e das duas vielas dele, tem de haver uma */
+        let fechada = z > -0.5 && z < 42.4;
+        for (let x = borda; x < Fav.frenteEm(z) + 4; x += 0.25) {
+          const h = t.heightAt(x, z), muro = solidas.find(p => x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && p.y0 < h + 0.3 && p.y1 > h + 1.2);
+          if (!muro) { if (posto(x) > pior && t.slopeAt(x, z) > ENCOSTA) { pior = posto(x); onde = `(${x.toFixed(1)}, ${z.toFixed(1)})`; } continue; }
+          fechada = true; let atras = -Infinity; for (let u = 0; u <= 1.5; u += 0.25) atras = Math.max(atras, posto(x + u));
+          if (atras > 1.2) assert.ok(segura(muro) && muro.y1 >= t.heightAt(Math.min(muro.x1, x + 1.5), z), `semente ${s}: ${muro.parte} não segura o morro em (${x.toFixed(1)}, ${z.toFixed(1)})`);
+          break;
+        }
+        assert.ok(fechada, `semente ${s}: a frente está aberta em z ${z.toFixed(1)}`);
+      }
+      assert.ok(pior <= 1.2, `semente ${s}: ${pior.toFixed(1)} m de barranco à mostra em ${onde}`);
+      assert.ok(m.arrimos.length >= 8 && m.arrimos.every(a => a.y1 - a.y0 > 1.2 && m.pecas.some(p => p.parte === 'contraforte' && Math.abs(p.x1 - a.x) < 0.02 && p.z0 >= a.z0 - 0.02 && p.z1 <= a.z1 + 0.02)), `semente ${s}: arrimo sem contraforte ou enterrado`);
     }
   });
 
