@@ -51,7 +51,9 @@ export function marchaPara(vel, perna, bipede = false) {
 const ESTICA = 1.28, ENCOLHE = 0.62, LEVANTA = 0.2;   // a perna vai de 62 % a 128 % do comprimento; no balanço o pé sobe 20 % dela
 
 export function novaPassada(n) {
-  return { base: 0, off: new Float32Array(n), apoio: 0.64, amp: 0, ang: new Float32Array(n), lev: new Float32Array(n), noChao: new Uint8Array(n).fill(1) };
+  return { base: 0, off: new Float32Array(n), apoio: 0.64, amp: 0, ang: new Float32Array(n), lev: new Float32Array(n), noChao: new Uint8Array(n).fill(1),
+    s: new Float32Array(n), meia: 0, ciclo: 1, firme: 0, dir: 1,
+    pe: new Float32Array(3 * n), plantado: new Uint8Array(n), ini: new Float32Array(3 * n), temIni: new Uint8Array(n) };
 }
 const frac = u => u - Math.floor(u);
 const suave = k => k * k * (3 - 2 * k);
@@ -59,25 +61,31 @@ const suave = k => k * k * (3 - 2 * k);
 /* UM QUADRO DE PASSADA. `d` = metros andados NA DIREÇÃO do corpo neste quadro (com
    sinal), `vel` = velocidade de verdade, `perna` = comprimento da perna em metros.
    Escreve em `P.ang` (giro de cada perna, + = pé para a frente), `P.lev` (0..1, o pé
-   subindo) e `P.noChao`. Devolve quanto o quadril desce (a perna mais em pé no apoio). */
-export function passada(P, M, d, vel, perna, dt) {
+   subindo) e `P.noChao`. `ladeira`: o nariz do corpo, em rad. Devolve quanto o quadril desce
+   (a perna mais em pé no apoio). */
+export function passada(P, M, d, vel, perna, dt, ladeira = 0) {
   const k = Math.min(1, dt * 5);
   P.apoio += (M.apoio - P.apoio) * k;
-  const quer = vel > 0.08 ? M.ang * Math.max(0.45, Math.min(1.15, vel / (M.vref * perna))) : 0;
+  /* na ladeira o passo encurta (e a cadência sobe): com a passada inteira, o pé de trás no fim do
+     apoio fica ladeira abaixo e além do alcance da perna (a 24°, 134 % dela no galope) */
+  const curta = Math.max(0.55, 1 - 0.8 * Math.abs(Math.tan(ladeira)));
+  const quer = vel > 0.08 ? M.ang * curta * Math.max(0.45, Math.min(1.15, vel / (M.vref * perna))) : 0;
   P.amp += (quer - P.amp) * Math.min(1, dt * 7);
   const meia = perna * Math.sin(Math.max(0.03, P.amp)), ciclo = 2 * meia / P.apoio;
   P.base = frac(P.base + d / ciclo);
   const firme = Math.min(1, P.amp / 0.06);              // parado, a perna volta a prumo sem tremer
+  P.meia = meia; P.ciclo = ciclo; P.firme = firme; if (Math.abs(d) > 1e-5) P.dir = d > 0 ? 1 : -1;
   let desce = Infinity;
   for (let i = 0; i < P.off.length; i++) {
     let falta = M.fase[i] - P.off[i]; falta -= Math.round(falta);
     P.off[i] = frac(P.off[i] + falta * Math.min(1, dt * 3));
     const u = frac(P.base + P.off[i]);
     let x, lev = 0;
+    let sw = -1;
     if (u < P.apoio) x = 1 - 2 * u / P.apoio;
-    else { const s = (u - P.apoio) / (1 - P.apoio); x = -1 + 2 * suave(s); lev = Math.sin(Math.PI * s); }
+    else { sw = (u - P.apoio) / (1 - P.apoio); x = -1 + 2 * suave(sw); lev = Math.sin(Math.PI * sw); }
     const a = Math.asin(Math.max(-1, Math.min(1, x * meia / perna))) * firme;
-    P.ang[i] = a; P.lev[i] = lev * firme; P.noChao[i] = lev * firme < 0.05 ? 1 : 0;
+    P.ang[i] = a; P.lev[i] = lev * firme; P.s[i] = sw; P.noChao[i] = firme < 1 ? (lev * firme < 0.05 ? 1 : 0) : sw < 0 ? 1 : 0;
     if (P.noChao[i]) desce = Math.min(desce, perna * (1 - Math.cos(a)));
   }
   return desce === Infinity ? 0 : desce;
@@ -105,19 +113,69 @@ export function assentar(a, P, quadris, perna, dt, chao) {
   a.px = (a.px || 0) + (Math.max(-0.6, Math.min(0.6, -px)) - (a.px || 0)) * m;
   return soma / quadris.length;
 }
-/* depois de `g.position` e `g.rotation` escritos: cada perna de prumo, do tamanho
-   que leva o pé ao chão (no apoio) ou um pouco menor (no balanço) */
-export function pernasNoChao(a, P, perna, chao) {
-  const g = a.group;
-  _e.set(a.px || 0, a.yaw - Math.PI / 2, a.pz || 0, 'YXZ'); _q.setFromEuler(_e);
+/* depois de `g.position` e `g.rotation` escritos: cada perna até o pé.
+   No APOIO o pé é PLANTADO: no quadro em que ele toca, guarda-se o ponto do chão em
+   que a perna da passada chega; dali até ele sair, a perna é que vai até o ponto
+   (direção e comprimento: IK de um segmento), e o pé desenhado não se mexe — nem
+   quando o corpo vira, sobe a ladeira ou muda de marcha no meio do apoio.
+   No BALANÇO o pé vai, no MUNDO, do ponto onde saiu ao ponto onde a passada vai
+   tocar (a frente do quadril, mais o que o corpo ainda anda até lá), em curva suave
+   e subindo no meio: sai e chega parado, como o casco de verdade.
+   Antes a perna seguia o ângulo da passada e só esticava até o chão: o pé escorregava
+   até 14,5 cm no galope e 39 cm na ladeira, e o do balanço raspava o chão a 17 cm por
+   quadro antes de tocar (test/bichos.test.js).
+   Se o ponto sai do alcance (a perna passaria de 128 % ou de 1,3 rad), a perna vai o
+   que dá na direção dele e o pé sai do chão um pouco antes; parado (sem amplitude), o
+   pé solta e a perna fica de prumo.
+   `livre`: o corpo está tombando, e nenhum pé fica preso ao chão. */
+const _iq = new THREE.Quaternion(), _v = new THREE.Vector3();
+const ABRE = 1.3, ABRE_LADO = 0.6;
+/* a perna de quadril `_h` até o ponto do mundo (x, y, z), no limite do que ela alcança */
+function pernaAte(l, perna, x, y, z) {
+  _v.set(x - _h.x, y - _h.y, z - _h.z);
+  const L = _v.length(); _v.applyQuaternion(_iq).divideScalar(L || 1);
+  let rz = Math.asin(Math.max(-1, Math.min(1, _v.x))), rx = Math.atan2(-_v.z, -_v.y), esc = L / perna;
+  rz = Math.max(-ABRE, Math.min(ABRE, rz)); rx = Math.max(-ABRE_LADO, Math.min(ABRE_LADO, rx)); esc = Math.max(ENCOLHE, Math.min(ESTICA, esc));
+  l.rotation.set(rx, 0, rz); l.scale.set(1, esc, 1);
+}
+export function pernasNoChao(a, P, perna, chao, livre = false) {
+  const g = a.group, px = a.px || 0, fx = Math.sin(a.yaw), fz = Math.cos(a.yaw);
+  _e.set(px, a.yaw - Math.PI / 2, a.pz || 0, 'YXZ'); _q.setFromEuler(_e); _iq.copy(_q).invert();
+  const planta = !livre && P.firme >= 1;
   for (let i = 0; i < a.legs.length; i++) {
-    // de prumo no mundo: desconta o nariz e o tombo do corpo (Rx·Rz ≈ o inverso dele, a menos de graus)
-    const l = a.legs[i], ang = Math.max(-1.3, Math.min(1.3, P.ang[i] - (a.pz || 0))), px = a.px || 0;
+    const l = a.legs[i], j = 3 * i;
+    _h.copy(l.position).applyQuaternion(_q).add(g.position);           // o quadril no mundo
+    const ang = Math.max(-ABRE, Math.min(ABRE, P.ang[i] - (a.pz || 0)));
+    if (planta && P.noChao[i]) {
+      /* fora do alcance (o fim do apoio ladeira acima), a perna vai o que dá na direção do
+         ponto: o pé sai um pouco antes do chão em vez de escorregar nele */
+      if (P.plantado[i]) { pernaAte(l, perna, P.pe[j], P.pe[j + 1], P.pe[j + 2]); continue; }
+      /* o toque: onde o balanço deixou o pé (ele já está no chão, parado); sem balanço antes
+         (saindo do parado), meia passada à frente do quadril — atrás, andando de ré */
+      if (!P.temIni[i]) { const x = _h.x + fx * P.dir * P.meia, z = _h.z + fz * P.dir * P.meia; P.pe[j] = x; P.pe[j + 1] = chao(x, z, _h.y); P.pe[j + 2] = z; }
+      P.plantado[i] = 1; P.temIni[i] = 0;
+      pernaAte(l, perna, P.pe[j], P.pe[j + 1], P.pe[j + 2]);
+      continue;
+    } else if (planta && P.s[i] >= 0) {
+      /* o balanço, no mundo: de onde saiu até onde vai tocar */
+      if (P.plantado[i]) { P.ini[j] = P.pe[j]; P.ini[j + 1] = P.pe[j + 1]; P.ini[j + 2] = P.pe[j + 2]; P.temIni[i] = 1; P.plantado[i] = 0; }
+      if (P.temIni[i]) {
+        const vai = P.dir > 0, k = vai ? P.s[i] : 1 - P.s[i], falta = (1 - k) * (1 - P.apoio) * P.ciclo * P.dir;
+        const alvo = (vai ? P.meia : -P.meia) + falta, tx = _h.x + fx * alvo, tz = _h.z + fz * alvo, ty = chao(tx, tz, _h.y);
+        /* o pé chega ao ponto um pouco antes de a fase virar apoio e espera nele (o ponto é fixo no
+           mundo: o que falta andar encolhe junto com o quadril que avança) — a 60 quadros por
+           segundo o último quadro do balanço cai em até 10 % do fim, e o pé tocava andando */
+        const k2 = Math.min(1, k / 0.85), m = suave(k2), sobe = LEVANTA * perna * Math.sin(Math.PI * k2);
+        P.pe[j] = P.ini[j] + (tx - P.ini[j]) * m; P.pe[j + 1] = P.ini[j + 1] + (ty - P.ini[j + 1]) * m; P.pe[j + 2] = P.ini[j + 2] + (tz - P.ini[j + 2]) * m;
+        pernaAte(l, perna, P.pe[j], P.pe[j + 1] + sobe, P.pe[j + 2]);
+        continue;
+      }
+    } else { P.plantado[i] = 0; P.temIni[i] = 0; }
+    /* a passada pura: de prumo, encolhida no balanço, esticada até o chão no apoio */
     l.rotation.set(-px, 0, ang);
     let esc = 1 - LEVANTA * P.lev[i];
     if (P.noChao[i]) {
-      _h.copy(l.position).applyQuaternion(_q).add(g.position);        // o quadril no mundo
-      _f.set(Math.sin(ang), -Math.cos(ang) * Math.cos(px), Math.cos(ang) * Math.sin(px)).applyQuaternion(_q);   // para onde a perna aponta
+      _f.set(Math.sin(ang), -Math.cos(ang) * Math.cos(px), Math.cos(ang) * Math.sin(px)).applyQuaternion(_q);
       const pe = chao(_h.x + _f.x * perna, _h.z + _f.z * perna, _h.y);
       if (_f.y < -0.3) esc = Math.max(ENCOLHE, Math.min(ESTICA, (_h.y - pe) / (-_f.y * perna)));
     }

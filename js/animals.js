@@ -145,6 +145,7 @@ export function createAnimals(deps) {
       ve: false, dP: Infinity, olho: 0, ir: null, irAte: 0, pausa: sorte(3, 8), fugaAte: 0, rosnaAte: 0, boteAte: 0, recuaAte: 0, lateEm: 0, latido: 0,
       cabYaw: 0, cabPitch: 0, querYaw: 0, querPitch: 0, px: 0, pz: 0, tomba: 1, tomboAte: -99, levantou: 0, empX: 0, empZ: 0,
       desvioAte: -99, dvX: 0, dvZ: 0, carroOlho: 0, voltaEm: 0, combate: false, presoN: 0, lider: null, lugar: null,
+      rota: { pts: null, i: 0, ax: NaN, az: NaN, ate: 0, wp: { x: 0, y: 0, z: 0 } },
       sph: [{ c: new THREE.Vector3(), r: 0.55 * size, part: 'body' }, { c: new THREE.Vector3(), r: 0.24 * size, part: 'head' }],
       pos() { return g.position; },
       hitSpheres() {
@@ -220,7 +221,10 @@ export function createAnimals(deps) {
     const out = [];
     if (morro && morro.caminhos && Structures && Structures.collide) {
       const { nos, arestas } = morro.caminhos, viz = nos.map(() => []);
-      for (const [i, j, tipo] of arestas) if (tipo === 'chao' && Math.abs(nos[i].y - nos[j].y) < 0.6) { viz[i].push(j); viz[j].push(i); }
+      const dentroDeCasa = (x, y, z) => morro.casas.some(c => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.laje - 0.4);
+      /* o cão anda na RUA: trecho de chão, plano, com as duas pontas fora de casa */
+      const naRua = nos.map(n => !dentroDeCasa(n.x, n.y, n.z));
+      for (const [i, j, tipo] of arestas) if (tipo === 'chao' && Math.abs(nos[i].y - nos[j].y) < 0.6 && naRua[i] && naRua[j]) { viz[i].push(j); viz[j].push(i); }
       /* a rota da tropa: trechos do grafo. A galinha fica a mais de 1,6 m deles */
       const longeDaTropa = (x, y, z) => {
         for (const [i, j] of arestas) {
@@ -231,7 +235,6 @@ export function createAnimals(deps) {
         }
         return true;
       };
-      const dentroDeCasa = (x, y, z) => morro.casas.some(c => x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.laje - 0.4);
       /* GALINHAS perto de onde mora gente (`moradores`): no chão de fora ou na laje */
       const casas = morro.moradores.filter((_, i) => i % 4 === 1).slice(0, 5);
       for (const m of casas) {
@@ -383,32 +386,39 @@ export function createAnimals(deps) {
   }
 
   const _cerco = new Float32Array(16);
-  /* CAÇAR (lobo, e o vira-lata bravo que apanhou): cerco, rosnado, bote, recuo */
+  /* o ângulo do anel em volta do jogador que cabe a este caçador: longe dos outros da caça */
+  function lugarNoCerco(a, P, dt) {
+    const p = a.group.position, meu = Math.atan2(p.x - P.x, p.z - P.z);
+    let n = 0;
+    for (const b of todos) if (b !== a && b.alive && b.combate && n < 16 && Math.hypot(b.group.position.x - P.x, b.group.position.z - P.z) < 18) _cerco[n++] = Math.atan2(b.group.position.x - P.x, b.group.position.z - P.z);
+    return anguloNoCerco(meu, _cerco, n, a.side * 0.35 * dt * 4);
+  }
+  /* CAÇAR (lobo, e o vira-lata bravo que apanhou): cerco, rosnado, bote, recuo.
+     Os da caça se espalham em volta (cada um longe dos outros), e quem tem vaga do
+     diretor só fecha DEPOIS de chegar no ângulo dele: vindo todos do mesmo lado, eles
+     entravam em fila (test/bichos.test.js mede o maior vão em volta do jogador) */
   function cacar(a, t, dt, q) {
     const p = a.group.position, P = player.pos, dH = Math.hypot(P.x - p.x, P.z - p.z), dy = Math.abs(P.y - p.y), E = a.E;
-    const paraMim = Math.atan2(P.x - p.x, P.z - p.z);
+    const paraMim = Math.atan2(P.x - p.x, P.z - p.z), meu = paraMim + Math.PI;
     a.combate = true;
     if (a.passo.preso) a.presoN++;
     if (a.presoN >= 2) { a.largaAte = t + 9; a.presoN = 0; D.soltar(a); a.estado = 'CALMO'; return; }       // sem caminho: larga
+    const R = D.calmo ? E.cerco + 4 : E.cerco, w = lugarNoCerco(a, P, dt), falta = Math.abs(anguloCurto(w - meu));
+    const anel = (vel) => { q.destino = { x: P.x + Math.sin(w) * R, z: P.z + Math.cos(w) * R }; q.vel = vel; q.olharCabeca = paraMim; };
     if (a.estado === 'RECUA') {
       if (t > a.recuaAte) a.estado = 'CERCA';
-      else { const w = Math.atan2(p.x - P.x, p.z - P.z); q.destino = { x: P.x + Math.sin(w) * 5, z: P.z + Math.cos(w) * 5 }; q.vel = E.trote; q.olhar = paraMim; q.pitch = -0.2; return; }
+      else { anel(E.trote); q.pitch = -0.2; if (dH < 2.5) q.olhar = paraMim; return; }   // recua para o lugar dele no anel
     }
     const vez = D.pedir(a, 2, dH, t < a.provocadoAte);
     if (!vez) {
-      /* sem vaga: fica no anel, longe dos outros da caça, de olho */
+      /* sem vaga: fica no anel, no lugar dele, de olho */
       a.estado = 'CERCA';
-      const meu = Math.atan2(p.x - P.x, p.z - P.z);
-      let n = 0;
-      for (const b of todos) if (b !== a && b.alive && b.combate && n < 16 && Math.hypot(b.group.position.x - P.x, b.group.position.z - P.z) < 18) _cerco[n++] = Math.atan2(b.group.position.x - P.x, b.group.position.z - P.z);
-      const R = D.calmo ? E.cerco + 4 : E.cerco, w = anguloNoCerco(meu, _cerco, n, a.side * 0.35 * dt * 4);
-      q.destino = { x: P.x + Math.sin(w) * R, z: P.z + Math.cos(w) * R }; q.vel = dH > R + 6 ? E.galope : E.trote * 0.8;
-      if (Math.abs(dH - R) < 1.2) { q.vel = 0.9; }
-      q.olharCabeca = paraMim; q.pitch = -0.25;
+      anel(dH > R + 6 ? E.galope : falta > 0.15 || Math.abs(dH - R) > 1.2 ? E.trote : 0.9); q.pitch = -0.25;
       return;
     }
-    if (a.estado === 'CALMO' || a.estado === 'CERCA') a.estado = 'VAI';
+    if (a.estado !== 'VAI' && a.estado !== 'ROSNA' && a.estado !== 'BOTE') a.estado = 'VAI';   // do cerco, do faro, da procura
     if (a.estado === 'VAI') {
+      if (dH > R - 0.5 && falta > 0.35) { anel(dH > R + 6 ? E.galope : E.trote); q.pitch = -0.15; return; }   // primeiro o ângulo dele
       q.destino = P; q.vel = dH > 9 ? E.galope : E.trote * 1.1; q.olharCabeca = paraMim; q.pitch = -0.15;
       if (dH < BOTE.dist && dy < 1.2) { a.estado = 'ROSNA'; a.rosnaAte = t + sorte(ROSNA_S[0], ROSNA_S[1]); if (SFX && SFX.groan) SFX.groan(p); }
     } else if (a.estado === 'ROSNA') {
@@ -418,7 +428,7 @@ export function createAnimals(deps) {
     } else if (a.estado === 'BOTE') {
       q.destino = P; q.vel = BOTE.vel; q.acel = 30; q.pitch = 0.1; q.olharCabeca = paraMim;
       if (dH < BOTE.alcance) { q.destino = null; q.olhar = paraMim; }
-      const fim = () => { a.estado = 'RECUA'; a.recuaAte = t + sorte(1, 1.6); D.soltar(a, 1.2); };
+      const fim = () => { a.estado = 'RECUA'; a.recuaAte = t + sorte(1.6, 2.4); D.soltar(a, 1.2); };
       if (dH < BOTE.alcance + 0.05 && dy < 1.2 && a.biteT <= 0 && Math.abs(anguloCurto(paraMim - a.passo.yaw)) < 0.8 && !biteBlocked(a)) {
         a.biteT = 1.2; playerDamage(8 + (sorte() * 5 | 0), p, { type: 'animal' }); if (SFX && SFX.groan) SFX.groan(p);
         fim();
@@ -435,11 +445,19 @@ export function createAnimals(deps) {
     /* o carro que vem passa na frente de tudo */
     if (t < a.desvioAte) { q.destino = { x: p.x + a.dvX * 7, z: p.z + a.dvZ * 7 }; q.vel = E.galope; q.pitch = 0.2; soltarCaca(a); return q; }
     if (!alcancavel) { soltarCaca(a); a.sabe.t = -99; }
-    const conhece = alcancavel && (t - a.sabe.t < MEMORIA_S || t < a.provocadoAte);   // quem levou tiro sabe de onde veio, de qualquer distância
+    const conhece = alcancavel && t - a.sabe.t < MEMORIA_S;
     if (a.especie === 'lobo' || (a.especie === 'cachorro' && a.bravo && t < a.provocadoAte)) {
       const ferido = a.hp < 0.35 * E.vida && t - a.feridoEm < 20;
       if (ferido && a.fleeing <= 0) assustar(a, P.x, P.z, sorte(9, 13), t, false);
       if (a.fleeing <= 0 && conhece && t > a.largaAte && Math.abs(P.y - p.y) < 3.7) { cacar(a, t, dt, q); return q; }
+      /* quem levou tiro e não vê quem atirou vai até onde o tiro saiu, de qualquer distância,
+         e procura ali: não segue o jogador por onde ele for (isso é só para quem vê ou ouve) */
+      if (a.fleeing <= 0 && alcancavel && t < a.provocadoAte && t > a.largaAte) {
+        soltarCaca(a);
+        a.estado = 'PROCURA'; q.destino = a.sabe; q.vel = E.galope; q.pitch = -0.1;
+        if (a.passo.chegou || Math.hypot(a.sabe.x - p.x, a.sabe.z - p.z) < 2) { a.provocadoAte = t; a.ouviuEm = t; a.ameaca.x = a.sabe.x; a.ameaca.z = a.sabe.z; }
+        return q;
+      }
       soltarCaca(a);
     }
     if (a.fleeing > 0) {
@@ -522,6 +540,7 @@ export function createAnimals(deps) {
   function andarBicho(a, q, dt) {
     const p = a.group.position, c = a.passo, s = a.size, x0 = p.x, z0 = p.z, r = a.E.raio * (a.especie === 'galinha' ? 1 : s);
     const rapido = q.vel > 3 || q.olhar !== null;
+    a.querAndar = !!(q.destino && q.vel > 0);
     passo.andar(c, p, q.destino, q.vel, dt, { olhar: q.olhar, r, h: a.especie === 'galinha' ? 0.45 : 1.05 * s, chega: a.especie === 'galinha' ? 0.25 : 0.8,
       giro: rapido ? 6 : 2.6, acel: q.acel || (q.vel > 3 ? 16 : 5), queda: a.lugar ? 0.45 : 0 });
     /* a segunda e a terceira bola, na cabeça e na garupa: com uma só no meio o focinho saía do outro lado da parede */
@@ -549,6 +568,31 @@ export function createAnimals(deps) {
     return a.andou * Math.sign((p.x - x0) * Math.sin(c.yaw) + (p.z - z0) * Math.cos(c.yaw) || 1);   // a pata não mente: o passo é o que andou NA DIREÇÃO do corpo
   }
 
+  /* A ROTA ATÉ O PONTO. O desvio do js/passo.js olha 3,2 m à frente: atrás de um muro de
+     12 m o lobo que farejava um tiro ia e voltava ao longo dele (de z = −3,8 a +4,4, de lado
+     a lado, por 12 s) e desistia sem dar a volta. Se a reta até o ponto não passa (o corpo
+     na reta, `passo.reto`), traça-se a rota na grade (`passo.tracar`, uma por quadro para os
+     bichos todos) e o ponto vira o próximo nó dela. Confere de 1,5 em 1,5 s. */
+  let rotaNoQuadro = -1;
+  function rumo(a, alvo, t) {
+    const R = a.rota, p = a.group.position;
+    if (!Structures || !Structures.collide || Math.hypot(alvo.x - p.x, alvo.z - p.z) < 3) { R.pts = null; return alvo; }
+    if (!(Math.hypot(R.ax - alvo.x, R.az - alvo.z) < 2.5) || t > R.ate) {
+      if (rotaNoQuadro === quadro) return R.pts ? noRumo(R, p) || alvo : alvo;            // a vez de traçar é de outro
+      R.ax = alvo.x; R.az = alvo.z; R.ate = t + 1.5; R.pts = null; R.i = 0;
+      const r = a.E.raio * (a.especie === 'galinha' ? 1 : a.size), h = a.especie === 'galinha' ? 0.45 : 1.05 * a.size;
+      R.wp.x = alvo.x; R.wp.z = alvo.z; R.wp.y = chao(alvo.x, alvo.z, p.y + 0.6);
+      if (!passo.reto(p, R.wp, r, h)) { rotaNoQuadro = quadro; R.pts = passo.tracar(p, alvo.x, alvo.z, r + 0.08, h, a.lugar ? 0.45 : 0); }
+    }
+    return R.pts ? noRumo(R, p) || alvo : alvo;
+  }
+  function noRumo(R, p) {
+    while (R.i < R.pts.length && Math.hypot(R.pts[R.i][0] - p.x, R.pts[R.i][1] - p.z) < 0.7) R.i++;
+    if (R.i >= R.pts.length) return null;
+    R.wp.x = R.pts[R.i][0]; R.wp.z = R.pts[R.i][1]; R.wp.y = undefined;
+    return R.wp;
+  }
+
   /* ================= POSE ================= */
   const chaoPerto = { y: 0, f: (x, z, yr) => { const g = chao(x, z, yr); return Math.max(chaoPerto.y - 0.5, Math.min(chaoPerto.y + 0.5, g)); } };
   const chaoDaPose = (x, z, yr) => chaoPerto.f(x, z, yr);
@@ -567,14 +611,14 @@ export function createAnimals(deps) {
   function posar(a, d, q, dt) {
     const g = a.group, p = g.position, bipede = a.legs.length === 2;
     const M = marchaPara(a.passo.vel, a.perna, bipede);
-    const desce = passada(a.passada, M, d, a.passo.vel, a.perna, dt);
+    const desce = passada(a.passada, M, d, a.passo.vel, a.perna, dt, a.pz);
     chaoPerto.y = p.y;
     const media = assentar(a, a.passada, a.quadris, a.perna, dt, chaoDaPose);
     const tomb = agora < a.tomboAte ? Math.min(1, (a.tomboAte - agora) * 2.5, (agora - a.tomboAte + 1.2) * 4) : 0;
     g.rotation.set(a.px + a.tomba * Math.PI / 2 * tomb, a.yaw - Math.PI / 2, a.pz, 'YXZ');
     if (Math.abs(p.y - heightAt(p.x, p.z)) < 0.3) p.y = media;
     p.y += 0.26 * a.size * tomb - desce * (1 - tomb);
-    pernasNoChao(a, a.passada, a.perna, chaoDaPose);
+    pernasNoChao(a, a.passada, a.perna, chaoDaPose, tomb > 0);
     cabecaPara(a, q, dt);
   }
 
@@ -585,7 +629,9 @@ export function createAnimals(deps) {
     a.feridoEm = agora;
     const doJogador = causa !== 'outro', P = player.pos, p = a.group.position;
     const de = doJogador ? P : { x: p.x - (dir ? dir.x : 0) * 10, z: p.z - (dir ? dir.z : 0) * 10 };
-    if (doJogador) { a.sabe.x = P.x; a.sabe.z = P.z; a.sabe.t = agora; a.provocadoAte = agora + 10; }
+    /* quem leva tiro sabe de onde veio, de qualquer distância: o lobo vai até lá (o tempo de
+       chegar a galope, com folga); o vira-lata bravo, só por perto */
+    if (doJogador) { a.sabe.x = P.x; a.sabe.z = P.z; a.sabe.t = agora; a.provocadoAte = agora + (a.especie === 'lobo' ? 8 + Math.hypot(P.x - p.x, P.z - p.z) / a.E.galope * 1.6 : 10); }
     /* o carro: empurrão na direção dele e tombo de lado */
     if (causa === 'carro' && dir) {
       const k = 3.5 + Math.min(6, dmg / 12), L = Math.hypot(dir.x, dir.z) || 1;
@@ -677,7 +723,10 @@ export function createAnimals(deps) {
       let q;
       if (agora < a.tomboAte) { q = intencao; q.destino = null; q.vel = 0; q.olhar = null; q.olharCabeca = null; q.pitch = 0; q.acel = 0; q.rosna = false; }
       else q = decidir(a, t, passo4, alcancavel);
+      const alvo = q.destino;
+      if (alvo) q.destino = rumo(a, alvo, t);
       const d = andarBicho(a, q, passo4); a.yaw = a.passo.yaw;
+      if (q.destino !== alvo) a.passo.chegou = false;          // chegou no nó da rota, não no ponto
       posar(a, d, q, passo4);
       a.phase = a.passada.base;
     }
