@@ -43,12 +43,15 @@ export function createWater(deps) {
         vec2 p = vWPos.xz;
         float dist = length(cameraPosition - vWPos);
         float t = uTime;
-        vec2 g = onda(p, vec2(0.80, 0.60), 0.12, 0.10, 2.2, t)            // 52 m: o balanço longo
-               + onda(p, vec2(-0.47, 0.88), 0.41, 0.045, 1.4, t)          // 15 m
-               + onda(p, vec2(0.96, -0.28), 0.93, 0.02, 1.1, t)           // 6,8 m
-               + onda(p, vec2(-0.71, -0.70), 2.1, 0.008, 0.9, t)
+        // a inclinação (a·k) é o que o olho vê; a velocidade é metade da de águas fundas, √(g/k)/2
+        vec2 g = onda(p, vec2(0.80, 0.60), 0.12, 0.25, 4.5, t)            // 52 m: o balanço longo
+               + onda(p, vec2(-0.47, 0.88), 0.41, 0.12, 2.45, t)
+                 * (1.0 - smoothstep(250.0, 420.0, dist))                 // 15 m
+               + onda(p, vec2(0.96, -0.28), 0.93, 0.054, 1.62, t)
+                 * (1.0 - smoothstep(120.0, 300.0, dist))                 // 6,8 m
+               + onda(p, vec2(-0.71, -0.70), 2.1, 0.021, 1.08, t)
                  * (1.0 - smoothstep(30.0, 90.0, dist))                   // 3 m: só de perto
-               + onda(p, vec2(0.20, 0.98), 4.3, 0.004, 0.7, t)
+               + onda(p, vec2(0.20, 0.98), 4.3, 0.008, 0.75, t)
                  * (1.0 - smoothstep(12.0, 40.0, dist));                  // 1,5 m: a crespa da beira
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 V = normalize(cameraPosition - vWPos);
