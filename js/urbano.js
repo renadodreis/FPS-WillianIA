@@ -254,7 +254,7 @@ const LADO_MANCHA = 256, MANCHA_M = 160, FORCA_MANCHA = 2.8;
    preenche antes do menu, que é quando o aquecimento acha a textura neles. */
 let noite = () => 0;
 const LUZ_DA_RUA = { uMancha: { value: null }, uCentro: { value: { x: 0, y: 0 } }, uNoite: { get value() { return noite() * FORCA_MANCHA; } } };
-export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento }, quanto) {
+export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento, lojas = [] }, quanto) {
   const n = LADO_MANCHA, soma = new Float32Array(n * n * 3), passo = MANCHA_M / n;
   const acende = (raio, x0, x1, z0, z1, [r, g, b], luz) => {
     const i0 = Math.max(0, Math.floor((x0 - raio) / passo + n / 2)), i1 = Math.min(n - 1, Math.ceil((x1 + raio) / passo + n / 2));
@@ -270,9 +270,10 @@ export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento }, quanto) {
     const x = p.foco.x - cx, z = p.foco.z - cz;
     acende(12, x, x, z, z, [1, 0.74, 0.42], d => (1 + (d / 5.6) ** 2) ** -2 * Math.max(0, 1 - (d / 12) ** 2));
   }
-  // vitrine: uma faixa na frente da loja
-  for (const { lot, bx, bz, d } of lotes) {
-    if (lot.terreo !== 'loja') continue;
+  // vitrine: uma faixa na frente da loja (as quatro mobiliadas, js/mobilia-cidade.js, também)
+  const mobiliadas = new Set(lojas.map(l => l.idx));
+  for (const { lot, idx, bx, bz, d } of lotes) {
+    if (lot.terreo !== 'loja' && !mobiliadas.has(idx)) continue;
     const [nx, nz] = { N: [0, -1], S: [0, 1], E: [1, 0], O: [-1, 0] }[lot.face], x = bx - cx + nx * lot.w / 2, z = bz - cz + nz * d / 2;
     const u = (nx ? d : lot.w) / 2 - 1;
     acende(5, x - (nz ? u : 0), x + (nz ? u : 0), z - (nx ? u : 0), z + (nx ? u : 0), [0.8, 0.66, 0.42],

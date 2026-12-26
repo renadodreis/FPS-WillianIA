@@ -55,6 +55,14 @@ export const ROADS = [
   { id: 'apron',   x0: -13, x1: 13, z0: 9,  z1: 31 },  // liga porta sul da torre à avenida
 ];
 const SIDEWALK_W = 2.4;   // largura da calçada que borda cada rua
+/* os postes das duas entradas: um par na beira da estrada, depois do fim da calçada da
+   transversal (js/paredes.js). `hx`: para onde vai o braço (1,4 m). No pé e debaixo do
+   braço não nasce capim: a lâmina saía pela base e crescia debaixo da luminária */
+export const POSTES_DAS_ENTRADAS = Object.freeze([60, -43].flatMap(z => [-1, 1].map(s =>
+  Object.freeze({ x: s < 0 ? ROADS[1].x0 - SIDEWALK_W - 0.5 : ROADS[1].x1 + SIDEWALK_W + 0.5, z, hx: -s }))));
+const LIVRE_DO_POSTE = 0.6;
+const noPeDoPoste = (lx, lz) => POSTES_DAS_ENTRADAS.some(p => Math.abs(lz - p.z) < LIVRE_DO_POSTE
+  && (lx - p.x) * p.hx > -LIVRE_DO_POSTE && (lx - p.x) * p.hx < 1.4 + LIVRE_DO_POSTE);
 const CURB_H = 0.16;      // altura do meio-fio
 
 // praça: disco pavimentado ao redor da Torre Nexus (entrada desobstruída)
@@ -188,6 +196,7 @@ export function cityGrassFactor(x, z) {
   if (cat === 'green') return GREENS.some(g => inRectPad(lx, lz, g, -RENTE)) ? GRAMADO : 0;   // canteiro: capim aparado, longe da guia
   if (cat || naQuadra(lx, lz)) return 0;          // pavimento ou footprint: sem grama
   for (const r of ROADS) if (inRectPad(lx, lz, r, SIDEWALK_W + RENTE)) return 0;
+  if (noPeDoPoste(lx, lz)) return 0;
   // vão urbano sem categoria: pelado no núcleo, volta suave na borda
   if (d <= GRASS_FADE0) return 0;
   return Math.min(1, (d - GRASS_FADE0) / (GRASS_FADE1 - GRASS_FADE0));

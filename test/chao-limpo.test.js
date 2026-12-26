@@ -239,15 +239,16 @@ async function medir(vaos) {
     if (k >= 0) nota('florDentro', A[e + 12], A[e + 14], k);
   }
 
-  /* ---- os postes da cidade: a haste é a peça fina de 4,2 m, com a luminária em cima
-     (até 4,26 m). O que houver acima disso é laje ou telhado ---- */
+  /* ---- os postes da cidade: o tubo de baixo é a peça fina de 2,8 m; em cima dele vêm o
+     tubo fino, o braço e a luminária (até 5,28 m do pé do tubo). O que houver acima disso é
+     laje ou telhado ---- */
   r.postes = [];
   const { CITY_CENTER } = await import('/js/citylayout.js');
   for (let k = 0; k < total; k += 9) {
     const alto = max(k, 1) - min(k, 1), x = (W[k] + W[k + 3] + W[k + 6]) / 3, z = (W[k + 2] + W[k + 5] + W[k + 8]) / 3;
-    if (alto < 4.15 || alto > 4.25 || Math.hypot(max(k, 0) - min(k, 0), max(k, 2) - min(k, 2)) > 0.2) continue;
+    if (alto < 2.79 || alto > 2.81 || Math.hypot(max(k, 0) - min(k, 0), max(k, 2) - min(k, 2)) > 0.2) continue;
     if (Math.hypot(x - CITY_CENTER.x, z - CITY_CENTER.z) > 80 || r.postes.some(p => Math.hypot(p.x - x, p.z - z) < 1)) continue;
-    const t = teto(x, min(k, 1), z, 4.3, true, 60);
+    const t = teto(x, min(k, 1), z, 5.35, true, 60);
     r.postes.push({ x: +x.toFixed(1), z: +z.toFixed(1), sob: t < 0 ? null : dono(t), a: t < 0 ? null : +(min(t, 1) - min(k, 1)).toFixed(1) });
   }
 
