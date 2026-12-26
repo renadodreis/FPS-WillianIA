@@ -79,6 +79,26 @@ describe('o pólen e as borboletas', { skip: !CHROME && 'Chrome não encontrado'
     assert.ok(r.campo.fora + r.campo.grao > 69 && r.campo.chegaram === 22, `no campo aberto há ${(r.campo.fora + r.campo.grao).toFixed(0)} de 70 grãos, e das 22 borboletas mandadas para lá chegaram ${r.campo.chegaram}`);
   });
 
+  it('borboleta desvia de quem olha: nenhuma asa a menos de 1 m do olho (de perto ela é um painel na tela)', async t => {
+    const r = await h.play(() => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, P = MP.player, asas = MP.scene.getObjectByName('borboletas'), m = new T.Matrix4(), v = new T.Vector3(), olho = new T.Vector3();
+      const abertas = [], posicao = k => { asas.getMatrixAt(k, m); return Math.hypot(m.elements[0], m.elements[1], m.elements[2]) < 0.01 ? null : v.setFromMatrixPosition(m); };
+      const anda = (x, z) => { const y = MP.groundAt(x, z, 999); P.pos.set(x, y, z); P.vel.set(0, 0, 0); G.tick(1 / 60); P.pos.set(x, y, z); olho.set(x, y + 1.62, z); };
+      for (let i = 0; i < 60; i++) anda(300, 60);
+      for (let k = 0; k < asas.count; k += 2) if (posicao(k)) abertas.push(k);
+      let perto = Infinity, chegou = 0;
+      for (const k of abertas.slice(0, 10)) for (let i = 0; i < 90; i++) {   // vai ao encontro dela, e ela segue voando em volta
+        const p = posicao(k); if (!p) break;
+        anda(p.x, p.z);
+        for (let j = 0; j < asas.count; j++) { const q = posicao(j); if (q) { const d = q.distanceTo(olho); perto = Math.min(perto, d); if (d < 3) chegou++; } }
+      }
+      return { abertas: abertas.length, perto, chegou };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.abertas >= 10 && r.chegou > 100, `cenário: ${r.abertas} borboletas no ar, ${r.chegou} quadros a menos de 3 m`);
+    assert.ok(r.perto >= 1, `uma asa passou a ${r.perto.toFixed(2)} m do olho`);
+  });
+
   it('boot limpo: sem erro de console nem pageerror', () => {
     assert.deepEqual(h.pageErrors, []);
     assert.deepEqual(h.consoleErrors, []);

@@ -7,7 +7,7 @@ import { TENDA, faixaDaTenda } from './obstaculos.js';
 export function createAmb(deps) {
   const { rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX, FX, scene, csmMat, Structures, player, isCovered } = deps;
   /* ---- borboletas perto do player ---- */
-  const bflies = [];
+  const bflies = [], LONGE_DO_OLHO = 1.3;
   const wingGeo = new THREE.PlaneGeometry(0.16, 0.12);
   wingGeo.translate(0.08, 0, 0); // dobradiça no corpo
   const bColors = [0xffd24d, 0xff8ac2, 0x9ad9ff, 0xfff3c4, 0xcf9aff];
@@ -234,9 +234,12 @@ export function createAmb(deps) {
       b.life -= dt;
       if (b.life <= 0 || b.anchor.distanceToSquared(player.pos) > 85 * 85) reanchor(b);
       b.phase += dt * b.speed;
-      const px = b.anchor.x + Math.sin(b.phase * 1.3) * 1.7 + Math.sin(b.phase * 0.7) * 1.1;
-      const pz = b.anchor.z + Math.cos(b.phase * 1.1) * 1.7;
+      let px = b.anchor.x + Math.sin(b.phase * 1.3) * 1.7 + Math.sin(b.phase * 0.7) * 1.1;
+      let pz = b.anchor.z + Math.cos(b.phase * 1.1) * 1.7;
       const py = b.anchor.y + Math.sin(b.phase * 2.1) * 0.35;
+      // ela contorna quem está no caminho: a asa colada no olho vira um painel no meio da tela
+      const fx = px - player.pos.x, fz = pz - player.pos.z, f = Math.hypot(fx, fz);
+      if (f < LONGE_DO_OLHO) { const k = LONGE_DO_OLHO / (f || 1); px = player.pos.x + (f ? fx * k : LONGE_DO_OLHO); pz = player.pos.z + fz * k; }
       b.g.rotation.y = Math.atan2(px - b.g.position.x, pz - b.g.position.z);
       b.g.position.set(px, py, pz);
       // debaixo de teto não há borboleta: ela some na parede e abre as asas noutro canto a céu aberto
