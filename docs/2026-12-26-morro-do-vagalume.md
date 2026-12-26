@@ -142,7 +142,11 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
 - Eventos para quem dirige: bloqueio na pista e carga em fuga, nos três aparelhos.
   No ar. Em 7 minutos ao volante, o tempo sem nada à vista caiu de 203–225 s para
   99–116 s, e nenhum evento freia o carro.
-- Entrar em VR sem congelar: em obra.
+- Entrar em VR sem congelar: com 6 s ou mais de menu, entrar no headset não prepara
+  mais nada na hora (eram 189 programas e 23 texturas, com quadro de até 83 ms; o pior
+  agora é de 17 ms). Do JOGAR à queda da cidade, no solo e na partida online, também
+  não. No ar. Quem clica em VR nos 2 primeiros segundos ainda espera como antes. Medido
+  no headset simulado; no Quest de verdade, não.
 
 **Sobras pequenas consertadas**
 - Os bichos saem da frente dos caminhões do comboio.

@@ -360,6 +360,19 @@ tempo é do aparelho.
   de XR: fora da sessão o jogo chama `composer.render` e o embrulho nunca
   dispara (medido: 0 chamadas contra 78). Um bloco de controle "desktop" que
   amostre por ali mede `null` e passa achando que mediu.
+  **E conte só o quadro do jogador (`cam === MP.camera`).** O ensaio do
+  aquecimento (`js/prewarm.js`) desenha uma peça por vez num alvo de 1×1, com
+  câmera própria, pelo mesmo `renderer.render`: o `xr-cabeca` contava a dele e
+  acusou a cinemática de empurrar a vista 5,94 m. A vista não se mexia.
+- **Gatilho com o painel do VR aberto aperta BOTÃO do painel** (SAIR, SAIR DO
+  VR), não atira. Um roteiro saiu do jogo assim e o trecho do menu foi laudado
+  como "a pausa liga 76 programas". Confira `state.started` e `XR.presenting`
+  antes de dar nome ao trecho medido.
+- **Meça também a ordem do Quest:** entrar em VR assim que a página abre e
+  esperar no menu do headset. Com 12 s de menu no monitor antes, a queda da
+  cidade ligava 0 programa; entrando logo, 2 (o lote dos mísseis nascia dentro
+  da sessão, sem aquecimento). Peça fora da cena se entrega com
+  `aquecerForaDaCena` (game.js), que leva o lote junto.
 - **Sonda que escreve campo INEXISTENTE mente sem erro.** Uma sonda desta
   frente escrevia `gun.ammo` para "gastar bala"; o campo é `gun.mag` (e
   `gun.magSize` é a capacidade). O pente continuava cheio, `startReload`
@@ -432,6 +445,11 @@ tempo é do aparelho.
   `csm.lights` e `CSM_CASCADES` juntos (`js/xr/xrquality.js`).
 - **Sem estéreo ligado o IWER dá a tela toda ao olho esquerdo e largura ZERO ao
   direito.** Sonda de pixel usa o viewport com largura maior que zero.
+- **Comando de sombra se conta por PASSADA, não por quadro.** A cascata distante
+  espera até três quadros, e é refeita antes se a vista andou 0,5 m ou girou 4°
+  (`criarEsperaDaCascata`). A 24 m/s, abaixo de 48 quadros por segundo ela é
+  refeita em todos: com o mesmo desenho, a média foi de 2,95 a 3,33 comandos por
+  quadro e o teste reprovou uma máquina carregada (`test/eventos-volante-vr`).
 - **Tempo de GPU sem aparelho:** `node scripts/vr-gpu.js` (ablação com timer
   query, ~50 s). Compare só dentro da mesma execução, com a máquina livre.
   `--gpu=amd` mede na GPU integrada, que ninguém disputa: controle nulo de 1–4 %.

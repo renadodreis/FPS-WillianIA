@@ -617,6 +617,14 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   nada compila: `renderer.compile` ali liga o programa da TELA, e fora do
   headset o jogo é desenhado no alvo do pós. `test/luzes-sem-recompilar` cobra 0
   programa no quadro em que a partida começa.
+- **Material novo compila com as luzes daquela hora, mesmo sem ser iluminado.**
+  O three põe a conta de luzes na chave de TODO programa, `MeshBasic` e `Sprite`
+  inclusive; quem não é iluminado só não TROCA quando a conta muda. Peça que
+  estreia no meio da partida (o aviso do headset, na nave, com as 4 luzes dela)
+  leva um molde por conta (`userData.soCom`). Entrar ou sair do VR recadastra as
+  peças (`prewarm.recadastrar`): o programa de um material é o do último contexto
+  que o usou. `test/entrar-sem-compilar` cobra 0 programa e 0 textura ao entrar
+  em VR (eram 189 e 23).
 - **Baú e espólio só saem de onde se vê** (`veOBau`, js/baus.js): a mesma conta
   no cliente, que oferece, no letreiro do headset e no servidor, que confere com
   folga de 1,5 s. Botão que oferece o que o servidor recusa mente ao jogador
