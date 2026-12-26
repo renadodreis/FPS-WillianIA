@@ -375,15 +375,16 @@ function criarEstruturas(deps, noSeed) {
     };
     { // praça pavimentada (disco) ao redor da torre — acesso desobstruído
       // (dentro da torre fica por baixo do piso do saguão, js/paredes.js).
-      // Segue o relevo 4 cm acima, como a quadra: plana na cota da cidade, ficava até 0,36 m
-      // acima do chão em que se anda (oeste, semente 424242) e o relevo a furava em outras
-      const R = CityLayout.PLAZA.r, NA = 48, NR = 12, P = [], N = [], I = [];   // anéis de ~2 m: o relevo é plano por triângulo de 5 m
+      // O desenho e o pé seguem a MESMA superfície (js/paredes.js, chaoDaPraca): plana na cota
+      // da cidade, ou 4 cm acima do relevo onde ele sobe; debaixo do asfalto e da calçada, por baixo deles
+      const R = Paredes.PRACA_R, NA = 48, NR = 12, P = [], N = [], I = [];   // anéis de ~2 m: o relevo é plano por triângulo de 5 m
+      const chao = Paredes.chaoDaPraca(heightAt, cx, cz, gy);
       for (let k = 0; k <= NR; k++) for (let j = 0; j < NA; j++) {
         const r = R * k / NR, a = j / NA * Math.PI * 2, x = cx + r * Math.cos(a), z = cz + r * Math.sin(a);
-        // debaixo da rua e da calçada (planas, topo a 0,14 e 0,11 m da cota) a praça fica por baixo delas
-        const rua = CityLayout.cityCategory(x, z) === 'road' || CityLayout.cityCategory(x, z) === 'sidewalk';
-        P.push(x, rua ? Math.min(heightAt(x, z) + 0.04, gy + 0.09) : heightAt(x, z) + 0.04, z); N.push(0, 1, 0);
+        const c = CityLayout.cityCategory(x, z), rua = c === 'road' || c === 'sidewalk';
+        P.push(x, rua ? gy + 0.09 : Math.max(gy + 0.08, heightAt(x, z) + 0.04), z); N.push(0, 1, 0);
       }
+      platforms.push({ x0: cx - R, x1: cx + R, z0: cz - R, z1: cz + R, y: gy, superficie: chao, city: true });
       for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
         const a = k * NA + j, b = k * NA + (j + 1) % NA, c = a + NA, d = b + NA;
         I.push(a, b, c, b, d, c);   // de frente para cima
