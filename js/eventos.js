@@ -866,8 +866,9 @@ export function criarEventos(deps) {
     if (state.driving && V.on && Math.hypot(P.x - V.x, P.z - V.z) < 60 * dt + 0.5) { V.vx += ((P.x - V.x) / dt - V.vx) * k; V.vz += ((P.z - V.z) / dt - V.vz) * k; } else V.vx = V.vz = 0;
     V.on = !!state.driving; V.x = P.x; V.z = P.z;
   }
+  const quieto = () => procurado() || emMissao();
   const doVolante = criarEventosDoVolante({ cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, porSoldado: por, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
-    quieto: () => procurado() || emMissao(), estorvo,
+    quieto, estorvo,
     linhaDeVista: (ax, ay, az, bx, by, bz) => linhaLivre(_olho.set(ax, ay, az), _p.set(bx, by, bz), mundo) });
   const EVENTOS = { suprimento, comboio, invasao, ...doVolante.eventos };
   const api = {
@@ -890,12 +891,15 @@ export function criarEventos(deps) {
       calma = luta ? RITMO_EVENTO.CALMA_S : Math.max(0, calma - dt);
       if (calma) diretor.adiar(calma);
       api.livre = !luta && !ocupado() && !player.dead && !state.flying && !state.cinematic && (!combate.emGraca || api.abrigado) && combate.atacantes === 0 && combate.intensidade < 0.7;   // o abrigo protege, não cala o mapa
-      diretor.passo(dt, api.livre, tentar, aprendendo, !!state.driving);
+      /* calados os da pista (procurado, missão do morro), quem dirige tem o ritmo de quem anda a pé:
+         com o respiro encolhido, o diretor caía nos comuns a cada 27 a 66 s */
+      const aoVolante = !!state.driving && !quieto();
+      diretor.passo(dt, api.livre, tentar, aprendendo, aoVolante);
       if (ev) {
         ev.t += dt;
         cuidarDaGente(dt);
         EVENTOS[ev.tipo].passo(ev, dt);
-        ev.largando = state.driving && !VOLANTE.includes(ev.tipo) && longe(ev, player.pos) > RITMO_EVENTO.LARGA_M && volante.vx * (ev.x - player.pos.x) + volante.vz * (ev.z - player.pos.z) < 0 ? (ev.largando || 0) + dt : 0;
+        ev.largando = aoVolante && !VOLANTE.includes(ev.tipo) && longe(ev, player.pos) > RITMO_EVENTO.LARGA_M && volante.vx * (ev.x - player.pos.x) + volante.vz * (ev.z - player.pos.z) < 0 ? (ev.largando || 0) + dt : 0;
         if (!ev.fim && ev.largando > RITMO_EVENTO.LARGA_S) ev.fim = 'ignorado';
         if (ev.fim) { api.atual = null; diretor.acabou(); }
       } else cuidarDaGente(dt);

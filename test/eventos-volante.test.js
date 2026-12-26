@@ -212,6 +212,27 @@ test('procurado ou na missão do morro, ninguém monta bloqueio nem caminhão em
 });
 const M_VOLANTE = ['bloqueio', 'fuga'];
 
+/* Calados os da pista, quem dirige procurado ou na missão volta ao ritmo de quem anda a pé:
+   o respiro inteiro entre um evento e o outro. Com o respiro de quem dirige no lugar, o diretor
+   caía na fila comum a cada 27 a 66 s (8, 6 e 7 eventos em 7 min, contra 2, 2 e 3 a pé) */
+test('procurado ou na missão, ao volante, os eventos comuns vêm no ritmo de quem anda a pé', async t => {
+  const r = [];
+  for (const semente of [424242, 777, 1]) for (const quieto of ['procurado', 'missao']) {
+    const M = await volante(semente, { sorteio: semente % 97 }), D = M.Ev.diretor, R = M.RITMO.RESPIRO_S[0];
+    M.extra[quieto] = true;
+    const eventos = []; let ult = null;
+    M.ate(420, () => {
+      const ev = M.Ev.atual;
+      if (ev !== ult) { if (ult) eventos[eventos.length - 1].fim = D.relogio; if (ev) eventos.push({ tipo: ev.tipo, ini: D.relogio }); ult = ev; }
+      return false;
+    });
+    const vaos = eventos.slice(1).map((e, i) => e.ini - eventos[i].fim);
+    r.push(`${semente}/${quieto}: ${eventos.map(e => `${e.tipo}@${e.ini.toFixed(0)}`).join(' ')} | vão ${vaos.map(v => v.toFixed(0)).join(',')}`);
+    for (const v of vaos) assert.ok(v >= R - 2 * DT, `${semente}/${quieto}: o próximo veio ${v.toFixed(1)} s depois do fim, contra ${R} s a pé`);
+  }
+  t.diagnostic(r.join('; '));
+});
+
 /* dirigindo, o respiro encolhe (o `cedo` do diretor); a calma do morro não: 20 s depois de
    tomado, como a pé (test/eventos-diretor) */
 test('dirigindo, depois do assalto ao morro o próximo evento também espera os 20 s da calma', async t => {
