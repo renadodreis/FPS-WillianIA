@@ -23,7 +23,7 @@ import { towerSurfaces } from './watchtower.js';
 import { cabanasDe } from './telhados.js';
 import { PAINEL_GALERIA, TOTEM_FOGOS, CANHAO_PECAS } from './maptoys-core.js';
 import { paradasDe } from './paradas.js';
-import { PLAZA } from './citylayout.js';
+import { PLAZA, GREENS } from './citylayout.js';
 
 /* da parede à primeira lâmina: a ponta deita com o vento (~0,3 m no normal,
    até 1 m na tempestade) e entrava pela parede com a raiz do lado de fora */
@@ -35,6 +35,7 @@ const TOCO = 0.4;                    // começando daqui: mais curta, o vento a 
      margem  outra que não a MARGEM;
      raio    a pegada é um disco (a caixa cerca o disco);
      giro    { c, s, a, b }: retângulo girado, meias-medidas a × b no eixo dele;
+     menos   retângulos dentro dela em que o mato nasce (os canteiros da praça);
      desde   só o chão a partir desta altura (na margem do lago, mais de 6 m
              debaixo da ponte, o mato cresce);
      terreiro  o chão ali é terra batida (js/biomes.js, pintarTerreiros).
@@ -81,15 +82,20 @@ export function pegadasDoMundo({ sitios, pois, atracoes, pista = null, heightAt,
   for (const s of sitios) {
     const nome = noLugar(s);
     if (s.type === 'ruína') {
-      L.push(dasPecas(nome, pecasRuina(s.x, s.z, 0, [1, 1, 1, 1])));
+      /* os muros (as 5 primeiras peças) e, fora deles, cada pedra do entulho por si: a caixa que
+         cerca tudo pelava os cantos onde não há nada desenhado */
+      const pecas = pecasRuina(s.x, s.z, 0, [1, 1, 1, 1]), muros = dasPecas(nome, pecas.slice(0, 5));
+      L.push(muros);
+      for (const c of pecas.slice(5).map(p => caixaDaPeca(p)))
+        if (c.y0 < 0.3 && (c.x0 < muros.x0 || c.x1 > muros.x1 || c.z0 < muros.z0 || c.z1 > muros.z1)) L.push(uniao(nome + '/entulho', [c], 0.1));
     } else if (s.type === 'base') {
       L.push({ ...dasPecas(nome, pecasBase(s.x, s.z, 0)), terreiro: true });
       L.push({ ...centrada(nome + '/portão', s.x, s.z + 17.5, 4.2, 2.5, 0), terreiro: true });
     } else if (s.type === 'torre') {
       const t = towerSurfaces(s.x, s.z, 0);
       for (const k of ['deck', 'flightA', 'landingN', 'flightB']) L.push(uniao(`${nome}/${k}`, [t[k]], 0.3));
-    } else if (s.type === 'cidade') {   // o piso da praça cobre os canteiros dela, e o capim furava o ladrilho
-      L.push(disco('praça', s.x, s.z, PLAZA.r, 0.1));
+    } else if (s.type === 'cidade') {   // o capim furava o ladrilho da praça; nos canteiros dela ele nasce (cityGrassFactor)
+      L.push({ ...disco('praça', s.x, s.z, PLAZA.r, 0.1), menos: GREENS.map(g => ({ x0: s.x + g.x0, x1: s.x + g.x1, z0: s.z + g.z0, z1: s.z + g.z1 })) });
     }
   }
   const { mercado, refugio, barris } = pois;
@@ -144,7 +150,7 @@ export function criarChaoLimpo(lista = []) {
         if (rocha && rocha.topo(x, z) > y - 0.05) return 0;
         let k = 1;
         for (const p of perto) {
-          if (y < p.desde) continue;
+          if (y < p.desde || (p.menos && p.menos.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1))) continue;
           const d = distanciaDaPegada(p, x, z) - margemDe(p);
           if (d <= TOCO) return 0;
           if (d < k * VOLTA) k = d / VOLTA;

@@ -71,14 +71,14 @@ const EXPECTED_RNG_424242 = {
     [244.90016510029028, -211.38227146898637, 4.848687098982703, 'truck'],
   ],
   enemies: [
-    [-337, 126.3063661083579, 'suit', 10.316432285308839],
-    [-335.3695350221824, 131.43640778725967, 'suit', 10.316432285308839],
-    [-337, 128.27713373303413, 'suit', 17.11643228530884],
-    [-336.36157216737047, 125.82298388704658, 'suit', 17.11643228530884],
-    [-337, 133.5396456103772, 'suit', 23.916432285308836],
-    [-336.4114134781994, 127.5410616886802, 'suit', 23.916432285308836],
-    [-337, 130.90159418061376, 'suit', 30.716432285308837],
-    [-337.02785233501345, 128.02791874390095, 'suit', 30.716432285308837],
+    [-337, 126.3063661083579, 'suit', 10.00000004768372],
+    [-335.3695350221824, 131.43640778725967, 'suit', 10.00000004768372],
+    [-337, 128.27713373303413, 'suit', 16.80000004768372],
+    [-336.36157216737047, 125.82298388704658, 'suit', 16.80000004768372],
+    [-337, 133.5396456103772, 'suit', 23.60000004768372],
+    [-336.4114134781994, 127.5410616886802, 'suit', 23.60000004768372],
+    [-337, 130.90159418061376, 'suit', 30.40000004768372],
+    [-337.02785233501345, 128.02791874390095, 'suit', 30.40000004768372],
     [-102.62289457547386, -281.3522949770724, 'army', null],
     [-107.48135265487154, -286.1431717046236, 'army', null],
     [-100.00092330912967, -283.34601103818767, 'army', null],
@@ -92,7 +92,7 @@ const EXPECTED_RNG_424242 = {
     [-318.5, 148],
     [-107.17059174704274, -292.20691942355387],
     [239.90016510029028, -215.38227146898637],
-    [161, 447], [-23.9, 455.6], [324.4, 448], [-450.4, 255.6], [74.4, -458.6], [-236.1, -463.6], [445.2647305850383, 119.4],
+    [161, 447], [-23.9, 450.4], [324.4, 448], [-450.4, 255.6], [74.4, -458.6], [-236.1, -463.6], [445.2647305850383, 119.4],
     [5, 0.5],
   ],
 };
@@ -220,8 +220,10 @@ const vegetacaoNaClareira = pagina => pagina.play(() => {
          numa InstancedMesh só as tornou visíveis para esta varredura.
          Lista fechada e por NOME, a mesma convenção de 'rainFx'/'snowFx' em
          js/env.js e de 'borboletas' em test/butterfly-drawcalls.test.js —
-         InstancedMesh nova e anônima continua sendo cobrada. */
-      const AMBIENTE = new Set(['borboletas', 'rainFx', 'snowFx']);
+         InstancedMesh nova e anônima continua sendo cobrada.
+         Os bandos de PÁSSAROS circulam a 26–46 m do chão em volta de três
+         pontos do mapa: na semente 123456 um deles passa por cima do castelo. */
+      const AMBIENTE = new Set(['borboletas', 'passaros', 'rainFx', 'snowFx']);
       QA.MP.scene.traverse(obj => {
         if (!obj.isInstancedMesh || !obj.visible || obj.material === G.Grass.material ||
             AMBIENTE.has(obj.name)) return;

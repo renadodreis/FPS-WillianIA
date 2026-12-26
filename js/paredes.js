@@ -937,20 +937,22 @@ export function caixasDeBala(p) {
   return CILINDRO.map(([fx, fz]) => ({ x0: p.x - p.r * fx, x1: p.x + p.r * fx, y0, y1, z0: p.z - p.r * fz, z1: p.z + p.r * fz }));
 }
 
-/* O CHÃO DA PRAÇA DA TORRE é o desenhado: o pátio de asfalto (topo a 0,14 m da cota da
-   cidade), a calçada (0,11 m) e o disco da praça (0,08 m, ou 4 cm acima do relevo onde ele
-   sobe mais). Andava-se no relevo, até 0,36 m abaixo do desenho no lado oeste (semente
-   424242) — e o banco, pousado no desenho, ficava 0,275 m acima do pé. Isto é o piso
-   (`superficie`) que o groundAt do cliente e o servidor leem, a malha que o structures.js
-   desenha e o chão em que o mobiliário da praça pousa: uma conta só. */
+/* O CHÃO DA CIDADE é o DESENHADO: asfalto (topo a 0,14 m da cota), canteiro (0,13), calçada
+   (0,11) e o disco da praça (0,08, ou 4 cm acima do relevo onde ele sobe mais). Andava-se no
+   relevo, por baixo do desenho: até 0,36 m no lado oeste da praça (semente 424242), 14 cm em
+   toda a avenida — e o banco, pousado no desenho, ficava 0,275 m acima do pé. Isto é o piso
+   (`superficie`) que o groundAt do cliente lê, a malha que o structures.js desenha e o chão em
+   que o mobiliário da praça pousa: uma conta só. Torre e salas têm piso próprio. */
 export const PRACA_R = CityLayout.PLAZA.r;
-export function chaoDaPraca(heightAt, cx, cz, gy) {
-  const T = CityLayout.CITY_CONST.TOWER_HALF + 0.5;
+export const ALTURA_DO_PISO = Object.freeze({ road: 0.14, green: 0.13, sidewalk: 0.11, plaza: 0.08 });
+export function chaoDaCidade(heightAt, cx, cz, gy) {
+  const T = CityLayout.CITY_CONST.TOWER_HALF + 0.5, salas = CityInterior.HOLLOW_LOTS.map(i => CityLayout.footprintRect(CityLayout.LOTS[i]));
   return (x, z) => {
-    const lx = x - cx, lz = z - cz;
-    if (lx * lx + lz * lz > PRACA_R * PRACA_R || (Math.abs(lx) <= T && Math.abs(lz) <= T)) return -Infinity;
-    const c = CityLayout.cityCategory(x, z);
-    return c === 'road' ? gy + 0.14 : c === 'sidewalk' ? gy + 0.11 : Math.max(gy + 0.08, heightAt(x, z) + 0.04);
+    const lx = x - cx, lz = z - cz, piso = CityLayout.pavimento(lx, lz);
+    if (!piso || (Math.abs(lx) <= T && Math.abs(lz) <= T)) return -Infinity;
+    for (const s of salas) if (lx >= s.x0 && lx <= s.x1 && lz >= s.z0 && lz <= s.z1) return -Infinity;
+    const y = gy + ALTURA_DO_PISO[piso];
+    return piso === 'plaza' ? Math.max(y, heightAt(x, z) + 0.04) : y;
   };
 }
 function assentarNaPraca(p, chao) {
@@ -1087,8 +1089,8 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
     acab(0.6, 0.9, 0.6, cx + 14, gy + 0.45, cz + 6, 0x33383f),    // lixeira
   ].map(p => {
     if (!heightAt) return macica(p);
-    const praca = chaoDaPraca(heightAt, cx, cz, gy);
-    return macica(assentarNaPraca(p, (x, z) => Math.max(heightAt(x, z), praca(x, z))));   // onde o relevo passa do desenho, ele aparece por cima
+    const piso = chaoDaCidade(heightAt, cx, cz, gy);
+    return macica(assentarNaPraca(p, (x, z) => Math.max(heightAt(x, z), piso(x, z))));   // onde o relevo passa do desenho, ele aparece por cima
   });
 
   // Torre Nexus: o acabamento de fora (a casca e o interior já são paredes)

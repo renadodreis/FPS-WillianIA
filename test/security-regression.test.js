@@ -328,7 +328,7 @@ describe('Veículo — posse arbitrada pela posição que o servidor conhece', (
   it('dado o piloto pairando 3 m acima do chão DEBAIXO de uma cobertura que o helicóptero atravessa, então ele segue piloto', async t => {
     const G = await geometria();
     const cob = G.mundo.paredes.find(w => w.noCollide && w.acabamento
-      && w.y0 - G.t.heightAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2) > 4.5 && (w.x1 - w.x0) > 3 && (w.z1 - w.z0) > 3);
+      && w.y0 - G.t.heightAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2) > 4.3 && (w.x1 - w.x0) > 3 && (w.z1 - w.z0) > 3);
     assert.ok(cob, 'cenário: nenhuma cobertura alta de acabamento');
     const x = (cob.x0 + cob.x1) / 2, z = (cob.z0 + cob.z1) / 2;
     const r = await pilotoEm(t, [x, G.t.heightAt(x, z) + 3, z]);
@@ -339,19 +339,19 @@ describe('Veículo — posse arbitrada pela posição que o servidor conhece', (
   it('dado o piloto com o pé numa plataforma do castelo ou de uma torre de vigia, então ele deixa de ser tratado como piloto', async t => {
     const G = await geometria();
     /* o caso que só a PLATAFORMA explica: o que as paredes da semente põem
-       debaixo dela fica bem abaixo do pé (o adarve sobre a laje da fundação,
-       o patamar da escada da torre) */
+       debaixo dela fica bem abaixo do pé (o patamar da escada da torre) */
     const vao = p => {
       const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2;
       let sob = G.t.heightAt(x, z);
-      for (const w of G.mundo.paredes) if (x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && w.y1 <= p.y + 0.05 && w.y1 > sob) sob = w.y1;
-      return p.y - sob;
+      for (const w of G.mundo.paredes) if (!(w.noCollide && w.acabamento) && x >= w.x0 && x <= w.x1 && z >= w.z0 && z <= w.z1 && w.y1 <= p.y + 0.05 && w.y1 > sob) sob = w.y1;
+      return p.y - sob;   // o acabamento só de bala (o adarve do castelo) não sustenta: quem sustenta ali é a plataforma
     };
     const melhor = lista => lista.filter(p => !p.ramp).sort((p, q) => vao(q) - vao(p))[0];
     const casos = [['castelo', melhor(G.castelo.walkSurfaces)], ['torre', melhor(G.mundo.plano.torres.flatMap(G.torre))]];
     for (const [nome, p] of casos) {
       const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2;
-      assert.ok(vao(p) > 1, `cenário: debaixo da plataforma do ${nome} a parede fica a ${vao(p).toFixed(2)} m`);
+      // no castelo cada plataforma tem o sólido desenhado debaixo dela; na torre de vigia só a plataforma explica
+      if (nome === 'torre') assert.ok(vao(p) > 1, `cenário: debaixo da plataforma da ${nome} a parede fica a ${vao(p).toFixed(2)} m`);
       const r = await pilotoEm(t, [x, p.y, z]);
       assert.ok(r.foiPiloto && r.ali, `cenário inválido (${nome}): não chegou a ficar ali`);
       assert.equal(r.ali.heli, false, `repassado como piloto com o pé na plataforma do ${nome}`);

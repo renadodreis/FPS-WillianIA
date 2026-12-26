@@ -304,11 +304,13 @@ export const moveisDe = (E, heightAt) => E.moveis || (E.moveis = moveisDaPista(E
    na parede, travesseiro) segura a bala ele mesmo: a regra de
    test/estrada-paradas.test.js — cada canto a até 12 cm de um sólido, ou piso */
 function firmarSoltas(recheio, pecas, heightAt) {
-  const solidas = pecas.filter(q => q.solida), M = 0.12;
+  /* 1 mm de folga nas duas contas: há móvel com o topo a exatos 22 cm do chão, e no empate o arredondamento
+     decidia uma coisa no navegador e outra no servidor (duas caixas de diferença em toda semente) */
+  const solidas = pecas.filter(q => q.solida), E = 1e-3, M = 0.12 - E;
   let perto = [];
   const longe = (x, y, z) => { for (const q of perto) if (Math.hypot(Math.max(0, Math.abs(x - q.x) - q.w / 2), Math.max(0, Math.abs(y - q.y) - q.h / 2), Math.max(0, Math.abs(z - q.z) - q.d / 2)) <= M) return false; return true; };
   for (const p of recheio) {
-    if (p.solida || p.y + p.h / 2 < heightAt(p.x, p.z) + 0.22) continue;
+    if (p.solida || p.y + p.h / 2 < heightAt(p.x, p.z) + 0.22 - E) continue;
     perto = solidas.filter(q => Math.abs(p.x - q.x) <= (p.w + q.w) / 2 + M && Math.abs(p.y - q.y) <= (p.h + q.h) / 2 + M && Math.abs(p.z - q.z) <= (p.d + q.d) / 2 + M);
     let solta = false;
     for (let i = -1; i <= 1 && !solta; i++) for (let j = -1; j <= 1 && !solta; j++) for (let k = -1; k <= 1 && !solta; k++) solta = longe(p.x + i * p.w / 2, p.y + j * p.h / 2, p.z + k * p.d / 2);

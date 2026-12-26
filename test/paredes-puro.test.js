@@ -237,11 +237,11 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     assert.equal(daTorre, 572, 'a Torre Nexus da semente 424242 devia ter 572 paredes');
     assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
-    // 605 → 884: a mobília das casas, da loja, da lanchonete e da oficina (js/mobilia-estrada.js):
+    // 605 → 890: a mobília das casas, da loja, da lanchonete e da oficina (js/mobilia-estrada.js):
     // uma ou duas caixas por móvel (mesa e cadeira num volume só), a gôndola cheia num volume só e o detalhe solto que não é chapa
     // rente a um sólido; saíram as 31 caixas da mobília velha (cinco blocos por casa e o balcão do
     // fundo da lanchonete)
-    assert.equal(daEstrada, 884, 'a ponte e as paradas da semente 424242 deviam somar 884 paredes');
+    assert.equal(daEstrada, 890, 'a ponte e as paradas da semente 424242 deviam somar 890 paredes');
   });
 });
 

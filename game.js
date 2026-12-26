@@ -949,7 +949,7 @@ const AvisoBorda = noSeed(() => { const f = faixaDaBorda(THREE, { lado: CFG.WORL
    qualquer reordenação muda o layout do mundo inteiro pra mesma seed. */
 const grassClearings = [];
 const ChaoLimpo = criarChaoLimpo();   // idem: as pegadas das construções chegam com os obstáculos
-const Grass = createGrass({ CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings: grassClearings, cityGrassFactor: CityLayout.cityGrassFactor,
+const Grass = createGrass({ CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings: grassClearings, cityGrassFactor: CityLayout.cityGrassFactor, canteiro: (x, z) => (CityLayout.cityCategory(x, z) === 'green' ? 0.14 : 0),
   worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, surfaceAt, chaoLimpo: ChaoLimpo,
   // celular: menos chunks re-preenchidos por frame. É só PACING — o conteúdo
   // de cada chunk é determinístico por (cx,cz) no RNG local da grama, então
@@ -4055,7 +4055,7 @@ Structures.city.onStateChange = st => {
   if (st === 'intact') {
     buildCityCover();
     for (const p of platforms) {
-      if (p.ramp || !p.city) continue;
+      if (p.ramp || p.superficie || !p.city) continue;   // o chão da rua não é telhado
       if ((p.x1 - p.x0) * (p.z1 - p.z0) < 6) continue;
       Cover.addRoofRect({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, roofY: p.y, sourceId: 'city' });
     }

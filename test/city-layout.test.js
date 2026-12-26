@@ -56,7 +56,15 @@ test('canteiro verde: grama permitida', () => {
   const g = L.GREENS[0];
   const [x, z] = W((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2);
   assert.strictEqual(L.cityCategory(x, z), 'green');
-  assert.strictEqual(L.cityGrassFactor(x, z), 1);
+  assert.strictEqual(L.cityGrassFactor(x, z), 0.5, 'gramado aparado: metade do capim do campo');
+  const [bx, bz] = W(g.x0 + 0.1, (g.z0 + g.z1) / 2);
+  assert.strictEqual(L.cityGrassFactor(bx, bz), 0, 'rente à guia não nasce lâmina: ela atravessava a quina');
+});
+
+test('rente à ponta da calçada não nasce lâmina', () => {
+  const av = L.ROADS[0], [x, z] = W(av.x1 + L.CITY_CONST.SIDEWALK_W + 0.05, av.z0 + 2);
+  assert.strictEqual(L.cityCategory(x, z), null);
+  assert.strictEqual(L.cityGrassFactor(x, z), 0);
 });
 
 test('fora da cidade: grama plena (comportamento natural)', () => {

@@ -61,7 +61,7 @@ export const PLAZA = { r: 23 };
 export const GREENS = [
   { x0: -19, x1: -11, z0: -17, z1: -9 },  // canteiro NO da praça
   { x0: 10,  x1: 18,  z0: -17, z1: -9 },  // canteiro NE da praça
-  { x0: -31, x1: -18, z0: -15, z1: 1 },   // pracinha verde a oeste (lote livre)
+  { x0: -31, x1: -19.4, z0: -15, z1: 1 }, // pracinha verde a oeste (lote livre), a uma guia do canteiro NO
 ];
 
 /* a QUADRA: o piso que vai da calçada até a parede dos prédios. Era terra com
@@ -92,6 +92,10 @@ function localCategory(lx, lz) {
   // torre e prédios: footprint (sem grama, chão sob prédio)
   if (Math.abs(lx) <= TOWER_HALF + 0.5 && Math.abs(lz) <= TOWER_HALF + 0.5) return 'footprint';
   for (const r of PREDIOS) if (inRect(lx, lz, r)) return 'footprint';
+  return pavimento(lx, lz);
+}
+/* o piso desenhado em (lx, lz), sem olhar prédio: encostado na parede ele continua */
+export function pavimento(lx, lz) {
   // canteiros verdes têm prioridade sobre a praça/asfalto
   for (const g of GREENS) if (inRect(lx, lz, g)) return 'green';
   // ruas (asfalto)
@@ -168,16 +172,20 @@ export function isCityRoad(x, z) { return cityCategory(x, z) === 'road'; }
 export function isCitySidewalk(x, z) { return cityCategory(x, z) === 'sidewalk'; }
 export function isCityFootprint(x, z) { return cityCategory(x, z) === 'footprint'; }
 
+/* o canteiro é gramado: metade da altura do capim do campo. E rente à laje não nasce
+   lâmina, porque ela se inclina e atravessava a quina da calçada */
+const GRAMADO = 0.5, RENTE = 0.3;
 /* fator de grama [0..1] consultado pela grama por lâmina.
    0 = colapsa (asfalto/calçada/praça/footprint); 1 = grama cheia.
-   Núcleo urbano é pelado; canteiros verdes = 1; borda 56→82 volta ao verde. */
+   Núcleo urbano é pelado; canteiro = GRAMADO; borda 56→82 volta ao verde. */
 export function cityGrassFactor(x, z) {
   const lx = x - CITY_CENTER.x, lz = z - CITY_CENTER.z;
   const d = Math.hypot(lx, lz);
   if (d > GRASS_FADE1 + 8) return 1;              // fora da influência urbana
   const cat = localCategory(lx, lz);
-  if (cat === 'green') return 1;                  // canteiro/parque: grama permitida
+  if (cat === 'green') return GREENS.some(g => inRectPad(lx, lz, g, -RENTE)) ? GRAMADO : 0;   // canteiro: capim aparado, longe da guia
   if (cat || naQuadra(lx, lz)) return 0;          // pavimento ou footprint: sem grama
+  for (const r of ROADS) if (inRectPad(lx, lz, r, SIDEWALK_W + RENTE)) return 0;
   // vão urbano sem categoria: pelado no núcleo, volta suave na borda
   if (d <= GRASS_FADE0) return 0;
   return Math.min(1, (d - GRASS_FADE0) / (GRASS_FADE1 - GRASS_FADE0));

@@ -71,6 +71,11 @@ async function medir(vaos) {
      chão (a estrada) entra só o asfalto: a beira corre rente e o relevo a cobre */
   const { moveisDe } = await import('/js/paradas.js');
   const chave = p => p.map(Math.fround).join(), movel = new Set(moveisDe(G.Estrada, MP.heightAt).malhas.flatMap(m => m.tris.map(chave)));
+  /* o recheio de casa, ruína e loja só se desenha de perto (THREE.LOD): aqui conta como desenhado */
+  MP.scene.traverse(o => { if (o.isLOD && /^(recheioDaParada|loja-)/.test(o.name)) { o.autoUpdate = false; o.levels.forEach((l, i) => { l.object.visible = i === 0; }); } });
+  /* o gramado do canteiro da cidade é CHÃO: o capim nasce dele */
+  const { GREENS, CITY_CENTER: C0 } = await import('/js/citylayout.js'), cota = MP.heightAt(C0.x, C0.z) + 0.135;
+  const gramado = w => GREENS.some(g => [0, 3, 6].every(n => w[n + 1] < cota && w[n + 1] > cota - 0.2 && w[n] > C0.x + g.x0 - 0.01 && w[n] < C0.x + g.x1 + 0.01 && w[n + 2] > C0.z + g.z0 - 0.01 && w[n + 2] < C0.z + g.z1 + 0.01));
   const deCarro = new Set(G.Car.vehicles.map(v => v.group)), a = new T.Vector3(), partes = [], donos = [];
   let flores = null, total = 0;
   MP.scene.traverse(o => {
@@ -85,7 +90,8 @@ async function medir(vaos) {
     for (let i = 0; i < n; i += 3) {
       const t = [0, 1, 2].map(k => (ix ? ix.getX(i + k) : i + k));
       if (lado && t.some(k => Math.abs(lado.getX(k)) > 4.1)) continue;
-      for (const k of t) { a.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld); W.push(a.x, a.y, a.z); }
+      const w = t.flatMap(k => a.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld).toArray());
+      if (!gramado(w)) W.push(...w);
     }
     total += W.length;
     let nome = o.name; for (let q = o.parent; q && !nome; q = q.parent) nome = q.name;

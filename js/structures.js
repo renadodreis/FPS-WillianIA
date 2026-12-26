@@ -383,16 +383,19 @@ function criarEstruturas(deps, noSeed) {
     };
     { // praça pavimentada (disco) ao redor da torre — acesso desobstruído
       // (dentro da torre fica por baixo do piso do saguão, js/paredes.js).
-      // O desenho e o pé seguem a MESMA superfície (js/paredes.js, chaoDaPraca): plana na cota
+      // O desenho e o pé seguem a MESMA superfície (js/paredes.js, chaoDaCidade): plana na cota
       // da cidade, ou 4 cm acima do relevo onde ele sobe; debaixo do asfalto e da calçada, por baixo deles
       const R = Paredes.PRACA_R, NA = 48, NR = 12, P = [], N = [], I = [];   // anéis de ~2 m: o relevo é plano por triângulo de 5 m
-      const chao = Paredes.chaoDaPraca(heightAt, cx, cz, gy);
+      const chao = Paredes.chaoDaCidade(heightAt, cx, cz, gy);
       for (let k = 0; k <= NR; k++) for (let j = 0; j < NA; j++) {
         const r = R * k / NR, a = j / NA * Math.PI * 2, x = cx + r * Math.cos(a), z = cz + r * Math.sin(a);
         const c = CityLayout.cityCategory(x, z), rua = c === 'road' || c === 'sidewalk';
         P.push(x, rua ? gy + 0.09 : Math.max(gy + 0.08, heightAt(x, z) + 0.04), z); N.push(0, 1, 0);
       }
-      platforms.push({ x0: cx - R, x1: cx + R, z0: cz - R, z1: cz + R, y: gy, superficie: chao, city: true });
+      const pisa = r => platforms.push({ x0: cx + r.x0, x1: cx + r.x1, z0: cz + r.z0, z1: cz + r.z1, y: gy, superficie: chao, city: true });
+      pisa({ x0: -R, x1: R, z0: -R, z1: R });
+      for (const r of CityLayout.ROADS) pisa({ x0: r.x0 - SW, x1: r.x1 + SW, z0: r.z0 - SW, z1: r.z1 + SW });
+      CityLayout.GREENS.forEach(pisa);
       for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
         const a = k * NA + j, b = k * NA + (j + 1) % NA, c = a + NA, d = b + NA;
         I.push(a, b, c, b, d, c);   // de frente para cima
@@ -416,6 +419,13 @@ function criarEstruturas(deps, noSeed) {
         paveRect(r.x0 - 0.22, r.x0, r.z0 - SW, r.z1 + SW, 0.15, 0x63625e, 0.18);
         paveRect(r.x1, r.x1 + 0.22, r.z0 - SW, r.z1 + SW, 0.15, 0x63625e, 0.18);
       }
+    }
+    /* canteiros: gramado (o capim nasce dele, js/grass.js) com guia de concreto em volta. Sem eles o
+       chão natural aparecia no meio do calçamento: num mapa de deserto, um quadrado de areia */
+    for (const g of CityLayout.GREENS) {
+      paveRect(g.x0, g.x1, g.z0, g.z1, 0.07, 0x5b7d3c);
+      for (const [x0, x1, z0, z1] of [[g.x0 - 0.2, g.x1 + 0.2, g.z0 - 0.2, g.z0], [g.x0 - 0.2, g.x1 + 0.2, g.z1, g.z1 + 0.2], [g.x0 - 0.2, g.x0, g.z0, g.z1], [g.x1, g.x1 + 0.2, g.z0, g.z1]])
+        paveRect(x0, x1, z0, z1, 0.15, 0x8a8880, 0.18);
     }
     /* a QUADRA: da calçada à parede. Segue os triângulos do relevo, 4 cm acima,
        que é onde o pé pisa (js/citylayout.js: ladrilhosDaQuadra) */

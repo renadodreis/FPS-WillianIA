@@ -5,7 +5,7 @@ import { pistaDoRelevo } from './estrada.js';
 
 export function createGrass(deps) {
   const { CFG, rand, TAU, heightAt, biomeAt, WATER_LEVEL, simplex, scene, sunDir, CITY, VOLCANO, clearings = [],
-    cityGrassFactor = null, chaoLimpo = null, worldSeed = 424242, rebuildBudget = 6,
+    cityGrassFactor = null, canteiro = null, chaoLimpo = null, worldSeed = 424242, rebuildBudget = 6,
     emXR = () => false } = deps;   // sessão de VR: o tapete inteiro em até 3 comandos (ver tapeteUnico)
   /* RNG LOCAL por chunk: (seed, cx, cz) → mesmo conteúdo SEMPRE — preencher,
      reciclar, sair e voltar produz exatamente as mesmas matrizes/fases/cores,
@@ -362,6 +362,9 @@ export function createGrass(deps) {
     /* a clareira longe demais para tocar este pedaço sai da conta UMA vez, e não
        por lâmina (a folga passa da meia diagonal do pedaço) */
     const clareiras = clearings.filter(c => Math.hypot(wx - c.x, wz - c.z) < (c.r || 4.5) + SIZE);
+    // canteiro da cidade é gramado regado: capim cheio e verde também no mapa de deserto, com o pé
+    // na terra dele (`canteiro` diz a altura dela sobre o relevo, ou 0 fora)
+    const regado = canteiro && CITY && Math.hypot(wx - CITY.x, wz - CITY.z) < 60 + SIZE ? canteiro : null;
     // e a pegada das construções também (null na maior parte do mapa)
     const limpo = chaoLimpo && chaoLimpo.pedaco(wx, wz, SIZE / 2);
     let minY = Infinity, maxY = -Infinity;
@@ -379,7 +382,9 @@ export function createGrass(deps) {
       dummy.rotation.set(r(-0.13, 0.13), r(0, TAU), r(-0.13, 0.13));
       let s = r(0.65, 1.4) * CFG.GRASS_HEIGHT;
       // deserto: quase sem grama (lâminas colapsam) e mais baixa nas bordas
+      const verde = regado && regado(wx + lx, wz + lz), cheia = s;
       if (desert > 0.05) s *= rng() < desert * 0.85 ? 0.02 : (1 - desert * 0.45);
+      if (verde) { s = cheia; dummy.position.y = y + verde; }   // o sorteio de cima acontece do mesmo jeito: o resto do pedaço não muda
       if (y < WATER_LEVEL + 0.25) s = 0.015; // nada de grama dentro dos lagos
       /* pico nevado: o capim rareia de 20 a 25 m, onde a rocha vira neve (as cotas
          da cor do chão, sem a serra da estrada, que é morro verde). A sorte sai da
@@ -425,8 +430,8 @@ export function createGrass(deps) {
       // variacao sutil de cor por lamina, casando com terreno e bioma
       const v = simplex.noise((wx + lx) * 0.03, (wz + lz) * 0.03) * 0.5 + 0.5;
       tintCol.setHSL(
-        0.26 + v * 0.035 - 0.018 - desert * 0.09 + forest * 0.015,
-        0.58 - desert * 0.2,
+        0.26 + v * 0.035 - 0.018 - (verde ? 0 : desert * 0.09) + forest * 0.015,
+        0.58 - (verde ? 0 : desert * 0.2),
         0.5 + r(-0.06, 0.06) - forest * 0.07);
       tint.setXYZ(i, 0.7 + tintCol.r * 0.5, 0.7 + tintCol.g * 0.5, 0.7 + tintCol.b * 0.5);
     }

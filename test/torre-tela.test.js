@@ -162,7 +162,7 @@ describe('Torre Nexus — a tela', { skip: !CHROME && 'Chrome não encontrado' }
 
   it('calçada e meio-fio não entram em prédio (saguão da torre e salas dos térreos ocos)', async () => {
     const r = await play(() => {
-      const G = window.__game, MP = window.__MP, S = G.Structures, NI = S.NEXUS_INTERIOR;
+      const G = window.__game, S = G.Structures, NI = S.NEXUS_INTERIOR;
       const C = S.city.center, gy = NI.gy;
       const malhaDe = f => f.split('|')[0];
       // a malha do PAVIMENTO é a que desenha a praça (disco em volta da torre), longe de rua
@@ -182,8 +182,8 @@ describe('Torre Nexus — a tela', { skip: !CHROME && 'Chrome não encontrado' }
         let pts = 0;
         for (let x = s.x0; x <= s.x1; x += 0.25) for (let z = s.z0; z <= s.z1; z += 0.25) {
           const hs = window.__alturas(tris, x, z);
-          // o piso da sala: na torre, o piso do saguão (o que não é rua nem terreno); no térreo oco, o terreno
-          const piso = s.torre ? hs.find(h => !h.terreno && malhaDe(h.fonte) !== pav) : { y: MP.heightAt(x, z) };
+          // o piso da sala: na torre, o piso do saguão (o que não é rua nem terreno); no térreo oco, o da loja, em que se pisa
+          const piso = s.torre ? hs.find(h => !h.terreno && malhaDe(h.fonte) !== pav) : { y: G.groundAt(x, z, gy + 0.3) };
           if (!piso) continue;
           if (hs.some(h => malhaDe(h.fonte) === pav && h.y > piso.y + 0.005)) pts++;
         }
