@@ -32,7 +32,7 @@
 import { CIVIL } from './corpoforma.js';
 import { CITY_CENTER, ROADS } from './citylayout.js';
 import { criarPasso, novoPasso } from './passo.js';
-import { corposDe } from './corpos.js';
+import { corposDe, LONGE } from './corpos.js';
 import { pularEscondido } from './matrizes.js';
 import { criarRotas } from './rota.js';
 import { sorteador, anguloCurto } from './mente.js';
@@ -495,6 +495,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     for (const c of civis) {
       if (!c.alive) { if (!c.sumiu) c.corpo.quadro(dt); morto(c, t); continue; }      // o tombo anda no relógio do corpo
       const p = c.group.position, d = Math.hypot(p.x - px, p.z - pz);
+      c.group.visible = d < LONGE;                                         // além da névoa nem o grafo da cena o visita
       if (d > CIVIS.MEIO_M) { c.deve = 0; continue; }                     // longe: parado onde está
       c.deve += dt;
       if (d > CIVIS.PERTO_M && (quadro + c.id) % 4) continue;            // meio do caminho: um quadro em quatro

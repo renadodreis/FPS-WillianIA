@@ -112,6 +112,13 @@ describe('Civis: a rotina', () => {
     P.por(c.L.x + 400, c.L.z);
     P.passo(10);
     assert.equal(c.group.position.distanceTo(p0), 0);
+    /* além do alcance do desenho (js/corpos.js LONGE) o grupo sai do grafo visível: o desenho
+       já não o pintava, mas o three e js/matrizes.js ainda o visitavam a cada quadro */
+    const { LONGE } = await importar('corpos.js');
+    assert.ok(400 > LONGE, `pré-condição: LONGE = ${LONGE}`);
+    assert.equal(c.group.visible, false, 'a 400 m o grupo segue visível');
+    P.por(c.L.x + 30, c.L.z); P.passo(0.2);
+    assert.equal(c.group.visible, true, 'a 30 m o grupo não voltou');
   });
 });
 
@@ -229,7 +236,7 @@ describe('Civis: o jogo', () => {
     const c = P.Civis.list[0];
     assert.equal(c.damage(500, c.group.position, null, false), false);
     assert.equal(c.alive, true); assert.equal(P.W.nivel, 0);
-    P.solo = true; P.passo(0.1);
+    P.por(c.L.x + 20, c.L.z); P.solo = true; P.passo(0.1);             // perto dele: longe, o grupo fica fora do grafo visível
     assert.equal(c.group.visible, true); assert.equal(c.enabled, true);
   });
 
