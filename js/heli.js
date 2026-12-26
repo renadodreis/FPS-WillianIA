@@ -17,7 +17,9 @@ export function createHeli(deps) {
     /* chamado a cada ENTRADA e SAÍDA (game.js: solta o toque — C10). Aqui e
        não em quem chama: a saída pelo USAR vem de js/interact.js direto em
        `exit()`, sem passar pelo `tryToggleCar` do game.js. */
-    aoTrocar = () => {}, nivelDaAgua = -Infinity } = deps;
+    aoTrocar = () => {}, nivelDaAgua = -Infinity,
+    /* o que o helicóptero pilotado encontra voando baixo (js/obstaculos.js), e o tranco da batida */
+    obstaclesNear = () => [], heightAt = groundAt, tremer = () => {} } = deps;
   const group = new THREE.Group();
   const body = csmMat(new THREE.MeshStandardMaterial({ color: 0x2b5e8c, metalness: 0.5, roughness: 0.3 }));
   const dark = csmMat(new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 }));
@@ -205,9 +207,13 @@ export function createHeli(deps) {
       group.position.x = clamp(group.position.x, -lim, lim);
       group.position.z = clamp(group.position.z, -lim, lim);
       group.position.y = Math.min(group.position.y, 130);
-      const minY = groundAt(group.position.x, group.position.z, group.position.y) + 0.55;
+      if (vel.y > 0) baterNoTeto();
+      const minY = embaixo() + 0.55;   // o chão, o telhado ou a água do lago
       if (group.position.y < minY) { group.position.y = minY; vel.y = Math.max(0, vel.y); }
+      const x0 = group.position.x, z0 = group.position.z;
+      baterNosObstaculos();
       Structures.collide(group.position, 2.3, 2.2); // prédios/muros barram o heli
+      frearNoEmpurrao(group.position.x - x0, group.position.z - z0);
       atitude(fwdIn, yawIn, Math.hypot(vel.x, vel.z), vel.x * fx + vel.z * fz, dt);
       // player acompanha (recentra grama/chunks)
       player.pos.set(group.position.x, groundAt(group.position.x, group.position.z, group.position.y), group.position.z);
@@ -229,6 +235,49 @@ export function createHeli(deps) {
       }
       empurrarDaFuselagem();
     }
+  }
+  const embaixo = () => apoioDoHeli(groundAt(group.position.x, group.position.z, group.position.y), nivelDaAgua);
+  /* TRONCO, PEDRA, CACTO, TENDA E POSTE SEGURAM O HELICÓPTERO, cada um na altura DESENHADA dele: a
+     pedra e o cacto têm a malha; a fatia de tronco, que para a bala só até 3,4 m do chão, aqui segue
+     até a copa. Ele só batia em parede, e voando baixo atravessava a mata. Malha comprida que é só da
+     bala (telhado, guarda-corpo, placa) fica de fora: o círculo dela seria uma parede no ar. */
+  const RAIO = 1.7, ALTURA = 2.35, COPA_M = 3, ESQUI = 0.1, DEGRAU = 0.7;
+  function topoDo(o) {
+    if (o.sourceId === 'tree') return o.y1 > heightAt(o.x, o.z) + 3 ? o.y1 + COPA_M : o.y1;
+    if (o.malha) return o.sourceId === 'rock' || o.sourceId === 'cactus' ? o.y1 : null;
+    if (o.corpo === false) return null;
+    if (o.bala === false) return o.y1 - o.y0 > 3 ? o.y1 : null;       // o círculo do corpo a pé: só o poste conta
+    return Number.isFinite(o.corpoAte) ? o.corpoAte : Number.isFinite(o.y1) ? o.y1 : heightAt(o.x, o.z) + 3.4;
+  }
+  function baterNosObstaculos() {
+    const p = group.position;
+    for (const o of obstaclesNear(p.x, p.z)) {
+      const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + RAIO;
+      if (d >= min) continue;
+      const topo = topoDo(o);
+      if (topo === null || p.y >= topo + ESQUI || (Number.isFinite(o.y0) && p.y + ALTURA < o.y0)) continue;
+      const fundo = topo + ESQUI - p.y;
+      if (vel.y <= 0 && fundo < DEGRAU && fundo < min - d) { p.y += fundo; vel.y = 0; continue; }   // desceu em cima: pousa
+      const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
+      p.x = o.x + ux * min; p.z = o.z + uz * min;
+    }
+  }
+  /* a laje por cima (a cobertura do posto): o rotor para nela. `api.teto` é a reta para cima, de js/veiculos.js */
+  const CIMA = new THREE.Vector3(0, 1, 0);
+  function baterNoTeto() {
+    if (!api.teto) return;
+    const p = group.position, livre = api.teto(p, CIMA, ALTURA);
+    if (livre < ALTURA) { p.y -= Math.min(0.3, ALTURA - livre); vel.y = 0; }
+  }
+  /* o mundo empurrou (dx, dz): a velocidade contra ele morre e o resto desliza. Sem isto o helicóptero
+     ficava colado na parede a 97 km/h no velocímetro, e saía disparado quando ela acabava */
+  function frearNoEmpurrao(dx, dz) {
+    const e = Math.hypot(dx, dz);
+    if (e < 1e-4) return;
+    const contra = (vel.x * dx + vel.z * dz) / e;
+    if (contra >= 0) return;
+    vel.x -= dx / e * contra; vel.z -= dz / e * contra;
+    if (contra < -4) tremer(Math.min(0.45, -contra * 0.02));
   }
   /* O CORPO NÃO ENTRA NA FUSELAGEM. Desde que o helicóptero inteiro segura
      bala (js/veiculo-vida.js), ficar DENTRO dele seria esconderijo, não
@@ -294,9 +343,9 @@ export function createHeli(deps) {
     if (group.position.y < -1000) group.position.set(hs.x, hs.y + 0.05, hs.z);
   }
   const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, profundidadeNaFuselagem, setRemotePose,
-    destruido: false, semSustentacao: false, ondeSair: null, aoBater: null, get vel() { return vel; },
+    destruido: false, semSustentacao: false, ondeSair: null, aoBater: null, teto: null, get vel() { return vel; },
     get semPilotoDescendo() { return solto.ativo; },
-    /* metros do trem de pouso até o que há embaixo (telhado inclusive) */
-    altura: () => Math.max(0, group.position.y - groundAt(group.position.x, group.position.z, group.position.y) - 0.55) };
+    /* metros do trem de pouso até o que há embaixo (telhado e água inclusive) */
+    altura: () => Math.max(0, group.position.y - embaixo() - 0.55) };
   return api;
 }

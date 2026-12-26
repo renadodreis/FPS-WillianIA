@@ -3791,7 +3791,7 @@ const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc'
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
   getMove: () => moveDoHeadset() || Touch.getMove(),
   controle: acao => Passos.controle(acao, aparelhoEmUso()), aparelho: aparelhoEmUso,
-  aoTrocar: soltarToqueDaTroca, nivelDaAgua: WATER_LEVEL });
+  aoTrocar: soltarToqueDaTroca, nivelDaAgua: WATER_LEVEL, obstaclesNear, heightAt, tremer: k => addTrauma(k) });
 
 /* VEÍCULO SEGURA BALA — MAS NÃO PRA SEMPRE (decisão do dono, 2026-09-28).
    Veículo INTEIRO passa a ser sólido para bala e visada; a vida dele é do

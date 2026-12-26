@@ -116,6 +116,7 @@ export function criarVeiculos(deps) {
     return saidaSegura(it.pose, it.tipo, mundoDaSaida.sem(it), { forcar: forcar || it.estado !== 'inteiro' });
   }
   Heli.ondeSair = forcar => saida(Heli, forcar);
+  if (Structures) Heli.teto = (o, d, ate) => Structures.rayHit(o, d, ate, heliItem);   // a laje por cima de quem pilota; o próprio casco não conta
   /* largado rápido no ar, bateu no chão (js/veiculo-vida.js HELI_SOLTO): no solo explode aqui;
      online o servidor faz a mesma conta e manda o `vehicleExploded` */
   Heli.aoBater = () => { if (heliItem && !online()) explodir(heliItem.id); };
