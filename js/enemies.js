@@ -12,7 +12,7 @@ import { noSeed } from './meshutils.js';
 
 export function createEnemies(deps) {
   const { state = null } = deps;
-  const { CFG, clamp, lerp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, lastShotInfo, Veiculos = null, worldSeed = 424242 } = deps;
+  const { CFG, clamp, lerp, rand, TAU, _v1, heightAt, groundAt = null, retaNoRelevo = null, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, Pickups, lastShotInfo, Veiculos = null, worldSeed = 424242 } = deps;
   const D = diretorDe(player), sorte = sorteador(worldSeed ^ 0x501DAD);
   const passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
   /* O CORPO é de js/corpos.js: soldado, Executivo e robô, um comando de desenho
@@ -438,13 +438,7 @@ export function createEnemies(deps) {
       const dPlayer = g.position.distanceTo(player.pos), M = e.plan && e.plan.mente;
       e.agora = t;
 
-      /* ---------- atropelamento ---------- */
-      if (Car.speedKmh() > 24 && g.position.distanceTo(Car.group.position) < 2.4) {
-        _v1.copy(Car.chassisBody.velocity).normalize();
-        e.die(_v1, null);
-        addTrauma(0.2);
-        continue;
-      }
+      /* atropelamento: js/atropelar.js (a lataria contra o corpo, dano pela velocidade) */
       /* guarda de lugar distante dorme: não pensa nem anda, só termina o passo que estava dando */
       if (e.plan && dPlayer > e.plan.dorme) { e.dura = 0; if (dPlayer < LONGE) e.corpo.quadro(dt); continue; }
       if (e.dura && (g.position.x !== e.onde.x || g.position.z !== e.onde.z)) { e.dura = 0; Object.assign(e.passo, novoPasso()); }   // alguém o pôs em outro lugar: sem embalo nem rota de lá

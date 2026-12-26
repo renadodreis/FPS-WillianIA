@@ -115,6 +115,7 @@ import { criarBausDaPartida, criarSaque } from './js/bausdapartida.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, criarObjetivoDoMorro, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
+import { criarAtropelar } from './js/atropelar.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
 // o que o alarme mudou: sem isto o aviso de rotação sumia a sessão inteira (laudo cbfb44a)
@@ -4042,6 +4043,7 @@ const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL
    ================================================================ */
 const Night = createNight({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags });
 
+const Atropelar = criarAtropelar({ Car, Veiculos, Enemies, extraTargets, Bosses, state, addTrauma, vetor: () => new THREE.Vector3() });
 const Skeletons = createSkeletons({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
 
 for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo) Corpo.esferas(a);   // o molde de acerto na carga, não no 1º tiro
@@ -5200,6 +5202,7 @@ function tick(forceDt) {
   shootUpdate(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
+  Atropelar.update(dt);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
   if (!(++quadrosDeJogo % 12)) {   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
     prepararVeiculos();
@@ -5729,6 +5732,7 @@ function resetarPartida() {
   // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
+  Atropelar.recomecar();
 
   /* ---- missões ---- */
   Object.assign(MFlags, I.mflags);
