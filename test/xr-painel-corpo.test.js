@@ -219,12 +219,11 @@ async function instalarSonda() {
       let alvo = null, dm = Infinity;
       for (const w of ws) {
         if (w.noCollide) continue;
-        /* caixa alta E topo acima do chão (a mesma correção de
-           test/xr-parede.test.js): com as peças de chão descendo até o
-           terreno (js/paredes.js), o caixote de 1,4 m da base ganhou caixa de
-           2,1 m e passaria no filtro só pela altura da caixa */
-        const topo = w.y1 - MP.heightAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2);
-        if (w.y1 - w.y0 < 2 || topo < 2 || Math.min(w.x1 - w.x0, w.z1 - w.z0) < 1) continue;
+        /* a parede tem de ir do pé até acima da cabeça de quem fica DIANTE dela: pela altura da caixa
+           entravam o caixote de 1,4 m com fundação, e a torre do castelo com o jogador em cima dela
+           (o topo ganhou piso), e o teste andava no ar */
+        const pe = MP.groundAt(w.x0 - recuo, (w.z0 + w.z1) / 2, 100);
+        if (w.y0 > pe + 0.3 || w.y1 < pe + 2.2 || Math.min(w.x1 - w.x0, w.z1 - w.z0) < 1) continue;
         const d = Math.hypot((w.x0 + w.x1) / 2 - MP.player.pos.x, (w.z0 + w.z1) / 2 - MP.player.pos.z);
         if (d < dm) { dm = d; alvo = w; }
       }
