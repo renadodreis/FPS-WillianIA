@@ -71,6 +71,52 @@ describe('Animais — orientação, lifecycle e mordida física',
         `hitbox da cabeça não acompanha cabeça visual: dot=${result.headDotForward}`);
     });
 
+    /* O osso de bicho fica FORA da varredura de matriz do render (js/animals.js,
+       `ossoForaDaVarredura`) e quem refaz a matriz dele é o próprio módulo, logo
+       depois de posar. Esquecido isso, a perna desenhada fica na pose do
+       nascimento enquanto o bicho anda. Âncora independente do caminho de
+       atualização: a matriz de mundo de cada osso REFEITA aqui da pose local de
+       toda a cadeia (posição, rotação e escala de cada antepassado até a cena),
+       comparada com a que o render usou para a pele. No jogo de verdade (a cena
+       com as matrizes leves) e pelo render de verdade, quadro a quadro. */
+    it('no jogo, a perna desenhada é a perna posada, quadro a quadro', async () => {
+      const r = await play(async () => {
+        const G = window.__game, MP = window.__MP, T = MP.THREE, A = G.Animals;
+        const todos = A.todos || A.list;
+        for (const a of todos) a.alive = true;
+        A.setEnabled(true); A.recomecar();
+        const P = MP.player;
+        const lobo = A.list.find(a => a.predator);
+        /* perto e à vista: anda, posa todo quadro e entra no corte de visão */
+        const lp = lobo.group.position;
+        P.pos.set(lp.x + 12, G.groundAt(lp.x + 12, lp.z, 999) + 0.01, lp.z); P.invulnUntil = 1e12;
+        MP.camera.position.set(P.pos.x, P.pos.y + 1.6, P.pos.z); MP.camera.lookAt(lp.x, lp.y, lp.z);
+        const m = new T.Matrix4(), l = new T.Matrix4();
+        const refeita = o => {
+          if (!o) return m.identity();
+          refeita(o.parent);
+          if (o.matrixAutoUpdate) l.compose(o.position, o.quaternion, o.scale); else l.copy(o.matrix);
+          return m.multiply(l);
+        };
+        const ossos = [];
+        for (const a of todos) for (const b of [...(a.legs || a.pernas || []), a.cabeca].filter(Boolean)) ossos.push(b);
+        let pior = 0, quadros = 0;
+        const pernaAntes = lobo.legs[0].quaternion.clone(); let girou = 0;
+        for (let i = 0; i < 90; i++) {
+          G.tick(1 / 60); MP.renderer.render(MP.scene, MP.camera); quadros++;
+          girou = Math.max(girou, lobo.legs[0].quaternion.angleTo(pernaAntes));
+          for (const b of ossos) {
+            if (!b.parent) continue;
+            const e = refeita(b).elements, w = b.matrixWorld.elements;
+            for (let k = 0; k < 16; k++) pior = Math.max(pior, Math.abs(e[k] - w[k]));
+          }
+        }
+        return { pior, quadros, ossos: ossos.length, girou };
+      });
+      assert.ok(r.ossos > 100 && r.girou > 0.2, `o caso não exercita perna andando: ${JSON.stringify(r)}`);
+      assert.ok(r.pior < 1e-4, `matriz de osso desenhada difere da pose em ${r.pior.toFixed(4)} (${JSON.stringify(r)})`);
+    });
+
     it('setEnabled preserva vida e restaura somente animais vivos visíveis', async () => {
       const result = await play(async () => {
         const { createAnimals } = await import('/js/animals.js');
@@ -122,8 +168,19 @@ describe('Animais — orientação, lifecycle e mordida física',
           const wolf = animals.list.find(a => a.predator);
           wolf.group.position.set(0, 0, 0);
           wolf.biteT = 0;
+          /* provocado (levou tiro do jogador): sabe onde ele está mesmo sem vê-lo, então
+             quem segura a mordida é o bloqueio, e não o lobo não ter notado ninguém */
           animals.update(1 / 60, 0);
-          return { damage, cause };
+          wolf.damage(1, wolf.group.position, new THREE.Vector3(0, 0, -1), false);
+          /* o lobo avisa antes de morder (rosna parado, de 0,55 a 0,85 s): a mordida de
+             controle leva até ~1,5 s. Dá 3 s e marca quando ele rosnou */
+          let rosnouEm = -1, mordeuEm = -1;
+          for (let i = 1; i <= 180 && mordeuEm < 0; i++) {
+            animals.update(1 / 60, i / 60);
+            if (wolf.estado === 'ROSNA' && rosnouEm < 0) rosnouEm = i / 60;
+            if (damage > 0) mordeuEm = i / 60;
+          }
+          return { damage, cause, rosnouEm, mordeuEm };
         }
 
         return {
@@ -137,6 +194,8 @@ describe('Animais — orientação, lifecycle e mordida física',
       assert.equal(result.tree.damage, 0, 'mordeu através de árvore/pedra');
       assert.ok(result.clear.damage > 0, 'linha livre não produziu mordida de controle');
       assert.deepEqual(result.clear.cause, { type: 'animal' });
+      assert.ok(result.clear.rosnouEm >= 0 && result.clear.mordeuEm - result.clear.rosnouEm >= 0.5,
+        `o lobo mordeu sem avisar: rosnou em ${result.clear.rosnouEm} s, mordeu em ${result.clear.mordeuEm} s`);
     });
 
     it('animal contorna obstáculo em vez de atravessar o tronco', async () => {
