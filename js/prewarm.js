@@ -161,7 +161,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
      `palco` à parte (a lista, não o objeto): a cena não é tocada, e o three não
      percorre os ~4 000 nós dela a cada peça.
        { id, luzes: [extras], fora: [luzes que saem], alvo: () => target,
-         vestir: material => desfazer, miniatura: target 1×1 com a mesma chave,
+         vestir: (material, objeto) => desfazer, miniatura: target 1×1 com a mesma chave,
          familia: nome comum aos que só diferem nas luzes,
          prova: target 1×1 com o formato do desenho, estreiam: () => malhas }
      `miniatura` liga o ENSAIO: o que foi entregue por `schedule` e todo corpo com
@@ -263,9 +263,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
   /* o que a conta de luzes põe na chave do programa */
   const contaDe = c => luzesDe(c).map(l => l.type + (l.castShadow ? '+s' : '')).sort().join();
   /* roda `fn` como se o quadro fosse o do contexto, e devolve tudo ao lugar */
-  function noContexto(c, alvoDele, mats, fn) {
+  function noContexto(c, alvoDele, mats, fn, o = null) {
     const anterior = renderer.getRenderTarget();
-    const desfazer = c.vestir ? mats.map(c.vestir) : [];
+    const desfazer = c.vestir ? mats.map(m => c.vestir(m, o)) : [];
     palco.children = luzesDe(c);
     palco.fog = scene.fog; palco.environment = scene.environment;
     palco.environmentIntensity = scene.environmentIntensity; palco.environmentRotation = scene.environmentRotation;
@@ -310,7 +310,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
       for (const q of novos) e.vistos.add(q);
       e.espera.push({ novos, c: x, o, mat, sombra });
     };
-    noContexto(c, c.alvo ? c.alvo() : undefined, [m], () => { renderer.compile(folha(o, m), camera, palco); guardar(m, c, false); });
+    noContexto(c, c.alvo ? c.alvo() : undefined, [m], () => { renderer.compile(folha(o, m), camera, palco); guardar(m, c, false); }, o);
     /* o `compile` não carimba a versão, e sem o carimbo o PRIMEIRO desenho refaz a
        chave com as luzes daquela hora: a lâmpada de dentro da torre, que nem conta
        luz, ligava outro programa ao ser vista pela primeira vez com a cidade no chão */
@@ -338,7 +338,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     const { info, shadowMap, xr } = renderer, r = info.render;
     const antes = [r.calls, r.triangles, r.points, r.lines, info.autoReset, shadowMap.autoUpdate, shadowMap.needsUpdate, xr.enabled];
     info.autoReset = false; shadowMap.autoUpdate = shadowMap.needsUpdate = xr.enabled = false;
-    try { noContexto(c, alvoDele, lista(m), () => { if (sombra) palco.fog = palco.environment = null; palco.children.push(folha(o, m)); renderer.render(palco, olhoDoEnsaio); }); }
+    try { noContexto(c, alvoDele, lista(m), () => { if (sombra) palco.fog = palco.environment = null; palco.children.push(folha(o, m)); renderer.render(palco, olhoDoEnsaio); }, o); }
     finally { [r.calls, r.triangles, r.points, r.lines, info.autoReset, shadowMap.autoUpdate, shadowMap.needsUpdate, xr.enabled] = antes; }
   }
 
@@ -437,6 +437,15 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     /* Trabalha até `ms` nos contextos, na ordem dada; true = ainda há o que fazer
        (chame de novo no próximo quadro). */
     fatia,
+    /* O PROGRAMA DE AGORA É UM SÓ POR MATERIAL, e é do último contexto que o usou. O que não conta
+       luz (céu, partícula, placa, letreiro) só troca de programa quando muda o alvo do desenho, e aí a
+       chave nova sai com as luzes DAQUELA hora: preparado no monitor, o letreiro da torre que aparece
+       pela primeira vez no headset com a nave em cena ligava a conta da nave. Entrando ou saindo da
+       sessão, cada peça é recadastrada nos contextos de `familia` (sem programa novo: a chave existe). */
+    recadastrar(familia) {
+      for (const [id, e] of estados) if (id.startsWith(familia)) { e.feitos.clear(); e.grupos.clear(); e.fila = []; e.resto = []; e.lidas = -1; }
+      luzesDaCena = null; pilha = null; varrerEm = 0;   // as luzes de antes da troca dariam outra chave: varre de novo antes
+    },
     /* os programas de tudo o que se conhece já estão prontos nestes contextos? */
     pronto(ids) {
       return varreduras > 0 && !chegou && ids.every(id => {

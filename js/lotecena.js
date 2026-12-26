@@ -18,8 +18,10 @@
    segue escrevendo nela. Só a CAMADA (`layers`) muda, e é a camada que o
    renderizador testa. Todo quadro o lote copia o que mudou.
 
-   Só existe dentro da sessão: fora de XR nenhuma peça muda de camada e nada
-   aqui desenha.
+   Só vale dentro da sessão: fora de XR nenhuma peça muda de camada e nada aqui
+   desenha. Mas MONTAR custa (23 MB de geometria, ~100 ms, na primeira imagem de
+   quem punha o headset): com um headset à mão, o menu do monitor monta antes, aos
+   poucos (`preparar`), com os lotes fora da cena até a sessão abrir.
 
    PEÇA QUE SAI DA CENA SAI DO LOTE. A caixa de quem morre nasce e some a partida
    inteira. O lote guardava a peça removida para sempre, e cada par novo abria
@@ -35,6 +37,7 @@ const MASCARA = 1 << CAMADA_NO_LOTE;
 const TEXEIS = 8, POR_LINHA = 32;          // texels por peça; peças por linha da textura
 const FLUTUANTES = TEXEIS * 4;
 const MAX_VERTICES_PECA = 60000;
+const VERTICES_POR_VEZ = 6000;             // ~1 ms de cópia no headset
 const NOS_POR_QUADRO = 500;                // a coleta anda pela cena aos poucos: ~3 900 nós de uma vez são um soluço
 const MENOR_NO_OLHO = 0.001;               // raio/distância: abaixo disso a peça tem < 3 px
 
@@ -111,6 +114,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
   let liberado = true;                       // QA: `debugLote(false)` volta às peças soltas, para o A/B
   let ligado = false, proximaColeta = 0, coletas = 0, assinaturaCsm = null;
   let ronda = null, aMontar = [];            // coleta em andamento; grupos à espera da vez
+  let obra = null;                           // lote sendo montado antes da sessão, aos poucos
 
   /* material igual ao que o CSM entrega, sem retoque por cima: quem tem shader
      próprio (asfalto, pano, solo) fica de fora — a fusão apagaria o retoque */
@@ -193,7 +197,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
   /* junta os que chegaram com os lotes da mesma família que não são muito
      maiores que eles: o número de lotes não cresce com o tempo de partida, e o
      lote grande do cenário nunca é refeito por causa de uma caixa */
-  function montarProximo() {
+  function* montarProximo() {
     const [ch, chegaram] = aMontar.shift();
     let objs = chegaram.filter(o => naArvore(o) && !jaVistos.has(o) && serve(o));
     if (!objs.length) return;
@@ -203,7 +207,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       ni += indicesVivos(l);
       objs = desmontar(l).concat(objs);
     }
-    if (objs.length > 1) montar(ch, objs);   // uma peça sozinha já é um comando
+    if (objs.length > 1) yield* montar(ch, objs);   // uma peça sozinha já é um comando
   }
 
   function copiar(dst, attr, n, is, ini, normal = 1) {
@@ -240,7 +244,9 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
     return { mat: materiais.get(id), sombra: materialDaSombra };
   }
 
-  function montar(chave, objs) {
+  const temCor = objs => objs.some(o => !!(o.material.vertexColors && o.geometry.attributes.color));
+  /* para depois de cada punhado de vértices: quem chama decide se segue ou espera */
+  function* montar(chave, objs) {
     let nv = 0, ni = 0;
     for (const o of objs) {
       const g = o.geometry;
@@ -249,15 +255,16 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
     }
     const translucido = chave.startsWith('tran');
     const base = objs[0].material, comMapa = !!base.map;
-    const comCor = objs.some(o => o.material.vertexColors && o.geometry.attributes.color);
+    const comCor = temCor(objs);
     const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), parte = new Float32Array(nv);
     const uv = comMapa ? new Float32Array(nv * 2) : null, cor = comCor ? new Float32Array(nv * 3) : null;
     const idx = new Uint32Array(ni);
     const altura = Math.ceil(objs.length / POR_LINHA);
     const dados = new Float32Array(TEXEIS * POR_LINHA * altura * 4);
     const partes = [];
-    let v = 0, i0 = 0;
-    objs.forEach((o, p) => {
+    let v = 0, i0 = 0, p = -1, folego = VERTICES_POR_VEZ;
+    for (const o of objs) {
+      p++;
       const g = o.geometry, n = g.attributes.position.count;
       copiar(pos, g.attributes.position, n, 3, v);
       copiar(nor, g.attributes.normal, n, 3, v);
@@ -278,7 +285,8 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       });
       jaVistos.add(o);
       v += n; i0 += c;
-    });
+      if ((folego -= n + c) < 0) { folego = VERTICES_POR_VEZ; yield; }
+    }
     noSeed(() => {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -294,6 +302,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       const malha = new MalhaDoLote(geo, mat, partes.length, tex);
       malha.name = 'loteCena';
       malha.receiveShadow = objs[0].receiveShadow;
+      malha.castShadow = objs.some(o => o.castShadow);   // `sincronizar` acerta a cada quadro; o aquecimento lê antes
       malha.customDepthMaterial = sombra;
       const lote = { malha, partes, dados, tex, chave, indices: ni, translucido, fila: [] };
       malha.onBeforeShadow = (r, o, cam, camSombra) => {
@@ -303,12 +312,13 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
         malha.usar(malha.sombra);
       };
       malha.onAfterShadow = () => malha.usar(malha.vista);
-      raiz.add(malha);
       malha.updateMatrixWorld(true);
       lotes.push(lote);
+      if (ligado) raiz.add(malha);
     });
-    for (const p of partes) p.o.layers.mask = MASCARA;
+    if (ligado) for (const p of partes) p.o.layers.mask = MASCARA;
   }
+  const deUmaVez = g => { while (!g.next().done); };
 
   /* a peça deixou de caber (ficou transparente, trocou de geometria): volta a
      se desenhar sozinha, e o lote a esquece */
@@ -408,14 +418,63 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
     lista.n = n;
   }
 
-  function ligar() {
-    ligado = true;
+  function lerCsm() {
     if (!assinaturaCsm) noSeed(() => {
       const m = csmMat(new THREE.MeshStandardMaterial());
       assinaturaCsm = String(m.onBeforeCompile);
       if (csmMat.unregister) csmMat.unregister(m);
     });
-    for (const l of lotes) { l.malha.visible = true; l.malha.layers.mask = 1; for (const p of l.partes) if (!p.fora) p.o.layers.mask = MASCARA; }
+  }
+  const passouDaHora = agora => {
+    if (!ronda && agora < proximaColeta) return false;
+    proximaColeta = agora + (coletas < 4 ? 2500 : 10000);
+    return true;
+  };
+  /* ANTES DA SESSÃO, no menu do monitor: coleta e monta no máximo `ms` por chamada.
+     Devolve as malhas novas, para o aquecimento compilar e subir à placa. */
+  function preparar(ms) {
+    if (ligado || !liberado) return [];
+    const agora = performance.now(), antes = lotes.length ? lotes[lotes.length - 1] : null;
+    if (obra) { while (performance.now() - agora < ms) if (obra.next().done) { obra = null; break; } }
+    else if (aMontar.length) obra = montarProximo();
+    else if (passouDaHora(agora)) { lerCsm(); coletar(NOS_POR_QUADRO); }
+    const novo = lotes[lotes.length - 1];
+    return novo && novo !== antes ? [novo.malha] : [];
+  }
+  /* O QUE AINDA VAI NASCER (a nave do BR) forma família nova dentro da sessão, e o
+     programa dela compilava no quadro. Devolve uma malha mínima por família de `raiz`:
+     o material é o mesmo que o lote vai usar. */
+  function familias(raizNova) {
+    const g = noSeed(() => new THREE.Group()), grupos = new Map();
+    lerCsm();
+    raizNova.traverse(o => {
+      const k = serve(o) && chaveDoMaterial(o.material);
+      if (k) { const ch = `${k}|${+o.receiveShadow}`; grupos.set(ch, [...(grupos.get(ch) || []), o]); }
+    });
+    noSeed(() => {
+      for (const [ch, objs] of grupos) {
+        const comCor = temCor(objs), { mat, sombra } = materialDa(`${ch}|${+comCor}`, ch, objs[0].material, comCor, ch.startsWith('tran'));
+        const geo = new THREE.BufferGeometry(), is = { position: 3, normal: 3, uv: 2, color: 3, aParte: 1 };
+        for (const n in is) geo.setAttribute(n, new THREE.BufferAttribute(new Float32Array(3 * is[n]), is[n]));
+        geo.setIndex([0, 1, 2]);
+        const tex = new THREE.DataTexture(new Float32Array(TEXEIS * POR_LINHA * 4), TEXEIS * POR_LINHA, 1, THREE.RGBAFormat, THREE.FloatType);
+        tex.needsUpdate = true;
+        const m = new MalhaDoLote(geo, mat, 1, tex);
+        m.castShadow = objs.some(o => o.castShadow); m.receiveShadow = objs[0].receiveShadow; m.customDepthMaterial = sombra;
+        g.add(m);
+      }
+    });
+    return g;
+  }
+  function ligar() {
+    ligado = true;
+    lerCsm();
+    if (obra) { deUmaVez(obra); obra = null; }
+    for (const l of lotes) {
+      if (l.malha.parent !== raiz) raiz.add(l.malha);
+      l.malha.visible = true; l.malha.layers.mask = 1;
+      for (const p of l.partes) if (!p.fora) p.o.layers.mask = MASCARA;
+    }
     proximaColeta = 0;
   }
   function desligar() {
@@ -434,12 +493,9 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
     if (!liberado || !emXR()) { if (ligado) desligar(); return; }
     if (!ligado) ligar();
     const agora = performance.now();
-    if (ronda || agora >= proximaColeta) {   // modelo que chegou da rede depois
-      coletar(coletas ? NOS_POR_QUADRO : Infinity);
-      proximaColeta = agora + (coletas < 4 ? 2500 : 10000);
-    }
+    if (passouDaHora(agora)) coletar(coletas ? NOS_POR_QUADRO : Infinity);   // modelo que chegou da rede depois
     // um lote por quadro; na entrada da sessão, todos: a primeira imagem já sai com eles
-    for (let n = lotes.length ? 1 : aMontar.length; n > 0 && aMontar.length; n--) montarProximo();
+    for (let n = lotes.length ? 1 : aMontar.length; n > 0 && aMontar.length; n--) deUmaVez(montarProximo());
     planosM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(planosM, camera.coordinateSystem, camera.reversedDepth);
     const c = camera.matrixWorld.elements;
@@ -452,7 +508,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
   scene.add(raiz);
 
   return {
-    raiz,
+    raiz, preparar, familias,
     debugLote(sim) { liberado = sim !== false; },
     get ligado() { return ligado; },
     /* QA: o que cada lote tem e quantas faixas entraram no último quadro */

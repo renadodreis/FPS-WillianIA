@@ -637,8 +637,15 @@ export function createGrass(deps) {
       for (let i = 0, d = T * k + 3; i < ch.vivas; i++, d += 8) flut[d] = R[i];
       subir(k);
     }
-    for (const ch of chunks) copiar(ch);
-    parcial = true;
+    let copiados = 0;
+    /* true = todos os pedaços já estão na textura */
+    function encher(ms) {
+      for (const t = performance.now(); copiados < chunks.length; ) {
+        copiar(chunks[copiados++]);
+        if (performance.now() - t > ms) break;
+      }
+      return (parcial = copiados === chunks.length);
+    }
 
     const raiz = new THREE.Object3D();
     raiz.name = 'tapeteDeGrama';
@@ -697,16 +704,28 @@ export function createGrass(deps) {
         n.malha.visible = i > 0;
       }
     }
-    return { raiz, copiar, copiarTrilha, listar, niveis };
+    return { raiz, copiar, copiarTrilha, listar, niveis, encher };
   }
   const CAMADA_NO_TAPETE = 1 << 20;     // nenhuma câmera do jogo liga esta camada
   let tapeteLigado = false;
   let tapeteLiberado = true;            // QA: debugTapete(false) compara com os pedaços soltos
   function ligarTapete(sim) {
     if (sim && !tapete) tapete = noSeed(criarTapete);
+    if (sim) tapete.encher(Infinity);
     tapeteLigado = sim;
     tapete.raiz.visible = sim;
     for (const ch of chunks) ch.mesh.layers.mask = sim ? CAMADA_NO_TAPETE : 1;
+  }
+  /* ANTES DA SESSÃO, no menu do monitor com um headset à mão: montar o tapete na
+     primeira imagem do VR eram 32 ms. Sai uma fatia por chamada; devolve a raiz
+     quando está inteiro (uma vez só), para o aquecimento de js/prewarm.js. */
+  let tapeteEntregue = false;
+  function prepararTapete(ms) {
+    if (tapeteEntregue || tapeteLigado) return null;
+    if (!tapete) { tapete = noSeed(criarTapete); tapete.raiz.visible = false; return null; }
+    if (!tapete.encher(ms)) return null;
+    tapeteEntregue = true;
+    return tapete.raiz;
   }
   /* O three chama `update(câmera)` de todo `isLOD` ao montar a lista do quadro,
      com a câmera que envolve os dois olhos e as matrizes já do quadro. */
@@ -913,6 +932,7 @@ export function createGrass(deps) {
     debugLod, debugAneis, debugBladeShapes, debugForceLod, debugCorteDeFade, debugCortes,
     chaoLimpo,   // QA: o teste esvazia a lista das pegadas para comparar com e sem
     /* QA: `false` volta aos pedaços soltos dentro da sessão, para o A/B */
+    prepararTapete,
     debugTapete(sim) { tapeteLiberado = sim !== false; },
     get tapete() { return tapete && { ligado: tapeteLigado, niveis: tapete.niveis.map(n => n.lista.length) }; } };
 }

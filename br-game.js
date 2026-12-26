@@ -861,7 +861,7 @@
     function prepararNave() {
       if (ship) return;
       ship = G.noSeed(buildShip);
-      G.prewarm.entregar(ship.g);
+      G.aquecerForaDaCena(ship.g);   // e, com headset à mão, o lote dela (game.js)
     }
 
     /* slot inicial: atribuído pelo SERVIDOR no plano; fallback determinístico
