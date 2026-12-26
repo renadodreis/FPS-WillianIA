@@ -21,6 +21,9 @@ export const O = Object.freeze(Object.fromEntries(OSSOS.map((k, i) => [k, i])));
 /* CLASSE: peça que só alguns vestem (bit na máscara de cada um). CHEFE é o dono do morro
    e BLINDAGEM, o colete dele, que cai quando quebra (js/chefe.js) */
 export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16, CHEFE: 32, BLINDAGEM: 64 });
+/* o que o CIVIL veste (js/civis.js). Bits próprios, mas nunca 2, 8, 32 nem 64: com eles o trecho do
+   índice (EXECUTIVO, CHEFE) e o clarão do tiro (FOGO) leriam a roupa como a do soldado */
+export const CIVIL = Object.freeze({ CALCA: 1, BERMUDA: 4, SAIA: 16, BONE: 128, LONGO: 256, MOCHILA: 512, AVENTAL: 1024, OBRA: 2048, BENGALA: 4096, CURTO: 8192 });
 
 /* medidas do rig por espécie, em metros antes da escala do grupo.
    quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril.
@@ -30,6 +33,7 @@ export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO:
    `resto`: a que altura fica cada osso de quem morre desmontando */
 export const MEDIDAS = Object.freeze({
   soldado: { coxa: 0.47, canela: 0.45, tornozelo: 0.09, quadrilX: 0.13, pescoco: 0.62, ombroX: 0.3, ombroY: 0.5, braco: 0.31, antebraco: 0.3, ponta: 0.215, calcanhar: 0.09, ciclo: 0.55, alto: 0.075, rola: 1, tam: 1, casa: 0.92 },
+  civil: { coxa: 0.46, canela: 0.45, tornozelo: 0.08, quadrilX: 0.105, pescoco: 0.6, ombroX: 0.235, ombroY: 0.5, braco: 0.3, antebraco: 0.29, ponta: 0.19, calcanhar: 0.085, ciclo: 0.6, alto: 0.07, rola: 1, tam: 1, casa: 0.9 },
   esqueleto: { coxa: 0.46, canela: 0.45, tornozelo: 0.07, quadrilX: 0.12, pescoco: 0.58, ombroX: 0.26, ombroY: 0.49, braco: 0.32, antebraco: 0.31, ponta: 0.194, calcanhar: 0.045, ciclo: 0.55, alto: 0.075, rola: 1, tam: 1, casa: 0.92 },
   zumbi: { coxa: 0.45, canela: 0.43, tornozelo: 0.08, quadrilX: 0.14, pescoco: 0.6, ombroX: 0.29, ombroY: 0.5, braco: 0.32, antebraco: 0.33, ponta: 0.18, calcanhar: 0.065, ciclo: 0.55, alto: 0.075, rola: 1, tam: 1, casa: 0.92 },
   robo: { coxa: 0.42, canela: 0.46, tornozelo: 0.12, quadrilX: 0.21, pescoco: 0.7, ombroX: 0.45, ombroY: 0.52, braco: 0.3, antebraco: 0.36, ponta: 0.29, calcanhar: 0.12, ciclo: 0.95, alto: 0.11, rola: 0.75, tam: 1, casa: 1 },
@@ -320,6 +324,67 @@ function soldado({ tubo, bloco }) {
   bloco('arma', aco, 0.04, 0.05, 0.14, { y: 0.15, z: 0.1, chanfro: 0.012 });
   bloco('arma', lente, 0.022, 0.026, 0.012, { y: 0.15, z: 0.174, chanfro: 0.004 });
   tubo('arma', { cor: 0xffe2a8, brilho: 0xffb545, forca: 6 }, [[0, 0, 0], [0.09, 0.075, 0.075], [0.3, 0, 0]], { y: 0.075, z: 0.78, rx: Math.PI / 2, lados: 6, classe: CLASSE.FOGO });
+}
+
+/* ---------------- CIVIL: gente comum (js/civis.js) ----------------
+   Uma forma só para todos, e o que muda de um para outro são bits (CIVIL) e três tons da linha
+   dele: a camisa (`tinta`), a pele e o cabelo (js/corpos.js, tinge 2 e 3). Homens e mulheres,
+   trabalhador de obra, vendedor de avental, estudante de mochila, idoso de bengala: roupa e
+   jeito de andar, nunca caricatura. Os nomes das peças seguem o soldado (+Z é a frente). */
+function civil({ tubo, bloco }) {
+  const K = CIVIL, camisa = { cor: 0xffffff, rug: 0.86, tinge: 1 }, pele = { cor: 0xffffff, rug: 0.7, tinge: 2 }, cabelo = { cor: 0xffffff, rug: 0.85, tinge: 3 };
+  const jeans = { cor: 0x33435f, rug: 0.92 }, bermuda = { cor: 0x6b5a43, rug: 0.92 }, saia = { cor: 0x3d3446, rug: 0.88 }, tenis = { cor: 0xd8d6cf, rug: 0.7 }, sola = { cor: 0x26262a, rug: 0.9 };
+  const chinelo = { cor: 0x2456a8, rug: 0.7 }, bolsa = { cor: 0x7a2f2a, rug: 0.85 }, olho = { cor: 0x120d0a, rug: 0.3 }, boca = { cor: 0x6d3f33, rug: 0.7 }, avental = { cor: 0xe9e4d8, rug: 0.9 };
+  const laranja = { cor: 0xff7a1a, rug: 0.8 }, faixa = { cor: 0xe8ecd0, rug: 0.6 }, amarelo = { cor: 0xf2c21a, rug: 0.55 }, madeira = { cor: 0x5a3e26, rug: 0.8 };
+  const PERNA = K.SAIA | K.BERMUDA;                       // canela de fora
+  for (const [l, s] of LADOS) {
+    tubo('coxa' + l, jeans, [[-0.48, 0.068, 0.076], [-0.24, 0.084, 0.096], [0, 0.112, 0.12, 0, 0, 0.9], [0.06, 0.09, 0.1, 0, 0, 0.75]], { lados: 9, mancha: 0.18, classe: K.CALCA });
+    tubo('canela' + l, jeans, [[-0.42, 0.07, 0.08, 0, 0.006, 0.7], [-0.36, 0.064, 0.074], [-0.14, 0.074, 0.082, 0, -0.01], [0.04, 0.068, 0.076]], { lados: 9, mancha: 0.18, classe: K.CALCA });
+    bloco('pe' + l, tenis, 0.098, 0.085, 0.265, { y: -0.03, z: 0.05, chanfro: 0.032, topo: [0.74, 0.72], classe: K.CALCA });
+    bloco('pe' + l, sola, 0.106, 0.026, 0.275, { y: -0.067, z: 0.052, chanfro: 0.008, classe: K.CALCA });
+    tubo('coxa' + l, bermuda, [[-0.42, 0.108, 0.118, 0, 0, 0.7], [-0.2, 0.108, 0.118], [0, 0.116, 0.124, 0, 0, 0.9], [0.06, 0.092, 0.102, 0, 0, 0.75]], { lados: 9, classe: K.BERMUDA });
+    tubo('coxa' + l, pele, [[-0.47, 0.05, 0.056], [-0.3, 0.072, 0.08], [-0.12, 0.096, 0.104], [0.04, 0.1, 0.106]], { lados: 8, classe: K.SAIA });
+    tubo('canela' + l, pele, [[-0.44, 0.036, 0.042], [-0.3, 0.046, 0.054, 0, -0.006], [-0.14, 0.058, 0.066, 0, -0.014], [0.04, 0.056, 0.062]], { lados: 8, classe: PERNA });
+    bloco('pe' + l, pele, 0.082, 0.055, 0.235, { y: -0.035, z: 0.055, chanfro: 0.024, topo: [0.72, 0.62], classe: PERNA });
+    bloco('pe' + l, chinelo, 0.098, 0.02, 0.262, { y: -0.07, z: 0.055, chanfro: 0.007, classe: PERNA });
+    /* manga curta e braço de fora; a mão aberta */
+    tubo('braco' + l, camisa, [[-0.17, 0.066, 0.072, 0, 0, 0.75], [-0.05, 0.068, 0.076], [0.03, 0.06, 0.07, -s * 0.014], [0.065, 0.026, 0.04, -s * 0.04]], { lados: 9 });
+    tubo('braco' + l, pele, [[-0.31, 0.04, 0.043], [-0.14, 0.048, 0.052]], { lados: 8, aberto: true });
+    tubo('antebraco' + l, pele, [[-0.25, 0.028, 0.032], [-0.1, 0.041, 0.044], [0.035, 0.04, 0.043]], { lados: 8 });
+    bloco('antebraco' + l, pele, 0.036, 0.11, 0.074, { y: -0.3, z: 0.004, chanfro: 0.016, topo: [1, 0.8] });
+    bloco('antebraco' + l, pele, 0.02, 0.06, 0.022, { x: -s * 0.004, y: -0.275, z: 0.046, rx: -0.45, chanfro: 0.008 });
+  }
+  tubo('pelve', jeans, [[-0.1, 0.11, 0.105, 0, 0, 0.7], [-0.02, 0.168, 0.135], [0.1, 0.17, 0.13]], { lados: 10, classe: K.CALCA });
+  tubo('pelve', bermuda, [[-0.1, 0.11, 0.105, 0, 0, 0.7], [-0.02, 0.172, 0.138], [0.1, 0.172, 0.132]], { lados: 10, classe: K.BERMUDA });
+  /* saia evasê até o joelho: abre para baixo, e a perna passa dentro dela */
+  tubo('pelve', saia, [[-0.36, 0.215, 0.2, 0, 0.01, 0.8], [-0.2, 0.2, 0.178], [-0.02, 0.172, 0.142], [0.1, 0.17, 0.132]], { lados: 12, aberto: true, classe: K.SAIA });
+  /* camiseta solta por cima do cós */
+  tubo('torso', camisa, [[0.0, 0.186, 0.142, 0, 0, 0.72], [0.02, 0.188, 0.144], [0.16, 0.18, 0.136], [0.34, 0.205, 0.146], [0.46, 0.222, 0.142, 0, -0.004], [0.545, 0.2, 0.118, 0, -0.01], [0.595, 0.1, 0.09, 0, -0.008, 0.9]], { lados: 13, quina: 2.25, mancha: 0.14 });
+  bloco('torso', avental, 0.32, 0.5, 0.03, { y: 0.2, z: 0.15, chanfro: 0.012, topo: [0.82, 1], classe: K.AVENTAL });
+  /* colete de obra: laranja com a faixa clara dando a volta, e o capacete amarelo */
+  tubo('torso', laranja, [[0.06, 0.198, 0.154], [0.3, 0.214, 0.158], [0.5, 0.232, 0.152, 0, -0.004], [0.56, 0.17, 0.11, 0, -0.008]], { lados: 13, quina: 2.25, aberto: true, classe: K.OBRA });
+  tubo('torso', faixa, [[0.25, 0.212, 0.159], [0.3, 0.216, 0.161]], { lados: 13, quina: 2.25, aberto: true, classe: K.OBRA });
+  tubo('cabeca', amarelo, [[0.24, 0.128, 0.14, 0, -0.004, 0.8], [0.3, 0.12, 0.132, 0, -0.008], [0.36, 0.078, 0.09, 0, -0.012], [0.38, 0, 0, 0, -0.012]], { lados: 11, classe: K.OBRA });
+  bloco('cabeca', amarelo, 0.3, 0.014, 0.3, { y: 0.24, z: 0.02, chanfro: 0.006, topo: [1, 1], classe: K.OBRA });
+  /* a bengala mora no osso da arma, que o civil não usa: a pose a põe na mão, em pé, do comprimento até o chão */
+  bloco('arma', madeira, 0.026, 1, 0.026, { y: -0.5, chanfro: 0.008, classe: K.BENGALA });
+  bloco('arma', madeira, 0.028, 0.028, 0.11, { y: -0.01, z: 0.035, chanfro: 0.008, classe: K.BENGALA });
+  tubo('cabeca', pele, [[-0.07, 0.062, 0.066, 0, -0.012, 0.8], [0.08, 0.056, 0.06]], { lados: 8, aberto: true });
+  /* rosto: queixo, maçãs, nariz, boca, orelhas, olhos e sobrancelha */
+  tubo('cabeca', pele, [[0.03, 0.052, 0.062, 0, 0.034, 0.8], [0.07, 0.084, 0.1, 0, 0.022], [0.15, 0.104, 0.124, 0, 0.01], [0.23, 0.108, 0.128], [0.3, 0.088, 0.106, 0, -0.004], [0.335, 0, 0]], { lados: 12, quina: 2.1 });
+  bloco('cabeca', pele, 0.036, 0.062, 0.04, { y: 0.16, z: 0.138, rx: -0.22, chanfro: 0.011, topo: [0.5, 0.5], tom: 1.05 });
+  bloco('cabeca', boca, 0.052, 0.012, 0.012, { y: 0.103, z: 0.124, chanfro: 0.004 });
+  for (const s of [-1, 1]) {
+    bloco('cabeca', olho, 0.026, 0.015, 0.012, { x: s * 0.04, y: 0.186, z: 0.122, ry: s * 0.3, chanfro: 0.004 });
+    bloco('cabeca', cabelo, 0.044, 0.011, 0.014, { x: s * 0.042, y: 0.213, z: 0.121, ry: s * 0.3, rz: -s * 0.1, chanfro: 0.004 });
+    bloco('cabeca', pele, 0.02, 0.055, 0.034, { x: s * 0.108, y: 0.172, z: -0.004, ry: s * 0.25, chanfro: 0.008, tom: 0.92 });
+  }
+  tubo('cabeca', cabelo, [[0.13, 0.09, 0.066, 0, -0.056, 0.8], [0.21, 0.113, 0.1, 0, -0.034], [0.28, 0.108, 0.114, 0, -0.012], [0.335, 0.074, 0.084, 0, -0.008, 1.2], [0.355, 0, 0, 0, -0.008]], { lados: 11, mancha: 0.3, classe: K.CURTO });
+  tubo('cabeca', cabelo, [[-0.1, 0.05, 0.03, 0, -0.112, 0.7], [0.02, 0.092, 0.05, 0, -0.1], [0.16, 0.118, 0.078, 0, -0.066], [0.27, 0.122, 0.124, 0, -0.022], [0.35, 0.07, 0.08, 0, -0.012, 1.2], [0.37, 0, 0, 0, -0.012]], { lados: 10, mancha: 0.3, classe: K.LONGO });
+  tubo('cabeca', chinelo, [[0.238, 0.118, 0.134, 0, -0.004, 0.8], [0.3, 0.112, 0.126, 0, -0.008], [0.345, 0.076, 0.088, 0, -0.012], [0.365, 0, 0, 0, -0.012]], { lados: 11, classe: K.BONE });
+  bloco('cabeca', chinelo, 0.17, 0.016, 0.11, { y: 0.25, z: 0.165, rx: 0.12, chanfro: 0.007, topo: [0.9, 1], classe: K.BONE });
+  bloco('torso', bolsa, 0.27, 0.36, 0.13, { y: 0.32, z: -0.2, chanfro: 0.05, topo: [0.86, 0.8], classe: K.MOCHILA });
+  for (const s of [-1, 1]) bloco('torso', bolsa, 0.04, 0.34, 0.02, { x: s * 0.12, y: 0.4, z: 0.142, rx: -0.06, chanfro: 0.007, tom: 0.8, classe: K.MOCHILA });
 }
 
 /* ---------------- O DONO DO MORRO: o alvo da favela (js/chefe.js) ----------------
@@ -687,7 +752,7 @@ function golem({ tubo, bloco }) {
   tufo('cabeca', -0.2, 0.98, -0.3, 1.1);
 }
 
-const FORMAS = { soldado: of => { soldado(of); donoDoMorro(of); }, esqueleto, zumbi, robo, golem };
+const FORMAS = { soldado: of => { soldado(of); donoDoMorro(of); }, civil, esqueleto, zumbi, robo, golem };
 export const ESPECIES = Object.freeze(Object.keys(FORMAS));
 export function montarCorpo(especie) {
   const of = oficina({ miudas: especie === 'soldado' });   // é o que se vê em bando; nos outros o osso e o farrapo SÃO o contorno

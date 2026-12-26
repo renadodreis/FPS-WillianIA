@@ -20,7 +20,7 @@
    custa pose nem desenho. ================================================ */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
-import { OSSOS, O, MEDIDAS, CLASSE, ESPECIES, montarCorpo } from './corpoforma.js';
+import { OSSOS, O, MEDIDAS, CLASSE, CIVIL, ESPECIES, montarCorpo } from './corpoforma.js';
 import { VERBA, PERTO, TOMBO, novaDor, esquecer, empurrar, molas, aplicar } from './reacao.js';
 
 export { CLASSE };
@@ -31,7 +31,7 @@ export const LONGE = 320;                            // além da névoa
    conta segue o que ela mostra. ZOOM: 1 / tan(fov / 2) da vista de sempre */
 const MIUDAS_ATE = 45, ZOOM = 1.3;
 const TAU = Math.PI * 2;
-export const QUEDA_S = Object.freeze({ soldado: 9, esqueleto: 3.4, zumbi: 6, robo: 9, golem: 4.6 });
+export const QUEDA_S = Object.freeze({ soldado: 9, civil: 9, esqueleto: 3.4, zumbi: 6, robo: 9, golem: 4.6 });
 
 /* ESFERAS DE ACERTO, presas aos ossos que se desenham: [osso, y, z, raio, parte]
    (x = 0 no osso; escala do corpo por cima). Eram três ou quatro fixas em cima
@@ -40,6 +40,7 @@ export const QUEDA_S = Object.freeze({ soldado: 9, esqueleto: 3.4, zumbi: 6, rob
 const perna = (c, k, p, b, a) => [['coxaE', ...c], ['coxaD', ...c], ['canelaE', ...k], ['canelaD', ...k], ['peE', ...p], ['peD', ...p], ['bracoE', ...b], ['bracoD', ...b], ['antebracoE', ...a], ['antebracoD', ...a]];
 const ACERTO = Object.fromEntries(Object.entries({
   soldado: [['cabeca', 0.23, 0.02, 0.26], ['torso', 0.4, 0.02, 0.29], ['torso', 0.12, 0, 0.26], ...perna([-0.2, 0, 0.18], [-0.2, 0, 0.17], [-0.03, 0.05, 0.15], [-0.15, 0, 0.15], [-0.2, 0, 0.14])],
+  civil: [['cabeca', 0.18, 0.01, 0.2], ['torso', 0.4, 0, 0.25], ['torso', 0.12, 0, 0.22], ...perna([-0.2, 0, 0.15], [-0.2, 0, 0.14], [-0.03, 0.05, 0.12], [-0.12, 0, 0.12], [-0.2, 0, 0.11])],
   esqueleto: [['cabeca', 0.17, 0, 0.22], ['torso', 0.36, 0, 0.25], ['torso', 0.08, 0, 0.21], ...perna([-0.22, 0, 0.15], [-0.22, 0, 0.14], [-0.03, 0.06, 0.12], [-0.12, 0, 0.13], [-0.2, 0, 0.12])],
   zumbi: [['cabeca', 0.18, 0, 0.23], ['torso', 0.38, -0.01, 0.29], ['torso', 0.08, 0, 0.26], ...perna([-0.2, 0, 0.18], [-0.2, 0, 0.16], [-0.03, 0.05, 0.13], [-0.15, 0, 0.15], [-0.24, 0, 0.14])],
   robo: [['cabeca', 0.16, 0.02, 0.24], ['torso', 0.48, -0.06, 0.34], ['torso', 0.16, 0, 0.27], ...perna([-0.14, 0, 0.2], [-0.2, 0, 0.19], [-0.04, 0.08, 0.18], [-0.05, 0, 0.21], [-0.2, 0, 0.15]), ['arma', 0, 0.12, 0.17], ['arma', 0, 0.42, 0.14]],
@@ -58,18 +59,24 @@ const PARS = /* glsl */`
     vec4 a = _doCorpo(o), b = _doCorpo(o + 1), c = _doCorpo(o + 2);
     return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
   }`;
+/* o tom da pele e o do cabelo do civil (tinge 2 e 3 em js/corpoforma.js): um número da linha dele,
+   de 0 a 1, entre três cores lineares. Quem não é civil não tem peça com esse tinge */
+const tres = (...c) => c.map(v => `vec3(${v.join(', ')})`).join(', ');
+const PELE = tres([0.871, 0.578, 0.392], [0.392, 0.165, 0.072], [0.068, 0.025, 0.012]), CABELO = tres([0.008, 0.006, 0.004], [0.147, 0.068, 0.03], [0.46, 0.44, 0.41]);
+const TOM = /* glsl */`
+  vec3 _tom(float k, vec3 a, vec3 b, vec3 c) { return k < 0.5 ? mix(a, b, k * 2.0) : mix(b, c, k * 2.0 - 1.0); }`;
 const troca = (sh, onde, de, por) => {
   if (!sh[onde].includes(de)) console.error(`[corpos] o shader do three mudou: falta "${de}"`);
   sh[onde] = sh[onde].replace(de, por);
 };
 function shaderDoCorpo(sh) {
-  troca(sh, 'vertexShader', '#include <common>', `#include <common>${PARS}
+  troca(sh, 'vertexShader', '#include <common>', `#include <common>${PARS}${TOM}
     attribute vec2 aSup; attribute vec3 aCor; attribute vec3 aBrilho;
     flat varying vec2 vSup; varying vec3 vCorDaPeca; flat varying vec3 vBrilho;`);
   troca(sh, 'vertexShader', '#include <beginnormal_vertex>', `#include <beginnormal_vertex>
     mat4 osso = _ossoDoCorpo();
     objectNormal = mat3(osso) * objectNormal;
-    vSup = aSup; vCorDaPeca = aCor * mix(vec3(1.0), _doCorpo(${COR}).rgb, aPeca.z);
+    vSup = aSup; vCorDaPeca = aCor * (aPeca.z > 2.5 ? _tom(_doCorpo(${COR + 1}).w, ${CABELO}) : aPeca.z > 1.5 ? _tom(_doCorpo(${COR + 1}).z, ${PELE}) : mix(vec3(1.0), _doCorpo(${COR}).rgb, aPeca.z));
     // o fuzil do chefe é o de todos, com o aço em ouro
     if (aPeca.x > ${O.arma}.0 - 0.5 && aSup.y > 0.5 && (int(_doCorpo(${COR}).a + 0.5) & ${CLASSE.CHEFE}) != 0) { vSup = vec2(0.26, 0.82); vCorDaPeca = vec3(0.87, 0.48, 0.042); }
     vBrilho = aBrilho * _doCorpo(${COR + 1}).x + aCor * _doCorpo(${COR + 1}).y;`);
@@ -121,11 +128,13 @@ const _T2 = new THREE.Vector3();
 
 const moldes = {}, _bolas = [], _saida = [];
 /* pontos da superfície, por osso e peça de vestir, no referencial do osso
-   -> [osso, x, y, z, r, classe]. Uma vez por espécie, na carga (game.js) */
+   -> [osso, x, y, z, r, classe]. Uma vez por espécie, na carga (game.js).
+   A chave junta osso e classe; a roupa do civil passa de 127 (js/corpoforma.js CIVIL) */
+const PECA = 1 << 16;
 function moldar(especie, g, repartir) {
   const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
   for (let t = 0; t < ix.length; t += 3) {
-    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 128 + cl;
+    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * PECA + cl;
     if ((cl & CLASSE.FOGO) || (o === O.arma && especie !== 'soldado' && especie !== 'robo')) continue;
     let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
     const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
@@ -138,7 +147,7 @@ function moldar(especie, g, repartir) {
     }
   }
   const out = [];
-  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 7, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 127); }
+  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, Math.floor(chave / PECA), GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave % PECA); }
   return out;
 }
 const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
@@ -152,9 +161,9 @@ function criarIndividuo(especie, group, semente) {
   const md = MEDIDAS[especie];
   return {
     especie, group, md, ossos: Array.from({ length: N_OSSOS }, () => new THREE.Matrix4()),
-    classe: 0, tinta: new THREE.Color(1, 1, 1), chao: null,
+    classe: 0, tinta: new THREE.Color(1, 1, 1), chao: null, pele: 0, cabelo: 0,
     /* o que o módulo do bicho escreve */
-    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false },
+    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false, senta: 0, agacha: 0, fala: 0, idade: 0, assento: 0.7, recua: 0 },
     // o que o corpo fez
     dor: novaDor(), acaso: semente * 0.618 % 1, tombo: TOMBO.peito, parado: false, ax: 0, ay: 0, az: 0,
     px: NaN, pz: NaN, py: 0, vx: 0, vz: 0, w: 0, pe: [novoPe(), novoPe()], fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
@@ -420,7 +429,48 @@ function maos(c, punho, guarda) {                 // as duas mãos vão onde a a
   }
 }
 
+/* SENTADO (banco) ou DE CÓCORAS (escondido): o quadril desce e recua, os pés ficam à frente dele no
+   chão e os joelhos dobram para a frente. `assento` e `recua` (no corpo) vêm de quem senta (js/civis.js):
+   a altura do quadril sentado e quanto ele vai para trás, até cima do banco */
+const _pe = new THREE.Vector3();
+function abaixar(c, sen, aga, inc) {
+  const { ossos, md, pose: P } = c, k = Math.max(sen, aga), senta = sen >= aga;
+  const y = mistura(c._topo, senta ? P.assento : 0.5, k), z = senta ? -P.recua * k : -0.04 * k;
+  junta(ossos[O.pelve], null, 0, y, z, mistura(inc * 0.35, senta ? -0.08 : 0.5, k), 0, 0);
+  for (let i = 0; i < 2; i++) {
+    const s = i ? -1 : 1, q = c.pe[i], coxa = i ? O.coxaD : O.coxaE;
+    _A.set(s * md.quadrilX, 0, 0).applyMatrix4(ossos[O.pelve]);
+    _pe.set(s * md.quadrilX * (senta ? 1.25 : 1.6), md.tornozelo, senta ? 0.06 : 0.1); _T.copy(q.a).lerp(_pe, k);
+    _polo.set(s * 0.15, senta ? 0.2 : 0.5, 1);
+    dobrar(ossos[coxa], ossos[coxa + 1], _A, _T, md.coxa, md.canela, _polo, null);
+    ossos[coxa + 2].makeRotationY(s * 0.1).setPosition(_T2);
+  }
+}
 const POSES = {
+  /* CIVIL: braço contrário à perna. `mira` = susto (mãos na cabeça, tronco encolhido); `agacha`, escondido;
+     `senta`, no banco; `fala`, a mão direita que conversa; `idade`, a coluna curva e o braço que quase não balança.
+     A BENGALA mora no osso da arma: na mão, em pé, do comprimento que falta até o chão */
+  civil(c) {
+    const { ossos, md, pose: P } = c, corre = suave((c.vel - 2.2) / 1.6), m = c.mira, s = Math.sin(c.fase) * c.amp, resp = Math.sin(c.t * 1.5) * 0.01;
+    const sen = P.senta, aga = P.agacha, id = P.idade, baixo = Math.max(sen, aga), bengala = (c.classe & CIVIL.BENGALA) !== 0;
+    const inc = 0.03 + 0.2 * corre + 0.22 * m + 0.14 * id + 0.32 * aga - 0.04 * sen;
+    pernas(c, inc, 0.02 + 0.1 * m);
+    if (baixo > 0.001) abaixar(c, sen, aga, inc);
+    junta(ossos[O.torso], ossos[O.pelve], 0, 0, 0, inc * 0.8 + resp + 0.25 * aga, c._giro * 1.9 * (1 - baixo), 0);
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco, 0.01, -inc * 0.7 + 0.35 * m - 0.12 * id - 0.2 * aga, P.cabeca * (1 - m) - c._giro, 0);
+    const balanco = (0.42 + 0.35 * corre) * (1 - 0.6 * id) * (1 - baixo), g = Math.sin(c.t * 2.3 + c.acaso * 6), h = Math.sin(c.t * 3.4 + c.acaso * 3);
+    for (const [l, b] of [[1, O.bracoE], [-1, O.bracoD]]) {
+      let bx = -l * balanco * s, ax = -0.18 - 1.25 * corre, bz = 0.09;
+      if (sen > 0) { bx = mistura(bx, -0.5, sen); ax = mistura(ax, -0.85, sen); }                       // mãos nas coxas
+      if (l < 0 && bengala) { bx = mistura(bx, -0.2 + 0.12 * s, 1 - baixo); ax = mistura(ax, -0.4, 1 - baixo); }
+      else if (l < 0 && P.fala > 0) { bx = mistura(bx, -0.38 + 0.12 * g, P.fala); ax = mistura(ax, -1.35 + 0.3 * h, P.fala); bz = mistura(bz, 0.22, P.fala); }
+      bx = mistura(bx, -2.35, m); ax = mistura(ax, -2.0, m); bz = mistura(bz, 0.42, m);
+      junta(ossos[b], ossos[O.torso], l * md.ombroX, md.ombroY, 0, bx, 0, l * bz);
+      junta(ossos[b + 1], ossos[b], 0, -md.braco, 0, ax, 0, -l * 0.55 * m);
+    }
+    if (bengala) { _T.set(0, -md.antebraco - 0.02, 0.01).applyMatrix4(ossos[O.antebracoD]); ossos[O.arma].makeScale(1, Math.max(0.05, _T.y), 1).setPosition(_T); }
+    else ossos[O.arma].copy(ossos[O.antebracoD]);
+  },
   soldado(c) {
     const { ossos, md, pose: P } = c, corre = suave((c.vel - 2.4) / 1.6), m = c.mira, resp = Math.sin(c.t * 1.7) * 0.012;
     const inc = 0.07 + 0.2 * corre * Math.max(0, c.dz) + 0.1 * m;
@@ -739,10 +789,10 @@ function criar(scene, csmMat) {
        é o que linka o programa da SOMBRA, que o prewarm não alcança — senão ele
        compilaria no quadro em que o primeiro inimigo aparece */
     let n = 0, aquecer = 4;
-    function corpo(especie, group, { classe = 0, tinta = 0xffffff, chao = null, fica = false } = {}) {
+    function corpo(especie, group, { classe = 0, tinta = 0xffffff, chao = null, fica = false, pele = 0, cabelo = 0 } = {}) {
       return noSeed(() => {
         const E = abrir(especie), c = criarIndividuo(especie, group, ++n);
-        c.geometria = E.malha.geometry; c.classe = classe; c.tinta.setHex(tinta); c.chao = chao; c.fica = fica;
+        c.geometria = E.malha.geometry; c.classe = classe; c.tinta.setHex(tinta); c.chao = chao; c.fica = fica; c.pele = pele; c.cabelo = cabelo;
         E.lista.push(c); crescer(E);
         return c;
       });
@@ -762,7 +812,7 @@ function criar(scene, csmMat) {
       }
       const P = c.pose, vivo = c.morte < 0, brilho = vivo ? 0.75 + P.aviso * 3.2 + (P.mira > 0.5 ? 0.5 : 0) : Math.max(0, 1 - c.morte * 2.5);
       D[d++] = c.tinta.r; D[d++] = c.tinta.g; D[d++] = c.tinta.b; D[d++] = P.fogo ? c.classe | CLASSE.FOGO : c.classe;
-      D[d++] = brilho; D[d++] = vivo ? P.impacto * P.impacto * 0.55 : 0; D[d++] = 0; D[d] = 0;   // o acerto acende o corpo por um instante
+      D[d++] = brilho; D[d++] = vivo ? P.impacto * P.impacto * 0.55 : 0; D[d++] = c.pele; D[d] = c.cabelo;   // o acerto acende o corpo por um instante
     }
     raiz.update = camera => {
       planos.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

@@ -795,6 +795,19 @@ export function createXrHud({
     if (p.tex) p.tex.needsUpdate = true;
   }
 
+  /* estrela de cinco pontas: a fonte do navegador do headset não garante o ★ */
+  function estrela(ctx, x, y, r, cheia, fraca) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+    ctx.closePath();
+    ctx.globalAlpha = fraca ? 0.55 : 1;
+    ctx.fillStyle = cheia ? '#ffd76a' : 'rgba(255,255,255,0.12)';
+    ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = cheia ? 'rgba(60,30,0,0.85)' : 'rgba(255,255,255,0.5)';
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
   function pintarPulso(d) {
     const p = paineis.pulso, ctx = p.ctx;
     if (!ctx) return;
@@ -803,7 +816,9 @@ export function createXrHud({
     const feed = Array.isArray(d.feed) ? d.feed.slice(-3).map(f => String(f).replace(/^Você ▸ (.+) · deixou /, '$1: ')) : [];
     /* no solo, quem está no morro lê aqui quantos faltam: "MORRO · FALTAM 12" */
     const [lugar, faltam] = br || !d.morro ? [] : d.morro.split(' · ');
-    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : d.morro || 'solo',
+    /* PROCURADO (js/procurado.js): as estrelas e o tempo que falta tomam a linha do morro, que espera */
+    const pr = !br && d.procurado ? d.procurado : null;
+    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : d.morro || 'solo', pr ? [pr.nivel, pr.resta, pr.busca].join('/') : '',
       num(d.granadas), num(d.medkits), num(d.carne), num(d.abates), feed.join('~')].join('|');
     if (assin === p.assin) return;
     p.assin = assin;
@@ -828,6 +843,13 @@ export function createXrHud({
       ctx.textAlign = 'right';
       ctx.fillText(String(br.tempo || ''), PULSO_CV_W - 20, 96);
       ctx.textAlign = 'left';
+    } else if (pr) {
+      for (let i = 0; i < 3; i++) estrela(ctx, 44 + i * 50, 96, 21, i < pr.nivel, pr.busca);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = COR.valor;
+      ctx.fillText(Math.floor(pr.resta / 60) + ':' + String(pr.resta % 60).padStart(2, '0'), PULSO_CV_W - 20, 96);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = COR.texto;
     } else if (faltam) {
       ctx.fillText(lugar.split(' ')[0], 20, 96);
       ctx.textAlign = 'right';

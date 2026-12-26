@@ -865,13 +865,15 @@
   #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3b1d, #ff9a3d);
     box-shadow: 0 0 12px rgba(255,90,30,0.7); transition: width .2s ease-out; }
 
-  /* ===== PROCURADO (estrelas) — lugar reservado; o nível é o data-nivel ===== */
-  #procurado { position: fixed; right: 12px; top: 80px; display: flex; gap: 3px; z-index: 11; pointer-events: none; }
+  /* ===== PROCURADO (estrelas e o tempo que falta) — o nível é o data-nivel ===== */
+  #procurado { position: fixed; right: 12px; top: 80px; display: flex; align-items: center; gap: 3px; z-index: 11; pointer-events: none; }
   #procurado[hidden] { display: none; }
   #procurado svg { width: 20px; height: 20px; fill: rgba(8,12,18,0.45); stroke: rgba(255,255,255,0.55); stroke-width: 1.6; }
   #procurado[data-nivel="1"] svg:nth-child(-n+1), #procurado[data-nivel="2"] svg:nth-child(-n+2),
-  #procurado[data-nivel="3"] svg:nth-child(-n+3), #procurado[data-nivel="4"] svg:nth-child(-n+4),
-  #procurado[data-nivel="5"] svg { fill: #ffd76a; stroke: rgba(60,30,0,0.85); }
+  #procurado[data-nivel="3"] svg { fill: #ffd76a; stroke: rgba(60,30,0,0.85); }
+  /* fora da vista da patrulha o relógio corre em dobro: as estrelas apagam um pouco */
+  #procurado.busca svg { opacity: 0.55; }
+  #procuradoTempo { margin-left: 5px; min-width: 2.6em; color: #ffd76a; font-size: 14px; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
 
   /* ===== Indicador de direção do dano ===== */
   #dmgDir { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 11; opacity: 0; transition: opacity .3s; }
@@ -1370,6 +1372,7 @@
   /* estrelas de PROCURADO: na coluna da vida, sob ela */
   html.mobile #procurado { right: auto; left: calc(var(--hudL) + var(--mm) + 10px); top: calc(var(--hudT) + 36px); }
   html.mobile #procurado svg { width: var(--estrela, 17px); height: var(--estrela, 17px); }
+  html.mobile #procuradoTempo { font-size: 12px; margin-left: 3px; }
 
   /* --- topo, entre a vida e os botões de sistema: contadores do BR e barra de
          chefe. Embaixo deles, a linha das dicas. --- */
@@ -1504,7 +1507,7 @@
        a fala dele e o prêmio juntos elas se cobriam (até 1 773 px²) */
     html.mobile #sobRadar { max-width: calc(50vw - var(--meioW) / 2 - var(--hudL) - 4px); }
     html.mobile #morroInfo { white-space: normal; }
-    html.mobile #procurado { --estrela: clamp(13px, calc((50vw - var(--meioW) / 2 - var(--hudL) - var(--mm) - 26px) / 5), 17px); }
+    html.mobile #procurado { --estrela: clamp(13px, calc((50vw - var(--meioW) / 2 - var(--hudL) - var(--mm) - 26px - 3.2em) / 3), 17px); }
     html.mobile #centerMsg { width: max-content; max-width: calc(100vw - 2 * (var(--hudR) + var(--ganhoW) + 6px)); }
   }
 
