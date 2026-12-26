@@ -1282,7 +1282,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
     for (const c of L.interior.cobertura) add(caixaDaPeca(c, { city: true }), `lote#${L.idx}/cobertura`);
     interiores.push({ lot: L.lot, idx: L.idx, bx: L.bx, bz: L.bz, gy, d: L.d, gfH: L.gfH, plan: L.interior.plan });
     if (!piso) continue;
-    const loja = Mobilia.lojaDoTerreo({ idx: L.idx, bx: L.bx, bz: L.bz, gy, plan: L.interior.plan }, piso, L.interior.cobertura.map(c => caixaDaPeca(c)));
+    const loja = Mobilia.lojaDoTerreo({ idx: L.idx, bx: L.bx, bz: L.bz, gy, plan: L.interior.plan }, piso, L.interior.cobertura.map(c => caixaDaPeca(c)), heightAt);
     for (const b of loja.solidos) add(b, `lote#${L.idx}/${loja.nome}`);
     lojas.push(loja);
   }

@@ -126,6 +126,23 @@ describe('lojas dos térreos', () => {
     }
   });
 
+  it('móvel de dentro cabe na sala (nem atravessa parede nem fura o forro); o da calçada pousa no chão que se vê', async () => {
+    const Mb = await importar('mobilia-cidade.js');
+    for (const { s, t, mundo } of casos) for (const l of mundo.cidade.lojas) {
+      const i = mundo.cidade.interiores.find(q => q.idx === l.idx), a = i.plan.w / 2 - 0.45, b = i.plan.d / 2 - 0.45, teto = i.gy + i.gfH - 0.04;
+      const ruaMin = new Map();
+      for (const p of l.pecas) {
+        if (p.grupo !== 'recheio' || p.desenho === false) continue;
+        if (p.fora) { if (p.movel) ruaMin.set(p.movel, Math.min(ruaMin.get(p.movel) ?? Infinity, (p.y - p.h / 2) - Mb.chaoVisto(p.x, p.z, t.heightAt, mundo.cidade.gy))); continue; }
+        const x0 = p.x - p.w / 2 - i.bx, x1 = p.x + p.w / 2 - i.bx, z0 = p.z - p.d / 2 - i.bz, z1 = p.z + p.d / 2 - i.bz;
+        assert.ok(x0 >= -a - 0.02 && x1 <= a + 0.02 && z0 >= -b - 0.02 && z1 <= b + 0.02, `${s} ${l.nome}: peça fora da sala (${[x0, x1, z0, z1].map(v => v.toFixed(2))})`);
+        assert.ok(p.y + p.h / 2 <= teto + 1e-6, `${s} ${l.nome}: peça fura o forro em ${(p.y + p.h / 2 - teto).toFixed(3)} m`);
+        assert.ok(p.y - p.h / 2 >= l.piso.y - 0.11, `${s} ${l.nome}: peça enterrada no piso`);
+      }
+      for (const [m, d] of ruaMin) assert.ok(Math.abs(d) <= 0.03, `${s} ${l.nome}: móvel de calçada #${m} com o pé a ${d.toFixed(3)} m do chão`);
+    }
+  });
+
   it('tudo da loja é urbano e fica fora do carro', () => {
     for (const { mundo } of casos) {
       const daLoja = mundo.paredes.filter((w, k) => /^lote#\d+\/(bar|mercadinho|barbearia|farmacia)$/.test(mundo.origens[k]));

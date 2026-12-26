@@ -20,6 +20,7 @@
    Sem sorteio nenhum: as receitas são fixas (t8-receitas da auditoria).
    ================================================================ */
 import * as CityInterior from './cityinterior.js';
+import * as CityLayout from './citylayout.js';
 
 /* qual loja em qual lote, e a pintura da casca. Piso até 0xAD: a pele urbana
    trata tom mais claro perto do chão como tinta gasta e o salpica de asfalto */
@@ -50,7 +51,8 @@ function kit(px, py, pz, frente, espelho, out) {
   return kitDe((lx, lz) => ({ x: px + lx * espelho * c + lz * s, z: pz - lx * espelho * s + lz * c }), c !== 0, py, out);
 }
 /* cada móvel é um número: as caixas de bala dele se contam juntas (1 ou 2 por móvel) */
-const movel = (k, f) => { k.out.movel++; f(); };
+let contaMoveis = 0;
+const movel = (k, f) => { k.out.movel = ++contaMoveis; f(); k.out.movel = 0; };
 
 /* ---------- móveis: origem no rodapé da parede (z = 0), frente para +z ---------- */
 const GARRAFA = [0x2f6b3a, 0x8a4a1f, 0xc9a24a, 0x9fc4d8, 0x8d2a1f, 0xe6dcc0], LATA = [0xa3302a, 0xd9a520, 0x3f6d8c, 0x4f7f3a, 0xe6e0d2, 0x7b4a8c, 0xc96a24];
@@ -92,6 +94,12 @@ const M = {
    nada fura o piso e nada passa por baixo. Onde a rua fica mais de 22 cm
    abaixo da soleira, degraus de até 20 cm descem para fora. */
 const T = CityInterior.INT.WALL_T;
+/* o chão que se VÊ do lado de fora: a calçada e o asfalto são desenhados planos na cota da
+   cidade (js/structures.js, paveRect); a quadra, 4 cm acima do relevo; o resto é o relevo */
+export function chaoVisto(x, z, heightAt, gy) {
+  const c = CityLayout.cityCategory(x, z);
+  return c === 'sidewalk' ? gy + 0.11 : c === 'road' ? gy + 0.14 : heightAt(x, z) + (c === null ? 0.04 : 0);
+}
 const NORMAL = { N: [0, -1], S: [0, 1], E: [1, 0], O: [-1, 0] };
 export function pisoDoTerreo(heightAt, { bx, bz, gy, plan }) {
   const a = plan.w / 2 - T, b = plan.d / 2 - T;
@@ -105,7 +113,7 @@ export function pisoDoTerreo(heightAt, { bx, bz, gy, plan }) {
     const [nx, nz] = NORMAL[e.face], horiz = !nx;
     const fx = e.x + nx * T / 2, fz = e.z + nz * T / 2;   // na face de fora da parede
     let chao = Infinity;
-    for (let u = -1.5; u <= 1.5 + 1e-9; u += 0.25) chao = Math.min(chao, heightAt(bx + fx + nx * 0.15 + (horiz ? u : 0), bz + fz + nz * 0.15 + (horiz ? 0 : u)));
+    for (let u = -1.5; u <= 1.5 + 1e-9; u += 0.25) chao = Math.min(chao, chaoVisto(bx + fx + nx * 0.15 + (horiz ? u : 0), bz + fz + nz * 0.15 + (horiz ? 0 : u), heightAt, gy));
     if (y - chao <= 0.22) continue;
     const n = Math.min(5, Math.ceil((y - chao) / 0.2) - 1);
     const passo = (y - chao) / (n + 1);
@@ -127,7 +135,7 @@ function casca(i, out, piso, { barrado, parede, piso: corPiso, xadrez = 0 }) {
   for (const x of plan.exits) { const h = x.face === 'N' || x.face === 'S', s = x.face === 'N' || x.face === 'O' ? -1 : 1; if (h) k.laje(-1.4, 1.4, y0, yp, s > 0 ? b : -d / 2, s > 0 ? d / 2 : -b, corPiso, 'piso'); else k.laje(s > 0 ? a : -w / 2, s > 0 ? w / 2 : -a, y0, yp, -1.4, 1.4, corPiso, 'piso'); }
   for (const g of piso.degraus) out.pecas.push({ w: g.x1 - g.x0, h: g.y1 - g.y0, d: g.z1 - g.z0, x: (g.x0 + g.x1) / 2, y: (g.y0 + g.y1) / 2, z: (g.z0 + g.z1) / 2, cor: 0x8d8a82, solida: 'piso', laje: true, grupo: 'casca' });
   if (xadrez) { const n = 9, l = 2 * a / n, m = Math.round(2 * b / l), q = 2 * b / m; for (let u = 0; u < n; u++) for (let v = 0; v < m; v++) if ((u + v) % 2) k.quad(xadrez, [-a + u * l, yp + 0.004, -b + v * q], [-a + u * l, yp + 0.004, -b + (v + 1) * q], [-a + (u + 1) * l, yp + 0.004, -b + (v + 1) * q], [-a + (u + 1) * l, yp + 0.004, -b + v * q]); }
-  k.laje(-a, a, H - 0.04, H, -b, b, 0xd9d4c6, false); for (const t of [-0.5, 0, 0.5]) k.laje(-a, a, H - 0.24, H - 0.04, t * 2 * b - 0.09, t * 2 * b + 0.09, 0x8d8779, false);
+  k.laje(-a, a, H - 0.04, H, -b, b, 0xd9d4c6, false); for (const t of [-1 / 3, 1 / 3]) k.laje(-a, a, H - 0.24, H - 0.04, t * 2 * b - 0.09, t * 2 * b + 0.09, 0x8d8779, false);
   for (const s of plan.walls) { const h = s.face === 'N' || s.face === 'S', lado = s.face === 'N' || s.face === 'O' ? -1 : 1, f = (h ? b : a) * lado;
     for (const [z0, z1, cor] of [[Math.max(yp, s.y - s.h / 2), Math.min(yp + 1.1, s.y + s.h / 2), barrado], [Math.max(yp + 1.1, s.y - s.h / 2), s.y + s.h / 2, parede]]) { if (z1 - z0 < 0.02) continue;
       if (h) k.laje(Math.max(-a, s.x - s.w / 2), Math.min(a, s.x + s.w / 2), z0, z1, Math.min(f, f - lado * e), Math.max(f, f - lado * e), cor, false); else k.laje(Math.min(f, f - lado * e), Math.max(f, f - lado * e), z0, z1, Math.max(-b, s.z - s.d / 2), Math.min(b, s.z + s.d / 2), cor, false); } }
@@ -138,16 +146,18 @@ function casca(i, out, piso, { barrado, parede, piso: corPiso, xadrez = 0 }) {
   out.grupo = 'recheio';
 }
 /* referencial do recheio: porta da frente em +z e o balcão central (js/cityinterior.js) sempre à esquerda */
-function kitDaLoja(i, out, py) {
+function kitDaLoja(i, out, py, heightAt) {
   const f = i.plan.frontFace, esp = f === 'S' || f === 'O' ? 1 : -1, horiz = f === 'N' || f === 'S';
   const cruz = (horiz ? i.plan.w : i.plan.d) / 2 - T, longo = (horiz ? i.plan.d : i.plan.w) / 2 - T, sA = f === 'S' || f === 'E' ? -1 : 1;
   const { window: vao } = i.plan, jan = NORMAL[vao.face], k = kit(i.bx, py, i.bz, f === 'E' ? 'L' : f, esp, out);
   const p = k.mapa(1, 0), o = k.mapa(0, 0), janela = Math.sign((p.x - o.x) * jan[0] + (p.z - o.z) * jan[1]);
-  return { k, cruz, longo, janela, A: [cruz * 0.45, sA * longo * 0.6], B: [-cruz * 0.48, -sA * longo * 0.6], balcao: [-cruz * 0.825, cruz * 0.225] };
+  return { k, py, gy: i.gy, teto: i.gy + i.plan.gfH - 0.04 - py, heightAt, cruz, longo, janela, A: [cruz * 0.45, sA * longo * 0.6], B: [-cruz * 0.48, -sA * longo * 0.6], balcao: [-cruz * 0.825, cruz * 0.225] };
 }
 function balcao(k, [a, b], corpo, painel, tampo) { k.caixa(a, b, -0.1, 1.0, -0.5, 0.5, corpo); k.laje(a - 0.05, b + 0.05, 1.0, 1.06, -0.56, 0.58, tampo, false); const n = Math.round((b - a) / 0.95); for (let i = 0; i < n; i++) k.laje(a + 0.08 + (b - a) * i / n, a + (b - a) * (i + 1) / n - 0.08, 0.12, 0.86, 0.5, 0.515, painel, false); }
 /* a fachada: o que fica do lado de fora da porta da frente */
 const daRua = t => { t.k.out.fora = true; return t.k.sub(0, t.longo + T); };
+/* o móvel de calçada pousa no chão que se vê ali, não no piso da loja */
+const naRua = (t, F, x, z, f = 'S') => { const m = F.mapa(x, z); return F.sub(x, z, f, chaoVisto(m.x, m.z, t.heightAt, t.gy) - t.py); };
 
 const RECEITA = {
   bar(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t;
@@ -164,8 +174,8 @@ const RECEITA = {
     movel(k, () => { const j = k.sub(-C, 1.7, 'L'); j.caixa(-0.45, 0.45, 0, 1.5, 0, 0.5, 0x6a2a3c); j.laje(-0.36, 0.36, 0.75, 1.38, 0.5, 0.52, 0xffc766, false); j.laje(-0.36, 0.36, 0.16, 0.62, 0.5, 0.52, 0x2b2f33, false); for (const x of [-1, 1]) j.laje(x * 0.41 - 0.025, x * 0.41 + 0.025, 0.1, 1.45, 0.5, 0.53, 0x66e0d0, false); });   // jukebox
     const Q = k.sub(-C, -2.4, 'L'); M.quadro(Q, 1.5, 0.95, 1.45, 0x22302a); for (let i = 0; i < 4; i++) Q.laje(-0.6, 0.15 + 0.08 * (i % 2), 1.6 + i * 0.17, 1.64 + i * 0.17, 0.036, 0.04, 0xe6e0d2, false); M.tv(k.sub(C, janela > 0 ? L - 1.6 : 0, 'O'), 1.3, 2.35);
     const D = k.sub(-C, 3.2, 'L'); D.laje(-0.26, 0.26, 1.45, 1.97, 0, 0.04, PRETO, false); D.laje(-0.2, 0.2, 1.51, 1.91, 0.04, 0.05, 0xe6dcc0, false); D.laje(-0.1, 0.1, 1.61, 1.81, 0.05, 0.06, 0xa3302a, false); D.laje(-0.03, 0.03, 1.68, 1.74, 0.06, 0.07, 0x2f7a3a, false);   // alvo de dardos
-    k.cx(0, 3.6, 2.6, 0.08, 0.76, 0.08, 0x8b8a84, false); k.cx(0, 3.55, 2.6, 1.8, 0.03, 0.16, PAU, false); k.cx(0, 3.55, 2.6, 0.16, 0.03, 1.8, PAU, false);   // ventilador de teto
-    const F = daRua(t); M.toldo(F, 7.4, 0.12, 3.35, 1.5, 0x27566b, BRANCO); movel(k, () => M.mesaDeBar(F.sub(-3.4, 1.5), 0xe0a81e, 2)); movel(k, () => M.mesaDeBar(F.sub(3.5, 1.6), 0xe0a81e, 4)); F.laje(1.75, 2.35, 0, 0.95, 0.5, 0.58, PAU, false); F.laje(1.8, 2.3, 0.12, 0.9, 0.58, 0.59, 0x22302a, false); F.letreiro('BAR DO ZECA', 0, 3.72, 0.16, 5.2, 0.62, '#ffd98a', '#1d3f4e'); },
+    const V = t.teto - 0.8; k.cx(0, V, 2.6, 0.08, 0.76, 0.08, 0x8b8a84, false); k.cx(0, V - 0.05, 2.6, 1.8, 0.03, 0.16, PAU, false); k.cx(0, V - 0.05, 2.6, 0.16, 0.03, 1.8, PAU, false);   // ventilador, pendurado no forro
+    const F = daRua(t); M.toldo(F, 7.4, 0.12, 3.35, 1.5, 0x27566b, BRANCO); movel(k, () => M.mesaDeBar(naRua(t, F, -3.4, 1.5), 0xe0a81e, 2)); movel(k, () => M.mesaDeBar(naRua(t, F, 3.5, 1.6), 0xe0a81e, 4)); const Q2 = naRua(t, F, 2.05, 0.54); Q2.laje(-0.3, 0.3, 0, 0.95, -0.04, 0.04, PAU, false); Q2.laje(-0.25, 0.25, 0.12, 0.9, 0.04, 0.05, 0x22302a, false); F.letreiro('BAR DO ZECA', 0, 3.72, 0.16, 5.2, 0.62, '#ffd98a', '#1d3f4e'); },
   mercadinho(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t;
     movel(k, () => { balcao(k, q, 0x9aa3a8, 0xd6d9d6, 0x4a4d50); k.laje(-3.6, -1.9, 1.06, 1.075, -0.3, 0.3, PRETO, false); M.registradora(k.sub(-1.5, -0.1, 'N', 1.06)); M.registradora(k.sub(0.6, -0.1, 'N', 1.06)); for (let i = 0; i < 12; i++) k.laje(q[0] + 0.2 + (i % 6) * 0.3, q[0] + 0.44 + (i % 6) * 0.3, 0.3 + 0.34 * (i / 6 | 0), 0.5 + 0.34 * (i / 6 | 0), 0.515, 0.68, LATA[(i * 3) % 7], false); });
     const livre = janela > 0 ? -1 : 1;                                        // a parede sem janela leva as gôndolas compridas
@@ -174,7 +184,7 @@ const RECEITA = {
     movel(k, () => M.estante(k.sub(-(C + 1.75) / 2, -L), C - 2, 2.05, 0.4, 5, 9, [0xe6e0d2, 0xd9a520, 0x3f6d8c, 0xa3302a], 0x8c8f94, 0.2)); M.quadro(k.sub((C + 1.75) / 2, -L), 1.8, 1.1, 1.5, 0xd9a520);
     movel(k, () => { k.cx(A[0], -0.1, A[1], 1.5, 0.14, 1.4, PAU_CLARO, false); for (let i = 0; i < 3; i++) for (const x of [-0.37, 0.37]) for (const z of [-0.34, 0.34]) k.cx(A[0] + x + 0.02 * (i % 2), 0.04 + i * 0.31, A[1] + z, 0.7, 0.29, 0.64, i === 2 && x > 0 ? 0xcfc3a2 : 0xe2d9c2, false); });   // sacas no palete (a cobertura do lote)
     movel(k, () => M.freezer(k.sub(...B), 1.4, 1.4, 1.0));
-    const F = daRua(t); M.toldo(F, 8.2, 0.12, 3.35, 1.5, 0xa3302a, BRANCO); [[-3.6, 0xc96a24], [-2.7, 0xd9a520], [2.7, 0x4f7f3a], [3.6, 0xa3302a]].forEach(([x, c]) => movel(k, () => { F.caixa(x - 0.4, x + 0.4, 0, 0.55, 0.35, 0.95, PAU_CLARO); F.laje(x - 0.36, x + 0.36, 0.55, 0.64, 0.39, 0.91, c, false); for (let i = 0; i < 3; i++) F.cx(x - 0.22 + i * 0.22, 0.64, 0.62 + 0.1 * (i % 2), 0.17, 0.1, 0.17, c, false); })); F.letreiro('MERCADINHO SERRA', 0, 3.72, 0.16, 6.4, 0.62, '#fff3d6', '#8a2a20'); },
+    const F = daRua(t); M.toldo(F, 8.2, 0.12, 3.35, 1.5, 0xa3302a, BRANCO); [[-3.6, 0xc96a24], [-2.7, 0xd9a520], [2.7, 0x4f7f3a], [3.6, 0xa3302a]].forEach(([x, c]) => movel(k, () => { const G = naRua(t, F, x, 0.65); G.caixa(-0.4, 0.4, 0, 0.55, -0.3, 0.3, PAU_CLARO); G.laje(-0.36, 0.36, 0.55, 0.64, -0.26, 0.26, c, false); for (let i = 0; i < 3; i++) G.cx(-0.22 + i * 0.22, 0.64, -0.03 + 0.1 * (i % 2), 0.17, 0.1, 0.17, c, false); })); F.letreiro('MERCADINHO SERRA', 0, 3.72, 0.16, 6.4, 0.62, '#fff3d6', '#8a2a20'); },
   barbearia(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t, p = janela > 0 ? -1 : 1, f = p > 0 ? 'O' : 'L';
     movel(k, () => { balcao(k, q, 0x2f3b44, 0x3f6d8c, 0xc9a26a); M.registradora(k.sub(-0.2, -0.1, 'N', 1.06)); M.garrafas(k, -3.8, -2.6, 1.06, 0.1, 7); });
     for (const z of [-L + 0.95, -L + 2.75, L - 2.75, L - 0.95]) { const e = k.sub(p * C, z, f); e.laje(-0.5, 0.5, 0.95, 2.15, 0, 0.05, PAU_ESCURO, false); e.laje(-0.44, 0.44, 1.01, 2.09, 0.05, 0.055, 0xa8c6d0, false); e.laje(-0.55, 0.55, 0.82, 0.88, 0, 0.32, 0x9a6638, false); M.garrafas(e, -0.45, 0.1, 0.88, 0.14, 4); for (const s of [-1, 1]) e.laje(s * 0.56 - 0.035, s * 0.56 + 0.035, 1.05, 2.05, 0.02, 0.07, 0xfff0cc, false);
@@ -183,7 +193,7 @@ const RECEITA = {
     movel(k, () => { k.caixa(A[0] - 0.75, A[0] + 0.75, -0.1, 1.0, A[1] - 0.7, A[1] + 0.7, PAU); k.laje(A[0] - 0.78, A[0] + 0.78, 1.0, 1.05, A[1] - 0.73, A[1] + 0.73, 0x9a6638, false); for (let i = 0; i < 6; i++) k.cx(A[0] - 0.5 + (i % 3) * 0.5, 1.05 + 0.12 * (i / 3 | 0), A[1] - 0.1, 0.4, 0.12, 0.5, i % 2 ? 0xf2efe6 : 0x9fc4d8, false); });   // toalhas (cobertura)
     movel(k, () => { k.caixa(B[0] - 0.7, B[0] + 0.7, -0.1, 1.0, B[1] - 0.7, B[1] + 0.7, 0x2f3b44); for (let i = 0; i < 3; i++) k.laje(B[0] - 0.62, B[0] + 0.62, 0.05 + i * 0.32, 0.31 + i * 0.32, B[1] + 0.7, B[1] + 0.715, 0x3f6d8c, false); M.garrafas(k, B[0] - 0.5, B[0] + 0.5, 1.0, B[1], 6); });
     const F = daRua(t); M.toldo(F, 7.4, 0.12, 3.35, 1.3, 0x2f4a8c, BRANCO); F.cx(2.1, 1.25, 0.3, 0.26, 0.1, 0.26, INOX, false); for (let i = 0; i < 6; i++) F.cx(2.1, 1.35 + i * 0.16, 0.3, 0.2, 0.16, 0.2, [BRANCO, 0xa3302a, BRANCO, 0x2f4a8c, BRANCO, 0xa3302a][i], false); F.cx(2.1, 2.31, 0.3, 0.26, 0.1, 0.26, INOX, false);   // o poste de barbeiro
-    movel(k, () => { F.laje(-3.6, -2.0, 0.38, 0.46, 0.35, 0.8, PAU_CLARO, 'bala'); for (const x of [-3.4, -2.2]) F.cx(x, 0, 0.57, 0.1, 0.38, 0.4, PRETO, false); }); F.letreiro('BARBEARIA', 0, 3.72, 0.16, 4.6, 0.62, '#f2f4ee', '#22355e'); },
+    movel(k, () => { const B2 = naRua(t, F, -2.8, 0.575); B2.laje(-0.8, 0.8, 0.38, 0.46, -0.225, 0.225, PAU_CLARO, 'bala'); for (const x of [-0.6, 0.6]) B2.cx(x, 0, 0, 0.1, 0.38, 0.4, PRETO, false); }); F.letreiro('BARBEARIA', 0, 3.72, 0.16, 4.6, 0.62, '#f2f4ee', '#22355e'); },
   farmacia(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t, p = janela > 0 ? -1 : 1, f = p > 0 ? 'O' : 'L', R = [0xf2f4ee, 0x3f8c6a, 0xf2f4ee, 0x3f6d8c, 0xf2f4ee, 0xa3302a, 0xd9e8e0];
     movel(k, () => { balcao(k, q, 0xdfe5e2, 0xbfe0ea, 0xf2f4ee); for (let i = 0; i < 9; i++) k.laje(q[0] + 0.25 + i * 0.62, Math.min(q[1] - 0.1, q[0] + 0.65 + i * 0.62), 0.35, 0.6, 0.516, 0.53, R[(i * 3 + 1) % 7], false); M.registradora(k.sub(-0.6, -0.1, 'N', 1.06)); M.registradora(k.sub(-3.4, -0.1, 'N', 1.06)); });
     // 9 remédios por fila, não 14: a farmácia era a sala mais pesada (4 170 triângulos)
@@ -205,13 +215,13 @@ const caixaDe = p => ({ x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y - p.h / 2,
 
 /* UMA loja: interior = { idx, bx, bz, gy, plan }, piso = pisoDoTerreo(...),
    cobertura = as caixas (x0..z1) da cobertura do lote, já no piso */
-export function lojaDoTerreo(interior, piso, cobertura) {
+export function lojaDoTerreo(interior, piso, cobertura, heightAt) {
   const tema = LOJAS[interior.idx];
   if (!tema) return null;
   const out = { pecas: [], malhas: [], letreiros: [], grupo: 'casca', movel: 0, fora: false, espelho: 1 };
   casca(interior, out, piso, tema);
-  out.movel = 0;
-  RECEITA[tema.nome](kitDaLoja(interior, out, piso.y));
+  out.movel = 0; contaMoveis = 0;
+  RECEITA[tema.nome](kitDaLoja(interior, out, piso.y, heightAt));
   const solidos = [], plataformas = [];
   for (const p of out.pecas) {
     if (p.solida === 'piso') { const b = caixaDe(p); solidos.push(Object.assign(b, { city: true, noCollide: true, semCarro: true, terreo: interior.idx })); plataformas.push({ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, y: b.y1, city: true }); continue; }
