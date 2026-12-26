@@ -6273,7 +6273,9 @@ noSeed(() => {
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
     ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(window.__CityDestruction && window.__CityDestruction.active)
       || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104),
-    emLuta: () => !Morro.dominado && (!!placarDoMorro || Morro.alarme.ligado || Chefe.acordado()) });
+    emLuta: () => !Morro.dominado && (!!placarDoMorro || Morro.alarme.ligado || Chefe.acordado()),
+    /* os da pista (js/eventosvolante.js): calados com a patrulha atrás ou no morro; e longe de civil e robô */
+    procurado: () => Procurado.nivel > 0, emMissao: () => !!Missions.noMorro, gente: () => Civis.list.concat(Patrulha.robos) });
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
