@@ -281,6 +281,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   const corpo = fuseBody(raiz, { bones: ossos, unir: corpoComSombra(csmMat) });
   const soltas = corpo.meshes[0];
   soltas.name = 'evento-pecas'; soltas.receiveShadow = true;
+  soltas.userData.sombraDepois = true;     // a sombra liga no meio da partida: js/prewarm.js a prepara no menu, em cada contexto
   /* os triângulos do AVIÃO (osso 0, sem as hélices, que giram), no espaço do osso: é por
      eles que js/eventos.js para a bala e o foguete — o desenho é a forma */
   const formaDoAviao = (() => {
@@ -308,6 +309,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     const mat = materialDeCorpo(csmMat, { side: THREE.DoubleSide });   // a lataria do GLB é folha: por dentro também se vê
     const faz = (geo, n, nome) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = nome; m.visible = false; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); scene.add(m); return m; };
     lataria = faz(g, N, 'evento-lataria'); rodas = faz(r, N * 4, 'evento-rodas');
+    lataria.userData.sombraDepois = true;
     api.malhas.push(lataria, rodas);
     return true;
   }
@@ -329,25 +331,10 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     return true;
   }
 
-  /* A SOMBRA TAMBÉM COMPILA NO MENU. `renderer.compile` não prepara o programa
-     de profundidade (js/prewarm.js), e malha com osso que só entra em cena no
-     meio da partida o ligava ali: 2 programas no 1º paraquedas. Por 8 quadros de
-     menu as peças passam pelo mapa de sombra encolhidas (nada aparece). */
-  /* a chave do programa conta as luzes: em VR as cascatas do sol caem de 4 para 2 e
-     o que se aqueceu no monitor não serve. Mudou a conta, aquece de novo. */
-  const AQUECE = 8;
-  let quente = 0, comLuzes = -1;
-  function noMapaDeSombra(liga) {
-    for (const m of [soltas, lataria, rodas]) { m.visible = liga; m.frustumCulled = !liga; if (m !== rodas) m.castShadow = liga; }
-    if (liga) lataria.count = rodas.count = 0;
-  }
-
   const api = {
-    aquecer(luzes = 0) { if (luzes !== comLuzes) { comLuzes = luzes; quente = 0; } if (lataria && quente <= AQUECE) noMapaDeSombra(++quente <= AQUECE); },
     malhas: [soltas, fumaca], raiz, prepararCaminhao, formaDoAviao,
     get pronto() { return !!lataria; },
     update(dt, t, luz = 1) {
-      if (quente && quente <= AQUECE) { quente = AQUECE + 1; noMapaDeSombra(false); }   // começou antes de acabar
       olho = vista.position; if (vista.getWorldDirection) vista.getWorldDirection(_frente);
       _cx.makeEmpty(); R2 = Infinity;
       let ha = false;

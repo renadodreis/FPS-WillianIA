@@ -2683,7 +2683,6 @@ function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
 function prepararEventos() {
   if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) (state.started ? prewarm.warm : prewarm.schedule)(m);
-  if (EventosVista && !state.started) EventosVista.aquecer(csm.lights.length);   // este ramo também é a pausa
 }
 function eventosDoQuadro(dt, t) {
   if (window.__BR_active || window.__MP_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);

@@ -24,11 +24,13 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
     await h.play(() => {
       const G = window.__game, MP = window.__MP, R = MP.renderer, T = MP.THREE, E = G.Eventos, P = MP.player;
       G.forceStart(); P.invulnUntil = 1e9; G.Env.tod = 0.42; G.Env.weather = 'limpo';
-      const V = window.__V = { G, E, P, R, T, olhos: 0, sombra: 0, espera: ms => new Promise(f => setTimeout(f, ms)) };
+      const V = window.__V = { G, E, P, R, T, olhos: 0, sombra: 0, pediu: [], espera: ms => new Promise(f => setTimeout(f, ms)) };
       const d = R.renderBufferDirect;
       R.renderBufferDirect = function (c, s, g, m, o) {
         if (/^evento-/.test(o.name)) { if (m.isMeshDepthMaterial || m.isMeshDistanceMaterial) V.sombra++; else V.olhos++; }
-        return d.apply(this, arguments);
+        const n = R.info.programs.length, r = d.apply(this, arguments);
+        if (R.info.programs.length > n) V.pediu.push(`${m.type}: ${o.name || o.type} em ${o.parent && (o.parent.name || o.parent.type)}, ${o.geometry.type}${o.isInstancedMesh ? ', instância' : ''}${o.isSkinnedMesh ? ', osso' : ''}`);
+        return r;
       };
       /* de (x, z), olhando para o ponto a (`costas`: para o lado oposto) */
       V.olhar = (x, z, a, costas) => {
@@ -67,7 +69,7 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
   for (const tipo of ['suprimento', 'comboio', 'invasao']) it(tipo, async t => {
     const r = await h.play(async (tipo, x, z) => {
       const V = window.__V, { E, P, G, R } = V, C = E.cena, p0 = R.info.programs.length;
-      V.olhar(x, z, { x, z: z - 10 }); E.recomecar();
+      V.olhar(x, z, { x, z: z - 10 }); E.recomecar(); V.pediu.length = 0;
       const antes = await V.custo(), itens0 = G.Pickups.actives().length;
       const ev = V.comeca(tipo);
       if (!ev) return { nada: true };
@@ -125,7 +127,7 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
       s.fim = ev.fim; s.premio = G.Pickups.actives().length - itens0;
       s.vivosDepois = Math.max(s.vivos, G.Enemies.list.filter(e => e.alive).length) - s.vivos;
       V.olhar(x, z, { x: ev.x, z: ev.z }); E.recomecar(); s.depois = await V.custo();
-      s.programas = V.programas().slice(p0);
+      s.programas = V.programas().slice(p0); s.pediu = V.pediu.slice();
       return s;
     }, tipo, ...LUGAR[tipo]);
     t.diagnostic(JSON.stringify(r));
@@ -137,7 +139,7 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
     assert.deepEqual([r.antes, r.depois, r.costas].map(c => c.olho + c.sombra), [0, 0, 0], 'fora de cena ou de costas o evento não pode desenhar, nem sombra');
     assert.ok(r.durante.olho >= 1, 'cenário: o evento não foi desenhado');
     for (const c of [r.durante, r.queda].filter(Boolean)) assert.ok(c.olho + c.sombra <= COMANDOS, `${c.olho} comandos por olho e ${c.sombra} de sombra`);
-    assert.deepEqual(r.programas, [], `compilou ${r.programas.length} programas no meio da partida`);
+    assert.deepEqual(r.programas, [], `compilou ${r.programas.length} programas no meio da partida: ${r.pediu.join(' | ')}`);
     if (r.bala) for (const x of r.bala) assert.ok(Math.abs(x) < 0.08, `a bala para a ${x} m do que se vê`);
     if (r.carga) { assert.equal(r.regra, 0, 'o caminhão do comboio não usa a caixa de bala dos veículos'); for (const x of r.lata) assert.ok(Math.abs(x) < 0.2, `caminhão: a bala para a ${x} m da lataria`); for (const x of r.carga) assert.ok(Math.abs(x) < 0.08, `carga: a bala para a ${x} m do que se vê`); }
     if (r.livre) assert.deepEqual(r.livre, ['livre', true, 1]);
