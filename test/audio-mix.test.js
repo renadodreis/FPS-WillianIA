@@ -169,6 +169,20 @@ describe('Mix da partida', () => {
     assert.equal(new Set(r.map(f => f.id + '/' + f.offset)).size, r.length);
   });
 
+  /* o carro fura o cavalete do bloqueio (js/eventosvolante.js): a madeira gravada, a mesma
+     que a bala tira dela, mais grave; e as tábuas caindo logo atrás */
+  it('o cavalete furado toca a madeira do banco de impactos, duas vezes, mais grave que a bala', async () => {
+    const r = await h.play(async () => {
+      const S = window.QA.MP.SFX, p = { x: 2, y: 1, z: 2 };
+      window.fontes.length = 0; S.impacto(p, 'madeira'); const bala = window.fontes[0];
+      window.fontes.length = 0; S.madeira(p); await new Promise(f => setTimeout(f, 400));
+      return { bala, cavalete: window.fontes.slice() };
+    });
+    assert.ok(r.bala && Number.isFinite(r.bala.offset), 'cenário: a bala na madeira não tocou');
+    assert.equal(r.cavalete.length, 2, JSON.stringify(r.cavalete));
+    for (const f of r.cavalete) assert.equal(f.id + '/' + f.offset, r.bala.id + '/' + r.bala.offset, 'não é a madeira do banco');
+  });
+
   it('a respiração só entra após esforço e usa uma única fonte', async () => {
     const r = await h.play(() => {
       const S = window.QA.MP.SFX;

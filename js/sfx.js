@@ -553,6 +553,12 @@ export function createSFX(deps) {
       if (efeito('convoy', 0.33, pos, 'vehicle', BUS.world)) return;
       spat(pos, 'vehicle', BUS.world, 0.55, () => { blip(46, 0.52, 'sawtooth', 0.2, 3); blip(69, 0.52, 'square', 0.06, -3); noise(0.5, 0.1, 260, 180, 0.8); });
     },
+    /* o carro fura o cavalete (js/eventosvolante.js): a madeira do banco de impactos, mais grave
+       e mais alta que a bala nela, e o estalo das tábuas caindo logo atrás */
+    madeira(pos) {
+      if (efeito('madeira', 0.62, pos, 'toy', BUS.world, 0.7 * variar())) { later(140, () => efeito('madeira', 0.34, pos, 'toy', BUS.world, 0.88 * variar())); return; }
+      spat(pos, 'toy', BUS.world, 0.6, () => { noise(0.09, 0.5, 2400, 300, 0.9); blip(140, 0.12, 'square', 0.14, -70); later(55, () => noise(0.12, 0.34, 1500, 260, 1.1)); later(190, () => { noise(0.08, 0.16, 1900, 500, 1.4); blip(230, 0.06, 'triangle', 0.07); }); });
+    },
     caixaAbre(pos) {
       if (efeito('box', 0.35, pos, 'toy', BUS.world)) return;
       spat(pos, 'toy', BUS.world, 0.5, () => { noise(0.07, 0.3, 1800, 500, 1.2); blip(190, 0.1, 'square', 0.08, -60); later(130, () => { noise(0.2, 0.14, 900, 240, 0.8); blip(523, 0.12, 'triangle', 0.09); }); later(260, () => blip(784, 0.18, 'triangle', 0.1)); });

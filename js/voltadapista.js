@@ -33,11 +33,11 @@ export const relogio = s => { const t = Math.round(s); return `${Math.floor(t / 
 export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocupada = () => false, addScore = () => {}, sorte = Math.random, ativo = () => true,
   recorde = { ler: () => 0, gravar() {} } }) {
   const TOTAL = Estrada.comprimento, paradas = Estrada.paradas;
-  let vistas, falta, item, volta, fila;
-  const grandes = [];                             // { p, era, idade }: o item é emprestado do pool e volta ao tamanho dele
+  let vistas, falta, volta, fila;
+  const grandes = [];                             // { p, era, idade, y, cai, t }: o item é emprestado do pool e volta ao tamanho dele
   const intervalo = () => NA_PISTA.CADA[0] + sorte() * (NA_PISTA.CADA[1] - NA_PISTA.CADA[0]);
   const zerarVolta = () => { volta = { s: null, soma: 0, t: 0, fora: 0, dita: false }; };
-  function recomecar() { vistas = new Set(); falta = 160; item = null; fila = []; devolver(true); zerarVolta(); }
+  function recomecar() { vistas = new Set(); falta = 160; fila = []; devolver(true); zerarVolta(); }
   recomecar();
 
   const dizer = (html, ms, espera = NA_PISTA.ESPERA_S) => fila.push({ html, ms, resta: espera });
@@ -48,26 +48,37 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
   }
   function porItem(s, sentido) {
     const q = Estrada.pontoEm(s + sentido * NA_PISTA.ADIANTE), l = sentido * NA_PISTA.FAIXA;
-    item = Pickups.drop({ x: q.x - q.tz * l, y: q.y, z: q.z + q.tx * l }, false, 'executivo');
-    grandes.push({ p: item, era: item.root.scale.x, idade: 0 });
-    item.root.scale.setScalar(item.root.scale.x * NA_PISTA.PORTE);
-    item.y += NA_PISTA.SOBE; item.root.position.y = item.y;
+    engrandecer(Pickups.drop({ x: q.x - q.tz * l, y: q.y, z: q.z + q.tx * l }, false, 'executivo'));
+  }
+  /* o item que o pool deu (Pickups.drop ou spawn) cresce e sobe; `cai` metros acima, desce até lá */
+  function engrandecer(p, cai = 0) {
+    if (!p) return;
+    const i = grandes.findIndex(g => g.p === p);            // o pool reusou uma peça que já estava grande
+    if (i >= 0) grandes.splice(i, 1);
+    p.y += NA_PISTA.SOBE;
+    grandes.push({ p, era: p.root.scale.x, idade: 0, y: p.y, cai, t: 0 });
+    p.root.scale.setScalar(p.root.scale.x * NA_PISTA.PORTE);
+    p.y += cai; p.root.position.y = p.y;
+  }
+  /* prêmio de evento na pista (js/eventosvolante.js): do mesmo tamanho, pego do mesmo jeito */
+  function soltar(x, z, tipo, q, cai) { engrandecer(Pickups.spawn({ x, y: Estrada.em(x, z)?.y, z }, tipo, q), cai); }
+  function cair(dt) {
+    for (const g of grandes) if (g.cai > 0) { g.t += dt; g.p.y = g.y + Math.max(0, g.cai - 4.9 * g.t * g.t); if (g.p.y === g.y) g.cai = 0; }
   }
   function devolver(todos = false) {
     for (let i = grandes.length - 1; i >= 0; i--) {
       const g = grandes[i];
       // idade que anda para trás: o pool deu a peça, ainda viva, a um inimigo que morreu
-      if (todos || !g.p.live || g.p.age < g.idade) { g.p.root.scale.setScalar(g.era); if (item === g.p) item = null; grandes.splice(i, 1); } else g.idade = g.p.age;
+      if (todos || !g.p.live || g.p.age < g.idade) { g.p.root.scale.setScalar(g.era); grandes.splice(i, 1); } else g.idade = g.p.age;
     }
   }
   /* o ímã de js/pickups.js é de quem está a pé: puxa devagar, e o carro já passou.
      Aqui, passou por cima, entrou; o que não cabe na bolsa vira outra coisa */
   function pegar(x, z) {
-    if (!item) return;
-    if (!item.live) { item = null; return; }
-    const o = item.root.position;
-    if (Math.hypot(o.x - x, o.z - z) > NA_PISTA.PEGA) return;
-    Pickups.recolher(item, true); item = null;
+    for (const g of grandes) {
+      const o = g.p.root.position;
+      if (g.p.live && Math.hypot(o.x - x, o.z - z) <= NA_PISTA.PEGA) Pickups.recolher(g.p, true);
+    }
   }
   function contarParada(x, z) {
     for (let i = 0; i < paradas.length; i++) {
@@ -103,7 +114,7 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
   }
 
   function update(dt) {
-    if (grandes.length) devolver();
+    if (grandes.length) { devolver(); cair(dt); }
     if (!ativo() || player.dead) return;
     if (fila.length) falar(dt);
     const { x, z } = player.pos, dirige = !!state.driving;
@@ -117,5 +128,5 @@ export function criarVoltaDaPista({ Estrada, player, state, Pickups, avisar, ocu
       falta = intervalo(); porItem(q.s, Math.sign(ds));
     }
   }
-  return { update, recomecar, get paradas() { return vistas.size; }, get volta() { return { ...volta }; } };
+  return { update, recomecar, soltar, get paradas() { return vistas.size; }, get volta() { return { ...volta }; } };
 }
