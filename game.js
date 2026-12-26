@@ -2160,6 +2160,15 @@ function playerUpdate(dt, t) {
     else { player.pos.x = _px; player.pos.z = _pz; }
   }
 
+  /* o disco do Visitante, idem: parede onde o topo dele sobe mais que um degrau */
+  {
+    const D = Alien.disco.chao, y = player.pos.y + 0.65;
+    if (D(player.pos.x, player.pos.z) > y && !(D(_px, _pz) > y)) {
+      if (!(D(player.pos.x, _pz) > y)) player.pos.z = _pz;
+      else if (!(D(_px, player.pos.z) > y)) player.pos.x = _px;
+      else { player.pos.x = _px; player.pos.z = _pz; }
+    }
+  }
   // colisão com chão (terreno OU plataforma/andar de prédio)
   const groundY = groundAt(player.pos.x, player.pos.z, player.pos.y);
   const wasGrounded = player.onGround;
@@ -3979,7 +3988,7 @@ const extraTargets = [];
 const Bosses = [];
 const MFlags = { colosso: false, alien: false, night: false, chefe: false }; // marcos de missão
 
-const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets });
+const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => Alien.disco.explosao(p, kind) });
 
 
 
@@ -4065,7 +4074,19 @@ for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
-const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe });
+const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe,
+  semente: window.__MP_init && window.__MP_init.worldSeed, VOLCANO, sitios: Structures.sites.filter(s => s.type !== 'mercado' && s.type !== 'refúgio'),
+  explodir: (p, kind) => Grenades.explode(p, kind), explodirFx: p => Grenades.explodeFx(p), avisar: (msg, ms) => centerMsg(msg, ms) });
+/* O DISCO DO VISITANTE (js/navecaida.js) segura bala, foguete e corpo: entra na composição
+   única da bala e da visada, o topo é piso (o `groundAt` o aceita até um degrau acima do pé)
+   e onde ele sobe mais que isso é parede (abaixo, junto da rocha do vulcão) */
+{
+  const rayHitAntes = Structures.rayHit, segAntes = Structures.segBlocked;
+  Structures.rayHit = (o, d, maxDist, ignorar = null) => Math.min(rayHitAntes(o, d, maxDist, ignorar), Alien.disco.reta(o, d, maxDist));
+  Structures.segBlocked = (a, b, ignorar = null) => segAntes(a, b, ignorar) || Alien.disco.segmento(a, b);
+  const F = Alien.disco.forma.caixa;
+  platforms.push({ x0: F.x0, x1: F.x1, z0: F.z0, z1: F.z1, superficie: Alien.disco.chao, disco: true });
+}
 
 /* ================================================================
    MISSÕES — cadeia com recompensas
