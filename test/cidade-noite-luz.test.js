@@ -49,18 +49,29 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
       const postes = (onde = eixo) => { const com = onde(); mapa.value = preto; const sem = onde(); mapa.value = cheio; return com.map((p, i) => ({ ...p, luz: p.luz - sem[i].luz })); };
       // do eixo da estrada para fora, nas duas entradas: asfalto, beira e relevo
       const beira = () => [62, -46].flatMap(lz => { const o = []; for (let lx = 26; lx <= 39; lx += 0.5) o.push({ lx, lz, ...chao(lx, lz) }); return o; });
+      /* as quatro lojas mobiliadas (js/mobilia-cidade.js): a calçada a 1 e a 2,5 m da porta da
+         frente. A frente é a da sala (js/cityinterior.js, plan.frontFace), não a do lote */
+      const { LOJAS } = await import('/js/mobilia-cidade.js');
+      const N = { N: [0, -1], S: [0, 1], E: [1, 0], O: [-1, 0] };
+      const vitrines = () => S.cityInteriors.filter(i => LOJAS[i.idx]).flatMap(i => {
+        const [nx, nz] = N[i.plan.frontFace], m = nx ? i.plan.w / 2 : i.plan.d / 2;
+        return [1, 2.5].map(d => ({ idx: i.idx, d, ...chao(i.bx - C.x + nx * (m + d), i.bz - C.z + nz * (m + d)) }));
+      });
       hora(0.5); const dia = postes();
-      hora(0.95); const noite = eixo(), soPostes = postes(), naBeira = postes(beira), chegada = entradas();
+      hora(0.95); const noite = eixo(), soPostes = postes(), naBeira = postes(beira), chegada = entradas(), lojas = postes(vitrines);
       S.city.destroy(); hora(0.95); const caida = eixo(), semPoste = entradas();
       S.city.restore(); hora(0.95); const volta = eixo();
       alvo.dispose();
-      return { dia, noite, soPostes, naBeira, caida, volta, chegada, semPoste, uniforms };
+      return { dia, noite, soPostes, naBeira, caida, volta, chegada, semPoste, uniforms, lojas };
     });
   });
   after(async () => { if (h) await h.close(); });
 
   const da = (lista, malha) => lista.filter(p => p.malha === malha);
   const media = l => l.reduce((s, p) => s + p.luz, 0) / l.length;
+  /* a 1 m da porta, 0,093 a 0,458 com a vitrine; sem ela, 0 no bar e 0,008 na barbearia (o que
+     sobra é poste). A 2,5 m vale um terço */
+  const LIMIAR_VITRINE = 0.04;
 
   it('relevo, estrada, fachada e acabamento levam a mesma textura em mat.uniforms, e a chave do programa diz quem a pinta', () => {
     for (const [k, u] of Object.entries(r.uniforms)) {
@@ -91,6 +102,16 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
     assert.equal(p.malha, 'pistaMesh');
     assert.ok(p.luz > r.semPoste[i].luz * 2, `z ${p.lz}: ${p.luz.toFixed(4)} com poste, ${r.semPoste[i].luz.toFixed(4)} sem`);
   }));
+
+  /* a vitrine da loja mobiliada fica acesa (e20d864): a mancha só olhava `terreo: 'loja'`, e a frente
+     das quatro lojas da missão era a calçada mais escura da cidade */
+  it('a vitrine das quatro lojas mobiliadas clareia a calçada da frente, e menos longe da porta', t => {
+    t.diagnostic(r.lojas.map(p => `${p.idx}@${p.d}: ${p.luz.toFixed(4)} ${p.malha}`).join(' · '));
+    assert.equal(new Set(r.lojas.map(p => p.idx)).size, 4, `a sonda achou ${JSON.stringify(r.lojas.map(p => p.idx))}`);
+    const escuro = r.lojas.filter(p => p.luz < (p.d < 2 ? LIMIAR_VITRINE : LIMIAR_VITRINE / 3));
+    assert.deepEqual(escuro, [], 'loja mobiliada sem luz na calçada da frente');
+    for (let i = 0; i < r.lojas.length; i += 2) assert.ok(r.lojas[i].luz > r.lojas[i + 1].luz, `lote ${r.lojas[i].idx}: a luz não cai com a distância`);
+  });
 
   it('cidade derrubada apaga: a estrada não fica iluminada por poste que caiu', () => {
     const l = lista => media(da(lista, 'pistaMesh').filter(p => p.lz <= 55));
