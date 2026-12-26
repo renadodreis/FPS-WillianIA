@@ -119,6 +119,20 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     assert.ok(r.malhas > 250, 'cenário: a cena não está montada'); assert.deepEqual(r.erradas, []);
   });
 
+  /* a cabine do piloto do helicóptero só se usa sentado nela, no headset. Montada no menu de quem não tem um, eram 5 malhas,
+     14 mil vértices e uma textura no celular, e a fila do aquecimento crescia: o clique apressado entrava com programa por
+     ligar (5 e 6 nos 7 s de jogo, no 1º caso). Âncora: o que está pendurado no grupo do helicóptero desenhado */
+  it('sem headset à mão, a cabine do piloto do helicóptero não é montada no menu', async t => {
+    const r = await play(async () => {
+      const G = window.__game, nomes = [];
+      G.Heli.group.traverse(o => { if (o.name === 'cabineDoPiloto' || o.name === 'velocimetroDaCabine') nomes.push(o.name); });
+      return { headset: !!navigator.xr && await navigator.xr.isSessionSupported('immersive-vr').catch(() => false), carros: G.VistaVeiculo.preparado, nomes };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.deepEqual([r.headset, r.carros], [false, true], 'cenário: o navegador diz que tem headset, ou o preparo dos carros não chegou ao fim');
+    assert.deepEqual(r.nomes, [], 'peças da cabine do piloto montadas sem headset');
+  });
+
   /* celular lento, clique no instante em que o botão solta: 1 s depois o jogo entra com o morro por montar. Ele acaba no
      primeiro quadro de jogo, e a tinta e os programas dele só subiam quando o jogador o via, a 445 m dali: 5,31 milhões de
      pixels e 2 programas de uma vez, no meio da luta. Âncoras: o que o WebGL recebe e o `linkProgram` */

@@ -275,8 +275,10 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
      o prewarm compilar o material dele. */
   const prontos = new Set();
   let preparado = false;   // os carros; o helicóptero não vem da rede e vai primeiro
-  function preparar() {
-    const H = heli();
+  /* a cabine do helicóptero só serve a quem PILOTA, e só se pilota sentado nela no headset: sem headset à
+     mão (`doHeadset`) eram 5 malhas, 14 mil vértices e uma textura no menu do celular para ninguém */
+  function preparar(doHeadset = false) {
+    const H = doHeadset && heli();
     if (H && cabines.preparar('HELI', H.group, null)) return H.group;
     if (preparado) return null;
     const V = carro().vehicles;
