@@ -241,6 +241,9 @@ describe('obstáculos: cliente (jogo real) × Node (caminho dos bots)', { skip: 
       const { h, node } = R;
       const { t, Par, mundo, Ob, ob } = node;
       solidos = ob.solidos;
+      // o casco do disco caído também barra a bala nos dois lados: o MESMO que o bot carrega em jogo
+      t.disco = (await Bots.createBotWorldGeometry(424242)).terrain.disco;
+      assert.ok(t.disco, 'o bot não montou o disco caído');
       const rng = mulberry32(2026);
       seg = [];
       for (let k = 0; k < 4000; k++) {
