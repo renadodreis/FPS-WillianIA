@@ -179,10 +179,26 @@ export function criarVeiculos(deps) {
       const d = VV.distanciaAoVeiculo(p, it.pose, it.tipo);
       if (d >= raioEx) continue;
       if (!estilhacoAlcanca(p, it, d)) continue; // parede/morro/outro veículo no meio
+      empurrar(it, p, 1 - d / raioEx);
       const dano = Math.round(danoMax * (1 - d / raioEx) + 20);
       if (online()) api.rede.explosao(it, dano, kind, p);
       else danificarLocal(it, VV.danoExplosivoNoVeiculo(kind, dano));
     }
+  }
+  /* A EXPLOSÃO EMPURRA O CARRO — todos: antes só o carro ATUAL (o último dirigido) era empurrado
+     (js/grenades.js), e os outros nem acordavam; online, só o meu. Para longe do
+     ponto e um pouco para cima, na proporção do que sobra do raio: até 7 m/s ao lado da granada.
+     [INFERÊNCIA] o número é daqui: o buggy (o mais leve) sai de lado ~3 m, o caminhão balança. */
+  const EMPURRA_MS = 7;
+  function empurrar(it, p, k) {
+    const b = it.ref && it.ref.chassisBody;
+    if (!b || it.ref === Heli || it.ref === Car.atual || k <= 0) return;   // o carro atual o js/grenades.js já empurra
+    if (online() && it !== meu()) return;   // online o carro parado é do servidor e dos outros: mexer só aqui separaria as telas
+    const dx = it.pose.x - p.x, dz = it.pose.z - p.z, l = Math.hypot(dx, dz) || 1;
+    const dv = EMPURRA_MS * k * (420 / Math.max(420, b.mass));   // o esportivo pesa 420: o caminhão, mais pesado, anda menos
+    b.velocity.x += dx / l * dv; b.velocity.z += dz / l * dv; b.velocity.y += dv * 0.45;
+    if (Car.wake) Car.wake(it.ref);
+    if (b.wakeUp) b.wakeUp();
   }
   /* a mesma cobertura do estilhaço em jogador (grenades.js blastClear): do
      ponto 0,2 m acima da explosão até o meio da lataria, sem contar o
