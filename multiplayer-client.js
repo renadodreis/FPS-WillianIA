@@ -555,6 +555,10 @@
        o boneco divide com o jogo, com a sala anterior inteira atrás (653 nós por ida
        e volta). O laço para quando ela some (offsetParent null). */
     let preview = null;
+    /* no headset ninguém vê esta tela: o boneco dela compilava programa num segundo contexto de
+       vídeo enquanto a sala se redesenhava. Para com o headset na cara e volta ao tirar */
+    const naTela = () => { const r = window.__MP && window.__MP.renderer; return !(r && r.xr && r.xr.isPresenting); };
+    let voltaDoVr = false;
     function criarPreview(cv) {
       const THREE = window.__MP && window.__MP.THREE;
       const dbg = window.__BR_debug;
@@ -577,7 +581,7 @@
       let raf = 0, t = 0;
       function loop() {
         raf = 0;
-        if (cv.offsetParent === null) return;
+        if (cv.offsetParent === null || !naTela()) return;
         t += 0.016; body.g.rotation.y = 0.5 + t * 0.7;
         renderer.render(scene, cam);
         raf = requestAnimationFrame(loop);
@@ -585,6 +589,9 @@
       return { cv, retint(colors) { body.retint(colors); }, girar() { if (!raf) loop(); } };
     }
     function initPreview() {
+      const xr = window.__MP && window.__MP.renderer && window.__MP.renderer.xr;
+      if (xr && xr.addEventListener && !voltaDoVr) { voltaDoVr = true; xr.addEventListener('sessionend', () => { if (lobby.offsetParent) initPreview(); }); }
+      if (!naTela()) return;
       const cv = document.getElementById('brPreview');
       if (!cv || !(preview || (preview = criarPreview(cv)))) return;
       if (cv !== preview.cv) { cv.replaceWith(preview.cv); preview.retint(S.myColors); }
