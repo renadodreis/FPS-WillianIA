@@ -145,7 +145,7 @@ export function createAnimals(deps) {
       ve: false, dP: Infinity, olho: 0, ir: null, irAte: 0, pausa: sorte(3, 8), fugaAte: 0, rosnaAte: 0, boteAte: 0, recuaAte: 0, lateEm: 0, latido: 0,
       cabYaw: 0, cabPitch: 0, querYaw: 0, querPitch: 0, px: 0, pz: 0, tomba: 1, tomboAte: -99, levantou: 0, empX: 0, empZ: 0,
       desvioAte: -99, dvX: 0, dvZ: 0, carroOlho: 0, voltaEm: 0, combate: false, presoN: 0, lider: null, lugar: null,
-      rota: { pts: null, i: 0, ax: NaN, az: NaN, ate: 0, wp: { x: 0, y: 0, z: 0 } }, semAndar: 0, melhorD: Infinity, alvoX: 0, alvoZ: 0, tmp: { x: 0, z: 0 }, idx: todos.length,
+      rota: { pts: null, i: 0, ax: NaN, az: NaN, ate: 0, wp: { x: 0, y: 0, z: 0 } }, semAndar: 0, quieto: 0, melhorD: Infinity, alvoX: 0, alvoZ: 0, tmp: { x: 0, z: 0 }, idx: todos.length,
       sph: [{ c: new THREE.Vector3(), r: 0.55 * size, part: 'body' }, { c: new THREE.Vector3(), r: 0.24 * size, part: 'head' }],
       pos() { return g.position; },
       hitSpheres() {
@@ -691,7 +691,7 @@ export function createAnimals(deps) {
   function reiniciar(a, vivo) {
     a.alive = vivo; a.hp = a.E.vida; a.deadT = 0; a.fleeing = 0; a.biteT = 0; a.estado = 'CALMO'; a.combate = false;
     a.sabe.t = -99; a.ouviuEm = a.passoEm = a.provocadoAte = a.largaAte = a.feridoEm = a.desvioAte = a.tomboAte = -99; a.tiroVisto = lastShotInfo ? lastShotInfo.t : -99;
-    a.ir = null; a.pausa = sorte(0.5, 3); a.presoN = 0; a.empX = a.empZ = 0; a.cabYaw = a.cabPitch = 0; a.px = a.pz = 0;
+    a.ir = null; a.pausa = sorte(0.5, 3); a.presoN = 0; a.empX = a.empZ = 0; a.quieto = 0; a.cabYaw = a.cabPitch = 0; a.px = a.pz = 0;
     a.passo = novoPasso(); a.passo.yaw = a.yaw; a.passada = novaPassada(a.legs.length);
     a.group.rotation.set(0, a.yaw - Math.PI / 2, 0, 'YXZ');
     if (a.enabled) esconder(a, !vivo);
@@ -734,7 +734,13 @@ export function createAnimals(deps) {
       else q = decidir(a, t, passo4, alcancavel);
       const alvo = q.destino;
       if (alvo) q.destino = rumo(a, alvo, t);
-      const d = andarBicho(a, q, passo4); a.yaw = a.passo.yaw;
+      /* QUIETO (pastando, ciscando, deitado de olho): parado, sem virar e sem ninguém empurrando, o
+         corpo não se mexe — passo, colisão, chão e pernas ficam como estão e só a cabeça anda. Na
+         escadaria do morro eram 16 bichos refazendo tudo isso parados (perfil.js: +0,56 ms por quadro) */
+      const quieto = !q.destino && q.olhar === null && a.passo.vel < 0.02 && !a.empX && !a.empZ && agora > a.tomboAte;
+      a.quieto = quieto ? a.quieto + passo4 : 0;
+      let d = 0;
+      if (a.quieto < 0.6) { d = andarBicho(a, q, passo4); a.yaw = a.passo.yaw; } else { a.andou = 0; a.querAndar = false; }
       if (q.destino !== alvo) a.passo.chegou = false;          // chegou no nó da rota, não no ponto
       /* quis andar e não chegou mais perto do ponto (parado, ou rodando em volta dele, que é o que a
          galinha faz quando outra está em cima do ponto dela): quem decide troca o ponto (o passeio, a fuga) */
@@ -744,7 +750,7 @@ export function createAnimals(deps) {
         if (Math.abs(alvo.x - a.alvoX) + Math.abs(alvo.z - a.alvoZ) > 1 || dA < a.melhorD - 0.15) { a.melhorD = dA; a.alvoX = alvo.x; a.alvoZ = alvo.z; a.semAndar = 0; }
         else a.semAndar += passo4;
       }
-      posar(a, d, q, passo4);
+      if (a.quieto < 1.5) posar(a, d, q, passo4); else cabecaPara(a, q, passo4);
       a.phase = a.passada.base;
     }
   }
