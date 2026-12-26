@@ -96,6 +96,16 @@ test('lataria: a reta que js/veiculos.js calcula, com o raio do tipo', () => {
   assert.deepEqual(X.linhaDoVeiculo('BAZUCA'), { raio: 9, max: 110 });
 });
 
+test('a bomba do posto: mais que uma granada em volta, e quem a estoura de perto paga por isso', () => {
+  for (const d of [0, 2, 4, 6]) assert.ok(X.danoDaExplosao({ kind: 'POSTO', d, alvo: 'humano' }) > X.danoDaExplosao({ kind: 'GRANADA', d, alvo: 'humano' }), `inimigo a ${d} m`);
+  assert.ok(X.danoDaExplosao({ kind: 'POSTO', d: 3, alvo: 'humano' }) >= 100, 'o soldado sem colete a 3 m sobrevive à bomba');
+  assert.ok(X.danoDaExplosao({ kind: 'POSTO', d: 3, alvo: 'robo' }) < 180, 'o robô inteiro (180) não cai da bomba a 3 m');
+  assert.ok(X.danoDaExplosao({ kind: 'POSTO', d: 1, alvo: 'eu' }) >= 100, 'encostado na bomba que estoura, o jogador sai andando');
+  assert.ok(X.danoDaExplosao({ kind: 'POSTO', d: 5, alvo: 'eu' }) < 60, 'a 5 m a bomba mata sem dar chance');
+  const { raio, max } = X.linhaDoVeiculo('POSTO');
+  for (const d of [0, 1, 3, 6]) assert.equal(X.danoDaExplosao({ kind: 'POSTO', d, alvo: 'veiculo' }), Math.round(max * (1 - d / raio) + 20), `lataria a ${d}`);
+});
+
 test('raio por tipo e o bit de chefe é o de js/corpoforma.js', async () => {
   assert.equal(X.raioDaExplosao('GRANADA'), 9.5);
   assert.equal(X.raioDaExplosao('BAZUCA'), 9.5);

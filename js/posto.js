@@ -7,8 +7,8 @@
      olhar quando o carro também convida), com a barra de segurar. Este jogo
      não tem combustível: "abastecer" é o mesmo serviço, e a mensagem diz.
    - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
-     a vida dela; em zero, ela estoura (`Grenades.explode(p, 'GRANADA')`, o
-     contrato da fase 2 até a frente ARMAS ter 'POSTO') e não serve mais.
+     a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
+     dela em js/explosivo.js) e não serve mais.
      A explosão dela pega a vizinha — a cadeia é de propósito.
    - A LOJA TEM ITENS: três, nas prateleiras, de sorteio PRÓPRIO (semente do
      mundo com sal, nunca o Math.random do worldgen), postos de novo a cada
@@ -65,7 +65,7 @@ export function criarPosto(deps) {
     let it = null;
     for (const c of Veiculos.itens) {
       if (!c.inteiro || c.tipo === 'heli' || c.vida >= c.vidaMax || !Car.vehicles.includes(c.ref)) continue;
-      if (Math.hypot(c.pose.x - b.x, c.pose.z - b.z) > POSTO.CARRO_ATE_M) continue;
+      if (Math.hypot(c.pose.x - b.x, c.pose.z - b.z) > POSTO.CARRO_ATE_M || Math.abs(c.pose.y - b.y) > 2.5) continue;   // o de cima da cobertura não
       if (!it || c.vida / c.vidaMax < it.vida / it.vidaMax) it = c;
     }
     if (!it) return null;
@@ -87,7 +87,7 @@ export function criarPosto(deps) {
   function estourar(b) {
     b.estourou = true; b.vida = 0;
     const G = getGrenades();
-    if (G && G.explode) G.explode(vetor().set(b.x, b.y + 1, b.z), 'GRANADA');   // vetor novo: a explosão guarda o ponto
+    if (G && G.explode) G.explode(vetor().set(b.x, b.y + 1, b.z), 'POSTO');   // vetor novo: a explosão guarda o ponto
   }
   function update() {
     if (porItens && solo() && Pickups && lugar) {

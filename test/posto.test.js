@@ -57,7 +57,7 @@ describe('posto de gasolina', () => {
         const { G, MP } = window.QA, T = MP.THREE;
         const v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY'), it = G.Veiculos.itens.find(i => i.ref === v), cb = v.chassisBody;
         window.QA.reset(L.bx + 1.5, L.bz);
-        cb.position.set(L.bx + 4, MP.groundAt(L.bx + 4, L.bz, 999) + 0.6, L.bz); cb.quaternion.set(0, 0, 0, 1); cb.velocity.set(0, 0, 0); cb.angularVelocity.set(0, 0, 0); cb.wakeUp();
+        cb.position.set(L.bx + 4, MP.groundAt(L.bx + 4, L.bz, L.y + 1) + 0.6, L.bz); cb.quaternion.set(0, 0, 0, 1); cb.velocity.set(0, 0, 0); cb.angularVelocity.set(0, 0, 0); cb.wakeUp();
         window.QA.tick(20);
         G.Veiculos.aplicarVida(it.id, it.vidaMax * 0.4);
         G.player.pos.set(L.bx + 1.2, MP.groundAt(L.bx + 1.2, L.bz, L.y + 1), L.bz);
@@ -81,6 +81,26 @@ describe('posto de gasolina', () => {
       assert.equal(r.dirigindo, false, 'o aperto entrou no carro');
     });
 
+    it('a bomba que estoura fere quem está em volta dela, nas quatro direções e encostado', async () => {
+      const b = posto.bombas[0], L = { bx: b.x, bz: b.z, y: posto.y };
+      const r = await h.play(L => {
+        const { G, MP } = window.QA, T = MP.THREE, out = [];
+        window.QA.reset(L.bx + 40, L.bz);
+        const e = G.Enemies.list.find(x => !x.heavy && !x.plan), centro = new T.Vector3(L.bx, L.y + 1, L.bz);
+        for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2], [0, 0.9], [0.8, 0], [4, 3]]) {
+          const x = L.bx + dx, z = L.bz + dz;
+          e.alive = true; e.health = 1000; e.group.position.set(x, MP.groundAt(x, z, L.y + 1), z);
+          G.Grenades.explode(centro.clone(), 'POSTO');
+          out.push([dx, dz, 1000 - e.health]);
+        }
+        e.alive = false; e.group.visible = false;
+        for (const q of G.Posto.bombas) { q.estourou = false; q.vida = 160; }   // inteiras para o próximo caso (o recomecar poria os itens da loja outra vez)
+        return out;
+      }, L);
+      console.log('      dano em volta: ' + JSON.stringify(r));
+      for (const [dx, dz, dano] of r) assert.ok(dano > 60, `a (${dx}, ${dz}) m da bomba o soldado levou ${dano}`);
+    });
+
     it('um foguete na bomba: estoura uma vez (outra explosão no mesmo lugar não estoura de novo); a loja tem os itens', async () => {
       const b = posto.bombas[0], L = { bx: b.x, bz: b.z, y: posto.y, loja: posto.prateleiras };
       const r = await h.play(L => {
@@ -88,16 +108,31 @@ describe('posto de gasolina', () => {
         window.QA.reset(L.bx + 30, L.bz);
         window.QA.tick(2);
         const explode = G.Grenades.explode;
-        let estouros = 0;
-        G.Grenades.explode = (p, k) => { if (Math.hypot(p.x - L.bx, p.z - L.bz) < 0.01) estouros++; return explode(p, k); };
+        let estouros = 0, tipo = null, noCarro = 0, medindo = false;
+        // o buggy ao lado da bomba: quanto a explosão DELA tira (o foguete, que vem antes, não conta)
+        const v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY'), it = G.Veiculos.itens.find(i => i.ref === v), cb = v.chassisBody;
+        cb.position.set(L.bx + 3, MP.groundAt(L.bx + 3, L.bz, L.y + 1) + 0.6, L.bz); cb.quaternion.set(0, 0, 0, 1); cb.velocity.set(0, 0, 0); cb.angularVelocity.set(0, 0, 0); cb.wakeUp();
+        window.QA.tick(20);
+        G.Veiculos.aplicarVida(it.id, it.vidaMax);
+        G.Grenades.explode = (p, k) => {
+          if (Math.hypot(p.x - L.bx, p.z - L.bz) >= 0.01) return explode(p, k);
+          estouros++; tipo = k;
+          if (medindo) return explode(p, k);
+          medindo = true;
+          const antes = it.vida, r = explode(p, k);
+          noCarro = antes - it.vida;
+          return r;
+        };
         const P = new T.Vector3(L.bx + 0.6, L.y + 0.5, L.bz);
         G.Grenades.explode(P.clone(), 'BAZUCA');
         const depois1 = estouros;
         G.Grenades.explode(P.clone(), 'BAZUCA');
         G.Grenades.explode = explode;
         const itens = G.Pickups.actives ? G.Pickups.actives().filter(p => L.loja.some(q => Math.hypot(p.root.position.x - q.x, p.root.position.z - q.z) < 1)).length : -1;
-        return { depois1, estouros, itens };
+        return { depois1, estouros, itens, tipo, noCarro };
       }, L);
+      assert.equal(r.tipo, 'POSTO', 'a bomba explodiu como granada');
+      assert.ok(r.noCarro > 200, `a bomba ao lado do carro tirou só ${r.noCarro} dele`);
       assert.equal(r.depois1, 1, `o foguete não estourou a bomba: ${JSON.stringify(r)}`);
       assert.equal(r.estouros, 1, `a bomba estourou ${r.estouros} vezes`);
       assert.equal(r.itens, 3, `a loja tem ${r.itens} itens nas prateleiras`);

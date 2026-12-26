@@ -181,6 +181,8 @@ describe('foguetes da caixa da torre', () => {
     const torre = /torre: \[\{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: (\d+) \}/.exec(fonte);
     assert.ok(torre, 'o baú fixo da torre mudou de forma no server.js');
     assert.equal(+torre[1], W.FOGUETES_DA_CAIXA.br, 'o baú da torre no BR não dá o número da frente ARMAS');
+    const jogo = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'game.js'), 'utf8');
+    assert.match(jogo, /createStructures\(\{[^\n]*foguetesNaCaixa: FOGUETES_DA_CAIXA\.solo/, 'a caixa do terraço não recebe o número do arsenal: desenha os 5 de reserva');
     const teto = /const DROP_WEAPON_AMMO = \[([^\]]+)\]/.exec(fonte)[1].split(',').map(Number)[3];
     const lendario = +/\{ rarity: 'lendário', weapon: 3, ammo: (\d+) \}/.exec(fonte)[1];
     assert.ok(teto >= W.FOGUETES_DA_CAIXA.br + 2 * lendario && teto <= 2 * W.FOGUETES_DA_CAIXA.br, `teto do loot de morte ${teto}`);

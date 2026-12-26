@@ -122,9 +122,11 @@ export const DANO_BALA_MAX = Object.freeze({ FUZIL: 26, ESCOPETA: 88, DMR: 72, P
    nave/helicóptero". ×10 na bazuca = 1 300 no casco (a reta do estilhaço,
    js/explosivo.js, dá 130 em cima e 118 a 1 m): buggy e esportivo num
    foguete, caminhão e helicóptero em dois. Granada ×3 (390). O teto do
-   pedido é o mesmo do `explosionHit` da granada (130). */
+   pedido é o mesmo do `explosionHit` da granada (130). POSTO é a bomba de
+   gasolina (js/posto.js), que só existe no solo: o servidor aceita dos
+   clientes apenas GRANADA e BAZUCA. */
 export const EXPLOSIVO_MAX = 130;
-export const MULT_EXPLOSIVO = Object.freeze({ BAZUCA: 10, GRANADA: 3 });
+export const MULT_EXPLOSIVO = Object.freeze({ BAZUCA: 10, GRANADA: 3, POSTO: 3 });
 
 /* [LASTRO] PUBG 7.3: "Vehicles no longer explode instantly upon reaching 0
    HP. Instead, engines are now disabled and set on fire, causing the

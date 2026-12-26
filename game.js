@@ -38,7 +38,7 @@ import * as HitCore from './js/hitfeel-core.js';
 import * as InterpRede from './js/interp-rede.js';
 import { criarQueda, novaQueda } from './js/quedalivre.js';
 import { createHitFeel } from './js/hitfeel.js';
-import { createWeapons } from './js/weapons.js';
+import { createWeapons, FOGUETES_DA_CAIXA } from './js/weapons.js';
 import { createWeaponRig } from './js/weaponrig.js';
 import { createWeaponModels } from './js/weaponmodels.js';
 import { createFpBody } from './js/fpbody.js';
@@ -1002,7 +1002,7 @@ treeHiMesh.frustumCulled = false; // a malha cobre o mapa todo; culling por inst
 treeLoMesh.frustumCulled = false;
 scene.add(treeHiMesh, treeLoMesh);
 
-const Structures = createStructures({ clamp, rand, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry, celular: __mobile });
+const Structures = createStructures({ clamp, rand, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry, celular: __mobile, foguetesNaCaixa: FOGUETES_DA_CAIXA.solo });
 
 // clareiras de grama: uma por vaga de veículo + o buggy do spawn (7.5, -6).
 // O refill (Grass.refreshAll) roda no FIM do init: fillChunk consome o rand
@@ -3998,7 +3998,7 @@ const extraTargets = [];
 const Bosses = [];
 const MFlags = { colosso: false, alien: false, night: false, chefe: false }; // marcos de missão
 
-const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => { Alien.disco.explosao(p, kind); if (Eventos) Eventos.explosao(p, kind); } });
+const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => { Alien.disco.explosao(p, kind); if (Eventos) Eventos.explosao(p, kind); if (assustaCivis) assustaCivis(p); } });
 
 
 
@@ -4170,6 +4170,7 @@ let MapToys = null; // 5 atrações do mapa — idem; Interact e playerUpdate le
 let Secrets = null; // 3 segredos (armas trancadas) — depende de MapToys, vem por último
 const _rastroV = new THREE.Vector3();
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
+let assustaCivis = null; // a explosão que os civis ouvem (js/civis.js) — fim do init
 let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
   olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
@@ -6278,6 +6279,7 @@ const vistaDoJogador = criarVista({ olho: () => olhoMundo.position, frente: fren
 const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL, estrada: Estrada, player, state, Car, Enemies, lastShotInfo,
   alvos: extraTargets, procurado: Procurado, ve: vistaDoJogador, addKillFeed, ativo: soloSemSala,
   lista: lugaresDosCivis({ lugares: paradasDe(Estrada, heightAt).lugares, morro: Structures.favela.montada, groundAt, heightAt, walls: Structures.walls, obstaculos: obstaclesNear, estrada: Estrada, WATER_LEVEL }).civis }));
+assustaCivis = Civis.explodiu;
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
 const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));
 const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt, heightAt, WATER_LEVEL, ve: vistaDoJogador, rumo: rumoDoJogador, reto: Enemies.reto,
@@ -6354,7 +6356,7 @@ window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Civis, Patrulha, Procurado,
-  GuardasDaTorre,
+  GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },

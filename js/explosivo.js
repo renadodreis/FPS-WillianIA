@@ -49,13 +49,23 @@ const BAZUCA = Object.freeze({
 });
 
 /* veículo destruído (js/veiculo-vida.js, EXPLOSAO: 120 em cima, 10 na borda de
-   8 m) e, até a frente dos veículos juntar a bomba do posto, a granada */
+   8 m) */
 const VEICULO = Object.freeze({
   humano: c(120, 10, 8), robo: c(120, 10, 8), bicho: c(120, 10, 8), chefe: c(120, 10, 8),
   jogador: c(120, 10, 8), veiculo: c(130, 20, 8), eu: c(120, 10, 8),
 });
 
-export const CURVAS = Object.freeze({ GRANADA, BAZUCA, VEICULO, POSTO: GRANADA });
+/* a BOMBA DO POSTO (js/posto.js, só no solo): cilada para quem estiver ao lado
+   dela. [INFERÊNCIA] entre a granada e a bazuca: o soldado sem colete morre até
+   5 m, o robô inteiro (180) aguenta a 3; em quem a estourou de perto, a conta
+   do veículo que explode (mata encostado, machuca a 5 m). Na lataria, a reta da
+   granada com o raio da bazuca */
+const POSTO = Object.freeze({
+  humano: c(220, 25, 9, 1.2, 1.2), robo: c(220, 25, 9, 1.2, 1.2), bicho: c(220, 25, 9, 1.2, 1.2),
+  chefe: c(160, 20, 9.5), jogador: c(120, 10, 8), veiculo: c(130, 20, 9), eu: c(120, 10, 8),
+});
+
+export const CURVAS = Object.freeze({ GRANADA, BAZUCA, VEICULO, POSTO });
 
 /* o foguete que ESTOURA NO CORPO do chefe. Visitante (1 200): 2 foguetes;
    Colosso (2 800, o núcleo ×1,5 dele): 4 a 5; Dono do Morro (1 400 + 300 de

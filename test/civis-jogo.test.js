@@ -72,6 +72,27 @@ describe('Civis e procurado no jogo solo', { skip: !CHROME && 'Chrome não encon
     assert.equal(r.vivo, true);
   });
 
+  it('explosão a uns 18 m: ninguém se machuca, mas quem está perto leva susto e corre', async () => {
+    const r = await h.play(() => {
+      const { G, MP } = window.QA, c = K.alvo(); if (!c) return { semAlvo: true };
+      const p = c.group.position; let onde = null;
+      for (let k = 0; k < 16 && !onde; k++) {
+        const x = p.x + Math.sin(k * Math.PI / 8) * 18, z = p.z + Math.cos(k * Math.PI / 8) * 18;
+        if (K.C.list.every(o => !o.alive || Math.hypot(o.group.position.x - x, o.group.position.z - z) > 11)) onde = { x, z };
+      }
+      if (!onde) return { semAlvo: true };
+      K.ate(0.5); const antes = c.estado, vivos = K.C.list.filter(o => o.alive).length;
+      G.Grenades.explode(new K.T.Vector3(onde.x, MP.groundAt(onde.x, onde.z, 999) + 0.3, onde.z));
+      const s = K.ate(1.5, () => c.estado === 'FOGE');
+      return { antes, estado: c.estado, s, morreram: vivos - K.C.list.filter(o => o.alive).length, procurado: K.selo().aceso };
+    });
+    assert.ok(!r.semAlvo, 'nenhum ponto livre para a explosão');
+    assert.equal(r.antes, 'ROTINA');
+    assert.ok(r.s !== null, `1,5 s depois da explosão o civil está em ${r.estado}`);
+    assert.equal(r.morreram, 0);
+    assert.equal(r.procurado, false, 'ficou procurado sem ferir ninguém');
+  });
+
   it('o tiro do jogador mata o civil e acende o PROCURADO: selo, tempo, placar, a linha do abate e a patrulha em 6 a 8 s', async () => {
     const r = await h.play(() => {
       const { G } = window.QA;

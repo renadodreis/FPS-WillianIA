@@ -74,7 +74,7 @@ function instalar() {
       ig.innerHTML = on ? ['+120 munição', '+2 kits médicos', '+2 granadas', 'ARMADURA DO GUARDIÃO +150'].map(t => `<span class="ganho">${t}</span>`).join('') : '';
       ig.classList.toggle('show', on); ig.style.opacity = on ? 1 : 0;
       $('morroInfo').textContent = 'MORRO · FALTAM 34'; $('morroInfo').hidden = !on || br;   // o morro é do solo
-      $('procurado').dataset.nivel = '5'; $('procurado').hidden = !on;
+      $('procurado').dataset.nivel = '3'; $('procuradoTempo').textContent = '2:30'; $('procurado').hidden = !on;
       $('missionText').textContent = on ? 'Invada o Morro do Vagalume e elimine o chefe' : 'Elimine 6 inimigos';
       if (!on) return;
       MP.showBanner(br ? 'GOLEM ELIMINADO<small>o baú lendário está no facho dourado</small>'
