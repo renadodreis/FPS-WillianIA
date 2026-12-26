@@ -20,7 +20,7 @@ export function createCover() {
 
   function addRoofRect(rect) {
     const r = { x0: rect.x0, x1: rect.x1, z0: rect.z0, z1: rect.z1,
-      roofY: rect.roofY, sourceId: rect.sourceId || 'roof' };
+      roofY: rect.roofY, sourceId: rect.sourceId || 'roof', giro: rect.giro || null };
     const list = bySource.get(r.sourceId) || [];
     list.push(r);
     bySource.set(r.sourceId, list);
@@ -30,6 +30,15 @@ export function createCover() {
         if (!grid.has(k)) grid.set(k, []);
         grid.get(k).push(r);
       }
+  }
+
+  /* telhado de construção GIRADA (o mercado e o refúgio, GLB com rotation.y = ry): o
+     retângulo dela no próprio eixo (meia largura hx em x, hz em z), centrado em (x, z). Na
+     grade entra a caixa alinhada que o contém; a consulta testa no eixo da construção.
+     Retângulo alinhado ao mundo ali cobria a quina de fora e deixava chover na de dentro */
+  function addRoofRotated({ x, z, hx, hz, ry = 0, roofY, sourceId }) {
+    const c = Math.cos(ry), s = Math.sin(ry), ax = Math.abs(hx * c) + Math.abs(hz * s), az = Math.abs(hx * s) + Math.abs(hz * c);
+    addRoofRect({ x0: x - ax, x1: x + ax, z0: z - az, z1: z + az, roofY, sourceId, giro: { x, z, c, s, hx, hz } });
   }
 
   /* destruição (cidade caindo) tira o "telhado climático" junto do prédio */
@@ -44,12 +53,18 @@ export function createCover() {
 
   function setDynamicProvider(fn) { dynamicProvider = fn; }
 
+  // o ponto no eixo da construção (three: mundo = (lx·c + lz·s, −lx·s + lz·c) a partir do centro)
+  function dentroDoGiro(g, x, z) {
+    const dx = x - g.x, dz = z - g.z;
+    return Math.abs(dx * g.c - dz * g.s) <= g.hx && Math.abs(dx * g.s + dz * g.c) <= g.hz;
+  }
+
   /* retângulo que cobre o ponto, ou null — parte comum das duas consultas */
   function roofOver(x, y, z) {
     const cell = grid.get(key(x, z));
     if (cell) {
       for (const r of cell) {
-        if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && y < r.roofY) return r;
+        if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && y < r.roofY && (!r.giro || dentroDoGiro(r.giro, x, z))) return r;
       }
     }
     return null;
@@ -79,6 +94,6 @@ export function createCover() {
     return roofOver(x, y, z) !== null;
   }
 
-  return { addRoofRect, removeBySource, setDynamicProvider, coverAt, isCovered,
+  return { addRoofRect, addRoofRotated, removeBySource, setDynamicProvider, coverAt, isCovered,
     get sources() { return [...bySource.keys()]; } };
 }
