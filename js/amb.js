@@ -225,7 +225,8 @@ export function createAmb(deps) {
   fireLight.position.set(2, campY + 1, -2);
   scene.add(fireLight);
 
-  let smokeAcc = 0, chirpAcc = rand(3, 7);
+  let smokeAcc = 0, chirpAcc = rand(3, 7), moteVez = 0;
+  const moteDe = new THREE.Vector3(Infinity, 0, 0);
 
   function update(dt, t) {
     // borboletas vagueiam em volta de uma âncora
@@ -269,11 +270,13 @@ export function createAmb(deps) {
     motes.rotation.y += dt * 0.025;
     // e dentro de casa também não há pólen: o grão sob teto espera embaixo da terra
     const cr = Math.cos(motes.rotation.y), sr = Math.sin(motes.rotation.y);
-    for (let i = 0; i < MOTES; i++) {
+    const aos = motes.position.distanceToSquared(moteDe) > 1 ? 1 : 4;      // um quarto por quadro; quem apareceu noutro lugar, todos
+    moteDe.copy(motes.position);
+    for (let i = aos === 1 ? 0 : moteVez = (moteVez + 1) % 4; i < MOTES; i += aos) {
       const x = motePos[i * 3], z = motePos[i * 3 + 2];
-      motePos[i * 3 + 1] = isCovered(player.pos.x + x * cr + z * sr, player.pos.y + moteAlt[i], player.pos.z + z * cr - x * sr) ? -1e4 : moteAlt[i];
+      const y = isCovered(player.pos.x + x * cr + z * sr, player.pos.y + moteAlt[i], player.pos.z + z * cr - x * sr) ? -1e4 : moteAlt[i];
+      if (motePos[i * 3 + 1] !== y) { motePos[i * 3 + 1] = y; moteGeo.attributes.position.needsUpdate = true; }
     }
-    moteGeo.attributes.position.needsUpdate = true;
     // fogueira tremeluz
     for (let i = 0; i < fireFlames.length; i++) {
       const f = fireFlames[i];

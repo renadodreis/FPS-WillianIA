@@ -113,10 +113,27 @@ describe('Matrizes leves — o jogo', { skip: !CHROME && 'Chrome não encontrado
       return { out, andou };
     }, conferir.toString());
     for (const [k, v] of Object.entries(r.out)) {
-      assert.ok(v.nos > 1000, `${k}: só ${v.nos} nós conferidos`);
+      assert.ok(v.nos > 600, `${k}: só ${v.nos} nós conferidos`);      // eram 2 150 com a reserva escondida dentro
       assert.equal(v.erros, 0, `${k}: ${JSON.stringify(v.fora)}`);
     }
     assert.ok(r.andou > 1, `o carro precisava andar (${r.andou})`);
+  });
+
+  /* Cada item no chão leva as oito versões dele, a arma leva as peças de antes do modelo, o carro a cabine e
+     o motorista: 1 130 nós escondidos eram conferidos a cada quadro, e 565 dos 2 150 se mexem. Reserva
+     escondida se marca com `pularEscondido`; nó vazio de GLB (o barril tinha 25) se poda */
+  it('o que está escondido, ou vazio, não entra na varredura', async () => {
+    const r = await h.play(async () => {
+      const G = window.QA.G, cena = window.QA.MP.scene; for (let i = 0; i < 100 && G.barrisQA.length < 3; i++) await new Promise(f => setTimeout(f, 100)); window.QA.tick(30);
+      const pula = o => o.dorme === true || (o._pulaEscondido === true && !o.visible), out = { nos: 0, escondidos: 0, vazios: 0, quem: {} };
+      const nome = o => { const l = []; for (let p = o; p && p !== cena; p = p.parent) l.unshift(p.name || p.type); return l.slice(0, 5).join('/'); };
+      const temAlgo = o => !o.isGroup && o.type !== 'Object3D' || o.children.some(temAlgo);
+      const desce = (o, visivel) => { out.nos++; const v = visivel && o.visible; if (!v) { out.escondidos++; const n = nome(o).replace(/\d+/g, '#'); out.quem[n] = (out.quem[n] || 0) + 1; } else if (o.parent && o.parent.parent && /Sketchfab|RootNode|fbx/i.test(o.parent.name) && !temAlgo(o)) out.vazios++; for (const c of o.children) if (!pula(c)) desce(c, v); };
+      desce(cena, true); out.quem = Object.entries(out.quem).sort((a, b) => b[1] - a[1]).slice(0, 8); return out;
+    });
+    assert.ok(r.nos > 600, `só ${r.nos} nós varridos: não mediu o jogo`);
+    assert.ok(r.escondidos <= 260, `${r.escondidos} nós escondidos conferidos por quadro: ${JSON.stringify(r.quem)}`);
+    assert.equal(r.vazios, 0, 'nós vazios de modelo');
   });
 
   it('inimigo fora da tela não custa pose; o que entra na tela aparece onde está', async () => {

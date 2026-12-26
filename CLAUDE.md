@@ -690,8 +690,15 @@ servidor e bots ao mesmo tempo.
   js/telhados.js; `plantaDoTelhado`, js/cover.js). Caixa em volta de uma planta
   em L seca o quintal.
 - **Escondido ainda custa.** A varredura de matrizes (js/matrizes.js) visita todo
-  nó da cena: grupo que passa a partida invisível leva `pularEscondido`, e o
-  castelo reserva, que só aparece até o GLB chegar, é 2 malhas (eram 485).
+  nó da cena: reserva que passa a partida invisível leva `pularEscondido`, e nó
+  vazio de GLB se poda (`podar`, js/scenery.js; o barril tinha 25). Eram 1 130
+  nós escondidos por quadro (itens no chão, arma, cabine, cidade caída), e num
+  celular 4 vezes mais lento a praça do morro ia a 48 quadros por segundo; sem
+  eles, 57. `test/matrizes-leves` diz quem voltou. O que um LOD acende depois da
+  varredura nasce com `updateMatrixWorld(true)`.
+- **Consulta à lista de paredes passa pela grade** (`paredesEmVolta`, `collide`,
+  `rayHit`), e à dos inimigos, pelo descarte por lugar (`CORPO`, js/aimassist.js):
+  a pose de quem está longe da reta não se resolve.
 
 ## Fluxo de trabalho (git flow)
 

@@ -1620,7 +1620,7 @@ export function paredesComCidadeDestruida(mundo) {
 const CELULA = 6, RENTE = 0.01, PARALELA = 1e-8;      // m; m de folga da reta; componente abaixo disso é zero
 export function criarConsultaParedes(paredes) {
   let n = -1, ultima, alcance = 2.5;                  // alcance: o maior corpo até aqui (o helicóptero tem 2,3 m de raio)
-  let w, lado, nx, nz, gx, gz, fx, fz, balaDe, balas, corpoDe, corpos;      // célula c: balas[balaDe[c]] a balas[balaDe[c + 1] - 1]
+  let vista = null, volta = 0, w, lado, nx, nz, gx, gz, fx, fz, balaDe, balas, corpoDe, corpos;      // célula c: balas[balaDe[c]] a balas[balaDe[c + 1] - 1]
   function montar() {
     n = paredes.length; ultima = paredes[n - 1]; w = new Float64Array(n * 6);
     gx = gz = Infinity; fx = fz = -Infinity;
@@ -1735,6 +1735,20 @@ export function criarConsultaParedes(paredes) {
     for (; k < fim; k++) { const p = itens[k]; if (o.x > w[p] && o.x < w[p + 1] && o.y > w[p + 2] && o.y < w[p + 3] && o.z > w[p + 4] && o.z < w[p + 5]) return true; }
     return false;
   }
+  /* as paredes de corpo que tocam o retângulo, cada uma uma vez */
+  function emVolta(x0, x1, z0, z1, f) {
+    sincronizar();
+    if (!n) return;
+    const cx = v => Math.max(0, Math.min(nx - 1, Math.floor((v - gx) / lado))), cz = v => Math.max(0, Math.min(nz - 1, Math.floor((v - gz) / lado)));
+    const a = cx(x0), b = cx(x1), d = cz(z1);
+    if (!vista || vista.length < n) vista = new Uint32Array(n);
+    volta++;
+    for (let j = cz(z0); j <= d; j++) for (let i = a, c = j * nx + a; i <= b; i++, c++) for (let k = corpoDe[c], fim = corpoDe[c + 1]; k < fim; k++) {
+      const p = corpos[k], q = p / 6;
+      if (vista[q] === volta || w[p] > x1 || w[p + 1] < x0 || w[p + 4] > z1 || w[p + 5] < z0) continue;
+      vista[q] = volta; f(paredes[q]);
+    }
+  }
   function invalidar() { n = -1; }
-  return { raio, segmentoBloqueado, empurrar, contem, invalidar };
+  return { raio, segmentoBloqueado, empurrar, contem, emVolta, invalidar };
 }

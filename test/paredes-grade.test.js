@@ -73,6 +73,20 @@ describe('a grade das paredes', () => {
     assert.ok(mexeu > 30000 && longe > 50, `${mexeu} corpos empurrados, ${longe} para mais de 6 m`);
   });
 
+  it('as paredes em volta de quem anda são as mesmas da varredura, cada uma uma vez', async () => {
+    let achou = 0, vazio = 0;
+    for (const s of SEMENTES) {
+      const paredes = Par.paredesDoJogo((await mundoReal(s)).mundo), q = Par.criarConsultaParedes(paredes), r = Par.mulberry32(s ^ 13), id = new Map(paredes.map((b, i) => [b, i]));
+      for (let i = 0; i < 4000; i++) {
+        const b = paredes[Math.floor(r() * paredes.length)], x = b.x0 + (r() - 0.5) * 60, z = b.z0 + (r() - 0.5) * 60, m = [0, 0.4, 8, 17][i % 4], l = [];
+        q.emVolta(x - m, x + m, z - m, z + m, p => l.push(id.get(p)));
+        const quer = []; paredes.forEach((p, k) => { if (!p.noCollide && p.x0 <= x + m && p.x1 >= x - m && p.z0 <= z + m && p.z1 >= z - m) quer.push(k); });
+        assert.deepEqual(l.sort((a, b) => a - b), quer, `semente ${s}: em volta de (${x}, ${z}), a ${m} m`); achou += quer.length; if (!quer.length) vazio++;
+      }
+    }
+    assert.ok(achou > 100000 && vazio > 500, `${achou} paredes achadas, ${vazio} lugares sem nenhuma`);
+  });
+
   it('corpo maior que o previsto refaz a grade com a folga dele', async () => {
     const paredes = Par.paredesDoJogo((await mundoReal(424242)).mundo), q = Par.criarConsultaParedes(paredes), r = Par.mulberry32(3);
     for (let i = 0; i < 3000; i++) {

@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepRiggedMesh } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 import { PULSO } from './weaponrig.js';
 import { acabarPano } from './acabamento.js';
 import { fecharGola } from './fpgola.js';
@@ -714,7 +715,9 @@ export function createFpBody(deps) {
       // com o rig no lugar, as mãos-caixa procedurais somem de todas as armas
       for (const gun of deps.arsenal) {
         for (const k of ['handR', 'handL']) {
-          if (gun.parts && gun.parts[k]) gun.parts[k].traverse(o => { if (o.isMesh) o.visible = false; });
+          if (!gun.parts || !gun.parts[k]) continue;
+          gun.parts[k].traverse(o => { if (o.isMesh) o.visible = false; });
+          for (const o of gun.parts[k].children) pularEscondido(o).visible = false;   // os dedos também: eram 48 nós andando com a câmera
         }
       }
     })

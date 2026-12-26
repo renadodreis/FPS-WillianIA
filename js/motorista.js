@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { noSeed } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 import { OLHO, SOL } from './cabines.js';
 
 const FARDA = 0x59613f, FARDA2 = 0x4a5136, COLETE = 0x33372b, LUVA = 0x24272b, SOLA = 0x1a1816, BOTA = 0x2f2822, CASCO = 0x3f4632, VISEIRA = 0x11151a, PELE = 0xb9835a;
@@ -144,7 +145,7 @@ export function criarMotoristas() {
       c.aroQ = new THREE.Quaternion().setFromRotationMatrix(M.extractRotation(c.aroM));
       c.aro0 = c.aroM.clone(); c.noP = aro.no.position.clone();
       c.paraNo = new THREE.Matrix3().setFromMatrix4(M.copy(v.group.matrixWorld).invert().multiply(aro.no.parent.matrixWorld)).invert();
-      raiz.visible = false;
+      pularEscondido(raiz).visible = false;
       v.group.add(raiz);
       return c;
     });

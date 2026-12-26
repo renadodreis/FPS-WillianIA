@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 import { criarPisos } from './pisos.js';
 import { criarDinamica, atritoDaLataria, porParaChoque } from './fisicacarro.js';
 import { criarRastro } from './rastrocarro.js';
@@ -515,7 +516,7 @@ export function createCar(deps) {
       if (!pecas.length) return null;
       // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
       const m = new THREE.Mesh(mergeGeometries(pecas), new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 }));
-      m.visible = false; v.group.add(m);
+      pularEscondido(m).visible = false; v.group.add(m);
       return m;
     };
     if (!v.lentes) v.lentes = { frente: noSeed(() => lado(1, 0xfff2cf)), tras: undefined };

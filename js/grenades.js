@@ -3,6 +3,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
+import { pularEscondido } from './matrizes.js';
 import { origemDoEstilhaco } from './estilhaco.js';
 import * as Explosivo from './explosivo.js';
 const { danoDaExplosao, raioDaExplosao, alvoDoInimigo, distanciaAoCorpo } = Explosivo;
@@ -22,7 +23,7 @@ export function createGrenades(deps) {
     const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.03), gMat);
     pin.position.y = 0.12;
     g.add(body, band, pin);
-    g.visible = false;
+    pularEscondido(g).visible = false;
     scene.add(g);
     pool.push({ g, band, vel: new THREE.Vector3(), fuse: 0, live: false, spin: rand(2, 5) });
   }

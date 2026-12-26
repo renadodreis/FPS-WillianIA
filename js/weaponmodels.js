@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { forjar, temForja } from './armaria.js';
 import { noSeed } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 
 export function createWeaponModels({ arsenal }) {
   /* esconde só a geometria procedural da ARMA — âncoras (mag/pump/bolt) e mãos
@@ -16,7 +17,7 @@ export function createWeaponModels({ arsenal }) {
   function esconderProcedural(gun) {
     const keep = new Set();
     for (const k of ['handL', 'handR']) if (gun.parts[k]) gun.parts[k].traverse(o => keep.add(o));
-    gun.group.traverse(o => { if (o.isMesh && !keep.has(o)) o.visible = false; });
+    gun.group.traverse(o => { if (o.isMesh && !keep.has(o)) pularEscondido(o).visible = false; });
   }
 
   /* o corpo é uma malha, e cada peça que se mexe entra no nó que o jogo já

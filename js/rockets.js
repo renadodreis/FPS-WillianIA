@@ -2,6 +2,7 @@
    FOGUETES da bazuca — projétil físico com rastro de fumaça
    ================================================================ */
 import * as THREE from 'three';
+import { pularEscondido } from './matrizes.js';
 
 /* 60 m/s (era 34): a 34 m/s, com a gravidade de 2,5, o foguete mirado num
    helicóptero a 27 m/s errava por 30 a 78 m e caía 15 m em 120 m de voo.
@@ -25,7 +26,7 @@ export function createRockets(deps) {
     body.rotation.x = Math.PI / 2; m.add(body);
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.13, 8), new THREE.MeshStandardMaterial({ color: 0xc8581e, roughness: 0.4 }));
     tip.rotation.x = -Math.PI / 2; tip.position.z = -0.22; m.add(tip);
-    m.visible = false;
+    pularEscondido(m).visible = false;
     m.userData.__rocket = true; // marcador de leitura p/ QA (trajetória nos testes)
     scene.add(m);
     pool.push({ m, vel: new THREE.Vector3(), live: false, smokeAcc: 0 });

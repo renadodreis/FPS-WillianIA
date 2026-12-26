@@ -25,6 +25,7 @@ import { montadaDe } from './favela.js';
 import { desenharFavela } from './faveladesenho.js';
 import { peleUrbana, mapaVazio, uvDeFachada, U_PISO } from './urbano.js';
 import { CFG } from './config.js';
+import { pularEscondido } from './matrizes.js';
 
 // Altura da porta de FACHADA (moldura/vão recuado/marquise, prédio maciço
 // sem interior) — decoração, sem relação com CityInterior.INT.DOOR_H (porta
@@ -796,8 +797,8 @@ function criarEstruturas(deps, noSeed) {
     const lod = new THREE.LOD();
     lod.name = 'recheioDaParada';
     lod.position.set(r.x, r.y, r.z);
-    lod.addLevel(m, 0); lod.addLevel(new THREE.Object3D(), RECHEIO_PERTO);
-    scene.add(lod);
+    lod.addLevel(pularEscondido(m), 0); lod.addLevel(new THREE.Object3D(), RECHEIO_PERTO);
+    scene.add(lod); lod.updateMatrixWorld(true);   // quem o acende é o desenho, depois da varredura: a matriz já nasce certa
   }
   // O forte antigo continua sendo construído acima, numa fonte separada e
   // sempre oculta (castle.js a recebe como `legacyRoot`). O fallback ativo é
@@ -888,7 +889,7 @@ function criarEstruturas(deps, noSeed) {
 
   /* bala, visada e corpo contra as paredes: a grade de js/paredes.js sobre esta mesma lista,
      que recebe push e splice em jogo (ruínas da cidade, castelo, cofre, QA) */
-  const { raio: rayHit, segmentoBloqueado: segBlocked, empurrar: collide, invalidar: invalidateWallCache } = Paredes.criarConsultaParedes(walls);
+  const { raio: rayHit, segmentoBloqueado: segBlocked, empurrar: collide, emVolta: paredesEmVolta, invalidar: invalidateWallCache } = Paredes.criarConsultaParedes(walls);
 
   /* ============ DESTRUIÇÃO DA CIDADE — módulo fundo, interface pequena ============
      Registro de tudo que é urbano (walls/platforms marcados city:true, corpos
@@ -897,7 +898,7 @@ function criarEstruturas(deps, noSeed) {
      de forma atômica: jogador, bala (rayHit), telhados e física dos veículos. */
   const cityRuins = new THREE.Group();
   cityRuins.name = 'cidadeDestruida';
-  cityRuins.visible = false;
+  pularEscondido(cityRuins).visible = false;
   // colisores simplificados dos escombros (poucos): js/paredes.js, porque o
   // servidor/bots precisam deles quando a cidade cai
   const ruinWalls = mundo.escombros;
@@ -1065,7 +1066,7 @@ function criarEstruturas(deps, noSeed) {
     },
   };
 
-  return { sites, walls, ruinWalls, rayHit, segBlocked, collide, invalidateWallCache,
+  return { sites, walls, ruinWalls, rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache,
     FORT_POS, castle, flames, smokeSpots, towerClearings, cityInteriors, poiMarks, flags, city,
     cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, towerTopY, NEXUS_INTERIOR,
     fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela };

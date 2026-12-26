@@ -97,6 +97,20 @@ describe('o descarte da mira', () => {
     for (const k in medida) assert.ok(medida[k].lado < A.LADO - 0.5 && medida[k].corpo < A.CORPO - 1, `${k} é maior do que a folga do descarte supõe: ${JSON.stringify(medida[k])}`);
   });
 
+  /* a bala usa a mesma folga (js/corpo.js, `naReta`): quem está longe da reta nem resolve a pose */
+  it('o tiro: quem o descarte dispensa a reta não tocava', async t => {
+    R = sorteio(77); const C = (await importar('corpo.js')).criarCorpo(T), lista = (await bichos()).filter(b => b.t.group), o = new T.Vector3(), d = new T.Vector3(), v = new T.Vector3(); let dispensou = 0, tocou = 0;
+    for (let i = 0; i < 12000; i++) {
+      const b = lista[i % lista.length], p = b.t.group.position; p.set(ent(-60, 60), ent(0, 40), ent(-60, 60)); b.mexe();
+      const esf = b.t.hitSpheres().map(s => ({ c: s.c.clone(), r: s.r })), s = um(esf), max = um([0.5, 5, 60, 240]);
+      o.set(p.x + ent(-40, 40), p.y + ent(-20, 20), p.z + ent(-40, 40)); d.copy(s.c).sub(o).add(v.set(ent(-1, 1), ent(-1, 1), ent(-1, 1)).multiplyScalar(um([0, 0.5, 4, 14]))).normalize();
+      const bate = esf.some(q => { v.copy(q.c).sub(o); const k = v.dot(d); return k >= 0 && k <= max && v.lengthSq() - k * k < q.r * q.r; });
+      if (bate) tocou++; if (C.naReta(b.t, o, d, max).length) continue;
+      dispensou++; assert.ok(!bate, `${b.nome}: a reta passa por ele e o descarte o dispensou`);
+    }
+    t.diagnostic(`${dispensou} dispensados, ${tocou} tocados, de 12000 retas`); assert.ok(dispensou > 2000 && tocou > 2000);
+  });
+
   /* a tropa de verdade nos postos dela, de seis lugares e olhando em volta. O tempo é só informação: a máquina tem outras coisas a fazer */
   it('com o morro inteiro vivo, um quadro pergunta a menos de um em cada quatro soldados', async t => {
     const M = await morroReal(), W = await noMorro(M), tropa = W.E.list.filter(x => x.alive), c = M.morro.chefe, conta = { com: 0, sem: 0 }, tempo = { com: 0, sem: 0 }, linhas = [];

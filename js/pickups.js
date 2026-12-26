@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { fuseBody, noSeed } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 import { sorteador } from './mente.js';
 import { COLETES, PENTES, coleteDe, escolher } from './recompensa.js';
 import { cabeDePe, lugaresDeEntrega } from './entrega.js';
@@ -136,7 +137,10 @@ export function createPickups(deps) {
       const p = { root, models, type: 'ammo', live: false, age: 0, q: 0, fixo: !premio, y: 0, puxa: 0 };
       comColete(p); pool.push(p);
     }
-    for (const p of pool) { p.root.scale.setScalar(ESCALA); p.ordem = 0; p.teto = null; p.premio = null; p.disse = false; }
+    for (const p of pool) {
+      p.root.scale.setScalar(ESCALA); p.ordem = 0; p.teto = null; p.premio = null; p.disse = false;
+      pularEscondido(p.root); for (const k in p.models) pularEscondido(p.models[k]);   // cada item leva todas as versões dele: 750 nós
+    }
     /* o facho e o anel de TODOS os itens num comando de desenho só */
     fachos = new THREE.InstancedMesh(geometriaDoFacho(), materialDoFacho(), pool.length + FAROIS);
     fachos.name = 'fachos-de-loot'; fachos.frustumCulled = false; fachos.count = 0; fachos.visible = false;

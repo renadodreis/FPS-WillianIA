@@ -40,6 +40,9 @@ export function installFastSAP(broadphase) {
   const active = []; // índices (na lista ordenada) dos corpos ativos deste passo
 
   broadphase.collisionPairs = function collisionPairs(world, p1, p2) {
+    /* ninguém acordado: par nenhum é possível, e nem ordenar os 2 850 corpos precisa. A lista
+       segue `dirty`, e quem a consultar (o raio da roda) ordena */
+    if (world.bodies.every(isPassive)) return;
     const bodies = this.axisList;
     const N = bodies.length;
     const axisIndex = this.axisIndex;

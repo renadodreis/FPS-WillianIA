@@ -78,6 +78,19 @@ describe('Física leve — a mesma conta do cannon-es', () => {
     assert.ok(bateu > 100 && dormiu > 200, `o mundo do teste precisa bater e dormir (${bateu}, ${dormiu})`);
   });
 
+  it('com todo mundo dormindo a lista não se ordena, e quem acorda bate do mesmo jeito', () => {
+    const { w, soltos } = mundo(7919, true), ordenar = w.broadphase.sortList; let n = 0;
+    w.broadphase.sortList = function () { n++; return ordenar.call(this); };
+    for (let q = 0; q < 240; q++) w.step(1 / 60, 1 / 60, 3);
+    assert.ok(n > 30, `cenário: com gente solta ela só se ordenou ${n} vezes`);
+    for (const b of soltos) b.sleep();              // a esfera do teste rola sem fim
+    n = 0; for (let q = 0; q < 60; q++) w.step(1 / 60, 1 / 60, 3);
+    assert.equal(n, 0, `${n} ordenações em 60 passos com tudo parado`);
+    const b = soltos[0]; b.wakeUp(); b.position.y += 4; b.velocity.set(0, -3, 0); b.aabbNeedsUpdate = true;
+    for (let q = 0; q < 120; q++) w.step(1 / 60, 1 / 60, 3);
+    assert.ok(n > 0 && b.position.y > 0.3 && b.position.y < 9, `quem acordou atravessou o chão: está a ${b.position.y.toFixed(2)} m`);
+  });
+
   /* o raio da roda: a mesma lista de corpos, na mesma ordem, com corpo que entra,
      sai, muda de lugar e cai no meio. A âncora é o `aabbQuery` de fábrica. */
   it('quem está perto do raio é o mesmo de fábrica, e quase ninguém é aberto', () => {

@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
+import { pularEscondido } from './matrizes.js';
 
 /* Onde fica o OLHO de quem dirige, em metros no espaço do grupo do veículo
    (+X é a frente, +Z a direita). Medido nas malhas: teto a 18 cm ou mais da
@@ -354,6 +355,7 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
       c.raiz.add(m);
       return { m, mede, cheio, k: 0 };
     });
+    for (const m of [c.raiz, c.mostrador, ...c.entra, ...c.vidros, ...c.troca.map(t => t[1]), ...c.soPiloto]) if (m) pularEscondido(m);
     return c;
   }
 

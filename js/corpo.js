@@ -21,11 +21,14 @@
    CUSTO: a cobertura é feita uma vez por geometria; na reta, só quem está a
    menos de um corpo dela é transformado.
    ================================================================ */
+import { CORPO } from './aimassist.js';
+
 const GROSSO = 1.45;     // comprimento/largura a partir do qual o pedaço ainda é dividido
 const MIUDO = 0.025;     // m: pedaço menor que isso não vira alvo
 /* tamanho máximo de um pedaço, em fração da altura do bicho: malha única (o
    zumbi e o COLOSSO são assim) dava duas bolas, e a bala acertava o ar ao lado */
 const GRAO = 0.115, GRAO_MIN = 0.18;
+const NINGUEM = [];
 const CHEIO = 1.14, FINO = 1.05;      // raio sobre a meia largura: no tronco as bolas se sobrepõem, no osso não
 
 export function criarCorpo(THREE) {
@@ -124,6 +127,9 @@ export function criarCorpo(THREE) {
   function naReta(alvo, o, d, max = Infinity) {
     const g = alvo.group;
     if (!g || !g.isObject3D || alvo.semCorpo) return alvo.hitSpheres();   // alvo sem desenho: vale o que ele declara
+    /* a pose de quem está longe da reta não se resolve: cada tiro perguntava aos 42 do morro */
+    v.copy(g.position).sub(o);
+    if (v.addScaledVector(d, -Math.max(0, Math.min(v.dot(d), max))).lengthSq() > CORPO * CORPO) return NINGUEM;
     const base = alvo.hitSpheres();
     if (!base.length) return base;
     let topo = -Infinity, pe = g.position.y;

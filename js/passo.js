@@ -48,16 +48,16 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
   // o tronco inclinado tem fatias: só a que está na altura do corpo segura
   const noCorpo = (o, y, h) => o.corpo !== false && !(o.y1 !== undefined && o.corpoAte === undefined && (y >= o.y1 || y + h <= o.y0));
 
+  /* as paredes que tocam o retângulo, pela grade de js/paredes.js (sem ela, uma a uma) */
+  const emVolta = Structures && typeof Structures.paredesEmVolta === 'function' ? Structures.paredesEmVolta : (x0, x1, z0, z1, f) => {
+    for (const b of (Structures && Structures.walls) || nada) if (!b.noCollide && b.x0 <= x1 && b.x1 >= x0 && b.z0 <= z1 && b.z1 >= z0) f(b);
+  };
   function paredesPerto(c, p) {
     const W = (Structures && Structures.walls) || nada;
     const ult = W[W.length - 1];
     if (c.nC === W.length && c.ult === ult && Math.abs(p.x - c.pxC) + Math.abs(p.z - c.pzC) < 3 && Math.abs(p.y - c.pyC) < 1.2) return c.paredes;
     c.nC = W.length; c.ult = ult; c.pxC = p.x; c.pzC = p.z; c.pyC = p.y; c.paredes.length = 0;
-    for (let i = 0; i < W.length; i++) {
-      const b = W[i];
-      if (b.noCollide || b.x0 > p.x + 8 || b.x1 < p.x - 8 || b.z0 > p.z + 8 || b.z1 < p.z - 8 || b.y0 > p.y + 3.4 || b.y1 < p.y - 1.4) continue;
-      c.paredes.push(b);
-    }
+    emVolta(p.x - 8, p.x + 8, p.z - 8, p.z + 8, b => { if (b.y0 <= p.y + 3.4 && b.y1 >= p.y - 1.4) c.paredes.push(b); });
     return c.paredes;
   }
 
@@ -139,13 +139,12 @@ export function criarPasso({ Structures, obstaclesNear = null, heightAt, groundA
     cheio.fill(0); pronto.fill(0); alt.fill(NaN); custo.fill(Infinity); fila.length = 0;
     const faixa = (a, b, o) => [Math.max(0, Math.ceil((a - o) / CEL - 0.5)), Math.min(N - 1, Math.floor((b - o) / CEL - 0.5))];
     const alto = Math.abs(p.y - heightAt(p.x, p.z)) > 1.5;
-    for (const b of (Structures && Structures.walls) || nada) {
-      if (b.noCollide || b.x1 + r < x0 || b.z1 + r < z0 || b.x0 - r > x0 + N * CEL || b.z0 - r > z0 + N * CEL) continue;
+    emVolta(x0 - r, x0 + N * CEL + r, z0 - r, z0 + N * CEL + r, b => {
       const y = alto ? p.y : heightAt(Math.max(b.x0, Math.min(b.x1, p.x)), Math.max(b.z0, Math.min(b.z1, p.z)));
-      if (y + h < b.y0 || y >= b.y1 - 0.12) continue;
+      if (y + h < b.y0 || y >= b.y1 - 0.12) return;
       const [i0, i1] = faixa(b.x0 - r, b.x1 + r, x0), [j0, j1] = faixa(b.z0 - r, b.z1 + r, z0);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cheio[j * N + i] = 1;
-    }
+    });
     const vistos = new Set();
     for (let a = 4; a < N * CEL; a += 8) for (let b = 4; b < N * CEL; b += 8) for (const o of perto(x0 + a, z0 + b)) vistos.add(o);
     for (const o of vistos) {

@@ -86,6 +86,15 @@ export function createScenery() {
     return merged;
   }
 
+  /* fundido, o modelo deixa para trás a árvore de nós do arquivo, sem malha nenhuma: 25 por
+     barril, clonados junto e percorridos a cada quadro */
+  function podar(o) {
+    for (const c of [...o.children]) {
+      podar(c);
+      if (!c.children.length && (c.type === 'Group' || c.type === 'Object3D')) o.remove(c);
+    }
+  }
+
   /* GLB → objeto único no mundo (prédios/props), com materiais originais */
   async function prop(url, { height = 6, yaw = 0 } = {}) {
     const gltf = await cached(url);
@@ -112,6 +121,7 @@ export function createScenery() {
     const b2 = new THREE.Box3().setFromObject(orient);
     orient.position.set(-(b2.min.x + b2.max.x) / 2, -b2.min.y, -(b2.min.z + b2.max.z) / 2);
     const root = new THREE.Group();
+    root.name = url.slice(url.lastIndexOf('/') + 1, -4);        // o do arquivo: os nós dele saem na poda
     root.add(orient);
     const size = b2.getSize(new THREE.Vector3());
     /* ---- FUSÃO POR MATERIAL: o prop chega do GLB em pedaços -------------
@@ -135,6 +145,7 @@ export function createScenery() {
        Roda em `noSeed` (dentro de `fuseBody`): criar geometria e malha
        consome o `Math.random` seedado, e a ordem de consumo é contrato. */
     fuseBody(root);
+    podar(root);
     return { root, size };
   }
 
