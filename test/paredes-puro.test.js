@@ -25,6 +25,7 @@ const Bots = require('../scripts/bots.js');
 const JS = path.join(__dirname, '..', 'js');
 const importar = f => import(url.pathToFileURL(path.join(JS, f)).href);
 
+const DA_LOJA = /^lote#\d+\/(bar|mercadinho|barbearia|farmacia)$/;   // js/mobilia-cidade.js
 async function mundoDe(semente) {
   const P = await importar('paredes.js');
   const t = await Bots.createBotTerrain(semente);
@@ -85,9 +86,16 @@ describe('paredes.js é dado puro', () => {
       return m.paredes.map((w, i) => w.city && (m.origens[i] === 'nexus/mureta' ||
         (m.origens[i] === 'nexus/laje' && Math.abs(w.y1 - y) < 1e-9)));
     };
-    const sa = doSaguao(a).filter((_, i) => a.paredes[i].city), sc = doSaguao(c).filter((_, i) => c.paredes[i].city);
-    const mur = a.origens.filter((_, i) => a.paredes[i].city).map(o => o === 'nexus/mureta');
-    const ca = a.paredes.filter(w => w.city), cc = c.paredes.filter(w => w.city);
+    // EXCEÇÃO da Fase 3, pelo mesmo motivo: as lojas dos térreos (js/mobilia-cidade.js) têm piso
+    // plano 3 cm acima do relevo da sala, degraus na porta até a rua e os móveis em cima do piso;
+    // as três coberturas sobem com o piso (em planta, as mesmas). Elas ficam fora da comparação
+    // de altura, e as caixas da loja (cujo número de degraus é do relevo), fora da lista.
+    const urbana = m => m.paredes.map((w, i) => w.city && !DA_LOJA.test(m.origens[i]));
+    const ua = urbana(a), uc = urbana(c);
+    const sa = doSaguao(a).filter((_, i) => ua[i]), sc = doSaguao(c).filter((_, i) => uc[i]);
+    const mur = a.origens.filter((_, i) => ua[i]).map(o => o === 'nexus/mureta');
+    const cob = a.origens.filter((_, i) => ua[i]).map(o => /\/cobertura$/.test(o));
+    const ca = a.paredes.filter((_, i) => ua[i]), cc = c.paredes.filter((_, i) => uc[i]);
     assert.equal(ca.length, cc.length);
     assert.equal(sa.filter(Boolean).length, 4, 'pré-condição: saguão = laje + soleira + 2 muretas');
     assert.notEqual(a.cidade.gy, c.cidade.gy, 'pré-condição: as duas sementes têm o mesmo gy');
@@ -95,7 +103,7 @@ describe('paredes.js é dado puro', () => {
       assert.equal(sa[i], sc[i], `cidade #${i}: peça do saguão numa semente e não na outra`);
       const planta = mur[i] ? ['x0', 'x1', 'z0'] : ['x0', 'x1', 'z0', 'z1'];
       for (const k of planta) assert.equal(w[k], cc[i][k], `cidade #${i}.${k}`);
-      if (sa[i]) return;
+      if (sa[i] || cob[i]) return;
       for (const k of ['y0', 'y1'])
         assert.ok(Math.abs((w[k] - a.cidade.gy) - (cc[i][k] - c.cidade.gy)) < 1e-9, `cidade #${i}.${k} fora do gy`);
     });
@@ -157,7 +165,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
   it('120 sementes: tudo construído, rampa ≤ 30°, órbita do Golem livre de cidade e de base', async () => {
     const P = await importar('paredes.js');
     const falhas = [];
-    let ms = 0, contagem = null, daEstrada = 0, doMorro = 0, daTorre = 0;
+    let ms = 0, contagem = null, daEstrada = 0, doMorro = 0, daTorre = 0, daLoja = 0;
     for (let s = 0; s < 120; s++) {
       const semente = s === 0 ? 424242 : (Math.imul(s, 2654435761) >>> 0);
       const t = await Bots.createBotTerrain(semente);
@@ -181,7 +189,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
       for (const st of pl.sites) if (st.type !== 'cidade' && t.heightAt(st.x, st.z) < t.WATER_LEVEL + 1.5)
         pb.push(`${st.type} dentro d'água`);
       if (contagem === null) { contagem = m.paredes.length; daEstrada = m.origens.filter(o => o === 'ponte' || o === 'parada').length; doMorro = m.origens.filter(o => o === 'favela').length;
-        daTorre = m.origens.filter(o => o.startsWith('nexus/') || o.startsWith('acabamento/torre')).length; }
+        daTorre = m.origens.filter(o => o.startsWith('nexus/') || o.startsWith('acabamento/torre')).length; daLoja = m.origens.filter(o => DA_LOJA.test(o)).length; }
       if (pb.length) falhas.push(`${semente}: ${pb.join('; ')}`);
     }
     assert.deepEqual(falhas, []);
@@ -211,7 +219,10 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // lote 3, outro no lote 11) e não nascem mais: 11 caixas cada um
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
     // A Torre Nexus (casca, interior e acabamento dela) tem conta própria desde a Fase 2: eram 303 das 1154
-    assert.equal(contagem - daEstrada - doMorro - daTorre, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro e da torre (sem o cofre)');
+    // As quatro lojas dos térreos (js/mobilia-cidade.js, Fase 3) têm conta própria: piso, degraus
+    // da porta e 1 ou 2 caixas por móvel. Os degraus acompanham o relevo, então a conta é desta semente.
+    assert.equal(daLoja, 56, 'a semente 424242 devia ter 56 paredes nas lojas dos térreos');
+    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro e da torre (sem o cofre)');
     // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
     // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,

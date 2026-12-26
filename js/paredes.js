@@ -53,6 +53,7 @@ import { pickVaultInterior } from './secrets-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo, montadaDe } from './favela.js';
 import { pecasDaPonte, paradasDe } from './paradas.js';
+import * as Mobilia from './mobilia-cidade.js';
 
 const TAU = Math.PI * 2;
 
@@ -1255,13 +1256,21 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
 
   const { x: cx, z: cz, gy } = plano.cidade;
   const lotes = CityLayout.LOTS.map((lot, i) => lote(lot, i, cx, cz, gy));
-  const interiores = [];
+  const interiores = [], lojas = [];
   for (const L of lotes) {
     add(caixaDaPeca(L.volume, { city: true }), `lote#${L.idx}`);
     if (!L.interior) continue;
     for (const s of L.interior.paredes) add(caixaDaPeca(s, { city: true }), `lote#${L.idx}/térreo`);
+    /* a loja do térreo (js/mobilia-cidade.js): o piso é plano acima do relevo, e as três
+       coberturas sobem com ele — ficam no lugar, 10 cm abaixo do piso como sempre ficaram */
+    const piso = Mobilia.LOJAS[L.idx] ? Mobilia.pisoDoTerreo(heightAt, { bx: L.bx, bz: L.bz, gy, plan: L.interior.plan }) : null;
+    if (piso) for (const c of L.interior.cobertura) c.y += piso.y - 0.1 - gy;
     for (const c of L.interior.cobertura) add(caixaDaPeca(c, { city: true }), `lote#${L.idx}/cobertura`);
-    interiores.push({ lot: L.lot, bx: L.bx, bz: L.bz, gy, d: L.d, gfH: L.gfH, plan: L.interior.plan });
+    interiores.push({ lot: L.lot, idx: L.idx, bx: L.bx, bz: L.bz, gy, d: L.d, gfH: L.gfH, plan: L.interior.plan });
+    if (!piso) continue;
+    const loja = Mobilia.lojaDoTerreo({ idx: L.idx, bx: L.bx, bz: L.bz, gy, plan: L.interior.plan }, piso, L.interior.cobertura.map(c => caixaDaPeca(c)));
+    for (const b of loja.solidos) add(b, `lote#${L.idx}/${loja.nome}`);
+    lojas.push(loja);
   }
   const casca = cascaNexus(cx, cz, gy);
   for (const b of casca) add(caixaDaPeca(b, { city: true }), 'nexus/casca');
@@ -1286,7 +1295,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
 
   return {
     semente, plano, paredes, origens, pecas,
-    cidade: { cx, cz, gy, lotes, casca, nexus, interiores, acabamento },
+    cidade: { cx, cz, gy, lotes, casca, nexus, interiores, acabamento, lojas },
     castelo,
     escombros: escombrosDaCidade(cx, cz, gy, heightAt),
     cofre: paredeDoCofre(interiores, { x: cx, z: cz }),
