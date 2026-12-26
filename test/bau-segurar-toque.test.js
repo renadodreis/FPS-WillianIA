@@ -31,11 +31,12 @@ describe('guardar no baú com o dedo (844×390)', { skip: !CHROME && 'Chrome nã
       G.Passos.pular();
       window.BAU = {
         por() {
-          s.cheio = false; s.encheEm = Infinity;
+          s.cheio = s.usado = false; s.encheEm = Infinity;   // vazio, e quem chega vem de longe
           const c = G.Interact.chest; c.medkits = c.nades = c.meat = 0;
           Object.assign(G.inventory, { medkits: 3, nades: 3, meat: 2 }); MP.updateInvHUD();
           MP.player.pos.set(s.x + 1.4, MP.groundAt(s.x + 1.4, s.z, 999), s.z); MP.player.vel.set(0, 0, 0); MP.camera.rotation.set(0, 0, 0);
         },
+        voltar() { s.usado = false; },   // ir embora e voltar é de test/usar-apaga.test.js
         ler() {
           const i = G.inventory, p = document.getElementById('prompt'), v = new MP.THREE.Vector3(); MP.camera.getWorldDirection(v);
           return { bolsa: [i.medkits, i.nades, i.meat], aviso: p.style.opacity === '1' ? p.innerText : '', msg: document.getElementById('centerMsg').innerText,
@@ -79,7 +80,8 @@ describe('guardar no baú com o dedo (844×390)', { skip: !CHROME && 'Chrome nã
       assert.deepEqual(g.bolsa, [1, 1, 0], 'segurar não guardou o excedente');
       assert.deepEqual(f.bolsa, [1, 1, 0], 'soltar o dedo pegou de volta o que acabou de guardar');
       assert.equal(f.tecla, false, 'o dedo saiu e a tecla ficou embaixo');
-      assert.match(f.aviso, /PEGAR O QUE GUARDEI/);
+      assert.equal(f.aviso, '', 'guardou e o aviso continua na tela');
+      await play(() => window.BAU.voltar()); await sleep(400); assert.match((await ler()).aviso, /PEGAR O QUE GUARDEI/);
       const p = await play(s => window.TELA.centro(s), sel);
       await d.tap(1, p.x, p.y); await sleep(250);
       assert.deepEqual((await ler()).bolsa, [3, 3, 2], 'o toque não devolveu o que estava guardado');

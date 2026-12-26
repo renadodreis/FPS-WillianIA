@@ -1164,7 +1164,8 @@
     }
     let bausMeus = 0;   // os que EU abri: é o que risca o passo do baú (game.js, lerPassos)
     const pedidos = new Set();   // a resposta deles ainda vem: tocar de novo não é outro pedido
-    function tryOpenCrate() { const c = nearestCrate(); if (c && !pedidos.has(c.key)) pedirBau(c, 2); }
+    let pediuEm = -Infinity;   // o toque apressado, logo depois, não entra no carro ao lado (js/interact.js, MUDO_S)
+    function tryOpenCrate() { const c = nearestCrate(); if (c && !pedidos.has(c.key)) { pediuEm = performance.now(); pedirBau(c, 2); } }
     /* sem resposta em 3 s ela se perdeu, mas o servidor sabe quem abriu e a repete: insiste, esteja o jogador onde estiver */
     function pedirBau(c, vezes) {
       pedidos.add(c.key);
@@ -2225,7 +2226,7 @@
     }, 500);
 
     /* =============== loop principal do BR =============== */
-    let lastT = performance.now(), hudAcc = 0, dmgAcc = 0, promptAcc = 0, crateCullAcc = 0;
+    let lastT = performance.now(), hudAcc = 0, dmgAcc = 0, promptAcc = 0, crateCullAcc = 0, convidava = false;
     function brTick() {
       const nowMs = performance.now();
       const bruto = (nowMs - lastT) / 1000;
@@ -2550,15 +2551,19 @@
          baú ao alcance — a cada quadro, porque a dica logo abaixo tem folga
          de 0,15 s e o botão não pode esperar por ela. Lido pelo game.js
          (`disponivel` do createTouchControls). */
-      window.__BR_bauPerto = S.phase === 'PLAY' && !MP.player.dead && aPe() && !!nearestCrate();
+      const jogando = S.phase === 'PLAY' && !MP.player.dead && aPe(), bau = jogando ? nearestCrate() : null, pediu = jogando && performance.now() - pediuEm < 600;
+      window.__BR_bauPerto = !!bau || pediu;
+      window.__BR_bauPedido = pediu || (!!bau && pedidos.has(bau.key));   // o botão e a dica saem no toque, sem esperar a resposta
+      const convida = window.__BR_bauPerto && !window.__BR_bauPedido;
       /* prompt de baú + HUD (com folga, não a cada frame) */
       promptAcc += dt;
-      if (promptAcc > 0.15) {
+      if (promptAcc > 0.15 || (convidava && !convida)) {
         promptAcc = 0;
         // o `else` vale em toda fase: quem morria ao lado do baú assistia com a dica na tela
-        if (window.__BR_bauPerto) UI.hint(`<b style="color:#ffd76a">${nomeDoControle('use')}</b> — ABRIR BAÚ`);
+        if (convida) UI.hint(`<b style="color:#ffd76a">${nomeDoControle('use')}</b> — ABRIR BAÚ`);
         else if (UI.hintBox.innerHTML.includes('ABRIR BAÚ')) UI.hint('');
       }
+      convidava = convida;
       Baus.andar(dt);
       /* PERF: baú a mais de 260 m nem entra no pipeline. Cadência de 0,5 s, a mesma
          em que se vê se a cidade caiu. */

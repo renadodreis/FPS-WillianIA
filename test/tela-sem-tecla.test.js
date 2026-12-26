@@ -51,7 +51,8 @@ async function passear(h) {
     await sleep(500);
     if (nome === 'baú') {
       await h.play(() => { const I = window.__game.inventory; I.medkits = I.nades = 3; I.meat = 1; });
-      await usar(h); await sleep(900); await usar(h); await sleep(900); await usar(h, 1000); await sleep(700);   // abre · toque: como se guarda · segura: guarda
+      const ir = d => h.play(([x, z, y]) => { const P = window.__MP.player; P.pos.set(x, window.__MP.groundAt(x, z, y + 1.2), z); P.vel.set(0, 0, 0); }, [x + d, z, y]);
+      await usar(h); await sleep(900); await ir(14); await sleep(300); await ir(0); await sleep(500); await usar(h); await sleep(900); await usar(h, 1000); await sleep(700);   // abre · vai e volta · toque: como se guarda · segura: guarda
     } else {
       await usar(h); await sleep(nome === 'helicóptero' ? 1500 : 700);
       if (await h.play(() => window.__game.state.driving || window.__game.state.flying)) { await h.play(() => { const G = window.__game; for (const i of G.Veiculos.itens) if (i.vida > 0) G.Veiculos.aplicarVida(i.id, i.vida * 0.2); }); await sleep(500); await h.play(() => window.__game.tryToggleCar()); }

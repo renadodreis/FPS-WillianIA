@@ -118,22 +118,22 @@ describe('os dedos não se atrapalham (844×390, toque de verdade)', { skip: !CH
     await h.play(() => { const G = window.__game, H = G.Heli.group.position, MP = window.__MP;
       MP.player.pos.set(H.x + 2.5, MP.groundAt(H.x + 2.5, H.z, 999), H.z); MP.player.vel.set(0, 0, 0); G.tryToggleCar(); });
     await sleep(300);
-    const sobe = await onde('.tcBtn[data-act="jump"]');
+    const aviso = await onde('#prompt'), sobe = await onde('.tcBtn[data-act="jump"]');   // a caixa se recolhe em 4 s (js/interact.js)
     await d.down(5, sobe.x, sobe.y); await sleep(2200); await d.up(5); await sleep(300);
     assert.equal((await ler()).voa, true, 'cenário: não decolou');
     const cx = V.width / 2, cy = V.height / 2;
     const anel = grade(cx - 120, cx + 120, cy - 120, cy + 120, 40, 40).filter(([x, y]) => Math.hypot(x - cx, y - cy) <= 122);
-    const aviso = await onde('#prompt'), usar = await onde('.tcBtn[data-act="use"]');
+    const usar = await onde('.tcBtn[data-act="use"]');
     assert.ok(aviso && usar, 'cenário: o aviso de sair do helicóptero e o USAR não estão na tela');
     const pontos = anel.concat([[470, 196], ...[aviso, usar].map(c => [Math.round(c.x), Math.round(c.y)])], grade(V.width / 2 + 40, V.width - 10, 20, V.height - 10, 74, 62));
     const r = await varrer(pontos, ['voa']);
     t.diagnostic(`${pontos.length} pontos, menor giro ${r.menor.toFixed(1)}°`);
     assert.deepEqual(r.falhas, [], `arrasto voando que fez outra coisa:\n${r.falhas.join('\n')}`);
-    /* o avesso: o mesmo aviso, tocado sem arrastar, tira do helicóptero */
+    /* o avesso: o mesmo botão, tocado sem arrastar, tira do helicóptero */
     await h.play(() => window.GEST.arrumar());
-    const p = await onde('#prompt');
+    const p = await onde('.tcBtn[data-act="use"]');
     await d.tap(6, p.x, p.y); await sleep(500);
-    assert.equal((await ler()).voa, false, 'tocar SAIR DO HELICÓPTERO não tirou o piloto');
+    assert.equal((await ler()).voa, false, 'tocar SAIR não tirou o piloto');
     await sleep(300);
   });
 
@@ -296,13 +296,13 @@ describe('os dedos não se atrapalham (844×390, toque de verdade)', { skip: !CH
   });
 
   it('USAR: ação de toque sai ao SOLTAR; ação de SEGURAR (guardar no baú) desce com o dedo e sobe com ele', async () => {
-    /* no baú da praça: usar de novo ali só guarda e devolve o que sobra */
+    /* num baú já aberto, de bolsa cheia: o toque curto só diz como se guarda, e o aviso fica */
     await h.play(() => { window.GEST.arrumar(); const G = window.__game, P = window.__MP.player, b = G.Structures.chestSpots[G.Structures.chestSpots.length - 1];
+      b.cheio = b.usado = false; b.encheEm = Infinity; G.inventory.medkits = G.inventory.medkitsMax;
       P.pos.set(b.x + 1.4, window.__MP.groundAt(b.x + 1.4, b.z, 999), b.z); P.vel.set(0, 0, 0); window.__tec = [];
       for (const t of ['keydown', 'keyup']) window.addEventListener(t, e => { if (e.code === 'KeyE') window.__tec.push(t); }, true); });
     await sleep(500);
     const a0 = await onde('#prompt'); assert.ok(a0, 'cenário: o aviso do baú não acendeu');
-    await d.tap(8, a0.x, a0.y); await sleep(900); await h.play(() => window.__tec.splice(0));   // abre: daqui em diante o aviso não muda
     const tec = () => h.play(() => window.__tec.splice(0));
     const marca = on => h.play(on => document.getElementById('prompt').classList.toggle('segurar', on), on);
     for (const [nome, sel] of [['aviso', '#prompt'], ['botão', '.tcBtn[data-act="use"]']]) {

@@ -293,6 +293,7 @@ export function createXrInteract({
         const y = pisoDe(s, heightAt);   // no relevo, a marca do baú do morro ficava 4 m embaixo da casa
         if (Math.hypot(P.x - s.x, P.y - y, P.z - s.z) >= OLHAR_LONGE) continue;
         const v = verboDoBau(s);
+        if (!v) continue;   // já usado, ou sem nada a fazer nele
         baus.push({ id: 'bau', txt: v.txt, leitura: !!v.leitura, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) && vale('bau') });
       }
       if (baus.length) fora.push(baus);

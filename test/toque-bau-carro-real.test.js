@@ -441,7 +441,7 @@ describe('SOLO no celular pelo caminho real — menu por toque, analógico até 
 
   /* o complementar do conserto: no SOLO o baú de guardar É o baú, e continua
      desenhado e usável — esconder no BR não pode apagá-lo aqui */
-  it('dado o baú desenhado mais perto do jogador no solo, então o USAR aparece e guardar/retirar responde', async () => {
+  it('dado o baú desenhado mais perto do jogador no solo, então o USAR aparece, abre, e sai da tela depois de usado', async () => {
     const bau = await h.play(() => {
       const T = window.__TR, P = window.__MP.player.pos;
       let best = null, bd = Infinity;
@@ -458,17 +458,15 @@ describe('SOLO no celular pelo caminho real — menu por toque, analógico até 
     const u = await h.play(() => window.__TR.centro(window.__TR.btn('use')));
     await dedos.tap(24, u.x, u.y);
     await sleep(1500);
-    /* o primeiro toque ABRE (a tampa sobe e o que havia dentro vem para a mão); o segundo é o de guardar */
+    /* o toque ABRE (a tampa sobe e o que havia dentro vem para a mão), e o botão não fica convidando para mais nada: pedido do dono, 26/12 */
     const abriu = await h.play(b => window.__game.Structures.chestSpots.some(s => Math.hypot(s.x - b.x, s.z - b.z) < 0.1 && !s.cheio && s.arte.lid.rotation.x < -1), bau);
     assert.ok(abriu, 'tocou o USAR ao lado do baú cheio e ele não abriu');
-    await dedos.tap(25, u.x, u.y);
-    await sleep(300);
-    const msg = await h.play(() => document.getElementById('centerMsg').textContent);
+    const depois = await h.play(() => window.__TR.naTela('use'));
     console.log(`  [solo] ${bau.total} baús desenhados; chegou a ${chegou.d.toFixed(2)} m do mais perto; ` +
-      `USAR ${usar ? 'na tela' : 'FORA'}; aviso: "${msg}"`);
+      `USAR ${usar ? 'na tela' : 'FORA'}; depois de usado, ${depois ? 'NA TELA' : 'fora'}`);
     assert.ok(chegou.d < 2.0, `o analógico não levou o jogador ao baú (${chegou.d.toFixed(2)} m)`);
-    assert.equal(usar, true, 'no solo, ao lado do baú de guardar, o USAR não está na tela');
-    assert.match(msg, /^Baú:/, `tocou o USAR ao lado do baú do solo e ele não respondeu ("${msg}")`);
+    assert.equal(usar, true, 'no solo, ao lado do baú, o USAR não está na tela');
+    assert.equal(depois, false, 'o baú já foi aberto e o USAR continua na tela');
   });
 
   it('dado o solo, então nenhum erro de página apareceu', () => {

@@ -1089,6 +1089,9 @@
   .nm { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tcBtn .rt { pointer-events: none; font-size: clamp(9px, 2.3vmin, 14px); letter-spacing: .08em; }
   .tcBtn[data-act="use"], .tcBtn[data-act="inv"] { flex-direction: column; gap: 3px; }
+  /* no veículo o mesmo botão é o de sair, e o nome diz isso: a caixa do meio da tela se recolhe em 4 s (js/interact.js) */
+  .tcBtn .sai, html:is(.dirige, .voa) .tcBtn[data-act="use"] .rt:not(.sai) { display: none; }
+  html:is(.dirige, .voa) .tcBtn .sai { display: inline; }
   .tcBtn[data-act="use"] .ic, .tcBtn[data-act="inv"] .ic { width: 44%; height: 44%; }
   .tcBtn[data-act="ads"] { gap: 8px; }
   .tcBtn[data-act="ads"] .ic { width: auto; height: 52%; aspect-ratio: 1; }

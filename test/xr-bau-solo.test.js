@@ -58,7 +58,9 @@ function cena(bau, d, dy = 0, { carro = 0, heli = 0 } = {}) {
     }
   }
   quadros(0.1);
-  return { spot, quadros, falas, inventory, entrou, apontar(p) { mao.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(mao.position, p, new THREE.Vector3(0, 1, 0))); }, buggy, Heli, bolsa: () => [inventory.medkits, inventory.nades, inventory.meat], alvo: () => M.estado().alvo, encostar() { mao.position.copy(spot.mesh.position).setY(spot.mesh.position.y + 0.4); } };
+  /* 12 m para longe, e de volta ao mesmo lugar */
+  const voltar = () => { player.pos.z += 12; quadros(0.1); player.pos.z -= 12; quadros(0.7); };
+  return { spot, quadros, voltar, guardados: J.chest, falas, inventory, entrou, apontar(p) { mao.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(mao.position, p, new THREE.Vector3(0, 1, 0))); }, buggy, Heli, bolsa: () => [inventory.medkits, inventory.nades, inventory.meat], alvo: () => M.estado().alvo, encostar() { mao.position.copy(spot.mesh.position).setY(spot.mesh.position.y + 0.4); } };
 }
 
 describe('o baú do morro abre pela mão', () => {
@@ -99,23 +101,36 @@ describe('o letreiro do headset é o que o X faz', () => {
 
 describe('guardar no baú é segurar, no headset também', () => {
   const praca = { x: 5, z: 0.5 };
-  it('dois toques no X abrem e só explicam; segurar 0,6 s guarda, e o toque devolve', () => {
-    const c = cena(praca, 1.2);
-    c.quadros(0.1, { x: true }); c.quadros(0.2); assert.equal(c.spot.cheio, false, 'o primeiro toque não abriu');
-    assert.equal(c.alvo().txt, 'GUARDAR ITENS NO BAÚ', 'o letreiro não diz o que o X faz');
-    c.quadros(0.1, { x: true }); c.quadros(0.2);
-    assert.deepEqual(c.bolsa(), [3, 4, 2], 'o segundo toque tirou itens da bolsa');
+  /* usado, ele se cala até quem usou ir embora e voltar (dono, 26/12: "o botão usar continua na tela") */
+  it('usado, o letreiro some; de volta, o toque só explica, segurar 0,6 s guarda, e o toque devolve', () => {
+    const c = cena(praca, 1.2), calado = oque => { assert.equal(c.alvo(), null, `${oque}, e o letreiro continua`); const b = c.bolsa(); c.quadros(0.8, { x: true }); c.quadros(0.8); assert.deepEqual(c.bolsa(), b, `${oque}: outro aperto mexeu na bolsa`); assert.equal(c.alvo(), null, `${oque}: o letreiro voltou sozinho`); };
+    c.quadros(0.1, { x: true }); c.quadros(0.2); assert.equal(c.spot.cheio, false, 'o primeiro toque não abriu'); calado('aberto');
+    c.voltar(); assert.equal(c.alvo().txt, 'GUARDAR ITENS NO BAÚ', 'o letreiro não diz o que o X faz');
+    c.quadros(0.1, { x: true }); c.quadros(0.2); assert.deepEqual(c.bolsa(), [3, 4, 2], 'o toque tirou itens da bolsa');
     assert.match(c.falas.at(-1), /segure X/, `no headset ele disse "${c.falas.at(-1)}"`);
-    c.quadros(0.8, { x: true }); c.quadros(0.1); assert.deepEqual(c.bolsa(), [1, 1, 0], 'segurar não guardou');
-    assert.equal(c.alvo().txt, 'PEGAR O QUE GUARDEI');
-    c.quadros(0.1, { x: true }); c.quadros(0.1); assert.deepEqual(c.bolsa(), [3, 4, 2]);
+    c.quadros(0.8, { x: true }); c.quadros(0.1); assert.deepEqual(c.bolsa(), [1, 1, 0], 'segurar não guardou'); calado('guardado');
+    c.voltar(); assert.equal(c.alvo().txt, 'PEGAR O QUE GUARDEI');
+    c.quadros(0.1, { x: true }); c.quadros(0.1); assert.deepEqual(c.bolsa(), [3, 4, 2]); calado('devolvido');
+  });
+  it('vazio, ele só convida quem tem o que fazer ali: bolsa cheia de alguma coisa, ou algo guardado que caiba', () => {
+    const c = cena(praca, 1.2); c.quadros(0.1, { x: true });
+    for (const [bolsa, guardado, txt] of [[[2, 4, 4], [0, 0, 0], null], [[3, 0, 0], [0, 0, 0], 'GUARDAR ITENS NO BAÚ'], [[0, 5, 0], [0, 0, 0], 'GUARDAR ITENS NO BAÚ'], [[0, 0, 5], [0, 0, 0], 'GUARDAR ITENS NO BAÚ'],
+      [[2, 4, 4], [1, 0, 0], 'PEGAR O QUE GUARDEI'], [[3, 4, 0], [2, 0, 0], 'GUARDAR ITENS NO BAÚ'], [[3, 5, 5], [0, 1, 0], 'GUARDAR ITENS NO BAÚ']]) {
+      [c.inventory.medkits, c.inventory.nades, c.inventory.meat] = bolsa; [c.guardados.medkits, c.guardados.nades, c.guardados.meat] = guardado;
+      c.voltar(); assert.equal(c.alvo() && c.alvo().txt, txt, `bolsa ${bolsa}, no baú ${guardado}`);
+    }
+  });
+  it('o segundo toque, apressado, não entra no carro ao lado; 0,6 s depois o convite é dele', () => {
+    const c = cena(praca, 1.2, 0, { carro: 3 }); c.quadros(0.1, { x: true }); assert.equal(c.spot.cheio, false, 'cenário: não abriu');
+    c.quadros(0.15); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 0, 'abriu o baú e o segundo toque entrou no carro');
+    c.quadros(0.6); assert.equal(c.alvo().txt, 'ENTRAR — BUGGY'); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 1);
   });
   it('com a mão: o aperto que abre não guarda, o aperto curto não guarda, segurar guarda', () => {
     for (const encosta of [true, false]) {
       const c = cena(praca, 1.2), onde = encosta ? 'encostada' : 'apontada';
       if (encosta) c.encostar();
       c.quadros(1.5, { grip: true }); c.quadros(0.2); assert.equal(c.spot.cheio, false, `mão ${onde}: não abriu`);
-      assert.deepEqual(c.bolsa(), [3, 4, 2], `mão ${onde}: o aperto que abriu guardou`);
+      assert.deepEqual(c.bolsa(), [3, 4, 2], `mão ${onde}: o aperto que abriu guardou`); c.voltar();
       c.quadros(0.4, { grip: true }); c.quadros(0.2); assert.deepEqual(c.bolsa(), [3, 4, 2], `mão ${onde}: 0,4 s guardou`);
       c.quadros(0.8, { grip: true }); c.quadros(0.2); assert.deepEqual(c.bolsa(), [1, 1, 0], `mão ${onde}: segurar não guardou`);
     }

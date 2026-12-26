@@ -28,6 +28,7 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
         prompt: () => (document.getElementById('prompt').style.opacity === '1' ? document.getElementById('prompt').textContent.trim() : ''),
         msg: () => document.getElementById('centerMsg').textContent,
         /* ao lado do baú da praça do spawn, longe de carro e de atração */
+        embora: () => { const s = window.B.bau; for (let i = 0; i < 3; i++) { P.pos.set(s.x + 14, G.groundAt(s.x + 14, s.z, 999), s.z); P.vel.set(0, 0, 0); Q.tick(1); } for (let i = 0; i < 3; i++) { window.B.ir(); Q.tick(1); } },
         ir: (dy = 0) => { const s = window.B.bau; P.pos.set(s.x + 1.1, s.mesh.position.y + dy, s.z + 0.6); P.vel.set(0, 0, 0); },
         /* segura E por `seg` segundos de jogo, sem deixar a física levar o jogador */
         segurar: (seg, dy = 0) => { window.B.tecla('keydown'); for (let i = 0, n = Math.round(seg * 60); i < n; i++) { window.B.ir(dy); Q.tick(1); } window.B.tecla('keyup'); window.B.ir(dy); Q.tick(1); },
@@ -98,25 +99,28 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
     assert.deepEqual(fim, [-1.15, false], 'saqueado, ele ainda parece cheio');
   });
 
-  it('quem abre e segura, ou aperta E de novo, não perde nada; guardar é segurar 0,6 s', async () => {
+  it('quem abre e segura, ou aperta E de novo, não perde nada e o aviso some; de volta, guardar é segurar 0,6 s', async () => {
     const r = await h.play(() => {
       const G = window.QA.G, Q = window.QA, I = G.inventory, s = window.B.bau, out = {};
       G.Interact.recomecar();
       I.medkits = I.medkitsMax; I.nades = I.nadesMax; I.meat = 2; window.B.ir(); Q.tick(2);
       const antes = window.B.bolsa();
       window.B.segurar(1.5); out.seguroAbrindo = window.B.bolsa().map((n, i) => n - antes[i]); out.abriu = !s.cheio;
-      window.B.ir(); Q.tick(2); out.aviso = window.B.prompt();
-      const b0 = window.B.bolsa(); G.Tela.limpar();
+      const b0 = window.B.bolsa(), calado = () => { let n = 0; for (let i = 0; i < 90; i++) { window.B.ir(); if (i === 50) { window.B.tecla('keydown'); window.B.tecla('keyup'); } Q.tick(1); if (window.B.prompt()) n++; } return n; };
+      out.usado = calado(); out.usadoBolsa = window.B.bolsa().map((n, i) => n - b0[i]);
+      window.B.embora(); out.aviso = window.B.prompt(); G.Tela.limpar();
       window.B.tecla('keydown'); window.B.tecla('keyup'); window.B.ir(); Q.tick(1); out.toque = window.B.bolsa().map((n, i) => n - b0[i]); out.msg = window.B.msg();
       window.B.segurar(0.3); out.meio = window.B.bolsa().map((n, i) => n - b0[i]);
       window.B.segurar(0.8); out.guardou = window.B.bolsa(); out.b0 = b0;
-      window.B.ir(); Q.tick(2); out.aviso2 = window.B.prompt();
+      out.guardado = calado(); window.B.embora(); out.aviso2 = window.B.prompt();
       window.B.tecla('keydown'); window.B.tecla('keyup'); window.B.ir(); Q.tick(1); out.voltou = window.B.bolsa();
       return out;
     });
     console.log('      ' + JSON.stringify(r));
     assert.ok(r.abriu, 'cenário: o baú não abriu');
-    for (const [nome, d] of [['abrir segurando E', r.seguroAbrindo], ['o segundo toque', r.toque], ['segurar 0,3 s', r.meio]])
+    /* "o botão usar continua na tela" (dono, 26/12): usado, ele só volta para quem foi embora e voltou */
+    assert.deepEqual([r.usado, r.guardado], [0, 0], 'quadros com o aviso na tela depois de abrir, e depois de guardar');
+    for (const [nome, d] of [['abrir segurando E', r.seguroAbrindo], ['E no baú já usado', r.usadoBolsa], ['o toque de quem voltou', r.toque], ['segurar 0,3 s', r.meio]])
       assert.ok(d.every(n => n >= 0), `${nome} tirou itens da bolsa: ${d}`);
     assert.match(r.aviso, /GUARDAR ITENS/); assert.match(r.msg, /^Baú: segure/);
     assert.deepEqual(r.guardou, [1, 1, 0], 'segurar não guardou o que sobra');

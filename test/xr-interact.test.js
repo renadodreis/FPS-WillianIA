@@ -77,7 +77,8 @@ function instalarFerramentas() {
     const p = MP.player.pos;
     const sp = G.Structures.chestSpots;
     const d = distancia === undefined ? 1.5 : distancia;
-    for (const s of sp) { s.cheio = false; s.encheEm = Infinity; }   // já abertos: aqui se mede o baú de GUARDAR
+    for (const s of sp) { s.cheio = s.usado = false; s.encheEm = Infinity; }   // já abertos: aqui se mede o baú de GUARDAR,
+    G.inventory.medkits = G.inventory.medkitsMax;                              // que só convida quem chega de bolsa cheia
     sp[0].x = p.x - d; sp[0].z = p.z;
     sp[1 % sp.length].x = p.x + d; sp[1 % sp.length].z = p.z;
     return {

@@ -64,6 +64,12 @@ export const BAU_CHEIO_S = 300;   // o baú do solo se enche de novo: a segunda 
 /* Guardar é SEGURAR. O segundo aperto tirava itens da bolsa de quem só queria
    pegar tudo depressa (medido: granadas 3 → 1 e kits 2 → 1). */
 export const SEGURAR_S = 0.6;
+/* USOU, APAGOU ("usar um baú... e o botão usar continua na tela", dono, 26/12). O que se
+   acabou de usar sai da tela na hora, e por MUDO_S nada convida: sem isso o segundo toque,
+   apressado, entrava no carro ao lado do baú. O baú já usado só volta a convidar quem foi
+   embora (mais longe do que o headset marca) e voltou. */
+const MUDO_S = 0.6, FOI_EMBORA_M = 10;
+const LER_S = 4;   // no celular, a caixa que ensina a sair do veículo: depois fica só o botão SAIR
 /* A régua do baú, uma só: o marcador do headset (js/xr/xrinteract.js) promete o que
    esta aceita. A altura é a do PISO: baú dentro de casa traz a cota dela em `y`. */
 export const ALCANCE_BAU = 2.4;
@@ -118,7 +124,7 @@ export function createInteract(deps) {
        o veículo (desnível e visada, js/veiculos.js `alcanca`). Sem eles: a ordem de sempre, e a distância */
     olho = null, alcancaVeiculo = () => true,
     // como se chama o controle de usar no aparelho que está na mão: a tecla que o jogador escolheu, o botão da tela, o do Touch
-    usar = () => 'E' } = deps;
+    usar = () => 'E', toque = false } = deps;
   const pisoDoBau = s => pisoDe(s, heightAt);
   const mundo = { groundAt, heightAt, collide: Structures.collide, obstaclesNear, WATER_LEVEL };
   for (const s of Structures.chestSpots) {
@@ -137,7 +143,7 @@ export function createInteract(deps) {
        destacado no MUNDO (não há centro de tela onde pendurar dica), e sem a
        referência só dava pra marcar o ponto no chão, não o baú. */
     s.mesh = group; s.arte = { lid, glow, loot };
-    s.cheio = true; s.abriuEm = -1;
+    s.cheio = true; s.abriuEm = -1; s.usado = false;
   }
   const assentar = () => assentarBaus(scene, Structures.chestSpots.map(s => ({ x: s.x, y: pisoDoBau(s), z: s.z, group: s.mesh })), groundAt);
   assentar();
@@ -153,7 +159,7 @@ export function createInteract(deps) {
   const acender = s => { if (Pickups && Pickups.farol) Pickups.farol(s, s.cheio && !modoBR && !s.fechado ? s.mesh.position : null, FACHO_M); };
   /* cheio, fechado e aceso; vazio, de tampa aberta e apagado, como o do BR */
   function porCheio(s, cheio) {
-    s.cheio = cheio; s.abriuEm = -1;
+    s.cheio = cheio; s.abriuEm = -1; if (cheio) s.usado = false;
     s.arte.lid.rotation.x = cheio ? 0 : TAMPA_ABERTA; s.arte.loot.visible = cheio; s.arte.glow.emissiveIntensity = cheio ? BRILHO.CHEIO : BRILHO.VAZIO;
     acender(s);
   }
@@ -168,7 +174,7 @@ export function createInteract(deps) {
     }
   }
   function abrirBau(s) {
-    s.cheio = false; s.abriuEm = agora; s.encheEm = s.saque ? Infinity : agora + BAU_CHEIO_S; acender(s);
+    s.cheio = false; s.usado = true; s.abriuEm = agora; s.encheEm = s.saque ? Infinity : agora + BAU_CHEIO_S; acender(s);
     SFX.unlock();
     /* prêmio de quem dominou o morro: um por conquista, e não um a cada cinco minutos */
     if (s.saque) { Pickups.entregar({ fonte: 'bau', x: s.x, y: pisoDoBau(s), z: s.z, ...s.saque() }); return; }
@@ -183,47 +189,34 @@ export function createInteract(deps) {
   function encherBaus() {
     for (const s of Structures.chestSpots) {
       if (!s.cheio && agora >= s.encheEm) porCheio(s, true);
+      if (s.usado && Math.hypot(player.pos.x - s.x, player.pos.z - s.z) > FOI_EMBORA_M) s.usado = false;
       const fechado = !!tranca(s);
       if (fechado !== !!s.fechado) { s.fechado = fechado; acender(s); }   // o facho dele acende quando o morro cai
     }
   }
-  function recomecar() { for (const s of Structures.chestSpots) porCheio(s, true); chest.medkits = chest.nades = chest.meat = 0; }
+  function recomecar() { for (const s of Structures.chestSpots) porCheio(s, true); chest.medkits = chest.nades = chest.meat = 0; mudoAte = -1; }
   const chest = { medkits: 0, nades: 0, meat: 0 };
 
-  const guardado = () => chest.medkits + chest.nades + chest.meat;
-  const sobra = () => Math.max(0, inventory.medkits - 1) + Math.max(0, inventory.nades - 1) + inventory.meat;
-  /* o toque simples no baú vazio não mexe na bolsa: diz como se guarda */
-  function comoGuardar(s) {
-    const min = Math.ceil((s.encheEm - agora) / 60);
-    centerMsg(sobra() ? `Baú: segure ${usar()} para guardar o que sobra` : `Baú: vazio${min > 0 && min < 99 ? ` · enche de novo em ${min} min` : ''}`, 1600, RESPOSTA);
+  const ITENS = [['medkits', 'medkitsMax', 1], ['nades', 'nadesMax', 1], ['meat', 'meatMax', 0]];   // item, teto da bolsa, quantos ficam nela ao guardar
+  const cabe = ([k, max]) => Math.min(inventory[max] - inventory[k], chest[k]), sobra = ([k, , fica]) => Math.max(0, inventory[k] - fica);
+  function mover(s, quanto, sinal, txt) {
+    for (const i of ITENS) { const n = quanto(i) * sinal; inventory[i[0]] += n; chest[i[0]] -= n; }
+    s.usado = true; SFX.pickup(); updateInvHUD(); centerMsg(txt, 1600, RESPOSTA);
   }
-  function chestSwap() {
-    if (guardado() > 0) {
-      const tm = Math.min(inventory.medkitsMax - inventory.medkits, chest.medkits);
-      inventory.medkits += tm; chest.medkits -= tm;
-      const tn = Math.min(inventory.nadesMax - inventory.nades, chest.nades);
-      inventory.nades += tn; chest.nades -= tn;
-      const tc = Math.min(inventory.meatMax - inventory.meat, chest.meat);
-      inventory.meat += tc; chest.meat -= tc;
-      centerMsg('Baú: itens retirados', 1300, RESPOSTA);
-    } else if (!sobra()) { centerMsg('Baú: nada sobrando para guardar', 1300, RESPOSTA); return; }
-    else {
-      const dm = Math.max(0, inventory.medkits - 1); chest.medkits += dm; inventory.medkits -= dm;
-      const dn = Math.max(0, inventory.nades - 1); chest.nades += dn; inventory.nades -= dn;
-      chest.meat += inventory.meat; inventory.meat = 0;
-      centerMsg('Baú: excedente guardado (mantém 1 de cada)', 1600, RESPOSTA);
-    }
-    SFX.pickup();
-    updateInvHUD();
-  }
+  const pegar = s => mover(s, cabe, 1, 'Baú: itens retirados'), guardar = s => mover(s, sobra, -1, 'Baú: excedente guardado (mantém 1 de cada)');
+  /* o toque simples não mexe na bolsa: diz como se guarda */
+  const comoGuardar = () => centerMsg(`Baú: segure ${usar()} para guardar o que sobra`, 1600, RESPOSTA);
   /* o que o aperto faz neste baú; o letreiro do headset lê daqui. `leitura`: não há o que
-     apertar. "ABRIR BAÚ" num baú trancado chamava para ele no meio da luta com o chefe */
+     apertar. "ABRIR BAÚ" num baú trancado chamava para ele no meio da luta com o chefe.
+     `null`: nada a fazer aqui. Guardar só serve a quem está com a bolsa cheia de alguma coisa */
   function verboDoBau(s) {
     const porque = s.cheio && tranca(s);
     if (porque) return { txt: porque, fn: dizerTrancado, leitura: true };
     if (s.cheio && Pickups) return { txt: 'ABRIR BAÚ', fn: () => abrirBau(s) };
-    if (guardado() > 0) return { txt: 'PEGAR O QUE GUARDEI', fn: chestSwap };
-    return { txt: 'GUARDAR ITENS NO BAÚ', fn: chestSwap, segurar: SEGURAR_S, toque: () => comoGuardar(s) };
+    if (s.usado) return null;
+    if (ITENS.some(i => cabe(i) > 0)) return { txt: 'PEGAR O QUE GUARDEI', fn: () => pegar(s) };
+    if (ITENS.some(([k, max]) => inventory[k] >= inventory[max])) return { txt: 'GUARDAR ITENS NO BAÚ', fn: () => guardar(s), segurar: SEGURAR_S, toque: comoGuardar };
+    return null;
   }
   /* `Vector3` não é `Object3D` nem `BufferGeometry`: clonar aqui não gasta
      número do `Math.random` seedado, e a ordem de consumo do worldgen fica
@@ -239,11 +232,11 @@ export function createInteract(deps) {
   /* os candidatos do aperto, reaproveitados de quadro em quadro */
   const cands = [0, 1, 2, 3, 4].map(() => ({ x: 0, y: 0, z: 0, caixa: false, ang: 0, alvo: '', spot: null, acao: null }));
   const _d = player.pos.clone();
-  const AC = { bazuca: { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) }, heli: { txt: 'PILOTAR HELICÓPTERO', fn: () => tryToggleCar() },
-    sairHeli: { txt: 'SAIR DO HELICÓPTERO', fn: () => Heli.exit() }, sairCarro: { txt: 'SAIR DO VEÍCULO', fn: () => tryToggleCar() } };
+  const AC = { bazuca: { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) }, heli: { txt: 'PILOTAR HELICÓPTERO', fn: () => tryToggleCar(), veiculo: true },
+    sairHeli: { txt: 'SAIR DO HELICÓPTERO', fn: () => Heli.exit(), veiculo: true, sair: true }, sairCarro: { txt: 'SAIR DO VEÍCULO', fn: () => tryToggleCar(), veiculo: true, sair: true } };
   const entrarNo = new Map();
-  const entrar = v => { let a = entrarNo.get(v); if (!a) entrarNo.set(v, a = { txt: 'ENTRAR — ' + v.cfg.name, fn: () => tryToggleCar() }); return a; };
-  let escolhido = null;
+  const entrar = v => { let a = entrarNo.get(v); if (!a) entrarNo.set(v, a = { txt: 'ENTRAR — ' + v.cfg.name, fn: () => tryToggleCar(), veiculo: true }); return a; };
+  let escolhido = null, mudoAte = -1;
   function poe(n, alvo, x, y, z, caixa, acao, spot = null) {
     const c = cands[n];
     c.alvo = alvo; c.x = x; c.y = y; c.z = z; c.caixa = caixa; c.acao = acao; c.spot = spot;
@@ -253,6 +246,7 @@ export function createInteract(deps) {
     escolhido = null;
     if (state.flying) return AC.sairHeli;
     if (state.driving) return AC.sairCarro;
+    if (agora < mudoAte) return null;
     /* UMA leitura da régua por frame, e ela vale para TODOS os alvos: dois
        pontos de medida diferentes fariam o aviso citar um alvo e a ação
        resolver outro. */
@@ -275,7 +269,10 @@ export function createInteract(deps) {
       const bz = Structures.bazookaSpot;
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
         n = poe(n, 'bazuca', bz.x, bz.y + 0.5, bz.z, true, AC.bazuca);
-      for (const s of Structures.chestSpots) if (alcancaBau(P, s, pisoDoBau(s))) { const y = pisoDoBau(s); n = poe(n, 'bau', s.x, y + 0.4, s.z, true, null, s); break; }
+      for (const s of Structures.chestSpots) {
+        const y = pisoDoBau(s), v = alcancaBau(P, s, y) && verboDoBau(s);
+        if (v) { n = poe(n, 'bau', s.x, y + 0.4, s.z, true, v, s); break; }
+      }
     }
     /* em chamas (5 s até explodir) nenhum dos dois convida: a tela dizia "SAIA!" e, logo embaixo, "ENTRAR".
        E pela laje, pela parede ou do andar de baixo, também não (js/saida-veiculo.js) */
@@ -292,8 +289,7 @@ export function createInteract(deps) {
     }
     const c = escolherPeloOlhar(cands, n, olho && olho.position, olho && olho.getWorldDirection(_d));
     escolhido = c;
-    if (!c) return null;
-    return c.alvo === 'bau' ? verboDoBau(c.spot) : c.acao;
+    return c && c.acao;
   }
   /* o que o aperto faz agora, para o letreiro do headset (js/xr/xrinteract.js) não prometer outra coisa */
   const alvoDoUsar = () => escolhido;
@@ -301,11 +297,12 @@ export function createInteract(deps) {
      reescrever innerHTML todo frame era um parse de HTML por frame */
   let promptTxt = null, promptNome = '', promptOpacity = null;
   let promptSegura = -1, promptDeSegurar = false;
-  function setPrompt(txt, segura = 0, deSegurar = false, leitura = false) {
+  function setPrompt(c, segura = 0) {
+    const txt = c ? c.txt : null, deSegurar = !!(c && c.segurar), leitura = !!(c && c.leitura);
     // no celular é por esta classe que o dedo sabe segurar a tecla (js/touchcontrols.js)
     if (deSegurar !== promptDeSegurar) { ui.prompt.classList.toggle('segurar', deSegurar); promptDeSegurar = deSegurar; }
     if (segura !== promptSegura) { ui.prompt.style.setProperty('--segura', segura); promptSegura = segura; }
-    const nome = txt === null ? promptNome : leitura ? '' : usar();
+    const nome = txt === null ? promptNome : leitura || (toque && c.sair) ? '' : usar();   // no veículo o botão da tela já se chama SAIR
     if (txt !== null && (txt !== promptTxt || nome !== promptNome)) {
       ui.prompt.innerHTML = nome ? `<b>${nome.replace('<', '&lt;')}</b> &nbsp;${txt}` : txt;   // no ABNT existe a tecla "<"
       promptTxt = txt; promptNome = nome;
@@ -342,31 +339,38 @@ export function createInteract(deps) {
     cidadeCaiu = caiu;
     assentar(); for (const s of Structures.chestSpots) acender(s);
   }
+  function fazer(c) { c.fn(); if (!c.veiculo && !c.leitura) mudoAte = agora + MUDO_S; }
   let segurando = 0;   // s de tecla no alvo de segurar; negativo = já valeu (ou começou em outro alvo): espera soltar
   function agir(c, dt) {
     if (!c || player.dead) { segurando = keys.KeyE ? -1 : 0; return; }
     const apertou = justPressed.has('KeyE');
-    if (!c.segurar) { segurando = keys.KeyE ? -1 : 0; if (apertou) c.fn(); return; }
+    if (!c.segurar) { segurando = keys.KeyE ? -1 : 0; if (apertou) fazer(c); return; }
     if (!keys.KeyE) {
       /* a empunhadura do headset chega inteira num quadro, e quem a segurou foi a mão (js/xr/xrinteract.js) */
-      if (_emXR && apertou && !segurando) c.fn();
+      if (_emXR && apertou && !segurando) fazer(c);
       else if (segurando > 0 || (apertou && !segurando)) c.toque();
       segurando = 0; return;
     }
     if (apertou) segurando = 0;
     if (segurando < 0) return;   // o aperto que abriu o baú não começa a guardar
     segurando += dt;
-    if (segurando >= c.segurar) { segurando = -1; c.fn(); }
+    if (segurando >= c.segurar) { segurando = -1; fazer(c); }
   }
+  /* o que o aperto faz neste instante: é ele que acende o botão do celular. A caixa do meio
+     da tela é outra coisa: dentro do veículo ela ensina a sair e se recolhe */
+  let oferta = null, desde = 0;
+  const podeUsar = () => !!oferta && !oferta.leitura;
   function update(dt, t) {
     agora = t; encherBaus(); moverTampas();
     sincronizarBausDoSolo();
     if (!modoBR) acompanharCidade();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
-    if (window.__BR_freeze) { setPrompt(null); return; }
-    const c = current();
+    if (window.__BR_freeze) { oferta = null; setPrompt(null); return; }
+    const c = player.dead ? null : current();
     agir(c, dt);
-    setPrompt(c ? c.txt : null, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0, !!(c && c.segurar), !!(c && c.leitura));
+    if (c !== oferta) desde = t;
+    oferta = c && !c.veiculo && t < mudoAte ? null : c;
+    setPrompt(toque && c && c.sair && t - desde > LER_S ? null : oferta, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0);
   }
   const renderInv = () => pintarLista(ui.invList, { inventory, player, arsenal, chest, solo: !window.__BR_active });
   /* leitura pura para QA: DE ONDE este módulo mediu neste instante. Sem isto
@@ -374,5 +378,5 @@ export function createInteract(deps) {
      o dublê" foi o defeito mais caro desta base. */
   const alcance = () => alcanceDe().toArray();
 
-  return { update, renderInv, chest, alcance, verboDoBau, recomecar, alvoDoUsar };
+  return { update, renderInv, chest, alcance, verboDoBau, recomecar, alvoDoUsar, podeUsar };
 }

@@ -1893,10 +1893,10 @@ function setPaused(p) {
 const Touch = createTouchControls({ isMobile: __mobile, mouse, state, setPaused, settings: SETTINGS,
   /* C7: cartão da arma e leque — qualquer arma em UM gesto, pelo índice */
   arsenal, armaAtiva: () => arsenal.indexOf(gun), trocarArma: i => switchWeapon(i),
-  /* C8: o botão aparece quando serve. USAR = a MESMA condição que acende o
-     #prompt (js/interact.js escreve a opacidade) ou o baú do BR ao alcance. */
+  /* C8: o botão aparece quando serve. USAR = o que o aperto faz agora (js/interact.js)
+     ou o baú do BR ao alcance, até o toque que o pede. */
   disponivel: act => {
-    if (act === 'use') return ui.prompt.style.opacity === '1' || !!window.__BR_bauPerto;
+    if (act === 'use') return Interact.podeUsar() || (!!window.__BR_bauPerto && !window.__BR_bauPedido);
     if (act === 'eat') return inventory.meat > 0;
     if (act === 'med') return inventory.medkits > 0;
     if (act === 'nade') return inventory.nades > 0;
@@ -4200,7 +4200,7 @@ let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, co
 let assustaCivis = null; // a explosão que os civis ouvem (js/civis.js) — fim do init
 let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
-  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
+  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
      segue (js/xr/xrrig.js); a régua passa a ser a CABEÇA, descontado o que o
      mundo RECUSOU. Fora de XR os dois são `null`/0 e nada muda.

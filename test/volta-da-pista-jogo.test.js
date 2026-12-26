@@ -21,14 +21,14 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
   });
   after(async () => { if (h) await h.close(); });
 
-  it('o baú do posto: a primeira abertura dá dois itens, a segunda é o baú de guardar, e JOGAR DE NOVO o enche', async () => {
+  it('o baú do posto: a primeira abertura dá dois itens, o aviso some da tela, e JOGAR DE NOVO o enche', async () => {
     const r = await h.play(() => {
       const G = window.QA.G, Q = window.QA, P = Q.MP.player, posto = G.Estrada.paradas.find(p => p.tipo === 'posto');
       const s = G.Structures.chestSpots.slice().sort((a, b) => Math.hypot(a.x - posto.x, a.z - posto.z) - Math.hypot(b.x - posto.x, b.z - posto.z))[0];
       Q.reset(s.x + 1.2, s.z + 1.2);
       P.pos.y = G.groundAt(P.pos.x, P.pos.z, G.heightAt(s.x, s.z) + 0.5); P.vel.set(0, 0, 0); Q.tick(5);   // o reset põe em cima da cobertura
       const alto = +(P.pos.y - G.heightAt(s.x, s.z)).toFixed(2); G.inventory.medkits = 0; G.inventory.nades = 0; G.arsenal[G.gunIndex].reserve = 0; P.armor = 0;
-      const texto = () => { Q.tick(2); return document.getElementById('prompt').textContent; };
+      const texto = () => { Q.tick(2); const p = document.getElementById('prompt'); return p.style.opacity === '1' ? p.textContent : ''; };
       const out = { alto, longe: Math.hypot(s.x - posto.x, s.z - posto.z), antes: window.TEM(), t1: texto() };
       const tampa = () => [+s.arte.lid.rotation.x.toFixed(2), s.arte.loot.visible]; out.fechado = tampa();
       window.E(); Q.tick(90); out.aberto = tampa(); out.depois = window.TEM(); out.t2 = texto();
@@ -38,8 +38,8 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
     });
     console.log('      ' + JSON.stringify(r));
     assert.ok(r.longe < 35, 'cenário: não é o baú do posto'); assert.ok(r.alto < 0.8, `cenário: o jogador está a ${r.alto} m do chão do baú`);
-    /* era USAR BAÚ, e o segundo aperto tirava itens da bolsa: pedido do dono, agora guardar é SEGURAR e o aviso diz isso (test/bau-solo.test.js) */
-    assert.match(r.t1, /ABRIR BAÚ/); assert.match(r.t2, /GUARDAR ITENS/);
+    /* usado, ele sai da tela: pedido do dono, 26/12. Guardar é para quem volta de bolsa cheia (test/bau-solo.test.js) */
+    assert.match(r.t1, /ABRIR BAÚ/); assert.equal(r.t2, '');
     const mudou = Object.keys(r.antes).filter(k => r.depois[k] > r.antes[k]), menos = Object.keys(r.antes).filter(k => r.depois[k] < r.antes[k]);
     assert.ok(mudou.length >= 1, 'abriu e não ganhou nada'); assert.deepEqual(menos, [], 'saiu com menos do que entrou');
     assert.ok(r.encheu && r.deNovo);
