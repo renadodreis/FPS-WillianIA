@@ -415,3 +415,22 @@ export function atritoDaLataria(world, latarias) {
     }
   };
 }
+
+/* PARA-CHOQUE. O casco começa a 0,5–0,8 m do chão (mais baixo, encalhava na crista do morro), e
+   mureta, peitoril e engradado passavam por baixo dele: o buggy estacionava dentro da loja do posto.
+   Esta caixa vai do casco até a altura que a roda não sobe (com 0,34 m do chão ela segura de 0,6 m para cima), e só PAREDE a enxerga (`ehParede`): para
+   o terreno, a rampa e a ponte ela não existe. Fica 3 cm para dentro do casco, que continua sendo
+   quem encosta na parede alta, e não entra na conta da inércia: o carro se dirige igual. */
+const PAREDE = 2, PARA_CHOQUE = 4, DO_CHAO = 0.34;
+export function porParaChoque(corpo, { half, casco, chao }) {   // casco: o fundo dele; chao: onde a roda pisa (os dois no corpo)
+  const h = (casco - chao - DO_CHAO) / 2;
+  if (h < 0.03) return;
+  const caixa = new CANNON.Box(new CANNON.Vec3(half[0] - 0.03, h, half[2] - 0.03)), I = corpo.inertia.clone(), inv = corpo.invInertia.clone();
+  caixa.collisionFilterGroup = PARA_CHOQUE; caixa.collisionFilterMask = PAREDE;
+  corpo.addShape(caixa, new CANNON.Vec3(0, casco - h, 0));
+  corpo.inertia.copy(I); corpo.invInertia.copy(inv); corpo.updateInertiaWorld(true);
+}
+export function ehParede(corpo) {
+  for (const s of corpo.shapes) s.collisionFilterGroup |= PAREDE;
+  return corpo;
+}

@@ -5,7 +5,7 @@ import { buildCarRig } from './carwheels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { criarPisos } from './pisos.js';
-import { criarDinamica, atritoDaLataria } from './fisicacarro.js';
+import { criarDinamica, atritoDaLataria, porParaChoque } from './fisicacarro.js';
 import { criarRastro } from './rastrocarro.js';
 import { pisoDaRoda } from './citylayout.js';
 
@@ -90,6 +90,8 @@ export function createCar(deps) {
     for (const s of shapes)
       chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(s.half[0], s.half[1], s.half[2])),
         new CANNON.Vec3(s.off[0], drop + s.off[1], s.off[2]));
+    porParaChoque(chassisBody, { half: cfg.half, casco: drop + shapes[0].off[1] - shapes[0].half[1],
+      chao: drop + cfg.wheelsVis[0][1] - wheelRadius(cfg, 0) });
     if (ry) chassisBody.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), ry);
     chassisBody.angularDamping = 0.42;
     chassisBody.linearDamping = 0.02;

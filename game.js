@@ -45,6 +45,7 @@ import { createFpBody } from './js/fpbody.js';
 import { createCharModels } from './js/charmodels.js';
 import { createScenery } from './js/scenery.js';
 import { createCar } from './js/car.js';
+import { ehParede } from './js/fisicacarro.js';
 import { createHeli } from './js/heli.js';
 import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
@@ -1025,6 +1026,7 @@ for (const b of Structures.walls) {
     sourceId: b.city ? 'city-wall' : b.castle ? 'castle-wall' : 'wall',
     hardForVehicle: true,
   };
+  if (!/^foundation-ramp/.test(b.part || '')) ehParede(wb);   // mureta baixa segura o para-choque; o aterro da rampa do castelo, não: por ele se sobe
   wb.updateAABB(); // CANNON calcula o AABB na criação (origem) e nunca mais — sem isto o broadphase não enxerga o corpo
   world.addBody(wb);
   if (b.castle) Structures.castle.registerPhysicsBody(world, wb);
@@ -1040,6 +1042,7 @@ for (const b of Structures.ruinWalls) {
   const rb = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
   rb.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
   rb.userData = { category: 'rigid', sourceId: 'city-ruin', hardForVehicle: true };
+  ehParede(rb);
   rb.updateAABB(); // estático posicionado após o construtor: AABB ficaria na origem
   Structures.city.registerRuinBody(rb);
 }
@@ -6182,6 +6185,7 @@ for (const w of paredesDasAtracoes(Obstaculos.atracoes, heightAt)) {
   const b = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3((w.x1 - w.x0) / 2, (w.y1 - w.y0) / 2, (w.z1 - w.z0) / 2)) });
   b.position.set((w.x0 + w.x1) / 2, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2);
   b.userData = { category: 'rigid', sourceId: 'atracao', hardForVehicle: true };
+  ehParede(b);
   b.updateAABB();
   world.addBody(b);
 }
@@ -6218,6 +6222,7 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
     const b = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
     b.position.set(x, y, z);
     b.userData = { category: 'rigid', sourceId, hardForVehicle: true };
+    ehParede(b);
     b.updateAABB();
     world.addBody(b);
     Structures.city.registerBody(b);
