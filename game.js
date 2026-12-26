@@ -74,6 +74,7 @@ import { createAlien } from './js/alien.js';
 import { createInteract } from './js/interact.js';
 import { criarInventario } from './js/inventario.js';
 import { createPrewarm } from './js/prewarm.js';
+import { amostrasDaSessao } from './js/xr/xraquecer.js';
 import { createResolutionScaler } from './js/adaptivequality.js';
 import { installFastSAP } from './js/sapbroadphase.js';
 import { aliviarMundo, ordenarSoSeMudou } from './js/fisicaleve.js';
@@ -527,7 +528,7 @@ const XR = createXrBoot({ THREE, renderer, scene, camera,
      `depthTest: false` e `renderOrder` alto, por cima do jogo, com o jogo
      pausado e sem nenhum caminho de fechar. E o gatilho era a própria pausa
      por perda de foco: tirar o aparelho abria o painel sozinho. */
-  onEnter: () => { XRAndar.aplicar(); for (const o of XRGolpe.preparar()) prewarm.schedule(o); aoMudarSessaoXr(); },
+  onEnter: () => { XRAndar.aplicar(); for (const o of XRGolpe.preparar()) prewarm.entregar(o, true); aoMudarSessaoXr(); },
   onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); Avisos.limpar(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
 /* FOVEAÇÃO: o three nasce em 1.0 — o MÁXIMO ("Set default foveation to
    maximum", WebXRManager.js:46). Foveação máxima manda o compositor renderizar
@@ -742,6 +743,50 @@ const contagens = (nome, alvo, extras, prova) => extras.map(k => ({ id: nome + k
 const provaDoPos = noSeed(() => composer.readBuffer.clone()); provaDoPos.setSize(1, 1);
 const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 2], provaDoPos), vr: contagens('vr', () => null, [0, 4, 2]) };
 AQUECER.pos[2].estreiam = () => scene.getObjectByName('cidadeDestruida').children.filter(o => o.isMesh);
+/* ENTRAR EM VR trocava a chave de todos os programas de uma vez: o alvo deixa de ser o buffer
+   do pós, saem duas cascatas de sol e o vidro passa a um passe (68 a 126 programas, até 1,3 s
+   de imagem parada na cara). Com um headset à mão (o navegador do Quest, ou um ligado ao
+   computador) as contagens da sessão saem ainda no menu do monitor. Celular não: o Chrome dele
+   diz que suporta VR por causa do Cardboard, e pagaria por uma sessão que não vem. */
+let vrAVista = false, doMenuComVr = null;
+XR.isSupported().then(ok => { vrAVista = !!ok && (XR.env.device || !__mobile); }).catch(() => {});
+/* 1×1 com a chave do programa do headset: o ensaio e a prova de js/prewarm.js desenham nele.
+   Só nasce com headset à mão */
+function comMiniatura() {
+  if (AQUECER.vr[0].miniatura) return;
+  const m = noSeed(() => new THREE.WebGLRenderTarget(1, 1, { colorSpace: renderer.outputColorSpace }));
+  m.isXRRenderTarget = true;
+  for (const c of AQUECER.vr) { c.miniatura = m; c.prova = m; }
+}
+function contextosDoMenu() {
+  if (XR.presenting) { comMiniatura(); return AQUECER.vr; }
+  if (!vrAVista) return AQUECER.pos;
+  if (!doMenuComVr) {
+    comMiniatura();
+    const sessao = XR.qualidade.naSessao(), vr = AQUECER.vr.map(c => ({ ...c, ...sessao }));
+    // no Quest o VR vem primeiro; no computador o monitor é o de sempre, e o VR logo atrás
+    doMenuComVr = XR.env.device ? [...vr, ...AQUECER.pos] : [vr[0], ...AQUECER.pos, ...vr.slice(1)];
+  }
+  return doMenuComVr;
+}
+/* o que a sessão monta para si, montado antes dela: uma coisa por quadro */
+let amostrasXr = null;
+function prepararSessao(ms) {
+  if (!amostrasXr) {
+    amostrasXr = noSeed(() => amostrasDaSessao(THREE));
+    for (const o of [amostrasXr, ...XRGolpe.preparar()]) prewarm.entregar(o, true);
+    return;
+  }
+  const grama = Grass.prepararTapete(ms);
+  if (grama) prewarm.entregar(grama, true);
+  else for (const malha of LoteCena.preparar(ms)) prewarm.entregar(malha, true);
+}
+/* o que a partida do BR traz e ainda não está em cena (a nave, br-game.js): no headset o lote
+   dela forma família nova, e o programa dessa família compilava no quadro */
+function aquecerForaDaCena(raiz) {
+  prewarm.entregar(raiz);
+  if (XR.presenting || vrAVista) prewarm.entregar(LoteCena.familias(raiz), true);
+}
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
@@ -761,7 +806,10 @@ function prewarmIfIdle(nowMs) {
      lobby de verdade nunca aquecia, e a cidade caía com 21 programas por ligar.
      Dois por vez esperando o driver: com o cache de vídeo frio o lobby fica
      pronto em 25 s (um por vez, 48 s; doze, travadas de 2,6 s no menu). */
-  if (!state.started) prewarm.fatia(XR.presenting ? AQUECER.vr : AQUECER.pos, XR.presenting ? 4 : soloPedido ? 24 : 8, XR.presenting ? 2 : soloPedido ? 4 : 2);
+  if (state.started) return;
+  const ms = XR.presenting ? 4 : soloPedido ? 24 : 8, t0 = performance.now();
+  if (vrAVista && !XR.presenting && !soloPedido) prepararSessao(ms / 2);   // a mesma fatia para os dois
+  prewarm.fatia(contextosDoMenu(), Math.max(1, ms - (performance.now() - t0)), XR.presenting ? 2 : soloPedido ? 4 : 2);
 }
 /* A MALHA DO MORRO É MONTADA COM O MENU NA TELA, uns ms por quadro: no carregamento eram 0,2 s
    de botão preso no PC e perto de 1 s num celular. Não consome sorteio (os objetos do three
@@ -6060,7 +6108,7 @@ $('mpPanel').addEventListener('click', e => e.stopPropagation());
     renderer.shadowMap.enabled = SETTINGS.shadow === 1;
     if (!shadowsWereEnabled && renderer.shadowMap.enabled) invalidateCsmShadows();
     csmMaterials.forEach(m => m.needsUpdate = true);
-    prewarm.invalidate(); // needsUpdate relinka os programas: reaquecer
+    prewarm.invalidate(); doMenuComVr = null; // needsUpdate relinka os programas: reaquecer
     persistSettings();
   };
   sb.onchange = () => { SETTINGS.bloom = +sb.value; bloomPass.enabled = SETTINGS.bloom === 1; persistSettings(); };
@@ -6488,7 +6536,7 @@ window.__game = {
   get gun() { return gun; },
   get fps() { return fpsVal; },
   perf,
-  prewarm, noSeed, // QA/BR: linkagem antecipada de shader (warm/schedule/entregar/flush/stats)
+  prewarm, noSeed, aquecerForaDaCena, // QA/BR: linkagem antecipada de shader (warm/schedule/entregar/flush/stats); a nave do BR
   renderQuality: {
     get scale() { return resScaler.scale; },
     get ceiling() { return resScaler.ceiling; },
