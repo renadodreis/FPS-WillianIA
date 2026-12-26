@@ -1253,7 +1253,7 @@ export function caixaDaBazuca(bx, bz, T) {
   const ex = bx + E.dx, eh = E.alto - C.palete;
   return [
     acab(2.3, C.palete, 0.84, bx - 0.35, T + C.palete / 2, bz, 0x5c4b33),                                 // palete (laje: 10 cm não empurra)
-    macica(acab(2 * C.meioX, e, 2 * C.meioZ, bx, T + C.palete + e / 2, bz, ola2)),                       // fundo
+    macica(acab(2 * C.meioX - 0.02, e, 2 * C.meioZ - 0.02, bx, T + C.palete + e / 2, bz, ola2)),                       // fundo
     macica(acab(2 * C.meioX, h, e, bx, ym, bz - C.meioZ + e / 2, ola)),                                  // frente (norte)
     macica(acab(2 * C.meioX, h, e, bx, ym, bz + C.meioZ - e / 2, ola)),                                  // fundo (sul)
     macica(acab(e, h, 2 * C.meioZ - 2 * e, bx - C.meioX + e / 2, ym, bz, ola)),                          // oeste

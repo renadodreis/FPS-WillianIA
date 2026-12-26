@@ -114,7 +114,7 @@ const pilhaDePneus = (k, x, z, n = 4) => { for (let i = 0; i < n; i++) k.caixa(x
 function salao(k, x0, x1, z0, z1, alto, cor, { frente = [], fundo = [], esq = [], dir = [], pisoCor = 0x8a8072, laje = 0x5a5752, platibanda = 0.5 }) {
   k.parede('x', x0, x1, z1, 0, alto, cor, frente); k.parede('x', x0, x1, z0, 0, alto, cor, fundo);
   k.parede('z', z0 + 0.11, z1 - 0.11, x0 + 0.11, 0, alto, cor, esq); k.parede('z', z0 + 0.11, z1 - 0.11, x1 - 0.11, 0, alto, cor, dir);
-  k.caixa(x0, x1, -0.3, 0.08, z0, z1, pisoCor, false);
+  k.caixa(x0 - 0.03, x1 + 0.03, -0.3, 0.08, z0 - 0.03, z1 + 0.03, pisoCor, false);   // rodapé: no plano da parede os dois piscavam
   k.laje(x0 - 0.15, x1 + 0.15, alto, alto + 0.22, z0 - 0.15, z1 + 0.15, laje);
   k.telhado(x0, x1, z0, z1, alto);
   k.piso(x0 - 0.15, x1 + 0.15, z0 - 0.15, z1 + 0.15, alto + 0.22);
@@ -151,8 +151,8 @@ const MONTAR = {
     k.caixa(7.8, 20.2, 3.5, 4.0, -3.98, -3.8, V, false);
     k.caixa(9, 12.6, 0, 1.05, -10.2, -9.6, 0x6b4a34);                   // balcão
     k.laje(9, 12.6, 1.05, 1.12, -10.3, -9.5, 0x35322e);
-    for (const z of [-7.6]) { k.caixa(11, 16.6, 0, 1.45, z - 0.3, z + 0.3, 0x8c8f94); for (const y of [0.35, 0.8, 1.25]) k.caixa(11.1, 16.5, y, y + 0.2, z - 0.36, z + 0.36, [0xa3662c, 0x3f6d8c, 0x7b8f3a][Math.round(y * 2) % 3], false); }
-    k.caixa(13.4, 17.4, 0, 2.1, -11.8, -11.2, 0x59626b); k.caixa(13.5, 17.3, 0.3, 1.95, -11.21, -11.17, 0x9fc4d8, false);  // geladeiras
+    for (const z of [-7.6]) { k.caixa(11, 16.6, 0, 1.45, z - 0.3, z + 0.3, 0x8c8f94); for (const y of [0.35, 0.8, 1.25]) k.caixa(11.08, 16.54, y, y + 0.19, z - 0.36, z + 0.36, [0xa3662c, 0x3f6d8c, 0x7b8f3a][Math.round(y * 2) % 3], false); }
+    k.caixa(13.42, 17.38, 0, 2.1, -11.8, -11.3, 0x59626b);  // geladeiras: o corpo; as portas e as latas são de js/mobilia-estrada.js
     k.luz(10.5, 17.5, 3.22, 3.3, -8.6, -8.2, 0xe8f4ff);
     lojaDoPosto(k.mobilia());
     k.letreiro('CONVENIÊNCIA', 14, 3.75, -3.78, 5.2, 0.62);

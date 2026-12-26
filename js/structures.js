@@ -130,7 +130,7 @@ function criarEstruturas(deps, noSeed) {
     // longarinas inclinadas (fecham o vão embaixo dos degraus)
     for (const f of [s.flightA, s.flightB]) {
       const dz = f.z1 - f.z0, dy = f.y1 - f.y0, len = Math.hypot(dz, dy);
-      for (const sx of [f.x0 + 0.08, f.x1 - 0.08]) {
+      for (const sx of [f.x0 + 0.065, f.x1 - 0.065]) {   // 1,5 cm para fora do degrau: no mesmo plano os dois piscavam
         const g = new THREE.BoxGeometry(0.16, 0.42, len);
         g.rotateX(-Math.atan2(dy, dz));
         g.translate(sx, (f.y0 + f.y1) / 2 - 0.34, (f.z0 + f.z1) / 2);
@@ -712,8 +712,8 @@ function criarEstruturas(deps, noSeed) {
       const t = new THREE.PlaneGeometry(0.16, 0.16), u = t.attributes.uv; for (let j = 0; j < 4; j++) u.setXY(j, (NF + 1.5) / (NF + 2), faixaDosNumeros(0.5));
       t.rotateX(-Math.PI / 2); t.translate(cx + x, towerTopY + 0.102, cz + z); cityInteriorSignGeos.push(t); }
     { const C = nexus.info.casa, y0 = gy + panelH, y1 = towerTopY + C.pe, ym = (y0 + y1) / 2, h = y1 - y0;
-      iBox(C.x1 + HALF, h, 0.08, (C.x1 - HALF) / 2, ym, -HALF + 0.08, panelC);
-      iBox(0.08, h, C.z1 + HALF, -HALF + 0.08, ym, (C.z1 - HALF) / 2, panelC); }
+      iBox(C.x1 - C.e / 2 + HALF, h, 0.08, (C.x1 - C.e / 2 - HALF) / 2, ym, -HALF + 0.08, panelC);   // acaba no miolo da parede, não na face
+      iBox(0.08, h, C.z1 - C.e / 2 + HALF, -HALF + 0.08, ym, (C.z1 - C.e / 2 - HALF) / 2, panelC); }
     // parapeitos, caixa da bazuca, antena e casa de máquinas: js/paredes.js
     // (acabamento: barram bala)
     for (const p of Acab.topo) {

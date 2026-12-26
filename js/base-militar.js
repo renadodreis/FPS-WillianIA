@@ -77,8 +77,8 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
   coisa('conteiner', 16.7, -4.9, aoComprido ? 6.1 : 2.5, aoComprido ? 2.5 : 6.1, (k, f) => {
     pe(k.caixa(-2.9, 2.9, -f, 0.14, -1.1, 1.1, CONCRETO));
     k.caixa(-3.03, 3.03, 0.14, 2.73, -1.22, 1.22, FERRUGEM);
-    for (const x of [-2.98, 2.98]) k.laje(x - 0.08, x + 0.08, 0.14, 2.76, -1.25, 1.25, FERRUGEM_ESCURA);
-    for (const a of [0.14, 2.65]) k.laje(-3.05, 3.05, a, a + 0.11, -1.25, 1.25, FERRUGEM_ESCURA);
+    for (const x of [-2.98, 2.98]) k.laje(x - 0.08, x + 0.08, 0.13, 2.76, -1.25, 1.25, FERRUGEM_ESCURA);
+    for (const a of [0.13, 2.65]) k.laje(-3.05, 3.05, a, a + 0.11, -1.25, 1.25, FERRUGEM_ESCURA);
     perto();
     for (let i = 0; i < 13; i++) k.laje(-2.8 + i * 0.45, -2.6 + i * 0.45, 0.26, 2.64, -1.245, 1.245, FERRUGEM_ESCURA);           // a onda da chapa
     for (const z of [-0.56, 0.56]) k.laje(3.06, 3.08, 0.3, 2.6, z - 0.53, z + 0.53, FERRUGEM);
@@ -114,21 +114,21 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
     pe(k.caixa(-0.63, 0.63, -f, 0.14, -0.53, 0.53, PAU)); k.caixa(-0.6, 0.6, 0.14, alto, -0.5, 0.5, OLIVA);
     perto();
     k.laje(-0.012, 0.012, 0.14, alto + 0.004, -0.508, 0.508, OLIVA_ESCURA);
-    for (let i = 0; i < n; i++) { const a = 0.14 + i * 0.36; k.laje(-0.61, 0.61, a + 0.335, a + 0.36, -0.51, 0.51, OLIVA_ESCURA); for (const s of [-1, 1]) for (const u of [-0.3, 0.3]) { k.laje(u - 0.16, u + 0.16, a + 0.1, a + 0.17, s * 0.503 - 0.006, s * 0.503 + 0.006, AMARELO); k.laje(u - 0.07, u + 0.07, a + 0.22, a + 0.27, s * 0.52 - 0.02, s * 0.52 + 0.02, PAU_ESCURO); } }
+    for (let i = 0; i < n; i++) { const a = 0.14 + i * 0.36; k.laje(-0.61, 0.61, a + 0.335, a + 0.355, -0.51, 0.51, OLIVA_ESCURA); for (const s of [-1, 1]) for (const u of [-0.3, 0.3]) { k.laje(u - 0.16, u + 0.16, a + 0.1, a + 0.17, s * 0.503 - 0.006, s * 0.503 + 0.006, AMARELO); k.laje(u - 0.07, u + 0.07, a + 0.22, a + 0.27, s * 0.52 - 0.02, s * 0.52 + 0.02, PAU_ESCURO); } }
   });
   for (const x of [-1, 1]) for (const z of [-1, 1]) coisa('rede', REDE.x + x * REDE.w / 2, REDE.z + z * REDE.d / 2, 0.14, 0.14, (k, f) => { pe(k.bala(-0.05, 0.05, -f, REDE.pe, -0.05, 0.05, PAU_ESCURO)); });
   coisa('radio', REDE.x, REDE.z - 0.3, 2, 0.9, (k, f) => {
     pe(volume(k.caixa(-0.95, 0.95, -f, 0.74, -0.42, 0.42, 0))); for (const x of [-0.88, 0.88]) for (const z of [-0.36, 0.36]) k.laje(x - 0.04, x + 0.04, -f, 0.74, z - 0.04, z + 0.04, PAU_ESCURO);
     k.bala(-1, 1, 0.74, 0.8, -0.45, 0.45, PAU);
     perto();
-    k.laje(-0.9, 0.1, 0.8, 0.806, -0.36, 0.36, BRANCO); k.laje(-0.8, -0.4, 0.806, 0.81, -0.25, 0.1, 0x7f9a62); k.laje(-0.45, -0.05, 0.806, 0.811, -0.05, 0.3, 0xb7a06a); k.laje(-0.86, 0.06, 0.806, 0.812, -0.02, 0.005, 0x5f8aa0);
+    k.laje(-0.9, 0.1, 0.8, 0.806, -0.36, 0.36, BRANCO); k.laje(-0.8, -0.4, 0.806, 0.81, -0.25, 0.1, 0x7f9a62); k.laje(-0.45, -0.05, 0.806, 0.813, -0.05, 0.3, 0xb7a06a); k.laje(-0.86, 0.06, 0.806, 0.816, -0.02, 0.005, 0x5f8aa0);
     k.cx(0.55, 0.8, -0.12, 0.46, 0.32, 0.34, OLIVA); k.laje(0.36, 0.74, 0.86, 1.06, 0.05, 0.062, PRETO); k.cx(0.45, 0.92, 0.065, 0.05, 0.05, 0.02, AMARELO); k.cx(0.6, 0.92, 0.065, 0.05, 0.05, 0.02, VERMELHO); k.cx(0.74, 1.12, -0.24, 0.018, 1.0, 0.018, PRETO);
     k.cx(0.3, 0.8, 0.28, 0.09, 0.11, 0.09, BRANCO);
   });
-  for (const x of [-0.6, 0.6]) coisa('cadeira', REDE.x + x, REDE.z + 0.75, 0.44, 0.44, (k, f) => { perto(); volume(k.bala(-0.2, 0.2, 0, 0.5, -0.2, 0.2, 0)).cadeira = true; k.laje(-0.21, 0.21, 0.42, 0.46, -0.21, 0.21, OLIVA); k.laje(-0.21, 0.21, 0.6, 0.9, 0.18, 0.22, OLIVA); for (const s of [-0.19, 0.19]) { k.laje(s - 0.015, s + 0.015, -f, 0.9, 0.18, 0.21, ACO); k.laje(s - 0.015, s + 0.015, -f, 0.42, -0.2, -0.17, ACO); } });
+  for (const x of [-0.6, 0.6]) coisa('cadeira', REDE.x + x, REDE.z + 0.75, 0.44, 0.44, (k, f) => { perto(); volume(k.bala(-0.2, 0.2, 0, 0.5, -0.2, 0.2, 0)).cadeira = true; k.laje(-0.21, 0.21, 0.42, 0.46, -0.21, 0.21, OLIVA); k.laje(-0.21, 0.21, 0.6, 0.9, 0.18, 0.22, OLIVA); for (const s of [-0.19, 0.19]) { k.laje(s - 0.015, s + 0.015, -f, 0.89, 0.17, 0.2, ACO); k.laje(s - 0.015, s + 0.015, -f, 0.42, -0.2, -0.17, ACO); } });
   coisa('mapa', REDE.x, -13.9, 1.9, 0.2, (k, f) => {
     for (const x of [-0.85, 0.85]) pe(k.laje(x - 0.04, x + 0.04, -f, 1.95, -0.04, 0.04, PAU_ESCURO)); k.bala(-0.95, 0.95, 0.85, 1.9, 0.04, 0.09, PAU);
-    perto(); k.laje(-0.88, 0.88, 0.92, 1.83, 0.09, 0.096, 0xd8cfae); for (const [x, a, w, h, cor] of [[-0.55, 1.25, 0.5, 0.4, 0x7f9a62], [0.25, 1.05, 0.6, 0.34, 0x5f8aa0], [0.4, 1.5, 0.4, 0.2, 0x7f9a62], [-0.1, 1.45, 0.07, 0.07, VERMELHO], [0.5, 1.2, 0.07, 0.07, VERMELHO]]) k.laje(x - w / 2, x + w / 2, a, a + h, 0.096, 0.1, cor);
+    perto(); k.laje(-0.88, 0.88, 0.92, 1.83, 0.09, 0.096, 0xd8cfae); for (const [x, a, w, h, cor] of [[-0.55, 1.25, 0.5, 0.4, 0x7f9a62], [0.25, 1.05, 0.6, 0.34, 0x5f8aa0], [0.4, 1.5, 0.4, 0.2, 0x7f9a62], [-0.1, 1.45, 0.07, 0.07, VERMELHO], [0.5, 1.2, 0.07, 0.07, VERMELHO]]) k.laje(x - w / 2, x + w / 2, a, a + h, 0.096, cor === VERMELHO ? 0.104 : 0.1, cor);
   });
   coisa('antena', 12.9, -13.2, 1, 1, (k, f) => {
     pe(k.caixa(-0.5, 0.5, -f, 0.4, -0.5, 0.5, CONCRETO)); volume(k.caixa(-0.1, 0.1, 0.4, 11.2, -0.1, 0.1, 0));
@@ -173,7 +173,7 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
   out.grupo = 'recheio';
   for (const ox of [-10, -7.6, -5.2, 5.2, 7.6]) coisa('sacos', ox, 12, 2.2, 0.6, k => {
     perto();
-    for (let l = 0; l < 4; l++) for (let i = 0; i < 5; i++) { const a = -1.1 + i * 0.5 - (l % 2 ? 0.2 : 0), x0 = Math.max(-1.12, a), x1 = Math.min(1.12, a + 0.47); if (x1 - x0 > 0.1) k.laje(x0, x1, l * 0.2 + 0.012, l * 0.2 + 0.19, -0.33, 0.33, SACO[(i * 2 + l) % 3]); }
+    for (let l = 0; l < 4; l++) for (let i = 0; i < 5; i++) { const a = -1.12 + i * 0.5 - (l % 2 ? 0.2 : 0), x0 = Math.max(-1.12, a), x1 = Math.min(1.12, a + 0.47); if (x1 - x0 > 0.1) k.laje(x0, x1, l * 0.2 + 0.012, l * 0.2 + 0.19, -0.33, 0.33, SACO[(i * 2 + l) % 3]); }
   });
   for (const [x, z, a] of [[6, -8, 1.4], [7.6, -7.2, 1.2]]) coisa('caixote', x, z, a, a, k => {
     perto(); const h = a / 2, s = 0.13, e = h + 0.022;
@@ -185,7 +185,7 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
     const emX = m.w >= m.d, L = emX ? m.w : m.d, topo = m.y + m.h / 2, poe = (u, larg, y0, y1, prof, cor) => out.recheio.push({ w: emX ? larg : prof, h: y1 - y0, d: emX ? prof : larg, x: m.x + (emX ? u : 0), y: (y0 + y1) / 2, z: m.z + (emX ? 0 : u), cor, solida: false, recheio: true, parte: 'muro' });
     const n = Math.max(2, Math.round(L / 1.4)), e = emX ? m.d : m.w;
     for (let i = 0; i <= n; i++) poe(-L / 2 + 0.03 + (L - 0.06) * i / n, 0.05, topo - 2.3, topo + 0.02, e + 0.05, ACO);
-    for (const h of [-0.03, -0.75, -1.5]) poe(0, L, topo + h - 0.02, topo + h + 0.02, e + 0.045, ACO);
+    for (const h of [-0.03, -0.75, -1.5]) poe(0, L - 0.02, topo + h - 0.02, topo + h + 0.02, e + 0.045, ACO);
     for (let i = 0; i <= 1; i++) poe(-L / 2 + 0.05 + (L - 0.1) * i, 0.04, topo, topo + 0.5, 0.04, ACO);
     for (const h of [0.25, 0.48]) poe(0, L, topo + h - 0.01, topo + h + 0.01, 0.02, ACO);
   }
