@@ -29,6 +29,10 @@
    cinco granadas para um jogador em que cabiam duas. Agora o que já está no chão
    perto também conta como estoque.
 
+   E com a bolsa cheia o acaso escolhia entre três itens que ninguém podia pegar: em
+   3 de 4 baús sobrava no chão um "GRANADAS CHEIAS 5/5". O que não cabe não cai; não
+   cabendo nada do que o inimigo carrega, cai munição, que sempre serve.
+
    Puro: sem THREE e sem o Math.random semeado.
    ================================================================ */
 export const COLETES = Object.freeze({
@@ -82,22 +86,25 @@ export function falta(tipo, { player, inventory, gun }) {
   return 0;
 }
 
-/* quanto ainda falta com o que já está no chão: cada item igual à espera corta a
-   nota para menos da metade, e colete só serve um, o melhor */
-function faltaCom(tipo, contexto, chao) {
-  const colete = coleteDe(tipo);
-  let iguais = 0;
-  for (const c of chao) if (c === tipo || (colete && coleteDe(c) && coleteDe(c).nivel >= colete.nivel)) iguais++;
-  if (colete && iguais) return 0;
-  return falta(tipo, contexto) * Math.pow(0.45, iguais);
+/* a bolsa aceita mais um? `esperando`: quantos iguais a ele já estão no chão. Colete só serve um, o melhor */
+export function cabe(tipo, { player, inventory, gun }, esperando = 0) {
+  const colete = coleteDe(tipo), ferido = player.health < player.maxHealth;
+  if (tipo === 'ammo') return !gun.melee;    // de faca na mão não há pente para encher
+  if (tipo === 'med') return inventory.medkits + esperando < inventory.medkitsMax || ferido;
+  if (tipo === 'meat') return inventory.meat + esperando < inventory.meatMax || ferido;
+  if (colete) return !esperando && (player.armor || 0) < colete.max;
+  return inventory.nades + esperando < inventory.nadesMax;
 }
+const esperando = (tipo, chao) => { const colete = coleteDe(tipo); return chao.filter(c => c === tipo || (colete && coleteDe(c) && coleteDe(c).nivel >= colete.nivel)).length; };
+/* cada item igual à espera no chão corta a nota para menos da metade */
+const faltaCom = (tipo, contexto, chao) => falta(tipo, contexto) * Math.pow(0.45, esperando(tipo, chao));
 
 /* { tipo, q } — `sorte()` devolve 0..1. Um pouco de acaso desempata: com tudo
    sobrando o jogador não recebe sempre a mesma caixa. `chao`: os tipos que já
    esperam por perto (js/pickups.js). */
 export function escolher(quem, contexto, sorte, farto = false, chao = []) {
-  const lista = CARREGA[quem] || CARREGA.soldado;
-  let tipo = lista[0], melhor = -1;
+  const lista = (CARREGA[quem] || CARREGA.soldado).filter(t => t === 'ammo' || cabe(t, contexto, esperando(t, chao)));
+  let tipo = 'ammo', melhor = -1;
   for (const t of lista) {
     const nota = faltaCom(t, contexto, chao) + sorte() * 0.22;
     if (nota > melhor) { melhor = nota; tipo = t; }

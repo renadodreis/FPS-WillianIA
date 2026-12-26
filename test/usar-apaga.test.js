@@ -33,12 +33,12 @@ function instalar() {
   P.invulnUntil = Infinity;
   for (const e of G.Enemies.list) { e.alive = false; if (e.group) e.group.visible = false; }
   window.U = { ler, armar() { L.arma = true; }, colher() { const l = L.l.map(({ k, ...o }) => o); L.de = 0; return l; },
-    /* de pé ao lado do alvo, no primeiro lado livre de onde ele convida, olhando para ele */
-    async ir({ x, y, z }, d = 1.7) {
-      for (let k = 0; k < 16; k++) {
+    /* de pé ao lado do alvo, no primeiro lado livre de onde ele convida, olhando para ele; `lados`: quantos se tentam */
+    async ir({ x, y, z }, d = 1.7, lados = 16) {
+      for (let k = 0; k < 16 && lados > 0; k++) {
         const a = k / 16 * Math.PI * 2, X = x + Math.cos(a) * d, Z = z + Math.sin(a) * d, Y = G.groundAt(X, Z, y + 1.2), c = { x: X, y: Y, z: Z };
         if (Math.abs(Y - y) > 0.9) continue; G.Structures.collide(c, 0.42, 1.7); if (Math.hypot(c.x - X, c.z - Z) > 0.05) continue;
-        P.pos.set(X, Y, Z); P.vel.set(0, 0, 0); P.yaw = Math.atan2(X - x, Z - z); await new Promise(f => setTimeout(f, 500)); if (ler().botao) return true;
+        P.pos.set(X, Y, Z); P.vel.set(0, 0, 0); P.yaw = Math.atan2(X - x, Z - z); await new Promise(f => setTimeout(f, 500)); lados--; if (ler().botao) return true;
       }
       return false;
     },
@@ -77,33 +77,35 @@ describe('usou, apagou: no solo', { skip: pular }, () => {
   });
 
   it('o baú vazio só convida quem foi embora e voltou, e com o que fazer: guardar, de bolsa cheia; pegar de volta', async () => {
-    const b = await bau(), sair = () => play(b => window.U.andar(b.x + 14, b.z), b), voltar = () => play(b => window.U.ir(b), b);
-    await por([1, 3, 0]); await sair(); assert.equal(await voltar(), false, 'sem nada a guardar, ele convidou');
-    await por([3, 3, 2]); await play(b => window.U.andar(b.x + 5, b.z), b); await voltar(); await sair();
-    assert.ok(await voltar(), 'de bolsa cheia, quem volta não consegue guardar'); assert.match((await play(() => window.U.ler())).aviso, /GUARDAR ITENS/);
+    const b = await bau(), sair = (m = 14) => play((b, m) => window.U.andar(b.x + m, b.z), b, m), voltar = lados => play((b, n) => window.U.ir(b, 1.7, n), b, lados);
+    await por([1, 3, 0]); await sair(); assert.equal(await voltar(2), false, 'sem nada a guardar, ele convidou');
+    await por([3, 3, 2]); await sair(); assert.ok(await voltar(), 'de bolsa cheia, quem volta não consegue guardar'); assert.match((await play(() => window.U.ler())).aviso, /GUARDAR ITENS/);
     const g = await usar(1500, 900); assert.deepEqual(await bolsa(), [1, 1, 0], 'segurar não guardou');
     assert.equal(aceso(g, 'botao', 120, 1500), 0, `guardou e o botão continua: ${conta(g)}`);
+    await sair(5); assert.equal(await voltar(2), false, 'foi só até 5 m, e o baú já usado voltou a convidar');
     await sair(); assert.ok(await voltar(), 'quem volta não consegue pegar o que guardou'); assert.match((await play(() => window.U.ler())).aviso, /PEGAR O QUE GUARDEI/);
     const p = await usar(1500); assert.deepEqual(await bolsa(), [3, 3, 2], 'não devolveu o que estava guardado'); assert.equal(aceso(p, 'botao', 120, 1500), 0, `pegou e o botão continua: ${conta(p)}`);
   });
 
-  it('cada outra coisa do mapa: usou, o botão sai em até 0,12 s', async () => {
+  it('cada outra coisa do mapa: usou, o botão sai em até 0,12 s e não volta', async () => {
     const alvos = await play(() => { const G = window.__game, S = G.Structures, T = G.MapToys, y = (x, z) => G.groundAt(x, z, 999), a = T.gallery.leverPos, f = T.fireworks.pos, c = G.Cannon.pos || G.Cannon.spot || G.Cannon.group.position;
       return [['a bazuca', S.bazookaSpot, 1.7], ['a alavanca', { x: a.x, y: y(a.x, a.z), z: a.z }, 1.7], ['os fogos', { x: f.x, y: y(f.x, f.z), z: f.z }, 2.2], ['o canhão', { x: c.x, y: y(c.x, c.z), z: c.z }, 2.6]].map(([nome, p, d]) => ({ nome, p: { x: p.x, y: p.y, z: p.z }, d })); });
     for (const a of alvos) {
       assert.ok(await play(a => window.U.ir(a.p, a.d), a), `cenário: ${a.nome} não convidou`);
-      const l = await usar(700); console.log(`      ${a.nome}: ${conta(l)}`); assert.equal(aceso(l, 'botao', 120, 600), 0, `${a.nome}: usou e o botão continua`);
+      const l = await usar(1600); console.log(`      ${a.nome}: ${conta(l)}`); assert.equal(aceso(l, 'botao', 120, 1500), 0, `${a.nome}: usou e o botão continua`);
     }
   });
 
-  for (const [nome, onde] of [['no carro', 'Car'], ['no helicóptero', 'Heli']]) it(`${nome}: o botão diz SAIR, a caixa some em até 5 s, e o botão tira de lá`, async () => {
+  for (const [nome, onde] of [['no carro', 'Car'], ['no helicóptero', 'Heli']]) it(`${nome}: o botão diz SAIR, a caixa some entre 3,5 e 4,7 s, o botão tira de lá e um segundo toque não põe de volta`, async () => {
     await play(async onde => { const G = window.__game, v = onde === 'Car' ? G.Car.vehicles[0].group.position : G.Heli.group.position; await window.U.ir({ x: v.x, y: G.groundAt(v.x, v.z, 999), z: v.z }, 2.8); }, onde);
     const antes = await play(() => window.U.ler()); assert.match(antes.aviso, onde === 'Car' ? /^USAR ENTRAR/ : /^USAR PILOTAR/, `cenário: "${antes.aviso}"`); assert.equal(antes.botao, 'USAR');
     const l = await usar(6000), dentro = () => play(() => !!(window.__game.state.driving || window.__game.state.flying)); console.log('      ' + conta(l));
     assert.ok(await dentro(), 'cenário: não entrou'); const fim = l[l.length - 1];
-    assert.ok(aceso(l, 'aviso', 0, 6000) > 2000, 'a caixa que ensina a sair não deu tempo de ler'); assert.equal(aceso(l, 'aviso', 5000, 6000), 0, 'a caixa continua no meio da tela'); assert.equal(fim.botao, 'SAIR');
+    assert.ok(aceso(l, 'aviso', 500, 3500) > 2900, `a caixa que ensina a sair não deu tempo de ler: ${conta(l)}`); assert.equal(aceso(l, 'aviso', 4700, 6000), 0, 'a caixa continua no meio da tela'); assert.equal(fim.botao, 'SAIR');
     assert.ok(l.filter(o => o.aviso).slice(1).every(o => /^SAIR D/.test(o.aviso)), `a caixa cita outro botão: ${conta(l)}`);
-    await usar(600); assert.equal(await dentro(), false, 'o botão não tirou do veículo'); assert.notEqual((await play(() => window.U.ler())).botao, 'SAIR');
+    const c = await play(s => window.TELA.centro(s), BOTAO); await play(() => window.U.armar()); await d.tap(1, c.x, c.y); await sleep(70); await d.tap(1, c.x, c.y); await sleep(1100);
+    const s = await play(() => window.U.colher()); console.log('      saiu: ' + conta(s)); assert.equal(await dentro(), false, 'dois toques no SAIR tiraram do veículo e puseram de volta');
+    const f = await play(() => window.U.ler()); assert.equal(f.botao, 'USAR', '0,6 s depois ele não convida a entrar de novo'); assert.match(f.aviso, /ENTRAR|PILOTAR/);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
@@ -129,6 +131,29 @@ describe('usou, apagou: na partida online, com a rede lenta', { skip: pular }, (
     await play(() => { window.R.ms = 1200; window.U.armar(); }); await d.tap(1, c.x, c.y); await sleep(350); await d.tap(1, c.x, c.y); await sleep(1700);
     const l = await play(() => { window.R.ms = 0; return window.U.colher(); }), r = await play(() => ({ aberto: window.BAU.opened, pedidos: window.R.pedidos })); console.log(`      ${conta(l)}; ${JSON.stringify(r)}`);
     assert.deepEqual(r, { aberto: true, pedidos: 1 }); assert.equal(aceso(l, 'botao', 120, 1900), 0, 'o USAR esperou a resposta do servidor na tela'); assert.equal(aceso(l, 'br', 250, 1900), 0, 'a dica esperou a resposta');
+  });
+
+  it('com um carro ao lado do baú: o segundo toque, a 0,3 s, não entra nele; depois de 0,6 s, entra', async () => {
+    const carro = await play(async () => { const G = window.__game, P = window.__MP.player.pos, v = G.Car.vehicles.find(v => v.cfg.name === 'BUGGY');
+      const livre = (x, z, y, r) => { const c = { x, y, z }; G.Structures.collide(c, r, 1.7); return Math.hypot(c.x - x, c.z - z) < 0.05; };
+      for (const c of window.__BR_debug.crates.filter(o => !o.opened && o.key !== 'torre').sort((p, q) => Math.hypot(p.x - P.x, p.z - P.z) - Math.hypot(q.x - P.x, q.z - P.z))) {
+        const s = Math.sin(c.dado.ry), z = Math.cos(c.dado.ry), y = c.g.position.y, X = c.x + s * 1.3, Z = c.z + z * 1.3, CX = c.x + s * 4.4, CZ = c.z + z * 4.4;
+        if (!livre(X, Z, G.groundAt(X, Z, y + 0.6), 0.42) || !livre(CX, CZ, G.groundAt(CX, CZ, y + 0.6), 1.6) || Math.abs(G.groundAt(CX, CZ, 999) - y) > 0.6) continue;
+        window.BAU = c; await window.__levar(X, G.groundAt(X, Z, y + 0.6), Z);
+        const b = v.chassisBody; b.position.set(CX, G.groundAt(CX, CZ, 999) + 1.1, CZ); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.quaternion.setFromAxisAngle({ x: 0, y: 1, z: 0 }, c.dado.ry); b.wakeUp(); await new Promise(f => setTimeout(f, 1200));
+        return { d: +G.Car.nearest(P, true).d.toFixed(2), convite: window.U.ler().br, alcanca: G.Car.nearest(P, true).v === v };
+      }
+      return null; });
+    assert.ok(carro && carro.d < 4.5 && carro.alcanca && /ABRIR BAÚ/.test(carro.convite), `cenário: ${JSON.stringify(carro)}`);
+    const dirige = () => play(() => !!window.__game.state.driving), c = await play(s => window.TELA.centro(s), BOTAO);
+    await play(() => window.U.armar()); await d.tap(1, c.x, c.y); await sleep(200); await d.tap(1, c.x, c.y); await sleep(150);
+    assert.equal(await dirige(), false, 'abriu o baú, e o segundo toque entrou no carro'); await sleep(450);
+    const l = await play(() => window.U.colher()); console.log('      ' + conta(l)); assert.ok(await play(() => window.BAU.opened), 'cenário: o baú não abriu');
+    assert.equal(aceso(l, 'botao', 120, 550), 0, 'o botão acendeu antes de 0,6 s'); assert.equal(l[l.length - 1].botao, 'USAR', 'o carro ao lado não convidou');
+    /* o carro veio até aqui só neste aparelho: o servidor o tem no lugar de origem e recusaria a posse em 22 ms */
+    await play(() => { const s = window.__MP.socket, de = s.timeout; s.timeout = ms => { const f = de.call(s, ms); return { emit: (ev, ...a) => (ev === 'enterCar' ? a[a.length - 1](null, { ok: true }) : f.emit(ev, ...a)) }; }; window.desfaz = () => { s.timeout = de; }; });
+    await d.tap(1, c.x, c.y); await sleep(300); assert.equal(await dirige(), true, 'passados os 0,6 s, o toque não entrou no carro');
+    await play(() => { window.__game.tryToggleCar(); window.desfaz(); });
   });
 
   it('recusado pelo servidor, o convite volta', async () => {

@@ -27,20 +27,21 @@ before(async () => {
   W = await mundoComPisos();
 });
 
-/* um baú só; o jogador em `z + d`, no piso `y`. `carro`/`heli`: um deles a tantos metros do jogador, do outro lado */
-function cena(bau, d, dy = 0, { carro = 0, heli = 0 } = {}) {
+/* um baú só; o jogador em `z + d`, no piso `y`. `carro`/`heli`: um deles a tantos metros do jogador, do outro lado;
+   `volante`: entrar põe ao volante, e o mesmo X tira */
+function cena(bau, d, dy = 0, { carro = 0, heli = 0, volante = false } = {}) {
   const { heightAt } = W.entrega, spot = { x: bau.x, z: bau.z, ...(bau.y === undefined ? {} : { y: bau.y }) }, keys = {}, justPressed = new Set(), falas = [];
   const win = { KeyboardEvent: class { constructor(type, o) { this.type = type; this.code = o.code; } },
     dispatchEvent(e) { if (e.type === 'keydown') { if (!keys[e.code]) justPressed.add(e.code); keys[e.code] = true; } else keys[e.code] = false; } };
   const scene = new THREE.Scene(), mao = new THREE.Object3D(); scene.add(mao);
   const inventory = { medkits: 3, medkitsMax: 3, nades: 4, nadesMax: 5, meat: 2, meatMax: 5 }, el = () => ({ style: { setProperty() {} }, classList: { toggle() {} }, innerHTML: '' });
   const Structures = { chestSpots: [spot], collide: W.entrega.collide, city: { getState: () => 'intact' }, bazookaSpot: { x: 9e3, y: 0, z: 9e3 } };
-  const player = { pos: new THREE.Vector3(), dead: false }, cabeca = v => v.copy(player.pos), entrou = [];
+  const player = { pos: new THREE.Vector3(), dead: false }, cabeca = v => v.copy(player.pos), entrou = [], state = {};
   const Car = { nearest: P => (carro ? { v: buggy, d: P.distanceTo(buggy.group.position) } : { d: 99 }) }, buggy = { cfg: { name: 'BUGGY' }, group: { position: new THREE.Vector3() } }, Heli = { group: { position: new THREE.Vector3(9e3, 0, 9e3) } };
   const J = criarJogo({ ...W.entrega, SFX: INERTE, scene, csmMat: o => new THREE.MeshStandardMaterial(o), Structures,
-    ui: { prompt: el(), invList: el() }, centerMsg: x => falas.push(x), arsenal: [{}, {}, {}, { locked: false }], unlockWeapon() {}, updateInvHUD() {}, state: {}, keys, justPressed, player, inventory,
-    Car, Heli, tryToggleCar: () => entrou.push(1), usar: () => NO_TOUCH.use, cabecaXR: cabeca, foraXR: () => 0, Pickups: { drop() {}, farol() {} } });
-  const M = criarMao({ THREE, scene, player, state: {}, heightAt, Structures, Car, Heli, arsenal: [], win, cabecaXR: cabeca, foraXR: () => 0, verboDoBau: J.verboDoBau });
+    ui: { prompt: el(), invList: el() }, centerMsg: x => falas.push(x), arsenal: [{}, {}, {}, { locked: false }], unlockWeapon() {}, updateInvHUD() {}, state, keys, justPressed, player, inventory,
+    Car, Heli, tryToggleCar: () => { entrou.push(1); if (volante) state.driving = !state.driving; }, usar: () => NO_TOUCH.use, cabecaXR: cabeca, foraXR: () => 0, Pickups: { drop() {}, farol() {} } });
+  const M = criarMao({ THREE, scene, player, state, heightAt, Structures, Car, Heli, arsenal: [], win, cabecaXR: cabeca, foraXR: () => 0, verboDoBau: J.verboDoBau, escolhaDoUsar: () => J.alvoDoUsar() });
   const piso = spot.y ?? heightAt(spot.x, spot.z);
   player.pos.set(spot.x, piso + dy, spot.z + d);
   if (carro) buggy.group.position.set(spot.x, piso + dy, spot.z + d + carro);
@@ -58,9 +59,9 @@ function cena(bau, d, dy = 0, { carro = 0, heli = 0 } = {}) {
     }
   }
   quadros(0.1);
-  /* 12 m para longe, e de volta ao mesmo lugar */
-  const voltar = () => { player.pos.z += 12; quadros(0.1); player.pos.z -= 12; quadros(0.7); };
-  return { spot, quadros, voltar, guardados: J.chest, falas, inventory, entrou, apontar(p) { mao.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(mao.position, p, new THREE.Vector3(0, 1, 0))); }, buggy, Heli, bolsa: () => [inventory.medkits, inventory.nades, inventory.meat], alvo: () => M.estado().alvo, encostar() { mao.position.copy(spot.mesh.position).setY(spot.mesh.position.y + 0.4); } };
+  /* para longe, e de volta ao mesmo lugar */
+  const voltar = (m = 12) => { player.pos.z += m; quadros(0.1); player.pos.z -= m; quadros(0.7); };
+  return { spot, win, state, quadros, voltar, guardados: J.chest, falas, inventory, entrou, apontar(p) { mao.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(mao.position, p, new THREE.Vector3(0, 1, 0))); }, buggy, Heli, bolsa: () => [inventory.medkits, inventory.nades, inventory.meat], alvo: () => M.estado().alvo, encostar() { mao.position.copy(spot.mesh.position).setY(spot.mesh.position.y + 0.4); } };
 }
 
 describe('o baú do morro abre pela mão', () => {
@@ -105,6 +106,7 @@ describe('guardar no baú é segurar, no headset também', () => {
   it('usado, o letreiro some; de volta, o toque só explica, segurar 0,6 s guarda, e o toque devolve', () => {
     const c = cena(praca, 1.2), calado = oque => { assert.equal(c.alvo(), null, `${oque}, e o letreiro continua`); const b = c.bolsa(); c.quadros(0.8, { x: true }); c.quadros(0.8); assert.deepEqual(c.bolsa(), b, `${oque}: outro aperto mexeu na bolsa`); assert.equal(c.alvo(), null, `${oque}: o letreiro voltou sozinho`); };
     c.quadros(0.1, { x: true }); c.quadros(0.2); assert.equal(c.spot.cheio, false, 'o primeiro toque não abriu'); calado('aberto');
+    c.voltar(8); calado('foi só até 8 m, de onde o headset ainda o marca,');
     c.voltar(); assert.equal(c.alvo().txt, 'GUARDAR ITENS NO BAÚ', 'o letreiro não diz o que o X faz');
     c.quadros(0.1, { x: true }); c.quadros(0.2); assert.deepEqual(c.bolsa(), [3, 4, 2], 'o toque tirou itens da bolsa');
     assert.match(c.falas.at(-1), /segure X/, `no headset ele disse "${c.falas.at(-1)}"`);
@@ -122,8 +124,20 @@ describe('guardar no baú é segurar, no headset também', () => {
   });
   it('o segundo toque, apressado, não entra no carro ao lado; 0,6 s depois o convite é dele', () => {
     const c = cena(praca, 1.2, 0, { carro: 3 }); c.quadros(0.1, { x: true }); assert.equal(c.spot.cheio, false, 'cenário: não abriu');
-    c.quadros(0.15); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 0, 'abriu o baú e o segundo toque entrou no carro');
-    c.quadros(0.6); assert.equal(c.alvo().txt, 'ENTRAR — BUGGY'); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 1);
+    for (const s of [0.1, 0.15]) { c.quadros(s); assert.equal(c.alvo(), null, `o letreiro diz "${c.alvo() && c.alvo().txt}" e o X não faz isso`); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 0, 'abriu o baú e o segundo toque entrou no carro'); }
+    c.quadros(0.3); assert.equal(c.alvo().txt, 'ENTRAR — BUGGY'); assert.ok(c.alvo().acionavel); c.quadros(0.1, { x: true }); assert.equal(c.entrou.length, 1);
+  });
+  it('dois toques para sair do carro não põem de volta nele; 0,6 s depois ele convida', () => {
+    const c = cena({ x: 5, z: 0.5 }, 6, 0, { carro: 3, volante: true }); c.quadros(0.1, { x: true }); assert.equal(c.state.driving, true, 'cenário: não entrou'); c.quadros(1);
+    c.quadros(0.1, { x: true }); assert.equal(c.state.driving, false, 'o X não tirou do carro');
+    for (const s of [0.1, 0.15]) { c.quadros(s); assert.equal(c.alvo(), null, 'saiu, e o letreiro já chama de volta'); c.quadros(0.1, { x: true }); assert.equal(c.state.driving, false, 'saiu, e o segundo toque pôs de volta no carro'); }
+    c.quadros(0.3); assert.equal(c.alvo().txt, 'ENTRAR — BUGGY'); c.quadros(0.1, { x: true }); assert.equal(c.state.driving, true);
+  });
+  it('na partida, com o pedido do baú no ar, o letreiro sai, e o do carro ao lado não toma o lugar dele', () => {
+    const c = cena(praca, 1.5, 0, { carro: 3 }), bau = { g: { position: c.spot.mesh.position }, opened: false };
+    Object.assign(c.win, { __BR_active: true, __BR_debug: { crates: [bau], Baus: { perto: () => bau } } }); c.quadros(0.05);
+    assert.equal(c.alvo().txt, 'ABRIR BAÚ', 'cenário'); assert.ok(c.alvo().acionavel);
+    c.win.__BR_bauPedido = true; c.quadros(0.05); assert.equal(c.alvo(), null, `o pedido já saiu e o letreiro diz "${c.alvo() && c.alvo().txt}"`);
   });
   it('com a mão: o aperto que abre não guarda, o aperto curto não guarda, segurar guarda', () => {
     for (const encosta of [true, false]) {

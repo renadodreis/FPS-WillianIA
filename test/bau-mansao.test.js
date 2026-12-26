@@ -52,14 +52,14 @@ function cena({ falta = 0, bolsa = {}, vida = 60 } = {}) {
 describe('trancado, ele não convida', () => {
   it('diz quantos faltam, sem tecla e sem acender o USAR; apertar assim mesmo responde como se abre', () => {
     const c = cena({ falta: 12 });
-    assert.equal(c.tela(), 'BAÚ TRANCADO · FALTAM 12'); assert.notEqual(c.prompt.style.opacity, '1', "'1' é o que acende o botão USAR no celular");
+    assert.equal(c.tela(), 'BAÚ TRANCADO · FALTAM 12'); assert.notEqual(c.prompt.style.opacity, '1', "com '1' a caixa recebe o dedo"); assert.equal(c.J.podeUsar(), false, 'é o que acende o botão USAR no celular');
     assert.equal(c.fachos.at(-1), false, 'o facho dourado chama para um baú que não abre');
     c.usar(); assert.equal(c.spot.cheio, true); assert.match(c.falas.at(-1), /trancado.*domine o morro/i);
     c.G.falta = 3; c.passar(0.1); assert.equal(c.tela(), 'BAÚ TRANCADO · FALTAM 3');
   });
   it('dominado o morro, na mesma hora ele convida e o facho acende', () => {
     const c = cena({ falta: 1 }); c.G.falta = 0; c.passar(0.1);
-    assert.match(c.tela(), /^<b>E<\/b> .*ABRIR BAÚ$/); assert.equal(c.prompt.style.opacity, '1'); assert.equal(c.fachos.at(-1), true);
+    assert.match(c.tela(), /^<b>E<\/b> .*ABRIR BAÚ$/); assert.equal(c.prompt.style.opacity, '1'); assert.equal(c.J.podeUsar(), true); assert.equal(c.fachos.at(-1), true);
   });
 });
 

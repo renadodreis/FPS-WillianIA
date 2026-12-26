@@ -115,17 +115,24 @@ describe('os dedos não se atrapalham (844×390, toque de verdade)', { skip: !CH
 
   it('voando: nem da metade direita nem a até 120 px da cruz o arrasto ejeta', async t => {
     if ((await ler()).dirige) { await h.play(() => window.__game.tryToggleCar()); await sleep(300); }
-    await h.play(() => { const G = window.__game, H = G.Heli.group.position, MP = window.__MP;
+    const embarcar = async () => { await h.play(() => { const G = window.__game, H = G.Heli.group.position, MP = window.__MP;
       MP.player.pos.set(H.x + 2.5, MP.groundAt(H.x + 2.5, H.z, 999), H.z); MP.player.vel.set(0, 0, 0); G.tryToggleCar(); });
-    await sleep(300);
-    const aviso = await onde('#prompt'), sobe = await onde('.tcBtn[data-act="jump"]');   // a caixa se recolhe em 4 s (js/interact.js)
+    await sleep(300); assert.equal((await ler()).voa, true, 'cenário: não embarcou'); };
+    await embarcar();
+    /* a caixa SAIR fica 4 s na tela (js/interact.js) e recebe o dedo: tocada, tira do helicóptero */
+    const caixa = await onde('#prompt'); assert.ok(caixa, 'cenário: a caixa SAIR não acendeu'); await d.tap(6, caixa.x, caixa.y); await sleep(300);
+    assert.equal((await ler()).voa, false, 'tocar a caixa SAIR não tirou o piloto');
+    await embarcar();
+    const aviso = await onde('#prompt'), sobe = await onde('.tcBtn[data-act="jump"]');
     await d.down(5, sobe.x, sobe.y); await sleep(2200); await d.up(5); await sleep(300);
     assert.equal((await ler()).voa, true, 'cenário: não decolou');
     const cx = V.width / 2, cy = V.height / 2;
     const anel = grade(cx - 120, cx + 120, cy - 120, cy + 120, 40, 40).filter(([x, y]) => Math.hypot(x - cx, y - cy) <= 122);
     const usar = await onde('.tcBtn[data-act="use"]');
     assert.ok(aviso && usar, 'cenário: o aviso de sair do helicóptero e o USAR não estão na tela');
-    const pontos = anel.concat([[470, 196], ...[aviso, usar].map(c => [Math.round(c.x), Math.round(c.y)])], grade(V.width / 2 + 40, V.width - 10, 20, V.height - 10, 74, 62));
+    /* o arrasto que começa em cima da caixa vem primeiro, com ela ainda acesa */
+    assert.ok(await onde('#prompt'), 'cenário: a caixa já se recolheu');
+    const pontos = [[Math.round(aviso.x), Math.round(aviso.y)]].concat(anel, [[470, 196], [Math.round(usar.x), Math.round(usar.y)]], grade(V.width / 2 + 40, V.width - 10, 20, V.height - 10, 74, 62));
     const r = await varrer(pontos, ['voa']);
     t.diagnostic(`${pontos.length} pontos, menor giro ${r.menor.toFixed(1)}°`);
     assert.deepEqual(r.falhas, [], `arrasto voando que fez outra coisa:\n${r.falhas.join('\n')}`);

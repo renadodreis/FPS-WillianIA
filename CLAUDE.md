@@ -297,10 +297,15 @@ escrita pelo validador — quem constrói não edita).
 - **Usou, apagou.** O botão contextual (USAR, SAIR) lê a AÇÃO que existe agora
   (`Interact.podeUsar()`), nunca a opacidade do aviso: o aviso some aos poucos, e o
   USAR ficava na tela depois do baú, da alavanca, do carro e na partida online.
-  Usar cala o convite por 0,6 s (`MUDO_S`; carro e leitura não), e baú usado só
-  volta a convidar quem se afastou 10 m. Online o botão sai no toque e volta se o
-  servidor recusa (`__BR_bauPedido`). Coisa nova que se usa entra em
+  Usar cala o convite por 0,6 s (`MUDO_S`; entrar em veículo e leitura não, sair
+  sim: dois toques no SAIR punham de volta no carro), e baú usado só volta a
+  convidar quem se afastou 10 m. Online o botão sai no toque e volta se o
+  servidor recusa (`__BR_bauPedido`). O letreiro do headset obedece às mesmas
+  duas pausas (`alvoDoUsar()` devolve `false`). Coisa nova que se usa entra em
   `test/usar-apaga`.
+- **O que não cabe na bolsa não cai.** `cabe` (js/recompensa.js) é a régua única
+  de escolher o item e de pegá-lo. Com tudo cheio o acaso escolhia entre três
+  itens que ninguém podia pegar, e sobrava "GRANADAS CHEIAS 5/5" em 3 de 4 baús.
 - **Bot sem terreno é CEGO** (ouve e investiga, não atira) e grita no stderr.
   Antes, `lineOfSight(null)` via através de tudo.
 - **Agachar é replicado** (`state.crouch` 0..1 → `playerUpdate.crouch`) e o
@@ -554,6 +559,15 @@ escrita pelo validador — quem constrói não edita).
   montada na altura do centro flutuava até 8,2 m na encosta e bicho, jogador e
   bala passavam por baixo. **Teste que escolhe parede pela altura da CAIXA
   erra** (caixote com fundação tem caixa de 2,1 m): use altura acima do chão.
+  **Peça que desce sozinha dentro de uma malha só** (os caixotes do mercado,
+  js/mercado.js) se separa pelo CONTORNO dela, não por um círculo: a quina que
+  ficava fora do raio não descia, e o caixote aparecia rasgado em todos os
+  mapas. O teste confere que nenhum triângulo estica.
+- **Evento na estrada nasce longe de tudo o que está nela** (`Estrada.avulsos`,
+  carros largados, gente na rua) e lê o estado do jogo pelo CAMINHO do jogo: a
+  missão era passada num objeto que só tinha `set`, e lê-lo dava `undefined`,
+  calado. O teste com dublê passava. Quem dirige olha a pista e não para: evento
+  para ele se vê a 100 m, cabe na faixa e não freia o carro.
 
 ## Frente multiplayer
 

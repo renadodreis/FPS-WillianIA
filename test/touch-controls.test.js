@@ -191,7 +191,7 @@ describe('Controles de toque — modo celular', { skip: !CHROME && 'Chrome não 
       };
       const vis = {};
       for (const a of btns) vis[a] = window.TQA.semLobby(() => naTela(a));
-      const jogo = { use: doc.getElementById('prompt').style.opacity === '1' || !!window.__BR_bauPerto,
+      const jogo = { use: G.Interact.podeUsar() || (!!window.__BR_bauPerto && !window.__BR_bauPedido),
         eat: G.inventory.meat > 0, med: G.inventory.medkits > 0, nade: G.inventory.nades > 0,
         sight: G.WeaponRig.miras(G.gun) > 1 };
       /* O painel do lobby BR (.brPanel, z-index 300) é modal e nasce aberto no

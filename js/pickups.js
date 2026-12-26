@@ -17,7 +17,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { fuseBody, noSeed } from './meshutils.js';
 import { pularEscondido } from './matrizes.js';
 import { sorteador } from './mente.js';
-import { COLETES, PENTES, coleteDe, escolher } from './recompensa.js';
+import { COLETES, PENTES, coleteDe, cabe as cabeNaBolsa, escolher } from './recompensa.js';
 import { cabeDePe, lugaresDeEntrega } from './entrega.js';
 
 /* cor do facho: o que é, a 60 m. A da qualidade fica no anel, que se lê de perto */
@@ -292,14 +292,8 @@ export function createPickups(deps) {
     ammo: n => `+${n} munição`, med: n => `+${n} ${n > 1 ? 'kits médicos' : 'kit médico'}`, vida: () => '+ vida', nade: n => (n > 1 ? `+${n} granadas` : '+ granada'),
     meat: n => (n > 1 ? `+${n} carnes` : `+ carne${comoComer()}`), pts: n => `+${n} pts`,
   };
-  const ferido = () => player.health < player.maxHealth;
-  function cabe(tipo) {
-    if (tipo === 'ammo') return !getGun().melee;    // de faca na mão não há pente para encher
-    if (tipo === 'med') return inventory.medkits < inventory.medkitsMax || ferido();
-    if (tipo === 'meat') return inventory.meat < inventory.meatMax || ferido();
-    if (coleteDe(tipo)) return player.armor < coleteDe(tipo).max;
-    return inventory.nades < inventory.nadesMax;
-  }
+  const ferido = () => player.health < player.maxHealth, bolsa = { player, inventory, get gun() { return getGun(); } };
+  const cabe = tipo => cabeNaBolsa(tipo, bolsa);
   const porque = tipo => (tipo === 'ammo' ? 'MUNIÇÃO: SAQUE UMA ARMA' : tipo === 'med' ? `KITS CHEIOS ${inventory.medkits}/${inventory.medkitsMax}`
     : tipo === 'meat' ? `CARNE CHEIA ${inventory.meat}/${inventory.meatMax}` : coleteDe(tipo) ? 'SEU COLETE É MELHOR' : `GRANADAS CHEIAS ${inventory.nades}/${inventory.nadesMax}`);
   /* põe na bolsa e devolve o que entrou DE VERDADE, [[chave, quanto, diz, nome?]], ou null

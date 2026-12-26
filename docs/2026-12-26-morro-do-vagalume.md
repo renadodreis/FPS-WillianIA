@@ -130,13 +130,19 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
 - Guardar e pegar coisas num baú vazio só é oferecido a quem foi embora (10 m) e
   voltou com a bolsa cheia, ou com algo guardado ali. Vale no PC, no celular e no
   headset.
-- No carro o botão diz SAIR.
+- No carro o botão diz SAIR, e a caixa que ensina a sair some em 4 s. Dois toques
+  nele não põem de volta no carro.
+- De bolsa cheia, o baú e os inimigos deixavam no chão item que não cabia
+  ("GRANADAS CHEIAS 5/5"), em 3 de 4 baús. Agora só cai o que cabe.
 
 **Os quatro ramos de VR de 24/12**
 - Armas: a arma aponta para onde o controle aponta. No ar.
 - Cidade à noite: luz no chão embaixo de cada poste, fachadas e letreiros. No ar,
   nos três aparelhos.
-- Eventos para quem dirige e entrar em VR sem congelar: em obra.
+- Eventos para quem dirige: bloqueio na pista e carga em fuga, nos três aparelhos.
+  No ar. Em 7 minutos ao volante, o tempo sem nada à vista caiu de 203–225 s para
+  99–116 s, e nenhum evento freia o carro.
+- Entrar em VR sem congelar: em obra.
 
 **Sobras pequenas consertadas**
 - Os bichos saem da frente dos caminhões do comboio.

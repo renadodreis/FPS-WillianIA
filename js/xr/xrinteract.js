@@ -206,7 +206,7 @@ export function createXrInteract({
   verboDoBau = () => ({ txt: 'ABRIR BAÚ' }),
   /* caixa, baú, helicóptero e carro juntos: quem decide o aperto é js/interact.js (pelo olhar, e
      pela visada e pelo desnível do veículo) — aqui só se acende o que ele escolheu. `undefined`: sem
-     essa ponte, a ordem de sempre */
+     essa ponte, a ordem de sempre. `false`: acabou de usar, e por um instante nada convida */
   escolhaDoUsar = () => undefined,
 } = {}) {
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
@@ -249,6 +249,9 @@ export function createXrInteract({
 
     // dirigindo/voando: a ação é SAIR, e sair não precisa de alvo apontado
     if (state && (state.driving || state.flying)) return [];
+    /* acabou de usar, ou o pedido do baú do BR está no ar: o X não faz nada, e o letreiro seguia verde
+       em cima do baú, ou virava "ENTRAR — BUGGY (aproxime-se)" para quem estava encostado nele */
+    if (esc === false || (noBR && win.__BR_bauPedido)) return [];
 
     const cannon = getCannon && getCannon();
     if (cannon && cannon.prompt) {

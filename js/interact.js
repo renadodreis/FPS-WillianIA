@@ -66,8 +66,8 @@ export const BAU_CHEIO_S = 300;   // o baú do solo se enche de novo: a segunda 
 export const SEGURAR_S = 0.6;
 /* USOU, APAGOU ("usar um baú... e o botão usar continua na tela", dono, 26/12). O que se
    acabou de usar sai da tela na hora, e por MUDO_S nada convida: sem isso o segundo toque,
-   apressado, entrava no carro ao lado do baú. O baú já usado só volta a convidar quem foi
-   embora (mais longe do que o headset marca) e voltou. */
+   apressado, entrava no carro ao lado do baú, e dois toques no SAIR punham de volta no carro.
+   O baú já usado só volta a convidar quem foi embora (mais longe do que o headset marca) e voltou. */
 const MUDO_S = 0.6, FOI_EMBORA_M = 10;
 const LER_S = 4;   // no celular, a caixa que ensina a sair do veículo: depois fica só o botão SAIR
 /* A régua do baú, uma só: o marcador do headset (js/xr/xrinteract.js) promete o que
@@ -291,8 +291,9 @@ export function createInteract(deps) {
     escolhido = c;
     return c && c.acao;
   }
-  /* o que o aperto faz agora, para o letreiro do headset (js/xr/xrinteract.js) não prometer outra coisa */
-  const alvoDoUsar = () => escolhido;
+  /* o que o aperto faz agora, para o letreiro do headset (js/xr/xrinteract.js) não prometer outra coisa.
+     `false`: acabou de usar, nada convida */
+  const alvoDoUsar = () => (agora < mudoAte ? false : escolhido);
   /* o texto do prompt muda quando o jogador troca de alvo, não a 60 Hz —
      reescrever innerHTML todo frame era um parse de HTML por frame */
   let promptTxt = null, promptNome = '', promptOpacity = null;
@@ -307,7 +308,7 @@ export function createInteract(deps) {
       ui.prompt.innerHTML = nome ? `<b>${nome.replace('<', '&lt;')}</b> &nbsp;${txt}` : txt;   // no ABNT existe a tecla "<"
       promptTxt = txt; promptNome = nome;
     }
-    /* no celular só o '1' acende o USAR e recebe o dedo (js/touchcontrols.js): o que é só leitura fica um fio abaixo */
+    /* no celular a caixa só recebe o dedo com '1' (js/touchcontrols.js): o que é só leitura fica um fio abaixo. O botão lê `podeUsar` */
     const op = txt === null ? '0' : leitura ? '0.95' : '1';
     if (op !== promptOpacity) { ui.prompt.style.opacity = op; promptOpacity = op; }
   }
@@ -339,7 +340,7 @@ export function createInteract(deps) {
     cidadeCaiu = caiu;
     assentar(); for (const s of Structures.chestSpots) acender(s);
   }
-  function fazer(c) { c.fn(); if (!c.veiculo && !c.leitura) mudoAte = agora + MUDO_S; }
+  function fazer(c) { c.fn(); if (!c.leitura && (!c.veiculo || c.sair)) mudoAte = agora + MUDO_S; }
   let segurando = 0;   // s de tecla no alvo de segurar; negativo = já valeu (ou começou em outro alvo): espera soltar
   function agir(c, dt) {
     if (!c || player.dead) { segurando = keys.KeyE ? -1 : 0; return; }
@@ -366,7 +367,7 @@ export function createInteract(deps) {
     if (!modoBR) acompanharCidade();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
     if (window.__BR_freeze) { oferta = null; setPrompt(null); return; }
-    const c = player.dead ? null : current();
+    const c = player.dead ? (escolhido = null) : current();
     agir(c, dt);
     if (c !== oferta) desde = t;
     oferta = c && !c.veiculo && t < mudoAte ? null : c;

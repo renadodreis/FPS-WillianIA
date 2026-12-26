@@ -58,6 +58,18 @@ describe('Entrega o que falta', () => {
     const r = await conta('executivo', c => { c.player.armor = 0; });
     assert.ok(r.de('colete2') + r.de('colete3') > 0.9, JSON.stringify(r.saiu));
   });
+  /* de bolsa cheia, o baú deixava no chão a granada que não cabia ("GRANADAS CHEIAS 5/5"), em 3 de 4 baús. A régua é
+     o que o jogador pega: cada item escolhido vai ao chão de verdade e ele passa por cima */
+  it('o que cai cabe na bolsa: com tudo cheio, com lugar para um só, e com os iguais que já esperam no chão', async () => {
+    const { CARREGA } = await R;
+    for (const [nome, muda] of [['tudo cheio', () => {}], ['falta 1 granada', B => { B.inventory.nades = 4; }], ['falta 1 kit', B => { B.inventory.medkits = 2; }], ['sem colete', B => { B.player.armor = 0; }]])
+      for (const quem of Object.keys(CARREGA)) for (let volta = 0; volta < 12; volta++) {
+        const B = await bolsa({ gun: { reserve: 400 } }); Object.assign(B.inventory, { nades: 5, medkits: 3 }); B.player.armor = B.player.armorMax = 150; muda(B);
+        for (let i = 0; i < 2; i++) B.P.drop({ x: i * 0.8, y: 0, z: 0 }, false, quem);
+        const caiu = B.P.actives().map(p => p.type); B.player.pos.set(0.4, 0, 0); B.passar(3);
+        assert.equal(caiu.length, 2); assert.deepEqual(B.P.actives().map(p => p.type), [], `${nome}, ${quem} deixou ${caiu}: ficou no chão`);
+      }
+  });
   it('raro é a qualidade: 6 % rara, 22 % boa, e nunca "nada"', async () => {
     const { escolher } = await R, s = lcg(9), q = [0, 0, 0];
     for (let i = 0; i < 5000; i++) q[escolher('zumbi', cheio(), s).q]++;
