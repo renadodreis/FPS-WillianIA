@@ -18,6 +18,8 @@ const peca = (w, h, d, x, y, z, cor, solida = true) => ({ w, h, d, x, y, z, cor,
 const deAte = (x0, x1, y0, y1, z0, z1, cor, solida = true) =>
   peca(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, cor, solida);
 
+import { kitDaMobilia, casa, lojaDoPosto, lanchonete, oficina } from './mobilia-estrada.js';
+
 const CONCRETO = 0x8b8a84, CONCRETO_ESCURO = 0x6c6b66;
 
 /* A PONTE: tabuleiro, barreira de concreto dos dois lados e três pares de
@@ -91,7 +93,9 @@ function canteiro(p) {
     }
     out.malhas.push({ cor, tris: [A, B, C, D, F, E, B, E, F, B, F, C, D, A, C, D, C, F, A, D, E, A, E, B] });
   }
-  return { ...out, p, caixa, laje, patio, piso, telhado, parede, letreiro, luz, duasAguas, mundo };
+  /* a mobília (js/mobilia-estrada.js): casca e recheio entram na MESMA lista de peças */
+  const mobilia = () => kitDaMobilia(mundo, emPe, p.y, out.pecas);
+  return { ...out, p, caixa, laje, patio, piso, telhado, parede, letreiro, luz, duasAguas, mundo, mobilia };
 }
 
 /* ---------------- peças que se repetem ---------------- */
@@ -150,6 +154,7 @@ const MONTAR = {
     for (const z of [-7.6]) { k.caixa(11, 16.6, 0, 1.45, z - 0.3, z + 0.3, 0x8c8f94); for (const y of [0.35, 0.8, 1.25]) k.caixa(11.1, 16.5, y, y + 0.2, z - 0.36, z + 0.36, [0xa3662c, 0x3f6d8c, 0x7b8f3a][Math.round(y * 2) % 3], false); }
     k.caixa(13.4, 17.4, 0, 2.1, -11.8, -11.2, 0x59626b); k.caixa(13.5, 17.3, 0.3, 1.95, -11.21, -11.17, 0x9fc4d8, false);  // geladeiras
     k.luz(10.5, 17.5, 3.22, 3.3, -8.6, -8.2, 0xe8f4ff);
+    lojaDoPosto(k.mobilia());
     k.letreiro('CONVENIÊNCIA', 14, 3.75, -3.78, 5.2, 0.62);
     k.letreiro('POSTO SERRA AZUL', -7, 5.0, 11.09, 9, 0.5);
     // totem
@@ -171,7 +176,7 @@ const MONTAR = {
     k.caixa(-4.6, 6.6, 0, 1.08, -8.6, -8, A); k.laje(-4.7, 6.7, 1.08, 1.16, -8.7, -7.9, 0xb9b6ae);
     for (let x = -4; x <= 6; x += 1.25) { k.laje(x - 0.05, x + 0.05, 0, 0.62, -7.45, -7.35, 0x8b8a84); k.laje(x - 0.2, x + 0.2, 0.62, 0.72, -7.6, -7.2, 0x9a2f22); }
     for (const x of [-6, -3.4, 3.4, 6]) { k.caixa(x - 0.55, x + 0.55, 0.68, 0.76, -5.4, -4, 0xb9b6ae); k.laje(x - 0.08, x + 0.08, 0, 0.68, -4.8, -4.6, 0x6c6b66); }
-    k.caixa(-2, 6, 0, 2, -10.9, -10.4, 0x59626b);
+    lanchonete(k.mobilia());
     k.luz(-6, 6, 3.02, 3.1, -7, -6.6, 0xffe2b0);
     k.letreiro('LANCHONETE', 0, 3.85, -2.78, 7.4, 0.9);
     // mesas de fora, com cobertura para quem chega atirando
@@ -197,6 +202,7 @@ const MONTAR = {
     pilhaDePneus(k, 1.9, -11.6, 6); pilhaDePneus(k, 1.1, -11.9, 4); pilhaDePneus(k, -10.4, -4, 5);
     k.caixa(4, 6.4, 0, 0.78, -9.6, -8.7, MADEIRA);
     k.luz(-6, -1, 4.32, 4.4, -8.2, -7.9, 0xfff0cc);
+    oficina(k.mobilia());
     k.letreiro('OFICINA · BORRACHARIA', -1, 4.72, -2.78, 9.5, 0.75);
     // pátio: contêineres em L e sucata
     k.caixa(10, 16.1, 0, 2.6, -14, -11.6, FERRUGEM); k.piso(10, 16.1, -14, -11.6, 2.6);
@@ -219,17 +225,14 @@ const MONTAR = {
       k.caixa(x - 5, x + 5, 0, 0.12, z1 + 0.1, z1 + 2.2, 0x8d8779, false);
       for (const a of [-4.7, 0, 4.7]) k.caixa(x + a - 0.09, x + a + 0.09, 0, 2.6, z1 + 1.9, z1 + 2.08, MADEIRA_ESCURA);
       k.laje(x - 5.1, x + 5.1, 2.6, 2.74, z1 + 0.1, z1 + 2.3, telha[i]); k.telhado(x - 5, x + 5, z1, z1 + 2.2, 2.6);
-      // dentro: mesa, sofá, cama, fogão
-      const c = (a, b, y0, y1, u, v, cor) => k.caixa(Math.min(X(a), X(b)), Math.max(X(a), X(b)), y0, y1, u, v, cor);
-      c(-3.6, -2.2, 0.68, 0.76, z0 + 1.6, z0 + 2.6, MADEIRA); c(-3.05, -2.75, 0, 0.68, z0 + 2, z0 + 2.2, MADEIRA_ESCURA);
-      c(-4.7, -3.8, 0, 0.75, z1 - 3, z1 - 1, [0x4d5f73, 0x7a4b3c, 0x5c6b4a][i]);
-      c(2.6, 4.7, 0, 0.5, z0 + 0.4, z0 + 1.9, 0xa7a294); c(-1.4, -0.4, 0, 0.92, z0 + 0.25, z0 + 0.9, 0x8f9498);
+      // dentro: cozinha, mesa com quatro cadeiras, sala com sofá e TV, quarto
+      casa(k.mobilia(), x, i);
       // quintal
       k.caixa(x - 9.4, x - 9.2, 0, 1.1, z0 - 2, z1 + 1.5, MADEIRA);
       k.caixa(X(7) - 0.9, X(7) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);
-      if (i === 1) bau = k.mundo(X(3.9), z0 + 6.6);
+      if (i === 1) bau = k.mundo(X(3.9), z0 + 7.2);   // no pé da cama
     });
     sucata(k, -11, 5.6, 0x586f7c);
     return { bau };
@@ -297,12 +300,31 @@ const MONTAR = {
 export const paradasDe = (E, heightAt) => E.montadas || (E.montadas = montarParadas(E, heightAt));
 export const moveisDe = (E, heightAt) => E.moveis || (E.moveis = moveisDaPista(E, heightAt));
 
+/* o móvel desenhado que não é chapa rente a um sólido (lata na gôndola, armário
+   na parede, travesseiro) segura a bala ele mesmo: a regra de
+   test/estrada-paradas.test.js — cada canto a até 12 cm de um sólido, ou piso */
+function firmarSoltas(recheio, pecas, heightAt) {
+  const solidas = pecas.filter(q => q.solida), M = 0.12;
+  let perto = [];
+  const longe = (x, y, z) => { for (const q of perto) if (Math.hypot(Math.max(0, Math.abs(x - q.x) - q.w / 2), Math.max(0, Math.abs(y - q.y) - q.h / 2), Math.max(0, Math.abs(z - q.z) - q.d / 2)) <= M) return false; return true; };
+  for (const p of recheio) {
+    if (p.solida || p.y + p.h / 2 < heightAt(p.x, p.z) + 0.22) continue;
+    perto = solidas.filter(q => Math.abs(p.x - q.x) <= (p.w + q.w) / 2 + M && Math.abs(p.y - q.y) <= (p.h + q.h) / 2 + M && Math.abs(p.z - q.z) <= (p.d + q.d) / 2 + M);
+    let solta = false;
+    for (let i = -1; i <= 1 && !solta; i++) for (let j = -1; j <= 1 && !solta; j++) for (let k = -1; k <= 1 && !solta; k++) solta = longe(p.x + i * p.w / 2, p.y + j * p.h / 2, p.z + k * p.d / 2);
+    if (solta) { p.solida = true; p.laje = true; solidas.push(p); }
+  }
+}
+
 export function montarParadas(E, heightAt) {
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], lugares: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], lugares: [], recheios: [] };
   for (const p of [...E.paradas, ...E.avulsos]) {
     const k = canteiro({ ...p, y: p.y ?? heightAt(p.x, p.z) }), extra = MONTAR[p.tipo](k);
     for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios']) for (const x of k[c]) out[c].push(x);
     out.lugares.push({ tipo: p.tipo, x: p.x, z: p.z, y: k.p.y, frente: p.frente, ...extra });
+    const recheio = k.pecas.filter(q => q.recheio);
+    firmarSoltas(recheio, k.pecas, heightAt);
+    if (recheio.length) out.recheios.push({ x: p.x, z: p.z, y: k.p.y, pecas: recheio });
   }
   return out;
 }
