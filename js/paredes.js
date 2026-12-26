@@ -409,6 +409,16 @@ export function caixasDaTorreRedonda(lado, r, y0, y1) {
   return out;
 }
 
+/* Pátio: poço, carroça e fardos de feno (desenhados em castle.js, na malha
+   da fundação), longe do eixo portão–torreão e das paredes: o Golem (r 1,5)
+   e quem anda continuam com o pátio livre. Fardo: [x, z, andar]. */
+export const PATIO_DO_CASTELO = Object.freeze({
+  poco: { x: 11, z: -11, lado: 1.7, alto: 0.95 },
+  carroca: { x: -10, z: 12 },
+  feno: [[-12.6, 13.2, 0], [-12.6, 13.85, 0], [-12.6, 13.52, 1], [7.3, -12.6, 0], [7.3, -13.25, 0]],
+  fardo: { x: 0.55, y: 0.5, z: 0.3 },   // meia medida
+});
+
 /* a escada em trechos de 5 degraus (o 1º começa no pátio, o último vai até
    o patamar): z do trecho, topo do degrau mais baixo e do mais alto */
 export const GUARDA = Object.freeze({ altura: 1.0, espessura: 0.12 });
@@ -474,6 +484,28 @@ export function pecasDoCastelo() {
       out.push({ part: `wall-stair-mass-${t.i}`, x0: E.x0, x1: E.x1, y0: 0, y1: t.baixo - 0.7, z0: t.z0, z1: t.z1, noBullet: true });   // bala: as lajes acima
     out.push({ part: `wall-stair-rail-${t.i}`, x0: E.x1 - GUARDA.espessura, x1: E.x1, y0: t.baixo, y1: t.alto + GUARDA.altura, z0: t.z0, z1: t.z1, noBullet: true });
   }
+
+  // porta do torreão: batentes e verga de madeira saltados da fachada, soleira
+  // de pedra e as duas folhas abertas encostadas na parede de dentro
+  laje('keep-door-jamb-left', -1.38, -1.2, 1.2, 4.4, -4.66, -4.56);
+  laje('keep-door-jamb-right', 1.2, 1.38, 1.2, 4.4, -4.66, -4.56);
+  laje('keep-door-lintel', -1.38, 1.38, 4.4, 4.6, -4.66, -4.56);
+  laje('keep-door-leaf-left', -2.35, -1.2, 1.2, 4.3, -5.65, -5.56);
+  laje('keep-door-leaf-right', 1.2, 2.35, 1.2, 4.3, -5.65, -5.56);
+  // pátio: o poço (aro de pedra: corpo e bala), os pilares e o telhado (bala)
+  const PA = PATIO_DO_CASTELO, po = PA.poco, h = po.lado / 2;
+  out.push({ part: 'courtyard-well', x0: po.x - h, x1: po.x + h, y0: 0, y1: po.alto, z0: po.z - h, z1: po.z + h });
+  for (const sx of [-1, 1]) laje(`courtyard-well-post-${sx < 0 ? 0 : 1}`, po.x + sx * 0.72 - 0.07, po.x + sx * 0.72 + 0.07, po.alto, 2.35, po.z - 0.07, po.z + 0.07);
+  // carroça: o corpo não passa por baixo dela; a bala, só pela caixa e pela carga
+  const ca = PA.carroca;
+  out.push({ part: 'courtyard-cart', x0: ca.x - 1.25, x1: ca.x + 1.25, y0: 0, y1: 1.15, z0: ca.z - 0.8, z1: ca.z + 0.8, noBullet: true });
+  laje('courtyard-cart-bed', ca.x - 1.2, ca.x + 1.2, 0.7, 1.15, ca.z - 0.65, ca.z + 0.65);
+  laje('courtyard-cart-load', ca.x - 0.9, ca.x + 0.6, 1.15, 1.65, ca.z - 0.55, ca.z + 0.55);
+  // fardos de feno: maciços
+  PA.feno.forEach(([x, z, andar], k) => {
+    const f = PA.fardo, y0 = 0.16 + andar * 2 * f.y;
+    out.push({ part: `courtyard-hay-${k}`, x0: x - f.x, x1: x + f.x, y0: andar ? y0 : 0, y1: y0 + 2 * f.y, z0: z - f.z, z1: z + f.z });
+  });
 
   // ameias da muralha (1,55 × 1,15 × 1,05 sobre o muro, 7,10..8,25): 13 em
   // cada lado e no fundo, 6 de cada lado do portão na frente

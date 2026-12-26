@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
 import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO,
   caixasDaTorreRedonda, TORRE_REDONDA, ESCADA_DA_MURALHA, degrauDaEscada, trechosDaEscada,
-  GUARDA } from './paredes.js';
+  GUARDA, PATIO_DO_CASTELO } from './paredes.js';
 import { soCostas } from './sombra.js';
 
 const MODEL_URL = '/assets/models/boss-castle.v2.optimized.glb';
@@ -367,6 +367,7 @@ export function acabamentoDoCastelo() {
   const out = [];
   const caixa = (x0, x1, y0, y1, z0, z1, cor, vazado = false) =>
     out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, sx: x1 - x0, sy: y1 - y0, sz: z1 - z0, cor, vazado });
+  const girada = (x, y, z, sx, sy, sz, cor, giroX = 0, giroZ = 0) => out.push({ x, y, z, sx, sy, sz, cor, giroX, giroZ, vazado: false });
   // degraus internos do torreão (o GLB não os tem); a base entra 6 cm no
   // piso desenhado para não cintilar com ele
   const D = PORTA_DO_TORREAO;
@@ -389,6 +390,69 @@ export function acabamentoDoCastelo() {
   for (const h of [GUARDA.altura - 0.04, GUARDA.altura * 0.5]) {
     out.push({ x: xr, y: (primeiro.topo + ultimo.topo) / 2 + h, z: (za + zb) / 2, sx: 0.08, sy: 0.07, sz: L, giroX, cor: MADEIRA, vazado: true });
   }
+
+  // porta do torreão: madeira escura no vão, soleira de pedra clara, folhas
+  // abertas para dentro e uma tapeçaria escura no fundo (sem ela, o vão
+  // mostrava a parede do fundo na cor da fachada e lia como parede)
+  const PORTA = 0x3a2616;
+  caixa(-1.38, -1.2, 1.2, 4.4, -4.66, -4.56, PORTA);
+  caixa(1.2, 1.38, 1.2, 4.4, -4.66, -4.56, PORTA);
+  caixa(-1.38, 1.38, 4.4, 4.6, -4.66, -4.56, PORTA);
+  caixa(-1.3, 1.3, 1.19, 1.215, -5.6, -4.56, 0xb8ad9e);
+  caixa(-2.35, -1.2, 1.2, 4.3, -5.65, -5.56, 0x5a3a22);
+  caixa(1.2, 2.35, 1.2, 4.3, -5.65, -5.56, 0x5a3a22);
+  caixa(-1.8, 1.8, 0.6, 4.2, -14.45, -14.43, 0x151a24);
+
+  // caminho de pedra do portão aos degraus do torreão: lajotas em fiadas,
+  // sorteio PRÓPRIO (LCG de semente fixa: não toca o Math.random do mundo)
+  let sem = 0x5eed;
+  const sorteio = () => (sem = (Math.imul(sem, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const PEDRAS = [0x8a8174, 0x7b7266, 0x968d7f, 0x857a6b];
+  for (let z = 18.2; z > -2.4;) {
+    const fundo = Math.min(z + 2.4, 0.5 + sorteio() * 0.35);
+    let x = -1.25;
+    while (x < 1.25 - 0.05) {
+      const largo = Math.min(1.25 - x, 0.6 + sorteio() * 0.5);
+      caixa(x + 0.025, x + largo - 0.025, 0.15, 0.19, z - fundo + 0.025, z - 0.025, PEDRAS[Math.floor(sorteio() * PEDRAS.length)]);
+      x += largo;
+    }
+    z -= fundo;
+  }
+
+  // poço: aro de pedra (4 muretas), água escura, pilares, travessa e telhado
+  const PA = PATIO_DO_CASTELO, po = PA.poco, h = po.lado / 2, e = 0.25;
+  caixa(po.x - h, po.x + h, 0.1, po.alto, po.z - h, po.z - h + e, PEDRA_DA_ESCADA);
+  caixa(po.x - h, po.x + h, 0.1, po.alto, po.z + h - e, po.z + h, PEDRA_DA_ESCADA);
+  caixa(po.x - h, po.x - h + e, 0.1, po.alto, po.z - h + e, po.z + h - e, PEDRA_DA_ESCADA);
+  caixa(po.x + h - e, po.x + h, 0.1, po.alto, po.z - h + e, po.z + h - e, PEDRA_DA_ESCADA);
+  caixa(po.x - h + e, po.x + h - e, 0.1, po.alto - 0.25, po.z - h + e, po.z + h - e, 0x1d2a2e);
+  for (const sx of [-1, 1]) caixa(po.x + sx * 0.72 - 0.07, po.x + sx * 0.72 + 0.07, po.alto, 2.35, po.z - 0.07, po.z + 0.07, MADEIRA);
+  caixa(po.x - 0.85, po.x + 0.85, 2.15, 2.25, po.z - 0.05, po.z + 0.05, MADEIRA);
+  caixa(po.x - 0.04, po.x + 0.04, 1.35, 2.15, po.z - 0.04, po.z + 0.04, 0x2b2b2b);   // corda
+  caixa(po.x - 0.15, po.x + 0.15, 1.1, 1.35, po.z - 0.15, po.z + 0.15, 0x5a3a22);   // balde
+  for (const lado of [-1, 1]) girada(po.x, 2.55, po.z + lado * 0.42, 2.0, 0.06, 1.05, 0x6a3f2a, lado * 0.62);
+
+  // carroça: caixa, tábuas laterais, rodas (dois quadrados girados = oitavo),
+  // varais e a carga de feno
+  const ca = PA.carroca, RODA = 0x4a3020;
+  caixa(ca.x - 1.2, ca.x + 1.2, 0.7, 0.8, ca.z - 0.65, ca.z + 0.65, MADEIRA);
+  for (const sz of [-1, 1]) caixa(ca.x - 1.2, ca.x + 1.2, 0.8, 1.15, ca.z + sz * 0.62 - 0.03, ca.z + sz * 0.62 + 0.03, MADEIRA);
+  caixa(ca.x + 1.14, ca.x + 1.2, 0.8, 1.15, ca.z - 0.59, ca.z + 0.59, MADEIRA);
+  for (const sz of [-1, 1]) {
+    for (const g of [0, Math.PI / 4]) girada(ca.x - 0.2, 0.47, ca.z + sz * 0.72, 0.66, 0.66, 0.08, RODA, 0, g);
+    caixa(ca.x - 0.3, ca.x - 0.1, 0.37, 0.57, ca.z + sz * 0.78 - 0.04, ca.z + sz * 0.78 + 0.04, 0x2b2b2b);
+    caixa(ca.x - 2.8, ca.x - 1.2, 0.55, 0.63, ca.z + sz * 0.4 - 0.04, ca.z + sz * 0.4 + 0.04, MADEIRA);
+  }
+  caixa(ca.x - 0.25, ca.x - 0.15, 0.4, 0.75, ca.z - 0.7, ca.z + 0.7, RODA);   // eixo
+  caixa(ca.x + 0.95, ca.x + 1.05, 0.16, 0.7, ca.z - 0.05, ca.z + 0.05, MADEIRA);   // escora
+  caixa(ca.x - 0.9, ca.x + 0.6, 1.15, 1.65, ca.z - 0.55, ca.z + 0.55, 0xc9a54a);
+  // fardos de feno
+  const f = PA.fardo;
+  PA.feno.forEach(([x, z, andar], k) => {
+    const y0 = 0.16 + andar * 2 * f.y;
+    caixa(x - f.x, x + f.x, y0 - (andar ? 0 : 0.03), y0 + 2 * f.y, z - f.z, z + f.z, k % 2 ? 0xb8933f : 0xc9a54a);
+    caixa(x - f.x - 0.005, x + f.x + 0.005, y0 + f.y * 0.55, y0 + f.y * 0.65, z - f.z - 0.005, z + f.z + 0.005, 0x7a5a2a);   // amarra
+  });
   return out;
 }
 
@@ -453,6 +517,7 @@ function createFoundationVisual({ center, originY, foundationBottom, approachY, 
       const i = skirtBoxes.length + k;
       matrix.makeScale(p.sx, p.sy, p.sz);
       if (p.giroX) matrix.premultiply(giro.makeRotationX(p.giroX));
+      if (p.giroZ) matrix.premultiply(giro.makeRotationZ(p.giroZ));
       matrix.setPosition(p.x, p.y, p.z);
       skirt.setMatrixAt(i, matrix);
       skirt.setColorAt(i, cor.setHex(p.cor));

@@ -152,8 +152,11 @@ describe('castelo: acabamento', () => {
       const C = await importar('castle.js');
       for (const b of C.acabamentoDoCastelo()) {
         if (b.vazado) continue;
-        const c = Math.cos(b.giroX || 0), sn = Math.sin(b.giroX || 0);
-        const v = (i, j, k) => { const x = i * b.sx / 2, y = j * b.sy / 2, z = k * b.sz / 2; return [b.x + x, O + b.y + y * c - z * sn, b.z + y * sn + z * c]; };
+        const c = Math.cos(b.giroX || 0), sn = Math.sin(b.giroX || 0), cz = Math.cos(b.giroZ || 0), sz = Math.sin(b.giroZ || 0);
+        const v = (i, j, k) => {
+          const x = i * b.sx / 2, y0 = j * b.sy / 2, z0 = k * b.sz / 2, y = y0 * c - z0 * sn, z = y0 * sn + z0 * c;   // giro em x, depois em z
+          return [b.x + x * cz - y * sz, O + b.y + x * sz + y * cz, b.z + z];
+        };
         for (const [eixo, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) {
           const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, bb]) => (eixo === 0 ? v(s, a, bb) : eixo === 1 ? v(a, s, bb) : v(a, bb, s)));
           fica.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
