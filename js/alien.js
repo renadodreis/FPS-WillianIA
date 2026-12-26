@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { noHelicoptero } from './aihelpers.js';
 import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
 import * as Disco from './navecaida.js';
+import { sorteador } from './mente.js';
 
 export function createAlien(deps) {
   const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null, barra = null,
@@ -182,6 +183,7 @@ export function createAlien(deps) {
   const COR = { casco: pecasDoDisco.casco.color.getHex(), metal: pecasDoDisco.casco.metalness, cupula: pecasDoDisco.cupula.emissiveIntensity,
     vidro: pecasDoDisco.cupula.opacity, anel: pecasDoDisco.anel.emissiveIntensity };
   const DI = { vida: Disco.VIDA, inteiro: true, estouros: 0, proximo: 0 };
+  const sorte = sorteador(0xD15C0);   // o espetáculo sorteia à parte: nada novo no Math.random semeado
   const _centro = new THREE.Vector3(formaDoDisco.c[0], formaDoDisco.c[1] + 1, formaDoDisco.c[2]);
   const _fogo = new THREE.Vector3();
   function arruinar() {
@@ -194,8 +196,8 @@ export function createAlien(deps) {
     if (explodir) explodir(_centro, 'VEICULO');
     arruinar();
     for (let i = 0; i < 26; i++) {
-      _v1.set(rand(-1, 1), rand(0.3, 1.2), rand(-1, 1)).normalize().multiplyScalar(rand(6, 14));
-      FX.spawnParticle(_centro, _v1, i % 3 ? 0xffb347 : 0x9fffe8, rand(0.3, 0.7), rand(0.4, 0.9), 6, true);
+      _v1.set(sorte(-1, 1), sorte(0.3, 1.2), sorte(-1, 1)).normalize().multiplyScalar(sorte(6, 14));
+      FX.spawnParticle(_centro, _v1, i % 3 ? 0xffb347 : 0x9fffe8, sorte(0.3, 0.7), sorte(0.4, 0.9), 6, true);
     }
     const { x, z } = SITE;
     if (Pickups) Pickups.entregar({ fonte: 'disco', x: x + 9.5, y: heightAt(x + 9.5, z), z, pts: 600,
@@ -223,7 +225,7 @@ export function createAlien(deps) {
       DI.proximo -= dt;
       if (DI.proximo > 0) return;
       DI.estouros--; DI.proximo = 0.28;
-      _fogo.set(_centro.x + rand(-4, 4), _centro.y + rand(-0.5, 1.5), _centro.z + rand(-4, 4));
+      _fogo.set(_centro.x + sorte(-4, 4), _centro.y + sorte(-0.5, 1.5), _centro.z + sorte(-4, 4));
       if (explodirFx) explodirFx(_fogo);
     },
     recomecar() {
