@@ -365,7 +365,7 @@ export function paredesDoCastelo(medida) {
   wall('keep-front-top', -5, 5, 8, 14, -5.55, -4.65);
   wall('keep-roof', -5.2, 5.2, 13.89, 14.31, -15.2, -4.8, { noCollide: true });
   for (const p of pecasDoCastelo())
-    wall(p.part, p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.noCollide ? { noCollide: true } : {});
+    wall(p.part, p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.noCollide ? { noCollide: true } : p.noBullet ? { noBullet: true } : {});
   return out;
 }
 
@@ -409,6 +409,18 @@ export function caixasDaTorreRedonda(lado, r, y0, y1) {
   return out;
 }
 
+/* a escada em trechos de 5 degraus (o 1º começa no pátio, o último vai até
+   o patamar): z do trecho, topo do degrau mais baixo e do mais alto */
+export const GUARDA = Object.freeze({ altura: 1.0, espessura: 0.12 });
+export function trechosDaEscada() {
+  const E = ESCADA_DA_MURALHA, out = [];
+  for (let i = 0; i < E.n; i += 5) {
+    const a = degrauDaEscada(i), b = degrauDaEscada(Math.min(E.n, i + 5) - 1);
+    out.push({ i: i / 5, z0: i + 5 >= E.n ? -2.78 : b.z0 + (E.piso - E.passo) / 2, z1: a.z1, baixo: a.topo, alto: b.topo });
+  }
+  return out;
+}
+
 export function pecasDoCastelo() {
   const D = PORTA_DO_TORREAO, out = [];
   // a soleira deixa de ser corpo SÓ no vão da porta (quem pisa nos degraus
@@ -423,15 +435,17 @@ export function pecasDoCastelo() {
      visada, não muda o andar), 5 mm para dentro da pedra desenhada. */
   const laje = (part, x0, x1, y0, y1, z0, z1) =>
     out.push({ part, x0: x0 + 0.005, x1: x1 - 0.005, y0: y0 + 0.005, y1: y1 - 0.005, z0: z0 + 0.005, z1: z1 - 0.005, noCollide: true });
-  /* ameia (e laje do adarve, pedestal): caixa com as 12 arestas chanfradas (10 cm) no GLB — vira três
-     caixas, todas DENTRO da pedra, cada uma cheia num eixo e sem o chanfro
-     nos outros dois (uma caixa cheia sobrava 7 cm no ar em cada aresta) */
+  /* ameia (e laje do adarve, pedestal): caixa com as 12 arestas chanfradas
+     (10 cm) no GLB — vira três caixas, todas DENTRO da pedra, cada uma cheia
+     num eixo e sem o chanfro nos outros dois (uma caixa cheia sobrava 7 cm
+     no ar em cada aresta) */
   const CH = 0.1;
   const ameia = (part, x0, x1, y0, y1, z0, z1) => {
     laje(`${part}-x`, x0, x1, y0 + CH, y1 - CH, z0 + CH, z1 - CH);
     laje(`${part}-y`, x0 + CH, x1 - CH, y0, y1, z0 + CH, z1 - CH);
     laje(`${part}-z`, x0 + CH, x1 - CH, y0 + CH, y1 - CH, z0, z1);
-  };  // os 7 degraus de fora do torreão (blocos maciços no GLB, 3,0 × 0,38)
+  };
+  // os 7 degraus de fora do torreão (blocos maciços no GLB, 3,0 × 0,38)
   for (let i = 0; i < 7; i++) {
     const zc = -2.65 - i * 0.3;
     laje(`keep-step-${i}`, -1.5, 1.5, 0, 0.18 * (i + 1), zc - 0.19, zc + 0.19);
@@ -441,6 +455,25 @@ export function pecasDoCastelo() {
   // mastro do estandarte do pátio e o pedestal dele
   laje('banner-pole', 8.9, 9.1, 0.1, 7.9, 4.9, 5.1);
   ameia('banner-pedestal', 8.45, 9.55, 0, 0.44, 4.45, 5.55);
+
+  /* Escada da muralha: era uma fita de degraus no ar (chovia debaixo, a bala
+     passava entre eles). Vira MACIÇA: debaixo de cada degrau, pedra até o
+     chão (desenhada na malha da fundação, castle.js). Bala: laje do chão ao
+     topo de cada degrau. Corpo: de 5 em 5 degraus, um bloco que termina
+     0,70 m abaixo do degrau mais baixo do trecho — quem pisa na escada nunca
+     encosta nele (os pés estão acima do topo), quem anda no pátio não entra
+     na pedra. Do lado do pátio, guarda-corpo VAZADO de madeira: segura o
+     corpo (não cai da escada) e deixa a bala passar (`noBullet`). */
+  const E = ESCADA_DA_MURALHA;
+  for (let i = 0; i < E.n; i++) {
+    const d = degrauDaEscada(i), zc = (d.z0 + d.z1) / 2;
+    laje(`wall-stair-step-${i}`, E.x0 + 0.02, E.x1 - 0.02, 0.16, d.topo, zc - E.passo / 2, zc + E.passo / 2);   // a pedra de baixo é 2 cm mais estreita que o degrau
+  }
+  for (const t of trechosDaEscada()) {
+    if (t.baixo - 0.7 > 0.3)
+      out.push({ part: `wall-stair-mass-${t.i}`, x0: E.x0, x1: E.x1, y0: 0, y1: t.baixo - 0.7, z0: t.z0, z1: t.z1, noBullet: true });   // bala: as lajes acima
+    out.push({ part: `wall-stair-rail-${t.i}`, x0: E.x1 - GUARDA.espessura, x1: E.x1, y0: t.baixo, y1: t.alto + GUARDA.altura, z0: t.z0, z1: t.z1, noBullet: true });
+  }
 
   // ameias da muralha (1,55 × 1,15 × 1,05 sobre o muro, 7,10..8,25): 13 em
   // cada lado e no fundo, 6 de cada lado do portão na frente

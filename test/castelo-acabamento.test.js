@@ -89,6 +89,52 @@ describe('castelo: acabamento', () => {
     assert.ok(pos.z > -4.66, `o bicho entrou na parede do torreão até z ${pos.z.toFixed(2)}`);
   });
 
+  /* 2. Escada da muralha. ÂNCORA dos degraus: o GLB (35 caixas de 0,18 m,
+     topo 0,19·(i+1)); quem sobe pisa nelas, e não numa rampa que deixava o
+     pé até 17 cm acima ou 19 cm dentro do degrau. */
+  it('escada: sobe do pátio ao adarve com o pé a menos de 5 cm do degrau desenhado', t => {
+    const O = geo.placement.originY, x = -14.55;
+    let y = O + 0.16, pior = 0, onde = null;
+    for (let z = 7.6; z >= -3.5; z -= 0.02) {
+      y = chao(geo.walkSurfaces, x, z, y);
+      // degrau desenhado sob o pé (GLB): o mais alto cujo piso cobre z
+      let topo = null;
+      for (let i = 0; i < 35; i++) {
+        const zc = 7 - 0.28 * i;
+        if (Math.abs(z - zc) <= 0.1575) topo = 0.19 * (i + 1);
+      }
+      if (topo === null) continue;
+      const e = Math.abs(y - O - topo);
+      if (e > pior) { pior = e; onde = z; }
+    }
+    t.diagnostic(`pior distância pé-degrau: ${pior.toFixed(3)} m em z ${onde && onde.toFixed(2)}; chegou a y ${(y - O).toFixed(2)}`);
+    assert.ok(pior <= 0.05, `pé a ${pior.toFixed(3)} m do degrau desenhado em z ${onde && onde.toFixed(2)}`);
+    // e do patamar para o adarve
+    const fim = andar(geo, q, -15.85, 6.86, -3.3, -12);
+    assert.ok(fim.z < -11.9 && Math.abs(fim.y - 6.96) < 0.01, `do patamar o corpo para em z ${fim.z.toFixed(2)} y ${fim.y.toFixed(2)}`);
+  });
+
+  it('escada: maciça por baixo e com guarda-corpo do lado do pátio', t => {
+    const O = geo.placement.originY;
+    // quem anda no pátio em direção à escada, debaixo dela, não entra na pedra
+    let fundo = -99;
+    for (const z of [5, 3, 1, -1, -2.2]) {
+      const pos = { x: -12, y: O + 0.16, z };
+      for (let i = 0; i < 120; i++) { pos.x -= 0.05; pos.y = chao(geo.walkSurfaces, pos.x, pos.z, pos.y); q.empurrar(pos, 0.42, 1.7); }
+      fundo = Math.max(fundo, -13.75 - pos.x);
+    }
+    // quem está NA escada e anda para o lado do pátio não cai dela
+    let fora = -99;
+    for (let i = 3; i < 35; i += 4) {
+      const zc = 7 - 0.28 * i, pos = { x: -14.55, y: O + 0.19 * (i + 1), z: zc };
+      for (let k = 0; k < 80; k++) { pos.x += 0.05; q.empurrar(pos, 0.42, 1.7); }
+      fora = Math.max(fora, pos.x - -13.75);
+    }
+    t.diagnostic(`do pátio o corpo entra ${fundo.toFixed(2)} m na pedra da escada; da escada o centro do corpo passa ${fora.toFixed(2)} m da borda`);
+    assert.ok(fundo <= -0.4, `o corpo entrou ${(fundo + 0.42).toFixed(2)} m debaixo da escada`);
+    assert.ok(fora <= -0.4, `quem anda para o pátio sai da escada (${fora.toFixed(2)} m)`);
+  });
+
   describe('bala = desenho', () => {
     let V, T, g, todas, O;
     before(async () => {
@@ -102,6 +148,17 @@ describe('castelo: acabamento', () => {
         for (let c = 0; c < 3; c++) if (!(Math.abs(tris[t + c * 3]) < 2.31 && tris[t + c * 3 + 2] > 16.2 && tris[t + c * 3 + 1] < 7.05)) porta = false;
         if (!porta) for (let k = 0; k < 9; k++) fica.push(tris[t + k] + (k % 3 === 1 ? O : 0));
       }
+      // + o que a malha da fundação desenha (escada maciça), menos o vazado (guarda-corpo)
+      const C = await importar('castle.js');
+      for (const b of C.acabamentoDoCastelo()) {
+        if (b.vazado) continue;
+        const c = Math.cos(b.giroX || 0), sn = Math.sin(b.giroX || 0);
+        const v = (i, j, k) => { const x = i * b.sx / 2, y = j * b.sy / 2, z = k * b.sz / 2; return [b.x + x, O + b.y + y * c - z * sn, b.z + y * sn + z * c]; };
+        for (const [eixo, s] of [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]]) {
+          const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, bb]) => (eixo === 0 ? v(s, a, bb) : eixo === 1 ? v(a, s, bb) : v(a, bb, s)));
+          fica.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+        }
+      }
       T = Float64Array.from(fica);
       g = V.gradeDeTriangulos(T, 1);
       todas = P.paredesDoCastelo(m);
@@ -111,6 +168,7 @@ describe('castelo: acabamento', () => {
       const q = P.criarConsultaParedes(todas);
       let s = 12345; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
       let n = 0, passa = 0, ar = 0;
+      const ex = { passa: [], ar: [] }, ponto = (o, dx, dy, dz, t) => [o.x + dx * t, o.y + dy * t - O, o.z + dz * t].map(v => +v.toFixed(2)).join(' ');
       for (let i = 0; i < 5000; i++) {
         const a = r() * 6.283, d = i % 2 ? 24 + r() * 14 : r() * 13;
         const o = { x: Math.cos(a) * d, y: O + 1.2 + r() * 9, z: Math.sin(a) * d };
@@ -122,9 +180,9 @@ describe('castelo: acabamento', () => {
         n++;
         const tt = tw < far ? tw : Infinity;
         if (Math.abs(tt - td) < 0.35) continue;
-        if (tt > td) passa++; else ar++;
+        if (tt > td) { passa++; if (ex.passa.length < 4) ex.passa.push(ponto(o, dx, dy, dz, td)); } else { ar++; if (ex.ar.length < 4) ex.ar.push(ponto(o, dx, dy, dz, tt)); }
       }
-      t.diagnostic(`${n} retas: ${passa} atravessam pedra desenhada, ${ar} param no ar`);
+      t.diagnostic(`${n} retas: ${passa} atravessam pedra desenhada (ex. ${ex.passa.join(' | ')}), ${ar} param no ar (ex. ${ex.ar.join(' | ')})`);
       assert.ok(n > 3500, `cenário: só ${n} retas`);
       assert.ok(passa / n <= 0.02, `${passa} de ${n} retas atravessam pedra desenhada`);
       assert.ok(ar / n <= 0.01, `${ar} de ${n} retas param no ar`);
@@ -145,7 +203,7 @@ describe('castelo: acabamento', () => {
         return k % 2 === 1;
       };
       let s = 777; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
-      const nt = T.length / 9; let n = 0, ar = 0;
+      const nt = T.length / 9; let n = 0, ar = 0; const ex = [];
       for (let k = 0; k < 40000 && n < 6000; k++) {
         const i = Math.floor(r() * nt) * 9;
         const e1 = [T[i + 3] - T[i], T[i + 4] - T[i + 1], T[i + 5] - T[i + 2]], e2 = [T[i + 6] - T[i], T[i + 7] - T[i + 1], T[i + 8] - T[i + 2]];
@@ -163,10 +221,10 @@ describe('castelo: acabamento', () => {
           const o = { x: p[0] + nv[0] * 0.02 * lado - d[0] * 0.3, y: p[1] + nv[1] * 0.02 * lado - d[1] * 0.3, z: p[2] + nv[2] * 0.02 * lado - d[2] * 0.3 };
           if (q.contem(o) || dentro(o) || V.retaNoVulcao(g, o.x, o.y, o.z, d[0], d[1], d[2], 0.6) <= 0.6) continue;
           n++;
-          if (qn.raio(o, { x: d[0], y: d[1], z: d[2] }, 0.6) <= 0.6) ar++;
+          if (qn.raio(o, { x: d[0], y: d[1], z: d[2] }, 0.6) <= 0.6) { ar++; if (ex.length < 6) ex.push([o.x, o.y - O, o.z].map(v => +v.toFixed(2)).join(' ')); }
         }
       }
-      t.diagnostic(`${n} retas rentes: ${ar} param nas caixas novas`);
+      t.diagnostic(`${n} retas rentes: ${ar} param nas caixas novas (ex. ${ex.join(' | ')})`);
       assert.ok(n > 5000, `cenário: só ${n} retas rentes`);
       assert.ok(ar / n <= 0.02, `${ar} de ${n} retas rentes param no ar nas caixas novas`);
     });
