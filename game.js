@@ -6292,7 +6292,7 @@ for (const w of paredesDasAtracoes(Obstaculos.atracoes, heightAt)) {
    viram prêmio de exploração. Depende de MapToys (xilofone) e das torres
    subíveis, então vem por último; geometria em noSeed, como o resto. */
 Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, CITY,
-  centerMsg, showBanner, extraTargets, arsenal, unlockWeapon, state, MapToys, platforms,
+  centerMsg, showBanner, calar: calarBanner, extraTargets, arsenal, unlockWeapon, state, MapToys, platforms,
   usar: () => { const n = Passos.controle('use', aparelhoEmUso()); return aparelhoEmUso() === 'pc' ? `[${n}]` : n; },
   /* props urbanos criados DEPOIS do laço de corpos do boot precisam do seu
      próprio corpo CANNON — sem ele o jogador e a bala param, mas o CARRO

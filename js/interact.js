@@ -332,6 +332,12 @@ export function createInteract(deps) {
     modoBR = br;
     for (const s of Structures.chestSpots) if (s.mesh) { s.mesh.visible = !br; acender(s); }
   }
+  /* A bazuca do terraço, idem: na caixa só enquanto dá para levar (js/structures.js, porBazuca) */
+  let naCaixa = true;
+  function acompanharBazuca() {
+    const sim = !window.__BR_active && arsenal[3].locked;
+    if (sim !== naCaixa) Structures.porBazuca?.(naCaixa = sim);
+  }
   /* a cidade cai no meio do jogo: a calçada some e o baú que estava nela ficava 30 cm no ar */
   let cidadeCaiu = false;
   function acompanharCidade() {
@@ -363,7 +369,7 @@ export function createInteract(deps) {
   const podeUsar = () => !!oferta && !oferta.leitura;
   function update(dt, t) {
     agora = t; encherBaus(); moverTampas();
-    sincronizarBausDoSolo();
+    sincronizarBausDoSolo(); acompanharBazuca();
     if (!modoBR) acompanharCidade();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
     if (window.__BR_freeze) { oferta = null; setPrompt(null); return; }

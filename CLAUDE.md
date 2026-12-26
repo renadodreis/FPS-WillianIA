@@ -82,6 +82,12 @@ quebrou o jogo antes.
   (paridade em `test/mobile-cedo`) — antes, ~4 s de "ESC pausa · ENTER" no
   4G e para sempre na tela de falha (C4). Teste de "texto na tela" lê o que
   tem ÁREA visível, não `innerText` (que inclui o `font-size: 0`).
+- **O que se pega tem malha própria, e quem a esconde é o ESTADO.** A bazuca do
+  terraço estava fundida na malha do interior da Torre: pega, continuava na caixa.
+  Hoje `acompanharBazuca` (js/interact.js) lê `arsenal[3].locked` a cada quadro — a
+  arma também chega por outro lado, e na partida online ali não se pega nada. O aviso
+  que manda usar leva `vale` e se cala no uso (`calar`), senão espera na fila e
+  aparece depois. `test/usar-apaga.test.js` mede os dois.
 - **VR/WebXR: o jogo NÃO move a cabeça do jogador.** Em XR o three sobrescreve a
   pose da câmera todo frame relativa ao PAI — o grafo é `scene > xrRig > camera`,
   o jogo move o RIG (nos pés) e o headset move a câmera. `camera.position` deixa

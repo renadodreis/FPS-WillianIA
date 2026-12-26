@@ -24,7 +24,7 @@ const pular = !CHROME && 'Chrome não encontrado', BOTAO = '.tcBtn[data-act="use
 function instalar() {
   const G = window.__game, P = window.__MP.player, T = window.TELA, L = { de: 0, l: [] };
   const $ = s => document.querySelector(s), texto = e => (T.visivel(e) ? e.innerText.replace(/\s+/g, ' ').trim() : '');
-  const ler = () => ({ botao: texto($('.tcBtn[data-act="use"]')), aviso: texto($('#prompt')), br: /BAÚ/.test($('#brHint')?.textContent || '') ? texto($('#brHint')) : '' });
+  const ler = () => ({ botao: texto($('.tcBtn[data-act="use"]')), aviso: texto($('#prompt')), br: /BAÚ/.test($('#brHint')?.textContent || '') ? texto($('#brHint')) : '', centro: texto($('#centerMsg')) });
   (function quadro() {
     requestAnimationFrame(quadro); if (!L.de) return;
     const n = ler(), k = JSON.stringify(n); if (!L.l.length || L.l[L.l.length - 1].k !== k) L.l.push({ ms: Math.round(performance.now() - L.de), k, ...n });
@@ -46,7 +46,7 @@ function instalar() {
     async andar(x, z) { const de = P.pos.clone(); for (let k = 1; k <= 12; k++) { const X = de.x + (x - de.x) * k / 12, Z = de.z + (z - de.z) * k / 12; P.pos.set(X, G.groundAt(X, Z, 999), Z); P.vel.set(0, 0, 0); await new Promise(f => setTimeout(f, 30)); } await new Promise(f => setTimeout(f, 250)); },
   };
 }
-const conta = l => l.map(o => `${o.ms} ms ${o.botao || 'sem botão'}${o.aviso ? ` "${o.aviso}"` : ''}${o.br ? ` "${o.br}"` : ''}`).join(' · ');
+const conta = l => l.map(o => `${o.ms} ms ${o.botao || 'sem botão'}${o.aviso ? ` "${o.aviso}"` : ''}${o.br ? ` "${o.br}"` : ''}${o.centro ? ` [${o.centro}]` : ''}`).join(' · ');
 /* quanto do trecho [de, ate) passou com `qual` na tela */
 function aceso(l, qual, de, ate) { let s = 0; l.forEach((o, i) => { if (o[qual]) s += Math.max(0, Math.min(ate, l[i + 1] ? l[i + 1].ms : ate) - Math.max(de, o.ms)); }); return s; }
 
@@ -94,6 +94,46 @@ describe('usou, apagou: no solo', { skip: pular }, () => {
       assert.ok(await play(a => window.U.ir(a.p, a.d), a), `cenário: ${a.nome} não convidou`);
       const l = await usar(1600); console.log(`      ${a.nome}: ${conta(l)}`); assert.equal(aceso(l, 'botao', 120, 1500), 0, `${a.nome}: usou e o botão continua`);
     }
+  });
+
+  it('a bazuca: na mão, ela e os foguetes saem da caixa do terraço, e a bala para onde se vê; no online a caixa está vazia', async () => {
+    /* debaixo de cada ponto: a altura do que está DESENHADO (raio nas malhas visíveis) e a de onde a bala para */
+    const ver = () => play(async () => { await new Promise(f => setTimeout(f, 250));
+      const G = window.__game, M = window.__MP, T = M.THREE, S = G.Structures, b = S.bazookaSpot, R = new T.Raycaster(), desce = new T.Vector3(0, -1, 0), l = [];
+      const aparece = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+      M.scene.updateMatrixWorld(true); M.scene.traverse(o => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && aparece(o)) l.push(o); });
+      const em = (x, z) => { const de = new T.Vector3(b.x + x, b.y + 2, b.z + z); R.set(de, desce); R.far = 2.5; const t = R.intersectObjects(l, false)[0]; return [t ? +(2 - t.distance).toFixed(3) : null, +(2 - S.rayHit(de, desce, 2.5)).toFixed(3)]; };
+      return { tubo: [-0.4, -0.2, 0, 0.3, 0.42].map(x => em(x, -0.08)), foguetes: [-1.28, -1.12, -0.96].flatMap(x => [em(x, -0.1)[0], em(x, 0.1)[0]]) }; });
+    const cheia = (v, quando) => { assert.ok(v.tubo.every(([d]) => d > 0.38), `${quando}: o tubo não está na caixa: ${JSON.stringify(v)}`); assert.ok(v.foguetes.every(d => d > 0.8), `${quando}: faltam foguetes: ${JSON.stringify(v)}`); };
+    const vazia = (v, quando) => { assert.ok(v.tubo.every(([d]) => d < 0.26), `${quando}: o tubo continua na caixa: ${JSON.stringify(v)}`); assert.ok(v.foguetes.every(d => d < 0.46), `${quando}: os foguetes continuam no estojo: ${JSON.stringify(v)}`); };
+    const bate = v => assert.ok(v.tubo.every(([d, bala]) => Math.abs(d - bala) < 0.03), `a bala para onde não há nada desenhado: ${JSON.stringify(v)}`);
+    await play(() => { window.__game.arsenal[3].locked = true; }); const p = await play(() => { const b = window.__game.Structures.bazookaSpot; return { x: b.x, y: b.y, z: b.z }; });
+    assert.ok(await play(p => window.U.ir(p, 1.7), p), 'cenário: a bazuca não convidou'); const antes = await ver(); cheia(antes, 'antes'); bate(antes);
+    await usar(700); assert.equal(await play(() => window.__game.arsenal[3].locked), false, 'cenário: a arma não destravou'); const depois = await ver(); vazia(depois, 'pega'); bate(depois);
+    /* a cidade cai e volta (só o QA volta): a caixa segue como estava */
+    await play(() => { const c = window.__game.Structures.city; c.destroy(); c.restore(); }); vazia(await ver(), 'pega, depois de a cidade cair e voltar');
+    /* trancada de novo, ela volta para a caixa; na partida online ali não se pega nada */
+    await play(() => { window.__game.arsenal[3].locked = true; }); cheia(await ver(), 'trancada de novo');
+    await play(() => { window.__BR_active = true; }); vazia(await ver(), 'na partida online'); await play(() => { window.__BR_active = false; }); cheia(await ver(), 'de volta ao solo');
+  });
+
+  it('o cofre: o cadeado cai, a tela diz na hora o que fazer; saqueado, ela para de mandar usar', async () => {
+    const c = await play(() => { const { x, y, z } = window.__game.Secrets.vault; return { x, y, z }; }), radar = () => play(c => window.__game.Secrets.marks.some(m => Math.hypot(m.x - c.x, m.z - c.z) < 0.1), c);
+    await play(c => window.U.ir(c, 1.7, 1), c); assert.match((await play(() => window.U.ler())).centro, /cofre lacrado/, 'cenário: a dica do cofre não está na tela'); assert.ok(await radar(), 'cenário: o radar não marca o cofre');
+    /* a dica dura 3,2 s: o tiro vem com ela na tela, como em quem já entra atirando */
+    await play(() => window.__game.Secrets.breakLock()); await sleep(450);
+    assert.match((await play(() => window.U.ler())).centro, /abriu/, 'o cofre abriu e a tela ainda diz que ele está lacrado');
+    const l = await usar(5000); console.log('      ' + conta(l)); assert.equal(await play(() => window.__game.arsenal[7].locked), false, 'cenário: a arma não destravou');
+    assert.equal(aceso(l.map(o => ({ ...o, centro: /abriu|lacrado/.test(o.centro) ? o.centro : '' })), 'centro', 400, 5000), 0, 'saqueado, a tela continua mandando usar'); assert.equal(aceso(l, 'botao', 120, 5000), 0);
+    assert.equal(await radar(), false, 'saqueado, o radar continua mandando ir lá');
+  });
+
+  it('o ninho do atirador: pego o fuzil, o feixe e a marca no radar se apagam', async () => {
+    const n = await play(() => ({ ...window.__game.Secrets.nest })), chama = () => play(n => { const G = window.__game, l = []; window.__MP.scene.traverse(o => { if (o.name === 'farolSegredo') l.push(o.visible && o.parent.visible); });
+      return { feixe: l, radar: G.Secrets.marks.some(m => Math.hypot(m.x - n.x, m.z - n.z) < 3) }; }, n);
+    assert.deepEqual(await chama(), { feixe: [true], radar: true }, 'cenário: o ninho não chama');
+    assert.ok(await play(n => window.U.ir(n, 1), n), 'cenário: o estojo não convidou'); await usar(600); assert.equal(await play(() => window.__game.arsenal[6].locked), false, 'cenário: a arma não destravou');
+    assert.deepEqual(await chama(), { feixe: [false], radar: false }, 'pego, o ninho continua chamando');
   });
 
   for (const [nome, onde] of [['no carro', 'Car'], ['no helicóptero', 'Heli']]) it(`${nome}: o botão diz SAIR, a caixa some entre 3,5 e 4,7 s, o botão tira de lá e um segundo toque não põe de volta`, async () => {

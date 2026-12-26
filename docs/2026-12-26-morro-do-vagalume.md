@@ -134,6 +134,12 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
   nele não põem de volta no carro.
 - De bolsa cheia, o baú e os inimigos deixavam no chão item que não cabia
   ("GRANADAS CHEIAS 5/5"), em 3 de 4 baús. Agora só cai o que cabe.
+- Aberto o cofre da cidade, a tela demorava até 2 s para dizer o que fazer e, depois do
+  saque, seguia mandando usar por mais 3 s. Agora o aviso vem na hora e sai em 0,25 s.
+- A bazuca e os foguetes continuavam desenhados na caixa do terraço depois de pegos.
+  Agora saem de lá com a arma. Na partida online, onde ali não se pega nada, a caixa
+  está vazia. O feixe do ninho do atirador e as marcas dos segredos no radar também se
+  apagam.
 
 **Os quatro ramos de VR de 24/12**
 - Armas: a arma aponta para onde o controle aponta. No ar.

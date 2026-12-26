@@ -1261,7 +1261,7 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
   rua.forEach(p => { if (!p.folha) bala(p, 'rua'); });
   praca.forEach(p => bala(p, 'praça'));
   torre.forEach(p => bala(p, 'torre'));
-  topo.forEach(p => bala(p, 'torre/topo'));
+  topo.forEach(p => bala(p, p.tubo ? 'torre/bazuca' : 'torre/topo'));   // js/structures.js, porBazuca
   return { predios, postes, pecasDosPostes, luzes, rua, praca, torre, topo, solidos };
 }
 

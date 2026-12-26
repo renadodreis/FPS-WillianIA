@@ -268,6 +268,7 @@ function criarEstruturas(deps, noSeed) {
   const cityGeos = [];
   const cityTrimGeos = [];        // detalhes urbanos vertex-color (some no evento)
   const cityInteriorGeos = [];    // INTERIOR da Torre Nexus (lajes/escada/corrimãos/pilares):
+  const bazucaGeos = [];          // o tubo e os foguetes da caixa do terraço (porBazuca)
   const cityInteriorLampGeos = []; // luminárias emissivas do interior (mesh própria)
   const LUZ_FRIA = 0xcfe9ff;
   const cityInteriorSignGeos = []; // numeração dos andares (atlas em CanvasTexture)
@@ -580,15 +581,19 @@ function criarEstruturas(deps, noSeed) {
       const g = new THREE.CylinderGeometry(r1, r, h, n); g.translate(cx + x, y, cz + z);
       paintGeometry(g, _ic.setHex(hex)); cityInteriorGeos.push(g);
     };
+    // o que `desenha` põe no interior passa para a malha que sai da caixa com a arma (porBazuca)
+    const levavel = desenha => { const n = cityInteriorGeos.length; desenha(); bazucaGeos.push(...cityInteriorGeos.splice(n)); };
     /* o que a caixa da bazuca tem de desenho fino (js/paredes.js, caixaDaBazuca, tem as paredes):
        mira e punho do tubo, a faixa de perigo, as luzes âmbar da tampa, o contorno no piso e os
        foguetes em pé no estojo. Foguetes: os do arsenal (deps.foguetesNaCaixa), até 6 à vista */
     function caixaDaBazuca(bx, bz) {
       const C = Paredes.CAIXA_BAZUCA, E = C.estojo, T = towerTopY, yT = T + C.palete + 0.05 + 0.1 + 0.075, zT = bz - 0.08;
-      iTubo(0.09, 0.14, bx + 0.55, yT, zT, 0x1d241c, 14);                         // boca
-      iTubo(0.085, 0.1, bx - 0.56, yT, zT, 0x1d241c, 14);                         // culatra
-      iBox(0.16, 0.07, 0.05, bx + 0.12, yT + 0.105, zT, 0x15181c);               // mira
-      iBox(0.05, 0.13, 0.04, bx - 0.05, yT - 0.11, zT, 0x15181c);                // punho
+      levavel(() => {
+        iTubo(0.09, 0.14, bx + 0.55, yT, zT, 0x1d241c, 14);                       // boca
+        iTubo(0.085, 0.1, bx - 0.56, yT, zT, 0x1d241c, 14);                       // culatra
+        iBox(0.16, 0.07, 0.05, bx + 0.12, yT + 0.105, zT, 0x15181c);             // mira
+        iBox(0.05, 0.13, 0.04, bx - 0.05, yT - 0.11, zT, 0x15181c);              // punho
+      });
       for (const [y, hex] of [[T + C.alto - 0.1, 0xd9a21f], [T + C.alto - 0.16, 0x16181b], [T + C.alto - 0.22, 0xd9a21f]])
         iBox(2 * C.meioX + 0.004, 0.05, 0.004, bx, y, bz - C.meioZ - 0.002, hex);  // faixa de perigo na frente
       iBox(0.5, 0.006, 0.24, bx - 0.25, T + C.alto - 0.05 + 0.003, bz - C.meioZ + 0.08, 0xc9ced2);   // etiqueta na borda
@@ -603,10 +608,11 @@ function criarEstruturas(deps, noSeed) {
       for (let i = 0; i < 6; i++) {
         const fx = ex + (i % 3 - 1) * 0.16, fz = bz + (i < 3 ? -0.1 : 0.1);
         iBox(0.1, 0.004, 0.1, fx, yE + 0.002, fz, 0x0d0f12);
-        if (i >= n) continue;
-        iCilindro(0.042, 0.3, fx, yE + 0.15, fz, 0x46553c, 10);
-        iCilindro(0.044, 0.03, fx, yE + 0.25, fz, 0xd9a21f, 10);
-        iCilindro(0.004, 0.13, fx, yE + 0.365, fz, 0x5a6066, 10, 0.042);
+        if (i < n) levavel(() => {
+          iCilindro(0.042, 0.3, fx, yE + 0.15, fz, 0x46553c, 10);
+          iCilindro(0.044, 0.03, fx, yE + 0.25, fz, 0xd9a21f, 10);
+          iCilindro(0.004, 0.13, fx, yE + 0.365, fz, 0x5a6066, 10, 0.042);
+        });
       }
     }
     // laje/patamar: desenho + plataforma pisável (a parede noCollide já está em walls)
@@ -751,7 +757,7 @@ function criarEstruturas(deps, noSeed) {
     // parapeitos, caixa da bazuca, antena e casa de máquinas: js/paredes.js
     // (acabamento: barram bala)
     for (const p of Acab.topo) {
-      if (p.tubo) iTubo(p.tubo, p.w, p.x - cx, p.y, p.z - cz, p.cor, 14);
+      if (p.tubo) levavel(() => iTubo(p.tubo, p.w, p.x - cx, p.y, p.z - cz, p.cor, 14));
       else if (p.malha === 'interior') iBox(p.w, p.h, p.d, p.x - cx, p.y, p.z - cz, p.cor);
       else desenhar(p);
     }
@@ -889,6 +895,15 @@ function criarEstruturas(deps, noSeed) {
       emissive: 0x3b4552, emissiveIntensity: 1.5 })));
   cityInteriorMesh.name = 'cityInteriorMesh';
   cityInteriorMesh.castShadow = cityInteriorMesh.receiveShadow = true;
+  /* A BAZUCA SAI DA CAIXA QUANDO VAI PARA A MÃO (js/interact.js diz quando). Ela e os foguetes
+     continuavam desenhados no terraço, como se ninguém os tivesse pegado. Filha do interior: some
+     com ele quando a cidade cai. Sem o tubo, a bala desce até a espuma */
+  const bazuca = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(bazucaGeos), cityInteriorMesh.material);
+  bazuca.name = 'bazucaNaCaixa';
+  bazuca.castShadow = bazuca.receiveShadow = true;
+  cityInteriorMesh.add(bazuca);
+  const paredeDaBazuca = walls.find(w => w.acabamento === 'torre/bazuca');
+  function porBazuca(sim) { bazuca.visible = sim; paredeDaBazuca.noBullet = !sim; invalidateWallCache(); }
   const cityInteriorLampMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(cityInteriorLampGeos),
     new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 2.4, 2.4) }));   // só luz: não paga iluminação
   cityInteriorLampMesh.name = 'cityInteriorLampMesh';
@@ -1101,6 +1116,6 @@ function criarEstruturas(deps, noSeed) {
 
   return { sites, walls, ruinWalls, rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache,
     FORT_POS, castle, flames, smokeSpots, towerClearings, cityInteriors, poiMarks, flags, city,
-    cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, towerTopY, NEXUS_INTERIOR,
+    cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, porBazuca, towerTopY, NEXUS_INTERIOR,
     fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela };
 }

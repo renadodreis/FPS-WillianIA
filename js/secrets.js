@@ -31,6 +31,7 @@ import { criarFarol } from './farbeacon.js';
 
 const RAINBOW = [0xff5d5d, 0xffa23a, 0xffe14a, 0x8ce65a, 0x53c7ff, 0x7b7bff, 0xff8ad4, 0xffffff];
 const _a = new THREE.Vector3();
+const LACRADO = '🔒 Um cofre lacrado. O cadeado parece frágil…';
 
 export function createSecrets(deps) {
   const {
@@ -38,6 +39,7 @@ export function createSecrets(deps) {
     centerMsg, showBanner, extraTargets, arsenal, unlockWeapon, state, MapToys, platforms,
     addStaticBox, // (x,y,z,hx,hy,hz,sourceId) => cria corpo CANNON estático urbano
     usar = () => '[E]', // como se chama o botão de usar no aparelho em uso
+    calar = () => {},   // tira da tela o aviso que deixou de valer
   } = deps;
 
   /* todos os props dos segredos moram num grupo só: QA de perf liga/desliga
@@ -59,6 +61,8 @@ export function createSecrets(deps) {
   const marks = [];   // {x,z,color} — radar do minimapa (game.js: ToysRadar)
   const taken = { ninho: false, cofre: false, melodia: false };
   const byId = Object.fromEntries(SECRETS.map(s => [s.id, s]));
+  /* o feixe e a marca no radar chamam só enquanto há arma para pegar ali */
+  const chama = id => !solo() || (!taken[id] && !!(arsenal[byId[id].weapon] && arsenal[byId[id].weapon].locked));
 
   function reward(id) {
     if (taken[id] || !solo()) return;
@@ -75,8 +79,9 @@ export function createSecrets(deps) {
      do segundo passe do DoubleSide) e z de clip preso no far, para o
      feixe não sumir se alguém encurtar o `camera.far`. */
   function beam(x, y, z, color, h = 40) {
-    root.add(criarFarol([{ x, y, z, cor: color, altura: h, raioTopo: 0.35, raioBase: 0.8 }],
-      { opacidade: 0.26, nome: 'farolSegredo' }));
+    const f = criarFarol([{ x, y, z, cor: color, altura: h, raioTopo: 0.35, raioBase: 0.8 }], { opacidade: 0.26, nome: 'farolSegredo' });
+    root.add(f);
+    return f;
   }
 
   // ===================================================================== //
@@ -107,8 +112,8 @@ export function createSecrets(deps) {
     // o feixe começa ACIMA da telha (a 0,8 m do eixo ela passa a 4,26 m do tampo):
     // mais baixo, aparecia por dentro do forro; no nível do tampo, quem subia
     // ficava DENTRO dele e o miradouro perdia justamente a visão
-    beam(t.x, y + 4.3, t.z, 0xff3b30, 32);
-    marks.push({ x: t.x, z: t.z, color: 0xff3b30, kind: 'segredo' });
+    nest.farol = beam(t.x, y + 4.3, t.z, 0xff3b30, 32);
+    marks.push({ x: t.x, z: t.z, color: 0xff3b30, kind: 'segredo', id: 'ninho' });
   });
 
   // ===================================================================== //
@@ -183,12 +188,14 @@ export function createSecrets(deps) {
         lid.rotation.x = -0.95; lid.position.y = it.gy + 1.12; lid.position.z = pz - 0.42;
         _a.set(px, it.gy + 1.1, pz); FX.confetti(_a, 12);
         if (SFX.pop) SFX.pop(_a);
-        if (centerMsg) centerMsg(`🔓 O cofre abriu — ${usar()} para pegar`, 3000);
+        /* a dica do cadeado já não vale: na frente deste aviso, ela o segurava até depois do saque */
+        calar(LACRADO); vault.aviso = `🔓 O cofre abriu — ${usar()} para pegar`;
+        if (centerMsg) centerMsg(vault.aviso, 3000, { vale: () => !taken.cofre });
         return true;
       },
     };
     extraTargets.push(vault.lock);
-    marks.push({ x: px, z: pz, color: 0xffd24a, kind: 'segredo' });
+    marks.push({ x: px, z: pz, color: 0xffd24a, kind: 'segredo', id: 'cofre' });
   });
 
   // ===================================================================== //
@@ -224,7 +231,7 @@ export function createSecrets(deps) {
       }
     });
     root.add(new THREE.Mesh(mergeGeometries(barras), glow(0xffffff, 0.5)));
-    marks.push({ x: bx, z: bz, color: 0xffe14a, kind: 'segredo' });
+    marks.push({ x: bx, z: bz, color: 0xffe14a, kind: 'segredo', id: 'melodia' });
   });
 
   // ===================================================================== //
@@ -234,6 +241,7 @@ export function createSecrets(deps) {
   function update(dt) {
     if (window.__BR_freeze) return;
     pulse += dt;
+    if (nest.farol) nest.farol.visible = chama('ninho');
     if (vault.lockMesh && vault.lock && vault.lock.alive)
       vault.lockMesh.material.emissiveIntensity = 1.6 + Math.sin(pulse * 3) * 0.7;
 
@@ -243,7 +251,7 @@ export function createSecrets(deps) {
       if (Math.abs(player.pos.x - r.bx) < r.lot.w / 2 && Math.abs(player.pos.z - r.bz) < r.d / 2 &&
           Math.abs(player.pos.y - r.gy) < 4) {
         vault.hinted = true;
-        if (centerMsg) centerMsg('🔒 Um cofre lacrado. O cadeado parece frágil…', 3200);
+        if (centerMsg) centerMsg(LACRADO, 3200);
       }
     }
 
@@ -283,13 +291,13 @@ export function createSecrets(deps) {
       } };
     if (vault.pos && vault.open && !taken.cofre && arsenal[7] && arsenal[7].locked &&
         Math.hypot(pos.x - vault.pos.x, pos.z - vault.pos.z) < 2.4 && Math.abs(pos.y - vault.pos.y) < 3)
-      return { txt: 'SAQUEAR O COFRE 🔒', fn: () => reward('cofre') };
+      return { txt: 'SAQUEAR O COFRE 🔒', fn: () => { calar(vault.aviso); reward('cofre'); } };
     return null;
   }
 
   return {
     update, prompt,
-    get marks() { return marks.slice(); },
+    get marks() { return marks.filter(m => chama(m.id)); },
     // hooks de QA
     get nest() { return nest.pos; },
     get vault() { return vault.pos ? { ...vault.pos, open: vault.open, alive: !!(vault.lock && vault.lock.alive) } : null; },

@@ -138,7 +138,8 @@ export function criarAvisosDeTela({ banner, centro, itens, aoMostrar = () => {},
       mandar(nota ? 'centro' : 'banner', nota ? [titulo, sub].filter(Boolean).join(' · ') : sub ? `${titulo}<small>${sub}</small>` : titulo, ms, { ...resto, prio: PRIO[prio] });
     },
     ganhar,
-    calar: html => F.banner.calar(chaveDe(html)),
+    /* o aviso deixou de ser verdade: sai da tela, ou da espera, em qualquer das duas faixas */
+    calar(html) { for (const f of Object.values(F)) f.calar(chaveDe(html)); },
     limpar() { F.banner.limpar(); F.centro.limpar(); desmarcar(some); apagarItens(); },
     ocupada: () => !!F.banner.atual,
     estado: () => ({ banner: F.banner.atual && F.banner.atual.html, centro: F.centro.atual && F.centro.atual.html, itens: [...ganhos.values()].map(g => g.el.textContent),
