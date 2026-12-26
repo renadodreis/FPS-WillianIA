@@ -673,7 +673,8 @@ servidor e bots ao mesmo tempo.
   js/passo.js). Na peça: `laje` segura só a bala, `soCorpo` só o corpo, `oculta`
   é volume que não se desenha. **Móvel segura os dois** (`test/movel-corpo`):
   313 de 2 796 peças deixavam o jogador andar por dentro. Cadeira e entulho
-  baixo não prendem, de propósito.
+  baixo não prendem, de propósito. Móvel novo passa por `test/ninguem-preso`: nada
+  de porta fechada nem de canto de onde não se sai.
 - **Bala só para no que está na tela, também de longe** (`test/recheio-longe`).
   O móvel é um LOD por lugar que some a 200 m (`RECHEIO_PERTO`; a névoa começa
   a 210). Encurtar essa distância devolve o tiro que para no ar.

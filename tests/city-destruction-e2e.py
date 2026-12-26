@@ -98,6 +98,9 @@ def boot_player(pw, nick):
     page.on('console', on_console)
     page.goto(URL, wait_until='domcontentloaded')
     page.wait_for_function(polling=200, expression='!!window.__game && !!window.__MP && !!window.__BR_debug', timeout=60000)
+    # o menu abre em SOLO/ONLINE: a sala só aparece depois do botão
+    page.wait_for_selector('#btnMulti:not(.disabled)', timeout=60000)
+    page.click('#btnMulti')
     page.wait_for_selector('#brNick', timeout=30000)
     # gráficos no mínimo: sem GPU real um único frame chega a custar 4s e
     # rouba as janelas da timeline — em modo desempenho cai pra ~1s
@@ -177,6 +180,7 @@ def main():
         with sync_playwright() as p:
             print('\n== LOBBY ==')
             b1, renato, err1 = boot_player(p, 'Jogador Renato')
+            renato.click('#brDobraHost summary')   # o código do anfitrião fica dobrado
             renato.fill('#brHostCode', 'QUEDALIVRE')
             renato.click('#brHostBtn')
             renato.wait_for_selector('#brStartBtn:not([disabled])', timeout=10000)
