@@ -35,23 +35,34 @@ describe('Castelo — fallback de carregamento', { skip: !CHROME && 'Chrome não
       const text = JSON.parse(window.render_game_to_text());
       const THREE = window.QA.MP.THREE;
       castle.fallbackRoot.updateMatrixWorld(true);
-      const proxyMeshes = [];
+      /* o desenho é uma malha por material: cada peça é um TRECHO do índice dela, e a caixa da peça sai dos
+         vértices que esse trecho desenha */
+      const proxyPieces = [], v = new THREE.Vector3();
+      let proxyMeshCount = 0, soltos = 0;
       castle.fallbackRoot.traverse(obj => {
-        if (obj.isMesh) proxyMeshes.push(obj);
+        if (!obj.isMesh) return;
+        proxyMeshCount++;
+        const { index, attributes: { position } } = obj.geometry;
+        let ate = 0;
+        for (const { kind, part, start, count } of obj.userData.castleParts) {
+          if (start !== ate) soltos++;
+          ate = start + count;
+          const box = new THREE.Box3();
+          for (let i = start; i < ate; i++) box.expandByPoint(v.fromBufferAttribute(position, index.getX(i)).applyMatrix4(obj.matrixWorld));
+          proxyPieces.push({ kind, part, box });
+        }
+        if (ate !== index.count) soltos++;
       });
-      const colliderMeshes = proxyMeshes.filter(obj =>
-        obj.userData.castleVisualKind === 'collider');
-      const surfaceMeshes = proxyMeshes.filter(obj =>
-        obj.userData.castleVisualKind === 'surface');
-      const proxyParts = colliderMeshes.map(obj => obj.userData.castlePart).sort();
+      const colliderPieces = proxyPieces.filter(q => q.kind === 'collider');
+      const surfacePieces = proxyPieces.filter(q => q.kind === 'surface');
+      const proxyParts = colliderPieces.map(q => q.part).sort();
       const expectedProxyParts = castle.walls
         .filter(w => !w.part.startsWith('foundation-'))
         .map(w => w.part)
         .sort();
       const boundsMismatches = [];
-      for (const mesh of colliderMeshes) {
-        const wall = castle.walls.find(w => w.part === mesh.userData.castlePart);
-        const bounds = new THREE.Box3().setFromObject(mesh);
+      for (const { part, box: bounds } of colliderPieces) {
+        const wall = castle.walls.find(w => w.part === part);
         const got = [
           bounds.min.x, bounds.max.x,
           bounds.min.y, bounds.max.y,
@@ -61,15 +72,14 @@ describe('Castelo — fallback de carregamento', { skip: !CHROME && 'Chrome não
           wall.x0, wall.x1, wall.y0, wall.y1, wall.z0, wall.z1,
         ];
         if (!expected || got.some((value, i) => Math.abs(value - expected[i]) > 1e-4))
-          boundsMismatches.push({ part: mesh.userData.castlePart, got, expected });
+          boundsMismatches.push({ part, got, expected });
       }
       const expectedSurfaceParts = castle.platforms
         .filter(p => !['gate-ramp', 'gate-threshold'].includes(p.castlePart))
         .map(p => p.castlePart)
         .sort();
-      const surfaceParts = surfaceMeshes.map(obj => obj.userData.castlePart).sort();
-      const containsVisibleProxy = point => proxyMeshes.some(mesh =>
-        new THREE.Box3().setFromObject(mesh).containsPoint(point));
+      const surfaceParts = surfacePieces.map(q => q.part).sort();
+      const containsVisibleProxy = point => proxyPieces.some(q => q.box.containsPoint(point));
       const rampZ = (castle.gate.innerZ + castle.gate.outerZ) / 2;
       const rampExpected = castle.ramp.heightAt(rampZ);
       const rampVisual = castle.foundationRoot.getObjectByName(
@@ -114,7 +124,8 @@ describe('Castelo — fallback de carregamento', { skip: !CHROME && 'Chrome não
         legacyMeshes,
         legacyEffectCount: effects.length,
         legacyEffectsVisible: effects.filter(obj => obj.visible).length,
-        proxyMeshCount: proxyMeshes.length,
+        proxyMeshCount,
+        soltos,
         proxyParts,
         expectedProxyParts,
         boundsMismatches,
@@ -147,6 +158,9 @@ describe('Castelo — fallback de carregamento', { skip: !CHROME && 'Chrome não
     assert.ok(r.legacyEffectCount > 0, 'pré-condição vazia: efeitos legados ausentes');
     assert.equal(r.legacyEffectsVisible, 0, 'bandeiras/chamas fantasmas ficaram ativas');
     assert.ok(r.proxyMeshCount > 0, 'proxy de fallback vazio');
+    // uma malha por colisor eram 485 comandos enquanto o GLB não chega, e 526 nós na varredura de todo quadro
+    assert.ok(r.proxyMeshCount <= 2, `o castelo reserva é desenhado em ${r.proxyMeshCount} malhas`);
+    assert.equal(r.soltos, 0, 'há triângulo desenhado que não é de peça nenhuma');
     assert.deepEqual(r.proxyParts, r.expectedProxyParts,
       'proxy não representa exatamente os colliders novos');
     assert.deepEqual(r.boundsMismatches, [],

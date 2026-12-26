@@ -3,6 +3,7 @@
    colisores e pisos; o GLB é apenas o adapter visual assíncrono. */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 /* Portão e aterro da rampa: fonte ÚNICA em js/paredes.js (o servidor e os
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
 import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO,
@@ -234,18 +235,6 @@ function rampGeometry(innerY, outerY, bottomY = null) {
   return geometry;
 }
 
-function addBox(group, material, name, x0, x1, y0, y1, z0, z1) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
-    material,
-  );
-  mesh.name = name;
-  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  mesh.castShadow = mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
-}
-
 function slopedBoxGeometry(x0, x1, z0, z1, y0, y1, axis, thickness = 0.12) {
   const top = axis === 'x'
     ? [y0, y1, y1, y0]
@@ -269,6 +258,9 @@ function slopedBoxGeometry(x0, x1, z0, z1, y0, y1, axis, thickness = 0.12) {
   return geometry;
 }
 
+/* O CASTELO RESERVA: aparece enquanto o GLB não chega, e fica se ele não vier. Uma malha de pedra e uma
+   de piso: com uma por colisor eram 485 comandos no começo da partida do celular, e 526 nós na varredura
+   de matriz de todo quadro mesmo depois de escondido. `userData.castleParts` diz que trecho é de que peça. */
 function createFallbackVisual({
   center,
   originY,
@@ -284,74 +276,43 @@ function createFallbackVisual({
     root.name = 'bossCastleFallbackProxy';
     root.position.set(center.x, originY, center.z);
     const wrap = csmMat || (material => material);
-    const stone = wrap(new THREE.MeshStandardMaterial({
-      color: MATERIAL_COLORS.MAT_Stone_Warm,
-      roughness: 0.9,
-      metalness: 0.01,
-    }));
-    const floor = wrap(new THREE.MeshStandardMaterial({
-      color: MATERIAL_COLORS.MAT_Grass_Olive,
-      roughness: 0.95,
-      metalness: 0,
-    }));
+    const malha = (name, cor, roughness, metalness) => ({
+      name, geos: [], parts: [], n: 0,
+      material: wrap(new THREE.MeshStandardMaterial({ color: cor, roughness, metalness })),
+    });
+    const stone = malha('castleFallbackStone', MATERIAL_COLORS.MAT_Stone_Warm, 0.9, 0.01);
+    const floor = malha('castleFallbackFloor', MATERIAL_COLORS.MAT_Grass_Olive, 0.95, 0);
+    const junta = (m, geometry, kind, part) => {
+      const count = geometry.index.count;
+      geometry.deleteAttribute('uv');   // a rampa não tem, e nenhum dos dois materiais lê textura
+      m.geos.push(geometry);
+      m.parts.push({ kind, part, start: m.n, count });
+      m.n += count;
+    };
+    // caixa em coordenada de mundo, no eixo do castelo
+    const caixa = (b, y0, y1) => new THREE.BoxGeometry(b.x1 - b.x0, y1 - y0, b.z1 - b.z0)
+      .translate((b.x0 + b.x1) / 2 - center.x, (y0 + y1) / 2 - originY, (b.z0 + b.z1) / 2 - center.z);
 
     // Cada caixa vem do mesmo descritor que alimenta colisão/LOS/Cannon.
     // A fundação já tem sua representação exata em foundationRoot.
-    for (const collider of colliders) {
-      if (collider.part.startsWith('foundation-')) continue;
-      const mesh = addBox(
-        root,
-        stone,
-        `castleFallbackCollider-${collider.part}`,
-        collider.x0 - center.x,
-        collider.x1 - center.x,
-        collider.y0 - originY,
-        collider.y1 - originY,
-        collider.z0 - center.z,
-        collider.z1 - center.z,
-      );
-      mesh.userData.castleVisualKind = 'collider';
-      mesh.userData.castlePart = collider.part;
-    }
+    for (const c of colliders)
+      if (!c.part.startsWith('foundation-')) junta(stone, caixa(c, c.y0, c.y1), 'collider', c.part);
 
     // Superfícies finas impedem o jogador de parecer flutuar no pátio,
     // degraus e adarves. A rampa do gate também já vive em foundationRoot.
-    for (const surface of walkSurfaces) {
-      if (surface.castlePart === 'gate-ramp' ||
-          surface.castlePart === 'gate-threshold') continue;
-      let mesh;
-      if (surface.ramp) {
-        mesh = new THREE.Mesh(
-          slopedBoxGeometry(
-            surface.x0 - center.x,
-            surface.x1 - center.x,
-            surface.z0 - center.z,
-            surface.z1 - center.z,
-            surface.y0 - originY,
-            surface.y1 - originY,
-            surface.axis,
-          ),
-          floor,
-        );
-        mesh.name = `castleFallbackSurface-${surface.castlePart}`;
-        mesh.castShadow = mesh.receiveShadow = true;
-        root.add(mesh);
-      } else {
-        const top = surface.y - originY;
-        mesh = addBox(
-          root,
-          floor,
-          `castleFallbackSurface-${surface.castlePart}`,
-          surface.x0 - center.x,
-          surface.x1 - center.x,
-          top - 0.12,
-          top,
-          surface.z0 - center.z,
-          surface.z1 - center.z,
-        );
-      }
-      mesh.userData.castleVisualKind = 'surface';
-      mesh.userData.castlePart = surface.castlePart;
+    for (const p of walkSurfaces) {
+      if (p.castlePart === 'gate-ramp' || p.castlePart === 'gate-threshold') continue;
+      junta(floor, p.ramp
+        ? slopedBoxGeometry(p.x0 - center.x, p.x1 - center.x, p.z0 - center.z, p.z1 - center.z, p.y0 - originY, p.y1 - originY, p.axis)
+        : caixa(p, p.y - 0.12, p.y), 'surface', p.castlePart);
+    }
+
+    for (const m of [stone, floor]) {
+      const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(m.geos), m.material);
+      mesh.name = m.name;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.castleParts = m.parts;
+      root.add(mesh);
     }
 
     scene.add(root);
