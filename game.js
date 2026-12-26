@@ -792,7 +792,10 @@ function aquecerForaDaCena(raiz) {
 function prewarmIfIdle(nowMs) {
   prewarm.sombras();
   if (prewarmBusy) return;
-  if (nowMs >= prewarmNextAt) {
+  /* no menu e na sala do headset quem prepara são as fatias dos contextos de VR: o `flush` compila
+     com o alvo de fora do desenho (chave de monitor, que o headset não usa) e liga até o que câmera
+     nenhuma desenha, como o nome de quem entra na sala, numa camada à parte (1 programa na contagem) */
+  if (nowMs >= prewarmNextAt && !(XR.presenting && !state.started)) {
     prewarmBusy = true;
     prewarmNextAt = nowMs + 1000;
     // sem await no loop: rejeição aqui viraria unhandledrejection no console
