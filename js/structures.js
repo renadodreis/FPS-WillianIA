@@ -242,7 +242,11 @@ function criarEstruturas(deps, noSeed) {
   try { fort(FORT_POS.x, FORT_POS.z); } finally { buildingFort = false; }
   plano.torres.forEach((t, i) => tower(t, mundo.pecas.torres[i]));
   plano.cabanas.forEach((c, i) => cabin(c, mundo.pecas.cabanas[i]));
-  for (const pecas of mundo.pecas.ruinas) desenhar(pecas);
+  mundo.pecas.ruinas.forEach((pecas, i) => {
+    const r = plano.ruinas[i];
+    desenhar(pecas.filter(p => !p.recheio));
+    recheios.push({ x: r.x, y: r.y, z: r.z, pecas: pecas.filter(p => p.recheio) });
+  });
 
   /* ================= CIDADE + TORRE NEXUS ================= */
   const carSpots = [];      // vagas de veículos {x,z,ry,type}

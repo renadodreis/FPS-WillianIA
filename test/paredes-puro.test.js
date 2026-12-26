@@ -211,10 +211,11 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // lote 3, outro no lote 11) e não nascem mais: 11 caixas cada um
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
     // A Torre Nexus (casca, interior e acabamento dela) tem conta própria desde a Fase 2: eram 303 das 1154
-    // 851 → 995: as seis cabanas (js/mobilia-estrada.js) ganharam duas janelas de vão de verdade (a lateral
+    // 851 → 1068: as seis cabanas (js/mobilia-estrada.js) ganharam duas janelas de vão de verdade (a lateral
     // direita e o pano esquerdo da frente viram 4 peças cada: +6 por cabana) e o recheio — cama, lareira, mesa, banco,
-    // baú, lenha e a varanda: 18 caixas de bala por cabana
-    assert.equal(contagem - daEstrada - doMorro - daTorre, 995, 'a semente 424242 devia ter 995 paredes fora da estrada, do morro e da torre (sem o cofre)');
+    // baú, lenha e a varanda: 16 caixas de bala por cabana (+132); as cinco ruínas, o topo quebrado, o capitel, o
+    // entulho alto, a coluna caída e a mochila do acampamento: 17 por ruína (+85)
+    assert.equal(contagem - daEstrada - doMorro - daTorre, 1068, 'a semente 424242 devia ter 1068 paredes fora da estrada, do morro e da torre (sem o cofre)');
     // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
     // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,
@@ -222,11 +223,11 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     assert.equal(daTorre, 572, 'a Torre Nexus da semente 424242 devia ter 572 paredes');
     assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
-    // 605 → 958: a mobília das casas, da loja, da lanchonete e da oficina (js/mobilia-estrada.js):
-    // uma ou duas caixas por móvel, a gôndola cheia num volume só e o detalhe solto que não é chapa
+    // 605 → 884: a mobília das casas, da loja, da lanchonete e da oficina (js/mobilia-estrada.js):
+    // uma ou duas caixas por móvel (mesa e cadeira num volume só), a gôndola cheia num volume só e o detalhe solto que não é chapa
     // rente a um sólido; saíram as 31 caixas da mobília velha (cinco blocos por casa e o balcão do
     // fundo da lanchonete)
-    assert.equal(daEstrada, 958, 'a ponte e as paradas da semente 424242 deviam somar 958 paredes');
+    assert.equal(daEstrada, 884, 'a ponte e as paradas da semente 424242 deviam somar 884 paredes');
   });
 });
 

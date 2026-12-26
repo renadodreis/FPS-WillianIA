@@ -104,6 +104,18 @@ describe('Mobília das paradas', () => {
     }
   });
 
+  it('a ruína: topo quebrado, coluna caída e acampamento, e o ponto do item (x + 1, z + 1) livre', async () => {
+    const P = await import('../js/paredes.js');
+    for (const alturas of [[1.4, 1.6, 0.8, 1.2], [2.2, 1.0, 1.4, 0.7]]) {
+      const pecas = P.pecasRuina(0, 0, 0, alturas), corpo = pecas.filter(p => p.solida && !p.laje).map(p => P.caixaDaPeca(p));
+      const topos = pecas.filter(p => p.solida && Math.abs(p.z + 2) < 0.25 && p.y - p.h / 2 > 0.7 + alturas[0] / 2 - 0.01).map(p => +(p.y + p.h / 2).toFixed(2));
+      assert.ok(new Set(topos).size >= 3, `topo do muro do fundo liso: ${topos}`);
+      assert.ok(pecas.some(p => p.solida && p.x - p.w / 2 > 3 && p.d > 1.5 && p.h < 0.8), 'sem a coluna caída');
+      assert.ok(pecas.some(p => p.recheio && p.cor === 0x2a211a), 'sem a fogueira do acampamento');
+      assert.ok(!corpo.some(w => Math.hypot(Math.max(w.x0 - 1, 0, 1 - w.x1), Math.max(w.z0 - 1, 0, 1 - w.z1)) < 0.45 && w.y1 > 0.3), 'móvel em cima do ponto do item');
+    }
+  });
+
   it('o recheio das paradas custa no máximo 400 caixas de bala', () => {
     const n = montada().recheios.reduce((a, r) => a + r.pecas.filter(p => p.solida).length, 0);
     assert.ok(n > 300 && n <= 400, `${n} caixas de bala no recheio`);

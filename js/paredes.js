@@ -53,7 +53,7 @@ import { pickVaultInterior } from './secrets-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo, montadaDe } from './favela.js';
 import { pecasDaPonte, paradasDe } from './paradas.js';
-import { kitDaMobilia, cabana, JANELA_DA_CABANA } from './mobilia-estrada.js';
+import { kitDaMobilia, cabana, ruina, JANELA_DA_CABANA } from './mobilia-estrada.js';
 
 const TAU = Math.PI * 2;
 
@@ -626,13 +626,16 @@ export function pecasCabana(cx, cz, y, flip, heightAt) {
 
 export function pecasRuina(cx, cz, y, alturas, heightAt) {
   const [a0, a1, a2, a3] = alturas;
-  return [
+  const out = [
     peca(4.6, a0, 0.42, cx, y + 0.7, cz - 2, 0x9a958c),
     peca(0.42, a1, 4.2, cx - 2.2, y + 0.7, cz, 0x9a958c),
     peca(2, a2, 0.42, cx + 1, y + 0.4, cz + 1.8, 0x6e6a63),
     peca(0.7, 3, 0.7, cx + 2.1, y + 1.5, cz + 1.9, 0x9a958c),
     peca(0.7, a3, 0.7, cx - 2.1, y + 0.6, cz + 1.9, 0x6e6a63),
   ].map(p => fundar(p, heightAt));
+  // o acabamento (js/mobilia-estrada.js), por último
+  ruina(kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, out), alturas, heightAt ? (x, z) => heightAt(cx + x, cz + z) - y : () => 0);
+  return out;
 }
 
 /* `heightAt` ausente = chão plano na altura `y` (os testes de PvE montam a
