@@ -61,10 +61,11 @@ const OURO = {
     [[308.989, 0, -165.802], [309.771, 1.05, -165.002]],
     [[313.992, 0, -166.784], [314.764, 1.05, -166.004]],
   ],
-  // casa da árvore: dois materiais, duas caixas
+  // casa da árvore: dois materiais, duas caixas. 3 m mais baixa desde 2026-12-26: a ilha de pedra dela
+  // ficava no ar, e o gramado agora encosta no chão (test/refugio-chao.test.js)
   casa: {
-    'ffffff|map': [[308.200, 0, -167.046], [315.460, 13, -155.746]],
-    '7b77c1|-': [[310.959, 0.752, -162.387], [313.297, 2.493, -160.468]],
+    'ffffff|map': [[308.200, -3, -167.046], [315.460, 10, -155.746]],
+    '7b77c1|-': [[310.959, -2.248, -162.387], [313.297, -0.507, -160.468]],
   },
   // mercado: já vinha com uma malha só — a fusão não pode piorá-lo
   mercado: [[-241.843, 0, 105.150], [-230.693, 7, 118.103]],

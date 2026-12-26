@@ -88,7 +88,6 @@ describe('obstaculos.js é dado puro', () => {
        424242, antes desta entrega (scratch probe-obst.js do relatório). */
     const ANTES = [
       { sourceId: 'mercado', x: -236, z: 112, r: 4.127790246561884 },
-      { sourceId: 'refúgio', x: 312.37904870065694, z: -161.3925724075108, r: 3.6904513284542166 },
       { sourceId: 'tent', x: 5.6, z: -4.2, r: 1.3 },
       // barril: a posição é a de sempre; o RAIO passou a ser o do barril desenhado
       // (0,55 era a caixa do modelo girado — js/obstaculos.js, PROPS.barril)
@@ -104,7 +103,9 @@ describe('obstaculos.js é dado puro', () => {
       assert.ok(n, `${o.sourceId} em (${o.x}, ${o.z}) sumiu`);
       assert.ok(Math.abs(n.r - o.r) < 1e-9, `${o.sourceId}: raio ${n.r} × ${o.r}`);
     }
-    assert.equal(ob.solidos.filter(o => ['mercado', 'refúgio', 'tent', 'barrel'].includes(o.sourceId)).length, ANTES.length);
+    assert.equal(ob.solidos.filter(o => ['mercado', 'tent', 'barrel'].includes(o.sourceId)).length, ANTES.length);
+    // o refúgio segue no lugar; o que segura nele é o tronco desenhado, não mais um cilindro de 3,69 m (test/refugio-chao.test.js)
+    assert.ok(Math.hypot(ob.pois.refugio.x - 312.37904870065694, ob.pois.refugio.z + 161.3925724075108) < 1e-9, 'o refúgio mudou de lugar');
   });
 
   it('exclusões: nada nasce no distrito urbano, no vulcão, na rota do castelo, no spawn, nem perto de construção/POI', async () => {

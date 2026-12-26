@@ -124,7 +124,14 @@ export function faixaDaTenda(heightAt) {
    paridade acusa. */
 export const PROPS = Object.freeze({
   mercado: Object.freeze({ altura: 7, meia: 6.37004667679303 }),
-  refugio: Object.freeze({ altura: 13, meia: 5.695140938972557 }),
+  /* o refúgio é uma ILHA de pedra com a casa na árvore em cima: apoiada na ponta de baixo, o gramado
+     dela ficava 3 m no ar. `afunda` põe o gramado rente ao chão. `corpo` é o círculo das raízes com a
+     escada, até a cumeeira da casa (`topo`); `fatias` é o tronco e a casa para a bala — [x, z, raio
+     desenhado, até que altura do chão], no eixo do modelo. As raízes são arcos vazados: até 1 m a
+     bala passa entre elas (test/refugio-chao.test.js) */
+  refugio: Object.freeze({ altura: 13, meia: 5.695140938972557, afunda: 3, topo: 7.55, corpo: Object.freeze([-0.1, -0.3, 1.3]),
+    fatias: Object.freeze([[0, 0, 0, 1], [-0.16, -0.19, 0.45, 1.25], [-0.11, -0.19, 0.49, 1.55], [-0.13, -0.14, 0.44, 1.8], [-0.08, -0.14, 0.36, 2.05], [-0.04, -0.14, 0.34, 3.05],
+      [-0.04, -0.08, 0.38, 4.1], [0.04, -0.26, 0.48, 4.5], [-0.02, -0.32, 0.75, 5.3], [-0.08, -0.26, 1.1, 6.35], [-0.04, -0.34, 1.4, 6.9], [-0.04, -0.29, 1.2, 7.5]]) }),
   /* barril: a altura é a do GLB (Scenery.prop, game.js); o raio DESENHADO,
      medido por raios na malha a 20/50/80 % da altura, é 0,34–0,41 (média
      0,37) — 0,42 põe a bala a 0,376 e o corpo onde o CANNON já estava
@@ -135,6 +142,14 @@ export const PROPS = Object.freeze({
 /* colisor-círculo de um prop: a caixa física vale 72 % da pegada e o círculo
    90 % da maior meia-largura dela (placeProp, game.js) */
 export function raioDoProp(meia) { return meia * 0.72 * 0.9; }
+/* os sólidos do refúgio `r` (planejarPois) no mundo: o tronco para o corpo, as fatias para a bala */
+function solidosDoRefugio(r, chao) {
+  const { corpo, fatias, topo } = PROPS.refugio, c = Math.cos(r.ry), sn = Math.sin(r.ry);
+  const em = (x, z) => ({ x: r.x + x * c + z * sn, z: r.z - x * sn + z * c, category: 'rigid', sourceId: 'refúgio' });
+  let y0 = chao;
+  return [{ ...em(corpo[0], corpo[1]), r: corpo[2], bala: false, corpoAte: chao + topo },
+    ...fatias.map(([x, z, raio, ate]) => { const y1 = chao + ate, o = { ...em(x, z), r: raio / Math.sqrt(BALA.FATOR_R2), corpo: false, y0, y1 }; y0 = y1; return o; }).filter(o => o.r)];
+}
 /* colisor-círculo de cada família (o cliente registra com estas contas) */
 export const raioDaArvore = s => 0.45 * s;
 
@@ -634,14 +649,14 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   // tenda e barril: o cilindro para no TOPO desenhado (antes subia até 3,4 m e
   // a bala que passava por cima deles parava no ar)
   solidos.push({ x: TENDA.x, z: TENDA.z, r: TENDA.r, category: 'rigid', sourceId: 'tent', ...faixaDaTenda(heightAt) });
-  /* mercado e refúgio: a BALA segue a regra de sempre (até 3,4 m do chão);
+  /* mercado: a BALA segue a regra de sempre (até 3,4 m do chão);
      o CORPO bate até o topo desenhado (`corpoAte`, PROPS.altura) — com a faixa
      de altura do corpo, quem caía do helicóptero ficava 67–150 ms DENTRO do
      prédio desenhado entre 3,4 m e o telhado (laudo b92a932) */
   const comCorpo = (prop, medida, nome) => solidos.push({ x: prop.x, z: prop.z, r: raioDoProp(prop.meia), category: 'rigid', sourceId: nome,
     corpoAte: heightAt(prop.x, prop.z) + medida.altura });
   comCorpo(pois.mercado, PROPS.mercado, 'mercado');
-  if (pois.refugio) comCorpo(pois.refugio, PROPS.refugio, 'refúgio');
+  if (pois.refugio) solidos.push(...solidosDoRefugio(pois.refugio, heightAt(pois.refugio.x, pois.refugio.z)));
   for (const b of pois.barris) {
     const chao = heightAt(b.x, b.z);
     solidos.push({ x: b.x, z: b.z, r: PROPS.barril.r, category: 'rigid', sourceId: 'barrel', y0: chao - 50, y1: chao + PROPS.barril.altura });

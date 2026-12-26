@@ -76,6 +76,9 @@ async function medir(vaos) {
   /* o gramado do canteiro da cidade é CHÃO: o capim nasce dele */
   const { GREENS, CITY_CENTER: C0 } = await import('/js/citylayout.js'), cota = MP.heightAt(C0.x, C0.z) + 0.135;
   const gramado = w => GREENS.some(g => [0, 3, 6].every(n => w[n + 1] < cota && w[n + 1] > cota - 0.2 && w[n] > C0.x + g.x0 - 0.01 && w[n] < C0.x + g.x1 + 0.01 && w[n + 2] > C0.z + g.z0 - 0.01 && w[n + 2] < C0.z + g.z1 + 0.01));
+  /* a copa do refúgio (as folhas mais baixas ficam a 5,3 m) é copa de árvore: o capim cresce debaixo dela como das outras */
+  const sR = G.Structures.sites.find(q => q.type === 'refúgio'), refugio = sR && MP.scene.children.find(o => o.isGroup && Math.hypot(o.position.x - sR.x, o.position.z - sR.z) < 0.01);
+  const copa = sR ? MP.heightAt(sR.x, sR.z) + 5 : 0, doRefugio = o => { for (let p = o; p; p = p.parent) if (p === refugio) return true; return false; };
   const deCarro = new Set(G.Car.vehicles.map(v => v.group)), a = new T.Vector3(), partes = [], donos = [];
   let flores = null, total = 0;
   MP.scene.traverse(o => {
@@ -86,12 +89,12 @@ async function medir(vaos) {
     for (let p = o; p; p = p.parent) if (!p.visible || deCarro.has(p) || p.isCamera || p.isBone) return;   // osso: a arma na mão do esqueleto
     const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count, lado = o.userData.peleDoChao && o.geometry.attributes.aPista;
     if (n < 12) return;
-    const W = [];
+    const W = [], comCopa = refugio && doRefugio(o);
     for (let i = 0; i < n; i += 3) {
       const t = [0, 1, 2].map(k => (ix ? ix.getX(i + k) : i + k));
       if (lado && t.some(k => Math.abs(lado.getX(k)) > 4.1)) continue;
       const w = t.flatMap(k => a.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld).toArray());
-      if (!gramado(w)) W.push(...w);
+      if (!gramado(w) && !(comCopa && Math.min(w[1], w[4], w[7]) > copa)) W.push(...w);
     }
     total += W.length;
     let nome = o.name; for (let q = o.parent; q && !nome; q = q.parent) nome = q.name;

@@ -177,7 +177,7 @@ function retrato() {
   const G = window.__game;
   const r2 = n => Math.round(n * 100) / 100;
   const pos2 = o => ({ x: r2(o.x), z: r2(o.z) });
-  const L = G.Enemies.list, doStream = L.length - G.Morro.tropa.length - (G.Chefe ? 1 : 0);
+  const L = G.Enemies.list, doStream = L.indexOf(G.Chefe.e);   // depois do chefe: a guarnição, os guardas da torre e a patrulha, nenhum do sorteio
   return {
     castle: pos2(G.Structures.castle.center),
     sitesCount: G.Structures.sites.length,
@@ -211,9 +211,9 @@ describe('mundo determinístico pela mesma seed (Chrome headless)', { skip: !CHR
 
   it('o chefe e a guarnição do morro vêm depois de todos os do sorteio, cada um no posto da planta', async () => {
     const r = await h.play(() => {
-      const G = window.__game, T = G.Morro.tropa, L = G.Enemies.list, P = G.Structures.favela.montada.guardas, C = G.Structures.favela.montada.chefe, c = L[L.length - T.length - 1];
-      if (c !== G.Chefe.e || Math.hypot(c.group.position.x - C.x, c.group.position.z - C.z) > 0.01) return { chefe: 'fora do lugar' };
-      return { total: T.length, postos: P.length, noFim: T.every((e, i) => L[L.length - T.length + i] === e), longe: T.map((e, i) => Math.hypot(e.group.position.x - P[i].x, e.group.position.z - P[i].z)).filter(d => d > 0.01).length };
+      const G = window.__game, T = G.Morro.tropa, L = G.Enemies.list, P = G.Structures.favela.montada.guardas, C = G.Structures.favela.montada.chefe, i0 = L.indexOf(G.Chefe.e), c = L[i0];
+      if (!c || Math.hypot(c.group.position.x - C.x, c.group.position.z - C.z) > 0.01) return { chefe: 'fora do lugar' };
+      return { total: T.length, postos: P.length, noFim: i0 === L.length - T.length - G.GuardasDaTorre.tropa.length - G.Patrulha.robos.length - 1 && T.every((e, i) => L[i0 + 1 + i] === e), longe: T.map((e, i) => Math.hypot(e.group.position.x - P[i].x, e.group.position.z - P[i].z)).filter(d => d > 0.01).length };
     });
     assert.ok(r.total >= 32, `${r.total} na guarnição`);
     assert.deepEqual(r, { total: r.postos, postos: r.postos, noFim: true, longe: 0 });

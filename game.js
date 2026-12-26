@@ -30,7 +30,7 @@ import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
-import { construirObstaculos, raioDoProp, sitioDoProp, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
+import { construirObstaculos, raioDoProp, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
 import * as CityLayout from './js/citylayout.js';
 import { createFX } from './js/fx.js';
 import { createDmgNums } from './js/dmgnums.js';
@@ -1281,21 +1281,25 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
 (async () => {
   const P = Obstaculos.pois;
   const placeProp = (p, x, z, ry, sourceId) => {
-    p.root.position.set(x, heightAt(x, z), z);
+    const chao = heightAt(x, z), meia = Math.max(p.size.x, p.size.z) / 2, R = sourceId === 'refúgio' ? PROPS.refugio : null;
+    const topo = chao + p.size.y - (R ? R.afunda : 0);
+    p.root.position.set(x, topo - p.size.y, z);
     p.root.rotation.y = ry || 0;
     scene.add(p.root);
-    const hx = p.size.x / 2 * 0.72, hy = p.size.y / 2, hz = p.size.z / 2 * 0.72;
-    const body = new CANNON.Body({ mass: 0, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
-    body.position.set(x, heightAt(x, z) + hy, z);
+    // o carro bate no tronco do refúgio (js/obstaculos.js) e na caixa do mercado
+    const alto = R ? R.topo : p.size.y, forma = R ? new CANNON.Cylinder(R.corpo[2], R.corpo[2], alto, 10)
+      : new CANNON.Box(new CANNON.Vec3(p.size.x / 2 * 0.72, alto / 2, p.size.z / 2 * 0.72));
+    const body = new CANNON.Body({ mass: 0, shape: forma });
+    body.position.set(x, chao + alto / 2, z);
     body.userData = { category: 'rigid', sourceId: 'structure', hardForVehicle: true };
     body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), ry || 0);
-    body.updateAABB();
-    world.addBody(body);
-    const meia = Math.max(p.size.x, p.size.z) / 2;
     // player e bala não atravessam; o CORPO bate até o topo DESENHADO (a bala, até
     // o teto da regra) — sem isso, quem caía do helicóptero ficava dentro do prédio
-    addObstacle(x, z, raioDoProp(meia), { category: 'rigid', sourceId, corpoAte: heightAt(x, z) + p.size.y });
-    Cover.addRoofRotated({ x, z, hx: p.size.x / 2, hz: p.size.z / 2, ry: ry || 0, roofY: heightAt(x, z) + p.size.y, sourceId: 'poi' });   // não chove dentro (js/cover.js)
+    if (R) { body.position.vadd(body.quaternion.vmult(new CANNON.Vec3(R.corpo[0], 0, R.corpo[1])), body.position); registrarObstaculos(sourceId); }
+    else addObstacle(x, z, raioDoProp(meia), { category: 'rigid', sourceId, corpoAte: topo });
+    body.updateAABB();
+    world.addBody(body);
+    Cover.addRoofRotated({ x, z, hx: p.size.x / 2, hz: p.size.z / 2, ry: ry || 0, roofY: topo, sourceId: 'poi' });   // não chove dentro (js/cover.js)
     return meia;
   };
   try {
