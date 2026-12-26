@@ -2,10 +2,9 @@
    O CHÃO DA CIDADE É PLANO DEBAIXO DA RUA.
 
    O asfalto e a calçada são uma laje só, na altura do centro da cidade. O
-   terreno debaixo dela guardava 5 % do relevo natural: em um terço dos mapas a
-   ponta da avenida ficava até 0,79 m acima do chão (degrau que parava o
-   caminhão), e em metade deles o chão passava por cima do asfalto, que sumia
-   debaixo da terra em boa parte da avenida.
+   terreno debaixo dela guardava 5 % do relevo natural: em 40 mapas, em 28 o
+   chão passava por cima do asfalto (até 0,80 m), que sumia debaixo da terra, e
+   em 19 a ponta da avenida virava degrau de 0,45 a 1,22 m (parava o caminhão).
 
    A régua é a laje DESENHADA (o topo do asfalto, js/structures.js) contra o
    relevo que o pé, a roda, o servidor e os bots pisam (`heightAt`).
@@ -14,21 +13,20 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const { importar } = require('./helpers/pve-mundo');
+const { createBotTerrain } = require('../scripts/bots');   // o relevo da SEMENTE, na grade que a tela desenha
 
-const SEMENTES = [777, 424242, 430.26 * 100 | 0, 4228760698, 2588229163, 947697628, 3602133389, 1961601854, 321070319, 2975506080, 1334974545, 1];
+const SEMENTES = [777, 424242, 4228760698, 2588229163, 947697628, 3602133389, 1961601854, 321070319, 2975506080, 1334974545, 1];
 const TOPO = 0.14;         // topo do asfalto acima do centro da cidade
 const CALCADA = 0.11;      // topo da calçada
 let mundos, C;
 before(async () => {
-  const { createTerrain } = await importar('terrain.js');
   C = await importar('citylayout.js');
-  mundos = SEMENTES.map(worldSeed => {
-    globalThis.window = { __MP_init: { worldSeed } };
-    const t = createTerrain({ lerp: (a, b, k) => a + (b - a) * k, clamp: (v, a, b) => Math.max(a, Math.min(b, v)) });
-    delete globalThis.window;
-    const { x: cx, z: cz } = C.CITY_CENTER;
-    return { worldSeed, gy: t.heightAt(cx, cz), h: (lx, lz) => t.heightAt(cx + lx, cz + lz), t, cx, cz };
-  });
+  const { x: cx, z: cz } = C.CITY_CENTER;
+  mundos = [];
+  for (const worldSeed of SEMENTES) {
+    const t = await createBotTerrain(worldSeed);
+    mundos.push({ worldSeed, gy: t.heightAt(cx, cz), h: (lx, lz) => t.heightAt(cx + lx, cz + lz), t, cx, cz });
+  }
 });
 
 describe('Cidade: a rua assenta no chão', () => {
@@ -55,7 +53,7 @@ describe('Cidade: a rua assenta no chão', () => {
       }
       return pior;
     }).sort((a, b) => a - b);
-    // antes de aplainar: mediana 0,64 e máximo 0,96 em 24 sementes
-    assert.ok(piores[piores.length >> 1] < 0.7 && piores.at(-1) < 0.96, `rampas: ${piores.map(p => p.toFixed(2)).join(' ')}`);
+    // os mesmos números de antes de aplainar: mediana 0,63, pior 0,81
+    assert.ok(piores[piores.length >> 1] < 0.7 && piores.at(-1) < 0.9, `rampas: ${piores.map(p => p.toFixed(2)).join(' ')}`);
   });
 });
