@@ -2,10 +2,12 @@
    PISO DO SAGUÃO DA TORRE NEXUS em TODA semente — "na entrada o chão
    buga" (dono).
 
-   O platô da cidade guarda 5 % do relevo natural: na pegada da torre o
-   terreno sobe até +0,13 m acima de gy na mediana das sementes (+0,42 no
-   pior de 60 medidas) e desce até −0,33. Uma placa plana fixa furava ou
-   enterrava o pé conforme a semente. O piso do saguão (js/paredes.js:
+   O platô da cidade guardava 5 % do relevo natural: na pegada da torre o
+   terreno subia até +0,13 m acima de gy na mediana das sementes (+0,42 no
+   pior de 60 medidas) e descia até −0,33. Uma placa plana fixa furava ou
+   enterrava o pé conforme a semente. Hoje o platô é plano
+   (test/cidade-plana.test.js), e metade das sementes daqui recebe de volta
+   um ondulado desse tamanho: o piso tem de servir em qualquer chão. O piso do saguão (js/paredes.js:
    pisoDoSaguao) acompanha o relevo da semente; aqui a âncora é o
    TERRENO dos bots (createBotTerrain — o mesmo do cliente), amostrado
    mais fino que o próprio cálculo.
@@ -23,7 +25,8 @@ describe('Piso do saguão da torre acompanha o relevo da semente', () => {
     let acimaDoMinimo = 0;
     for (let s = 0; s < 20; s++) {
       const semente = s === 0 ? 424242 : (Math.imul(s + 7, 2654435761) >>> 0);
-      const t = await Bots.createBotTerrain(semente);
+      const t = { ...await Bots.createBotTerrain(semente) };
+      if (s % 2) { const plano = t.heightAt; t.heightAt = (x, z) => plano(x, z) + 0.3 * Math.sin(x / 7 + s) * Math.cos(z / 9 - s); }
       const m = P.construirMundoSolido({ worldSeed: semente, heightAt: t.heightAt, slopeAt: t.slopeAt,
         WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
       const { cx, cz, gy } = m.cidade;

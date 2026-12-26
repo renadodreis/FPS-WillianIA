@@ -70,11 +70,12 @@ function relevoNatural(x, z) {
   const d0 = Math.hypot(x, z);
   const flat = THREE.MathUtils.smoothstep(d0, 12, 70);
   h = lerp(2.4, h, 0.1 + 0.9 * flat);
-  // platô da cidade
+  // platô da cidade: plano até passar da ponta da avenida (64 m). Com os 5 % de relevo que sobravam nele a
+  // rua, que é uma laje só, ficava até 0,8 m acima do chão de um lado e enterrada do outro
   const dc = Math.hypot(x - CITY.x, z - CITY.z);
   if (dc < 130) {
     const cf = THREE.MathUtils.smoothstep(dc, 62, 125);
-    h = lerp(3.2, h, 0.05 + 0.95 * cf);
+    h = lerp(3.2, h, (0.05 + 0.95 * cf) * THREE.MathUtils.smoothstep(dc, 64, 84));
   }
   // vulcão domina o terreno; a saia mistura de volta nas colinas
   const dv = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
