@@ -526,6 +526,10 @@ export function pecasDoCastelo() {
   ameia('wall-walk-back', -15.9, 15.9, 6.54, 6.96, -16.55, -15.15);
   ameia('wall-walk-front-left', -16.1, -2.3, 6.54, 6.96, 15.15, 16.55);
   ameia('wall-walk-front-right', 2.3, 16.1, 6.54, 6.96, 15.15, 16.55);
+  // aduelas do arco do portão (blocos girados no GLB: a maior caixa alinhada
+  // que cabe dentro de cada uma; as duas metades do arco se espelham)
+  for (const [x0, x1, y0, y1] of [[2.04, 2.94, 4.871, 5.441], [1.685, 2.375, 5.689, 6.219], [1.059, 1.629, 6.16, 6.94], [0.073, 0.813, 6.579, 7.349]])
+    for (const sx of [1, -1]) laje(`gate-arch-${sx < 0 ? 'l' : 'r'}-${x0}`, sx > 0 ? x0 : -x1, sx > 0 ? x1 : -x0, y0, y1, 18.34, 18.62);
   // topo do portão e as 5 ameias dele
   laje('gate-top', -4.1, 4.1, 8.43, 8.78, 16.2, 18.5);
   for (let i = 0; i < 5; i++) ameia(`crenel-gate-${i}`, -3.826 + i * 1.625, -2.674 + i * 1.625, 8.725, 9.776, 16.624, 18.076);
