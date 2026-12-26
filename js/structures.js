@@ -380,7 +380,9 @@ function criarEstruturas(deps, noSeed) {
       const R = CityLayout.PLAZA.r, NA = 48, NR = 12, P = [], N = [], I = [];   // anéis de ~2 m: o relevo é plano por triângulo de 5 m
       for (let k = 0; k <= NR; k++) for (let j = 0; j < NA; j++) {
         const r = R * k / NR, a = j / NA * Math.PI * 2, x = cx + r * Math.cos(a), z = cz + r * Math.sin(a);
-        P.push(x, heightAt(x, z) + 0.04, z); N.push(0, 1, 0);
+        // debaixo da rua e da calçada (planas, topo a 0,14 e 0,11 m da cota) a praça fica por baixo delas
+        const rua = CityLayout.cityCategory(x, z) === 'road' || CityLayout.cityCategory(x, z) === 'sidewalk';
+        P.push(x, rua ? Math.min(heightAt(x, z) + 0.04, gy + 0.09) : heightAt(x, z) + 0.04, z); N.push(0, 1, 0);
       }
       for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
         const a = k * NA + j, b = k * NA + (j + 1) % NA, c = a + NA, d = b + NA;
