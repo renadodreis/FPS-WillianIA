@@ -215,7 +215,9 @@ describe('Travessia veicular por bioma (Chrome headless)', { skip: !CHROME && 'C
       const v = G.Car.vehicles[0];
       G.Car.setCur(v);
       v.chassisBody.position.set(x, G.heightAt(x, z) + 1.2, z);
-      v.chassisBody.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0); // -z: direto na árvore
+      // de frente para o obstáculo (-z). O veículo olha para +X: com giro zero ele saía de lado, e o caso só
+      // passava quando esbarrava em outra coisa no caminho
+      v.chassisBody.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
       v.chassisBody.velocity.set(0, 0, 0);
       v.chassisBody.angularVelocity.set(0, 0, 0);
       v.chassisBody.wakeUp();
@@ -227,16 +229,15 @@ describe('Travessia veicular por bioma (Chrome headless)', { skip: !CHROME && 'C
         window.QA.tick(1);
         for (const c of MP.world.contacts) {
           const other = c.bi === v.chassisBody ? c.bj : c.bj === v.chassisBody ? c.bi : null;
-          if (other && other.userData && other.userData.hardForVehicle) hitSource = other.userData.sourceId;
+          if (other === tree) hitSource = other.userData.sourceId;
         }
       }
       G.keys.KeyW = false; G.state.driving = false;
       const passed = v.chassisBody.position.z < tree.position.z - 2; // atravessou?
-      return { hitSource, passed };
+      return { hitSource, passed, alvo: [x, tree.position.z], carro: [v.chassisBody.position.x, v.chassisBody.position.z] };
     });
     if (r.skip) return;
-    // qualquer rígido serve de prova (pode esbarrar numa pedra antes da árvore)
-    assert.ok(r.hitSource, 'nenhum contato rígido identificado no caso-controle');
+    assert.ok(r.hitSource, `o carro não encostou no obstáculo escolhido: ${JSON.stringify(r)}`);
     assert.equal(r.passed, false, 'carro ATRAVESSOU o obstáculo rígido');
   });
 });

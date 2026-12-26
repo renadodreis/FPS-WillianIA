@@ -32,9 +32,9 @@ describe('a barra de vida dos chefes grandes no headset', () => {
 
   it('fica acima da cabeça, com 6° ou mais de largura, e mostra quanto resta', t => {
     assert.deepEqual(chefes.map(c => c.id).sort(), Object.keys(B.ALTO).sort());
-    for (const c of chefes) for (const d of [5, 9, 20, 60]) {
+    for (const c of chefes) for (const d of [5, 9, 20, 60]) {   // a matriz é float32: a 300 m da origem o lugar arredonda 0,02 mm
       const pe = c.pos(), olho = new T.Vector3(pe.x + d * 0.6, pe.y + 1.62, pe.z + d * 0.8); barra.update(c, olho); const [fundo, resta] = [peca(0), peca(1)], topo = c.topo;
-      assert.ok(barra.malha.visible && barra.onde().distanceTo(fundo.p) < 1e-6 && fundo.p.y - fundo.s.y / 2 > topo, `${c.id} a ${d} m: barra a ${fundo.p.y} m, desenho até ${topo.toFixed(2)} m`);
+      assert.ok(barra.malha.visible && barra.onde().distanceTo(fundo.p) < 1e-4 && fundo.p.y - fundo.s.y / 2 > topo, `${c.id} a ${d} m: barra a ${fundo.p.y} m, desenho até ${topo.toFixed(2)} m`);
       const graus = 2 * Math.atan(fundo.s.x / 2 / fundo.p.distanceTo(olho)) * 180 / Math.PI; assert.ok(graus > 5.9 && graus < 12, `${c.id} a ${d} m: ${graus.toFixed(1)}°`);
       assert.ok(Math.abs(resta.s.x / fundo.s.x * 0.94 / 0.9 - c.vida() / c.max()) < 0.01, 'a parte cheia não é a vida que resta');
       const ponta = q => q.p.dot(q.x) - q.s.x / 2; assert.ok(ponta(resta) - ponta(fundo) > 0 && ponta(resta) - ponta(fundo) < 0.04 * fundo.s.x, 'o que resta não está colado à esquerda');

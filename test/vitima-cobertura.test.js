@@ -58,6 +58,8 @@ describe('onde a vítima testa a cobertura', { skip: !CHROME && 'Chrome não enc
       const G = window.__game, MP = window.__MP, T = MP.THREE;
       const o = new T.Vector3(), d = new T.Vector3();
       const bloqueia = (a, b) => { d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = d.length(); d.multiplyScalar(1 / L); o.set(a[0], a[1], a[2]); return MP.rayBlockedAt(o, d, L) < L - 0.15; };
+      // a vítima cabe em pé ali? (a borda de uma caçamba também é parede baixa e fina, e por dentro o corpo é empurrado)
+      const cabe = (x, z, y) => !G.Structures.walls.some(q => !q.noCollide && x > q.x0 - 0.42 && x < q.x1 + 0.42 && z > q.z0 - 0.42 && z < q.z1 + 0.42 && q.y1 > y + 0.3 && q.y0 < y + 1.8);
       // os pontos que o atirador vê em pé: centro do tronco, da cabeça e o alto dela
       const achar = (hMin, hMax, vale) => {
         for (const w of G.Structures.walls) {
@@ -74,6 +76,7 @@ describe('onde a vítima testa a cobertura', { skip: !CHROME && 'Chrome não enc
             const gv = MP.groundAt(vx, vz, 999), gs = MP.groundAt(sx, sz, 999);
             if (Math.abs(gv - MP.heightAt(vx, vz)) > 0.05 || Math.abs(gs - MP.heightAt(sx, sz)) > 0.05) continue;
             const alto = w.y1 - gv;
+            if (!cabe(vx, vz, gv)) continue;
             if (alto < hMin || alto > hMax || Math.abs(gv - gs) > 0.4) continue;
             const olhoHost = [sx, gs + 1.6, sz];
             const tampa = hh => bloqueia(olhoHost, [vx, gv + hh, vz]);
