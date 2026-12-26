@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /* Portão e aterro da rampa: fonte ÚNICA em js/paredes.js (o servidor e os
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
-import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO } from './paredes.js';
+import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO,
+  caixasDaTorreRedonda, TORRE_REDONDA } from './paredes.js';
 import { soCostas } from './sombra.js';
 
 const MODEL_URL = '/assets/models/boss-castle.v2.optimized.glb';
@@ -664,10 +665,13 @@ export function castleGeometry({ center, heightAt }) {
     role: 'gate-pier',
   });
   wall('gate-bridge', -2.3, 2.3, 7, 8.5, 16.3, 18.4);
-  wall('front-tower-left', -19, -13, 0, 9.78, 13, 19, {
+  // torre redonda: 1ª das 5 caixas do cilindro (as outras e os anéis em pecasDoCastelo)
+  const [torreE] = caixasDaTorreRedonda(-1, TORRE_REDONDA.r, 0, TORRE_REDONDA.colo);
+  const [torreD] = caixasDaTorreRedonda(1, TORRE_REDONDA.r, 0, TORRE_REDONDA.colo);
+  wall('front-tower-left', torreE.x0, torreE.x1, torreE.y0, torreE.y1, torreE.z0, torreE.z1, {
     role: 'front-tower',
   });
-  wall('front-tower-right', 13, 19, 0, 9.78, 13, 19, {
+  wall('front-tower-right', torreD.x0, torreD.x1, torreD.y0, torreD.y1, torreD.z0, torreD.z1, {
     role: 'front-tower',
   });
 

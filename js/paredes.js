@@ -350,8 +350,9 @@ export function paredesDoCastelo(medida) {
   wall('gate-pier-left', -4.1, -2.3, 0, 8.5, 16.3, 18.4);
   wall('gate-pier-right', 2.3, 4.1, 0, 8.5, 16.3, 18.4);
   wall('gate-bridge', -2.3, 2.3, 7, 8.5, 16.3, 18.4);
-  wall('front-tower-left', -19, -13, 0, 9.78, 13, 19);
-  wall('front-tower-right', 13, 19, 0, 9.78, 13, 19);
+  const [torreE] = caixasDaTorreRedonda(-1, TORRE_REDONDA.r, 0, TORRE_REDONDA.colo), [torreD] = caixasDaTorreRedonda(1, TORRE_REDONDA.r, 0, TORRE_REDONDA.colo);
+  wall('front-tower-left', torreE.x0, torreE.x1, torreE.y0, torreE.y1, torreE.z0, torreE.z1);
+  wall('front-tower-right', torreD.x0, torreD.x1, torreD.y0, torreD.y1, torreD.z0, torreD.z1);
   wall('keep-left', -5, -4.1, 0, 14, -15, -5);
   wall('keep-right', 4.1, 5, 0, 14, -15, -5);
   wall('keep-back', -5, 5, 0, 14, -15.35, -14.45);
@@ -384,6 +385,30 @@ export const DEGRAUS_DO_TORREAO = Object.freeze([
 ]);
 export const PORTA_DO_TORREAO = Object.freeze({ x: 1.2, piso: 0.36, soleira: 1.2, z0: -5.55, z1: -4.65 });
 
+/* Escada da muralha oeste: 35 degraus desenhados (GLB), 1,60 m de largura,
+   espelho 0,19, piso 0,315, passo 0,28 em z (do pátio, z 7,0, para o
+   patamar, z −2,52). Topo do degrau i: 0,19·(i+1). */
+export const ESCADA_DA_MURALHA = Object.freeze({ x0: -15.35, x1: -13.75, n: 35, z: 7, passo: 0.28, espelho: 0.19, piso: 0.315 });
+export function degrauDaEscada(i) {
+  const E = ESCADA_DA_MURALHA, zc = E.z - E.passo * i;
+  return { topo: E.espelho * (i + 1), z0: zc - E.piso / 2, z1: zc + E.piso / 2 };
+}
+/* Torre redonda da frente: cilindro de 16 lados, raio 3,00 (inscrito 2,93)
+   até 9,06, com o anel da base (0..0,70) e o do topo (9,06..9,78) de raio
+   3,18 (inscrito 3,11). Caixas como as do CILINDRO, no raio INSCRITO, mas 12
+   em vez de 5: com 5, a reentrância entre duas quinas fica 23 cm dentro da
+   parede da torre (r 3) e a reta rasante passava por ela (351 de 16 109 retas;
+   com 12, 46). */
+export const TORRE_REDONDA = Object.freeze({ x: 16, z: 16, r: 2.93, anel: 3.11, base: 0.7, colo: 9.06, topo: 9.78, caixas: 12 });
+export function caixasDaTorreRedonda(lado, r, y0, y1) {
+  const T = TORRE_REDONDA, cx = lado * T.x, out = [];
+  for (let j = 0; j < T.caixas; j++) {
+    const a = (j + 0.5) * Math.PI / 2 / T.caixas, fx = Math.cos(a), fz = Math.sin(a);
+    out.push({ x0: cx - r * fx, x1: cx + r * fx, y0, y1, z0: T.z - r * fz, z1: T.z + r * fz });
+  }
+  return out;
+}
+
 export function pecasDoCastelo() {
   const D = PORTA_DO_TORREAO, out = [];
   // a soleira deixa de ser corpo SÓ no vão da porta (quem pisa nos degraus
@@ -392,6 +417,78 @@ export function pecasDoCastelo() {
   out.push({ part: 'keep-front-sill-right', x0: D.x, x1: 5, y0: 0, y1: D.soleira, z0: D.z0, z1: D.z1 });
   for (const d of DEGRAUS_DO_TORREAO)
     out.push({ part: d.part, x0: -D.x, x1: D.x, y0: D.piso, y1: d.y, z0: d.z0, z1: d.z1, noCollide: true });
+
+  /* Bala = desenho (laudo da torre: 431 de 4 053 retas atravessavam pedra
+     desenhada, 286 paravam no ar). Tudo laje `noCollide` (barra bala e
+     visada, não muda o andar), 5 mm para dentro da pedra desenhada. */
+  const laje = (part, x0, x1, y0, y1, z0, z1) =>
+    out.push({ part, x0: x0 + 0.005, x1: x1 - 0.005, y0: y0 + 0.005, y1: y1 - 0.005, z0: z0 + 0.005, z1: z1 - 0.005, noCollide: true });
+  /* ameia (e laje do adarve, pedestal): caixa com as 12 arestas chanfradas (10 cm) no GLB — vira três
+     caixas, todas DENTRO da pedra, cada uma cheia num eixo e sem o chanfro
+     nos outros dois (uma caixa cheia sobrava 7 cm no ar em cada aresta) */
+  const CH = 0.1;
+  const ameia = (part, x0, x1, y0, y1, z0, z1) => {
+    laje(`${part}-x`, x0, x1, y0 + CH, y1 - CH, z0 + CH, z1 - CH);
+    laje(`${part}-y`, x0 + CH, x1 - CH, y0, y1, z0 + CH, z1 - CH);
+    laje(`${part}-z`, x0 + CH, x1 - CH, y0 + CH, y1 - CH, z0, z1);
+  };  // os 7 degraus de fora do torreão (blocos maciços no GLB, 3,0 × 0,38)
+  for (let i = 0; i < 7; i++) {
+    const zc = -2.65 - i * 0.3;
+    laje(`keep-step-${i}`, -1.5, 1.5, 0, 0.18 * (i + 1), zc - 0.19, zc + 0.19);
+  }
+  // piso do torreão (0,16..0,36 sobre a laje do pátio)
+  laje('keep-floor', -4.55, 4.55, 0.1, 0.361, -14.55, -5.45);
+  // mastro do estandarte do pátio e o pedestal dele
+  laje('banner-pole', 8.9, 9.1, 0.1, 7.9, 4.9, 5.1);
+  ameia('banner-pedestal', 8.45, 9.55, 0, 0.44, 4.45, 5.55);
+
+  // ameias da muralha (1,55 × 1,15 × 1,05 sobre o muro, 7,10..8,25): 13 em
+  // cada lado e no fundo, 6 de cada lado do portão na frente
+  for (let i = 0; i < 13; i++) {
+    const c = -14.8 + i * 2.46675;
+    ameia(`crenel-left-${i}`, -17.525, -16.475, 7.1, 8.255, c - 0.775, c + 0.775);
+    ameia(`crenel-right-${i}`, 16.475, 17.525, 7.1, 8.255, c - 0.775, c + 0.775);
+    ameia(`crenel-back-${i}`, c - 0.775, c + 0.775, 7.1, 8.255, -17.525, -16.475);
+  }
+  for (let i = 0; i < 6; i++) {
+    const c = 3.201 + i * 2.31975;
+    ameia(`crenel-front-${i}`, c - 0.775, c + 0.775, 7.1, 8.255, 16.475, 17.525);
+    ameia(`crenel-front-${i + 6}`, -c - 0.775, -c + 0.775, 7.1, 8.255, 16.475, 17.525);
+  }
+  // piso do adarve (laje de 0,42 m que avança do muro para o pátio)
+  ameia('wall-walk-left', -16.55, -15.15, 6.54, 6.96, -15.9, 15.9);
+  ameia('wall-walk-right', 15.15, 16.55, 6.54, 6.96, -15.9, 15.9);
+  ameia('wall-walk-back', -15.9, 15.9, 6.54, 6.96, -16.55, -15.15);
+  ameia('wall-walk-front-left', -16.1, -2.3, 6.54, 6.96, 15.15, 16.55);
+  ameia('wall-walk-front-right', 2.3, 16.1, 6.54, 6.96, 15.15, 16.55);
+  // topo do portão e as 5 ameias dele
+  laje('gate-top', -4.1, 4.1, 8.43, 8.78, 16.2, 18.5);
+  for (let i = 0; i < 5; i++) ameia(`crenel-gate-${i}`, -3.826 + i * 1.625, -2.674 + i * 1.625, 8.725, 9.776, 16.624, 18.076);
+  // ameias do torreão: 7 de cada lado, 7 na frente e 7 no fundo
+  for (let i = 0; i < 7; i++) {
+    const zc = -14.2995 + i * 1.433, xc = -4.5005 + i * 1.5;
+    ameia(`crenel-keep-left-${i}`, -5.725, -4.676, 14.145, 15.295, zc - 0.625, zc + 0.625);
+    ameia(`crenel-keep-right-${i}`, 4.676, 5.725, 14.145, 15.295, zc - 0.625, zc + 0.625);
+    ameia(`crenel-keep-back-${i}`, xc - 0.625, xc + 0.625, 14.145, 15.295, -15.725, -14.674);
+    ameia(`crenel-keep-front-${i}`, xc - 0.625, xc + 0.625, 14.145, 15.295, -5.324, -4.275);
+  }
+  // torres redondas: corpo e anéis sem o chanfro de cima (o corpo mantém o nome `front-tower-*`
+  // na 1ª caixa, em paredesDoCastelo); ameias giradas de 36° em 36° viram o
+  // maior quadrado alinhado que cabe dentro delas
+  const T = TORRE_REDONDA;
+  for (const [lado, nome] of [[-1, 'left'], [1, 'right']]) {
+    caixasDaTorreRedonda(lado, T.r, 0, T.colo).slice(1).forEach((c, k) =>
+      out.push({ part: `front-tower-${nome}-${k + 1}`, ...c }));
+    caixasDaTorreRedonda(lado, T.anel, 0, T.base - CH).forEach((c, k) =>
+      out.push({ part: `front-tower-${nome}-base-${k}`, ...c }));
+    caixasDaTorreRedonda(lado, T.anel, T.colo, T.topo - CH).forEach((c, k) =>
+      out.push({ part: `front-tower-${nome}-top-${k}`, ...c }));
+    for (let k = 0; k < 10; k++) {
+      const a = k * Math.PI / 5, x = lado * T.x + 2.5 * Math.cos(a), z = T.z + 2.5 * Math.sin(a);
+      const m = 1.15 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a))) / 2;
+      laje(`crenel-tower-${nome}-${k}`, x - m, x + m, 9.76, 10.39, z - m, z + m);   // sem os chanfros
+    }
+  }
   return out;
 }
 

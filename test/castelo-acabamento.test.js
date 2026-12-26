@@ -9,6 +9,16 @@
       260 quadros). Aqui o corpo ANDA de dentro para o pátio com a consulta de
       paredes do jogo (criarConsultaParedes, o `collide` do cliente e dos
       bots) e o chão das superfícies do castelo (a regra do groundAt dele).
+   2. Bala = desenho. ÂNCORA: os triângulos do GLB do castelo, lidos sem
+      three (js/vulcao-solido.js), na posição do jogo (centro, originY), sem
+      as folhas do portão (ocultas no jogo). 5 000 retas de fora e de dentro
+      para o castelo (a amostra do laudo da torre): a 1ª pedra desenhada e a
+      1ª caixa da consulta de paredes têm de concordar a 0,35 m. Antes: 425
+      atravessavam pedra (292 nas ameias, 35 no piso do adarve) e 286
+      paravam no ar (117 nas torres redondas, de colisor quadrado). Reta
+      RENTE: 2 cm fora de um triângulo desenhado, paralela a ele, 0,6 m — a
+      caixa nova não pode pará-la (é o que deixa a bala parar no ar com o
+      inimigo à vista).
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -16,6 +26,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const url = require('node:url');
 
+const fs = require('node:fs');
 const importar = f => import(url.pathToFileURL(path.join(__dirname, '..', 'js', f)).href);
 
 /* a regra do groundAt do castelo (js/castle.js, createCastle): a superfície
@@ -76,5 +87,88 @@ describe('castelo: acabamento', () => {
     const O = geo.placement.originY, pos = { x: 3, y: O + 0.16, z: -4 };
     for (let i = 0; i < 60; i++) { pos.z -= 0.05; q.empurrar(pos, 0.3, 0.6); }
     assert.ok(pos.z > -4.66, `o bicho entrou na parede do torreão até z ${pos.z.toFixed(2)}`);
+  });
+
+  describe('bala = desenho', () => {
+    let V, T, g, todas, O;
+    before(async () => {
+      V = await importar('vulcao-solido.js');
+      const m = P.medirSitioCastelo({ center: { x: 0, z: 0 }, heightAt: () => 0 });
+      O = m.originY;
+      const { tris } = V.lerTriangulosDoGLB(fs.readFileSync(path.join(__dirname, '..', 'assets', 'models', 'boss-castle.v2.optimized.glb')));
+      const fica = [];
+      for (let t = 0; t < tris.length; t += 9) {
+        let porta = true;   // folhas do portão: ocultas no jogo (prepareModel)
+        for (let c = 0; c < 3; c++) if (!(Math.abs(tris[t + c * 3]) < 2.31 && tris[t + c * 3 + 2] > 16.2 && tris[t + c * 3 + 1] < 7.05)) porta = false;
+        if (!porta) for (let k = 0; k < 9; k++) fica.push(tris[t + k] + (k % 3 === 1 ? O : 0));
+      }
+      T = Float64Array.from(fica);
+      g = V.gradeDeTriangulos(T, 1);
+      todas = P.paredesDoCastelo(m);
+    });
+
+    it('5 000 retas: a bala para onde a pedra está desenhada', t => {
+      const q = P.criarConsultaParedes(todas);
+      let s = 12345; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+      let n = 0, passa = 0, ar = 0;
+      for (let i = 0; i < 5000; i++) {
+        const a = r() * 6.283, d = i % 2 ? 24 + r() * 14 : r() * 13;
+        const o = { x: Math.cos(a) * d, y: O + 1.2 + r() * 9, z: Math.sin(a) * d };
+        const al = { x: (r() * 2 - 1) * 18, y: O + 0.3 + r() * 10, z: (r() * 2 - 1) * 18 };
+        let dx = al.x - o.x, dy = al.y - o.y, dz = al.z - o.z; const L = Math.hypot(dx, dy, dz); dx /= L; dy /= L; dz /= L;
+        if (q.contem(o)) continue;   // atirador dentro da parede
+        const far = L + 6, td = V.retaNoVulcao(g, o.x, o.y, o.z, dx, dy, dz, far), tw = q.raio(o, { x: dx, y: dy, z: dz }, far);
+        if (td < 0.4 || tw < 0.05 || (!Number.isFinite(td) && !(tw < far))) continue;
+        n++;
+        const tt = tw < far ? tw : Infinity;
+        if (Math.abs(tt - td) < 0.35) continue;
+        if (tt > td) passa++; else ar++;
+      }
+      t.diagnostic(`${n} retas: ${passa} atravessam pedra desenhada, ${ar} param no ar`);
+      assert.ok(n > 3500, `cenário: só ${n} retas`);
+      assert.ok(passa / n <= 0.02, `${passa} de ${n} retas atravessam pedra desenhada`);
+      assert.ok(ar / n <= 0.01, `${ar} de ${n} retas param no ar`);
+    });
+
+    it('reta rente (2 cm) à pedra desenhada não para nas caixas novas', t => {
+      const novas = new Set(P.pecasDoCastelo().map(p => p.part).concat(['front-tower-left', 'front-tower-right']));
+      const q = P.criarConsultaParedes(todas), qn = P.criarConsultaParedes(todas.filter(w => novas.has(w.part)));
+      // dentro do desenho: paridade das faces acima do ponto
+      const dentro = o => {
+        let k = 0;
+        for (let i = 0; i < T.length; i += 9) {
+          const ax = T[i], az = T[i + 2], bx = T[i + 3], bz = T[i + 5], cx = T[i + 6], cz = T[i + 8];
+          const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-12) continue;
+          const l0 = ((bz - cz) * (o.x - cx) + (cx - bx) * (o.z - cz)) / d, l1 = ((cz - az) * (o.x - cx) + (ax - cx) * (o.z - cz)) / d, l2 = 1 - l0 - l1;
+          if (l0 >= 0 && l1 >= 0 && l2 >= 0 && l0 * T[i + 1] + l1 * T[i + 4] + l2 * T[i + 7] > o.y) k++;
+        }
+        return k % 2 === 1;
+      };
+      let s = 777; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+      const nt = T.length / 9; let n = 0, ar = 0;
+      for (let k = 0; k < 40000 && n < 6000; k++) {
+        const i = Math.floor(r() * nt) * 9;
+        const e1 = [T[i + 3] - T[i], T[i + 4] - T[i + 1], T[i + 5] - T[i + 2]], e2 = [T[i + 6] - T[i], T[i + 7] - T[i + 1], T[i + 8] - T[i + 2]];
+        const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        const L = Math.hypot(...nn); if (L < 0.02) continue;
+        const nv = nn.map(v => v / L);
+        let u = r(), v = r(); if (u + v > 1) { u = 1 - u; v = 1 - v; }
+        const p = [0, 1, 2].map(c => T[i + c] + e1[c] * u + e2[c] * v);
+        if (p[1] - O < 0.2) continue;   // chão do pátio
+        let tg = [nv[1], -nv[0], 0]; if (Math.hypot(...tg) < 0.3) tg = [0, nv[2], -nv[1]];
+        const tl = Math.hypot(...tg); tg = tg.map(x => x / tl);
+        const ang = r() * Math.PI * 2, bt = [nv[1] * tg[2] - nv[2] * tg[1], nv[2] * tg[0] - nv[0] * tg[2], nv[0] * tg[1] - nv[1] * tg[0]];
+        const d = tg.map((x, c) => x * Math.cos(ang) + bt[c] * Math.sin(ang));
+        for (const lado of [1, -1]) {
+          const o = { x: p[0] + nv[0] * 0.02 * lado - d[0] * 0.3, y: p[1] + nv[1] * 0.02 * lado - d[1] * 0.3, z: p[2] + nv[2] * 0.02 * lado - d[2] * 0.3 };
+          if (q.contem(o) || dentro(o) || V.retaNoVulcao(g, o.x, o.y, o.z, d[0], d[1], d[2], 0.6) <= 0.6) continue;
+          n++;
+          if (qn.raio(o, { x: d[0], y: d[1], z: d[2] }, 0.6) <= 0.6) ar++;
+        }
+      }
+      t.diagnostic(`${n} retas rentes: ${ar} param nas caixas novas`);
+      assert.ok(n > 5000, `cenário: só ${n} retas rentes`);
+      assert.ok(ar / n <= 0.02, `${ar} de ${n} retas rentes param no ar nas caixas novas`);
+    });
   });
 });
