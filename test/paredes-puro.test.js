@@ -227,7 +227,9 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // uma ou duas caixas por móvel (mesa e cadeira num volume só), a gôndola cheia num volume só e o detalhe solto que não é chapa
     // rente a um sólido; saíram as 31 caixas da mobília velha (cinco blocos por casa e o balcão do
     // fundo da lanchonete)
-    assert.equal(daEstrada, 884, 'a ponte e as paradas da semente 424242 deviam somar 884 paredes');
+    // 884 → 878: os seis travesseiros das casas ficavam a 12 cm EXATOS do colchão e firmavam ou não pelo último
+    // bit da cota (cliente × Node, test/paredes-paridade); com 11 cm de altura são chapa rente e não viram parede
+    assert.equal(daEstrada, 878, 'a ponte e as paradas da semente 424242 deviam somar 878 paredes');
   });
 });
 

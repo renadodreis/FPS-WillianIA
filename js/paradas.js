@@ -303,12 +303,16 @@ export const moveisDe = (E, heightAt) => E.moveis || (E.moveis = moveisDaPista(E
 /* o móvel desenhado que não é chapa rente a um sólido (lata na gôndola, armário
    na parede, travesseiro) segura a bala ele mesmo: a regra de
    test/estrada-paradas.test.js — cada canto a até 12 cm de um sólido, ou piso */
-function firmarSoltas(recheio, pecas, heightAt) {
-  const solidas = pecas.filter(q => q.solida), M = 0.12;
+/* `piso` é a cota do canteiro, não o relevo: o heightAt do cliente e o do Node
+   diferem no centímetro, e uma peça rente ao limiar mudava de lado (paridade) */
+function firmarSoltas(recheio, pecas, piso) {
+  // folga de 0,1 mm PARA DENTRO: peça desenhada a 12 cm exatos de um sólido decidia
+  // pelo último bit da cota do lugar, e o cliente e o Node firmavam peças diferentes
+  const solidas = pecas.filter(q => q.solida), M = 0.12 - 1e-4;
   let perto = [];
   const longe = (x, y, z) => { for (const q of perto) if (Math.hypot(Math.max(0, Math.abs(x - q.x) - q.w / 2), Math.max(0, Math.abs(y - q.y) - q.h / 2), Math.max(0, Math.abs(z - q.z) - q.d / 2)) <= M) return false; return true; };
   for (const p of recheio) {
-    if (p.solida || p.y + p.h / 2 < heightAt(p.x, p.z) + 0.22) continue;
+    if (p.solida || p.y + p.h / 2 < piso + 0.22 - 1e-4) continue;
     perto = solidas.filter(q => Math.abs(p.x - q.x) <= (p.w + q.w) / 2 + M && Math.abs(p.y - q.y) <= (p.h + q.h) / 2 + M && Math.abs(p.z - q.z) <= (p.d + q.d) / 2 + M);
     let solta = false;
     for (let i = -1; i <= 1 && !solta; i++) for (let j = -1; j <= 1 && !solta; j++) for (let k = -1; k <= 1 && !solta; k++) solta = longe(p.x + i * p.w / 2, p.y + j * p.h / 2, p.z + k * p.d / 2);
@@ -323,7 +327,7 @@ export function montarParadas(E, heightAt) {
     for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios']) for (const x of k[c]) out[c].push(x);
     out.lugares.push({ tipo: p.tipo, x: p.x, z: p.z, y: k.p.y, frente: p.frente, ...extra });
     const recheio = k.pecas.filter(q => q.recheio);
-    firmarSoltas(recheio, k.pecas, heightAt);
+    firmarSoltas(recheio, k.pecas, k.p.y);
     if (recheio.length) out.recheios.push({ x: p.x, z: p.z, y: k.p.y, pecas: recheio });
   }
   return out;
