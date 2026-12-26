@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /* Portão e aterro da rampa: fonte ÚNICA em js/paredes.js (o servidor e os
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
-import { medirAterroDaRampa, fundacaoDoPortaoEAterro } from './paredes.js';
+import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO,
+  caixasDaTorreRedonda, TORRE_REDONDA, ESCADA_DA_MURALHA, degrauDaEscada, trechosDaEscada,
+  GUARDA, PATIO_DO_CASTELO } from './paredes.js';
 import { soCostas } from './sombra.js';
 
 const MODEL_URL = '/assets/models/boss-castle.v2.optimized.glb';
@@ -357,14 +359,113 @@ function createFallbackVisual({
   });
 }
 
+/* O DESENHO do acabamento que o GLB não tem, em caixas (centro, tamanho,
+   giro em x, cor), coordenadas locais. Os colisores das mesmas peças estão
+   em pecasDoCastelo (js/paredes.js); `vazado` = a bala passa (guarda-corpo). */
+const PEDRA_DA_ESCADA = 0x8f806d, MADEIRA = 0x6b4426;
+export function acabamentoDoCastelo() {
+  const out = [];
+  const caixa = (x0, x1, y0, y1, z0, z1, cor, vazado = false) =>
+    out.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, sx: x1 - x0, sy: y1 - y0, sz: z1 - z0, cor, vazado });
+  const girada = (x, y, z, sx, sy, sz, cor, giroX = 0, giroZ = 0) => out.push({ x, y, z, sx, sy, sz, cor, giroX, giroZ, vazado: false });
+  // degraus internos do torreão (o GLB não os tem); a base entra 6 cm no
+  // piso desenhado para não cintilar com ele
+  const D = PORTA_DO_TORREAO;
+  for (const d of DEGRAUS_DO_TORREAO) caixa(-D.x, D.x, D.piso - 0.06, d.y, d.z0, d.z1, PEDRA_DA_ESCADA);
+  const E = ESCADA_DA_MURALHA;
+  // escada maciça: pedra debaixo de cada degrau desenhado, até abaixo do piso
+  for (let i = 0; i < E.n; i++) {
+    const d = degrauDaEscada(i), zc = (d.z0 + d.z1) / 2;
+    if (d.topo - 0.17 > 0.2) caixa(E.x0 + 0.02, E.x1 - 0.02, 0.05, d.topo - 0.17, zc - E.passo / 2, zc + E.passo / 2, PEDRA_DA_ESCADA);
+  }
+  // guarda-corpo do lado do pátio: um balaústre por trecho e dois corrimãos
+  const xr = E.x1 - GUARDA.espessura / 2, primeiro = degrauDaEscada(0), ultimo = degrauDaEscada(E.n - 1);
+  const za = (primeiro.z0 + primeiro.z1) / 2, zb = (ultimo.z0 + ultimo.z1) / 2;
+  for (const t of trechosDaEscada()) {
+    const d = degrauDaEscada(Math.min(E.n - 1, t.i * 5)), zc = (d.z0 + d.z1) / 2;
+    caixa(xr - 0.05, xr + 0.05, d.topo - 0.02, d.topo + GUARDA.altura, zc - 0.05, zc + 0.05, MADEIRA, true);
+  }
+  caixa(xr - 0.05, xr + 0.05, ultimo.topo - 0.02, ultimo.topo + GUARDA.altura, zb - 0.05, zb + 0.05, MADEIRA, true);
+  const dz = za - zb, dy = ultimo.topo - primeiro.topo, L = Math.hypot(dz, dy), giroX = Math.atan2(dy, dz);
+  for (const h of [GUARDA.altura - 0.04, GUARDA.altura * 0.5]) {
+    out.push({ x: xr, y: (primeiro.topo + ultimo.topo) / 2 + h, z: (za + zb) / 2, sx: 0.08, sy: 0.07, sz: L, giroX, cor: MADEIRA, vazado: true });
+  }
+
+  // porta do torreão: madeira escura no vão, soleira de pedra clara, folhas
+  // abertas para dentro e uma tapeçaria escura no fundo (sem ela, o vão
+  // mostrava a parede do fundo na cor da fachada e lia como parede)
+  const PORTA = 0x3a2616;
+  caixa(-1.38, -1.2, 1.2, 4.4, -4.66, -4.56, PORTA);
+  caixa(1.2, 1.38, 1.2, 4.4, -4.66, -4.56, PORTA);
+  caixa(-1.38, 1.38, 4.4, 4.6, -4.66, -4.56, PORTA);
+  caixa(-1.3, 1.3, 1.19, 1.215, -5.6, -4.56, 0xb8ad9e);
+  caixa(-2.35, -1.2, 1.2, 4.3, -5.65, -5.56, 0x5a3a22);
+  caixa(1.2, 2.35, 1.2, 4.3, -5.65, -5.56, 0x5a3a22);
+  caixa(-1.8, 1.8, 0.6, 4.2, -14.45, -14.43, 0x151a24);
+
+  // caminho de pedra do portão aos degraus do torreão: lajotas em fiadas,
+  // sorteio PRÓPRIO (LCG de semente fixa: não toca o Math.random do mundo)
+  let sem = 0x5eed;
+  const sorteio = () => (sem = (Math.imul(sem, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const PEDRAS = [0x8a8174, 0x7b7266, 0x968d7f, 0x857a6b];
+  for (let z = 18.2; z > -2.4;) {
+    const fundo = Math.min(z + 2.4, 0.5 + sorteio() * 0.35);
+    let x = -1.25;
+    while (x < 1.25 - 0.05) {
+      const largo = Math.min(1.25 - x, 0.6 + sorteio() * 0.5);
+      caixa(x + 0.025, x + largo - 0.025, 0.15, 0.19, z - fundo + 0.025, z - 0.025, PEDRAS[Math.floor(sorteio() * PEDRAS.length)]);
+      x += largo;
+    }
+    z -= fundo;
+  }
+
+  // poço: aro de pedra (4 muretas), água escura, pilares, travessa e telhado
+  const PA = PATIO_DO_CASTELO, po = PA.poco, h = po.lado / 2, e = 0.25;
+  caixa(po.x - h, po.x + h, 0.1, po.alto, po.z - h, po.z - h + e, PEDRA_DA_ESCADA);
+  caixa(po.x - h, po.x + h, 0.1, po.alto, po.z + h - e, po.z + h, PEDRA_DA_ESCADA);
+  caixa(po.x - h, po.x - h + e, 0.1, po.alto, po.z - h + e, po.z + h - e, PEDRA_DA_ESCADA);
+  caixa(po.x + h - e, po.x + h, 0.1, po.alto, po.z - h + e, po.z + h - e, PEDRA_DA_ESCADA);
+  caixa(po.x - h + e, po.x + h - e, 0.1, po.alto - 0.25, po.z - h + e, po.z + h - e, 0x1d2a2e);
+  for (const sx of [-1, 1]) caixa(po.x + sx * 0.72 - 0.07, po.x + sx * 0.72 + 0.07, po.alto, 2.35, po.z - 0.07, po.z + 0.07, MADEIRA);
+  caixa(po.x - 0.85, po.x + 0.85, 2.15, 2.25, po.z - 0.05, po.z + 0.05, MADEIRA);
+  caixa(po.x - 0.04, po.x + 0.04, 1.35, 2.15, po.z - 0.04, po.z + 0.04, 0x2b2b2b);   // corda
+  caixa(po.x - 0.15, po.x + 0.15, 1.1, 1.35, po.z - 0.15, po.z + 0.15, 0x5a3a22);   // balde
+  for (const lado of [-1, 1]) girada(po.x, 2.55, po.z + lado * 0.42, 2.0, 0.06, 1.05, 0x6a3f2a, lado * 0.62);
+
+  // carroça: caixa, tábuas laterais, rodas (dois quadrados girados = oitavo),
+  // varais e a carga de feno
+  const ca = PA.carroca, RODA = 0x4a3020;
+  caixa(ca.x - 1.2, ca.x + 1.2, 0.7, 0.8, ca.z - 0.65, ca.z + 0.65, MADEIRA);
+  for (const sz of [-1, 1]) caixa(ca.x - 1.2, ca.x + 1.2, 0.8, 1.15, ca.z + sz * 0.62 - 0.03, ca.z + sz * 0.62 + 0.03, MADEIRA);
+  caixa(ca.x + 1.14, ca.x + 1.2, 0.8, 1.15, ca.z - 0.59, ca.z + 0.59, MADEIRA);
+  for (const sz of [-1, 1]) {
+    for (const g of [0, Math.PI / 4]) girada(ca.x - 0.2, 0.47, ca.z + sz * 0.72, 0.66, 0.66, 0.08, RODA, 0, g);
+    caixa(ca.x - 0.3, ca.x - 0.1, 0.37, 0.57, ca.z + sz * 0.78 - 0.04, ca.z + sz * 0.78 + 0.04, 0x2b2b2b);
+    caixa(ca.x - 2.8, ca.x - 1.2, 0.55, 0.63, ca.z + sz * 0.4 - 0.04, ca.z + sz * 0.4 + 0.04, MADEIRA);
+  }
+  caixa(ca.x - 0.25, ca.x - 0.15, 0.4, 0.75, ca.z - 0.7, ca.z + 0.7, RODA);   // eixo
+  caixa(ca.x + 0.95, ca.x + 1.05, 0.16, 0.7, ca.z - 0.05, ca.z + 0.05, MADEIRA);   // escora
+  caixa(ca.x - 0.9, ca.x + 0.6, 1.15, 1.65, ca.z - 0.55, ca.z + 0.55, 0xc9a54a);
+  // fardos de feno
+  const f = PA.fardo;
+  PA.feno.forEach(([x, z, andar], k) => {
+    const y0 = 0.16 + andar * 2 * f.y;
+    caixa(x - f.x, x + f.x, y0 - (andar ? 0 : 0.03), y0 + 2 * f.y, z - f.z, z + f.z, k % 2 ? 0xb8933f : 0xc9a54a);
+    caixa(x - f.x - 0.005, x + f.x + 0.005, y0 + f.y * 0.55, y0 + f.y * 0.65, z - f.z - 0.005, z + f.z + 0.005, 0x7a5a2a);   // amarra
+  });
+  return out;
+}
+
 function createFoundationVisual({ center, originY, foundationBottom, approachY, rampBottom, gatePiece, scene, csmMat, noSeed }) {
   const guarded = typeof noSeed === 'function' ? noSeed : fn => fn();
   return guarded(() => {
     const root = new THREE.Group();
     root.name = 'bossCastleFoundation';
     root.position.set(center.x, originY, center.z);
+    // cor por instância (a pedra da fundação é a padrão): a escada maciça, o
+    // guarda-corpo e o acabamento do pátio entram na MESMA malha
     const material = (csmMat || (m => m))(new THREE.MeshStandardMaterial({
-      color: 0x6f6559,
+      color: 0xffffff,
       roughness: 0.92,
       metalness: 0.01,
     }));
@@ -397,20 +498,32 @@ function createFoundationVisual({ center, originY, foundationBottom, approachY, 
       skirtBoxes.push([gatePiece.x0, gatePiece.x1, Math.min(bottom, gatePiece.y0),
         gatePiece.y1, gatePiece.z0, gatePiece.z1]);
     }
+    const acabamento = acabamentoDoCastelo();
     const skirt = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
       material,
-      skirtBoxes.length,
+      skirtBoxes.length + acabamento.length,
     );
     skirt.name = 'castleFoundationSkirt';
-    const matrix = new THREE.Matrix4();
+    const matrix = new THREE.Matrix4(), giro = new THREE.Matrix4(), cor = new THREE.Color();
     for (let i = 0; i < skirtBoxes.length; i++) {
       const [x0, x1, y0, y1, z0, z1] = skirtBoxes[i];
       matrix.makeScale(x1 - x0, y1 - y0, z1 - z0);
       matrix.setPosition((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       skirt.setMatrixAt(i, matrix);
+      skirt.setColorAt(i, cor.setHex(0x6f6559));
     }
+    acabamento.forEach((p, k) => {
+      const i = skirtBoxes.length + k;
+      matrix.makeScale(p.sx, p.sy, p.sz);
+      if (p.giroX) matrix.premultiply(giro.makeRotationX(p.giroX));
+      if (p.giroZ) matrix.premultiply(giro.makeRotationZ(p.giroZ));
+      matrix.setPosition(p.x, p.y, p.z);
+      skirt.setMatrixAt(i, matrix);
+      skirt.setColorAt(i, cor.setHex(p.cor));
+    });
     skirt.instanceMatrix.needsUpdate = true;
+    skirt.instanceColor.needsUpdate = true;
     skirt.castShadow = false;
     skirt.receiveShadow = true;
     root.add(skirt);
@@ -658,10 +771,13 @@ export function castleGeometry({ center, heightAt }) {
     role: 'gate-pier',
   });
   wall('gate-bridge', -2.3, 2.3, 7, 8.5, 16.3, 18.4);
-  wall('front-tower-left', -19, -13, 0, 9.78, 13, 19, {
+  // torre redonda: 1ª das 5 caixas do cilindro (as outras e os anéis em pecasDoCastelo)
+  const [torreE] = caixasDaTorreRedonda(-1, TORRE_REDONDA.r, 0, TORRE_REDONDA.colo);
+  const [torreD] = caixasDaTorreRedonda(1, TORRE_REDONDA.r, 0, TORRE_REDONDA.colo);
+  wall('front-tower-left', torreE.x0, torreE.x1, torreE.y0, torreE.y1, torreE.z0, torreE.z1, {
     role: 'front-tower',
   });
-  wall('front-tower-right', 13, 19, 0, 9.78, 13, 19, {
+  wall('front-tower-right', torreD.x0, torreD.x1, torreD.y0, torreD.y1, torreD.z0, torreD.z1, {
     role: 'front-tower',
   });
 
@@ -669,7 +785,7 @@ export function castleGeometry({ center, heightAt }) {
   wall('keep-left', -5, -4.1, 0, 14, -15, -5);
   wall('keep-right', 4.1, 5, 0, 14, -15, -5);
   wall('keep-back', -5, 5, 0, 14, -15.35, -14.45);
-  wall('keep-front-sill', -5, 5, 0, 1.2, -5.55, -4.65);
+  wall('keep-front-sill', -5, 5, 0, 1.2, -5.55, -4.65, { noCollide: true }); // corpo: pecasDoCastelo
   wall('keep-front-door-left', -5, -1.2, 1.2, 4.4, -5.55, -4.65);
   wall('keep-front-door-right', 1.2, 5, 1.2, 4.4, -5.55, -4.65);
   wall('keep-front-mid', -5, 5, 4.4, 5.8, -5.55, -4.65);
@@ -677,6 +793,9 @@ export function castleGeometry({ center, heightAt }) {
   wall('keep-front-window-right', 0.8, 5, 5.8, 8.4, -5.55, -4.65);
   wall('keep-front-top', -5, 5, 8, 14, -5.55, -4.65);
   wall('keep-roof', -5.2, 5.2, 13.89, 14.31, -15.2, -4.8, { noCollide: true });
+  // acabamento (js/paredes.js): degraus internos do torreão, soleira, ...
+  for (const p of pecasDoCastelo())
+    wall(p.part, p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.noCollide ? { noCollide: true } : p.noBullet ? { noBullet: true } : {});
 
   surface({
     x0: cx - COURTYARD_HALF, x1: cx + COURTYARD_HALF,
@@ -728,6 +847,19 @@ export function castleGeometry({ center, heightAt }) {
       y: originY + 0.18 * (i + 1), castlePart: `keep-step-${i}`,
     });
   }
+  // quem sai do torreão: piso 0,36 → três degraus de 0,21 → soleira 1,20
+  const porta = PORTA_DO_TORREAO;
+  for (const d of DEGRAUS_DO_TORREAO) {
+    surface({
+      x0: cx - porta.x, x1: cx + porta.x, z0: cz + d.z0, z1: cz + d.z1,
+      y: originY + d.y, castlePart: d.part,
+    });
+  }
+  surface({
+    // +3 cm: emenda com o degrau de fora, que começa 1 cm depois da fachada
+    x0: cx - porta.x, x1: cx + porta.x, z0: cz + porta.z0, z1: cz + porta.z1 + 0.03,
+    y: originY + porta.soleira, castlePart: 'keep-threshold',
+  });
   surface({
     x0: cx - 16.55, x1: cx - 15.15, z0: cz - 15.9, z1: cz + 15.9,
     y: originY + 6.96, castlePart: 'wall-walk-left',
@@ -748,13 +880,16 @@ export function castleGeometry({ center, heightAt }) {
     x0: cx + 2.3, x1: cx + 16.1, z0: cz + 15.15, z1: cz + 16.55,
     y: originY + 6.96, castlePart: 'wall-walk-front-right',
   });
-  surface({
-    ramp: true, axis: 'z',
-    x0: cx - 15.35, x1: cx - 13.75,
-    z0: cz - 2.68, z1: cz + 7.16,
-    y0: originY + 6.65, y1: originY + 0.19,
-    castlePart: 'wall-stair',
-  });
+  // escada da muralha: um piso por degrau desenhado (a rampa de antes deixava
+  // o pé até 17 cm acima e 19 cm dentro do degrau); o último vai até o patamar
+  for (let i = 0; i < ESCADA_DA_MURALHA.n; i++) {
+    const d = degrauDaEscada(i);
+    surface({
+      x0: cx + ESCADA_DA_MURALHA.x0, x1: cx + ESCADA_DA_MURALHA.x1,
+      z0: cz + (i === ESCADA_DA_MURALHA.n - 1 ? -2.78 : d.z0), z1: cz + d.z1,
+      y: originY + d.topo, castlePart: `wall-stair-${i}`,
+    });
+  }
   surface({
     x0: cx - 16.65, x1: cx - 13.75, z0: cz - 3.78, z1: cz - 2.78,
     y: originY + 6.86, castlePart: 'wall-stair-landing',
