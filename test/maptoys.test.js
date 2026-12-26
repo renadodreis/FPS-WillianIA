@@ -582,7 +582,7 @@ describe('Atrações do mapa 🎪', () => {
       };
       let tenda = null, mercado = null;
       for (let gx = -520; gx <= 520 && !(tenda && mercado); gx += 16) for (let gz = -520; gz <= 520 && !(tenda && mercado); gz += 16)
-        for (const c of G.obstaclesNear(gx, gz)) { if (c.sourceId === 'tent') tenda = c; if (c.sourceId === 'mercado') mercado = c; }
+        for (const c of G.obstaclesNear(gx, gz)) { if (c.sourceId === 'tent') tenda = c; if (c.sourceId === 'mercado' && c.corpo !== false && c.r > 2) mercado = c; }   // o círculo do meio da barraca (os outros são a borda e os potes)
       const res = { r: o.r, alto: mede(20), chao: mede(0) };
       if (tenda) {
         res.tendaPulo = empurra(tenda.x + tenda.r * 0.5, tenda.z, tenda.y1 + 1.0);

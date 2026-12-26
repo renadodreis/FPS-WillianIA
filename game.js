@@ -30,7 +30,8 @@ import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
-import { construirObstaculos, raioDoProp, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
+import { assentamento, assentarVertices, baseDoMercado } from './js/mercado.js';
+import { construirObstaculos, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
 import * as CityLayout from './js/citylayout.js';
 import { createFX } from './js/fx.js';
 import { createDmgNums } from './js/dmgnums.js';
@@ -1280,38 +1281,38 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
    arquivo mudar, test/obstaculos-paridade.test.js acusa. */
 (async () => {
   const P = Obstaculos.pois;
-  const placeProp = (p, x, z, ry, sourceId) => {
-    const chao = heightAt(x, z), meia = Math.max(p.size.x, p.size.z) / 2, R = sourceId === 'refúgio' ? PROPS.refugio : null;
-    const topo = chao + p.size.y - (R ? R.afunda : 0);
-    p.root.position.set(x, topo - p.size.y, z);
-    p.root.rotation.y = ry || 0;
+  /* `forma`: { shape, x, y, z } do corpo do carro, no eixo do modelo; `desce`: quanto da base do modelo fica enterrado */
+  const placeProp = (p, { x, z, ry }, sourceId, forma, desce = 0) => {
+    const chao = heightAt(x, z), topo = chao + p.size.y - desce;
+    p.root.position.set(x, chao - desce, z);
+    p.root.rotation.y = ry;
     scene.add(p.root);
-    // o carro bate no tronco do refúgio (js/obstaculos.js) e na caixa do mercado
-    const alto = R ? R.topo : p.size.y, forma = R ? new CANNON.Cylinder(R.corpo[2], R.corpo[2], alto, 10)
-      : new CANNON.Box(new CANNON.Vec3(p.size.x / 2 * 0.72, alto / 2, p.size.z / 2 * 0.72));
-    const body = new CANNON.Body({ mass: 0, shape: forma });
-    body.position.set(x, chao + alto / 2, z);
+    const body = new CANNON.Body({ mass: 0, shape: forma.shape });
+    body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), ry);
+    body.position.set(x, chao, z);
+    body.position.vadd(body.quaternion.vmult(new CANNON.Vec3(forma.x, forma.y, forma.z)), body.position);
     body.userData = { category: 'rigid', sourceId: 'structure', hardForVehicle: true };
-    body.quaternion.setFromAxisAngle(new CANNON.Vec3(0, 1, 0), ry || 0);
-    // player e bala não atravessam; o CORPO bate até o topo DESENHADO (a bala, até
-    // o teto da regra) — sem isso, quem caía do helicóptero ficava dentro do prédio
-    if (R) { body.position.vadd(body.quaternion.vmult(new CANNON.Vec3(R.corpo[0], 0, R.corpo[1])), body.position); registrarObstaculos(sourceId); }
-    else addObstacle(x, z, raioDoProp(meia), { category: 'rigid', sourceId, corpoAte: topo });
     body.updateAABB();
     world.addBody(body);
-    Cover.addRoofRotated({ x, z, hx: p.size.x / 2, hz: p.size.z / 2, ry: ry || 0, roofY: topo, sourceId: 'poi' });   // não chove dentro (js/cover.js)
-    return meia;
+    registrarObstaculos(sourceId);   // corpo e bala: a medida do desenho (js/obstaculos.js)
+    Cover.addRoofRotated({ x, z, hx: p.size.x / 2, hz: p.size.z / 2, ry, roofY: topo, sourceId: 'poi' });   // não chove dentro (js/cover.js)
+    Structures.sites.push(sitioDoProp(x, z, Math.max(p.size.x, p.size.z) / 2, sourceId));
   };
   try {
     const mercado = await Scenery.prop('/assets/models/Cenários/mercado.glb', { height: 7 });
-    const mMeia = placeProp(mercado, P.mercado.x, P.mercado.z, P.mercado.ry, 'mercado');
-    Structures.sites.push(sitioDoProp(P.mercado.x, P.mercado.z, mMeia, 'mercado'));
+    /* o lugar é uma encosta: caixote e pote soltos descem cada um até a areia, e o estrado ganha base de pedra (js/mercado.js) */
+    const assento = assentamento(P.mercado, heightAt);
+    mercado.root.traverse(o => { if (!o.isMesh) return; const pos = o.geometry.attributes.position; assentarVertices(pos.array, assento); pos.needsUpdate = true; o.geometry.computeBoundingSphere(); o.geometry.boundingBox = null; });
+    mercado.root.add(noSeed(() => new THREE.Mesh(baseDoMercado(assento).map(([x0, x1, y0, y1, z0, z1]) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)).reduce((a, b) => BufferGeometryUtils.mergeGeometries([a, b])),
+      csmMat(new THREE.MeshStandardMaterial({ color: 0x8b857a, roughness: 0.95 })))));
+    const [bx0, bx1, by0, , bz0, bz1] = baseDoMercado(assento)[0];
+    placeProp(mercado, P.mercado, 'mercado', { shape: new CANNON.Box(new CANNON.Vec3((bx1 - bx0) / 2, (7 - by0) / 2, (bz1 - bz0) / 2)), x: (bx0 + bx1) / 2, y: (7 + by0) / 2, z: (bz0 + bz1) / 2 });
 
     // refúgio na árvore: o primeiro canto de floresta plano que a planta achou
     if (P.refugio) {
       const casa = await Scenery.prop('/assets/models/Cenários/low_poly_tree_house.glb', { height: 13 });
-      const cMeia = placeProp(casa, P.refugio.x, P.refugio.z, P.refugio.ry, 'refúgio');
-      Structures.sites.push(sitioDoProp(P.refugio.x, P.refugio.z, cMeia, 'refúgio'));
+      const { corpo: [cx, cz, cr], topo, afunda } = PROPS.refugio;
+      placeProp(casa, P.refugio, 'refúgio', { shape: new CANNON.Cylinder(cr, cr, topo, 10), x: cx, y: topo / 2, z: cz }, afunda);
     }
 
     // barris de madeira: cobertura leve perto dos POIs novos (sem refúgio, os

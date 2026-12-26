@@ -60,6 +60,7 @@ import { paradasDe, moveisDe } from './paradas.js';
 import { pegadasDoMundo, criarChaoLimpo, disco } from './chaolimpo.js';
 import { telhadosDoCampo } from './telhados.js';
 import { sitioDoDisco, CASCO } from './navecaida.js';
+import { solidosDoMercado } from './mercado.js';
 
 const TAU = Math.PI * 2;
 
@@ -139,9 +140,6 @@ export const PROPS = Object.freeze({
      barril (test/cacto-colisor.test.js). */
   barril: Object.freeze({ r: 0.42, altura: 1.05 }),
 });
-/* colisor-círculo de um prop: a caixa física vale 72 % da pegada e o círculo
-   90 % da maior meia-largura dela (placeProp, game.js) */
-export function raioDoProp(meia) { return meia * 0.72 * 0.9; }
 /* os sólidos do refúgio `r` (planejarPois) no mundo: o tronco para o corpo, as fatias para a bala */
 function solidosDoRefugio(r, chao) {
   const { corpo, fatias, topo } = PROPS.refugio, c = Math.cos(r.ry), sn = Math.sin(r.ry);
@@ -649,13 +647,12 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   // tenda e barril: o cilindro para no TOPO desenhado (antes subia até 3,4 m e
   // a bala que passava por cima deles parava no ar)
   solidos.push({ x: TENDA.x, z: TENDA.z, r: TENDA.r, category: 'rigid', sourceId: 'tent', ...faixaDaTenda(heightAt) });
-  /* mercado: a BALA segue a regra de sempre (até 3,4 m do chão);
-     o CORPO bate até o topo desenhado (`corpoAte`, PROPS.altura) — com a faixa
-     de altura do corpo, quem caía do helicóptero ficava 67–150 ms DENTRO do
-     prédio desenhado entre 3,4 m e o telhado (laudo b92a932) */
-  const comCorpo = (prop, medida, nome) => solidos.push({ x: prop.x, z: prop.z, r: raioDoProp(prop.meia), category: 'rigid', sourceId: nome,
-    corpoAte: heightAt(prop.x, prop.z) + medida.altura });
-  comCorpo(pois.mercado, PROPS.mercado, 'mercado');
+  /* mercado: o CORPO bate na borda do estrado, até o topo desenhado (`corpoAte`: com a
+     faixa da bala, quem caía do helicóptero ficava 67–150 ms DENTRO dele, laudo b92a932);
+     a BALA, na barraca aberta como se vê (js/mercado.js) */
+  const mercado = solidosDoMercado(pois.mercado, heightAt);
+  solidos.push(solidoDaMalha({ tris: mercado.pecas.flat(2), pecas: mercado.pecas.map(p => p.length) }, { sourceId: 'mercado' }));
+  for (const c of mercado.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'mercado', bala: false, corpoAte: c.topo });
   if (pois.refugio) solidos.push(...solidosDoRefugio(pois.refugio, heightAt(pois.refugio.x, pois.refugio.z)));
   for (const b of pois.barris) {
     const chao = heightAt(b.x, b.z);

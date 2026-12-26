@@ -67,8 +67,12 @@ const OURO = {
     'ffffff|map': [[308.200, -3, -167.046], [315.460, 10, -155.746]],
     '7b77c1|-': [[310.959, -2.248, -162.387], [313.297, -0.507, -160.468]],
   },
-  // mercado: já vinha com uma malha só — a fusão não pode piorá-lo
-  mercado: [[-241.843, 0, 105.150], [-230.693, 7, 118.103]],
+  // mercado: já vinha com uma malha só — a fusão não pode piorá-lo. Desde 2026-12-26 os caixotes e potes
+  // soltos descem até a areia (o mais baixo, 1,31 m) e o estrado tem uma base de pedra (js/mercado.js)
+  mercado: {
+    'ffffff|map': [[-241.843, -1.305, 105.150], [-230.693, 7, 118.103]],
+    '8b857a|-': [[-242.054, -1.565, 106.385], [-231.259, 0.5, 118.105]],
+  },
   // acampamento do spawn: união das 3 lenhas + banco (madeira)
   campoMadeira: [[1.350, -0.198, -2.414], [3.050, 0.756, -0.040]],
   /* As 7 pedras: o raio de cada uma é `rand(0.09, 0.15)` do stream seedado, que anda
@@ -331,16 +335,12 @@ describe('draw calls do mundo — props de GLB, acampamento e pássaros', { skip
     }
   });
 
-  it('mercado: continua com uma malha e a mesma silhueta', () => {
+  it('mercado: uma malha para a barraca e uma para a base de pedra, com a mesma silhueta', () => {
     assert.equal(sonda.props.mercado.length, 1);
     const m = sonda.props.mercado[0];
-    assert.equal(m.meshes, 1, `mercado: ${m.meshes} malhas (era 1 depois da fusão)`);
-    /* `<= 1` aceitava ZERO, ou seja, a peça sumida passava. E sem checar a
-       chave, um balde recusado só aparecia como TypeError adiante — reprovava
-       por acidente, não por asserção. */
-    const chaveM = Object.keys(m.porMat);
-    assert.equal(chaveM.length, 1, `mercado: ${chaveM.length} materiais`);
-    perto(m.porMat[Object.keys(m.porMat)[0]], OURO.mercado, 'mercado');
+    assert.equal(m.meshes, 2, `mercado: ${m.meshes} malhas (a barraca era 1 depois da fusão, e a base é 1)`);
+    assert.deepEqual(Object.keys(m.porMat).sort(), Object.keys(OURO.mercado).sort(), 'mercado: os materiais');
+    for (const chave of Object.keys(OURO.mercado)) perto(m.porMat[chave], OURO.mercado[chave], `mercado/${chave}`);
   });
 
   it('acampamento do spawn: madeira e pedra viram uma malha cada', () => {
