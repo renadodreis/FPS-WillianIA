@@ -118,11 +118,15 @@ describe('sair pro solo = sair da sala (servidor)', () => {
     t.after(() => b.s.close());
     a.s.emit('hello', { nick: 'SaiPraSolo' });
     b.s.emit('hello', { nick: 'FicaNaSala' });
+    /* escuta ANTES de pedir: o aviso da sala chega ao outro jogador junto com a resposta, e com a
+       máquina cheia chegava primeiro — ninguém ouvia, e o caso esperava 6 s por um aviso que já foi */
+    const cheia = esperaRoster(b.s, r => r.hostId === a.init.id && r.players.length === 2);
     await ack(a.s, 'claimHost', { code: 'QA123' });
-    await esperaRoster(b.s, r => r.hostId === a.init.id && r.players.length === 2);
+    await cheia;
 
+    const vazia = esperaRoster(b.s, r => r.players.length === 1);
     a.s.close(); // é o que o botão SOLO faz
-    const depois = await esperaRoster(b.s, r => r.players.length === 1);
+    const depois = await vazia;
     assert.equal(depois.players.length, 1, 'o jogador solo continuou no roster dos outros');
     assert.equal(depois.players[0].id, b.init.id, 'sobrou o jogador errado no roster');
     assert.equal(depois.hostId, null,

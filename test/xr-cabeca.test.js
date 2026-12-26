@@ -66,10 +66,12 @@ function instalarSondaCamera() {
     hq: dev ? [dev.quaternion.x, dev.quaternion.y, dev.quaternion.z, dev.quaternion.w] : null,
   });
   const orig = MP.renderer.render.bind(MP.renderer);
+  /* só a câmera do jogador: o ensaio do aquecimento (js/prewarm.js) desenha uma peça por vez num alvo de
+     1×1 com câmera própria, e contado aqui parecia a vista pulando 5,9 m */
   MP.renderer.render = function (sc, cam) {
-    if (S.gravando && cam && cam.isCamera) S.antes.push(cap(cam));
+    if (S.gravando && cam === MP.camera) S.antes.push(cap(cam));
     orig(sc, cam);
-    if (S.gravando && cam && cam.isCamera) S.depois.push(cap(cam));
+    if (S.gravando && cam === MP.camera) S.depois.push(cap(cam));
   };
   if (MP.composer) { // caminho do MONITOR: o composer é quem desenha
     const oc = MP.composer.render.bind(MP.composer);

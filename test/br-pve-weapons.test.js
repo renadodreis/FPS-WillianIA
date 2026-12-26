@@ -54,11 +54,14 @@ describe('BR — armas também atingem alvos PvE', { skip: !CHROME && 'Chrome n�
       target.hp = 90;
       target.alive = true;
       target.group.visible = true;
-      window.__BR_ballistics(origin, dir,
+      /* no PEITO, onde quem joga mira. Andando de lado ele se inclina 40 cm à frente dos pés, e o tiro reto na
+         coluna dos pés passava nas costas: reprovava em 3 de 4 rodadas, conforme para onde ele resolvia andar */
+      const peito = target.hitSpheres().filter(s => s.part === 'body').sort((a, b) => b.r - a.r)[0].c;
+      window.__BR_ballistics(origin, peito.clone().sub(origin).normalize(),
         { projSpeed: 120, projDrop: 0.01, dmg: 22, laser: false });
       return target.hp;
     });
-    await new Promise(resolve => setTimeout(resolve, 350));
+    await h.page.waitForFunction(b => window.__game.Skeletons.list[0].hp < b, { timeout: 3000, polling: 50 }, before).catch(() => {});
     const after = await h.play(() => window.__game.Skeletons.list[0].hp);
     assert.ok(after < before, `fuzil não causou dano PvE: ${before} → ${after}`);
   });

@@ -35,7 +35,10 @@ describe('Mira e balística visual (Chrome headless)', { skip: !CHROME && 'Chrom
         G.switchWeapon(i);
         window.QA.tick(40);
         // alvo: primeiro inimigo, plantado a 25m numa DIREÇÃO com LOS livre
-        // (árvore/cacto bloqueia tiro baixo por design — o teste escolhe a linha)
+        // (árvore/cacto bloqueia tiro baixo por design — o teste escolhe a linha).
+        // Escopeta a 8 m, no papel dela: a 25 m o cone abre 1 m de raio, e em 5 % (TROVÃO) e
+        // 13 % (RAJADA) dos tiros nenhum chumbo pega — o caso reprovava por sorteio
+        const D = G.arsenal[i].pellets > 1 ? 8 : 25;
         const e = G.Enemies.list.find(x => x.alive);
         const P = window.QA.MP.player.pos;
         const THREE = window.QA.MP.THREE;
@@ -43,9 +46,9 @@ describe('Mira e balística visual (Chrome headless)', { skip: !CHROME && 'Chrom
         let ang = 0;
         for (let a = 0; a < Math.PI * 2; a += 0.2) {
           const d = new THREE.Vector3(Math.sin(a), 0, -Math.cos(a));
-          if (window.QA.MP.rayBlockedAt(eye, d, 26) >= 25.5) { ang = a; break; }
+          if (window.QA.MP.rayBlockedAt(eye, d, D + 1) >= D + 0.5) { ang = a; break; }
         }
-        const tx = P.x + Math.sin(ang) * 25, tz = P.z - Math.cos(ang) * 25;
+        const tx = P.x + Math.sin(ang) * D, tz = P.z - Math.cos(ang) * D;
         e.group.position.set(tx, G.heightAt(tx, tz), tz);
         const core = e.hitSpheres()[0];
         window.QA.aimAt(core.c.x, core.c.y, core.c.z);
