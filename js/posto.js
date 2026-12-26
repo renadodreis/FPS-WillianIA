@@ -1,0 +1,104 @@
+/* ================================================================
+   O POSTO DE GASOLINA da pista (js/paradas.js desenha; aqui ele funciona).
+
+   - CONSERTAR NA BOMBA, segurando USAR (só no solo): a pé, ao lado de uma
+     bomba inteira, com um carro da frota danificado parado junto dela. O
+     alvo entra no aviso de js/interact.js como os outros (escolhido pelo
+     olhar quando o carro também convida), com a barra de segurar. Este jogo
+     não tem combustível: "abastecer" é o mesmo serviço, e a mensagem diz.
+   - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
+     a vida dela; em zero, ela estoura (`Grenades.explode(p, 'GRANADA')`, o
+     contrato da fase 2 até a frente ARMAS ter 'POSTO') e não serve mais.
+     A explosão dela pega a vizinha — a cadeia é de propósito.
+   - A LOJA TEM ITENS: três, nas prateleiras, de sorteio PRÓPRIO (semente do
+     mundo com sal, nunca o Math.random do worldgen), postos de novo a cada
+     JOGAR DE NOVO.
+   Nenhuma luz nova, nenhuma malha nova (o desenho é o de js/paradas.js).
+   ================================================================ */
+import { mulberry32 } from './paredes.js';
+
+export const POSTO = Object.freeze({
+  ALCANCE_M: 2.2,      // o pé até o centro da bomba
+  CARRO_ATE_M: 7,      // o centro do carro até a bomba (as duas ilhas têm a pista entre elas)
+  SEGURAR_S: 3,        // [INFERÊNCIA] o tempo de um "segure para usar" longo (o baú de guardar é 0,6)
+  VIDA_BOMBA: 160,     // um foguete perto (o dobro da granada: o foguete é a carga pesada) ou duas granadas perto
+  FOGUETE: 2,
+  RAIO_M: 5,           // até onde a explosão alheia fere a bomba
+  SAL: 0x9057,
+});
+const ITENS = ['med', 'ammo', 'meat'];
+
+/* o que a loja tem, pela semente: [{ x, z, tipo }] — sorteio próprio, não toca o Math.random */
+export function itensDaLoja(lugar, worldSeed) {
+  const r = mulberry32(((Number(worldSeed) >>> 0) ^ POSTO.SAL) >>> 0);
+  return (lugar.prateleiras || []).map(p => ({ x: p.x, z: p.z, tipo: ITENS[Math.floor(r() * ITENS.length)] }));
+}
+/* quanto a explosão (`dano` máximo no centro, raio `raio`) tira de uma bomba a `d` m */
+export function danoNaBomba(d, raio, dano) {
+  const R = Math.min(raio, POSTO.RAIO_M);
+  return d >= R ? 0 : Math.round(dano * (1 - d / R) + 20);
+}
+
+/* deps: { lugar (o posto de paradasDe), worldSeed, Veiculos, Car, state, Pickups, getGrenades, avisar, solo (), vetor () } */
+export function criarPosto(deps) {
+  const { lugar, worldSeed, Veiculos, Car, state, Pickups, getGrenades = () => null, avisar = () => {}, solo = () => true, vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) } = deps;
+  const bombas = (lugar && lugar.bombas ? lugar.bombas : []).map(b => ({ x: b.x, y: lugar.y, z: b.z, vida: POSTO.VIDA_BOMBA, estourou: false }));
+  let porItens = true, alvo = null;
+  const acao = {
+    txt: '', segurar: POSTO.SEGURAR_S, leitura: false,
+    fn() {
+      if (!alvo || !alvo.inteiro) return;
+      Veiculos.aplicarVida(alvo.id, alvo.vidaMax);
+      alvo.avisou = 0;
+      avisar(`${nomeDe(alvo)} consertado e abastecido`, 1600);
+    },
+    toque() { avisar('Segure para consertar', 1200); },
+  };
+  const nomeDe = it => (it.ref && it.ref.cfg && it.ref.cfg.name) || 'Carro';
+
+  /* a bomba ao lado de quem está a pé, e o carro danificado junto dela (o mais ferido) */
+  function servico(P) {
+    if (!solo() || state.driving || state.flying || !bombas.length) return null;
+    let b = null;
+    for (const q of bombas) if (!q.estourou && Math.hypot(P.x - q.x, P.z - q.z) < POSTO.ALCANCE_M && Math.abs(P.y - q.y) < 2) { b = q; break; }
+    if (!b) return null;
+    let it = null;
+    for (const c of Veiculos.itens) {
+      if (!c.inteiro || c.tipo === 'heli' || c.vida >= c.vidaMax || !Car.vehicles.includes(c.ref)) continue;
+      if (Math.hypot(c.pose.x - b.x, c.pose.z - b.z) > POSTO.CARRO_ATE_M) continue;
+      if (!it || c.vida / c.vidaMax < it.vida / it.vidaMax) it = c;
+    }
+    if (!it) return null;
+    alvo = it;
+    acao.txt = `SEGURE: CONSERTAR ${nomeDe(it)}`;
+    return { bomba: b, acao };
+  }
+  /* uma explosão no mundo (js/veiculos.js `explosao` chama para cada uma) */
+  function explosao(p, raio, dano, kind = 'GRANADA') {
+    for (const b of bombas) {
+      if (b.estourou) continue;
+      const d = Math.hypot(p.x - b.x, p.y - (b.y + 1), p.z - b.z);
+      const tira = danoNaBomba(d, raio, dano) * (kind === 'BAZUCA' ? POSTO.FOGUETE : 1);
+      if (tira <= 0) continue;
+      b.vida -= tira;
+      if (b.vida <= 0) estourar(b);
+    }
+  }
+  function estourar(b) {
+    b.estourou = true; b.vida = 0;
+    const G = getGrenades();
+    if (G && G.explode) G.explode(vetor().set(b.x, b.y + 1, b.z), 'GRANADA');   // vetor novo: a explosão guarda o ponto
+  }
+  function update() {
+    if (porItens && solo() && Pickups && lugar) {
+      porItens = false;
+      for (const i of itensDaLoja(lugar, worldSeed)) Pickups.spawn({ x: i.x, y: lugar.y, z: i.z }, i.tipo);
+    }
+  }
+  /* JOGAR DE NOVO: bombas inteiras e a loja cheia (no quadro seguinte: o recomeço dos itens limpa o chão depois deste) */
+  function recomecar() {
+    for (const b of bombas) { b.vida = POSTO.VIDA_BOMBA; b.estourou = false; }
+    porItens = true; alvo = null;
+  }
+  return { bombas, servico, explosao, update, recomecar };
+}

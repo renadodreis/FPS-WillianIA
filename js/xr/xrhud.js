@@ -96,6 +96,16 @@
 import { COR, FONTE, cartao } from './xrsocial.js';
 
 export const VIDA_BAIXA = 0.35;   // o mesmo limiar do aviso vermelho do monitor
+/* A VIDA DO VEÍCULO NO HEADSET (achado da fase 1: a página tem a barra, o headset não tinha
+   nada — o carro explodia sem aviso de quanto faltava). Uma linha curta, na linha do item que
+   já existe em cima do aviso (nenhuma malha nova): "BUGGY ▮▮▮▮▮▯▯▯ 62%", até 26 letras, que
+   é o que a segunda linha do headset leva. O nome é a primeira palavra do tipo. */
+export const VEICULO_LETRAS = 26;
+export function linhaDoVeiculo(nome, vida, max) {
+  const k = Math.max(0, Math.min(1, max > 0 ? vida / max : 0)), cheios = Math.round(k * 8);
+  const n = String(nome || '').split(' ')[0].toUpperCase().slice(0, VEICULO_LETRAS - 14);
+  return `${n} ${'▮'.repeat(cheios)}${'▯'.repeat(8 - cheios)} ${Math.round(k * 100)}%`;
+}
 export const ARMA_W = 0.16, ARMA_H = 0.08;
 export const PULSO_W = 0.14, PULSO_H = 0.105;
 export const ARMA_CV_W = 512, ARMA_CV_H = 256;

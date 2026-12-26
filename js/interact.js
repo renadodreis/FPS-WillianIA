@@ -72,6 +72,28 @@ export const alcancaBau = (P, s, piso) => Math.hypot(P.x - s.x, P.z - s.z) < ALC
 const ABRE_S = 0.28, OURO_S = 0.75;   // a tampa sobe, o ouro aparece, e só então ele some
 const RESPOSTA = { canal: BOTAO };
 
+/* CAIXA, BAÚ, HELICÓPTERO OU CARRO: perto de mais de um, o aperto é do que se OLHA (o menor ângulo
+   entre a vista e o alvo). No empate (até `EMPATE_RAD` de diferença) vence a caixa: quem chega no
+   terraço para abrir a caixa da bazuca não decola sem querer. `cands`: [{ x, y, z, caixa }];
+   `o`/`d`: o olho e a direção da vista (unitária); sem eles, a primeira caixa, ou o primeiro. */
+export const EMPATE_RAD = 8 * Math.PI / 180;
+export function escolherPeloOlhar(cands, n, o, d) {
+  if (n <= 1) return n ? cands[0] : null;
+  let melhor = null, ang = Infinity;
+  for (let i = 0; i < n; i++) {
+    const c = cands[i];
+    c.ang = Infinity;
+    if (o && d) {
+      const dx = c.x - o.x, dy = c.y - o.y, dz = c.z - o.z, L = Math.hypot(dx, dy, dz);
+      c.ang = L > 1e-6 ? Math.acos(Math.max(-1, Math.min(1, (dx * d.x + dy * d.y + dz * d.z) / L))) : 0;
+    }
+    if (c.ang < ang) { ang = c.ang; melhor = c; }
+  }
+  let caixa = null;
+  for (let i = 0; i < n; i++) { const c = cands[i]; if (c.caixa && c.ang <= ang + EMPATE_RAD && (!caixa || c.ang < caixa.ang)) caixa = c; }
+  return caixa || melhor || cands[0];
+}
+
 export function pontoDeAlcance(out, corpo, cabeca, foraM) {
   out.copy(corpo);
   if (!cabeca) return out;
@@ -87,11 +109,14 @@ export function pontoDeAlcance(out, corpo, cabeca, foraM) {
 }
 
 export function createInteract(deps) {
-  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets,
+  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, getPosto = () => null,
     /* Pose de MUNDO da cabeça (preenche e devolve o alvo), ou null fora de XR;
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
     cabecaXR = null, foraXR = null, Pickups = null,
+    /* o olho e para onde ele olha (js/xr/xrolho.js: em VR, a cabeça no mundo), e se o pé alcança
+       o veículo (desnível e visada, js/veiculos.js `alcanca`). Sem eles: a ordem de sempre, e a distância */
+    olho = null, alcancaVeiculo = () => true,
     // como se chama o controle de usar no aparelho que está na mão: a tecla que o jogador escolheu, o botão da tela, o do Touch
     usar = () => 'E' } = deps;
   const pisoDoBau = s => pisoDe(s, heightAt);
@@ -211,9 +236,23 @@ export function createInteract(deps) {
     return pontoDeAlcance(_ref, player.pos, c, foraXR ? foraXR() : undefined);
   }
 
+  /* os candidatos do aperto, reaproveitados de quadro em quadro */
+  const cands = [0, 1, 2, 3, 4].map(() => ({ x: 0, y: 0, z: 0, caixa: false, ang: 0, alvo: '', spot: null, acao: null }));
+  const _d = player.pos.clone();
+  const AC = { bazuca: { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) }, heli: { txt: 'PILOTAR HELICÓPTERO', fn: () => tryToggleCar() },
+    sairHeli: { txt: 'SAIR DO HELICÓPTERO', fn: () => Heli.exit() }, sairCarro: { txt: 'SAIR DO VEÍCULO', fn: () => tryToggleCar() } };
+  const entrarNo = new Map();
+  const entrar = v => { let a = entrarNo.get(v); if (!a) entrarNo.set(v, a = { txt: 'ENTRAR — ' + v.cfg.name, fn: () => tryToggleCar() }); return a; };
+  let escolhido = null;
+  function poe(n, alvo, x, y, z, caixa, acao, spot = null) {
+    const c = cands[n];
+    c.alvo = alvo; c.x = x; c.y = y; c.z = z; c.caixa = caixa; c.acao = acao; c.spot = spot;
+    return n + 1;
+  }
   function current() {
-    if (state.flying) return { txt: 'SAIR DO HELICÓPTERO', fn: () => Heli.exit() };
-    if (state.driving) return { txt: 'SAIR DO VEÍCULO', fn: tryToggleCar };
+    escolhido = null;
+    if (state.flying) return AC.sairHeli;
+    if (state.driving) return AC.sairCarro;
     /* UMA leitura da régua por frame, e ela vale para TODOS os alvos: dois
        pontos de medida diferentes fariam o aviso citar um alvo e a ação
        resolver outro. */
@@ -231,18 +270,33 @@ export function createInteract(deps) {
     // fecha no BR — desbloqueio de arma é SOLO, igual à bazuca abaixo.
     const secrets = getSecrets && getSecrets();
     if (secrets) { const sp = secrets.prompt(P); if (sp) return sp; }
+    let n = 0;
     if (!window.__BR_active) { // BR: sem baú de guardar, sem bazuca grátis (loot vem dos baús BR)
       const bz = Structures.bazookaSpot;
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
-        return { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) };
-      for (const s of Structures.chestSpots) if (alcancaBau(P, s, pisoDoBau(s))) return verboDoBau(s);
+        n = poe(n, 'bazuca', bz.x, bz.y + 0.5, bz.z, true, AC.bazuca);
+      for (const s of Structures.chestSpots) if (alcancaBau(P, s, pisoDoBau(s))) { const y = pisoDoBau(s); n = poe(n, 'bau', s.x, y + 0.4, s.z, true, null, s); break; }
     }
-    /* em chamas (5 s até explodir) nenhum dos dois convida: a tela dizia "SAIA!" e, logo embaixo, "ENTRAR" */
-    if (!window.__BR_heliTaken && !Heli.semSustentacao && P.distanceTo(Heli.group.position) < 5) return { txt: 'PILOTAR HELICÓPTERO', fn: tryToggleCar };
+    /* em chamas (5 s até explodir) nenhum dos dois convida: a tela dizia "SAIA!" e, logo embaixo, "ENTRAR".
+       E pela laje, pela parede ou do andar de baixo, também não (js/saida-veiculo.js) */
+    // a bomba do posto com um carro ferido junto dela (js/posto.js, só no solo): segurar conserta
+    const posto = getPosto(), sv = posto && posto.servico(P);
+    if (sv) n = poe(n, 'bomba', sv.bomba.x, sv.bomba.y + 1.2, sv.bomba.z, true, sv.acao);
+    const hp = Heli.group.position;
+    if (!window.__BR_heliTaken && !Heli.semSustentacao && P.distanceTo(hp) < 5 && alcancaVeiculo(player.pos, Heli))
+      n = poe(n, 'heli', hp.x, hp.y + 1.2, hp.z, false, AC.heli);
     const near = Car.nearest(P, true);
-    if (near.d < 4.5 && !near.v.semMotor) return { txt: 'ENTRAR — ' + near.v.cfg.name, fn: tryToggleCar };
-    return null;
+    if (near.d < 4.5 && !near.v.semMotor && alcancaVeiculo(player.pos, near.v)) {
+      const g = near.v.group.position;
+      n = poe(n, 'carro', g.x, g.y + 0.3, g.z, false, entrar(near.v), near.v);
+    }
+    const c = escolherPeloOlhar(cands, n, olho && olho.position, olho && olho.getWorldDirection(_d));
+    escolhido = c;
+    if (!c) return null;
+    return c.alvo === 'bau' ? verboDoBau(c.spot) : c.acao;
   }
+  /* o que o aperto faz agora, para o letreiro do headset (js/xr/xrinteract.js) não prometer outra coisa */
+  const alvoDoUsar = () => escolhido;
   /* o texto do prompt muda quando o jogador troca de alvo, não a 60 Hz —
      reescrever innerHTML todo frame era um parse de HTML por frame */
   let promptTxt = null, promptNome = '', promptOpacity = null;
@@ -320,5 +374,5 @@ export function createInteract(deps) {
      o dublê" foi o defeito mais caro desta base. */
   const alcance = () => alcanceDe().toArray();
 
-  return { update, renderInv, chest, alcance, verboDoBau, recomecar };
+  return { update, renderInv, chest, alcance, verboDoBau, recomecar, alvoDoUsar };
 }

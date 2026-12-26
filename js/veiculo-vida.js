@@ -131,6 +131,32 @@ export const MULT_EXPLOSIVO = Object.freeze({ BAZUCA: 10, GRANADA: 3 });
    vehicle to explode after 5 seconds." */
 export const QUEIMA_S = 5;
 
+/* O HELICÓPTERO SEM PILOTO DESCE E POUSA — a mesma conta no cliente (js/heli.js), no servidor
+   (server.js) e nos bots (scripts/bots.js). Antes ele ficava parado no ar onde o piloto saiu, para
+   sempre: cobertura flutuante para a bala e a visada de todos.
+   Forma FECHADA, para os três concordarem sem trocar mensagem: largado em y0, `s` segundos depois
+   está em max(apoio + 0,05, y0 − 6·s) — 0,05 m é como ele nasce no heliponto (esquis 0,18 m acima
+   do piso; o piloto o segura a 0,55, js/heli.js, e sem piloto ele assenta) — e o apoio é o chão que
+   sustenta, ou a lâmina d'água. Parado na horizontal: o que vinha rápido não
+   plana para um lugar que o servidor teria de adivinhar.
+   [INFERÊNCIA] 6 m/s: pouso de autorrotação fica em 1–3 m/s na vertical, queda sem rotor passa de
+   10; 6 é a descida firme da sustentação vazia (−9 é a sem sustentação, js/heli.js), e de 30 m
+   chega ao chão em 5 s.
+   [INFERÊNCIA] VINHA RÁPIDO (≥ 14 m/s, 50 km/h, metade da máxima) E NO AR (≥ 3 m sobre o apoio):
+   não há quem o nivele, ele bate e explode ao tocar o chão. Devagar ou baixo, pousa. */
+export const HELI_SOLTO = Object.freeze({ DESCE_MS: 6, POUSADO_M: 0.05, RAPIDO_MS: 14, NO_AR_M: 3 });
+export function apoioDoHeli(chao, nivelDaAgua = -Infinity) { return chao > nivelDaAgua ? chao : nivelDaAgua; }
+export function alturaDoHeliSolto(y0, s, apoio) {
+  const y = y0 - HELI_SOLTO.DESCE_MS * (s > 0 ? s : 0), pouso = apoio + HELI_SOLTO.POUSADO_M;
+  return y > pouso ? y : pouso;
+}
+/* largado assim, bate ao tocar o chão? (`v` = a velocidade no instante em que ficou sem piloto) */
+export function heliSoltoBate(y0, v, apoio) {
+  return v >= HELI_SOLTO.RAPIDO_MS && y0 - apoio >= HELI_SOLTO.NO_AR_M;
+}
+/* já tocou? (com 1 cm de folga do arredondamento) */
+export function heliSoltoPousou(y, apoio) { return y <= apoio + HELI_SOLTO.POUSADO_M + 0.01; }
+
 /* a explosão do veículo destruído. [LASTRO] PUBG Mobile: "all people inside
    and around the vehicle can get killed"; Warzone: "killing any passengers
    and bystanders in the vicinity". [INFERÊNCIA] raio 8 m (o da granada é

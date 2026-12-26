@@ -3,7 +3,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { TIPOS } from './veiculo-vida.js';
+import { TIPOS, apoioDoHeli, alturaDoHeliSolto, heliSoltoBate, heliSoltoPousou } from './veiculo-vida.js';
 import { OLHO } from './cabines.js';
 
 export function createHeli(deps) {
@@ -17,7 +17,7 @@ export function createHeli(deps) {
     /* chamado a cada ENTRADA e SAÍDA (game.js: solta o toque — C10). Aqui e
        não em quem chama: a saída pelo USAR vem de js/interact.js direto em
        `exit()`, sem passar pelo `tryToggleCar` do game.js. */
-    aoTrocar = () => {} } = deps;
+    aoTrocar = () => {}, nivelDaAgua = -Infinity } = deps;
   const group = new THREE.Group();
   const body = csmMat(new THREE.MeshStandardMaterial({ color: 0x2b5e8c, metalness: 0.5, roughness: 0.3 }));
   const dark = csmMat(new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 }));
@@ -65,8 +65,28 @@ export function createHeli(deps) {
     group.rotation.set(rollK, yaw, -pitchK, 'YXZ');
   }
 
+  /* SEM PILOTO, DESCE (js/veiculo-vida.js HELI_SOLTO, a mesma conta do servidor e dos bots):
+     `s` conta o tempo de JOGO desde que ficou sem piloto — pausa não desce */
+  const solto = { ativo: false, y0: 0, s: 0, apoio: 0, bate: false, x: 0, y: 0, z: 0 };
+  function largar(v, s0) {
+    const p = group.position;
+    solto.ativo = true; solto.y0 = p.y; solto.s = s0; solto.x = p.x; solto.y = p.y; solto.z = p.z;
+    solto.apoio = apoioDoHeli(groundAt(p.x, p.z, p.y), nivelDaAgua);
+    solto.bate = heliSoltoBate(p.y, v, solto.apoio);
+  }
+  function descer(dt) {
+    const p = group.position;
+    // alguém o pôs em outro lugar (o reinício do solo, o teste): a descida era de lá
+    if (p.x !== solto.x || p.z !== solto.z || p.y !== solto.y) { solto.ativo = false; return; }
+    solto.s += dt;
+    p.y = solto.y = alturaDoHeliSolto(solto.y0, solto.s, solto.apoio);
+    if (!heliSoltoPousou(group.position.y, solto.apoio)) return;
+    solto.ativo = false;
+    if (solto.bate && api.aoBater) api.aoBater();   // js/veiculos.js: no solo explode; online, quem diz é o servidor
+  }
   function setRemotePose(pos, heading, dt, motion) {
     if (state.flying || !(dt > 0) || !Number.isFinite(heading)) return;
+    solto.ativo = false;
     const dx = pos.x - group.position.x, dz = pos.z - group.position.z;
     const forward = (dx * Math.cos(heading) - dz * Math.sin(heading)) / dt;
     const measured = clamp(motion ? motion.speed : forward, -27, 27);
@@ -119,6 +139,8 @@ export function createHeli(deps) {
     if (player.pos.distanceTo(group.position) > 5) return false;
     if (window.__BR_heliTaken) { centerMsg('Helicóptero ocupado!', 1400, { canal: 'botao' }); return false; }
     state.flying = true;
+    solto.ativo = false;
+    vel.set(0, 0, 0);   // a velocidade de quem pilotou antes não volta (12,3 m em 1 s sem comando)
     yaw = group.rotation.y;
     pitchK = -group.rotation.z;
     rollK = group.rotation.x;
@@ -137,15 +159,25 @@ export function createHeli(deps) {
     aoTrocar(true);   // entrando: o analógico já voa (decisão do dono)
     return true;
   }
-  function exit() {
+  /* SAIR pelo lado que tem espaço (js/saida-veiculo.js, via js/veiculos.js `ondeSair`):
+     sem espaço, fica no banco — no telhado, a porta da borda não larga ninguém no ar */
+  function exit(forcar = false) {
+    const s = api.ondeSair ? api.ondeSair(forcar) : null;
+    if (api.ondeSair && !s) { centerMsg('Sem espaço para sair por aqui', 1400, { canal: 'botao' }); return false; }
     state.flying = false;
-    _v1.set(0, 0, -2.6).applyQuaternion(group.quaternion).add(group.position);
-    player.pos.set(_v1.x, Math.max(groundAt(_v1.x, _v1.z, group.position.y + 1), group.position.y - 0.6), _v1.z);
+    if (s) player.pos.set(s.x, s.y, s.z);
+    else {
+      _v1.set(0, 0, -2.6).applyQuaternion(group.quaternion).add(group.position);
+      player.pos.set(_v1.x, Math.max(groundAt(_v1.x, _v1.z, group.position.y + 1), group.position.y - 0.6), _v1.z);
+    }
     player.vel.set(0, 0, 0);
+    largar(Math.hypot(vel.x, vel.y, vel.z), 0);
+    vel.set(0, 0, 0);
     ui.speedo.style.display = 'none';
     ui.ammoWrap.style.display = '';
     SFX.carDoor();
     aoTrocar();
+    return true;
   }
   function update(dt, t) {
     const on = state.flying && !state.paused;
@@ -187,10 +219,13 @@ export function createHeli(deps) {
       if (!state.paused) {
         remotePoseT = Math.max(0, remotePoseT - dt);
         if (remotePoseT === 0) {
+          // o piloto de outra tela parou de mandar a pose: 0,5 s atrás ficou sem piloto (o servidor conta dali)
+          if (remoteReady && !api.destruido) largar(Math.abs(remoteSpeed), 0.5);
           remoteReady = false;
           yaw = group.rotation.y;
           atitude(0, 0, 0, 0, dt);
         }
+        if (solto.ativo && !api.destruido) descer(dt);
       }
       empurrarDaFuselagem();
     }
@@ -244,6 +279,7 @@ export function createHeli(deps) {
      (js/interact.js, js/xr/xrinteract.js) mede distância até ele. */
   function remover() {
     api.destruido = true;
+    solto.ativo = false;
     api.semSustentacao = true;
     group.visible = false;
     group.position.y = -5000;
@@ -252,12 +288,14 @@ export function createHeli(deps) {
   /* solo, JOGAR DE NOVO: de volta ao heliponto (a pose vem do reset) */
   function restaurar() {
     api.destruido = false;
+    solto.ativo = false;
     api.semSustentacao = false;
     group.visible = true;
     if (group.position.y < -1000) group.position.set(hs.x, hs.y + 0.05, hs.z);
   }
   const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, profundidadeNaFuselagem, setRemotePose,
-    destruido: false, semSustentacao: false, get vel() { return vel; },
+    destruido: false, semSustentacao: false, ondeSair: null, aoBater: null, get vel() { return vel; },
+    get semPilotoDescendo() { return solto.ativo; },
     /* metros do trem de pouso até o que há embaixo (telhado inclusive) */
     altura: () => Math.max(0, group.position.y - groundAt(group.position.x, group.position.z, group.position.y) - 0.55) };
   return api;

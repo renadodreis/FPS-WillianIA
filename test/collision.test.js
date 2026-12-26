@@ -135,9 +135,15 @@ describe('Colisões', { skip: !CHROME && 'Chrome não encontrado' }, () => {
     assert.ok(r.d >= r.min - 0.15, `entrou na árvore: d=${r.d.toFixed(2)} mínimo=${r.min.toFixed(2)}`);
   });
 
-  it('dado um carro parado, então o jogador não passa por dentro dele', async t => {
+  /* REESCRITO (aceite da frente de veículos, pedido do dono "corrija bugs ... dos carros"): o corpo
+     batia num CÍRCULO de 0,9 × o maior meio-lado em volta do carro, com folga invisível de 0,77 m no
+     flanco do buggy — e esse empurrão largava quem saía do carro do outro lado da parede. Este caso
+     cobrava "minD > 1,5 m", que é o círculo velho. Agora o corpo encosta na LATARIA: a régua é a
+     malha DESENHADA do carro (a caixa das peças do grupo, no mundo), mais o raio do corpo. */
+  it('dado um carro parado, então o jogador não passa por dentro dele e encosta na lataria desenhada', async t => {
     const r = await play(() => {
       const QA = window.QA, P = QA.MP.player, car = QA.G.Car.group.position;
+      const caixa = new QA.MP.THREE.Box3().setFromObject(QA.G.Car.group);
       // aproxima por -z: o caminho por -x roçava na fogueira do acampamento,
       // que desviava o jogador ANTES do carro (falso-positivo pego por mutação)
       QA.reset(car.x, car.z - 7);
@@ -150,10 +156,12 @@ describe('Colisões', { skip: !CHROME && 'Chrome não encontrado' }, () => {
         QA.tick(1);
         minD = Math.min(minD, Math.hypot(P.pos.x - car.x, P.pos.z - car.z));
       }
-      return { minD };
+      return { minD, flanco: car.z - caixa.min.z, raio: P.radius, zFim: P.pos.z - car.z };
     });
-    assert.ok(r.minD < 3.2, `jogador nem chegou no carro (minD=${r.minD.toFixed(2)}m) — teste vazio`);
-    assert.ok(r.minD > 1.5, `entrou/atravessou o chassi: minD=${r.minD.toFixed(2)}m`);
+    const encosto = r.flanco + r.raio;
+    assert.ok(r.minD < encosto + 0.25, `jogador parou longe da lataria (minD=${r.minD.toFixed(2)} m, lataria + corpo ${encosto.toFixed(2)} m)`);
+    assert.ok(r.minD > encosto - 0.08, `entrou no chassi: minD=${r.minD.toFixed(2)} m, lataria + corpo ${encosto.toFixed(2)} m`);
+    assert.ok(r.zFim < 0, `atravessou o carro: terminou ${r.zFim.toFixed(2)} m do outro lado`);
   });
 
   it('dado um carro em disparada contra um prédio, então a física barra o carro', async t => {

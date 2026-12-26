@@ -93,7 +93,7 @@ import { criarIma, criarOlhoAprendido } from './js/xr/xrima.js';
 import { criarCorpo } from './js/corpo.js';
 import { createXrInteract } from './js/xr/xrinteract.js';
 import { createXrUi } from './js/xr/xrui.js';
-import { createXrHud } from './js/xr/xrhud.js';
+import { createXrHud, linhaDoVeiculo } from './js/xr/xrhud.js';
 import { createXrHaptics } from './js/xr/xrhaptics.js';
 import { createXrFrameRate } from './js/xr/xrframerate.js';
 import { criarLocomocaoXR, ROTULOS as ROTULOS_ANDAR } from './js/xr/xrlocomotion.js';
@@ -116,6 +116,8 @@ import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, criarObjetivoDoMorro, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
 import { criarGuardasDaTorre } from './js/guardasdatorre.js';
+import { criarAtropelar } from './js/atropelar.js';
+import { criarPosto } from './js/posto.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
 // o que o alarme mudou: sem isto o aviso de rotação sumia a sessão inteira (laudo cbfb44a)
@@ -2258,15 +2260,9 @@ function playerUpdate(dt, t) {
     }
   }
   Structures.collide(player.pos, player.radius, 1.7); // paredes das construções
-  // colisão com veículos (círculo aproximado do chassi — antes dava pra atravessar)
-  if (!state.driving) for (const v of Car.vehicles) {
-    const vp = v.group.position;
-    if (Math.abs(player.pos.y - vp.y) > 3) continue;
-    const r = Math.max(v.cfg.half[0], v.cfg.half[2]) * 0.9 + player.radius;
-    const dx = player.pos.x - vp.x, dz = player.pos.z - vp.z;
-    const d = Math.hypot(dx, dz);
-    if (d < r && d > 1e-4) { player.pos.x = vp.x + dx / d * r; player.pos.z = vp.z + dz / d * r; }
-  }
+  // colisão com veículos: o corpo encosta na lataria (js/saida-veiculo.js), não num círculo em volta
+  // e se a lataria empurrou contra uma parede, a parede tem a última palavra (o corpo não atravessa)
+  if (!state.driving && Veiculos.empurrarCorpo(player.pos, player.radius)) Structures.collide(player.pos, player.radius, 1.7);
   // limites do mundo
   const lim = CFG.WORLD_SIZE * 0.49;
   player.pos.x = clamp(player.pos.x, -lim, lim);
@@ -3777,13 +3773,13 @@ function playerDamage(dmg, fromPos, cause) {
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
 const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
-  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });
+  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), nivelDaAgua: WATER_LEVEL, avisar: (msg, ms) => centerMsg(msg, ms) });
 
 const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
   getMove: () => moveDoHeadset() || Touch.getMove(),
   controle: acao => Passos.controle(acao, aparelhoEmUso()), aparelho: aparelhoEmUso,
-  aoTrocar: soltarToqueDaTroca });
+  aoTrocar: soltarToqueDaTroca, nivelDaAgua: WATER_LEVEL });
 
 /* VEÍCULO SEGURA BALA — MAS NÃO PRA SEMPRE (decisão do dono, 2026-09-28).
    Veículo INTEIRO passa a ser sólido para bala e visada; a vida dele é do
@@ -3798,13 +3794,13 @@ const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, c
 const ARMA_POR_INDICE = ['FUZIL', 'ESCOPETA', 'DMR', 'BAZUCA', 'PLASMA', 'FACA', 'SNIPER', 'ESCOPETA']; // posicional com o arsenal
 const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   getGrenades: () => Grenades,
-  sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(); },
+  sairDoVeiculo: () => { if (state.driving || state.flying) tryToggleCar(true); },
   matarOcupante: () => playerDamage(99999, null, { type: 'explosion' }),
   avisar: (msg, ms) => centerMsg(msg, ms),
   painel: ui.speedo,
   aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
-  rayBlockedAt });
+  rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
    grade suave dela, e a rocha passa dele em quase metade da superfície (a
    calota de lava cobre o poço da cratera). A bala e a visada param no que
@@ -3863,13 +3859,13 @@ function soltarToqueDaTroca(entrando = false) {
   if (entrando) Touch.soltarBotoes(); else Touch.releaseAll();
 }
 
-function tryToggleCar() {
-  if (state.flying) { Heli.exit(); return; }
+function tryToggleCar(forcar = false) {
+  if (state.flying) { Heli.exit(forcar); return; }
   if (state.driving) {
-    // sair: posiciona o player ao lado esquerdo do veículo
-    _v1.set(0, 0, -2.6).applyQuaternion(Car.group.quaternion).add(Car.group.position);
-    const gy = heightAt(_v1.x, _v1.z);
-    player.pos.set(_v1.x, Math.max(gy, _v1.y - 0.5), _v1.z);
+    // sair pelo lado que tem espaço (js/saida-veiculo.js); sem nenhum, fica no banco
+    const s = Veiculos.saida(Car.atual, forcar);
+    if (!s) { centerMsg('Sem espaço para sair por aqui', 1400, { canal: BOTAO }); return; }
+    player.pos.set(s.x, s.y, s.z);
     player.vel.set(0, 0, 0);
     state.driving = false;
     ui.speedo.style.display = 'none';
@@ -3879,7 +3875,7 @@ function tryToggleCar() {
   } else {
     if (Heli.tryEnter()) return;
     const { v, d } = Car.nearest(player.pos);
-    if (d < 4.5) {
+    if (d < 4.5 && Veiculos.alcanca(player.pos, v)) {
       // BR online: carro com outro jogador dentro não aceita segundo motorista
       if (window.__BR_takenCars && window.__BR_takenCars.has(Car.vehicles.indexOf(v))) {
         centerMsg('Veículo ocupado!', 1400, { canal: BOTAO });
@@ -4069,6 +4065,7 @@ const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL
    ================================================================ */
 const Night = createNight({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, Structures, obstaclesNear, addScore, addKillFeed, state, player, playerDamage, extraTargets, Pickups, Env, MFlags });
 
+const Atropelar = criarAtropelar({ Car, Veiculos, Enemies, extraTargets, Bosses, state, addTrauma, vetor: () => new THREE.Vector3() });
 const Skeletons = createSkeletons({ rand, TAU, heightAt, groundAt, retaNoRelevo, lastShotInfo, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, WATER_LEVEL, SFX, scene, csmMat, addScore, addKillFeed, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, state });
 
 for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo) Corpo.esferas(a);   // o molde de acerto na carga, não no 1º tiro
@@ -4161,7 +4158,9 @@ let MapToys = null; // 5 atrações do mapa — idem; Interact e playerUpdate le
 let Secrets = null; // 3 segredos (armas trancadas) — depende de MapToys, vem por último
 const _rastroV = new THREE.Vector3();
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
-const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
+let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
+const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
+  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
      segue (js/xr/xrrig.js); a régua passa a ser a CABEÇA, descontado o que o
      mundo RECUSOU. Fora de XR os dois são `null`/0 e nada muda.
@@ -4189,6 +4188,7 @@ const XRInterage = createXrInteract({
   cabecaXR: alvo => (XR.presenting ? XR.headWorldPosition(alvo) : null),
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
   verboDoBau: s => Interact.verboDoBau(s),
+  escolhaDoUsar: () => Interact.alvoDoUsar(),
 });
 /* O QUE A PAREDE COMEU VOLTA PRO RIG. Sem isto o passo físico saía do
    acumulado, a colisão empurrava `player.pos` de volta, e a CABEÇA era
@@ -5238,6 +5238,7 @@ function tick(forceDt) {
   shootUpdate(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
+  Atropelar.update(dt);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
   if (!(++quadrosDeJogo % 12)) {   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
     prepararVeiculos();
@@ -5246,6 +5247,7 @@ function tick(forceDt) {
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
+  if (Posto) Posto.update();
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
   Chefe.update(dt, t);   // sempre: fora do solo ele só apaga o que desenhou
@@ -5483,6 +5485,8 @@ function atualizarHudXR(dt) {
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
   Avisos.update();
+  const noVeiculo = Veiculos.meu();   // a vida dele, na linha do item (js/xr/xrhud.js linhaDoVeiculo): repintada só quando muda
+  if (noVeiculo) XRHud.itemPego(linhaDoVeiculo(Veiculos.TIPOS[noVeiculo.tipo].nome, noVeiculo.vida, noVeiculo.vidaMax), 1000);
   XRHud.update({
     arma: weaponRoot, pulso: XR.punho('left') || XR.mao('left'),
     cabeca: camera.getWorldPosition(_xrCabeca),
@@ -5713,7 +5717,7 @@ function resetarPartida() {
   if (!__inicio) return false;
   const I = __inicio;
   /* fora de veículo ANTES de tudo: sair reposiciona o player e mexe no HUD */
-  if (state.driving || state.flying) tryToggleCar();
+  if (state.driving || state.flying) tryToggleCar(true);
 
   /* ---- jogador ---- */
   Object.assign(player, I.player);
@@ -5769,6 +5773,8 @@ function resetarPartida() {
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
   GuardasDaTorre.recomecar();
+  Atropelar.recomecar();
+  if (Posto) Posto.recomecar();
 
   /* ---- missões ---- */
   Object.assign(MFlags, I.mflags);
@@ -6123,20 +6129,15 @@ Cannon = createCannon({ scene, camera, player, SFX, FX, csmMat, heightAt, center
       const dMin = Math.hypot(cx - (ax + ux * k), cz - (az + uz * k));
       return dMin < r - 1e-3 && dMin < Math.hypot(cx - ax, cz - az) - 1e-3;
     };
-    if (Car.vehicles.some(v => {
-      if (v.destruido) return false;
-      const p = v.group.position;
-      if (Math.abs(p.y - ay) > 3) return false;
-      return barra(p.x, p.z, Math.max(v.cfg.half[0], v.cfg.half[2]) * 0.9 + player.radius);
-    })) return false;
-    // e o helicóptero pousado: as mesmas caixas que empurram o corpo (js/heli.js),
+    // o carro e o helicóptero pousado: a lataria que empurra o corpo (js/saida-veiculo.js, js/heli.js),
     // pela regra dos círculos — barra se o caminho entra MAIS FUNDO do que o
     // jogador já está (encostado com ele atrás, o puxão para longe acontece; com
     // ele na frente, atravessar era o caminho "que começa dentro": laudo 1ae1a81)
     const n = Math.max(1, Math.ceil(Math.sqrt(L2) / 0.15));
-    const fundo0 = Heli.profundidadeNaFuselagem(ax, ay, az, player.radius);
+    const fundo = (x, z) => Math.max(Heli.profundidadeNaFuselagem(x, ay, z, player.radius), Veiculos.fundoNosCarros(x, ay, z, player.radius));
+    const fundo0 = fundo(ax, az);
     for (let i = 1; i <= n; i++) {
-      if (Heli.profundidadeNaFuselagem(ax + ux * i / n, ay, az + uz * i / n, player.radius) > fundo0 + 1e-3) return false;
+      if (fundo(ax + ux * i / n, az + uz * i / n) > fundo0 + 1e-3) return false;
     }
     /* e pedra, árvore, cacto, barril, tenda: o mesmo círculo e a mesma faixa
        de altura do empurrão do corpo (updatePlayer) — o puxão atravessava
@@ -6210,6 +6211,9 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
    worldgen e em noSeed. No multijogador ficam desligados: quem nasce, morre e
    entrega prêmio ali é decidido no aparelho de cada um. */
 noSeed(() => {
+  Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
+    Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3() });
+  Veiculos.aoExplodir = (p, raio, max, kind) => Posto.explosao(p, raio, max, kind);
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),

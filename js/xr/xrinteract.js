@@ -204,6 +204,10 @@ export function createXrInteract({
   cabecaXR = null, foraXR = null,
   /* o que o aperto faz no baú do solo (o mesmo de js/interact.js, que é quem resolve a tecla) */
   verboDoBau = () => ({ txt: 'ABRIR BAÚ' }),
+  /* caixa, baú, helicóptero e carro juntos: quem decide o aperto é js/interact.js (pelo olhar, e
+     pela visada e pelo desnível do veículo) — aqui só se acende o que ele escolheu. `undefined`: sem
+     essa ponte, a ordem de sempre */
+  escolhaDoUsar = () => undefined,
 } = {}) {
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
   const _maoPos = new THREE.Vector3(), _maoDir = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -240,6 +244,8 @@ export function createXrInteract({
     const P = alcanceDe();
     const noBR = !!(win && win.__BR_active);
     const fora = [];
+    const esc = escolhaDoUsar();
+    const vale = (alvo, spot) => esc === undefined || (!!esc && esc.alvo === alvo && (spot === undefined || esc.spot === spot));
 
     // dirigindo/voando: a ação é SAIR, e sair não precisa de alvo apontado
     if (state && (state.driving || state.flying)) return [];
@@ -280,14 +286,14 @@ export function createXrInteract({
       const bz = Structures.bazookaSpot;
       if (bz && arsenal && arsenal[3] && arsenal[3].locked &&
           hipot(P.x, P.z, bz.x, bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5) {
-        fora.push([{ id: 'bazuca', txt: 'PEGAR BAZUCA', pos: _pto(bz.x, bz.y, bz.z), raio: 2.8, casca: CASCA.bazuca, acionavel: true }]);
+        fora.push([{ id: 'bazuca', txt: 'PEGAR BAZUCA', pos: _pto(bz.x, bz.y, bz.z), raio: 2.8, casca: CASCA.bazuca, acionavel: vale('bazuca') }]);
       }
       const baus = [];
       for (const s of Structures.chestSpots || []) {
         const y = pisoDe(s, heightAt);   // no relevo, a marca do baú do morro ficava 4 m embaixo da casa
         if (Math.hypot(P.x - s.x, P.y - y, P.z - s.z) >= OLHAR_LONGE) continue;
         const v = verboDoBau(s);
-        baus.push({ id: 'bau', txt: v.txt, leitura: !!v.leitura, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) });
+        baus.push({ id: 'bau', txt: v.txt, leitura: !!v.leitura, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) && vale('bau') });
       }
       if (baus.length) fora.push(baus);
     }
@@ -313,7 +319,7 @@ export function createXrInteract({
     if (Heli && Heli.group && !window.__BR_heliTaken) {
       const d = P.distanceTo(Heli.group.position);
       if (d < OLHAR_LONGE) {
-        fora.push([{ id: 'heli', txt: 'PILOTAR HELICÓPTERO', pos: _pto(Heli.group.position.x, Heli.group.position.y, Heli.group.position.z), raio: 5, casca: CASCA.heli, acionavel: d < 5 }]);
+        fora.push([{ id: 'heli', txt: 'PILOTAR HELICÓPTERO', pos: _pto(Heli.group.position.x, Heli.group.position.y, Heli.group.position.z), raio: 5, casca: CASCA.heli, acionavel: d < 5 && vale('heli') }]);
       }
     }
 
@@ -323,7 +329,7 @@ export function createXrInteract({
       const near = Car.nearest(P, true);
       if (near && near.v && near.v.group && near.d < OLHAR_LONGE) {
         const nome = (near.v.cfg && near.v.cfg.name) || 'VEÍCULO';
-        fora.push([{ id: 'carro', txt: 'ENTRAR — ' + nome, pos: _pto(near.v.group.position.x, near.v.group.position.y, near.v.group.position.z), raio: 4.5, casca: CASCA.carro, acionavel: near.d < 4.5 }]);
+        fora.push([{ id: 'carro', txt: 'ENTRAR — ' + nome, pos: _pto(near.v.group.position.x, near.v.group.position.y, near.v.group.position.z), raio: 4.5, casca: CASCA.carro, acionavel: near.d < 4.5 && vale('carro', near.v) }]);
       }
     }
 

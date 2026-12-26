@@ -234,6 +234,14 @@ describe('Loot — só de participantes vivos da partida', () => {
   });
 });
 
+/* EMBARCAR NO HELICÓPTERO PEDE O PÉ AO LADO DELE (desnível de até 2,2 m e visada, a regra de
+   js/saida-veiculo.js, também no servidor): o cliente honesto chega andando, e o pacote de piloto sem
+   nenhum estado a pé no terraço é o do 10º andar forjado. Os casos que tomam o helicóptero passam a
+   chegar a pé antes, como o jogo faz (test/embarque-servidor cobra a recusa). */
+async function aoLadoDoHeli(c, heli) {
+  for (let i = 0; i < 6; i++) { c.s.emit('state', { pos: [heli.pos[0] + 2, heli.pos[1] - 0.05, heli.pos[2] + 2], rotY: 0 }); await sleep(60); }
+}
+
 /* =============== posse de veículo é do servidor =============== */
 describe('Veículo — posse arbitrada pela posição que o servidor conhece', () => {
   const veic = (plan, id) => (plan.veiculos || []).find(v => String(v.v) === String(id));
@@ -280,6 +288,7 @@ describe('Veículo — posse arbitrada pela posição que o servidor conhece', (
     const [a, b] = clients;
     const heli = veic(plan, 'heli');
     const ups = collect(b.s, 'playerUpdate');
+    await aoLadoDoHeli(a, heli);
     for (let i = 0; i < 5; i++) {
       a.s.emit('state', { pos: [heli.pos[0], heli.pos[1] + 0.5, heli.pos[2]], rotY: 0, heli: true });
       await sleep(60);
@@ -308,6 +317,7 @@ describe('Veículo — posse arbitrada pela posição que o servidor conhece', (
     const [a, b] = clients;
     const heli = veic(plan, 'heli');
     const ups = collect(b.s, 'playerUpdate');
+    await aoLadoDoHeli(a, heli);
     for (let i = 0; i < 5; i++) { a.s.emit('state', { pos: [heli.pos[0], heli.pos[1] + 0.5, heli.pos[2]], rotY: 0, heli: true }); await sleep(60); }
     for (let i = 0; i < 14; i++) { a.s.emit('state', { pos, rotY: 0, heli: true }); await sleep(80); }
     await sleep(150);
@@ -406,6 +416,7 @@ describe('Veículo — posse arbitrada pela posição que o servidor conhece', (
     const [a, b] = clients;
     const heli = veic(plan, 'heli');
     const ups = collect(b.s, 'playerUpdate');
+    await aoLadoDoHeli(a, heli);
     for (let i = 0; i < 5; i++) {
       a.s.emit('state', { pos: [heli.pos[0], heli.pos[1] + 0.5, heli.pos[2]], rotY: 0, heli: true });
       await sleep(60);
@@ -427,6 +438,7 @@ describe('Veículo — posse arbitrada pela posição que o servidor conhece', (
     const heli = veic(plan, 'heli');
     const carro = (plan.veiculos || []).find(v => v.v !== 'heli');
     const ups = collect(b.s, 'playerUpdate');
+    await aoLadoDoHeli(a, heli);
     for (let i = 0; i < 5; i++) {
       a.s.emit('state', { pos: [heli.pos[0], heli.pos[1] + 0.5, heli.pos[2]], rotY: 0, heli: true });
       await sleep(60);
@@ -652,6 +664,8 @@ describe('Veículo — o servidor valida o dano reportado na lataria', () => {
     const { srv, clients, plan } = await cena(t);
     const [a, b] = clients;
     const buggy = veic(plan, 0);
+    a.s.emit('state', { pos: junto(buggy, 2), rotY: 0 });   // chega a pé (embarcar pede o pé ao lado, js/saida-veiculo.js)
+    await sleep(150);
     assert.equal((await ack(a.s, 'enterCar', { idx: 0 })).ok, true);
     a.s.emit('state', { pos: buggy.pos, rotY: 0, car: 0 });
     await sleep(150);

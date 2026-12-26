@@ -23,6 +23,7 @@
    ================================================================ */
 import * as VV from './veiculo-vida.js';
 import { origemDoEstilhaco } from './estilhaco.js';
+import { alcancaVeiculo, saidaSegura, criarMundoDaSaida, fundoNoCasco } from './saida-veiculo.js';
 
 /* o tipo de vida de cada modelo de js/car.js */
 const TIPO_DO_CFG = { BUGGY: 'buggy', 'ESPORTIVO GT': 'esportivo', 'CAMINHÃO MILITAR': 'caminhao' };
@@ -59,8 +60,14 @@ export function criarVeiculos(deps) {
     painel = null,                     // o velocímetro
     codigoDaArma = () => null,         // índice do arsenal → código (FUZIL, ...)
     rayBlockedAt = null,               // cobertura do estilhaço (game.js)
-    agora = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), // ms (QA injeta)
+    agora = null,                      // ms (QA injeta); sem ele, o relógio é o do JOGO (ver `update`)
+    /* o mundo da saída e da entrada (js/saida-veiculo.js); sem ele, só a distância, como antes */
+    Structures = null, groundAt = null, heightAt = null, obstaclesNear = () => [], player = null,
   } = deps;
+  /* A QUEIMA CONTA TEMPO DE JOGO. Com o relógio da parede, pausar 6 s com o buggy em chamas
+     consumia a queima e ele explodia na volta, com o jogador dentro (laudo de armas, T6) */
+  let relogioMs = 0;
+  const hora = agora || (() => relogioMs);
 
   const itens = [];
   function novoItem(id, tipo, grupo, ref) {
@@ -90,7 +97,42 @@ export function criarVeiculos(deps) {
   /* no que está em chamas não se entra nem se convida a entrar: os dois leem o `nearest` */
   const perto = Car.nearest, embarcar = Heli.tryEnter;
   Car.nearest = (p, soLivre) => { const c = perto(p, soLivre); return c.v.semMotor ? { v: c.v, d: Infinity } : c; };
-  Heli.tryEnter = () => !Heli.semSustentacao && embarcar();
+  Heli.tryEnter = () => !Heli.semSustentacao && (!player || alcanca(player.pos, Heli)) && embarcar();
+
+  /* ---------------- entrar e sair (js/saida-veiculo.js) ---------------- */
+  const mundoDaSaida = Structures && groundAt ? criarMundoDaSaida({ groundAt, heightAt, obstaclesNear, frota: () => itens,
+    collide: (p, r, h) => Structures.collide(p, r, h), segBlocked: (a, b, ig) => Structures.segBlocked(a, b, ig) }) : null;
+  const itemDe = ref => (ref === Heli ? heliItem : deCarro(ref));
+  /* o pé alcança o veículo: desnível de até 2,2 m e a visada do peito à lataria (o próprio veículo não tapa) */
+  function alcanca(pe, ref) {
+    const it = itemDe(ref);
+    if (!it || !mundoDaSaida) return !!it;
+    return alcancaVeiculo(pe, it.pose, it.tipo, (a, b) => Structures.segBlocked(a, b, it));
+  }
+  /* onde quem sai deste veículo pisa, ou null (sem espaço: fica sentado). Em chamas, sai por cima se preciso */
+  function saida(ref, forcar = false) {
+    const it = itemDe(ref);
+    if (!it || !mundoDaSaida) return null;
+    return saidaSegura(it.pose, it.tipo, mundoDaSaida.sem(it), { forcar: forcar || it.estado !== 'inteiro' });
+  }
+  Heli.ondeSair = forcar => saida(Heli, forcar);
+  /* largado rápido no ar, bateu no chão (js/veiculo-vida.js HELI_SOLTO): no solo explode aqui;
+     online o servidor faz a mesma conta e manda o `vehicleExploded` */
+  Heli.aoBater = () => { if (heliItem && !online()) explodir(heliItem.id); };
+  /* o corpo a pé contra a lataria dos carros da frota (o helicóptero tem o empurrão dele, js/heli.js) */
+  const carros = () => itens.filter(it => it.ref !== Heli && Car.vehicles.includes(it.ref));
+  let _carros = null;
+  function empurrarCorpo(pos, r) {
+    let empurrou = false;
+    for (const it of (_carros || (_carros = carros()))) if (fundoNoCasco(pos.x, pos.y, pos.z, r, it.pose, it.tipo, pos) > 0) empurrou = true;
+    return empurrou;
+  }
+  /* quão fundo um corpo com o pé em (x, y, z) entra no carro mais fundo (o puxão do canhão) */
+  function fundoNosCarros(x, y, z, r) {
+    let f = 0;
+    for (const it of (_carros || (_carros = carros()))) f = Math.max(f, fundoNoCasco(x, y, z, r, it.pose, it.tipo));
+    return f;
+  }
 
   /* o veículo em que EU estou (a vítima não é coberta pelo próprio veículo:
      quem atirou já decidiu que a esfera veio antes da lataria) */
@@ -116,7 +158,7 @@ export function criarVeiculos(deps) {
    `rede` é plugada pelo br-game.js: { bala(item, dano, gun, ponto),
    explosao(item, dano, kind, impacto) }. Com a sala no ar é ela quem
    leva o acerto ao servidor; sem sala, a conta é local. */
-  const api = { rede: null };
+  const api = { rede: null, aoExplodir: null };
   const online = () => !!(api.rede && typeof window !== 'undefined' && window.__BR_active);
 
   /* `arma`: o código (FUZIL, ...) que o projétil carrega, ou o objeto da
@@ -131,15 +173,32 @@ export function criarVeiculos(deps) {
   /* estilhaço de uma explosão local (granada/foguete) nos veículos em volta:
      a mesma queda do dano em jogador, medida até a LATARIA */
   function explosao(p, kind, raioEx, danoMax) {
+    if (api.aoExplodir) api.aoExplodir(p, raioEx, danoMax, kind);   // as bombas do posto (js/posto.js)
     for (const it of itens) {
       if (!it.inteiro) continue;
       const d = VV.distanciaAoVeiculo(p, it.pose, it.tipo);
       if (d >= raioEx) continue;
       if (!estilhacoAlcanca(p, it, d)) continue; // parede/morro/outro veículo no meio
+      empurrar(it, p, 1 - d / raioEx);
       const dano = Math.round(danoMax * (1 - d / raioEx) + 20);
       if (online()) api.rede.explosao(it, dano, kind, p);
       else danificarLocal(it, VV.danoExplosivoNoVeiculo(kind, dano));
     }
+  }
+  /* A EXPLOSÃO EMPURRA O CARRO — todos: antes só o carro ATUAL (o último dirigido) era empurrado
+     (js/grenades.js), e os outros nem acordavam; online, só o meu. Para longe do
+     ponto e um pouco para cima, na proporção do que sobra do raio: até 7 m/s ao lado da granada.
+     [INFERÊNCIA] o número é daqui: o buggy (o mais leve) sai de lado ~3 m, o caminhão balança. */
+  const EMPURRA_MS = 7;
+  function empurrar(it, p, k) {
+    const b = it.ref && it.ref.chassisBody;
+    if (!b || it.ref === Heli || it.ref === Car.atual || k <= 0) return;   // o carro atual o js/grenades.js já empurra
+    if (online() && it !== meu()) return;   // online o carro parado é do servidor e dos outros: mexer só aqui separaria as telas
+    const dx = it.pose.x - p.x, dz = it.pose.z - p.z, l = Math.hypot(dx, dz) || 1;
+    const dv = EMPURRA_MS * k * (420 / Math.max(420, b.mass));   // o esportivo pesa 420: o caminhão, mais pesado, anda menos
+    b.velocity.x += dx / l * dv; b.velocity.z += dz / l * dv; b.velocity.y += dv * 0.45;
+    if (Car.wake) Car.wake(it.ref);
+    if (b.wakeUp) b.wakeUp();
   }
   /* a mesma cobertura do estilhaço em jogador (grenades.js blastClear): do
      ponto 0,2 m acima da explosão até o meio da lataria, sem contar o
@@ -178,10 +237,10 @@ export function criarVeiculos(deps) {
     it.vida = 0;
     it.estado = 'queimando';
     it.inteiro = false;
-    it.queimaAte = agora() + VV.QUEIMA_S * 1000;
+    it.queimaAte = hora() + VV.QUEIMA_S * 1000;
     if (it.ref === Heli) Heli.semSustentacao = true;
     else it.ref.semMotor = true;
-    it.disse = null; mandarSair(it, null, agora());
+    it.disse = null; mandarSair(it, null, hora());
   }
   /* enquanto queima, a tela diz o que fazer a quem está dentro e a quem está em volta. O
      "SAIA!" sumia na metade dos 5 s, e continuava na tela de quem já tinha saído */
@@ -238,7 +297,8 @@ export function criarVeiculos(deps) {
     normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; },
     multiplyScalar(k) { this.x *= k; this.y *= k; this.z *= k; return this; } };
   function update(dt, camPos) {
-    const t = agora();
+    relogioMs += dt * 1000;
+    const t = hora();
     barra(meu());
     for (const it of itens) {
       if (it.estado === 'destruido') continue;
@@ -279,7 +339,7 @@ export function criarVeiculos(deps) {
   return Object.assign(api, {
     /* veículo que entra e sai com um evento (js/eventosdesenho.js, solo) */
     acrescentar: novoItem, retirar(it) { const i = itens.indexOf(it); if (i >= 0) itens.splice(i, 1); },
-    itens, porId, meu, raio, bloqueio, segmento, acertarBala, explosao,
+    itens, porId, meu, raio, bloqueio, segmento, acertarBala, explosao, alcanca, saida, empurrarCorpo, fundoNosCarros,
     aplicarVida, queimar, explodir, aplicarLista, restaurar, update,
     TIPOS: VV.TIPOS, ARMAS: VV.DANO_BALA_MAX,
     regra: VV, // br-game.js é script clássico: a regra pura chega por aqui
