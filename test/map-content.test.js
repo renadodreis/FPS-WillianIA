@@ -321,10 +321,10 @@ describe('Conteúdo do mapa', { skip: !CHROME && 'Chrome não encontrado' }, () 
 
   it('os 3 segredos existem e ficam em lugares alcançáveis', async () => {
     const r = await h.play(() => {
-      const G = window.__game, S = G.Secrets;
+      const G = window.__game, S = G.Secrets, noBR = S.marks.length;
+      window.__BR_active = false; const marcas = S.marks.length; window.__BR_active = true;
       return {
-        ninho: S.nest, cofre: S.vault, tabua: S.tablet,
-        marcas: S.marks.length,
+        ninho: S.nest, cofre: S.vault, tabua: S.tablet, marcas, noBR,
         // o estojo do ninho tem que estar EM CIMA de um tampo de torre
         tampo: S.nest ? G.platforms.some(p => p.role === 'deck' &&
           S.nest.x >= p.x0 - 1.5 && S.nest.x <= p.x1 + 1.5 &&
@@ -341,6 +341,7 @@ describe('Conteúdo do mapa', { skip: !CHROME && 'Chrome não encontrado' }, () 
     assert.equal(r.tampo, true, 'o estojo do sniper não está no tampo de uma torre');
     assert.equal(r.dentro, true, 'o cofre não está dentro de nenhum térreo oco');
     assert.equal(r.marcas, 3, 'os 3 segredos precisam de ícone no radar (findability)');
+    assert.equal(r.noBR, 0, 'na partida online ali não se pega nada, e o radar manda ir');
   });
 
   it('o cofre nasce LACRADO: sem quebrar o cadeado não há prêmio', async () => {
@@ -370,6 +371,25 @@ describe('Conteúdo do mapa', { skip: !CHROME && 'Chrome não encontrado' }, () 
     assert.deepEqual(r.antes, [true, true, true], 'as 3 armas deviam começar trancadas');
     assert.deepEqual(r.depois, [true, true, true], 'segredo desbloqueou arma no BR — vantagem fora do loot');
     assert.equal(r.prompt, null, 'segredo oferece prompt de [E] no BR');
+  });
+
+  it('o feixe do ninho só acende onde há arma para pegar: no solo sim, no BR não', async () => {
+    const feixe = br => h.play(async br => { window.__BR_active = br; await new Promise(f => setTimeout(f, 300));
+      const l = []; window.__MP.scene.traverse(o => { if (o.name === 'farolSegredo') l.push(o.visible && o.parent.visible); }); return l; }, br);
+    assert.deepEqual(await feixe(false), [true]); assert.deepEqual(await feixe(true), [false], 'o feixe chama para um estojo que não abre');
+  });
+
+  it('NO SOLO, cadeado quebrado de fora: quem entra na sala não lê que o cofre está lacrado', async () => {
+    const lido = await h.play(async () => {
+      const G = window.__game, S = G.Secrets, P = window.__MP.player, espera = ms => new Promise(f => setTimeout(f, ms));
+      window.__BR_active = false; P.invulnUntil = Infinity; S.breakLock();      // de longe (o teste do BR já o quebrou)
+      const it = G.Structures.cityInteriors.find(i => Math.abs(S.vault.x - i.bx) < i.lot.w / 2 && Math.abs(S.vault.z - i.bz) < i.d / 2), lido = [], fim = performance.now() + 4500;   // o "abriu" fica na frente da fila por 3 s
+      const c = document.getElementById('centerMsg'); while (performance.now() < fim) { P.pos.set(it.bx, S.vault.y, it.bz); P.vel.set(0, 0, 0); lido.push(+getComputedStyle(c).opacity > 0.1 ? c.innerText : ''); await espera(50); }
+      const r = { aberto: S.vault.open, trancada: G.arsenal[7].locked, textos: [...new Set(lido)] };
+      window.__BR_active = true; return r;
+    });
+    assert.deepEqual([lido.aberto, lido.trancada], [true, true], 'cenário: o cofre tem de estar aberto e com a arma dentro');
+    assert.ok(!lido.textos.some(t => /lacrado/i.test(t)), `aberto, e a tela diz: ${JSON.stringify(lido.textos)}`);
   });
 
   it('NO SOLO a melodia certa entrega a FACA "AURORA"', async () => {

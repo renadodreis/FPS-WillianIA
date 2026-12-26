@@ -120,6 +120,8 @@ Quadros por segundo no celular com o processador 4 vezes mais lento, lado a lado
   do morro tem uns 10 pixels.
 - Parte do sinal no chão do limite do mapa fica escondida pelo mato.
 - Destruir a cidade ainda prende o quadro por 76 ms num celular fraco.
+- No JOGAR SOLO a cidade não cai sozinha: a queda é da partida online. Já era assim
+  antes da missão. Caindo, ela leva a Torre com a bazuca, o helicóptero e os guardas.
 
 ## Depois da missão (26/12)
 
@@ -137,9 +139,11 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
 - Aberto o cofre da cidade, a tela demorava até 2 s para dizer o que fazer e, depois do
   saque, seguia mandando usar por mais 3 s. Agora o aviso vem na hora e sai em 0,25 s.
 - A bazuca e os foguetes continuavam desenhados na caixa do terraço depois de pegos.
-  Agora saem de lá com a arma. Na partida online, onde ali não se pega nada, a caixa
-  está vazia. O feixe do ninho do atirador e as marcas dos segredos no radar também se
-  apagam.
+  Agora saem de lá com a arma. O feixe do ninho do atirador e as marcas dos segredos no
+  radar também se apagam. Na partida online, onde ali não se pega nada, a caixa está
+  vazia, e o feixe e as marcas não aparecem.
+- Quem quebrava o cadeado do cofre de longe e entrava depois ainda lia "cofre lacrado".
+- A lista do TAB dizia "do COLOSSO" ao lado de qualquer colete. Saiu.
 
 **Os quatro ramos de VR de 24/12**
 - Armas: a arma aponta para onde o controle aponta. No ar.
@@ -150,12 +154,13 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
   99–116 s, e nenhum evento freia o carro.
 - Entrar em VR sem congelar: com 6 s ou mais de menu, entrar no headset não prepara
   mais nada na hora (eram 189 programas e 23 texturas, com quadro de até 83 ms; o pior
-  agora é de 17 ms). Do JOGAR à queda da cidade, no solo e na partida online, também
-  não. No ar. Quem clica em VR nos 2 primeiros segundos ainda espera como antes. Medido
-  no headset simulado; no Quest de verdade, não. Os 6 s valem para o processador deste
-  PC. Com ele 4 vezes mais lento (simulado), entrar com 6 a 12 s de menu prende um quadro
-  de 0,2 s (era 1,1 s), e só com 20 s não prepara nada na hora. Dar mais tempo por quadro
-  ao preparo não encurta isso e deixa o menu mais lento (medido).
+  agora é de 17 ms). Do JOGAR à queda da cidade também não, na partida online e no solo
+  (nele, com a queda provocada pelo teste). No ar. Quem clica em VR nos 2 primeiros
+  segundos ainda espera como antes. Medido no headset simulado; no Quest de verdade, não.
+  Os 6 s valem para o processador deste PC. Com ele 4 vezes mais lento (simulado), entrar
+  com 6 a 12 s de menu prende um quadro de 0,2 s (era 1,1 s), e só com 20 s não prepara
+  nada na hora. Dar mais tempo por quadro ao preparo não encurta isso e deixa o menu mais
+  lento (medido).
 
 **Sobras pequenas consertadas**
 - Os bichos saem da frente dos caminhões do comboio.

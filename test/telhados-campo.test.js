@@ -133,7 +133,7 @@ async function medir() {
 describe('telhados do campo: a cabana e a torre de vigia desenhadas', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   [['424242', 4216], ['90210', 4217]].forEach(([semente, port]) => describe(`semente ${semente}`, () => {
     let r;
-    before(async () => { const h = await bootGame({ port, worldSeed: semente }); try { r = await h.play(medir); r.erros = h.pageErrors; } finally { await h.close(); } });
+    before(async () => { const h = await bootGame({ port, online: false, worldSeed: semente }); try { r = await h.play(medir); r.erros = h.pageErrors; } finally { await h.close(); } });
     const mostra = (t, l) => t.diagnostic(JSON.stringify(l));
 
     it('cabana: a telha cai para as beiras, não aparece dentro da sala, e o forro fecha com a parede', t => {

@@ -280,9 +280,12 @@ describe('inventário no computador', { skip: !CHROME && 'Chrome não encontrado
   it('nasce fechado; TAB abre a lista e TAB a fecha', async () => {
     const aberta = () => h.play(() => window.TELA.visivel(document.getElementById('invPanel')));
     assert.equal(await aberta(), false, 'o jogo começa com o inventário aberto');
+    await h.play(() => { const P = window.__MP.player; P.armorMax = 150; P.armor = 120; });
     await tecla('Tab');
     assert.equal(await aberta(), true, 'TAB não abriu');
-    assert.match(await h.play(() => document.getElementById('invList').innerText), /Kit médico[\s\S]*Granada[\s\S]*Arsenal/);
+    const lista = await h.play(() => document.getElementById('invList').innerText);
+    assert.match(lista, /Kit médico[\s\S]*Granada[\s\S]*Armadura 120\/150[\s\S]*Arsenal/);
+    assert.doesNotMatch(lista, /COLOSSO/, 'a bolsa diz que todo colete é do Colosso: o chefe do morro, a caixa e o comboio também deixam');
     await tecla('Tab');
     assert.equal(await aberta(), false, 'TAB não fechou');
   });

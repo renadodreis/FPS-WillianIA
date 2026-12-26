@@ -62,7 +62,7 @@ export function createSecrets(deps) {
   const taken = { ninho: false, cofre: false, melodia: false };
   const byId = Object.fromEntries(SECRETS.map(s => [s.id, s]));
   /* o feixe e a marca no radar chamam só enquanto há arma para pegar ali */
-  const chama = id => !solo() || (!taken[id] && !!(arsenal[byId[id].weapon] && arsenal[byId[id].weapon].locked));
+  const chama = id => solo() && !taken[id] && !!(arsenal[byId[id].weapon] && arsenal[byId[id].weapon].locked);
 
   function reward(id) {
     if (taken[id] || !solo()) return;
@@ -246,7 +246,7 @@ export function createSecrets(deps) {
       vault.lockMesh.material.emissiveIntensity = 1.6 + Math.sin(pulse * 3) * 0.7;
 
     // dica ao entrar na sala do cofre pela primeira vez
-    if (solo() && vault.room && !vault.hinted && arsenal[7] && arsenal[7].locked) {
+    if (solo() && vault.room && !vault.open && !vault.hinted && arsenal[7] && arsenal[7].locked) {
       const r = vault.room;
       if (Math.abs(player.pos.x - r.bx) < r.lot.w / 2 && Math.abs(player.pos.z - r.bz) < r.d / 2 &&
           Math.abs(player.pos.y - r.gy) < 4) {

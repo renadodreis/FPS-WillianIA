@@ -35,7 +35,7 @@ export function pintarLista(el, { inventory, player, arsenal, chest, solo }) {
     linha(`✚ Kit médico × ${inventory.medkits}`, TECLA.med) +
     linha(`● Granada × ${inventory.nades}`, TECLA.nade) +
     linha(`🍖 Carne × ${inventory.meat}`, TECLA.eat) +
-    linha(`🛡 Armadura ${Math.round(player.armor)}/${player.armorMax}`, solo ? 'do COLOSSO' : '') +
+    linha(`🛡 Armadura ${Math.round(player.armor)}/${player.armorMax}`, '') +
     linha(`Arsenal ${tem.length}/${arsenal.length}`, TECLA.sight) +
     linha(tem.map(w => `<b>${arsenal.indexOf(w) + 1}</b> ${rotuloArma(w.name)}`).join(' · '), '') +
     (solo ? linha(`Baú: ${chest.medkits}✚ ${chest.nades}● ${chest.meat}🍖`, 'guarde em baús') : '');
