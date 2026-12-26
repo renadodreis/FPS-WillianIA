@@ -150,7 +150,7 @@ export function createAnimals(deps) {
       perna: 0.5 * size, quadris: QUADRIS, colo: COLO, cabecaR: 0.24 * size, cabecaDe: [0.18, 0.19],
       passo: novoPasso(), passada: novaPassada(4), visto: 0, estado: 'CALMO',
       sabe: { x: 0, z: 0, t: -99 }, ameaca: { x: 0, z: 0 }, tiroVisto: -99, ouviuEm: -99, passoEm: -99, provocadoAte: -99, largaAte: -99, feridoEm: -99,
-      ve: false, dP: Infinity, olho: 0, ir: null, irAte: 0, pausa: sorte(3, 8), fugaAte: 0, rosnaAte: 0, boteAte: 0, recuaAte: 0, lateEm: 0, latido: 0,
+      ve: false, dP: Infinity, olho: 0, ir: null, irAte: 0, pausa: sorte(3, 8), fugaAte: 0, rosnaAte: 0, boteAte: 0, recuaAte: 0, lateEm: 0, latido: 0, uivaEm: 25 + todos.length * 9,
       cabYaw: 0, cabPitch: 0, querYaw: 0, querPitch: 0, px: 0, pz: 0, tomba: 1, tomboAte: -99, levantou: 0, empX: 0, empZ: 0,
       desvioAte: -99, dvX: 0, dvZ: 0, carroOlho: 0, voltaEm: 0, combate: false, presoN: 0, lider: null, lugar: null,
       rota: { pts: null, i: 0, ax: NaN, az: NaN, ate: 0, wp: { x: 0, y: 0, z: 0 } }, semAndar: 0, quieto: 0, melhorD: Infinity, alvoX: 0, alvoZ: 0, tmp: { x: 0, z: 0 }, idx: todos.length,
@@ -429,7 +429,7 @@ export function createAnimals(deps) {
     if (a.estado === 'VAI') {
       if (dH > R - 0.5 && falta > 0.35) { anel(dH > R + 6 ? E.galope : E.trote); q.pitch = -0.15; return; }   // primeiro o ângulo dele
       q.destino = P; q.vel = dH > 9 ? E.galope : E.trote * 1.1; q.olharCabeca = paraMim; q.pitch = -0.15;
-      if (dH < BOTE.dist && dy < 1.2) { a.estado = 'ROSNA'; a.rosnaAte = t + sorte(ROSNA_S[0], ROSNA_S[1]); if (SFX && SFX.groan) SFX.groan(p); }
+      if (dH < BOTE.dist && dy < 1.2) { a.estado = 'ROSNA'; a.rosnaAte = t + sorte(ROSNA_S[0], ROSNA_S[1]); if (SFX && SFX.rosnado) SFX.rosnado(p, a.size); }
     } else if (a.estado === 'ROSNA') {
       q.olhar = paraMim; q.pitch = -0.4; q.rosna = true;
       if (dH > BOTE.dist + 1.6) a.estado = 'VAI';
@@ -438,7 +438,7 @@ export function createAnimals(deps) {
       q.destino = P; q.vel = BOTE.vel; q.acel = 30; q.pitch = 0.1; q.olharCabeca = paraMim;
       if (dH < BOTE.alcance) { q.destino = null; q.olhar = paraMim; }
       if (dH < BOTE.alcance + 0.05 && dy < 1.2 && a.biteT <= 0 && Math.abs(anguloCurto(paraMim - a.passo.yaw)) < 0.8 && !biteBlocked(a)) {
-        a.biteT = 1.2; playerDamage(8 + (sorte() * 5 | 0), p, MORDIDA); if (SFX && SFX.groan) SFX.groan(p);
+        a.biteT = 1.2; playerDamage(8 + (sorte() * 5 | 0), p, MORDIDA); if (SFX && SFX.bote) SFX.bote(p, a.size);
         fimDoBote(a, t);
       } else if (t > a.boteAte) fimDoBote(a, t);
     }
@@ -472,7 +472,6 @@ export function createAnimals(deps) {
     if (a.fleeing > 0) {
       if (t > a.fugaAte || a.passo.chegou || a.passo.preso || a.semAndar > 1.5) { a.fuga = fugaDe(a, a.ameaca.x, a.ameaca.z, a.especie === 'galinha' ? 4 : 22); a.fugaAte = t + (a.especie === 'galinha' ? 0.8 : 1.6); a.semAndar = 0; }
       q.destino = a.fuga; q.vel = a.fleeing > 2 || a.especie === 'galinha' ? E.galope : E.trote; q.pitch = 0.25;
-      if (a.especie === 'cachorro' && SFX && SFX.ganido && t - a.feridoEm < 0.1) SFX.ganido(p);
       a.estado = 'FOGE';
       return q;
     }
@@ -496,13 +495,15 @@ export function createAnimals(deps) {
         if (a.passo.chegou) a.ouviuEm = -99;
         return q;
       }
+      /* em paz, quem puxa a matilha uiva de tempos em tempos (sem sorteio: o intervalo sai do índice) */
+      if (!a.lider && t > a.uivaEm) { a.uivaEm = t + 45 + (a.idx * 17) % 30; if (SFX && SFX.uivo) SFX.uivo(p, a.size); }
     } else if (a.especie === 'cachorro') {
       if (t - a.ouviuEm < 0.7) { assustar(a, a.ameaca.x, a.ameaca.z, sorte(5, 8), t, false); return decidir(a, t, dt, alcancavel); }
       if (alcancavel && a.ve && dP < E.late) {           // late para quem chega, de longe
         a.estado = 'LATE'; q.olharCabeca = paraMim; q.pitch = 0.3;
         if (dP < 3.5) { const w = paraMim + Math.PI; a.tmp.x = p.x + Math.sin(w) * 3; a.tmp.z = p.z + Math.cos(w) * 3; q.destino = a.tmp; q.vel = E.trote; q.olhar = paraMim; }
         else if (Math.abs(anguloCurto(paraMim - a.yaw)) > 0.6) q.olhar = paraMim;
-        if (t > a.lateEm) { a.lateEm = t + sorte(0.45, 1.1); a.latido = t; if (SFX && SFX.latido) SFX.latido(p); }
+        if (t > a.lateEm) { a.lateEm = t + sorte(0.45, 1.1); a.latido = t; if (SFX && SFX.latido) SFX.latido(p, a.size); }
         return q;
       }
     }
@@ -641,6 +642,8 @@ export function createAnimals(deps) {
     if (!a.alive || !a.enabled) return false;
     a.hp -= dmg;
     a.feridoEm = agora;
+    // o ganido sai do tiro, uma vez por ferida (no laço de fuga ele repetia a cada quadro)
+    if ((a.especie === 'cachorro' || a.especie === 'lobo') && SFX && SFX.ganido) SFX.ganido(a.group.position, a.size);
     const doJogador = causa !== 'outro', P = player.pos, p = a.group.position;
     const de = doJogador ? P : { x: p.x - (dir ? dir.x : 0) * 10, z: p.z - (dir ? dir.z : 0) * 10 };
     /* quem leva tiro sabe de onde veio, de qualquer distância: o lobo vai até lá (o tempo de

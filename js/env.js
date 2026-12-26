@@ -31,6 +31,15 @@ function corDoCeu(material, { CEU_TETO, CEU_ASTRO }) {
     vec3 cor = mix( texColor / brilho, vec3( 0.93, 1.03, 1.05 ), uNublado * 0.75 );   // ardósia: mais azul que isto o cinza lê lilás
     cor = mix( cor, vec3( 1.07, 1.00, 0.85 ), sol );
     gl_FragColor = vec4( cor * teto * ( 1.0 - exp( -brilho / teto ) ), 1.0 );`);
+  /* A NUVEM NA LUZ DO CÉU. O Sky dá à nuvem um brilho absoluto (vSunE × 2e-5, ~0,02 ao meio-dia) contra um céu cru de
+     0,1 a mais de 10: ela saía de 5 a 500 vezes mais escura que o céu em volta, cinza-chumbo a quase preta conforme a
+     hora. Aqui ela tem o brilho do céu atrás dela, 8 % (do lado oposto ao sol) a 40 % (do lado dele) acima, e só a cor da
+     conta do three; com chuva, mais escura. A curva de baixo trata os dois do mesmo jeito */
+  const NUVEM = 'cloudColor *= vSunE * 0.00002;';
+  if (material.fragmentShader.includes(NUVEM)) material.fragmentShader = material.fragmentShader.replace(NUVEM, `
+        float ceuAtras = max( dot( texColor, vec3( 0.299, 0.587, 0.114 ) ), 1e-5 );
+        cloudColor *= ceuAtras * mix( 1.08, 1.4, sunInfluence ) * ( 1.0 - 0.3 * uNublado ) / max( dot( cloudColor, vec3( 0.299, 0.587, 0.114 ) ), 1e-3 );`);
+  else console.warn('[céu] a nuvem do Sky do three mudou: ela volta a escurecer contra o céu');
   material.needsUpdate = true;
   return u;
 }

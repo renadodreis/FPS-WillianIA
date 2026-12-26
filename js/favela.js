@@ -926,6 +926,10 @@ function montar(fav, heightAt) {
     const t = TIPOS[m.tipo].topo; if (!t) continue;
     const { x0, x1, z0, z1, y1 } = caixaNoMundo([t[0], t[1], 0, t[4], t[2], t[3]], m.x, m.y, m.z, m.giro); montada.pisos.push({ x0, x1, z0, z1, y: y1, movel: true });
   }
+  /* TELHADO CLIMÁTICO (js/cover.js) de toda peça com vão embaixo: cobertura, sacada, guarita, puxadinho, passarela, verga.
+     A chuva só conhecia a laje das casas e as cobertas: debaixo do toldo, da sacada e do puxadinho chovia (2 300 de
+     18 167 pontos debaixo de peça na semente 424242, test/favela-chuva.test.js). O vazado (noBullet) deixa passar */
+  for (const p of montada.pecas) if (temVaoEmbaixo(p, heightAt)) montada.telhados.push({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y: p.y1 });
   /* o que só segura bala não sustenta ninguém: o servidor tira do chão dele (montarSolo), senão o piloto que passa rente à telha conta como a pé */
   for (const p of montada.pecas) if (p.noCollide) p.soBala = true;
   /* o miolo, a mais de 3,5 m de onde um veículo chega: não vira corpo da física deles, que custa a cada passo em qualquer ponto do mapa */
@@ -935,6 +939,10 @@ function montar(fav, heightAt) {
 
 const prontas = new WeakMap();
 /* a favela deste relevo (null se ele não a tem), como pistaDoRelevo em js/estrada.js */
+/* peça larga (meio metro nos dois lados) com ar embaixo onde cabe gota: é teto para a chuva */
+export function temVaoEmbaixo(p, heightAt) {
+  return !p.noBullet && p.x1 - p.x0 >= 0.5 && p.z1 - p.z0 >= 0.5 && p.y0 - 1 > heightAt((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2) + 0.3;
+}
 export const favelaDoRelevo = heightAt => (heightAt && heightAt.favela) || null;
 /* e ela montada em cima do relevo pronto: a mesma lista para o cliente, o servidor e os bots */
 export function montadaDe(heightAt) {

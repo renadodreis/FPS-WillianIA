@@ -71,14 +71,27 @@ describe('a encosta e a borda do mapa', { skip: !CHROME && 'Chrome não encontra
         o.set(x, 400, z); raio.set(o, d); const toque = raio.intersectObject(malha, false)[0], vao = (toque ? Math.abs(toque.point.y - chao) : 99) / (f - 539);
         q.capim++; q.pior = Math.max(q.pior, vao); if (vao > 0.06) q.solto++;   // visto do ponto mais perto a que se chega
       }
-      const p = malha.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i))) > M + 1) q.funda = Math.min(q.funda, p.getY(i));
+      /* o lago segue para fora do mapa (pedido do dono: a margem reta na borda some). A terra de fora abaixo da água tem de
+         estar debaixo do plano DESENHADO do lago, lido da malha dele */
+      const lago = MP.scene.children.find(o => o.isMesh && o.material.uniforms && o.material.uniforms.uDeep);
+      lago.geometry.computeBoundingBox(); lago.updateMatrixWorld(true);
+      const cobre = lago.geometry.boundingBox.clone().applyMatrix4(lago.matrixWorld);
+      q.nivel = cobre.max.y; q.descoberta = 0; q.fundas = 0;
+      const p = malha.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i), y = p.getY(i);
+        if (Math.max(Math.abs(x), Math.abs(z)) <= M + 1 || y >= q.nivel) continue;
+        q.fundas++; q.funda = Math.min(q.funda, y);
+        if (Math.abs(x) > cobre.max.x || Math.abs(z) > cobre.max.z) q.descoberta++;
+      }
       return q;
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.raios > 500 && r.capim > 250, `cenário: ${r.raios} raios, ${r.capim} pontos de capim`);
     assert.equal(r.vazios, 0, `${r.vazios} de ${r.raios} raios saem do mundo antes da névoa (por exemplo ${r.exemplo}): a borda aparece`);
     assert.ok(r.solto <= r.capim * 0.01, `${r.solto} de ${r.capim} tufos fora do mapa estão soltos do chão: do ponto mais perto vê-se um vão de até ${(Math.atan(r.pior) * 57.3).toFixed(1)}°`);
-    assert.ok(r.funda > -5, `fora do mapa há terra a ${r.funda.toFixed(1)} m, abaixo da água, que acaba na borda`);
+    assert.ok(r.fundas > 0, 'cenário: fora do mapa nenhuma terra fica abaixo da água (o lago de fora não foi medido)');
+    assert.equal(r.descoberta, 0, `${r.descoberta} de ${r.fundas} vértices de fundo de lago fora do mapa ficam sem água em cima`);
   });
 
   it('dentro do mapa nada mudou de lugar: a malha é a altura que a bala, a roda e o pé usam', async () => {

@@ -25,7 +25,7 @@ import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
 import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes, pintarTerreiros } from './js/biomes.js';
-import { continuarRelevo } from './js/borda.js';
+import { continuarRelevo, faixaDaBorda, criarAvisoDaBorda, AVISO_DA_BORDA } from './js/borda.js';
 import * as Climate from './js/climate.js';
 import { createCover } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
@@ -936,6 +936,8 @@ noSeed(() => createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, pist
 
 /* ================== água: lagos nas bacias do terreno ================== */
 const Water = createWater({ CFG, WATER_LEVEL, scene, sunDir });
+// a parede invisível se explica: faixa no chão logo depois do limite e aviso ao encostar (js/borda.js)
+const AvisoBorda = noSeed(() => { const f = faixaDaBorda(THREE, { lado: CFG.WORLD_SIZE, segs: CFG.TERRAIN_SEGS, heightAt }); scene.add(f); return criarAvisoDaBorda({ lado: CFG.WORLD_SIZE, faixa: f }); });
 
 /* ================================================================
    GRAMA REATIVA — InstancedMesh em chunks que acompanham o player.
@@ -2273,6 +2275,7 @@ function playerUpdate(dt, t) {
   const lim = CFG.WORLD_SIZE * 0.49;
   player.pos.x = clamp(player.pos.x, -lim, lim);
   player.pos.z = clamp(player.pos.z, -lim, lim);
+  if (AvisoBorda.update(player.pos, t) && !state.flying && !state.driving) centerMsg(AVISO_DA_BORDA, 2200);
 
   // ---- game feel: bob, dip de aterrissagem, passos ----
   const spdXZ = Math.hypot(player.vel.x, player.vel.z);
@@ -5789,7 +5792,7 @@ function resetarPartida() {
     a.group.visible = s.alive;
   }
   // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
-  Animals.recomecar();
+  Animals.recomecar(); AvisoBorda.recomecar();
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar(); Civis.recomecar(); Patrulha.recomecar(); Procurado.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
   GuardasDaTorre.recomecar();
