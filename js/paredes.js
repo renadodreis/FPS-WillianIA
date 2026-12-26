@@ -863,14 +863,31 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
   // o TOPO da torre: parapeitos do heliponto e o caixote da bazuca (desenhados
   // na malha do interior) e a antena + casa de máquinas (no acabamento)
   const topo = [
-    acab(W, 0.6, 0.4, cx, towerTopY + 0.3, cz - W / 2 + 0.2, 0x3a3f48),
+    acab(13.6, 0.6, 0.4, cx + 2.2, towerTopY + 0.3, cz - W / 2 + 0.2, 0x3a3f48),   // norte: da casa de escada para leste
     acab(W, 0.6, 0.4, cx, towerTopY + 0.3, cz + W / 2 - 0.2, 0x3a3f48),
-    acab(0.4, 0.6, W, cx - W / 2 + 0.2, towerTopY + 0.3, cz, 0x3a3f48),
+    acab(0.4, 0.6, 11.75, cx - W / 2 + 0.2, towerTopY + 0.3, cz + 3.125, 0x3a3f48), // oeste: dela para o sul
     acab(0.4, 0.6, W, cx + W / 2 - 0.2, towerTopY + 0.3, cz, 0x3a3f48),
-    macica(acab(1.2, 0.7, 0.7, cx + 6.5, towerTopY + 0.35, cz + 6.5, 0x4a5240)),   // caixa da bazuca
+    ...caixaDaBazuca(cx + BAZUCA_NO_TERRACO.x, cz + BAZUCA_NO_TERRACO.z, towerTopY),
+    acab(13.95, 0.24, 0.66, cx + 2.375, towerTopY + 0.71, cz - W / 2, 0x2f343c),     // rufo norte
+    acab(0.66, 0.24, 12.05, cx - W / 2, towerTopY + 0.71, cz + 3.275, 0x2f343c),     // rufo oeste
+    acab(0.66, 0.24, W + 0.6, cx + W / 2, towerTopY + 0.71, cz, 0x2f343c),           // rufo leste
+    acab(W + 0.6, 0.24, 0.66, cx, towerTopY + 0.71, cz + W / 2, 0x2f343c),           // rufo sul
+    // NE: casa de máquinas, duas condensadoras e o duto que corre no parapeito leste
+    macica(acab(2.6, 1.7, 1.7, cx + 7.1, towerTopY + 0.85, cz - 7.65, 0x6b7079)),
+    macica(acab(1, 0.95, 0.8, cx + 4.9, towerTopY + 0.475, cz - 8, 0x8d949c)),
+    macica(acab(1, 0.95, 0.8, cx + 3.4, towerTopY + 0.475, cz - 8, 0x8d949c)),
+    macica(acab(0.5, 0.45, 3.7, cx + 8.2, towerTopY + 0.4, cz - 4.95, 0x9aa1a8)),
+    // SE: ninho de sacos de areia em L, virado para a porta da casa de escada (no meio, o
+    // helicóptero parado tapa a visada: o ninho fica onde se vê a porta por fora dele)
+    macica(acab(0.5, 0.9, 2.2, cx + 4.6, towerTopY + 0.45, cz + 7.1, 0x8a7c5a)),
+    macica(acab(1.75, 0.9, 0.5, cx + 5.725, towerTopY + 0.45, cz + 5.95, 0x8a7c5a)),
+    // SE: caixotes
+    macica(acab(0.9, 0.9, 0.9, cx + 8, towerTopY + 0.45, cz + 4.7, 0x3f5a42)),
+    macica(acab(0.9, 0.5, 0.7, cx + 8, towerTopY + 0.25, cz + 3.6, 0x3f5a42)),
   ].map(p => ({ ...p, malha: 'interior' })).concat([
-    macica(acab(0.16, 5.5, 0.16, cx - W / 2 + 1.6, towerTopY + 2.75, cz - W / 2 + 1.6, 0x20242a)), // antena
-    macica(acab(1.6, 0.5, 1.6, cx - W / 2 + 1.6, towerTopY + 0.25, cz - W / 2 + 1.6, 0x2e323a)),   // casa de máquinas
+    macica(acab(0.16, 5.5, 0.16, cx - 8.2, towerTopY + 2.74 + 2.75, cz - 8.2, 0x20242a)), // antena, em cima da casa de escada
+    macica(tambor(0.85, 1.5, cx - 6.4, towerTopY + 2.74 + 0.9, cz - 5.4, 0x8a5a3c, 12)),  // caixa d'água
+    macica(acab(1.5, 0.15, 1.5, cx - 6.4, towerTopY + 2.74 + 0.075, cz - 5.4, 0x3a3f48)),
   ]);
 
   const solidos = [];
@@ -934,6 +951,104 @@ export function cascaNexus(cx, cz, gy) {
   ];
 }
 
+/* A CAIXA DA BAZUCA: o prêmio de quem sobe a torre, e o que se vê da porta da casa de escada.
+   Caixa militar aberta sobre um palete, a tampa em pé atrás dela com duas luzes âmbar, o tubo
+   deitado no berço de espuma e, ao lado, o estojo dos foguetes em pé (o desenho deles é do
+   js/structures.js: quantos, quem diz é o arsenal). Cada parede da caixa é parede de verdade
+   (corpo e bala) e o tubo tem a caixa INSCRITA no cilindro: bala = desenho. A medida que o
+   resto do jogo conhece não muda: centro (bx, bz), pegada 1,4 x 0,6 m. */
+/* onde ela fica no terraço (local ao centro da torre): a sudoeste, em frente à porta da casa de
+   escada e fora do disco do heliponto. A sudeste o helicóptero parado a tapava de quem saía */
+export const BAZUCA_NO_TERRACO = Object.freeze({ x: -6.6, z: 5.9 });
+export const CAIXA_BAZUCA = Object.freeze({ meioX: 0.7, meioZ: 0.32, alto: 0.62, palete: 0.1, tampa: 0.6, estojo: { dx: -1.12, meio: 0.26, alto: 0.44 } });
+export function caixaDaBazuca(bx, bz, T) {
+  const C = CAIXA_BAZUCA, E = C.estojo, ola = 0x4a5240, ola2 = 0x3c4434, h = C.alto - C.palete, ym = T + C.palete + h / 2, e = 0.05;
+  const ex = bx + E.dx, eh = E.alto - C.palete;
+  return [
+    acab(2.3, C.palete, 0.84, bx - 0.35, T + C.palete / 2, bz, 0x5c4b33),                                 // palete (laje: 10 cm não empurra)
+    macica(acab(2 * C.meioX, e, 2 * C.meioZ, bx, T + C.palete + e / 2, bz, ola2)),                       // fundo
+    macica(acab(2 * C.meioX, h, e, bx, ym, bz - C.meioZ + e / 2, ola)),                                  // frente (norte)
+    macica(acab(2 * C.meioX, h, e, bx, ym, bz + C.meioZ - e / 2, ola)),                                  // fundo (sul)
+    macica(acab(e, h, 2 * C.meioZ - 2 * e, bx - C.meioX + e / 2, ym, bz, ola)),                          // oeste
+    macica(acab(e, h, 2 * C.meioZ - 2 * e, bx + C.meioX - e / 2, ym, bz, ola)),                          // leste
+    acab(2 * C.meioX - 2 * e, 0.1, 2 * C.meioZ - 2 * e, bx, T + C.palete + e + 0.05, bz, 0x23272c),     // berço de espuma
+    macica(acab(2 * C.meioX, C.tampa, 0.04, bx, T + C.alto + C.tampa / 2, bz + C.meioZ + 0.02, ola)),    // tampa aberta, em pé
+    { ...acab(1.22, 0.106, 0.106, bx, T + C.palete + e + 0.1 + 0.075, bz - 0.08, 0x2b3a2a), tubo: 0.075 }, // o tubo: caixa inscrita
+    macica(acab(2 * E.meio, eh, 2 * E.meio, ex, T + C.palete + eh / 2, bz, ola2)),                       // estojo dos foguetes
+  ];
+}
+
+/* ================================================================
+   MOBÍLIA DA TORRE — [tipo, x, z, quartos de volta] por andar (0 = saguão).
+   Cada tipo é uma lista de caixas locais [x0,x1, y0,y1, z0,z1, cor, modo]:
+     'p' segura corpo e bala e se pisa em cima · 's' segura corpo e bala
+     'b' só bala (laje fina, painel)           · 'd' só desenho (≤ 3 cm)
+     'l' só desenho, aceso (célula do atlas das placas; rente à face, não vira parede)
+   Livre de móvel: o corredor da escada (x < −3,5; z −4,1..−2,4), o eixo da
+   porta no saguão (|x| < 0,8; z > 0,9) e, nos andares dos Executivos
+   (k 2, 4, 6, 8), o retângulo do posto x −0,5..5,5 / z −5,5..5,5.
+   ================================================================ */
+const COR = { madeira: 0x9c7a52, claro: 0xb9a07a, grafite: 0x343a42, aco: 0x7d858f, azul: 0x35506b, verde: 0x3f5a42, tecido: 0x4a5b6e,
+  concreto: 0x9a958b, papelao: 0xa8845a, branco: 0xc9ced2, laranja: 0xb8602f, preto: 0x15181c, folha: 0x3f6b3a, barro: 0x8a5238, areia: 0x8a7c5a, vinho: 0x5a2f33 };
+const MOVEIS = {
+  ilha: [[-.8, .8, .7, .76, -.75, .75, COR.claro, 'p'], [-.8, -.75, 0, .7, -.72, .72, COR.grafite, 'b'], [.75, .8, 0, .7, -.72, .72, COR.grafite, 'b'],
+    [-.8, .8, .76, 1.26, -.025, .025, COR.azul, 'b'], [.3, .72, .04, .62, -.68, -.2, COR.aco, 'b'], [-.72, -.3, .04, .62, .2, .68, COR.aco, 'b'],
+    [-.28, .28, .88, 1.2, -.4, -.36, COR.preto, 'b'], [-.28, .28, .88, 1.2, .36, .4, COR.preto, 'b'],
+    [-.05, .05, .76, .9, -.42, -.36, COR.preto, 'd'], [-.05, .05, .76, .9, .36, .42, COR.preto, 'd']],
+  mesa: [[-.9, .9, .7, .76, -.4, .4, COR.madeira, 'p'], [-.9, -.84, 0, .7, -.38, .38, COR.madeira, 'b'], [.84, .9, 0, .7, -.38, .38, COR.madeira, 'b'],
+    [-.84, .84, .15, .7, -.38, -.35, COR.madeira, 'b'], [-.28, .28, .88, 1.2, -.12, -.08, COR.preto, 'b'], [-.05, .05, .76, .9, -.13, -.07, COR.preto, 'd']],
+  reuniao: [[-1.7, 1.7, .7, .76, -.6, .6, COR.madeira, 'p'], [-1.35, -1.15, 0, .7, -.4, .4, COR.grafite, 'b'], [1.15, 1.35, 0, .7, -.4, .4, COR.grafite, 'b']],
+  cadeira: [[-.23, .23, 0, .45, -.23, .23, COR.grafite, 'p'], [-.23, .23, .45, .95, .17, .23, COR.grafite, 'b']],
+  armario: [[-.5, .5, 0, 2, -.225, .225, COR.aco, 's'], [-.01, .01, .08, 1.94, .225, .235, COR.preto, 'd'], [-.09, -.05, .95, 1.15, .225, .25, COR.preto, 'd'], [.05, .09, .95, 1.15, .225, .25, COR.preto, 'd']],
+  arquivo: [[-.75, .75, 0, 1.3, -.3, .3, COR.aco, 'p'], ...[-.5, 0, .5].flatMap(x => [.2, .6, 1].map(y => [x - .2, x + .2, y - .13, y + .13, .3, .315, 0x6c747e, 'd']))],
+  estante: [[-1.2, 1.2, 0, 2.1, -.25, .25, COR.grafite, 's'], ...[.35, .85, 1.35, 1.85].flatMap((y, i) => [[-.75, -.3, COR.papelao], [-.2, .35, COR.areia], [.45, .95, COR.papelao]].flatMap(([a, b, c], j) => [1, -1].map(s =>
+    [a + (i + j) % 2 * .08, b, y - .17, y + .13, s > 0 ? .25 : -.275, s > 0 ? .275 : -.25, c, 'd'])))],
+  racks: [[-1.75, 1.75, 0, 2.05, -.5, .5, COR.preto, 's'], ...[-1.4, -.7, 0, .7, 1.4].flatMap(x => [1, -1].map(s => [x - .27, x + .27, .3, 1.8, s > 0 ? .5 : -.515, s > 0 ? .515 : -.5, 0, 'l']))],
+  sofa: [[-1, 1, 0, .42, -.42, .42, COR.tecido, 'p'], [-1, 1, .42, .86, .22, .42, COR.tecido, 'b'], [-1, -.82, .42, .62, -.42, .22, COR.tecido, 'b'], [.82, 1, .42, .62, -.42, .22, COR.tecido, 'b']],
+  baixa: [[-.6, .6, 0, .36, -.35, .35, COR.madeira, 'p']],
+  balcao: [[-1.7, 1.7, 0, 1.08, -.35, .35, COR.madeira, 'p'], [-1.75, 1.75, 1.08, 1.12, -.4, .4, COR.branco, 'd'], [-1.7, -1, 0, 1.08, -1.6, -.35, COR.madeira, 'p'], [-1.6, 1.6, .12, .9, .35, .365, COR.grafite, 'd']],
+  caixote: [[-.5, .5, 0, 1, -.5, .5, COR.verde, 'p'], ...[1, -1].flatMap(s => [[-.5, .5, .1, .18, s > 0 ? .5 : -.515, s > 0 ? .515 : -.5, 0x2f4432, 'd'], [-.5, .5, .82, .9, s > 0 ? .5 : -.515, s > 0 ? .515 : -.5, 0x2f4432, 'd'], [s > 0 ? .5 : -.515, s > 0 ? .515 : -.5, .1, .18, -.5, .5, 0x2f4432, 'd'], [s > 0 ? .5 : -.515, s > 0 ? .515 : -.5, .82, .9, -.5, .5, 0x2f4432, 'd']])],
+  palete: [[-.6, .6, 0, .14, -.5, .5, COR.madeira, 'b'], [-.56, .56, .14, .75, -.46, .46, COR.concreto, 'p'], ...[1, -1].flatMap(s => [.34, .54].map(y => [-.57, .57, y - .01, y + .01, s > 0 ? .46 : -.47, s > 0 ? .47 : -.46, 0x6e695f, 'd']))],
+  divisoria: [[-1.5, 1.5, 0, 2.2, -.05, .05, COR.branco, 's'], [-1.5, 1.5, 0, .12, -.06, .06, COR.grafite, 'd'], [-1.5, 1.5, 2.16, 2.22, -.06, .06, COR.grafite, 'd']],
+  planta: [[-.2, .2, 0, .44, -.2, .2, COR.barro, 'p'], [-.03, .03, .44, 1.1, -.03, .03, 0x5b4630, 'd'], [-.34, .34, .8, 1.35, -.02, .02, COR.folha, 'd'], [-.02, .02, .75, 1.45, -.34, .34, COR.folha, 'd'], [-.24, .24, 1.1, 1.6, -.24, .24, 0x4c7d45, 'd']],
+  copa: [[-1.3, 1.3, 0, .9, -.3, .3, COR.branco, 'p'], [-1.32, 1.32, .9, .94, -.32, .32, COR.grafite, 'd'], [-1.3, 1.3, 1.5, 2.1, -.3, .05, COR.madeira, 'b'], [1.35, 2.05, 0, 1.8, -.35, .35, COR.aco, 's']],
+  sacos: [[-1.1, 1.1, 0, .9, -.25, .25, COR.areia, 'p'], ...[.22, .45, .68].flatMap(y => [1, -1].map(s => [-1.1, 1.1, y - .01, y + .01, s > 0 ? .25 : -.26, s > 0 ? .26 : -.25, 0x5e5439, 'd']))],
+  tapete: [[-1.8, 1.8, 0, .012, -1.3, 1.3, COR.vinho, 'd']],
+  quadro: [[-1.2, 1.2, 1.05, 2.1, -.03, 0, COR.branco, 'd'], [-1.24, 1.24, 1.01, 1.05, -.04, 0, COR.grafite, 'd']],
+  elevador: [[-1, 1, 0, 2.3, 0, .03, COR.grafite, 'd'], [-.86, -.01, 0, 2.16, .03, .045, COR.aco, 'd'], [.01, .86, 0, 2.16, .03, .045, COR.aco, 'd']],
+};
+export const PLANTA_NEXUS = [
+  [['balcao', 3.7, 0.2, 0], ['sofa', 8.1, 3.4, 1], ['sofa', 8.1, 6.2, 1], ['baixa', 6.9, 4.4, 1], ['planta', 2.9, 8.2, 0], ['planta', -2.9, 8.2, 0], ['tapete', -5.6, 3, 0],
+    ['sofa', -5.6, 4.9, 0], ['sofa', -5.6, 1.1, 2], ['baixa', -5.6, 3, 0], ['elevador', 1.6, -8.62, 0], ['elevador', 4.2, -8.62, 0], ['planta', 8.2, -8.2, 0], ['arquivo', 7.6, -2.6, 0]],
+  [['ilha', -7.2, 0.4, 0], ['ilha', -4.4, 0.4, 0], ['ilha', -7.2, 4.4, 0], ['ilha', -4.4, 4.4, 0], ['ilha', 2.6, -3.4, 0], ['ilha', 2.6, 2.6, 0], ['ilha', 6.4, -0.4, 0], ['arquivo', 0.5, -8.3, 0], ['arquivo', 2.3, -8.3, 0],
+    ['armario', 8.45, 4.4, 1], ['armario', 8.45, 5.5, 1], ['planta', 8.2, 8.2, 0], ['quadro', 1.5, 8.58, 0]],
+  [['tapete', -5.8, 2.2, 1], ['reuniao', -5.8, 2.2, 1], ['cadeira', -4.8, 1.2, 1], ['cadeira', -4.8, 3.2, 1], ['cadeira', -6.8, 1.2, 3], ['cadeira', -6.8, 3.2, 3], ['quadro', -8.58, 2.2, 1], ['armario', 7.2, -8.4, 0], ['armario', 8.3, -8.4, 0],
+    ['sofa', 8.1, 7, 1], ['baixa', 7, 7.2, 1], ['planta', -8.2, 8.2, 0], ['arquivo', -5.2, 8.3, 2]],
+  [['estante', -7.2, -0.4, 0], ['estante', -7.2, 1.9, 0], ['estante', -7.2, 4.2, 0], ['estante', -7.2, 6.5, 0], ['estante', 1.6, -3.6, 0], ['estante', 1.6, -1.2, 0], ['estante', 1.6, 1.2, 0], ['estante', 1.6, 3.6, 0],
+    ['estante', 6, -3.4, 0], ['estante', 6, -1, 0], ['estante', 6, 1.4, 0], ['mesa', 7.2, 7.9, 0], ['caixote', 0.2, 7.9, 0]],
+  [['tapete', -5.7, 2.4, 0], ['sofa', -5.7, 4.3, 0], ['sofa', -5.7, 0.5, 2], ['baixa', -5.7, 2.4, 0], ['copa', -5.4, 8.35, 2], ['mesa', 7.6, 7.8, 0], ['arquivo', 7.6, -8.3, 0], ['planta', 8.2, 5, 0], ['planta', -2.9, 8.2, 0]],
+  [['racks', -6.4, 0.2, 0], ['racks', -6.4, 3.2, 0], ['racks', -6.4, 6.2, 0], ['racks', 2.4, -3.4, 0], ['racks', 2.4, -0.4, 0], ['racks', 2.4, 2.6, 0], ['armario', 8.45, -2, 1], ['armario', 8.45, -0.9, 1], ['mesa', 6.6, 7.8, 0], ['caixote', 0.4, 8.1, 0]],
+  [['ilha', -7.2, 0.6, 0], ['ilha', -7.2, 4.6, 0], ['divisoria', -4.2, 1.8, 1], ['arquivo', -4.6, 8.3, 2], ['armario', 7.2, -8.4, 0], ['armario', 8.3, -8.4, 0], ['sofa', 8.1, 7, 1], ['planta', 8.2, 5.1, 0], ['quadro', -8.58, 2.6, 1]],
+  [['palete', -7.4, 0.2, 0], ['palete', -5.8, 0.2, 0], ['palete', -7.4, 5, 1], ['caixote', -5.4, 4.6, 0], ['divisoria', 0.6, -1.6, 1], ['divisoria', 3.6, 1.8, 0], ['divisoria', 5, -3.4, 1], ['palete', 2.4, 4.4, 0], ['palete', 7.4, 3.6, 1], ['caixote', 8, -7.9, 0], ['caixote', 6.8, -7.9, 0]],
+  [['tapete', -6, 2.6, 1], ['mesa', -6.4, 2.6, 3], ['cadeira', -7.4, 2.6, 3], ['cadeira', -5.2, 1.9, 1], ['cadeira', -5.2, 3.3, 1], ['estante', -7.2, 8.45, 2], ['estante', -4.4, 8.45, 2], ['sofa', 8.1, 7, 1], ['baixa', 7, 7.2, 1], ['armario', 7.2, -8.4, 0], ['planta', -8.2, -0.8, 0], ['planta', 8.2, -7.9, 0]],
+  [['sacos', -2.4, -0.6, 1], ['caixote', -7.8, 0.6, 0], ['caixote', -6.7, 0.6, 0], ['caixote', -7.8, 1.7, 0], ['mesa', -6.2, 7.9, 0], ['armario', -3.6, 8.4, 2], ['sacos', 2.2, -3, 0], ['caixote', 5.2, 1.2, 0], ['caixote', 5.2, 2.3, 0], ['sacos', 2, 4.6, 0], ['armario', 8.45, -2, 1], ['armario', 8.45, -0.9, 1], ['caixote', 7.9, 7.9, 0]],
+];
+const CARPETE = [null, 0x46525e, 0x54443e, 0x505459, 0x564c40, 0x343a42, 0x46525e, 0x6d6a62, 0x452f32, 0x474d40];
+export function mobiliaNexus({ gy, fh, NF, lobbyY }) {
+  const out = [];
+  for (let k = 1; k < NF; k++) for (const [x0, x1, z0] of [[-4.9, 8.66, -8.66], [-8.66, -4.9, -4.1]])
+    out.push({ k, nome: 'carpete', x0, x1, y0: gy + k * fh, y1: gy + k * fh + 0.012, z0, z1: 8.66, cor: CARPETE[k], modo: 'd', r: 0, cx0: 0, cz0: 0 });
+  for (let k = 0; k < NF; k++) for (const [tipo, x, z, r] of PLANTA_NEXUS[k]) {
+    const base = k === 0 ? lobbyY : gy + k * fh;
+    for (const [x0, x1, y0, y1, z0, z1, cor, modo] of MOVEIS[tipo]) {
+      // quarto de volta: (x, z) → (z, −x), a mesma mão do rotation.y do three
+      const [a0, a1, b0, b1] = r === 0 ? [x0, x1, z0, z1] : r === 1 ? [z0, z1, -x1, -x0] : r === 2 ? [-x1, -x0, -z1, -z0] : [-z1, -z0, x0, x1];
+      out.push({ k, nome: tipo, x0: x + a0, x1: x + a1, y0: base + y0, y1: base + y1, z0: z + b0, z1: z + b1, cor, modo, r, cx0: x, cz0: z });
+    }
+  }
+  return out;
+}
+
 /* INTERIOR da Torre Nexus: escada dog-leg (dois lances em U) + poço + lobby.
    Devolve `info` (o NEXUS_INTERIOR que os testes leem) e `ops`, a lista
    ORDENADA do que existe lá dentro, em coordenadas LOCAIS (x,z relativos ao
@@ -955,6 +1070,11 @@ export function interiorNexus(cx, cz, gy, saguao = null) {
   const info = { W, fh, floors: NF, well: WELL, flightWidth: FLW, flightRun: zBot - zMid,
     gap: GAP, midDepth: 1.75, riserCount: STEPS, railHeight: RAILH, slabT: SLABT, stepThick: DEGRAU_H,
     xA0, xA1, xB0, xB1, zMid, zBot, half: HALF, gy, towerTopY, lobbyY: piso.y, rampaPorta: { ...piso.rampa } };
+  /* CASA DA ESCADA no terraço: cobre o poço (chuva em todos os andares, e o bloco
+     da casa de máquinas que flutuava 0,2 m acima do olho no último patamar). */
+  const CASA = { x0: -W / 2, x1: -4.6, z0: -W / 2, z1: -2.75, e: 0.24, pe: 2.5, porta: { x0: -6.75, x1: -4.95, h: 2.1 } };
+  CASA.teto = towerTopY + CASA.pe + SLABT;
+  info.casa = CASA;
   const ops = [];
   const panelH = NF * fh;
   // 4 pilares estruturais do lobby (colisor)
@@ -1038,20 +1158,38 @@ export function interiorNexus(cx, cz, gy, saguao = null) {
     const yTop = k === NF ? towerTopY : gy + k * fh;
     if (k < NF) { buildFloor(gy + k * fh); stairGuards(gy + k * fh); }
     buildStaircase(gy + (k - 1) * fh, yTop, k === 1 ? piso.y : null);
-    ops.push({ tipo: 'luminaria', w: 1.4, d: 0.4, x: 3.5, y: gy + k * fh - 0.35, z: 0 });
+    for (const [lx, lz] of [[3.5, k === 1 ? 2.4 : 0], [-3, 2.5], [3.5, -6], [3.5, 6]])
+      ops.push({ tipo: 'luminaria', w: 1.4, d: 0.4, x: lx, y: yTop - SLABT - 0.05, z: lz });
     /* luz do poço: pendurada SOB o patamar de cima, sobre o patamar deste
        lance (3,05 m acima dele). Ficava na altura do teto do ANDAR, em
        (−6,5; −5,5) — mas ali, dentro do poço, é por onde o lance B sobe: a
        placa acesa ficava deitada nos degraus, 4 cm acima deles, e quem
        subia atravessava a luz (relato do dono: "tem luz na escada").
        O último lance não tem patamar em cima: o poço abre para o céu. */
-    if (k < NF) ops.push({ tipo: 'luminaria', w: 1.2, d: 0.4, x: (WELL.x0 + WELL.x1) / 2,
-      y: gy + k * fh + fh / 2 - SLABT - 0.06, z: (WELL.z0 + zMid) / 2 });
+    // o teto do poço: o patamar do lance de cima; no último, o telhado da casa de escada
+    const tetoPoco = k === NF ? CASA.teto - SLABT : (gy + k * fh + (k + 1 === NF ? towerTopY : gy + (k + 1) * fh)) / 2 - SLABT;
+    ops.push({ tipo: 'luminaria', w: 1.2, d: 0.4, x: (WELL.x0 + WELL.x1) / 2, y: tetoPoco - 0.05, z: (WELL.z0 + zMid) / 2 });
     ops.push({ tipo: 'placa', andar: k, x: -4.7, y: gy + (k - 1) * fh + 2.3, z: -4.0 });
   }
   // telhado: deck com a saída da escada (poço aberto) + guarda-corpo
   buildFloor(towerTopY);
   stairGuards(towerTopY);
+  corrimao(-HALF, xA1, zBot, zBot, towerTopY, true);     // o vão do lance A: sem ele se caía 2,2 m andando
+  { const T = towerTopY, C = CASA, cor = 0x7c828b;
+    laje(C.x0, C.x1, C.z0, C.z1, C.teto, 0x6b7079);
+    const muro = (x0, x1, z0, z1, y0, y1) => ops.push({ tipo: 'muro', x0, x1, z0, z1, y0, y1, cor,
+      parede: { x0: cx + x0, x1: cx + x1, y0, y1, z0: cz + z0, z1: cz + z1, city: true } });
+    const y1 = T + C.pe, casca = gy + NF * fh + 1;        // a casca da torre já sobe até aqui
+    muro(C.x1 - C.e, C.x1, -HALF, C.z1, T, y1);           // leste
+    muro(-HALF, C.porta.x0, C.z1 - C.e, C.z1, T, y1);     // sul, à esquerda da porta
+    muro(C.porta.x1, C.x1 - C.e, C.z1 - C.e, C.z1, T, y1);// sul, ombreira direita
+    muro(C.porta.x0, C.porta.x1, C.z1 - C.e, C.z1, T + C.porta.h, y1); // verga
+    muro(-W / 2, -HALF, -W / 2, C.z1, casca, y1);         // oeste, em cima da casca
+    muro(-HALF, C.x1, -W / 2, -HALF, casca, y1); }        // norte, idem
+  for (const m of mobiliaNexus({ gy, fh, NF, lobbyY: piso.y }))
+    ops.push({ tipo: 'movel', ...m, parede: m.modo === 'd' || m.modo === 'l' ? null : { x0: cx + m.x0, x1: cx + m.x1, y0: m.y0, y1: m.y1,
+      z0: cz + m.z0, z1: cz + m.z1, city: true, movel: m.k, semCarro: true, ...(m.modo === 'b' ? { noCollide: true } : null) },   // semCarro: carro não entra (a porta do saguão tem 1,6 m), e são 235 corpos a menos no CANNON
+      ...(m.modo === 'p' ? { plataforma: { x0: cx + m.x0, x1: cx + m.x1, z0: cz + m.z0, z1: cz + m.z1, y: m.y1, city: true } } : null) });
   return { info, ops };
 }
 
