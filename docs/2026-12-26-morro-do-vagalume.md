@@ -95,7 +95,9 @@ Comandos de desenho por quadro, média em volta do lugar, de dia:
 | Morro   |      163 |      131 |           113 |            73 |
 | Mansão  |      158 |      136 |           112 |            80 |
 
-"Antes" no morro é o terreno vazio que havia ali.
+"Antes" no morro é o terreno vazio que havia ali. No headset os comandos ficaram
+perto do que eram: 108 no início (igual), 110 na cidade (eram 95) e 108 no castelo
+(eram 99), com menos triângulos nos três (de 1,0–1,1 milhão para 0,85–0,99).
 
 Quadros por segundo no celular com o processador 4 vezes mais lento, lado a lado:
 
