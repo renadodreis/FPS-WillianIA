@@ -13,6 +13,7 @@
    Vagalume trouxe e que aparece no headset: o morro com a tropa e o chefe (e a
    barra dele), becos, lajes e móveis, o fuzil de ouro, civis e a patrulha, avisos,
    os veículos (com a linha da vida), tiro, estojos, granada e a queda da cidade.
+   No BR, da sala ao chão; e o boneco da sala para de ser desenhado no headset.
    Portas 28492 e 28494.
    ================================================================ */
 'use strict';
@@ -33,6 +34,8 @@ const CONTADOR = `(() => {
     N.prog.push(d('SHADER_TYPE') + '/' + d('SHADER_NAME') + ' ' + [...new Set(s.match(/#define (USE_\\w+|DOUBLE_SIDED|FLIP_SIDED|OPAQUE)/g) || [])].map(k => k.slice(8)).join('+')); });
   em('texStorage2D', a => N.tex.push(a[3] + 'x' + a[4]));
   em('texStorage3D', a => N.tex.push(a[3] + 'x' + a[4] + 'x' + a[5]));
+  /* o boneco da sala tem contexto próprio: quantos desenhos saem nele */
+  N.previa = 0; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) em(n, function () { if (this.canvas && this.canvas.id === 'brPreview') N.previa++; });
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = cb => raf(t => { const a = performance.now(); try { cb(t); } finally { N.pior = Math.max(N.pior, performance.now() - a); } });
   window.__desde = () => { const r = { prog: N.prog.splice(0), tex: N.tex.splice(0), pior: Math.round(N.pior) }; N.pior = 0; return r; };
@@ -160,14 +163,17 @@ describe('entrar em VR e jogar o solo sem compilar nada', { skip: !CHROME && 'Ch
 /* A partida do BR muda a conta de luzes duas vezes (a nave chega com 4, e sai) e
    traz peças que o menu não tinha: nave, baús, gás. */
 describe('a partida do BR em VR, da sala ao chão, sem compilar nada', { skip: !CHROME && 'Chrome não encontrado', timeout: 280000 }, () => {
-  let h, dono, o;
+  let h, dono, o, previaNaTela, previaNoVr;
   before(async () => {
     h = await bootGame({ port: 28494, autoStart: false, initScripts: [CONTADOR, runtimeEmulado()],
       extraEnv: { HOST_CODE: 'QA123', COUNTDOWN_S: '3', FLY_TIME: '8', NEXT_IN_S: '300', CITY_DESTRUCTION_DELAY_MS: '600000' } });
     await h.page.waitForFunction("window.__BR_debug && window.__BR_debug.S.phase === 'LOBBY' && window.__MP.socket.connected && window.__MP_lobby", { timeout: 90000 });
     /* a sala aberta, como o jogador a abre: é ali que a nave é montada (fora da cena) */
     await h.play(() => window.__MP_lobby.show());
+    const previa = () => h.play(async () => { window.__nasce.previa = 0; await new Promise(r => setTimeout(r, 1500)); return window.__nasce.previa; });
+    previaNaTela = await previa();
     o = { 'entrar em VR': await menuEEntrar(h) };
+    previaNoVr = await previa();
     dono = io(`http://localhost:${h.port}`, { transports: ['websocket'] });
     await new Promise(r => dono.once('init', r));
     dono.emit('hello', { nick: 'Dono' });
@@ -188,6 +194,11 @@ describe('a partida do BR em VR, da sala ao chão, sem compilar nada', { skip: !
   after(async () => { if (dono) dono.close(); if (h) await h.close(); });
   it('passou pela nave, pela queda e pelo chão', () => { for (const f of ['SHIP', 'FALL', 'PLAY']) assert.ok(o[`fase ${f}`], `${f} não veio: ${Object.keys(o)}`); });
   it('entrar em VR com a sala aberta não compila programa', () => assert.deepEqual(nasceu(o, ['entrar'], 'prog'), []));
+  /* ninguém vê a tela do monitor de headset na cara: era um segundo contexto de vídeo desenhando */
+  it('o boneco da sala é desenhado no monitor e para no headset', () => {
+    assert.ok(previaNaTela > 0, `cenário: o boneco não foi desenhado com a sala aberta no monitor (${previaNaTela})`);
+    assert.equal(previaNoVr, 0, `${previaNoVr} desenhos do boneco da sala em 1,5 s de headset`);
+  });
   it('da contagem ao chão não compila programa', () => assert.deepEqual(nasceu(o, ['fase'], 'prog'), []));
   it('sem erro de página', () => assert.deepEqual(h.pageErrors, []));
 });
