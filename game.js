@@ -774,7 +774,7 @@ let amostrasXr = null;
 function prepararSessao(ms) {
   if (!amostrasXr) {
     amostrasXr = noSeed(() => amostrasDaSessao(THREE));
-    for (const o of [amostrasXr, ...XRGolpe.preparar(), ...noSeed(() => [...XRHud.preparar(MiniMap.canvasXR(true)), ...XRUI.preparar()])]) prewarm.entregar(o, true);
+    for (const o of [amostrasXr, ...XRGolpe.preparar(), ...noSeed(() => [...XRHud.preparar(MiniMap.canvasXR(true), AQUECER.vr.map(c => (c.luzes || []).length)), ...XRUI.preparar()])]) prewarm.entregar(o, true);
     return;
   }
   const grama = Grass.prepararTapete(ms);
