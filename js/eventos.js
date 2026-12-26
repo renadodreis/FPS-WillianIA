@@ -145,6 +145,9 @@ export function criarEventos(deps) {
     Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, calar = () => {}, addScore = () => {},
     frente = () => ({ x: 0, z: -1 }), ocupado = () => false, aprendendo = null, altoDoOlho = 1.6,
     emLuta = () => false,                               // no assalto ao Morro do Vagalume
+    /* os da pista: nenhum com a patrulha atrás dele (js/procurado.js) ou com a missão do morro em curso;
+       `gente()`: civis e robôs, que o bloqueio não pode tapar */
+    procurado = () => false, emMissao = () => false, gente = () => [],
     explodir = null, rastro = null,                     // o avião abatido: o estouro no chão e a fumaça da queda
     naPista = (x, z, tipo, q) => Pickups.spawn({ x, y: heightAt(x, z), z }, tipo, q),   // item grande na faixa (js/voltadapista.js)
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
@@ -850,6 +853,12 @@ export function criarEventos(deps) {
     ctx.fill(); ctx.stroke(); ctx.restore();
   }
 
+  /* carro parado (o de quem dirige está longe), civil ou robô a menos de `r` de (x, z) */
+  function estorvo(x, z, r) {
+    for (const v of carros) if (!v.destruido && Math.hypot(v.group.position.x - x, v.group.position.z - z) < r) return true;
+    for (const e of gente()) if (e.alive && !e.sumiu && Math.hypot(e.group.position.x - x, e.group.position.z - z) < r) return true;
+    return false;
+  }
   /* o carro do jogador, medido na posição: serve a carro e a qualquer veículo */
   const volante = { x: 0, z: 0, vx: 0, vz: 0, on: false };
   function medirVolante(dt) {
@@ -858,6 +867,7 @@ export function criarEventos(deps) {
     V.on = !!state.driving; V.x = P.x; V.z = P.z;
   }
   const doVolante = criarEventosDoVolante({ cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, porSoldado: por, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
+    quieto: () => procurado() || emMissao(), estorvo,
     linhaDeVista: (ax, ay, az, bx, by, bz) => linhaLivre(_olho.set(ax, ay, az), _p.set(bx, by, bz), mundo) });
   const EVENTOS = { suprimento, comboio, invasao, ...doVolante.eventos };
   const api = {

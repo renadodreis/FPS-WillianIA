@@ -28,10 +28,13 @@ async function volante(semente, { sorteio = 7, kmh = 70, s0 = 300, sentido = 1, 
   const P = player.pos, carro = { destruido: false, group: { position: P } };
   const V = VP.criarVoltaDaPista({ Estrada: E, player, state, Pickups, avisar: (h, ms) => A.dizer(h, ms), ocupada: A.ocupada, addScore() {}, sorte: jogo.rand });
   const frota = { postos: 0, tirados: 0, por(i, c, sumiu) { frota.postos++; return { vida: 100, c, sumiu }; }, tirar() { frota.tirados++; } };
-  const Ev = EV.criarEventos({ ...jogo.comum, atracoes: [], Enemies: jogo.Enemies, Estrada: E, lugares: E.paradas.map((p, i) => ({ ...L[i], hx: p.hx, hz: p.hz })), semente: semente + sorteio * 977, frota, carros: [carro],
-    avisar: (h, ms, o) => A.dizer(h, ms, { nivel: 2, ...o }), calar() {}, frente: () => M.frente, Pickups, naPista: V.soltar });
+  /* o que o game.js liga: o procurado, a missão do morro, e quem anda pela rua (civis e robôs) */
+  const extra = { procurado: false, missao: false, luta: false, gente: [] }, carros = [carro];
+  const Ev = EV.criarEventos({ ...jogo.comum, atracoes: [], Enemies: jogo.Enemies, Estrada: E, lugares: E.paradas.map((p, i) => ({ ...L[i], hx: p.hx, hz: p.hz })), semente: semente + sorteio * 977, frota, carros,
+    avisar: (h, ms, o) => A.dizer(h, ms, { nivel: 2, ...o }), calar() {}, frente: () => M.frente, Pickups, naPista: V.soltar,
+    procurado: () => extra.procurado, emMissao: () => extra.missao, emLuta: () => extra.luta, gente: () => extra.gente });
   if (semNovos) { const c = Ev.comecar; const passo = Ev.diretor.passo; Ev.diretor.passo = (dt, l, te, ap) => passo(dt, l, te, ap, false); void c; }
-  const M = { jogo, Ev, E, V, A, Pickups, falas, pegos, frota, VO, RITMO: EV.RITMO_EVENTO, player, state, s: s0, v: 0, lado: 1.9, kmh, freou: 0, frente: { x: 0, z: -1 },
+  const M = { jogo, Ev, E, V, A, Pickups, falas, pegos, frota, VO, extra, carros, RITMO: EV.RITMO_EVENTO, player, state, s: s0, v: 0, lado: 1.9, kmh, freou: 0, frente: { x: 0, z: -1 },
     lugar(s, lado) { const q = E.pontoEm(s), x = q.tx * sentido, z = q.tz * sentido; return { x: q.x - z * lado, z: q.z + x * lado, tx: x, tz: z, curva: q.curva }; },
     passo(dt = DT) {
       /* motorista: curva a no máximo 4 m/s² de lado; freia só pelo que está na FAIXA dele e é sólido */
@@ -130,4 +133,94 @@ test('sete minutos de volante: com os eventos da pista sobra pouco mais da metad
     assert.ok(b.vazio < 130 && b.vazio < a.vazio * 0.65, `vazio de ${b.vazio.toFixed(0)} s, contra ${a.vazio.toFixed(0)}`);
     assert.equal(b.freou, 0, 'um evento obrigou a frear'); assert.ok(b.pegos > a.pegos);
   }
+});
+
+/* ONDE ELE NASCE, medido por fora do produto: relevo a cada 0,5 m e tronco/pedra
+   (círculo de bala, na faixa de altura dele) na reta do olho de quem vem na faixa (1,2 m, a 1,9 m do eixo)
+   ao alto da madeira. Em 424242 um bloqueio se via de 110 m, sumia atrás de uma
+   lombada de 80 a 30 m e reaparecia em cima do carro. A pista passa a 95 m da
+   cidade, e serra e morro (s 1115 a 1745) são curva do começo ao fim: a regra da
+   reta já os deixa de fora, e aqui isso se cobra. */
+async function lugaresDoBloqueio(sementes) {
+  const CL = await importar('citylayout.js'), out = [];
+  for (const semente of sementes) for (const sentido of [1, -1]) {
+    const M = await volante(semente, { sentido }), hA = M.jogo.t.heightAt, obst = M.jogo.comum.obstaclesNear;
+    for (let s0 = 0; s0 < M.E.comprimento; s0 += 180) {
+      M.Ev.recomecar(); M.s = s0; M.v = 18; M.ate(2);
+      const ev = M.Ev.comecar('bloqueio'); if (!ev) continue;
+      const em = (u, l) => M.lugar(ev.s + ev.dir * u, l), b = em(0, M.VO.BLOQUEIO.LADO), yb = hA(b.x, b.z) + 0.98;
+      const oculto = [110, 80, 50, 30].filter(d => {
+        const a = em(-d, 1.9), ya = hA(a.x, a.z) + 1.2, n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5);
+        for (let i = 1; i < n; i++) {
+          const k = i / n, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, y = ya + (yb - ya) * k;
+          if (hA(x, z) > y) return true;
+          for (const o of obst(x, z)) if (o.bala !== false && Math.hypot(o.x - x, o.z - z) < o.r * 0.8 && y < (Number.isFinite(o.y1) ? o.y1 : hA(o.x, o.z) + 3.4) && !(y < o.y0)) return true;
+        }
+        return false;
+      });
+      const c = em(0, 0), pecas = [c, em(9, -8), em(16, -10), em(4, -10.5)];
+      out.push({ semente, sentido, s: Math.round(ev.s), oculto, serra: M.E.serra(c.x, c.z), morro: !!(hA.favela && hA.favela.dentro(c.x, c.z, 60)), cidade: pecas.some(p => CL.cityCategory(p.x, p.z)) });
+    }
+  }
+  return out;
+}
+test('bloqueio: de 110 m até 30 m quem vem na faixa vê a madeira; nunca na serra, no morro ou na cidade', async t => {
+  const L = await lugaresDoBloqueio([424242, 777, 1, 31337]);
+  t.diagnostic(`${L.length} bloqueios: ${L.map(l => `${l.semente}/${l.sentido}@${l.s}${l.oculto.length ? ' oculto ' + l.oculto : ''}`).join(', ')}`);
+  assert.ok(L.length >= 30, `cenário: só ${L.length} bloqueios`);
+  for (const l of L) {
+    assert.deepEqual(l.oculto, [], `${l.semente}/${l.sentido} em s ${l.s}: escondido a ${l.oculto} m`);
+    assert.ok(l.serra < 3 && !l.morro && !l.cidade, JSON.stringify(l));
+  }
+});
+
+test('bloqueio: não nasce em cima de carro parado, de civil nem de robô da patrulha', async t => {
+  const M = await volante(424242); M.ate(4);
+  const longe = (p, ev) => Math.hypot(p.x - ev.cx, p.z - ev.cz);
+  let ev = M.Ev.comecar('bloqueio'); assert.ok(ev, 'cenário');
+  const ali = { x: ev.cx, z: ev.cz }, P = M.player.pos, r = [];
+  for (const como of ['carro', 'civil', 'robô']) {
+    M.Ev.recomecar(); M.extra.gente = []; M.carros.length = 1;
+    const coisa = { alive: true, destruido: false, group: { position: new M.jogo.THREE.Vector3(ali.x, 0, ali.z) } };
+    if (como === 'carro') M.carros.push(coisa); else M.extra.gente = [coisa];
+    ev = M.Ev.comecar('bloqueio');
+    r.push(`${como}: ${ev ? longe(ali, ev).toFixed(0) + ' m' : 'nenhum'}`);
+    assert.ok(!ev || longe(ali, ev) > 25, `${como}: o bloqueio nasceu a ${ev && longe(ali, ev).toFixed(1)} m dele`);
+    void P;
+  }
+  t.diagnostic(r.join(', '));
+});
+
+test('procurado ou na missão do morro, ninguém monta bloqueio nem caminhão em fuga; livre, monta', async t => {
+  const conta = async (o, s = 150) => {
+    const M = await volante(777); Object.assign(M.extra, o);
+    const tipos = []; let ult = null;
+    M.ate(s, () => { const ev = M.Ev.atual; if (ev && ev !== ult) { ult = ev; tipos.push(ev.tipo); } return false; });
+    return { tipos, comeca: ['bloqueio', 'fuga'].map(tp => { M.Ev.recomecar(); return !!M.Ev.comecar(tp); }) };
+  };
+  const livre = await conta({}), proc = await conta({ procurado: true }), mis = await conta({ missao: true });
+  t.diagnostic(JSON.stringify({ livre, proc, mis }));
+  assert.ok(livre.tipos.some(tp => M_VOLANTE.includes(tp)) && livre.comeca.every(Boolean), 'cenário: livre não veio nenhum');
+  for (const [nome, r] of [['procurado', proc], ['missão', mis]]) {
+    assert.ok(!r.tipos.some(tp => M_VOLANTE.includes(tp)), `${nome}: ${r.tipos}`);
+    assert.deepEqual(r.comeca, [false, false], `${nome}: começou`);
+  }
+});
+const M_VOLANTE = ['bloqueio', 'fuga'];
+
+/* dirigindo, o respiro encolhe (o `cedo` do diretor); a calma do morro não: 20 s depois de
+   tomado, como a pé (test/eventos-diretor) */
+test('dirigindo, depois do assalto ao morro o próximo evento também espera os 20 s da calma', async t => {
+  const r = [];
+  for (const semente of [424242, 777, 1]) {
+    const M = await volante(semente), D = M.Ev.diretor;
+    M.ate(300, () => D.feitos >= 1 && !M.Ev.atual);
+    assert.ok(D.cedo > 0, 'cenário: o respiro de quem dirige não encolheu');
+    M.extra.luta = true; M.ate(3); M.extra.luta = false;
+    const t0 = D.relogio, n = D.feitos; let veio = null;
+    M.ate(120, () => { if (D.feitos > n) veio = D.relogio - t0; return veio !== null; });
+    r.push(`${semente}: cedo ${D.cedo.toFixed(1)} s, veio ${veio && veio.toFixed(1)} s depois`);
+    assert.ok(veio !== null && veio >= 20 - 2 * DT, `${semente}: o próximo veio ${veio} s depois do assalto`);
+  }
+  t.diagnostic(r.join('; '));
 });

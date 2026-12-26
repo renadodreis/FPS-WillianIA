@@ -7,7 +7,7 @@
 
    · TUDO ACONTECE À FRENTE. Perseguidor atrás obriga a virar a cabeça a
      90 km/h, e do volante não se responde. Aqui quem persegue é o jogador.
-   · NADA PEDE FREADA. O bloqueio aparece com AVISTA metros de reta livre, e a
+   · NADA PEDE FREADA. O bloqueio se vê da faixa de quem vem em todo o trecho VE_DE, e a
      faixa de quem dirige está tapada com madeira, que quebra sem segurar o
      carro. O caminhão em fuga anda conforme o jogador: a distância de frear
      nunca é necessária (`querNaFuga`).
@@ -20,7 +20,11 @@ import { PISTA } from './estrada.js';
 
 export const VOLANTE = Object.freeze(['bloqueio', 'fuga']);
 export const BLOQUEIO = Object.freeze({
-  PERTO: 230, LONGE: 460, AVISA: 230, AVISTA: 110,   // m: onde se monta, onde se avisa, reta livre antes dele
+  PERTO: 230, LONGE: 460, AVISA: 230,               // m: onde se monta, onde se avisa
+  /* m antes dele de onde a madeira se vê, da faixa (1,9 m do eixo, olho a 1,2 m): só de 110 m,
+     uma lombada a escondia de 80 a 30 e ela aparecia em cima do carro */
+  VE_DE: [110, 80, 55, 30], FAIXA: 1.9, OLHO: 1.2,
+  LIVRE: 25,                                         // m em volta sem carro parado, civil ou robô
   LADO: 2.35, LARGO: 4.4, ALTO: 1.12,                // a madeira: m à direita do eixo, largura e altura
   SOLDADOS: 3, PREMIO: [60, 95, 130], PASSOU: 110, ESPERA_S: 120, CARGA: 3.4,
 });
@@ -44,15 +48,16 @@ export function querNaFuga(vao, vJogador) {
 }
 
 export function criarEventosDoVolante(T) {
-  const { cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, linhaDeVista, porSoldado, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista } = T;
+  const { cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, linhaDeVista, porSoldado, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
+    quieto, estorvo } = T;
   const A = cena.carros[0], B = cena.carros[cena.carros.length - 1], M = cena.barreira;   // o do estrado cheio é o último
   const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Matrix4();
   const lugar = (s, dir, lado) => { const q = Estrada.pontoEm(s), x = q.tx * dir, z = q.tz * dir; return { x: q.x - z * lado, z: q.z + x * lado, tx: x, tz: z, curva: q.curva }; };
   const naVia = P => { const q = Estrada && Estrada.em(P.x, P.z); return q && q.via === Estrada.circuito.id && q.d < PISTA.MEIA + 3 ? q : null; };
   const ligar = (c, i) => { c.on = true; c.giro = 0; c.aberta = 0; c.item = frota.por(i, c, () => { c.on = false; }); };
-  /* quem está na pista, dirigindo, e para onde vai */
+  /* quem está na pista, dirigindo, e para onde vai. Procurado, a patrulha já é o evento dele */
   function saida() {
-    if (!state.driving || cena.carros.some(c => c.on)) return null;
+    if (!state.driving || quieto() || cena.carros.some(c => c.on)) return null;
     const q = naVia(player.pos), v = volante.vx * (q ? q.tx : 0) + volante.vz * (q ? q.tz : 0);
     return q && Math.abs(v) > 5 ? { s: q.s, dir: Math.sign(v) } : null;
   }
@@ -70,8 +75,10 @@ export function criarEventosDoVolante(T) {
         if (![-16, -8, 0, 8, 16].every(u => { const p = em(u, 7.4); return andavel(p.x, p.z, 1.3); })) continue;
         const atras = em(9, -8), postos = [em(4, -10.5), em(15, -5), em(16, -10)];
         if (![atras, em(6, -8), em(12, -8), ...postos].every(p => andavel(p.x, p.z, 1))) continue;
-        const de = em(-BLOQUEIO.AVISTA, BLOQUEIO.LADO), alvo = em(0, BLOQUEIO.LADO);
-        if (!linhaDeVista(de.x, heightAt(de.x, de.z) + 1.4, de.z, alvo.x, heightAt(alvo.x, alvo.z) + 0.9, alvo.z)) continue;
+        const alvo = em(0, BLOQUEIO.LADO), ya = heightAt(alvo.x, alvo.z) + 0.9;
+        if (!BLOQUEIO.VE_DE.every(u => { const de = em(-u, BLOQUEIO.FAIXA); return linhaDeVista(de.x, heightAt(de.x, de.z) + BLOQUEIO.OLHO, de.z, alvo.x, ya, alvo.z); })) continue;
+        const meio = em(5, -2);
+        if (estorvo(meio.x, meio.z, BLOQUEIO.LIVRE)) continue;
         if (![em(0, -3.3), atras, alvo, ...postos].every(p => some(p.x, heightAt(p.x, p.z), p.z, 2.2, 130))) continue;
         const ev = novo('bloqueio', atras.x, atras.z, { cx: alvo.x, cz: alvo.z, tx: c.tx, tz: c.tz, s, dir: eu.dir, furou: false, passou: false, limpou: false, avisou: false });
         const cruz = em(0, -3.3), g = 0.2;                      // atravessado, com a frente um pouco virada para quem vem
