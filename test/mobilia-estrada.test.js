@@ -87,8 +87,25 @@ describe('Mobília das paradas', () => {
     assert.deepEqual(presas, []);
   });
 
-  it('o recheio custa no máximo 500 caixas de bala', () => {
+  it('a cabana: a bala passa pelas duas janelas e para na tora; o meio da sala, onde nasce o item, fica livre', async () => {
+    const P = await import('../js/paredes.js');
+    for (const flip of [false, true]) {
+      const pecas = P.pecasCabana(0, 0, 0, flip), paredes = pecas.filter(p => p.solida).map(p => P.caixaDaPeca(p, p.laje ? { noCollide: true } : null));
+      const c = P.criarConsultaParedes(paredes), { W, D } = P.dimensoesCabana(flip), xf = -(1.2 + (W - 1.2) / 2) / 2;
+      const tiro = (a, b) => c.segmentoBloqueado(a, b);
+      assert.equal(tiro({ x: W / 2 + 1, y: 1.5, z: 0 }, { x: W / 2 - 0.5, y: 1.5, z: 0 }), false, 'janela da lateral fechada');
+      assert.equal(tiro({ x: xf, y: 1.5, z: D / 2 + 1 }, { x: xf, y: 1.5, z: D / 2 - 0.5 }), false, 'janela da frente fechada');
+      assert.equal(tiro({ x: W / 2 + 1, y: 0.7, z: 0 }, { x: W / 2 - 0.5, y: 0.7, z: 0 }), true, 'peitoril não segura bala');
+      assert.equal(tiro({ x: W / 2 + 1, y: 1.5, z: 1.2 }, { x: W / 2 - 0.5, y: 1.5, z: 1.2 }), true, 'pano ao lado da janela não segura bala');
+      const corpo = paredes.filter(w => !w.noCollide && w.y1 > 0.3 && w.y0 < 1.8 && w.x1 - w.x0 < W);
+      assert.ok(!corpo.some(w => Math.hypot(Math.max(w.x0, Math.min(0, w.x1)), Math.max(w.z0, Math.min(0, w.z1))) < 0.8), 'móvel no meio da sala');
+      const cores = new Set(pecas.filter(p => p.recheio).map(p => p.cor));
+      for (const [nome, cor] of [['cama', 0x8d3a2a], ['lareira', 0x8b857a], ['brasa', 0xff8a2e]]) assert.ok(cores.has(cor), `cabana sem ${nome}`);
+    }
+  });
+
+  it('o recheio das paradas custa no máximo 400 caixas de bala', () => {
     const n = montada().recheios.reduce((a, r) => a + r.pecas.filter(p => p.solida).length, 0);
-    assert.ok(n > 300 && n <= 500, `${n} caixas de bala no recheio`);
+    assert.ok(n > 300 && n <= 400, `${n} caixas de bala no recheio`);
   });
 });

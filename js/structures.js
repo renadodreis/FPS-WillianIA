@@ -167,12 +167,14 @@ function criarEstruturas(deps, noSeed) {
   // cabana: paredes, forro e chaminé (js/paredes.js: pecasCabana) + o telhado e a fumaça
   function cabin(c, pecas) {
     const telhado = telhadoDaCabana(c);
-    desenhar(pecas);
+    desenhar(pecas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
+    recheios.push({ x: c.x, y: c.y, z: c.z, pecas: pecas.filter(p => p.recheio) });
     telhar(telhado);
     smokeSpots.push(telhado.fumaca);
   }
 
   const flames = [];
+  const recheios = [];   // mobília de perto: { x, y, z, pecas } por lugar (js/mobilia-estrada.js)
   /* forte LEGADO: fonte visual oculta (o fallback ativo sai dos colisores do
      castelo). Nenhuma peça dele é parede. */
   function fort(cx, cz) {
@@ -688,13 +690,12 @@ function criarEstruturas(deps, noSeed) {
   plano.bases.forEach((b, i) => mbase(b, mundo.pecas.bases[i]));
   // a ponte da estrada: desenho e piso (as paredes já vieram do dado)
   const pista = pistaDoRelevo(heightAt);
-  let recheios = [];
   if (pista) {
     desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
     // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
     const paradas = paradasDe(pista, heightAt), moveis = moveisDe(pista, heightAt);
     desenhar(mundo.pecas.paradas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
-    recheios = paradas.recheios;
+    recheios.push(...paradas.recheios);
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
     for (const p of paradas.pisos) platforms.push(p);
     for (const t of paradas.telhados) fieldRoofs.push({ x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, roofY: t.y });
