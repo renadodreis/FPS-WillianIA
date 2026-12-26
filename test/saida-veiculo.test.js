@@ -189,6 +189,32 @@ describe('js/saida-veiculo.js — sair e entrar no mundo de verdade', () => {
     assert.ok(Math.abs(s.y - (pose.y + VV.TIPOS.heli.casco.min[1] - 0.6)) < 1e-9, `y da saída no ar: ${s.y}`);
   });
 
+  /* o carro roda no RELEVO, que passa por dentro da rocha desenhada do vulcão: ali toda reta do banco bate em
+     pedra, e a regra deixava o motorista preso ("sem espaço para sair") */
+  it('debaixo da rocha do vulcão se sai sempre: por um lado livre ou por cima, na rocha desenhada', async () => {
+    const Vul = await importar('vulcao-solido.js'), V = W.t.VOLCANO, H = W.t.heightAt, rocha = (x, z) => Vul.chaoDoVulcao(W.vulcao, x, z, H, V);
+    const segBlocked = (a, b, ig) => {
+      if (W.S.segBlocked(a, b, ig)) return true;
+      const L = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      return L > 1e-6 && Vul.retaNoVulcao(W.vulcao, a.x, a.y, a.z, (b.x - a.x) / L, (b.y - a.y) / L, (b.z - a.z) / L, L) < L;
+    };
+    const mundo = SV.criarMundoDaSaida({ groundAt: W.piso, collide: W.S.collide, segBlocked, obstaclesNear: W.t.obstaclesNear, heightAt: H, rocha });
+    let casos = 0, porCima = 0;
+    for (let i = -110; i <= 110; i += 3) for (let j = -110; j <= 110; j += 3) {
+      const x = V.lavaX + i, z = V.lavaZ + j;
+      if (Math.hypot(i, j) < 22 || !(rocha(x, z) - H(x, z) > 1.6)) continue;
+      for (const tipo of ['buggy', 'esportivo', 'caminhao']) {
+        const pose = { x, y: H(x, z) + VV.TIPOS[tipo].acimaDoChao, z, q: quat((i * 7 + j) % 6) }, s = SV.saidaSegura(pose, tipo, mundo);
+        casos++;
+        assert.ok(s, `${tipo} em ${x}, ${z}: ${(rocha(x, z) - H(x, z)).toFixed(1)} m de rocha por cima, e o motorista ficou preso`);
+        if (s.lado !== 'teto') continue;
+        porCima++;
+        assert.ok(s.y > rocha(s.x, s.z) - 0.65, `${tipo} em ${x}, ${z}: saiu ${(rocha(s.x, s.z) - s.y).toFixed(2)} m dentro da rocha`);
+      }
+    }
+    assert.ok(casos > 300 && porCima > 100, `cenário fraco: ${casos} casos, ${porCima} por cima`);
+  });
+
   it('entrar: do 10º andar o helicóptero do terraço não embarca; do terraço, sim', async () => {
     const { NEXUS } = await importar('paredes.js');
     const { cx, cz, gy } = W.mundo.cidade;

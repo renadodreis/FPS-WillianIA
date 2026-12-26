@@ -63,6 +63,7 @@ export function criarVeiculos(deps) {
     agora = null,                      // ms (QA injeta); sem ele, o relógio é o do JOGO (ver `update`)
     /* o mundo da saída e da entrada (js/saida-veiculo.js); sem ele, só a distância, como antes */
     Structures = null, groundAt = null, heightAt = null, obstaclesNear = () => [], player = null,
+    rocha = null,                      // (x, z) → a rocha desenhada do vulcão, que passa por cima do carro
   } = deps;
   /* A QUEIMA CONTA TEMPO DE JOGO. Com o relógio da parede, pausar 6 s com o buggy em chamas
      consumia a queima e ele explodia na volta, com o jogador dentro (laudo de armas, T6) */
@@ -100,7 +101,7 @@ export function criarVeiculos(deps) {
   Heli.tryEnter = () => !Heli.semSustentacao && (!player || alcanca(player.pos, Heli)) && embarcar();
 
   /* ---------------- entrar e sair (js/saida-veiculo.js) ---------------- */
-  const mundoDaSaida = Structures && groundAt ? criarMundoDaSaida({ groundAt, heightAt, obstaclesNear, frota: () => itens,
+  const mundoDaSaida = Structures && groundAt ? criarMundoDaSaida({ groundAt, heightAt, obstaclesNear, rocha, frota: () => itens,
     collide: (p, r, h) => Structures.collide(p, r, h), segBlocked: (a, b, ig) => Structures.segBlocked(a, b, ig) }) : null;
   const itemDe = ref => (ref === Heli ? heliItem : deCarro(ref));
   /* o pé alcança o veículo: desnível de até 2,2 m e a visada do peito à lataria (o próprio veículo não tapa) */

@@ -3815,7 +3815,7 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   painel: ui.speedo,
   aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
-  rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player });
+  rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player, rocha: (x, z) => Volcano.chao(x, z) });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
    grade suave dela, e a rocha passa dele em quase metade da superfície (a
    calota de lava cobre o poço da cratera). A bala e a visada param no que

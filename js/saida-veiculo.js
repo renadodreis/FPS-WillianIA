@@ -20,7 +20,9 @@
        dele — sair de um telhado não é cair dele. No ar, sair é pular, como
        sempre foi.
    Nada serve: no aperto o jogador fica sentado ("sem espaço para sair") e só
-   o veículo em chamas o põe em cima da lataria.
+   o veículo em chamas o põe em cima da lataria. E debaixo da rocha do vulcão
+   (o carro roda no relevo, que passa por dentro dela) se sai por cima, na
+   rocha desenhada: ali toda reta do banco bate em pedra e ele ficava preso.
 
    Embarcar pede o pé a até 2,2 m do piso do veículo e a visada livre do
    peito até a lataria. É a mesma conta na tela, no headset (o letreiro do X
@@ -71,7 +73,7 @@ export function alcancaVeiculo(pe, pose, tipo, bloqueia) {
 }
 
 /* SAIR. `pose` {x, y, z, q} (a do grupo desenhado), `tipo` de js/veiculo-vida.js.
-   `mundo`: { chao(x, z, yRef), ocupado(p), barra(a, b) } (ver criarMundoDaSaida).
+   `mundo`: { chao(x, z, yRef), ocupado(p), barra(a, b), rocha(x, z) } (ver criarMundoDaSaida).
    Devolve { x, y, z, lado } ou null; `forcar` (veículo em chamas): o teto, se nada serve. */
 const LADOS = ['esquerda', 'direita', 'tras', 'frente'];
 export function saidaSegura(pose, tipo, mundo, { forcar = false } = {}) {
@@ -99,16 +101,15 @@ export function saidaSegura(pose, tipo, mundo, { forcar = false } = {}) {
     }
     if (livre) return p;
   }
-  if (!forcar) return null;
-  const topo = { x: pose.x, y: pose.y + cs.max[1] + 0.02, z: pose.z, lado: 'teto' };
-  return topo;
+  const teto = pose.y + cs.max[1] + 0.02, rocha = mundo.rocha ? mundo.rocha(pose.x, pose.z) : -Infinity;
+  return forcar || rocha > pose.y ? { x: pose.x, y: Math.max(teto, rocha), z: pose.z, lado: 'teto' } : null;
 }
 
 /* O MUNDO DO CLIENTE para a saída: as paredes (corpo e bala), os
    obstáculos (árvore, pedra, cacto) na faixa de altura deles e os outros
    veículos. `frota()` → itens de js/veiculos.js ({ tipo, inteiro, pose });
    `ignorar` = o item do veículo de que se sai. */
-export function criarMundoDaSaida({ groundAt, collide, segBlocked, obstaclesNear = () => [], frota = () => [], heightAt = null }) {
+export function criarMundoDaSaida({ groundAt, collide, segBlocked, obstaclesNear = () => [], frota = () => [], heightAt = null, rocha = null }) {
   const q = { x: 0, y: 0, z: 0 };
   /* um ponto dentro do que segura o corpo: o empurrão de raio mínimo o move */
   const naParede = (x, y, z, r, h) => {
@@ -120,7 +121,7 @@ export function criarMundoDaSaida({ groundAt, collide, segBlocked, obstaclesNear
   const naFaixa = (o, y0, y1) => !(y0 > topoDe(o) || (Number.isFinite(o.y0) && y1 < o.y0));
   let ignorar = null;
   const mundo = {
-    chao: (x, z, yRef) => groundAt(x, z, yRef),
+    chao: (x, z, yRef) => groundAt(x, z, yRef), rocha,
     ocupado(p) {
       if (naParede(p.x, p.y + 0.02, p.z, CORPO_R, CORPO_H - 0.02)) return true;
       for (const o of obstaclesNear(p.x, p.z)) {
