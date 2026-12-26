@@ -73,7 +73,7 @@ describe('Helicóptero pilotado: tronco, pedra, água e teto', () => {
     assert.ok(acima.p.x > 60, 'a 2 m do chão, uma pedra de 1,4 m segurou o helicóptero no ar');
     const pousa = voo({ obstaculos: pedra(0, 0, 1.6, 1.4), y: 6 });
     pousa.keys.ControlLeft = true; pousa.step(3);
-    assert.ok(Math.abs(pousa.p.x) < 0.01 && pousa.p.y > 1.4 && pousa.p.y < 1.8, `descendo sobre a pedra: ${pousa.p.x.toFixed(2)}, y ${pousa.p.y.toFixed(2)}`);
+    assert.ok(Math.abs(pousa.p.x) < 0.01 && Math.abs(pousa.p.y - 1.95) < 0.02, `descendo sobre a pedra: ${pousa.p.x.toFixed(2)}, y ${pousa.p.y.toFixed(2)}`);
   });
 
   it('o telhado e o guarda-corpo (malha comprida, só da bala) não viram um círculo invisível', () => {

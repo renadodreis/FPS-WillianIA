@@ -208,7 +208,7 @@ export function createHeli(deps) {
       group.position.z = clamp(group.position.z, -lim, lim);
       group.position.y = Math.min(group.position.y, 130);
       if (vel.y > 0) baterNoTeto();
-      const minY = embaixo() + 0.55;   // o chão, o telhado ou a água do lago
+      const minY = embaixo() + TREM;   // o chão, o telhado ou a água do lago
       if (group.position.y < minY) { group.position.y = minY; vel.y = Math.max(0, vel.y); }
       const x0 = group.position.x, z0 = group.position.z;
       baterNosObstaculos();
@@ -241,7 +241,7 @@ export function createHeli(deps) {
      pedra e o cacto têm a malha; a fatia de tronco, que para a bala só até 3,4 m do chão, aqui segue
      até a copa. Ele só batia em parede, e voando baixo atravessava a mata. Malha comprida que é só da
      bala (telhado, guarda-corpo, placa) fica de fora: o círculo dela seria uma parede no ar. */
-  const RAIO = 1.7, ALTURA = 2.35, COPA_M = 3, ESQUI = 0.1, DEGRAU = 0.7;
+  const RAIO = 1.7, ALTURA = 2.35, COPA_M = 3, TREM = 0.55, DEGRAU = 0.7;   // TREM: do esqui à origem do grupo
   function topoDo(o) {
     if (o.sourceId === 'tree') return o.y1 > heightAt(o.x, o.z) + 3 ? o.y1 + COPA_M : o.y1;
     if (o.malha) return o.sourceId === 'rock' || o.sourceId === 'cactus' ? o.y1 : null;
@@ -255,8 +255,8 @@ export function createHeli(deps) {
       const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), min = o.r + RAIO;
       if (d >= min) continue;
       const topo = topoDo(o);
-      if (topo === null || p.y >= topo + ESQUI || (Number.isFinite(o.y0) && p.y + ALTURA < o.y0)) continue;
-      const fundo = topo + ESQUI - p.y;
+      if (topo === null || p.y >= topo + TREM || (Number.isFinite(o.y0) && p.y + ALTURA < o.y0)) continue;
+      const fundo = topo + TREM - p.y;
       if (vel.y <= 0 && fundo < DEGRAU && fundo < min - d) { p.y += fundo; vel.y = 0; continue; }   // desceu em cima: pousa
       const ux = d > 1e-4 ? dx / d : 1, uz = d > 1e-4 ? dz / d : 0;
       p.x = o.x + ux * min; p.z = o.z + uz * min;
