@@ -59,6 +59,7 @@ function contar({ pontos, quadros, malhas, raio, longe }) {
         const e = m4.elements, sy = Math.hypot(e[4], e[5], e[6]);
         if (sy <= 0.01) continue;
         q.set(e[12], e[13] + 0.425 * sy, e[14]);
+        if (q.y < MP.heightAt(q.x, q.z)) continue;          // já entrou no chão: ninguém a vê, e a base de pedra do mercado também desce ali
         if (!new Function('q', 'return ' + raio)(q)) { fora++; continue; }
         ray.set(q, up); ray.far = longe;
         const h = ray.intersectObjects(alvos, true)[0];
