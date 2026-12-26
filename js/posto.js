@@ -10,6 +10,10 @@
      a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
      dela em js/explosivo.js) e não serve mais.
      A explosão dela pega a vizinha — a cadeia é de propósito.
+     A BALA do jogador também tira vida dela (`bala`, o ponto em que o tiro
+     parou na parede: o hitscan, a balística e o foguete, que explode). A
+     estourada fica queimada (as cores dela na malha das construções, só o
+     trecho dela sobe) e solta fumaça por FUMACA_S (partícula, nenhuma luz).
    - A LOJA TEM ITENS: três, nas prateleiras, de sorteio PRÓPRIO (semente do
      mundo com sal, nunca o Math.random do worldgen), postos de novo a cada
      JOGAR DE NOVO.
@@ -25,7 +29,12 @@ export const POSTO = Object.freeze({
   FOGUETE: 2,
   RAIO_M: 5,           // até onde a explosão alheia fere a bomba
   SAL: 0x9057,
+  FUMACA_S: 20,
+  FUMACA_CADA_S: 0.12,
 });
+/* a bomba desenhada (js/paradas.js, MONTAR.posto): meia largura e meia funda na frente 'S', e a altura */
+const BOMBA = Object.freeze({ MEIA_X: 0.32, MEIA_Z: 0.46, Y0: 0.16, Y1: 1.9 });
+const QUEIMADO = [0.09, 0.075, 0.065];
 const ITENS = ['med', 'ammo', 'meat'];
 
 /* o que a loja tem, pela semente: [{ x, z, tipo }] — sorteio próprio, não toca o Math.random */
@@ -39,10 +48,14 @@ export function danoNaBomba(d, raio, dano) {
   return d >= R ? 0 : Math.round(dano * (1 - d / R) + 20);
 }
 
-/* deps: { lugar (o posto de paradasDe), worldSeed, Veiculos, Car, state, Pickups, getGrenades, avisar, solo (), vetor () } */
+/* deps: { lugar (o posto de paradasDe), worldSeed, Veiculos, Car, state, Pickups, getGrenades, avisar, solo (), vetor (),
+   malha () (a malha 'estruturas', onde a bomba está desenhada), FX, agora () em segundos } */
 export function criarPosto(deps) {
   const { lugar, worldSeed, Veiculos, Car, state, Pickups, getGrenades = () => null, avisar = () => {}, solo = () => true, vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) } = deps;
-  const bombas = (lugar && lugar.bombas ? lugar.bombas : []).map(b => ({ x: b.x, y: lugar.y, z: b.z, vida: POSTO.VIDA_BOMBA, estourou: false }));
+  const { malha = () => null, FX = null, agora = () => performance.now() / 1000 } = deps;
+  const bombas = (lugar && lugar.bombas ? lugar.bombas : []).map(b => ({ x: b.x, y: lugar.y, z: b.z, vida: POSTO.VIDA_BOMBA, estourou: false, fumacaAte: 0, proxima: 0, cores: null }));
+  const deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O'), MX = deLado ? BOMBA.MEIA_Z : BOMBA.MEIA_X, MZ = deLado ? BOMBA.MEIA_X : BOMBA.MEIA_Z;
+  const _fp = vetor(), _fv = vetor();
   let porItens = true, alvo = null;
   const acao = {
     txt: '', segurar: POSTO.SEGURAR_S, leitura: false,
@@ -84,12 +97,57 @@ export function criarPosto(deps) {
       if (b.vida <= 0) estourar(b);
     }
   }
+  /* o tiro do jogador parou em `p` com `dano`: se foi numa bomba inteira, ela leva (só no solo) */
+  function bala(p, dano) {
+    if (!solo()) return false;
+    for (const b of bombas) {
+      if (b.estourou || Math.abs(p.x - b.x) > MX + 0.03 || Math.abs(p.z - b.z) > MZ + 0.03 || p.y < b.y + BOMBA.Y0 - 0.03 || p.y > b.y + BOMBA.Y1 + 0.03) continue;
+      b.vida -= dano;
+      if (b.vida <= 0) estourar(b);
+      return true;
+    }
+    return false;
+  }
+  /* as cores da bomba na malha das construções: queimada (`sim`) ou de volta. Só o trecho dela sobe */
+  function pintar(b, sim) {
+    const m = malha(), g = m && m.geometry;
+    if (!g || !g.attributes.color) return;
+    const pos = g.attributes.position, cor = g.attributes.color;
+    if (!b.cores) {
+      const ids = [];
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (Math.abs(x - b.x) <= MX + 0.02 && Math.abs(z - b.z) <= MZ + 0.02 && y >= b.y + BOMBA.Y0 - 0.01 && y <= b.y + BOMBA.Y1 + 0.01) ids.push(i);
+      }
+      b.cores = { ids, antes: ids.map(i => [cor.getX(i), cor.getY(i), cor.getZ(i)]) };
+    }
+    const { ids, antes } = b.cores;
+    if (!ids.length) return;
+    ids.forEach((i, k) => cor.setXYZ(i, ...(sim ? QUEIMADO : antes[k])));
+    if (cor.addUpdateRange) { cor.clearUpdateRanges(); cor.addUpdateRange(ids[0] * 3, (ids[ids.length - 1] - ids[0] + 1) * 3); }
+    cor.needsUpdate = true;
+  }
   function estourar(b) {
     b.estourou = true; b.vida = 0;
     const G = getGrenades();
     if (G && G.explode) G.explode(vetor().set(b.x, b.y + 1, b.z), 'POSTO');   // vetor novo: a explosão guarda o ponto
+    pintar(b, true);
+    b.fumacaAte = agora() + POSTO.FUMACA_S; b.proxima = 0;
+  }
+  function fumacar() {
+    if (!FX) return;
+    const t = agora();
+    for (const b of bombas) {
+      if (!(b.fumacaAte > t) || t < b.proxima) continue;
+      b.proxima = t + POSTO.FUMACA_CADA_S;
+      const a = (b.giro = (b.giro || 0) + 2.39996), fim = (b.fumacaAte - t) / POSTO.FUMACA_S;   // ângulo de ouro: sem Math.random
+      _fp.set(b.x + Math.cos(a) * 0.18, b.y + BOMBA.Y1, b.z + Math.sin(a) * 0.18);
+      _fv.set(Math.cos(a) * 0.35, 1.3 + 0.6 * fim, Math.sin(a) * 0.35);
+      FX.spawnParticle(_fp, _fv, 0x2f2c29, 0.7 + 0.5 * fim, 2.4, -1);
+    }
   }
   function update() {
+    fumacar();
     if (porItens && solo() && Pickups && lugar) {
       porItens = false;
       for (const i of itensDaLoja(lugar, worldSeed)) Pickups.spawn({ x: i.x, y: lugar.y, z: i.z }, i.tipo);
@@ -97,8 +155,8 @@ export function criarPosto(deps) {
   }
   /* JOGAR DE NOVO: bombas inteiras e a loja cheia (no quadro seguinte: o recomeço dos itens limpa o chão depois deste) */
   function recomecar() {
-    for (const b of bombas) { b.vida = POSTO.VIDA_BOMBA; b.estourou = false; }
+    for (const b of bombas) { if (b.estourou) pintar(b, false); b.vida = POSTO.VIDA_BOMBA; b.estourou = false; b.fumacaAte = 0; }
     porItens = true; alvo = null;
   }
-  return { bombas, servico, explosao, update, recomecar };
+  return { bombas, servico, explosao, bala, update, recomecar };
 }
