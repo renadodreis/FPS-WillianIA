@@ -528,8 +528,8 @@ const XR = createXrBoot({ THREE, renderer, scene, camera,
      `depthTest: false` e `renderOrder` alto, por cima do jogo, com o jogo
      pausado e sem nenhum caminho de fechar. E o gatilho era a própria pausa
      por perda de foco: tirar o aparelho abria o painel sozinho. */
-  onEnter: () => { XRAndar.aplicar(); for (const o of XRGolpe.preparar()) prewarm.entregar(o, true); aoMudarSessaoXr(); },
-  onExit: () => { XRAndar.restaurar(); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); Avisos.limpar(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
+  onEnter: () => { XRAndar.aplicar(); for (const o of XRGolpe.preparar()) prewarm.entregar(o, true); prewarm.recadastrar('vr'); aoMudarSessaoXr(); },
+  onExit: () => { XRAndar.restaurar(); prewarm.recadastrar('pos'); XRArma.exit(); XRInterage.exit(); XRUI.exit(); XRHud.exit(); Avisos.limpar(); XRGolpe.sair(); entradaXR.reset(); aoMudarSessaoXr(); } });
 /* FOVEAÇÃO: o three nasce em 1.0 — o MÁXIMO ("Set default foveation to
    maximum", WebXRManager.js:46). Foveação máxima manda o compositor renderizar
    a PERIFERIA em resolução baixa; no Quest isso é um borrão que acompanha a
@@ -742,7 +742,7 @@ const luzesDeAquecer = noSeed(() => Array.from({ length: 4 }, () => new THREE.Po
 const contagens = (nome, alvo, extras, prova) => extras.map(k => ({ id: nome + k, familia: nome, luzes: luzesDeAquecer.slice(0, k), alvo, prova }));
 const provaDoPos = noSeed(() => composer.readBuffer.clone()); provaDoPos.setSize(1, 1);
 const AQUECER = { pos: contagens('pos', () => composer.readBuffer, [0, 4, 2], provaDoPos), vr: contagens('vr', () => null, [0, 4, 2]) };
-AQUECER.pos[2].estreiam = () => scene.getObjectByName('cidadeDestruida').children.filter(o => o.isMesh);
+AQUECER.pos[2].estreiam = AQUECER.vr[2].estreiam = () => scene.getObjectByName('cidadeDestruida').children.filter(o => o.isMesh);
 /* ENTRAR EM VR trocava a chave de todos os programas de uma vez: o alvo deixa de ser o buffer
    do pós, saem duas cascatas de sol e o vidro passa a um passe (68 a 126 programas, até 1,3 s
    de imagem parada na cara). Com um headset à mão (o navegador do Quest, ou um ligado ao
@@ -855,6 +855,7 @@ function aquecerAteOAtaque(nowMs) {
   const cidade = window.__CityDestruction;
   if (nowMs < aquecerEm || !cidade || !cidade.porVir) return;
   if (!doAtaque) {
+    if (XR.presenting || vrAVista) comMiniatura();   // as cópias de baixo levam a miniatura do headset
     const nave = scene.getObjectByName('shipExterior'), fora = [];
     if (nave) nave.parent.traverse(o => { if (o.isLight) fora.push(o); });
     doAtaque = {}; for (const k in AQUECER) doAtaque[k] = AQUECER[k].filter(c => c.luzes.length !== 4).map(c => ({ ...c, fora }));
