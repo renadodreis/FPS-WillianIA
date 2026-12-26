@@ -78,6 +78,9 @@ da verificação e o que ficou de fora. As lições de código estão no `CLAUDE
   cinco falhas eram do teste (duas liam o código por dentro, duas dependiam de
   sorteio com amostra pequena, uma foi a máquina cheia) e foram resolvidas em
   `b7f063a`, a versão no ar.
+- Suíte completa na versão final, `3b6dc21` (26/12): 482 de 489 arquivos verdes de
+  primeira. Os outros sete passaram duas vezes seguidas sozinhos: seis caíram com a
+  máquina cheia, e um lia `/proc`, que o roteiro da bateria escondia.
 - Ponta a ponta com dois jogadores: 24 de 24. Três partidas online seguidas pelo
   lobby: nenhum erro.
 - Ninguém fica preso: 31 lugares em 4 mapas, cerca de 105 mil quedas por mapa.
@@ -86,6 +89,12 @@ da verificação e o que ficou de fora. As lições de código estão no `CLAUDE
 - Dois revisores leram esse conserto. Acharam um defeito, só no headset: a mais de
   200 m, com o plasma, a ajuda de mira não agia em alvo que anda. Resolvido.
 - Memória parada em cinco JOGAR DE NOVO seguidos, no PC, no celular e no headset.
+- Aceite final (26/12, versão `0599e14`): quatro jogadores refizeram os 26 pontos do
+  pedido no celular, nos lugares do mapa, na luta e no headset simulado. 20 passaram
+  inteiros, 6 em parte, nenhum foi reprovado. Um cético refez cada defeito que eles
+  acharam e confirmou cinco, todos pequenos: o aviso do cofre, a bazuca que ficava na
+  caixa e o "do COLOSSO" na bolsa (consertados, veja "Depois da missão"); a entrada em
+  VR com processador lento e a cidade que não cai no solo (escritos aqui).
 
 Comandos de desenho por quadro, média em volta do lugar, de dia:
 
@@ -109,6 +118,13 @@ Quadros por segundo no celular com o processador 4 vezes mais lento, lado a lado
 |----------------|-------:|------------------:|------:|
 | Praça do morro |     57 |                48 |    57 |
 | Escadaria      |     60 |                55 |    60 |
+
+Esses números só valem lado a lado, na mesma hora. Medido de novo em 26/12, depois de
+a máquina reiniciar e com outro navegador aberto, tudo saiu mais baixo, inclusive a
+versão da coluna "Agora" (`13a0122`): 38 na praça e 39 na escadaria. A versão no ar
+(`3b6dc21`) deu 39 e 39 ao lado dela, então nada do que entrou depois pesou. No início
+e na cidade ela também empata com a de antes dos últimos consertos (`001e26c`): 44
+contra 45 e 52 contra 52.
 
 ## O que ficou de fora
 
