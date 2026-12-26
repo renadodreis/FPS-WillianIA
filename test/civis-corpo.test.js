@@ -60,6 +60,23 @@ describe('Corpo do civil', () => {
     assert.equal(c.esferas()[0].part, 'head');
   });
 
+  /* o que o tiro consulta quando a reta passa rente (js/corpo.js `esferas` → `miudas`): as bolas
+     são do desenho, roupa por roupa. A roupa do civil usa bits acima de 127, e o molde que os
+     guardava numa chave de 7 bits lia o osso errado: a primeira bala rente derrubava o quadro */
+  for (const roupa of ['de calça', 'de bermuda', 'de saia', 'de obra', 'de bengala']) it(`${roupa}: a bala rente consulta bolas que estão no desenho e o cobrem`, async () => {
+    const { criarCorpo } = await import('../js/corpo.js');
+    const c = P.por('civil', { escala: ESCALA, classe: ROUPAS()[roupa] }); andar(c, 0, 1.3, 60);
+    const alvo = { corpo: c, group: c.group, hitSpheres: () => c.esferas() };
+    const bolas = criarCorpo(P.THREE).esferas(alvo).map(e => ({ c: e.c.clone(), r: e.r })), { v } = P.desenho(c);
+    assert.ok(bolas.length > 20, `só ${bolas.length} bolas`);
+    let soltas = 0, fora = 0;
+    for (const b of bolas) if (!v.some(q => Math.hypot(q.x - b.c.x, q.y - b.c.y, q.z - b.c.z) < b.r + 0.03)) soltas++;
+    for (const q of v) if (!bolas.some(b => Math.hypot(q.x - b.c.x, q.y - b.c.y, q.z - b.c.z) < b.r + 0.01)) fora++;
+    assert.equal(soltas, 0, `${soltas} de ${bolas.length} bolas longe do desenho`);
+    /* o soldado, na mesma conta, deixa 3,2 % sem bola (quina de bota e de mão); o civil, 3,8 a 8,2 % */
+    assert.ok(fora / v.length < 0.1, `${(fora / v.length * 100).toFixed(1)} % do desenho sem bola`);
+  });
+
   /* o banco da praça (js/paredes.js): topo a 0,545 m; quem senta para a 0,42 m da beira, de costas para ele */
   it('sentado: o quadril assenta no banco, os pés no chão e a cabeça desce', () => {
     const c = P.por('civil', { escala: ESCALA, classe: K.CALCA | K.CURTO }); andar(c, 0, 0, 30);

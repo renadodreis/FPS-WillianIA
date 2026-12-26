@@ -128,11 +128,13 @@ const _T2 = new THREE.Vector3();
 
 const moldes = {}, _bolas = [], _saida = [];
 /* pontos da superfície, por osso e peça de vestir, no referencial do osso
-   -> [osso, x, y, z, r, classe]. Uma vez por espécie, na carga (game.js) */
+   -> [osso, x, y, z, r, classe]. Uma vez por espécie, na carga (game.js).
+   A chave junta osso e classe; a roupa do civil passa de 127 (js/corpoforma.js CIVIL) */
+const PECA = 1 << 16;
 function moldar(especie, g, repartir) {
   const P = g.attributes.position.array, Q = g.attributes.aPeca, ix = g.index.array, grupos = new Map(), L = GRAO_M / 3, q = v => Math.round(v / 0.02) + 256;
   for (let t = 0; t < ix.length; t += 3) {
-    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * 128 + cl;
+    const o = Q.getX(ix[t]), cl = Q.getY(ix[t]), chave = o * PECA + cl;
     if ((cl & CLASSE.FOGO) || (o === O.arma && especie !== 'soldado' && especie !== 'robo')) continue;
     let G = grupos.get(chave); if (!G) grupos.set(chave, G = { pts: [], visto: new Set() });
     const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3;
@@ -145,7 +147,7 @@ function moldar(especie, g, repartir) {
     }
   }
   const out = [];
-  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, chave >> 7, GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave & 127); }
+  for (const [chave, { pts }] of grupos) { const de = out.length; repartir(pts, 1, out, Math.floor(chave / PECA), GRAO_M); for (let i = de; i < out.length; i++) out[i].push(chave % PECA); }
   return out;
 }
 const GRAO_M = 0.16, FOLGA_M = 0.006;      // tamanho do pedaço, e o que a bola passa da pele
