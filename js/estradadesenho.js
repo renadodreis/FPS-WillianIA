@@ -16,6 +16,7 @@
 import { malhaDaPista } from './estrada.js';
 import { paradasDe, moveisDe } from './paradas.js';
 import { ruidoDoSolo, LADO_RUIDO } from './solo.js';
+import { manchaNoChao } from './urbano.js';
 
 const L = `${LADO_RUIDO}.0`;
 const ASFALTO = `
@@ -83,6 +84,7 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
       .replace('#include <color_fragment>', `#include <color_fragment>${ASFALTO}`);
   };
   mat.customProgramCacheKey = () => 'estrada';
+  manchaNoChao(mat, 'vPistaXZ');   // a luz dos postes onde a estrada entra na cidade
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'pistaMesh';
   mesh.userData.peleDoChao = true; // fora da grade da oclusão da mira (js/oclusao.js)

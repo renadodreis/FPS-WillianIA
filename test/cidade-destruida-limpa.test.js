@@ -1,7 +1,7 @@
 /* ================================================================
    PRÉDIO DERRUBADO LEVA A LOJA JUNTO.
 
-   Vitrine, toldo, testeira, parapeito, poste e piso da quadra são dado do
+   Vitrine, toldo, testeira, parapeito, poste, banca, carro coberto e piso da quadra são dado do
    acabamento da cidade (js/paredes.js). No evento da destruição nada disso pode
    ficar: nem desenho flutuando, nem caixa de bala no ar — no cliente, na consulta
    dos bots e no sólido do servidor.
@@ -30,11 +30,11 @@ describe('cidade destruída: bots e servidor', () => {
       const Par = await modulo('paredes.js');
       const terreno = await Bots.createBotTerrain(semente), solidos = await Bots.createBotSolids(semente, terreno);
       const mundo = Par.construirMundoSolido({ worldSeed: semente, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt, WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY });
-      const A = mundo.cidade.acabamento, pecas = A.predios.flatMap(p => p.pecas).concat(A.torre, A.praca, A.topo);
+      const A = mundo.cidade.acabamento, pecas = A.predios.flatMap(p => p.pecas).concat(A.torre, A.praca, A.topo, A.pecasDosPostes, A.rua.filter(p => !p.folha));
       const soEscombros = Par.criarConsultaParedes(mundo.escombros);
       // a mesma lista que o server.js indexa em `montarSolo` (destruida)
       const servidor = Par.criarConsultaParedes(Par.paredesComCidadeDestruida(mundo));
-      assert.equal(Par.paredesComCidadeDestruida(mundo).filter(w => w.city || w.acabamento).length, 0, 'sobrou caixa urbana');
+      assert.equal(Par.paredesComCidadeDestruida(mundo).filter(w => w.city || (w.acabamento && !w.atracao)).length, 0, 'sobrou caixa urbana');
       let antes = 0, retas = 0; const noAr = [];
       for (const p of pecas) for (const [a, b] of retasDaPeca(p)) {
         retas++;
@@ -60,7 +60,7 @@ describe('cidade destruída: a tela e a bala do jogador', { skip: !CHROME && 'Ch
       const { LOTS } = await import('/js/citylayout.js');
       const lotes = LOTS.map((l, i) => Par.lote(l, i, cx, cz, gy));
       const A = Par.acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY: S.towerTopY, heightAt: MP.heightAt });   // a praça pousa no relevo
-      const pecas = A.predios.flatMap(p => p.pecas).concat(A.torre, A.praca, A.topo);
+      const pecas = A.predios.flatMap(p => p.pecas).concat(A.torre, A.praca, A.topo, A.pecasDosPostes, A.rua.filter(p => !p.folha));
       const visivel = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
       const varrer = () => {
         MP.scene.updateMatrixWorld(true);

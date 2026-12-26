@@ -967,17 +967,29 @@ const tambor = (r, h, x, y, z, cor, seg = 10) => ({ forma: 'cilindro', r, h, x, 
 const macica = p => Object.assign(p, { corpo: true });
 
 /* as caixas de bala de uma peça de acabamento. Cilindro vira a união de 5
-   caixas DENTRO do círculo (canto ≤ 1,003·r; falta no máximo 7 % do raio,
-   a 20° do eixo): cruz (0,97·r × 0,25·r), dois retângulos (0,87·r × 0,5·r) e
-   o quadrado inscrito. Caixa maior que o desenho é bala parando no ar — o
-   quadrado de lado 1,8·r no poste barrava, na diagonal, a reta que passava
-   2 cm FORA da haste desenhada (a retícula ficava branca com o inimigo à
-   vista, test/reticula-tela.test.js). */
+   caixas: cruz (0,97 × 0,25), dois retângulos (0,87 × 0,5) e o quadrado, com a
+   quina de cada uma no rumo dela EM CIMA do desenho — que não é o círculo: é o
+   prisma de `seg` lados do three (js/structures.js, trimCyl), com a face a
+   r·cos(π/seg) do centro. Caixa maior que o desenho é bala parando no ar: o
+   quadrado de lado 1,8·r no poste barrava a reta 2 cm FORA da haste (a retícula
+   ficava branca com o inimigo à vista, test/reticula-tela.test.js), e no raio do
+   vértice a quina passava 1,78 cm do tronco de 6 lados e 3,7 cm da caixa d'água
+   do telhado. No círculo inscrito nada sobrava, mas faltava a quina do prisma, e
+   a bala passava por ela. Assim falta no máximo 16 % do raio do prisma. */
 export const CILINDRO = [[0.97, 0.25], [0.25, 0.97], [0.87, 0.5], [0.5, 0.87], [Math.SQRT1_2, Math.SQRT1_2]];
+const RUMOS_DO_CILINDRO = CILINDRO.map(([fx, fz]) => Math.atan2(fz, fx));
+/* o raio do prisma de `seg` lados no rumo `a` (contado do +x): o three põe o 1º vértice no +z */
+function raioDoPrisma(r, seg, a) {
+  const s = 2 * Math.PI / seg, d = (((a - Math.PI / 2) % s) + s) % s;
+  return r * Math.cos(Math.PI / seg) / Math.cos(d - Math.PI / seg);
+}
 export function caixasDeBala(p) {
   if (p.forma === 'caixa') return [caixaDaPeca(p)];
   const y0 = p.y - p.h / 2, y1 = p.y + p.h / 2;
-  return CILINDRO.map(([fx, fz]) => ({ x0: p.x - p.r * fx, x1: p.x + p.r * fx, y0, y1, z0: p.z - p.r * fz, z1: p.z + p.r * fz }));
+  return RUMOS_DO_CILINDRO.map(a => {
+    const q = Math.min(...[a, Math.PI - a, -a, Math.PI + a].map(b => raioDoPrisma(p.r, p.seg, b))), fx = q * Math.cos(a), fz = q * Math.sin(a);
+    return { x0: p.x - fx, x1: p.x + fx, y0, y1, z0: p.z - fz, z1: p.z + fz };
+  });
 }
 
 /* O CHÃO DA CIDADE é o DESENHADO: asfalto (topo a 0,14 m da cota), canteiro (0,13), calçada
@@ -1030,11 +1042,54 @@ function frenteDoTerreo(L, gy) {
   if (terreo === 'saguao') {
     na(3.5, 2.6, 0.06, 0, 1.3, 0, 0x8a909a); na(2.8, 2.3, 0.05, 0, 1.15, 0.05, 0x14161a);
     na(5.2, 0.2, 1.5, 0, 2.85, 0, acento);
+    na(5.2, 0.5, 0.12, 0, 3.2, 1.38, acento);
+    out[out.length - 1].letreiro = { nome: lot.nome, face };
     return out;
   }
   na(larg - 0.5, 0.52, 0.14, 0, gfH - 0.42, 0, acento);
+  out[out.length - 1].letreiro = { nome: lot.nome, face };
   if (terreo === 'loja') for (const u of larg > 11 ? [-larg / 4 - 0.55, larg / 4 + 0.55] : [0])
     for (let k = 0; k < 3; k++) na(larg > 11 ? larg / 2 - 1.7 : larg - 1, 0.1, 0.36, u, gfH - 0.74 - k * 0.09, k * 0.36, k === 1 ? 0xe6dfcf : acento);
+  return out;
+}
+
+/* A RUA COM GENTE POR PERTO: ponto de ônibus, banca, árvores em canteiro,
+   lixeiras e carros cobertos por lona nos terrenos entre os prédios. Nada na
+   faixa de rolamento nem diante de porta (test/city-layout). Copa é folha: não
+   barra bala, como a das árvores do mapa. Carro sob a lona não se dirige, e não
+   parece que se dirige. */
+export const RUA_VIVA = Object.freeze({
+  arvores: [[-30.2, 35.6], [-6.2, 35.4], [16.2, 35.6], [-27.5, 16], [-34, 15.4], [35, -14], [-24.5, -30], [-6, -35], [52, 16], [35.4, -1.6]],
+  carros: [[-28.6, 5.6, 0x8d949b], [-28.6, 9.6, 0x6e7f8c], [41, -9.4, 0x9a9384], [41, -5.4, 0x7f8a80], [47.6, -9.4, 0x8d949b]],
+  lixeiras: [[-24, 36.2], [-7.4, 37.6], [-34.2, 8], [36.2, -16.6], [34.4, 14.6], [-2.4, -36.8]],
+  banca: [-4, 37.2], ponto: [-26, 34.9],
+});
+function ruaViva({ cx, cz, gy }) {
+  const out = [], P = p => out.push(macica(p));
+  for (const [x, z] of RUA_VIVA.arvores) {
+    const wx = cx + x, wz = cz + z;
+    P(acab(1.5, 0.9, 1.5, wx, gy + 0.05, wz, 0x8a8478)); P(acab(1.26, 0.04, 1.26, wx, gy + 0.51, wz, 0x4a3a28));
+    P(tambor(0.13, 2.6, wx, gy + 1.8, wz, 0x5a4632, 6));
+    const k = 1 + 0.16 * Math.sin(x * 3.1 + z);        // cada copa tem o seu tamanho
+    for (const [dx, dy, dz, r, cor] of [[0, 3.7, 0, 1.25, 0x4f7a35], [0.75, 3.2, 0.3, 0.8, 0x436b2e], [-0.6, 3.3, -0.45, 0.85, 0x5a8a3c]])
+      out.push({ forma: 'copa', folha: true, r: r * k, x: wx + dx, y: gy + dy, z: wz + dz, cor });
+  }
+  for (const [x, z, cor] of RUA_VIVA.carros) {
+    const wx = cx + x, wz = cz + z;
+    P(acab(4.3, 1.1, 1.86, wx, gy + 0.5, wz, cor)); P(acab(2.3, 0.5, 1.6, wx - 0.2, gy + 1.3, wz, cor));
+  }
+  for (const [x, z] of RUA_VIVA.lixeiras) { P(acab(0.56, 1.1, 0.56, cx + x, gy + 0.45, cz + z, 0x2f5a44)); P(acab(0.62, 0.08, 0.62, cx + x, gy + 1.04, cz + z, 0x23262b)); }
+  {
+    const wx = cx + RUA_VIVA.banca[0], wz = cz + RUA_VIVA.banca[1];
+    P(acab(2.8, 2.6, 1.9, wx, gy + 1.05, wz, 0x2f5d6e)); P(acab(3.3, 0.14, 2.5, wx, gy + 2.42, wz, 0x23414d));
+    P(acab(2.4, 0.9, 0.12, wx, gy + 1.55, wz - 0.98, 0xd8cfb8)); P(acab(2.6, 0.75, 0.4, wx, gy + 0.6, wz - 1.1, 0xb8a888));     // revistas e balcão
+  }
+  {
+    const wx = cx + RUA_VIVA.ponto[0], wz = cz + RUA_VIVA.ponto[1];
+    for (const s of [-1, 1]) P(acab(0.12, 2.6, 1.3, wx + s * 2.1, gy + 1.1, wz, 0x4a4e55));
+    P(acab(4.1, 2.0, 0.08, wx, gy + 1.3, wz + 0.62, 0x7f97a5)); P(acab(4.7, 0.12, 1.9, wx, gy + 2.46, wz - 0.1, 0x35393f));
+    P(acab(2.6, 0.1, 0.42, wx, gy + 0.5, wz + 0.3, 0x8a6a45)); P(acab(2.2, 0.5, 0.2, wx, gy + 0.2, wz + 0.32, 0x4a4e55));        // banco
+  }
   return out;
 }
 
@@ -1055,7 +1110,8 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
     // o térreo que se atravessa: a testeira da casa por cima de cada porta
     if (oco) for (const f of [face, CityInterior.oppositeFace(face)]) {
       const o = faceDaFachada(f, w, d);
-      pecas.push(o.axis === 'x' ? acab(w - 0.8, 0.6, 0.14, bx, gy + 3.75, bz + o.oz + o.nz * 0.07, lot.acento) : acab(0.14, 0.6, d - 0.8, bx + o.ox + o.nx * 0.07, gy + 3.75, bz, lot.acento));
+      const testeira = o.axis === 'x' ? acab(w - 0.8, 0.6, 0.14, bx, gy + 3.75, bz + o.oz + o.nz * 0.07, lot.acento) : acab(0.14, 0.6, d - 0.8, bx + o.ox + o.nx * 0.07, gy + 3.75, bz, lot.acento);
+      pecas.push(lot.nome ? Object.assign(testeira, { letreiro: { nome: lot.nome, face: f } }) : testeira);
     }
     // marquise do térreo que se atravessa
     if (oco && (arch === 'commerc' || arch === 'corner')) pecas.push(fo.axis === 'x'
@@ -1094,34 +1150,54 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
     return { tinta, pecas };
   });
 
-  // postes nas calçadas da avenida e da transversal (coordenadas locais da
-  // cidade); o que cairia dentro de um prédio não nasce: havia um na sala do lote 3
-  const eo = CityLayout.CITY_CONST.SIDEWALK_W + 0.5, plantas = CityLayout.LOTS.map(l => CityLayout.footprintRect(l));
-  const postes = [], poste = p => { if (!plantas.some(r => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1)) postes.push(p); };
+  /* postes nas calçadas da avenida e da transversal (coordenadas locais da
+     cidade), e um em cada esquina do cruzamento, com o semáforo. O que cairia
+     dentro de um prédio não nasce (havia um na sala do lote 3), nem o que o passo
+     de 13 m punha no meio de outra rua (6 dos 28), colado na parede ou na esquina. */
+  const eo = CityLayout.CITY_CONST.SIDEWALK_W + 0.5, plantas = CityLayout.LOTS.map(l => CityLayout.footprintRect(l)), postes = [];
+  const poste = (x, z, hx, hz, esquina = false, entrada = false) => {
+    if (plantas.some(r => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)) return;
+    if ([-0.4, 0.4].some(q => ['road', 'footprint'].includes(CityLayout.cityCategory(cx + x + q, cz + z)))) return;
+    if (postes.every(p => Math.hypot(p.x - x, p.z - z) > 6)) postes.push({ x, z, hx, hz, esquina, entrada });
+  };
   const nasCalcadas = r => {
     if (r.x1 - r.x0 > r.z1 - r.z0) {
-      for (let x = r.x0 + 4; x < r.x1 - 2; x += 13) {
-        poste({ x, z: r.z0 - eo, hz: 0.7, hx: 0 });
-        poste({ x, z: r.z1 + eo, hz: -0.7, hx: 0 });
-      }
+      for (let x = r.x0 + 4; x < r.x1 - 2; x += 13) { poste(x, r.z0 - eo, 0, 1); poste(x, r.z1 + eo, 0, -1); }
     } else {
-      for (let z = r.z0 + 4; z < r.z1 - 2; z += 13) {
-        poste({ x: r.x0 - eo, z, hx: 0.7, hz: 0 });
-        poste({ x: r.x1 + eo, z, hx: -0.7, hz: 0 });
-      }
+      for (let z = r.z0 + 4; z < r.z1 - 2; z += 13) { poste(r.x0 - eo, z, 1, 0); poste(r.x1 + eo, z, -1, 0); }
     }
   };
-  nasCalcadas(CityLayout.ROADS[0]); nasCalcadas(CityLayout.ROADS[1]);
-  const pecasDosPostes = [];
+  const [avenida, transversal] = CityLayout.ROADS;
+  for (const s of [-1, 1]) for (const t of [-1, 1])
+    poste(s < 0 ? transversal.x0 - eo : transversal.x1 + eo, t < 0 ? avenida.z0 - eo : avenida.z1 + eo, 0, -t, true);
+  nasCalcadas(avenida); nasCalcadas(transversal);
+  // as duas entradas (js/citylayout.js): o chão ali já é relevo, e o pé desce mais
+  for (const p of CityLayout.POSTES_DAS_ENTRADAS) poste(p.x, p.z, p.hx, 0, false, true);
+  const pecasDosPostes = [], luzes = [];
+  /* luz desenhada (malha das luminárias): só aparência, sempre colada numa peça que barra bala */
+  const luz = (w, h, d, x, y, z, cor) => luzes.push({ w, h, d, x, y, z, cor });
   for (const L of postes) {
-    const wx = cx + L.x, wz = cz + L.z;
-    /* haste: cilindro de 6 lados que afina de 0,13 (pé) a 0,10 (topo). Duas
-       metades, cada uma no raio efetivo do hexágono dela (média entre a face,
-       0,87·r, e o vértice) — só a bala usa isto; o desenho é o do structures.js */
-    pecasDosPostes.push(macica(tambor(0.114, 2.1, wx, gy + 1.05, wz, 0x3a3e44, 6)));
-    pecasDosPostes.push(macica(tambor(0.100, 2.1, wx, gy + 3.15, wz, 0x3a3e44, 6)));
-    pecasDosPostes.push(acab(0.5, 0.22, 0.9, wx + L.hx, gy + 4.15, wz + L.hz, 0x2a2d33)); // luminária
+    const wx = cx + L.x, wz = cz + L.z, P = p => pecasDosPostes.push(p);
+    const fundo = L.entrada ? 0.5 : 0;
+    P(macica(acab(0.34, 0.5 + fundo, 0.34, wx, gy + 0.25 - fundo / 2, wz, 0x4a4e55)));
+    P(macica(tambor(0.1, 2.8, wx, gy + 1.9, wz, 0x3a3e44, 8)));
+    P(tambor(0.075, 2.5, wx, gy + 4.55, wz, 0x3a3e44, 8));
+    P(acab(0.08 + 1.4 * Math.abs(L.hx), 0.08, 0.08 + 1.4 * Math.abs(L.hz), wx + 0.7 * L.hx, gy + 5.74, wz + 0.7 * L.hz, 0x3a3e44));     // braço
+    L.foco = { x: wx + 1.4 * L.hx, z: wz + 1.4 * L.hz };
+    P(acab(0.28 + 0.5 * Math.abs(L.hx), 0.13, 0.28 + 0.5 * Math.abs(L.hz), L.foco.x, gy + 5.68, L.foco.z, 0x565b63));             // luminária
+    luz(0.2 + 0.46 * Math.abs(L.hx), 0.05, 0.2 + 0.46 * Math.abs(L.hz), L.foco.x, gy + 5.6, L.foco.z, 0xffd08a);
+    if (!L.esquina) continue;
+    /* o semáforo: uma caixa para cada rua. Verde na avenida, vermelho na transversal */
+    const sx = Math.sign(L.x - (transversal.x0 + transversal.x1) / 2), sz = Math.sign(L.z - (avenida.z0 + avenida.z1) / 2);
+    P(acab(0.24, 0.92, 0.32, wx + sx * 0.23, gy + 3.1, wz, 0x23262b));
+    P(acab(0.32, 0.92, 0.24, wx, gy + 3.1, wz + sz * 0.23, 0x23262b));
+    [[0.29, 0xff3526, 0x3a0d0a], [0, 0x3a2a08, 0x3a2a08], [-0.29, 0x0a2a14, 0x2cff7a]].forEach(([dy, transv, aven]) => {
+      luz(0.03, 0.19, 0.19, wx + sx * 0.355, gy + 3.1 + dy, wz, aven);
+      luz(0.19, 0.19, 0.03, wx, gy + 3.1 + dy, wz + sz * 0.355, transv);
+    });
   }
+
+  const rua = ruaViva({ cx, cz, gy });
 
   // mobiliário da praça
   const praca = [
@@ -1182,10 +1258,11 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
   const bala = (p, nome) => { for (const b of caixasDeBala(p)) solidos.push(Object.assign(b, p.corpo ? { city: true, acabamento: nome } : { city: true, noCollide: true, acabamento: nome })); };
   predios.forEach((pr, i) => pr.pecas.forEach(p => bala(p, `lote#${lotes[i].idx}`)));
   pecasDosPostes.forEach(p => bala(p, 'poste'));
+  rua.forEach(p => { if (!p.folha) bala(p, 'rua'); });
   praca.forEach(p => bala(p, 'praça'));
   torre.forEach(p => bala(p, 'torre'));
   topo.forEach(p => bala(p, 'torre/topo'));
-  return { predios, postes, praca, torre, topo, solidos };
+  return { predios, postes, pecasDosPostes, luzes, rua, praca, torre, topo, solidos };
 }
 
 /* ================================================================

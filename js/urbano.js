@@ -177,11 +177,15 @@ export function uvDeFachada(g, ox, oz, gy, pele = 'concreto', frente = null) {
 const VARY = 'varying vec3 vUrb; varying vec3 vUrbN;';
 /* o piso da quadra segue o relevo e não a cota da rua: quem é piso vem marcado no U */
 export const U_PISO = 9;
+/* ... e quem é folha: nem piso nem parede */
+export const U_FOLHA = 17;
 const L = `${LADO_RUIDO}.0`;
 
 /* RUA E CONCRETO. Quem é o quê sai da altura, da face e do tom da peça. */
 const RUA = `
-{
+if ( vPiso > 1.5 ) {
+	diffuseColor.rgb *= ( 0.55 + 0.9 * texture2D( uSolo, ( vUrb.xz + vUrb.yy ) * ( 9.0 / ${L} ) ).r ) * ( 0.75 + 0.35 * vUrbN.y );
+} else {
 	float grao = texture2D( uSolo, ( abs( vUrbN.y ) > 0.5 ? vUrb.xz : vec2( vUrb.x + vUrb.z, vUrb.y ) ) * ( 23.0 / ${L} ) ).r;
 	float tom = max( diffuseColor.r, diffuseColor.b );
 	if ( vUrbN.y > 0.5 ) {
@@ -241,10 +245,87 @@ if ( vidro > 0.02 ) {
 	#endif
 } else totalEmissiveRadiance = vec3( 0.0 );`;
 
+/* A LUZ DOS POSTES E DAS VITRINES, pintada: um mapa de quanta luz chega em cada
+   ponto do chão da cidade e das entradas (160 m, 0,6 m por ponto). O asfalto da avenida à
+   noite era preto. `quanto()` diz de 0 a 1 o quão noite é. */
+const LADO_MANCHA = 256, MANCHA_M = 160, FORCA_MANCHA = 2.8;
+/* UMA luz para os quatro materiais (fachada, acabamento, relevo e estrada). Relevo e estrada
+   nascem antes da cidade: levam estes uniforms vazios em `mat.uniforms`, e o manchasDeLuz os
+   preenche antes do menu, que é quando o aquecimento acha a textura neles. */
+let noite = () => 0;
+const LUZ_DA_RUA = { uMancha: { value: null }, uCentro: { value: { x: 0, y: 0 } }, uNoite: { get value() { return noite() * FORCA_MANCHA; } } };
+export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento, lojas = [] }, quanto) {
+  const n = LADO_MANCHA, soma = new Float32Array(n * n * 3), passo = MANCHA_M / n;
+  const acende = (raio, x0, x1, z0, z1, [r, g, b], luz) => {
+    const i0 = Math.max(0, Math.floor((x0 - raio) / passo + n / 2)), i1 = Math.min(n - 1, Math.ceil((x1 + raio) / passo + n / 2));
+    const j0 = Math.max(0, Math.floor((z0 - raio) / passo + n / 2)), j1 = Math.min(n - 1, Math.ceil((z1 + raio) / passo + n / 2));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const x = (i + 0.5 - n / 2) * passo, z = (j + 0.5 - n / 2) * passo, k = (j * n + i) * 3;
+      const v = luz(Math.hypot(x - Math.min(x1, Math.max(x0, x)), z - Math.min(z1, Math.max(z0, z))), x, z);
+      soma[k] += r * v; soma[k + 1] += g * v; soma[k + 2] += b * v;
+    }
+  };
+  // poste: lâmpada a 5,6 m, a conta do cosseno, e zero a 12 m
+  for (const p of acabamento.postes) {
+    const x = p.foco.x - cx, z = p.foco.z - cz;
+    acende(12, x, x, z, z, [1, 0.74, 0.42], d => (1 + (d / 5.6) ** 2) ** -2 * Math.max(0, 1 - (d / 12) ** 2));
+  }
+  // vitrine: uma faixa na frente da loja (as quatro mobiliadas, js/mobilia-cidade.js, também)
+  const mobiliadas = new Set(lojas.map(l => l.idx));
+  for (const { lot, idx, bx, bz, d } of lotes) {
+    if (lot.terreo !== 'loja' && !mobiliadas.has(idx)) continue;
+    const [nx, nz] = { N: [0, -1], S: [0, 1], E: [1, 0], O: [-1, 0] }[lot.face], x = bx - cx + nx * lot.w / 2, z = bz - cz + nz * d / 2;
+    const u = (nx ? d : lot.w) / 2 - 1;
+    acende(5, x - (nz ? u : 0), x + (nz ? u : 0), z - (nx ? u : 0), z + (nx ? u : 0), [0.8, 0.66, 0.42],
+      (r, px, pz) => ((px - x) * nx + (pz - z) * nz > -0.6 ? 0.8 * Math.max(0, 1 - r / 5) ** 2 : 0));
+  }
+  // a Torre (18 × 18 no centro): o saguão é de vidro nos quatro lados e fica aceso; sem isto a praça era preta ao pé dele
+  acende(15, -9, 9, -9, 9, [0.92, 0.76, 0.5], (r, x, z) => (Math.max(Math.abs(x), Math.abs(z)) > 8.6 ? 1.15 * Math.max(0, 1 - r / 15) ** 2 : 0));
+  const px = new Uint8Array(n * n * 4);
+  for (let i = 0; i < n * n; i++) { for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.min(255, Math.round(soma[i * 3 + c] * 200)); px[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(px, n, n, THREE.RGBAFormat);
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  LUZ_DA_RUA.uMancha.value = t; LUZ_DA_RUA.uCentro.value = new THREE.Vector2(cx, cz); noite = quanto;
+  return LUZ_DA_RUA;
+}
+const DECL_MANCHA = 'uniform sampler2D uMancha; uniform vec2 uCentro; uniform float uNoite;';
+const chega = xz => `texture2D( uMancha, ( ${xz} - uCentro ) / ${MANCHA_M}.0 + 0.5 ).rgb`;
+/* o que o chão devolve além da cor dele: visto de raspão, o asfalto brilha debaixo do
+   poste. Só com a cor (2 %), a avenida ficava a 8 de 255 ao lado da calçada a 72. */
+const RASANTE = '0.05';
+/* a mesma luz no chão que não é da cidade e chega até ela: a estrada (js/estradadesenho.js)
+   e o relevo (game.js). Chame com o material pronto (depois do onBeforeCompile dele).
+   `xz` = varying da posição no mundo */
+export function manchaNoChao(mat, xz) {
+  Object.assign(mat.uniforms || (mat.uniforms = {}), LUZ_DA_RUA);
+  const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey.bind(mat);
+  mat.onBeforeCompile = function (sh, r) {
+    antes.call(this, sh, r);
+    Object.assign(sh.uniforms, LUZ_DA_RUA);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\n${DECL_MANCHA}`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if ( uNoite > 0.01 && all( lessThan( abs( ${xz} - uCentro ), vec2( ${MANCHA_M / 2}.0 ) ) ) ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * ${chega(xz)} * uNoite;`);
+  };
+  mat.customProgramCacheKey = () => `${chave()}|mancha`;
+  mat.needsUpdate = true;
+  return mat;
+}
+/* a parede recebe o que chega ao chão um palmo à frente dela, e menos com a altura */
+const MANCHA = `
+if ( uNoite > 0.01 ) {
+	float alto = vUrb.y - uChao;
+	if ( alto < 5.4 ) {
+		vec3 chega = ${chega('vUrb.xz + vUrbN.xz * 0.7')};
+		totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} * step( 0.5, vUrbN.y ) ) * chega * ( uNoite * ( vUrbN.y > 0.5 ? 1.0 : 0.6 * smoothstep( -0.2, 0.0, vUrbN.y + 0.1 ) ) * ( 1.0 - smoothstep( 3.2, 5.4, alto ) ) );
+	}
+}`;
+
 /* Chame DEPOIS do csmMat (o CSM instala o onBeforeCompile dele) e dentro de
    `noSeed`. `gy` é a cota da rua. */
 export function peleUrbana(THREE, mat, { gy, fachada = false }) {
-  const u = mat.uniforms = { uSolo: { value: ruidoDoSolo(THREE) }, uChao: { value: gy } };   // em `uniforms`, o aquecimento do menu acha as texturas
+  const u = mat.uniforms = { uSolo: { value: ruidoDoSolo(THREE) }, uChao: { value: gy }, ...LUZ_DA_RUA };   // em `uniforms`, o aquecimento do menu acha as texturas
   if (fachada) u.uTelhas = { value: telhasDeFachada(THREE) };
   const doCsm = mat.onBeforeCompile;
   mat.onBeforeCompile = function (sh, r) {
@@ -252,11 +333,12 @@ export function peleUrbana(THREE, mat, { gy, fachada = false }) {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VARY}${fachada ? '' : ' varying float vPiso;'}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvUrb = position; vUrbN = normal;${fachada ? '' : ` vPiso = step( ${U_PISO - 1}.0, uv.x );`}`);
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvUrb = position; vUrbN = normal;${fachada ? '' : ` vPiso = step( ${U_PISO - 1}.0, uv.x ) + step( ${U_FOLHA - 1}.0, uv.x );`}`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${VARY} uniform sampler2D uSolo; uniform float uChao; ${fachada ? 'uniform highp sampler2DArray uTelhas;' : 'varying float vPiso;'}`)
+      .replace('#include <common>', `#include <common>\n${VARY} uniform sampler2D uSolo; uniform float uChao; ${DECL_MANCHA} ${fachada ? 'uniform highp sampler2DArray uTelhas;' : 'varying float vPiso;'}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${fachada ? PAREDE : RUA}`);
-    if (fachada) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '').replace('#include <emissivemap_fragment>', VIDRO);
+    if (fachada) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', (fachada ? VIDRO : '') + MANCHA);
   };
   const chave = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => `${chave()}|urbano${fachada ? 'F' : 'R'}`;

@@ -23,7 +23,7 @@ import { pistaDoRelevo } from './estrada.js';
 import { pisoDaPonte, paradasDe, moveisDe } from './paradas.js';
 import { montadaDe } from './favela.js';
 import { desenharFavela } from './faveladesenho.js';
-import { peleUrbana, mapaVazio, uvDeFachada, U_PISO } from './urbano.js';
+import { peleUrbana, mapaVazio, uvDeFachada, manchasDeLuz, U_PISO, U_FOLHA } from './urbano.js';
 import { CFG } from './config.js';
 import { pularEscondido } from './matrizes.js';
 
@@ -259,6 +259,9 @@ function criarEstruturas(deps, noSeed) {
   // vertexColors: tint por prédio multiplica o map (variação de cor, 1 draw call).
   // `emissiveIntensity` é o quanto as janelas acesas brilham (js/env.js).
   const cityGY = mundo.cidade.gy;
+  /* a luz dos postes e das vitrines no chão e no pé das paredes: PINTADA (uma
+     textura por cima da cidade), acende com as janelas. Nenhuma luz de verdade. */
+  manchasDeLuz(THREE, mundo.cidade, () => (cityMesh.visible ? Math.min(1, Math.max(0, (cityMat.emissiveIntensity - 0.12) / 1.6)) : 0));   // derrubada, a cidade apaga
   const cityMat = peleUrbana(THREE, csmMat(new THREE.MeshStandardMaterial({
     map: mapaVazio(THREE), emissive: 0xffffff, emissiveIntensity: 0.25,
     roughness: 0.75, metalness: 0.1, vertexColors: true })), { gy: cityGY, fachada: true });   // metal ≤ 0,1: caminho fosco (js/luzpontual.js)
@@ -266,12 +269,13 @@ function criarEstruturas(deps, noSeed) {
   const cityTrimGeos = [];        // detalhes urbanos vertex-color (some no evento)
   const cityInteriorGeos = [];    // INTERIOR da Torre Nexus (lajes/escada/corrimãos/pilares):
   const cityInteriorLampGeos = []; // luminárias emissivas do interior (mesh própria)
-  const LUZ_FRIA = 0xcfe9ff, LUZ_DO_POSTE = 0xb89c63;   // a do poste brilha menos que a de sala
+  const LUZ_FRIA = 0xcfe9ff;
   const cityInteriorSignGeos = []; // numeração dos andares (atlas em CanvasTexture)
   let cityInteriorSignTex;         // textura-atlas dos números (setada na geração da torre)
-  /* o atlas das placas tem duas faixas: em cima (64 px) os números dos andares, as luzes de
-     rack e a baliza; embaixo, uma fileira de 48 px por loja dos térreos (js/mobilia-cidade.js) */
-  const ATLAS_H = 256, FAIXA_LOJA = 48;
+  /* o atlas das placas tem três faixas: em cima (64 px) os números dos andares, as luzes de
+     rack e a baliza; no meio, uma fileira de 48 px por loja dos térreos (js/mobilia-cidade.js);
+     embaixo, os letreiros dos outros prédios, dois por fileira de 64 px (até 8) */
+  const FAIXA_LOJA = 48, FAIXA_NOMES = 64 + FAIXA_LOJA * CityInterior.HOLLOW_LOTS.length, ATLAS_H = FAIXA_NOMES + 4 * 64;
   const faixaDosNumeros = v => 1 - (1 - v) * 64 / ATLAS_H;
   const LOJAS = mundo.cidade.lojas || [];
   const NORMAL_DA_FACE = { N: [0, -1], S: [0, 1], E: [1, 0], O: [-1, 0] };
@@ -519,19 +523,21 @@ function criarEstruturas(deps, noSeed) {
     chestSpots.push({ x: cx + 21.5, z: cz + 18 });
 
     /* ---------- PROPS urbanos (postes instanciados + mobiliário) ---------- */
-    const lampPos = Acab.postes;   // js/paredes.js (e as caixas de bala deles)
-    const NL = lampPos.length;
-    // haste no acabamento e lâmpada na malha das luminárias: dois comandos a menos por olho
-    for (let i = 0; i < NL; i++) {
-      const L = lampPos[i], wx = cx + L.x, wz = cz + L.z;
-      const haste = new THREE.CylinderGeometry(0.1, 0.13, 4.2, 6);
-      haste.translate(wx, gy + 2.1, wz);
-      paintGeometry(haste, _sc.setHex(0x3a3e44));
-      cityTrimGeos.push(haste);
-      const lampada = new THREE.BoxGeometry(0.5, 0.22, 0.9);
-      lampada.translate(wx + L.hx, gy + 4.15, wz + L.hz);
-      paintGeometry(lampada, _sc.setHex(LUZ_DO_POSTE));
-      cityInteriorLampGeos.push(lampada);
+    // tudo no acabamento, e as lâmpadas na malha das luminárias: nenhum comando novo
+    Acab.pecasDosPostes.forEach(desenhar);
+    for (const l of Acab.luzes) {
+      const g = new THREE.BoxGeometry(l.w, l.h, l.d);
+      g.translate(l.x, l.y, l.z);
+      paintGeometry(g, _sc.setHex(l.cor));
+      cityInteriorLampGeos.push(g);
+    }
+    for (const p of Acab.rua) {
+      if (p.forma !== 'copa') { desenhar(p); continue; }
+      const g = new THREE.SphereGeometry(p.r, 7, 5);
+      g.scale(1, 0.82, 1); g.rotateY(p.x); g.translate(p.x, p.y, p.z);
+      g.attributes.uv.array.fill(U_FOLHA);
+      paintGeometry(g, _sc.setHex(p.cor));
+      cityTrimGeos.push(g);
     }
     // mobiliário da praça (trim: some no evento junto com os prédios)
     Acab.praca.forEach(desenhar);   // bancos, floreira, hidrante, lixeira
@@ -643,6 +649,7 @@ function criarEstruturas(deps, noSeed) {
     iBox(4.9, panelH - fh, 0.08, 0, gy + fh + (panelH - fh) / 2, HALF - 0.08, panelC); // sul, acima da porta
     // o piso do saguão e a soleira são lajes das ops (js/paredes.js); os 4 pilares também
     // numeração dos andares: 1 atlas em CanvasTexture (planos mesclados = 1 draw call)
+    // e, na faixa de baixo, os letreiros dos prédios sem loja mobiliada (js/paredes.js, frenteDoTerreo)
     const signCv = document.createElement('canvas'); signCv.width = 64 * (NF + 2); signCv.height = ATLAS_H;
     const sctx = signCv.getContext('2d');
     sctx.fillStyle = '#0b0e13'; sctx.fillRect(0, 0, signCv.width, signCv.height);
@@ -652,7 +659,7 @@ function criarEstruturas(deps, noSeed) {
       for (let y = 3; y < 62; y += 5) for (let x = 4; x < 60; x += 6) if (r() < 0.55) { sctx.fillStyle = ['#35e07a', '#35e07a', '#4fb8ff', '#ffb23e'][(r() * 4) | 0]; sctx.fillRect(NF * 64 + x, y, 3, 2); }
       sctx.fillStyle = '#ffb23e'; sctx.fillRect((NF + 1) * 64, 0, 64, 64); }              // baliza
     letreirosDasLojas(sctx, signCv.width);
-    cityInteriorSignTex = new THREE.CanvasTexture(signCv); cityInteriorSignTex.colorSpace = THREE.SRGBColorSpace;
+    cityInteriorSignTex = new THREE.CanvasTexture(signCv); cityInteriorSignTex.colorSpace = THREE.SRGBColorSpace; cityInteriorSignTex.anisotropy = 4;
     const floorSign = ({ andar: f, x, y, z }) => {                  // placa do andar f, olhando pro leste (+x)
       const g = new THREE.PlaneGeometry(0.9, 0.9);
       const u = g.attributes.uv, c0 = (f - 1) / (NF + 2), c1 = f / (NF + 2);
@@ -660,6 +667,32 @@ function criarEstruturas(deps, noSeed) {
       g.rotateY(Math.PI / 2); g.translate(cx + x, y, cz + z);
       cityInteriorSignGeos.push(g);
     };
+    /* um letreiro ou placa: `q` é o retângulo dele no atlas (px), virado para a face */
+    const VIRA = { S: 0, E: Math.PI / 2, N: Math.PI, O: -Math.PI / 2 };
+    const cartaz = (q, w, h, x, y, z, face) => {
+      const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv;
+      for (let i = 0; i < u.count; i++) u.setXY(i, (q.x + u.getX(i) * q.w) / signCv.width, 1 - (q.y + (1 - u.getY(i)) * q.h) / ATLAS_H);
+      g.rotateY(VIRA[face]); g.translate(x, y, z);
+      cityInteriorSignGeos.push(g);
+    };
+    const nomesNoAtlas = new Map();
+    const letreiroDe = (nome, fundo, tinta) => {
+      if (nomesNoAtlas.has(nome)) return nomesNoAtlas.get(nome);
+      const i = nomesNoAtlas.size, q = { x: (i % 2) * signCv.width / 2, y: FAIXA_NOMES + (i >> 1) * 64, w: signCv.width / 2, h: 64 };
+      sctx.fillStyle = fundo; sctx.fillRect(q.x, q.y, q.w, q.h);
+      sctx.fillStyle = tinta; sctx.font = 'bold 46px sans-serif';
+      sctx.fillText(nome, q.x + q.w / 2, q.y + 35, q.w - 24);
+      nomesNoAtlas.set(nome, q);
+      return q;
+    };
+    for (const pr of Acab.predios) for (const p of pr.pecas) {
+      if (!p.letreiro) continue;
+      const { nome, face } = p.letreiro, deX = face === 'N' || face === 'S', s = face === 'S' || face === 'E' ? 1 : -1;
+      const q = letreiroDe(nome, '#' + p.cor.toString(16).padStart(6, '0'), '#fff4d8');
+      const h = p.h - 0.08, w = Math.min((deX ? p.w : p.d) - 0.3, h * q.w / q.h);
+      cartaz(q, w, h,
+        p.x + (deX ? 0 : s * (p.w / 2 + 0.012)), p.y, p.z + (deX ? s * (p.d / 2 + 0.012) : 0), face);
+    }
     // pilares, andares, escada, luzes e numeração — na ordem de js/paredes.js
     const desenhaOp = {
       pilar: op => iBox(0.5, panelH, 0.5, op.px, panelY, op.pz, 0x6b7079), // pilar visual (full-height)
