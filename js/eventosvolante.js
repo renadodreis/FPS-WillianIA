@@ -24,7 +24,9 @@ export const BLOQUEIO = Object.freeze({
   /* m antes dele de onde a madeira se vê, da faixa (1,9 m do eixo, olho a 1,2 m): só de 110 m,
      uma lombada a escondia de 80 a 30 e ela aparecia em cima do carro */
   VE_DE: [110, 80, 55, 30], FAIXA: 1.9, OLHO: 1.2,
-  LIVRE: 25,                                         // m em volta sem carro parado, civil ou robô
+  /* m de cada peça (madeira, caminhões, gente, desvio) até carro parado, civil, robô, carro
+     abandonado ou ponto de ônibus da beira da pista: 22 de 45 nasciam a menos de 20 m de um */
+  LIVRE: 20,
   LADO: 2.35, LARGO: 4.4, ALTO: 1.12,                // a madeira: m à direita do eixo, largura e altura
   SOLDADOS: 3, PREMIO: [60, 95, 130], PASSOU: 110, ESPERA_S: 120, CARGA: 3.4,
 });
@@ -77,8 +79,8 @@ export function criarEventosDoVolante(T) {
         if (![atras, em(6, -8), em(12, -8), ...postos].every(p => andavel(p.x, p.z, 1))) continue;
         const alvo = em(0, BLOQUEIO.LADO), ya = heightAt(alvo.x, alvo.z) + 0.9;
         if (!BLOQUEIO.VE_DE.every(u => { const de = em(-u, BLOQUEIO.FAIXA); return linhaDeVista(de.x, heightAt(de.x, de.z) + BLOQUEIO.OLHO, de.z, alvo.x, ya, alvo.z); })) continue;
-        const meio = em(5, -2);
-        if (estorvo(meio.x, meio.z, BLOQUEIO.LIVRE)) continue;
+        const pecas = [alvo, em(0, BLOQUEIO.LADO + BLOQUEIO.LARGO / 2), em(0, -3.3), atras, ...postos, em(-16, 7.4), em(16, 7.4)];
+        if (pecas.some(p => estorvo(p.x, p.z, BLOQUEIO.LIVRE) || Estrada.avulsos.some(a => Math.hypot(a.x - p.x, a.z - p.z) < BLOQUEIO.LIVRE))) continue;
         if (![em(0, -3.3), atras, alvo, ...postos].every(p => some(p.x, heightAt(p.x, p.z), p.z, 2.2, 130))) continue;
         const ev = novo('bloqueio', atras.x, atras.z, { cx: alvo.x, cz: alvo.z, tx: c.tx, tz: c.tz, s, dir: eu.dir, furou: false, passou: false, limpou: false, avisou: false });
         const cruz = em(0, -3.3), g = 0.2;                      // atravessado, com a frente um pouco virada para quem vem

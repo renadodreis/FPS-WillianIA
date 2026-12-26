@@ -158,19 +158,23 @@ async function lugaresDoBloqueio(sementes) {
         }
         return false;
       });
-      const c = em(0, 0), pecas = [c, em(9, -8), em(16, -10), em(4, -10.5)];
-      out.push({ semente, sentido, s: Math.round(ev.s), oculto, serra: M.E.serra(c.x, c.z), morro: !!(hA.favela && hA.favela.dentro(c.x, c.z, 60)), cidade: pecas.some(p => CL.cityCategory(p.x, p.z)) });
+      /* as peças pelo que o evento pôs no mundo: a madeira, os caminhões, a gente; e o desvio */
+      const c = em(0, 0), C = M.Ev.cena, pecas = [C.barreira, ...C.carros.filter(k => k.on).map(k => k.position), ...ev.gente.map(e => e.group.position), em(-16, 7.4), em(16, 7.4)];
+      /* o carro abandonado e o ponto de ônibus da beira da pista (Estrada.avulsos): o desenho, não a colisão */
+      const avulso = Math.min(...M.E.avulsos.map(a => Math.min(...pecas.map(p => Math.hypot(a.x - p.x, a.z - p.z)))));
+      out.push({ semente, sentido, s: Math.round(ev.s), oculto, serra: M.E.serra(c.x, c.z), morro: !!(hA.favela && hA.favela.dentro(c.x, c.z, 60)), cidade: pecas.some(p => CL.cityCategory(p.x, p.z)), avulso: Math.round(avulso) });
     }
   }
   return out;
 }
-test('bloqueio: de 110 m até 30 m quem vem na faixa vê a madeira; nunca na serra, no morro ou na cidade', async t => {
+test('bloqueio: de 110 m até 30 m quem vem na faixa vê a madeira; nunca na serra, no morro, na cidade ou junto de carro abandonado', async t => {
   const L = await lugaresDoBloqueio([424242, 777, 1, 31337]);
-  t.diagnostic(`${L.length} bloqueios: ${L.map(l => `${l.semente}/${l.sentido}@${l.s}${l.oculto.length ? ' oculto ' + l.oculto : ''}`).join(', ')}`);
+  t.diagnostic(`${L.length} bloqueios: ${L.map(l => `${l.semente}/${l.sentido}@${l.s}${l.oculto.length ? ' oculto ' + l.oculto : ''}${l.avulso <= 20 ? ' avulso a ' + l.avulso : ''}`).join(', ')}`);
   assert.ok(L.length >= 30, `cenário: só ${L.length} bloqueios`);
   for (const l of L) {
     assert.deepEqual(l.oculto, [], `${l.semente}/${l.sentido} em s ${l.s}: escondido a ${l.oculto} m`);
     assert.ok(l.serra < 3 && !l.morro && !l.cidade, JSON.stringify(l));
+    assert.ok(l.avulso > 20, `${l.semente}/${l.sentido} em s ${l.s}: carro abandonado ou ponto de ônibus a ${l.avulso} m`);
   }
 });
 
@@ -185,7 +189,7 @@ test('bloqueio: não nasce em cima de carro parado, de civil nem de robô da pat
     if (como === 'carro') M.carros.push(coisa); else M.extra.gente = [coisa];
     ev = M.Ev.comecar('bloqueio');
     r.push(`${como}: ${ev ? longe(ali, ev).toFixed(0) + ' m' : 'nenhum'}`);
-    assert.ok(!ev || longe(ali, ev) > 25, `${como}: o bloqueio nasceu a ${ev && longe(ali, ev).toFixed(1)} m dele`);
+    assert.ok(!ev || longe(ali, ev) > 20, `${como}: o bloqueio nasceu a ${ev && longe(ali, ev).toFixed(1)} m dele`);
     void P;
   }
   t.diagnostic(r.join(', '));
