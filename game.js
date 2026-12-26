@@ -750,7 +750,11 @@ AQUECER.pos[2].estreiam = AQUECER.vr[2].estreiam = () => scene.getObjectByName('
    computador) as contagens da sessão saem ainda no menu do monitor. Celular não: o Chrome dele
    diz que suporta VR por causa do Cardboard, e pagaria por uma sessão que não vem. */
 let vrAVista = false, doMenuComVr = null;
-XR.isSupported().then(ok => { vrAVista = !!ok && (XR.env.device || !__mobile); }).catch(() => {});
+const foraDaCena = [];   // entregues antes de se saber se há headset
+XR.isSupported().then(ok => {
+  vrAVista = !!ok && (XR.env.device || !__mobile);
+  for (const raiz of foraDaCena.splice(0)) if (vrAVista) prewarm.entregar(LoteCena.familias(raiz), true);
+}).catch(() => {});
 /* 1×1 com a chave do programa do headset: o ensaio e a prova de js/prewarm.js desenham nele.
    Só nasce com headset à mão */
 function comMiniatura() {
@@ -782,11 +786,12 @@ function prepararSessao(ms) {
   if (grama) prewarm.entregar(grama, true);
   else for (const malha of LoteCena.preparar(ms)) prewarm.entregar(malha, true);
 }
-/* o que a partida do BR traz e ainda não está em cena (a nave, br-game.js): no headset o lote
-   dela forma família nova, e o programa dessa família compilava no quadro */
+/* o que a partida traz e ainda não está em cena (a nave, br-game.js; os mísseis, city-destruction-client.js):
+   no headset o lote de cada um forma família nova, e o programa dessa família compilava no quadro */
 function aquecerForaDaCena(raiz) {
   prewarm.entregar(raiz);
   if (XR.presenting || vrAVista) prewarm.entregar(LoteCena.familias(raiz), true);
+  else foraDaCena.push(raiz);
 }
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */

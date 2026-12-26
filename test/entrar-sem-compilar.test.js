@@ -14,13 +14,14 @@
    barra dele), becos, lajes e móveis, o fuzil de ouro, civis e a patrulha, avisos,
    os veículos (com a linha da vida), tiro, estojos, granada e a queda da cidade.
    No BR, da sala ao chão; e o boneco da sala para de ser desenhado no headset.
-   Portas 28492 e 28494.
+   E quem entra em VR assim que a página abre, como no Quest: quem aquece é o menu do headset.
+   Portas 28492, 28494 e 28571.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness.js');
-const { runtimeEmulado } = require('./helpers/iwer.js');
+const { runtimeEmulado, bootEmVR } = require('./helpers/iwer.js');
 const { io } = require('socket.io-client');
 
 /* entra antes de qualquer script: conta na API da placa, não no three */
@@ -200,5 +201,38 @@ describe('a partida do BR em VR, da sala ao chão, sem compilar nada', { skip: !
     assert.equal(previaNoVr, 0, `${previaNoVr} desenhos do boneco da sala em 1,5 s de headset`);
   });
   it('da contagem ao chão não compila programa', () => assert.deepEqual(nasceu(o, ['fase'], 'prog'), []));
+  it('sem erro de página', () => assert.deepEqual(h.pageErrors, []));
+});
+
+/* No Quest quase ninguém espera no monitor. O lote dos mísseis nascia dentro da sessão, sem passar
+   pelo aquecimento, e a queda da cidade parava a imagem para ligar 2 programas. No aparelho a resposta
+   "há headset?" também demora: aqui ela chega depois de o jogo ter montado tudo. */
+const RESPONDE_TARDE = `(() => { const x = navigator.xr, ve = x.isSessionSupported.bind(x);
+  x.isSessionSupported = async m => { while (!(window.__game && window.__CityDestruction)) await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, 1500)); window.__respondeu = (window.__respondeu || 0) + 1; return ve(m); }; })();`;
+describe('VR logo ao abrir a página: a cidade cai sem compilar nada', { skip: !CHROME && 'Chrome não encontrado', timeout: 200000 }, () => {
+  let h, r;
+  before(async () => {
+    h = await bootEmVR(bootGame, { port: 28571, emJogo: false, online: false, initScripts: [CONTADOR, RESPONDE_TARDE] });
+    r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, T = MP.THREE, P = MP.player, dev = window.__xrEmulado, zz = window.__A.espera, s = {}; window.__BR_active = false;
+      const t0 = performance.now(); let desde = 0, giro = 0;
+      while (performance.now() - t0 < 90000) { await zz(200); if (!G.prewarm.pronto(['vr0', 'vr4', 'vr2'])) desde = 0; else if (!desde) desde = performance.now(); else if (performance.now() - desde > 3000) break; }
+      s.menu = desde ? Math.round((desde - t0) / 1000) : null; window.__desde();
+      const vivo = setInterval(() => { P.invulnUntil = 1e12; if (!P.dead) P.health = P.maxHealth; giro += 0.12; const q = new T.Quaternion().setFromEuler(new T.Euler(0.15, giro, 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w); }, 60);
+      G.forceStart(); G.Env.tod = 0.42; G.Env.weather = 'limpo'; await zz(6000); s.jogo = window.__desde();
+      P.pos.set(-300, MP.groundAt(-300, 60, 999) + 0.02, 60); P.vel.set(0, 0, 0); await zz(400);
+      window.__CityDestruction.sync({ eventId: 'quest', seed: 7, state: 'intact', cinematicStartedAt: Date.now() - 5000, impactAt: Date.now() + 3500 });
+      const doAtaque = p => { for (let k = p.o; k; k = k.parent) if (k.name === 'cityMissiles') return true; return false; };
+      for (const t1 = performance.now(); performance.now() - t1 < 12000;) { await zz(100); s.noLote = s.noLote || G.LoteCena.lotes.some(l => l.partes.some(doAtaque)); }
+      s.cai = window.__desde(); clearInterval(vivo); s.vr = G.XR.presenting; s.caiu = G.Structures.city.getState(); s.respondeu = window.__respondeu; return s;
+    });
+    contar({ 'JOGAR': r.jogo, 'a cidade cai': r.cai }); console.log(`      menu do headset pronto em ${r.menu} s`);
+  });
+  after(async () => { if (h) await h.close(); });
+  it('do JOGAR à ruína, nenhum programa', () => {
+    assert.ok(r.menu !== null && r.vr && r.noLote && r.caiu === 'destroyed' && r.respondeu, `cenário: ${JSON.stringify({ ...r, jogo: 0, cai: 0 })}`);
+    assert.deepEqual(nasceu({ 'JOGAR': r.jogo, 'a cidade cai': r.cai }, ['JOGAR', 'a cidade'], 'prog'), []);
+  });
   it('sem erro de página', () => assert.deepEqual(h.pageErrors, []));
 });

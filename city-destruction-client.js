@@ -399,11 +399,11 @@
     }
 
     /* ---------- API pública ---------- */
-    /* um de cada peça para o aquecimento, sem pôr nada na cena */
-    if (G.prewarm && G.prewarm.entregar) {
+    /* um de cada peça para o aquecimento, sem pôr nada na cena; com headset à mão, o lote delas também */
+    if (G.aquecerForaDaCena) {
       const pecas = buildMissile(true);
       pecas.add(new THREE.Mesh(gOgiva, mWarhead), new THREE.Mesh(gFogo, mFogo), new THREE.Mesh(gAnel, mAnel));
-      G.prewarm.entregar(pecas);
+      G.aquecerForaDaCena(pecas);
     }
 
     window.__CityDestruction = {
