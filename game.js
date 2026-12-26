@@ -3988,7 +3988,7 @@ const extraTargets = [];
 const Bosses = [];
 const MFlags = { colosso: false, alien: false, night: false, chefe: false }; // marcos de missão
 
-const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => Alien.disco.explosao(p, kind) });
+const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => { Alien.disco.explosao(p, kind); if (Eventos) Eventos.explosao(p, kind); } });
 
 
 
@@ -4157,6 +4157,7 @@ await bootFase('criaturas e missões');
 let Cannon = null; // Canhão de Circo — criado no FIM do init (pós-worldgen); Interact lê via getter
 let MapToys = null; // 5 atrações do mapa — idem; Interact e playerUpdate leem via referência
 let Secrets = null; // 3 segredos (armas trancadas) — depende de MapToys, vem por último
+const _rastroV = new THREE.Vector3();
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
@@ -6210,6 +6211,8 @@ noSeed(() => {
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
     lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
     avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento,
+    /* o avião abatido (frente ARMAS): o estouro no chão é o de veículo, e a queda solta fumaça (partícula, nenhuma luz) */
+    explodir: (p, kind) => Grenades.explode(p, kind), rastro: p => { const a = (_rastroV.k = (_rastroV.k || 0) + 2.39996); _rastroV.set(Math.cos(a) * 0.5, 1.2, Math.sin(a) * 0.5); FX.spawnParticle(p, _rastroV, 0x2f2c29, 1.1, 1.6, -1); },   // ângulo de ouro: sem Math.random
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
     aprendendo: () => Passos.falta(aparelhoEmUso(), 'solo'),   // o primeiro evento espera os primeiros passos
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
@@ -6219,6 +6222,7 @@ noSeed(() => {
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
+  Eventos.usarFormaDoAviao(EventosVista.formaDoAviao);   // a bala e o foguete param no avião desenhado
 });
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
    os guardas: é ele que JOGAR DE NOVO devolve inteiro */
