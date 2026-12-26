@@ -148,6 +148,29 @@ describe('papel de cada arma: queda com a distância', () => {
     assert.equal(H.danoNaDistancia(arma('DMR'), 200), arma('DMR').dmg);
     assert.equal(H.danoNaDistancia(arma('SNIPER'), 200), arma('SNIPER').dmg);
   });
+  /* no BR: o servidor corta o tiro em 95 (os chumbos juntos, br-game.js agrega) e o colete
+     absorve 70 % até acabar (armorAbsorb, a conta do servidor) */
+  const ttkBR = (nome, d, colete) => {
+    const w = arma(nome), x = Math.min(H.SHOT_DMG_CAP, H.danoNaDistancia(w, d) * w.pellets);
+    let vida = 100, a = colete, n = 0;
+    while (vida > 1e-6 && n < 99) { n++; const r = H.armorAbsorb(a, x); vida -= r.dmg; a = r.armor; }
+    return (n - 1) * 60 / w.rpm;
+  };
+  const melhorBR = (d, c) => ['FUZIL', 'ESCOPETA "TROVÃO"', 'DMR', 'PLASMA', 'SNIPER', 'ESCOPETA "RAJADA"']
+    .map(n => [n, ttkBR(n, d, c)]).sort((a, b) => a[1] - b[1])[0][0];
+  it('no BR, com colete 0, 50 e 100, os papéis são os mesmos — dentro do teto de 95 por tiro', () => {
+    for (const c of [0, 50, 100]) {
+      for (const d of [2, 5, 8, 12]) assert.match(melhorBR(d, c), /ESCOPETA/, `colete ${c}, ${d} m`);
+      for (const d of [15, 25, 35, 45]) assert.match(melhorBR(d, c), /FUZIL|PLASMA/, `colete ${c}, ${d} m`);
+      for (const d of [60, 80, 100, 150, 200]) assert.match(melhorBR(d, c), /DMR|SNIPER/, `colete ${c}, ${d} m`);
+    }
+    // os tetos do servidor por jogador: nenhum tiro passa de 95, e nenhuma arma de 12/s e 520/s
+    assert.equal(H.SHOT_DMG_CAP, 95); assert.equal(H.HITS_PER_S, 12); assert.equal(H.DMG_BUDGET_PER_S, 520);
+    for (const w of A) if (!w.rocket && w.dmg) {
+      assert.ok(w.rpm / 60 <= H.HITS_PER_S, w.name);
+      assert.ok(Math.min(95, w.dmg * w.pellets) * w.rpm / 60 <= H.DMG_BUDGET_PER_S, `${w.name}: ${Math.min(95, w.dmg * w.pellets) * w.rpm / 60}/s`);
+    }
+  });
 });
 
 describe('foguetes da caixa da torre', () => {

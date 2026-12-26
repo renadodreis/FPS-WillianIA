@@ -270,17 +270,30 @@ function makeWeapon(def, buildFn) {
    além (sem queda). `cabeca`: multiplicador da cabeça no SOLO (o padrão é 2;
    no BR vale o 1,75 do br-game.js e o teto de 95 do servidor). */
 const QUEDA_ESCOPETA = [[12, 1], [22, 0.6], [35, 0.35]];
+/* a RAJADA no BR: o servidor corta em 95 o tiro (todos os chumbos juntos), e com isso nenhuma
+   escopeta mata de um tiro quem tem 100 de vida — a TROVÃO (78 rpm) leva 0,77 s, e o fuzil
+   0,26. Quem ganha de perto, dentro dos tetos, é a cadência: 240 rpm (a AA-12 dá 300) com
+   7 × 13 = 91 (cabe no teto, e 4 tiros por segundo cabem nos 12 e nos 520). E para o papel
+   acabar nos 12 m ela cai rápido: a 15 m já precisa de três */
+const QUEDA_RAJADA = [[12, 1], [15, 0.5], [25, 0.35], [35, 0.25]];
 /* fuzil e plasma: cheios até 45/40 m e, a 60 m, abaixo do ponto em que o DMR
-   (2 tiros, 0,40 s) mata antes deles; a 100 m, pouco mais da metade */
-const QUEDA_FUZIL = [[45, 1], [60, 0.75], [100, 0.55]], QUEDA_PLASMA = [[40, 1], [60, 0.75], [100, 0.55]];
+   (2 tiros, 0,40 s) mata antes deles; a 100 m, pouco mais da metade. O DMR passou de 72
+   para 76: com 72, contra colete 50 no BR, o primeiro tiro gasta o colete e ele precisa
+   de três (0,80 s) — a 60 e 80 m perdia para o plasma (0,56) e o fuzil (0,70). Com 76 são
+   dois (0,40 s) com colete 0 ou 50; contra 100 de vida sem colete, nada muda (2 tiros).
+   E aí o DMR ganhava do fuzil de perto contra colete 50 (0,40 contra 0,43): o fuzil foi de
+   26 para 30 — mata quem não tem colete nos mesmos 4 tiros (0,26 s), e quem tem 50 em 5
+   (0,35 s, eram 6) — e, para seguir perdendo do DMR a 60 m, cai para 0,6 lá (18 por bala:
+   6 tiros, 0,43 s) e para 0,5 a 100 m (15; eram 26 × 0,55 = 14,3) */
+const QUEDA_FUZIL = [[45, 1], [60, 0.6], [100, 0.5]], QUEDA_PLASMA = [[40, 1], [60, 0.75], [100, 0.55]];
 const arsenal = [
-  makeWeapon({ name: 'FUZIL "VAGALUME"', auto: true, rpm: 690, dmg: 26, pellets: 1, queda: QUEDA_FUZIL, magSize: 30, reserveStart: 150,
+  makeWeapon({ name: 'FUZIL "VAGALUME"', auto: true, rpm: 690, dmg: 30, pellets: 1, queda: QUEDA_FUZIL, magSize: 30, reserveStart: 150,
     reloadTime: 1.55, spreadHip: 0.014, spreadAds: 0.0022, recoilP: 0.62, recoilY: 0.16, kick: 0.055,
     adsFov: 55, hip: [0.26, -0.235, -0.5] }, buildRifle),
   makeWeapon({ name: 'ESCOPETA "TROVÃO"', auto: false, rpm: 78, dmg: 13, pellets: 8, queda: QUEDA_ESCOPETA, magSize: 6, reserveStart: 30,
     reloadTime: 2.3, spreadHip: 0.05, spreadAds: 0.032, recoilP: 1.9, recoilY: 0.3, kick: 0.15,
     adsFov: 62, hip: [0.27, -0.24, -0.46] }, buildShotgun),
-  makeWeapon({ name: 'DMR "FALCÃO"', auto: false, rpm: 150, dmg: 72, pellets: 1, magSize: 8, reserveStart: 32,
+  makeWeapon({ name: 'DMR "FALCÃO"', auto: false, rpm: 150, dmg: 76, pellets: 1, magSize: 8, reserveStart: 32,
     reloadTime: 1.9, spreadHip: 0.02, spreadAds: 0.0005, recoilP: 1.5, recoilY: 0.22, kick: 0.11,
     adsFov: 26, hip: [0.25, -0.23, -0.42] }, buildDMR),
   makeWeapon({ name: 'BAZUCA "TROVOADA"', auto: false, rpm: 30, dmg: 0, pellets: 1, magSize: 1, reserveStart: FOGUETES_DA_CAIXA.solo - 1,
@@ -300,7 +313,7 @@ const arsenal = [
   makeWeapon({ name: 'SNIPER "AGULHA"', auto: false, rpm: 235, dmg: 46, pellets: 1, cabeca: 2.25, magSize: 10, reserveStart: 40,
     reloadTime: 1.6, spreadHip: 0.018, spreadAds: 0.0008, recoilP: 1.1, recoilY: 0.18, kick: 0.09,
     adsFov: 30, hip: [0.25, -0.23, -0.42], locked: true }, buildDMR),
-  makeWeapon({ name: 'ESCOPETA "RAJADA"', auto: true, rpm: 175, dmg: 9, pellets: 7, queda: QUEDA_ESCOPETA, magSize: 9, reserveStart: 36,
+  makeWeapon({ name: 'ESCOPETA "RAJADA"', auto: true, rpm: 240, dmg: 13, pellets: 7, queda: QUEDA_RAJADA, magSize: 9, reserveStart: 36,
     reloadTime: 2.1, spreadHip: 0.055, spreadAds: 0.04, recoilP: 1.3, recoilY: 0.24, kick: 0.11,
     adsFov: 62, hip: [0.27, -0.24, -0.46], locked: true }, buildShotgun),
 ];

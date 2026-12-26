@@ -30,22 +30,22 @@ const retrato = ms => ms.map(m => Object.fromEntries(Object.entries(m.geometry.a
 
 async function palco() {
   const THREE = await import('three'), { criarFuzilDeOuro, ...M } = await importar('fuzildeouro.js'), scene = new THREE.Scene();
-  const arma = { name: 'FUZIL "VAGALUME"', magSize: 30, mag: 12, reserve: 60, dmg: 26, group: await fuzilDoJogador() }, V = { farois: [], ganhos: [], avisos: [], hud: 0 };
+  const arma = { name: 'FUZIL "VAGALUME"', magSize: 30, mag: 12, reserve: 60, dmg: 30, group: await fuzilDoJogador() }, V = { farois: [], ganhos: [], avisos: [], hud: 0 };
   const F = criarFuzilDeOuro({ arma, scene, farol: (k, p) => V.farois.push(p), ganhar: l => V.ganhos.push(l.map(([, n, diz]) => diz(n))), avisar: a => V.avisos.push(a), atualizar: () => V.hud++ });
   const player = { pos: new THREE.Vector3(0, 0, 0), dead: false }, passa = (s, voando) => { for (let i = 0; i < s * 60 && F.noChao; i++) F.update(1 / 60, player, voando); };
   return { THREE, scene, arma, F, V, M, player, passa };
 }
 
 describe('O fuzil de ouro', () => {
-  it('na mão fica dourado, sem mudar de forma, com 45 no pente e 31 de dano; fora do solo volta igual ao de fábrica', async () => {
+  it('na mão fica dourado, sem mudar de forma, com 45 no pente e 36 de dano; fora do solo volta igual ao de fábrica', async () => {
     const { arma, F, M, player, passa } = await palco(), ms = malhas(arma.group), antes = retrato(ms);
     assert.ok(douradoEm(ms) < 0.01); F.largar({ x: 1, y: 0, z: 0 }); assert.ok(douradoEm(ms) < 0.01, 'dourou antes de pegar'); player.pos.set(1, 0, 0); passa(3);
     assert.ok(F.tem); const parte = douradoEm(ms); assert.ok(parte > 0.45 && parte < 0.65, `${(parte * 100).toFixed(0)} % da área em ouro`);
     ms.forEach((m, i) => { for (const k of ['position', 'normal', 'aQuina', 'aSulco']) assert.deepEqual(m.geometry.attributes[k].array, antes[i][k], 'mudou a forma'); });
-    assert.deepEqual([arma.name, arma.magSize, arma.mag, arma.dmg, arma.reserve], [M.NOME, 45, 45, 31, 150]);
-    F.vestir(false); assert.deepEqual([arma.name, arma.magSize, arma.mag, arma.dmg, arma.reserve], ['FUZIL "VAGALUME"', 30, 30, 26, 165], 'na partida online o dano e o pente são os de todos');
+    assert.deepEqual([arma.name, arma.magSize, arma.mag, arma.dmg, arma.reserve], [M.NOME, 45, 45, 36, 150]);
+    F.vestir(false); assert.deepEqual([arma.name, arma.magSize, arma.mag, arma.dmg, arma.reserve], ['FUZIL "VAGALUME"', 30, 30, 30, 165], 'na partida online o dano e o pente são os de todos');
     assert.deepEqual(retrato(ms), antes);
-    F.vestir(true); assert.equal(arma.dmg, 31); assert.ok(douradoEm(ms) > 0.45);
+    F.vestir(true); assert.equal(arma.dmg, 36); assert.ok(douradoEm(ms) > 0.45);
     /* do solo à partida online sem recarregar a página: o br-game.js tranca, zera a reserva e enche o pente, e só depois o fuzil troca de pele */
     Object.assign(arma, { locked: true, reserve: 0, mag: arma.magSize }); F.vestir(false); assert.deepEqual([arma.mag, arma.reserve], [30, 0], 'começa a partida online com bala que ninguém mais tem');
   });
@@ -69,7 +69,7 @@ describe('O fuzil de ouro', () => {
 
   it('JOGAR DE NOVO limpa o chão e deixa o troféu, de pente cheio; o segundo vira munição', async () => {
     const { arma, F, V, player, passa } = await palco(); F.largar({ x: 0, y: 0, z: 0 }); passa(3); arma.mag = 30;      // o game.js repõe o pente do começo, que era de 30
-    F.recomecar(); assert.ok(F.tem && arma.mag === 45 && arma.dmg === 31);
+    F.recomecar(); assert.ok(F.tem && arma.mag === 45 && arma.dmg === 36);
     const n = arma.reserve; F.largar({ x: 9, y: 0, z: 0 }); F.recomecar(); assert.ok(!F.noChao && !F.malha.visible && arma.reserve === n, 'sobrou da partida anterior');
     F.largar({ x: 0, y: 0, z: 0 }); passa(3); assert.equal(arma.reserve, n + 90); assert.equal(V.avisos.length, 1, 'avisou arma nova duas vezes'); assert.equal(player.dead, false);
   });
