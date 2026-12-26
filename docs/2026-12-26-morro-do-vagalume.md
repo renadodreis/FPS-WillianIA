@@ -118,7 +118,6 @@ Quadros por segundo no celular com o processador 4 vezes mais lento, lado a lado
 - Os andares 1 e 3 da torre não têm guarda.
 - As casas mais altas do topo do morro não foram feitas. De longe (299 m), a torre
   do morro tem uns 10 pixels.
-- Num dos mapas, a pilha de caixotes do mercado fica até 74 cm enterrada.
 - Parte do sinal no chão do limite do mapa fica escondida pelo mato.
 - Destruir a cidade ainda prende o quadro por 76 ms num celular fraco.
 
@@ -143,3 +142,6 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
 - Os bichos saem da frente dos caminhões do comboio.
 - Na farmácia, a pilha de caixas e a gôndola seguravam bala onde não havia nada
   desenhado (16,5 % e 8,4 % das retas; agora 0,1 % e 0,2 %).
+- No mercado, a quina de cada caixote ficava para trás quando ele descia até o
+  chão, e ele aparecia rasgado em todos os mapas. Em 2 de 12 mapas, um deles ficava
+  quase todo dentro da areia. Agora cada caixote pousa inteiro no seu chão.

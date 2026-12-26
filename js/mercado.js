@@ -18,14 +18,15 @@
 /* o que está preso ao chão do mercado: o estrado e o armário baixo [x0, x1, z0, z1] */
 const PRESO = [-4.46, 3.04, -4.66, 4.58];
 const R = 0.58;   // meio lado do caixote
-/* as peças que pousam na areia, cada grupo num bloco só. Caixote: [x, z, graus, y0, y1];
-   pote: { x, z, r, ang: os graus das quinas (seis ou quatro lados), perfil: [[raio, y], ...] } */
+/* as peças que pousam na areia, cada uma no seu chão. Caixote: [x, z, graus, y0, y1]; `sobre`: apoiado
+   nesses dois; pote: { x, z, r, ang: os graus das quinas (seis ou quatro lados), perfil: [[raio, y], ...] } */
 const SEIS = [-150, -90, -30, 30, 90, 150], QUATRO = [-150, -60, 30, 120];
 const SOLTAS = [
   { pote: { x: 2.525, z: -5.415, r: 0.96, ang: SEIS, perfil: [[0.66, 0.22], [0.66, 0.32], [0.55, 0.41], [0.96, 0.79], [0.96, 1.01], [0.75, 1.24], [0.33, 1.42], [0.27, 1.77], [0.45, 2.19]] } },
   { pote: { x: 3.72, z: -4.2, r: 0.86, ang: QUATRO, perfil: [[0.75, 0.12], [0.86, 0.21], [0.65, 0.48], [0.65, 0.82], [0.86, 1.09], [0.75, 1.18], [0.3, 1.49], [0.52, 1.79], [0.52, 1.86]] } },
-  { caixotes: [[-0.305, -5.115, 50, 0.03, 1.19], [-1.81, -5.01, 70, 0.03, 1.19], [-1, -5.09, 19, 1.23, 2.39]] },
-  { caixotes: [[-0.305, 5.555, 50, 0.03, 1.19]] },
+  { caixote: [-0.305, -5.115, 50, 0.03, 1.19] }, { caixote: [-1.81, -5.01, 70, 0.03, 1.19] },
+  { caixote: [-1, -5.09, 19, 1.23, 2.39], sobre: [2, 3] },
+  { caixote: [-0.305, 5.555, 50, 0.03, 1.19] },
   { pote: { x: 1.135, z: 4.96, r: 0.52, ang: SEIS, perfil: [[0.36, 0.06], [0.3, 0.31], [0.52, 0.81], [0.52, 1.08], [0.4, 1.38], [0.18, 1.61], [0.14, 2.06], [0.25, 2.6]] } },
   { pote: { x: 1.24, z: -4.99, r: 0.46, ang: [-128, -52, 52, 128], perfil: [[0.35, 0.15], [0.35, 0.83], [0.34, 1.27], [0.16, 1.48], [0.28, 1.85]] } },
 ];
@@ -56,29 +57,39 @@ const noMundo = (r, x, z) => [r.x + x * Math.cos(r.ry) + z * Math.sin(r.ry), r.z
 const quinas = (x, z, giro, a) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => [x + a * (i * Math.cos(giro) - k * Math.sin(giro)), z + a * (i * Math.sin(giro) + k * Math.cos(giro))]);
 const anel = (p, raio, y) => p.ang.map(g => [p.x + Math.cos(rad(g)) * raio, y, p.z + Math.sin(rad(g)) * raio]);
 
-/* `sobe[i]`: quanto o grupo i sai do plano do modelo para pousar no chão dele (no canto mais
-   baixo); `fundo`: a cota do chão mais baixo debaixo do estrado, em relação ao centro */
+/* `move[i]`: quanto a peça solta i sai do lugar do modelo, em x, y e z. Ela desce até o canto mais baixo do
+   chão dela; o caixote de cima acompanha os dois de baixo e, se a encosta os deixou em degrau, vai para o meio
+   do mais alto. `fundo`: a cota do chão mais baixo debaixo do estrado, em relação ao centro */
 export function assentamento(r, heightAt) {
   const chao = heightAt(r.x, r.z), alt = (x, z) => heightAt(...noMundo(r, x, z)) - chao;
-  const sobe = SOLTAS.map(({ pote, caixotes }) => {
-    const pes = pote ? [[pote.x, pote.z], ...anel(pote, pote.perfil[0][0], 0).map(p => [p[0], p[2]])] : caixotes.filter(c => c[3] < 0.5).flatMap(c => quinas(c[0], c[1], rad(c[2]), R));
-    return Math.min(...pes.map(p => alt(...p))) - (pote ? pote.perfil[0][1] : caixotes[0][3]) - 0.02;
+  const move = SOLTAS.map(({ pote, caixote: c }) => {
+    const pes = pote ? [[pote.x, pote.z], ...anel(pote, pote.perfil[0][0], 0).map(p => [p[0], p[2]])] : quinas(c[0], c[1], rad(c[2]), R);
+    return [0, Math.min(...pes.map(p => alt(...p))) - (pote ? pote.perfil[0][1] : c[3]) - 0.02, 0];
+  });
+  SOLTAS.forEach(({ caixote: c, sobre }, i) => {
+    if (!sobre) return;
+    const [a, b] = sobre.map(k => move[k][1]), alto = SOLTAS[sobre[a > b ? 0 : 1]].caixote, degrau = Math.abs(a - b) > 0.06;
+    move[i] = [degrau ? alto[0] - c[0] : 0, Math.max(a, b), degrau ? alto[1] - c[1] : 0];
   });
   let fundo = 0;
   const [x0, x1, z0, z1] = PRESO;
   for (let i = 0; i <= 8; i++) for (let k = 0; k <= 8; k++) fundo = Math.min(fundo, alt(x0 - 0.1 + (x1 - x0 + 0.2) * i / 8, z0 - 0.1 + (z1 - z0 + 0.2) * k / 8));
-  return { chao, sobe, fundo: fundo - 0.15 };
+  return { chao, move, fundo: fundo - 0.15 };
 }
 
-/* de que grupo solto é o vértice, ou −1. O pote da quina passa rente ao estrado */
-function grupoDe(x, y, z) {
-  if (y > 2.65 || (x < 3.045 && x > PRESO[0] - 0.01 && z > -4.315 && z < 4.31)) return -1;
-  return SOLTAS.findIndex(({ pote, caixotes }) => (pote ? Math.hypot(x - pote.x, z - pote.z) < pote.r + 0.02
-    : caixotes.some(([cx, cz, g, y0, y1]) => { const c = Math.cos(rad(g)), s = Math.sin(rad(g)), dx = x - cx, dz = z - cz; return y > y0 - 0.02 && y < y1 + 0.02 && Math.abs(dx * c + dz * s) < R + 0.02 && Math.abs(dz * c - dx * s) < R + 0.02; })));
+/* o contorno de cada peça solta vista de cima, e se o ponto cai nele, com 2 cm de folga. Pelo círculo em volta
+   dela, um pote levava a quina do vizinho e o caixote deixava a dele no lugar: os dois desciam rasgados */
+const CONTORNO = SOLTAS.map(({ pote, caixote: c }) => (pote ? anel(pote, pote.r, 0).map(p => [p[0], p[2]]) : quinas(c[0], c[1], rad(c[2]), R)));
+const dentro = (L, x, z) => L.every(([ax, az], i) => { const [bx, bz] = L[(i + 1) % L.length], ex = bx - ax, ez = bz - az; return ex * (z - az) - ez * (x - ax) > -0.02 * Math.hypot(ex, ez); });
+/* de que peça solta é o vértice, ou −1. O pote da quina passa rente ao estrado: o que é do estrado fica */
+function pecaDe(x, y, z) {
+  if (y > 2.65) return -1;
+  const estrado = x < 3.045 && x > PRESO[0] - 0.01 && z > -4.315 && z < 4.31;
+  return SOLTAS.findIndex(({ pote, caixote: c }, i) => (pote ? !estrado : y > c[3] - 0.02 && y < c[4] + 0.02) && dentro(CONTORNO[i], x, z));
 }
 /* `xyz`: posições seguidas, no eixo do modelo; mexe no próprio arranjo */
-export function assentarVertices(xyz, { sobe }) {
-  for (let i = 0; i < xyz.length; i += 3) { const g = grupoDe(xyz[i], xyz[i + 1], xyz[i + 2]); if (g >= 0) xyz[i + 1] += sobe[g]; }
+export function assentarVertices(xyz, { move }) {
+  for (let i = 0; i < xyz.length; i += 3) { const g = pecaDe(xyz[i], xyz[i + 1], xyz[i + 2]); if (g >= 0) for (let k = 0; k < 3; k++) xyz[i + k] += move[g][k]; }
   return xyz;
 }
 
@@ -96,12 +107,12 @@ function casca(A, B) {
 }
 const caixa = ([x0, x1, y0, y1, z0, z1]) => casca(...[y0, y1].map(y => [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]]));
 /* a face do caixote é funda entre as ripas: a bala para no meio do caminho entre as duas */
-const caixote = ([x, z, g, y0, y1], sobe = 0) => casca(...[y0, y1].map(y => quinas(x, z, rad(g), R - 0.05).map(([a, b]) => [a, y + sobe, b])));
+const caixote = ([x, z, g, y0, y1], [dx, dy, dz] = [0, 0, 0]) => casca(...[y0, y1].map(y => quinas(x + dx, z + dz, rad(g), R - 0.05).map(([a, b]) => [a, y + dy, b])));
 const torneado = (p, sobe = 0) => p.perfil.slice(1).map((b, k) => casca(...[p.perfil[k], b].map(([raio, y]) => anel(p, raio, y + sobe))));
 
 /* { circulos: [{ x, z, r, topo }], pecas: [[triângulo de três pontos]] } no mundo */
 export function solidosDoMercado(r, heightAt) {
-  const A = assentamento(r, heightAt), { chao, sobe } = A, circulos = [], [x0, x1, z0, z1] = PRESO;
+  const A = assentamento(r, heightAt), { chao, move } = A, circulos = [], [x0, x1, z0, z1] = PRESO;
   const poe = (x, z, raio, topo) => { const [X, Z] = noMundo(r, x, z); circulos.push({ x: X, z: Z, r: raio, topo: chao + topo }); };
   /* corpo: círculos encostados por dentro na borda do estrado, um em cada quina e um no meio */
   const D = 1.2, nx = 4, nz = 6;
@@ -109,9 +120,11 @@ export function solidosDoMercado(r, heightAt) {
   for (let k = 1; k < nz; k++) for (const x of [x0 + D, x1 - D]) poe(x, z0 + D + (z1 - z0 - 2 * D) * k / nz, D, 7);
   for (const x of [x0 + 0.45, x1 - 0.45]) for (const z of [z0 + 0.45, z1 - 0.45]) poe(x, z, 0.45, 7);
   poe((x0 + x1) / 2, (z0 + z1) / 2, 2.7, 7);
-  SOLTAS.forEach(({ pote, caixotes }, i) => {
-    if (pote) poe(pote.x, pote.z, pote.r * 0.9, pote.perfil.at(-1)[1] + sobe[i]);
-    else for (const c of caixotes) if (c[3] < 0.5) poe(c[0], c[1], 0.66, Math.max(...caixotes.map(q => q[4])) + sobe[i]);
+  /* o topo do caixote de baixo é o da pilha, se o de cima está nele */
+  const pilha = SOLTAS.findIndex(q => q.sobre), topoDe = i => SOLTAS[i].caixote[4] + move[i][1], emCima = i => SOLTAS[pilha].sobre.includes(i) && move[i][1] > move[pilha][1] - 0.07;
+  SOLTAS.forEach(({ pote, caixote: c, sobre }, i) => {
+    if (pote) poe(pote.x, pote.z, pote.r * 0.9, pote.perfil.at(-1)[1] + move[i][1]);
+    else if (!sobre) poe(c[0], c[1], 0.66, topoDe(emCima(i) ? pilha : i));
   });
   /* bala: a barraca aberta como ela é */
   const pecas = [...baseDoMercado(A), ...BARRACA].map(caixa);
@@ -120,10 +133,7 @@ export function solidosDoMercado(r, heightAt) {
     const [[a, ya], [b, yb]] = [TOLDO[i - 1], TOLDO[i]];
     pecas.push(casca(...[[-4.94], [4.95]].map(([z]) => [[a, ya - 0.08, z], [b, yb - 0.08, z], [b, yb, z], [a, ya, z]])));
   }
-  SOLTAS.forEach(({ pote, caixotes }, i) => {
-    if (caixotes) for (const c of caixotes) pecas.push(caixote(c, sobe[i]));
-    else pecas.push(...torneado(pote, sobe[i]));
-  });
+  SOLTAS.forEach(({ pote, caixote: c }, i) => pecas.push(...(pote ? torneado(pote, move[i][1]) : [caixote(c, move[i])])));
   pecas.push(...torneado(NO_BALCAO));
   return { circulos, pecas: pecas.map(T => T.map(t => t.map(([x, y, z]) => { const [X, Z] = noMundo(r, x, z); return [X, chao + y, Z]; }))) };
 }
