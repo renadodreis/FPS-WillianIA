@@ -81,10 +81,18 @@ export function criarAmostras(ctx) {
     } catch { /* offline ou formato indisponível */ }
   }));
 
+  function disponivel(id) {
+    const corte = CORTES[id];
+    if (!corte) return false;
+    const [nome, inicio, dur] = corte;
+    const buffer = bancos.get(nome);
+    return !!buffer && buffer.duration + 0.001 >= inicio + dur;
+  }
+
   function fonte(id, saida, volume, taxa, repetir) {
+    if (!disponivel(id)) return null;
     const [nome, inicio, dur] = CORTES[id];
     const buffer = bancos.get(nome);
-    if (!buffer || buffer.duration + 0.001 < inicio + dur) return null;
     const src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = buffer;
     src.playbackRate.value = taxa;
@@ -116,7 +124,7 @@ export function criarAmostras(ctx) {
   return {
     pronto, camada,
     repetir: (id, saida) => fonte(id, saida, 0, 1, true),
-    disponivel: id => bancos.has(CORTES[id][0]),
+    disponivel,
     duracao: id => CORTES[id][2],
     tocar: (id, saida, volume, taxa = 1) => fonte(id, saida, volume, taxa, false)?.src,
     carregados: () => [...bancos.keys()],

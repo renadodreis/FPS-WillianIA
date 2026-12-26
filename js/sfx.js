@@ -27,7 +27,7 @@ export function createSFX(deps) {
   let heliGain = null, heliLfo = null;
   let amostras, acustica, partida, ambiente, rotor;
   let vento = 0, ventoAlvo = 0, chuva, brisa;
-  let ultimoImpacto = -1, ultimaPassagem = -1;
+  let ultimoHover = -1, ultimoImpacto = -1, ultimaPassagem = -1;
   let mata, grilos, margem, bolhas, filtroAgua, mergulhou = false, noite = 0;
   let folego, cansaco = 0;
   let disparo = 0, passada = 0;
@@ -624,7 +624,11 @@ export function createSFX(deps) {
 
     /* ---- sons de interface (contrato com o menu; sempre no-op silencioso) ---- */
     // hover não é gesto do usuário: não cria contexto do nada, só toca se já existe
-    uiHover() { try { if (!ctx) return; spat(null, 'small', BUS.ui, 0.04, () => { blip(1500, 0.022, 'triangle', 0.035); noise(0.02, 0.03, 4200, 1800, 2); }); } catch (e) { /* menu nunca quebra por áudio */ } },
+    uiHover() {
+      if (!ctx || ctx.currentTime - ultimoHover < 0.085) return;
+      ultimoHover = ctx.currentTime;
+      efeito('click', 0.042, null, 'small', BUS.ui, 1.55);
+    },
     uiClick() {
       if (!ensure() || efeito('click', 0.12, null, 'small', BUS.ui, 1.08)) return;
       spat(null, 'small', BUS.ui, 0.2, () => { blip(660, 0.05, 'triangle', 0.1); noise(0.035, 0.09, 3200, 900, 1.4); later(55, () => blip(990, 0.09, 'triangle', 0.09)); });

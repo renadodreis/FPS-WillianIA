@@ -86,6 +86,32 @@ describe('Mix da partida', () => {
     assert.equal(r.cliques, 3);
   });
 
+  it('passar o mouse e focar o mesmo botão não empilha cliques nem bloqueia a confirmação', async () => {
+    const eventos = await h.play(async () => {
+      const { S } = await window.mixOffline(1);
+      window.fontes.length = 0;
+      for (let i = 0; i < 10; i++) S.uiHover();
+      S.uiClick();
+      return window.fontes;
+    });
+    assert.equal(eventos.length, 2);
+    assert.ok(eventos[0].offset > 0 && eventos[1].offset > 0);
+  });
+
+  it('um banco truncado só desativa os cortes que ultrapassam os dados decodificados', async () => {
+    const r = await h.play(async () => {
+      const { criarAmostras } = await import('/js/amostras.js');
+      const original = window.fetch;
+      try {
+        window.fetch = async url => ({ ok: url.endsWith('combate.flac'), arrayBuffer: async () => new ArrayBuffer(0) });
+        const banco = criarAmostras({ decodeAudioData: async () => ({ duration: 1 }) });
+        await banco.pronto;
+        return ['rifle0', 'rifle1', 'sniper', 'grilos'].map(banco.disponivel);
+      } finally { window.fetch = original; }
+    });
+    assert.deepEqual(r, [true, false, false, false]);
+  });
+
   it('o piso muda a pisada e o contato com a água tem cauda própria', async () => {
     const passos = await h.play(() => ['asfalto', 'grama', 'agua'].map(piso => {
       window.fontes.length = 0;
