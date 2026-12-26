@@ -1,0 +1,120 @@
+# Missão de 24/12/2026 — Morro do Vagalume, cidade, armas e castelo
+
+O pedido veio em três fases, nesta ordem. As três estão no ar. Este arquivo
+guarda o que entrou, o que foi decidido sem perguntar (e pode mudar), os números
+da verificação e o que ficou de fora. As lições de código estão no `CLAUDE.md`.
+
+## O que entrou
+
+**Fase 1: morro e correções urgentes**
+- Morro do Vagalume, favela na beira da estrada: casas, becos, escadaria, lajes e
+  a mansão do chefe no alto, com guarnição e bandidos.
+- Baú do chefe com prêmio; o item aparece, avisa e entra na bolsa.
+- Tela do celular: o inventário abre e fecha, e não cobre mais o jogo.
+- Grama fora de dentro das construções.
+
+**Fase 2: torre, armas, veículos e vida na rua**
+- Torre Nexus mobiliada nos dez andares, com guardas; terraço com helicóptero e
+  bazuca.
+- Bazuca que derruba helicóptero e o disco do Visitante, com tabela de armas nova.
+- Carros, caminhões e helicóptero com cabine e motorista; posto que conserta.
+- Civis, procurado, patrulha de robôs, cachorros e galinhas.
+- Baús em todo o mapa, sem item saindo pela parede.
+
+**Fase 3: acabamento e castelo**
+- Quatro lojas com móveis (BAR DO ZECA, MERCADINHO SERRA, BARBEARIA, FARMÁCIA),
+  cabanas, ruínas, posto e bases militares mobiliados.
+- Castelo com escada maciça, poço, carroça e feno.
+- Bichos com voz, nuvens e lago novos, faixa e aviso no limite do mapa, canteiros.
+- Não chove mais debaixo de teto, e nada pisca quando a câmera anda.
+
+## Decisões tomadas sem perguntar
+
+**Combate**
+- São 42 bandidos no morro, mas poucos atacam ao mesmo tempo.
+- O foguete não persegue ninguém: assistência no projétil é proibida no projeto.
+- Foguetes para destruir: carro 1, caminhão 2, helicóptero 2, disco do Visitante 3.
+  A nave do battle royale continua intocável.
+- Quem atira no morro de helicóptero, ou fica parado em cima dele, leva tiro no
+  casco. O piloto nunca é alvo.
+- Atropelar mata acima de 24 km/h.
+- No headset, o coice da rajada ficou mais curto.
+
+**Prêmios**
+- O prêmio principal entra sozinho na bolsa depois de 12 s.
+- As atrações (cama elástica, canhão, tiro ao alvo) não dão prêmio.
+- No battle royale o baú do chefe fica sem guarda.
+- A missão do morro vem no fim da lista de missões.
+
+**Cidade e civis**
+- Abater um civil tira 100 pontos e deixa o jogador procurado por 90, 120 ou
+  150 s, com 2, 3 ou 4 robôs atrás.
+- Os guardas da torre ficam nos andares 5, 7 e 9 e no terraço, além dos
+  executivos nos andares pares.
+- O chão da cidade é plano e fica na mesma altura em todo mapa.
+
+**Veículos**
+- Helicóptero sem piloto desce a 6 m/s e pousa. Se vinha a 14 m/s ou mais, explode.
+- Helicóptero pilotado para em árvore, pedra, água e laje, sem levar dano.
+- O posto conserta quem segura o botão por 3 s.
+- A bomba do posto perde vida com bala: queima e solta fumaça por 20 s (só no solo).
+- Mureta e peitoril seguram o carro.
+
+**Mundo**
+- Mesa, estante, tambor, lenha e banco seguram o corpo. Cadeira e entulho baixo
+  não prendem.
+- A bala passa por baixo da mesa e para no móvel.
+- Os móveis aparecem até 200 m; dali em diante já é névoa.
+- O contêiner da base militar fica fechado.
+- Quem fica debaixo da rocha do vulcão sai por cima.
+
+**Partida**
+- JOGAR SOLO pode esperar até 1 s se o clique vier antes de o mapa terminar.
+- Depois de uma queda de rede, a volta leva até 1,5 s.
+
+## Verificação
+
+- Suíte completa na versão `3e912b5`: 474 de 481 arquivos verdes de primeira. As
+  sete falhas eram do teste e foram resolvidas.
+- Ponta a ponta com dois jogadores: 24 de 24. Três partidas online seguidas pelo
+  lobby: nenhum erro.
+- Ninguém fica preso: 31 lugares em 4 mapas, cerca de 105 mil quedas por mapa.
+- Três validadores independentes (missão, consertos, aparelhos) aprovaram. O único
+  defeito novo foi o peso do morro num celular fraco, consertado em `13a0122`.
+- Memória parada em cinco JOGAR DE NOVO seguidos, no PC, no celular e no headset.
+
+Comandos de desenho por quadro, média em volta do lugar, de dia:
+
+| Lugar   | PC antes | PC agora | Celular antes | Celular agora |
+|---------|---------:|---------:|--------------:|--------------:|
+| Início  |      220 |      205 |           154 |           143 |
+| Cidade  |      210 |      169 |           138 |            97 |
+| Posto   |      161 |      142 |           117 |            96 |
+| Castelo |      240 |      202 |           162 |           131 |
+| Estrada |      161 |      150 |           121 |           102 |
+| Morro   |      163 |      131 |           113 |            73 |
+| Mansão  |      158 |      136 |           112 |            80 |
+
+"Antes" no morro é o terreno vazio que havia ali.
+
+Quadros por segundo no celular com o processador 4 vezes mais lento, lado a lado:
+
+| Lugar          | Fase 1 | Antes do conserto | Agora |
+|----------------|-------:|------------------:|------:|
+| Praça do morro |     57 |                48 |    57 |
+| Escadaria      |     60 |                55 |    60 |
+
+## O que ficou de fora
+
+- O alto do torreão do castelo não tem escada. Já era assim.
+- O passeio da muralha da frente do castelo não se alcança andando, e 55 de 3 989
+  retas de tiro ainda atravessam a pedra dele (eram 425).
+- Os andares 1 e 3 da torre não têm guarda.
+- Os bichos não desviam dos caminhões do comboio.
+- As casas mais altas do topo do morro não foram feitas. De longe (299 m), a torre
+  do morro tem uns 10 pixels.
+- Num dos mapas, a pilha de caixotes do mercado fica até 74 cm enterrada.
+- Parte do sinal no chão do limite do mapa fica escondida pelo mato.
+- Destruir a cidade ainda prende o quadro por 76 ms num celular fraco.
+- Quatro ramos do VR de 24/12 não foram juntados: `vr-v-armas` entra sem conflito;
+  `vr-v-carro`, `vr-v-estrada-b` e `vr-v-volante` conflitam com esta missão.
