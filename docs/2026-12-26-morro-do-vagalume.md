@@ -75,8 +75,9 @@ da verificação e o que ficou de fora. As lições de código estão no `CLAUDE
 ## Verificação
 
 - Suíte completa na versão `13a0122`: 477 de 482 arquivos verdes de primeira. As
-  cinco falhas eram do teste (três liam o código por dentro, uma era amostra
-  pequena, uma foi a máquina cheia) e foram resolvidas.
+  cinco falhas eram do teste (duas liam o código por dentro, duas dependiam de
+  sorteio com amostra pequena, uma foi a máquina cheia) e foram resolvidas em
+  `b7f063a`, a versão no ar.
 - Ponta a ponta com dois jogadores: 24 de 24. Três partidas online seguidas pelo
   lobby: nenhum erro.
 - Ninguém fica preso: 31 lugares em 4 mapas, cerca de 105 mil quedas por mapa.
