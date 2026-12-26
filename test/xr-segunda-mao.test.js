@@ -61,7 +61,11 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     }
   });
 
-  it('apertar no guarda-mão pega sem salto; a mão aponta 1:1; soltar o botão devolve na hora', async () => {
+  /* SOLTAR NÃO DEVOLVE MAIS SOZINHO (2026-12-24). Este caso cobrava a arma no rumo do
+     pulso 0,42 s depois do botão, com o pulso PARADO — ou seja, cobrava o tranco: quem
+     vira 30° com as duas mãos e solta via o cano voltar 12° sem ter mexido a mão. Hoje
+     a arma fica onde estava e o próprio pulso, ao se mexer, a traz de volta. */
+  it('apertar no guarda-mão pega sem salto; a mão aponta 1:1; soltar deixa a arma lá e o pulso a traz de volta', async () => {
     const r = await h.play(async () => {
       const V = window.__V, G = window.__game, T = window.__MP.THREE;
       const cano = () => new T.Vector3(...G.direcaoDoCano());
@@ -77,8 +81,11 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
       const pedido = graus(m0, V.mundo('left').sub(p)), girou = graus(c0, cano());
       V.grip(0); await V.quadros(3);
       const soltou = !G.XRArma.duasMaos();
-      await V.esp(420);
-      return { semBotao, pegou, salto, pedido, girou, soltou, resto: graus(antes, cano()) };
+      const c1 = cano(); await V.esp(420);
+      const ficou = graus(c1, cano());
+      for (let k = 1; k <= 48; k++) { V.girar('right', 0, 0.5 * Math.sin(k / 48 * 2 * Math.PI)); await V.esp(25); }
+      V.girar('right', 0, 0); await V.esp(420);
+      return { semBotao, pegou, salto, pedido, girou, soltou, ficou, resto: graus(antes, cano()) };
     });
     console.log('      ' + JSON.stringify(r));
     assert.equal(r.semBotao, false, 'engatou antes do aperto');
@@ -87,7 +94,8 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     assert.ok(r.pedido > 10, `a mão só girou ${r.pedido.toFixed(1)}°: nada exercitado`);
     assert.ok(Math.abs(r.girou - r.pedido) < 1, `a mão girou ${r.pedido.toFixed(1)}° e o cano ${r.girou.toFixed(1)}°`);
     assert.equal(r.soltou, true, 'soltou o botão e a arma continuou na mão esquerda');
-    assert.ok(r.resto < 1, `0,42 s depois de soltar a arma ainda está ${r.resto.toFixed(2)}° fora do controle`);
+    assert.ok(r.ficou < 1, `com o pulso parado, soltar girou o cano ${r.ficou.toFixed(2)}°`);
+    assert.ok(r.resto < 1, `o pulso foi e voltou 29° para cada lado e a arma ainda está ${r.resto.toFixed(2)}° fora do controle`);
   });
 
   it('segurando e levando a mão embora, a arma solta — e não fica apontada para trás', async () => {
@@ -174,6 +182,33 @@ describe('a segunda mão na arma é intenção do jogador', { skip: !CHROME && '
     assert.equal(r.longe, false, 'longe de tudo a porta tem de estar aberta');
     assert.ok(r.primeiro, 'o aperto não chegou à interação');
     assert.equal(r.primeiro[1], true, 'no 1º quadro do aperto a mão que ia segurar a arma podia abrir um baú');
+  });
+
+  /* aqui se prova a fiação: `emulatedPosition` sai do XRFrame da sessão. O emulador diz
+     sempre `true`: o caso lhe faz dizer que vê as mãos, e deixa assim, porque aparelho que
+     já viu e passa a adivinhar é o próprio defeito, e valeria nos casos seguintes */
+  it('o aparelho perde a mão de vista e adivinha 6 cm errado: o cano não vai junto', async () => {
+    const r = await h.play(async () => {
+      const V = window.__V, G = window.__game, T = window.__MP.THREE, out = {};
+      const cano = () => new T.Vector3(...G.direcaoDoCano()), P = window.XRFrame.prototype, pega = P.getPose;
+      let adivinha = false;
+      P.getPose = function (...a) { const p = pega.apply(this, a); return p && { transform: p.transform, emulatedPosition: adivinha }; };
+      for (const cego of [false, true]) {
+        await V.descanso();
+        V.por('left', V.guarda(0.30)); await V.quadros(3); await V.esp(300); V.grip(1); await V.quadros(4); await V.esp(300);
+        const c0 = cano(), p0 = V.mundo('left'); let pior = 0;
+        adivinha = cego; await V.quadros(2);
+        for (let k = 1; k <= 10; k++) { V.por('left', p0.clone().add(new T.Vector3(-0.006 * k, 0, 0))); await V.esp(25); pior = Math.max(pior, c0.angleTo(cano()) * 180 / Math.PI); }
+        const duas = G.XRArma.duasMaos();
+        adivinha = false; V.grip(0); await V.quadros(3);
+        out[cego ? 'cego' : 'vendo'] = { pior: +pior.toFixed(2), duas };
+      }
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.vendo.duas && r.cego.duas, 'o cenário não segurou com as duas mãos');
+    assert.ok(r.vendo.pior > 6, `vendo a mão, o cano só girou ${r.vendo.pior}°: nada exercitado`);
+    assert.ok(r.cego.pior < 1, `sem ver a mão, o cano girou ${r.cego.pior}°`);
   });
 
   it('olhar o pulso acende o painel, venha a mão de onde vier (4 de 4)', async () => {

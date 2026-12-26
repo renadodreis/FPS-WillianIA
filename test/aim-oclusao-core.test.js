@@ -348,6 +348,44 @@ describe('oclusão — veículo, e o que NÃO pode tampar', () => {
     assert.ok(e.refs / n < 4, `cada triângulo entrou em ${(e.refs / n).toFixed(1)} células`);
   });
 
+  it('dado o mapa inteiro aparecendo de uma vez, então medir as malhas cabe no quadro, e até lá ninguém é assistido', t => {
+    /* a caixa de cada malha sai de todos os vértices dela, e as 170 do mapa eram
+       medidas no quadro em que a varredura as via: 20 ms parados, 80 com o
+       processador do headset. O relógio daqui anda com os NÚMEROS LIDOS da geometria. */
+    const raiz = cena(); let lidos = 0;
+    const conta = m => { const a = m.geometry.attributes.position; a.array = new Proxy(a.array, { get(v, k) { if (typeof k === 'string' && k >= '0' && k <= '9~') lidos++; const x = v[k]; return typeof x === 'function' ? x.bind(v) : x; } }); };
+    for (let i = 0; i < 40; i++) { const tris = []; for (let k = 0; k < 60; k++) tris.push(...trisCaixa(200 + i * 9 + (k % 8), Math.floor(k / 8), k % 5, 201 + i * 9 + (k % 8), Math.floor(k / 8) + 0.9, k % 5 + 0.9)); conta(malha(raiz, tris)); }
+    const oc = createOclusao({ raiz, agora: () => lidos * 1e-4 });          // 5 000 números = a fatia de VR (0,5 ms)
+    const por = []; let livre = 0;
+    for (let q = 0; q < 400 && (!q || oc.pendentes); q++) { const a = lidos; oc.atualizar(0.25); por.push(lidos - a); if (!livre && !oc.tampa(P(0, 1.6, 0), P(0, 1.6, -40), 0.2)) livre = q + 1; }
+    t.diagnostic(`${por.length} quadros, pior ${Math.max(...por)} números, média ${Math.round(lidos / por.length)}; a mira livre a partir do quadro ${livre}`);
+    assert.equal(oc.pendentes, 0, 'não terminou');
+    assert.ok(por.length > 10, 'cenário: coube tudo em poucos quadros');
+    assert.ok(Math.max(...por) < 3 * 5000, `um quadro leu ${Math.max(...por)} números, ${(Math.max(...por) / 5000).toFixed(0)} vezes a fatia`);
+    assert.ok(livre > 3, `a mira ajudou no quadro ${livre}, com malha na tela que ninguém tinha medido`);
+    assert.equal(oc.tampa(P(195, 0.4, 0.4), P(240, 0.4, 0.4), 0.1), true, 'e as malhas tampam');
+  });
+
+  it('dada a cena de 6 mil objetos, então a volta por ela também cabe no quadro, e a malha que chega ou sai é notada', t => {
+    /* andar a cena custava um quadro perdido a cada varredura, a partida toda.
+       O relógio daqui anda com os OBJETOS visitados. */
+    const raiz = cena(); let vistos = 0, ms = 0;
+    const no = () => ({ visible: true, parent: raiz, matrixWorld: { elements: trs([0, 0, 0]) }, get children() { vistos++; return []; } });
+    for (let i = 0; i < 6000; i++) raiz.children.push(no());
+    const parede = malha(raiz, trisCaixa(5, 0, -2, 5.2, 3, 2)); raiz.children.sort((a, b) => (a === parede ? -1 : b === parede ? 1 : 0));   // a última que a pilha alcança
+    const oc = createOclusao({ raiz, agora: () => ms + vistos * 1e-3 }), ve = x => !oc.tampa(P(x - 5, 1.5, 0), P(x + 5, 1.5, 0), 0.1);
+    const roda = pronto => { const por = []; for (let q = 0; q < 400 && !pronto(por.length); q++) { const a = vistos; ms += 14; oc.atualizar(0.25); por.push(vistos - a); } return por; };
+    let livreCedo = false; const um = roda(n => { if (n && n < 5) livreCedo = livreCedo || ve(105); return n && ve(105); });
+    t.diagnostic(`1ª volta em ${um.length} quadros, pior ${Math.max(...um)} objetos`);
+    assert.equal(livreCedo, false, 'a mira ajudou antes de alguém olhar a cena inteira');
+    assert.ok(um.length > 10 && um.length < 60 && Math.max(...um) < 600, `${um.length} quadros, pior ${Math.max(...um)} objetos`);
+    assert.equal(ve(5), false, 'a parede não tampa');
+    raiz.children.splice(raiz.children.indexOf(parede), 1); malha(raiz, trisCaixa(55, 0, -2, 55.2, 3, 2));
+    const dois = roda(() => ve(5) && !ve(55));
+    assert.ok(dois.length < 400, 'a parede que saiu ainda tampa, ou a que chegou não');
+    assert.ok(Math.max(...dois) < 600, `um quadro andou ${Math.max(...dois)} objetos`);
+  });
+
   it('dada uma malha ainda NÃO rasterizada, então conta a caixa inteira (na dúvida, não assiste)', () => {
     const raiz = cena();
     // "L": laje fina lá em cima; a caixa dela cobre o raio, a malha não

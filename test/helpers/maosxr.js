@@ -75,6 +75,9 @@ function instalarMaos() {
     descanso: async () => {
       window.__A.solta();
       dev.position.set(0, 1.70, 0); dev.quaternion.set(0, 0, 0, 1);
+      /* soltar a segunda mão deixa a arma onde ela estava, e quem a traz de volta ao pulso é o
+         pulso andando: sem isto, um caso herdava o desvio do anterior */
+      for (const y of [0.5, -0.5, 0.5]) { V.girar('right', 0, y); await esp(60); }
       V.girar('right', 0, 0); V.girar('left', 0, 0);
       await V.quadros(2);
       V.por('left', V.dePe([-0.45, -0.75, 0.05]));
