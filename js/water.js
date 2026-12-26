@@ -57,7 +57,7 @@ export function createWater(deps) {
         vec3 V = normalize(cameraPosition - vWPos);
         float fres = pow(1.0 - max(dot(V, N), 0.0), 2.2);
         vec3 col = mix(uDeep, uShallow, 0.35 + 0.3 * sin(vWPos.x * 0.05 + vWPos.z * 0.06));
-        col = mix(col, uSky, fres * 0.75);
+        col = mix(col, uSky, fres * 0.66);            // era 0,75: com a onda mais mansa o espelho clareava o lago até o rosa-leite no fim da tarde
         vec3 H = normalize(V + uSunDir);
         col += pow(max(dot(N, H), 0.0), 90.0) * 0.85; // brilho do sol
         gl_FragColor = vec4(col, 0.86);
