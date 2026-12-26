@@ -135,6 +135,37 @@ describe('castelo: acabamento', () => {
     assert.ok(fora <= -0.4, `quem anda para o pátio sai da escada (${fora.toFixed(2)} m)`);
   });
 
+  /* 3. Móvel novo não fecha rota: do portão, a pé, o jogador (r 0,42) e o
+     Golem (r 1,5) chegam aos mesmos lugares do pátio de antes. Antes das
+     peças novas: jogador 14 392 células de 0,25 m, Golem 11 840. */
+  it('pátio: do portão se chega à porta do torreão, ao pé da escada e aos quatro cantos', t => {
+    const O = geo.placement.originY, st = 0.25, H = 18.3, n = Math.round(2 * H / st);
+    const alcance = r => {
+      const vis = new Set([`${Math.round(H / st)},${Math.round((H + 17) / st)}`]), fila = [[Math.round(H / st), Math.round((H + 17) / st)]];
+      while (fila.length) {
+        const [i, j] = fila.pop();
+        for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const i2 = i + a, j2 = j + b, k = `${i2},${j2}`;
+          if (i2 < 0 || j2 < 0 || i2 > n || j2 > n || vis.has(k)) continue;
+          const x = -H + i2 * st, z = -H + j2 * st, p = { x, y: O + 0.16, z };
+          q.empurrar(p, r, 1.7);
+          if (Math.hypot(p.x - x, p.z - z) > 0.02) continue;
+          vis.add(k); fila.push([i2, j2]);
+        }
+      }
+      return { n: vis.size, ve: (x, z) => vis.has(`${Math.round((x + H) / st)},${Math.round((z + H) / st)}`) };
+    };
+    const jog = alcance(0.42), golem = alcance(1.5);
+    t.diagnostic(`células alcançáveis: jogador ${jog.n}, Golem ${golem.n}`);
+    for (const [nome, x, z] of [['porta do torreão', 0, -2], ['pé da escada', -14.55, 7.6], ['canto do fundo à direita', 14, -14], ['canto do fundo à esquerda', -12.5, -14],
+      ['entre a carroça e o portão', -10, 9.5], ['atrás do poço', 13.5, -13.5], ['entre o feno e o torreão', 6, -13]])
+      assert.ok(jog.ve(x, z), `o jogador não chega ${nome}`);
+    for (const [nome, x, z] of [['à frente do torreão', 0, -2], ['ao canto do fundo à direita', 13, -13], ['ao canto do fundo à esquerda', -12, -13], ['ao lado do poço', 7.5, -8]])
+      assert.ok(golem.ve(x, z), `o Golem não chega ${nome}`);
+    assert.ok(jog.n >= 14392, `o jogador perdeu pátio: ${jog.n} células`);
+    assert.ok(golem.n >= 10000, `o Golem perdeu pátio demais: ${golem.n} células (eram 11 840; o vão debaixo da escada e a volta dos móveis custam ~1 350)`);
+  });
+
   describe('bala = desenho', () => {
     let V, T, g, todas, O;
     before(async () => {
