@@ -185,12 +185,38 @@ export function createCar(deps) {
     for (const obj of remove) if (obj.parent) obj.parent.remove(obj);
   }
 
+  /* O CAMINHÃO É MILITAR, e o GLB vem laranja e rosa, com o vidro branco e opaco (estourava no bloom).
+     A paleta dele (64 × 4 pixels) é repintada uma vez: laranja vira oliva, bege vira lona, o resto fica.
+     O comboio (js/eventosdesenho.js) sai deste mesmo modelo, já pintado. */
+  function pintarDeGuerra(raiz) {
+    const feitas = new Set(), cor = new THREE.Color(), h = {};
+    raiz.traverse(o => {
+      const m = o.isMesh && o.material, t = m && m.map;
+      if (!t || !t.image) return;
+      if (m.name === 'PaletteMaterial002') { m.color.setRGB(0.012, 0.017, 0.02); m.roughness = 0.28; }
+      if (feitas.has(t.source)) return;
+      feitas.add(t.source);
+      const tela = document.createElement('canvas'), x = tela.getContext('2d');
+      tela.width = t.image.width; tela.height = t.image.height; x.drawImage(t.image, 0, 0);
+      const px = x.getImageData(0, 0, tela.width, tela.height), d = px.data;
+      for (let i = 0; i < d.length; i += 4) {
+        cor.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace).getHSL(h);
+        if (h.s > 0.45 && h.h > 0.02 && h.h < 0.13) cor.setHSL(0.2, 0.26, h.l * 0.42);
+        else if (h.s > 0.05 && (h.h < 0.12 || h.h > 0.95) && h.l > 0.1) cor.setHSL(0.16, 0.24, h.l * 0.62);
+        else continue;
+        const v = cor.getHex(THREE.SRGBColorSpace); d[i] = v >> 16; d[i + 1] = v >> 8 & 255; d[i + 2] = v & 255;
+      }
+      x.putImageData(px, 0, 0); t.image = tela; t.needsUpdate = true;
+    });
+  }
+
   /* Clona e normaliza o GLB pro espaço do chassi (frente +X, escala do
      collider, fundo do modelo em cfg.groundOffset). Materiais tratados aqui;
      o TINT de lataria fica pra instanciação (é por veículo). */
   function normalizedModel(source, cfg) {
     const imported = source.clone(true);
     removeAuxiliaryNodes(imported);
+    if (cfg.militar) pintarDeGuerra(imported);
     imported.traverse(obj => {
       if (!obj.isMesh) return;
       // pintura fosca nos materiais sem textura: com o sol do deserto + bloom,
@@ -597,7 +623,7 @@ export function createCar(deps) {
       { half: [2.7, 0.40, 1.05], off: [0, 0.15, 0] },
       { half: [1.0, 0.15, 0.95], off: [0.4, -0.40, 0] },
     ],
-    modelUrl: '/assets/models/Veículos/truck-drifter.optimized.glb', modelYaw: 0,
+    modelUrl: '/assets/models/Veículos/truck-drifter.optimized.glb', modelYaw: 0, militar: true,
     build: () => buildPlaceholder([2.7, 0.55, 1.05], 0x46523a) };
   const mkSport = c => ({ name: 'ESPORTIVO GT', mass: 420, half: [1.9, 0.32, 0.88],
     wheelsVis: [[1.14, -0.745, 0.61], [1.14, -0.745, -0.61], [-0.985, -0.744, 0.6], [-0.985, -0.744, -0.6]],

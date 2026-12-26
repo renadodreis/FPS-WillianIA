@@ -134,6 +134,31 @@ describe('Veículos assentados e com as cores do modelo', { skip: !CHROME && 'Ch
       `vazamento; o suspeito de sempre é o placeholder dos ${r.veiculos} veículos`);
   });
 
+  /* o GLB do caminhão vem laranja e rosa, com o vidro branco e opaco (js/car.js, pintarDeGuerra). Âncora: a cor
+     que chega na placa, triângulo a triângulo — o pixel da textura na UV do vértice × a cor do material */
+  it('o CAMINHÃO MILITAR não é laranja nem rosa, e o vidro dele é escuro', async () => {
+    const r = await h.play(async () => {
+      const G = window.QA.G, T = window.QA.MP.THREE; await G.Car.ready;
+      const v = G.Car.vehicles.find(o => o.cfg.name === 'CAMINHÃO MILITAR'), c = new T.Color(), H = {}, out = { tris: 0, quente: 0, vidro: 0, claro: 0 };
+      v.group.traverse(o => {
+        if (!o.isMesh || !o.userData.importedCarModel || !o.material.map) return;
+        const im = o.material.map.image, cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+        const x = cv.getContext('2d'); x.drawImage(im, 0, 0); const d = x.getImageData(0, 0, im.width, im.height).data, uv = o.geometry.attributes.uv, id = o.geometry.index, n = id ? id.count : uv.count;
+        const vidro = o.material.name === 'PaletteMaterial002';
+        for (let i = 0; i < n; i += 3) {
+          const k = id ? id.getX(i) : i, em = (f, l) => Math.min(l - 1, Math.floor((f - Math.floor(f)) * l)), p = (em(uv.getY(k), im.height) * im.width + em(uv.getX(k), im.width)) * 4;
+          c.setRGB(d[p] / 255, d[p + 1] / 255, d[p + 2] / 255, T.SRGBColorSpace).multiply(o.material.color).getHSL(H);
+          out.tris++;
+          if (H.s > 0.35 && (H.h < 0.13 || H.h > 0.93) && H.l > 0.1) out.quente++;
+          if (vidro) { out.vidro++; if (H.l > 0.1) out.claro++; }
+        }
+      });
+      return out;
+    });
+    console.log(`      ${r.quente} de ${r.tris} triângulos laranja ou rosa; vidro claro em ${r.claro} de ${r.vidro}`);
+    assert.ok(r.tris > 1000 && r.vidro > 0, JSON.stringify(r)); assert.equal(r.quente, 0); assert.equal(r.claro, 0);
+  });
+
   it('dado o mundo com física assentada, então nenhum carro fica enterrado no chão', async () => {
     const r = await h.play(async () => {
       const G = window.QA.G, MP = window.QA.MP, THREE = MP.THREE;

@@ -13,8 +13,8 @@
    Nenhuma luz: o que brilha brilha por si. Os materiais nascem no boot e quem
    chama os aquece no menu (js/prewarm.js).
 
-   O caminhão é o do jogo (truck-drifter), com a paleta passada para o vértice e
-   a tinta trocada: laranja de passeio num comboio militar não convencia.
+   O caminhão é o do jogo (truck-drifter, que js/car.js já pintou de guerra), com a
+   paleta passada para o vértice.
 
    Chame dentro do `noSeed`: todo Object3D gasta 4 números do sorteio semeado.
    ================================================================ */
@@ -164,15 +164,8 @@ function montarBandeira(mastro, inimigo, livre) {
   pano(livre, 2.6, 1.55, 1.3, 0, verde); pano(livre, 2.6, 0.3, 1.3, 0, osso, 0.004); pano(livre, 0.34, 1.55, 0.7, 0, osso, 0.004);
 }
 
-/* ---------------- o caminhão do jogo, em tinta de guerra ---------------- */
-const _c = new THREE.Color(), _h = { h: 0, s: 0, l: 0 };
-/* laranja da lataria → verde-oliva; bege do baú → lona; o resto fica */
-function repintar(c) {
-  c.getHSL(_h);
-  if (_h.s > 0.45 && _h.h > 0.02 && _h.h < 0.13) return c.setHSL(0.2, 0.26, _h.l * 0.42);
-  if (_h.s > 0.05 && (_h.h < 0.12 || _h.h > 0.95) && _h.l > 0.1) return c.setHSL(0.16, 0.24, _h.l * 0.62);
-  return c;
-}
+/* ---------------- o caminhão do jogo (js/car.js já o pintou de guerra) ---------------- */
+const _c = new THREE.Color();
 function lerPaleta(tex) {
   const im = tex && tex.image;
   if (!im || !im.width) return null;
@@ -193,15 +186,14 @@ function assar(raiz) {
   raiz.traverse(o => {
     if (!o.isMesh || !o.geometry.attributes.normal) return;
     const g = o.geometry, m = o.material, n = g.attributes.position.count, le = lerPaleta(m.map), uv = g.attributes.uv;
-    const vidro = m.name === 'PaletteMaterial002';           // na cor do GLB o vidro é branco e opaco: vira vidro escuro
+    const vidro = m.name === 'PaletteMaterial002';           // com alguém ao volante o vidro do modelo se esconde: aqui ele fica
     if (!vidro && (!o.visible || m.transparent || m.isMeshBasicMaterial)) return;
     const out = new THREE.BufferGeometry(), ler = (a, k) => { const v = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) v[i * k + c] = a.getComponent(i, c); return new THREE.BufferAttribute(v, k); };
     out.setAttribute('position', ler(g.attributes.position, 3)); out.setAttribute('normal', ler(g.attributes.normal, 3));
     const cor = new Float32Array(n * 3), sup = new Float32Array(n * 2), bri = new Float32Array(n * 3), acesa = (m.emissive ? m.emissive.r : 0) * 0.8;   // farol
     bri.fill(acesa);
     for (let i = 0; i < n; i++) {
-      const c = le && uv ? le(uv.getX(i), uv.getY(i)) : _c.setRGB(1, 1, 1);
-      if (vidro) c.setRGB(0.012, 0.017, 0.02); else { c.multiply(m.color); repintar(c); }
+      const c = (le && uv ? le(uv.getX(i), uv.getY(i)) : _c.setRGB(1, 1, 1)).multiply(m.color);
       cor.set([c.r, c.g, c.b], i * 3); sup.set(vidro ? [0.28, 0.4] : [Math.max(0.6, m.roughness), Math.min(0.3, m.metalness)], i * 2);
     }
     out.setAttribute('color', new THREE.BufferAttribute(cor, 3)); out.setAttribute('aSup', new THREE.BufferAttribute(sup, 2)); out.setAttribute('aBrilho', new THREE.BufferAttribute(bri, 3));
