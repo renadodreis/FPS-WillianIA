@@ -33,7 +33,7 @@ const CASOS = [['987654', 4100], ['99', 4101], ['20260928', 4102], ['424242', 41
 
 const DE_CHAO = {
   torre: p => p.solida && p.h > 3,
-  cabana: p => p.solida && p.h > 1,
+  cabana: p => p.solida && !p.laje && p.h > 1,   // o embasamento (laje) fica debaixo do assoalho, e por fora da parede a encosta passa dele
   ruína: p => p.solida,
   base: p => p.solida,
 };

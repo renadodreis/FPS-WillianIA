@@ -10,6 +10,9 @@
        bala (`caixa` também segura o corpo; `bala`, só a bala) e o detalhe é
        chapa a até 12 cm delas (test/estrada-paradas.test.js): bala por peça
        miúda dobraria o custo da reta que os bots usam na visada.
+   O enfeite da casca que não segura nada vai na malha do recheio (`dePerto`):
+   na malha das construções, que se desenha no mapa inteiro e faz sombra, eram
+   16 mil triângulos a mais em todo lugar, até no morro.
    `sub` gira um móvel em quarto de volta: tudo segue caixa alinhada.
    ================================================================ */
 const GIRO = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] };
@@ -27,13 +30,19 @@ function kitDe(mapa, emPe, py, out) {
   const laje = (x0, x1, y0, y1, z0, z1, cor) => poe(x0, x1, y0, y1, z0, z1, cor, false, false);
   const cx = (x, y, z, w, h, d, cor) => laje(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, cor);   // pousada em y
   const bx = (x, y, z, w, h, d, cor) => bala(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, cor);
-  /* o volume de um móvel cheio (estante com mercadoria, tambor): segura a bala e não se desenha */
-  const envolve = (x0, x1, y0, y1, z0, z1) => { const q = bala(x0, x1, y0, y1, z0, z1, 0); q.oculta = true; return q; };
+  /* o volume de um móvel cheio (estante com mercadoria, tambor): segura a bala e o corpo e não se
+     desenha. `soBala` é o que o corpo atravessa: a cadeira, que enfiada debaixo da mesa só prenderia quem
+     anda pela sala, e as fiadas de cima da lenha (o corpo já para na de baixo) */
+  const envolve = (x0, x1, y0, y1, z0, z1) => { const q = caixa(x0, x1, y0, y1, z0, z1, 0); q.oculta = true; return q; };
+  const soBala = (x0, x1, y0, y1, z0, z1) => { const q = bala(x0, x1, y0, y1, z0, z1, 0); q.oculta = true; return q; };
   const sub = (x, z, frente = 'S', dy = 0) => { const [c, s] = GIRO[frente]; return kitDe((lx, lz) => mapa(x + lx * c + lz * s, z - lx * s + lz * c), (c !== 0) === emPe, py + dy, out); };
-  return { caixa, bala, laje, cx, bx, envolve, sub, mapa, out };
+  return { caixa, bala, laje, cx, bx, envolve, soBala, sub, mapa, out };
 }
 /* o kit de uma parada: casca e recheio vão para a lista de peças dela (o recheio marcado) */
 export const kitDaMobilia = (mundo, emPe, py, pecas) => kitDe(mundo, emPe, py, { grupo: 'recheio', casca: pecas, recheio: pecas });
+/* o que só se desenha de perto: o recheio e, da casca, o enfeite que não segura nada (moldura, tora,
+   veneziana, forro). `longe` é o que faz silhueta sem ser sólido: antena, caixa-d'água, bandeira */
+export const dePerto = p => !p.oculta && !!(p.recheio || (p.casca && !p.solida && !p.longe));
 
 const LATA = [0xa3302a, 0xd9a520, 0x3f6d8c, 0x4f7f3a, 0xe6e0d2, 0x7b4a8c, 0xc96a24];
 const PAU = 0x6b4a34, PAU_ESCURO = 0x3b2a20, PAU_CLARO = 0xa3764a, INOX = 0xb9bcc0, PRETO = 0x17181a, BRANCO = 0xe4e2da;
@@ -47,7 +56,7 @@ const M = {
   geladeiraDeLoja(k, portas, cor = 0x2b2f33) { const L = portas * 0.8; k.caixa(-L / 2, L / 2, 0, 2.15, 0, 0.6, cor); k.laje(-L / 2, L / 2, 1.88, 2.12, 0.6, 0.64, 0xa3302a);
     for (let i = 0; i < portas; i++) { const a = -L / 2 + i * 0.8; k.laje(a + 0.04, a + 0.76, 0.12, 1.84, 0.6, 0.62, 0xbfe0ea); for (let j = 0; j < 4; j++) k.laje(a + 0.1, a + 0.7, 0.2 + j * 0.42, 0.45 + j * 0.42, 0.62, 0.63, LATA[(i * 2 + j * 3) % 7]); k.laje(a + 0.7, a + 0.74, 0.8, 1.2, 0.62, 0.67, INOX); } },
   freezer(k, w = 1.4, d = 1.4, h = 1.1) { k.caixa(-w / 2, w / 2, 0, h - 0.1, -d / 2, d / 2, BRANCO); k.laje(-w / 2 - 0.01, w / 2 + 0.01, h * 0.45, h * 0.62, -d / 2 - 0.01, d / 2 + 0.01, 0x3f6d8c); k.laje(-w / 2 - 0.02, w / 2 + 0.02, h - 0.1, h - 0.04, -d / 2 - 0.02, d / 2 + 0.02, 0x4a4d50); k.laje(-w / 2 + 0.08, w / 2 - 0.08, h - 0.04, h, -d / 2 + 0.08, d / 2 - 0.08, 0xa9d3e2); },
-  cadeira(k, cor, alto = 0.86) { k.envolve(-0.2, 0.2, 0, 0.47, -0.2, 0.2); k.bx(0, 0.52, -0.19, 0.4, alto - 0.52, 0.035, cor); k.cx(0, 0.43, 0, 0.4, 0.04, 0.4, cor); for (const x of [-0.17, 0.17]) k.cx(x, 0, 0, 0.035, 0.43, 0.36, cor); },   // assento e as laterais fechadas: um volume
+  cadeira(k, cor, alto = 0.86) { k.soBala(-0.2, 0.2, 0, 0.47, -0.2, 0.2).cadeira = true; k.bx(0, 0.52, -0.19, 0.4, alto - 0.52, 0.035, cor); k.cx(0, 0.43, 0, 0.4, 0.04, 0.4, cor); for (const x of [-0.17, 0.17]) k.cx(x, 0, 0, 0.035, 0.43, 0.36, cor); },   // assento e as laterais fechadas: um volume
   sofa(k, L, cor, claro) { k.caixa(-L / 2, L / 2, 0.1, 0.42, 0.04, 0.88, cor); k.caixa(-L / 2, L / 2, 0.42, 0.84, 0.04, 0.26, cor); for (const s of [-1, 1]) k.bala(s * (L / 2 - 0.09) - 0.09, s * (L / 2 - 0.09) + 0.09, 0.42, 0.62, 0.1, 0.88, cor); const n = Math.round(L / 0.8); for (let i = 0; i < n; i++) { const a = -L / 2 + 0.2 + (L - 0.4) * i / n; k.laje(a + 0.02, a + (L - 0.4) / n - 0.02, 0.42, 0.53, 0.28, 0.86, claro); } },
   cama(k, L, comp, coberta) { k.bala(-L / 2 - 0.04, L / 2 + 0.04, 0, 1.0, 0, 0.07, PAU_ESCURO); k.caixa(-L / 2, L / 2, 0.12, 0.34, 0.07, comp, PAU); k.bala(-L / 2 + 0.03, L / 2 - 0.03, 0.34, 0.54, 0.09, comp - 0.03, BRANCO); k.laje(-L / 2 + 0.02, L / 2 - 0.02, 0.3, 0.57, 0.75, comp - 0.01, coberta); const n = L > 1.2 ? 2 : 1; for (let i = 0; i < n; i++) { const c = n === 1 ? 0 : (i ? 1 : -1) * L / 4; k.cx(c, 0.54, 0.36, L / n * 0.8, 0.11, 0.38, 0xf2efe6); /* 11 cm: a 12 cm exatos do colchão o travesseiro decidia pelo último bit */ } },
   guardaRoupa(k, L, cor = PAU_CLARO) { k.caixa(-L / 2, L / 2, 0, 2.05, 0, 0.55, cor); for (let i = 0; i < 2; i++) { k.laje(-L / 2 + 0.04 + i * L / 2, -0.02 + i * (L / 2 - 0.02), 0.12, 1.98, 0.55, 0.57, 0xb98a5c); k.laje(i ? 0.05 : -0.09, i ? 0.09 : -0.05, 0.9, 1.15, 0.57, 0.6, INOX); } },
@@ -56,7 +65,8 @@ const M = {
   geladeira(k, cor = 0xdfe3e4) { k.caixa(-0.33, 0.33, 0.04, 1.7, 0, 0.6, cor); k.laje(-0.33, 0.33, 1.2, 1.215, 0.6, 0.605, 0x8b8f92); k.laje(-0.28, -0.25, 0.75, 1.1, 0.6, 0.64, INOX); k.laje(-0.28, -0.25, 1.3, 1.5, 0.6, 0.64, INOX); },
   tv(k, L, y) { k.laje(-L / 2, L / 2, y, y + L * 0.58, 0.02, 0.08, PRETO); k.laje(-L / 2 + 0.04, L / 2 - 0.04, y + 0.04, y + L * 0.58 - 0.04, 0.08, 0.085, 0x5fa0c8); k.laje(-L / 2 + 0.04, L / 2 - 0.04, y + 0.04, y + L * 0.2, 0.085, 0.088, 0x4f9a44); },
   quadro(k, w, h, y, cor, moldura = PAU_ESCURO) { k.laje(-w / 2, w / 2, y, y + h, 0, 0.03, moldura); k.laje(-w / 2 + 0.05, w / 2 - 0.05, y + 0.05, y + h - 0.05, 0.03, 0.035, cor); },
-  mesa(k, w, d, cor = PAU, cadeiras = [], corCad = PAU_CLARO) { k.envolve(-w / 2, w / 2, 0, 0.76, -d / 2, d / 2); k.cx(0, 0.7, 0, w, 0.06, d, cor); for (const x of [-1, 1]) for (const z of [-1, 1]) k.cx(x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07), 0.07, 0.7, 0.07, cor); for (const [x, z, f] of cadeiras) M.cadeira(k.sub(x, z, f), corCad, 0.95); },
+  mesa(k, w, d, cor = PAU, cadeiras = [], corCad = PAU_CLARO) { k.caixa(-w / 2, w / 2, 0.7, 0.76, -d / 2, d / 2, cor);   // o tampo segura o corpo; por baixo dele a bala passa
+     for (const x of [-1, 1]) for (const z of [-1, 1]) k.cx(x * (w / 2 - 0.07), 0, z * (d / 2 - 0.07), 0.07, 0.7, 0.07, cor); for (const [x, z, f] of cadeiras) M.cadeira(k.sub(x, z, f), corCad, 0.95); },
   registradora(k) { k.cx(0, 0, 0, 0.42, 0.16, 0.4, 0x3a3d40); k.cx(0, 0.16, -0.06, 0.34, 0.22, 0.12, 0x22262a); k.cx(0, 0.2, 0.005, 0.28, 0.14, 0.01, 0x8fd8a0); },
   /* moldura de vão numa parede de espessura e, centrada em z = 0; o vão vai de y0 a y1 */
   moldura(k, L, y0, y1, e, cor, soleira = false) { const t = 0.09, f = e / 2 + 0.035, g = 0.012; L -= 2 * g; y1 -= g; if (soleira) y0 += g; for (const s of [-1, 1]) k.laje(s * L / 2 - (s > 0 ? 0 : t), s * L / 2 + (s > 0 ? t : 0), y0, y1, -f, f, cor); k.laje(-L / 2 - t, L / 2 + t, y1, y1 + t, -f, f, cor); if (soleira) k.laje(-L / 2 - t - 0.04, L / 2 + t + 0.04, y0 - t, y0, -f - 0.05, f + 0.05, cor); },
@@ -72,7 +82,7 @@ export function casa(k, x, i) { const { f, z0, z1, X } = CASA_FORA(x, i), { out 
   out.grupo = 'recheio'; k.bala(X(0.98) - 0.03, X(0.98) + 0.03, P, 2.1, z1 - 1.35, z1 - 0.12, 0x7a4a2a);   // a folha da porta, aberta
   const s = k.sub(0, 0, 'S', P), E = f > 0 ? 'L' : 'O', D = f > 0 ? 'O' : 'L', par = v => X(v);                                     // E: encostado na parede de fora da sala
   M.sofa(s.sub(par(-4.76), z1 - 1.55, E), 2.1, [0x4d5f73, 0x7a4b3c, 0x5c6b4a][i], [0x6d8094, 0x9a6452, 0x7a8a64][i]); M.sofa(s.sub(par(-1.2), z0 + 5.2, 'N'), 0.9, [0x8d5a3a, 0x3f6d6a, 0x8a6a3a][i], 0xc9a26a); s.laje(par(-3.4) - 0.9, par(-3.4) + 0.9, 0, 0.015, z1 - 2.7, z1 - 0.5, [0x8d3a2a, 0x3f5f73, 0xb08a3c][i], false); s.laje(par(-3.4) - 0.7, par(-3.4) + 0.7, 0.015, 0.02, z1 - 2.5, z1 - 0.7, 0xd8c8a0, false);
-  s.cx(par(-3.3), 0.36, z1 - 1.6, 0.6, 0.05, 1.0, PAU_CLARO); for (const z of [-0.4, 0.4]) s.cx(par(-3.3), 0, z1 - 1.6 + z, 0.5, 0.36, 0.06, PAU_CLARO); const r = s.sub(par(1.6), z1 - 1.3, D); r.caixa(-0.75, 0.75, 0, 0.5, 0, 0.4, PAU_ESCURO); r.laje(-0.7, 0.7, 0.08, 0.42, 0.4, 0.415, PAU); M.tv(r.sub(0, 0.1), 1.05, 0.56);
+  s.caixa(par(-3.3) - 0.3, par(-3.3) + 0.3, 0.36, 0.41, z1 - 2.1, z1 - 1.1, PAU_CLARO); for (const z of [-0.4, 0.4]) s.cx(par(-3.3), 0, z1 - 1.6 + z, 0.5, 0.36, 0.06, PAU_CLARO); const r = s.sub(par(1.6), z1 - 1.3, D); r.caixa(-0.75, 0.75, 0, 0.5, 0, 0.4, PAU_ESCURO); r.laje(-0.7, 0.7, 0.08, 0.42, 0.4, 0.415, PAU); M.tv(r.sub(0, 0.1), 1.05, 0.56);
   M.pia(s.sub(par(-3.75), z0 + 0.13), 1.5, [0xb9c4c0, 0xd6c8b0, 0xc4b8c0][i]); M.fogao(s.sub(par(-0.95), z0 + 0.13)); M.geladeira(s.sub(par(-0.2), z0 + 0.13)); M.mesa(s.sub(par(-2.7), z0 + 2.5), 1.3, 0.8, PAU, [[-0.35, -0.62, 'S'], [0.35, -0.62, 'S'], [-0.35, 0.62, 'N'], [0.35, 0.62, 'N']]); s.cx(par(-2.7), 0.76, z0 + 2.5, 0.3, 0.1, 0.3, 0xc96a24); for (const z of [-0.2, 0.2]) s.cx(par(-3.1), 0.76, z0 + 2.5 + z, 0.22, 0.02, 0.22, BRANCO);
   M.quadro(s.sub(par(1.62), z0 + 3.4, D), 1.0, 0.7, 1.35, [0x5f8aa0, 0xc9a24a, 0x7a9a6a][i]); M.quadro(s.sub(par(-4.78), z0 + 2.8, E), 0.5, 0.6, 1.45, [0xc9a24a, 0x7a9a6a, 0x5f8aa0][i]);
   M.cama(s.sub(par(4.76) - 0, z0 + 1.35 + 4.2, D), 1.4, 2.0, [0x8d3a2a, 0x3f6d8c, 0x6a4a7c][i]); M.guardaRoupa(s.sub(par(4.0), z0 + 0.13), 1.4); const c = s.sub(par(4.76), z0 + 4.45, D); c.caixa(-0.22, 0.22, 0, 0.5, 0, 0.4, PAU); c.cx(0, 0.5, 0.2, 0.14, 0.16, 0.14, 0x5e5a53); c.cx(0, 0.66, 0.2, 0.26, 0.2, 0.26, 0xffe0a8); s.laje(par(2.9) - 0.6, par(2.9) + 0.6, 0, 0.015, z0 + 4.4, z0 + 6.4, [0x3f5f73, 0x8d3a2a, 0xb08a3c][i], false); M.quadro(s.sub(par(1.8), z0 + 2.4, E), 0.5, 1.3, 0.6, 0xa8c6d0); }
@@ -82,7 +92,8 @@ export function lojaDoPosto(k) { const { out } = k, V = 0x9a2f22; out.grupo = 'c
   for (const lado of [-1, 1]) s.envolve(11.05, 16.55, 0.09, 1.32, lado > 0 ? -7.3 : -8.2, lado > 0 ? -7.0 : -7.9);   // a gôndola cheia
   for (const lado of [-1, 1]) for (let j = 0; j < 3; j++) { const y = 0.12 + j * 0.45; s.laje(11.05, 16.55, y - 0.03, y, lado > 0 ? -7.3 : -8.2, lado > 0 ? -7.0 : -7.9, 0x6c6f74); for (let i = 0; i < 11; i++) { const x = 11.1 + i * 0.5; if ((i * 7 + j * 3) % 12 === 5) continue; s.laje(x, x + 0.42, y, y + 0.22 + 0.04 * ((i + j) % 3), lado > 0 ? -7.28 : -8.17, lado > 0 ? -7.05 : -7.93, LATA[(i * 3 + j * 2 + (lado > 0 ? 0 : 3)) % 7]); } }
   M.registradora(s.sub(10.2, -9.9, 'S', 1.04)); s.laje(11.2, 12.4, 1.04, 1.08, -10.2, -9.7, 0x2b2f33); for (let i = 0; i < 8; i++) s.laje(11.25 + (i % 4) * 0.29, 11.49 + (i % 4) * 0.29, 1.08, 1.2, -10.15 + 0.23 * (i / 4 | 0), -9.96 + 0.23 * (i / 4 | 0), LATA[i % 7]); for (let i = 0; i < 4; i++) s.laje(9.1 + i * 0.9, 9.8 + i * 0.9, 0.12, 0.9, -9.6, -9.585, 0x8a6244);
-  M.estante(s.sub(10.8, -11.88), 3.4, 2.1, 0.32, 5, 14, [0xa3302a, 0xe6e0d2, 0x3f6d8c, AMARELO, 0x4f7f3a], 0x59626b, 0.17); M.geladeiraDeLoja(s.sub(15.4, -11.88), 5); const c = s.sub(19.85, -8.6, 'O'); c.caixa(-0.9, 0.9, 0, 0.9, 0, 0.55, 0x4a4d50); c.laje(-0.92, 0.92, 0.9, 0.95, 0, 0.58, 0xd8d4c8); c.cx(-0.45, 0.95, 0.27, 0.5, 0.55, 0.42, 0x2b2f33); c.cx(-0.45, 1.05, 0.49, 0.3, 0.16, 0.02, 0xffb040); for (let i = 0; i < 4; i++) c.cx(0.15 + (i % 2) * 0.14, 0.95 + 0.14 * (i / 2 | 0), 0.3, 0.1, 0.13, 0.1, BRANCO); M.quadro(s.sub(19.86, -6, 'O'), 1.2, 0.9, 1.3, 0xd9a520, 0x2b2f33); M.quadro(s.sub(8.24, -5.6, 'L'), 0.9, 1.2, 1.1, 0x3f6d8c, 0x2b2f33); M.freezer(s.sub(19.2, -10.6), 0.9, 1.6, 1.0);
+  M.quadro(s.sub(11.5, -11.88), 1.4, 0.9, 1.3, 0x3f6d8c, 0x2b2f33);   // acima do baú: a estante para antes dele, senão ninguém cabe ali
+  M.estante(s.sub(9.4, -11.88), 1.9, 2.1, 0.32, 5, 8, [0xa3302a, 0xe6e0d2, 0x3f6d8c, AMARELO, 0x4f7f3a], 0x59626b, 0.17); M.geladeiraDeLoja(s.sub(15.4, -11.88), 5); const c = s.sub(19.85, -8.6, 'O'); c.caixa(-0.9, 0.9, 0, 0.9, 0, 0.55, 0x4a4d50); c.laje(-0.92, 0.92, 0.9, 0.95, 0, 0.58, 0xd8d4c8); c.cx(-0.45, 0.95, 0.27, 0.5, 0.55, 0.42, 0x2b2f33); c.cx(-0.45, 1.05, 0.49, 0.3, 0.16, 0.02, 0xffb040); for (let i = 0; i < 4; i++) c.cx(0.15 + (i % 2) * 0.14, 0.95 + 0.14 * (i / 2 | 0), 0.3, 0.1, 0.13, 0.1, BRANCO); M.quadro(s.sub(19.86, -6, 'O'), 1.2, 0.9, 1.3, 0xd9a520, 0x2b2f33); M.quadro(s.sub(8.24, -5.6, 'L'), 0.9, 1.2, 1.1, 0x3f6d8c, 0x2b2f33); M.freezer(s.sub(19.2, -10.6), 0.9, 1.6, 1.0);
   const F = k.sub(0, -3.78); F.caixa(8.3, 9.5, 0, 1.5, 0, 0.7, BRANCO); F.laje(8.35, 9.45, 0.5, 1.4, 0.7, 0.715, 0x9fd0e6); F.laje(8.35, 9.45, 0.12, 0.42, 0.7, 0.715, 0x3f6d8c); for (let i = 0; i < 6; i++) tambor({ laje: (a, b, c, d, e, f, g) => F.laje(a, b, c * 0.62, d * 0.62, e, f, g), envolve: (a, b, c, d, e, f) => F.envolve(a, b, c * 0.62, d * 0.62, e, f) }, 19.1 + (i % 2) * 0.6, 0.35 + 0 * i, (i / 2 | 0) * 0.92, 0x5f7f8c); }
 export function lanchonete(k) { const { out } = k, A = 0x2f7f86, R = 0x9a2f22; out.grupo = 'casca'; forro(k, -8, 8, -11, -3, 3.1); for (const [c, l, a, b, s] of [[-5, 4.4, 0.85, 2.3, true], [0, 1.7, 0.08, 2.3, false], [5, 4.4, 0.85, 2.3, true]]) M.moldura(k.sub(c, -3), l, a, b, 0.22, A, s); M.moldura(k.sub(-6.4, -11, 'N'), 1.2, 0.08, 2.15, 0.22, A); for (const [x, f] of [[-7.89, 'O'], [7.89, 'L']]) M.moldura(k.sub(x, -7, f), 3, 0.95, 2.2, 0.22, A, true);
   for (let i = 0; i < 12; i++) for (let j = 0; j < 3; j++) if ((i + j) % 2) k.laje(-7.78 + i * 1.297, -7.78 + (i + 1) * 1.297, 0.08, 0.086, -7.6 + j * 1.46, -7.6 + (j + 1) * 1.46, 0xd8d0bc, false); for (const [a, b] of [[-5.6, 7.78]]) for (let j = 0; j < 4; j++) k.laje(a, b, 1.1 + j * 0.45, 1.115 + j * 0.45, -10.89, -10.885, 0xb9b6ae, false); out.grupo = 'recheio'; const s = k.sub(0, 0, 'S', 0.08);
@@ -100,7 +111,7 @@ export function oficina(k) { const { out } = k, L = 0xc07a22; out.grupo = 'casca
    venezianas, a varanda e o recheio. O meio da sala (0, 0) fica livre: é o item.
    `paredes` são as peças sólidas de tábua, já no mundo, para as toras seguirem os vãos. */
 export const JANELA_DA_CABANA = Object.freeze({ Y0: 1.05, Y1: 1.95, LADO: 0.5, FRENTE: 0.45 });
-export function cabana(k, W, D, H, y, paredes) {
+export function cabana(k, W, D, H, y, paredes, aoPe = { y: 0, desce: 0 }) {
   const { out } = k, a = W / 2, b = D / 2, J = JANELA_DA_CABANA, TORA = 0x6b4a2e, VERDE = 0x3f5f4a, piso = 0.22;
   out.grupo = 'casca';
   // toras: um sulco escuro a cada 45 cm, nos dois lados de cada pano de parede
@@ -110,20 +121,21 @@ export function cabana(k, W, D, H, y, paredes) {
     const fino = p.w < p.d;
     out.casca.push({ w: p.w + (fino ? 0.024 : 0), h: 0.05, d: p.d + (fino ? 0 : 0.024), x: p.x, y: h, z: p.z, cor: TORA, solida: false });
   }
-  for (const x of [-1, 1]) for (const z of [-1, 1]) k.laje(x * a - 0.17, x * a + 0.17, 0, 0.15 + H, z * b - 0.17, z * b + 0.17, 0x5a3d26);   // esquinas
+  for (const x of [-1, 1]) for (const z of [-1, 1]) k.bala(x * a - 0.17, x * a + 0.17, 0, 0.15 + H, z * b - 0.17, z * b + 0.17, 0x5a3d26);   // esquinas
   M.moldura(k.sub(a, 0, 'L'), 2 * J.LADO, J.Y0, J.Y1, 0.26, 0x54402c, true); M.veneziana(k.sub(a, 0, 'L'), 2 * J.LADO * 0.92, J.Y0, J.Y1, 0.26, VERDE);
   const xf = -(1.2 + (W - 1.2) / 2) / 2;
   M.moldura(k.sub(xf, b), 2 * J.FRENTE, J.Y0, J.Y1, 0.26, 0x54402c, true); M.veneziana(k.sub(xf, b), 2 * J.FRENTE * 0.9, J.Y0, J.Y1, 0.26, VERDE);
   M.moldura(k.sub(0, b), 1.2, piso, H - 0.175, 0.26, 0x54402c);
-  // varanda: tablado, dois esteios e a cobertura (segura bala, não o corpo)
-  k.laje(-1.45, 1.45, -0.25, 0.2, b + 0.13, b + 1.45, 0x7a5530);
+  // varanda: tablado (o piso é de js/paredes.js, `pisosDaCabana`), dois esteios e a cobertura, que não segura o corpo
+  k.bala(-1.45, 1.45, -0.25, 0.2, b + 0.13, b + 1.45, 0x7a5530);
   for (let i = 0; i < 5; i++) k.laje(-1.45, 1.45, 0.2, 0.205, b + 0.25 + i * 0.26, b + 0.27 + i * 0.26, 0x54402c);
   out.grupo = 'recheio';
-  for (const x of [-1.32, 1.32]) k.bala(x - 0.07, x + 0.07, 0.2, 2.62, b + 1.25, b + 1.39, 0x5a3d26);
+  for (const x of [-1.32, 1.32]) k.caixa(x - 0.07, x + 0.07, 0.2, 2.62, b + 1.25, b + 1.39, 0x5a3d26);
   k.bala(-1.55, 1.55, 2.62, 2.7, b + 0.13, b + 1.5, 0x7a3a26);
-  // lenha empilhada por fora, na parede da esquerda
-  const lenha = (s, n, comp) => { for (let l = 0; l < 3; l++) for (let i = 0; i < n - l; i++) s.cx(-((n - 1) * 0.13) + i * 0.26 + l * 0.13, l * 0.22, 0, 0.22, 0.21, comp, (i + l) % 2 ? 0x8a6238 : 0x9a7044); s.envolve(-n * 0.13 - 0.02, n * 0.13 + 0.02, 0, 0.66, -comp / 2, comp / 2); };
-  lenha(k.sub(-a - 0.5, -b * 0.4, 'L'), 5, 0.55);
+  // lenha empilhada por fora, na parede da esquerda, no chão dali (`aoPe`); a fiada de baixo desce até o ponto mais baixo
+  const lenha = (s, n, comp, desce = 0) => { for (let l = 0; l < 3; l++) { const meia = (n - 1 - l) * 0.13 + 0.11, y0 = l ? l * 0.22 : -desce, y1 = l * 0.22 + 0.21; (l ? s.soBala : s.envolve)(-meia, meia, y0, y1, -comp / 2, comp / 2);
+    for (let i = 0; i < n - l; i++) { const x = -((n - 1) * 0.13) + i * 0.26 + l * 0.13; s.laje(x - 0.11, x + 0.11, y0, y1, -comp / 2, comp / 2, (i + l) % 2 ? 0x8a6238 : 0x9a7044); } } };
+  lenha(k.sub(-a - 0.5, -b * 0.4, 'L', aoPe.y), 5, 0.55, aoPe.desce);
   // dentro, sobre o assoalho
   const i = k.sub(0, 0, 'S', piso), A = a - 0.13, B = b - 0.13;
   i.laje(-A, A, 0, 0.012, -B, B, 0x7c5a3a);
@@ -137,9 +149,9 @@ export function cabana(k, W, D, H, y, paredes) {
   lenha(i.sub(Math.min(a * 0.56, A - 0.62) - 0.95, -B + 0.35), 3, 0.42);
   // mesa rústica e banco na frente, à direita da porta
   const m = i.sub(A - 0.6, B - 0.9, 'L');
-  m.bala(-0.5, 0.5, 0.7, 0.76, -0.35, 0.35, PAU); for (const s of [-1, 1]) m.bala(s * 0.4 - 0.04, s * 0.4 + 0.04, 0, 0.7, -0.3, 0.3, PAU_ESCURO);
+  m.caixa(-0.5, 0.5, 0.7, 0.76, -0.35, 0.35, PAU); for (const s of [-1, 1]) m.bala(s * 0.4 - 0.04, s * 0.4 + 0.04, 0, 0.7, -0.3, 0.3, PAU_ESCURO);
   m.cx(0.15, 0.76, 0.05, 0.13, 0.24, 0.13, 0x2b2f33); m.cx(0.15, 0.82, 0.05, 0.09, 0.12, 0.14, 0xffd98a); m.cx(-0.2, 0.76, -0.1, 0.24, 0.03, 0.24, BRANCO);
-  m.envolve(-0.45, 0.45, 0, 0.46, -0.78, -0.58); m.laje(-0.45, 0.45, 0.4, 0.46, -0.78, -0.58, PAU_CLARO); for (const s of [-1, 1]) m.laje(s * 0.38 - 0.03, s * 0.38 + 0.03, 0, 0.4, -0.76, -0.6, PAU_ESCURO);
+  m.caixa(-0.45, 0.45, 0.4, 0.46, -0.78, -0.58, PAU_CLARO); for (const s of [-1, 1]) m.laje(s * 0.38 - 0.03, s * 0.38 + 0.03, 0, 0.4, -0.76, -0.6, PAU_ESCURO);
   // baú no pé da cama
   const t = i.sub(-A + 0.55, -B + 2.25, 'N');
   t.caixa(-0.45, 0.45, 0, 0.42, -0.25, 0.25, PAU); t.laje(-0.47, 0.47, 0.42, 0.5, -0.27, 0.27, PAU_ESCURO); t.laje(-0.05, 0.05, 0.28, 0.46, 0.25, 0.28, 0xc9a24a);
@@ -157,10 +169,10 @@ export function ruina(k, alturas, chaoEm) {
   k.caixa(0.05, 0.75, h2, h2 + 0.4, 1.59, 2.01, P); k.caixa(1.35, 1.95, h2, h2 + 0.22, 1.6, 2.0, E); k.caixa(-2.4, -1.8, h3, h3 + 0.24, 1.62, 2.18, C);
   for (const [x, y, w, h] of [[-1.6, 0.75, 0.7, 0.42], [-0.2, 0.4, 0.55, 0.3], [0.9, 0.95, 0.8, 0.24], [-0.9, 1.15, 0.42, 0.26]]) if (y + h < h0) for (let i = 0; i < 2; i++) k.laje(x - w / 2 + 0.06 * i, x + w / 2 - 0.05 * i, y + i * h / 2, y + (i + 0.92) * h / 2, -1.79, -1.775, i ? 0xa06a55 : TJ);
   for (const z of [-0.9, 0.5]) for (let i = 0; i < 2; i++) k.laje(-1.99, -1.975, 0.6 + 0.2 * i, 0.78 + 0.2 * i, z - 0.32 + 0.07 * i, z + 0.32 - 0.05 * i, i ? 0xa06a55 : TJ);
-  k.bala(1.65, 2.55, 2.94, 3.14, 1.45, 2.35, C); { const y = g(2.1, 1.9); k.laje(1.7, 2.5, y - 0.05, y + 0.3, 1.5, 2.3, C); }                                                    // capitel e base do pilar
+  k.bala(1.65, 2.55, 2.94, 3.14, 1.45, 2.35, C); { const y = g(2.1, 1.9); k.bala(1.7, 2.5, y - 0.05, y + 0.3, 1.5, 2.3, C); }                                                    // capitel e base do pilar
   [[-1.2, -1.1], [0.1, -1.0], [1.3, -0.9], [-0.7, 0.2], [0.7, 0.3], [-1.3, 1.1]].forEach(([x, z], i) => { const y = g(x, z); k.laje(x - 0.55, x + 0.55, y - 0.25, y + 0.05 + 0.02 * (i % 3), z - 0.5, z + 0.5, i % 2 ? 0x8b867c : 0x7d786f, false); });
-  { const y = g(3.6, 0.2); k.caixa(3.3, 3.95, y - 0.1, y + 0.55, -1.3, 0.9, P); k.caixa(3.25, 3.9, y - 0.1, y + 0.5, 1.1, 1.75, C); k.laje(3.42, 4.02, y - 0.1, y + 0.3, -2.0, -1.5, E); }
-  [[-1.4, -1.35, 0.5, 0.3], [-0.6, -1.45, 0.34, 0.22], [1.5, -1.3, 0.62, 0.36], [-1.5, 0.7, 0.42, 0.3], [-0.55, 2.7, 0.55, 0.32], [-2.9, -0.6, 0.6, 0.38], [-3.1, 0.5, 0.36, 0.24], [2.9, -2.4, 0.5, 0.3], [0.9, -2.9, 0.44, 0.26], [-1.6, -2.8, 0.66, 0.4], [2.6, 2.9, 0.38, 0.24]].forEach(([x, z, s, h], i) => { const y = g(x, z); (h > 0.37 ? k.bala : k.laje)(x - s / 2, x + s / 2, y - 0.12, y + h, z - s * 0.4, z + s * 0.4, [P, E, C, TJ][i % 4]); });   // o monte de entulho que tem altura de bala segura bala
+  { const y = g(3.6, 0.2); k.caixa(3.3, 3.95, y - 0.1, y + 0.55, -1.3, 0.9, P); k.caixa(3.25, 3.9, y - 0.1, y + 0.5, 1.1, 1.75, C); k.caixa(3.42, 4.02, y - 0.1, y + 0.3, -2.0, -1.5, E); }
+  [[-1.4, -1.35, 0.5, 0.3], [-0.6, -1.45, 0.34, 0.22], [1.5, -1.3, 0.62, 0.36], [-1.5, 0.7, 0.42, 0.3], [-0.55, 2.7, 0.55, 0.32], [-2.9, -0.6, 0.6, 0.38], [-3.1, 0.5, 0.36, 0.24], [2.9, -2.4, 0.5, 0.3], [0.9, -2.9, 0.44, 0.26], [-1.6, -2.8, 0.66, 0.4], [2.6, 2.9, 0.38, 0.24]].forEach(([x, z, s, h], i) => { const y = g(x, z); k.bala(x - s / 2, x + s / 2, y - 0.12, y + h, z - s * 0.4, z + s * 0.4, [P, E, C, TJ][i % 4]); });   // pedra segura bala, por baixa que seja
   k.out.grupo = 'recheio';                                                                  // o acampamento de quem dormiu ali
   const y = g(0.3, 0.1) + 0.06, i = k.sub(0.3, 0.1, 'S', y); for (const [x, z] of [[-0.32, 0], [0.32, 0], [0, -0.32], [0, 0.32], [0.23, 0.23], [-0.23, -0.23]]) i.cx(x, 0, z, 0.16, 0.12, 0.16, 0x5a5650); i.cx(0, 0, 0, 0.42, 0.07, 0.1, 0x2a211a); i.cx(0, 0.05, 0, 0.1, 0.07, 0.42, 0x3a2c20); i.laje(-1.35, -0.65, 0, 0.06, -0.8, 0.95, 0x4f5f4a); i.laje(-1.3, -0.7, 0.06, 0.16, -0.78, -0.45, 0x8a7a58); i.caixa(0.75, 1.35, 0, 0.42, -0.95, -0.5, 0x5a6240); i.laje(0.73, 1.37, 0.42, 0.47, -0.97, -0.48, 0x454c32); i.cx(0.5, 0, 0.55, 0.12, 0.17, 0.12, 0xa3302a);
 }

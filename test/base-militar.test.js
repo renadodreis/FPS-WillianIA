@@ -112,6 +112,31 @@ describe('A base militar por dentro', () => {
   });
 });
 
+/* de pé (e no pulo rente à lateral) o olho não encosta na lona: a menos de 15 cm a câmera corta o pano (plano
+   próximo de 8 cm, na quina da tela) e o jogador via o pátio através da barraca. A lateral barrava o corpo só na
+   beira do pano, onde a lona está a 1,40 m do chão e o olho a 1,62 m */
+describe('Barraca: o olho fica debaixo da lona', () => {
+  it('em todo lugar de dentro onde o corpo cabe, a lona está a 17 cm ou mais acima do olho', () => {
+    const ruins = []; let lugares = 0;
+    cada(({ s, H, m, b, i }) => {
+      const C = P.criarConsultaParedes(m.paredes);
+      for (const q of B.BARRACAS) {
+        const tris = T.barracaMilitar({ ...q, x: b.x + q.x, z: b.z + q.z, heightAt: H }).malhas.flatMap(k => k.tris);
+        for (let u = -q.comp / 2 + 0.05; u < q.comp / 2; u += 0.15) for (let v = -q.larg / 2 + 0.05; v < q.larg / 2; v += 0.1) for (const pulo of [0, 0.9]) {
+          const x = b.x + q.x + u, z = b.z + q.z + v, p = { x, y: H(x, z) + pulo, z }; C.empurrar(p, 0.42, 1.7);
+          if (Math.hypot(p.x - x, p.z - z) > 0.01) continue;
+          if (pulo) { if (Math.abs(v) > 1.6) ruins.push(`semente ${s}, base ${i}, barraca (${q.x}, ${q.z}): no pulo o corpo passa da lateral em ${v.toFixed(2)}`); continue; }
+          lugares++; let alto = Infinity;
+          for (let k = 0; k < tris.length; k += 3) alto = Math.min(alto, mt([x, p.y + 1.62, z], [0, 1, 0], tris[k], tris[k + 1], tris[k + 2]));
+          if (!(alto >= 0.17 && alto < 2)) ruins.push(`semente ${s}, base ${i}, barraca (${q.x}, ${q.z}): lona a ${alto.toFixed(2)} m do olho em ${u.toFixed(2)}, ${v.toFixed(2)}`);
+        }
+      }
+    });
+    assert.ok(lugares > 300, `cenário: só ${lugares} lugares`);
+    assert.deepEqual(ruins.slice(0, 6), [], `${ruins.length} de ${lugares}`);
+  });
+});
+
 function mt(o, d, a, b, c) {        // Möller–Trumbore, sem o do jogo
   const s = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]], x = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], e = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
   const e1 = s(b, a), e2 = s(c, a), h = x(d, e2), det = e(e1, h); if (Math.abs(det) < 1e-9) return Infinity;

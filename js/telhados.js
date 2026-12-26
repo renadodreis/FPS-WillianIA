@@ -14,7 +14,7 @@
    peças convexas e fechadas, faces para fora, que se sobrepõem — `pecas` diz
    quantos triângulos tem cada uma (js/obstaculos.js, `dentroDaMalha`).
    ================================================================ */
-import { dimensoesCabana } from './paredes.js';
+import { alturaDaCabana, dimensoesCabana } from './paredes.js';
 import { TOWER, towerSteps, towerSurfaces } from './watchtower.js';
 import { BARRACAS, BOCA, REDE } from './base-militar.js';
 
@@ -99,7 +99,10 @@ export function telhadoDaTorre({ x, y, z }) {
 const LONA = 0x6f7754, LONA_CLARA = 0x7d8560, BEIRA = 1.05, SAIA = 0.6;
 export function barracaMilitar({ x, z, comp, larg, boca, cruz, heightAt }) {
   const X = [x - comp / 2, x + comp / 2], Z = [z - larg / 2, z + larg / 2], g = X.map(a => Z.map(b => heightAt(a, b)));
-  const beira = g.map(l => l.map(h => h + BEIRA)), cume = g.map(l => Math.max((l[0] + l[1]) / 2 + 2.6, Math.max(...l) + 2.1));
+  // o chão incha entre os quatro cantos (até 30 cm): a lona sobe o mesmo tanto, senão o olho de quem está dentro encosta nela
+  let bojo = 0;
+  for (let i = 0; i <= 12; i++) for (let k = 0; k <= 8; k++) { const u = i / 12, v = k / 8; bojo = Math.max(bojo, heightAt(X[0] + comp * u, Z[0] + larg * v) - ((g[0][0] * (1 - v) + g[0][1] * v) * (1 - u) + (g[1][0] * (1 - v) + g[1][1] * v) * u)); }
+  const beira = g.map(l => l.map(h => h + BEIRA + bojo)), cume = g.map(l => Math.max((l[0] + l[1]) / 2 + 2.6, Math.max(...l) + 2.1) + bojo);
   /* o ponto da água do lado `j`: `t` ao longo da barraca (0 a 1), `v` da beira (0) ao cume (1) */
   const agua = (j, t, v) => [X[0] + (X[1] - X[0]) * t, (beira[0][j] + (cume[0] - beira[0][j]) * v) * (1 - t) + (beira[1][j] + (cume[1] - beira[1][j]) * v) * t, Z[j] + (z - Z[j]) * v];
   const sobe = (tri, dy) => tri.map(([a, b, c]) => [a, b + dy, c]);
@@ -148,9 +151,16 @@ export function telhadosDoCampo(sitios, heightAt) {
   const em = s => ({ x: s.x, z: s.z, y: heightAt(s.x, s.z) });
   return [
     ...sitios.filter(s => s.type === 'torre').map(s => telhadoDaTorre(em(s))),
-    ...cabanasDe(sitios).filter(c => c.flip !== null).map(c => telhadoDaCabana({ ...em(c), flip: c.flip })),
+    ...cabanasDe(sitios).filter(c => c.flip !== null).map(c => telhadoDaCabana({ ...c, y: alturaDaCabana(c.x, c.z, c.flip, heightAt) })),
     ...sitios.filter(s => s.type === 'base').flatMap(s => barracasDaBase(s, heightAt)),
   ];
+}
+
+/* ONDE NÃO CHOVE na calçada da cidade: a cornija, a marquise, as ripas da vitrine e o toldo das lojas, o que
+   passa da fachada. O prédio em si é de game.js (buildCityCover) */
+export function climaDaCidade({ acabamento, lojas, gy }) {
+  const passa = p => Math.min(p.w, p.d) >= 0.3 && p.y - p.h / 2 > gy + 1.9 && p.y - p.h / 2 < gy + 5;
+  return [...acabamento.predios.flatMap(p => p.pecas).filter(passa).map(p => ({ x0: p.x - p.w / 2, x1: p.x + p.w / 2, z0: p.z - p.d / 2, z1: p.z + p.d / 2, roofY: p.y + p.h / 2 })), ...lojas.map(l => l.toldo)];
 }
 
 /* ONDE NÃO CHOVE no campo (js/cover.js): telhado, lona, laje de parada, e toda peça com meio metro

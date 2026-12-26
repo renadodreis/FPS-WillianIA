@@ -123,6 +123,8 @@ function instalar() {
       const cam = MP.camera;
       const ver = (C, lado) => {       // px mínimo e máximo ao longo da passada
         QA.reset(C.olho.x, C.olho.z); QA.tick(4);
+        // o olho pedido caía na lateral de uma barraca da base e o corpo era empurrado: não é o cenário do laudo
+        if (Math.hypot(MP.player.pos.x - C.olho.x, MP.player.pos.z - C.olho.z) > 0.1) return { lo: 0, hi: 1e9 };
         const a0 = C.alvo(lado), t = A.criar(a0.x, a0.z);
         let lo = Infinity, hi = 0;
         for (let k = 0; k < 6; k++) {
@@ -135,10 +137,21 @@ function instalar() {
         A.limpar();
         return { lo, hi };
       };
+      /* a passada inteira do caso, com o alvo ANDANDO: parado ele some atrás do caminhão, e a perna que balança
+         punha 1 px para fora da roda no meio do rastreio */
+      const passada = C => {
+        QA.reset(C.olho.x, C.olho.z); QA.tick(10);
+        const a0 = C.alvo(0), t = A.criar(a0.x, a0.z), o = cam.position;
+        A.mirarYaw(Math.atan2(-(a0.x - o.x), -(a0.z - o.z)) + 0.05, 0);
+        let hi = 0;
+        A.rastrear(t, { frames: 150, mover: i => { const p = C.alvo(0.6 * Math.sin(2 * Math.PI * (i / 60) / 2.5)); A.pos(t, p.x, p.z); if (i % 10 === 0) hi = Math.max(hi, A.px(t)); } });
+        A.limpar();
+        return hi;
+      };
       for (const v of G.Car.vehicles.filter(c => /CAMINH/.test(c.cfg.name))) {
         const p = v.group.position;
-        for (let k = 0; k < 8; k++) for (const atras of [1.6, 2.2]) {
-          const ang = k * Math.PI / 4, sx = Math.cos(ang), sz = Math.sin(ang), px = -sz, pz = sx;
+        for (let k = 0; k < 16; k++) for (const atras of [1.6, 1.9, 2.2, 2.6]) {   // o pátio da base ganhou barraca e contêiner: 8 lados já não bastavam
+          const ang = k * Math.PI / 8, sx = Math.cos(ang), sz = Math.sin(ang), px = -sz, pz = sx;
           const C = { olho: { x: p.x - sx * 15, z: p.z - sz * 15 },
             alvo: (lado = 0) => ({ x: p.x + sx * atras + px * lado, z: p.z + sz * atras + pz * lado }) };
           const esc = ver(C, 0);
@@ -147,7 +160,7 @@ function instalar() {
           if (esc.hi !== 0) continue;
           const ctl = ver(C, 5);
           tent.controle = ctl;
-          if (ctl.lo < 100) continue;
+          if (ctl.lo < 100 || (tent.andando = passada(C)) > 0) continue;
           A.cenarioCaminhao = C;
           return C;
         }

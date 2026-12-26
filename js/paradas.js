@@ -18,7 +18,7 @@ const peca = (w, h, d, x, y, z, cor, solida = true) => ({ w, h, d, x, y, z, cor,
 const deAte = (x0, x1, y0, y1, z0, z1, cor, solida = true) =>
   peca(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, cor, solida);
 
-import { kitDaMobilia, casa, lojaDoPosto, lanchonete, oficina } from './mobilia-estrada.js';
+import { kitDaMobilia, casa, dePerto, lojaDoPosto, lanchonete, oficina } from './mobilia-estrada.js';
 
 const CONCRETO = 0x8b8a84, CONCRETO_ESCURO = 0x6c6b66;
 
@@ -328,7 +328,8 @@ export function montarParadas(E, heightAt) {
     out.lugares.push({ tipo: p.tipo, x: p.x, z: p.z, y: k.p.y, frente: p.frente, ...extra });
     const recheio = k.pecas.filter(q => q.recheio);
     firmarSoltas(recheio, k.pecas, k.p.y);
-    if (recheio.length) out.recheios.push({ x: p.x, z: p.z, y: k.p.y, pecas: recheio });
+    const desenho = k.pecas.filter(dePerto);        // o que js/structures.js só desenha de perto
+    if (desenho.length) out.recheios.push({ x: p.x, z: p.z, y: k.p.y, pecas: recheio, desenho });
   }
   return out;
 }

@@ -4,9 +4,44 @@
    movimento). Consulta O(1); zero raycast. Só APRESENTAÇÃO e áudio:
    nada aqui muda física, dano ou autoridade do servidor. */
 
+/* A PLANTA do telhado de um modelo (o mercado, o refúgio na árvore), numa grade no eixo dele: em cada casa, o
+   topo do que se desenha acima do piso, ou 0 a céu aberto: telha, e também caixote (a gota cai até a tampa e
+   some). `livre(x, z)`: a altura, no eixo do modelo, de onde isso começa ali (o chão debaixo dele desce).
+   `malhas`: [{ pos }], os triângulos soltos. O triângulo vale em toda casa que ele toca; parede de pé não é telhado. O retângulo do modelo
+   inteiro, como era, deixava seco o chão a céu aberto em volta */
+export function plantaDoTelhado(malhas, { passo = 0.4, livre = () => 0.5 } = {}) {
+  const altos = [];
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const { pos } of malhas) for (let i = 0; i + 8 < pos.length; i += 9) {
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.subarray(i, i + 9);
+    if (Math.max(ay, by, cy) < livre((ax + bx + cx) / 3, (az + bz + cz) / 3) - 1) continue;   // o piso; a conta certa é por casa, embaixo
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, ny = uz * vx - ux * vz;
+    if (Math.abs(ny) < 0.02 * Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx)) continue;
+    altos.push([ax, ay, az, bx, by, bz, cx, cy, cz]);
+    x0 = Math.min(x0, ax, bx, cx); x1 = Math.max(x1, ax, bx, cx); z0 = Math.min(z0, az, bz, cz); z1 = Math.max(z1, az, bz, cz);
+  }
+  const nx = altos.length ? Math.ceil((x1 - x0) / passo) : 0, nz = altos.length ? Math.ceil((z1 - z0) / passo) : 0, topos = new Float32Array(nx * nz), m = passo / 2;
+  for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of altos) {
+    const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), baixo = Math.min(ay, by, cy), alto = Math.max(ay, by, cy);
+    const gx = ((bz - cz) * (ay - cy) + (cz - az) * (by - cy)) / D, gz = ((cx - bx) * (ay - cy) + (ax - cx) * (by - cy)) / D, sobe = m * (Math.abs(gx) + Math.abs(gz));
+    const casa = (v, a, n) => Math.min(n - 1, Math.max(0, Math.floor((v - a) / passo)));
+    const i1 = casa(Math.max(ax, bx, cx), x0, nx), k1 = casa(Math.max(az, bz, cz), z0, nz);
+    // o lado p→q separa o triângulo (que fica do lado do vértice r) do quadrado da casa?
+    const separa = (x, z, px, pz, qx, qz, rx, rz) => { const a = pz - qz, b = qx - px, s = Math.sign(a * (rx - px) + b * (rz - pz)); return s * (a * (x - px) + b * (z - pz)) + m * (Math.abs(a) + Math.abs(b)) < 0; };
+    for (let i = casa(Math.min(ax, bx, cx), x0, nx); i <= i1; i++) for (let k = casa(Math.min(az, bz, cz), z0, nz); k <= k1; k++) {
+      const x = x0 + (i + 0.5) * passo, z = z0 + (k + 0.5) * passo;
+      if (separa(x, z, ax, az, bx, bz, cx, cz) || separa(x, z, bx, bz, cx, cz, ax, az) || separa(x, z, cx, cz, ax, az, bx, bz)) continue;
+      // o ponto mais alto da telha na casa: pelo meio dela, a gota aparecia rente à telha inclinada
+      const y = cy + gx * (x - cx) + gz * (z - cz), topo = Math.min(alto, Math.max(baixo, y + sobe));
+      if (topo > topos[k * nx + i] && Math.min(alto, Math.max(baixo, y)) >= livre(x, z)) topos[k * nx + i] = topo;
+    }
+  }
+  return { x0, z0, passo, nx, nz, topos };
+}
+
 export function createCover() {
   const CELL = 16;
-  const grid = new Map(); // "gx_gz" -> [{x0,x1,z0,z1,roofY,sourceId}]
+  const grid = new Map(); // "gx_gz" -> [{x0,x1,z0,z1,roofY,sourceId,planta?}]
   const bySource = new Map();
   let dynamicProvider = null; // (x,y,z) => {covered,sourceId} | null  (nave)
 
@@ -20,7 +55,7 @@ export function createCover() {
 
   function addRoofRect(rect) {
     const r = { x0: rect.x0, x1: rect.x1, z0: rect.z0, z1: rect.z1,
-      roofY: rect.roofY, sourceId: rect.sourceId || 'roof', giro: rect.giro || null };
+      roofY: rect.roofY, sourceId: rect.sourceId || 'roof', planta: rect.planta || null };
     const list = bySource.get(r.sourceId) || [];
     list.push(r);
     bySource.set(r.sourceId, list);
@@ -32,13 +67,13 @@ export function createCover() {
       }
   }
 
-  /* telhado de construção GIRADA (o mercado e o refúgio, GLB com rotation.y = ry): o
-     retângulo dela no próprio eixo (meia largura hx em x, hz em z), centrado em (x, z). Na
-     grade entra a caixa alinhada que o contém; a consulta testa no eixo da construção.
-     Retângulo alinhado ao mundo ali cobria a quina de fora e deixava chover na de dentro */
-  function addRoofRotated({ x, z, hx, hz, ry = 0, roofY, sourceId }) {
-    const c = Math.cos(ry), s = Math.sin(ry), ax = Math.abs(hx * c) + Math.abs(hz * s), az = Math.abs(hx * s) + Math.abs(hz * c);
-    addRoofRect({ x0: x - ax, x1: x + ax, z0: z - az, z1: z + az, roofY, sourceId, giro: { x, z, c, s, hx, hz } });
+  /* telhado de modelo GIRADO (GLB com rotation.y = ry, a base em y): a `plantaDoTelhado` dele. Na grade
+     entra a caixa alinhada que a contém; a consulta lê a casa da planta no eixo do modelo */
+  function addRoofMask({ x, z, y = 0, ry = 0, sourceId, x0, z0, passo, nx, nz, topos }) {
+    if (!topos.length) return;
+    const c = Math.cos(ry), s = Math.sin(ry), X = [], Z = [];
+    for (const lx of [x0, x0 + nx * passo]) for (const lz of [z0, z0 + nz * passo]) { X.push(x + lx * c + lz * s); Z.push(z - lx * s + lz * c); }
+    addRoofRect({ x0: Math.min(...X), x1: Math.max(...X), z0: Math.min(...Z), z1: Math.max(...Z), roofY: y + topos.reduce((a, b) => Math.max(a, b), 0), sourceId, planta: { x, z, y, c, s, x0, z0, passo, nx, nz, topos } });
   }
 
   /* destruição (cidade caindo) tira o "telhado climático" junto do prédio */
@@ -53,10 +88,13 @@ export function createCover() {
 
   function setDynamicProvider(fn) { dynamicProvider = fn; }
 
-  // o ponto no eixo da construção (three: mundo = (lx·c + lz·s, −lx·s + lz·c) a partir do centro)
-  function dentroDoGiro(g, x, z) {
-    const dx = x - g.x, dz = z - g.z;
-    return Math.abs(dx * g.c - dz * g.s) <= g.hx && Math.abs(dx * g.s + dz * g.c) <= g.hz;
+  /* a altura do teto `r` em (x, z), já dentro da caixa dele. Na planta, o ponto vai para o eixo do modelo
+     (three: mundo = (lx·c + lz·s, −lx·s + lz·c) a partir do centro) */
+  function topoEm(r, x, z) {
+    const p = r.planta; if (!p) return r.roofY;
+    const dx = x - p.x, dz = z - p.z, i = Math.floor((dx * p.c - dz * p.s - p.x0) / p.passo), k = Math.floor((dx * p.s + dz * p.c - p.z0) / p.passo);
+    const topo = i >= 0 && k >= 0 && i < p.nx && k < p.nz ? p.topos[k * p.nx + i] : 0;
+    return topo > 0 ? p.y + topo : -Infinity;
   }
 
   /* retângulo que cobre o ponto, ou null — parte comum das duas consultas */
@@ -64,7 +102,7 @@ export function createCover() {
     const cell = grid.get(key(x, z));
     if (cell) {
       for (const r of cell) {
-        if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && y < r.roofY && (!r.giro || dentroDoGiro(r.giro, x, z))) return r;
+        if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && y < r.roofY && (!r.planta || y < topoEm(r, x, z))) return r;
       }
     }
     return null;
@@ -79,7 +117,7 @@ export function createCover() {
     }
     const r = roofOver(x, y, z);
     return r
-      ? { covered: true, exposure: 0, roofY: r.roofY, sourceId: r.sourceId }
+      ? { covered: true, exposure: 0, roofY: topoEm(r, x, z), sourceId: r.sourceId }
       : { covered: false, exposure: 1, roofY: null, sourceId: null };
   }
 
@@ -94,6 +132,6 @@ export function createCover() {
     return roofOver(x, y, z) !== null;
   }
 
-  return { addRoofRect, addRoofRotated, removeBySource, setDynamicProvider, coverAt, isCovered,
+  return { addRoofRect, addRoofMask, removeBySource, setDynamicProvider, coverAt, isCovered,
     get sources() { return [...bySource.keys()]; } };
 }

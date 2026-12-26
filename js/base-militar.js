@@ -20,10 +20,13 @@ export const BARRACAS = Object.freeze([
   { x: 16.5, z: 5.6, comp: 6, larg: 4.4, boca: -1, cruz: true },      // a enfermaria
 ]);
 export const BOCA = 1.7;                                               // largura da entrada
+const RENTE = 1.5;                                                        // m do meio da barraca até onde o corpo encosta na lona da lateral
 export const REDE = Object.freeze({ x: 6.6, z: -12, w: 5.6, d: 4, pe: 2.3 });
 
 const OLIVA = 0x5f6a47, OLIVA_ESCURA = 0x414a33, OLIVA_CLARA = 0x7a835c, TERRA = 0x8a7a58, CONCRETO = 0x918f88, ACO = 0x747a7e, PAU = 0x8a6238, PAU_ESCURO = 0x5f4227;
 const FERRUGEM = 0x9a4c34, FERRUGEM_ESCURA = 0x7d3b28, VERMELHO = 0xa3302a, BRANCO = 0xe4e2da, AMARELO = 0xd9a520, PRETO = 0x17181a, VIDRO = 0x26343c, LAMPADA = 0xfff0c8;
+/* desenhado por chapa sobre um volume oculto, e alto: tem de aparecer de longe (js/mobilia-estrada.js, `dePerto`) */
+const SILHUETA = new Set(['antena', 'caixa-dagua', 'cancela', 'holofote', 'mastro']);
 const LADOS = ['S', 'L', 'N', 'O'], SACO = [0x9a8a64, 0x8d7d58, 0xa59570];
 
 /* `relevo(x0, x1, z0, z1)` → { min, max } do chão; `muros`: os trechos de js/paredes.js, já assentados */
@@ -31,11 +34,12 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
   const pecas = [], luzes = [], kit = kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, pecas), { out } = kit;
   const chao = (x, z, w, d) => relevo(cx + x - w / 2, cx + x + w / 2, cz + z - d / 2, cz + z + d / 2);
   /* uma coisa apoiada na pegada w × d: `faz(k, f)`, com `f` o que falta até o chão mais baixo */
-  function coisa(parte, x, z, w, d, faz, frente = 'S') {
-    const r = chao(x, z, w, d), de = pecas.length;
+  /* `desce`: quanto ela pode afundar do chão mais alto da pegada, até o do meio (a cama na encosta) */
+  function coisa(parte, x, z, w, d, faz, frente = 'S', desce = 0) {
+    const r = chao(x, z, w, d), de = pecas.length, alto = r.max - Math.min(desce, (r.max - r.min) / 2);
     out.grupo = 'casca';
-    faz(kit.sub(x, z, frente, r.max - y), r.max - r.min + 0.25);
-    for (const p of pecas.slice(de)) p.parte = parte;
+    faz(kit.sub(x, z, frente, alto - y), alto - r.min + 0.25);
+    for (const p of pecas.slice(de)) { p.parte = parte; if (SILHUETA.has(parte) && p.casca) p.longe = true; }
   }
   const pe = q => { q.pe = true; return q; };                          // a peça que toca o chão
   const perto = () => { out.grupo = 'recheio'; };
@@ -121,7 +125,7 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
     k.cx(0.55, 0.8, -0.12, 0.46, 0.32, 0.34, OLIVA); k.laje(0.36, 0.74, 0.86, 1.06, 0.05, 0.062, PRETO); k.cx(0.45, 0.92, 0.065, 0.05, 0.05, 0.02, AMARELO); k.cx(0.6, 0.92, 0.065, 0.05, 0.05, 0.02, VERMELHO); k.cx(0.74, 1.12, -0.24, 0.018, 1.0, 0.018, PRETO);
     k.cx(0.3, 0.8, 0.28, 0.09, 0.11, 0.09, BRANCO);
   });
-  for (const x of [-0.6, 0.6]) coisa('cadeira', REDE.x + x, REDE.z + 0.75, 0.44, 0.44, (k, f) => { perto(); volume(k.bala(-0.2, 0.2, 0, 0.5, -0.2, 0.2, 0)); k.laje(-0.21, 0.21, 0.42, 0.46, -0.21, 0.21, OLIVA); k.laje(-0.21, 0.21, 0.6, 0.9, 0.18, 0.22, OLIVA); for (const s of [-0.19, 0.19]) { k.laje(s - 0.015, s + 0.015, -f, 0.9, 0.18, 0.21, ACO); k.laje(s - 0.015, s + 0.015, -f, 0.42, -0.2, -0.17, ACO); } });
+  for (const x of [-0.6, 0.6]) coisa('cadeira', REDE.x + x, REDE.z + 0.75, 0.44, 0.44, (k, f) => { perto(); volume(k.bala(-0.2, 0.2, 0, 0.5, -0.2, 0.2, 0)).cadeira = true; k.laje(-0.21, 0.21, 0.42, 0.46, -0.21, 0.21, OLIVA); k.laje(-0.21, 0.21, 0.6, 0.9, 0.18, 0.22, OLIVA); for (const s of [-0.19, 0.19]) { k.laje(s - 0.015, s + 0.015, -f, 0.9, 0.18, 0.21, ACO); k.laje(s - 0.015, s + 0.015, -f, 0.42, -0.2, -0.17, ACO); } });
   coisa('mapa', REDE.x, -13.9, 1.9, 0.2, (k, f) => {
     for (const x of [-0.85, 0.85]) pe(k.laje(x - 0.04, x + 0.04, -f, 1.95, -0.04, 0.04, PAU_ESCURO)); k.bala(-0.95, 0.95, 0.85, 1.9, 0.04, 0.09, PAU);
     perto(); k.laje(-0.88, 0.88, 0.92, 1.83, 0.09, 0.096, 0xd8cfae); for (const [x, a, w, h, cor] of [[-0.55, 1.25, 0.5, 0.4, 0x7f9a62], [0.25, 1.05, 0.6, 0.34, 0x5f8aa0], [0.4, 1.5, 0.4, 0.2, 0x7f9a62], [-0.1, 1.45, 0.07, 0.07, VERMELHO], [0.5, 1.2, 0.07, 0.07, VERMELHO]]) k.laje(x - w / 2, x + w / 2, a, a + h, 0.096, 0.1, cor);
@@ -148,16 +152,17 @@ export function acabamentoDaBase({ cx, cz, y, relevo, muros }) {
   for (const b of BARRACAS) {
     const X = b.comp / 2, Z = b.larg / 2;
     coisa('barraca', b.x, b.z, b.comp, b.larg, (k, f) => {
-      /* a lona segura a bala pela malha (js/telhados.js); aqui, só o corpo */
+      /* a lona segura a bala pela malha (js/telhados.js); aqui, só o corpo. A lateral começa a RENTE do meio: dali
+         para fora a lona desce abaixo do olho de quem está de pé. E tem a altura do pulo, senão se passava por cima */
       const lona = (x0, x1, y1, z0, z1) => { volume(k.caixa(x0, x1, -f, y1, z0, z1, 0)).soCorpo = true; }, frente = b.boca * X;
-      for (const s of [-1, 1]) { lona(-X, X, 1.05, s * Z - 0.06, s * Z + 0.06); lona(frente - 0.06, frente + 0.06, 2, s > 0 ? BOCA / 2 : -Z, s > 0 ? Z : -BOCA / 2); }
+      for (const s of [-1, 1]) { lona(-X, X, 1.9, s > 0 ? RENTE : -Z - 0.06, s > 0 ? Z + 0.06 : -RENTE); lona(frente - 0.06, frente + 0.06, 2, s > 0 ? BOCA / 2 : -Z, s > 0 ? Z : -BOCA / 2); }
       lona(-frente - 0.06, -frente + 0.06, 2, -Z, Z);
     });
     for (const [u, s] of b.cruz ? [[-1.7, -1], [-1.7, 1]] : [[-1.85, -1], [0.45, -1], [-1.85, 1]]) coisa('cama', b.x + u * b.boca, b.z + s * 1.55, 1.95, 0.8, (k, f) => {
       perto();
-      pe(volume(k.caixa(-0.95, 0.95, -f, 0.5, -0.38, 0.38, 0))); for (const x of [-0.88, 0.88]) for (const z of [-0.33, 0.33]) k.laje(x - 0.025, x + 0.025, -f, 0.38, z - 0.025, z + 0.025, ACO);
+      volume(k.caixa(-0.95, 0.95, 0.34, 0.5, -0.38, 0.38, 0)); for (const x of [-0.88, 0.88]) for (const z of [-0.33, 0.33]) pe(k.laje(x - 0.025, x + 0.025, -f, 0.38, z - 0.025, z + 0.025, ACO));   // por baixo do estrado a bala passa
       k.laje(-0.95, 0.95, 0.34, 0.4, -0.38, 0.38, OLIVA_ESCURA); k.laje(-0.92, 0.92, 0.4, 0.5, -0.36, 0.36, BRANCO); k.laje(-0.45, 0.93, 0.44, 0.52, -0.375, 0.375, b.cruz ? 0xc9d6d8 : OLIVA); k.laje(-0.88, -0.56, 0.5, 0.6, -0.24, 0.24, b.cruz ? 0xf4f2ea : TERRA);
-    }, b.boca > 0 ? 'S' : 'N');
+    }, b.boca > 0 ? 'S' : 'N', 0.28);
     coisa('bau-de-campanha', b.x + 0.5 * b.boca, b.z + 1.6, 0.9, 0.5, (k, f) => {
       perto(); pe(k.caixa(-0.42, 0.42, -f, 0.42, -0.23, 0.23, b.cruz ? BRANCO : OLIVA)); k.laje(-0.43, 0.43, 0.3, 0.34, -0.24, 0.24, OLIVA_ESCURA); k.laje(-0.05, 0.05, 0.26, 0.36, -0.26, 0.26, AMARELO);
       if (b.cruz) { k.laje(-0.04, 0.04, 0.421, 0.425, -0.13, 0.13, VERMELHO); k.laje(-0.13, 0.13, 0.421, 0.425, -0.04, 0.04, VERMELHO); }

@@ -1672,11 +1672,11 @@ async function createBotWorldGeometry(worldSeed) {
    js/castle.js), e o que segura corpo, a grade de árvores e pedras dele. O corpo e os caminhos vão
    dentro do relevo: sem relevo não há bot andando */
 async function createBotBody(terrain, solids, obstacles) {
-  const [Castelo, Torre, Paradas, Estrada, Favela, Queda, Rota, Passo] = await Promise.all(['castle', 'watchtower', 'paradas', 'estrada', 'favela', 'quedalivre', 'rota', 'passo']
+  const [Castelo, Torre, Paredes, Paradas, Estrada, Favela, Queda, Rota, Passo] = await Promise.all(['castle', 'watchtower', 'paredes', 'paradas', 'estrada', 'favela', 'quedalivre', 'rota', 'passo']
     .map(n => import(pathToFileURL(path.join(__dirname, '..', 'js', n + '.js')).href)));
   const { heightAt } = terrain, { plano: lugares, cidade } = solids.mundo, pista = Estrada.pistaDoRelevo(heightAt), morro = Favela.montadaDe(heightAt);
   const topo = v => ({ x0: v.x - v.w / 2, x1: v.x + v.w / 2, z0: v.z - v.d / 2, z1: v.z + v.d / 2, y: v.y + v.h / 2, city: true });
-  terrain.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)),
+  terrain.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)), ...lugares.cabanas.flatMap(c => Paredes.pisosDaCabana(c, heightAt)),
     ...cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma),
     ...cidade.lotes.map(l => topo(l.volume)), ...cidade.lotes.flatMap(l => (l.interior ? [topo(l.interior.cobertura[0])] : [])),
     ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, heightAt).pisos] : []), ...(morro ? morro.pisos : []));

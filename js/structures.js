@@ -15,9 +15,10 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import * as CityLayout from './citylayout.js';
 import { createCastle } from './castle.js';
 import { towerPlatforms, towerSurfaces, towerSteps } from './watchtower.js';
-import { barracasDaBase, climaDoCampo, redeDaBase, telhadoDaCabana, telhadoDaTorre } from './telhados.js';
+import { barracasDaBase, climaDaCidade, climaDoCampo, redeDaBase, telhadoDaCabana, telhadoDaTorre } from './telhados.js';
 import * as CityInterior from './cityinterior.js';
 import * as Paredes from './paredes.js';
+import { dePerto } from './mobilia-estrada.js';
 import { pistaDoRelevo } from './estrada.js';
 import { pisoDaPonte, paradasDe, moveisDe } from './paradas.js';
 import { montadaDe } from './favela.js';
@@ -165,8 +166,9 @@ function criarEstruturas(deps, noSeed) {
   // cabana: paredes, forro e chaminé (js/paredes.js: pecasCabana) + o telhado e a fumaça
   function cabin(c, pecas) {
     const telhado = telhadoDaCabana(c);
-    desenhar(pecas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
-    recheios.push({ x: c.x, y: c.y, z: c.z, pecas: pecas.filter(p => p.recheio) });
+    desenhar(pecas.filter(p => !p.oculta && !dePerto(p)));   // o recheio e o enfeite têm malha própria, mais abaixo
+    recheios.push({ x: c.x, y: c.y, z: c.z, pecas: pecas.filter(dePerto) });
+    for (const p of Paredes.pisosDaCabana(c, heightAt)) platforms.push(p);
     telhar(telhado);
     smokeSpots.push(telhado.fumaca);
   }
@@ -242,8 +244,8 @@ function criarEstruturas(deps, noSeed) {
   plano.cabanas.forEach((c, i) => cabin(c, mundo.pecas.cabanas[i]));
   mundo.pecas.ruinas.forEach((pecas, i) => {
     const r = plano.ruinas[i];
-    desenhar(pecas.filter(p => !p.recheio));
-    recheios.push({ x: r.x, y: r.y, z: r.z, pecas: pecas.filter(p => p.recheio) });
+    desenhar(pecas.filter(p => !p.oculta && !dePerto(p)));
+    recheios.push({ x: r.x, y: r.y, z: r.z, pecas: pecas.filter(dePerto) });
   });
 
   /* ================= CIDADE + TORRE NEXUS ================= */
@@ -734,8 +736,8 @@ function criarEstruturas(deps, noSeed) {
     desenhar(pecas);
     /* o acabamento (js/base-militar.js): barracas, contêiner, guarita, rádio sob a rede... Eram três
        pares de tábuas cruzadas num pátio vazio */
-    desenhar(quartel.pecas.filter(p => !p.recheio && !p.oculta));
-    recheios.push({ x: cx, y: b.y, z: cz, pecas: quartel.pecas.filter(p => p.recheio) });
+    desenhar(quartel.pecas.filter(p => !p.oculta && !dePerto(p)));
+    recheios.push({ x: cx, y: b.y, z: cz, pecas: quartel.pecas.filter(dePerto) });
     for (const t of barracasDaBase(b, heightAt)) telhar(t);
     telhar(redeDaBase(b, heightAt));
     // guardas + caminhão
@@ -752,8 +754,8 @@ function criarEstruturas(deps, noSeed) {
     desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
     // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
     const moveis = moveisDe(pista, heightAt);
-    desenhar(mundo.pecas.paradas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
-    recheios.push(...paradas.recheios);
+    desenhar(mundo.pecas.paradas.filter(p => !p.oculta && !dePerto(p)));   // o de perto tem malha própria, mais abaixo
+    recheios.push(...paradas.recheios.map(r => ({ x: r.x, y: r.y, z: r.z, pecas: r.desenho })));
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
     for (const p of paradas.pisos) platforms.push(p);
     for (const l of paradas.lugares) if (l.bau) {
@@ -778,13 +780,12 @@ function criarEstruturas(deps, noSeed) {
   mesh.name = 'estruturas'; // QA: test/predios-desenho.test.js mede o vão nesta malha
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
-  /* o recheio das paradas (js/mobilia-estrada.js): uma malha por lugar, que só se
-     desenha a menos de RECHEIO_PERTO e não faz sombra. Mesmo material (e mesmos
-     atributos) da malha das construções: nenhum programa novo no meio da partida */
+  /* o recheio e o enfeite de cada lugar (js/mobilia-estrada.js, `dePerto`): uma malha
+     por lugar, que só se desenha a menos de RECHEIO_PERTO e não faz sombra. Mesmo material
+     (e mesmos atributos) da malha das construções: nenhum programa novo no meio da partida */
   for (const r of recheios) {
     const gs = [];
     for (const p of r.pecas) {
-      if (p.oculta) continue;   // volume que só segura a bala
       const g = new THREE.BoxGeometry(p.w, p.h, p.d);
       g.translate(p.x - r.x, p.y - r.y, p.z - r.z);
       paintGeometry(g, _sc.setHex(p.cor));
@@ -1067,5 +1068,5 @@ function criarEstruturas(deps, noSeed) {
   return { sites, walls, ruinWalls, rayHit, segBlocked, collide, invalidateWallCache,
     FORT_POS, castle, flames, smokeSpots, towerClearings, cityInteriors, poiMarks, flags, city,
     cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, towerTopY, NEXUS_INTERIOR,
-    fieldRoofs, favela };
+    fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela };
 }

@@ -1,7 +1,7 @@
 /* ================================================================
    O QUE SE PISA, EM NODE: o relevo e as paredes de verdade (pve-mundo) mais os
    pisos que o cliente empilha em `platforms` — pátio e adarve do castelo, torres
-   de vigia, Torre Nexus, telhados da cidade, ponte, paradas e a rocha do vulcão
+   de vigia, cabanas, Torre Nexus, telhados da cidade, ponte, paradas e a rocha do vulcão
    (js/structures.js, js/castle.js, js/volcano.js) — e as árvores e pedras na
    grade do cliente.
 
@@ -18,11 +18,12 @@ const _cache = new Map();
 async function mundoComPisos(semente = 424242) {
   if (_cache.has(semente)) return _cache.get(semente);
   const { t, mundo, paredes } = await mundoReal(semente);
-  const [Cas, Tor, Par, Est, Vul, Fav] = await Promise.all(['castle.js', 'watchtower.js', 'paradas.js', 'estrada.js', 'vulcao-solido.js', 'favela.js'].map(importar)), morro = Fav.montadaDe(t.heightAt);
+  const [Cas, Tor, Pds, Par, Est, Vul, Fav] = await Promise.all(['castle.js', 'watchtower.js', 'paredes.js', 'paradas.js', 'estrada.js', 'vulcao-solido.js', 'favela.js'].map(importar)), morro = Fav.montadaDe(t.heightAt);
   const S = await comEstruturas(paredes), P = t.platforms, poe = l => { for (const p of l) P.push(p); };
   const castelo = Cas.castleGeometry({ center: mundo.plano.forte, heightAt: t.heightAt });
   poe(castelo.walkSurfaces);
   for (const o of mundo.plano.torres) poe(Tor.towerPlatforms(o.x, o.z, o.y));
+  for (const c of mundo.plano.cabanas) poe(Pds.pisosDaCabana(c, t.heightAt));
   poe(mundo.cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma));
   poe(mundo.cidade.lotes.map(({ volume: v }) => ({ x0: v.x - v.w / 2, x1: v.x + v.w / 2, z0: v.z - v.d / 2, z1: v.z + v.d / 2, y: v.y + v.h / 2 })));
   const pista = Est.pistaDoRelevo(t.heightAt);

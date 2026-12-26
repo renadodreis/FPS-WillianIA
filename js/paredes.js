@@ -624,7 +624,7 @@ export function planejarEstruturas({ rng, heightAt, slopeAt, WATER_LEVEL, CITY }
     const p = flatSpot(70, 440);
     if (!p) continue;
     sites.push({ x: p.x, z: p.z, r: 6.5, type: 'cabana' });
-    cabanas.push({ x: p.x, z: p.z, y: heightAt(p.x, p.z), flip: i % 2 === 0 });
+    cabanas.push({ x: p.x, z: p.z, y: alturaDaCabana(p.x, p.z, i % 2 === 0, heightAt), flip: i % 2 === 0 });
   }
   for (let i = 0; i < 5; i++) {
     const p = flatSpot(80, 460);
@@ -793,11 +793,37 @@ export const CABANA_H = 2.7;
 export function dimensoesCabana(flip) {
   return { W: flip ? 4.4 : 5.4, D: flip ? 5.4 : 4.4, H: CABANA_H };
 }
+/* O PISO DA CABANA. O assoalho e o tablado eram só desenho: o pé ficava até 28 cm dentro da madeira e,
+   em metade das cabanas, o relevo furava o assoalho (31 cm na pior de seis sementes). A cabana sobe até
+   o assoalho cobrir o chão da sala, se pisa no embasamento e no tablado, e onde o terreno cai na frente
+   uma escada desce do tablado até ele. */
+const PISO_CABANA = 0.22, TABLADO = Object.freeze({ meia: 1.45, y: 0.2, z0: 0.13, z1: 1.45 }), DEGRAU_CABANA = Object.freeze({ meia: 0.7, sobe: 0.24, fundo: 0.3 });
+export function alturaDaCabana(x, z, flip, heightAt) {
+  const { W, D } = dimensoesCabana(flip), a = W / 2 - 0.13, b = D / 2 - 0.13;
+  let alto = -Infinity;
+  for (let i = 0; i <= 10; i++) for (let k = 0; k <= 10; k++) alto = Math.max(alto, heightAt(x + a * (i / 5 - 1), z + b * (k / 5 - 1)));
+  return Math.max(heightAt(x, z), alto - PISO_CABANA + 0.04);
+}
+export function degrausDaCabana({ x, y, z, flip }, heightAt) {
+  const { meia, sobe, fundo } = DEGRAU_CABANA, out = [], chao = zz => Math.min(...[-meia, 0, meia].map(dx => heightAt(x + dx, zz)));
+  let topo = y + TABLADO.y, zz = z + dimensoesCabana(flip).D / 2 + TABLADO.z1;
+  while (heightAt && out.length < 8 && topo - chao(zz + fundo / 2) > 0.3) { topo -= sobe; out.push({ x0: x - meia, x1: x + meia, z0: zz, z1: zz + fundo, topo }); zz += fundo; }
+  return out;
+}
+/* o que se pisa: a lista entra em `platforms` (cliente e bots) e nas plataformas do servidor */
+export function pisosDaCabana(c, heightAt) {
+  const { W, D } = dimensoesCabana(c.flip), T = TABLADO, aba = 0.35, degraus = degrausDaCabana(c, heightAt), { sobe } = DEGRAU_CABANA;
+  const r = (meia, z0, z1, y) => ({ x0: c.x - meia, x1: c.x + meia, z0: c.z + z0, z1: c.z + z1, y: c.y + y });
+  const out = [r(W / 2 + aba, -D / 2 - aba, D / 2 + aba, PISO_CABANA), r(T.meia, D / 2 + T.z0, D / 2 + T.z1, T.y)];
+  // a escada é rampa lógica (como a da Torre Nexus): passa pelo meio de cada degrau
+  if (degraus.length) out.push({ x0: degraus[0].x0, x1: degraus[0].x1, z0: degraus[0].z0, z1: degraus.at(-1).z1, ramp: true, axis: 'z', y0: degraus[0].topo + sobe / 2, y1: degraus.at(-1).topo - sobe / 2 });
+  return out;
+}
 export function pecasCabana(cx, cz, y, flip, heightAt) {
   const { W, D, H } = dimensoesCabana(flip);
   const out = [];
   const chao = p => out.push(fundar(p, heightAt));
-  chao(peca(W + 0.7, 0.34, D + 0.7, cx, y + 0.05, cz, 0x6e6a63, false));             // base (vira embasamento)
+  chao({ ...peca(W + 0.7, 0.34, D + 0.7, cx, y + 0.05, cz, 0x6e6a63), laje: true });   // base (vira embasamento): segura a bala; o corpo pisa nela (`pisosDaCabana`)
   chao(peca(W, H, 0.26, cx, y + H / 2 + 0.15, cz - D / 2, 0x8a6238));                // fundo
   chao(peca(0.26, H, D, cx - W / 2, y + H / 2 + 0.15, cz, 0x8a6238));                // lateral esq
   /* lateral dir e pano esquerdo da frente com JANELA: vão de verdade, por onde a
@@ -817,7 +843,21 @@ export function pecasCabana(cx, cz, y, flip, heightAt) {
   out.push(peca(W + 0.8, 0.18, D + 0.8, cx, y + H + 0.35, cz, 0x6b4a2e));             // forro
   out.push(peca(0.5, 1.5, 0.5, cx + W * 0.28, y + H + 1.1, cz - D * 0.18, 0x6e6a63, false)); // chaminé
   // toras, molduras, venezianas, varanda e o recheio (js/mobilia-estrada.js), por último
-  cabana(kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, out), W, D, H, y, paredes);
+  const r = heightAt && relevoDaPeca(heightAt, { x: cx - W / 2 - 0.5, z: cz - D * 0.2, w: 0.55, d: 1.26 });
+  cabana(kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, out), W, D, H, y, paredes, r ? { y: r.max - y, desce: r.max - r.min + ASSENTO.ENTERRO } : undefined);
+  // o que nasce rente ao pé (esquina, tablado) desce até o ponto mais baixo da pegada dele, como as paredes
+  out.forEach((p, i) => { if (p.casca && p.solida && p.y - p.h / 2 <= y + 1e-6) out[i] = fundar(p, heightAt); });
+  /* na encosta o tablado e a escada ficam altos, e quem vinha pelo lado entrava na madeira. O bloqueio é só
+     de corpo e para 0,53 m abaixo do topo: dali para cima o pé sobe sozinho (janela de 0,65 do `groundAt`) */
+  const barra = ({ x0, x1, z0, z1, topo }) => {
+    const base = heightAt ? relevoSob(heightAt, x0, x1, z0, z1).min : Infinity;
+    if (topo - base > 0.65) out.push({ ...entre(peca(x1 - x0, 1, z1 - z0, (x0 + x1) / 2, 0, (z0 + z1) / 2, 0), base - ASSENTO.ENTERRO, topo - 0.53), soCorpo: true, oculta: true });
+  };
+  barra({ x0: cx - TABLADO.meia, x1: cx + TABLADO.meia, z0: cz + D / 2 + TABLADO.z0, z1: cz + D / 2 + TABLADO.z1, topo: y + TABLADO.y });
+  for (const d of degrausDaCabana({ x: cx, y, z: cz, flip }, heightAt)) {
+    chao({ ...peca(d.x1 - d.x0, DEGRAU_CABANA.sobe, d.z1 - d.z0, cx, d.topo - DEGRAU_CABANA.sobe / 2, (d.z0 + d.z1) / 2, 0x7a5530), laje: true });
+    barra(d);
+  }
   return out;
 }
 
@@ -1534,7 +1574,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   pecas.bases.forEach((p, i) => solidas(p, `base#${i}`));
   pecas.quarteis.forEach((q, i) => solidas(q.pecas, `base#${i}`));
   solidas(pecas.ponte, 'ponte');
-  for (const p of pecas.paradas) if (p.solida) add(caixaDaPeca(p, p.laje ? { noCollide: true } : null), 'parada');
+  solidas(pecas.paradas, 'parada');
 
   /* o Morro do Vagalume, casa a casa: `rayHit` poda por blocos de 16 paredes seguidas */
   const favela = montadaDe(heightAt);

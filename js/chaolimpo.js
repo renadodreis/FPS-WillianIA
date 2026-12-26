@@ -18,7 +18,7 @@
    Mato a menos em campo aberto é wallhack contra quem está deitado nele.
    test/chao-limpo.test.js compara lâmina a lâmina.
    ================================================================ */
-import { caixaDaPeca, pecasBase, pecasCabana, pecasRuina } from './paredes.js';
+import { alturaDaCabana, caixaDaPeca, degrausDaCabana, pecasBase, pecasCabana, pecasRuina } from './paredes.js';
 import { towerSurfaces } from './watchtower.js';
 import { cabanasDe } from './telhados.js';
 import { PAINEL_GALERIA, TOTEM_FOGOS, CANHAO_PECAS } from './maptoys-core.js';
@@ -86,8 +86,14 @@ const REFUGIO = { x: -0.1, z: -0.13, raio: 1.75 };
    paradas também (js/estrada.js, semMato), e o castelo a clareira dele. */
 export function pegadasDoMundo({ sitios, pois, atracoes, pista = null, heightAt, extras = [] }) {
   const L = [], noLugar = s => `${s.type}@${Math.round(s.x)},${Math.round(s.z)}`;
-  for (const { x, z, flip } of cabanasDe(sitios))   // sem saber o lado comprido, a pegada cobre os dois
-    L.push(...daConstrucao(noLugar({ type: 'cabana', x, z }), (flip === null ? [true, false] : [flip]).flatMap(f => pecasCabana(x, z, 0, f))));
+  for (const { x, z, flip } of cabanasDe(sitios)) {
+    const nome = noLugar({ type: 'cabana', x, z }), lados = flip === null ? [true, false] : [flip];   // sem saber o lado comprido, a pegada cobre os dois
+    L.push(...daConstrucao(nome, lados.flatMap(f => pecasCabana(x, z, 0, f))));
+    for (const f of lados) {
+      const escada = degrausDaCabana({ x, z, flip: f, y: alturaDaCabana(x, z, f, heightAt) }, heightAt);   // onde o terreno cai na frente
+      if (escada.length) L.push(uniao(nome + '/escada', escada, 0.1));
+    }
+  }
   for (const s of sitios) {
     const nome = noLugar(s);
     if (s.type === 'ruína') {

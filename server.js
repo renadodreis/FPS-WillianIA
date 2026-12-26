@@ -1004,8 +1004,8 @@ function adiantarMundo(s) {
    segura corpo: relevo, as paredes da semente (lajes, telhados, degraus,
    muros — menos o ACABAMENTO `noCollide`, que o helicóptero do cliente
    atravessa), as plataformas do castelo (adarve, escada da muralha —
-   castleGeometry, js/castle.js), das torres de vigia (towerPlatforms) e do
-   Morro do Vagalume (js/favela.js) e a rocha do vulcão. Usos: o helicóptero pilotado não está PISANDO em nada, e
+   castleGeometry, js/castle.js), das torres de vigia (towerPlatforms), das
+   cabanas (pisosDaCabana) e do Morro do Vagalume (js/favela.js) e a rocha do vulcão. Usos: o helicóptero pilotado não está PISANDO em nada, e
    o carro solto cai como cai um carro. */
 const SOLO_CEL = 8;
 function* montarSolo(seed, terreno, plano) {
@@ -1021,7 +1021,7 @@ function* montarSolo(seed, terreno, plano) {
   yield;
   const extras = M.toys.paredesDasAtracoes(obstaculos.atracoes, terreno.heightAt);
   const plataformas = M.castelo.castleGeometry({ center: plano.forte, heightAt: terreno.heightAt }).walkSurfaces
-    .concat(...plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)), morro.pisos);
+    .concat(...plano.torres.map(t => M.torre.towerPlatforms(t.x, t.z, t.y)), ...plano.cabanas.map(c => M.paredes.pisosDaCabana(c, terreno.heightAt)), morro.pisos);
   /* o interior da Torre Nexus: as MESMAS plataformas que o cliente empilha
      (js/structures.js) — os lances são rampa lógica contínua, e os degraus
      (caixas de bala) deixavam, no começo de cada degrau, uma faixa de 5–7 cm

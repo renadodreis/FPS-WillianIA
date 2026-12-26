@@ -44,7 +44,7 @@ function kitDe(mapa, emPe, py, out) {
   const quad = (cor, ...vs) => out.malhas.push({ cor, grupo: out.grupo, tris: [0, 1, 2, 0, 2, 3].map(i => { const [x, y, z] = vs[i], m = mapa(x, z); return [m.x, py + y, m.z]; }) });
   const sub = (x, z, frente = 'S', dy = 0) => { const [c, s] = GIRO[frente]; return kitDe((lx, lz) => mapa(x + lx * c + lz * s, z - lx * s + lz * c), (c !== 0) === emPe, py + dy, out); };
   const letreiro = (texto, x, y, z, w, h, cor, fundo) => { const e = out.espelho, a = mapa(x - e * w / 2, z), b = mapa(x + e * w / 2, z); out.letreiros.push({ texto, a: [a.x, py + y, a.z], b: [b.x, py + y, b.z], w, h, cor, fundo }); };
-  return { caixa, laje, cx, so, quad, sub, letreiro, mapa, out };
+  return { caixa, laje, cx, so, quad, sub, letreiro, mapa, out, py };
 }
 function kit(px, py, pz, frente, espelho, out) {
   const [c, s] = GIRO[frente]; out.espelho = espelho;
@@ -83,8 +83,8 @@ const M = {
   registradora(k) { k.cx(0, 0, 0, 0.42, 0.16, 0.4, 0x3a3d40, false); k.cx(0, 0.16, -0.06, 0.34, 0.22, 0.12, 0x22262a, false); k.cx(0, 0.2, 0.005, 0.28, 0.14, 0.01, 0x8fd8a0, false); },
   /* moldura de vão numa parede de espessura e, centrada em z = 0; o vão vai de y0 a y1. Entra 1,2 cm no vão: rente ao corte da parede as faces cintilam */
   moldura(k, L, y0, y1, e, cor, soleira = false) { const t = 0.09, f = e / 2 + 0.035, g = 0.012; L -= 2 * g; y1 -= g; if (soleira) y0 += g; for (const s of [-1, 1]) k.laje(s * L / 2 - (s > 0 ? 0 : t), s * L / 2 + (s > 0 ? t : 0), y0, y1, -f, f, cor, false); k.laje(-L / 2 - t, L / 2 + t, y1, y1 + t, -f, f, cor, false); if (soleira) k.laje(-L / 2 - t - 0.04, L / 2 + t + 0.04, y0 - t, y0, -f - 0.05, f + 0.05, cor, false); },
-  /* o toldo é casca: lido da rua a qualquer distância */
-  toldo(k, L, z, y, prof, a, b) { const g = k.out.grupo; k.out.grupo = 'casca'; const n = Math.max(4, Math.round(L / 0.7)); for (let i = 0; i < n; i++) { const x0 = -L / 2 + L * i / n, x1 = x0 + L / n, c = i % 2 ? a : b; k.quad(c, [x0, y, z], [x1, y, z], [x1, y - 0.45, z + prof], [x0, y - 0.45, z + prof]); k.quad(c, [x0, y - 0.45, z + prof], [x1, y - 0.45, z + prof], [x1, y - 0.7, z + prof], [x0, y - 0.7, z + prof]); } k.out.grupo = g; },
+  /* o toldo é casca: lido da rua a qualquer distância. `out.toldo` é onde não chove (js/telhados.js) */
+  toldo(k, L, z, y, prof, a, b) { const g = k.out.grupo; k.out.grupo = 'casca'; const [p, q] = [k.mapa(-L / 2, z), k.mapa(L / 2, z + prof)]; k.out.toldo = { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z), roofY: k.py + y }; const n = Math.max(4, Math.round(L / 0.7)); for (let i = 0; i < n; i++) { const x0 = -L / 2 + L * i / n, x1 = x0 + L / n, c = i % 2 ? a : b; k.quad(c, [x0, y, z], [x1, y, z], [x1, y - 0.45, z + prof], [x0, y - 0.45, z + prof]); k.quad(c, [x0, y - 0.45, z + prof], [x1, y - 0.45, z + prof], [x1, y - 0.7, z + prof], [x0, y - 0.7, z + prof]); } k.out.grupo = g; },
 };
 
 /* ---------- o piso: plano, acima do relevo, com degrau na porta ----------
@@ -233,5 +233,5 @@ export function lojaDoTerreo(interior, piso, cobertura, heightAt) {
   }
   const c = interior.plan;
   return { idx: interior.idx, nome: tema.nome, centro: { x: interior.bx, y: piso.y, z: interior.bz }, raio: Math.hypot(c.w, c.d) / 2,
-    pecas: out.pecas, malhas: out.malhas, letreiros: out.letreiros, solidos, plataformas, piso };
+    pecas: out.pecas, malhas: out.malhas, letreiros: out.letreiros, toldo: out.toldo, solidos, plataformas, piso };
 }

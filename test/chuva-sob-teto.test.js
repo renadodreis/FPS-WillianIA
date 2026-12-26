@@ -15,7 +15,7 @@
       casa de escada (js/paredes.js CASA) fecha o poço e o teto dela é laje.
    2. O mercado (e o refúgio, quando a semente o tem): a gota dentro do
       retângulo GIRADO do GLB com teto dele acima a menos de 8 m. Fase 1: 99
-      gotas (o telhado climático não existia: js/cover.js addRoofRotated).
+      gotas (o telhado climático não existia: js/cover.js addRoofMask).
 
    Controle positivo: gotas visíveis lá fora no mesmo quadro (> 1000), senão a
    chuva nem engatou e o zero não diria nada.
@@ -23,7 +23,7 @@
    Mutantes (o número que este arquivo deu):
    - o teto da casa de escada fora do telhado climático (game.js, o laço das
      lajes): 108 e 120 gotas no térreo e no 1º andar — caso 1 vermelho;
-   - sem o Cover.addRoofRotated do mercado (game.js placeProp): 199 gotas no
+   - sem o Cover.addRoofMask do mercado (game.js placeProp): 199 gotas no
      mercado — caso 2 vermelho.
    (A ponta da gota em vez do meio, js/env.js, não muda este arquivo: medida
    contra o meio, ela não pega gota nenhuma a mais aqui.)
@@ -111,5 +111,26 @@ describe('Chuva debaixo de teto desenhado', { timeout: 400000 }, () => {
       assert.ok(r.fora > 1000, `${L.tipo}: a chuva não engatou (${r.fora})`);
       assert.equal(r.dentro, 0, `${L.tipo}: ${r.dentro} gotas debaixo do telhado desenhado ${JSON.stringify(r.ex)}`);
     }
+  });
+
+  it('3 — em volta deles, a céu aberto, chove: o telhado climático é a planta do desenho, não a caixa do modelo', async () => {
+    const r = await h.play(() => {
+      const MP = window.__MP, T = MP.THREE, C = window.__game.Cover, ray = new T.Raycaster(), baixo = new T.Vector3(0, -1, 0), o = new T.Vector3(), out = [];
+      for (const s of window.__game.Structures.sites.filter(q => q.type === 'mercado' || q.type === 'refúgio')) {
+        const raiz = MP.scene.children.find(q => q.isGroup && Math.hypot(q.position.x - s.x, q.position.z - s.z) < 0.01); raiz.updateWorldMatrix(true, true);
+        let ceu = 0, seco = 0, teto = 0, molha = 0;
+        // a primeira coisa desenhada de cima para baixo, até 2,3 m do chão (abaixo disso é caixote, não telhado)
+        const tem = (x, z, y) => { o.set(x, y + 30, z); ray.set(o, baixo); ray.far = 30 - 2.3; return ray.intersectObject(raiz, true).length > 0; };
+        for (let x = s.x - s.r; x <= s.x + s.r; x += 0.75) for (let z = s.z - s.r; z <= s.z + s.r; z += 0.75) {
+          const y = MP.heightAt(x, z), perto = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7], [0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]].map(([a, b]) => tem(x + a, z + b, y));
+          const coberto = C.isCovered(x, y + 1.2, z);
+          if (perto.every(Boolean)) { teto++; if (!coberto) molha++; } else if (!perto.some(Boolean)) { ceu++; if (coberto) seco++; }
+        }
+        out.push({ tipo: s.type, ceu, seco, teto, molha });
+      }
+      return out;
+    });
+    console.log(`      ${r.map(q => `${q.tipo}: céu aberto ${q.seco}/${q.ceu} secos, debaixo do teto ${q.molha}/${q.teto} molhados`).join('; ')}`);
+    for (const q of r) { assert.ok(q.ceu > 40 && q.teto >= 5, JSON.stringify(q)); assert.ok(q.seco <= q.ceu * 0.02, `${q.tipo}: ${q.seco} de ${q.ceu} pontos a céu aberto sem chuva`); assert.equal(q.molha, 0, `${q.tipo}: ${q.molha} de ${q.teto} pontos debaixo do teto com chuva`); }
   });
 });

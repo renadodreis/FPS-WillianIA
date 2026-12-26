@@ -19,7 +19,7 @@ async function cidadeReal(semente = 424242) {
     const { plano: lugares, cidade } = mundo, pista = Estrada.pistaDoRelevo(t.heightAt), morro = Favela.montadaDe(t.heightAt);
     /* o que se pisa: a mesma lista que scripts/bots.js (createBotBody) empilha, como o cliente */
     const topo = v => ({ x0: v.x - v.w / 2, x1: v.x + v.w / 2, z0: v.z - v.d / 2, z1: v.z + v.d / 2, y: v.y + v.h / 2, city: true });
-    t.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt: t.heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)),
+    t.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt: t.heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)), ...lugares.cabanas.flatMap(c => Par.pisosDaCabana(c, t.heightAt)),
       ...cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma),
       ...cidade.lotes.map(l => topo(l.volume)), ...cidade.lotes.flatMap(l => (l.interior ? [topo(l.interior.cobertura[0])] : [])),
       ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, t.heightAt).pisos] : []), ...(morro ? morro.pisos : []));

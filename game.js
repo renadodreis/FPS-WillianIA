@@ -27,7 +27,7 @@ import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes, pintarTerreiros } from './js/biomes.js';
 import { continuarRelevo, faixaDaBorda, criarAvisoDaBorda, AVISO_DA_BORDA } from './js/borda.js';
 import * as Climate from './js/climate.js';
-import { createCover } from './js/cover.js';
+import { createCover, plantaDoTelhado } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
 import { assentamento, assentarVertices, baseDoMercado } from './js/mercado.js';
@@ -1281,10 +1281,24 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
    arquivo mudar, test/obstaculos-paridade.test.js acusa. */
 (async () => {
   const P = Obstaculos.pois;
+  /* os triângulos desenhados do modelo, no eixo dele: a raiz ainda está na origem */
+  const triangulosDe = raiz => {
+    const out = [];
+    raiz.updateMatrixWorld(true);
+    raiz.traverse(o => {
+      if (!o.isMesh) return;
+      const { index, attributes: { position } } = o.geometry, n = index ? index.count : position.count, pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) _v1.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld).toArray(pos, i * 3);
+      out.push({ pos });
+    });
+    return out;
+  };
   /* `forma`: { shape, x, y, z } do corpo do carro, no eixo do modelo; `desce`: quanto da base do modelo fica enterrado */
   const placeProp = (p, { x, z, ry }, sourceId, forma, desce = 0) => {
-    const chao = heightAt(x, z), topo = chao + p.size.y - desce;
-    p.root.position.set(x, chao - desce, z);
+    const chao = heightAt(x, z), base = chao - desce, c = Math.cos(ry), s = Math.sin(ry);
+    // não chove debaixo do telhado dele (js/cover.js); meio metro acima do chão dali, que é encosta
+    Cover.addRoofMask({ x, z, y: base, ry, sourceId: 'poi', ...plantaDoTelhado(triangulosDe(p.root), { livre: (lx, lz) => heightAt(x + lx * c + lz * s, z - lx * s + lz * c) - base + 0.5 }) });
+    p.root.position.set(x, base, z);
     p.root.rotation.y = ry;
     scene.add(p.root);
     const body = new CANNON.Body({ mass: 0, shape: forma.shape });
@@ -1295,7 +1309,6 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     body.updateAABB();
     world.addBody(body);
     registrarObstaculos(sourceId);   // corpo e bala: a medida do desenho (js/obstaculos.js)
-    Cover.addRoofRotated({ x, z, hx: p.size.x / 2, hz: p.size.z / 2, ry, roofY: topo, sourceId: 'poi' });   // não chove dentro (js/cover.js)
     Structures.sites.push(sitioDoProp(x, z, Math.max(p.size.x, p.size.z) / 2, sourceId));
   };
   try {
@@ -4034,6 +4047,7 @@ function buildCityCover() {
     Cover.addRoofRect({ x0: CITY.x + r.x0, x1: CITY.x + r.x1, z0: CITY.z + r.z0, z1: CITY.z + r.z1,
       roofY: cityY + lot.h, sourceId: 'city' });
   });
+  for (const r of Structures.cityRoofs) Cover.addRoofRect({ ...r, sourceId: 'city' });   // toldo, marquise, ripas da vitrine
 }
 buildCityCover();
 // estruturas do CAMPO (torres/cabanas): telhado climático próprio — o evento
