@@ -103,6 +103,33 @@ describe('lojas dos térreos', () => {
     }
   });
 
+  /* a cobertura segura bala por inteiro; o móvel desenhado dentro dela tem de a encher. A pilha de
+     caixas da farmácia só ia ao alto de um lado: 20 % das retas paravam no ar, em cima do lado baixo */
+  it('a cobertura não segura bala onde não há móvel: a reta que ela barra bate no desenho', t => {
+    const { mundo } = casos[0], rot = [];
+    const caixa = p => ({ x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2, z0: p.z - p.d / 2, z1: p.z + p.d / 2 });
+    const trecho = (o, d, b) => { let a = -Infinity, z = Infinity; ['x', 'y', 'z'].forEach((k, i) => { const p = (b[`${k}0`] - o[i]) / d[i], q = (b[`${k}1`] - o[i]) / d[i]; a = Math.max(a, Math.min(p, q)); z = Math.min(z, Math.max(p, q)); }); return z > Math.max(a, 0) ? [a, z] : null; };
+    mundo.paredes.forEach((w, i) => {
+      const m = /^lote#(\d+)\/cobertura$/.exec(mundo.origens[i]), loja = m && mundo.cidade.lojas.find(l => l.idx === +m[1]);
+      if (!loja) return;
+      const piso = loja.piso.y, cx = (w.x0 + w.x1) / 2, cz = (w.z0 + w.z1) / 2, perto = loja.pecas.map(caixa).filter(b => b.x1 > w.x0 && b.x0 < w.x1 && b.z1 > w.z0 && b.z0 < w.z1);
+      let n = 0, ar = 0;
+      /* de 24 rumos em volta, do olho e de agachado, para uma grade de pontos dentro da cobertura */
+      for (let r = 0; r < 24; r++) for (const olho of [0.95, 1.62]) for (let u = 0.1; u < 1; u += 0.2) for (let v = 0.1; v < 1; v += 0.2) for (let y = 0.1; y < 1; y += 0.2) {
+        const a = (r + 0.37) * Math.PI / 12, o = [cx + Math.cos(a) * 4, piso + olho, cz + Math.sin(a) * 4];
+        const d = [w.x0 + (w.x1 - w.x0) * u - o[0], piso + y * (w.y1 - piso) - o[1], w.z0 + (w.z1 - w.z0) * v - o[2]], s = trecho(o, d, w);
+        if (!s) continue;
+        n++;
+        if (!perto.some(b => { const c = trecho(o, d, b); return c && c[0] < s[1] && c[1] > s[0]; })) ar++;
+      }
+      assert.ok(n > 1000, `sonda cega na ${loja.nome}: ${n} retas`);
+      rot.push([`${loja.nome} ${(100 * ar / n).toFixed(1)}%`, ar / n]);
+    });
+    t.diagnostic(rot.map(r => r[0]).join(' · '));
+    assert.equal(rot.length, 12);
+    assert.deepEqual(rot.filter(r => r[1] > 0.03).map(r => r[0]), [], 'cobertura que segura bala no ar');
+  });
+
   it('da porta da frente à de trás passa um corpo de 0,42 m, com a mobília no lugar', () => {
     for (const { s, mundo } of casos) for (const l of mundo.cidade.lojas) {
       const i = mundo.cidade.interiores.find(q => q.idx === l.idx);
