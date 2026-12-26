@@ -1129,6 +1129,9 @@ export function createXrUi({
 
   return {
     abrir, fechar, update, exit,
+    /* com um headset à mão, o painel nasce no menu do monitor: o aquecimento (js/prewarm.js)
+       reserva a textura dele antes da sessão. Chame no `noSeed` */
+    preparar() { montar(); return [painel, raioLinha].filter(Boolean); },
     /* A FIAÇÃO SOCIAL ENTRA POR AQUI, e é sempre a MESMA instância (ver o
        cabeçalho): chamar de novo reconfigura, nunca duplica. */
     conectarSocial,

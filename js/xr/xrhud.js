@@ -1006,8 +1006,19 @@ export function createXrHud({
     return 2 * Math.atan((alturaM / 2) / Math.max(1e-6, dist)) / GRAU;
   }
 
+  /* COM UM HEADSET À MÃO, no menu do monitor: os painéis e as telas deles nascem antes da
+     sessão, para o aquecimento (js/prewarm.js) reservar a textura de cada um. Nascendo na
+     primeira imagem do VR, eram 3 texturas de uma vez na cara do jogador. Chame no `noSeed`. */
+  function preparar(cvMapa = null) {
+    criar('arma', ARMA_W, ARMA_H, ARMA_CV_W, ARMA_CV_H, 'xrHudArma');
+    criar('pulso', PULSO_W, PULSO_H, PULSO_CV_W, PULSO_CV_H, 'xrHudPulso');
+    if (cvMapa) criar('mapa', MAPA_W, MAPA_H, 0, 0, 'xrHudMapa', cvMapa);   // o canvas do mapa do pulso, que o jogo pinta
+    criarAviso(); criarItem();
+    return [paineis.arma.obj, paineis.pulso.obj, paineis.mapa.obj, aviso.obj, item.obj].filter(Boolean);
+  }
+
   return {
-    update, exit, mensagem, calarDica, itemPego, itemCabe,
+    update, exit, mensagem, calarDica, itemPego, itemCabe, preparar,
     get item() { return item.obj; },
     get arma() { return paineis.arma.obj; },
     get pulso() { return paineis.pulso.obj; },
