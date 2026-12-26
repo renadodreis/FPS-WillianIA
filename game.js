@@ -4185,7 +4185,7 @@ const Missions = (() => {
     }
   }
   refresh();
-  return { update, dizer, set noMorro(o) { noMorro = o; }, get texto() { return noMorro || idx < list.length ? daVez() : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
+  return { update, dizer, get noMorro() { return noMorro; }, set noMorro(o) { noMorro = o; }, get texto() { return noMorro || idx < list.length ? daVez() : ''; }, get alvo() { const m = list[idx]; return m && m.alvo ? m.alvo() : null; }, get idx() { return idx; }, set idx(v) { idx = clamp(v, 0, list.length); refresh(); } };
 })();
 await bootFase('criaturas e missões');
 

@@ -2,7 +2,7 @@
    O BLOQUEIO DA PISTA NO MONITOR, com a física de verdade: os quatro
    veículos furam o cavalete sem perder mais velocidade que soltos no mesmo
    trecho sem ele, sem pular e sem girar; a pé ele é parede (o corpo para antes da
-   tábua DESENHADA) e a bala para nela. Porta 28519.
+   tábua DESENHADA) e a bala para nela; e a missão do morro cala os dois. Porta 28519.
    As contas do evento estão em test/eventos-volante.test.js; o headset, em
    test/eventos-volante-vr.test.js.
    ================================================================ */
@@ -133,5 +133,42 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
     for (const [u, w] of r.onde) assert.ok(Math.abs(u) < 1.2 && Math.abs(w) < 2.2, `cenário: o corpo não andou até a madeira (${u}, ${w})`);
     for (const f of r.corpo) assert.ok(f >= 0.42 - 0.03 && f < 1.2, `o corpo parou a ${f} m da tábua desenhada (raio 0,42)`);
     for (const x of r.bala) assert.ok(Math.abs(x) < 0.08, `a bala para a ${x} m da tábua`);
+  });
+
+  /* A MISSÃO DO MORRO CALA OS DA PISTA pelo caminho do jogo: o alarme liga, o mirarMissao põe o
+     objetivo em Missions.noMorro, e o js/eventos.js o lê. Só com o setter, a leitura dava
+     undefined e a fuga abria com "Derrube o chefe na mansão" na tela. O comecar() não passa
+     pelo diretor: o que segura aqui é o emMissao, não o emLuta */
+  it('com a missão do morro na tela, ao volante, nem bloqueio nem caminhão em fuga', async t => {
+    const r = await h.play(async () => {
+      const D = window.__D, { G } = D, M = G.Morro, v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY');
+      if (!(await D.entrar(v))) return { nada: 'não entrou' };
+      let s = 300;
+      /* `naTela`: só tenta no quadro em que a missão está na tela (o getter `texto` lê o objetivo por
+         dentro). Longe dele o morro sossega o alarme sozinho, e o laço o religa no quadro seguinte */
+      const tenta = async (naTela = () => true) => {
+        const o = { vezes: 0 };
+        for (const tipo of ['fuga', 'bloqueio']) {
+          G.Eventos.recomecar(); let ev = null;
+          const ate = await D.trilho(v, s, 1, 18, () => { if (!naTela()) return false; o.vezes++; return (ev = ev || G.Eventos.comecar(tipo)); }, 40);
+          s = ate === null ? s + 12 : ate;                 // sem abrir, o trilho andou uns 12 m
+          o[tipo] = !!ev;
+        }
+        G.Eventos.recomecar();
+        return o;
+      };
+      const livre = await tenta();
+      let forca = true; const laco = () => { if (forca) { M.alarme.ligado = true; requestAnimationFrame(laco); } }; laco();
+      await D.trilho(v, s, 1, 18, () => false, 20);
+      const missao = { texto: G.Missions.texto, ...(await tenta(() => /chefe/.test(G.Missions.texto))) };
+      forca = false; M.alarme.ligado = false;
+      return { livre, missao, dirige: G.state.driving };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(!r.nada && r.dirige, `cenário: ${r.nada}`);
+    assert.ok(r.livre.fuga && r.livre.bloqueio, 'cenário: livre, nada abriu');
+    assert.match(r.missao.texto, /chefe/, 'cenário: a missão do morro não entrou na tela');
+    assert.deepEqual([r.missao.fuga, r.missao.bloqueio], [false, false], `com "${r.missao.texto}" na tela, abriu ${JSON.stringify(r.missao)}`);
+    assert.ok(r.missao.vezes >= 40, `cenário: só ${r.missao.vezes} quadros com a missão na tela`);
   });
 });
