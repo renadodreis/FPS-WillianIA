@@ -62,7 +62,9 @@ function contar({ pontos, quadros, malhas, raio, longe }) {
         if (q.y < MP.heightAt(q.x, q.z)) continue;          // já entrou no chão: ninguém a vê, e a base de pedra do mercado também desce ali
         if (!new Function('q', 'return ' + raio)(q)) { fora++; continue; }
         ray.set(q, up); ray.far = longe;
-        const h = ray.intersectObjects(alvos, true)[0];
+        /* telhado é o que está a mais de 2,3 m do chão, como no caso 3: a gota entre as ripas de um caixote vazado, na
+           areia, contava uma vez em vinte rodadas */
+        const h = ray.intersectObjects(alvos, true).find(h => h.point.y - MP.heightAt(q.x, q.z) > 2.3);
         if (h) { dentro++; if (ex.length < 4) ex.push([+q.x.toFixed(2), +q.y.toFixed(2), +q.z.toFixed(2), h.object.name || h.object.parent && h.object.parent.name, +h.distance.toFixed(2)]); }
       }
     }

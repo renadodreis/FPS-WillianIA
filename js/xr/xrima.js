@@ -123,9 +123,11 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
     for (const l of L) for (const a of l) {
       if (!vale(a)) continue;
       v.copy(a.group.position).sub(o);
+      const voo = bala > 0 ? v.length() / bala : 0;
       if (v.length() > alcance) continue;
       const fino = l !== L[0] && a.corpo && IMA.FINO[a.corpo.especie], cone = fino ? fino[0] : IMA.CONE, lado = fino ? fino[1] : IMA.LADO;
-      const lista = l === L[0] ? a.hitSpheres() : corpo.naReta(a, o, d, alcance);
+      /* a mira certa passa onde ele VAI estar: a 200 m, com o plasma, 7 m à frente de quem anda e 2 m acima */
+      const lista = l === L[0] ? a.hitSpheres() : corpo.naReta(a, o, d, alcance, (a === seguido ? vel.length() * voo : 0) + 0.5 * queda * voo * voo);
       for (const s of lista) {
         c.copy(s.c);
         if (bala > 0) {
@@ -188,7 +190,7 @@ export function criarIma(THREE, { corpo, visivel, listas, combate }) {
     }
     if (!r) return null;
     let falta = Infinity;
-    for (const s of listas()[0].includes(r.a) ? r.a.hitSpheres() : corpo.naReta(r.a, o, d, alcance)) {
+    for (const s of listas()[0].includes(r.a) ? r.a.hitSpheres() : corpo.naReta(r.a, o, d, alcance, Infinity)) {
       v.copy(s.c).sub(o);
       falta = Math.min(falta, v.addScaledVector(d, -Math.max(0, v.dot(d))).length() - s.r);
     }

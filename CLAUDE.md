@@ -695,10 +695,14 @@ servidor e bots ao mesmo tempo.
   nós escondidos por quadro (itens no chão, arma, cabine, cidade caída), e num
   celular 4 vezes mais lento a praça do morro ia a 48 quadros por segundo; sem
   eles, 57. `test/matrizes-leves` diz quem voltou. O que um LOD acende depois da
-  varredura nasce com `updateMatrixWorld(true)`.
+  varredura nasce com `updateMatrixWorld(true)`; e quem acende e mede no mesmo
+  quadro (teste com `Raycaster`) chama `updateWorldMatrix(true, true)` antes.
 - **Consulta à lista de paredes passa pela grade** (`paredesEmVolta`, `collide`,
   `rayHit`), e à dos inimigos, pelo descarte por lugar (`CORPO`, js/aimassist.js):
-  a pose de quem está longe da reta não se resolve.
+  a pose de quem está longe da reta não se resolve. Quem mira ADIANTADO (o ímã do
+  VR com projétil lento: 7 m à frente a 200 m) diz a `folga` ao `Corpo.naReta`,
+  senão o alvo de agora parece longe. Dublê de `Structures` em teste leva
+  `paredesEmVolta`: sem ela o teste mede a volta reserva, não o caminho do jogo.
 
 ## Fluxo de trabalho (git flow)
 

@@ -74,13 +74,16 @@ da verificação e o que ficou de fora. As lições de código estão no `CLAUDE
 
 ## Verificação
 
-- Suíte completa na versão `3e912b5`: 474 de 481 arquivos verdes de primeira. As
-  sete falhas eram do teste e foram resolvidas.
+- Suíte completa na versão `13a0122`: 477 de 482 arquivos verdes de primeira. As
+  cinco falhas eram do teste (três liam o código por dentro, uma era amostra
+  pequena, uma foi a máquina cheia) e foram resolvidas.
 - Ponta a ponta com dois jogadores: 24 de 24. Três partidas online seguidas pelo
   lobby: nenhum erro.
 - Ninguém fica preso: 31 lugares em 4 mapas, cerca de 105 mil quedas por mapa.
 - Três validadores independentes (missão, consertos, aparelhos) aprovaram. O único
   defeito novo foi o peso do morro num celular fraco, consertado em `13a0122`.
+- Dois revisores leram esse conserto. Acharam um defeito, só no headset: a mais de
+  200 m, com o plasma, a ajuda de mira não agia em alvo que anda. Resolvido.
 - Memória parada em cinco JOGAR DE NOVO seguidos, no PC, no celular e no headset.
 
 Comandos de desenho por quadro, média em volta do lugar, de dia:

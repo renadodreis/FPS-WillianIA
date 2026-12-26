@@ -123,13 +123,14 @@ export function criarCorpo(THREE) {
   }
 
   /* O QUE O TIRO CONSULTA: as esferas de sempre, e as do corpo só quando a reta
-     (origem `o`, versor `d`, até `max`) passa a menos de um corpo do bicho. */
-  function naReta(alvo, o, d, max = Infinity) {
+     (origem `o`, versor `d`, até `max`) passa a menos de um corpo do bicho. `folga`:
+     m a mais que quem pergunta admite entre a reta e o lugar de AGORA do bicho */
+  function naReta(alvo, o, d, max = Infinity, folga = 0) {
     const g = alvo.group;
     if (!g || !g.isObject3D || alvo.semCorpo) return alvo.hitSpheres();   // alvo sem desenho: vale o que ele declara
     /* a pose de quem está longe da reta não se resolve: cada tiro perguntava aos 42 do morro */
     v.copy(g.position).sub(o);
-    if (v.addScaledVector(d, -Math.max(0, Math.min(v.dot(d), max))).lengthSq() > CORPO * CORPO) return NINGUEM;
+    if (v.addScaledVector(d, -Math.max(0, Math.min(v.dot(d), max))).lengthSq() > (CORPO + folga) ** 2) return NINGUEM;
     const base = alvo.hitSpheres();
     if (!base.length) return base;
     let topo = -Infinity, pe = g.position.y;

@@ -76,10 +76,9 @@ describe('IA por distância', () => {
     // parede em U, aberta para o lado oposto ao destino
     const m = (x0, x1, z0, z1) => ({ x0, x1, y0: 0, y1: 3, z0, z1 }), W = P.S.walls; W.push(m(-7, 7, 6, 6.4), m(-7.4, -7, -2, 6.4), m(7, 7.4, -2, 6.4));
     P.S.collide = (p, r) => { for (let i = 0; i < W.length; i++) { const b = W[i], nx = Math.max(b.x0, Math.min(b.x1, p.x)), nz = Math.max(b.z0, Math.min(b.z1, p.z)), dx = p.x - nx, dz = p.z - nz, d = Math.hypot(dx, dz); if (d < r && d > 1e-6) { p.x = nx + dx / d * r; p.z = nz + dz / d * r; } } };
-    let buscas = 0; const it0 = W[Symbol.iterator]; W[Symbol.iterator] = function () { buscas++; return it0.call(this); };   // só a busca percorre a lista com for...of
     P.E.list.forEach(e => { const p = e.group.position; p.z = Math.max(0, Math.min(5, p.z)); e.home = { x: 0, z: 16 }; e.waypoints = [{ x: (e.id % 4) * 3 - 4.5, z: 14 + (e.id >> 2) * 3 }]; e.wpIdx = 0; });
     let maior = 0, total = 0;
-    P.passo(75, () => { maior = Math.max(maior, buscas); total += buscas; buscas = 0; });
+    P.passo(75, () => { maior = Math.max(maior, P.buscas); total += P.buscas; P.buscas = 0; });
     const fora = P.E.list.filter(e => e.group.position.z > 7).length; t.diagnostic(JSON.stringify({ maior, total, fora }));
     assert.ok(total >= 16, `pré-condição: ${total} buscas`);
     assert.equal(maior, 1, `${maior} buscas no mesmo quadro`);

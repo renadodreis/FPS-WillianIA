@@ -111,6 +111,7 @@ describe('Higiene de level design', { skip: !CHROME && 'Chrome não encontrado' 
       const city = G.Structures.city;
       city.destroy();
       const grupo = MP.scene.getObjectByName('cidadeDestruida');
+      grupo.updateWorldMatrix(true, true);   // escondida ela fica fora da varredura (js/matrizes.js), e aqui não há quadro entre cair e medir
       // o chão é a única malha translúcida do grupo (decalque escuro do solo)
       let chao = null;
       grupo.traverse(o => {

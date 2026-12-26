@@ -1735,7 +1735,7 @@ export function criarConsultaParedes(paredes) {
     for (; k < fim; k++) { const p = itens[k]; if (o.x > w[p] && o.x < w[p + 1] && o.y > w[p + 2] && o.y < w[p + 3] && o.z > w[p + 4] && o.z < w[p + 5]) return true; }
     return false;
   }
-  /* as paredes de corpo que tocam o retângulo, cada uma uma vez */
+  /* as paredes de corpo que tocam o retângulo, cada uma uma vez. `f` não pode chamar `emVolta`: a marca de quem já saiu é uma só */
   function emVolta(x0, x1, z0, z1, f) {
     sincronizar();
     if (!n) return;

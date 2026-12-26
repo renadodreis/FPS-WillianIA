@@ -83,6 +83,27 @@ describe('o ímã de VR no corpo novo', () => {
       console.log('      ' + L.join(' · ')); assert.ok(!ruim.length, ruim.join(' · '));
     });
 
+  /* PROJÉTIL LENTO (o plasma do BR: 120 m/s, 1,5 m/s² de queda). A 200 m a mira certa passa 7 m à frente de quem anda e 2 acima:
+     longe do corpo de agora, e em cima do que a bala vai encontrar. O corte de quem está longe da reta (js/corpo.js)
+     tirava a ajuda daí para cima. A régua é a bala voando e o alvo andando até um chegar ao outro */
+  it('quem antecipa certo um alvo que anda, de longe e com projétil lento, segue ajudado', () => {
+    const VEL = 4.2, BALA = 120, QUEDA = 1.5, dt = 1 / 72, linhas = [];
+    for (const D of [60, 120, 160, 200, 220]) {
+      const c = palco.por('soldado', { classe: palco.CLASSE.SOLDADO, escala: ESCALA.soldado }), g = c.group, alvo = { alive: true, group: g, corpo: c, hitSpheres: () => c.esferas() };
+      const ima = criarIma(T, { corpo, visivel: () => true, combate: () => true, listas: () => [[], [alvo]] }), o = new T.Vector3(0, 1.6, 0), d = new T.Vector3();
+      const passa = d => { let menor = Infinity; for (let t = 0; t < D / BALA + 0.2; t += 0.001) for (const s of c.esferas()) menor = Math.min(menor, Math.hypot(o.x + d.x * BALA * t - s.c.x - VEL * t, o.y + d.y * BALA * t - 0.5 * QUEDA * t * t - s.c.y, o.z + d.z * BALA * t - s.c.z) - s.r); return menor; };
+      g.position.set(-5, 0, D);
+      for (let k = 0; k < 90; k++) { g.position.x += VEL * dt; d.copy(g.position).sub(o).setY(-0.5).normalize(); ima.quadro(o, d, dt, 240); }
+      const t = D / BALA; c.posadoEm = -1; d.set(g.position.x + VEL * t, 1.0 + 0.5 * QUEDA * t * t, D).sub(o).normalize();
+      const lado = new T.Vector3(0, 1, 0).cross(d).normalize(); let e = 0; while (passa(d) < 0.12 && e < 40) { e++; d.addScaledVector(lado, 0.05 / D).normalize(); }   // da mira certa, de lado, até a bala passar a um palmo dele
+      const antes = passa(d); ima.puxa(o, d, { olho: o, frente: d.clone(), alcance: 240, bala: BALA, queda: QUEDA });
+      linhas.push({ D, frente: +(VEL * t).toFixed(1), antes: +antes.toFixed(2), depois: +passa(d).toFixed(2) }); palco.scene.remove(g);
+    }
+    console.log('      ' + linhas.map(l => `${l.D} m (mira ${l.frente} m à frente): passava a ${l.antes} m dele, agora a ${l.depois}`).join(' · '));
+    assert.ok(linhas.every(l => l.antes > 0.1 && l.antes < 0.2), 'cenário: a bala passa rente, sem tocar');
+    assert.deepEqual(linhas.filter(l => l.depois > 0), [], 'a ajuda some de longe');
+  });
+
   it('quem a tela não mostra não puxa nada, em nenhuma espécie', () => {
     for (const especie of Object.keys(HOJE)) {
       const ve = atira(especie, 1.5, 120), cego = atira(especie, 1.5, 120, { visivel: () => false });

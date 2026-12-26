@@ -49,6 +49,7 @@ function estruturas(paredes) {
     rayHit: (o, d, max) => q().raio(o, d, max),
     segBlocked: (a, b) => q().segmentoBloqueado(a, b),
     collide: (p, r, h) => q().empurrar(p, r, h),
+    paredesEmVolta: (x0, x1, z0, z1, f) => q().emVolta(x0, x1, z0, z1, f),
     enemyCamps: [],
   };
 }

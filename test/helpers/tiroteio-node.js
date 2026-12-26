@@ -11,7 +11,9 @@ async function praca(N, { semente = 0, raio = [14, 23], sabem = true, planos = n
   const prng = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const rand = (a = 1, b) => (b === undefined ? prng() * a : a + prng() * (b - a)), nada = () => {}, mudo = new Proxy({}, { get: () => nada });
   const player = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), dead: false, crouchT: 0, health: 1e9, maxHealth: 100, armor: 0 };
-  const P = { THREE, U, player, S, t: 0, golpes: [], tiros: [], tracos: [], state: {} };
+  const P = { THREE, U, player, S, t: 0, golpes: [], tiros: [], tracos: [], buscas: 0, state: {} };
+  /* quem anda pergunta pelas paredes num quadrado de 16 m; a busca de rota (js/passo.js), num de 34 */
+  const volta = S.paredesEmVolta; S.paredesEmVolta = (x0, x1, z0, z1, f) => { if (x1 - x0 > 20) P.buscas++; volta(x0, x1, z0, z1, f); };
   P.E = createEnemies({ CFG: { ENEMY_COUNT: planos ? 0 : N, WORLD_SIZE: 1100, VIEW_DIST: 420 }, clamp: U.clamp, lerp: U.lerp, rand, TAU: U.TAU, _v1: U._v1,
     heightAt: () => 0, groundAt: () => 0, slopeAt: () => 0, terrainNormal: (x, z, o) => o.set(0, 1, 0), WATER_LEVEL: -50, obstaclesNear: () => [],
     SFX: new Proxy({}, { get: (_, k) => (k === 'enemyShot' ? () => P.tiros.push(P.t) : nada) }),

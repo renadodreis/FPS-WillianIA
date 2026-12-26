@@ -95,16 +95,17 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
 
   it('com o gatilho, a mira e a recarga do jogo, contra ele e seis seguranças: 20 a 55 s, com dano, e se vence', async t => {
     const L = [];
-    for (let s = 1; s <= 4; s++) L.push(await h.play(s => {
+    for (let s = 1; s <= 12; s++) L.push(await h.play(s => {
       const { G } = window.QA, { casa, e } = K; G.restartMatch(); const P = Piloto.mundo(), d = g => Math.hypot(g.guarda.x - casa.x, g.guarda.z - casa.z); P.deMira = true;
       [...G.Morro.tropa].sort((a, b) => d(a) - d(b)).forEach((g, i) => { if (i >= 6) { g.alive = false; g.health = 0; g.deadT = 99; g.respawnT = Infinity; g.group.visible = false; } });
       const antes = K.pontos(), F = Piloto.lutar(P, { semente: s, comeco: { x: 527, y: 53.18, z: 24.8 } });
       return { venceu: F.venceu, dura: +F.dura.toFixed(1), dano: Math.round(F.dano), tiros: F.tiros, rajadas: F.rajadas, fases: F.fases.length - 1, lugares: F.lugares, pontos: K.pontos() - antes, trofeu: !!(G.Chefe.trofeu.noChao || G.Chefe.trofeu.tem), vivo: e.alive, erros: G.errors.length };
     }, s));
     t.diagnostic(L.map(l => JSON.stringify(l)).join('\n'));
-    /* a taxa e a duração se medem com muitas lutas, em Node; aqui, que o jogo de verdade dá a mesma luta */
+    /* a taxa e a duração se medem com muitas lutas, em Node; aqui, que o jogo de verdade dá a mesma luta. São doze: de 79
+       lutas medidas (mediana 24 s, quartis 21 e 27), quatro sorteadas saem da faixa 1 vez em 30, e doze, 1 em 150 */
     const V = L.filter(l => l.venceu), dura = V.map(l => l.dura).sort((a, b) => a - b), meio = dura[V.length >> 1];
-    assert.ok(V.length >= 2, `venceu ${V.length} de 4`); assert.ok(meio >= 20 && meio <= 55, `lutas de ${dura.join(', ')} s`); assert.ok(V.every(l => l.fases === 3 && l.dano > 0 && l.tiros > 66 && l.pontos >= 2600 && l.trofeu && !l.vivo) && V.some(l => l.lugares.length > 1), 'fase pulada, sem dano, sem mudar de lugar ou sem prêmio');
+    assert.ok(V.length >= 6, `venceu ${V.length} de 12`); assert.ok(meio >= 20 && meio <= 55, `lutas de ${dura.join(', ')} s`); assert.ok(V.every(l => l.fases === 3 && l.dano > 0 && l.tiros > 66 && l.pontos >= 2600 && l.trofeu && !l.vivo) && V.some(l => l.lugares.length > 1), 'fase pulada, sem dano, sem mudar de lugar ou sem prêmio');
     assert.ok(L.every(l => !l.erros)); assert.deepEqual(h.pageErrors, []);
   });
 
