@@ -3607,6 +3607,7 @@ function fire(t) {
       somImpacto(_hitPos, lataria);
       if (lataria) Veiculos.acertarBala(vh.alvo, HitCore.danoNaDistancia(gun, blockT), gun, _hitPos);
       else {
+        if (Posto) Posto.bala(_hitPos, HitCore.danoNaDistancia(gun, blockT));   // a bomba do posto (só no solo)
         terrainNormal(_hitPos.x, _hitPos.z, _v1);
         FX.burst(_hitPos, _v1, p % 2 ? 'spark' : 'dirt');
       }
@@ -6229,7 +6230,8 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
    entrega prêmio ali é decidido no aparelho de cada um. */
 noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
-    Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3() });
+    Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
+    malha: () => scene.getObjectByName('estruturas'), FX });
   Veiculos.aoExplodir = (p, raio, max, kind) => Posto.explosao(p, raio, max, kind);
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
