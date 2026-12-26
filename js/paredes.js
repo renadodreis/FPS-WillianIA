@@ -54,6 +54,7 @@ import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo, montadaDe } from './favela.js';
 import { pecasDaPonte, paradasDe } from './paradas.js';
 import * as Mobilia from './mobilia-cidade.js';
+import { kitDaMobilia, cabana, ruina, JANELA_DA_CABANA } from './mobilia-estrada.js';
 
 const TAU = Math.PI * 2;
 
@@ -798,25 +799,39 @@ export function pecasCabana(cx, cz, y, flip, heightAt) {
   chao(peca(W + 0.7, 0.34, D + 0.7, cx, y + 0.05, cz, 0x6e6a63, false));             // base (vira embasamento)
   chao(peca(W, H, 0.26, cx, y + H / 2 + 0.15, cz - D / 2, 0x8a6238));                // fundo
   chao(peca(0.26, H, D, cx - W / 2, y + H / 2 + 0.15, cz, 0x8a6238));                // lateral esq
-  chao(peca(0.26, H, D, cx + W / 2, y + H / 2 + 0.15, cz, 0x8a6238));                // lateral dir
+  /* lateral dir e pano esquerdo da frente com JANELA: vão de verdade, por onde a
+     bala passa (o desenho é vão). Em cada um: dois panos inteiros, peitoril e verga */
+  const J = JANELA_DA_CABANA, comJanela = (eixo, x, z, comp, meia) => {
+    const lado = (comp / 2 - meia), m = (comp / 2 + meia) / 2, base = y + 0.15, alto = y + 0.15 + H;
+    const em = (u, l, h, yc, ehChao) => { const q = eixo === 'z' ? peca(0.26, h, l, x, yc, z + u, 0x8a6238) : peca(l, h, 0.26, x + u, yc, z, 0x8a6238); if (ehChao) chao(q); else out.push(q); };
+    em(-m, lado, H, y + H / 2 + 0.15, true); em(m, lado, H, y + H / 2 + 0.15, true);
+    em(0, 2 * meia, y + J.Y0 - base, (base + y + J.Y0) / 2, true); em(0, 2 * meia, alto - y - J.Y1, (alto + y + J.Y1) / 2, false);
+  };
+  comJanela('z', cx + W / 2, cz, D, J.LADO);                                            // lateral dir
   const doorW = 1.2, segW = (W - doorW) / 2;                                          // frente com porta
-  chao(peca(segW, H, 0.26, cx - (doorW + segW) / 2, y + H / 2 + 0.15, cz + D / 2, 0x8a6238));
+  comJanela('x', cx - (doorW + segW) / 2, cz + D / 2, segW, J.FRENTE);
   chao(peca(segW, H, 0.26, cx + (doorW + segW) / 2, y + H / 2 + 0.15, cz + D / 2, 0x8a6238));
+  const paredes = out.slice(1);
   out.push(peca(doorW + 0.3, 0.45, 0.3, cx, y + H + 0.05, cz + D / 2, 0x6b4a2e, false));
   out.push(peca(W + 0.8, 0.18, D + 0.8, cx, y + H + 0.35, cz, 0x6b4a2e));             // forro
   out.push(peca(0.5, 1.5, 0.5, cx + W * 0.28, y + H + 1.1, cz - D * 0.18, 0x6e6a63, false)); // chaminé
+  // toras, molduras, venezianas, varanda e o recheio (js/mobilia-estrada.js), por último
+  cabana(kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, out), W, D, H, y, paredes);
   return out;
 }
 
 export function pecasRuina(cx, cz, y, alturas, heightAt) {
   const [a0, a1, a2, a3] = alturas;
-  return [
+  const out = [
     peca(4.6, a0, 0.42, cx, y + 0.7, cz - 2, 0x9a958c),
     peca(0.42, a1, 4.2, cx - 2.2, y + 0.7, cz, 0x9a958c),
     peca(2, a2, 0.42, cx + 1, y + 0.4, cz + 1.8, 0x6e6a63),
     peca(0.7, 3, 0.7, cx + 2.1, y + 1.5, cz + 1.9, 0x9a958c),
     peca(0.7, a3, 0.7, cx - 2.1, y + 0.6, cz + 1.9, 0x6e6a63),
   ].map(p => fundar(p, heightAt));
+  // o acabamento (js/mobilia-estrada.js), por último
+  ruina(kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, out), alturas, heightAt ? (x, z) => heightAt(cx + x, cz + z) - y : () => 0);
+  return out;
 }
 
 /* `heightAt` ausente = chão plano na altura `y` (os testes de PvE montam a
@@ -1449,7 +1464,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   const pista = pistaDoRelevo(heightAt);
   const paredes = [], origens = [];
   const add = (parede, origem) => { paredes.push(parede); origens.push(origem); };
-  const solidas = (pecas, origem) => { for (const p of pecas) if (p.solida) add(caixaDaPeca(p), origem); };
+  const solidas = (pecas, origem) => { for (const p of pecas) if (p.solida) add(caixaDaPeca(p, p.laje ? { noCollide: true } : null), origem); };
 
   const pecas = {
     torres: plano.torres.map(t => pecasTorre(t.x, t.z, t.y, heightAt)),

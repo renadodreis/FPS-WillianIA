@@ -99,7 +99,8 @@ describe('paredes.js é dado puro', () => {
     const ca = a.paredes.filter((_, i) => ua[i]), cc = c.paredes.filter((_, i) => uc[i]);
     assert.equal(ca.length, cc.length);
     assert.equal(sa.filter(Boolean).length, 4, 'pré-condição: saguão = laje + soleira + 2 muretas');
-    assert.notEqual(a.cidade.gy, c.cidade.gy, 'pré-condição: as duas sementes têm o mesmo gy');
+    // o chão da cidade é plano, na mesma altura em todo mapa (js/terrain.js, test/cidade-plana)
+    assert.equal(a.cidade.gy, c.cidade.gy, 'a cidade muda de altura com a semente');
     ca.forEach((w, i) => {
       assert.equal(sa[i], sc[i], `cidade #${i}: peça do saguão numa semente e não na outra`);
       const planta = mur[i] ? ['x0', 'x1', 'z0'] : ['x0', 'x1', 'z0', 'z1'];
@@ -221,10 +222,14 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
     // A Torre Nexus (casca, interior e acabamento dela) tem conta própria desde a Fase 2: eram 303 das 1154
     // o acabamento do castelo (pecasDoCastelo: degraus do torreão, ameias, ...) tem conta própria em test/castelo-acabamento.test.js
-    // As quatro lojas dos térreos (js/mobilia-cidade.js, Fase 3) têm conta própria: piso, degraus
-    // da porta e 1 ou 2 caixas por móvel. Os degraus acompanham o relevo, então a conta é desta semente.
-    assert.equal(daLoja, 56, 'a semente 424242 devia ter 56 paredes nas lojas dos térreos');
-    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja - P.pecasDoCastelo().length, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro, da torre, das lojas e do acabamento do castelo (sem o cofre)');
+    // 851 → 1068: as seis cabanas (js/mobilia-estrada.js) ganharam duas janelas de vão de verdade (a lateral
+    // direita e o pano esquerdo da frente viram 4 peças cada: +6 por cabana) e o recheio — cama, lareira, mesa, banco,
+    // baú, lenha e a varanda: 16 caixas de bala por cabana (+132); as cinco ruínas, o topo quebrado, o capitel, o
+    // entulho alto, a coluna caída e a mochila do acampamento: 17 por ruína (+85)
+    // As quatro lojas dos térreos (js/mobilia-cidade.js, Fase 3) têm conta própria: piso e 1 ou 2 caixas por
+    // móvel (com o chão da cidade plano, a porta não precisa de degrau)
+    assert.equal(daLoja, 44, 'a semente 424242 devia ter 44 paredes nas lojas dos térreos');
+    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja - P.pecasDoCastelo().length, 1068, 'a semente 424242 devia ter 1068 paredes fora da estrada, do morro, da torre, das lojas e do acabamento do castelo (sem o cofre)');
     // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
     // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,
@@ -232,7 +237,11 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     assert.equal(daTorre, 572, 'a Torre Nexus da semente 424242 devia ter 572 paredes');
     assert.ok(doMorro > 0, 'o morro não entrou nas paredes');
     // a estrada (js/paradas.js) entra por cima: tabuleiro da ponte e as sete paradas
-    assert.equal(daEstrada, 605, 'a ponte e as paradas da semente 424242 deviam somar 605 paredes');
+    // 605 → 884: a mobília das casas, da loja, da lanchonete e da oficina (js/mobilia-estrada.js):
+    // uma ou duas caixas por móvel (mesa e cadeira num volume só), a gôndola cheia num volume só e o detalhe solto que não é chapa
+    // rente a um sólido; saíram as 31 caixas da mobília velha (cinco blocos por casa e o balcão do
+    // fundo da lanchonete)
+    assert.equal(daEstrada, 884, 'a ponte e as paradas da semente 424242 deviam somar 884 paredes');
   });
 });
 

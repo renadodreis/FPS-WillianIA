@@ -605,7 +605,7 @@
           const lataria = vh && vh.t <= blockD + 1e-6;
           MP.somImpacto(_bv, lataria);
           if (lataria) VEI.acertarBala(vh.alvo, G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from)), b.weapon, _bv);
-          else MP.FX.burst(_bv, _bp.clone().negate(), 'dirt');
+          else { if (G.Posto) G.Posto.bala(_bv, G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from))); MP.FX.burst(_bv, _bp.clone().negate(), 'dirt'); }
           window.__BR_shotMiss(b.from, _bv, b.weapon);
           bullets.splice(i, 1);
           continue;

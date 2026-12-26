@@ -30,6 +30,8 @@ import { CFG } from './config.js';
 // de INTERIOR, com contrato de traversal próprio). C4 (docs/vr/criterio-aaa.md)
 // exige 2,0-2,1 m; ver test/city-facade-door.test.js.
 export const FACADE_DOOR_H = 2.05;
+/* a mobília das paradas só se desenha a menos disto (m do centro do lugar) */
+const RECHEIO_PERTO = 70;
 
 /* NEUTRALIZAÇÃO DO RNG: THREE.generateUUID() consome Math.random 4× por
    objeto, e Math.random É o PRNG SEEDADO do worldgen (contrato do
@@ -165,12 +167,14 @@ function criarEstruturas(deps, noSeed) {
   // cabana: paredes, forro e chaminé (js/paredes.js: pecasCabana) + o telhado e a fumaça
   function cabin(c, pecas) {
     const telhado = telhadoDaCabana(c);
-    desenhar(pecas);
+    desenhar(pecas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
+    recheios.push({ x: c.x, y: c.y, z: c.z, pecas: pecas.filter(p => p.recheio) });
     telhar(telhado);
     smokeSpots.push(telhado.fumaca);
   }
 
   const flames = [];
+  const recheios = [];   // mobília de perto: { x, y, z, pecas } por lugar (js/mobilia-estrada.js)
   /* forte LEGADO: fonte visual oculta (o fallback ativo sai dos colisores do
      castelo). Nenhuma peça dele é parede. */
   function fort(cx, cz) {
@@ -238,7 +242,11 @@ function criarEstruturas(deps, noSeed) {
   try { fort(FORT_POS.x, FORT_POS.z); } finally { buildingFort = false; }
   plano.torres.forEach((t, i) => tower(t, mundo.pecas.torres[i]));
   plano.cabanas.forEach((c, i) => cabin(c, mundo.pecas.cabanas[i]));
-  for (const pecas of mundo.pecas.ruinas) desenhar(pecas);
+  mundo.pecas.ruinas.forEach((pecas, i) => {
+    const r = plano.ruinas[i];
+    desenhar(pecas.filter(p => !p.recheio));
+    recheios.push({ x: r.x, y: r.y, z: r.z, pecas: pecas.filter(p => p.recheio) });
+  });
 
   /* ================= CIDADE + TORRE NEXUS ================= */
   const carSpots = [];      // vagas de veículos {x,z,ry,type}
@@ -737,7 +745,8 @@ function criarEstruturas(deps, noSeed) {
     desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
     // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
     const paradas = paradasDe(pista, heightAt), moveis = moveisDe(pista, heightAt);
-    desenhar(mundo.pecas.paradas);
+    desenhar(mundo.pecas.paradas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
+    recheios.push(...paradas.recheios);
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
     for (const p of paradas.pisos) platforms.push(p);
     for (const t of paradas.telhados) fieldRoofs.push({ x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, roofY: t.y });
@@ -762,6 +771,26 @@ function criarEstruturas(deps, noSeed) {
   mesh.name = 'estruturas'; // QA: test/predios-desenho.test.js mede o vão nesta malha
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
+  /* o recheio das paradas (js/mobilia-estrada.js): uma malha por lugar, que só se
+     desenha a menos de RECHEIO_PERTO e não faz sombra. Mesmo material (e mesmos
+     atributos) da malha das construções: nenhum programa novo no meio da partida */
+  for (const r of recheios) {
+    const gs = [];
+    for (const p of r.pecas) {
+      if (p.oculta) continue;   // volume que só segura a bala
+      const g = new THREE.BoxGeometry(p.w, p.h, p.d);
+      g.translate(p.x - r.x, p.y - r.y, p.z - r.z);
+      paintGeometry(g, _sc.setHex(p.cor));
+      gs.push(g);
+    }
+    const m = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(gs), mesh.material);
+    m.name = 'recheio'; m.castShadow = false; m.receiveShadow = true;
+    const lod = new THREE.LOD();
+    lod.name = 'recheioDaParada';
+    lod.position.set(r.x, r.y, r.z);
+    lod.addLevel(m, 0); lod.addLevel(new THREE.Object3D(), RECHEIO_PERTO);
+    scene.add(lod);
+  }
   // O forte antigo continua sendo construído acima, numa fonte separada e
   // sempre oculta (castle.js a recebe como `legacyRoot`). O fallback ativo é
   // gerado dos colliders novos em castle.js.
