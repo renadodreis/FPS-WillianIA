@@ -1188,7 +1188,7 @@ export function interiorNexus(cx, cz, gy, saguao = null) {
     muro(-HALF, C.x1, -W / 2, -HALF, casca, y1); }        // norte, idem
   for (const m of mobiliaNexus({ gy, fh, NF, lobbyY: piso.y }))
     ops.push({ tipo: 'movel', ...m, parede: m.modo === 'd' || m.modo === 'l' ? null : { x0: cx + m.x0, x1: cx + m.x1, y0: m.y0, y1: m.y1,
-      z0: cz + m.z0, z1: cz + m.z1, city: true, movel: m.k, ...(m.modo === 'b' ? { noCollide: true } : null) },
+      z0: cz + m.z0, z1: cz + m.z1, city: true, movel: m.k, semCarro: true, ...(m.modo === 'b' ? { noCollide: true } : null) },   // semCarro: carro não entra (a porta do saguão tem 1,6 m), e são 235 corpos a menos no CANNON
       ...(m.modo === 'p' ? { plataforma: { x0: cx + m.x0, x1: cx + m.x1, z0: cz + m.z0, z1: cz + m.z1, y: m.y1, city: true } } : null) });
   return { info, ops };
 }
