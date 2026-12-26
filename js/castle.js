@@ -401,7 +401,7 @@ export function acabamentoDoCastelo() {
   caixa(-1.3, 1.3, 1.19, 1.215, -5.6, -4.56, 0xb8ad9e);
   caixa(-2.35, -1.2, 1.2, 4.3, -5.65, -5.56, 0x5a3a22);
   caixa(1.2, 2.35, 1.2, 4.3, -5.65, -5.56, 0x5a3a22);
-  caixa(-1.8, 1.8, 0.6, 4.2, -14.45, -14.43, 0x151a24);
+  caixa(-2.3, 2.3, 0.4, 5.4, -14.45, -14.43, 0x151a24);
 
   // caminho de pedra do portão aos degraus do torreão: lajotas em fiadas,
   // sorteio PRÓPRIO (LCG de semente fixa: não toca o Math.random do mundo)
