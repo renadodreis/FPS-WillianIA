@@ -2678,7 +2678,7 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   ocupados: () => window.__BR_takenCars,
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
 let quadrosDeJogo = 0;
-function prepararVeiculos() { const g = VistaVeiculo.preparar(); if (g) prewarm.schedule(g); }
+function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || vrAVista); if (g) prewarm.schedule(g); }
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
 function prepararEventos() {
