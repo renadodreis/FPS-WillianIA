@@ -937,14 +937,27 @@ export function caixasDeBala(p) {
   return CILINDRO.map(([fx, fz]) => ({ x0: p.x - p.r * fx, x1: p.x + p.r * fx, y0, y1, z0: p.z - p.r * fz, z1: p.z + p.r * fz }));
 }
 
-/* o mobiliário da praça pousa no RELEVO, não na cota da cidade: o banco oeste ficava 0,24 a
-   0,27 m no ar (semente 424242) e, na 777123, o banco leste afundava 0,24 m. A base desce 3 cm
-   abaixo do ponto mais baixo da pegada e a altura do móvel vale a partir do mais alto. */
-function assentarNaPraca(p, heightAt) {
+/* O CHÃO DA PRAÇA DA TORRE é o desenhado: o pátio de asfalto (topo a 0,14 m da cota da
+   cidade), a calçada (0,11 m) e o disco da praça (0,08 m, ou 4 cm acima do relevo onde ele
+   sobe mais). Andava-se no relevo, até 0,36 m abaixo do desenho no lado oeste (semente
+   424242) — e o banco, pousado no desenho, ficava 0,275 m acima do pé. Isto é o piso
+   (`superficie`) que o groundAt do cliente e o servidor leem, a malha que o structures.js
+   desenha e o chão em que o mobiliário da praça pousa: uma conta só. */
+export const PRACA_R = CityLayout.PLAZA.r;
+export function chaoDaPraca(heightAt, cx, cz, gy) {
+  const T = CityLayout.CITY_CONST.TOWER_HALF + 0.5;
+  return (x, z) => {
+    const lx = x - cx, lz = z - cz;
+    if (lx * lx + lz * lz > PRACA_R * PRACA_R || (Math.abs(lx) <= T && Math.abs(lz) <= T)) return -Infinity;
+    const c = CityLayout.cityCategory(x, z);
+    return c === 'road' ? gy + 0.14 : c === 'sidewalk' ? gy + 0.11 : Math.max(gy + 0.08, heightAt(x, z) + 0.04);
+  };
+}
+function assentarNaPraca(p, chao) {
   const a = p.w ? p.w / 2 : p.r, b = p.d ? p.d / 2 : p.r;
   let baixo = Infinity, alto = -Infinity;
   for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
-    const h = heightAt(p.x - a + a * i / 2, p.z - b + b * j / 2);
+    const h = chao(p.x - a + a * i / 2, p.z - b + b * j / 2);
     baixo = Math.min(baixo, h); alto = Math.max(alto, h);
   }
   const base = baixo - 0.03, topo = alto + p.h;
@@ -1072,7 +1085,11 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
     acab(1.0, 0.5, 1.0, cx - 11, gy + 0.3, cz + 7, 0x2f6b3a),     // floreira
     tambor(0.26, 1.0, cx + 10, gy + 0.5, cz - 8, 0xb23a2a),       // hidrante
     acab(0.6, 0.9, 0.6, cx + 14, gy + 0.45, cz + 6, 0x33383f),    // lixeira
-  ].map(p => macica(heightAt ? assentarNaPraca(p, heightAt) : p));
+  ].map(p => {
+    if (!heightAt) return macica(p);
+    const praca = chaoDaPraca(heightAt, cx, cz, gy);
+    return macica(assentarNaPraca(p, (x, z) => Math.max(heightAt(x, z), praca(x, z))));   // onde o relevo passa do desenho, ele aparece por cima
+  });
 
   // Torre Nexus: o acabamento de fora (a casca e o interior já são paredes)
   const { W, FH: fh, NF } = NEXUS, torre = [];
