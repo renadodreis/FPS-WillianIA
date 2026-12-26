@@ -135,7 +135,7 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   });
 
   /* a cidade cai no solo de quem abriu a página com uma partida andando: a calçada
-     some, e o baú que estava em cima dela ficava 30 cm no ar */
+     some, e o baú que estava em cima dela ficava no ar */
   it('a cidade cai e o baú da rua desce com a calçada, com o facho; ela volta e ele sobe', async () => {
     const mudar = como => h.play(como => {
       const G = window.QA.G, Q = window.QA, S = G.Structures, C = S.city.center, s = S.chestSpots.find(s => Math.hypot(s.x - C.x, s.z - C.z) < 95), P = Q.MP.player;
@@ -151,7 +151,8 @@ describe('Baú do solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
       assert.ok(b.pior <= 0.1, `cidade ${nome}: quina a ${b.pior} m do chão que se vê`);
       assert.ok(b.facho !== null && Math.abs(b.facho - dePe.facho) < 0.05, `cidade ${nome}: o facho ficou a ${b.facho} m da base do baú`);
     }
-    assert.ok(dePe.y - caida.y > 0.2, 'cenário: a calçada não fazia diferença'); assert.ok(vistos >= 12, `entre as ruínas, visto de ${vistos} de 24 direções`);
+    // o platô da cidade é plano: sobra a altura da laje (11 a 14 cm); era 30 cm com o relevo por baixo
+    assert.ok(dePe.y - caida.y > 0.08, 'cenário: a calçada não fazia diferença'); assert.ok(vistos >= 12, `entre as ruínas, visto de ${vistos} de 24 direções`);
   });
 });
 

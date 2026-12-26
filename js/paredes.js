@@ -1150,10 +1150,10 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = nu
    O saguão não tinha piso: o jogador andava no TERRENO e a tela mostrava
    uma placa plana em gy+0,08 — no MESMO plano do disco da praça que passa
    por baixo da torre (2 536 pontos de z-fighting medidos na tela,
-   test/torre-tela.test.js). E o platô da cidade não é plano: guarda 5 % do
-   relevo natural, e na pegada da torre o terreno sobe até +0,13 m na
-   mediana das sementes (+0,42 no pior de 60) — furando a placa — e desce
-   até −0,33 m, com o pé enterrado no chão desenhado.
+   test/torre-tela.test.js). E o platô da cidade guardava 5 % do
+   relevo natural: na pegada da torre o terreno ia de −0,33 a +0,42 m. Hoje
+   ele é plano até passar da ponta da avenida (js/terrain.js), e a conta
+   abaixo segue valendo para qualquer relevo.
    Agora o saguão é LAJE pisável (como todo andar de cima), 3 cm acima do
    ponto mais alto do terreno na pegada e nunca abaixo de gy+0,16 (2 cm
    acima do asfalto da rua de acesso, gy+0,14: a soleira fica rente). Uma
