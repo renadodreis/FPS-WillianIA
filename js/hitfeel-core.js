@@ -31,7 +31,12 @@
 export const SHOT_RANGE = { FACA: 4, ESCOPETA: 120 };
 export const SHOT_RANGE_DEFAULT = 320;
 export const SHOT_DMG_CAP = 95;
-export const BLAST_DMG_CAP = 130;
+export const BLAST_DMG_CAP = 130;                 // a granada (e o teto de antes)
+export const BLAST_DMG_CAP_BY_KIND = { GRANADA: 130, BAZUCA: 200 };
+/* o balde do foguete no servidor (`detonacaoAceita`): 3 fichas, uma de volta a
+   cada 2,6 s; a mesma detonação (0,5 m, 300 ms) fere várias vítimas, cada uma
+   uma vez */
+export const ROCKET_BUCKET = { tokens: 3, refillMs: 2600, sameMs: 300, sameM: 0.5 };
 export const DMG_BUDGET_PER_S = 520;
 export const HITS_PER_S = 12;
 export const BLAST_REACH = { BAZUCA: 340, GRANADA: 80 };
@@ -63,6 +68,25 @@ export function createHitGate() {
      porque no servidor é o MESMO par de janelas por atirador */
   const hitAt = [];          // timestamps
   const dmgAt = [];          // { t, d }
+  const balde = { fichas: ROCKET_BUCKET.tokens, t: null, ultima: null };
+  /* sem `impact` não há como saber se é a mesma detonação: não se inventa recusa */
+  function detonacao(now, impact, victim) {
+    if (!impact) return true;
+    const u = balde.ultima;
+    if (u && now - u.t <= ROCKET_BUCKET.sameMs &&
+        Math.hypot(impact[0] - u.pos[0], impact[1] - u.pos[1], impact[2] - u.pos[2]) <= ROCKET_BUCKET.sameM) {
+      if (u.vitimas.has(victim)) return false;
+      u.vitimas.add(victim);
+      return true;
+    }
+    if (balde.t === null) balde.t = now;
+    balde.fichas = Math.min(ROCKET_BUCKET.tokens, balde.fichas + (now - balde.t) / ROCKET_BUCKET.refillMs);
+    balde.t = now;
+    if (balde.fichas < 1) return false;
+    balde.fichas -= 1;
+    balde.ultima = { t: now, pos: [impact[0], impact[1], impact[2]], vitimas: new Set([victim]) };
+    return true;
+  }
 
   function prune(now) {
     while (hitAt.length && now - hitAt[0] >= WINDOW_MS) hitAt.shift();
@@ -108,7 +132,10 @@ export function createHitGate() {
       if (p.shooterImmune || p.victimImmune) return NO('immune');
       if (!(p.distShooterToImpact <= BLAST_REACH[p.kind])) return NO('reach');
       if (!(p.distImpactToVictim <= BLAST_VICTIM_RADIUS)) return NO('radius');
-      return meter(now, clampDmg(p.dmg, BLAST_DMG_CAP));
+      const dmg = clampDmg(p.dmg, BLAST_DMG_CAP_BY_KIND[p.kind]);
+      if (dmg <= 0) return NO('dmg');
+      if (p.kind === 'BAZUCA' && !detonacao(now, p.impact, p.victim)) return NO('bucket');
+      return meter(now, dmg);
     },
     /* QA/depuração: o que a janela enxerga agora */
     stats(now) {
@@ -175,4 +202,62 @@ export function armorAbsorb(armor, dmg, ratio = ARMOR_ABSORB_RATIO) {
    ================================================================ */
 export function lethalThreat(healthAfter, dmg) {
   return healthAfter > 0 && healthAfter <= dmg;
+}
+
+/* ================================================================
+   CADÊNCIA — o tiro sai no RITMO da arma, em qualquer FPS.
+   `gun.lastShot = t` jogava fora o atraso do quadro: o fuzil de 690 rpm
+   saía a 600 em 60 FPS e a 620 em 72 (o Quest). O atraso de até um quadro
+   é do quadro, não do tiro: o relógio da arma anda de `intervalo` em
+   `intervalo`. Atraso maior que isso (gatilho solto, troca de arma) recomeça
+   do agora, senão uma pausa viraria rajada.
+   ================================================================ */
+export function proximoLastShot(lastShot, t, intervalo, dt) {
+  const atraso = t - lastShot - intervalo;
+  return atraso >= 0 && atraso <= dt ? lastShot + intervalo : t;
+}
+
+/* ================================================================
+   APERTO GUARDADO — o aperto que chega cedo não some.
+   Numa semiautomática o aperto dado antes do fim do ciclo (60/rpm) ou com a
+   arma ainda subindo era jogado fora: no DMR, a 0,38 s, 7 de 10 apertos
+   disparavam. O aperto fica guardado por `JANELA_DO_APERTO` e sai no
+   instante em que a arma fica pronta; um aperto, no máximo um tiro, e a
+   cadência continua mandando. `folga`: o quadro (o instante em que ela fica
+   pronta cai entre dois quadros). `soltar()` é a troca de arma, a pausa, a
+   morte, o veículo e o menu.
+   ================================================================ */
+export const JANELA_DO_APERTO = 0.15;
+export function criarGatilho(janela = JANELA_DO_APERTO) {
+  let em = -Infinity;
+  return {
+    apertou(t) { em = t; },
+    quer(t, folga = 0) { return t - em <= janela + folga; },
+    gastou() { em = -Infinity; },
+    soltar() { em = -Infinity; },
+  };
+}
+
+/* ================================================================
+   QUEDA DE DANO COM A DISTÂNCIA — cada arma com o seu papel.
+   Nenhuma arma perdia dano: o fuzil mirado vencia todas até 100 m. `queda` é
+   da arma (js/weapons.js): pontos [metros, fator], o fator 1 antes do
+   primeiro, interpolado entre eles e o último depois. Sem `queda`, dano
+   cheio (DMR, AGULHA, faca). A MESMA conta no hitscan (game.js) e no
+   projétil do BR (br-game.js), pela distância da boca ao acerto.
+   ================================================================ */
+export function fatorDeQueda(queda, d) {
+  if (!queda || !queda.length) return 1;
+  if (!(d > queda[0][0])) return queda[0][1];
+  for (let i = 1; i < queda.length; i++) {
+    const [d1, f1] = queda[i];
+    if (d <= d1) {
+      const [d0, f0] = queda[i - 1];
+      return f0 + (f1 - f0) * (d - d0) / (d1 - d0);
+    }
+  }
+  return queda[queda.length - 1][1];
+}
+export function danoNaDistancia(arma, d) {
+  return (arma && arma.dmg || 0) * fatorDeQueda(arma && arma.queda, d);
 }

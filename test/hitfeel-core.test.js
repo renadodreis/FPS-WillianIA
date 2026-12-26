@@ -257,3 +257,39 @@ describe('aviso de morte — lethalThreat', () => {
     assert.equal(H.lethalThreat(-3, 26), false);
   });
 });
+
+/* ---------------------------------------------------------------- */
+describe('portão de predição — balde do foguete (espelho de server.js detonacaoAceita)', () => {
+  const base = {
+    kind: 'BAZUCA', dmg: 400, distShooterToImpact: 30, distImpactToVictim: 2,
+    playing: true, shooterAlive: true, victimAlive: true, shooterImmune: false, victimImmune: false,
+  };
+  it('teto por tipo: foguete 200, granada 130', () => {
+    assert.equal(H.createHitGate().admitBlast(1000, { ...base, impact: [0, 0, 0], victim: 'a' }).dmg, 200);
+    assert.equal(H.createHitGate().admitBlast(1000, { ...base, kind: 'GRANADA' }).dmg, 130);
+  });
+  it('a 4ª detonação imediata é recusada; a mesma em outra vítima não gasta ficha', () => {
+    const g = H.createHitGate();
+    const r = [];
+    r.push(g.admitBlast(1000, { ...base, dmg: 50, impact: [0, 0, 0], victim: 'a' }).ok);
+    r.push(g.admitBlast(1010, { ...base, dmg: 50, impact: [0.2, 0, 0], victim: 'b' }).ok);  // mesma detonação
+    r.push(g.admitBlast(1020, { ...base, dmg: 50, impact: [0, 0, 0], victim: 'a' }).reason); // mesma vítima de novo
+    for (const x of [5, 10, 15]) r.push(g.admitBlast(1030 + x, { ...base, dmg: 50, impact: [x, 0, 0], victim: 'a' }).ok);
+    assert.deepEqual(r, [true, true, 'bucket', true, true, false]);
+  });
+  /* o jogo limpo (laudo das armas): um foguete a cada 2,8 s, voo de 0 a 340 m a
+     60 m/s e atraso de rede até 150 ms — a detonação chega fora de ordem do disparo */
+  it('lançamentos a cada 2,8 s com voos e atrasos variados: nenhuma recusa em 20 mil', () => {
+    let s = 7;
+    const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    let recusas = 0;
+    for (let rodada = 0; rodada < 2000; rodada++) {
+      const g = H.createHitGate();
+      const chegadas = [];
+      for (let k = 0; k < 10; k++) chegadas.push(k * 2800 + rnd() * 340 / 60 * 1000 + rnd() * 150);
+      chegadas.sort((a, b) => a - b);
+      chegadas.forEach((t, k) => { if (!g.admitBlast(10000 + t, { ...base, dmg: 100, impact: [k * 3, 0, 0], victim: 'a' }).ok) recusas++; });
+    }
+    assert.equal(recusas, 0);
+  });
+});

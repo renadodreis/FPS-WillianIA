@@ -118,11 +118,13 @@ export const DANO_BALA_MAX = Object.freeze({ FUZIL: 26, ESCOPETA: 88, DMR: 72, P
    no SUV, "C4 – 2 Pakete" no caminhão; PUBG: a Panzerfaust destrói veículo
    fraco (buggy, moto) num acerto direto e tira mais de 80 % dos outros (resumo
    de busca da namu.wiki — a página recusou a leitura; ver a referência).
-   [INFERÊNCIA] ×7,5 na bazuca = 975 no
-   epicentro: buggy num foguete, esportivo e caminhão em dois, helicóptero em
-   três; granada ×3 (390). O teto é o mesmo do `explosionHit` (130). */
+   Palavras do dono (fase 2): a bazuca tem de ser "capaz de explodir a
+   nave/helicóptero". ×10 na bazuca = 1 300 no casco (a reta do estilhaço,
+   js/explosivo.js, dá 130 em cima e 118 a 1 m): buggy e esportivo num
+   foguete, caminhão e helicóptero em dois. Granada ×3 (390). O teto do
+   pedido é o mesmo do `explosionHit` da granada (130). */
 export const EXPLOSIVO_MAX = 130;
-export const MULT_EXPLOSIVO = Object.freeze({ BAZUCA: 7.5, GRANADA: 3 });
+export const MULT_EXPLOSIVO = Object.freeze({ BAZUCA: 10, GRANADA: 3 });
 
 /* [LASTRO] PUBG 7.3: "Vehicles no longer explode instantly upon reaching 0
    HP. Instead, engines are now disabled and set on fire, causing the
@@ -136,9 +138,11 @@ export const QUEIMA_S = 5;
 export const EXPLOSAO = Object.freeze({ raio: 8, max: 110, piso: 10 });
 
 /* teto de dano EM VEÍCULO por atirador por segundo (já com o multiplicador
-   do explosivo). O legítimo mais alto: foguete direto (975) + fuzil no
-   mesmo segundo (~300) = 1 275. */
-export const VEICULO_DANO_POR_S = 1300;
+   do explosivo). O legítimo mais alto: foguete direto (1 300, com o ×10 da
+   bazuca) + fuzil no mesmo segundo (~300) = 1 600. Era 1 300 com o ×7,5: com o
+   foguete novo, uma bala no segundo anterior fazia o foguete inteiro ser
+   recusado (medido em test/veiculo-vida-jogo). */
+export const VEICULO_DANO_POR_S = 1600;
 
 const n = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 

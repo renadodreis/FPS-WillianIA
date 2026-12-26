@@ -1570,6 +1570,9 @@ scene.add(camera); // necessário p/ renderizar filhos da câmera (a arma)
 
 const { weaponRoot, weaponKick, arsenal, knuckleMat } = createWeapons({ camera });
 const WeaponRig = createWeaponRig({ arsenal, camera, weaponRoot });
+/* os estojos: uma malha instanciada por tipo, na cena desde o boot e aquecidas no menu (o
+   primeiro tiro da partida não liga programa) */
+for (const m of WeaponRig.estojos()) { scene.add(m); prewarm.schedule(m); }
 /* como se põe na mão a arma `i`, na língua do controle em uso: quem chama escrevia
    "tecla 4" até no celular */
 const comoEquipar = i => ({ toque: 'toque no cartão da arma', quest: 'B: trocar de arma' })[aparelhoEmUso()] || `tecla ${i + 1} para equipar`;
@@ -1588,6 +1591,7 @@ function liberarArma(i) {
 let gun = arsenal[0];
 gun.group.visible = true;
 let switchAnim = 1; // 0 = arma abaixada, 1 = pronta
+const Gatilho = HitCore.criarGatilho();   // o aperto da semiautomática que chega antes da hora
 
 /* flash do cano: compartilhado, reanexado à arma ativa */
 const muzzle = new THREE.Group();
@@ -1631,6 +1635,7 @@ function switchWeapon(idx) {
   if (arsenal[idx] === gun || state.driving) return;
   if (arsenal[idx].locked) { centerMsg('Arma trancada — encontre-a explorando o mundo', 1400, { canal: BOTAO }); return; }
   gun.reloading = false; // troca cancela recarga
+  Gatilho.soltar();      // e o aperto guardado da arma de antes
   gun.group.visible = false;
   gun = arsenal[idx];
   gun.group.visible = true;
@@ -2157,6 +2162,15 @@ function playerUpdate(dt, t) {
     else { player.pos.x = _px; player.pos.z = _pz; }
   }
 
+  /* o disco do Visitante, idem: parede onde o topo dele sobe mais que um degrau */
+  {
+    const D = Alien.disco.chao, y = player.pos.y + 0.65;
+    if (D(player.pos.x, player.pos.z) > y && !(D(_px, _pz) > y)) {
+      if (!(D(player.pos.x, _pz) > y)) player.pos.z = _pz;
+      else if (!(D(_px, player.pos.z) > y)) player.pos.x = _px;
+      else { player.pos.x = _px; player.pos.z = _pz; }
+    }
+  }
   // colisão com chão (terreno OU plataforma/andar de prédio)
   const groundY = groundAt(player.pos.x, player.pos.z, player.pos.y);
   const wasGrounded = player.onGround;
@@ -3583,7 +3597,7 @@ function fire(t) {
       const vh = Veiculos.raio(_rayOrig, _rayDir, blockT + 1e-3, meuVeiculo);
       const lataria = vh && vh.t <= blockT + 1e-6;
       somImpacto(_hitPos, lataria);
-      if (lataria) Veiculos.acertarBala(vh.alvo, gun.dmg, gun, _hitPos);
+      if (lataria) Veiculos.acertarBala(vh.alvo, HitCore.danoNaDistancia(gun, blockT), gun, _hitPos);
       else {
         terrainNormal(_hitPos.x, _hitPos.z, _v1);
         FX.burst(_hitPos, _v1, p % 2 ? 'spark' : 'dirt');
@@ -3593,7 +3607,9 @@ function fire(t) {
       _hitPos.copy(_rayOrig).addScaledVector(_rayDir, bestT);
       FX.spawnTracer(_v3, _hitPos, gun.laser ? 0x52ffe6 : 0xffe9a8);
       const head = bestPart === 'head' || bestPart === 'core';
-      let dmg = head ? gun.dmg * 2 : gun.dmg;
+      // a queda com a distância e a cabeça da arma (js/weapons.js: `queda`, `cabeca` só no solo)
+      const noCorpo = HitCore.danoNaDistancia(gun, bestT);
+      let dmg = head ? noCorpo * (gun.cabeca && !window.__BR_active ? gun.cabeca : 2) : noCorpo;
       let died;
       if (bestRemote && !bestRemote.isBoss) {
         // JOGADOR REMOTO: o acerto é PREDIÇÃO — o servidor ainda pode recusar
@@ -3652,15 +3668,18 @@ function shootUpdate(dt, t) {
     }
   }
   // no helicóptero PODE atirar (porta aberta); dirigindo não — as mãos estão no volante
-  if (tiroBloqueado()) { mouse.clicked = false; return; }
+  if (tiroBloqueado()) { mouse.clicked = false; Gatilho.soltar(); return; }
   if (justPressed.has('KeyG') && !state.flying) Grenades.throwNade(t);
   const interval = 60 / gun.rpm;
-  const want = gun.auto ? mouse.shooting : mouse.clicked;
+  if (Inventario.aberto) Gatilho.soltar();  // com o inventário aberto o aperto vale só na hora
+  if (mouse.clicked) Gatilho.apertou(t);   // o aperto cedo fica guardado (js/hitfeel-core.js)
+  const want = gun.auto ? mouse.shooting : Gatilho.quer(t, dt);
   if (want && switchAnim > 0.8 && t - gun.lastShot >= interval) {
     if (gun.reloading && gun.mag > 0) gun.reloading = false; // atirar CANCELA a recarga (mantém o já carregado)
     if (!gun.reloading) {
+      Gatilho.gastou();
       if (gun.mag > 0) {
-        gun.lastShot = t;
+        gun.lastShot = HitCore.proximoLastShot(gun.lastShot, t, interval, dt);   // o ritmo da arma, não o do quadro
         fire(t);
       } else if (t - gun.lastShot > 0.25) {
         /* GATILHO SECO. Zero `fire()`, zero mensagem ao servidor — e um pulso
@@ -3799,7 +3818,7 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
 }
 /* SOLO sem sala: o estilhaço (js/grenades.js) também fere a lataria. No BR o
    br-game.js troca este gancho pelo dele, que faz o mesmo e fere os remotos. */
-if (!window.__BR_splash) window.__BR_splash = (p, raio, max, kind) => Veiculos.explosao(p, kind, raio, max);
+if (!window.__BR_splash) window.__BR_splash = (p, raio, max, kind) => { const l = Grenades.Explosivo.linhaDoVeiculo(kind); Veiculos.explosao(p, kind, l.raio, l.max); };
 
 /* ================== entrar/sair + câmera de perseguição ================== */
 let driveBlend = 0;
@@ -3971,7 +3990,7 @@ const extraTargets = [];
 const Bosses = [];
 const MFlags = { colosso: false, alien: false, night: false, chefe: false }; // marcos de missão
 
-const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets });
+const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => { Alien.disco.explosao(p, kind); if (Eventos) Eventos.explosao(p, kind); } });
 
 
 
@@ -3982,7 +4001,7 @@ let timeScale = 1; // câmera lenta cinematográfica na morte do boss
 const BarraChefe = criarBarraDeChefe({ ui, player }), BarraNoMundo = criarBarraNoMundo({ scene });
 const Boss = createBoss({ clamp, damp, rand, TAU, _v1, _v2, heightAt, groundAt, SFX, FX, scene, csmMat, Structures, barra: BarraChefe, addScore, addKillFeed, showBanner, player, playerDamage, addTrauma, Bosses, Pickups, MFlags, setTimeScale, state });
 /* Rockets criado APOS o Boss (dependencia declarada) — só é usado em runtime */
-const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets });
+const Rockets = createRockets({ rand, _v1, _v2, heightAt, FX, scene, Structures, player, Enemies, Grenades, Boss, Bosses, extraTargets, Corpo });
 
 /* Cobertura de céu: chuva/neve não caem dentro de prédios/torre/nave e o som
    fica abafado. Fontes: footprints×altura dos lotes da cidade + TODAS as lajes
@@ -4057,7 +4076,19 @@ for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
-const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe });
+const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe,
+  semente: window.__MP_init && window.__MP_init.worldSeed, VOLCANO, sitios: Structures.sites.filter(s => s.type !== 'mercado' && s.type !== 'refúgio'),
+  explodir: (p, kind) => Grenades.explode(p, kind), explodirFx: p => Grenades.explodeFx(p), avisar: (msg, ms) => centerMsg(msg, ms) });
+/* O DISCO DO VISITANTE (js/navecaida.js) segura bala, foguete e corpo: entra na composição
+   única da bala e da visada, o topo é piso (o `groundAt` o aceita até um degrau acima do pé)
+   e onde ele sobe mais que isso é parede (abaixo, junto da rocha do vulcão) */
+{
+  const rayHitAntes = Structures.rayHit, segAntes = Structures.segBlocked;
+  Structures.rayHit = (o, d, maxDist, ignorar = null) => Math.min(rayHitAntes(o, d, maxDist, ignorar), Alien.disco.reta(o, d, maxDist));
+  Structures.segBlocked = (a, b, ignorar = null) => segAntes(a, b, ignorar) || Alien.disco.segmento(a, b);
+  const F = Alien.disco.forma.caixa;
+  platforms.push({ x0: F.x0, x1: F.x1, z0: F.z0, z1: F.z1, superficie: Alien.disco.chao, disco: true });
+}
 
 /* ================================================================
    MISSÕES — cadeia com recompensas
@@ -4128,6 +4159,7 @@ await bootFase('criaturas e missões');
 let Cannon = null; // Canhão de Circo — criado no FIM do init (pós-worldgen); Interact lê via getter
 let MapToys = null; // 5 atrações do mapa — idem; Interact e playerUpdate leem via referência
 let Secrets = null; // 3 segredos (armas trancadas) — depende de MapToys, vem por último
+const _rastroV = new THREE.Vector3();
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()),
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
@@ -5709,7 +5741,7 @@ function resetarPartida() {
     // `locked` de propósito FORA daqui: ver o cabeçalho deste bloco
   }
   switchWeapon(0);
-  switchAnim = 1;
+  switchAnim = 1; Gatilho.soltar();
 
   /* ---- inimigos e bichos ---- */
   if (Eventos) Eventos.recomecar();   // antes: solta os soldados emprestados e tira os caminhões da frota
@@ -6183,6 +6215,8 @@ noSeed(() => {
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
     lugares: Estrada.paradas.map((p, i) => ({ ...feitas[i], hx: p.hx, hz: p.hz })), Pickups, SFX, lastShotInfo, carros: Car.vehicles, semente: Date.now() >>> 0,
     avisar: showBanner, calar: calarBanner, addScore, frota: FrotaDeEvento,
+    /* o avião abatido (frente ARMAS): o estouro no chão é o de veículo, e a queda solta fumaça (partícula, nenhuma luz) */
+    explodir: (p, kind) => Grenades.explode(p, kind), rastro: p => { const a = (_rastroV.k = (_rastroV.k || 0) + 2.39996); _rastroV.set(Math.cos(a) * 0.5, 1.2, Math.sin(a) * 0.5); FX.spawnParticle(p, _rastroV, 0x2f2c29, 1.1, 1.6, -1); },   // ângulo de ouro: sem Math.random
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
     aprendendo: () => Passos.falta(aparelhoEmUso(), 'solo'),   // o primeiro evento espera os primeiros passos
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
@@ -6192,6 +6226,7 @@ noSeed(() => {
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
+  Eventos.usarFormaDoAviao(EventosVista.formaDoAviao);   // a bala e o foguete param no avião desenhado
 });
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como
    os guardas: é ele que JOGAR DE NOVO devolve inteiro */
@@ -6280,6 +6315,7 @@ window.__game = {
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
   Corpo, Ima,   // js/corpo.js (também o br-game.js) e js/xr/xrima.js
+  HitCore,      // a queda de dano do projétil do BR (br-game.js)
   XRArma, XRInterage, XRUI, XRHud, Avisos, XRTato, XRTaxa, XRAndar, XRGolpe, olhoMundo, avisoVR,
   /* QA + menu de VR: a preferência de empunhadura (`apertar`/`manter`) e os
      getters `mirando()`/`apoiando()`. Sem isto não há como um teste — nem o

@@ -37,6 +37,30 @@ export const RITMO_EVENTO = Object.freeze({
 });
 export const TIPOS_DE_EVENTO = Object.freeze(['suprimento', 'comboio', 'invasao']);
 export const SUPRIMENTO = Object.freeze({ PERTO: 105, LONGE: 175, ALTO: 78, AVIAO: 52, DESCE: 6.2, GUARDAS: 3, ESPERA_S: 100, ABRE: 2.7 });
+/* O AVIÃO DO SUPRIMENTO CAI COM UM FOGUETE (pedido do dono: a bazuca "capaz de explodir a
+   nave/helicóptero"). A forma que segura bala e foguete é a desenhada em js/eventosdesenho.js
+   (montarAviao), por dentro dela: o casco em duas cápsulas (o torno de 16 lados tem raio
+   inscrito 1,85·cos(π/16)), os motores em cápsulas, e asa, trem, deriva e estabilizadores em
+   caixas por dentro das desenhadas (a asa desenhada é reta: ver ASA). ABATE: foguete que
+   estoura a até 3 m da forma. A queda: perde a sustentação, embica e rola; a carga que
+   ainda estava a bordo cai onde ele cair. No jogo a bala para nos TRIÂNGULOS desenhados
+   (`usarFormaDoAviao`, que o game.js liga com o js/eventosdesenho.js); as cápsulas e caixas
+   ficam para o estouro (a distância até ele) e para o Node sem o desenho. */
+export const AVIAO = Object.freeze({ ABATE_M: 3, ARRASTO: 0.22, PESO: 0.85, ROLA: 0.55 });
+const CAPSULAS_DO_AVIAO = [[[0, 0, -3], [0, 0, 5], 1.814], [[0, 0.03, -4], [0, 0.75, -8.3], 0.9],
+  // os quatro motores: cano(0,52, 3,4, 10, 0,6) deitado em (x, 1,75, 2,5); raio inscrito do decágono
+  ...[-8.1, -4.4, 4.4, 8.1].map(x => [[x, 1.75, 2.5 - 1.7 + 0.5], [x, 1.75, 2.5 + 1.7 - 0.5], 0.52 * Math.cos(Math.PI / 10)])];
+/* a asa: o BoxGeometry(27, 0.42, 3.3) do desenho tem vértice só nas pontas, e o afinamento
+   do montarAviao (k = |x|/13,5) dá k = 1 em todos eles: ela sai uma caixa reta, com a corda
+   e a altura da ponta (meia corda 0,825, centro em y 2,30 e z 0,65) */
+const ASA = [{ x0: -13.5, x1: 13.5, y: 2.30, hy: 0.21, z: 0.65, hz: 0.825 },
+  // as carenagens do trem de pouso, dos lados da barriga: caixa(0,9, 1,1, 6,4) em (±1,75, −1,25, 0,6)
+  { x0: -2.2, x1: -1.3, y: -1.25, hy: 0.55, z: 0.6, hz: 3.2 }, { x0: 1.3, x1: 2.2, y: -1.25, hy: 0.55, z: 0.6, hz: 3.2 },
+  /* a deriva: caixa(0,32, 4,6, 3,6) em (0, 3,7, −9,2) com o alto puxado para trás; por dentro, só a
+     faixa de z que ela cobre de cima a baixo */
+  { x0: -0.16, x1: 0.16, y: 3.7, hy: 2.3, z: -10.105, hz: 0.895 },
+  // os estabilizadores: caixa(4,9, 0,24, 2,1) em (±2,4, 2,05, −9,8), a ponta de fora com 60 % da corda
+  { x0: -4.85, x1: 0.05, y: 2.05, hy: 0.12, z: -9.8, hz: 0.63 }, { x0: -0.05, x1: 4.85, y: 2.05, hy: 0.12, z: -9.8, hz: 0.63 }];
 export const COMBOIO = Object.freeze({ CARROS: 3, VAO: 15, VEL: 9.5, PISTA_ATE: 400, PARADA_S: 75, SOLDADOS: 5, OUVE_TIRO: 60, PERCEBE: 22, CARGA: 3.4, FAIXA: 1.9 });
 export const INVASAO = Object.freeze({ PERTO: 120, LONGE: 560, GENTE: 6, ESPERA_S: 150, SEGURO_S: 240, SEGURO_M: 42, TIPOS: ['posto', 'oficina', 'celeiro', 'lanchonete'] });
 const NASCE_VISTO_M = 160;   // a mais disto uma pessoa some na paisagem
@@ -106,6 +130,7 @@ export function criarEventos(deps) {
     Pickups, SFX = {}, lastShotInfo = { t: -99, pos: { x: 0, z: 0 } }, carros = [], semente = 1, avisar = () => {}, calar = () => {}, addScore = () => {},
     frente = () => ({ x: 0, z: -1 }), ocupado = () => false, aprendendo = null, altoDoOlho = 1.6,
     emLuta = () => false,                               // no assalto ao Morro do Vagalume
+    explodir = null, rastro = null,                     // o avião abatido: o estouro no chão e a fumaça da queda
     frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
   const sorte = sorteador(semente ^ 0xE7E9705), combate = diretorDe(player);
   const diretor = criarDiretorDeEventos(sorte);
@@ -114,7 +139,7 @@ export function criarEventos(deps) {
 
   const pose = () => ({ on: false, x: 0, y: 0, z: 0, yaw: 0 });
   const cena = {
-    aviao: pose(), paraquedas: { ...pose(), abre: 0 }, fumaca: { ...pose(), forca: 0 },
+    aviao: { ...pose(), pitch: 0, roll: 0, q: new THREE.Quaternion() }, paraquedas: { ...pose(), abre: 0 }, fumaca: { ...pose(), forca: 0 },
     /* 0 suprimento, 1 posto, 2 carga do comboio. `q` é a pose inteira, a mesma para o desenho e para a bala */
     caixas: [1, 1, 0.78].map(escala => ({ ...pose(), aberta: 0, escala, q: new THREE.Quaternion() })),
     bandeira: { ...pose(), livre: 0 },
@@ -279,6 +304,126 @@ export function criarEventos(deps) {
     C.aberta = Math.min(1, C.aberta + k);
   }
 
+  /* ================= O AVIÃO ABATIDO ================= */
+  const _eA = new THREE.Euler(0, 0, 0, 'YXZ'), _qa = new THREE.Quaternion(), _oa = new V3(), _da = new V3();
+  const poseDoAviao = () => { const A = cena.aviao; A.q.setFromEuler(_eA.set(A.pitch, A.yaw, A.roll, 'YXZ')); };
+  /* para o espaço do avião (a frente é +Z, como no desenho) */
+  function noAviao(p, out) { _qa.copy(cena.aviao.q).invert(); return out.set(p.x - cena.aviao.x, p.y - cena.aviao.y, p.z - cena.aviao.z).applyQuaternion(_qa); }
+  /* reta (d unitário, no espaço do avião) contra a cápsula [a, b] de raio r (Quilez) */
+  function retaNaCapsula(o, d, a, b, r) {
+    const bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2], oax = o.x - a[0], oay = o.y - a[1], oaz = o.z - a[2];
+    const baba = bax * bax + bay * bay + baz * baz, bard = bax * d.x + bay * d.y + baz * d.z, baoa = bax * oax + bay * oay + baz * oaz;
+    const rdoa = d.x * oax + d.y * oay + d.z * oaz, oaoa = oax * oax + oay * oay + oaz * oaz;
+    const A = baba - bard * bard, B = baba * rdoa - baoa * bard, Cc = baba * oaoa - baoa * baoa - r * r * baba;
+    let h = B * B - A * Cc;
+    if (h < 0 || A < 1e-12) return Infinity;
+    let t = (-B - Math.sqrt(h)) / A;
+    const y = baoa + t * bard;
+    if (!(y > 0 && y < baba)) {
+      const cx = y <= 0 ? oax : o.x - b[0], cy = y <= 0 ? oay : o.y - b[1], cz = y <= 0 ? oaz : o.z - b[2];
+      const bb = d.x * cx + d.y * cy + d.z * cz, cc = cx * cx + cy * cy + cz * cz - r * r;
+      h = bb * bb - cc;
+      if (h <= 0) return Infinity;
+      t = -bb - Math.sqrt(h);
+    }
+    return t >= 0 ? t : Infinity;
+  }
+  const _fx = [0, 0];
+  function laje(O, V, lo, hi) {
+    if (Math.abs(V) < 1e-9) return O >= lo && O <= hi;
+    const t0 = (lo - O) / V, t1 = (hi - O) / V;
+    _fx[0] = Math.max(_fx[0], Math.min(t0, t1)); _fx[1] = Math.min(_fx[1], Math.max(t0, t1));
+    return _fx[0] <= _fx[1];
+  }
+  function retaNaFatia(o, d, F) {
+    _fx[0] = 0; _fx[1] = Infinity;
+    return laje(o.x, d.x, F.x0, F.x1) && laje(o.y, d.y, F.y - F.hy, F.y + F.hy) && laje(o.z, d.z, F.z - F.hz, F.z + F.hz) ? _fx[0] : Infinity;
+  }
+  /* com o desenho (js/eventosdesenho.js, formaDoAviao): os triângulos dele, dos dois lados */
+  let triangulos = null;
+  function retaNosTriangulos(T, o, d, max) {
+    let best = max;
+    for (let i = 0; i < T.length; i += 9) {
+      const e1x = T[i + 3] - T[i], e1y = T[i + 4] - T[i + 1], e1z = T[i + 5] - T[i + 2], e2x = T[i + 6] - T[i], e2y = T[i + 7] - T[i + 1], e2z = T[i + 8] - T[i + 2];
+      const px = d.y * e2z - d.z * e2y, py = d.z * e2x - d.x * e2z, pz = d.x * e2y - d.y * e2x, det = e1x * px + e1y * py + e1z * pz;
+      if (Math.abs(det) < 1e-12) continue;
+      const inv = 1 / det, sx = o.x - T[i], sy = o.y - T[i + 1], sz = o.z - T[i + 2], u = (sx * px + sy * py + sz * pz) * inv;
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, v = (d.x * qx + d.y * qy + d.z * qz) * inv;
+      if (v < 0 || u + v > 1) continue;
+      const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+      if (t >= 0 && t < best) best = t;
+    }
+    return best < max ? best : Infinity;
+  }
+  function raioNoAviao(o, d, max) {
+    const A = cena.aviao, cx = A.x - o.x, cy = A.y - o.y, cz = A.z - o.z, tc = cx * d.x + cy * d.y + cz * d.z;
+    if (cx * cx + cy * cy + cz * cz - tc * tc > 16 * 16 || tc < -16 || tc > max + 16) return Infinity;   // longe da reta
+    noAviao(o, _oa); _qa.copy(A.q).invert(); _da.copy(d).applyQuaternion(_qa);
+    if (triangulos) return retaNosTriangulos(triangulos, _oa, _da, max);
+    let t = Infinity;
+    for (const [a, b, r] of CAPSULAS_DO_AVIAO) t = Math.min(t, retaNaCapsula(_oa, _da, a, b, r));
+    for (const F of ASA) t = Math.min(t, retaNaFatia(_oa, _da, F));
+    return t <= max ? t : Infinity;
+  }
+  function distanciaAoAviao(p) {
+    noAviao(p, _oa);
+    let m = Infinity;
+    for (const [a, b, r] of CAPSULAS_DO_AVIAO) {
+      const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], px = _oa.x - a[0], py = _oa.y - a[1], pz = _oa.z - a[2];
+      const u = Math.max(0, Math.min(1, (px * ex + py * ey + pz * ez) / (ex * ex + ey * ey + ez * ez)));
+      m = Math.min(m, Math.hypot(px - ex * u, py - ey * u, pz - ez * u) - r);
+    }
+    for (const F of ASA) {
+      const dx = Math.max(F.x0 - _oa.x, 0, _oa.x - F.x1), dy = Math.max(Math.abs(_oa.y - F.y) - F.hy, 0), dz = Math.max(Math.abs(_oa.z - F.z) - F.hz, 0);
+      m = Math.min(m, Math.hypot(dx, dy, dz));
+    }
+    return Math.max(0, m);
+  }
+  /* o foguete que estoura perto dele (js/grenades.js, `aoExplodir` no game.js) */
+  function explosao(p, kind) {
+    const ev = api.atual, A = cena.aviao;
+    if (!ev || ev.tipo !== 'suprimento' || !A.on || ev.abatido || ev.caiu || kind !== 'BAZUCA') return false;
+    if (distanciaAoAviao(p) > AVIAO.ABATE_M) return false;
+    const v = SUPRIMENTO.AVIAO;
+    ev.abatido = { vx: ev.dx * v, vz: ev.dz * v, vy: 0, lado: sorte() < 0.5 ? -1 : 1, fumo: 0 };
+    ev.carga = ev.fase === 'aviao';                 // a caixa ainda não tinha saído
+    return true;
+  }
+  /* a queda: a caixa que estava a bordo cai onde ele cair (perto dali, num chão que a receba) */
+  function ondeCaiACarga(x, z) {
+    for (const r of [0, 6, 12, 18, 24]) for (let i = 0; i < (r ? 10 : 1); i++) {
+      const a = i / 10 * TAU, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (limpo(px, pz)) return { x: px, z: pz };
+    }
+    for (const r of [0, 6, 12, 18, 24]) for (let i = 0; i < (r ? 10 : 1); i++) {
+      const a = i / 10 * TAU, px = x + Math.sin(a) * r, pz = z + Math.cos(a) * r;
+      if (andavel(px, pz, 1.5) && assenta(px, pz)) return { x: px, z: pz };
+    }
+    return null;
+  }
+  function cair(ev, dt) {
+    const A = cena.aviao, B = ev.abatido, k = Math.exp(-AVIAO.ARRASTO * dt);
+    B.vx *= k; B.vz *= k; B.vy -= 9.8 * AVIAO.PESO * dt;
+    A.x += B.vx * dt; A.y += B.vy * dt; A.z += B.vz * dt;
+    A.pitch = Math.atan2(-B.vy, Math.hypot(B.vx, B.vz)); A.roll += AVIAO.ROLA * B.lado * dt; poseDoAviao();
+    if ((B.fumo -= dt) <= 0 && rastro) { B.fumo = 0.05; rastro(_p.set(A.x, A.y + 0.8, A.z)); }
+    const chao = heightAt(A.x, A.z);
+    if (A.y - 1.2 > Math.max(chao, WATER_LEVEL)) return;
+    /* no chão: o estouro, e a caixa de bordo assenta onde ele caiu */
+    A.on = false; ev.abatido = null; ev.caiu = true;
+    if (explodir) explodir(_p.set(A.x, Math.max(chao, WATER_LEVEL) + 0.6, A.z), 'VEICULO');
+    if (!ev.carga) return;
+    ev.carga = false;
+    const C = cena.caixas[0], F = cena.fumaca, lugar = ondeCaiACarga(A.x, A.z);
+    if (!lugar) { ev.fim = 'perdido'; dizer('AVIÃO ABATIDO<small>a carga se perdeu</small>', 3500); return; }
+    ev.x = lugar.x; ev.z = lugar.z; ev.y = heightAt(lugar.x, lugar.z);
+    C.on = true; C.aberta = 0; C.x = ev.x; C.z = ev.z; C.yaw = A.yaw; assentarCaixa(C);
+    F.on = true; F.forca = 0; F.x = ev.x; F.z = ev.z; F.y = ev.y;
+    mudar(ev, 'chao'); ev.faltam = SUPRIMENTO.GUARDAS;
+    dizer(`AVIÃO ABATIDO<small>a carga caiu a ${onde(ev)}</small>`, 4500, ev, true);
+  }
+
   /* ================= SUPRIMENTO ================= */
   const suprimento = {
     iniciar() {
@@ -307,13 +452,15 @@ export function criarEventos(deps) {
     },
     passo(ev, dt) {
       const { aviao: A, paraquedas: Q, fumaca: F } = cena, C = cena.caixas[0], P = player.pos;
-      if (ev.u < 470) {
+      if (ev.abatido) cair(ev, dt);
+      else if (ev.u < 470 && !ev.caiu) {
         ev.u += SUPRIMENTO.AVIAO * dt;
         A.on = true; A.x = ev.x + ev.dx * ev.u; A.z = ev.z + ev.dz * ev.u; A.y = ev.alto; A.yaw = ev.yaw;
+        A.pitch = 0; A.roll = Math.sin(ev.t * 0.7) * 0.03; poseDoAviao();
         ev.som = (ev.som || 0) - dt;
         if (ev.som <= 0 && SFX.aviao) { ev.som = 0.5; SFX.aviao(_p.set(A.x, A.y, A.z)); }
       } else A.on = false;
-      if (ev.fase === 'aviao' && ev.u >= -16) {
+      if (ev.fase === 'aviao' && !ev.abatido && !ev.caiu && ev.u >= -16) {
         mudar(ev, 'caindo');
         ev.faltam = SUPRIMENTO.GUARDAS;
       }
@@ -650,6 +797,7 @@ export function criarEventos(deps) {
       }
       if (a <= b && a < best) best = a;
     }
+    if (cena.aviao.on) best = Math.min(best, raioNoAviao(o, d, best));
     return best < max ? best : Infinity;
   }
 
@@ -677,6 +825,9 @@ export function criarEventos(deps) {
   const EVENTOS = { suprimento, comboio, invasao };
   const api = {
     cena, diretor, atual: null, premios: 0, seguro: null, abrigado: false, ultimoPosto: null, historia: [], emprestados, raio, segmento, pintar, nasceu: null, livre: false,
+    explosao, distanciaAoAviao,
+    /* a forma DESENHADA do avião (sem ela, as cápsulas e caixas por dentro dele) */
+    usarFormaDoAviao(T) { triangulos = T && T.length ? T : null; },
     /* QA e menu: começa já um evento */
     comecar(tipo) {
       if (api.atual) return null;
@@ -713,6 +864,7 @@ export function criarEventos(deps) {
       api.atual = api.seguro = api.ultimoPosto = null; api.abrigado = false; av = null; calma = 0; api.premios = 0; api.historia.length = 0;
       emprestados.clear();
       for (const k of [cena.aviao, cena.paraquedas, cena.fumaca, cena.bandeira, ...cena.caixas, ...cena.carros]) k.on = false;
+      cena.aviao.pitch = cena.aviao.roll = 0;
       for (const c of cena.carros) if (c.item) { frota.tirar(c.item); c.item = null; }
       Object.assign(diretor, criarDiretorDeEventos(sorte), { passo: diretor.passo, acabou: diretor.acabou });
     },

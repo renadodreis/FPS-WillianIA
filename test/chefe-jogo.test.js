@@ -138,7 +138,7 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
     assert.ok(r.lido['O CHEFE CAIU'] >= 2, `o aviso ficou ${r.lido['O CHEFE CAIU']} s`); assert.ok(r.lido['MISSÃO CONCLUÍDA'] >= 2);
     /* Era 'Mundo livre' já ali dentro. O dono pediu o objetivo do morro no painel enquanto se está nele: faltam os três que `sozinho` deixou */
     assert.equal(r.missao, 'Cace os 3 do morro'); assert.ok(r.calou !== null, 'cenário: o alarme não se calou'); assert.match(r.fora, /Mundo livre/, 'a missão acabou, e fora do morro o painel não diz');
-    assert.equal(r.ganhou.colete, 150); assert.equal(r.ganhou.kits, 2); assert.ok(r.ganhou.bala >= 90 + 45 && !r.sobrou); assert.deepEqual(r.arma, ['FUZIL DE OURO', 45, 31]); assert.ok(r.lista, 'a lista de armas não o diz');
+    assert.equal(r.ganhou.colete, 150); assert.equal(r.ganhou.kits, 2); assert.ok(r.ganhou.bala >= 90 + 45 && !r.sobrou); assert.deepEqual(r.arma, ['FUZIL DE OURO', 45, 36]); assert.ok(r.lista, 'a lista de armas não o diz');
     assert.ok(r.itens.includes('FUZIL DE OURO'), r.itens.join(' | ')); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
 
@@ -219,7 +219,7 @@ describe('No BR o dono do morro não existe', { skip: !CHROME && 'Chrome não en
     });
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.br && r.tinha, 'cenário'); assert.deepEqual([r.fase, r.desenho, r.barra, r.losango, r.perdeu, r.malhas, r.erros], [0, 0, false, 0, 0, 0, 0]); assert.doesNotMatch(r.avisou || '', /CHEFE|MANSÃO/);
-    assert.deepEqual(r.arma, [30, 26, false], 'entrou na partida com o fuzil de ouro'); assert.deepEqual(h.pageErrors, []);
+    assert.deepEqual(r.arma, [30, 30, false], 'entrou na partida com o fuzil de ouro'); assert.deepEqual(h.pageErrors, []);
   });
 
   it('na partida, a destruição da cidade não protege ninguém: o dano continua valendo', async () => {

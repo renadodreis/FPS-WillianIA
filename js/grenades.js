@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { origemDoEstilhaco } from './estilhaco.js';
+import * as Explosivo from './explosivo.js';
+const { danoDaExplosao, raioDaExplosao, alvoDoInimigo, distanciaAoCorpo } = Explosivo;
 
 export function createGrenades(deps) {
-  const { clamp, rand, _v1, heightAt, terrainNormal, rayBlockedAt, Structures = null, SFX, FX, scene, camera, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, groundAt } = deps;
+  const { clamp, rand, _v1, heightAt, terrainNormal, rayBlockedAt, Structures = null, SFX, FX, scene, camera, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, groundAt, aoExplodir = null } = deps;
   const N = 6;
   const pool = [];
   const gMat = new THREE.MeshStandardMaterial({ color: 0x2c3328, roughness: 0.5, metalness: 0.3 });
@@ -79,40 +81,56 @@ export function createGrenades(deps) {
     }
     addTrauma(clamp(0.9 - player.pos.distanceTo(p) * 0.04, 0, 0.9));
   }
-  function explode(p, kind = 'GRANADA') {
+  /* o dano de área sai de js/explosivo.js, medido até o CORPO de cada um (o
+     eixo do pé ao alto; no chefe, a superfície da esfera mais perto). `quem`:
+     o alvo em que a espoleta do foguete disparou (js/rockets.js) — esse leva o
+     acerto direto. */
+  const _alvoEm = new THREE.Vector3();
+  function explode(p, kind = 'GRANADA', quem = null) {
     explodeFx(p);
-    const R = 7.5;
+    const R = raioDaExplosao(kind);
+    const alvoDireto = quem && quem.alvo;
     for (const e of Enemies.list) {
       if (!e.alive) continue;
-      const d = e.group.position.distanceTo(p);
-      if (d < R && blastClear(p, e.group.position)) {
-        _n.copy(e.group.position).sub(p).normalize();
-        e.damage(Math.round(135 * (1 - d / R) + 25), e.group.position, _n, false);
+      const pe = e.group.position;
+      if (pe.distanceTo(p) > R + 2.5) continue;
+      const alvo = alvoDoInimigo(e), direto = e === alvoDireto;
+      const d = direto ? 0 : distanciaAoCorpo(p, pe, e.hitSpheres());
+      const dano = danoDaExplosao({ kind, d, alvo, direto, parte: direto ? quem.parte : null });
+      if (dano > 0 && (direto || blastClear(p, pe))) {
+        _n.copy(pe).sub(p).normalize();
+        e.damage(dano, _alvoEm.copy(pe), _n, direto && quem.parte === 'head');
       }
     }
     for (const B2 of Bosses) {
       if (!B2.alive) continue;
       const bossPos = B2.pos();
-      const d = bossPos.distanceTo(p);
-      if (d < R + 2 && blastClear(p, bossPos, 2)) {
+      if (bossPos.distanceTo(p) > R + 12) continue;
+      const direto = B2 === alvoDireto;
+      const d = direto ? 0 : distanciaAoCorpo(p, bossPos, B2.hitSpheres ? B2.hitSpheres() : null, true);
+      const dano = danoDaExplosao({ kind, d, alvo: 'chefe', direto, parte: direto ? quem.parte : null, cabecaPropria: true });
+      if (dano > 0 && (direto || blastClear(p, bossPos, 2))) {
         _n.copy(bossPos).sub(p).normalize();
-        B2.damage(Math.round(110 * (1 - d / (R + 2)) + 20), p, _n, 'body');
+        B2.damage(dano, p, _n, direto && quem.parte ? quem.parte : 'body');
       }
     }
     for (const a of extraTargets) {
       if (!a.alive || a.enabled === false) continue;
       const targetPos = a.pos();
-      const d = targetPos.distanceTo(p);
-      if (d < R && blastClear(p, targetPos)) {
+      if (targetPos.distanceTo(p) > R + 2.5) continue;
+      const direto = a === alvoDireto;
+      const d = direto ? 0 : distanciaAoCorpo(p, targetPos, a.hitSpheres ? a.hitSpheres() : null);
+      const dano = danoDaExplosao({ kind, d, alvo: 'bicho', direto });
+      if (dano > 0 && (direto || blastClear(p, targetPos))) {
         _n.copy(targetPos).sub(p).normalize();
-        a.damage(Math.round(120 * (1 - d / R) + 20), p, _n, false);
+        a.damage(dano, p, _n, false, 'explosao');
       }
     }
-    if (window.__BR_splash) window.__BR_splash(p, R, 110, kind); // BR: fere jogadores remotos/boss
+    if (window.__BR_splash) window.__BR_splash(p, R, 110, kind, quem); // BR: jogadores remotos, golem e lataria (a conta é de js/explosivo.js)
+    if (aoExplodir) aoExplodir(p, kind);   // o disco do Visitante (js/alien.js): não é alvo, é coisa que quebra
     const dp = player.pos.distanceTo(p);
-    if (dp < 6.5 && blastClear(p, player.pos)) {
-      playerDamage(Math.round(55 * (1 - dp / 6.5)), p, { type: 'explosion' });
-    }
+    const meu = danoDaExplosao({ kind, d: dp, alvo: 'eu' });
+    if (meu > 0 && blastClear(p, player.pos)) playerDamage(meu, p, { type: 'explosion' });
     // o carro sente a onda de choque
     const dcx = Car.chassisBody.position.x - p.x, dcy = Car.chassisBody.position.y - p.y, dcz = Car.chassisBody.position.z - p.z;
     const dc = Math.hypot(dcx, dcy, dcz);
@@ -184,6 +202,7 @@ export function createGrenades(deps) {
   }
   return {
     throwNade, update, explode, explodeFx, clear,
+    Explosivo,   // a mesma tabela para o br-game.js (jogador remoto, golem e lataria)
     origemDoEstilhaco: (p, out) => origemDoEstilhaco(p, out, rayBlockedAt),
     // hooks de QA: onde e por quanto tempo o clarão está aceso
     boomLight,

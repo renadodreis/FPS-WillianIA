@@ -75,7 +75,14 @@ const SEED = '424242';
 
    Também 2026-12-25: os lugares passam de 28 a 30. O mercado e o refúgio na árvore entram
    na lista quando o modelo 3D deles chega (o lugar é da semente), e o retrato saía antes ou
-   depois disso conforme a demora do boot: com o morro deu 29. Agora ele espera os dois. */
+   depois disso conforme a demora do boot: com o morro deu 29. Agora ele espera os dois.
+
+   Fase 2 (2026-12-25, frente ARMAS): o DISCO do Visitante passou a segurar bala e corpo no
+   servidor e nos bots, e para eles o reconstruírem o lugar dele saiu do stream para um
+   sorteio PRÓPRIO da semente (js/navecaida.js). O laço antigo continua no js/alien.js
+   gastando o mesmo do stream (ele é o último a ler o stream no boot; depois dele só os UUIDs
+   do three): só o `alien` mudou (-356.76, -149.41 -> -330.89, -169.54). O lugar novo é o
+   mesmo que o Node calcula pela semente (scratch da frente: -336.9, -175.5, +6 m da casa). */
 const ANTES = {
   castle: { x: -213.69, z: -288.33 },
   sitesCount: 30,
@@ -158,7 +165,7 @@ const ANTES = {
     { x: 241.28, z: -206.15, fsm: 'PATRULHA', alive: true },
   ],
   boss: { x: -213.69, z: -288.33 },
-  alien: { x: -356.76, z: -149.41 },
+  alien: { x: -330.89, z: -169.54 },
   // as duas últimas sobem 2 e 5 cm: a beira larga da serra (js/estrada.js, `serra`)
   heightSamples: [2.53, 4.4, 0.74, -1.08, 40.54],
 };

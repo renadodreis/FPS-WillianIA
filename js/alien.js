@@ -2,17 +2,24 @@
 import * as THREE from 'three';
 import { noHelicoptero } from './aihelpers.js';
 import { pularEscondido, ossosSoNoDesenho } from './matrizes.js';
+import * as Disco from './navecaida.js';
+import { sorteador } from './mente.js';
 
 export function createAlien(deps) {
-  const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null, barra = null } = deps;
-  // acha um ponto de deserto para a queda do disco
-  let SITE = { x: 260, z: 260 };
+  const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null, barra = null,
+    semente = 0, VOLCANO = null, sitios = [], explodir = null, explodirFx = null, avisar = null } = deps;
+  /* O LUGAR DA QUEDA sai de um sorteio PRÓPRIO da semente (js/navecaida.js): o servidor
+     e os bots o reconstroem para o disco segurar bala e corpo. Este laço é o de antes e
+     fica, sem uso: ele GASTA do Math.random seedado, e o que vem depois (inimigos, bichos)
+     nasce onde nascia só se o gasto for o mesmo */
   for (let i = 0; i < 200; i++) {
     const a = rand(TAU), r = rand(180, 430);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (biomeAt(x, z) < -0.3 && heightAt(x, z) > WATER_LEVEL + 1.5 && Math.hypot(x - CITY.x, z - CITY.z) > 110) { SITE = { x, z }; break; }
+    if (biomeAt(x, z) < -0.3 && heightAt(x, z) > WATER_LEVEL + 1.5 && Math.hypot(x - CITY.x, z - CITY.z) > 110) break;
   }
+  const SITE = Disco.sitioDoDisco({ worldSeed: semente, heightAt, biomeAt, WATER_LEVEL, CITY, VOLCANO, sitios });
   const sy = heightAt(SITE.x, SITE.z);
+  const pecasDoDisco = {};
   // disco voador acidentado
   {
     const hull = csmMat(new THREE.MeshStandardMaterial({ color: 0x7d8894, metalness: 0.85, roughness: 0.3 }));
@@ -22,16 +29,19 @@ export function createAlien(deps) {
     saucer.rotation.z = 0.28;
     saucer.castShadow = true;
     scene.add(saucer);
+    pecasDoDisco.casco = hull;
     const dome = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 10, 0, TAU, 0, Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: 0x4dffd2, transparent: true, opacity: 0.35, emissive: 0x2affd0, emissiveIntensity: 0.6 }));
     dome.position.set(SITE.x, sy + 2.0, SITE.z);
     dome.rotation.z = 0.28;
     scene.add(dome);
+    pecasDoDisco.cupula = dome.material;
     const ringG = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.25, 8, 28),
       new THREE.MeshStandardMaterial({ color: 0x0a2a22, emissive: 0x35ffc8, emissiveIntensity: 2.2 }));
     ringG.rotation.x = Math.PI / 2 + 0.28;
     ringG.position.set(SITE.x, sy + 1.1, SITE.z);
     scene.add(ringG);
+    pecasDoDisco.anel = ringG.material;
   }
   // o Visitante
   const skin = csmMat(new THREE.MeshStandardMaterial({ color: 0x9fb8a8, roughness: 0.6 }));
@@ -163,6 +173,68 @@ export function createAlien(deps) {
     return false;
   }
   /* a volta depois da morte e o JOGAR DE NOVO: de pé, inteiro e à vista */
+  /* O DISCO: a forma é a de js/navecaida.js (a mesma do servidor e dos bots) e
+     segura bala, foguete e corpo, inteiro ou não. Três foguetes no casco o
+     explodem no solo: a explosão grande sai de três clarões seguidos da MESMA
+     luz da granada (nenhuma luz nova), a carcaça escurece e fica, e o prêmio e
+     o aviso saem uma vez. No BR e no multijogador ele só segura: a carcaça não
+     é sincronizada, e a forma não muda. */
+  const formaDoDisco = Disco.montarDisco(SITE, heightAt);
+  const COR = { casco: pecasDoDisco.casco.color.getHex(), metal: pecasDoDisco.casco.metalness, cupula: pecasDoDisco.cupula.emissiveIntensity,
+    vidro: pecasDoDisco.cupula.opacity, anel: pecasDoDisco.anel.emissiveIntensity };
+  const DI = { vida: Disco.VIDA, inteiro: true, estouros: 0, proximo: 0 };
+  const sorte = sorteador(0xD15C0);   // o espetáculo sorteia à parte: nada novo no Math.random semeado
+  const _centro = new THREE.Vector3(formaDoDisco.c[0], formaDoDisco.c[1] + 1, formaDoDisco.c[2]);
+  const _fogo = new THREE.Vector3();
+  function arruinar() {
+    pecasDoDisco.casco.color.setHex(0x2b2a28); pecasDoDisco.casco.metalness = 0.35;
+    pecasDoDisco.cupula.emissiveIntensity = 0; pecasDoDisco.cupula.opacity = 0.12;
+    pecasDoDisco.anel.emissiveIntensity = 0;
+  }
+  function explodirDisco() {
+    DI.inteiro = false; DI.estouros = 3; DI.proximo = 0;
+    if (explodir) explodir(_centro, 'VEICULO');
+    arruinar();
+    for (let i = 0; i < 26; i++) {
+      _v1.set(sorte(-1, 1), sorte(0.3, 1.2), sorte(-1, 1)).normalize().multiplyScalar(sorte(6, 14));
+      FX.spawnParticle(_centro, _v1, i % 3 ? 0xffb347 : 0x9fffe8, sorte(0.3, 0.7), sorte(0.4, 0.9), 6, true);
+    }
+    const { x, z } = SITE;
+    if (Pickups) Pickups.entregar({ fonte: 'disco', x: x + 9.5, y: heightAt(x + 9.5, z), z, pts: 600,
+      evita: (px, pz) => Math.hypot(px - x, pz - z) < Disco.CASCO.r + 0.8, itens: [['ammo', 1], ['nade', 1]], titulo: 'DISCO DESTRUÍDO', sub: 'pegue os itens' });
+    else if (avisar) avisar('DISCO DESTRUÍDO', 2500);
+    addKillFeed('<b>Você</b> ▸ <b>O DISCO</b>');
+  }
+  const disco = {
+    forma: formaDoDisco,
+    get inteiro() { return DI.inteiro; }, get vida() { return DI.vida; },
+    reta: (o, d, max) => Disco.retaNoDisco(formaDoDisco, o.x, o.y, o.z, d.x, d.y, d.z, max),
+    segmento: (a, b) => Disco.segmentoNoDisco(formaDoDisco, a, b),
+    chao: (x, z) => Disco.chaoDoDisco(formaDoDisco, x, z),
+    /* toda explosão do jogador passa aqui (js/grenades.js, `aoExplodir`) */
+    explosao(p, kind) {
+      if (!DI.inteiro || window.__BR_active || window.__MP_active) return 0;
+      const dano = Disco.danoNoDisco(kind, Disco.distanciaAoDisco(formaDoDisco, p.x, p.y, p.z));
+      if (!(dano > 0)) return 0;
+      DI.vida -= dano;
+      if (DI.vida <= 0) explodirDisco();
+      return dano;
+    },
+    update(dt) {
+      if (DI.estouros <= 0) return;
+      DI.proximo -= dt;
+      if (DI.proximo > 0) return;
+      DI.estouros--; DI.proximo = 0.28;
+      _fogo.set(_centro.x + sorte(-4, 4), _centro.y + sorte(-0.5, 1.5), _centro.z + sorte(-4, 4));
+      if (explodirFx) explodirFx(_fogo);
+    },
+    recomecar() {
+      DI.vida = Disco.VIDA; DI.inteiro = true; DI.estouros = 0;
+      pecasDoDisco.casco.color.setHex(COR.casco); pecasDoDisco.casco.metalness = COR.metal;
+      pecasDoDisco.cupula.emissiveIntensity = COR.cupula; pecasDoDisco.cupula.opacity = COR.vidro;
+      pecasDoDisco.anel.emissiveIntensity = COR.anel;
+    },
+  };
   function renascer() {
     Object.assign(B, INICIO);
     for (const o of orbs) { o.live = false; o.m.visible = false; }
@@ -170,6 +242,7 @@ export function createAlien(deps) {
     irParaCasa();
   }
   function update(dt, t) {
+    disco.update(dt);
     for (const o of orbs) {
       if (!o.live) continue;
       o.life -= dt;
@@ -266,7 +339,7 @@ export function createAlien(deps) {
      era sempre `oculto`: a cruz nunca avermelhava e a assistência nunca agia
      nele (laudo validacao-070502f.md, C12). */
   if (barra) barra.registrar({ id: 'visitante', nome: 'O VISITANTE', vida: () => B.hp, max: () => B.hpMax, pos: () => group.position, ativo: () => B.alive && B.active });
-  const api = { update, damage, hitSpheres, group, recomecar: renascer, get alive() { return B.alive; }, pos: () => group.position, state: B, name: 'VISITANTE', SITE,
+  const api = { update, damage, hitSpheres, group, recomecar: () => { renascer(); disco.recomecar(); }, disco, get alive() { return B.alive; }, pos: () => group.position, state: B, name: 'VISITANTE', SITE,
     orbs }; // gancho de QA (test/pve-parede.test.js): o pool de orbes, só leitura
   Bosses.push(api);
   return api;

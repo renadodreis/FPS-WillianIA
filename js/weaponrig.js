@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
 import { forjarEstojo } from './armaria.js';
+import { materialAcabado } from './acabamento.js';
 
 /* Do CENTRO do punho fechado ao OSSO do pulso, em metros, no quadro do grip
    (−Y = dedos, X = normal da palma). Medido na malha do helldiver em escala 1:
@@ -362,50 +363,86 @@ export function createWeaponRig(deps) {
   /* ESTOJOS no mundo: limite fixo, tempo de vida, sem corpo de física. Saem pela
      janela do lado DIREITO DA ARMA (não da câmera: com a arma deitada na mão do
      headset o estojo saía para dentro dela). A 12 de bomba só cospe o dela
-     quando a telha chega atrás; as outras, no tiro. */
+     quando a telha chega atrás; as outras, no tiro.
+     UMA malha instanciada por tipo (fuzil e 12): era uma malha por estojo, e o
+     fuzil em rajada punha até 16 desenhos a mais no quadro do tiroteio. O
+     material é uma cópia do das armas (mesmo shader), só para o aquecimento
+     ver a variante instanciada como coisa nova e ligá-la no menu. */
   const SHELLS = [], SHELL_MAX = 16, TELHA_ATRAS = 0.2;
-  const latao = [null, null];      // [fuzil, 12]: uma geometria de cada
+  let estojos = null;
+  const _mShell = new THREE.Matrix4(), _um = new THREE.Vector3(1, 1, 1), _qShell = new THREE.Quaternion(), _yShell = new THREE.Vector3(0, 1, 0);
+  function malhasDosEstojos() {
+    if (estojos) return estojos;
+    noSeed(() => {
+      const base = materialAcabado(), mat = base.clone();
+      mat.onBeforeCompile = base.onBeforeCompile; mat.customProgramCacheKey = base.customProgramCacheKey;
+      estojos = [0, 1].map(doze => {
+        const molde = forjarEstojo(doze, false);
+        const m = new THREE.InstancedMesh(molde.geometry, mat, SHELL_MAX);
+        m.name = doze ? 'estojos-12' : 'estojos';
+        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
+        m.count = 0; m.visible = false;
+        return m;
+      });
+      for (let i = 0; i < SHELL_MAX; i++) SHELLS.push({ pos: new THREE.Vector3(), q: new THREE.Quaternion(), vel: new THREE.Vector3(), spin: 0, ttl: 0, live: false, solto: false, doze: 0, idade: 0, gun: null, porta: null, espera: 0 });
+    });
+    return estojos;
+  }
   function ejectShell(gun) {
     const st = stateOf(gun);
     if (!st || !st.mech || !st.mech.shellPort || !st.profile.anchors.ejection || !camera.parent) return;
     const doze = gun.pellets > 1 ? 1 : 0;
-    let s = SHELLS.find(x => !x.live) || (SHELLS.length >= SHELL_MAX ? SHELLS[0] : null);   // cheio: recicla o mais antigo
-    noSeed(() => {
-      if (!latao[doze]) latao[doze] = forjarEstojo(doze, false);
-      if (s) return;
-      s = { m: latao[doze].clone(), vel: new THREE.Vector3(), spin: 0, ttl: 0, live: false };
-      s.m.frustumCulled = true;
-      SHELLS.push(s);
-    });
+    const malhas = malhasDosEstojos();
     /* solto, e não no pai da câmera: em VR ela mora no rig, que anda com o jogador */
     let cena = camera.parent;
     while (cena.parent) cena = cena.parent;
-    if (s.m.parent !== cena) cena.add(s.m);
-    s.m.geometry = latao[doze].geometry;
+    for (const m of malhas) if (m.parent !== cena) cena.add(m);
+    let s = SHELLS.find(x => !x.live);
+    if (!s) { s = SHELLS[0]; for (const x of SHELLS) if (x.idade > s.idade) s = x; }   // cheio: recicla o mais antigo
+    s.doze = doze; s.idade = 0;
     s.gun = gun; s.porta = st.profile.anchors.ejection;
     s.espera = doze && !gun.auto ? TELHA_ATRAS : 0;
-    s.ttl = 1.2; s.live = true; s.m.visible = false;
+    s.ttl = 1.2; s.live = true; s.solto = false;
     if (!s.espera) soltar(s);
+    escreverEstojos();
   }
   function soltar(s) {
     const g = s.gun.group;
     g.updateWorldMatrix(true, false);
-    s.m.position.fromArray(s.porta).applyMatrix4(g.matrixWorld);
-    g.getWorldQuaternion(s.m.quaternion);
-    s.vel.set(1.7 + Math.random() * 0.8, 1.2 + Math.random() * 0.7, 0.5).applyQuaternion(s.m.quaternion);
+    s.pos.fromArray(s.porta).applyMatrix4(g.matrixWorld);
+    g.getWorldQuaternion(s.q);
+    s.vel.set(1.7 + Math.random() * 0.8, 1.2 + Math.random() * 0.7, 0.5).applyQuaternion(s.q);
     s.spin = 9 + Math.random() * 10;
-    s.m.visible = true;
+    s.solto = true;
+  }
+  /* os soltos de cada tipo, em fila no começo da malha dele */
+  function escreverEstojos() {
+    if (!estojos) return;
+    const n = [0, 0];
+    for (const s of SHELLS) {
+      if (!s.live || !s.solto) continue;
+      estojos[s.doze].setMatrixAt(n[s.doze]++, _mShell.compose(s.pos, s.q, _um));
+    }
+    for (let k = 0; k < 2; k++) {
+      const m = estojos[k];
+      if (n[k] || m.count) m.instanceMatrix.needsUpdate = true;
+      m.count = n[k]; m.visible = n[k] > 0;
+    }
   }
   function updateShells(dt) {
+    if (!estojos) return;
     for (const s of SHELLS) {
       if (!s.live) continue;
+      s.idade += dt;
       if (s.espera > 0) { s.espera -= dt; if (s.espera <= 0) soltar(s); continue; }
       s.ttl -= dt;
-      if (s.ttl <= 0) { s.live = false; s.m.visible = false; continue; }
+      if (s.ttl <= 0) { s.live = false; continue; }
       s.vel.y -= 9.8 * dt;
-      s.m.position.addScaledVector(s.vel, dt);
-      s.m.rotateY(s.spin * dt); s.m.rotateX(s.spin * 0.6 * dt);
+      s.pos.addScaledVector(s.vel, dt);
+      s.q.multiply(_qShell.setFromAxisAngle(_yShell, s.spin * dt)).multiply(_qShell.setFromAxisAngle(_xAxis, s.spin * 0.6 * dt));
     }
+    escreverEstojos();
   }
 
   /* o que a mão leva até a arma na recarga: o próprio carregador dela, ou o
@@ -558,5 +595,7 @@ export function createWeaponRig(deps) {
     attachComplements, applySightVisibility, update, ejectShell, municaoNaMao,
     get shellsAlive() { return SHELLS.filter(s => s.live).length; }, // QA/pool
     shellMax: SHELL_MAX,
+    /* as duas malhas instanciadas: o game.js as aquece no menu */
+    estojos: malhasDosEstojos,
   };
 }

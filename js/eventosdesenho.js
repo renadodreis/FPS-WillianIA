@@ -276,6 +276,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   const novo = () => { const b = new THREE.Bone(); raiz.add(b); return b; };
   const O = { aviao: novo(), helices: [0, 1, 2, 3].map(() => new THREE.Bone()), pano: novo(), caixas: [], mastro: novo(), inimigo: new THREE.Bone(), livre: new THREE.Bone() };
   montarAviao(O.aviao, O.helices); montarParaquedas(O.pano);
+  O.aviao.rotation.order = 'YXZ';   // rumo, mergulho, giro: a ordem do js/eventos.js
   /* suprimento, posto e a carga do comboio */
   for (const tintas of [{ chapa: 0x56633f, moldura: 0x333d2a, marca: 0xd2582a, luz: 0xff2a18 }, { chapa: 0x8a7a55, moldura: 0x4b4433, marca: 0xd8b13a, luz: 0xffa52a }, { chapa: 0x4a5252, moldura: 0x282d2e, marca: 0xd8b13a, luz: 0xffa52a, calco: 0 }]) {
     const base = novo(), tampa = new THREE.Bone();
@@ -288,6 +289,17 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   const corpo = fuseBody(raiz, { bones: ossos, unir: corpoComSombra(csmMat) });
   const soltas = corpo.meshes[0];
   soltas.name = 'evento-pecas'; soltas.receiveShadow = true;
+  /* os triângulos do AVIÃO (osso 0, sem as hélices, que giram), no espaço do osso: é por
+     eles que js/eventos.js para a bala e o foguete — o desenho é a forma */
+  const formaDoAviao = (() => {
+    const g = soltas.geometry, P = g.attributes.position, S = g.attributes.skinIndex, I = g.index, out = [];
+    for (let i = 0; i < I.count; i += 3) {
+      const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2);
+      if (S.getX(a) !== 0 || S.getX(b) !== 0 || S.getX(c) !== 0) continue;
+      for (const v of [a, b, c]) out.push(P.getX(v), P.getY(v), P.getZ(v));
+    }
+    return new Float32Array(out);
+  })();
   const fumaca = criarFumaca();
   scene.add(raiz, fumaca);
 
@@ -340,14 +352,16 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
 
   const api = {
     aquecer(luzes = 0) { if (luzes !== comLuzes) { comLuzes = luzes; quente = 0; } if (lataria && quente <= AQUECE) noMapaDeSombra(++quente <= AQUECE); },
-    malhas: [soltas, fumaca], raiz, prepararCaminhao,
+    malhas: [soltas, fumaca], raiz, prepararCaminhao, formaDoAviao,
     get pronto() { return !!lataria; },
     update(dt, t, luz = 1) {
       if (quente && quente <= AQUECE) { quente = AQUECE + 1; noMapaDeSombra(false); }   // começou antes de acabar
       olho = vista.position; if (vista.getWorldDirection) vista.getWorldDirection(_frente);
       _cx.makeEmpty(); R2 = Infinity;
       let ha = false;
-      if (osso(O.aviao, cena.aviao, 14, 8)) { ha = true; O.aviao.rotation.z = Math.sin(t * 0.7) * 0.03; for (const h of O.helices) h.rotation.z += dt * 23; }
+      /* a pose inteira é a do js/eventos.js (a mesma que segura bala e foguete): o balanço
+         e, abatido, o mergulho e o giro */
+      if (osso(O.aviao, cena.aviao, 14, 8)) { ha = true; O.aviao.rotation.x = cena.aviao.pitch || 0; O.aviao.rotation.z = cena.aviao.roll || 0; for (const h of O.helices) h.rotation.z += dt * 23; }
       const Q = cena.paraquedas;
       if (osso(O.pano, Q, 5, 11)) {
         ha = true;

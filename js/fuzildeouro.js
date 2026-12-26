@@ -16,7 +16,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { MATERIAIS } from './acabamento.js';
 
-export const NOME = 'FUZIL DE OURO', PENTE = 45, DANO = 31;
+export const NOME = 'FUZIL DE OURO', PENTE = 45, DANO = 36;   // 1,2 × o fuzil de fábrica (30; era 31 para 26)
 const PUXA_M = 3.4, PEGA_M = 1, PRAZO_S = 14, LONGE_M = 40, LONGE_S = 4, ALTURA = 0.95, ESCALA = 1.7, COR = '#ffcf4a';
 /* material da armaria -> o dele. Sem fio de aço nas quinas: ouro gasto mostrava cinza */
 const OURO = { cor: [0.92, 0.55, 0.13], metal: 0.95, rug: 0.24, gasto: 0 }, OURO_ESCURO = { cor: [0.62, 0.34, 0.06], metal: 0.95, rug: 0.3, gasto: 0 }, PRETO = { cor: [0.014, 0.014, 0.016], metal: 0.1, rug: 0.42, gasto: 0 };
