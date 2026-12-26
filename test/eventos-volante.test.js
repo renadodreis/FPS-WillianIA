@@ -25,6 +25,16 @@ async function volante(semente, { sorteio = 7, kmh = 70, s0 = 300, sentido = 1, 
   const A = criarAvisos({ agora: () => state.gameTime * 1000, mostrar: h => { falas.push({ h, t: state.gameTime }); return ++n; } });
   const Pickups = createPickups({ heightAt: t.heightAt, groundAt: jogo.comum.groundAt, SFX: { pickup() {} }, scene: new jogo.THREE.Scene(), Structures: { sites: [], baseSites: [] }, showBanner() {},
     centerMsg: m => pegos.push({ m, t: state.gameTime }), getGun: () => arma, updateAmmoHUD() {}, updateInvHUD() {}, updateArmorHUD() {}, player, inventory });
+  /* O PRÊMIO NA FAIXA, por fora: o tamanho com que cada item do Pickups.spawn nasceu, e quem o
+     recolheu pelo objeto (a VoltaDaPista; o ímã de quem anda a pé recolhe por dentro do pickups.js,
+     e no motorista de mentira também puxa quem dirige) com que tamanho */
+  const nasceu = new Map(), faixa = [], spawn = Pickups.spawn, recolher = Pickups.recolher;
+  Pickups.spawn = (...a) => { const p = spawn(...a); if (p) nasceu.set(p, { escala: p.root.scale.x, t: state.gameTime }); return p; };
+  Pickups.recolher = (p, ...a) => {
+    const n = nasceu.get(p);           // a idade conta a mesma vida: o pool reusa a peça que o ímã recolheu
+    if (n && Math.abs(state.gameTime - n.t - p.age) < 0.1) faixa.push({ tipo: p.type, porte: p.root.scale.x / n.escala, t: state.gameTime });
+    nasceu.delete(p); return recolher(p, ...a);
+  };
   const P = player.pos, carro = { destruido: false, group: { position: P } };
   const V = VP.criarVoltaDaPista({ Estrada: E, player, state, Pickups, avisar: (h, ms) => A.dizer(h, ms), ocupada: A.ocupada, addScore() {}, sorte: jogo.rand });
   const frota = { postos: 0, tirados: 0, por(i, c, sumiu) { frota.postos++; return { vida: 100, c, sumiu }; }, tirar() { frota.tirados++; } };
@@ -34,7 +44,7 @@ async function volante(semente, { sorteio = 7, kmh = 70, s0 = 300, sentido = 1, 
     avisar: (h, ms, o) => A.dizer(h, ms, { nivel: 2, ...o }), calar() {}, frente: () => M.frente, Pickups, naPista: V.soltar,
     procurado: () => extra.procurado, emMissao: () => extra.missao, emLuta: () => extra.luta, gente: () => extra.gente });
   if (semNovos) { const c = Ev.comecar; const passo = Ev.diretor.passo; Ev.diretor.passo = (dt, l, te, ap) => passo(dt, l, te, ap, false); void c; }
-  const M = { jogo, Ev, E, V, A, Pickups, falas, pegos, frota, VO, extra, carros, RITMO: EV.RITMO_EVENTO, player, state, s: s0, v: 0, lado: 1.9, kmh, freou: 0, frente: { x: 0, z: -1 },
+  const M = { jogo, Ev, E, V, A, Pickups, falas, pegos, faixa, frota, VO, extra, carros, RITMO: EV.RITMO_EVENTO, player, state, s: s0, v: 0, lado: 1.9, kmh, freou: 0, frente: { x: 0, z: -1 },
     lugar(s, lado) { const q = E.pontoEm(s), x = q.tx * sentido, z = q.tz * sentido; return { x: q.x - z * lado, z: q.z + x * lado, tx: x, tz: z, curva: q.curva }; },
     passo(dt = DT) {
       /* motorista: curva a no máximo 4 m/s² de lado; freia só pelo que está na FAIXA dele e é sólido */
@@ -56,6 +66,12 @@ async function volante(semente, { sorteio = 7, kmh = 70, s0 = 300, sentido = 1, 
   return M;
 }
 module.exports = { volante, DT };
+/* o prêmio da pista é do tamanho de quem passa de carro (o item a pé, a 24 m do volante, é um
+   ponto) e entra pela VoltaDaPista, passando por cima, e não pelo ímã de quem está a pé */
+const noVolante = (faixa, n) => {
+  assert.ok(faixa.length >= n, `só ${faixa.length} de ${n} prêmios entraram pela faixa`);
+  for (const f of faixa) assert.ok(f.porte >= 2, `${f.tipo} do tamanho de item a pé (×${f.porte.toFixed(2)})`);
+};
 /* abre `tipo` assim que couber, andando */
 const abrir = (M, tipo) => { let ev = null; M.ate(90, () => (ev = ev || M.Ev.comecar(tipo))); return ev; };
 
@@ -65,13 +81,14 @@ test('bloqueio: monta-se fora da vista, com reta para ver, avisa antes, e furar 
     const ev = abrir(M, 'bloqueio'); assert.ok(ev, `semente ${semente}: não montou`);
     const P = M.player.pos, d0 = Math.hypot(ev.cx - P.x, ev.cz - P.z), v0 = M.v, C = M.Ev.cena.barreira;
     assert.ok(d0 > 180 && ev.gente.length === 3, `${d0.toFixed(0)} m, ${ev.gente.length} soldados`);
-    let avisou = null; M.pegos.length = 0;
+    let avisou = null; M.pegos.length = 0; M.faixa.length = 0;
     M.ate(40, () => { if (avisou === null && M.falas.some(f => /BLOQUEIO NA PISTA/.test(f.h))) avisou = Math.hypot(ev.cx - P.x, ev.cz - P.z); return C.quebrou; });
     assert.ok(C.quebrou, 'o carro passou e a madeira ficou em pé'); assert.ok(avisou > 100, `avisou a ${avisou} m`);
     M.ate(20, () => ev.fim); M.ate(8);
-    t.diagnostic(`${semente}: montou a ${d0.toFixed(0)} m, avisou a ${avisou.toFixed(0)} m, v ${v0.toFixed(1)} m/s, freou ${M.freou.toFixed(2)} s, pegou ${M.pegos.map(p => p.m).join(', ')}`);
+    t.diagnostic(`${semente}: montou a ${d0.toFixed(0)} m, avisou a ${avisou.toFixed(0)} m, v ${v0.toFixed(1)} m/s, freou ${M.freou.toFixed(2)} s, pegou ${M.pegos.map(p => p.m).join(', ')} | na faixa ${M.faixa.map(f => `${f.tipo} ×${f.porte.toFixed(2)}`).join(', ')}`);
     assert.equal(ev.fim, 'ganhou'); assert.equal(M.freou, 0, 'teve de frear');
     assert.ok(M.pegos.length >= 2, 'o prêmio não chegou');
+    noVolante(M.faixa, 2);
   }
 });
 
@@ -94,12 +111,13 @@ test('bloqueio: pelo acostamento passa livre e sem prêmio; a pé, sem inimigo, 
 test('carga em fuga: alcançável pelo veículo mais lento, nunca obriga a frear, três caixas pegas passando por cima', async t => {
   for (const [kmh, semente, sentido] of [[72, 424242, 1], [118, 777, 1], [84, 1, -1]]) {
     const M = await volante(semente, { kmh, sentido }); M.ate(6);
-    const ev = abrir(M, 'fuga'); assert.ok(ev, 'não abriu'); M.pegos.length = 0;
+    const ev = abrir(M, 'fuga'); assert.ok(ev, 'não abriu'); M.pegos.length = 0; M.faixa.length = 0;
     let vaoMin = 1e9, nasceu = null;
     M.ate(120, () => { if (ev.fase === 'fugindo' || ev.fase === 'embora') { nasceu = nasceu || ev.u - ev.eu; vaoMin = Math.min(vaoMin, ev.u - ev.eu); } return ev.fim; });
-    t.diagnostic(`${kmh} km/h: nasceu a ${nasceu && nasceu.toFixed(0)} m, vão mínimo ${vaoMin.toFixed(1)} m, freou ${M.freou.toFixed(2)} s (pior ${M.freioPior.toFixed(1)} m/s²), ${ev.cargas} caixas em ${ev.t.toFixed(0)} s, pegou ${M.pegos.map(p => p.m).join(', ')}`);
+    t.diagnostic(`${kmh} km/h: nasceu a ${nasceu && nasceu.toFixed(0)} m, vão mínimo ${vaoMin.toFixed(1)} m, freou ${M.freou.toFixed(2)} s (pior ${M.freioPior.toFixed(1)} m/s²), ${ev.cargas} caixas em ${ev.t.toFixed(0)} s, pegou ${M.pegos.map(p => p.m).join(', ')} | na faixa ${M.faixa.map(f => `${f.tipo} ×${f.porte.toFixed(2)}`).join(', ')}`);
     assert.equal(ev.cargas, 3); assert.equal(ev.fim, 'ganhou'); assert.equal(M.freou, 0, 'o caminhão obrigou a frear');
     assert.ok(nasceu > 100 && vaoMin > 6, 'colou no para-choque'); assert.ok(M.pegos.length >= 3, 'caixa que caiu e não deu para pegar');
+    noVolante(M.faixa, 3);
   }
 });
 
