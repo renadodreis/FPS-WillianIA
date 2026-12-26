@@ -49,3 +49,63 @@ export function continuarRelevo(g, { lado, segs, heightAt }) {
   g.setIndex(tri);
   return n * n;
 }
+
+/* ================================================================
+   A PAREDE INVISÍVEL TEM DE SE EXPLICAR. O jogador para a 0,49 × WORLD_SIZE do
+   centro (539 m) com relevo e capim do outro lado: sem aviso, parecia o jogo
+   travado. Quem encosta nela lê um aviso curto (no máximo um a cada INTERVALO s)
+   e vê uma faixa zebrada no chão, logo depois do limite. A faixa é UMA malha,
+   montada no boot (o prewarm a compila junto com o resto), sem sombra, e só
+   aparece a menos de PERTO m da borda.
+   ================================================================ */
+export const LIMITE = 0.49;
+export const AVISO_DA_BORDA = 'LIMITE DO MAPA — a área de jogo acaba aqui';
+const PERTO = 90, INTERVALO = 6, FAIXA = { de: 0.25, ate: 0.85, passo: 1.25, traco: 2.5, sobe: 0.07 };
+
+/* a faixa dos quatro lados, colada no relevo (heightAt é a altura exata da malha desenhada) */
+export function faixaDaBorda(THREE, { lado, segs, heightAt }) {
+  const lim = lado * LIMITE, pos = [], cor = [], idx = [];
+  const VERM = [0.78, 0.1, 0.08], BRANCO = [0.92, 0.9, 0.85];
+  for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    /* os cortes caem onde o chão dobra: nas linhas da grade do relevo e nas duas diagonais possíveis da célula
+       (a faixa no meio de um triângulo é plana como ele); o traço da zebra segue a grade */
+    const fim = lim + FAIXA.ate, e = lado / segs, X = lim + (FAIXA.de + FAIXA.ate) / 2, fx = ((X + lado / 2) / e) % 1, cortes = [-fim, fim];
+    for (let u = Math.ceil((lado / 2 - fim) / FAIXA.traco) * FAIXA.traco - lado / 2; u < fim; u += FAIXA.traco) if (u > -fim) cortes.push(u);
+    for (let u = Math.floor((lado / 2 - fim) / e) * e - lado / 2; u < fim; u += e) for (const f of [fx, 1 - fx]) if (u + f * e > -fim && u + f * e < fim) cortes.push(u + f * e);
+    cortes.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < cortes.length; k++) {
+      const s = cortes[k], s1 = cortes[k + 1]; if (s1 - s < 1e-4) continue;
+      const c = Math.floor(((s + s1) / 2 + lado / 2) / FAIXA.traco) % 2 ? BRANCO : VERM, b = pos.length / 3;
+      for (const [u, w] of [[s, FAIXA.de], [s, FAIXA.ate], [s1, FAIXA.de], [s1, FAIXA.ate]]) {
+        const d = lim + w, x = ex ? ex * d : u, z = ez ? ez * d : u;
+        pos.push(x, heightAt(x, z) + FAIXA.sobe, z); cor.push(...c);
+      }
+      idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cor, 3));
+  g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  m.name = 'bordaFaixa'; m.visible = false; m.castShadow = m.receiveShadow = false; m.matrixAutoUpdate = false;
+  return m;
+}
+
+/* quanto falta até o limite (0 = encostado) */
+export const ateABorda = (p, lado) => lado * LIMITE - Math.max(Math.abs(p.x), Math.abs(p.z));
+
+/* uma vez por quadro, depois do limite aplicado: liga a faixa por perto e diz se é hora do aviso */
+export function criarAvisoDaBorda({ lado, faixa = null }) {
+  let ultimo = -Infinity;
+  return {
+    update(p, agora) {
+      const d = ateABorda(p, lado);
+      if (faixa) faixa.visible = d < PERTO;
+      if (d > 0.05 || agora - ultimo < INTERVALO) return false;
+      ultimo = agora;
+      return true;
+    },
+    recomecar() { ultimo = -Infinity; if (faixa) faixa.visible = false; },
+  };
+}
