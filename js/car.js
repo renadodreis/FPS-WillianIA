@@ -25,7 +25,7 @@ export function volanteAnalogico(px, py) {
 
 export function createCar(deps) {
   const { getMove = () => null, damp, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
-    surfaceAt = null, molhado = () => 0 } = deps;
+    surfaceAt = null, molhado = () => 0, nivelDaAgua = -Infinity, avisar = () => {} } = deps;
   const Pisos = criarPisos({ surfaceAt, cidade: pisoDaRoda });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
@@ -617,6 +617,7 @@ export function createCar(deps) {
       if (v.destruido) continue; // explodiu: fora do mundo (js/veiculos.js)
       const hasDriver = state.driving && v === cur;
       const driven = hasDriver && !state.paused;
+      afogar(v, hasDriver);
       v.din.dirigido = driven;
       const remoteActive = !!(v.remoteHint && v.remoteHint.ttl > 0);
       if (hasDriver || remoteActive) {
@@ -763,6 +764,15 @@ export function createCar(deps) {
     if (state.driving) ui.speedVal.textContent = Math.round(kmh);
   }
 
+  /* DEBAIXO D'ÁGUA O MOTOR MORRE (js/fisicacarro.js lê `afogado`): com a lâmina d'água acima do
+     centro do chassi — o motor está ali — ele para de puxar, e volta quando o carro sai. Antes o
+     carro andava no fundo do lago como na estrada */
+  const AFOGA_M = 0.1;
+  function afogar(v, dirigindo) {
+    const af = v.chassisBody.position.y < nivelDaAgua + AFOGA_M;
+    if (af && !v.afogado && dirigindo) avisar('Motor afogado', 1600);
+    v.afogado = af;
+  }
   function speedKmh() { return cur.chassisBody.velocity.length() * 3.6; }
   /* `soLivre`: pula o carro em que outro jogador já está. É o que os convites
      de ENTRAR leem; sem isso o convite boiava em cima de quem estava dirigindo */

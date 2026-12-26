@@ -70,7 +70,7 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
   const cmd = { gas: 0, freio: 0, mao: false, re: false };
   const tele = {
     marcha: 1, rpm: 0.15, trocando: 0, gas: 0, freio: 0, deslize: 0, giraEmFalso: 0, solto: 0, chao: 0, rodas: roda,
-    ax: 0, ay: 0, az: 0, piso: PISOS.terra, batente: 0, pouso: 0, batida: 0, trocou: 0, vf: 0, vl: 0, deriva: 0,
+    ax: 0, ay: 0, az: 0, piso: PISOS.terra, batente: 0, pouso: 0, batida: 0, trocou: 0, vf: 0, vl: 0, deriva: 0, desvirou: 0,
   };
   const F = new CANNON.Vec3(), R = new CANNON.Vec3(), L = new CANNON.Vec3(), VP = new CANNON.Vec3(), va = new CANNON.Vec3(), eixo = new CANNON.Vec3();
   let noAr = 0, dirigido = false, embreagem = 0;
@@ -93,7 +93,7 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
     tele.rpm += (livre - tele.rpm) * (1 - Math.exp(-dt * (solto ? 9 : 22)));
     embreagem = solto ? 0 : 1;
     if (solto) return 0;
-    if (cmd.gas > 0 && !v.semMotor) {
+    if (cmd.gas > 0 && !v.semMotor && !v.afogado) {
       // o torque cheio vem no meio da faixa; no corte ele some
       const giro = clamp(x, 0, 1.1), torque = giro > 1 ? Math.max(0, 1 - (giro - 1) * 14) : 0.86 + 0.34 * Math.sin(Math.PI * Math.min(1, 0.25 + giro * 0.62));
       const fim = clamp((vmax - Math.abs(tele.vf)) / 1.2, 0, 1);
@@ -291,8 +291,28 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
     }
   }
 
+  /* VIRADO, DESVIRA. De lado ou de rodas para cima, parado, com o motorista dentro: 1,5 s depois
+     o carro volta de pé no mesmo lugar e no mesmo rumo, meio metro acima (cai nas rodas). Antes não
+     havia saída: o jogador descia e ia a pé. [INFERÊNCIA, sem lastro conferido nesta rodada] jogos
+     de veículo arcade endireitam o carro capotado; 1,5 s e o limiar de ~70° (o "em pé" passa de
+     0,35) são escolha daqui, pelo aceite do dono (≤ 2 s). */
+  const DESVIRA_S = 1.5, DESVIRA_EM_PE = 0.35, DESVIRA_PARADO = 2;
+  let virado = 0;
+  function desvirar(dt) {
+    b.vectorToWorldFrame(eixo.set(0, 1, 0), R);
+    if (R.y > DESVIRA_EM_PE || b.velocity.length() > DESVIRA_PARADO || b.angularVelocity.length() > DESVIRA_PARADO) { virado = 0; return; }
+    virado += dt;
+    if (virado < DESVIRA_S) return;
+    virado = 0;
+    b.vectorToWorldFrame(eixo.set(1, 0, 0), F);
+    b.quaternion.setFromAxisAngle(eixo.set(0, 1, 0), Math.atan2(-F.z, F.x));   // o rumo do nariz, nivelado
+    b.position.y += 0.5;
+    b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+    tele.desvirou++;
+  }
   function passo(dt) {
     if (!dirigido) { fabrica(dt); return; }
+    desvirar(dt);
     b.vectorToWorldFrame(eixo.set(1, 0, 0), F); tele.vf = b.velocity.dot(F);
     b.vectorToWorldFrame(eixo.set(0, 0, 1), F); tele.vl = b.velocity.dot(F);
     tele.deriva = Math.hypot(tele.vf, tele.vl) > 3 ? Math.atan2(tele.vl, Math.abs(tele.vf)) : 0;
