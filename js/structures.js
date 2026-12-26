@@ -830,7 +830,9 @@ function criarEstruturas(deps, noSeed) {
      escolhe o nível pela câmera que desenha, também no headset), sem sombra. O emissivo é mais
      fraco e quente que o do interior da Torre (que deixava a madeira escura azulada); o
      programa é o mesmo, então nada compila quando a loja aparece */
-  const RECHEIO_M = 70;
+  /* 50 m, não 70: as quatro lojas ficam a 37–59 m do meio da praça, e a 70 m todas pagavam
+     comando dali; a 50 m são no máximo duas. O nome e o toldo são casca e se leem de qualquer distância */
+  const RECHEIO_M = 50;
   const recheioMat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04,
     emissive: 0x2a241c, emissiveIntensity: 1.0 }));
   const recheiosVisiveis = recheiosDasLojas.map(({ loja, geos }) => {
@@ -841,7 +843,7 @@ function criarEstruturas(deps, noSeed) {
     lod.name = 'loja-' + loja.nome;
     lod.position.set(loja.centro.x, loja.centro.y, loja.centro.z);
     lod.addLevel(mesh, 0);
-    lod.addLevel(new THREE.Object3D(), RECHEIO_M);
+    lod.addLevel(new THREE.Object3D(), RECHEIO_M, 0.1);   // histerese: quem para na borda não vê piscar
     scene.add(lod);
     return lod;
   });
