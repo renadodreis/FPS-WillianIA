@@ -152,7 +152,10 @@ puxar uma alavanca ou sair do carro. Agora usou, apagou.
   mais nada na hora (eram 189 programas e 23 texturas, com quadro de até 83 ms; o pior
   agora é de 17 ms). Do JOGAR à queda da cidade, no solo e na partida online, também
   não. No ar. Quem clica em VR nos 2 primeiros segundos ainda espera como antes. Medido
-  no headset simulado; no Quest de verdade, não.
+  no headset simulado; no Quest de verdade, não. Os 6 s valem para o processador deste
+  PC. Com ele 4 vezes mais lento (simulado), entrar com 6 a 12 s de menu prende um quadro
+  de 0,2 s (era 1,1 s), e só com 20 s não prepara nada na hora. Dar mais tempo por quadro
+  ao preparo não encurta isso e deixa o menu mais lento (medido).
 
 **Sobras pequenas consertadas**
 - Os bichos saem da frente dos caminhões do comboio.
