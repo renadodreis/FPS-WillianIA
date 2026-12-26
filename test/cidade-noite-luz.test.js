@@ -58,11 +58,13 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
         return [1, 2.5].map(d => ({ idx: i.idx, d, ...chao(i.bx - C.x + nx * (m + d), i.bz - C.z + nz * (m + d)) }));
       });
       hora(0.5); const dia = postes();
-      hora(0.95); const noite = eixo(), soPostes = postes(), naBeira = postes(beira), chegada = entradas(), lojas = postes(vitrines);
+      // o saguão da Torre é de vidro e aceso: o chão da praça a 1,5 e a 4 m de cada uma das quatro fachadas
+      const praca = () => [[0, 1], [0, -1], [1, 0], [-1, 0]].flatMap(([a, b]) => [1.5, 4].map(d => ({ lado: `${a},${b}`, d, ...chao(a * (9 + d) + b * 5, b * (9 + d) + a * 5) })));
+      hora(0.95); const noite = eixo(), soPostes = postes(), naBeira = postes(beira), chegada = entradas(), lojas = postes(vitrines), daTorre = postes(praca);
       S.city.destroy(); hora(0.95); const caida = eixo(), semPoste = entradas();
       S.city.restore(); hora(0.95); const volta = eixo();
       alvo.dispose();
-      return { dia, noite, soPostes, naBeira, caida, volta, chegada, semPoste, uniforms, lojas };
+      return { dia, noite, soPostes, naBeira, caida, volta, chegada, semPoste, uniforms, lojas, daTorre };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -111,6 +113,12 @@ describe('cidade à noite: a luz dos postes no chão', { skip: SKIP }, () => {
     const escuro = r.lojas.filter(p => p.luz < (p.d < 2 ? LIMIAR_VITRINE : LIMIAR_VITRINE / 3));
     assert.deepEqual(escuro, [], 'loja mobiliada sem luz na calçada da frente');
     for (let i = 0; i < r.lojas.length; i += 2) assert.ok(r.lojas[i].luz > r.lojas[i + 1].luz, `lote ${r.lojas[i].idx}: a luz não cai com a distância`);
+  });
+
+  it('o saguão aceso da Torre clareia a praça nos quatro lados, e menos longe do vidro', () => {
+    const escuro = r.daTorre.filter(p => p.luz < (p.d < 2 ? 0.006 : 0.0015));
+    assert.deepEqual(escuro, [], 'praça preta ao lado do saguão aceso');
+    for (let i = 0; i < r.daTorre.length; i += 2) assert.ok(r.daTorre[i].luz > r.daTorre[i + 1].luz, `${r.daTorre[i].lado}: a luz não cai com a distância`);
   });
 
   it('cidade derrubada apaga: a estrada não fica iluminada por poste que caiu', () => {

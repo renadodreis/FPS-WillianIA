@@ -279,6 +279,8 @@ export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento, lojas = [] }, q
     acende(5, x - (nz ? u : 0), x + (nz ? u : 0), z - (nx ? u : 0), z + (nx ? u : 0), [0.8, 0.66, 0.42],
       (r, px, pz) => ((px - x) * nx + (pz - z) * nz > -0.6 ? 0.8 * Math.max(0, 1 - r / 5) ** 2 : 0));
   }
+  // a Torre (18 × 18 no centro): o saguão é de vidro nos quatro lados e fica aceso; sem isto a praça era preta ao pé dele
+  acende(15, -9, 9, -9, 9, [0.92, 0.76, 0.5], (r, x, z) => (Math.max(Math.abs(x), Math.abs(z)) > 8.6 ? 1.15 * Math.max(0, 1 - r / 15) ** 2 : 0));
   const px = new Uint8Array(n * n * 4);
   for (let i = 0; i < n * n; i++) { for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.min(255, Math.round(soma[i * 3 + c] * 200)); px[i * 4 + 3] = 255; }
   const t = new THREE.DataTexture(px, n, n, THREE.RGBAFormat);
