@@ -158,7 +158,7 @@ export function criarVeiculos(deps) {
    `rede` é plugada pelo br-game.js: { bala(item, dano, gun, ponto),
    explosao(item, dano, kind, impacto) }. Com a sala no ar é ela quem
    leva o acerto ao servidor; sem sala, a conta é local. */
-  const api = { rede: null };
+  const api = { rede: null, aoExplodir: null };
   const online = () => !!(api.rede && typeof window !== 'undefined' && window.__BR_active);
 
   /* `arma`: o código (FUZIL, ...) que o projétil carrega, ou o objeto da
@@ -173,6 +173,7 @@ export function criarVeiculos(deps) {
   /* estilhaço de uma explosão local (granada/foguete) nos veículos em volta:
      a mesma queda do dano em jogador, medida até a LATARIA */
   function explosao(p, kind, raioEx, danoMax) {
+    if (api.aoExplodir) api.aoExplodir(p, raioEx, danoMax, kind);   // as bombas do posto (js/posto.js)
     for (const it of itens) {
       if (!it.inteiro) continue;
       const d = VV.distanciaAoVeiculo(p, it.pose, it.tipo);

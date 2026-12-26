@@ -158,7 +158,9 @@ const MONTAR = {
     k.letreiro('PRECOS', 22.9, 4.6, 14.07, 2.7, 3.7); k.letreiro('PRECOS', 22.9, 4.6, 13.53, 2.7, 3.7, true);
     sucata(k, -21, -6, 0x5c6f6a); pilhaDePneus(k, 6.6, -5, 5); pilhaDePneus(k, 6.6, -5.9, 3);
     k.caixa(-26.6, -26.3, 0, 2.1, -13.6, 4, 0xa39c8b); k.caixa(-26.6, 26.6, 0, 2.1, -13.9, -13.6, 0xa39c8b);
-    return { bau: k.mundo(11, -11), loja: k.mundo(14, -7) };
+    // as quatro bombas (js/posto.js: consertar segurando USAR, explodir) e as prateleiras da loja
+    return { bau: k.mundo(11, -11), loja: k.mundo(14, -7), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
+      prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)] };
   },
   /* LANCHONETE: salão comprido de janela corrida, balcão, mesas fixas */
   lanchonete(k) {
