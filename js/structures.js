@@ -322,17 +322,6 @@ function criarEstruturas(deps, noSeed) {
     // telhado pisável: pousar de paraquedas/pular em prédio da cidade funciona
     if (roof) platforms.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h / 2, city: true });
   }
-  /* miolo dos térreos ocos: vai pro cityInteriorMesh (que some junto no
-     evento de destruição). Já houve o bug de o visual da laje vazar pro
-     mesh GLOBAL e ficar flutuando depois do destroy() — não repetir. */
-  const _icc = new THREE.Color();
-  function interiorBox(w, h, d, x, y, z, hex, floor = false) {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    paintGeometry(g, _icc.setHex(hex));
-    cityInteriorGeos.push(g);
-    if (floor) platforms.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h / 2, city: true });
-  }
   function interiorLamp(w, d, x, y, z) { // mesh emissiva própria (luz de teto/placa)
     const g = new THREE.BoxGeometry(w, 0.1, d);
     g.translate(x, y, z);
@@ -450,40 +439,12 @@ function criarEstruturas(deps, noSeed) {
       : trimBox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor));
     /* TÉRREO OCO: 4 lotes viram sala de verdade (js/cityinterior.js; as
        caixas sólidas vêm de js/paredes.js: lote().interior). Paredes vão pro
-       cityGeos (fachada texturizada, vista de fora continua prédio); miolo e
-       luzes vão pro cityInteriorMesh, que some junto no evento de destruição. */
+       cityGeos (fachada texturizada, vista de fora continua prédio); o resto é
+       a loja de cada um (js/mobilia-cidade.js), que some junto no evento. */
     function hollowGroundFloor(L, tint) {
-      const { bx, bz } = L, { plan, paredes, cobertura } = L.interior;
-      for (const s of paredes) cityBox(s, tint, false, bx, bz, 'liso');
-      const loja = LOJAS.find(l => l.idx === L.idx);
-      if (loja) return lojaDoTerreo(L, loja);
-      // SEM laje de piso: o cityInteriorMesh tem auto-iluminação forte
-      // (emissive 0x3b4552 @1.5 — é o que impede a Torre Nexus de ficar
-      // preta à noite), e uma laje grande dentro dele virava um espelho
-      // azul-claro que engolia os caixotes (visto na captura). O chão do
-      // footprint urbano já vem pintado e sem grama por CityLayout.
-      cobertura.forEach((c, i) => {
-        // só o balcão central ganha laje pisável (pular nele pra atirar por
-        // cima do peitoril); os caixotes ficam só como cobertura, pra não
-        // engordar o `platforms` que groundAt varre por frame
-        interiorBox(c.w, c.h, c.d, c.x, c.y, c.z, i === 0 ? 0x4a5561 : 0x7a5c30, i === 0);
-      });
-      for (const lp of plan.lamps)
-        interiorLamp(lp.w, lp.d, bx + lp.x, gy + lp.y, bz + lp.z);
-      // FINDABILITY: placa acesa por cima da porta + jambas de neon. Da rua
-      // a entrada tem que gritar "dá pra entrar aqui" — porta escura no meio
-      // de fachada texturizada some.
-      const sg = plan.sign, horiz = sg.face === 'N' || sg.face === 'S';
-      const nz = sg.face === 'S' ? 1 : sg.face === 'N' ? -1 : 0;
-      const nx = sg.face === 'E' ? 1 : sg.face === 'O' ? -1 : 0;
-      const sx = bx + sg.x + nx * 0.35, sz = bz + sg.z + nz * 0.35;
-      interiorLamp(horiz ? 3.2 : 0.12, horiz ? 0.12 : 3.2, sx, gy + sg.y, sz);
-      for (const k of [-1, 1]) {
-        const jx = sx + (horiz ? k * (CityInterior.INT.DOOR_W / 2 + 0.2) : 0);
-        const jz = sz + (horiz ? 0 : k * (CityInterior.INT.DOOR_W / 2 + 0.2));
-        interiorBox(0.16, CityInterior.INT.DOOR_H, 0.16, jx, gy + CityInterior.INT.DOOR_H / 2, jz, 0x9fe6ff);
-      }
-      poiMarks.push({ x: bx + sg.x + nx * 1.2, z: bz + sg.z + nz * 1.2, color: 0x9fe6ff, kind: 'interior' });
+      const { bx, bz } = L;
+      for (const s of L.interior.paredes) cityBox(s, tint, false, bx, bz, 'liso');
+      lojaDoTerreo(L, LOJAS.find(l => l.idx === L.idx));
     }
 
     /* LOJA (js/mobilia-cidade.js): as coberturas viram balcão, engradado, freezer; a casca
