@@ -22,7 +22,7 @@ let THREE, U;
 before(async () => { THREE = await import('three'); U = await importar('utils.js'); });
 
 /* um plano (ou rampa) sem ninguém: os bichos que não são do caso ficam estacionados longe */
-async function noPlano({ chao = () => 0, inclina = 0, paredes = null, obst = [], estrada = null, carros = [] } = {}) {
+async function noPlano({ chao = () => 0, inclina = 0, paredes = null, obst = [], estrada = null, carros = [], paradas = null } = {}) {
   const { createAnimals } = await importar('animals.js');
   const player = { pos: new THREE.Vector3(9999, 0, 9999), dead: false, crouchT: 0, health: 100, armor: 0 };
   const dano = [], lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
@@ -30,8 +30,8 @@ async function noPlano({ chao = () => 0, inclina = 0, paredes = null, obst = [],
   const A = createAnimals({ clamp: U.clamp, rand: randMeio, TAU: U.TAU, heightAt: chao, slopeAt: () => inclina, WATER_LEVEL: -50,
     CITY: { x: 9999, z: 9999 }, scene: new THREE.Scene(), csmMat: m => m, addScore() {}, player, playerDamage: d => dano.push(d),
     extraTargets: [], Pickups: { spawn() {} }, Structures: S, obstaclesNear: () => obst, SFX: null, state: { flying: false },
-    estrada, lastShotInfo, carros });
-  A.todos.forEach((a, i) => { a.group.position.set(-6000 + i * 40, 0, -6000); a.alive = false; a.deadT = 1e9; a.voltaEm = 1e12; });
+    estrada, lastShotInfo, carros, paradas });
+  A.todos.forEach((a, i) => { if (a.bando) return; a.group.position.set(-6000 + i * 40, 0, -6000); a.alive = false; a.deadT = 1e9; a.voltaEm = 1e12; });
   let t = 0;
   const viver = (a, x, z, yaw = 0) => { a.alive = true; a.deadT = 0; a.hp = a.E.vida; a.group.position.set(x, chao(x, z), z); a.yaw = yaw; a.pausa = 0; return a; };
   const rodar = (s, cada) => { for (let i = 0, n = Math.round(s / DT); i < n; i++) { t += DT; A.update(DT, t); if (cada && cada(t) === false) return; } };
@@ -85,6 +85,24 @@ function apoios(quadros, n) {
     }
   }
   return out;
+}
+
+/* para onde a cabeça desenhada aponta: do osso da cabeça (o pescoço) ao vértice dela mais à frente no repouso
+   (o focinho). Devolve o ângulo, no chão, entre isso e a direção até (x, z) */
+function focinho(a) {
+  const malha = []; a.group.traverse(o => { if (o.isSkinnedMesh) malha.push(o); });
+  const m = malha[0] || (a.bando && a.bando.meshes[0]), si = m.geometry.attributes.skinIndex, pos = m.geometry.attributes.position, b = m.skeleton.bones.indexOf(a.cabeca);
+  let melhor = -1, mx = -Infinity;
+  for (let i = 0; i < pos.count; i++) if (si.getX(i) === b) { const v = m.skeleton.boneInverses[b] ? new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(m.bindMatrix).applyMatrix4(m.skeleton.boneInverses[b]) : null; if (v && v.x > mx) { mx = v.x; melhor = i; } }
+  return { m, i: melhor };
+}
+function anguloDoFocinho(a, F, x, z) {
+  a.group.updateMatrixWorld(true);
+  if (a.bando) a.bando.grupo.updateMatrixWorld(true);
+  F.m.skeleton.update();
+  const pe = F.m.getVertexPosition(F.i, _v()).applyMatrix4(F.m.matrixWorld), colo = a.cabeca.getWorldPosition(_v());
+  const d = Math.atan2(pe.x - colo.x, pe.z - colo.z) - Math.atan2(x - colo.x, z - colo.z);
+  return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
 }
 
 describe('Passada: o pé desenhado fica parado no chão', () => {
@@ -282,6 +300,57 @@ describe('Parede: o desenho do bicho não entra nela', () => {
     }
     assert.ok(perto < 0.6, `cenário: o lobo não chegou na parede (ficou a ${perto.toFixed(2)} m)`);
     assert.ok(pior < 0.02, `o desenho do lobo entrou ${(pior * 100).toFixed(1)} cm na parede`);
+  });
+});
+
+describe('Olhar e voltar', () => {
+  it('o cervo em alerta vira a cabeça desenhada para quem aparece', async () => {
+    const P = await noPlano();
+    const a = P.viver(P.A.todos.find(b => b.especie === 'cervo'), 0, 0, 0);       // olhando para +Z
+    const F = focinho(a);
+    P.rodar(1);
+    const antes = anguloDoFocinho(a, F, 25, 0);
+    P.player.pos.set(25, 0, 0);                                                     // de lado, a 25 m: vê, não foge
+    P.rodar(2.5);
+    const depois = anguloDoFocinho(a, F, 25, 0);
+    assert.ok(antes > 1.2, `cenário: antes de ele aparecer o focinho já apontava para lá (${antes.toFixed(2)} rad)`);
+    assert.ok(depois < 0.3, `o cervo não olhou: o focinho aponta a ${depois.toFixed(2)} rad do jogador`);
+    assert.ok(Math.hypot(a.group.position.x, a.group.position.z) < 3, 'cenário: ele fugiu em vez de encarar');
+  });
+
+  it('o vira-lata late de longe, olhando para quem chega, e não deixa chegar perto', async () => {
+    const P = await noPlano({ paradas: [{ tipo: 'posto', x: 0, z: 0, y: 0, hx: 10, hz: 10 }] });
+    const c = P.A.miudos.find(b => b.especie === 'cachorro');
+    assert.ok(c, 'cenário: a parada não ganhou cachorro');
+    c.bravo = false;
+    const F = focinho(c), p = c.group.position, x0 = p.x + 15, z0 = p.z;
+    P.player.pos.set(x0, 0, z0);
+    P.rodar(1);
+    let perto = Infinity, olhou = 0, n = 0;
+    /* o jogador anda até onde o cão estava, a 1,3 m/s */
+    const alvo = { x: p.x, z: p.z };
+    P.rodar(11, () => {
+      const P2 = P.player.pos, dx = alvo.x - P2.x, dz = alvo.z - P2.z, d = Math.hypot(dx, dz);
+      if (d > 0.5) { P2.x += dx / d * 1.3 * DT; P2.z += dz / d * 1.3 * DT; }
+      const e = Math.hypot(P2.x - c.group.position.x, P2.z - c.group.position.z);
+      perto = Math.min(perto, e);
+      if (e < 12) { n++; if (anguloDoFocinho(c, F, P2.x, P2.z) < 0.45) olhou++; }
+    });
+    assert.ok(perto > 2.5, `o vira-lata deixou chegar a ${perto.toFixed(2)} m`);
+    assert.ok(olhou / n > 0.7, `o vira-lata olhou para quem chegava em só ${(100 * olhou / n).toFixed(0)} % dos quadros a menos de 12 m`);
+  });
+
+  it('o morto volta longe e fora da vista: no plano sem nada que tape, a mais de 320 m', async () => {
+    const P = await noPlano();
+    const a = P.viver(P.A.todos.find(b => b.especie === 'cervo'), 40, 0, 0);
+    P.player.pos.set(0, 0, 0);
+    P.rodar(0.2);
+    a.damage(999, a.group.position, new THREE.Vector3(1, 0, 0), false);
+    let voltou = null;
+    P.rodar(130, t => { if (a.alive) { voltou = { t, d: Math.hypot(a.group.position.x, a.group.position.z) }; return false; } });
+    assert.ok(voltou, 'não voltou em 130 s');
+    assert.ok(voltou.d > 320, `voltou a ${voltou.d.toFixed(0)} m de quem está no plano aberto`);
+    assert.ok(voltou.t > 60, `voltou cedo, aos ${voltou.t.toFixed(0)} s`);
   });
 });
 
