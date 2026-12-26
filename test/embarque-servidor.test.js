@@ -84,6 +84,23 @@ describe('embarcar no servidor: desnível e visada', () => {
     assert.ok(de(b.init.id).some(u => u.heli), 'quem estava ao lado no terraço não virou piloto');
   });
 
+  /* o rastro a pé vale 1,5 s. Com a rede parada mais que isso bem no embarque, o primeiro pacote já
+     chega voando e nenhum lugar a pé valia: o piloto nunca virava piloto, e os outros o viam a pé no ar */
+  it('helicóptero: 2 s sem rede na hora de embarcar não tiram o piloto; do 10º andar continua não', async t => {
+    const { clientes: [a, b, c], plan } = await partida(t);
+    const [hx, hy, hz] = plan.veiculos.find(v => v.v === 'heli').pos, terraco = hy - 0.05;
+    const andar10 = W.piso(hx + 2, hz + 2, terraco - 1), ups = [];
+    c.s.on('playerUpdate', u => ups.push(u));
+    await Promise.all([manda(a, 8, { pos: [hx + 2, andar10, hz + 2] }), manda(b, 8, { pos: [hx + 2, terraco, hz + 2] })]);
+    await sleep(2000);
+    await manda(a, 6, { pos: [hx, hy + 0.5, hz], heli: true });
+    await manda(b, 6, { pos: [hx, hy + 0.5, hz], heli: true });
+    await sleep(200);
+    const voando = id => ups.filter(u => u.id === id).slice(-6).map(u => u.heli);
+    assert.deepEqual(voando(a.init.id), Array(6).fill(false), 'quem estava no 10º andar virou piloto através da laje');
+    assert.ok(voando(b.init.id).some(Boolean), 'quem estava ao lado no terraço perdeu o helicóptero pela rede');
+  });
+
   it('carro: de dentro do prédio, com a parede no meio, não embarca; do lado de fora, sim', async t => {
     const { clientes: [a, b], plan } = await partida(t);
     /* A leva um esportivo da rua até encostar no prédio oco (em que se entra) mais perto e o larga */

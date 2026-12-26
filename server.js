@@ -1150,6 +1150,7 @@ function anotarRastro(p, pos, now, aPe = true) {
   const r = p.rastro || (p.rastro = Array.from({ length: 32 }, () => [0, 0, 0, -Infinity, false]));   // 1,6 s a 20 por segundo
   const q = r[p.rastroI = ((p.rastroI | 0) + 1) % r.length];
   q[0] = pos[0]; q[1] = pos[1]; q[2] = pos[2]; q[3] = now; q[4] = aPe;   // a pé (fora de veículo, nave e queda)
+  if (aPe) p.ultimoAPe = pos;
 }
 /* EMBARCAR, a regra do cliente (js/saida-veiculo.js `alcancaVeiculo`): o pé a até 2,2 m do piso do
    veículo e a visada do peito à lataria. De onde o jogador está ou esteve A PÉ no último segundo e
@@ -1168,7 +1169,8 @@ function embarcaDaqui(p, veh, agoraPos = null) {
   };
   if (agoraPos && vale(agoraPos)) return true;
   for (const q of p.rastro || []) if (q[3] >= ate && q[4] && vale(q)) return true;
-  return false;
+  // e o último lugar a pé, tenha a idade que tiver: a rede parada na hora de embarcar envelhecia o rastro inteiro
+  return !!p.ultimoAPe && vale(p.ultimoAPe);
 }
 /* o golem caiu: o baú dele fica fora do corpo, do lado de quem o derrubou */
 function bauDoGolem(p) {
