@@ -377,7 +377,7 @@ function criarEstruturas(deps, noSeed) {
       // (dentro da torre fica por baixo do piso do saguão, js/paredes.js).
       // Segue o relevo 4 cm acima, como a quadra: plana na cota da cidade, ficava até 0,36 m
       // acima do chão em que se anda (oeste, semente 424242) e o relevo a furava em outras
-      const R = CityLayout.PLAZA.r, NA = 64, NR = 23, P = [], N = [], I = [];
+      const R = CityLayout.PLAZA.r, NA = 48, NR = 12, P = [], N = [], I = [];   // anéis de ~2 m: o relevo é plano por triângulo de 5 m
       for (let k = 0; k <= NR; k++) for (let j = 0; j < NA; j++) {
         const r = R * k / NR, a = j / NA * Math.PI * 2, x = cx + r * Math.cos(a), z = cz + r * Math.sin(a);
         P.push(x, heightAt(x, z) + 0.04, z); N.push(0, 1, 0);
