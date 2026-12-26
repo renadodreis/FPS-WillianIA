@@ -967,17 +967,29 @@ const tambor = (r, h, x, y, z, cor, seg = 10) => ({ forma: 'cilindro', r, h, x, 
 const macica = p => Object.assign(p, { corpo: true });
 
 /* as caixas de bala de uma peça de acabamento. Cilindro vira a união de 5
-   caixas DENTRO do círculo (canto ≤ 1,003·r; falta no máximo 7 % do raio,
-   a 20° do eixo): cruz (0,97·r × 0,25·r), dois retângulos (0,87·r × 0,5·r) e
-   o quadrado inscrito. Caixa maior que o desenho é bala parando no ar — o
-   quadrado de lado 1,8·r no poste barrava, na diagonal, a reta que passava
-   2 cm FORA da haste desenhada (a retícula ficava branca com o inimigo à
-   vista, test/reticula-tela.test.js). */
+   caixas: cruz (0,97 × 0,25), dois retângulos (0,87 × 0,5) e o quadrado, com a
+   quina de cada uma no rumo dela EM CIMA do desenho — que não é o círculo: é o
+   prisma de `seg` lados do three (js/structures.js, trimCyl), com a face a
+   r·cos(π/seg) do centro. Caixa maior que o desenho é bala parando no ar: o
+   quadrado de lado 1,8·r no poste barrava a reta 2 cm FORA da haste (a retícula
+   ficava branca com o inimigo à vista, test/reticula-tela.test.js), e no raio do
+   vértice a quina passava 1,78 cm do tronco de 6 lados e 3,7 cm da caixa d'água
+   do telhado. No círculo inscrito nada sobrava, mas faltava a quina do prisma, e
+   a bala passava por ela. Assim falta no máximo 16 % do raio do prisma. */
 export const CILINDRO = [[0.97, 0.25], [0.25, 0.97], [0.87, 0.5], [0.5, 0.87], [Math.SQRT1_2, Math.SQRT1_2]];
+const RUMOS_DO_CILINDRO = CILINDRO.map(([fx, fz]) => Math.atan2(fz, fx));
+/* o raio do prisma de `seg` lados no rumo `a` (contado do +x): o three põe o 1º vértice no +z */
+function raioDoPrisma(r, seg, a) {
+  const s = 2 * Math.PI / seg, d = (((a - Math.PI / 2) % s) + s) % s;
+  return r * Math.cos(Math.PI / seg) / Math.cos(d - Math.PI / seg);
+}
 export function caixasDeBala(p) {
   if (p.forma === 'caixa') return [caixaDaPeca(p)];
   const y0 = p.y - p.h / 2, y1 = p.y + p.h / 2;
-  return CILINDRO.map(([fx, fz]) => ({ x0: p.x - p.r * fx, x1: p.x + p.r * fx, y0, y1, z0: p.z - p.r * fz, z1: p.z + p.r * fz }));
+  return RUMOS_DO_CILINDRO.map(a => {
+    const q = Math.min(...[a, Math.PI - a, -a, Math.PI + a].map(b => raioDoPrisma(p.r, p.seg, b))), fx = q * Math.cos(a), fz = q * Math.sin(a);
+    return { x0: p.x - fx, x1: p.x + fx, y0, y1, z0: p.z - fz, z1: p.z + fz };
+  });
 }
 
 /* O CHÃO DA CIDADE é o DESENHADO: asfalto (topo a 0,14 m da cota), canteiro (0,13), calçada

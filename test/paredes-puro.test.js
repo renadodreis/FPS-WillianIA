@@ -296,3 +296,49 @@ describe('consulta segmento × caixas (fase 2: visada dos bots)', () => {
       'com a cidade destruída o prédio ainda barrou');
   });
 });
+
+/* o cilindro do acabamento (tronco do canteiro, tubos do poste, hidrante, caixas d'água) é
+   desenhado como um prisma de N lados (js/structures.js, trimCyl: CylinderGeometry do three
+   com o r e o seg da peça). As 5 caixas do CILINDRO cabem no CÍRCULO de raio r: pelo raio do
+   vértice, a quina passava da face do prisma e a bala parava no ar (1,78 cm no tronco de 6
+   lados). Âncora: a malha do three, não a conta de paredes.js. */
+describe('cilindro do acabamento: a caixa de bala cabe no prisma desenhado', () => {
+  it('em 3 600 rumos, nenhuma caixa passa da face, e cobrem 83 % do prisma em todo rumo', async () => {
+    const T = await import('three'), P = await importar('paredes.js'), L = await importar('citylayout.js');
+    const { x: cx, z: cz } = L.CITY_CENTER;
+    const A = P.acabamentoDaCidade({ lotes: L.LOTS.map((l, i) => P.lote(l, i, cx, cz, 0)), cx, cz, gy: 0, towerTopY: 34.25 });
+    const cilindros = [...A.predios.flatMap(pr => pr.pecas), ...A.rua, ...A.pecasDosPostes, ...A.praca, ...A.torre, ...A.topo].filter(p => p.forma === 'cilindro');
+    const formas = new Map();
+    for (const p of cilindros) formas.set(`r${p.r} seg${p.seg}`, p);
+    assert.ok(formas.size >= 5, `cenário: só ${[...formas.keys()].join(', ')}`);
+    const medidas = [];
+    for (const [k, p] of formas) {
+      const g = new T.CylinderGeometry(p.r, p.r, p.h, p.seg), pos = g.attributes.position, poli = [];
+      for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getY(i) - p.h / 2) < 1e-6 && Math.hypot(pos.getX(i), pos.getZ(i)) > 1e-6) poli.push([pos.getX(i), pos.getZ(i)]);
+      // o anel de cima repete o 1º vértice no fim (costura do UV): o polígono são os seg primeiros
+      const anel = poli.slice(0, p.seg);
+      const raioDoPrisma = (dx, dz) => {
+        let m = Infinity;
+        for (let i = 0; i < anel.length; i++) {
+          const [x1, z1] = anel[i], [x2, z2] = anel[(i + 1) % anel.length], ex = x2 - x1, ez = z2 - z1, den = dx * ez - dz * ex;
+          if (Math.abs(den) < 1e-12) continue;
+          const t = (x1 * ez - z1 * ex) / den, u = (x1 * dz - z1 * dx) / den;
+          if (t > 0 && u >= -1e-9 && u <= 1 + 1e-9) m = Math.min(m, t);
+        }
+        return m;
+      };
+      const caixas = P.caixasDeBala({ ...p, x: 0, z: 0 });
+      const raioDasCaixas = (dx, dz) => Math.max(...caixas.map(b => Math.min(dx ? Math.max(b.x0 / dx, b.x1 / dx) : Infinity, dz ? Math.max(b.z0 / dz, b.z1 / dz) : Infinity)));
+      /* cobre: o menor raio das caixas contra o do prisma. As 5 caixas dão 0,838 (10 lados) a 0,90 (8);
+         no círculo inscrito davam 0,748 no tronco de 6 lados, e a bala passava pela quina dele */
+      let sobra = -Infinity, cobre = Infinity;
+      for (let i = 0; i < 3600; i++) {
+        const a = i / 3600 * 2 * Math.PI, dx = Math.cos(a), dz = Math.sin(a), rc = raioDasCaixas(dx, dz);
+        sobra = Math.max(sobra, rc - raioDoPrisma(dx, dz)); cobre = Math.min(cobre, rc / raioDoPrisma(dx, dz));
+      }
+      medidas.push({ k, sobra_mm: +(sobra * 1000).toFixed(2), cobre: +cobre.toFixed(3) });
+    }
+    assert.ok(medidas.every(m => m.sobra_mm <= 0.05), `a caixa passa do desenho: ${JSON.stringify(medidas.filter(m => m.sobra_mm > 0.05))}`);
+    assert.ok(medidas.every(m => m.cobre >= 0.83), `a caixa ficou pequena demais: ${JSON.stringify(medidas.filter(m => m.cobre < 0.83))}`);
+  });
+});
