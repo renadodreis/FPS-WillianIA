@@ -5,7 +5,8 @@
    no gatilho e sai quando ela fica pronta.
    Aceite da frente: a cadência medida bate com o número da arma a 30, 60, 72
    e 120 quadros (erro ≤ 1 %), nunca mais de 12 tiros em 1 s; o DMR apertado
-   a cada 0,38 s dispara 10 de 10 (eram 7); um aperto, no máximo um tiro.
+   0,02 a 0,14 s antes da hora dispara 10 de 10 (5 de 10 sem guardar, a 60 FPS); um aperto,
+   no máximo um tiro.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');
@@ -146,5 +147,19 @@ describe('papel de cada arma: queda com a distância', () => {
     assert.equal(ttk('ESCOPETA "TROVÃO"', 12), 0, 'a TROVÃO mata de um tiro até 12 m');
     assert.equal(H.danoNaDistancia(arma('DMR'), 200), arma('DMR').dmg);
     assert.equal(H.danoNaDistancia(arma('SNIPER'), 200), arma('SNIPER').dmg);
+  });
+});
+
+describe('foguetes da caixa da torre', () => {
+  it('no solo a bazuca chega com 12 (pente + reserva); no BR o baú da torre dá 6 e a morte não solta mais que o teto', async () => {
+    const W = await importar('weapons.js'), baz = arma('BAZUCA');
+    assert.equal(baz.magSize + baz.reserveStart, W.FOGUETES_DA_CAIXA.solo);
+    const fonte = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'server.js'), 'utf8');
+    const torre = /torre: \[\{ type: 'weapon', rarity: 'lendário', weapon: 3, ammo: (\d+) \}/.exec(fonte);
+    assert.ok(torre, 'o baú fixo da torre mudou de forma no server.js');
+    assert.equal(+torre[1], W.FOGUETES_DA_CAIXA.br, 'o baú da torre no BR não dá o número da frente ARMAS');
+    const teto = /const DROP_WEAPON_AMMO = \[([^\]]+)\]/.exec(fonte)[1].split(',').map(Number)[3];
+    const lendario = +/\{ rarity: 'lendário', weapon: 3, ammo: (\d+) \}/.exec(fonte)[1];
+    assert.ok(teto >= W.FOGUETES_DA_CAIXA.br + 2 * lendario && teto <= 2 * W.FOGUETES_DA_CAIXA.br, `teto do loot de morte ${teto}`);
   });
 });
