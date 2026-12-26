@@ -59,6 +59,7 @@ import { favelaDoRelevo } from './favela.js';
 import { paradasDe, moveisDe } from './paradas.js';
 import { pegadasDoMundo, criarChaoLimpo, disco } from './chaolimpo.js';
 import { telhadosDoCampo } from './telhados.js';
+import { sitioDoDisco, CASCO } from './navecaida.js';
 
 const TAU = Math.PI * 2;
 
@@ -602,7 +603,9 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   // o poste da rede fica além da faixa livre da pista: em 1 de 4 sementes uma
   // árvore nascia em volta dele. Só a vegetação de porte foge; o capim no pé fica
   const postes = moveis ? moveis.circulos.filter(c => c.y1 - c.y0 > 3).map(c => disco('poste', c.x, c.z, c.r)) : [];
-  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista, favela: morro }), chao = criarChaoLimpo(pegadas.concat(postes));
+  // e o casco do disco caído (js/navecaida.js): cacto saía pela lataria
+  const nave = sitioDoDisco({ worldSeed: semente, heightAt, biomeAt, WATER_LEVEL, CITY, VOLCANO, sitios: construcoes });
+  const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista, favela: morro }), chao = criarChaoLimpo(pegadas.concat(postes, disco('disco voador', nave.x, nave.z, CASCO.r)));
   const arvores = planejarArvores({ rng: rngs.arvores || rngArvores(semente), heightAt, slopeAt, biomeAt, noise,
     sitios: construcoes.concat(pois.sitios), exclui, chao, WORLD_SIZE, TREE_COUNT });
   const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, chao, WORLD_SIZE, ROCK_COUNT });

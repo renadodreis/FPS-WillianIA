@@ -121,3 +121,26 @@ describe('o servidor conhece o topo do disco', () => {
     }
   });
 });
+
+/* NADA NASCE ATRAVESSADO NO CASCO: o disco virou sólido, e a vegetação não sabia dele (na semente do solo um cacto
+   saía pela lataria). A régua é o círculo do casco desenhado. */
+describe('vegetação e disco', () => {
+  it('em 24 sementes: nenhuma árvore, pedra ou cacto dentro do casco', async () => {
+    const Bots = require('../scripts/bots.js'), N = await import('../js/navecaida.js');
+    const dentro = [];
+    let perto = 0;
+    for (let k = 0; k < 24; k++) {
+      const s = k ? 1000 + k * 7919 : 424242, t = await Bots.createBotTerrain(s), { mundo } = await Bots.createBotSolids(s, t);
+      const { solidos } = await Bots.createBotObstacles(s, t, mundo.plano);
+      const D = N.sitioDoDisco({ worldSeed: s, heightAt: t.heightAt, biomeAt: t.biomeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, VOLCANO: t.VOLCANO, sitios: mundo.plano.sites });
+      for (const o of solidos) {
+        if (!['tree', 'rock', 'cactus'].includes(o.sourceId)) continue;
+        const d = Math.hypot(o.x - D.x, o.z - D.z);
+        if (d < N.CASCO.r + 20) perto++;
+        if (d < N.CASCO.r) dentro.push(`${s}: ${o.sourceId} a ${d.toFixed(1)} m do meio`);
+      }
+    }
+    assert.ok(perto > 20, `cenário vazio: ${perto} plantas e pedras perto do disco`);
+    assert.deepEqual(dentro, []);
+  });
+});
