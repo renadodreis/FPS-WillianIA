@@ -11,12 +11,14 @@
 
 /* metros para fora de cada volta. Até 54 m ainda nasce capim, na altura exata do relevo: quanto mais perto, mais fina */
 const VOLTAS = [5, 10, 15, 21, 28, 38, 50, 68, 95, 135, 190, 280, 420];
+/* até onde vai a última volta (o plano do lago vai junto: js/water.js) */
+export const ALEM_DA_BORDA = VOLTAS[VOLTAS.length - 1];
 /* nestas a volta nova tem metade dos pontos da de dentro */
 const RALEIA = new Set([21, 68, 190]);
 
 /* `g`: o plano do relevo, já deitado, com (segs + 1)² vértices, que continuam os primeiros e na mesma ordem.
    Devolve quantos são eles; a altura dos de fora já sai pronta */
-export function continuarRelevo(g, { lado, segs, heightAt, WATER_LEVEL }) {
+export function continuarRelevo(g, { lado, segs, heightAt }) {
   const n = segs + 1, meio = lado / 2, pos = Array.from(g.attributes.position.array), tri = Array.from(g.index.array), beira = [];
   for (let i = 0; i < segs; i++) beira.push(i);
   for (let j = 0; j < segs; j++) beira.push(j * n + segs);
@@ -31,8 +33,9 @@ export function continuarRelevo(g, { lado, segs, heightAt, WATER_LEVEL }) {
     for (let k = 0; k < beira.length; k += passo) {
       const x = pos[beira[k] * 3] * e, z = pos[beira[k] * 3 + 2] * e, h = heightAt(x, z);
       nova.push(pos.length / 3);
-      // a água acaba com o mapa: aqui fora o lago encontra a margem
-      pos.push(x, Math.max(solta ? h + (heightAt.antesDaFavela(x, z) - h) * solta : h, WATER_LEVEL + 0.4), z);
+      // o lago segue para fora com o plano da água (js/water.js): erguer o fundo aqui fazia
+      // uma margem reta, em linha com a borda do mapa
+      pos.push(x, solta ? h + (heightAt.antesDaFavela(x, z) - h) * solta : h, z);
     }
     for (let k = 0; k < nova.length; k++) {
       const c = nova[k], q = nova[(k + 1) % nova.length];
