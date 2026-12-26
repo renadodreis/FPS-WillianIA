@@ -115,7 +115,9 @@ async function ensaio({ mao, x, y, ms }) {
   const yaw0 = Q.rigYaw();
   const p0 = Q.pos();
   A.stick(mao, x, y);
-  await A.espera(ms);
+  /* segundos do JOGO: na máquina cheia ele anda devagar, e 2 s de parede davam 1,4 s de giro */
+  const jogo = window.__game.state, t0 = jogo.gameTime, limite = performance.now() + ms * 8;
+  while (jogo.gameTime - t0 < ms / 1000 && performance.now() < limite) await A.espera(8);
   /* regime permanente, ainda com o polegar no analógico */
   const velH = Q.velH();
   const velYaw = Q.velYaw();

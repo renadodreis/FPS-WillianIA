@@ -146,9 +146,11 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
       G.Pickups.spawn({ x: P.x, y: P.y, z: P.z }, 'meat');
       for (let i = 0; i < 40 && !G.inventory.meat; i++) QA.tick(1);
       QA.tick(1);
-      await new Promise(f => setTimeout(f, 350));   // o aviso entra com transição
-      const lidos = ['centerMsg', 'itensGanhos', 'banner'].map(id => document.getElementById(id))
+      /* o aviso entra com transição, que só anda quando a página desenha */
+      const naTela = () => ['centerMsg', 'itensGanhos', 'banner'].map(id => document.getElementById(id))
         .filter(e => e && +getComputedStyle(e).opacity > 0.05 && e.textContent.trim()).map(e => e.textContent.trim());
+      const ate = performance.now() + 2500; let lidos;
+      do { await new Promise(f => setTimeout(f, 50)); lidos = naTela(); } while (!lidos.some(l => /carne/i.test(l)) && performance.now() < ate);
       const out = { carne: G.inventory.meat, lidos, botao: window.TQC.visivel('eat') };
       G.inventory.meat = 0; QA.MP.updateInvHUD(); QA.tick(2);
       return out;

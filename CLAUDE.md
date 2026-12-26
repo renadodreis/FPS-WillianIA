@@ -662,6 +662,36 @@ servidor e bots ao mesmo tempo.
   espera o quadro seguinte e entra ANTES do desenho (`resMudou`, game.js); depois
   dele, a tela piscava preta.
 
+## Mundo mobiliado (lojas, paradas, cabanas, bases, torre, castelo)
+
+- **A lista de pisos mora em CINCO lugares e tem de ser igual**: `js/structures.js`
+  (cliente), `server.js` (`montarSolo`), `scripts/bots.js`,
+  `test/helpers/piso-node.js` e `test/helpers/cidade-node.js`. Piso novo só no
+  cliente: o servidor recusa quem pisa nele e o bot anda por dentro.
+- **O corpo bate se `pés < topo − 0,12` e `pés + altura ≥ base`**
+  (`Structures.collide`, espelhada em `corpoEmSolido` de js/aihelpers.js e em
+  js/passo.js). Na peça: `laje` segura só a bala, `soCorpo` só o corpo, `oculta`
+  é volume que não se desenha. **Móvel segura os dois** (`test/movel-corpo`):
+  313 de 2 796 peças deixavam o jogador andar por dentro. Cadeira e entulho
+  baixo não prendem, de propósito.
+- **Bala só para no que está na tela, também de longe** (`test/recheio-longe`).
+  O móvel é um LOD por lugar que some a 200 m (`RECHEIO_PERTO`; a névoa começa
+  a 210). Encurtar essa distância devolve o tiro que para no ar.
+- **Duas peças nunca terminam no mesmo plano** (`test/faces-coladas`): com cores
+  diferentes, a superfície pisca quando a câmera anda. O espelho do bar piscava
+  inteiro. O revestimento da parede tem 3 cm, e o enfeite pendurado começa a
+  4,5. Fundo demais também é defeito: quatro quadros nunca tinham aparecido,
+  engolidos pela parede.
+- **O olho (1,62 m) não encosta em pano.** A lona da barraca descia até a altura
+  dele, e de dentro se via o pátio através dela. Onde o teto desce, o corpo
+  para antes (`RENTE`, js/base-militar.js), e a lona sobe com o chão.
+- **A chuva pergunta ao telhado desenhado** (`climaDoCampo` e `climaDaCidade`,
+  js/telhados.js; `plantaDoTelhado`, js/cover.js). Caixa em volta de uma planta
+  em L seca o quintal.
+- **Escondido ainda custa.** A varredura de matrizes (js/matrizes.js) visita todo
+  nó da cena: grupo que passa a partida invisível leva `pularEscondido`, e o
+  castelo reserva, que só aparece até o GLB chegar, é 2 malhas (eram 485).
+
 ## Fluxo de trabalho (git flow)
 
 `dev` → `hom` → `prod`. Trabalho novo sai de `dev`; `hom` é o que está em
@@ -695,6 +725,15 @@ mexer no repositório de outra pessoa — só com pedido explícito.
 - **Suíte em paralelo:** `node scripts/run-tests.js --grupos=3` (trava por
   porta, triagem isolada no fim). Com 4 a máquina passou de carga 24 em 12
   núcleos e testes de tempo caíram.
+- **O relógio do teste é o do JOGO** (`state.gameTime`), não o da parede. Na
+  máquina cheia o jogo anda devagar: 2 s de parede deram 1,4 s de giro
+  (−257° onde se esperavam −355°). E o jogo não para enquanto se mede: um aviso
+  dele tomou o lugar do que o teste fotografava, e a granada solta a 3,2 m do
+  baú voou para a bolsa no meio da conta. Cale ou limpe o que está em volta
+  antes de medir. Parar o laço (`renderer.setAnimationLoop(null)`) não serve no
+  celular: sem quadro novo o jogo se pausa e o HUD some.
+- **Suíte isolada com `bwrap --unshare-pid` leva `--proc /proc`:**
+  `proxima-partida` lê a CPU do servidor em `/proc/<pid>/stat`.
 - **Flake ≠ bug.** Testes de browser (puppeteer-core + Chrome/swiftshader) têm
   portas fixas e o boot da página pode passar de 60 s sob carga. Antes de chamar
   uma falha de regressão: re-rode SÓ aquele arquivo isolado 2–3×. O runner exige

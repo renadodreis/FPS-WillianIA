@@ -17,7 +17,8 @@ function instalar() {
   const S = window.__S = {
     alt: 1.65, olha: 0, tronco: 0.012, q: [],
     pose() {
-      const t = performance.now() / 1000, g = S.olha * Math.sin(t * 1.3), b = S.tronco;
+      /* no relógio do JOGO, que é o de quem mede: na máquina cheia ele anda devagar, e o corpo balançava depressa demais para ele */
+      const t = G.state.gameTime, g = S.olha * Math.sin(t * 1.3), b = S.tronco;
       /* o tronco balança `tronco` m; virar a cabeça leva o aparelho em volta do pescoço */
       d.position.set(b * Math.sin(t * 0.8) - 0.1 * Math.sin(g), S.alt + 0.006 * Math.sin(t * 1.7), b * Math.sin(t * 1.1) - 0.1 * (Math.cos(g) - 1));
       d.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2));

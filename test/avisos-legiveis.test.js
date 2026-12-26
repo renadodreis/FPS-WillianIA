@@ -24,12 +24,14 @@ async function contraste(h, aviso) {
   const caixa = await h.play(m => {
     if (!document.getElementById('soAviso')) document.head.appendChild(Object.assign(document.createElement('style'), { id: 'soAviso',
       textContent: 'body > * { visibility: hidden !important; } #banner { visibility: visible !important; transition: none !important; } html, body { background: var(--atras) !important; }' }));
-    window.__game.Tela.limpar(); window.__game.Tela.avisar(m);
+    /* o jogo segue andando (parado, no celular ele se pausa e o HUD some): cala-se o que ele disser durante as quatro fotos,
+       que uma missão cumprida tomava o lugar deste */
+    const T = window.__game.Tela; T.limpar(); T.avisar(m); window.__falas = { banner: T.banner, avisar: T.avisar, centro: T.centro }; T.banner = T.avisar = T.centro = () => {};
     const r = document.getElementById('banner').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
   }, aviso);
   const foto = async (cor, letra) => { await h.play((c, l) => { document.documentElement.style.setProperty('--atras', c); const b = document.getElementById('banner'); b.style.backgroundSize = l ? '' : '0 0, auto'; b.lastElementChild.style.opacity = l ? '' : 0; }, cor, letra); await sleep(120); return sharp(await h.page.screenshot({ clip: caixa })).removeAlpha().raw().toBuffer(); };
   const noPreto = await foto('#000', true), pretoSem = await foto('#000', false), noBranco = await foto('#fff', true), brancoSem = await foto('#fff', false);
-  await h.play(() => { document.getElementById('soAviso').remove(); window.__game.Tela.limpar(); });
+  await h.play(() => { document.getElementById('soAviso').remove(); Object.assign(window.__game.Tela, window.__falas); window.__game.Tela.limpar(); });
   const c = [];
   for (let i = 0; i < noPreto.length; i += 3) {
     if (lum(noPreto, i) < 0.3 || lum(noPreto, i) - lum(pretoSem, i) < 0.25) continue;

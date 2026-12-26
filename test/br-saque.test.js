@@ -23,7 +23,10 @@ const instalar = () => {
     armas: G.arsenal.flatMap((a, i) => (a.locked ? [] : [i])), cartoes: C.length,
     tela: [+$('medCount').textContent, +$('nadeCount').textContent, Math.round((parseFloat($('armorFill').style.width) || 0) / 100 * MP.player.armorMax), $('weaponName').textContent, +($('ammoReserve').textContent.replace(/\D/g, '') || 0)],
     jogo: [G.inventory.medkits, G.inventory.nades, Math.round(MP.player.armor), G.gun.name, G.gun.melee ? 0 : G.gun.reserve] });
-  window.__limpaBolsa = () => { G.inventory.medkits = G.inventory.nades = 0; MP.player.armor = 0; MP.player.health = MP.player.maxHealth; };
+  /* o item solto a menos de 3,4 m voa para a mão em ~0,5 s: sem pegá-lo ANTES, a granada da ruína entrava na conta do baú */
+  window.__limpaBolsa = () => { const P = MP.player.pos;
+    for (const p of G.Pickups.actives()) if (Math.hypot(p.root.position.x - P.x, p.root.position.z - P.z) < 6) G.Pickups.recolher(p, true);
+    G.inventory.medkits = G.inventory.nades = 0; MP.player.armor = 0; MP.player.health = MP.player.maxHealth; };
   /* quantos fachos nascem em (x, z), no desenho que vai para a placa */
   window.__fachoEm = (x, z) => { const f = MP.scene.getObjectByName('fachos-de-loot'), m = f.instanceMatrix.array; let n = 0; for (let i = 0; i < (f.visible ? f.count : 0); i++) if (Math.hypot(m[i * 16 + 12] - x, m[i * 16 + 14] - z) < 0.1) n++; return n; };
   window.__quadro = () => new Promise(r => requestAnimationFrame(r));
