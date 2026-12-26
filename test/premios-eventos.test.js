@@ -37,7 +37,8 @@ describe('Prêmio dos eventos do solo', { skip: !CHROME && 'Chrome não encontra
       /* o evento anda no relógio dele; o jogo, no do navegador */
       W.anda = (s, f) => { for (let i = 0; i < s * 20; i++) { E.update(0.05); if (f && f()) return true; } return !f; };
       W.comeca = tipo => { G.Pickups.recomecar(); E.recomecar(); W.dormir(); let ev = null; for (let i = 0; i < 60 && !ev; i++) ev = E.comecar(tipo); return ev; };
-      W.mata = ev => { for (const e of ev.gente.slice()) e.damage(9999, e.group.position, { x: 1, y: 0, z: 0 }, false); };
+      /* cada morto larga um item dele, onde caiu: pisado a caminho da caixa, entrava na conta do evento (4 granadas em vez de 2) */
+      W.mata = ev => { for (const e of ev.gente.slice()) e.damage(9999, e.group.position, { x: 1, y: 0, z: 0 }, false); G.Pickups.recomecar(); };
       /* anda até o prêmio aparecer, olha o que caiu, pega e fecha a conta */
       W.receber = async (ev, x, z, cenario = {}) => {
         const antes = premios, parou = await W.andar(x, z, 0.3, 9000, () => premios > antes);

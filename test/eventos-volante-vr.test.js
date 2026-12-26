@@ -11,6 +11,9 @@ const { CHROME, bootGame } = require('./helpers/harness.js');
 const { bootEmVR } = require('./helpers/iwer.js');
 
 const COMANDOS = 6;   // o teto dos eventos, por olho (test/eventos-vr.test.js)
+/* a janela tem uns 20 quadros e pode pegar uma passada de sombra a mais que quadros (5,95 numa rodada, 6,05
+   na outra, com 3 + 3 por quadro). Um comando a mais de verdade soma 1 */
+const cabe = c => c.olho >= 1 && c.olho + c.sombra <= COMANDOS + 0.1;
 
 describe('eventos do volante no VR', { skip: !CHROME && 'Chrome não encontrado', timeout: 250000 }, () => {
   let h;
@@ -70,7 +73,7 @@ describe('eventos do volante no VR', { skip: !CHROME && 'Chrome não encontrado'
     for (const x of r.bala) assert.ok(Math.abs(x) < 0.08, `a bala para a ${x} m da tábua`);
     assert.ok(r.quebrou && r.furou && r.freio[0] < r.freio[1] + 1, `a madeira segurou o carro: ${r.freio} m/s² com e sem ela`);
     assert.ok(r.itens >= 3); assert.equal(r.fim, 'ganhou');
-    assert.ok(r.custo.olho >= 1 && r.custo.olho + r.custo.sombra <= COMANDOS, JSON.stringify(r.custo));
+    assert.ok(cabe(r.custo), JSON.stringify(r.custo));
     assert.deepEqual(r.pediu, [], 'compilou no meio da partida');
   });
 
@@ -89,7 +92,7 @@ describe('eventos do volante no VR', { skip: !CHROME && 'Chrome não encontrado'
     t.diagnostic(JSON.stringify(r));
     assert.ok(!r.nada); assert.equal(r.cargas, 3); assert.equal(r.fim, 'ganhou');
     assert.ok(r.vao > 6, `vão de ${r.vao} m`); assert.ok(r.colete >= 100 && r.kits >= 1, 'o prêmio não chegou');
-    assert.ok(r.custo.olho >= 1 && r.custo.olho + r.custo.sombra <= COMANDOS, JSON.stringify(r.custo));
+    assert.ok(cabe(r.custo), JSON.stringify(r.custo));
     assert.deepEqual([r.depois.olho, r.depois.sombra, r.frota], [0, 0, 0]);
     assert.deepEqual(r.pediu, [], 'compilou no meio da partida');
   });

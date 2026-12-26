@@ -160,7 +160,8 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
       const livre = await tenta();
       let forca = true; const laco = () => { if (forca) { M.alarme.ligado = true; requestAnimationFrame(laco); } }; laco();
       await D.trilho(v, s, 1, 18, () => false, 20);
-      const missao = { texto: G.Missions.texto, ...(await tenta(() => /chefe/.test(G.Missions.texto))) };
+      let texto = '';   // o de um quadro em que ela estava na tela: lido solto, caía no quadro em que o morro tinha sossegado
+      const missao = { ...(await tenta(() => { const q = G.Missions.texto, sim = /chefe/.test(q); if (sim) texto = q; return sim; })), texto };
       forca = false; M.alarme.ligado = false;
       return { livre, missao, dirige: G.state.driving };
     });
