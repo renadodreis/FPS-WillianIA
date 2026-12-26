@@ -108,7 +108,12 @@ test('a rua não fica com sobra: o caminhão some fora da vista e a frota devolv
   for (const tipo of ['fuga', 'bloqueio', 'fuga']) { const ev = abrir(M, tipo); assert.ok(ev, tipo); M.ate(150, () => ev.fim); }
   M.ate(60, () => !M.Ev.cena.carros.some(c => c.on || c.item) && !M.Ev.cena.barreira.on);
   assert.equal(M.frota.postos, M.frota.tirados);
-  M.Ev.recomecar(); assert.equal(M.Ev.cena.barreira.on, false);
+  /* JOGAR DE NOVO com o bloqueio montado e a madeira em pé, à vista: a varredura não a tiraria */
+  const ev = abrir(M, 'bloqueio'), C = M.Ev.cena;
+  assert.ok(ev && C.barreira.on && !C.barreira.quebrou, 'cenário: o bloqueio não montou');
+  M.Ev.recomecar();
+  assert.deepEqual([C.barreira.on, C.carros.some(c => c.on || c.item), M.Ev.atual], [false, false, null], 'sobrou peça do bloqueio');
+  assert.ok(M.Ev.comecar('bloqueio'), 'depois do recomecar o bloqueio não monta mais');
 });
 
 /* 420 s de volante. VAZIO é o segundo sem nada à vista para pegar, seguir ou
@@ -183,6 +188,10 @@ test('bloqueio: não nasce em cima de carro parado, de civil nem de robô da pat
   const longe = (p, ev) => Math.hypot(p.x - ev.cx, p.z - ev.cz);
   let ev = M.Ev.comecar('bloqueio'); assert.ok(ev, 'cenário');
   const ali = { x: ev.cx, z: ev.cz }, P = M.player.pos, r = [];
+  /* a régua: sem ninguém, depois do recomecar ele volta ao mesmo lugar. Sem ela, "nenhum" nos
+     três passava também quando o recomecar deixava a madeira ligada e nada montava mais */
+  M.Ev.recomecar(); ev = M.Ev.comecar('bloqueio');
+  assert.ok(ev && longe(ali, ev) < 1, `sem ninguém, o bloqueio ${ev ? 'foi a ' + longe(ali, ev).toFixed(1) + ' m' : 'não montou'}`);
   for (const como of ['carro', 'civil', 'robô']) {
     M.Ev.recomecar(); M.extra.gente = []; M.carros.length = 1;
     const coisa = { alive: true, destruido: false, group: { position: new M.jogo.THREE.Vector3(ali.x, 0, ali.z) } };
