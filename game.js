@@ -115,6 +115,7 @@ import { criarBausDaPartida, criarSaque } from './js/bausdapartida.js';
 import { criarVeiculos } from './js/veiculos.js';
 import { criarPrimeirosPassos, alvoDaMissao, criarObjetivoDoMorro, pintarEstrela } from './js/primeirospassos.js';
 import { loadBindings, describeCode } from './js/keybinds.js';
+import { criarGuardasDaTorre } from './js/guardasdatorre.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
 // o que o alarme mudou: sem isto o aviso de rotação sumia a sessão inteira (laudo cbfb44a)
@@ -1284,6 +1285,7 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
     // player e bala não atravessam; o CORPO bate até o topo DESENHADO (a bala, até
     // o teto da regra) — sem isso, quem caía do helicóptero ficava dentro do prédio
     addObstacle(x, z, raioDoProp(meia), { category: 'rigid', sourceId, corpoAte: heightAt(x, z) + p.size.y });
+    Cover.addRoofRotated({ x, z, hx: p.size.x / 2, hz: p.size.z / 2, ry: ry || 0, roofY: heightAt(x, z) + p.size.y, sourceId: 'poi' });   // não chove dentro (js/cover.js)
     return meia;
   };
   try {
@@ -5213,6 +5215,7 @@ function tick(forceDt) {
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
+  if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
   Chefe.update(dt, t);   // sempre: fora do solo ele só apaga o que desenhou
   if (!window.__BR_active || (window.__BR_debug && window.__BR_debug.S.phase === 'PLAY')) Skeletons.update(dt, t);
   Animals.update(dt, t);
@@ -5733,6 +5736,7 @@ function resetarPartida() {
   // memória, golpe, casa e corpo na tela: cada módulo repõe o que é dele, sem gastar o sorteio semeado
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
+  GuardasDaTorre.recomecar();
 
   /* ---- missões ---- */
   Object.assign(MFlags, I.mflags);
@@ -6208,6 +6212,8 @@ const Morro = noSeed(() => {
   s.saque = () => saqueDaMansao({ arsenal, inventory });
   return Object.assign(G, { bau: s });
 });
+/* OS GUARDAS DA TORRE NEXUS (js/guardasdatorre.js): os andares 5, 7 e 9 e o terraço da bazuca. Só no solo */
+const GuardasDaTorre = noSeed(() => criarGuardasDaTorre({ Enemies, Structures, player, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
 /* itens na faixa, as sete paradas e a volta cronometrada: o que fazer dirigindo (só solo) */
 const RECORDE_DA_VOLTA = 'callofai_volta';
 const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar: showBanner, ocupada: () => Tela.ocupada() || Avisos.ocupada(), addScore, sorte: sorteador(Date.now() >>> 0),
@@ -6268,6 +6274,7 @@ window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets,
+  GuardasDaTorre,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
