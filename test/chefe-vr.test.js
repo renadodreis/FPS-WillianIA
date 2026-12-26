@@ -74,6 +74,6 @@ describe('O dono do morro no VR', { skip: !CHROME && 'Chrome não encontrado', t
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.caiu !== null, 'caiu e o painel não disse'); assert.equal(r.barra, null, 'a barra ficou no ar'); assert.ok(r.pegou !== null); assert.deepEqual(r.arma, ['FUZIL DE OURO', 31]); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
+    assert.ok(r.caiu !== null, 'caiu e o painel não disse'); assert.equal(r.barra, null, 'a barra ficou no ar'); assert.ok(r.pegou !== null); assert.deepEqual(r.arma, ['FUZIL DE OURO', 36]); assert.equal(r.erros, 0); assert.deepEqual(h.pageErrors, []);
   });
 });
