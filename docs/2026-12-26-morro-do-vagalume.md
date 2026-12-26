@@ -116,11 +116,30 @@ Quadros por segundo no celular com o processador 4 vezes mais lento, lado a lado
 - O passeio da muralha da frente do castelo não se alcança andando, e 55 de 3 989
   retas de tiro ainda atravessam a pedra dele (eram 425).
 - Os andares 1 e 3 da torre não têm guarda.
-- Os bichos não desviam dos caminhões do comboio.
 - As casas mais altas do topo do morro não foram feitas. De longe (299 m), a torre
   do morro tem uns 10 pixels.
 - Num dos mapas, a pilha de caixotes do mercado fica até 74 cm enterrada.
 - Parte do sinal no chão do limite do mapa fica escondida pelo mato.
 - Destruir a cidade ainda prende o quadro por 76 ms num celular fraco.
-- Quatro ramos do VR de 24/12 não foram juntados: `vr-v-armas` entra sem conflito;
-  `vr-v-carro`, `vr-v-estrada-b` e `vr-v-volante` conflitam com esta missão.
+
+## Depois da missão (26/12)
+
+**O botão USAR** ficava na tela do celular depois de abrir um baú, pegar a bazuca,
+puxar uma alavanca ou sair do carro. Agora usou, apagou.
+- O botão some em até 36 ms, no solo e na partida online com rede lenta. Se o
+  servidor recusa o baú, ele volta.
+- Guardar e pegar coisas num baú vazio só é oferecido a quem foi embora (10 m) e
+  voltou com a bolsa cheia, ou com algo guardado ali. Vale no PC, no celular e no
+  headset.
+- No carro o botão diz SAIR.
+
+**Os quatro ramos de VR de 24/12**
+- Armas: a arma aponta para onde o controle aponta. No ar.
+- Cidade à noite: luz no chão embaixo de cada poste, fachadas e letreiros. No ar,
+  nos três aparelhos.
+- Eventos para quem dirige e entrar em VR sem congelar: em obra.
+
+**Sobras pequenas consertadas**
+- Os bichos saem da frente dos caminhões do comboio.
+- Na farmácia, a pilha de caixas e a gôndola seguravam bala onde não havia nada
+  desenhado (16,5 % e 8,4 % das retas; agora 0,1 % e 0,2 %).

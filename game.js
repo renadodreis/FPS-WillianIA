@@ -4098,7 +4098,7 @@ const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX
    ANIMAIS — cervos (carne) e lobos (selvagens, mordem)
    ================================================================ */
 const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, SFX, state,
-  groundAt, estrada: Estrada, lastShotInfo, carros: Car.vehicles, morro: Structures.favela && Structures.favela.montada, paradas: Estrada.paradas });
+  groundAt, estrada: Estrada, lastShotInfo, carros: Car.vehicles, comboio: () => (Eventos ? Eventos.cena.carros : []), morro: Structures.favela && Structures.favela.montada, paradas: Estrada.paradas });
 
 /* ================================================================
    CRIATURAS DA NOITE — zumbis e fantasmas (somem ao amanhecer)

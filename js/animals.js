@@ -21,7 +21,7 @@ const GALINHA = 0.43;                     // o "tamanho" da galinha: 0,62 dele �
 export function createAnimals(deps) {
   const { clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups,
     Structures = null, obstaclesNear = null, SFX = null, state = null, groundAt = null, estrada = null, lastShotInfo = null, carros = null,
-    morro = null, paradas = null } = deps;
+    comboio = () => [], morro = null, paradas = null } = deps;   // comboio: os caminhões do evento, que não estão em `carros`
   const list = [], miudos = [], todos = [], bandos = [];
   const _biteFrom = new THREE.Vector3(), _biteTo = new THREE.Vector3();
   const sorte = sorteador(0xB1C40), D = diretorDe(player);
@@ -537,6 +537,7 @@ export function createAnimals(deps) {
       if (!vel) continue;
       _carros.push({ x: v.group.position.x, z: v.group.position.z, vx: vel.x, vz: vel.z });
     }
+    for (const c of comboio()) if (c.on && c.item) _carros.push({ x: c.position.x, z: c.position.z, vx: c.item.corpo.velocity.x, vz: c.item.corpo.velocity.z });
     return _carros;
   }
   const _dv = { x: 0, z: 0 };

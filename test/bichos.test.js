@@ -22,7 +22,7 @@ let THREE, U;
 before(async () => { THREE = await import('three'); U = await importar('utils.js'); });
 
 /* um plano (ou rampa) sem ninguém: os bichos que não são do caso ficam estacionados longe */
-async function noPlano({ chao = () => 0, inclina = 0, paredes = null, obst = [], estrada = null, carros = [], paradas = null } = {}) {
+async function noPlano({ chao = () => 0, inclina = 0, paredes = null, obst = [], estrada = null, carros = [], comboio, paradas = null } = {}) {
   const { createAnimals } = await importar('animals.js');
   const player = { pos: new THREE.Vector3(9999, 0, 9999), dead: false, crouchT: 0, health: 100, armor: 0 };
   const dano = [], lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
@@ -30,7 +30,7 @@ async function noPlano({ chao = () => 0, inclina = 0, paredes = null, obst = [],
   const A = createAnimals({ clamp: U.clamp, rand: randMeio, TAU: U.TAU, heightAt: chao, slopeAt: () => inclina, WATER_LEVEL: -50,
     CITY: { x: 9999, z: 9999 }, scene: new THREE.Scene(), csmMat: m => m, addScore() {}, player, playerDamage: d => dano.push(d),
     extraTargets: [], Pickups: { spawn() {} }, Structures: S, obstaclesNear: () => obst, SFX: null, state: { flying: false },
-    estrada, lastShotInfo, carros, paradas });
+    estrada, lastShotInfo, carros, comboio, paradas });
   A.todos.forEach((a, i) => { if (a.bando) return; a.group.position.set(-6000 + i * 40, 0, -6000); a.alive = false; a.deadT = 1e9; a.voltaEm = 1e12; });
   let t = 0;
   const viver = (a, x, z, yaw = 0) => { a.alive = true; a.deadT = 0; a.hp = a.E.vida; a.group.position.set(x, chao(x, z), z); a.yaw = yaw; a.pausa = 0; return a; };
@@ -363,6 +363,26 @@ describe('Carro: sai da frente, e o atropelado toma empurrão e tombo', () => {
     let perto = Infinity;
     P.rodar(5, () => { carro.group.position.x += 15 * DT; perto = Math.min(perto, Math.hypot(carro.group.position.x - a.group.position.x, carro.group.position.z - a.group.position.z)); });
     assert.ok(perto > 3, `o carro passou a ${perto.toFixed(2)} m do cervo`);
+  });
+  /* os caminhões do comboio (js/eventos.js) não estão em Car.vehicles: são corpos da frota do
+     evento, e passavam por cima do bicho parado na pista. A frota aqui é a do jogo (criarFrota):
+     a velocidade é a que ela põe no corpo, não uma escrita pelo teste */
+  it('cervo na pista sai dela antes de o caminhão do comboio chegar', async () => {
+    const { criarFrota } = await importar('eventosdesenho.js'), CANNON = await import('cannon-es');
+    const F = criarFrota({ CANNON, world: new CANNON.World(), Veiculos: { acrescentar: () => ({}), retirar() {} } });
+    const novo = (x, on) => ({ on, position: new THREE.Vector3(x, 0, 0.5), quaternion: new THREE.Quaternion(), item: null });
+    const cena = { carros: [novo(-50, true), novo(3, false)] };       // o segundo ainda não entrou: está desligado em cima do cervo
+    cena.carros.forEach((c, i) => { c.item = F.por(i, c, () => {}); });
+    const P = await noPlano({ estrada, comboio: () => cena.carros });
+    const a = P.viver(P.A.todos.find(b => b.especie === 'cervo'), 0, 0.8, 0), c = cena.carros[0];
+    let perto = Infinity, saiu = 0;
+    P.rodar(5, t => {
+      c.position.x += 11 * DT; F.seguir(cena, DT);
+      const d = Math.hypot(c.position.x - a.group.position.x, c.position.z - a.group.position.z);
+      perto = Math.min(perto, d); if (!saiu && Math.abs(a.group.position.z) > 1.6) saiu = t;
+    });
+    assert.ok(perto > 3, `o caminhão passou a ${perto.toFixed(2)} m do cervo`);
+    assert.ok(saiu > 0.3, `saiu aos ${saiu.toFixed(2)} s: quem ainda não entrou na pista não espanta ninguém`);
   });
   it('damage(…, "carro"): empurra na direção do carro, tomba de lado e levanta', async () => {
     const P = await noPlano();

@@ -97,6 +97,23 @@ describe('Prêmio dos eventos do solo', { skip: !CHROME && 'Chrome não encontra
     const r = await comboio(true); conferir(r, /CARGA DO COMBOIO/, { itens: 3, bolsa: [2, 3, 150, 300], balas: 150 }); assert.ok(r.vao && r.rio > 1.5, `cenário: ${r.rio} m sobre o fundo`);
   });
 
+  /* os caminhões do evento não estão em Car.vehicles, que é a lista de que os bichos fugiam: o
+     cervo parado na faixa ficava, e o comboio passava por dentro dele. Quadro inteiro do jogo */
+  it('bicho na faixa sai da frente do comboio', async () => {
+    const r = await h.play(async () => {
+      const W = window.__W, { G, QA } = W, E = G.Eventos, C = E.cena; W.por(150, G.groundAt(150, 400, 999), 400);
+      const ev = W.comeca('comboio'), a = G.Animals.todos.find(b => b.especie === 'cervo'); if (!ev) return { nada: true };
+      QA.tick(60); const c = C.carros[0], s = Math.sin(c.yaw), k = Math.cos(c.yaw), x = c.position.x + s * 34, z = c.position.z + k * 34;
+      a.enabled = a.alive = true; a.group.position.set(x, G.groundAt(x, z, 999), z);   // o harness liga o jogo sem bicho
+      a.yaw = c.yaw + Math.PI / 2; a.ir = null; a.pausa = 30;
+      let perto = 99, passou = false;
+      for (let i = 0; i < 60 * 7 && !passou; i++) { QA.tick(1); const p = a.group.position, u = c.position; perto = Math.min(perto, Math.hypot(p.x - u.x, p.z - u.z)); passou = (p.x - u.x) * Math.sin(c.yaw) + (p.z - u.z) * Math.cos(c.yaw) < -3; }
+      return { perto: +perto.toFixed(2), passou, vivo: a.alive, andou: +Math.hypot(a.group.position.x - x, a.group.position.z - z).toFixed(1) };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(!r.nada && r.passou && r.vivo, 'cenário: o comboio não passou pelo cervo'); assert.ok(r.perto > 2.6, `o caminhão passou a ${r.perto} m do cervo`);
+  });
+
   it('posto tomado: caiu o último invasor, a caixa junto da bandeira paga', async () => {
     const r = await h.play(async () => {
       const W = window.__W, { G } = W; W.por(150, G.groundAt(150, 300, 999), 300); const ev = W.comeca('invasao'); if (!ev) return { nada: true };
