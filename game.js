@@ -93,7 +93,7 @@ import { criarIma, criarOlhoAprendido } from './js/xr/xrima.js';
 import { criarCorpo } from './js/corpo.js';
 import { createXrInteract } from './js/xr/xrinteract.js';
 import { createXrUi } from './js/xr/xrui.js';
-import { createXrHud } from './js/xr/xrhud.js';
+import { createXrHud, linhaDoVeiculo } from './js/xr/xrhud.js';
 import { createXrHaptics } from './js/xr/xrhaptics.js';
 import { createXrFrameRate } from './js/xr/xrframerate.js';
 import { criarLocomocaoXR, ROTULOS as ROTULOS_ANDAR } from './js/xr/xrlocomotion.js';
@@ -5450,6 +5450,8 @@ function atualizarHudXR(dt) {
      pausa e na morte), e o espectador flutuava com uma pistola na mão. */
   if (XRUI.aberto || (window.__BR_debug && window.__BR_debug.S && window.__BR_debug.S.phase === 'SPECT')) weaponRoot.visible = false;
   Avisos.update();
+  const noVeiculo = Veiculos.meu();   // a vida dele, na linha do item (js/xr/xrhud.js linhaDoVeiculo): repintada só quando muda
+  if (noVeiculo) XRHud.itemPego(linhaDoVeiculo(Veiculos.TIPOS[noVeiculo.tipo].nome, noVeiculo.vida, noVeiculo.vidaMax), 1000);
   XRHud.update({
     arma: weaponRoot, pulso: XR.punho('left') || XR.mao('left'),
     cabeca: camera.getWorldPosition(_xrCabeca),
