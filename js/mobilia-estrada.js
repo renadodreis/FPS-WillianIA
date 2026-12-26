@@ -18,7 +18,7 @@ function kitDe(mapa, emPe, py, out) {
     const m = mapa((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0), casca = out.grupo === 'casca';
     const q = { w: emPe ? a : b, h: Math.abs(y1 - y0), d: emPe ? b : a, x: m.x, y: py + (y0 + y1) / 2, z: m.z, cor, solida };
     if (q.solida && laje) q.laje = true;
-    if (!casca) q.recheio = true;
+    q[casca ? 'casca' : 'recheio'] = true;
     out[out.grupo].push(q);
     return q;
   };

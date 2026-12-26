@@ -54,6 +54,15 @@ function uniao(nome, caixas, margem) {
   return { nome, x0: lado(Math.min, 'x0'), x1: lado(Math.max, 'x1'), z0: lado(Math.min, 'z0'), z1: lado(Math.max, 'z1'), margem };
 }
 const dasPecas = (nome, pecas, margem) => uniao(nome, pecas.map(p => caixaDaPeca(p)), margem);
+/* a construção com acabamento (js/mobilia-estrada.js): a pegada do corpo dela e, fora dele, cada
+   peça do acabamento que toca o chão por si. A caixa que cerca tudo pelava os cantos onde não há
+   nada desenhado */
+function daConstrucao(nome, pecas) {
+  const doCorpo = p => !p.casca && !p.recheio, L = [dasPecas(nome, pecas.filter(p => doCorpo(p) && p.y < 2))];
+  const fora = pecas.filter(p => !doCorpo(p)).map(p => caixaDaPeca(p)).filter(c => c.y0 < 0.3).sort((p, q) => (q.x1 - q.x0) * (q.z1 - q.z0) - (p.x1 - p.x0) * (p.z1 - p.z0));
+  for (const c of fora) if (!L.some(r => c.x0 >= r.x0 && c.x1 <= r.x1 && c.z0 >= r.z0 && c.z1 <= r.z1)) L.push(uniao(nome + '/fora', [c], 0.1));
+  return L;
+}
 
 /* metros do ponto à pegada, sem a margem; ≤ 0 dentro */
 export function distanciaDaPegada(p, x, z) {
@@ -78,16 +87,11 @@ const REFUGIO = { x: -0.1, z: -0.13, raio: 1.75 };
 export function pegadasDoMundo({ sitios, pois, atracoes, pista = null, heightAt, extras = [] }) {
   const L = [], noLugar = s => `${s.type}@${Math.round(s.x)},${Math.round(s.z)}`;
   for (const { x, z, flip } of cabanasDe(sitios))   // sem saber o lado comprido, a pegada cobre os dois
-    L.push(dasPecas(noLugar({ type: 'cabana', x, z }), (flip === null ? [true, false] : [flip]).flatMap(f => pecasCabana(x, z, 0, f).filter(p => p.y < 2))));
+    L.push(...daConstrucao(noLugar({ type: 'cabana', x, z }), (flip === null ? [true, false] : [flip]).flatMap(f => pecasCabana(x, z, 0, f))));
   for (const s of sitios) {
     const nome = noLugar(s);
     if (s.type === 'ruína') {
-      /* os muros (as 5 primeiras peças) e, fora deles, cada pedra do entulho por si: a caixa que
-         cerca tudo pelava os cantos onde não há nada desenhado */
-      const pecas = pecasRuina(s.x, s.z, 0, [1, 1, 1, 1]), muros = dasPecas(nome, pecas.slice(0, 5));
-      L.push(muros);
-      for (const c of pecas.slice(5).map(p => caixaDaPeca(p)))
-        if (c.y0 < 0.3 && (c.x0 < muros.x0 || c.x1 > muros.x1 || c.z0 < muros.z0 || c.z1 > muros.z1)) L.push(uniao(nome + '/entulho', [c], 0.1));
+      L.push(...daConstrucao(nome, pecasRuina(s.x, s.z, 0, [1, 1, 1, 1])));
     } else if (s.type === 'base') {
       L.push({ ...dasPecas(nome, pecasBase(s.x, s.z, 0)), terreiro: true });
       L.push({ ...centrada(nome + '/portão', s.x, s.z + 17.5, 4.2, 2.5, 0), terreiro: true });

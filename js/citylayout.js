@@ -60,7 +60,7 @@ export const PLAZA = { r: 23 };
 // canteiros verdes (grama permitida) — locais e pequenos
 export const GREENS = [
   { x0: -19, x1: -11, z0: -17, z1: -9 },  // canteiro NO da praça
-  { x0: 10,  x1: 18,  z0: -17, z1: -9 },  // canteiro NE da praça
+  { x0: 10,  x1: 18,  z0: -17, z1: -13.4 }, // canteiro NE da praça: para antes da loja do lote 11 e do toldo dela
   { x0: -31, x1: -19.4, z0: -15, z1: 1 }, // pracinha verde a oeste (lote livre), a uma guia do canteiro NO
 ];
 
