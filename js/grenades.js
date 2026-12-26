@@ -4,10 +4,11 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { origemDoEstilhaco } from './estilhaco.js';
-import { danoDaExplosao, raioDaExplosao, alvoDoInimigo, distanciaAoCorpo } from './explosivo.js';
+import * as Explosivo from './explosivo.js';
+const { danoDaExplosao, raioDaExplosao, alvoDoInimigo, distanciaAoCorpo } = Explosivo;
 
 export function createGrenades(deps) {
-  const { clamp, rand, _v1, heightAt, terrainNormal, rayBlockedAt, Structures = null, SFX, FX, scene, camera, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, groundAt } = deps;
+  const { clamp, rand, _v1, heightAt, terrainNormal, rayBlockedAt, Structures = null, SFX, FX, scene, camera, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, groundAt, aoExplodir = null } = deps;
   const N = 6;
   const pool = [];
   const gMat = new THREE.MeshStandardMaterial({ color: 0x2c3328, roughness: 0.5, metalness: 0.3 });
@@ -126,6 +127,7 @@ export function createGrenades(deps) {
       }
     }
     if (window.__BR_splash) window.__BR_splash(p, R, 110, kind, quem); // BR: jogadores remotos, golem e lataria (a conta é de js/explosivo.js)
+    if (aoExplodir) aoExplodir(p, kind);   // o disco do Visitante (js/alien.js): não é alvo, é coisa que quebra
     const dp = player.pos.distanceTo(p);
     const meu = danoDaExplosao({ kind, d: dp, alvo: 'eu' });
     if (meu > 0 && blastClear(p, player.pos)) playerDamage(meu, p, { type: 'explosion' });
@@ -200,6 +202,7 @@ export function createGrenades(deps) {
   }
   return {
     throwNade, update, explode, explodeFx, clear,
+    Explosivo,   // a mesma tabela para o br-game.js (jogador remoto, golem e lataria)
     origemDoEstilhaco: (p, out) => origemDoEstilhaco(p, out, rayBlockedAt),
     // hooks de QA: onde e por quanto tempo o clarão está aceso
     boomLight,
