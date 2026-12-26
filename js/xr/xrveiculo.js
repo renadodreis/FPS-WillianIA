@@ -274,8 +274,10 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
      uma fatia por chamada, com o carro vazio. Devolve o grupo que ficou pronto, para
      o prewarm compilar o material dele. */
   const prontos = new Set();
-  let preparado = false;
+  let preparado = false;   // os carros; o helicóptero não vem da rede e vai primeiro
   function preparar() {
+    const H = heli();
+    if (H && cabines.preparar('HELI', H.group, null)) return H.group;
     if (preparado) return null;
     const V = carro().vehicles;
     for (const v of V) {

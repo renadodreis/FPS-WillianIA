@@ -563,6 +563,12 @@ export function auditarIntrusao({ raioColisor = 0.42, near = 0.08 } = {}) {
   return { ok: faltas.length === 0, faltas, excecoes, ...g };
 }
 
+export const materialDaVinheta = (THREE, uniforms) => new THREE.ShaderMaterial({
+  vertexShader: VERT, fragmentShader: FRAG, uniforms,
+  transparent: true, side: THREE.BackSide,
+  depthTest: false, depthWrite: false, fog: false, toneMapped: false,
+});
+
 export function createXrComfort({ THREE, camera }) {
   let malha = null, uni = null;
   let golpeAtual = 0;       // 1 = acabou de apanhar
@@ -593,11 +599,7 @@ export function createXrComfort({ THREE, camera }) {
       ladoParede: { value: new THREE.Vector3(0, 0, 0) },
     };
     const geo = new THREE.SphereGeometry(0.35, 24, 16);
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: VERT, fragmentShader: FRAG, uniforms: uni,
-      transparent: true, side: THREE.BackSide,
-      depthTest: false, depthWrite: false, fog: false, toneMapped: false,
-    });
+    const mat = materialDaVinheta(THREE, uni);
     malha = new THREE.Mesh(geo, mat);
     malha.name = 'xrComfort';
     malha.frustumCulled = false;   // está colada na cara; culling só daria sumiço

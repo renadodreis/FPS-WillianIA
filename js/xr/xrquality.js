@@ -296,6 +296,24 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null, sce
     return f;
   }
 
+  /* O QUE `aplicar` MUDA NA CHAVE DO PROGRAMA, para o aquecimento (js/prewarm.js)
+     compilar ainda no monitor o que a sessão vai pedir: as cascatas que saem, a
+     contagem que o shader lê e o vidro num passe. Dentro da sessão já está aplicado. */
+  function naSessao() {
+    if (salvo) return { fora: [], vestir: null };
+    const csm = oCsm(), luzes = (csm && csm.lights) || [];
+    const n = Math.max(1, planoDeQualidade({ cascatas: luzes.length }).cascatasLigadas);
+    return {
+      fora: luzes.slice(n),
+      vestir(m) {
+        const d = m.defines, tem = d && d.CSM_CASCADES, vidro = m.transparent && m.side === 2 && m.forceSinglePass === false;
+        if (tem) d.CSM_CASCADES = Math.min(n, luzes.length);
+        if (vidro) m.forceSinglePass = true;
+        return () => { if (tem) d.CSM_CASCADES = tem; if (vidro) m.forceSinglePass = false; };
+      },
+    };
+  }
+
   function aplicar(opts = {}) {
     if (salvo) return salvo;                      // já dentro: não empilha
     const csm = oCsm();
@@ -369,7 +387,7 @@ export function createXrQuality({ renderer, getCsm = () => null, CFG = null, sce
   }
 
   return {
-    aplicar, restaurar, prepararSessao,
+    aplicar, restaurar, prepararSessao, naSessao,
     /* só vale na PRÓXIMA entrada, e o painel diz isso ao jogador */
     preferirNitidez(v) { nitidez = Number.isFinite(v) && v >= 0.7 && v <= 1.3 ? v : null; },
     get dentro() { return !!salvo; },
