@@ -265,14 +265,16 @@ function lineOfSight(terrain, from, to) {
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = Math.hypot(dx, dy, dz);
     if (len > 1e-6 && v.reta(from.x, from.y, from.z, dx / len, dy / len, dz / len, len) < len) return false;
   }
-  return true;
+  return !(terrain.disco && terrain.disco.segmento(from, to));   // o casco do disco caído, idem (js/navecaida.js)
 }
-/* onde o bot pisa: o relevo, ou a rocha desenhada do vulcão quando ela está
-   por cima (a mesma regra do jogador, js/vulcao-solido.js chaoDoVulcao) */
+/* onde o bot pisa: o relevo, ou o que está DESENHADO por cima dele — a rocha
+   do vulcão e o casco do disco (a mesma regra do jogador) */
 function chaoDoBot(terrain, x, z) {
-  const h = terrain.heightAt(x, z);
-  const v = terrain.vulcao ? terrain.vulcao.chao(x, z) : -Infinity;
-  return v > h ? v : h;
+  const h = terrain.heightAt(x, z), s = desenhadoPorCima(terrain, x, z);
+  return s > h ? s : h;
+}
+function desenhadoPorCima(terrain, x, z) {
+  return Math.max(terrain.vulcao ? terrain.vulcao.chao(x, z) : -Infinity, terrain.disco ? terrain.disco.chao(x, z) : -Infinity);
 }
 function relevoLivre(terrain, from, to) {
   if (!terrain || typeof terrain.heightAt !== 'function') return false;
@@ -560,7 +562,7 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
   const { groundAt, heightAt, platforms } = terrain, pisos = platforms.slice(), carros = [];
   const N = Math.floor(2 * BORDA / CASA), O = -N * CASA / 2, casa = new Uint8Array(N * N);
   let walls = null, caiu = null, verba = VERBA;
-  const rocha = (x, z) => (terrain.vulcao ? terrain.vulcao.chao(x, z) : -Infinity);
+  const rocha = (x, z) => desenhadoPorCima(terrain, x, z);
   const collide = (p, r, h) => walls.empurrar(p, r, h);
   const corpo = Queda.criarQueda({ groundAt, heightAt, obstaclesNear: terrain.obstaclesNear, collide, vulcao: rocha, veiculos: () => carros, borda: BORDA });
   const { reto } = Passo.criarPasso({ Structures: { walls: [], collide }, obstaclesNear: terrain.obstaclesNear, heightAt, groundAt, WATER_LEVEL: terrain.WATER_LEVEL });
@@ -588,6 +590,8 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
       const y = base(x, z);
       return y <= (o.corpoAte ?? o.y1 ?? heightAt(o.x, o.z) + 3.4) + ALTO && !(y + ALTO < o.y0);
     });
+    const { disco: D } = terrain;         // o casco do disco caído sobe mais que um degrau: dá a volta
+    if (D) cobrir(D.caixa.x0 - GORDO, D.caixa.x1 + GORDO, D.caixa.z0 - GORDO, D.caixa.z1 + GORDO, (x, z) => Math.hypot(x - D.x, z - D.z) < (D.caixa.z1 - D.caixa.z0) / 2 + GORDO);
     const { VOLCANO: V } = terrain;       // a cratera: quem pisa na lava afunda num poço de 40 m
     if (terrain.vulcao) cobrir(V.lavaX - 16, V.lavaX + 16, V.lavaZ - 16, V.lavaZ + 16, (x, z) => rocha(x, z) === -Infinity && Math.hypot(x - V.lavaX, z - V.lavaZ) < 16);
     ligar();
@@ -1640,6 +1644,14 @@ function createBotWorld() {
   };
 }
 
+/* o disco caído do Visitante: o lugar e os triângulos do cliente (js/alien.js), pela semente */
+async function createBotDisc(worldSeed, terrain, plano) {
+  const Disco = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'navecaida.js')).href);
+  const D = Disco.montarDisco(Disco.sitioDoDisco({ worldSeed, heightAt: terrain.heightAt, biomeAt: terrain.biomeAt,
+    WATER_LEVEL: terrain.WATER_LEVEL, CITY: terrain.CITY, VOLCANO: terrain.VOLCANO, sitios: plano.sites }), terrain.heightAt);
+  return { x: D.x, z: D.z, sy: D.sy, caixa: D.caixa, segmento: (a, b) => Disco.segmentoNoDisco(D, a, b), chao: (x, z) => Disco.chaoDoDisco(D, x, z) };
+}
+
 /* Terreno, paredes e obstáculos da semente, JUNTOS. Se qualquer um falhar,
    nenhum vale: terreno sem paredes (ou sem obstáculos) daria bot que vê
    através da cidade (ou da pedra) em silêncio — o defeito que B7 fecha. Sem
@@ -1647,6 +1659,7 @@ function createBotWorld() {
 async function createBotWorldGeometry(worldSeed) {
   const terrain = await createBotTerrain(worldSeed);
   const solids = await createBotSolids(worldSeed, terrain);
+  terrain.disco = await createBotDisc(worldSeed, terrain, solids.mundo.plano);
   const obstacles = await createBotObstacles(worldSeed, terrain, solids.mundo.plano);
   await loadVehicleRules(); // a frota vem do servidor; a regra, daqui
   const { montarBaus } = await import(pathToFileURL(path.join(__dirname, '..', 'js', 'baus.js')).href);
