@@ -55,6 +55,7 @@ import { favelaDoRelevo, montadaDe } from './favela.js';
 import { pecasDaPonte, paradasDe } from './paradas.js';
 import * as Mobilia from './mobilia-cidade.js';
 import { kitDaMobilia, cabana, ruina, JANELA_DA_CABANA } from './mobilia-estrada.js';
+import { acabamentoDaBase } from './base-militar.js';
 
 const TAU = Math.PI * 2;
 
@@ -840,7 +841,7 @@ export function pecasRuina(cx, cz, y, alturas, heightAt) {
    base assim, na origem); presente = cada peça assenta no chão dela */
 export function pecasBase(cx, cz, y, heightAt) {
   const W2 = 21, D2 = 15, H2 = 2.4, out = [];
-  const muro = (w, d, x, z) => out.push(...trechosDoMuro(peca(w, H2, d, x, y + H2 / 2 - 0.3, z, 0x4a5240), heightAt, H2 - 0.3));
+  const muro = (w, d, x, z) => out.push(...trechosDoMuro({ ...peca(w, H2, d, x, y + H2 / 2 - 0.3, z, 0x8c7d59), muro: true }, heightAt, H2 - 0.3));
   muro(W2 * 2, 0.7, cx, cz - D2);
   muro(0.7, D2 * 2, cx - W2, cz);
   muro(0.7, D2 * 2, cx + W2, cz);
@@ -1485,16 +1486,19 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   const pista = pistaDoRelevo(heightAt);
   const paredes = [], origens = [];
   const add = (parede, origem) => { paredes.push(parede); origens.push(origem); };
-  const solidas = (pecas, origem) => { for (const p of pecas) if (p.solida) add(caixaDaPeca(p, p.laje ? { noCollide: true } : null), origem); };
+  const solidas = (pecas, origem) => { for (const p of pecas) if (p.solida) add(caixaDaPeca(p, p.soCorpo ? { noBullet: true } : p.laje ? { noCollide: true } : null), origem); };
 
   const pecas = {
     torres: plano.torres.map(t => pecasTorre(t.x, t.z, t.y, heightAt)),
     cabanas: plano.cabanas.map(c => pecasCabana(c.x, c.z, c.y, c.flip, heightAt)),
     ruinas: plano.ruinas.map(r => pecasRuina(r.x, r.z, r.y, r.alturas, heightAt)),
     bases: plano.bases.map(b => pecasBase(b.x, b.z, b.y, heightAt)),
+    quarteis: [],      // o acabamento de cada base: { pecas, luzes } (js/base-militar.js)
     ponte: pista ? pecasDaPonte(pista.ponte, heightAt) : [],
     paradas: pista ? paradasDe(pista, heightAt).pecas : [],
   };
+  const relevo = (x0, x1, z0, z1) => relevoSob(heightAt, x0, x1, z0, z1);
+  plano.bases.forEach((b, i) => pecas.quarteis.push(acabamentoDaBase({ cx: b.x, cz: b.z, y: b.y, relevo, muros: pecas.bases[i].filter(p => p.muro) })));
   pecas.torres.forEach((p, i) => solidas(p, `torre#${i}`));
   pecas.cabanas.forEach((p, i) => solidas(p, `cabana#${i}`));
   pecas.ruinas.forEach((p, i) => solidas(p, `ruína#${i}`));
@@ -1528,6 +1532,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
   for (const b of acabamento.solidos) add(b, `acabamento/${b.acabamento}`);
 
   pecas.bases.forEach((p, i) => solidas(p, `base#${i}`));
+  pecas.quarteis.forEach((q, i) => solidas(q.pecas, `base#${i}`));
   solidas(pecas.ponte, 'ponte');
   for (const p of pecas.paradas) if (p.solida) add(caixaDaPeca(p, p.laje ? { noCollide: true } : null), 'parada');
 

@@ -226,10 +226,13 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // direita e o pano esquerdo da frente viram 4 peças cada: +6 por cabana) e o recheio — cama, lareira, mesa, banco,
     // baú, lenha e a varanda: 16 caixas de bala por cabana (+132); as cinco ruínas, o topo quebrado, o capitel, o
     // entulho alto, a coluna caída e a mochila do acampamento: 17 por ruína (+85)
+    // 1068 → 1218: as duas bases militares ganharam o que tem dentro (js/base-militar.js), 75 por base: guarita,
+    // contêiner, gerador, rádio, caixa-d'água, antena, munição, camas, e 5 paredes só de corpo por barraca (a
+    // lona segura a bala pela malha dela, js/telhados.js)
     // As quatro lojas dos térreos (js/mobilia-cidade.js, Fase 3) têm conta própria: piso e 1 ou 2 caixas por
     // móvel (com o chão da cidade plano, a porta não precisa de degrau)
     assert.equal(daLoja, 44, 'a semente 424242 devia ter 44 paredes nas lojas dos térreos');
-    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja - P.pecasDoCastelo().length, 1068, 'a semente 424242 devia ter 1068 paredes fora da estrada, do morro, da torre, das lojas e do acabamento do castelo (sem o cofre)');
+    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja - P.pecasDoCastelo().length, 1218, 'a semente 424242 devia ter 1218 paredes fora da estrada, do morro, da torre, das lojas e do acabamento do castelo (sem o cofre)');
     // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
     // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,

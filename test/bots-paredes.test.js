@@ -70,7 +70,8 @@ function angDiff(a, b) {
 
 /* ---------------- âncora ---------------- */
 
-const dentro = (w, p) => p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.z > w.z0 && p.z < w.z1;
+/* `noBullet` segura só o corpo (guarda-corpo vazado, lona de barraca): bala e olhar passam. A lona que esconde é malha, em js/obstaculos.js */
+const dentro = (w, p) => !w.noBullet && p.x > w.x0 && p.x < w.x1 && p.y > w.y0 && p.y < w.y1 && p.z > w.z0 && p.z < w.z1;
 function dentroDeAlguma(caixas, p) {
   for (const w of caixas) if (dentro(w, p)) return true;
   return false;

@@ -50,6 +50,12 @@ describe('Baús da partida pela semente', () => {
       assert.equal(new Set(lista.map(b => b.key)).size, lista.length, `semente ${semente}: chave repetida`);
       /* de tampa aberta o ouro se vê até 105° da frente (a malha: test/helpers/quinas-do-bau.js) */
       const ouro = (b, casas) => +(casas.filter(([x, , z]) => (x - b.x) * Math.sin(b.ry) + (z - b.z) * Math.cos(b.ry) > -0.26 * Math.hypot(x - b.x, z - b.z)).length / (casas.length || 1)).toFixed(2);
+      /* o que se DESENHA por dentro do baú, nas construções do campo: pedra solta não é corpo, e `livre` não a vê */
+      const desenho = [...mundo.pecas.paradas, ...['torres', 'cabanas', 'ruinas', 'bases'].flatMap(k => mundo.pecas[k].flat()), ...mundo.pecas.quarteis.flatMap(q => q.pecas)].filter(p => !p.oculta);
+      const porDentro = b => {
+        const c = Math.cos(b.ry), s = Math.sin(b.ry), pontos = [-0.44, -0.22, 0, 0.22, 0.44].flatMap(x => [-0.29, 0, 0.29].map(z => [b.x + x * c + z * s, b.z - x * s + z * c]));
+        return Math.max(0, ...desenho.filter(p => p.y + p.h / 2 > b.y + 0.1 && p.y - p.h / 2 < b.y + 0.6 && pontos.some(([x, z]) => Math.abs(x - p.x) < p.w / 2 && Math.abs(z - p.z) < p.d / 2)).map(p => +(p.y + p.h / 2 - b.y).toFixed(2)));
+      };
       const medir = b => {
         const L = W.perto(b.x, b.z, 16);
         let vistos = 0;
@@ -65,7 +71,7 @@ describe('Baús da partida pela semente', () => {
           for (const y of cotas) if (Math.abs(y - b.y) < 3 && L.livre(x, y, z)) { dePe++; if (!ve(x, y, z, b)) cegos++; }
         }
         /* o piso é o mais alto da coluna (o que se vê de cima: pátio, laje, relevo); só a sala da parada e as casas do morro têm telhado */
-        return { semente, ...b, morro, atraves: cegos / (dePe || 1), ouro: ouro(b, casas), desnivel: +(L.piso(b.x, b.z, parada || morro ? b.y + 1.3 : 1e4) - b.y).toFixed(3), vistos, casas: casas.length, veem: +(casas.filter(c => ve(...c, b)).length / (casas.length || 1)).toFixed(2),
+        return { semente, ...b, morro, porDentro: porDentro(b), atraves: cegos / (dePe || 1), ouro: ouro(b, casas), desnivel: +(L.piso(b.x, b.z, parada || morro ? b.y + 1.3 : 1e4) - b.y).toFixed(3), vistos, casas: casas.length, veem: +(casas.filter(c => ve(...c, b)).length / (casas.length || 1)).toFixed(2),
           sai: alto || L.anda(b, 12).saiu,
           livre: L.livre(b.x, b.y, b.z, 0.5), agua: b.y - t.WATER_LEVEL, ladeira: t.slopeAt(b.x, b.z),
           forte: Math.hypot(b.x - mundo.plano.forte.x, b.z - mundo.plano.forte.z) < 18, mercado: Math.hypot(b.x - obst.pois.mercado.x, b.z - obst.pois.mercado.z) < 20, parada };
@@ -102,6 +108,12 @@ describe('Baús da partida pela semente', () => {
     const preso = R.filter(b => !b.livre), sem = R.filter(b => b.casas < 24), fechado = R.filter(b => !b.sai);
     console.log(`      ${preso.length} dentro de alguma coisa; ${sem.length} com menos de 1,5 m² ao lado (pior ${(Math.min(...R.map(b => b.casas)) / 16).toFixed(1)} m²); ${fechado.length} sem caminho até 12 m`);
     assert.equal(preso.length, 0, `dentro de sólido: ${mostra(preso)}`); assert.equal(sem.length, 0, `sem lugar ao lado: ${mostra(sem)}`); assert.equal(fechado.length, 0, `não se chega: ${mostra(fechado)}`);
+  });
+
+  it('nenhum tem peça desenhada por dentro (a pedra solta da ruína enterrava uma quina dele 35 cm)', () => {
+    const com = [...R, ...S].filter(b => b.porDentro);
+    console.log(`      ${com.length} de ${R.length + S.length} com desenho por dentro`);
+    assert.equal(com.length, 0, mostra(com));
   });
 
   it('cada um se vê: de 12 das 24 direções a 3 m (o do mercado era de 4); em sala e no morro, de onde se anda ao lado dele', () => {

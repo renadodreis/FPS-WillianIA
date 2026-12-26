@@ -15,7 +15,7 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import * as CityLayout from './citylayout.js';
 import { createCastle } from './castle.js';
 import { towerPlatforms, towerSurfaces, towerSteps } from './watchtower.js';
-import { telhadoDaCabana, telhadoDaTorre } from './telhados.js';
+import { barracasDaBase, climaDoCampo, redeDaBase, telhadoDaCabana, telhadoDaTorre } from './telhados.js';
 import * as CityInterior from './cityinterior.js';
 import * as Paredes from './paredes.js';
 import { pistaDoRelevo } from './estrada.js';
@@ -152,11 +152,8 @@ function criarEstruturas(deps, noSeed) {
     }
   }
 
-  // telhado de js/telhados.js: o desenho e o que ele cobre da chuva
-  function telhar({ malhas, clima }) {
-    for (const m of malhas) malhaCrua(m.tris, m.cor);
-    fieldRoofs.push(...clima);
-  }
+  // o desenho de um telhado de js/telhados.js (o que ele cobre da chuva entra em `climaDoCampo`)
+  function telhar({ malhas }) { for (const m of malhas) malhaCrua(m.tris, m.cor); }
   /* torre de vigia: montantes, tampo e guarda-corpos (js/paredes.js:
      pecasTorre) + o telhado e a escada */
   function tower(t, pecas) {
@@ -728,44 +725,42 @@ function criarEstruturas(deps, noSeed) {
 
   /* ================= BASES MILITARES ================= */
   /* muro, sacos de areia e caixotes vêm de js/paredes.js (pecasBase); guardas
-     e o giro do caminhão, do mesmo sorteio (plano). Aqui: tendas e vagas. */
+     e o giro do caminhão, do mesmo sorteio (plano). */
   const baseSites = [];
-  function mbase(b, pecas) {
+  function mbase(b, pecas, quartel) {
     const cx = b.x, cz = b.z;
     baseSites.push({ x: cx, z: cz, cleared: false });
     desenhar(pecas);
-    // tendas militares (prismas) — no chão DELAS, não no do centro da base:
-    // a 12 m dali, em encosta, o beiral ficava até 3,19 m no ar (ou a
-    // cumeeira 2,76 m enterrada). Só desenho: tenda não é parede.
-    for (const [ox, oz] of [[-12, -6], [-12, 4], [12, -5]]) {
-      const ty = heightAt(cx + ox, cz + oz);
-      const t1 = new THREE.BoxGeometry(5.5, 0.16, 4.4); t1.rotateZ(0.7); t1.translate(cx + ox - 1.25, ty + 1.25, cz + oz);
-      paintGeometry(t1, _sc.setHex(0x55603f)); geos.push(t1);
-      const t2 = new THREE.BoxGeometry(5.5, 0.16, 4.4); t2.rotateZ(-0.7); t2.translate(cx + ox + 1.25, ty + 1.25, cz + oz);
-      paintGeometry(t2, _sc.setHex(0x55603f)); geos.push(t2);
-    }
+    /* o acabamento (js/base-militar.js): barracas, contêiner, guarita, rádio sob a rede... Eram três
+       pares de tábuas cruzadas num pátio vazio */
+    desenhar(quartel.pecas.filter(p => !p.recheio && !p.oculta));
+    recheios.push({ x: cx, y: b.y, z: cz, pecas: quartel.pecas.filter(p => p.recheio) });
+    for (const t of barracasDaBase(b, heightAt)) telhar(t);
+    telhar(redeDaBase(b, heightAt));
     // guardas + caminhão
     for (const g of b.guardas) enemyCamps.push({ x: g.x, z: g.z, army: true });
     carSpots.push({ x: cx, z: cz - 4, ry: b.caminhaoRy, type: 'truck' });
     chestSpots.push({ x: cx - 5, z: cz - 8 });
   }
-  plano.bases.forEach((b, i) => mbase(b, mundo.pecas.bases[i]));
+  plano.bases.forEach((b, i) => mbase(b, mundo.pecas.bases[i], mundo.pecas.quarteis[i]));
+  // guarita, holofotes e antena acendem à noite na malha dos letreiros da pista: nenhum comando a mais
+  scene.getObjectByName('letreirosDaPista')?.userData.acender(mundo.pecas.quarteis.flatMap(q => q.luzes));
   // a ponte da estrada: desenho e piso (as paredes já vieram do dado)
-  const pista = pistaDoRelevo(heightAt);
+  const pista = pistaDoRelevo(heightAt), paradas = pista && paradasDe(pista, heightAt);
   if (pista) {
     desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
     // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
-    const paradas = paradasDe(pista, heightAt), moveis = moveisDe(pista, heightAt);
+    const moveis = moveisDe(pista, heightAt);
     desenhar(mundo.pecas.paradas.filter(p => !p.recheio));   // o recheio tem malha própria, mais abaixo
     recheios.push(...paradas.recheios);
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
     for (const p of paradas.pisos) platforms.push(p);
-    for (const t of paradas.telhados) fieldRoofs.push({ x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, roofY: t.y });
     for (const l of paradas.lugares) if (l.bau) {
       chestSpots.push({ x: l.bau.x, z: l.bau.z });
       poiMarks.push({ x: l.x, z: l.z, color: 0xffc14d, kind: 'parada' });
     }
   }
+  fieldRoofs.push(...climaDoCampo({ plano, pecas: mundo.pecas, paradas, heightAt }));
   /* O MORRO DO VAGALUME (js/favela.js): as paredes já vieram do dado. Aqui entram os
      pisos, as cobertas e o desenho, em malha própria (js/faveladesenho.js) */
   const morro = montadaDe(heightAt), favela = morro && { montada: morro, desenho: desenharFavela({ scene, montada: morro, heightAt, csmMat, celular: deps.celular }) };

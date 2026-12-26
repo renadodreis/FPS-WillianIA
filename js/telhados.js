@@ -1,6 +1,6 @@
 /* ================================================================
-   TELHADOS DO CAMPO — cabana e torre de vigia. Dado PURO: os triângulos que
-   js/structures.js desenha são os que seguram bala (js/obstaculos.js).
+   TELHADOS DO CAMPO — cabana, torre de vigia e barraca da base militar. Dado PURO: os
+   triângulos que js/structures.js desenha são os que seguram bala (js/obstaculos.js).
 
    Cabana: as duas águas estavam com o giro trocado — um V aberto para o céu,
    com a beira furando o forro por dentro da sala.
@@ -15,7 +15,8 @@
    quantos triângulos tem cada uma (js/obstaculos.js, `dentroDaMalha`).
    ================================================================ */
 import { dimensoesCabana } from './paredes.js';
-import { TOWER } from './watchtower.js';
+import { TOWER, towerSteps, towerSurfaces } from './watchtower.js';
+import { BARRACAS, BOCA, REDE } from './base-militar.js';
 
 const TELHA = 0xa84f35, CUMEEIRA = 0x8a3f2b, TABUA = 0x8a6238, MADEIRA = 0x6b4a2e, PEDRA = 0x6e6a63;
 
@@ -92,11 +93,81 @@ export function telhadoDaTorre({ x, y, z }) {
   };
 }
 
+/* BARRACA de lona comprida em x: parede de 1,05 m, duas águas, a ponta de `boca` aberta. Cada quina
+   assenta no chão dela, como quem arma uma barraca na encosta; a saia desce 60 cm. Era um par de
+   tábuas cruzadas em X, sem fundo e sem nada dentro */
+const LONA = 0x6f7754, LONA_CLARA = 0x7d8560, BEIRA = 1.05, SAIA = 0.6;
+export function barracaMilitar({ x, z, comp, larg, boca, cruz, heightAt }) {
+  const X = [x - comp / 2, x + comp / 2], Z = [z - larg / 2, z + larg / 2], g = X.map(a => Z.map(b => heightAt(a, b)));
+  const beira = g.map(l => l.map(h => h + BEIRA)), cume = g.map(l => Math.max((l[0] + l[1]) / 2 + 2.6, Math.max(...l) + 2.1));
+  /* o ponto da água do lado `j`: `t` ao longo da barraca (0 a 1), `v` da beira (0) ao cume (1) */
+  const agua = (j, t, v) => [X[0] + (X[1] - X[0]) * t, (beira[0][j] + (cume[0] - beira[0][j]) * v) * (1 - t) + (beira[1][j] + (cume[1] - beira[1][j]) * v) * t, Z[j] + (z - Z[j]) * v];
+  const sobe = (tri, dy) => tri.map(([a, b, c]) => [a, b + dy, c]);
+  // pano de quatro pontas na água: dois triângulos, porque na encosta ele torce
+  const pano = (j, t0, t1, v0, v1, de, ate) => { const q = [agua(j, t0, v0), agua(j, t1, v0), agua(j, t1, v1), agua(j, t0, v1)]; return [[q[0], q[1], q[2]], [q[0], q[2], q[3]]].map(tri => prisma(sobe(tri, de), sobe(tri, ate))); };
+  const dentro = [[0, 1], [1, -1]], frente = boca > 0 ? 1 : 0, fundo = 1 - frente;
+  const lado = ([j, s]) => { const f = c => [[X[0], g[0][j] - SAIA, c], [X[1], g[1][j] - SAIA, c], [X[1], beira[1][j], c], [X[0], beira[0][j], c]]; return prisma(f(Z[j]), f(Z[j] + s * 0.05)); };
+  // a ponta `i` fechada entre z = a e z = b, com o alto na linha das águas
+  const alto = (i, c) => { const j = c < z ? 0 : 1; return beira[i][j] + (cume[i] - beira[i][j]) * (1 - Math.abs(c - z) / (larg / 2)); }, pe = (i, c) => g[i][0] + (g[i][1] - g[i][0]) * (c - Z[0]) / larg - SAIA;
+  const ponta = (i, perfil) => { const s = i ? -0.05 : 0.05, f = a => perfil.map(([c, h]) => [a, h, c]); return prisma(f(X[i]), f(X[i] + s)); };
+  const a = z - BOCA / 2, b = z + BOCA / 2;
+  const portas = [ponta(frente, [[Z[0], pe(frente, Z[0])], [Z[0], beira[frente][0]], [a, alto(frente, a)], [a, pe(frente, a)]]), ponta(frente, [[Z[1], pe(frente, Z[1])], [Z[1], beira[frente][1]], [b, alto(frente, b)], [b, pe(frente, b)]]),
+    ponta(frente, [[a, alto(frente, a)], [z, cume[frente]], [b, alto(frente, b)]])];
+  const viga = prisma([[X[0], cume[0] - 0.12, z - 0.04], [X[0], cume[0] - 0.12, z + 0.04], [X[0], cume[0] - 0.02, z + 0.04], [X[0], cume[0] - 0.02, z - 0.04]],
+    [[X[1], cume[1] - 0.12, z - 0.04], [X[1], cume[1] - 0.12, z + 0.04], [X[1], cume[1] - 0.02, z + 0.04], [X[1], cume[1] - 0.02, z - 0.04]]);
+  const malhas = [
+    malha(LONA, [...dentro.map(lado), ponta(fundo, [[Z[0], pe(fundo, Z[0])], [Z[0], beira[fundo][0]], [z, cume[fundo]], [Z[1], beira[fundo][1]], [Z[1], pe(fundo, Z[1])]]), ...portas]),
+    malha(LONA_CLARA, [0, 1].flatMap(j => pano(j, -0.03, 1.03, -0.1, 1, 0, 0.05))),
+    malha(MADEIRA, [viga]),
+  ];
+  if (cruz) {      // a cruz vermelha da enfermaria, nas duas águas
+    malhas.push(malha(0xe8e6de, [0, 1].flatMap(j => pano(j, 0.36, 0.64, 0.18, 0.86, 0.05, 0.065))));
+    malhas.push(malha(0xb3261e, [0, 1].flatMap(j => [...pano(j, 0.46, 0.54, 0.26, 0.78, 0.065, 0.08), ...pano(j, 0.4, 0.6, 0.42, 0.62, 0.065, 0.08)])));
+  }
+  const maior = Math.max(...beira.flat()), topo = Math.max(...cume);
+  return { malhas, clima: [0, 1, 2].map(i => { const m = larg / 2 * (1 - i / 3); return { x0: X[0], x1: X[1], z0: z - m, z1: z + m, roofY: maior + (topo - maior) * (i + 0.5) / 3 }; }) };
+}
+
+export const redeDaBase = (s, heightAt) => redeDeCamuflagem({ ...REDE, x: s.x + REDE.x, z: s.z + REDE.z, heightAt });
+export const barracasDaBase = (s, heightAt) => BARRACAS.map(b => barracaMilitar({ ...b, x: s.x + b.x, z: s.z + b.z, heightAt }));
+
+/* REDE DE CAMUFLAGEM sobre quatro paus (js/base-militar.js): pano furado, a bala passa e não chove
+   embaixo. Três verdes, triângulo a triângulo */
+function redeDeCamuflagem({ x, z, w, d, pe, heightAt }) {
+  const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => { const px = x + a * w / 2, pz = z + b * d / 2; return [px, heightAt(px, pz) + pe, pz]; });
+  const alto = Math.max(...c.map(p => p[1])), meio = [x, alto + 0.5, z], entre = (p, q) => p.map((v, k) => (v + q[k]) / 2), grupos = [[], [], []];
+  c.forEach((p, i) => {
+    const q = c[(i + 1) % 4], pq = entre(p, q), pm = entre(p, meio), qm = entre(q, meio); pq[1] -= 0.18;      // a barra cede entre os paus
+    [[p, pq, pm], [pq, q, qm], [pq, qm, pm], [pm, qm, meio]].forEach((t, k) => grupos[(i + k) % 3].push(prisma(t, t.map(([a, b, e]) => [a, b + 0.03, e]))));
+  });
+  return { malhas: grupos.map((l, i) => malha([0x4c5836, 0x6a7148, 0x3b472e][i], l)), clima: [{ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, roofY: alto + 0.2 }] };
+}
+
 /* os telhados das construções de uma semente (`sitios`: js/paredes.js) */
 export function telhadosDoCampo(sitios, heightAt) {
   const em = s => ({ x: s.x, z: s.z, y: heightAt(s.x, s.z) });
   return [
     ...sitios.filter(s => s.type === 'torre').map(s => telhadoDaTorre(em(s))),
     ...cabanasDe(sitios).filter(c => c.flip !== null).map(c => telhadoDaCabana({ ...em(c), flip: c.flip })),
+    ...sitios.filter(s => s.type === 'base').flatMap(s => barracasDaBase(s, heightAt)),
   ];
+}
+
+/* ONDE NÃO CHOVE no campo (js/cover.js): telhado, lona, laje de parada, e toda peça com meio metro
+   ou mais nos dois lados e ar embaixo (marquise, toldo, estrado, degrau da torre de vigia). A regra é a
+   do morro (js/favela.js, temVaoEmbaixo). Peça que já está debaixo de um telhado não entra duas vezes */
+export function climaDoCampo({ plano, pecas, paradas, heightAt }) {
+  const telhados = [
+    ...plano.torres.flatMap(t => telhadoDaTorre(t).clima), ...plano.cabanas.flatMap(c => telhadoDaCabana(c).clima),
+    ...plano.bases.flatMap(b => [...barracasDaBase(b, heightAt), redeDaBase(b, heightAt)].flatMap(t => t.clima)),
+    ...(paradas ? paradas.telhados.map(({ x0, x1, z0, z1, y }) => ({ x0, x1, z0, z1, roofY: y })) : []),
+  ].map(t => ({ ...t, telhado: true }));
+  const patamares = plano.torres.flatMap(t => { const s = towerSurfaces(t.x, t.z, t.y); return [s.landingN, s.landingT].map(l => ({ x: (l.x0 + l.x1) / 2, z: (l.z0 + l.z1) / 2, y: l.y - 0.11, w: l.x1 - l.x0, h: 0.22, d: l.z1 - l.z0 })); });
+  const todas = [...['torres', 'cabanas', 'ruinas', 'bases'].flatMap(k => pecas[k].flat()), ...pecas.quarteis.flatMap(q => q.pecas), ...pecas.paradas, ...patamares, ...plano.torres.flatMap(t => towerSteps(t.x, t.z, t.y))];
+  const largas = todas.filter(p => !p.oculta && p.w >= 0.5 && p.d >= 0.5 && p.y - p.h / 2 - 1 > heightAt(p.x, p.z) + 0.1);
+  for (const p of largas.sort((a, b) => b.w * b.d - a.w * a.d)) {
+    const r = { x0: p.x - p.w / 2, x1: p.x + p.w / 2, z0: p.z - p.d / 2, z1: p.z + p.d / 2, roofY: p.y + p.h / 2 };
+    if (!telhados.some(t => t.x0 <= r.x0 && t.x1 >= r.x1 && t.z0 <= r.z0 && t.z1 >= r.z1 && t.roofY >= r.roofY)) telhados.push(r);
+  }
+  return telhados;
 }

@@ -201,18 +201,25 @@ function criarLetreiros({ THREE, scene, paradas, moveis }) {
     const rx = l.nz * l.w / 2, rz = -l.nx * l.w / 2, h = l.h / 2;
     face(PINTURA[l.texto], [1, 1, 1, l.fosca ? 0.12 : 1], [[l.x - rx, l.y - h, l.z - rz], [l.x + rx, l.y - h, l.z + rz], [l.x + rx, l.y + h, l.z + rz], [l.x - rx, l.y + h, l.z - rz]]);
   }
-  // lâmpada: a face de baixo da caixa
-  const c = new THREE.Color();
-  for (const q of paradas.luzes) {
-    c.setHex(q.cor);
-    const y = q.y - q.h / 2 - 0.005, a = q.w / 2, b = q.d / 2;
-    face(PINTURA.BRANCO, [c.r, c.g, c.b, 1.6], [[q.x - a, y, q.z - b], [q.x + a, y, q.z - b], [q.x + a, y, q.z + b], [q.x - a, y, q.z + b]]);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('aCor', new THREE.Float32BufferAttribute(cor, 4));
-  g.setIndex(idx);
+  const c = new THREE.Color(), g = new THREE.BufferGeometry();
+  // lâmpada: a face de baixo da caixa; com `para` (holofote), a que olha para aquele ponto
+  const acender = luzes => {
+    for (const q of luzes) {
+      c.setHex(q.cor);
+      const y = q.y - q.h / 2 - 0.005, a = q.w / 2, b = q.d / 2;
+      if (q.para) {
+        const v = Math.sign(q.para.z - q.z), z = q.z + v * (b + 0.005), t = y + q.h;
+        face(PINTURA.BRANCO, [c.r, c.g, c.b, 1.6], [[q.x - v * a, y, z], [q.x + v * a, y, z], [q.x + v * a, t, z], [q.x - v * a, t, z]]);
+        continue;
+      }
+      face(PINTURA.BRANCO, [c.r, c.g, c.b, 1.6], [[q.x - a, y, q.z - b], [q.x + a, y, q.z - b], [q.x + a, y, q.z + b], [q.x - a, y, q.z + b]]);
+    }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aCor', new THREE.Float32BufferAttribute(cor, 4));
+    g.setIndex(idx);
+  };
+  acender(paradas.luzes);
   const uNoite = { value: 0 };
   const mat = new THREE.MeshBasicMaterial({ map: tex });
   mat.onBeforeCompile = sh => {
@@ -225,6 +232,7 @@ function criarLetreiros({ THREE, scene, paradas, moveis }) {
   mat.customProgramCacheKey = () => 'letreiros';
   const m = new THREE.Mesh(g, mat);
   m.name = 'letreirosDaPista'; m.frustumCulled = false; m.userData.uNoite = uNoite;
+  m.userData.acender = acender;            // as bases militares nascem depois da pista (js/structures.js) e põem as lâmpadas delas aqui
   scene.add(m);
   return m;
 }
