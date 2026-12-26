@@ -294,6 +294,13 @@ escrita pelo validador — quem constrói não edita).
   segue (é o gesto que destrava o áudio); toque novo no lugar desarma.
   **Toque de teste é `Input.dispatchTouchEvent`**: `PointerEvent` despachado
   à mão não gera `click`, e foi assim que `touch-controls` ficou verde.
+- **Usou, apagou.** O botão contextual (USAR, SAIR) lê a AÇÃO que existe agora
+  (`Interact.podeUsar()`), nunca a opacidade do aviso: o aviso some aos poucos, e o
+  USAR ficava na tela depois do baú, da alavanca, do carro e na partida online.
+  Usar cala o convite por 0,6 s (`MUDO_S`; carro e leitura não), e baú usado só
+  volta a convidar quem se afastou 10 m. Online o botão sai no toque e volta se o
+  servidor recusa (`__BR_bauPedido`). Coisa nova que se usa entra em
+  `test/usar-apaga`.
 - **Bot sem terreno é CEGO** (ouve e investiga, não atira) e grita no stderr.
   Antes, `lineOfSight(null)` via através de tudo.
 - **Agachar é replicado** (`state.crouch` 0..1 → `playerUpdate.crouch`) e o
@@ -407,10 +414,22 @@ escrita pelo validador — quem constrói não edita).
   parando no ar:** o quadrado de lado 1,8·r no poste sobrava 2–4 cm na
   diagonal e a retícula ficou branca com o inimigo à vista; cilindro vira 5
   caixas DENTRO do círculo (`caixasDeBala`), e o teste mede a sobra com reta
-  RENTE (2 cm fora da superfície), não só a 0,3 m. **A lista de paredes
+  RENTE (2 cm fora da superfície), não só a 0,3 m. A quina de cada caixa cai em
+  cima do polígono desenhado, no rumo dela: no raio do vértice passava 1,8 cm do
+  tronco de 6 lados; no círculo inscrito a bala atravessava a quina do prisma. E
+  o móvel que mora numa caixa que já existia tem de ENCHÊ-LA: na farmácia, 16,5 %
+  das retas paravam em cima da pilha de papelão (`test/lojas-terreo`). **A lista de paredes
   dobrou (586 → 1 133)** e `rayHit` varre linear: blocos de 16 paredes
   consecutivas com caixa-união podam a varredura (3,45 µs por reta contra
   5,25 com a metade das paredes) — no cliente e na consulta dos bots.
+- **A luz do poste no chão é uma mancha só** (`LUZ_DA_RUA`, js/urbano.js): textura
+  da cidade inteira, multiplicada pela noite e somada em `mat.uniforms` (é onde o
+  aquecimento acha a textura; só no `onBeforeCompile` ela subia no primeiro quadro
+  da noite). Chão novo que chega até a cidade chama `manchaNoChao`. Peça da rua
+  fora da calçada avisa a grama (`cityGrassFactor`, `POSTES_DAS_ENTRADAS`).
+- **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota
+  (`Eventos.cena.carros`, velocidade em `c.item.corpo`). Quem reage a carro lê os
+  dois: o comboio passava por dentro do cervo parado na faixa.
 - **Canhão e atrações saem da SEMENTE** (`planejarAtracoes` em
   `js/maptoys-core.js`, via `construirObstaculos().atracoes`): antes cada
   módulo lia `Structures.sites` AO VIVO, que ganha o mercado e o refúgio
