@@ -30,8 +30,9 @@ import { CFG } from './config.js';
 // de INTERIOR, com contrato de traversal próprio). C4 (docs/vr/criterio-aaa.md)
 // exige 2,0-2,1 m; ver test/city-facade-door.test.js.
 export const FACADE_DOOR_H = 2.05;
-/* a mobília das paradas só se desenha a menos disto (m do centro do lugar) */
-const RECHEIO_PERTO = 70;
+/* a mobília só se desenha a menos disto (m do centro do lugar): onde a névoa começa. Ela segura bala
+   a qualquer distância, e com 70 m um em cada 35 tiros de longe parava num móvel que não estava na tela */
+const RECHEIO_PERTO = 200;
 
 /* NEUTRALIZAÇÃO DO RNG: THREE.generateUUID() consome Math.random 4× por
    objeto, e Math.random É o PRNG SEEDADO do worldgen (contrato do
@@ -307,7 +308,7 @@ function criarEstruturas(deps, noSeed) {
     g.setIndex([...Array(pos.length / 3).keys()]);
     return paintGeometry(g, _sc.setHex(m.cor)), g;
   }
-  const recheiosDasLojas = [];     // { loja, geos }: uma malha por loja, só de perto
+  const recheiosDasLojas = [];     // { loja, geos }: os móveis de cada loja
   // o detalhe arquitetônico (e o sorteio dele, de semente constante) é DADO
   // em js/paredes.js (acabamentoDaCidade): o que se desenha é o que segura bala
   const _white = new THREE.Color(1, 1, 1);
@@ -860,30 +861,29 @@ function criarEstruturas(deps, noSeed) {
     new THREE.MeshBasicMaterial({ map: cityInteriorSignTex, transparent: false }));
   cityInteriorSignMesh.name = 'cityInteriorSignMesh';
   scene.add(cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh);
-  /* os móveis das lojas: uma malha por loja, só a menos de RECHEIO_M (THREE.LOD: o renderer
-     escolhe o nível pela câmera que desenha, também no headset), sem sombra. O emissivo é mais
-     fraco e quente que o do interior da Torre (que deixava a madeira escura azulada); o
+  /* os móveis das quatro lojas numa malha só, que some quando a cidade fica longe (THREE.LOD: o
+     renderer escolhe o nível pela câmera que desenha, também no headset), sem sombra. O emissivo é
+     mais fraco e quente que o do interior da Torre (que deixava a madeira escura azulada); o
      programa é o mesmo, então nada compila quando a loja aparece */
-  /* 50 m, não 70: as quatro lojas ficam a 37–59 m do meio da praça, e a 70 m todas pagavam
-     comando dali; a 50 m são no máximo duas. O nome e o toldo são casca e se leem de qualquer distância */
-  const RECHEIO_M = 50;
   const recheioMat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04,
     emissive: 0x2a241c, emissiveIntensity: 1.0 }));
-  const recheiosVisiveis = recheiosDasLojas.map(({ loja, geos }) => {
-    const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(geos), recheioMat);
-    mesh.name = 'recheio-' + loja.nome;
+  const moveisDasLojas = new THREE.LOD();
+  moveisDasLojas.name = 'loja-moveis';
+  moveisDasLojas.userData.centros = recheiosDasLojas.map(({ loja }) => loja.centro);   // QA: test/recheio-longe.test.js
+  for (const { loja } of recheiosDasLojas) moveisDasLojas.position.addScaledVector(loja.centro, 1 / recheiosDasLojas.length);
+  {
+    const c = moveisDasLojas.position, longe = Math.max(...recheiosDasLojas.map(({ loja }) => c.distanceTo(loja.centro)));
+    const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(recheiosDasLojas.flatMap(({ loja, geos }) =>
+      geos.map(g => g.translate(loja.centro.x - c.x, loja.centro.y - c.y, loja.centro.z - c.z)))), recheioMat);
+    mesh.name = 'recheio-lojas';
     mesh.castShadow = false; mesh.receiveShadow = true;
-    const lod = new THREE.LOD();
-    lod.name = 'loja-' + loja.nome;
-    lod.position.set(loja.centro.x, loja.centro.y, loja.centro.z);
-    lod.addLevel(mesh, 0);
-    lod.addLevel(new THREE.Object3D(), RECHEIO_M, 0.1);   // histerese: quem para na borda não vê piscar
-    scene.add(lod);
-    return lod;
-  });
+    moveisDasLojas.addLevel(mesh, 0);
+    moveisDasLojas.addLevel(new THREE.Object3D(), RECHEIO_PERTO + longe, 0.1);   // histerese: quem para na borda não vê piscar
+    scene.add(moveisDasLojas);
+  }
   // visuais urbanos escondidos/mostrados atomicamente no evento
   const cityVisual = [cityMesh, cityTrimMesh,
-    cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh, ...recheiosVisiveis];
+    cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh, moveisDasLojas];
 
   /* bala, visada e corpo contra as paredes: a grade de js/paredes.js sobre esta mesma lista,
      que recebe push e splice em jogo (ruínas da cidade, castelo, cofre, QA) */
