@@ -59,7 +59,7 @@ describe('cidade destruída: a tela e a bala do jogador', { skip: !CHROME && 'Ch
       const { cx, cz, gy } = { cx: S.city.center.x, cz: S.city.center.z, gy: S.NEXUS_INTERIOR.gy };
       const { LOTS } = await import('/js/citylayout.js');
       const lotes = LOTS.map((l, i) => Par.lote(l, i, cx, cz, gy));
-      const A = Par.acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY: S.towerTopY });
+      const A = Par.acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY: S.towerTopY, heightAt: MP.heightAt });   // a praça pousa no relevo
       const pecas = A.predios.flatMap(p => p.pecas).concat(A.torre, A.praca, A.topo);
       const visivel = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
       const varrer = () => {

@@ -89,12 +89,13 @@ describe('paredes.js é dado puro', () => {
     // EXCEÇÃO da Fase 3, pelo mesmo motivo: as lojas dos térreos (js/mobilia-cidade.js) têm piso
     // plano 3 cm acima do relevo da sala, degraus na porta até a rua e os móveis em cima do piso;
     // as três coberturas sobem com o piso (em planta, as mesmas). Elas ficam fora da comparação
-    // de altura, e as caixas da loja (cujo número de degraus é do relevo), fora da lista.
+    // de altura, e as caixas da loja (cujo número de degraus é do relevo), fora da lista;
     const urbana = m => m.paredes.map((w, i) => w.city && !DA_LOJA.test(m.origens[i]));
     const ua = urbana(a), uc = urbana(c);
     const sa = doSaguao(a).filter((_, i) => ua[i]), sc = doSaguao(c).filter((_, i) => uc[i]);
     const mur = a.origens.filter((_, i) => ua[i]).map(o => o === 'nexus/mureta');
-    const cob = a.origens.filter((_, i) => ua[i]).map(o => /\/cobertura$/.test(o));
+    // e o mobiliário da praça pousa no relevo debaixo dele (js/paredes.js, assentarNaPraca)
+    const cob = a.origens.filter((_, i) => ua[i]).map(o => /\/cobertura$/.test(o) || o === 'acabamento/praça');
     const ca = a.paredes.filter((_, i) => ua[i]), cc = c.paredes.filter((_, i) => uc[i]);
     assert.equal(ca.length, cc.length);
     assert.equal(sa.filter(Boolean).length, 4, 'pré-condição: saguão = laje + soleira + 2 muretas');

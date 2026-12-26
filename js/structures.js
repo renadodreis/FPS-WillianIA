@@ -385,9 +385,23 @@ function criarEstruturas(deps, noSeed) {
         trimBox(p.x1 - p.x0, h, p.z1 - p.z0, cx + (p.x0 + p.x1) / 2, gy + dy, cz + (p.z0 + p.z1) / 2, hex);
     };
     { // praça pavimentada (disco) ao redor da torre — acesso desobstruído
-      // (dentro da torre fica por baixo do piso do saguão, js/paredes.js)
-      const pg = new THREE.CylinderGeometry(CityLayout.PLAZA.r, CityLayout.PLAZA.r, 0.1, 40);
-      pg.translate(cx, gy + 0.03, cz);
+      // (dentro da torre fica por baixo do piso do saguão, js/paredes.js).
+      // Segue o relevo 4 cm acima, como a quadra: plana na cota da cidade, ficava até 0,36 m
+      // acima do chão em que se anda (oeste, semente 424242) e o relevo a furava em outras
+      const R = CityLayout.PLAZA.r, NA = 64, NR = 23, P = [], N = [], I = [];
+      for (let k = 0; k <= NR; k++) for (let j = 0; j < NA; j++) {
+        const r = R * k / NR, a = j / NA * Math.PI * 2, x = cx + r * Math.cos(a), z = cz + r * Math.sin(a);
+        P.push(x, heightAt(x, z) + 0.04, z); N.push(0, 1, 0);
+      }
+      for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
+        const a = k * NA + j, b = k * NA + (j + 1) % NA, c = a + NA, d = b + NA;
+        I.push(a, b, c, b, d, c);   // de frente para cima
+      }
+      const pg = new THREE.BufferGeometry(), n = P.length / 3;
+      pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      pg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      pg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(2 * n).fill(U_PISO), 2));
+      pg.setIndex(I);
       paintGeometry(pg, _sc.setHex(0x66645f));
       cityTrimGeos.push(pg);
     }
