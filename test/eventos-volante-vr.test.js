@@ -11,9 +11,10 @@ const { CHROME, bootGame } = require('./helpers/harness.js');
 const { bootEmVR } = require('./helpers/iwer.js');
 
 const COMANDOS = 6;   // o teto dos eventos, por olho (test/eventos-vr.test.js)
-/* a janela tem uns 20 quadros e pode pegar uma passada de sombra a mais que quadros (5,95 numa rodada, 6,05
-   na outra, com 3 + 3 por quadro). Um comando a mais de verdade soma 1 */
-const cabe = c => c.olho >= 1 && c.olho + c.sombra <= COMANDOS + 0.1;
+/* A sombra distante é redesenhada em metade dos quadros, e em mais deles quando a máquina está carregada e a
+   vista anda muito de um quadro para o outro: a média da janela ia de 2,95 a 3,33 com o mesmo desenho. Conta o
+   que UMA passada desenha, vezes a passada e meia de um quadro */
+const cabe = c => c.olho >= 1 && c.olho + c.passada * 1.5 <= COMANDOS;
 
 describe('eventos do volante no VR', { skip: !CHROME && 'Chrome não encontrado', timeout: 250000 }, () => {
   let h;
@@ -25,18 +26,18 @@ describe('eventos do volante no VR', { skip: !CHROME && 'Chrome não encontrado'
       const G = window.__game, MP = window.__MP, R = MP.renderer, T = MP.THREE, P = MP.player, E = G.Estrada; await G.Car.ready;
       G.forceStart(); G.Eventos.diretor.passo = () => null; P.invulnUntil = 1e12; G.Env.tod = 0.42; G.Env.weather = 'limpo'; G.Passos.calar(1e9);
       const v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY'), b = v.chassisBody;
-      const D = window.__D = { G, P, T, R, b, s: 300, v: 18, olhos: 0, sombra: 0, pediu: [], quadro: () => new Promise(f => requestAnimationFrame(f)), espera: ms => new Promise(f => setTimeout(f, ms)) };
+      const D = window.__D = { G, P, T, R, b, s: 300, v: 18, olhos: 0, sombra: 0, passadas: new Map(), pediu: [], quadro: () => new Promise(f => requestAnimationFrame(f)), espera: ms => new Promise(f => setTimeout(f, ms)) };
       D.poe = () => { const q = E.pontoEm(D.s), x = q.x - q.tz * 1.9, z = q.z + q.tx * 1.9; b.position.set(x, G.heightAt(x, z) + 0.75, z); b.velocity.set(q.tx * D.v, 0, q.tz * D.v); b.angularVelocity.setZero(); b.quaternion.setFromAxisAngle(new b.position.constructor(0, 1, 0), Math.atan2(-q.tz, q.tx)); b.wakeUp(); };
       /* pelo trilho da faixa, em tempo de jogo; solto = a física leva */
       D.anda = async (ate, solto = false, max = 5000) => { let t = G.state.gameTime; for (let i = 0; i < max; i++) { const dt = G.state.gameTime - t; t = G.state.gameTime; if (!solto) { D.s += D.v * dt; D.poe(); } await D.quadro(); if (ate()) return true; } return false; };
       const d = R.renderBufferDirect;
       R.renderBufferDirect = function (c, s, g, m, o) {
-        if (/^evento-/.test(o.name)) { if (m.isMeshDepthMaterial) D.sombra++; else D.olhos++; }
+        if (/^evento-/.test(o.name)) { if (m.isMeshDepthMaterial) { D.sombra++; const k = R.info.render.frame + c.uuid; D.passadas.set(k, (D.passadas.get(k) || 0) + 1); } else D.olhos++; }
         const n = R.info.programs.length, r = d.apply(this, arguments);
         if (R.info.programs.length > n) D.pediu.push(`${m.type}: ${o.name || o.type}`);
         return r;
       };
-      D.custo = async () => { const f0 = R.info.render.frame; D.olhos = D.sombra = 0; let n = 0; await D.anda(() => ++n > 20); const f = R.info.render.frame - f0 || 1; return { olho: +(D.olhos / f / 2).toFixed(2), sombra: +(D.sombra / f).toFixed(2) }; };
+      D.custo = async () => { const f0 = R.info.render.frame; D.olhos = D.sombra = 0; D.passadas.clear(); let n = 0; await D.anda(() => ++n > 20); const f = R.info.render.frame - f0 || 1; return { olho: +(D.olhos / f / 2).toFixed(2), sombra: +(D.sombra / f).toFixed(2), passada: Math.max(0, ...D.passadas.values()) }; };
       D.abre = async tipo => { G.Eventos.recomecar(); let ev = null; await D.anda(() => (ev = ev || G.Eventos.comecar(tipo))); return ev; };
       D.poe(); await D.espera(300); const q = E.pontoEm(D.s);
       P.pos.set(b.position.x - q.tz * 2.2, b.position.y, b.position.z + q.tx * 2.2); G.tryToggleCar(); await D.espera(1200);
