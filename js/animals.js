@@ -117,8 +117,16 @@ export function createAnimals(deps) {
        com a perna que balançava de lado). Cada centímetro a mais é bicho desenhado
        depois de sair da tela: a esfera vai de 0,69 a 0,98 m no lobo. */
     const { skeleton } = fuseBody(g, { bones: [g, ...legs, cabeca], boundsFactor: 1.43, unir: corpoComSombra(csmMat) });
+    ossoForaDaVarredura(legs, cabeca);
     return { g, legs, skeleton, cabeca };
   }
+  /* OSSO FORA DA VARREDURA. O osso não se desenha, mas o render visitava cada um (projectObject) e a
+     varredura de matriz também, em todo quadro: 166 nós dos bichos, +0,05 ms de projectObject no
+     celular na praça (perfil.js). Quem muda a pose é este módulo, então é ele que refaz a matriz dos
+     ossos, logo depois de posar (`matrizDe`); `visible = false` no osso só tira a visita (a pele
+     se desenha pelo esqueleto) e `dorme` tira o osso da varredura (js/matrizes.js). */
+  function ossoForaDaVarredura(...nos) { for (const o of nos.flat()) { o.dorme = true; o.visible = false; } }
+  const matrizDe = a => a.group.updateMatrixWorld(true);
   function spawnPos() {
     for (let i = 0; i < 30; i++) {
       const a = rand(TAU), r = rand(60, 420);
@@ -306,6 +314,7 @@ export function createAnimals(deps) {
       for (const { f, L, cao } of bichos) {
         const a = novoBicho(cao ? 'cachorro' : 'galinha', cao ? f.size : GALINHA, f.raiz, f.pernas, f.cabeca, B.skeleton, {});
         a.perna = f.perna; a.quadris = cao ? f.quadris : f.quadris.map(([x, z]) => [x / GALINHA, z / GALINHA]); a.passada = novaPassada(f.pernas.length); a.bando = bando; a.lugar = L;
+        ossoForaDaVarredura(f.raiz);
         a.casa = { x: f.raiz.position.x, y: f.raiz.position.y, z: f.raiz.position.z };
         a.yaw = a.passo.yaw = f.raiz.rotation.y + Math.PI / 2;
         a.bravo = cao && sorte() < 0.5;
@@ -695,6 +704,7 @@ export function createAnimals(deps) {
     a.passo = novoPasso(); a.passo.yaw = a.yaw; a.passada = novaPassada(a.legs.length);
     a.group.rotation.set(0, a.yaw - Math.PI / 2, 0, 'YXZ');
     if (a.enabled) esconder(a, !vivo);
+    matrizDe(a);
   }
 
   /* ================= UM QUADRO ================= */
@@ -715,18 +725,18 @@ export function createAnimals(deps) {
       const a = todos[i], g = a.group;
       if (!a.enabled || (a.bando && !a.bando.perto)) continue;
       if (a.yaw !== a.passo.yaw) a.passo.yaw = a.yaw;       // quem escreveu `yaw` por fora (o reinício, o QA) manda
-      if (!a.alive) { morto(a, dt); continue; }
+      if (!a.alive) { morto(a, dt); if (a.deadT < 10) matrizDe(a); continue; }
       const p = g.position;
       a.dP = Math.hypot(P.x - p.x, P.z - p.z, P.y - p.y);
       a.fleeing = Math.max(0, a.fleeing - dt); a.biteT = Math.max(0, a.biteT - dt);
       if ((a.olho -= dt) <= 0) { a.olho = 0.2; sentir(a, t, alcancavel); }
       olharCarros(a, t, cs);
       /* longe e calmo: pensa e anda de quatro em quatro quadros (ninguém vê o passo a 150 m). O bicho
-         de casa é miúdo (a galinha a 35 m tem 5 px no celular) e mora no morro, onde cada consulta de
-         chão e parede custa mais: de dois em dois a 35 m, de quatro em quatro a 70 m. Na praça, com
+         de casa é miúdo (a galinha a 20 m tem 8 px no celular) e mora no morro, onde cada consulta de
+         chão e parede custa mais: de dois em dois a 20 m, de quatro em quatro a 45 m. Na praça, com
          16 deles, o JS por quadro subia 0,5 ms (perfil.js, celular) */
       const calmo = !a.combate && a.fleeing <= 0 && agora > a.tomboAte;
-      const cada = !calmo ? 1 : a.dP > 150 || (a.bando && a.dP > 70) ? 4 : a.bando && a.dP > 35 ? 2 : 1;
+      const cada = !calmo ? 1 : a.dP > 150 || (a.bando && a.dP > 45) ? 4 : a.bando && a.dP > 20 ? 2 : 1;
       if (cada > 1 && (quadro + i) % cada) continue;
       const passo4 = dt * cada;
       let q;
@@ -750,7 +760,7 @@ export function createAnimals(deps) {
         if (Math.abs(alvo.x - a.alvoX) + Math.abs(alvo.z - a.alvoZ) > 1 || dA < a.melhorD - 0.15) { a.melhorD = dA; a.alvoX = alvo.x; a.alvoZ = alvo.z; a.semAndar = 0; }
         else a.semAndar += passo4;
       }
-      if (a.quieto < 1.5) posar(a, d, q, passo4); else cabecaPara(a, q, passo4);
+      if (a.quieto < 1.5) { posar(a, d, q, passo4); matrizDe(a); } else { cabecaPara(a, q, passo4); a.cabeca.updateMatrixWorld(true); }
       a.phase = a.passada.base;
     }
   }
@@ -760,6 +770,7 @@ export function createAnimals(deps) {
       a.enabled = on;
       if (a.bando) esconder(a, !(on && a.alive));
       else a.group.visible = on && a.alive;
+      matrizDe(a);
     }
     bandos.ligados = on;
     for (const B of bandos) B.grupo.visible = on && !!B.perto;
