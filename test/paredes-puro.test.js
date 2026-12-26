@@ -233,8 +233,12 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // e cada pilha de lenha virou três fiadas (+24); na ruína toda pedra do entulho, por baixa que seja (+55)
     // As quatro lojas dos térreos (js/mobilia-cidade.js, Fase 3) têm conta própria: piso e 1 ou 2 caixas por
     // móvel (com o chão da cidade plano, a porta não precisa de degrau)
+    // 1335 → 1459: a rua viva (árvores em canteiro, carros sob lona, banca, ponto, lixeiras: 102), os postes
+    // de base, tubo em dois diâmetros, braço e semáforo (23 postes e 307 caixas, eram 26 e 286: 11 dos 26
+    // ficavam no asfalto do pátio, da avenida e da transversal ou colados na parede e na esquina, e entram 4
+    // nas esquinas e 4 nas entradas) e a placa do HOTEL NEXUS em cima da marquise do saguão do lote 0 (1)
     assert.equal(daLoja, 44, 'a semente 424242 devia ter 44 paredes nas lojas dos térreos');
-    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja - P.pecasDoCastelo().length, 1335, 'a semente 424242 devia ter 1335 paredes fora da estrada, do morro, da torre, das lojas e do acabamento do castelo (sem o cofre)');
+    assert.equal(contagem - daEstrada - doMorro - daTorre - daLoja - P.pecasDoCastelo().length, 1459, 'a semente 424242 devia ter 1459 paredes fora da estrada, do morro, da torre, das lojas e do acabamento do castelo (sem o cofre)');
     // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
     // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,
