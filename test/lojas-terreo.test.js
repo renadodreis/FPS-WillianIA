@@ -50,6 +50,31 @@ describe('lojas dos térreos', () => {
     }
   });
 
+  /* a cidade à noite (ramo vr-v-estrada-b) deu nome aos letreiros dos outros prédios
+     (js/citylayout.js, `nome`) e desenha um por testeira; a loja mobiliada já tem o dela
+     (js/mobilia-cidade.js). Um `nome` num térreo com sala punha mais dois letreiros por cima
+     do da missão — e um FARMÁCIA na barbearia repetia a farmácia do lote 9. */
+  it('cada loja tem um letreiro e um nome só, e nenhum nome se repete na cidade', () => {
+    for (const { s, mundo } of casos) {
+      const { acabamento, lojas, lotes } = mundo.cidade, porLote = new Map(lotes.map(L => [L.idx, new Set()]));
+      acabamento.predios.forEach((pr, i) => { for (const p of pr.pecas) if (p.letreiro) porLote.get(lotes[i].idx).add(p.letreiro.nome); });
+      for (const l of lojas) for (const q of l.letreiros) porLote.get(l.idx).add(q.texto);
+      const deQuem = new Map();
+      for (const [idx, nomes] of porLote) {
+        assert.ok(nomes.size <= 1, `${s}: o lote ${idx} tem ${nomes.size} nomes nos letreiros: ${[...nomes].join(' + ')}`);
+        for (const nome of nomes) {
+          const chave = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+          assert.ok(!deQuem.has(chave), `${s}: "${nome}" no lote ${idx} e no ${deQuem.get(chave)}`);
+          deQuem.set(chave, idx);
+        }
+      }
+      for (const l of lojas) assert.deepEqual([...porLote.get(l.idx)], [l.letreiros[0].texto], `${s} ${l.nome}: o letreiro é o da loja`);
+      // o atlas das placas (js/structures.js) tem 4 fileiras de 2 letreiros para os prédios sem loja
+      const doAtlas = new Set(acabamento.predios.flatMap(pr => pr.pecas.filter(p => p.letreiro).map(p => p.letreiro.nome)));
+      assert.ok(doAtlas.size <= 8, `${s}: ${doAtlas.size} nomes não cabem nas 8 vagas do atlas`);
+    }
+  });
+
   it('o piso é plano, nada do relevo passa dele, e o servidor acha o piso debaixo do pé', () => {
     for (const { s, t, mundo } of casos) for (const l of mundo.cidade.lojas) {
       const i = mundo.cidade.interiores.find(q => q.idx === l.idx), a = i.plan.w / 2 - 0.45, b = i.plan.d / 2 - 0.45;
