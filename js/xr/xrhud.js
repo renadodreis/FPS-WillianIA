@@ -433,19 +433,24 @@ export function createXrHud({
   }
   const avisoVivo = () => !!aviso.texto && agora() < aviso.fim;
 
-  function criarAviso() {
-    if (aviso.obj) return aviso;
+  const materialDoAviso = map => new THREE.MeshBasicMaterial({
+    map, transparent: true, opacity: 1, depthWrite: false, depthTest: false,
+    toneMapped: false, side: THREE.FrontSide,
+  });
+  function telaDoAviso(w, h) {
     const doc = win && win.document;
     const cv = doc ? doc.createElement('canvas') : null;
-    if (cv) { cv.width = AVISO_CV_W; cv.height = AVISO_CV_H; aviso.ctx = cv.getContext('2d'); }
-    aviso.tex = cv ? new THREE.CanvasTexture(cv) : null;
-    if (aviso.tex) aviso.tex.colorSpace = THREE.SRGBColorSpace;
-    aviso.obj = new THREE.Mesh(
-      new THREE.PlaneGeometry(AVISO_W, AVISO_H),
-      new THREE.MeshBasicMaterial({
-        map: aviso.tex, transparent: true, opacity: 1, depthWrite: false, depthTest: false,
-        toneMapped: false, side: THREE.FrontSide,
-      }));
+    if (cv) { cv.width = w; cv.height = h; }
+    const tex = cv ? new THREE.CanvasTexture(cv) : null;
+    if (tex) tex.colorSpace = THREE.SRGBColorSpace;
+    return { cv, tex };
+  }
+  function criarAviso() {
+    if (aviso.obj) return aviso;
+    const { cv, tex } = telaDoAviso(AVISO_CV_W, AVISO_CV_H);
+    if (cv) aviso.ctx = cv.getContext('2d');
+    aviso.tex = tex;
+    aviso.obj = new THREE.Mesh(new THREE.PlaneGeometry(AVISO_W, AVISO_H), materialDoAviso(aviso.tex));
     aviso.obj.name = 'xrHudAviso';
     /* acima dos painéis diegéticos: um aviso atrás da arma é um aviso que
        não existe. `depthTest: false` é deliberado — quem está DENTRO de um
@@ -1008,13 +1013,23 @@ export function createXrHud({
 
   /* COM UM HEADSET À MÃO, no menu do monitor: os painéis e as telas deles nascem antes da
      sessão, para o aquecimento (js/prewarm.js) reservar a textura de cada um. Nascendo na
-     primeira imagem do VR, eram 3 texturas de uma vez na cara do jogador. Chame no `noSeed`. */
-  function preparar(cvMapa = null) {
+     primeira imagem do VR, eram 3 texturas de uma vez na cara do jogador. Chame no `noSeed`.
+     O AVISO CENTRAL FICA DE FORA: ele só nasce na primeira mensagem (test/xr-aviso.test.js,
+     "nada nasce de graça"). Vão MOLDES dele, com o mesmo material numa tela de 1 px, um por
+     conta de luzes a mais (`contas`): o material que nasce compila com as luzes daquela hora,
+     e a primeira mensagem do BR sai na nave, com as 4 dela (1 programa ali). */
+  function preparar(cvMapa = null, contas = [0]) {
     criar('arma', ARMA_W, ARMA_H, ARMA_CV_W, ARMA_CV_H, 'xrHudArma');
     criar('pulso', PULSO_W, PULSO_H, PULSO_CV_W, PULSO_CV_H, 'xrHudPulso');
     if (cvMapa) criar('mapa', MAPA_W, MAPA_H, 0, 0, 'xrHudMapa', cvMapa);   // o canvas do mapa do pulso, que o jogo pinta
-    criarAviso(); criarItem();
-    return [paineis.arma.obj, paineis.pulso.obj, paineis.mapa.obj, aviso.obj, item.obj].filter(Boolean);
+    criarItem();
+    const tela = telaDoAviso(1, 1).tex, geo = new THREE.PlaneGeometry(1, 1);
+    const moldes = contas.map(n => {
+      const m = new THREE.Mesh(geo, materialDoAviso(tela));
+      m.name = 'xrHudAvisoMolde'; m.userData.soCom = n;   // js/prewarm.js: só no contexto com esta conta
+      return m;
+    });
+    return [paineis.arma.obj, paineis.pulso.obj, paineis.mapa.obj, item.obj, ...moldes].filter(Boolean);
   }
 
   return {
