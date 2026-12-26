@@ -248,11 +248,40 @@ describe('Reação: ao jogador e ao tiro', () => {
       out[nome] = r;
     }
     assert.ok(out.aberto.mordeuEm < 20, `controle: em campo aberto o lobo não mordeu (${JSON.stringify(out.aberto)})`);
-    assert.ok(out['muro e tiro'].passou < 20, `com o tiro a 14 m ele não contornou o muro para procurar (${JSON.stringify(out['muro e tiro'])})`);
+    /* com o tiro ele fareja até lá (contornando o muro em ~7 s); sem farejar, só dava a volta passeando, depois de 12 s */
+    assert.ok(out['muro e tiro'].passou < 12, `com o tiro a 14 m ele não contornou o muro para procurar (${JSON.stringify(out['muro e tiro'])})`);
     /* sem ver nem ouvir, ele passeia (1,5 m/s): vir correndo atrás do muro é saber onde o jogador está */
     const m = out.muro;
     assert.ok(m.vemSemVer <= 2, `atrás do muro, sem ver, o lobo veio a ${m.vemSemVer} m/s na direção do jogador (${JSON.stringify(m)})`);
     assert.ok(m.mordeuEm === Infinity || m.mordeuEm > m.viuEm + 0.5, `mordeu sem ter visto: ${JSON.stringify(m)}`);
+  });
+});
+
+describe('Parede: o desenho do bicho não entra nela', () => {
+  it('o lobo que caça quem está atrás da parede não enfia nela a cabeça nem a garupa (vértice desenhado)', async () => {
+    /* parede fina (20 cm) e comprida; o jogador colado do outro lado. O lobo levou tiro (sabe onde ele
+       está), vai, rosna, dá o bote — de frente e de lado para a parede, com a cabeça virada para ele */
+    const W = { x0: 3, x1: 3.2, y0: -1, y1: 3, z0: -40, z1: 40 };
+    const P = await noPlano({ paredes: [W] });
+    const a = P.viver(P.A.todos.find(b => b.especie === 'lobo'), 0, 0, Math.PI / 2);
+    P.player.pos.set(4.5, 0, 0);
+    const malha = []; a.group.traverse(o => { if (o.isSkinnedMesh) malha.push(o); });
+    const m = malha[0], pos = m.geometry.attributes.position, v = _v();
+    let pior = 0, perto = Infinity;
+    for (const lado of [0, 1.2, -1.2]) {
+      a.group.position.set(0, 0, lado); a.hp = a.E.vida;
+      a.damage(1, a.group.position, new THREE.Vector3(1, 0, 0), false);
+      P.rodar(5, () => {
+        a.group.updateMatrixWorld(true);
+        perto = Math.min(perto, W.x0 - a.group.position.x);
+        for (let i = 0; i < pos.count; i += 3) {
+          m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+          if (v.y > W.y0 && v.y < W.y1 && v.z > W.z0 && v.z < W.z1) pior = Math.max(pior, v.x - W.x0);
+        }
+      });
+    }
+    assert.ok(perto < 0.6, `cenário: o lobo não chegou na parede (ficou a ${perto.toFixed(2)} m)`);
+    assert.ok(pior < 0.02, `o desenho do lobo entrou ${(pior * 100).toFixed(1)} cm na parede`);
   });
 });
 

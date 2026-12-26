@@ -543,10 +543,14 @@ export function createAnimals(deps) {
     a.querAndar = !!(q.destino && q.vel > 0);
     passo.andar(c, p, q.destino, q.vel, dt, { olhar: q.olhar, r, h: a.especie === 'galinha' ? 0.45 : 1.05 * s, chega: a.especie === 'galinha' ? 0.25 : 0.8,
       giro: rapido ? 6 : 2.6, acel: q.acel || (q.vel > 3 ? 16 : 5), queda: a.lugar ? 0.45 : 0 });
-    /* a segunda e a terceira bola, na cabeça e na garupa: com uma só no meio o focinho saía do outro lado da parede */
-    if (a.especie !== 'galinha' && Structures && Structures.collide) for (const k of [0.46, -0.3]) {
-      const fx = Math.sin(c.yaw) * k * s, fz = Math.cos(c.yaw) * k * s; _o.set(p.x + fx, p.y, p.z + fz); const ox = _o.x, oz = _o.z;
-      Structures.collide(_o, 0.3 * s, 1.05 * s); const ex = _o.x - ox, ez = _o.z - oz, m = Math.hypot(ex, ez), teto = 3 * dt;
+    /* a segunda e a terceira bola, na cabeça (onde ela ESTÁ: virada para o jogador, ela sai do eixo do
+       corpo) e na garupa: com uma só no meio o focinho saía do outro lado da parede, e com a da cabeça
+       no eixo, o lobo de lado para a parede enfiava nela a cabeça virada (9,1 cm; test/bichos.test.js) */
+    if (a.especie !== 'galinha' && Structures && Structures.collide) for (let b = 0; b < 2; b++) {
+      if (b === 0) { const hc = a.hitSpheres()[1].c; _o.set(hc.x, p.y, hc.z); }
+      else _o.set(p.x - Math.sin(c.yaw) * 0.3 * s, p.y, p.z - Math.cos(c.yaw) * 0.3 * s);
+      const ox = _o.x, oz = _o.z;
+      Structures.collide(_o, (b ? 0.3 : 0.36) * s, 1.05 * s); const ex = _o.x - ox, ez = _o.z - oz, m = Math.hypot(ex, ez), teto = (c.vel + 2) * dt;
       if (m > 1e-6) { const f = Math.min(1, teto / m); p.x += ex * f; p.z += ez * f; }
     }
     /* empurrão (o carro): desliza e perde força; a parede segura */
