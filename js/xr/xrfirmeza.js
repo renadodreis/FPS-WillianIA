@@ -93,7 +93,7 @@ export const PEGADA = Object.freeze([
   { sobe: 0.7, recua: 0.008, w: 38, peso: 1.0 },   // plasma
   { sobe: 0, recua: 0, w: 30, peso: 0.6 },         // faca
   { sobe: 3.0, recua: 0.018, w: 23, peso: 1.5 },   // sniper leve
-  { sobe: 4.0, recua: 0.022, w: 17, peso: 1.6 },   // 12 automática
+  { sobe: 4.0, recua: 0.022, w: 22, peso: 1.6 },   // 12 automática (240 tiros/min: a mão volta em 1/4 s)
 ]);
 export const DUAS_MAOS = 0.6;
 
