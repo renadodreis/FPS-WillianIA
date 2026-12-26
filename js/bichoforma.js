@@ -245,6 +245,9 @@ export function fundirBando(corpos, csmMat, centro, raio) {
   for (const c of corpos) raizes.add(c.raiz);
   const ossos = corpos.flatMap(c => c.ossos);
   const { meshes, skeleton } = fuseBody(raizes, { bones: ossos, boundsFactor: 1, unir: corpoComSombra(csmMat) });
-  for (const m of meshes) { m.boundingSphere.center.set(centro.x, centro.y, centro.z); m.boundingSphere.radius = raio; }
+  /* sem sombra: a esfera de corte é a do LUGAR inteiro, então cada cascata do CSM desenhava o
+     bando de novo (+4 comandos no PC, +2 no celular, parado no morro). A sombra de uma galinha
+     de 30 cm ao sol do meio-dia some na foto (fotos-pc vs fotos-pc-semsombra, 03-morro-galinhas) */
+  for (const m of meshes) { m.boundingSphere.center.set(centro.x, centro.y, centro.z); m.boundingSphere.radius = raio; m.castShadow = false; }
   return { grupo: raizes, meshes, skeleton };
 }
