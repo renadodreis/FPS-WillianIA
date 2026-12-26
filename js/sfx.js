@@ -16,6 +16,7 @@ import { criarAcustica } from './acustica.js';
 import { criarAmostras } from './amostras.js';
 import { criarSomCarro } from './somcarro.js';
 import * as S3 from './sfx3d.js';
+import * as VB from './vozdebicho.js';
 
 export function createSFX(deps) {
   const { SETTINGS, rand } = deps;
@@ -47,6 +48,9 @@ export function createSFX(deps) {
   const camPos = { x: 0, y: 0, z: 0 }, camFwd = { x: 0, y: 0, z: -1 }, camUp = { x: 0, y: 1, z: 0 };
   const lastCam = { px: 1e9, py: 1e9, pz: 1e9, fx: 9, fy: 9, fz: 9 };
   let lastClaim = null;         // QA: retrato da última voz entregue
+  // bichos: teto próprio de vozes e variação fora do Math.random semeado
+  const portaria = VB.criarPortaria(), varBicho = VB.variador();
+  let ultimoBicho = null;       // QA: último som de bicho entregue
 
   function init() {
     if (ctx) return amostras.pronto;
@@ -258,6 +262,58 @@ export function createSFX(deps) {
       }
     });
     return true;
+  }
+
+  /* Sintetiza uma receita do js/vozdebicho.js no destino corrente. */
+  function receita(partes) {
+    const t0 = ctx.currentTime + 0.005;
+    for (const p of partes) {
+      const ini = t0 + p.at, fim = ini + p.dur;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, ini);
+      for (const [t, v] of p.env) g.gain.linearRampToValueAtTime(v * p.vol, ini + t);
+      let fonte;
+      if (p.onda === 'ruido') {
+        fonte = ctx.createBufferSource(); fonte.buffer = noiseBuf; fonte.loop = true;
+      } else {
+        fonte = ctx.createOscillator(); fonte.type = p.onda;
+        fonte.frequency.setValueAtTime(p.f[0][1], ini);
+        for (let i = 1; i < p.f.length; i++) fonte.frequency.linearRampToValueAtTime(p.f[i][1], ini + p.f[i][0]);
+      }
+      const extra = [];
+      if (p.vib && fonte.frequency) {
+        const l = ctx.createOscillator(), lg = ctx.createGain();
+        l.frequency.value = p.vib.hz; lg.gain.value = p.vib.hz0;
+        l.connect(lg); lg.connect(fonte.frequency); extra.push(l);
+      }
+      let saida = fonte;
+      if (p.filtro) {
+        const f = ctx.createBiquadFilter();
+        f.type = p.filtro.tipo; f.frequency.value = p.filtro.f; f.Q.value = p.filtro.q;
+        saida.connect(f); saida = f;
+      }
+      if (p.am) {    // trêmulo: ganho oscila entre 1 − prof e 1
+        const a = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
+        a.gain.value = 1 - p.am.prof / 2; l.frequency.value = p.am.hz; lg.gain.value = p.am.prof / 2;
+        l.connect(lg); lg.connect(a.gain); saida.connect(a); saida = a; extra.push(l);
+      }
+      saida.connect(g); g.connect(dest);
+      fonte.start(ini); fonte.stop(fim + 0.02);
+      for (const l of extra) { l.start(ini); l.stop(fim + 0.02); }
+    }
+  }
+  /* Som de bicho: posição obrigatória, teto de vozes próprio, volume e
+     abafamento pela política espacial de sempre (js/sfx3d.js). */
+  function bicho(tipo, pos, s) {
+    if (!ctx || !pos || mergulhou || !readCam()) return false;
+    // longe demais não gasta vaga do teto (a política de vozes descartaria de qualquer jeito)
+    if (!S3.audible(VB.ALCANCE[tipo], Math.hypot(pos.x - camPos.x, (pos.y || 0) - camPos.y, pos.z - camPos.z))) return false;
+    const partes = VB.RECEITAS[tipo](varBicho(), s || VB.MEDIO), dur = VB.duracao(partes);
+    if (!VB.admitir(portaria, ctx.currentTime, tipo, dur)) return false;
+    let tocou = false;
+    spat(pos, VB.ALCANCE[tipo], BUS.world, dur, voz => { if (voz) { receita(partes); tocou = true; } });
+    if (tocou) ultimoBicho = { tipo, dur, partes: partes.length, dist: lastClaim && lastClaim.dist };
+    return tocou;
   }
 
   function pisar(piso, volume, taxa, pos) {
@@ -544,6 +600,13 @@ export function createSFX(deps) {
       if (efeito('groan', 0.23, pos, 'creature', BUS.world, 0.85 * variar())) return;
       spat(pos, 'creature', BUS.world, 0.8, () => blip(rand(68, 105), 0.75, 'sawtooth', 0.13, -22));
     },
+    /* ---- bichos (js/animals.js): s = tamanho do bicho ---- */
+    latido(pos, s)   { return bicho('latido', pos, s); },
+    cacarejo(pos)    { return bicho('cacarejo', pos); },
+    rosnado(pos, s)  { return bicho('rosnado', pos, s); },
+    bote(pos, s)     { return bicho('bote', pos, s); },
+    uivo(pos, s)     { return bicho('uivo', pos, s); },
+    ganido(pos, s)   { return bicho('ganido', pos, s); },
     whisper(pos)   { spat(pos, 'creature', BUS.world, 1.05, () => noise(1.0, 0.07, 2200, 500, 0.2)); },
     deathSting(){ spat(null, 'small', BUS.ui, 1.3, () => [220, 174, 146, 110].forEach((f, i) => later(i * 230, () => blip(f, 0.55, 'triangle', 0.15)))); },
     eat() {
@@ -747,6 +810,9 @@ export function createSFX(deps) {
         panningModel: voices.length ? voices[0].panner.panningModel : null,
         distanceModel: voices.length ? voices[0].panner.distanceModel : null,
         lastClaim,
+        bichos: ctx ? VB.ativos(portaria, ctx.currentTime) : 0,
+        tetoBichos: VB.TETO_BICHO,
+        ultimoBicho,
       };
     },
   };
