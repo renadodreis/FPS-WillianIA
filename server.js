@@ -932,8 +932,8 @@ function carregarRegrasDeVeiculo() {
   return Promise.all([import(url('veiculo-vida.js')), import(url('terrain.js')), import(url('config.js')), import(url('paredes.js'))])
     .then(([vv, terrain, config, paredes]) => { VV = vv; MundoNode = { terrain, CFG: config.CFG, paredes }; })
     .then(() => Promise.all([import(url('obstaculos.js')), import(url('maptoys-core.js')), import(url('vulcao-solido.js')),
-      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js'))]))
-    .then(([obst, toys, vulcao, castelo, torre, favela, baus]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus }); })
+      import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js')), import(url('navecaida.js'))]))
+    .then(([obst, toys, vulcao, castelo, torre, favela, baus, disco]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus, disco }); })
     .catch(err => {
       // falha BARULHENTA: sem a regra, veículo vira cobertura eterna
       console.error(`[VEICULOS] regras indisponíveis: ${err && err.message} — veículo NÃO terá vida nesta execução`);
@@ -1027,6 +1027,11 @@ function* montarSolo(seed, terreno, plano) {
      (caixas de bala) deixavam, no começo de cada degrau, uma faixa de 5–7 cm
      sem chão debaixo (o lance do andar de baixo, a 3,3 m) */
   const daTorre = mundo.cidade.nexus.ops.filter(op => op.plataforma).map(op => op.plataforma);
+  /* o topo do DISCO do Visitante (js/navecaida.js): o mesmo lugar (sorteio próprio da
+     semente, com os sítios do plano) e os mesmos triângulos que o cliente pisa */
+  const disco = M.disco.montarDisco(M.disco.sitioDoDisco({ worldSeed: seed, heightAt: terreno.heightAt, biomeAt: terreno.biomeAt,
+    WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY, VOLCANO: terreno.VOLCANO, sitios: plano.sites }), terreno.heightAt);
+  plataformas.push({ x0: disco.caixa.x0, x1: disco.caixa.x1, z0: disco.caixa.z0, z1: disco.caixa.z1, superficie: (x, z) => M.disco.chaoDoDisco(disco, x, z), disco: true });
   const indexar = lista => {
     const celulas = new Map();
     lista.forEach((w, i) => {
@@ -1053,7 +1058,7 @@ function* montarSolo(seed, terreno, plano) {
   const baus = yield* M.baus.bausEmEtapas({ worldSeed: seed, heightAt: terreno.heightAt, slopeAt: terreno.slopeAt,
     WATER_LEVEL: terreno.WATER_LEVEL, VOLCANO: terreno.VOLCANO, mundo, obstaculos });
   return {
-    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao: vulcaoLido, forte: plano.forte, baus,
+    heightAt: terreno.heightAt, VOLCANO: terreno.VOLCANO, vulcao: vulcaoLido, forte: plano.forte, baus, disco,
     deFe: estado(M.paredes.paredesDoJogo(mundo).concat(extras), plataformas.concat(daTorre)),
     destruida: estado(M.paredes.paredesComCidadeDestruida(mundo).concat(extras), plataformas),
   };
