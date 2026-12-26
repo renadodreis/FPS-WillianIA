@@ -37,7 +37,10 @@ const DE_CHAO = {
   ruína: p => p.solida,
   base: p => p.solida,
 };
-const nomeDaPeca = (tipo, p) => (tipo !== 'base' ? tipo
+/* do acabamento, só é de chão a pedra de entulho, que nasce enterrada no meio (o mesmo critério do
+   teste de Node); capitel, tijolo do topo e chaminé se apoiam na construção */
+const apoiada = (p, h) => p.recheio || (p.casca && p.y - p.h / 2 > h(p.x, p.z));
+const nomeDaPeca = (tipo, p) => (p.casca ? 'entulho' : tipo !== 'base' ? tipo
   : Math.abs(p.w - p.d) < 1e-9 && p.w <= 1.4 ? 'caixote'
     : Math.abs(p.w - 2.2) < 1e-9 && Math.abs(p.d - 0.6) < 1e-9 ? 'sacos' : 'muro');
 
@@ -49,7 +52,7 @@ async function entradaDaSemente(semente) {
   const grupos = [['torre', m.plano.torres, m.pecas.torres], ['cabana', m.plano.cabanas, m.pecas.cabanas],
     ['ruína', m.plano.ruinas, m.pecas.ruinas], ['base', m.plano.bases, m.pecas.bases]];
   for (const [tipo, planos, lista] of grupos) planos.forEach((c, i) => lista[i].forEach((p, j) => {
-    if (DE_CHAO[tipo](p)) pecas.push({ tipo: nomeDaPeca(tipo, p), nome: `${tipo}#${i}/${j}`, box: P.caixaDaPeca(p) });
+    if (DE_CHAO[tipo](p) && !apoiada(p, t.heightAt)) pecas.push({ tipo: nomeDaPeca(tipo, p), nome: `${tipo}#${i}/${j}`, box: P.caixaDaPeca(p) });
   }));
   const c = m.castelo;
   return { pecas, castelo: { cx: c.center.x, cz: c.center.z, floorY: c.floorY, originY: c.originY } };
@@ -210,7 +213,7 @@ describe('construções: o DESENHO não mostra vão entre prédio e chão', { sk
       assert.equal(r.castelo.status, 'ready', `semente ${semente}: castelo em ${r.castelo.status}`);
       assert.equal(r.pecas.length, entrada.pecas.length);
       const tipos = new Set(r.pecas.map(p => p.tipo));
-      for (const t of ['torre', 'cabana', 'ruína', 'muro', 'sacos', 'caixote']) assert.ok(tipos.has(t), `semente ${semente}: sem ${t}`);
+      for (const t of ['torre', 'cabana', 'ruína', 'entulho', 'muro', 'sacos', 'caixote']) assert.ok(tipos.has(t), `semente ${semente}: sem ${t}`);
       assert.ok(r.castelo.casca.pontos > 500 && r.castelo.casca.portao >= 16 && r.castelo.rampa.n > 500,
         `semente ${semente}: amostragem do castelo pequena demais ${JSON.stringify(r.castelo)}`);
     }

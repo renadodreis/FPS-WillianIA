@@ -829,9 +829,11 @@ export function pecasRuina(cx, cz, y, alturas, heightAt) {
     peca(0.7, 3, 0.7, cx + 2.1, y + 1.5, cz + 1.9, 0x9a958c),
     peca(0.7, a3, 0.7, cx - 2.1, y + 0.6, cz + 1.9, 0x6e6a63),
   ].map(p => fundar(p, heightAt));
-  // o acabamento (js/mobilia-estrada.js), por último
+  // o acabamento (js/mobilia-estrada.js), por último; a pedra de entulho, enterrada no meio, desce
+  // até o ponto mais baixo da pegada dela como os muros
+  const corpo = out.length;
   ruina(kitDaMobilia((lx, lz) => ({ x: cx + lx, z: cz + lz }), true, y, out), alturas, heightAt ? (x, z) => heightAt(cx + x, cz + z) - y : () => 0);
-  return out;
+  return out.map((p, i) => (heightAt && i >= corpo && p.casca && p.y - p.h / 2 < heightAt(p.x, p.z) ? fundar(p, heightAt) : p));
 }
 
 /* `heightAt` ausente = chão plano na altura `y` (os testes de PvE montam a

@@ -56,10 +56,13 @@ const DE_CHAO = {
   ruína: p => p.solida,
   base: p => p.solida,
 };
+/* do acabamento (js/mobilia-estrada.js), só é de chão a pedra de entulho, que nasce enterrada no
+   meio: capitel, tijolo do topo e chaminé se apoiam na construção, e o recheio no piso dela */
+const apoiada = (p, h) => p.recheio || (p.casca && p.y - p.h / 2 > h(p.x, p.z));
 /* na base, pela PEGADA (a altura é o que o conserto muda): caixote é
    quadrado de 1,2/1,4 m, saco de areia é 2,2 × 0,6 m, o resto é muro (0,7 m
    de espessura, qualquer comprimento) */
-const nomeDaPeca = (tipo, p) => (tipo !== 'base' ? tipo
+const nomeDaPeca = (tipo, p) => (p.casca ? 'entulho' : tipo !== 'base' ? tipo
   : Math.abs(p.w - p.d) < 1e-9 && p.w <= 1.4 ? 'caixote'
     : Math.abs(p.w - 2.2) < 1e-9 && Math.abs(p.d - 0.6) < 1e-9 ? 'sacos' : 'muro');
 
@@ -75,13 +78,13 @@ before(async () => {
   }
 });
 
-function* pecasDeChao({ mundo }) {
+function* pecasDeChao({ mundo, t }) {
   const grupos = [['torre', mundo.plano.torres, mundo.pecas.torres], ['cabana', mundo.plano.cabanas, mundo.pecas.cabanas],
     ['ruína', mundo.plano.ruinas, mundo.pecas.ruinas], ['base', mundo.plano.bases, mundo.pecas.bases]];
   for (const [tipo, planos, pecas] of grupos)
     for (let i = 0; i < planos.length; i++)
       for (const [j, p] of pecas[i].entries())
-        if (DE_CHAO[tipo](p)) yield { tipo: nomeDaPeca(tipo, p), nome: `${tipo}#${i}/${j}`, p, c: planos[i], caixa: P.caixaDaPeca(p) };
+        if (DE_CHAO[tipo](p) && !apoiada(p, t.heightAt)) yield { tipo: nomeDaPeca(tipo, p), nome: `${tipo}#${i}/${j}`, p, c: planos[i], caixa: P.caixaDaPeca(p) };
 }
 
 describe('construções rurais: a caixa sólida desce até o chão em toda a pegada', () => {
@@ -94,7 +97,7 @@ describe('construções rurais: a caixa sólida desce até o chão em toda a peg
       if (!pior[q.tipo] || vao > pior[q.tipo].vao)
         pior[q.tipo] = { vao, onde: `semente ${m.s} ${q.nome} em (${r.pMin.map(v => v.toFixed(1)).join(', ')})` };
     }
-    for (const tipo of ['torre', 'cabana', 'ruína', 'muro', 'sacos', 'caixote'])
+    for (const tipo of ['torre', 'cabana', 'ruína', 'entulho', 'muro', 'sacos', 'caixote'])
       assert.ok(contagem[tipo] >= 12, `pré-condição: só ${contagem[tipo] || 0} peças de ${tipo}`);
     const laudo = Object.entries(pior).map(([t, v]) => `${t} ${v.vao.toFixed(2)} m (${v.onde})`).join('; ');
     for (const [tipo, v] of Object.entries(pior))
