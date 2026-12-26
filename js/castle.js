@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 /* Portão e aterro da rampa: fonte ÚNICA em js/paredes.js (o servidor e os
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
-import { medirAterroDaRampa, fundacaoDoPortaoEAterro } from './paredes.js';
+import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO } from './paredes.js';
 import { soCostas } from './sombra.js';
 
 const MODEL_URL = '/assets/models/boss-castle.v2.optimized.glb';
@@ -397,6 +397,12 @@ function createFoundationVisual({ center, originY, foundationBottom, approachY, 
       skirtBoxes.push([gatePiece.x0, gatePiece.x1, Math.min(bottom, gatePiece.y0),
         gatePiece.y1, gatePiece.z0, gatePiece.z1]);
     }
+    // degraus internos do torreão (o GLB não os tem); a base entra 6 cm no
+    // piso desenhado para não cintilar com ele
+    for (const d of DEGRAUS_DO_TORREAO) {
+      skirtBoxes.push([-PORTA_DO_TORREAO.x, PORTA_DO_TORREAO.x, PORTA_DO_TORREAO.piso - 0.06,
+        d.y, d.z0, d.z1]);
+    }
     const skirt = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
       material,
@@ -669,7 +675,7 @@ export function castleGeometry({ center, heightAt }) {
   wall('keep-left', -5, -4.1, 0, 14, -15, -5);
   wall('keep-right', 4.1, 5, 0, 14, -15, -5);
   wall('keep-back', -5, 5, 0, 14, -15.35, -14.45);
-  wall('keep-front-sill', -5, 5, 0, 1.2, -5.55, -4.65);
+  wall('keep-front-sill', -5, 5, 0, 1.2, -5.55, -4.65, { noCollide: true }); // corpo: pecasDoCastelo
   wall('keep-front-door-left', -5, -1.2, 1.2, 4.4, -5.55, -4.65);
   wall('keep-front-door-right', 1.2, 5, 1.2, 4.4, -5.55, -4.65);
   wall('keep-front-mid', -5, 5, 4.4, 5.8, -5.55, -4.65);
@@ -677,6 +683,9 @@ export function castleGeometry({ center, heightAt }) {
   wall('keep-front-window-right', 0.8, 5, 5.8, 8.4, -5.55, -4.65);
   wall('keep-front-top', -5, 5, 8, 14, -5.55, -4.65);
   wall('keep-roof', -5.2, 5.2, 13.89, 14.31, -15.2, -4.8, { noCollide: true });
+  // acabamento (js/paredes.js): degraus internos do torreão, soleira, ...
+  for (const p of pecasDoCastelo())
+    wall(p.part, p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.noCollide ? { noCollide: true } : {});
 
   surface({
     x0: cx - COURTYARD_HALF, x1: cx + COURTYARD_HALF,
@@ -728,6 +737,19 @@ export function castleGeometry({ center, heightAt }) {
       y: originY + 0.18 * (i + 1), castlePart: `keep-step-${i}`,
     });
   }
+  // quem sai do torreão: piso 0,36 → três degraus de 0,21 → soleira 1,20
+  const porta = PORTA_DO_TORREAO;
+  for (const d of DEGRAUS_DO_TORREAO) {
+    surface({
+      x0: cx - porta.x, x1: cx + porta.x, z0: cz + d.z0, z1: cz + d.z1,
+      y: originY + d.y, castlePart: d.part,
+    });
+  }
+  surface({
+    // +3 cm: emenda com o degrau de fora, que começa 1 cm depois da fachada
+    x0: cx - porta.x, x1: cx + porta.x, z0: cz + porta.z0, z1: cz + porta.z1 + 0.03,
+    y: originY + porta.soleira, castlePart: 'keep-threshold',
+  });
   surface({
     x0: cx - 16.55, x1: cx - 15.15, z0: cz - 15.9, z1: cz + 15.9,
     y: originY + 6.96, castlePart: 'wall-walk-left',

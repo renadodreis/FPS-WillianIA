@@ -211,7 +211,8 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // lote 3, outro no lote 11) e não nascem mais: 11 caixas cada um
     // o Morro do Vagalume (js/favela.js) também entra por cima e tem conta própria em test/favela-sitio.test.js
     // A Torre Nexus (casca, interior e acabamento dela) tem conta própria desde a Fase 2: eram 303 das 1154
-    assert.equal(contagem - daEstrada - doMorro - daTorre, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro e da torre (sem o cofre)');
+    // o acabamento do castelo (pecasDoCastelo: degraus do torreão, ameias, ...) tem conta própria em test/castelo-acabamento.test.js
+    assert.equal(contagem - daEstrada - doMorro - daTorre - P.pecasDoCastelo().length, 851, 'a semente 424242 devia ter 851 paredes fora da estrada, do morro e da torre (sem o cofre)');
     // 303 → 572: a casa de escada do terraço (6 muros), o guarda-corpo do vão do lance A, a mobília dos
     // dez andares (235 caixas: as de desenho fino e os painéis acesos não viram parede) e o terraço recomposto (casa de
     // máquinas, condensadoras, duto, sacos, caixotes, caixa d'água, rufo e a caixa aberta da bazuca,

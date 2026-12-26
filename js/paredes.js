@@ -355,7 +355,7 @@ export function paredesDoCastelo(medida) {
   wall('keep-left', -5, -4.1, 0, 14, -15, -5);
   wall('keep-right', 4.1, 5, 0, 14, -15, -5);
   wall('keep-back', -5, 5, 0, 14, -15.35, -14.45);
-  wall('keep-front-sill', -5, 5, 0, 1.2, -5.55, -4.65);
+  wall('keep-front-sill', -5, 5, 0, 1.2, -5.55, -4.65, { noCollide: true });   // corpo: pecasDoCastelo
   wall('keep-front-door-left', -5, -1.2, 1.2, 4.4, -5.55, -4.65);
   wall('keep-front-door-right', 1.2, 5, 1.2, 4.4, -5.55, -4.65);
   wall('keep-front-mid', -5, 5, 4.4, 5.8, -5.55, -4.65);
@@ -363,6 +363,35 @@ export function paredesDoCastelo(medida) {
   wall('keep-front-window-right', 0.8, 5, 5.8, 8.4, -5.55, -4.65);
   wall('keep-front-top', -5, 5, 8, 14, -5.55, -4.65);
   wall('keep-roof', -5.2, 5.2, 13.89, 14.31, -15.2, -4.8, { noCollide: true });
+  for (const p of pecasDoCastelo())
+    wall(p.part, p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.noCollide ? { noCollide: true } : {});
+  return out;
+}
+
+/* ---------------- castelo: acabamento (peças que o GLB não tem) ----------------
+   Coordenadas LOCAIS do castelo (y relativo a originY), na ordem em que entram
+   depois do `keep-roof` — aqui e no castleGeometry de js/castle.js, que também
+   as DESENHA na malha da fundação (o GLB não muda: cache imutável). */
+
+/* Torreão: a soleira da porta fica em 1,20 e o piso de dentro em 0,36 — degrau
+   de 0,84 m contra os 0,65 m que o corpo sobe: quem entrava andando só saía
+   pulando (laudo da torre, 8 de 8 com pulo, 0 andando). Três degraus de 0,21 m
+   no vão da porta (±1,20) levam o piso até a soleira. */
+export const DEGRAUS_DO_TORREAO = Object.freeze([
+  { part: 'keep-inner-step-0', y: 0.57, z0: -6.9, z1: -6.45 },
+  { part: 'keep-inner-step-1', y: 0.78, z0: -6.45, z1: -6.0 },
+  { part: 'keep-inner-step-2', y: 0.99, z0: -6.0, z1: -5.55 },
+]);
+export const PORTA_DO_TORREAO = Object.freeze({ x: 1.2, piso: 0.36, soleira: 1.2, z0: -5.55, z1: -4.65 });
+
+export function pecasDoCastelo() {
+  const D = PORTA_DO_TORREAO, out = [];
+  // a soleira deixa de ser corpo SÓ no vão da porta (quem pisa nos degraus
+  // chega a ela por cima); dos lados continua barrando quem anda rente ao chão
+  out.push({ part: 'keep-front-sill-left', x0: -5, x1: -D.x, y0: 0, y1: D.soleira, z0: D.z0, z1: D.z1 });
+  out.push({ part: 'keep-front-sill-right', x0: D.x, x1: 5, y0: 0, y1: D.soleira, z0: D.z0, z1: D.z1 });
+  for (const d of DEGRAUS_DO_TORREAO)
+    out.push({ part: d.part, x0: -D.x, x1: D.x, y0: D.piso, y1: d.y, z0: d.z0, z1: d.z1, noCollide: true });
   return out;
 }
 
