@@ -93,7 +93,7 @@ export function faixaDaBorda(THREE, { lado, segs, heightAt }) {
 }
 
 /* quanto falta até o limite (0 = encostado) */
-export const ateABorda = (p, lado) => lado * LIMITE - Math.max(Math.abs(p.x), Math.abs(p.z));
+const ateABorda = (p, lado) => lado * LIMITE - Math.max(Math.abs(p.x), Math.abs(p.z));
 
 /* uma vez por quadro, depois do limite aplicado: liga a faixa por perto e diz se é hora do aviso */
 export function criarAvisoDaBorda({ lado, faixa = null }) {

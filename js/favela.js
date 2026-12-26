@@ -940,7 +940,7 @@ function montar(fav, heightAt) {
 const prontas = new WeakMap();
 /* a favela deste relevo (null se ele não a tem), como pistaDoRelevo em js/estrada.js */
 /* peça larga (meio metro nos dois lados) com ar embaixo onde cabe gota: é teto para a chuva */
-export function temVaoEmbaixo(p, heightAt) {
+function temVaoEmbaixo(p, heightAt) {
   return !p.noBullet && p.x1 - p.x0 >= 0.5 && p.z1 - p.z0 >= 0.5 && p.y0 - 1 > heightAt((p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2) + 0.3;
 }
 export const favelaDoRelevo = heightAt => (heightAt && heightAt.favela) || null;
