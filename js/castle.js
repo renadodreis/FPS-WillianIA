@@ -439,7 +439,13 @@ export function acabamentoDoCastelo() {
   for (const sz of [-1, 1]) caixa(ca.x - 1.2, ca.x + 1.2, 0.8, 1.15, ca.z + sz * 0.62 - 0.03, ca.z + sz * 0.62 + 0.03, MADEIRA);
   caixa(ca.x + 1.14, ca.x + 1.2, 0.8, 1.15, ca.z - 0.59, ca.z + 0.59, MADEIRA);
   for (const sz of [-1, 1]) {
-    for (const g of [0, Math.PI / 4]) girada(ca.x - 0.2, 0.47, ca.z + sz * 0.72, 0.66, 0.66, 0.08, RODA, 0, g);
+    // roda: aro de 8 tábuas (oitavo) e 4 raios
+    const rx = ca.x - 0.2, ry = 0.47, rz = ca.z + sz * 0.72, raio = 0.44;
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, ap = raio * Math.cos(Math.PI / 8) - 0.04;
+      girada(rx + Math.cos(a) * ap, ry + Math.sin(a) * ap, rz, 0.08, 2 * raio * Math.tan(Math.PI / 8) + 0.02, 0.07, RODA, 0, a);
+    }
+    for (let k = 0; k < 4; k++) girada(rx, ry, rz, 2 * raio - 0.1, 0.05, 0.05, RODA, 0, k * Math.PI / 4);
     caixa(ca.x - 0.3, ca.x - 0.1, 0.37, 0.57, ca.z + sz * 0.78 - 0.04, ca.z + sz * 0.78 + 0.04, 0x2b2b2b);
     caixa(ca.x - 2.8, ca.x - 1.2, 0.55, 0.63, ca.z + sz * 0.4 - 0.04, ca.z + sz * 0.4 + 0.04, MADEIRA);
   }
