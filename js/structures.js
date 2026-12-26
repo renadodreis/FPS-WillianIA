@@ -260,6 +260,49 @@ function criarEstruturas(deps, noSeed) {
   const LUZ_FRIA = 0xcfe9ff, LUZ_DO_POSTE = 0xb89c63;   // a do poste brilha menos que a de sala
   const cityInteriorSignGeos = []; // numeração dos andares (atlas em CanvasTexture)
   let cityInteriorSignTex;         // textura-atlas dos números (setada na geração da torre)
+  /* o atlas das placas tem duas faixas: em cima (64 px) os números dos andares, as luzes de
+     rack e a baliza; embaixo, uma fileira de 48 px por loja dos térreos (js/mobilia-cidade.js) */
+  const ATLAS_H = 256, FAIXA_LOJA = 48;
+  const faixaDosNumeros = v => 1 - (1 - v) * 64 / ATLAS_H;
+  const LOJAS = mundo.cidade.lojas || [];
+  const NORMAL_DA_FACE = { N: [0, -1], S: [0, 1], E: [1, 0], O: [-1, 0] };
+  function letreirosDasLojas(ctx, W) {
+    LOJAS.forEach((loja, r) => {
+      const face = mundo.cidade.interiores.find(i => i.idx === loja.idx).plan.frontFace, [nx, nz] = NORMAL_DA_FACE[face];
+      for (const l of loja.letreiros) {
+        const pw = Math.min(W, Math.round(FAIXA_LOJA * l.w / l.h)), y = 64 + FAIXA_LOJA * r;
+        ctx.fillStyle = l.fundo; ctx.fillRect(0, y, pw, FAIXA_LOJA);
+        ctx.fillStyle = l.cor; ctx.font = 'bold 34px "Arial Narrow", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(l.texto, pw / 2, y + FAIXA_LOJA * 0.54, pw - 16);
+        // a ponta `a` fica à esquerda de quem olha da rua: lido certo, de frente para fora
+        let [a, b] = [l.a, l.b]; if ((b[0] - a[0]) * nz - (b[2] - a[2]) * nx < 0) [a, b] = [b, a];
+        const y0 = a[1] - l.h / 2, y1 = a[1] + l.h / 2, o = 0.005, v0 = 1 - (y + FAIXA_LOJA) / ATLAS_H, v1 = 1 - y / ATLAS_H, u1 = pw / W;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute([a[0] + nx * o, y0, a[2] + nz * o, b[0] + nx * o, y0, b[2] + nz * o, b[0] + nx * o, y1, b[2] + nz * o, a[0] + nx * o, y1, a[2] + nz * o], 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute([nx, 0, nz, nx, 0, nz, nx, 0, nz, nx, 0, nz], 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute([0, v0, u1, v0, u1, v1, 0, v1], 2));
+        g.setIndex([0, 1, 2, 0, 2, 3]);
+        cityInteriorSignGeos.push(g);
+      }
+    });
+  }
+  /* triângulos soltos de uma receita (toldo, xadrez do piso), nas duas faces */
+  const _ma = new THREE.Vector3(), _mb = new THREE.Vector3(), _mc = new THREE.Vector3();
+  function malhaDaReceita(m, ox = 0, oy = 0, oz = 0) {
+    const pos = [], nor = [];
+    for (let i = 0; i < m.tris.length; i += 3) for (const ordem of [[0, 1, 2], [0, 2, 1]]) {
+      const [p, q, r] = ordem.map(j => m.tris[i + j]);
+      _ma.fromArray(p); _mb.fromArray(q).sub(_ma); _mc.fromArray(r).sub(_ma); _mb.cross(_mc).normalize();
+      for (const v of [p, q, r]) { pos.push(v[0] - ox, v[1] - oy, v[2] - oz); nor.push(_mb.x, _mb.y, _mb.z); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+    g.setIndex([...Array(pos.length / 3).keys()]);
+    return paintGeometry(g, _sc.setHex(m.cor)), g;
+  }
+  const recheiosDasLojas = [];     // { loja, geos }: uma malha por loja, só de perto
   // o detalhe arquitetônico (e o sorteio dele, de semente constante) é DADO
   // em js/paredes.js (acabamentoDaCidade): o que se desenha é o que segura bala
   const _white = new THREE.Color(1, 1, 1);
@@ -278,17 +321,6 @@ function criarEstruturas(deps, noSeed) {
     cityGeos.push(g);
     // telhado pisável: pousar de paraquedas/pular em prédio da cidade funciona
     if (roof) platforms.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h / 2, city: true });
-  }
-  /* miolo dos térreos ocos: vai pro cityInteriorMesh (que some junto no
-     evento de destruição). Já houve o bug de o visual da laje vazar pro
-     mesh GLOBAL e ficar flutuando depois do destroy() — não repetir. */
-  const _icc = new THREE.Color();
-  function interiorBox(w, h, d, x, y, z, hex, floor = false) {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.translate(x, y, z);
-    paintGeometry(g, _icc.setHex(hex));
-    cityInteriorGeos.push(g);
-    if (floor) platforms.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, y: y + h / 2, city: true });
   }
   function interiorLamp(w, d, x, y, z) { // mesh emissiva própria (luz de teto/placa)
     const g = new THREE.BoxGeometry(w, 0.1, d);
@@ -342,9 +374,25 @@ function criarEstruturas(deps, noSeed) {
         trimBox(p.x1 - p.x0, h, p.z1 - p.z0, cx + (p.x0 + p.x1) / 2, gy + dy, cz + (p.z0 + p.z1) / 2, hex);
     };
     { // praça pavimentada (disco) ao redor da torre — acesso desobstruído
-      // (dentro da torre fica por baixo do piso do saguão, js/paredes.js)
-      const pg = new THREE.CylinderGeometry(CityLayout.PLAZA.r, CityLayout.PLAZA.r, 0.1, 40);
-      pg.translate(cx, gy + 0.03, cz);
+      // (dentro da torre fica por baixo do piso do saguão, js/paredes.js).
+      // Segue o relevo 4 cm acima, como a quadra: plana na cota da cidade, ficava até 0,36 m
+      // acima do chão em que se anda (oeste, semente 424242) e o relevo a furava em outras
+      const R = CityLayout.PLAZA.r, NA = 48, NR = 12, P = [], N = [], I = [];   // anéis de ~2 m: o relevo é plano por triângulo de 5 m
+      for (let k = 0; k <= NR; k++) for (let j = 0; j < NA; j++) {
+        const r = R * k / NR, a = j / NA * Math.PI * 2, x = cx + r * Math.cos(a), z = cz + r * Math.sin(a);
+        // debaixo da rua e da calçada (planas, topo a 0,14 e 0,11 m da cota) a praça fica por baixo delas
+        const rua = CityLayout.cityCategory(x, z) === 'road' || CityLayout.cityCategory(x, z) === 'sidewalk';
+        P.push(x, rua ? Math.min(heightAt(x, z) + 0.04, gy + 0.09) : heightAt(x, z) + 0.04, z); N.push(0, 1, 0);
+      }
+      for (let k = 0; k < NR; k++) for (let j = 0; j < NA; j++) {
+        const a = k * NA + j, b = k * NA + (j + 1) % NA, c = a + NA, d = b + NA;
+        I.push(a, b, c, b, d, c);   // de frente para cima
+      }
+      const pg = new THREE.BufferGeometry(), n = P.length / 3;
+      pg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      pg.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      pg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(2 * n).fill(U_PISO), 2));
+      pg.setIndex(I);
       paintGeometry(pg, _sc.setHex(0x66645f));
       cityTrimGeos.push(pg);
     }
@@ -393,38 +441,36 @@ function criarEstruturas(deps, noSeed) {
       : trimBox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor));
     /* TÉRREO OCO: 4 lotes viram sala de verdade (js/cityinterior.js; as
        caixas sólidas vêm de js/paredes.js: lote().interior). Paredes vão pro
-       cityGeos (fachada texturizada, vista de fora continua prédio); miolo e
-       luzes vão pro cityInteriorMesh, que some junto no evento de destruição. */
+       cityGeos (fachada texturizada, vista de fora continua prédio); o resto é
+       a loja de cada um (js/mobilia-cidade.js), que some junto no evento. */
     function hollowGroundFloor(L, tint) {
-      const { bx, bz } = L, { plan, paredes, cobertura } = L.interior;
-      for (const s of paredes) cityBox(s, tint, false, bx, bz, 'liso');
-      // SEM laje de piso: o cityInteriorMesh tem auto-iluminação forte
-      // (emissive 0x3b4552 @1.5 — é o que impede a Torre Nexus de ficar
-      // preta à noite), e uma laje grande dentro dele virava um espelho
-      // azul-claro que engolia os caixotes (visto na captura). O chão do
-      // footprint urbano já vem pintado e sem grama por CityLayout.
-      cobertura.forEach((c, i) => {
-        // só o balcão central ganha laje pisável (pular nele pra atirar por
-        // cima do peitoril); os caixotes ficam só como cobertura, pra não
-        // engordar o `platforms` que groundAt varre por frame
-        interiorBox(c.w, c.h, c.d, c.x, c.y, c.z, i === 0 ? 0x4a5561 : 0x7a5c30, i === 0);
-      });
-      for (const lp of plan.lamps)
-        interiorLamp(lp.w, lp.d, bx + lp.x, gy + lp.y, bz + lp.z);
-      // FINDABILITY: placa acesa por cima da porta + jambas de neon. Da rua
-      // a entrada tem que gritar "dá pra entrar aqui" — porta escura no meio
-      // de fachada texturizada some.
-      const sg = plan.sign, horiz = sg.face === 'N' || sg.face === 'S';
-      const nz = sg.face === 'S' ? 1 : sg.face === 'N' ? -1 : 0;
-      const nx = sg.face === 'E' ? 1 : sg.face === 'O' ? -1 : 0;
-      const sx = bx + sg.x + nx * 0.35, sz = bz + sg.z + nz * 0.35;
-      interiorLamp(horiz ? 3.2 : 0.12, horiz ? 0.12 : 3.2, sx, gy + sg.y, sz);
-      for (const k of [-1, 1]) {
-        const jx = sx + (horiz ? k * (CityInterior.INT.DOOR_W / 2 + 0.2) : 0);
-        const jz = sz + (horiz ? 0 : k * (CityInterior.INT.DOOR_W / 2 + 0.2));
-        interiorBox(0.16, CityInterior.INT.DOOR_H, 0.16, jx, gy + CityInterior.INT.DOOR_H / 2, jz, 0x9fe6ff);
+      const { bx, bz } = L;
+      for (const s of L.interior.paredes) cityBox(s, tint, false, bx, bz, 'liso');
+      lojaDoTerreo(L, LOJAS.find(l => l.idx === L.idx));
+    }
+
+    /* LOJA (js/mobilia-cidade.js): as coberturas viram balcão, engradado, freezer; a casca
+       (piso, revestimento, forro, molduras, toldo, degrau) vai pro cityTrimMesh; os móveis, para
+       a malha da loja, que só se desenha de perto; o nome, para o atlas das placas */
+    function lojaDoTerreo(L, loja) {
+      const { plan, cobertura } = L.interior, c0 = cobertura[0], C = loja.centro, geos = [];
+      // o balcão central continua pisável (pular nele pra atirar por cima do peitoril)
+      platforms.push({ x0: c0.x - c0.w / 2, x1: c0.x + c0.w / 2, z0: c0.z - c0.d / 2, z1: c0.z + c0.d / 2, y: c0.y + c0.h / 2, city: true });
+      for (const p of loja.plataformas) platforms.push(p);
+      for (const p of loja.pecas) {
+        if (p.desenho === false) continue;
+        if (p.grupo === 'casca') { trimBox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor); continue; }
+        const g = new THREE.BoxGeometry(p.w, p.h, p.d); g.translate(p.x - C.x, p.y - C.y, p.z - C.z);
+        paintGeometry(g, _sc.setHex(p.cor)); geos.push(g);
       }
-      poiMarks.push({ x: bx + sg.x + nx * 1.2, z: bz + sg.z + nz * 1.2, color: 0x9fe6ff, kind: 'interior' });
+      for (const m of loja.malhas) {
+        if (m.grupo === 'casca') cityTrimGeos.push(malhaDaReceita(m));
+        else geos.push(malhaDaReceita(m, C.x, C.y, C.z));
+      }
+      recheiosDasLojas.push({ loja, geos });
+      for (const lp of plan.lamps) interiorLamp(lp.w, lp.d, L.bx + lp.x, gy + lp.y, L.bz + lp.z);
+      const sg = plan.sign, [nx, nz] = NORMAL_DA_FACE[sg.face];
+      poiMarks.push({ x: L.bx + sg.x + nx * 1.2, z: L.bz + sg.z + nz * 1.2, color: 0x9fe6ff, kind: 'interior' });
     }
 
     function building(L, i) {
@@ -577,7 +623,7 @@ function criarEstruturas(deps, noSeed) {
     iBox(4.9, panelH - fh, 0.08, 0, gy + fh + (panelH - fh) / 2, HALF - 0.08, panelC); // sul, acima da porta
     // o piso do saguão e a soleira são lajes das ops (js/paredes.js); os 4 pilares também
     // numeração dos andares: 1 atlas em CanvasTexture (planos mesclados = 1 draw call)
-    const signCv = document.createElement('canvas'); signCv.width = 64 * (NF + 2); signCv.height = 64;
+    const signCv = document.createElement('canvas'); signCv.width = 64 * (NF + 2); signCv.height = ATLAS_H;
     const sctx = signCv.getContext('2d');
     sctx.fillStyle = '#0b0e13'; sctx.fillRect(0, 0, signCv.width, signCv.height);
     sctx.fillStyle = '#8fd8ff'; sctx.font = 'bold 40px sans-serif'; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
@@ -585,11 +631,12 @@ function criarEstruturas(deps, noSeed) {
     { let s = 7; const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;      // luzes de rack
       for (let y = 3; y < 62; y += 5) for (let x = 4; x < 60; x += 6) if (r() < 0.55) { sctx.fillStyle = ['#35e07a', '#35e07a', '#4fb8ff', '#ffb23e'][(r() * 4) | 0]; sctx.fillRect(NF * 64 + x, y, 3, 2); }
       sctx.fillStyle = '#ffb23e'; sctx.fillRect((NF + 1) * 64, 0, 64, 64); }              // baliza
+    letreirosDasLojas(sctx, signCv.width);
     cityInteriorSignTex = new THREE.CanvasTexture(signCv); cityInteriorSignTex.colorSpace = THREE.SRGBColorSpace;
     const floorSign = ({ andar: f, x, y, z }) => {                  // placa do andar f, olhando pro leste (+x)
       const g = new THREE.PlaneGeometry(0.9, 0.9);
       const u = g.attributes.uv, c0 = (f - 1) / (NF + 2), c1 = f / (NF + 2);
-      for (let i = 0; i < u.count; i++) u.setX(i, c0 + u.getX(i) * (c1 - c0));
+      for (let i = 0; i < u.count; i++) u.setXY(i, c0 + u.getX(i) * (c1 - c0), faixaDosNumeros(u.getY(i)));
       g.rotateY(Math.PI / 2); g.translate(cx + x, y, cz + z);
       cityInteriorSignGeos.push(g);
     };
@@ -624,7 +671,7 @@ function criarEstruturas(deps, noSeed) {
     function painelAceso(op, celula = NF) {
       const dx = op.x1 - op.x0, dz = op.z1 - op.z0, fino = dx < dz;
       const g = new THREE.PlaneGeometry(fino ? dz : dx, op.y1 - op.y0), u = g.attributes.uv;
-      for (let i = 0; i < u.count; i++) u.setX(i, (celula + 0.03 + u.getX(i) * 0.94) / (NF + 2));
+      for (let i = 0; i < u.count; i++) u.setXY(i, (celula + 0.03 + u.getX(i) * 0.94) / (NF + 2), faixaDosNumeros(u.getY(i)));
       const fora = op.fora || (fino ? Math.sign((op.x0 + op.x1) / 2 - op.cx0) : Math.sign((op.z0 + op.z1) / 2 - op.cz0)) || 1;
       if (fino) g.rotateY(fora > 0 ? Math.PI / 2 : -Math.PI / 2); else if (fora < 0) g.rotateY(Math.PI);
       g.translate(cx + (op.x0 + op.x1) / 2, (op.y0 + op.y1) / 2, cz + (op.z0 + op.z1) / 2);
@@ -643,7 +690,7 @@ function criarEstruturas(deps, noSeed) {
       iBox(0.2, 0.1, 0.2, x, towerTopY + 0.05, z, 0x2b2f36);
       for (const [w, d, ox, oz, f] of [[0.16, 0, 0, 0.101, 1], [0.16, 0, 0, -0.101, -1], [0, 0.16, 0.101, 0, 1], [0, 0.16, -0.101, 0, -1]])
         painelAceso({ x0: x + ox - w / 2, x1: x + ox + w / 2, z0: z + oz - d / 2, z1: z + oz + d / 2, y0: towerTopY + 0.02, y1: towerTopY + 0.08, fora: f }, NF + 1);
-      const t = new THREE.PlaneGeometry(0.16, 0.16), u = t.attributes.uv; for (let j = 0; j < 4; j++) u.setX(j, (NF + 1.5) / (NF + 2));
+      const t = new THREE.PlaneGeometry(0.16, 0.16), u = t.attributes.uv; for (let j = 0; j < 4; j++) u.setXY(j, (NF + 1.5) / (NF + 2), faixaDosNumeros(0.5));
       t.rotateX(-Math.PI / 2); t.translate(cx + x, towerTopY + 0.102, cz + z); cityInteriorSignGeos.push(t); }
     { const C = nexus.info.casa, y0 = gy + panelH, y1 = towerTopY + C.pe, ym = (y0 + y1) / 2, h = y1 - y0;
       iBox(C.x1 + HALF, h, 0.08, (C.x1 - HALF) / 2, ym, -HALF + 0.08, panelC);
@@ -778,9 +825,28 @@ function criarEstruturas(deps, noSeed) {
     new THREE.MeshBasicMaterial({ map: cityInteriorSignTex, transparent: false }));
   cityInteriorSignMesh.name = 'cityInteriorSignMesh';
   scene.add(cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh);
+  /* os móveis das lojas: uma malha por loja, só a menos de RECHEIO_M (THREE.LOD: o renderer
+     escolhe o nível pela câmera que desenha, também no headset), sem sombra. O emissivo é mais
+     fraco e quente que o do interior da Torre (que deixava a madeira escura azulada); o
+     programa é o mesmo, então nada compila quando a loja aparece */
+  const RECHEIO_M = 70;
+  const recheioMat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04,
+    emissive: 0x2a241c, emissiveIntensity: 1.0 }));
+  const recheiosVisiveis = recheiosDasLojas.map(({ loja, geos }) => {
+    const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(geos), recheioMat);
+    mesh.name = 'recheio-' + loja.nome;
+    mesh.castShadow = false; mesh.receiveShadow = true;
+    const lod = new THREE.LOD();
+    lod.name = 'loja-' + loja.nome;
+    lod.position.set(loja.centro.x, loja.centro.y, loja.centro.z);
+    lod.addLevel(mesh, 0);
+    lod.addLevel(new THREE.Object3D(), RECHEIO_M);
+    scene.add(lod);
+    return lod;
+  });
   // visuais urbanos escondidos/mostrados atomicamente no evento
   const cityVisual = [cityMesh, cityTrimMesh,
-    cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh];
+    cityInteriorMesh, cityInteriorLampMesh, cityInteriorSignMesh, ...recheiosVisiveis];
 
   /* bala, visada e corpo contra as paredes: a grade de js/paredes.js sobre esta mesma lista,
      que recebe push e splice em jogo (ruínas da cidade, castelo, cofre, QA) */

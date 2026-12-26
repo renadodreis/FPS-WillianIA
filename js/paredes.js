@@ -53,6 +53,7 @@ import { pickVaultInterior } from './secrets-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo, montadaDe } from './favela.js';
 import { pecasDaPonte, paradasDe } from './paradas.js';
+import * as Mobilia from './mobilia-cidade.js';
 
 const TAU = Math.PI * 2;
 
@@ -921,6 +922,20 @@ export function caixasDeBala(p) {
   return CILINDRO.map(([fx, fz]) => ({ x0: p.x - p.r * fx, x1: p.x + p.r * fx, y0, y1, z0: p.z - p.r * fz, z1: p.z + p.r * fz }));
 }
 
+/* o mobiliário da praça pousa no RELEVO, não na cota da cidade: o banco oeste ficava 0,24 a
+   0,27 m no ar (semente 424242) e, na 777123, o banco leste afundava 0,24 m. A base desce 3 cm
+   abaixo do ponto mais baixo da pegada e a altura do móvel vale a partir do mais alto. */
+function assentarNaPraca(p, heightAt) {
+  const a = p.w ? p.w / 2 : p.r, b = p.d ? p.d / 2 : p.r;
+  let baixo = Infinity, alto = -Infinity;
+  for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) {
+    const h = heightAt(p.x - a + a * i / 2, p.z - b + b * j / 2);
+    baixo = Math.min(baixo, h); alto = Math.max(alto, h);
+  }
+  const base = baixo - 0.03, topo = alto + p.h;
+  return Object.assign(p, { y: (base + topo) / 2, h: topo - base });
+}
+
 /* a pedra que acompanha cada pele: pilastra, cornija, parapeito */
 const PEDRA = { concreto: [0xb0aba2, 0xa39e95, 0x8d8980], tijolo: [0xb9ab90, 0xc2b59b, 0x8d5445], reboco: [0xcfc6b2, 0xe0d8c6, 0xb3aa96], vidro: [0x59636d, 0x6d7780, 0x3f474f] };
 /* a FRENTE do térreo sem sala: pódio com a vitrine (ou a porta de enrolar)
@@ -950,7 +965,7 @@ function frenteDoTerreo(L, gy) {
   return out;
 }
 
-export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
+export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY, heightAt = null }) {
   const brand = sorteioDoDetalhe();
   const predios = lotes.map(L => {
     const { lot, bx, bz, d, oco, gfH } = L;
@@ -1042,7 +1057,7 @@ export function acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY }) {
     acab(1.0, 0.5, 1.0, cx - 11, gy + 0.3, cz + 7, 0x2f6b3a),     // floreira
     tambor(0.26, 1.0, cx + 10, gy + 0.5, cz - 8, 0xb23a2a),       // hidrante
     acab(0.6, 0.9, 0.6, cx + 14, gy + 0.45, cz + 6, 0x33383f),    // lixeira
-  ].map(macica);
+  ].map(p => macica(heightAt ? assentarNaPraca(p, heightAt) : p));
 
   // Torre Nexus: o acabamento de fora (a casca e o interior já são paredes)
   const { W, FH: fh, NF } = NEXUS, torre = [];
@@ -1450,13 +1465,21 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
 
   const { x: cx, z: cz, gy } = plano.cidade;
   const lotes = CityLayout.LOTS.map((lot, i) => lote(lot, i, cx, cz, gy));
-  const interiores = [];
+  const interiores = [], lojas = [];
   for (const L of lotes) {
     add(caixaDaPeca(L.volume, { city: true }), `lote#${L.idx}`);
     if (!L.interior) continue;
     for (const s of L.interior.paredes) add(caixaDaPeca(s, { city: true }), `lote#${L.idx}/térreo`);
+    /* a loja do térreo (js/mobilia-cidade.js): o piso é plano acima do relevo, e as três
+       coberturas sobem com ele — ficam no lugar, 10 cm abaixo do piso como sempre ficaram */
+    const piso = Mobilia.LOJAS[L.idx] ? Mobilia.pisoDoTerreo(heightAt, { bx: L.bx, bz: L.bz, gy, plan: L.interior.plan }) : null;
+    if (piso) for (const c of L.interior.cobertura) c.y += piso.y - 0.1 - gy;
     for (const c of L.interior.cobertura) add(caixaDaPeca(c, { city: true }), `lote#${L.idx}/cobertura`);
-    interiores.push({ lot: L.lot, bx: L.bx, bz: L.bz, gy, d: L.d, gfH: L.gfH, plan: L.interior.plan });
+    interiores.push({ lot: L.lot, idx: L.idx, bx: L.bx, bz: L.bz, gy, d: L.d, gfH: L.gfH, plan: L.interior.plan });
+    if (!piso) continue;
+    const loja = Mobilia.lojaDoTerreo({ idx: L.idx, bx: L.bx, bz: L.bz, gy, plan: L.interior.plan }, piso, L.interior.cobertura.map(c => caixaDaPeca(c)), heightAt);
+    for (const b of loja.solidos) add(b, `lote#${L.idx}/${loja.nome}`);
+    lojas.push(loja);
   }
   const casca = cascaNexus(cx, cz, gy);
   for (const b of casca) add(caixaDaPeca(b, { city: true }), 'nexus/casca');
@@ -1465,7 +1488,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
     if (op.parede) add(op.parede, `nexus/${op.tipo}`);
     if (op.vao) add(op.vao, 'nexus/vao');   // bloqueio de corpo debaixo do lance
   }
-  const acabamento = acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY: nexus.info.towerTopY });
+  const acabamento = acabamentoDaCidade({ lotes, cx, cz, gy, towerTopY: nexus.info.towerTopY, heightAt });
   for (const b of acabamento.solidos) add(b, `acabamento/${b.acabamento}`);
 
   pecas.bases.forEach((p, i) => solidas(p, `base#${i}`));
@@ -1481,7 +1504,7 @@ export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL
 
   return {
     semente, plano, paredes, origens, pecas,
-    cidade: { cx, cz, gy, lotes, casca, nexus, interiores, acabamento },
+    cidade: { cx, cz, gy, lotes, casca, nexus, interiores, acabamento, lojas },
     castelo,
     escombros: escombrosDaCidade(cx, cz, gy, heightAt),
     cofre: paredeDoCofre(interiores, { x: cx, z: cz }),
