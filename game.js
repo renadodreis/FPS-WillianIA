@@ -774,7 +774,7 @@ let amostrasXr = null;
 function prepararSessao(ms) {
   if (!amostrasXr) {
     amostrasXr = noSeed(() => amostrasDaSessao(THREE));
-    for (const o of [amostrasXr, ...XRGolpe.preparar()]) prewarm.entregar(o, true);
+    for (const o of [amostrasXr, ...XRGolpe.preparar(), ...noSeed(() => [...XRHud.preparar(MiniMap.canvasXR(true)), ...XRUI.preparar()])]) prewarm.entregar(o, true);
     return;
   }
   const grama = Grass.prepararTapete(ms);
@@ -4726,7 +4726,7 @@ const MiniMap = (() => {
     /* leitura pura para o HUD do headset e para QA. `versao` é o que diz à
        textura que vale subir à GPU; `ultimoYaw` é o que prova, de fora, que o
        mapa segue o giro artificial e não só a cabeça. */
-    canvasXR: () => (XR.presenting ? (ctxXR(), cvXR) : null),
+    canvasXR: (antes = false) => (XR.presenting || antes ? (ctxXR(), cvXR) : null),   // `antes`: o HUD do VR nasce no menu
     ctxXR,
     S_XR,
     get versao() { return versao; },
