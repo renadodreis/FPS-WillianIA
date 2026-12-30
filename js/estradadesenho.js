@@ -179,6 +179,7 @@ const PINTURA = (() => {
       ['GASOLINA 5,89', 'ETANOL 3,99', 'DIESEL 6,09'].forEach((t, i) => { c.fillStyle = '#120f0e'; c.fillRect(498, 390 + i * 64, 160, 54); c.fillStyle = '#ffb347'; c.font = 'bold 27px Arial, sans-serif'; c.fillText(t, 578, 418 + i * 64, 150); }); } },
     'LAVA-RAPIDO': nome('LAVA-RÁPIDO', '#2f6d94', '#f2f8fb', 0, 466, 484, 60, 50),
     'AR E AGUA': nome('AR E ÁGUA', '#9a2f22', '#fff3d6', 0, 528, 230, 60, 40),
+    'PINTURA E CONSERTO': nome('PINTURA E CONSERTO', '#2b2f33', '#4cd6ff', 0, 942, 600, 60, 46),
     // o visor da bomba: total, litros e preço em números de cristal líquido
     'BOMBA': { x: 232, y: 528, w: 74, h: 60, pinta(c) {
       c.fillStyle = '#0c1210'; c.fillRect(232, 528, 74, 60); c.textAlign = 'right'; c.textBaseline = 'middle';

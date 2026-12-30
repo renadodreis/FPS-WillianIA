@@ -87,8 +87,12 @@ describe('Abastecer ao volante, no cliente', () => {
 });
 
 describe('Abastecer ao volante, no servidor', () => {
-  it('devolve a vida ao motorista parado na bomba, e a mais ninguém', async t => {
-    const rank = path.join(os.tmpdir(), `fps-abastecer-${process.pid}.json`);
+  /* a garagem da oficina (js/oficina.js) é o mesmo pedido: o carro da vaga dela, pelo pátio e pela porta */
+  const oficina = () => D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'oficina');
+  it('devolve a vida ao motorista parado na bomba, e a mais ninguém', t => noServidor(t, bombas[0], c => [[bombas[3].x + 2.6, c.y, bombas[3].z]]));
+  it('e ao parado dentro da garagem da oficina, mas não no pátio', t => { const b = oficina().box; return noServidor(t, b, c => [[b.x - 13, c.y, b.z], [b.x, c.y, b.z]]); });
+  async function noServidor(t, perto, rota) {
+    const rank = path.join(os.tmpdir(), `fps-abastecer-${process.pid}-${Math.round(perto.x)}.json`);
     const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { stdio: ['ignore', 'pipe', 'inherit'],
       env: { ...process.env, PORT: '0', HOST_CODE: 'QA123', COUNTDOWN_S: '1', NEXT_IN_S: '60', GAS_DEFAULT: 'classica', WORLD_SEED: String(SEED), RANK_FILE: rank } });
     t.after(() => proc.kill());
@@ -99,12 +103,12 @@ describe('Abastecer ao volante, no servidor', () => {
     const plano = new Promise(ok => a.once('matchStart', ok));
     await ack(a, 'claimHost', { code: 'QA123' }); a.emit('requestStart');
     await plano; await sleep(200);
-    const i = frota.findIndex(v => v.tipo === 'esportivo' && Math.hypot(v.x - bombas[0].x, v.z - bombas[0].z) < 40), carro = frota[i];
-    assert.ok(i > 0, 'sem carro no posto');
+    const i = frota.findIndex(v => v.tipo === 'esportivo' && Math.hypot(v.x - perto.x, v.z - perto.z) < 40), carro = frota[i];
+    assert.ok(i > 0, 'sem carro ali');
     const vidas = []; b.on('vehicleHp', d => { if (d.v === i) vidas.push(d.vida); });
-    await prova({ a, b, ack, i, carro, vidas });
-  });
-  async function prova({ a, b, ack, i, carro, vidas }) {
+    await prova({ a, b, ack, i, carro, vidas, rota: rota(carro) });
+  }
+  async function prova({ a, b, ack, i, carro, vidas, rota }) {
     const pes = { [a.id]: [carro.x + 2, carro.y, carro.z], [b.id]: [carro.x + 6, carro.y, carro.z + 6] };
     let dirigindo = -1;
     const manda = s => s.emit('state', { pos: pes[s.id], rotY: 0, car: s === a ? dirigindo : -1, heldWeapon: 'FUZIL', t: Date.now() });
@@ -120,9 +124,12 @@ describe('Abastecer ao volante, no servidor', () => {
       // no carro, mas na vaga: longe da bomba
       await sleep(2200); a.emit('abastecer', { v: i }); await sleep(200);
       assert.equal(vidas.at(-1), ferido, 'consertou longe da bomba');
-      // até a bomba, a 20 m/s
-      const alvo = [bombas[3].x + 2.6, carro.y, bombas[3].z], de = [...pes[a.id]], n = Math.ceil(Math.hypot(alvo[0] - de[0], alvo[2] - de[2]));
-      for (let k = 1; k <= n; k++) { pes[a.id] = de.map((v, e) => v + (alvo[e] - v) * k / n); await sleep(50); }
+      // até lá, a 20 m/s
+      for (const alvo of rota) {
+        const de = [...pes[a.id]], n = Math.ceil(Math.hypot(alvo[0] - de[0], alvo[2] - de[2]));
+        for (let k = 1; k <= n; k++) { pes[a.id] = de.map((v, e) => v + (alvo[e] - v) * k / n); await sleep(50); }
+        if (alvo !== rota.at(-1)) { await sleep(2300); a.emit('abastecer', { v: i }); await sleep(200); assert.equal(vidas.at(-1), ferido, 'consertou no caminho'); }
+      }
       await sleep(150); a.emit('abastecer', { v: i }); await sleep(200);
       assert.equal(vidas.at(-1), ferido, 'consertou quem acabou de chegar');
       await sleep(2100); b.emit('abastecer', { v: i }); await sleep(200);

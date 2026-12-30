@@ -338,15 +338,15 @@ const MONTAR = {
     // os refletores dos portões, presos na testeira: é onde o carro espera
     for (const x of [-5.8, -0.2]) k.luz(x - 0.9, x + 0.9, 3.8, 3.9, -2.86, -2.4, 0xfff0cc);
     oficina(k.mobilia());
-    k.letreiro('OFICINA · BORRACHARIA', -1, 4.72, -2.78, 9.5, 0.75);
+    k.letreiro('OFICINA · BORRACHARIA', -1, 4.72, -2.78, 9.5, 0.75); k.letreiro('PINTURA E CONSERTO', -0.2, 3.6, -2.76, 3, 0.3);
     // pátio: contêineres em L e sucata
     k.caixa(10, 16.1, 0, 2.6, -14, -11.6, FERRUGEM); k.piso(10, 16.1, -14, -11.6, 2.6);
     k.caixa(16.6, 19, 0, 2.6, -12, -5.9, 0x3d5a73); k.piso(16.6, 19, -12, -5.9, 2.6);
-    k.vaga('esportivo', -0.2, 3.4, -Math.PI / 2);
+    k.vaga('esportivo', -5.8, 3.4, -Math.PI / 2);   // diante do elevador: a garagem da direita fica livre para entrar (js/oficina.js)
     sucata(k, 12.5, -7.5, 0x6d6a5a); sucata(k, 13, -3, 0x733c2c, -1); sucata(k, -16, -9, 0x4f5f4a);
     sucata(k, -15.5, 7.5, 0x8b8578, -1);
     k.caixa(-21.7, -21.4, 0, 1.9, -16.6, 8, 0x8c8371); k.caixa(-21.7, 21.7, 0, 1.9, -16.9, -16.6, 0x8c8371);
-    return { bau: k.mundo(5.6, -11.6) };
+    return { bau: k.mundo(5.6, -11.6), box: k.mundo(-0.2, -7.6) };
   },
   /* CASAS: três, cada uma com sala e quarto; telhado de duas águas */
   casas(k) {

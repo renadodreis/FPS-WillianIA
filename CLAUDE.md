@@ -444,6 +444,11 @@ escrita pelo validador — quem constrói não edita).
   `test/posto-abastecer` (nada em cima, um lado livre para sair) e nasce em
   `noSeed`. Abastecer ao volante (`TANQUE`) aumenta a força, nunca a velocidade
   máxima, que é a que o servidor conhece; online quem devolve a vida é ele.
+- **A oficina da estrada funciona** (`js/oficina.js`): parar na garagem da direita conserta, pinta (`Car.pintar`) e
+  tira a patrulha da cola de quem não está sendo visto. "Visto" é `olhadoEm`, só de robô que viu; `vistoEm` recomeça
+  também quando a patrulha chega. A garagem fica VAZIA (`test/oficina` dirige os três modelos até o fundo: havia um
+  carro de enfeite nela). Online é o mesmo pedido da bomba, e o servidor lê `servicosDaPista`. Material dividido entre
+  carros do mesmo modelo é clonado antes de pintar, senão pinta o vizinho.
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).

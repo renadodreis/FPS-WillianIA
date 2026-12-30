@@ -85,7 +85,7 @@ const PARADAS = {
     { papel: 'conversa', x: -14.2, z: 0.05, giro: Math.PI },
     { papel: 'fica', x: 2.4, z: -1.6, giro: Math.PI, perfil: 'vendedor' },
   ],
-  oficina: [{ papel: 'fica', x: -1, z: -5.5, giro: Math.PI, perfil: 'trabalhador' }],
+  oficina: [{ papel: 'fica', x: 2.3, z: -5.6, giro: -Math.PI / 2, perfil: 'trabalhador' }],
   casas: [
     { papel: 'conversa', x: -10, z: 3.6, giro: Math.PI / 2, par: 1, so: 0 },
     { papel: 'conversa', x: -8.9, z: 3.6, giro: -Math.PI / 2, so: 0 },

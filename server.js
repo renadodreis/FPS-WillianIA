@@ -962,7 +962,7 @@ function* montarMundo(s) {
     const plano = P.planejarEstruturas({ rng: P.rngEstruturas(P.sementeNormalizada(s)), heightAt: t.heightAt,
       slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
     mundo.frota = VV.frotaDoPlano(plano, t.heightAt);
-    mundo.bombas = VV.bombasDaPista(t.heightAt);
+    mundo.bombas = VV.servicosDaPista(t.heightAt);
     mundo.altura = t.heightAt;
     yield;
     if (MundoNode.obst) mundo.solo = yield* montarSolo(s, t, plano);

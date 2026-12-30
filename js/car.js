@@ -859,8 +859,19 @@ export function createCar(deps) {
     scene.add(v.group);
   }
 
+  /* PINTURA NOVA (js/oficina.js): `cor` na lataria, ou null para a de fábrica. O esportivo já tem o material só
+     dele; nos outros o da paleta é dividido entre os carros do modelo, e ganha um próprio na primeira tinta */
+  function pintar(v, cor) {
+    const nome = v.cfg.bodyMaterial || 'PaletteMaterial001', hex = cor != null ? cor : v.cfg.bodyTint != null ? v.cfg.bodyTint : 0xffffff;
+    if (v.bodyRoot) v.bodyRoot.traverse(o => {
+      if (!o.isMesh || Array.isArray(o.material) || o.material.name !== nome) return;
+      if (v.cfg.bodyTint == null && !o.material.userData.soDele) { o.material = noSeed(() => o.material.clone()); o.material.userData.soDele = true; receberLampadas(o.material); }
+      o.material.color.setHex(hex);
+    });
+  }
+
   return {
-    vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    pintar, vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);

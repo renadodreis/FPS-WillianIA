@@ -125,6 +125,7 @@ import { loadBindings, describeCode } from './js/keybinds.js';
 import { criarGuardasDaTorre } from './js/guardasdatorre.js';
 import { criarAtropelar } from './js/atropelar.js';
 import { criarPosto } from './js/posto.js';
+import { criarOficina } from './js/oficina.js';
 import { criarCivis, criarVista, lugaresDosCivis } from './js/civis.js';
 import { criarPatrulha } from './js/patrulha.js';
 import { criarProcurado } from './js/procurado.js';
@@ -4286,6 +4287,7 @@ const _rastroV = new THREE.Vector3();
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
 let assustaCivis = null; // a explosão que os civis ouvem (js/civis.js) — fim do init
 let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
+let Oficina = null; // a garagem da estrada em que se entra de carro (js/oficina.js)
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
   olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
@@ -4813,6 +4815,7 @@ const ToysRadar = (() => {
     let noLosango = false;
     for (const b of Bosses) if (b.alive && b.pos() === alvoMissao) noLosango = true;
     if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw, noLosango);
+    if (Oficina) Oficina.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
     if (Eventos) Eventos.pintar(ctx, C, 95, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
   }
@@ -5379,6 +5382,7 @@ function tick(forceDt) {
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   if (Posto) Posto.update(dt);
+  if (Oficina) Oficina.update(dt);
   Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
@@ -5909,6 +5913,7 @@ function resetarPartida() {
   GuardasDaTorre.recomecar();
   Atropelar.recomecar(); Transito.recomecar();
   if (Posto) Posto.recomecar();
+  if (Oficina) Oficina.recomecar();
 
   /* ---- missões ---- */
   Object.assign(MFlags, I.mflags);
@@ -6350,6 +6355,8 @@ noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
     Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
     malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup() });
+  Oficina = criarOficina({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar,
+    solo: () => !window.__BR_active && !window.__MP_active, FX, som: () => SFX.pickup(), vetor: () => new THREE.Vector3() });
   Veiculos.aoExplodir = (p, raio, max, kind) => Posto.explosao(p, raio, max, kind);
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
@@ -6499,7 +6506,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Lampadas, Civis, Patrulha, Procurado,
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

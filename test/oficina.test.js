@@ -1,0 +1,105 @@
+/* ================================================================
+   A OFICINA QUE FUNCIONA (js/oficina.js, a garagem de js/paradas.js, BOX e servicosDaPista
+   de js/veiculo-vida.js).
+     - a garagem está livre para os três modelos, do pátio até o fundo;
+     - parado nela 3 s o carro sai inteiro e de outra cor; andando, fora dela ou apanhando, não;
+     - procurado que ninguém está vendo sai limpo; com um robô na cola, não;
+     - online só pede: o servidor conserta na garagem, e não no pátio dela;
+     - no jogo, dirigindo pela porta, a lataria muda na tela e volta no JOGAR DE NOVO.
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { bootGame } = require('./helpers/harness');
+
+const SEED = 424242;
+let VV, T, W, Of, Pr, lugar;
+before(async () => {
+  const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const { createTerrain } = await import('../js/terrain.js'), P = await import('../js/paredes.js'), D = await import('../js/paradas.js');
+  VV = await import('../js/veiculo-vida.js'); Of = await import('../js/oficina.js'); Pr = await import('../js/procurado.js');
+  const antes = Math.random; Math.random = P.mulberry32(SEED);
+  try { T = createTerrain({ lerp, clamp }); T.buildHeightGrid(1100, 220); } finally { Math.random = antes; }
+  W = P.construirMundoSolido({ worldSeed: SEED, heightAt: T.heightAt, slopeAt: T.slopeAt, WATER_LEVEL: T.WATER_LEVEL, CITY: T.CITY });
+  lugar = D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'oficina');   // frente O: a porta olha para -x
+});
+
+describe('A garagem', () => {
+  it('está livre para o caminhão, do pátio até o fundo, e o carro da vaga não fecha a porta', () => {
+    const frota = VV.frotaDoPlano(W.plano, T.heightAt), bate = [];
+    for (let x = -14; x <= 2.9; x += 0.2) for (const z of [-1.3, -0.65, 0, 0.65, 1.3])
+      for (const p of W.paredes) if (!p.noCollide && lugar.box.x + x > p.x0 && lugar.box.x + x < p.x1 && lugar.box.z + z > p.z0 && lugar.box.z + z < p.z1 && p.y1 > lugar.y + 0.25 && p.y0 < lugar.y + 2.9) bate.push([x.toFixed(1), z]);
+    assert.deepEqual(bate, []);
+    for (const v of frota) assert.ok(Math.abs(v.z - lugar.box.z) > 3 || Math.abs(v.x - lugar.box.x) > 25, `${v.tipo} diante da porta`);
+  });
+  it('é o serviço da garagem que o servidor conhece: dentro sim, no pátio não', () => {
+    const s = VV.servicosDaPista(T.heightAt), em = (dx, tipo) => !!VV.bombaAoLado(s, { x: lugar.box.x + dx, y: lugar.y + 0.9, z: lugar.box.z }, tipo);
+    assert.equal(s.length, VV.bombasDaPista(T.heightAt).length + 1);
+    for (const tipo of ['buggy', 'esportivo', 'caminhao']) { assert.ok(em(0, tipo) && em(-VV.BOX.FUNDO, tipo), tipo); assert.ok(!em(-8, tipo), `${tipo} no pátio`); }
+    assert.ok(Math.hypot(VV.BOX.MEIA, VV.BOX.FUNDO) < VV.TANQUE.ALCANCE_M, 'o cliente oferece onde o servidor recusa');
+  });
+});
+
+describe('O serviço', () => {
+  const monta = ({ solo = true, dx = 0, cfg = { name: 'GT', half: [1.9, 0.3, 0.9], bodyTint: 0xe0a21a } } = {}) => {
+    const v = { group: { position: { x: lugar.box.x + dx, y: lugar.y + 0.9, z: lugar.box.z } }, cfg }, it = { id: 3, ref: v, inteiro: true, vida: 200, vidaMax: 900 };
+    const c = { v, it, kmh: 0, cores: [], pedidos: [], disse: [], proc: Pr.criarProcurado({}) };
+    c.of = Of.criarOficina({ lugar, state: { driving: true }, solo: () => solo, vetor: () => ({}), quemProcura: () => c.proc, avisar: m => c.disse.push(m), banner: m => c.disse.push(m.titulo),
+      Car: { atual: v, speedKmh: () => c.kmh, pintar: (_, cor) => c.cores.push(cor) }, Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: i => c.pedidos.push(i.id) } } });
+    c.passa = s => { for (let t = 0; t < s; t += 1 / 60) { c.proc.update(1 / 60); c.of.update(1 / 60); } };
+    return c;
+  };
+  it('três segundos parado: inteiro e de outra cor, uma vez por entrada; saiu e voltou, outra cor', () => {
+    const c = monta(); c.passa(2.5); assert.equal(c.it.vida, 200, 'cedo');
+    c.passa(1); assert.equal(c.it.vida, 900); assert.equal(c.cores.length, 1); assert.notEqual(c.cores[0], 0xe0a21a);
+    c.it.vida = 300; c.passa(8); assert.equal(c.it.vida, 300, 'virou escudo'); assert.equal(c.cores.length, 1);
+    c.v.group.position.x -= 9; c.passa(1); c.v.group.position.x += 9; c.passa(4);
+    assert.equal(c.cores.length, 2); assert.notEqual(c.cores[1], c.cores[0]);
+  });
+  it('andando, no pátio ou apanhando, nada', () => {
+    const a = monta(); a.kmh = 12; a.passa(6); const b = monta({ dx: -6 }); b.passa(6);
+    const d = monta(); for (let i = 0; i < 6; i++) { d.passa(1); d.it.vida -= 5; }
+    assert.deepEqual([a, b, d].map(c => c.cores.length), [0, 0, 0]); assert.equal(d.it.vida, 170);
+  });
+  it('procurado: ninguém vendo, sai limpo, mesmo com a patrulha chegando; visto agora, continua', () => {
+    const a = monta(); a.proc.abateu('civil', { x: 0, y: 0, z: 0 }); a.passa(2.5); a.proc.chegou(); a.passa(1);
+    assert.equal(a.proc.nivel, 0); assert.equal(a.proc.estado.motivo, 'pintura'); assert.ok(a.disse.includes('PINTURA NOVA'));
+    const b = monta(); b.proc.abateu('civil', { x: 0, y: 0, z: 0 }); b.passa(2.5); b.proc.visto({ x: 0, y: 0, z: 0 }); b.passa(1);
+    assert.equal(b.proc.nivel, 1, 'pintou na cara da patrulha e escapou'); assert.equal(b.cores.length, 1); assert.match(b.disse.at(-1), /despiste/);
+  });
+  it('online só pede o conserto, e só se falta vida', () => {
+    const c = monta({ solo: false }); c.passa(4); assert.deepEqual(c.pedidos, [3]); assert.equal(c.it.vida, 200); assert.deepEqual(c.cores, []);
+    const d = monta({ solo: false }); d.it.vida = 900; d.passa(4); assert.deepEqual(d.pedidos, []);
+  });
+});
+
+describe('No jogo', () => {
+  let h;
+  before(async () => { h = await bootGame({ port: 29891, online: false }); });
+  after(async () => { if (h) await h.close(); });
+  it('os três modelos entram dirigindo, saem inteiros e com a lataria de outra cor, sem programa novo; o vizinho de modelo não muda', async () => {
+    const r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, Q = window.QA, b = G.Oficina.box, out = [];
+      await G.Car.ready; G.player.invulnUntil = 1e12;
+      const cores = v => { const o = []; v.bodyRoot.traverse(m => { if (m.isMesh && m.userData.importedCarModel) o.push(m.material.color.getHex()); }); return o.join(); };
+      const nomes = G.Car.vehicles.map(v => v.cfg.name), casos = ['ESPORTIVO GT', 'BUGGY', 'CAMINHÃO MILITAR'].map(n => nomes.lastIndexOf(n));
+      for (const i of casos) {
+        const v = G.Car.vehicles[i], it = G.Veiculos.itens.find(q => q.ref === v), c = v.chassisBody, par = G.Car.vehicles.find((q, k) => k !== i && q.cfg.name === v.cfg.name), antes = cores(v), dele = cores(par);
+        Q.reset(b.x - 16, b.z); c.position.set(b.x - 13, G.heightAt(b.x - 13, b.z) + 1.4, b.z); c.quaternion.set(0, 0, 0, 1); c.velocity.set(0, 0, 0); c.angularVelocity.set(0, 0, 0); c.wakeUp();
+        G.Car.setCur(v); G.state.driving = true; Q.tick(40); G.Veiculos.aplicarVida(it.id, Math.round(it.vidaMax * 0.4));
+        let k = 0, p0 = -1; const desenha = () => { MP.scene.updateMatrixWorld(true); MP.renderer.render(MP.scene, G.camera); return MP.renderer.info.programs.length; };
+        for (; k < 900 && it.vida < it.vidaMax; k++) { const dx = b.x - c.position.x, vx = c.velocity.x; G.keys.KeyW = dx > 1 && vx < Math.min(6, dx * 1.1); G.keys.KeyS = vx > Math.max(0.6, dx * 1.2) && dx < 8; G.keys.Space = dx < 0.8; Q.tick(1); if (p0 < 0 && dx < 1 && vx < 0.1) p0 = desenha(); }
+        G.keys.KeyW = G.keys.KeyS = G.keys.Space = false;
+        const depois = cores(v);
+        out.push({ nome: v.cfg.name, inteiro: it.vida === it.vidaMax, mudou: depois !== antes, vizinho: cores(par) === dele, programas: desenha() - p0, viu: p0 > 0, antes });
+        G.state.driving = false; c.position.x -= 30; c.position.z += 20 + i; Q.tick(3);
+      }
+      G.Oficina.recomecar();
+      casos.forEach((i, k) => { out[k].voltou = cores(G.Car.vehicles[i]) === out[k].antes; });
+      return out;
+    });
+    assert.equal(r.length, 3);
+    for (const c of r) { assert.ok(c.inteiro, `${c.nome} não entrou`); assert.ok(c.mudou, `${c.nome}: mesma cor`); assert.ok(c.vizinho, `${c.nome}: pintou o vizinho`); assert.ok(c.voltou, `${c.nome}: a cor não voltou`); assert.ok(c.viu); assert.equal(c.programas, 0, `${c.nome}: compilou`); }
+    assert.deepEqual(h.pageErrors, []);
+  });
+});

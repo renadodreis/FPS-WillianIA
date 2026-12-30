@@ -65,12 +65,14 @@ describe('Mobília das paradas', () => {
     assert.deepEqual(falta, []);
   });
 
-  it('a loja tem geladeira de cinco portas, a lanchonete bancos e a oficina o carro na vaga', () => {
+  it('a loja tem geladeira de cinco portas, a lanchonete bancos e a oficina a garagem vazia', () => {
     const { recheios } = montada(), por = t => recheios.find(r => r.x === montada().lugares.find(l => l.tipo === t).x).pecas;
     const tem = (lista, w, h, d) => lista.some(p => Math.abs(p.h - h) < 0.01 && (Math.abs(p.w - w) < 0.01 && Math.abs(p.d - d) < 0.01 || Math.abs(p.w - d) < 0.01 && Math.abs(p.d - w) < 0.01));
     assert.ok(tem(por('posto'), 4, 2.15, 0.6), 'loja sem a geladeira de 5 portas');
     assert.equal(por('lanchonete').filter(p => Math.abs(p.h - 0.42) < 0.01 && Math.abs(Math.max(p.w, p.d) - 1.1) < 0.01).length, 8, 'lanchonete: 8 bancos');
-    assert.ok(tem(por('oficina'), 1.8, 0.47, 3.6), 'oficina sem o carro na vaga');
+    // a garagem é de quem chega dirigindo (js/oficina.js, test/oficina): na faixa do carro só o que é riscado no chão
+    const box = montada().lugares.find(l => l.tipo === 'oficina').box, na = por('oficina').filter(p => Math.abs(p.x - box.x) - p.w / 2 < 3.5 && Math.abs(p.z - box.z) - p.d / 2 < 1.4 && p.h > 0.03);
+    assert.deepEqual(na.map(p => [p.x - box.x, p.z - box.z, p.h]), []);
   });
 
   it('a reta que atravessa o sofá e a geladeira para neles', () => {

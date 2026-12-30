@@ -38,7 +38,7 @@ const AVISO = {
 
 /* `avisar({ titulo, sub, prio })` é a fila única da tela (game.js); `ativo()` diz se é o solo */
 export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore = () => {} } = {}) {
-  const E = { nivel: 0, resta: 0, busca: false, agora: 0, vistoEm: -99, crimes: 0, x: 0, y: 0, z: 0, onde: false, fimEm: -99, motivo: '' };
+  const E = { nivel: 0, resta: 0, busca: false, agora: 0, vistoEm: -99, olhadoEm: -99, crimes: 0, x: 0, y: 0, z: 0, onde: false, fimEm: -99, motivo: '' };
   const P = PROCURADO, _selo = { nivel: 0, resta: 0, busca: false };
 
   function limpar(motivo) {
@@ -63,9 +63,12 @@ export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore
   /* um robô da patrulha o viu agora, em `p` */
   function visto(p) {
     if (!E.nivel) return;
-    E.vistoEm = E.agora; E.busca = false;
+    E.vistoEm = E.olhadoEm = E.agora; E.busca = false;
     E.x = p.x; E.y = p.y; E.z = p.z; E.onde = true;
   }
+  /* o carro mudou de cor na oficina (js/oficina.js): acaba aqui, se nenhum robô o viu há `s` segundos.
+     `olhadoEm` é só de quem viu: `vistoEm` também recomeça no crime e na chegada da patrulha */
+  function despistar(s) { return E.nivel > 0 && E.agora - E.olhadoEm >= s && limpar('pintura'); }
   /* a patrulha chegou (js/patrulha.js): a fuga conta daqui. Contada do crime, o "fora da vista"
      saía 4 a 6 s depois de os robôs chegarem, antes de algum ter tido tempo de procurar */
   function chegou() { if (E.nivel) E.vistoEm = E.agora; }
@@ -82,7 +85,7 @@ export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore
     if (E.resta <= 0 && limpar('tempo')) avisar({ ...AVISO.fim, prio: 'nota' });
   }
   return {
-    estado: E, abateu, visto, chegou, update,
+    estado: E, abateu, visto, chegou, despistar, update,
     get nivel() { return E.nivel; },
     get robos() { return P.ROBOS[E.nivel]; },
     /* o que a tela mostra: estrelas e o tempo que falta, em segundos inteiros. Lido todo quadro
@@ -92,6 +95,6 @@ export function criarProcurado({ avisar = () => {}, ativo = () => true, addScore
       _selo.nivel = E.nivel; _selo.resta = Math.max(0, Math.ceil(E.resta)); _selo.busca = E.busca;
       return _selo;
     },
-    recomecar() { limpar('recomeco'); E.vistoEm = -99; E.crimes = 0; E.fimEm = -99; E.agora = 0; },
+    recomecar() { limpar('recomeco'); E.vistoEm = E.olhadoEm = -99; E.crimes = 0; E.fimEm = -99; E.agora = 0; },
   };
 }

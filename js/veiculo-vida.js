@@ -213,6 +213,10 @@ export const vagasDaPista = heightAt => (paradasDoRelevo(heightAt)?.vagas || [])
    posse, o lugar e o tempo parado; levar dano recomeça a conta. */
 export const TANQUE = Object.freeze({ ENCHE_S: 2.5, CONFERE_S: 2, DURA_S: 60, FORCA: 1.3, ALCANCE_M: 3.9, CAMINHAO_M: 1.2, PARADO_MS: 0.8, FOLGA_M: 1 });
 export const bombasDaPista = heightAt => { const l = (paradasDoRelevo(heightAt)?.lugares || []).find(q => q.tipo === 'posto'); return l ? l.bombas.map(b => ({ x: b.x, y: l.y, z: b.z })) : []; };
+/* a garagem da OFICINA em que se entra de carro (js/oficina.js): meia largura e meia funda, dentro do alcance da
+   bomba. O servidor conserta nela com o mesmo pedido, por isso ela entra na lista dele */
+export const BOX = Object.freeze({ MEIA: 1.6, FUNDO: 3.2 });
+export const servicosDaPista = heightAt => { const l = (paradasDoRelevo(heightAt)?.lugares || []).find(q => q.tipo === 'oficina'); return [...bombasDaPista(heightAt), ...(l ? [{ x: l.box.x, y: l.y, z: l.box.z }] : [])]; };
 export function bombaAoLado(bombas, pos, tipo) {
   const R = TANQUE.ALCANCE_M + (tipo === 'caminhao' ? TANQUE.CAMINHAO_M : 0);
   let melhor = null, d0 = R;
