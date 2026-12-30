@@ -23,6 +23,7 @@
    ================================================================ */
 import * as VV from './veiculo-vida.js';
 import { origemDoEstilhaco } from './estilhaco.js';
+import { tintaDe } from './oficina.js';
 import { alcancaVeiculo, saidaSegura, criarMundoDaSaida, fundoNoCasco } from './saida-veiculo.js';
 
 /* o tipo de vida de cada modelo de js/car.js */
@@ -276,9 +277,18 @@ export function criarVeiculos(deps) {
     if (dentro && !online()) matarOcupante();
   }
   /* init de quem entra com a partida rodando: [{ v, vida, estado, pos }] */
+  /* a pintura da oficina, online: `demaos` é a conta do servidor */
+  function aplicarTinta(id, demaos) {
+    const it = porId(id);
+    if (!it || it.ref === Heli || !Number.isInteger(demaos) || demaos < 0) return;
+    const cor = tintaDe(it.ref.cfg.bodyTint, demaos);
+    if ((it.ref.tinta ?? null) === cor) return;
+    Car.pintar(it.ref, cor); it.ref.tinta = cor === null ? undefined : cor;
+  }
   function aplicarLista(lista) {
     for (const e of Array.isArray(lista) ? lista : []) {
       if (!e) continue;
+      if (e.tinta) aplicarTinta(e.v, e.tinta);
       if (e.estado === 'destruido') explodir(e.v, e.pos, true); // já tinha explodido: só some
       else if (e.estado === 'queimando') queimar(e.v);
       else aplicarVida(e.v, +e.vida);
@@ -343,7 +353,7 @@ export function criarVeiculos(deps) {
     /* veículo que entra e sai com um evento (js/eventosdesenho.js, solo) */
     acrescentar: novoItem, retirar(it) { const i = itens.indexOf(it); if (i >= 0) itens.splice(i, 1); },
     itens, porId, meu, raio, bloqueio, segmento, acertarBala, explosao, alcanca, saida, empurrarCorpo, fundoNosCarros,
-    aplicarVida, queimar, explodir, aplicarLista, restaurar, update,
+    aplicarVida, aplicarTinta, queimar, explodir, aplicarLista, restaurar, update,
     TIPOS: VV.TIPOS, ARMAS: VV.DANO_BALA_MAX,
     regra: VV, // br-game.js é script clássico: a regra pura chega por aqui
   });

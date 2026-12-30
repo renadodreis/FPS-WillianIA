@@ -4,7 +4,8 @@
      - a garagem está livre para os três modelos, do pátio até o fundo;
      - parado nela 3 s o carro sai inteiro e de outra cor; andando, fora dela ou apanhando, não;
      - procurado que ninguém está vendo sai limpo; com um robô na cola, não;
-     - online só pede: o servidor conserta na garagem, e não no pátio dela;
+     - online só pede: quem conserta e conta as demãos é o servidor (test/posto-abastecer), e
+       todos chegam à mesma cor, também quem entra no meio da partida;
      - no jogo, dirigindo pela porta, a lataria muda na tela e volta no JOGAR DE NOVO.
    ================================================================ */
 'use strict';
@@ -67,9 +68,15 @@ describe('O serviço', () => {
     const b = monta(); b.proc.abateu('civil', { x: 0, y: 0, z: 0 }); b.passa(2.5); b.proc.visto({ x: 0, y: 0, z: 0 }); b.passa(1);
     assert.equal(b.proc.nivel, 1, 'pintou na cara da patrulha e escapou'); assert.equal(b.cores.length, 1); assert.match(b.disse.at(-1), /despiste/);
   });
-  it('online só pede o conserto, e só se falta vida', () => {
-    const c = monta({ solo: false }); c.passa(4); assert.deepEqual(c.pedidos, [3]); assert.equal(c.it.vida, 200); assert.deepEqual(c.cores, []);
-    const d = monta({ solo: false }); d.it.vida = 900; d.passa(4); assert.deepEqual(d.pedidos, []);
+  it('online só pede, uma vez por entrada, também com o carro inteiro: pintar é motivo para vir', () => {
+    for (const vida of [200, 900]) { const c = monta({ solo: false }); c.it.vida = vida; c.passa(8); assert.deepEqual(c.pedidos, [3]); assert.equal(c.it.vida, vida); assert.deepEqual(c.cores, []); }
+  });
+  it('a cor pela conta do servidor é a mesma de quem pinta uma vez depois da outra', () => {
+    for (const f of [0xe0a21a, 0x2a6de8, undefined]) {
+      const l = f === undefined ? Of.TINTAS.textura : Of.TINTAS.lataria; let cor = f;
+      assert.equal(Of.tintaDe(f, 0), null);
+      for (let n = 1; n < 20; n++) assert.equal(Of.tintaDe(f, n), cor = Of.proximaTinta(l, cor), `${f} ${n}`);
+    }
   });
 });
 
@@ -100,6 +107,27 @@ describe('No jogo', () => {
     });
     assert.equal(r.length, 3);
     for (const c of r) { assert.ok(c.inteiro, `${c.nome} não entrou`); assert.ok(c.mudou, `${c.nome}: mesma cor`); assert.ok(c.vizinho, `${c.nome}: pintou o vizinho`); assert.ok(c.voltou, `${c.nome}: a cor não voltou`); assert.ok(c.viu); assert.equal(c.programas, 0, `${c.nome}: compilou`); }
+    assert.deepEqual(h.pageErrors, []);
+  });
+});
+
+describe('Na partida online', () => {
+  let h;
+  const NO_MEIO = { v: 7, tipo: 'caminhao', vida: 500, vidaMax: 900, estado: 'inteiro', tinta: 2 };
+  /* quem entra no meio: a lista chega no `init`, antes de os modelos existirem */
+  const comPintado = `(() => { let v; Object.defineProperty(window, '__MP_init', { configurable: true, get: () => v, set: x => { if (x) x.veiculos = [${JSON.stringify(NO_MEIO)}]; v = x; } }); })()`;
+  before(async () => { h = await bootGame({ port: 29895, initScripts: [comPintado] }); });
+  after(async () => { if (h) await h.close(); });
+  it('o carro dos outros aparece da cor que o servidor diz: o que já estava pintado e o pintado agora; tiro na lataria não desbota', async () => {
+    const r = await h.play(async () => {
+      const G = window.__game, s = window.__MP.socket; await G.Car.ready;
+      const cor = i => { const v = G.Car.vehicles[i]; let c = null; v.bodyRoot.traverse(m => { if (m.isMesh && m.material.name === (v.cfg.bodyMaterial || 'PaletteMaterial001')) c = m.material.color.getHex(); }); return c; };
+      const diz = d => s.listeners('vehicleHp').forEach(f => f(d)), i = 6, out = { online: !!window.__BR_active, meio: cor(7), antes: cor(i) };
+      diz({ v: i, vida: 900, tinta: 1 }); out.uma = cor(i); diz({ v: i, vida: 700 }); out.tiro = cor(i); diz({ v: i, vida: 900, tinta: 2 }); out.duas = cor(i);
+      return out;
+    });
+    assert.ok(r.online); assert.equal(r.meio, Of.tintaDe(undefined, 2), 'quem entrou no meio vê a cor velha');
+    assert.equal(r.antes, 0xe0a21a); assert.equal(r.uma, Of.tintaDe(0xe0a21a, 1)); assert.equal(r.tiro, r.uma); assert.equal(r.duas, Of.tintaDe(0xe0a21a, 2)); assert.notEqual(r.uma, r.duas);
     assert.deepEqual(h.pageErrors, []);
   });
 });

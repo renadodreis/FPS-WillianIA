@@ -447,8 +447,10 @@ escrita pelo validador — quem constrói não edita).
 - **A oficina da estrada funciona** (`js/oficina.js`): parar na garagem da direita conserta, pinta (`Car.pintar`) e
   tira a patrulha da cola de quem não está sendo visto. "Visto" é `olhadoEm`, só de robô que viu; `vistoEm` recomeça
   também quando a patrulha chega. A garagem fica VAZIA (`test/oficina` dirige os três modelos até o fundo: havia um
-  carro de enfeite nela). Online é o mesmo pedido da bomba, e o servidor lê `servicosDaPista`. Material dividido entre
-  carros do mesmo modelo é clonado antes de pintar, senão pinta o vizinho.
+  carro de enfeite nela). Online é o mesmo pedido da bomba (`servicosDaPista`): o servidor conta as demãos
+  (`veh.tinta`) e todos chegam à cor por `tintaDe`; quem entra no meio recebe a conta no `init`, antes de os modelos
+  existirem (`corNova`, js/car.js). Material dividido entre carros do mesmo modelo é clonado antes de pintar, senão
+  pinta o vizinho.
 - **A lanchonete serve** (`js/lanchonete.js`, só no solo): no balcão, o lanche enche a vida e por 3 min a recuperação
   é mais cedo e mais rápida (`regenera`, lida em `game.js`). Quem serve é um civil de verdade (`atende`, js/civis.js):
   fugiu ou morreu, ninguém serve; e o trânsito não o pega emprestado. Serviço novo a pé entra como candidato em

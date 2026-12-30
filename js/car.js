@@ -357,6 +357,7 @@ export function createCar(deps) {
         v.wheelRigError = tpl.rigError;
       }
       v.group.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) receberLampadas(m); });   // a luz das paradas
+      if (v.corNova != null) pintar(v, v.corNova);   // pintado antes de o modelo chegar (entrou no meio da partida)
       v.modelStatus = 'ready';
     } catch (err) {
       v.modelStatus = 'fallback';
@@ -863,6 +864,7 @@ export function createCar(deps) {
      dele; nos outros o da paleta é dividido entre os carros do modelo, e ganha um próprio na primeira tinta */
   function pintar(v, cor) {
     const nome = v.cfg.bodyMaterial || 'PaletteMaterial001', hex = cor != null ? cor : v.cfg.bodyTint != null ? v.cfg.bodyTint : 0xffffff;
+    v.corNova = cor;
     if (v.bodyRoot) v.bodyRoot.traverse(o => {
       if (!o.isMesh || Array.isArray(o.material) || o.material.name !== nome) return;
       if (v.cfg.bodyTint == null && !o.material.userData.soDele) { o.material = noSeed(() => o.material.clone()); o.material.userData.soDele = true; receberLampadas(o.material); }

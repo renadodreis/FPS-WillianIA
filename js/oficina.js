@@ -2,11 +2,12 @@
    A OFICINA da pista (js/paradas.js desenha; aqui ela funciona).
 
    Entrar de carro na garagem da direita e parar por SERVICO_S: o carro sai
-   inteiro e, no solo, de cor nova. Procurado que troca de cor some para a
+   inteiro e de cor nova. No solo, procurado que troca de cor some para a
    patrulha (o Pay 'n' Spray de GTA), desde que nenhum robô o esteja vendo
    nessa hora: com um na cola, o carro sai pintado e a procura continua.
-   Online o serviço é só o conserto, e quem devolve a vida é o servidor
-   (o mesmo pedido da bomba do posto: `servicosDaPista`, js/veiculo-vida.js).
+   Online quem conserta e pinta é o servidor (o mesmo pedido da bomba do posto:
+   `servicosDaPista`, js/veiculo-vida.js): ele conta as demãos de cada carro, e
+   todos chegam à mesma cor por `tintaDe`, também quem entra no meio da partida.
    Uma vez por entrada. Nenhuma luz nova, nenhuma malha nova.
    ================================================================ */
 import { TANQUE, BOX } from './veiculo-vida.js';
@@ -23,6 +24,8 @@ export const TINTAS = Object.freeze({
 });
 /* a próxima tinta depois de `atual`: nunca a mesma, sem sorteio */
 export const proximaTinta = (lista, atual) => lista[(lista.indexOf(atual) + 1) % lista.length];
+/* a cor de um carro depois de `n` demãos (o que o servidor conta); 0 é a de fábrica */
+export const tintaDe = (fabrica, n) => { const l = fabrica != null ? TINTAS.lataria : TINTAS.textura; return n > 0 ? l[(l.indexOf(fabrica) + n) % l.length] : null; };
 
 /* deps: { lugar (a oficina de paradasDe), Veiculos, Car, state, quemProcura (), avisar, banner, solo (), FX, som (), vetor () } */
 export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor }) {
@@ -43,13 +46,13 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
       const a = (giro += 2.39996), c = Math.cos(a), s = Math.sin(a);      // ângulo de ouro: sem Math.random
       _p.set(c * (hx + 0.5), 0.15 + 0.5 * Math.sin(a * 1.7), s * (hz + 0.5)).applyQuaternion(v.group.quaternion).add(g);
       _v.set(-c * 1.1, 0.25, -s * 1.1).applyQuaternion(v.group.quaternion);
-      FX.spawnParticle(_p, _v, solo() ? tinta : 0xffd27a, 0.13, 0.5, 0.4);
+      FX.spawnParticle(_p, _v, tinta, 0.13, 0.5, 0.4);
     }
   }
   function pronto(v, it) {
     if (!solo()) {
       if (Veiculos.rede && Veiculos.rede.abastecer) Veiculos.rede.abastecer(it);
-      avisar('Carro consertado', 1800);
+      avisar('Carro consertado e pintado', 1800);
     } else {
       Veiculos.aplicarVida(it.id, it.vidaMax);
       Car.pintar(v, tinta); v.tinta = tinta; pintados.add(v);
@@ -69,7 +72,6 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     if (!noBox(p)) { dentro = null; return; }
     if (dentro !== v) { dentro = v; conta = 0; vidaAntes = it.vida; }
     if (conta < 0 || Car.speedKmh() >= TANQUE.PARADO_MS * 3.6) { if (conta > 0) conta = 0; return; }
-    if (!solo() && !precisa) return;
     if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar('Na oficina… fique parado', OFICINA.SERVICO_S * 1000); }
     if (it.vida < vidaAntes) conta = 0;            // apanhou: recomeça
     vidaAntes = it.vida;

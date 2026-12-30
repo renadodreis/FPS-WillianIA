@@ -1188,14 +1188,14 @@ function montarVeiculos(frota) {
     const T = VV.TIPOS[f.tipo];
     match.veiculos.set(String(f.id), {
       id: f.id, tipo: f.tipo, vida: T.vida, vidaMax: T.vida, estado: 'inteiro',
-      x: f.x, y: f.y, z: f.z, yaw: f.ry, explodeEm: 0, autor: null,
+      x: f.x, y: f.y, z: f.z, yaw: f.ry, explodeEm: 0, autor: null, tinta: 0,   // tinta: demãos da oficina (js/oficina.js, tintaDe)
     });
   }
 }
 const veiculoPorId = v => (typeof v === 'number' || typeof v === 'string') && match.veiculos
   ? match.veiculos.get(String(v)) || null : null;
 const resumoDoVeiculo = veh => ({ v: veh.id, tipo: veh.tipo, vida: Math.round(veh.vida), vidaMax: veh.vidaMax,
-  estado: veh.estado, pos: [veh.x, veh.y, veh.z], ry: veh.yaw });
+  estado: veh.estado, tinta: veh.tinta, pos: [veh.x, veh.y, veh.z], ry: veh.yaw });
 /* quem está DENTRO: o motorista arbitrado, ou o piloto do helicóptero */
 function ocupanteDe(veh) {
   if (!veh) return null;
@@ -1996,10 +1996,13 @@ io.on('connection', socket => {
     if (!p || !d || !VV || match.phase !== 'PLAYING' || !p.alive || !match.veiculos) return;
     const veh = Number.isInteger(d.v) ? veiculoPorId(d.v) : null, mundo = mundoDaSemente(match.seed), now = Date.now();
     if (!veh || !mundo || veh.estado !== 'inteiro' || match.carOwners[d.v] !== socket.id || !veh.parado) return;
-    if (now - veh.parado.t < VV.TANQUE.CONFERE_S * 1000 || now - (veh.poseT || 0) > 1000 || !VV.bombaAoLado(mundo.bombas, veh, veh.tipo)) return;
+    if (now - veh.parado.t < VV.TANQUE.CONFERE_S * 1000 || now - (veh.poseT || 0) > 1000) return;
+    const onde = VV.bombaAoLado(mundo.bombas, veh, veh.tipo);
+    if (!onde) return;
+    if (onde.pinta) veh.tinta++;
     veh.parado.t = now;
     veh.vida = veh.vidaMax;
-    io.emit('vehicleHp', { v: veh.id, vida: veh.vida });
+    io.emit('vehicleHp', { v: veh.id, vida: veh.vida, tinta: veh.tinta });
   });
 
   /* explosivo em veículo: o mesmo modelo do explosionHit (origem = ponto de

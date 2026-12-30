@@ -89,15 +89,15 @@ describe('Abastecer ao volante, no cliente', () => {
 describe('Abastecer ao volante, no servidor', () => {
   /* a garagem da oficina (js/oficina.js) é o mesmo pedido: o carro da vaga dela, pelo pátio e pela porta */
   const oficina = () => D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'oficina');
-  it('devolve a vida ao motorista parado na bomba, e a mais ninguém', t => noServidor(t, bombas[0], c => [[bombas[3].x + 2.6, c.y, bombas[3].z]]));
-  it('e ao parado dentro da garagem da oficina, mas não no pátio', t => { const b = oficina().box; return noServidor(t, b, c => [[b.x - 13, c.y, b.z], [b.x, c.y, b.z]]); });
-  async function noServidor(t, perto, rota) {
+  it('devolve a vida ao motorista parado na bomba, e a mais ninguém', t => noServidor(t, bombas[0], c => [[bombas[3].x + 2.6, c.y, bombas[3].z]], 0));
+  it('e ao parado dentro da garagem da oficina, mas não no pátio; ali o carro também troca de cor, e quem entra no meio da partida já a recebe', t => { const b = oficina().box; return noServidor(t, b, c => [[b.x - 13, c.y, b.z], [b.x, c.y, b.z]], 1); });
+  async function noServidor(t, perto, rota, demaos) {
     const rank = path.join(os.tmpdir(), `fps-abastecer-${process.pid}-${Math.round(perto.x)}.json`);
     const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { stdio: ['ignore', 'pipe', 'inherit'],
       env: { ...process.env, PORT: '0', HOST_CODE: 'QA123', COUNTDOWN_S: '1', NEXT_IN_S: '60', GAS_DEFAULT: 'classica', WORLD_SEED: String(SEED), RANK_FILE: rank } });
     t.after(() => proc.kill());
     const porta = await new Promise((ok, no) => { let l = ''; proc.stdout.on('data', d => { l += d; const m = /localhost:(\d+)/.exec(l); if (m) ok(+m[1]); }); proc.on('exit', () => no(new Error('servidor caiu'))); });
-    const liga = () => new Promise(ok => { const s = io(`http://localhost:${porta}`, { transports: ['websocket'], reconnection: false }); s.once('init', () => ok(s)); t.after(() => s.disconnect()); });
+    const liga = () => new Promise(ok => { const s = io(`http://localhost:${porta}`, { transports: ['websocket'], reconnection: false }); s.once('init', d => { s.inicio = d; ok(s); }); t.after(() => s.disconnect()); });
     const a = await liga(), b = await liga(), ack = (s, ev, d) => new Promise(ok => s.emit(ev, d, ok));
     for (const s of [a, b]) s.emit('hello', { nick: 'QA' });
     const plano = new Promise(ok => a.once('matchStart', ok));
@@ -105,8 +105,11 @@ describe('Abastecer ao volante, no servidor', () => {
     await plano; await sleep(200);
     const i = frota.findIndex(v => v.tipo === 'esportivo' && Math.hypot(v.x - perto.x, v.z - perto.z) < 40), carro = frota[i];
     assert.ok(i > 0, 'sem carro ali');
-    const vidas = []; b.on('vehicleHp', d => { if (d.v === i) vidas.push(d.vida); });
+    const vidas = [], tintas = []; b.on('vehicleHp', d => { if (d.v === i) { vidas.push(d.vida); tintas.push(d.tinta || 0); } });
     await prova({ a, b, ack, i, carro, vidas, rota: rota(carro) });
+    assert.equal(tintas.at(-1), demaos); assert.ok(tintas.slice(0, -1).every(q => q === 0), 'pintou antes da hora');
+    const c = await liga(), dele = c.inicio.veiculos.find(q => q.v === i);
+    assert.equal(dele.tinta, demaos, 'quem entrou no meio');
   }
   async function prova({ a, b, ack, i, carro, vidas, rota }) {
     const pes = { [a.id]: [carro.x + 2, carro.y, carro.z], [b.id]: [carro.x + 6, carro.y, carro.z + 6] };

@@ -438,7 +438,7 @@
       },
     };
     /* o que o SERVIDOR decidiu: vida, queima (deixa de proteger) e explosão */
-    socket.on('vehicleHp', d => { if (d) VEI.aplicarVida(d.v, +d.vida); });
+    socket.on('vehicleHp', d => { if (!d) return; VEI.aplicarVida(d.v, +d.vida); if (d.tinta) VEI.aplicarTinta(d.v, d.tinta); });
     socket.on('vehicleBurning', d => { if (d) VEI.queimar(d.v); });
     socket.on('vehicleExploded', d => { if (d) VEI.explodir(d.v, Array.isArray(d.pos) ? d.pos : null); });
     if (Array.isArray(INIT.veiculos)) VEI.aplicarLista(INIT.veiculos); // entrou no meio: o estado de todos
