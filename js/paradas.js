@@ -334,7 +334,9 @@ const MONTAR = {
     k.caixa(-6.65, -4.95, 1.55, 2.05, -10, -5.9, 0x37556e); k.caixa(-6.5, -5.1, 2.05, 2.55, -9, -6.9, 0x37556e);
     pilhaDePneus(k, 1.9, -11.6, 6); pilhaDePneus(k, 1.1, -11.9, 4); pilhaDePneus(k, -10.4, -4, 5);
     k.caixa(4, 6.4, 0, 0.78, -9.6, -8.7, MADEIRA);
-    k.luz(-6, -1, 4.32, 4.4, -8.2, -7.9, 0xfff0cc);
+    k.luz(-6, -1, 4.32, 4.4, -8.2, -7.9, 0xfff0cc); k.luz(4, 6.2, 4.32, 4.4, -8.2, -7.9, 0xfff0cc);
+    // os refletores dos portões, presos na testeira: é onde o carro espera
+    for (const x of [-5.8, -0.2]) k.luz(x - 0.9, x + 0.9, 3.8, 3.9, -2.86, -2.4, 0xfff0cc);
     oficina(k.mobilia());
     k.letreiro('OFICINA · BORRACHARIA', -1, 4.72, -2.78, 9.5, 0.75);
     // pátio: contêineres em L e sucata
@@ -389,7 +391,8 @@ const MONTAR = {
     }
     k.caixa(4.7, 6.7, 0, 2.7, -8.3, -8.2, H);
     k.caixa(-6.6, -4.6, 0, 1.2, -4, -1.6, H); k.caixa(-6.4, -5, 1.2, 2, -3.4, -2, H); k.caixa(-5.6, -3.4, 2.95, 3.9, -12.4, -11.2, H);
-    k.luz(-1, 1, 5.2, 5.28, -6.4, -6, 0xffdca0);
+    k.luz(-1, 1, 5.2, 5.28, -6.4, -6, 0xffdca0); k.luz(-1, 1, 5.2, 5.28, -2.6, -2.2, 0xffdca0);
+    k.luz(-0.8, 0.8, 4.3, 4.4, 1.12, 1.6, 0xffdca0);           // e o do portão, por fora
     // lá fora: fardos soltos, carroça, cocho e a caixa d'água
     for (const [x, z] of [[11, 3], [13.4, 4.4], [12, -3], [-12, 5]]) k.caixa(x - 0.8, x + 0.8, 0, 1.15, z - 0.6, z + 0.6, H);
     k.caixa(-13.6, -10.4, 0.55, 0.75, -4, -2.2, MADEIRA); k.caixa(-13.6, -10.4, 0.75, 1.25, -4, -3.9, MADEIRA); k.caixa(-13.6, -10.4, 0.75, 1.25, -2.3, -2.2, MADEIRA);

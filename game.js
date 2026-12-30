@@ -71,6 +71,7 @@ import { createAmb } from './js/amb.js';
 import { createAnimals } from './js/animals.js';
 import { criarBuzina } from './js/buzina.js';
 import { criarTransito } from './js/transito.js';
+import { criarLampadasVivas } from './js/luzassada.js';
 import { createNight } from './js/night.js';
 import { createSkeletons } from './js/skeletons.js';
 import { createAlien } from './js/alien.js';
@@ -2685,7 +2686,7 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
   ocupados: () => (window.__BR_active || !Transito ? window.__BR_takenCars : Transito.ocupados),
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
-let quadrosDeJogo = 0, Transito = null;   // Transito: os carros da estrada (só solo), no fim do init
+let quadrosDeJogo = 0, Lampadas = null, Transito = null;   // Transito: os carros da estrada (só solo), no fim do init
 function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || vrAVista); if (g) prewarm.schedule(g); }
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
@@ -5365,7 +5366,7 @@ function tick(forceDt) {
   // antes do tiro, que consome o clique. No headset o gatilho é o acelerador: lá é o de recarregar
   Buzina.quadro(t, XR.presenting ? keys.KeyR : mouse.shooting || mouse.clicked, state.driving && !player.dead && !state.cinematic ? Car.atual : null);
   shootUpdate(dt, t);
-  Transito.update(dt, t);
+  Transito.update(dt, t); Lampadas.update(olhoMundo.position.x, olhoMundo.position.z);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
   Atropelar.update(dt);
@@ -6405,6 +6406,7 @@ const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstac
 assustaCivis = Civis.explodiu;
 /* O TRÂNSITO (js/transito.js): os carros das paradas saem para rodar enquanto ninguém olha a vaga deles */
 {
+  Lampadas = criarLampadasVivas(THREE, scene, paradasDe(Estrada, heightAt).luzes);   // a luz das paradas em carro e gente
   const n = paradasDe(Estrada, heightAt).vagas.length, itens = new Map(), de = new THREE.Vector3(), ate = new THREE.Vector3();
   const vida = v => { let i = itens.get(v); if (!i) itens.set(v, i = Veiculos.itens.find(i => i.ref === v)); return i ? i.vida / i.vidaMax : 0; };
   /* mira acima do teto: pelo meio, a lataria do próprio carro taparia a reta e ele sumiria à vista.
@@ -6497,7 +6499,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Civis, Patrulha, Procurado,
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Lampadas, Civis, Patrulha, Procurado,
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

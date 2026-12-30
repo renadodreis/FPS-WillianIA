@@ -20,6 +20,7 @@
    custa pose nem desenho. ================================================ */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
+import { comLampadas } from './luzassada.js';
 import { OSSOS, O, MEDIDAS, CLASSE, CIVIL, ESPECIES, montarCorpo } from './corpoforma.js';
 import { VERBA, PERTO, TOMBO, novaDor, esquecer, empurrar, molas, aplicar } from './reacao.js';
 
@@ -727,7 +728,7 @@ function criar(scene, csmMat) {
         mat.name = 'corpoDeInimigo';
         if (csmMat) csmMat(mat);
         const doCsm = mat.onBeforeCompile;
-        mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); sh.uniforms.uCorpos = E.uCorpos; shaderDoCorpo(sh); };
+        mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); sh.uniforms.uCorpos = E.uCorpos; shaderDoCorpo(sh); comLampadas(sh); };
         mat.customProgramCacheKey = () => 'inimigos';
         const sombra = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
         sombra.onBeforeCompile = sh => { sh.uniforms.uCorpos = E.uCorpos; shaderDaSombra(sh); };

@@ -451,6 +451,10 @@ escrita pelo validador — quem constrói não edita).
   construção e do móvel guarda o que recebe, e o material soma conforme a noite. Nada de luz do three (muda a
   conta e recompila tudo). Peça grande perto de lâmpada é cortada em faces (`partes`), senão o meio do piso fica
   preto; lâmpada nova entra por `k.luz` e pronto (`test/paradas-noite-luz`).
+- **Quem se mexe pergunta à lâmpada no vértice** (`comLampadas`, mesmo arquivo): carro, gente, arma e manga, com a
+  mesma conta. Material novo de coisa que se mexe chama isso no fim do `onBeforeCompile` (ou `receberLampadas`, se é
+  de fábrica: a marca o mantém no lote do headset). Até 6 lâmpadas por parada. `replace` de shader que não acha a
+  marca não avisa: a luz das pessoas sumia calada, e por isso o encaixe agora lança erro.
 - **Ao volante o aperto do tiro é a BUZINA** (`js/buzina.js`): clique, o botão do ATIRAR no celular e, no
   headset, o de recarregar (lá o gatilho acelera). Lê-se ANTES do `shootUpdate`, que consome o clique. Quem
   sai do caminho sai para o LADO da frente do carro, também com ele parado. Online vai dentro do `state`

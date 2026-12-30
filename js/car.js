@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { TANQUE } from './veiculo-vida.js';
 import { pularEscondido } from './matrizes.js';
+import { receberLampadas } from './luzassada.js';
 import { criarPisos } from './pisos.js';
 import { criarDinamica, atritoDaLataria, porParaChoque } from './fisicacarro.js';
 import { criarRastro } from './rastrocarro.js';
@@ -355,6 +356,7 @@ export function createCar(deps) {
         v.wheelRigStatus = 'fallback';
         v.wheelRigError = tpl.rigError;
       }
+      v.group.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) receberLampadas(m); });   // a luz das paradas
       v.modelStatus = 'ready';
     } catch (err) {
       v.modelStatus = 'fallback';

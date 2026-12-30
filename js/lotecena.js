@@ -31,6 +31,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
+import { comLampadas } from './luzassada.js';
 
 export const CAMADA_NO_LOTE = 20;          // nenhuma câmera do jogo a liga
 const MASCARA = 1 << CAMADA_NO_LOTE;
@@ -119,6 +120,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
   /* material igual ao que o CSM entrega, sem retoque por cima: quem tem shader
      próprio (asfalto, pano, solo) fica de fora — a fusão apagaria o retoque */
   function tipoDeShader(m) {
+    if (m.userData.lampadas) return 'puro';                   // o lote dos puros recebe a mesma luz (js/luzassada.js)
     if (Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey')) return null;
     if (!Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) return 'puro';
     return String(m.onBeforeCompile) === assinaturaCsm ? 'csm' : null;
@@ -237,7 +239,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       if (translucido) { mat.blending = THREE.NormalBlending; mat.premultipliedAlpha = true; mat.side = THREE.DoubleSide; mat.forceSinglePass = true; }
       if (chave.startsWith('csm')) csmMat(mat);
       const doCsm = mat.onBeforeCompile;
-      mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); comPartes(sh, true, translucido); };
+      mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); comPartes(sh, true, translucido); if (!translucido) comLampadas(sh); };
       mat.customProgramCacheKey = () => `loteCena|${chave.slice(0, 4)}`;
       materiais.set(id, mat);
     }

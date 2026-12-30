@@ -19,6 +19,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
+import { comLampadas } from './luzassada.js';
 
 const LONGE = 1;                       // m: aresta que não é viva
 const VIVA = Math.cos(28 * Math.PI / 180);
@@ -143,6 +144,7 @@ diffuseColor.rgb *= mix( 1.0, 0.55 + 0.85 * veio, madeira );
 diffuseColor.rgb = mix( diffuseColor.rgb, uAco, gasto );`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( vAcab.y + ( nArma - 0.5 ) * 0.14, 0.32, gasto );')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = mix( max( vAcab.x, 0.0 ), 0.95, gasto );');
+    comLampadas(sh);
   };
   mat.customProgramCacheKey = () => 'acabamentoArma';
   return mat;
@@ -265,6 +267,7 @@ metalnessFactor = 0.0;`)
       // o friso do colete é fita refletiva: à noite o pano some e é nele que se lê o nível
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 totalEmissiveRadiance += coleteP * 0.2 * vColete.x * step( 1.5, vColete.y );`);
+    comLampadas(sh);
   };
   mat.customProgramCacheKey = () => 'acabamentoPano';
   return mesh;

@@ -40,8 +40,34 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
         return Object.fromEntries(Object.keys(com).map(k => [k, { com: com[k], sem: sem[k], lampada: com[k] - sem[k] }]));
       };
       hora(0.5); const dia = lampadas(); hora(0.0); const noite = lampadas();
+      /* quem se mexe: um carro, uma pessoa e a arma na mão, no meio do pátio. A lâmpada viva ligada e
+         apagada (longe de tudo), a mesma vista; e o carro a 30 m dali, no escuro */
+      await G.Car.ready;
+      const em = (x, z) => [p.x + S * x, p.z + S * z], v = G.Car.vehicles.find(c => c.cfg.engine !== 'truck' && c.cfg.name !== 'BUGGY'),  b = v.chassisBody;
+      const poe = (x, z) => { const [X, Z] = em(x, z); b.position.set(X, G.heightAt(X, Z) + 0.7, Z); b.velocity.setZero(); b.angularVelocity.setZero(); b.wakeUp(); };
+      const vivas = () => {
+        const o = {}, L = G.Lampadas, K = L.LONGE_M, corpo = v.group;
+        const cena = () => ({ carro: ve([-7, 2.6, 8.5], [-7, 0.9, 5.5]), longe: ve([20, 2.6, 17], [20, 0.9, 14]) });
+        const passa = () => { for (const [x, z, k] of [[-7, 5.5, 'carro'], [20, 14, 'longe']]) { poe(x, z); window.QA.tick(20); corpo.updateMatrixWorld(true); const com = cena()[k]; L.LONGE_M = -1; L.update(p.x, p.z); const sem = cena()[k]; L.LONGE_M = K; L.update(p.x, p.z); o[k] = { com, sem }; } };
+        passa();
+        window.QA.reset(...em(-7, 5.5)); MP.player.pos.y = y0 + 0.1; window.QA.tick(30);   // no chão, e não em cima da cobertura
+        /* pessoa e arma cobrem parte do quadro: vale a média dos pixels que a lâmpada mudou */
+        const quadro = c => { const era = R.getRenderTarget(); R.setRenderTarget(alvo); R.clear(); R.render(scene, c); R.readRenderTargetPixels(alvo, 0, 0, 16, 16, px); R.setRenderTarget(era); return Array.from({ length: 256 }, (_, i) => (px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]) / 3); };
+        const compara = (c, vale) => { L.update(p.x, p.z); const com = quadro(c); L.LONGE_M = -1; L.update(p.x, p.z); const sem = quadro(c); L.LONGE_M = K; L.update(p.x, p.z);
+          const q = com.map((_, i) => i).filter(i => vale(i) && Math.abs(com[i] - sem[i]) > 0.002), m = a => q.reduce((s, i) => s + a[i], 0) / (q.length || 1); return { com: m(com), sem: m(sem), pixels: q.length, y: MP.player.pos.y - y0 }; };
+        MP.camera.updateMatrixWorld(true);                          // sem composer ninguém põe a arma no lugar
+        o.arma = compara(MP.camera, i => i % 16 > 7 && i < 128);
+        /* quem já anda pelo pátio: o mais perto de uma lâmpada, visto do lado dela */
+        const lamp = [[-10.5, 5.5], [-3.5, 5.5], [14, -8.4], [-22.4, -5]].map(l => em(...l)), perto = c => Math.min(...lamp.map(l => Math.hypot(c.group.position.x - l[0], c.group.position.z - l[1])));
+        const g = G.Civis.list.filter(c => c.alive).sort((a, c) => perto(a) - perto(c))[0], q = g.group.position, l = lamp.find(l => Math.hypot(q.x - l[0], q.z - l[1]) === perto(g)), a = Math.atan2(l[0] - q.x, l[1] - q.z);
+        o.aLampada = perto(g); cam.position.set(q.x + Math.sin(a) * 2.2, q.y + 1.4, q.z + Math.cos(a) * 2.2); cam.lookAt(q.x, q.y + 1, q.z); cam.updateMatrixWorld(true);
+        o.gente = compara(cam, () => true);
+        return o;
+      };
+      const vivasNoite = vivas(), programas = R.info.programs.filter(q => /vLamp/.test(R.getContext().getShaderSource(q.fragmentShader) || '')).length;
+      hora(0.5); const vivasDia = vivas();
       const luzes = []; scene.traverse(o => { if (o.isLight && o.visible) luzes.push(o.type); });
-      return { dia, noite, malhas: malhas.map(m => m.name), luzes: luzes.length };
+      return { dia, noite, vivasNoite, vivasDia, programas, malhas: malhas.map(m => m.name), luzes: luzes.length };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -56,7 +82,15 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
   it('a luz não passa da parede nem chega ao pátio de longe', () => {
     for (const k of ['fora', 'costas']) assert.ok(r.noite[k].lampada < 0.1 * r.noite.paredeDaLoja.lampada, `${k}: ${r.noite[k].lampada.toFixed(4)}`);
   });
+  it('carro, pessoa e arma recebem a luz do pátio; longe dela, não', t => {
+    t.diagnostic(JSON.stringify({ noite: r.vivasNoite, dia: r.vivasDia, programas: r.programas }));
+    const { carro, longe, arma, gente } = r.vivasNoite;
+    assert.ok(carro.com > 2 * carro.sem, `carro: ${carro.sem.toFixed(4)} → ${carro.com.toFixed(4)}`);
+    for (const [k, v] of [['arma', arma], ['pessoa', gente]]) assert.ok(v.pixels > 5 && v.com > 1.5 * v.sem, `${k}: ${JSON.stringify(v)}`);
+    assert.ok(Math.abs(longe.com - longe.sem) < 0.1 * (carro.com - carro.sem), `a 30 m: ${longe.sem.toFixed(4)} → ${longe.com.toFixed(4)}`);
+  });
   it('de dia ela não soma nada', () => {
     for (const [k, v] of Object.entries(r.dia)) assert.ok(Math.abs(v.lampada) < 0.002, `${k}: ${v.lampada}`);
+    for (const [k, v] of Object.entries(r.vivasDia).filter(e => e[1].com !== undefined)) assert.ok(Math.abs(v.com - v.sem) < 0.002, `${k}: ${v.com - v.sem}`);
   });
 });

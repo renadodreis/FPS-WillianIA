@@ -22,6 +22,7 @@
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';
 import { CAMADA_NO_LOTE } from './lotecena.js';
+import { comLampadas } from './luzassada.js';
 import { montarPecas, montarCordas, posar, QUADRIL, PESCOCO, OSSOS, CLASSES, BOCA_Z, ARMA_NO_BRACO,
   CORPO, DETALHE, VISOR, VELAME, TINTAS } from './bonecoforma.js';
 
@@ -111,7 +112,7 @@ export function createBonecos({ scene }) {
     raiz.isLOD = true; raiz.autoUpdate = true;
 
     const matCorpo = new THREE.MeshStandardMaterial();
-    matCorpo.onBeforeCompile = sh => { sh.uniforms.uBonecos = uBonecos; shaderDoCorpo(sh); };
+    matCorpo.onBeforeCompile = sh => { sh.uniforms.uBonecos = uBonecos; shaderDoCorpo(sh); comLampadas(sh); };
     matCorpo.customProgramCacheKey = () => 'bonecos';
     const matCordas = new THREE.LineBasicMaterial({ color: 0x222222 });
     matCordas.onBeforeCompile = sh => { sh.uniforms.uBonecos = uBonecos; shaderDasCordas(sh); };
