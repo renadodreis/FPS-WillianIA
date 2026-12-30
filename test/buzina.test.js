@@ -7,7 +7,7 @@
    andou para o lado, e o `playerUpdate` que o outro jogador recebe.
    REINJEÇÕES: sem a chamada no quadro, tudo cai; sem `noCaminho`, quem está
    atrás do carro também corre; sem a posse no servidor, quem está a pé buzina.
-   Portas 29885 a 29887.
+   Portas 29885 a 29888.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -114,6 +114,24 @@ describe('Buzina no jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     const off = await h.play(() => { window.QA.tick(40); return window.__game.Buzina.tocando; });
     assert.deepEqual([on, off], [true, false]);
+    await h.close(); h = null;
+  });
+
+  it('no headset o botão de recarregar buzina, e o gatilho direito, que acelera, não', async () => {
+    const { bootEmVR } = require('./helpers/iwer');
+    h = await bootEmVR(bootGame, { port: 29888, online: false });
+    await h.play(() => window.__game.Car.ready);
+    await h.play(() => { const { G } = window.QA; G.teleportToCar(); G.tryToggleCar(); });
+    await sleep(1500);
+    const conta = (mao, botao) => h.play(async (mao, botao) => {
+      const G = window.__game, esperar = ms => new Promise(r => setTimeout(r, ms)), le = async ms => { let n = 0, s = 0; for (const f = performance.now() + ms; performance.now() < f;) { n++; if (G.Buzina.tocando) s++; await esperar(20); } return s / n; };
+      window.__A.botao(mao, botao, 1); await esperar(150); const segura = await le(1200);
+      window.__A.solta(); await esperar(600); return { segura, solto: await le(300), dirige: G.state.driving, vr: window.__MP.renderer.xr.isPresenting };
+    }, mao, botao);
+    const y = await conta('left', 'y-button'), gat = await conta('right', 'trigger');
+    assert.ok(y.vr && y.dirige && gat.dirige, `cenário: ${JSON.stringify([y, gat])}`);
+    assert.ok(y.segura > 0.95 && y.solto === 0, `segurando o botão soou ${(y.segura * 100).toFixed(0)} % do tempo, e solto ${(y.solto * 100).toFixed(0)} %`);
+    assert.equal(gat.segura, 0, 'o acelerador buzinou');
     await h.close(); h = null;
   });
 

@@ -167,6 +167,8 @@ async function bootGame({
   /* true = guarda o stdout do servidor (h.serverLog()). O log é o produto dos
      testes de diagnóstico de rede. Padrão: stdio ignorado, como sempre foi. */
   captureServerLog = false,
+  // true = os carros do trânsito rodam na estrada (só no solo: `online: false`)
+  transito = false,
 }) {
   /* QA_PORTAS=12000 desloca as portas fixas deste processo: dá para rodar um
      arquivo enquanto a suíte completa roda os mesmos. Vale para quem lê a porta
@@ -278,7 +280,7 @@ async function bootGame({
     timeout: 90000,
   });
   await page.waitForFunction('!!window.__game && !!window.__MP', { timeout: 90000 });
-    await page.evaluate((autoStartNaPagina, onlineNaPagina) => {
+    await page.evaluate((autoStartNaPagina, onlineNaPagina, transitoNaPagina) => {
       const G = window.__game, MP = window.__MP;
       // Loops manuais longos podem bloquear o heartbeat do socket. Em
       // produção o reconnect recarrega a página de propósito; no QA removemos
@@ -298,6 +300,8 @@ async function bootGame({
     }
     // PERF do QA: mecânica não precisa de pixels — render vira no-op
     MP.composer.render = () => {};
+    /* o trânsito da estrada (js/transito.js) entra e sai quando quer: só no teste que pede */
+    if (G.Transito) G.Transito.ligado = transitoNaPagina;
     if (autoStartNaPagina) G.forceStart();
     /* MATAR NÃO BASTA: animal morto RENASCE em 5 s de tempo de jogo
        (js/animals.js:158-163), num ponto sorteado do mapa. Quem esperava
@@ -345,7 +349,7 @@ async function bootGame({
       },
       pos() { const P = window.QA.MP.player.pos; return [P.x, P.z, P.y]; },
     };
-  }, autoStart, online);
+  }, autoStart, online, transito);
   /* O MORRO NA CENA. A malha dele é montada com o menu na tela, e o clique do jogador espera
      por ela (até 1 s); o `forceStart` não espera, e quem para o laço logo depois ficava sem
      morro: 17 dos 41 homens da guarnição "sem piso desenhado" (test/guarnicao-jogo). */

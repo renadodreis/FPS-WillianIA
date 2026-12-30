@@ -1,0 +1,184 @@
+/* ================================================================
+   O TRÂNSITO DA ESTRADA (só no solo). Não há carro novo: quem anda são os das
+   paradas (js/paradas.js, `vaga`), enquanto ninguém olha para a vaga deles, com a
+   MESMA física de quem joga (js/fisicacarro.js) e o motorista que já se
+   desenha nos carros dos outros (js/xr/xrveiculo.js).
+
+   O carro nasce na pista fora da vista, a 150–280 m, vindo ao
+   encontro do jogador, e volta para a vaga quando fica longe e ninguém vê.
+   Anda na mão direita, tira o pé na curva, para atrás do que estiver na faixa
+   e buzina se for o jogador. Tiro perto ou lataria furada: acelera. Capotou,
+   afogou ou pegou fogo: o motorista desce e corre. Parado, dá para tomar o
+   carro, e ele também desce.
+   ================================================================ */
+import { sorteador } from './mente.js';
+
+export const TRANSITO = Object.freeze({
+  CARROS: 2, ESPERA_S: [9, 20], PRIMEIRO_S: 12,
+  LADO: 1.9,                       // centro da faixa, do eixo (m)
+  NASCE_M: [150, 280], PERTO_DA_PISTA: 150, SOME_M: 240, LONGE_M: 420,
+  VEL: { normal: 13, sport: 17, truck: 12 }, PRESSA: 1.6, PRESSA_S: 9,
+  CURVA: 3.2, FREIA: 4, ATE: 45, PARA_A: 5.5,   // m/s² de lado e de freio; quanto olha à frente; onde para
+  OUVE_M: 45, TOMA_MS: 3,
+});
+const T = TRANSITO;
+
+/* onde (x, z) cai no CIRCUITO, a partir de um palpite `s`. O `Estrada.em` devolve a via mais perto,
+   e no entroncamento ela é o ramal: o carro virava para lá por um instante */
+export function projetar(E, s, x, z, out) {
+  let a;
+  for (let i = 0; i < 4; i++) { a = E.pontoEm(s); const d = (x - a.x) * a.tx + (z - a.z) * a.tz; s += d; if (Math.abs(d) < 0.05) break; }
+  a = E.pontoEm(s);
+  out.s = s; out.lado = -(x - a.x) * a.tz + (z - a.z) * a.tx; out.d = Math.hypot(x - a.x, z - a.z);
+  return out;
+}
+/* A conta de quem guia, sem three nem física. `q`: `projetar` do carro; `dir`: 1 ou -1 no
+   eixo; `fx, fz`: a frente do carro; `livre`: metros até o que está na faixa.
+   Devolve pedal e volante nas unidades de js/car.js (+ vira à esquerda) */
+export function guiar(E, q, dir, x, z, fx, fz, vel, cruzeiro, livre, out) {
+  const a = E.pontoEm(q.s + dir * (7 + vel * 0.75)), ax = a.x - a.tz * dir * T.LADO - x, az = a.z + a.tx * dir * T.LADO - z;
+  const erro = Math.atan2(fx * az - fz * ax, fx * ax + fz * az);
+  let alvo = cruzeiro;
+  for (let d = 0; d <= T.ATE; d += 9) { const k = Math.abs(E.pontoEm(q.s + dir * d).curva); alvo = Math.min(alvo, Math.sqrt(T.CURVA / Math.max(k, 1e-4) + 2 * T.FREIA * 0.5 * d)); }
+  if (livre < T.ATE) alvo = Math.min(alvo, Math.sqrt(2 * T.FREIA * Math.max(0, livre - T.PARA_A)));
+  if (Math.abs(erro) > 0.5) alvo = Math.min(alvo, 6);
+  out.para = alvo < 0.6;
+  out.gas = out.para ? (vel > 1.5 ? -1 : 0) : Math.max(vel > 2 ? -1 : 0, Math.min(1, (alvo - vel) * 0.6));
+  out.mao = out.para && vel < 1.5;
+  out.esterco = Math.max(-1, Math.min(1, -erro * 2.4));
+  return out;
+}
+const _o = { s: 0, lado: 0, d: 0 };
+/* quantos metros à frente, na MESMA faixa, está (x, z)? Infinity se não está no caminho */
+export function naFrente(E, q, dir, x, z, folga) {
+  const a = E.pontoEm(q.s), o = projetar(E, q.s + (x - a.x) * a.tx + (z - a.z) * a.tz, x, z, _o), d = (o.s - q.s) * dir;
+  return d > 0.5 && d < T.ATE + 10 && o.d < 12 && Math.abs(o.lado * dir - T.LADO) < folga ? d : Infinity;
+}
+
+/* deps: vagas = os carros das paradas; visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
+   quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; ocupada() = evento na estrada;
+   descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
+export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], ocupada = () => false,
+  vidaDe = () => 1, lastShotInfo = null, descer = () => {}, ativo = () => true, semente = 1 }) {
+  const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map();
+  let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true;
+  const f = { x: 1, z: 0, cima: 1 };
+  function frente(b) {
+    const q = b.quaternion; f.x = 1 - 2 * (q.y * q.y + q.z * q.z); f.z = 2 * (q.x * q.z - q.w * q.y); f.cima = 1 - 2 * (q.x * q.x + q.z * q.z);
+    const n = Math.hypot(f.x, f.z) || 1; f.x /= n; f.z /= n;
+    return f;
+  }
+  const plano = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  function pose(v, x, y, z, qy, qw, vx = 0, vz = 0) {
+    Car.wake(v);
+    const b = v.chassisBody;
+    b.position.set(x, y, z); b.quaternion.set(0, qy, 0, qw); b.velocity.set(vx, 0, vz); b.angularVelocity.set(0, 0, 0);
+    b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+    v.steerCur = 0;
+  }
+  function soltar(c) {
+    const i = rodando.indexOf(c); if (i >= 0) rodando.splice(i, 1);
+    ocupados.delete(Car.vehicles.indexOf(c.v)); c.v.piloto = null;
+  }
+  function recolher(c) {
+    const h = casas.get(c.v); soltar(c);
+    if (!c.v.destruido) pose(c.v, h.x, h.y, h.z, h.qy, h.qw);
+  }
+  /* o carro fica onde está, sem ninguém; o motorista desce do lado de quem dirige */
+  function largar(c, corre = true) {
+    const b = c.v.chassisBody; frente(b); soltar(c);
+    if (corre) descer(b.position.x + f.z * 1.9, b.position.y, b.position.z - f.x * 1.9, player.pos.x, player.pos.z);
+  }
+  /* parado na vaga dele, inteiro, e sem ninguém olhando */
+  function livre(v) {
+    if (v.destruido || v.semMotor || v === Car.atual || v.piloto || v.modelStatus !== 'ready' || vidaDe(v) < 1) return false;
+    const p = v.chassisBody.position, h = casas.get(v);
+    if (!h) { if (v.chassisBody.velocity.length() < 0.2) { const q = v.chassisBody.quaternion, a = 2 * Math.atan2(q.y, q.w); casas.set(v, { x: p.x, y: p.y + 0.05, z: p.z, qy: Math.sin(a / 2), qw: Math.cos(a / 2) }); } return false; }
+    return plano(p, h) < 1.5 && plano(p, player.pos) > 90 && !visto(p.x, p.y + 0.6, p.z);
+  }
+  function nascer() {
+    const eu = E.em(player.pos.x, player.pos.z) || perto();
+    if (!eu || eu.via !== 0 || eu.d > T.PERTO_DA_PISTA || ocupada()) return false;
+    const v = vagas.filter(livre); if (!v.length) return false;
+    for (let k = 0; k < 6; k++) {
+      const lado = sorte() < 0.5 ? 1 : -1, s = eu.s + lado * (T.NASCE_M[0] + sorte() * (T.NASCE_M[1] - T.NASCE_M[0])), dir = -lado;
+      const a = E.pontoEm(s), x = a.x - a.tz * dir * T.LADO, z = a.z + a.tx * dir * T.LADO, q = E.em(x, z);
+      if (!q || q.vao || q.via !== 0 || Math.hypot(x - player.pos.x, z - player.pos.z) < 110 || visto(x, a.y + 0.8, z)) continue;
+      if (Car.vehicles.some(o => !o.destruido && plano(o.chassisBody.position, { x, z }) < 25) || comboio().some(o => o.on && plano(o.position, { x, z }) < 60)) continue;
+      const c = { v: v[Math.floor(sorte() * v.length)], dir, q: { s, lado: 0, d: 0 }, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+      const vel = T.VEL[c.v.cfg.engine] * 0.8, tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
+      pose(c.v, x, Math.max(heightAt(x, z), q.y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
+      c.v.piloto = c.cmd; rodando.push(c); ocupados.add(Car.vehicles.indexOf(c.v));
+      return true;
+    }
+    return false;
+  }
+  /* a pista fica longe demais para `em`: o ponto do circuito mais perto, de 20 em 20 m */
+  function perto() {
+    let m = null;
+    for (let s = 0; s < E.comprimento; s += 20) { const a = E.pontoEm(s), d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z); if (!m || d < m.d) m = { s, d, via: 0 }; }
+    return m;
+  }
+  function dirigir(c, dt, t) {
+    const v = c.v, b = v.chassisBody, p = b.position, q = projetar(E, c.q.s, p.x, p.z, c.q), vel = Math.hypot(b.velocity.x, b.velocity.z), d = plano(p, player.pos);
+    frente(b);
+    const vida = vidaDe(v);
+    if (vida < c.vida - 0.001) c.pressa = t;
+    c.vida = vida;
+    c.vira = f.cima < 0.35 ? c.vira + dt : 0;
+    if (v.destruido) { soltar(c); return; }
+    if (vida <= 0 || v.semMotor || v.afogado || c.vira > 1.5) { largar(c); return; }
+    /* foi embora (longe e se afastando) ou caiu da pista: volta para a vaga, se ninguém vê nem um lugar nem o outro */
+    const foge = (p.x - player.pos.x) * b.velocity.x + (p.z - player.pos.z) * b.velocity.z > 0;
+    if ((d > T.SOME_M && (foge || d > T.LONGE_M)) || (q.d > 9 && d > 60)) {
+      const h = casas.get(v);
+      if (!visto(p.x, p.y + 0.8, p.z) && !visto(h.x, h.y + 0.6, h.z)) { recolher(c); return; }
+    }
+    if (q.d > 25) { largar(c); return; }
+    if (lastShotInfo && t - lastShotInfo.t < 0.4 && plano(lastShotInfo.pos, p) < T.OUVE_M) c.pressa = t;
+    /* o que está na faixa: carro, caminhão de evento, gente e o jogador */
+    let livreM = Infinity, dele = false;
+    const ve = (o, folga, tira, meu) => { if (Math.abs(o.x - p.x) > 56 || Math.abs(o.z - p.z) > 56 || Math.abs(o.y - p.y) > 4) return; const m = naFrente(E, q, c.dir, o.x, o.z, folga) - tira; if (m < livreM) { livreM = m; dele = meu; } };
+    for (const o of Car.vehicles) if (o !== v && !o.destruido) ve(o.chassisBody.position, 2.2, 2.4, o === Car.atual && state.driving);
+    for (const o of comboio()) if (o.on) ve(o.position, 2.4, 4, false);
+    if (!state.driving && !state.flying) ve(player.pos, 1.7, 0.4, true);
+    for (const lista of gente()) for (const g of lista) if (g.alive) ve(g.group.position, 1.6, 0.4, false);
+    const cruzeiro = T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);
+    guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd);
+    /* preso sem nada na frente: um pouco de ré, com o volante ao contrário */
+    c.preso = !c.cmd.para && vel < 0.6 ? c.preso + dt : vel > 2 ? 0 : c.preso;
+    if (c.preso > 2.5) { c.re = 1.3; c.preso = 0; }
+    if (c.re > 0) { c.re -= dt; c.cmd.gas = -1; c.cmd.mao = false; c.cmd.esterco *= -1; }
+    /* quem fecha a pista ouve: um toque depressa, e outros mais compridos enquanto não sai */
+    c.dePara = c.cmd.para && dele ? c.dePara + dt : 0;
+    if (dele && livreM < 14 && t > c.buz + (c.dePara > 0 ? 3.5 : 6)) { c.buz = t; c.buzS = c.dePara > 4 ? 0.9 : 0.35; }
+    if (d < 170) {
+      SFX.motorRemoto(c, p, v.cfg.engine, vel);
+      if (t - c.buz < c.buzS) SFX.buzinaRemota(c, p, v.cfg.engine);
+    }
+  }
+  return {
+    rodando, ocupados, casas,
+    get ligado() { return ligado; }, set ligado(s) { ligado = s; if (!s) while (rodando.length) recolher(rodando[0]); },
+    nascer,
+    update(dt, t) {
+      relogio = t;
+      if (!ligado || !ativo()) { while (rodando.length) recolher(rodando[0]); proximo = T.PRIMEIRO_S; return; }
+      for (let i = rodando.length - 1; i >= 0; i--) dirigir(rodando[i], dt, t);
+      if ((proximo -= dt) > 0) return;
+      proximo = 2;
+      for (const v of vagas) if (!casas.has(v)) livre(v);   // guarda a pose da vaga
+      if (rodando.length < T.CARROS && nascer()) proximo = T.ESPERA_S[0] + sorte() * (T.ESPERA_S[1] - T.ESPERA_S[0]);
+    },
+    /* o jogador quer entrar em `v`: 'andando' (não dá), ou o motorista sai e o carro é dele */
+    tomar(v) {
+      const c = rodando.find(c => c.v === v);
+      if (!c) return true;
+      if (v.chassisBody.velocity.length() > T.TOMA_MS) return false;
+      largar(c);
+      return true;
+    },
+    /* JOGAR DE NOVO: a frota já foi posta no lugar por quem chama */
+    recomecar() { while (rodando.length) soltar(rodando[0]); proximo = T.PRIMEIRO_S; },
+  };
+}

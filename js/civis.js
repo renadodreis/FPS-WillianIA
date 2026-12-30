@@ -281,6 +281,26 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   for (const c of civis) renascer(c);                // quem senta já nasce sentado: longe, ninguém pensa
   const passos = civis.map(c => c);
 
+  /* O MOTORISTA QUE DESCE DO CARRO (js/transito.js): o corpo é o de um civil que está longe e fora da
+     vista. Ele corre, se esconde, e volta à vida dele quando ninguém olha */
+  function descer(x, y, z, deX, deZ) {
+    let m = null, md = CIVIS.VOLTA_M;
+    for (const c of civis) {
+      const p = c.group.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
+      if (c.alive && c.enabled && !c.emprestado && c.estado === 'ROTINA' && c.L.perfil !== 'idoso' && !(c.par && c.par.emprestado) && d > md && !ve(p.x, p.y + 1, p.z)) { m = c; md = d; }
+    }
+    if (!m) return null;
+    m.emprestado = true; m.sentado = 0; m.fala = 0; m.deve = 0; m.corpo.pose.senta = 0;
+    m.group.position.set(x, groundAt(x, z, y + 0.6), z); m.group.visible = true;
+    Object.assign(m.passo, novoPasso());
+    assustar(m, deX, deZ, false); m.ate = relogio;            // já sai correndo
+    return m;
+  }
+  function devolver(c) {
+    const L = casa(c), p = c.group.position;
+    if (!ve(p.x, p.y + 1, p.z) && Math.hypot(player.pos.x - L.x, player.pos.z - L.z) > CIVIS.VOLTA_M && !ve(L.x, L.y + 1, L.z)) renascer(c);
+  }
+
   function morrer(c, dir, causa) {
     c.alive = false; c.estado = 'MORTO'; c.mortoEm = relogio; c.sumiu = false;
     const P = c.corpo.pose; P.senta = P.agacha = P.fala = P.mira = 0; c.sentado = 0;
@@ -351,6 +371,12 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
       let y = p.y;
       rota.forEach(([rx, rz], i) => { y = groundAt(rx, rz, y + 0.6); poeVia(c, i + 1, rx, y, rz); });
       return true;
+    }
+    /* o motorista que desceu entre dois barrancos corre pela pista mesmo */
+    if (c.emprestado) for (const D of [16, 10, 6]) for (const o of RUMOS) {
+      const a = base + o, x = p.x + Math.sin(a) * D, z = p.z + Math.cos(a) * D, y = groundAt(x, z, p.y + 0.6);
+      _q.x = x; _q.y = y; _q.z = z;
+      if (passo.reto(p, _q, 0.32, 1.7)) { poeVia(c, 1, x, y, z); return true; }
     }
     c.ate = relogio;   // não há para onde: esconde ali mesmo
     return false;
@@ -459,7 +485,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
         }
         break;
       }
-      case 'ESCONDE': parar(c, dt, Math.atan2(c.ax - c.group.position.x, c.az - c.group.position.z) + Math.PI); if (t > c.ate) c.estado = 'VOLTA'; break;
+      case 'ESCONDE': parar(c, dt, Math.atan2(c.ax - c.group.position.x, c.az - c.group.position.z) + Math.PI); if (t > c.ate) { if (c.emprestado) devolver(c); else c.estado = 'VOLTA'; } break;
       case 'VOLTA': {
         /* pelo caminho da fuga, ao contrário; do começo dele, a rotina leva para casa */
         if (c.iVia > 0) { if (andarAte(c, c.via[c.iVia - 1], c.L.anda * 1.1, dt, c.iVia > 1 ? 0.6 : 0.45, null, c.iVia > 1) || c.passo.preso) c.iVia--; break; }
@@ -487,7 +513,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   }
   function renascer(c) {
     const L = c.L, p = L.rota ? L.rota[0] : L;
-    c.alive = true; c.vida = CIVIS.VIDA; c.estado = 'ROTINA'; c.i = 0; c.sentido = 1; c.para = 0; c.sentado = L.papel === 'senta' ? 1 : 0; c.fala = 0; c.falaAte = 0; c.ouviu = relogio;
+    c.alive = true; c.emprestado = false; c.vida = CIVIS.VIDA; c.estado = 'ROTINA'; c.i = 0; c.sentido = 1; c.para = 0; c.sentado = L.papel === 'senta' ? 1 : 0; c.fala = 0; c.falaAte = 0; c.ouviu = relogio;
     c.group.position.set(p.x, p.y, p.z); c.group.rotation.y = L.giro; c.group.visible = ligado; c.sumiu = false;
     Object.assign(c.passo, novoPasso());
     c.corpo.classe = L.classe; c.corpo.viver();
@@ -505,7 +531,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
       if (!c.alive) { if (!c.sumiu) c.corpo.quadro(dt); morto(c, t); continue; }      // o tombo anda no relógio do corpo
       const p = c.group.position, d = Math.hypot(p.x - px, p.z - pz);
       c.group.visible = d < LONGE;                                         // além da névoa nem o grafo da cena o visita
-      if (d > CIVIS.MEIO_M) { c.deve = 0; continue; }                     // longe: parado onde está
+      if (d > CIVIS.MEIO_M) { c.deve = 0; if (c.emprestado) devolver(c); continue; }                     // longe: parado onde está
       c.deve += dt;
       if (d > CIVIS.PERTO_M && (quadro + c.id) % 4) continue;            // meio do caminho: um quadro em quatro
       const q = Math.min(0.25, c.deve); c.deve = 0;
@@ -520,5 +546,5 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     susto.length = 0;
   }
 
-  return { list: civis, update, recomecar, explodiu, alarmar, estado: () => civis.map(c => c.estado) };
+  return { list: civis, update, recomecar, explodiu, descer, alarmar, estado: () => civis.map(c => c.estado) };
 }

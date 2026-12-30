@@ -70,6 +70,7 @@ import { criarGolem } from './js/golem.js';
 import { createAmb } from './js/amb.js';
 import { createAnimals } from './js/animals.js';
 import { criarBuzina } from './js/buzina.js';
+import { criarTransito } from './js/transito.js';
 import { createNight } from './js/night.js';
 import { createSkeletons } from './js/skeletons.js';
 import { createAlien } from './js/alien.js';
@@ -2682,9 +2683,9 @@ function applyTouchLook(dt) {
    giro dele entra em `XR.giro.yaw`, por isso `xrYaw` é relido aqui. */
 const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, heli: () => Heli, state, tato: XRTato,
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
-  ocupados: () => window.__BR_takenCars,
+  ocupados: () => (window.__BR_active || !Transito ? window.__BR_takenCars : Transito.ocupados),
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
-let quadrosDeJogo = 0;
+let quadrosDeJogo = 0, Transito = null;   // Transito: os carros da estrada (só solo), no fim do init
 function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || vrAVista); if (g) prewarm.schedule(g); }
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
@@ -4001,6 +4002,7 @@ function tryToggleCar(forcar = false) {
         centerMsg('Veículo ocupado!', 1400, { canal: BOTAO });
         return;
       }
+      if (Transito && !Transito.tomar(v)) { centerMsg('Carro andando', 1000, { canal: BOTAO }); return; }
       Car.setCur(v);
       // desvira o veículo se estiver capotado
       const up = v.chassisBody.quaternion.vmult(new CANNON.Vec3(0, 1, 0));
@@ -5363,6 +5365,7 @@ function tick(forceDt) {
   // antes do tiro, que consome o clique. No headset o gatilho é o acelerador: lá é o de recarregar
   Buzina.quadro(t, XR.presenting ? keys.KeyR : mouse.shooting || mouse.clicked, state.driving && !player.dead && !state.cinematic ? Car.atual : null);
   shootUpdate(dt, t);
+  Transito.update(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
   Atropelar.update(dt);
@@ -5903,7 +5906,7 @@ function resetarPartida() {
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar(); Civis.recomecar(); Patrulha.recomecar(); Procurado.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
   GuardasDaTorre.recomecar();
-  Atropelar.recomecar();
+  Atropelar.recomecar(); Transito.recomecar();
   if (Posto) Posto.recomecar();
 
   /* ---- missões ---- */
@@ -6400,6 +6403,25 @@ const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstac
   alvos: extraTargets, procurado: Procurado, ve: vistaDoJogador, addKillFeed, ativo: soloSemSala,
   lista: lugaresDosCivis({ lugares: paradasDe(Estrada, heightAt).lugares, morro: Structures.favela.montada, groundAt, heightAt, walls: Structures.walls, obstaculos: obstaclesNear, estrada: Estrada, WATER_LEVEL }).civis }));
 assustaCivis = Civis.explodiu;
+/* O TRÂNSITO (js/transito.js): os carros das paradas saem para rodar enquanto ninguém olha a vaga deles */
+{
+  const n = paradasDe(Estrada, heightAt).vagas.length, itens = new Map(), de = new THREE.Vector3(), ate = new THREE.Vector3();
+  const vida = v => { let i = itens.get(v); if (!i) itens.set(v, i = Veiculos.itens.find(i => i.ref === v)); return i ? i.vida / i.vidaMax : 0; };
+  /* mira acima do teto: pelo meio, a lataria do próprio carro taparia a reta e ele sumiria à vista.
+     Com a névoa cheia (VIEW_DIST) não se vê; o campo é folgado, porque a vista vira num instante */
+  const visto = (x, y, z) => {
+    const o = olhoMundo.position, f = frenteDoJogador(), dx = x - o.x, dy = y - o.y, dz = z - o.z, d = Math.hypot(dx, dy, dz);
+    if (d > CFG.VIEW_DIST) return false;
+    if (d > 70 && (dx * f.x + dy * f.y + dz * f.z) / d < 0.2) return false;
+    /* três retas, na largura do carro: com uma, um tronco no meio dizia que ninguém o via */
+    de.copy(o);
+    for (const k of [0, 2.4, -2.4]) if (Enemies.visada(de, ate.set(x - dz / d * k, y + 2, z + dx / d * k))) return true;
+    return false;
+  };
+  const listas = [Civis.list, Enemies.list];
+  Transito = criarTransito({ Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
+    comboio: () => (Eventos ? Eventos.cena.carros : []), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
+}
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
 const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));
 const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt, heightAt, WATER_LEVEL, ve: vistaDoJogador, rumo: rumoDoJogador, reto: Enemies.reto,
@@ -6475,7 +6497,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Civis, Patrulha, Procurado,
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Civis, Patrulha, Procurado,
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

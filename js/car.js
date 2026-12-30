@@ -433,11 +433,11 @@ export function createCar(deps) {
   const CASTER = 0.7, DERIVA_LIVRE = 0.09, ENTRE_EIXOS = 2.2, DERIVA_PICO = 0.12;
   function esterco(v, pedido, dt, direto) {
     const T = v.din.tele, vel = Math.max(1, Math.abs(T.vf)), s = T.piso;
-    const max = keys.Space ? v.cfg.steer : Math.min(v.cfg.steer, ENTRE_EIXOS * s.pico * 9.82 / (vel * vel) + DERIVA_PICO * s.cede);
+    const solta = keys.Space && !v.piloto, max = solta ? v.cfg.steer : Math.min(v.cfg.steer, ENTRE_EIXOS * s.pico * 9.82 / (vel * vel) + DERIVA_PICO * s.cede);
     let alvo = pedido * max;
     if (!direto && T.vf > 4 && Math.abs(T.deriva) > DERIVA_LIVRE)
       alvo -= CASTER * (T.deriva - Math.sign(T.deriva) * DERIVA_LIVRE);
-    if (direto && T.vf > 4 && !keys.Space) {
+    if (direto && T.vf > 4 && !solta) {
       const segura = s.pico * 9.82 / vel, quer = T.vf * alvo / (ENTRE_EIXOS * (1 + 0.003 * vel * vel));
       alvo += limita((limita(quer, segura) - v.chassisBody.angularVelocity.y) * 0.15, 0.1);
     }
@@ -532,7 +532,8 @@ export function createCar(deps) {
     const aceso = state.driving && noite > 0.35 && cur.embarque === null;
     for (const v of vehicles) {
       const eu = v === cur && state.driving, L = eu ? lentes(v) : v.lentes, I = v.inclina;
-      if (!v.outro) v.freando = false;
+      if (v.piloto) v.freando = v.din.cmd.freio > 0.05 || v.din.cmd.mao;
+      else if (!v.outro) v.freando = false;
       else if (I) v.freando = I.a < (v.freando ? -1 : -2.2);          // dos outros só se sabe que perdem velocidade
       if (!L) continue;
       const freia = eu ? v.din.cmd.freio > 0.05 || v.din.cmd.mao : v.freando;
@@ -648,10 +649,12 @@ export function createCar(deps) {
       if (v.destruido) continue; // explodiu: fora do mundo (js/veiculos.js)
       const hasDriver = state.driving && v === cur;
       const driven = hasDriver && !state.paused;
+      /* o motorista do trânsito (js/transito.js): os mesmos pedais e o mesmo volante, sem o que é de quem joga */
+      const piloto = !hasDriver && v.piloto ? v.piloto : null;
       afogar(v, hasDriver);
-      v.din.dirigido = driven;
+      v.din.dirigido = driven || !!piloto;
       const remoteActive = !!(v.remoteHint && v.remoteHint.ttl > 0);
-      if (hasDriver || remoteActive) {
+      if (hasDriver || remoteActive || piloto) {
         if (!v._suspensionActive ||
             v.chassisBody.sleepState === v.chassisBody.constructor.SLEEPING) wakeVehicle(v);
         else {
@@ -696,6 +699,12 @@ export function createCar(deps) {
             }
           }
         } else if (v._trk) v._trk = null;
+      } else if (piloto) {
+        const T = v.din.tele;
+        v.potencia = v.engasga > 0 ? 0.15 : 1; v.engasga = Math.max(0, v.engasga - dt);
+        esterco(v, piloto.esterco, dt, false);
+        pedais(v, piloto.gas, piloto.mao);
+        T.trocou = T.batida = T.pouso = 0;
       } else {
         /* freio de estacionamento: 12 segura ladeira sem o jitter do impulso
            de atrito do cannon (com 30 o carro vibrava a ~0,25 m/s e nunca
@@ -721,7 +730,7 @@ export function createCar(deps) {
          giro), convertido pro espaço local do grupo (escala unitária). */
       poseDoQuadro(v);
       _wq.copy(v.chassisBody.quaternion).invert();
-      if (hasDriver) v.inclina = null;
+      if (hasDriver || piloto) v.inclina = null;
       else if (v.outro || v.inclina) { inclinar(v, dt); _wq.copy(v.group.quaternion).invert(); }
       /* NO MENU A FÍSICA NÃO RODA — e sem ela a pose do RaycastVehicle é
          mentira. `stepPhysics` só existe no caminho de jogo (game.js); no
@@ -764,7 +773,7 @@ export function createCar(deps) {
         _wq2.set(wt.quaternion.x, wt.quaternion.y, wt.quaternion.z, wt.quaternion.w);
         pivot.quaternion.copy(_wq).multiply(_wq2);
       }
-      if (!hasDriver && !remoteActive && v._suspensionActive) {
+      if (!hasDriver && !remoteActive && !piloto && v._suspensionActive) {
         const supported = v.vehicle.wheelInfos.reduce(
           (n, w) => n + (w.raycastResult.body ? 1 : 0), 0);
         const speedSq = v.chassisBody.velocity.lengthSquared() +
@@ -813,6 +822,7 @@ export function createCar(deps) {
     let best = vehicles[0], bd = 1e9;
     for (let i = 0; i < vehicles.length; i++) {
       const v = vehicles[i];
+      if (soLivre && v.piloto && v.chassisBody.velocity.lengthSquared() > 9) continue;   // o carro que passa não convida ninguém
       if (v.destruido || (cheios && cheios.has(i))) continue; // explodiu: não se entra no que não existe
       const d = p.distanceTo(v.group.position);
       if (d < bd) { bd = d; best = v; }

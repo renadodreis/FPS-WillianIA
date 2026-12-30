@@ -455,6 +455,11 @@ escrita pelo validador — quem constrói não edita).
   headset, o de recarregar (lá o gatilho acelera). Lê-se ANTES do `shootUpdate`, que consome o clique. Quem
   sai do caminho sai para o LADO da frente do carro, também com ele parado. Online vai dentro do `state`
   (`buz`), e o servidor só repassa de quem ele sabe que dirige (`test/buzina`).
+- **O trânsito da estrada são os carros das paradas** (`js/transito.js`, só no solo): saem da vaga e voltam para
+  ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da
+  frota é a identidade no protocolo). "Ninguém vê" se mede com três retas ACIMA do teto: pelo meio, a lataria do
+  próprio carro tapa a reta, e com uma só basta um tronco. Onde o carro está na pista sai de `projetar`, não do
+  `Estrada.em`, que no entroncamento devolve o ramal. No harness ele nasce desligado (`transito: true` liga).
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota

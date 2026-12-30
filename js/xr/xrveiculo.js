@@ -220,11 +220,11 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
       const aro = cabines.ocupar(v.cfg.name, v.group, v.bodyRoot, true);
       if (!aro) return;                                  // o modelo ainda não chegou da rede
       sentados.add(v);
-      const h = v.remoteHint && v.remoteHint.ttl > 0 ? v.remoteHint : null, T = v.din.tele;
-      const alvoG = (eu ? v.steerCur : h ? h.steer : 0) * GIRO_DO_ARO;
+      const h = v.remoteHint && v.remoteHint.ttl > 0 ? v.remoteHint : null, T = v.din.tele, vivo = eu || !!v.piloto;   // vivo: a física dele roda aqui
+      const alvoG = (vivo ? v.steerCur : h ? h.steer : 0) * GIRO_DO_ARO;
       v.giroVisto = (v.giroVisto || 0) + (alvoG - (v.giroVisto || 0)) * (1 - Math.exp(-dt * 10));
       cabines.girar(v.group, v.giroVisto);
-      motoristas.pousar(v, aro, { giro: v.giroVisto, gas: eu ? T.gas : h && h.speed > 1 ? 0.5 : 0, freio: eu ? T.freio : v.freando ? 1 : 0, pe: !v.aceso, dt });
+      motoristas.pousar(v, aro, { giro: v.giroVisto, gas: vivo ? T.gas : h && h.speed > 1 ? 0.5 : 0, freio: eu ? T.freio : v.freando ? 1 : 0, pe: !v.aceso, dt });
     });
   }
 
