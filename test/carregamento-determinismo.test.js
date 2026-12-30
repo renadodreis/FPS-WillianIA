@@ -135,7 +135,7 @@ const ANTES = {
     // as vagas das paradas da estrada (js/paradas.js, `vaga`), no fim: não gastam o sorteio do mundo
     { type: 'sport2', x: 159.8, z: 458.9 },
     { type: 'truck', x: 336, z: 466 },
-    { type: 'sport2', x: -465.4, z: 249.8 },
+    { type: 'sport2', x: -465.4, z: 244.2 },   // 249,8 → 244,2: saiu da frente da garagem que pinta (js/oficina.js)
     { type: 'buggy', x: 84.5, z: -473.6 },
   ],
   enemiesCount: 28,

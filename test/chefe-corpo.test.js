@@ -166,7 +166,12 @@ describe('O dono do morro: a imagem', { skip: !CHROME && 'Chrome não encontrado
       Z.background = new T.Color(0x4466aa); Z.fog = null; R.shadowMap.enabled = false;
       const foto = () => { R.setRenderTarget(alvo); R.clear(); R.render(Z, cam); const b = new Uint8Array(W * H * 4); R.readRenderTargetPixels(alvo, 0, 0, W, H, b); return { b, calls: R.info.render.calls }; };
       const difere = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) n++; return n; };
-      const a = foto(), up = raiz.update; raiz.update = () => {};
+      /* Duas peças que se cruzam podem empatar na profundidade num pixel, e aí vence a última desenhada: a pose sai da
+         ordem de criação dos corpos, e um civil a mais no mapa já fez um pixel empatar. Triângulo que falta muda a
+         imagem nas DUAS ordens; empate, só numa */
+      const a = foto(), up = raiz.update; raiz.update = () => {}; const ordem = chefe.renderOrder;
+      chefe.renderOrder = -1; const antes = foto(); chefe.renderOrder = 1; const depois = foto(); chefe.renderOrder = ordem;
+      const nasDuas = c => { let n = 0; for (let i = 0; i < c.length; i += 4) { const outra = b => b[i] !== c[i] || b[i + 1] !== c[i + 1] || b[i + 2] !== c[i + 2]; if (outra(antes.b) && outra(depois.b)) n++; } return n; };
       const dr = { ...g.drawRange }; g.setDrawRange(0, Infinity); chefe.visible = false; const cheio = foto(); g.setDrawRange(dr.start, dr.count); const sem = foto(); chefe.visible = true;
       /* a cor de tela no meio de cada triângulo de aço do fuzil (o que outra peça tapa entra na média, e é pouco) */
       const Q = g.attributes.aPeca, U = g.attributes.aSup, P = g.attributes.position, ix = g.index.array, p = new T.Vector3();
@@ -181,12 +186,13 @@ describe('O dono do morro: a imagem', { skip: !CHROME && 'Chrome não encontrado
         }
         return [...s.map(v => Math.round(v / n)), n];
       };
-      const out = { muda: difere(a.b, cheio.b), pinta: difere(a.b, sem.b), calls: a.calls, dono: aco(dono), guarda: aco(guarda) };
+      const out = { muda: nasDuas(cheio.b), empate: difere(antes.b, depois.b), pinta: difere(a.b, sem.b), calls: a.calls, dono: aco(dono), guarda: aco(guarda) };
       raiz.update = up; R.setRenderTarget(null); Z.remove(sol, ceu, dono.group, guarda.group); Z.background = fundo; Z.fog = nevoa; R.shadowMap.enabled = sombra; for (const [c, v] of vis) c.visible = v;
       return out;
     }, { DONO, ESCALA, TINTA });
     assert.ok(r.pinta > 4000, `pré-condição: as peças dele pintam só ${r.pinta} pixels`);
     assert.equal(r.muda, 0, `${r.muda} pixels diferentes do índice inteiro`);
+    assert.ok(r.empate <= 3, `${r.empate} pixels dependem da ordem do desenho`);
     assert.equal(r.calls, 2);
     assert.ok(r.dono[3] > 100 && r.dono[3] === r.guarda[3], `pré-condição: o fuzil é o mesmo ${JSON.stringify(r)}`);
     assert.ok(r.dono[0] > r.dono[2] * 1.6 && r.dono[0] > 60, `aço do chefe ${r.dono}`);
