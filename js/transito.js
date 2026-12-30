@@ -19,7 +19,7 @@ export const TRANSITO = Object.freeze({
   NASCE_M: [150, 280], PERTO_DA_PISTA: 150, SOME_M: 240, LONGE_M: 420,
   VEL: { normal: 13, sport: 17, truck: 12 }, PRESSA: 1.6, PRESSA_S: 9,
   CURVA: 3.2, FREIA: 4, ATE: 45, PARA_A: 5.5,   // m/s² de lado e de freio; quanto olha à frente; onde para
-  OUVE_M: 45, TOMA_MS: 3,
+  OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
 });
 const T = TRANSITO;
 
@@ -36,7 +36,7 @@ export function projetar(E, s, x, z, out) {
    eixo; `fx, fz`: a frente do carro; `livre`: metros até o que está na faixa.
    Devolve pedal e volante nas unidades de js/car.js (+ vira à esquerda) */
 export function guiar(E, q, dir, x, z, fx, fz, vel, cruzeiro, livre, out) {
-  const a = E.pontoEm(q.s + dir * (7 + vel * 0.75)), ax = a.x - a.tz * dir * T.LADO - x, az = a.z + a.tx * dir * T.LADO - z;
+  const a = E.pontoEm(q.s + dir * (7 + vel * 0.75)), l = q.faixa || T.LADO, ax = a.x - a.tz * dir * l - x, az = a.z + a.tx * dir * l - z;
   const erro = Math.atan2(fx * az - fz * ax, fx * ax + fz * az);
   let alvo = cruzeiro;
   for (let d = 0; d <= T.ATE; d += 9) { const k = Math.abs(E.pontoEm(q.s + dir * d).curva); alvo = Math.min(alvo, Math.sqrt(T.CURVA / Math.max(k, 1e-4) + 2 * T.FREIA * 0.5 * d)); }
@@ -50,15 +50,15 @@ export function guiar(E, q, dir, x, z, fx, fz, vel, cruzeiro, livre, out) {
 }
 const _o = { s: 0, lado: 0, d: 0 };
 /* quantos metros à frente, na MESMA faixa, está (x, z)? Infinity se não está no caminho */
-export function naFrente(E, q, dir, x, z, folga) {
+export function naFrente(E, q, dir, x, z, folga, ate = T.ATE + 10) {
   const a = E.pontoEm(q.s), o = projetar(E, q.s + (x - a.x) * a.tx + (z - a.z) * a.tz, x, z, _o), d = (o.s - q.s) * dir;
-  return d > 0.5 && d < T.ATE + 10 && o.d < 12 && Math.abs(o.lado * dir - T.LADO) < folga ? d : Infinity;
+  return d > 0.5 && d < ate && o.d < 12 && Math.abs(o.lado * dir - (q.faixa || T.LADO)) < folga ? d : Infinity;
 }
 
 /* deps: vagas = os carros das paradas; visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
-   quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; ocupada() = evento na estrada;
+   quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento na estrada;
    descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
-export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], ocupada = () => false,
+export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
   vidaDe = () => 1, lastShotInfo = null, descer = () => {}, ativo = () => true, semente = 1 }) {
   const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map();
   let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true;
@@ -141,6 +141,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     const ve = (o, folga, tira, meu) => { if (Math.abs(o.x - p.x) > 56 || Math.abs(o.z - p.z) > 56 || Math.abs(o.y - p.y) > 4) return; const m = naFrente(E, q, c.dir, o.x, o.z, folga) - tira; if (m < livreM) { livreM = m; dele = meu; } };
     for (const o of Car.vehicles) if (o !== v && !o.destruido) ve(o.chassisBody.position, 2.2, 2.4, o === Car.atual && state.driving);
     for (const o of comboio()) if (o.on) ve(o.position, 2.4, 4, false);
+    /* a madeira do bloqueio: para bem antes, encostado, e quem vem atrás tem a faixa livre */
+    const M = barreira(), m = M && M.on && !M.quebrou ? naFrente(E, q, c.dir, M.x, M.z, 4, 95) - T.BLOQUEIO_M : Infinity;
+    if (m < livreM) { livreM = m; dele = false; }
+    q.faixa = (q.faixa || T.LADO) + Math.max(-1.5 * dt, Math.min(2.4 * dt, (m < 60 ? T.ENCOSTA + (v.cfg.engine === 'truck' ? 0.7 : 0) : T.LADO) - (q.faixa || T.LADO)));
     if (!state.driving && !state.flying) ve(player.pos, 1.7, 0.4, true);
     for (const lista of gente()) for (const g of lista) if (g.alive) ve(g.group.position, 1.6, 0.4, false);
     const cruzeiro = T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);

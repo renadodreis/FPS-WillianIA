@@ -6,7 +6,7 @@
    cada metro, não com a visada que o trânsito usa.
    REINJEÇÕES (cada uma derruba o caso dela): sem a gente na lista do que está na
    faixa, atropela; `visto` sempre falso, some na cara do jogador; `tomar` que não
-   solta, dois motoristas no mesmo carro; `ativo` ignorado, roda na partida online.
+   solta, dois motoristas no mesmo carro; `ativo` ignorado, roda na partida online; `barreira` que devolve nulo, fura a madeira.
    Porta 29889.
    ================================================================ */
 'use strict';
@@ -28,7 +28,7 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
         /* a `lado` metros do eixo, no ponto s; olhando para o horizonte ou para `olha` */
         por(s, lado) { const q = E.pontoEm(s); window.QA.reset(q.x - q.tz * lado, q.z + q.tx * lado); return q; },
         olhar(x, z) { MP.camera.lookAt(x, MP.camera.position.y, z); MP.camera.updateMatrixWorld(true); },
-        carro() { while (Tr.rodando.length) { Tr.ligado = false; Tr.ligado = true; } for (let i = 0; i < 900 && !Tr.rodando.length; i++) window.QA.tick(1); return Tr.rodando[0]; },
+        carro() { while (Tr.rodando.length) { Tr.ligado = false; Tr.ligado = true; } for (let i = 0; i < 2700 && !Tr.rodando.length; i++) window.QA.tick(1); return Tr.rodando[0]; },
         longe: c => Math.hypot(c.v.chassisBody.position.x - P.pos.x, c.v.chassisBody.position.z - P.pos.z),
         vel: c => c.v.chassisBody.velocity.length(),
         /* reta amostrada: relevo e parede entre o olho e o teto do carro */
@@ -88,14 +88,36 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
     assert.ok(!r.dois && r.andei > 4, `o carro ainda é do outro: ${JSON.stringify(r)}`);
   });
 
+  it('madeira do bloqueio: para bem antes, encostado, e segue quando ela quebra', async () => {
+    const r = await h.play(() => {
+      D.por(600, 12); const c = D.carro(); if (!c) return { nada: 1 };
+      const M = D.G.Eventos.cena.barreira, b = c.v.chassisBody.position, era = { ...M }, s = c.q.s + c.dir * 90, a = D.E.pontoEm(s);
+      /* na faixa de quem vem, como o evento a arma */
+      M.on = true; M.quebrou = 0; M.x = a.x - a.tz * c.dir * 2.4; M.z = a.z + a.tx * c.dir * 2.4; M.y = D.MP.heightAt(M.x, M.z);
+      let min = 1e9, parado = 0;
+      for (let i = 0; i < 1500 && parado < 120; i++) { M.on = true; M.quebrou = 0; window.QA.tick(1);   /* sem evento o jogo a desarma */
+        if (!D.Tr.rodando.includes(c)) { Object.assign(M, era); return { sumiu: i }; } min = Math.min(min, Math.hypot(b.x - M.x, b.z - M.z)); if (D.vel(c) < 0.3) parado++; }
+      const q = D.E.pontoEm(c.q.s), lado = (-(b.x - q.x) * q.tz + (b.z - q.z) * q.tx) * c.dir, de = b.clone();
+      M.quebrou = 1e-3; M.on = false; for (let i = 0; i < 360; i++) window.QA.tick(1);
+      Object.assign(M, era);
+      return { min, parado, lado, seguiu: de.distanceTo(b) };
+    });
+    assert.ok(!r.nada && !r.sumiu, JSON.stringify(r));
+    assert.ok(r.parado >= 120 && r.min > 20, `diante da madeira: ${JSON.stringify(r)}`);
+    assert.ok(r.lado > 3.2 && r.lado < 5.6, `parou a ${r.lado.toFixed(1)} m do eixo: a faixa ficou fechada`);
+    assert.ok(r.seguiu > 25, `com a pista livre andou só ${r.seguiu.toFixed(1)} m em 6 s`);
+  });
+
   it('tiro perto: acelera; lataria em fogo: o motorista desce', async () => {
     const r = await h.play(() => {
       D.por(600, 9); const c = D.carro(); if (!c) return { nada: 1 };
-      for (let i = 0; i < 240; i++) window.QA.tick(1);
+      /* numa reta: na curva ele freia, com tiro ou sem */
+      const reta = () => { for (let d = 0; d < 170; d += 10) if (Math.abs(D.E.pontoEm(c.q.s + c.dir * d).curva) > 1 / 250) return false; return true; };
+      for (let i = 0; i < 2400 && D.Tr.rodando.includes(c) && (i < 240 || !reta() || D.vel(c) < 7); i++) { if (i > 240 && D.longe(c) > 120) { const p = c.v.chassisBody.position; D.P.pos.set(p.x + 60, D.MP.heightAt(p.x + 60, p.z + 60), p.z + 60); } window.QA.tick(1); }
       const calmo = c.cmd.gas !== undefined && D.vel(c), i0 = D.Tr.rodando.includes(c), p = c.v.chassisBody.position;
       D.G.Transito.rodando[0].pressa = -99;
       /* o tiro: do jogador, a 20 m dele */
-      D.P.pos.set(p.x + 20, D.MP.heightAt(p.x + 20, p.z), p.z); D.G.unlockWeapon(0); D.G.switchWeapon(0); D.MP.camera.lookAt(p.x + 20, 900, p.z + 1);
+      { const a = D.E.pontoEm(c.q.s), x = p.x + a.tz * c.dir * 20, z = p.z - a.tx * c.dir * 20; D.P.pos.set(x, D.MP.heightAt(x, z), z); } D.G.unlockWeapon(0); D.G.switchWeapon(0); D.MP.camera.lookAt(D.P.pos.x, 900, D.P.pos.z + 1);
       for (let i = 0; i < 40; i++) window.QA.tick(1); D.G.mouse.shooting = D.G.mouse.clicked = true; for (let i = 0; i < 4; i++) window.QA.tick(1); D.G.mouse.shooting = false;
       let vmax = 0; for (let i = 0; i < 300; i++) { window.QA.tick(1); vmax = Math.max(vmax, D.vel(c)); }
       const it = D.G.Veiculos.itens.find(i => i.ref === c.v), antes = D.G.Civis.list.filter(g => g.emprestado).length;

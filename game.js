@@ -6420,7 +6420,7 @@ assustaCivis = Civis.explodiu;
   };
   const listas = [Civis.list, Enemies.list];
   Transito = criarTransito({ Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
-    comboio: () => (Eventos ? Eventos.cena.carros : []), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
+    comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
 }
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
 const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));

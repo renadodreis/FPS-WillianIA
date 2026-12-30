@@ -459,7 +459,8 @@ escrita pelo validador — quem constrói não edita).
   ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da
   frota é a identidade no protocolo). "Ninguém vê" se mede com três retas ACIMA do teto: pelo meio, a lataria do
   próprio carro tapa a reta, e com uma só basta um tronco. Onde o carro está na pista sai de `projetar`, não do
-  `Estrada.em`, que no entroncamento devolve o ramal. No harness ele nasce desligado (`transito: true` liga).
+  `Estrada.em`, que no entroncamento devolve o ramal. Coisa nova que fecha a pista entra no que o motorista vê
+  (`dirigir`): ele atravessava a madeira do bloqueio. No harness ele nasce desligado (`transito: true` liga).
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota
