@@ -449,6 +449,11 @@ escrita pelo validador — quem constrói não edita).
   também quando a patrulha chega. A garagem fica VAZIA (`test/oficina` dirige os três modelos até o fundo: havia um
   carro de enfeite nela). Online é o mesmo pedido da bomba, e o servidor lê `servicosDaPista`. Material dividido entre
   carros do mesmo modelo é clonado antes de pintar, senão pinta o vizinho.
+- **A lanchonete serve** (`js/lanchonete.js`, só no solo): no balcão, o lanche enche a vida e por 3 min a recuperação
+  é mais cedo e mais rápida (`regenera`, lida em `game.js`). Quem serve é um civil de verdade (`atende`, js/civis.js):
+  fugiu ou morreu, ninguém serve; e o trânsito não o pega emprestado. Serviço novo a pé entra como candidato em
+  js/interact.js e na classe `servico` do letreiro do headset (js/xr/xrinteract.js): a bomba do posto consertava pelo X
+  sem o headset dizer nada.
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).

@@ -105,7 +105,7 @@ export const RAIO_AGARRE = 0.075;
    errar para mais devolveria o "pegar de longe" que a régua reprova. */
 export const CASCA = {
   bau: 0.45, bauBR: 0.45, bazuca: 0.30, carro: 1.60,
-  heli: 2.50, canhao: 1.20, toy: 0.80, segredo: 0.40,
+  heli: 2.50, canhao: 1.20, toy: 0.80, segredo: 0.40, servico: 0.40,
 };
 
 /* PUXÃO: velocidade mínima da mão no sentido contrário ao apontar. Um flick de
@@ -284,6 +284,11 @@ export function createXrInteract({
         fora.push([{ id: 'segredo', txt: sp.txt, pos: p ? _pto(p.x, p.y, p.z) : null, raio: p === n ? 2.2 : 2.4, casca: CASCA.segredo, acionavel: true }]);
       }
     }
+
+    /* a bomba do posto e o balcão da lanchonete (js/interact.js, `servico`): só existem enquanto são a escolha
+       do aperto, e antes daqui o X consertava o carro sem o headset dizer nada */
+    if (esc && (esc.alvo === 'bomba' || esc.alvo === 'balcao') && esc.acao)
+      fora.push([{ id: esc.alvo, txt: esc.acao.txt, leitura: !!esc.acao.leitura, segurar: !!esc.acao.segurar, pos: _pto(esc.x, P.y, esc.z), raio: 1.7, casca: CASCA.servico, acionavel: true }]);
 
     if (!noBR && Structures) {
       const bz = Structures.bazookaSpot;

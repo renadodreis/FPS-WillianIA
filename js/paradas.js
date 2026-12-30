@@ -256,6 +256,7 @@ function prisma2(x, z, r, y0, y1, n) {
 }
 
 /* ---------------- as paradas ---------------- */
+const retangulo = (a, b) => ({ x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) });
 const MONTAR = {
   /* POSTO: cobertura com duas ilhas de bomba, loja em que se entra (o baú fica
      atrás do balcão), totem de preço que se vê da reta inteira */
@@ -299,7 +300,7 @@ const MONTAR = {
     return { bau: k.mundo(11, -11), loja: k.mundo(14, -7), lava: k.mundo(-22.4, -5.4), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
       prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)] };
   },
-  /* LANCHONETE: salão comprido de janela corrida, balcão, mesas fixas */
+  /* LANCHONETE (o balcão serve: js/lanchonete.js): salão comprido de janela corrida, balcão, mesas fixas */
   lanchonete(k) {
     k.patio(-20, 20, -14, 16.9);
     const A = 0x2f7f86, B = 0xd9d2c0;
@@ -319,7 +320,7 @@ const MONTAR = {
     k.caixa(9.5, 11.7, 0, 1.3, -10.6, -9.2, 0x3f5b41);            // caçamba de lixo
     k.caixa(17.6, 18, 0, 7, 13.4, 13.8, 0x8b8a84); k.caixa(15.6, 20, 5.2, 7.2, 13.35, 13.85, A);
     k.letreiro('CAFE', 17.8, 6.2, 13.87, 4, 1.7); k.letreiro('CAFE', 17.8, 6.2, 13.33, 4, 1.7, true);
-    return { bau: k.mundo(5.6, -9.4) };
+    return { bau: k.mundo(5.6, -9.4), balcao: retangulo(k.mundo(-4.7, -8.7), k.mundo(6.7, -7.9)) };
   },
   /* OFICINA: galpão com dois portões abertos, bancada, elevador com carro */
   oficina(k) {

@@ -83,7 +83,7 @@ const PARADAS = {
   lanchonete: [
     { papel: 'conversa', x: -14.2, z: -1.05, giro: 0, par: 1 },
     { papel: 'conversa', x: -14.2, z: 0.05, giro: Math.PI },
-    { papel: 'fica', x: 2.4, z: -1.6, giro: Math.PI, perfil: 'vendedor' },
+    { papel: 'fica', x: 1, z: -9.35, giro: 0, perfil: 'vendedor', atende: true },   // atrás do balcão: é quem serve (js/lanchonete.js)
   ],
   oficina: [{ papel: 'fica', x: 2.3, z: -5.6, giro: -Math.PI / 2, perfil: 'trabalhador' }],
   casas: [
@@ -132,7 +132,7 @@ export function lugaresDosCivis({ lugares = [], morro = null, groundAt, heightAt
     return !motivo;
   };
   function poe(spec, mundo, giro0, yRef, por) {
-    const c = { papel: spec.papel, perfil: spec.perfil || 'comum', giro: anguloCurto((spec.giro || 0) + giro0), par: -1, rota: null, banco: null, onde: por };
+    const c = { papel: spec.papel, perfil: spec.perfil || 'comum', giro: anguloCurto((spec.giro || 0) + giro0), par: -1, rota: null, banco: null, onde: por, atende: !!spec.atende };
     if (spec.rota) {
       c.rota = spec.rota.map(([lx, lz]) => { const m = mundo(lx, lz); return ponto(m.x, m.z, yRef); });
       if (!c.rota.every(p => bom(p, por))) return null;
@@ -287,7 +287,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     let m = null, md = CIVIS.VOLTA_M;
     for (const c of civis) {
       const p = c.group.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-      if (c.alive && c.enabled && !c.emprestado && c.estado === 'ROTINA' && c.L.perfil !== 'idoso' && !(c.par && c.par.emprestado) && d > md && !ve(p.x, p.y + 1, p.z)) { m = c; md = d; }
+      if (c.alive && c.enabled && !c.emprestado && !c.L.atende && c.estado === 'ROTINA' && c.L.perfil !== 'idoso' && !(c.par && c.par.emprestado) && d > md && !ve(p.x, p.y + 1, p.z)) { m = c; md = d; }
     }
     if (!m) return null;
     m.emprestado = true; m.sentado = 0; m.fala = 0; m.deve = 0; m.corpo.pose.senta = 0;
