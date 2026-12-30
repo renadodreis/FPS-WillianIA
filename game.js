@@ -69,6 +69,7 @@ import { createBoss } from './js/boss.js';
 import { criarGolem } from './js/golem.js';
 import { createAmb } from './js/amb.js';
 import { createAnimals } from './js/animals.js';
+import { criarBuzina } from './js/buzina.js';
 import { createNight } from './js/night.js';
 import { createSkeletons } from './js/skeletons.js';
 import { createAlien } from './js/alien.js';
@@ -4092,6 +4093,7 @@ function carCameraUpdate(dt) {
    Estados: PATRULHA -> ALERTA -> PERSEGUIR -> ATACAR
    ================================================================ */
 const lastShotInfo = { pos: new THREE.Vector3(), t: -99 };
+const buzinada = { pos: { x: 0, y: 0, z: 0 }, t: -99, dx: 1, dz: 0 }, Buzina = criarBuzina({ aviso: buzinada, SFX });   // gente e bicho leem o aviso
 function setTimeScale(v) { timeScale = v; }
 /* no celular quem diz como comer é o botão, que acende com a primeira carne */
 const comoComer = () => (aparelhoEmUso() === 'pc' ? ` (${Passos.controle('eat', 'pc')} para comer)` : '');
@@ -4179,7 +4181,7 @@ const Amb = createAmb({ rand, TAU, _v1, _v2, heightAt, biomeAt, addObstacle, SFX
    ANIMAIS — cervos (carne) e lobos (selvagens, mordem)
    ================================================================ */
 const Animals = createAnimals({ clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups, Structures, obstaclesNear, SFX, state,
-  groundAt, estrada: Estrada, lastShotInfo, carros: Car.vehicles, comboio: () => (Eventos ? Eventos.cena.carros : []), morro: Structures.favela && Structures.favela.montada, paradas: Estrada.paradas });
+  groundAt, estrada: Estrada, lastShotInfo, buzinada, carros: Car.vehicles, comboio: () => (Eventos ? Eventos.cena.carros : []), morro: Structures.favela && Structures.favela.montada, paradas: Estrada.paradas });
 
 /* ================================================================
    CRIATURAS DA NOITE — zumbis e fantasmas (somem ao amanhecer)
@@ -5358,6 +5360,8 @@ function tick(forceDt) {
     posicionarOlho();
     olhoDaPerseguicao = carCameraUpdate(dt);
   }
+  // antes do tiro, que consome o clique. No headset o gatilho é o acelerador: lá é o de recarregar
+  Buzina.quadro(t, XR.presenting ? keys.KeyR : mouse.shooting || mouse.clicked, state.driving && !player.dead && !state.cinematic ? Car.atual : null);
   shootUpdate(dt, t);
   stepPhysics(dt, intendedDt);
   Car.update(dt, t);
@@ -6392,7 +6396,7 @@ const Procurado = criarProcurado({ avisar, ativo: soloSemSala, addScore });
 const _vistaF = new THREE.Vector3();
 const frenteDoJogador = () => olhoMundo.getWorldDirection(_vistaF);
 const vistaDoJogador = criarVista({ olho: () => olhoMundo.position, frente: frenteDoJogador, livre: Enemies.visada });
-const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL, estrada: Estrada, player, state, Car, Enemies, lastShotInfo,
+const Civis = noSeed(() => criarCivis({ THREE, scene, csmMat, Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL, estrada: Estrada, player, state, Car, Enemies, lastShotInfo, buzinada,
   alvos: extraTargets, procurado: Procurado, ve: vistaDoJogador, addKillFeed, ativo: soloSemSala,
   lista: lugaresDosCivis({ lugares: paradasDe(Estrada, heightAt).lugares, morro: Structures.favela.montada, groundAt, heightAt, walls: Structures.walls, obstaculos: obstaclesNear, estrada: Estrada, WATER_LEVEL }).civis }));
 assustaCivis = Civis.explodiu;
@@ -6471,7 +6475,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Civis, Patrulha, Procurado,
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Civis, Patrulha, Procurado,
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

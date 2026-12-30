@@ -1703,6 +1703,7 @@
       if (rp.alive && !rp.ship && !rp.fall) rp.landed = true;
       // só índice INTEIRO dentro da frota (NaN/Infinity/lixo viram "a pé")
       rp.car = Number.isInteger(d.car) && d.car >= 0 && d.car < G.Car.vehicles.length ? d.car : -1;
+      rp.buzAte = d.buz && rp.car >= 0 ? performance.now() + 250 : 0;
       rp.heli = !!d.heli;
       rp.bot = !!d.bot;
       // agachado (0..1), já limitado pelo servidor; lixo ou ausência = em pé
@@ -2087,6 +2088,7 @@
          `leaveCar` abaixo segue, para o caso de este volátil cair) */
       if (largar >= 0) st.largar = largar;
       if (soltoDoTique) st.solto = soltoDoTique;
+      if (car >= 0 && G.Buzina.tocando) st.buz = 1;
       // na nave o servidor valida e reconstrói TUDO pela posição local
       if (S.phase === 'SHIP' && shipLocalPos)
         st.shipLocal = [shipLocalPos.x, shipLocalPos.y, shipLocalPos.z];
@@ -2457,6 +2459,7 @@
               }
             }
             if (rp.alive) MP.SFX.motorRemoto(rp.id, gp, v.cfg.engine, v.remoteHint?.ttl > 0 ? v.remoteHint.speed : 0);
+            if (rp.alive && rp.buzAte > performance.now()) MP.SFX.buzinaRemota(rp.id, gp, v.cfg.engine);
             G.Car.wake(v); // callback de suspensão + AABB antes da pose direta
             v.chassisBody.position.set(gp.x, gp.y, gp.z);
             v.chassisBody.velocity.set(0, 0, 0);

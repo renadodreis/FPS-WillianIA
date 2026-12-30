@@ -297,6 +297,18 @@ describe('Mix da partida', () => {
     assert.ok(r.dir > r.esq * 3 && r.dir > 0.005 && r.fim < 0.00001, JSON.stringify(r));
   });
 
+  it('a buzina dos outros vem do lado do carro, não chega de longe e se cala sozinha', async () => {
+    const r = await h.play(async () => {
+      const { S, ctx } = await window.mixOffline(1);
+      for (let i = 0; i < 100; i++) { S.buzinaRemota('a', { x: 8, y: 0, z: -1 }, 'truck'); S.buzinaRemota('c', { x: 240, y: 0, z: 0 }, 'normal'); }
+      const vozes = S.debugAudio().active, mix = await ctx.startRendering();
+      const pico = (c, t) => mix.getChannelData(c).slice(t * 44100).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      return { vozes, esq: pico(0, 0), dir: pico(1, 0), fim: pico(1, 0.8) };
+    });
+    assert.equal(r.vozes, 1, 'uma voz por carro audível');
+    assert.ok(r.dir > r.esq * 3 && r.dir > 0.01 && r.fim < 0.00001, JSON.stringify(r));
+  });
+
   it('coleta, cura, comida, colete e os dois tipos de acerto têm sons próprios', async () => {
     const r = await h.play(() => {
       const S = window.QA.MP.SFX;

@@ -1347,6 +1347,8 @@ export function createTouchControls(deps) {
       (win.__BR_active && win.__BR_freeze && !assiste ? 8 : 0) | (foco && foco.id === 'brChatInput' ? 16 : 0);
     if (bits === situacao) return;
     situacao = bits;
+    const tiro = botaoDe('fire');
+    if (tiro) tiro.setAttribute('aria-label', bits & 1 ? 'Buzinar' : 'Atirar');
     for (let i = 0; i < SITUACOES.length; i++) html.classList.toggle(SITUACOES[i], !!(bits & (1 << i)));
   }
 

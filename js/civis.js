@@ -29,6 +29,7 @@
    estrada, pontos de ônibus, as casas do morro), conferidos contra as paredes e o
    asfalto na carga. Sorteio próprio. test/civis.test.js
    ================================================================ */
+import { noCaminho } from './buzina.js';
 import { CIVIL } from './corpoforma.js';
 import { CITY_CENTER, ROADS } from './citylayout.js';
 import { criarPasso, novoPasso } from './passo.js';
@@ -244,7 +245,7 @@ export function criarVista({ olho, frente, livre, campo = 1.15, longe = 170 }) {
    o passo é o deles (js/passo.js), e `ve` é a vista do jogador (criarVista).
    `procurado`: quem recebe o crime. `alvos`: o `extraTargets` do jogo. `ativo()`: só no solo */
 export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL, estrada = null, lista, player, state = {}, Car = null, Enemies = null,
-  lastShotInfo = null, alvos = [], procurado = null, ve = () => true, addKillFeed = () => {}, ativo = () => true, semente = 0x5EC1 }) {
+  lastShotInfo = null, buzinada = null, alvos = [], procurado = null, ve = () => true, addKillFeed = () => {}, ativo = () => true, semente = 0x5EC1 }) {
   const Corpos = corposDe(scene, csmMat), passo = criarPasso({ Structures, obstaclesNear, heightAt, groundAt, WATER_LEVEL });
   const sorte = sorteador(semente), civis = [];
   const susto = [];                                  // explosões avisadas de fora (Grenades)
@@ -259,7 +260,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     const c = {
       civil: true, alive: true, enabled: true, id: i, nome: 'civil', L, group: g, corpo, passo: novoPasso(),
       vida: CIVIS.VIDA, estado: 'ROTINA', ate: 0, i: 0, sentido: 1, para: 0, sentado: 0, fala: 0, falaAte: 0,
-      ax: 0, az: 0, via: Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0 })), nVia: 0, iVia: 0, carro: false, ouviu: -99, mortoEm: -1, sumiu: false, volta: 0, deve: 0, ultimo: 0,
+      ax: 0, az: 0, via: Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0 })), nVia: 0, iVia: 0, carro: false, ouviu: -99, buzinou: -99, mortoEm: -1, sumiu: false, volta: 0, deve: 0, ultimo: 0,
       pos() { return g.position; },
       hitSpheres() { return corpo.esferas(); },
       /* `causa`: 'tiro' | 'explosao' | 'carro' (do jogador) | 'outro' (de inimigo: não acusa) */
@@ -321,7 +322,11 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   function fuga(c, carro) {
     const p = c.group.position;
     let bx = p.x - c.ax, bz = p.z - c.az;
-    if (carro) { const v = Car && Car.chassisBody.velocity, n = v ? Math.hypot(v.x, v.z) : 0; if (n > 0.5) { const s = (bx * v.z - bz * v.x) >= 0 ? 1 : -1; bx = v.z / n * s; bz = -v.x / n * s; } }
+    if (carro) {   // para o LADO do rumo do carro; parado e buzinando, o rumo é a frente dele
+      const v = Car && Car.chassisBody.velocity, n = v ? Math.hypot(v.x, v.z) : 0, k = buzinada && relogio - buzinada.t < 0.5;
+      const vx = n > 0.5 ? v.x / n : k ? buzinada.dx : 0, vz = n > 0.5 ? v.z / n : k ? buzinada.dz : 0;
+      if (vx || vz) { const s = (bx * vz - bz * vx) >= 0 ? 1 : -1; bx = vz * s; bz = -vx * s; }
+    }
     const base = Math.atan2(bx, bz), fora0 = !naPista(p.x, p.z, estrada), longe = carro ? 4.5 : sorte(...CIVIS.FOGE_M);
     c.ate = relogio + (carro ? 2 : CIVIS.FOGE_S); c.iVia = 1;
     poeVia(c, 0, p.x, p.y, p.z);
@@ -367,6 +372,10 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
       if (!e.alive || !(e.flashT > 0)) continue;
       const q = e.group.position;
       if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < R2) { assustar(c, q.x, q.z, false); return; }
+    }
+    if (buzinada && buzinada.t > c.buzinou && t - buzinada.t < 0.5) {   // buzinaram: quem está na frente do carro sai de lado
+      c.buzinou = buzinada.t;
+      if (noCaminho(buzinada, p.x, p.z) && Math.abs(p.y - buzinada.pos.y) < 3) { assustar(c, buzinada.pos.x, buzinada.pos.z, true); return; }
     }
     if (Car && state.driving && Car.speedKmh() > CIVIS.CARRO_KMH) {
       const q = Car.group.position, v = Car.chassisBody.velocity, rx = p.x - q.x, rz = p.z - q.z, v2 = v.x * v.x + v.z * v.z;

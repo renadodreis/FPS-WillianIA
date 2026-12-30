@@ -14,7 +14,7 @@
    ============================================================================= */
 import { criarAcustica } from './acustica.js';
 import { criarAmostras } from './amostras.js';
-import { criarSomCarro } from './somcarro.js';
+import { CORNETAS, criarSomCarro } from './somcarro.js';
 import * as S3 from './sfx3d.js';
 import * as VB from './vozdebicho.js';
 
@@ -241,7 +241,7 @@ export function createSFX(deps) {
     if (v.fonte) { v.fonte.stop(); v.fonte = null; }
     const pn = v.panner;
     pn.refDistance = c.ref; pn.rolloffFactor = c.roll; pn.maxDistance = c.max;
-    v.motor = null;
+    v.motor = v.buzina = null;
     posicionar(pn, pos);
     filtrarVoz(v, pos, now, false);
     lastClaim = { cat, dist: d, dropped: false, gain: v.input.gain.value, lp: v.lp.frequency.value, occluded: v.occluded };
@@ -773,6 +773,26 @@ export function createSFX(deps) {
       m.ganho.setTargetAtTime(0, agora + 0.23, 0.04);
       v.freeAt = agora + v.dur;
       v.fonte.stop(v.freeAt);
+    },
+    /* a buzina dos outros: chamada a cada quadro enquanto toca, e se cala sozinha */
+    buzinaRemota(id, pos, perfil) {
+      if (!ctx || !readCam()) return;
+      const agora = ctx.currentTime;
+      let v = voices.find(v => v.buzina?.id === id && v.freeAt > agora);
+      if (!v) {
+        v = claim(pos, 'vehicle', 0.3);
+        if (!v) return;
+        const g = ctx.createGain(); g.gain.value = 0; g.connect(v.input);
+        const c = CORNETAS[perfil] || CORNETAS.normal, f = ctx.createBiquadFilter();
+        f.type = 'lowpass'; f.frequency.value = 2600; f.connect(g);
+        const os = c.map(hz => { const o = ctx.createOscillator(), k = ctx.createGain(); o.type = 'sawtooth'; o.frequency.value = hz; k.gain.value = 1 / c.length; o.connect(k); k.connect(f); o.start(); return o; });
+        v.fonte = { stop: t => { for (const o of os) o.stop(t); } };
+        v.buzina = { id, ganho: g.gain };
+      }
+      posicionar(v.panner, pos);
+      const G = v.buzina.ganho;
+      G.cancelScheduledValues(agora); G.setTargetAtTime(0.5, agora, 0.012); G.setTargetAtTime(0, agora + 0.15, 0.03);
+      v.freeAt = agora + 0.3; v.fonte.stop(v.freeAt);
     },
     heliUpdate(on, lift) {
       if (!ctx) return;

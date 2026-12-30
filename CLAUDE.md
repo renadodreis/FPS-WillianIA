@@ -451,6 +451,10 @@ escrita pelo validador — quem constrói não edita).
   construção e do móvel guarda o que recebe, e o material soma conforme a noite. Nada de luz do three (muda a
   conta e recompila tudo). Peça grande perto de lâmpada é cortada em faces (`partes`), senão o meio do piso fica
   preto; lâmpada nova entra por `k.luz` e pronto (`test/paradas-noite-luz`).
+- **Ao volante o aperto do tiro é a BUZINA** (`js/buzina.js`): clique, o botão do ATIRAR no celular e, no
+  headset, o de recarregar (lá o gatilho acelera). Lê-se ANTES do `shootUpdate`, que consome o clique. Quem
+  sai do caminho sai para o LADO da frente do carro, também com ele parado. Online vai dentro do `state`
+  (`buz`), e o servidor só repassa de quem ele sabe que dirige (`test/buzina`).
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota

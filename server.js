@@ -1868,6 +1868,7 @@ io.on('connection', socket => {
       shipLocal: p.ship && p.shipLocal ? p.shipLocal : undefined,
       nick: p.nick, colors: p.colors, bot: !!p.bot, heldWeapon: p.heldWeapon,
       crouch: p.crouch,
+      buz: noCarro >= 0 && d.buz ? 1 : undefined,   // buzina: só de quem o servidor sabe que dirige
       /* relógio do REMETENTE (performance.now dele): os outros desenham o
          boneco entre os pacotes pelo espaçamento de ENVIO, não de chegada
          (js/interp-rede.js). Só serve para desenho — nada aqui confia nele. */

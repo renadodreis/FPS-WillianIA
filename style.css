@@ -1477,15 +1477,16 @@
   /* ---- O QUE CADA SITUAÇÃO USA. As classes são de js/touchcontrols.js
      (dirige, voa, assiste, cai, digita, leque) e js/inventario.js (bandeja).
      `visibility`: nada muda de lugar quando a situação acaba. ---- */
-  html.mobile.dirige .tcBtn:is([data-act="fire"], [data-act="fireL"], [data-act="ads"], [data-act="reload"], [data-act="sight"],
+  html.mobile.dirige .tcBtn:is([data-act="fireL"], [data-act="ads"], [data-act="reload"], [data-act="sight"],
     [data-act="nade"], [data-act="crouch"], [data-act="swap"]),
   html.mobile.voa .tcBtn:is([data-act="sight"], [data-act="nade"]),
   html.mobile:is(.assiste, .cai) .tcBtn:not([data-act="jump"], [data-act="chat"], [data-act="pause"]),
   html.mobile.assiste :is(#tcMove, #tcZona, #healthWrap, #crosshair),
   html.mobile.cai #crosshair { visibility: hidden; }
-  /* dirigindo, o PULAR é o freio de mão */
+  /* dirigindo, o PULAR é o freio de mão e o ATIRAR é a buzina (js/buzina.js) */
   html.mobile.dirige .tcBtn[data-act="jump"]::after { content: 'FREIO'; font-size: clamp(10px, 2.6vmin, 15px); letter-spacing: .04em; }
-  html.mobile.dirige .tcBtn[data-act="jump"] .ic { display: none; }
+  html.mobile.dirige .tcBtn[data-act="fire"]::after { content: 'BUZINA'; font-size: clamp(10px, 2.6vmin, 15px); letter-spacing: .04em; }
+  html.mobile.dirige .tcBtn:is([data-act="jump"], [data-act="fire"]) .ic { display: none; }
   /* aberto o leque ou a bandeja, o que passaria por baixo dela sai */
   html.mobile.leque :is(#prompt, #brHint, #brChat, #killfeed),
   html.mobile.bandeja :is(#prompt, #brHint, #brToast, #itensGanhos, #killfeed, #sobRadar, #brZoneMap, #passos) { visibility: hidden; }

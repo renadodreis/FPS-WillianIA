@@ -9,6 +9,7 @@ import { pularEscondido } from './matrizes.js';
 import { criarPasso, novoPasso } from './passo.js';
 import { diretorDe, sorteador, anguloCurto } from './mente.js';
 import { novaPassada, passada, marchaPara, assentar, pernasNoChao, formaDoCachorro, formaDaGalinha, fundirBando, COLO_CAO, COLO_GALINHA } from './bichoforma.js';
+import { BUZINA } from './buzina.js';
 import { ESPECIE, OUVE_TIRO_M, MEMORIA_S, ROSNA_S, BOTE, anguloNoCerco, carroQueVem } from './bichomente.js';
 
 const COLO = [0.3, 0.66];                 // o pescoço do cervo e do lobo, em tamanhos: a cabeça gira dali
@@ -20,7 +21,7 @@ const GALINHA = 0.43;                     // o "tamanho" da galinha: 0,62 dele �
 
 export function createAnimals(deps) {
   const { clamp, rand, TAU, heightAt, slopeAt, WATER_LEVEL, CITY, scene, csmMat, addScore, player, playerDamage, extraTargets, Pickups,
-    Structures = null, obstaclesNear = null, SFX = null, state = null, groundAt = null, estrada = null, lastShotInfo = null, carros = null,
+    Structures = null, obstaclesNear = null, SFX = null, state = null, groundAt = null, estrada = null, lastShotInfo = null, buzinada = null, carros = null,
     comboio = () => [], morro = null, paradas = null } = deps;   // comboio: os caminhões do evento, que não estão em `carros`
   const list = [], miudos = [], todos = [], bandos = [];
   const _biteFrom = new THREE.Vector3(), _biteTo = new THREE.Vector3();
@@ -342,6 +343,10 @@ export function createAnimals(deps) {
       a.tiroVisto = lastShotInfo.t;
       const s = lastShotInfo.pos;
       if (Math.hypot(s.x - p.x, s.z - p.z) < OUVE_TIRO_M) { a.ouviuEm = t; a.ameaca.x = s.x; a.ameaca.z = s.z; }
+    }
+    /* buzina: quem foge, foge; lobo e cão bravo não ligam */
+    if (buzinada && t - buzinada.t < 0.6 && (a.E.presa || (a.especie === 'cachorro' && !a.bravo)) && Math.hypot(buzinada.pos.x - p.x, buzinada.pos.z - p.z) < BUZINA.BICHO_M) {
+      a.ouviuEm = t; a.ameaca.x = buzinada.pos.x; a.ameaca.z = buzinada.pos.z;
     }
     if (alcancavel && d < D.passos) a.passoEm = t;
   }

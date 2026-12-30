@@ -22,10 +22,12 @@ const PERFIL = {
 };
 export const rotacao = (perfil, rpm) => { const p = PERFIL[perfil] || PERFIL.normal; return p.lenta + (p.corte - p.lenta) * Math.max(0, Math.min(1.05, (rpm - 0.15) / 0.85)); };
 export const tomDoMotor = (perfil, rpm) => rotacao(perfil, rpm) / 60 * (PERFIL[perfil] || PERFIL.normal).n;
+/* a buzina: duas cornetas afastadas de uma terça (o caminhão, três e graves) */
+export const CORNETAS = { normal: [415, 523], sport: [494, 622], truck: [185, 233, 277] };
 const PARADO = { rpm: 0.15, gas: 0, deslize: 0, giraEmFalso: 0, chao: 4, piso: { solto: 0, aspero: 0, nome: 'terra' }, vf: 0, trocando: 0 };
 
 export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, golpe = () => {} }) {
-  let V = null, perfil = '', ligado = false, partida = 0, antesGas = 0;
+  let buz = null, V = null, perfil = '', ligado = false, partida = 0, antesGas = 0;
   const agora = () => ctx.currentTime;
   const vai = (p, v, k = 0.05) => p.setTargetAtTime(v, agora(), k);
   const ganho = (v, para) => { const g = ctx.createGain(); g.gain.value = v; g.connect(para); return g; };
@@ -136,6 +138,17 @@ export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, 
       if (k > 0.35) { estalo(0.05, 0.3, 0.25 * k, 900, 120); estalo(0.09, 0.25, 0.16 * k, 7000, 3500); }
     },
     pouso(forca) { const k = Math.min(1, forca / 9); golpe(48, 0.22, 0.15 + 0.4 * k); estalo(0.02, 0.14, 0.08 + 0.2 * k, 500, 90); if (k > 0.4) estalo(0.1, 0.1, 0.09 * k, 2200, 700); },
+    /* fora do `tudo`: ela toca com o motor desligado, e nasce no primeiro toque */
+    buzina(on, nome = 'normal') {
+      if (!buz && !on) return;
+      if (!buz) { const g = ganho(0, saida), f = filtro('lowpass', 2600, 0.8, g); buz = { g, nome: '', o: [0, 1, 2].map(() => { const v = ganho(0, f), o = osc('sawtooth', 200, v); return { o, v }; }) }; }
+      if (on && buz.nome !== nome) {
+        buz.nome = nome;
+        const c = CORNETAS[nome] || CORNETAS.normal;
+        buz.o.forEach(({ o, v }, i) => { o.frequency.value = c[i] || c[0]; v.gain.value = c[i] ? 1 / c.length : 0; });
+      }
+      vai(buz.g.gain, on ? 0.2 : 0, on ? 0.012 : 0.03);
+    },
     /* porta: a de fora abre com um clique; a de dentro fecha com peso */
     porta(fecha) {
       if (amostras?.tocar(fecha ? 'door' : 'click', saida, fecha ? 0.36 : 0.17, fecha ? 1 : 0.74)) return;
