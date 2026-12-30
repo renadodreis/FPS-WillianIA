@@ -29,7 +29,7 @@ export function createSFX(deps) {
   let vento = 0, ventoAlvo = 0, chuva, brisa;
   let ultimoHover = -1, ultimoImpacto = -1, ultimaPassagem = -1;
   let mata, grilos, margem, bolhas, filtroAgua, mergulhou = false, noite = 0;
-  let folego, cansaco = 0;
+  let folego, cansaco = 0, fogo = null;
   let disparo = 0, passada = 0;
   // Pequenas variações independentes da sequência seedada do mapa.
   const taxas = [1, 0.968, 1.023, 0.988, 1.039, 0.978, 1.012];
@@ -318,8 +318,13 @@ export function createSFX(deps) {
 
   function pisar(piso, volume, taxa, pos) {
     const duro = piso === 'asfalto' || piso === 'pedra' || piso === 'rocha';
-    const id = piso === 'agua' ? 'wet' + passada++ % 3 : (duro ? 'hard' : 'grass') + passada++ % 4;
-    return efeito(id, volume, pos, 'small', BUS.world, taxa * variar());
+    const passo = passada++, tom = taxa * variar();
+    if (piso === 'areia' || piso === 'cascalho' || piso === 'terra') {
+      const id = piso === 'cascalho' ? 'cascalho' + passo % 5 : 'areia' + passo % 6;
+      if (efeito(id, volume, pos, 'small', BUS.world, piso === 'terra' ? tom * 0.84 : tom)) return true;
+    }
+    const id = piso === 'agua' ? 'wet' + passo % 3 : (duro ? 'hard' : 'grass') + passo % 4;
+    return efeito(id, volume, pos, 'small', BUS.world, tom);
   }
   /* nível-alvo da chuva: com a trilha do menu no ar ela recua pra soma não estourar */
   function rainLevelNow() {
@@ -421,6 +426,7 @@ export function createSFX(deps) {
     updateListener,
 
     impacto(pos, material) {
+      if (material === 'agua' && !amostras?.disponivel('agua')) material = 'wet0';
       if (!ctx || !cam || !amostras.disponivel(material) || ctx.currentTime - ultimoImpacto < 0.04) return;
       const voz = claim(pos, 'small', amostras.duracao(material) / 0.95);
       if (!voz) return;
@@ -450,6 +456,27 @@ export function createSFX(deps) {
         noise(0.09, 0.2, 2600, 700, 0.7);
         later(60, () => { noise(0.06, 0.18, 900, 240, 1.2); blip(190, 0.05, 'square', 0.08, -60); });
       });
+    },
+    fogueira(pos) {
+      if (!ctx || !readCam() || mergulhou || !amostras.disponivel('fogueira')) return;
+      const d = Math.hypot(pos.x - camPos.x, pos.y - camPos.y, pos.z - camPos.z);
+      if (d >= 20) return;
+      const t = ctx.currentTime;
+      // O slot pode ter sido cedido a um tiro entre duas atualizações.
+      if (!fogo || fogo.voz.fonte !== fogo.src || fogo.voz.freeAt <= t) {
+        const voz = claim(pos, 'small', 0.65);
+        if (!voz) return;
+        const { src, g } = amostras.repetir('fogueira', voz.input);
+        voz.fonte = src;
+        fogo = { voz, src, ganho: g.gain };
+      }
+      const { voz, src, ganho } = fogo;
+      voz.dist = d;
+      ganho.cancelScheduledValues(t);
+      ganho.setTargetAtTime(0.13 * S3.clamp01((20 - d) / 6) * (1 - 0.6 * rainAmt), t, 0.06);
+      ganho.setTargetAtTime(0, t + 0.27, 0.055);
+      voz.freeAt = t + voz.dur;
+      src.stop(voz.freeAt);
     },
     chirp(pos) {
       if (noite > 0.6 || mergulhou) return;
@@ -517,11 +544,13 @@ export function createSFX(deps) {
       if (efeito('rack', 0.22, null, 'small', BUS.weapons, 0.85)) return;
       spat(null, 'small', BUS.weapons, 0.15, () => { blip(480, 0.04, 'square', 0.07); later(90, () => blip(760, 0.05, 'square', 0.09)); });
     },
-    throwNade() {
-      if (efeito('pin', 0.25, null, 'small', BUS.weapons)) return;
-      spat(null, 'small', BUS.weapons, 0.14, () => noise(0.13, 0.12, 1600, 380, 0.5));
+    throwNade(pos) {
+      if (efeito('pin', 0.25, pos, 'small', BUS.weapons)) return;
+      spat(pos, 'small', BUS.weapons, 0.14, () => noise(0.13, 0.12, 1600, 380, 0.5));
     },
-    bounce(pos) {
+    bounce(pos, velocidade = 8) {
+      const volume = 0.075 + 0.145 * S3.clamp01(velocidade / 12);
+      if (efeito('quique', volume, pos, 'small', BUS.world, variar())) return;
       if (efeito('click', 0.16, pos, 'small', BUS.world, 0.54 * variar())) return;
       spat(pos, 'small', BUS.world, 0.05, () => blip(290, 0.035, 'square', 0.05));
     },

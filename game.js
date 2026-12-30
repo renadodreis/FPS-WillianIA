@@ -3154,7 +3154,7 @@ function somImpacto(pos, lataria = false) {
   }
   const piso = pisoDoPe(pos);
   const duro = piso === 'asfalto' || piso === 'pedra' || piso === 'rocha';
-  SFX.impacto(pos, duro ? 'pedra' : piso === 'agua' ? 'wet0' : 'terra');
+  SFX.impacto(pos, duro ? 'pedra' : piso === 'agua' ? 'agua' : 'terra');
 }
 
 /* marcha ao longo do raio testando terreno e troncos (LOS barato em heightfield).

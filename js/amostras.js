@@ -2,6 +2,21 @@
    cortes. Início e duração em segundos no PCM, independentes do sampleRate do
    aparelho. Nos loops a emenda já tem crossfade no arquivo. */
 const CORTES = {
+  areia0: ['exterior', 0.05, 0.382],
+  areia1: ['exterior', 0.482, 0.478],
+  areia2: ['exterior', 1.01, 0.433],
+  areia3: ['exterior', 1.493, 0.42],
+  areia4: ['exterior', 1.963, 0.485],
+  areia5: ['exterior', 2.498, 0.39],
+  cascalho0: ['exterior', 2.938, 0.472],
+  cascalho1: ['exterior', 3.46, 0.515],
+  cascalho2: ['exterior', 4.025, 0.53],
+  cascalho3: ['exterior', 4.605, 0.505],
+  cascalho4: ['exterior', 5.16, 0.586],
+  agua: ['exterior', 5.796, 0.627625],
+  quique: ['exterior', 6.473625, 0.440375],
+  spray: ['exterior', 6.964, 3.29],
+  fogueira: ['exterior', 10.304, 7.93],
   grilos: ['natureza', 0.05, 8.74],
   mata: ['natureza', 8.84, 7.65],
   margem: ['natureza', 16.54, 5.41],

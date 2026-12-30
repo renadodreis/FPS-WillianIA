@@ -170,10 +170,10 @@ export function createGrenades(deps) {
               Math.max(0, Math.min(segLen, hitD) - 0.06));
           } else n.g.position.copy(_nadePrev);
         } else n.g.position.copy(_nadePrev);
+        SFX.bounce(n.g.position, Math.hypot(n.vel.x, n.vel.z));
         n.vel.x *= -0.48;
         n.vel.z *= -0.48;
         n.vel.y *= 0.65;
-        SFX.bounce(n.g.position);
       }
       n.g.rotation.x += n.spin * dt;
       n.g.rotation.z += n.spin * 0.7 * dt;
@@ -187,7 +187,7 @@ export function createGrenades(deps) {
         if (vn < 0) {
           n.vel.addScaledVector(_n, -1.45 * vn); // reflete com restituição
           n.vel.multiplyScalar(0.75);            // atrito
-          if (-vn > 2.5) SFX.bounce(n.g.position);
+          if (-vn > 2.5) SFX.bounce(n.g.position, -vn);
         }
         if (n.vel.lengthSq() < 0.4) n.vel.set(0, 0, 0);
       }

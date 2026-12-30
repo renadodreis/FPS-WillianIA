@@ -225,6 +225,7 @@ export function createAmb(deps) {
   fireLight.position.set(2, campY + 1, -2);
   scene.add(fireLight);
 
+  let proximoSomFogo = 0;
   let smokeAcc = 0, chirpAcc = rand(3, 7), moteVez = 0;
   const moteDe = new THREE.Vector3(Infinity, 0, 0);
 
@@ -285,6 +286,10 @@ export function createAmb(deps) {
       f.position.y = campY + 0.5 + Math.sin(t * 13 + i) * 0.05;
     }
     fireLight.intensity = 2 + Math.sin(t * 9.3) * 0.5 + Math.sin(t * 23.7) * 0.3;
+    if ((proximoSomFogo -= dt) <= 0) {
+      proximoSomFogo = 0.12;
+      SFX.fogueira(fireFlames[0].position);
+    }
     // fumaça: fogueira + chaminés visíveis
     smokeAcc += dt;
     if (smokeAcc > 0.4) {

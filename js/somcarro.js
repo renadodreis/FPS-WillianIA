@@ -40,6 +40,7 @@ export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, 
       for (const nome of Object.keys(PERFIL)) v.motores[nome] = amostras.camada(nome, tudo);
       v.pneu = amostras.camada('skid', tudo);
       v.piso = amostras.camada('road', tudo);
+      v.spray = amostras.camada('spray', tudo);
       v.vento = amostras.camada('wind', tudo);
     }
     // MOTOR: uma onda com os harmônicos do cilindro, outra quase igual por cima (o bloco treme)
@@ -108,7 +109,12 @@ export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, 
       antesGas = T.gas;
       const roda = Math.min(1, ms / 30), solto = Math.max(s.solto, s.aspero * 20);
       vai(V.rolF.frequency, s.solto > 0.5 ? 1500 + ms * 30 : s.solto > 0 ? 340 + ms * 8 : 620 + ms * 14, 0.1);
-      const rolando = V.piso && V.piso(chao * roda * (0.025 + 0.09 * solto + 0.035 * chuva), 0.65 + roda * 0.71);
+      // Em água rasa a roda espirra mesmo sem chuva. Em piso solto a
+      // água escorre e o ruído de rodagem continua predominando.
+      const agua = s.nome === 'agua' ? 1 : chuva * (1 - 0.75 * s.solto);
+      const spray = V.spray && V.spray(chao * roda * agua * 0.125, 0.78 + roda * 0.48, 0.12);
+      const base = 0.025 + 0.09 * solto + (spray ? 0 : 0.035 * chuva);
+      const rolando = V.piso && V.piso(chao * roda * base, 0.65 + roda * 0.71);
       vai(V.rolG.gain, rolando ? 0 : chao * roda * (0.035 + 0.07 * solto), 0.08);
       const duro = s.solto < 0.2 && s.nome !== 'agua', passa = Math.min(1, Math.max(0, T.deslize - 0.85) / 0.9) * Math.min(1, (ms + T.giraEmFalso) / 5) * chao;
       const canto = duro ? passa * (1 - 0.7 * chuva) : 0;

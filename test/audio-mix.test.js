@@ -122,6 +122,82 @@ describe('Mix da partida', () => {
     assert.ok(passos[2].dur > passos[0].dur);
   });
 
+  it('areia e cascalho alternam pisadas próprias, separadas da grama, e o quique não usa o clique', async () => {
+    const r = await h.play(async () => {
+      const { S } = await window.mixOffline(1);
+      const cortes = {};
+      for (const piso of ['grama', 'areia', 'cascalho']) {
+        window.fontes.length = 0;
+        for (let i = 0; i < 6; i++) S.step(false, null, piso);
+        cortes[piso] = [...new Set(window.fontes.map(f => f.id + '/' + f.offset))];
+      }
+      window.fontes.length = 0;
+      S.bounce({ x: 2, y: 0, z: 0 });
+      S.uiClick();
+      S.impacto({ x: 1, y: 0, z: 0 }, 'agua');
+      S.step(false, null, 'agua');
+      return { cortes, efeitos: window.fontes.map(f => f.id + '/' + f.offset) };
+    });
+    const grupos = Object.values(r.cortes);
+    for (const grupo of grupos) assert.ok(grupo.length >= 3);
+    assert.equal(new Set(grupos.flat()).size, grupos.flat().length);
+    assert.equal(new Set(r.efeitos).size, 4);
+  });
+
+  it('o pino da granada do chefe respeita a distância, o do jogador continua local', async () => {
+    const n = await h.play(async () => {
+      const { S } = await window.mixOffline(1);
+      window.fontes.length = 0;
+      S.throwNade({ x: 200, y: 0, z: 0 });
+      const longe = window.fontes.length;
+      S.throwNade({ x: -4, y: 0, z: 0 });
+      S.throwNade();
+      return [longe, window.fontes.length, S.debugAudio().active];
+    });
+    assert.deepEqual(n, [0, 2, 1]);
+  });
+
+  it('o spray dos pneus só entra com roda molhada em movimento e reaproveita a fonte', async () => {
+    const n = await h.play(async () => {
+      const { S } = await window.mixOffline(1);
+      S.engineStart('normal', true);
+      const carro = (kmh, chuva, chao) => S.engineUpdate(kmh, true, 1, 'normal', {
+        rpm: 0.3, gas: 0.5, piso: { nome: 'asfalto', solto: 0, aspero: 0.001 }, chao, deslize: 0, giraEmFalso: 0,
+      }, chuva);
+      carro(60, 0, 4);
+      window.fontes.length = 0;
+      carro(0, 1, 4);
+      carro(60, 1, 0);
+      const antes = window.fontes.length;
+      for (let i = 0; i < 100; i++) carro(60, 1, 4);
+      return [antes, window.fontes.filter(f => f.loop).length];
+    });
+    assert.deepEqual(n, [0, 1]);
+  });
+
+  it('a fogueira só usa uma voz próxima e some quando o ouvinte se afasta', async () => {
+    const r = await h.play(async () => {
+      const { S, ctx, hz } = await window.mixOffline(2);
+      const camera = { position: { x: 80, y: 0, z: 0 } }, fogo = { x: -2, y: 0, z: 0 };
+      S.setSpatial({ camera });
+      window.fontes.length = 0;
+      S.fogueira(fogo);
+      const longe = window.fontes.length;
+      camera.position.x = 0;
+      S.fogueira(fogo);
+      for (const t of [0.16, 0.32, 0.48, 0.64, 0.8]) ctx.suspend(t).then(() => {
+        if (t >= 0.8) camera.position.x = 80;
+        S.fogueira(fogo);
+        ctx.resume();
+      });
+      const mix = await ctx.startRendering();
+      const pico = (c, t) => mix.getChannelData(c).slice(t * hz).reduce((v, x) => Math.max(v, Math.abs(x)), 0);
+      return [longe, window.fontes.length, pico(0, 0.55), pico(1, 0), pico(0, 1.6), S.debugAudio().active];
+    });
+    assert.deepEqual(r.slice(0, 2), [0, 1]);
+    assert.ok(r[2] > 0.001 && r[3] < r[2] * 0.1 && r[4] < 0.00001 && r[5] === 0, JSON.stringify(r));
+  });
+
   it('vento acompanha a força e recua sob o telhado mesmo com tempo seco', async () => {
     const [brisa, rajada, dentro] = await h.play(() => {
       const S = window.QA.MP.SFX;
@@ -306,7 +382,7 @@ describe('Mix da partida', () => {
         pico: l.reduce((p, x, i) => Math.max(p, Math.abs(x), Math.abs(d[i])), 0),
       };
     });
-    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'corpo', 'impactos', 'mundo', 'natureza', 'passos', 'veiculos']);
+    assert.deepEqual(r.bancos, ['arranque', 'clima', 'combate', 'corpo', 'exterior', 'impactos', 'mundo', 'natureza', 'passos', 'veiculos']);
     assert.ok(r.estereo && r.clima > 0.001 && r.passo > r.clima * 1.5 && r.tiro > r.passo, JSON.stringify(r));
     assert.ok(r.pico < 1 && r.pausa < 0.0001, JSON.stringify(r));
   });
