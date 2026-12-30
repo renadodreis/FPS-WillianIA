@@ -438,6 +438,14 @@ escrita pelo validador — quem constrói não edita).
   aquecimento acha a textura; só no `onBeforeCompile` ela subia no primeiro quadro
   da noite). Chão novo que chega até a cidade chama `manchaNoChao`. Peça da rua
   fora da calçada avisa a grama (`cityGrassFactor`, `POSTES_DAS_ENTRADAS`).
+- **Os carros das paradas saem de `vaga` (js/paradas.js) e ficam no FIM da frota**
+  (`vagasDaPista`, js/veiculo-vida.js): o índice é a identidade no protocolo, e
+  cliente, servidor e bots leem a mesma lista. Vaga nova passa por
+  `test/posto-abastecer` (nada em cima, um lado livre para sair) e nasce em
+  `noSeed`. Abastecer ao volante (`TANQUE`) aumenta a força, nunca a velocidade
+  máxima, que é a que o servidor conhece; online quem devolve a vida é ele.
+- **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
+  segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota
   (`Eventos.cena.carros`, velocidade em `c.item.corpo`). Quem reage a carro lê os
   dois: o comboio passava por dentro do cervo parado na faixa.

@@ -814,7 +814,7 @@ describe('Castelo GLB — layout síncrono e worldgen', {
         fort: [S.FORT_POS.x, S.FORT_POS.z],
         sites: S.sites.filter(s => types.has(s.type)).map(s => [s.type, s.x, s.z]),
         bases: S.baseSites.map(s => [s.x, s.z]),
-        cars: S.carSpots.map(s => [s.x, s.z, s.ry, s.type]),
+        cars: S.carSpots.filter(s => !s.pista).map(s => [s.x, s.z, s.ry, s.type]),   // os das paradas são dado, fora do sorteio (test/posto-abastecer)
         enemies: S.enemyCamps.map(s => [
           s.x, s.z, s.suit ? 'suit' : s.army ? 'army' : 'unknown',
           s.floorY === undefined ? null : s.floorY,

@@ -665,7 +665,7 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   // desenhada (só bala); o corpo bate no poste e na linha do guarda-corpo, que
   // se PULA (`corpoAte` baixo: acima de 0,7 m do pé dele o corpo passa)
   if (pista) {
-    for (const m of [...paradasDe(pista, heightAt).malhas, ...moveis.malhas]) solidos.push(solidoDaMalha(m));
+    for (const m of [...paradasDe(pista, heightAt).malhas.filter(m => !m.soDesenho), ...moveis.malhas]) solidos.push(solidoDaMalha(m));
     for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista-corpo', bala: false, pista: true,
       y0: c.y0, y1: c.y1, ...(c.y1 - c.y0 < 3 ? { corpoAte: c.y0 } : {}) });
   }

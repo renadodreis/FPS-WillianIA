@@ -35,7 +35,22 @@ const TETO = {
   'truck-drifter.optimized.glb': 7,
   'gumball-car.optimized.glb': 18,
 };
+/* o teto é do que UMA câmera vê. Com seis carros a soma da frota servia; desde os carros das paradas
+   da estrada (em cantos opostos do mapa) ela somava o que nunca está na mesma tela. */
 const TETO_FROTA = 52; // 155 antes (18 + 3×41 + 2×7)
+const VE_M = 420, MEIO_ANGULO = Math.atan(Math.tan(75 * Math.PI / 360) * 16 / 9);   // js/config.js VIEW_DIST; 75° em 16:9
+function piorVista(carros) {
+  let pior = { calls: 0 };
+  for (let x = -550; x <= 550; x += 25) for (let z = -550; z <= 550; z += 25) {
+    const perto = carros.filter(c => Math.hypot(c.x - x, c.z - z) < VE_M).map(c => ({ ...c, a: Math.atan2(c.z - z, c.x - x) }));
+    for (const borda of perto) {                       // a borda esquerda da tela encosta num carro
+      const na = perto.filter(c => { const d = (c.a - borda.a + Math.PI * 4) % (Math.PI * 2); return d <= MEIO_ANGULO * 2; });
+      const calls = na.reduce((s, c) => s + c.calls, 0);
+      if (calls > pior.calls) pior = { calls, x, z, quem: na.map(c => `${c.url}=${c.calls}`).join(' ') };
+    }
+  }
+  return pior;
+}
 
 describe('Draw calls dos veículos', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
@@ -77,7 +92,7 @@ describe('Draw calls dos veículos', { skip: !CHROME && 'Chrome não encontrado'
         for (const o of ocultos) o.visible = true;
         let malhas = 0;
         v.group.traverse(o => { if (o.isMesh && o.visible) malhas++; });
-        return { calls, malhas, url: v.cfg.modelUrl.replace(/^.*\//, ''), tipo: v.cfg.name };
+        return { x: v.group.position.x, z: v.group.position.z, calls, malhas, url: v.cfg.modelUrl.replace(/^.*\//, ''), tipo: v.cfg.name };
       };
     });
   });
@@ -86,7 +101,6 @@ describe('Draw calls dos veículos', { skip: !CHROME && 'Chrome não encontrado'
   it('dado cada veículo inteiro no frame, então gasta draw calls dentro do orçamento', async () => {
     const r = await h.play(() => window.QA.G.Car.vehicles.map((_, i) => window.QA_drawVeiculo(i)));
     assert.ok(r.length >= 3, 'frota incompleta');
-    const total = r.reduce((a, v) => a + v.calls, 0);
     for (const v of r) {
       const teto = TETO[v.url];
       assert.ok(teto !== undefined, `veículo desconhecido no orçamento: ${v.url}`);
@@ -94,9 +108,9 @@ describe('Draw calls dos veículos', { skip: !CHROME && 'Chrome não encontrado'
       assert.ok(v.calls <= teto,
         `${v.tipo} (${v.url}) gastou ${v.calls} draw calls (teto ${teto}; ${v.malhas} malhas)`);
     }
-    assert.ok(total <= TETO_FROTA,
-      `frota inteira gastou ${total} draw calls (teto ${TETO_FROTA}): ` +
-      r.map(v => `${v.url}=${v.calls}`).join(' '));
+    const pior = piorVista(r);
+    assert.ok(pior.calls >= 25, `a conta da vista está vazia: ${pior.calls}`);
+    assert.ok(pior.calls <= TETO_FROTA, `de (${pior.x}, ${pior.z}) a câmera desenha ${pior.calls} draw calls de carro (teto ${TETO_FROTA}): ${pior.quem}`);
   });
 
   it('dada a fusão, então cada cor de origem chega nos MESMOS triângulos (vertex color exato)', async () => {

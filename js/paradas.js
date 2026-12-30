@@ -48,7 +48,7 @@ const GIRO = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] };   // cos, sen do 
 function canteiro(p) {
   const [c, s] = GIRO[p.frente], emPe = c !== 0;
   const mundo = (lx, lz) => ({ x: p.x + lx * c + lz * s, z: p.z - lx * s + lz * c });
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [] };
   const caixa = (x0, x1, y0, y1, z0, z1, cor, solida = true) => {
     const m = mundo((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0);
     const q = peca(emPe ? a : b, y1 - y0, emPe ? b : a, m.x, p.y + (y0 + y1) / 2, m.z, cor, solida);
@@ -80,6 +80,13 @@ function canteiro(p) {
     pc(a, a1, y0, y1);
   }
   const letreiro = (texto, x, y, z, w, h, atras = false) => { const m = mundo(x, z); out.letreiros.push({ texto, x: m.x, y: p.y + y, z: m.z, w, h, nx: (atras ? -1 : 1) * s, nz: (atras ? -1 : 1) * c }); };
+  /* letreiro virado para o lado: `para` 1 olha para +x, -1 para -x */
+  const letreiroDeLado = (texto, x, y, z, w, h, para) => { const m = mundo(x, z); out.letreiros.push({ texto, x: m.x, y: p.y + y, z: m.z, w, h, nx: para * c, nz: -para * s }); };
+  /* MALHA: triângulos em coordenadas locais. `soDesenho`: enfeite rente a outra malha, que
+     já segura a bala (js/obstaculos.js pula) */
+  const malha = (cor, tris, soDesenho = false) => { const m = { cor, tris: tris.map(([x, y, z]) => { const q = mundo(x, z); return [q.x, p.y + y, q.z]; }) }; if (soDesenho) m.soDesenho = true; out.malhas.push(m); return m; };
+  /* VAGA de um carro que se dirige (js/veiculo-vida.js, vagasDaPista). `ry` local: PI/2 olha para o fundo, -PI/2 para a pista */
+  const vaga = (tipo, x, z, ry) => { const a = mundo(x, z), b = mundo(x + Math.cos(ry), z - Math.sin(ry)); out.vagas.push({ tipo, x: a.x, z: a.z, ry: Math.atan2(a.z - b.z, b.x - a.x) }); };
   const luz = (x0, x1, y0, y1, z0, z1, cor) => { const q = caixa(x0, x1, y0, y1, z0, z1, cor, false); out.pecas.pop(); out.luzes.push(q); };
   /* prisma de base triangular (telhado de duas águas), cumeeira em x */
   function duasAguas(x0, x1, z0, z1, y, alto, cor) {
@@ -95,19 +102,65 @@ function canteiro(p) {
   }
   /* a mobília (js/mobilia-estrada.js): casca e recheio entram na MESMA lista de peças */
   const mobilia = () => kitDaMobilia(mundo, emPe, p.y, out.pecas);
-  return { ...out, p, caixa, laje, patio, piso, telhado, parede, letreiro, luz, duasAguas, mundo, mobilia };
+  return { ...out, p, caixa, laje, patio, piso, telhado, parede, letreiro, letreiroDeLado, malha, vaga, luz, duasAguas, mundo, mobilia };
 }
 
 /* ---------------- peças que se repetem ---------------- */
 const VIDRO_ESCURO = 0x11171d, PNEU = 0x17181a, FERRUGEM = 0x7a4327, MADEIRA = 0x7a5a3a, MADEIRA_ESCURA = 0x54402c, CAL = 0xc9c3b4;
-/* carro abandonado, comprido em x: vão de janela é chapa fechada e escura (o
-   desenho é sólido e segura bala, como o corpo) */
+/* prisma: o `perfil` convexo no plano (x, y), anti-horário visto de +z, entre zA e zB. `funil(y)`
+   estreita a largura com a altura (a cabine fecha para cima) */
+function prisma(perfil, zA, zB, funil = () => 1) {
+  const n = perfil.length, zc = (zA + zB) / 2, m = (zB - zA) / 2, t = [];
+  const v = (i, l) => { const [x, y] = perfil[i % n]; return [x, y, zc + l * m * funil(y)]; };
+  for (let i = 1; i + 1 < n; i++) t.push(v(0, 1), v(i, 1), v(i + 1, 1), v(0, -1), v(i + 1, -1), v(i, -1));
+  for (let i = 0; i < n; i++) t.push(v(i, 1), v(i, -1), v(i + 1, -1), v(i, 1), v(i + 1, -1), v(i + 1, 1));
+  return t;
+}
+const roda = (x, y, r, n = 12) => Array.from({ length: n }, (_, i) => { const a = (i + 0.5) / n * Math.PI * 2; return [x + Math.cos(a) * r, y + Math.sin(a) * r]; });
+/* mancha ou tampa no chão: um disco torto, a `y` do pátio */
+const disco = (x, y, z, r, n = 12, torto = 0) => Array.from({ length: n }, (_, i) => {
+  const v = j => { const a = j % n / n * Math.PI * 2, q = r * (1 + torto * Math.sin(a * 3 + x * 7) + torto * 0.6 * Math.sin(a * 5 + z)); return [x + Math.cos(a) * q, y, z + Math.sin(a) * q * (torto ? 0.8 : 1)]; };
+  return [[x, y, z], v(i + 1), v(i)];
+}).flat();
+
+/* CARRO LARGADO, comprido em x; `capo` diz para que lado é a frente. Eram três caixotes
+   empilhados sobre calços. O desenho é malha (sedã velho: caixa de roda, cabine que fecha para
+   cima, colunas, para-choques) e segura a bala; o corpo e a roda dos outros carros batem em duas
+   caixas que não se desenham. O que falta em cada um (roda, tampa, vidro) sai do lugar dele. */
+const FUNIL = y => 1 - 0.22 * Math.max(0, y - 0.88) / 0.5, VIDRO_SUJO = 0x2b343a, CROMO = 0x85888a, ARO = 0x5d6062;
 function sucata(k, x, z, cor, capo = 1) {
-  k.caixa(x - 2.05, x + 2.05, 0.3, 0.86, z - 0.84, z + 0.84, cor);
-  k.caixa(x - 1.05 - 0.15 * capo, x + 0.95 - 0.15 * capo, 0.86, 1.4, z - 0.74, z + 0.74, cor);
-  k.caixa(x - 1.07 - 0.15 * capo, x + 0.97 - 0.15 * capo, 0.93, 1.3, z - 0.75, z + 0.75, VIDRO_ESCURO, false);
-  for (const a of [-1.3, 1.3]) for (const b of [-0.78, 0.78]) k.laje(x + a - 0.3, x + a + 0.3, 0, 0.56, z + b - 0.1, z + b + 0.1, PNEU);
-  k.caixa(x - 2.07, x + 2.07, 0.42, 0.5, z - 0.5, z + 0.5, 0x2a2623, false);
+  const q = Math.abs(Math.round(x * 13 + z * 7 + k.p.x * 3 + k.p.z * 5)) % 4, vira = t => t.map(([a, y, b]) => [x + a * capo, y, z + b * capo]);   // meia-volta, não espelho: a face não vira do avesso
+  const poe = (c, tris, so = true) => k.malha(c, vira(tris), so);
+  const junta = (...l) => l.flat(1);
+  // lataria: o casco e, por cima do vidro, teto e colunas
+  poe(cor, junta(prisma([[-2.0, 0.36], [1.94, 0.32], [2.05, 0.5], [1.98, 0.76], [0.92, 0.87], [-1.18, 0.91], [-1.98, 0.86], [-2.07, 0.62]], -0.83, 0.83),
+    prisma([[-0.98, 1.365], [0.2, 1.355], [0.08, 1.43], [-0.86, 1.44]], -0.83, 0.83, FUNIL)), false);
+  // vidro: um deles perdeu o para-brisa, e se vê o banco
+  poe(VIDRO_SUJO, prisma([[-1.36, 0.89], [0.78, 0.87], [0.19, 1.36], [-0.97, 1.37]], -0.8, 0.8, FUNIL), false);
+  const coluna = (a, b, c, d) => prisma([[a, 0.88], [b, 0.88], [d, 1.38], [c, 1.38]], -0.825, 0.825, FUNIL);
+  poe(cor, junta(coluna(0.74, 0.86, 0.14, 0.25), coluna(-0.36, -0.24, -0.38, -0.28), coluna(-1.46, -1.16, -1.03, -0.82)), false);
+  // caixas de roda, pneus e aros; murcho, o pneu assenta. Um fica no cepo
+  const eixos = [1.28, -1.3], pneus = [], aros = [], bocas = [];
+  eixos.forEach((a, i) => [-1, 1].forEach((l, j) => {
+    const falta = q === i * 2 + j, zb = l * 0.86, faixa = (m, n) => (l > 0 ? [m, n] : [-n, -m]);
+    bocas.push(...prisma(roda(a, 0.42, 0.38).map(([u, y]) => [u, Math.max(0.35, y)]), ...faixa(0.7, 0.838)));   // o arco, só na lataria
+    if (falta) return void k.laje(x + a * capo - 0.16, x + a * capo + 0.16, 0, 0.36, z + zb * capo * 0.8 - 0.13, z + zb * capo * 0.8 + 0.13, 0x8a5a48);
+    pneus.push(...prisma(roda(a, 0.3, 0.31).map(([u, y]) => [u, Math.max(0.03, y)]), ...faixa(0.68, 0.88)));
+    aros.push(...prisma(roda(a, 0.31, 0.17, 8), ...faixa(0.8, 0.892)));
+  }));
+  poe(0x0d0e0f, bocas); poe(PNEU, pneus, false); poe(ARO, aros);
+  // para-choques, grade, faróis e lanternas
+  poe(CROMO, junta(prisma([[1.98, 0.4], [2.13, 0.4], [2.13, 0.54], [1.98, 0.54]], -0.8, 0.8), prisma([[-2.14, 0.42], [-1.98, 0.42], [-1.98, 0.56], [-2.14, 0.56]], -0.8, 0.8)), false);
+  poe(0x1b1d1f, prisma([[1.9, 0.56], [2.055, 0.56], [2.025, 0.72], [1.9, 0.72]], -0.42, 0.42));
+  for (const l of [-1, 1]) poe(q % 2 && l > 0 ? 0x1b1d1f : 0xb9b7a6, prisma([[1.9, 0.57], [2.062, 0.57], [2.032, 0.72], [1.9, 0.72]], l * 0.62 - 0.13, l * 0.62 + 0.13));
+  poe(0x6a1c17, junta(...[-1, 1].map(l => prisma([[-2.075, 0.64], [-1.9, 0.64], [-1.9, 0.79], [-2.045, 0.79]], l * 0.6 - 0.18, l * 0.6 + 0.18))));
+  // ferrugem no para-lama, no capô e na porta: chapa 1 cm acima da lataria
+  poe(FERRUGEM, junta(prisma([[0.62, 0.38], [0.86, 0.36], [0.8, 0.66], [0.66, 0.72], [0.55, 0.55]], -0.838, 0.838),
+    prisma([[-0.75, 0.38], [-0.4, 0.37], [-0.46, 0.5], [-0.7, 0.56]], -0.836, 0.836), prisma([[1.1, 0.79], [1.62, 0.74], [1.62, 0.808], [1.1, 0.862]], -0.5 + q * 0.12, 0.1 + q * 0.12)));
+  if (q > 1) poe(cor, prisma([[0.96, 0.9], [1.0, 0.87], [1.55, 1.62], [1.51, 1.65]], -0.68, 0.68), false);   // capô aberto
+  const corpo = (...a) => { const c = k.caixa(...a, cor); c.soCorpo = c.oculta = true; };
+  corpo(x - 2.05, x + 2.05, 0.3, 0.86, z - 0.84, z + 0.84);
+  corpo(x - 0.2 * capo - 1.0, x - 0.2 * capo + 1.0, 0.86, 1.4, z - 0.72, z + 0.72);
 }
 const pilhaDePneus = (k, x, z, n = 4) => { for (let i = 0; i < n; i++) k.caixa(x - 0.34, x + 0.34, i * 0.24, i * 0.24 + 0.22, z - 0.34, z + 0.34, PNEU); };
 /* casa: quatro paredes com vãos, laje, platibanda ou duas águas, piso */
@@ -127,6 +180,81 @@ function salao(k, x0, x1, z0, z1, alto, cor, { frente = [], fundo = [], esq = []
 const porta = (c, l = 1.3, h = 2.15) => ({ a: c - l / 2, b: c + l / 2, y0: 0, y1: h });
 const janela = (c, l, y0 = 0.95, y1 = 2.0) => ({ a: c - l / 2, b: c + l / 2, y0, y1 });
 
+/* ---------------- o posto, peça por peça ---------------- */
+const AMARELO = 0xd9a520, TINTA = 0xb7b4aa, BORRACHA = 0x141516;
+/* A BOMBA: o corpo é UMA caixa (é ela que js/posto.js conhece); o resto é chapa rente a ele, na mesma
+   malha, para queimar junto. Cada carro para de um lado dela, em x: visor, teclas, bico e mangueira nos dois */
+function bomba(k, x, z, cor, claro) {
+  k.caixa(x - 0.3, x + 0.3, 0.16, 1.75, z - 0.42, z + 0.42, cor);
+  k.caixa(x - 0.32, x + 0.32, 1.75, 1.9, z - 0.46, z + 0.46, claro);
+  k.caixa(x - 0.33, x + 0.33, 0.16, 0.27, z - 0.45, z + 0.45, 0x3a3c3e, false);
+  k.caixa(x - 0.307, x + 0.307, 0.98, 1.7, z - 0.427, z + 0.427, claro, false);
+  for (const l of [-1, 1]) {
+    const f = (a, b, y0, y1, z0, z1, c) => k.caixa(Math.min(x + l * a, x + l * b), Math.max(x + l * a, x + l * b), y0, y1, z + z0, z + z1, c, false);
+    f(0.3, 0.322, 1.24, 1.66, -0.25, 0.25, VIDRO_ESCURO);
+    k.letreiroDeLado('BOMBA', x + l * 0.325, 1.45, z, 0.46, 0.38, l);
+    [0x3f8a4a, AMARELO, 0x2f5d8c].forEach((c, i) => f(0.3, 0.32, 1.06, 1.17, -0.2 + i * 0.15, -0.1 + i * 0.15, c));
+    for (const d of [-1, 1]) {   // o bico no coldre e a mangueira, que sai do alto e faz a barriga
+      const g = (a, b, y0, y1, u, v, c) => f(a, b, y0, y1, Math.min(d * u, d * v), Math.max(d * u, d * v), c);
+      g(0.3, 0.345, 0.66, 0.96, 0.27, 0.4, 0x2a2d30);
+      g(0.345, 0.4, 0.78, 1.0, 0.305, 0.365, d > 0 ? 0x3f8a4a : 0x2f5d8c); g(0.35, 0.385, 0.6, 0.8, 0.32, 0.35, CROMO);
+      g(0.3, 0.4, 1.62, 1.66, 0.385, 0.42, BORRACHA); g(0.375, 0.41, 0.42, 1.62, 0.385, 0.42, BORRACHA);
+      g(0.375, 0.41, 0.385, 0.42, 0.2, 0.42, BORRACHA); g(0.375, 0.41, 0.42, 0.56, 0.2, 0.235, BORRACHA); g(0.375, 0.41, 0.56, 0.595, 0.2, 0.35, BORRACHA);
+    }
+  }
+}
+/* o que se pinta e o que pinga no chão: setas, vagas, tampas dos tanques, óleo */
+function chaoDoPosto(k) {
+  const Y = 0.075, risco = (x0, x1, z0, z1, c = TINTA) => k.caixa(x0, x1, 0.05, Y, z0, z1, c, false);
+  for (let x = 8.4; x <= 19.7; x += 2.8) risco(x - 0.06, x + 0.06, -1.6, 3.2);                       // vagas da loja
+  for (const x of [-14.6, -7, 0.6]) {                                                                 // seta de cada faixa das bombas
+    risco(x - 0.09, x + 0.09, 11.8, 13.4);
+    k.malha(TINTA, [[x - 0.38, Y, 11.9], [x + 0.38, Y, 11.9], [x, Y, 11.05]], true);
+  }
+  for (const [i, c] of [0x3f8a4a, AMARELO, 0x2f5d8c].entries()) {                                     // as bocas dos tanques
+    k.malha(0x55585a, disco(4.8 + i * 1.5, Y, 14.2, 0.46), true); k.malha(c, disco(4.8 + i * 1.5, Y + 0.008, 14.2, 0.3), true);
+  }
+  for (const [x, z, r] of [[-13, 5.4, 0.8], [-8.2, 4.4, 0.55], [-5.8, 7.4, 0.7], [-1, 4.6, 0.9], [11.3, 0.6, 0.6], [16.6, 1.5, 0.75], [-1.6, 13, 0.6]])
+    k.malha(0x15161a, disco(x, Y - 0.005, z, r, 14, 0.16), true);
+}
+/* calibrador de pneu e torneira */
+function arEAgua(k, x, z) {
+  k.caixa(x - 0.5, x + 0.5, 0, 0.14, z - 0.4, z + 0.4, 0x9a988f, false);
+  k.caixa(x - 0.22, x + 0.22, 0.14, 1.5, z - 0.16, z + 0.16, 0x2f5d8c);
+  k.caixa(x - 0.17, x + 0.17, 1.06, 1.4, z + 0.16, z + 0.175, 0xe4e2da, false); k.caixa(x - 0.02, x + 0.1, 1.2, 1.23, z + 0.175, z + 0.185, 0xb3261e, false);
+  for (const [r, y] of [[0.17, 0.5], [0.13, 0.56], [0.09, 0.62]]) k.caixa(x - r, x + r, y, y + 0.04 + (0.17 - r) * 2, z + 0.16, z + 0.2 + (0.17 - r) * 0.6, BORRACHA, false);
+  k.caixa(x + 0.22, x + 0.3, 0.86, 0.9, z - 0.03, z + 0.03, CROMO, false);
+  k.caixa(x - 0.42, x + 0.42, 1.5, 1.86, z - 0.05, z + 0.05, 0x9a2f22);
+  k.letreiro('AR E AGUA', x, 1.68, z + 0.06, 0.78, 0.3); k.letreiro('AR E AGUA', x, 1.68, z - 0.06, 0.78, 0.3, true);
+}
+/* LAVA-RÁPIDO: túnel ao longo de z que os três carros atravessam (o caminhão tem 3,1 m) */
+export const LAVA = Object.freeze({ MEIA: 2.5, FUNDO: 4.4, ALTO: 3.7 });
+function lavaRapido(k, x, z) {
+  const { MEIA: m, FUNDO: f, ALTO: a } = LAVA, AZUL = 0x2f6d94, CLARO = 0xd8d4c8;
+  for (const l of [-1, 1]) {
+    k.parede('z', z - f, z + f, x + l * m, 0, a, CLARO, [{ a: z - 2.6, b: z - 0.5, y0: 1.2, y1: 2.5 }, { a: z + 0.5, b: z + 2.6, y0: 1.2, y1: 2.5 }]);
+    k.caixa(x + l * m - 0.125, x + l * m + 0.125, 0, 0.5, z - f - 0.012, z + f + 0.012, AZUL, false);
+    // escovas em pé, rentes à parede: o desenho é a escova, e ela segura a bala
+    for (const [d, c] of [[-3.3, 0xb3392e], [3.3, 0x2f6d94]]) {
+      const cx = x + l * (m - 0.42);
+      k.malha(c, prisma2(cx, z + d, 0.3, 0.3, 2.9, 10));
+      k.malha(0x55585a, prisma2(cx, z + d, 0.06, 0.02, a, 6), true);
+    }
+    k.caixa(x + l * (m - 0.32) - 0.05, x + l * (m - 0.32) + 0.05, 0.02, 0.12, z - f + 0.4, z + f - 0.4, AMARELO, false);   // a guia do pneu
+  }
+  k.laje(x - m - 0.2, x + m + 0.2, a, a + 0.28, z - f - 0.15, z + f + 0.15, CLARO); k.piso(x - m - 0.2, x + m + 0.2, z - f - 0.15, z + f + 0.15, a + 0.28); k.telhado(x - m, x + m, z - f, z + f, a);
+  k.caixa(x - m - 0.22, x + m + 0.22, a - 0.35, a + 0.4, z + f + 0.16, z + f + 0.24, AZUL);
+  k.letreiro('LAVA-RAPIDO', x, a + 0.03, z + f + 0.25, 4.6, 0.58);
+  k.caixa(x - m + 0.11, x + m - 0.11, a - 0.12, a - 0.04, z - 0.06, z + 0.06, 0x6c6f72, false);   // o cano dos esguichos
+  k.luz(x - 1.6, x + 1.6, a - 0.06, a, z - 2, z - 1.7, 0xe8f4ff); k.luz(x - 1.6, x + 1.6, a - 0.06, a, z + 1.7, z + 2, 0xe8f4ff);
+}
+/* coluna de `n` lados em pé, de y0 a y1 */
+function prisma2(x, z, r, y0, y1, n) {
+  const t = [], v = (i, y) => { const a = (i % n) / n * Math.PI * 2; return [x + Math.cos(a) * r, y, z + Math.sin(a) * r]; };
+  for (let i = 0; i < n; i++) t.push(v(i, y0), v(i, y1), v(i + 1, y1), v(i, y0), v(i + 1, y1), v(i + 1, y0), [x, y1, z], v(i + 1, y1), v(i, y1), [x, y0, z], v(i, y0), v(i + 1, y0));
+  return t;
+}
+
 /* ---------------- as paradas ---------------- */
 const MONTAR = {
   /* POSTO: cobertura com duas ilhas de bomba, loja em que se entra (o baú fica
@@ -139,13 +267,17 @@ const MONTAR = {
     for (const x of [-13.5, -0.5]) for (const z of [2.2, 8.8]) k.caixa(x - 0.22, x + 0.22, 0, 4.7, z - 0.22, z + 0.22, B);
     for (const x of [-10.5, -3.5]) {
       k.caixa(x - 0.7, x + 0.7, 0, 0.16, 2.4, 8.6, 0x9a988f, false);
-      for (const z of [3.9, 7.1]) {
-        k.caixa(x - 0.3, x + 0.3, 0.16, 1.75, z - 0.42, z + 0.42, V);
-        k.caixa(x - 0.31, x + 0.31, 1.05, 1.5, z - 0.3, z + 0.3, VIDRO_ESCURO, false);
-        k.caixa(x - 0.32, x + 0.32, 1.75, 1.9, z - 0.46, z + 0.46, B);
-      }
+      for (const l of [-1, 1]) for (let i = 0; i < 5; i++) k.caixa(x + l * 0.705 - 0.02, x + l * 0.705 + 0.02, 0.02, 0.145, 2.5 + i * 1.24, 3.12 + i * 1.24, AMARELO, false);   // meio-fio pintado
+      for (const z of [3.9, 7.1]) bomba(k, x, z, V, B);
+      // nas pontas da ilha, o balizador que o carro acerta antes da bomba; no meio, o lixo e o rodo
+      for (const z of [2.62, 8.38]) { k.caixa(x - 0.11, x + 0.11, 0.16, 1.05, z - 0.11, z + 0.11, AMARELO); for (const y of [0.42, 0.78]) k.caixa(x - 0.115, x + 0.115, y, y + 0.14, z - 0.115, z + 0.115, 0x17181a, false); }
+      k.caixa(x - 0.24, x + 0.24, 0.16, 0.98, 5.26, 5.74, 0x2f5d74); k.caixa(x - 0.26, x + 0.26, 0.98, 1.05, 5.24, 5.76, 0x23272b, false); k.caixa(x - 0.245, x + 0.245, 0.7, 0.86, 5.36, 5.64, 0xe4e2da, false);
       k.luz(x - 0.5, x + 0.5, 4.64, 4.7, 3, 8, 0xfff2d8);
     }
+    chaoDoPosto(k);
+    k.vaga('esportivo', 9.8, 0.9, Math.PI / 2);
+    arEAgua(k, 5.7, -2.6);
+    lavaRapido(k, -22.4, -5.4);
     // loja
     salao(k, 8, 20, -12, -4, 3.3, B, { frente: [janela(10.6, 3.4, 0.7, 2.4), porta(14, 1.6, 2.3), janela(17.4, 3.4, 0.7, 2.4)], fundo: [porta(18.6, 1.2)], esq: [janela(-8, 2, 1.1, 2.1)], platibanda: 0.8 });
     k.caixa(7.8, 20.2, 3.5, 4.0, -3.98, -3.8, V, false);
@@ -161,10 +293,10 @@ const MONTAR = {
     k.caixa(21.6, 22, 0, 6.4, 13.6, 14, 0x8b8a84); k.caixa(23.8, 24.2, 0, 6.4, 13.6, 14, 0x8b8a84);
     k.caixa(21.4, 24.4, 2.6, 6.6, 13.55, 14.05, V);
     k.letreiro('PRECOS', 22.9, 4.6, 14.07, 2.7, 3.7); k.letreiro('PRECOS', 22.9, 4.6, 13.53, 2.7, 3.7, true);
-    sucata(k, -21, -6, 0x5c6f6a); pilhaDePneus(k, 6.6, -5, 5); pilhaDePneus(k, 6.6, -5.9, 3);
+    sucata(k, -13.2, -11.4, 0x5c6f6a); pilhaDePneus(k, 6.6, -5, 5); pilhaDePneus(k, 6.6, -5.9, 3);
     k.caixa(-26.6, -26.3, 0, 2.1, -13.6, 4, 0xa39c8b); k.caixa(-26.6, 26.6, 0, 2.1, -13.9, -13.6, 0xa39c8b);
     // as quatro bombas (js/posto.js: consertar segurando USAR, explodir) e as prateleiras da loja
-    return { bau: k.mundo(11, -11), loja: k.mundo(14, -7), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
+    return { bau: k.mundo(11, -11), loja: k.mundo(14, -7), lava: k.mundo(-22.4, -5.4), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
       prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)] };
   },
   /* LANCHONETE: salão comprido de janela corrida, balcão, mesas fixas */
@@ -182,6 +314,7 @@ const MONTAR = {
     // mesas de fora, com cobertura para quem chega atirando
     for (const x of [-12, 12]) { k.caixa(x - 1, x + 1, 0.7, 0.8, -1.2, 0.2, MADEIRA); k.caixa(x - 0.5, x + 0.5, 0, 0.7, -0.7, -0.3, MADEIRA_ESCURA); for (const z of [-1.8, 0.5]) k.caixa(x - 1, x + 1, 0, 0.45, z, z + 0.35, MADEIRA); }
     for (let x = -9; x <= 9; x += 3) k.caixa(x - 0.06, x + 0.06, 0.05, 0.07, 3, 8, 0xb7b4aa, false);
+    k.vaga('buggy', -4.5, 5.6, Math.PI / 2);
     sucata(k, 15, 5, 0x8a7440); sucata(k, -14.5, 10.5, 0x7d3a32, -1);
     k.caixa(9.5, 11.7, 0, 1.3, -10.6, -9.2, 0x3f5b41);            // caçamba de lixo
     k.caixa(17.6, 18, 0, 7, 13.4, 13.8, 0x8b8a84); k.caixa(15.6, 20, 5.2, 7.2, 13.35, 13.85, A);
@@ -207,6 +340,7 @@ const MONTAR = {
     // pátio: contêineres em L e sucata
     k.caixa(10, 16.1, 0, 2.6, -14, -11.6, FERRUGEM); k.piso(10, 16.1, -14, -11.6, 2.6);
     k.caixa(16.6, 19, 0, 2.6, -12, -5.9, 0x3d5a73); k.piso(16.6, 19, -12, -5.9, 2.6);
+    k.vaga('esportivo', -0.2, 3.4, -Math.PI / 2);
     sucata(k, 12.5, -7.5, 0x6d6a5a); sucata(k, 13, -3, 0x733c2c, -1); sucata(k, -16, -9, 0x4f5f4a);
     sucata(k, -15.5, 7.5, 0x8b8578, -1);
     k.caixa(-21.7, -21.4, 0, 1.9, -16.6, 8, 0x8c8371); k.caixa(-21.7, 21.7, 0, 1.9, -16.9, -16.6, 0x8c8371);
@@ -262,6 +396,7 @@ const MONTAR = {
     k.laje(-13.4, -12.6, 0, 0.9, -4.12, -4.02, PNEU); k.laje(-13.4, -12.6, 0, 0.9, -2.18, -2.08, PNEU);
     for (const x of [12.2, 15.8]) for (const z of [-11.8, -8.2]) k.caixa(x - 0.14, x + 0.14, 0, 5.2, z - 0.14, z + 0.14, MADEIRA_ESCURA);
     k.laje(12, 16, 5.2, 5.4, -12, -8, MADEIRA); k.caixa(12.3, 15.7, 5.4, 7.9, -11.7, -8.3, 0x7f878b); k.piso(12.3, 15.7, -11.7, -8.3, 7.9);
+    k.vaga('caminhao', 6, 8, -Math.PI / 2);
     sucata(k, -13.5, 11.5, 0x4c5e3a);
     return { bau: k.mundo(-5.6, -10) };
   },
@@ -321,10 +456,10 @@ function firmarSoltas(recheio, pecas, piso) {
 }
 
 export function montarParadas(E, heightAt) {
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], lugares: [], recheios: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [], lugares: [], recheios: [] };
   for (const p of [...E.paradas, ...E.avulsos]) {
     const k = canteiro({ ...p, y: p.y ?? heightAt(p.x, p.z) }), extra = MONTAR[p.tipo](k);
-    for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios']) for (const x of k[c]) out[c].push(x);
+    for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios', 'vagas']) for (const x of k[c]) out[c].push(x);
     out.lugares.push({ tipo: p.tipo, x: p.x, z: p.z, y: k.p.y, frente: p.frente, ...extra });
     const recheio = k.pecas.filter(q => q.recheio);
     firmarSoltas(recheio, k.pecas, k.p.y);

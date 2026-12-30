@@ -22,6 +22,8 @@
    ================================================================ */
 import { NEXUS } from './paredes.js';
 import { CAIXAS_DOS_CARROS } from './caixas-carros.js';
+import { pistaDoRelevo } from './estrada.js';
+import { paradasDe } from './paradas.js';
 
 /* ---------------- tipos ----------------
    `caixas`: o casco que segura bala, no referencial do CHASSI — origem na
@@ -202,6 +204,21 @@ export function danoDaExplosaoDoVeiculo(dist) {
    pavimento urbano": topo do asfalto em gy + 0,14) — sem ela o servidor
    punha os esportivos 0,24–0,37 m abaixo de onde o cliente os assenta. */
 export const TOPO_DO_ASFALTO = 0.14;
+const paradasDoRelevo = heightAt => { const E = heightAt && pistaDoRelevo(heightAt); return E ? paradasDe(E, heightAt) : null; };
+/* os carros deixados nas paradas da estrada (js/paradas.js, `vaga`), sempre no FIM da frota */
+export const vagasDaPista = heightAt => (paradasDoRelevo(heightAt)?.vagas || []).map(({ tipo, x, z, ry }) => ({ tipo, x, z, ry }));
+
+/* ABASTECER AO VOLANTE: parado ao lado de uma bomba do posto por ENCHE_S, o carro sai inteiro e, por
+   DURA_S, com FORCA vezes o motor (a velocidade máxima não muda). O cliente pede, o servidor confere a
+   posse, o lugar e o tempo parado; levar dano recomeça a conta. */
+export const TANQUE = Object.freeze({ ENCHE_S: 2.5, CONFERE_S: 2, DURA_S: 60, FORCA: 1.3, ALCANCE_M: 3.9, CAMINHAO_M: 1.2, PARADO_MS: 0.8, FOLGA_M: 1 });
+export const bombasDaPista = heightAt => { const l = (paradasDoRelevo(heightAt)?.lugares || []).find(q => q.tipo === 'posto'); return l ? l.bombas.map(b => ({ x: b.x, y: l.y, z: b.z })) : []; };
+export function bombaAoLado(bombas, pos, tipo) {
+  const R = TANQUE.ALCANCE_M + (tipo === 'caminhao' ? TANQUE.CAMINHAO_M : 0);
+  let melhor = null, d0 = R;
+  for (const b of bombas) { const d = Math.hypot(pos.x - b.x, pos.z - b.z); if (!b.estourou && d < d0 && Math.abs(pos.y - b.y) < 2.5) { d0 = d; melhor = b; } }
+  return melhor;
+}
 export function frotaDoPlano(plano, heightAt = null) {
   const { x: cx, z: cz, gy } = plano.cidade;
   const chao = (x, z, naRua) => Math.max(heightAt(x, z), naRua ? gy + TOPO_DO_ASFALTO : -Infinity);
@@ -211,6 +228,7 @@ export function frotaDoPlano(plano, heightAt = null) {
     { tipo: 'esportivo', x: cx - 8, z: cz + 26, ry: Math.PI, rua: true },
     { tipo: 'esportivo', x: cx + 26, z: cz - 16, ry: -Math.PI / 2, rua: true },
     ...(plano.bases || []).map(b => ({ tipo: 'caminhao', x: b.x, z: b.z - 4, ry: b.caminhaoRy })),
+    ...vagasDaPista(heightAt),
   ].map(({ rua, ...v }, id) => ({ id, ...v, y: heightAt ? chao(v.x, v.z, rua) + TIPOS[v.tipo].acimaDoChao : null }));
   lista.push({ id: HELI, tipo: 'heli', x: cx, z: cz, ry: 0, y: gy + NEXUS.NF * NEXUS.FH + 0.25 + 0.05 });
   return lista;

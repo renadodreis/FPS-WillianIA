@@ -87,20 +87,24 @@ describe('Paradas e móveis da estrada', () => {
   });
 
   it('telhado, guarda-corpo, placa e poste seguram a bala; por baixo do guarda-corpo ela passa', () => {
+    // `soDesenho` é enfeite rente: a bala para no que está logo atrás dele, a até 12 cm (a regra das chapas, acima)
     const malhas = [...D.paradasDe(E, T.heightAt).malhas, ...moveis.malhas];
     let tiros = 0, passou = 0;
+    const onde = {};
     for (const m of malhas) for (let i = 0; i < m.tris.length; i += 3) {
       const [a, b, c] = [m.tris[i], m.tris[i + 1], m.tris[i + 2]];
       const u = [0, 1, 2].map(k => b[k] - a[k]), v = [0, 1, 2].map(k => c[k] - a[k]);
       const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], L = Math.hypot(...n);
       if (L < 1e-6) continue;
-      const p = [0, 1, 2].map(k => (a[k] + b[k] + c[k]) / 3), q = p.map((w, k) => w + n[k] / L * 0.4), f = p.map((w, k) => w - n[k] / L * 0.01);
+      const p = [0, 1, 2].map(k => (a[k] + b[k] + c[k]) / 3), q = p.map((w, k) => w + n[k] / L * 0.4), f = p.map((w, k) => w - n[k] / L * (m.soDesenho ? 0.12 : 0.01));
+      if (m.soDesenho && p[1] < T.heightAt(p[0], p[2]) + 0.22) continue;     // pintura e mancha no chão
       if (q[1] < T.heightAt(q[0], q[2]) + 0.05 || p[1] < T.heightAt(p[0], p[2])) continue;
       tiros++;
-      if (!consultaO.segmentoBloqueado({ x: q[0], y: q[1], z: q[2] }, { x: f[0], y: f[1], z: f[2] })) passou++;
+      const de = { x: q[0], y: q[1], z: q[2] }, ate = { x: f[0], y: f[1], z: f[2] };
+      if (!consultaO.segmentoBloqueado(de, ate) && !(m.soDesenho && consultaP.segmentoBloqueado(de, ate))) { passou++; onde[m.cor.toString(16)] = p.map(w => w.toFixed(2)).join(); }
     }
     assert.ok(tiros > 3000, `só ${tiros} tiros`);
-    assert.equal(passou, 0, `${passou} de ${tiros} tiros atravessaram`);
+    assert.equal(passou, 0, `${passou} de ${tiros} tiros atravessaram ${JSON.stringify(onde)}`);
     // por cima e por baixo da lâmina
     const g = moveis.corpos.find(c => c.hy === 0.6), y = T.heightAt(g.x, g.z);
     const atira = h => consultaO.segmentoBloqueado({ x: g.x - g.tz * 0.5, y: y + h, z: g.z + g.tx * 0.5 }, { x: g.x + g.tz * 0.5, y: y + h, z: g.z - g.tx * 0.5 });

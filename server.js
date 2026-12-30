@@ -949,7 +949,7 @@ const mundos = new Map();       // semente -> { frota, altura, solo }
 let obra = null;                // { seed, etapas }: o que está sendo montado
 let vulcaoLido;                 // a rocha do vulcão é a mesma em toda semente
 function* montarMundo(s) {
-  const mundo = { frota: null, altura: null, solo: null };
+  const mundo = { frota: null, altura: null, solo: null, bombas: [] };
   try {
     const { paredes: P, terrain, CFG } = MundoNode, antes = Math.random;
     let t;
@@ -962,6 +962,7 @@ function* montarMundo(s) {
     const plano = P.planejarEstruturas({ rng: P.rngEstruturas(P.sementeNormalizada(s)), heightAt: t.heightAt,
       slopeAt: t.slopeAt, WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY });
     mundo.frota = VV.frotaDoPlano(plano, t.heightAt);
+    mundo.bombas = VV.bombasDaPista(t.heightAt);
     mundo.altura = t.heightAt;
     yield;
     if (MundoNode.obst) mundo.solo = yield* montarSolo(s, t, plano);
@@ -1250,6 +1251,7 @@ function consumirTetoDeVeiculo(p, dano, now) {
 function danificarVeiculo(veh, dano, autorId) {
   if (veh.estado !== 'inteiro' || !(dano > 0)) return;
   veh.vida = Math.max(0, veh.vida - dano);
+  if (veh.parado) veh.parado.t = Date.now();   // apanhou na bomba: recomeça
   veh.autor = autorId;
   if (veh.vida > 0) {
     /* CONFIÁVEL, não volátil: com o transporte ocupado (uma rajada acabou de
@@ -1401,6 +1403,8 @@ function poseDoOcupante(socketId, p, d) {
       // velocidade de quem dirige (o carro solto só rola se saiu rodando)
       if (dtv > 0.03 && dtv < 1) veh.vel = Math.hypot(p.pos[0] - veh.x, p.pos[2] - veh.z) / dtv;
       veh.x = p.pos[0]; veh.y = p.pos[1]; veh.z = p.pos[2]; veh.yaw = +d.rotY || 0; veh.poseT = agora;
+      const n = veh.parado;   // desde quando ele está parado aqui (abastecer)
+      if (!n || Math.hypot(veh.x - n.x, veh.z - n.z) > VV.TANQUE.FOLGA_M) veh.parado = { x: veh.x, z: veh.z, t: agora };
     }
   }
   const heli = veiculoPorId('heli');
@@ -1982,6 +1986,19 @@ io.on('connection', socket => {
     const dano = VV.danoDeBalaNoVeiculo(weapon, +d.dmg);
     if (!consumirJanelas(p, dano, now) || !consumirTetoDeVeiculo(p, dano, now)) return;
     danificarVeiculo(veh, dano, socket.id);
+  });
+
+  /* abastecer ao volante (VV.TANQUE): só o motorista, ao lado da bomba, parado há
+     tempo bastante e sem apanhar. É o servidor que devolve a vida */
+  socket.on('abastecer', d => {
+    const p = players.get(socket.id);
+    if (!p || !d || !VV || match.phase !== 'PLAYING' || !p.alive || !match.veiculos) return;
+    const veh = Number.isInteger(d.v) ? veiculoPorId(d.v) : null, mundo = mundoDaSemente(match.seed), now = Date.now();
+    if (!veh || !mundo || veh.estado !== 'inteiro' || match.carOwners[d.v] !== socket.id || !veh.parado) return;
+    if (now - veh.parado.t < VV.TANQUE.CONFERE_S * 1000 || now - (veh.poseT || 0) > 1000 || !VV.bombaAoLado(mundo.bombas, veh, veh.tipo)) return;
+    veh.parado.t = now;
+    veh.vida = veh.vidaMax;
+    io.emit('vehicleHp', { v: veh.id, vida: veh.vida });
   });
 
   /* explosivo em veículo: o mesmo modelo do explosionHit (origem = ponto de

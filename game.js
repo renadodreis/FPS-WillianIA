@@ -5345,7 +5345,7 @@ function tick(forceDt) {
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
-  if (Posto) Posto.update();
+  if (Posto) Posto.update(dt);
   Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
@@ -6316,7 +6316,7 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
 noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
     Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
-    malha: () => scene.getObjectByName('estruturas'), FX });
+    malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup() });
   Veiculos.aoExplodir = (p, raio, max, kind) => Posto.explosao(p, raio, max, kind);
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;

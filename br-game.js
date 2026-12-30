@@ -411,6 +411,7 @@
       pendVei.clear();
     }
     VEI.rede = {
+      abastecer(item) { socket.emit('abastecer', { v: item.id }); },
       /* `arma`: o código que a bala carrega (projétil, que pode chegar depois
          da troca de arma) ou o objeto da arma (hitscan, a da mão agora) */
       bala(item, dano, arma) {

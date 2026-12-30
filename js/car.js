@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
+import { TANQUE } from './veiculo-vida.js';
 import { pularEscondido } from './matrizes.js';
 import { criarPisos } from './pisos.js';
 import { criarDinamica, atritoDaLataria, porParaChoque } from './fisicacarro.js';
@@ -635,7 +636,8 @@ export function createCar(deps) {
     build: () => buildPlaceholder([1.9, 0.32, 0.88], c) });
   let cur = makeVehicle(CFG_BUGGY, 7.5, -6);
   for (const s of Structures.carSpots) {
-    if (s.type === 'truck') makeVehicle(CFG_TRUCK, s.x, s.z, s.ry);
+    if (s.pista) noSeed(() => makeVehicle(s.type === 'truck' ? CFG_TRUCK : s.type === 'buggy' ? CFG_BUGGY : mkSport(0xe0a21a), s.x, s.z, s.ry));   // os da estrada não gastam o sorteio do mundo
+    else if (s.type === 'truck') makeVehicle(CFG_TRUCK, s.x, s.z, s.ry);
     else makeVehicle(mkSport(s.type === 'sport2' ? 0x2a6de8 : 0xd61f30), s.x, s.z, s.ry);
   }
   const ready = Promise.all(vehicles.map(attachModel));
@@ -665,7 +667,8 @@ export function createCar(deps) {
         const fwdSpeed = v.chassisBody.velocity.dot(_cv1);
         v.engasga = Math.max(0, v.engasga - dt);
         if (v.embarque !== null) embarcando(v, dt);
-        v.potencia = v.engasga > 0 ? 0.15 : 1;
+        v.turbo = Math.max(0, (v.turbo || 0) - dt);
+        v.potencia = v.engasga > 0 ? 0.15 : v.turbo > 0 ? TANQUE.FORCA : 1;   // tanque cheio: arranca mais, a máxima é a mesma
         /* as mãos no volante e nos gatilhos (headset, js/xr/xrveiculo.js): o aro
            seguro manda no esterço; o gatilho soma com o analógico, vale o maior */
         const M = v.maos;

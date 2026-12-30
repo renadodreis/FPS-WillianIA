@@ -1,0 +1,133 @@
+/* ================================================================
+   ABASTECER AO VOLANTE e os CARROS DA ESTRADA (js/veiculo-vida.js TANQUE, js/posto.js,
+   js/paradas.js `vaga`, server.js `abastecer`).
+     - parado ao lado da bomba 2,5 s o carro sai inteiro e com o motor mais forte; andando,
+       longe da bomba ou apanhando, não;
+     - online quem devolve a vida é o SERVIDOR, e ele recusa quem não está lá, quem acabou
+       de chegar e quem não é o motorista;
+     - toda parada com vaga tem carro nela, no fim da frota, com o corpo livre, e os três
+       modelos passam por dentro do lava-rápido.
+   ================================================================ */
+'use strict';
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { io } = require('socket.io-client');
+
+const SEED = 424242, sleep = ms => new Promise(r => setTimeout(r, ms));
+let VV, T, W, D, Posto, frota, bombas;
+before(async () => {
+  const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const { createTerrain } = await import('../js/terrain.js'), P = await import('../js/paredes.js');
+  VV = await import('../js/veiculo-vida.js'); D = await import('../js/paradas.js'); Posto = await import('../js/posto.js');
+  T = createTerrain({ lerp, clamp }); T.buildHeightGrid(1100, 220);
+  W = P.construirMundoSolido({ worldSeed: SEED, heightAt: T.heightAt, slopeAt: T.slopeAt, WATER_LEVEL: T.WATER_LEVEL, CITY: T.CITY });
+  frota = VV.frotaDoPlano(W.plano, T.heightAt); bombas = VV.bombasDaPista(T.heightAt);
+});
+
+describe('Carros da estrada', () => {
+  it('posto, lanchonete, oficina e celeiro têm carro, depois dos de sempre', () => {
+    const antes = 4 + W.plano.bases.length, novos = frota.slice(antes, -1);
+    assert.deepEqual(frota.map(v => v.id), [...frota.keys()].map(i => (i === frota.length - 1 ? 'heli' : i)));
+    assert.deepEqual(novos.map(v => v.tipo).sort(), ['buggy', 'caminhao', 'esportivo', 'esportivo']);
+    const lugares = D.paradasDe(T.estrada, T.heightAt).lugares;
+    const donos = novos.map(v => lugares.reduce((m, l) => (Math.hypot(l.x - v.x, l.z - v.z) < Math.hypot(m.x - v.x, m.z - v.z) ? l : m)).tipo);
+    assert.deepEqual(donos.sort(), ['celeiro', 'lanchonete', 'oficina', 'posto']);
+  });
+  it('nenhum deles nasce dentro de parede, móvel ou sucata, e a frente está livre para um dos lados', () => {
+    const batem = (v, dx) => {
+      const [hx, hz] = v.tipo === 'caminhao' ? [3.2, 1.3] : [2.1, 1], c = Math.cos(v.ry), s = Math.sin(v.ry), chao = v.y - VV.TIPOS[v.tipo].acimaDoChao, achou = [];
+      for (let i = -4; i <= 4; i++) for (let j = -2; j <= 2; j++) {
+        const lx = dx + hx * i / 4, lz = hz * j / 2, x = v.x + lx * c + lz * s, z = v.z - lx * s + lz * c;
+        for (const p of W.paredes) if (!p.noCollide && x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && p.y1 > chao + 0.25 && p.y0 < chao + 1.6) achou.push([x.toFixed(1), z.toFixed(1)]);
+      }
+      return achou;
+    };
+    for (const v of frota.slice(4 + W.plano.bases.length, -1)) {
+      assert.deepEqual(batem(v, 0), [], `${v.tipo} em ${v.x.toFixed(1)}, ${v.z.toFixed(1)}`);
+      assert.ok([3, 6].every(d => !batem(v, d).length) || [-3, -6].every(d => !batem(v, d).length), `${v.tipo} preso na vaga`);
+    }
+  });
+  it('os três modelos cabem no lava-rápido', () => {
+    const l = D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'posto');   // frente S: local = mundo
+    for (let z = -D.LAVA.FUNDO - 2; z <= D.LAVA.FUNDO + 2; z += 0.25) for (const x of [-1.3, 0, 1.3])
+      for (const p of W.paredes) assert.ok(!(l.lava.x + x > p.x0 && l.lava.x + x < p.x1 && l.lava.z + z > p.z0 && l.lava.z + z < p.z1 && p.y1 > l.y + 0.2 && p.y0 < l.y + 3.2), `entalado em ${x}, ${z}`);
+  });
+});
+
+describe('Abastecer ao volante, no cliente', () => {
+  const monta = (solo, pos) => {
+    const v = { group: { position: { ...pos } }, cfg: { name: 'BUGGY' } }, it = { id: 0, ref: v, tipo: 'buggy', inteiro: true, vida: 300, vidaMax: 900, pose: pos };
+    const pedidos = [], c = { v, it, pedidos, kmh: 0 };
+    const lugar = D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'posto');
+    c.posto = Posto.criarPosto({ lugar, worldSeed: SEED, state: { driving: true }, solo: () => solo, Car: { vehicles: [v], atual: v, speedKmh: () => c.kmh },
+      Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: i => pedidos.push(i.id) } } });
+    c.passa = s => { for (let t = 0; t < s; t += 1 / 60) c.posto.update(1 / 60); };
+    return c;
+  };
+  const ao = () => ({ x: bombas[0].x - 2.2, y: bombas[0].y + 0.9, z: bombas[0].z + 1 });
+  it('enche em 2,5 s, uma vez por parada, e dá força ao motor', () => {
+    const c = monta(true, ao());
+    c.passa(2); assert.equal(c.it.vida, 300, 'encheu cedo');
+    c.passa(1); assert.equal(c.it.vida, 900); assert.equal(c.v.turbo, VV.TANQUE.DURA_S);
+    c.it.vida = 500; c.passa(5); assert.equal(c.it.vida, 500, 'virou escudo: encheu de novo sem sair');
+  });
+  it('andando, longe da bomba ou apanhando não enche', () => {
+    const a = monta(true, ao()); a.kmh = 12; a.passa(5); assert.equal(a.it.vida, 300);
+    const b = monta(true, { ...ao(), x: bombas[0].x - 9 }); b.passa(5); assert.equal(b.it.vida, 300);
+    const c = monta(true, ao()); for (let i = 0; i < 5; i++) { c.passa(1); c.it.vida -= 10; } assert.equal(c.it.vida, 250);
+  });
+  it('online só pede: a vida é do servidor', () => {
+    const c = monta(false, ao()); c.passa(4);
+    assert.deepEqual(c.pedidos, [0]); assert.equal(c.it.vida, 300);
+  });
+});
+
+describe('Abastecer ao volante, no servidor', () => {
+  it('devolve a vida ao motorista parado na bomba, e a mais ninguém', async t => {
+    const rank = path.join(os.tmpdir(), `fps-abastecer-${process.pid}.json`);
+    const proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { stdio: ['ignore', 'pipe', 'inherit'],
+      env: { ...process.env, PORT: '0', HOST_CODE: 'QA123', COUNTDOWN_S: '1', NEXT_IN_S: '60', GAS_DEFAULT: 'classica', WORLD_SEED: String(SEED), RANK_FILE: rank } });
+    t.after(() => proc.kill());
+    const porta = await new Promise((ok, no) => { let l = ''; proc.stdout.on('data', d => { l += d; const m = /localhost:(\d+)/.exec(l); if (m) ok(+m[1]); }); proc.on('exit', () => no(new Error('servidor caiu'))); });
+    const liga = () => new Promise(ok => { const s = io(`http://localhost:${porta}`, { transports: ['websocket'], reconnection: false }); s.once('init', () => ok(s)); t.after(() => s.disconnect()); });
+    const a = await liga(), b = await liga(), ack = (s, ev, d) => new Promise(ok => s.emit(ev, d, ok));
+    for (const s of [a, b]) s.emit('hello', { nick: 'QA' });
+    const plano = new Promise(ok => a.once('matchStart', ok));
+    await ack(a, 'claimHost', { code: 'QA123' }); a.emit('requestStart');
+    await plano; await sleep(200);
+    const i = frota.findIndex(v => v.tipo === 'esportivo' && Math.hypot(v.x - bombas[0].x, v.z - bombas[0].z) < 40), carro = frota[i];
+    assert.ok(i > 0, 'sem carro no posto');
+    const vidas = []; b.on('vehicleHp', d => { if (d.v === i) vidas.push(d.vida); });
+    await prova({ a, b, ack, i, carro, vidas });
+  });
+  async function prova({ a, b, ack, i, carro, vidas }) {
+    const pes = { [a.id]: [carro.x + 2, carro.y, carro.z], [b.id]: [carro.x + 6, carro.y, carro.z + 6] };
+    let dirigindo = -1;
+    const manda = s => s.emit('state', { pos: pes[s.id], rotY: 0, car: s === a ? dirigindo : -1, heldWeapon: 'FUZIL', t: Date.now() });
+    // chega andando: a queda é por conta do caminho do jogo (nave -> chão), aqui em passos que o servidor aceita
+    const laco = setInterval(() => { manda(a); manda(b); }, 50);
+    try {
+      await sleep(600);
+      const r = await ack(a, 'enterCar', { idx: i });
+      if (!r.ok) return assert.fail('não entrou no carro: ' + JSON.stringify(r));
+      dirigindo = i;
+      b.emit('vehicleHit', { v: i, dmg: 30, weapon: 'FUZIL', fromPos: null }); await sleep(300);
+      assert.ok(vidas.length, 'o tiro não contou'); const ferido = vidas.at(-1);
+      // no carro, mas na vaga: longe da bomba
+      await sleep(2200); a.emit('abastecer', { v: i }); await sleep(200);
+      assert.equal(vidas.at(-1), ferido, 'consertou longe da bomba');
+      // até a bomba, a 20 m/s
+      const alvo = [bombas[3].x + 2.6, carro.y, bombas[3].z], de = [...pes[a.id]], n = Math.ceil(Math.hypot(alvo[0] - de[0], alvo[2] - de[2]));
+      for (let k = 1; k <= n; k++) { pes[a.id] = de.map((v, e) => v + (alvo[e] - v) * k / n); await sleep(50); }
+      await sleep(150); a.emit('abastecer', { v: i }); await sleep(200);
+      assert.equal(vidas.at(-1), ferido, 'consertou quem acabou de chegar');
+      await sleep(2100); b.emit('abastecer', { v: i }); await sleep(200);
+      assert.equal(vidas.at(-1), ferido, 'consertou a pedido de quem não dirige');
+      a.emit('abastecer', { v: i }); await sleep(200);
+      assert.equal(vidas.at(-1), VV.TIPOS.esportivo.vida, 'não devolveu a vida');
+    } finally { clearInterval(laco); }
+  }
+});

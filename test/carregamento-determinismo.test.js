@@ -132,6 +132,11 @@ const ANTES = {
     { type: 'sport', x: -314, z: 114 },
     { type: 'truck', x: -102.17, z: -288.21 },
     { type: 'truck', x: 244.9, z: -211.38 },
+    // as vagas das paradas da estrada (js/paradas.js, `vaga`), no fim: não gastam o sorteio do mundo
+    { type: 'sport2', x: 159.8, z: 458.9 },
+    { type: 'truck', x: 336, z: 466 },
+    { type: 'sport2', x: -465.4, z: 249.8 },
+    { type: 'buggy', x: 84.5, z: -473.6 },
   ],
   enemiesCount: 28,
   enemies: [

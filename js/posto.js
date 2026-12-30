@@ -6,6 +6,10 @@
      alvo entra no aviso de js/interact.js como os outros (escolhido pelo
      olhar quando o carro também convida), com a barra de segurar. Este jogo
      não tem combustível: "abastecer" é o mesmo serviço, e a mensagem diz.
+   - ABASTECER AO VOLANTE, no solo e na partida online: é só parar ao lado da
+     bomba. Em TANQUE.ENCHE_S (js/veiculo-vida.js) o carro sai inteiro e com o
+     motor mais forte por um minuto. Online quem devolve a vida é o servidor.
+   - O LAVA-RÁPIDO molha quem passa por dentro dele de carro.
    - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
      a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
      dela em js/explosivo.js) e não serve mais.
@@ -20,6 +24,8 @@
    Nenhuma luz nova, nenhuma malha nova (o desenho é o de js/paradas.js).
    ================================================================ */
 import { mulberry32 } from './paredes.js';
+import { TANQUE, bombaAoLado } from './veiculo-vida.js';
+import { LAVA } from './paradas.js';
 
 export const POSTO = Object.freeze({
   ALCANCE_M: 2.2,      // o pé até o centro da bomba
@@ -117,7 +123,7 @@ export function criarPosto(deps) {
       const ids = [];
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        if (Math.abs(x - b.x) <= MX + 0.02 && Math.abs(z - b.z) <= MZ + 0.02 && y >= b.y + BOMBA.Y0 - 0.01 && y <= b.y + BOMBA.Y1 + 0.01) ids.push(i);
+        if (Math.abs(x - b.x) <= MX + 0.1 && Math.abs(z - b.z) <= MZ + 0.1 && y >= b.y + BOMBA.Y0 - 0.01 && y <= b.y + BOMBA.Y1 + 0.01) ids.push(i);
       }
       b.cores = { ids, antes: ids.map(i => [cor.getX(i), cor.getY(i), cor.getZ(i)]) };
     }
@@ -146,8 +152,42 @@ export function criarPosto(deps) {
       FX.spawnParticle(_fp, _fv, 0x2f2c29, 0.7 + 0.5 * fim, 2.4, -1);
     }
   }
-  function update() {
-    fumacar();
+  /* parado ao lado da bomba, com o motorista dentro. Só enche se falta alguma coisa */
+  let cheio = 0, vidaAntes = 0, noBico = null;
+  function abastecer(dt) {
+    const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
+    const b = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6 && bombaAoLado(bombas, v.group.position, it.tipo);
+    if (!b) { noBico = null; cheio = 0; return; }
+    if (noBico !== v) {
+      if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
+      noBico = v; cheio = 0; vidaAntes = it.vida;
+      avisar('Abastecendo… fique parado', TANQUE.ENCHE_S * 1000);
+    }
+    if (cheio < 0) return;                       // já encheu nesta parada
+    if (it.vida < vidaAntes) cheio = 0;          // apanhou: recomeça
+    vidaAntes = it.vida;
+    if ((cheio += dt) < TANQUE.ENCHE_S) return;
+    cheio = -1;
+    v.turbo = TANQUE.DURA_S;
+    if (solo()) Veiculos.aplicarVida(it.id, it.vidaMax); else if (Veiculos.rede && Veiculos.rede.abastecer) Veiculos.rede.abastecer(it);
+    avisar('Tanque cheio: motor mais forte por 1 min', 2200);
+    if (deps.som) deps.som();
+  }
+  /* a água do lava-rápido: gotas dos canos, só com o carro de quem joga lá dentro */
+  let gotas = 0;
+  function lavar(dt) {
+    if (!FX || !state.driving || state.paused || !lugar || !lugar.lava) return;
+    const p = Car.atual.group.position, L = lugar.lava, ax = Math.abs(p.x - L.x), az = Math.abs(p.z - L.z);
+    if ((deLado ? az : ax) > LAVA.MEIA || (deLado ? ax : az) > LAVA.FUNDO + 1 || Math.abs(p.y - lugar.y) > 2.5) return;
+    for (gotas += dt * 90; gotas >= 1; gotas--) {
+      const a = (lavar.k = (lavar.k || 0) + 2.39996), u = Math.cos(a) * (LAVA.MEIA - 0.4), w = Math.sin(a * 1.7) * 1.6;   // ângulo de ouro: sem Math.random
+      _fp.set(L.x + (deLado ? w : u), lugar.y + LAVA.ALTO - 0.2, L.z + (deLado ? u : w));
+      _fv.set(Math.cos(a) * 0.8, -5, Math.sin(a) * 0.8);
+      FX.spawnParticle(_fp, _fv, 0xcfe8f5, 0.09, 0.55, 9);
+    }
+  }
+  function update(dt = 0) {
+    fumacar(); abastecer(dt); lavar(dt);
     if (porItens && solo() && Pickups && lugar) {
       porItens = false;
       for (const i of itensDaLoja(lugar, worldSeed)) Pickups.spawn({ x: i.x, y: lugar.y, z: i.z }, i.tipo);

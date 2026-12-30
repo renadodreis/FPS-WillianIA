@@ -794,6 +794,8 @@ function criarEstruturas(deps, noSeed) {
     desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
     // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
     const moveis = moveisDe(pista, heightAt);
+    // carros para dirigir nas paradas, DEPOIS dos caminhões: o índice na frota é a identidade no protocolo
+    for (const v of paradas.vagas) carSpots.push({ x: v.x, z: v.z, ry: v.ry, type: { buggy: 'buggy', caminhao: 'truck', esportivo: 'sport2' }[v.tipo], pista: true });
     desenhar(mundo.pecas.paradas.filter(p => !p.oculta && !dePerto(p)));   // o de perto tem malha própria, mais abaixo
     recheios.push(...paradas.recheios.map(r => ({ x: r.x, y: r.y, z: r.z, pecas: r.desenho })));
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);

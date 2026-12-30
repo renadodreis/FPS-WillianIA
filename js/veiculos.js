@@ -225,6 +225,7 @@ export function criarVeiculos(deps) {
     const it = porId(id);
     if (!it || it.estado !== 'inteiro' || !Number.isFinite(vida)) return;
     it.vida = Math.max(0, Math.min(it.vidaMax, vida));
+    if (it.vida === it.vidaMax) it.avisou = 0;
     // quem está dentro sente o veículo apanhar (Warzone: "critical damage")
     if (it === meu()) {
       const k = it.vida / it.vidaMax;
