@@ -108,10 +108,11 @@ function comparar(jogo, node) {
     contagem[f] = `${a.length}×${b.length}`;
     const livres = b.slice();
     for (const o of a) {
-      let melhor = -1, dm = Infinity;
+      let melhor = -1, dm = Infinity, dq = Infinity;
       for (let i = 0; i < livres.length; i++) {
-        const d = Math.hypot(livres[i].x - o.x, livres[i].z - o.z);
-        if (d < dm) { dm = d; melhor = i; }
+        // duas peças do mesmo carro largado têm o centro igual até o último bit: o raio e a altura dizem qual é qual
+        const q = livres[i], d = Math.hypot(q.x - o.x, q.z - o.z) + Math.abs(q.r - o.r) + Math.abs((q.y0 ?? 0) - (o.y0 ?? 0)) + Math.abs((q.y1 ?? 0) - (o.y1 ?? 0)) + (q.malha?.length === o.malha?.length ? 0 : 1);
+        if (d < dq) { dq = d; dm = Math.hypot(q.x - o.x, q.z - o.z); melhor = i; }
       }
       const p = melhor >= 0 ? livres[melhor] : null;
       /* fatia de tronco: a faixa de altura também (sem faixa dos dois lados = 0) */

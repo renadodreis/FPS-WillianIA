@@ -444,6 +444,9 @@ escrita pelo validador — quem constrói não edita).
   `test/posto-abastecer` (nada em cima, um lado livre para sair) e nasce em
   `noSeed`. Abastecer ao volante (`TANQUE`) aumenta a força, nunca a velocidade
   máxima, que é a que o servidor conhece; online quem devolve a vida é ele.
+- **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
+  carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
+  (`test/camera-do-carro`).
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota

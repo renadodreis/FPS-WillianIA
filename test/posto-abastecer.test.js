@@ -22,7 +22,8 @@ before(async () => {
   const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const { createTerrain } = await import('../js/terrain.js'), P = await import('../js/paredes.js');
   VV = await import('../js/veiculo-vida.js'); D = await import('../js/paradas.js'); Posto = await import('../js/posto.js');
-  T = createTerrain({ lerp, clamp }); T.buildHeightGrid(1100, 220);
+  const antes = Math.random; Math.random = P.mulberry32(SEED);   // o relevo do servidor, não um qualquer
+  try { T = createTerrain({ lerp, clamp }); T.buildHeightGrid(1100, 220); } finally { Math.random = antes; }
   W = P.construirMundoSolido({ worldSeed: SEED, heightAt: T.heightAt, slopeAt: T.slopeAt, WATER_LEVEL: T.WATER_LEVEL, CITY: T.CITY });
   frota = VV.frotaDoPlano(W.plano, T.heightAt); bombas = VV.bombasDaPista(T.heightAt);
 });

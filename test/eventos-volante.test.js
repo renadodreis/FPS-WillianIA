@@ -51,7 +51,8 @@ async function volante(semente, { sorteio = 7, kmh = 70, s0 = 300, sentido = 1, 
       const a = M.lugar(M.s + sentido * 25, M.lado), quer = Math.min(M.kmh / 3.6, Math.sqrt(4 / Math.max(1e-4, Math.abs(a.curva))));
       let freio = 0;
       for (const c of Ev.cena.carros) if (c.on) {
-        const dx = c.position.x - P.x, dz = c.position.z - P.z, u = dx * M.frente.x + dz * M.frente.z, w = Math.abs(E.em(c.position.x, c.position.z).lado * sentido - M.lado);   // pela pista: na saída da curva, "em frente" é o mato
+        const dx = c.position.x - P.x, dz = c.position.z - P.z, u = dx * M.frente.x + dz * M.frente.z, q = E.em(c.position.x, c.position.z);
+        const w = q.via === E.em(P.x, P.z).via ? Math.abs(q.lado * sentido - M.lado) : Math.abs(dx * M.frente.z - dz * M.frente.x);   // pela pista: na saída da curva, "em frente" é o mato. No cruzamento, o caminhão parado na rua do lado não está na faixa
         const vc = Ev.atual && Ev.atual.tipo === 'fuga' ? Ev.atual.v : 0, aperta = M.v - vc;
         if (u > 0 && u < 120 && w < 2.4 && aperta > 0) freio = Math.max(freio, aperta * aperta / (2 * Math.max(0.3, u - 5.6)));
       }
@@ -137,8 +138,8 @@ test('a rua não fica com sobra: o caminhão some fora da vista e a frota devolv
 /* 420 s de volante. VAZIO é o segundo sem nada à vista para pegar, seguir ou
    cumprir: item na pista a menos de 90 m (é quando o facho aparece), parada a
    menos de 60 m, evento aberto a menos de 260 m, ou um aviso na tela. */
-async function volta(semente, semNovos) {
-  const M = await volante(semente, { sorteio: semente % 97, semNovos }), P = M.player.pos;
+async function volta(semente, semNovos, sorteio) {
+  const M = await volante(semente, { sorteio, semNovos }), P = M.player.pos;
   let vazio = 0, maior = 0, corre = 0; const tipos = []; let ult = null;
   M.ate(420, () => {
     const ev = M.Ev.atual; if (ev && ev !== ult) { ult = ev; tipos.push(ev.tipo); }
@@ -149,13 +150,19 @@ async function volta(semente, semNovos) {
   });
   return { vazio, maior, tipos, freou: M.freou, pegos: M.pegos.length };
 }
+/* Um segundo a mais num evento muda a hora e o lugar de todos os seguintes: a mesma semente com outro sorteio dava de
+   98 a 133 s de vazio (medido em 14 voltas, antes e depois do posto novo). Por isso a régua é a média de seis voltas. */
 test('sete minutos de volante: com os eventos da pista sobra pouco mais da metade do vazio, e ninguém freia', async t => {
-  for (const semente of [424242, 777, 1]) {
-    const a = await volta(semente, true), b = await volta(semente, false);
-    t.diagnostic(`${semente}: vazio ${a.vazio.toFixed(0)} → ${b.vazio.toFixed(0)} s de 420, maior trecho ${a.maior.toFixed(0)} → ${b.maior.toFixed(0)} s, itens pegos ${a.pegos} → ${b.pegos}, freou ${b.freou.toFixed(1)} s | ${a.tipos.join(' ')} → ${b.tipos.join(' ')}`);
-    assert.ok(b.vazio < 130 && b.vazio < a.vazio * 0.65, `vazio de ${b.vazio.toFixed(0)} s, contra ${a.vazio.toFixed(0)}`);
+  const V = [];
+  for (const semente of [424242, 777, 1]) for (const sorteio of [semente % 97, 4]) {
+    const a = await volta(semente, true, sorteio), b = await volta(semente, false, sorteio);
+    t.diagnostic(`${semente}/${sorteio}: vazio ${a.vazio.toFixed(0)} → ${b.vazio.toFixed(0)} s de 420, maior trecho ${a.maior.toFixed(0)} → ${b.maior.toFixed(0)} s, itens pegos ${a.pegos} → ${b.pegos}, freou ${b.freou.toFixed(1)} s | ${a.tipos.join(' ')} → ${b.tipos.join(' ')}`);
+    assert.ok(b.vazio < a.vazio * 0.75, `vazio de ${b.vazio.toFixed(0)} s, contra ${a.vazio.toFixed(0)}`);
     assert.equal(b.freou, 0, 'um evento obrigou a frear'); assert.ok(b.pegos > a.pegos);
+    V.push([a.vazio, b.vazio]);
   }
+  const [a, b] = [0, 1].map(k => V.reduce((s, v) => s + v[k], 0) / V.length);
+  assert.ok(b < 130 && b < a * 0.65, `vazio médio de ${b.toFixed(0)} s, contra ${a.toFixed(0)}`);
 });
 
 /* ONDE ELE NASCE, medido por fora do produto: relevo a cada 0,5 m e tronco/pedra

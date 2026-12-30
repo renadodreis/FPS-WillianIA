@@ -254,7 +254,9 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // bit da cota (cliente × Node, test/paredes-paridade); com 11 cm de altura são chapa rente e não viram parede
     // 878 → 902: a mesa das seis casas era um volume cheio até o chão; agora a parede é o tampo, e cada um dos
     // 24 pés segura a própria bala (test/movel-corpo.test.js)
-    assert.equal(daEstrada, 902, 'a ponte e as paradas da semente 424242 deviam somar 902 paredes');
+    // 902 → 878: o posto novo (balizadores, lixeiras, calibrador e lava-rápido) entra, e o carro largado
+    // passou de caixotes a malha (js/obstaculos.js segura a bala): na parede ficam só as duas caixas do corpo
+    assert.equal(daEstrada, 878, 'a ponte e as paradas da semente 424242 deviam somar 878 paredes');
   });
 });
 

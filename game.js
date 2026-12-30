@@ -3914,6 +3914,31 @@ if (!window.__BR_splash) window.__BR_splash = (p, raio, max, kind) => { const l 
 let driveBlend = 0;
 const _camQ = new THREE.Quaternion();
 const _lookM = new THREE.Matrix4();
+/* A CÂMERA DO CARRO NÃO PASSA PARA TRÁS DA PAREDE: de ré na loja ou dentro da oficina, a tela era só
+   parede. Três retas paralelas do teto do carro até ela: obstáculo largo (as três batem) a traz para
+   perto na hora; poste fino não, senão a vista daria um tranco a cada poste da rua. */
+const _camVista = new THREE.Vector3(), _camDe = new THREE.Vector3(), _camReta = new THREE.Vector3(), _camLado = new THREE.Vector3();
+const CAM_CARRO = { MEIA: 0.6, FOLGA: 0.35, MIN: 1.2, VOLTA: 3 };
+let _camLivre = Infinity;
+function vistaDoCarro(vg, dt) {
+  _camVista.copy(chaseCamPos);
+  _camDe.copy(vg.position); _camDe.y += 1.7;
+  const longe = _camReta.copy(_camVista).sub(_camDe).length();
+  if (longe < CAM_CARRO.MIN) return _camVista;
+  _camReta.divideScalar(longe);
+  _camLado.set(-_camReta.z, 0, _camReta.x).normalize().multiplyScalar(CAM_CARRO.MEIA);
+  const meu = Veiculos.itens.find(i => i.ref === Car.atual) || null;
+  let perto = Infinity, largo = true;
+  _camDe.sub(_camLado);
+  for (let k = 0; k < 3 && largo; k++, _camDe.add(_camLado)) {
+    const t = Structures.rayHit(_camDe, _camReta, longe + CAM_CARRO.FOLGA, meu);
+    if (t < Infinity) perto = Math.min(perto, t); else largo = false;
+  }
+  const cabe = largo ? Math.max(CAM_CARRO.MIN, perto - CAM_CARRO.FOLGA) : longe;
+  _camLivre = Math.min(cabe, _camLivre < longe ? damp(_camLivre, longe, CAM_CARRO.VOLTA, dt) : longe);
+  if (_camLivre < longe) _camVista.addScaledVector(_camReta, _camLivre - longe);
+  return _camVista;
+}
 
 /* ENTRAR OU SAIR DE VEÍCULO SOLTA O TOQUE (laudo `6aeda6c`, C10).
 
@@ -4046,7 +4071,7 @@ function carCameraUpdate(dt) {
      gravada nela punha o ouvido e o HUD a 7,5 m do olho desenhado */
   if (!XR.presenting) {
     // mistura posição e rotação entre FPS e perseguição
-    camera.position.lerp(chaseCamPos, driveBlend);
+    camera.position.lerp(noHeli ? chaseCamPos : vistaDoCarro(vg, dt), driveBlend);
     _lookM.lookAt(camera.position, chaseLook, _v3.set(0, 1, 0));
     _camQ.setFromRotationMatrix(_lookM);
     camera.quaternion.slerp(_camQ, driveBlend);

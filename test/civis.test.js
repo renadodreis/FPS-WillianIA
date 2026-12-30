@@ -197,8 +197,10 @@ describe('Civis: o abate', () => {
       .find(([x, z]) => { P.por(x, z); P.olhar(q.L.x, q.L.y + 1, q.L.z); return P.ve(q.L.x, q.L.y + 1, q.L.z); });
     const c = P.Civis.list.find(q => q.L.papel === 'fica' && de90(q));
     assert.ok(c, 'nenhum civil parado tem a casa à vista de 90 m');
-    P.por(c.L.x + 15, c.L.z); P.olhar(c.L.x, c.L.y + 0.5, c.L.z);
-    assert.ok(P.ve(c.L.x, c.L.y + 0.5, c.L.z), 'de 15 m não se vê o corpo');
+    // de 15 m, por um lado em que nada tapa o corpo no chão (no posto há a lixeira entre as bombas)
+    const de15 = Array.from({ length: 16 }, (_, k) => [c.L.x + 15 * Math.cos(k * Math.PI / 8), c.L.z + 15 * Math.sin(k * Math.PI / 8)])
+      .find(([x, z]) => { P.por(x, z); P.olhar(c.L.x, c.L.y + 0.5, c.L.z); return P.ve(c.L.x, c.L.y + 0.5, c.L.z); });
+    assert.ok(de15 && P.ve(c.L.x, c.L.y + 0.5, c.L.z), 'de 15 m não se vê o corpo');
     c.damage(500, c.group.position, null, false);
     P.passo(3);
     assert.ok(c.corpo.morte > 2.9, `o tombo andou só ${c.corpo.morte.toFixed(2)} s em 3 s`);

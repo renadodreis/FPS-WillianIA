@@ -43,7 +43,7 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
   after(async () => { if (h) await h.close(); });
 
   /* a régua é o mesmo carro no mesmo trecho sem a madeira */
-  it('nos quatro veículos o carro fura a madeira acelerando como no mesmo trecho sem ela, sem pular nem girar', async t => {
+  it('nos cinco veículos o carro fura a madeira acelerando como no mesmo trecho sem ela, sem pular nem girar', async t => {
     const r = await h.play(async () => {
       const D = window.__D, { G, P, E } = D, M = G.Eventos.cena.barreira, out = [];
       const nomes = new Set(), carros = G.Car.vehicles.filter(v => { const k = v.cfg.name + v.cfg.bodyTint; if (nomes.has(k) || v.destruido) return false; nomes.add(k); return true; });
@@ -84,7 +84,7 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
       return out;
     });
     t.diagnostic(JSON.stringify(r));
-    assert.equal(r.length, 4, 'os quatro veículos');
+    assert.equal(r.length, 5, 'os cinco: o sedã, os três esportivos e o caminhão');
     for (const c of r) {
       assert.ok(!c.nada && !c.com.nada && !c.sem.nada, `${c.nome}: ${c.nada || 'não chegou'}`);
       assert.ok(c.dirige, `${c.nome}: quem dirigia era outro`);
@@ -143,24 +143,27 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
     const r = await h.play(async () => {
       const D = window.__D, { G } = D, M = G.Morro, v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY');
       if (!(await D.entrar(v))) return { nada: 'não entrou' };
-      let s = 300;
       /* `naTela`: só tenta no quadro em que a missão está na tela (o getter `texto` lê o objetivo por
          dentro). Longe dele o morro sossega o alarme sozinho, e o laço o religa no quadro seguinte */
       const tenta = async (naTela = () => true) => {
         const o = { vezes: 0 };
         for (const tipo of ['fuga', 'bloqueio']) {
           G.Eventos.recomecar(); let ev = null;
-          const ate = await D.trilho(v, s, 1, 18, () => { if (!naTela()) return false; o.vezes++; return (ev = ev || G.Eventos.comecar(tipo)); }, 40);
-          s = ate === null ? s + 12 : ate;                 // sem abrir, o trilho andou uns 12 m
+          // sempre do mesmo ponto: emendado no fim do outro, caía num trecho de curva onde nenhum bloqueio cabe
+          await D.trilho(v, 300, 1, 18, () => { if (!naTela()) return false; o.vezes++; return (ev = ev || G.Eventos.comecar(tipo)); }, 200);
           o[tipo] = !!ev;
         }
         G.Eventos.recomecar();
         return o;
       };
+      // o caso anterior deixa os doze do campo atrás do jogador, e o bloqueio só pega emprestado quem está em patrulha
+      const emPaz = () => { for (const e of G.Enemies.list) if (!e.plan) e.respawn(); };
+      emPaz();
       const livre = await tenta();
       let forca = true; const laco = () => { if (forca) { M.alarme.ligado = true; requestAnimationFrame(laco); } }; laco();
-      await D.trilho(v, s, 1, 18, () => false, 20);
+      await D.trilho(v, 300, 1, 18, () => false, 20);
       let texto = '';   // o de um quadro em que ela estava na tela: lido solto, caía no quadro em que o morro tinha sossegado
+      emPaz();
       const missao = { ...(await tenta(() => { const q = G.Missions.texto, sim = /chefe/.test(q); if (sim) texto = q; return sim; })), texto };
       forca = false; M.alarme.ligado = false;
       return { livre, missao, dirige: G.state.driving };
