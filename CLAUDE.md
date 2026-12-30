@@ -447,6 +447,10 @@ escrita pelo validador — quem constrói não edita).
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).
+- **A lâmpada das paradas ilumina pelo vértice** (`aLuz`, js/luzassada.js): cada vértice do pátio, da
+  construção e do móvel guarda o que recebe, e o material soma conforme a noite. Nada de luz do three (muda a
+  conta e recompila tudo). Peça grande perto de lâmpada é cortada em faces (`partes`), senão o meio do piso fica
+  preto; lâmpada nova entra por `k.luz` e pronto (`test/paradas-noite-luz`).
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota

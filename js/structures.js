@@ -23,6 +23,7 @@ import { pistaDoRelevo } from './estrada.js';
 import { pisoDaPonte, paradasDe, moveisDe } from './paradas.js';
 import { montadaDe } from './favela.js';
 import { desenharFavela } from './faveladesenho.js';
+import { criarLuzAssada, receberLuzAssada } from './luzassada.js';
 import { peleUrbana, mapaVazio, uvDeFachada, manchasDeLuz, U_PISO, U_FOLHA } from './urbano.js';
 import { CFG } from './config.js';
 import { pularEscondido } from './matrizes.js';
@@ -87,8 +88,8 @@ function criarEstruturas(deps, noSeed) {
   /* caixa vertex-color da malha mundial. SÓ desenho: a parede correspondente
      (quando a peça é sólida) já está em `walls`, vinda de js/paredes.js —
      e o corpo físico o game.js cria a partir dela. */
-  function sbox(w, h, d, x, y, z, color) {
-    const g = new THREE.BoxGeometry(w, h, d);
+  function sbox(w, h, d, x, y, z, color, corta = null) {
+    const g = corta ? new THREE.BoxGeometry(w, h, d, corta(w), corta(h), corta(d)) : new THREE.BoxGeometry(w, h, d);
     g.translate(x, y, z);
     paintGeometry(g, _sc.setHex(color));
     (buildingFort ? fortGeos : geos).push(g);
@@ -790,13 +791,15 @@ function criarEstruturas(deps, noSeed) {
   scene.getObjectByName('letreirosDaPista')?.userData.acender(mundo.pecas.quarteis.flatMap(q => q.luzes));
   // a ponte da estrada: desenho e piso (as paredes já vieram do dado)
   const pista = pistaDoRelevo(heightAt), paradas = pista && paradasDe(pista, heightAt);
+  const assada = criarLuzAssada(THREE, paradas ? paradas.luzes : []);
   if (pista) {
     desenhar(mundo.pecas.ponte); platforms.push(pisoDaPonte(pista.ponte));
     // as paradas e os móveis da pista entram NESTA malha: nenhum comando a mais
     const moveis = moveisDe(pista, heightAt);
     // carros para dirigir nas paradas, DEPOIS dos caminhões: o índice na frota é a identidade no protocolo
     for (const v of paradas.vagas) carSpots.push({ x: v.x, z: v.z, ry: v.ry, type: { buggy: 'buggy', caminhao: 'truck', esportivo: 'sport2' }[v.tipo], pista: true });
-    desenhar(mundo.pecas.paradas.filter(p => !p.oculta && !dePerto(p)));   // o de perto tem malha própria, mais abaixo
+    // o de perto tem malha própria, mais abaixo; o que uma lâmpada alcança é cortado em faces menores (js/luzassada.js)
+    for (const p of mundo.pecas.paradas) if (!p.oculta && !dePerto(p)) sbox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor, assada.perto(p.x, p.z, -3) ? assada.partes : null);
     recheios.push(...paradas.recheios.map(r => ({ x: r.x, y: r.y, z: r.z, pecas: r.desenho })));
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
     for (const p of paradas.pisos) platforms.push(p);
@@ -818,7 +821,7 @@ function criarEstruturas(deps, noSeed) {
   chestSpots.push({ x: 5, z: 0.5 });
 
   const merged = BufferGeometryUtils.mergeGeometries(geos);
-  const mesh = new THREE.Mesh(merged, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 })));
+  const mesh = new THREE.Mesh(assada.assar(merged), receberLuzAssada(csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.02 })), scene));
   mesh.name = 'estruturas'; // QA: test/predios-desenho.test.js mede o vão nesta malha
   mesh.castShadow = mesh.receiveShadow = true;
   scene.add(mesh);
@@ -833,7 +836,7 @@ function criarEstruturas(deps, noSeed) {
       paintGeometry(g, _sc.setHex(p.cor));
       gs.push(g);
     }
-    const m = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(gs), mesh.material);
+    const m = new THREE.Mesh(assada.assar(BufferGeometryUtils.mergeGeometries(gs), r.x, r.y, r.z), mesh.material);
     m.name = 'recheio'; m.castShadow = false; m.receiveShadow = true;
     const lod = new THREE.LOD();
     lod.name = 'recheioDaParada';

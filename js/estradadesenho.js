@@ -17,6 +17,7 @@ import { malhaDaPista } from './estrada.js';
 import { paradasDe, moveisDe } from './paradas.js';
 import { ruidoDoSolo, LADO_RUIDO } from './solo.js';
 import { manchaNoChao } from './urbano.js';
+import { criarLuzAssada, receberLuzAssada } from './luzassada.js';
 
 const L = `${LADO_RUIDO}.0`;
 const ASFALTO = `
@@ -85,6 +86,7 @@ export function createEstrada({ THREE, CANNON, world, scene, csmMat, heightAt, p
   };
   mat.customProgramCacheKey = () => 'estrada';
   manchaNoChao(mat, 'vPistaXZ');   // a luz dos postes onde a estrada entra na cidade
+  criarLuzAssada(THREE, paradasDe(pista, heightAt).luzes).assar(g); receberLuzAssada(mat, scene, 0.16);   // e a das lâmpadas das paradas: o asfalto (6 %) só devolve de raspão
   const mesh = new THREE.Mesh(g, mat);
   mesh.name = 'pistaMesh';
   mesh.userData.peleDoChao = true; // fora da grade da oclusão da mira (js/oclusao.js)
