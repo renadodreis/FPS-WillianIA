@@ -204,6 +204,25 @@ export function createSFX(deps) {
       pn.positionX.value = pos.x; pn.positionY.value = pos.y || 0; pn.positionZ.value = pos.z;
     } else pn.setPosition(pos.x, pos.y || 0, pos.z);
   }
+  function filtrarVoz(v, pos, agora, continua) {
+    // Sem ficha para consultar a parede, mantém o último estado da fonte contínua.
+    let bloqueada = continua && v.occluded;
+    if (S3.CATS[v.cat]?.occl && occludedFn && v.dist < S3.OCCL_MAX_DIST && S3.takeToken(occlBudget, agora)) {
+      try { bloqueada = !!occludedFn(pos); } catch { bloqueada = false; }
+    }
+    v.occluded = bloqueada;
+    const alvo = S3.occlusionTarget(bloqueada ? 1 : 0);
+    const dx = pos.x - camPos.x, dy = (pos.y || 0) - camPos.y, dz = pos.z - camPos.z;
+    const frente = v.dist > 1e-3 ? (dx * camFwd.x + dy * camFwd.y + dz * camFwd.z) / v.dist : 1;
+    const corte = Math.min(alvo.lp, S3.backLowpass(frente), 20000 / (1 + Math.max(0, v.dist - 30) / 42));
+    if (continua) {
+      v.input.gain.setTargetAtTime(alvo.gain, agora, 0.055);
+      v.lp.frequency.setTargetAtTime(corte, agora, 0.055);
+    } else {
+      v.input.gain.value = alvo.gain;
+      v.lp.frequency.value = corte;
+    }
+  }
   function claim(pos, cat, dur) {
     if (!ctx || !cam || !pos) return null;
     if (!readCam()) return null;
@@ -224,17 +243,8 @@ export function createSFX(deps) {
     pn.refDistance = c.ref; pn.rolloffFactor = c.roll; pn.maxDistance = c.max;
     v.motor = null;
     posicionar(pn, pos);
-    // oclusão barata: só o que importa, só perto, e dentro do orçamento
-    let occ = 0;
-    if (c.occl && occludedFn && d < S3.OCCL_MAX_DIST && S3.takeToken(occlBudget, now)) {
-      try { occ = occludedFn(pos) ? 1 : 0; } catch (e) { occ = 0; }
-    }
-    const tgt = S3.occlusionTarget(occ);
-    const dot = d > 1e-3 ? (dx * camFwd.x + dy * camFwd.y + dz * camFwd.z) / d : 1;
-    v.occluded = occ > 0;
-    v.input.gain.value = tgt.gain;
-    v.lp.frequency.value = Math.min(tgt.lp, S3.backLowpass(dot), 20000 / (1 + Math.max(0, d - 30) / 42));
-    lastClaim = { cat, dist: d, dropped: false, gain: tgt.gain, lp: v.lp.frequency.value, occluded: v.occluded };
+    filtrarVoz(v, pos, now, false);
+    lastClaim = { cat, dist: d, dropped: false, gain: v.input.gain.value, lp: v.lp.frequency.value, occluded: v.occluded };
     return v;
   }
   /* Toca `fn` no lugar certo: com posição vira voz espacial; sem posição
@@ -468,10 +478,14 @@ export function createSFX(deps) {
         if (!voz) return;
         const { src, g } = amostras.repetir('fogueira', voz.input);
         voz.fonte = src;
-        fogo = { voz, src, ganho: g.gain };
+        fogo = { voz, src, ganho: g.gain, consulta: t + 0.3 };
       }
       const { voz, src, ganho } = fogo;
       voz.dist = d;
+      if (t >= fogo.consulta) {
+        filtrarVoz(voz, pos, t, true);
+        fogo.consulta = t + 0.3;
+      }
       ganho.cancelScheduledValues(t);
       ganho.setTargetAtTime(0.13 * S3.clamp01((20 - d) / 6) * (1 - 0.6 * rainAmt), t, 0.06);
       ganho.setTargetAtTime(0, t + 0.27, 0.055);
@@ -479,13 +493,13 @@ export function createSFX(deps) {
       src.stop(voz.freeAt);
     },
     chirp(pos) {
-      if (noite > 0.6 || mergulhou) return;
-      if (efeito('chirp', 0.085, pos, 'small', BUS.world, variar())) return;
-      if (!ctx) return;
+      if (!ctx || noite > 0.6 || mergulhou || rainAmt >= 0.9) return;
+      const canto = (1 - rainAmt / 0.9) * (0.25 + 0.75 * rainExposure);
+      if (efeito('chirp', 0.085 * canto, pos, 'small', BUS.world, variar())) return;
       spat(pos, 'small', BUS.world, 0.55, () => {
         const n = 2 + ((Math.random() * 3) | 0);
         for (let i = 0; i < n; i++)
-          later(i * 115 + rand(50), () => blip(rand(2300, 3400), 0.07, 'sine', 0.04, -rand(300, 900)));
+          later(i * 115 + rand(50), () => blip(rand(2300, 3400), 0.07, 'sine', 0.04 * canto, -rand(300, 900)));
       });
     },
     enemyShot(pos) {

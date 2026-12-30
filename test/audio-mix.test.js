@@ -87,8 +87,10 @@ describe('Mix da partida', () => {
   });
 
   it('passar o mouse e focar o mesmo botão não empilha cliques nem bloqueia a confirmação', async () => {
-    const eventos = await h.play(async () => {
-      const { S } = await window.mixOffline(1);
+    const eventos = await h.play(() => {
+      // O clique tenta retomar o contexto real do menu. Um contexto offline
+      // não aceita resume() antes do início da renderização.
+      const S = window.QA.MP.SFX;
       window.fontes.length = 0;
       for (let i = 0; i < 10; i++) S.uiHover();
       S.uiClick();
@@ -133,7 +135,7 @@ describe('Mix da partida', () => {
       }
       window.fontes.length = 0;
       S.bounce({ x: 2, y: 0, z: 0 });
-      S.uiClick();
+      S.empty(); // mesma gravação de clique do menu, sem retomar o contexto
       S.impacto({ x: 1, y: 0, z: 0 }, 'agua');
       S.step(false, null, 'agua');
       return { cortes, efeitos: window.fontes.map(f => f.id + '/' + f.offset) };
@@ -196,6 +198,43 @@ describe('Mix da partida', () => {
     });
     assert.deepEqual(r.slice(0, 2), [0, 1]);
     assert.ok(r[2] > 0.001 && r[3] < r[2] * 0.1 && r[4] < 0.00001 && r[5] === 0, JSON.stringify(r));
+  });
+
+  it('a parede abafa a fogueira em andamento e sair de trás dela devolve o som', async () => {
+    const r = await h.play(async () => {
+      async function renderizar(mover) {
+        const { S, ctx, hz } = await window.mixOffline(2);
+        let consultas = 0;
+        S.setSpatial({ camera: { position: { x: 0, y: 0, z: 0 } }, occluded() {
+          consultas++;
+          return mover && ctx.currentTime >= 0.4 && ctx.currentTime < 1.18;
+        } });
+        const fogo = { x: 0, y: 0, z: -3 };
+        S.fogueira(fogo);
+        for (let i = 1; i <= 16; i++) ctx.suspend(i * 0.12).then(() => { S.fogueira(fogo); ctx.resume(); });
+        const l = (await ctx.startRendering()).getChannelData(0);
+        const energia = t => l.slice(hz * t, hz * (t + 0.24)).reduce((s, x) => s + x * x, 0);
+        return { coberto: energia(0.9), livre: energia(1.7), consultas };
+      }
+      return [await renderizar(false), await renderizar(true)];
+    });
+    assert.ok(r[1].coberto < r[0].coberto * 0.4 && r[1].livre > r[0].livre * 0.75, JSON.stringify(r));
+    assert.ok(r[1].consultas <= 8);
+  });
+
+  it('os cantos esparsos recuam com chuva e cobertura e cessam no temporal', async () => {
+    const picos = await h.play(async () => {
+      const picos = [];
+      for (const [intensity, exposure] of [[0, 1], [0.6, 1], [0, 0], [1, 1]]) {
+        const { S, ctx } = await window.mixOffline(2);
+        S.setRain({ intensity, exposure });
+        S.chirp({ x: 0, y: 0, z: -2 });
+        const l = (await ctx.startRendering()).getChannelData(0);
+        picos.push(l.reduce((p, x) => Math.max(p, Math.abs(x)), 0));
+      }
+      return picos;
+    });
+    assert.ok(picos[0] > 0 && picos[1] > 0 && picos[1] < picos[0] * 0.6 && picos[2] < picos[0] * 0.4 && picos[3] === 0, JSON.stringify(picos));
   });
 
   it('vento acompanha a força e recua sob o telhado mesmo com tempo seco', async () => {
