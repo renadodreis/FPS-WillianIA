@@ -417,11 +417,12 @@ const MONTAR = {
     k.duasAguas(-5.2, 5.2, -12.2, -6.8, 3.6, 1.2, 0x5d3b30); k.telhado(-4.6, 4.6, -12, -7, 3.6);
     for (const x of [-2.6, 2.6]) { k.caixa(x - 0.8, x + 0.8, D, D + 0.44, -9.4, -9, MADEIRA); k.caixa(x - 0.8, x + 0.8, D + 0.44, D + 0.9, -9.08, -9, MADEIRA); }
     k.caixa(-0.09, 0.09, D, D + 1, -11.6, -11.42, 0x5a6470); k.caixa(-0.22, 0.22, D + 1, D + 1.3, -11.75, -11.27, 0x5a6470);   // luneta
+    k.laje(-0.13, 0.13, D + 1.03, D + 1.26, -12.1, -11.75, 0x39424c); k.laje(-0.09, 0.09, D + 1.06, D + 1.22, -12.12, -12.1, 0x9fd0e0); k.laje(-0.08, 0.08, D + 1.08, D + 1.22, -11.27, -11.12, 0x23292f);   // o cano, a lente e a ocular
     k.letreiro('MIRANTE', -10.5, 1.95, 6.09, 3.4, 0.9); k.caixa(-12.3, -8.7, 1.4, 2.5, 5.9, 6.06, 0x4a5b3f);
     for (const x of [-12, -9]) k.caixa(x - 0.09, x + 0.09, 0, 1.4, 5.92, 6.04, MADEIRA_ESCURA);
     k.caixa(9.6, 11.4, 0, 0.75, -3, -1.6, 0x7b776d); k.caixa(12, 13, 0, 1.1, 0.4, 1.6, 0x7b776d); k.caixa(-13.4, -11.8, 0, 0.9, -5, -3.6, 0x7b776d);
     sucata(k, 8, 8.6, 0x566a80);
-    return { bau: k.mundo(8.6, -7) };
+    return { bau: k.mundo(8.6, -7), luneta: { ...k.mundo(0, -11.5), piso: k.p.y + D, y: k.p.y + D + 1.15 } };
   },
   /* PONTO DE ÔNIBUS: abrigo de alvenaria à beira da pista */
   onibus(k) {

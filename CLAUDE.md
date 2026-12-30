@@ -456,6 +456,8 @@ escrita pelo validador — quem constrói não edita).
   fugiu ou morreu, ninguém serve; e o trânsito não o pega emprestado. Serviço novo a pé entra como candidato em
   js/interact.js e na classe `servico` do letreiro do headset (js/xr/xrinteract.js): a bomba do posto consertava pelo X
   sem o headset dizer nada.
+- **A luneta do mirante marca baús no radar** (`js/luneta.js`, só no solo): os quatro cheios mais perto. Candidato novo
+  do USAR pede vaga em `cands` (js/interact.js, 7): faltando uma, o aperto lança erro no lugar em que todos coincidem.
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).

@@ -258,7 +258,8 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // passou de caixotes a malha (js/obstaculos.js segura a bala): na parede ficam só as duas caixas do corpo
     // 878 → 875: a garagem da oficina ficou vazia para se entrar de carro (js/oficina.js): saiu o carro de enfeite
     // e entraram o letreiro dela, que não é parede, e as latas de tinta
-    assert.equal(daEstrada, 875, 'a ponte e as paradas da semente 424242 deviam somar 875 paredes');
+    // 875 → 878: a luneta do mirante ganhou cano, lente e ocular (js/luneta.js)
+    assert.equal(daEstrada, 878, 'a ponte e as paradas da semente 424242 deviam somar 878 paredes');
   });
 });
 
