@@ -489,6 +489,9 @@ escrita pelo validador — quem constrói não edita).
   próprio carro tapa a reta, e com uma só basta um tronco. Onde o carro está na pista sai de `projetar`, não do
   `Estrada.em`, que no entroncamento devolve o ramal. Coisa nova que fecha a pista entra no que o motorista vê
   (`dirigir`): ele atravessava a madeira do bloqueio. No harness ele nasce desligado (`transito: true` liga).
+- **O racha** (`js/racha.js`, só no solo): quem corre contra o jogador é um carro do trânsito com `c.racha` (faixa,
+  velocidade e aderência no lugar das do trânsito); a física é a mesma. Ele não some da lista enquanto corre, e o ritmo sai da
+  máxima do carro do JOGADOR: vitória sobe o nível, derrota desce. A chegada se mede pela pista, não em linha reta (`test/racha`).
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota

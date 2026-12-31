@@ -1,0 +1,171 @@
+/* ================================================================
+   O RACHA DA ESTRADA (js/racha.js, o carro em js/transito.js).
+     - a chegada é a primeira parada depois de 700 m, no sentido de quem anda; a faixa dele deixa espaço;
+     - alcança quem dirige, convida, e quem não buzina segue sossegado;
+     - buzinou, vale: quem anda no talo ganha e recebe na bolsa, quem passeia perde e não recebe;
+     - sair da pista perde; o carro dele quebrado dá a vitória;
+     - não bate no jogador; e na partida online, com procurado ou com ovos no carro, ninguém chama.
+   ÂNCORA: o corpo dos dois carros na física e a posição da parada, não a conta do módulo. Quem guia o carro do
+   jogador é a tecla.
+   REINJEÇÕES (cada uma derruba o caso dela): `faixaLivre` que devolve sempre a direita, bate; `buzinada` ignorada,
+   nunca vale; a volta da pista sem o módulo do comprimento, a chegada some; `pode` sempre verdadeiro, chama o procurado.
+   Porta 29904.
+   ================================================================ */
+'use strict';
+/* global D */
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame } = require('./helpers/harness');
+const { mundoComPisos, importar } = require('./helpers/piso-node.js');
+
+describe('A conta do racha', () => {
+  let Ra, E;
+  before(async () => { Ra = await importar('racha.js'); E = (await mundoComPisos(424242)).pista; });
+  it('a chegada é a primeira parada depois de 700 m, nos dois sentidos, também na emenda da volta', () => {
+    const casas = E.paradas.filter(p => p.tipo === 'casas').map(p => p.s);
+    for (let s = 0; s < E.comprimento; s += 37) for (const dir of [1, -1]) {
+      const a = Ra.chegadaDe(E, s, dir); let andou = 0, u = s;
+      // a régua anda pela pista até encontrar a parada
+      while (andou < 700 || !E.paradas.some(p => !casas.includes(p.s) && Math.abs(((p.s - u) % E.comprimento + E.comprimento * 1.5) % E.comprimento - E.comprimento / 2) < 1)) { andou++; u += dir; assert.ok(andou < E.comprimento, 'sem chegada'); }
+      assert.ok(Math.abs(a.falta - andou) < 3, `de ${s} para ${dir}: ${a.falta.toFixed(0)} m, a pé ${andou}`);
+    }
+  });
+  it('a faixa dele fica a 3 m do jogador e dentro do asfalto, esteja ele onde estiver', () => {
+    for (let l = -4; l <= 4; l += 0.1) for (const agora of [1.9, -1.9]) {
+      const f = Ra.faixaLivre(l, agora);
+      assert.ok(Math.abs(f - l) > 2.9 && Math.abs(f) <= 3.61, `jogador em ${l.toFixed(1)}: ele em ${f.toFixed(1)}`);
+    }
+  });
+  it('cada vitória paga mais, e a terceira vem com colete', () => {
+    const [a, b, c] = [1, 2, 3].map(Ra.premio);
+    assert.ok(b[1] > a[1] && c[1] > b[1]);
+    assert.deepEqual([a, b, c].map(p => p[0].some(i => i[0] === 'colete2')), [false, false, true]);
+  });
+});
+
+describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {
+  let h;
+  before(async () => {
+    h = await bootGame({ port: 29904, online: false, transito: true });
+    await h.play(async () => {
+      const { G, MP } = window.QA, E = G.Estrada, P = MP.player, Ra = G.Racha, Tr = G.Transito, M = await import('/js/transito.js'); await G.Car.ready;
+      MP.renderer.setAnimationLoop(null); P.invulnUntil = 1e12; G.Eventos.diretor.passo = () => null;
+      for (const e of G.Enemies.list) { e.alive = false; e.deadT = 99; e.respawnT = Infinity; if (e.group) e.group.visible = false; }
+      const v = G.Car.vehicles[6], b = v.chassisBody, q = { s: 0, lado: 0, d: 0 }, cmd = {};
+      window.D = {
+        G, MP, E, Ra, Tr, v, b, q, dir: 1, lado: 1.9, menor: 99, batidas: 0,
+        /* ao volante do esportivo do posto, na faixa, virado para o lado `dir` */
+        por(s, dir) {
+          D.solta(); Ra.recomecar(); Tr.ligado = false; Tr.ligado = true; D.dir = dir; D.lado = 1.9; D.menor = 99; D.batidas = 0; q.s = s; delete q.faixa;
+          const a = E.pontoEm(s), x = a.x - a.tz * dir * 1.9, z = a.z + a.tx * dir * 1.9, ang = Math.atan2(-a.tz * dir, a.tx * dir);
+          if (G.state.driving) G.tryToggleCar();
+          b.position.set(x, MP.heightAt(x, z) + 1, z); b.quaternion.set(0, Math.sin(ang / 2), 0, Math.cos(ang / 2)); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+          b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+          G.Car.wake(v); window.QA.tick(20); P.pos.set(b.position.x + 1.6 * a.tz * dir, b.position.y, b.position.z - 1.6 * a.tx * dir); G.tryToggleCar();
+          return G.state.driving && G.Car.atual === v;
+        },
+        solta() { for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'Space']) G.keys[k] = false; },
+        /* um quadro guiando pela pista a `kmh` */
+        guia(kmh, curva = 5) {
+          M.projetar(E, q.s, b.position.x, b.position.z, q);
+          const f = new MP.THREE.Vector3(1, 0, 0).applyQuaternion(b.quaternion), n = Math.hypot(f.x, f.z);
+          M.guiar(E, q, D.dir, b.position.x, b.position.z, f.x / n, f.z / n, Math.hypot(b.velocity.x, b.velocity.z), kmh / 3.6, Infinity, cmd, curva, 6, 99);
+          G.keys.KeyW = cmd.gas > 0.05; G.keys.KeyS = cmd.gas < -0.3; G.keys.KeyA = cmd.esterco > 0.08; G.keys.KeyD = cmd.esterco < -0.08;
+          window.QA.tick(1);
+          const c = Ra.rival; if (c) { D.menor = Math.min(D.menor, D.dist(c)); if (G.Car.atual.eventos.batida > 1) D.batidas++; }
+        },
+        dist: c => Math.hypot(c.v.chassisBody.position.x - b.position.x, c.v.chassisBody.position.z - b.position.z),
+        ate(fase, s, kmh, curva) { for (let i = 0; i < s * 60; i++) { D.guia(kmh, curva); if (Ra.fase === fase) return i / 60 + 0.01; } return 0; },
+        chama() { Ra.chamar(); return D.ate('chega', 15, 75) && D.ate('convida', 76, 75); },
+        buzina() { G.mouse.clicked = true; D.guia(75); G.mouse.clicked = false; D.guia(75); return Ra.fase === 'corre'; },
+        pontos: () => Number(document.getElementById('scoreVal').textContent),
+        bolsa: () => [G.arsenal.reduce((a, g) => a + (g.reserve || 0), 0) + G.inventory.medkits, D.pontos()],
+        /* metros em linha reta até a parada da chegada, para os dois */
+        naChegada() { const p = E.paradas.find(p => p.tipo === D.para), m = o => Math.hypot(o.x - p.x, o.z - p.z); return [m(b.position), m(D.dele.v.chassisBody.position)]; },
+      };
+    });
+  });
+  after(async () => { if (h) await h.close(); });
+  /* o aviso espera a vez dele em tempo de relógio; com o laço parado, o jogo espera junto */
+  const naTela = re => h.page.waitForFunction(f => new RegExp(f).test(document.getElementById('banner').textContent), { timeout: 20000 }, re.source)
+    .catch(async () => assert.fail(`a tela não disse ${re}: ${await h.page.evaluate(() => document.getElementById('banner').textContent)}`));
+
+  it('alcança quem dirige sem encostar, convida pelo nome da parada, e sem buzina vai embora', async () => {
+    const a = await h.play(() => {
+      if (!D.por(1000, 1)) return { nada: 'não entrou' };
+      const em = D.chama(); if (!em) return { nada: D.Ra.fase };
+      const c = D.Ra.rival, perto = D.dist(c), antes = D.pontos(); D.antes = antes; D.c = c; return { em, perto, menor: D.menor };
+    });
+    assert.ok(!a.nada, JSON.stringify(a)); await naTela(/RACHA ATÉ .*buzine para aceitar/);
+    const r = await h.play(() => {
+      const { c, antes } = D, foi = D.ate('', 14, 75); for (let i = 0; i < 300; i++) D.guia(75);
+      return { foi, longe: D.dist(c), menor: D.menor, batidas: D.batidas, hud: document.getElementById('invRacha').hidden, pts: D.pontos() - antes };
+    });
+    assert.ok(a.em < 60 && a.perto < 16, `convidou a ${a.perto.toFixed(0)} m, em ${a.em.toFixed(0)} s`);
+    assert.equal(r.pts, 0);
+    assert.ok(r.foi > 5 && r.foi < 12 && r.longe > 20, `sem resposta: ${JSON.stringify(r)}`);
+    assert.ok(r.menor > 2.4 && r.batidas === 0, `encostou: ${r.menor.toFixed(1)} m, ${r.batidas} batidas`);
+    assert.equal(r.hud, true);
+  });
+
+  it('buzinou, vale: no talo o jogador chega antes, e o prêmio entra na bolsa', async () => {
+    const r = await h.play(() => {
+      if (!D.por(2600, -1) || !D.chama()) return { nada: D.Ra.fase };
+      const valendo = D.buzina(); D.dele = D.Ra.rival; D.para = D.Ra.alvo.tipo;
+      const hud = document.getElementById('invRacha').textContent, antes = D.bolsa(), t = D.ate('', 90, 118, 6.4), fim = D.naChegada(); D.solta(); window.QA.tick(20);
+      return { valendo, para: D.para, hud, t, fim, antes, depois: D.bolsa(), vit: D.Ra.vitorias, menor: D.menor, batidas: D.batidas };
+    });
+    assert.ok(!r.nada && r.valendo, JSON.stringify(r));
+    assert.match(r.hud, /[12]º · \d+ m/);
+    assert.ok(r.t > 15 && r.fim[0] < r.fim[1] && r.fim[0] < 45, `na chegada: ${JSON.stringify(r)}`);
+    await naTela(/VOCÊ GANHOU O RACHA/); assert.equal(r.vit, 1);
+    assert.ok(r.depois[0] > r.antes[0] && r.depois[1] >= r.antes[1] + 400, `a bolsa: ${JSON.stringify(r)}`);
+    assert.equal(r.batidas, 0);
+  });
+
+  it('passeando, ele chega antes, e nada é pago', async () => {
+    const r = await h.play(() => {
+      if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return { nada: D.Ra.fase };
+      D.dele = D.Ra.rival; D.para = D.Ra.alvo.tipo; const antes = D.bolsa(), t = D.ate('', 140, 62), fim = D.naChegada(); D.solta(); window.QA.tick(20);
+      return { t, fim, antes, depois: D.bolsa(), hud: document.getElementById('invRacha').hidden, segue: D.Tr.rodando.includes(D.dele), solto: D.dele.racha };
+    });
+    assert.ok(!r.nada && r.t > 10, JSON.stringify(r));
+    assert.ok(r.fim[1] < r.fim[0] && r.fim[0] < 200, `na chegada: ${JSON.stringify(r)}`);
+    await naTela(/VOCÊ PERDEU O RACHA/); assert.deepEqual(r.depois, r.antes); assert.equal(r.hud, true);
+    assert.ok(r.segue && r.solto === null, `o carro dele não voltou a ser trânsito: ${JSON.stringify(r)}`);
+  });
+
+  it('na partida online, com a patrulha atrás ou com ovos no carro, ninguém chama', async () => {
+    const r = await h.play(() => {
+      const o = {}, tenta = () => { D.Ra.chamar(); for (let i = 0; i < 300; i++) D.guia(75); const f = D.Ra.fase; D.Ra.recomecar(); return f; };
+      const G = D.G, P = G.Procurado;
+      if (!D.por(1500, 1)) return { nada: 1 };
+      window.__BR_active = true; o.online = tenta(); window.__BR_active = false; D.por(1500, 1);
+      const eraN = Object.getOwnPropertyDescriptor(P, 'nivel'); Object.defineProperty(P, 'nivel', { configurable: true, get: () => 1 }); o.procurado = tenta(); if (eraN) Object.defineProperty(P, 'nivel', eraN); else delete P.nivel;
+      const c = Object.getOwnPropertyDescriptor(G.Frete, 'carga'); D.por(1500, 1); Object.defineProperty(G.Frete, 'carga', { configurable: true, get: () => ({ ovos: 12, para: D.E.paradas[0] }) }); o.ovos = tenta(); Object.defineProperty(G.Frete, 'carga', c);
+      D.por(1500, 1); o.livre = tenta(); return o;
+    });
+    assert.deepEqual(r, { online: '', procurado: '', ovos: '', livre: r.livre });
+    assert.ok(r.livre, 'cenário: sem nada disso ele tinha de vir');
+  });
+
+  it('fora da pista, perde; com o carro dele quebrado, ganha', async () => {
+    const fora = await h.play(() => {
+      if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return D.Ra.fase;
+      for (let i = 0; i < 120; i++) D.guia(75);
+      const a = D.E.pontoEm(D.q.s), x = D.b.position.x - a.tz * 40, z = D.b.position.z + a.tx * 40; let n = 0;
+      D.solta(); D.b.position.set(x, D.MP.heightAt(x, z) + 1, z); D.b.previousPosition.copy(D.b.position); D.b.interpolatedPosition.copy(D.b.position); D.b.velocity.set(0, 0, 0);
+      while (n < 600 && D.Ra.fase) { window.QA.tick(1); n++; }
+      return n;
+    });
+    assert.ok(fora > 200 && fora < 400, `saiu da pista e perdeu em ${fora} quadros`);
+    await naTela(/PERDEU O RACHA.*saiu da pista/);
+    const fase = await h.play(() => {
+      if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return `parou em ${D.Ra.fase}`;
+      const it = D.G.Veiculos.itens.find(i => i.ref === D.Ra.rival.v); D.G.Veiculos.aplicarVida(it.id, 0); D.G.Veiculos.queimar(it.id);
+      for (let i = 0; i < 60; i++) D.guia(75);
+      return D.Ra.fase;
+    });
+    assert.equal(fase, ''); await naTela(/GANHOU O RACHA.*pelo caminho/);
+  });
+});
