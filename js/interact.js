@@ -88,7 +88,7 @@ const RESPOSTA = { canal: BOTAO };
    celular não acende. Só depois de OLHAR_S no mesmo alvo (a vista que passa varrendo não acende nada), só
    o que se vê (a visada do embarque, a parede da sucata), e nunca por cima de uma ação. */
 export const ENTRA_M = 4.5;
-export const DICA = Object.freeze({ ATE_M: 15, LARGO_M: 1.4, OLHAR_S: 0.25, SUCATA: 'SUCATA · NÃO ANDA', CARRO: ' · DÁ PARA DIRIGIR' });
+export const DICA = Object.freeze({ ATE_M: 15, LARGO_M: 1.4, OLHAR_S: 0.25, SUCATA: 'SUCATA · NÃO ANDA', CARRO: ' · DÁ PARA DIRIGIR', CARRO_CURTO: 'DÁ PARA DIRIGIR' });
 
 /* CAIXA, BAÚ, HELICÓPTERO OU CARRO: perto de mais de um, o aperto é do que se OLHA (o menor ângulo
    entre a vista e o alvo). No empate (até `EMPATE_RAD` de diferença) vence a caixa: quem chega no
@@ -320,7 +320,7 @@ export function createInteract(deps) {
   /* a leitura de quem olha para um carro de longe ou para uma sucata (ver DICA), ou null */
   let sucatas = null;
   const listaDeSucatas = () => sucatas || (sucatas = (() => { const E = pistaDoRelevo(heightAt); return (E && paradasDe(E, heightAt).sucatas) || []; })());
-  const dicaDoCarro = new Map(), DA_SUCATA = { txt: DICA.SUCATA, leitura: true, fn() {} }, _dv = player.pos.clone(), _ps = player.pos.clone();
+  const dicaDoCarro = new Map(), DA_SUCATA = { txt: DICA.SUCATA, curto: DICA.SUCATA, leitura: true, em: null, fn() {} }, _dv = player.pos.clone(), _ps = player.pos.clone();
   function dica() {
     if (!olho || state.driving || state.flying || player.dead || agora < mudoAte || window.__BR_bauPerto) return null;
     const o = olho.position, d = olho.getWorldDirection(_dv), P = alcanceDe(), cheios = window.__BR_takenCars;
@@ -347,10 +347,10 @@ export function createInteract(deps) {
     if (alvo.cfg) {
       if (!alcancaVeiculo(player.pos, alvo)) return null;
       let a = dicaDoCarro.get(alvo);
-      if (!a) dicaDoCarro.set(alvo, a = { txt: alvo.cfg.name + DICA.CARRO, leitura: true, fn() {} });
+      if (!a) dicaDoCarro.set(alvo, a = { txt: alvo.cfg.name + DICA.CARRO, curto: DICA.CARRO_CURTO, leitura: true, em: alvo.group.position, fn() {} });
       return a;
     }
-    return Structures.segBlocked && Structures.segBlocked(o, _ps.set(alvo.x, alvo.y + 0.8, alvo.z)) ? null : DA_SUCATA;
+    return Structures.segBlocked && Structures.segBlocked(o, _ps.set(alvo.x, alvo.y + 0.8, alvo.z)) ? null : (DA_SUCATA.em = alvo, DA_SUCATA);
   }
   /* o que o aperto faz agora, para o letreiro do headset (js/xr/xrinteract.js) não prometer outra coisa.
      `false`: acabou de usar, nada convida */
@@ -426,21 +426,24 @@ export function createInteract(deps) {
   }
   /* o que o aperto faz neste instante: é ele que acende o botão do celular. A caixa do meio
      da tela é outra coisa: dentro do veículo ela ensina a sair e se recolhe */
-  let oferta = null, desde = 0, olhada = null, olhadaDesde = 0;
+  let oferta = null, desde = 0, olhada = null, olhadaDesde = 0, acesa = null;
+  /* a dica acesa agora: { curto, em }, ou null. No headset ela é o letreiro em cima do carro (js/xr/xrinteract.js) */
+  const dicaNaTela = () => acesa;
   const podeUsar = () => !!oferta && !oferta.leitura;
   function update(dt, t) {
     agora = t; encherBaus(); moverTampas();
     sincronizarBausDoSolo(); acompanharBazuca();
     if (!modoBR) acompanharCidade();
     // BR: na nave/queda/espectador (freeze) não existe interação com o mundo
-    if (window.__BR_freeze) { oferta = null; setPrompt(null); return; }
+    if (window.__BR_freeze) { oferta = acesa = null; setPrompt(null); return; }
     const c = player.dead ? (escolhido = null) : current();
     agir(c, dt);
     if (c !== oferta) desde = t;
     oferta = c && !c.veiculo && t < mudoAte ? null : c;
     const dc = c ? null : dica();
     if (dc !== olhada) { olhada = dc; olhadaDesde = t; }
-    setPrompt(toque && c && c.sair && t - desde > LER_S ? null : oferta || (dc && t - olhadaDesde >= DICA.OLHAR_S ? dc : null), c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0);
+    acesa = !oferta && dc && t - olhadaDesde >= DICA.OLHAR_S ? dc : null;
+    setPrompt(toque && c && c.sair && t - desde > LER_S ? null : oferta || acesa, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0);
   }
   const renderInv = () => pintarLista(ui.invList, { inventory, player, arsenal, chest, solo: !window.__BR_active });
   /* leitura pura para QA: DE ONDE este módulo mediu neste instante. Sem isto
@@ -448,5 +451,5 @@ export function createInteract(deps) {
      o dublê" foi o defeito mais caro desta base. */
   const alcance = () => alcanceDe().toArray();
 
-  return { update, renderInv, chest, alcance, verboDoBau, recomecar, alvoDoUsar, podeUsar };
+  return { update, renderInv, chest, alcance, verboDoBau, veBau, recomecar, alvoDoUsar, dicaNaTela, podeUsar };
 }

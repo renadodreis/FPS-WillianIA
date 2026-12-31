@@ -61,9 +61,9 @@ describe('Carros da estrada', () => {
 describe('Abastecer ao volante, no cliente', () => {
   const monta = (solo, pos) => {
     const v = { group: { position: { ...pos } }, cfg: { name: 'BUGGY' } }, it = { id: 0, ref: v, tipo: 'buggy', inteiro: true, vida: 300, vidaMax: 900, pose: pos };
-    const pedidos = [], c = { v, it, pedidos, kmh: 0 };
+    const pedidos = [], c = { v, it, pedidos, kmh: 0, tela: '' };
     const lugar = D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'posto');
-    c.posto = Posto.criarPosto({ lugar, worldSeed: SEED, state: { driving: true }, solo: () => solo, Car: { vehicles: [v], atual: v, speedKmh: () => c.kmh },
+    c.posto = Posto.criarPosto({ lugar, worldSeed: SEED, state: { driving: true }, solo: () => solo, Car: { vehicles: [v], atual: v, speedKmh: () => c.kmh }, avisar: m => { c.tela = m; }, calar: m => { if (c.tela === m) c.tela = ''; },
       Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: i => pedidos.push(i.id) } } });
     c.passa = s => { for (let t = 0; t < s; t += 1 / 60) c.posto.update(1 / 60); };
     return c;
@@ -74,6 +74,11 @@ describe('Abastecer ao volante, no cliente', () => {
     c.passa(2); assert.equal(c.it.vida, 300, 'encheu cedo');
     c.passa(1); assert.equal(c.it.vida, 900); assert.equal(c.v.turbo, VV.TANQUE.DURA_S);
     c.it.vida = 500; c.passa(5); assert.equal(c.it.vida, 500, 'virou escudo: encheu de novo sem sair');
+  });
+  it('saiu antes de encher: "fique parado" sai da tela na hora; cheio, o aviso de cheio fica', () => {
+    const c = monta(true, ao()); c.passa(1); assert.match(c.tela, /fique parado/);
+    c.kmh = 12; c.passa(0.05); assert.equal(c.tela, '');
+    c.kmh = 0; c.passa(3); assert.match(c.tela, /cheio/i); c.kmh = 12; c.passa(0.05); assert.match(c.tela, /cheio/i);
   });
   it('andando, longe da bomba ou apanhando não enche', () => {
     const a = monta(true, ao()); a.kmh = 12; a.passa(5); assert.equal(a.it.vida, 300);

@@ -45,7 +45,7 @@ describe('O serviço', () => {
   const monta = ({ solo = true, dx = 0, cfg = { name: 'GT', half: [1.9, 0.3, 0.9], bodyTint: 0xe0a21a } } = {}) => {
     const v = { group: { position: { x: lugar.box.x + dx, y: lugar.y + 0.9, z: lugar.box.z } }, cfg }, it = { id: 3, ref: v, inteiro: true, vida: 200, vidaMax: 900 };
     const c = { v, it, kmh: 0, cores: [], pedidos: [], disse: [], proc: Pr.criarProcurado({}) };
-    c.of = Of.criarOficina({ lugar, state: { driving: true }, solo: () => solo, vetor: () => ({}), quemProcura: () => c.proc, avisar: m => c.disse.push(m), banner: m => c.disse.push(m.titulo),
+    c.of = Of.criarOficina({ lugar, state: { driving: true }, solo: () => solo, vetor: () => ({}), quemProcura: () => c.proc, avisar: m => { c.tela = m; c.disse.push(m); }, calar: m => { if (c.tela === m) c.tela = ''; }, banner: m => c.disse.push(m.titulo),
       Car: { atual: v, speedKmh: () => c.kmh, pintar: (_, cor) => c.cores.push(cor) }, Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: i => c.pedidos.push(i.id) } } });
     c.passa = s => { for (let t = 0; t < s; t += 1 / 60) { c.proc.update(1 / 60); c.of.update(1 / 60); } };
     return c;
@@ -56,6 +56,11 @@ describe('O serviço', () => {
     c.it.vida = 300; c.passa(8); assert.equal(c.it.vida, 300, 'virou escudo'); assert.equal(c.cores.length, 1);
     c.v.group.position.x -= 9; c.passa(1); c.v.group.position.x += 9; c.passa(4);
     assert.equal(c.cores.length, 2); assert.notEqual(c.cores[1], c.cores[0]);
+  });
+  it('andou ou saiu antes de pintar: "fique parado" sai da tela na hora', () => {
+    for (const sai of [c => { c.kmh = 12; }, c => { c.v.group.position.x -= 9; }]) {
+      const c = monta(); c.passa(1); assert.match(c.tela, /fique parado/); sai(c); c.passa(0.05); assert.equal(c.tela, '');
+    }
   });
   it('andando, no pátio ou apanhando, nada', () => {
     const a = monta(); a.kmh = 12; a.passa(6); const b = monta({ dx: -6 }); b.passa(6);

@@ -29,7 +29,7 @@ export const proximaTinta = (lista, atual) => lista[(lista.indexOf(atual) + 1) %
 export const tintaDe = (fabrica, n) => { const l = fabrica != null ? TINTAS.lataria : TINTAS.textura; return n > 0 ? l[(l.indexOf(fabrica) + n) % l.length] : null; };
 
 /* deps: { lugar (a oficina de paradasDe), Veiculos, Car, state, quemProcura (), avisar, banner, solo (), FX, som (), vetor (), Pecas (js/pecas.js), pontos () } */
-export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor, Pecas = null, pontos = () => 0 }) {
+export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, calar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor, Pecas = null, pontos = () => 0 }) {
   const box = lugar && lugar.box, deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O');
   const _p = vetor(), _v = vetor(), pintados = new Set();
   let conta = 0, dentro = null, vidaAntes = 0, tinta = 0, gotas = 0, giro = 0, avisou = false;
@@ -63,7 +63,9 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     }
     if (som) som();
   }
-  const sair = () => { if (dentro && Pecas) Pecas.calar(); dentro = null; };
+  const PINTANDO = 'Na oficina… fique parado';
+  const parou = () => { if (conta > 0) { conta = 0; calar(PINTANDO); } };   // andou antes da hora: o aviso sai da tela com ele
+  const sair = () => { if (dentro && Pecas) Pecas.calar(); parou(); dentro = null; };
   function update(dt = 0) {
     if (!box) return;
     if (Pecas && Pecas.instaladas && !solo()) Pecas.recomecar();
@@ -76,8 +78,8 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     if (!noBox(p)) { sair(); return; }
     if (dentro !== v) { dentro = v; conta = 0; vidaAntes = it.vida; }
     if (conta < 0 && Pecas && solo()) { if (Car.speedKmh() < TANQUE.PARADO_MS * 3.6) Pecas.update(v, dt); else Pecas.calar(); return; }
-    if (conta < 0 || Car.speedKmh() >= TANQUE.PARADO_MS * 3.6) { if (conta > 0) conta = 0; return; }
-    if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar('Na oficina… fique parado', OFICINA.SERVICO_S * 1000); }
+    if (conta < 0 || Car.speedKmh() >= TANQUE.PARADO_MS * 3.6) { parou(); return; }
+    if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar(PINTANDO, OFICINA.SERVICO_S * 1000); }
     if (it.vida < vidaAntes) conta = 0;            // apanhou: recomeça
     vidaAntes = it.vida;
     borrifar(v, dt);

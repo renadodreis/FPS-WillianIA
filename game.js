@@ -4390,7 +4390,9 @@ const XRInterage = createXrInteract({
   cabecaXR: alvo => (XR.presenting ? XR.headWorldPosition(alvo) : null),
   foraXR: () => (XR.presenting ? XR.foraDoCorpo : 0),
   verboDoBau: s => Interact.verboDoBau(s),
+  veBau: (P, s, y) => Interact.veBau(P, s, y),
   escolhaDoUsar: () => Interact.alvoDoUsar(),
+  dicaDoUsar: () => Interact.dicaNaTela(),
 });
 /* O QUE A PAREDE COMEU VOLTA PRO RIG. Sem isto o passo físico saía do
    acumulado, a colisão empurrava `player.pos` de volta, e a CABEÇA era
@@ -6456,10 +6458,10 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
    entrega prêmio ali é decidido no aparelho de cada um. */
 noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
-    Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
+    Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), calar: calarBanner, solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
     malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup() });
   Pecas = criarPecas({ pontos: () => score, cobrar: p => addScore(-p, false), buzinando: () => Buzina.tocando, avisar: (msg, ms, regra) => centerMsg(msg, ms, regra), som: () => SFX.pickup() });
-  Oficina = criarOficina({ Pecas, pontos: () => score, lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar,
+  Oficina = criarOficina({ Pecas, pontos: () => score, lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), calar: calarBanner, banner: avisar,
     solo: () => !window.__BR_active && !window.__MP_active, FX, som: () => SFX.pickup(), vetor: () => new THREE.Vector3() });
   Lanchonete = criarLanchonete({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'lanchonete'), player, state, atendente: () => Civis.list.find(c => c.L.atende === 'lanche'), avisar: (msg, ms) => centerMsg(msg, ms),
     solo: () => !window.__BR_active && !window.__MP_active, som: () => { SFX.eat(); healAnimT = 1; }, mostrar: mostrarLanche });

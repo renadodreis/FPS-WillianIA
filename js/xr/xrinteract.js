@@ -208,6 +208,10 @@ export function createXrInteract({
      pela visada e pelo desnível do veículo) — aqui só se acende o que ele escolheu. `undefined`: sem
      essa ponte, a ordem de sempre. `false`: acabou de usar, e por um instante nada convida */
   escolhaDoUsar = () => undefined,
+  /* o baú só se marca de onde se vê (js/interact.js `veBau`): atrás da parede, o letreiro chamava para o que não abre */
+  veBau = () => true,
+  /* a dica de quem olha para um carro de longe ou para uma sucata, a mesma da tela: { curto, em }, ou null */
+  dicaDoUsar = () => null,
 } = {}) {
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
   const _maoPos = new THREE.Vector3(), _maoDir = new THREE.Vector3(), _q = new THREE.Quaternion();
@@ -301,7 +305,7 @@ export function createXrInteract({
         const y = pisoDe(s, heightAt);   // no relevo, a marca do baú do morro ficava 4 m embaixo da casa
         if (Math.hypot(P.x - s.x, P.y - y, P.z - s.z) >= OLHAR_LONGE) continue;
         const v = verboDoBau(s);
-        if (!v) continue;   // já usado, ou sem nada a fazer nele
+        if (!v || !veBau(P, s, y)) continue;   // já usado, sem nada a fazer nele, ou atrás da parede
         baus.push({ id: 'bau', txt: v.txt, leitura: !!v.leitura, segurar: !!v.segurar, pos: _pto(s.x, y, s.z), raio: ALCANCE_BAU, casca: CASCA.bau, acionavel: alcancaBau(P, s, y) && vale('bau') });
       }
       if (baus.length) fora.push(baus);
@@ -341,6 +345,10 @@ export function createXrInteract({
         fora.push([{ id: 'carro', txt: 'ENTRAR — ' + nome, pos: _pto(near.v.group.position.x, near.v.group.position.y, near.v.group.position.z), raio: 4.5, casca: CASCA.carro, acionavel: near.d < 4.5 && vale('carro', near.v) }]);
       }
     }
+
+    /* com algo ao alcance ela não existe (js/interact.js); sem nada, é o que se está olhando, e vem na frente do que está longe */
+    const dica = dicaDoUsar();
+    if (dica && dica.em) fora.unshift([{ id: 'dica', txt: dica.curto, leitura: true, pos: _pto(dica.em.x, dica.em.y, dica.em.z), raio: 2.4, casca: CASCA.carro, acionavel: false }]);
 
     return fora;
   }

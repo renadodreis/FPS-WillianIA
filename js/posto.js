@@ -57,7 +57,7 @@ export function danoNaBomba(d, raio, dano) {
 /* deps: { lugar (o posto de paradasDe), worldSeed, Veiculos, Car, state, Pickups, getGrenades, avisar, solo (), vetor (),
    malha () (a malha 'estruturas', onde a bomba está desenhada), FX, agora () em segundos } */
 export function criarPosto(deps) {
-  const { lugar, worldSeed, Veiculos, Car, state, Pickups, getGrenades = () => null, avisar = () => {}, solo = () => true, vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) } = deps;
+  const { lugar, worldSeed, Veiculos, Car, state, Pickups, getGrenades = () => null, avisar = () => {}, calar = () => {}, solo = () => true, vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) } = deps;
   const { malha = () => null, FX = null, agora = () => performance.now() / 1000 } = deps;
   const bombas = (lugar && lugar.bombas ? lugar.bombas : []).map(b => ({ x: b.x, y: lugar.y, z: b.z, vida: POSTO.VIDA_BOMBA, estourou: false, fumacaAte: 0, proxima: 0, cores: null }));
   const deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O'), MX = deLado ? BOMBA.MEIA_Z : BOMBA.MEIA_X, MZ = deLado ? BOMBA.MEIA_X : BOMBA.MEIA_Z;
@@ -153,15 +153,16 @@ export function criarPosto(deps) {
     }
   }
   /* parado ao lado da bomba, com o motorista dentro. Só enche se falta alguma coisa */
+  const ENCHENDO = 'Abastecendo… fique parado';
   let cheio = 0, vidaAntes = 0, noBico = null;
   function abastecer(dt) {
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
     const b = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6 && bombaAoLado(bombas, v.group.position, it.tipo);
-    if (!b) { noBico = null; cheio = 0; return; }
+    if (!b) { if (noBico && cheio >= 0) calar(ENCHENDO); noBico = null; cheio = 0; return; }   // saiu antes: "fique parado" não fica na tela
     if (noBico !== v) {
       if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
       noBico = v; cheio = 0; vidaAntes = it.vida;
-      avisar('Abastecendo… fique parado', TANQUE.ENCHE_S * 1000);
+      avisar(ENCHENDO, TANQUE.ENCHE_S * 1000);
     }
     if (cheio < 0) return;                       // já encheu nesta parada
     if (it.vida < vidaAntes) cheio = 0;          // apanhou: recomeça

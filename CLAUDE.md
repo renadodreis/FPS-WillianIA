@@ -458,6 +458,8 @@ escrita pelo validador — quem constrói não edita).
 - **Carro que se pega diz de longe, e a sucata diz que não anda** (`DICA`, js/interact.js): olhando para
   ele de 4,5 a 15 m, uma LEITURA (o aperto não pega carro de longe). A sucata entra em `sucatas` pela
   própria `sucata()` de js/paradas.js: sedã largado desenhado por outro caminho fica mudo (`test/carro-ou-sucata`).
+  O letreiro do headset lê a mesma dica (`dicaNaTela`) e a mesma visada do baú (`veBau`): `test/xr-dica-carro`. E "fique parado"
+  é aviso que se CALA (`calar`) quando o carro anda: bomba e oficina.
 - **Os carros das paradas saem de `vaga` (js/paradas.js) e ficam no FIM da frota**
   (`vagasDaPista`, js/veiculo-vida.js): o índice é a identidade no protocolo, e
   cliente, servidor e bots leem a mesma lista. Vaga nova passa por
