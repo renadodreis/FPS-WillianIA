@@ -1,5 +1,5 @@
 /* ================================================================
-   A MALHA DESENHADA É A ÂNCORA — uma subida para onze contratos.
+   A MALHA DESENHADA É A ÂNCORA — uma subida para doze contratos.
 
    Onze arquivos subiam o MESMO jogo (bootGame padrão: online, autoStart,
    semente 424242) só para ler a cena: retas contra a malha desenhada
@@ -39,6 +39,7 @@ const MODULOS = {
   'vulcao-bala': require('./malha-desenhada/vulcao-bala.js'),
   'relevo-bala': require('./malha-desenhada/relevo-bala.js'),
   'encosta-borda': require('./malha-desenhada/encosta-borda.js'),
+  'impacto-som': require('./malha-desenhada/impacto-som.js'),
 };
 const ULTIMO = 'recheio-longe';
 MODULOS[ULTIMO] = require('./malha-desenhada/recheio-longe.js');

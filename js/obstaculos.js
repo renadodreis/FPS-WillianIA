@@ -539,7 +539,7 @@ export function planejarPois({ worldSeed, heightAt, slopeAt, biomeAt, WATER_LEVE
   return { mercado, refugio, barris, sitios: refugio ? [mercado.sitio, refugio.sitio] : [mercado.sitio] };
 }
 
-function solidoDaMalha({ tris, pecas }, familia = { sourceId: 'pista', pista: true }) {
+function solidoDaMalha({ tris, pecas, som }, familia = { sourceId: 'pista', pista: true }) {
   const t = new Float64Array(tris.length * 3);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   tris.forEach((v, i) => {
@@ -549,7 +549,29 @@ function solidoDaMalha({ tris, pecas }, familia = { sourceId: 'pista', pista: tr
   const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
   let r = 0;
   for (const v of tris) r = Math.max(r, Math.hypot(v[0] - x, v[2] - z));
-  return { x, z, r: r + 1e-6, category: 'rigid', ...familia, corpo: false, malha: t, ...(pecas ? { pecas } : {}), y0, y1 };
+  return { x, z, r: r + 1e-6, category: 'rigid', ...familia, corpo: false, malha: t, ...(pecas ? { pecas } : {}), ...(som ? { som } : {}), y0, y1 };
+}
+/* o que a bala que parou em `p` acertou: o material que toca, ou null (chão, parede). O círculo de quem tem malha envolve a peça
+   inteira, e o chão ao lado dela cai dentro: ali quem responde é o triângulo, a menos de 3 cm do ponto. */
+const SOM = { rock: 'pedra', tree: 'madeira', cactus: 'terra', tent: 'terra', barrel: 'madeira', mercado: 'madeira', telhado: 'madeira', pista: 'pedra' };
+function tocaAMalha(m, { x, y, z }, folga = 0.03) {
+  for (let i = 0; i < m.length; i += 9) {
+    if (Math.max(m[i], m[i + 3], m[i + 6]) < x - folga || Math.min(m[i], m[i + 3], m[i + 6]) > x + folga
+      || Math.max(m[i + 1], m[i + 4], m[i + 7]) < y - folga || Math.min(m[i + 1], m[i + 4], m[i + 7]) > y + folga
+      || Math.max(m[i + 2], m[i + 5], m[i + 8]) < z - folga || Math.min(m[i + 2], m[i + 5], m[i + 8]) > z + folga) continue;
+    const ax = m[i + 3] - m[i], ay = m[i + 4] - m[i + 1], az = m[i + 5] - m[i + 2], bx = m[i + 6] - m[i], by = m[i + 7] - m[i + 1], bz = m[i + 8] - m[i + 2];
+    const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+    if (Math.abs((x - m[i]) * nx + (y - m[i + 1]) * ny + (z - m[i + 2]) * nz) <= folga * Math.hypot(nx, ny, nz)) return true;
+  }
+  return false;
+}
+export function materialDoObstaculo(perto, p) {
+  for (const o of perto) {
+    if (o.y1 === undefined || o.bala === false || p.y < o.y0 - 0.01 || p.y > o.y1 + 0.01) continue;
+    if ((p.x - o.x) ** 2 + (p.z - o.z) ** 2 > (o.r + 0.01) ** 2 || (o.malha && !tocaAMalha(o.malha, p))) continue;
+    return o.som || SOM[o.sourceId] || 'pedra';
+  }
+  return null;
 }
 /* a estrada como lista de sítios: refúgio, canhão e atrações fogem dela */
 const sitiosDaPista = heightAt => { const p = pistaDoRelevo(heightAt); return p ? p.sitios : []; };

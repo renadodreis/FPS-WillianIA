@@ -520,7 +520,7 @@ export function moveisDaPista(E, heightAt) {
         const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, my = (ya + yb) / 2;
         const lamina = caixaGirada(mx, my + 0.62, mz, L / 2 + 0.03, 0.16, 0.035, tx, tz, (yb - ya) / 2);
         const pes = [caixaGirada(a.x - tz * lado * 0.09, ya + 0.3, a.z + tx * lado * 0.09, 0.05, 0.5, 0.05, tx, tz), caixaGirada(mx - tz * lado * 0.09, my + 0.3, mz + tx * lado * 0.09, 0.05, 0.5, 0.05, tx, tz)];
-        out.malhas.push({ cor: 0x9a9d9e, tris: [...lamina, ...pes.flat()], pecas: [12, 12, 12] });
+        out.malhas.push({ cor: 0x9a9d9e, som: 'metal', tris: [...lamina, ...pes.flat()], pecas: [12, 12, 12] });
         out.metrosDeGuarda += L;
         for (let k = 0; k < Math.round(L / 1.2); k++) {
           const t = (k + 0.5) / Math.round(L / 1.2), y = ya + (yb - ya) * t;
@@ -542,7 +542,7 @@ export function moveisDaPista(E, heightAt) {
       t.push(A, C, B, A, D, C, D, [x, y + POSTE.ALTURA, z], C, A, B, [x, y - 1, z]);
     }
     const lx = -p.tz, lz = p.tx, br = caixaGirada(x, y + POSTE.ALTURA - 0.5, z, 1.1, 0.07, 0.06, lx, lz);
-    out.malhas.push({ cor: 0x5b4a3a, tris: [...t, ...br], pecas: [t.length / 3, 12] });
+    out.malhas.push({ cor: 0x5b4a3a, som: 'madeira', tris: [...t, ...br], pecas: [t.length / 3, 12] });
     out.circulos.push({ x, z, r: 0.2, y0: y - 1, y1: y + POSTE.ALTURA });
     out.corpos.push({ x, y: y + 1.5, z, hx: 0.15, hy: 2, hz: 0.15, tx: 1, tz: 0, inclina: 0 });
     topo.push([-0.95, 0, 0.95].map(l => ({ x: x + lx * l * fora, y: y + POSTE.ALTURA - (l ? 0.4 : -0.05), z: z + lz * l * fora })));
@@ -563,7 +563,7 @@ export function moveisDaPista(E, heightAt) {
     // a face olha para quem vem: contra o sentido de quem anda daquele lado
     const nx = -p.tx * d, nz = -p.tz * d, c = [-nz, nx], pe = [];
     for (const l of w > 1.6 ? [-w * 0.36, w * 0.36] : [0]) pe.push(caixaGirada(x + c[0] * l - nx * 0.06, y + alto / 2, z + c[1] * l - nz * 0.06, 0.045, alto / 2 + 0.5, 0.045, c[0], c[1]));
-    out.malhas.push({ cor: 0x6d7174, tris: [...caixaGirada(x, y + alto, z, w / 2, h / 2, 0.02, c[0], c[1]), ...pe.flat()], pecas: [12, ...pe.map(() => 12)] });
+    out.malhas.push({ cor: 0x6d7174, som: 'metal', tris: [...caixaGirada(x, y + alto, z, w / 2, h / 2, 0.02, c[0], c[1]), ...pe.flat()], pecas: [12, ...pe.map(() => 12)] });
     out.letreiros.push({ texto, x: x + nx * 0.03, y: y + alto, z: z + nz * 0.03, w, h, nx, nz, fosca: true });
     if (verso) out.letreiros.push({ texto: verso, x: x - nx * 0.03, y: y + alto, z: z - nz * 0.03, w, h, nx: -nx, nz: -nz, fosca: true });
   };

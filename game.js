@@ -32,7 +32,7 @@ import { createCover, plantaDoTelhado } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
 import { assentamento, assentarVertices, baseDoMercado } from './js/mercado.js';
-import { construirObstaculos, perfilDaRoda, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
+import { construirObstaculos, perfilDaRoda, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha, materialDoObstaculo } from './js/obstaculos.js';
 import * as CityLayout from './js/citylayout.js';
 import { createFX } from './js/fx.js';
 import { createDmgNums } from './js/dmgnums.js';
@@ -1240,6 +1240,7 @@ function registrarObstaculos(sourceId) {
     if (o.malha) meta.malha = o.malha;             // a malha da pedra / do cacto
     if (o.pecas) meta.pecas = o.pecas;             // peças da malha (cacto: a união se sobrepõe)
     if (o.corpoAte !== undefined) meta.corpoAte = o.corpoAte;   // topo desenhado, só para o corpo
+    if (o.som) meta.som = o.som;                   // o que a bala toca nela
     if (o.seixo) meta.seixo = true;                // pedra baixa: só a malha (a bala para, o pé pisa)
     addObstacle(o.x, o.z, o.r, meta);
   }
@@ -3216,11 +3217,8 @@ function updateReload(t) {
 function somImpacto(pos, lataria = false) {
   if (pos.distanceToSquared(olhoMundo.position) > 45 * 45) return;
   if (lataria) return SFX.impacto(pos, 'metal');
-  const { x, y, z } = pos;
-  for (const o of obstaclesNear(x, z)) {
-    if (o.y1 === undefined || o.bala === false || y < o.y0 - 0.01 || y > o.y1 + 0.01) continue;
-    if ((x - o.x) ** 2 + (z - o.z) ** 2 <= o.r ** 2) return SFX.impacto(pos, 'madeira');
-  }
+  const coisa = materialDoObstaculo(obstaclesNear(pos.x, pos.z), pos);
+  if (coisa) return SFX.impacto(pos, coisa);
   const piso = pisoDoPe(pos);
   const duro = piso === 'asfalto' || piso === 'pedra' || piso === 'rocha';
   SFX.impacto(pos, duro ? 'pedra' : piso === 'agua' ? 'agua' : 'terra');
