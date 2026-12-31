@@ -65,7 +65,7 @@ const ASA = [{ x0: -13.5, x1: 13.5, y: 2.30, hy: 0.21, z: 0.65, hz: 0.825 },
   { x0: -0.16, x1: 0.16, y: 3.7, hy: 2.3, z: -10.105, hz: 0.895 },
   // os estabilizadores: caixa(4,9, 0,24, 2,1) em (±2,4, 2,05, −9,8), a ponta de fora com 60 % da corda
   { x0: -4.85, x1: 0.05, y: 2.05, hy: 0.12, z: -9.8, hz: 0.63 }, { x0: -0.05, x1: 4.85, y: 2.05, hy: 0.12, z: -9.8, hz: 0.63 }];
-export const COMBOIO = Object.freeze({ CARROS: 3, VAO: 15, VEL: 9.5, PISTA_ATE: 400, PARADA_S: 75, SOLDADOS: 5, OUVE_TIRO: 60, PERCEBE: 22, CARGA: 3.4, FAIXA: 1.9,
+export const COMBOIO = Object.freeze({ CARROS: 3, VAO: 15, VEL: 9.5, PISTA_ATE: 400, PARADA_S: 75, SOLDADOS: 5, OUVE_TIRO: 60, PERCEBE: 22, NOTA_S: 1, PASSA_S: 5, CARGA: 3.4, FAIXA: 1.9,
   ADIANTE: [200, 500] });                           // m à frente de quem dirige: onde ele para, e até onde vale esperar por uma parada
 export const INVASAO = Object.freeze({ PERTO: 120, LONGE: 560, GENTE: 6, ESPERA_S: 150, SEGURO_S: 240, SEGURO_M: 42, TIPOS: ['posto', 'oficina', 'celeiro', 'lanchonete'] });
 const NASCE_VISTO_M = 160;   // a mais disto uma pessoa some na paisagem
@@ -644,7 +644,8 @@ export function criarEventos(deps) {
         /* atacado? */
         ev.tiroVisto = lastShotInfo.t;
         ev.visto = d < COMBOIO.PERCEBE && !player.dead && !state.flying && !combate.emGraca ? ev.visto + dt : 0;
-        if (feriu || tiro || ev.visto > 1 || (ev.preso > 4 && d < 60)) {
+        /* quem só cruza com ele fica até 3,2 s a menos de 22 m a 50 km/h; quem passa por ele parado, 4,4 s a 60 */
+        if (feriu || tiro || ev.visto > (correndo() ? COMBOIO.PASSA_S : COMBOIO.NOTA_S) || (ev.preso > 4 && d < 60)) {
           mudar(ev, 'briga');
           dizer('COMBOIO PAROU<small>carga no último carro</small>', d < AVISO.BRIGA ? AVISO.BRIGA_S * 1000 : 3500, ultimo.position);
         } else if (todosSomem) ev.fim = 'ignorado';

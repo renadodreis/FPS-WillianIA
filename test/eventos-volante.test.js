@@ -52,7 +52,7 @@ async function volante(semente, { sorteio = 7, kmh = 70, s0 = 300, sentido = 1, 
       let freio = 0;
       for (const c of Ev.cena.carros) if (c.on) {
         const dx = c.position.x - P.x, dz = c.position.z - P.z, u = dx * M.frente.x + dz * M.frente.z, q = E.em(c.position.x, c.position.z);
-        const w = q.via === E.em(P.x, P.z).via ? Math.abs(q.lado * sentido - M.lado) : Math.abs(dx * M.frente.z - dz * M.frente.x);   // pela pista: na saída da curva, "em frente" é o mato. No cruzamento, o caminhão parado na rua do lado não está na faixa
+        const w = u > 12 && q.via === E.em(P.x, P.z).via ? Math.abs(q.lado * sentido - M.lado) : Math.abs(dx * M.frente.z - dz * M.frente.x);   // pela pista: na saída da curva, "em frente" é o mato. No cruzamento, o caminhão parado na rua do lado não está na faixa; e de perto vale a reta: a 3,8 m de lado, na outra faixa, a pista lhe dava 1,7 m por um quadro
         const vc = Ev.atual && Ev.atual.tipo === 'fuga' ? Ev.atual.v : 0, aperta = M.v - vc;
         if (u > 0 && u < 120 && w < 2.4 && aperta > 0) freio = Math.max(freio, aperta * aperta / (2 * Math.max(0.3, u - 5.6)));
       }
@@ -170,6 +170,30 @@ test('dirigindo, comboio, invasão e suprimento nascem à frente, e nenhum avisa
     for (const [tipo, c] of Object.entries(conta)) assert.deepEqual([c.atras, c.some, c.tarde || 0], [0, 0, 0], `${tipo} em ${semente}/${sentido}: ${JSON.stringify(c)}`);
     assert.ok(conta.comboio.n >= 5 && conta.invasao.n >= 3 && conta.suprimento.n >= 12, `cenário: ${JSON.stringify(conta)}`);
   }
+});
+
+/* ele parava, descia cinco soldados e dizia "COMBOIO PAROU" para quem só vinha na outra mão: cruzar já
+   dava mais de 1 s a menos de 22 m. Quem para ao lado, ou fica na cola, continua sendo percebido */
+test('cruzar com o comboio, ou passar por ele parado, não é ataque; parar ao lado é', async t => {
+  const M = await volante(424242, { kmh: 72 }), P = M.player.pos, perto = () => Math.min(...M.Ev.cena.carros.filter(c => c.on).map(c => Math.hypot(c.position.x - P.x, c.position.z - P.z)));
+  const conta = { passou: 0, brigou: 0, parou: 0, reagiu: 0 };
+  for (let s = 0; s < M.E.comprimento && conta.passou < 6; s += 180) {
+    M.Ev.recomecar(); M.s = s; M.v = 20; M.kmh = 72; M.ate(1.2);
+    const ev = M.Ev.comecar('comboio'); if (!ev) continue;
+    let chegou = false; M.ate(60, () => { const d = perto(); if (d < 12) chegou = true; return ev.fase === 'briga' || ev.fim || (chegou && d > 40); });
+    if (!chegou) continue;
+    conta.passou++; if (ev.fase === 'briga') conta.brigou++;
+  }
+  for (let s = 0; s < M.E.comprimento && conta.parou < 3; s += 180) {
+    M.Ev.recomecar(); M.s = s; M.v = 20; M.kmh = 72; M.ate(1.2);
+    const ev = M.Ev.comecar('comboio'); if (!ev || !M.ate(60, () => ev.fase === 'briga' || ev.fim || perto() < 15) || ev.fase === 'briga' || ev.fim) continue;
+    conta.parou++; const c = M.Ev.cena.carros.find(k => k.on);
+    for (let i = 0; i < 90 && ev.fase !== 'briga'; i++) { P.x = c.position.x + 9; P.z = c.position.z; M.jogo.passo(DT); M.player.health = 100; M.state.driving = false; M.Ev.update(DT); }
+    M.state.driving = true; if (ev.fase === 'briga') conta.reagiu++;
+  }
+  t.diagnostic(JSON.stringify(conta));
+  assert.ok(conta.passou >= 4 && conta.parou >= 2, `cenário: ${JSON.stringify(conta)}`);
+  assert.equal(conta.brigou, 0, `${conta.brigou} de ${conta.passou} comboios atacaram quem só passou`); assert.equal(conta.reagiu, conta.parou, 'parou ao lado e ninguém reagiu');
 });
 
 test('a rua não fica com sobra: o caminhão some fora da vista e a frota devolve o que tomou', async () => {
