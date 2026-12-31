@@ -8,26 +8,11 @@ const { randomUUID } = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
 
-const CHROME = [
-  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium',
-  // Windows (máquina do Willian): mesmos testes, mesmo Chrome headless
-  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  process.env.CHROME_PATH || '',
-].find(p => p && fs.existsSync(p));
+const Navegador = require('./navegador.js');
+const { CHROME } = Navegador;
 
-/* Backend de GPU do Chrome de teste.
-
-   `swiftshader` é rasterizador de SOFTWARE: foi o padrão histórico porque roda
-   em qualquer CI, mas é lento (boot de página passando de 60 s sob carga é a
-   origem de quase todo o flake conhecido deste repo) e não representa GPU
-   nenhuma. Numa máquina com GPU de verdade, `gpu` usa ANGLE sobre o driver
-   nativo.
-
-   QA_GPU=gpu | swiftshader | auto   (padrão: auto)
-   `auto` usa a GPU quando existe um render node (/dev/dri/renderD*) e cai pro
-   software quando não existe — o Windows do Willian e um CI sem GPU continuam
-   funcionando sem ninguém configurar nada.
+/* Backend de GPU do Chrome de teste: QA_GPU, escolhido em ./navegador.js
+   (auto | integrada | nvidia | swiftshader; `gpu` continua valendo).
 
    ATENÇÃO ao trocar: a string da GPU decide o tier de qualidade
    (js/gputier.js). Com swiftshader a regra /swiftshader/ dava `baixo`; com
@@ -35,20 +20,7 @@ const CHROME = [
    draw calls e as asserções de render. Por isso o harness FIXA o tier na URL
    (ver `query` no bootGame): o backend passa a ser detalhe de velocidade, não
    de comportamento. */
-function backendGpuAtivo() {
-  const escolha = (process.env.QA_GPU || 'auto').toLowerCase();
-  if (escolha === 'gpu') return true;
-  if (escolha === 'swiftshader' || escolha === 'sw') return false;
-  try {
-    return fs.readdirSync('/dev/dri').some(n => n.startsWith('renderD'));
-  } catch { return false; }
-}
-
-function backendArgs() {
-  return backendGpuAtivo()
-    ? ['--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu']
-    : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
-}
+let avisouPlaca = false;
 
 /* Acrescenta `tier=baixo` quando o teste não pediu tier nenhum. Mantém o
    preset que o swiftshader produzia, para a troca de backend não mexer no que
@@ -80,7 +52,7 @@ async function waitForServer(srv, port, bootToken, timeoutMs = 15000) {
     } catch (error) {
       lastError = error;
     }
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise(resolve => setTimeout(resolve, 25));
   }
   throw new Error(`servidor de QA não respondeu na porta ${port}: ${lastError || 'timeout'}`);
 }
@@ -169,16 +141,27 @@ async function bootGame({
   captureServerLog = false,
   // true = os carros do trânsito rodam na estrada (só no solo: `online: false`)
   transito = false,
+  /* false = perfil do Chrome FRIO também no cache de shader (ver
+     ./navegador.js). Arquivo que mede compilação já sobe frio sozinho. */
+  cacheGpu = true,
 }) {
   /* QA_PORTAS=12000 desloca as portas fixas deste processo: dá para rodar um
      arquivo enquanto a suíte completa roda os mesmos. Vale para quem lê a porta
      em `h.port`; arquivo que abre socket na constante dele falha ALTO. */
   const desloca = +process.env.QA_PORTAS || 0;
-  port += desloca;
+  /* PORTA DADA PELO SISTEMA: `port: 0`, ou QA_PORTA_LIVRE=1 (o runner liga
+     para o arquivo que só fala com o jogo por `h.port`). O servidor escuta na
+     0 e a porta real sai da linha "Servidor BR no ar em …" do log. Com proxy
+     (`serverPort`) a porta é do teste, e fica como está. */
+  const livre = !serverPort && (port === 0 || process.env.QA_PORTA_LIVRE === '1');
+  if (livre) port = 0;
+  else port += desloca;
   if (serverPort) serverPort += desloca;
   const puppeteer = require('puppeteer-core');
+  const tempos = {};
+  const t0 = Date.now();
   const rankFile = extraEnv.RANK_FILE || path.join(os.tmpdir(),
-    `fps-harness-rank-${process.pid}-${serverPort || port}-${Date.now()}.json`);
+    `fps-harness-rank-${process.pid}-${serverPort || port || 'livre'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`);
   const bootToken = randomUUID();
   const removeRankFile = !extraEnv.RANK_FILE;
   const srv = spawn(process.execPath, [path.join(__dirname, '..', '..', 'server.js')], {
@@ -186,24 +169,54 @@ async function bootGame({
     // modo por partida; os modos novos têm testes dedicados que setam a flag)
     env: { ...process.env, PORT: String(serverPort || port), WORLD_SEED: worldSeed,
       GAS_DEFAULT: 'classica', RANK_FILE: rankFile, QA_BOOT_TOKEN: bootToken, ...extraEnv },
-    stdio: captureServerLog ? ['ignore', 'pipe', 'pipe'] : 'ignore',
+    stdio: captureServerLog ? ['ignore', 'pipe', 'pipe'] : livre ? ['ignore', 'pipe', 'ignore'] : 'ignore',
   });
   let serverLog = '';
+  const portaDoLog = !livre ? null : new Promise((resolve, reject) => {
+    let visto = '';
+    const ler = d => {
+      visto += d;
+      const m = /Servidor BR no ar em http:\/\/localhost:(\d+)/.exec(visto);
+      if (m) { srv.stdout.off('data', ler); resolve(+m[1]); }
+      else if (visto.length > 1e5) visto = visto.slice(-2000);
+    };
+    srv.stdout.on('data', ler);
+    srv.once('exit', code => reject(new Error(`servidor de QA encerrou antes do boot (exit ${code})`)));
+  });
+  if (portaDoLog) portaDoLog.catch(() => {});   // lida no await abaixo; depois do prazo, não vira rejeição solta
   if (captureServerLog) {
     srv.stdout.on('data', d => { serverLog += d; });
     srv.stderr.on('data', d => { serverLog += d; }); // lido: pipe cheio trava o servidor
-  }
+  } else if (livre) srv.stdout.resume();   // só a linha da porta interessa; o resto escoa
+  const backend = Navegador.escolherBackend();
+  if (backend.caiu && !avisouPlaca) { avisouPlaca = true; console.error(`  [harness] QA_GPU=${backend.pedido} caiu para ${backend.nome}: ${backend.caiu}`); }
+  const perfil = Navegador.prepararPerfil(backend, {
+    frio: !cacheGpu || chromeArgs.some(a => /^--user-data-dir/.test(a)),
+  });   // null = o perfil temporário é do puppeteer, como sempre foi
   let browser = null;
   let closed = false;
+  /* O Chrome sobe JUNTO com o servidor: são independentes, e o lançamento
+     (~0,14 s) cabia inteiro dentro da espera pelo servidor (~0,8 s). */
+  const lancando = puppeteer.launch({
+    executablePath: CHROME,
+    headless: 'new',
+    protocolTimeout,
+    ...(perfil ? { userDataDir: perfil.dir } : {}),
+    ...(backend.env ? { env: { ...process.env, ...backend.env } } : {}),
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio',
+      '--window-size=800,600', ...backend.args, ...chromeArgs],
+  }).then(b => { browser = b; tempos.navegador = Date.now() - t0; return b; });
+  lancando.catch(() => {});   // a falha é lida no await abaixo; aqui só não vira rejeição solta
   try {
+    if (livre) {
+      let relogio;
+      port = await Promise.race([portaDoLog, new Promise((_, rej) => {
+        relogio = setTimeout(() => rej(new Error('servidor de QA não disse a porta em 15000 ms')), 15000);
+      })]).finally(() => clearTimeout(relogio));
+    }
     await waitForServer(srv, serverPort || port, bootToken);
-    browser = await puppeteer.launch({
-      executablePath: CHROME,
-      headless: 'new',
-      protocolTimeout,
-      args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio',
-        '--window-size=800,600', ...backendArgs(), ...chromeArgs],
-    });
+    tempos.servidor = Date.now() - t0;
+    await lancando;
     const page = await browser.newPage();
     // antes de tudo: runtime emulado, polyfill, o que o chamador precisar
     for (const src of initScripts) await page.evaluateOnNewDocument(src);
@@ -279,11 +292,13 @@ async function bootGame({
       await request.continue();
     });
   }
+  const tGoto = Date.now();
   await page.goto(`http://localhost:${port}/${comTierFixo(query)}`, {
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
   await page.waitForFunction('!!window.__game && !!window.__MP', { timeout: 90000 });
+  tempos.paginaAteJogo = Date.now() - tGoto;
     await page.evaluate((autoStartNaPagina, onlineNaPagina, transitoNaPagina) => {
       const G = window.__game, MP = window.__MP;
       // Loops manuais longos podem bloquear o heartbeat do socket. Em
@@ -358,8 +373,20 @@ async function bootGame({
      por ela (até 1 s); o `forceStart` não espera, e quem para o laço logo depois ficava sem
      morro: 17 dos 41 homens da guarnição "sem piso desenhado" (test/guarnicao-jogo). */
   if (autoStart) await page.waitForFunction('!window.__game.Structures.favela.desenho.falta', { timeout: 30000, polling: 30 });
+  tempos.total = Date.now() - t0;
+
+  /* A PLACA CONFERIDA. Pedir GPU e receber o SwiftShader (driver que não
+     abriu, placa ocupada) deixava a suíte 3 a 10 vezes mais lenta, calada. */
+  const placa = await page.evaluate(Navegador.PLACA_NA_PAGINA).catch(e => 'não lida: ' + e.message);
+  if (backend.gpu && /swiftshader|llvmpipe|software/i.test(placa)) {
+    const msg = `QA_GPU=${backend.pedido} (${backend.nome}) pediu placa de vídeo e o Chrome desenha em software: ${placa}`;
+    if (backend.pedido !== 'auto') throw new Error(msg);
+    if (!avisouPlaca) { avisouPlaca = true; console.error('  [harness] ' + msg); }
+  }
+  if (process.env.QA_TEMPOS) console.error(`  [harness] subida ${JSON.stringify({ ...tempos, porta: port, placa: backend.nome, cacheGpu: !!(perfil && perfil.semeado) })}`);
 
   return {
+    tempos, placa, backend: backend.nome, cacheGpu: !!(perfil && perfil.semeado),
     browser, page, srv, port, pageErrors, consoleErrors, requestFailures,
     serverLog: () => serverLog,
     play: (fn, ...args) => page.evaluate(fn, ...args),
@@ -381,14 +408,17 @@ async function bootGame({
       } finally {
         await stopServer(srv);
         if (removeRankFile) fs.rmSync(rankFile, { force: true });
+        try { Navegador.encerrarPerfil(perfil); } catch { /* perfil temporário: o SO limpa */ }
       }
       if (browserError) throw browserError;
     },
   };
   } catch (error) {
-    if (browser) await browser.close().catch(() => {});
+    const b = browser || await lancando.catch(() => null);
+    if (b) await b.close().catch(() => {});
     await stopServer(srv);
     if (removeRankFile) fs.rmSync(rankFile, { force: true });
+    try { Navegador.encerrarPerfil(perfil); } catch { /* idem */ }
     throw error;
   }
 }
