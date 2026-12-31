@@ -12,7 +12,7 @@
     "assets:report": "node scripts/asset-report.js",
     "stress": "node scripts/stress.js",
     "test:e2e": "python3 tests/city-destruction-e2e.py",
-    "lint": "node --disable-warning=ESLintPoorConcurrencyWarning node_modules/eslint/bin/eslint.js --cache --cache-location .lint-cache/ --cache-strategy content --concurrency auto server.js game.js js/ multiplayer-client.js br-game.js city-destruction-protocol.js city-destruction-client.js scripts/ test/ eslint.config.js",
+    "lint": "node --disable-warning=ESLintPoorConcurrencyWarning node_modules/eslint/bin/eslint.js --cache --cache-location .lint-cache/ --cache-strategy content --concurrency auto server.js game.js js/ multiplayer-client.js br-game.js city-destruction-protocol.js city-destruction-client.js scripts/ test/ eslint.config.js && node scripts/checar-deps-servidor.js",
     "lint:frio": "eslint --concurrency auto server.js game.js js/ multiplayer-client.js br-game.js city-destruction-protocol.js city-destruction-client.js scripts/ test/ eslint.config.js",
     "lint:podar": "eslint --prune-suppressions --concurrency auto server.js game.js js/ multiplayer-client.js br-game.js city-destruction-protocol.js city-destruction-client.js scripts/ test/ eslint.config.js",
     "analyze:dead": "knip",
@@ -28,7 +28,10 @@
     "vr:censo": "node scripts/vr-censo.js",
     "vr:controles": "node scripts/vr-controles.js",
     "vr:sessao": "node scripts/vr-sessao.js",
-    "test:vr": "node scripts/test-vr.js"
+    "test:vr": "node scripts/test-vr.js",
+    "test:perto": "node scripts/test-perto.js",
+    "test:falhas": "node scripts/run-tests.js --so-falhas",
+    "test:gpu": "node scripts/medir-gpu.js"
   },
   "engines": {
     "node": ">=18"
