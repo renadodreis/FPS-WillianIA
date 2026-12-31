@@ -746,7 +746,6 @@ describe('Jogabilidade (Chrome headless + tick manual)', { skip: !CHROME && 'Chr
       ov.style.display = '';
       window.__game.forceStart(); // já started: forceStart não repete
       // caminho real: despausar (matchStart -> setPaused(false))
-      window.__BR_debug ? null : null;
       // usa o mesmo caminho do jogo: lock mockado dispara setPaused(false)
       Object.defineProperty(document, 'pointerLockElement',
         { get: () => document.body, configurable: true });

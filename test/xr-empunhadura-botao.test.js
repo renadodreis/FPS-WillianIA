@@ -383,7 +383,7 @@ describe('segurar e guardar a arma, medido no headset',
        — coldrear NO MEIO da recarga — ficou inalcançável no jogo real.
        Mantido em `skip`, não apagado: se o coldre por clique voltar por
        outro caminho, este é o primeiro guarda a reativar. */
-    it.skip('CASO RUIM — guardar a arma NO MEIO da recarga não come munição', async () => {
+    it('CASO RUIM — guardar a arma NO MEIO da recarga não come munição', { skip: 'suspenso em 2026-08-30: a arma nunca mais holstera (cenário inalcançável no jogo)' }, async () => {
       const r = await h.play(async () => {
         window.__AR.cabeca(1.70);
         window.__AR.mao(0.25, 1.20, -0.25);
@@ -419,7 +419,7 @@ describe('segurar e guardar a arma, medido no headset',
 
     /* SUSPENSO EM 2026-08-30: mesma causa do caso acima — sem coldre
        alcançável, "arma guardada não mira" não tem mais cenário real. */
-    it.skip('CASO RUIM — guardada, a arma não mira nem que o gesto seja perfeito', async () => {
+    it('CASO RUIM — guardada, a arma não mira nem que o gesto seja perfeito', { skip: 'suspenso em 2026-08-30: sem coldre alcançável, não há cenário real' }, async () => {
       const r = await h.play(async () => {
         window.__AR.cabeca(1.70);
         window.__AR.mao(0.25, 1.20, -0.25);

@@ -57,7 +57,7 @@ test('falha ao abrir Chrome ainda encerra servidor e remove rank temporário', a
         {
           bootToken: 'token-unico',
           chromePath: '/chrome-de-teste',
-          port: 45678,
+          port: 25678,
           rankFile: temporaryRank,
           spawnImpl(command, args, options) {
             assert.equal(command, process.execPath);
@@ -67,7 +67,7 @@ test('falha ao abrir Chrome ainda encerra servidor e remove rank temporário', a
           },
           async waitForReady(child, port, token) {
             assert.equal(child, fakeChild);
-            assert.equal(port, 45678);
+            assert.equal(port, 25678);
             readyToken = token;
           },
           async launchBrowser() {

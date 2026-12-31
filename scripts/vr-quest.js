@@ -63,4 +63,4 @@ const linhas=[];lc=spawn('adb',['logcat','-T','1','-s','VrApi:V']);lc.stdout.on(
   const N=new Map(profile.nodes.map(n=>[n.id,n])),self=new Map(),pai=new Map();profile.samples.forEach((s,i)=>self.set(s,(self.get(s)||0)+profile.timeDeltas[i]/1000));for(const n of profile.nodes)for(const k of n.children||[])pai.set(k,n.id);
   const nome=n=>n.callFrame.functionName+' '+n.callFrame.url.split('/').pop().slice(0,28)+':'+(n.callFrame.lineNumber+1),P={},T={};for(const [id,ms] of self){const m0=nome(N.get(id));P[m0]=(P[m0]||0)+ms;const v=new Set();for(let k=id;k;k=pai.get(k)){const m=nome(N.get(k));if(!v.has(m)){v.add(m);T[m]=(T[m]||0)+ms}}}
   const top=(o,k)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,k).map(([n,m])=>(m/q).toFixed(2).padStart(6)+' '+n).join('\n');console.log('== PROCESSADOR (canhao), ms por quadro, PROPRIO\n'+top(P,22)+'\n== TOTAL\n'+top(T,45))}
- await fim(0)})().catch(e=>{console.log('ERRO',e.message);fim(1)});
+ await fim(0)})().catch(e=>{console.log('ERRO',e.message);void fim(1)});

@@ -1735,7 +1735,7 @@ export function createOrientationGate(deps) {
     onBlock();
     /* sem gesto aqui: o pedido vai falhar na maioria dos navegadores, e é
        justamente a falha que revela o botão de escape */
-    attempt(false);
+    void attempt(false);
   }
 
   const btn = doc.getElementById(GATE_IDS.play);

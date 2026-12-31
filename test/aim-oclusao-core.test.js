@@ -47,7 +47,7 @@ function malha(pai, tris, { mat = { type: 'MeshStandardMaterial' }, matriz = trs
   const m = Object.assign({ isMesh: true, isSkinnedMesh: skin, visible: true, parent: null, children: [], material: mat,
     geometry: { attributes: { position: { array, itemSize: 3, count: array.length / 3 } }, index: null },
     matrixWorld: { elements: matriz } }, extra);
-  pai.add ? pai.add(m) : (m.parent = pai, pai.children.push(m));
+  if (pai.add) pai.add(m); else { m.parent = pai; pai.children.push(m); }
   return m;
 }
 function instancias(pai, tris, mats, extra = {}) {

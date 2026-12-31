@@ -330,7 +330,7 @@ describe('giro artificial desligável (runtime emulado IWER)',
        nunca mais fica true — a suspensão de giro em game.js:3850 continua
        escrita, mas não há mais controle que a exercite. Reabilitar quando o
        radial ganhar outro caminho (docs/vr/progresso.md, próxima prioridade). */
-    it.skip('o radial continua suspendendo o giro — com o giro LIGADO de volta', async () => {
+    it('o radial continua suspendendo o giro — com o giro LIGADO de volta', { skip: 'suspenso em 2026-08-29: o gatilho esquerdo virou ADS e nenhum controle abre o radial' }, async () => {
       /* Com o giro desligado este caso passaria por acidente (não há giro para
          suspender): o modo tem de voltar para `suave` antes. */
       await h.play(p => window.__GD.preferir(p), { modo: 'suave', velocidade: 180 });

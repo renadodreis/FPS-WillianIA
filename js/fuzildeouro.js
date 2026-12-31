@@ -60,7 +60,7 @@ export function criarFuzilDeOuro({ arma, scene, SFX = {}, farol = () => {}, ganh
     if (malha) return malha;
     const P = pecas(); if (!P.length) return null;
     return noSeed(() => {
-      const g = mergeGeometries(P.map(m => { const c = m.geometry.clone(), q = peles.get(m.geometry); if (q) c.attributes.color.array.set(q.fabrica.color), c.attributes.aAcab.array.set(q.fabrica.aAcab); return c; })), o = emOuro(g);
+      const g = mergeGeometries(P.map(m => { const c = m.geometry.clone(), q = peles.get(m.geometry); if (q) { c.attributes.color.array.set(q.fabrica.color); c.attributes.aAcab.array.set(q.fabrica.aAcab); } return c; })), o = emOuro(g);
       o.color.forEach((v, i) => { g.attributes.color.array[i] = v * NO_CHAO[i % 3]; }); g.attributes.aAcab.array.set(o.aAcab); g.translate(0, 0, -0.02);
       malha = new THREE.Mesh(g, P[0].material); malha.name = 'fuzilDeOuro'; malha.visible = false; malha.scale.setScalar(ESCALA); malha.rotation.set(0, 0, 0.3, 'YXZ');
       scene.add(malha);
