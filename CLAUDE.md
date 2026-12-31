@@ -492,6 +492,10 @@ escrita pelo validador — quem constrói não edita).
 - **O racha** (`js/racha.js`, só no solo): quem corre contra o jogador é um carro do trânsito com `c.racha` (faixa,
   velocidade e aderência no lugar das do trânsito); a física é a mesma. Ele não some da lista enquanto corre, e o ritmo sai da
   máxima do carro do JOGADOR: vitória sobe o nível, derrota desce. A chegada se mede pela pista, não em linha reta (`test/racha`).
+- **Manobras** (`js/manobras.js`, só no solo): derrapagem, salto e passar rente em carro que anda pagam pontos e enchem o
+  impulso do tanque. Os limites saem de uma volta de verdade a 80 km/h, que não pode dar nenhuma (`test/manobras`).
+- **Evento para quem dirige nasce à FRENTE** (`aFrente`, js/eventos.js): 10 de 18 comboios nasciam para trás, avisavam e
+  sumiam. Lugar novo de evento passa por ele, e o que já ficou para trás não fala.
 - **Relógio novo da estrada aparece nas três telas** (racha, ovos, lanche): no computador é o `.invItem`; no celular o
   `#inv` era escondido inteiro e ninguém via nenhum dos três, e hoje mostra um só, o mais urgente, debaixo da vida
   (`test/hud-cruz-livre` acende todos); no headset é o `relogio` do pulso, ou a fala, para quem está ao volante.

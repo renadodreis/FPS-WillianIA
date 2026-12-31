@@ -72,6 +72,7 @@ import { createAnimals } from './js/animals.js';
 import { criarBuzina } from './js/buzina.js';
 import { criarTransito } from './js/transito.js';
 import { criarRacha } from './js/racha.js';
+import { criarManobras } from './js/manobras.js';
 import { criarMapaDaPista, naBorda } from './js/mapadapista.js';
 import { criarGuincho } from './js/guincho.js';
 import { criarLampadasVivas } from './js/luzassada.js';
@@ -2695,7 +2696,7 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
   ocupados: () => (window.__BR_active || !Transito ? window.__BR_takenCars : Transito.ocupados),
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
-let quadrosDeJogo = 0, Lampadas = null, Transito = null, Racha = null, Guincho = null;   // Transito: os carros da estrada (só solo), no fim do init
+let quadrosDeJogo = 0, Lampadas = null, Transito = null, Racha = null, Guincho = null, Manobras = null;   // Transito: os carros da estrada (só solo), no fim do init
 function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || vrAVista); if (g) prewarm.schedule(g); }
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
@@ -5413,7 +5414,7 @@ function tick(forceDt) {
   shootUpdate(dt, t);
   Transito.update(dt, t); Racha.update(dt, t); Guincho.update(dt); Lampadas.update(olhoMundo.position.x, olhoMundo.position.z);
   stepPhysics(dt, intendedDt);
-  Car.update(dt, t);
+  Car.update(dt, t); Manobras.update(dt);
   Atropelar.update(dt);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
   if (!(++quadrosDeJogo % 12)) {   // modelo que chegou depois do menu: uma fatia a cada 0,2 s
@@ -5957,7 +5958,7 @@ function resetarPartida() {
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar(); Civis.recomecar(); Patrulha.recomecar(); Procurado.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
   GuardasDaTorre.recomecar();
-  Atropelar.recomecar(); Racha.recomecar(); Transito.recomecar(); Guincho.recomecar();
+  Atropelar.recomecar(); Racha.recomecar(); Manobras.recomecar(); Transito.recomecar(); Guincho.recomecar();
   if (Posto) Posto.recomecar();
   if (Oficina) Oficina.recomecar();
   if (Lanchonete) Lanchonete.recomecar();
@@ -6493,6 +6494,7 @@ assustaCivis = Civis.explodiu;
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
     pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
+  Manobras = criarManobras({ Car, player, state, comboio: () => (Eventos ? Eventos.cena.carros : []), addScore: p => addScore(p, false), avisar: centerMsg, solo: soloSemSala, som: () => SFX.pickup() });
   Guincho = criarGuincho({ Car, Heli, Veiculos, player, vagas: () => __inicio, visto, solo: soloSemSala });
 }
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
@@ -6570,7 +6572,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Racha, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Racha, Manobras, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
