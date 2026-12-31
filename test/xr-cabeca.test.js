@@ -341,7 +341,7 @@ describe('A6 · queda livre, paraquedas e espectador em sessão imersiva',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h, bot;
     before(async () => {
-      h = await bootEmVR(bootGame, { port: 3622 });
+      h = await bootEmVR(bootGame, { port: 3622, extraEnv: { COUNTDOWN_S: '1' } });
       bot = await startBRMatch(h, { hostCode: 'QUEDALIVRE' });
     });
     after(async () => { if (bot) bot.close(); if (h) await h.close(); });

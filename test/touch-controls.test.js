@@ -1704,7 +1704,7 @@ describe('Controles de toque — chat do BR no celular',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h, bot;
     before(async () => {
-      h = await bootGame({ port: PORT_BR, query: '?mobile=1', viewport: PHONE_VIEWPORT });
+      h = await bootGame({ port: PORT_BR, query: '?mobile=1', viewport: PHONE_VIEWPORT, extraEnv: { COUNTDOWN_S: '1' } });
       await h.play(installPointerHelpers);
       bot = await startBRMatch(h);
     });
