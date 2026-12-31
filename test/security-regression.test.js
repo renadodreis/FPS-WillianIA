@@ -8,90 +8,11 @@
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { spawn } = require('node:child_process');
-const os = require('node:os');
 const path = require('node:path');
 const { io } = require('socket.io-client');
 
-const SERVER = path.join(__dirname, '..', 'server.js');
-/* PORT=0: o sistema escolhe uma porta livre e o servidor a anuncia no log.
-   A faixa fixa antiga (33000+) caía dentro da faixa efêmera do Linux
-   (32768–60999): uma conexão de saída qualquer ocupava a porta escolhida e
-   o boot morria com EADDRINUSE — "regressão real" que era colisão. */
-let nServidor = 0;
-
-function spawnServer(env = {}) {
-  const rankFile = env.RANK_FILE || path.join(os.tmpdir(),
-    `fps-sec-rank-${process.pid}-${nServidor++}-${Date.now()}.json`);
-  const removeRankFile = !env.RANK_FILE;
-  const proc = spawn(process.execPath, [SERVER], {
-    env: {
-      ...process.env, PORT: '0', HOST_CODE: 'QA123',
-      COUNTDOWN_S: '1', NEXT_IN_S: '60', GAS_DEFAULT: 'classica',
-      RANK_FILE: rankFile, ...env,
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  return new Promise((res, rej) => {
-    const to = setTimeout(() => rej(new Error('servidor não subiu')), 5000);
-    let saida = '', subiu = false;
-    proc.stdout.on('data', d => {
-      if (subiu) return;                       // o resto do log não interessa (o pipe segue lido)
-      saida += d;
-      const m = /Servidor BR no ar em http:\/\/localhost:(\d+)/.exec(saida);
-      if (m) {
-        subiu = true;
-        clearTimeout(to);
-        res({
-          port: Number(m[1]), proc,
-          stop: () => new Promise(resolve => {
-            const done = () => { if (removeRankFile) fs.rmSync(rankFile, { force: true }); resolve(); };
-            if (proc.exitCode !== null) return done();
-            proc.once('exit', done);
-            proc.kill();
-          }),
-        });
-      }
-    });
-    /* o stderr do servidor é LIDO (pipe cheio trava o processo) e vai junto
-       na falha: "morreu cedo, código 1" sozinho não diz se foi porta ocupada
-       ou exceção no boot — já custou triagem às cegas */
-    let stderrFim = '';
-    proc.stderr.on('data', d => { stderrFim = (stderrFim + d).slice(-1500); });
-    proc.on('exit', c => rej(new Error('servidor morreu cedo, código ' + c + (stderrFim ? '\n' + stderrFim : ''))));
-  });
-}
-
-const connect = port => {
-  const s = io(`http://localhost:${port}`, { transports: ['websocket'], reconnection: false });
-  return new Promise((res, rej) => {
-    const to = setTimeout(() => rej(new Error('sem init')), 4000);
-    s.once('init', init => { clearTimeout(to); res({ s, init }); });
-  });
-};
-const once = (sock, ev) => new Promise(res => sock.once(ev, res));
-const ack = (sock, ev, data) => new Promise((res, rej) =>
-  sock.timeout(3000).emit(ev, data, (err, d) => (err ? rej(err) : res(d))));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-const collect = (sock, ev) => { const arr = []; sock.on(ev, d => arr.push(d)); return arr; };
-
-async function playing(t, n, env = {}) {
-  const srv = await spawnServer(env);
-  t.after(() => srv.stop());
-  const clients = [];
-  for (let i = 0; i < n; i++) {
-    const c = await connect(srv.port);
-    c.s.emit('hello', { nick: 'QA' + i });
-    clients.push(c);
-    t.after(() => c.s.close());
-  }
-  const started = clients.map(c => once(c.s, 'matchStart'));
-  await ack(clients[0].s, 'claimHost', { code: 'QA123' });
-  clients[0].s.emit('requestStart');
-  const ms = await Promise.all(started);
-  return { srv, clients, plan: ms[0].plan };
-}
+/* o preparo (servidor por caso, jogadores, partida) mora em test/helpers/servidor-socket.js */
+const { spawnServer, connect, once, ack, sleep, collect, playing } = require('./helpers/servidor-socket.js');
 
 /* =============== teto de conexões por IP =============== */
 describe('Conexões — teto por IP', () => {
