@@ -23,7 +23,9 @@ const { CHROME, bootGame } = require('./helpers/harness');
 describe('BR — reconexão na janela sem br-game.js',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     it('adota o init novo: o id acompanha o socket e o anfitrião consegue iniciar', async () => {
-      let h;
+      let h, soltar;
+      // porteira: o br-game.js sai quando a adoção estiver provada (30 s de teto)
+      const porteira = new Promise(r => { soltar = r; });
       try {
         h = await bootGame({
           port: 3296,
@@ -31,7 +33,7 @@ describe('BR — reconexão na janela sem br-game.js',
           query: '?host=QUEDALIVRE',
           extraEnv: { COUNTDOWN_S: '30', NEXT_IN_S: '300' },
           // segura o cliente BR: é a janela em que ninguém escutava `init`
-          delayRequests: [{ fragment: '/br-game.js', ms: 30000 }],
+          delayRequests: [{ fragment: '/br-game.js', ms: 30000, ate: porteira }],
         });
         await h.page.waitForFunction(
           'window.__MP && window.__MP.socket && window.__MP.socket.connected',
@@ -67,6 +69,7 @@ describe('BR — reconexão na janela sem br-game.js',
           'pré-condição inválida: br-game bootou antes de a reconexão ser julgada');
         assert.equal(janela.ok, true,
           'INIT.id ficou órfão do socket: o init da reconexão não foi adotado');
+        soltar();
 
         // com o cliente BR no ar, o anfitrião tem de se reconhecer
         await h.page.waitForFunction(
@@ -88,6 +91,7 @@ describe('BR — reconexão na janela sem br-game.js',
         assert.deepEqual(estado.botao, { travado: false, texto: '▶ COMEÇAR PARTIDA' },
           'o anfitrião reconectado não consegue iniciar a partida');
       } finally {
+        soltar();
         if (h) await h.close();
       }
     });
