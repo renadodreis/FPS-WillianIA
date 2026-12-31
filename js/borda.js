@@ -62,6 +62,21 @@ export const LIMITE = 0.49;
 export const AVISO_DA_BORDA = 'LIMITE DO MAPA — a área de jogo acaba aqui';
 const PERTO = 90, INTERVALO = 6, FAIXA = { de: 0.25, ate: 0.85, passo: 1.25, traco: 2.5, sobe: 0.07 };
 
+/* A BORDA SEGURA O CARRO. A pé e no helicóptero o limite já existia; dirigindo, não: o carro saía pela beira do relevo
+   e caía 141 m por baixo do mapa, com o jogador dentro. Freia aos poucos (a velocidade para FORA cabe no que falta até o
+   limite), sem parede: parar de uma vez contaria batida. Uma vez por passo da física, para qualquer corpo da frota */
+export const BORDA_DO_CARRO = Object.freeze({ ANTES_M: 2.5, FREIO: 14 });
+export function segurarNaBorda(corpo, lado) {
+  const p = corpo.position, v = corpo.velocity, lim = lado * LIMITE - BORDA_DO_CARRO.ANTES_M;
+  for (const e of ['x', 'z']) {
+    const s = Math.sign(p[e]), falta = lim - Math.abs(p[e]);
+    if (falta > 80) continue;
+    const pode = Math.sqrt(2 * BORDA_DO_CARRO.FREIO * Math.max(0, falta));
+    if (v[e] * s > pode) v[e] = s * pode;
+    if (falta < 0) p[e] = s * lim;
+  }
+}
+
 /* a faixa dos quatro lados, colada no relevo (heightAt é a altura exata da malha desenhada) */
 export function faixaDaBorda(THREE, { lado, segs, heightAt }) {
   const lim = lado * LIMITE, pos = [], cor = [], idx = [];
@@ -99,10 +114,10 @@ const ateABorda = (p, lado) => lado * LIMITE - Math.max(Math.abs(p.x), Math.abs(
 export function criarAvisoDaBorda({ lado, faixa = null }) {
   let ultimo = -Infinity;
   return {
-    update(p, agora) {
+    update(p, agora, folga = 0.05) {
       const d = ateABorda(p, lado);
       if (faixa) faixa.visible = d < PERTO;
-      if (d > 0.05 || agora - ultimo < INTERVALO) return false;
+      if (d > folga || agora - ultimo < INTERVALO) return false;
       ultimo = agora;
       return true;
     },

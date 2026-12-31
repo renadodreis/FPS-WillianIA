@@ -487,6 +487,8 @@ escrita pelo validador — quem constrói não edita).
   headset, o de recarregar (lá o gatilho acelera). Lê-se ANTES do `shootUpdate`, que consome o clique. Quem
   sai do caminho sai para o LADO da frente do carro, também com ele parado. Online vai dentro do `state`
   (`buz`), e o servidor só repassa de quem ele sabe que dirige (`test/buzina`).
+- **A borda do mapa segura o carro** (`segurarNaBorda`, js/borda.js, no `postStep`): só a pé e no helicóptero havia limite, e o carro
+  caía até 319 m por baixo do mapa com o jogador dentro. Freia a velocidade para fora, sem parede: parede contaria batida (`test/borda-carro`).
 - **O trânsito da estrada são os carros das paradas** (`js/transito.js`, só no solo): saem da vaga e voltam para
   ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da
   frota é a identidade no protocolo). "Ninguém vê" se mede com três retas ACIMA do teto: pelo meio, a lataria do

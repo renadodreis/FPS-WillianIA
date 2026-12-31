@@ -26,7 +26,7 @@ import { createOclusao } from './js/oclusao.js';
 import { clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, chaseCamPos, chaseLook } from './js/utils.js';
 import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes, pintarTerreiros } from './js/biomes.js';
-import { continuarRelevo, faixaDaBorda, criarAvisoDaBorda, AVISO_DA_BORDA } from './js/borda.js';
+import { continuarRelevo, faixaDaBorda, criarAvisoDaBorda, AVISO_DA_BORDA, BORDA_DO_CARRO, segurarNaBorda } from './js/borda.js';
 import * as Climate from './js/climate.js';
 import { createCover, plantaDoTelhado } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
@@ -3901,6 +3901,7 @@ const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, pl
 
 const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
   surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), nivelDaAgua: WATER_LEVEL, avisar: (msg, ms) => centerMsg(msg, ms) });
+world.addEventListener('postStep', () => { for (const v of Car.vehicles) segurarNaBorda(v.chassisBody, CFG.WORLD_SIZE); });
 
 const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');
 const Heli = createHeli({ CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos, isMobile: __mobile,
@@ -4115,6 +4116,7 @@ function carCameraUpdate(dt) {
   // enquanto dirige, o "player" acompanha o veículo (recentra a grama etc.)
   if (state.driving) {
     player.pos.copy(Car.group.position);
+    if (AvisoBorda.update(player.pos, state.gameTime, BORDA_DO_CARRO.ANTES_M + 1.5)) centerMsg(AVISO_DA_BORDA, 2200);
     player.pos.y = heightAt(player.pos.x, player.pos.z);
     player.vel.set(0, 0, 0);
   }
