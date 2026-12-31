@@ -900,6 +900,10 @@ mexer no repositório de outra pessoa — só com pedido explícito.
   Teste novo que só LÊ a cena no boot padrão entra lá; o que muda o mundo, não.
   `test/paridade-semente/` (paredes e obstáculos, cliente × Node, uma subida
   por semente, com a armadilha do `Math.random` das paredes em todas).
+  Blocos do mesmo arquivo que dividem uma sessão começam por um `limpar` que
+  devolve o estado e CONFERE; achou sujeira, o bloco seguinte sobe outra
+  sessão (`test/xr-controle-anda.test.js`): um defeito que derruba o quadro
+  num bloco não pode cancelar os outros.
 - **Vários arquivos à mão:** SEMPRE `--test-concurrency=1` — testes de browser usam
   portas fixas por arquivo que colidem em paralelo. (Testes de socket usam portas
   altas 21000+/23000+/26000+ — ou `PORT=0`, com a porta lida do log "Servidor BR

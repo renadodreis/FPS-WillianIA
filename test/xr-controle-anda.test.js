@@ -55,10 +55,91 @@ async function andouCom(comandos, ms) {
   return d;
 }
 
-describe('controles de VR no runtime emulado (IWER)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* ---------- UMA sessão de VR para os seis primeiros blocos ----------
+   Eles subiam a MESMA sessão (bootEmVR padrão), uma por bloco, em PORT a
+   PORT + 5: 13 a 27 s cada uma com a máquina cheia. Agora sobe uma, e cada
+   bloco começa por `limpar`, que devolve o que um bloco deixa para o outro e
+   CONFERE (se algo não voltou, o bloco seguinte ganha uma sessão nova):
+   controles soltos, giro artificial zerado e com as preferências do boot (o
+   `preferir` grava no localStorage, e cada porta era uma origem com o seu), cabeça e controles na pose do boot, jogador no lugar do boot e
+   parado, vivo e com o relógio do jogo andando (timeScale 1), arma e pente
+   do boot, vinheta aberta e sem piscada, painel fechado.
+   O remapeamento (o último bloco) pede outro initScripts e segue com a sua.
+   XR_ANDA_ORDEM=3,1,2 muda a ordem (1 a 6); XR_ANDA_SO=4 roda só esses. */
+const BLOCOS = [];
+const bloco = (nome, corpo) => BLOCOS.push({ nome, corpo });
+let subida = null, sessaoH = null, subidas = 0;
+const subir = () => (async () => {
+  subidas++;
+  sessaoH = await bootEmVR(bootGame, { port: PORT });
+  await sessaoH.play(() => {
+    const G = window.__game, MP = window.__MP, d = window.__xrEmulado;
+    const pose = o => ({ p: o.position.toArray ? o.position.toArray() : [o.position.x, o.position.y, o.position.z],
+      q: [o.quaternion.x, o.quaternion.y, o.quaternion.z, o.quaternion.w] });
+    window.__boot = {
+      pos: [MP.player.pos.x, MP.player.pos.y, MP.player.pos.z],
+      prefs: G.XR.giro.prefs, arma: G.gunIndex,
+      armas: G.arsenal.map(a => ({ auto: a.auto, mag: a.mag })),
+      cabeca: pose(d), esq: pose(d.controllers.left), dir: pose(d.controllers.right),
+    };
+  });
+  return sessaoH;
+})();
+async function sessao() {
+  if (!subida) return (subida = subir());
+  const h = await subida;
+  const r = await h.play(async () => {
+    const G = window.__game, MP = window.__MP, A = window.__A, d = window.__xrEmulado, B = window.__boot;
+    const volta = (o, b) => { o.position.set(...b.p); o.quaternion.set(...b.q); };
+    A.solta();
+    if (G.XRUI && G.XRUI.aberto && G.XRUI.fechar) G.XRUI.fechar();
+    volta(d, B.cabeca); volta(d.controllers.left, B.esq); volta(d.controllers.right, B.dir);
+    G.XR.giro.preferir(B.prefs); G.XR.giro.zerar();
+    if (G.gunIndex !== B.arma) G.switchWeapon(B.arma);
+    G.arsenal.forEach((a, i) => { a.auto = B.armas[i].auto; a.mag = B.armas[i].mag; a.reloading = false; });
+    MP.player.pos.set(...B.pos); MP.player.vel.set(0, 0, 0);
+    /* o que o QA.reset do harness devolve (sem o tick: dentro da sessão quem
+       chama o quadro é ela): um bloco que leva dano ou morre deixa a câmera
+       lenta da morte (timeScale 0,35) e o relógio do jogo quase parado */
+    MP.player.dead = false; MP.player.health = MP.player.maxHealth; MP.setTimeScale(1);
+    const C = G.XR.conforto, t = performance.now(), gt0 = G.state.gameTime;
+    /* devolver o jogador ao lugar do boot é um salto de cenário, e o salto PISCA
+       (js/xr/xrcomfort.js, `piscar(n)`): espera a piscada acabar pelo fato */
+    while (performance.now() - t < 15000 && (C.tunel >= 0.05 || C.piscando > 0)) {
+      MP.player.vel.set(0, 0, 0); await A.espera(50);
+    }
+    await A.espera(200);
+    return {
+      yaw: G.XR.giro.yaw, prefs: G.XR.giro.prefs, boot: B.prefs, arma: G.gunIndex, armaBoot: B.arma,
+      relogio: (G.state.gameTime - gt0) / ((performance.now() - t) / 1000),
+      tunel: C.tunel, piscando: C.piscando, aberto: !!(G.XRUI && G.XRUI.aberto),
+      longe: Math.hypot(MP.player.pos.x - B.pos[0], MP.player.pos.z - B.pos[2]),
+      presenting: G.XR.presenting,
+    };
+  });
+  const sujo = [
+    r.presenting !== true && 'a sessão de VR acabou',
+    !(Math.abs(r.yaw) < 1e-9) && `giro artificial em ${r.yaw} rad`,
+    JSON.stringify(r.prefs) !== JSON.stringify(r.boot) && 'preferências do giro diferentes das do boot',
+    r.arma !== r.armaBoot && `arma ${r.arma}, não a ${r.armaBoot} do boot`,
+    !(r.relogio > 0.2) && `relógio do jogo a ${r.relogio.toFixed(3)} do da parede`,
+    !(r.tunel < 0.05 && r.piscando === 0) && `vinheta ${r.tunel}, piscada ${r.piscando}`,
+    r.aberto && 'painel aberto',
+    !(r.longe < 0.3) && `jogador a ${r.longe.toFixed(2)} m do lugar do boot`,
+  ].filter(Boolean);
+  if (!sujo.length) return h;
+  /* ESTADO SUJO NÃO PASSA ADIANTE. Quem o deixou já reprovou ou deixou uma
+     sessão que não volta (um defeito que derruba o quadro, por exemplo): o
+     bloco seguinte ganha uma sessão nova, como tinha quando cada bloco subia a
+     sua, e continua dizendo qual contrato ELE quebra. */
+  console.log(`[xr-controle-anda] sessão suja depois do bloco anterior (${sujo.join('; ')}): nova subida`);
+  await h.close();
+  return (subida = subir());
+}
+
+bloco('controles de VR no runtime emulado (IWER)', () => {
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT }); });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = await sessao(); });
 
   it('a sessão entrega DOIS controles Touch, com o perfil do Quest', async () => {
     /* ESPERA PELA CONDIÇÃO, NÃO POR TEMPO. `bootEmVR` devolve assim que
@@ -282,10 +363,9 @@ describe('controles de VR no runtime emulado (IWER)', { skip: !CHROME && 'Chrome
   });
 });
 
-describe('gatilho de VR atira (IWER)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+bloco('gatilho de VR atira (IWER)', () => {
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT + 1 }); });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = await sessao(); });
 
   /* Segura o gatilho por `ms` com a arma forçada a automática ou semi e conta
      quanto saiu do pente. Semi-automática é OUTRO caminho de código:
@@ -343,10 +423,9 @@ describe('gatilho de VR atira (IWER)', { skip: !CHROME && 'Chrome não encontrad
   });
 });
 
-describe('o limite do emulado — medido, não suposto', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+bloco('o limite do emulado — medido, não suposto', () => {
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT + 2 }); });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = await sessao(); });
 
   it('no IWER `inputSources` É um Array; no navegador nativo NÃO é', async () => {
     /* MEDIÇÃO, não leitura de código: o IWER declara
@@ -377,15 +456,14 @@ describe('o limite do emulado — medido, não suposto', { skip: !CHROME && 'Chr
   });
 });
 
-describe('em VR a MÃO mira, não a cabeça', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+bloco('em VR a MÃO mira, não a cabeça', () => {
   /* O relato foi "a minha cabeça está movendo a mira da arma, ou seja, pra eu
      mirar no inimigo, movo a cabeça". Vinha de a arma ser filha da CÂMERA e de
      `fire()` usar `camera.getWorldDirection` — desenho de FPS de mouse levado
      pra VR sem revisão. A recomendação da Meta é ancorar a ação de entrada no
      controle: em VR a cabeça olha, a mão mira. */
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT + 3 }); });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = await sessao(); });
 
   const angulo = (a, b) => {
     const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -453,15 +531,14 @@ describe('em VR a MÃO mira, não a cabeça', { skip: !CHROME && 'Chrome não en
   });
 });
 
-describe('conforto: vinheta de túnel e piscada no giro', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+bloco('conforto: vinheta de túnel e piscada no giro', () => {
   /* Enjoo em VR é conflito sensorial: o olho vê movimento que o ouvido interno
      não sente. A recomendação da Meta para locomoção é reduzir o fluxo óptico
      PERIFÉRICO durante o movimento, porque é a periferia da retina que alimenta
      a sensação de auto-movimento. E o passo de giro instantâneo, sem piscada,
      lê como "a tela girou sozinha" — que foi o relato. */
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT + 4 }); });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = await sessao(); });
 
   it('parado, a visão fica INTEIRA — a vinheta não cobra preço à toa', async () => {
     const r = await h.play(async () => {
@@ -525,7 +602,7 @@ describe('conforto: vinheta de túnel e piscada no giro', { skip: !CHROME && 'Ch
   });
 });
 
-describe('a entrada de VR chega em quem escuta TECLADO', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+bloco('a entrada de VR chega em quem escuta TECLADO', () => {
   /* Metade do jogo não lê `keys[]`: lê EVENTO de teclado. Em br-game.js um
      `addEventListener('keydown')` trata sozinho o pulo da nave, o paraquedas, o
      BAÚ (`KeyE` → tryOpenCrate) e cinco das oito armas. A entrada do headset
@@ -533,8 +610,7 @@ describe('a entrada de VR chega em quem escuta TECLADO', { skip: !CHROME && 'Chr
      o jogador caía da nave sem poder pular e olhava para um baú que não abria.
      Era o "não consigo pegar o carro, abrir os baús". */
   let h;
-  before(async () => { h = await bootEmVR(bootGame, { port: PORT + 5 }); });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = await sessao(); });
 
   /* Grava os eventos de teclado que a janela recebe enquanto o botão é apertado. */
   const espiar = async (mao, botao) => {
@@ -608,6 +684,18 @@ describe('a entrada de VR chega em quem escuta TECLADO', { skip: !CHROME && 'Chr
       `o arsenal tem ${r.total} armas, ${r.destravadas} destravadas, e o ciclo do headset ` +
       `alcançou ${r.alcancadas}: com três, cinco armas do BR ficam inacessíveis em VR`);
   });
+});
+
+const numeros = v => (process.env[v] || '').split(',').map(x => +x.trim()).filter(Boolean);
+describe('uma sessão de VR, seis blocos', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+  after(async () => {
+    console.log(`[xr-controle-anda] ${subidas} subida(s) de VR para os blocos`);
+    if (sessaoH) await sessaoH.close();
+  });
+  const pedida = numeros('XR_ANDA_ORDEM'), so = numeros('XR_ANDA_SO');
+  for (const n of [...pedida, ...so]) if (!BLOCOS[n - 1]) throw new Error(`não há bloco ${n} (1 a ${BLOCOS.length})`);
+  const ordem = [...new Set([...pedida, ...BLOCOS.map((_, i) => i + 1)])].filter(n => !so.length || so.includes(n));
+  for (const n of ordem) describe(BLOCOS[n - 1].nome, BLOCOS[n - 1].corpo);
 });
 
 describe('remapear tecla no PC não desliga o controle de VR', { skip: !CHROME && 'Chrome não encontrado' }, () => {
