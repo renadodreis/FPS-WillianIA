@@ -492,6 +492,10 @@ escrita pelo validador — quem constrói não edita).
 - **Veículo destruído volta à vaga no solo** (`js/guincho.js`): carro que explodiu ou afogou, e o helicóptero, depois de
   2,5 min e só longe e fora da vista. Quem muda a pose de um carro de uma vez copia também a `previous*` e a
   `interpolated*` do corpo, senão ele atravessa o mapa num quadro. Online a frota é do servidor: não volta.
+  **`Car.atual` é o ÚLTIMO carro dirigido, nunca null**, também a pé: "quem está ao volante" é `state.driving && Car.atual`.
+  Lido como o primeiro, o afogado de quem nadou embora ficava no lago para sempre (`test/guincho`).
+- **O `recomecar` de quem desenha na tela apaga ele mesmo** (relógio, placar): no VOLTAR AO MENU o quadro não roda, e
+  esperar o `update` seguinte deixava os ovos de antes na tela do menu e da sala (`test/frete`).
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).
