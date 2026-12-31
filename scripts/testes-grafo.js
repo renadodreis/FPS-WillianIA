@@ -143,7 +143,9 @@ function classificar(arquivo) {
   let portaLivre = false;
   if (tipo === 'navegador') {
     /* o que fala pela porta que o harness devolve não conta contra */
-    const limpa = s => s.replace(/serverPort\s*:\s*\w+\.port\b/g, '').replace(/\$\{\s*\w+\.port\s*\}/g, '');
+    const limpa = s => s.replace(/serverPort\s*:\s*\w+\.port\b/g, '')
+      .replace(/(?:https?:\/\/)?(?:localhost|127\.0\.0\.1):\$\{\s*\w+\.port\s*\}/g, '')
+      .replace(/\$\{\s*\w+\.port\s*\}/g, '');
     const proprio = [arquivo, ...helpers.filter(h => !/helpers\/(harness|navegador|iwer)\.js$/.test(h))];
     portaLivre = !proprio.some(a => PORTA_PROPRIA.test(limpa(fonte(a))));
   }
