@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
+import { silhueta } from './carroprovisorio.js';
 import { TANQUE } from './veiculo-vida.js';
 import { pecaDe } from './pecas.js';
 import { pularEscondido } from './matrizes.js';
@@ -137,12 +138,13 @@ export function createCar(deps) {
   // Visual barato enquanto o GLB chega (e fallback se houver erro de rede).
   // ATENÇÃO: o material nasce AQUI, um por chamada — nunca é compartilhado
   // entre veículos. É o que autoriza `dropPlaceholder` a dar baixa nele.
-  function buildPlaceholder(half, color) {
+  function buildPlaceholder(cfg, color) {
     const group = new THREE.Group();
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(half[0] * 2, half[1] * 2, half[2] * 2),
-      csmMat(new THREE.MeshStandardMaterial({ color, metalness: 0.35, roughness: 0.5 })),
+      new THREE.BoxGeometry(1, 1, 1),   // fica pelo sorteio do mundo, que ele gasta; o desenho é a silhueta
+      csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 })),
     );
+    mesh.geometry.dispose(); mesh.geometry = noSeed(() => silhueta(cfg, color));
     mesh.castShadow = true;
     group.add(mesh);
     scene.add(group);
@@ -618,7 +620,7 @@ export function createCar(deps) {
     // buggy estolava parado em corredor dirigível (test/car-terrain-traversal)
     force: 1650, steer: 0.55, brake: 32, maxKmh: 72, grip: 1.9, engine: 'normal',
     modelUrl: '/assets/models/Veículos/gumball-car.optimized.glb', modelYaw: Math.PI / 2,
-    build: () => buildPlaceholder([1.8, 0.38, 0.85], 0xe8562a) };
+    build: () => buildPlaceholder(CFG_BUGGY, 0xe8562a) };
   const CFG_TRUCK = { name: 'CAMINHÃO MILITAR', mass: 680, half: [2.7, 0.55, 1.05],
     wheelsVis: [[1.673, -0.387, 0.916], [1.673, -0.387, -0.916], [-0.812, -0.343, 0.916], [-0.812, -0.343, -0.916]],
     wheelRVis: [0.437, 0.437, 0.481, 0.481], wheelWVis: 0.22, groundOffset: -1.47, suspStiff: 20, comDrop: 0.3,
@@ -631,14 +633,14 @@ export function createCar(deps) {
       { half: [1.0, 0.15, 0.95], off: [0.4, -0.40, 0] },
     ],
     modelUrl: '/assets/models/Veículos/truck-drifter.optimized.glb', modelYaw: 0, militar: true,
-    build: () => buildPlaceholder([2.7, 0.55, 1.05], 0x46523a) };
+    build: () => buildPlaceholder(CFG_TRUCK, 0x46523a) };
   const mkSport = c => ({ name: 'ESPORTIVO GT', mass: 420, half: [1.9, 0.32, 0.88],
     wheelsVis: [[1.14, -0.745, 0.61], [1.14, -0.745, -0.61], [-0.985, -0.744, 0.6], [-0.985, -0.744, -0.6]],
     wheelRVis: 0.28, wheelWVis: 0.24, groundOffset: -1.06, suspStiff: 26, comDrop: 0.5,
     force: 5200, steer: 0.5, brake: 60, maxKmh: 118, grip: 2.2, awd: true, engine: 'sport',
     modelUrl: '/assets/models/Veículos/mazda-rx7.v2.glb', modelYaw: Math.PI,
     bodyTint: c, bodyMaterial: '02_-_Default', // pinta a carroceria, preserva o resto
-    build: () => buildPlaceholder([1.9, 0.32, 0.88], c) });
+    build() { return buildPlaceholder(this, c); } });
   let cur = makeVehicle(CFG_BUGGY, 7.5, -6);
   for (const s of Structures.carSpots) {
     if (s.pista) noSeed(() => makeVehicle(s.type === 'truck' ? CFG_TRUCK : s.type === 'buggy' ? CFG_BUGGY : mkSport(0xe0a21a), s.x, s.z, s.ry));   // os da estrada não gastam o sorteio do mundo

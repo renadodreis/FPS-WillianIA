@@ -72,11 +72,11 @@ export function vagaDaBomba(E, bombas, folga = 3.6) {
   return { s: fila[0].s - dir * 1.5, lado: perto - folga, dir };
 }
 
-/* deps: vagas = os carros das paradas; posto = vagaDaBomba(...), ou null; visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
+/* deps: vagas = os carros das paradas; posto = vagaDaBomba(...), ou null; serve() = o posto atende (bombas inteiras, ninguém armado nele); visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
    quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento na estrada;
    descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
 export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
-  vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, ativo = () => true, semente = 1 }) {
+  vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, semente = 1 }) {
   const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map();
   let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true;
   const f = { x: 1, z: 0, cima: 1 };
@@ -184,10 +184,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     if (c.posto === 0) {
       if (c.foi || f < P.VE_M[0] || f > P.VE_M[1]) { if (f < -200) c.foi = false; return Infinity; }
       c.foi = true;
-      if (!c.racha && !c.passa && relogio - c.pressa > T.PRESSA_S && !ocupada() && sorte() < 0.5 && !alguemEm(posto.lado, posto.s - c.dir * 12, 24, c)) { c.posto = 1; c.espera = 0; }
+      if (!c.racha && !c.passa && relogio - c.pressa > T.PRESSA_S && !ocupada() && serve() && sorte() < 0.5 && !alguemEm(posto.lado, posto.s - c.dir * 12, 24, c)) { c.posto = 1; c.espera = 0; }
       return Infinity;
     }
-    if (c.racha || relogio - c.pressa < T.PRESSA_S) { c.posto = f > P.SAI_M || Math.abs(c.q.lado * c.dir - T.LADO) < 1 ? 0 : 3; }
+    if (c.racha || relogio - c.pressa < T.PRESSA_S || (c.posto < 3 && !serve())) { c.posto = f > P.SAI_M || Math.abs(c.q.lado * c.dir - T.LADO) < 1 ? 0 : 3; }
     if (c.posto === 1) {
       c.espera = bloqueado ? c.espera + dt : 0;
       if (c.espera > P.DESISTE_S || f < -4) c.posto = 3;

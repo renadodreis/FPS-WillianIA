@@ -438,6 +438,8 @@ escrita pelo validador — quem constrói não edita).
   aquecimento acha a textura; só no `onBeforeCompile` ela subia no primeiro quadro
   da noite). Chão novo que chega até a cidade chama `manchaNoChao`. Peça da rua
   fora da calçada avisa a grama (`cityGrassFactor`, `POSTES_DAS_ENTRADAS`).
+- **Enquanto o modelo do carro não chega, vale a silhueta** (`js/carroprovisorio.js`): no 4G são de 2 a 7 s com ela na tela. Modelo novo de carro
+  pede o contorno dele lá (`test/carro-provisorio`).
 - **Os carros das paradas saem de `vaga` (js/paradas.js) e ficam no FIM da frota**
   (`vagasDaPista`, js/veiculo-vida.js): o índice é a identidade no protocolo, e
   cliente, servidor e bots leem a mesma lista. Vaga nova passa por
@@ -493,7 +495,7 @@ escrita pelo validador — quem constrói não edita).
   (`dirigir`): ele atravessava a madeira do bloqueio. No harness ele nasce desligado (`transito: true` liga).
 - **O trânsito ultrapassa quem parou na faixa** (`c.passa`, js/transito.js): 6 s de buzina, ré, e passa pela beira se cabe, ou pela outra faixa livre.
   Antes ficava atrás para sempre. Velocidade de carro no motorista tem SINAL (`paraTras`): sem ele, frear indo de ré era acelerar para trás.
-- **O trânsito abastece** (`c.posto`, js/transito.js): quem vem na mão do posto sai da faixa, para rente à bomba e volta; com alguém na vaga, segue.
+- **O trânsito abastece** (`c.posto`, js/transito.js): quem vem na mão do posto sai da faixa, para rente à bomba e volta; com alguém na vaga, bomba explodida ou posto tomado (`serve`), segue.
   O lugar sai das `bombas` da parada (`vagaDaBomba`); a saída da faixa passa por dentro da placa de preços.
 - **O racha** (`js/racha.js`, só no solo): quem corre contra o jogador é um carro do trânsito com `c.racha` (faixa,
   velocidade e aderência no lugar das do trânsito); a física é a mesma. Ele não some da lista enquanto corre, e o ritmo sai da
