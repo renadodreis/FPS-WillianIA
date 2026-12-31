@@ -457,11 +457,14 @@ escrita pelo validador — quem constrói não edita).
   js/interact.js e na classe `servico` do letreiro do headset (js/xr/xrinteract.js): a bomba do posto consertava pelo X
   sem o headset dizer nada.
 - **A luneta do mirante marca baús no radar** (`js/luneta.js`, só no solo): os quatro cheios mais perto. Candidato novo
-  do USAR pede vaga em `cands` (js/interact.js, 8): faltando uma, o aperto lança erro no lugar em que todos coincidem.
+  do USAR pede vaga em `cands` (js/interact.js, 9): faltando uma, o aperto lança erro no lugar em que todos coincidem.
 - **O frete do celeiro** (`js/frete.js`, só no solo): quem trabalha lá (`frete`, js/civis.js) dá ovos para levar ao posto,
   à oficina e à lanchonete, nesta ordem. O que quebra ovo é a batida medida pela física (`Car.atual.eventos`), lida
   depois do `Car.update`; o prazo sai da distância pela pista. Paga direto na bolsa (`Pickups.creditar`), que é o que
   serve a quem está ao volante.
+- **De noite se dorme nas casas da estrada** (`js/cama.js`, só no solo): a hora salta com a tela fechada (no headset, a
+  piscada de sempre). O retângulo da cama sai de `casas` em js/paradas.js e tem de casar com a desenhada em
+  js/mobilia-estrada.js (`test/cama`).
 - **Veículo destruído volta à vaga no solo** (`js/guincho.js`): carro que explodiu ou afogou, e o helicóptero, depois de
   2,5 min e só longe e fora da vista. Quem muda a pose de um carro de uma vez copia também a `previous*` e a
   `interpolated*` do corpo, senão ele atravessa o mapa num quadro. Online a frota é do servidor: não volta.

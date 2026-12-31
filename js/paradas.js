@@ -352,7 +352,7 @@ const MONTAR = {
   /* CASAS: três, cada uma com sala e quarto; telhado de duas águas */
   casas(k) {
     const cores = [0xc7b186, 0x9fb3b0, 0xb98a78], telha = [0x7c3f2b, 0x6a4636, 0x5d3b30];
-    let bau;
+    let bau; const camas = [];
     [-20, 0, 20].forEach((x, i) => {
       const f = i % 2 ? -1 : 1, z0 = i === 1 ? -11 : -9, z1 = z0 + 8, X = v => x + v * f, ord = a => a.map(v => ({ ...v, a: Math.min(X(v.a), X(v.b)), b: Math.max(X(v.a), X(v.b)) })).sort((p, q) => p.a - q.a);
       salao(k, x - 5, x + 5, z0, z1, 2.8, cores[i], { frente: ord([janela(-2.8, 1.8), porta(0.4), janela(3.2, 1.5)]), fundo: ord([janela(-2.6, 1.6), porta(2.6, 1.1)]), esq: [janela(z0 + 5, 1.6)], dir: [janela(z0 + 3, 1.6)], pisoCor: 0x7c6a52, platibanda: 0 });
@@ -370,9 +370,10 @@ const MONTAR = {
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);
       if (i === 1) bau = k.mundo(X(3.9), z0 + 1.4);   // no quarto, na frente do guarda-roupa
+      camas.push({ ...retangulo(k.mundo(X(4.76), z0 + 4.85), k.mundo(X(2.76), z0 + 6.25)), y: k.p.y + 0.08 });   // a de js/mobilia-estrada.js: nela se dorme (js/cama.js)
     });
     sucata(k, -11, 5.6, 0x586f7c);
-    return { bau };
+    return { bau, camas };
   },
   /* CELEIRO: portões abertos nos dois topos, feno em degraus até o mezanino */
   celeiro(k) {

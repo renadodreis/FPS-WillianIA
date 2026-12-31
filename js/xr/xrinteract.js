@@ -285,9 +285,9 @@ export function createXrInteract({
       }
     }
 
-    /* a bomba do posto, o balcão da lanchonete, a luneta do mirante e os ovos do celeiro (js/interact.js, `servico`): só existem enquanto são a escolha
+    /* a bomba do posto, o balcão da lanchonete, a luneta do mirante, os ovos do celeiro e a cama (js/interact.js, `servico`): só existem enquanto são a escolha
        do aperto, e antes daqui o X consertava o carro sem o headset dizer nada */
-    if (esc && (esc.alvo === 'bomba' || esc.alvo === 'balcao' || esc.alvo === 'luneta' || esc.alvo === 'frete') && esc.acao)
+    if (esc && (esc.alvo === 'bomba' || esc.alvo === 'balcao' || esc.alvo === 'luneta' || esc.alvo === 'frete' || esc.alvo === 'cama') && esc.acao)
       fora.push([{ id: esc.alvo, txt: esc.acao.txt, leitura: !!esc.acao.leitura, segurar: !!esc.acao.segurar, pos: _pto(esc.x, P.y, esc.z), raio: 1.7, casca: CASCA.servico, acionavel: true }]);
 
     if (!noBR && Structures) {

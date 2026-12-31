@@ -115,7 +115,7 @@ export function pontoDeAlcance(out, corpo, cabeca, foraM) {
 }
 
 export function createInteract(deps) {
-  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, getPosto = () => null, getLanchonete = () => null, getLuneta = () => null, getFrete = () => null,
+  const { heightAt, groundAt, obstaclesNear, WATER_LEVEL, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, keys, justPressed, player, inventory, Car, Heli, tryToggleCar, getCannon, getMapToys, getSecrets, getPosto = () => null, getLanchonete = () => null, getLuneta = () => null, getFrete = () => null, getCamas = () => null,
     /* Pose de MUNDO da cabeça (preenche e devolve o alvo), ou null fora de XR;
        e quanto o mundo recusou, em metros. Sem os dois a régua é `player.pos`,
        que é o que sempre foi. */
@@ -230,7 +230,7 @@ export function createInteract(deps) {
   }
 
   /* os candidatos do aperto, reaproveitados de quadro em quadro */
-  const cands = [0, 1, 2, 3, 4, 5, 6, 7].map(() => ({ x: 0, y: 0, z: 0, caixa: false, ang: 0, alvo: '', spot: null, acao: null }));
+  const cands = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => ({ x: 0, y: 0, z: 0, caixa: false, ang: 0, alvo: '', spot: null, acao: null }));
   const _d = player.pos.clone();
   const AC = { bazuca: { txt: 'PEGAR BAZUCA', fn: () => unlockWeapon(3) }, heli: { txt: 'PILOTAR HELICÓPTERO', fn: () => tryToggleCar(), veiculo: true },
     sairHeli: { txt: 'SAIR DO HELICÓPTERO', fn: () => Heli.exit(), veiculo: true, sair: true }, sairCarro: { txt: 'SAIR DO VEÍCULO', fn: () => tryToggleCar(), veiculo: true, sair: true } };
@@ -285,6 +285,8 @@ export function createInteract(deps) {
     if (lu) n = poe(n, 'luneta', lu.x, lu.y, lu.z, true, lu.acao);
     const frete = getFrete(), fr = frete && frete.servico(P);          // os ovos do celeiro (js/frete.js, só no solo)
     if (fr) n = poe(n, 'frete', fr.x, fr.y, fr.z, true, fr.acao);
+    const camas = getCamas(), cm = camas && camas.servico(P);          // as das casas da estrada, de noite (js/cama.js, só no solo)
+    if (cm) n = poe(n, 'cama', cm.x, cm.y, cm.z, true, cm.acao);
     const hp = Heli.group.position;
     if (!window.__BR_heliTaken && !Heli.semSustentacao && P.distanceTo(hp) < 5 && alcancaVeiculo(player.pos, Heli))
       n = poe(n, 'heli', hp.x, hp.y + 1.2, hp.z, false, AC.heli);

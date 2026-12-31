@@ -8,6 +8,7 @@
     position: fixed; inset: 0; pointer-events: none; z-index: 5;
     background: radial-gradient(ellipse at center, transparent 55%, rgba(8,10,16,0.42) 100%);
   }
+  #sono { position: fixed; inset: 0; pointer-events: none; z-index: 6; background: #000; opacity: 0; }   /* dormir (js/cama.js) */
 
   /* ===== Flash de dano ===== */
   #damageFlash {
