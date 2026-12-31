@@ -7,6 +7,7 @@
    online os baús são do servidor, e saber onde estão seria vantagem.
    Nenhuma malha nova, nenhuma luz nova: o radar é o de sempre.
    ================================================================ */
+import { relogio } from './lanchonete.js';
 export const LUNETA = Object.freeze({
   ALCANCE_M: 1.5,      // o pé até o cano
   VE_M: 700, PERTO_M: 25,
@@ -34,11 +35,19 @@ export function criarLuneta({ lugar, state, baus = () => [], avisar = () => {}, 
       avisar(n ? `Luneta: ${n} ${n > 1 ? 'baús cheios marcados' : 'baú cheio marcado'} no radar` : 'Luneta: nenhum baú cheio à vista', 2600);
     },
   };
+  /* usada, ela diz quando se olha de novo: calada por ESPERA_S, quem voltava a ela não sabia por quê */
+  const espera = { txt: '', leitura: true, fn() {} };
+  let faltaS = null;
+  function esperando() {
+    const s = Math.ceil(livreEm - t);
+    if (s !== faltaS) { faltaS = s; espera.txt = `LUNETA DE NOVO EM ${relogio(s)}`; }
+    return espera;
+  }
   /* o que o aperto faz em `P` (js/interact.js) */
   function servico(P) {
-    if (!l || !solo() || state.driving || state.flying || t < livreEm) return null;
+    if (!l || !solo() || state.driving || state.flying) return null;
     if (Math.abs(P.y - l.piso) > 1 || Math.hypot(P.x - l.x, P.z - l.z) > LUNETA.ALCANCE_M) return null;
-    return { x: l.x, y: l.y, z: l.z, acao: olhar };
+    return { x: l.x, y: l.y, z: l.z, acao: t < livreEm ? esperando() : olhar };
   }
   function update(dt = 0) {
     t += dt;

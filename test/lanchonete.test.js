@@ -53,9 +53,18 @@ describe('O lanche', () => {
     c.pede(); passa(c, 1.3); assert.equal(c.player.healPool, 0, 'cedo');
     passa(c, 0.4); assert.equal(c.player.healPool, 100); assert.equal(c.comeu, 1);
     assert.ok(c.L.regenera().TAXA > 14 && c.L.regenera().ATRASO_S < 5);
-    assert.equal(c.L.servico(c.player.pos), null, 'convidou quem acabou de comer');
+    assert.equal(c.L.servico(c.player.pos).acao.leitura, true, 'convidou quem acabou de comer');
     passa(c, 121); assert.ok(c.L.servico(c.player.pos), 'a cozinha não abriu de novo');
     passa(c, 62); assert.equal(c.L.regenera().TAXA, 14, 'passou de três minutos'); assert.equal(c.tela.at(-1), 0);
+  });
+  it('servido, o balcão diz quando a cozinha volta, em vez de se calar', () => {
+    /* medido antes: depois do lanche o balcão ficava 120 s sem nada na tela, e o aperto não fazia nada */
+    const c = monta(), txt = () => c.L.servico(c.player.pos).acao;
+    c.pede(); passa(c, 0.5); assert.equal(txt().leitura, true); assert.match(txt().txt, /SAINDO/);
+    passa(c, 1.2); assert.equal(txt().leitura, true); assert.equal(txt().txt, 'LANCHE DE NOVO EM 1:59');
+    passa(c, 60); assert.equal(txt().txt, 'LANCHE DE NOVO EM 0:59'); assert.ok(txt().txt.length <= 26, 'cabe no letreiro do headset');
+    c.civil.alive = false; assert.match(txt().txt, /NINGUÉM/, 'quem morreu não volta em minuto nenhum'); c.civil.alive = true;
+    passa(c, 60); assert.equal(txt().txt, 'PEDIR UM LANCHE');
   });
   it('quem vai embora antes de ficar pronto não come, e pode pedir de novo', () => {
     const c = monta(); c.pede(); c.player.pos.x += 30; passa(c, 3); assert.equal(c.player.healPool, 0); assert.equal(c.comeu, 0);

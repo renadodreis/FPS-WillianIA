@@ -21,6 +21,8 @@ export const LANCHE = Object.freeze({
 /* a recuperação de quem não comeu: 5 s sem apanhar, 14 de vida por segundo */
 export const SEM_LANCHE = Object.freeze({ ATRASO_S: 5, TAXA: 14 });
 
+/* segundos como no relógio da bolsa: 1:05 */
+export const relogio = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 /* a distância de (x, z) à beira do balcão, um retângulo no chão */
 export const ateOBalcao = (b, x, z) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
 
@@ -40,15 +42,24 @@ export function criarLanchonete({ lugar, player, state, atendente = () => null, 
     fn() { prontoEm = t + LANCHE.PREPARO_S; serveEm = t + LANCHE.ESPERA_S; avisar('Saindo um lanche!', LANCHE.PREPARO_S * 1000); },
   };
   const vazio = { txt: 'NINGUÉM NO BALCÃO', leitura: true, fn() {} };
+  /* SERVIDO, O BALCÃO DIZ QUANDO VOLTA. Ele se calava por ESPERA_S inteiros (o aviso e o aperto), com o
+     atendente ali: quem voltava para outro lanche não sabia por que não era servido */
+  const espera = { txt: '', leitura: true, fn() {} };
+  let faltaS = null;
+  function esperando() {
+    const s = prontoEm >= 0 ? -1 : Math.ceil(serveEm - t);
+    if (s !== faltaS) { faltaS = s; espera.txt = s < 0 ? 'SEU LANCHE ESTÁ SAINDO' : `LANCHE DE NOVO EM ${relogio(s)}`; }
+    return espera;
+  }
   const noLugar = () => {
     const a = atendente();
     return !!a && a.alive && a.estado === 'ROTINA' && Math.hypot(a.group.position.x - a.L.x, a.group.position.z - a.L.z) < LANCHE.ATENDE_M;
   };
   /* o que o aperto faz em `P` (js/interact.js) */
   function servico(P) {
-    if (!b || !solo() || state.driving || state.flying || t < serveEm) return null;
+    if (!b || !solo() || state.driving || state.flying) return null;
     if (Math.abs(P.y - lugar.y) > 1.5 || ateOBalcao(b, P.x, P.z) > LANCHE.ALCANCE_M || !doFregues(b, atendente(), P)) return null;
-    return { x: Math.max(b.x0, Math.min(b.x1, P.x)), y: lugar.y + 1.1, z: Math.max(b.z0, Math.min(b.z1, P.z)), acao: noLugar() ? pedir : vazio };
+    return { x: Math.max(b.x0, Math.min(b.x1, P.x)), y: lugar.y + 1.1, z: Math.max(b.z0, Math.min(b.z1, P.z)), acao: !noLugar() ? vazio : t < serveEm ? esperando() : pedir };
   }
   const alimentado = () => t < ate;
   const regenera = () => (alimentado() ? LANCHE : SEM_LANCHE);

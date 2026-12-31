@@ -41,7 +41,9 @@ describe('A luneta', () => {
     const certos = [bau(60, 0), bau(0, -90), bau(-200, 10), bau(30, 300)];
     const c = monta([bau(500, 0), bau(8, 4), certos[2], bau(40, 0, { fechado: true }), certos[0], bau(50, 0, { cheio: false }), certos[3], certos[1], bau(900, 0)]);
     c.L.servico(c.pe).acao.fn(); assert.deepEqual(c.L.marcados, certos); assert.match(c.disse[0], /4 baús/);
-    assert.equal(c.L.servico(c.pe), null, 'usou e o convite ficou'); c.passa(31); assert.ok(c.L.servico(c.pe));
+    const de = c.L.servico(c.pe).acao; assert.equal(de.leitura, true, 'usou e o convite ficou'); assert.equal(de.txt, 'LUNETA DE NOVO EM 0:30', 'calada, sem dizer quando volta');
+    c.passa(20); assert.equal(c.L.servico(c.pe).acao.txt, 'LUNETA DE NOVO EM 0:10');
+    c.passa(11); assert.equal(c.L.servico(c.pe).acao.leitura, undefined); assert.equal(c.L.servico(c.pe).acao.txt, 'OLHAR NA LUNETA');
   });
   it('a marca aponta para o baú, some quando ele abre e quando o tempo acaba', () => {
     const a = bau(60, 0), b = bau(0, -400), c = monta([a, b]); assert.equal(c.radar().length, 0); c.L.servico(c.pe).acao.fn();
