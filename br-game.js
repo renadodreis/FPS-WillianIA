@@ -2005,13 +2005,14 @@
     function claimCar(idx) {
       myCarClaim = idx;
       socket.timeout(2500).emit('enterCar', { idx }, (err, res) => {
-        if (err || !res || !res.ok) {
-          if (G.state.driving && myCarClaim === idx) {
-            G.tryToggleCar(true);
-            MP.centerMsg('Veículo ocupado!', 1500, { canal: 'botao' });
-          }
-          myCarClaim = -1;
+        if (!err && res && res.ok || myCarClaim !== idx) return;   // já saí dele, ou estou em outro: o `leaveCar` foi
+        /* sem resposta a tempo, o servidor pode já ter me dado o carro: sem devolver, ele ficava com dono e sem ninguém dentro */
+        if (err) socket.emit('leaveCar', { idx });
+        if (G.state.driving) {
+          G.tryToggleCar(true);
+          MP.centerMsg(err ? 'Sem resposta do servidor' : res && res.ocupado ? 'Veículo ocupado!' : 'Não deu para entrar daqui', 1500, { canal: 'botao' });
         }
+        myCarClaim = -1;
       });
     }
     socket.on('carTaken', d => { // outro levou o carro que estou tentando usar

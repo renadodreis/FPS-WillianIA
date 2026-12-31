@@ -204,5 +204,32 @@ describe('usou, apagou: na partida online, com a rede lenta', { skip: pular }, (
     const l = await play(() => window.U.colher()); console.log('      ' + conta(l)); assert.equal(aceso(l, 'botao', 120, 600), 0); assert.ok(l[l.length - 1].botao, 'recusado, o USAR não voltou e o baú ficou sem como abrir');
   });
 
+  /* o servidor recusa por dois motivos (tem dono; não dá para entrar dali) e às vezes não responde a tempo. O aviso era um só, "Veículo
+     ocupado!", e sem resposta era pior: o jogo tirava o jogador do carro sem avisar o servidor, que já lhe tinha dado a posse. Ninguém
+     mais entrava naquele carro. O carro aqui é o da vaga, no lugar em que o servidor o tem */
+  it('carro recusado: o aviso diz o motivo, e pedido sem resposta devolve o carro', async () => {
+    const r = await play(async () => {
+      const G = window.__game, s = window.__MP.socket, de = s.timeout, saiu = [], ouve = (ev, q) => { if (ev === 'leaveCar') saiu.push(q.idx); }, o = {}, espera = ms => new Promise(f => setTimeout(f, ms));
+      s.onAnyOutgoing(ouve);
+      const v = G.Car.vehicles[0], b = v.chassisBody, q = b.quaternion, lx = 2 * (q.x * q.z + q.w * q.y), lz = 1 - 2 * (q.x * q.x + q.y * q.y), x = b.position.x + lx * 2, z = b.position.z + lz * 2;   // ao lado da porta
+      const tenta = async (resposta, ms) => {
+        s.timeout = resposta ? q => { const f = de.call(s, q); return { emit: (ev, ...a) => (ev === 'enterCar' ? setTimeout(() => a[a.length - 1](null, resposta), 60) : f.emit(ev, ...a)) }; } : de;
+        window.R.ms = resposta ? 0 : 3600; saiu.length = 0;
+        await window.__levar(x, G.groundAt(x, z, b.position.y), z); await espera(700);
+        G.tryToggleCar(); const entrou = G.state.driving; let texto = '';
+        for (const fim = performance.now() + ms; performance.now() < fim;) { await espera(30); if (!G.state.driving && !texto) { await espera(60); texto = document.getElementById('centerMsg').textContent; } }
+        window.R.ms = 0; s.timeout = de; const q = { entrou, texto, dirige: G.state.driving, saiu: saiu.slice() };
+        await espera(900); return q;
+      };
+      o.dono = await tenta({ ok: false, ocupado: true }, 700); o.longe = await tenta({ ok: false }, 700); o.mudo = await tenta(null, 3300);
+      s.offAnyOutgoing(ouve); return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    for (const k in r) { assert.equal(r[k].entrou, true, `cenário: não entrou (${k})`); assert.equal(r[k].dirige, false, `${k}: seguiu dirigindo`); }
+    assert.match(r.dono.texto, /ocupado/i); assert.doesNotMatch(r.longe.texto, /ocupado/i); assert.match(r.longe.texto, /entrar/i);
+    assert.doesNotMatch(r.mudo.texto, /ocupado/i); assert.match(r.mudo.texto, /resposta/i);
+    assert.deepEqual(r.mudo.saiu, [0], 'o servidor ficou achando que o carro é meu');
+  });
+
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
 });

@@ -950,7 +950,7 @@ describe('Posse de veículo (arbitrada no servidor)', () => {
     const r1 = await ack(a.s, 'enterCar', { idx: 0 });
     assert.equal(r1.ok, true);
     const r2 = await ack(b.s, 'enterCar', { idx: 0 });
-    assert.equal(r2.ok, false, 'segundo motorista levou o mesmo carro');
+    assert.equal(r2.ok, false, 'segundo motorista levou o mesmo carro'); assert.equal(r2.ocupado, true, 'a recusa não diz que o carro tem dono');
     a.s.emit('leaveCar', { idx: 0 });
     await sleep(200);
     const r3 = await ack(b.s, 'enterCar', { idx: 0 });

@@ -127,7 +127,8 @@ describe('embarcar no servidor: desnível e visada', () => {
     assert.ok(dentro, 'sem ponto dentro do prédio com a fachada no meio');
     await anda(b, [dentro[0] + 20, dentro[1], dentro[2]], dentro);
     await manda(b, 30, { pos: dentro });   // 1,8 s parado lá dentro: o rastro de fora (1,5 s de folga) já passou
-    assert.equal((await pede(b, 'enterCar', { idx: +carro.v })).ok, false, `embarcou de dentro do prédio, de ${JSON.stringify(dentro)}`);
+    const nao = await pede(b, 'enterCar', { idx: +carro.v });
+    assert.equal(nao.ok, false, `embarcou de dentro do prédio, de ${JSON.stringify(dentro)}`); assert.ok(!nao.ocupado, 'o carro está vazio, e a recusa diz que tem dono');
     const fora = [x + 0.6, W.piso(x + 0.6, z + lado * 1.6, y), z + lado * 1.6];
     await anda(b, dentro, [dentro[0], dentro[1], face + lado * 3]);
     await anda(b, [dentro[0], dentro[1], face + lado * 3], fora);

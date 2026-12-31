@@ -1648,7 +1648,7 @@ io.on('connection', socket => {
     const idx = d && Number.isInteger(d.idx) ? d.idx : -1;
     if (!p || !p.alive || match.phase !== 'PLAYING' || idx < 0 || idx > 31) return cb({ ok: false });
     const owner = match.carOwners[idx];
-    if (owner && owner !== socket.id && players.has(owner)) return cb({ ok: false });
+    if (owner && owner !== socket.id && players.has(owner)) return cb({ ok: false, ocupado: true });   // tem dono; as outras recusas são do lugar
     if (posseArbitrada() && owner !== socket.id && (!pertoDoVeiculo(p, veiculoPorId(idx))
       || !embarcaDaqui(p, veiculoPorId(idx), Array.isArray(p.pos) ? [p.pos[0], p.pos[1], p.pos[2], Date.now(), true] : null))) return cb({ ok: false });
     match.carOwners[idx] = socket.id;
