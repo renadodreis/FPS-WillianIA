@@ -91,7 +91,7 @@ const PARADAS = {
     { papel: 'conversa', x: -8.9, z: 3.6, giro: -Math.PI / 2, so: 0 },
     { papel: 'fica', x: 17.5, z: 0.1, giro: 0, perfil: 'idoso', so: 1 },
   ],
-  celeiro: [{ papel: 'fica', x: 0, z: 3, giro: Math.PI, perfil: 'trabalhador' }],
+  celeiro: [{ papel: 'fica', x: 0, z: 3, giro: Math.PI, perfil: 'trabalhador', frete: true }],
   mirante: [{ papel: 'senta', x: 2.6, z: -9.2, giro: Math.PI, perfil: 'idoso' }],
   onibus: [{ papel: 'senta', x: -0.6, z: -0.87, giro: 0, so: [0, 1] }],
 };
@@ -132,7 +132,7 @@ export function lugaresDosCivis({ lugares = [], morro = null, groundAt, heightAt
     return !motivo;
   };
   function poe(spec, mundo, giro0, yRef, por) {
-    const c = { papel: spec.papel, perfil: spec.perfil || 'comum', giro: anguloCurto((spec.giro || 0) + giro0), par: -1, rota: null, banco: null, onde: por, atende: !!spec.atende };
+    const c = { papel: spec.papel, perfil: spec.perfil || 'comum', giro: anguloCurto((spec.giro || 0) + giro0), par: -1, rota: null, banco: null, onde: por, atende: !!spec.atende, frete: !!spec.frete };
     if (spec.rota) {
       c.rota = spec.rota.map(([lx, lz]) => { const m = mundo(lx, lz); return ponto(m.x, m.z, yRef); });
       if (!c.rota.every(p => bom(p, por))) return null;
@@ -287,7 +287,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     let m = null, md = CIVIS.VOLTA_M;
     for (const c of civis) {
       const p = c.group.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
-      if (c.alive && c.enabled && !c.emprestado && !c.L.atende && c.estado === 'ROTINA' && c.L.perfil !== 'idoso' && !(c.par && c.par.emprestado) && d > md && !ve(p.x, p.y + 1, p.z)) { m = c; md = d; }
+      if (c.alive && c.enabled && !c.emprestado && !c.L.atende && !c.L.frete && c.estado === 'ROTINA' && c.L.perfil !== 'idoso' && !(c.par && c.par.emprestado) && d > md && !ve(p.x, p.y + 1, p.z)) { m = c; md = d; }
     }
     if (!m) return null;
     m.emprestado = true; m.sentado = 0; m.fala = 0; m.deve = 0; m.corpo.pose.senta = 0;

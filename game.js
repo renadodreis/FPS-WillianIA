@@ -128,6 +128,7 @@ import { criarPosto } from './js/posto.js';
 import { criarOficina } from './js/oficina.js';
 import { criarLanchonete, SEM_LANCHE } from './js/lanchonete.js';
 import { criarLuneta } from './js/luneta.js';
+import { criarFrete } from './js/frete.js';
 import { criarCivis, criarVista, lugaresDosCivis } from './js/civis.js';
 import { criarPatrulha } from './js/patrulha.js';
 import { criarProcurado } from './js/procurado.js';
@@ -3032,6 +3033,10 @@ ui.invMed.after(invCarne);
 /* e o lanche da estrada, enquanto faz efeito */
 const invLanche = Object.assign(document.createElement('div'), { id: 'invLanche', className: 'invItem', hidden: true, innerHTML: '<span class="ic">🍔</span><span></span>' });
 invCarne.after(invLanche);
+/* os ovos do frete e o tempo que resta (js/frete.js) */
+const invOvos = Object.assign(document.createElement('div'), { id: 'invOvos', className: 'invItem', hidden: true, innerHTML: '<span class="ic">🥚</span><span></span>' });
+invLanche.after(invOvos);
+const mostrarFrete = (n, s) => { invOvos.hidden = !n; invOvos.children[1].textContent = `${n} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const mostrarLanche = s => { invLanche.hidden = !s; invLanche.children[1].textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 function updateInvHUD() {
   invCarne.hidden = !inventory.meat; invCarne.children[1].textContent = inventory.meat;
@@ -4297,8 +4302,9 @@ let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depo
 let Oficina = null; // a garagem da estrada em que se entra de carro (js/oficina.js)
 let Lanchonete = null; // o balcão da estrada (js/lanchonete.js)
 let Luneta = null; // a do mirante (js/luneta.js)
+let Frete = null; // os ovos do celeiro (js/frete.js)
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
-  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getLanchonete: () => Lanchonete, getLuneta: () => Luneta, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
+  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getLanchonete: () => Lanchonete, getLuneta: () => Luneta, getFrete: () => Frete, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
      segue (js/xr/xrrig.js); a régua passa a ser a CABEÇA, descontado o que o
      mundo RECUSOU. Fora de XR os dois são `null`/0 e nada muda.
@@ -4826,6 +4832,7 @@ const ToysRadar = (() => {
     if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw, noLosango);
     if (Oficina) Oficina.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
     if (Luneta) Luneta.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
+    if (Frete) Frete.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
     if (Eventos) Eventos.pintar(ctx, C, 95, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
   }
@@ -5395,6 +5402,7 @@ function tick(forceDt) {
   if (Oficina) Oficina.update(dt);
   if (Lanchonete) Lanchonete.update(dt);
   if (Luneta) Luneta.update(dt);
+  if (Frete) Frete.update(dt);
   Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
@@ -5928,6 +5936,7 @@ function resetarPartida() {
   if (Oficina) Oficina.recomecar();
   if (Lanchonete) Lanchonete.recomecar();
   if (Luneta) Luneta.recomecar();
+  if (Frete) Frete.recomecar();
 
   /* ---- missões ---- */
   Object.assign(MFlags, I.mflags);
@@ -6375,6 +6384,9 @@ noSeed(() => {
     solo: () => !window.__BR_active && !window.__MP_active, som: () => { SFX.eat(); healAnimT = 1; }, mostrar: mostrarLanche });
   Luneta = criarLuneta({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'mirante'), state, baus: () => Structures.chestSpots, avisar: (msg, ms) => centerMsg(msg, ms),
     solo: () => !window.__BR_active && !window.__MP_active, som: () => SFX.pickup() });
+  Frete = criarFrete({ lugares: Estrada.paradas.map((p, i) => ({ ...paradasDe(Estrada, heightAt).lugares[i], hx: p.hx, hz: p.hz })), Estrada, player, state, quem: () => Civis.list.find(c => c.L.frete),
+    eventos: () => Car.atual.eventos, kmh: () => Car.speedKmh(), creditar: Pickups.creditar, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar, solo: () => !window.__BR_active && !window.__MP_active,
+    som: { pegou: () => SFX.pickup(), quebrou: () => SFX.impacto(player.pos, 'madeira'), pagou: () => SFX.pickup() }, mostrar: mostrarFrete });
   Veiculos.aoExplodir = (p, raio, max, kind) => Posto.explosao(p, raio, max, kind);
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
@@ -6524,7 +6536,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

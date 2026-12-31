@@ -457,7 +457,11 @@ escrita pelo validador — quem constrói não edita).
   js/interact.js e na classe `servico` do letreiro do headset (js/xr/xrinteract.js): a bomba do posto consertava pelo X
   sem o headset dizer nada.
 - **A luneta do mirante marca baús no radar** (`js/luneta.js`, só no solo): os quatro cheios mais perto. Candidato novo
-  do USAR pede vaga em `cands` (js/interact.js, 7): faltando uma, o aperto lança erro no lugar em que todos coincidem.
+  do USAR pede vaga em `cands` (js/interact.js, 8): faltando uma, o aperto lança erro no lugar em que todos coincidem.
+- **O frete do celeiro** (`js/frete.js`, só no solo): quem trabalha lá (`frete`, js/civis.js) dá ovos para levar ao posto,
+  à oficina e à lanchonete, nesta ordem. O que quebra ovo é a batida medida pela física (`Car.atual.eventos`), lida
+  depois do `Car.update`; o prazo sai da distância pela pista. Paga direto na bolsa (`Pickups.creditar`), que é o que
+  serve a quem está ao volante.
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).
