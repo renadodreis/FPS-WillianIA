@@ -41,6 +41,34 @@ describe('A conta do racha', () => {
     assert.ok(b[1] > a[1] && c[1] > b[1]);
     assert.deepEqual([a, b, c].map(p => p[0].some(i => i[0] === 'colete2')), [false, false, true]);
   });
+  /* uma hora ao volante: `evento(t)` diz se há um na estrada; devolve quando cada convite chegou */
+  function dirige(horaS, { evento = () => false, aceita = () => false } = {}) {
+    const V = 20, buz = { t: -1 }, vez = [], eu = { x: 0, z: 0 }, vel = { x: 0, z: 0 }, rival = { q: { s: 0, lado: 1.9 }, v: { cfg: { maxKmh: 150, engine: 'sport' } } };
+    let t = 0, s = 0;
+    const R = Ra.criarRacha({ Estrada: E, Transito: { ligado: true, rodando: [rival], desafiar: () => rival, livreEm: () => true }, Car: { cfg: { maxKmh: 150 }, chassisBody: { velocity: vel } },
+      player: { dead: false, pos: eu }, state: { driving: true }, buzinada: buz, pode: () => !evento(t) });
+    for (let era = ''; t < horaS; t += 0.1) {
+      s += V * 0.1; const a = E.pontoEm(s); eu.x = a.x - a.tz * 1.9; eu.z = a.z + a.tx * 1.9; vel.x = a.tx * V; vel.z = a.tz * V; rival.q.s = s;
+      R.update(0.1, t);
+      if (R.fase === 'convida' && era !== 'convida') { vez.push(t); if (aceita(vez.length)) buz.t = t + 0.5; }
+      era = R.fase;
+    }
+    return vez;
+  }
+  const entre = v => v.slice(1).map((t, i) => Math.round(t - v[i]));
+  it('com evento na estrada quase o tempo todo, o próximo racha não some', () => {
+    const v = dirige(1500, { evento: t => t % 85 < 60, aceita: () => true }), livre = entre(dirige(1500, { aceita: () => true }));
+    assert.ok(v.length >= 5 && Math.max(...entre(v)) < 330, `convites em ${v.map(Math.round)} s`);
+    assert.ok(Math.min(...livre) >= Ra.RACHA.ENTRE_S, `sem evento: ${livre}`);
+    // acabado o evento, um respiro antes de o outro carro aparecer
+    for (const t of v) assert.ok(t % 85 >= 60 + Ra.RACHA.RESPIRO_S, `convite ${(t % 85 - 60).toFixed(1)} s depois do evento`);
+  });
+  it('quem não responde é chamado cada vez menos; aceitou, volta ao de antes', () => {
+    const n = entre(dirige(2400)), R = Ra.RACHA;
+    assert.ok(n[0] >= R.ENTRE_S * 2 && n[1] >= R.ENTRE_S * 4 && n[2] < R.ENTRE_S * 4 + 60, `sem resposta: ${n}`);
+    const m = entre(dirige(2400, { aceita: k => k === 3 }));
+    assert.ok(m[2] < R.ENTRE_S * 2, `depois de aceitar: ${m}`);
+  });
 });
 
 describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {

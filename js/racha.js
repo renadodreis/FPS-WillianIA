@@ -13,6 +13,7 @@ import { BOTAO } from './avisosdetela.js';
 
 export const RACHA = Object.freeze({
   PRIMEIRO_S: 45, ENTRE_S: 150, KMH_MIN: 28,      // s de pista até o primeiro, e entre um e outro
+  RESPIRO_S: 8, IGNORA: 4,                        // s de sossego depois de um evento; quem não responde espera 2 e depois 4 vezes mais
   ALCANCA_S: 75, CONVIDA_S: 9, LADO_A_LADO: 12,   // até quando ele tenta chegar; quanto espera a resposta; m
   PISTA_M: 9, FORA_S: 5,                          // m do eixo que ainda é pista; s fora dela que perdem
   MIN_M: 700,                                     // a chegada é a primeira parada depois disto
@@ -55,7 +56,7 @@ export function premio(n) {
    mostrar (lugar, metros), som { valendo, ganhou } } */
 export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, mostrar = () => {}, som = {} }) {
   const L = E.comprimento, volta = d => d - Math.round(d / L) * L;
-  let espera = R.PRIMEIRO_S, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, frente = 0, passou = 0, naTela = '';
+  let espera = R.PRIMEIRO_S, sossego = 0, ignorou = 1, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, frente = 0, passou = 0, naTela = '';
   /* quem está na frente: o recado novo toma o lugar do que esperava a vez, e o que deixou de ser verdade não aparece */
   const lugar = (msg, ms) => { const eraEu = eu <= ele; avisar(msg, ms, { canal: 'racha', vale: () => fase === 'corre' && eu <= ele === eraEu }); };
   const zerar = () => { if (c) c.racha = null; c = null; fase = ''; alvo = null; fora = junto = 0; };
@@ -84,8 +85,10 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     const vel = state.driving ? Math.hypot(Car.chassisBody.velocity.x, Car.chassisBody.velocity.z) : 0;
     const p = naPista();
     if (!fase) {
-      if (!p || vel * 3.6 < R.KMH_MIN || !pode()) return;
-      if ((espera -= dt) > 0) return;
+      if (!p || vel * 3.6 < R.KMH_MIN) return;
+      /* o relógio anda também com evento na estrada: ao volante quase sempre há um, e o segundo racha levava 10 minutos */
+      espera -= dt; sossego = pode() ? sossego - dt : R.RESPIRO_S;
+      if (espera > 0 || sossego > 0) return;
       const b = Car.chassisBody.velocity;
       dir = b.x * p.frente.tx + b.z * p.frente.tz > 0 ? 1 : -1;
       c = Transito.desafiar(p.s, dir, vel);
@@ -124,11 +127,11 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
       }
       if (fase === 'convida') {
         if (buzinada.t > desde) {
-          alvo = chegadaDe(E, p.s, dir); eu = alvo.falta; ele = eu - g; antesEu = p.s; antesEle = c.q.s; dito = 0; fora = 0; frente = eu <= ele ? 1 : 2; passou = t;
+          alvo = chegadaDe(E, p.s, dir); eu = alvo.falta; ele = eu - g; antesEu = p.s; antesEle = c.q.s; dito = 0; ignorou = 1; fora = 0; frente = eu <= ele ? 1 : 2; passou = t;
           fase = 'corre'; desde = t;
           if (som.valendo) som.valendo();
           banner({ titulo: 'VALENDO!', canal: BOTAO, sub: `até ${NOME[alvo.tipo].toLowerCase()} · ${Math.round(eu / 10) * 10} m`, prio: 'evento', vale: () => fase === 'corre' });
-        } else if (t - desde > R.CONVIDA_S) { c.pressa = t; larga(); }
+        } else if (t - desde > R.CONVIDA_S) { c.pressa = t; ignorou = Math.min(R.IGNORA, ignorou * 2); larga(R.ENTRE_S * ignorou); }
         return;
       }
     }
@@ -159,6 +162,6 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     });
     por(b.x, b.z, () => { ctx.fillStyle = '#ff8a1f'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
   }
-  function recomecar() { zerar(); espera = R.PRIMEIRO_S; vitorias = nivel = 0; }
+  function recomecar() { zerar(); espera = R.PRIMEIRO_S; vitorias = nivel = sossego = 0; ignorou = 1; }
   return { update, pintar, recomecar, get fase() { return fase; }, get rival() { return c; }, get alvo() { return alvo; }, get vitorias() { return vitorias; }, get faltam() { return [eu, ele]; }, get nivel() { return nivel; }, set nivel(n) { nivel = n; }, chamar() { espera = 0; } };
 }

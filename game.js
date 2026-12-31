@@ -6428,7 +6428,7 @@ noSeed(() => {
     frente: () => _f.set(0, 0, -1).applyQuaternion(vistaMundo()),
     aprendendo: () => Passos.falta(aparelhoEmUso(), 'solo'),   // o primeiro evento espera os primeiros passos
     /* canhão, multijogador e a hora da cidade cair (90 s de partida; ela é um evento por si) */
-    ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(Racha && Racha.fase === 'corre') || !!(window.__CityDestruction && window.__CityDestruction.active)
+    ocupado: () => !!(window.__BR_active || window.__MP_active) || (Cannon && Cannon.state !== 'idle') || !!(Racha && Racha.fase) || !!(window.__CityDestruction && window.__CityDestruction.active)
       || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104),
     emLuta: () => !Morro.dominado && (!!placarDoMorro || Morro.alarme.ligado || Chefe.acordado()),
     /* os da pista (js/eventosvolante.js): calados com a patrulha atrás ou no morro; e longe de civil e robô */
