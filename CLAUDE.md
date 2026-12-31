@@ -489,6 +489,9 @@ escrita pelo validador — quem constrói não edita).
   (`buz`), e o servidor só repassa de quem ele sabe que dirige (`test/buzina`).
 - **A borda do mapa segura o carro** (`segurarNaBorda`, js/borda.js, no `postStep`): só a pé e no helicóptero havia limite, e o carro
   caía até 319 m por baixo do mapa com o jogador dentro. Freia a velocidade para fora, sem parede: parede contaria batida (`test/borda-carro`).
+- **Roda no chão pode carregar ZERO** (js/fisicacarro.js): subindo (tranco, explosão, quique) as quatro encostam com `q.N = 0`.
+  Conta que divide pela soma das cargas guarda o zero: em `segurar` era 0/0, o carro virava NaN e o quadro parava no
+  `setTargetAtTime` do som do motor (`test/carro-subindo`). O som pula número inválido e avisa no console (`test/som-carro-nan`).
 - **O trânsito da estrada são os carros das paradas** (`js/transito.js`, só no solo): saem da vaga e voltam para
   ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da
   frota é a identidade no protocolo). "Ninguém vê" se mede com três retas ACIMA do teto: pelo meio, a lataria do

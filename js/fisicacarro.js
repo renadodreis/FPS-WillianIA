@@ -232,6 +232,9 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
   function segurar(dt) {
     let somaN = 0;
     for (const q of roda) somaN += q.N;
+    /* roda que encosta sem carregar peso (o carro subindo: um tranco, uma explosão, o quique) não segura nada, e a parte
+       de cada uma é q.N/somaN: com as quatro em zero era 0/0, o impulso saía NaN e o carro sumia do mundo */
+    if (!(somaN > 0)) return;
     for (let i = 0; i < 4; i++) {
       const w = W[i], q = roda[i];
       if (!q.chao) continue;
