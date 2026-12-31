@@ -139,6 +139,20 @@ test('carga em fuga: alcançável pelo veículo mais lento, nunca obriga a frear
   }
 });
 
+/* ele pode nascer a até 420 m e era dado por perdido a 330: "alcance o caminhão" e "o caminhão
+   escapou" saíam juntos. Pontos da volta em que ele nasce longe assim, medidos por fora */
+test('carga em fuga: quando ele nasce longe, ainda dá para alcançar e pegar as três caixas', async t => {
+  let longe = 0;
+  for (const [semente, sentido, s] of [[424242, 1, 880], [424242, -1, 1320], [777, 1, 1480], [31337, -1, 1360]]) {
+    const M = await volante(semente, { sentido, kmh: 84 }); M.s = s; M.v = 20; M.ate(1.2);
+    const ev = M.Ev.comecar('fuga'); assert.ok(ev, 'não abriu'); M.ate(27, () => ev.fase === 'fugindo');
+    const vao = ev.u - ev.eu; if (vao > 335) longe++;
+    M.ate(130, () => ev.fim); t.diagnostic(`${semente}@${s}: nasceu a ${vao.toFixed(0)} m, ${ev.cargas} caixas, ${ev.fim}`);
+    assert.equal(ev.fim, 'ganhou', `${semente}@${s}, nascido a ${vao.toFixed(0)} m`); assert.equal(M.freou, 0, 'obrigou a frear');
+  }
+  assert.ok(longe >= 3, `cenário: só ${longe} nasceram longe`);
+});
+
 test('a rua não fica com sobra: o caminhão some fora da vista e a frota devolve o que tomou', async () => {
   const M = await volante(424242); M.ate(4);
   for (const tipo of ['fuga', 'bloqueio', 'fuga']) { const ev = abrir(M, tipo); assert.ok(ev, tipo); M.ate(150, () => ev.fim); }
