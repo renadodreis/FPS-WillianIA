@@ -59,7 +59,7 @@ import { criarBarraNoMundo } from './js/xr/xrbarra.js';
 import { createEnv } from './js/env.js';
 import { createWater } from './js/water.js';
 import { createGrass } from './js/grass.js';
-import { criarChaoLimpo, disco } from './js/chaolimpo.js';
+import { criarChaoLimpo, disco, distanciaDaPegada } from './js/chaolimpo.js';
 import { createLoteCena } from './js/lotecena.js';
 import { createBonecos } from './js/bonecos.js';
 import { createVolcano } from './js/volcano.js';
@@ -6499,9 +6499,9 @@ assustaCivis = Civis.explodiu;
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
     pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
-  /* o pátio das paradas é asfalto na tela (js/estradadesenho.js), e o pneu lia a grama que havia embaixo: escorregava e levantava poeira */
-  const patios = paradasDe(Estrada, heightAt).patios;
-  Car.pisos.ligar((x, z) => (patios.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) ? 'pista' : null));
+  /* o pátio das paradas é asfalto na tela (js/estradadesenho.js), e o pneu lia a grama que havia embaixo: escorregava e levantava poeira. O terreiro das bases (`pintarTerreiros`) é terra */
+  const patios = paradasDe(Estrada, heightAt).patios, terreiros = Obstaculos.pegadas.filter(q => q.terreiro);
+  Car.pisos.ligar((x, z) => (patios.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) ? 'pista' : terreiros.some(q => distanciaDaPegada(q, x, z) < 2) ? 'terra' : null));
   Barro = criarBarro({ THREE, Car, state, lava: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto').lava, dentro: p => Posto.noLava(p), molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0),
     addScore: p => addScore(p, false), avisar: (msg, ms) => centerMsg(msg, ms), solo: soloSemSala, som: () => SFX.pickup() });
   Manobras = criarManobras({ Car, player, state, comboio: () => (Eventos ? Eventos.cena.carros : []), addScore: p => addScore(p, false), avisar: centerMsg, solo: soloSemSala, som: () => SFX.pickup(), molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });

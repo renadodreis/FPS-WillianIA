@@ -54,6 +54,7 @@ export function criarPisos({ surfaceAt = null, cidade = null } = {}) {
     if (s.surfaceType === 'asfalto') return 'pista';     // a estrada, e a ponte por cima do rio
     if (s.waterDepth > 0.15) return 'agua';
     if (s.surfaceType === 'street' || s.surfaceType === 'building') return 'asfalto';
+    if (s.beiraK > 0.5) return 'terra';                  // onde o relevo é pintado de chão batido (js/biomes.js)
     const w = s.biomeWeights || {};
     if (s.surfaceType === 'rock' || w.volcanic > 0.5 || w.alpine > 0.5) return 'rocha';
     if (w.desert > 0.5 || w.shore > 0.5) return 'areia';

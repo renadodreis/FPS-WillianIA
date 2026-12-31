@@ -66,13 +66,26 @@ describe('No jogo', { skip: !CHROME && 'Chrome não encontrado', timeout: 170000
     });
     assert.equal(n, 0);
   });
-  it('o pátio das paradas é asfalto para o pneu, como na tela; o celeiro, de terra, não', async () => {
+  it('o pátio das paradas é asfalto para o pneu, como na tela; o do celeiro é terra', async () => {
     const r = await h.play(async () => {
       const { G } = window.QA, D = await import('/js/paradas.js'), P = D.paradasDe(G.Estrada, G.heightAt), o = {};
       for (const q of P.patios) for (let i = 0.02; i < 1; i += 0.16) for (let j = 0.02; j < 1; j += 0.16) { const n = G.Car.pisos.pisoEm(q.x0 + (q.x1 - q.x0) * i, q.z0 + (q.z1 - q.z0) * j).nome; o[n] = (o[n] || 0) + 1; }
       const c = P.lugares.find(l => l.tipo === 'celeiro'); return { patios: P.patios.length, o, celeiro: G.Car.pisos.pisoEm(c.x, c.z).nome };
     });
-    assert.equal(r.patios, 4); assert.deepEqual(Object.keys(r.o), ['asfalto'], JSON.stringify(r)); assert.notEqual(r.celeiro, 'asfalto');
+    assert.equal(r.patios, 4); assert.deepEqual(Object.keys(r.o), ['asfalto'], JSON.stringify(r)); assert.equal(r.celeiro, 'terra');
+  });
+  it('onde o chão é pintado de terra batida, o pneu sente terra: casas, celeiro, bases e beira da pista', async t => {
+    const r = await h.play(() => {
+      const { G, MP } = window.QA, T = MP.THREE, terra = new T.Color(0x9a7e54), o = {}, erros = {}; let malha = null; MP.scene.traverse(m => { if (m.isMesh && m.geometry.attributes.color && m.geometry.attributes.position.count > 40000 && !malha) malha = m; });
+      const p = malha.geometry.attributes.position, c = malha.geometry.attributes.color; let n = 0;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i); if (Math.abs(x) > 540 || Math.abs(z) > 540) continue;
+        const d = Math.hypot(c.getX(i) - terra.r, c.getY(i) - terra.g, c.getZ(i) - terra.b); if (d > 0.055 || G.surfaceAt(x, z).slopeDegrees > 12) continue;
+        const nome = G.Car.pisos.pisoEm(x, z).nome; n++; o[nome] = (o[nome] || 0) + 1; if (nome === 'grama') { const l = (G.Structures.sites || []).map(q => [Math.hypot(q.x - x, q.z - z), q.type || q.tipo]).sort((a, b) => a[0] - b[0])[0]; const k = l && l[0] < 45 ? l[1] : 'pista'; erros[k] = (erros[k] || 0) + 1; }
+      }
+      return { n, o, erros };
+    });
+    t.diagnostic(JSON.stringify(r)); assert.ok(r.n > 200, 'cenário: quase nada pintado de terra'); assert.ok((r.o.grama || 0) < r.n * 0.02, JSON.stringify(r));
   });
   it('dirigindo na grama suja; no túnel do posto sai limpo, com os pontos na conta, uma vez; e o JOGAR DE NOVO limpa', async t => {
     const r = await h.play(async () => {

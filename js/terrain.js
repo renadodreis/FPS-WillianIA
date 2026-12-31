@@ -245,6 +245,7 @@ function surfaceAt(x, z) {
     out.biomeId = b.id; out.biomeWeights = b.weights;
     out.surfaceType = b.surfaceType; out.vegetationFactor = b.vegetationFactor;
     out.driveable = out.driveable && b.driveable;
+    out.beiraK = b.beiraK;                            // chão batido: a beira da pista e as paradas (js/pisos.js)
     out.desertK = b.desertK; out.forestK = b.forestK; // curvas cruas p/ grama/cores
   }
   const pista = estrada.em(x, z);
