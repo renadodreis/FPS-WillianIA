@@ -62,5 +62,21 @@ describe('kit médico dentro do veículo (celular)', { skip: !CHROME && 'Chrome 
       await sleep(600);
     });
   }
+  /* a mesma causa: a recuperação de sempre (5 s sem levar dano) também morava no `playerUpdate`, e uma viagem inteira
+     pela estrada não devolvia um ponto de vida */
+  for (const onde of ['a pé', 'carro', 'heli']) {
+    it(`${onde}: sem kit, 5 s depois do último dano a vida volta sozinha; antes disso, não`, async () => {
+      const a = await preparar(onde); assert.equal(a.dentro, onde !== 'a pé', 'cenário');
+      const r = await h.play(async () => {
+        const G = window.__game, P = window.__MP.player, espera = s => new Promise(ok => { const t0 = G.state.gameTime, k = setInterval(() => { if (G.state.gameTime - t0 >= s) { clearInterval(k); ok(); } }, 30); });
+        P.healPool = 0; P.health = 40; P.lastDamageT = G.state.gameTime; await espera(1.5); const cedo = P.health;
+        P.lastDamageT = G.state.gameTime - 6; await espera(1.5); return { cedo, depois: P.health };
+      });
+      console.log(`  ${onde}: 40 → ${r.cedo.toFixed(0)} (cedo) → ${r.depois.toFixed(0)}`);
+      if (a.dentro) await h.play(() => window.__game.tryToggleCar(true));
+      await sleep(600);
+      assert.equal(r.cedo, 40); assert.ok(r.depois > 52, `${onde}: a vida ficou em ${r.depois}`);
+    });
+  }
   it('sem erro na página', () => assert.deepEqual(h.pageErrors, []));
 });

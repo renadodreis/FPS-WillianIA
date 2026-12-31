@@ -2206,6 +2206,13 @@ function curarDoKit(dt) {
   player.healPool -= 55 * dt;
   updateHealthHUD();
 }
+/* regeneração estilo CoD após 5s sem dano; quem comeu na lanchonete, mais cedo e mais depressa. Também ao volante e voando */
+function recuperar(dt, t) {
+  const rec = Lanchonete ? Lanchonete.regenera() : SEM_LANCHE;
+  if (player.dead || player.health >= player.maxHealth || t - player.lastDamageT <= rec.ATRASO_S) return;
+  player.health = Math.min(player.maxHealth, player.health + rec.TAXA * dt);
+  updateHealthHUD();
+}
 function playerUpdate(dt, t) {
   /* CANAL ANALÓGICO DO TOQUE, somado ao teclado. Sem dedo na tela,
      `tMove.active` é false e `tMove.mag` é 0 — o resultado do teclado sai
@@ -2430,13 +2437,7 @@ function playerUpdate(dt, t) {
     if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting, null, pisoDoPe()); }
   }
 
-  curarDoKit(dt);
-  // regeneração estilo CoD após 5s sem dano; quem comeu na lanchonete, mais cedo e mais depressa
-  const rec = Lanchonete ? Lanchonete.regenera() : SEM_LANCHE;
-  if (!player.dead && player.health < player.maxHealth && t - player.lastDamageT > rec.ATRASO_S) {
-    player.health = Math.min(player.maxHealth, player.health + rec.TAXA * dt);
-    updateHealthHUD();
-  }
+  curarDoKit(dt); recuperar(dt, t);
 
   adsT = damp(adsT, (mouse.aiming && !state.driving) ? 1 : 0, 13, dt);
   sprintT = damp(sprintT, sprinting ? 1 : 0, 8, dt);
@@ -5442,7 +5443,7 @@ function tick(forceDt) {
      continuava andando, pulando e olhando com "VOCÊ MORREU" na tela. O corpo
      para onde caiu (o tombo da câmera é do applyFpsCamera, que segue rodando). */
   if (!player.dead && !state.driving && !state.flying && !window.__BR_freeze && !state.cinematic) playerUpdate(dt, t);
-  else if ((state.driving || state.flying) && !state.cinematic) curarDoKit(dt);
+  else if ((state.driving || state.flying) && !state.cinematic) { curarDoKit(dt); recuperar(dt, t); }
   devolverRejeicaoXR();
   /* A CÂMERA DESTE QUADRO ANTES DO TIRO: o disparo sai pela mesma câmera que
      este quadro desenha (ver `orientarVista`). Fora de XR e fora do carro — a
