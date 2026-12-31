@@ -1508,6 +1508,11 @@
      comprido ("ENTRAR — CAMINHÃO MILITAR") entrava na coluna dos botões */
   @media (orientation: landscape) {
     html.mobile #prompt, html.mobile #brHint.tocavel { left: auto; right: max(var(--ammoR), calc(50% - 104px)); transform: none; }
+    /* ...e para no ANALÓGICO: aceso, o aviso recebe o dedo, e de 568 a 667 de largura
+       ele cobria o alto do anel (o polegar ali não andava) e o nome do caminhão saía
+       da tela. Sem lugar, quebra a linha */
+    html.mobile:not(.dirige):not(.voa) #prompt, html.mobile #brHint.tocavel { white-space: normal; text-wrap: balance;
+      max-width: calc(100vw - max(var(--ammoR), calc(50% - 104px)) - var(--stickR) - 8px); }
   }
   /* no telefone deitado o feed divide a altura com ele: sobe e fica com dois */
   @media (orientation: landscape) and (max-height: 500px) {
