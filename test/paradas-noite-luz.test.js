@@ -107,6 +107,16 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
           for (let d = parede + 3; d < 50 && atras.length < 4; d += 1.5) { const p = ponto(d); if (p.aberto && p.escondido) atras.push(p); }
           o[tipo] = { dentro: G.state.driving && G.Car.atual === v, parede, frente: frente.aberto && !frente.escondido ? luz(frente) : null, atras: atras.map(luz), onde: atras.map(p => Math.round(Math.hypot(p.x - fx, p.z - fz))) };
         }
+        /* o tabuleiro da ponte é piso, não parede: o relevo debaixo dele é o fundo do lago, e a reta que segue o relevo entrava
+           no tabuleiro. No meio da faixa, as duas direções do meio do leque não chegam ao guarda-corpo em 55 m */
+        const P = E.ponte, AT = F.UNIFORMS_DO_FACHO.uFachoAte.value[0];
+        o.ponte = [];
+        for (const [x0, s] of [[-108, 1], [-96, 1], [-84, 1], [-72, 1], [-28, -1], [-40, -1], [-52, -1], [-64, -1]]) {
+          const yb = G.groundAt(x0, P.z, 50) + 0.75;
+          b.position.set(x0, yb, P.z); b.quaternion.set(0, s > 0 ? 0 : 1, 0, s > 0 ? 1 : 0); b.velocity.setZero(); b.angularVelocity.setZero(); b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+          window.QA.tick(2);
+          o.ponte.push({ x: x0, sentido: s, dentro: G.state.driving && G.Car.atual === v, meio: [AT.y, AT.z].map(t => +t.toFixed(1)) });
+        }
         G.tryToggleCar(); window.QA.tick(40);
         return o;
       };
@@ -157,7 +167,9 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
   /* o facho é desenhado no chão: de frente para a lanchonete, metade dele ia parar no relevo atrás da construção (visto de cima, do helicóptero) */
   it('o farol não passa da parede', t => {
     t.diagnostic(JSON.stringify(r.farolParede));
-    for (const [k, q] of Object.entries(r.farolParede)) {
+    const { ponte, ...lugares } = r.farolParede;
+    for (const q of ponte) assert.ok(q.dentro && q.meio.every(t => t >= 55), `na ponte, em x = ${q.x} (sentido ${q.sentido}), o meio do facho para a ${q.meio.join(' e ')} m`);
+    for (const [k, q] of Object.entries(lugares)) {
       assert.ok(q.dentro && q.parede > 6 && q.parede < 30 && q.frente !== null && q.atras.length >= 2, `cenário (${k}): ${JSON.stringify(q)}`);
       assert.ok(q.frente > 0.02, `${k}: o chão diante da parede não acendeu (${q.frente.toFixed(4)})`);
       for (const [i, a] of q.atras.entries()) assert.ok(a < 0.05 * q.frente, `${k}: a ${q.onde[i]} m, atrás da parede (a ${q.parede.toFixed(1)} m), o chão recebeu ${(a / q.frente * 100).toFixed(0)} % do que a frente recebe`);

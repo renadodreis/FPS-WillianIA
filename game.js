@@ -3936,7 +3936,7 @@ function playerDamage(dmg, fromPos, cause) {
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
 const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
-  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), nivelDaAgua: WATER_LEVEL, avisar: (msg, ms) => centerMsg(msg, ms) });
+  surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), nivelDaAgua: WATER_LEVEL, avisar: (msg, ms) => centerMsg(msg, ms), groundAt });
 world.addEventListener('postStep', () => { for (const v of Car.vehicles) segurarNaBorda(v.chassisBody, CFG.WORLD_SIZE); });
 
 const aparelhoEmUso = () => (XR.presenting ? 'quest' : __mobile ? 'toque' : 'pc');

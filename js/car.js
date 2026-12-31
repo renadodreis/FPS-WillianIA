@@ -31,7 +31,7 @@ export function volanteAnalogico(px, py) {
 
 export function createCar(deps) {
   const { getMove = () => null, damp, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
-    surfaceAt = null, molhado = () => 0, nivelDaAgua = -Infinity, avisar = () => {} } = deps;
+    surfaceAt = null, molhado = () => 0, nivelDaAgua = -Infinity, avisar = () => {}, groundAt = null } = deps;
   const Pisos = criarPisos({ surfaceAt, cidade: pisoDaRoda });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
@@ -508,14 +508,18 @@ export function createCar(deps) {
   let clarao = null, noiteK = 0;
   /* o facho no chão (js/facho.js) para na parede da bala: m no plano até ela. A reta segue o chão em trechos de FACHO_TRECHO,
      à altura do farol: reta única ia para cima da parede quando o relevo atrás dela subia (a oficina). Só parede, não a
-     composição da bala do game.js: a sombra de um carro de 2 m não cabe no leque de 4 retas, e ele apagaria um leque inteiro */
+     composição da bala do game.js: a sombra de um carro de 2 m não cabe no leque de 4 retas, e ele apagaria um leque inteiro.
+     O chão é o que se pisa (`groundAt`): na ponte o relevo é o fundo do lago, e a reta que o seguia entrava no tabuleiro */
   const _fo = new THREE.Vector3(), _fb = new THREE.Vector3(), _fd = new THREE.Vector3(), FACHO_TRECHO = 8;
+  const chaoDoFacho = (x, z, y) => (groundAt ? groundAt(x, z, y) : heightAt(x, z));
   const paredeDoFacho = (x, y, z, dx, dz, max) => {
-    const alto = y - heightAt(x, z);
+    let chao = chaoDoFacho(x, z, y);
+    const alto = y - chao;
     _fo.set(x, y, z);
     for (let a = 0; a < max; a += FACHO_TRECHO) {
       const b = Math.min(max, a + FACHO_TRECHO), bx = x + dx * b, bz = z + dz * b;
-      _fb.set(bx, heightAt(bx, bz) + alto, bz); _fd.subVectors(_fb, _fo); const n = _fd.length(), h = b - a;
+      chao = chaoDoFacho(bx, bz, chao + alto);
+      _fb.set(bx, chao + alto, bz); _fd.subVectors(_fb, _fo); const n = _fd.length(), h = b - a;
       const t = (Structures.rayHitParedes || Structures.rayHit)(_fo, _fd.multiplyScalar(1 / n), n);
       if (t < n) return a + t * h / n;
       _fo.copy(_fb);

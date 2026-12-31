@@ -506,8 +506,9 @@ escrita pelo validador — quem constrói não edita).
 - **O farol ilumina o chão pelo material dele** (`js/facho.js`, dentro da `manchaNoChao` e da pele da cidade): até 3 carros acesos, sem
   luz do three. O clarão da arma, emprestado, só clareava 4 m. Chão novo chama `manchaNoChao` e já recebe (`test/paradas-noite-luz`).
   Desenhado no chão, ele não sabia de parede (ia para o relevo atrás da lanchonete): para onde 4 retas por facho batem
-  (`paredeDoFacho`, js/car.js), retas que seguem o chão em trechos (reta única passava por cima da oficina) e só veem PAREDE
-  (`rayHitParedes`: carro, evento e vulcão são da composição da bala). Parede é o que tapa três retas paralelas: poste não.
+  (`paredeDoFacho`, js/car.js), retas que seguem o chão PISADO (`groundAt`; reta única passava por cima da oficina, e o relevo
+  debaixo da ponte é o fundo do lago) e só veem PAREDE (`rayHitParedes`: carro, evento e vulcão são da composição da bala).
+  Parede é o que tapa três retas paralelas: poste não.
 - **Quem se mexe pergunta à lâmpada no vértice** (`comLampadas`, mesmo arquivo): carro, gente, arma e manga, com a
   mesma conta. Material novo de coisa que se mexe chama isso no fim do `onBeforeCompile` (ou `receberLampadas`, se é
   de fábrica: a marca o mantém no lote do headset). Até 6 lâmpadas por parada. `replace` de shader que não acha a
