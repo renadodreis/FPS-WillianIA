@@ -271,7 +271,11 @@ async function bootGame({
         return;
       }
       const delayed = delayRequests.find(item => request.url().includes(item.fragment));
-      if (delayed) await new Promise(resolve => setTimeout(resolve, delayed.ms));
+      // `ate` (promessa) = porteira: o pedido sai quando o teste solta, com `ms` de teto
+      if (delayed) await new Promise(resolve => {
+        const t = setTimeout(resolve, delayed.ms);
+        if (delayed.ate) delayed.ate.then(() => { clearTimeout(t); resolve(); });
+      });
       await request.continue();
     });
   }
