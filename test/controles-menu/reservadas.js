@@ -24,16 +24,14 @@
    JOGO, nunca sobre o texto que a pessoa está escrevendo.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness');
 
-const PORT = 3408;
 
-describe('teclas reservadas (núcleo puro)', () => {
+const nucleo = () => describe('teclas reservadas (núcleo puro)', () => {
   let isReservedCode, rebind, defaultBindings;
   before(async () => {
-    ({ isReservedCode, rebind, defaultBindings } = await import('../js/keybinds.js'));
+    ({ isReservedCode, rebind, defaultBindings } = await import('../../js/keybinds.js'));
   });
 
   it('ENTER é reservado — é o único jeito de abrir o chat da partida', () => {
@@ -60,10 +58,12 @@ describe('teclas reservadas (núcleo puro)', () => {
   });
 });
 
-describe('captura pendente não rouba digitação', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/controles-menu.test.js (`ctx.h`, menu solo); `ctx.limpar()` devolve o padrão antes. */
+const navegador = ctx => describe('captura pendente não rouba digitação', () => {
   let h;
   before(async () => {
-    h = await bootGame({ port: PORT, autoStart: false });
+    h = ctx.h;
+    await ctx.limpar();
     await h.page.evaluate(() => {
       const box = document.getElementById('ctlBox');
       if (!box.open) document.getElementById('btnCtl').click();
@@ -75,7 +75,6 @@ describe('captura pendente não rouba digitação', { skip: !CHROME && 'Chrome n
     });
     await h.page.waitForFunction("document.getElementById('ctlBox').open === true", { timeout: 10000 });
   });
-  after(async () => { if (h) await h.close(); });
 
   it('com "esperando tecla" pendente, digitar num campo não regrava nem engole letra', async () => {
     const antes = await h.play(() => {
@@ -98,3 +97,5 @@ describe('captura pendente não rouba digitação', { skip: !CHROME && 'Chrome n
     assert.match(depois.rotuloJump, /ESPAÇO|Space/i, 'o binding de pular mudou sozinho');
   });
 });
+
+module.exports = { nucleo, navegador };

@@ -23,30 +23,17 @@
         tarefa (1366x768, 1920x1080, 2560x1080) e mede que o rodapé
         continua DENTRO da viewport e que não nasce rolagem horizontal.
 
-   Porta: 3400 (faixa reservada pra este agente, 3400-3419).
+   A subida (online:false + /socket.io/ bloqueado) é a de
+   test/controles-menu.test.js, dividida com os outros casos do teclado.
    ================================================================ */
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 3400;
 
-describe('painel de controles no navegador (Chrome headless)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/controles-menu.test.js (`ctx.h`, menu solo); `ctx.limpar()` devolve o padrão antes. */
+module.exports = ctx => describe('painel de controles no navegador (Chrome headless)', () => {
   let h;
-  before(async () => {
-    // online:false + blockRequests: garante o MENU SOLO puro (sem lobby
-    // do BR por cima — #mpPanel visível esconde #ctlBox por CSS). Duas
-    // travas independentes de propósito: é exatamente o estado que o
-    // dono do jogo via quando reportou o bug.
-    h = await bootGame({
-      port: PORT, autoStart: false, online: false,
-      blockRequests: ['/socket.io/'],
-    });
-    await h.page.waitForFunction(
-      "window.__game && document.querySelector('#title .ln') && document.getElementById('btnKeyReset')",
-      { timeout: 60000, polling: 200 });
-  });
-  after(async () => { if (h) await h.close(); });
+  before(async () => { h = ctx.h; await ctx.limpar(); });
 
   async function openControls() {
     await h.page.evaluate(() => {
@@ -136,7 +123,7 @@ describe('painel de controles no navegador (Chrome headless)', { skip: !CHROME &
        menu (js/menuscene.js) e os botões da tela de morte (game.js), os dois
        lendo `e.key`. Contrato certo: a tecla órfã fica INERTE PRO JOGO
        (código renomeado pra algo que nenhum sistema conhece) e VIVA PRA
-       PÁGINA. Ver test/controles-orfa-viva.test.js. */
+       PÁGINA. Ver test/controles-menu/orfa-viva.js. */
     it('dado a tecla física ANTIGA (R) depois do remap, então ela chega INERTE — nunca como KeyR nem como a ação', async () => {
       await h.page.evaluate(() => { window.__seenCodes = []; });
       await h.page.keyboard.press('KeyR');

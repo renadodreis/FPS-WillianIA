@@ -18,16 +18,16 @@
    disso.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness');
 
-const PORT = 3402;
 
-describe('digitação em campo de texto', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/controles-menu.test.js (`ctx.h`, menu solo); `ctx.limpar()` devolve o padrão antes. */
+module.exports = ctx => describe('digitação em campo de texto', () => {
   let h;
   before(async () => {
-    h = await bootGame({ port: PORT, autoStart: false });
+    h = ctx.h;
+    await ctx.limpar();
     await h.play(() => {
       const el = document.createElement('input');
       el.type = 'text';
@@ -37,7 +37,6 @@ describe('digitação em campo de texto', { skip: !CHROME && 'Chrome não encont
       el.focus();
     });
   });
-  after(async () => { if (h) await h.close(); });
 
   it('espaço entra no campo em vez de virar pulo', async () => {
     await h.play(() => {

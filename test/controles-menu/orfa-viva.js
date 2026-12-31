@@ -25,16 +25,16 @@
    pode mais ver a tecla órfã, e a interface tem que continuar vendo.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness');
 
-const PORT = 3404;
 
-describe('tecla órfã depois do remapeamento', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/controles-menu.test.js (`ctx.h`, menu solo); `ctx.limpar()` devolve o padrão antes. */
+module.exports = ctx => describe('tecla órfã depois do remapeamento', () => {
   let h;
   before(async () => {
-    h = await bootGame({ port: PORT, autoStart: false });
+    h = ctx.h;
+    await ctx.limpar();
     /* Remapeia PELO CAMINHO DO JOGADOR: abre o painel, clica na ação e aperta
        a tecla nova. Sem escrever no localStorage na marra e sem recarregar —
        o estado em memória do interceptador é o que vale, e é ele que o
@@ -62,7 +62,6 @@ describe('tecla órfã depois do remapeamento', { skip: !CHROME && 'Chrome não 
     });
   });
 
-  after(async () => { if (h) await h.close(); });
 
   it('o jogo deixa de ver a tecla padrão órfã', async () => {
     await h.play(() => { window.__game.keys['Space'] = false; });

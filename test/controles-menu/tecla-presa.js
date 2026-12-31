@@ -24,16 +24,16 @@
    Soltar tecla precisa SEMPRE chegar, ou o jogo fica com a tecla presa.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness');
 
-const PORT = 3406;
 
-describe('tecla remapeada não fica presa', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/controles-menu.test.js (`ctx.h`, menu solo); `ctx.limpar()` devolve o padrão antes. */
+module.exports = ctx => describe('tecla remapeada não fica presa', () => {
   let h;
   before(async () => {
-    h = await bootGame({ port: PORT, autoStart: false });
+    h = ctx.h;
+    await ctx.limpar();
     // remapeia "Mover para a frente" (W) para U, pelo caminho do jogador
     await h.page.evaluate(() => {
       const box = document.getElementById('ctlBox');
@@ -59,7 +59,6 @@ describe('tecla remapeada não fica presa', { skip: !CHROME && 'Chrome não enco
       document.body.appendChild(el);
     });
   });
-  after(async () => { if (h) await h.close(); });
 
   it('soltar a tecla DENTRO de um campo de texto desliga a ação', async () => {
     await h.play(() => {
