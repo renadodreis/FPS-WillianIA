@@ -83,6 +83,35 @@ module.exports = [
       // --- regras próprias (scripts/eslint/regras.js) ---
       'fps/importacao-existe': 'error',
       'fps/promessa-solta': 'error',
+
+      // --- mais quatro que a base inteira já passa (docs/testes.md) ---
+      'no-script-url': 'error',
+      'no-useless-concat': 'error',
+      'no-unneeded-ternary': 'error',
+      'no-implied-eval': 'error',
+    },
+  },
+  /* AS LIÇÕES DO CLAUDE.md QUE VIRAM REGRA. Cada uma já custou rodadas inteiras;
+     cada uma tem zero ocorrência na base hoje e foi conferida com o defeito
+     reinjetado (docs/testes.md, "Lint"). */
+  {
+    files: ['br-game.js', 'city-destruction-client.js'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: "MemberExpression[object.name='camera'][property.name='quaternion']",
+          message: 'Em XR camera.quaternion é a pose da cabeça RELATIVA ao rig (erro de até 180°): use vistaMundo()/yawDaVista().' },
+        { selector: "CallExpression[callee.object.name='camera'][callee.property.name='getWorldDirection']",
+          message: 'Em XR a direção da câmera sai de vistaMundo()/yawDaVista(), não de camera.getWorldDirection.' },
+      ],
+    },
+  },
+  {
+    files: ['server.js'],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: "CallExpression[callee.property.name=/^(spawn|fork)$/] Property[key.name='stdio'][value.value='ignore']",
+          message: 'stdio: "ignore" no filho do servidor descarta o stderr: falha silenciosa por construção (os bots rodaram sem terreno assim).' },
+      ],
     },
   },
   {
