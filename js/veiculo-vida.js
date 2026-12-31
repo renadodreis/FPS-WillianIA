@@ -50,9 +50,9 @@ import { paradasDe } from './paradas.js';
    = 68, helicóptero ×1,875 (Choppa/sedã) = 84. */
 /* OS CARROS ERAM UMA CAIXA SÓ, do para-choque ao teto: a do caminhão tinha 2,14 m
    de altura até em cima do capô, que para em 0,4. A retícula ficava branca num
-   inimigo inteiro à vista e a bala parava no ar (test/carros-caixas-bala). */
+   inimigo inteiro à vista e a bala parava no ar (test/malha-desenhada/carros-caixas-bala). */
 /* AS CAIXAS DO HELICÓPTERO SÃO AS PEÇAS DESENHADAS (js/heli.js — os números
-   são os de lá; test/heli-caixas-bala). Eram duas: o leme passava 40 cm da
+   são os de lá; test/malha-desenhada/heli-caixas-bala). Eram duas: o leme passava 40 cm da
    caixa da cauda, e mastro, esquis e suportes não tinham caixa — a bala
    atravessava 0,41 m² de desenho por vista (laudo 1ae1a81, §A.3). O rotor e
    o rotor de cauda giram e não seguram bala. Peça fina que não segue um eixo

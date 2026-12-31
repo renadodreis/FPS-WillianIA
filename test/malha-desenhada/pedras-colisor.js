@@ -24,20 +24,18 @@
    de cima e a roda sobe nela. As mesmas varreduras na pedra baixa, e o pé e a
    roda medidos contra a MALHA desenhada (o `Raycaster` de cima para baixo).
 
-   Porta 4153.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4153;
 const PASSO = 0.05;
 const PEDRAS = 16;
 const BAIXAS = 16;
 const ALTA_DO_CHAO = 0.35;   // pedra baixa que conta: o topo desenhado a mais de 35 cm do chão
 
-describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('pedra: o colisor é a pedra desenhada', () => {
   let h, r, rb, corpo;
   /* AUTOCONTIDA: as varreduras de silhueta. `baixas`: as pedras sem corpo de antes (escala y ≤ 1,1) */
   const varrer = (nPedras, passo, baixas, altaDoChao) => {
@@ -174,6 +172,7 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
     /* o carro: de um rumo com pista DIRIGÍVEL e livre (a pedra no meio de uma encosta de 25° segura
        o carro como seguraria sem ela: aqui se mede a pedra, não o morro) */
     const v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY'), cb = v.chassisBody, meia = Math.abs(v.vehicle.wheelInfos[0].chassisConnectionPointLocal.z);
+    const antes = { p: cb.position.clone(), q: cb.quaternion.clone(), atual: G.Car.atual };   // a página é dividida: o carro volta para onde estava
     for (const p of lista) {
       if (roda.length >= 6) break;
       let rumo = null;
@@ -215,6 +214,10 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
       G.keys.KeyW = false; G.state.driving = false;
       roda.push({ x: +p.x.toFixed(1), z: +p.z.toFixed(1), naPedra, fundo: +fundo.toFixed(3), passou: avan > p.raio + 2 });
     }
+    cb.position.copy(antes.p); cb.quaternion.copy(antes.q); cb.velocity.set(0, 0, 0); cb.angularVelocity.set(0, 0, 0);
+    if (antes.atual) G.Car.setCur(antes.atual);
+    QA.clearInput(); QA.tick(30);
+    if (Math.hypot(cb.position.x - antes.p.x, cb.position.z - antes.p.z) > 0.5) throw new Error('o carro não voltou para a vaga');
     /* a caixa de cada corpo de pedra baixa (o heightfield do cannon-es vem com o espaço inteiro):
        quanto ela passa da pedra que ele representa, no pior caso */
     let caixaSobra = 0, corpos = 0;
@@ -227,12 +230,11 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
     return { pe, roda, corpos, caixaSobra: String(caixaSobra) };   // Infinity não atravessa o JSON
   };
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     r = await h.play(varrer, PEDRAS, PASSO, false, 0);
     rb = await h.play(varrer, BAIXAS, PASSO, true, ALTA_DO_CHAO);
     corpo = await h.play(andarPorCima, rb.escolhidas);
   });
-  after(async () => { if (h) await h.close(); });
 
   const pct = (l, q) => { if (!l.length) return 0; const s = l.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; };
 
@@ -284,9 +286,5 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
     t.diagnostic(`${corpo.corpos} corpos; maior lado da caixa ${lado.toFixed(2)} m`);
     assert.ok(corpo.corpos >= 50, `cenário: ${corpo.corpos} corpos de pedra baixa`);
     assert.ok(lado < 10, `a caixa de um corpo de pedra baixa tem ${lado} m de lado`);
-  });
-
-  it('boot limpo: sem erro de página', () => {
-    assert.deepEqual(h.pageErrors, []);
   });
 });

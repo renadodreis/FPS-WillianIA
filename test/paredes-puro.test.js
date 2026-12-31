@@ -209,7 +209,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // 585 → 1133: o acabamento da cidade virou laje de bala (acabamentoDaCidade:
     // 212 dos prédios, 308 dos 28 postes — haste em 2 metades de 5 caixas +
     // luminária —, 9 da praça, 18 da Torre) e o castelo ganhou a laje do piso
-    // do pátio (test/acabamento-bala, test/castelo-piso-bala).
+    // do pátio (test/malha-desenhada/acabamento-bala, test/castelo-piso-bala).
     // 1133 → 1144: debaixo dos degraus baixos da escada que nasce do saguão
     // entra um bloqueio só de corpo (`noBullet`, laudo afb1ae8 §4.6) — 11 caixas
     // 1144 → 1143: a 2ª base saiu do caminho da estrada, de (278, −71) para

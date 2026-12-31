@@ -16,19 +16,17 @@
    4 cm acima (a malha não barra). O produto tem de barrar a primeira onde
    a malha barra (±2 cm) e não parar a segunda.
 
-   Porta 4161.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4161;
 
-describe('a bala e a crista do relevo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('a bala e a crista do relevo', () => {
   let h, r;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     r = await h.play(() => {
       const G = window.__game, MP = window.__MP, T = MP.THREE;
       const malha = G.terrainMesh;
@@ -175,7 +173,6 @@ describe('a bala e a crista do relevo', { skip: !CHROME && 'Chrome não encontra
       return out;
     });
   });
-  after(async () => { if (h) await h.close(); });
 
   it('a reta que raspa a crista por baixo para nela, onde a malha desenhada para', t => {
     t.diagnostic(`${r.pares} pares em ${r.tentativas} tentativas; abaixo da crista: ${r.abaixo.passa} passaram, ${r.abaixo.longe} pararam a mais de 2 cm da malha${r.abaixo.ex ? ' — ex.: ' + JSON.stringify(r.abaixo.ex) : ''}`);
@@ -202,9 +199,5 @@ describe('a bala e a crista do relevo', { skip: !CHROME && 'Chrome não encontra
     assert.ok(e.sai >= 40 && e.entra >= 10, `cenário: ${e.sai} saindo, ${e.entra} entrando`);
     assert.equal(e.saiBarrou, 0);
     assert.equal(e.entraPassou, 0);
-  });
-
-  it('boot limpo: sem erro de página', () => {
-    assert.deepEqual(h.pageErrors, []);
   });
 });

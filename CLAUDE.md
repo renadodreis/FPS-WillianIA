@@ -366,7 +366,7 @@ escrita pelo validador — quem constrói não edita).
   0,3 m porque o tronco afina e deita), o modelo é dado da árvore (não do
   `game.js` depois do GLB), a exclusão vale para os troncos, e muda (folha)
   não barra nada. **Âncora de teste é a malha desenhada** (`Raycaster` na
-  InstancedMesh, `test/arvores-colisor.test.js`), medindo silhueta (centro e
+  InstancedMesh, `test/malha-desenhada/arvores-colisor.js`), medindo silhueta (centro e
   largura), não contagem de retas. **Armadilha do three:** o raycast da
   InstancedMesh testa a `boundingSphere` CACHEADA — depois do LOD repartir as
   instâncias ela é de outro lugar e o raio sai cedo (chame
@@ -382,7 +382,7 @@ escrita pelo validador — quem constrói não edita).
   **Cacto idem** (os mesmos cilindros e esfera do `game.js`, gerados no
   layout de vértices do three em `formaDoCacto`), e **barril e tenda param
   no topo desenhado** — todo cilindro de obstáculo subia até 3,4 m e parava
-  bala no ar por cima de coisa baixa (`test/cacto-colisor.test.js`).
+  bala no ar por cima de coisa baixa (`test/malha-desenhada/cacto-colisor.js`).
   **A pedra BAIXA (escala ≤ 1,1, `seixo`, mais da metade das pedras) não é
   parede, mas não é fantasma:** a bala e a visada param na malha dela, o pé
   PISA nela (`pisosDasPedras`: a superfície de cima, nos cinco lugares da
@@ -416,7 +416,7 @@ escrita pelo validador — quem constrói não edita).
   19 caixas: fuselagem, cone em 2 fatias, leme, mastro, esquis e suportes
   em fatias — haste inclinada numa caixa só sobra no ar). Eram 2, e a bala
   atravessava leme, mastro e esquis. Âncora do teste: a SUPERFÍCIE das
-  malhas amostrada a 2 cm (`test/heli-caixas-bala`) — por vértice, cilindro
+  malhas amostrada a 2 cm (`test/malha-desenhada/heli-caixas-bala`) — por vértice, cilindro
   de um segmento só tem as pontas. `caixas[0]` é a fuselagem (fumaça e
   estilhaço leem só ela).
 - **Marca `noBullet` em parede** (js/paredes.js): segura o CORPO mas deixa a
@@ -430,7 +430,7 @@ escrita pelo validador — quem constrói não edita).
   cornija, porta, pilastras, casa de máquinas, caixa d'água, ar-condicionado,
   antena, bancos, floreira, hidrante, lixeira, postes e o acabamento de fora e
   do topo da Torre eram só desenho: a bala atravessava 318 de 329 retas que
-  batiam neles (`test/acabamento-bala.test.js`, âncora na malha). Viraram
+  batiam neles (`test/malha-desenhada/acabamento-bala.js`, âncora na malha). Viraram
   lajes `city` `noCollide` (barram bala e visada, não mudam o andar). O
   sorteio do detalhe (LCG de semente constante 0xB111D5) mora lá, na mesma
   ordem: o desenho saiu IDÊNTICO (soma de vértices e cores das 4 malhas).
@@ -639,7 +639,7 @@ escrita pelo validador — quem constrói não edita).
   que raspam por baixo) e segmento mais curto que o passo nem olhava o chão
   (o quadro da balística). `rayBlockedAt` e a visão dos inimigos PvE usam a
   mesma função; origem enterrada (granada no chão) tem 1 m para sair do chão.
-  Âncora do teste: os triângulos do `terrainMesh` (`test/relevo-bala`).
+  Âncora do teste: os triângulos do `terrainMesh` (`test/malha-desenhada/relevo-bala`).
 - **Posse de veículo (`enterCar`/`leaveCar`) sai DEPOIS do `state` do
   tique**: antes, o evento normal ocupava o transporte e o `state` volátil
   sumia a cada entrada e saída (volátil emitido logo depois de outro envio
@@ -849,7 +849,7 @@ servidor e bots ao mesmo tempo.
   313 de 2 796 peças deixavam o jogador andar por dentro. Cadeira e entulho
   baixo não prendem, de propósito. Móvel novo passa por `test/ninguem-preso`: nada
   de porta fechada nem de canto de onde não se sai.
-- **Bala só para no que está na tela, também de longe** (`test/recheio-longe`).
+- **Bala só para no que está na tela, também de longe** (`test/malha-desenhada/recheio-longe`).
   O móvel é um LOD por lugar que some a 200 m (`RECHEIO_PERTO`; a névoa começa
   a 210). Encurtar essa distância devolve o tiro que para no ar.
 - **Duas peças nunca terminam no mesmo plano** (`test/faces-coladas`): com cores
@@ -893,6 +893,11 @@ mexer no repositório de outra pessoa — só com pedido explícito.
 - **Suíte completa:** `npm test` (`scripts/run-tests.js` já roda sequencial com
   `--test-concurrency=1`; ~15–30 min conforme a carga gráfica).
 - **Um arquivo:** `node --test test/<arquivo>.test.js`.
+- **Contratos que dividem uma subida moram numa pasta** e o `.test.js` de
+  mesmo nome só sobe a página e diz a ordem: `test/malha-desenhada/` (onze
+  leituras da malha desenhada, boot padrão; `MALHA_SO=nome` roda um só, porque
+  o `--test-name-pattern` pula o caso mas roda o `before` que mede).
+  Teste novo que só LÊ a cena no boot padrão entra lá; o que muda o mundo, não.
 - **Vários arquivos à mão:** SEMPRE `--test-concurrency=1` — testes de browser usam
   portas fixas por arquivo que colidem em paralelo. (Testes de socket usam portas
   altas 21000+/23000+/26000+ — ou `PORT=0`, com a porta lida do log "Servidor BR

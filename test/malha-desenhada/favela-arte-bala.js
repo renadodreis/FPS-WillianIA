@@ -24,21 +24,22 @@
      34 de 1 299 rentes, e 72 de 1 474 param antes do desenho.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 29025, N = 2600;
+const N = 2600;
 
-describe('Morro do Vagalume: o que se desenha sólido segura a bala, e só ele', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('Morro do Vagalume: o que se desenha sólido segura a bala, e só ele', () => {
   let h, r;
   before(async () => {
-    const { PELE, TRACO } = await import('../js/pelefavela.js');
-    h = await bootGame({ port: PORT });
+    const { PELE, TRACO } = await import('../../js/pelefavela.js');
+    h = ctx.h;
     r = await h.play((n, P) => {
       const G = window.__game, MP = window.__MP, T = MP.THREE;
       const malhas = G.Structures.favela.desenho.malhas.filter(m => m.isMesh), mat = malhas[0].material;
       malhas.forEach(m => m.updateWorldMatrix(true, true));
+      const ladoAntes = mat.side;                                   // devolvido no fim: a página é dividida com os outros casos
       mat.side = T.DoubleSide;                                      // o Raycaster passa a ver a face por onde a reta SAI
       let s = 20261225; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
       const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), nn = new T.Vector3(), tris = []; let area = 0;
@@ -59,7 +60,7 @@ describe('Morro do Vagalume: o que se desenha sólido segura a bala, e só ele',
         return { p: a.clone().addScaledVector(b.clone().sub(a), u).addScaledVector(c.clone().sub(a), v), n: b.clone().sub(a).cross(c.clone().sub(a)).normalize() };
       };
       const rc = new T.Raycaster(), lanca = (o, d, longe) => { rc.set(o, d); rc.near = 0; rc.far = longe; return rc.intersectObjects(malhas, false); };
-      // o relevo na frente do morro esconde o desenho e segura a bala antes dele: essa reta não diz nada (test/relevo-bala.test.js)
+      // o relevo na frente do morro esconde o desenho e segura a bala antes dele: essa reta não diz nada (test/malha-desenhada/relevo-bala.js)
       const enterra = (o, d, ate) => { for (let t = 0; t < ate; t += 0.2) if (o.y + d.y * t - MP.heightAt(o.x + d.x * t, o.z + d.z * t) < 0.06) return true; return false; };
       const G4 = new Map(); for (const w of G.Structures.walls) if (w.x1 > 440 && !w.noBullet) for (let i = Math.floor(w.x0 / 4); i <= w.x1 / 4; i++) for (let j = Math.floor(w.z0 / 4); j <= w.z1 / 4; j++) { const k = i * 1000 + j; if (!G4.has(k)) G4.set(k, []); G4.get(k).push(w); }
       const dentro = v => (G4.get(Math.floor(v.x / 4) * 1000 + Math.floor(v.z / 4)) || []).some(w => v.x > w.x0 && v.x < w.x1 && v.y > w.y0 && v.y < w.y1 && v.z > w.z0 && v.z < w.z1);
@@ -93,10 +94,10 @@ describe('Morro do Vagalume: o que se desenha sólido segura a bala, e só ele',
           if (!lanca(a2, u, 1.2).length && !dentro(a2) && !enterra(a2, u, 1.2)) { out.rentes++; const t3 = MP.rayBlockedAt(a2, u, 1.2); if (t3 < 1.2) out.noArRente.push({ quem: pele(h0), a: arr(a2), u: arr(u), t: +t3.toFixed(2) }); }
         }
       }
+      mat.side = ladoAntes;
       return out;
     }, N, { FOLHA: PELE.FOLHA, FOGO: PELE.FOGO, VENTO: TRACO.VENTO });
   });
-  after(async () => { if (h) await h.close(); });
 
   const resumo = l => { const m = {}; for (const q of l) m[q.quem] = (m[q.quem] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${v}× ${k}`).join('; '); };
   const caso = (feitas, erros, minimo, teto, nome) => { assert.ok(feitas >= minimo, `cenário: só ${feitas} retas (${nome})`); assert.ok(erros.length <= feitas * teto, `${nome}: ${erros.length} de ${feitas} — ${resumo(erros)} — ex.: ${JSON.stringify(erros.slice(0, 3))}`); };

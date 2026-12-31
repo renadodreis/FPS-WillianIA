@@ -150,7 +150,7 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
       const md = m.medidas[tipo], cx = m.casco[tipo];
       assert.ok(md && md.n > 100, `${tipo}: modelo sem vértices medidos`);
       /* o conjunto das peças vai de ponta a ponta do desenho (8 cm antes do fim, no
-         máximo) e não passa dele; peça a peça é o test/carros-caixas-bala */
+         máximo) e não passa dele; peça a peça é o test/malha-desenhada/carros-caixas-bala */
       const quase = [md.x, md.y, md.z];
       for (let k = 0; k < 3; k++) {
         assert.ok(cx.max[k] > quase[k][1] - 0.08 && cx.min[k] < quase[k][0] + 0.08, `${tipo}, eixo ${'xyz'[k]}: caixas [${cx.min[k]}, ${cx.max[k]}] param antes do desenho [${quase[k]}]`);

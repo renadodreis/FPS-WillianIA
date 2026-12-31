@@ -23,7 +23,7 @@ async function medir() {
   const G = window.__game, MP = window.__MP, T = MP.THREE, QA = window.QA, { TOWER } = await import('/js/watchtower.js');
   await G.Structures.castle.ready;
   MP.renderer.setAnimationLoop(null);
-  // a mobília como quem está ali a vê (de longe ela some: test/recheio-longe.test.js)
+  // a mobília como quem está ali a vê (de longe ela some: test/malha-desenhada/recheio-longe.js)
   MP.scene.traverse(o => { if (o.isLOD && o.name === 'recheioDaParada') { o.autoUpdate = false; o.levels.forEach((l, i) => { l.object.visible = i === 0; }); } });
   MP.scene.updateMatrixWorld(true);
   const sitios = G.Structures.sites.filter(s => s.type === 'cabana' || s.type === 'torre');

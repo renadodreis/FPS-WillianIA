@@ -137,7 +137,7 @@ export const PROPS = Object.freeze({
      medido por raios na malha a 20/50/80 % da altura, é 0,34–0,41 (média
      0,37) — 0,42 põe a bala a 0,376 e o corpo onde o CANNON já estava
      (BARRIL_R). Era 0,55: a caixa do modelo girado, 12 cm mais larga que o
-     barril (test/cacto-colisor.test.js). */
+     barril (test/malha-desenhada/cacto-colisor.js). */
   barril: Object.freeze({ r: 0.42, altura: 1.05 }),
 });
 /* os sólidos do refúgio `r` (planejarPois) no mundo: o tronco para o corpo, as fatias para a bala */
@@ -171,7 +171,7 @@ export const raioDaArvore = s => 0.45 * s;
    melhor reproduz a SILHUETA dos cortes da faixa (largura projetada em 16
    direções — a caixa do contorno superestima a base com raízes). ESPELHO dos GLBs, medido
    cortando a geometria assada (Scenery.bakedGeometry, altura normalizada)
-   por planos horizontais a cada 0,1 m; test/arvores-colisor.test.js varre
+   por planos horizontais a cada 0,1 m; test/malha-desenhada/arvores-colisor.js varre
    a MALHA desenhada e acusa se o modelo mudar. Raízes e moitas abaixo de
    0,5 m ficam de fora; muda é folha, não madeira: não segura bala nem
    corpo.
@@ -283,7 +283,7 @@ export const raioDaPedra = s => s * 0.8;
    círculo de 0,8·s no centro, até 3,4 m do chão: a bala parava a 0,72·s
    enquanto a pedra desenhada ia de ~0,6·s a 1,66·s conforme o eixo (a
    borda visível não segurava bala), e a bala que passava POR CIMA de uma
-   pedra baixa parava no ar (test/pedras-colisor.test.js).
+   pedra baixa parava no ar (test/malha-desenhada/pedras-colisor.js).
 
    Agora a BALA usa a pedra de verdade: os MESMOS 80 triângulos,
    reconstruídos aqui (sem three) com a mesma deformação e a mesma matriz, e

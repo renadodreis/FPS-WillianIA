@@ -19,21 +19,19 @@
    avesso: a reta deslocada 0,3 m para fora da superfície, que não cruza
    desenho nenhum, não pode parar no ar.
 
-   Porta 4152.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4152;
 const TOL = 0.15;
 const N = 700;
 
-describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('acabamento da cidade: o que se desenha sólido segura a bala', () => {
   let h, r;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     r = await h.play((n, tol) => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, scene = MP.scene;
       const trim = scene.getObjectByName('cityTrimMesh'), fachada = scene.getObjectByName('cityMesh');
@@ -185,7 +183,6 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
       return out;
     }, N, TOL);
   });
-  after(async () => { if (h) await h.close(); });
 
   it('reta que bate no acabamento desenhado: a bala para nele (±15 cm)', t => {
     t.diagnostic(`${r.retas} retas, ${r.noAcab} com o acabamento na frente (${r.rua} até 4 m do chão, ${r.alto} no alto, ${r.topo} no topo da Torre, ${r.fachada} em fachada e pódio, ${r.postes} postes); ` +
@@ -208,9 +205,5 @@ describe('acabamento da cidade: o que se desenha sólido segura a bala', { skip:
     t.diagnostic(`${r.retasArJusto} retas rentes; a bala parou no ar em ${r.noArJusto}` + (r.exArJusto ? ` — ex.: ${JSON.stringify(r.exArJusto)}` : ''));
     assert.ok(r.retasArJusto >= 100, `cenário: só ${r.retasArJusto} retas rentes livres`);
     assert.ok(r.noArJusto <= r.retasArJusto * 0.03, `a bala parou no ar, rente ao desenho, em ${r.noArJusto} de ${r.retasArJusto} retas`);
-  });
-
-  it('boot limpo: sem erro de página', () => {
-    assert.deepEqual(h.pageErrors, []);
   });
 });

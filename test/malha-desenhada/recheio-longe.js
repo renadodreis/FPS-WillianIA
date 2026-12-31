@@ -9,17 +9,16 @@
 
    ÂNCORA: os triângulos que o renderer desenharia para quem atira dali — o nível
    de cada LOD é o que o próprio three escolhe com a câmera no olho do atirador.
-   Porta 4218.
    ================================================================ */
 'use strict';
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
 /* AUTOCONTIDA: roda na página */
 async function medir(distancias) {
   const G = window.__game, MP = window.__MP, T = MP.THREE;
   await G.Structures.castle.ready;
+  /* para o laço de vez: test/malha-desenhada.test.js põe este caso por ÚLTIMO */
   MP.renderer.setAnimationLoop(null); MP.scene.updateMatrixWorld(true);
   const lods = []; MP.scene.traverse(o => { if (o.isLOD && /^(recheioDaParada|loja-)/.test(o.name)) lods.push(o); });
   const RAIO = 13, v = [0, 1, 2].map(() => new T.Vector3());
@@ -67,10 +66,10 @@ async function medir(distancias) {
   return out;
 }
 
-describe('de longe a bala também só para no que está na tela', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('de longe a bala também só para no que está na tela', () => {
   it('nenhum tiro de 75 a 185 m para em mobília que não se desenha', async t => {
-    const h = await bootGame({ port: 4218 }); let r;
-    try { r = await h.play(medir, [75, 130, 185]); } finally { await h.close(); }
+    const h = ctx.h, r = await h.play(medir, [75, 130, 185]);
     t.diagnostic(JSON.stringify(r));
     assert.ok(r.mobilia >= 20, `só ${r.mobilia} lugares com mobília achados`);
     for (const [D, q] of Object.entries(r.por)) {

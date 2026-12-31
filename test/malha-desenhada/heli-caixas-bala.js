@@ -18,19 +18,17 @@
    (a) todo ponto do desenho sólido está numa caixa (≤ 2 cm);
    (b) nenhuma face de caixa passa mais de 8 cm do desenho que ela contém.
 
-   Porta 4172.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4172;
 
-describe('as caixas de bala do helicóptero × o desenho', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('as caixas de bala do helicóptero × o desenho', () => {
   let h, m;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     m = await h.play(() => {
       const G = window.__game, THREE = window.__MP.THREE, grupo = G.Heli.group;
       const caixas = G.Veiculos.TIPOS.heli.caixas;
@@ -88,7 +86,6 @@ describe('as caixas de bala do helicóptero × o desenho', { skip: !CHROME && 'C
       return { total: pontos.length, pecas, fora: [...fora].map(([k, f]) => ({ peca: pecas[k], ...f })), sobras };
     });
   });
-  after(async () => { if (h) await h.close(); });
 
   it('(a) todo ponto do desenho sólido está numa caixa de bala', t => {
     t.diagnostic(`${m.total} pontos de superfície em ${m.pecas.length} peças; fora: ${m.fora.map(f => `${f.peca} ${f.n} (até ${(f.max * 100).toFixed(0)} cm)`).join(' · ') || 'nenhum'}`);

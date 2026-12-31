@@ -1343,7 +1343,7 @@ const Scenery = createScenery();
   } catch (err) { console.error('Árvores GLB falharam — mantendo procedurais:', err); }
 })();
 
-const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
+const barrisQA = [];    // QA: os barris desenhados (test/malha-desenhada/cacto-colisor.js)
 /* pontos de interesse novos: MERCADO na beira da cidade, REFÚGIO NA ÁRVORE na
    floresta e barris espalhados — com colisão (player + veículos) e, por serem
    sites, os baús do Battle Royale nascem neles automaticamente.
@@ -1535,7 +1535,7 @@ const RODA_NA_PEDRA = { raio: 0.25, rampa: 1 };   // raio da roda do perfil (as 
 }
 
 /* cactos saguaro no deserto */
-let cactiMesh = null;   // QA: a malha que se VÊ (test/cacto-colisor.test.js)
+let cactiMesh = null;   // QA: a malha que se VÊ (test/malha-desenhada/cacto-colisor.js)
 {
   const parts = [];
   const trunk = new THREE.CylinderGeometry(0.18, 0.23, 2.4, 9);
@@ -6641,7 +6641,7 @@ window.__game = {
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
-     de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */
+     de perto — a âncora de test/malha-desenhada/arvores-colisor.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },
   get cactiMesh() { return cactiMesh; }, barrisQA,
   Corpo, Ima,   // js/corpo.js (também o br-game.js) e js/xr/xrima.js

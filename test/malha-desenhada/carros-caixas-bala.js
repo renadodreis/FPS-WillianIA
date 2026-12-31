@@ -12,19 +12,18 @@
    importam, para no mesmo lugar.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 28204;
 const TIPOS = ['buggy', 'esportivo', 'caminhao'];
 
-describe('as caixas de bala dos carros × o desenho', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('as caixas de bala dos carros × o desenho', () => {
   let h, VV;
   const medida = {};
   before(async () => {
-    VV = await import('../js/veiculo-vida.js');
-    h = await bootGame({ port: PORT });
+    VV = await import('../../js/veiculo-vida.js');
+    h = ctx.h;
     for (const tipo of TIPOS) medida[tipo] = await h.play(async tipo => {
       const G = window.__game, T = window.__MP.THREE;
       await G.Car.ready;
@@ -75,7 +74,6 @@ describe('as caixas de bala dos carros × o desenho', { skip: !CHROME && 'Chrome
       return { retas, tri: tri.length / 9, pose: { x: g.position.x, y: g.position.y, z: g.position.z, q: g.quaternion.toArray() } };
     }, tipo);
   });
-  after(async () => { if (h) await h.close(); });
 
   for (const tipo of TIPOS) it(`${tipo}: a bala não para no ar, e o que está desenhado barra`, t => {
     const { retas, tri } = medida[tipo];

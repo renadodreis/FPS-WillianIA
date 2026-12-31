@@ -22,14 +22,11 @@
    Só contam retas sem parede, sem relevo e sem outro obstáculo (pedra,
    cacto, POI) no caminho. Na muda não há madeira: ali a bala não para.
 
-   Porta 4150.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4150;
 const PASSO = 0.05;                        // m entre retas vizinhas
 const POR_VARIANTE = 8;
 const NOMES = ['gigante', 'retorcida', 'bosquete', 'mudas'];
@@ -37,10 +34,11 @@ const LARGURA = [1.6, 1.8, 4.2, 3.2];      // meia-largura da varredura (modelo,
 const ALCANCE = [3, 3, 5, 4];              // a reta nasce fora do modelo (×s)
 const FAIXAS = [[0.6, 1.0, 1.4, 1.8], [0.6, 1.0, 1.4, 1.8], [0.65, 1.0, 1.35], [0.7, 1.0]];
 
-describe('árvore: o colisor é o tronco desenhado', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('árvore: o colisor é o tronco desenhado', () => {
   let h, medidas;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     await h.page.waitForFunction(() => {
       const g = window.__game;
       return g && g.treeVariantMeshes && g.treeSpots.length > 0;
@@ -179,7 +177,6 @@ describe('árvore: o colisor é o tronco desenhado', { skip: !CHROME && 'Chrome 
       return res;
     }, POR_VARIANTE, PASSO, LARGURA, ALCANCE, FAIXAS);
   });
-  after(async () => { if (h) await h.close(); });
 
   const p90 = l => { if (!l.length) return 0; const s = l.slice().sort((a, b) => a - b); return s[Math.floor(s.length * 0.9)]; };
   for (let v = 0; v < 3; v++) {
@@ -205,9 +202,5 @@ describe('árvore: o colisor é o tronco desenhado', { skip: !CHROME && 'Chrome 
       (r.semTronco[0] ? ` — ex. ${JSON.stringify(r.semTronco[0])}` : ''));
     assert.ok(r.arvores >= 3 && r.varreduras >= 40, `cenário não exercita as mudas: ${r.arvores} árvores, ${r.varreduras} varreduras`);
     assert.equal(r.trechosBala, 0, `a bala parou em ${r.trechosBala} trechos de muda`);
-  });
-
-  it('boot limpo: sem erro de página', () => {
-    assert.deepEqual(h.pageErrors, []);
   });
 });

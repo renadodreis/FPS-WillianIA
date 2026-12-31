@@ -924,7 +924,7 @@ function criarEstruturas(deps, noSeed) {
     emissive: 0x2a241c, emissiveIntensity: 1.0 }));
   const moveisDasLojas = new THREE.LOD();
   moveisDasLojas.name = 'loja-moveis';
-  moveisDasLojas.userData.centros = recheiosDasLojas.map(({ loja }) => loja.centro);   // QA: test/recheio-longe.test.js
+  moveisDasLojas.userData.centros = recheiosDasLojas.map(({ loja }) => loja.centro);   // QA: test/malha-desenhada/recheio-longe.js
   for (const { loja } of recheiosDasLojas) moveisDasLojas.position.addScaledVector(loja.centro, 1 / recheiosDasLojas.length);
   {
     const c = moveisDasLojas.position, longe = Math.max(...recheiosDasLojas.map(({ loja }) => c.distanceTo(loja.centro)));

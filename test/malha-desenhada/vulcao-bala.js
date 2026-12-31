@@ -10,23 +10,20 @@
      vítima e da assistência) tem de parar nela — nem depois (atravessou a
      rocha), nem muito antes.
 
-   Porta 4158.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4158;
 
-describe('o vulcão desenhado segura bala', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('o vulcão desenhado segura bala', () => {
   let h;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     await h.page.waitForFunction(() => window.__game && window.__game.Volcano
       && window.__game.Volcano.modelReady && window.__game.Volcano.solido, { timeout: 120000 });
   });
-  after(async () => { if (h) await h.close(); });
 
   it('paridade: cada triângulo desenhado é o do sólido (vértice a vértice)', async t => {
     const r = await h.play(() => {
@@ -101,9 +98,5 @@ describe('o vulcão desenhado segura bala', { skip: !CHROME && 'Chrome não enco
     assert.ok(r.rocha >= 150, `cenário: só ${r.rocha} retas batem primeiro na rocha desenhada`);
     assert.equal(r.passou, 0, `a bala atravessou a rocha desenhada em ${r.passou} de ${r.rocha} retas`);
     assert.equal(r.cedo, 0, `a bala parou mais de 1 m antes da rocha em ${r.cedo} de ${r.rocha} retas`);
-  });
-
-  it('boot limpo: sem erro de página', () => {
-    assert.deepEqual(h.pageErrors, []);
   });
 });

@@ -13,20 +13,18 @@
    Mede-se: desenho sem colisor, colisor sem desenho (inclusive por cima), e
    o erro de largura.
 
-   Porta 4154.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4154;
 const PASSO = 0.05;
 
-describe('cacto e barril: o colisor é o desenho', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('cacto e barril: o colisor é o desenho', () => {
   let h, r;
   before(async () => {
-    h = await bootGame({ port: PORT });
+    h = ctx.h;
     await h.page.waitForFunction(() => window.__game && window.__game.cactiMesh && window.__game.barrisQA.length >= 3, { timeout: 90000 });
     r = await h.play(async passo => {
       const G = window.__game, MP = window.__MP, T = MP.THREE, QA = window.QA;
@@ -117,7 +115,6 @@ describe('cacto e barril: o colisor é o desenho', { skip: !CHROME && 'Chrome n�
       return res;
     }, PASSO);
   });
-  after(async () => { if (h) await h.close(); });
 
   const pct = (l, q) => { if (!l.length) return 0; const s = l.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * q))]; };
   for (const tipo of ['cacto', 'barril']) {
@@ -133,8 +130,4 @@ describe('cacto e barril: o colisor é o desenho', { skip: !CHROME && 'Chrome n�
       assert.ok(lMais <= 0.15 && lMenos >= -0.15, `largura: p90 ${lMais.toFixed(3)} m, p10 ${lMenos.toFixed(3)} m`);
     });
   }
-
-  it('boot limpo: sem erro de página', () => {
-    assert.deepEqual(h.pageErrors, []);
-  });
 });

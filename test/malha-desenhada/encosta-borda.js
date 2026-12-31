@@ -9,17 +9,15 @@
 
    ÂNCORA: a malha DESENHADA (posições, triângulos e cores do terrainMesh).
    A inclinação sai dela, e não da conta que escolhe a cor.
-   Porta 28531.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness.js');
 
-describe('a encosta e a borda do mapa', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/malha-desenhada.test.js: `ctx.h`, a página dividida. */
+module.exports = ctx => describe('a encosta e a borda do mapa', () => {
   let h;
-  before(async () => { h = await bootGame({ port: 28531 }); });
-  after(async () => { if (h) await h.close(); });
+  before(() => { h = ctx.h; });
 
   it('a pedra da encosta é quente, com mata em manchas, e nenhuma mata nasce em duna', async t => {
     const r = await h.play(() => {
@@ -103,10 +101,5 @@ describe('a encosta e a borda do mapa', { skip: !CHROME && 'Chrome não encontra
     });
     assert.equal(r.fora, 0, 'os primeiros vértices da malha não são mais a grade do mapa (a beira da estrada lê a cor por eles)');
     assert.ok(r.pior < 1e-3, `a malha saiu ${r.pior} m da altura do jogo`);
-  });
-
-  it('boot limpo: sem erro de console nem pageerror', () => {
-    assert.deepEqual(h.pageErrors, []);
-    assert.deepEqual(h.consoleErrors, []);
   });
 });

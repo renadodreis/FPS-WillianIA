@@ -1,5 +1,5 @@
 /* PILOTADO, O HELICÓPTERO BATE NO MUNDO (js/heli.js), no laço real do jogo e com a fiação de verdade. Que o obstáculo
-   está onde a tela o desenha é de test/arvores-colisor e test/cacto-colisor; aqui se mede o voo contra ele. */
+   está onde a tela o desenha é de test/malha-desenhada/arvores-colisor e test/malha-desenhada/cacto-colisor; aqui se mede o voo contra ele. */
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');

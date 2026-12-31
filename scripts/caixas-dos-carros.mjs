@@ -10,7 +10,7 @@
    3. Escolhe, uma a uma, a que cobre mais retas que batem no desenho.
    A primeira é a principal: passa pelo meio do carro e vai até o teto (a fumaça e
    o estilhaço leem só ela). Trocou o modelo ou a medida em js/car.js: rode de novo;
-   test/carros-caixas-bala.test.js mede o resultado contra a malha do jogo. */
+   test/malha-desenhada/carros-caixas-bala.js mede o resultado contra a malha do jogo. */
 /* global Buffer, URL, console */
 import fs from 'node:fs';
 import * as THREE from 'three';
