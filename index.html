@@ -410,6 +410,14 @@
 <script src="/socket.io/socket.io.js"></script>
 <!-- as bibliotecas saem do PRÓPRIO servidor (server.js, BIBLIOTECAS_DO_CLIENTE):
      do CDN, uma requisição que falhava travava o boot sem aviso -->
+<script>
+/* O RADAR PRIMEIRO: são 4 KB, e pedidos pelo jogo entravam no fim da fila dos modelos. No 4G o mapa
+   só aparecia 8 s depois do toque. Falhou? O jogo pede de novo (game.js, MiniMap). */
+try {
+  window.__radarCedo = new Worker('js/minimap-worker.js');
+  window.__radarCedo.onerror = function () { window.__radarCedo = null; };
+} catch (e) { window.__radarCedo = null; }
+</script>
 <script type="importmap">
 {
   "imports": {

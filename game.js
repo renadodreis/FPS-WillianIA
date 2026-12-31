@@ -4684,7 +4684,7 @@ const MiniMap = (() => {
   if (window.Worker && cv.transferControlToOffscreen) {
     try {
       const off = cv.transferControlToOffscreen();
-      worker = new Worker('js/minimap-worker.js');
+      worker = window.__radarCedo || new Worker('js/minimap-worker.js');   // o do index.html, pedido antes dos modelos
       worker.postMessage({ type: 'init', canvas: off,
         sites: Structures.sites.flatMap(s => [s.x, s.z]), vias: VIAS }, [off]);
       worker.onerror = e => console.warn('[minimap] worker falhou:', e.message);
