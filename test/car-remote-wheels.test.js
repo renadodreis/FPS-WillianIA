@@ -19,7 +19,7 @@ it('acorda e invalida o carro antes de escrever a primeira pose remota', () => {
 describe('Rodas de carros remotos (BR)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, bot;
   before(async () => {
-    h = await bootGame({ port: 3190 });
+    h = await bootGame({ port: 3190, extraEnv: { COUNTDOWN_S: '1' } });
     bot = await startBRMatch(h, { serverPort: h.port });
     await h.play(async () => { await window.QA.G.Car.ready; window.QA.tick(120); });
   });

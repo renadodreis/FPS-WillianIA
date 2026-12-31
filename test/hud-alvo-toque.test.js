@@ -99,7 +99,7 @@ function tudoNaTela() {
 describe('C2/C3 — alvos de toque', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, bot, dedos;
   before(async () => {
-    h = await bootGame({ port: PORT, query: '?mobile=1', viewport: { ...PAISAGEM.V3, ...BASE } });
+    h = await bootGame({ port: PORT, query: '?mobile=1', viewport: { ...PAISAGEM.V3, ...BASE }, extraEnv: { COUNTDOWN_S: '1' } });
     await h.play(instalar);
     await h.play(instalarTela);
     dedos = criarDedos(await h.page.target().createCDPSession());

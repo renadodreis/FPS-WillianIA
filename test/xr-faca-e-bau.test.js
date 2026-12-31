@@ -20,7 +20,7 @@ const FACA = 5;
 describe('faca e botão de usar na partida (sessão imersiva)', { skip: !CHROME && 'Chrome não encontrado', timeout: 400000 }, () => {
   let h, bot;
   before(async () => {
-    h = await bootEmVR(bootGame, { port: 28205 });
+    h = await bootEmVR(bootGame, { port: 28205, extraEnv: { COUNTDOWN_S: '1' } });
     bot = await startBRMatch(h, { flags: { cidade: false } });
     await h.play(instalarMaos);
     await h.play(async FACA => {

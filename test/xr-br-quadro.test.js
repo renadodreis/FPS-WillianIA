@@ -21,7 +21,7 @@ const { bootEmVR } = require('./helpers/iwer.js');
 describe('BR dentro do headset sem o rAF da janela', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, bot;
   before(async () => {
-    h = await bootEmVR(o => bootGame({ ...o, extraEnv: { FLY_TIME: '600' } }), { port: 27442, emJogo: false });
+    h = await bootEmVR(o => bootGame({ ...o, extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '600' } }), { port: 27442, emJogo: false });
     await h.play(() => {
       const raf = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = cb => (/^br(Tick|Laco)$/.test(cb.name) ? 0 : raf(cb));

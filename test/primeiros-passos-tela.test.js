@@ -157,7 +157,7 @@ describe('primeiros passos no celular', { skip: pular }, () => {
 
 describe('primeiros passos na partida online', { skip: pular }, () => {
   let h, bot;
-  before(async () => { h = await bootGame({ port: 3894, autoStart: false, extraEnv: { FLY_TIME: '300' } }); });
+  before(async () => { h = await bootGame({ port: 3894, autoStart: false, extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '300' } }); });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); });
 
   /* salta e POUSA pelo caminho do jogo, que apaga a dica da nave; só a posição é encurtada */

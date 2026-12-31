@@ -306,7 +306,7 @@ describe('C8 — botões contextuais', { skip: !CHROME && 'Chrome não encontrad
 describe('C8 — USAR com baú no Battle Royale', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, bot;
   before(async () => {
-    h = await bootGame({ port: PORT_BR, query: '?mobile=1', viewport: PHONE });
+    h = await bootGame({ port: PORT_BR, query: '?mobile=1', viewport: PHONE, extraEnv: { COUNTDOWN_S: '1' } });
     await h.play(instalar);
     bot = await startBRMatch(h);
   });

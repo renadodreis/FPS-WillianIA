@@ -258,7 +258,7 @@ describe('campo de visão no celular: Battle Royale', { skip: !CHROME && 'Chrome
   const tocar = async sel => { const c = await play(s => window.TELA.centro(s), sel); assert.ok(c, `${sel} não está na tela`); await d.tap(7, c.x, c.y); };
   const noBau = () => play(() => { const c = window.__BR_debug.crates.find(k => !k.opened), P = window.__MP.player; P.pos.set(c.x + 1.2, c.g.position.y, c.z); P.vel.set(0, 0, 0); });
   before(async () => {
-    h = await bootGame({ port: 29101, query: '?mobile=1', viewport: celular(V) });
+    h = await bootGame({ port: 29101, query: '?mobile=1', viewport: celular(V), extraEnv: { COUNTDOWN_S: '1' } });
     d = criarDedos(await h.page.target().createCDPSession());
     await play(instalarTela);
     bot = await startBRMatch(h, { flags: { cidade: false } });

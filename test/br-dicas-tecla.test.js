@@ -36,7 +36,7 @@ const irAoBau = h => h.play(() => {
 describe('dica da partida com a tecla do jogador', { skip: pular, timeout: 200000 }, () => {
   let h, bot;
   before(async () => {
-    h = await bootGame({ port: 3896, autoStart: false, extraEnv: { FLY_TIME: '300' }, initScripts: [guardar(MAPA)] });
+    h = await bootGame({ port: 3896, autoStart: false, extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '300' }, initScripts: [guardar(MAPA)] });
     bot = await startBRMatchInShip(h);
   });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); });
@@ -99,7 +99,7 @@ describe('dica da partida com a tecla do jogador', { skip: pular, timeout: 20000
 describe('dica da partida no headset, com o teclado remapeado', { skip: pular, timeout: 200000 }, () => {
   let h, bot;
   before(async () => {
-    h = await bootEmVR(bootGame, { port: 3897, extraEnv: { FLY_TIME: '300' }, initScripts: [guardar(MAPA)] });
+    h = await bootEmVR(bootGame, { port: 3897, extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '300' }, initScripts: [guardar(MAPA)] });
     bot = await startBRMatchInShip(h);
   });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); });

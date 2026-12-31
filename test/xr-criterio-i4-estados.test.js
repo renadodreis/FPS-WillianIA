@@ -146,7 +146,7 @@ describe('I4 · nave → menu (sessão IWER real, BR de verdade)',
     let h, bot;
     before(async () => {
       // FLY_TIME alto: a nave não pode terminar sozinha no meio do teste
-      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { FLY_TIME: '600' } });
+      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '600' } });
       await h.play(instalarPainel);
       bot = await startBRMatchInShip(h);
     });
@@ -172,7 +172,7 @@ describe('I4 · queda livre → menu (sessão IWER real, BR de verdade)',
     const PORT = 3874;
     let h, bot;
     before(async () => {
-      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { FLY_TIME: '600' } });
+      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '600' } });
       await h.play(instalarPainel);
       bot = await startBRMatchInShip(h);
       // PULA PELO CAMINHO DO JOGO: __BR_debug.jump === jumpFromShip, a mesma
@@ -273,7 +273,7 @@ describe('I4 · espectador → menu (sessão IWER real, BR de verdade)',
     const PORT = 3878;
     let h, bot;
     before(async () => {
-      h = await bootEmVR(bootGame, { port: PORT });
+      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { COUNTDOWN_S: '1' } });
       bot = await startBRMatch(h);
       await h.play(instalarPainel);
       // ENTRA NO ESPECTADOR PELO CAMINHO DO JOGO: __BR_debug.spect ===

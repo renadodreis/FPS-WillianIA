@@ -44,7 +44,7 @@ describe('B7a · o traçante do projétil do BR sai da boca do cano',
   { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h, bot;
     before(async () => {
-      h = await bootEmVR(bootGame, { port: PORT });
+      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { COUNTDOWN_S: '1' } });
       bot = await startBRMatch(h, { hostCode: 'QUEDALIVRE' });
       await h.play(async () => {
         const G = window.__game, MP = window.__MP, T = MP.THREE;

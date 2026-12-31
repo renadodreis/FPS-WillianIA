@@ -37,7 +37,7 @@ describe('avisos do jogo no headset', { skip: !CHROME && 'Chrome não encontrado
     const { CHAVE, passosDe, OCASIOES } = await import('../js/primeirospassos.js');
     /* veterano que já viu tudo, menos o que se faz com a munição no peito */
     const vistos = [...passosDe('quest', 'br'), ...passosDe('quest', 'solo'), ...OCASIOES].map(p => p.id).filter(id => id !== 'cartucho' && id !== 'pente');
-    h = await bootEmVR(bootGame, { port: 28208, extraEnv: { NEXT_IN_S: '2' }, initScripts: [`localStorage.setItem(${JSON.stringify(CHAVE)}, ${JSON.stringify(JSON.stringify({ quest: vistos }))})`] });
+    h = await bootEmVR(bootGame, { port: 28208, extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '2' }, initScripts: [`localStorage.setItem(${JSON.stringify(CHAVE)}, ${JSON.stringify(JSON.stringify({ quest: vistos }))})`] });
     await h.play(() => { window.__game.Passos.pular = () => {}; });   // o ajudante das mãos cala as dicas
     bot = await startBRMatch(h, { flags: { cidade: false } });
     await h.play(instalarMaos); await h.play(instalarLevar);

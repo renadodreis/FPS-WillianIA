@@ -144,7 +144,7 @@ async function andarAte(h, dedos, alvo, { perto = 1.4, ms = 25000, id = 11, raio
 describe('BR no celular pelo caminho real — nave, pouso, analógico, USAR', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, bot, cdp, dedos, pulse;
   before(async () => {
-    h = await bootGame({ port: PORT_BR, query: '?mobile=1', viewport: S22, autoStart: false });
+    h = await bootGame({ port: PORT_BR, query: '?mobile=1', viewport: S22, autoStart: false, extraEnv: { COUNTDOWN_S: '1' } });
     cdp = await h.page.target().createCDPSession();
     dedos = criarDedos(h.page, cdp);
     await h.play(instalarSonda);

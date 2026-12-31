@@ -23,7 +23,7 @@ const PORT = 27962;
 describe('cano na parede: o tiro fica do lado de quem atira', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, bot;
   before(async () => {
-    h = await bootEmVR(bootGame, { port: PORT });
+    h = await bootEmVR(bootGame, { port: PORT, extraEnv: { COUNTDOWN_S: '1' } });
     bot = await startBRMatch(h, { hostCode: 'QUEDALIVRE', flags: { cidade: false } });
     await h.play(instalarMaos);
     await h.play(async () => {

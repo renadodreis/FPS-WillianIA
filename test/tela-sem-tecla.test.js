@@ -93,7 +93,7 @@ describe('textos que chegam à tela', { skip: pular, timeout: 280000 }, () => {
   });
 
   it('celular, partida: da nave ao espectador', async t => {
-    const h = await bootGame({ port: 29109, query: '?mobile=1', autoStart: false, viewport: celular(TELAS['844x390']), extraEnv: { FLY_TIME: '40' }, flags: { cidade: false }, initScripts: [COLETOR] });
+    const h = await bootGame({ port: 29109, query: '?mobile=1', autoStart: false, viewport: celular(TELAS['844x390']), extraEnv: { COUNTDOWN_S: '1', FLY_TIME: '40' }, flags: { cidade: false }, initScripts: [COLETOR] });
     let bot = null;
     try {
       bot = await startBRMatchInShip(h); await onde(h, 'nave'); await sleep(900);

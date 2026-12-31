@@ -216,7 +216,7 @@ describe('inventário no celular: Battle Royale', { skip: !CHROME && 'Chrome nã
   const ler = () => play(() => window.BAND.ler());
   const tocarInv = async () => { const c = await play(s => window.TELA.centro(s), INV); assert.ok(c, 'o INV não está na tela'); await d.tap(5, c.x, c.y); await sleep(100); };
   before(async () => {
-    h = await bootGame({ port: 29103, query: '?mobile=1', viewport: celular(TELAS['844x390']) });
+    h = await bootGame({ port: 29103, query: '?mobile=1', viewport: celular(TELAS['844x390']), extraEnv: { COUNTDOWN_S: '1' } });
     d = criarDedos(await h.page.target().createCDPSession());
     await play(instalarTela); await play(instalar);
     bot = await startBRMatch(h, { flags: { cidade: false } });

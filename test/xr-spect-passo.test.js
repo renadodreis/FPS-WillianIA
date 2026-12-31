@@ -219,7 +219,7 @@ describe('A6 · o espectador do BR e o passo físico (sessão imersiva real)',
     let h, bot;
 
     before(async () => {
-      h = await bootEmVR(bootGame, { port: PORT });
+      h = await bootEmVR(bootGame, { port: PORT, extraEnv: { COUNTDOWN_S: '1' } });
       bot = await startBRMatch(h, { hostCode: 'QUEDALIVRE' });
       await h.play(instalarSonda);
       const n = await h.play(() => window.__SPECT.esperarAlvo());
