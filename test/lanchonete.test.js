@@ -61,6 +61,11 @@ describe('O lanche', () => {
     const c = monta(); c.pede(); c.player.pos.x += 30; passa(c, 3); assert.equal(c.player.healPool, 0); assert.equal(c.comeu, 0);
     c.player.pos.x -= 30; c.pede(); passa(c, 2); assert.equal(c.comeu, 1);
   });
+  it('atrás do balcão, onde fica o baú, não se pede: o segundo toque no baú pedia um lanche', () => {
+    const c = monta(), b = lugar.balcao, raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z', q = lugar.bau, meio = (b[raso + '0'] + b[raso + '1']) / 2;
+    c.civil.L = { ...c.player.pos, [raso]: meio + Math.sign(q[raso] - meio) }; c.civil.group.position = c.civil.L;
+    for (const lado of [1, -1]) assert.equal(!!c.L.servico({ ...c.player.pos, [raso]: meio + lado * Math.sign(q[raso] - meio) * 0.9 }), lado < 0, lado > 0 ? 'atendeu do lado do baú' : 'não atendeu o freguês');
+  });
   it('sem atendente, longe, noutro andar, ao volante ou online, não serve', () => {
     for (const m of [{ alive: false }, { estado: 'FOGE' }, { group: { position: { x: 3, z: 0 } } }]) {
       const c = monta(); Object.assign(c.civil, m); assert.equal(c.L.servico(c.player.pos).acao.leitura, true, JSON.stringify(m));
@@ -83,7 +88,7 @@ describe('No headset', () => {
     for (const presente of [true, false]) {
       const c = monta({ atendente: presente ? undefined : null }), b = lugar.balcao, scene = new T.Scene(), mao = new T.Object3D(), keys = {}, justPressed = new Set(); scene.add(mao);
       const player = c.player; player.pos = new T.Vector3((b.x0 + b.x1) / 2, lugar.y + 0.08, (b.z0 + b.z1) / 2);
-      const raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z'; player.pos[raso] = b[raso + '1'] + 0.9;
+      const raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z'; player.pos[raso] = b[raso + '1'] + 0.9; c.civil.L = { ...player.pos, [raso]: b[raso + '0'] - 0.7 }; c.civil.group.position = c.civil.L;
       const longe = { group: { position: new T.Vector3(9e3, 0, 9e3) } }, Car = { nearest: () => ({ d: 9e3 }) }, Structures = { chestSpots: [], collide() {}, city: { getState: () => 'intact' }, bazookaSpot: { x: 9e3, y: 0, z: 9e3 } }, cabeca = v => v.copy(player.pos);
       const win = { KeyboardEvent: class { constructor(type, o) { this.type = type; this.code = o.code; } }, dispatchEvent(e) { if (e.type === 'keydown') { justPressed.add(e.code); keys[e.code] = true; } else keys[e.code] = false; } };
       const J = createInteract({ ...W.entrega, SFX: nada, scene, csmMat: () => null, Structures, ui: { prompt: el(), invList: el() }, centerMsg() {}, arsenal: [{}, {}, {}, { locked: false }], updateInvHUD() {}, state: c.state, keys, justPressed, player, inventory: {}, Car, Heli: longe, tryToggleCar() {}, cabecaXR: cabeca, foraXR: () => 0, getLanchonete: () => c.L });

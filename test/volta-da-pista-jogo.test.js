@@ -25,7 +25,7 @@ describe('Solo: o baú entrega e a pista tem o que fazer', { skip: !CHROME && 'C
     const r = await h.play(() => {
       const G = window.QA.G, Q = window.QA, P = Q.MP.player, posto = G.Estrada.paradas.find(p => p.tipo === 'posto');
       const s = G.Structures.chestSpots.slice().sort((a, b) => Math.hypot(a.x - posto.x, a.z - posto.z) - Math.hypot(b.x - posto.x, b.z - posto.z))[0];
-      Q.reset(s.x + 1.2, s.z + 1.2);
+      Q.reset(s.x + 1.1, s.z + 0.1);      // atrás do balcão, ao lado do baú: um passo adiante é dentro do balcão
       P.pos.y = G.groundAt(P.pos.x, P.pos.z, G.heightAt(s.x, s.z) + 0.5); P.vel.set(0, 0, 0); Q.tick(5);   // o reset põe em cima da cobertura
       const alto = +(P.pos.y - G.heightAt(s.x, s.z)).toFixed(2); G.inventory.medkits = 0; G.inventory.nades = 0; G.arsenal[G.gunIndex].reserve = 0; P.armor = 0;
       const texto = () => { Q.tick(2); const p = document.getElementById('prompt'); return p.style.opacity === '1' ? p.textContent : ''; };

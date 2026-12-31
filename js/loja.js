@@ -10,7 +10,7 @@
    Só no solo. Nenhuma malha nova: o balcão, a registradora e o vendedor já existiam.
    ================================================================ */
 import { cabe, falta } from './recompensa.js';
-import { ateOBalcao } from './lanchonete.js';
+import { ateOBalcao, doFregues } from './lanchonete.js';
 
 export const LOJA = Object.freeze({
   ALCANCE_M: 1.5, ATENDE_M: 0.8,
@@ -43,7 +43,7 @@ export function criarLoja({ lugar, player, state, inventory, arma, pontos, cobra
   /* o que o aperto faz em `P` (js/interact.js) */
   function servico(P) {
     if (!b || !solo() || state.driving || state.flying || player.dead) return null;
-    if (Math.abs(P.y - lugar.y) > 1.5 || ateOBalcao(b, P.x, P.z) > LOJA.ALCANCE_M) return null;
+    if (Math.abs(P.y - lugar.y) > 1.5 || ateOBalcao(b, P.x, P.z) > LOJA.ALCANCE_M || !doFregues(b, vendedor(), P)) return null;
     let acao = vazio;
     if (noLugar()) {
       const o = oferta(contexto, pontos()); if (!o) return null;

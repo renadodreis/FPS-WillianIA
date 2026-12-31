@@ -24,6 +24,13 @@ export const SEM_LANCHE = Object.freeze({ ATRASO_S: 5, TAXA: 14 });
 /* a distância de (x, z) à beira do balcão, um retângulo no chão */
 export const ateOBalcao = (b, x, z) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1));
 
+/* `P` está do lado do freguês? `a`: quem atende. O baú destes lugares fica do lado de lá do balcão, e o segundo
+   toque nele comprava sem querer */
+export function doFregues(b, a, P) {
+  const k = b.x1 - b.x0 < b.z1 - b.z0 ? 'x' : 'z', meio = (b[k + '0'] + b[k + '1']) / 2;
+  return !a || (P[k] - meio) * (a.L[k] - meio) <= 0;
+}
+
 /* deps: { lugar (a lanchonete de paradasDe), player, state, atendente () (o civil do balcão), avisar, solo (), som (), mostrar (s) } */
 export function criarLanchonete({ lugar, player, state, atendente = () => null, avisar = () => {}, solo = () => true, som = null, mostrar = () => {} }) {
   const b = lugar && lugar.balcao;
@@ -40,7 +47,7 @@ export function criarLanchonete({ lugar, player, state, atendente = () => null, 
   /* o que o aperto faz em `P` (js/interact.js) */
   function servico(P) {
     if (!b || !solo() || state.driving || state.flying || t < serveEm) return null;
-    if (Math.abs(P.y - lugar.y) > 1.5 || ateOBalcao(b, P.x, P.z) > LANCHE.ALCANCE_M) return null;
+    if (Math.abs(P.y - lugar.y) > 1.5 || ateOBalcao(b, P.x, P.z) > LANCHE.ALCANCE_M || !doFregues(b, atendente(), P)) return null;
     return { x: Math.max(b.x0, Math.min(b.x1, P.x)), y: lugar.y + 1.1, z: Math.max(b.z0, Math.min(b.z1, P.z)), acao: noLugar() ? pedir : vazio };
   }
   const alimentado = () => t < ate;

@@ -66,6 +66,11 @@ describe('A venda', () => {
       if (!a.leitura) assert.ok(c.veio.length === 1 && c.pontos < tinha.p); if (c.veio[0] === 'nade') assert.ok(tinha.n < 5); if (c.veio[0] === 'med') assert.ok(tinha.m < 3 || tinha.h < 100); if (c.veio[0] === 'ammo') assert.ok(!c.arma.melee);
     }
   });
+  it('atrás do balcão, onde fica o baú, não se compra: o segundo toque no baú gastava os pontos', () => {
+    const c = monta(), b = lugar.balcao, raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z', q = lugar.bau, meio = (b[raso + '0'] + b[raso + '1']) / 2;
+    c.civil.L = { ...c.player.pos, [raso]: meio + Math.sign(q[raso] - meio) }; c.civil.group.position = c.civil.L;
+    for (const lado of [1, -1]) assert.equal(!!c.L.servico({ ...c.player.pos, [raso]: meio + lado * Math.sign(q[raso] - meio) * 0.9 }), lado < 0, lado > 0 ? 'atendeu do lado do baú' : 'não atendeu o freguês');
+  });
   it('sem vendedor, longe, noutro andar, ao volante, morto ou online, não vende', () => {
     for (const m of [{ alive: false }, { estado: 'FOGE' }, { group: { position: { x: 3, z: 0 } } }]) { const c = monta(); Object.assign(c.civil, m); assert.equal(c.ve().txt, 'NINGUÉM NO CAIXA'); assert.equal(c.ve().leitura, true); }
     assert.equal(monta({ solo: false }).ve(), null); assert.equal(monta({ player: { dead: true } }).ve(), null); const c = monta(); c.state.driving = true; assert.equal(c.ve(), null);
@@ -81,7 +86,7 @@ describe('No headset', () => {
     for (const presente of [true, false]) {
       const c = monta({ vendedor: presente ? undefined : null, bolsa: { medkits: 0 } }), b = lugar.balcao, scene = new T.Scene(), mao = new T.Object3D(), keys = {}, justPressed = new Set(); scene.add(mao);
       const player = c.player; player.pos = new T.Vector3((b.x0 + b.x1) / 2, lugar.y + 0.08, (b.z0 + b.z1) / 2);
-      const raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z'; player.pos[raso] = b[raso + '1'] + 0.9;
+      const raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z'; player.pos[raso] = b[raso + '1'] + 0.9; c.civil.L = { ...player.pos, [raso]: b[raso + '0'] - 0.7 }; c.civil.group.position = c.civil.L;
       const longe = { group: { position: new T.Vector3(9e3, 0, 9e3) } }, Car = { nearest: () => ({ d: 9e3 }) }, Structures = { chestSpots: [], collide() {}, city: { getState: () => 'intact' }, bazookaSpot: { x: 9e3, y: 0, z: 9e3 } }, cabeca = v => v.copy(player.pos);
       const win = { KeyboardEvent: class { constructor(type, o) { this.type = type; this.code = o.code; } }, dispatchEvent(e) { if (e.type === 'keydown') { justPressed.add(e.code); keys[e.code] = true; } else keys[e.code] = false; } };
       const J = createInteract({ ...W.entrega, SFX: nada, scene, csmMat: () => null, Structures, ui: { prompt: el(), invList: el() }, centerMsg() {}, arsenal: [{}, {}, {}, { locked: false }], updateInvHUD() {}, state: c.state, keys, justPressed, player, inventory: {}, Car, Heli: longe, tryToggleCar() {}, cabecaXR: cabeca, foraXR: () => 0, getLoja: () => c.L });
