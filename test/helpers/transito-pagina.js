@@ -1,6 +1,7 @@
 /* O palco dos testes do trânsito (test/transito e test/transito-volante): o jogo solo com o trânsito ligado, sem inimigo nem
    evento, e `window.D` com o que os dois usam. */
 'use strict';
+/* global D */
 const { bootGame } = require('./harness');
 
 async function palcoDoTransito(port) {
