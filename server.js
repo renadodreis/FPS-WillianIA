@@ -1033,6 +1033,8 @@ function* montarSolo(seed, terreno, plano) {
   const disco = M.disco.montarDisco(M.disco.sitioDoDisco({ worldSeed: seed, heightAt: terreno.heightAt, biomeAt: terreno.biomeAt,
     WATER_LEVEL: terreno.WATER_LEVEL, CITY: terreno.CITY, VOLCANO: terreno.VOLCANO, sitios: plano.sites }), terreno.heightAt);
   plataformas.push({ x0: disco.caixa.x0, x1: disco.caixa.x1, z0: disco.caixa.z0, z1: disco.caixa.z1, superficie: (x, z) => M.disco.chaoDoDisco(disco, x, z), disco: true });
+  // o topo das pedras BAIXAS, que o pé do cliente pisa e a roda sobe (js/obstaculos.js `pisosDasPedras`)
+  plataformas.push(...obstaculos.pisosDasPedras);
   const indexar = lista => {
     const celulas = new Map();
     lista.forEach((w, i) => {

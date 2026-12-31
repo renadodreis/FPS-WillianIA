@@ -375,6 +375,67 @@ export function dentroDaMalha(tris, x, y, z, pecas = null) {
   }
   return false;
 }
+/* o TOPO da malha fechada em (x, z): onde a reta que desce de cima entra nela; -Infinity fora */
+export function topoDaMalha(m, x, z) {
+  const h = retaNaMalha(m.tris, x, m.ymax + 1, z, 0, -1, 0);
+  return h && h.entra ? m.ymax + 1 - h.t : -Infinity;
+}
+/* a malha como PISO, no formato das `platforms` (js/terrain.js `groundAt`, server.js `superficieSob`):
+   a caixa que a cerca e a superfície de cima */
+export function pisoDaMalha(m) {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < m.tris.length; i += 3) {
+    x0 = Math.min(x0, m.tris[i]); x1 = Math.max(x1, m.tris[i]); z0 = Math.min(z0, m.tris[i + 2]); z1 = Math.max(z1, m.tris[i + 2]);
+  }
+  return { x0, x1, z0, z1, y: m.ymax, superficie: (x, z) => topoDaMalha(m, x, z), pedra: true };
+}
+/* o que a RODA sente da malha. A roda do RaycastVehicle é um raio vertical pelo centro dela: na
+   quina da pedra o chão debaixo dele sobe 0,3 m em 5 cm, a mola fecha num quadro e o carro salta
+   (26° de inclinação numa pedra de 15 cm a 45 km/h, medido), e a 30 km/h a quina sobe mais que o
+   raio alcança num passo: ele nasce DENTRO da pedra e a roda cai no chão debaixo dela (0,5 m dentro,
+   medido). A roda de verdade encosta na quina antes e sobe rolando. Aqui: (1) a superfície que o
+   centro de uma BOLA de raio `raio` percorre rolando por cima da malha, rebaixada de `raio` (rolling
+   ball) — é onde a roda redonda toca —, e (2) nenhuma subida mais íngreme que `rampa` (m por m): a
+   quina vira rampa curta, a roda chega nela um pouco antes e nunca sobe mais que o raio alcança.
+   Grade de `passo` m; `alturas[i * nx + j]` em (x0 + j·passo, z0 + i·passo), -Infinity onde nada toca */
+export function perfilDaRoda(m, { raio = 0.25, rampa = 1, passo = 0.1 } = {}) {
+  const p = pisoDaMalha(m), folga = raio + Math.max(0, m.ymax - m.ymin) / rampa, x0 = p.x0 - folga, z0 = p.z0 - folga;
+  const nx = Math.ceil((p.x1 + folga - x0) / passo) + 1, nz = Math.ceil((p.z1 + folga - z0) / passo) + 1;
+  const topo = new Float64Array(nx * nz), alturas = new Float64Array(nx * nz).fill(-Infinity);
+  topo.fill(-Infinity);
+  for (let i = 0; i < nz; i++) for (let j = 0; j < nx; j++) {
+    const x = x0 + j * passo, z = z0 + i * passo;
+    if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) topo[i * nx + j] = topoDaMalha(m, x, z);
+  }
+  const k = Math.floor(raio / passo), viz = [];
+  for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) {
+    const d2 = (a * a + b * b) * passo * passo;
+    if (d2 <= raio * raio) viz.push(a, b, Math.sqrt(raio * raio - d2) - raio);
+  }
+  for (let i = 0; i < nz; i++) for (let j = 0; j < nx; j++) {
+    const x = x0 + j * passo, z = z0 + i * passo;
+    if (x < p.x0 - raio || x > p.x1 + raio || z < p.z0 - raio || z > p.z1 + raio) continue;   // a bola não alcança a pedra
+    let h = -Infinity;
+    for (let v = 0; v < viz.length; v += 3) {
+      const ii = i + viz[v], jj = j + viz[v + 1];
+      if (ii < 0 || jj < 0 || ii >= nz || jj >= nx) continue;
+      const t = topo[ii * nx + jj] + viz[v + 2];
+      if (t > h) h = t;
+    }
+    alturas[i * nx + j] = h;
+  }
+  /* a rampa: dilatação por cone em duas varreduras (métrica de 8 vizinhos) */
+  const reto = rampa * passo, diag = rampa * passo * Math.SQRT2;
+  const puxa = (i, j, di, dj, c) => {
+    const ii = i + di, jj = j + dj;
+    if (ii < 0 || jj < 0 || ii >= nz || jj >= nx) return;
+    const t = alturas[ii * nx + jj] - c;
+    if (t > alturas[i * nx + j]) alturas[i * nx + j] = t;
+  };
+  for (let i = 0; i < nz; i++) for (let j = 0; j < nx; j++) { puxa(i, j, -1, -1, diag); puxa(i, j, -1, 0, reto); puxa(i, j, -1, 1, diag); puxa(i, j, 0, -1, reto); }
+  for (let i = nz - 1; i >= 0; i--) for (let j = nx - 1; j >= 0; j--) { puxa(i, j, 1, 1, diag); puxa(i, j, 1, 0, reto); puxa(i, j, 1, -1, diag); puxa(i, j, 0, 1, reto); }
+  return { x0, z0, passo, nx, nz, alturas };
+}
 export const RAIO_CACTO = 0.35;
 
 /* ---------------- cacto: a FORMA desenhada ----------------
@@ -629,9 +690,18 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   for (const a of arvores) {
     for (const t of troncosDaArvore(a)) solidos.push({ x: t.x, z: t.z, r: t.rMadeira / aBala, category: 'rigid', sourceId: 'tree', y0: t.y0, y1: t.y1 });
   }
-  const formaPedra = formaDaPedra(noise);
+  const formaPedra = formaDaPedra(noise), pisosDasPedras = [];
   for (const p of pedras) {
-    if (!p.solida) continue;
+    if (!p.solida) {
+      /* a pedra BAIXA (s ≤ 1,1: até ~0,6 m acima do chão e 1,6 m de raio) não tinha nada: bala,
+         visada, pé e roda passavam por dentro. A bala e a visada param na malha desenhada (como na
+         grande); o corpo não bate nela, PISA (`pisosDasPedras`, a superfície de cima); a roda sobe
+         nela (game.js). Parede de joelho prenderia quem anda e faria o carro bater do nada */
+      const m = malhaDaPedra(formaPedra, p);
+      solidos.push({ x: p.x, z: p.z, r: m.raio, category: 'rigid', sourceId: 'rock', corpo: false, malha: m.tris, y0: m.ymin, y1: m.ymax, seixo: true });
+      pisosDasPedras.push(pisoDaMalha(m));
+      continue;
+    }
     // corpo: o círculo de sempre; bala: a malha da pedra desenhada
     solidos.push({ x: p.x, z: p.z, r: raioDaPedra(p.s), category: 'rigid', sourceId: 'rock', bala: false });
     const m = malhaDaPedra(formaPedra, p);
@@ -669,7 +739,7 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
     for (const c of moveis.circulos) solidos.push({ x: c.x, z: c.z, r: c.r, category: 'rigid', sourceId: 'pista-corpo', bala: false, pista: true,
       y0: c.y0, y1: c.y1, ...(c.y1 - c.y0 < 3 ? { corpoAte: c.y0 } : {}) });
   }
-  return { semente, pois, arvores, pedras, cactos, solidos, atracoes, pegadas };
+  return { semente, pois, arvores, pedras, cactos, solidos, atracoes, pegadas, pisosDasPedras };
 }
 
 /* só as atrações (o bot monta as paredes sem precisar da vegetação): a MESMA

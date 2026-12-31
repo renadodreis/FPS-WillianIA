@@ -118,7 +118,7 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
       if (!q.chao) { q.N = 0; q.comp = 0; q.antes = -1; w.suspensionForce = 0; continue; }
       chao++;
       const h = w.raycastResult.hitPointWorld;
-      const duro = !(w.raycastResult.body.shapes[0] instanceof CANNON.Heightfield);
+      const corpo = w.raycastResult.body, duro = !(corpo.shapes[0] instanceof CANNON.Heightfield) || !!(corpo.userData && corpo.userData.duro);   // a pedra baixa também é heightfield
       const piso = pisoEm(h.x, h.z);
       q.piso = duro && piso.nome !== 'asfalto' ? PISOS.pedra : piso;      // ponte e laje são corpos, não relevo
       const alto = q.piso.aspero * ondulacao(h.x, h.z);

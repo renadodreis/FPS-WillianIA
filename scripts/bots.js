@@ -377,14 +377,14 @@ async function createBotObstacles(worldSeed, terrain, plano = null) {
       WATER_LEVEL: terrain.WATER_LEVEL, CITY: terrain.CITY,
     }));
   }
-  const { solidos, atracoes, pois } = Ob.construirObstaculos({
+  const { solidos, atracoes, pois, pisosDasPedras } = Ob.construirObstaculos({
     worldSeed, heightAt: terrain.heightAt, slopeAt: terrain.slopeAt, biomeAt: terrain.biomeAt,
     noise: (x, z) => terrain.simplex.noise(x, z), WATER_LEVEL: terrain.WATER_LEVEL,
     CITY: terrain.CITY, VOLCANO: terrain.VOLCANO, sitios: plano.sites,
     WORLD_SIZE: CFG.WORLD_SIZE, TREE_COUNT: CFG.TREE_COUNT, ROCK_COUNT: CFG.ROCK_COUNT,
   });
   const q = Ob.criarConsultaObstaculos(solidos, { heightAt: terrain.heightAt, grade: terrain.losGrid || null });
-  return { ...q, solidos, atracoes, pois };
+  return { ...q, solidos, atracoes, pois, pisosDasPedras };
 }
 
 /* O olho do bot dentro do colisor de um obstáculo (o bot anda em linha reta
@@ -1679,7 +1679,8 @@ async function createBotBody(terrain, solids, obstacles) {
   terrain.platforms.push(...Castelo.castleGeometry({ center: lugares.forte, heightAt }).walkSurfaces, ...lugares.torres.flatMap(o => Torre.towerPlatforms(o.x, o.z, o.y)), ...lugares.cabanas.flatMap(c => Paredes.pisosDaCabana(c, heightAt)),
     ...cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma),
     ...cidade.lotes.map(l => topo(l.volume)), ...cidade.lotes.flatMap(l => (l.interior ? [topo(l.interior.cobertura[0])] : [])),
-    ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, heightAt).pisos] : []), ...(morro ? morro.pisos : []));
+    ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, heightAt).pisos] : []), ...(morro ? morro.pisos : []),
+    ...(obstacles.pisosDasPedras || []));   // o topo das pedras baixas (js/obstaculos.js)
   for (const { x, z, r, ...meta } of obstacles.solidos) terrain.addObstacle(x, z, r, meta);
   return createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Passo });
 }

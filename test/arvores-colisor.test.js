@@ -62,7 +62,9 @@ describe('árvore: o colisor é o tronco desenhado', { skip: !CHROME && 'Chrome 
         if (G.Structures.sites.some(s => Math.hypot(s.x - t.x, s.z - t.z) < s.r + 12)) continue;
         /* muda não tem colisor: tronco por perto é de OUTRA árvore, e a reta o media
            (bosquete a 3,7 m da muda de (385, 263), no mapa com a estrada) */
-        if (vizinhos(t.x, t.z, 12).some(o => o.sourceId !== 'tree' || v === 3)) continue;
+        /* a pedra baixa (`seixo`, até ~0,6 m) não tira a árvore da conta: a reta que passa por ela
+           já sai da conta lá embaixo, como a de qualquer outro sólido */
+        if (vizinhos(t.x, t.z, 12).some(o => (o.sourceId !== 'tree' && !o.seixo) || v === 3)) continue;
         if (MP.slopeAt(t.x, t.z) > 0.3) continue;
         escolhidas[v].push(t);
       }

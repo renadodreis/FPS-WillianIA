@@ -32,7 +32,7 @@ import { createCover, plantaDoTelhado } from './js/cover.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
 import { assentamento, assentarVertices, baseDoMercado } from './js/mercado.js';
-import { construirObstaculos, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
+import { construirObstaculos, perfilDaRoda, sitioDoProp, PROPS, VEGETACAO, BALA, ARVORE, troncosDaArvore, trechoNaFaixa, retaNaMalha, dentroDaMalha } from './js/obstaculos.js';
 import * as CityLayout from './js/citylayout.js';
 import { createFX } from './js/fx.js';
 import { createDmgNums } from './js/dmgnums.js';
@@ -1240,6 +1240,7 @@ function registrarObstaculos(sourceId) {
     if (o.malha) meta.malha = o.malha;             // a malha da pedra / do cacto
     if (o.pecas) meta.pecas = o.pecas;             // peças da malha (cacto: a união se sobrepõe)
     if (o.corpoAte !== undefined) meta.corpoAte = o.corpoAte;   // topo desenhado, só para o corpo
+    if (o.seixo) meta.seixo = true;                // pedra baixa: só a malha (a bala para, o pé pisa)
     addObstacle(o.x, o.z, o.r, meta);
   }
 }
@@ -1427,6 +1428,8 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
 })();
 
 /* pedras: icosaedro deformado, flat shading estilizado */
+const SEIXO_GRUPO = 64, SEIXO_MASCARA = 128;   // 128: grupo de corpo nenhum (o raio da roda tem máscara cheia)
+const RODA_NA_PEDRA = { raio: 0.25, rampa: 1 };   // raio da roda do perfil (as rodas vão de 0,21 a 0,48 m) e a subida mais íngreme, 45°
 {
   const g = new THREE.IcosahedronGeometry(1, 1);
   const p = g.attributes.position;
@@ -1455,6 +1458,34 @@ const barrisQA = [];    // QA: os barris desenhados (test/cacto-colisor.test.js)
       body.updateAABB(); // idem paredes: AABB ficava na origem
       world.addBody(body);
     }
+  }
+  /* a pedra BAIXA (js/obstaculos.js, `seixo`): o pé PISA nela (a superfície de cima vai para os
+     pisos do `groundAt`, como a rocha do vulcão) e a RODA sobe nela — só a roda: o corpo dela não
+     entra na colisão de ninguém (grupo/máscara que nenhum corpo tem), mas o raio da suspensão
+     (máscara cheia) a acha. Sem isso a roda afundava até 0,6 m na pedra desenhada */
+  platforms.push(...Obstaculos.pisosDasPedras);
+  for (const o of Obstaculos.solidos) {
+    if (!o.seixo || o.y1 < heightAt(o.x, o.z) + 0.04) continue;   // enterrada: a roda nem chega nela
+    // a roda sente a pedra pelo perfil de uma roda redonda (js/obstaculos.js `perfilDaRoda`), num heightfield como o do relevo
+    const P = perfilDaRoda({ tris: o.malha, ymin: o.y0, ymax: o.y1 }, RODA_NA_PEDRA), fundo = o.y0 - 0.5, data = [];
+    let topo = fundo;
+    for (let i = 0; i < P.nz; i++) {
+      data.push([]);
+      for (let j = 0; j < P.nx; j++) { const y = Math.max(fundo, P.alturas[i * P.nx + j]); data[i].push(y); topo = Math.max(topo, y); }
+    }
+    const body = new CANNON.Body({ mass: 0, collisionFilterGroup: SEIXO_GRUPO, collisionFilterMask: SEIXO_MASCARA });
+    const forma = acertarCaixaDaCelula(new CANNON.Heightfield(data, { elementSize: P.passo }));
+    /* a caixa do heightfield no cannon-es é o ESPAÇO INTEIRO (@TODO dele): cada raio do mundo, de
+       toda roda de todo carro, abria as 116 pedras (+0,7 a 1,7 ms por passo da física, medido). A dela */
+    forma.calculateWorldAABB = (pos, quat, min, max) => {
+      min.set(P.x0, fundo, P.z0); max.set(P.x0 + (P.nx - 1) * P.passo, topo, P.z0 + (P.nz - 1) * P.passo);
+    };
+    body.addShape(forma);
+    body.quaternion.set(-0.5, -0.5, -0.5, 0.5);   // os eixos do heightfield do relevo: data[i][j] em (x0 + j·passo, z0 + i·passo)
+    body.position.set(P.x0, 0, P.z0);
+    body.userData = { category: 'rigid', sourceId: 'rock-seixo', duro: true };
+    body.updateAABB();
+    world.addBody(body);
   }
   registrarObstaculos('rock');
   registrarObstaculos('telhado');       // cabanas e torres de vigia (só bala)

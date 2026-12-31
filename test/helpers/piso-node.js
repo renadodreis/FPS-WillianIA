@@ -31,7 +31,8 @@ async function mundoComPisos(semente = 424242) {
   const vulcao = Vul.montarVulcao(fs.readFileSync(path.join(__dirname, '..', '..', Vul.VULCAO_GLB)), t.VOLCANO);
   P.push({ x0: vulcao.x0, x1: vulcao.x0 + vulcao.nx * vulcao.celula, z0: vulcao.z0, z1: vulcao.z0 + vulcao.nz * vulcao.celula,
     superficie: (x, z) => Vul.chaoDoVulcao(vulcao, x, z, t.heightAt, t.VOLCANO) });
-  const { solidos } = await Bots.createBotObstacles(semente, t, mundo.plano);
+  const { solidos, pisosDasPedras } = await Bots.createBotObstacles(semente, t, mundo.plano);
+  poe(pisosDasPedras);   // o topo das pedras baixas
   for (const { x, z, r, ...meta } of solidos) t.addObstacle(x, z, r, meta);
 
   /* ---------------- régua ----------------
