@@ -152,6 +152,36 @@ describe('raio × veículo (a caixa girada que segura a bala)', () => {
     assert.equal(t, Infinity);
   });
 
+  /* o descarte de quem está longe da reta não muda resposta nenhuma. A referência é daqui: gira a reta e testa cada caixa */
+  it('a reta longe do carro sai de graça, e a que o acerta dá o mesmo de sempre', async () => {
+    const V = await import('../js/veiculo-vida.js');
+    let s = 9; const r = (a, b) => { s = (s * 1664525 + 1013904223) >>> 0; return a + (b - a) * s / 4294967296; };
+    const ref = (o, d, max, pose, tipo) => {
+      const c = Math.cos(pose.yaw), n = Math.sin(pose.yaw), gira = (x, y, z) => [x * c - z * n, y, x * n + z * c];
+      const O = gira(o.x - pose.x, o.y - pose.y, o.z - pose.z), D = gira(d.x, d.y, d.z); let best = Infinity;
+      for (const q of V.TIPOS[tipo].caixas) {
+        let a = -Infinity, b = Infinity;
+        for (let k = 0; k < 3; k++) { const u = (q.min[k] - O[k]) / D[k], v = (q.max[k] - O[k]) / D[k]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
+        if (a <= b && a <= 0 && b > 0) return Infinity;   // nasce dentro
+        if (a <= b && a > 0 && a < max) best = Math.min(best, a);
+      }
+      return best;
+    };
+    let acertos = 0; const erros = [];
+    for (let i = 0; i < 60000; i++) {
+      const tipo = ['buggy', 'esportivo', 'caminhao', 'heli'][i % 4], pose = { x: r(-50, 50), y: r(-5, 20), z: r(-50, 50), yaw: r(-4, 4) }, max = r(1, 60);
+      const o = { x: pose.x + r(-25, 25), y: pose.y + r(-6, 8), z: pose.z + r(-25, 25) }, m = { x: pose.x + r(-4, 4) - o.x, y: pose.y + r(-1, 3) - o.y, z: pose.z + r(-4, 4) - o.z }, l = Math.hypot(m.x, m.y, m.z);
+      const d = { x: m.x / l, y: m.y / l, z: m.z / l }, a = V.raioNoVeiculo(o, d, max, pose, tipo), b = ref(o, d, max, pose, tipo);
+      if (a !== Infinity) acertos++;
+      if (!(a === b || Math.abs(a - b) < 1e-6)) erros.push([tipo, a, b]);
+    }
+    assert.ok(acertos > 5000, `cenário: ${acertos} acertos`);
+    assert.deepEqual(erros.slice(0, 3), []);
+    let giros = 0; const longe = i => ({ tipo: 'caminhao', inteiro: true, pose: { x: 30 * i, y: 0, z: 40, get yaw() { giros++; return 0; } } });
+    assert.equal(V.raioNaFrota({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 200, Array.from({ length: 10 }, (_, i) => longe(i))), null);
+    assert.equal(giros, 0, 'girou a reta para um carro a 40 m dela');
+  });
+
   it('na frota: só veículo INTEIRO barra; `ignorar` tira um da conta; o mais perto vence', async () => {
     const V = await VV();
     const y = -0.1;

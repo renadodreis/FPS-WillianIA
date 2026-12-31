@@ -87,7 +87,9 @@ function casco(caixas) {
   const lado = (e, f) => [0, 1, 2].map(k => f(...caixas.map(c => c[e][k])));
   return Object.freeze({ min: Object.freeze(lado('min', Math.min)), max: Object.freeze(lado('max', Math.max)) });
 }
-const pecas = caixas => ({ caixas: Object.freeze(caixas), casco: casco(caixas) });
+/* a bola em volta da origem que envolve o casco, ao quadrado, em qualquer giro: quem passa longe dela não gira a reta */
+const bola2 = c => [0, 1, 2].reduce((s, k) => s + Math.max(-c.min[k], c.max[k]) ** 2, 0) + 1e-6;
+const pecas = caixas => { const c = casco(caixas); return { caixas: Object.freeze(caixas), casco: c, bola2: bola2(c) }; };
 const doCarro = tipo => pecas(CAIXAS_DOS_CARROS[tipo].map(c =>
   Object.freeze({ min: Object.freeze(c.slice(0, 3)), max: Object.freeze(c.slice(3)) })));
 
@@ -293,7 +295,10 @@ function slabLocal(o, d, best, cx) {
 export function raioNoVeiculo(o, d, maxDist, pose, tipo) {
   const T = TIPOS[tipo];
   if (!T) return Infinity;
-  paraLocal(o.x - pose.x, o.y - pose.y, o.z - pose.z, pose, _o);
+  const x = o.x - pose.x, y = o.y - pose.y, z = o.z - pose.z;
+  const t = Math.max(0, Math.min(maxDist, -(x * d.x + y * d.y + z * d.z) / (d.x * d.x + d.y * d.y + d.z * d.z)));
+  if ((x + d.x * t) ** 2 + (y + d.y * t) ** 2 + (z + d.z * t) ** 2 > T.bola2) return Infinity;
+  paraLocal(x, y, z, pose, _o);
   paraLocal(d.x, d.y, d.z, pose, _d);
   if (!cruza(_o, _d, maxDist, T.casco)) return Infinity;
   // nascer dentro do veículo não conta, e as peças se sobrepõem: dentro de uma, nenhuma barra

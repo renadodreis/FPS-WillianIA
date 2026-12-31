@@ -114,7 +114,7 @@ export function criarGuardasDaTorre({ Enemies, Structures, player, ativo = () =>
      onde se vê a escada chegar. Quem sobe correndo é visto em todo andar que passa; quem sobe
      com calma ainda tem a janela de quando cada um se esconde */
   const RADIO_S = 25;
-  let alarme = -99, ritmo = 0;
+  let alarme = -99, ritmo = 0, planejouEm = -1;
 
   function planejar(e) {
     const G = e.torre, chegadas = (G.k === N.floors ? CHEGADA.terraco : CHEGADA.andar).map(([x, z]) => [cx + x, cz + z]);
@@ -127,7 +127,8 @@ export function criarGuardasDaTorre({ Enemies, Structures, player, ativo = () =>
   /* ================= O QUE ELE FAZ ================= */
   function decidir(e, dt, o) {
     const G = e.torre, t = o.t, p = e.group.position;
-    if (!G.lugares) planejar(e);
+    /* um por quadro: os 14 juntos eram metade do quadro mais longo da entrada (0,25 s num celular lento) */
+    if (!G.lugares) { if (planejouEm === t) { o.estado = 'PATRULHA'; return; } planejouEm = t; planejar(e); }
     o.queda = 0.5; o.espaco = 0.6;
     if (!ativo()) { o.estado = 'PATRULHA'; return; }
     if (o.ve) { G.viuEm = t; alarme = t; }

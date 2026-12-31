@@ -40,6 +40,22 @@ describe('Guardas da Torre Nexus', { timeout: 420000 }, () => {
   before(async () => { h = await bootGame({ port: PORT, worldSeed: '424242', query: '?tier=baixo', online: false }); });
   after(async () => { if (h) await h.close(); });
 
+  /* escolher o posto custa centenas de visadas: os 14 no mesmo quadro eram metade do quadro mais longo da entrada (0,25 s num
+     celular lento). Vem primeiro: o caso 1 planeja todos à mão */
+  it('0 — cada quadro planeja no máximo um posto, e em 2 s todos têm o seu', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, T = G.GuardasDaTorre, S = G.Structures, sem = () => T.daTorre.filter(e => !e.torre.lugares).length;
+      for (const e of T.daTorre) e.torre.lugares = null;
+      window.QA.reset(S.heliSpot.x + 30, S.heliSpot.z + 30);
+      const passos = []; let antes = sem();
+      for (let i = 0; i < 120; i++) { window.QA.tick(1); const n = sem(); passos.push(antes - n); antes = n; }
+      return { total: T.daTorre.length, maior: Math.max(...passos), faltam: antes };
+    });
+    assert.ok(r.total >= 10, JSON.stringify(r));
+    assert.equal(r.maior, 1, `${r.maior} postos planejados num quadro só`);
+    assert.equal(r.faltam, 0, `${r.faltam} guardas ficaram sem posto`);
+  });
+
   it('1 — 10 a 14, 1–2 por andar onde há, 3–4 no terraço com o robô; posto livre e lugar de tiro que vê a escada', async () => {
     const r = await h.play((CH) => {
       const G = window.__game, S = G.Structures, T = G.GuardasDaTorre, N = S.NEXUS_INTERIOR, cx = S.heliSpot.x, cz = S.heliSpot.z, V = window.__MP.THREE.Vector3;
