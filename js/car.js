@@ -506,6 +506,22 @@ export function createCar(deps) {
      lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora. */
   const SETA = { cor: 0xff9a14, raio: 0.065, meio: 0.36, mat: null };
   let clarao = null, noiteK = 0;
+  /* o facho no chão (js/facho.js) para na parede da bala: m no plano até ela. A reta segue o chão em trechos de FACHO_TRECHO,
+     à altura do farol: reta única ia para cima da parede quando o relevo atrás dela subia (a oficina). Só parede, não a
+     composição da bala do game.js: a sombra de um carro de 2 m não cabe no leque de 4 retas, e ele apagaria um leque inteiro */
+  const _fo = new THREE.Vector3(), _fb = new THREE.Vector3(), _fd = new THREE.Vector3(), FACHO_TRECHO = 8;
+  const paredeDoFacho = (x, y, z, dx, dz, max) => {
+    const alto = y - heightAt(x, z);
+    _fo.set(x, y, z);
+    for (let a = 0; a < max; a += FACHO_TRECHO) {
+      const b = Math.min(max, a + FACHO_TRECHO), bx = x + dx * b, bz = z + dz * b;
+      _fb.set(bx, heightAt(bx, bz) + alto, bz); _fd.subVectors(_fb, _fo); const n = _fd.length(), h = b - a;
+      const t = (Structures.rayHitParedes || Structures.rayHit)(_fo, _fd.multiplyScalar(1 / n), n);
+      if (t < n) return a + t * h / n;
+      _fo.copy(_fb);
+    }
+    return Infinity;
+  };
   const lentes = v => { while (prepararLentes(v)); return v.lentes || null; };
   function prepararLentes(v) {
     if (!v.bodyRoot || (v.lentes && v.lentes.seta !== undefined)) return false;
@@ -560,7 +576,7 @@ export function createCar(deps) {
       if (L.frente) L.frente.visible = v.aceso && lado >= 0;
       if (L.tras) { L.tras.visible = (freia || v.aceso) && lado <= 0; L.tras.material.emissive.setHex(freia ? 0xff2a1a : 0x7a140c); }
     }
-    apontarFachos(vehicles, state.driving ? cur : null, noite, olho);
+    apontarFachos(vehicles, state.driving ? cur : null, noite, olho, paredeDoFacho);
     if (!luz) return;
     if (!aceso) { if (clarao) { luz.distance = clarao.distance; luz.decay = clarao.decay; clarao = null; } return; }
     clarao ||= { distance: luz.distance, decay: luz.decay };

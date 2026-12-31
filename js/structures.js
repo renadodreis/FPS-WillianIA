@@ -1119,7 +1119,9 @@ function criarEstruturas(deps, noSeed) {
     },
   };
 
-  return { sites, walls, ruinWalls, rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache,
+  /* `rayHitParedes`: só as paredes. O game.js troca o `rayHit` pela composição da bala (veículo, vulcão, evento, disco);
+     o facho do farol (js/car.js) para na parede, não no carro que passa */
+  return { sites, walls, ruinWalls, rayHit, rayHitParedes: rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache,
     FORT_POS, castle, flames, smokeSpots, towerClearings, cityInteriors, poiMarks, flags, city,
     cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, porBazuca, towerTopY, NEXUS_INTERIOR,
     fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela, somDaParede: Paredes.criarSomDaParede(mundo.pecas) };

@@ -84,11 +84,34 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
         while (G.Car.prepararLentes(v)); const era = v.outro; v.outro = {}; G.Car.farol(null, G.Env.nightK, MP.camera.position); o.outro = mede(); v.outro = era;
         return o;
       };
+      /* E NÃO PASSA DA PAREDE: o carro no pátio, de frente para a construção, a 14 m do meio dela. O chão diante dela e o de trás
+         da parede do fundo, que o facho (desenhado no chão, sem altura) alcançava atravessando a construção */
+      const paredes = () => {
+        const o = {}, U = F.UNIFORMS_DO_FACHO.uFacho.value, sobe = new T.Vector3(), ate = new T.Vector3();
+        for (const tipo of ['lanchonete', 'oficina']) {
+          const pr = E.paradas.find(q => q.tipo === tipo), q = E.pontoEm(pr.s), n = Math.hypot(pr.x - q.x, pr.z - q.z), ux = (pr.x - q.x) / n, uz = (pr.z - q.z) / n;
+          const X = pr.x - ux * 14, Z = pr.z - uz * 14, g = Math.atan2(-uz, ux);
+          const poeAli = () => { b.position.set(X, G.heightAt(X, Z) + 0.75, Z); b.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2)); b.velocity.setZero(); b.angularVelocity.setZero(); b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion); };
+          G.Car.wake(v); poeAli();
+          if (!G.state.driving) { window.QA.reset(X - uz * 2.4, Z + ux * 2.4); window.QA.tick(20); G.tryToggleCar(); window.QA.tick(70); }
+          poeAli(); window.QA.tick(2);
+          const fx = X + ux * v.cfg.half[0], fz = Z + uz * v.cfg.half[0], y = b.position.y, parede = G.Structures.rayHit(new T.Vector3(fx, y, fz), new T.Vector3(ux, 0, uz), 55);
+          /* o chão a d metros do para-choque que se vê de 1 m acima dele (nada entre o olho e ele), e se a luz o alcança */
+          const ponto = d => { const x = fx + ux * d, z = fz + uz * d, h = G.heightAt(x, z) + 0.06; sobe.set(x, h + 1, z); ate.set(x, h, z);
+            return { x, h, z, aberto: !G.Structures.segBlocked(sobe, ate), escondido: G.Structures.segBlocked(new T.Vector3(fx, y, fz), ate.set(x, h + 0.15, z)) }; };
+          const luz = ({ x, h, z }) => { const com = luzEm([x + 0.1, h + 1, z], [x, h, z]), era = U.map(u => ({ x: u.x, y: u.y, z: u.z, w: u.w })); U.forEach(u => { u.z = u.w = 0; }); const sem = luzEm([x + 0.1, h + 1, z], [x, h, z]); U.forEach((u, i) => Object.assign(u, era[i])); return com - sem; };
+          const frente = ponto(8), atras = [];   // o pátio diante da fachada, que é aberta (vitrine, portão) a 15 m
+          for (let d = parede + 3; d < 50 && atras.length < 4; d += 1.5) { const p = ponto(d); if (p.aberto && p.escondido) atras.push(p); }
+          o[tipo] = { dentro: G.state.driving && G.Car.atual === v, parede, frente: frente.aberto && !frente.escondido ? luz(frente) : null, atras: atras.map(luz), onde: atras.map(p => Math.round(Math.hypot(p.x - fx, p.z - fz))) };
+        }
+        G.tryToggleCar(); window.QA.tick(40);
+        return o;
+      };
       const vivasNoite = vivas(), programas = R.info.programs.filter(q => /vLamp/.test(R.getContext().getShaderSource(q.fragmentShader) || '')).length;
-      const farolNoite = farois();
+      const farolNoite = farois(), farolParede = paredes();
       hora(0.5); const vivasDia = vivas(), farolDia = farois();   // o farol por último: ele tira o carro do pátio
       const luzes = []; scene.traverse(o => { if (o.isLight && o.visible) luzes.push(o.type); });
-      return { dia, noite, farolNoite, farolDia, vivasNoite, vivasDia, programas, malhas: malhas.map(m => m.name), luzes: luzes.length };
+      return { dia, noite, farolNoite, farolParede, farolDia, vivasNoite, vivasDia, programas, malhas: malhas.map(m => m.name), luzes: luzes.length };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -125,6 +148,15 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
     }
     assert.equal(vazio.vivos, 0, 'carro vazio de farol aceso');
     assert.equal(r.farolDia.eu.vivos, 0, 'farol aceso de dia');
+  });
+  /* o facho é desenhado no chão: de frente para a lanchonete, metade dele ia parar no relevo atrás da construção (visto de cima, do helicóptero) */
+  it('o farol não passa da parede', t => {
+    t.diagnostic(JSON.stringify(r.farolParede));
+    for (const [k, q] of Object.entries(r.farolParede)) {
+      assert.ok(q.dentro && q.parede > 6 && q.parede < 30 && q.frente !== null && q.atras.length >= 2, `cenário (${k}): ${JSON.stringify(q)}`);
+      assert.ok(q.frente > 0.02, `${k}: o chão diante da parede não acendeu (${q.frente.toFixed(4)})`);
+      for (const [i, a] of q.atras.entries()) assert.ok(a < 0.05 * q.frente, `${k}: a ${q.onde[i]} m, atrás da parede (a ${q.parede.toFixed(1)} m), o chão recebeu ${(a / q.frente * 100).toFixed(0)} % do que a frente recebe`);
+    }
   });
   it('de dia ela não soma nada', () => {
     for (const [k, v] of Object.entries(r.dia)) assert.ok(Math.abs(v.lampada) < 0.002, `${k}: ${v.lampada}`);

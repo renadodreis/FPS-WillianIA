@@ -6,42 +6,66 @@
    conta e recompila tudo; aqui o chão (pista, relevo e cidade, js/urbano.js) pergunta a
    até VIVOS fachos se está dentro deles: o de quem dirige e os dos carros acesos mais perto.
    Sem three, sem luz nova e sem comando a mais. De dia, e sem carro aceso, o laço nem começa.
+   Desenhado no chão, o facho não sabe de parede: de frente para a lanchonete, metade dele ia para o
+   relevo atrás dela. Cada um leva, por isso, até onde vai em LEQUE direções (`bate`, as paredes da bala),
+   e a reta de cada direção só conta parede da largura de RENTE dos dois lados: um poste não apaga a pista.
    ================================================================ */
 const VIVOS = 3;
 /* ALCANCE: o farol baixo de verdade deixa ver de 40 a 60 m. ABRE: quanto o facho alarga por metro.
-   LONGE_M: carro aceso além disso não ilumina chão que se veja */
-export const FACHO = Object.freeze({ VIVOS, ALCANCE: 55, CHEIO_ATE: 10, LARGO: 1.2, ABRE: 0.2, FORCA: 2.4, LONGE_M: 180 });
-/* cada um: onde está (x, z) e para onde aponta (x, z), com o comprimento valendo a força */
-const vec4 = () => ({ x: 0, y: 0, z: 0, w: 0, toArray(a, o) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; a[o + 3] = this.w; } });
-export const UNIFORMS_DO_FACHO = { uFacho: { value: Array.from({ length: VIVOS }, vec4) } };
+   LONGE_M: carro aceso além disso não ilumina chão que se veja. LEQUE: rad entre as 4 direções medidas. RENTE: m de cada lado
+   da reta que a parede tem de cobrir */
+export const FACHO = Object.freeze({ VIVOS, ALCANCE: 55, CHEIO_ATE: 10, LARGO: 1.2, ABRE: 0.2, FORCA: 2.4, LONGE_M: 180, LEQUE: 0.18, RENTE: 0.7 });
+/* cada um: onde está (x, z) e para onde aponta (x, z), com o comprimento valendo a força; e até onde vai (m) em cada direção */
+const vec4 = (v = 0) => ({ x: v, y: v, z: v, w: v, toArray(a, o) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; a[o + 3] = this.w; } });
+const LIVRE = FACHO.ALCANCE + 2;
+export const UNIFORMS_DO_FACHO = { uFacho: { value: Array.from({ length: VIVOS }, () => vec4()) }, uFachoAte: { value: Array.from({ length: VIVOS }, () => vec4(LIVRE)) } };
 const f = n => n.toFixed(3);
 export const GLSL_DO_FACHO = `
 uniform vec4 uFacho[ ${VIVOS} ];
+uniform vec4 uFachoAte[ ${VIVOS} ];
 vec3 fachoEm( vec2 p ) {
 	float soma = 0.0;
 	for ( int i = 0; i < ${VIVOS}; i ++ ) {
 		vec4 q = uFacho[ i ]; float k = length( q.zw );
 		if ( k < 0.01 ) continue;
 		vec2 d = p - q.xy, r = q.zw / k;
-		float a = dot( d, r ), l = ( d.y * r.x - d.x * r.y ) / ( ${f(FACHO.LARGO)} + ${f(FACHO.ABRE)} * max( a, 0.0 ) );
+		float a = dot( d, r ), lat = d.y * r.x - d.x * r.y, l = lat / ( ${f(FACHO.LARGO)} + ${f(FACHO.ABRE)} * max( a, 0.0 ) );
 		float cai = 1.0 - smoothstep( ${f(FACHO.CHEIO_ATE)}, ${f(FACHO.ALCANCE)}, a );
-		soma += k * smoothstep( 0.0, 4.0, a ) * cai * cai * exp( - l * l );
+		// a parede: entre duas direções medidas, pelo inverso da distância (o canto da parede não acende meio leque)
+		vec4 c = 1.0 / uFachoAte[ i ]; float t = clamp( atan( lat, a ) / ${f(FACHO.LEQUE)} + 1.5, 0.0, 3.0 );
+		float ate = 1.0 / ( t < 1.0 ? mix( c.x, c.y, t ) : t < 2.0 ? mix( c.y, c.z, t - 1.0 ) : mix( c.z, c.w, t - 2.0 ) );
+		soma += k * smoothstep( 0.0, 4.0, a ) * cai * cai * exp( - l * l ) * ( 1.0 - smoothstep( ate, ate + 1.0, length( d ) ) );
 	}
 	return vec3( 1.0, 0.9, 0.72 ) * soma;
 }`;
 
+/* até onde o facho que sai de (x, y, z) para (fx, fz) vai nas 4 direções do leque. `bate(x, y, z, dx, dz, max)`: m (no plano) até a
+   primeira parede, ou Infinity. Vale a MAIS LONGE das três retas paralelas: parede é o que tapa as três */
+const ANGULOS = [-1.5, -0.5, 0.5, 1.5].map(j => [Math.cos(j * FACHO.LEQUE), Math.sin(j * FACHO.LEQUE)]), CAMPOS = ['x', 'y', 'z', 'w'];
+function medirAte(ate, bate, x, y, z, fx, fz) {
+  ANGULOS.forEach(([c, s], j) => {
+    const dx = c * fx - s * fz, dz = s * fx + c * fz;   // girado para o lado em que o shader conta o ângulo
+    let m = 0;
+    for (const o of [0, -FACHO.RENTE, FACHO.RENTE]) { m = Math.max(m, bate(x - dz * o, y, z + dx * o, dx, dz, FACHO.ALCANCE)); if (!(m < LIVRE)) break; }
+    ate[CAMPOS[j]] = Math.max(0.5, Math.min(m, LIVRE));   // nunca 0: o shader divide por ele
+  });
+}
+
 /* o quadro: `carros` (js/car.js) com `aceso` já decidido, `eu` primeiro, e os outros pela distância até o olho */
 const _perto = [];
-export function apontarFachos(carros, eu, noite, olho) {
+export function apontarFachos(carros, eu, noite, olho, bate = null) {
   _perto.length = 0;
   const longe = v => (v === eu || !olho ? 0 : Math.hypot(v.group.position.x - olho.x, v.group.position.z - olho.z));
   for (const v of carros) if (v.aceso && !v.destruido && longe(v) < FACHO.LONGE_M) _perto.push(v);
   if (_perto.length > 1) _perto.sort((a, b) => longe(a) - longe(b));
+  const ates = UNIFORMS_DO_FACHO.uFachoAte.value;
   UNIFORMS_DO_FACHO.uFacho.value.forEach((u, i) => {
-    const v = _perto[i];
+    const v = _perto[i], ate = ates[i];
     if (!v) { u.x = u.y = u.z = u.w = 0; return; }
     const q = v.group.quaternion, p = v.group.position, m = v.cfg.half[0];
     const x = 1 - 2 * (q.y * q.y + q.z * q.z), z = 2 * (q.x * q.z - q.w * q.y), n = Math.hypot(x, z) || 1, k = noite * FACHO.FORCA * Math.min(1, n * 2) / n;   // a frente é +x; de pé na traseira não ilumina o chão
     u.x = p.x + x / n * m; u.y = p.z + z / n * m; u.z = x * k; u.w = z * k;
+    if (bate) medirAte(ate, bate, u.x, p.y, u.y, x / n, z / n);
+    else ate.x = ate.y = ate.z = ate.w = LIVRE;
   });
 }
