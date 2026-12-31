@@ -160,17 +160,10 @@ describe('Explosivos — protocolo dedicado (explosionHit)', () => {
     assert.equal(hits.length, 0, 'cliente forjou explosão que não é granada/bazuca');
   });
 
-  it('dado dano explosivo acima do teto, então o servidor limita a 130', async t => {
-    const { clients } = await playing(t, 2);
-    const [a, b] = clients;
-    await posicionar(a, b, 0, 6);
-    const hit = once(b.s, 'youWereHit');
-    a.s.emit('explosionHit', {
-      targetId: b.init.id, dmg: 9999, kind: 'GRANADA', impactPos: [5, 2, 0],
-    });
-    const d = await hit;
-    assert.equal(d.dmg, 130);
-  });
+  /* "dano explosivo acima do teto → 130" é cobrado em test/bazuca-servidor.test.js
+     ("o foguete tira até 200; a granada continua em 130"), junto com o teto do
+     foguete: o teto da granada em 140, ou a granada com o teto do foguete,
+     reprovam os dois casos; o foguete com o teto da granada só o de lá via. */
 
   it('dado atirador morto, então a explosão dele é ignorada', async t => {
     const { clients } = await playing(t, 3);
