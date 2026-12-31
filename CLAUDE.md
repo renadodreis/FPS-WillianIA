@@ -836,8 +836,12 @@ servidor e bots ao mesmo tempo.
   trecho começa: emenda exatamente na face, e nenhum dos dois a enxerga.
 - **A malha do morro é montada com o menu na tela** (`montarOMorro`, game.js),
   8 ms por quadro. No carregamento ela prendia o botão 0,2 s no PC e perto de
-  1 s num celular. Quem clica no instante em que o botão solta entra em até 1 s,
-  com o morro na cena e nada por ligar (`test/solo-sem-compilar`).
+  1 s num celular. Quem clica no instante em que o botão solta entra em até 1 s
+  e nada liga (`test/solo-sem-compilar`); o resto do morro sai em fatias no jogo
+  enquanto ele está além do `far` da câmera (`D.caixa`), e de uma vez ao alcance
+  dela, antes do desenho (`morroDoQuadro`). De uma vez no 1º quadro era 0,25 a
+  0,38 s num celular lento. A fatia não é menor que um passo do gerador: passo
+  novo do morro não passa de 6 % dele (`test/morro-em-fatias`).
 - **Pano de janela é estreito** (12 cm, js/favelafachada.js): cortina deixa bala
   e visão passar, e larga ela escondia o soldado que atirava de dentro.
 - **Peça da cena nunca vira protótipo nem empresta a matriz.** O aquecimento
