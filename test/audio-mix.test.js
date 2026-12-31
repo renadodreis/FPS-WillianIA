@@ -329,7 +329,7 @@ describe('Mix da partida', () => {
       const S = window.QA.MP.SFX, p = { x: 2, y: 1, z: 2 };
       window.fontes.length = 0; S.impacto(p, 'madeira'); const bala = window.fontes[0];
       window.fontes.length = 0; S.madeira(p); await new Promise(f => setTimeout(f, 400));
-      return { bala, cavalete: window.fontes.slice() };
+      return { bala, cavalete: window.fontes.filter(f => f.id === bala.id) };   // um pio do mato pode cair nos 400 ms
     });
     assert.ok(r.bala && Number.isFinite(r.bala.offset), 'cenário: a bala na madeira não tocou');
     assert.equal(r.cavalete.length, 2, JSON.stringify(r.cavalete));

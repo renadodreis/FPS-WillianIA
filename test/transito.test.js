@@ -132,14 +132,18 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
   it('nasce e some fora da vista, e na partida online a frota está na vaga', async () => {
     const r = await h.play(() => {
       const casas = new Map([...D.Tr.casas].map(([v, c]) => [v, { x: c.x, z: c.z }])), o = { nasceu: 0, sumiu: 0, aVista: [], fora: 0, quadros: 0 }; let antes = new Map();
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 3 || (k < 7 && (o.nasceu < 4 || !o.sumiu)); k++) {   // quantos nascem em 40 s varia; o que se cobra é onde
         const q = D.por(3000 + k * 330, 7); let giro = 0;
         for (let i = 0; i < 60 * 40; i++) {
           if (i % 90 === 0) { giro += 1.3; D.olhar(q.x + Math.cos(giro) * 50, q.z + Math.sin(giro) * 50); }
           window.QA.tick(1);
           const agora = new Map(D.Tr.rodando.map(c => [c, c.v.chassisBody.position.clone()]));
           for (const [c, p] of agora) if (!antes.has(c)) { o.nasceu++; if (i > 2 && D.aVista(p)) o.aVista.push(['nasceu', D.longe(c).toFixed(0)]); }
-          for (const [c, p] of antes) if (!agora.has(c)) { o.sumiu++; if (i > 2 && D.aVista(p)) o.aVista.push(['sumiu', Math.hypot(p.x - D.P.pos.x, p.z - D.P.pos.z).toFixed(0)]); }
+          for (const [c, p] of antes) if (!agora.has(c)) {
+            const la = c.v.chassisBody.position, foi = Math.hypot(la.x - p.x, la.z - p.z) > 5;   // largado pelo motorista, o carro continua ali: não sumiu
+            if (foi) o.sumiu++;
+            if (foi && i > 2 && D.aVista(p)) o.aVista.push(['sumiu', Math.hypot(p.x - D.P.pos.x, p.z - D.P.pos.z).toFixed(0), 'câmera', ...D.MP.camera.position.toArray().map(Math.round), 'carro', ...p.toArray().map(Math.round), 'da pista', c.q.d.toFixed(1)]);
+          }
           for (const c of D.Tr.rodando) { o.quadros++; const a = D.E.pontoEm(c.q.s), p = c.v.chassisBody.position, lado = (-(p.x - a.x) * a.tz + (p.z - a.z) * a.tx) * c.dir; if (Math.abs(lado - 1.9) > 1.8) o.fora++; }
           antes = agora;
         }
