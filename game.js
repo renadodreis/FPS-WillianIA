@@ -6474,7 +6474,7 @@ assustaCivis = Civis.explodiu;
   const listas = [Civis.list, Enemies.list];
   Transito = criarTransito({ Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
     comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
-  Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar, mostrar: mostrarRacha,
+  Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
     pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
   Guincho = criarGuincho({ Car, Heli, Veiculos, player, vagas: () => __inicio, visto, solo: soloSemSala });

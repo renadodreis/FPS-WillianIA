@@ -50,9 +50,9 @@ export function premio(n) {
   return [itens, R.PTS + R.PTS_VITORIA * Math.min(n, 5)];
 }
 
-/* deps: { Transito, Estrada, Car, player, state, buzinada (js/buzina.js), creditar (Pickups), avisar, banner, pode () (ninguém atrás, nada acontecendo),
+/* deps: { Transito, Estrada, Car, player, state, buzinada (js/buzina.js), creditar (Pickups), avisar, banner, pode () (ninguém atrás, nada acontecendo), solo (): foi para a partida online, acabou sem prêmio,
    mostrar (lugar, metros), som { valendo, ganhou } } */
-export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, mostrar = () => {}, som = {} }) {
+export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, mostrar = () => {}, som = {} }) {
   const L = E.comprimento, volta = d => d - Math.round(d / L) * L;
   let espera = R.PRIMEIRO_S, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, naTela = '';
   const zerar = () => { if (c) c.racha = null; c = null; fase = ''; alvo = null; fora = junto = 0; };
@@ -77,7 +77,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     if (chave !== naTela) { naTela = chave; mostrar(on ? (eu <= ele ? 1 : 2) : 0, m); }
   }
   function passo(dt, t) {
-    if (player.dead || !Transito.ligado) { if (fase) larga(); return; }
+    if (player.dead || !solo() || !Transito.ligado) { if (fase) larga(); return; }
     const vel = state.driving ? Math.hypot(Car.chassisBody.velocity.x, Car.chassisBody.velocity.z) : 0;
     const p = naPista();
     if (!fase) {

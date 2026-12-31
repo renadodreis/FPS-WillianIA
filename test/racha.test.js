@@ -149,6 +149,16 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
     assert.ok(r.livre, 'cenário: sem nada disso ele tinha de vir');
   });
 
+  it('foi para a partida online no meio da corrida: acaba, sem prêmio', async () => {
+    const r = await h.play(() => {
+      if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return { nada: D.Ra.fase };
+      for (let i = 0; i < 60; i++) D.guia(75);
+      const antes = D.bolsa(), vit = D.Ra.vitorias; window.__BR_active = true; window.QA.tick(10);
+      const o = { fase: D.Ra.fase, ganhou: D.Ra.vitorias - vit, igual: String(D.bolsa()) === String(antes), hud: document.getElementById('invRacha').hidden }; window.__BR_active = false; return o;
+    });
+    assert.deepEqual(r, { fase: '', ganhou: 0, igual: true, hud: true });
+  });
+
   it('fora da pista, perde; com o carro dele quebrado, ganha', async () => {
     const fora = await h.play(() => {
       if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return D.Ra.fase;
