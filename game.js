@@ -846,10 +846,14 @@ function montarOMorro() {
   D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
 }
 /* NA PARTIDA. Quem entrou antes do fim (celular lento, clique no instante em que o botão solta) leva
-   o resto no primeiro quadro, e a tinta e os programas sobem ali mesmo: subiam na primeira vista do
-   morro, com o jogador já lutando (5,3 milhões de pixels de uma vez no PC, 2,2 no celular) */
+   o resto em fatias, como no menu, enquanto o morro está além do `far` da câmera: de uma vez no
+   primeiro quadro eram 0,25 a 0,38 s do quadro mais longo da entrada num processador 4× mais lento.
+   Ao alcance da vista sai de uma vez, antes do desenho. A tinta e os programas sobem no fim: subiam
+   na primeira vista do morro, com o jogador já lutando (5,3 milhões de pixels de uma vez no PC) */
+const _olhoDoMorro = new THREE.Vector3();
 function morroDoQuadro() {
   const D = Structures.favela.desenho, faltava = D.falta;
+  if (faltava && D.caixa.distanceToPoint(camera.getWorldPosition(_olhoDoMorro)) > camera.far && D.adiantar(XR.presenting ? 4 : 8)) return;
   D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
   if (faltava && !D.falta) for (const m of D.malhas) prewarm.warm(m);
 }

@@ -27,7 +27,7 @@ import { desenharMoveis } from './favelapecas.js';
 import { enfeitar } from './favelaenfeites.js';
 import { lugares } from './favelalugares.js';
 
-const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48;
+const LONGE_MIUDO = 75, LONGE_MIUDO_CELULAR = 48; const FOLGA_DA_CAIXA = 15;
 /* A TINTA SAI EM OUTRO NÚCLEO (js/favelaoficina.js) enquanto a malha se monta aqui: era quase metade do tempo do morro no
    carregamento. Onde não há worker com tela, ou se ele falhar ou calar por 20 s, `monta` pinta aqui mesmo, como antes. */
 function abrirOficina(escala) {
@@ -83,9 +83,12 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   })();
 
   const _p = new THREE.Vector3(), longe = celular ? LONGE_MIUDO_CELULAR : LONGE_MIUDO;
+  /* onde o morro pode ser desenhado: as caixas do dado com folga (o chão e o arrimo passam 8 m delas). Quem está a mais
+     que o `far` da câmera daqui não vê nada dele (test/solo-sem-compilar confere a malha pronta dentro) */
+  const caixa = pecas.reduce((q, p) => q.expandByPoint(_p.set(p.x0, p.y0, p.z0)).expandByPoint(_p.set(p.x1, p.y1, p.z1)), new THREE.Box3()).expandByScalar(FOLGA_DA_CAIXA);
   let falta = true;
   return {
-    monta, malhas: [...malhas, linhas.m, brilho.m], uniforms: u, moveis, lampadas,
+    monta, malhas: [...malhas, linhas.m, brilho.m], uniforms: u, moveis, lampadas, caixa,
     /* até `ms` de montagem; devolve se ainda falta. Esperando a tinta, não insiste: ela chega entre um quadro e outro */
     adiantar(ms = Infinity) {
       for (let t = performance.now(), q; falta && (q = monta.next()).value !== 'espera' && performance.now() - t < ms;) falta = !q.done;

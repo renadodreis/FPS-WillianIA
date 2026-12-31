@@ -29,7 +29,12 @@ const ESPIA = `(() => {
   const iv = setInterval(() => { const G = window.__game; if (!G || !G.state) return; clearInterval(iv);
     /* o desenho do morro: ainda faltava quando o carregamento acabou? e quanto cada quadro gastou nele */
     const D = G.Structures.favela.desenho, f = D.adiantar, M = R.morro = { faltava: D.falta, fatias: [], naEntrada: null };
-    D.adiantar = ms => { if (window.__lento && !G.state.started) return true; const t = performance.now(), falta = f.call(D, ms); M.fatias.push(performance.now() - t); return falta; };
+    D.adiantar = ms => { if (window.__lento && !G.state.started) return true; const t = performance.now(), falta = f.call(D, ms); M.fatias.push(performance.now() - t); if (G.state.started) M.noJogo.push(performance.now() - t); return falta; };
+    M.noJogo = []; M.desenhos = [];
+    /* o que o gerador disse por último ('espera': a tinta não chegou do outro núcleo) e, a cada desenho da cena, se faltava o morro e onde estava o olho */
+    const nx = D.monta.next.bind(D.monta); D.monta.next = (...a) => { const q = nx(...a); M.ultimo = q.value; return q; };
+    const iv2 = setInterval(() => { const MP = window.__MP; if (!MP || !MP.renderer) return; clearInterval(iv2); const rd = MP.renderer.render;
+      MP.renderer.render = function (cena, cam) { if (cam === MP.camera && G.state.started) { const e = cam.matrixWorld.elements; M.desenhos.push([D.falta, M.ultimo === 'espera', e[12], e[13], e[14], cam.far]); } return rd.call(this, cena, cam); }; }, 5);
     const S = G.state; let v = S.started;
     Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = performance.now(); v = x; } }); }, 5);
 })();`;
@@ -156,5 +161,38 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     t.diagnostic(JSON.stringify(r));
     assert.ok(noMenu && !r.pausado && r.visiveis >= 3, `cenário: ${JSON.stringify({ noMenu, ...r })}`);
     assert.equal(r.links, 0, 'programa ligado na primeira vista do morro'); assert.ok(r.Mpx < 0.5, `${r.Mpx} milhões de pixels de textura na primeira vista do morro`);
+  });
+
+  /* o resto do morro saía de uma vez no primeiro quadro de jogo: num processador 4× mais lento, 0,25 a 0,38 s do quadro mais
+     longo da entrada. Com o morro além do alcance da vista (o jogador nasce a uns 450 m dele, a vista acaba em 420), sai em
+     fatias. Lê as chamadas do caso anterior, que entrou com o morro inteiro por montar */
+  it('longe da vista, o resto do morro sai em fatias no jogo, e nenhum desenho mostra o lugar dele vazio', async t => {
+    const r = await play(() => { const M = window.__solo.morro, s = M.noJogo.filter(q => q > 0.5);
+      return { fatias: s.length, soma: Math.round(s.reduce((a, b) => a + b, 0)), maior: Math.round(Math.max(...s)), desenhos: M.desenhos.length, faltando: M.desenhos.filter(d => d[0]).length }; });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.fatias >= 4 && r.maior <= r.soma * 0.6, `o resto saiu de uma vez no jogo: ${JSON.stringify(r)}`);
+    assert.ok(r.desenhos > 0 && r.faltando > 0, `cenário: nenhum desenho de jogo com o morro por montar ${JSON.stringify(r)}`);
+  });
+
+  /* o outro lado: com o olho ao alcance do morro, ele sai de uma vez antes do desenho. O jogador é posto a 5 m dele no
+     primeiro quadro de jogo. Âncora: a caixa da malha pronta e o `far` da câmera em cada desenho da cena */
+  it('ao alcance da vista, o morro sai de uma vez antes do desenho, e a caixa do alcance contém a malha', async t => {
+    await p.evaluateOnNewDocument('window.__lento = true; window.__perto = true');
+    await p.goto(`http://localhost:${h.port}/?tier=alto`, { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled")', { timeout: 120000, polling: 'mutation' });
+    await play(() => { const G = window.__game, MP = window.__MP, R = window.__solo;
+      const leva = () => { if (!G.state.started) { requestAnimationFrame(leva); return; } R.morro.levado = G.Structures.favela.desenho.falta; MP.player.pos.set(440, MP.groundAt(440, 22.5, 999), 22.5); };
+      requestAnimationFrame(leva); document.getElementById('btnNew').click(); });
+    await p.waitForFunction('window.__solo.comecou > 0 && !window.__game.Structures.favela.desenho.falta', { timeout: 20000 });
+    await sleep(500);
+    const r = await play(() => { const MP = window.__MP, T = MP.THREE, D = window.__game.Structures.favela.desenho, M = window.__solo.morro, b = new T.Box3(), v = new T.Vector3();
+      for (const m of D.malhas) { m.geometry.computeBoundingBox(); b.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); }
+      const dist = d => b.distanceToPoint(v.set(d[2], d[3], d[4]));
+      const perto = M.desenhos.filter(d => dist(d) <= d[5]), vazios = perto.filter(d => d[0] && !d[1]).map(d => Math.round(dist(d)));
+      return { levado: M.levado, desenhos: M.desenhos.length, perto: perto.length, vazios, dentro: D.caixa.containsBox(b), caixa: [b.min, b.max].map(q => [q.x, q.y, q.z].map(Math.round)) }; });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(r.levado === true && r.perto > 0, `cenário: o morro já estava pronto quando o jogador chegou, ou ninguém o desenhou de perto ${JSON.stringify(r)}`);
+    assert.deepEqual(r.vazios, [], 'desenho com o olho ao alcance do morro e ele por montar');
+    assert.equal(r.dentro, true, `a malha do morro passa da caixa do alcance: ${JSON.stringify(r.caixa)}`);
   });
 });
