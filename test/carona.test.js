@@ -53,6 +53,12 @@ describe('Quem espera no ponto', () => {
   it('o que começa na pista com a pessoa já acenando não a faz sentar; e da faixa de lá também se chama', () => {
     const c = monta(); c.passa(0.2); c.pode = false; c.passa(1); assert.equal(c.civil.estado, 'ACENA'); c.vai(ponto, 13); c.passa(0.5); assert.equal(c.civil.estado, 'EMBARCA');
   });
+  it('parou a até 18 m, ela vem; mais longe, o jogo manda chegar perto, uma vez por parada', () => {
+    const a = monta(); a.vai(ponto, 17); a.passa(1); assert.equal(a.civil.estado, 'EMBARCA');
+    const c = monta(), perto = () => c.disse.filter(m => m === 'Chegue mais perto do ponto').length; c.vai(ponto, 24); c.passa(1); assert.equal(perto(), 0); c.passa(12);
+    assert.equal(c.civil.estado, 'ACENA'); assert.equal(perto(), 1); c.kmh = 30; c.passa(1); c.kmh = 0; c.passa(3); assert.equal(perto(), 2);
+    c.kmh = 30; c.passa(1); c.kmh = 0; c.vai(ponto, 70); c.passa(5); assert.equal(perto(), 2, 'parado longe não é parar no ponto');
+  });
   it('se o carro sai antes de a pessoa entrar, ela fica', () => {
     const c = monta(); c.vai(ponto); c.passa(0.5); assert.equal(c.civil.estado, 'EMBARCA'); c.kmh = 40; c.passa(0.1); assert.equal(c.civil.estado, 'ACENA'); assert.equal(c.C.viagem, null);
   });

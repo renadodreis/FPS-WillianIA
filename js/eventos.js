@@ -39,6 +39,7 @@ export const RITMO_EVENTO = Object.freeze({
   CALMA_S: 20,             // do fim do assalto ao morro (ou de tomado) ao próximo
 });
 export const TIPOS_DE_EVENTO = Object.freeze(['suprimento', 'comboio', 'invasao']);
+export const NA_PISTA = Object.freeze([...VOLANTE, 'comboio']);   // os que tomam a estrada: só estes seguram o trânsito
 export const SUPRIMENTO = Object.freeze({ PERTO: 105, LONGE: 175, ALTO: 78, AVIAO: 52, DESCE: 6.2, GUARDAS: 3, ESPERA_S: 100, ABRE: 2.7 });
 /* O AVIÃO DO SUPRIMENTO CAI COM UM FOGUETE (pedido do dono: a bazuca "capaz de explodir a
    nave/helicóptero"). A forma que segura bala e foguete é a desenhada em js/eventosdesenho.js

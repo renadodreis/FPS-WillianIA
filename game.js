@@ -116,7 +116,7 @@ import { createMapToys } from './js/maptoys.js';
 import { paredesDasAtracoes } from './js/maptoys-core.js';
 import { createMenuCamera, wireMenuUI } from './js/menuscene.js';
 import { createSecrets } from './js/secrets.js';
-import { criarEventos, ladoDe } from './js/eventos.js';
+import { criarEventos, ladoDe, NA_PISTA } from './js/eventos.js';
 import { criarGuarnicao } from './js/guarnicao.js';
 import { criarRojao } from './js/rojao.js';
 import { criarChefe } from './js/chefe.js';
@@ -6508,7 +6508,7 @@ assustaCivis = Civis.explodiu;
   const listas = [Civis.list, Enemies.list];
   Transito = criarTransito({ posto: vagaDaBomba(Estrada, paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto').bombas),
     serve: () => !Posto.bombas.some(b => b.estourou) && !(Eventos && Eventos.atual && Eventos.atual.tipo === 'invasao' && Eventos.atual.lugar.tipo === 'posto'), Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
-    comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
+    comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!Eventos && NA_PISTA.includes(Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
     pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !(Carona && (Carona.viagem || Carona.chama)) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });

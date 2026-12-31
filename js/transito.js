@@ -73,7 +73,7 @@ export function vagaDaBomba(E, bombas, folga = 3.6) {
 }
 
 /* deps: vagas = os carros das paradas; posto = vagaDaBomba(...), ou null; serve() = o posto atende (bombas inteiras, ninguém armado nele); visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
-   quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento na estrada;
+   quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento NA ESTRADA (com qualquer um, ninguém ultrapassava);
    descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
 export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
   vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, semente = 1 }) {

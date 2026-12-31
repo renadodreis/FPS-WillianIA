@@ -19,7 +19,8 @@ import { pelaPista } from './frete.js';
 
 export const CARONA = Object.freeze({
   VE_M: 120, FALA_M: 80,     // a que distância levanta e acena, e a que distância o jogo diz para que serve
-  PARA_M: 14, PARA_MS: 1.2,  // carro parado a tanto de quem espera: a faixa de lá também serve
+  PARA_M: 18, PARA_MS: 1.2,  // carro parado a tanto de quem espera: a faixa de lá também serve
+  QUASE_M: 45, QUASE_S: 1.5, // parou antes do ponto: o jogo diz, senão a pessoa só acena
   ESPERA_S: 90,              // depois de uma viagem, até outra pessoa pedir
   DESTINOS: ['lanchonete', 'mirante', 'posto', 'celeiro', 'oficina'], LONGE_M: 450,
   JEITOS: ['pressa', 'calma', 'emocao'],
@@ -49,7 +50,7 @@ export function perdeNaBatida(f = 0, p = 0, jeito = '') {
    som { entrou, pagou }, mostrar (nota, s) (s: null sem prazo; nota 0 apaga) } */
 export function criarCarona({ lugares, Estrada, player, state, Civis, Car, manobras = () => 0, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, som = {}, mostrar = () => {} }) {
   const destinos = C.DESTINOS.map(t => lugares.find(l => l.tipo === t)).filter(Boolean), quem = Civis.list.filter(c => c.L.onde === 'onibus');
-  let t = 0, livreEm = 0, vez = 0, feitas = 0, viagem = null, chama = null, disse = null, parado = 0, naTela = '';
+  let t = 0, livreEm = 0, vez = 0, feitas = 0, viagem = null, chama = null, disse = null, parado = 0, quase = 0, naTela = '';
   const vel = () => Math.abs(Car.speedKmh()) / 3.6;
   const longe = c => Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z);
 
@@ -82,6 +83,8 @@ export function criarCarona({ lugares, Estrada, player, state, Civis, Car, manob
     if (chama.estado === 'ACENA') {
       parado = d < C.PARA_M && v < C.PARA_MS ? parado + dt : 0;
       if (parado > 0.3) Civis.embarcar(chama, Car.atual);
+      quase = v >= C.PARA_MS ? 0 : d >= C.PARA_M && d < C.QUASE_M ? quase + dt : quase;
+      if (quase > C.QUASE_S) { quase = -Infinity; avisar('Chegue mais perto do ponto', 2400); }
     } else if (v > 3 || d > C.PARA_M + 4) Civis.acenar(chama, true);      // o carro saiu: fica para a próxima
     else if (chama.chegou) partir(chama);
   }

@@ -67,6 +67,7 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
     const roda = (Q, V, lado, tampa) => h.play((Q, V, lado, tampa) => {
       const G = D.G, v = G.Car.vehicles[V], b = v.chassisBody, u = G.Car.vehicles[1 - V], era = [v, u].map(o => [o, o.chassisBody.position.clone(), o.chassisBody.quaternion.clone()]);
       const por = (o, s, l, dir) => { const a = D.E.pontoEm(s), g = Math.atan2(-a.tz * dir, a.tx * dir), k = o.chassisBody; G.Car.wake(o); k.position.set(a.x - a.tz * dir * l, a.y + 1, a.z + a.tx * dir * l); k.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2)); k.velocity.set(0, 0, 0); k.angularVelocity.set(0, 0, 0); k.previousPosition.copy(k.position); k.interpolatedPosition.copy(k.position); k.previousQuaternion.copy(k.quaternion); k.interpolatedQuaternion.copy(k.quaternion); return a; };
+      G.Eventos.diretor.ativo = 'suprimento';   // evento longe da estrada não segura ninguém
       D.por(1500, 9); const fora = G.Car.vehicles.filter((o, i) => i > 5 && i !== Q); for (const o of fora) o.modelStatus = 'fora';   // só ele sai da vaga
       const c = D.carro(); if (!c) return { nada: 1 };
       const s = 1500, dir = c.dir; por(v, s, lado, dir); if (tampa) por(u, s + dir * 25, -1.9, dir);
@@ -81,7 +82,7 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
         const f = (c.q.s - s) * dir; if (Math.abs(f) < 20) o.menor = Math.min(o.menor, canto(c.v, v)); if (D.vel(c) < 0.3) o.parado++; if (f < 0) o.espera = i;
         if (f > 75) { o.passou = true; o.volta = +(c.q.lado * dir).toFixed(1); break; }
       }
-      for (const o of fora) o.modelStatus = 'ready'; o.andei = de.distanceTo(b.position); o.buz = D.buz; o.nome = c.v.cfg.name; G.keys.Space = false; if (G.state.driving) G.tryToggleCar();
+      for (const o of fora) o.modelStatus = 'ready'; G.Eventos.diretor.ativo = null; o.andei = de.distanceTo(b.position); o.buz = D.buz; o.nome = c.v.cfg.name; G.keys.Space = false; if (G.state.driving) G.tryToggleCar();
       for (const [k, p, q] of era) { k.chassisBody.position.copy(p); k.chassisBody.quaternion.copy(q); k.chassisBody.velocity.set(0, 0, 0); } window.QA.tick(5);
       return o;
     }, Q, V, lado, tampa);

@@ -495,6 +495,8 @@ escrita pelo validador — quem constrói não edita).
   (`dirigir`): ele atravessava a madeira do bloqueio. No harness ele nasce desligado (`transito: true` liga).
 - **O trânsito ultrapassa quem parou na faixa** (`c.passa`, js/transito.js): 6 s de buzina, ré, e passa pela beira se cabe, ou pela outra faixa livre.
   Antes ficava atrás para sempre. Velocidade de carro no motorista tem SINAL (`paraTras`): sem ele, frear indo de ré era acelerar para trás.
+- **Só evento NA PISTA segura o trânsito** (`NA_PISTA`, js/eventos.js: bloqueio, fuga, comboio). Perguntar se há evento qualquer desligava a
+  ultrapassagem, o posto e o nascer de carro enquanto um suprimento caía longe da estrada. Evento novo que toma a pista entra na lista.
 - **O trânsito abastece** (`c.posto`, js/transito.js): quem vem na mão do posto sai da faixa, para rente à bomba e volta; com alguém na vaga, bomba explodida ou posto tomado (`serve`), segue.
   O lugar sai das `bombas` da parada (`vagaDaBomba`); a saída da faixa passa por dentro da placa de preços.
 - **O racha** (`js/racha.js`, só no solo): quem corre contra o jogador é um carro do trânsito com `c.racha` (faixa,
