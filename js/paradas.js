@@ -48,7 +48,7 @@ const GIRO = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] };   // cos, sen do 
 function canteiro(p) {
   const [c, s] = GIRO[p.frente], emPe = c !== 0;
   const mundo = (lx, lz) => ({ x: p.x + lx * c + lz * s, z: p.z - lx * s + lz * c });
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [], sucatas: [] };
   const caixa = (x0, x1, y0, y1, z0, z1, cor, solida = true) => {
     const m = mundo((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0);
     const q = peca(emPe ? a : b, y1 - y0, emPe ? b : a, m.x, p.y + (y0 + y1) / 2, m.z, cor, solida);
@@ -131,6 +131,7 @@ const FUNIL = y => 1 - 0.22 * Math.max(0, y - 0.88) / 0.5, VIDRO_SUJO = 0x2b343a
 function sucata(k, x, z, cor, capo = 1) {
   const q = Math.abs(Math.round(x * 13 + z * 7 + k.p.x * 3 + k.p.z * 5)) % 4, vira = t => t.map(([a, y, b]) => [x + a * capo, y, z + b * capo]);   // meia-volta, não espelho: a face não vira do avesso
   const poe = (c, tris, so = true) => k.malha(c, vira(tris), so);
+  k.sucatas.push({ ...k.mundo(x, z), y: k.p.y });   // o aviso de que ela não anda (js/interact.js) a acha por aqui
   const junta = (...l) => l.flat(1);
   // lataria: o casco e, por cima do vidro, teto e colunas
   poe(cor, junta(prisma([[-2.0, 0.36], [1.94, 0.32], [2.05, 0.5], [1.98, 0.76], [0.92, 0.87], [-1.18, 0.91], [-1.98, 0.86], [-2.07, 0.62]], -0.83, 0.83),
@@ -462,10 +463,10 @@ function firmarSoltas(recheio, pecas, piso) {
 }
 
 export function montarParadas(E, heightAt) {
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [], lugares: [], recheios: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [], sucatas: [], lugares: [], recheios: [] };
   for (const p of [...E.paradas, ...E.avulsos]) {
     const k = canteiro({ ...p, y: p.y ?? heightAt(p.x, p.z) }), extra = MONTAR[p.tipo](k);
-    for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios', 'vagas']) for (const x of k[c]) out[c].push(x);
+    for (const c of ['pecas', 'pisos', 'telhados', 'letreiros', 'luzes', 'malhas', 'patios', 'vagas', 'sucatas']) for (const x of k[c]) out[c].push(x);
     out.lugares.push({ tipo: p.tipo, x: p.x, z: p.z, y: k.p.y, frente: p.frente, ...extra });
     const recheio = k.pecas.filter(q => q.recheio);
     firmarSoltas(recheio, k.pecas, k.p.y);

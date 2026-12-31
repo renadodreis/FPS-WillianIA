@@ -440,6 +440,9 @@ escrita pelo validador — quem constrói não edita).
   fora da calçada avisa a grama (`cityGrassFactor`, `POSTES_DAS_ENTRADAS`).
 - **Enquanto o modelo do carro não chega, vale a silhueta** (`js/carroprovisorio.js`): no 4G são de 2 a 7 s com ela na tela. Modelo novo de carro
   pede o contorno dele lá (`test/carro-provisorio`).
+- **Carro que se pega diz de longe, e a sucata diz que não anda** (`DICA`, js/interact.js): olhando para
+  ele de 4,5 a 15 m, uma LEITURA (o aperto não pega carro de longe). A sucata entra em `sucatas` pela
+  própria `sucata()` de js/paradas.js: sedã largado desenhado por outro caminho fica mudo (`test/carro-ou-sucata`).
 - **Os carros das paradas saem de `vaga` (js/paradas.js) e ficam no FIM da frota**
   (`vagasDaPista`, js/veiculo-vida.js): o índice é a identidade no protocolo, e
   cliente, servidor e bots leem a mesma lista. Vaga nova passa por

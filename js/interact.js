@@ -3,6 +3,8 @@ import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chest
 import { lugarDoBau } from './baus.js';
 import { pintarLista } from './inventario.js';
 import { BOTAO } from './avisosdetela.js';
+import { pistaDoRelevo } from './estrada.js';
+import { paradasDe } from './paradas.js';
 
 /* ================================================================
    DE ONDE SE MEDE O ALCANCE — a régua, e por que ela tem desconto.
@@ -77,6 +79,16 @@ export const pisoDe = (s, heightAt) => s.y ?? heightAt(s.x, s.z);
 export const alcancaBau = (P, s, piso) => Math.hypot(P.x - s.x, P.z - s.z) < ALCANCE_BAU && Math.abs(P.y - piso) < 2.2;   // do telhado de cima não se abre
 const ABRE_S = 0.28, OURO_S = 0.75;   // a tampa sobe, o ouro aparece, e só então ele some
 const RESPOSTA = { canal: BOTAO };
+
+/* O CARRO QUE SE PEGA E A SUCATA QUE NÃO ("os carros que estão no posto já são carro? já é possível
+   pegá-los?", dono, 31/12). São, e dá; mas o ENTRAR só aparecia a menos de ENTRA_M, e a sucata, um sedã
+   largado do mesmo tamanho, não dizia nada nem respondia ao aperto: de longe os dois eram iguais. Olhando
+   para um deles (a reta da vista passa a menos de LARGO_M do centro), de ENTRA_M a ATE_M o carro livre
+   diz que se dirige, e a sucata, que não anda. É LEITURA: o aperto não pega carro de longe e o botão do
+   celular não acende. Só depois de OLHAR_S no mesmo alvo (a vista que passa varrendo não acende nada), só
+   o que se vê (a visada do embarque, a parede da sucata), e nunca por cima de uma ação. */
+export const ENTRA_M = 4.5;
+export const DICA = Object.freeze({ ATE_M: 15, LARGO_M: 1.4, OLHAR_S: 0.25, SUCATA: 'SUCATA · NÃO ANDA', CARRO: ' · DÁ PARA DIRIGIR' });
 
 /* CAIXA, BAÚ, HELICÓPTERO OU CARRO: perto de mais de um, o aperto é do que se OLHA (o menor ângulo
    entre a vista e o alvo). No empate (até `EMPATE_RAD` de diferença) vence a caixa: quem chega no
@@ -293,13 +305,48 @@ export function createInteract(deps) {
     if (!window.__BR_heliTaken && !Heli.semSustentacao && P.distanceTo(hp) < 5 && alcancaVeiculo(player.pos, Heli))
       n = poe(n, 'heli', hp.x, hp.y + 1.2, hp.z, false, AC.heli);
     const near = Car.nearest(P, true);
-    if (near.d < 4.5 && !near.v.semMotor && alcancaVeiculo(player.pos, near.v)) {
+    if (near.d < ENTRA_M && !near.v.semMotor && alcancaVeiculo(player.pos, near.v)) {
       const g = near.v.group.position;
       n = poe(n, 'carro', g.x, g.y + 0.3, g.z, false, entrar(near.v), near.v);
     }
     const c = escolherPeloOlhar(cands, n, olho && olho.position, olho && olho.getWorldDirection(_d));
     escolhido = c;
     return c && c.acao;
+  }
+  /* a leitura de quem olha para um carro de longe ou para uma sucata (ver DICA), ou null */
+  let sucatas = null;
+  const listaDeSucatas = () => sucatas || (sucatas = (() => { const E = pistaDoRelevo(heightAt); return (E && paradasDe(E, heightAt).sucatas) || []; })());
+  const dicaDoCarro = new Map(), DA_SUCATA = { txt: DICA.SUCATA, leitura: true, fn() {} }, _dv = player.pos.clone(), _ps = player.pos.clone();
+  function dica() {
+    if (!olho || state.driving || state.flying || player.dead || agora < mudoAte || window.__BR_bauPerto) return null;
+    const o = olho.position, d = olho.getWorldDirection(_dv), P = alcanceDe(), cheios = window.__BR_takenCars;
+    let perto = Infinity, alvo = null;
+    /* a que distância, AO LONGO da vista, a reta passa a menos de LARGO_M de (x, y, z); false se não passa ou se já há um mais perto */
+    const naVista = (x, y, z) => {
+      const dx = x - o.x, dy = y - o.y, dz = z - o.z, t = dx * d.x + dy * d.y + dz * d.z;
+      return t > 0 && t < perto && dx * dx + dy * dy + dz * dz - t * t < DICA.LARGO_M * DICA.LARGO_M ? t : false;
+    };
+    for (let i = 0; i < Car.vehicles.length; i++) {
+      const v = Car.vehicles[i], g = v.group.position;
+      if (v.destruido || v.semMotor || (cheios && cheios.has(i)) || (v.piloto && v.chassisBody.velocity.lengthSquared() > 9)) continue;   // as regras do Car.nearest
+      const dist = P.distanceTo(g);
+      if (dist < ENTRA_M || dist > DICA.ATE_M) continue;
+      const t = naVista(g.x, g.y + 0.3, g.z);
+      if (t !== false) { perto = t; alvo = v; }
+    }
+    for (const s of listaDeSucatas()) {
+      if (Math.hypot(s.x - P.x, s.z - P.z) > DICA.ATE_M || Math.abs(s.y - P.y) > 2.2) continue;
+      const t = naVista(s.x, s.y + 0.8, s.z);
+      if (t !== false) { perto = t; alvo = s; }
+    }
+    if (!alvo) return null;
+    if (alvo.cfg) {
+      if (!alcancaVeiculo(player.pos, alvo)) return null;
+      let a = dicaDoCarro.get(alvo);
+      if (!a) dicaDoCarro.set(alvo, a = { txt: alvo.cfg.name + DICA.CARRO, leitura: true, fn() {} });
+      return a;
+    }
+    return Structures.segBlocked && Structures.segBlocked(o, _ps.set(alvo.x, alvo.y + 0.8, alvo.z)) ? null : DA_SUCATA;
   }
   /* o que o aperto faz agora, para o letreiro do headset (js/xr/xrinteract.js) não prometer outra coisa.
      `false`: acabou de usar, nada convida */
@@ -375,7 +422,7 @@ export function createInteract(deps) {
   }
   /* o que o aperto faz neste instante: é ele que acende o botão do celular. A caixa do meio
      da tela é outra coisa: dentro do veículo ela ensina a sair e se recolhe */
-  let oferta = null, desde = 0;
+  let oferta = null, desde = 0, olhada = null, olhadaDesde = 0;
   const podeUsar = () => !!oferta && !oferta.leitura;
   function update(dt, t) {
     agora = t; encherBaus(); moverTampas();
@@ -387,7 +434,9 @@ export function createInteract(deps) {
     agir(c, dt);
     if (c !== oferta) desde = t;
     oferta = c && !c.veiculo && t < mudoAte ? null : c;
-    setPrompt(toque && c && c.sair && t - desde > LER_S ? null : oferta, c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0);
+    const dc = c ? null : dica();
+    if (dc !== olhada) { olhada = dc; olhadaDesde = t; }
+    setPrompt(toque && c && c.sair && t - desde > LER_S ? null : oferta || (dc && t - olhadaDesde >= DICA.OLHAR_S ? dc : null), c && c.segurar && segurando > 0 ? +(segurando / c.segurar).toFixed(2) : 0);
   }
   const renderInv = () => pintarLista(ui.invList, { inventory, player, arsenal, chest, solo: !window.__BR_active });
   /* leitura pura para QA: DE ONDE este módulo mediu neste instante. Sem isto
