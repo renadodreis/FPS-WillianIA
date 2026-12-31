@@ -25,9 +25,14 @@ export const tomDoMotor = (perfil, rpm) => rotacao(perfil, rpm) / 60 * (PERFIL[p
 /* a buzina: duas cornetas afastadas de uma terça (o caminhão, três e graves) */
 export const CORNETAS = { normal: [415, 523], sport: [494, 622], truck: [185, 233, 277] };
 const PARADO = { rpm: 0.15, gas: 0, deslize: 0, giraEmFalso: 0, chao: 4, piso: { solto: 0, aspero: 0, nome: 'terra' }, vf: 0, trocando: 0 };
+/* O SOM NÃO DERRUBA O QUADRO. O navegador LANÇA erro quando um AudioParam recebe NaN, e isto roda dentro do
+   tick do jogo: um carro que virou NaN na física (js/fisicacarro.js, `segurar`) parava o jogo INTEIRO aqui.
+   Número que não é número fica fora do som; o quadro segue, e o console diz uma vez de onde veio. Não é conserto
+   de física: a causa se conserta lá. */
+const finito = (T, kmh, chuva) => { const s = T.piso || PARADO.piso; return [kmh, chuva, T.rpm, T.gas, T.deslize, T.giraEmFalso, T.chao, s.solto, s.aspero].every(Number.isFinite); };
 
 export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, golpe = () => {} }) {
-  let buz = null, V = null, perfil = '', ligado = false, partida = 0, antesGas = 0;
+  let buz = null, V = null, perfil = '', ligado = false, partida = 0, antesGas = 0, avisou = false;
   const agora = () => ctx.currentTime;
   const vai = (p, v, k = 0.05) => p.setTargetAtTime(v, agora(), k);
   const ganho = (v, para) => { const g = ctx.createGain(); g.gain.value = v; g.connect(para); return g; };
@@ -88,6 +93,10 @@ export function criarSomCarro({ ctx, saida, ruido, amostras, estalo = () => {}, 
     },
     quadro(T = PARADO, kmh = 0, chuva = 0) {
       if (!V || !ligado) return;
+      if (!finito(T, kmh, chuva)) {
+        if (!avisou) { avisou = true; console.warn('som do carro: a física mandou número inválido, quadro de som pulado', { kmh, rpm: T.rpm, chao: T.chao }); }
+        return;
+      }
       const P = PERFIL[perfil] || PERFIL.normal, ms = kmh / 3.6, s = T.piso || PARADO.piso, chao = Math.min(1, T.chao / 2);
       // partida: arrasta, pega e assenta na lenta
       const tp = partida === null ? 9 : agora() - partida;
