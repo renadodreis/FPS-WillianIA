@@ -493,6 +493,8 @@ escrita pelo validador — quem constrói não edita).
   (`dirigir`): ele atravessava a madeira do bloqueio. No harness ele nasce desligado (`transito: true` liga).
 - **O trânsito ultrapassa quem parou na faixa** (`c.passa`, js/transito.js): 6 s de buzina, ré, e passa pela beira se cabe, ou pela outra faixa livre.
   Antes ficava atrás para sempre. Velocidade de carro no motorista tem SINAL (`paraTras`): sem ele, frear indo de ré era acelerar para trás.
+- **O trânsito abastece** (`c.posto`, js/transito.js): quem vem na mão do posto sai da faixa, para rente à bomba e volta; com alguém na vaga, segue.
+  O lugar sai das `bombas` da parada (`vagaDaBomba`); a saída da faixa passa por dentro da placa de preços.
 - **O racha** (`js/racha.js`, só no solo): quem corre contra o jogador é um carro do trânsito com `c.racha` (faixa,
   velocidade e aderência no lugar das do trânsito); a física é a mesma. Ele não some da lista enquanto corre, e o ritmo sai da
   máxima do carro do JOGADOR: vitória sobe o nível, derrota desce. A chegada se mede pela pista, não em linha reta (`test/racha`).

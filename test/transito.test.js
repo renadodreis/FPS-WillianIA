@@ -16,7 +16,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 
-describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', timeout: 230000 }, () => {
+describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', timeout: 280000 }, () => {
   let h;
   before(async () => {
     h = await bootGame({ port: 29889, online: false, transito: true });
@@ -97,10 +97,42 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
     assert.ok(r.dentro && !r.passou && r.menor > 0.1, `com a outra faixa ocupada: ${JSON.stringify(r)}`);
   });
 
+  it('no posto: sai da faixa, para rente à bomba, enche e volta; com um carro na vaga, segue viagem', async () => {
+    const vai = tampa => h.play(tampa => {
+      const G = D.G, B = D.Tr.posto, E = D.E; D.por(B.s, 24 * B.dir * -1); let c = null;
+      for (let k = 0; k < 14 && (!c || c.dir !== B.dir); k++) c = D.carro(); if (!c || c.dir !== B.dir) return { nada: 1 };
+      const u = G.Car.vehicles[0], era = [u.chassisBody.position.clone(), u.chassisBody.quaternion.clone()];
+      const pousa = (v, s, l, vel) => { const o = v.chassisBody, a = E.pontoEm(s), g = Math.atan2(-a.tz * B.dir, a.tx * B.dir), x = a.x - a.tz * B.dir * l, z = a.z + a.tx * B.dir * l; G.Car.wake(v); o.position.set(x, D.MP.heightAt(x, z) + 0.9, z); o.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2)); o.velocity.set(a.tx * B.dir * vel, 0, a.tz * B.dir * vel); o.angularVelocity.set(0, 0, 0); o.previousPosition.copy(o.position); o.interpolatedPosition.copy(o.position); o.previousQuaternion.copy(o.quaternion); o.interpolatedQuaternion.copy(o.quaternion); };
+      if (tampa) pousa(u, B.s, B.lado, 0);
+      const o = { nome: c.v.cfg.name, parou: 0, bomba: 99, batida: 0, volta: null, foi: 0 };
+      for (let k = 0; k < 12 && !o.foi; k++) {   // cada passagem é um cara ou coroa: insiste até ele ir (tampado, nunca)
+        c.foi = false; c.posto = 0; c.q.s = B.s - B.dir * 120; pousa(c.v, c.q.s, 1.9, 9); c.q.faixa = 1.9; c.q.acerto = 0;
+        for (let i = 0; i < 60 * 45; i++) {
+          window.QA.tick(1); if (!D.Tr.rodando.includes(c)) { o.sumiu = i; break; }
+          const p = c.v.chassisBody.position; if (c.posto) o.foi++; o.batida = Math.max(o.batida, (c.v.eventos && c.v.eventos.batida) || 0);
+          if (D.vel(c) < 0.3) { o.parou++; o.bomba = Math.min(o.bomba, ...D.bombas.map(b => Math.hypot(b.x - p.x, b.z - p.z))); }
+          const f = (c.q.s - B.s) * B.dir; if (f > 60) { o.volta = +(c.q.lado * c.dir).toFixed(1); break; }
+        }
+      }
+      u.chassisBody.position.copy(era[0]); u.chassisBody.quaternion.copy(era[1]); u.chassisBody.velocity.set(0, 0, 0); window.QA.tick(5); return o;
+    }, tampa);
+    await h.play(async () => { const P = await import('/js/paradas.js'); D.bombas = P.paradasDe(D.E, D.MP.heightAt).lugares.find(l => l.tipo === 'posto').bombas; });
+    for (let k = 0; k < 2; k++) {
+      const r = await vai(false); console.log('      ' + JSON.stringify(r)); assert.ok(!r.nada && !r.sumiu && r.foi, JSON.stringify(r));
+      assert.ok(r.parou > 60 * 7 && r.parou < 60 * 20 && r.bomba > 2 && r.bomba < 4.6, `na bomba: ${JSON.stringify(r)}`);
+      assert.ok(Math.abs(r.volta - 1.9) < 1.2 && r.batida < 1, `na saída: ${JSON.stringify(r)}`);
+    }
+    const r = await vai(true); console.log('      ' + JSON.stringify(r)); assert.ok(!r.nada && !r.foi && r.parou < 60, `com a vaga tomada: ${JSON.stringify(r)}`);
+  });
+
   it('empurrado para trás depressa, freia e volta a andar para a frente', async () => {
     const r = await h.play(() => {
-      D.por(1500, 9); const c = D.carro(); if (!c) return { nada: 1 };
-      for (let i = 0; i < 200; i++) window.QA.tick(1);
+      /* na reta mais longa: de ré numa curva, a 72 km/h, qualquer carro sai pela tangente, e onde ele está é sorteio */
+      const reta = q => { for (let k = -50; k <= 20; k += 10) if (Math.abs(D.E.pontoEm(q + k).curva) > 1 / 900) return false; return true; };
+      let meio = 0, melhor = 0; for (let q = 0, n = 0; q < D.E.comprimento; q += 10) { n = Math.abs(D.E.pontoEm(q).curva) < 1 / 900 ? n + 10 : 0; if (n > melhor) { melhor = n; meio = q - n / 2; } }
+      D.por(meio, 9); const c = D.carro(); if (!c) return { nada: 1 };
+      for (let i = 0; i < 200 || (i < 1500 && !(reta(c.q.s) && reta(c.q.s + 30))); i++) window.QA.tick(1);
+      if (!reta(c.q.s) || c.posto) return { curva: c.q.s, posto: c.posto };
       const b = c.v.chassisBody, f = new D.MP.THREE.Vector3(1, 0, 0).applyQuaternion(b.quaternion), s = c.q.s;
       b.velocity.set(-f.x * 20, b.velocity.y, -f.z * 20); let tras = 0, fora = 0;
       for (let i = 0; i < 480; i++) { window.QA.tick(1); tras = Math.min(tras, (c.q.s - s) * c.dir); fora = Math.max(fora, c.q.d); }

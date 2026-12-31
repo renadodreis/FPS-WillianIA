@@ -46,9 +46,9 @@ describe('BR — representação visual de bot armado', { skip: !CHROME && 'Chro
       targetId: pageId, dmg: 5, weapon: 'FUZIL',
       fromPos: [playerPos[0] + 3, playerPos[1] + 1.4, playerPos[2]],
     });
-    await new Promise(resolve => setTimeout(resolve, 150));
-    const fireT = await h.play(() => [...window.__BR_debug.remotes.values()][0].fireT || 0);
-    assert.ok(fireT > 0, 'avatar remoto não exibiu o disparo');
+    // quadro a quadro até 3 s: a olhada única aos 150 ms perdia o disparo com a máquina cheia
+    const viu = await h.page.waitForFunction(() => [...window.__BR_debug.remotes.values()][0].fireT > 0, { timeout: 3000, polling: 'raf' }).then(() => true, () => false);
+    assert.ok(viu, 'avatar remoto não exibiu o disparo');
   });
 
   it('reconhece o nome completo da faca sem desenhá-la como fuzil', async () => {

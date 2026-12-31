@@ -71,7 +71,7 @@ import { createAmb } from './js/amb.js';
 import { createAnimals } from './js/animals.js';
 import { criarBuzina } from './js/buzina.js';
 import { criarPecas } from './js/pecas.js';
-import { criarTransito } from './js/transito.js';
+import { criarTransito, vagaDaBomba } from './js/transito.js';
 import { criarRacha } from './js/racha.js';
 import { criarManobras } from './js/manobras.js';
 import { criarLoja } from './js/loja.js';
@@ -6506,7 +6506,7 @@ assustaCivis = Civis.explodiu;
     return false;
   };
   const listas = [Civis.list, Enemies.list];
-  Transito = criarTransito({ Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
+  Transito = criarTransito({ posto: vagaDaBomba(Estrada, paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto').bombas), Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
     comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
