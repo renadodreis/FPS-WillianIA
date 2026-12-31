@@ -256,6 +256,14 @@ function prisma2(x, z, r, y0, y1, n) {
   return t;
 }
 
+/* POSTE DE PÁTIO: madeira, braço para o lado `para` e a lâmpada debaixo dele. Até 6 lâmpadas por parada: é quantas quem se mexe ouve (js/luzassada.js) */
+function posteDeLuz(k, x, z, para) {
+  k.caixa(x - 0.09, x + 0.09, -0.3, 4.6, z - 0.09, z + 0.09, MADEIRA_ESCURA);
+  const l = d => x + para * d;
+  k.laje(Math.min(l(0.09), l(1.7)), Math.max(l(0.09), l(1.7)), 4.32, 4.42, z - 0.05, z + 0.05, MADEIRA_ESCURA);
+  k.luz(Math.min(l(0.7), l(1.6)), Math.max(l(0.7), l(1.6)), 4.24, 4.32, z - 0.16, z + 0.16, 0xffe2b0);
+}
+
 /* ---------------- as paradas ---------------- */
 const retangulo = (a, b) => ({ x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) });
 const MONTAR = {
@@ -288,6 +296,7 @@ const MONTAR = {
     for (const z of [-7.6]) { k.caixa(11, 16.6, 0, 1.45, z - 0.3, z + 0.3, 0x8c8f94); for (const y of [0.35, 0.8, 1.25]) k.caixa(11.08, 16.54, y, y + 0.19, z - 0.36, z + 0.36, [0xa3662c, 0x3f6d8c, 0x7b8f3a][Math.round(y * 2) % 3], false); }
     k.caixa(13.42, 17.38, 0, 2.1, -11.8, -11.3, 0x59626b);  // geladeiras: o corpo; as portas e as latas são de js/mobilia-estrada.js
     k.luz(10.5, 17.5, 3.22, 3.3, -8.6, -8.2, 0xe8f4ff);
+    k.luz(10.5, 17.5, 3.36, 3.43, -3.88, -3.5, 0xe8f4ff);       // debaixo da faixa da fachada: a porta e a vaga do esportivo
     lojaDoPosto(k.mobilia());
     k.letreiro('CONVENIÊNCIA', 14, 3.75, -3.78, 5.2, 0.62);
     k.letreiro('POSTO SERRA AZUL', -7, 5.0, 11.09, 9, 0.5);
@@ -316,7 +325,8 @@ const MONTAR = {
     // mesas de fora, com cobertura para quem chega atirando
     for (const x of [-12, 12]) { k.caixa(x - 1, x + 1, 0.7, 0.8, -1.2, 0.2, MADEIRA); k.caixa(x - 0.5, x + 0.5, 0, 0.7, -0.7, -0.3, MADEIRA_ESCURA); for (const z of [-1.8, 0.5]) k.caixa(x - 1, x + 1, 0, 0.45, z, z + 0.35, MADEIRA); }
     for (let x = -9; x <= 9; x += 3) k.caixa(x - 0.06, x + 0.06, 0.05, 0.07, 3, 8, 0xb7b4aa, false);
-    k.vaga('buggy', -4.5, 5.6, Math.PI / 2);
+    k.vaga('buggy', -4.5, 5.6, Math.PI / 2); posteDeLuz(k, -10.2, 4, 1);
+    k.luz(-6, 6, 3.1, 3.18, -2.86, -2.5, 0xffe2b0);            // a da porta, debaixo da faixa
     sucata(k, 15, 5, 0x8a7440); sucata(k, -14.5, 10.5, 0x7d3a32, -1);
     k.caixa(9.5, 11.7, 0, 1.3, -10.6, -9.2, 0x3f5b41);            // caçamba de lixo
     k.caixa(17.6, 18, 0, 7, 13.4, 13.8, 0x8b8a84); k.caixa(15.6, 20, 5.2, 7.2, 13.35, 13.85, A);
@@ -370,6 +380,7 @@ const MONTAR = {
       k.caixa(X(7) - 0.9, X(7) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);
+      k.luz(X(0.4) - 0.25, X(0.4) + 0.25, 2.54, 2.6, z1 + 0.9, z1 + 1.3, 0xffd9a0);   // a da varanda
       if (i === 1) bau = k.mundo(X(3.9), z0 + 1.4);   // no quarto, na frente do guarda-roupa
       camas.push({ ...retangulo(k.mundo(X(4.76), z0 + 4.85), k.mundo(X(2.76), z0 + 6.25)), y: k.p.y + 0.08 });   // a de js/mobilia-estrada.js: nela se dorme (js/cama.js)
     });
@@ -402,7 +413,7 @@ const MONTAR = {
     k.laje(-13.4, -12.6, 0, 0.9, -4.12, -4.02, PNEU); k.laje(-13.4, -12.6, 0, 0.9, -2.18, -2.08, PNEU);
     for (const x of [12.2, 15.8]) for (const z of [-11.8, -8.2]) k.caixa(x - 0.14, x + 0.14, 0, 5.2, z - 0.14, z + 0.14, MADEIRA_ESCURA);
     k.laje(12, 16, 5.2, 5.4, -12, -8, MADEIRA); k.caixa(12.3, 15.7, 5.4, 7.9, -11.7, -8.3, 0x7f878b); k.piso(12.3, 15.7, -11.7, -8.3, 7.9);
-    k.vaga('caminhao', 6, 8, -Math.PI / 2);
+    k.vaga('caminhao', 6, 8, -Math.PI / 2); posteDeLuz(k, 10.2, 6, -1);
     sucata(k, -13.5, 11.5, 0x4c5e3a);
     return { bau: k.mundo(-5.6, -10) };
   },
@@ -424,6 +435,8 @@ const MONTAR = {
     for (const x of [-12, -9]) k.caixa(x - 0.09, x + 0.09, 0, 1.4, 5.92, 6.04, MADEIRA_ESCURA);
     k.caixa(9.6, 11.4, 0, 0.75, -3, -1.6, 0x7b776d); k.caixa(12, 13, 0, 1.1, 0.4, 1.6, 0x7b776d); k.caixa(-13.4, -11.8, 0, 0.9, -5, -3.6, 0x7b776d);
     sucata(k, 8, 8.6, 0x566a80);
+    // de noite: a cobertura, a placa e o baú (era a única parada sem lâmpada nenhuma)
+    k.luz(-1, 1, 3.52, 3.6, -9.7, -9.3, 0xffdca0); k.luz(-11.6, -9.4, 2.5, 2.57, 6, 6.32, 0xffdca0); posteDeLuz(k, 12.4, -7.6, -1);
     return { bau: k.mundo(8.6, -7), luneta: { ...k.mundo(0, -11.5), piso: k.p.y + D, y: k.p.y + D + 1.15 } };
   },
   /* PONTO DE ÔNIBUS: abrigo de alvenaria à beira da pista */

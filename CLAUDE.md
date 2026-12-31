@@ -498,7 +498,7 @@ escrita pelo validador — quem constrói não edita).
 - **A lâmpada das paradas ilumina pelo vértice** (`aLuz`, js/luzassada.js): cada vértice do pátio, da
   construção e do móvel guarda o que recebe, e o material soma conforme a noite. Nada de luz do three (muda a
   conta e recompila tudo). Peça grande perto de lâmpada é cortada em faces (`partes`), senão o meio do piso fica
-  preto; lâmpada nova entra por `k.luz` e pronto (`test/paradas-noite-luz`).
+  preto; lâmpada nova entra por `k.luz` e pronto (`test/paradas-noite-luz`); baú, carro que se pega e entrada têm de ter luz (`test/estrada-paradas`).
 - **Quem se mexe pergunta à lâmpada no vértice** (`comLampadas`, mesmo arquivo): carro, gente, arma e manga, com a
   mesma conta. Material novo de coisa que se mexe chama isso no fim do `onBeforeCompile` (ou `receberLampadas`, se é
   de fábrica: a marca o mantém no lote do headset). Até 6 lâmpadas por parada. `replace` de shader que não acha a

@@ -71,6 +71,28 @@ describe('Paradas e móveis da estrada', () => {
     }
   });
 
+  /* de noite: o que se procura numa parada tem lâmpada por perto. Mede a luz que o chão recebe (js/luzassada.js) no baú, no carro
+     que se pega e na entrada, contra a do chão do posto, debaixo da cobertura. Antes o mirante não tinha lâmpada nenhuma,
+     o caminhão do celeiro ficava no breu e as casas acendiam só por dentro */
+  it('de noite há luz no baú, no carro que se pega e na entrada de cada parada', async t => {
+    const { lugares, luzes, vagas } = D.paradasDe(E, T.heightAt), Luz = await import('../js/luzassada.js'), L = Luz.criarLuzAssada(await import('three'), luzes);
+    const chega = (x, z, y) => Math.max(...L.em(x, y, z, 0, 1, 0)), r = {}, escuros = [];
+    const ve = (nome, x, z, y, min = 0.06) => { const v = chega(x, z, y); r[nome] = +v.toFixed(3); if (v < min) escuros.push(`${nome}: ${v.toFixed(3)}`); };
+    for (const l of lugares) {
+      const perto = q => Math.hypot(q.x - l.x, q.z - l.z) < 40;
+      if (l.bau) ve(`${l.tipo} baú`, l.bau.x, l.bau.z, l.y);
+      vagas.filter(perto).forEach(v => ve(`${l.tipo} ${v.tipo}`, v.x, v.z, l.y));
+      /* a frente olha para a pista: `lado` é o rumo dela, e a entrada fica nesse rumo */
+      const p = E.paradas.find(q => q.x === l.x && q.z === l.z); if (!p) continue;
+      const g = { S: 0, L: 1, N: 2, O: 3 }[p.frente] * Math.PI / 2, em = (a, b) => [l.x + a * Math.cos(g) + b * Math.sin(g), l.z - a * Math.sin(g) + b * Math.cos(g)];
+      if (l.tipo === 'casas') for (const [i, a, b] of [[0, -19.6, 0], [1, -0.4, -2], [2, 20.4, 0]]) ve(`casas varanda ${i} ${l.x | 0}`, ...em(a, b), l.y + 0.12, 0.2);   // a de dentro atravessa a parede na conta, e já dava 0,09
+      if (l.tipo === 'mirante') { ve('mirante luneta', ...em(0, -10.5), l.y + 0.6); ve('mirante entrada', ...em(-10.5, 7), l.y); }
+      const n = luzes.filter(perto).length; assert.ok(n <= 6, `${l.tipo}: ${n} lâmpadas, e quem se mexe só ouve 6 (VIVAS)`);
+    }
+    t.diagnostic(JSON.stringify(r));
+    assert.deepEqual(escuros, []);
+  });
+
   it('peça desenhada sem parede é só chapa fina sobre algo sólido, ou piso', () => {
     const { pecas } = D.paradasDe(E, T.heightAt), solidas = pecas.filter(p => p.solida);
     const soltas = [];
