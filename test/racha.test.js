@@ -131,7 +131,13 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
     /* anda a `kmh` até ficar `m` à frente, e pelo menos `n` quadros: entre dois avisos passam 4 s */
     const passa = (kmh, m, n = 0) => h.play((kmh, m, n) => { const v = () => D.Ra.faltam[1] - D.Ra.faltam[0]; for (let i = 0; i < 1500 && (i < n || v() * Math.sign(m) < Math.abs(m)); i++) D.guia(kmh, 6.4); return [v(), D.Ra.faltam[0], D.Ra.fase]; }, kmh, m, n);
     assert.ok(await h.play(() => D.por(2600, -1) && D.chama() && D.buzina()), 'cenário: não valeu');
-    const a = await passa(118, 0, 130), b = await passa(45, -5.5), ele = await lidera('Ele'), c = await passa(118, 5.5), eu = await lidera('Você'), tudo = JSON.stringify({ a, b, ele, c, eu });
+    /* a volta à frente é posta: quem guia aqui não olha, e ia grudado na traseira do outro até os dois saírem da pista */
+    const pula = m => h.play(m => {
+      const a = D.E.pontoEm(D.Ra.rival.q.s + D.dir * m), b = D.b, x = a.x - a.tz * D.dir * 1.9, z = a.z + a.tx * D.dir * 1.9, ang = Math.atan2(-a.tz * D.dir, a.tx * D.dir), v = 24;
+      b.position.set(x, D.MP.heightAt(x, z) + 0.9, z); b.quaternion.set(0, Math.sin(ang / 2), 0, Math.cos(ang / 2)); b.velocity.set(a.tx * D.dir * v, 0, a.tz * D.dir * v); b.angularVelocity.set(0, 0, 0);
+      b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+    }, m);
+    const a = await passa(118, 0, 130), b = await passa(45, -5.5), ele = await lidera('Ele'), c = (await pula(20), await passa(118, 5.5, 260)), eu = await lidera('Você'), tudo = JSON.stringify({ a, b, ele, c, eu });
     assert.ok(b[0] <= -5.5 && c[0] >= 5.5 && c[1] > 330 && c[2] === 'corre', `cenário: ${tudo}`);
     assert.equal(ele, 'Ele passou à frente', tudo); assert.equal(eu, 'Você passou à frente', tudo);
     assert.ok(await h.play(() => { const t = D.ate('', 90, 118, 6.4); D.solta(); window.QA.tick(20); return t; }) > 0, 'a corrida não acabou');

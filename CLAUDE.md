@@ -495,6 +495,12 @@ escrita pelo validador — quem constrói não edita).
 - **Relógio novo da estrada aparece nas três telas** (racha, ovos, lanche): no computador é o `.invItem`; no celular o
   `#inv` era escondido inteiro e ninguém via nenhum dos três, e hoje mostra um só, o mais urgente, debaixo da vida
   (`test/hud-cruz-livre` acende todos); no headset é o `relogio` do pulso, ou a fala, para quem está ao volante.
+- **O radar abre para quem dirige ou voa** (`js/mapadapista.js`: 95 m a pé, 240 ao volante) e cada parada tem placa nele. Quem
+  desenha no radar recebe o alcance (`pintar(ctx, C, alcance, …)`, `MiniMap.alcance`): 95 escrito à mão cai no lugar errado. São
+  três superfícies com a mesma conta: a tela (worker), a camada de cima e o pulso. O carro longe só vai para a borda no solo:
+  online ele pode estar com outro (`test/mapa-da-pista`).
+- **Piloto de teste não olha para a frente** (`guiar` com `livre` infinito): ele empurra quem vai adiante até os dois saírem da
+  pista, e isso se lê como defeito do outro carro. Grave as duas trajetórias antes de mexer no motorista do trânsito.
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota
