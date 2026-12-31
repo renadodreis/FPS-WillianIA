@@ -33,6 +33,8 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
         for (let i = 0; i < max; i++) { s += dir * vel * (G.state.gameTime - t); t = G.state.gameTime; D.poe(v, s, dir, vel); await D.quadro(); if (ate()) return s; }
         return null;
       };
+      /* a volta anterior deixa os do campo atrás do jogador, e o bloqueio só pega emprestado quem está em patrulha */
+      D.emPaz = () => { for (const e of G.Enemies.list) if (!e.plan) e.respawn(); };
       D.entrar = async v => {
         if (G.state.driving) { G.tryToggleCar(); await D.espera(500); }
         const b = v.chassisBody; P.pos.set(b.position.x + 2.2, b.position.y, b.position.z); G.tryToggleCar(); await D.espera(600);
@@ -72,7 +74,7 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
       for (const v of carros) {
         const nome = v.cfg.name + (v.cfg.bodyTint ? ' #' + v.cfg.bodyTint.toString(16) : '');
         if (!(await D.entrar(v))) { out.push({ nome, nada: 'não entrou' }); continue; }
-        G.Eventos.recomecar(); let ev = null;
+        G.Eventos.recomecar(); D.emPaz(); let ev = null;
         const s = await D.trilho(v, 300, 1, 18, () => (ev = ev || G.Eventos.comecar('bloqueio')));
         if (!ev) { out.push({ nome, nada: 'não montou', s }); continue; }
         const com = await solto(v, ev);
@@ -98,7 +100,7 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
   it('a pé a madeira é parede: o corpo para antes da tábua desenhada, e a bala para nela', async t => {
     const r = await h.play(async () => {
       const D = window.__D, { G, P } = D, T = window.__MP.THREE, QA = window.QA, M = G.Eventos.cena.barreira, v = G.Car.vehicles.find(c => c.cfg.name === 'BUGGY');
-      await D.entrar(v); G.Eventos.recomecar(); let ev = null;
+      await D.entrar(v); G.Eventos.recomecar(); D.emPaz(); let ev = null;
       await D.trilho(v, 300, 1, 18, () => (ev = ev || G.Eventos.comecar('bloqueio')));
       if (!ev) return { nada: true };
       G.tryToggleCar(); await D.espera(1500);
@@ -156,14 +158,12 @@ describe('o bloqueio da pista no monitor', { skip: !CHROME && 'Chrome não encon
         G.Eventos.recomecar();
         return o;
       };
-      // o caso anterior deixa os doze do campo atrás do jogador, e o bloqueio só pega emprestado quem está em patrulha
-      const emPaz = () => { for (const e of G.Enemies.list) if (!e.plan) e.respawn(); };
-      emPaz();
+      D.emPaz();
       const livre = await tenta();
       let forca = true; const laco = () => { if (forca) { M.alarme.ligado = true; requestAnimationFrame(laco); } }; laco();
       await D.trilho(v, 300, 1, 18, () => false, 20);
       let texto = '';   // o de um quadro em que ela estava na tela: lido solto, caía no quadro em que o morro tinha sossegado
-      emPaz();
+      D.emPaz();
       const missao = { ...(await tenta(() => { const q = G.Missions.texto, sim = /chefe/.test(q); if (sim) texto = q; return sim; })), texto };
       forca = false; M.alarme.ligado = false;
       return { livre, missao, dirige: G.state.driving };
