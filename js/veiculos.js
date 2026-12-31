@@ -21,6 +21,7 @@
    Autoridade: no BR online a vida é do SERVIDOR — o cliente só reporta.
    No solo (sem sala) a mesma regra roda aqui, localmente.
    ================================================================ */
+import { pecaDe } from './pecas.js';
 import * as VV from './veiculo-vida.js';
 import { origemDoEstilhaco } from './estilhaco.js';
 import { tintaDe } from './oficina.js';
@@ -217,7 +218,7 @@ export function criarVeiculos(deps) {
   }
   function danificarLocal(item, dano) {
     if (!item.inteiro || !(dano > 0)) return;
-    aplicarVida(item.id, item.vida - dano);
+    aplicarVida(item.id, item.vida - dano * pecaDe(item.ref, 'blindagem'));
     if (item.vida <= 0) queimar(item.id);
   }
 
@@ -300,7 +301,7 @@ export function criarVeiculos(deps) {
   function devolver(it) {
     it.vida = it.vidaMax; it.estado = 'inteiro'; it.inteiro = true; it.avisou = 0; it.queimaAte = 0; it.disse = null;
     if (it.ref.restaurar) it.ref.restaurar();
-    else Car.restaurar(it.ref);
+    else { Car.restaurar(it.ref); it.ref.pecas = undefined; }   // carro novo, sem as peças (js/pecas.js)
   }
 
   /* ---------------- quadro: fumaça, fogo e o relógio do solo ---------------- */

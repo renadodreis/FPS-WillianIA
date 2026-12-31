@@ -25,6 +25,7 @@
    ================================================================ */
 import * as CANNON from 'cannon-es';
 import { PISOS, MOLHADO, ondulacao } from './pisos.js';
+import { pecaDe } from './pecas.js';
 
 const G = 9.82, V0 = 3;                 // abaixo de V0 m/s o deslize se mede contra V0
 const PICO_X = 0.12, PICO_Y = 0.14;     // deslize no pico: 12 % de giro em falso; 8° de deriva
@@ -186,7 +187,7 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
         continue;
       }
       const s = q.piso, loose = s.pico < 0.78, cede = s.cede;
-      const mu = s.pico * P.pneu[loose ? 1 : 0] * (1 - 0.13 * clamp(q.N / N0 - 1, -1, 1.6)) * (1 - (1 - MOLHADO) * molha);
+      const mu = s.pico * P.pneu[loose ? 1 : 0] * (loose ? pecaDe(v, 'pneu') : 1) * (1 - 0.13 * clamp(q.N / N0 - 1, -1, 1.6)) * (1 - (1 - MOLHADO) * molha);
       const cai = s.desliza / s.pico, teto = mu * q.N;
       const base = Math.max(Math.abs(q.vx), V0), sy = q.vy / base / (PICO_Y * cede);
       freio += s.rola * q.N;

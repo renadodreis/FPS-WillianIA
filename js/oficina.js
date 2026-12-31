@@ -8,9 +8,10 @@
    Online quem conserta e pinta é o servidor (o mesmo pedido da bomba do posto:
    `servicosDaPista`, js/veiculo-vida.js): ele conta as demãos de cada carro, e
    todos chegam à mesma cor por `tintaDe`, também quem entra no meio da partida.
-   Uma vez por entrada. Nenhuma luz nova, nenhuma malha nova.
+   Uma vez por entrada. No solo, feito o serviço, ela oferece as peças (js/pecas.js). Nenhuma luz nova, nenhuma malha nova.
    ================================================================ */
 import { TANQUE, BOX } from './veiculo-vida.js';
+import { proximaPeca } from './pecas.js';
 
 export const OFICINA = Object.freeze({
   SERVICO_S: 3,
@@ -27,8 +28,8 @@ export const proximaTinta = (lista, atual) => lista[(lista.indexOf(atual) + 1) %
 /* a cor de um carro depois de `n` demãos (o que o servidor conta); 0 é a de fábrica */
 export const tintaDe = (fabrica, n) => { const l = fabrica != null ? TINTAS.lataria : TINTAS.textura; return n > 0 ? l[(l.indexOf(fabrica) + n) % l.length] : null; };
 
-/* deps: { lugar (a oficina de paradasDe), Veiculos, Car, state, quemProcura (), avisar, banner, solo (), FX, som (), vetor () } */
-export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor }) {
+/* deps: { lugar (a oficina de paradasDe), Veiculos, Car, state, quemProcura (), avisar, banner, solo (), FX, som (), vetor (), Pecas (js/pecas.js), pontos () } */
+export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor, Pecas = null, pontos = () => 0 }) {
   const box = lugar && lugar.box, deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O');
   const _p = vetor(), _v = vetor(), pintados = new Set();
   let conta = 0, dentro = null, vidaAntes = 0, tinta = 0, gotas = 0, giro = 0, avisou = false;
@@ -62,15 +63,19 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     }
     if (som) som();
   }
+  const sair = () => { if (dentro && Pecas) Pecas.calar(); dentro = null; };
   function update(dt = 0) {
     if (!box) return;
+    if (Pecas && Pecas.instaladas && !solo()) Pecas.recomecar();
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
-    if (!it || !it.inteiro) { dentro = null; return; }
-    const p = v.group.position, d = Math.hypot(p.x - box.x, p.z - box.z), precisa = it.vida < it.vidaMax || (solo() && nivel() > 0);
+    if (!it || !it.inteiro) { sair(); return; }
+    const p = v.group.position, d = Math.hypot(p.x - box.x, p.z - box.z), precisa = it.vida < it.vidaMax || (solo() && nivel() > 0), peca = Pecas && solo() && proximaPeca(v);
     if (d > OFICINA.AVISA_M * 1.5) avisou = false;
     else if (d < OFICINA.AVISA_M && !avisou && precisa && dentro !== v) { avisou = true; avisar(solo() ? 'Oficina: entre na garagem para consertar e pintar' : 'Oficina: entre na garagem para consertar', 2600); }
-    if (!noBox(p)) { dentro = null; return; }
+    else if (d < OFICINA.AVISA_M && !avisou && peca && pontos() >= peca.preco && dentro !== v) { avisou = true; avisar('Oficina: peças para o carro na garagem', 2600); }
+    if (!noBox(p)) { sair(); return; }
     if (dentro !== v) { dentro = v; conta = 0; vidaAntes = it.vida; }
+    if (conta < 0 && Pecas && solo()) { if (Car.speedKmh() < TANQUE.PARADO_MS * 3.6) Pecas.update(v, dt); else Pecas.calar(); return; }
     if (conta < 0 || Car.speedKmh() >= TANQUE.PARADO_MS * 3.6) { if (conta > 0) conta = 0; return; }
     if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar('Na oficina… fique parado', OFICINA.SERVICO_S * 1000); }
     if (it.vida < vidaAntes) conta = 0;            // apanhou: recomeça
@@ -94,6 +99,7 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
   /* JOGAR DE NOVO: cada carro volta à cor de fábrica */
   function recomecar() {
     for (const v of pintados) { Car.pintar(v, null); v.tinta = undefined; }
+    if (Pecas) Pecas.recomecar();
     pintados.clear(); dentro = null; avisou = false; conta = 0;
   }
   return { box, update, pintar, recomecar };

@@ -70,6 +70,7 @@ import { criarGolem } from './js/golem.js';
 import { createAmb } from './js/amb.js';
 import { createAnimals } from './js/animals.js';
 import { criarBuzina } from './js/buzina.js';
+import { criarPecas } from './js/pecas.js';
 import { criarTransito } from './js/transito.js';
 import { criarRacha } from './js/racha.js';
 import { criarManobras } from './js/manobras.js';
@@ -4316,6 +4317,7 @@ let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, co
 let assustaCivis = null; // a explosão que os civis ouvem (js/civis.js) — fim do init
 let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
 let Oficina = null; // a garagem da estrada em que se entra de carro (js/oficina.js)
+let Pecas = null;   // o que ela vende para o carro (js/pecas.js)
 let Loja = null;       // o caixa do posto (js/loja.js)
 let Lanchonete = null; // o balcão da estrada (js/lanchonete.js)
 let Luneta = null; // a do mirante (js/luneta.js)
@@ -6418,7 +6420,8 @@ noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
     Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
     malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup() });
-  Oficina = criarOficina({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar,
+  Pecas = criarPecas({ pontos: () => score, cobrar: p => addScore(-p, false), buzinando: () => Buzina.tocando, avisar: (msg, ms, regra) => centerMsg(msg, ms, regra), som: () => SFX.pickup() });
+  Oficina = criarOficina({ Pecas, pontos: () => score, lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar,
     solo: () => !window.__BR_active && !window.__MP_active, FX, som: () => SFX.pickup(), vetor: () => new THREE.Vector3() });
   Lanchonete = criarLanchonete({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'lanchonete'), player, state, atendente: () => Civis.list.find(c => c.L.atende === 'lanche'), avisar: (msg, ms) => centerMsg(msg, ms),
     solo: () => !window.__BR_active && !window.__MP_active, som: () => { SFX.eat(); healAnimT = 1; }, mostrar: mostrarLanche });
@@ -6594,7 +6597,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, get Loja() { return Loja; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

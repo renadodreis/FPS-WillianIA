@@ -5,6 +5,7 @@ import { buildCarRig } from './carwheels.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { TANQUE } from './veiculo-vida.js';
+import { pecaDe } from './pecas.js';
 import { pularEscondido } from './matrizes.js';
 import { receberLampadas } from './luzassada.js';
 import { criarPisos } from './pisos.js';
@@ -674,7 +675,7 @@ export function createCar(deps) {
         v.engasga = Math.max(0, v.engasga - dt);
         if (v.embarque !== null) embarcando(v, dt);
         v.turbo = Math.max(0, (v.turbo || 0) - dt);
-        v.potencia = v.engasga > 0 ? 0.15 : v.turbo > 0 ? TANQUE.FORCA : 1;   // tanque cheio: arranca mais, a máxima é a mesma
+        v.potencia = v.engasga > 0 ? 0.15 : (v.turbo > 0 ? TANQUE.FORCA : 1) * pecaDe(v, 'motor');   // tanque cheio e motor forte: arranca mais, a máxima é a mesma
         /* as mãos no volante e nos gatilhos (headset, js/xr/xrveiculo.js): o aro
            seguro manda no esterço; o gatilho soma com o analógico, vale o maior */
         const M = v.maos;

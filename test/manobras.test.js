@@ -92,7 +92,8 @@ describe('As manobras no jogo', { skip: !CHROME && 'Chrome não encontrado', tim
   it('freio de mão com o volante virado: derrapagem, pontos na conta e aviso na tela', async t => {
     const r = await h.play(() => {
       const ok = D.por(1000), p0 = D.pontos(); for (let i = 0; i < 60 * 9; i++) { D.guia(95); window.QA.tick(1); } const antes = D.G.Manobras.feitas; let texto = '';
-      for (let i = 0; i < 60 * 4; i++) { D.G.keys.KeyW = i > 40; D.G.keys.KeyS = D.G.keys.KeyD = false; D.G.keys.KeyA = i < 80; D.G.keys.Space = i < 45; window.QA.tick(1); const m = document.getElementById('centerMsg').textContent; if (/DERRAPAGEM/.test(m)) texto = m; }
+      for (let i = 0; i < 60 * 4; i++) { D.G.keys.KeyW = i > 40; D.G.keys.KeyS = D.G.keys.KeyD = false; D.G.keys.KeyA = i < 80; D.G.keys.Space = i < 45; if (D.G.Manobras.feitas === antes) D.G.Tela.limpar(); window.QA.tick(1);   // aviso de antes na tela: este esperaria a vez dele no relógio da parede
+        const m = document.getElementById('centerMsg').textContent; if (/DERRAPAGEM/.test(m)) texto = m; }
       D.G.keys.Space = false; return { ok, antes, feitas: D.G.Manobras.feitas, pontos: D.pontos() - p0, texto };
     });
     t.diagnostic(JSON.stringify(r)); assert.ok(r.ok && !r.antes, 'cenário'); assert.ok(r.feitas >= 1 && r.pontos > 0); assert.match(r.texto, /DERRAPAGEM \+\d+/);

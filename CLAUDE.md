@@ -451,6 +451,8 @@ escrita pelo validador — quem constrói não edita).
   (`veh.tinta`) e todos chegam à cor por `tintaDe`; quem entra no meio recebe a conta no `init`, antes de os modelos
   existirem (`corNova`, js/car.js). Material dividido entre carros do mesmo modelo é clonado antes de pintar, senão
   pinta o vizinho.
+- **A oficina vende peças** (`js/pecas.js`, só no solo): pneu de terra, motor forte e blindagem, na garagem, um toque de BUZINA por peça (ao volante o
+  USAR é sair do carro). São do carro (`v.pecas`) e somem quando ele é destruído. A máxima não muda: é a que o servidor conhece.
 - **A lanchonete serve** (`js/lanchonete.js`, só no solo): no balcão, o lanche enche a vida e por 3 min a recuperação
   é mais cedo e mais rápida (`regenera`, lida em `game.js`). Quem serve é um civil de verdade (`atende`, js/civis.js):
   fugiu ou morreu, ninguém serve; e o trânsito não o pega emprestado. Serviço novo a pé entra como candidato em
