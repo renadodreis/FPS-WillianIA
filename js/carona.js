@@ -21,6 +21,7 @@ export const CARONA = Object.freeze({
   VE_M: 120, FALA_M: 80,     // a que distância levanta e acena, e a que distância o jogo diz para que serve
   PARA_M: 18, PARA_MS: 1.2,  // carro parado a tanto de quem espera: a faixa de lá também serve
   QUASE_M: 45, QUASE_S: 1.5, // parou antes do ponto: o jogo diz, senão a pessoa só acena
+  REPETE_S: 300,             // a mesma dica, para quem passa direto
   ESPERA_S: 90,              // depois de uma viagem, até outra pessoa pedir
   DESTINOS: ['lanchonete', 'mirante', 'posto', 'celeiro', 'oficina'], LONGE_M: 450,
   JEITOS: ['pressa', 'calma', 'emocao'],
@@ -50,7 +51,7 @@ export function perdeNaBatida(f = 0, p = 0, jeito = '') {
    som { entrou, pagou }, mostrar (nota, s) (s: null sem prazo; nota 0 apaga) } */
 export function criarCarona({ lugares, Estrada, player, state, Civis, Car, manobras = () => 0, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, som = {}, mostrar = () => {} }) {
   const destinos = C.DESTINOS.map(t => lugares.find(l => l.tipo === t)).filter(Boolean), quem = Civis.list.filter(c => c.L.onde === 'onibus');
-  let t = 0, livreEm = 0, vez = 0, feitas = 0, viagem = null, chama = null, disse = null, parado = 0, quase = 0, naTela = '';
+  let t = 0, livreEm = 0, falaEm = 0, vez = 0, feitas = 0, viagem = null, chama = null, disse = null, parado = 0, quase = 0, naTela = '';
   const vel = () => Math.abs(Car.speedKmh()) / 3.6;
   const longe = c => Math.hypot(c.group.position.x - player.pos.x, c.group.position.z - player.pos.z);
 
@@ -79,7 +80,7 @@ export function criarCarona({ lugares, Estrada, player, state, Civis, Car, manob
       Civis.acenar(c, true); chama = c;
     }
     const d = longe(chama), v = vel();
-    if (d < C.FALA_M && disse !== chama) { disse = chama; avisar('Carona: pare no ponto', 2600); }
+    if (d < C.FALA_M && disse !== chama) { disse = chama; if (t >= falaEm) { falaEm = t + C.REPETE_S; avisar('Carona: pare no ponto', 2600); } }
     if (chama.estado === 'ACENA') {
       parado = d < C.PARA_M && v < C.PARA_MS ? parado + dt : 0;
       if (parado > 0.3) Civis.embarcar(chama, Car.atual);
@@ -149,6 +150,6 @@ export function criarCarona({ lugares, Estrada, player, state, Civis, Car, manob
     ctx.beginPath(); ctx.arc(0, -3.6, 3.6, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
     ctx.restore();
   }
-  function recomecar() { viagem = chama = disse = null; livreEm = parado = 0; vez = feitas = 0; }
+  function recomecar() { viagem = chama = disse = null; livreEm = falaEm = parado = 0; vez = feitas = 0; }
   return { update, pintar, recomecar, get viagem() { return viagem; }, get chama() { return chama; }, get feitas() { return feitas; } };
 }

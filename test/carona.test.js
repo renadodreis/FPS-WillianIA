@@ -44,6 +44,12 @@ describe('Quem espera no ponto', () => {
     c.vai(ponto); c.passa(2); assert.equal(c.civil.estado, 'ACENA', 'entrou com o carro andando');
     c.vai(ponto, 200); c.passa(1); assert.equal(c.civil.estado, 'ROTINA'); assert.equal(c.disse.length, 1); assert.equal(c.C.viagem, null);
   });
+  /* em 14 min de volta pela estrada o jogo disse a mesma frase 7 vezes */
+  it('quem passa direto não ouve a mesma dica a cada volta: ela volta depois de cinco minutos, e a pessoa acena sempre', () => {
+    const c = monta(); c.kmh = 60; let acenou = 0;
+    for (let i = 0; i < 7; i++) { c.vai(ponto, 60); c.passa(2); if (c.civil.estado === 'ACENA') acenou++; c.vai(ponto, 400); c.passa(118); }
+    assert.equal(acenou, 7); assert.equal(c.disse.length, 3, `${c.disse.length} vezes em 14 min`);
+  });
   it('a pé, voando, online, com outra coisa na pista ou logo depois de uma viagem, ninguém acena', () => {
     for (const muda of [c => { c.state.driving = false; }, c => { c.state.flying = true; }, c => { c.solo = false; }, c => { c.pode = false; }, c => { c.civil.estado = 'FOGE'; }, c => { c.civil.alive = false; }]) {
       const c = monta(); muda(c); const era = c.civil.estado; c.passa(2); assert.equal(c.civil.estado, era, muda.toString()); assert.deepEqual(c.disse, []);
