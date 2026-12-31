@@ -80,6 +80,6 @@ export function criarLanchonete({ lugar, player, state, atendente = () => null, 
     const falta = Math.max(0, Math.ceil(ate - t));
     if (falta !== naTela) mostrar(naTela = falta);
   }
-  function recomecar() { prontoEm = -1; serveEm = 0; ate = 0; }
+  function recomecar() { prontoEm = -1; serveEm = 0; ate = 0; mostrar(naTela = 0); }   // já: no menu o quadro não roda
   return { servico, update, recomecar, alimentado, regenera };
 }

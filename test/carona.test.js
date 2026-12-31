@@ -115,7 +115,7 @@ describe('A nota', () => {
     let c = monta(); c.pega(); c.v.destruido = true; c.passa(0.1); assert.equal(c.C.viagem, null); assert.equal(c.civil.estado, 'FOGE');
     c = monta(); c.pega(); c.state.driving = false; c.passa(20); assert.ok(c.C.viagem, 'desistiu cedo'); c.passa(8); assert.equal(c.C.viagem, null);
     c = monta(); c.pega(); c.player.dead = true; c.passa(0.1); assert.equal(c.C.viagem, null); assert.equal(c.tela, null);
-    c = monta(); c.pega(); c.C.recomecar(); c.passa(0.1); assert.equal(c.C.viagem, null); assert.equal(c.tela, null);
+    c = monta(); c.pega(); c.C.recomecar(); assert.equal(c.tela, null, 'no menu o quadro não roda: a nota ficava na tela'); c.passa(0.1); assert.equal(c.C.viagem, null); assert.equal(c.tela, null);
   });
 });
 

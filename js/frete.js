@@ -105,6 +105,7 @@ export function criarFrete({ lugares, Estrada, player, state, quem = () => null,
     ctx.beginPath(); ctx.ellipse(0, 0, 5.4, 7.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
-  function recomecar() { carga = null; livreEm = 0; vez = feitas = 0; }
+  /* apaga o relógio já: no menu (VOLTAR AO MENU) o quadro não roda, e os ovos de antes ficavam na tela */
+  function recomecar() { carga = null; livreEm = 0; vez = feitas = 0; naTela = ''; mostrar(0, 0); }
   return { servico, update, pintar, recomecar, get carga() { return carga; }, get feitas() { return feitas; } };
 }

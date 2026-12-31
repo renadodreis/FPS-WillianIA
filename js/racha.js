@@ -162,6 +162,6 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     });
     por(b.x, b.z, () => { ctx.fillStyle = '#ff8a1f'; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); });
   }
-  function recomecar() { zerar(); espera = R.PRIMEIRO_S; vitorias = nivel = sossego = 0; ignorou = 1; }
+  function recomecar() { zerar(); espera = R.PRIMEIRO_S; vitorias = nivel = sossego = 0; ignorou = 1; naTela = ''; mostrar(0, 0); }   // já: no menu o quadro não roda
   return { update, pintar, recomecar, get fase() { return fase; }, get rival() { return c; }, get alvo() { return alvo; }, get vitorias() { return vitorias; }, get faltam() { return [eu, ele]; }, get nivel() { return nivel; }, set nivel(n) { nivel = n; }, chamar() { espera = 0; } };
 }

@@ -87,7 +87,7 @@ describe('A entrega', () => {
   it('voando por cima não entrega; o tempo, a morte e o JOGAR DE NOVO acabam com o frete', () => {
     const c = monta(); c.pega(); c.vai('posto'); c.state.flying = true; c.passa(1); assert.ok(c.F.carga);
     c.vai('posto', 200); c.passa(400); assert.equal(c.F.carga, null); assert.match(c.disse.at(-1), /tempo/); assert.equal(c.pago.length, 0);
-    for (const fim of [d => { d.player.dead = true; }, d => d.F.recomecar(), d => { d.solo = false; }]) { const d = monta(); d.pega(); d.passa(0.1); assert.equal(d.tela[0], 12); fim(d); d.passa(0.1); assert.equal(d.F.carga, null); assert.deepEqual(d.tela, [0, 0]); }
+    for (const fim of [d => { d.player.dead = true; }, d => { d.F.recomecar(); assert.deepEqual(d.tela, [0, 0], 'no menu o quadro não roda: os ovos ficavam na tela'); }, d => { d.solo = false; }]) { const d = monta(); d.pega(); d.passa(0.1); assert.equal(d.tela[0], 12); fim(d); d.passa(0.1); assert.equal(d.F.carga, null); assert.deepEqual(d.tela, [0, 0]); }
   });
   it('sem ninguém, longe, ao volante, voando, com frete na mão ou online, não oferece', () => {
     for (const m of [{ alive: false }, { estado: 'FOGE' }, { group: { position: { x: casa.x + 4, z: casa.z } } }]) { const c = monta(); Object.assign(c.civil, m); assert.equal(c.oferta().acao.leitura, true); }
@@ -150,6 +150,26 @@ describe('No jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
     console.log('      ' + JSON.stringify(f));
     assert.ok(f.forte > 4, `bateu a ${f.forte} m/s`); assert.ok(f.ovos > 0 && f.ovos < 12, `${f.ovos} ovos`); assert.match(f.tela, new RegExp(`${f.ovos} · `));
     assert.equal(f.passando, true, 'pagou passando'); assert.equal(f.fim, null); assert.equal(f.feitas, 1); assert.equal(f.some, true); assert.ok(f.pts >= f.ovos * 50, `${f.pts} pontos`); assert.ok(f.bala > 0); assert.match(f.aviso, /FRETE ENTREGUE/);
+    assert.deepEqual(h.pageErrors || [], []);
+  });
+  /* medido antes: VOLTAR AO MENU com ovos e lanche deixava "🥚 12 · 0:43" e o lanche na tela do menu (e da sala), com o
+     frete já zerado: o `recomecar` esperava o quadro seguinte para apagar, e no menu o quadro não roda */
+  it('voltar ao menu com ovos e lanche apaga os dois relógios na hora', async () => {
+    const r = await h.play(() => {
+      const { G, MP } = window.QA, Q = window.QA, $ = id => document.getElementById(id), ov = $('invOvos'), la = $('invLanche');
+      const em = (x, z, y, o) => { G.player.pos.set(x, MP.groundAt(x, z, y + 1), z); G.player.vel.set(0, 0, 0); Q.tick(2); G.camera.position.set(x, G.player.pos.y + 1.62, z); G.camera.lookAt(o.x, o.y + 1.2, o.z); Q.tick(2); };
+      const usar = () => { G.keys.KeyE = true; MP.justPressed.add('KeyE'); Q.tick(1); G.keys.KeyE = false; Q.tick(1); };
+      if (G.state.driving) G.tryToggleCar(); Q.tick(30); G.Frete.recomecar(); G.Lanchonete.recomecar();   // o caso de cima entregou: o celeiro espera 20 s
+      const a = G.Civis.list.find(c => c.L.frete); em(a.L.x + 1.3, a.L.z, a.L.y, a.L); usar(); Q.tick(45);   // usou: o aperto se cala por 0,6 s
+      const b = G.Civis.list.find(c => c.L.atende === 'lanche'), f = { x: Math.sin(b.L.giro), z: Math.cos(b.L.giro) }; em(b.L.x + f.x * 2.45, b.L.z + f.z * 2.45, b.L.y, b.L); usar(); Q.tick(120);
+      const antes = [!ov.hidden, !la.hidden, !!G.Frete.carga, G.Lanchonete.alimentado()];
+      G.voltarAoMenu(); Q.tick(10);
+      const menu = [!ov.hidden, !la.hidden, G.state.started];
+      G.startGame(); G.setPaused(false); Q.tick(2);
+      return { antes, menu };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.deepEqual(r.antes, [true, true, true, true], 'cenário: sem ovos ou sem lanche'); assert.deepEqual(r.menu, [false, false, false], 'relógio de antes na tela do menu');
     assert.deepEqual(h.pageErrors || [], []);
   });
 });

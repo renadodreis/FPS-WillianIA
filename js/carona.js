@@ -150,6 +150,6 @@ export function criarCarona({ lugares, Estrada, player, state, Civis, Car, manob
     ctx.beginPath(); ctx.arc(0, -3.6, 3.6, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
     ctx.restore();
   }
-  function recomecar() { viagem = chama = disse = null; livreEm = falaEm = parado = 0; vez = feitas = 0; }
+  function recomecar() { viagem = chama = disse = null; livreEm = falaEm = parado = 0; vez = feitas = 0; naTela = ''; mostrar(-1, null); }   // já: no menu o quadro não roda
   return { update, pintar, recomecar, get viagem() { return viagem; }, get chama() { return chama; }, get feitas() { return feitas; } };
 }

@@ -88,7 +88,7 @@ describe('O lanche', () => {
     c.state.driving = true; assert.equal(c.L.servico(c.player.pos), null);
   });
   it('morrer acaba com o efeito, e o JOGAR DE NOVO também', () => {
-    for (const fim of [c => { c.player.dead = true; passa(c, 0.1); }, c => { c.L.recomecar(); passa(c, 0.1); }]) { const c = monta(); c.pede(); passa(c, 2); assert.ok(c.L.alimentado()); fim(c); assert.ok(!c.L.alimentado()); }
+    for (const fim of [c => { c.player.dead = true; passa(c, 0.1); }, c => { c.L.recomecar(); assert.equal(c.tela.at(-1), 0, 'no menu o quadro não roda: o relógio ficava na tela'); passa(c, 0.1); }]) { const c = monta(); c.pede(); passa(c, 2); assert.ok(c.L.alimentado()); fim(c); assert.ok(!c.L.alimentado()); }
   });
 });
 

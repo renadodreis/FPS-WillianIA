@@ -57,6 +57,19 @@ describe('A conta do racha', () => {
     return vez;
   }
   const entre = v => v.slice(1).map((t, i) => Math.round(t - v[i]));
+  /* medido antes: o placar (🏁 1º · 600 m) ficava na tela do menu depois do VOLTAR AO MENU: o `recomecar` esperava o quadro, e lá ele não roda */
+  it('o JOGAR DE NOVO e o VOLTAR AO MENU apagam o placar na hora, sem esperar o quadro', () => {
+    const V = 20, buz = { t: -1 }, eu = { x: 0, z: 0 }, vel = { x: 0, z: 0 }, rival = { q: { s: 0, lado: 1.9 }, v: { cfg: { maxKmh: 150, engine: 'sport' } } }, tela = [];
+    const R = Ra.criarRacha({ Estrada: E, Transito: { ligado: true, rodando: [rival], desafiar: () => rival, livreEm: () => true }, Car: { cfg: { maxKmh: 150 }, chassisBody: { velocity: vel } },
+      player: { dead: false, pos: eu }, state: { driving: true }, buzinada: buz, mostrar: l => tela.push(l) });
+    R.chamar(); let s = 1000;
+    for (let t = 0; t < 60 && R.fase !== 'corre'; t += 0.1) {
+      s += V * 0.1; const a = E.pontoEm(s); eu.x = a.x - a.tz * 1.9; eu.z = a.z + a.tx * 1.9; vel.x = a.tx * V; vel.z = a.tz * V; rival.q.s = s;
+      R.update(0.1, t); if (R.fase === 'convida' && buz.t < 0) buz.t = t + 0.5;
+    }
+    assert.equal(R.fase, 'corre', 'cenário: o racha não começou'); assert.ok(tela.at(-1) > 0, 'cenário: o placar não apareceu');
+    R.recomecar(); assert.equal(tela.at(-1), 0, 'o placar ficou na tela');
+  });
   it('com evento na estrada quase o tempo todo, o próximo racha não some', () => {
     const v = dirige(1500, { evento: t => t % 85 < 60, aceita: () => true }), livre = entre(dirige(1500, { aceita: () => true }));
     assert.ok(v.length >= 5 && Math.max(...entre(v)) < 330, `convites em ${v.map(Math.round)} s`);
