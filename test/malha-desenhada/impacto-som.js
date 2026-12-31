@@ -48,6 +48,18 @@ module.exports = ctx => describe('impacto: o som é o do que a bala acertou', ()
         }
         if (acertou) quantos[f] = (quantos[f] || 0) + 1;
       }
+      /* parede de casa: a tábua da cabana (de fora, no pano do fundo) e a pedra da ruína, atirando nelas */
+      for (const s of G.Structures.sites) {
+        const cabana = s.type === 'cabana'; if (!cabana && s.type !== 'ruína') continue;
+        window.QA.reset(s.x + 9, s.z + 9); window.QA.tick(2);
+        for (let k = 0; k < 24; k++) {
+          const g = k / 24 * Math.PI * 2; a.set(s.x + Math.cos(g) * 9, 0, s.z + Math.sin(g) * 9); d.set(-Math.cos(g), 0, -Math.sin(g)); a.y = MP.heightAt(s.x, s.z) + 1.7;
+          if (a.y < MP.heightAt(a.x, a.z) + 0.2) continue;
+          const t = MP.rayBlockedAt(a, d, 9); if (!(t < 8.9)) continue;
+          p.copy(a).addScaledVector(d, t); if (p.y < MP.heightAt(p.x, p.z) + 0.6 || G.obstaclesNear(p.x, p.z).some(o => o.sourceId !== 'telhado' && Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.05)) continue;
+          anota(cabana ? 'cabana' : 'ruína', soa(p));
+        }
+      }
       S.impacto = era; window.QA.reset(olho.x, olho.z); window.QA.tick(2);
       return conta;
     });
@@ -60,6 +72,7 @@ module.exports = ctx => describe('impacto: o som é o do que a bala acertou', ()
   it('pedra soa pedra; tronco, poste e barril, madeira; barra e placa, metal', () => {
     so('rock', 'pedra', 40); so('tree', 'madeira', 20); so('poste', 'madeira', 20); so('barra ou placa', 'metal', 20); so('barrel', 'madeira', 8);
   });
+  it('a parede de tábua da cabana soa madeira, e a de pedra da ruína, pedra', () => { so('cabana', 'madeira', 20); so('ruína', 'pedra', 20); });
   it('o chão ao lado delas soa chão', () => {
     const c = r['chão'] || {}; assert.ok(Object.values(c).reduce((s, n) => s + n, 0) >= 60, `cenário: ${JSON.stringify(c)}`);
     assert.ok(!c.madeira && !c.metal, JSON.stringify(c));

@@ -347,3 +347,18 @@ describe('cilindro do acabamento: a caixa de bala cabe no prisma desenhado', () 
     assert.ok(medidas.every(m => m.cobre >= 0.83), `a caixa ficou pequena demais: ${JSON.stringify(medidas.filter(m => m.cobre < 0.83))}`);
   });
 });
+
+describe('de que é feita a parede: o som da bala nela', () => {
+  it('tábua de cabana, torre e estrada soa madeira; reboco, tijolo, pedra, lona e saco de areia, não; contêiner, metal', async () => {
+    const { P, mundo } = await mundoDe(424242), som = P.criarSomDaParede(mundo.pecas);
+    const naFace = p => ({ x: p.x, y: p.y, z: p.z + p.d / 2 });
+    const paredeDeCabana = mundo.pecas.cabanas.flat().filter(p => p.solida && p.cor === 0x8a6238), esteio = mundo.pecas.torres.flat().filter(p => p.solida && p.cor === 0x6b4a2e);
+    assert.ok(paredeDeCabana.length > 20 && esteio.length > 20, 'cenário');
+    for (const p of [...paredeDeCabana, ...esteio]) assert.equal(som(naFace(p)), 'madeira');
+    for (const [nome, cor] of [['tijolo', 0x8f5a48], ['telha', 0x7a3a26], ['reboco', 0xd8d4c8], ['reboco rosado', 0xb98a78], ['pedra', 0x9a958c], ['saco de areia', 0x8c7d59], ['cancela', 0xd9a520], ['pneu', 0x17181a], ['ferrugem', 0x7a4327]])
+      assert.equal(P.materialDaPeca({ cor }), null, nome);
+    for (const p of mundo.pecas.ruinas.flat().filter(q => q.solida)) assert.equal(som(naFace(p)), null, 'ruína é de pedra');
+    const ferro = mundo.pecas.quarteis.flatMap(q => q.pecas).filter(p => p.solida && P.materialDaPeca(p) === 'metal');
+    assert.ok(ferro.length >= 4, `cenário: ${ferro.length} peças de ferro`);
+  });
+});

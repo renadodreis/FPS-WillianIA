@@ -1625,6 +1625,34 @@ export function paredeDoCofre(interiores, centro) {
    `rng` é opcional (padrão: rngEstruturas(worldSeed)); existe para o teste
    de paridade provar que um consumo a mais em UM dos lados aparece. `plano`,
    de quem já o tem (o servidor, da frota): a planta não é sorteada de novo. */
+/* DE QUE É FEITA A PEÇA, pela cor com que ela se desenha: tábua é marrom de pouca luz. Tijolo e telha são mais vermelhos; lona, saco de
+   areia e placa amarela, mais amarelos; reboco é claro. O que é de ferro no quartel sai do nome dela. É só para o ouvido: a parede não
+   leva o material, que ela é a mesma no cliente, no servidor e nos bots. */
+const DE_FERRO = /^(conteiner|gerador|mastro|holofote)$/;
+export function materialDaPeca({ cor, tipo, nome, parte }) {
+  if (DE_FERRO.test(tipo || nome || parte || '')) return 'metal';
+  const r = (cor >> 16 & 255) / 255, g = (cor >> 8 & 255) / 255, b = (cor & 255) / 255, max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min, luz = (max + min) / 2;
+  if (max !== r || !d || luz >= 0.52) return null;
+  const matiz = 60 * (g - b) / d, forte = d / (1 - Math.abs(2 * luz - 1));
+  return matiz >= 22 && matiz <= 40 && forte >= 0.2 && forte <= 0.65 ? 'madeira' : null;
+}
+/* o que a bala que parou em `p` acertou, entre as peças de madeira e de ferro do campo e da estrada; null = pedra, reboco, chão */
+export function criarSomDaParede({ torres, cabanas, bases, quarteis, paradas }) {
+  const grade = new Map(), C = 8, F = 0.02;
+  for (const p of [...torres.flat(), ...cabanas.flat(), ...bases.flat(), ...quarteis.flatMap(q => q.pecas), ...paradas]) {
+    const som = p.solida && !p.soCorpo && !p.oculta && materialDaPeca(p); if (!som) continue;
+    const c = { ...caixaDaPeca(p), som };
+    for (let i = Math.floor((c.x0 - F) / C); i <= Math.floor((c.x1 + F) / C); i++) for (let k = Math.floor((c.z0 - F) / C); k <= Math.floor((c.z1 + F) / C); k++) {
+      const q = i + ',' + k; if (!grade.has(q)) grade.set(q, []); grade.get(q).push(c);
+    }
+  }
+  return ({ x, y, z }) => {
+    for (const c of grade.get(Math.floor(x / C) + ',' + Math.floor(z / C)) || [])
+      if (x >= c.x0 - F && x <= c.x1 + F && y >= c.y0 - F && y <= c.y1 + F && z >= c.z0 - F && z <= c.z1 + F) return c.som;
+    return null;
+  };
+}
+
 export function construirMundoSolido({ worldSeed, heightAt, slopeAt, WATER_LEVEL, CITY, rng, plano: pronto }) {
   for (const [nome, fn] of [['heightAt', heightAt], ['slopeAt', slopeAt]])
     if (typeof fn !== 'function') throw new Error(`construirMundoSolido: ${nome} ausente`);

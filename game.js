@@ -3218,7 +3218,7 @@ function updateReload(t) {
 function somImpacto(pos, lataria = false) {
   if (pos.distanceToSquared(olhoMundo.position) > 45 * 45) return;
   if (lataria) return SFX.impacto(pos, 'metal');
-  const coisa = materialDoObstaculo(obstaclesNear(pos.x, pos.z), pos);
+  const coisa = materialDoObstaculo(obstaclesNear(pos.x, pos.z), pos) || Structures.somDaParede(pos);
   if (coisa) return SFX.impacto(pos, coisa);
   const piso = pisoDoPe(pos);
   const duro = piso === 'asfalto' || piso === 'pedra' || piso === 'rocha';

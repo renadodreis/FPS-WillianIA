@@ -1122,5 +1122,5 @@ function criarEstruturas(deps, noSeed) {
   return { sites, walls, ruinWalls, rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache,
     FORT_POS, castle, flames, smokeSpots, towerClearings, cityInteriors, poiMarks, flags, city,
     cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, porBazuca, towerTopY, NEXUS_INTERIOR,
-    fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela };
+    fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela, somDaParede: Paredes.criarSomDaParede(mundo.pecas) };
 }
