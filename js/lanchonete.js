@@ -67,6 +67,8 @@ export function criarLanchonete({ lugar, player, state, atendente = () => null, 
     t += dt;
     if (prontoEm >= 0) {
       if (player.dead || ateOBalcao(b, player.pos.x, player.pos.z) > LANCHE.LONGE_M) { prontoEm = -1; serveEm = 0; }   // foi embora: a cozinha não cobra a espera
+      /* quem fugiu do tiro ou morreu no meio do preparo não entrega: o lanche saía igual, com o balcão vazio */
+      else if (!noLugar()) { prontoEm = -1; serveEm = 0; avisar('Sem atendente, sem lanche', 2000); }
       else if (t >= prontoEm) {
         prontoEm = -1; ate = t + LANCHE.DURA_S;
         player.healPool = Math.max(player.healPool, LANCHE.CURA);

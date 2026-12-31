@@ -63,6 +63,16 @@ describe('O lanche', () => {
     const c = monta(); c.pede(); c.player.pos.x += 30; passa(c, 3); assert.equal(c.player.healPool, 0); assert.equal(c.comeu, 0);
     c.player.pos.x -= 30; c.pede(); passa(c, 2); assert.equal(c.comeu, 1);
   });
+  /* medido antes (jogo, semente 424242): pediu, o atendente morreu ou fugiu do tiro, e 1,5 s depois o lanche saía
+     igual, com a vida cheia e o balcão já dizendo "NINGUÉM NO BALCÃO" */
+  it('o atendente que morre ou foge com o pedido aberto não serve, e a cozinha não cobra a espera', () => {
+    for (const m of [{ alive: false }, { estado: 'FOGE' }, { group: { position: { x: 3, z: 0 } } }]) {
+      const c = monta(); c.pede(); passa(c, 0.5); Object.assign(c.civil, m); passa(c, 2);
+      assert.equal(c.player.healPool, 0, `serviu sem atendente: ${JSON.stringify(m)}`); assert.equal(c.comeu, 0); assert.ok(!c.L.alimentado());
+      assert.match(c.disse.at(-1), /sem lanche/i, 'não disse por quê'); assert.ok(c.disse.at(-1).length <= 26, 'não cabe no letreiro do headset');
+      Object.assign(c.civil, { alive: true, estado: 'ROTINA', group: { position: { x: 0, z: 0 } } }); c.pede(); passa(c, 2); assert.equal(c.comeu, 1, 'voltou e não serviu');
+    }
+  });
   it('atrás do balcão, onde fica o baú, não se pede: o segundo toque no baú pedia um lanche', () => {
     const c = monta(), b = lugar.balcao, raso = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z', q = lugar.bau, meio = (b[raso + '0'] + b[raso + '1']) / 2;
     c.civil.L = { ...c.player.pos, [raso]: meio + Math.sign(q[raso] - meio) }; c.civil.group.position = c.civil.L;
