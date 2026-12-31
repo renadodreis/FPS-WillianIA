@@ -149,9 +149,9 @@ function criarOlhos({ THREE, scene, pista, heightAt }) {
 }
 
 /* ---------------- letreiros ---------------- */
-const ATLAS = { L: 1024, A: 1024 };
+export const ATLAS = { L: 1024, A: 1024 };
 /* cada letreiro: retângulo no atlas (px) e como se pinta */
-const PINTURA = (() => {
+export const PINTURA = (() => {
   const nome = (txt, fundo, cor, x, y, w, h, fonte) => ({ x, y, w, h, pinta(c) {
     c.fillStyle = fundo; c.fillRect(x, y, w, h); c.fillStyle = cor; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = `bold ${fonte}px "Arial Narrow", Arial, sans-serif`; c.fillText(txt, x + w / 2, y + h / 2 + fonte * 0.04, w - 16); } });
@@ -186,6 +186,7 @@ const PINTURA = (() => {
       [['142,07', '#ffb347', 17], ['24,12', '#ffb347', 15], ['5,89', '#8fd8a0', 12]].forEach(([t, cor, f], i) => { c.fillStyle = cor; c.font = `bold ${f}px "Courier New", monospace`; c.fillText(t, 301, [541, 560, 576][i]); }); } },
     'P_POSTO': aviso('POSTO', '130 m', 0, 590), 'P_LANCHONETE': aviso('LANCHONETE', '130 m', 258, 590), 'P_OFICINA': aviso('OFICINA', '130 m', 516, 590),
     'P_MIRANTE': aviso('MIRANTE', '130 m', 0, 700), 'CIDADE': aviso('CENTRO', 'acesso à cidade', 258, 700),
+    'P_LANCHONETE_100': aviso('LANCHONETE', '100 m', 670, 340), 'P_CASAS': aviso('CASAS', 'cama a 130 m', 766, 700), 'P_CELEIRO': aviso('CELEIRO', 'frete a 130 m', 590, 812),
     'CURVA_D': losango(1, 0, 812), 'CURVA_E': losango(-1, 130, 812), 'SETA_D': seta(1, 260, 812), 'SETA_E': seta(-1, 358, 812),
     'V80': { x: 456, y: 812, w: 128, h: 128, pinta(c) { c.fillStyle = '#5c6063'; c.fillRect(456, 812, 128, 128); c.fillStyle = '#c22a22'; c.beginPath(); c.arc(520, 876, 62, 0, 7); c.fill(); c.fillStyle = '#f2f4ee'; c.beginPath(); c.arc(520, 876, 49, 0, 7); c.fill(); c.fillStyle = '#17181a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 58px Arial, sans-serif'; c.fillText('80', 520, 880); } },
     BRANCO: { x: 700, y: 700, w: 60, h: 60, pinta(c) { c.fillStyle = '#ffffff'; c.fillRect(700, 700, 60, 60); } },

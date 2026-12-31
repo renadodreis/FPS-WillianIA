@@ -584,9 +584,12 @@ export function moveisDaPista(E, heightAt) {
     }
   }
   const aviso = (s, lado, texto) => placa(s, lado, texto, 2.6, 1.1, 2.6);
-  for (const q of E.paradas) if (q.tipo === 'posto' || q.tipo === 'lanchonete' || q.tipo === 'mirante' || q.tipo === 'oficina') {
-    const t = q.tipo.toUpperCase();
-    aviso(q.s - 130, 7.4, 'P_' + t); aviso(q.s + 130, -7.4, 'P_' + t);
+  for (const q of E.paradas) {                 // todas servem para alguma coisa, e quem passa de carro só sabe pela placa
+    for (const mao of [1, -1]) {
+      /* na ponte a beira da pista é o rio, 8 m abaixo: lá a placa vem para mais perto, em terra, e diz 100 m */
+      const p = E.pontoEm(q.s - 130 * mao, E.circuito), x = p.x - p.tz * 7.4 * mao, z = p.z + p.tx * 7.4 * mao, vao = E.em(x, z).y - heightAt(x, z) > 1;
+      aviso(q.s - (vao ? 100 : 130) * mao, 7.4 * mao, 'P_' + q.tipo.toUpperCase() + (vao ? '_100' : ''));
+    }
   }
   for (const r of E.ramais) { const f = r.pontos[r.pontos.length - 1], s = E.em(f.x, f.z).s; aviso(s - 60, 7.4, 'CIDADE'); aviso(s + 60, -7.4, 'CIDADE'); }
   for (const s of [300, 1000, 2520, 3200]) { placa(s, 6.9, 'V80', 0.8, 0.8, 2); placa(s + 40, -6.9, 'V80', 0.8, 0.8, 2); }

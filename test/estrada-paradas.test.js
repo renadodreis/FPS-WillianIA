@@ -86,6 +86,28 @@ describe('Paradas e móveis da estrada', () => {
     assert.deepEqual(soltas, []);
   });
 
+  it('toda parada é anunciada nos dois sentidos, à distância que a placa diz, na altura de quem passa e sem nada na frente', async () => {
+    const { PINTURA, ATLAS } = await import('../js/estradadesenho.js'), noVao = p => p.x > E.ponte.x0 && p.x < E.ponte.x1 && Math.abs(p.z - E.ponte.z) < 1;
+    const pista = p => (noVao(p) ? E.ponte.y : T.heightAt(p.x, p.z));
+    assert.equal(E.paradas.length, 7);
+    for (const q of E.paradas) for (const mao of [1, -1]) {
+      const nome = 'P_' + q.tipo.toUpperCase(), quem = `${nome} para quem ${mao > 0 ? 'vai' : 'volta'}`, achadas = [];
+      for (const [d, t] of [[130, nome], [100, nome + '_100']]) { const p = E.pontoEm(q.s - d * mao, E.circuito); for (const l of moveis.letreiros) if (l.texto === t && Math.hypot(l.x - p.x, l.z - p.z) < 9 && (l.nx * p.tx + l.nz * p.tz) * mao < -0.99) achadas.push([l, p, q.s - d * mao]); }
+      assert.equal(achadas.length, 1, `${quem}: ${achadas.length} placas`);
+      const [l, p, s] = achadas[0], alto = l.y - pista(p); assert.ok(PINTURA[l.texto], `${quem}: sem pintura`);
+      assert.ok(alto > 1.5 && alto < 4, `${quem}: a placa está a ${alto.toFixed(1)} m da altura da pista`);
+      let tapada = 0; const D = []; for (let d = 10; d <= 60; d += 5) D.push(d);
+      for (const d of D) { const v = E.pontoEm(s - d * mao, E.circuito), olho = { x: v.x, y: pista(v) + 1.6, z: v.z }, ate = { x: l.x + l.nx * 0.3, y: l.y, z: l.z + l.nz * 0.3 }; if (consultaP.segmentoBloqueado(olho, ate) || consultaO.segmentoBloqueado(olho, ate)) tapada++; }
+      assert.ok(tapada <= 2, `${quem}: tapada em ${tapada} de ${D.length} distâncias`);   // um poste passa na frente por um instante
+    }
+    /* no atlas ninguém pinta por cima de ninguém */
+    const cel = Object.entries(PINTURA);
+    for (const [i, [a, p]] of cel.entries()) {
+      assert.ok(p.x >= 0 && p.y >= 0 && p.x + p.w <= ATLAS.L && p.y + p.h <= ATLAS.A, `${a} sai do atlas`);
+      for (const [b, o] of cel.slice(i + 1)) assert.ok(p.x + p.w <= o.x || o.x + o.w <= p.x || p.y + p.h <= o.y || o.y + o.h <= p.y, `${a} por cima de ${b}`);
+    }
+  });
+
   it('telhado, guarda-corpo, placa e poste seguram a bala; por baixo do guarda-corpo ela passa', () => {
     // `soDesenho` é enfeite rente: a bala para no que está logo atrás dele, a até 12 cm (a regra das chapas, acima)
     const malhas = [...D.paradasDe(E, T.heightAt).malhas, ...moveis.malhas];
