@@ -219,7 +219,7 @@ const vegetacaoNaClareira = pagina => pagina.play(() => {
          ACIDENTE, não por mérito: sempre voaram sobre o castelo; fundi-las
          numa InstancedMesh só as tornou visíveis para esta varredura.
          Lista fechada e por NOME, a mesma convenção de 'rainFx'/'snowFx' em
-         js/env.js e de 'borboletas' em test/butterfly-drawcalls.test.js —
+         js/env.js e de 'borboletas' em test/fusao-bichos/borboletas.js —
          InstancedMesh nova e anônima continua sendo cobrada.
          Os bandos de PÁSSAROS circulam a 26–46 m do chão em volta de três
          pontos do mapa: na semente 123456 um deles passa por cima do castelo. */

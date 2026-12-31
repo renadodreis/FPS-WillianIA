@@ -33,10 +33,8 @@
    da fusão existir.
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness');
-const { contarSorteio } = require('./helpers/sorteio');
 
 /* paleta de js/amb.js:11, na ordem — a borboleta i usa bColors[i % 5] */
 const PALETA = [0xffd24d, 0xff8ac2, 0x9ad9ff, 0xfff3c4, 0xcf9aff];
@@ -78,11 +76,11 @@ const SORTEIOS = 1019;
    pelo nome. As duas regras convivem, então o mesmo teste roda em HEAD e depois
    da fusão sem ganhar folga nenhuma. */
 
-describe('Borboletas — asas fundidas sem mudar o que aparece',
-  { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/fusao-bichos.test.js (`ctx.h`, com o contarSorteio desde o boot). */
+module.exports = ctx => describe('Borboletas — asas fundidas sem mudar o que aparece', () => {
     let h, perfil, batida, sorteio;
     before(async () => {
-      h = await bootGame({ port: 3252, initScripts: [contarSorteio] });
+      h = ctx.h;
 
       perfil = await h.play((paleta, nAsas) => {
         const MP = window.QA.MP, G = window.QA.G;
@@ -224,7 +222,6 @@ describe('Borboletas — asas fundidas sem mudar o que aparece',
 
       sorteio = await h.play(() => window.__sorteio);
     });
-    after(async () => { if (h) await h.close(); });
 
     it('1) as asas custam no máximo 2 draw calls com TODAS visíveis', () => {
       assert.ok(perfil.calls <= TETO_DRAW,

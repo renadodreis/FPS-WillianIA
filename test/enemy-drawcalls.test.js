@@ -28,14 +28,14 @@ const { LER_PECAS } = require('./helpers/pecas');
    RECAPTURADO em 2026-09-28: as construções passaram a sortear num PRNG
    próprio (js/paredes.js) e o stream seedado depois delas encurtou 5.923
    sorteios na seed 424242 — tudo aqui é a jusante. Os valores novos batem,
-   campo a campo, com os que test/animal-drawcalls.test.js e
+   campo a campo, com os que test/fusao-bichos/animais.js e
    test/carregamento-determinismo.test.js colheram por conta própria. Os
    anteriores estão no histórico deste arquivo.
    RECAPTURADO de novo em 2026-09-28: árvores, pedras e cactos passaram a
    sortear num PRNG próprio (js/obstaculos.js) para os bots os enxergarem
    (B7), e o stream seedado depois da vegetação encurtou 7.756 sorteios na
    seed 424242 — tudo aqui é a jusante. De novo, `casas` e `animais` batem com
-   os que carregamento-determinismo e animal-drawcalls colheram por conta
+   os que carregamento-determinismo e fusao-bichos/animais colheram por conta
    própria (três boots independentes).
    RECAPTURADO em 2026-12-24: a estrada em volta do mapa mudou o chão, e com
    ele quantas vezes cada lugar é recusado. Os mesmos números saem da árvore SEM

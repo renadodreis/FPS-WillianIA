@@ -110,7 +110,7 @@ export function createAnimals(deps) {
        laço): tirar um mudaria o consumo do `Math.random` seedado, que é contrato.
        O corpo tem que estar na origem e em repouso aqui, que é onde o
        esqueleto tira as inversas.
-       boundsFactor medido, não chutado (test/animal-drawcalls.test.js varre a
+       boundsFactor medido, não chutado (test/fusao-bichos/animais.js varre a
        pose que o update produz: pata a 1,35 rad do corpo — a abertura mais o nariz
        dele na ladeira mais íngreme, que ela desconta para ficar de prumo —, esticada
        a 128 %, de lado, e a cabeça virada e baixa de pastar): a pata esticada quase

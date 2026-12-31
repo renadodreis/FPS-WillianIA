@@ -32,11 +32,9 @@
    da seed mudou, validados contra aqueles (ver o comentário do OURO).
    ================================================================ */
 'use strict';
-const { describe, it, before, after } = require('node:test');
+const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
-const { CHROME, bootGame } = require('./helpers/harness');
-const { LER_PECAS } = require('./helpers/pecas');
-const { contarSorteio } = require('./helpers/sorteio');
+const { LER_PECAS } = require('../helpers/pecas');
 
 /* A pose dos DOURADOS: o balanço antigo das pernas (|sw| <= 0,55 em rotation.x,
    legs[0]=legs[3]=sw, legs[1]=legs[2]=-sw), que é a pose em que eles foram colhidos
@@ -192,11 +190,11 @@ const esperado = (i, a, ler) => (OURO[i].predador ? ler(OURO[i]) : previsto(a.si
    do `noSeed` são 4 a mais: é a fusão que este número vigia. */
 const SORTEIOS = 1591;
 
-describe('Animais — corpo fundido sem mudar o que aparece',
-  { skip: !CHROME && 'Chrome não encontrado' }, () => {
+/* A subida é a de test/fusao-bichos.test.js (`ctx.h`, com o contarSorteio desde o boot). */
+module.exports = ctx => describe('Animais — corpo fundido sem mudar o que aparece', () => {
     let h, r;
     before(async () => {
-      h = await bootGame({ port: 3249, protocolTimeout: 600000, initScripts: [contarSorteio] });
+      h = ctx.h;
       r = await h.play((SW, LER, FAIXA) => {
         const { PERNA_MAX, TOMBO_MAX, ESTICA, CABECA } = FAIXA;
         const G = window.__game, MP = window.__MP, THREE = MP.THREE, R = MP.renderer;
@@ -363,7 +361,6 @@ describe('Animais — corpo fundido sem mudar o que aparece',
         return { sorteio: window.__sorteio, perfis };
       }, SW, LER_PECAS, { PERNA_MAX, TOMBO_MAX, ESTICA, CABECA });
     });
-    after(async () => { if (h) await h.close(); });
 
     it('dado cada animal no frame, então gasta draw calls dentro do orçamento', () => {
       const p = r.perfis;
@@ -463,34 +460,3 @@ describe('Animais — corpo fundido sem mudar o que aparece',
       assert.ok(new Set(r.perfis.slice(0, 8).map(a => a.size)).size >= 6, 'os cervos têm tamanhos diferentes');
     });
   });
-
-describe('Animais — tiro depois da fusão', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  let h;
-  before(async () => { h = await bootGame({ port: 3250, protocolTimeout: 600000 }); });
-  after(async () => { if (h) await h.close(); });
-
-  it('dado um tiro mirado na esfera da cabeça, então o animal toma dano', async () => {
-    const r = await h.play(() => {
-      const QA = window.QA, G = QA.G, MP = QA.MP;
-      QA.reset(30, 30);
-      // esqueletos e demais alvos fora do caminho do raio
-      for (const sk of G.Skeletons.list) { sk.alive = false; sk.group.visible = false; }
-      for (const a of G.Animals.list) { a.alive = false; a.enabled = false; }
-      const alvo = G.Animals.list.find(a => a.predator);
-      alvo.alive = true; alvo.enabled = true; alvo.group.visible = true;
-      alvo.hp = 70;
-      const P = MP.player.pos;
-      alvo.group.position.set(P.x, MP.groundAt(P.x, P.z + 8, 999), P.z + 8);
-      alvo.yaw = Math.PI; alvo.group.rotation.y = alvo.yaw - Math.PI / 2;
-      const cabeca = alvo.hitSpheres().find(s => s.part === 'head');
-      const antes = alvo.hp;
-      QA.aimAt(cabeca.c.x, cabeca.c.y, cabeca.c.z);
-      G.mouse.clicked = true; G.mouse.shooting = true;
-      QA.tick(2);
-      G.mouse.clicked = false; G.mouse.shooting = false;
-      return { antes, depois: alvo.hp };
-    });
-    assert.ok(r.depois < r.antes,
-      `tiro mirado na esfera da cabeça não tirou vida (${r.antes} -> ${r.depois})`);
-  });
-});
