@@ -1,10 +1,10 @@
 /* Worker do minimapa (PARALELISMO): recebe um Float32Array compacto de posições
    e desenha o radar num OffscreenCanvas — fora da thread principal do jogo.
-   Layout do buffer: [yaw, px, pz, carX, carZ,
+   Layout do buffer: [yaw, px, pz, carX, carZ, alcance em metros,
      nPickups, (x,z,cor)*n, nInimigos, (x,z,hot)*n, nBosses, (x,z,alien)*n] */
 'use strict';
 const TAU = Math.PI * 2;
-const S = 168, C = S / 2, RANGE = 95;
+const S = 168, C = S / 2;
 let ctx = null, sites = [], vias = [];
 
 onmessage = (ev) => {
@@ -17,7 +17,7 @@ onmessage = (ev) => {
   if (!ctx || d.type !== 'draw') return;
   const b = d.b;
   let i = 0;
-  const yaw = b[i++], px = b[i++], pz = b[i++], carX = b[i++], carZ = b[i++];
+  const yaw = b[i++], px = b[i++], pz = b[i++], carX = b[i++], carZ = b[i++], RANGE = b[i++];
   ctx.clearRect(0, 0, S, S);
   ctx.save();
   ctx.translate(C, C);

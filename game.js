@@ -72,6 +72,7 @@ import { createAnimals } from './js/animals.js';
 import { criarBuzina } from './js/buzina.js';
 import { criarTransito } from './js/transito.js';
 import { criarRacha } from './js/racha.js';
+import { criarMapaDaPista, naBorda } from './js/mapadapista.js';
 import { criarGuincho } from './js/guincho.js';
 import { criarLampadasVivas } from './js/luzassada.js';
 import { createNight } from './js/night.js';
@@ -4634,7 +4635,18 @@ const Avisos = criarAvisos({ agora: () => performance.now(), emissao: () => XRHu
 /* ================== minimapa / radar (canvas 2D) ================== */
 const _eulerMapa = new THREE.Euler(0, 0, 0, 'YXZ');
 const MiniMap = (() => {
-  const S = 168, C = S / 2, RANGE = 95;
+  const S = 168, C = S / 2;
+  /* quanto o radar alcança: 95 m a pé, mais ao volante e voando (js/mapadapista.js) */
+  const Pista = criarMapaDaPista({ paradas: Estrada ? Estrada.paradas : [], motorizado: () => state.driving || state.flying, solo: () => !window.__BR_active });
+  let RANGE = Pista.alcance;
+  const _carro = {};
+  /* o quadrado azul. Longe, no solo, ele fica na borda, do lado em que o carro ficou; destruído, não aparece */
+  function carroNoMapa() {
+    const g = Car.group.position;
+    if (Car.atual && Car.atual.semMotor) { _carro.x = _carro.z = 1e6; return _carro; }
+    naBorda(g.x - player.pos.x, g.z - player.pos.z, RANGE, window.__BR_active ? Infinity : 0.9, _carro);
+    _carro.x += player.pos.x; _carro.z += player.pos.z; return _carro;
+  }
   const S_XR = 256;   // o mapa do pulso é lido a ~35 cm; 168 px ficaria serrilhado
   const VIAS = eixosParaMapa(Estrada);   // a estrada, no mapa da tela e no do pulso
   const cv = ui.minimap;
@@ -4672,10 +4684,10 @@ const MiniMap = (() => {
     const picks = Pickups.actives();
     const ens = Enemies.list.filter(e => e.alive && !e.semPonto);
     const bs = Bosses.filter(b => b.alive);
-    const buf = new Float32Array(6 + picks.length * 3 + 1 + ens.length * 3 + 1 + bs.length * 3);
+    const buf = new Float32Array(7 + picks.length * 3 + 1 + ens.length * 3 + 1 + bs.length * 3);
     let i = 0;
     buf[i++] = ultimoYaw; buf[i++] = player.pos.x; buf[i++] = player.pos.z;
-    buf[i++] = Car.group.position.x; buf[i++] = Car.group.position.z;
+    const carro = carroNoMapa(); buf[i++] = carro.x; buf[i++] = carro.z; buf[i++] = RANGE;
     buf[i++] = picks.length;
     for (const p of picks) { buf[i++] = p.root.position.x; buf[i++] = p.root.position.z; buf[i++] = COR_DO_TIPO[p.type]; }
     buf[i++] = ens.length;
@@ -4697,7 +4709,8 @@ const MiniMap = (() => {
      resultado é idêntico ao de antes (a câmera é filha da cena). A ordem
      'YXZ' também importa: com 'XYZ' e a cabeça inclinada, `_euler.y` não é o
      yaw. */
-  function draw() {
+  function draw(dt) {
+    RANGE = Pista.passo(dt);
     _eulerMapa.setFromQuaternion(vistaMundo(), 'YXZ');
     ultimoYaw = _eulerMapa.y;
     if (worker) { const b = pack(); worker.postMessage({ type: 'draw', b }, [b.buffer]); }
@@ -4745,7 +4758,7 @@ const MiniMap = (() => {
     ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('N', 0, -C + 14);
     {
-      const [x, y] = put(Car.group.position.x, Car.group.position.z);
+      const c = carroNoMapa(), [x, y] = put(c.x, c.z);
       if (x * x + y * y < C * C * 0.92) { ctx.fillStyle = '#4dd8ff'; ctx.fillRect(x - 3.5, y - 3.5, 7, 7); }
     }
     ctx.fillStyle = 'rgba(225,225,225,0.45)';
@@ -4796,6 +4809,7 @@ const MiniMap = (() => {
     S_XR,
     get versao() { return versao; },
     get ultimoYaw() { return ultimoYaw; },
+    Pista, get alcance() { return RANGE; },
   };
 })();
 
@@ -4823,12 +4837,12 @@ const ToysRadar = (() => {
     if (limpar) ctx.clearRect(0, 0, Spx, Spx);
     if (!MapToys) return;
     ctx.save(); ctx.scale(k, k); ctx.translate(C, C); ctx.rotate(MiniMap.ultimoYaw);
-    const maxR = C * 0.8;
+    const maxR = C * 0.8, R = MiniMap.alcance;
     // atrações + POIs do mundo (entradas dos térreos ocos, segredos): mesma
     // regra de clamp na borda, senão POI fora do alcance de 95 m some
     const pois = MapToys.landmarks.concat(Structures.poiMarks, Secrets ? Secrets.marks : []);
     for (const l of pois) {
-      let x = (l.x - player.pos.x) / 95 * C, y = (l.z - player.pos.z) / 95 * C;
+      let x = (l.x - player.pos.x) / R * C, y = (l.z - player.pos.z) / R * C;
       const d = Math.hypot(x, y);
       const far = d > maxR;
       if (far) { x *= maxR / d; y *= maxR / d; }
@@ -4836,14 +4850,15 @@ const ToysRadar = (() => {
       ctx.beginPath(); ctx.arc(x, y, far ? 2.6 : 3.8, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 1; ctx.stroke();
     }
+    MiniMap.Pista.pintar(ctx, C, player.pos, MiniMap.ultimoYaw);
     let noLosango = false;
     for (const b of Bosses) if (b.alive && b.pos() === alvoMissao) noLosango = true;
-    if (alvoMissao) pintarEstrela(ctx, C, 95, player.pos, alvoMissao, MiniMap.ultimoYaw, noLosango);
-    if (Oficina) Oficina.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
-    if (Luneta) Luneta.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
-    if (Frete) Frete.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
-    if (Racha) Racha.pintar(ctx, C, 95, player.pos, MiniMap.ultimoYaw);
-    if (Eventos) Eventos.pintar(ctx, C, 95, MiniMap.ultimoYaw, performance.now() / 1000);
+    if (alvoMissao) pintarEstrela(ctx, C, R, player.pos, alvoMissao, MiniMap.ultimoYaw, noLosango);
+    if (Oficina) Oficina.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
+    if (Luneta) Luneta.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
+    if (Frete) Frete.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
+    if (Racha) Racha.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
+    if (Eventos) Eventos.pintar(ctx, C, R, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
   }
   return { draw };
@@ -5559,7 +5574,7 @@ function tick(forceDt) {
   if (treeAcc > 0.45) { treeAcc = 0; rebucketTrees(player.pos.x, player.pos.z); }
 
   miniAcc += dt; // PERF: radar a 15 Hz basta (era todo frame)
-  if (miniAcc > 1 / 15) { miniAcc = 0; MiniMap.draw(); ToysRadar.draw(); }
+  if (miniAcc > 1 / 15) { MiniMap.draw(miniAcc); miniAcc = 0; ToysRadar.draw(); }
 
   /* render */
   if (sky.material.uniforms.time) sky.material.uniforms.time.value = t; // nuvens andando
