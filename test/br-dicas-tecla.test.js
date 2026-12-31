@@ -82,10 +82,13 @@ describe('dica da partida com a tecla do jogador', { skip: pular, timeout: 20000
 
   it('o aviso do veículo diz a tecla escolhida, ela entra, e a troca feita ali aparece sem sair do lugar', async () => {
     await h.play(() => { const P = window.__game.player, v = window.__game.Car.vehicles[0].group.position; P.pos.set(v.x + 3, window.__MP.groundAt(v.x + 3, v.z, v.y + 1.5), v.z); P.vel.set(0, 0, 0); });
+    const saltou = Date.now();
     const aviso = async re => { let t = ''; for (const fim = Date.now() + 5000; Date.now() < fim; await dorme(60)) { t = await h.play(() => { const p = document.getElementById('prompt'); return p.style.opacity === '1' ? p.innerText.replace(/\s+/g, ' ') : ''; }); if (re.test(t)) return; } assert.fail(`esperava ${re} no aviso; está "${t}"`); };
     await aviso(/^B ENTRAR — /);
     await h.play(() => localStorage.setItem('callofai_keys', JSON.stringify({ use: 'KeyU' }))); await aviso(/^U ENTRAR — /);
     await h.play(m => localStorage.setItem('callofai_keys', JSON.stringify(m)), MAPA); await aviso(/^B ENTRAR — /);
+    /* quem chegou num salto tem a posição recusada por 1 s (RECUSA_ANCORA_MS, server.js), e até lá o servidor nega o carro, com razão */
+    await dorme(Math.max(0, 1600 - (Date.now() - saltou)));
     await h.page.keyboard.press('b', { delay: 60 });
     await h.page.waitForFunction('window.__game.state.driving === true', { timeout: 6000 });
   });

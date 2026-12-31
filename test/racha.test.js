@@ -125,12 +125,13 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
 
   /* no headset, ao volante, não há placar: a troca de lugar tem de ser dita */
   it('quando um passa o outro, o jogo diz', async () => {
-    const lidera = () => h.page.waitForFunction(() => { const e = document.getElementById('centerMsg'); return +e.style.opacity > 0.5 && /passou à frente/.test(e.textContent) && e.textContent; }, { timeout: 15000 })
-      .then(x => x.jsonValue(), () => 'nada');
+    /* o aviso anterior ainda pode estar na tela: espera a frase, e não a primeira que aparecer */
+    const lidera = quem => h.page.waitForFunction(f => { const e = document.getElementById('centerMsg'); return +e.style.opacity > 0.5 && e.textContent.includes(f) && e.textContent; }, { timeout: 15000 }, `${quem} passou à frente`)
+      .then(x => x.jsonValue(), async () => `a tela diz "${await h.page.evaluate(() => document.getElementById('centerMsg').textContent)}"`);
     /* anda a `kmh` até ficar `m` à frente, e pelo menos `n` quadros: entre dois avisos passam 4 s */
     const passa = (kmh, m, n = 0) => h.play((kmh, m, n) => { const v = () => D.Ra.faltam[1] - D.Ra.faltam[0]; for (let i = 0; i < 1500 && (i < n || v() * Math.sign(m) < Math.abs(m)); i++) D.guia(kmh, 6.4); return [v(), D.Ra.faltam[0], D.Ra.fase]; }, kmh, m, n);
     assert.ok(await h.play(() => D.por(2600, -1) && D.chama() && D.buzina()), 'cenário: não valeu');
-    const a = await passa(118, 0, 130), b = await passa(45, -5.5), ele = await lidera(), c = await passa(118, 5.5), eu = await lidera(), tudo = JSON.stringify({ a, b, ele, c, eu });
+    const a = await passa(118, 0, 130), b = await passa(45, -5.5), ele = await lidera('Ele'), c = await passa(118, 5.5), eu = await lidera('Você'), tudo = JSON.stringify({ a, b, ele, c, eu });
     assert.ok(b[0] <= -5.5 && c[0] >= 5.5 && c[1] > 330 && c[2] === 'corre', `cenário: ${tudo}`);
     assert.equal(ele, 'Ele passou à frente', tudo); assert.equal(eu, 'Você passou à frente', tudo);
     assert.ok(await h.play(() => { const t = D.ate('', 90, 118, 6.4); D.solta(); window.QA.tick(20); return t; }) > 0, 'a corrida não acabou');
