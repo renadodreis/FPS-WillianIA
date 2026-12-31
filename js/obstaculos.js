@@ -27,7 +27,7 @@
        (flores, pickups, inimigos, bichos, noite, alien…) também mudou uma
        vez. Terreno, grama, construções e baús não mudaram (nascem antes ou
        têm sorteio próprio) — prova no relatório da entrega e em
-       test/obstaculos-paridade.test.js;
+       test/paridade-semente/obstaculos-paridade.js;
      • os POIs já tinham sorteio próprio (0xBEEF) e continuam no MESMO
        lugar; o que muda é que a planta deles sai daqui, síncrona, e as
        árvores passam a evitá-los ao nascer (antes nasciam dentro, eram
@@ -37,7 +37,7 @@
    ── Contrato ─────────────────────────────────────────────────────
    `construirObstaculos` devolve `solidos` — a lista {x, z, r, category,
    sourceId} que o cliente registra com `addObstacle` — e o que cada família
-   precisa para ser desenhada. test/obstaculos-paridade.test.js sobe o jogo
+   precisa para ser desenhada. test/paridade-semente/obstaculos-paridade.js sobe o jogo
    real e compara a grade do `obstaclesNear` com o Node, obstáculo a
    obstáculo (1e-6). As medidas dos GLBs dos POIs (PROPS) são ESPELHO: o
    cliente usa a medida real para o colisor, então se o GLB mudar a

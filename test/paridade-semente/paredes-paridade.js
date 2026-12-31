@@ -28,30 +28,19 @@
    createStructures (noSeed); da primeira à última troca o contador não
    pode andar.
 
-   Portas 4060–4066 (faixa desta frente).
+   A subida é dividida com os obstáculos (test/paridade-semente.test.js): uma
+   página por semente, as paredes lidas primeiro, como sempre foram.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const url = require('node:url');
-const { CHROME, bootGame } = require('./helpers/harness.js');
-const Bots = require('../scripts/bots.js');
+const { bootGame } = require('../helpers/harness.js');
+const Bots = require('../../scripts/bots.js');
 
 const TOL = 1e-6;
 const CHAVES = ['x0', 'x1', 'y0', 'y1', 'z0', 'z1'];
-// semente, porta, query, armadilha com pilha. 138/150 são as da varredura de
-// 500 sementes que achou base invadindo a órbita do Golem
-// (test/castle-layout.test.js).
-const CASOS = [
-  ['424242', 4060, '', true],
-  ['1', 4061, '', false],
-  ['138', 4062, '', false],
-  ['150', 4063, '', false],
-  ['987654', 4064, '', false],
-  // celular: o preset móvel não pode encostar no mundo sólido
-  ['424242', 4065, '?mobile=1', false],
-];
 
 /* Instalada antes de qualquer script da página. O game.js troca o
    Math.random pelo mulberry32 seedado logo que o `init` chega; a
@@ -151,14 +140,13 @@ function lerDoJogo() {
     })(),
   };
 }
-let mundoControle = null;   // semente 424242 no desktop, SEM consumidor (preenchido abaixo)
 
 const simples = w => ({ x0: w.x0, x1: w.x1, y0: w.y0, y1: w.y1, z0: w.z0, z1: w.z1,
   city: !!w.city, noCollide: !!w.noCollide, castle: !!w.castle });
 
 let P = null;
 async function paredesMod() {
-  if (!P) P = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'paredes.js')).href);
+  if (!P) P = await import(url.pathToFileURL(path.join(__dirname, '..', '..', 'js', 'paredes.js')).href);
   return P;
 }
 
@@ -174,8 +162,8 @@ async function doNode(semente, { consumoExtra = 0 } = {}) {
   const mundo = Par.construirMundoSolido({ worldSeed: semente, heightAt: t.heightAt, slopeAt: t.slopeAt,
     WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, rng });
   /* e o painel do campo de tiro, que as atrações empurram no fim do boot */
-  const Ob = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'obstaculos.js')).href);
-  const Toys = await import(url.pathToFileURL(path.join(__dirname, '..', 'js', 'maptoys-core.js')).href);
+  const Ob = await import(url.pathToFileURL(path.join(__dirname, '..', '..', 'js', 'obstaculos.js')).href);
+  const Toys = await import(url.pathToFileURL(path.join(__dirname, '..', '..', 'js', 'maptoys-core.js')).href);
   const atracoes = Ob.atracoesDaSemente({ worldSeed: semente, heightAt: t.heightAt, slopeAt: t.slopeAt, biomeAt: t.biomeAt,
     WATER_LEVEL: t.WATER_LEVEL, CITY: t.CITY, sitios: mundo.plano.sites });
   const extras = Toys.paredesDasAtracoes(atracoes, t.heightAt);
@@ -217,61 +205,52 @@ const laudo = r => `${r.diferentes} de ${Math.max(r.nJogo, r.nNode)} caixas dife
     `${r.primeira.desvio === Infinity ? '∞ (falta caixa)' : r.primeira.desvio.toFixed(4) + ' m'}` +
     `${r.primeira.marca ? ' + marcas diferentes' : ''} — jogo ${JSON.stringify(r.primeira.jogo)} × node ${JSON.stringify(r.primeira.node)}` : '');
 
-describe('paredes: cliente (jogo real) × Node (caminho dos bots)', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  for (const [semente, porta, query, pilha] of CASOS) {
-    describe(`semente ${semente}${query ? ' ' + query : ''}`, () => {
-      let h, jogo, node;
-      before(async () => {
-        h = await bootGame({ port: porta, worldSeed: semente, autoStart: false, query, initScripts: [armadilha(pilha)] });
-        jogo = await h.play(lerDoJogo);
-        node = await doNode(semente);
-        if (semente === '424242' && !query) mundoControle = jogo.mundo;
-      });
-      after(async () => { if (h) await h.close(); });
+/* os casos de UMA semente: `d.paredes` = { jogo, node }; `d.pilha`: a armadilha olhou a pilha */
+const casos = d => {
+  let jogo, node, pilha, semente;
+  before(() => { ({ jogo, node } = d.paredes); ({ pilha, semente } = d); });
 
-      it('o cliente recebeu a semente pedida (a comparação é da semente certa)', () => {
-        assert.equal(String(jogo.semente >>> 0), semente);
-      });
+  it('o cliente recebeu a semente pedida (a comparação é da semente certa)', () => {
+    assert.equal(String(jogo.semente >>> 0), semente);
+  });
 
-      it('Structures.walls == construtor puro no Node: contagem, ordem, caixas a 1e-6 e marcas', () => {
-        const r = comparar(jogo.paredes, node.paredes, node.origens);
-        assert.ok(node.paredes.length > 250, `pré-condição: o Node montou só ${node.paredes.length} paredes`);
-        assert.equal(r.diferentes, 0, laudo(r));
-      });
+  it('Structures.walls == construtor puro no Node: contagem, ordem, caixas a 1e-6 e marcas', () => {
+    const r = comparar(jogo.paredes, node.paredes, node.origens);
+    assert.ok(node.paredes.length > 250, `pré-condição: o Node montou só ${node.paredes.length} paredes`);
+    assert.equal(r.diferentes, 0, laudo(r));
+  });
 
-      it('escombros da cidade destruída (Structures.ruinWalls) == Node', () => {
-        const r = comparar(jogo.escombros, node.escombros);
-        assert.equal(r.nNode, 7, 'pré-condição: 6 stubs + toco da torre');
-        assert.equal(r.diferentes, 0, laudo(r));
-      });
+  it('escombros da cidade destruída (Structures.ruinWalls) == Node', () => {
+    const r = comparar(jogo.escombros, node.escombros);
+    assert.equal(r.nNode, 7, 'pré-condição: 6 stubs + toco da torre');
+    assert.equal(r.diferentes, 0, laudo(r));
+  });
 
-      it('createStructures consome ZERO do Math.random seedado', () => {
-        assert.ok(Array.isArray(jogo.trocas), 'a armadilha do Math.random não foi instalada');
-        assert.ok(jogo.semeadas > 1e5, `pré-condição: o stream seedado quase não rodou (${jogo.semeadas})`);
-        assert.ok(jogo.trocas.length >= 2, 'createStructures não trocou o Math.random nenhuma vez (noSeed sumiu?)');
-        const ini = jogo.trocas[0], fim = jogo.trocas[jogo.trocas.length - 1];
-        // o embrulho de FORA: sem ele as trocas de dentro (castelo) ainda
-        // aparecem, e entre elas o contador pode não andar por acaso
-        assert.ok(ini.externa && !ini.volta,
-          'a primeira troca não é o noSeed que embrulha createStructures inteiro: ' + JSON.stringify(ini));
-        assert.ok(fim.externa && fim.volta,
-          'a última troca não devolve o stream no fim de createStructures: ' + JSON.stringify(fim));
-        assert.equal(fim.i - ini.i, 0,
-          `createStructures consumiu ${fim.i - ini.i} sorteios do stream seedado ` +
-          `(índices ${ini.i} → ${fim.i}); tudo que é gerado depois se desloca por construção`);
-        if (pilha)
-          assert.equal(jogo.deEstruturas, 0,
-            `${jogo.deEstruturas} chamadas ao stream seedado têm js/structures.js ou js/paredes.js na pilha`);
-      });
-    });
-  }
-});
+  it('createStructures consome ZERO do Math.random seedado', () => {
+    assert.ok(Array.isArray(jogo.trocas), 'a armadilha do Math.random não foi instalada');
+    assert.ok(jogo.semeadas > 1e5, `pré-condição: o stream seedado quase não rodou (${jogo.semeadas})`);
+    assert.ok(jogo.trocas.length >= 2, 'createStructures não trocou o Math.random nenhuma vez (noSeed sumiu?)');
+    const ini = jogo.trocas[0], fim = jogo.trocas[jogo.trocas.length - 1];
+    // o embrulho de FORA: sem ele as trocas de dentro (castelo) ainda
+    // aparecem, e entre elas o contador pode não andar por acaso
+    assert.ok(ini.externa && !ini.volta,
+      'a primeira troca não é o noSeed que embrulha createStructures inteiro: ' + JSON.stringify(ini));
+    assert.ok(fim.externa && fim.volta,
+      'a última troca não devolve o stream no fim de createStructures: ' + JSON.stringify(fim));
+    assert.equal(fim.i - ini.i, 0,
+      `createStructures consumiu ${fim.i - ini.i} sorteios do stream seedado ` +
+      `(índices ${ini.i} → ${fim.i}); tudo que é gerado depois se desloca por construção`);
+    if (pilha)
+      assert.equal(jogo.deEstruturas, 0,
+        `${jogo.deEstruturas} chamadas ao stream seedado têm js/structures.js ou js/paredes.js na pilha`);
+  });
+};
 
-describe('paredes: consumidor assíncrono no boot não move os prédios', { skip: !CHROME && 'Chrome não encontrado' }, () => {
+const consumidor = (porta, controle) => describe('paredes: consumidor assíncrono no boot não move os prédios', () => {
   const N = 7;
   let h, jogo, node;
   before(async () => {
-    h = await bootGame({ port: 4066, worldSeed: '424242', autoStart: false,
+    h = await bootGame({ port: porta, worldSeed: '424242', autoStart: false,
       initScripts: [armadilha(false), consumidorAssincrono(N)] });
     jogo = await h.play(lerDoJogo);
     node = await doNode('424242');
@@ -289,6 +268,7 @@ describe('paredes: consumidor assíncrono no boot não move os prédios', { skip
   });
 
   it('o resto do mundo (inimigos, bichos) sai IDÊNTICO ao boot sem consumidor', () => {
+    const mundoControle = controle.mundo;
     assert.ok(mundoControle, 'cenário inválido: o boot de controle (424242, desktop) não rodou antes');
     assert.ok(mundoControle.inimigos.length > 0 && mundoControle.bichos.length > 0, 'cenário inválido: mundo vazio');
     assert.deepEqual(jogo.mundo, mundoControle, 'inimigos/bichos mudaram de lugar por causa de um consumidor assíncrono no boot');
@@ -304,7 +284,7 @@ describe('paredes: consumidor assíncrono no boot não move os prédios', { skip
 /* A comparação acima só vale se ela PODE falhar. Sem navegador: o mesmo
    comparador entre o caminho do Node e o caminho do Node com UM sorteio a
    mais — o tamanho do estrago tem de ser grande e com número. */
-describe('paredes: sensibilidade da comparação (um sorteio a mais num lado)', () => {
+const sensibilidade = () => describe('paredes: sensibilidade da comparação (um sorteio a mais num lado)', () => {
   it('um consumo extra do rng das construções move a planta e a comparação acusa', async () => {
     const certo = await doNode('424242');
     const torto = await doNode('424242', { consumoExtra: 1 });
@@ -316,3 +296,5 @@ describe('paredes: sensibilidade da comparação (um sorteio a mais num lado)', 
     assert.equal(comparar(cidadeCerta, cidadeTorta).diferentes, 0, 'a cidade não sorteia nada e mudou');
   });
 });
+
+module.exports = { armadilha, lerDoJogo, doNode, casos, consumidor, sensibilidade };

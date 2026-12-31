@@ -7,7 +7,7 @@
    cada construção (sorteio PRÓPRIO, derivado só da semente) e quais caixas
    são parede — é o mesmo código que o servidor e os bots rodam em Node.
    Este módulo DESENHA o que aquele descreve e publica `walls` exatamente
-   como ele monta (test/paredes-paridade.test.js compara caixa a caixa com o
+   como ele monta (test/paridade-semente/paredes-paridade.js compara caixa a caixa com o
    Node). Parede nova se declara lá; aqui só entra o visual.
    ================================================================ */
 import * as THREE from 'three';
@@ -43,7 +43,7 @@ const RECHEIO_PERTO = 200;
    roda. createStructures roda INTEIRO dentro de um — as construções não
    consomem NADA do stream seedado, então o que é gerado depois delas não
    anda por causa do CONSUMO delas (a armadilha de
-   test/paredes-paridade.test.js mede isso). Por DADO ainda anda: árvores e
+   test/paridade-semente/paredes-paridade.js mede isso). Por DADO ainda anda: árvores e
    atrações evitam `sites`. */
 function criarNoSeed() {
   let _us = 0x9E3779B9 >>> 0;

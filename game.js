@@ -311,7 +311,7 @@ function paintMenu() {
    Uma queda de conexão no carregamento punha inimigos, bichos e ÁRVORES em
    outro lugar só para aquele cliente — árvore é cobertura. Durante a pausa o
    Math.random volta a ser o NATIVO; na volta, o seedado continua de onde
-   parou. test/paredes-paridade.test.js ("consumidor assíncrono"). */
+   parou. test/paridade-semente/paredes-paridade.js ("consumidor assíncrono"). */
 const __randNativo = Math.random;
 async function cederVezNoBoot() {
   const semeado = Math.random;
@@ -1217,7 +1217,7 @@ for (const surface of Structures.castle.vehicleSurfaces) {
 /* OBSTÁCULOS COMO DADO PURO (js/obstaculos.js): árvores, pedras, cactos, a
    tenda e os POIs saem de sorteios PRÓPRIOS da semente — nada daqui consome
    o Math.random seedado. Os bots chamam a MESMA função em Node e enxergam as
-   mesmas pedras e árvores (B7; paridade em test/obstaculos-paridade.test.js).
+   mesmas pedras e árvores (B7; paridade em test/paridade-semente/obstaculos-paridade.js).
    Este bloco só DESENHA e registra: quem muda obstáculo muda lá.
    `Structures.sites` aqui ainda são só as construções (os POIs entram no
    bloco assíncrono lá embaixo, quando o GLB chega). */
@@ -1353,7 +1353,7 @@ const barrisQA = [];    // QA: os barris desenhados (test/malha-desenhada/cacto-
    árvores já nascem fora deles. Aqui só chega o GLB (assíncrono, cada cliente
    no seu tempo, por isso nada disto pode sortear no stream global). O colisor
    e o sítio usam a medida REAL do GLB; o Node usa o espelho PROPS — se o
-   arquivo mudar, test/obstaculos-paridade.test.js acusa. */
+   arquivo mudar, test/paridade-semente/obstaculos-paridade.js acusa. */
 (async () => {
   const P = Obstaculos.pois;
   /* os triângulos desenhados do modelo, no eixo dele: a raiz ainda está na origem */
@@ -3243,7 +3243,7 @@ function rayBlockedAt(origin, dir, maxDist, ignorar = null) {
    tronco, na faixa absoluta de altura dela (trechoNaFaixa). Amostrada a
    cada 1,6 m, a bala só parava num cacto (0,31 m) se uma amostra caísse
    dentro dele: passava por metade das árvores e cactos que barram o bot, e
-   parava metros depois da casca (test/obstaculos-paridade.test.js).
+   parava metros depois da casca (test/paridade-semente/obstaculos-paridade.js).
    Devolve a distância da ENTRADA, ou Infinity.
 
    O cilindro que CONTÉM a origem não barra essa reta: a bala do jogador

@@ -251,7 +251,7 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // rente a um sólido; saíram as 31 caixas da mobília velha (cinco blocos por casa e o balcão do
     // fundo da lanchonete)
     // 884 → 878: os seis travesseiros das casas ficavam a 12 cm EXATOS do colchão e firmavam ou não pelo último
-    // bit da cota (cliente × Node, test/paredes-paridade); com 11 cm de altura são chapa rente e não viram parede
+    // bit da cota (cliente × Node, test/paridade-semente/paredes-paridade); com 11 cm de altura são chapa rente e não viram parede
     // 878 → 902: a mesa das seis casas era um volume cheio até o chão; agora a parede é o tampo, e cada um dos
     // 24 pés segura a própria bala (test/movel-corpo.test.js)
     // 902 → 878: o posto novo (balizadores, lixeiras, calibrador e lava-rápido) entra, e o carro largado

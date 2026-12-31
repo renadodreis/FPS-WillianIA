@@ -346,7 +346,7 @@ escrita pelo validador — quem constrói não edita).
   `cityDestruction` (`destroyed`; a cinemática ainda conta como de pé). O som
   atravessa parede. **Bots conhecem pedra, árvore, cacto, tenda e POIs**
   (`js/obstaculos.js`, sorteios próprios da semente; paridade com o
-  `obstaclesNear` em `test/obstaculos-paridade.test.js`). A regra é a do
+  `obstaclesNear` em `test/paridade-semente/obstaculos-paridade.js`). A regra é a do
   `rayBlockedAt` (r·√0,8 até 3,4 m do chão; fatia de tronco na faixa
   absoluta dela), CONTÍNUA dos dois lados — amostrada a cada 1,6 m, a bala do
   jogador passava por 899 de 1 855 obstáculos que barram o bot. Quem está no
@@ -898,6 +898,8 @@ mexer no repositório de outra pessoa — só com pedido explícito.
   leituras da malha desenhada, boot padrão; `MALHA_SO=nome` roda um só, porque
   o `--test-name-pattern` pula o caso mas roda o `before` que mede).
   Teste novo que só LÊ a cena no boot padrão entra lá; o que muda o mundo, não.
+  `test/paridade-semente/` (paredes e obstáculos, cliente × Node, uma subida
+  por semente, com a armadilha do `Math.random` das paredes em todas).
 - **Vários arquivos à mão:** SEMPRE `--test-concurrency=1` — testes de browser usam
   portas fixas por arquivo que colidem em paralelo. (Testes de socket usam portas
   altas 21000+/23000+/26000+ — ou `PORT=0`, com a porta lida do log "Servidor BR

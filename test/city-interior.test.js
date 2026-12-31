@@ -233,5 +233,5 @@ describe('Pureza do contrato', () => {
      (compensação de RNG)" saiu junto com SKIPPED_TRIMS: js/structures.js
      roda inteiro em noSeed e não consome mais o stream seedado, então não
      há consumo a repor. Quem garante isso agora é a armadilha de
-     test/paredes-paridade.test.js ("consome ZERO do Math.random seedado"). */
+     test/paridade-semente/paredes-paridade.js ("consome ZERO do Math.random seedado"). */
 });

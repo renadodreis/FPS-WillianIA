@@ -10,7 +10,7 @@
 
    Agora o processo dos bots reconstrói, só pela semente, as MESMAS caixas que
    o cliente usa (`js/paredes.js`, paridade caixa a caixa com `Structures.walls`
-   em test/paredes-paridade.test.js) e troca a consulta quando o servidor
+   em test/paridade-semente/paredes-paridade.js) e troca a consulta quando o servidor
    publica a cidade destruída (`cityDestruction`, state 'destroyed').
 
    ÂNCORA independente do código sob teste: a marcha fina (2 cm) deste

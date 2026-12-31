@@ -45,7 +45,7 @@ const SEED = '424242';
    patrulha + o alien — o stream global depois das construções encurtou
    5.923 sorteios. `heightSamples` e a cidade NÃO mudaram (o relevo e a
    grama nascem antes; prova medida no relatório da entrega e em
-   test/paredes-paridade.test.js). O retrato anterior (fingerprint do HEAD
+   test/paridade-semente/paredes-paridade.js). O retrato anterior (fingerprint do HEAD
    36022f1) está no histórico do git deste arquivo. Três capturas
    seguidas deram o mesmo retrato byte a byte.
 

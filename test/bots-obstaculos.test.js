@@ -15,7 +15,7 @@
 
    Agora os obstáculos são dado puro com sorteio próprio (js/obstaculos.js;
    paridade com a grade do `obstaclesNear` do cliente em
-   test/obstaculos-paridade.test.js) e o processo dos bots monta a consulta
+   test/paridade-semente/obstaculos-paridade.js) e o processo dos bots monta a consulta
    deles junto com terreno e paredes.
 
    ÂNCORA independente do código sob teste: a marcha fina (2 cm) deste

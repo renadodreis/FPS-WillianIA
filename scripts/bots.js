@@ -306,7 +306,7 @@ function gridCrossingsClear(a0, a1, above) {
    O bot enxerga os MESMOS prédios que o jogador: js/paredes.js monta, só a
    partir da semente e do relevo, as caixas que o cliente tem em
    `Structures.walls` (cidade, Torre Nexus, castelo, cabanas, torres, ruínas,
-   bases e o cofre) — paridade caixa a caixa em test/paredes-paridade.test.js.
+   bases e o cofre) — paridade caixa a caixa em test/paridade-semente/paredes-paridade.js.
    A cidade tem dois estados: de pé, e destruída pelos mísseis (urbano sai,
    escombros entram — `paredesComCidadeDestruida`); quem diz qual vale é o
    servidor (`cityDestruction`, ver `applyCityState`).
@@ -361,7 +361,7 @@ async function createBotSolids(worldSeed, terrain) {
 
    js/obstaculos.js monta, só pela semente, o relevo e os sítios das
    construções, a MESMA lista que o cliente registra no `obstaclesNear`
-   (paridade em test/obstaculos-paridade.test.js) e a consulta com a regra da
+   (paridade em test/paridade-semente/obstaculos-paridade.js) e a consulta com a regra da
    bala: círculo de raio r·√0,8, até 3,4 m acima do chão. A consulta é
    contínua — o cliente amostra a cada 1,6 m, então tudo que a vítima diz
    estar coberto o bot também diz (e um pouco mais: a reta que passa pela

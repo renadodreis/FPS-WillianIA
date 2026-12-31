@@ -7,7 +7,7 @@
    ÂNCORA: os triângulos do GLB lidos do disco, na transformação do placeProp
    (escala pela altura, centro da caixa no lugar, giro ry). O que está sob
    teste é js/obstaculos.js (PROPS.refugio e os sólidos dele); que o cliente
-   registra os mesmos sólidos é de test/obstaculos-paridade.test.js.
+   registra os mesmos sólidos é de test/paridade-semente/obstaculos-paridade.js.
    ================================================================ */
 'use strict';
 const { describe, it, before } = require('node:test');

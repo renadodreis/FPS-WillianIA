@@ -34,7 +34,7 @@
    ── Contrato ─────────────────────────────────────────────────────
    `construirMundoSolido` devolve `paredes` NA MESMA ORDEM e com os
    MESMOS números que `Structures.walls` tem ao fim de createStructures
-   (castelo incluído). test/paredes-paridade.test.js sobe o jogo real
+   (castelo incluído). test/paridade-semente/paredes-paridade.js sobe o jogo real
    em várias sementes e compara caixa a caixa com o Node (1e-6).
    Quem mexer em construção sólida mexe AQUI; js/structures.js só
    desenha o que este módulo descreve.
@@ -91,7 +91,7 @@ export function rngEstruturas(worldSeed) {
    createCastle). castle.js importa THREE + GLTFLoader e não serve para o
    servidor; até ele passar a importar daqui, os DOIS têm de concordar —
    test/paredes-puro.test.js compara a medida com a de castle.js e
-   test/paredes-paridade.test.js compara os colisores com os do jogo. */
+   test/paridade-semente/paredes-paridade.js compara os colisores com os do jogo. */
 export const CASTELO = Object.freeze({
   FOOTPRINT_HALF: 19.18,
   FLOOR_LOCAL_Y: 0.16,
@@ -699,7 +699,7 @@ export function caixaDaPeca(p, extra) {
    servidor a partir da semente — mexer nele quebra a paridade) e escolher
    sítio mais plano (mudaria o layout de novo; ver o cabeçalho).
    Nada daqui sorteia: o relevo é amostrado, e a amostragem é a mesma no
-   cliente e no Node (paridade em test/paredes-paridade.test.js). */
+   cliente e no Node (paridade em test/paridade-semente/paredes-paridade.js). */
 export const ASSENTO = Object.freeze({
   ENTERRO: 0.3,       // a fundação desce isto ABAIXO do ponto mais baixo da pegada
   PASSO: 0.25,        // amostragem do relevo (a do sítio do castelo)
