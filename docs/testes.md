@@ -7,7 +7,7 @@
 | Mudou o VR | `npm run test:vr` | ~10 min | a frente de VR inteira + vizinhos |
 | Depois de uma rodada com falha | `npm run test:falhas` | o que falhou | só o que falhou na última rodada desta árvore |
 | Antes de `hom`, e no ciclo deploy → suíte → conserto | `npm test` ou `node scripts/run-tests.js --grupos=3` | ~1 h com 3 grupos | **a única que vale como verde** |
-| Antes de commitar | `npm run lint` | ~30 s | eslint + guarda das dependências do servidor |
+| Antes de commitar | `npm run lint` | ~10 s (com cache) | eslint + guarda das dependências do servidor |
 | Placa de vídeo livre e quer medir de novo | `npm run test:gpu` | ~25 min | integrada contra RTX, sozinhas e duas ao mesmo tempo |
 
 `test:perto` **não substitui** a bateria. O ciclo do dono continua deploy → suíte COMPLETA → conserto → redeploy.
@@ -130,7 +130,7 @@ rodou em 196 s mais 91 s de triagem (carga 4 a 7), e `borda-carro` falhou ("pass
   `prefer-promise-reject-errors`, `radix` e outras (lista em `eslint.config.js`).
 - Lições do CLAUDE.md como regra, cada uma conferida com o defeito reinjetado (vermelho) e com a forma certa (verde):
   `camera.quaternion` e `camera.getWorldDirection` no `br-game.js` e no `city-destruction-client.js`; `stdio: 'ignore'`
-  em filho do `server.js`; porta fixa ≥ 32768 em teste.
+  em filho do `server.js`. A porta fixa ≥ 32768 em teste é a regra `fps/porta-efemera` (`scripts/eslint/regras.js`).
 - Guarda das dependências: percorre o grafo do `server.js` (e do filho que ele sobe, `scripts/bots.js`) e falha se um
   pacote alcançado não estiver em `dependencies`. Com `three` movido para devDependencies: `three (importado por
   js/terrain.js)`, saída 1.

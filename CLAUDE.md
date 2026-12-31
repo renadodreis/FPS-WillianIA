@@ -898,6 +898,9 @@ mexer no repositório de outra pessoa — só com pedido explícito.
 
 - **Suíte completa:** `npm test` (`scripts/run-tests.js` já roda sequencial com
   `--test-concurrency=1`; ~15–30 min conforme a carga gráfica).
+- **Enquanto edita:** `npm run test:perto` roda em uns 3 min só o que a mudança alcança e diz o que deixou de fora; `npm run
+  test:falhas` repete o que falhou. Não vale como verde. Qual comando em que hora, e as medidas (a RTX é mais LENTA que a placa
+  integrada aqui): `docs/testes.md`. Teste que o `test:perto` devia ter escolhido e não escolheu vira regra em `scripts/testes-mapa.json`.
 - **Um arquivo:** `node --test test/<arquivo>.test.js`.
 - **Contratos que dividem uma subida moram numa pasta** e o `.test.js` de
   mesmo nome só sobe a página e diz a ordem: `test/malha-desenhada/` (onze
