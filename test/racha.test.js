@@ -80,9 +80,11 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
       const { G, MP } = window.QA, E = G.Estrada, P = MP.player, Ra = G.Racha, Tr = G.Transito, M = await import('/js/transito.js'); await G.Car.ready;
       MP.renderer.setAnimationLoop(null); P.invulnUntil = 1e12; G.Eventos.diretor.passo = () => null;
       for (const e of G.Enemies.list) { e.alive = false; e.deadT = 99; e.respawnT = Infinity; if (e.group) e.group.visible = false; }
+      /* o tempo muda sozinho durante o arquivo, e na chuva o pneu segura menos: cada caso diz o dele */
+      for (const [k, f] of [['weather', () => D.tempo], ['weatherK', () => 1]]) Object.defineProperty(G.Env, k, { configurable: true, get: f, set() {} });
       const v = G.Car.vehicles[6], b = v.chassisBody, q = { s: 0, lado: 0, d: 0 }, cmd = {};
       window.D = {
-        G, MP, E, Ra, Tr, v, b, q, dir: 1, lado: 1.9, menor: 99, batidas: 0,
+        tempo: 'limpo', G, MP, E, Ra, Tr, v, b, q, dir: 1, lado: 1.9, menor: 99, batidas: 0,
         /* ao volante do esportivo do posto, na faixa, virado para o lado `dir` */
         por(s, dir) {
           D.solta(); Ra.recomecar(); Tr.ligado = false; Tr.ligado = true; D.dir = dir; D.lado = 1.9; D.menor = 99; D.batidas = 0; q.s = s; delete q.faixa;
@@ -161,6 +163,19 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
     }
   });
 
+  /* ele andava no limite do pneu do SECO: na chuva saía 17 m da pista na curva dos 2 170 m e desistia lá fora */
+  it('na chuva ele não sai da pista para alcançar, e convida', async () => {
+    const r = await h.play(() => {
+      D.tempo = 'chuva'; if (!D.por(1400, 1)) return { nada: 'não entrou' };
+      for (let i = 0; i < 60 * 15; i++) D.guia(95);
+      D.Ra.chamar(); const chega = D.ate('chega', 15, 95), c = D.Ra.rival; let saiu = 0, em = 0;
+      for (let n = 1; n < 60 * 76 && !em && D.Ra.rival === c; n++) { D.guia(95); if (n > 60) saiu = Math.max(saiu, Math.abs(c.q.lado)); if (D.Ra.fase === 'convida') em = n / 60; }
+      D.Ra.recomecar(); D.tempo = 'limpo'; return { chega: !!chega, em: Math.round(em), saiu: +saiu.toFixed(1), batidas: D.batidas };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.chega && r.em > 0 && r.saiu < 7 && r.batidas === 0, JSON.stringify(r));
+  });
+
   it('buzinou, vale: no talo o jogador chega antes, e o prêmio entra na bolsa', async () => {
     const r = await h.play(() => {
       if (!D.por(2600, -1) || !D.chama()) return { nada: D.Ra.fase };
@@ -200,12 +215,14 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
   it('passeando, ele chega antes, e nada é pago', async () => {
     const r = await h.play(() => {
       if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return { nada: D.Ra.fase };
-      D.dele = D.Ra.rival; D.para = D.Ra.alvo.tipo; const antes = D.bolsa(), t = D.ate('', 140, 62), fim = D.naChegada(); D.solta(); window.QA.tick(20);
-      return { t, fim, antes, depois: D.bolsa(), hud: document.getElementById('invRacha').hidden, segue: D.Tr.rodando.includes(D.dele), solto: D.dele.racha };
+      D.dele = D.Ra.rival; D.para = D.Ra.alvo.tipo; const antes = D.bolsa(), v0 = D.Ra.vitorias, t = D.ate('', 140, 62), fim = D.naChegada(); D.solta(); window.QA.tick(20);
+      return { t, fim, antes, depois: D.bolsa(), vit: D.Ra.vitorias - v0, hud: document.getElementById('invRacha').hidden, segue: D.Tr.rodando.includes(D.dele), solto: D.dele.racha };
     });
     assert.ok(!r.nada && r.t > 10, JSON.stringify(r));
     assert.ok(r.fim[1] < r.fim[0] && r.fim[0] < 200, `na chegada: ${JSON.stringify(r)}`);
-    await naTela(/VOCÊ PERDEU O RACHA/); assert.deepEqual(r.depois, r.antes); assert.equal(r.hud, true);
+    await naTela(/VOCÊ PERDEU O RACHA/); assert.equal(r.hud, true);
+    /* passar rente a ele é manobra e paga a parte (js/manobras.js, até 150 a cada uma): o prêmio do racha é munição, vitória e 400 pontos */
+    assert.equal(r.vit, 0, 'contou vitória'); assert.equal(r.depois[0], r.antes[0]); assert.ok(r.depois[1] - r.antes[1] < 400, JSON.stringify(r));
     assert.ok(r.segue && r.solto === null, `o carro dele não voltou a ser trânsito: ${JSON.stringify(r)}`);
   });
 

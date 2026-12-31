@@ -528,6 +528,7 @@ escrita pelo validador — quem constrói não edita).
   máxima do carro do JOGADOR: vitória sobe o nível, derrota desce. A chegada se mede pela pista, não em linha reta (`test/racha`).
   Quem corre conta que o carro da frente ANDA (`anda`, `LIDER` em js/transito.js): sem isso, a 95 km/h ele via o jogador
   como coisa parada e ficava nos 66 m atrás, na mesma velocidade, até desistir.
+  Quem corre anda no limite do pneu: conte com a chuva (`pega`), senão ele sai 17 m da pista. Teste de carro diz o tempo (`D.tempo`): o clima muda sozinho no meio do arquivo.
 - **A carona** (`js/carona.js`, só no solo): quem espera no ponto de ônibus acena para quem chega dirigindo, entra sozinho com o carro parado
   ali e vai SENTADO ao lado (`noBanco`, js/civis.js: o olho do motorista espelhado). O corpo dele é o civil de sempre, em estado `VIAJA`: sem
   susto, sem alvo, sem passada (`corpo.px = NaN`). `test/carona` mede a cabeça contra o teto da lataria: ela furava.

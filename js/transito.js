@@ -12,6 +12,7 @@
    carro, e ele também desce.
    ================================================================ */
 import { sorteador } from './mente.js';
+import { MOLHADO } from './pisos.js';
 
 export const TRANSITO = Object.freeze({
   CARROS: 2, ESPERA_S: [9, 20], PRIMEIRO_S: 12,
@@ -22,6 +23,7 @@ export const TRANSITO = Object.freeze({
   ALEM_M: [430, 560], ALEM_PERTO: 400, RUMO_MS: 8,
   VEL: { normal: 13, sport: 17, truck: 12 }, PRESSA: 1.6, PRESSA_S: 9,
   CURVA: 3.2, FREIA: 4, ATE: 45, PARA_A: 5.5,   // m/s² de lado e de freio; quanto olha à frente; onde para
+  CHUVA_MS: 11,                    // m/s do jogador: daqui para cima, na chuva, quem chama para o racha nasce adiante
   LIDER: 9,                        // m/s²: o freio que quem corre supõe no carro da frente (o dele é o do racha, 6)
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
   /* carro parado na faixa: espera, buzina, dá ré e passa por fora: pela beira, se cabe, ou pela outra faixa, livre até LIVRE_M */
@@ -86,7 +88,7 @@ export function vagaDaBomba(E, bombas, folga = 3.6) {
    quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento NA ESTRADA (com qualquer um, ninguém ultrapassava);
    descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
 export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
-  vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, semente = 1 }) {
+  vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, molhado = () => 0, semente = 1 }) {
   const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map();
   let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true;
   const f = { x: 1, z: 0, cima: 1 };
@@ -169,7 +171,9 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     const v = vagas.filter(v => v.cfg.maxKmh >= Car.cfg.maxKmh * 0.95 && (livre(v) || rodando.some(c => c.v === v && some(c)))).sort((a, b) => b.cfg.maxKmh - a.cfg.maxKmh)[0];
     if (!v) return null;
     const atras = [-80, -95, -110, -130, -150], adiante = [170, 210, 250, 290];
-    for (const d of vel > v.cfg.maxKmh / 3.6 - 6 ? adiante.concat(atras) : atras.concat(adiante)) {
+    /* na chuva, só adiante: sem sair da pista, por trás ele não alcança quem anda a 95 km/h. Sem lugar escondido, tenta daqui a pouco */
+    const corre = vel > v.cfg.maxKmh / 3.6 - 6, chove = molhado() > 0.3 && vel > T.CHUVA_MS;
+    for (const d of chove ? adiante : corre ? adiante.concat(atras) : atras.concat(adiante)) {
       const onde = lugarEm(s + dir * d, dir, 75), era = rodando.find(c => c.v === v);
       if (!onde) continue;
       if (era) soltar(era);
@@ -275,7 +279,9 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
     const erro = q.faixa - q.lado * c.dir;
     if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
-    guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd, R ? R.curva : undefined, R ? R.freia : undefined, R ? R.ate : undefined);
+    /* quem corre anda no limite do pneu, e na chuva o limite é outro: com o do seco ele saía 17 m da pista na mesma curva */
+    const pega = 1 - (1 - MOLHADO) * molhado();
+    guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd, R ? R.curva * pega : undefined, R ? R.freia * pega : undefined, R ? R.ate : undefined);
     /* indo para trás (empurrado, ou no fim da ré): `vel` não tem sinal, e o freio de `guiar` é a ré, que acelerava mais ainda para trás */
     const paraTras = -(b.velocity.x * f.x + b.velocity.z * f.z);
     if (paraTras > 0.5) { c.cmd.gas = c.cmd.para ? 0 : 1; c.cmd.mao = true; }
