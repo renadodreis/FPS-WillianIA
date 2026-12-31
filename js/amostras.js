@@ -1,7 +1,7 @@
 /* Efeitos originais do Sound. Cada banco é um FLAC com 50 ms de guarda entre
    cortes. Início e duração em segundos no PCM, independentes do sampleRate do
    aparelho. Nos loops a emenda já tem crossfade no arquivo. */
-const CORTES = {
+export const CORTES = {
   areia0: ['exterior', 0.05, 0.382],
   areia1: ['exterior', 0.482, 0.478],
   areia2: ['exterior', 1.01, 0.433],
@@ -82,19 +82,26 @@ const CORTES = {
   wind: ['clima', 12.47, 10.47],
 };
 
+/* A ORDEM DE BAIXAR. Os dez juntos dividiam a rede: no 4G o clima (1,7 MB) atrasava o tiro, e quem
+   começava atirando ouvia o efeito de reserva. Primeiro o que a mão e o pé do jogador fazem; por último
+   o fundo. Três por vez, para um pedido travado não segurar a fila. */
+export const ORDEM = Object.freeze(['combate', 'passos', 'corpo', 'impactos', 'arranque', 'mundo', 'veiculos', 'exterior', 'natureza', 'clima']);
+export const POR_VEZ = 3;
+
 export function criarAmostras(ctx) {
   const bancos = new Map();
-  const nomes = new Set(Object.values(CORTES).map(c => c[0]));
   // A partida não espera pela rede. Um banco ausente mantém apenas seus
   // próprios efeitos no caminho de reserva, sem atrasar os outros.
-  const pronto = Promise.all([...nomes].map(async nome => {
+  const fila = [...ORDEM];
+  const baixar = async nome => {
     try {
       const r = await fetch('/assets/audio/v1/' + nome + '.flac');
       if (!r.ok) return;
       const pcm = await ctx.decodeAudioData(await r.arrayBuffer());
       bancos.set(nome, pcm);
     } catch { /* offline ou formato indisponível */ }
-  }));
+  };
+  const pronto = Promise.all(Array.from({ length: POR_VEZ }, async () => { while (fila.length) await baixar(fila.shift()); }));
 
   function disponivel(id) {
     const corte = CORTES[id];
