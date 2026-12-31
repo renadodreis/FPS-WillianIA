@@ -295,12 +295,12 @@ export function criarVeiculos(deps) {
     }
   }
   /* solo: JOGAR DE NOVO devolve a frota inteira */
-  function restaurar() {
-    for (const it of itens) {
-      it.vida = it.vidaMax; it.estado = 'inteiro'; it.inteiro = true; it.avisou = 0; it.queimaAte = 0;
-      if (it.ref.restaurar) it.ref.restaurar();
-      else Car.restaurar(it.ref);
-    }
+  function restaurar() { itens.forEach(devolver); }
+  /* um só, de volta inteiro ao mundo (js/guincho.js o põe na vaga) */
+  function devolver(it) {
+    it.vida = it.vidaMax; it.estado = 'inteiro'; it.inteiro = true; it.avisou = 0; it.queimaAte = 0; it.disse = null;
+    if (it.ref.restaurar) it.ref.restaurar();
+    else Car.restaurar(it.ref);
   }
 
   /* ---------------- quadro: fumaça, fogo e o relógio do solo ---------------- */
@@ -353,7 +353,7 @@ export function criarVeiculos(deps) {
     /* veículo que entra e sai com um evento (js/eventosdesenho.js, solo) */
     acrescentar: novoItem, retirar(it) { const i = itens.indexOf(it); if (i >= 0) itens.splice(i, 1); },
     itens, porId, meu, raio, bloqueio, segmento, acertarBala, explosao, alcanca, saida, empurrarCorpo, fundoNosCarros,
-    aplicarVida, aplicarTinta, queimar, explodir, aplicarLista, restaurar, update,
+    aplicarVida, aplicarTinta, queimar, explodir, aplicarLista, restaurar, devolver, update,
     TIPOS: VV.TIPOS, ARMAS: VV.DANO_BALA_MAX,
     regra: VV, // br-game.js é script clássico: a regra pura chega por aqui
   });

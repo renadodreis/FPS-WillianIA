@@ -462,6 +462,9 @@ escrita pelo validador — quem constrói não edita).
   à oficina e à lanchonete, nesta ordem. O que quebra ovo é a batida medida pela física (`Car.atual.eventos`), lida
   depois do `Car.update`; o prazo sai da distância pela pista. Paga direto na bolsa (`Pickups.creditar`), que é o que
   serve a quem está ao volante.
+- **Veículo destruído volta à vaga no solo** (`js/guincho.js`): carro que explodiu ou afogou, e o helicóptero, depois de
+  2,5 min e só longe e fora da vista. Quem muda a pose de um carro de uma vez copia também a `previous*` e a
+  `interpolated*` do corpo, senão ele atravessa o mapa num quadro. Online a frota é do servidor: não volta.
 - **A câmera de quem dirige não passa para trás da parede** (`vistaDoCarro`, game.js): três retas do teto do
   carro até ela, e só puxa quando as três batem. Com uma reta só, cada poste da rua dava um tranco na vista
   (`test/camera-do-carro`).
