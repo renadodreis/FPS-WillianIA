@@ -383,6 +383,15 @@ escrita pelo validador — quem constrói não edita).
   layout de vértices do three em `formaDoCacto`), e **barril e tenda param
   no topo desenhado** — todo cilindro de obstáculo subia até 3,4 m e parava
   bala no ar por cima de coisa baixa (`test/cacto-colisor.test.js`).
+  **A pedra BAIXA (escala ≤ 1,1, `seixo`, mais da metade das pedras) não é
+  parede, mas não é fantasma:** a bala e a visada param na malha dela, o pé
+  PISA nela (`pisosDasPedras`: a superfície de cima, nos pisos do cliente, do
+  servidor, dos bots e do `piso-node`) e a roda SOBE nela (`perfilDaRoda`:
+  roda redonda e rampa de 45°, num heightfield que só o raio da suspensão
+  acha — grupo/máscara de corpo nenhum). Antes, sola e roda entravam até
+  0,6–0,7 m na pedra desenhada. **Heightfield do cannon-es tem caixa
+  infinita** (`calculateWorldAABB` é um TODO dele): sem a caixa própria, todo
+  raio do mundo abria as 116 pedras (+0,7 a 1,7 ms por passo da física).
 - **Veículo segura bala, mas não para sempre** (decisão do dono, 2026-09-28):
   vida AUTORITATIVA no servidor (`vehicleHit`/`vehicleBlast`, mesmas travas e
   orçamento do tiro em jogador), regra única em `js/veiculo-vida.js`. Inteiro,
