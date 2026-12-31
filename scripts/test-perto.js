@@ -56,7 +56,7 @@ function mudancasDoTrabalho(desde) {
   const nomes = new Set([
     ...git('diff', '--name-only', desde || 'HEAD').split('\n'),
     ...git('ls-files', '--others', '--exclude-standard').split('\n'),
-  ].filter(Boolean));
+  ].filter(n => n && !/^(node_modules|output)(\/|$)/.test(n)));
   return [...nomes].map(n => ({
     arquivo: n,
     diff: () => {
