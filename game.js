@@ -1468,7 +1468,7 @@ const RODA_NA_PEDRA = { raio: 0.25, rampa: 1 };   // raio da roda do perfil (as 
   for (const o of Obstaculos.solidos) {
     if (!o.seixo || o.y1 < heightAt(o.x, o.z) + 0.04) continue;   // enterrada: a roda nem chega nela
     // a roda sente a pedra pelo perfil de uma roda redonda (js/obstaculos.js `perfilDaRoda`), num heightfield como o do relevo
-    const P = perfilDaRoda({ tris: o.malha, ymin: o.y0, ymax: o.y1 }, RODA_NA_PEDRA), fundo = o.y0 - 0.5, data = [];
+    const P = perfilDaRoda({ tris: o.malha, ymin: o.y0, ymax: o.y1 }, { ...RODA_NA_PEDRA, passo: o.passoDaRoda }), fundo = o.y0 - 0.5, data = [];
     let topo = fundo;
     for (let i = 0; i < P.nz; i++) {
       data.push([]);
@@ -1484,11 +1484,12 @@ const RODA_NA_PEDRA = { raio: 0.25, rampa: 1 };   // raio da roda do perfil (as 
     body.addShape(forma);
     body.quaternion.set(-0.5, -0.5, -0.5, 0.5);   // os eixos do heightfield do relevo: data[i][j] em (x0 + j·passo, z0 + i·passo)
     body.position.set(P.x0, 0, P.z0);
-    body.userData = { category: 'rigid', sourceId: 'rock-seixo', duro: true };
+    body.userData = { category: 'rigid', sourceId: o.sourceId === 'rock' ? 'rock-seixo' : o.sourceId, duro: true };
     body.updateAABB();
     world.addBody(body);
   }
   registrarObstaculos('rock');
+  registrarObstaculos('pe-da-rampa');   // o aterro do pé da rampa do castelo
   registrarObstaculos('telhado');       // cabanas e torres de vigia (só bala)
   registrarObstaculos('pista');         // guarda-corpo, placas, postes e telhados da estrada (só bala)
   registrarObstaculos('pista-corpo');   // poste e linha do guarda-corpo (só corpo)

@@ -688,6 +688,9 @@ escrita pelo validador — quem constrói não edita).
 - **Inimigo de POSTO (Executivos da torre, guardas) não renasce à vista:** só
   com o jogador a > 75 m e sem ver o posto nem o corpo (Left 4 Dead, Valve
   2009). O corpo cai no piso do andar em que morreu, não no terreno.
+- **O pé da rampa do castelo morre no relevo** (`aterroDoPe`, js/paredes.js): a ponta dela tem uma altura só e o morro é torto, e
+  sobrava um degrau de até 1,5 m em que o carro batia. Entra no mundo como a pedra baixa (`seixo`): pé, roda, bala, servidor e bots
+  de uma vez. Aterro ou calçada nova que se pisa segue o mesmo caminho (`test/castelo-pe-da-rampa`).
 - **Construção se ASSENTA no terreno** (`js/paredes.js`): fundação até o ponto
   mais baixo da pegada, muro de base em trechos que descem a encosta, caixote
   no chão debaixo dele, portão e rampa do castelo com aterro. Antes, peça

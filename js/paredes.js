@@ -270,6 +270,38 @@ export function medirAterroDaRampa({ center, heightAt }) {
   return { rampBottom: sob.min - C.FOUNDATION_BURY - C.BASE_CLEARANCE, rampFoot };
 }
 
+/* O PÉ DA RAMPA: um aterro que sai da ponta dela, na altura dela, e morre no relevo, na frente e dos dois lados. A ponta tem uma
+   altura só e o chão é torto: sobrava um degrau em todo mapa, de 0,3 a 1,5 m no lado pior, em que o carro batia e o jogador parava.
+   É o relevo mais a diferença que falta, que some com a mesma curva da rampa; o comprimento é o menor que deixa a ladeira de carro.
+   Devolve triângulos no mundo (face para fora). Entra em js/obstaculos.js como pedra baixa (pé, roda e bala) e se desenha com a rampa. */
+export function aterroDoPe(medida, heightAt) {
+  const C = CASTELO, { center: c, approachY } = medida, z0 = c.z + C.RAMP_OUTER_Z - 0.05, H = C.RAMP_HALF;
+  const falta = x => approachY - heightAt(c.x + x, z0);
+  let maior = 0; for (let x = -H; x <= H; x += 0.25) maior = Math.max(maior, falta(x));
+  const some = d => 1 - progressoRampa(d), ladeira = L => {
+    let pior = 0;
+    for (let x = -H; x <= H; x += 1) for (let d = 0; d < L; d += 0.5) {
+      const y = q => heightAt(c.x + x, z0 + q) + falta(x) * some(q / L);
+      pior = Math.max(pior, Math.abs(y(d + 0.5) - y(d)) / 0.5);
+    }
+    return pior;
+  };
+  let L = Math.max(2, maior * 3.5);
+  for (let q = L, melhor = ladeira(L); q <= 12 && melhor > 0.36; q += 0.5) { const l = ladeira(q); if (l < melhor - 0.005) { melhor = l; L = q; } }
+  const F = Math.max(0.6, maior * 1.6), xs = [-H - F, -H - F / 2, -H, -H / 2, 0, H / 2, H, H + F / 2, H + F], n = Math.max(8, Math.ceil(L / 0.5));
+  const ponto = (x, i) => {   // a beira entra 6 cm na terra: sem fresta e sem piscar com o relevo
+    const k = some(i / n) * Math.min(1, (H + F - Math.abs(x)) / F), X = c.x + x, Z = z0 + L * i / n, h = heightAt(X, Z);
+    return [X, h + falta(Math.max(-H, Math.min(H, x))) * k - 0.06 * (1 - k), Z];
+  };
+  const tris = [];
+  for (let j = 0; j + 1 < xs.length; j++) {
+    for (let i = 0; i < n; i++) { const a = ponto(xs[j], i), b = ponto(xs[j], i + 1), d = ponto(xs[j + 1], i + 1), e = ponto(xs[j + 1], i); tris.push(a, b, d, a, d, e); }
+    const a = ponto(xs[j], 0), e = ponto(xs[j + 1], 0), f = p => [p[0], heightAt(p[0], p[2]) - 0.3, p[2]];   // as costas, dos lados da rampa
+    tris.push(a, e, f(e), a, f(e), f(a));
+  }
+  return { tris, x0: c.x - H - F, x1: c.x + H + F, z0, z1: z0 + L };
+}
+
 /* altura da pista em z local (pátio/soleira até GATE_INNER_Z, rampa até
    RAMP_OUTER_Z) e o mínimo dela num intervalo: a pista é monótona em cada
    pedaço, então o mínimo está nas pontas ou na emenda */

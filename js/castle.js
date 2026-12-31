@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 /* Portão e aterro da rampa: fonte ÚNICA em js/paredes.js (o servidor e os
    bots montam as mesmas caixas). Aqui entram como colisor e como desenho. */
-import { medirAterroDaRampa, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO,
+import { medirAterroDaRampa, aterroDoPe, fundacaoDoPortaoEAterro, pecasDoCastelo, DEGRAUS_DO_TORREAO, PORTA_DO_TORREAO,
   caixasDaTorreRedonda, TORRE_REDONDA, ESCADA_DA_MURALHA, degrauDaEscada, trechosDaEscada,
   GUARDA, PATIO_DO_CASTELO } from './paredes.js';
 import { soCostas } from './sombra.js';
@@ -158,7 +158,7 @@ export function measureCastleSite({ center, heightAt }) {
    `bottomY` (abaixo do chão mais baixo do corredor — js/paredes.js,
    medirAterroDaRampa). Antes era uma laje de 0,28 m flutuando sobre o vazio
    (até 4,98 m medidos); o colisor do aterro sai de fundacaoDoPortaoEAterro. */
-function rampGeometry(innerY, outerY, bottomY = null) {
+function rampGeometry(innerY, outerY, bottomY = null, pe = []) {
   const zThreshold = COURTYARD_HALF, z0 = GATE_INNER_Z, z1 = RAMP_OUTER_Z;
   const x0 = -RAMP_HALF, x1 = RAMP_HALF;
   const thickness = 0.28;
@@ -227,6 +227,8 @@ function rampGeometry(innerY, outerY, bottomY = null) {
     point(x0, last.y, last.z), point(x0, bottom, last.z),
     point(x1, bottom, last.z), point(x1, last.y, last.z),
   );
+  // o pé dela, até o relevo (js/paredes.js, `aterroDoPe`)
+  for (const p of pe) { indices.push(positions.length / 3); positions.push(...p); }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -423,7 +425,7 @@ export function acabamentoDoCastelo() {
   return out;
 }
 
-function createFoundationVisual({ center, originY, foundationBottom, approachY, rampBottom, gatePiece, scene, csmMat, noSeed }) {
+function createFoundationVisual({ center, originY, foundationBottom, approachY, rampBottom, pe, gatePiece, scene, csmMat, noSeed }) {
   const guarded = typeof noSeed === 'function' ? noSeed : fn => fn();
   return guarded(() => {
     const root = new THREE.Group();
@@ -497,7 +499,8 @@ function createFoundationVisual({ center, originY, foundationBottom, approachY, 
 
     const ramp = new THREE.Mesh(
       rampGeometry(FLOOR_LOCAL_Y, approachY - originY,
-        Number.isFinite(rampBottom) ? rampBottom - originY : null),
+        Number.isFinite(rampBottom) ? rampBottom - originY : null,
+        pe.map(([x, y, z]) => [x - center.x, y - originY, z - center.z])),
       rampMaterial,
     );
     // Uma única geometria cobre a soleira plana (18,30..19,24) e a rampa,
@@ -922,6 +925,7 @@ export function createCastle({
     foundationBottom,
     approachY,
     rampBottom: placement.rampBottom,
+    pe: aterroDoPe(placement, heightAt).tris,
     gatePiece: extraFoundation.find(f => f.part === 'foundation-gate'),
     scene,
     csmMat,

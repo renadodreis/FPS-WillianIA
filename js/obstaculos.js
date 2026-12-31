@@ -52,7 +52,7 @@
    barra a reta (granada no pé do tronco). A paridade mede isso contra o
    `rayBlockedAt` de verdade.
    ================================================================ */
-import { mulberry32, sementeNormalizada } from './paredes.js';
+import { mulberry32, sementeNormalizada, medirSitioCastelo, aterroDoPe } from './paredes.js';
 import { planejarAtracoes } from './maptoys-core.js';
 import { pistaDoRelevo } from './estrada.js';
 import { favelaDoRelevo } from './favela.js';
@@ -553,7 +553,7 @@ function solidoDaMalha({ tris, pecas, som }, familia = { sourceId: 'pista', pist
 }
 /* o que a bala que parou em `p` acertou: o material que toca, ou null (chão, parede). O círculo de quem tem malha envolve a peça
    inteira, e o chão ao lado dela cai dentro: ali quem responde é o triângulo, a menos de 3 cm do ponto. */
-const SOM = { rock: 'pedra', tree: 'madeira', cactus: 'terra', tent: 'terra', barrel: 'madeira', mercado: 'madeira', telhado: 'madeira', pista: 'pedra' };
+const SOM = { rock: 'pedra', 'pe-da-rampa': 'terra', tree: 'madeira', cactus: 'terra', tent: 'terra', barrel: 'madeira', mercado: 'madeira', telhado: 'madeira', pista: 'pedra' };
 function tocaAMalha(m, { x, y, z }, folga = 0.03) {
   for (let i = 0; i < m.length; i += 9) {
     if (Math.max(m[i], m[i + 3], m[i + 6]) < x - folga || Math.min(m[i], m[i + 3], m[i + 6]) > x + folga
@@ -704,6 +704,8 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
   const exclui = criarExclusao({ CITY, VOLCANO, sitios: construcoes, pista, favela: morro }), chao = criarChaoLimpo(pegadas.concat(postes, disco('disco voador', nave.x, nave.z, CASCO.r)));
   const arvores = planejarArvores({ rng: rngs.arvores || rngArvores(semente), heightAt, slopeAt, biomeAt, noise,
     sitios: construcoes.concat(pois.sitios), exclui, chao, WORLD_SIZE, TREE_COUNT });
+  const forte = construcoes.find(s => s.type === 'forte'), aterro = forte && aterroDoPe(medirSitioCastelo({ center: { x: forte.x, z: forte.z }, heightAt }), heightAt);
+  if (aterro) pegadas.push({ nome: 'pé da rampa do castelo', x0: aterro.x0, x1: aterro.x1, z0: aterro.z0, z1: aterro.z1, margem: 0 });
   const pedras = planejarPedras({ rng: rngs.pedras || rngPedras(semente), heightAt, exclui, chao, WORLD_SIZE, ROCK_COUNT });
   const cactos = planejarCactos({ rng: rngs.cactos || rngCactos(semente), heightAt, slopeAt, biomeAt, WATER_LEVEL, exclui, chao, WORLD_SIZE });
 
@@ -728,6 +730,11 @@ export function construirObstaculos({ worldSeed, heightAt, slopeAt, biomeAt, noi
     solidos.push({ x: p.x, z: p.z, r: raioDaPedra(p.s), category: 'rigid', sourceId: 'rock', bala: false });
     const m = malhaDaPedra(formaPedra, p);
     solidos.push({ x: p.x, z: p.z, r: m.raio, category: 'rigid', sourceId: 'rock', corpo: false, malha: m.tris, y0: m.ymin, y1: m.ymax });
+  }
+  if (aterro) {   // o pé da rampa do castelo: terra em que se pisa, como a pedra baixa (js/paredes.js, `aterroDoPe`)
+    const m = solidoDaMalha({ tris: aterro.tris }, { sourceId: 'pe-da-rampa' });
+    solidos.push({ ...m, corpo: false, seixo: true, passoDaRoda: 0.25 });
+    pisosDasPedras.push(pisoDaMalha({ tris: m.malha, ymax: m.y1 }));
   }
   const formaCacto = formaDoCacto();
   for (const c of cactos) {

@@ -109,6 +109,28 @@ describe('Castelo — apoio físico dos veículos', {
     }
   });
 
+  it('a roda sobe do chão para a rampa sem degrau, em toda a largura dela', async () => {
+    const r = await h.play(() => {
+      const { G, MP } = window.QA, V = MP.world.gravity.constructor, { x: cx, z: cz } = G.Structures.castle.center;
+      const chaoDaRoda = (x, z) => {
+        let y = -Infinity;
+        MP.world.raycastAll(new V(x, 60, z), new V(x, -20, z), {}, q => { if (q.body.mass === 0 && q.hitPointWorld.y > y) y = q.hitPointWorld.y; });
+        return y;
+      };
+      let degrau = 0, longeDoPe = 0;
+      for (const x of [-1.7, -0.8, 0, 0.8, 1.7]) {
+        let antes = chaoDaRoda(cx + x, cz + 26);
+        for (let z = 26.1; z < 36; z += 0.1) {
+          const y = chaoDaRoda(cx + x, cz + z); degrau = Math.max(degrau, Math.abs(y - antes)); antes = y;
+          longeDoPe = Math.max(longeDoPe, Math.abs(y - G.groundAt(cx + x, cz + z, 60)));
+        }
+      }
+      return { degrau, longeDoPe };
+    });
+    assert.ok(r.degrau < 0.12, `a roda acha um degrau de ${r.degrau.toFixed(2)} m no pé da rampa`);
+    assert.ok(r.longeDoPe < 0.15, `roda e pé discordam em ${r.longeDoPe.toFixed(2)} m`);
+  });
+
   it('permite que o carro atravesse a rampa e entre no pátio sem perder contato', async () => {
     const r = await h.play(() => {
       const { G, MP } = window.QA;
