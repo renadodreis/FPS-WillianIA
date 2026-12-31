@@ -25,7 +25,7 @@ export function* fachadas(K) {
   const comLoja = new Set(), e = (K.montada.escadarias || []).find(q => q.uso === 'principal'), meio = e ? (e.z0 + e.z1) / 2 : K.montada.lugar.z, longe = c => Math.max(c.z0 - meio, meio - c.z1, 0);
   let feitas = 0;
   for (const c of [...K.casas].sort((a, b) => longe(a) - longe(b))) {
-    if (++feitas % 30 === 0) yield;
+    if (++feitas % 10 === 0) yield;
     if (c.uso === 'praca') continue;
     const r = sorteio(c.semente ^ 0xFACE), j = K.jeitos.get(c), rico = c.uso === 'mansao';
     for (const l of 'OLNS') {

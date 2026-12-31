@@ -62,7 +62,7 @@ function* espalhaLuz(t, { x0, z0, y0, lampadas, obras, chao }) {
   }
   const soma = new Float32Array(W * H * 5); let feitas = 0;
   for (const l of lampadas) {
-    if (++feitas % 64 === 0) yield;
+    if (++feitas % 16 === 0) yield;
     const ci = (l.x - x0) / LUZ_PASSO - 0.5, cj = (l.z - z0) / LUZ_PASSO - 0.5, R = l.raio / LUZ_PASSO;
     for (let j = Math.max(0, Math.ceil(cj - R)); j <= Math.min(H - 1, cj + R); j++) for (let i = Math.max(0, Math.ceil(ci - R)); i <= Math.min(W - 1, ci + R); i++) {
       const d = Math.hypot(i - ci, j - cj) / R;

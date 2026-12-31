@@ -16,7 +16,8 @@ import { CARTAZES, PICHO, nova } from './favelafachada.js';
 const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
 
-export function lugares(K) { luzDaEscadaria(K); comodos(K); terreoDoChefe(K); salaDoChefe(K); cobertura(K); jardim(K); baile(K); mirante(K); caixaDoMorro(K); muroNobre(K); arrimos(K); pichacoes(K); }
+/* um de cada vez: no celular lento, os doze juntos eram 40 ms de um quadro só, também no jogo (js/faveladesenho.js) */
+export function* lugares(K) { for (const f of [luzDaEscadaria, comodos, terreoDoChefe, salaDoChefe, cobertura, jardim, baile, mirante, caixaDoMorro, muroNobre, arrimos, pichacoes]) { f(K); yield; } }
 
 /* ---------------- dentro das casas: o que se pendura na parede e o que se estende no chão ---------------- */
 const PENDURA = [['quadro', 0.80, 0.56], ['cFUTEBOL', 0.46, 0.61], ['cBAILE', 0.46, 0.61], ['quadro', 0.80, 0.56], ['cGATO', 0.46, 0.61]];

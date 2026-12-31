@@ -67,10 +67,10 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const monta = (function* () {
     arruma(K); yield;
     yield* paredes(K); yield;
-    chao(K); yield;
+    yield* chao(K); yield;
     escadarias(K); longarinas(K); yield;
     yield* enfeitar(K);        // antes das fachadas: a janela desvia do mural
-    lugares(K); yield;
+    yield* lugares(K);
     yield* fachadas(K); yield;
     yield* desenharMoveis(K); yield;
     for (const o of obras) { o.fecha(); yield; }
@@ -239,7 +239,7 @@ function cimentado(K) {
     return w;
   };
 }
-function chao(K) {
+function* chao(K) {
   const { casca, B, heightAt, montada, casas } = K, M = montada.marcos || {}, nus = montada.nus, jardim = K.jardim, campo = M.campinho ? daQuadra(M.campinho) : null, peso = cimentado(K);
   // a faixa da escada de fora é da casa, mas embaixo dela é chão
   const casa = (x, z) => casas.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 && !(q.escada && x > q.escada.x0 && z > q.escada.z0 && z < q.escada.z1));
@@ -255,7 +255,8 @@ function chao(K) {
   const visto = (x, z) => { const l = G / corte(Math.floor(x / G) * G, Math.floor(z / G) * G), a = Math.floor(x / l) * l, c = Math.floor(z / l) * l, u = (x - a) / l, v = (z - c) / l; return (peso(a, c) * (1 - u) + peso(a + l, c) * u) * (1 - v) + (peso(a, c + l) * (1 - u) + peso(a + l, c + l) * u) * v; };
   /* onde o mato pode nascer: na terra e na grama do jardim. Na calçada, no cimento e no caminho, nunca */
   K.temTerra = (x, z) => (noJardim(Math.floor(x / G) * G, Math.floor(z / G) * G) ? ![-0.3, 0.3].some(a => dePedra(x + a, z - 0.3) || dePedra(x + a, z + 0.3)) : visto(x, z) < 0.12 && doEixo(heightAt, x, z) > CALCADA[1] + 0.4);
-  for (let i = 445; i < x1; i += G) for (let k = Math.floor(z0 / G) * G; k < z1; k += G) {
+  for (let i = 445, n = 0; i < x1; i += G) for (let k = Math.floor(z0 / G) * G; k < z1; k += G) {
+    if (++n % 60 === 0) yield;          // o chão inteiro de uma vez era o passo mais longo do morro (30 a 50 ms no PC)
     const rico = noJardim(i, k), naBeira = beira(i, k), S = corte(i, k), l = G / S;
     for (let u = 0; u < S; u++) for (let v = 0; v < S; v++) for (const [a, b, c, d] of fora(i + u * l, Math.min(i + u * l + l, x1), Math.max(k + v * l, z0), Math.min(k + v * l + l, z1), campo)) {
       if (b - a < 0.01 || d - c < 0.01 || soCasa(a, b, c, d)) continue;

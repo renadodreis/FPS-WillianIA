@@ -43,7 +43,8 @@ const porFora = (K, a, b, barriga) => {
   return true;
 };
 
-export function* enfeitar(K) { for (const f of [fiacao, padroes, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas, pipao]) { f(K); yield; } }
+/* um por passo; o mato, que é o mais longo, em vários (js/faveladesenho.js) */
+export function* enfeitar(K) { for (const f of [fiacao, padroes, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas, pipao]) { const g = f(K); if (g && typeof g.next === 'function') yield* g; yield; } }
 
 /* ---------------- a gambiarra: poste a poste, poste a casa, e o novelo ---------------- */
 function fiacao(K) {
@@ -247,7 +248,7 @@ function cruzes(K) {
 }
 
 /* ---------------- capim e bananeira no que é barranco ---------------- */
-function mato(K) {
+function* mato(K) {
   const r = sorteio(0x3A70), { nus, caminhos } = K.montada, segs = caminhos.arestas.map(([a, b]) => [caminhos.nos[a], caminhos.nos[b]]);
   // nem debaixo do piso do quintal, com a ponta saindo no cimento, nem no meio da espreguiçadeira
   const tapado = (x, y, z) => K.dentroDePeca(x, y + 0.4, z) || [-0.15, 0, 0.15].some(a => [-0.15, 0, 0.15].some(b => K.dentroDePeca(x + a, y - 0.03, z + b))) || K.moveis.some(m => Math.abs(m.x - x) < 1.1 && Math.abs(m.z - z) < 1.1);
@@ -257,6 +258,7 @@ function mato(K) {
   const M = K.montada.marcos || {}, lugares = ['baile', 'campinho', 'praca', 'mototaxi', 'mirante'].map(k => M[k]).filter(Boolean), publico = (x, z) => lugares.some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
   let bananas = 0, tufos = 0;
   for (let i = 0; i < 2500 && (bananas < 8 || tufos < 44); i++) {
+    if (i && i % 400 === 0) yield;
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
     if (naEscada(x, z) || publico(x, z) || !K.temTerra(x, z)) continue;
     // a folha chega a 1,7 m: a 1,5 da casa ela tapava o letreiro da loja, e na beira da calçada passava por cima da rua

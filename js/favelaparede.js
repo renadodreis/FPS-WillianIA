@@ -121,8 +121,9 @@ export function* paredes(K) {
   K.pes = new Map();                                                // onde começou cada face que escurece no pé: a pichação por cima repete a sombra dela
   const fora = [Math.min(...pecas.map(p => p.z0)), Math.max(...pecas.map(p => p.z1))];       // as duas pontas do morro
   let feitas = 0;
+  yield;
   for (const b of pecas) {
-    if (++feitas % 150 === 0) yield;
+    if (++feitas % 50 === 0) yield;
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
     const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte), sobe = sobem.has(b) ? SOBE : 0;
     const noCampo = campo && b.x0 > campo.x0 && b.x1 < campo.x1 && b.z0 > campo.z0 && b.z1 < campo.z1, bar = b.parte === 'barricada' && (noCampo ? DA_QUADRA : BARRICADA)[vez[+!!noCampo]++ % (noCampo ? 4 : 5)];
