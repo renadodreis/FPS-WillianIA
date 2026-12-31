@@ -642,7 +642,6 @@ describe('Assistência de mira no toque — celular', { skip: !CHROME && 'Chrome
       if (!discos.length) return { discos: 0 };
       const d = discos[0];
       d.respawn = 1e9;                               // o disco não desce no meio da medida
-      if (declararCombate) d.combate = true;
       const g = G.arsenal[0], trava = g.locked;
       g.locked = false; G.switchWeapon(0); QA.tick(40);
       g.mag = g.magSize; g.reserve = 999; g.reloading = false;
@@ -673,6 +672,8 @@ describe('Assistência de mira no toque — celular', { skip: !CHROME && 'Chrome
       }
       g.mag = g.magSize; g.reloading = false;
       mirar();
+      /* só agora: declarado antes da busca, o automático às vezes matava o disco ali, antes da contagem */
+      if (declararCombate) d.combate = true;
       /* o dedo mexe devagar no olhar (a assistência só age com o jogador
          mirando) e nunca toca o gatilho */
       const el = document.querySelector('#tcLook'), r = el.getBoundingClientRect();
