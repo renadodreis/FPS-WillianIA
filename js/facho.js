@@ -12,9 +12,9 @@
    ================================================================ */
 const VIVOS = 3;
 /* ALCANCE: o farol baixo de verdade deixa ver de 40 a 60 m. ABRE: quanto o facho alarga por metro.
-   LONGE_M: carro aceso além disso não ilumina chão que se veja. LEQUE: rad entre as 4 direções medidas. RENTE: m de cada lado
-   da reta que a parede tem de cobrir */
-export const FACHO = Object.freeze({ VIVOS, ALCANCE: 55, CHEIO_ATE: 10, LARGO: 1.2, ABRE: 0.2, FORCA: 2.4, LONGE_M: 180, LEQUE: 0.18, RENTE: 0.7 });
+   LONGE_M: carro aceso além disso não ilumina chão que se veja; SOME_M antes dele o facho vai apagando (de uma vez, o
+   asfalto acendia a 180 m). LEQUE: rad entre as 4 direções medidas. RENTE: m de cada lado da reta que a parede tem de cobrir */
+export const FACHO = Object.freeze({ VIVOS, ALCANCE: 55, CHEIO_ATE: 10, LARGO: 1.2, ABRE: 0.2, FORCA: 2.4, LONGE_M: 180, SOME_M: 60, LEQUE: 0.18, RENTE: 0.7 });
 /* cada um: onde está (x, z) e para onde aponta (x, z), com o comprimento valendo a força; e até onde vai (m) em cada direção */
 const vec4 = (v = 0) => ({ x: v, y: v, z: v, w: v, toArray(a, o) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; a[o + 3] = this.w; } });
 const LIVRE = FACHO.ALCANCE + 2;
@@ -52,7 +52,7 @@ function medirAte(ate, bate, x, y, z, fx, fz) {
 }
 
 /* o quadro: `carros` (js/car.js) com `aceso` já decidido, `eu` primeiro, e os outros pela distância até o olho */
-const _perto = [];
+const _perto = [], meia = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function apontarFachos(carros, eu, noite, olho, bate = null) {
   _perto.length = 0;
   const longe = v => (v === eu || !olho ? 0 : Math.hypot(v.group.position.x - olho.x, v.group.position.z - olho.z));
@@ -62,8 +62,8 @@ export function apontarFachos(carros, eu, noite, olho, bate = null) {
   UNIFORMS_DO_FACHO.uFacho.value.forEach((u, i) => {
     const v = _perto[i], ate = ates[i];
     if (!v) { u.x = u.y = u.z = u.w = 0; return; }
-    const q = v.group.quaternion, p = v.group.position, m = v.cfg.half[0];
-    const x = 1 - 2 * (q.y * q.y + q.z * q.z), z = 2 * (q.x * q.z - q.w * q.y), n = Math.hypot(x, z) || 1, k = noite * FACHO.FORCA * Math.min(1, n * 2) / n;   // a frente é +x; de pé na traseira não ilumina o chão
+    const q = v.group.quaternion, p = v.group.position, m = v.cfg.half[0], some = 1 - meia(FACHO.LONGE_M - FACHO.SOME_M, FACHO.LONGE_M, longe(v));
+    const x = 1 - 2 * (q.y * q.y + q.z * q.z), z = 2 * (q.x * q.z - q.w * q.y), n = Math.hypot(x, z) || 1, k = noite * FACHO.FORCA * some * Math.min(1, n * 2) / n;   // a frente é +x; de pé na traseira não ilumina o chão
     u.x = p.x + x / n * m; u.y = p.z + z / n * m; u.z = x * k; u.w = z * k;
     if (bate) medirAte(ate, bate, u.x, p.y, u.y, x / n, z / n);
     else ate.x = ate.y = ate.z = ate.w = LIVRE;

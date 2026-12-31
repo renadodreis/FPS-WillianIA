@@ -81,7 +81,10 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
         G.Car.wake(v); poeNaPista(); window.QA.reset(X + n[0] * 1.6, Z + n[1] * 1.6); window.QA.tick(20); G.tryToggleCar(); window.QA.tick(70); poeNaPista(); window.QA.tick(2);
         const o = { dentro: G.state.driving && G.Car.atual === v, eu: mede() };
         G.tryToggleCar(); window.QA.tick(40); poeNaPista(); window.QA.tick(2); o.vazio = mede();
-        while (G.Car.prepararLentes(v)); const era = v.outro; v.outro = {}; G.Car.farol(null, G.Env.nightK, MP.camera.position); o.outro = mede(); v.outro = era;
+        while (G.Car.prepararLentes(v)); const era = v.outro; v.outro = {}; G.Car.farol(null, G.Env.nightK, MP.camera.position); o.outro = mede();
+        /* o de outro visto de longe: a LONGE_M ele some de uma vez, e não pode estar aceso por inteiro um passo antes */
+        const deLonge = d => { G.Car.farol(null, G.Env.nightK, new T.Vector3(X + a.tx * d, 0, Z + a.tz * d)); return mede().perto; };
+        o.longe = { cem: deLonge(100), borda: deLonge(F.FACHO.LONGE_M - 2) }; v.outro = era;
         return o;
       };
       /* E NÃO PASSA DA PAREDE: o carro no pátio, de frente para a construção, a 14 m do meio dela. O chão diante dela e o de trás
@@ -146,6 +149,8 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
       assert.ok(q.perto > 2 * q.sem && q.longe > q.sem, `${k}: a 28 m somou ${q.longe.toFixed(4)} a ${q.sem.toFixed(4)}`);
       assert.ok(q.atras < 0.05 * q.longe && q.lado < 0.2 * q.longe, `${k} vaza: atrás ${q.atras.toFixed(4)}, de lado ${q.lado.toFixed(4)}`);
     }
+    const { longe } = r.farolNoite;
+    assert.ok(longe.cem > 0.5 * outro.perto && longe.borda < 0.15 * longe.cem, `a 2 m do LONGE_M o facho de outro ainda está ${(longe.borda / longe.cem * 100).toFixed(0)} % aceso (a 100 m: ${longe.cem.toFixed(4)}): some de uma vez`);
     assert.equal(vazio.vivos, 0, 'carro vazio de farol aceso');
     assert.equal(r.farolDia.eu.vivos, 0, 'farol aceso de dia');
   });
