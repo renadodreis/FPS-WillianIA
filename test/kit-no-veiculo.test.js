@@ -53,8 +53,8 @@ describe('kit médico dentro do veículo (celular)', { skip: !CHROME && 'Chrome 
       assert.equal(a.dentro, onde !== 'a pé', `cenário: ${onde} e dentro=${a.dentro}`);
       assert.ok(a.meu, `cenário: o ✚ não está na tela ${onde}`);
       await dedos.tap(1, a.x, a.y);
-      await sleep(2000);
-      const d = await ler();
+      const ate = Date.now() + 2000; let d = await ler();
+      while (Date.now() < ate && (d.kits !== 1 || d.vida < 95)) { await sleep(60); d = await ler(); }
       console.log(`  ${onde}: vida ${a.vida} → ${d.vida}, kits 2 → ${d.kits}`);
       assert.equal(d.kits, 1, 'o toque não gastou o kit');
       assert.ok(d.vida >= 95, `${onde}: gastou o kit e a vida ficou em ${d.vida}`);
