@@ -153,6 +153,24 @@ test('carga em fuga: quando ele nasce longe, ainda dá para alcançar e pegar as
   assert.ok(longe >= 3, `cenário: só ${longe} nasceram longe`);
 });
 
+/* "COMBOIO VAI PARAR a 320 m atrás", e 6 s depois ele sumia: quem dirige não volta */
+test('dirigindo, comboio, invasão e suprimento nascem à frente, e nenhum avisa para sumir logo', async t => {
+  for (const [semente, sentido] of [[424242, 1], [424242, -1], [777, 1]]) {
+    const M = await volante(semente, { sentido, kmh: 80 }), P = M.player.pos, conta = {};
+    for (const tipo of ['comboio', 'invasao', 'suprimento']) for (let s = 0; s < M.E.comprimento; s += 180) {
+      M.Ev.recomecar(); M.s = s; M.v = 20; M.freou = 0; M.ate(1.2);
+      const ev = M.Ev.comecar(tipo); if (!ev) continue;
+      const c = conta[tipo] ||= { n: 0, atras: 0, some: 0, freou: 0 }; c.n++;
+      if ((ev.x - P.x) * M.frente.x + (ev.z - P.z) * M.frente.z < 0) c.atras++;
+      if (M.ate(8, () => ev.fim)) c.some++;
+      if (tipo === 'comboio') { M.ate(25, () => ev.fim); if (M.freou) c.freou++; }
+    }
+    t.diagnostic(`${semente}/${sentido}: ${JSON.stringify(conta)}`);
+    for (const [tipo, c] of Object.entries(conta)) assert.deepEqual([c.atras, c.some], [0, 0], `${tipo} em ${semente}/${sentido}: ${JSON.stringify(c)}`);
+    assert.ok(conta.comboio.n >= 5 && conta.invasao.n >= 3 && conta.suprimento.n >= 12, `cenário: ${JSON.stringify(conta)}`);
+  }
+});
+
 test('a rua não fica com sobra: o caminhão some fora da vista e a frota devolve o que tomou', async () => {
   const M = await volante(424242); M.ate(4);
   for (const tipo of ['fuga', 'bloqueio', 'fuga']) { const ev = abrir(M, tipo); assert.ok(ev, tipo); M.ate(150, () => ev.fim); }

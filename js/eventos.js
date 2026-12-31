@@ -64,7 +64,8 @@ const ASA = [{ x0: -13.5, x1: 13.5, y: 2.30, hy: 0.21, z: 0.65, hz: 0.825 },
   { x0: -0.16, x1: 0.16, y: 3.7, hy: 2.3, z: -10.105, hz: 0.895 },
   // os estabilizadores: caixa(4,9, 0,24, 2,1) em (±2,4, 2,05, −9,8), a ponta de fora com 60 % da corda
   { x0: -4.85, x1: 0.05, y: 2.05, hy: 0.12, z: -9.8, hz: 0.63 }, { x0: -0.05, x1: 4.85, y: 2.05, hy: 0.12, z: -9.8, hz: 0.63 }];
-export const COMBOIO = Object.freeze({ CARROS: 3, VAO: 15, VEL: 9.5, PISTA_ATE: 400, PARADA_S: 75, SOLDADOS: 5, OUVE_TIRO: 60, PERCEBE: 22, CARGA: 3.4, FAIXA: 1.9 });
+export const COMBOIO = Object.freeze({ CARROS: 3, VAO: 15, VEL: 9.5, PISTA_ATE: 400, PARADA_S: 75, SOLDADOS: 5, OUVE_TIRO: 60, PERCEBE: 22, CARGA: 3.4, FAIXA: 1.9,
+  ADIANTE: [200, 500] });                           // m à frente de quem dirige: onde ele para, e até onde vale esperar por uma parada
 export const INVASAO = Object.freeze({ PERTO: 120, LONGE: 560, GENTE: 6, ESPERA_S: 150, SEGURO_S: 240, SEGURO_M: 42, TIPOS: ['posto', 'oficina', 'celeiro', 'lanchonete'] });
 const NASCE_VISTO_M = 160;   // a mais disto uma pessoa some na paisagem
 const NOME_DO_LUGAR = { posto: 'POSTO', oficina: 'OFICINA', celeiro: 'CELEIRO', lanchonete: 'LANCHONETE' };
@@ -464,7 +465,7 @@ export function criarEventos(deps) {
       let melhor = null, nota = -9;
       for (let i = 0, bons = 0; i < 70 && bons < 8; i++) {       // oito lugares que servem já dão escolha; os 70 custavam um quadro do headset
         const a = sorte(TAU), r = sorte(SUPRIMENTO.PERTO, SUPRIMENTO.LONGE), x = P.x + Math.sin(a) * r, z = P.z + Math.cos(a) * r;
-        if (!limpo(x, z)) continue;
+        if (!(aFrente(x, z) > 40) || !limpo(x, z)) continue;
         bons++;
         let n = sorte(0.4) + 0.3 * (Math.sin(a) * f.x + Math.cos(a) * f.z);
         if (avista(x, heightAt(x, z) + 9, z)) n += 1;                                  // a fumaça se vê daqui
@@ -529,6 +530,10 @@ export function criarEventos(deps) {
 
   /* ================= COMBOIO ================= */
   const _f = new V3(), _u = new V3(), _r = new V3(), _m = new THREE.Matrix4();
+  /* QUEM DIRIGE NÃO VOLTA: o que nasce para trás dele avisa e some. Metros à frente (negativo: ficou
+     para trás); a pé, ou com o carro quase parado, tudo está à frente */
+  const correndo = () => state.driving && Math.hypot(volante.vx, volante.vz) > 5;
+  const aFrente = (x, z) => correndo() ? ((x - player.pos.x) * volante.vx + (z - player.pos.z) * volante.vz) / Math.hypot(volante.vx, volante.vz) : Infinity;
   function pistaPerto(P) {
     let melhor = null, d = Infinity;
     for (let s = 0; s < Estrada.comprimento; s += 25) { const q = Estrada.pontoEm(s), e = longe(q, P); if (e < d) { d = e; melhor = q; q.s = s; q.d = e; } }
@@ -589,9 +594,12 @@ export function criarEventos(deps) {
       const perto = pistaPerto(player.pos);
       if (perto.d > COMBOIO.PISTA_ATE || livres().length < 3) return null;
       const L = Estrada.comprimento, dif = (a, b) => ((a - b + L * 1.5) % L) - L / 2;
-      const parada = Estrada.paradas.filter(p => p.tipo !== 'mirante').map(p => ({ s: p.s, d: Math.abs(dif(p.s, perto.s)) })).sort((a, b) => a.d - b.d)[0];
-      const alvo = parada && parada.d < 260 ? parada.s : perto.s;
-      const de = sorte() < 0.5 ? 1 : -1;
+      const vai = correndo() ? Math.sign(volante.vx * perto.tx + volante.vz * perto.tz) || 1 : 0;
+      const parada = Estrada.paradas.filter(p => p.tipo !== 'mirante').map(p => ({ s: p.s, d: Math.abs(dif(p.s, perto.s)), u: dif(p.s, perto.s) }))
+        .filter(p => !vai || (p.u * vai > COMBOIO.ADIANTE[0] && aFrente(faixa(p.s, 1).x, faixa(p.s, 1).z) > 0)).sort((a, b) => a.d - b.d)[0];
+      const alvo = parada && parada.d < (vai ? COMBOIO.ADIANTE[1] : 260) ? parada.s : perto.s + vai * COMBOIO.ADIANTE[0];
+      { const q = faixa(alvo, 1); if (!(aFrente(q.x, q.z) > 0)) return null; }
+      const acaso = sorte() < 0.5 ? 1 : -1, de = vai ? -vai : acaso;          // para quem dirige ele vem de frente, na outra mão
       for (const dir of [de, -de]) for (let r = 180; r <= 700; r += 40) {
         const s = alvo - dir * r;
         if (Math.abs(dif(s, perto.s)) < 60) continue;
@@ -715,7 +723,7 @@ export function criarEventos(deps) {
       if (gente.length < 3) return null;
       const P = player.pos;
       const ops = lugares.filter(l => INVASAO.TIPOS.includes(l.tipo)).map(l => ({ l, d: longe(l, P) + (l === api.ultimoPosto ? 200 : 0) }))
-        .filter(({ d }) => d > INVASAO.PERTO && d < INVASAO.LONGE).sort((a, b) => a.d - b.d);
+        .filter(({ l, d }) => d > INVASAO.PERTO && d < INVASAO.LONGE && aFrente(l.x, l.z) > 0).sort((a, b) => a.d - b.d);
       for (const { l } of ops) {
         const [fx, fz] = FRENTE[l.frente] || FRENTE.S, prof = fx ? l.hx : l.hz, larg = fx ? l.hz : l.hx;
         let mastro = null;
