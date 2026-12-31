@@ -13,6 +13,7 @@
    As malhas urbanas nascem no lugar (sem transform), então a posição do vértice
    já é a do mundo e a normal do vértice, a da face.
    ================================================================ */
+import { GLSL_DO_FACHO, UNIFORMS_DO_FACHO } from './facho.js';
 import { ruidoDoSolo, LADO_RUIDO } from './solo.js';
 
 /* uma telha de fachada: 3 vãos de 3 m por 2 andares de 3,4 m (o pé-direito da
@@ -253,7 +254,7 @@ const LADO_MANCHA = 256, MANCHA_M = 160, FORCA_MANCHA = 2.8;
    nascem antes da cidade: levam estes uniforms vazios em `mat.uniforms`, e o manchasDeLuz os
    preenche antes do menu, que é quando o aquecimento acha a textura neles. */
 let noite = () => 0;
-const LUZ_DA_RUA = { uMancha: { value: null }, uCentro: { value: { x: 0, y: 0 } }, uNoite: { get value() { return noite() * FORCA_MANCHA; } } };
+const LUZ_DA_RUA = { uMancha: { value: null }, uCentro: { value: { x: 0, y: 0 } }, uNoite: { get value() { return noite() * FORCA_MANCHA; } }, ...UNIFORMS_DO_FACHO };
 export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento, lojas = [] }, quanto) {
   const n = LADO_MANCHA, soma = new Float32Array(n * n * 3), passo = MANCHA_M / n;
   const acende = (raio, x0, x1, z0, z1, [r, g, b], luz) => {
@@ -289,7 +290,7 @@ export function manchasDeLuz(THREE, { cx, cz, lotes, acabamento, lojas = [] }, q
   LUZ_DA_RUA.uMancha.value = t; LUZ_DA_RUA.uCentro.value = new THREE.Vector2(cx, cz); noite = quanto;
   return LUZ_DA_RUA;
 }
-const DECL_MANCHA = 'uniform sampler2D uMancha; uniform vec2 uCentro; uniform float uNoite;';
+const DECL_MANCHA = 'uniform sampler2D uMancha; uniform vec2 uCentro; uniform float uNoite;' + GLSL_DO_FACHO;
 const chega = xz => `texture2D( uMancha, ( ${xz} - uCentro ) / ${MANCHA_M}.0 + 0.5 ).rgb`;
 /* o que o chão devolve além da cor dele: visto de raspão, o asfalto brilha debaixo do
    poste. Só com a cor (2 %), a avenida ficava a 8 de 255 ao lado da calçada a 72. */
@@ -306,7 +307,8 @@ export function manchaNoChao(mat, xz) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${DECL_MANCHA}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-if ( uNoite > 0.01 && all( lessThan( abs( ${xz} - uCentro ), vec2( ${MANCHA_M / 2}.0 ) ) ) ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * ${chega(xz)} * uNoite;`);
+if ( uNoite > 0.01 && all( lessThan( abs( ${xz} - uCentro ), vec2( ${MANCHA_M / 2}.0 ) ) ) ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * ${chega(xz)} * uNoite;
+if ( uNoite > 0.01 ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} ) * fachoEm( ${xz} );   // e a do farol`);
   };
   mat.customProgramCacheKey = () => `${chave()}|mancha`;
   mat.needsUpdate = true;
@@ -316,6 +318,7 @@ if ( uNoite > 0.01 && all( lessThan( abs( ${xz} - uCentro ), vec2( ${MANCHA_M / 
 const MANCHA = `
 if ( uNoite > 0.01 ) {
 	float alto = vUrb.y - uChao;
+	if ( alto < 4.0 ) totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} * step( 0.5, vUrbN.y ) ) * fachoEm( vUrb.xz ) * ( 1.0 - smoothstep( 1.0, 4.0, alto ) );
 	if ( alto < 5.4 ) {
 		vec3 chega = ${chega('vUrb.xz + vUrbN.xz * 0.7')};
 		totalEmissiveRadiance += ( diffuseColor.rgb + ${RASANTE} * step( 0.5, vUrbN.y ) ) * chega * ( uNoite * ( vUrbN.y > 0.5 ? 1.0 : 0.6 * smoothstep( -0.2, 0.0, vUrbN.y + 0.1 ) ) * ( 1.0 - smoothstep( 3.2, 5.4, alto ) ) );

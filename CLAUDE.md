@@ -499,6 +499,8 @@ escrita pelo validador — quem constrói não edita).
   construção e do móvel guarda o que recebe, e o material soma conforme a noite. Nada de luz do three (muda a
   conta e recompila tudo). Peça grande perto de lâmpada é cortada em faces (`partes`), senão o meio do piso fica
   preto; lâmpada nova entra por `k.luz` e pronto (`test/paradas-noite-luz`); baú, carro que se pega e entrada têm de ter luz (`test/estrada-paradas`).
+- **O farol ilumina o chão pelo material dele** (`js/facho.js`, dentro da `manchaNoChao` e da pele da cidade): até 3 carros acesos, sem
+  luz do three. O clarão da arma, emprestado, só clareava 4 m. Chão novo chama `manchaNoChao` e já recebe (`test/paradas-noite-luz`).
 - **Quem se mexe pergunta à lâmpada no vértice** (`comLampadas`, mesmo arquivo): carro, gente, arma e manga, com a
   mesma conta. Material novo de coisa que se mexe chama isso no fim do `onBeforeCompile` (ou `receberLampadas`, se é
   de fábrica: a marca o mantém no lote do headset). Até 6 lâmpadas por parada. `replace` de shader que não acha a

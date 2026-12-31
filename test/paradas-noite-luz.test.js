@@ -17,8 +17,9 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
       window.QA.reset(p.x + S * 8, p.z + S * 20); window.QA.tick(5);
       const alvo = new T.WebGLRenderTarget(16, 16, { type: T.FloatType }), cam = new T.PerspectiveCamera(8, 1, 0.05, 40), px = new Float32Array(16 * 16 * 4);
       // de `de` olhando para `para`, em coordenadas da parada
-      const ve = (de, para) => {
-        cam.position.set(p.x + S * de[0], y0 + de[1], p.z + S * de[2]); cam.up.set(0, 1, 0.001); cam.lookAt(p.x + S * para[0], y0 + para[1], p.z + S * para[2]); cam.updateMatrixWorld(true);
+      const ve = (de, para) => luzEm([p.x + S * de[0], y0 + de[1], p.z + S * de[2]], [p.x + S * para[0], y0 + para[1], p.z + S * para[2]]);
+      const luzEm = (de, para) => {
+        cam.position.set(...de); cam.up.set(0, 1, 0.001); cam.lookAt(...para); cam.updateMatrixWorld(true);
         const antes = R.getRenderTarget(); R.setRenderTarget(alvo); R.clear(); R.render(scene, cam); R.readRenderTargetPixels(alvo, 0, 0, 16, 16, px); R.setRenderTarget(antes);
         let s = 0; for (let i = 0; i < px.length; i += 4) s += (px[i] + px[i + 1] + px[i + 2]) / 3; return s / 256;
       };
@@ -68,10 +69,26 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
         o.gente = compara(cam, () => true);
         return o;
       };
+      /* O FAROL (js/facho.js): o asfalto a tantos metros à frente do carro, com o facho e com ele apagado; ao lado, atrás, e o de outro
+         motorista. Num trecho da pista longe de lâmpada */
+      const F = await import('/js/facho.js'), farois = () => {
+        const s0 = 1100, a = E.pontoEm(s0), g = Math.atan2(-a.tz, a.tx), n = [-a.tz, a.tx], [X, Z] = [a.x + n[0] * 1.9, a.z + n[1] * 1.9];
+        const poeNaPista = () => { b.position.set(X, G.heightAt(X, Z) + 0.75, Z); b.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2)); b.velocity.setZero(); b.angularVelocity.setZero(); b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion); };
+        const chao = (frente, lado) => { const x = X + a.tx * frente + n[0] * lado, z = Z + a.tz * frente + n[1] * lado, y = G.heightAt(x, z); return luzEm([x + 0.1, y + 3, z], [x, y, z]); };
+        const mede = () => { const ler = () => ({ perto: chao(9, 0), longe: chao(28, 0), atras: chao(-12, 0), lado: chao(8, -14) }), com = ler(), U = F.UNIFORMS_DO_FACHO.uFacho.value, era = U.map(u => ({ x: u.x, y: u.y, z: u.z, w: u.w }));
+          U.forEach(u => { u.z = u.w = 0; }); const sem = ler(); U.forEach((u, i) => Object.assign(u, era[i]));
+          return { ...Object.fromEntries(Object.keys(com).map(k => [k, com[k] - sem[k]])), sem: sem.longe, vivos: era.filter(u => Math.hypot(u.z, u.w) > 0.01).length }; };
+        G.Car.wake(v); poeNaPista(); window.QA.reset(X + n[0] * 1.6, Z + n[1] * 1.6); window.QA.tick(20); G.tryToggleCar(); window.QA.tick(70); poeNaPista(); window.QA.tick(2);
+        const o = { dentro: G.state.driving && G.Car.atual === v, eu: mede() };
+        G.tryToggleCar(); window.QA.tick(40); poeNaPista(); window.QA.tick(2); o.vazio = mede();
+        while (G.Car.prepararLentes(v)); const era = v.outro; v.outro = {}; G.Car.farol(null, G.Env.nightK, MP.camera.position); o.outro = mede(); v.outro = era;
+        return o;
+      };
       const vivasNoite = vivas(), programas = R.info.programs.filter(q => /vLamp/.test(R.getContext().getShaderSource(q.fragmentShader) || '')).length;
-      hora(0.5); const vivasDia = vivas();
+      const farolNoite = farois();
+      hora(0.5); const vivasDia = vivas(), farolDia = farois();   // o farol por último: ele tira o carro do pátio
       const luzes = []; scene.traverse(o => { if (o.isLight && o.visible) luzes.push(o.type); });
-      return { dia, noite, vivasNoite, vivasDia, programas, malhas: malhas.map(m => m.name), luzes: luzes.length };
+      return { dia, noite, farolNoite, farolDia, vivasNoite, vivasDia, programas, malhas: malhas.map(m => m.name), luzes: luzes.length };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -96,6 +113,18 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
     assert.ok(carro.com > 2 * carro.sem, `carro: ${carro.sem.toFixed(4)} → ${carro.com.toFixed(4)}`);
     for (const [k, v] of [['arma', arma], ['pessoa', gente]]) assert.ok(v.pixels > 5 && v.com > 1.5 * v.sem, `${k}: ${JSON.stringify(v)}`);
     assert.ok(Math.abs(longe.com - longe.sem) < 0.1 * (carro.com - carro.sem), `a 30 m: ${longe.sem.toFixed(4)} → ${longe.com.toFixed(4)}`);
+  });
+  /* antes o farol era só o clarão da arma emprestado, a 4 m do para-choque: a 28 m o asfalto era preto */
+  it('o farol mostra a pista à frente, o de quem dirige e o dos outros; carro vazio e de dia, nada', t => {
+    t.diagnostic(JSON.stringify([r.farolNoite, r.farolDia]));
+    const { dentro, eu, outro, vazio } = r.farolNoite;
+    assert.ok(dentro && r.farolDia.dentro, 'cenário: não entrou no carro');
+    for (const [k, q] of [['o meu', eu], ['o de outro', outro]]) {
+      assert.ok(q.perto > 2 * q.sem && q.longe > q.sem, `${k}: a 28 m somou ${q.longe.toFixed(4)} a ${q.sem.toFixed(4)}`);
+      assert.ok(q.atras < 0.05 * q.longe && q.lado < 0.2 * q.longe, `${k} vaza: atrás ${q.atras.toFixed(4)}, de lado ${q.lado.toFixed(4)}`);
+    }
+    assert.equal(vazio.vivos, 0, 'carro vazio de farol aceso');
+    assert.equal(r.farolDia.eu.vivos, 0, 'farol aceso de dia');
   });
   it('de dia ela não soma nada', () => {
     for (const [k, v] of Object.entries(r.dia)) assert.ok(Math.abs(v.lampada) < 0.002, `${k}: ${v.lampada}`);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { apontarFachos } from './facho.js';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
@@ -559,6 +560,7 @@ export function createCar(deps) {
       if (L.frente) L.frente.visible = v.aceso && lado >= 0;
       if (L.tras) { L.tras.visible = (freia || v.aceso) && lado <= 0; L.tras.material.emissive.setHex(freia ? 0xff2a1a : 0x7a140c); }
     }
+    apontarFachos(vehicles, state.driving ? cur : null, noite, olho);
     if (!luz) return;
     if (!aceso) { if (clarao) { luz.distance = clarao.distance; luz.decay = clarao.decay; clarao = null; } return; }
     clarao ||= { distance: luz.distance, decay: luz.decay };
