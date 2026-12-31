@@ -1,0 +1,297 @@
+{
+  "test/aim-visibilidade.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/arma-troca-sem-compilar.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/barro.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/bazuca-servidor.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/br-bonecos.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/br-flags-novas.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/br-golem.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/br-saque.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 3
+    }
+  },
+  "test/chefe-vr.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/city-destruction-server.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 5
+    }
+  },
+  "test/corpo-alvo.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/diag-cliente.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/embarque-servidor.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/entrar-sem-compilar.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/estojos-sem-compilar.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/eventos-volante-vr.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/eventos-vr.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 3
+    }
+  },
+  "test/gestos-celular.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/guarnicao-vr.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/heli-sem-piloto.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/hud-armas.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/inventario-celular.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/mp-relogio-codigo.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/posto-abastecer.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 3
+    }
+  },
+  "test/postura-avatar.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/premios-chefes.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/premios-eventos.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 5
+    }
+  },
+  "test/queda-de-rede.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 3
+    }
+  },
+  "test/reticula-tela.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/security-regression.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/ship.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/solo-com-sala.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/solo-sem-compilar.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/sombra-no-menu.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/tela-sem-tecla.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/toque-bau-carro-real.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-arma-cartucho.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 3
+    }
+  },
+  "test/xr-arma-recarga.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 6
+    }
+  },
+  "test/xr-avisos-juntos.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 4
+    }
+  },
+  "test/xr-br-quadro.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-braco-alcance.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-conforto.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-corpo-coluna.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-corpo-piso.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/xr-cruz-tiro.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 3
+    }
+  },
+  "test/xr-custo-por-comando.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-diario.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/xr-dicas-controles.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 5
+    }
+  },
+  "test/xr-empunhadura-botao.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-lente-sombra.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/xr-mao-controle.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-menus-jogador.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/xr-multiview.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 2
+    }
+  },
+  "test/xr-olho-mundo.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-punho-rotacao.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-sentou-sozinho.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-tiro-acerta.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-um-aperto.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  },
+  "test/xr-veiculo-banco.test.js": {
+    "fps/espera-fixa-longa": {
+      "count": 1
+    }
+  }
+}

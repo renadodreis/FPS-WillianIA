@@ -49,3 +49,6 @@ output/
 
 # credenciais/infra de deploy (skill global)
 deploy.env
+
+# cache do lint (npm run lint): resultados por arquivo e o grafo dos módulos
+.lint-cache/
