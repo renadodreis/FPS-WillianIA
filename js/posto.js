@@ -9,7 +9,7 @@
    - ABASTECER AO VOLANTE, no solo e na partida online: é só parar ao lado da
      bomba. Em TANQUE.ENCHE_S (js/veiculo-vida.js) o carro sai inteiro e com o
      motor mais forte por um minuto. Online quem devolve a vida é o servidor.
-   - O LAVA-RÁPIDO molha quem passa por dentro dele de carro.
+   - O LAVA-RÁPIDO molha quem passa por dentro dele de carro, e tira o barro (js/barro.js).
    - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
      a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
      dela em js/explosivo.js) e não serve mais.
@@ -175,10 +175,14 @@ export function criarPosto(deps) {
   }
   /* a água do lava-rápido: gotas dos canos, só com o carro de quem joga lá dentro */
   let gotas = 0;
+  function noLava(p) {
+    if (!lugar || !lugar.lava) return false;
+    const L = lugar.lava, ax = Math.abs(p.x - L.x), az = Math.abs(p.z - L.z);
+    return (deLado ? az : ax) <= LAVA.MEIA && (deLado ? ax : az) <= LAVA.FUNDO + 1 && Math.abs(p.y - lugar.y) <= 2.5;
+  }
   function lavar(dt) {
-    if (!FX || !state.driving || state.paused || !lugar || !lugar.lava) return;
-    const p = Car.atual.group.position, L = lugar.lava, ax = Math.abs(p.x - L.x), az = Math.abs(p.z - L.z);
-    if ((deLado ? az : ax) > LAVA.MEIA || (deLado ? ax : az) > LAVA.FUNDO + 1 || Math.abs(p.y - lugar.y) > 2.5) return;
+    if (!FX || !state.driving || state.paused || !noLava(Car.atual.group.position)) return;
+    const L = lugar.lava;
     for (gotas += dt * 90; gotas >= 1; gotas--) {
       const a = (lavar.k = (lavar.k || 0) + 2.39996), u = Math.cos(a) * (LAVA.MEIA - 0.4), w = Math.sin(a * 1.7) * 1.6;   // ângulo de ouro: sem Math.random
       _fp.set(L.x + (deLado ? w : u), lugar.y + LAVA.ALTO - 0.2, L.z + (deLado ? u : w));
@@ -198,5 +202,5 @@ export function criarPosto(deps) {
     for (const b of bombas) { if (b.estourou) pintar(b, false); b.vida = POSTO.VIDA_BOMBA; b.estourou = false; b.fumacaAte = 0; }
     porItens = true; alvo = null;
   }
-  return { bombas, servico, explosao, bala, update, recomecar };
+  return { bombas, servico, explosao, bala, noLava, update, recomecar };
 }

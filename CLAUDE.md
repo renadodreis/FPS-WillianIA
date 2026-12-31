@@ -496,6 +496,9 @@ escrita pelo validador — quem constrói não edita).
   impulso do tanque. Os limites saem de uma volta de verdade a 80 km/h, que não pode dar nenhuma (`test/manobras`).
 - **A loja do posto vende** (`js/loja.js`, só no solo): um botão só, no caixa; oferece o que mais falta e cabe (`cabe`/`falta`, js/recompensa.js),
   entre o que os pontos pagam. Quem serve no balcão é `atende: 'loja'` ou `'lanche'` (js/civis.js). Candidato novo do USAR pede vaga em `cands`, hoje 10.
+- **O carro suja e o lava-rápido limpa** (`js/barro.js`): sem malha nem textura; os uniforms dizem onde estão os carros sujos, e entram no material
+  deles e no do lote do headset pela MESMA função (`doCarro`, js/luzassada.js). Só a casca pega barro, nunca o painel (`test/barro`).
+- **Chão novo por cima do relevo diz ao pneu o que é** (`Car.pisos.ligar`): o pátio das paradas era asfalto na tela e grama para a física.
 - **Evento para quem dirige nasce à FRENTE** (`aFrente`, js/eventos.js): 10 de 18 comboios nasciam para trás, avisavam e
   sumiam. Lugar novo de evento passa por ele, e o que já ficou para trás não fala.
 - **Relógio novo da estrada aparece nas três telas** (racha, ovos, lanche): no computador é o `.invItem`; no celular o
