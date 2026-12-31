@@ -312,6 +312,9 @@ escrita pelo validador — quem constrói não edita).
 - **O aviso aceso é botão, então não passa do analógico** (style.css, deitado:
   `max-width` até `--stickR`, e quebra a linha). De 568 a 667 px ele cobria o
   alto do anel e o polegar ali não andava (`test/aviso-sobre-analogico`).
+- **O que cura corre também em veículo** (`curarDoKit`, game.js): o
+  `playerUpdate` não roda ao volante nem no helicóptero, e o ✚ gastava o kit
+  com a vida parada até sair (`test/kit-no-veiculo`).
 - **O que não cabe na bolsa não cai.** `cabe` (js/recompensa.js) é a régua única
   de escolher o item e de pegá-lo. Com tudo cheio o acaso escolhia entre três
   itens que ninguém podia pegar, e sobrava "GRANADAS CHEIAS 5/5" em 3 de 4 baús.

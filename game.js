@@ -2164,6 +2164,17 @@ function somDosPassos(ator, metros, dt) {
     SFX.step(corre, pos, pisoDoPe(pos));
 }
 
+/* kit médico: cura gradual. O relógio dele corre também com a vida cheia: parado, a
+   sobra ficava guardada, com a borda verde acesa, e curava sozinha no tiro seguinte.
+   Corre também ao volante e no helicóptero, onde o playerUpdate não roda: lá o kit
+   (o ✚ do celular segue na tela) era gasto e a vida só subia ao sair do veículo */
+function curarDoKit(dt) {
+  if (!(player.healPool > 0) || player.dead) return;
+  const h = Math.min(player.healPool, 55 * dt, player.maxHealth - player.health);
+  player.health += h;
+  player.healPool -= 55 * dt;
+  updateHealthHUD();
+}
 function playerUpdate(dt, t) {
   /* CANAL ANALÓGICO DO TOQUE, somado ao teclado. Sem dedo na tela,
      `tMove.active` é false e `tMove.mag` é 0 — o resultado do teclado sai
@@ -2388,14 +2399,7 @@ function playerUpdate(dt, t) {
     if (player.stepAcc > stride) { player.stepAcc = 0; SFX.step(sprinting, null, pisoDoPe()); }
   }
 
-  /* kit médico: cura gradual. O relógio dele corre também com a vida cheia: parado, a
-     sobra ficava guardada, com a borda verde acesa, e curava sozinha no tiro seguinte */
-  if (player.healPool > 0 && !player.dead) {
-    const h = Math.min(player.healPool, 55 * dt, player.maxHealth - player.health);
-    player.health += h;
-    player.healPool -= 55 * dt;
-    updateHealthHUD();
-  }
+  curarDoKit(dt);
   // regeneração estilo CoD após 5s sem dano; quem comeu na lanchonete, mais cedo e mais depressa
   const rec = Lanchonete ? Lanchonete.regenera() : SEM_LANCHE;
   if (!player.dead && player.health < player.maxHealth && t - player.lastDamageT > rec.ATRASO_S) {
@@ -5405,6 +5409,7 @@ function tick(forceDt) {
      continuava andando, pulando e olhando com "VOCÊ MORREU" na tela. O corpo
      para onde caiu (o tombo da câmera é do applyFpsCamera, que segue rodando). */
   if (!player.dead && !state.driving && !state.flying && !window.__BR_freeze && !state.cinematic) playerUpdate(dt, t);
+  else if ((state.driving || state.flying) && !state.cinematic) curarDoKit(dt);
   devolverRejeicaoXR();
   /* A CÂMERA DESTE QUADRO ANTES DO TIRO: o disparo sai pela mesma câmera que
      este quadro desenha (ver `orientarVista`). Fora de XR e fora do carro — a
