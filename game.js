@@ -6562,7 +6562,7 @@ assustaCivis = Civis.explodiu;
   Barro = criarBarro({ THREE, Car, state, lava: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto').lava, dentro: p => Posto.noLava(p), molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0),
     addScore: p => addScore(p, false), avisar: (msg, ms) => centerMsg(msg, ms), solo: soloSemSala, som: () => SFX.pickup() });
   Manobras = criarManobras({ Car, player, state, comboio: () => (Eventos ? Eventos.cena.carros : []), addScore: p => addScore(p, false), avisar: centerMsg, solo: soloSemSala, som: () => SFX.pickup(), molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });
-  Guincho = criarGuincho({ Car, Heli, Veiculos, player, vagas: () => __inicio, visto, solo: soloSemSala });
+  Guincho = criarGuincho({ Car, Heli, Veiculos, player, vagas: () => __inicio, visto, solo: soloSemSala, dirigindo: () => (state.driving ? Car.atual : null) });
 }
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
 const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));

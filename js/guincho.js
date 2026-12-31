@@ -15,13 +15,14 @@ export const GUINCHO = Object.freeze({
   CONFERE_S: 1,
 });
 
-/* deps: { Car, Heli, Veiculos, player, vagas () (as poses de fábrica: { veiculos: [{ pos, quat }], heli: [x, y, z] }), visto (x, y, z), solo () } */
-export function criarGuincho({ Car, Heli = null, Veiculos, player, vagas, visto = () => false, solo = () => true }) {
+/* deps: { Car, Heli, Veiculos, player, vagas () (as poses de fábrica: { veiculos: [{ pos, quat }], heli: [x, y, z] }), visto (x, y, z), solo (),
+   dirigindo () (o carro com o jogador ao volante, ou null: `Car.atual` é o ÚLTIMO dirigido, também depois de sair dele) } */
+export function criarGuincho({ Car, Heli = null, Veiculos, player, vagas, visto = () => false, solo = () => true, dirigindo = () => Car.atual }) {
   const quebrou = new Map();       // o item da frota -> quando quebrou
   let t = 0, confere = 0;
   const longe = (x, z) => Math.hypot(player.pos.x - x, player.pos.z - z) > GUINCHO.LONGE_M;
   const foraDaVista = (x, y, z) => longe(x, z) && !visto(x, y + 0.6, z);
-  const naAgua = it => it.ref !== Heli && it.ref.afogado && it.ref !== Car.atual && !it.ref.piloto;
+  const naAgua = it => it.ref !== Heli && it.ref.afogado && it.ref !== dirigindo() && !it.ref.piloto;
   const tomada = (v, x, z) => Car.vehicles.some(o => o !== v && !o.destruido && Math.hypot(o.chassisBody.position.x - x, o.chassisBody.position.z - z) < GUINCHO.VAGA_M);
   function porNaVaga(v, { pos, quat }) {
     const b = v.chassisBody;
