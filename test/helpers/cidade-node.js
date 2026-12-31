@@ -23,7 +23,8 @@ async function cidadeReal(semente = 424242) {
       ...cidade.nexus.ops.filter(o => o.plataforma).map(o => o.plataforma),
       ...cidade.lotes.map(l => topo(l.volume)), ...cidade.lotes.flatMap(l => (l.interior ? [topo(l.interior.cobertura[0])] : [])),
       ...(pista ? [Paradas.pisoDaPonte(pista.ponte), ...Paradas.paradasDe(pista, t.heightAt).pisos] : []), ...(morro ? morro.pisos : []));
-    const { solidos } = await Bots.createBotObstacles(semente, t, lugares);
+    const { solidos, pisosDasPedras } = await Bots.createBotObstacles(semente, t, lugares);
+    t.platforms.push(...pisosDasPedras);   // o topo das pedras baixas
     for (const { x, z, r, ...meta } of solidos) t.addObstacle(x, z, r, meta);
     const paredes = Par.paredesDoJogo(mundo);
     const paradas = pista ? Paradas.paradasDe(pista, t.heightAt) : null;

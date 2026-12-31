@@ -275,17 +275,17 @@ describe('Bots com corpo', () => {
   /* nada no caminho: o passo é o de sempre, 45 cm em linha reta, com a cota do chão. A pedra BAIXA
      (`seixo`, js/obstaculos.js) não empurra ninguém, mas se pisa nela: nos 70 m de qualquer campo da
      semente há uma (não sobra lugar sem), e o chão ali é o topo DESENHADO dela (a malha). */
+  /* o topo da malha pela conta de cada triângulo (baricêntrica em planta), não pela função do jogo */
+  const topo = (ml, x, z) => { let y = -Infinity;
+    for (let i = 0; i < ml.length; i += 9) {
+      const ax = ml[i], az = ml[i + 2], bx = ml[i + 3], bz = ml[i + 5], cx = ml[i + 6], cz = ml[i + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+      if (l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) y = Math.max(y, l1 * ml[i + 1] + l2 * ml[i + 4] + (1 - l1 - l2) * ml[i + 7]);
+    }
+    return y; };
   it('em campo aberto anda exatamente como andava', t => {
-    /* o topo da malha pela conta de cada triângulo (baricêntrica em planta), não pela função do jogo */
-    const topo = (ml, x, z) => { let y = -Infinity;
-      for (let i = 0; i < ml.length; i += 9) {
-        const ax = ml[i], az = ml[i + 2], bx = ml[i + 3], bz = ml[i + 5], cx = ml[i + 6], cz = ml[i + 8];
-        const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
-        if (Math.abs(d) < 1e-12) continue;
-        const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
-        if (l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) y = Math.max(y, l1 * ml[i + 1] + l2 * ml[i + 4] + (1 - l1 - l2) * ml[i + 7]);
-      }
-      return y; };
     const cota = (x, z) => { let y = T.heightAt(x, z); for (const o of T.obstaclesNear(x, z)) if (o.seixo) y = Math.max(y, topo(o.malha, x, z)); return y; };
     const rng = mulberry32(11), livre = (x, z) => { for (let a = 0; a < 6.3; a += 0.1) for (let r = 0; r < 70; r += 3) { const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if ([0.4, 1.5].some(h => dentro(px, T.heightAt(px, pz) + h, pz)) || T.obstaclesNear(px, pz).some(o => !o.seixo && Math.hypot(o.x - px, o.z - pz) < o.r + 4)) return false; } return true; };
     let x, z; do { x = (rng() * 2 - 1) * 440; z = (rng() * 2 - 1) * 440; } while (perto({ x, z }, T.VOLCANO) < 190 || !livre(x, z));
@@ -301,6 +301,27 @@ describe('Bots com corpo', () => {
     t.diagnostic(`${medidos} passos, ${naPedra} em cima de pedra baixa; erro ${erro} m`);
     assert.ok(medidos > 500, `só ${medidos} passos`);
     assert.ok(erro < 1e-9, `${erro} m fora do passo de sempre`);
+  });
+
+  /* a pedra BAIXA (js/obstaculos.js `seixo`) não empurra, mas se pisa: sem os pisos dela a sola
+     andava até 0,52 m dentro da pedra desenhada */
+  it('cruzando uma pedra baixa, a sola fica em cima da pedra desenhada', t => {
+    const pedras = geo.obstacles.solidos.filter(o => o.seixo && o.y1 - T.heightAt(o.x, o.z) > 0.3 && T.slopeAt(o.x, o.z) < 0.25).slice(0, 20), ruins = [];
+    let sobre = 0;
+    for (const o of pedras) {
+      const rng = mulberry32(3), w = mundo(1, rng), [b] = w.bots;
+      Object.assign(b, { phase: 'PLAY', x: o.x - 6, z: o.z, y: T.heightAt(o.x - 6, o.z) });
+      let fundo = 0, n = 0;
+      for (let k = 0; k < 60; k++) {
+        b.wp = [o.x + 20, o.z]; Bots.tickBots(w, k * TQ, rng);
+        const y = topo(o.malha, b.x, b.z); if (y > -Infinity) { n++; fundo = Math.max(fundo, y - b.y); }
+      }
+      if (n >= 3) sobre++;
+      if (fundo > 0.03 || b.x < o.x + 2) ruins.push(`(${o.x.toFixed(1)}, ${o.z.toFixed(1)}): sola ${fundo.toFixed(3)} m dentro, ${b.x < o.x + 2 ? 'não cruzou' : 'cruzou'}`);
+    }
+    t.diagnostic(`${pedras.length} pedras baixas acima de 0,3 m; o bot passou por cima de ${sobre}`);
+    assert.ok(pedras.length >= 10 && sobre >= 10, `cenário: ${pedras.length} pedras, ${sobre} com o bot em cima`);
+    assert.deepEqual(ruins, []);
   });
 
   it('cidade caída: quem estava no telhado desce com ele, e se passa por onde era prédio', () => {

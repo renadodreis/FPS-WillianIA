@@ -224,7 +224,7 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
       const lo = b.aabb.lowerBound, hi = b.aabb.upperBound;
       caixaSobra = Math.max(caixaSobra, hi.x - lo.x, hi.z - lo.z, hi.y - lo.y);
     }
-    return { pe, roda, corpos, caixaSobra };
+    return { pe, roda, corpos, caixaSobra: String(caixaSobra) };   // Infinity não atravessa o JSON
   };
   before(async () => {
     h = await bootGame({ port: PORT });
@@ -280,9 +280,10 @@ describe('pedra: o colisor é a pedra desenhada', { skip: !CHROME && 'Chrome nã
   });
 
   it('o corpo da roda na pedra baixa tem a caixa da pedra, não o espaço inteiro (todo raio do mundo o abriria)', t => {
-    t.diagnostic(`${corpo.corpos} corpos; maior lado da caixa ${corpo.caixaSobra.toFixed(2)} m`);
+    const lado = Number(corpo.caixaSobra);
+    t.diagnostic(`${corpo.corpos} corpos; maior lado da caixa ${lado.toFixed(2)} m`);
     assert.ok(corpo.corpos >= 50, `cenário: ${corpo.corpos} corpos de pedra baixa`);
-    assert.ok(corpo.caixaSobra < 10, `a caixa de um corpo de pedra baixa tem ${corpo.caixaSobra} m de lado`);
+    assert.ok(lado < 10, `a caixa de um corpo de pedra baixa tem ${lado} m de lado`);
   });
 
   it('boot limpo: sem erro de página', () => {
