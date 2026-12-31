@@ -152,6 +152,7 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
   it('madeira do bloqueio: para bem antes, encostado, e segue quando ela quebra', async () => {
     const r = await h.play(() => {
       D.por(600, 12); const c = D.carro(); if (!c) return { nada: 1 };
+      c.foi = true; c.posto = 0;   // já passou pelo posto, que fica logo adiante: quem sorteava abastecer seguia a 5,4 m/s, e não era a madeira
       const M = D.G.Eventos.cena.barreira, b = c.v.chassisBody.position, era = { ...M }, s = c.q.s + c.dir * 90, a = D.E.pontoEm(s);
       /* na faixa de quem vem, como o evento a arma */
       M.on = true; M.quebrou = 0; M.x = a.x - a.tz * c.dir * 2.4; M.z = a.z + a.tx * c.dir * 2.4; M.y = D.MP.heightAt(M.x, M.z);
