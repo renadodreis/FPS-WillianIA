@@ -17,7 +17,7 @@
      24 km/h para cima, mata (o que já matava continua matando);
    - um golpe por alvo a cada meio segundo (encostado, o carro não tira a
      vida inteira em seis quadros);
-   - CHEFE não é atropelado: ele PARA o carro (e o carro quica de leve).
+   - CHEFE não é atropelado: ele PARA o carro que vai contra ele (e o carro quica de leve); quem sai de perto, sai.
 
    [INFERÊNCIA] 4 km/h é passo de gente (abaixo disso, o carro encosta e
    empurra, sem dano); 24 km/h é o limiar que o jogo já usava para matar.
@@ -92,10 +92,14 @@ export function criarAtropelar(deps) {
     }
     for (const b of Bosses) {
       if (!b || !b.alive || !b.group) continue;
-      if (contato(b.group.position, A.R_CHEFE, item.pose, item.tipo) <= 0) continue;
-      vel.x *= -A.QUIQUE; vel.z *= -A.QUIQUE;   // o chefe para o carro
-      addTrauma(0.3);
-      break;
+      const p = b.group.position;
+      if (contato(p, A.R_CHEFE, item.pose, item.tipo, _fora) <= 0) continue;
+      /* o chefe para o carro que vai CONTRA ele: só a parte da velocidade que aponta para ele. Invertendo a velocidade
+         inteira, o chefe encostado na traseira segurava o carro no lugar, e o jogador não fugia mais */
+      const nx = _fora.x - p.x, nz = _fora.z - p.z, l = Math.hypot(nx, nz) || 1, contra = (vel.x * nx + vel.z * nz) / l;
+      if (contra <= 0.1) continue;
+      vel.x -= nx / l * contra * (1 + A.QUIQUE); vel.z -= nz / l * contra * (1 + A.QUIQUE);
+      if (contra * 3.6 >= A.EMPURRA_KMH) addTrauma(0.3);
     }
   }
   /* JOGAR DE NOVO: ninguém começa com golpe recente */

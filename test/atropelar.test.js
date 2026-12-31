@@ -102,4 +102,17 @@ describe('atropelar', () => {
     d.A.update();
     assert.equal(d.golpes.length, 0, 'o dono do morro foi atropelado');
   });
+
+  /* o chefe do castelo encostava na traseira e o carro não saía: a velocidade era invertida a cada quadro, para onde quer que ele
+     fosse. Medido no jogo, com o pedal no fundo e as quatro rodas empurrando: 0,4 a 3,2 km/h */
+  it('chefe encostado não segura quem sai: de trás ou do lado, o carro vai embora; e contra ele, para', () => {
+    const { min, max } = VV.TIPOS.buggy.casco;
+    for (const [onde, x, z] of [['atrás', min[0] - 1, 0], ['do lado', 0, max[2] + 1], ['do outro lado', 0, min[2] - 1]]) {
+      const c = cena(20, { chefes: [['golem', x, z]] }), v = c.vel.x;
+      for (let i = 0; i < 5; i++) c.A.update();
+      assert.ok(Math.abs(c.vel.x - v) < 1e-9, `chefe ${onde}: de ${(v * 3.6).toFixed(0)} para ${(c.vel.x * 3.6).toFixed(1)} km/h`);
+    }
+    const q = cena(40, { chefes: [['golem', max[0] + 0.9, max[2] + 0.9]] }), v = q.vel.x; q.A.update();   // na quina: raspa e desvia
+    assert.ok(q.vel.x < v * 0.8 && q.vel.z < 0, `na quina: ${q.vel.x.toFixed(1)}, ${q.vel.z.toFixed(1)}`);
+  });
 });
