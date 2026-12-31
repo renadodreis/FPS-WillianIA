@@ -23,7 +23,7 @@ export const TRANSITO = Object.freeze({
   /* carro parado na faixa: espera, buzina, dá ré e passa por fora: pela beira, se cabe, ou pela outra faixa, livre até LIVRE_M */
   PASSA_S: 6, LIVRE_M: 130, RE_M: 7, SAI_MS: 3, PASSA_MS: 7, AO_LADO: 3.3, BEIRA: 3.7,
   /* metade para no posto da mão deles: vê a VE_M, sai da faixa a SAI_M da bomba, enche e volta quando não vem ninguém */
-  POSTO: Object.freeze({ VE_M: [55, 95], SAI_M: 36, MS: 5.5, ENCHE_S: 8, VEM_M: 45, DESISTE_S: 8 }),
+  POSTO: Object.freeze({ VE_M: [55, 95], SAI_M: 36, SETA_M: 75, MS: 5.5, ENCHE_S: 8, VEM_M: 45, DESISTE_S: 8 }),
 });
 const T = TRANSITO;
 
@@ -58,6 +58,10 @@ export function naFrente(E, q, dir, x, z, folga, ate = T.ATE + 10) {
   const a = E.pontoEm(q.s), o = projetar(E, q.s + (x - a.x) * a.tx + (z - a.z) * a.tz, x, z, _o), d = (o.s - q.s) * dir;
   return d > 0.5 && d < ate && o.d < 12 && Math.abs(o.lado * dir - (q.faixa || T.LADO)) < folga ? d : Infinity;
 }
+
+/* a seta que o carro dá: 1 direita, -1 esquerda (a mão dele é a da direita) */
+export const setaDe = (c, bomba = Infinity) => (c.posto === 1 ? (bomba < T.POSTO.SETA_M ? 1 : 0) : c.posto === 2 ? (c.enche < 2 ? -1 : 0) : c.posto === 3 ? -1
+  : c.passa ? (c.passa < T.LADO ? -1 : 1) : c.volta);
 
 /* por onde passar um carro parado a `l` do eixo (+ é a mão de quem passa): à direita dele se cabe no asfalto, senão pela outra
    faixa. A direita primeiro: com o carro parado no meio, quem vinha dos dois lados saía para o mesmo */
@@ -133,7 +137,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   }
   /* o carro `v` ali, já andando com motorista */
   function colocar(v, { s, dir, a, x, z, y }, vel) {
-    const c = { v, dir, q: { s, lado: 0, d: 0 }, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+    const c = { v, dir, q: { s, lado: 0, d: 0 }, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
     const tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
     vel = vel || T.VEL[c.v.cfg.engine] * 0.8;
     pose(c.v, x, Math.max(heightAt(x, z), y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
@@ -231,13 +235,15 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     for (const lista of gente()) for (const g of lista) if (g.alive) ve(g.group.position, 1.6, 0.4, false);
     /* atrás de um carro parado: espera, e passa por fora quando dá */
     const parado = !R && !c.posto && m === Infinity && tranca && livreM === doCarro && c.cmd.para && tranca.chassisBody.velocity.length() < 0.6;
-    if (c.passa) { c.atras = c.cmd.para ? c.atras + dt : 0; const cheio = c.atras > 6; if (m < 60 || R || cheio || (c.reS === 0 && podeVoltar(c))) { c.passa = 0; c.atras = 0; c.reS = cheio ? 5 : 0; c.reDe = q.s; } }
+    if (c.passa) { c.atras = c.cmd.para ? c.atras + dt : 0; const cheio = c.atras > 6; if (m < 60 || R || cheio || (c.reS === 0 && podeVoltar(c))) { c.volta = c.passa < T.LADO ? 1 : -1; c.passa = 0; c.atras = 0; c.reS = cheio ? 5 : 0; c.reDe = q.s; } }
     else if ((c.atras = parado ? c.atras + dt : 0) > T.PASSA_S && !ocupada()) {
       const k = tranca.chassisBody.position, l = desvioDe(projetar(E, q.s, k.x, k.z, {}).lado * c.dir);
       if (daParaPassar(c, l)) { c.passa = l; c.reS = 5; c.reDe = q.s; c.atras = 0; }
     }
     const cruzeiro = c.passa ? (Math.abs(q.lado * c.dir - c.passa) > 0.7 ? T.SAI_MS : T.PASSA_MS) : c.posto ? (c.posto === 1 && bomba > 45 ? 9 : T.POSTO.MS) : R ? R.vel : T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);
     if (bomba + T.PARA_A < livreM) livreM = Math.max(0, bomba) + T.PARA_A - (c.posto === 2 ? 1 : 0.4);
+    if (c.volta && Math.abs(q.lado * c.dir - T.LADO) < 0.8) c.volta = 0;
+    v.seta = R ? 0 : setaDe(c, bomba);
     /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
     const erro = q.faixa - q.lado * c.dir;
     if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));

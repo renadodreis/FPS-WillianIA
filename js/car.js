@@ -501,33 +501,42 @@ export function createCar(deps) {
     'ESPORTIVO GT': [[0.425, 0.12, 0.05], [0.45, 0.125, 0.05]],
     'CAMINHÃO MILITAR': [[0.48, 0.135, 0.075], [0.445, 0.25, 0.05]],
   };
+  /* SETA: só quem o trânsito guia (`v.seta`: 1 direita, -1 esquerda). Um disco na frente e um atrás, de cada
+     lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora. */
+  const SETA = { cor: 0xff9a14, raio: 0.065, meio: 0.36, mat: null };
   let clarao = null, noiteK = 0;
   const lentes = v => { while (prepararLentes(v)); return v.lentes || null; };
   function prepararLentes(v) {
-    if (!v.bodyRoot || (v.lentes && v.lentes.tras !== undefined)) return false;
+    if (!v.bodyRoot || (v.lentes && v.lentes.seta !== undefined)) return false;
     v.group.updateWorldMatrix(true, true);
     const R = new THREE.Raycaster(), ms = [], o = new THREE.Vector3(), d = new THREE.Vector3();
     R.layers.enableAll();
     v.bodyRoot.traverse(m => { if (m.isMesh) ms.push(m); });
-    const lado = (sinal, cor) => {
-      const pecas = [], [z, y, raio] = LENTE[v.cfg.name][sinal > 0 ? 0 : 1];
-      for (const l of [-1, 1]) {
-        o.set(sinal * 5, y, l * z).applyMatrix4(v.group.matrixWorld);
-        d.set(-sinal, 0, 0).applyQuaternion(v.group.quaternion);
-        R.set(o, d);
-        const h = R.intersectObjects(ms, false)[0];
-        if (!h) continue;
-        const p = v.group.worldToLocal(h.point);
-        pecas.push(new THREE.CircleGeometry(raio, 12).rotateY(sinal * Math.PI / 2).translate(p.x + sinal * 0.02, p.y, p.z));
-      }
+    const disco = (sinal, y, z, raio) => {
+      o.set(sinal * 5, y, z).applyMatrix4(v.group.matrixWorld);
+      d.set(-sinal, 0, 0).applyQuaternion(v.group.quaternion);
+      R.set(o, d);
+      const h = R.intersectObjects(ms, false)[0];
+      if (!h) return [];
+      const p = v.group.worldToLocal(h.point);
+      return [new THREE.CircleGeometry(raio, 12).rotateY(sinal * Math.PI / 2).translate(p.x + sinal * 0.02, p.y, p.z)];
+    };
+    // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
+    const luzDe = cor => new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 });
+    const acende = (pecas, mat) => {
       if (!pecas.length) return null;
-      // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
-      const m = new THREE.Mesh(mergeGeometries(pecas), new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 }));
+      const m = new THREE.Mesh(mergeGeometries(pecas), mat());
       pularEscondido(m).visible = false; v.group.add(m);
       return m;
     };
+    const lado = (sinal, cor) => {
+      const [z, y, raio] = LENTE[v.cfg.name][sinal > 0 ? 0 : 1];
+      return acende([-1, 1].flatMap(l => disco(sinal, y, l * z, raio)), () => luzDe(cor));
+    };
+    const seta = l => acende([1, -1].flatMap((sinal, i) => { const [z, y, raio] = LENTE[v.cfg.name][i]; return disco(sinal, y - raio - SETA.raio, l * z, SETA.raio); }), () => (SETA.mat ||= luzDe(SETA.cor)));
     if (!v.lentes) v.lentes = { frente: noSeed(() => lado(1, 0xfff2cf)), tras: undefined };
-    else v.lentes.tras = noSeed(() => lado(-1, 0xff2a1a));
+    else if (v.lentes.tras === undefined) v.lentes.tras = noSeed(() => lado(-1, 0xff2a1a));
+    else v.lentes.seta = noSeed(() => [seta(-1), seta(1)]);
     return true;
   }
   /* `olho`: de onde se vê. O disco só tem a face de fora: de cada carro acende o
@@ -542,6 +551,8 @@ export function createCar(deps) {
       else if (!v.outro) v.freando = false;
       else if (I) v.freando = I.a < (v.freando ? -1 : -2.2);          // dos outros só se sabe que perdem velocidade
       if (!L) continue;
+      const pisca = v.piloto && v.seta && performance.now() / 1000 % (SETA.meio * 2) < SETA.meio ? v.seta : 0;
+      if (L.seta) for (const i of [0, 1]) if (L.seta[i]) L.seta[i].visible = pisca === (i ? 1 : -1);
       const freia = eu ? v.din.cmd.freio > 0.05 || v.din.cmd.mao : v.freando;
       const lado = olho ? _wv3.copy(olho).sub(v.group.position).dot(_bat.set(1, 0, 0).applyQuaternion(v.group.quaternion)) : 0;
       v.aceso = eu ? aceso : !!v.outro && noite > 0.35;

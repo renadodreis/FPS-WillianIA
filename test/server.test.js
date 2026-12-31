@@ -789,7 +789,8 @@ describe('Anti-cheat', () => {
   });
 
   it('dado farm automatizado de baús, então há intervalo mínimo entre aberturas', async t => {
-    const { clients } = await playing(t, 2);
+    // semente fixa: em 2% dos mapas há parede entre os dois baús, e o servidor recusa com razão
+    const { clients } = await playing(t, 2, { WORLD_SEED: process.env.T_SEMENTE || '424242' });
     const [a] = clients, B = a.init.baus;
     // dois baús ao alcance do mesmo ponto: o que é recusado cedo tem de abrir depois, do mesmo lugar
     let par = null;
