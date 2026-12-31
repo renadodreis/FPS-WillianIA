@@ -11,11 +11,13 @@
    perde a que estava valendo e a sequência.
 
    Medido no jogo: uma volta a 80 km/h pela faixa não dá nenhuma derrapagem nem
-   salto; o freio de mão numa curva dá 1 s a 27°.
+   salto; o freio de mão numa curva dá 1 s a 27°. Na chuva o buggy escorregava
+   sozinho e ganhava 15 em sete minutos: molhada, só paga a que se pediu.
 
    Puro: sem THREE e sem DOM.
    ================================================================ */
 export const MANOBRA = Object.freeze({
+  MOLHADA: 0.3, PEDIDA_S: 1.5,                                     // com chuva daqui para cima, só a que o freio de mão pediu há até isto
   ABRE: 0.22, PICO: 0.35, KMH: 40, DERIVA_S: 0.7, PTS_DERIVA: 60,   // rad que contam, e que ela tem de atingir; s; pontos por s
   AR_S: 0.5, PTS_AR: 150,                                          // s com as quatro rodas no ar; pontos por s
   TRIZ_M: 1.1, TRIZ_MS: 12, PTS_TRIZ: 100, MEXE_MS: 3,             // m de vão entre as latarias; m/s de um para o outro; carro parado não conta
@@ -26,11 +28,11 @@ export const MANOBRA = Object.freeze({
 const M = MANOBRA;
 
 /* deps: { Car, player, state, comboio () (js/eventos.js: os caminhões dos eventos não estão em Car.vehicles),
-   addScore, avisar (msg, ms, regra), solo (), som () } */
-export function criarManobras({ Car, player, state, comboio = () => [], addScore = () => {}, avisar = () => {}, solo = () => true, som = () => {} }) {
-  let deriva, pico, ar, vale, seq, desdeA, carga, feitas;
+   addScore, avisar (msg, ms, regra), solo (), som (), molhado () (0..1) } */
+export function criarManobras({ Car, player, state, comboio = () => [], addScore = () => {}, avisar = () => {}, solo = () => true, som = () => {}, molhado = () => 0 }) {
+  let deriva, pico, pedida, mao, ar, vale, seq, desdeA, carga, feitas;
   const antes = new Map();                        // carro -> quantos m à frente do jogador ele estava no quadro anterior
-  function largar() { deriva = pico = ar = 0; vale = null; antes.clear(); }
+  function largar() { deriva = pico = ar = 0; pedida = false; mao = Infinity; vale = null; antes.clear(); }
   function recomecar() { largar(); seq = 0; desdeA = Infinity; carga = 0; feitas = 0; }
   recomecar();
   const sair = (nome, pts) => {
@@ -53,8 +55,9 @@ export function criarManobras({ Car, player, state, comboio = () => [], addScore
     if (v.eventos.batida > M.BATEU) { largar(); seq = 0; desdeA = Infinity; return; }
     if (vale && (vale.t -= dt) <= 0) pagar();
     const T = v.din.tele, g = Math.abs(T.deriva), vel = Math.hypot(T.vf, T.vl);
-    if (g > M.ABRE && vel * 3.6 > M.KMH && T.chao >= 2 && T.vf > 0) { deriva += dt; pico = Math.max(pico, g); }
-    else if (deriva) { if (deriva >= M.DERIVA_S && pico >= M.PICO) sair('DERRAPAGEM', deriva * M.PTS_DERIVA * Math.min(2, pico / M.PICO)); deriva = pico = 0; }
+    mao = v.din.cmd.mao ? 0 : mao + dt;
+    if (g > M.ABRE && vel * 3.6 > M.KMH && T.chao >= 2 && T.vf > 0) { deriva += dt; pico = Math.max(pico, g); pedida ||= mao < M.PEDIDA_S || molhado() < M.MOLHADA; }
+    else if (deriva) { if (pedida && deriva >= M.DERIVA_S && pico >= M.PICO) sair('DERRAPAGEM', deriva * M.PTS_DERIVA * Math.min(2, pico / M.PICO)); deriva = pico = 0; pedida = false; }
     if (!T.chao) ar += dt;
     else if (ar) { if (ar >= M.AR_S) sair('SALTO', ar * M.PTS_AR); ar = 0; }
     /* por um triz: no quadro em que o outro cruza o meu través */

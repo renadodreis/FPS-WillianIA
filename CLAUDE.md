@@ -457,7 +457,7 @@ escrita pelo validador — quem constrói não edita).
   js/interact.js e na classe `servico` do letreiro do headset (js/xr/xrinteract.js): a bomba do posto consertava pelo X
   sem o headset dizer nada.
 - **A luneta do mirante marca baús no radar** (`js/luneta.js`, só no solo): os quatro cheios mais perto. Candidato novo
-  do USAR pede vaga em `cands` (js/interact.js, 9): faltando uma, o aperto lança erro no lugar em que todos coincidem.
+  do USAR pede vaga em `cands` (js/interact.js, 10): faltando uma, o aperto lança erro no lugar em que todos coincidem.
 - **O frete do celeiro** (`js/frete.js`, só no solo): quem trabalha lá (`frete`, js/civis.js) dá ovos para levar ao posto,
   à oficina e à lanchonete, nesta ordem. O que quebra ovo é a batida medida pela física (`Car.atual.eventos`), lida
   depois do `Car.update`; o prazo sai da distância pela pista. Paga direto na bolsa (`Pickups.creditar`), que é o que
@@ -494,6 +494,8 @@ escrita pelo validador — quem constrói não edita).
   máxima do carro do JOGADOR: vitória sobe o nível, derrota desce. A chegada se mede pela pista, não em linha reta (`test/racha`).
 - **Manobras** (`js/manobras.js`, só no solo): derrapagem, salto e passar rente em carro que anda pagam pontos e enchem o
   impulso do tanque. Os limites saem de uma volta de verdade a 80 km/h, que não pode dar nenhuma (`test/manobras`).
+- **A loja do posto vende** (`js/loja.js`, só no solo): um botão só, no caixa; oferece o que mais falta e cabe (`cabe`/`falta`, js/recompensa.js),
+  entre o que os pontos pagam. Quem serve no balcão é `atende: 'loja'` ou `'lanche'` (js/civis.js). Candidato novo do USAR pede vaga em `cands`, hoje 10.
 - **Evento para quem dirige nasce à FRENTE** (`aFrente`, js/eventos.js): 10 de 18 comboios nasciam para trás, avisavam e
   sumiam. Lugar novo de evento passa por ele, e o que já ficou para trás não fala.
 - **Relógio novo da estrada aparece nas três telas** (racha, ovos, lanche): no computador é o `.invItem`; no celular o

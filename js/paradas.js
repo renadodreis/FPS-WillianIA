@@ -297,7 +297,7 @@ const MONTAR = {
     sucata(k, -13.2, -11.4, 0x5c6f6a); pilhaDePneus(k, 6.6, -5, 5); pilhaDePneus(k, 6.6, -5.9, 3);
     k.caixa(-26.6, -26.3, 0, 2.1, -13.6, 4, 0xa39c8b); k.caixa(-26.6, 26.6, 0, 2.1, -13.9, -13.6, 0xa39c8b);
     // as quatro bombas (js/posto.js: consertar segurando USAR, explodir) e as prateleiras da loja
-    return { bau: k.mundo(11, -11), loja: k.mundo(14, -7), lava: k.mundo(-22.4, -5.4), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
+    return { bau: k.mundo(11, -11), balcao: retangulo(k.mundo(9, -10.3), k.mundo(12.6, -9.5)), loja: k.mundo(14, -7), lava: k.mundo(-22.4, -5.4), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
       prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)] };
   },
   /* LANCHONETE (o balcão serve: js/lanchonete.js): salão comprido de janela corrida, balcão, mesas fixas */

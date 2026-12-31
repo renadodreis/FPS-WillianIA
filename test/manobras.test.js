@@ -14,12 +14,12 @@ const { importar } = require('./helpers/piso-node.js');
 describe('A conta das manobras', () => {
   let Ma;
   before(async () => { Ma = await importar('manobras.js'); });
-  function bancada() {
+  function bancada(chuva = 0) {
     const pontos = [], falas = [], corpo = (x, z, vx, vz) => ({ position: { x, y: 0, z }, velocity: { x: vx, y: 0, z: vz } });
-    const carro = (x, z, vx, vz) => ({ cfg: { half: [1.9, 0.3, 0.9] }, chassisBody: corpo(x, z, vx, vz), eventos: { batida: 0, pouso: 0 }, din: { tele: { deriva: 0, vf: 20, vl: 0, chao: 4 } } });
+    const carro = (x, z, vx, vz) => ({ cfg: { half: [1.9, 0.3, 0.9] }, chassisBody: corpo(x, z, vx, vz), eventos: { batida: 0, pouso: 0 }, din: { cmd: { mao: false }, tele: { deriva: 0, vf: 20, vl: 0, chao: 4 } } });
     const eu = carro(0, 0, 20, 0), Car = { atual: eu, vehicles: [eu] }, state = { driving: true };
     let solo = true;
-    const m = Ma.criarManobras({ Car, player: { dead: false }, state, addScore: p => pontos.push(p), avisar: x => falas.push(x), solo: () => solo });
+    const m = Ma.criarManobras({ Car, player: { dead: false }, state, addScore: p => pontos.push(p), avisar: x => falas.push(x), solo: () => solo, molhado: () => chuva });
     const anda = (s, f = () => {}) => { for (let i = 0; i < Math.round(s * 60); i++) { f(i); for (const c of Car.vehicles) { const b = c.chassisBody; b.position.x += b.velocity.x / 60; b.position.z += b.velocity.z / 60; } m.update(1 / 60); eu.eventos.batida = 0; } };
     return { m, eu, T: eu.din.tele, Car, state, pontos, falas, carro, anda, online() { solo = false; } };
   }
@@ -30,6 +30,11 @@ describe('A conta das manobras', () => {
     const C = bancada(); deriva(C, 1, 0.4); const D = bancada(); deriva(D, 2, 0.4); const E = bancada(); deriva(E, 1, 0.8);
     assert.ok(C.pontos[0] > 0 && D.pontos[0] > C.pontos[0] && E.pontos[0] > C.pontos[0], `${C.pontos} ${D.pontos} ${E.pontos}`);
     const F = bancada(); deriva(F, 60, 1); assert.equal(F.pontos[0], Ma.MANOBRA.TETO, 'girar no mesmo lugar não pode render sem fim');
+  });
+  it('na pista molhada o carro escorrega sozinho: só paga a que o freio de mão pediu', () => {
+    const vira = (chuva, mao) => { const B = bancada(chuva); B.eu.din.cmd.mao = mao; B.T.deriva = 0.3; B.anda(0.2); B.eu.din.cmd.mao = false; deriva(B, 2, 0.6); return B.pontos.length; };
+    assert.deepEqual([vira(0, false), vira(0, true), vira(1, false), vira(1, true)], [1, 1, 0, 1]);
+    const B = bancada(1); B.eu.din.cmd.mao = true; B.anda(0.2); B.eu.din.cmd.mao = false; B.anda(5); deriva(B, 2, 0.6); assert.equal(B.pontos.length, 0, 'freio de mão de cinco segundos atrás');
   });
   it('salto: meio segundo no ar; lombada não', () => {
     const B = bancada(); B.T.chao = 0; B.anda(0.3); B.T.chao = 4; B.anda(1); assert.deepEqual(B.pontos, []);

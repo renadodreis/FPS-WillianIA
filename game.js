@@ -73,6 +73,7 @@ import { criarBuzina } from './js/buzina.js';
 import { criarTransito } from './js/transito.js';
 import { criarRacha } from './js/racha.js';
 import { criarManobras } from './js/manobras.js';
+import { criarLoja } from './js/loja.js';
 import { criarMapaDaPista, naBorda } from './js/mapadapista.js';
 import { criarGuincho } from './js/guincho.js';
 import { criarLampadasVivas } from './js/luzassada.js';
@@ -4309,12 +4310,13 @@ let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, co
 let assustaCivis = null; // a explosão que os civis ouvem (js/civis.js) — fim do init
 let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
 let Oficina = null; // a garagem da estrada em que se entra de carro (js/oficina.js)
+let Loja = null;       // o caixa do posto (js/loja.js)
 let Lanchonete = null; // o balcão da estrada (js/lanchonete.js)
 let Luneta = null; // a do mirante (js/luneta.js)
 let Frete = null; // os ovos do celeiro (js/frete.js)
 let Camas = null; // as das casas da estrada (js/cama.js)
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
-  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getLanchonete: () => Lanchonete, getLuneta: () => Luneta, getFrete: () => Frete, getCamas: () => Camas, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
+  olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getLanchonete: () => Lanchonete, getLoja: () => Loja, getLuneta: () => Luneta, getFrete: () => Frete, getCamas: () => Camas, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
   /* D2 — DE ONDE SE MEDE O ALCANCE. Em VR o colisor para na parede e a cabeça
      segue (js/xr/xrrig.js); a régua passa a ser a CABEÇA, descontado o que o
      mundo RECUSOU. Fora de XR os dois são `null`/0 e nada muda.
@@ -6408,8 +6410,10 @@ noSeed(() => {
     malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup() });
   Oficina = criarOficina({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar,
     solo: () => !window.__BR_active && !window.__MP_active, FX, som: () => SFX.pickup(), vetor: () => new THREE.Vector3() });
-  Lanchonete = criarLanchonete({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'lanchonete'), player, state, atendente: () => Civis.list.find(c => c.L.atende), avisar: (msg, ms) => centerMsg(msg, ms),
+  Lanchonete = criarLanchonete({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'lanchonete'), player, state, atendente: () => Civis.list.find(c => c.L.atende === 'lanche'), avisar: (msg, ms) => centerMsg(msg, ms),
     solo: () => !window.__BR_active && !window.__MP_active, som: () => { SFX.eat(); healAnimT = 1; }, mostrar: mostrarLanche });
+  Loja = criarLoja({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), player, state, inventory, arma: () => gun, pontos: () => score, cobrar: p => addScore(-p, false), creditar: Pickups.creditar,
+    vendedor: () => Civis.list.find(c => c.L.atende === 'loja'), avisar: (msg, ms) => centerMsg(msg, ms), solo: () => !window.__BR_active && !window.__MP_active, som: () => SFX.pickup() });
   Luneta = criarLuneta({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'mirante'), state, baus: () => Structures.chestSpots, avisar: (msg, ms) => centerMsg(msg, ms),
     solo: () => !window.__BR_active && !window.__MP_active, som: () => SFX.pickup() });
   Frete = criarFrete({ lugares: Estrada.paradas.map((p, i) => ({ ...paradasDe(Estrada, heightAt).lugares[i], hx: p.hx, hz: p.hz })), Estrada, player, state, quem: () => Civis.list.find(c => c.L.frete),
@@ -6494,7 +6498,7 @@ assustaCivis = Civis.explodiu;
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
     pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
-  Manobras = criarManobras({ Car, player, state, comboio: () => (Eventos ? Eventos.cena.carros : []), addScore: p => addScore(p, false), avisar: centerMsg, solo: soloSemSala, som: () => SFX.pickup() });
+  Manobras = criarManobras({ Car, player, state, comboio: () => (Eventos ? Eventos.cena.carros : []), addScore: p => addScore(p, false), avisar: centerMsg, solo: soloSemSala, som: () => SFX.pickup(), molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0) });
   Guincho = criarGuincho({ Car, Heli, Veiculos, player, vagas: () => __inicio, visto, solo: soloSemSala });
 }
 /* adiante de quem anda é para onde ele anda; parado, para onde ele olha */
@@ -6572,7 +6576,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Racha, Manobras, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Racha, Manobras, get Loja() { return Loja; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

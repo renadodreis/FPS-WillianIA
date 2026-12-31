@@ -37,7 +37,7 @@ describe('O balcão', () => {
   });
   it('o atendente está em pé atrás dele, a um passo, virado para o salão', async () => {
     const P = await naCidade(await cidadeReal());
-    const a = P.lista.filter(c => c.atende), b = lugar.balcao;
+    const a = P.lista.filter(c => c.atende === 'lanche'), b = lugar.balcao;
     assert.equal(a.length, 1);
     const d = La.ateOBalcao(b, a[0].x, a[0].z), meio = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
     assert.ok(d > 0.3 && d < 1.2, `a ${d} m do balcão`);
@@ -104,7 +104,7 @@ describe('No jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   after(async () => { if (h) await h.close(); });
   it('no banco do balcão, ferido: USAR, o lanche, a vida de volta; e o tiro que espanta o atendente fecha a cozinha', async () => {
     const r = await h.play(() => {
-      const { G, MP } = window.QA, a = G.Civis.list.find(c => c.L.atende), f = { x: Math.sin(a.L.giro), z: Math.cos(a.L.giro) };
+      const { G, MP } = window.QA, a = G.Civis.list.find(c => c.L.atende === 'lanche'), f = { x: Math.sin(a.L.giro), z: Math.cos(a.L.giro) };
       const texto = () => { const p = document.getElementById('prompt'); return p.style.opacity === '1' || p.style.opacity === '0.95' ? p.textContent : ''; };
       const la = document.getElementById('invLanche'), aqui = () => { const p = a.L; G.player.pos.set(p.x + f.x * 2.45, MP.groundAt(p.x + f.x * 2.45, p.z + f.z * 2.45, p.y + 1), p.z + f.z * 2.45); G.player.vel.set(0, 0, 0); };
       window.QA.reset(a.L.x + f.x * 14, a.L.z + f.z * 14); window.QA.tick(4);

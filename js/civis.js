@@ -77,13 +77,13 @@ const PARADAS = {
   posto: [
     { papel: 'fica', x: -8.4, z: 5.5, giro: -Math.PI / 2, perfil: 'trabalhador' },
     { papel: 'anda', rota: [[14, -2.2], [4, 0.2], [-6.8, 1.0]] },
-    { papel: 'fica', x: 17.6, z: -2.4, giro: 0, perfil: 'vendedor' },
+    { papel: 'fica', x: 9.7, z: -10.95, giro: 0, perfil: 'vendedor', atende: 'loja' },      // no caixa da conveniência (js/loja.js)
   ],
   /* na mesa de fora, em pé na cabeceira: o banco preso nela não deixa os pés debaixo do tampo */
   lanchonete: [
     { papel: 'conversa', x: -14.2, z: -1.05, giro: 0, par: 1 },
     { papel: 'conversa', x: -14.2, z: 0.05, giro: Math.PI },
-    { papel: 'fica', x: 1, z: -9.35, giro: 0, perfil: 'vendedor', atende: true },   // atrás do balcão: é quem serve (js/lanchonete.js)
+    { papel: 'fica', x: 1, z: -9.35, giro: 0, perfil: 'vendedor', atende: 'lanche' },   // atrás do balcão: é quem serve (js/lanchonete.js)
   ],
   oficina: [{ papel: 'fica', x: 2.3, z: -5.6, giro: -Math.PI / 2, perfil: 'trabalhador' }],
   casas: [
@@ -132,7 +132,7 @@ export function lugaresDosCivis({ lugares = [], morro = null, groundAt, heightAt
     return !motivo;
   };
   function poe(spec, mundo, giro0, yRef, por) {
-    const c = { papel: spec.papel, perfil: spec.perfil || 'comum', giro: anguloCurto((spec.giro || 0) + giro0), par: -1, rota: null, banco: null, onde: por, atende: !!spec.atende, frete: !!spec.frete };
+    const c = { papel: spec.papel, perfil: spec.perfil || 'comum', giro: anguloCurto((spec.giro || 0) + giro0), par: -1, rota: null, banco: null, onde: por, atende: spec.atende || '', frete: !!spec.frete };
     if (spec.rota) {
       c.rota = spec.rota.map(([lx, lz]) => { const m = mundo(lx, lz); return ponto(m.x, m.z, yRef); });
       if (!c.rota.every(p => bom(p, por))) return null;
