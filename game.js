@@ -135,6 +135,7 @@ import { criarOficina } from './js/oficina.js';
 import { criarLanchonete, SEM_LANCHE } from './js/lanchonete.js';
 import { criarLuneta } from './js/luneta.js';
 import { criarFrete } from './js/frete.js';
+import { criarCarona } from './js/carona.js';
 import { criarCamas } from './js/cama.js';
 import { criarCivis, criarVista, lugaresDosCivis } from './js/civis.js';
 import { criarPatrulha } from './js/patrulha.js';
@@ -3046,6 +3047,10 @@ invLanche.after(invOvos);
 /* o lugar no racha e quanto falta (js/racha.js) */
 const invRacha = Object.assign(document.createElement('div'), { id: 'invRacha', className: 'invItem', hidden: true, innerHTML: '<span class="ic">🏁</span><span></span>' });
 invOvos.after(invRacha);
+/* a nota de quem vai de carona, e o prazo de quem tem pressa (js/carona.js) */
+const invCarona = Object.assign(document.createElement('div'), { id: 'invCarona', className: 'invItem', hidden: true, innerHTML: '<span class="ic">🙋</span><span></span>' });
+invOvos.after(invCarona);
+const mostrarCarona = (n, s) => { invCarona.hidden = n < 0; invCarona.children[1].textContent = n < 0 ? '' : `${n}★` + (s === null ? '' : ` · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`); };
 const mostrarRacha = (lugar, m) => { invRacha.hidden = !lugar; invRacha.children[1].textContent = `${lugar}º · ${m} m`; };
 const mostrarFrete = (n, s) => { invOvos.hidden = !n; invOvos.children[1].textContent = `${n} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const mostrarLanche = s => { invLanche.hidden = !s; invLanche.children[1].textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -4315,6 +4320,7 @@ let Loja = null;       // o caixa do posto (js/loja.js)
 let Lanchonete = null; // o balcão da estrada (js/lanchonete.js)
 let Luneta = null; // a do mirante (js/luneta.js)
 let Frete = null; // os ovos do celeiro (js/frete.js)
+let Carona = null; // quem espera no ponto de ônibus (js/carona.js)
 let Camas = null; // as das casas da estrada (js/cama.js)
 const Interact = createInteract({ heightAt, groundAt, obstaclesNear, WATER_LEVEL, keys, SFX, scene, csmMat, Structures, ui, centerMsg, arsenal, unlockWeapon, updateInvHUD, state, justPressed, player, inventory, Car, Heli, tryToggleCar,
   olho: olhoMundo, alcancaVeiculo: (pe, ref) => Veiculos.alcanca(pe, ref), getPosto: () => Posto, getLanchonete: () => Lanchonete, getLoja: () => Loja, getLuneta: () => Luneta, getFrete: () => Frete, getCamas: () => Camas, getCannon: () => Cannon, getMapToys: () => MapToys, getSecrets: () => Secrets, usar: () => Passos.controle('use', aparelhoEmUso()), toque: __mobile,
@@ -4861,6 +4867,7 @@ const ToysRadar = (() => {
     if (Oficina) Oficina.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
     if (Luneta) Luneta.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
     if (Frete) Frete.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
+    if (Carona) Carona.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
     if (Racha) Racha.pintar(ctx, C, R, player.pos, MiniMap.ultimoYaw);
     if (Eventos) Eventos.pintar(ctx, C, R, MiniMap.ultimoYaw, performance.now() / 1000);
     ctx.restore();
@@ -5432,6 +5439,7 @@ function tick(forceDt) {
   if (Lanchonete) Lanchonete.update(dt);
   if (Luneta) Luneta.update(dt);
   if (Frete) Frete.update(dt);
+  if (Carona) Carona.update(dt);
   if (Camas) Camas.update(dt);
   Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
@@ -5967,6 +5975,7 @@ function resetarPartida() {
   if (Lanchonete) Lanchonete.recomecar();
   if (Luneta) Luneta.recomecar();
   if (Frete) Frete.recomecar();
+  if (Carona) Carona.recomecar();
   if (Camas) Camas.recomecar();
 
   /* ---- missões ---- */
@@ -6418,7 +6427,7 @@ noSeed(() => {
   Luneta = criarLuneta({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'mirante'), state, baus: () => Structures.chestSpots, avisar: (msg, ms) => centerMsg(msg, ms),
     solo: () => !window.__BR_active && !window.__MP_active, som: () => SFX.pickup() });
   Frete = criarFrete({ lugares: Estrada.paradas.map((p, i) => ({ ...paradasDe(Estrada, heightAt).lugares[i], hx: p.hx, hz: p.hz })), Estrada, player, state, quem: () => Civis.list.find(c => c.L.frete),
-    eventos: () => Car.atual.eventos, kmh: () => Car.speedKmh(), creditar: Pickups.creditar, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar, solo: () => !window.__BR_active && !window.__MP_active,
+    eventos: () => Car.atual.eventos, kmh: () => Car.speedKmh(), creditar: Pickups.creditar, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar, solo: () => !window.__BR_active && !window.__MP_active && !(Carona && Carona.viagem),
     som: { pegou: () => SFX.pickup(), quebrou: () => SFX.impacto(player.pos, 'madeira'), pagou: () => SFX.pickup() }, mostrar: mostrarFrete });
   const sono = Object.assign(document.createElement('div'), { id: 'sono' }); $('vignette').after(sono);
   Camas = criarCamas({ camas: paradasDe(Estrada, heightAt).lugares.flatMap(l => l.camas || []), Env, player, state, combate: diretorDe(player), tiro: lastShotInfo, avisar, solo: () => !window.__BR_active && !window.__MP_active,
@@ -6498,7 +6507,10 @@ assustaCivis = Civis.explodiu;
     comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!(Eventos && Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, semente: Date.now() >>> 0 });
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
-    pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
+    pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !(Carona && (Carona.viagem || Carona.chama)) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
+  Carona = criarCarona({ lugares: Estrada.paradas.map((p, i) => ({ ...paradasDe(Estrada, heightAt).lugares[i], hx: p.hx, hz: p.hz })), Estrada, player, state, Civis, Car, manobras: () => (Manobras ? Manobras.feitas : 0),
+    creditar: Pickups.creditar, avisar: (msg, ms) => centerMsg(msg, ms), banner: avisar, solo: soloSemSala, mostrar: mostrarCarona, som: { entrou: () => { const c = SFX.carro ? SFX.carro() : null; if (c) c.porta(true); }, pagou: () => SFX.pickup() },
+    pode: () => !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !(Racha && Racha.fase) && !Missions.noMorro });
   /* o pátio das paradas é asfalto na tela (js/estradadesenho.js), e o pneu lia a grama que havia embaixo: escorregava e levantava poeira. O terreiro das bases (`pintarTerreiros`) é terra */
   const patios = paradasDe(Estrada, heightAt).patios, terreiros = Obstaculos.pegadas.filter(q => q.terreiro);
   Car.pisos.ligar((x, z) => (patios.some(q => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) ? 'pista' : terreiros.some(q => distanciaDaPegada(q, x, z) < 2) ? 'terra' : null));
@@ -6582,7 +6594,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, Buzina, buzinada, Transito, Racha, Manobras, Barro, get Loja() { return Loja; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, get Loja() { return Loja; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/arvores-colisor.test.js é o que se VÊ */

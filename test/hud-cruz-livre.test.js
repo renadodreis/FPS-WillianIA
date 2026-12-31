@@ -189,6 +189,9 @@ describe('campo de visão no celular: solo', { skip: !CHROME && 'Chrome não enc
         const ve = () => play(() => ['invLanche', 'invOvos', 'invRacha'].filter(i => window.TELA.visivel(document.getElementById(i))).join());
         assert.equal(await ve(), 'invRacha', 'com o lanche e o racha, o celular mostra o racha');
         await play(() => { document.getElementById('invRacha').hidden = true; }); assert.equal(await ve(), 'invLanche', 'o tempo do lanche não aparece no celular'); }],
+      ['a carona com tudo aceso', async () => { await play(() => { window.CENA.cheio(true); document.getElementById('invRacha').hidden = true; const c = document.getElementById('invCarona'); c.children[1].textContent = '5★ · 1:20'; c.hidden = false; });
+        assert.equal(await play(() => ['invLanche', 'invCarona'].filter(i => window.TELA.visivel(document.getElementById(i))).join()), 'invCarona', 'com o lanche e a carona, o celular mostra a carona'); },
+      () => play(() => { document.getElementById('invCarona').hidden = true; })],
       ['ao lado do carro', noCarro],
       ['dirigindo', () => dirigir(true), () => dirigir(false)],
       ['voando', () => voar(true), () => voar(false)],
@@ -198,7 +201,7 @@ describe('campo de visão no celular: solo', { skip: !CHROME && 'Chrome não enc
       ['bandeja com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="inv"]'); }],
       ['leque', () => tocar('.tcBtn[data-act="swap"]')],
     ]);
-    t.diagnostic(`${Object.keys(TELAS).length * 10} telas conferidas`);
+    t.diagnostic(`${Object.keys(TELAS).length * 11} telas conferidas`);
     assert.deepEqual(ruins, [], ruins.join('\n'));
   });
 
