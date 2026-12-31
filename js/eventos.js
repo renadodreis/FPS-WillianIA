@@ -70,7 +70,7 @@ export const INVASAO = Object.freeze({ PERTO: 120, LONGE: 560, GENTE: 6, ESPERA_
 const NASCE_VISTO_M = 160;   // a mais disto uma pessoa some na paisagem
 const NOME_DO_LUGAR = { posto: 'POSTO', oficina: 'OFICINA', celeiro: 'CELEIRO', lanchonete: 'LANCHONETE' };
 /* até onde o aviso ainda ajuda, e quanto dura com inimigo à vista */
-export const AVISO = Object.freeze({ PERTO: 15, BRIGA: 60, BRIGA_S: 2, LEITURA_S: 1.2 });
+export const AVISO = Object.freeze({ PERTO: 15, ATRAS: 80, BRIGA: 60, BRIGA_S: 2, LEITURA_S: 1.2 });
 const TAU = Math.PI * 2, V3 = THREE.Vector3;
 const longe = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const FRENTE = { N: [0, -1], S: [0, 1], L: [1, 0], O: [-1, 0] };
@@ -193,6 +193,7 @@ export function criarEventos(deps) {
   function dizer(html, ms, alvo = null, comLado = false) {
     const d = alvo ? longe(alvo, player.pos) : 0;
     if ((comLado && d < AVISO.PERTO) || (calma && d > AVISO.BRIGA)) return;
+    if (alvo && d > AVISO.ATRAS && aFrente(alvo.x, alvo.z) < 0) return;          // quem dirige já passou por ali
     const a = comLado ? angulo(alvo) : 0;
     const este = av = { html, t: 0, fim: ms / 1000, alvo: alvo && { x: alvo.x, z: alvo.z }, chega: d >= AVISO.PERTO, setor: comLado ? setorDe(a) : null, olhar: 0, briga: false };
     avisar(html, ms, { canal: 'evento', vale: () => av === este });   // se esperou a vez, só entra se ainda for verdade

@@ -163,10 +163,11 @@ test('dirigindo, comboio, invasão e suprimento nascem à frente, e nenhum avisa
       const c = conta[tipo] ||= { n: 0, atras: 0, some: 0, freou: 0 }; c.n++;
       if ((ev.x - P.x) * M.frente.x + (ev.z - P.z) * M.frente.z < 0) c.atras++;
       if (M.ate(8, () => ev.fim)) c.some++;
+      if (tipo === 'suprimento') { M.falas.length = 0; M.ate(30, () => ev.fim); for (const f of M.falas) if (/ atrás/.test(f.h)) c.tarde = (c.tarde || 0) + 1; }
       if (tipo === 'comboio') { M.ate(25, () => ev.fim); if (M.freou) c.freou++; }
     }
     t.diagnostic(`${semente}/${sentido}: ${JSON.stringify(conta)}`);
-    for (const [tipo, c] of Object.entries(conta)) assert.deepEqual([c.atras, c.some], [0, 0], `${tipo} em ${semente}/${sentido}: ${JSON.stringify(c)}`);
+    for (const [tipo, c] of Object.entries(conta)) assert.deepEqual([c.atras, c.some, c.tarde || 0], [0, 0, 0], `${tipo} em ${semente}/${sentido}: ${JSON.stringify(c)}`);
     assert.ok(conta.comboio.n >= 5 && conta.invasao.n >= 3 && conta.suprimento.n >= 12, `cenário: ${JSON.stringify(conta)}`);
   }
 });
