@@ -18,6 +18,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness.js');
+const { instalarRaioVertical } = require('./helpers/raio-vertical.js');
 
 const PORT = 4159;
 
@@ -27,6 +28,8 @@ describe('o corpo pisa na rocha desenhada do vulcão', { skip: !CHROME && 'Chrom
     h = await bootGame({ port: PORT });
     await h.page.waitForFunction(() => window.__game && window.__game.Volcano
       && window.__game.Volcano.modelReady && window.__game.Volcano.solido, { timeout: 120000 });
+    /* os raios aqui são todos verticais: a mesma lista do Raycaster, sem varrer os 130 mil triângulos a cada um */
+    await h.play(instalarRaioVertical);
   });
   after(async () => { if (h) await h.close(); });
 
@@ -42,16 +45,17 @@ describe('o corpo pisa na rocha desenhada do vulcão', { skip: !CHROME && 'Chrom
         const lados = malhas.map(m => m.material.side);
         malhas.forEach(m => { m.material.side = T.DoubleSide; });
         const rc = new T.Raycaster(), o = new T.Vector3(), baixo = new T.Vector3(0, -1, 0), cima = new T.Vector3(0, 1, 0);
+        const noVulcao = window.__raioVertical(malhas), noRelevo = window.__raioVertical([G.terrainMesh]);
         /* a 1ª superfície desenhada de cima (vulcão ou terreno) em (x, z) */
         const desenho = (x, z) => {
           o.set(x, 400, z); rc.set(o, baixo); rc.near = 0; rc.far = 800;
-          const hv = rc.intersectObjects(malhas, false)[0], ht = rc.intersectObject(G.terrainMesh, false)[0];
+          const hv = noVulcao(rc)[0], ht = noRelevo(rc)[0];
           const yv = hv ? hv.point.y : -Infinity, yt = ht ? ht.point.y : -Infinity;
           return { y: Math.max(yv, yt), rocha: yv > yt };
         };
         const olhoDentro = (x, y, z) => {
           o.set(x, y, z); rc.set(o, cima); rc.near = 0; rc.far = 500;
-          return rc.intersectObjects(malhas, false).length % 2 === 1;
+          return noVulcao(rc).length % 2 === 1;
         };
         const out = { quadros: 0, naRocha: 0, enterrado: 0, olho: 0, flutua: 0, pior: 0, exemplo: null };
         const a = k * Math.PI / 6 + 0.13;
@@ -115,9 +119,10 @@ describe('o corpo pisa na rocha desenhada do vulcão', { skip: !CHROME && 'Chrom
       G.terrainMesh.updateWorldMatrix(true, false);
       G.Volcano.group.traverse(o => { if (o.isMesh) malhas.push(o); });
       const rc = new T.Raycaster(), o = new T.Vector3(), baixo = new T.Vector3(0, -1, 0);
+      const noVulcao = window.__raioVertical(malhas), noRelevo = window.__raioVertical([G.terrainMesh]);
       const desenho = (x, z) => {
         o.set(x, 400, z); rc.set(o, baixo); rc.near = 0; rc.far = 800;
-        const hv = rc.intersectObjects(malhas, false)[0], ht = rc.intersectObject(G.terrainMesh, false)[0];
+        const hv = noVulcao(rc)[0], ht = noRelevo(rc)[0];
         return Math.max(hv ? hv.point.y : -Infinity, ht ? ht.point.y : -Infinity);
       };
       /* Pontos onde a rocha desenhada fica > 2 m acima do relevo, com pelo menos 1,2 m
