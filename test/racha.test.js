@@ -9,6 +9,7 @@
    jogador é a tecla.
    REINJEÇÕES (cada uma derruba o caso dela): `faixaLivre` que devolve sempre a direita, bate; `buzinada` ignorada,
    nunca vale; a volta da pista sem o módulo do comprimento, a chegada some; `pode` sempre verdadeiro, chama o procurado.
+   Sem `anda` (js/transito.js), a 95 km/h ele fica nos 66 m atrás e não emparelha.
    Porta 29904.
    ================================================================ */
 'use strict';
@@ -134,6 +135,30 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
     assert.ok(r.foi > 5 && r.foi < 12 && r.longe > 20, `sem resposta: ${JSON.stringify(r)}`);
     assert.ok(r.menor > 2.4 && r.batidas === 0, `encostou: ${r.menor.toFixed(1)} m, ${r.batidas} batidas`);
     assert.equal(r.hud, true);
+  });
+
+  /* a 95 km/h o rival nasce atrás e via o carro do jogador como coisa PARADA na faixa: a distância de frear (6 m/s²) a 26 m/s
+     são 58 m, e ele andava grudado nos 66 m atrás, na mesma velocidade, até desistir aos 75 s. Medido antes do conserto: 2 de 4
+     largadas assim; aos 80 km/h passava, porque nas curvas o jogador tirava o pé */
+  it('a 95 km/h ele também alcança, emparelha e convida, sem encostar', async () => {
+    const r = await h.play(() => {
+      const o = [];
+      for (const s of [2300, 500, 1400, 3200]) {
+        if (!D.por(s, 1)) return { nada: 'não entrou' };
+        for (let i = 0; i < 60 * 15; i++) D.guia(95);
+        D.Ra.chamar(); const chega = D.ate('chega', 15, 95), c = D.Ra.rival, L = D.E.comprimento, atras = c && ((((c.q.s - D.q.s) * D.dir) % L + L * 1.5) % L - L / 2), em = chega && D.ate('convida', 76, 95);
+        o.push({ s, chega: !!chega, atras: atras && Math.round(atras), em: em && Math.round(em), perto: c && +D.dist(c).toFixed(1), menor: +D.menor.toFixed(1), batidas: D.batidas });
+        D.Ra.recomecar();
+      }
+      return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(Array.isArray(r) && r.every(x => x.chega), JSON.stringify(r));
+    assert.ok(r.filter(x => x.atras < 0).length >= 2, `cenário: ele tem de nascer atrás ${JSON.stringify(r)}`);
+    for (const x of r) {
+      assert.ok(x.em > 0 && x.em < 60 && x.perto < 16, `não emparelhou: ${JSON.stringify(x)}`);
+      assert.ok(x.menor > 2.4 && x.batidas === 0, `encostou: ${JSON.stringify(x)}`);
+    }
   });
 
   it('buzinou, vale: no talo o jogador chega antes, e o prêmio entra na bolsa', async () => {

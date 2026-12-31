@@ -20,6 +20,7 @@ export const TRANSITO = Object.freeze({
   ALEM_M: [430, 470], RUMO_MS: 8,      // quem dirige: adiante, depois da névoa (420 m), e a partir de que velocidade pela pista
   VEL: { normal: 13, sport: 17, truck: 12 }, PRESSA: 1.6, PRESSA_S: 9,
   CURVA: 3.2, FREIA: 4, ATE: 45, PARA_A: 5.5,   // m/s² de lado e de freio; quanto olha à frente; onde para
+  LIDER: 9,                        // m/s²: o freio que quem corre supõe no carro da frente (o dele é o do racha, 6)
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
   /* carro parado na faixa: espera, buzina, dá ré e passa por fora: pela beira, se cabe, ou pela outra faixa, livre até LIVRE_M */
   PASSA_S: 6, LIVRE_M: 130, RE_M: 7, SAI_MS: 3, PASSA_MS: 7, AO_LADO: 3.3, BEIRA: 3.7,
@@ -233,7 +234,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     /* o que está na faixa: carro, caminhão de evento, gente e o jogador */
     let livreM = Infinity, dele = false, tranca = null; const raio = R ? R.ate + 11 : 56;
     const ve = (o, folga, tira, meu) => { if (Math.abs(o.x - p.x) > raio || Math.abs(o.z - p.z) > raio || Math.abs(o.y - p.y) > 4) return; const m = naFrente(E, q, c.dir, o.x, o.z, folga, R ? R.ate + 10 : undefined) - tira; if (m < livreM) { livreM = m; dele = meu; } };
-    for (const o of Car.vehicles) if (o !== v && !o.destruido) { const era = livreM; ve(o.chassisBody.position, 2.2, 2.4, o === Car.atual && state.driving); if (livreM < era) tranca = o; }
+    /* quem corre (o racha) conta que o carro da frente também anda e freia a LIDER m/s², não para na hora: sem isso, a 95 km/h
+       ele via o jogador como coisa parada, andava nos 66 m atrás dele na mesma velocidade e desistia sem emparelhar */
+    const anda = w => { if (!R) return 0; const u = w.x * f.x + w.z * f.z; return u > 0 ? u * u / (2 * T.LIDER) : 0; };
+    for (const o of Car.vehicles) if (o !== v && !o.destruido) { const era = livreM; ve(o.chassisBody.position, 2.2, 2.4 - anda(o.chassisBody.velocity), o === Car.atual && state.driving); if (livreM < era) tranca = o; }
     const doCarro = livreM;
     for (const o of comboio()) if (o.on) ve(o.position, 2.4, 4, false);
     /* a madeira do bloqueio: para bem antes, encostado, e quem vem atrás tem a faixa livre */
