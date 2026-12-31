@@ -219,6 +219,45 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
     assert.ok(r.solto && r.desceram === 1, `em chamas: ${JSON.stringify(r)}`);
   });
 
+  /* quem dirige a 75 km/h: o carro que nasce atrás dele, na mesma mão, anda a 47–61 km/h e nunca o alcança. Medido antes do conserto:
+     14 de 18 nasciam assim (a vista do jogador recusava a frente, e a de trás sempre servia), e só 4 cruzaram com ele em 6 minutos */
+  it('ao volante, o trânsito vem ao encontro de quem dirige, e não nasce à vista', async () => {
+    const r = await h.play(async () => {
+      const G = D.G, E = D.E, M = await import('/js/transito.js'), v = G.Car.vehicles[0], b = v.chassisBody, T = D.MP.THREE, era = [b.position.clone(), b.quaternion.clone()];
+      const racha = G.Racha.update; G.Racha.update = () => {};   // o racha tiraria um deles da conta
+      while (D.Tr.rodando.length) { D.Tr.ligado = false; D.Tr.ligado = true; }
+      const dir = 1, s0 = 500, a = E.pontoEm(s0), g = Math.atan2(-a.tz * dir, a.tx * dir), q = { s: s0, lado: 0, d: 0 }, cmd = {};
+      D.por(s0, 6); G.Car.wake(v); b.position.set(a.x - a.tz * dir * 1.9, D.MP.heightAt(a.x - a.tz * dir * 1.9, a.z + a.tx * dir * 1.9) + 1, a.z + a.tx * dir * 1.9);
+      b.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2)); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+      b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+      window.QA.tick(20); D.P.pos.set(b.position.x + 1.6 * a.tz * dir, b.position.y, b.position.z - 1.6 * a.tx * dir); G.tryToggleCar();
+      const o = { dentro: G.state.driving && G.Car.atual === v, carros: 0, viu: 0, aVista: [], m: 0 }, vis = new Map();
+      for (let i = 0; i < 60 * 60 * 4 && G.state.driving; i++) {
+        M.projetar(E, q.s, b.position.x, b.position.z, q);
+        let livre = Infinity; for (const k of G.Car.vehicles) if (k !== v && !k.destruido) livre = Math.min(livre, M.naFrente(E, q, dir, k.chassisBody.position.x, k.chassisBody.position.z, 2.4, 99) - 2.4);
+        const f = new T.Vector3(1, 0, 0).applyQuaternion(b.quaternion), n = Math.hypot(f.x, f.z);
+        M.guiar(E, q, dir, b.position.x, b.position.z, f.x / n, f.z / n, Math.hypot(b.velocity.x, b.velocity.z), 75 / 3.6, livre, cmd, 5, 6, 99);
+        G.keys.KeyW = cmd.gas > 0.05; G.keys.KeyS = cmd.gas < -0.3; G.keys.KeyA = cmd.esterco > 0.08; G.keys.KeyD = cmd.esterco < -0.08;
+        const x0 = b.position.x, z0 = b.position.z; window.QA.tick(1); o.m += Math.hypot(b.position.x - x0, b.position.z - z0);
+        for (const c of D.Tr.rodando) {
+          const p = c.v.chassisBody.position, d = Math.hypot(p.x - b.position.x, p.z - b.position.z);
+          if (!vis.has(c)) { vis.set(c, d); o.carros++; if (D.aVista(p)) o.aVista.push(d.toFixed(0)); }
+          vis.set(c, Math.min(vis.get(c), d));
+        }
+      }
+      o.min = [...vis.values()].map(Math.round); o.viu = o.min.filter(d => d < 40).length; o.km = +(o.m / 1000).toFixed(1);
+      for (const k of ['KeyW', 'KeyS', 'KeyA', 'KeyD']) G.keys[k] = false;
+      G.keys.Space = true; for (let i = 0; i < 300 && b.velocity.length() > 0.5; i++) window.QA.tick(1); G.keys.Space = false;
+      if (G.state.driving) G.tryToggleCar();
+      G.Racha.update = racha; b.position.copy(era[0]); b.quaternion.copy(era[1]); b.velocity.set(0, 0, 0); window.QA.tick(5);
+      return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.dentro && r.km > 4, `não dirigiu: ${JSON.stringify(r)}`);
+    assert.deepEqual(r.aVista, [], 'nasceu na cara de quem dirige');
+    assert.ok(r.carros >= 6 && r.viu / r.carros >= 0.7, `cruzaram com quem dirige ${r.viu} de ${r.carros}: ${JSON.stringify(r)}`);
+  });
+
   it('nasce e some fora da vista, e na partida online a frota está na vaga', async () => {
     const r = await h.play(() => {
       const casas = new Map([...D.Tr.casas].map(([v, c]) => [v, { x: c.x, z: c.z }])), o = { nasceu: 0, sumiu: 0, aVista: [], fora: 0, quadros: 0 }; let antes = new Map();

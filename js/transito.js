@@ -16,7 +16,8 @@ import { sorteador } from './mente.js';
 export const TRANSITO = Object.freeze({
   CARROS: 2, ESPERA_S: [9, 20], PRIMEIRO_S: 12,
   LADO: 1.9,                       // centro da faixa, do eixo (m)
-  NASCE_M: [150, 280], PERTO_DA_PISTA: 150, SOME_M: 240, LONGE_M: 420,
+  NASCE_M: [150, 280], PERTO_DA_PISTA: 150, SOME_M: 240, LONGE_M: 500,
+  ALEM_M: [430, 470], RUMO_MS: 8,      // quem dirige: adiante, depois da névoa (420 m), e a partir de que velocidade pela pista
   VEL: { normal: 13, sport: 17, truck: 12 }, PRESSA: 1.6, PRESSA_S: 9,
   CURVA: 3.2, FREIA: 4, ATE: 45, PARA_A: 5.5,   // m/s² de lado e de freio; quanto olha à frente; onde para
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
@@ -121,12 +122,21 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     const eu = E.em(player.pos.x, player.pos.z) || perto();
     if (!eu || eu.via !== 0 || eu.d > T.PERTO_DA_PISTA || ocupada()) return false;
     const v = vagas.filter(livre); if (!v.length) return false;
+    const vai = rumo(eu);
     for (let k = 0; k < 6; k++) {
-      const lado = sorte() < 0.5 ? 1 : -1, s = eu.s + lado * (T.NASCE_M[0] + sorte() * (T.NASCE_M[1] - T.NASCE_M[0]));
+      /* quem dirige encontra quem vem de frente: o que nasce atrás dele, na mesma mão, nunca o alcança (eram 14 de 18 a 75 km/h,
+         porque a vista dele recusa a frente e a de trás sempre serve). Na reta a frente se vê até a névoa: ali ele nasce depois dela */
+      const lado = vai || (sorte() < 0.5 ? 1 : -1), [a, b] = vai && k % 2 ? T.ALEM_M : T.NASCE_M, s = eu.s + lado * (a + sorte() * (b - a));
       const onde = lugarEm(s, -lado, 110);
       if (onde) { colocar(v[Math.floor(sorte() * v.length)], onde, 0); return true; }
     }
     return false;
+  }
+  /* para que lado da pista o jogador vai ao volante (1 ou -1 em `s`); 0 a pé, devagar ou atravessando */
+  function rumo(eu) {
+    if (!state.driving || !Car.chassisBody) return 0;
+    const a = E.pontoEm(eu.s), w = Car.chassisBody.velocity, u = w.x * a.tx + w.z * a.tz;
+    return Math.abs(u) > T.RUMO_MS ? Math.sign(u) : 0;
   }
   /* a faixa no ponto `s`, para um carro aparecer; ou null, se alguém veria ou o lugar está ocupado */
   function lugarEm(s, dir, perto) {
