@@ -216,7 +216,7 @@
   },
   "test/xr-corpo-piso.test.js": {
     "fps/espera-fixa-longa": {
-      "count": 2
+      "count": 1
     }
   },
   "test/xr-cruz-tiro.test.js": {

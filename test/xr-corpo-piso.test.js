@@ -50,10 +50,11 @@
    ONDE ESTE ARQUIVO PARA, DECLARADO. A raiz do boneco é o OLHO e o quadril
    mora 0,9414 unidades da raiz abaixo dela. Com a cabeça do jogador abaixo
    disso (ele SENTADO NO CHÃO), nenhuma pose de PERNA resolve: quem tem de
-   dobrar é a COLUNA, e é o que `ajustarColuna` (js/fpbody.js) faz hoje. O
-   último bloco mede essa faixa e cobra o novo contrato — quadril NO piso e
-   perna resolvida por baixo dele. A âncora C5 e o limite anatômico da dobra
-   são cobrados em test/xr-corpo-coluna.test.js, que é onde eles moram.
+   dobrar é a COLUNA, e é o que `ajustarColuna` (js/fpbody.js) faz hoje. Essa
+   faixa — quadril NO piso, perna resolvida por baixo dele, âncora C5 e o
+   limite anatômico da dobra — é medida em test/xr-corpo-coluna.test.js. Ela
+   morava num segundo bloco daqui, com outra sessão de VR, nos mesmos pontos
+   que a varredura de lá já percorre (1,10 a 0,65 m de cabeça).
 
    PORTA 3646 — faixa exclusiva desta frente.
    ================================================================ */
@@ -400,96 +401,5 @@ describe('em VR o boneco não fica enterrado em nenhuma altura de agachamento',
       assert.ok(depois.afundou < 0.03,
         `depois de desfazer a mutação, afundou continuou em ${f4(depois.afundou)} — ` +
         'o monkey-patch vazou para fora deste caso');
-    });
-  });
-
-/* ================================================================
-   O JOGADOR SENTADO NO CHÃO — onde a perna acaba e a COLUNA COMEÇA.
-
-   ESTE BLOCO MUDOU DE CONTRATO, e o motivo fica escrito. Ele nasceu medindo o
-   LIMITE conhecido: com a raiz acompanhando a cabeça (C5) e o quadril morando
-   0,94 abaixo dela, o quadril ficava DEBAIXO do piso e nenhuma pose de perna
-   consertava — o que faltava era dobrar a COLUNA. O que ele cobrava, então,
-   era que o resíduo fosse exatamente esse, e não perna mal resolvida em cima
-   dele.
-
-   A coluna passou a dobrar (`ajustarColuna` em js/fpbody.js, medido em
-   test/xr-corpo-coluna.test.js): a raiz sobe o tanto que o quadril precisa e o
-   tronco dobra o tanto que a cabeça precisa para voltar ao lugar. Medido:
-
-     cabeça | quadril ANTES | quadril DEPOIS | malha ANTES | malha DEPOIS
-     -------|---------------|----------------|-------------|--------------
-     0,90 m |   −0,0412 m   |   +0,0001 m    | −0,0588 m   |  −0,0194 m
-     0,80 m |   −0,1412 m   |   +0,0001 m    | −0,1635 m   |  −0,0196 m
-     0,70 m |   −0,2412 m   |   +0,0001 m    | −0,2626 m   |  −0,0117 m
-
-   O contrato aqui vira o novo: o quadril NÃO passa do piso nesta faixa, e a
-   perna continua resolvida por baixo dele. A âncora C5 e o limite anatômico da
-   dobra são cobrados no arquivo da coluna, que é onde eles moram.
-   ================================================================ */
-describe('abaixo do quadril: a coluna dobra e a perna continua resolvida',
-  { skip: !CHROME && 'Chrome não encontrado' }, () => {
-    let h, fundo = [];
-    before(async () => {
-      h = await bootEmVR(bootGame, { port: 3648 });
-      await h.play(esperarCorpo);
-      const r = await h.play(instalarSonda);
-      assert.equal(r.ok, true, 'ossos da perna não encontrados no rig');
-      await h.play(async () => {
-        const dev = window.__xrEmulado;
-        dev.quaternion.set(0, 0, 0, 1);
-        dev.position.set(0, 1.90, 0);
-        await new Promise(r2 => setTimeout(r2, 4000));
-      });
-      for (const y of [0.90, 0.85, 0.80, 0.70]) {
-        fundo.push(await h.play(async (yy) => {
-          window.__xrEmulado.position.set(0, yy, 0);
-          await new Promise(r2 => setTimeout(r2, 1200));
-          const m = await window.__M.ler();
-          m.alvoY = yy;
-          return m;
-        }, y));
-      }
-      for (const m of fundo) {
-        console.log(`  cabeca ${f4(m.alvoY)} => vertice ${f4(m.folga)} do piso ` +
-          `(${m.osso}) · quadril ${f4(m.quadrilSobreOPiso)} do piso · afundou ${f4(m.afundou)}`);
-      }
-    });
-    after(async () => { if (h) await h.close(); });
-
-    it('a faixa medida é a que EXIGE a coluna (senão o caso não mede nada)', () => {
-      /* CONDIÇÃO DE MEDIDA. Sem a coluna, a raiz seguindo a cabeça põe o
-         quadril `0,9414 − altura da cabeça` abaixo do piso; a faixa deste bloco
-         é justamente a que passa disso. Se a varredura não chegar lá, tudo
-         abaixo passa sem exercitar nada. */
-      const exige = fundo.filter(m => m.altCabeca < 0.9414 - 0.01);
-      assert.ok(exige.length === fundo.length,
-        `só ${exige.length} de ${fundo.length} poses ficam abaixo dos 0,9414 m em que ` +
-        'o quadril passaria do piso: a faixa escolhida não é a que este bloco mede');
-    });
-
-    it('o quadril NÃO passa do piso, e a perna continua resolvida por baixo dele', () => {
-      for (const m of fundo) {
-        assert.ok(m.quadrilSobreOPiso > -0.02,
-          `com a cabeça a ${f4(m.alvoY)} m o quadril ficou ${f4(m.quadrilSobreOPiso)} m ` +
-          'em relação ao piso (medido antes da coluna: −0,2412 m a 0,70 m)');
-        /* e a perna não pode afundar ALÉM do quadril: se afundar, é a perna
-           piorando o que o tronco entregou resolvido */
-        assert.ok(m.folga >= m.quadrilSobreOPiso - 0.03,
-          `com a cabeça a ${f4(m.alvoY)} m o quadril está ${f4(m.quadrilSobreOPiso)} m do ` +
-          `piso e a malha ${f4(m.folga)} m: a perna afundou ${f4(m.quadrilSobreOPiso - m.folga)} m ` +
-          'ALÉM do quadril, ou seja piorou o que o tronco começou');
-        /* "JOELHO ACIMA DO TORNOZELO" É A RÉGUA DO AGACHAMENTO, E AQUI ELA NÃO
-           SE APLICA: com o quadril 0,24 m DEBAIXO do piso e a sola travada em
-           cima dele, a perna inteira aponta para cima e o joelho fica no meio
-           do caminho — abaixo do tornozelo por geometria, não por defeito. O
-           que continua valendo é que a perna não MERGULHE a partir do quadril
-           já enterrado, que é o que o polo invertido fazia (medido: joelho
-           0,25 m abaixo do próprio tornozelo E abaixo do quadril). */
-        assert.ok(m.joelhoY > m.quadrilY,
-          `com a cabeça a ${f4(m.alvoY)} m o joelho ficou ${f4(m.joelhoY - m.quadrilY)} m ` +
-          'acima do quadril: a perna mergulhou a partir de um quadril que já ' +
-          'estava abaixo do piso, ou seja piorou o que o tronco começou');
-      }
     });
   });

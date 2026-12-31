@@ -387,6 +387,44 @@ describe('em VR o jogador sentado no chão não fica com o quadril debaixo do pi
         `${f4(pior.alvoY)} m, osso ${pior.osso}). Medido antes: −0,2626 m a 0,70 m`);
     });
 
+    /* VEIO DE test/xr-corpo-piso.test.js (o bloco "abaixo do quadril"), que
+       subia outra sessão de VR para varrer 0,90 / 0,85 / 0,80 / 0,70 m de
+       cabeça e cobrar o quadril no piso — o caso de cima, com a mesma
+       tolerância (QUADRIL_MAX) — e estas duas, que só ele tinha. Esta
+       varredura passa pelos mesmos pontos e por 0,75 e 0,65 m.
+
+       "JOELHO ACIMA DO TORNOZELO" É A RÉGUA DO AGACHAMENTO, E AQUI ELA NÃO
+       SE APLICA: com o quadril no piso e a sola travada em cima dele, o joelho
+       fica abaixo do tornozelo por geometria, não por defeito. O que continua
+       valendo é que a perna não MERGULHE a partir do quadril, que é o que o
+       polo invertido fazia (medido: joelho 0,25 m abaixo do próprio tornozelo
+       E abaixo do quadril). */
+    it('abaixo do quadril, a perna continua resolvida por baixo dele', () => {
+      const faixa = fundo.filter(m => m.alvoY <= 0.90 + 1e-9);
+      assert.ok(faixa.length >= 4, `só ${faixa.length} degraus a 0,90 m de cabeça ou menos`);
+      const exige = faixa.filter(m => m.altCabeca < 0.9414 - 0.01);
+      assert.ok(exige.length === faixa.length,
+        `só ${exige.length} de ${faixa.length} poses ficam abaixo dos 0,9414 m em que ` +
+        'o quadril passaria do piso: a faixa escolhida não é a que este caso mede');
+      for (const m of faixa) {
+        /* a comparação estrita que o piso fazia (o caso de cima reprova só
+           ABAIXO de −QUADRIL_MAX; em −0,02 exato o de lá reprovava) */
+        assert.ok(m.quadrilSobreOPiso > -QUADRIL_MAX,
+          `com a cabeça a ${f4(m.alvoY)} m o quadril ficou ${f4(m.quadrilSobreOPiso)} m ` +
+          'em relação ao piso (medido antes da coluna: −0,2412 m a 0,70 m)');
+        /* a perna não pode afundar ALÉM do quadril: se afundar, é a perna
+           piorando o que o tronco entregou resolvido */
+        assert.ok(m.folga >= m.quadrilSobreOPiso - 0.03,
+          `com a cabeça a ${f4(m.alvoY)} m o quadril está ${f4(m.quadrilSobreOPiso)} m do ` +
+          `piso e a malha ${f4(m.folga)} m: a perna afundou ${f4(m.quadrilSobreOPiso - m.folga)} m ` +
+          'ALÉM do quadril, ou seja piorou o que o tronco começou');
+        assert.ok(m.joelhoAcimaDoQuadril > 0,
+          `com a cabeça a ${f4(m.alvoY)} m o joelho ficou ${f4(m.joelhoAcimaDoQuadril)} m ` +
+          'acima do quadril: a perna mergulhou a partir de um quadril que já ' +
+          'estava abaixo do piso, ou seja piorou o que o tronco começou');
+      }
+    });
+
     it('C5 SOBREVIVE: a cabeça do boneco continua onde o olho do jogador está', () => {
       /* O CASO QUE IMPEDE A CORREÇÃO DE VIRAR O DEFEITO ANTIGO. Levantar a raiz
          sem dobrar a coluna tira o quadril do chão e empurra a cabeça do boneco
