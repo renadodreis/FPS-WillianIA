@@ -157,7 +157,8 @@ describe('Destruição da cidade — servidor autoritativo', () => {
   it('dado o relógio do servidor, então cinemática e impacto disparam nos instantes agendados — UMA vez', async t => {
     const { cs, plan } = await partida(t, 2);
     const eventos = collect(cs[0].s, 'cityDestruction');
-    const ini = Date.now();
+    const chegadas = [];
+    cs[0].s.on('cityDestruction', () => chegadas.push(Date.now()));
     // espera cinemática + impacto (1.2s + 0.9s + folga)
     await sleep(3200);
     const estados = eventos.map(e => e.state);
@@ -165,7 +166,14 @@ describe('Destruição da cidade — servidor autoritativo', () => {
     const cin = eventos[0], imp = eventos[1];
     assert.equal(cin.eventId, plan.city.eventId);
     assert.equal(imp.eventId, plan.city.eventId);
-    assert.ok(Math.abs((ini + 1200) - Date.now() + 3200) >= 0); // sanidade temporal fraca
+    /* "nos instantes agendados": nenhum estado sai ANTES da hora do plano. O
+       servidor dispara no tique com `now >= agendado`, e servidor e teste leem
+       o MESMO relógio (mesma máquina). Atraso sob carga não reprova; adiantar,
+       sim. (Antes: `Math.abs(...) >= 0`, que não pode falhar.) */
+    assert.ok(chegadas[0] >= plan.city.cinematicStartedAt,
+      `cinemática chegou ${plan.city.cinematicStartedAt - chegadas[0]} ms ANTES do agendado`);
+    assert.ok(chegadas[1] >= plan.city.impactAt,
+      `impacto chegou ${plan.city.impactAt - chegadas[1]} ms ANTES do agendado`);
     await sleep(1500); // nenhum evento extra depois
     assert.equal(eventos.length, 2, 'evento disparou mais de uma vez');
   });
