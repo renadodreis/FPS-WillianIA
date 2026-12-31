@@ -24,6 +24,9 @@ export const BLOQUEIO = Object.freeze({
   /* m antes dele de onde a madeira se vê, da faixa (1,9 m do eixo, olho a 1,2 m): só de 110 m,
      uma lombada a escondia de 80 a 30 e ela aparecia em cima do carro */
   VE_DE: [110, 80, 55, 30], FAIXA: 1.9, OLHO: 1.2,
+  /* raio da curva, em m: no lugar dele e nos 60 m antes. Pedindo 170 em tudo ele só cabia em 5 lugares da volta;
+     quem garante que a madeira se vê a tempo é o VE_DE */
+  RAIO: 120, RAIO_ANTES: 60,
   /* m de cada peça (madeira, caminhões, gente, desvio) até carro parado, civil, robô, carro
      abandonado ou ponto de ônibus da beira da pista: 22 de 45 nasciam a menos de 20 m de um */
   LIVRE: 20,
@@ -71,8 +74,9 @@ export function criarEventosDoVolante(T) {
       if (!eu || M.on || livres().length < BLOQUEIO.SOLDADOS) return null;
       for (let r = BLOQUEIO.PERTO; r <= BLOQUEIO.LONGE; r += 20) {
         const s = eu.s + eu.dir * r, em = (u, lado) => lugar(s + eu.dir * u, eu.dir, lado), c = em(0, 0);
-        const reto = [-60, -30, 0, 15].every(u => Math.abs(em(u, 0).curva) < 1 / 170);
+        const reto = [-60, -30, 0, 15].every(u => Math.abs(em(u, 0).curva) < 1 / (u < 0 ? BLOQUEIO.RAIO_ANTES : BLOQUEIO.RAIO));
         if (!reto || [-20, 0, 20].some(u => { const p = em(u, 0), q = Estrada.em(p.x, p.z); return !q || q.vao; }) || Estrada.naParada(c.x, c.z, 25)) continue;
+        if (Estrada.serra(c.x, c.z) >= 3 || (heightAt.favela && heightAt.favela.dentro(c.x, c.z, 60))) continue;      // na serra e no pé do morro, não
         /* o desvio pela direita é chão de verdade, e o caminhão de trás e a gente têm onde ficar */
         if (![-16, -8, 0, 8, 16].every(u => { const p = em(u, 7.4); return andavel(p.x, p.z, 1.3); })) continue;
         const atras = em(9, -8), postos = [em(4, -10.5), em(15, -5), em(16, -10)];

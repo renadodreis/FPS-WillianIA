@@ -93,6 +93,23 @@ test('bloqueio: monta-se fora da vista, com reta para ver, avisa antes, e furar 
   }
 });
 
+/* ele só cabia em uns 5 pontos da volta, sempre os mesmos, e dirigindo 11 minutos se via um */
+test('bloqueio: cabe em vários lugares da volta, e em todos se passa sem frear', async t => {
+  const onde = [];
+  for (const sentido of [1, -1]) {
+    const M = await volante(424242, { sentido }), L = M.E.comprimento;
+    for (let s = 0; s < L; s += 40) {
+      M.s = s; M.v = 18; M.freou = 0; M.ate(1.2);
+      const ev = M.Ev.comecar('bloqueio'); if (!ev) continue;
+      const aqui = ((ev.s % L) + L) % L, novo = !onde.some(o => o.sentido === sentido && Math.abs(o.s - aqui) < 100);
+      if (novo) { onde.push({ s: aqui, sentido }); M.freou = 0; M.ate(45, () => ev.fim); assert.equal(ev.fim, 'ganhou', `em ${aqui.toFixed(0)}`); assert.equal(M.freou, 0, `freou em ${aqui.toFixed(0)}`); }
+      M.Ev.recomecar();
+    }
+  }
+  t.diagnostic(onde.map(o => `${o.sentido > 0 ? '+' : '-'}${o.s.toFixed(0)}`).join(' '));
+  assert.ok(onde.length >= 9, `só ${onde.length} lugares`);
+});
+
 test('bloqueio: pelo acostamento passa livre e sem prêmio; a pé, sem inimigo, a carga do caminhão paga', async t => {
   const M = await volante(424242); M.ate(4);
   let ev = abrir(M, 'bloqueio'); assert.ok(ev);

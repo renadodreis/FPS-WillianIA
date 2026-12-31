@@ -220,6 +220,16 @@ export function criarEventos(deps) {
     return !corpoEmSolido(_p.set(x, y, z), folga, 1.9, Structures);
   }
   const _abaixo = new V3(0, -1, 0);
+  /* nenhum tronco nem pedra na reta: em curva ela corta a beira da pista, e o que tapa de longe é árvore */
+  function semTronco(ax, ay, az, bx, by, bz) {
+    const dx = bx - ax, dz = bz - az, d2 = dx * dx + dz * dz, n = Math.ceil(Math.sqrt(d2) / 2);
+    for (let i = 0; i <= n; i++) for (const o of obstaclesNear(ax + dx * i / n, az + dz * i / n)) {
+      if (o.bala === false) continue;
+      const k = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.z - az) * dz) / d2)), y = ay + (by - ay) * k;
+      if (Math.hypot(ax + dx * k - o.x, az + dz * k - o.z) < o.r && !(y < o.y0) && y < (Number.isFinite(o.y1) ? o.y1 : heightAt(o.x, o.z) + 3.4)) return false;
+    }
+    return true;
+  }
   function limpo(x, z) {        // caixa que cai do céu: plano, aberto, sem teto, fora da pista e das construções
     if (!andavel(x, z, 5.5) || !assenta(x, z)) return false;
     const y = heightAt(x, z);
@@ -869,7 +879,7 @@ export function criarEventos(deps) {
   const quieto = () => procurado() || emMissao();
   const doVolante = criarEventosDoVolante({ cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, porSoldado: por, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
     quieto, estorvo,
-    linhaDeVista: (ax, ay, az, bx, by, bz) => linhaLivre(_olho.set(ax, ay, az), _p.set(bx, by, bz), mundo) });
+    linhaDeVista: (ax, ay, az, bx, by, bz) => linhaLivre(_olho.set(ax, ay, az), _p.set(bx, by, bz), mundo) && semTronco(ax, ay, az, bx, by, bz) });
   const EVENTOS = { suprimento, comboio, invasao, ...doVolante.eventos };
   const api = {
     cena, diretor, volante, atual: null, premios: 0, seguro: null, abrigado: false, ultimoPosto: null, historia: [], emprestados, raio, segmento, pintar, nasceu: null, livre: false,
