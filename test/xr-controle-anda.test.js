@@ -580,8 +580,10 @@ bloco('conforto: vinheta de túnel e piscada no giro', () => {
       G.XR.giro.preferir({ modo, velocidade: 120, passo: 45 });
       A.solta(); await A.espera(300);
       let pico = 0;
-      A.stick('right', 1, 0);
-      for (let i = 0; i < 12; i++) { await A.espera(25); pico = Math.max(pico, C.piscando); }
+      /* lida em cada quadro DESENHADO: com a máquina cheia, um relógio de 25 ms não cai entre dois quadros */
+      const R = window.__MP.renderer, desenha = R.render;
+      R.render = function (...a) { pico = Math.max(pico, C.piscando); return desenha.apply(this, a); };
+      try { A.stick('right', 1, 0); await A.espera(300); } finally { R.render = desenha; }
       A.solta(); await A.espera(400);
       return { pico, depois: C.piscando };
     };

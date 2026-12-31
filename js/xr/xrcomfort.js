@@ -650,7 +650,8 @@ export function createXrComfort({ THREE, camera }) {
     if (!malha) return;
     // some por completo parado: a vinheta só cobra preço enquanto há movimento
     tunelAtual = passoTunel(tunelAtual, alvoDoTunel(vel, vmax, velGiro, velVista), dt);
-    piscada = Math.max(0, piscada - dt / PISCADA_S);
+    /* no máximo meia piscada por quadro: num quadro de 80 ms ela acendia e apagava antes de ser desenhada, e o corte do giro ficava à mostra */
+    piscada = Math.max(0, piscada - Math.min(0.5, dt / PISCADA_S));
     acender();
     uni.abertura.value = ABERTO - tunelAtual * (ABERTO - FECHADO - (1 - forca) * FOLGA);
     /* A PISCADA É SÓ A PISCADA. Ela morava no mesmo uniform da cortina de

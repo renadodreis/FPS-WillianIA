@@ -400,6 +400,14 @@ describe('a vinheta de túnel chega a ZERO', () => {
     assert.equal(piorQuat, 0, 'a vinheta girou a câmera');
   });
 
+  it('num quadro lento a piscada ainda é desenhada uma vez, e acaba no seguinte', () => {
+    /* o quadro que gira é o que desenha: com 80 ms ou mais ela decaía inteira no mesmo `update` */
+    for (const dt of [0.03, 0.08, 0.1, 0.25]) {
+      const { c } = novo();
+      c.piscar(); c.update(dt, 0, 2.8, 0); assert.ok(c.piscando >= 0.5, `quadro de ${dt * 1000} ms: escureceu ${c.piscando}`);
+      if (dt >= 0.08) { c.update(dt, 0, 2.8, 0); assert.equal(c.piscando, 0); }
+    }
+  });
   it('a piscada do passo termina, e não some a vinheta junto', () => {
     /* Falha se a piscada passar a decair pela mesma via do túnel (e virar
        exponencial que não acaba) ou se `piscar()` deixar de existir: o passo
