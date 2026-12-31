@@ -286,3 +286,21 @@ it('com as mãos no volante, o carro fica na estrada; e o freio de mão ainda fa
   console.log(`      freio de mão no talo do volante: ${deriva.toFixed(0)}° de deriva`);
   assert.ok(deriva > 20, `não derrapa: ${deriva}°`);
 });
+
+/* O caminhão subiu o bico num canteiro da cidade e não saía mais, nem de ré: a roda da frente, sem peso, disparava a 35 rad/s,
+   a média das quatro dizia ao motor que ele estava no corte, e as de trás, no chão e com carga, não recebiam força nenhuma. */
+it('com a barriga num degrau e a frente suspensa, as rodas de trás tiram o carro dali', async () => {
+  const Q = await pista({ pisoFixo: 'asfalto' }), C = Q.CANNON;
+  for (const n of NOMES) for (const [onde, pedal, sinal] of [['a frente suspensa, de ré', { freio: 1 }, -1], ['a frente suspensa, para a frente', { gas: 1 }, 1]]) {
+    const v = Q.por(n, { x: -300, z: 120 }), b = v.chassisBody, y0 = b.position.y, fundo = b.shapes[0].halfExtents.y - b.shapeOffsets[0].y, eixo = v.cfg.wheelsVis[0][0];
+    const topo = y0 - fundo + 0.22, degrau = new C.Body({ mass: 0, shape: new C.Box(new C.Vec3(0.35, topo / 2, 1.2)) });
+    degrau.position.set(-300 + eixo * 0.55, topo / 2, 120); degrau.updateAABB(); Q.world.addBody(degrau);
+    b.position.y += 0.4; b.wakeUp(); Q.roda(v, 1.5);
+    const W = v.din.tele.rodas, peso = W.map(q => q.N), x = b.position.x, f = Q.roda(v, 2.5, () => pedal), anda = (f[f.length - 1].x - x) * sinal;
+    console.log(`      ${n}, ${onde}: ${anda.toFixed(1)} m em 2,5 s (peso ${peso.map(p => p | 0)} de ${b.mass * 9.82 | 0})`);
+    Q.world.removeBody(degrau);
+    assert.ok(peso[0] + peso[1] < (peso[2] + peso[3]) * 0.2, `cenário: ${peso}`);
+    if (sinal > 0 && n === 'CAMINHÃO MILITAR') continue;   // a caixa baixa do caminhão bate de face no degrau: para a frente não é encalhe, é parede
+    assert.ok(anda > 1.5, `${n}, ${onde}: andou ${anda.toFixed(2)} m`);
+  }
+});

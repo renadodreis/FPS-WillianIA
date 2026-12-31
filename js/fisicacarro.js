@@ -156,10 +156,13 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
 
   function pneus(dt) {
     const N0 = m * G / 4, molha = molhado();
-    let vRoda = 0, peso = 0;
+    let vRoda = 0, peso = 0, soltas = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i], q = roda[i], t = q.atras ? P.tracao : 1 - P.tracao;
-      if (t > 0) { vRoda += q.w * w.radius * t; peso += t; }
+      /* quem diz a rotação ao motor é a roda que carrega: a que ficou sem peso (o bico num canteiro) dispara, e a média das
+         quatro punha o motor no corte: as do chão não recebiam força, e o carro não saía nem de ré */
+      const leva = t * Math.min(1, q.N / (N0 * 0.25));
+      vRoda += q.w * w.radius * leva; peso += leva; soltas += q.w * w.radius * t;
       if (!q.chao) continue;
       const n = w.raycastResult.hitNormalWorld;
       w.worldTransform.vectorToWorldFrame(eixo.set(0, 0, 1), q.lado);
@@ -168,7 +171,8 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
       b.getVelocityAtWorldPoint(w.raycastResult.hitPointWorld, VP);
       q.vx = VP.dot(q.fwd); q.vy = VP.dot(q.lado);
     }
-    const am = motor(dt, vRoda / (peso || 1)) * m;
+    const giro = peso > 0.02 ? vRoda / peso : soltas / 2;   // no ar, a média das quatro
+    const am = motor(dt, giro) * m;
     let desl = 0, falso = 0, solto = 0, somaN = 0;
     for (const q of roda) somaN += q.N;
     for (let i = 0; i < 4; i++) {
@@ -314,9 +318,25 @@ export function criarDinamica(v, { pisoEm = () => PISOS.terra, molhado = () => 0
     b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
     tele.desvirou++;
   }
+  /* DE BARRIGA NUM DEGRAU, SAI. Canteiro, mureta baixa, pedra: com o casco apoiado as rodas quase não carregam e nem a ré tira.
+     Pedal fundo, quase parado e casco apoiado em algo por meio segundo: um empurrão no rumo do pedal, que cresce até
+     vencer o atrito do casco (0,3 g no pior caso) e acaba quando ele anda. Ajuda de jogo, como o `desvirar`; parede não é apoio. */
+  const BARRIGA_S = 0.5, BARRIGA_MS = 2, BARRIGA_A = 5;
+  let apoiado = 9, preso = 0;
+  function desencalhar(dt) {
+    apoiado += dt;
+    if (cmd.gas < 0.3 || v.semMotor || v.afogado || Math.hypot(b.velocity.x, b.velocity.z) > BARRIGA_MS) { preso = 0; return; }
+    for (const c of v.vehicle.world.contacts) if ((c.bi === b || c.bj === b) && Math.abs(c.ni.y) > 0.7 && c.enabled) { apoiado = 0; break; }
+    if (apoiado > 0.2) { preso = 0; return; }      // o apoio pisca: o casco quica uns milímetros
+    preso += dt;
+    if (preso < BARRIGA_S) return;
+    b.vectorToWorldFrame(eixo.set(cmd.re ? -1 : 1, 0, 0), F); F.y = 0; F.normalize();
+    const a = BARRIGA_A * Math.min(1, (preso - BARRIGA_S) / 0.5) * dt;
+    b.velocity.x += F.x * a; b.velocity.z += F.z * a;
+  }
   function passo(dt) {
     if (!dirigido) { fabrica(dt); return; }
-    desvirar(dt);
+    desvirar(dt); desencalhar(dt);
     b.vectorToWorldFrame(eixo.set(1, 0, 0), F); tele.vf = b.velocity.dot(F);
     b.vectorToWorldFrame(eixo.set(0, 0, 1), F); tele.vl = b.velocity.dot(F);
     tele.deriva = Math.hypot(tele.vf, tele.vl) > 3 ? Math.atan2(tele.vl, Math.abs(tele.vf)) : 0;

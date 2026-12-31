@@ -512,6 +512,9 @@ escrita pelo validador — quem constrói não edita).
 - **Roda no chão pode carregar ZERO** (js/fisicacarro.js): subindo (tranco, explosão, quique) as quatro encostam com `q.N = 0`.
   Conta que divide pela soma das cargas guarda o zero: em `segurar` era 0/0, o carro virava NaN e o quadro parava no
   `setTargetAtTime` do som do motor (`test/carro-subindo`). O som pula número inválido e avisa no console (`test/som-carro-nan`).
+- **O motor ouve só a roda que carrega peso** (`pneus`, js/fisicacarro.js): com o bico num canteiro, a roda suspensa disparava, a média das
+  quatro punha o motor no corte e as do chão não recebiam força. E carro de barriga num degrau ganha um empurrão no rumo do pedal
+  (`desencalhar`), só quase parado e com apoio debaixo do casco (`test/car-fisica`).
 - **O trânsito da estrada são os carros das paradas** (`js/transito.js`, só no solo): saem da vaga e voltam para
   ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da
   frota é a identidade no protocolo). "Ninguém vê" se mede com três retas ACIMA do teto: pelo meio, a lataria do
