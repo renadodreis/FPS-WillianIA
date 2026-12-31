@@ -184,7 +184,10 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
         for (const e of M.tropa) if (e.alive) e.damage(1e4, e.group.position.clone(), cx, false);
         for (let i = 0; i < 40 && !M.dominado; i++) await esp(100);
       });
-      out.longe = await le(vai(0, 40)); return out;
+      out.longe = await le(vai(0, 40));
+      /* os tempos da estrada (js/frete.js, js/lanchonete.js): na página, #invOvos e #invLanche */
+      const poe = (id, x) => () => { const e = document.getElementById(id); e.hidden = !x; if (x) e.children[1].textContent = x; };
+      out.lanche = await le(poe('invLanche', '2:41')); out.ovos = await le(poe('invOvos', '12 · 1:20')); poe('invOvos')(); out.semNada = await le(poe('invLanche')); return out;
     });
     const diz = l => l.map(x => x.s).join(' | ');
     t.diagnostic(`${r.total} no morro. dentro: ${diz(r.dentro)} // ${diz(r.menos)} // ${diz(r.fim)} // longe: ${diz(r.longe)}`);
@@ -193,7 +196,8 @@ describe('três avisos juntos no headset', { skip: !CHROME && 'Chrome não encon
     assert.match(diz(r.fim), /MORRO \| DOMINADO/); assert.ok(!/MORRO|FALTAM|DOMINADO/.test(diz(r.longe)), 'fora do morro o contador não interessa');
     const feed = r.menos.filter(x => /^Contenção|^Segurança/.test(x.s));
     assert.ok(feed.length && feed.every(x => /: (munição|kit médico|granada|carne|colete (leve|tático|pesado))$/.test(x.s)), `linha de abate cortada: ${diz(feed)}`);
-    for (const l of [r.dentro, r.menos, r.fim]) for (const a of l) {
+    assert.match(diz(r.lanche), /LANCHE \| 2:41/); assert.match(diz(r.ovos), /OVOS \| 12 · 1:20/); assert.ok(!/OVOS|LANCHE/.test(diz(r.semNada)), diz(r.semNada));
+    for (const l of [r.dentro, r.menos, r.fim, r.lanche, r.ovos]) for (const a of l) {
       assert.ok(a.x0 >= 10 && a.x1 <= 502, `"${a.s}" sai do painel`);
       for (const b of l) assert.ok(a === b || a.y !== b.y || a.x1 + 12 <= b.x0 || b.x1 + 12 <= a.x0, `"${a.s}" e "${b.s}" um em cima do outro`);
     }

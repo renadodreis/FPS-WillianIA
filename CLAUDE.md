@@ -492,6 +492,9 @@ escrita pelo validador — quem constrói não edita).
 - **O racha** (`js/racha.js`, só no solo): quem corre contra o jogador é um carro do trânsito com `c.racha` (faixa,
   velocidade e aderência no lugar das do trânsito); a física é a mesma. Ele não some da lista enquanto corre, e o ritmo sai da
   máxima do carro do JOGADOR: vitória sobe o nível, derrota desce. A chegada se mede pela pista, não em linha reta (`test/racha`).
+- **Relógio novo da estrada aparece nas três telas** (racha, ovos, lanche): no computador é o `.invItem`; no celular o
+  `#inv` era escondido inteiro e ninguém via nenhum dos três, e hoje mostra um só, o mais urgente, debaixo da vida
+  (`test/hud-cruz-livre` acende todos); no headset é o `relogio` do pulso, ou a fala, para quem está ao volante.
 - **Malha `soDesenho`** (js/paradas.js, `malha`) é enfeite a até 12 cm de algo que
   segura a bala. Peça que fica para fora (para-choque) não leva a marca.
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota

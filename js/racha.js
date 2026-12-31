@@ -21,6 +21,7 @@ export const RACHA = Object.freeze({
   ESPERA_M: 25, ESPERA: 0.1, SOLTA: 0.75, ATRAS_M: 20, CORRE: 0.07, SUMIU_M: 60,   // muito à frente ele tira o pé, também na curva, e não some da vista; atrás, aperta
   CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: 2,   // m/s² de lado; mais isto por nível, ou para alcançar
   FREIA: 6, ATE: 99, FOLGA: 3,                    // m/s²; m que ele olha à frente; m entre os dois lado a lado
+  PASSA_M: 5, DIZ_S: 4,                           // m de vantagem que contam como ter passado; s entre um aviso e outro
   PTS: 300, PTS_VITORIA: 100, COLETE_A_CADA: 3,
 });
 const R = RACHA;
@@ -54,7 +55,9 @@ export function premio(n) {
    mostrar (lugar, metros), som { valendo, ganhou } } */
 export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, mostrar = () => {}, som = {} }) {
   const L = E.comprimento, volta = d => d - Math.round(d / L) * L;
-  let espera = R.PRIMEIRO_S, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, naTela = '';
+  let espera = R.PRIMEIRO_S, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, frente = 0, passou = 0, naTela = '';
+  /* quem está na frente: o recado novo toma o lugar do que esperava a vez, e o que deixou de ser verdade não aparece */
+  const lugar = (msg, ms) => { const eraEu = eu <= ele; avisar(msg, ms, { canal: 'racha', vale: () => fase === 'corre' && eu <= ele === eraEu }); };
   const zerar = () => { if (c) c.racha = null; c = null; fase = ''; alvo = null; fora = junto = 0; };
   const larga = (s = R.ENTRE_S) => { zerar(); espera = s; };
   /* onde o jogador está na pista: { s, d, lado (no sentido da corrida) }, ou null */
@@ -121,7 +124,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
       }
       if (fase === 'convida') {
         if (buzinada.t > desde) {
-          alvo = chegadaDe(E, p.s, dir); eu = alvo.falta; ele = eu - g; antesEu = p.s; antesEle = c.q.s; dito = 0; fora = 0;
+          alvo = chegadaDe(E, p.s, dir); eu = alvo.falta; ele = eu - g; antesEu = p.s; antesEle = c.q.s; dito = 0; fora = 0; frente = eu <= ele ? 1 : 2; passou = t;
           fase = 'corre'; desde = t;
           if (som.valendo) som.valendo();
           banner({ titulo: 'VALENDO!', canal: BOTAO, sub: `até ${NOME[alvo.tipo].toLowerCase()} · ${Math.round(eu / 10) * 10} m`, prio: 'evento', vale: () => fase === 'corre' });
@@ -136,7 +139,10 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     if (some) { ganhou('ele ficou pelo caminho'); return; }
     if (eu <= 0) { ganhou(''); return; }
     if (ele <= 0) { perdeu(`por ${Math.max(1, Math.round(eu))} metros`); return; }
-    if (!dito && eu < 300) { dito = 1; avisar(eu <= ele ? 'Faltam 300 m: você está na frente' : 'Faltam 300 m: ele está na frente', 1800); }
+    /* quem está na frente muda: no headset, ao volante, é por aqui que se sabe */
+    const agora = eu < ele - R.PASSA_M ? 1 : ele < eu - R.PASSA_M ? 2 : frente;
+    if (agora !== frente && t - passou > R.DIZ_S && eu > 330) { frente = agora; passou = t; lugar(agora === 1 ? 'Você passou à frente' : 'Ele passou à frente', 1300); }
+    if (!dito && eu < 300) { dito = 1; lugar(eu <= ele ? 'Faltam 300 m: você está na frente' : 'Faltam 300 m: ele está na frente', 1800); }
   }
   /* no radar: o outro carro e, na borda, para que lado fica a chegada */
   function pintar(ctx, C, alcance, pos, yaw) {

@@ -75,6 +75,7 @@ function instalar() {
       ig.classList.toggle('show', on); ig.style.opacity = on ? 1 : 0;
       $('morroInfo').textContent = 'MORRO · FALTAM 34'; $('morroInfo').hidden = !on || br;   // o morro é do solo
       $('procurado').dataset.nivel = '3'; $('procuradoTempo').textContent = '2:30'; $('procurado').hidden = !on;
+      for (const [id, txt] of [['invLanche', '2:41'], ['invRacha', '2º · 1910 m']]) { $(id).children[1].textContent = txt; $(id).hidden = !on || br; }   // os relógios da estrada: no celular não apareciam
       $('missionText').textContent = on ? 'Invada o Morro do Vagalume e elimine o chefe' : 'Elimine 6 inimigos';
       if (!on) return;
       MP.showBanner(br ? 'GOLEM ELIMINADO<small>o baú lendário está no facho dourado</small>'
@@ -184,6 +185,10 @@ describe('campo de visão no celular: solo', { skip: !CHROME && 'Chrome não enc
   it('em seis telas, a pé, no carro, voando, com tudo aceso, com a bandeja e com o leque: cruz livre, nada se sobrepõe, todo alvo ≥ 44 px', async t => {
     const ruins = await percorrer(h, d, Object.keys(TELAS), [
       ['a pé', async () => {}],
+      ['relógio da estrada', async () => { await play(() => window.CENA.cheio(true));
+        const ve = () => play(() => ['invLanche', 'invOvos', 'invRacha'].filter(i => window.TELA.visivel(document.getElementById(i))).join());
+        assert.equal(await ve(), 'invRacha', 'com o lanche e o racha, o celular mostra o racha');
+        await play(() => { document.getElementById('invRacha').hidden = true; }); assert.equal(await ve(), 'invLanche', 'o tempo do lanche não aparece no celular'); }],
       ['ao lado do carro', noCarro],
       ['dirigindo', () => dirigir(true), () => dirigir(false)],
       ['voando', () => voar(true), () => voar(false)],
@@ -193,7 +198,7 @@ describe('campo de visão no celular: solo', { skip: !CHROME && 'Chrome não enc
       ['bandeja com tudo aceso', async () => { await play(() => window.CENA.cheio(true)); await tocar('.tcBtn[data-act="inv"]'); }],
       ['leque', () => tocar('.tcBtn[data-act="swap"]')],
     ]);
-    t.diagnostic(`${Object.keys(TELAS).length * 9} telas conferidas`);
+    t.diagnostic(`${Object.keys(TELAS).length * 10} telas conferidas`);
     assert.deepEqual(ruins, [], ruins.join('\n'));
   });
 

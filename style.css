@@ -1304,8 +1304,14 @@
     left: calc(var(--hudL) + var(--mm) + 10px); width: var(--vidaW); }
   html.mobile #healthLabel { font-size: 9px; letter-spacing: 2px; margin-bottom: 3px; }
   html.mobile #healthBar { height: 7px; }
-  /* granadas e kits: o número mora no botão de cada um (js/touchcontrols.js) */
-  html.mobile #inv { display: none; }
+  /* granadas, kits e carne: o número mora no botão de cada um (js/touchcontrols.js). O que corre contra o relógio fica debaixo da vida,
+     na linha do procurado, e desce uma quando ele aparece. Um só, o mais urgente (racha, ovos, lanche): dois
+     entravam na faixa do aviso (test/hud-cruz-livre) */
+  html.mobile #inv { left: calc(var(--hudL) + var(--mm) + 10px); top: calc(var(--hudT) + 36px); bottom: auto; gap: 5px; pointer-events: none; }
+  html.mobile #procurado:not([hidden]) ~ #inv { top: calc(var(--hudT) + 53px); }
+  html.mobile #inv .invItem { gap: 3px; padding: 1px 4px; font-size: 11px; line-height: 15px; white-space: nowrap; }
+  html.mobile #inv .invItem .ic { font-size: 11px; }
+  html.mobile :is(#invNade, #invMed, #invCarne), html.mobile #invLanche:has(~ .invItem:not([hidden])) { display: none; }
 
   /* --- coluna esquerda, sob o minimapa: missão (solo) / mapa da zona (BR),
          e o killfeed embaixo. O killfeed sai da direita porque lá moram os

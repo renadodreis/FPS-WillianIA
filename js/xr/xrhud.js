@@ -823,7 +823,9 @@ export function createXrHud({
     const [lugar, faltam] = br || !d.morro ? [] : d.morro.split(' · ');
     /* PROCURADO (js/procurado.js): as estrelas e o tempo que falta tomam a linha do morro, que espera */
     const pr = !br && d.procurado ? d.procurado : null;
-    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : d.morro || 'solo', pr ? [pr.nivel, pr.resta, pr.busca].join('/') : '',
+    /* o que corre contra o relógio (ovos do frete, lanche): ['OVOS', '12 · 1:20'], na mesma linha */
+    const rel = !br && !pr && Array.isArray(d.relogio) ? d.relogio : null;
+    const assin = [br ? [br.fase, br.vivos, br.tempo, br.zona, br.ping].join('/') : d.morro || 'solo', pr ? [pr.nivel, pr.resta, pr.busca].join('/') : '', rel ? rel.join('/') : '',
       num(d.granadas), num(d.medkits), num(d.carne), num(d.abates), feed.join('~')].join('|');
     if (assin === p.assin) return;
     p.assin = assin;
@@ -853,6 +855,13 @@ export function createXrHud({
       ctx.textAlign = 'right';
       ctx.fillStyle = COR.valor;
       ctx.fillText(Math.floor(pr.resta / 60) + ':' + String(pr.resta % 60).padStart(2, '0'), PULSO_CV_W - 20, 96);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = COR.texto;
+    } else if (rel) {
+      ctx.fillText(rel[0], 20, 96);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = COR.valor;
+      ctx.fillText(rel[1], PULSO_CV_W - 20, 96);
       ctx.textAlign = 'left';
       ctx.fillStyle = COR.texto;
     } else if (faltam) {
