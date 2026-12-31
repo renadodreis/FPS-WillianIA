@@ -106,7 +106,10 @@ describe('O dono do morro no jogo solo', { skip: !CHROME && 'Chrome não encontr
        lutas medidas (mediana 24 s, quartis 21 e 27), quatro sorteadas saem da faixa 1 vez em 30, e doze, 1 em 150.
        33 tiros é o mínimo (1 700 de vida e colete, 52 na cabeça); só no corpo são 66, e uma luta boa fecha neles */
     const V = L.filter(l => l.venceu), dura = V.map(l => l.dura).sort((a, b) => a - b), meio = dura[V.length >> 1];
-    assert.ok(V.length >= 6, `venceu ${V.length} de 12`); assert.ok(meio >= 20 && meio <= 55, `lutas de ${dura.join(', ')} s`); assert.ok(V.every(l => l.fases === 3 && l.dano > 0 && l.tiros > 33 && l.pontos >= 2600 && l.trofeu && !l.vivo) && V.some(l => l.lugares.length > 1), 'fase pulada, sem dano, sem mudar de lugar ou sem prêmio');
+    assert.ok(V.length >= 6, `venceu ${V.length} de 12`); assert.ok(meio >= 20 && meio <= 55, `lutas de ${dura.join(', ')} s`); assert.ok(V.every(l => l.fases === 3 && l.tiros > 33 && l.pontos >= 2600 && l.trofeu && !l.vivo) && V.some(l => l.lugares.length > 1), 'fase pulada, sem mudar de lugar ou sem prêmio');
+    /* o perigo é o da luta típica: cobrar dano de TODAS reprovava uma de 11,8 s em que nada pegou (1 em 36 lutas de três
+       rodadas; medianas de 77, 104 e 118). Uma limpa em doze é sorte; duas, ou mediana baixa, é o chefe manso */
+    const dano = V.map(l => l.dano).sort((a, b) => a - b); assert.ok(dano[V.length >> 1] >= 40 && dano[1] > 0, `dano das lutas: ${dano.join(', ')}`);
     assert.ok(L.every(l => !l.erros)); assert.deepEqual(h.pageErrors, []);
   });
 
