@@ -732,7 +732,8 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
 - **Baú e espólio só saem de onde se vê** (`veOBau`, js/baus.js): a mesma conta
   no cliente, que oferece, no letreiro do headset e no servidor, que confere com
   folga de 1,5 s. Botão que oferece o que o servidor recusa mente ao jogador
-  (`test/bau-ve`).
+  (`test/bau-ve`). O baú do SOLO (js/interact.js) passa pela mesma regra: o das paradas,
+  a 1,5–2,4 m da parede, abria do lado de fora (`test/bau-solo-parede`).
 - **Teste de multiplayer de verdade = navegadores pelo lobby**, não
   `startBRMatch` (pula a nave) nem dublê de socket. Partida, `nextMatch` com
   recarga, queda com o `pingTimeout` de produção (o QA usa 10 min) e rede

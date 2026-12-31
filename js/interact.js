@@ -1,6 +1,6 @@
 /* interação (tecla E): baús, bazuca, veículos — extraído de game.js; deps explícitas */
 import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
-import { lugarDoBau } from './baus.js';
+import { lugarDoBau, veOBau } from './baus.js';
 import { pintarLista } from './inventario.js';
 import { BOTAO } from './avisosdetela.js';
 import { pistaDoRelevo } from './estrada.js';
@@ -241,6 +241,10 @@ export function createInteract(deps) {
     return pontoDeAlcance(_ref, player.pos, c, foraXR ? foraXR() : undefined);
   }
 
+  /* E SE VÊ (js/baus.js `veOBau`, a regra do baú do BR): pela distância só, o baú das paradas, a 1,5–2,4 m
+     da parede, abria do lado de fora dela, e o ouro caía do lado de dentro (test/bau-solo-parede) */
+  const _fundo = { x: 0, y: 0, z: 0 }, bloqueiaBau = (a, b) => Structures.segBlocked(a, b);
+  const veBau = (P, s, y) => !Structures.segBlocked || veOBau(bloqueiaBau, P, (_fundo.x = s.x, _fundo.y = y, _fundo.z = s.z, _fundo));
   /* os candidatos do aperto, reaproveitados de quadro em quadro */
   const cands = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(() => ({ x: 0, y: 0, z: 0, caixa: false, ang: 0, alvo: '', spot: null, acao: null }));
   const _d = player.pos.clone();
@@ -282,7 +286,7 @@ export function createInteract(deps) {
       if (arsenal[3].locked && Math.hypot(P.x - bz.x, P.z - bz.z) < 2.8 && Math.abs(P.y - bz.y) < 3.5)
         n = poe(n, 'bazuca', bz.x, bz.y + 0.5, bz.z, true, AC.bazuca);
       for (const s of Structures.chestSpots) {
-        const y = pisoDoBau(s), v = alcancaBau(P, s, y) && verboDoBau(s);
+        const y = pisoDoBau(s), v = alcancaBau(P, s, y) && veBau(P, s, y) && verboDoBau(s);
         if (v) { n = poe(n, 'bau', s.x, y + 0.4, s.z, true, v, s); break; }
       }
     }
