@@ -257,6 +257,7 @@ const vegetacaoNaClareira = pagina => pagina.play(() => {
             const key = `${o.sourceId}|${o.x}|${o.z}`;
             if (seen.has(key)) continue;
             seen.add(key);
+            if (o.sourceId === 'pe-da-rampa') continue;   // o aterro da rampa: é o castelo, não o que nasce em volta dele
             if (castle.excludesDecoration(o.x, o.z) &&
                 (o.category === 'rigid' || /tree|rock|cactus/.test(o.sourceId || '')))
               obstacles.push(o);
