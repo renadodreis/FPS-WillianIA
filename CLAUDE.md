@@ -508,8 +508,13 @@ escrita pelo validador — quem constrói não edita).
   `Estrada.em`, que no entroncamento devolve o ramal. Coisa nova que fecha a pista entra no que o motorista vê
   (`dirigir`): ele atravessava a madeira do bloqueio. No harness ele nasce desligado (`transito: true` liga).
 - **Quem dirige encontra o trânsito DE FRENTE** (`rumo`, js/transito.js): ao volante pela pista, o carro nasce adiante, vindo na
-  outra mão, e na reta depois da névoa (`ALEM_M`). O que nascia atrás, na mesma mão, nunca alcançava ninguém: 4 de 18 cruzavam
+  outra mão, e SEMPRE dentro da névoa (`ALEM_M` pela pista e `ALEM_PERTO` em linha reta: mais perto, um tronco junto do olho
+  tapava a vista num quadro e o carro aparecia). O que nascia atrás, na mesma mão, nunca alcançava ninguém: 4 de 18 cruzavam
   com quem dirigia. `LONGE_M` tem de passar de `ALEM_M`, senão o carro volta para a vaga no quadro em que nasce.
+- **Quem vem na contramão, o trânsito desvia** (`desvia`, js/transito.js): o jogador ao volante de frente, a menos de
+  `CONTRA_FOLGA` de onde o carro ESTÁ (não do meio da faixa: na curva ele corta), faz buzinar, tirar o pé e encostar, como diante
+  da madeira. Freando na faixa, esperava a batida: 7 em 9 carros, de frente, a 80 km/h na contramão; e mesmo na mão certa,
+  cortando curva, havia batida a 29 m/s. Na bomba ele não sai da vaga (`!naBomba`).
 - **O trânsito ultrapassa quem parou na faixa** (`c.passa`, js/transito.js): 6 s de buzina, ré, e passa pela beira se cabe, ou pela outra faixa livre.
   Antes ficava atrás para sempre. Velocidade de carro no motorista tem SINAL (`paraTras`): sem ele, frear indo de ré era acelerar para trás.
 - **Quem o trânsito guia dá SETA** (`setaDe`, js/transito.js; os discos em `prepararLentes`, js/car.js): ao entrar e sair do posto e ao ultrapassar.
