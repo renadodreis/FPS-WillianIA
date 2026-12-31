@@ -53,9 +53,17 @@ describe('Caixa-preta — a aba que morre conta na volta', { skip: !CHROME && 'C
     const url = h.page.url();
     assert.deepEqual(crashes(), [], 'pré-condição: [CRASH] antes do crash');
 
-    h.page.on('error', () => {});                 // "Page crashed!" é o cenário, não falha
+    /* "Page crashed!" é o cenário, não falha. O `Page.crash` NUNCA responde (o
+       renderer que responderia morreu): esperar a resposta era esperar o
+       protocolTimeout inteiro, 180 s parados. Quem diz que morreu é o evento. */
+    const morreu = new Promise(r => h.page.once('error', r));
+    h.page.on('error', () => {});
     const cdp = await h.page.target().createCDPSession();
-    await cdp.send('Page.crash').catch(() => {});  // o renderer morre sem pagehide, como no "Aw, Snap"
+    cdp.send('Page.crash').catch(() => {});        // o renderer morre sem pagehide, como no "Aw, Snap"
+    let teto;
+    const morte = await Promise.race([morreu, new Promise(r => { teto = setTimeout(r, 30000, null); })]);
+    clearTimeout(teto);                            // pendurado, o teto seguraria o processo 30 s
+    assert.ok(morte, 'pré-condição: o renderer não morreu em 30 s depois do Page.crash');
 
     p2 = await h.browser.newPage();               // mesmo navegador = mesmo localStorage
     await p2.goto(url, { waitUntil: 'domcontentloaded', timeout: 90000 });
