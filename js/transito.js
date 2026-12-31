@@ -20,6 +20,8 @@ export const TRANSITO = Object.freeze({
   VEL: { normal: 13, sport: 17, truck: 12 }, PRESSA: 1.6, PRESSA_S: 9,
   CURVA: 3.2, FREIA: 4, ATE: 45, PARA_A: 5.5,   // m/s² de lado e de freio; quanto olha à frente; onde para
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
+  /* carro parado na faixa: espera, buzina, dá ré e passa por fora: pela beira, se cabe, ou pela outra faixa, livre até LIVRE_M */
+  PASSA_S: 6, LIVRE_M: 130, RE_M: 7, SAI_MS: 3, PASSA_MS: 7, AO_LADO: 3.3, BEIRA: 3.7,
 });
 const T = TRANSITO;
 
@@ -36,7 +38,7 @@ export function projetar(E, s, x, z, out) {
    eixo; `fx, fz`: a frente do carro; `livre`: metros até o que está na faixa.
    Devolve pedal e volante nas unidades de js/car.js (+ vira à esquerda) */
 export function guiar(E, q, dir, x, z, fx, fz, vel, cruzeiro, livre, out, curva = T.CURVA, freia = T.FREIA, ate = T.ATE) {
-  const a = E.pontoEm(q.s + dir * (7 + vel * 0.75)), l = q.faixa || T.LADO, ax = a.x - a.tz * dir * l - x, az = a.z + a.tx * dir * l - z;
+  const a = E.pontoEm(q.s + dir * (7 + vel * 0.75)), l = (q.faixa || T.LADO) + (q.acerto || 0), ax = a.x - a.tz * dir * l - x, az = a.z + a.tx * dir * l - z;
   const erro = Math.atan2(fx * az - fz * ax, fx * ax + fz * az);
   let alvo = cruzeiro;
   for (let d = 0; d <= ate; d += 9) { const k = Math.abs(E.pontoEm(q.s + dir * d).curva); alvo = Math.min(alvo, Math.sqrt(curva / Math.max(k, 1e-4) + 2 * freia * 0.5 * d)); }
@@ -54,6 +56,10 @@ export function naFrente(E, q, dir, x, z, folga, ate = T.ATE + 10) {
   const a = E.pontoEm(q.s), o = projetar(E, q.s + (x - a.x) * a.tx + (z - a.z) * a.tz, x, z, _o), d = (o.s - q.s) * dir;
   return d > 0.5 && d < ate && o.d < 12 && Math.abs(o.lado * dir - (q.faixa || T.LADO)) < folga ? d : Infinity;
 }
+
+/* por onde passar um carro parado a `l` do eixo (+ é a mão de quem passa): à direita dele se cabe no asfalto, senão pela outra
+   faixa. A direita primeiro: com o carro parado no meio, quem vinha dos dois lados saía para o mesmo */
+export const desvioDe = l => (l + T.AO_LADO <= T.BEIRA ? Math.max(T.LADO, l + T.AO_LADO) : Math.min(-T.LADO, l - T.AO_LADO));
 
 /* deps: vagas = os carros das paradas; visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
    quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento na estrada;
@@ -116,7 +122,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   }
   /* o carro `v` ali, já andando com motorista */
   function colocar(v, { s, dir, a, x, z, y }, vel) {
-    const c = { v, dir, q: { s, lado: 0, d: 0 }, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+    const c = { v, dir, q: { s, lado: 0, d: 0 }, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, reS: 0, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
     const tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
     vel = vel || T.VEL[c.v.cfg.engine] * 0.8;
     pose(c.v, x, Math.max(heightAt(x, z), y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
@@ -146,6 +152,17 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     for (let s = 0; s < E.comprimento; s += 20) { const a = E.pontoEm(s), d = Math.hypot(a.x - player.pos.x, a.z - player.pos.z); if (!m || d < m.d) m = { s, d, via: 0 }; }
     return m;
   }
+  /* dá para sair de trás do parado agora? A faixa `l` livre à frente, nada colado atrás (a ré) e ninguém passando ao lado */
+  function daParaPassar(c, l) {
+    const q = c.q, tras = { s: q.s, faixa: -(q.faixa || T.LADO) }, p = c.v.chassisBody.position;
+    return api.livreEm(c, l, T.LIVRE_M) && !Car.vehicles.some(o => {
+      if (o === c.v || o.destruido) return false;
+      const k = o.chassisBody.position;
+      return naFrente(E, tras, -c.dir, k.x, k.z, 2.2, 16) < 16 || (o.chassisBody.velocity.length() > 0.6 && plano(k, p) < 18);
+    });
+  }
+  /* a mão dele está livre do lado e logo adiante: pode voltar */
+  const podeVoltar = c => !Car.vehicles.some(o => o !== c.v && !o.destruido && naFrente(E, { s: c.q.s - c.dir * (c.cmd.para ? 8 : 11), faixa: T.LADO }, c.dir, o.chassisBody.position.x, o.chassisBody.position.z, 2.4, 28) < 28);
   function dirigir(c, dt, t) {
     const v = c.v, b = v.chassisBody, p = b.position, q = projetar(E, c.q.s, p.x, p.z, c.q), vel = Math.hypot(b.velocity.x, b.velocity.z), d = plano(p, player.pos);
     frente(b);
@@ -165,18 +182,37 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     if (q.d > 25) { largar(c); return; }
     if (lastShotInfo && t - lastShotInfo.t < 0.4 && plano(lastShotInfo.pos, p) < T.OUVE_M) c.pressa = t;
     /* o que está na faixa: carro, caminhão de evento, gente e o jogador */
-    let livreM = Infinity, dele = false; const raio = R ? R.ate + 11 : 56;
+    let livreM = Infinity, dele = false, tranca = null; const raio = R ? R.ate + 11 : 56;
     const ve = (o, folga, tira, meu) => { if (Math.abs(o.x - p.x) > raio || Math.abs(o.z - p.z) > raio || Math.abs(o.y - p.y) > 4) return; const m = naFrente(E, q, c.dir, o.x, o.z, folga, R ? R.ate + 10 : undefined) - tira; if (m < livreM) { livreM = m; dele = meu; } };
-    for (const o of Car.vehicles) if (o !== v && !o.destruido) ve(o.chassisBody.position, 2.2, 2.4, o === Car.atual && state.driving);
+    for (const o of Car.vehicles) if (o !== v && !o.destruido) { const era = livreM; ve(o.chassisBody.position, 2.2, 2.4, o === Car.atual && state.driving); if (livreM < era) tranca = o; }
+    const doCarro = livreM;
     for (const o of comboio()) if (o.on) ve(o.position, 2.4, 4, false);
     /* a madeira do bloqueio: para bem antes, encostado, e quem vem atrás tem a faixa livre */
     const M = barreira(), m = M && M.on && !M.quebrou ? naFrente(E, q, c.dir, M.x, M.z, 4, 95) - T.BLOQUEIO_M : Infinity;
     if (m < livreM) { livreM = m; dele = false; }
-    q.faixa = (q.faixa || T.LADO) + Math.max(-(R ? 3 : 1.5) * dt, Math.min((R ? 3 : 2.4) * dt, (R && m >= 60 ? R.faixa : m < 60 ? T.ENCOSTA + (v.cfg.engine === 'truck' ? 0.7 : 0) : T.LADO) - (q.faixa || T.LADO)));
+    q.faixa = (q.faixa || T.LADO) + Math.max(-(R ? 3 : 1.5) * dt, Math.min((R ? 3 : 2.4) * dt, (R && m >= 60 ? R.faixa : m < 60 ? T.ENCOSTA + (v.cfg.engine === 'truck' ? 0.7 : 0) : c.passa || T.LADO) - (q.faixa || T.LADO)));
     if (!state.driving && !state.flying) ve(player.pos, 1.7, 0.4, true);
     for (const lista of gente()) for (const g of lista) if (g.alive) ve(g.group.position, 1.6, 0.4, false);
-    const cruzeiro = R ? R.vel : T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);
+    /* atrás de um carro parado: espera, e passa por fora quando dá */
+    const parado = !R && m === Infinity && tranca && livreM === doCarro && c.cmd.para && tranca.chassisBody.velocity.length() < 0.6;
+    if (c.passa) { c.atras = c.cmd.para ? c.atras + dt : 0; const cheio = c.atras > 6; if (m < 60 || R || cheio || (c.reS === 0 && podeVoltar(c))) { c.passa = 0; c.atras = 0; c.reS = cheio ? 5 : 0; c.reDe = q.s; } }
+    else if ((c.atras = parado ? c.atras + dt : 0) > T.PASSA_S && !ocupada()) {
+      const k = tranca.chassisBody.position, l = desvioDe(projetar(E, q.s, k.x, k.z, {}).lado * c.dir);
+      if (daParaPassar(c, l)) { c.passa = l; c.reS = 5; c.reDe = q.s; c.atras = 0; }
+    }
+    const cruzeiro = c.passa ? (Math.abs(q.lado * c.dir - c.passa) > 0.7 ? T.SAI_MS : T.PASSA_MS) : R ? R.vel : T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);
+    /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
+    const erro = q.faixa - q.lado * c.dir;
+    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
     guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd, R ? R.curva : undefined, R ? R.freia : undefined, R ? R.ate : undefined);
+    /* indo para trás (empurrado, ou no fim da ré): `vel` não tem sinal, e o freio de `guiar` é a ré, que acelerava mais ainda para trás */
+    const paraTras = -(b.velocity.x * f.x + b.velocity.z * f.z);
+    if (paraTras > 0.5) { c.cmd.gas = c.cmd.para ? 0 : 1; c.cmd.mao = true; }
+    /* a ré de quem vai passar: do para-choque do outro não há espaço para o volante */
+    if (c.reS > 0) {
+      c.reS = (c.reDe - q.s) * c.dir > T.RE_M ? 0 : Math.max(0, c.reS - dt);
+      c.cmd.gas = c.reS > 0 && paraTras < 2.5 ? -0.7 : 0; c.cmd.mao = c.reS === 0; c.cmd.para = false; c.cmd.esterco = 0; c.preso = 0;
+    }
     /* preso sem nada na frente: um pouco de ré, com o volante ao contrário */
     c.preso = !c.cmd.para && vel < 0.6 ? c.preso + dt : vel > 2 ? 0 : c.preso;
     if (c.preso > 2.5) { c.re = 1.3; c.preso = 0; }
@@ -189,7 +225,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       if (t - c.buz < c.buzS) SFX.buzinaRemota(c, p, v.cfg.engine);
     }
   }
-  return {
+  const api = {
     rodando, ocupados, casas,
     get ligado() { return ligado; }, set ligado(s) { ligado = s; if (!s) while (rodando.length) recolher(rodando[0]); },
     nascer, desafiar,
@@ -219,4 +255,5 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     /* JOGAR DE NOVO: a frota já foi posta no lugar por quem chama */
     recomecar() { while (rodando.length) soltar(rodando[0]); proximo = T.PRIMEIRO_S; },
   };
+  return api;
 }
