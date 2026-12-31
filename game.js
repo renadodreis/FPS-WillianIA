@@ -78,7 +78,7 @@ import { criarLoja } from './js/loja.js';
 import { criarBarro } from './js/barro.js';
 import { criarMapaDaPista, naBorda } from './js/mapadapista.js';
 import { criarGuincho } from './js/guincho.js';
-import { criarLampadasVivas } from './js/luzassada.js';
+import { criarLampadasVivas, criarLuzAssada, receberLuzAssada } from './js/luzassada.js';
 import { createNight } from './js/night.js';
 import { createSkeletons } from './js/skeletons.js';
 import { createAlien } from './js/alien.js';
@@ -995,6 +995,7 @@ let terrainMesh;
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   g.computeVertexNormals();
   const m = manchaNoChao(soloDetalhado(THREE, csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0.0 }))), 'vSolo.xy');   // a luz dos postes da cidade (js/urbano.js)
+  if (Estrada) noSeed(() => { criarLuzAssada(THREE, paradasDe(Estrada, heightAt).luzes).assar(g); receberLuzAssada(m, scene); });   // e a das lâmpadas das paradas: o terreiro do celeiro e das casas não tem pátio
   terrainMesh = new THREE.Mesh(g, m);
   terrainMesh.receiveShadow = true;
   terrainMesh.renderOrder = 0.9;   // último dos opacos, antes do céu: não colore o que grama e prédio tapam

@@ -22,7 +22,11 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
         const antes = R.getRenderTarget(); R.setRenderTarget(alvo); R.clear(); R.render(scene, cam); R.readRenderTargetPixels(alvo, 0, 0, 16, 16, px); R.setRenderTarget(antes);
         let s = 0; for (let i = 0; i < px.length; i += 4) s += (px[i] + px[i + 1] + px[i + 2]) / 3; return s / 256;
       };
+      /* o terreiro do celeiro não tem pátio: o chão é o relevo. Debaixo do poste, e longe dele; em metros do lugar, passados aos do posto */
+      const w = E.paradas.find(q => q.tipo === 'celeiro'), [wc, ws] = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] }[w.frente];
+      const terreiro = (lx, lz) => { const x = w.x + lx * wc + lz * ws, z = w.z - lx * ws + lz * wc, a = [S * (x - p.x), G.heightAt(x, z) - y0, S * (z - p.z)]; return [[a[0], a[1] + 2.5, a[2] + 0.1], a]; };
       const ONDE = {
+        terreiro: terreiro(9, 7.5), terreiroLonge: terreiro(-6, 9),
         chao: [[-7, 3, 5.5], [-7, 0, 5.4]],               // o asfalto entre as duas ilhas de bomba
         teto: [[-7, 2, 5.5], [-7, 4.7, 2.5]],             // a face de baixo da cobertura
         paredeDaLoja: [[14, 1.6, -7.5], [19, 1.6, -7.5]], // por dentro
@@ -78,6 +82,10 @@ describe('Paradas à noite: a lâmpada ilumina', { skip: !CHROME && 'Chrome não
     assert.ok(r.noite.chao.com > 5 * r.noite.chao.sem, `asfalto: ${r.noite.chao.sem.toFixed(4)} → ${r.noite.chao.com.toFixed(4)}`);
     assert.ok(r.noite.teto.lampada > 0.02, `teto: ${r.noite.teto.lampada.toFixed(4)}`);
     assert.ok(r.noite.paredeDaLoja.com > 5 * r.noite.paredeDaLoja.sem, `parede da loja: ${r.noite.paredeDaLoja.sem.toFixed(4)} → ${r.noite.paredeDaLoja.com.toFixed(4)}`);
+  });
+  it('o chão batido, que é o relevo, recebe a luz do poste do celeiro', () => {
+    assert.ok(r.noite.terreiro.com > 2 * r.noite.terreiro.sem, `debaixo do poste: ${r.noite.terreiro.sem.toFixed(4)} → ${r.noite.terreiro.com.toFixed(4)}`);
+    assert.ok(r.noite.terreiroLonge.lampada < 0.2 * r.noite.terreiro.lampada, `longe dele: ${r.noite.terreiroLonge.lampada.toFixed(4)}`);
   });
   it('a luz não passa da parede nem chega ao pátio de longe', () => {
     for (const k of ['fora', 'costas']) assert.ok(r.noite[k].lampada < 0.1 * r.noite.paredeDaLoja.lampada, `${k}: ${r.noite[k].lampada.toFixed(4)}`);
