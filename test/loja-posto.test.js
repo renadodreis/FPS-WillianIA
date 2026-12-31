@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { mundoComPisos, importar } = require('./helpers/piso-node.js');
 const { cidadeReal, naCidade } = require('./helpers/cidade-node');
+const { tampoEhOBalcao, atendeAtras } = require('./helpers/balcao.js');
 
 let Lo, La, lugar, W;
 before(async () => {
@@ -32,16 +33,10 @@ const monta = ({ pontos = 5000, solo = true, player = {}, bolsa = {}, arma = {},
 };
 
 describe('O balcão da conveniência', () => {
-  it('é a caixa desenhada, e o retângulo não passa dela', () => {
-    const b = lugar.balcao, caixas = W.S.walls.filter(w => w.x1 > b.x0 + 0.2 && w.x0 < b.x1 - 0.2 && w.z1 > b.z0 + 0.2 && w.z0 < b.z1 - 0.2 && Math.abs(w.y1 - lugar.y - 1.12) < 0.03);
-    assert.equal(caixas.length, 1, 'o tampo');
-    for (const k of ['x0', 'x1', 'z0', 'z1']) assert.ok(Math.abs(caixas[0][k] - b[k]) < 0.02, `${k}: ${caixas[0][k]} e ${b[k]}`);
-  });
+  it('é a caixa desenhada, e o retângulo não passa dela', () => tampoEhOBalcao(W.S.walls, lugar, 1.12));
   it('o vendedor está em pé atrás dele, virado para a loja, e não dentro de móvel nem do baú', async () => {
-    const a = (await naCidade(await cidadeReal())).lista.filter(c => c.atende === 'loja'), b = lugar.balcao; assert.equal(a.length, 1);
-    const d = La.ateOBalcao(b, a[0].x, a[0].z); assert.ok(d > 0.3 && d < 1.2, `a ${d} m`); assert.ok(Math.abs(a[0].y - lugar.y - 0.08) < 0.1, 'no piso');
-    const l = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z', olha = { x: Math.sin(a[0].giro), z: Math.cos(a[0].giro) };
-    assert.ok(olha[l] * ((l === 'x' ? b.x0 + b.x1 : b.z0 + b.z1) / 2 - a[0][l]) > 0, 'de costas para o freguês');
+    const a = (await naCidade(await cidadeReal())).lista.filter(c => c.atende === 'loja'); assert.equal(a.length, 1);
+    atendeAtras(La.ateOBalcao, lugar, a[0]);
     const dentro = W.S.walls.filter(w => !w.noCollide && a[0].x > w.x0 - 0.2 && a[0].x < w.x1 + 0.2 && a[0].z > w.z0 - 0.2 && a[0].z < w.z1 + 0.2 && w.y0 < a[0].y + 1.7 && w.y1 > a[0].y + 0.2);
     assert.deepEqual(dentro.map(w => w.parte || w.tag || 1), []); assert.ok(Math.hypot(a[0].x - lugar.bau.x, a[0].z - lugar.bau.z) > 1, 'em cima do baú');
   });

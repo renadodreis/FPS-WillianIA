@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { mundoComPisos, importar } = require('./helpers/piso-node.js');
 const { cidadeReal, naCidade } = require('./helpers/cidade-node');
+const { tampoEhOBalcao, atendeAtras } = require('./helpers/balcao.js');
 
 let La, lugar, W;
 before(async () => {
@@ -30,20 +31,12 @@ const monta = ({ solo = true, atendente } = {}) => {
 };
 
 describe('O balcão', () => {
-  it('é a caixa desenhada, e o retângulo não passa dela', () => {
-    const b = lugar.balcao, caixas = W.S.walls.filter(w => w.x1 > b.x0 + 0.2 && w.x0 < b.x1 - 0.2 && w.z1 > b.z0 + 0.2 && w.z0 < b.z1 - 0.2 && Math.abs(w.y1 - lugar.y - 1.16) < 0.03);
-    assert.equal(caixas.length, 1, 'o tampo');
-    for (const k of ['x0', 'x1', 'z0', 'z1']) assert.ok(Math.abs(caixas[0][k] - b[k]) < 0.02, `${k}: ${caixas[0][k]} e ${b[k]}`);
-  });
+  it('é a caixa desenhada, e o retângulo não passa dela', () => tampoEhOBalcao(W.S.walls, lugar, 1.16));
   it('o atendente está em pé atrás dele, a um passo, virado para o salão', async () => {
     const P = await naCidade(await cidadeReal());
-    const a = P.lista.filter(c => c.atende === 'lanche'), b = lugar.balcao;
+    const a = P.lista.filter(c => c.atende === 'lanche');
     assert.equal(a.length, 1);
-    const d = La.ateOBalcao(b, a[0].x, a[0].z), meio = { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 };
-    assert.ok(d > 0.3 && d < 1.2, `a ${d} m do balcão`);
-    assert.ok(Math.abs(a[0].y - lugar.y - 0.08) < 0.1, 'no piso do salão');
-    const l = Math.abs(b.x1 - b.x0) < Math.abs(b.z1 - b.z0) ? 'x' : 'z', olha = { x: Math.sin(a[0].giro), z: Math.cos(a[0].giro) };
-    assert.ok(olha[l] * (meio[l] - a[0][l]) > 0, 'de costas para o balcão');
+    atendeAtras(La.ateOBalcao, lugar, a[0]);
   });
 });
 
