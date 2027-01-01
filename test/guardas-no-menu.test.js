@@ -27,7 +27,12 @@
    `requestAnimationFrame`; o que se compara no caso 1 é o plano que a conta
    pura faz agora, com o jogo rodando. Porta 4247.
 
+   3. Com a torre no chão a fila do menu ACABA (quem entra tarde numa partida
+      online): ela rodava em vazio, 13 milhões de chamadas em 15 s. E se a
+      torre volta, o jogo planeja.
+
    Mutantes (o número que este arquivo deu):
+   - `adiantar` devolvendo false com a torre no chão: caso 3 vermelho;
    - o abrigo ficando com o último candidato que passa, e não o primeiro:
      439 de 3 000 planos diferentes — caso 0 vermelho;
    - sem a fila no menu (game.js sem o `aosPoucos` dos guardas): 0 de 14
@@ -162,5 +167,24 @@ describe('o posto dos guardas da torre não prende o clique do solo', { skip: !C
       assert.equal(r.falta, 0, `${r.falta} guardas sem posto depois de ${r.quadros} quadros`);
       assert.ok(r.maior <= 0.75 * r.maisCaro, `${r.maior} visadas num quadro, contra ${r.maisCaro} do posto mais caro inteiro (${r.msDoMaior} ms)`);
     } finally { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); }
+  });
+
+  it('3 — com a torre no chão a fila do menu acaba, e quando ela volta os postos saem', async t => {
+    await h.page.waitForFunction('!!window.__game && !!window.__game.GuardasDaTorre', { timeout: 120000 });
+    await jogar();
+    const r = await h.page.evaluate(() => {
+      const { GuardasDaTorre: T, Structures: S } = window.__game, estado = S.city.getState, falta = () => T.daTorre.filter(e => !e.torre.lugares).length;
+      for (const e of T.daTorre) e.torre.lugares = null;
+      let caida, comEla;
+      try { S.city.getState = () => 'destroyed'; caida = T.adiantar(); comEla = falta(); } finally { S.city.getState = estado; }
+      const deVolta = T.adiantar();
+      let n = 0; while (!T.adiantar(50) && n < 2000) n++;
+      return { caida, comEla, total: T.daTorre.length, deVolta, falta: falta() };
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.equal(r.comEla, r.total, 'planejou com a torre no chão');
+    assert.equal(r.caida, true, 'a fila do menu continua chamando com a torre no chão');
+    assert.equal(r.deVolta, false, 'cenário: nada a planejar quando ela voltou');
+    assert.equal(r.falta, 0, `${r.falta} guardas sem posto depois que a torre voltou`);
   });
 });

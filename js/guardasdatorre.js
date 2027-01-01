@@ -157,9 +157,10 @@ export function criarGuardasDaTorre({ Enemies, Structures, player, ativo = () =>
   }
   const pronto = () => daTorre.every(e => e.torre.lugares);
   /* anda a fila por até `ms` (0: uma fileira da grade), e para no posto que fica pronto: no
-     máximo um por chamada. true = todos têm o seu */
+     máximo um por chamada. true = nada a fazer agora: todos têm o seu, ou a torre caiu (quem chama de novo
+     é o `decidir`, se ela voltar; a fila do menu, sem isso, rodava em vazio até a partida seguinte) */
   function adiantar(ms = 0) {
-    if (torreCaida()) { fila = null; return pronto(); }
+    if (torreCaida()) { fila = null; return true; }
     const t0 = performance.now();
     for (;;) {
       if (!fila) { if (pronto()) return true; fila = preparar(); }
