@@ -291,9 +291,21 @@ export function criarVeiculos(deps) {
       if (!e) continue;
       if (e.tinta) aplicarTinta(e.v, e.tinta);
       if (e.estado === 'destruido') explodir(e.v, e.pos, true); // já tinha explodido: só some
-      else if (e.estado === 'queimando') queimar(e.v);
-      else aplicarVida(e.v, +e.vida);
+      else if (e.estado === 'queimando') { assentar(e); queimar(e.v); }
+      else { assentar(e); aplicarVida(e.v, +e.vida); }
     }
+  }
+  /* e ONDE ele está: a pose que o servidor tem (a do último motorista). Sem isto quem entrava no meio via o carro
+     largado na encosta na vaga de fábrica, a 100 m de onde os outros o viam. O helicóptero tem pose própria (js/heli.js) */
+  function assentar(e) {
+    const it = porId(e.v), b = it && it.ref !== Heli && it.ref.chassisBody, p = e.pos;
+    if (!b || !Array.isArray(p) || ![p[0], p[1], p[2], +e.ry].every(Number.isFinite)) return;
+    if (Math.hypot(b.position.x - p[0], b.position.z - p[2]) < 1) return;   // já está lá (não andou desde o começo)
+    if (Car.wake) Car.wake(it.ref);
+    b.position.set(p[0], p[1], p[2]); b.quaternion.set(0, Math.sin(e.ry / 2), 0, Math.cos(e.ry / 2));
+    b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+    // o desenho interpola entre dois passos: sem isto o carro atravessaria o mapa num quadro (js/guincho.js)
+    b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
   }
   /* solo: JOGAR DE NOVO devolve a frota inteira */
   function restaurar() { itens.forEach(devolver); }

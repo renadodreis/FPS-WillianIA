@@ -174,6 +174,30 @@ describe('js/veiculos.js — o cliente da vida do veículo', () => {
     assert.equal(F.porId(2).vida, 900);
   });
 
+  /* QUEM ENTRA NO MEIO recebia a pose de cada carro no `init` e não a usava: medido na partida online, o carro que
+     outro jogador dirigiu até a encosta e largou lá aparecia na vaga de fábrica, a 103,65 m de onde o servidor e
+     os outros o tinham. O carro inteiro vai para a pose do servidor; o que já está nela (a menos de 1 m) fica */
+  it('quem entra no meio vê cada carro onde o servidor o tem', () => {
+    const m = montar(), acordou = [];
+    const vec = (x = 0, y = 0, z = 0, w) => ({ x, y, z, ...(w === undefined ? {} : { w }), set(a, b, c, d) { this.x = a; this.y = b; this.z = c; if (d !== undefined) this.w = d; return this; }, copy(o) { Object.assign(this, { x: o.x, y: o.y, z: o.z }); if ('w' in o) this.w = o.w; return this; } });
+    for (const v of m.vehicles) {
+      const p = v.group.position, q = v.group.quaternion;
+      v.chassisBody = { position: vec(p.x, p.y, p.z), quaternion: vec(q.x, q.y, q.z, q.w), velocity: vec(1, 0, 0), angularVelocity: vec(0, 1, 0),
+        previousPosition: vec(p.x, p.y, p.z), interpolatedPosition: vec(p.x, p.y, p.z), previousQuaternion: vec(0, 0, 0, 1), interpolatedQuaternion: vec(0, 0, 0, 1) };
+    }
+    m.Car.wake = v => acordou.push(v);
+    const F = V.criarVeiculos(m.deps);
+    F.aplicarLista([{ v: 0, vida: 780, estado: 'inteiro', pos: [10.4, 0, 0.3], ry: 0 }, { v: 1, vida: 1170, estado: 'inteiro', pos: [120, 3, 7], ry: 1.2 },
+      { v: 2, estado: 'destruido', pos: [300, 0, 0] }]);
+    const b = m.vehicles[1].chassisBody;
+    assert.deepEqual([b.position.x, b.position.y, b.position.z], [120, 3, 7], 'o esportivo ficou na vaga');
+    assert.ok(Math.abs(2 * Math.atan2(b.quaternion.y, b.quaternion.w) - 1.2) < 1e-9 && b.quaternion.x === 0 && b.quaternion.z === 0, 'rumo do servidor');
+    assert.deepEqual([b.previousPosition.x, b.interpolatedPosition.z, b.interpolatedQuaternion.y], [120, 7, b.quaternion.y], 'o desenho interpola do lugar velho: atravessa o mapa num quadro');
+    assert.deepEqual([b.velocity.x, b.angularVelocity.y], [0, 0]);
+    assert.deepEqual(acordou, [m.vehicles[1]], 'mexeu no buggy, que já estava no lugar, ou no caminhão, que explodiu');
+    assert.equal(m.vehicles[0].chassisBody.position.x, 10);
+  });
+
   /* medido na campanha: 13,6 s parado debaixo de fogo, com 364 dos 780 gastos, sem a tela dizer nada */
   it('no primeiro tiro a tela mostra de onde veio e quanto resta do veículo; a pé, e no veículo dos outros, nada', () => {
     const setas = [], painel = velocimetro(), m = montar({ painel, aoApanhar: de => setas.push(de) }), F = V.criarVeiculos(m.deps), b = F.porId(0), de = { x: 30, y: 1, z: 5 };

@@ -797,6 +797,8 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   folga de 1,5 s. Botão que oferece o que o servidor recusa mente ao jogador
   (`test/bau-ve`). O baú do SOLO (js/interact.js) passa pela mesma regra: o das paradas,
   a 1,5–2,4 m da parede, abria do lado de fora (`test/bau-solo-parede`).
+- **Quem entra no meio assenta cada carro na pose do `init`** (`assentar`, js/veiculos.js): o `init` já a trazia e
+  ninguém a usava, e o carro largado longe aparecia na vaga de fábrica, a 103,65 m do que os outros viam.
 - **Teste de multiplayer de verdade = navegadores pelo lobby**, não
   `startBRMatch` (pula a nave) nem dublê de socket. Partida, `nextMatch` com
   recarga, queda com o `pingTimeout` de produção (o QA usa 10 min) e rede
