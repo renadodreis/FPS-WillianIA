@@ -1376,22 +1376,30 @@ function explodirVeiculo(veh) {
   ferirBombas(pos, veh.autor);
   if (mudou) { broadcastRoster(); checkVictory(); }
 }
+/* quem está dentro ficou sem rede? Conexão fechada (`retorno`: o personagem está guardado) vale logo, e o veículo
+   segue desde a última pose, como na tela dele. Conexão viva e calada espera mais (SEM_REDE.CALADO_MS), e aí o
+   veículo parte de AGORA: desde a última pose ele daria um pulo de 1,5 s para os outros. Devolve a hora de partida, ou 0 */
+function semRedeDesde(p, veh, now) {
+  const quieto = now - Math.max(p.chegouState || 0, veh.poseT || 0);
+  if (p.retorno) return quieto >= VV.SEM_REDE.MS ? veh.poseT || now : 0;
+  return quieto >= VV.SEM_REDE.CALADO_MS ? now : 0;
+}
 /* SEM PILOTO, O HELICÓPTERO DESCE (js/veiculo-vida.js HELI_SOLTO, a conta do cliente e dos bots):
    a partir da última pose do piloto, até o chão que sustenta ou a água; largado rápido no ar, bate
    e explode ao tocar. Antes ficava parado no ar onde o piloto saiu — cobertura flutuante */
-/* O PILOTO QUE CAIU DA REDE também o deixa sem piloto (js/veiculo-vida.js SEM_REDE): meio segundo sem
-   pose dele, desce pela mesma conta, e a pose vai aos outros no `playerUpdate` dele (o personagem está
+/* O PILOTO QUE CAIU DA REDE também o deixa sem piloto (js/veiculo-vida.js SEM_REDE): sem
+   pose dele (`semRedeDesde`), desce pela mesma conta, e a pose vai aos outros no `playerUpdate` dele (o personagem está
    lá dentro). Antes ficava parado no ar até ele voltar, e os bots o viam descer sozinhos */
 function descerHeliSolto(heli, now) {
   const dono = match.heliOwner && players.get(match.heliOwner);
   /* mudo é ELE calado, não o helicóptero sem pose: com o pé no chão ele segue mandando `state`, a pose do
      helicóptero para de valer e nada desce (security-regression: o piloto com o pé no chão) */
-  const mudo = !!dono && dono.alive && now - (dono.chegouState || 0) >= VV.SEM_REDE.MS && now - (heli.poseT || 0) >= VV.SEM_REDE.MS;
+  const desde = dono && dono.alive ? semRedeDesde(dono, heli, now) : 0, mudo = desde > 0;
   if ((dono && dono.alive && !mudo) || heli.estado === 'destruido' || !match.solo || !VV.alturaDoHeliSolto) return;
   if (mudo && (!heli.semRede || heli.semRede.id !== match.heliOwner)) heli.semRede = { id: match.heliOwner, t0: heli.poseT || now, tCli: dono.ultimoT, ate: Infinity };
   if (!heli.solto) {
     const apoio = VV.apoioDoHeli(superficieSob(heli.x, heli.z, heli.y), match.solo.aguaY);
-    if (!VV.heliSoltoPousou(heli.y, apoio)) heli.solto = { y0: heli.y, t0: heli.poseT || now, apoio, bate: VV.heliSoltoBate(heli.y, heli.vel || 0, apoio) };
+    if (!VV.heliSoltoPousou(heli.y, apoio)) heli.solto = { y0: heli.y, t0: desde || heli.poseT || now, apoio, bate: VV.heliSoltoBate(heli.y, heli.vel || 0, apoio) };
   }
   const S = heli.solto;
   if (S) heli.y = VV.alturaDoHeliSolto(S.y0, (now - S.t0) / 1000, S.apoio);
@@ -1412,13 +1420,14 @@ function rolarSemRede(now) {
     if (!R) {
       const v = Math.hypot(veh.vx || 0, veh.vz || 0);
       // carro parado (ou que ninguém dirigiu ainda) fica onde está: não há o que rolar
-      if (!veh.poseT || now - veh.poseT < VV.SEM_REDE.MS || now - (p.chegouState || 0) < VV.SEM_REDE.MS || v < CARRO_SOLTO_RODANDO_MS) continue;
+      const desde = veh.poseT && v >= CARRO_SOLTO_RODANDO_MS ? semRedeDesde(p, veh, now) : 0;
+      if (!desde) continue;
       const chao = superficieSob(veh.x, veh.z, veh.y);
-      R = veh.semRede = { id, t0: veh.poseT, tCli: p.ultimoT, x0: veh.x, z0: veh.z, ux: veh.vx / v, uz: veh.vz / v, v,
+      R = veh.semRede = { id, desde, t0: veh.poseT, tCli: p.ultimoT, x0: veh.x, z0: veh.z, ux: veh.vx / v, uz: veh.vz / v, v,
         folga: Math.max(0, Math.min(CARRO_SOLTO_NO_AR_M, veh.y - chao)), ate: Infinity };
     }
     if (R.ate === Infinity) {
-      const d = VV.rolouSemRede(R.v, (now - R.t0) / 1000), x = R.x0 + R.ux * d, z = R.z0 + R.uz * d;
+      const d = VV.rolouSemRede(R.v, (now - R.desde) / 1000), x = R.x0 + R.ux * d, z = R.z0 + R.uz * d;
       const y = superficieSob(x, z, veh.y + 1) + R.folga;
       const bateu = !!E && cascoAtravessa(E, veh, x, y, z, veh.yaw);
       if (!bateu) { veh.x = x; veh.y = y; veh.z = z; }

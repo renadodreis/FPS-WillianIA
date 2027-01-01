@@ -191,8 +191,11 @@ export function heliSoltoPousou(y, apoio) { return y <= apoio + HELI_SOLTO.POUSA
    Em linha reta no rumo em que ia, até parar ou até a parede (o casco, como o carro solto).
    ENCAIXE_M: de volta, a pose dele só vale perto da do servidor; longe, o servidor manda onde o
    veículo ficou (`carRola` com `teu`) e ele reencaixa. 2 m é a correção que o desenho dos outros já
-   mostra como salto (js/interp-rede.js ENCAIXA_M): acima disso alguém salta, e salta quem caiu. */
-export const SEM_REDE = Object.freeze({ MS: 500, FREIO_MS2: 7, ENCAIXE_M: 2 });
+   mostra como salto (js/interp-rede.js ENCAIXA_M): acima disso alguém salta, e salta quem caiu.
+   CALADO_MS: com a conexão VIVA o silêncio pode ser só a página lenta. Em segundo plano o navegador solta
+   um `state` por segundo, e com os 0,5 s o helicóptero de quem minimizou descia até o chão (27,6 m,
+   medido); um engasgo de 0,8 s ao volante jogava a tela 10 m para a frente. */
+export const SEM_REDE = Object.freeze({ MS: 500, CALADO_MS: 1500, FREIO_MS2: 7, ENCAIXE_M: 2 });
 /* metros rolados `s` segundos depois da última pose, saindo a `v` m/s */
 export function rolouSemRede(v, s) {
   const a = SEM_REDE.FREIO_MS2, t = Math.min(Math.max(s, 0), Math.max(v, 0) / a);

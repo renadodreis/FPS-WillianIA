@@ -809,13 +809,13 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   `transport close`**: teste que fecha página e espera vitória imediata espera
   120 s — use `RECONEXAO_S` baixo ou `disconnect()`.
   **O veículo de quem caiu fica sem ninguém** (`SEM_REDE`, js/veiculo-vida.js):
-  0,5 s sem pose de quem está dentro, o servidor deixa o carro rolar até parar
+  0,5 s depois de a conexão fechar (ou 1,5 s calado com ela VIVA: em segundo plano sai um `state` por segundo,
+  e o helicóptero de quem minimizou descia até o chão), o servidor deixa o carro rolar até parar
   e o helicóptero descer (HELI_SOLTO), e repassa DENTRO do `playerUpdate` de
   quem caiu (outros e bots seguem). A tela dele faz a mesma conta enquanto o
   `state` não sai (`S.calado`, br-game.js `mudo`). Na volta, a mais de
   `ENCAIXE_M` do servidor, a pose é recusada sem punição e o `carRola` com
-  `teu` reencaixa (mantendo a velocidade: página travada 0,8 s ao volante é
-  silêncio igual, e a tela salta ~10 m até onde o carro rolou). No menu a física não anda: o `state` de quem está num
+  `teu` reencaixa (mantendo a velocidade). No menu a física não anda: o `state` de quem está num
   veículo continua saindo, senão o servidor o faria rolar (21 m, medido).
   Bicho e inimigo só existem na tela: explosão que o servidor decide os fere
   pelo `ferirLocais` (js/grenades.js), a bomba do posto inclusive

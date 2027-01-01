@@ -140,11 +140,11 @@ describe('ao volante sem rede, na tela de quem cai', { skip: !CHROME && 'Chrome 
     assert.deepEqual(r.punicao, [], 'o menu custou punição do anti-teleporte');
   });
 
-  /* A PÁGINA TRAVA 0,8 s (o quadro e o `state` param juntos): para o servidor ele ficou mudo, e o carro rolou. A
-     tela vai para onde o servidor o deixou e segue andando (o reencaixe não zera a velocidade). O salto na tela
-     dele é o rolamento desses 0,8 s (~10 m a 17 m/s), e fica no diagnóstico: é a escolha desta regra */
-  it('a página trava 0,8 s ao volante: o carro segue andando, os outros não veem salto, e ninguém é punido', async t => {
+  /* A PÁGINA TRAVA 0,8 s (o quadro e o `state` param juntos), com a conexão viva: é engasgo, não queda. Com o meio segundo de
+     quem caiu, o servidor rolava o carro e a tela dele pulava ~10 m para a frente num quadro (medido) */
+  it('a página trava 0,8 s ao volante: o carro segue de onde estava, os outros não veem salto, e ninguém é punido', async t => {
     const r = await queda('carro', 'trava'); t.diagnostic(diz(r));
+    const pulo = d2(r.amostras[0].tela.p, r.a0.p); assert.ok(pulo < 5, `a tela pulou ${pulo.toFixed(1)} m depois da travada`);
     assert.ok(r.seguiu > 8, `depois da travada o carro parou: ${r.seguiu.toFixed(1)} m/s (o reencaixe zerou a velocidade?)`);
     assert.ok(r.updates > 20 && r.maiorPasso <= 2, `os outros viram o carro saltar ${r.maiorPasso.toFixed(2)} m (${r.updates} updates)`);
     assert.deepEqual(r.punicao, [], 'a travada custou punição do anti-teleporte');

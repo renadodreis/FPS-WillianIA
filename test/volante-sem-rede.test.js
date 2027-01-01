@@ -89,6 +89,10 @@ describe('ao volante, sem rede', () => {
     assert.ok(Math.abs(d2(sv.pos, pQueda) - esperado) < 0.6, `o carro do servidor não rolou ${esperado.toFixed(2)} m: ${viu.map(n => n.toFixed(2))} → ${d2(sv.pos, pQueda).toFixed(2)}`);
     assert.ok(Math.hypot(bot.x - sv.pos[0], bot.z - sv.pos[2]) < 0.6, `o bot tem o carro em outro lugar: ${Math.hypot(bot.x - sv.pos[0], bot.z - sv.pos[2]).toFixed(2)} m do servidor`);
     assert.ok(ups.length && d2(ups.at(-1).pos, sv.pos) < 0.6, 'o outro não recebeu o carro rolando');
+    // o personagem está dentro dele: para a zona, o acerto e quem entra no meio, ele está onde o carro parou
+    const { s: chega, init } = await entra(srv.port, { reconnection: false }); chega.close();
+    const eu = init.players.find(x => x.id === idA);
+    assert.ok(eu && d3(eu.pos, sv.pos) < 1, `o servidor tem o personagem em ${eu && eu.pos}, e o carro em ${sv.pos}`);
     // a volta: a tela dele seguiu dirigindo sem rede e manda de onde está
     await new Promise(ok => (a.s.connected ? ok() : a.s.once('connect', ok)));
     assert.equal(a.s.id, idA, 'a volta não recuperou a sessão');
@@ -154,5 +158,33 @@ describe('ao volante, sem rede', () => {
     assert.ok(ups.length > antes + 8, `o outro não voltou a receber o helicóptero: ${ups.length - antes}`);
     assert.ok(Math.max(...saltos) <= 2, `o outro viu o helicóptero saltar ${Math.max(...saltos).toFixed(2)} m na volta`);
     assert.deepEqual(punicao(srv, idA, tQueda), [], 'a queda e a volta custaram punição do anti-teleporte');
+  });
+
+  /* EM SEGUNDO PLANO com a conexão viva o navegador solta um `state` por segundo (janela minimizada, jogo sem som). Com o meio
+     segundo de quem caiu, o helicóptero que pairava descia até o chão, para todos e para o dono (27,6 m, medido). E quem
+     cala de vez, com a conexão aberta (a rede muda), desce do mesmo jeito, sem pulo para os outros */
+  it('conexão viva e um `state` por segundo: o helicóptero fica no ar; calou de vez, desce sem pulo', async t => {
+    const srv = await servidor(t), { a, b, plan } = await partida(t, srv), idA = a.s.id;
+    const heli = plan.veiculos.find(v => v.v === 'heli'), [hx, hy, hz] = heli.pos;
+    let tEnvio = Math.round(performance.now());
+    const manda = async (d, ms = 60) => { tEnvio += ms; a.s.emit('state', { rotY: 0, t: tEnvio, ...d }); await sleep(ms); };
+    const ups = [], teu = []; b.s.on('playerUpdate', d => { if (d.id === idA) ups.push({ em: Date.now(), pos: d.pos }); });
+    a.s.on('carRola', d => { if (d.teu) teu.push(d); });
+    for (let i = 0; i < 6; i++) await manda({ pos: [hx + 2, hy - 0.05, hz + 2] });
+    let p = [hx, hy + 0.5, hz];
+    for (let i = 0; i < 4; i++) await manda({ pos: p, heli: true });
+    for (let i = 1; i <= 50; i++) { p = [hx, hy + 0.5 + 20 * i / 50, hz]; await manda({ pos: p, heli: true }); }
+    for (let i = 0; i < 6; i++) await manda({ pos: p, heli: true });
+    const viu = [];
+    for (let k = 0; k < 5; k++) { await manda({ pos: p, heli: true }, 1000); viu.push((await doServidor(srv.port, 'heli')).pos[1]); }
+    for (const y of viu) assert.ok(Math.abs(y - p[1]) < 0.3, `o helicóptero desceu com o piloto no ar e a conexão viva: ${viu.map(n => n.toFixed(2))} (pairava a ${p[1].toFixed(2)})`);
+    assert.equal(teu.length, 0, 'o servidor puxou de volta quem só estava em segundo plano');
+    // e agora ele se cala de vez, com a conexão aberta
+    const n = ups.length; let y = p[1];
+    for (let k = 0; k < 24 && p[1] - y <= 6; k++) { await sleep(250); y = (await doServidor(srv.port, 'heli')).pos[1]; }
+    const desceu = ups.slice(n - 1).map((u, i, L) => (i ? d3(u.pos, L[i - 1].pos) : 0));
+    assert.ok(a.s.connected, 'cenário: a conexão caiu');
+    assert.ok(p[1] - y > 6, `calado de vez, ele ficou no ar: ${y.toFixed(2)} (pairava a ${p[1].toFixed(2)})`);
+    assert.ok(Math.max(...desceu) < 1.5, `os outros viram o helicóptero pular ${Math.max(...desceu).toFixed(2)} m`);
   });
 });
