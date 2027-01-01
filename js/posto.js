@@ -10,7 +10,7 @@
      bomba. Em TANQUE.ENCHE_S (js/veiculo-vida.js) o carro sai inteiro e com o
      motor mais forte por um minuto. Online quem devolve a vida é o servidor.
    - O LAVA-RÁPIDO molha quem passa por dentro dele de carro, e tira o barro (js/barro.js).
-   - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
+   - A BOMBA EXPLODE UMA VEZ (só no solo): explosão de granada ou foguete perto dela tira
      a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
      dela em js/explosivo.js) e não serve mais.
      A explosão dela pega a vizinha — a cadeia é de propósito.
@@ -92,8 +92,10 @@ export function criarPosto(deps) {
     acao.txt = `SEGURE: CONSERTAR ${nomeDe(it)}`;
     return { bomba: b, acao };
   }
-  /* uma explosão no mundo (js/veiculos.js `explosao` chama para cada uma) */
+  /* uma explosão no mundo (js/veiculos.js `explosao` chama para cada uma). Só no solo, como a bala: online o servidor
+     não conhece a explosão da bomba, e a granada de um jogador a estourava só na tela dele */
   function explosao(p, raio, dano, kind = 'GRANADA') {
+    if (!solo()) return;
     for (const b of bombas) {
       if (b.estourou) continue;
       const d = Math.hypot(p.x - b.x, p.y - (b.y + 1), p.z - b.z);

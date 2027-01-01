@@ -46,6 +46,20 @@ describe('posto de gasolina', () => {
     assert.ok(PO.danoNaBomba(2, 7.5, 110) > PO.danoNaBomba(4, 7.5, 110));
   });
 
+  /* NA PARTIDA ONLINE a bomba não é de ninguém: o servidor não conhece a explosão dela (recusa o estilhaço 'POSTO'), e
+     a granada de um jogador a estourava só na tela DELE. Medido com dois navegadores: duas granadas de A ao lado da
+     bomba 0 estouraram a 0 e a 1 para A, e as quatro seguiram inteiras para B. Como a bala, a explosão é só do solo */
+  it('online a explosão não estoura a bomba (só no solo)', () => {
+    for (const solo of [true, false]) {
+      const estouros = [], P = PO.criarPosto({ lugar: posto, worldSeed: 424242, Veiculos: { itens: [] }, Car: { vehicles: [] }, state: {}, solo: () => solo,
+        getGrenades: () => ({ explode: (p, k) => estouros.push(k) }), vetor: () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) });
+      const b = P.bombas[0];
+      for (let i = 0; i < 2; i++) P.explosao({ x: b.x + 1.2, y: b.y + 0.3, z: b.z }, 7.5, 130, 'GRANADA');
+      assert.equal(b.estourou, solo, `${solo ? 'solo' : 'online'}: ${b.estourou ? 'estourou' : 'não estourou'}`);
+      assert.equal(estouros.length > 0, solo);
+    }
+  });
+
   describe('no jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
     let h;
     before(async () => { h = await bootGame({ port: 29446, online: false }); });   // o posto funciona no solo
