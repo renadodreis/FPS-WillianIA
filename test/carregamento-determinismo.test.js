@@ -77,6 +77,9 @@ const SEED = '424242';
    na lista quando o modelo 3D deles chega (o lugar é da semente), e o retrato saía antes ou
    depois disso conforme a demora do boot: com o morro deu 29. Agora ele espera os dois.
 
+   2027-01-01: o motorista que desce armado (js/confronto.js, um soldado guardado) é o último da lista,
+   depois da patrulha. Os do sorteio não mudaram.
+
    2027-01-01: o caminhão do celeiro estaciona 3,9 m mais longe da parede (test/carro-nao-prende);
    nenhum outro número mudou.
 
@@ -221,7 +224,7 @@ describe('mundo determinístico pela mesma seed (Chrome headless)', { skip: !CHR
     const r = await h.play(() => {
       const G = window.__game, T = G.Morro.tropa, L = G.Enemies.list, P = G.Structures.favela.montada.guardas, C = G.Structures.favela.montada.chefe, i0 = L.indexOf(G.Chefe.e), c = L[i0];
       if (!c || Math.hypot(c.group.position.x - C.x, c.group.position.z - C.z) > 0.01) return { chefe: 'fora do lugar' };
-      return { total: T.length, postos: P.length, noFim: i0 === L.length - T.length - G.GuardasDaTorre.tropa.length - G.Patrulha.robos.length - 1 && T.every((e, i) => L[i0 + 1 + i] === e), longe: T.map((e, i) => Math.hypot(e.group.position.x - P[i].x, e.group.position.z - P[i].z)).filter(d => d > 0.01).length };
+      return { total: T.length, postos: P.length, noFim: i0 === L.length - T.length - G.GuardasDaTorre.tropa.length - G.Patrulha.robos.length - 1 - 1 && L[L.length - 1] === G.Confronto.e && T.every((e, i) => L[i0 + 1 + i] === e), longe: T.map((e, i) => Math.hypot(e.group.position.x - P[i].x, e.group.position.z - P[i].z)).filter(d => d > 0.01).length };
     });
     assert.ok(r.total >= 32, `${r.total} na guarnição`);
     assert.deepEqual(r, { total: r.postos, postos: r.postos, noFim: true, longe: 0 });
