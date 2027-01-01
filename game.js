@@ -28,7 +28,8 @@ import { createTerrain, acertarCaixaDaCelula } from './js/terrain.js';
 import { createBiomes, pintarTerreiros } from './js/biomes.js';
 import { continuarRelevo, faixaDaBorda, criarAvisoDaBorda, AVISO_DA_BORDA, BORDA_DO_CARRO, segurarNaBorda } from './js/borda.js';
 import * as Climate from './js/climate.js';
-import { createCover, plantaDoTelhado } from './js/cover.js';
+import { createCover, plantaEmFatias } from './js/cover.js';
+import { aosPoucos } from './js/aospoucos.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
 import { assentamento, assentarVertices, baseDoMercado } from './js/mercado.js';
@@ -1362,23 +1363,31 @@ const barrisQA = [];    // QA: os barris desenhados (test/malha-desenhada/cacto-
    arquivo mudar, test/paridade-semente/obstaculos-paridade.js acusa. */
 (async () => {
   const P = Obstaculos.pois;
-  /* os triângulos desenhados do modelo, no eixo dele: a raiz ainda está na origem */
+  /* os triângulos desenhados do modelo, no eixo dele: as matrizes são tiradas AGORA, com a raiz ainda na origem, e os
+     vértices saem aos poucos (o gerador só roda depois de a raiz ir para o lugar) */
   const triangulosDe = raiz => {
-    const out = [];
     raiz.updateMatrixWorld(true);
-    raiz.traverse(o => {
-      if (!o.isMesh) return;
-      const { index, attributes: { position } } = o.geometry, n = index ? index.count : position.count, pos = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) _v1.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(o.matrixWorld).toArray(pos, i * 3);
-      out.push({ pos });
-    });
-    return out;
+    const pecas = [];
+    raiz.traverse(o => { if (o.isMesh) pecas.push([o.geometry.index, o.geometry.attributes.position, o.matrixWorld.clone()]); });
+    return (function* () {
+      const out = [], v = new THREE.Vector3();
+      for (const [index, position, M] of pecas) {
+        const n = index ? index.count : position.count, pos = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { if (i % 3000 === 2999) yield; v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(M).toArray(pos, i * 3); }
+        out.push({ pos });
+      }
+      return out;
+    })();
   };
   /* `forma`: { shape, x, y, z } do corpo do carro, no eixo do modelo; `desce`: quanto da base do modelo fica enterrado */
   const placeProp = (p, { x, z, ry }, sourceId, forma, desce = 0) => {
     const chao = heightAt(x, z), base = chao - desce, c = Math.cos(ry), s = Math.sin(ry);
-    // não chove debaixo do telhado dele (js/cover.js); meio metro acima do chão dali, que é encosta
-    Cover.addRoofMask({ x, z, y: base, ry, sourceId: 'poi', ...plantaDoTelhado(triangulosDe(p.root), { livre: (lx, lz) => heightAt(x + lx * c + lz * s, z - lx * s + lz * c) - base + 0.5 }) });
+    /* não chove debaixo do telhado dele (js/cover.js); meio metro acima do chão dali, que é encosta. A conta sai aos poucos,
+       depois do quadro em que o modelo chega: com ela, o do refúgio na árvore passava de 0,35 s num processador 4× mais lento */
+    const tris = triangulosDe(p.root), livre = (lx, lz) => heightAt(x + lx * c + lz * s, z - lx * s + lz * c) - base + 0.5;
+    aosPoucos((function* () { return yield* plantaEmFatias(yield* tris, { livre }); })())
+      .then(planta => Cover.addRoofMask({ x, z, y: base, ry, sourceId: 'poi', ...planta }))
+      .catch(err => console.error('telhado do ' + sourceId + ' falhou — chove debaixo dele:', err));
     p.root.position.set(x, base, z);
     p.root.rotation.y = ry;
     scene.add(p.root);

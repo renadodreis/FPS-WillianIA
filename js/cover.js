@@ -9,10 +9,16 @@
    some). `livre(x, z)`: a altura, no eixo do modelo, de onde isso começa ali (o chão debaixo dele desce).
    `malhas`: [{ pos }], os triângulos soltos. O triângulo vale em toda casa que ele toca; parede de pé não é telhado. O retângulo do modelo
    inteiro, como era, deixava seco o chão a céu aberto em volta */
-export function plantaDoTelhado(malhas, { passo = 0.4, livre = () => 0.5 } = {}) {
+export function plantaDoTelhado(malhas, opcoes) { const g = plantaEmFatias(malhas, opcoes); for (;;) { const r = g.next(); if (r.done) return r.value; } }
+/* a mesma conta, com um `yield` a cada `FATIA` triângulos: a do refúgio na árvore levava 65 a 75 ms num quadro, num
+   processador 4× mais lento (game.js a toca aos poucos, js/aospoucos.js) */
+const FATIA = 400;
+export function* plantaEmFatias(malhas, { passo = 0.4, livre = () => 0.5 } = {}) {
   const altos = [];
+  let n = 0;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const { pos } of malhas) for (let i = 0; i + 8 < pos.length; i += 9) {
+    if (++n % FATIA === 0) yield;
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.subarray(i, i + 9);
     if (Math.max(ay, by, cy) < livre((ax + bx + cx) / 3, (az + bz + cz) / 3) - 1) continue;   // o piso; a conta certa é por casa, embaixo
     const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, ny = uz * vx - ux * vz;
@@ -22,6 +28,7 @@ export function plantaDoTelhado(malhas, { passo = 0.4, livre = () => 0.5 } = {})
   }
   const nx = altos.length ? Math.ceil((x1 - x0) / passo) : 0, nz = altos.length ? Math.ceil((z1 - z0) / passo) : 0, topos = new Float32Array(nx * nz), m = passo / 2;
   for (const [ax, ay, az, bx, by, bz, cx, cy, cz] of altos) {
+    if (++n % FATIA === 0) yield;
     const D = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz), baixo = Math.min(ay, by, cy), alto = Math.max(ay, by, cy);
     const gx = ((bz - cz) * (ay - cy) + (cz - az) * (by - cy)) / D, gz = ((cx - bx) * (ay - cy) + (ax - cx) * (by - cy)) / D, sobe = m * (Math.abs(gx) + Math.abs(gz));
     const casa = (v, a, n) => Math.min(n - 1, Math.max(0, Math.floor((v - a) / passo)));
