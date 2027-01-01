@@ -910,7 +910,7 @@ servidor e bots ao mesmo tempo.
   (`test/guardas-no-menu`).
 - **Fila que espera o modelo só espera o que depende dele** (`feitio`, js/motorista.js): as peças do motorista esperavam o
   primeiro carro chegar da rede e, para quem clica cedo, saíam no jogo; e duas filas de modelo no mesmo quadro somam (a do
-  carro e a do caminhão, a cada 12 quadros: 190 a 290 ms juntas, hoje em quadros diferentes). O teste disso segura os
+  carro e a do caminhão, a cada 12 quadros: 154 a 286 ms juntas, hoje em quadros diferentes). O teste disso segura os
   modelos na rede até o jogo começar (`test/modelo-depois-do-clique`): sem isso o PC rápido os recebe ainda no menu.
 - **A física não anda no menu, e o 1º passo do jogo montava o que é fixo** (a ordem do broadphase e os prismas do relevo
   debaixo dos carros parados): `aquecerMundo` (js/fisicaleve.js) faz isso no menu, com resultado igual bit a bit

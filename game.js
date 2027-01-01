@@ -5496,7 +5496,7 @@ function tick(forceDt) {
   Atropelar.update(dt);
   if (state.driving) { const e = Car.atual.eventos; if (e.batida > 3 || e.pouso > 4) addTrauma(Math.min(0.8, (e.batida + e.pouso * 0.6) * 0.05)); }
   /* modelo que chegou depois do menu: uma fatia a cada 0,2 s, e os dois em quadros diferentes. No mesmo quadro, quem
-     clicou cedo levava a cabine de um carro e o caminhão do comboio juntos: 190 a 290 ms num processador 4× mais lento */
+     clicou cedo levava a cabine de um carro e o caminhão do comboio juntos: 154 a 286 ms num processador 4× mais lento */
   const fatiaDoModelo = ++quadrosDeJogo % 12;
   if (!fatiaDoModelo) prepararVeiculos();
   else if (fatiaDoModelo === 6 && !window.__BR_active) prepararEventos();   // sem isto o comboio de quem clicou depressa era invisível até a 1ª pausa

@@ -45,7 +45,7 @@ describe('os carros acesos, de noite', { skip: !CHROME && 'Chrome não encontrad
         if (muro) { const p = v.group.position, n = Math.hypot(p.x - olho.x, p.z - olho.z), f = (n - 8) / n; m = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshBasicMaterial({ color: 0, side: T.DoubleSide, fog: false })); m.position.set(olho.x + (p.x - olho.x) * f, olho.y, olho.z + (p.z - olho.z) * f); m.lookAt(olho); MP.scene.add(m); m.updateMatrixWorld(true); }
         const cmd = v.din.cmd, antes = { freio: cmd.freio, mao: cmd.mao };
         v.piloto = {}; cmd.freio = freio ? 1 : 0; cmd.mao = false; v.seta = seta;
-        for (const t = performance.now(); performance.now() - t < 2000;) { luz(); if (!seta || v.lentes.seta.some(x => x.visible)) break; }   // a seta pisca: espera o lado aceso
+        for (const t = performance.now(); performance.now() - t < 2000;) { G.state.gameTime += 1 / 60; luz(); if (!seta || v.lentes.seta.some(x => x.visible)) break; }   // a seta pisca pelo relógio do jogo: anda até o lado aceso
         const A = ler();
         /* apaga só as luzes deste carro: o facho no asfalto fica igual nos dois quadros */
         for (const x of [v.lentes.frente, v.lentes.tras, ...v.lentes.seta]) x.visible = false;

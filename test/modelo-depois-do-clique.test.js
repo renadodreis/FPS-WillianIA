@@ -5,7 +5,7 @@
    uma fatia a cada 12 quadros. Num processador 4× mais lento:
      - as sete peças do corpo do motorista esperavam o PRIMEIRO carro, embora
        não dependam de carro nenhum: saíam no jogo, 12 a 47 ms cada;
-     - a fatia do carro e a do caminhão caíam no MESMO quadro: 190 a 290 ms
+     - a fatia do carro e a do caminhão caíam no MESMO quadro: 154 a 286 ms
        (em 8 de 8 partidas, entre 1,6 e 3,2 s).
 
    ÂNCORAS, nenhuma do código testado: o pedido do modelo na rede (segurado
