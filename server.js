@@ -1386,7 +1386,7 @@ function descerHeliSolto(heli, now) {
   const dono = match.heliOwner && players.get(match.heliOwner);
   const mudo = !!dono && dono.alive && now - (heli.poseT || 0) >= VV.SEM_REDE.MS;
   if ((dono && dono.alive && !mudo) || heli.estado === 'destruido' || !match.solo || !VV.alturaDoHeliSolto) return;
-  if (mudo && (!heli.semRede || heli.semRede.id !== match.heliOwner)) heli.semRede = { id: match.heliOwner, ate: Infinity };
+  if (mudo && (!heli.semRede || heli.semRede.id !== match.heliOwner)) heli.semRede = { id: match.heliOwner, t0: heli.poseT || now, tCli: dono.ultimoT, ate: Infinity };
   if (!heli.solto) {
     const apoio = VV.apoioDoHeli(superficieSob(heli.x, heli.z, heli.y), match.solo.aguaY);
     if (!VV.heliSoltoPousou(heli.y, apoio)) heli.solto = { y0: heli.y, t0: heli.poseT || now, apoio, bate: VV.heliSoltoBate(heli.y, heli.vel || 0, apoio) };
@@ -1412,7 +1412,7 @@ function rolarSemRede(now) {
       // carro parado (ou que ninguém dirigiu ainda) fica onde está: não há o que rolar
       if (!veh.poseT || now - veh.poseT < VV.SEM_REDE.MS || v < CARRO_SOLTO_RODANDO_MS) continue;
       const chao = superficieSob(veh.x, veh.z, veh.y);
-      R = veh.semRede = { id, t0: veh.poseT, x0: veh.x, z0: veh.z, ux: veh.vx / v, uz: veh.vz / v, v,
+      R = veh.semRede = { id, t0: veh.poseT, tCli: p.ultimoT, x0: veh.x, z0: veh.z, ux: veh.vx / v, uz: veh.vz / v, v,
         folga: Math.max(0, Math.min(CARRO_SOLTO_NO_AR_M, veh.y - chao)), ate: Infinity };
     }
     if (R.ate === Infinity) {
@@ -1884,6 +1884,11 @@ io.on('connection', socket => {
       : d.heli && match.heliOwner === socket.id ? veiculoPorId('heli') : null;
     const R = veh && veh.semRede;
     if (!R || R.id !== socket.id) return false;
+    /* o que ficou no caminho (rede muda: o TCP guarda e entrega tudo na volta) é de ANTES: a tela seguia
+       dirigindo, e uma dessas poses cai perto de onde o carro parou. Aceita, ela encerrava o rolamento e as
+       seguintes levavam o carro de volta ao caminho velho (os outros viram 11,87 m). Pelo relógio dele: mandada
+       há mais de MS, não vale */
+    if (Number.isFinite(R.tCli) && Number.isFinite(d.t) && now - (R.t0 + (d.t - R.tCli)) > VV.SEM_REDE.MS) return true;
     if (Math.hypot(pos[0] - veh.x, pos[1] - veh.y, pos[2] - veh.z) <= VV.SEM_REDE.ENCAIXE_M) { veh.semRede = null; return false; }
     if (!(now < (R.avisou || 0) + 400)) {
       R.avisou = now;

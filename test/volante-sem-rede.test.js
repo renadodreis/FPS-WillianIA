@@ -92,6 +92,15 @@ describe('ao volante, sem rede', () => {
     // a volta: a tela dele seguiu dirigindo sem rede e manda de onde está
     await new Promise(ok => (a.s.connected ? ok() : a.s.once('connect', ok)));
     assert.equal(a.s.id, idA, 'a volta não recuperou a sessão');
+    /* o que ficou no caminho (rede muda: o TCP entrega na volta) é de ANTES, pelo relógio dele, e a tela seguia
+       dirigindo: uma dessas poses cai perto de onde o carro parou. Nenhuma vale, nem a de perto */
+    const tQ = tEnvio, velhas = [];
+    for (let k = -2; k <= 6; k++) velhas.push([sv.pos[0] + fx * 1.5 * k, sv.pos[1], sv.pos[2] + fz * 1.5 * k]);
+    for (const [i, q] of velhas.entries()) { a.s.emit('state', { rotY: car.ry, t: tQ + 50 * (i + 1), pos: q, car: car.v }); await sleep(50); }
+    await sleep(200);
+    const depoisDasVelhas = await doServidor(srv.port, car.v);
+    assert.ok(d2(depoisDasVelhas.pos, sv.pos) < 0.3, `a pose velha que chegou na volta levou o carro ${d2(depoisDasVelhas.pos, sv.pos).toFixed(2)} m`);
+    tEnvio = tQ + (Date.now() - tQueda);   // o relógio dele andou enquanto a rede estava fora
     const antes = ups.length, tVolta = Date.now();
     p = [pQueda[0] + fx * V * (tVolta - tQueda) / 1000, p[1], pQueda[2] + fz * V * (tVolta - tQueda) / 1000];
     let encaixe = null;
@@ -134,6 +143,7 @@ describe('ao volante, sem rede', () => {
     await new Promise(ok => (a.s.connected ? ok() : a.s.once('connect', ok)));
     assert.equal(a.s.id, idA, 'a volta não recuperou a sessão');
     const sv = await doServidor(srv.port, 'heli'), antes = ups.length;
+    tEnvio += Date.now() - tQueda;   // o relógio dele andou enquanto a rede estava fora
     let encaixe = null;
     a.s.on('carRola', d => { if (d.teu && !encaixe) { encaixe = d; p = [d.pos[0], d.pos[1] + 0.5, d.pos[2]]; } });   // a tela dele seguiu pairando onde estava
     for (let i = 0; i < 20; i++) await manda({ pos: p, heli: true });

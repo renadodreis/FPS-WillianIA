@@ -315,7 +315,6 @@ export function criarVeiculos(deps) {
     b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
     // o desenho interpola entre dois passos: sem isto o carro atravessaria o mapa num quadro (js/guincho.js)
     b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
-    v.group.position.set(x, y, z);   // o `state` do tique pode sair antes do próximo passo
   }
   /* DE VOLTA DA QUEDA (js/veiculo-vida.js SEM_REDE): o servidor diz onde deixou o MEU veículo enquanto eu
      estava sem rede (`carRola` com `teu`) — o carro rolou até parar, o helicóptero desceu. Os outros o viram
@@ -329,6 +328,7 @@ export function criarVeiculos(deps) {
     const b = it.ref.chassisBody, vx = b.velocity.x, vy = b.velocity.y, vz = b.velocity.z;
     porCarro(it.ref, +p[0], +p[1], +p[2], +d.rotY);
     b.velocity.set(vx, vy, vz);
+    it.ref.group.position.set(+p[0], +p[1], +p[2]);   // o `state` do tique pode sair antes do próximo passo
     return true;
   }
   /* solo: JOGAR DE NOVO devolve a frota inteira */
