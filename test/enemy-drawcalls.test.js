@@ -80,7 +80,7 @@ describe('Inimigos — um comando de desenho por espécie', { skip: !CHROME && '
       S.children.forEach(c => { c.visible = vis.get(c); }); R.shadowMap.enabled = true;
       return { semente, custo, tudo: tudo.calls - fundo, dono: { calls: comDono.calls - tudo.calls, tris: comDono.tris - tudo.tris }, atras: atras.calls - fundo, malhas: raiz.children.length,
         semCsm: raiz.children.filter(m => !G.csmDebug.hasMaterial(m.material)).length, sombra: raiz.children.every(m => m.castShadow && m.customDepthMaterial),
-        glb: performance.getEntriesByType('resource').map(e => e.name).filter(n => /Guardiao|skeleton\.v1/.test(n)) };
+        glb: performance.getEntriesByType('resource').map(e => e.name).filter(n => /Guardiao|skeleton\.v1/.test(n)), modelos: performance.getEntriesByType('resource').filter(e => e.name.includes('.glb')).length };
     });
   });
   after(async () => { if (h) await h.close(); });
@@ -101,9 +101,10 @@ describe('Inimigos — um comando de desenho por espécie', { skip: !CHROME && '
   });
   it('atrás da câmera, zero', () => assert.equal(r.atras, 0));
   it('recebem o sol das cascatas e projetam a própria pose na sombra', () => {
-    assert.equal(r.malhas, 5);   // eram 4; a espécie `civil` (js/corpoforma.js) tem a malha dela assert.equal(r.semCsm, 0); assert.equal(r.sombra, true);
+    assert.equal(r.malhas, 5);   // eram 4; a espécie `civil` (js/corpoforma.js) tem a malha dela
+    assert.equal(r.semCsm, 0); assert.equal(r.sombra, true);
   });
-  it('os dois modelos antigos não são mais baixados', () => assert.deepEqual(r.glb, []));
+  it('os dois modelos antigos não são mais baixados', () => { assert.ok(r.modelos > 5, `cenário: só ${r.modelos} modelos na lista do navegador`); assert.deepEqual(r.glb, []); });
   it('o stream seedado do worldgen não andou (contrato do Math.random)', () => assert.deepEqual(r.semente, OURO_SEED));
 
   it('a bala do jogo acerta a cabeça desenhada, e o corpo reage', async () => {

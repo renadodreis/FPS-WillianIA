@@ -30,8 +30,8 @@ describe('helicóptero para quem entra no meio da partida', { skip: !CHROME && '
   let h, W, a;
   const sockets = [];
   const entra = () => new Promise(ok => { const s = io(`http://localhost:${h.port}`, { transports: ['websocket'] }); sockets.push(s); s.once('init', d => ok({ s, init: d })); });
-  /* o que o SERVIDOR tem agora: o `init` de uma conexão nova */
-  const doServidor = async () => { const { s, init } = await entra(); s.close(); return init.veiculos.find(v => v.v === 'heli'); };
+  /* o que o SERVIDOR tem agora: o `init` de uma conexão nova, e a hora em que chegou */
+  const doServidor = async () => { const { s, init } = await entra(), t = Date.now(); s.close(); return { ...init.veiculos.find(v => v.v === 'heli'), t }; };
   const manda = async (d, ms = 60) => { a.emit('state', { rotY: 0, ...d }); await sleep(ms); };
   /* o piloto: chega a pé, embarca, vai a (x, y, z) a `vel` m/s, para e sai ali. Devolve a última pose e a hora dela */
   async function pilotar(x, y, z, vel = 16) {
@@ -50,7 +50,8 @@ describe('helicóptero para quem entra no meio da partida', { skip: !CHROME && '
     await h.page.reload({ waitUntil: 'domcontentloaded', timeout: 90000 });
     await h.page.waitForFunction('window.__BR_debug && window.__BR_debug.S.lateJoin && window.__game && window.__game.Heli && window.__game.Veiculos', { timeout: 90000, polling: 100 });
   }
-  const naTela = () => h.page.evaluate(() => { const g = window.__game.Heli.group; return { x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y, t: Date.now() }; });
+  /* logo depois de um quadro do jogo: fora dele a pose é a do quadro anterior, e a página recém-aberta fica até meio segundo sem desenhar */
+  const naTela = () => h.page.evaluate(() => new Promise(ok => requestAnimationFrame(() => { const g = window.__game.Heli.group; ok({ x: g.position.x, y: g.position.y, z: g.position.z, ry: g.rotation.y, t: Date.now() }); })));
 
   before(async () => {
     W = await mundoComPisos(424242);
@@ -89,13 +90,14 @@ describe('helicóptero para quem entra no meio da partida', { skip: !CHROME && '
     await recarregar();
     const conta = t => Math.max(chao + 0.05, p[1] - 6 * (t - t0) / 1000);
     for (let i = 0; i < 4; i++) {
-      /* a régua é o servidor (o que os outros veem), lido no mesmo instante; a conta só confere o cenário */
-      const [q, sv] = await Promise.all([naTela(), doServidor()]), y = sv.pos[1];
+      /* a régua é o servidor (o que os outros veem); a conta só confere o cenário. As duas leituras têm cada uma a sua hora: a página
+         recém-aberta responde até meio segundo depois do servidor, e com uma hora só isso se lia como 3 m de atraso dele */
+      const [q, sv] = await Promise.all([naTela(), doServidor()]), y = sv.pos[1], naHora = Math.max(chao + 0.05, y - 6 * (q.t - sv.t) / 1000);
       if (!i) assert.ok(y - chao > 10, `cenário: a recarga levou ${((q.t - t0) / 1000).toFixed(1)} s e ele já está a ${(y - chao).toFixed(1)} m do chão`);
-      console.log(`      ${((q.t - t0) / 1000).toFixed(2)} s depois de largado: ${q.y.toFixed(2)} na tela, ${y.toFixed(2)} no servidor, ${conta(q.t).toFixed(2)} pela conta`);
-      assert.ok(Math.abs(y - conta(q.t)) < 3, `cenário: o servidor (${y.toFixed(2)}) não desce a 6 m/s desde a saída do piloto (${conta(q.t).toFixed(2)})`);
+      console.log(`      ${((q.t - t0) / 1000).toFixed(2)} s depois de largado: ${q.y.toFixed(2)} na tela, ${naHora.toFixed(2)} no servidor nessa hora (lido ${q.t - sv.t} ms antes: ${y.toFixed(2)}, ${conta(sv.t).toFixed(2)} pela conta)`);
+      assert.ok(Math.abs(y - conta(sv.t)) < 1.5, `cenário: o servidor (${y.toFixed(2)}) não desce a 6 m/s desde a saída do piloto (${conta(sv.t).toFixed(2)})`);
       assert.ok(Math.hypot(q.x - X, q.z - Z) < 0.05, `o recém-chegado o vê a ${Math.hypot(q.x - X, q.z - Z).toFixed(2)} m de onde o piloto o largou`);
-      assert.ok(Math.abs(q.y - y) < 1.5, `na tela a ${q.y.toFixed(2)}, o servidor o tem a ${y.toFixed(2)} (${(q.y - y).toFixed(2)} m)`);
+      assert.ok(Math.abs(q.y - naHora) < 1.5, `na tela a ${q.y.toFixed(2)}, o servidor o tem a ${naHora.toFixed(2)} (${(q.y - naHora).toFixed(2)} m)`);
       await sleep(1200);
     }
   });

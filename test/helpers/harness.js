@@ -219,6 +219,9 @@ async function bootGame({
     await lancando;
     const page = await browser.newPage();
     // antes de tudo: runtime emulado, polyfill, o que o chamador precisar
+    /* o navegador anota 250 pedidos e para; só de .js o jogo tem 246, e os modelos ficavam de fora: o teste que pergunta
+       "baixou tal modelo?" respondia que não, calado */
+    await page.evaluateOnNewDocument('performance.setResourceTimingBufferSize(5000)');
     for (const src of initScripts) await page.evaluateOnNewDocument(src);
     // As flags existem antes do primeiro tick: sob máquina carregada, uma morte
     // no boot não pode cair no fluxo errado e destruir o contexto do QA.
