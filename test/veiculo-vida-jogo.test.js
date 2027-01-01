@@ -188,6 +188,8 @@ describe('veículo com vida no jogo (BR online)', { skip: !CHROME && 'Chrome nã
         d.copy(alvo).sub(o); const len = d.length(); d.normalize();
         // parede, relevo e o resto do mundo livres (sem contar o caminhão)...
         if (MP.rayBlockedAt(o, d, len, it) < len) continue;
+        // (e na volta também: a reta que nasce dentro de um tronco não o vê, e o jogador posto ali atirava nele)
+        if (MP.rayBlockedAt(alvo, d.clone().negate(), len, it) < len) continue;
         // ...e o caminhão no meio, pela âncora — do tronco E da cabeça
         if (cruzaCaminhao(o, alvo) && cruzaCaminhao(o, cabeca)) return { id: it.id, host: [hx, hy, hz], pagina: [px, pz], u: [ux, uz], centro: [it.pose.x, it.pose.y, it.pose.z] };
       }
