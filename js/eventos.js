@@ -647,7 +647,7 @@ export function criarEventos(deps) {
         /* quem está na faixa do primeiro, pela rota e de lataria a lataria (js/frentedocaminhao.js): para a tempo, e a batida que
            não deu para evitar tira velocidade dele também */
         const na = cs[0].on ? adiante(ev.rota, ev.u, 0, ev.v) : null, barra = na && na.lim < 0.5;
-        if (na) { quer = Math.min(quer, Math.max(0, na.lim)); ev.v = bater(ev.v, na, state.gameTime, batidas, atropelou); }
+        if (na) { quer = Math.min(quer, na.lim); ev.v = bater(ev.v, na, state.gameTime, batidas, atropelou); }
         if (barra) { quer = 0; ev.preso += dt; } else ev.preso = 0;
         ev.v += Math.max(-7 * dt, Math.min(2.4 * dt, quer - ev.v));
         if (ev.fase === 'indo' && (ev.resta < 0.4 || (ev.v < 0.15 && ev.resta < 2))) { mudar(ev, 'parado'); ev.v = 0; }
@@ -718,7 +718,7 @@ export function criarEventos(deps) {
     for (const k of carros) {
       if (k.destruido || n >= _cands.length) continue;
       const p = k.group.position, dele = state.driving && (meuCarro ? k === meuCarro() : Math.abs(p.x - player.pos.x) + Math.abs(p.z - player.pos.z) < 1);
-      if (Math.abs(p.y - R[Math.min(R.length / 7 - 1, Math.max(0, Math.round(u / PASSO_ROTA))) * 7 + 1]) < 6) candidatoDoCarro(_cands[n++], k, dele ? 'jogador' : 'carro');
+      candidatoDoCarro(_cands[n++], k, dele ? 'jogador' : 'carro');
     }
     return naFaixa(R, u, lado, ate, _cands, n, v, out);
   }

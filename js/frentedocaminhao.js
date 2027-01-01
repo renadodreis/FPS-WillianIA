@@ -36,6 +36,8 @@ export const CAMINHAO = Object.freeze({
   VE_DE_FRENTE_S: 2,                              // s de quem vem de frente que ele conta além da própria freada
   MARGEM: 0.6,                                    // m de lado além das duas larguras: raspando não passa
   LADO_MS: 3, OUTRA: -3.8, ENCOSTA: 2.6,          // o desvio: m/s de lado; a outra faixa (− é a esquerda); o acostamento
+  ALTURA: 4,                                      // m acima ou abaixo da faixa: debaixo da ponte (8,6 m) não está na frente dele
+  PASSA_MS: 4,                                    // m/s que a fuga ganha para valer a pena ultrapassar quem anda devagar
   MASSA: 680,                                     // a do CAMINHÃO MILITAR (js/car.js)
   BATIDA_S: 0.5,                                  // um choque por outro a cada meio segundo (encostado, não conta de novo)
 });
@@ -52,27 +54,28 @@ export function alcance(v, vo = 0) {
 /* a velocidade que ainda dá para parar (ou seguir) a `m` m da lataria de quem anda a `vo` */
 export function limite(m, vo = 0, v = 0) {
   const C = CAMINHAO, a = C.FREIO;
-  if (vo >= 0) return vo + Math.sqrt(2 * a * Math.max(0, m - C.FOLGA));
+  /* dentro da folga, mais devagar que ele, e o espaço se abre: na velocidade dele, o caminhão ia atrás do próprio empurrão */
+  if (vo >= 0) return vo * Math.min(1, Math.max(0, m / C.FOLGA)) + Math.sqrt(2 * a * Math.max(0, m - C.FOLGA));
   return Math.sqrt(2 * a * Math.max(0, m - C.FOLGA - -vo * (v / a + C.VE_DE_FRENTE_S)));
 }
 
-/* o candidato: { x, z, fx, fz (a frente dele, ou 0,0 sem giro), L, W (meia planta), vx, vz, quem, ref } */
+/* o candidato: { x, y, z, fx, fz (a frente dele, ou 0,0 sem giro), L, W (meia planta), vx, vz, quem, ref } */
 export function candidatoDoCarro(o, v, quem) {
   const p = v.group.position, q = v.group.quaternion, b = v.chassisBody, pl = PLANTA.get(v.cfg && v.cfg.name) || [2.3, 1];
-  o.x = p.x; o.z = p.z; o.L = pl[0]; o.W = pl[1]; o.quem = quem; o.ref = v; o.massa = (v.cfg && v.cfg.mass) || 420;
+  o.x = p.x; o.y = p.y; o.z = p.z; o.L = pl[0]; o.W = pl[1]; o.quem = quem; o.ref = v; o.massa = (v.cfg && v.cfg.mass) || 420;
   if (q) { o.fx = 1 - 2 * (q.y * q.y + q.z * q.z); o.fz = 2 * (q.x * q.z - q.w * q.y); } else o.fx = o.fz = 0;
   o.vx = b ? b.velocity.x : 0; o.vz = b ? b.velocity.z : 0;
   return o;
 }
 export function candidatoDeGente(o, p, r, vel, quem, ref = null) {
-  o.x = p.x; o.z = p.z; o.fx = o.fz = 0; o.L = o.W = r; o.vx = vel ? vel.x : 0; o.vz = vel ? vel.z : 0; o.quem = quem; o.ref = ref; o.massa = 80;
+  o.x = p.x; o.y = p.y; o.z = p.z; o.fx = o.fz = 0; o.L = o.W = r; o.vx = vel ? vel.x : 0; o.vz = vel ? vel.z : 0; o.quem = quem; o.ref = ref; o.massa = 80;
   return o;
 }
 
 /* Quem, da lista, está na faixa do caminhão em `u` da rota `R`, deslocado `lado` m para a direita da faixa,
    até `ate` m adiante do para-choque. Devolve o mais apertado (o menor `limite`) em `out`:
    { m: lataria a lataria pela rota (≤ 0 é encostado), vo: a velocidade dele pela rota, w: onde ele está de lado, deLado: a meia largura
-   dele de lado, lim: a velocidade em que ainda se para (−1 encostado) } ou null */
+   dele de lado, lim: a velocidade em que ainda se para (0 encostado: nunca negativa, que era andar de ré) } ou null */
 export function naFaixa(R, u, lado, ate, lista, n, v, out) {
   const N = R.length / 7, i0 = Math.max(0, Math.floor(u / PASSO_DA_ROTA)), iN = Math.min(N - 2, Math.ceil((u + FRENTE + ate + 8) / PASSO_DA_ROTA));
   if (iN <= i0) return null;
@@ -84,7 +87,7 @@ export function naFaixa(R, u, lado, ate, lista, n, v, out) {
     /* o ponto da rota mais perto dele, a partir de um pouco atrás do caminhão */
     let j = -1, d2 = Infinity;
     for (let i = Math.max(0, i0 - 3); i <= iN; i++) { const e = (R[i * 7] - c.x) ** 2 + (R[i * 7 + 2] - c.z) ** 2; if (e < d2) { d2 = e; j = i; } }
-    if (d2 > 100) continue;
+    if (d2 > 100 || Math.abs(c.y - R[j * 7 + 1]) > CAMINHAO.ALTURA) continue;   // a altura da faixa LÁ, que na ladeira não é a daqui
     if (j >= N - 1) j = N - 2;
     const ax = R[j * 7], az = R[j * 7 + 2], tx0 = R[j * 7 + 7] - ax, tz0 = R[j * 7 + 9] - az, tl = Math.hypot(tx0, tz0) || 1, tx = tx0 / tl, tz = tz0 / tl;
     const dx = c.x - ax, dz = c.z - az, ao = j * PASSO_DA_ROTA + dx * tx + dz * tz, w = dx * -tz + dz * tx;
@@ -95,7 +98,7 @@ export function naFaixa(R, u, lado, ate, lista, n, v, out) {
     const m = ao - pelaRota - (u + FRENTE);
     if (m < -(FRENTE + TRAS) || m > ate) continue;             // ao lado ou atrás dele: não é da frente
     const vo = c.vx * tx + c.vz * tz, lim = m <= 0 ? -1 : limite(m, vo, v);
-    if (lim < melhor) { melhor = lim; achou = true; out.m = m; out.vo = vo; out.w = w; out.deLado = deLado; out.lim = lim; out.quem = c.quem; out.ref = c.ref; out.massa = c.massa; out.L = c.L; }
+    if (lim < melhor) { melhor = lim; achou = true; out.m = m; out.vo = vo; out.w = w; out.deLado = deLado; out.lim = Math.max(0, lim); out.quem = c.quem; out.ref = c.ref; out.massa = c.massa; out.L = c.L; }
   }
   return achou ? out : null;
 }

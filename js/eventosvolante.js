@@ -201,8 +201,8 @@ export function criarEventosDoVolante(T) {
     },
   };
   /* O QUE ESTÁ NA FAIXA DO CAMINHÃO EM FUGA (js/frentedocaminhao.js). Fuga que para em qualquer coisa não é fuga: carro
-     parado ou largado na faixa ele contorna pela outra, se ela está livre até depois dele (quem vem de frente conta o que anda
-     enquanto isso); sem ela, freia. O jogador que o fecha faz parar (e acende o pisca-alerta); o que vem de frente faz encostar
+     parado, largado ou lento na faixa ele contorna pela outra, se ela está livre até depois dele (quem vem de frente conta o que
+     anda enquanto isso); sem ela, freia e vai atrás. O jogador que o fecha faz parar (e acende o pisca-alerta); o que vem de frente faz encostar
      e parar. Só freia o que o desvio não tira da frente a tempo, e a batida que sobra é dos dois lados (`bater`) */
   const { FRENTE, TRAS } = MEDIDAS_DO_CAMINHAO, _volta = {}, _outra = {};
   function naFrente(ev, quer, dt) {
@@ -213,12 +213,12 @@ export function criarEventosDoVolante(T) {
     ev.freia = false;
     if (d) {
       const meu = d.quem !== 'carro';
-      if (!meu && !ev.desvio && d.vo < 2 && outraLivre(ev, v, d)) { ev.desvio = { ate: ev.u + FRENTE + d.m + 2 * d.L + 3 }; alvo = CAMINHAO.OUTRA; }
+      if (!meu && !ev.desvio && quer - d.vo > CAMINHAO.PASSA_MS && outraLivre(ev, Math.max(v, quer), d)) { ev.desvio = { ate: ev.u + FRENTE + d.m + 2 * d.L + 3 }; alvo = CAMINHAO.OUTRA; }
       else if (d.quem === 'jogador' && d.vo < -2) alvo = CAMINHAO.ENCOSTA;
       /* indo para o alvo, ele sai da frente a tempo? Senão, freia pelo que falta */
       const sep = MEDIDAS_DO_CAMINHAO.MEIA + d.deLado + CAMINHAO.MARGEM, anda = sep - Math.abs(d.w - ev.lado);
       const aTempo = Math.abs(d.w - alvo) >= sep && (v - d.vo) * (anda / CAMINHAO.LADO_MS) < d.m - 1;
-      if (!aTempo) { quer = Math.min(quer, Math.max(0, d.lim)); ev.freia = d.lim < v; }   // −1: encostado
+      if (!aTempo) { quer = Math.min(quer, d.lim); ev.freia = d.lim < v; }
       ev.v = bater(ev.v, d);
     }
     ev.lado += Math.max(-CAMINHAO.LADO_MS * dt, Math.min(CAMINHAO.LADO_MS * dt, alvo - ev.lado));
@@ -228,7 +228,8 @@ export function criarEventosDoVolante(T) {
      com quem vem de frente andando enquanto ele passa */
   const ATRAS = 2 * (FRENTE + TRAS) + 6;
   function outraLivre(ev, v, d) {
-    const de = Math.max(0, ev.u - ATRAS + FRENTE), janela = d.m + 2 * d.L + ATRAS + 10, o = adiante(ev.rota, de, CAMINHAO.OUTRA, v, janela + 90, _outra);
+    /* quem anda no mesmo sentido estica a ultrapassagem: o que se ganha dele é a diferença */
+    const de = Math.max(0, ev.u - ATRAS + FRENTE), janela = (d.m + 2 * d.L + ATRAS + 10) * v / (v - Math.max(0, d.vo)), o = adiante(ev.rota, de, CAMINHAO.OUTRA, v, janela + 90, _outra);
     return !o || o.m > janela + Math.max(0, -o.vo) * (janela / Math.max(v, 4));
   }
   /* onde `p` está ao longo da rota: anda do ponto anterior para o vizinho mais perto */

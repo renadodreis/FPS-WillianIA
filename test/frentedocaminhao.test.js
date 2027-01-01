@@ -38,6 +38,27 @@ test('na curva de 60 m, o carro parado na faixa a 40 m se vê, e o da outra faix
   assert.ok(F.naFaixa(R, 10, F.CAMINHAO.OUTRA, 90, lista, 1, 16, {}), 'desviado para a outra faixa, não o viu');
 });
 
+test('quem está debaixo da ponte não está na faixa; quem está na ladeira à frente, está', async () => {
+  const F = await importar(), R = rota(Infinity), C = F.CAMINHAO;
+  for (let i = 0; i < R.length / 7; i++) R[i * 7 + 1] = i * 2 * 0.15;      // sobe 15 %
+  const noAlto = s => s * 0.15, gente = (x, y) => [F.candidatoDeGente({}, { x, y, z: 0 }, 0.42, null, 'pe')];
+  const carro = (x, y) => [F.candidatoDoCarro({}, { group: { position: { x, y, z: 0 } }, cfg: { name: 'BUGGY', mass: 340 } }, 'carro')];
+  for (const quem of [gente, carro]) {
+    assert.ok(F.naFaixa(R, 10, 0, 90, quem(80, noAlto(80)), 1, 16, {}), 'na ladeira, 10 m mais alto que o caminhão, não o viu');
+    assert.equal(F.naFaixa(R, 10, 0, 90, quem(80, noAlto(80) - 8.6), 1, 16, {}), null, 'parou para quem está debaixo da ponte');
+  }
+  assert.ok(C.ALTURA > 2.5 && C.ALTURA < 8);
+});
+
+test('encostado, ou com a lataria dentro, o limite é zero: nunca de ré', async () => {
+  const F = await importar(), R = rota(Infinity);
+  for (const dentro of [0, 0.3, 1]) {
+    const lista = [F.candidatoDoCarro({}, { group: { position: { x: 10 + F.MEDIDAS_DO_CAMINHAO.FRENTE + 1.82 - dentro, y: 0, z: 0 } }, cfg: { name: 'ESPORTIVO GT', mass: 420 } }, 'carro')];
+    const d = F.naFaixa(R, 10, 0, 90, lista, 1, 5, {});
+    assert.ok(d && Math.abs(d.m + dentro) < 0.05 && d.lim === 0, JSON.stringify({ dentro, m: d && d.m, lim: d && d.lim }));
+  }
+});
+
 test('o alcance cabe na freada: parado, ele para a FOLGA da lataria; quem vem de frente conta o que anda', async () => {
   const F = await importar(), C = F.CAMINHAO;
   for (const v of [9.5, 16, 25, 38]) {
@@ -49,6 +70,7 @@ test('o alcance cabe na freada: parado, ele para a FOLGA da lataria; quem vem de
     assert.ok(F.alcance(v, -15) > A + 15 * (v / C.FREIO), `quem vem de frente a 15 m/s não conta`);
   }
   assert.equal(F.limite(C.FOLGA, 0, 16), 0, 'na folga ele tem de estar parado');
+  assert.ok(Math.abs(F.limite(C.FOLGA, 5, 5) - 5) < 1e-9 && F.limite(0.1, 5, 5) < 0.5, 'colado em quem anda, ele segue o próprio empurrão');
 });
 
 test('a batida tira do caminhão o que o carro ganhou colado nele, na razão das massas; a pé, o atropelamento', async () => {

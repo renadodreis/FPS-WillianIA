@@ -91,7 +91,7 @@ describe('o caminhão de evento na faixa', { skip: !CHROME && 'Chrome não encon
         return null;
       };
       /* UMA CENA da fuga: o caminhão em u0 a `vel`; na faixa dele, a `D` m (centro a centro): `o que`. Devolve o que a lataria mediu */
-      const fuga = ({ oque, vel = 16, D = 55, vJ = 22, contra = 0, seg = 10 }) => {
+      const fuga = ({ oque, vel = 16, D = 55, vJ = 22, contra = 0, anda: vB = 0, seg = 10 }) => {
         let ev = G.Eventos.atual;
         const cs = G.Eventos.cena.carros, B = cs[cs.length - 1];
         if (!ev || ev.tipo !== 'fuga' || !B.item) ev = abrir('fuga');
@@ -100,7 +100,7 @@ describe('o caminhão de evento na faixa', { skip: !CHROME && 'Chrome não encon
         if (u0 === null) return { nada: 'sem reta' };
         G.keys.KeyW = false;
         ev.u = u0; ev.v = vel; ev.fase = 'fugindo'; ev.t = 0; ev.colado = 0; ev.cargas = 0; ev.aPe = 0; ev.perde = 9999; ev.lado = 0; ev.desvio = null; delete ev.fim; B.on = true;
-        const uo = u0 + D, po = naRota(R, uo);
+        const po = naRota(R, u0 + D); let uo = u0 + D;
         let alvo = null, uJ = null, uC = null;
         if (oque === 'parado') { if (!entrar()) return { nada: 'não entrou' }; assentar(meu, po); alvo = meu; }
         else if (oque === 'pula') { if (G.state.driving) { G.tryToggleCar(true); tick(20); } guardar(meu); window.QA.reset(po.p.x + 40, po.p.z + 40); }
@@ -119,6 +119,7 @@ describe('o caminhão de evento na faixa', { skip: !CHROME && 'Chrome não encon
         for (let i = 0; i < 60 * seg; i++) {
           /* quem persegue no trilho tira o pé a 8 m da traseira dele, como gente */
           if (uJ !== null && G.state.driving) { const anda = uJ + 1.8 < ev.u - 2.5 - 8 ? vJ : 0; uJ += anda / 60; assentar(meu, naRota(R, uJ), anda); }
+          if (vB && alvo) { uo += vB / 60; assentar(buggy, naRota(R, uo), vB); }
           if (uC !== null) { uC -= contra / 60; assentar(outroLado, naRota(R, uC), contra, { deFrente: true, lado: -3.8 }); }
           if (oque === 'pula' && i === 30) { const pp = naRota(R, ev.u + 2.5 + 1.2); window.QA.reset(pp.p.x, pp.p.z); P.invulnUntil = 0; P.health = P.maxHealth; de.copy(P.pos); o.v0 = ev.v; }
           if (oque === 'corta' && i === 30) { const pb = naRota(R, ev.u + 2.5 + 2.6); assentar(buggy, pb); de.copy(buggy.chassisBody.position); o.v0 = ev.v; }
@@ -164,6 +165,22 @@ describe('o caminhão de evento na faixa', { skip: !CHROME && 'Chrome não encon
     }
   });
 
+  it('encostado no carro da frente, ele fica parado: não vai atrás do próprio empurrão (eram 31 a 41 cm), nem de ré', async t => {
+    const r = await h.play(() => {
+      const { G, reta, naRota, assentar, tick, meu } = window.D, c = window.D.fuga({ oque: 'parado', seg: 0.1 });
+      if (c.nada) return c;
+      const ev = G.Eventos.atual, R = ev.rota, u0 = reta(R);
+      assentar(meu, naRota(R, u0 + 60)); ev.u = u0; ev.v = 0; tick(3); ev.v = 0;
+      const o = { uDe: ev.u, vMin: 9 }, po = naRota(R, ev.u + 2.5 + 1.82 - 0.1);     // a lataria 10 cm dentro da grade
+      for (let i = 0; i < 40; i++) { assentar(meu, po); tick(1); o.vMin = Math.min(o.vMin, ev.v); }
+      o.andou = ev.u - o.uDe; o.ativo = G.Eventos.atual === ev && !ev.fim;
+      return o;
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(!r.nada && r.ativo, JSON.stringify(r));
+    assert.ok(r.vMin >= 0 && Math.abs(r.andou) < 0.2, `andou ${r.andou} m, a ${r.vMin} m/s`);
+  });
+
   it('a pé na faixa: a fuga a 25 m/s para, e não leva o jogador na grade', async t => {
     const r = await h.play(() => window.D.fuga({ oque: 'pe', vel: 25 }));
     t.diagnostic(JSON.stringify(r));
@@ -188,6 +205,39 @@ describe('o caminhão de evento na faixa', { skip: !CHROME && 'Chrome não encon
     t.diagnostic(JSON.stringify(r));
     assert.ok(!r.nada, r.nada);
     assert.ok(r.contra < 0 && r.max < -0.5 && r.empurrado < 0.3, `bateu: no que vinha ${r.contra} m, no largado ${r.max} m (empurrado ${r.empurrado} m)`);
+  });
+
+  it('um carro devagar na faixa dela, com a outra livre: a fuga ultrapassa em vez de ir atrás', async t => {
+    const r = await h.play(() => window.D.fuga({ oque: 'largado', D: 40, vJ: 18, anda: 5, seg: 9 }));
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(!r.nada, r.nada);
+    assert.ok(r.max < -0.3, `encostou no lento: ${r.max} m`);
+    assert.ok(r.ladoMin < -3 && r.passou, `não ultrapassou (lado ${r.ladoMin} m, ${r.vMin} m/s)`);
+    assert.ok(Math.abs(r.ladoFim) < 0.2, `não voltou para a mão dela (${r.ladoFim} m)`);
+  });
+
+  it('o comboio também para antes do carro parado na faixa', async t => {
+    const r = await h.play(() => {
+      const { G, abrir, reta, naRota, assentar, entrar, tick, cantos, fundo, itemDe, meu } = window.D, ev = abrir('comboio');
+      if (!ev) return { nada: 'o comboio não abriu' };
+      const A = G.Eventos.cena.carros[0], u0 = reta(ev.rota);
+      if (u0 === null || !entrar()) return { nada: `cenário: reta ${u0}` };
+      const po = naRota(ev.rota, u0 + 45); assentar(meu, po); const de = meu.chassisBody.position.clone();
+      ev.u = u0; ev.v = 12; ev.fase = 'indo'; ev.resta = 400; ev.preso = 0; delete ev.fim;
+      const o = { max: -9, empurrado: 0, vMin: 99, v0: ev.v };
+      for (let i = 0; i < 60 * 8; i++) {
+        ev.visto = 0; tick(1);                                     // não vira briga por ter visto o jogador: aqui se mede a freada
+        if (ev.fase !== 'indo') { o.fase = ev.fase; break; }
+        const it = itemDe(meu); o.max = Math.max(o.max, fundo(cantos({ x: A.position.x, y: A.position.y, z: A.position.z, q: A.quaternion }, 'caminhao'), cantos(it.pose, it.tipo)));
+        o.empurrado = Math.max(o.empurrado, Math.hypot(meu.chassisBody.position.x - de.x, meu.chassisBody.position.z - de.z)); o.vMin = Math.min(o.vMin, ev.v);
+        if (ev.v < 0.05) { o.t = i / 60; break; }
+      }
+      o.andou = ev.u - u0; G.Eventos.recomecar(); G.Eventos.diretor.passo = () => null;
+      return o;
+    });
+    t.diagnostic(JSON.stringify(r));
+    assert.ok(!r.nada && r.andou > 20, `cenário: ${JSON.stringify(r)}`);
+    assert.ok(r.vMin < 0.5 && r.max < -0.5 && r.empurrado < 0.3, `a lataria chegou a ${r.max} m, o carro andou ${r.empurrado} m, o caminhão a ${r.vMin} m/s`);
   });
 
   /* o que não deu para evitar é batida dos DOIS lados: o caminhão perde a velocidade que o choque tira (a massa dele e a do carro) */
