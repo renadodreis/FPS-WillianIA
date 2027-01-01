@@ -540,6 +540,11 @@ export function createCar(deps) {
     return Infinity;
   };
   const lentes = v => { prepararLentes(v); return v.lentes || null; };
+  // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
+  const luzDe = cor => receberLampadas(new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 }));   // o farol quebrado apaga (js/estrago.js)
+  /* o programa dos discos, para o aquecimento do menu (game.js): os discos nascem com o modelo do carro, e no 4G o modelo chega
+     depois do menu. Sem a amostra, o disco ligava o programa dele no quadro em que o primeiro carro acendia, de noite */
+  const amostraDasLentes = noSeed(() => new THREE.Group().add(new THREE.Mesh(new THREE.CircleGeometry(0.1, 12), luzDe(0xfff2cf))));
   /* os discos de um carro: farol, freio e as duas setas, 2 cm para fora da lataria (o lugar é o dado de LENTE, js/facho.js).
      Devolve true na vez em que os cria */
   function prepararLentes(v) {
@@ -550,8 +555,6 @@ export function createCar(deps) {
       return new THREE.CircleGeometry(seta ? SETA.raio : raio, 12).rotateY(sinal * Math.PI / 2)
         .translate((seta ? xSeta : x) + sinal * 0.02, seta ? y - raio - SETA.raio : y, lado * z);
     };
-    // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
-    const luzDe = cor => receberLampadas(new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 }));   // o farol quebrado apaga (js/estrago.js)
     const acende = (qual, discos, mat) => {
       const m = new THREE.Mesh(molde[qual] ||= mergeGeometries(discos()), mat);
       pularEscondido(m).visible = false; v.group.add(m);
@@ -943,7 +946,7 @@ export function createCar(deps) {
   }
 
   return {
-    pintar, vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, lanternas: luzes.o, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    pintar, vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, amostraDasLentes, lanternas: luzes.o, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);

@@ -6626,6 +6626,7 @@ const VoltaDaPista = criarVoltaDaPista({ Estrada, player, state, Pickups, avisar
 
 /* em VR, as peças pequenas do cenário saem em poucos comandos (js/lotecena.js) */
 const LoteCena = createLoteCena({ scene, csmMat, emXR: () => XR.presenting, fora: () => [XR.rig] });
+aquecerForaDaCena(Car.amostraDasLentes);   // o disco do farol compila no menu, também quando o modelo do carro chega depois dele
 
 /* PRIMEIRO FRAME ANTECIPADO — daqui pra trás já rodou TODO o worldgen
    sensível à seed (terreno, grama, construções, criaturas, Canhão/atrações/
