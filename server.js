@@ -480,6 +480,7 @@ function freeCarsOf(id) {
   for (const k of Object.keys(match.carOwners)) {
     if (match.carOwners[k] === id) {
       delete match.carOwners[k];
+      { const veh = veiculoPorId(+k); if (veh) veh.semRede = null; }
       io.emit('carFree', { idx: +k });
     }
   }
@@ -1378,25 +1379,91 @@ function explodirVeiculo(veh) {
 /* SEM PILOTO, O HELICÓPTERO DESCE (js/veiculo-vida.js HELI_SOLTO, a conta do cliente e dos bots):
    a partir da última pose do piloto, até o chão que sustenta ou a água; largado rápido no ar, bate
    e explode ao tocar. Antes ficava parado no ar onde o piloto saiu — cobertura flutuante */
+/* O PILOTO QUE CAIU DA REDE também o deixa sem piloto (js/veiculo-vida.js SEM_REDE): meio segundo sem
+   pose dele, desce pela mesma conta, e a pose vai aos outros no `playerUpdate` dele (o personagem está
+   lá dentro). Antes ficava parado no ar até ele voltar, e os bots o viam descer sozinhos */
 function descerHeliSolto(heli, now) {
   const dono = match.heliOwner && players.get(match.heliOwner);
-  if ((dono && dono.alive) || heli.estado === 'destruido' || !match.solo || !VV.alturaDoHeliSolto) return;
+  const mudo = !!dono && dono.alive && now - (heli.poseT || 0) >= VV.SEM_REDE.MS;
+  if ((dono && dono.alive && !mudo) || heli.estado === 'destruido' || !match.solo || !VV.alturaDoHeliSolto) return;
+  if (mudo && (!heli.semRede || heli.semRede.id !== match.heliOwner)) heli.semRede = { id: match.heliOwner, ate: Infinity };
   if (!heli.solto) {
     const apoio = VV.apoioDoHeli(superficieSob(heli.x, heli.z, heli.y), match.solo.aguaY);
-    if (VV.heliSoltoPousou(heli.y, apoio)) return;   // pousado: nada a fazer
-    heli.solto = { y0: heli.y, t0: heli.poseT || now, apoio, bate: VV.heliSoltoBate(heli.y, heli.vel || 0, apoio) };
+    if (!VV.heliSoltoPousou(heli.y, apoio)) heli.solto = { y0: heli.y, t0: heli.poseT || now, apoio, bate: VV.heliSoltoBate(heli.y, heli.vel || 0, apoio) };
   }
   const S = heli.solto;
-  heli.y = VV.alturaDoHeliSolto(S.y0, (now - S.t0) / 1000, S.apoio);
-  if (!VV.heliSoltoPousou(heli.y, S.apoio)) return;
+  if (S) heli.y = VV.alturaDoHeliSolto(S.y0, (now - S.t0) / 1000, S.apoio);
+  const pousou = !S || VV.heliSoltoPousou(heli.y, S.apoio);
+  if (mudo) repassarQuemCaiu(match.heliOwner, dono, heli, pousou, now);
+  if (!S || !pousou) return;
   heli.solto = null; heli.vel = 0;
   if (S.bate) { console.log('[VEICULOS] helicóptero sem piloto bateu no chão'); explodirVeiculo(heli); }
+}
+/* O MOTORISTA QUE CAIU DA REDE com o carro andando (js/veiculo-vida.js SEM_REDE): o carro rola no rumo em
+   que ia, freando como o carro largado, até parar ou até o casco tocar parede; o chão é o que sustenta. */
+function rolarSemRede(now) {
+  const E = soloAtual();
+  for (const k in match.carOwners) {
+    const id = match.carOwners[k], p = players.get(id), veh = veiculoPorId(+k);
+    if (!p || !p.alive || !veh || veh.estado === 'destruido') continue;
+    let R = veh.semRede && veh.semRede.id === id ? veh.semRede : null;
+    if (!R) {
+      const v = Math.hypot(veh.vx || 0, veh.vz || 0);
+      // carro parado (ou que ninguém dirigiu ainda) fica onde está: não há o que rolar
+      if (!veh.poseT || now - veh.poseT < VV.SEM_REDE.MS || v < CARRO_SOLTO_RODANDO_MS) continue;
+      const chao = superficieSob(veh.x, veh.z, veh.y);
+      R = veh.semRede = { id, t0: veh.poseT, x0: veh.x, z0: veh.z, ux: veh.vx / v, uz: veh.vz / v, v,
+        folga: Math.max(0, Math.min(CARRO_SOLTO_NO_AR_M, veh.y - chao)), ate: Infinity };
+    }
+    if (R.ate === Infinity) {
+      const d = VV.rolouSemRede(R.v, (now - R.t0) / 1000), x = R.x0 + R.ux * d, z = R.z0 + R.uz * d;
+      const y = superficieSob(x, z, veh.y + 1) + R.folga;
+      const bateu = !!E && cascoAtravessa(E, veh, x, y, z, veh.yaw);
+      if (!bateu) { veh.x = x; veh.y = y; veh.z = z; }
+      if (bateu || d >= VV.rolouSemRede(R.v, Infinity)) R.ate = now + 1000;   // parou: a pose parada segue 1 s (o volátil pode cair)
+    }
+    repassarQuemCaiu(id, p, veh, R.ate !== Infinity, now);
+  }
+}
+/* o personagem de quem caiu está dentro do veículo que o servidor move: a pose dele é a do veículo, e os
+   outros (e os bots) a recebem no `playerUpdate` dele, como recebiam quando ele mandava. Parado, mais 1 s */
+function repassarQuemCaiu(id, p, veh, parado, now) {
+  const R = veh.semRede;
+  if (parado && R.ate === Infinity) R.ate = now + 1000;
+  if (now > R.ate) return;
+  p.pos = [veh.x, veh.y, veh.z]; p.lastPos = p.pos; p.lastPosT = now;
+  const heli = veh.id === 'heli';
+  // o relógio dele, estimado (o desenho dos outros espaça os pacotes por ele, js/interp-rede.js)
+  const t = Number.isFinite(p.ultimoT) ? Math.round(p.ultimoT + (now - p.chegouState)) : undefined;
+  io.except(id).volatile.emit('playerUpdate', { id, pos: p.pos, rotY: veh.yaw || 0, ship: false, chute: false, car: heli ? -1 : veh.id,
+    heli, fall: false, nick: p.nick, colors: p.colors, bot: !!p.bot, heldWeapon: p.heldWeapon, crouch: 0, t });
+}
+/* o casco do carro de (veh) até (x, y, z) com rumo `a1` atravessa parede ou laje? (a grade 3 × 5 do carro solto) */
+function cascoAtravessa(E, veh, x, y, z, a1) {
+  const a0 = veh.yaw || 0, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+  for (const [lx, lz] of cantosDoCarro(veh.tipo)) {
+    if (E.corpo.segmentoBloqueado(
+      { x: veh.x + lx * c0 + lz * s0, y: veh.y + 0.6, z: veh.z - lx * s0 + lz * c0 },
+      { x: x + lx * c1 + lz * s1, y: y + 0.6, z: z - lx * s1 + lz * c1 })) return true;
+  }
+  return false;
+}
+/* a velocidade do carro no plano, para ele rolar no rumo em que ia: pelo relógio de quem MANDOU (o da
+   chegada treme com a rede), quando os dois concordam em até 0,25 s; com o teto do carro solto */
+function rumoDoCarro(veh, pos, tRem, dtChegada) {
+  const dtr = Number.isFinite(tRem) && Number.isFinite(veh.tRem) ? (tRem - veh.tRem) / 1000 : NaN;
+  veh.tRem = Number.isFinite(tRem) ? tRem : NaN;
+  const dt = dtr > 0.03 && dtr < 1 && Math.abs(dtr - dtChegada) < 0.25 ? dtr : dtChegada;
+  if (!(dt > 0.03 && dt < 1)) { veh.vx = veh.vz = 0; return; }
+  const vx = (pos[0] - veh.x) / dt, vz = (pos[2] - veh.z) / dt, k = Math.min(1, CARRO_SOLTO_MS / (Math.hypot(vx, vz) || 1));   // a do carro solto por pacote
+  veh.vx = vx * k; veh.vz = vz * k;
 }
 setInterval(() => {
   if (match.phase !== 'PLAYING' || !match.veiculos) return;
   const now = Date.now();
   const heli = match.veiculos.get('heli');
   if (heli) descerHeliSolto(heli, now);
+  rolarSemRede(now);
   for (const veh of match.veiculos.values()) {
     if (veh.estado !== 'queimando' || now < veh.explodeEm) continue;
     explodirVeiculo(veh);
@@ -1467,6 +1534,7 @@ function poseDoOcupante(socketId, p, d) {
       const agora = Date.now(), dtv = (agora - (veh.poseT || 0)) / 1000;
       // velocidade de quem dirige (o carro solto só rola se saiu rodando)
       if (dtv > 0.03 && dtv < 1) veh.vel = Math.hypot(p.pos[0] - veh.x, p.pos[2] - veh.z) / dtv;
+      rumoDoCarro(veh, p.pos, d.t, dtv);
       veh.x = p.pos[0]; veh.y = p.pos[1]; veh.z = p.pos[2]; veh.yaw = +d.rotY || 0; veh.poseT = agora;
       const sujo = barroDoPacote(d);
       if (sujo) [veh.barro, veh.barroCor] = sujo;
@@ -1485,7 +1553,7 @@ function poseDoOcupante(socketId, p, d) {
       if (dtv > 0.03 && dtv < 1) heli.vel = Math.hypot(p.pos[0] - heli.x, p.pos[1] - heli.y, p.pos[2] - heli.z) / dtv;
       heli.x = p.pos[0]; heli.y = p.pos[1]; heli.z = p.pos[2]; heli.yaw = +d.rotY || 0; heli.poseT = agora; heli.solto = null;
     }
-  } else if (match.heliOwner === socketId) match.heliOwner = null;
+  } else if (match.heliOwner === socketId) { match.heliOwner = null; heli.semRede = null; }
 }
 
 /* o jogador sai da sala de vez: na desconexão por escolha, ou quando a janela
@@ -1719,7 +1787,7 @@ io.on('connection', socket => {
     if (posseArbitrada() && owner !== socket.id && (!pertoDoVeiculo(p, veiculoPorId(idx))
       || !embarcaDaqui(p, veiculoPorId(idx), Array.isArray(p.pos) ? [p.pos[0], p.pos[1], p.pos[2], Date.now(), true] : null))) return cb({ ok: false });
     match.carOwners[idx] = socket.id;
-    { const veh = veiculoPorId(idx); if (veh) veh.vel = 0; }   // a velocidade é de quem dirige AGORA
+    { const veh = veiculoPorId(idx); if (veh) { veh.vel = veh.vx = veh.vz = 0; veh.semRede = null; } }   // a velocidade é de quem dirige AGORA
     socket.broadcast.emit('carTaken', { idx, id: socket.id });
     cb({ ok: true });
   });
@@ -1736,6 +1804,7 @@ io.on('connection', socket => {
     if (match.carOwners[idx] === socket.id) {
       delete match.carOwners[idx];
       const now = Date.now(), veh = veiculoPorId(idx);
+      if (veh) veh.semRede = null;
       // `t`: a hora da pose que o servidor tem do carro (o último estado dirigindo);
       // carro que saiu PARADO não rola — e entrar e sair sem dirigir não abre janela
       if (veh && (veh.vel || 0) >= CARRO_SOLTO_RODANDO_MS)
@@ -1795,15 +1864,7 @@ io.on('connection', socket => {
       /* parede e laje: o CASCO, não só o centro — pela reta do centro o carro
          entrava pela porta da Torre com metade dele dentro da parede */
       const E = soloAtual();
-      if (E) {
-        const a0 = veh.yaw || 0, a1 = Number.isFinite(+d.rotY) ? +d.rotY : a0;
-        const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
-        for (const [lx, lz] of cantosDoCarro(veh.tipo)) {
-          if (E.corpo.segmentoBloqueado(
-            { x: veh.x + lx * c0 + lz * s0, y: veh.y + 0.6, z: veh.z - lx * s0 + lz * c0 },
-            { x: x + lx * c1 + lz * s1, y: y + 0.6, z: z - lx * s1 + lz * c1 })) return null;
-        }
-      }
+      if (E && cascoAtravessa(E, veh, x, y, z, Number.isFinite(+d.rotY) ? +d.rotY : veh.yaw || 0)) return null;
       solto.ar = ar;
     }
     veh.x = x; veh.y = y; veh.z = z;
@@ -1812,6 +1873,24 @@ io.on('connection', socket => {
     return { idx, pos: [x, y, z], rotY: veh.yaw };
   }
 
+  /* DE VOLTA DA QUEDA (js/veiculo-vida.js SEM_REDE): enquanto ele estava mudo o servidor desceu o
+     helicóptero ou rolou o carro dele, e os outros viram. A tela dele seguiu: a pose que ele manda agora,
+     longe da do servidor, é de um mundo que ninguém mais viu — aceita, o veículo saltava para todos
+     (122 m). Não conta como salto (não é trapaça: é atraso), e o servidor diz onde o veículo ficou
+     (`carRola` com `teu`, normal, a cada 0,4 s no máximo); perto dela, tudo segue como sempre. */
+  function longeDoQueFicou(d, pos, now) {
+    const car = Number.isInteger(d.car) ? d.car : -1;
+    const veh = car >= 0 && match.carOwners[car] === socket.id ? veiculoPorId(car)
+      : d.heli && match.heliOwner === socket.id ? veiculoPorId('heli') : null;
+    const R = veh && veh.semRede;
+    if (!R || R.id !== socket.id) return false;
+    if (Math.hypot(pos[0] - veh.x, pos[1] - veh.y, pos[2] - veh.z) <= VV.SEM_REDE.ENCAIXE_M) { veh.semRede = null; return false; }
+    if (!(now < (R.avisou || 0) + 400)) {
+      R.avisou = now;
+      socket.emit('carRola', { idx: veh.id, pos: [veh.x, veh.y, veh.z], rotY: veh.yaw || 0, teu: 1 });
+    }
+    return true;
+  }
   socket.on('state', d => {
     const p = players.get(socket.id);
     if (!p || !d || !Array.isArray(d.pos) || d.pos.length < 3) return;
@@ -1834,6 +1913,7 @@ io.on('connection', socket => {
     }
     p.chegouState = now;
     p.chegouStateNum = match.num;
+    p.ultimoT = Number.isFinite(d.t) ? d.t : NaN;   // o relógio dele, para o repasse de quando ele cair (repassarQuemCaiu)
     /* TETO DE `state`: o cliente honesto manda 20/s, e cada pacote é repassado
        para a sala inteira — sem teto, quem inunda multiplica o tráfego de todos.
        Balde de fichas: a rajada de quem volta de 3 s de rede parada (60
@@ -1842,6 +1922,8 @@ io.on('connection', socket => {
     p.stateFichasT = now;
     if (fichas < 1) { p.stateFichas = fichas; return; }
     p.stateFichas = fichas - 1;
+    // de volta da queda, longe de onde o servidor deixou o veículo dele: não vale, e ele fica sabendo onde é
+    if (match.phase === 'PLAYING' && p.alive && longeDoQueFicou(d, pos, now)) return;
 
     /* ---- anti-cheat: teleporte/speedhack e abuso do flag "ship" ----
        rejeitado = posição não propaga e lastState não renova (vira AFK pra zona) */

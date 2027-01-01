@@ -2096,7 +2096,9 @@
        `state` pelo RELÓGIO, não por pacote — o ritmo não muda regra nenhuma. */
     const ENVIO_MS = 50;
     function mandarEstado() {
-      if (!window.__BR_active || !MP.state.started || MP.state.paused) return;
+      /* no menu o veículo fica onde está (a física não anda na pausa), e o servidor tem de saber disso: calado, ele
+         o deixaria rolar ou descer (js/veiculo-vida.js SEM_REDE) e a volta do menu puxava 21 m */
+      if (!window.__BR_active || !MP.state.started || (MP.state.paused && !G.state.driving && !G.state.flying)) return;
       if (S.phase === 'SPECT' || S.phase === 'ENDED' || MP.player.dead) return;
       let p = MP.player.pos, rotY, car = -1, heli = false, soltoDoTique = null;
       if (G.state.driving) { // dentro de carro: manda a pose do VEÍCULO, não a do boneco
@@ -2177,6 +2179,7 @@
     /* o carro solto de OUTRO: segue a pose que o servidor repassou, como o
        carro de quem dirige (abaixo), até os pacotes pararem */
     function aplicarRola(d) {
+      if (d && d.teu) { G.Veiculos.reencaixar(d); return; }   // de volta da queda: onde o servidor deixou o MEU veículo
       const v = d && Number.isInteger(d.idx) ? G.Car.vehicles[d.idx] : null;
       if (!v || v.destruido || !Array.isArray(d.pos)) return;
       const [x, y, z] = d.pos;
@@ -2323,6 +2326,12 @@
       else diagQuadro(bruto * 1000);
       lastT = nowMs;
       lastRaf = nowMs; // sinal de "aba visível" pro watchdog de segundo plano
+      /* SEM REDE NO VEÍCULO (js/veiculo-vida.js SEM_REDE): com o meu `state` parado (rede caída, o que ficou no
+         caminho) o servidor deixa o carro rolar até parar e o helicóptero descer, e os outros
+         veem isso. A minha tela faz o mesmo em vez de seguir dirigindo para onde ninguém me viu */
+      const mudo = S.phase === 'PLAY' && S.calado();
+      G.Car.atual.semRede = mudo && G.state.driving;
+      G.Heli.semRede = mudo && G.state.flying;
       /* QUEM É O DONO DE `player.pos` NESTE FRAME — a bandeira que o game.js
          lê para NÃO drenar o passo físico do rig de VR aqui.
 

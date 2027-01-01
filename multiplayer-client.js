@@ -892,6 +892,9 @@
     Object.defineProperty(socket, 'volatile', { get: () => (
       socket.connected && !noCaminho && performance.now() >= soltaEm ? volatil.call(socket) : calado) });
     socket.onAnyOutgoing((ev, d) => { if (ev === 'state') saiu = d.pos; });
+    /* o `state` não está saindo (rede caída, ou esperando o que ficou no caminho): para o servidor quem está no
+       veículo ficou sem ninguém, e a tela dele faz a mesma conta (br-game.js `mudo`) */
+    S.calado = () => !socket.connected || noCaminho || performance.now() < soltaEm;
     function chegouTudo() {
       if (!noCaminho) return;
       noCaminho = false;

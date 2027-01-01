@@ -306,11 +306,30 @@ export function criarVeiculos(deps) {
     const b = it && it.ref.chassisBody;
     if (!b || !Array.isArray(p) || ![p[0], p[1], p[2], +e.ry].every(Number.isFinite)) return;
     if (Math.hypot(b.position.x - p[0], b.position.z - p[2]) < 1) return;   // já está lá (não andou desde o começo)
-    if (Car.wake) Car.wake(it.ref);
-    b.position.set(p[0], p[1], p[2]); b.quaternion.set(0, Math.sin(e.ry / 2), 0, Math.cos(e.ry / 2));
+    porCarro(it.ref, +p[0], +p[1], +p[2], +e.ry);
+  }
+  function porCarro(v, x, y, z, ry) {
+    const b = v.chassisBody;
+    if (Car.wake) Car.wake(v);
+    b.position.set(x, y, z); b.quaternion.set(0, Math.sin(ry / 2), 0, Math.cos(ry / 2));
     b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
     // o desenho interpola entre dois passos: sem isto o carro atravessaria o mapa num quadro (js/guincho.js)
     b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+    v.group.position.set(x, y, z);   // o `state` do tique pode sair antes do próximo passo
+  }
+  /* DE VOLTA DA QUEDA (js/veiculo-vida.js SEM_REDE): o servidor diz onde deixou o MEU veículo enquanto eu
+     estava sem rede (`carRola` com `teu`) — o carro rolou até parar, o helicóptero desceu. Os outros o viram
+     ali; a minha tela segue dali, e não o contrário */
+  function reencaixar(d) {
+    const p = d && d.pos, it = d && porId(d.idx);
+    if (!it || it.estado === 'destruido' || !Array.isArray(p) || ![p[0], p[1], p[2], +d.rotY].every(Number.isFinite)) return false;
+    if (it.ref === Heli) return !!(Heli.reencaixar && Heli.reencaixar(+p[0], +p[1], +p[2], +d.rotY));
+    /* a velocidade fica: sem rede a tela já o parou (o `mudo` do quadro), e depois de uma travada da página ele
+       segue andando de onde o servidor o deixou (zerada, o carro a 17 m/s parava seco: 0,1 m/s, medido) */
+    const b = it.ref.chassisBody, vx = b.velocity.x, vy = b.velocity.y, vz = b.velocity.z;
+    porCarro(it.ref, +p[0], +p[1], +p[2], +d.rotY);
+    b.velocity.set(vx, vy, vz);
+    return true;
   }
   /* solo: JOGAR DE NOVO devolve a frota inteira */
   function restaurar() { itens.forEach(devolver); }
@@ -371,7 +390,7 @@ export function criarVeiculos(deps) {
     /* veículo que entra e sai com um evento (js/eventosdesenho.js, solo) */
     acrescentar: novoItem, retirar(it) { const i = itens.indexOf(it); if (i >= 0) itens.splice(i, 1); },
     itens, porId, meu, raio, bloqueio, segmento, acertarBala, explosao, alcanca, saida, empurrarCorpo, fundoNosCarros,
-    aplicarVida, aplicarTinta, queimar, explodir, aplicarLista, restaurar, devolver, update,
+    aplicarVida, aplicarTinta, queimar, explodir, aplicarLista, reencaixar, restaurar, devolver, update,
     TIPOS: VV.TIPOS, ARMAS: VV.DANO_BALA_MAX,
     regra: VV, // br-game.js é script clássico: a regra pura chega por aqui
   });

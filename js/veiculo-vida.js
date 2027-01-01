@@ -181,6 +181,24 @@ export function heliSoltoBate(y0, v, apoio) {
 /* já tocou? (com 1 cm de folga do arredondamento) */
 export function heliSoltoPousou(y, apoio) { return y <= apoio + HELI_SOLTO.POUSADO_M + 0.01; }
 
+/* QUEM ESTÁ DENTRO CAIU DA REDE (o personagem fica guardado, server.js RECONEXAO_S): `MS` sem pose
+   dele é veículo sem ninguém, o mesmo meio segundo do helicóptero largado (bots HELI_SEM_PILOTO_MS).
+   O servidor desce o helicóptero pelo HELI_SOLTO e deixa o carro ROLAR até parar, e repassa a pose
+   no `playerUpdate` de quem caiu: os outros e os bots seguem o servidor. Antes o carro parava seco
+   onde estava e o helicóptero ficava no ar, e na volta os dois saltavam até a tela dele (122 m).
+   [MEDIDO] FREIO_MS2: o carro que o motorista larga andando freia a 7,0 m/s² na física do jogo (o
+   freio de estacionamento por quilo, js/car.js FREIO_PARADO; solo, os três modelos a 10 m/s, N=4).
+   Em linha reta no rumo em que ia, até parar ou até a parede (o casco, como o carro solto).
+   ENCAIXE_M: de volta, a pose dele só vale perto da do servidor; longe, o servidor manda onde o
+   veículo ficou (`carRola` com `teu`) e ele reencaixa. 2 m é a correção que o desenho dos outros já
+   mostra como salto (js/interp-rede.js ENCAIXA_M): acima disso alguém salta, e salta quem caiu. */
+export const SEM_REDE = Object.freeze({ MS: 500, FREIO_MS2: 7, ENCAIXE_M: 2 });
+/* metros rolados `s` segundos depois da última pose, saindo a `v` m/s */
+export function rolouSemRede(v, s) {
+  const a = SEM_REDE.FREIO_MS2, t = Math.min(Math.max(s, 0), Math.max(v, 0) / a);
+  return Math.max(v, 0) * t - a * t * t / 2;
+}
+
 /* a explosão do veículo destruído. [LASTRO] PUBG Mobile: "all people inside
    and around the vehicle can get killed"; Warzone: "killing any passengers
    and bystanders in the vicinity". [INFERÊNCIA] raio 8 m (o da granada é

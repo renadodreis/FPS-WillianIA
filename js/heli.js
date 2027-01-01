@@ -196,7 +196,11 @@ export function createHeli(deps) {
     return true;
   }
   function update(dt, t) {
-    const on = state.flying && !state.paused;
+    /* SEM REDE PILOTANDO (br-game.js `mudo`: o meu `state` parado, rede caída): para o servidor
+       e para os outros ninguém o pilota, e ele desce (HELI_SOLTO). A tela do piloto faz a mesma conta: seguir voando
+       era voar para um lugar de onde a volta o puxaria (163 m, medido) */
+    const mudo = state.flying && api.semRede;
+    const on = state.flying && !state.paused && !mudo;
     rotorSpd = damp(rotorSpd, on ? 26 : 1.2, 1.6, dt);
     rotor.rotation.y += rotorSpd * dt;
     trotor.rotation.x += rotorSpd * 3 * dt;
@@ -236,7 +240,12 @@ export function createHeli(deps) {
       SFX.heliUpdate(true, keys['Space'] ? 1 : 0.45);
     } else {
       SFX.heliUpdate(false, 0);
-      if (!state.paused) {
+      if (mudo) {
+        if (!solto.ativo && !api.destruido && !heliSoltoPousou(group.position.y, embaixo())) largar(Math.hypot(vel.x, vel.y, vel.z), 0);
+        vel.set(0, 0, 0);
+        if (solto.ativo && !api.destruido) descer(dt);
+        player.pos.set(group.position.x, groundAt(group.position.x, group.position.z, group.position.y), group.position.z);
+      } else if (!state.paused) {
         remotePoseT = Math.max(0, remotePoseT - dt);
         if (remotePoseT === 0) {
           // o piloto de outra tela parou de mandar a pose: 0,5 s atrás ficou sem piloto (o servidor conta dali)
@@ -247,7 +256,7 @@ export function createHeli(deps) {
         }
         if (solto.ativo && !api.destruido) descer(dt);
       }
-      empurrarDaFuselagem();
+      if (!mudo) empurrarDaFuselagem();
     }
   }
   const embaixo = () => apoioDoHeli(groundAt(group.position.x, group.position.z, group.position.y), nivelDaAgua);
@@ -359,6 +368,13 @@ export function createHeli(deps) {
     vel.set(0, 0, 0); remoteReady = false; remotePoseT = 0; solto.ativo = false;
     if (!heliSoltoPousou(y, embaixo())) largar(0, Math.max(0, +idadeS || 0));
   }
+  /* DE VOLTA DA QUEDA pilotando (js/veiculos.js `reencaixar`): onde o servidor o deixou enquanto a rede estava fora */
+  function reencaixar(x, y, z, ry) {
+    if (api.destruido || ![x, y, z, ry].every(Number.isFinite)) return false;
+    group.position.set(x, y, z); yaw = ry; group.rotation.y = ry;
+    vel.set(0, 0, 0); remoteReady = false; remotePoseT = 0; solto.ativo = false;
+    return true;
+  }
   /* solo, JOGAR DE NOVO: de volta ao heliponto (a pose vem do reset) */
   function restaurar() {
     api.destruido = false;
@@ -367,8 +383,8 @@ export function createHeli(deps) {
     group.visible = true;
     if (group.position.y < -1000) group.position.set(hs.x, hs.y + 0.05, hs.z);
   }
-  const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, assentar, profundidadeNaFuselagem, setRemotePose,
-    destruido: false, semSustentacao: false, ondeSair: null, aoBater: null, teto: null, get vel() { return vel; },
+  const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, assentar, reencaixar, profundidadeNaFuselagem, setRemotePose,
+    destruido: false, semSustentacao: false, semRede: false, ondeSair: null, aoBater: null, teto: null, get vel() { return vel; },
     get semPilotoDescendo() { return solto.ativo; },
     /* metros do trem de pouso até o que há embaixo (telhado e água inclusive) */
     altura: () => Math.max(0, group.position.y - embaixo() - 0.55) };

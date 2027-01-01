@@ -728,7 +728,7 @@ export function createCar(deps) {
     for (const v of vehicles) {
       if (v.destruido) continue; // explodiu: fora do mundo (js/veiculos.js)
       const hasDriver = state.driving && v === cur;
-      const driven = hasDriver && !state.paused;
+      const driven = hasDriver && !state.paused && !v.semRede;   // sem rede (br-game.js `mudo`): ninguém no pedal, como o servidor o vê
       /* o motorista do trânsito (js/transito.js): os mesmos pedais e o mesmo volante, sem o que é de quem joga */
       const piloto = !hasDriver && v.piloto ? v.piloto : null;
       afogar(v, hasDriver);
