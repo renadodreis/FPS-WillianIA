@@ -863,7 +863,7 @@ export function criarEventos(deps) {
   /* a marca do evento no radar: losango vermelho que pulsa; verde quando é só buscar */
   function pintar(ctx, C, alcance, yaw, t) {
     const ev = api.atual;
-    if (!ev || ev.fase === 'aviao') return;
+    if (!ev || ev.fase === 'aviao' || ev.fase === 'saindo') return;   // ainda sem lugar: o losango saía em cima do jogador
     let x = (ev.x - player.pos.x) / alcance * C, y = (ev.z - player.pos.z) / alcance * C;
     const d = Math.hypot(x, y), max = C * 0.8;
     if (d > max) { x *= max / d; y *= max / d; }

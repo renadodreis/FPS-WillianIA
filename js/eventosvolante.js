@@ -155,7 +155,7 @@ export function criarEventosDoVolante(T) {
           const k = Math.floor(u / PASSO) * 7, R = ev.rota;
           if (!some(R[k], R[k + 1], R[k + 2], 1.6, FUGA.PERTO)) continue;
           ev.u = u; ev.perde = Math.max(FUGA.PERDE, u - ev.eu + 60);        // ele pode nascer além do PERDE
-          ev.v = Math.max(FUGA.ESPERA, ev.vEu * 0.7); porNaRota(B, ev.rota, u); ligar(B, cena.carros.length - 1);
+          ev.v = Math.max(FUGA.ESPERA, ev.vEu * 0.7); porNaRota(B, ev.rota, u); ligar(B, cena.carros.length - 1); ev.x = B.position.x; ev.z = B.position.z;
           mudar(ev, 'fugindo'); dizer('CARGA EM FUGA<small>alcance o caminhão</small>', 4500);
           return;
         }

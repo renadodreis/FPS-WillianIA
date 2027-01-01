@@ -303,6 +303,17 @@ test('bloqueio: não nasce em cima de carro parado, de civil nem de robô da pat
   t.diagnostic(r.join(', '));
 });
 
+/* medido antes: enquanto procurava onde nascer (até 25 s), o evento guardava o lugar do JOGADOR, e o losango vermelho
+   ficava em cima dele no radar, sem nada ali */
+test('carga em fuga: no radar só depois de o caminhão existir, e em cima dele', async () => {
+  const M = await volante(424242, { kmh: 80 }), ev = (M.ate(20), abrir(M, 'fuga')); assert.ok(ev, 'não abriu');
+  const ve = () => { const onde = []; M.Ev.pintar(new Proxy({}, { get: (_, k) => (k === 'translate' ? (x, y) => onde.push([x, y]) : () => {}), set: () => true }), 84, 240, 0, 0); return onde; };
+  let antes = 0; M.ate(27, () => { if (ev.fase === 'saindo') { antes++; assert.deepEqual(ve(), [], 'losango sem caminhão'); } return ev.fase === 'fugindo'; });
+  assert.ok(antes > 0, 'cenário: nasceu na hora'); assert.equal(ev.fase, 'fugindo');
+  const [[x, y]] = ve(), c = M.Ev.cena.carros.find(q => q.on).position, dx = c.x - M.player.pos.x, dz = c.z - M.player.pos.z;
+  assert.ok(Math.hypot(x, y) > 10 && Math.abs(Math.atan2(y, x) - Math.atan2(dz, dx)) < 0.05, `losango em ${x}, ${y}; caminhão em ${dx}, ${dz}`);
+});
+
 test('procurado ou na missão do morro, ninguém monta bloqueio nem caminhão em fuga; livre, monta', async t => {
   const conta = async (o, s = 150) => {
     const M = await volante(777); Object.assign(M.extra, o);
