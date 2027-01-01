@@ -70,6 +70,31 @@ describe('A conta do racha', () => {
     assert.equal(R.fase, 'corre', 'cenário: o racha não começou'); assert.ok(tela.at(-1) > 0, 'cenário: o placar não apareceu');
     R.recomecar(); assert.equal(tela.at(-1), 0, 'o placar ficou na tela');
   });
+  /* `onde`: o rival a `g` m do jogador e a `lado` do eixo; `vem`: há carro na contramão. Devolve a faixa e a velocidade que ele quer */
+  function alcancando() {
+    const V = 25, eu = { x: 0, z: 0 }, vel = { x: 0, z: 0 }, rival = { q: { s: 0, lado: 1.9 }, v: { cfg: { maxKmh: 150, engine: 'sport' } } }; let vem = false, s = 1000, t = 0;
+    const R = Ra.criarRacha({ Estrada: E, Transito: { ligado: true, rodando: [rival], desafiar: () => rival, livreEm: () => !vem }, Car: { cfg: { maxKmh: 150 }, chassisBody: { velocity: vel } },
+      player: { dead: false, pos: eu }, state: { driving: true }, buzinada: { t: -1 } });
+    const passo = (g, lado, v) => { vem = v; s += V / 10; t += 0.1; const a = E.pontoEm(s); eu.x = a.x - a.tz * 1.9; eu.z = a.z + a.tx * 1.9; vel.x = a.tx * V; vel.z = a.tz * V; rival.q.s = s + g; rival.q.lado = lado; R.update(0.1, t); return rival.racha && { faixa: rival.racha.faixa, vel: rival.racha.vel - V }; };
+    R.chamar(); passo(-90, 1.9, false); return passo;
+  }
+  /* medido em 97 largadas: 4 rivais ficaram para trás no meio da ultrapassagem, seguiram na contramão por quilômetros, batendo de frente no trânsito, e nunca chegaram */
+  it('ficou para trás no meio da ultrapassagem: volta para a mão dele', () => {
+    const passo = alcancando(); assert.equal(passo(-40, 1.9, false).faixa, -1.9, 'cenário: ele não foi para a contramão');
+    assert.equal(passo(-50, -1.9, false).faixa, 1.9);
+  });
+  /* nas mesmas 97, 3 batidas: lado a lado e com alguém vindo, a faixa livre era a do outro lado do jogador, e ele ia para ela por dentro dele */
+  it('lado a lado e vem carro na contramão: freia e entra atrás, não por dentro do jogador', () => {
+    const passo = alcancando(); passo(-40, 1.9, false);
+    for (const g of [5, 2, 0, -3, -5.5]) { const r = passo(g, -1.9, true); assert.ok(r.faixa <= -1.1 && r.vel < -5, `a ${g} m: ${JSON.stringify(r)}`); }
+    assert.ok(passo(-7, -1.9, true).faixa >= 1.9, 'já atrás, ele volta para a mão');
+    // e cortando pela direita do jogador, o mesmo
+    assert.ok(passo(0, 3.6, false).faixa >= 1.9);
+  });
+  it('na frente e na mesma faixa: sai para o lado antes de tirar o pé', () => {
+    const passo = alcancando(), a = passo(5, 1.9, false), b = passo(5, -1.9, false);
+    assert.ok(a.faixa === -1.9 && a.vel > 0, `na faixa do jogador: ${JSON.stringify(a)}`); assert.ok(b.vel < 0, `já ao lado: ${JSON.stringify(b)}`);
+  });
   it('com evento na estrada quase o tempo todo, o próximo racha não some', () => {
     const v = dirige(1500, { evento: t => t % 85 < 60, aceita: () => true }), livre = entre(dirige(1500, { aceita: () => true }));
     assert.ok(v.length >= 5 && Math.max(...entre(v)) < 330, `convites em ${v.map(Math.round)} s`);
@@ -120,7 +145,8 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
         },
         dist: c => Math.hypot(c.v.chassisBody.position.x - b.position.x, c.v.chassisBody.position.z - b.position.z),
         ate(fase, s, kmh, curva) { for (let i = 0; i < s * 60; i++) { D.guia(kmh, curva); if (Ra.fase === fase) return i / 60 + 0.01; } return 0; },
-        chama() { Ra.chamar(); return D.ate('chega', 15, 75) && D.ate('convida', 76, 75); },
+        /* ele só nasce onde ninguém vê, e tenta de 3 em 3 s: em 1 de cada 5 largadas passa de 15 s */
+        chama() { Ra.chamar(); return D.ate('chega', 60, 75) && D.ate('convida', 76, 75); },
         buzina() { G.mouse.clicked = true; D.guia(75); G.mouse.clicked = false; D.guia(75); return Ra.fase === 'corre'; },
         pontos: () => Number(document.getElementById('scoreVal').textContent),
         bolsa: () => [G.arsenal.reduce((a, g) => a + (g.reserve || 0), 0) + G.inventory.medkits, D.pontos()],
@@ -161,7 +187,7 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
       for (const s of [2300, 500, 1400, 3200]) {
         if (!D.por(s, 1)) return { nada: 'não entrou' };
         for (let i = 0; i < 60 * 15; i++) D.guia(95);
-        D.Ra.chamar(); const chega = D.ate('chega', 15, 95), c = D.Ra.rival, L = D.E.comprimento, atras = c && ((((c.q.s - D.q.s) * D.dir) % L + L * 1.5) % L - L / 2), em = chega && D.ate('convida', 76, 95);
+        D.Ra.chamar(); const chega = D.ate('chega', 60, 95), c = D.Ra.rival, L = D.E.comprimento, atras = c && ((((c.q.s - D.q.s) * D.dir) % L + L * 1.5) % L - L / 2), em = chega && D.ate('convida', 76, 95);
         o.push({ s, chega: !!chega, atras: atras && Math.round(atras), em: em && Math.round(em), perto: c && +D.dist(c).toFixed(1), menor: +D.menor.toFixed(1), batidas: D.batidas });
         D.Ra.recomecar();
       }
@@ -181,7 +207,7 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
     const r = await h.play(() => {
       D.tempo = 'chuva'; if (!D.por(1400, 1)) return { nada: 'não entrou' };
       for (let i = 0; i < 60 * 15; i++) D.guia(95);
-      D.Ra.chamar(); const chega = D.ate('chega', 15, 95), c = D.Ra.rival; let saiu = 0, em = 0;
+      D.Ra.chamar(); const chega = D.ate('chega', 60, 95), c = D.Ra.rival; let saiu = 0, em = 0;
       for (let n = 1; n < 60 * 76 && !em && D.Ra.rival === c; n++) { D.guia(95); if (n > 60) saiu = Math.max(saiu, Math.abs(c.q.lado)); if (D.Ra.fase === 'convida') em = n / 60; }
       D.Ra.recomecar(); D.tempo = 'limpo'; return { chega: !!chega, em: Math.round(em), saiu: +saiu.toFixed(1), batidas: D.batidas };
     });
@@ -241,7 +267,7 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
 
   it('na partida online, com a patrulha atrás ou com ovos no carro, ninguém chama', async () => {
     const r = await h.play(() => {
-      const o = {}, tenta = () => { D.Ra.chamar(); for (let i = 0; i < 300; i++) D.guia(75); const f = D.Ra.fase; D.Ra.recomecar(); return f; };
+      const o = {}, tenta = () => { D.Ra.chamar(); for (let i = 0; i < 60 * 40 && !(i > 300 && D.Ra.fase); i++) D.guia(75); const f = D.Ra.fase; D.Ra.recomecar(); return f; };
       const G = D.G, P = G.Procurado;
       if (!D.por(1500, 1)) return { nada: 1 };
       window.__BR_active = true; o.online = tenta(); window.__BR_active = false; D.por(1500, 1);

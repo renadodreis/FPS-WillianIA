@@ -22,6 +22,7 @@ export const RACHA = Object.freeze({
   ESPERA_M: 25, ESPERA: 0.1, SOLTA: 0.75, ATRAS_M: 20, CORRE: 0.07, SUMIU_M: 60,   // muito à frente ele tira o pé, também na curva, e não some da vista; atrás, aperta
   CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: 2,   // m/s² de lado; mais isto por nível, ou para alcançar
   FREIA: 6, ATE: 99, FOLGA: 3,                    // m/s²; m que ele olha à frente; m entre os dois lado a lado
+  PERTO_M: 45, CARRO_M: 6, LARGO_M: 2.4, NA_FRENTE_M: 14, CEDE: 9,   // m atrás em que já escolhe o lado; m entre os meios em que estão lado a lado, e em que não se tocam; m de vantagem para voltar à frente do outro; m/s a menos para entrar atrás
   PASSA_M: 5, DIZ_S: 4,                           // m de vantagem que contam como ter passado; s entre um aviso e outro
   PTS: 300, PTS_VITORIA: 100, COLETE_A_CADA: 3,
 });
@@ -113,8 +114,16 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
       if (fase === 'corre' && folga) D.curva *= R.SOLTA;
       D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, vel + Math.max(-9, Math.min(16, -g * 0.35))));
       /* perto do jogador ele escolhe o lado que está livre; a contramão só sem ninguém vindo */
-      if (p && g > -45 && g < 9) { const f = faixaLivre(p.lado, D.faixa); D.faixa = f < 0 && !Transito.livreEm(c, f, 110, Car.atual) ? Math.max(1.9, Math.min(3.6, p.lado + R.FOLGA)) : f; }
-      else if (g >= 9) D.faixa = 1.9;
+      if (p && g > -R.PERTO_M && g < 9) {
+        let f = faixaLivre(p.lado, D.faixa);
+        if (f < 0 && !Transito.livreEm(c, f, 110, Car.atual)) f = Math.max(1.9, Math.min(3.6, p.lado + R.FOLGA));
+        /* lado a lado, a outra faixa fica do outro lado do jogador, e ir para ela era passar por dentro dele: freia e entra atrás */
+        const aoLado = c.q.lado * dir - p.lado, eDireita = aoLado > 0;
+        if (Math.abs(g) < R.CARRO_M && Math.abs(aoLado) > 1 && f > p.lado !== eDireita) { f = eDireita ? 3.6 : Math.min(-1.9, p.lado - R.FOLGA); D.vel = Math.min(D.vel, Math.max(6, vel - R.CEDE)); }
+        D.faixa = f;
+        /* na frente e na mesma faixa: primeiro sai para o lado, depois tira o pé. Freando ali, emparelhava no para-choque de quem vinha atrás */
+        if (fase !== 'corre' && g > 0 && Math.abs(aoLado) < R.LARGO_M) D.vel = Math.max(D.vel, vel + 1);
+      } else if (g >= R.NA_FRENTE_M || g <= -R.PERTO_M) D.faixa = 1.9;      // ficou para trás no meio da ultrapassagem: volta para a mão. Seguia na contramão até bater de frente
       if (fase === 'chega') {
         junto = Math.abs(g) < R.LADO_A_LADO ? junto + dt : 0;
         if (t - desde > R.ALCANCA_S) { larga(40); return; }

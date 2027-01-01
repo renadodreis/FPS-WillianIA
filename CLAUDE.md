@@ -339,6 +339,8 @@ escrita pelo validador — quem constrói não edita).
   engajamento. O relógio literal do CoD4 (3 s desde o último disparo) devolve a
   imunidade no ciclo 3 s/2 s — medido. Quem se esconde > 3 s vira engajamento
   novo a cada volta e continua imune (consequência da régua B2).
+  **O caminho do bot começa na casa livre em que ele nasce** (`rota`, scripts/bots.js): rente a um muro ela é a vizinha, e direto à
+  quina seguinte ele raspava na barraca para sempre.
   **Bots conhecem os prédios** (B7): `js/paredes.js` reconstrói em Node, pela
   semente, as mesmas caixas do cliente (paridade testada). Terreno e paredes
   carregam JUNTOS — se um falhar o bot fica cego e grita no stderr (terreno sem
@@ -566,6 +568,8 @@ escrita pelo validador — quem constrói não edita).
   Quem corre conta que o carro da frente ANDA (`anda`, `LIDER` em js/transito.js): sem isso, a 95 km/h ele via o jogador
   como coisa parada e ficava nos 66 m atrás, na mesma velocidade, até desistir.
   Quem corre anda no limite do pneu: conte com a chuva (`pega`), senão ele sai 17 m da pista. Teste de carro diz o tempo (`D.tempo`): o clima muda sozinho no meio do arquivo.
+  Quem troca de faixa perto do jogador pergunta de que LADO ele está: a faixa livre do outro lado era ir por dentro do carro dele. Ficou para trás no
+  meio da ultrapassagem, volta para a mão. Defeito de 1 em 25 largadas se mede com cem largadas semeadas, não repetindo o teste.
 - **A carona** (`js/carona.js`, só no solo): quem espera no ponto de ônibus acena para quem chega dirigindo, entra sozinho com o carro parado
   ali e vai SENTADO ao lado (`noBanco`, js/civis.js: o olho do motorista espelhado). O corpo dele é o civil de sempre, em estado `VIAJA`: sem
   susto, sem alvo, sem passada (`corpo.px = NaN`). `test/carona` mede a cabeça contra o teto da lataria: ela furava.
