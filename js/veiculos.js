@@ -162,7 +162,7 @@ export function criarVeiculos(deps) {
    `rede` é plugada pelo br-game.js: { bala(item, dano, gun, ponto),
    explosao(item, dano, kind, impacto) }. Com a sala no ar é ela quem
    leva o acerto ao servidor; sem sala, a conta é local. */
-  const api = { rede: null, aoExplodir: null };
+  const api = { rede: null, aoExplodir: null, aoBala: null };   // aoBala(item, ponto): o tiro do JOGADOR (sem `de`) numa lataria, antes do dano (js/confronto.js)
   const online = () => !!(api.rede && typeof window !== 'undefined' && window.__BR_active);
 
   /* `arma`: o código (FUZIL, ...) que o projétil carrega, ou o objeto da
@@ -171,6 +171,7 @@ export function criarVeiculos(deps) {
     if (!item || !item.inteiro) return;
     if (ponto) FX.burst(ponto, _normalPara(item, ponto), 'spark');
     if (de && item === meu()) aoApanhar(de);
+    if (!de && api.aoBala) api.aoBala(item, ponto);
     if (online()) { api.rede.bala(item, dano, arma, ponto); return; }
     danificarLocal(item, VV.danoDeBalaNoVeiculo(typeof arma === 'string' ? arma : codigoDaArma(arma), dano));
   }
