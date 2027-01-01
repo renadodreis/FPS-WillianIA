@@ -109,7 +109,8 @@ Escolhe por pontos (o próprio teste mudou; usa um helper mudado; importa o mód
 tem o nome do módulo; cita o arquivo; menciona o nome; as palavras raras das linhas mudadas num arquivo largo —
 `game.js`, `br-game.js`, `server.js`, `index.html`, `style.css`, onde o grafo não serve porque o jogo importa tudo) e
 pelo mapa escrito `scripts/testes-mapa.json` (o que nada disso vê: o anti-cheat a cada mudança do servidor, a ordem do
-`Math.random` no worldgen, o motor dos testes). Enche o orçamento pela duração registrada, com 2 navegadores e 4 puros.
+`Math.random` no worldgen, o motor dos testes). Enche o orçamento pela duração registrada, com 2 navegadores e 4 puros. O teste que mudou entra sempre; quando só eles já
+passam do alvo, os outros ganham mais 90 s.
 
 **Prova** (`npm run test:perto -- --prova=34`): nos 34 commits mais recentes que mudaram código E teste, entrando só
 o código, ele escolheria 45 dos 51 testes que os commits mudaram (88 %). Os 6 de fora: 4 não cabem no orçamento

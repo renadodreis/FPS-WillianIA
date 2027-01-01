@@ -47,6 +47,7 @@ const git = (...a) => {
 };
 
 const ORCAMENTO = +(opcao('orcamento') || 180);
+const FOLGA = 90;   // s que sobram para os parentes quando os obrigatórios passam do alvo
 const NAVEGADORES = Math.max(1, +(opcao('grupos') || 2));
 const PUROS = Math.max(1, +(opcao('puros') || 4));
 const LARGOS = /^(game|br-game|multiplayer-client|server|city-destruction-client|city-destruction-protocol|ship-protocol)\.js$|^index\.html$|^style\.css$/;
@@ -203,10 +204,14 @@ function planejar(pontos, dur) {
   let nav = 0, puro = 0;
   const dentro = [], fora = [];
   const parede = () => Math.max(nav / NAVEGADORES, puro / PUROS) / 1000;
+  /* os obrigatórios (o teste que mudou) entram sempre, e numa mudança grande passavam sozinhos do alvo: nem o
+     parente de 1 s cabia (13 arquivos, contra 67 da mudança menor da véspera). Os outros têm sempre a folga */
+  const doObrigatorio = tipo => ordem.filter(([t, e]) => e.p >= 1000 && (Grafo.classificar(t).tipo === 'puro') === tipo).reduce((n, [t]) => n + est(t), 0);
+  const limite = Math.max(ORCAMENTO, Math.max(doObrigatorio(false) / NAVEGADORES, doObrigatorio(true) / PUROS) / 1000 + FOLGA);
   for (const [t, e] of ordem) {
     const ms = est(t), ehPuro = Grafo.classificar(t).tipo === 'puro';
     const depois = ehPuro ? Math.max(nav / NAVEGADORES, (puro + ms) / PUROS) : Math.max((nav + ms) / NAVEGADORES, puro / PUROS);
-    if (e.p >= 1000 || depois / 1000 <= ORCAMENTO) {
+    if (e.p >= 1000 || depois / 1000 <= limite) {
       dentro.push({ t, ...e, ms });
       if (ehPuro) puro += ms; else nav += ms;
     } else fora.push({ t, ...e, ms });
