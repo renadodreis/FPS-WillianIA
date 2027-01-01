@@ -3782,7 +3782,7 @@ function fire(t) {
       somImpacto(_hitPos, lataria);
       if (lataria) Veiculos.acertarBala(vh.alvo, HitCore.danoNaDistancia(gun, blockT), gun, _hitPos);
       else {
-        if (Posto) Posto.bala(_hitPos, HitCore.danoNaDistancia(gun, blockT));   // a bomba do posto (só no solo)
+        if (Posto) Posto.bala(_hitPos, HitCore.danoNaDistancia(gun, blockT), gun);   // a bomba do posto (online, o servidor desconta)
         terrainNormal(_hitPos.x, _hitPos.z, _v1);
         FX.burst(_hitPos, _v1, p % 2 ? 'spark' : 'dirt');
       }

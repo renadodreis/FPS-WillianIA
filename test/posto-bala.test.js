@@ -81,4 +81,15 @@ describe('Bala na bomba do posto', () => {
     assert.equal(posto.bala({ x: b.x, y: lugar.y + 1, z: b.z + 0.42 }, 200), false);
     assert.equal(b.vida, POSTO.VIDA_BOMBA);
   });
+
+  /* na partida online ela vai ao servidor (test/posto-servidor): a bomba, o dano e a arma; a vida daqui não muda */
+  it('online a bala na bomba vai ao servidor, e a coluna não', () => {
+    const pedidos = [], rede = { bombaBala: (i, dano, arma) => pedidos.push([i, dano, arma]), bombaExplosao() {} };
+    const posto = criarPosto({ lugar, worldSeed: 424242, state: {}, vetor, solo: () => false, malha: () => desenho, Veiculos: { itens: [], rede } });
+    const b = posto.bombas[2], p = tiro(b, 3, 1.2);
+    assert.equal(posto.bala(p, 26, 'FUZIL'), true);
+    assert.equal(posto.bala({ x: lugar.x - 13.5 + 0.22, y: lugar.y + 2, z: lugar.z + 2.2 }, 26, 'FUZIL'), false);
+    assert.deepEqual(pedidos, [[2, 26, 'FUZIL']]);
+    assert.equal(b.vida, POSTO.VIDA_BOMBA, 'online a vida mudou na tela');
+  });
 });

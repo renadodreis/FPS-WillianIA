@@ -49,14 +49,32 @@ describe('posto de gasolina', () => {
   /* NA PARTIDA ONLINE a bomba não é de ninguém: o servidor não conhece a explosão dela (recusa o estilhaço 'POSTO'), e
      a granada de um jogador a estourava só na tela DELE. Medido com dois navegadores: duas granadas de A ao lado da
      bomba 0 estouraram a 0 e a 1 para A, e as quatro seguiram inteiras para B. Como a bala, a explosão é só do solo */
-  it('online a explosão não estoura a bomba (só no solo)', () => {
+  /* Online a bomba é do SERVIDOR (server.js `estourarBomba`, test/posto-servidor): a explosão daqui só se reporta
+     (`Veiculos.rede.bombaExplosao`, a bomba, o dano da reta e o tipo) e não estoura nada na tela; ela estoura quando ele
+     diz (`aplicarEstouro`), sem dano e sem outra explosão de verdade */
+  it('online a explosão não estoura a bomba na tela: vai ao servidor, e ela estoura quando ele diz', () => {
     for (const solo of [true, false]) {
-      const estouros = [], P = PO.criarPosto({ lugar: posto, worldSeed: 424242, Veiculos: { itens: [] }, Car: { vehicles: [] }, state: {}, solo: () => solo,
-        getGrenades: () => ({ explode: (p, k) => estouros.push(k) }), vetor: () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) });
+      const estouros = [], fx = [], pedidos = [], vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } });
+      const rede = { bombaBala() {}, bombaExplosao: (i, dano, kind, p) => pedidos.push([i, dano, kind, p.x]) };
+      const P = PO.criarPosto({ lugar: posto, worldSeed: 424242, Veiculos: { itens: [], rede }, Car: { vehicles: [] }, state: {}, solo: () => solo,
+        getGrenades: () => ({ explode: (p, k) => estouros.push(k), explodeFx: p => fx.push(p.y) }), vetor });
       const b = P.bombas[0];
       for (let i = 0; i < 2; i++) P.explosao({ x: b.x + 1.2, y: b.y + 0.3, z: b.z }, 7.5, 130, 'GRANADA');
       assert.equal(b.estourou, solo, `${solo ? 'solo' : 'online'}: ${b.estourou ? 'estourou' : 'não estourou'}`);
       assert.equal(estouros.length > 0, solo);
+      if (solo) { assert.equal(pedidos.length, 0, 'no solo foi ao servidor'); continue; }
+      const d = Math.hypot(1.2, 0.7), tira = PO.danoNaBomba(d, 7.5, 130);
+      assert.deepEqual(pedidos.filter(q => q[0] === 0), [[0, tira, 'GRANADA', b.x + 1.2], [0, tira, 'GRANADA', b.x + 1.2]]);
+      // a explosão de carro e a da bomba (kind 'VEICULO', 'POSTO') o servidor faz sozinho: nada a pedir
+      P.explosao({ x: b.x + 1, y: b.y + 1, z: b.z }, 8, 110, 'VEICULO');
+      assert.equal(pedidos.length, 4, 'pediu pela explosão que é do servidor');
+      P.aplicarEstouro(0);
+      assert.deepEqual([b.estourou, b.vida, estouros.length, fx.length], [true, 0, 0, 1], 'o estouro do servidor não veio (ou veio com dano local)');
+      P.aplicarEstouro(0);
+      assert.equal(fx.length, 1, 'estourou duas vezes');
+      P.aplicarLista([{ b: 1, estourou: false }, { b: 2, estourou: true, haS: 3 }]);
+      assert.deepEqual(P.bombas.map(q => q.estourou), [true, false, true, false]);
+      assert.equal(fx.length, 1, 'quem entra no meio viu o clarão de uma bomba que estourou antes');
     }
   });
 

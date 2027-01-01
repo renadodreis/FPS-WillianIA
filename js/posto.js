@@ -10,36 +10,41 @@
      bomba. Em TANQUE.ENCHE_S (js/veiculo-vida.js) o carro sai inteiro e com o
      motor mais forte por um minuto. Online quem devolve a vida é o servidor.
    - O LAVA-RÁPIDO molha quem passa por dentro dele de carro, e tira o barro (js/barro.js).
-   - A BOMBA EXPLODE UMA VEZ (só no solo): explosão de granada ou foguete perto dela tira
+   - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
      a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
-     dela em js/explosivo.js) e não serve mais.
+     dela em js/explosivo.js) e não serve mais. A regra (vida, reta) é a de
+     js/veiculo-vida.js `BOMBA`.
      A explosão dela pega a vizinha — a cadeia é de propósito.
      A BALA do jogador também tira vida dela (`bala`, o ponto em que o tiro
      parou na parede: o hitscan, a balística e o foguete, que explode). A
      estourada fica queimada (as cores dela na malha das construções, só o
      trecho dela sobe) e solta fumaça por FUMACA_S (partícula, nenhuma luz).
+   - ONLINE A BOMBA É DO SERVIDOR (server.js `estourarBomba`), como a vida do carro: a bala e o estilhaço
+     daqui só se REPORTAM (`Veiculos.rede.bombaBala`/`bombaExplosao`), e ela estoura para todos quando ele
+     diz (`aplicarEstouro`), com a fumaça e a queima; quem entra no meio as recebe no `init` (`aplicarLista`).
+     Antes ela estourava só na tela de quem jogou a granada, e por isso virou enfeite intocável online.
    - A LOJA TEM ITENS: três, nas prateleiras, de sorteio PRÓPRIO (semente do
      mundo com sal, nunca o Math.random do worldgen), postos de novo a cada
      JOGAR DE NOVO.
    Nenhuma luz nova, nenhuma malha nova (o desenho é o de js/paradas.js).
    ================================================================ */
 import { mulberry32 } from './paredes.js';
-import { TANQUE, bombaAoLado } from './veiculo-vida.js';
+import { TANQUE, bombaAoLado, BOMBA as REGRA, danoNaBomba } from './veiculo-vida.js';
 import { LAVA } from './paradas.js';
 
 export const POSTO = Object.freeze({
   ALCANCE_M: 2.2,      // o pé até o centro da bomba
   CARRO_ATE_M: 7,      // o centro do carro até a bomba (as duas ilhas têm a pista entre elas)
   SEGURAR_S: 3,        // [INFERÊNCIA] o tempo de um "segure para usar" longo (o baú de guardar é 0,6)
-  VIDA_BOMBA: 160,     // um foguete perto (o dobro da granada: o foguete é a carga pesada) ou duas granadas perto
-  FOGUETE: 2,
-  RAIO_M: 5,           // até onde a explosão alheia fere a bomba
+  VIDA_BOMBA: REGRA.VIDA,   // um foguete perto (o dobro da granada: o foguete é a carga pesada) ou duas granadas perto
+  FOGUETE: REGRA.FOGUETE,
+  RAIO_M: REGRA.RAIO_M,     // até onde a explosão alheia fere a bomba
   SAL: 0x9057,
   FUMACA_S: 20,
   FUMACA_CADA_S: 0.12,
 });
 /* a bomba desenhada (js/paradas.js, MONTAR.posto): meia largura e meia funda na frente 'S', e a altura */
-const BOMBA = Object.freeze({ MEIA_X: 0.32, MEIA_Z: 0.46, Y0: 0.16, Y1: 1.9 });
+const BOMBA = REGRA;
 const QUEIMADO = [0.09, 0.075, 0.065];
 const ITENS = ['med', 'ammo', 'meat'];
 
@@ -48,17 +53,16 @@ export function itensDaLoja(lugar, worldSeed) {
   const r = mulberry32(((Number(worldSeed) >>> 0) ^ POSTO.SAL) >>> 0);
   return (lugar.prateleiras || []).map(p => ({ x: p.x, z: p.z, tipo: ITENS[Math.floor(r() * ITENS.length)] }));
 }
-/* quanto a explosão (`dano` máximo no centro, raio `raio`) tira de uma bomba a `d` m */
-export function danoNaBomba(d, raio, dano) {
-  const R = Math.min(raio, POSTO.RAIO_M);
-  return d >= R ? 0 : Math.round(dano * (1 - d / R) + 20);
-}
+/* quanto a explosão (`dano` máximo no centro, raio `raio`) tira de uma bomba a `d` m (js/veiculo-vida.js) */
+export { danoNaBomba };
 
 /* deps: { lugar (o posto de paradasDe), worldSeed, Veiculos, Car, state, Pickups, getGrenades, avisar, solo (), vetor (),
    malha () (a malha 'estruturas', onde a bomba está desenhada), FX, agora () em segundos } */
 export function criarPosto(deps) {
   const { lugar, worldSeed, Veiculos, Car, state, Pickups, getGrenades = () => null, avisar = () => {}, calar = () => {}, solo = () => true, vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) } = deps;
   const { malha = () => null, FX = null, agora = () => performance.now() / 1000 } = deps;
+  /* online: a sala está no ar e a rede dos veículos sabe levar a bomba ao servidor (br-game.js) */
+  const rede = () => (!solo() && Veiculos && Veiculos.rede && Veiculos.rede.bombaBala ? Veiculos.rede : null);
   const bombas = (lugar && lugar.bombas ? lugar.bombas : []).map(b => ({ x: b.x, y: lugar.y, z: b.z, vida: POSTO.VIDA_BOMBA, estourou: false, fumacaAte: 0, proxima: 0, cores: null }));
   const deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O'), MX = deLado ? BOMBA.MEIA_Z : BOMBA.MEIA_X, MZ = deLado ? BOMBA.MEIA_X : BOMBA.MEIA_Z;
   const _fp = vetor(), _fv = vetor();
@@ -92,24 +96,28 @@ export function criarPosto(deps) {
     acao.txt = `SEGURE: CONSERTAR ${nomeDe(it)}`;
     return { bomba: b, acao };
   }
-  /* uma explosão no mundo (js/veiculos.js `explosao` chama para cada uma). Só no solo, como a bala: online o servidor
-     não conhece a explosão da bomba, e a granada de um jogador a estourava só na tela dele */
+  /* uma explosão no mundo (js/veiculos.js `explosao` chama para cada uma). Online só a do próprio jogador chega aqui
+     (granada e foguete DELE: a dos outros é só o espetáculo), e ela vai ao servidor, que desconta e estoura */
   function explosao(p, raio, dano, kind = 'GRANADA') {
-    if (!solo()) return;
-    for (const b of bombas) {
+    const R = rede();
+    if (!R && !solo()) return;
+    for (const [i, b] of bombas.entries()) {
       if (b.estourou) continue;
-      const d = Math.hypot(p.x - b.x, p.y - (b.y + 1), p.z - b.z);
-      const tira = danoNaBomba(d, raio, dano) * (kind === 'BAZUCA' ? POSTO.FOGUETE : 1);
+      const d = Math.hypot(p.x - b.x, p.y - (b.y + BOMBA.CENTRO_Y), p.z - b.z), tira = danoNaBomba(d, raio, dano);
       if (tira <= 0) continue;
-      b.vida -= tira;
+      if (R) { if (kind === 'GRANADA' || kind === 'BAZUCA') R.bombaExplosao(i, tira, kind, p); continue; }
+      b.vida -= tira * (kind === 'BAZUCA' ? POSTO.FOGUETE : 1);
       if (b.vida <= 0) estourar(b);
     }
   }
-  /* o tiro do jogador parou em `p` com `dano`: se foi numa bomba inteira, ela leva (só no solo) */
-  function bala(p, dano) {
-    if (!solo()) return false;
-    for (const b of bombas) {
+  /* o tiro do jogador parou em `p` com `dano` (`arma`: o código do projétil ou a arma da mão): se foi numa bomba
+     inteira, ela leva; online, o servidor */
+  function bala(p, dano, arma) {
+    const R = rede();
+    if (!R && !solo()) return false;
+    for (const [i, b] of bombas.entries()) {
       if (b.estourou || Math.abs(p.x - b.x) > MX + 0.03 || Math.abs(p.z - b.z) > MZ + 0.03 || p.y < b.y + BOMBA.Y0 - 0.03 || p.y > b.y + BOMBA.Y1 + 0.03) continue;
+      if (R) { R.bombaBala(i, dano, arma); return true; }
       b.vida -= dano;
       if (b.vida <= 0) estourar(b);
       return true;
@@ -138,9 +146,24 @@ export function criarPosto(deps) {
   function estourar(b) {
     b.estourou = true; b.vida = 0;
     const G = getGrenades();
-    if (G && G.explode) G.explode(vetor().set(b.x, b.y + 1, b.z), 'POSTO');   // vetor novo: a explosão guarda o ponto
+    if (G && G.explode) G.explode(vetor().set(b.x, b.y + BOMBA.CENTRO_Y, b.z), 'POSTO');   // vetor novo: a explosão guarda o ponto
     pintar(b, true);
     b.fumacaAte = agora() + POSTO.FUMACA_S; b.proxima = 0;
+  }
+  /* ONLINE: o servidor disse que a bomba `i` estourou há `haS` segundos. O dano em volta é dele; aqui, a queima, a
+     fumaça que falta e (com `fx`) o clarão e o estrondo, sem dano */
+  function aplicarEstouro(i, haS = 0, fx = true) {
+    const b = bombas[i];
+    if (!b || b.estourou) return;
+    b.estourou = true; b.vida = 0;
+    const G = getGrenades();
+    if (fx && G && G.explodeFx) G.explodeFx(vetor().set(b.x, b.y + BOMBA.CENTRO_Y, b.z));
+    pintar(b, true);
+    b.fumacaAte = agora() + POSTO.FUMACA_S - Math.max(0, +haS || 0); b.proxima = 0;
+  }
+  /* o `init` de quem entra no meio: [{ b, estourou, haS }] */
+  function aplicarLista(lista) {
+    for (const e of Array.isArray(lista) ? lista : []) if (e && e.estourou) aplicarEstouro(e.b, e.haS, false);
   }
   function fumacar() {
     if (!FX) return;
@@ -161,7 +184,8 @@ export function criarPosto(deps) {
      encheu e a vida não voltava (medido: a rede voltando de uma queda manda o pedido antes da pose). `espera`: pede
      de novo em ESPERA_S; `semResposta`: conta de novo; o resto diz por que não encheu, uma vez por parada */
   const ENCHENDO = 'Abastecendo… fique parado', SEM_RESPOSTA = 'Sem resposta do servidor: fique parado', ESPERA_S = 0.5;
-  let cheio = 0, vidaAntes = 0, noBico = null, pedido = 0, pedidos = 0;
+  const ESTOURADA = 'Bomba estourada: não abastece';
+  let cheio = 0, vidaAntes = 0, noBico = null, pedido = 0, pedidos = 0, disseEstourada = false;
   const ancora = { x: 0, z: 0 };
   function encheu(v) {
     v.turbo = TANQUE.DURA_S;
@@ -176,12 +200,21 @@ export function criarPosto(deps) {
     if (motivo === 'espera') { cheio = TANQUE.ENCHE_S - ESPERA_S; avisar(ENCHENDO, 1000); return; }
     if (motivo === 'semResposta') { cheio = 0; avisar(SEM_RESPOSTA, TANQUE.ENCHE_S * 1000); return; }
     cheio = -1;
-    avisar(motivo === 'longe' ? 'Encoste na bomba para abastecer' : 'A bomba não atendeu este carro', 2200);
+    avisar(motivo === 'longe' ? 'Encoste na bomba para abastecer' : motivo === 'estourada' ? ESTOURADA : 'A bomba não atendeu este carro', 2200);
   }
   function abastecer(dt) {
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
-    const b = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6 && bombaAoLado(bombas, v.group.position, it.tipo);
-    if (!b) { if (noBico && cheio >= 0) { calar(ENCHENDO); calar(SEM_RESPOSTA); } noBico = null; cheio = 0; pedido = 0; return; }   // saiu antes: "fique parado" não fica na tela
+    const parado = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6, b = parado && bombaAoLado(bombas, v.group.position, it.tipo);
+    if (!b) {
+      if (noBico && cheio >= 0) { calar(ENCHENDO); calar(SEM_RESPOSTA); }   // saiu antes: "fique parado" não fica na tela
+      noBico = null; cheio = 0; pedido = 0;
+      // parado na estourada (ou ela estourou com ele ali): a tela diz por que não enche, uma vez por parada
+      const morta = parado && bombaAoLado(bombas, v.group.position, it.tipo, true);
+      if (morta && !disseEstourada) avisar(ESTOURADA, 2200);
+      disseEstourada = !!morta;
+      return;
+    }
+    disseEstourada = false;
     if (noBico !== v) {
       if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
       noBico = v; cheio = 0; pedido = 0; vidaAntes = it.vida; ancora.x = v.group.position.x; ancora.z = v.group.position.z;
@@ -227,5 +260,5 @@ export function criarPosto(deps) {
     for (const b of bombas) { if (b.estourou) pintar(b, false); b.vida = POSTO.VIDA_BOMBA; b.estourou = false; b.fumacaAte = 0; }
     porItens = true; alvo = null;
   }
-  return { bombas, servico, explosao, bala, noLava, update, recomecar };
+  return { bombas, servico, explosao, bala, aplicarEstouro, aplicarLista, noLava, update, recomecar };
 }

@@ -124,6 +124,20 @@ describe('Abastecer ao volante, no cliente', () => {
     e.passa(0.1); assert.match(e.tela, /Sem resposta/); e.passa(1.9); assert.equal(e.pedidos.length, 1); e.passa(1); assert.equal(e.pedidos.length, 2, 'sem resposta, não pediu de novo');
     const f = monta(false, ao()); f.passa(3.5); f.respostas[0]({ ok: false, motivo: 'semResposta' }); f.passa(0.1); f.kmh = 12; f.passa(0.05); assert.equal(f.tela, '', 'foi embora e o "fique parado" ficou na tela');
   });
+  /* A BOMBA ESTOURADA não abastece: o servidor recusa com o motivo (server.js `abastecer`), e parado ao lado da que a
+     tela já sabe estourada o carro nem pede; nos dois casos a tela diz por quê, uma vez por parada */
+  it('estourada: o motivo do servidor vai para a tela; parado na que já estourou, não pede e diz', () => {
+    const c = monta(false, ao()); c.passa(3); c.respostas[0]({ ok: false, motivo: 'estourada' });
+    assert.match(c.tela, /estourada/i); assert.doesNotMatch(c.tela, /cheio/i); assert.equal(c.v.turbo, undefined);
+    for (const solo of [false, true]) {
+      const d = monta(solo, ao());
+      for (const b of d.posto.bombas.slice(0, 2)) b.estourou = true;   // a 1 também alcança quem para ali (3,1 m)
+      d.passa(4);
+      assert.deepEqual([d.pedidos, d.it.vida], [[], 300], `${solo ? 'solo' : 'online'}: a estourada encheu (ou pediu)`);
+      assert.match(d.tela, /estourada/i, `${solo ? 'solo' : 'online'}: a tela não disse`);
+      d.tela = ''; d.passa(2); assert.equal(d.tela, '', 'repetiu o aviso parado no mesmo lugar');
+    }
+  });
 });
 
 describe('Abastecer ao volante, no servidor', () => {

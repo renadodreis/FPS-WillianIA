@@ -409,7 +409,25 @@
         socket.emit('vehicleHit', { v: item.id, dmg: verdict.dmg, weapon: e.weapon, fromPos });
       }
       pendVei.clear();
+      // a bomba do posto (js/posto.js): o mesmo portão, com `bomba` no lugar de `v`
+      for (const [i, e] of pendBomba) {
+        const teto = VEI.ARMAS[e.weapon] || 0, b = G.Posto && G.Posto.bombas[i];
+        if (!b) continue;
+        const dano = Math.min(Math.round(e.dmg), teto);
+        const verdict = hitGate.admitShot(now, {
+          weapon: e.weapon, dmg: dano, dist: distABomba(b, sentPos[0], sentPos[1], sentPos[2]), originDist,
+          playing: matchRunning(), shooterAlive: !MP.player.dead, victimAlive: !b.estourou,
+          shooterImmune: iAmImmune(), victimImmune: false,
+        });
+        if (!teto || !verdict.ok || !veiculoCabe(now, verdict.dmg)) continue;
+        socket.emit('vehicleHit', { bomba: i, dmg: verdict.dmg, weapon: e.weapon, fromPos });
+      }
+      pendBomba.clear();
     }
+    const pendBomba = new Map();
+    const REGRA_BOMBA = VEI.regra.BOMBA;
+    const distABomba = (b, x, y, z) => Math.max(0, Math.hypot(b.x - x, b.y + REGRA_BOMBA.CENTRO_Y - y, b.z - z) - 1);
+    function aFila() { if (!veiFlush) { veiFlush = true; queueMicrotask(flushVeiculos); } }
     VEI.rede = {
       /* a bomba do posto e a garagem da oficina: o servidor responde a quem pediu ({ ok, motivo }); sem
          resposta em 3 s (a rede caiu), `semResposta` */
@@ -423,7 +441,32 @@
         const e = pendVei.get(item) || { dmg: 0, weapon };
         e.dmg += dano;
         pendVei.set(item, e);
-        if (!veiFlush) { veiFlush = true; queueMicrotask(flushVeiculos); }
+        aFila();
+      },
+      /* a BOMBA DO POSTO: a bala que parou nela (agregada, como no veículo) e o estilhaço da MINHA explosão em volta
+         dela. Quem desconta, estoura e fere é o servidor (`bombaEstourou`) */
+      bombaBala(i, dano, arma) {
+        const weapon = typeof arma === 'string' ? arma : localWeaponCode();
+        const e = pendBomba.get(i) || { dmg: 0, weapon };
+        e.dmg += dano;
+        pendBomba.set(i, e);
+        aFila();
+      },
+      bombaExplosao(i, dano, kind, impacto) {
+        const b = G.Posto && G.Posto.bombas[i];
+        if (!b) return;
+        syncSentPos();
+        const now = Date.now();
+        const verdict = hitGate.admitBlast(now, {
+          kind, dmg: Math.round(dano),
+          distShooterToImpact: dist3(sentPos, impacto.x, impacto.y, impacto.z),
+          distImpactToVictim: distABomba(b, impacto.x, impacto.y, impacto.z),
+          playing: matchRunning(), shooterAlive: !MP.player.dead, victimAlive: !b.estourou,
+          shooterImmune: iAmImmune(), victimImmune: false,
+          impact: [impacto.x, impacto.y, impacto.z], victim: 'b' + i,
+        });
+        if (!verdict.ok || !veiculoCabe(now, verdict.dmg * (kind === 'BAZUCA' ? REGRA_BOMBA.FOGUETE : 1))) return;
+        socket.emit('vehicleBlast', { bomba: i, dmg: verdict.dmg, kind, impactPos: [impacto.x, impacto.y, impacto.z] });
       },
       explosao(item, dano, kind, impacto) {
         syncSentPos();
@@ -445,6 +488,14 @@
     socket.on('vehicleHp', d => { if (!d) return; VEI.aplicarVida(d.v, +d.vida); if (d.tinta) VEI.aplicarTinta(d.v, d.tinta); });
     socket.on('vehicleBurning', d => { if (d) VEI.queimar(d.v); });
     socket.on('vehicleExploded', d => { if (d) VEI.explodir(d.v, Array.isArray(d.pos) ? d.pos : null); });
+    /* a bomba do posto estourou, para todos: a queima e a fumaça são de js/posto.js; o clarão e o estrondo, o de
+       sempre (`remoteBlast` funde com o `youWereHit` dela, que tem o mesmo ponto) */
+    socket.on('bombaEstourou', d => {
+      if (!d || !G.Posto || !Number.isInteger(d.b)) return;
+      if (Array.isArray(d.pos) && d.pos.length === 3 && d.pos.every(Number.isFinite)) remoteBlast(d.pos[0], d.pos[1], d.pos[2]);
+      G.Posto.aplicarEstouro(d.b, 0, false);
+    });
+    if (G.Posto && Array.isArray(INIT.bombas)) G.Posto.aplicarLista(INIT.bombas);
     // entrou no meio: o estado de todos, com a idade do `init` (o boot do mundo passou desde que ele chegou)
     if (Array.isArray(INIT.veiculos)) VEI.aplicarLista(INIT.veiculos, INIT.chegouEm > 0 ? (performance.now() - INIT.chegouEm) / 1000 : 0);
     /* o BARRO do carro dos outros (js/barro.js): o motorista manda 0..100 e a cor no `state`, o servidor repassa e guarda */
@@ -618,7 +669,7 @@
           const lataria = vh && vh.t <= blockD + 1e-6;
           MP.somImpacto(_bv, lataria);
           if (lataria) VEI.acertarBala(vh.alvo, G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from)), b.weapon, _bv);
-          else { if (G.Posto) G.Posto.bala(_bv, G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from))); MP.FX.burst(_bv, _bp.clone().negate(), 'dirt'); }
+          else { if (G.Posto) G.Posto.bala(_bv, G.HitCore.danoNaDistancia(b, _bv.distanceTo(b.from)), b.weapon); MP.FX.burst(_bv, _bp.clone().negate(), 'dirt'); }
           window.__BR_shotMiss(b.from, _bv, b.weapon);
           bullets.splice(i, 1);
           continue;
@@ -1814,7 +1865,7 @@
       [[0.33, 0.31, -0.11], [-0.28, 0.54, 0.18], [0.04, 0.4, 0.38], [0, 0.35, -0.22]],
     ];
     socket.on('youWereHit', d => {
-      const f = d.fromPos, estouro = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA';
+      const f = d.fromPos, estouro = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA' || d.weapon === 'POSTO';
       // granada/bazuca: o fromPos É o ponto de impacto. O estouro acontece
       // mesmo que a cobertura anule o dano — a explosão existiu ali.
       if (estouro) remoteBlast(f[0], f[1], f[2]);
