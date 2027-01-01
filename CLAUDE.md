@@ -470,6 +470,8 @@ escrita pelo validador — quem constrói não edita).
   máxima, que é a que o servidor conhece; online quem devolve a vida é ele.
   "Parado" na bomba e na garagem é o do servidor: dentro de `FOLGA_M` de onde parou (`ancora`), não só abaixo
   de `PARADO_MS`. Arrastando devagar, o cliente dizia "Tanque cheio" e o servidor recusava calado.
+  E o servidor RESPONDE a quem pediu (`abastecer` com resposta: `espera`, `longe`): a tela só diz que encheu ou
+  consertou com o sim dele. Com a rede voltando de uma queda o pedido chega antes da pose, e ele recusava calado.
 - **A oficina da estrada funciona** (`js/oficina.js`): parar na garagem da direita conserta, pinta (`Car.pintar`) e
   tira a patrulha da cola de quem não está sendo visto. "Visto" é `olhadoEm`, só de robô que viu; `vistoEm` recomeça
   também quando a patrulha chega. A garagem fica VAZIA (`test/oficina` dirige os três modelos até o fundo: havia um

@@ -29,6 +29,7 @@ export const proximaTinta = (lista, atual) => lista[(lista.indexOf(atual) + 1) %
 export const tintaDe = (fabrica, n) => { const l = fabrica != null ? TINTAS.lataria : TINTAS.textura; return n > 0 ? l[(l.indexOf(fabrica) + n) % l.length] : null; };
 
 /* deps: { lugar (a oficina de paradasDe), Veiculos, Car, state, quemProcura (), avisar, banner, solo (), FX, som (), vetor (), Pecas (js/pecas.js), pontos () } */
+const PINTANDO = 'Na oficina… fique parado', ESPERA_S = 0.5;
 export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, calar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor, Pecas = null, pontos = () => 0 }) {
   const box = lugar && lugar.box, deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O');
   const _p = vetor(), _v = vetor(), pintados = new Set();
@@ -51,21 +52,38 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
       FX.spawnParticle(_p, _v, tinta, 0.13, 0.5, 0.4);
     }
   }
+  /* ONLINE o "consertado e pintado" só vem com o SIM do servidor (`responder`, o mesmo do posto, js/posto.js):
+     recusado, a tela dizia que consertou e a vida não voltava. `espera`: pede de novo em ESPERA_S */
+  let pedido = 0, pedidos = 0;
+  function resposta(n, v, r) {
+    if (r && r.ok) {
+      if (dentro === v) { pedido = 0; conta = -1; calar(PINTANDO); }
+      if (state.driving && Car.atual === v) { avisar('Carro consertado e pintado', 1800); if (som) som(); }
+      return;
+    }
+    if (n !== pedido || dentro !== v) return;   // já saiu, ou começou de novo
+    pedido = 0;
+    const motivo = r && r.motivo;
+    if (motivo === 'espera') { conta = OFICINA.SERVICO_S - ESPERA_S; avisar(PINTANDO, 1000); return; }
+    if (motivo === 'semResposta') { conta = 1e-9; avisar('Sem resposta do servidor: fique parado', OFICINA.SERVICO_S * 1000); return; }   // conta de novo, sem anunciar a tinta outra vez
+    conta = -1;
+    avisar(motivo === 'longe' ? 'Entre até o fundo da garagem' : 'A oficina não atendeu este carro', 2200);
+  }
   function pronto(v, it) {
     if (!solo()) {
-      if (Veiculos.rede && Veiculos.rede.abastecer) Veiculos.rede.abastecer(it);
-      avisar('Carro consertado e pintado', 1800);
-    } else {
-      Veiculos.aplicarVida(it.id, it.vidaMax);
-      Car.pintar(v, tinta); v.tinta = tinta; pintados.add(v);
-      const procurado = quemProcura(), era = procurado ? procurado.nivel : 0;
-      if (era && procurado.despistar(OFICINA.VISTO_S)) banner({ titulo: 'PINTURA NOVA', sub: 'a patrulha perdeu você', prio: 'nota' });
-      else avisar(era ? 'A patrulha está vendo você: despiste e volte' : 'Carro consertado e pintado', 2400);
+      if (!Veiculos.rede || !Veiculos.rede.abastecer) return;
+      const n = pedido = ++pedidos;
+      Veiculos.rede.abastecer(it, r => resposta(n, v, r));
+      return;
     }
+    Veiculos.aplicarVida(it.id, it.vidaMax);
+    Car.pintar(v, tinta); v.tinta = tinta; pintados.add(v);
+    const procurado = quemProcura(), era = procurado ? procurado.nivel : 0;
+    if (era && procurado.despistar(OFICINA.VISTO_S)) banner({ titulo: 'PINTURA NOVA', sub: 'a patrulha perdeu você', prio: 'nota' });
+    else avisar(era ? 'A patrulha está vendo você: despiste e volte' : 'Carro consertado e pintado', 2400);
     if (som) som();
   }
-  const PINTANDO = 'Na oficina… fique parado';
-  const parou = () => { if (conta > 0) { conta = 0; calar(PINTANDO); } };   // andou antes da hora: o aviso sai da tela com ele
+  const parou = () => { pedido = 0; if (conta > 0) { conta = 0; calar(PINTANDO); } };   // andou antes da hora: o aviso sai da tela com ele
   const sair = () => { if (dentro && Pecas) Pecas.calar(); parou(); dentro = null; };
   function update(dt = 0) {
     if (!box) return;
@@ -80,13 +98,13 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     if (dentro !== v) { dentro = v; conta = 0; vidaAntes = it.vida; }
     if (conta < 0 && Pecas && solo()) { if (Car.speedKmh() < TANQUE.PARADO_MS * 3.6) Pecas.update(v, dt); else Pecas.calar(); return; }
     if (conta < 0 || Car.speedKmh() >= TANQUE.PARADO_MS * 3.6) { parou(); return; }
-    if (conta && Math.hypot(p.x - ancora.x, p.z - ancora.z) > TANQUE.FOLGA_M) conta = 0;   // andou: recomeça
+    if (conta && Math.hypot(p.x - ancora.x, p.z - ancora.z) > TANQUE.FOLGA_M) { conta = 0; pedido = 0; }   // andou: recomeça
     if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar(PINTANDO, OFICINA.SERVICO_S * 1000); ancora.x = p.x; ancora.z = p.z; }
-    if (it.vida < vidaAntes) conta = 0;            // apanhou: recomeça
+    if (it.vida < vidaAntes) { conta = 0; pedido = 0; }   // apanhou: recomeça
     vidaAntes = it.vida;
     borrifar(v, dt);
-    if ((conta += dt) < OFICINA.SERVICO_S) return;
-    conta = -1;
+    if (pedido || (conta += dt) < OFICINA.SERVICO_S) return;   // online: à espera da resposta, ainda na oficina
+    if (solo()) conta = -1;
     pronto(v, it);
   }
   /* a oficina no radar de quem dirige procurado: a gota de tinta, na borda quando está longe */
@@ -104,7 +122,7 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
   function recomecar() {
     for (const v of pintados) { Car.pintar(v, null); v.tinta = undefined; }
     if (Pecas) Pecas.recomecar();
-    pintados.clear(); dentro = null; avisou = false; conta = 0;
+    pintados.clear(); dentro = null; avisou = false; conta = 0; pedido = 0;
   }
   return { box, update, pintar, recomecar };
 }

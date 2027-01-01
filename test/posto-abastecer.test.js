@@ -4,7 +4,7 @@
      - parado ao lado da bomba 2,5 s o carro sai inteiro e com o motor mais forte; andando,
        longe da bomba ou apanhando, não;
      - online quem devolve a vida é o SERVIDOR, e ele recusa quem não está lá, quem acabou
-       de chegar e quem não é o motorista;
+       de chegar e quem não é o motorista, e RESPONDE a quem pediu (a tela diz o que ele disse);
      - toda parada com vaga tem carro nela, no fim da frota, com o corpo livre, e os três
        modelos passam por dentro do lava-rápido.
    ================================================================ */
@@ -61,10 +61,10 @@ describe('Carros da estrada', () => {
 describe('Abastecer ao volante, no cliente', () => {
   const monta = (solo, pos) => {
     const v = { group: { position: { ...pos } }, cfg: { name: 'BUGGY' } }, it = { id: 0, ref: v, tipo: 'buggy', inteiro: true, vida: 300, vidaMax: 900, pose: pos };
-    const pedidos = [], c = { v, it, pedidos, kmh: 0, tela: '' };
+    const pedidos = [], c = { v, it, pedidos, respostas: [], kmh: 0, tela: '' };
     const lugar = D.paradasDe(T.estrada, T.heightAt).lugares.find(q => q.tipo === 'posto');
     c.posto = Posto.criarPosto({ lugar, worldSeed: SEED, state: { driving: true }, solo: () => solo, Car: { vehicles: [v], atual: v, speedKmh: () => c.kmh }, avisar: m => { c.tela = m; }, calar: m => { if (c.tela === m) c.tela = ''; },
-      Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: i => pedidos.push(i.id) } } });
+      Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: (i, responder) => { pedidos.push(i.id); c.respostas.push(responder); } } } });
     c.passa = s => { for (let t = 0; t < s; t += 1 / 60) c.posto.update(1 / 60); };
     return c;
   };
@@ -101,6 +101,28 @@ describe('Abastecer ao volante, no cliente', () => {
     const c = monta(false, ao()); c.passa(4);
     assert.deepEqual(c.pedidos, [0]); assert.equal(c.it.vida, 300);
   });
+  /* RECUSADO CALADO, o cliente dizia "Tanque cheio: motor mais forte" e ligava a força do motor, e a vida não voltava
+     (medido na partida online: a rede voltando de uma queda manda o pedido antes da pose, e o servidor recusa).
+     Agora o servidor responde a quem pediu, e a tela diz o que ele disse */
+  it('online, "cheio" e a força do motor só com o sim do servidor; "espera" pede de novo, o resto diz por que não encheu', () => {
+    const c = monta(false, ao());
+    c.passa(3);
+    assert.deepEqual(c.pedidos, [0]); assert.match(c.tela, /fique parado/); assert.equal(c.v.turbo, undefined, 'motor forte antes da resposta');
+    c.respostas[0]({ ok: false, motivo: 'espera' });
+    assert.match(c.tela, /fique parado/); assert.equal(c.v.turbo, undefined);
+    c.passa(0.4); assert.equal(c.pedidos.length, 1, 'pediu de novo antes da hora');
+    c.passa(0.2); assert.equal(c.pedidos.length, 2, 'não pediu de novo');
+    c.respostas[1]({ ok: true });
+    assert.match(c.tela, /Tanque cheio/); assert.equal(c.v.turbo, VV.TANQUE.DURA_S);
+    c.passa(5); assert.equal(c.pedidos.length, 2, 'pediu de novo depois de cheio');
+    for (const [r, tela] of [[{ ok: false, motivo: 'longe' }, /Encoste na bomba/], [{ ok: false }, /não atendeu/]]) {
+      const d = monta(false, ao()); d.passa(3); d.respostas[0](r);
+      assert.match(d.tela, tela); assert.doesNotMatch(d.tela, /cheio/i); assert.equal(d.v.turbo, undefined, `${JSON.stringify(r)}: motor forte`);
+      d.passa(5); assert.equal(d.pedidos.length, 1, `${JSON.stringify(r)}: insistiu`);
+    }
+    const e = monta(false, ao()); e.passa(3); e.respostas[0]({ ok: false, motivo: 'semResposta' });
+    e.passa(0.1); assert.match(e.tela, /Sem resposta/); e.passa(1.9); assert.equal(e.pedidos.length, 1); e.passa(1); assert.equal(e.pedidos.length, 2, 'sem resposta, não pediu de novo');
+  });
 });
 
 describe('Abastecer ao volante, no servidor', () => {
@@ -115,7 +137,7 @@ describe('Abastecer ao volante, no servidor', () => {
     t.after(() => proc.kill());
     const porta = await new Promise((ok, no) => { let l = ''; proc.stdout.on('data', d => { l += d; const m = /localhost:(\d+)/.exec(l); if (m) ok(+m[1]); }); proc.on('exit', () => no(new Error('servidor caiu'))); });
     const liga = () => new Promise(ok => { const s = io(`http://localhost:${porta}`, { transports: ['websocket'], reconnection: false }); s.once('init', d => { s.inicio = d; ok(s); }); t.after(() => s.disconnect()); });
-    const a = await liga(), b = await liga(), ack = (s, ev, d) => new Promise(ok => s.emit(ev, d, ok));
+    const a = await liga(), b = await liga(), ack = (s, ev, d) => new Promise(ok => s.timeout(2000).emit(ev, d, (e, r) => ok(e ? 'sem resposta' : r)));
     for (const s of [a, b]) s.emit('hello', { nick: 'QA' });
     const plano = new Promise(ok => a.once('matchStart', ok));
     await ack(a, 'claimHost', { code: 'QA123' }); a.emit('requestStart');
@@ -130,10 +152,12 @@ describe('Abastecer ao volante, no servidor', () => {
   }
   async function prova({ a, b, ack, i, carro, vidas, rota }) {
     const pes = { [a.id]: [carro.x + 2, carro.y, carro.z], [b.id]: [carro.x + 6, carro.y, carro.z + 6] };
-    let dirigindo = -1;
+    let dirigindo = -1, calado = false;
     const manda = s => s.emit('state', { pos: pes[s.id], rotY: 0, car: s === a ? dirigindo : -1, heldWeapon: 'FUZIL', t: Date.now() });
     // chega andando: a queda é por conta do caminho do jogo (nave -> chão), aqui em passos que o servidor aceita
-    const laco = setInterval(() => { manda(a); manda(b); }, 50);
+    const laco = setInterval(() => { if (!calado) manda(a); manda(b); }, 50);
+    /* o pedido, e o que o servidor responde a quem pediu (js/posto.js diz isso na tela) */
+    const pede = async (s, resposta, msg) => { assert.deepEqual(await ack(s, 'abastecer', { v: i }), resposta, msg); await sleep(200); };
     try {
       await sleep(600);
       const r = await ack(a, 'enterCar', { idx: i });
@@ -142,19 +166,22 @@ describe('Abastecer ao volante, no servidor', () => {
       b.emit('vehicleHit', { v: i, dmg: 30, weapon: 'FUZIL', fromPos: null }); await sleep(300);
       assert.ok(vidas.length, 'o tiro não contou'); const ferido = vidas.at(-1);
       // no carro, mas na vaga: longe da bomba
-      await sleep(2200); a.emit('abastecer', { v: i }); await sleep(200);
+      await sleep(2200); await pede(a, { ok: false, motivo: 'longe' }, 'longe da bomba');
       assert.equal(vidas.at(-1), ferido, 'consertou longe da bomba');
       // até lá, a 20 m/s
       for (const alvo of rota) {
         const de = [...pes[a.id]], n = Math.ceil(Math.hypot(alvo[0] - de[0], alvo[2] - de[2]));
         for (let k = 1; k <= n; k++) { pes[a.id] = de.map((v, e) => v + (alvo[e] - v) * k / n); await sleep(50); }
-        if (alvo !== rota.at(-1)) { await sleep(2300); a.emit('abastecer', { v: i }); await sleep(200); assert.equal(vidas.at(-1), ferido, 'consertou no caminho'); }
+        if (alvo !== rota.at(-1)) { await sleep(2300); await pede(a, { ok: false, motivo: 'longe' }, 'no caminho'); assert.equal(vidas.at(-1), ferido, 'consertou no caminho'); }
       }
-      await sleep(150); a.emit('abastecer', { v: i }); await sleep(200);
+      await sleep(150); await pede(a, { ok: false, motivo: 'espera' }, 'quem acabou de chegar');
       assert.equal(vidas.at(-1), ferido, 'consertou quem acabou de chegar');
-      await sleep(2100); b.emit('abastecer', { v: i }); await sleep(200);
+      await sleep(2100); await pede(b, { ok: false }, 'quem não dirige');
       assert.equal(vidas.at(-1), ferido, 'consertou a pedido de quem não dirige');
-      a.emit('abastecer', { v: i }); await sleep(200);
+      // a rede do motorista parou (a pose dele não chega há mais de 1 s): ainda não
+      calado = true; await sleep(1200); await pede(a, { ok: false, motivo: 'espera' }, 'sem pose há 1,2 s'); calado = false; await sleep(150);
+      assert.equal(vidas.at(-1), ferido, 'consertou sem pose');
+      await pede(a, { ok: true }, 'parado na bomba');
       assert.equal(vidas.at(-1), VV.TIPOS.esportivo.vida, 'não devolveu a vida');
     } finally { clearInterval(laco); }
   }

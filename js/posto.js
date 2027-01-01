@@ -154,30 +154,47 @@ export function criarPosto(deps) {
   }
   /* parado ao lado da bomba, com o motorista dentro. Só enche se falta alguma coisa. "Parado" é o do servidor
      (server.js `abastecer`): o tempo DENTRO de FOLGA_M de onde parou (`ancora`). Só pela velocidade, quem arrastava
-     o carro a menos de PARADO_MS ouvia "Tanque cheio", e o servidor recusava calado */
-  const ENCHENDO = 'Abastecendo… fique parado';
-  let cheio = 0, vidaAntes = 0, noBico = null;
+     o carro a menos de PARADO_MS ouvia "Tanque cheio", e o servidor recusava calado.
+     ONLINE "Tanque cheio" (e a força do motor) só vem com o SIM do servidor (`responder`): recusado, a tela dizia que
+     encheu e a vida não voltava (medido: a rede voltando de uma queda manda o pedido antes da pose). `espera`: pede
+     de novo em ESPERA_S; `semResposta`: conta de novo; o resto diz por que não encheu, uma vez por parada */
+  const ENCHENDO = 'Abastecendo… fique parado', ESPERA_S = 0.5;
+  let cheio = 0, vidaAntes = 0, noBico = null, pedido = 0, pedidos = 0;
   const ancora = { x: 0, z: 0 };
+  function encheu(v) {
+    v.turbo = TANQUE.DURA_S;
+    avisar('Tanque cheio: motor mais forte por 1 min', 2200);
+    if (deps.som) deps.som();
+  }
+  function resposta(n, v, r) {
+    if (r && r.ok) { if (noBico === v) { pedido = 0; cheio = -1; } if (state.driving && Car.atual === v) encheu(v); return; }
+    if (n !== pedido || noBico !== v) return;    // já saiu da bomba, ou começou de novo
+    pedido = 0;
+    const motivo = r && r.motivo;
+    if (motivo === 'espera') { cheio = TANQUE.ENCHE_S - ESPERA_S; avisar(ENCHENDO, 1000); return; }
+    if (motivo === 'semResposta') { cheio = 0; avisar('Sem resposta do servidor: fique parado', TANQUE.ENCHE_S * 1000); return; }
+    cheio = -1;
+    avisar(motivo === 'longe' ? 'Encoste na bomba para abastecer' : 'A bomba não atendeu este carro', 2200);
+  }
   function abastecer(dt) {
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
     const b = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6 && bombaAoLado(bombas, v.group.position, it.tipo);
-    if (!b) { if (noBico && cheio >= 0) calar(ENCHENDO); noBico = null; cheio = 0; return; }   // saiu antes: "fique parado" não fica na tela
+    if (!b) { if (noBico && cheio >= 0) calar(ENCHENDO); noBico = null; cheio = 0; pedido = 0; return; }   // saiu antes: "fique parado" não fica na tela
     if (noBico !== v) {
       if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
-      noBico = v; cheio = 0; vidaAntes = it.vida; ancora.x = v.group.position.x; ancora.z = v.group.position.z;
+      noBico = v; cheio = 0; pedido = 0; vidaAntes = it.vida; ancora.x = v.group.position.x; ancora.z = v.group.position.z;
       avisar(ENCHENDO, TANQUE.ENCHE_S * 1000);
     }
     if (cheio < 0) return;                       // já encheu nesta parada
     const p = v.group.position;
-    if (Math.hypot(p.x - ancora.x, p.z - ancora.z) > TANQUE.FOLGA_M) { ancora.x = p.x; ancora.z = p.z; cheio = 0; avisar(ENCHENDO, TANQUE.ENCHE_S * 1000); }   // andou: recomeça
-    if (it.vida < vidaAntes) cheio = 0;          // apanhou: recomeça
+    if (Math.hypot(p.x - ancora.x, p.z - ancora.z) > TANQUE.FOLGA_M) { ancora.x = p.x; ancora.z = p.z; cheio = 0; pedido = 0; avisar(ENCHENDO, TANQUE.ENCHE_S * 1000); }   // andou: recomeça
+    if (it.vida < vidaAntes) { cheio = 0; pedido = 0; }   // apanhou: recomeça
     vidaAntes = it.vida;
-    if ((cheio += dt) < TANQUE.ENCHE_S) return;
-    cheio = -1;
-    v.turbo = TANQUE.DURA_S;
-    if (solo()) Veiculos.aplicarVida(it.id, it.vidaMax); else if (Veiculos.rede && Veiculos.rede.abastecer) Veiculos.rede.abastecer(it);
-    avisar('Tanque cheio: motor mais forte por 1 min', 2200);
-    if (deps.som) deps.som();
+    if (pedido || (cheio += dt) < TANQUE.ENCHE_S) return;
+    if (solo()) { cheio = -1; Veiculos.aplicarVida(it.id, it.vidaMax); encheu(v); return; }
+    if (!Veiculos.rede || !Veiculos.rede.abastecer) return;
+    const n = pedido = ++pedidos;
+    Veiculos.rede.abastecer(it, r => resposta(n, v, r));
   }
   /* a água do lava-rápido: gotas dos canos, só com o carro de quem joga lá dentro */
   let gotas = 0;

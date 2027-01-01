@@ -44,9 +44,9 @@ describe('A garagem', () => {
 describe('O serviço', () => {
   const monta = ({ solo = true, dx = 0, cfg = { name: 'GT', half: [1.9, 0.3, 0.9], bodyTint: 0xe0a21a } } = {}) => {
     const v = { group: { position: { x: lugar.box.x + dx, y: lugar.y + 0.9, z: lugar.box.z } }, cfg }, it = { id: 3, ref: v, inteiro: true, vida: 200, vidaMax: 900 };
-    const c = { v, it, kmh: 0, cores: [], pedidos: [], disse: [], proc: Pr.criarProcurado({}) };
+    const c = { v, it, kmh: 0, cores: [], pedidos: [], respostas: [], disse: [], proc: Pr.criarProcurado({}) };
     c.of = Of.criarOficina({ lugar, state: { driving: true }, solo: () => solo, vetor: () => ({}), quemProcura: () => c.proc, avisar: m => { c.tela = m; c.disse.push(m); }, calar: m => { if (c.tela === m) c.tela = ''; }, banner: m => c.disse.push(m.titulo),
-      Car: { atual: v, speedKmh: () => c.kmh, pintar: (_, cor) => c.cores.push(cor) }, Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: i => c.pedidos.push(i.id) } } });
+      Car: { atual: v, speedKmh: () => c.kmh, pintar: (_, cor) => c.cores.push(cor) }, Veiculos: { itens: [it], aplicarVida(id, vida) { it.vida = vida; }, rede: { abastecer: (i, responder) => { c.pedidos.push(i.id); c.respostas.push(responder); } } } });
     c.passa = s => { for (let t = 0; t < s; t += 1 / 60) { c.proc.update(1 / 60); c.of.update(1 / 60); } };
     return c;
   };
@@ -87,6 +87,25 @@ describe('O serviço', () => {
   });
   it('online só pede, uma vez por entrada, também com o carro inteiro: pintar é motivo para vir', () => {
     for (const vida of [200, 900]) { const c = monta({ solo: false }); c.it.vida = vida; c.passa(8); assert.deepEqual(c.pedidos, [3]); assert.equal(c.it.vida, vida); assert.deepEqual(c.cores, []); }
+  });
+  /* o mesmo do posto (test/posto-abastecer): recusado calado, a tela dizia "Carro consertado e pintado" e a vida não
+     voltava (medido na partida online, com a rede voltando de uma queda). O servidor responde a quem pediu */
+  it('online, "consertado" só com o sim do servidor; "espera" pede de novo, o resto diz por que não consertou', () => {
+    const c = monta({ solo: false });
+    c.passa(3.5);
+    assert.deepEqual(c.pedidos, [3]); assert.ok(!c.disse.some(m => /consertado/.test(m)), 'disse que consertou antes da resposta'); assert.match(c.tela, /fique parado/);
+    c.respostas[0]({ ok: false, motivo: 'espera' });
+    assert.match(c.tela, /fique parado/); c.passa(0.4); assert.equal(c.pedidos.length, 1, 'pediu de novo antes da hora');
+    c.passa(0.2); assert.equal(c.pedidos.length, 2, 'não pediu de novo');
+    c.respostas[1]({ ok: true }); assert.match(c.tela, /consertado/);
+    c.passa(5); assert.equal(c.pedidos.length, 2, 'pediu de novo depois de consertado');
+    for (const [r, tela] of [[{ ok: false, motivo: 'longe' }, /fundo da garagem/], [{ ok: false }, /não atendeu/]]) {
+      const d = monta({ solo: false }); d.passa(3.5); d.respostas[0](r);
+      assert.match(d.tela, tela); assert.ok(!d.disse.some(m => /consertado/.test(m)), `${JSON.stringify(r)}: disse que consertou`);
+      d.passa(5); assert.equal(d.pedidos.length, 1, `${JSON.stringify(r)}: insistiu`);
+    }
+    const e = monta({ solo: false }); e.passa(3.5); e.respostas[0]({ ok: false, motivo: 'semResposta' });
+    e.passa(0.1); assert.match(e.tela, /Sem resposta/); e.passa(2.4); assert.equal(e.pedidos.length, 1); e.passa(1); assert.equal(e.pedidos.length, 2, 'sem resposta, não pediu de novo');
   });
   it('a cor pela conta do servidor é a mesma de quem pinta uma vez depois da outra', () => {
     for (const f of [0xe0a21a, 0x2a6de8, undefined]) {
@@ -146,5 +165,11 @@ describe('Na partida online', () => {
     assert.ok(r.online); assert.equal(r.meio, Of.tintaDe(undefined, 2), 'quem entrou no meio vê a cor velha');
     assert.equal(r.antes, 0xe0a21a); assert.equal(r.uma, Of.tintaDe(0xe0a21a, 1)); assert.equal(r.tiro, r.uma); assert.equal(r.duas, Of.tintaDe(0xe0a21a, 2)); assert.notEqual(r.uma, r.duas);
     assert.deepEqual(h.pageErrors, []);
+  });
+  /* a bomba e a garagem só dizem que serviram com o sim do servidor: o pedido tem de voltar com a resposta dele
+     (br-game.js `rede.abastecer`). Fora da partida ele recusa */
+  it('o pedido da bomba e da garagem vai ao servidor de verdade e volta com a resposta dele', async () => {
+    const r = await h.play(() => new Promise(ok => { const V = window.__game.Veiculos; V.rede.abastecer(V.porId(6), ok); }));
+    assert.deepEqual(r, { ok: false });
   });
 });

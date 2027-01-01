@@ -411,7 +411,11 @@
       pendVei.clear();
     }
     VEI.rede = {
-      abastecer(item) { socket.emit('abastecer', { v: item.id }); },
+      /* a bomba do posto e a garagem da oficina: o servidor responde a quem pediu ({ ok, motivo }); sem
+         resposta em 3 s (a rede caiu), `semResposta` */
+      abastecer(item, responder = () => {}) {
+        socket.timeout(3000).emit('abastecer', { v: item.id }, (err, r) => responder(err ? { ok: false, motivo: 'semResposta' } : r && typeof r === 'object' ? r : { ok: false }));
+      },
       /* `arma`: o código que a bala carrega (projétil, que pode chegar depois
          da troca de arma) ou o objeto da arma (hitscan, a da mão agora) */
       bala(item, dano, arma) {

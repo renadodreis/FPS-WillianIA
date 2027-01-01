@@ -1992,19 +1992,24 @@ io.on('connection', socket => {
   });
 
   /* abastecer ao volante (VV.TANQUE): só o motorista, ao lado da bomba, parado há
-     tempo bastante e sem apanhar. É o servidor que devolve a vida */
-  socket.on('abastecer', d => {
+     tempo bastante e sem apanhar. É o servidor que devolve a vida, e ele RESPONDE a quem pediu
+     (js/posto.js, js/oficina.js): recusado calado, o cliente dizia "Tanque cheio" e a vida não
+     voltava. `espera`: ainda não conta como parado (a pose dele não chegou há pouco: a rede
+     voltando de uma queda manda o pedido antes dela); `longe`: não está ao lado de bomba */
+  socket.on('abastecer', (d, cb) => {
+    const responder = typeof cb === 'function' ? cb : () => {};
     const p = players.get(socket.id);
-    if (!p || !d || !VV || match.phase !== 'PLAYING' || !p.alive || !match.veiculos) return;
+    if (!p || !d || !VV || match.phase !== 'PLAYING' || !p.alive || !match.veiculos) return responder({ ok: false });
     const veh = Number.isInteger(d.v) ? veiculoPorId(d.v) : null, mundo = mundoDaSemente(match.seed), now = Date.now();
-    if (!veh || !mundo || veh.estado !== 'inteiro' || match.carOwners[d.v] !== socket.id || !veh.parado) return;
-    if (now - veh.parado.t < VV.TANQUE.CONFERE_S * 1000 || now - (veh.poseT || 0) > 1000) return;
+    if (!veh || !mundo || veh.estado !== 'inteiro' || match.carOwners[d.v] !== socket.id) return responder({ ok: false });
+    if (!veh.parado || now - veh.parado.t < VV.TANQUE.CONFERE_S * 1000 || now - (veh.poseT || 0) > 1000) return responder({ ok: false, motivo: 'espera' });
     const onde = VV.bombaAoLado(mundo.bombas, veh, veh.tipo);
-    if (!onde) return;
+    if (!onde) return responder({ ok: false, motivo: 'longe' });
     if (onde.pinta) veh.tinta++;
     veh.parado.t = now;
     veh.vida = veh.vidaMax;
     io.emit('vehicleHp', { v: veh.id, vida: veh.vida, tinta: veh.tinta });
+    responder({ ok: true });
   });
 
   /* explosivo em veículo: o mesmo modelo do explosionHit (origem = ponto de
