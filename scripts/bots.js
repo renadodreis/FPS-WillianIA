@@ -714,6 +714,7 @@ function createBotPaths({ terrain, solids, obstacles, morro }, { Queda, Rota, Pa
     const casas = [fim];
     for (let k = fim; achou && k !== ini;) { const [a, b] = VIZ[veio[k]]; k -= b * N + a; casas.push(k); }
     const pts = achou ? quinas(casas.reverse(), pelo) : null;
+    if (pts && ini !== em(a.x, a.z)) pts.unshift(ponto(ini));      // rente a um muro, primeiro até a casa livre: direto à quina seguinte ele raspava na barraca para sempre
     for (let i = 0; i < mexidas.length; i += 2) casa[mexidas[i]] = mexidas[i + 1];
     return pts;
   }

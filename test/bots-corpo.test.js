@@ -228,6 +228,20 @@ describe('Bots com corpo', () => {
     assert.ok(falhas.length <= casos * 0.002, `${falhas.length} de ${casos} presos: ${falhas.slice(0, 6).join('; ')}`);
   });
 
+  /* rente a um muro a casa dele é tapada, e o caminho nasce na vizinha: sem passar por ela ele raspava na barraca, a 1 m do muro, para sempre */
+  it('no beco entre a barraca e o muro do acampamento, e entre os pneus e a loja do posto: sai para qualquer lado', () => {
+    const rng = mulberry32(5), presos = []; let casos = 0;
+    for (const [x0, x1, px, z0, z1] of [[-12.9, -12.75, 0.05, 334.6, 337.6], [155.2, 157.6, 0.3, 451.2, 455]]) for (let x = x0; x < x1; x += px) for (let z = z0; z < z1; z += 0.6) {      // no beco ele só cabe em 20 cm
+      const y = T.groundAt(x, z, T.heightAt(x, z) + 1); if (!cabeEm(x, y, z)) continue;
+      for (const g of [0.7, 3.9]) {
+        const w = mundo(1, rng), [b] = w.bots, para = [x + Math.cos(g) * 60, z + Math.sin(g) * 60]; Object.assign(b, { phase: 'PLAY', x, y, z }); casos++; let saiu = false;
+        for (let k = 0; k < 400 && !saiu; k++) { b.wp = para; Bots.tickBots(w, k * TQ, rng); saiu = Math.hypot(b.x - x, b.z - z) > 12; }
+        if (!saiu) presos.push([x, z, g].map(v => v.toFixed(1)).join(' '));
+      }
+    }
+    assert.ok(casos > 30, `só ${casos}`); assert.deepEqual(presos, [], `de ${casos}`);
+  });
+
   it('carro atravessado no caminho: dá a volta, sem passar por dentro da lataria', () => {
     const rng = mulberry32(13), planta = { buggy: [1.73, 0.73], esportivo: [1.82, 0.74], caminhao: [2.54, 1.03] }, falhas = [], C = T.CITY; let casos = 0;
     for (let i = 0; i < 400 && casos < 30; i++) {
