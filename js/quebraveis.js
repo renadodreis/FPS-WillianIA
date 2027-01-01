@@ -51,7 +51,7 @@ export const TIPOS = Object.freeze({
 export const CAUSA = Object.freeze({ bala: 1, faca: 1, corpo: 2, carro: 3, foguete: 3, explosao: 3 });
 export const RESERVA = 640;            // instâncias (cacos, peças soltas e trincas), fixo
 const CORPOS = 300, FILHOS = 5, LUGARES_EV = 64, CAIXAS_EV = 64, RAIO_EV = 3.5;
-const G = 9.8, DORME_V2 = 0.03, DORME_S = 0.3;
+const G = 9.8, DORME_V2 = 0.03, DORME_S = 0.3, PISO_M = 0.25;
 const ALCANCE_EXPLOSAO = { GRANADA: 6.5, BAZUCA: 7.5 };
 const COR_VIDRO = 0xb9d7df, COR_ESPELHO = 0xcfe2e8, COR_TRINCA = 0xeaf4f6, TELA_MORTA = 0x0e1114;
 
@@ -220,6 +220,7 @@ export function criarQuebraveis(deps) {
   /* ---------- os corpos (cada caco é um; a lata e a cadeira também) ---------- */
   const P = new Float32Array(CORPOS * 3), V = new Float32Array(CORPOS * 3), Q = new Float32Array(CORPOS * 4), W = new Float32Array(CORPOS * 3), H = new Float32Array(CORPOS * 3);
   const QUIQUE = new Float32Array(CORPOS), PARADO = new Float32Array(CORPOS), NASCEU = new Float64Array(CORPOS);
+  const CHAO = new Float32Array(CORPOS), CHAO_X = new Float32Array(CORPOS), CHAO_Z = new Float32Array(CORPOS);   // o piso debaixo de cada corpo, e onde foi perguntado
   const ESTADO = new Uint8Array(CORPOS);          // 0 livre, 1 acordado, 2 dormindo
   const EV = new Int16Array(CORPOS), LUG = new Int16Array(CORPOS), NF = new Uint8Array(CORPOS), FILHO = new Int16Array(CORPOS * FILHOS);
   const OFF = new Float32Array(RESERVA * 3), ESC = new Float32Array(RESERVA * 3);     // por vaga: onde fica no corpo, e o tamanho
@@ -228,7 +229,7 @@ export function criarQuebraveis(deps) {
   const lugarDe = new Map(lugares.map((L, i) => [L, i]));
 
   /* ---------- os lugares do golpe: as caixas de parede em volta, uma vez por quebra ---------- */
-  const EVX = new Float32Array(LUGARES_EV * CAIXAS_EV * 6), EVN = new Uint8Array(LUGARES_EV), EVREF = new Uint16Array(LUGARES_EV), EVCHAO = new Float32Array(LUGARES_EV), EVC = new Float32Array(LUGARES_EV * 2);
+  const EVX = new Float32Array(LUGARES_EV * CAIXAS_EV * 6), EVN = new Uint8Array(LUGARES_EV), EVREF = new Uint16Array(LUGARES_EV), EVC = new Float32Array(LUGARES_EV * 2);
   const emVolta = deps.Structures && deps.Structures.paredesEmVolta;
   let evBase = 0, evN = 0, evY = 0;
   function juntar(w) {
@@ -242,7 +243,7 @@ export function criarQuebraveis(deps) {
     for (let i = 0; i < LUGARES_EV; i++) if (!EVREF[i]) { e = i; break; }
     if (e < 0) {
       /* todas as regiões em uso (seis granadas são dezenas de golpes acordados ao mesmo tempo): divide a mais perto.
-         Sem região o caco não tem chão, e caía pelo piso até sumir 200 m abaixo */
+         Sem região o caco não tem parede nem móvel */
       let d = Infinity;
       for (let i = 0; i < LUGARES_EV; i++) { const di = Math.abs(EVC[i * 2] - x) + Math.abs(EVC[i * 2 + 1] - z); if (di < d) { d = di; e = i; } }
       return e;
@@ -256,8 +257,6 @@ export function criarQuebraveis(deps) {
     if (emVolta) emVolta(x - R, x + R, z - R, z + R, juntar);
     if (L) for (const w of L.paredes) if ((!emVolta || w.noCollide) && !(w.x1 < x - R || w.x0 > x + R || w.z1 < z - R || w.z0 > z + R)) juntar(w);
     EVN[e] = evN;
-    const g = deps.groundAt ? deps.groundAt(x, z, y) : 0;
-    EVCHAO[e] = Number.isFinite(g) && g <= y + 0.05 ? g : y - 30;
     return e;
   }
 
@@ -270,7 +269,7 @@ export function criarQuebraveis(deps) {
       if (c < 0) return -1;
       soltarCorpo(c);
     }
-    ESTADO[c] = 1; NF[c] = 0; EV[c] = ev; LUG[c] = L ? lugarDe.get(L) : -1; PARADO[c] = 0; NASCEU[c] = relogio;
+    ESTADO[c] = 1; NF[c] = 0; EV[c] = ev; LUG[c] = L ? lugarDe.get(L) : -1; PARADO[c] = 0; NASCEU[c] = relogio; CHAO_X[c] = NaN;
     if (ev >= 0) EVREF[ev]++;
     if (L) L.cacos++;
     acordados[nAcordados++] = c;
@@ -325,8 +324,17 @@ export function criarQuebraveis(deps) {
      do mundo que o envolve (o apoio dele em cada eixo, pela rotação): empurra pelo eixo de menor entrada,
      devolve parte da velocidade e freia o resto. Apoiado e devagar, gira para a face mais perto do apoio
      (a lata deita, o caco fica chato no chão, a cadeira cai de costas), e dorme. */
+  /* O PISO É DE CADA CORPO, não do golpe: um plano só, na altura do balcão em que a garrafa estava, segurava no ar o
+     que caía da borda (43 de 300 cacos a 1 m do chão). Pergunta de novo a cada PISO_M andado, e ao encostar: dali
+     para o lado o piso pode ser outro. O groundAt aceita piso até 0,65 acima de `y`; aqui, só até 5 cm */
+  function medirPiso(c, y) {
+    const x = P[c * 3], z = P[c * 3 + 2], g = deps.groundAt ? deps.groundAt(x, z, y - 0.6) : 0;
+    CHAO[c] = Number.isFinite(g) ? g : y - 30; CHAO_X[c] = x; CHAO_Z[c] = z;
+  }
+  const andou = (c, m) => !(Math.abs(P[c * 3] - CHAO_X[c]) + Math.abs(P[c * 3 + 2] - CHAO_Z[c]) <= m);   // NaN (acabou de nascer) também
   function passo(c, dt) {
     const i3 = c * 3, i4 = c * 4;
+    if (andou(c, PISO_M)) medirPiso(c, P[i3 + 1]);
     V[i3 + 1] -= G * dt;
     P[i3] += V[i3] * dt; P[i3 + 1] += V[i3 + 1] * dt; P[i3 + 2] += V[i3 + 2] * dt;
     // rotação: q += ½·dt·(ω ⊗ q)
@@ -361,9 +369,13 @@ export function criarQuebraveis(deps) {
       const L = LUG[c] >= 0 ? lugares[LUG[c]] : null, novo = novoLugarDeGolpe(L, P[i3], P[i3 + 1], P[i3 + 2]);
       if (novo >= 0) { EVREF[ev]--; EVREF[novo]++; EV[c] = novo; }
     }
+    if (P[i3 + 1] - ay < CHAO[c]) {
+      if (andou(c, 0.02)) medirPiso(c, Math.max(P[i3 + 1], CHAO[c]));
+      if (P[i3 + 1] - ay < CHAO[c]) bater(1, 1, CHAO[c] - (P[i3 + 1] - ay));
+    }
+    let beiraX = 0, beiraZ = 0, firme = false;
     if (EV[c] >= 0) {
-      const ev = EV[c], chao = EVCHAO[ev];
-      if (P[i3 + 1] - ay < chao) bater(1, 1, chao - (P[i3 + 1] - ay));
+      const ev = EV[c];
       const base = ev * CAIXAS_EV * 6;
       for (let b = 0, fim = EVN[ev]; b < fim; b++) {
         const k = base + b * 6;
@@ -381,8 +393,18 @@ export function criarQuebraveis(deps) {
         if (pz0 < m) { m = pz0; eixo = 2; s = -1; }
         if (pz1 < m) { m = pz1; eixo = 2; s = 1; }
         bater(eixo, s, eixo === 1 && s > 0 ? py1 : m);
+        if (eixo === 1 && s > 0) {   // em cima da caixa: com o centro para fora da borda dela, ou apoiado de verdade?
+          const bx = Math.max(0, P[i3] - EVX[k + 1]) - Math.max(0, EVX[k] - P[i3]), bz = Math.max(0, P[i3 + 2] - EVX[k + 5]) - Math.max(0, EVX[k + 4] - P[i3 + 2]);
+          if (bx || bz) { beiraX += bx; beiraZ += bz; } else firme = true;
+        }
       }
-    } else if (P[i3 + 1] < -200) { soltarCorpo(c); return; }
+    }
+    /* na beira do balcão ou do peitoril, com o peso para fora, escorrega e cai (num vão entre duas caixas as duas
+       bordas se anulam, e ele fica) */
+    const beira = Math.hypot(beiraX, beiraZ);
+    if (!firme && beira > 1e-3 && P[i3 + 1] - ay > CHAO[c] + 0.08) {
+      const v = 0.7 / beira; V[i3] = beiraX * v; V[i3 + 2] = beiraZ * v; PARADO[c] = 0; apoio = -1;
+    }
     if (apoio === 1) {
       // só o apoio de BAIXO assenta: encostado de lado, o caco girava para a parede num passo e para o chão no
       // seguinte, e não dormia (29 cacos acordados 5 s depois de seis granadas na barbearia)
@@ -760,7 +782,7 @@ export function criarQuebraveis(deps) {
   function limparLugar(L) {
     const i = lugarDe.get(L);
     for (let c = 0; c < CORPOS; c++) if (ESTADO[c] && LUG[c] === i) soltarCorpo(c);
-    for (const o of L.objs) if (o.estado === 1) { tirarTrincas(o); o.estado = 0; }
+    for (const o of L.objs) if (o.estado === 1) { tirarTrincas(o); o.estado = 0; } else tirarTrincas(o);   // a teia da TV apagada também: ela ficava no ar, e presa na reserva
   }
   const _s = new THREE.Vector3();
   function subir() {

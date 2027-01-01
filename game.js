@@ -6522,7 +6522,7 @@ noSeed(() => {
   const sono = Object.assign(document.createElement('div'), { id: 'sono' }); $('vignette').after(sono);
   Camas = criarCamas({ camas: paradasDe(Estrada, heightAt).lugares.flatMap(l => l.camas || []), Env, player, state, combate: diretorDe(player), tiro: lastShotInfo, avisar, solo: () => !window.__BR_active && !window.__MP_active,
     cortina: k => { sono.style.opacity = k; }, piscar: s => { if (XR.presenting) XR.conforto.piscar(s / 0.08); } });
-  Veiculos.aoExplodir = (p, raio, max, kind) => { Posto.explosao(p, raio, max, kind); Quebra.explosao(p, kind); };
+  Veiculos.aoExplodir = (p, raio, max, kind) => { Posto.explosao(p, raio, max, kind); if (kind !== 'GRANADA' && kind !== 'BAZUCA') Quebra.explosao(p, kind); };   // as do jogador já passaram por Grenades
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),

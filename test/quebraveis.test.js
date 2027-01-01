@@ -62,11 +62,17 @@ function instalar() {
   /* os cacos que existem: centro de cada instância */
   /* caco com o centro dentro de uma parede (1 cm para dentro de cada face): a lista que segura o corpo e a bala */
   const naParede = cs => cs.filter(c => G.Structures.walls.some(w => w.x0 !== undefined && c[0] > w.x0 + 0.01 && c[0] < w.x1 - 0.01 && c[1] > w.y0 + 0.01 && c[1] < w.y1 - 0.01 && c[2] > w.z0 + 0.01 && c[2] < w.z1 - 0.01)).length;
+  /* caco parado NO AR: o apoio dele é o piso que o corpo pisa ou o topo de uma parede ou móvel debaixo do centro (2 cm de folga na borda) */
+  const noAr = () => Q.corpos().filter(c => {
+    const [x, y, z] = c.p; let g = MP.groundAt(x, z, y - 0.6);
+    for (const w of G.Structures.walls) if (w.x0 !== undefined && w.y1 > g && w.y1 <= y + 0.05 && x > w.x0 - 0.02 && x < w.x1 + 0.02 && z > w.z0 - 0.02 && z < w.z1 + 0.02) g = w.y1;
+    return y - Math.max(...c.h) - g > 0.15;
+  }).length;
   const cacos = () => { const m = Q.malha, a = m.instanceMatrix.array, out = []; for (let i = 0; i < m.count; i++) { const k = i * 16; if (a[k] || a[k + 1] || a[k + 2]) out.push([a[k + 12], a[k + 13], a[k + 14]]); } return out; };
   /* o recheio de cada lugar é um LOD: só o DESENHO diz o que está à vista, e o que não está não quebra. Depois de
      mudar de lugar, dois quadros de verdade (o tique do teste não desenha) */
   const ver = () => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
-  window.__qb = { lugar, ficar, tick, atirar, sumiu, copia, noGrafo, cacos, naParede, ver, alvo: null };
+  window.__qb = { lugar, ficar, tick, atirar, sumiu, copia, noGrafo, cacos, naParede, noAr, ver, alvo: null };
 }
 
 describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {
@@ -168,6 +174,70 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
     assert.ok(r.ok, 'cenário: nenhum lugar de onde se vê a vitrine');
     assert.notEqual(r.explodiu, null, `${r.arma}: o foguete não explodiu`);
     assert.equal(r.explodiu, 2, 'o foguete atravessou a vitrine inteira e só a explosão a derrubou');
+  });
+
+  /* o piso do golpe era um plano só, na altura do balcão ou do peitoril: 43 de 300 cacos ficavam no ar, a 1 m do chão */
+  it('o caco que cai do balcão ou do peitoril vai até o chão', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb, out = {};
+      Q.recomecar();
+      const parar = () => { for (let t = 0; t < 900 && Q.estado().acordados; t++) window.QA.tick(1); return { n: Q.corpos().length, noAr: q.noAr(), acordados: Q.estado().acordados, baixo: 0 }; };
+      const L = q.lugar('bar'), o = L.objs.filter(b => b.tipo === 'garrafa' && b.estado === 0 && MP.groundAt(b.cx, b.cz, b.cy) > L.y0 + 0.6).sort((a, b) => Math.hypot(a.cx - (L.x0 + L.x1) / 2, a.cz - (L.z0 + L.z1) / 2) - Math.hypot(b.cx - (L.x0 + L.x1) / 2, b.cz - (L.z0 + L.z1) / 2))[0];
+      if (!o) return { semBalcao: 1 };
+      q.ficar(o, 2.5); await q.ver();
+      G.Grenades.explode(new T.Vector3(o.cx, o.y0 + 0.05, o.cz), 'GRANADA'); out.balcao = parar(); out.balcao.baixo = Q.corpos().filter(c => c.p[1] < o.y0 - 0.5).length;
+      Q.recomecar();
+      const J = Q.lugares.flatMap(l => l.objs).find(b => b.tipo === 'janela' && !['bar', 'barbearia', 'mercadinho', 'farmacia'].includes(b.lugar.nome)), K = J.lugar, f = J.faixas[0].p;
+      const dx = f.w < f.d ? Math.sign(J.cx - (K.x0 + K.x1) / 2) : 0, dz = f.w < f.d ? 0 : Math.sign(J.cz - (K.z0 + K.z1) / 2);
+      q.ficar(J, 2, [-dx, -dz]); await q.ver(); q.atirar(); q.tick(20); q.atirar();
+      out.janela = parar(); out.janela.baixo = Q.corpos().filter(c => c.p[1] < J.y0 - 0.3).length; out.estado = J.estado;
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(!r.semBalcao && r.estado === 2, `cenário: ${JSON.stringify(r)}`);
+    for (const k of ['balcao', 'janela']) {
+      assert.ok(r[k].n > 20 && r[k].baixo > 5 && !r[k].acordados, `${k}, cenário: ${JSON.stringify(r[k])}`);
+      assert.ok(r[k].noAr <= r[k].n * 0.02, `${k}: ${r[k].noAr} de ${r[k].n} cacos parados no ar`);
+    }
+  });
+
+  it('o tiro que para na parede não quebra a garrafa do outro lado', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb, P = MP.player;
+      Q.recomecar(); let tiros = 0, quebrou = 0;
+      for (const o of q.lugar('bar').objs.filter(b => b.tipo === 'garrafa')) for (let i = 0; i < 12 && tiros < 6; i++) {
+        const a = i * Math.PI / 6, x = o.cx + Math.cos(a) * 9, z = o.cz + Math.sin(a) * 9, g = MP.groundAt(x, z, o.cy);
+        const olho = new T.Vector3(x, g + 1.62, z), d = new T.Vector3(o.cx, o.cy, o.cz).sub(olho), len = d.length(); d.normalize();
+        if (Math.abs(g - o.cy) > 2.5 || MP.rayBlockedAt(olho, d, len) > len - 0.4) continue;
+        P.pos.set(x, g, z); P.vel.set(0, 0, 0); P.onGround = true; window.__qb.alvo = [o.cx, o.cy, o.cz];
+        G.mouse.aiming = true; await q.ver(); q.tick(40); const mag = G.gun.mag = G.gun.magSize; q.atirar(); G.mouse.aiming = false;
+        if (G.gun.mag < mag) { tiros++; if (o.estado) quebrou++; }
+        break;
+      }
+      return { tiros, quebrou };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.tiros >= 4, `cenário: só ${r.tiros} tiros contra a parede`);
+    assert.equal(r.quebrou, 0, `${r.quebrou} de ${r.tiros} garrafas quebraram atrás da parede`);
+  });
+
+  it('longe da TV quebrada, a teia dela sai da cena e da reserva; uma granada varre os lugares uma vez', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, Q = G.Quebra, q = window.__qb, P = MP.player;
+      Q.recomecar(); let o = null, visto = false;
+      for (const b of Q.lugares.flatMap(l => l.objs).filter(b => b.tipo === 'tv')) for (const d of [2, 2.6, 3.4, 1.4]) if (!visto && q.ficar(b, d)) { visto = true; o = b; }
+      if (!visto) return { semTv: 1 };
+      await q.ver(); G.mouse.aiming = true; q.tick(40); q.atirar(); G.mouse.aiming = false; q.tick(60);
+      const perto = Q.estado().vagas, estado = o.estado;
+      P.pos.set(o.cx + 500, MP.groundAt(o.cx + 500, o.cz, 999), o.cz); window.__qb.alvo = null; window.QA.tick(2); MP.camera.position.set(P.pos.x, P.pos.y + 1.62, P.pos.z); await q.ver(); window.QA.tick(60); await q.ver(); window.QA.tick(60);
+      const longe = Q.estado().vagas, ex = Q.explosao; let varreu = 0; Q.explosao = function (...a) { varreu++; return ex.apply(this, a); };
+      G.Grenades.explode(P.pos.clone().setY(P.pos.y + 5), 'GRANADA'); Q.explosao = ex;
+      return { estado, perto, longe, varreu };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.estado === 2 && r.perto > 5, `cenário: ${JSON.stringify(r)}`);
+    assert.equal(r.longe, 0, 'a teia da TV ficou no ar, e presa na reserva');
+    assert.equal(r.varreu, 1, 'a mesma granada varreu os lugares mais de uma vez');
   });
 
   it('granada: a cadeira voa, tomba e para no chão; seis granadas por sala não passam da reserva nem deixam caco na parede', async () => {
