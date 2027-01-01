@@ -16,7 +16,7 @@
    chuva, 11 e 10. Sem as lanternas (`o.visible` sempre falso), 11 e 0, e 1 e 0: vermelho. O bloqueio e o comboio já
    se distinguiam no monitor pela silhueta dos caminhões contra o céu (139/37 e 67/40 com elas; ficam verdes sem elas):
    guardam o quadro, e o celular é onde elas fizeram diferença (ver o commit). As lanternas postas na cena só
-   quando o evento acende: `lanternasDoEvento` compilado com o evento na tela, vermelho. Acesas ao meio-dia: vermelho.
+   quando o evento acende: `lanternas` compilado com o evento na tela, vermelho. Acesas ao meio-dia: vermelho.
    Porta do sistema (port: 0).
    ================================================================ */
 'use strict';

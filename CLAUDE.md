@@ -512,6 +512,9 @@ escrita pelo validador — quem constrói não edita).
 - **O facho só clareia o CHÃO: de noite, o que está NA pista precisa de luz própria** (`LANTERNA`, js/eventosdesenho.js: ponto com
   piso em pixel, como os olhos de gato). O caminhão da fuga, escuro e sem nada aceso atrás, se distinguia a 28–55 m (de dia, 120);
   lanterna de 10 cm é menos de um pixel a 100 m. Coisa nova que para na pista acende lá, e se mede na TELA (`test/eventos-noite`).
+- **Carro aceso se vê de longe por um PONTO, não pelo disco** (`criarLanternas`, js/lanternas.js): o disco na lataria tem 10 cm, e a
+  60 m sumia. Tamanho em pixel com piso, só do lado para onde a luz aponta, um comando para a frota toda. Ele sai da lataria por um
+  recuo em METROS na fundura: fixo, atravessava morro e casa. Luz nova de coisa que se mexe na pista entra por ele (`test/carros-noite`).
 - **Quem se mexe pergunta à lâmpada no vértice** (`comLampadas`, mesmo arquivo): carro, gente, arma e manga, com a
   mesma conta. Material novo de coisa que se mexe chama isso no fim do `onBeforeCompile` (ou `receberLampadas`, se é
   de fábrica: a marca o mantém no lote do headset). Até 6 lâmpadas por parada. `replace` de shader que não acha a

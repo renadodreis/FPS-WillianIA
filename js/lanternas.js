@@ -1,0 +1,73 @@
+/* ================================================================
+   LANTERNAS ACESAS, DE NOITE, VISTAS DE LONGE: as dos eventos da pista (js/eventosdesenho.js) e as de todo carro
+   aceso (`farol`, js/car.js).
+   DE NOITE O CAMINHÃO NÃO SE VIA. Lataria verde-oliva escura na pista escura, e nada aceso atrás:
+   o facho do farol (js/facho.js) só clareia o chão, e quem perseguia a carga em fuga via o caminhão
+   a 28–55 m (de dia, a 120). A lanterna desenhada tem 10 cm: a 100 m, menos de um pixel. Então cada
+   lanterna é um PONTO, como os olhos de gato da pista (js/estradadesenho.js): tamanho em pixel com
+   piso, só do lado para onde ela aponta, e some com a névoa e com o dia. Sem luz do three, um
+   comando só, e nenhum quando nada está aceso. A luz do cavalete pisca como a de obra ("55 to 75
+   flashes per minute", MUTCD 2009, 6F.83); apagada, fica com APAGADA da força, e um quadro qualquer não a
+   perde (o piso é escolha nossa, sem lastro). TAM: m de lanterna na conta do pixel; MIN e MAX: pixels; FOLGA: m.
+   O carro do trânsito tinha o mesmo defeito: de noite, a 60 m, só a lataria; o caminhão visto de trás a 160 m, 2 pixels
+   (de dia, 27). O disco aceso na lataria (js/car.js) é a luz de perto; o ponto, a de longe.
+   ================================================================ */
+import * as THREE from 'three';
+
+export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, N: 16, FOLGA: 2,
+  TRAS: [1.6, 0.11, 0.05], FRENTE: [1.1, 0.99, 0.77], OBRA: [1.5, 0.82, 0.12], SETA: [1.6, 0.62, 0.05] });
+const ATRIBUTOS = ['position', 'color', 'aRumo'], NEVOA = 425;
+/* `folga`: m que a luz pode estar atrás de algo e ainda aparecer */
+export function criarLanternas({ nome, N = LANTERNA.N, folga = LANTERNA.FOLGA }) {
+  const geo = new THREE.BufferGeometry();
+  for (const nome of ATRIBUTOS) geo.setAttribute(nome, new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.ShaderMaterial({
+    name: 'lanternas', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uNoite: { value: 0 }, uEscala: { value: 400 }, uLonge: { value: NEVOA }, uFolga: { value: folga } },
+    vertexShader: /* glsl */`
+      attribute vec3 color; attribute vec3 aRumo; varying vec3 vCor; uniform float uNoite, uEscala, uLonge, uFolga;
+      void main() {
+        vec4 v = modelViewMatrix * vec4( position, 1.0 );
+        gl_Position = projectionMatrix * v;
+        float d = - v.z;
+        /* sai da própria lataria (no evento, de trás da carga, que passa 2 m da traseira do último caminhão): a fundura é a de uFolga m mais perto do olho, na mesma reta. Um recuo fixo na fundura
+           cresce com o quadrado da distância: a 110 m valia 30 m, e a lanterna aparecia através de morro e de casa */
+        vec4 perto = projectionMatrix * vec4( v.xyz * ( 1.0 - uFolga / max( d, 1.0 ) ), 1.0 );
+        gl_Position.z = perto.z / perto.w * gl_Position.w;
+        gl_PointSize = clamp( ${LANTERNA.TAM.toFixed(3)} * uEscala / max( d, 1.0 ), ${LANTERNA.MIN.toFixed(1)}, ${LANTERNA.MAX.toFixed(1)} );
+        vec3 ao = normalize( cameraPosition - ( modelMatrix * vec4( position, 1.0 ) ).xyz );
+        float lado = dot( aRumo, aRumo ) < 0.25 ? 1.0 : smoothstep( -0.05, 0.3, dot( ao, aRumo ) );
+        vCor = color * uNoite * lado * ( 1.0 - smoothstep( 0.72 * uLonge, uLonge, d ) ) * smoothstep( 0.5, 3.0, d );
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vCor;
+      void main() {
+        float r = length( gl_PointCoord - 0.5 ) * 2.0;
+        gl_FragColor = vec4( vCor * ( 1.0 - smoothstep( 0.3, 1.0, r ) ), 1.0 );
+        #include <colorspace_fragment>
+      }`,
+  });
+  const o = new THREE.Points(geo, mat);
+  o.name = nome; o.frustumCulled = false; o.renderOrder = 2; o.visible = false;
+  /* o tamanho em pixel sai da vista que desenha (no headset, cada olho) */
+  const _vp = new THREE.Vector4();
+  o.onBeforeRender = (r, sc, cam) => { r.getCurrentViewport(_vp); mat.uniforms.uEscala.value = _vp.w * 0.5 * cam.projectionMatrix.elements[5]; if (sc.fog) mat.uniforms.uLonge.value = sc.fog.far; };
+  let n = 0;
+  const P = geo.attributes.position.array, C = geo.attributes.color.array, D = geo.attributes.aRumo.array;
+  return {
+    o,
+    comecar() { n = 0; },
+    /* uma lanterna em `p`, da cor `cor` vezes `k`, virada para (rx, ry, rz) (zero: para todo lado) */
+    por(p, cor, k, rx = 0, ry = 0, rz = 0) {
+      if (n >= N) return;
+      const i = n++ * 3;
+      P[i] = p.x; P[i + 1] = p.y; P[i + 2] = p.z; C[i] = cor[0] * k; C[i + 1] = cor[1] * k; C[i + 2] = cor[2] * k; D[i] = rx; D[i + 1] = ry; D[i + 2] = rz;
+    },
+    fechar(noite) {
+      o.visible = n > 0 && noite > 0.02;
+      geo.setDrawRange(0, n); mat.uniforms.uNoite.value = noite;
+      if (o.visible) for (const k of ATRIBUTOS) { geo.attributes[k].needsUpdate = true; geo.attributes[k].clearUpdateRanges(); geo.attributes[k].addUpdateRange(0, n * 3); }
+    },
+  };
+}

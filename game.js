@@ -6509,7 +6509,7 @@ noSeed(() => {
     procurado: () => Procurado.nivel > 0, emMissao: () => !!Missions.noMorro, gente: () => Civis.list.concat(Patrulha.robos) });
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
-  prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]);
+  prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]); prewarm.schedule(Car.lanternas);
   Eventos.usarFormaDoAviao(EventosVista.formaDoAviao);   // a bala e o foguete param no avião desenhado
 });
 /* O DONO DO MORRO (js/chefe.js), na sala da mansão. Antes do instantâneo da partida, como

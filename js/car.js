@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { apontarFachos, LENTE } from './facho.js';
+import { criarLanternas, LANTERNA } from './lanternas.js';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
@@ -551,12 +552,31 @@ export function createCar(deps) {
     });
     return true;
   }
+  /* a luz de LONGE: um ponto por lanterna (js/lanternas.js), um comando para a frota inteira, e nenhum sem carro aceso */
+  const luzes = noSeed(() => criarLanternas({ nome: 'carros-lanternas', N: 64, folga: 0.5 }));
+  noSeed(() => scene.add(luzes.o));
+  const _lp = new THREE.Vector3(), _lf = new THREE.Vector3();
+  function acenderDeLonge(v, freia, pisca) {
+    const L = LENTE[v.cfg.name], { position: p, quaternion: q } = v.group;
+    _lf.set(1, 0, 0).applyQuaternion(q);
+    const por = (i, lado, seta, cor, k) => {
+      const [z, y, raio, x, xSeta] = L[i], s = i ? -1 : 1;
+      _lp.set((seta ? xSeta : x) + s * 0.04, seta ? y - raio - SETA.raio : y, lado * z).applyQuaternion(q).add(p);
+      luzes.por(_lp, cor, k, _lf.x * s, _lf.y * s, _lf.z * s);
+    };
+    for (let lado = -1; lado <= 1; lado += 2) {
+      if (v.aceso) por(0, lado, false, LANTERNA.FRENTE, 1);
+      if (v.aceso || freia) por(1, lado, false, LANTERNA.TRAS, freia ? 1 : 0.55);
+    }
+    if (pisca) { por(0, pisca, true, LANTERNA.SETA, 1); por(1, pisca, true, LANTERNA.SETA, 1); }
+  }
   /* `olho`: de onde se vê. O disco só tem a face de fora: de cada carro acende o
      da frente OU o de trás, e o pé do motorista, que no escuro ninguém vê, sai de
      cena no lugar dele (js/xr/xrveiculo.js): carro dos outros aceso não custa nada. */
   function farol(luz, noite, olho = null) {
     noiteK = noite;
     const aceso = state.driving && noite > 0.35 && cur.embarque === null;
+    luzes.comecar();
     for (const v of vehicles) {
       const eu = v === cur && state.driving, L = eu ? lentes(v) : v.lentes, I = v.inclina;
       if (v.piloto) v.freando = v.din.cmd.freio > 0.05 || v.din.cmd.mao;
@@ -570,7 +590,9 @@ export function createCar(deps) {
       v.aceso = eu ? aceso : !!v.outro && noite > 0.35;
       if (L.frente) L.frente.visible = v.aceso && lado >= 0;
       if (L.tras) { L.tras.visible = (freia || v.aceso) && lado <= 0; L.tras.material.emissive.setHex(freia ? 0xff2a1a : 0x7a140c); }
+      if (noite > 0.35 && v.group.visible && !v.destruido && (v.aceso || freia || pisca)) acenderDeLonge(v, freia, pisca);
     }
+    luzes.fechar(noite);
     apontarFachos(vehicles, state.driving ? cur : null, noite, olho, paredeDoFacho);
     if (!luz) return;
     if (!aceso) { if (clarao) { luz.distance = clarao.distance; luz.decay = clarao.decay; clarao = null; } return; }
@@ -900,7 +922,7 @@ export function createCar(deps) {
   }
 
   return {
-    pintar, vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
+    pintar, vehicles, nearest, update, speedKmh, ready, pisos: Pisos, rastro: Rastro, embarcar, desembarcar, farol, prepararLentes, lanternas: luzes.o, visao, get noite() { return noiteK; }, wake: v => { if (!v.destruido) wakeVehicle(v); }, remover, restaurar,
     setCur(v) {
       cur = v;
       if (!v.destruido) wakeVehicle(v);
