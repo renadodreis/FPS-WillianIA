@@ -505,6 +505,7 @@ export function createCar(deps) {
   /* SETA: só quem o trânsito guia (`v.seta`: 1 direita, -1 esquerda). Um disco na frente e um atrás, de cada
      lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora. */
   const SETA = { cor: 0xff9a14, raio: 0.065, meio: 0.36, mat: null };
+  const MOLDE_LENTE = {};   // os discos de cada MODELO: a procura na lataria é uma só, e os carros iguais dividem a malha
   let clarao = null, noiteK = 0;
   /* o facho no chão (js/facho.js) para na parede da bala: m no plano até ela. A reta segue o chão em trechos de FACHO_TRECHO,
      à altura do farol: reta única ia para cima da parede quando o relevo atrás dela subia (a oficina). Só parede, não a
@@ -544,17 +545,19 @@ export function createCar(deps) {
     };
     // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
     const luzDe = cor => new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 });
-    const acende = (pecas, mat) => {
-      if (!pecas.length) return null;
-      const m = new THREE.Mesh(mergeGeometries(pecas), mat());
+    const molde = MOLDE_LENTE[v.cfg.name] ||= {};
+    const acende = (qual, pecas, mat) => {
+      if (molde[qual] === undefined) { const p = pecas(); molde[qual] = p.length ? mergeGeometries(p) : null; }
+      if (!molde[qual]) return null;
+      const m = new THREE.Mesh(molde[qual], mat());
       pularEscondido(m).visible = false; v.group.add(m);
       return m;
     };
     const lado = (sinal, cor) => {
       const [z, y, raio] = LENTE[v.cfg.name][sinal > 0 ? 0 : 1];
-      return acende([-1, 1].flatMap(l => disco(sinal, y, l * z, raio)), () => luzDe(cor));
+      return acende(sinal, () => [-1, 1].flatMap(l => disco(sinal, y, l * z, raio)), () => luzDe(cor));
     };
-    const seta = l => acende([1, -1].flatMap((sinal, i) => { const [z, y, raio] = LENTE[v.cfg.name][i]; return disco(sinal, y - raio - SETA.raio, l * z, SETA.raio); }), () => (SETA.mat ||= luzDe(SETA.cor)));
+    const seta = l => acende(`seta${l}`, () => [1, -1].flatMap((sinal, i) => { const [z, y, raio] = LENTE[v.cfg.name][i]; return disco(sinal, y - raio - SETA.raio, l * z, SETA.raio); }), () => (SETA.mat ||= luzDe(SETA.cor)));
     if (!v.lentes) v.lentes = { frente: noSeed(() => lado(1, 0xfff2cf)), tras: undefined };
     else if (v.lentes.tras === undefined) v.lentes.tras = noSeed(() => lado(-1, 0xff2a1a));
     else v.lentes.seta = noSeed(() => [seta(-1), seta(1)]);
