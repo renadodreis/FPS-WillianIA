@@ -47,7 +47,7 @@ function abrirOficina(escala) {
    resto no primeiro `update`. Ele devolve 'malha' quando a geometria está pronta e só
    falta tinta, e 'espera' enquanto a tinta não chega do outro núcleo
    ================================================================ */
-export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false }) {
+export function desenharFavela({ scene, montada, heightAt, csmMat, celular = false, subir = null }) {
   const mat = csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 }));
   mat.name = 'favela';
   const casca = [0, 1].map(i => new Obra(`favelaCasca${i}`, mat, true)), miudo = [0, 1].map(i => new Obra(`favelaMiudo${i}`, mat, false)), fios = [], halos = [], lampadas = [];
@@ -78,7 +78,11 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     yield 'malha';
     yield* luz.pinta;
     while (oficina && oficina.falta) yield 'espera';
-    for (const [i, q] of [pilha, atlas].entries()) { q.tex.image.data = oficina && oficina.tinta ? oficina.tinta[i] : yield* q.pinta; q.tex.needsUpdate = true; }
+    for (const [i, q] of [pilha, atlas].entries()) {
+      const tinta = oficina && oficina.tinta ? oficina.tinta[i] : yield* q.pinta;
+      if (q === atlas && subir) yield* subir(q.tex, tinta);          // 16 MB: em faixas, um passo cada (js/subirtextura.js)
+      else { q.tex.image.data = tinta; q.tex.needsUpdate = true; }
+    }
     scene.add(...malhas, linhas.m, brilho.m);        // só com a tinta seca: textura vazia é casa preta
   })();
 

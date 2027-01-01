@@ -30,6 +30,7 @@ import { continuarRelevo, faixaDaBorda, criarAvisoDaBorda, AVISO_DA_BORDA, BORDA
 import * as Climate from './js/climate.js';
 import { createCover, plantaEmFatias } from './js/cover.js';
 import { aosPoucos } from './js/aospoucos.js';
+import { subirEmFaixas } from './js/subirtextura.js';
 import { createSFX } from './js/sfx.js';
 import { createStructures } from './js/structures.js';
 import { assentamento, assentarVertices, baseDoMercado } from './js/mercado.js';
@@ -1086,7 +1087,8 @@ treeHiMesh.frustumCulled = false; // a malha cobre o mapa todo; culling por inst
 treeLoMesh.frustumCulled = false;
 scene.add(treeHiMesh, treeLoMesh);
 
-const Structures = createStructures({ clamp, rand, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry, celular: __mobile, foguetesNaCaixa: FOGUETES_DA_CAIXA.solo });
+const Structures = createStructures({ clamp, rand, TAU, heightAt, slopeAt, platforms, WATER_LEVEL, CITY, scene, csmMat, paintGeometry, celular: __mobile, foguetesNaCaixa: FOGUETES_DA_CAIXA.solo,
+  subirTextura: (tex, dados) => subirEmFaixas(renderer, tex, dados) });
 
 // clareiras de grama: uma por vaga de veículo + o buggy do spawn (7.5, -6).
 // O refill (Grass.refreshAll) roda no FIM do init: fillChunk consome o rand

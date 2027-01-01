@@ -811,7 +811,7 @@ function criarEstruturas(deps, noSeed) {
   fieldRoofs.push(...climaDoCampo({ plano, pecas: mundo.pecas, paradas, heightAt }));
   /* O MORRO DO VAGALUME (js/favela.js): as paredes já vieram do dado. Aqui entram os
      pisos, as cobertas e o desenho, em malha própria (js/faveladesenho.js) */
-  const morro = montadaDe(heightAt), favela = morro && { montada: morro, desenho: desenharFavela({ scene, montada: morro, heightAt, csmMat, celular: deps.celular }) };
+  const morro = montadaDe(heightAt), favela = morro && { montada: morro, desenho: desenharFavela({ scene, montada: morro, heightAt, csmMat, celular: deps.celular, subir: deps.subirTextura }) };
   if (morro) {
     for (const p of morro.pisos) platforms.push(p);
     for (const t of morro.telhados) fieldRoofs.push({ x0: t.x0, x1: t.x1, z0: t.z0, z1: t.z1, roofY: t.y });
