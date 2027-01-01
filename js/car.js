@@ -587,7 +587,9 @@ export function createCar(deps) {
       const eu = v === cur && state.driving, L = eu ? lentes(v) : v.lentes, I = v.inclina;
       if (v.piloto) v.freando = v.din.cmd.freio > 0.05 || v.din.cmd.mao;
       else if (!v.outro) v.freando = false;
-      else if (I) v.freando = I.a < (v.freando ? -1 : -2.2);          // dos outros só se sabe que perdem velocidade
+      /* dos outros só se sabe que perdem velocidade: a aceleração CONTRA o sentido em que andam. De ré a velocidade é
+         negativa, e pela aceleração sozinha quem acelerava para trás acendia o freio, e quem freava de ré não (test/car-outros) */
+      else if (I) v.freando = I.a * Math.sign(I.vel) < (v.freando ? -1 : -2.2);
       if (!L) continue;
       const pisca = v.piloto && v.seta && performance.now() / 1000 % (SETA.meio * 2) < SETA.meio ? v.seta : 0;
       if (L.seta) for (const i of [0, 1]) if (L.seta[i]) L.seta[i].visible = pisca === (i ? 1 : -1);
