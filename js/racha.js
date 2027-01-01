@@ -113,7 +113,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
       if (fase === 'corre' && folga) D.curva *= R.SOLTA;
       D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, vel + Math.max(-9, Math.min(16, -g * 0.35))));
       /* perto do jogador ele escolhe o lado que está livre; a contramão só sem ninguém vindo */
-      if (p && g > -45 && g < 9) { const f = faixaLivre(p.lado, D.faixa); D.faixa = f < 0 && !Transito.livreEm(c, f, 110) ? Math.max(1.9, Math.min(3.6, p.lado + R.FOLGA)) : f; }
+      if (p && g > -45 && g < 9) { const f = faixaLivre(p.lado, D.faixa); D.faixa = f < 0 && !Transito.livreEm(c, f, 110, Car.atual) ? Math.max(1.9, Math.min(3.6, p.lado + R.FOLGA)) : f; }
       else if (g >= 9) D.faixa = 1.9;
       if (fase === 'chega') {
         junto = Math.abs(g) < R.LADO_A_LADO ? junto + dt : 0;

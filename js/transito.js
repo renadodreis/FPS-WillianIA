@@ -306,10 +306,11 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     rodando, ocupados, casas, posto,
     get ligado() { return ligado; }, set ligado(s) { ligado = s; if (!s) while (rodando.length) recolher(rodando[0]); },
     nascer, desafiar,
-    /* ninguém vindo nem parado na faixa `faixa` de `c`, até `ate` metros à frente (o carro do jogador não conta: ele desvia) */
-    livreEm(c, faixa, ate) {
+    /* ninguém vindo nem parado na faixa `faixa` de `c`, até `ate` metros à frente. `menos`: o carro que não conta (o racha tira o do jogador, que ele desvia).
+       Tirado sempre, quem ultrapassava ia de frente no carro que o jogador largou na outra faixa */
+    livreEm(c, faixa, ate, menos = null) {
       const q = { s: c.q.s, faixa };
-      return !Car.vehicles.some(o => o !== c.v && o !== Car.atual && !o.destruido && naFrente(E, q, c.dir, o.chassisBody.position.x, o.chassisBody.position.z, 2.2, ate) < ate)
+      return !Car.vehicles.some(o => o !== c.v && o !== menos && !o.destruido && naFrente(E, q, c.dir, o.chassisBody.position.x, o.chassisBody.position.z, 2.2, ate) < ate)
         && !comboio().some(o => o.on && naFrente(E, q, c.dir, o.position.x, o.position.z, 2.4, ate) < ate);
     },
     update(dt, t) {

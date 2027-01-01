@@ -48,8 +48,9 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
       D.por(1500, 9); const fora = G.Car.vehicles.filter((o, i) => i > 5 && i !== Q); for (const o of fora) o.modelStatus = 'fora';   // só ele sai da vaga
       const c = D.carro(); if (!c) return { nada: 1 };
       const s = 1500, dir = c.dir; por(v, s, lado, dir); if (tampa) por(u, s + dir * 25, -1.9, dir);
-      G.keys.Space = true; window.QA.tick(90); const a = D.E.pontoEm(s); D.P.pos.set(b.position.x - 2.2 * a.tz, b.position.y, b.position.z + 2.2 * a.tx); G.tryToggleCar();
-      const dentro = G.state.driving && G.Car.atual === v, de = b.position.clone(), o = { dentro, toque: 0, parado: 0, espera: 0, menor: 99, passou: false, volta: null }; D.buz = 0;
+      G.keys.Space = true; window.QA.tick(90); const a = D.E.pontoEm(s), meu = tampa === 'minha' ? u : v, k = meu.chassisBody.position; D.P.pos.set(k.x - 2.2 * a.tz, k.y, k.z + 2.2 * a.tx); G.tryToggleCar();
+      let dentro = G.state.driving && G.Car.atual === meu; if (tampa === 'minha') { window.QA.tick(5); G.tryToggleCar(); dentro &&= !G.state.driving && G.Car.atual === u; D.P.pos.set(a.x - a.tz * dir * 14, a.y + 1, a.z + a.tx * dir * 14); }   // largou o carro na outra faixa e saiu da pista
+      const de = b.position.clone(), o = { dentro, toque: 0, parado: 0, espera: 0, menor: 99, passou: false, volta: null }; D.buz = 0;
       /* os cantos da lataria de um dentro da do outro, vistos de cima */
       const canto = (p, q) => { const T = D.MP.THREE, i = q.chassisBody.quaternion.clone().inverse(), L = o.L; let m = 99; for (const x of [-1, 0, 1]) for (const z of [-1, 1]) { const r = new T.Vector3(x * L[0], 0, z * L[1]).applyQuaternion(p.chassisBody.quaternion); const e = new T.Vector3(p.chassisBody.position.x + r.x - q.chassisBody.position.x, 0, p.chassisBody.position.z + r.z - q.chassisBody.position.z).applyQuaternion(new T.Quaternion(i.x, i.y, i.z, i.w)); m = Math.min(m, Math.max(Math.abs(e.x) - o.M[0], Math.abs(e.z) - o.M[1])); } return m; };
       const meia = p => { let x = 0, z = 0; for (const [i, f] of p.chassisBody.shapes.entries()) if (f.halfExtents) { const k = p.chassisBody.shapeOffsets[i]; x = Math.max(x, Math.abs(k.x) + f.halfExtents.x); z = Math.max(z, Math.abs(k.z) + f.halfExtents.z); } return [x, z]; };
@@ -74,6 +75,9 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
     }
     const r = await roda(6, 0, 1.9, true); console.log('      ' + JSON.stringify(r));
     assert.ok(r.dentro && !r.passou && r.menor > 0.1, `com a outra faixa ocupada: ${JSON.stringify(r)}`);
+    /* o carro de que o jogador desceu ocupa a faixa como qualquer outro: `Car.atual` é o último dirigido, também a pé */
+    const q = await roda(6, 0, 1.9, 'minha'); console.log('      ' + JSON.stringify(q));
+    assert.ok(q.dentro && !q.passou && !q.sumiu && q.menor > 0.1, `com o carro largado pelo jogador na outra faixa: ${JSON.stringify(q)}`);
   });
 
   it('no posto: sai da faixa, para rente à bomba, enche e volta; com um carro na vaga ou uma bomba explodida, segue viagem', async () => {
