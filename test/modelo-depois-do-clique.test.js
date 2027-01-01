@@ -35,6 +35,9 @@ const ESPIA = `(() => {
     const espiar = (o, k, quem) => { const f = o[k]; o[k] = function (...a) { const antes = dentro, d = dentro = { quem, q: R.q, jogo: G.state.started, tipos: {} };
       try { return f.apply(this, a); } finally { dentro = antes; if (Object.keys(d.tipos).length) R.fatias.push(d); } }; };
     espiar(G.VistaVeiculo, 'preparar', 'veiculo'); espiar(G.EventosVista, 'prepararCaminhao', 'caminhao');
+    /* as leituras de textura dentro de cada fatia: a do caminhão lia a paleta inteira uma vez por malha */
+    const gi = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (...a) { if (dentro) dentro.leituras = (dentro.leituras || 0) + 1; return gi.apply(this, a); };
     /* o primeiro passo da física do jogo: quantos prismas do relevo ele montou e quantos vizinhos fora de ordem a lista tinha */
     import('cannon-es').then(C => { const P = R.passo = { pronto: true, prismas: 0, fora: 0, n: 0 }, W = MP.world, st = W.step, so = C.SAPBroadphase.insertionSortX, gp = C.Heightfield.prototype.setCachedConvexTrianglePillar;
       let medindo = false;
@@ -87,6 +90,20 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     assert.equal(caminhao.length, 1, 'cenário: o caminhão não foi assado no jogo');
     const juntos = caminhao.filter(f => carro.has(f.q));
     assert.equal(juntos.length, 0, `no quadro ${juntos.map(f => f.q - r.comecou)} do jogo saíram a fatia do carro e a do caminhão`);
+  });
+
+  /* o caminhão do comboio é assado com a cor da paleta em cada vértice. Cada malha desenhava a paleta numa tela e a lia
+     inteira, e o modelo tem várias malhas com a mesma: 116 a 131 ms a fatia, num processador 4× mais lento. Uma leitura
+     por textura diferente, e o assado sai igual (o hash da lataria e das rodas, antes e depois) */
+  it('o caminhão lê cada paleta uma vez', async t => {
+    const caminhao = r.fatias.filter(f => f.quem === 'caminhao');
+    const paletas = await p.evaluate(() => { const v = window.__game.Car.vehicles.find(q => q.cfg.name === 'CAMINHÃO MILITAR' && q.modelStatus === 'ready'), s = new Set(), malhas = [0, 0];
+      for (const [i, raiz] of [v.bodyRoot, v.visualWheels[0]].entries()) raiz.traverse(o => { if (o.isMesh && o.material.map && o.material.map.image) { s.add(o.material.map.image); malhas[i]++; } });
+      return { imagens: s.size, malhas }; });
+    t.diagnostic(JSON.stringify({ leituras: caminhao.map(f => f.leituras || 0), ...paletas }));
+    assert.equal(caminhao.length, 1, 'cenário: o caminhão não foi assado uma vez');
+    assert.ok(paletas.malhas[0] > paletas.imagens, `cenário: ${paletas.malhas[0]} malhas com textura na lataria, ${paletas.imagens} texturas`);
+    assert.ok((caminhao[0].leituras || 0) <= paletas.imagens, `${caminhao[0].leituras} leituras de textura para ${paletas.imagens} paleta(s)`);
   });
 
   /* a física não anda no menu, e o primeiro passo do jogo era o primeiro a consultar o broadphase: ordenava os

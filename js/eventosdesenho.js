@@ -204,35 +204,45 @@ function voar(p, M) {
 
 /* ---------------- o caminhão do jogo (js/car.js já o pintou de guerra) ---------------- */
 const _c = new THREE.Color();
-function lerPaleta(tex) {
+/* A paleta é lida UMA vez por textura (`lidas`, de um assado), e cada texel convertido para luz linear uma vez: o caminhão
+   tem várias malhas com a mesma paleta, e cada uma desenhava a textura numa tela, a lia inteira (`getImageData`) e
+   convertia a cor de cada vértice */
+function lerPaleta(tex, lidas) {
   const im = tex && tex.image;
   if (!im || !im.width) return null;
+  if (lidas.has(im)) return lidas.get(im);
   const cv = document.createElement('canvas');
   cv.width = im.width; cv.height = im.height;
   const x = cv.getContext('2d', { willReadFrequently: true });
   x.drawImage(im, 0, 0);
-  const d = x.getImageData(0, 0, im.width, im.height).data;
-  return (u, v) => {
-    const k = (Math.min(im.height - 1, Math.floor((v - Math.floor(v)) * im.height)) * im.width + Math.min(im.width - 1, Math.floor((u - Math.floor(u)) * im.width))) * 4;
-    return _c.setRGB(d[k] / 255, d[k + 1] / 255, d[k + 2] / 255, THREE.SRGBColorSpace);
+  const d = x.getImageData(0, 0, im.width, im.height).data, lin = new Float64Array(im.width * im.height * 3).fill(NaN);
+  const le = (u, v) => {
+    const k = Math.min(im.height - 1, Math.floor((v - Math.floor(v)) * im.height)) * im.width + Math.min(im.width - 1, Math.floor((u - Math.floor(u)) * im.width));
+    if (Number.isNaN(lin[k * 3])) { _c.setRGB(d[k * 4] / 255, d[k * 4 + 1] / 255, d[k * 4 + 2] / 255, THREE.SRGBColorSpace); lin[k * 3] = _c.r; lin[k * 3 + 1] = _c.g; lin[k * 3 + 2] = _c.b; }
+    _c.r = lin[k * 3]; _c.g = lin[k * 3 + 1]; _c.b = lin[k * 3 + 2];
+    return _c;
   };
+  lidas.set(im, le);
+  return le;
 }
 /* junta as malhas de `raiz` no espaço dela, com a cor da paleta no vértice */
-function assar(raiz) {
+function assar(raiz, lidas = new Map()) {
   raiz.updateWorldMatrix(true, true);
   const inv = raiz.matrixWorld.clone().invert(), partes = [];
   raiz.traverse(o => {
     if (!o.isMesh || !o.geometry.attributes.normal) return;
-    const g = o.geometry, m = o.material, n = g.attributes.position.count, le = lerPaleta(m.map), uv = g.attributes.uv;
+    const g = o.geometry, m = o.material, n = g.attributes.position.count, uv = g.attributes.uv;
     const vidro = m.name === 'PaletteMaterial002';           // com alguém ao volante o vidro do modelo se esconde: aqui ele fica
     if (!vidro && (!o.visible || m.transparent || m.isMeshBasicMaterial)) return;
+    const le = lerPaleta(m.map, lidas);
     const out = new THREE.BufferGeometry(), ler = (a, k) => { const v = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) v[i * k + c] = a.getComponent(i, c); return new THREE.BufferAttribute(v, k); };
     out.setAttribute('position', ler(g.attributes.position, 3)); out.setAttribute('normal', ler(g.attributes.normal, 3));
     const cor = new Float32Array(n * 3), sup = new Float32Array(n * 2), bri = new Float32Array(n * 3), acesa = (m.emissive ? m.emissive.r : 0) * 0.8;   // farol
+    const s0 = vidro ? 0.28 : Math.max(0.6, m.roughness), s1 = vidro ? 0.4 : Math.min(0.3, m.metalness);
     bri.fill(acesa);
     for (let i = 0; i < n; i++) {
       const c = (le && uv ? le(uv.getX(i), uv.getY(i)) : _c.setRGB(1, 1, 1)).multiply(m.color);
-      cor.set([c.r, c.g, c.b], i * 3); sup.set(vidro ? [0.28, 0.4] : [Math.max(0.6, m.roughness), Math.min(0.3, m.metalness)], i * 2);
+      cor[i * 3] = c.r; cor[i * 3 + 1] = c.g; cor[i * 3 + 2] = c.b; sup[i * 2] = s0; sup[i * 2 + 1] = s1;
     }
     out.setAttribute('color', new THREE.BufferAttribute(cor, 3)); out.setAttribute('aSup', new THREE.BufferAttribute(sup, 2)); out.setAttribute('aBrilho', new THREE.BufferAttribute(bri, 3));
     const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
@@ -342,7 +352,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   function prepararCaminhao() {
     const v = modelo();
     if (lataria || !v || !v.bodyRoot || !v.visualWheels || v.visualWheels.length < 4) return !!lataria;
-    const g = assar(v.bodyRoot), r = assar(v.visualWheels[0]);
+    const lidas = new Map(), g = assar(v.bodyRoot, lidas), r = assar(v.visualWheels[0], lidas);
     if (!g || !r) return false;
     g.applyMatrix4(v.bodyRoot.matrix);
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
