@@ -79,7 +79,7 @@ describe('A entrega', () => {
     c.vai('posto'); c.passa(1); assert.ok(c.F.carga, 'pagou passando a 60 km/h');
     c.vai('posto', 40); c.kmh = 0; c.passa(1); assert.ok(c.F.carga, 'pagou fora do pátio');
     c.vai('posto'); c.passa(0.2); assert.equal(c.F.carga, null); assert.deepEqual(c.tela, [0, 0]); assert.match(c.disse.at(-1), /NENHUM OVO QUEBRADO/);
-    c.state.driving = false; c.vai('celeiro'); assert.equal(c.oferta(), null, 'ofereceu na hora'); c.passa(21);
+    c.state.driving = false; c.vai('celeiro'); const e = c.oferta().acao; assert.equal(e.leitura, true, 'ofereceu na hora'); assert.match(e.txt, /^MAIS OVOS EM 0:(19|20)$/); c.passa(10); assert.match(c.oferta().acao.txt, /0:(09|10)$/); c.oferta().acao.fn(); assert.equal(c.F.carga, null, 'a leitura entregou'); c.passa(11); assert.match(c.oferta().acao.txt, /LEVAR OVOS/);
     c.pega(); c.bate(9); c.state.driving = false; c.vai('oficina'); c.passa(0.2); c.passa(21); c.vai('celeiro'); c.pega(); c.vai('lanchonete'); c.passa(0.2);
     assert.equal(c.pago.length, 3); assert.ok(c.pago[0].pts > c.pago[1].pts && c.pago[0].itens.length > c.pago[1].itens.length);
     assert.deepEqual(c.pago.map(p => p.itens.some(i => i[0] === 'colete2')), [false, false, true]);

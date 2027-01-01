@@ -8,6 +8,7 @@
    bolsa, e a cada três entregas vem um colete. Só no solo: prêmio de partida
    online é do servidor. Nenhuma malha nova, nenhuma luz nova.
    ================================================================ */
+import { relogio } from './lanchonete.js';
 export const FRETE = Object.freeze({
   ALCANCE_M: 2.2,      // o pé até quem entrega
   NO_LUGAR_M: 1,
@@ -59,15 +60,23 @@ export function criarFrete({ lugares, Estrada, player, state, quem = () => null,
     },
   };
   const vazio = { txt: 'NINGUÉM NO CELEIRO', leitura: true, fn() {} };
+  /* entre um frete e outro, quem entrega diz quando tem mais (como a luneta): calado, parecia quebrado */
+  const espera = { txt: '', leitura: true, fn() {} };
+  let faltaS = null;
+  function esperando() {
+    const s = Math.ceil(livreEm - t);
+    if (s !== faltaS) { faltaS = s; espera.txt = `MAIS OVOS EM ${relogio(s)}`; }
+    return espera;
+  }
   /* o que o aperto faz em `P` (js/interact.js) */
   function servico(P) {
-    if (!casa || !destinos.length || !solo() || carga || state.driving || state.flying || t < livreEm) return null;
+    if (!casa || !destinos.length || !solo() || carga || state.driving || state.flying) return null;
     const q = quem();
     if (!q) return null;
     const la = Math.hypot(P.x - q.L.x, P.z - q.L.z) < FRETE.ALCANCE_M && Math.abs(P.y - q.L.y) < 1.5;
     if (!la) return null;
     const g = q.group.position, ai = q.alive && q.estado === 'ROTINA' && Math.hypot(g.x - q.L.x, g.z - q.L.z) < FRETE.NO_LUGAR_M;
-    return { x: q.L.x, y: q.L.y + 1.1, z: q.L.z, acao: ai ? pegar : vazio };
+    return { x: q.L.x, y: q.L.y + 1.1, z: q.L.z, acao: !ai ? vazio : t < livreEm ? esperando() : pegar };
   }
   const fim = () => { carga = null; livreEm = t + FRETE.ESPERA_S; };
   function perder(porque) { fim(); banner({ titulo: 'FRETE PERDIDO', sub: porque, prio: 'evento' }); }
