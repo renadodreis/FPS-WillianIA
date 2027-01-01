@@ -9,7 +9,7 @@
    código testado: a área do aviso na tela (no headset, o que se pinta no painel e se
    ele está na cena), o que sai pelo WebSocket quadro a quadro, o que chega ao
    servidor e o que ele repassa, lidos na biblioteca (helpers/espia-estado.js).
-   Portas 4220 a 4225.
+   Portas 4220 a 4225, deslocadas por QA_PORTAS.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -22,6 +22,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* o servidor espiado: cada `state` que chega e cada repasse, num arquivo deste teste */
+const DESLOCA = +process.env.QA_PORTAS || 0;   // o bootGame desloca as dele; o túnel e o anfitrião, aqui
 function espiao(porta) {
   const arq = path.join(os.tmpdir(), `espia-estado-${process.pid}-${porta}.txt`); fs.writeFileSync(arq, '');
   const ler = () => fs.readFileSync(arq, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
@@ -83,9 +84,9 @@ const conta = r => `entrou ${r.entrou} ms depois da queda, saiu ${r.saiu} ms dep
 describe('queda de rede no computador', { skip: !CHROME && 'Chrome não encontrado', timeout: 300000 }, () => {
   let h, bot, tunel; const esp = espiao(4221);
   before(async () => {
-    tunel = await abrirTunel({ destino: 4221, porta: 4220 });
+    tunel = await abrirTunel({ destino: 4221 + DESLOCA, porta: 4220 + DESLOCA });
     h = await bootGame({ port: 4220, serverPort: 4221, initScripts: [FIO], extraEnv: { ...esp.env, COUNTDOWN_S: '1' } });
-    bot = await startBRMatch(h, { serverPort: 4221, flags: { cidade: false, golem: false, animais: false } });
+    bot = await startBRMatch(h, { serverPort: 4221 + DESLOCA, flags: { cidade: false, golem: false, animais: false } });
     await h.play(vigiar);
   });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); if (tunel) tunel.fecha(); });
@@ -146,9 +147,9 @@ describe('queda de rede no computador', { skip: !CHROME && 'Chrome não encontra
 describe('queda de rede no celular', { skip: !CHROME && 'Chrome não encontrado', timeout: 200000 }, () => {
   let h, bot, tunel; const esp = espiao(4223);
   before(async () => {
-    tunel = await abrirTunel({ destino: 4223, porta: 4222 });
+    tunel = await abrirTunel({ destino: 4223 + DESLOCA, porta: 4222 + DESLOCA });
     h = await bootGame({ port: 4222, serverPort: 4223, extraEnv: { ...esp.env, COUNTDOWN_S: '1' }, query: '?mobile=1', viewport: { width: 740, height: 360, hasTouch: true, isMobile: true, deviceScaleFactor: 1 }, initScripts: [FIO] });
-    bot = await startBRMatch(h, { serverPort: 4223, flags: { cidade: false, golem: false, animais: false } });
+    bot = await startBRMatch(h, { serverPort: 4223 + DESLOCA, flags: { cidade: false, golem: false, animais: false } });
     await h.play(vigiar);
   });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); if (tunel) tunel.fecha(); });
@@ -176,9 +177,9 @@ describe('queda de rede no celular', { skip: !CHROME && 'Chrome não encontrado'
 describe('queda de rede no headset', { skip: !CHROME && 'Chrome não encontrado', timeout: 200000 }, () => {
   let h, bot, tunel; const esp = espiao(4225);
   before(async () => {
-    tunel = await abrirTunel({ destino: 4225, porta: 4224 });
+    tunel = await abrirTunel({ destino: 4225 + DESLOCA, porta: 4224 + DESLOCA });
     h = await bootEmVR(o => bootGame({ ...o, serverPort: 4225 }), { port: 4224, initScripts: [FIO], extraEnv: { ...esp.env, COUNTDOWN_S: '1' } });
-    bot = await startBRMatch(h, { serverPort: 4225, flags: { cidade: false, golem: false, animais: false } });
+    bot = await startBRMatch(h, { serverPort: 4225 + DESLOCA, flags: { cidade: false, golem: false, animais: false } });
     await h.play(vigiar);
   });
   after(async () => { if (bot) bot.close(); if (h) await h.close(); if (tunel) tunel.fecha(); });

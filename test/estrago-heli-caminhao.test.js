@@ -49,6 +49,12 @@ const ferramentas = () => {
       const x = cam.position.x - d.x * 3, z = cam.position.z - d.z * 3; P.pos.set(x, MP.groundAt(x, z, cam.position.y + 2), z); P.vel.set(0, 0, 0);
       return assentar(alvo, de, olha, parada);
     };
+    /* quantos programas têm os materiais do veículo `alvo`. Só os dele: na página inteira entram a fila do aquecimento, que drena
+       no jogo, e a primeira sombra ou pessoa que a câmera do teste vê */
+    const programas = alvo => {
+      const ms = new Set(); (alvo === G.Heli.group ? [alvo] : G.EventosVista.malhas).forEach(r => r.traverse(o => { if (o.material) [].concat(o.material).forEach(m => ms.add(m)); }));
+      let n = 0; for (const m of ms) { const p = W.properties.get(m).programs; if (p) n += p.size; } return n;
+    };
     const heli = () => G.Veiculos.itens.find(i => i.tipo === 'heli');
     /* as malhas de `raiz` que `sel` escolhe, escondidas enquanto `f` roda */
     const semAs = async (raiz, sel, f) => { const ms = []; raiz.traverse(o => { if (o.isMesh && o.visible && sel(o)) { ms.push(o); o.visible = false; } }); try { return await f(); } finally { ms.forEach(o => { o.visible = true; }); } };
@@ -70,7 +76,7 @@ const ferramentas = () => {
       });
       return { ev, C, itens: C.carros.map(c => c.item) };
     };
-    return { foto, mascara, conta, e, sem, dif, olhar, assentar, heli, semAs, comboio, quadro, W };
+    return { programas, foto, mascara, conta, e, sem, dif, olhar, assentar, heli, semAs, comboio, quadro, W };
   };
 };
 
@@ -92,12 +98,12 @@ describe('Estrago no helicóptero e nos caminhões dos eventos', { skip: !CHROME
 
   it('o helicóptero: aparece, mais com mais estrago, o vidro trinca, e nada compila', async t => {
     const r = await h.play(async (de, olha) => {
-      const G = window.__game, { foto, mascara, conta, e, olhar, heli, semAs, W } = await window.__EH(), g = G.Heli.group, it = heli();
+      const G = window.__game, { programas, foto, mascara, conta, e, olhar, heli, semAs } = await window.__EH(), g = G.Heli.group, it = heli();
       it.vida = it.vidaMax; const parou = await olhar(g, de, olha);
-      const a = await foto(g, de, olha), p0 = W.info.programs.length;
+      const a = await foto(g, de, olha), p0 = programas(g);
       it.vida = it.vidaMax * 0.6; const b = await foto(g, de, olha);
       it.vida = it.vidaMax * 0.1; const c = await foto(g, de, olha);
-      const compilou = W.info.programs.length - p0;
+      const compilou = programas(g) - p0;
       it.vida = it.vidaMax; await foto(g, de, olha);
       /* onde fica o vidro na foto: o helicóptero com e sem ele */
       const V = mascara(a, await semAs(g, o => o.material.transparent, () => foto(g, de, olha))), mudou = mascara(a, c);
@@ -116,23 +122,23 @@ describe('Estrago no helicóptero e nos caminhões dos eventos', { skip: !CHROME
 
   it('os caminhões do evento: cada um mostra o seu, e nada compila', async t => {
     const r = await h.play(async () => {
-      const { foto, mascara, conta, e, olhar, comboio, W } = await window.__EH(), cb = await comboio();
+      const { programas, foto, mascara, conta, e, olhar, comboio } = await window.__EH(), cb = await comboio();
       if (!cb) return { erro: 'o comboio não começou' };
       const { C, itens } = cb, de = [3.2, 1.7, -6.2], olha = [0, 1, 0];
       if (itens.some(i => !i)) return { erro: 'caminhão sem item de vida' };
       /* de perto de cada um, com os três na pista: onde ele fica na foto (todos, e sem ele), e o que muda ali quando cada um
          dos três estraga */
-      const o = [], tamanhos = [], paradas = [], p0 = W.info.programs.length;
+      const o = [], tamanhos = [], paradas = []; let p0 = 0;
       for (let k = 0; k < 3; k++) {
         const alvo = C.carros[k];
         itens.forEach(i => { i.vida = i.vidaMax; }); paradas.push(await olhar(alvo, de, olha));
-        const a = await foto(alvo, de, olha); alvo.on = false; const M = mascara(a, await foto(alvo, de, olha)); alvo.on = true; await foto(alvo, de, olha);
+        const a = await foto(alvo, de, olha); if (!k) p0 = programas(alvo); alvo.on = false; const M = mascara(a, await foto(alvo, de, olha)); alvo.on = true; await foto(alvo, de, olha);
         tamanhos.push(conta(M)); o.push([]);
         for (let j = 0; j < 3; j++) { itens[j].vida = itens[j].vidaMax * 0.1; o[k].push(conta(e(M, mascara(a, await foto(alvo, de, olha))))); itens[j].vida = itens[j].vidaMax; }
       }
       const parou = Math.min(...paradas), alvo = C.carros[1];
       await foto(alvo, de, olha);
-      return { parou, tamanhos, o, compilou: W.info.programs.length - p0 };
+      return { parou, tamanhos, o, tinha: p0, compilou: programas(alvo) - p0 };
     });
     t.diagnostic(JSON.stringify(r));
     assert.equal(r.erro, undefined, r.erro);
@@ -143,6 +149,7 @@ describe('Estrago no helicóptero e nos caminhões dos eventos', { skip: !CHROME
       if (k === j) assert.ok(r.o[k][j] > 300, `o caminhão ${k} estragado: ${r.o[k][j]} pixels nele`);
       else assert.equal(r.o[k][j], 0, `o caminhão ${j} estragado marcou o ${k}: ${r.o[k][j]} pixels`);
     }
+    assert.ok(r.tinha > 0, 'cenário: nenhum programa nos materiais do caminhão');
     assert.equal(r.compilou, 0, 'compilou programa no meio do jogo');
   });
 
@@ -254,10 +261,10 @@ describe('No celular (844 × 390)', { skip: !CHROME && 'Chrome não encontrado',
   after(async () => { if (h) await h.close(); });
   it('o helicóptero e o caminhão do evento mostram o estrago, e nada compila', async t => {
     const r = await h.play(async (de, olha) => {
-      const G = window.__game, { foto, dif, olhar, heli, comboio, W } = await window.__EH(422, 195, 55), o = { mobile: document.documentElement.classList.contains('mobile') };
+      const G = window.__game, { programas, foto, dif, olhar, heli, comboio } = await window.__EH(422, 195, 55), o = { mobile: document.documentElement.classList.contains('mobile') };
       const par = async (nome, alvo, item, d, ol) => {
-        item.vida = item.vidaMax; await olhar(alvo, d, ol); const a = await foto(alvo, d, ol), p0 = W.info.programs.length;
-        item.vida = item.vidaMax * 0.1; o[nome] = [dif(a, await foto(alvo, d, ol)), W.info.programs.length - p0]; item.vida = item.vidaMax; await foto(alvo, d, ol);
+        item.vida = item.vidaMax; await olhar(alvo, d, ol); const a = await foto(alvo, d, ol), p0 = programas(alvo);
+        item.vida = item.vidaMax * 0.1; o[nome] = [dif(a, await foto(alvo, d, ol)), programas(alvo) - p0]; item.vida = item.vidaMax; await foto(alvo, d, ol);
       };
       await par('heli', G.Heli.group, heli(), de, olha);
       const cb = await comboio();
