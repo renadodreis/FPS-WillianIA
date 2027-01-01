@@ -11,10 +11,16 @@
    perde (o piso é escolha nossa, sem lastro). TAM: m de lanterna na conta do pixel; MIN e MAX: pixels; FOLGA: m.
    O carro do trânsito tinha o mesmo defeito: de noite, a 60 m, só a lataria; o caminhão visto de trás a 160 m, 2 pixels
    (de dia, 27). O disco aceso na lataria (js/car.js) é a luz de perto; o ponto, a de longe.
+   A DO CAVALETE PISCA TAMBÉM DE DIA (DIA: a força dela ao meio-dia). No celular (razão 1, 390 linhas, 75°) um pixel
+   cobre 0,59 m a 150 m, e as tábuas de 0,26 m apareciam e sumiam conforme caíam no centro de uma linha: ao meio-dia a
+   madeira sumia a 140, a 110 e a 90 m. É a luz de obra "Type B": "used to warn road users during both daylight and
+   nighttime hours", "capable of being visible on a sunny day [...] from a distance of 1,000 feet" (MUTCD 2009, 6F.83).
+   Acende de dia só onde a tábua tem menos de um pixel (js/eventosdesenho.js, DIA_PX), e as duas se alternam.
+   Quem quer luz de dia passa a força no ponto (`por`) e fecha com 1; `fechar(noite)` continua sendo a de só de noite.
    ================================================================ */
 import * as THREE from 'three';
 
-export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, N: 16, FOLGA: 2,
+export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, DIA: 1, N: 16, FOLGA: 2,
   TRAS: [1.6, 0.11, 0.05], FRENTE: [1.1, 0.99, 0.77], OBRA: [1.5, 0.82, 0.12], SETA: [1.6, 0.62, 0.05] });
 const ATRIBUTOS = ['position', 'color', 'aRumo'], NEVOA = 425;
 /* `folga`: m que a luz pode estar atrás de algo e ainda aparecer */

@@ -9,7 +9,7 @@
      2. a lataria dos caminhões, instanciada;
      3. as rodas deles, instanciadas;
      4. a fumaça vermelha, animada na placa: nada sobe por quadro;
-     5. as lanternas acesas (caminhão e cavalete), em pontos: de noite.
+     5. as lanternas acesas, em pontos: as do caminhão de noite, as do cavalete também de dia.
    Fora de evento, ou com ele além da névoa, `visible` é falso: zero comandos.
    Nenhuma luz: o que brilha brilha por si. Os materiais nascem no boot e quem
    chama os aquece no menu (js/prewarm.js).
@@ -28,6 +28,10 @@ import { LENTE } from './facho.js';
 import { criarLanternas, LANTERNA } from './lanternas.js';
 
 const PES_COM_LUZ = [-1.75, 1.75];   // as duas luzes do cavalete
+/* m de altura de cada tábua; e de dia a luz do cavalete só acende onde a tábua sai com menos de DIA_PX pixel na tela:
+   é lá que ela aparece e some conforme cai ou não no centro de uma linha (no celular, além de 66 m). De perto ela tem
+   pixel de sobra, e a luz seria um comando a mais no teto dos eventos do headset (test/eventos-volante-vr) */
+const TABUA = 0.26, DIA_PX = 1;
 const NEVOA = 425, SOMBRA_M = 75, TAU = Math.PI * 2;
 const tinta = (color, roughness = 0.85, metalness = 0, emissive = 0, emissiveIntensity = 1) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
@@ -179,7 +183,7 @@ function montarCavalete(base) {
   const novo = (x, y, z, voo) => { const b = new THREE.Bone(); b.position.set(x, y, z); base.add(b); pedacos.push({ b, x, y, z, voo }); return b; };
   TABUAS.forEach((y, j) => { for (const s of [-1, 1]) {
     const t = novo(s * BLOQUEIO.LARGO / 4, y, 0, { x: s * (4.6 + 1.5 * j), y: 3.4 + 1.6 * j, z: 1.28 + 0.1 * s * (j ? 1 : -1), giro: Math.PI * (1.5 + j), rumo: s * (0.7 + j) });
-    for (let i = 0; i < 4; i++) peca(t, caixa(0.55, 0.26, 0.05), (i + j + (s > 0 ? 0 : 1)) % 2 ? branca : verm, (i - 1.5) * 0.55, 0, 0);
+    for (let i = 0; i < 4; i++) peca(t, caixa(0.55, TABUA, 0.05), (i + j + (s > 0 ? 0 : 1)) % 2 ? branca : verm, (i - 1.5) * 0.55, 0, 0);
   } });
   for (const x of [-1.75, 0, 1.75]) {
     const p = novo(x, 0.56, 0, { x: x ? x * 3 : 4.2, y: 2.6 + Math.abs(x) * 0.4, z: x ? 1.15 : 1.22, giro: Math.PI / 2, rumo: x + 0.6 });
@@ -438,22 +442,25 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
           lataria.castShadow = dMin < SOMBRA_M && !atras(lataria.boundingSphere.center);
         }
       }
-      /* as lanternas: as do caminhão (a traseira sempre, o farol na frente) e as duas do cavalete em pé */
+      /* as lanternas: as do caminhão (a traseira sempre, o farol na frente), só com a noite, e as duas do cavalete em pé,
+         que piscam também de dia (LANTERNA.DIA). A força de cada uma vai no ponto, e o material desenha com 1 */
       luzes.comecar();
-      for (let i = 0; i < N && lataria; i++) {
+      for (let i = 0; i < N && lataria && noite > 0.02; i++) {
         const c = cena.carros[i];
         if (!c.on || Math.hypot(c.position.x - olho.x, c.position.z - olho.z) > NEVOA) continue;
         _f.set(1, 0, 0).applyQuaternion(c.quaternion);
         for (const l of lampadas) {
           _v.set(l.x, l.y, l.z).applyQuaternion(c.quaternion).add(c.position);
-          luzes.por(_v, l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, 1, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
+          luzes.por(_v, l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, noite, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
         }
       }
       if (M.on && !M.quebrou && Math.hypot(M.x - olho.x, M.z - olho.z) < NEVOA) {
-        const k = (t * LANTERNA.PISCA_HZ) % 1 < 0.5 ? 1 : LANTERNA.APAGADA;
-        for (const x of PES_COM_LUZ) { _v.set(x, 0.56 + 0.66, 0).applyQuaternion(M.q).add(_w0.set(M.x, M.y, M.z)); luzes.por(_v, LANTERNA.OBRA, k); }   // a luz no alto dos pés de fora (montarCavalete)
+        /* as duas se alternam (escolha nossa, sem lastro): num quadro qualquer uma está acesa, e de dia a apagada some contra o asfalto claro */
+        const fase = (t * LANTERNA.PISCA_HZ) % 1 < 0.5 ? 0 : 1, dM = Math.hypot(M.x - olho.x, M.z - olho.z);
+        const forca = Math.max(noite, TABUA * luzes.o.material.uniforms.uEscala.value / Math.max(dM, 1) < DIA_PX ? LANTERNA.DIA : 0);
+        if (forca > 0.02) PES_COM_LUZ.forEach((x, i) => { _v.set(x, 0.56 + 0.66, 0).applyQuaternion(M.q).add(_w0.set(M.x, M.y, M.z)); luzes.por(_v, LANTERNA.OBRA, (i === fase ? 1 : LANTERNA.APAGADA) * forca); });   // a luz no alto dos pés de fora (montarCavalete)
       }
-      luzes.fechar(noite);
+      luzes.fechar(1);
       soltas.visible = ha;
       if (ha) { _cx.getBoundingSphere(soltas.boundingSphere); soltas.boundingSphere.radius += 2; soltas.castShadow = R2 < SOMBRA_M && !atras(soltas.boundingSphere.center); }
 
