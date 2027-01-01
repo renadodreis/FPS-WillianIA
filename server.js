@@ -1300,10 +1300,10 @@ function danificarBomba(b, dano, autorId) {
 }
 /* a explosão em `pos` (um veículo, ou outra bomba) nas bombas inteiras: a reta de js/veiculo-vida.js `danoNaBomba`, a do
    solo (js/posto.js `explosao`: a do veículo, raio 8, e a da bomba, 9, dão a mesma reta, presa a RAIO_M) */
-function ferirBombas(pos, kind, autorId) {
+function ferirBombas(pos, autorId) {
   for (const b of match.bombas || []) {
     if (b.estourou) continue;
-    const c = centroDaBomba(b), tira = VV.tetoNaBomba(Math.hypot(pos[0] - c.x, pos[1] - c.y, pos[2] - c.z)) * (kind === 'BAZUCA' ? VV.BOMBA.FOGUETE : 1);
+    const c = centroDaBomba(b), tira = VV.tetoNaBomba(Math.hypot(pos[0] - c.x, pos[1] - c.y, pos[2] - c.z));
     danificarBomba(b, tira, autorId);
   }
 }
@@ -1340,7 +1340,7 @@ function estourarBomba(b) {
     if (d >= L.raio) continue;
     danificarVeiculo(veh, VV.danoExplosivoNoVeiculo('POSTO', Math.round(L.max * (1 - d / L.raio) + 20)), b.autor);
   }
-  ferirBombas(pos, 'POSTO', b.autor);
+  ferirBombas(pos, b.autor);
 }
 function explodirVeiculo(veh) {
   veh.estado = 'destruido';
@@ -1372,7 +1372,7 @@ function explodirVeiculo(veh) {
   }
   // quem está perto leva o dano pela distância (crédito de kill para quem destruiu), e as bombas do posto também
   ferirEmVolta(pos, [pos[0], pos[1] + 0.5, pos[2]], veh.autor, 'VEICULO', dentro);
-  ferirBombas(pos, 'VEICULO', veh.autor);
+  ferirBombas(pos, veh.autor);
   if (mudou) { broadcastRoster(); checkVictory(); }
 }
 /* SEM PILOTO, O HELICÓPTERO DESCE (js/veiculo-vida.js HELI_SOLTO, a conta do cliente e dos bots):

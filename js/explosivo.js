@@ -55,7 +55,7 @@ const VEICULO = Object.freeze({
   jogador: c(120, 10, 8), veiculo: c(130, 20, 8), eu: c(120, 10, 8),
 });
 
-/* a BOMBA DO POSTO (js/posto.js, só no solo): cilada para quem estiver ao lado
+/* a BOMBA DO POSTO (js/posto.js; online quem a estoura é o servidor): cilada para quem estiver ao lado
    dela. [INFERÊNCIA] entre a granada e a bazuca: o soldado sem colete morre até
    5 m, o robô inteiro (180) aguenta a 3; em quem a estourou de perto, a conta
    do veículo que explode (mata encostado, machuca a 5 m). Na lataria, a reta da

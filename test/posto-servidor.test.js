@@ -115,8 +115,9 @@ describe('a bomba do posto, online', () => {
     assert.deepEqual(est.map(e => e.b), [0], `granada a 1 m: ${JSON.stringify(est)}`);
     // o foguete a 3 m: 64 × 2 = 128 num, 256 em dois (sem o dobro, 128: não estouraria)
     const [x3, y3, z3] = centro(b3);
-    await estilhacos(a, 1, { bomba: 3, dmg: 64, kind: 'BAZUCA', impactPos: [x3 + 3, y3, z3] }, 500);
-    assert.equal(est.length, 1, 'um foguete a 3 m estourou a bomba inteira');
+    // (pedido duas vezes de uma vez: a mesma detonação conta uma por bomba)
+    await estilhacos(a, 2, { bomba: 3, dmg: 64, kind: 'BAZUCA', impactPos: [x3 + 3, y3, z3] }, 0); await sleep(500);
+    assert.equal(est.length, 1, 'um foguete a 3 m, repetido, estourou a bomba inteira');
     await estilhacos(a, 1, { bomba: 3, dmg: 64, kind: 'BAZUCA', impactPos: [x3 + 3, y3, z3] }, 300);
     assert.deepEqual(est.map(e => e.b), [0, 3], 'dois foguetes a 3 m não estouraram a bomba (o dobro do foguete)');
   });

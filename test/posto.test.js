@@ -74,6 +74,7 @@ describe('posto de gasolina', () => {
       assert.equal(fx.length, 1, 'estourou duas vezes');
       P.aplicarLista([{ b: 1, estourou: false }, { b: 2, estourou: true, haS: 3 }]);
       assert.deepEqual(P.bombas.map(q => q.estourou), [true, false, true, false]);
+      assert.ok(Math.abs(P.bombas[0].fumacaAte - P.bombas[2].fumacaAte - 3) < 0.5, 'quem entra no meio vê a fumaça inteira, e para os outros ela já gastou 3 s');
       assert.equal(fx.length, 1, 'quem entra no meio viu o clarão de uma bomba que estourou antes');
     }
   });
