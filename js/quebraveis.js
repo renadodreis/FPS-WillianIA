@@ -55,6 +55,16 @@ const G = 9.8, DORME_V2 = 0.03, DORME_S = 0.3, PISO_M = 0.25;
 const ALCANCE_EXPLOSAO = { GRANADA: 6.5, BAZUCA: 7.5 };
 const COR_VIDRO = 0xb9d7df, COR_ESPELHO = 0xcfe2e8, COR_TRINCA = 0xeaf4f6, TELA_MORTA = 0x0e1114;
 
+/* O TAMANHO DO CACO: os `n` cacos somam a área do vidro da peça. Um terço da maior medida (o de antes) dava à garrafa
+   cacos com metade do vidro dela, e a 3 m, na tela do celular (844 × 390), eles não se liam: 34 pixels cada, na mediana. A peça oca
+   (garrafa, copo, lâmpada) é a casca da caixa, a 80 % (o cilindro dentro dela); a chapa (prato) é uma face só. A placa
+   média sai com 0,85 × 0,675 do lado (os sorteios de `cacos`). E nenhum passa da metade da peça: o copo tem poucos cacos, e
+   pela área cada um sairia do tamanho dele */
+export function tamanhoDoCaco(w, h, d, n) {
+  const [a, b, c] = [w, h, d].sort((x, y) => x - y), area = a < 0.03 ? b * c : 0.8 * 2 * (a * b + a * c + b * c);
+  return Math.max(0.025, Math.min(0.5 * c, Math.sqrt(area / (0.85 * 0.675 * n))));
+}
+
 /* o sorteio do módulo: nunca o Math.random (ele é o contrato do mundo) */
 function lcg(semente) { let s = semente >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 /* criar objeto do three gasta 4 números do sorteio no uuid: enquanto monta, o Math.random é o nosso */
@@ -623,7 +633,7 @@ export function criarQuebraveis(deps) {
       const ev = novoLugarDeGolpe(L, o.cx, o.cy, o.cz);
       let p = o.faixas[0].p;   // a cor e o tamanho dos cacos são os da peça maior (o abajur é a cúpula, não o pé)
       for (const f of o.faixas) if (f.p.w * f.p.h * f.p.d > p.w * p.h * p.d) p = f.p;
-      const tam = Math.max(0.025, Math.max(p.w, p.h, p.d) * 0.32), empurra = F >= 3 ? 5 * forca : 2.2;
+      const tam = tamanhoDoCaco(p.w, p.h, p.d, T.cacos), empurra = F >= 3 ? 5 * forca : 2.2;
       cacos(ev, L, o, T.cacos, tam, p.cor, T.louca ? 0 : 1, dx, dy, dz, empurra, px, py, pz);
       if (T.liquido && FX) {
         _w.set(o.cx, o.cy, o.cz); _c.setHex(p.cor).multiplyScalar(0.7);

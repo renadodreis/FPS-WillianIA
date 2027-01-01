@@ -1002,7 +1002,8 @@ servidor e bots ao mesmo tempo.
   pela lista do lugar, a prateleira de fora engolia o caco. E só assenta no apoio de BAIXO: encostado de
   lado, girava para a parede e para o chão em quadros alternados e não dormia (+27 % de trabalho; seis
   granadas na barbearia ainda rolavam 5 s depois). O PISO é de cada caco (`medirPiso`), não do
-  golpe: com um plano só, 43 de 300 cacos do balcão paravam a 1 m do chão.
+  golpe: com um plano só, 43 de 300 cacos do balcão paravam a 1 m do chão. O TAMANHO é `tamanhoDoCaco`: os cacos somam a área do
+  vidro da peça, até a metade dela (um terço da maior medida dava 34 pixels por caco a 3 m no celular, lasca que não se lê).
 - **Escondido ainda custa.** A varredura de matrizes (js/matrizes.js) visita todo
   nó da cena: reserva que passa a partida invisível leva `pularEscondido`, e nó
   vazio de GLB se poda (`podar`, js/scenery.js; o barril tinha 25). Eram 1 130
