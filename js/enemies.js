@@ -215,7 +215,7 @@ export function createEnemies(deps) {
       flinchT: 0,
       name: (suit ? 'Executivo' : plan && plan.nome ? plan.nome : plan && plan.army ? 'Soldado' : heavy ? 'Robô' : NAMES[idx % NAMES.length]) + '-' + String(idx + 1).padStart(2, '0'),
       group: g,
-      corpo: Corpos.corpo(heavy ? 'robo' : 'soldado', g, { fica: !!plan, classe: veste,
+      corpo: Corpos.corpo((plan && plan.especie) || (heavy ? 'robo' : 'soldado'), g, { fica: !!plan, classe: veste, pele: (plan && plan.pele) || 0, cabelo: (plan && plan.cabelo) || 0,
         chao: plan && plan.y !== undefined ? (x, z) => groundAt(x, z, g.position.y + 0.3) : plan && plan.floorY !== undefined ? null : heightAt,
         tinta: plan && plan.tinta !== undefined ? plan.tinta : heavy ? 0x7d8791 : plan ? AREIA : FARDAS[idx % 3] }),
       colete: placa, socoT: -1, socou: false, nextMelee: 0,
@@ -600,7 +600,7 @@ export function createEnemies(deps) {
             playerDamage(e.heavy ? 16 : 9, g.position, { type: 'enemy' });
         }
         if (e.socoT >= 1) { e.socoT = pose.golpe = -1; }
-      } else if (aiming && !e.suit && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !carroDoAlvo() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
+      } else if (aiming && !e.suit && !(e.plan && e.plan.soco === false) && dPlayer < 2.2 && t >= e.nextMelee && !atirando && alcancavel() && !carroDoAlvo() && !meleeBlocked(g, player.pos, Structures, obstaclesNear)) {
         e.nextMelee = t + 2.4; e.socoT = 0; e.socou = false;
       }
 
@@ -646,6 +646,8 @@ export function createEnemies(deps) {
        volta     false: morto, não renasce    dorme   m: mais longe que isso não pensa
        ve        multiplica a vista (50 m; 78 já sabendo do jogador)
        saque     false: não larga item ao morrer (o prêmio dele é outro)
+       especie   o corpo de js/corpos.js ('civil': o motorista armado, js/confronto.js), com `pele` e `cabelo`
+       soco      false: não dá coronhada (o corpo dele não tem o golpe)
        mente     { decidir(e, dt, ordem), ferido?(e, dano), ouviu?(e, tiro, t), morreu?(e) }
                  no lugar da patrulha; `ordem` está lá em cima */
   const criar = plano => noSeed(() => makeEnemy(list.length, plano));
