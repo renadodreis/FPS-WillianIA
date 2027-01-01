@@ -126,7 +126,7 @@ describe('No jogo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
       const { G, MP } = window.QA, Q = window.QA, F = G.Frete, a = G.Civis.list.find(c => c.L.frete), texto = () => { const p = document.getElementById('prompt'); return p.style.opacity === '1' ? p.textContent : ''; };
       const ov = document.getElementById('invOvos'), cv = [...document.querySelectorAll('#minimapWrap canvas')].pop();
       const casca = () => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 243 && d[i + 2] === 214) n++; return n; };
-      Q.reset(a.L.x + 9, a.L.z + 9); Q.tick(20); const fora = texto(), antes = casca(), some = ov.hidden;
+      Q.reset(a.L.x - 7, a.L.z + 9); Q.tick(20); const fora = texto(), antes = casca(), some = ov.hidden;
       G.player.pos.set(a.L.x + 1.3, MP.groundAt(a.L.x + 1.3, a.L.z, a.L.y + 1), a.L.z); G.player.vel.set(0, 0, 0); G.camera.lookAt(a.L.x, a.L.y + 1.2, a.L.z); Q.tick(3); const convite = texto();
       G.keys.KeyE = true; MP.justPressed.add('KeyE'); Q.tick(1); G.keys.KeyE = false; const depois = texto(); Q.tick(20);
       const tela = !ov.hidden && ov.textContent, radar = casca();

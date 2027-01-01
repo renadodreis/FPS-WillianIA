@@ -427,7 +427,7 @@ const MONTAR = {
     for (const x of [15.2, 18.8]) for (const z of [-11.8, -8.2]) k.caixa(x - 0.14, x + 0.14, 0, 5.2, z - 0.14, z + 0.14, MADEIRA_ESCURA);
     k.caixa(16.1, 17.9, 0, 0.62, -10.9, -9.1, 0x8b8a84); k.caixa(16.2, 17.8, 0.62, 0.625, -10.8, -9.2, 0x3d6f86, false);
     k.laje(15, 19, 5.2, 5.4, -12, -8, MADEIRA); k.caixa(15.3, 18.7, 5.4, 7.9, -11.7, -8.3, 0x7f878b); k.piso(15.3, 18.7, -11.7, -8.3, 7.9);
-    k.vaga('caminhao', 6, 11.9, -Math.PI / 2); posteDeLuz(k, 10.2, 6, -1);
+    k.vaga('caminhao', 6, 11.9, -Math.PI / 2); posteDeLuz(k, 10.2, 9.4, -1);
     sucata(k, -13.5, 11.5, 0x4c5e3a);
     return { bau: k.mundo(-5.6, -10) };
   },
