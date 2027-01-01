@@ -570,6 +570,8 @@ escrita pelo validador — quem constrói não edita).
   `CONTRA_FOLGA` de onde o carro ESTÁ (não do meio da faixa: na curva ele corta), faz buzinar, tirar o pé e encostar, como diante
   da madeira. Freando na faixa, esperava a batida: 7 em 9 carros, de frente, a 80 km/h na contramão; e mesmo na mão certa,
   cortando curva, havia batida a 29 m/s. Na bomba ele não sai da vaga (`!naBomba`).
+  Vale também para quem corre o racha, que ultrapassa pela contramão: o trânsito o via como nada e os dois batiam de frente. E o rival só vai
+  por ela com `VE_S` segundos livres (js/racha.js), não com 110 m fixos. Quem já encostou espera passar, senão volta na frente do outro.
 - **O trânsito ultrapassa quem parou na faixa** (`c.passa`, js/transito.js): 6 s de buzina, ré, e passa pela beira se cabe, ou pela outra faixa livre.
   Antes ficava atrás para sempre. Velocidade de carro no motorista tem SINAL (`paraTras`): sem ele, frear indo de ré era acelerar para trás.
 - **Quem o trânsito guia dá SETA** (`setaDe`, js/transito.js; os discos em `prepararLentes`, js/car.js): ao entrar e sair do posto e ao ultrapassar.
@@ -979,6 +981,8 @@ servidor e bots ao mesmo tempo.
 - **A chuva pergunta ao telhado desenhado** (`climaDoCampo` e `climaDaCidade`,
   js/telhados.js; `plantaDoTelhado`, js/cover.js). Caixa em volta de uma planta
   em L seca o quintal.
+- **Vidro que quebra tem o que mostrar atrás** (`porDentro`, js/mobilia-*.js): fundo e mercadoria dentro da espessura do vidro inteiro, marcados
+  `atras`. `test/faces-coladas` os mede sem o vidro: peça que nem assim aparece é peça perdida.
 - **O que quebra é enfeite com física, nunca parede** (`js/quebraveis.js`): garrafa, copo, prato, lata, TV,
   vidro de geladeira, espelho, cadeira, vitrine e janela. A marca mora no dado de quem desenha
   (`quebra(k, tipo, …)` em js/mobilia-cidade.js e js/mobilia-estrada.js; o vidro da janela é `vidro` do kit

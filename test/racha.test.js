@@ -251,6 +251,38 @@ describe('O racha no jogo', { skip: !CHROME && 'Chrome não encontrado', timeout
     assert.ok(await h.play(() => { const t = D.ate('', 90, 118, 6.4); D.solta(); window.QA.tick(20); return t; }) > 0, 'a corrida não acabou');
   });
 
+  /* ele ultrapassa pela contramão, e o trânsito vem nela: olhando 110 m à frente, a 94 km/h, batia de frente no caminhão, que só
+     desviava do jogador. Medido antes do conserto: com o outro a 90 m, tranco de 5 m/s num quadro, parado, e 173 m atrás no fim */
+  it('ultrapassando, com um carro do trânsito vindo de frente, ele não bate nem fica para trás', async () => {
+    /* nem toda largada o põe na contramão ao lado do jogador: tenta até duas porem */
+    let valeu = 0;
+    for (const G of [90, 120, 100, 110, 95, 115, 105]) {
+      if (valeu === 2) break;
+      const r = await h.play(G => {
+        if (!D.por(2600, -1) || !D.chama() || !D.buzina()) return { nada: 'a corrida não começou' };
+        const v = () => D.Ra.faltam[1] - D.Ra.faltam[0], c = D.Ra.rival, cb = c.v.chassisBody; D.batidas = 0;
+        for (let i = 0; i < 400 && !(c.q.lado * c.dir < -1.2 && Math.abs(v()) < 7); i++) D.guia(118, 6.4);
+        const ini = [v(), c.q.lado * c.dir]; if (!(ini[1] < -1 && Math.abs(ini[0]) < 12)) { D.Ra.recomecar(); D.solta(); return { G, fora: ini }; }
+        let o = D.Tr.rodando.find(x => x !== c);
+        for (let i = 0; i < 60 && !o; i++) { D.Tr.nascer(); o = D.Tr.rodando.find(x => x !== c); }
+        if (!o) return { nada: 'ninguém nasceu' };
+        /* o outro vai para a mão dele, G m à frente do rival, vindo a 12 m/s */
+        o.dir = -c.dir; o.posto = 0; o.foi = true; o.passa = 0; o.q.s = c.q.s + c.dir * G; delete o.q.faixa;
+        const a = D.E.pontoEm(o.q.s), d = o.dir, x = a.x - a.tz * d * 1.9, z = a.z + a.tx * d * 1.9, ang = Math.atan2(-a.tz * d, a.tx * d), B = o.v.chassisBody;
+        B.position.set(x, D.MP.heightAt(x, z) + 0.95, z); B.quaternion.set(0, Math.sin(ang / 2), 0, Math.cos(ang / 2)); B.velocity.set(a.tx * d * 12, 0, a.tz * d * 12); B.angularVelocity.set(0, 0, 0);
+        B.previousPosition.copy(B.position); B.interpolatedPosition.copy(B.position); B.previousQuaternion.copy(B.quaternion); B.interpolatedQuaternion.copy(B.quaternion); D.G.Car.wake(o.v);
+        let tranco = 0, antes = cb.velocity.length(), n = 0;
+        for (; n < 1200 && D.Ra.fase === 'corre' && !(v() < -5.5 && n > 260); n++) { D.guia(45, 6.4); const u = cb.velocity.length(); tranco = Math.max(tranco, antes - u); antes = u; }
+        const o2 = { G, ini: ini.map(k => +k.toFixed(1)), quem: o.v.cfg.name, tranco: +tranco.toFixed(1), v: +v().toFixed(1), n }; D.Ra.recomecar(); D.solta(); return o2;
+      }, G);
+      console.log('      ' + JSON.stringify(r));
+      assert.ok(!r.nada, `cenário: ${JSON.stringify(r)}`); if (r.fora) continue;
+      valeu++;
+      assert.ok(r.tranco < 2, `bateu: ${JSON.stringify(r)}`); assert.ok(r.v <= -5.5, `ficou para trás: ${JSON.stringify(r)}`);
+    }
+    assert.equal(valeu, 2, 'cenário: ele quase nunca ficou na contramão ao lado do jogador');
+  });
+
   it('passeando, ele chega antes, e nada é pago', async () => {
     const r = await h.play(() => {
       if (!D.por(1000, 1) || !D.chama() || !D.buzina()) return { nada: D.Ra.fase };

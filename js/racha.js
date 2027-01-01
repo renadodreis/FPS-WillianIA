@@ -23,6 +23,7 @@ export const RACHA = Object.freeze({
   CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: 2,   // m/s² de lado; mais isto por nível, ou para alcançar
   FREIA: 6, ATE: 99, FOLGA: 3,                    // m/s²; m que ele olha à frente; m entre os dois lado a lado
   PERTO_M: 45, CARRO_M: 6, LARGO_M: 2.4, NA_FRENTE_M: 14, CEDE: 9,   // m atrás em que já escolhe o lado; m entre os meios em que estão lado a lado, e em que não se tocam; m de vantagem para voltar à frente do outro; m/s a menos para entrar atrás
+  VE_S: 5, VEM_MS: 13,                            // s livres que a contramão pede, e a velocidade que ele supõe em quem vem nela: a 94 km/h os 110 m de antes eram menos de 3 s, e ele batia de frente
   PASSA_M: 5, DIZ_S: 4,                           // m de vantagem que contam como ter passado; s entre um aviso e outro
   PTS: 300, PTS_VITORIA: 100, COLETE_A_CADA: 3,
 });
@@ -116,7 +117,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
       /* perto do jogador ele escolhe o lado que está livre; a contramão só sem ninguém vindo */
       if (p && g > -R.PERTO_M && g < 9) {
         let f = faixaLivre(p.lado, D.faixa);
-        if (f < 0 && !Transito.livreEm(c, f, 110, Car.atual)) f = Math.max(1.9, Math.min(3.6, p.lado + R.FOLGA));
+        if (f < 0 && !Transito.livreEm(c, f, Math.max(110, (c.v.chassisBody.velocity.length() + R.VEM_MS) * R.VE_S), Car.atual)) f = Math.max(1.9, Math.min(3.6, p.lado + R.FOLGA));
         /* lado a lado, a outra faixa fica do outro lado do jogador, e ir para ela era passar por dentro dele: freia e entra atrás */
         const aoLado = c.q.lado * dir - p.lado, eDireita = aoLado > 0;
         if (Math.abs(g) < R.CARRO_M && Math.abs(aoLado) > 1 && f > p.lado !== eDireita) { f = eDireita ? 3.6 : Math.min(-1.9, p.lado - R.FOLGA); D.vel = Math.min(D.vel, Math.max(6, vel - R.CEDE)); }

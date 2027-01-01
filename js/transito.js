@@ -266,8 +266,9 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     /* quem vem na contramão (o jogador ao volante, de frente, a menos de CONTRA_FOLGA de onde ele ESTÁ, não do meio da faixa: na
        curva ele corta por dentro): buzina, tira o pé e encosta, como diante da madeira. Freando na faixa, ele esperava a batida:
        a 80 km/h na contramão eram 7 em 9 carros, de frente */
-    const J = state.driving && !R && !c.passa && c.posto !== 2 && Car.atual && Car.atual !== v ? Car.atual.chassisBody : null;
-    if (J && J.velocity.x * f.x + J.velocity.z * f.z < -T.CONTRA_MS && naFrente(E, { s: q.s, faixa: q.lado * c.dir }, c.dir, J.position.x, J.position.z, T.CONTRA_FOLGA, T.CONTRA_M) < T.CONTRA_M) {
+    const deFrente = B => B.velocity.x * f.x + B.velocity.z * f.z < -T.CONTRA_MS && naFrente(E, { s: q.s, faixa: q.lado * c.dir }, c.dir, B.position.x, B.position.z, T.CONTRA_FOLGA + (t - c.desvio < T.DESVIO_S ? T.ENCOSTA - T.LADO : 0), T.CONTRA_M) < T.CONTRA_M;   // já encostado, espera passar: pela folga da faixa ele voltava na frente do outro
+    /* e quem corre o racha ultrapassando o jogador pela mão dele: os dois batiam de frente, e o rival ficava para trás (2 de 36 largadas) */
+    if (!R && !c.passa && c.posto !== 2 && ((state.driving && Car.atual && Car.atual !== v && deFrente(Car.atual.chassisBody)) || rodando.some(o => o.racha && o !== c && deFrente(o.v.chassisBody)))) {
       if (t - c.desvio > T.DESVIO_S) { c.buz = t; c.buzS = 0.6; }
       c.desvio = t;
     }
