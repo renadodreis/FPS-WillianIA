@@ -53,6 +53,12 @@ export function createCar(deps) {
   const wheelRadius = (cfg, i) => Array.isArray(cfg.wheelRVis) ? cfg.wheelRVis[i] : cfg.wheelRVis;
   const PARKED_SPEED_SQ = 0.15 * 0.15;
   const PARKED_SLEEP_TIME = 1.5;
+  /* FREIO DE ESTACIONAMENTO do carro sem motorista, por quilo: o do esportivo (12 para 420 kg, ~0,7 g). Era 12 para os
+     três, e a faixa boa é estreita: de menos, escorre; de mais, o atrito do cannon passa do ponto (cada roda zera a
+     velocidade sozinha, as quatro somam) e o carro treme e ANDA sem nunca dormir. Medido em 5 min, rampas de 5° a 35°
+     (test/car-fisica): o caminhão com 12 ia embora de 27° para cima (1 km em 5 min), com 29 andava tremendo de 15° para
+     cima; o buggy com 12 andava de 10°, com 6 ia embora a 35°. Com este número os três ficam (até 0,2 m) até 30°. */
+  const FREIO_PARADO = 12 / 420;
 
   /* apoio estático real sob (x,z): terreno físico E lajes/asfalto/telhado —
      heightAt sozinho não enxerga as ruas elevadas da cidade */
@@ -758,10 +764,8 @@ export function createCar(deps) {
         pedais(v, piloto.gas, piloto.mao);
         T.trocou = T.batida = T.pouso = 0;
       } else {
-        /* freio de estacionamento: 12 segura ladeira sem o jitter do impulso
-           de atrito do cannon (com 30 o carro vibrava a ~0,25 m/s e nunca
-           dormia; com 8 escorregava com o limite de sono baixo) */
-        for (let i = 0; i < 4; i++) { v.vehicle.setBrake(12, i); v.vehicle.applyEngineForce(0, i); }
+        /* freio de estacionamento: impulso por roda e por passo, na MEDIDA DA MASSA (FREIO_PARADO) */
+        for (let i = 0; i < 4; i++) { v.vehicle.setBrake(FREIO_PARADO * v.chassisBody.mass, i); v.vehicle.applyEngineForce(0, i); }
         /* carro pilotado por REMOTO: a pose vem da rede com velocidade zerada
            (br-game.js), então o cannon não gira as rodas sozinho. A dica
            visual (validada/clampada lá) alimenta o MESMO pipeline visual —

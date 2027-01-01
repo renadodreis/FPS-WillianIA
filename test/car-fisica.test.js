@@ -120,6 +120,32 @@ it('sem motorista a conta é a de fábrica: é a que o servidor confere no carro
   assert.ok(meu.every(b => b > 0), `o freio de estacionamento do carro solto sumiu: ${meu}`);
 });
 
+/* O carro que o motorista conseguiu parar na ladeira fica onde ele parou depois que ele desce. O freio de estacionamento
+   era o mesmo impulso para os três: o caminhão (680 kg) escorria de 27° para cima e ia embora morro abaixo (1 km em
+   5 min a 27°, 100 km/h a 35°), e o buggy (280 kg) tremia e andava de 1 a 4 m por minuto em ladeira de 15° a 35°. */
+it('largado na ladeira, fica onde o motorista parou', async () => {
+  const fora = [];
+  for (const graus of [20, 30]) {
+    const g = Math.tan(graus * Math.PI / 180), Q = await pista({ pisoFixo: 'terra', altura: x => g * x });
+    for (const n of NOMES) for (const [rumo, yaw] of [['desce', Math.PI], ['de lado', Math.PI / 2], ['em diagonal', Math.PI / 4]]) {
+      const v = Q.Car.vehicles.find(c => c.cfg.name === n), b = v.chassisBody;
+      Q.Car.vehicles.forEach((o, i) => { if (o !== v) o.chassisBody.position.set(-560 + i * 12, Q.heightAt(-560 + i * 12, -560) + 0.75, -560); });
+      Q.Car.setCur(v); Q.state.driving = true;
+      b.position.set(0, 0.75, 0); b.quaternion.setFromAxisAngle(new Q.CANNON.Vec3(0, 1, 0), yaw);
+      b.quaternion = new Q.CANNON.Quaternion().setFromAxisAngle(new Q.CANNON.Vec3(0, 0, 1), Math.atan(g)).mult(b.quaternion);
+      b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.wakeUp();
+      const f = Q.roda(v, 4);
+      assert.ok(f[239].kmh < 2, `${n} a ${graus}° ${rumo}: nem com o motorista ele para (${f[239].kmh.toFixed(1)} km/h)`);
+      const p0 = b.position.clone();
+      Q.state.driving = false;
+      Q.roda(v, 60);
+      const d = Math.hypot(b.position.x - p0.x, b.position.z - p0.z);
+      if (d > 0.5) fora.push(`${n} a ${graus}° ${rumo}: ${d.toFixed(1)} m`);
+    }
+  }
+  assert.deepEqual(fora, [], `largado, andou sozinho em 1 min: ${fora.join('; ')}`);
+});
+
 it('largou o volante derrapando: a direção se alinha com o rumo e o carro não roda', async () => {
   const Q = await pista({ pisoFixo: 'grama' });
   // sem o retorno da direção o esportivo gira 53° e o caminhão 75°; com ele, 26° e 43°
