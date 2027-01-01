@@ -607,6 +607,9 @@ escrita pelo validador — quem constrói não edita).
   ponto de longe, facho e clarão de quem dirige. Vidro é `cfg.vidros` no material, ou COR de vértice no RX-7 fundido e na silhueta
   (`vidroDeVertice`). A caixa do carro tem folga de 10 cm: o disco do farol do caminhão fica 7 cm fora do casco, e com 6 cm o farol
   quebrado continuava aceso. Carro com o GRUPO escondido não entra nas vagas, então teste que tira o vizinho da foto esconde as MALHAS.
+  No lote do headset o material é um para muitas peças: o vidro é da PEÇA (6º texel, `vParteVidro`), não do material. O menu não
+  passa pelo `Estrago.update`: quem devolve a vida fora do quadro do jogo chama `Estrago.recomecar()` (o `resetarPartida` chama).
+  Teste de estrago com o passo zero: a câmera que volta do carro e a grama que se refaz também param, e o olho do jogo fica longe.
 - **Chão novo por cima do relevo diz ao pneu o que é** (`Car.pisos.ligar`): o pátio das paradas era asfalto na tela e grama para a física, e o
   chão batido (beira da pista, casas, celeiro, bases) também. O teste compara o piso com a COR pintada no relevo (`test/barro`).
 - **Evento para quem dirige nasce à FRENTE** (`aFrente`, js/eventos.js): 10 de 18 comboios nasciam para trás, avisavam e
