@@ -222,9 +222,10 @@ describe('VR logo ao abrir a página: a cidade cai sem compilar nada', { skip: !
       const vivo = setInterval(() => { P.invulnUntil = 1e12; if (!P.dead) P.health = P.maxHealth; giro += 0.12; const q = new T.Quaternion().setFromEuler(new T.Euler(0.15, giro, 0, 'YXZ')); dev.quaternion.set(q.x, q.y, q.z, q.w); }, 60);
       G.forceStart(); G.Env.tod = 0.42; G.Env.weather = 'limpo'; await zz(6000); s.jogo = window.__desde();
       P.pos.set(-300, MP.groundAt(-300, 60, 999) + 0.02, 60); P.vel.set(0, 0, 0); await zz(400);
-      window.__CityDestruction.sync({ eventId: 'quest', seed: 7, state: 'intact', cinematicStartedAt: Date.now() - 5000, impactAt: Date.now() + 3500 });
+      window.__CityDestruction.sync({ eventId: 'quest', seed: 7, state: 'intact', cinematicStartedAt: Date.now(), impactAt: Date.now() + 8500 });
+      // o lote recolhe a cada 10 s: a cena inteira (12 s) sempre apanha uma coleta; começada aos 5 s, 3 em 10 vezes não
       const doAtaque = p => { for (let k = p.o; k; k = k.parent) if (k.name === 'cityMissiles') return true; return false; };
-      for (const t1 = performance.now(); performance.now() - t1 < 12000;) { await zz(100); s.noLote = s.noLote || G.LoteCena.lotes.some(l => l.partes.some(doAtaque)); }
+      for (const t1 = performance.now(); performance.now() - t1 < 17000;) { await zz(100); s.noLote = s.noLote || G.LoteCena.lotes.some(l => l.partes.some(doAtaque)); }
       s.cai = window.__desde(); clearInterval(vivo); s.vr = G.XR.presenting; s.caiu = G.Structures.city.getState(); s.respondeu = window.__respondeu; return s;
     });
     contar({ 'JOGAR': r.jogo, 'a cidade cai': r.cai }); console.log(`      menu do headset pronto em ${r.menu} s`);

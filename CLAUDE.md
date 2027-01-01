@@ -546,7 +546,8 @@ escrita pelo validador — quem constrói não edita).
 - **Vão de ponta prende o carro**: entre duas coisas a 0,2–2,4 m a mais que o comprimento dele, cada ré e cada frente encostam e o
   endireitam, e a manobra não ganha ângulo (corredor de 4,2 m do quintal, bico do caminhão a 4,2 m do celeiro, varanda). Peça ou
   vaga nova de parada passa por `test/carro-nao-prende` (busca em grade nos dois eixos e nas diagonais, só onde um carro chega); mover uma peça
-  para fechar um vão já abriu outro duas vezes.
+  para fechar um vão já abriu outro duas vezes. Sonda que diz se ele sai segura o pedal até o carro PARAR: trocando no primeiro contato,
+  nada encostado de lado sai, e ela acusa prisão onde o jogador sai.
 - **O trânsito da estrada são os carros das paradas** (`js/transito.js`, só no solo): saem da vaga e voltam para
   ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da
   frota é a identidade no protocolo). "Ninguém vê" se mede com três retas ACIMA do teto: pelo meio, a lataria do
