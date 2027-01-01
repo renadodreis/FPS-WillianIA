@@ -15,6 +15,7 @@
     { "se": "^js/prewarm\\.js$", "roda": ["^bloqueio-dia-celular\\.test\\.js$", "^solo-sem-compilar\\.test\\.js$"], "pontos": 200, "porque": "a fila do aquecimento drena no solo (drenarNoSolo): a entrada e o primeiro evento contam programas" },
     { "se": "^scripts/bots\\.js$", "roda": ["^bots-.*\\.test\\.js$"], "pontos": 200, "porque": "os bots pensam em funções puras medidas pelos testes" },
     { "se": "^js/(touchcontrols|mobile)\\.js$", "roda": ["^touch-controls\\.test\\.js$", "^toque-.*\\.test\\.js$", "^gestos-celular\\.test\\.js$"], "pontos": 200, "porque": "o dono joga no celular" },
+    { "se": "^js/(estrago|barro|luzassada)\\.js$", "roda": ["^estrago\\.test\\.js$", "^barro\\.test\\.js$", "^entrar-sem-compilar\\.test\\.js$", "^luzes-sem-recompilar\\.test\\.js$", "^xr-lote-cena\\.test\\.js$", "^carros-noite\\.test\\.js$"], "pontos": 260, "porque": "shader do carro: um programa a mais no meio da partida, ou o lote do headset sem a conta, não aparecem pelo grafo" },
     { "se": "^js/(interact|recompensa)\\.js$", "roda": ["^usar-apaga\\.test\\.js$", "^bau-ve\\.test\\.js$"], "pontos": 200, "porque": "usou, apagou; baú só sai de onde se vê" },
     { "se": "^test/helpers/(harness|navegador)\\.js$|^scripts/run-tests\\.js$", "roda": ["^harness-br-readiness\\.test\\.js$", "^gameplay\\.test\\.js$", "^touch-controls\\.test\\.js$", "^xr-controle-anda\\.test\\.js$", "^br-death-cause\\.test\\.js$", "^postura-avatar\\.test\\.js$"], "pontos": 300, "porque": "sentinelas do motor: só a bateria completa cobre" }
   ]
