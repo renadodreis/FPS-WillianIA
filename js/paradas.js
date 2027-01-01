@@ -408,10 +408,14 @@ const MONTAR = {
     }
     k.caixa(4.7, 6.7, 0, 2.7, -8.3, -8.2, H);
     k.caixa(-6.6, -4.6, 0, 1.2, -4, -1.6, H); k.caixa(-6.4, -5, 1.2, 2, -3.4, -2, H); k.caixa(-5.6, -3.4, 2.95, 3.9, -12.4, -11.2, H);
+    k.caixa(2.4, 6.7, 0, 1.2, -12.76, -8.6, H);   // feno debaixo do mezanino, atrás da escada: entre o esteio, a pilha e a parede, o carro ficava num vão de 4,4 m
     k.luz(-1, 1, 5.2, 5.28, -6.4, -6, 0xffdca0); k.luz(-1, 1, 5.2, 5.28, -2.6, -2.2, 0xffdca0);
     k.luz(-0.8, 0.8, 4.3, 4.4, 1.12, 1.6, 0xffdca0);           // e o do portão, por fora
     // lá fora: fardos soltos, carroça, cocho e a caixa d'água
-    for (const [x, z] of [[11, 3], [13.4, 4.4], [12, -3], [-12, 5]]) k.caixa(x - 0.8, x + 0.8, 0, 1.15, z - 0.6, z + 0.6, H);
+    /* nenhum vão em que o carro entre de ponta e não vire mais (test/carro-nao-prende): dois fardos tapam o vão de 4,2 m
+       entre o bico do caminhão e o celeiro (sobram 1,55 m, onde carro nenhum cabe); o fardo de lado fica encostado no celeiro (a 4,2 m da parede, o buggy de ré
+       nele e de nariz na parede não saía), e o da frente, junto do outro (a 5,5 m do caminhão, idem) */
+    for (const [x, z] of [[11, 3], [11.2, 4.4], [7.95, -3], [-12, 5], [6, 1.85], [6, 3.15]]) k.caixa(x - 0.8, x + 0.8, 0, 1.15, z - 0.6, z + 0.6, H);
     k.caixa(-13.6, -10.4, 0.55, 0.75, -4, -2.2, MADEIRA); k.caixa(-13.6, -10.4, 0.75, 1.25, -4, -3.9, MADEIRA); k.caixa(-13.6, -10.4, 0.75, 1.25, -2.3, -2.2, MADEIRA);
     k.laje(-13.4, -12.6, 0, 0.9, -4.12, -4.02, PNEU); k.laje(-13.4, -12.6, 0, 0.9, -2.18, -2.08, PNEU);
     for (const x of [12.2, 15.8]) for (const z of [-11.8, -8.2]) k.caixa(x - 0.14, x + 0.14, 0, 5.2, z - 0.14, z + 0.14, MADEIRA_ESCURA);
