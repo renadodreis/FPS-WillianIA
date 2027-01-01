@@ -1384,7 +1384,9 @@ function explodirVeiculo(veh) {
    lá dentro). Antes ficava parado no ar até ele voltar, e os bots o viam descer sozinhos */
 function descerHeliSolto(heli, now) {
   const dono = match.heliOwner && players.get(match.heliOwner);
-  const mudo = !!dono && dono.alive && now - (heli.poseT || 0) >= VV.SEM_REDE.MS;
+  /* mudo é ELE calado, não o helicóptero sem pose: com o pé no chão ele segue mandando `state`, a pose do
+     helicóptero para de valer e nada desce (security-regression: o piloto com o pé no chão) */
+  const mudo = !!dono && dono.alive && now - (dono.chegouState || 0) >= VV.SEM_REDE.MS && now - (heli.poseT || 0) >= VV.SEM_REDE.MS;
   if ((dono && dono.alive && !mudo) || heli.estado === 'destruido' || !match.solo || !VV.alturaDoHeliSolto) return;
   if (mudo && (!heli.semRede || heli.semRede.id !== match.heliOwner)) heli.semRede = { id: match.heliOwner, t0: heli.poseT || now, tCli: dono.ultimoT, ate: Infinity };
   if (!heli.solto) {
@@ -1410,7 +1412,7 @@ function rolarSemRede(now) {
     if (!R) {
       const v = Math.hypot(veh.vx || 0, veh.vz || 0);
       // carro parado (ou que ninguém dirigiu ainda) fica onde está: não há o que rolar
-      if (!veh.poseT || now - veh.poseT < VV.SEM_REDE.MS || v < CARRO_SOLTO_RODANDO_MS) continue;
+      if (!veh.poseT || now - veh.poseT < VV.SEM_REDE.MS || now - (p.chegouState || 0) < VV.SEM_REDE.MS || v < CARRO_SOLTO_RODANDO_MS) continue;
       const chao = superficieSob(veh.x, veh.z, veh.y);
       R = veh.semRede = { id, t0: veh.poseT, tCli: p.ultimoT, x0: veh.x, z0: veh.z, ux: veh.vx / v, uz: veh.vz / v, v,
         folga: Math.max(0, Math.min(CARRO_SOLTO_NO_AR_M, veh.y - chao)), ate: Infinity };
