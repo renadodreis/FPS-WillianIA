@@ -462,6 +462,12 @@ escrita pelo validador — quem constrói não edita).
   própria `sucata()` de js/paradas.js: sedã largado desenhado por outro caminho fica mudo (`test/carro-ou-sucata`).
   O letreiro do headset lê a mesma dica (`dicaNaTela`) e a mesma visada do baú (`veBau`): `test/xr-dica-carro`. E "fique parado"
   é aviso que se CALA (`calar`) quando o carro anda: bomba e oficina.
+- **Online a bomba do posto é do servidor** (`estourarBomba`, regra em `BOMBA` de js/veiculo-vida.js): bala e
+  estilhaço pelo `vehicleHit`/`vehicleBlast` com `bomba` no lugar de `v` (mesmas travas e balde), e o cliente só
+  desenha o que ele manda (`bombaEstourou`, `init.bombas`). Explosão nova que pode pegar bomba ou carro passa pelo
+  servidor também: só na tela de quem a causou, a bomba estourava para um e seguia inteira para os outros
+  (`test/posto-servidor`, `test/posto-online`). Teste que leva o jogador por `groundAt(x, z, 999)` o põe no TETO
+  da cobertura, e a explosão ali embaixo é recusada pela cobertura, não pelo código.
 - **Os carros das paradas saem de `vaga` (js/paradas.js) e ficam no FIM da frota**
   (`vagasDaPista`, js/veiculo-vida.js): o índice é a identidade no protocolo, e
   cliente, servidor e bots leem a mesma lista. Vaga nova passa por
