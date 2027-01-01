@@ -24,7 +24,7 @@ const PREPARA = () => {
   window.K = {
     G, MP, P, M, casa, el, texto: id => el(id).textContent,
     ate(s, fim = () => false, cada = () => {}) { for (let i = 0; i < s * 60; i++) { cada(); G.tick(1 / 60); if (fim(i / 60)) return i / 60; } return null; },
-    por(x, y, z) { window.QA.reset(x, z); P.pos.set(x, y + 0.02, z); P.invulnUntil = 1e12; window.QA.tick(12); },
+    por(x, y, z) { window.QA.reset(x, z); P.pos.set(x, y + 0.02, z); P.invulnUntil = 1e12; window.QA.tick(18); },   // 0,3 s: o placar do morro olha a cada 0,25 (js/guarnicao.js)
     noMorro() { K.por(485, MP.groundAt(485, 27.6, 999), 27.6); },
     longe() { K.por(0, MP.groundAt(0, 4, 999), 4); },
     matar(quem) { for (const e of quem) if (e.alive) e.damage(1e4, e.group.position.clone(), new T.Vector3(1, 0, 0), false); },
