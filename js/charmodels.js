@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { prepRiggedMesh, noSeed } from './meshutils.js';
+import { aosPoucos } from './aospoucos.js';
 
 export function createCharModels() {
   const loader = new GLTFLoader();
@@ -151,7 +152,10 @@ export function createCharModels() {
      centímetro a mais é culling perdido — não inflar "por segurança". */
   const POSE_MARGEM = 1.12;
 
-  function boundsDaAnimacao(proto, clips) {
+  /* um `yield` por amostra: as 33 do Visitante, juntas, eram 0,2 a 0,36 s num quadro do menu num processador 4× mais
+     lento (`character` as toca aos poucos, js/aospoucos.js). Entre uma e outra o molde fica na pose da amostra, mas
+     ninguém o desenha nem o clona antes de `character` devolver */
+  function* boundsDaAnimacao(proto, clips) {
     const malhas = [];
     proto.traverse(o => { if (o.isSkinnedMesh) malhas.push(o); });
     if (!malhas.length) return;
@@ -182,7 +186,7 @@ export function createCharModels() {
         acao.reset();
         acao.play();
         const passo = Math.max(clip.duration, 1e-3) / POSE_AMOSTRAS;
-        for (let i = 0; i < POSE_AMOSTRAS; i++) { mixer.update(passo); acumular(); }
+        for (let i = 0; i < POSE_AMOSTRAS; i++) { yield; mixer.update(passo); acumular(); }
         acao.stop();
       }
       mixer.stopAllAction();
@@ -211,7 +215,7 @@ export function createCharModels() {
     const box = poseBox(proto);
     const rawH = Math.max(box.max.y - box.min.y, 1e-3);
     const s = height / rawH;
-    boundsDaAnimacao(proto, gltf.animations);
+    await aosPoucos(boundsDaAnimacao(proto, gltf.animations));
 
     function build() {
       const inst = cloneSkeleton(proto);
