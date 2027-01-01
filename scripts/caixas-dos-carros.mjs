@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from '../js/carwheels.js';
+import { aosPoucos } from '../js/aospoucos.js';
 
 const RAIZ = new URL('..', import.meta.url);
 const CUBO = 0.025, PX = 0.01, TAPA = 3, RECUA = 1, MAX = 40;
@@ -58,7 +59,7 @@ async function triangulos({ url, half, giro, fundo, desce, rodas }) {
   const cx = new THREE.Box3().setFromObject(raiz);
   raiz.position.set(-(cx.min.x + cx.max.x) / 2, fundo - cx.min.y, -(cx.min.z + cx.max.z) / 2); raiz.updateMatrixWorld(true);
   const T = [], v = new THREE.Vector3();
-  const { bodyParts, wheels } = buildCarRig(raiz, { ...rodas, modelUrl: url });
+  const { bodyParts, wheels } = await aosPoucos(buildCarRig(raiz, { ...rodas, modelUrl: url }), Infinity);
   for (const [pecas, centro] of [[bodyParts, new THREE.Vector3()], ...wheels.map(w => [w.parts, w.center])]) for (const { geometry } of pecas) {
     const p = geometry.attributes.position, ix = geometry.index;
     for (let i = 0; i < (ix ? ix.count : p.count); i++) { v.fromBufferAttribute(p, ix ? ix.getX(i) : i).add(centro); T.push(v.x, v.y + desce, v.z); }

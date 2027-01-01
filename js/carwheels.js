@@ -4,7 +4,10 @@
    (cfg.wheelsVis, no espaço do chassi) em tempo de carregamento e devolve
    carroceria + geometria de cada roda no referencial do próprio pivô.
    Determinístico (zero Math.random), não toca nos GLBs originais e roda
-   UMA vez por URL (o resultado é cacheado pelo js/car.js).
+   UMA vez por URL (o resultado é cacheado pelo js/car.js). São geradores,
+   para o js/car.js os tocar aos poucos (js/aospoucos.js): inteira, a conta de
+   um carro era o quadro mais longo do menu, 162 a 170 ms num processador 4×
+   mais lento. Cedem a cada CEDE voltas dos laços compridos.
 
    Espaço do chassi: +X frente, +Y cima, +Z direita — o mesmo do
    RaycastVehicle (indexForwardAxis 0, indexUpAxis 1, indexRightAxis 2). */
@@ -12,14 +15,17 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const WELD = 1e4; // solda vértices por posição quantizada (0,1 mm)
+const CEDE = 1023; // máscara: 1 024 voltas
 
 /* Recorta um subconjunto de triângulos preservando TODOS os atributos
    (posição, normal, uv, cor, tangente) e o compartilhamento por índice. */
-function subsetGeometry(src, tris) {
+function* subsetGeometry(src, tris) {
   const index = src.getIndex();
   const remap = new Map();
   const newIndex = [];
+  let n = 0;
   for (const t of tris) {
+    if (!(++n & CEDE)) yield;
     for (let k = 0; k < 3; k++) {
       const vi = index ? index.getX(t * 3 + k) : t * 3 + k;
       let ni = remap.get(vi);
@@ -31,8 +37,10 @@ function subsetGeometry(src, tris) {
   for (const name of Object.keys(src.attributes)) {
     const a = src.attributes[name];
     const arr = new Float32Array(remap.size * a.itemSize);
-    for (const [oi, ni] of remap)
+    for (const [oi, ni] of remap) {
+      if (!(++n & CEDE)) yield;
       for (let c = 0; c < a.itemSize; c++) arr[ni * a.itemSize + c] = a.getComponent(oi, c);
+    }
     out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize));
   }
   out.setIndex(newIndex);
@@ -41,13 +49,14 @@ function subsetGeometry(src, tris) {
 
 /* Ilhas de geometria (componentes conexas por vértice soldado) de uma malha.
    Devolve, por ilha, a lista de triângulos e o bbox no espaço do chassi. */
-function computeIslands(geo, baked /* Float32Array xyz por vértice, chassi */) {
+function* computeIslands(geo, baked /* Float32Array xyz por vértice, chassi */) {
   const index = geo.getIndex();
   const nVerts = geo.attributes.position.count;
   const nTris = (index ? index.count : nVerts) / 3;
   const canon = new Int32Array(nVerts);
   const seen = new Map();
   for (let i = 0; i < nVerts; i++) {
+    if (!(i & CEDE)) yield;
     const key = `${Math.round(baked[i * 3] * WELD)}_${Math.round(baked[i * 3 + 1] * WELD)}_${Math.round(baked[i * 3 + 2] * WELD)}`;
     const first = seen.get(key);
     if (first === undefined) { seen.set(key, i); canon[i] = i; } else canon[i] = first;
@@ -57,6 +66,7 @@ function computeIslands(geo, baked /* Float32Array xyz por vértice, chassi */) 
   const find = i => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
   const vtx = (t, k) => index ? index.getX(t * 3 + k) : t * 3 + k;
   for (let t = 0; t < nTris; t++) {
+    if (!(t & CEDE)) yield;
     const a = find(canon[vtx(t, 0)]), b = find(canon[vtx(t, 1)]), c = find(canon[vtx(t, 2)]);
     if (a !== b) parent[a] = b;
     const b2 = find(b);
@@ -64,6 +74,7 @@ function computeIslands(geo, baked /* Float32Array xyz por vértice, chassi */) 
   }
   const islands = new Map(); // raiz -> { tris:[], min:Vector3, max:Vector3 }
   for (let t = 0; t < nTris; t++) {
+    if (!(t & CEDE)) yield;
     const root = find(canon[vtx(t, 0)]);
     let isl = islands.get(root);
     if (!isl) {
@@ -97,9 +108,10 @@ function maxDistTo(isl, vtx, baked, center) {
    yaw que minimiza a EXTENSÃO em Z da roda — pra um cilindro deitado no
    eixo Z o mínimo é exato no ângulo neutro (mais estável que min-área,
    que os aros/pinças assimétricos enviesavam). */
-function detectBakedSteer(positions /* [{x,z}] relativos ao pivô */) {
+function* detectBakedSteer(positions /* [{x,z}] relativos ao pivô */) {
   let bestTheta = 0, bestSpan = Infinity, spanAtZero = 0;
   for (let deg = -40; deg <= 40; deg += 0.5) {
+    yield;
     const th = deg * Math.PI / 180;
     const c = Math.cos(th), s = Math.sin(th);
     let z0 = Infinity, z1 = -Infinity;
@@ -243,7 +255,8 @@ export function analyzeCarModel(scaledRoot, minTris = 30) {
       _p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
       baked[i * 3] = _p.x; baked[i * 3 + 1] = _p.y; baked[i * 3 + 2] = _p.z;
     }
-    const { islands } = computeIslands(mesh.geometry, baked);
+    const passos = computeIslands(mesh.geometry, baked); let r; while (!(r = passos.next()).done);
+    const { islands } = r.value;
     for (const isl of islands) {
       if (isl.tris.length < minTris) continue;
       out.push({
@@ -260,7 +273,7 @@ export function analyzeCarModel(scaledRoot, minTris = 30) {
 /* Constrói o rig a partir da raiz JÁ normalizada (espaço do chassi,
    updateMatrixWorld aplicado). Lança Error com diagnóstico se a extração
    não validar — o chamador decide o fallback. */
-export function buildCarRig(scaledRoot, cfg) {
+export function* buildCarRig(scaledRoot, cfg) {
   const wheelCfg = cfg.wheelsVis.map((c, i) => ({
     center: new THREE.Vector3(c[0], c[1], c[2]),
     r: Array.isArray(cfg.wheelRVis) ? cfg.wheelRVis[i] : cfg.wheelRVis,
@@ -282,10 +295,11 @@ export function buildCarRig(scaledRoot, cfg) {
     // posições no espaço do chassi (bake temporário só pra classificar)
     const baked = new Float32Array(pos.count * 3);
     for (let i = 0; i < pos.count; i++) {
+      if (!(i & CEDE)) yield;
       _p.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld);
       baked[i * 3] = _p.x; baked[i * 3 + 1] = _p.y; baked[i * 3 + 2] = _p.z;
     }
-    const { islands, vtx } = computeIslands(geo, baked);
+    const { islands, vtx } = yield* computeIslands(geo, baked);
 
     // classifica cada ilha: roda k ou carroceria. (Vértices ÓRFÃOS — sem
     // triângulo, tipo a lasca fantasma 0,65 m abaixo dos pneus do caminhão —
@@ -325,9 +339,9 @@ export function buildCarRig(scaledRoot, cfg) {
         if (k === undefined) body.push(t); else wheel[k].push(t);
       }
       if (body.length)
-        bodyParts.push({ geometry: subsetGeometry(geo, body).applyMatrix4(mesh.matrixWorld), material: u.material });
+        bodyParts.push({ geometry: (yield* subsetGeometry(geo, body)).applyMatrix4(mesh.matrixWorld), material: u.material });
       for (let k = 0; k < 4; k++) if (wheel[k].length)
-        wheelParts[k].push({ geometry: subsetGeometry(geo, wheel[k]).applyMatrix4(mesh.matrixWorld), material: u.material });
+        wheelParts[k].push({ geometry: (yield* subsetGeometry(geo, wheel[k])).applyMatrix4(mesh.matrixWorld), material: u.material });
     }
   }
 
@@ -338,6 +352,7 @@ export function buildCarRig(scaledRoot, cfg) {
   const wheels = [];
   const all = new THREE.Box3(), _size = new THREE.Vector3();
   for (let k = 0; k < 4; k++) {
+    yield;
     const parts = wheelParts[k] = fuseParts(wheelParts[k], cfg.bodyMaterial);
     const w = wheelCfg[k];
     let tris = 0;
@@ -357,7 +372,7 @@ export function buildCarRig(scaledRoot, cfg) {
       const pa = p.geometry.attributes.position;
       for (let i = 0; i < pa.count; i++) rel.push({ x: pa.getX(i), z: pa.getZ(i) });
     }
-    const bakedSteer = detectBakedSteer(rel);
+    const bakedSteer = yield* detectBakedSteer(rel);
     if (bakedSteer) for (const p of parts) p.geometry.rotateY(-bakedSteer);
 
     // resíduo de centragem pós-rotação (o bbox da roda virada superestimava)
@@ -385,5 +400,6 @@ export function buildCarRig(scaledRoot, cfg) {
     wheels.push({ center, radius, width, bakedSteer, tris, parts, islands: captured[k] });
   }
   if (!bodyParts.length) throw new Error(`carroceria vazia após extração em ${cfg.modelUrl}`);
+  yield;
   return { bodyParts: fuseParts(bodyParts, cfg.bodyMaterial), wheels };
 }

@@ -1,11 +1,12 @@
 /* ================================================================
-   O QUE O MENU PREPARA SAI EM FATIAS. Num processador 4× mais lento, três
+   O QUE O MENU PREPARA SAI EM FATIAS. Num processador 4× mais lento, quatro
    trabalhos do carregamento caíam inteiros num quadro, no menu ou, para quem
    clica cedo, nos primeiros segundos de jogo:
      - a subida do atlas do morro para a placa (2048 × 2048): 77 a 113 ms de
        `texSubImage2D` numa chamada só;
      - a planta do telhado do mercado e do refúgio, no quadro em que o modelo
        chega: com ela, o do refúgio passava de 0,35 s;
+     - a montagem de cada modelo de carro, com o recorte das rodas: 0,16 s;
      - a esfera da animação do Visitante, 33 poses: 0,2 a 0,36 s.
 
    ÂNCORAS, nenhuma do código testado: o que o WebGL recebe (e o que a placa
@@ -21,13 +22,15 @@ const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 
 const ESPIA = `(() => {
-  const R = window.__fatias = { q: 0, atlas: [], sitios: [], tetos: [], poses: [] };
+  const R = window.__fatias = { q: 0, atlas: [], sitios: [], tetos: [], carros: [], poses: [] };
   { const f = () => { R.q++; requestAnimationFrame(f); }; requestAnimationFrame(f); }
   /* em que elo da corrente está a tarefa de agora: a que marca a seguinte com folga é a mesma conta, um elo adiante */
   let elo = 0; const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => { const n = ms > 0 ? elo + 1 : 1; return st(typeof f === 'function' ? (...x) => { elo = n; return f(...x); } : f, ms, ...a); };
   const K = WebGL2RenderingContext.prototype, ts = K.texSubImage2D;
   K.texSubImage2D = function (...a) { if (a.length >= 9 && ArrayBuffer.isView(a[8]) && a[4] >= 1024) R.atlas.push([R.q, a[4] * a[5], a[4], a[5]]); return ts.apply(this, a); };
   const iv = setInterval(() => { const G = window.__game, MP = window.__MP; if (!G || !MP || !G.Car || !G.Cover) return; clearInterval(iv);
+    /* o carro fica pronto na mesma corrente em que a última tarefa da montagem dele acabou */
+    for (const v of G.Car.vehicles) { let m = v.modelStatus; R.carros.push([v.cfg.name, m, 0]); const i = R.carros.length - 1; Object.defineProperty(v, 'modelStatus', { configurable: true, enumerable: true, get: () => m, set: x => { m = x; R.carros[i] = [v.cfg.name, x, elo]; } }); }
     const ss = G.Structures.sites, ps = ss.push; ss.push = function (...a) { for (const s of a) if (s && (s.type === 'mercado' || s.type === 'refúgio')) R.sitios.push([s.type, R.q]); return ps.apply(this, a); };
     const rm = G.Cover.addRoofMask; G.Cover.addRoofMask = function (a) { if (a.sourceId === 'poi') R.tetos.push([R.q, a.x, a.z, elo]); return rm.call(this, a); };
     /* as poses do Visitante: cada mistura nova é uma tarefa nova quando a microtarefa da anterior já rodou */
@@ -76,6 +79,13 @@ describe('o que o menu prepara sai em fatias', { skip: !CHROME && 'Chrome não e
     assert.equal(r.tetos.length, r.sitios.length, 'um telhado por modelo');
     r.sitios.forEach(([tipo, q], i) => assert.ok(r.tetos[i][0] > q, `${tipo}: o telhado no quadro ${r.tetos[i][0]}, o modelo no ${q}`));
     assert.ok(Math.max(...r.tetos.map(x => x[3])) >= 2, 'a conta do telhado inteira numa tarefa só');   // a do refúgio: 27 ms num PC, em tarefas de 4
+  });
+
+  it('a montagem de cada modelo de carro (o recorte das rodas) sai em várias tarefas', t => {
+    const por = {}; for (const [n, , k] of r.carros) por[n] = Math.max(por[n] || 0, k);
+    t.diagnostic(JSON.stringify(por));
+    assert.ok(r.carros.every(c => c[1] === 'ready'), `cenário: ${JSON.stringify(r.carros)}`);
+    for (const [n, k] of Object.entries(por)) assert.ok(k >= 2, `${n}: montado em ${k} tarefa`);   // 0: já estava pronto quando a espia chegou
   });
 
   it('as poses da esfera do Visitante saem em tarefas diferentes', t => {

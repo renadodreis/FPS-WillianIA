@@ -3,6 +3,7 @@ import { apontarFachos, LENTE } from './facho.js';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
+import { aosPoucos } from './aospoucos.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { silhueta } from './carroprovisorio.js';
@@ -277,10 +278,10 @@ export function createCar(deps) {
   function prepareTemplate(cfg) {
     const url = cfg.modelUrl;
     if (!templateCache.has(url)) {
-      templateCache.set(url, modelLoader.loadAsync(url).then(gltf => {
+      templateCache.set(url, modelLoader.loadAsync(url).then(async gltf => {
         const { root, metrics } = normalizedModel(gltf.scene, cfg);
         try {
-          const rig = buildCarRig(root, cfg);
+          const rig = await aosPoucos(buildCarRig(root, cfg));
           return { rig, metrics, fallbackRoot: null, rigError: null };
         } catch (err) {
           console.error(`Rig de rodas indisponível pra ${url}:`, err);
