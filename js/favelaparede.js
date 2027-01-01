@@ -89,9 +89,14 @@ const NAO_E_CASA = new Set(['degrau', 'passarela', 'prancha', 'soleira', 'balcao
    da escadaria grande, e o pé, que segue a rampa, a no máximo 10 cm do degrau que se vê */
 function lancesSoltos(pecas) {
   const D = pecas.filter(p => p.parte === 'degrau' || p.parte === 'passarela'), m = new Map(), encosta = (a, b) => Math.abs(a - b) < 0.03, junto = (a, b, e) => Math.min(a[e + 1], b[e + 1]) - Math.max(a[e + 0], b[e + 0]) > 0.9;
+  /* só quem encosta conta (3 cm): a busca é na grade, na ordem da lista. Degrau contra degrau, todos, era o passo mais longo do morro */
+  const G = 2, grade = new Map(), celulas = (p, f) => { for (let i = Math.floor((p.x0 - 0.05) / G); i <= Math.floor((p.x1 + 0.05) / G); i++) for (let j = Math.floor((p.z0 - 0.05) / G); j <= Math.floor((p.z1 + 0.05) / G); j++) f(i * 4096 + j); };
+  D.forEach((q, k) => celulas(q, c => { if (!grade.has(c)) grade.set(c, []); grade.get(c).push(k); }));
   for (const p of D) {
     let para = '', h = 0, pe = true, antes = 0;                        // o último degrau está mais perto do patamar: vale o espelho do lance
-    for (const q of D) {
+    const perto = new Set(); celulas(p, c => { for (const k of grade.get(c)) perto.add(k); });
+    for (const k of [...perto].sort((a, b) => a - b)) {
+      const q = D[k];
       const d = q.y1 - p.y1, l = junto(p, q, 'z') ? (encosta(p.x1, q.x0) ? 'L' : encosta(p.x0, q.x1) ? 'O' : '') : junto(p, q, 'x') ? (encosta(p.z1, q.z0) ? 'S' : encosta(p.z0, q.z1) ? 'N' : '') : '';
       if (!l || Math.abs(d) < 0.24 || Math.abs(d) > 0.5) continue;
       if (d > 0) { para = l; h = d; } else { pe = false; antes = -d; }
@@ -117,13 +122,15 @@ function calco(b, { para, h }, heightAt) {
   const [q0, q1] = [Math.min(f, f + d), Math.max(f, f + d)], pe = chao - 0.1; return [[OPOSTA[para], f + d, a0, a1, pe, y], emX ? ['T', y, q0, q1, a0, a1] : ['T', y, a0, a1, q0, q1], [emX ? 'N' : 'O', a0, q0, q1, pe, y], [emX ? 'S' : 'L', a1, q0, q1, pe, y]];
 }
 export function* paredes(K) {
-  const { casca, B, pecas, heightAt, flanco, jardim } = K, campo = (K.montada.marcos || {}).campinho, vez = [0, 0], lances = lancesSoltos(pecas), sobem = rasantes(pecas, heightAt);
+  const { casca, B, pecas, heightAt, flanco, jardim } = K, campo = (K.montada.marcos || {}).campinho, vez = [0, 0], lances = lancesSoltos(pecas);
+  yield;
+  const sobem = rasantes(pecas, heightAt);
   K.pes = new Map();                                                // onde começou cada face que escurece no pé: a pichação por cima repete a sombra dela
   const fora = [Math.min(...pecas.map(p => p.z0)), Math.max(...pecas.map(p => p.z1))];       // as duas pontas do morro
   let feitas = 0;
   yield;
   for (const b of pecas) {
-    if (++feitas % 50 === 0) yield;
+    if (++feitas % 16 === 0) yield;
     if (b.noBullet) continue;                                       // só segura o corpo: não há o que ver
     const o = casca[B((b.z0 + b.z1) / 2)], c = K.dona(b), j = c && K.jeitos.get(c), avulsa = !c || NAO_E_CASA.has(b.parte), sobe = sobem.has(b) ? SOBE : 0;
     const noCampo = campo && b.x0 > campo.x0 && b.x1 < campo.x1 && b.z0 > campo.z0 && b.z1 < campo.z1, bar = b.parte === 'barricada' && (noCampo ? DA_QUADRA : BARRICADA)[vez[+!!noCampo]++ % (noCampo ? 4 : 5)];

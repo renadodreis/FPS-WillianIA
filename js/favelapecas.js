@@ -387,7 +387,7 @@ export function* desenharMoveis(K) {
   let feitos = 0;
   for (const o of [...K.casca, ...K.miudo]) o.colada = K.colada;
   for (const m of K.moveis) {
-    if (++feitos % 150 === 0) yield;
+    if (++feitos % 20 === 0) yield;
     const f = DESENHO[m.tipo]; if (!f) continue;
     const o = (!m.dentro && (NA_CASCA.has(m.tipo) || abriga(m)) ? K.casca : K.miudo)[K.B(m.z)], sem = Math.floor(Math.abs(m.x * 17 + m.z * 31)) & 255;
     // móvel de dentro recebe a luz da casa; o de fora, a da rua

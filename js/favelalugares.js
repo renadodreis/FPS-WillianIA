@@ -17,13 +17,15 @@ const PI = Math.PI;
 const CORES = [[1, 0.23, 0.82], [0.10, 0.88, 1], [1, 0.72, 0.18], [0.45, 0.36, 1]], HEX = [0xff3bd0, 0x19e0ff, 0xffb82e, 0x7a5cff];
 
 /* um de cada vez: no celular lento, os doze juntos eram 40 ms de um quadro só, também no jogo (js/faveladesenho.js) */
-export function* lugares(K) { for (const f of [luzDaEscadaria, comodos, terreoDoChefe, salaDoChefe, cobertura, jardim, baile, mirante, caixaDoMorro, muroNobre, arrimos, pichacoes]) { f(K); yield; } }
+export function* lugares(K) { for (const f of [luzDaEscadaria, comodos, terreoDoChefe, salaDoChefe, cobertura, jardim, baile, mirante, caixaDoMorro, muroNobre, arrimos, pichacoes]) { const g = f(K); if (g && typeof g.next === 'function') yield* g; yield; } }
 
 /* ---------------- dentro das casas: o que se pendura na parede e o que se estende no chão ---------------- */
 const PENDURA = [['quadro', 0.80, 0.56], ['cFUTEBOL', 0.46, 0.61], ['cBAILE', 0.46, 0.61], ['quadro', 0.80, 0.56], ['cGATO', 0.46, 0.61]];
-function comodos(K) {
+function* comodos(K) {
+  let feitos = 0;
   for (const c of K.casas) {
     if (!c.entravel || c.uso === 'mansao') continue;
+    if (++feitos % 8 === 0) yield;
     const r = sorteio(c.semente ^ 0x0A12), o = K.miudo[K.B((c.z0 + c.z1) / 2)], casa = (p, cor, op) => E(p, cor, { luz: 0.5, ...op, tr: T.DENTRO | T.RENTE }), perto = K.moveis.filter(m => Math.abs(m.y - c.y0) < 0.3 && m.x > c.x0 && m.x < c.x1 && m.z > c.z0 && m.z < c.z1);
     // o meio de cada parede inteira, do lado de dentro, sem armário nem geladeira na frente
     const vagas = [];

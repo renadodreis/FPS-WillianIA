@@ -47,10 +47,11 @@ const porFora = (K, a, b, barriga) => {
 export function* enfeitar(K) { for (const f of [fiacao, padroes, lajes, chaoDaLaje, festa, murais, placas, cruzes, mato, pipas, pipao]) { const g = f(K); if (g && typeof g.next === 'function') yield* g; yield; } }
 
 /* ---------------- a gambiarra: poste a poste, poste a casa, e o novelo ---------------- */
-function fiacao(K) {
+function* fiacao(K) {
   const r = sorteio(0xF10), postes = K.moveis.filter(m => m.tipo === 'poste' || m.tipo === 'braco'), feitos = new Set();
   const alto = m => (m.tipo === 'poste' ? [[m.x - 0.4, m.y + 6.15, m.z], [m.x + 0.4, m.y + 6.15, m.z], [m.x, m.y + 5.42, m.z + 0.2]] : [[m.x, m.y + 0.9, m.z], [m.x, m.y + 0.75, m.z], [m.x, m.y + 0.6, m.z]]);
-  postes.forEach((p, i) => {
+  for (const [i, p] of postes.entries()) {
+    if (i && i % 8 === 0) yield;
     const vizinhos = postes.map((q, k) => [Math.hypot(q.x - p.x, q.z - p.z), k]).filter(([d, k]) => k !== i && d < 30).sort((a, b) => a[0] - b[0]).slice(0, 3);
     for (const [d, k] of vizinhos) {
       const id = Math.min(i, k) * 1000 + Math.max(i, k); if (feitos.has(id)) continue; feitos.add(id);
@@ -65,7 +66,7 @@ function fiacao(K) {
     }
     // novelo
     if (p.tipo === 'poste') for (let n = 0; n < 4; n++) { const cx = p.x + (r() - 0.5) * 0.5, cy = p.y + 5.5 + r() * 0.5, cz = p.z + (r() - 0.5) * 0.4, ra = 0.16 + r() * 0.22, f = r() * 6; let a = null; for (let k = 0; k <= 9; k++) { const t = k / 9 * PI * 2.2 + f, q = [cx + Math.cos(t) * ra, cy + Math.sin(t) * ra * 0.8, cz + Math.sin(t * 1.3) * ra * 0.7]; if (a) K.fios.push(...a, ...q); a = q; } }
-  });
+  }
 }
 
 /* o padrão de luz (o muro solto do beco) distribui a luz: três fios dele a cada uma das casas mais perto */
@@ -79,9 +80,11 @@ function padroes(K) {
 }
 
 /* ---------------- em cima das lajes: varal, antena, parabólica ---------------- */
-function lajes(K) {
+function* lajes(K) {
   const cheio = (c, x, z, folga) => K.moveis.some(m => Math.abs(m.y - topo(c)) < 0.5 && Math.abs(m.x - x) < folga + TIPOS[m.tipo].l / 2 && Math.abs(m.z - z) < folga + TIPOS[m.tipo].l / 2);
+  let feitas = 0;
   for (const c of K.casas) {
+    if (++feitas % 16 === 0) yield;
     if (c.uso === 'mansao') continue;
     const r = sorteio(c.semente ^ 0x1A3E), y = topo(c), o = K.miudo[K.B((c.z0 + c.z1) / 2)], larg = c.z1 - c.z0, x1 = c.telha ? c.telha.x1 : c.x1;
     // varal: atravessa a laje, com a roupa ao vento
@@ -116,9 +119,11 @@ function lajes(K) {
 }
 /* o chão da laje em que se anda: amarelinha, nome pintado grande e canga estendida, onde não há móvel nem escada */
 const CANGA = [0xd8392b, 0x2f7fb0, 0xf0b400, 0x3f9a6a, 0xd85a9a];
-function chaoDaLaje(K) {
+function* chaoDaLaje(K) {
+  let lajes = 0;
   for (const c of K.casas) {
     if (!c.pisavel || c.uso === 'mansao') continue;
+    if (++lajes % 6 === 0) yield;
     const r = sorteio(c.semente ^ 0x15A0), y = topo(c), [pele, cor] = K.jeitos.get(c).laje, sem = K.jeitos.get(c).sem, o = K.casca[K.B((c.z0 + c.z1) / 2)], cheio = K.pecas.filter(p => p.y1 > y + 0.05 && p.y0 < y + 2 && p.x1 > c.x0 && p.x0 < c.x1 && p.z1 > c.z0 && p.z0 < c.z1);
     for (const m of K.moveis) if (Math.abs(m.y - y) < 0.3) { const k = Math.max(TIPOS[m.tipo].l, TIPOS[m.tipo].p) / 2; cheio.push({ x0: m.x - k, x1: m.x + k, z0: m.z - k, z1: m.z + k }); }
     const nomes = ['amarelinha', ['pVGL', 'pCRIA', 'pPAZ', 'pCORACAO'][Math.floor(r() * 4)], '', ''];
@@ -168,11 +173,12 @@ function antena(K, x, y, z, r) {
 }
 
 /* ---------------- bandeirinha e cordão de lâmpadas cruzando o beco ---------------- */
-function festa(K) {
+function* festa(K) {
   const r = sorteio(0xFE57A), segs = K.montada.caminhos.arestas.filter(a => a[2] !== 'laje').map(([a, b]) => [K.montada.caminhos.nos[a], K.montada.caminhos.nos[b]]);
   const parede = (x, y, z, dx, dz) => { for (let d = 0.6; d < 4.4; d += 0.1) if (K.dentroDePeca(x + dx * d, y, z + dz * d)) return d; return null; };
-  let k = 0;
+  let k = 0, vistos = 0;
   for (const [a, b] of segs) {
+    if (++vistos % 60 === 0) yield;
     if (r() > 0.46) continue;
     const L = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, y = Math.max(a.y, b.y) + 3.1 + r() * 0.7;
     const d0 = parede(a.x, y, a.z, uz, -ux), d1 = parede(b.x, y, b.z, -uz, ux);
@@ -258,7 +264,7 @@ function* mato(K) {
   const M = K.montada.marcos || {}, lugares = ['baile', 'campinho', 'praca', 'mototaxi', 'mirante'].map(k => M[k]).filter(Boolean), publico = (x, z) => lugares.some(q => x > q.x0 - 0.5 && x < q.x1 + 0.5 && z > q.z0 - 0.5 && z < q.z1 + 0.5);
   let bananas = 0, tufos = 0;
   for (let i = 0; i < 2500 && (bananas < 8 || tufos < 44); i++) {
-    if (i && i % 400 === 0) yield;
+    if (i && i % 100 === 0) yield;
     const q = nus[Math.floor(r() * nus.length)], x = q.x0 + r() * (q.x1 - q.x0), z = q.z0 + r() * (q.z1 - q.z0), y = K.heightAt(x, z), o = K.casca[K.B(z)];
     if (naEscada(x, z) || publico(x, z) || !K.temTerra(x, z)) continue;
     // a folha chega a 1,7 m: a 1,5 da casa ela tapava o letreiro da loja, e na beira da calçada passava por cima da rua
