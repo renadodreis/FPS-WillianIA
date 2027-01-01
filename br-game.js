@@ -2199,7 +2199,11 @@
     function maquina() {
       if (!maquinaDiag) {
         maquinaDiag = { cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0, gpu: '' };
-        try {
+        /* o nome da placa é lido UMA vez, no boot (js/gputier.js): perguntar de novo ao driver espera a fila da placa
+           inteira, e a 1ª gravação da caixa-preta caía nos primeiros quadros do jogo (17 a 80 ms no PC) */
+        const doBoot = G.gpuTier && G.gpuTier.gpu;
+        if (doBoot) maquinaDiag.gpu = String(doBoot);
+        else try {
           const gl = MP.renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
           maquinaDiag.gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
         } catch (e) { /* sem GL: segue sem GPU */ }
