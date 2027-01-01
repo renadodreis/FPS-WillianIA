@@ -900,6 +900,10 @@ servidor e bots ao mesmo tempo.
   de um celular lento chega com 0 a 2 dos 14 postos da torre prontos, e o resto caía inteiro no `decidir` (até 105 ms
   num quadro). Teste disso conta TRABALHO (visadas), não ms: com a máquina cheia o relógio mede a fila do sistema
   (`test/guardas-no-menu`).
+- **Fila que espera o modelo só espera o que depende dele** (`feitio`, js/motorista.js): as peças do motorista esperavam o
+  primeiro carro chegar da rede e, para quem clica cedo, saíam no jogo; e duas filas de modelo no mesmo quadro somam (a do
+  carro e a do caminhão, a cada 12 quadros: 190 a 290 ms juntas, hoje em quadros diferentes). O teste disso segura os
+  modelos na rede até o jogo começar (`test/modelo-depois-do-clique`): sem isso o PC rápido os recebe ainda no menu.
 
 ## Mundo mobiliado (lojas, paradas, cabanas, bases, torre, castelo)
 

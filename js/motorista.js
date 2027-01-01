@@ -124,6 +124,11 @@ const PE = v3(0.45, -0.88, 0.12);
 /* teto a 15 cm do olho, capacete com 17,6: sem isto ele furava a lataria */
 const BAIXA = { 'ESPORTIVO GT': 0.05 };
 
+function feitio() {
+  for (const n in FEITIO) if (!G[n]) { G[n] = noSeed(FEITIO[n]); return true; }
+  return false;
+}
+
 export function criarMotoristas() {
   let material = null;
   const gente = new WeakMap();           // veículo -> corpo montado
@@ -168,9 +173,13 @@ export function criarMotoristas() {
   }
 
   return {
+    /* uma peça do corpo que falta; false = todas prontas. Não dependem do carro: saem no menu antes de modelo
+       nenhum chegar. Esperando o primeiro carro, quem clicava cedo levava as sete no jogo, 12 a 47 ms cada num
+       processador 4× mais lento, no mesmo quadro em que o caminhão do comboio era assado */
+    feitio,
     /* uma fatia do que falta para `v` ter motorista; false = nada a fazer */
     preparar(v, aro) {
-      for (const n in FEITIO) if (!G[n]) { G[n] = noSeed(FEITIO[n]); return true; }
+      if (feitio()) return true;
       if (gente.has(v) || !aro || !OLHO[v.cfg.name]) return false;
       gente.set(v, montar(v, aro));
       return true;

@@ -280,7 +280,7 @@ export function criarVistaVeiculo({ THREE, camera, XR, carro, heli, state, armaz
   function preparar(doHeadset = false) {
     const H = doHeadset && heli();
     if (H && cabines.preparar('HELI', H.group, null)) return H.group;
-    if (preparado) return null;
+    if (preparado || motoristas.feitio()) return null;
     const V = carro().vehicles;
     for (const v of V) {
       if (prontos.has(v) || v.modelStatus !== 'ready' || !v.bodyRoot) continue;
