@@ -177,6 +177,10 @@ function criarEstruturas(deps, noSeed) {
 
   const flames = [];
   const recheios = [];   // mobília de perto: { x, y, z, pecas } por lugar (js/mobilia-estrada.js)
+  /* O QUE QUEBRA (js/quebraveis.js monta o resto): por malha de recheio, as peças marcadas com o
+     primeiro vértice delas na fusão, e os vidros das janelas do lugar. Nada de three novo aqui:
+     todo objeto gasta o sorteio semeado no uuid */
+  const quebraveis = [];   // { malha, pecas: [{ p, v0, n }], vidros: [{ w, h, d, x, y, z }] }
   /* forte LEGADO: fonte visual oculta (o fallback ativo sai dos colisores do
      castelo). Nenhuma peça dele é parede. */
   function fort(cx, cz) {
@@ -483,17 +487,18 @@ function criarEstruturas(deps, noSeed) {
       // o balcão central continua pisável (pular nele pra atirar por cima do peitoril)
       platforms.push({ x0: c0.x - c0.w / 2, x1: c0.x + c0.w / 2, z0: c0.z - c0.d / 2, z1: c0.z + c0.d / 2, y: c0.y + c0.h / 2, city: true });
       for (const p of loja.plataformas) platforms.push(p);
+      const marcas = [];   // o que quebra (js/quebraveis.js): a peça de cada geometria, na ordem da fusão
       for (const p of loja.pecas) {
         if (p.desenho === false) continue;
         if (p.grupo === 'casca') { trimBox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor); continue; }
         const g = new THREE.BoxGeometry(p.w, p.h, p.d); g.translate(p.x - C.x, p.y - C.y, p.z - C.z);
-        paintGeometry(g, _sc.setHex(p.cor)); geos.push(g);
+        paintGeometry(g, _sc.setHex(p.cor)); geos.push(g); marcas.push(p.quebra && !p.solida ? p : null);
       }
       for (const m of loja.malhas) {
         if (m.grupo === 'casca') cityTrimGeos.push(malhaDaReceita(m));
-        else geos.push(malhaDaReceita(m, C.x, C.y, C.z));
+        else { geos.push(malhaDaReceita(m, C.x, C.y, C.z)); marcas.push(null); }
       }
-      recheiosDasLojas.push({ loja, geos });
+      recheiosDasLojas.push({ loja, geos, marcas });
       for (const lp of plan.lamps) interiorLamp(lp.w, lp.d, L.bx + lp.x, gy + lp.y, L.bz + lp.z);
       const sg = plan.sign, [nx, nz] = NORMAL_DA_FACE[sg.face];
       poiMarks.push({ x: L.bx + sg.x + nx * 1.2, z: L.bz + sg.z + nz * 1.2, color: 0x9fe6ff, kind: 'interior' });
@@ -800,7 +805,7 @@ function criarEstruturas(deps, noSeed) {
     for (const v of paradas.vagas) carSpots.push({ x: v.x, z: v.z, ry: v.ry, type: { buggy: 'buggy', caminhao: 'truck', esportivo: 'sport2' }[v.tipo], pista: true });
     // o de perto tem malha própria, mais abaixo; o que uma lâmpada alcança é cortado em faces menores (js/luzassada.js)
     for (const p of mundo.pecas.paradas) if (!p.oculta && !dePerto(p)) sbox(p.w, p.h, p.d, p.x, p.y, p.z, p.cor, assada.perto(p.x, p.z, -3) ? assada.partes : null);
-    recheios.push(...paradas.recheios.map(r => ({ x: r.x, y: r.y, z: r.z, pecas: r.desenho })));
+    recheios.push(...paradas.recheios.map(r => ({ x: r.x, y: r.y, z: r.z, pecas: r.desenho, vidros: r.vidros })));
     for (const m of [...paradas.malhas, ...moveis.malhas]) malhaCrua(m.tris, m.cor);
     for (const p of paradas.pisos) platforms.push(p);
     for (const l of paradas.lugares) if (l.bau) {
@@ -829,15 +834,19 @@ function criarEstruturas(deps, noSeed) {
      por lugar, que só se desenha a menos de RECHEIO_PERTO e não faz sombra. Mesmo material
      (e mesmos atributos) da malha das construções: nenhum programa novo no meio da partida */
   for (const r of recheios) {
-    const gs = [];
+    const gs = [], q = { malha: null, pecas: [], vidros: r.vidros || [] };
+    let v0 = 0;
     for (const p of r.pecas) {
       const g = new THREE.BoxGeometry(p.w, p.h, p.d);
       g.translate(p.x - r.x, p.y - r.y, p.z - r.z);
       paintGeometry(g, _sc.setHex(p.cor));
       gs.push(g);
+      if (p.quebra && !p.solida) q.pecas.push({ p, v0, n: g.attributes.position.count });
+      v0 += g.attributes.position.count;
     }
     const m = new THREE.Mesh(assada.assar(BufferGeometryUtils.mergeGeometries(gs), r.x, r.y, r.z), mesh.material);
     m.name = 'recheio'; m.castShadow = false; m.receiveShadow = true;
+    if (q.pecas.length || q.vidros.length) { q.malha = m; quebraveis.push(q); }
     const lod = new THREE.LOD();
     lod.name = 'recheioDaParada';
     lod.position.set(r.x, r.y, r.z);
@@ -931,6 +940,12 @@ function criarEstruturas(deps, noSeed) {
     const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(recheiosDasLojas.flatMap(({ loja, geos }) =>
       geos.map(g => g.translate(loja.centro.x - c.x, loja.centro.y - c.y, loja.centro.z - c.z)))), recheioMat);
     mesh.name = 'recheio-lojas';
+    let v0 = 0;   // uma entrada por loja, todas na mesma malha
+    for (const { loja, geos, marcas } of recheiosDasLojas) {
+      const q = { malha: mesh, pecas: [], vidros: loja.vidros || [], loja: loja.nome };
+      geos.forEach((g, i) => { const n = g.attributes.position.count; if (marcas[i]) q.pecas.push({ p: marcas[i], v0, n }); v0 += n; });
+      if (q.pecas.length || q.vidros.length) quebraveis.push(q);
+    }
     mesh.castShadow = false; mesh.receiveShadow = true;
     moveisDasLojas.addLevel(mesh, 0);
     moveisDasLojas.addLevel(new THREE.Object3D(), RECHEIO_PERTO + longe, 0.1);   // histerese: quem para na borda não vê piscar
@@ -1121,7 +1136,7 @@ function criarEstruturas(deps, noSeed) {
 
   /* `rayHitParedes`: só as paredes. O game.js troca o `rayHit` pela composição da bala (veículo, vulcão, evento, disco);
      o facho do farol (js/car.js) para na parede, não no carro que passa */
-  return { sites, walls, ruinWalls, rayHit, rayHitParedes: rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache,
+  return { sites, walls, ruinWalls, rayHit, rayHitParedes: rayHit, segBlocked, collide, paredesEmVolta, invalidateWallCache, quebraveis,
     FORT_POS, castle, flames, smokeSpots, towerClearings, cityInteriors, poiMarks, flags, city,
     cityMat, carSpots, enemyCamps, chestSpots, baseSites, heliSpot, bazookaSpot, porBazuca, towerTopY, NEXUS_INTERIOR,
     fieldRoofs, cityRoofs: climaDaCidade(mundo.cidade), favela, somDaParede: Paredes.criarSomDaParede(mundo.pecas) };

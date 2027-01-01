@@ -37,19 +37,26 @@ function kitDe(mapa, emPe, py, out) {
   const caixa = (x0, x1, y0, y1, z0, z1, cor, solida = true) => {
     const m = mapa((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0);
     const q = { w: emPe ? a : b, h: y1 - y0, d: emPe ? b : a, x: m.x, y: py + (y0 + y1) / 2, z: m.z, cor, solida, grupo: out.grupo, movel: out.movel, fora: out.fora };
+    if (out.quebra && solida === false) q.quebra = out.quebra;   // js/quebraveis.js: só o que não segura nada
     out.pecas.push(q); return q; };
   const laje = (...a) => { const q = caixa(...a); q.laje = true; return q; };
   const cx = (x, y, z, w, h, d, cor, solida) => laje(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, cor, solida);   // pousada em y
   const so = (...a) => { const q = caixa(...a, 0, true); q.desenho = false; return q; };   // só colisão: o envoltório de um móvel vazado
+  /* o vidro de uma janela (js/quebraveis.js): não é peça, não segura bala nem visada, como o vão que sempre foi */
+  const vidro = (x0, x1, y0, y1, z0, z1) => { const m = mapa((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0);
+    (out.vidros || (out.vidros = [])).push({ w: emPe ? a : b, h: y1 - y0, d: emPe ? b : a, x: m.x, y: py + (y0 + y1) / 2, z: m.z }); };
   const quad = (cor, ...vs) => out.malhas.push({ cor, grupo: out.grupo, tris: [0, 1, 2, 0, 2, 3].map(i => { const [x, y, z] = vs[i], m = mapa(x, z); return [m.x, py + y, m.z]; }) });
   const sub = (x, z, frente = 'S', dy = 0) => { const [c, s] = GIRO[frente]; return kitDe((lx, lz) => mapa(x + lx * c + lz * s, z - lx * s + lz * c), (c !== 0) === emPe, py + dy, out); };
   const letreiro = (texto, x, y, z, w, h, cor, fundo) => { const e = out.espelho, a = mapa(x - e * w / 2, z), b = mapa(x + e * w / 2, z); out.letreiros.push({ texto, a: [a.x, py + y, a.z], b: [b.x, py + y, b.z], w, h, cor, fundo }); };
-  return { caixa, laje, cx, so, quad, sub, letreiro, mapa, out, py };
+  return { caixa, laje, cx, so, vidro, quad, sub, letreiro, mapa, out, py };
 }
 function kit(px, py, pz, frente, espelho, out) {
   const [c, s] = GIRO[frente]; out.espelho = espelho;
   return kitDe((lx, lz) => ({ x: px + lx * espelho * c + lz * s, z: pz - lx * espelho * s + lz * c }), c !== 0, py, out);
 }
+/* O QUE QUEBRA (js/quebraveis.js): as peças de UM objeto levam o MESMO marcador, e só a peça que não
+   segura nada o recebe. Quem fica dentro de um sólido (a mercadoria da estante cheia) o cliente descarta */
+export const quebra = (k, tipo, f) => { const o = k.out, antes = o.quebra; o.quebra = { tipo }; try { f(); } finally { o.quebra = antes; } };
 /* cada móvel é um número: as caixas de bala dele se contam juntas (1 ou 2 por móvel) */
 let contaMoveis = 0;
 const movel = (k, f) => { k.out.movel = ++contaMoveis; f(); k.out.movel = 0; };
@@ -67,19 +74,19 @@ const M = {
     // a estante cheia é uma parede de mercadoria: UMA caixa (corpo e bala) do fundo à frente das prateleiras
     k.so(-L / 2, L / 2, 0, alt, 0, prof - 0.05);
   },
-  garrafas(k, x0, x1, y, z, n) { for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + 0.5) / n; k.cx(x, y, z, 0.085, 0.22 + 0.05 * ((i * 7) % 3), 0.085, GARRAFA[(i * 5 + ((y * 10) | 0)) % 6], false); } },
+  garrafas(k, x0, x1, y, z, n) { for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + 0.5) / n; quebra(k, 'garrafa', () => k.cx(x, y, z, 0.085, 0.22 + 0.05 * ((i * 7) % 3), 0.085, GARRAFA[(i * 5 + ((y * 10) | 0)) % 6], false)); } },
   geladeiraDeLoja(k, portas, cor = 0x2b2f33) { const L = portas * 0.8; k.caixa(-L / 2, L / 2, 0, 2.15, 0, 0.6, cor); k.laje(-L / 2, L / 2, 1.88, 2.12, 0.6, 0.64, 0xa3302a, false);
-    for (let i = 0; i < portas; i++) { const a = -L / 2 + i * 0.8; k.laje(a + 0.04, a + 0.76, 0.12, 1.84, 0.6, 0.62, 0xbfe0ea, false); for (let j = 0; j < 4; j++) k.laje(a + 0.1, a + 0.7, 0.2 + j * 0.42, 0.45 + j * 0.42, 0.62, 0.63, LATA[(i * 2 + j * 3) % 7], false); k.laje(a + 0.7, a + 0.74, 0.8, 1.2, 0.62, 0.67, INOX, false); } },
-  freezer(k, w = 1.4, d = 1.4, h = 1.1) { k.caixa(-w / 2, w / 2, 0, h - 0.1, -d / 2, d / 2, BRANCO); k.laje(-w / 2 - 0.01, w / 2 + 0.01, h * 0.45, h * 0.62, -d / 2 - 0.01, d / 2 + 0.01, 0x3f6d8c, false); k.laje(-w / 2 - 0.02, w / 2 + 0.02, h - 0.1, h - 0.04, -d / 2 - 0.02, d / 2 + 0.02, 0x4a4d50, false); k.laje(-w / 2 + 0.08, w / 2 - 0.08, h - 0.04, h, -d / 2 + 0.08, d / 2 - 0.08, 0xa9d3e2, false); },
-  cadeira(k, cor, alto = 0.86) { k.cx(0, 0.43, 0, 0.4, 0.04, 0.4, cor, false); k.cx(0, 0.52, -0.19, 0.4, alto - 0.52, 0.035, cor, false); for (const x of [-0.17, 0.17]) k.cx(x, 0, 0, 0.035, 0.43, 0.36, cor, false); },
+    for (let i = 0; i < portas; i++) { const a = -L / 2 + i * 0.8; quebra(k, 'vidro', () => { k.laje(a + 0.04, a + 0.76, 0.12, 1.84, 0.6, 0.62, 0xbfe0ea, false).vidro = true; for (let j = 0; j < 4; j++) k.laje(a + 0.1, a + 0.7, 0.2 + j * 0.42, 0.45 + j * 0.42, 0.62, 0.63, LATA[(i * 2 + j * 3) % 7], false); }); k.laje(a + 0.7, a + 0.74, 0.8, 1.2, 0.62, 0.67, INOX, false); } },
+  freezer(k, w = 1.4, d = 1.4, h = 1.1) { k.caixa(-w / 2, w / 2, 0, h - 0.1, -d / 2, d / 2, BRANCO); k.laje(-w / 2 - 0.01, w / 2 + 0.01, h * 0.45, h * 0.62, -d / 2 - 0.01, d / 2 + 0.01, 0x3f6d8c, false); k.laje(-w / 2 - 0.02, w / 2 + 0.02, h - 0.1, h - 0.04, -d / 2 - 0.02, d / 2 + 0.02, 0x4a4d50, false); quebra(k, 'vidro', () => { k.laje(-w / 2 + 0.08, w / 2 - 0.08, h - 0.04, h, -d / 2 + 0.08, d / 2 - 0.08, 0xa9d3e2, false).vidro = true; }); },
+  cadeira(k, cor, alto = 0.86) { quebra(k, 'cadeira', () => { k.cx(0, 0.43, 0, 0.4, 0.04, 0.4, cor, false); k.cx(0, 0.52, -0.19, 0.4, alto - 0.52, 0.035, cor, false); for (const x of [-0.17, 0.17]) k.cx(x, 0, 0, 0.035, 0.43, 0.36, cor, false); }); },
   /* mesa com cadeiras: o tampo segura bala (os pés finos não) */
-  mesaDeBar(k, cor = 0xe0a81e, cadeiras = 2) { k.cx(0, 0.72, 0, 0.75, 0.04, 0.75, cor, 'bala'); for (const x of [-0.26, 0.26]) k.cx(x, 0, 0, 0.04, 0.72, 0.6, cor, false); k.cx(0.12, 0.76, 0.1, 0.08, 0.26, 0.08, 0x6b3d1a, false); k.cx(-0.12, 0.76, -0.08, 0.07, 0.12, 0.07, 0xe6dcc0, false);
+  mesaDeBar(k, cor = 0xe0a81e, cadeiras = 2) { k.cx(0, 0.72, 0, 0.75, 0.04, 0.75, cor, 'bala'); for (const x of [-0.26, 0.26]) k.cx(x, 0, 0, 0.04, 0.72, 0.6, cor, false); quebra(k, 'garrafa', () => k.cx(0.12, 0.76, 0.1, 0.08, 0.26, 0.08, 0x6b3d1a, false)); quebra(k, 'copo', () => k.cx(-0.12, 0.76, -0.08, 0.07, 0.12, 0.07, 0xe6dcc0, false));
     for (const [x, z, f] of [[0, 0.72, 'N'], [0, -0.72, 'S'], [0.72, 0, 'O'], [-0.72, 0, 'L']].slice(0, cadeiras)) M.cadeira(k.sub(x, z, f), cor); },
   banqueta(k, cor) { k.cx(0, 0, 0, 0.34, 0.04, 0.34, INOX, false); k.cx(0, 0.04, 0, 0.07, 0.64, 0.07, INOX, false); k.cx(0, 0.68, 0, 0.36, 0.09, 0.36, cor, false); },
   sofa(k, L, cor, claro) { k.caixa(-L / 2, L / 2, 0.1, 0.42, 0.04, 0.88, cor); k.caixa(-L / 2, L / 2, 0.42, 0.84, 0.04, 0.26, cor); for (const s of [-1, 1]) k.laje(s * (L / 2 - 0.09) - 0.09, s * (L / 2 - 0.09) + 0.09, 0.42, 0.62, 0.1, 0.88, cor, false); const n = Math.round(L / 0.8); for (let i = 0; i < n; i++) { const a = -L / 2 + 0.2 + (L - 0.4) * i / n; k.laje(a + 0.02, a + (L - 0.4) / n - 0.02, 0.42, 0.53, 0.28, 0.86, claro, false); } },
-  tv(k, L, y) { k.laje(-L / 2, L / 2, y, y + L * 0.58, 0.02, 0.08, PRETO, false); k.laje(-L / 2 + 0.04, L / 2 - 0.04, y + 0.04, y + L * 0.58 - 0.04, 0.08, 0.085, 0x5fa0c8, false); k.laje(-L / 2 + 0.04, L / 2 - 0.04, y + 0.04, y + L * 0.2, 0.085, 0.088, 0x4f9a44, false); },
+  tv(k, L, y) { quebra(k, 'tv', () => { k.laje(-L / 2, L / 2, y, y + L * 0.58, 0.02, 0.08, PRETO, false); k.laje(-L / 2 + 0.04, L / 2 - 0.04, y + 0.04, y + L * 0.58 - 0.04, 0.08, 0.085, 0x5fa0c8, false).tela = true; k.laje(-L / 2 + 0.04, L / 2 - 0.04, y + 0.04, y + L * 0.2, 0.085, 0.088, 0x4f9a44, false).tela = true; }); },
   quadro(k, w, h, y, cor, moldura = PAU_ESCURO) { k.laje(-w / 2, w / 2, y, y + h, 0, 0.045, moldura, false); k.laje(-w / 2 + 0.05, w / 2 - 0.05, y + 0.05, y + h - 0.05, 0.045, 0.05, cor, false); },   // à frente do revestimento da parede (3 cm)
-  caixaDePapelao(k, w, h, d) { k.laje(-w / 2, w / 2, 0, h, -d / 2, d / 2, 0xa9804f, false); k.laje(-0.04, 0.04, 0, h + 0.004, -d / 2 - 0.004, d / 2 + 0.004, 0xcbb48a, false); },
+  caixaDePapelao(k, w, h, d) { quebra(k, 'caixa', () => { k.laje(-w / 2, w / 2, 0, h, -d / 2, d / 2, 0xa9804f, false); k.laje(-0.04, 0.04, 0, h + 0.004, -d / 2 - 0.004, d / 2 + 0.004, 0xcbb48a, false); }); },
   registradora(k) { k.cx(0, 0, 0, 0.42, 0.16, 0.4, 0x3a3d40, false); k.cx(0, 0.16, -0.06, 0.34, 0.22, 0.12, 0x22262a, false); k.cx(0, 0.2, 0.005, 0.28, 0.14, 0.01, 0x8fd8a0, false); },
   /* moldura de vão numa parede de espessura e, centrada em z = 0; o vão vai de y0 a y1. Entra 1,2 cm no vão: rente ao corte da parede as faces cintilam */
   moldura(k, L, y0, y1, e, cor, soleira = false) { const t = 0.09, f = e / 2 + 0.035, g = 0.012; L -= 2 * g; y1 -= g; if (soleira) y0 += g; for (const s of [-1, 1]) k.laje(s * L / 2 - (s > 0 ? 0 : t), s * L / 2 + (s > 0 ? t : 0), y0, y1, -f, f, cor, false); k.laje(-L / 2 - t, L / 2 + t, y1, y1 + t, -f, f, cor, false); if (soleira) k.laje(-L / 2 - t - 0.04, L / 2 + t + 0.04, y0 - t, y0, -f - 0.05, f + 0.05, cor, false); },
@@ -143,6 +150,8 @@ function casca(i, out, piso, { barrado, parede, piso: corPiso, xadrez = 0 }) {
   for (const x of plan.exits) M.moldura(k.sub(x.x, x.z, giro(x.face)), CityInterior.INT.DOOR_W, Math.max(0.1, yp), CityInterior.INT.DOOR_H, T, 0x3a3d40);
   const { window: vao } = plan;   // a janela da planta (não o objeto do navegador)
   M.moldura(k.sub(vao.x, vao.z, giro(vao.face)), CityInterior.INT.WIN_W, CityInterior.INT.WIN_Y0, CityInterior.INT.WIN_Y1, T, 0x3a3d40, true);
+  // o vidro da vitrine: 1 cm para dentro de cada lado do vão, debaixo da moldura (que entra 1,2 cm)
+  k.sub(vao.x, vao.z, giro(vao.face)).vidro(-CityInterior.INT.WIN_W / 2 + 0.01, CityInterior.INT.WIN_W / 2 - 0.01, CityInterior.INT.WIN_Y0 + 0.01, CityInterior.INT.WIN_Y1 - 0.01, -0.006, 0.006);
   out.grupo = 'recheio';
 }
 /* referencial do recheio: porta da frente em +z e o balcão central (js/cityinterior.js) sempre à esquerda */
@@ -163,7 +172,7 @@ const RECEITA = {
   bar(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t;
     movel(k, () => { balcao(k, q, PAU_ESCURO, 0x5a3d2b, 0x9a6638); k.laje(q[0] + 0.1, q[1] - 0.1, 0.16, 0.21, 0.66, 0.71, 0xc9a24a, false);
       k.cx(-1.7, 1.06, -0.1, 0.1, 0.42, 0.1, 0xc9a24a, false); k.cx(-1.7, 1.38, -0.1, 0.62, 0.09, 0.12, 0xc9a24a, false); [0xa3302a, PRETO, BRANCO].forEach((c, i) => k.cx(-1.92 + i * 0.22, 1.47, -0.1, 0.05, 0.2, 0.05, c, false));   // a chopeira
-      for (const x of [-3.6, -3.4, -0.4, -0.2, 0.7]) k.cx(x, 1.06, 0.15, 0.075, 0.13, 0.075, 0xd8c27a, false); M.registradora(k.sub(-4.1, -0.1, 'N', 1.06)); M.garrafas(k, 0.1, 0.9, 1.06, -0.3, 5); });
+      for (const x of [-3.6, -3.4, -0.4, -0.2, 0.7]) quebra(k, 'copo', () => k.cx(x, 1.06, 0.15, 0.075, 0.13, 0.075, 0xd8c27a, false)); M.registradora(k.sub(-4.1, -0.1, 'N', 1.06)); M.garrafas(k, 0.1, 0.9, 1.06, -0.3, 5); });
     for (let x = q[0] + 0.5; x < q[1] - 0.2; x += 1.02) M.banqueta(k.sub(x, 1.12), 0xa02c22);
     movel(k, () => { const e = k.sub(-(C + 1.75) / 2, -L), w = C - 1.75 - 0.1; e.caixa(-w / 2, w / 2, 0, 0.92, 0, 0.5, PAU_ESCURO); e.laje(-w / 2 - 0.03, w / 2 + 0.03, 0.92, 0.98, 0, 0.54, 0x9a6638, false); e.laje(-w / 2, w / 2, 1.0, 2.6, 0, 0.045, 0x86a2ae, false); for (const s of [-1, 1]) e.laje(s * w / 2 - 0.05, s * w / 2 + 0.05, 0.98, 2.7, 0, 0.32, PAU_ESCURO, false); e.laje(-w / 2 - 0.05, w / 2 + 0.05, 2.6, 2.8, 0, 0.36, PAU_ESCURO, false);
       for (const y of [1.12, 1.6, 2.08]) { e.laje(-w / 2, w / 2, y - 0.04, y, 0.03, 0.3, 0x9a6638, false); M.garrafas(e, -w / 2 + 0.12, w / 2 - 0.12, y, 0.17, 11); } });
@@ -177,7 +186,7 @@ const RECEITA = {
     const V = t.teto - 0.8; k.cx(0, V, 2.6, 0.08, 0.76, 0.08, 0x8b8a84, false); k.cx(0, V - 0.05, 2.6, 1.8, 0.03, 0.16, PAU, false); k.cx(0, V - 0.05, 2.6, 0.16, 0.03, 1.8, PAU, false);   // ventilador, pendurado no forro
     const F = daRua(t); M.toldo(F, 7.4, 0.12, 3.35, 1.5, 0x27566b, BRANCO); movel(k, () => M.mesaDeBar(naRua(t, F, -3.4, 1.5), 0xe0a81e, 2)); movel(k, () => M.mesaDeBar(naRua(t, F, 3.5, 1.6), 0xe0a81e, 4)); const Q2 = naRua(t, F, 2.05, 0.54); Q2.laje(-0.3, 0.3, 0, 0.95, -0.04, 0.04, PAU, false); Q2.laje(-0.25, 0.25, 0.12, 0.9, 0.04, 0.05, 0x22302a, false); F.letreiro('BAR DO ZECA', 0, 3.72, 0.16, 5.2, 0.62, '#ffd98a', '#1d3f4e'); },
   mercadinho(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t;
-    movel(k, () => { balcao(k, q, 0x9aa3a8, 0xd6d9d6, 0x4a4d50); k.laje(-3.6, -1.9, 1.06, 1.075, -0.3, 0.3, PRETO, false); M.registradora(k.sub(-1.5, -0.1, 'N', 1.06)); M.registradora(k.sub(0.6, -0.1, 'N', 1.06)); for (let i = 0; i < 12; i++) k.laje(q[0] + 0.2 + (i % 6) * 0.3, q[0] + 0.44 + (i % 6) * 0.3, 0.3 + 0.34 * (i / 6 | 0), 0.5 + 0.34 * (i / 6 | 0), 0.515, 0.68, LATA[(i * 3) % 7], false); });
+    movel(k, () => { balcao(k, q, 0x9aa3a8, 0xd6d9d6, 0x4a4d50); k.laje(-3.6, -1.9, 1.06, 1.075, -0.3, 0.3, PRETO, false); M.registradora(k.sub(-1.5, -0.1, 'N', 1.06)); M.registradora(k.sub(0.6, -0.1, 'N', 1.06)); for (let i = 0; i < 12; i++) quebra(k, 'lata', () => k.laje(q[0] + 0.2 + (i % 6) * 0.3, q[0] + 0.44 + (i % 6) * 0.3, 0.3 + 0.34 * (i / 6 | 0), 0.5 + 0.34 * (i / 6 | 0), 0.515, 0.68, LATA[(i * 3) % 7], false)); });
     const livre = janela > 0 ? -1 : 1;                                        // a parede sem janela leva as gôndolas compridas
     movel(k, () => M.estante(k.sub(livre * C, -L / 2 - 0.2, livre > 0 ? 'O' : 'L'), L - 0.6, 2.05, 0.45, 5, 9, LATA, 0x8c8f94, 0.2)); movel(k, () => M.estante(k.sub(livre * C, L / 2 + 0.2, livre > 0 ? 'O' : 'L'), L - 1.2, 2.05, 0.45, 5, 9, LATA, 0x8c8f94, 0.2));
     movel(k, () => M.geladeiraDeLoja(k.sub(-livre * C, -L / 2 - 0.55, livre > 0 ? 'L' : 'O'), 4)); movel(k, () => M.estante(k.sub(-livre * C, L / 2 + 0.75, livre > 0 ? 'L' : 'O'), 2.6, 1.6, 0.42, 4, 6, GARRAFA, 0x8c8f94, 0.24));
@@ -187,7 +196,7 @@ const RECEITA = {
     const F = daRua(t); M.toldo(F, 8.2, 0.12, 3.35, 1.5, 0xa3302a, BRANCO); [[-3.6, 0xc96a24], [-2.7, 0xd9a520], [2.7, 0x4f7f3a], [3.6, 0xa3302a]].forEach(([x, c]) => movel(k, () => { const G = naRua(t, F, x, 0.65); G.caixa(-0.4, 0.4, 0, 0.55, -0.3, 0.3, PAU_CLARO); G.laje(-0.36, 0.36, 0.55, 0.64, -0.26, 0.26, c, false); for (let i = 0; i < 3; i++) G.cx(-0.22 + i * 0.22, 0.64, -0.03 + 0.1 * (i % 2), 0.17, 0.1, 0.17, c, false); })); F.letreiro('MERCADINHO SERRA', 0, 3.72, 0.16, 6.4, 0.62, '#fff3d6', '#8a2a20'); },
   barbearia(t) { const { k, cruz: C, longo: L, A, B, balcao: q, janela } = t, p = janela > 0 ? -1 : 1, f = p > 0 ? 'O' : 'L';
     movel(k, () => { balcao(k, q, 0x2f3b44, 0x3f6d8c, 0xc9a26a); M.registradora(k.sub(-0.2, -0.1, 'N', 1.06)); M.garrafas(k, -3.8, -2.6, 1.06, 0.1, 7); });
-    for (const z of [-L + 0.95, -L + 2.75, L - 2.75, L - 0.95]) { const e = k.sub(p * C, z, f); e.laje(-0.5, 0.5, 0.95, 2.15, 0, 0.05, PAU_ESCURO, false); e.laje(-0.44, 0.44, 1.01, 2.09, 0.05, 0.055, 0xa8c6d0, false); e.laje(-0.55, 0.55, 0.82, 0.88, 0, 0.32, 0x9a6638, false); M.garrafas(e, -0.45, 0.1, 0.88, 0.14, 4); for (const s of [-1, 1]) e.laje(s * 0.56 - 0.035, s * 0.56 + 0.035, 1.05, 2.05, 0.02, 0.07, 0xfff0cc, false);
+    for (const z of [-L + 0.95, -L + 2.75, L - 2.75, L - 0.95]) { const e = k.sub(p * C, z, f); e.laje(-0.5, 0.5, 0.95, 2.15, 0, 0.05, PAU_ESCURO, false); quebra(e, 'espelho', () => { e.laje(-0.44, 0.44, 1.01, 2.09, 0.05, 0.055, 0xa8c6d0, false).vidro = true; }); e.laje(-0.55, 0.55, 0.82, 0.88, 0, 0.32, 0x9a6638, false); M.garrafas(e, -0.45, 0.1, 0.88, 0.14, 4); for (const s of [-1, 1]) e.laje(s * 0.56 - 0.035, s * 0.56 + 0.035, 1.05, 2.05, 0.02, 0.07, 0xfff0cc, false);
       movel(k, () => { const c = k.sub(p * (C - 1.15), z, f); c.cx(0, 0, 0, 0.62, 0.05, 0.62, INOX, false); c.cx(0, 0.05, 0, 0.13, 0.36, 0.13, INOX, false); c.cx(0, 0.41, 0, 0.56, 0.15, 0.56, 0x8d2a1f, 'bala'); c.cx(0, 0.56, -0.26, 0.52, 0.62, 0.12, 0x8d2a1f, 'bala'); c.cx(0, 1.2, -0.27, 0.3, 0.17, 0.1, 0x8d2a1f, false); for (const s of [-1, 1]) c.cx(s * 0.31, 0.6, 0, 0.08, 0.17, 0.46, INOX, false); c.cx(0, 0.16, 0.42, 0.42, 0.04, 0.26, INOX, false); }); }   // espelho e cadeira de barbeiro
     movel(k, () => M.sofa(k.sub(-p * C, L - 1.7, p > 0 ? 'L' : 'O'), 2.4, 0x3a3f45, 0x4c535a)); M.quadro(k.sub(-p * C, L - 1.7, p > 0 ? 'L' : 'O'), 1.1, 0.7, 1.5, 0xc9a24a); movel(k, () => M.estante(k.sub(-p * C, -L + 1.6, p > 0 ? 'L' : 'O'), 2.2, 1.9, 0.38, 4, 6, [0xf2efe6, 0x9fc4d8, 0xd9d2c0], PAU_ESCURO, 0.2));
     movel(k, () => { k.caixa(A[0] - 0.75, A[0] + 0.75, -0.1, 1.0, A[1] - 0.7, A[1] + 0.7, PAU); k.laje(A[0] - 0.78, A[0] + 0.78, 1.0, 1.05, A[1] - 0.73, A[1] + 0.73, 0x9a6638, false); for (let i = 0; i < 6; i++) k.cx(A[0] - 0.5 + (i % 3) * 0.5, 1.05 + 0.12 * (i / 3 | 0), A[1] - 0.1, 0.4, 0.12, 0.5, i % 2 ? 0xf2efe6 : 0x9fc4d8, false); });   // toalhas (cobertura)
@@ -233,5 +242,5 @@ export function lojaDoTerreo(interior, piso, cobertura, heightAt) {
   }
   const c = interior.plan;
   return { idx: interior.idx, nome: tema.nome, centro: { x: interior.bx, y: piso.y, z: interior.bz }, raio: Math.hypot(c.w, c.d) / 2,
-    pecas: out.pecas, malhas: out.malhas, letreiros: out.letreiros, toldo: out.toldo, solidos, plataformas, piso };
+    pecas: out.pecas, malhas: out.malhas, letreiros: out.letreiros, toldo: out.toldo, vidros: out.vidros || [], solidos, plataformas, piso };
 }

@@ -48,7 +48,7 @@ const GIRO = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] };   // cos, sen do 
 function canteiro(p) {
   const [c, s] = GIRO[p.frente], emPe = c !== 0;
   const mundo = (lx, lz) => ({ x: p.x + lx * c + lz * s, z: p.z - lx * s + lz * c });
-  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [], sucatas: [] };
+  const out = { pecas: [], pisos: [], telhados: [], letreiros: [], luzes: [], malhas: [], patios: [], vagas: [], sucatas: [], vidros: [] };
   const caixa = (x0, x1, y0, y1, z0, z1, cor, solida = true) => {
     const m = mundo((x0 + x1) / 2, (z0 + z1) / 2), a = Math.abs(x1 - x0), b = Math.abs(z1 - z0);
     const q = peca(emPe ? a : b, y1 - y0, emPe ? b : a, m.x, p.y + (y0 + y1) / 2, m.z, cor, solida);
@@ -76,8 +76,16 @@ function canteiro(p) {
       if (eixo === 'x') caixa(a, b, u, v, fixo - esp / 2, fixo + esp / 2, cor); else caixa(fixo - esp / 2, fixo + esp / 2, u, v, a, b, cor);
     };
     let a = a0;
-    for (const v of vaos) { pc(a, v.a, y0, y1); pc(v.a, v.b, y0, v.y0); pc(v.a, v.b, v.y1, y1); a = v.b; }
+    for (const v of vaos) { pc(a, v.a, y0, y1); pc(v.a, v.b, y0, v.y0); pc(v.a, v.b, v.y1, y1); a = v.b; if (v.y0 >= 0.4) vidro(eixo, v, fixo); }
     pc(a, a1, y0, y1);
+  }
+  /* O VIDRO DA JANELA (js/quebraveis.js): não é peça. Não segura bala, corpo nem visada, como o vão
+     que sempre foi; 1 cm para dentro de cada lado, debaixo da moldura (que entra 1,2 cm no vão) */
+  function vidro(eixo, v, fixo) {
+    const e = 0.006, x0 = eixo === 'x' ? v.a + 0.01 : fixo - e, x1 = eixo === 'x' ? v.b - 0.01 : fixo + e;
+    const z0 = eixo === 'x' ? fixo - e : v.a + 0.01, z1 = eixo === 'x' ? fixo + e : v.b - 0.01, m = mundo((x0 + x1) / 2, (z0 + z1) / 2);
+    const a = x1 - x0, b = z1 - z0;
+    out.vidros.push({ w: emPe ? a : b, h: v.y1 - v.y0 - 0.02, d: emPe ? b : a, x: m.x, y: p.y + (v.y0 + v.y1) / 2, z: m.z });
   }
   const letreiro = (texto, x, y, z, w, h, atras = false) => { const m = mundo(x, z); out.letreiros.push({ texto, x: m.x, y: p.y + y, z: m.z, w, h, nx: (atras ? -1 : 1) * s, nz: (atras ? -1 : 1) * c }); };
   /* letreiro virado para o lado: `para` 1 olha para +x, -1 para -x */
@@ -500,7 +508,7 @@ export function montarParadas(E, heightAt) {
     const recheio = k.pecas.filter(q => q.recheio);
     firmarSoltas(recheio, k.pecas, k.p.y);
     const desenho = k.pecas.filter(dePerto);        // o que js/structures.js só desenha de perto
-    if (desenho.length) out.recheios.push({ x: p.x, z: p.z, y: k.p.y, pecas: recheio, desenho });
+    if (desenho.length) out.recheios.push({ x: p.x, z: p.z, y: k.p.y, pecas: recheio, desenho, vidros: k.vidros });
   }
   return out;
 }
