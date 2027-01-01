@@ -18,6 +18,7 @@
    | Brutamontes                | munição, granada, colete tático          |
    | Executivo da Torre         | munição, kit, colete tático              |
    | chefes                     | os quatro (e o COLOSSO, o colete pesado) |
+   | motorista armado           | munição, kit                             |
 
    qualidade: comum 72 %, boa 22 %, rara 6 % (chefe: nunca comum)
      munição  1,5 / 2,5 / 4 pentes da arma EM USO
@@ -51,6 +52,7 @@ export const CARREGA = Object.freeze({
   pesado: ['ammo', 'nade', 'colete2'],
   executivo: ['ammo', 'med', 'colete2'],
   chefe: ['ammo', 'med', 'nade', 'colete2'],
+  motorista: ['ammo', 'med'],       // o que desce armado do carro (js/confronto.js): o revólver vira munição
 });
 export const PENTES = [1.5, 2.5, 4];
 

@@ -1,8 +1,8 @@
 /* ================================================================
    O MOTORISTA QUE REAGE (só no solo): a regra, sem THREE nem física.
 
-   O dono: "poder atingir pedestre, parar o carro deles e danificá-lo, e alguns
-   saem armados e te confrontam". Quem anda na estrada é o trânsito (js/transito.js);
+   O dono: "tentar atingir pedreste, para o carro deles, temos que poder danificar
+   alguns saiem aramdos... e te confronta!". Quem anda na estrada é o trânsito (js/transito.js);
    aqui mora o que faz o carro parar, o jeito de cada motorista e o que ele faz
    quando desce. Quem põe isso no jogo é js/confronto.js.
 
@@ -18,10 +18,10 @@
    · UM CONFRONTO POR VEZ, com INTERVALO_S entre o fim de um e o começo de outro:
      quem sorteou a arma fora dessa janela desce xingando (ou foge, se é medroso).
 
-   [LASTRO] GTA V e Watch Dogs: no "ambient ped" o motorista parado por batida ou
-   arma apontada ou foge, ou se rende, ou discute, e uma fração desce armado; o
-   jogador lê o que vai vir pelo jeito de quem desce e pela fala. [INFERÊNCIA] as
-   porcentagens são daqui, do pedido do dono ("uns 25 %"), para ele calibrar jogando.
+   [SEM LASTRO CITADO] a lembrança de jogos de mundo aberto (o pedestre parado por
+   batida ou arma apontada foge, se rende ou discute, e uma fração desce armado) não
+   tem fonte escrita aqui. As porcentagens são decisão daqui, do pedido do dono
+   (alguns saem armados), para ele calibrar jogando.
    test/motoristas.test.js (centenas de encontros semeados)
    ================================================================ */
 
@@ -38,7 +38,7 @@ export const MOTORISTAS = Object.freeze({
     apontado: [0.22, 0.73, 0.05],
   }),
   INTERVALO_S: 90,                 // do fim de um confronto ao começo do outro
-  FECHA_S: 14,                     // parado buzinando para o jogador que fecha a faixa: desce
+  FECHA_S: 14, FECHA_M: 12,        // parado e buzinando para o jogador a pé de pé na frente dele, a até FECHA_M: desce
   BATIDA_MS: 3.2,                  // a velocidade do carro muda tanto num quadro, com o do jogador encostado
   BATIDA_PERTO: 7,
   APONTA_M: 9, APONTA_S: 0.8, APONTA_RAIO: 1.3,   // a arma na cabine, de perto, por tanto tempo, com o carro parado
@@ -72,11 +72,11 @@ export function reacaoDe(perfil, motivo, sorte, podeArmar = true) {
 
 /* UM POR VEZ. `abrir` quando alguém desce armado, `fechar` quando ele sai do mundo (guardado) */
 export function criarPortao(intervalo = M.INTERVALO_S) {
-  const S = { aberto: false, fimEm: -Infinity, n: 0, maxJuntos: 0 };
+  const S = { aberto: false, fimEm: -Infinity, n: 0 };
   return {
     estado: S,
     pode: t => !S.aberto && t - S.fimEm >= intervalo,
-    abrir(t) { if (S.aberto || t - S.fimEm < intervalo) return false; S.aberto = true; S.n++; S.maxJuntos = Math.max(S.maxJuntos, 1); return true; },
+    abrir(t) { if (S.aberto || t - S.fimEm < intervalo) return false; S.aberto = true; S.n++; return true; },
     fechar(t) { if (S.aberto) { S.aberto = false; S.fimEm = t; } },
     recomecar() { S.aberto = false; S.fimEm = -Infinity; },
   };

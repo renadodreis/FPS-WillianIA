@@ -144,6 +144,7 @@ import { criarCamas } from './js/cama.js';
 import { criarCivis, criarVista, lugaresDosCivis } from './js/civis.js';
 import { criarPatrulha } from './js/patrulha.js';
 import { criarProcurado } from './js/procurado.js';
+import { criarConfronto } from './js/confronto.js';
 // o módulo RODOU (todas as importações chegaram): o vigia do boot no index.html se cala —
 // e, se ele já tinha dado o alarme (link lento: o módulo chegou depois dos 60 s), desfaz
 // o que o alarme mudou: sem isto o aviso de rotação sumia a sessão inteira (laudo cbfb44a)
@@ -2755,7 +2756,7 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
   ocupados: () => (window.__BR_active || !Transito ? window.__BR_takenCars : Transito.ocupados),
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
-let quadrosDeJogo = 0, Lampadas = null, Transito = null, Racha = null, Guincho = null, Manobras = null, Barro = null;   // Transito: os carros da estrada (só solo), no fim do init
+let quadrosDeJogo = 0, Lampadas = null, Transito = null, Racha = null, Guincho = null, Manobras = null, Barro = null, Confronto = null;   // Transito: os carros da estrada (só solo), no fim do init
 function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || vrAVista); if (g) prewarm.schedule(g); }
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
@@ -5515,7 +5516,7 @@ function tick(forceDt) {
   if (Frete) Frete.update(dt);
   if (Carona) Carona.update(dt);
   if (Camas) Camas.update(dt);
-  Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
+  Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); Confronto.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
   Chefe.update(dt, t);   // sempre: fora do solo ele só apaga o que desenhou
@@ -6043,7 +6044,7 @@ function resetarPartida() {
   Enemies.recomecar(); Morro.recomecar(); Chefe.recomecar(); Skeletons.recomecar(); Night.recomecar(); Boss.recomecar(); Alien.recomecar(); Civis.recomecar(); Patrulha.recomecar(); Procurado.recomecar();
   Interact.recomecar(); VoltaDaPista.recomecar();
   GuardasDaTorre.recomecar();
-  Atropelar.recomecar(); Racha.recomecar(); Manobras.recomecar(); Barro.recomecar(); Transito.recomecar(); Guincho.recomecar();
+  Atropelar.recomecar(); Racha.recomecar(); Manobras.recomecar(); Barro.recomecar(); Transito.recomecar(); Guincho.recomecar(); Confronto.recomecar();
   if (Posto) Posto.recomecar();
   if (Oficina) Oficina.recomecar();
   if (Lanchonete) Lanchonete.recomecar();
@@ -6586,7 +6587,7 @@ assustaCivis = Civis.explodiu;
   const listas = [Civis.list, Enemies.list];
   Transito = criarTransito({ posto: vagaDaBomba(Estrada, paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto').bombas),
     serve: () => !Posto.bombas.some(b => b.estourou) && !(Eventos && Eventos.atual && Eventos.atual.tipo === 'invasao' && Eventos.atual.lugar.tipo === 'posto'), Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
-    comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!Eventos && NA_PISTA.includes(Eventos.diretor.ativo), descer: Civis.descer, ativo: soloSemSala, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), semente: Date.now() >>> 0 });
+    comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!Eventos && NA_PISTA.includes(Eventos.diretor.ativo), descer: (...a) => (Confronto ? Confronto.descer(...a) : Civis.descer(...a)), ativo: soloSemSala, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), semente: Date.now() >>> 0 });
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },
     pode: () => soloSemSala() && !state.cinematic && Procurado.nivel === 0 && !(Frete && Frete.carga) && !(Carona && (Carona.viagem || Carona.chama)) && !Missions.noMorro && !(Eventos && Eventos.diretor.ativo) });
@@ -6605,6 +6606,13 @@ assustaCivis = Civis.explodiu;
 const rumoDoJogador = () => (Math.hypot(player.vel.x, player.vel.z) > 1 ? Math.atan2(player.vel.x, player.vel.z) : Math.atan2(frenteDoJogador().x, frenteDoJogador().z));
 const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt, heightAt, WATER_LEVEL, ve: vistaDoJogador, rumo: rumoDoJogador, reto: Enemies.reto,
   rua: (x, z) => !CityLayout.isCityFootprint(x, z) && !heightAt.favela.dentro(x, z, 2), diretor: diretorDe(player), ativo: soloSemSala });
+/* O MOTORISTA QUE O JOGADOR FAZ PARAR (js/confronto.js): foge, se rende, xinga ou desce armado. O armado é um
+   soldado guardado aqui, antes do instantâneo da partida, como os robôs da patrulha. Só no solo */
+const _cfO = new THREE.Vector3(), _cfD = new THREE.Vector3(), _cfMira = { o: _cfO, d: _cfD };
+Confronto = criarConfronto({ Enemies, Civis, Transito, Car, Veiculos, player, state, groundAt, ve: vistaDoJogador, lastShotInfo, avisar, addScore, Pickups, procurado: Procurado,
+  diretor: diretorDe(player), SFX, FX, ativo: soloSemSala, semente: Date.now() >>> 0,
+  mira: () => { miraOrigem(_cfO); miraDirecao(_cfD); return _cfMira; }, armado: () => !!gun && !gun.melee && !state.cinematic });
+Veiculos.aoBala = Confronto.bala;
 /* o selo do procurado (index.html #procurado): só escreve no DOM quando muda */
 let _seloAssin = -1;
 function pintarProcurado() {
@@ -6677,7 +6685,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, Estrago, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, Estrago, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, Confronto, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/malha-desenhada/arvores-colisor.js é o que se VÊ */

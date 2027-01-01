@@ -597,6 +597,12 @@ escrita pelo validador — quem constrói não edita).
   impulso do tanque. Os limites saem de uma volta de verdade a 80 km/h, que não pode dar nenhuma (`test/manobras`).
 - **A loja do posto vende** (`js/loja.js`, só no solo): um botão só, no caixa; oferece o que mais falta e cabe (`cabe`/`falta`, js/recompensa.js),
   entre o que os pontos pagam. Quem serve no balcão é `atende: 'loja'` ou `'lanche'` (js/civis.js). Candidato novo do USAR pede vaga em `cands`, hoje 10.
+- **O motorista que o jogador faz parar reage** (`js/motoristas.js` a regra, `js/confronto.js` o jogo, só no solo): batida forte, faixa fechada
+  por `FECHA_S`, arma apontada de perto e o tiro do JOGADOR (`Veiculos.aoBala`, sem `de`) no pneu, no motor ou no vidro fazem o carro parar
+  (`Transito.parar`), e quem desce foge, se rende, xinga ou desce armado. Ultrapassar não é motivo. O armado é UM soldado guardado desde a carga
+  (antes do instantâneo, como a patrulha), com a GRADE, o aviso e a mira de todo inimigo; `enabled` falso tira da mira quem se rendeu. Um
+  confronto por vez (`criarPortao`). Matá-lo armado é defesa; rendido, é crime de civil. O pneu furado é o `radius` da roda, devolvido quando
+  a vida volta cheia e no `recomecar`. Motivo novo entra em `MOTORISTAS.PARA` e no `reacaoDe`, e se mede com os sorteios de `test/motoristas`.
 - **O carro suja e o lava-rápido limpa** (`js/barro.js`): sem malha nem textura; os uniforms dizem onde estão os carros sujos, e entram no material
   deles e no do lote do headset pela MESMA função (`doCarro`, js/luzassada.js). Só a casca pega barro, nunca o painel (`test/barro`).
   Online o barro é de quem dirige: vai DENTRO do `state` dele (0..100 e a cor), o servidor repassa só o de quem ele sabe que

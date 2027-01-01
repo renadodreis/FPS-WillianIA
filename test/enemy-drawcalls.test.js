@@ -64,7 +64,8 @@ describe('Inimigos — um comando de desenho por espécie', { skip: !CHROME && '
       const raiz = S.children.find(o => o.name === 'inimigos');
       const vis = new Map(); S.children.forEach(c => { vis.set(c, c.visible); if (c !== raiz && !c.isLight) c.visible = false; });
       R.shadowMap.enabled = false; R.info.autoReset = true;
-      const dono = G.Chefe.e, grupos = { soldado: G.Enemies.list.filter(e => !e.heavy && e !== dono), robo: G.Enemies.list.filter(e => e.heavy), esqueleto: G.Skeletons.list, zumbi: G.Night.list.filter(c => !c.ghost) };
+      const dono = G.Chefe.e, grupos = { soldado: G.Enemies.list.filter(e => !e.heavy && e !== dono && !(e.plan && e.plan.especie)),   // o motorista armado (js/confronto.js) é soldado com corpo de civil: sai no lote dos civis
+        robo: G.Enemies.list.filter(e => e.heavy), esqueleto: G.Skeletons.list, zumbi: G.Night.list.filter(c => !c.ghost) };
       const todos = [...Object.values(grupos).flat(), dono];
       const conta = (lista, atras) => {
         todos.forEach(e => { e.group.visible = false; });
