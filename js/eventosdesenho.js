@@ -25,7 +25,7 @@ import { CALCO } from './eventos.js';
 import { BLOQUEIO, TABUAS } from './eventosvolante.js';
 import { fuseBody, corpoComSombra, materialDeCorpo } from './meshutils.js';
 import { LENTE } from './facho.js';
-import { criarLanternas, LANTERNA } from './lanternas.js';
+import { criarLanternas, LANTERNA, setaAcesa, forcaDoAlerta } from './lanternas.js';
 
 const PES_COM_LUZ = [-1.75, 1.75];   // as duas luzes do cavalete
 /* m de altura de cada tábua; e de dia a luz do cavalete só acende onde a tábua sai com menos de DIA_PX pixel na tela:
@@ -348,7 +348,8 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
     /* as lanternas MODELADAS, 4 cm para fora da lataria (LENTE, js/facho.js) */
     const L = LENTE[v.cfg.name];
-    lampadas = L ? L.flatMap(([z, y, , x], i) => [-1, 1].map(lado => ({ x: x + (i ? -0.04 : 0.04), y, z: lado * z, sinal: i ? -1 : 1 }))) : [];
+    lampadas = L ? L.flatMap(([z, y, raio, x, xs], i) => [-1, 1].map(lado => ({ x: x + (i ? -0.04 : 0.04), y, z: lado * z, sinal: i ? -1 : 1,
+      xs: xs + (i ? -0.04 : 0.04), ys: y - raio - LANTERNA.SETA_M / 2 }))) : [];   // e a seta debaixo dela, onde o js/car.js põe a dos carros
     const mat = materialDeCorpo(csmMat, { side: THREE.DoubleSide });   // a lataria do GLB é folha: por dentro também se vê
     const faz = (geo, n, nome) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = nome; m.visible = false; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); scene.add(m); return m; };
     lataria = faz(g, N, 'evento-lataria'); rodas = faz(r, N * 4, 'evento-rodas');
@@ -442,16 +443,18 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
           lataria.castShadow = dMin < SOMBRA_M && !atras(lataria.boundingSphere.center);
         }
       }
-      /* as lanternas: as do caminhão (a traseira sempre, o farol na frente), só com a noite, e as duas do cavalete em pé,
-         que piscam também de dia (LANTERNA.DIA). A força de cada uma vai no ponto, e o material desenha com 1 */
+      /* as lanternas: as do caminhão (a traseira sempre, o farol na frente), só com a noite, o pisca-alerta do caminhão parado
+         na pista (`c.alerta`, js/eventosvolante.js), que acende também de dia onde a lente some (js/lanternas.js), e as duas do
+         cavalete em pé, que piscam também de dia (LANTERNA.DIA). A força de cada uma vai no ponto, e o material desenha com 1 */
       luzes.comecar();
-      for (let i = 0; i < N && lataria && noite > 0.02; i++) {
-        const c = cena.carros[i];
-        if (!c.on || Math.hypot(c.position.x - olho.x, c.position.z - olho.z) > NEVOA) continue;
+      const alerta = setaAcesa(t), escala = luzes.o.material.uniforms.uEscala.value;
+      for (let i = 0; i < N && lataria; i++) {
+        const c = cena.carros[i], d = Math.hypot(c.position.x - olho.x, c.position.z - olho.z), k = c.alerta && alerta ? forcaDoAlerta(noite, escala, d) : 0;
+        if (!c.on || d > NEVOA || (noite <= 0.02 && k <= 0.02)) continue;
         _f.set(1, 0, 0).applyQuaternion(c.quaternion);
         for (const l of lampadas) {
-          _v.set(l.x, l.y, l.z).applyQuaternion(c.quaternion).add(c.position);
-          luzes.por(_v, l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, noite, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
+          if (noite > 0.02) luzes.por(_v.set(l.x, l.y, l.z).applyQuaternion(c.quaternion).add(c.position), l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, noite, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
+          if (k > 0.02) luzes.por(_v.set(l.xs, l.ys, l.z).applyQuaternion(c.quaternion).add(c.position), LANTERNA.SETA, k, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
         }
       }
       if (M.on && !M.quebrou && Math.hypot(M.x - olho.x, M.z - olho.z) < NEVOA) {

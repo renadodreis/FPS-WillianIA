@@ -568,6 +568,10 @@ escrita pelo validador — quem constrói não edita).
   Antes ficava atrás para sempre. Velocidade de carro no motorista tem SINAL (`paraTras`): sem ele, frear indo de ré era acelerar para trás.
 - **Quem o trânsito guia dá SETA** (`setaDe`, js/transito.js; os discos em `prepararLentes`, js/car.js): ao entrar e sair do posto e ao ultrapassar.
   Manobra nova do motorista entra em `setaDe`. O teste compara a seta com o lado por onde ele passou de verdade.
+- **Quem para na faixa acende o PISCA-ALERTA** (`v.alerta`; CTB art. 40 V): o trânsito parado há mais de `ALERTA_S` fora da bomba,
+  o carro que ele largou e o caminhão da fuga. São as duas setas juntas, e de dia um ponto de lanterna onde o disco tem menos de um
+  pixel (`forcaDoAlerta`, js/lanternas.js). A fase é do relógio do JOGO (`setaAcesa(state.gameTime)`): teste que mede a luz espera
+  o disco aceso. No `D.setas` (test/helpers/transito-pagina.js) o alerta é `A`, e um disco só aceso nele conta como seta trocada.
 - **Só evento NA PISTA segura o trânsito** (`NA_PISTA`, js/eventos.js: bloqueio, fuga, comboio). Perguntar se há evento qualquer desligava a
   ultrapassagem, o posto e o nascer de carro enquanto um suprimento caía longe da estrada. Evento novo que toma a pista entra na lista.
 - **O trânsito abastece** (`c.posto`, js/transito.js): quem vem na mão do posto sai da faixa, para rente à bomba e volta; com alguém na vaga, bomba explodida ou posto tomado (`serve`), segue.

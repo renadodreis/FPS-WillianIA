@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { apontarFachos, LENTE } from './facho.js';
-import { criarLanternas, LANTERNA } from './lanternas.js';
+import { criarLanternas, LANTERNA, setaAcesa, forcaDoAlerta } from './lanternas.js';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
@@ -506,8 +506,10 @@ export function createCar(deps) {
      para o chão à frente do carro. As lentes são discos acesos colados na lataria
      (`prepararLentes`, no menu). */
   /* SETA: só quem o trânsito guia (`v.seta`: 1 direita, -1 esquerda). Um disco na frente e um atrás, de cada
-     lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora. */
-  const SETA = { cor: 0xff9a14, raio: 0.065, meio: 0.36, mat: null };
+     lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora.
+     PISCA-ALERTA (`v.alerta`, quem o trânsito parou na faixa ou largou): as duas setas juntas, e de longe o ponto
+     também de dia (js/lanternas.js, `forcaDoAlerta`). Quem o jogador dirige não tem alerta: ele não o liga. */
+  const SETA = { cor: 0xff9a14, raio: LANTERNA.SETA_M / 2, mat: null };
   const MOLDE_LENTE = {};   // os discos de cada MODELO: os carros iguais dividem a malha
   let clarao = null, noiteK = 0;
   /* o facho no chão (js/facho.js) para na parede da bala: m no plano até ela. A reta segue o chão em trechos de FACHO_TRECHO,
@@ -562,7 +564,7 @@ export function createCar(deps) {
   const luzes = noSeed(() => criarLanternas({ nome: 'carros-lanternas', N: 64, folga: 0.5 }));
   noSeed(() => scene.add(luzes.o));
   const _lp = new THREE.Vector3(), _lf = new THREE.Vector3();
-  function acenderDeLonge(v, freia, pisca) {
+  function acenderDeLonge(v, freia, pisca, alerta, noite) {
     const L = LENTE[v.cfg.name], { position: p, quaternion: q } = v.group;
     _lf.set(1, 0, 0).applyQuaternion(q);
     const por = (i, lado, seta, cor, k) => {
@@ -571,10 +573,11 @@ export function createCar(deps) {
       luzes.por(_lp, cor, k, _lf.x * s, _lf.y * s, _lf.z * s);
     };
     for (let lado = -1; lado <= 1; lado += 2) {
-      if (v.aceso) por(0, lado, false, LANTERNA.FRENTE, 1);
-      if (v.aceso || freia) por(1, lado, false, LANTERNA.TRAS, freia ? 1 : 0.55);
+      if (v.aceso) por(0, lado, false, LANTERNA.FRENTE, noite);
+      if (v.aceso || freia) por(1, lado, false, LANTERNA.TRAS, (freia ? 1 : 0.55) * noite);
+      if (alerta) { por(0, lado, true, LANTERNA.SETA, alerta); por(1, lado, true, LANTERNA.SETA, alerta); }
     }
-    if (pisca) { por(0, pisca, true, LANTERNA.SETA, 1); por(1, pisca, true, LANTERNA.SETA, 1); }
+    if (pisca) { por(0, pisca, true, LANTERNA.SETA, noite); por(1, pisca, true, LANTERNA.SETA, noite); }
   }
   /* `olho`: de onde se vê. O disco só tem a face de fora: de cada carro acende o
      da frente OU o de trás, e o pé do motorista, que no escuro ninguém vê, sai de
@@ -590,17 +593,20 @@ export function createCar(deps) {
       /* dos outros só se sabe que perdem velocidade: a aceleração CONTRA o sentido em que andam. De ré a velocidade é
          negativa, e pela aceleração sozinha quem acelerava para trás acendia o freio, e quem freava de ré não (test/car-outros) */
       else if (I) v.freando = I.a * Math.sign(I.vel) < (v.freando ? -1 : -2.2);
+      if (eu) v.alerta = false;
       if (!L) continue;
-      const pisca = v.piloto && v.seta && performance.now() / 1000 % (SETA.meio * 2) < SETA.meio ? v.seta : 0;
-      if (L.seta) for (const i of [0, 1]) if (L.seta[i]) L.seta[i].visible = pisca === (i ? 1 : -1);
+      const acesa = setaAcesa(state.gameTime), alerta = !!v.alerta && !v.destruido && acesa;
+      const pisca = v.piloto && v.seta && !v.alerta && acesa ? v.seta : 0;
+      if (L.seta) for (const i of [0, 1]) if (L.seta[i]) L.seta[i].visible = alerta || pisca === (i ? 1 : -1);
       const freia = eu ? v.din.cmd.freio > 0.05 || v.din.cmd.mao : v.freando;
       const lado = olho ? _wv3.copy(olho).sub(v.group.position).dot(_bat.set(1, 0, 0).applyQuaternion(v.group.quaternion)) : 0;
       v.aceso = eu ? aceso : !!v.outro && noite > 0.35;
       if (L.frente) L.frente.visible = v.aceso && lado >= 0;
       if (L.tras) { L.tras.visible = (freia || v.aceso) && lado <= 0; L.tras.material.emissive.setHex(freia ? 0xff2a1a : 0x7a140c); }
-      if (noite > 0.35 && v.group.visible && !v.destruido && (v.aceso || freia || pisca)) acenderDeLonge(v, freia, pisca);
+      const k = alerta && v.group.visible ? forcaDoAlerta(noite > 0.35 ? noite : 0, luzes.o.material.uniforms.uEscala.value, olho ? Math.hypot(olho.x - v.group.position.x, olho.z - v.group.position.z) : 0) : 0;
+      if (v.group.visible && !v.destruido && ((noite > 0.35 && (v.aceso || freia || pisca)) || k > 0.02)) acenderDeLonge(v, noite > 0.35 && freia, noite > 0.35 && pisca, k, noite > 0.35 ? noite : 0);
     }
-    luzes.fechar(noite);
+    luzes.fechar(1);   // a força de cada ponto já vai nele: a noite nas lanternas, e no alerta também o dia
     apontarFachos(vehicles, state.driving ? cur : null, noite, olho, paredeDoFacho);
     if (!luz) return;
     if (!aceso) { if (clarao) { luz.distance = clarao.distance; luz.decay = clarao.decay; clarao = null; } return; }

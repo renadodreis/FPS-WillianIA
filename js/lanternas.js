@@ -17,11 +17,23 @@
    nighttime hours", "capable of being visible on a sunny day [...] from a distance of 1,000 feet" (MUTCD 2009, 6F.83).
    Acende de dia só onde a tábua tem menos de um pixel (js/eventosdesenho.js, DIA_PX), e as duas se alternam.
    Quem quer luz de dia passa a força no ponto (`por`) e fecha com 1; `fechar(noite)` continua sendo a de só de noite.
+   O PISCA-ALERTA TAMBÉM ACENDE DE DIA. Carro ou caminhão parado na faixa, no celular deitado, só se distinguia a 60 a 100 m
+   (gente, a 40): a 80 km/h sobra pouco para desviar. "O condutor utilizará o pisca-alerta [...] em imobilizações ou situações
+   de emergência" (CTB, art. 40, V): as duas setas juntas, no ritmo delas (o relé é um só), e de dia o ponto dele aparece onde a lente (SETA_M) tem menos de um pixel (`forcaDoAlerta`): de perto
+   o disco na lataria basta, e no headset ele não é um comando a mais onde já se vê o carro. A seta não tem ponto de dia: de
+   longe, o que pisca laranja de dia é sempre alerta.
    ================================================================ */
 import * as THREE from 'three';
 
 export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, DIA: 1, N: 16, FOLGA: 2,
-  TRAS: [1.6, 0.11, 0.05], FRENTE: [1.1, 0.99, 0.77], OBRA: [1.5, 0.82, 0.12], SETA: [1.6, 0.62, 0.05] });
+  TRAS: [1.6, 0.11, 0.05], FRENTE: [1.1, 0.99, 0.77], OBRA: [1.5, 0.82, 0.12], SETA: [1.6, 0.62, 0.05],
+  SETA_S: 0.36, SETA_M: 0.13 });   // s aceso (e apagado) da seta e do alerta; m da lente da seta (o disco de js/car.js)
+/* a fase da seta e do alerta no instante `t` (s de JOGO: com o relógio da parede, a bancada de 1 ms por quadro via a luz
+   sempre na mesma fase, e pausado ela seguia piscando), a mesma de todo carro */
+export const setaAcesa = t => t % (2 * LANTERNA.SETA_S) < LANTERNA.SETA_S;
+/* a força do ponto do pisca-alerta a `d` m do olho: a da noite, e de dia a inteira onde a lente tem menos de um pixel.
+   `escala`: pixels por metro a 1 m (o uEscala das lanternas) */
+export const forcaDoAlerta = (noite, escala, d) => Math.max(noite, LANTERNA.SETA_M * escala / Math.max(d, 1) < 1 ? LANTERNA.DIA : 0);
 const ATRIBUTOS = ['position', 'color', 'aRumo'], NEVOA = 425;
 /* `folga`: m que a luz pode estar atrás de algo e ainda aparecer */
 export function criarLanternas({ nome, N = LANTERNA.N, folga = LANTERNA.FOLGA }) {

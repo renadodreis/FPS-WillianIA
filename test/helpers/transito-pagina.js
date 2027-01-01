@@ -18,11 +18,13 @@ async function palcoDoTransito(port) {
       carro() { while (Tr.rodando.length) { Tr.ligado = false; Tr.ligado = true; } for (let i = 0; i < 2700 && !Tr.rodando.length; i++) window.QA.tick(1); return Tr.rodando[0]; },
       longe: c => Math.hypot(c.v.chassisBody.position.x - P.pos.x, c.v.chassisBody.position.z - P.pos.z),
       vel: c => c.v.chassisBody.velocity.length(),
-      /* a seta: a ordem pedida, e se o disco aceso é o do lado dela (medido na malha: +z é a direita do carro) */
+      /* a seta: a ordem pedida, e se o disco aceso é o do lado dela (medido na malha: +z é a direita do carro). 'A' é o
+         pisca-alerta (`v.alerta`): os dois discos juntos, acesos ou apagados; um só aceso é seta, e conta como trocada */
       setas(v) {
-        if (v) { while (G.Car.prepararLentes(v)); const lado = m => { m.geometry.computeBoundingBox(); return Math.sign(m.geometry.boundingBox.min.z + m.geometry.boundingBox.max.z); }; D.sv = [v, v.lentes.seta.map(lado)]; D.st = { ordem: '', acesa: 0, apagada: 0, trocada: 0 }; return; }
-        const [c, lados] = D.sv, o = D.st, q = c.seta || 0; if (o.ultima !== q) { o.ordem += (o.ordem && ',') + q; o.ultima = q; }
-        let on = 0; c.lentes.seta.forEach((m, i) => { if (m.visible && m.parent) { on++; if (lados[i] !== q) o.trocada++; } }); if (q) o[on ? 'acesa' : 'apagada']++; else if (on) o.trocada++;
+        if (v) { while (G.Car.prepararLentes(v)); const lado = m => { m.geometry.computeBoundingBox(); return Math.sign(m.geometry.boundingBox.min.z + m.geometry.boundingBox.max.z); }; D.sv = [v, v.lentes.seta.map(lado)]; D.st = { ordem: '', acesa: 0, apagada: 0, trocada: 0, alertaAcesa: 0, alertaApagada: 0 }; return; }
+        const [c, lados] = D.sv, o = D.st, q = c.alerta ? 'A' : c.seta || 0; if (o.ultima !== q) { o.ordem += (o.ordem && ',') + q; o.ultima = q; }
+        let on = 0; c.lentes.seta.forEach((m, i) => { if (m.visible && m.parent) { on++; if (q !== 'A' && lados[i] !== q) o.trocada++; } });
+        if (q === 'A') { if (on === 1) o.trocada++; else o[on ? 'alertaAcesa' : 'alertaApagada']++; } else if (q) o[on ? 'acesa' : 'apagada']++; else if (on) o.trocada++;
       },
       /* reta amostrada: relevo e parede entre o olho e o teto do carro */
       aVista(p) {

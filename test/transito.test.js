@@ -7,7 +7,8 @@
    REINJEÇÕES (cada uma derruba o caso dela): sem a gente na lista do que está na
    faixa, atropela; `visto` sempre falso, some na cara do jogador; `tomar` que não
    solta, dois motoristas no mesmo carro; `ativo` ignorado, roda na partida online; `barreira` que devolve nulo, fura a madeira;
-   sem `c.passa`, fica atrás do carro parado para sempre; sem `paraTras`, quem é empurrado para trás acelera de ré.
+   sem `c.passa`, fica atrás do carro parado para sempre; sem `paraTras`, quem é empurrado para trás acelera de ré;
+   sem o relógio de parado (`c.parado`), o pisca-alerta acende em quem só freou; com ele no posto, acende na bomba.
    Quem dirige pela estrada e cruza com ele: test/transito-volante. Porta 29889.
    ================================================================ */
 'use strict';
@@ -26,17 +27,20 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
     const r = await h.play(() => {
       const q = D.por(1500, 6); void q; const c = D.carro(); if (!c) return { nada: 1 };
       const s0 = 1500, a = D.E.pontoEm(s0), x = a.x - a.tz * c.dir * 1.9, z = a.z + a.tx * c.dir * 1.9;
-      D.buz = 0; let min = 1e9, parado = 0, vmax = 0;
-      for (let i = 0; i < 60 * 45 && parado < 240; i++) { D.P.pos.set(x, D.MP.groundAt(x, z, a.y + 1), z); D.P.vel.set(0, 0, 0); window.QA.tick(1); if (!D.Tr.rodando.includes(c)) return { sumiu: i }; min = Math.min(min, D.longe(c)); vmax = Math.max(vmax, D.vel(c)); if (D.vel(c) < 0.3) parado++; }
-      const buz = D.buz, de = c.v.chassisBody.position.clone();
+      D.buz = 0; let min = 1e9, parado = 0, vmax = 0, alertaEm = null;
+      for (let i = 0; i < 60 * 45 && parado < 240; i++) { D.P.pos.set(x, D.MP.groundAt(x, z, a.y + 1), z); D.P.vel.set(0, 0, 0); window.QA.tick(1); if (!D.Tr.rodando.includes(c)) return { sumiu: i }; min = Math.min(min, D.longe(c)); vmax = Math.max(vmax, D.vel(c)); if (D.vel(c) < 0.3) parado++; if (c.v.alerta && alertaEm === null) alertaEm = parado; }
+      const buz = D.buz, de = c.v.chassisBody.position.clone(), alerta = c.v.alerta;
       D.por(1500, 12); for (let i = 0; i < 300; i++) window.QA.tick(1);
-      return { min, parado, vmax, buz, seguiu: de.distanceTo(c.v.chassisBody.position), motorista: D.Tr.ocupados.size };
+      return { min, parado, vmax, buz, seguiu: de.distanceTo(c.v.chassisBody.position), motorista: D.Tr.ocupados.size, alertaEm, alerta, alertaAndando: c.v.alerta };
     });
     assert.ok(!r.nada && !r.sumiu, JSON.stringify(r));
     assert.ok(r.vmax > 8 && r.parado >= 240, `não parou: ${JSON.stringify(r)}`);
     assert.ok(r.min > 2.8 && r.min < 9, `parou a ${r.min.toFixed(1)} m do jogador`);   // 2,7 = meio caminhão
     assert.ok(r.buz > 15, `buzinou ${r.buz} quadros`);
     assert.ok(r.seguiu > 25, `com a pista livre andou só ${r.seguiu.toFixed(1)} m em 5 s`);
+    /* parado na faixa, o pisca-alerta; quem só freou (ou parou há pouco) não; andando, apaga */
+    assert.ok(r.alerta && r.alertaEm >= 100, `pisca-alerta parado na faixa: ${JSON.stringify(r)}`);
+    assert.equal(r.alertaAndando, false, 'andando de novo, o pisca-alerta ficou aceso');
   });
 
   /* o carro do jogador parado na pista, a `lado` do eixo no sentido de quem vem; `tampa`: outro carro na faixa contrária */
@@ -71,7 +75,8 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
       if (lado > 0) assert.ok(r.parado > 120 && r.buz > 10, `nem esperou nem buzinou: ${JSON.stringify(r)}`);
       assert.ok(r.menor > 0 && r.andei < 0.6, `encostou no carro do jogador: ${JSON.stringify(r)}`);
       assert.ok(Math.abs(r.volta - 1.9) < 1.2, `não voltou para a faixa: ${r.volta}`);
-      const S = r.seta; assert.equal(S.ordem, lado <= 0 ? '0' : r.por < 0 ? '0,-1,1,0' : '0,1,-1,0', `seta: ${JSON.stringify(S)}`); assert.ok((lado <= 0 || (S.acesa > 5 && S.apagada > 5)) && !S.trocada, `pisca: ${JSON.stringify(S)}`);
+      /* parado atrás dele, o pisca-alerta; para sair, a seta (e não os dois juntos) */
+      const S = r.seta; assert.equal(S.ordem, lado <= 0 ? '0' : r.por < 0 ? '0,A,-1,1,0' : '0,A,1,-1,0', `seta: ${JSON.stringify(S)}`); assert.ok((lado <= 0 || (S.acesa > 5 && S.apagada > 5 && S.alertaAcesa > 5 && S.alertaApagada > 5)) && !S.trocada, `pisca: ${JSON.stringify(S)}`);
     }
     const r = await roda(6, 0, 1.9, true); console.log('      ' + JSON.stringify(r));
     assert.ok(r.dentro && !r.passou && r.menor > 0.1, `com a outra faixa ocupada: ${JSON.stringify(r)}`);
@@ -143,14 +148,15 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
       for (let i = 0; i < 180; i++) window.QA.tick(1);
       const correu = g && Math.hypot(g.group.position.x - b.position.x, g.group.position.z - b.position.z), dois = D.Tr.ocupados.size && D.Tr.rodando.some(o => o.v === v);
       D.G.keys.KeyW = true; const de = b.position.clone(); for (let i = 0; i < 120; i++) window.QA.tick(1); D.G.keys.KeyW = false;
-      const andei = de.distanceTo(b.position); for (let i = 0; i < 300 && D.vel(c) > 0.5; i++) { D.G.keys.Space = true; window.QA.tick(1); } D.G.keys.Space = false; D.G.tryToggleCar(); window.QA.tick(5);
-      return { andando, antes, meu, desceu, correu, dois, andei };
+      const andei = de.distanceTo(b.position), alerta = v.alerta; for (let i = 0; i < 300 && D.vel(c) > 0.5; i++) { D.G.keys.Space = true; window.QA.tick(1); } D.G.keys.Space = false; D.G.tryToggleCar(); window.QA.tick(5);
+      return { andando, antes, meu, desceu, correu, dois, andei, alerta, alertaLargado: v.alerta };
     });
     assert.ok(!r.nada && !r.sumiu, JSON.stringify(r));
     assert.equal(r.andando, false, 'entrou no carro andando');
     assert.ok(r.meu, 'parado, o jogador não entrou');
     assert.ok(r.desceu < 4 && r.correu > 7, `o motorista: ${JSON.stringify(r)}`);
     assert.ok(!r.dois && r.andei > 4, `o carro ainda é do outro: ${JSON.stringify(r)}`);
+    assert.ok(!r.alerta && !r.alertaLargado, `o jogador não liga o pisca-alerta: ${JSON.stringify(r)}`);
   });
 
   it('madeira do bloqueio: para bem antes, encostado, e segue quando ela quebra', async () => {
@@ -161,17 +167,18 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
       /* na faixa de quem vem, como o evento a arma */
       M.on = true; M.quebrou = 0; M.x = a.x - a.tz * c.dir * 2.4; M.z = a.z + a.tx * c.dir * 2.4; M.y = D.MP.heightAt(M.x, M.z);
       let min = 1e9, parado = 0;
-      for (let i = 0; i < 1500 && parado < 120; i++) { M.on = true; M.quebrou = 0; window.QA.tick(1);   /* sem evento o jogo a desarma */
+      for (let i = 0; i < 1500 && parado < 180; i++) { M.on = true; M.quebrou = 0; window.QA.tick(1);   /* sem evento o jogo a desarma */
         if (!D.Tr.rodando.includes(c)) { Object.assign(M, era); return { sumiu: i }; } min = Math.min(min, Math.hypot(b.x - M.x, b.z - M.z)); if (D.vel(c) < 0.3) parado++; }
-      const q = D.E.pontoEm(c.q.s), lado = (-(b.x - q.x) * q.tz + (b.z - q.z) * q.tx) * c.dir, de = b.clone();
+      const q = D.E.pontoEm(c.q.s), lado = (-(b.x - q.x) * q.tz + (b.z - q.z) * q.tx) * c.dir, de = b.clone(), alerta = c.v.alerta;
       M.quebrou = 1e-3; M.on = false; for (let i = 0; i < 360; i++) window.QA.tick(1);
       Object.assign(M, era);
-      return { min, parado, lado, seguiu: de.distanceTo(b) };
+      return { min, parado, lado, seguiu: de.distanceTo(b), alerta, alertaSeguindo: c.v.alerta };
     });
     assert.ok(!r.nada && !r.sumiu, JSON.stringify(r));
     assert.ok(r.parado >= 120 && r.min > 20, `diante da madeira: ${JSON.stringify(r)}`);
     assert.ok(r.lado > 3.2 && r.lado < 5.6, `parou a ${r.lado.toFixed(1)} m do eixo: a faixa ficou fechada`);
     assert.ok(r.seguiu > 25, `com a pista livre andou só ${r.seguiu.toFixed(1)} m em 6 s`);
+    assert.ok(r.alerta && !r.alertaSeguindo, `pisca-alerta diante da madeira, e apagado seguindo: ${JSON.stringify(r)}`);
   });
 
   it('tiro perto: acelera; lataria em fogo: o motorista desce', async () => {
@@ -188,11 +195,12 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
       let vmax = 0; for (let i = 0; i < 300; i++) { window.QA.tick(1); vmax = Math.max(vmax, D.vel(c)); }
       const it = D.G.Veiculos.itens.find(i => i.ref === c.v), antes = D.G.Civis.list.filter(g => g.emprestado).length;
       D.G.Veiculos.aplicarVida(it.id, 0); D.G.Veiculos.queimar(it.id); window.QA.tick(3);
-      return { i0, calmo, vmax, solto: !D.Tr.rodando.includes(c), desceram: D.G.Civis.list.filter(g => g.emprestado).length - antes };
+      return { i0, calmo, vmax, solto: !D.Tr.rodando.includes(c), desceram: D.G.Civis.list.filter(g => g.emprestado).length - antes, alerta: !!c.v.alerta };
     });
     assert.ok(!r.nada && r.i0, JSON.stringify(r));
     assert.ok(r.vmax > r.calmo * 1.25, `com tiro foi de ${r.calmo.toFixed(1)} a ${r.vmax.toFixed(1)} m/s`);
     assert.ok(r.solto && r.desceram === 1, `em chamas: ${JSON.stringify(r)}`);
+    assert.ok(r.alerta, 'largado na pista sem o pisca-alerta');
   });
 
   it('nasce e some fora da vista, e na partida online a frota está na vaga', async () => {

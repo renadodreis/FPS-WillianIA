@@ -609,7 +609,7 @@ export function criarEventos(deps) {
         if (!oculto) continue;
         const q = faixa(alvo, dir), ev = novo('comboio', q.x, q.z, { rota: tracar(s - dir * FILA, dir, FILA + r + 520), u: FILA, v: COMBOIO.VEL, resta: r, preso: 0, visto: 0, desceu: 0, tiroVisto: lastShotInfo.t });
         cena.carros.forEach((c, i) => {
-          c.on = true; c.giro = 0; c.aberta = 0;
+          c.on = true; c.giro = 0; c.aberta = 0; c.alerta = false;
           porNaRota(c, ev.rota, ev.u - i * COMBOIO.VAO);
           c.item = frota.por(i, c, () => { c.on = false; });
           c.vida0 = c.item ? c.item.vida : 0;

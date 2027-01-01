@@ -139,6 +139,24 @@ test('carga em fuga: alcançável pelo veículo mais lento, nunca obriga a frear
   }
 });
 
+/* parado na faixa, o pisca-alerta (como o do trânsito, CTB art. 40 V): o caminhão ultrapassado espera quem o fechou, e
+   andando não pisca. O desenho lê `B.alerta` (js/eventosdesenho.js) */
+test('carga em fuga: fechado na faixa, o caminhão para e acende o pisca-alerta; andando, nunca', async () => {
+  const M = await volante(424242, { kmh: 80 }); M.ate(6);
+  const ev = abrir(M, 'fuga'); assert.ok(ev, 'não abriu'); M.ate(27, () => ev.fase === 'fugindo');
+  const B = M.Ev.cena.carros.find(c => c.on); let andando = 0;
+  M.ate(8, () => { if (B.alerta && ev.v > 1) andando++; return false; });
+  assert.equal(andando, 0, 'o caminhão andando com o pisca-alerta');
+  /* o jogador para 12 m à frente dele, na faixa dele, com ele a 8 m/s: a 4 m/s² ele para em 8 m (mais depressa ele passa
+     por dentro de quem o fechou, e isso é outro assunto) */
+  ev.v = 8; M.s += ev.u - ev.eu + 12; M.v = 0; M.kmh = 0; M.lado = M.E.em(B.position.x, B.position.z).lado;
+  const em = []; M.ate(6, () => { em.push([+M.state.gameTime.toFixed(2), +ev.v.toFixed(2), !!B.alerta]); return false; });
+  const parouEm = em.find(e => e[1] < 0.6), acendeu = em.find(e => e[2]);
+  assert.ok(parouEm && acendeu, `parou ${JSON.stringify(parouEm)}, pisca-alerta ${JSON.stringify(acendeu)}, fim ${JSON.stringify(em.at(-1))}`);
+  assert.ok(acendeu[0] - parouEm[0] >= 1.9, `acendeu ${(acendeu[0] - parouEm[0]).toFixed(2)} s depois de parar: quem só freia não pisca`);
+  assert.ok(em.at(-1)[2], 'parado e apagou');
+});
+
 /* ele pode nascer a até 420 m e era dado por perdido a 330: "alcance o caminhão" e "o caminhão
    escapou" saíam juntos. Pontos da volta em que ele nasce longe assim, medidos por fora */
 test('carga em fuga: quando ele nasce longe, ainda dá para alcançar e pegar as três caixas', async t => {

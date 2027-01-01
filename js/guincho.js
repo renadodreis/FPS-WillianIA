@@ -30,7 +30,7 @@ export function criarGuincho({ Car, Heli = null, Veiculos, player, vagas, visto 
     b.position.set(...pos); b.quaternion.set(...quat); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0); b.force.set(0, 0, 0); b.torque.set(0, 0, 0);
     // o desenho interpola entre dois passos: sem isto o carro atravessaria o mapa num quadro
     b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
-    v.steerCur = 0;
+    v.steerCur = 0; v.alerta = false;   // na vaga de novo, sem o pisca-alerta de quando o trânsito o largou
     if (v.tinta !== undefined) { Car.pintar(v, null); v.tinta = undefined; }
   }
   /* devolve o veículo, se der agora */

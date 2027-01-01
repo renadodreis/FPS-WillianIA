@@ -17,6 +17,7 @@
    ================================================================ */
 import * as THREE from 'three';
 import { PISTA } from './estrada.js';
+import { TRANSITO } from './transito.js';
 
 export const VOLANTE = Object.freeze(['bloqueio', 'fuga']);
 export const BLOQUEIO = Object.freeze({
@@ -59,7 +60,7 @@ export function criarEventosDoVolante(T) {
   const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Matrix4();
   const lugar = (s, dir, lado) => { const q = Estrada.pontoEm(s), x = q.tx * dir, z = q.tz * dir; return { x: q.x - z * lado, z: q.z + x * lado, tx: x, tz: z, curva: q.curva }; };
   const naVia = P => { const q = Estrada && Estrada.em(P.x, P.z); return q && q.via === Estrada.circuito.id && q.d < PISTA.MEIA + 3 ? q : null; };
-  const ligar = (c, i) => { c.on = true; c.giro = 0; c.aberta = 0; c.item = frota.por(i, c, () => { c.on = false; }); };
+  const ligar = (c, i) => { c.on = true; c.giro = 0; c.aberta = 0; c.parado = 0; c.alerta = false; c.item = frota.por(i, c, () => { c.on = false; }); };
   /* quem está na pista, dirigindo, e para onde vai. Procurado, a patrulha já é o evento dele */
   function saida() {
     if (!state.driving || quieto() || cena.carros.some(c => c.on)) return null;
@@ -191,6 +192,8 @@ export function criarEventosDoVolante(T) {
       if (vao < 0 && naFrente(B)) quer = 0;                    // ultrapassado: não bate em ninguém
       ev.v += Math.max(-4 * dt, Math.min(FUGA.ACELERA * dt, quer - ev.v));
       ev.u += ev.v * dt; B.giro += ev.v * dt / 0.46;
+      /* parado na pista (ultrapassado, ou no fim da rota): o pisca-alerta, como o do trânsito (js/eventosdesenho.js o desenha) */
+      B.parado = ev.v < TRANSITO.ALERTA_MS ? B.parado + dt : 0; B.alerta = B.parado > TRANSITO.ALERTA_S;
       if (ev.u >= Math.min(ev.feito, ev.n) * PASSO - 4) { ev.u = Math.min(ev.feito, ev.n) * PASSO - 4; ev.v = 0; ev.fim = ev.ganhou ? 'ganhou' : 'ignorado'; }
       porNaRota(B, ev.rota, ev.u); ev.x = B.position.x; ev.z = B.position.z;
       if ((ev.som = (ev.som || 0) - dt) <= 0 && ev.v > 1 && SFX.motorLonge) { ev.som = 0.45; SFX.motorLonge(B.position); }

@@ -26,6 +26,9 @@ export const TRANSITO = Object.freeze({
   CHUVA_MS: 11,                    // m/s do jogador: daqui para cima, na chuva, quem chama para o racha nasce adiante
   LIDER: 9,                        // m/s²: o freio que quem corre supõe no carro da frente (o dele é o do racha, 6)
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
+  /* s parado fora do posto até o pisca-alerta (`v.alerta`, js/car.js): quem só freou, ou parou e já seguiu, não acende; e
+     quem ultrapassa apaga e dá a seta. "em imobilizações ou situações de emergência" (CTB, art. 40, V) */
+  ALERTA_S: 2, ALERTA_MS: 0.6,
   /* carro parado na faixa: espera, buzina, dá ré e passa por fora: pela beira, se cabe, ou pela outra faixa, livre até LIVRE_M */
   PASSA_S: 6, LIVRE_M: 130, RE_M: 7, SAI_MS: 3, PASSA_MS: 7, AO_LADO: 3.3, BEIRA: 3.7,
   /* o jogador ao volante vindo de frente no corredor dele: de quantos m, a mais de quantos m/s, a quanto do meio da faixa; e por quantos s fica encostado */
@@ -103,7 +106,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     const b = v.chassisBody;
     b.position.set(x, y, z); b.quaternion.set(0, qy, 0, qw); b.velocity.set(vx, 0, vz); b.angularVelocity.set(0, 0, 0);
     b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
-    v.steerCur = 0;
+    v.steerCur = 0; v.alerta = false;
   }
   function soltar(c) {
     const i = rodando.indexOf(c); if (i >= 0) rodando.splice(i, 1);
@@ -113,9 +116,9 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     const h = casas.get(c.v); soltar(c);
     if (!c.v.destruido) pose(c.v, h.x, h.y, h.z, h.qy, h.qw);
   }
-  /* o carro fica onde está, sem ninguém; o motorista desce do lado de quem dirige */
+  /* o carro fica onde está, sem ninguém, com o pisca-alerta (menos no fundo do lago); o motorista desce do lado de quem dirige */
   function largar(c, corre = true) {
-    const b = c.v.chassisBody; frente(b); soltar(c);
+    const b = c.v.chassisBody; frente(b); soltar(c); c.v.alerta = !c.v.afogado;
     if (corre) descer(b.position.x + f.z * 1.9, b.position.y, b.position.z - f.x * 1.9, player.pos.x, player.pos.z);
   }
   /* parado na vaga dele, inteiro, e sem ninguém olhando */
@@ -155,7 +158,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   }
   /* o carro `v` ali, já andando com motorista */
   function colocar(v, { s, dir, a, x, z, y }, vel) {
-    const c = { v, dir, q: { s, lado: 0, d: 0 }, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
     const tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
     vel = vel || T.VEL[c.v.cfg.engine] * 0.8;
     pose(c.v, x, Math.max(heightAt(x, z), y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
@@ -276,6 +279,9 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     if (bomba + T.PARA_A < livreM) livreM = Math.max(0, bomba) + T.PARA_A - (c.posto === 2 ? 1 : 0.4);
     if (c.volta && Math.abs(q.lado * c.dir - T.LADO) < 0.8) c.volta = 0;
     v.seta = R ? 0 : setaDe(c, bomba);
+    /* parado na pista, fora do posto, do racha e da ultrapassagem: o pisca-alerta */
+    c.parado = vel < T.ALERTA_MS && !c.posto && !R && !c.passa && !c.reS ? c.parado + dt : 0;
+    v.alerta = c.parado > T.ALERTA_S;
     /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
     const erro = q.faixa - q.lado * c.dir;
     if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
@@ -331,7 +337,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       return true;
     },
     /* JOGAR DE NOVO: a frota já foi posta no lugar por quem chama */
-    recomecar() { while (rodando.length) soltar(rodando[0]); proximo = T.PRIMEIRO_S; },
+    recomecar() { while (rodando.length) soltar(rodando[0]); for (const v of vagas) v.alerta = false; proximo = T.PRIMEIRO_S; },
   };
   return api;
 }
