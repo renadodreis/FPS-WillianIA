@@ -60,7 +60,7 @@ describe('O motorista que reage, no jogo', { skip: !CHROME && 'Chrome não encon
       const v0 = D.vel(c), t0 = D.G.state.gameTime; let parouEm = null, v1 = null;
       for (let i = 0; i < 60 * 9 && D.Tr.rodando.includes(c); i++) { window.QA.tick(1); if (i === 60) v1 = D.vel(c); }
       if (!D.Tr.rodando.includes(c)) parouEm = D.G.state.gameTime - t0;
-      return { ...f, v0, v1, parouEm, vFim: D.vel(c), alerta: !!c.v.alerta, ultima: D.G.Confronto.estado.ultima, civis: D.G.Civis.estado().filter(s => s === 'FOGE' || s === 'RENDE' || s === 'XINGA').length };
+      return { ...f, v0, v1, parouEm, vFim: D.vel(c), alerta: !!c.v.alerta, ultima: D.G.Confronto.estado.ultima, civis: D.G.Civis.estado().filter(s => s === 'FOGE' || s === 'RENDE' || s === 'XINGA').length + (D.G.Confronto.fase === 'GUARDADO' ? 0 : 1) };   // o medroso desce armado em 9 %: também é descer
     });
     console.log('      ' + JSON.stringify(r));
     assert.equal(r.zona, 'pneu', `o tiro pegou em ${r.zona}`);
@@ -130,6 +130,31 @@ describe('O motorista que reage, no jogo', { skip: !CHROME && 'Chrome não encon
     assert.ok(!r.armaNaMao, 'caído, ainda com a arma na mão');
   });
 
+  it('em qualquer carro ele consegue atirar: atrás do caminhão, mais alto que ele, dá a volta até ver o jogador', async () => {
+    const r = await h.play(() => {
+      const { G, MP } = D, QA = window.QA, K = G.Confronto, a = D.E.pontoEm(1500), out = {};
+      for (const nome of ['ESPORTIVO GT', 'BUGGY', 'CAMINHÃO MILITAR']) for (const lado of [1, -1, 0]) {
+        D.deNovo(); D.Tr.ligado = false; D.Tr.ligado = true; D.por(1500, 8);
+        const v = G.Car.vehicles.find(q => q.cfg.name === nome && !q.destruido), b = v.chassisBody;
+        b.position.set(a.x, MP.groundAt(a.x, a.z, 999) + 0.9, a.z); b.quaternion.setFromAxisAngle(b.position.clone().set(0, 1, 0), Math.atan2(-a.tz, a.tx)); b.velocity.setZero(); b.angularVelocity.setZero();
+        for (const k of ['previousPosition', 'interpolatedPosition']) b[k].copy(b.position);
+        for (const k of ['previousQuaternion', 'interpolatedQuaternion']) b[k].copy(b.quaternion);
+        /* o jogador de um lado, do outro, e de frente para o bico */
+        const x = a.x + (lado ? -a.tz * lado * 12 : a.tx * 13), z = a.z + (lado ? a.tx * lado * 12 : a.tz * 13);
+        QA.reset(x, z); MP.player.invulnUntil = 1e12; QA.tick(40); G.switchWeapon(0);
+        let e = null; for (let i = 0; i < 80 && e !== K.e; i++) { K.recomecar(); e = K.descer(a.x - a.tz * 2, b.position.y, a.z + a.tx * 2, x, z, v, 'pneu', { perfil: 'valente' }); }
+        if (e !== K.e) { out[nome + lado] = 'não se armou'; continue; }
+        D.tiros.length = 0; const t0 = G.state.gameTime; let tiro = null, longe = 0;
+        for (let i = 0; i < 60 * 13 && tiro === null; i++) { QA.tick(1); longe = Math.max(longe, Math.hypot(e.group.position.x - b.position.x, e.group.position.z - b.position.z)); if (D.tiros.length) tiro = D.tiros[0].t - t0; }
+        out[nome + lado] = { tiro, longe: +longe.toFixed(1), fase: K.fase, desvio: +K.estado.desvio.toFixed(2) };
+      }
+      D.deNovo();
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    for (const k in r) assert.ok(r[k].tiro !== null && r[k].tiro > 2.4 && r[k].tiro < 12 && r[k].longe < 5, `${k}: ${JSON.stringify(r[k])}`);
+  });
+
   it('VOLTAR AO MENU e JOGAR DE NOVO guardam o armado e enchem o pneu', async () => {
     const r = await h.play(() => {
       const { G } = D, QA = window.QA, K = G.Confronto;
@@ -152,7 +177,7 @@ describe('O motorista que reage, no jogo', { skip: !CHROME && 'Chrome não encon
     const r = await h.play(() => {
       const { G, MP } = D, QA = window.QA;
       /* o jogador de pé na faixa de quem vem, em s = 1500 (como test/transito), e o carro para diante dele */
-      const um = (apontar) => {
+      const um = (apontar, mirar = apontar) => {
         D.deNovo(); D.por(1500, 6); const c = D.carro(); if (!c) return { nada: 1 };
         G.switchWeapon(0); MP.player.invulnUntil = 1e12;
         const a = D.E.pontoEm(1500), x = a.x - a.tz * c.dir * 1.9, z = a.z + a.tx * c.dir * 1.9;
@@ -161,20 +186,23 @@ describe('O motorista que reage, no jogo', { skip: !CHROME && 'Chrome não encon
           D.P.pos.set(x, MP.groundAt(x, z, a.y + 1), z); D.P.vel.set(0, 0, 0);
           const b = c.v.chassisBody.position;
           if (parouEm === null && D.vel(c) < 0.3 && D.longe(c) < 9) parouEm = G.state.gameTime - t0;
+          G.mouse.aiming = mirar && parouEm !== null;
           if (apontar && parouEm !== null) QA.aimAt(b.x, b.y + 0.6, b.z);
           else { const P = MP.player.pos, g = Math.atan2(b.x - P.x, b.z - P.z) + 1.6; QA.aimAt(P.x + Math.sin(g) * 20, P.y + 1.6, P.z + Math.cos(g) * 20); }   // 90° para o lado
           if (c.parar && !motivo) motivo = c.parar;
           QA.tick(1);
         }
+        G.mouse.aiming = false;
         return { parouEm, motivo, desceuEm: D.Tr.rodando.includes(c) ? null : G.state.gameTime - t0 };
       };
-      return { lado: um(false), cabine: um(true) };
+      return { lado: um(false), cabine: um(true), olhou: um(true, false) };
     });
     console.log('      ' + JSON.stringify(r));
     assert.ok(r.lado.parouEm !== null && r.cabine.parouEm !== null, `cenário: o carro não parou diante do jogador ${JSON.stringify(r)}`);
     assert.equal(r.lado.motivo, 'fechado', 'com a arma para o lado, desceu por outro motivo');
     assert.ok(r.lado.desceuEm - r.lado.parouEm > 13, `desceu ${(r.lado.desceuEm - r.lado.parouEm).toFixed(1)} s depois de parar`);
     assert.equal(r.cabine.motivo, 'apontado');
+    assert.equal(r.olhou.motivo, 'fechado', 'só olhou para o carro, sem erguer a mira, e ele desceu por arma apontada');
     assert.ok(r.cabine.desceuEm - r.cabine.parouEm < 4, `apontada, desceu ${(r.cabine.desceuEm - r.cabine.parouEm).toFixed(1)} s depois de parar`);
   });
 

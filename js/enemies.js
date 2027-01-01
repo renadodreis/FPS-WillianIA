@@ -262,8 +262,9 @@ export function createEnemies(deps) {
         // empurrão de tiro, não de explosão: voava 7 m
         this.ragVel.set(dir.x, 0, dir.z).normalize().multiplyScalar((this.heavy ? 0.4 : 1) * sorte(1.2, 2.4));
         this.ragVel.y = this.heavy ? 0 : sorte(0.4, 1.2);
-        addKillFeed(`<b>Você</b> ▸ ${this.name}${headTag ? ' <b>· ' + headTag + '</b>' : ''}`);
-        addScore(headTag ? 150 : 100, true);
+        /* quem se rendeu (js/confronto.js) é civil: nem ponto nem abate, e a pena é a de js/procurado.js */
+        if (this.desarmado) addKillFeed('<b>Você</b> ▸ civil');
+        else { addKillFeed(`<b>Você</b> ▸ ${this.name}${headTag ? ' <b>· ' + headTag + '</b>' : ''}`); addScore(headTag ? 150 : 100, true); }
         if (!plan || plan.saque !== false) Pickups.drop(this.group.position, false, this.suit ? 'executivo' : this.heavy ? 'pesado' : 'soldado');   // todo inimigo entrega (js/recompensa.js); o chefe tem prêmio próprio
         if (M) M.morreu?.(this);
       },

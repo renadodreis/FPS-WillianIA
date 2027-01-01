@@ -600,7 +600,9 @@ escrita pelo validador — quem constrói não edita).
 - **O motorista que o jogador faz parar reage** (`js/motoristas.js` a regra, `js/confronto.js` o jogo, só no solo): batida forte, faixa fechada
   por `FECHA_S`, arma apontada de perto e o tiro do JOGADOR (`Veiculos.aoBala`, sem `de`) no pneu, no motor ou no vidro fazem o carro parar
   (`Transito.parar`), e quem desce foge, se rende, xinga ou desce armado. Ultrapassar não é motivo. O armado é UM soldado guardado desde a carga
-  (antes do instantâneo, como a patrulha), com a GRADE, o aviso e a mira de todo inimigo; `enabled` falso tira da mira quem se rendeu. Um
+  (antes do instantâneo, como a patrulha), com a GRADE, o aviso e a mira de todo inimigo; quem se rendeu sai da mira, do radar e da conta de abates
+  (`desarmado`, js/enemies.js): executá-lo pagava pontos. Apontar é com a mira erguida; só olhar o carro não é.
+  Atrás do caminhão ele não enxergava e ia embora sem atirar: sem ver, dá a volta até a ponta (`desvio`). Um
   confronto por vez (`criarPortao`). Matá-lo armado é defesa; rendido, é crime de civil. O pneu furado é o `radius` da roda, devolvido quando
   a vida volta cheia e no `recomecar`. Motivo novo entra em `MOTORISTAS.PARA` e no `reacaoDe`, e se mede com os sorteios de `test/motoristas`.
 - **O carro suja e o lava-rápido limpa** (`js/barro.js`): sem malha nem textura; os uniforms dizem onde estão os carros sujos, e entram no material

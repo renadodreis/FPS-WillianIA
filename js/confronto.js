@@ -42,6 +42,7 @@ export const CONFRONTO = Object.freeze({
   DESCE_S: 1.6, AVISO_S: 2.4,      // até a lataria, e o grito antes do primeiro tiro
   COBRE: 0.9,                      // m além da lataria, do lado de longe do jogador
   LARGA_M: 40, CEGO_S: 7, BRIGA_S: 50,
+  CEGO_ANDA_S: 1.2, DESVIO: 1.7,   // sem ver o jogador por isto, dá a volta no carro, até este ângulo (rad)
   FERIDO: 0.45,                    // da vida: abaixo disso, se rende ou foge
   RENDE_PERFIL: Object.freeze({ medroso: 0.85, calmo: 0.75, esquentado: 0.5, valente: 0.3 }),
   RENDE_S: 16, SOLTA_M: 22, PONTOS_RENDE: 75,
@@ -64,7 +65,7 @@ const girarInverso = (q, x, y, z, out) => girarPor(-q.x, -q.y, -q.z, q.w, x, y, 
 
 /* deps: Enemies (js/enemies.js: `criar`), Civis (`descer`), Transito (`rodando`, `parar`, `casas`), Car, Veiculos (`itens`),
    player, state, groundAt, ve(x, y, z) = o jogador vê o ponto; mira() = { o, d }, a linha da arma do jogador (em VR, a do controle);
-   armado() = ele está a pé com uma arma de fogo na mão; lastShotInfo; avisar (a fila única); addScore; Pickups (`drop`);
+   armado() = ele MIRA com uma arma de fogo (a mira erguida; no headset, a arma na mão): só olhar o carro não é apontar; lastShotInfo; avisar (a fila única); addScore; Pickups (`drop`);
    procurado (`abateu`); diretor (js/mente.js, a GRADE); SFX (`pop`); FX (`spawnParticle`, `burst`); ativo() = só no solo */
 export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null, player, state, groundAt, ve = () => false, mira = () => null, armado = () => false,
   lastShotInfo = null, avisar = () => {}, addScore = () => {}, Pickups = null, procurado = null, diretor = null, SFX = {}, FX = null, ativo = () => true, semente = 0xC0F1 }) {
@@ -183,7 +184,7 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
 
   /* ================= O MOTORISTA ARMADO ================= */
   function guardar() {
-    e.alive = false; e.fsm = 'MORTO'; e.deadT = 99; e.respawnT = Infinity; e.health = 0; e.enabled = true;
+    e.alive = false; e.fsm = 'MORTO'; e.deadT = 99; e.respawnT = Infinity; e.health = 0; e.enabled = true; e.desarmado = e.semPonto = false;
     e.burstLeft = 0; e.avisoAte = 0; e.flashT = 0; e.socoT = -1;
     e.group.visible = false; e.group.position.y = C.GUARDA_Y;
     e.corpo.pose.rende = 0; e.corpo.pose.agacha = 0;
@@ -199,21 +200,28 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
     e.plan.x = x; e.plan.y = groundAt(x, z, y + 0.6); e.plan.z = z;
     e.respawn();
     e.yaw = Math.atan2(player.pos.x - x, player.pos.z - z); e.group.rotation.set(0, e.yaw, 0);
-    e.group.visible = true; e.enabled = true;
+    e.group.visible = true; e.enabled = true; e.desarmado = e.semPonto = false;
     const it = v && Veiculos ? Veiculos.itens.find(i => i.ref === v) : null;
     K.forma = (it && FORMA[it.tipo]) || FORMA.esportivo;
-    Object.assign(K, { fase: 'DESCE', desde: relogio, v, motivo, perfil, vistoEm: relogio, provocado: false, decidiu: false, largou: false, rendido: false, foraDesde: -1, olhadoEm: relogio });
+    Object.assign(K, { fase: 'DESCE', desde: relogio, v, motivo, perfil, vistoEm: relogio, provocado: false, decidiu: false, largou: false, rendido: false, foraDesde: -1, olhadoEm: relogio, desvio: 0, lado: 0 });
     K.confrontos++;
     avisar({ titulo: 'MOTORISTA ARMADO', sub: `"${FALA[motivo] || 'sai daqui!'}" · ele vai atirar`, prio: 'perigo', vale: () => e.alive && (K.fase === 'DESCE' || K.fase === 'AVISA') });
     return true;
   }
-  /* atrás do carro dele, do lado de longe do jogador: o contorno da planta na direção do jogador, e mais COBRE */
+  /* atrás do carro dele, do lado de longe do jogador: o contorno da planta na direção do jogador, e mais COBRE.
+     `desvio` (rad) o leva pelo contorno até a ponta mais perto: atrás do caminhão, mais alto que ele, não se vê nada */
   function cobertura() {
     const v = K.v, o = K.cobre;
     if (!v || v.destruido || (state.driving && Car.atual === v)) return null;
     const b = v.chassisBody, p = b.position, F = K.forma;
     let ux = p.x - player.pos.x, uz = p.z - player.pos.z; const n = Math.hypot(ux, uz) || 1; ux /= n; uz /= n;
     girarInverso(b.quaternion, ux, 0, uz, _w);
+    if (!K.lado) K.lado = _w.x * _w.z > 0 ? -1 : 1;
+    if (K.desvio) {
+      const s = Math.sin(K.desvio * K.lado), c = Math.cos(K.desvio * K.lado);
+      girar(b.quaternion, _w.x * c - _w.z * s, 0, _w.x * s + _w.z * c, _v); const m = Math.hypot(_v.x, _v.z) || 1; ux = _v.x / m; uz = _v.z / m;
+      girarInverso(b.quaternion, ux, 0, uz, _w);
+    }
     const L = F.L, W = F.L * 0.42, ext = 1 / Math.sqrt((_w.x / L) ** 2 + (_w.z / W) ** 2);
     o.x = p.x + ux * (ext + C.COBRE); o.z = p.z + uz * (ext + C.COBRE); o.y = groundAt(o.x, o.z, p.y + 0.5);
     return o;
@@ -230,7 +238,11 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
     e.corpo.classe &= ~CIVIL.ARMADO; e.veste &= ~CIVIL.ARMADO;
     if (K.largou) return;
     K.largou = true;
-    if (Pickups) Pickups.drop(e.group.position, false, 'motorista');
+    /* a 1,2 m dele, para o lado do jogador: nos pés, a coluna do item atravessava quem está de mãos ao alto */
+    if (Pickups) {
+      const p = e.group.position, dx = player.pos.x - p.x, dz = player.pos.z - p.z, d = Math.hypot(dx, dz) || 1, q = p.clone();
+      q.x += dx / d * 1.2; q.z += dz / d * 1.2; q.y = groundAt(q.x, q.z, p.y + 0.6); Pickups.drop(q, false, 'motorista');
+    }
     if (pontos) addScore(pontos);
   }
 
@@ -244,6 +256,7 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
     switch (K.fase) {
       case 'DESCE': case 'AVISA': case 'BRIGA': {
         if (o.d > C.LARGA_M || (K.fase === 'BRIGA' && (t - K.vistoEm > C.CEGO_S || t - K.desde > C.BRIGA_S))) { irEmbora('DESISTE', t); avisar({ titulo: 'ELE DESISTIU', sub: 'o motorista foi embora', prio: 'nota' }); break; }
+        if (K.fase !== 'DESCE' && t - K.vistoEm > C.CEGO_ANDA_S && K.desvio < C.DESVIO) K.desvio += dt * 0.9;
         const q = cobertura(), longe = q ? Math.hypot(q.x - p.x, q.z - p.z) : 0;
         if (q && longe > 0.6) { o.alvo = q; o.vel = K.fase === 'BRIGA' ? 3.6 : 3; }
         if (K.fase === 'DESCE') {
@@ -253,7 +266,7 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
         }
         if (K.fase === 'AVISA') {
           o.estado = 'ALERTA'; o.olhar = o.rumo;                            // a arma meio erguida, e o grito
-          if (t - K.desde > C.AVISO_S || K.provocado) { K.fase = 'BRIGA'; K.desde = t; }
+          if (t - K.desde > C.AVISO_S || K.provocado) { K.fase = 'BRIGA'; K.desde = K.vistoEm = t; }
           break;
         }
         o.estado = 'ATACAR'; o.insiste = true; o.olhar = o.rumo; o.mira = o.ve;
@@ -278,7 +291,7 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
     if (K.decidiu || e.health <= 0 || e.health > e.maxHp * C.FERIDO || (K.fase !== 'BRIGA')) return;
     K.decidiu = true;
     if (sorte() < (C.RENDE_PERFIL[K.perfil] ?? 0.6)) {
-      K.fase = 'RENDE'; K.desde = relogio; K.rendido = true; e.enabled = false;      // sem arma não é alvo de mira
+      K.fase = 'RENDE'; K.desde = relogio; K.rendido = true; e.enabled = false; e.desarmado = e.semPonto = true;   // sem arma não é alvo de mira, nem inimigo no radar, nem abate
       K.solta = Math.max(C.SOLTA_M, Math.hypot(player.pos.x - e.group.position.x, player.pos.z - e.group.position.z) + 6);
       e.burstLeft = e.avisoAte = 0; if (diretor) diretor.soltar(e);
       largarArma(C.PONTOS_RENDE);

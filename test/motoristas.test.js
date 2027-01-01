@@ -94,7 +94,8 @@ describe('o motorista armado, com o soldado de verdade (Node)', { timeout: 24000
         if (conf.rendeu) log.golpeRendido++;
       }
       conf.golpes = P.golpes.length;
-      if (fase === 'RENDE') conf.rendeu = true;
+      if (fase === 'RENDE') { conf.rendeu = true; assert.ok(!e.enabled && e.semPonto, 'rendido, ainda é alvo da mira ou ponto de inimigo no radar'); }
+      if (fase === 'DESCE' || fase === 'BRIGA') assert.ok(e.enabled && !e.semPonto, 'armado, fora da mira ou do radar');
       if (fase === 'DESCE' || fase === 'AVISA' || fase === 'BRIGA') log.longeDoCarro = Math.max(log.longeDoCarro, Math.hypot(p.x - L.x, p.z - L.z));
       /* o jogador */
       const J = conf.jeito;
@@ -103,8 +104,9 @@ describe('o motorista armado, com o soldado de verdade (Node)', { timeout: 24000
         // quem fica vai embora 10 s depois do fim: o corpo e quem foi embora somem fora da vista
         const q = P.player.pos, a = Math.atan2(q.x - L.x, q.z - L.z); if (Math.hypot(q.x - L.x, q.z - L.z) < 140) P.por(q.x + Math.sin(a) * 5 * dt, q.z + Math.cos(a) * 5 * dt); }
       if ((J === 'atira' || J === 'executa') && e.alive && t - conf.tiroEm > 0.6 && t - conf.t0 > 0.5 && (J === 'executa' || fase !== 'RENDE')) {
-        conf.tiroEm = t; const antes = K.estado.rendido, morreu = P.atirar(14);
-        if (morreu && antes) log.crimesEsperados++;
+        conf.tiroEm = t; const antes = K.estado.rendido, pontos = P.pontos, morreu = P.atirar(14);
+        if (morreu && antes) { log.crimesEsperados++; assert.equal(P.pontos, pontos, 'executar quem se rendeu deu pontos de inimigo'); }
+        else if (morreu) assert.ok(P.pontos > pontos, 'matar o armado em defesa não deu pontos');
       }
       if (fase === 'GUARDADO') {
         log.maisLongo = Math.max(log.maisLongo, t - conf.t0); log.fim[J + ':' + (conf.rendeu ? 'rendeu' : 'nao')] = (log.fim[J + ':' + (conf.rendeu ? 'rendeu' : 'nao')] || 0) + 1;

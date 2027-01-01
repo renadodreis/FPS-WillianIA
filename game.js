@@ -6611,7 +6611,7 @@ const Patrulha = criarPatrulha({ Enemies, procurado: Procurado, player, groundAt
 const _cfO = new THREE.Vector3(), _cfD = new THREE.Vector3(), _cfMira = { o: _cfO, d: _cfD };
 Confronto = criarConfronto({ Enemies, Civis, Transito, Car, Veiculos, player, state, groundAt, ve: vistaDoJogador, lastShotInfo, avisar, addScore, Pickups, procurado: Procurado,
   diretor: diretorDe(player), SFX, FX, ativo: soloSemSala, semente: Date.now() >>> 0,
-  mira: () => { miraOrigem(_cfO); miraDirecao(_cfD); return _cfMira; }, armado: () => !!gun && !gun.melee && !state.cinematic });
+  mira: () => { miraOrigem(_cfO); miraDirecao(_cfD); return _cfMira; }, armado: () => !!gun && !gun.melee && !state.cinematic && (XR.presenting || adsT > 0.6) });
 Veiculos.aoBala = Confronto.bala;
 /* o selo do procurado (index.html #procurado): só escreve no DOM quando muda */
 let _seloAssin = -1;
