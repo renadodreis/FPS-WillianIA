@@ -46,6 +46,10 @@ const PORT = 29024;
 async function medir() {
   const G = window.__game, MP = window.__MP, T = MP.THREE, R = MP.renderer, gl = R.getContext(), F = G.Structures.favela, D = F.desenho, cam = MP.camera, m = F.montada;
   delete MP.composer.render;                                         // o harness troca por no-op: aqui o que vale é o pixel
+  /* A CONTA É EM PIXEL, ENTÃO A RESOLUÇÃO FICA NO TETO. A automática desce quando o quadro demora (máquina cheia, ou o morro
+     montando no jogo): a 600 × 450 o mesmo morro dava 278 a 326 pixels brancos por milhão com os halos às 0,9, contra 96 a
+     115 a 800 × 600, e o caso do headset reprovava conforme a carga. Desliga pelo controle do jogador, que volta ao teto */
+  const autoRes = document.getElementById('setAutoRes'); autoRes.value = '0'; autoRes.onchange();
   for (const o of [MP.weaponRoot, G.FpBody.bodyRoot]) Object.defineProperty(o, 'visible', { get: () => false, set() {} });
   const malhas = D.malhas.filter(q => q.isMesh), rc = new T.Raycaster(); malhas.forEach(q => q.updateWorldMatrix(true, true));
   const bate = (o, d, ate) => { rc.set(o, d); rc.far = ate; const h = rc.intersectObjects(malhas, false)[0]; return h ? h.distance : Infinity; };

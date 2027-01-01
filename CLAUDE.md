@@ -1045,6 +1045,9 @@ mexer no repositório de outra pessoa — só com pedido explícito.
   **E teste que conta PIXEL fixa também a hora: `ciclo: 'dia'`.** No `auto` o
   relógio anda com a partida, e à noite o boneco some no limiar de cor
   (`postura-avatar`: 102 px de dia, 0 à noite — lido como regressão).
+  **E a resolução:** a automática desce com quadro lento, e o halo do morro dava
+  3× mais pixel branco a 600 × 450 que a 800 × 600 (`setAutoRes` em 0, como
+  `favela-arte-tela`).
 - **Suíte em paralelo:** `node scripts/run-tests.js --grupos=3` (trava por
   porta, triagem isolada no fim). Com 4 a máquina passou de carga 24 em 12
   núcleos e testes de tempo caíram.
