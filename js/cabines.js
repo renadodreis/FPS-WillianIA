@@ -299,11 +299,16 @@ function eixoDoAro(g) {
    lá dentro é uniforme a mais por quadro. Fora delas o sol soma uma vez por cascata;
    `SOL` devolve o tom que a peça teria. */
 export const SOL = 0.5;
+const PASSO_MS = 2;
 export function criarCabines({ doc = typeof document === 'undefined' ? null : document } = {}) {
   let material = null, fume = null, prata = null, antesP = 0, dentro = null;   // { raiz, volante, mostrador, some, entra, vidros }
   const prontas = new WeakMap();        // grupo do veículo -> peças montadas
+  const obras = new WeakMap();          // grupo do veículo -> a montagem pela metade (gerador)
 
-  function montar(nome, grupo, corpo) {
+  /* UMA PEÇA POR PASSO (`yield`): a cabine inteira de uma vez era um quadro de 11 a 44 ms num processador 4× mais lento, e
+     com o jogo andando o quadro dela passava de 120 ms. `preparar` dá um passo por chamada; `pronta` (quem senta) termina o
+     que faltar na hora, como antes. */
+  function* montar(nome, grupo, corpo) {
     const receita = RECEITA[nome], vidro = VIDRO[nome];
     const c = { raiz: null, volante: null, aro: null, some: [], entra: [], vidros: [], troca: [], soPiloto: [], ponteiros: [], pedidos: new Set() };
     if (receita) {
@@ -324,11 +329,13 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
       }
       c.raiz.visible = false;
       grupo.add(c.raiz);
+      yield;
     }
-    if (vidro && corpo) corpo.traverse(m => {
-      if (!m.isMesh) return;
-      if (vidro.material) { if (m.material.name === vidro.material) { c.some.push(m); vidracar(c, m, m.geometry); } return; }
-      const g = semVidro(m, vidro.cores), fina = afinarColuna(g || m.geometry, nome);
+    const malhas = [];
+    if (vidro && corpo) corpo.traverse(m => { if (m.isMesh) malhas.push(m); });
+    for (const m of malhas) {
+      if (vidro.material) { if (m.material.name === vidro.material) { c.some.push(m); vidracar(c, m, m.geometry); } continue; }
+      const g = semVidro(m, vidro.cores);
       let aberta = m;
       if (g) {
         aberta = new THREE.Mesh(g, m.material);
@@ -337,16 +344,19 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
         c.some.push(m); c.entra.push(aberta);
         const chapa = soVidro(m, vidro.cores);
         vidracar(c, m, chapa);
-        if (RETROVISOR[nome]) pratear(c, chapa, RETROVISOR[nome], corpo, nome);
+        yield;
+        if (RETROVISOR[nome]) { pratear(c, chapa, RETROVISOR[nome], corpo, nome); yield; }
       }
+      const fina = afinarColuna(g || m.geometry, nome);
       if (fina) {
         const magra = new THREE.Mesh(fina, m.material);
         magra.name = 'colunaFina'; magra.visible = false;
         c.troca.push([aberta, magra]);
       }
-    });
+      if (g || fina) yield;
+    }
     const caixaV = corpo && VOLANTE_DO_MODELO[nome];
-    if (caixaV) separarVolante(c, corpo, caixaV);
+    if (caixaV) yield* separarVolante(c, corpo, caixaV);
     for (const m of c.entra) corpo.add(m);
     for (const m of [...c.vidros, ...c.troca.map(t => t[1]), ...c.soPiloto]) corpo.add(m);
     montarMostrador(c, nome, grupo);
@@ -386,13 +396,16 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
     c.vidros.push(w);
   }
 
-  function separarVolante(c, corpo, caixaV) {
-    /* o volante é de um material só; o que mais cair na caixa é ponta de coluna */
+  function* separarVolante(c, corpo, caixaV) {
+    /* o volante é de um material só; o que mais cair na caixa é ponta de coluna. Uma malha por passo */
     let p = null;
-    corpo.traverse(m => {
-      const s = m.isMesh && separar(m, caixaV);
+    const malhas = [];
+    corpo.traverse(m => { if (m.isMesh) malhas.push(m); });
+    for (const m of malhas) {
+      const s = separar(m, caixaV);
       if (s && (!p || s.solta.attributes.position.count > p.solta.attributes.position.count)) p = { m, ...s };
-    });
+      yield;
+    }
     if (!p) return;
     const { centro, eixo } = eixoDoAro(p.solta);
     const coluna = new THREE.Group();
@@ -454,16 +467,30 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
     if (dentro) pedir(dentro, 'piloto', false);
     dentro = null;
   }
+  /* um passo da obra deste grupo; a cabine, quando acabou */
+  function passo(nome, grupo, corpo) {
+    let obra = obras.get(grupo);
+    if (!obra) obras.set(grupo, obra = montar(nome, grupo, corpo));
+    const r = noSeed(() => obra.next());
+    if (!r.done) return null;
+    obras.delete(grupo);
+    prontas.set(grupo, r.value);
+    return r.value;
+  }
   function pronta(nome, grupo, corpo) {
     let c = prontas.get(grupo);
     if (c || (nome !== 'HELI' && !corpo)) return c || null;
-    prontas.set(grupo, c = noSeed(() => montar(nome, grupo, corpo)));
+    while (!(c = passo(nome, grupo, corpo)));
     return c;
   }
 
   return {
-    /* monta antes da hora; false = já estava, ou não dá ainda */
-    preparar(nome, grupo, corpo) { return !prontas.has(grupo) && !!pronta(nome, grupo, corpo); },
+    /* monta antes da hora, um passo por chamada; false = já estava, ou não dá ainda */
+    preparar(nome, grupo, corpo) {
+      if (prontas.has(grupo) || (nome !== 'HELI' && !corpo)) return false;
+      for (const t = performance.now(); !passo(nome, grupo, corpo) && performance.now() - t < PASSO_MS;);   // os passos miúdos (malha sem volante) vão juntos
+      return true;
+    },
     aroDe(grupo) { const c = prontas.get(grupo); return c ? c.aro : null; },
     /* `corpo` nulo = o modelo ainda não chegou da rede: tenta de novo depois */
     entrar(nome, grupo, corpo) {
