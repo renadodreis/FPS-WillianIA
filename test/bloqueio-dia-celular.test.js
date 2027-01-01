@@ -8,7 +8,7 @@
    sair 3,8 m de lado e de 87 m para parar; com chuva, 91 e 102 m.
    A régua é a do test/eventos-noite: o mesmo quadro com e sem a madeira (o cavalete e as luzes dele), 20 pixels
    com 16 de diferença, ou 2 com 64. Cobrado: em toda marca de 150 a 60 m, de dia, à tarde e com chuva, em 844 × 390
-   e em 667 × 375 ao meio-dia. E o evento aparece sem compilar programa nenhum dele.
+   e em 667 × 375 ao meio-dia. E o evento aparece sem compilar programa nenhum, dele ou do que ele põe à vista.
    Porta do sistema (port: 0).
    ================================================================ */
 'use strict';
@@ -26,6 +26,10 @@ async function subir(viewport) {
     const G = window.__game, MP = window.__MP, P = MP.player, E = G.Estrada, T = MP.THREE; await G.Car.ready;
     MP.renderer.setAnimationLoop(null); P.invulnUntil = 1e12; G.Eventos.diretor.passo = () => null; G.Passos.calar(1e9);
     for (const t = performance.now(); (!G.prewarm.stats.runs || G.prewarm.stats.queued) && performance.now() - t < 60000;) { window.QA.tick(1); await new Promise(ok => setTimeout(ok, 30)); }
+    /* o primeiro evento nunca vem antes de RITMO_EVENTO.PRIMEIRO_S de jogo: o bloqueio da bancada também não (a bancada
+       começa a partida sem menu, e o que chega depois, como os carros, entra na fila do aquecimento com o jogo andando) */
+    const { RITMO_EVENTO } = await import('/js/eventos.js');
+    for (const t = performance.now(); (G.state.gameTime < RITMO_EVENTO.PRIMEIRO_S[0] || G.prewarm.stats.queued) && performance.now() - t < 90000;) { window.QA.tick(6); await new Promise(ok => setTimeout(ok, 0)); }
     G.renderQuality.apply(G.renderQuality.ceiling);         // a resolução do celular, não a que a escala automática baixou no boot
     const semRender = MP.composer.render; delete MP.composer.render; const comRender = MP.composer.render; MP.composer.render = semRender;
     const v = G.Car.vehicles.find(q => q.cfg.name === 'ESPORTIVO GT' && !q.destruido), b = v.chassisBody, Y = new T.Vector3(0, 1, 0), gl = MP.renderer.getContext();
@@ -73,10 +77,9 @@ async function subir(viewport) {
         while (i0 < marcas.length && u <= marcas[i0]) i0++;
         out.push({ u: +u.toFixed(1), ...madeira() });
       }
-      /* o que é DO EVENTO (a malha única, a lataria, as rodas, a fumaça, as lanternas). Um carro da pista a 253 m também
-         compila no primeiro bloqueio da sessão no celular (PaletteMaterial001, também sem esta entrega): fica fora daqui */
-      const doEvento = new Set(); for (const m of [...V.malhas, V.lanternas]) for (const x of [].concat(m.material)) doEvento.add(x.name || x.type);
-      const novos = MP.renderer.info.programs.filter(q => !programas.has(q)).map(q => q.name).filter(q => doEvento.has(q));
+      /* NENHUM programa, do evento ou não: a lataria do caminhão da vaga a 253 m (PaletteMaterial001) compilava aqui, porque
+         o GLB dele chega com o jogo andando e a fila do aquecimento só andava no menu (js/prewarm.js, `drenar`) */
+      const novos = MP.renderer.info.programs.filter(q => !programas.has(q)).map(q => q.name);
       G.Eventos.recomecar();
       return { out, novos };
     };

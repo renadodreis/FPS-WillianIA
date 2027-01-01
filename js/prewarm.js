@@ -480,6 +480,18 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
       return totals;
     },
 
+    /* NO JOGO SOLO A JANELA SEGURA NÃO VOLTA: o `flush` é do menu e da pausa, e o que chegou à fila depois do clique
+       (o carro cujo GLB veio com o jogo andando, a lataria do caminhão dos eventos montada no último segundo do menu)
+       ficava nela a partida inteira e compilava no quadro em que aparecia: no primeiro bloqueio, a lataria do caminhão
+       da vaga a 253 m e a dos caminhões do evento. Aqui sai UMA raiz por chamada; true = havia o que aquecer. */
+    async drenar() {
+      const root = queue.shift();
+      if (!root) return false;
+      emCurso++;
+      try { await warmRoot(root); } finally { emCurso--; }
+      return true;
+    },
+
     /* Um de cada tipo de quem projeta sombra passa pelo mapa de sombra dos próximos quadros. Chame a cada quadro do menu. */
     sombras,
 

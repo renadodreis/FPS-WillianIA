@@ -2761,6 +2761,16 @@ function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || v
 function prepararEventos() {
   if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) (state.started ? prewarm.warm : prewarm.schedule)(m);
 }
+/* A FILA DO AQUECIMENTO NO SOLO (js/prewarm.js, `drenar`): o que o menu entregou e o clique não esperou, e o que chegou com
+   o jogo andando. Sem isto ela só andava na pausa, e o primeiro bloqueio compilava a lataria dos caminhões no meio da
+   estrada. Uma raiz por fatia, depois da entrada (nada liga nos 7 s dela, test/solo-sem-compilar) e antes do primeiro evento
+   (28 s, RITMO_EVENTO.PRIMEIRO_S). No headset não: o `warm` compila para a tela, e a chave do headset é outra */
+const DRENA_DEPOIS_S = 8;
+function drenarNoSolo() {
+  if (prewarmBusy || XR.presenting || window.__BR_active || window.__MP_active || state.gameTime < DRENA_DEPOIS_S || !prewarm.stats.queued) return;
+  prewarmBusy = true;
+  Promise.resolve(prewarm.drenar()).catch(() => {}).finally(() => { prewarmBusy = false; });
+}
 function eventosDoQuadro(dt, t) {
   if (window.__BR_active || window.__MP_active) { if (Eventos.atual) Eventos.recomecar(); } else Eventos.update(dt);
   FrotaDeEvento.seguir(Eventos.cena, dt);
@@ -5490,6 +5500,7 @@ function tick(forceDt) {
   const fatiaDoModelo = ++quadrosDeJogo % 12;
   if (!fatiaDoModelo) prepararVeiculos();
   else if (fatiaDoModelo === 6 && !window.__BR_active) prepararEventos();   // sem isto o comboio de quem clicou depressa era invisível até a 1ª pausa
+  else if (fatiaDoModelo === 9) drenarNoSolo();   // a fila do aquecimento tem o quadro dela
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo

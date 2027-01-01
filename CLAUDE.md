@@ -787,6 +787,10 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   navegador e teste rodam na MESMA máquina, então o relógio dela é a régua.
 - **Esfriamento do código diz que é espera** (`esfriando`, `faltam`) e não
   apaga o código salvo. A política (5 erros por IP) é do dono.
+- **No solo a fila do aquecimento drena no jogo** (`drenarNoSolo`, game.js; `prewarm.drenar`): o `flush` só roda no menu e na
+  pausa, e o que chegava depois do clique (os carros da estrada, o material dos caminhões dos eventos) compilava na primeira vez
+  que aparecia, no meio do primeiro bloqueio. Um programa por fatia, depois de `DRENA_DEPOIS_S` (a entrada é de
+  `test/solo-sem-compilar`) e antes do primeiro evento (`test/bloqueio-dia-celular` cobra 0 programa com ele na tela).
 - **O que só a partida pede nasce na sala, fora da cena** (`prepararNave`,
   br-game.js, pelo `LOBBY.aoAbrir`). A nave nascia no `matchStart`, e os
   programas dela seguravam a tela no começo da partida. Peça que só se desenha
