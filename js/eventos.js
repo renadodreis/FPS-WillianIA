@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { sorteador, diretorDe } from './mente.js';
 import { corpoEmSolido, linhaLivre } from './aihelpers.js';
 import { criarEventosDoVolante, VOLANTE, BLOQUEIO } from './eventosvolante.js';
+import { TRANSITO } from './transito.js';
 import { naFaixa, candidatoDoCarro, candidatoDeGente, bater, alcance } from './frentedocaminhao.js';
 
 export const RITMO_EVENTO = Object.freeze({
@@ -689,6 +690,9 @@ export function criarEventos(deps) {
         const m = primeiro || cs[0]; ev.x = m.position.x; ev.z = m.position.z;
         if (ev.u > (ev.rota.length / 7 - 2) * PASSO_ROTA) ev.fim = 'ignorado';
       } else { ev.x = ultimo.position.x; ev.z = ultimo.position.z; }
+      /* parado na faixa (a parada dele, a briga, ou preso atrás de alguém): os três com o pisca-alerta, na regra do trânsito */
+      ev.quieto = ev.v < TRANSITO.ALERTA_MS ? (ev.quieto || 0) + dt : 0;
+      for (const c of cs) c.alerta = c.on && ev.quieto > TRANSITO.ALERTA_S;
       ev.som = (ev.som || 0) - dt;
       if (ev.som <= 0 && ev.v > 1 && SFX.motorLonge) { ev.som = 0.45; SFX.motorLonge(cs[1].position); }
       /* a carga: chegar atrás do último, ou explodi-lo */

@@ -124,6 +124,26 @@ describe('os eventos da pista à noite', { skip: !CHROME && 'Chrome não encontr
     });
   }
 
+  it('o comboio parado na faixa, de noite: os três caminhões inteiros acesos, lanternas e pisca-alerta', async t => {
+    const r = await h.play(() => {
+      const G = window.__game, P = window.__MP.player;
+      if (G.Eventos.atual) G.Eventos.recomecar();
+      if (G.state.driving) G.tryToggleCar();
+      const q = G.Estrada.pontoEm(300); P.pos.set(q.x - q.tz * 7, window.__MP.groundAt(q.x - q.tz * 7, q.z + q.tx * 7, 999), q.z + q.tx * 7); P.vel.set(0, 0, 0);   // a pé, na beira da pista
+      let ev = null; for (let i = 0; i < 1800 && !ev; i++) { G.Env.tod = 0; window.QA.tick(1); ev = G.Eventos.comecar('comboio'); }
+      if (!ev) return { erro: 'não começou' };
+      const C = G.Eventos.cena.carros, L = window.__MP.scene.getObjectByName('evento-lanternas'), conta = () => { const n = L.geometry.drawRange.count, q = L.geometry.attributes.position.array, por = [0, 0, 0]; for (let i = 0; i < n; i++) { let m = 0, d = 1e9; C.forEach((c, k) => { const e = Math.hypot(c.position.x - q[i * 3], c.position.z - q[i * 3 + 2]); if (e < d) { d = e; m = k; } }); por[m]++; } return por; };
+      let andando = null, parado = [0, 0, 0];
+      for (let i = 0; i < 60 * 120 && !(parado[0] + parado[1] + parado[2] >= 24); i++) {
+        G.Env.tod = 0; P.health = 100; window.QA.tick(1); if (!G.Eventos.atual || ev.fim) return { erro: `acabou antes: ${ev.fim}`, andando, parado };
+        if (ev.v > 2) andando = conta(); else if (C.every(c => c.alerta)) { const k = conta(); if (k.reduce((a, b) => a + b) > parado.reduce((a, b) => a + b)) parado = k; }
+      }
+      G.Eventos.recomecar(); return { andando, parado };
+    });
+    t.diagnostic(JSON.stringify(r)); assert.ok(!r.erro, JSON.stringify(r));
+    assert.deepEqual(r.andando, [4, 4, 4], 'andando: o farol e a lanterna de cada um'); assert.deepEqual(r.parado, [8, 8, 8], 'parado: mais as quatro setas de cada um');
+  });
+
   it('de dia as lanternas não se acendem', async () => {
     const r = await h.play(m => window.__N('fuga', 0.5, 'limpo', 80, m), DISTANCIA);
     assert.ok(!r.erro, r.erro);

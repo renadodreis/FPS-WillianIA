@@ -157,6 +157,22 @@ test('carga em fuga: fechado na faixa, o caminhão para e acende o pisca-alerta;
   assert.ok(em.at(-1)[2], 'parado e apagou');
 });
 
+/* o comboio fica até 75 s parado na faixa, e de noite só as lanternas vermelhas o mostravam, iguais às de quem anda */
+test('comboio: parado na faixa, os três caminhões acendem o pisca-alerta; andando, nunca', async () => {
+  const M = await volante(424242, { kmh: 0 }); let viu = 0;
+  for (let s = 0; s < M.E.comprimento && viu < 2; s += 180) {
+    M.Ev.recomecar(); M.s = s; M.v = 0; M.kmh = 0; M.ate(0.5);
+    const ev = M.Ev.comecar('comboio'); if (!ev) continue;
+    const C = M.Ev.cena.carros; let andando = 0, parouEm = null, acendeu = null;
+    M.ate(90, () => { if (ev.v > 1 && C.some(c => c.alerta)) andando++; if (ev.fase === 'parado' && parouEm === null) parouEm = M.state.gameTime; if (parouEm !== null && C.every(c => c.on && c.alerta)) acendeu = M.state.gameTime; return ev.fim || acendeu !== null; });
+    if (parouEm === null) continue;
+    viu++; assert.equal(andando, 0, `s ${s}: andando com o pisca-alerta`);
+    assert.ok(acendeu !== null, `s ${s}: parado na faixa e sem pisca-alerta`);
+    assert.ok(acendeu - parouEm >= 1 && acendeu - parouEm < 4, `s ${s}: acendeu ${(acendeu - parouEm).toFixed(2)} s depois de parar`);
+  }
+  assert.ok(viu >= 2, `cenário: só ${viu} comboios pararam`);
+});
+
 /* ele pode nascer a até 420 m e era dado por perdido a 330: "alcance o caminhão" e "o caminhão
    escapou" saíam juntos. Pontos da volta em que ele nasce longe assim, medidos por fora */
 test('carga em fuga: quando ele nasce longe, ainda dá para alcançar e pegar as três caixas', async t => {

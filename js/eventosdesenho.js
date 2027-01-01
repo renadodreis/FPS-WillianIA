@@ -342,7 +342,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     }
     return new Float32Array(out);
   })();
-  const fumaca = criarFumaca(), luzes = criarLanternas({ nome: 'evento-lanternas' });
+  const fumaca = criarFumaca(), luzes = criarLanternas({ nome: 'evento-lanternas', N: cena.carros.length * 8 + PES_COM_LUZ.length });   // de noite e com o alerta são 8 por caminhão: com 16, o último, o que se vê de trás, ficava apagado
   raiz.add(luzes.o);                      // depois do fuseBody: fora da malha única, e o aquecimento do menu a acha na raiz
   scene.add(raiz, fumaca);
 
