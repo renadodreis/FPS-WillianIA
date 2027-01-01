@@ -286,19 +286,23 @@ export function criarVeiculos(deps) {
     if ((it.ref.tinta ?? null) === cor) return;
     Car.pintar(it.ref, cor); it.ref.tinta = cor === null ? undefined : cor;
   }
-  function aplicarLista(lista) {
+  /* `idadeS`: quanto o `init` esperou até aqui (o boot do mundo). O helicóptero no ar descia desde então no servidor */
+  function aplicarLista(lista, idadeS = 0) {
     for (const e of Array.isArray(lista) ? lista : []) {
       if (!e) continue;
       if (e.tinta) aplicarTinta(e.v, e.tinta);
       if (e.estado === 'destruido') explodir(e.v, e.pos, true); // já tinha explodido: só some
-      else if (e.estado === 'queimando') { assentar(e); queimar(e.v); }
-      else { assentar(e); aplicarVida(e.v, +e.vida); }
+      else if (e.estado === 'queimando') { assentar(e, idadeS); queimar(e.v); }
+      else { assentar(e, idadeS); aplicarVida(e.v, +e.vida); }
     }
   }
   /* e ONDE ele está: a pose que o servidor tem (a do último motorista). Sem isto quem entrava no meio via o carro
-     largado na encosta na vaga de fábrica, a 100 m de onde os outros o viam. O helicóptero tem pose própria (js/heli.js) */
-  function assentar(e) {
-    const it = porId(e.v), b = it && it.ref !== Heli && it.ref.chassisBody, p = e.pos;
+     largado na encosta na vaga de fábrica, a 100 m de onde os outros o viam. O helicóptero não tem corpo da física:
+     a pose é dele (js/heli.js `assentar`) */
+  function assentar(e, idadeS = 0) {
+    const it = porId(e.v), p = e.pos;
+    if (it && it.ref === Heli) { if (Array.isArray(p) && Heli.assentar) Heli.assentar(+p[0], +p[1], +p[2], +e.ry, idadeS); return; }
+    const b = it && it.ref.chassisBody;
     if (!b || !Array.isArray(p) || ![p[0], p[1], p[2], +e.ry].every(Number.isFinite)) return;
     if (Math.hypot(b.position.x - p[0], b.position.z - p[2]) < 1) return;   // já está lá (não andou desde o começo)
     if (Car.wake) Car.wake(it.ref);

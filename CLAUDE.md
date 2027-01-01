@@ -805,6 +805,9 @@ quem constrói não edita) e um `auditoria-<commit>.md` por rodada.
   a 1,5–2,4 m da parede, abria do lado de fora (`test/bau-solo-parede`).
 - **Quem entra no meio assenta cada carro na pose do `init`** (`assentar`, js/veiculos.js): o `init` já a trazia e
   ninguém a usava, e o carro largado longe aparecia na vaga de fábrica, a 103,65 m do que os outros viam.
+  O helicóptero também (`Heli.assentar`; estava no heliponto, a 114 m). O `init` chega ANTES do mundo montar
+  (`chegouEm`): o que anda sozinho no servidor anda também nesse intervalo, e pelo relógio da parede, não pelo do
+  jogo (abaixo de 20 quadros por segundo ele fica para trás: 9,34 m no ar, `test/heli-entra-no-meio`).
 - **Teste de multiplayer de verdade = navegadores pelo lobby**, não
   `startBRMatch` (pula a nave) nem dublê de socket. Partida, `nextMatch` com
   recarga, queda com o `pingTimeout` de produção (o QA usa 10 min) e rede

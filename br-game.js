@@ -441,7 +441,8 @@
     socket.on('vehicleHp', d => { if (!d) return; VEI.aplicarVida(d.v, +d.vida); if (d.tinta) VEI.aplicarTinta(d.v, d.tinta); });
     socket.on('vehicleBurning', d => { if (d) VEI.queimar(d.v); });
     socket.on('vehicleExploded', d => { if (d) VEI.explodir(d.v, Array.isArray(d.pos) ? d.pos : null); });
-    if (Array.isArray(INIT.veiculos)) VEI.aplicarLista(INIT.veiculos); // entrou no meio: o estado de todos
+    // entrou no meio: o estado de todos, com a idade do `init` (o boot do mundo passou desde que ele chegou)
+    if (Array.isArray(INIT.veiculos)) VEI.aplicarLista(INIT.veiculos, INIT.chegouEm > 0 ? (performance.now() - INIT.chegouEm) / 1000 : 0);
 
     /* =============== balística (projéteis com queda) =============== */
     const bullets = [];

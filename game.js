@@ -350,7 +350,7 @@ if (window.io) {
     __mpSocket = window.io({ reconnectionDelayMax: 1500 });
     const __mpInit = await new Promise(res => {
       const to = setTimeout(() => res(null), 3000);
-      __mpSocket.once('init', d => { clearTimeout(to); res(d); });
+      __mpSocket.once('init', d => { clearTimeout(to); if (d) d.chegouEm = performance.now(); res(d); });   // a idade dele (br-game.js, veículos)
     });
     if (__mpInit) {
       __mpSpawn = __mpInit.spawn;
@@ -387,7 +387,7 @@ if (window.io) {
            worldgen é contrato. Seed diferente = o mundo divergiu e recarregar
            é o caminho limpo (hookável como __MP_respawn: o QA preserva o
            contexto da página em vez de recarregar). */
-        if ((d.worldSeed >>> 0) === __worldSeed) Object.assign(window.__MP_init, d);
+        if ((d.worldSeed >>> 0) === __worldSeed) Object.assign(window.__MP_init, d, { chegouEm: performance.now() });
         else (window.__MP_reload || (() => location.reload()))();
       });
       /* QUEDA DE SOCKET — o cliente inteiro não tratava isto em lugar

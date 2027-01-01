@@ -19,7 +19,10 @@ export function createHeli(deps) {
        `exit()`, sem passar pelo `tryToggleCar` do game.js. */
     aoTrocar = () => {}, nivelDaAgua = -Infinity,
     /* o que o helicóptero pilotado encontra voando baixo (js/obstaculos.js), e o tranco da batida */
-    obstaclesNear = () => [], heightAt = groundAt, tremer = () => {} } = deps;
+    obstaclesNear = () => [], heightAt = groundAt, tremer = () => {},
+    /* na partida online a descida sem piloto é do SERVIDOR, que conta o relógio da parede: o do jogo fica para trás
+       abaixo de 20 quadros por segundo (o passo vai a 0,05 s no máximo) */
+    online = () => typeof window !== 'undefined' && !!window.__BR_active } = deps;
   const group = new THREE.Group();
   const body = csmMat(new THREE.MeshStandardMaterial({ color: 0x2b5e8c, metalness: 0.5, roughness: 0.3 }));
   const dark = csmMat(new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 }));
@@ -68,11 +71,11 @@ export function createHeli(deps) {
   }
 
   /* SEM PILOTO, DESCE (js/veiculo-vida.js HELI_SOLTO, a mesma conta do servidor e dos bots):
-     `s` conta o tempo de JOGO desde que ficou sem piloto — pausa não desce */
-  const solto = { ativo: false, y0: 0, s: 0, apoio: 0, bate: false, x: 0, y: 0, z: 0 };
+     `s` conta o tempo de JOGO desde que ficou sem piloto — pausa não desce. Online, o da parede (`online`, acima) */
+  const solto = { ativo: false, y0: 0, s: 0, t0: 0, apoio: 0, bate: false, x: 0, y: 0, z: 0 };
   function largar(v, s0) {
     const p = group.position;
-    solto.ativo = true; solto.y0 = p.y; solto.s = s0; solto.x = p.x; solto.y = p.y; solto.z = p.z;
+    solto.ativo = true; solto.y0 = p.y; solto.s = s0; solto.t0 = performance.now() / 1000 - s0; solto.x = p.x; solto.y = p.y; solto.z = p.z;
     solto.apoio = apoioDoHeli(groundAt(p.x, p.z, p.y), nivelDaAgua);
     solto.bate = heliSoltoBate(p.y, v, solto.apoio);
   }
@@ -80,7 +83,7 @@ export function createHeli(deps) {
     const p = group.position;
     // alguém o pôs em outro lugar (o reinício do solo, o teste): a descida era de lá
     if (p.x !== solto.x || p.z !== solto.z || p.y !== solto.y) { solto.ativo = false; return; }
-    solto.s += dt;
+    solto.s = online() ? performance.now() / 1000 - solto.t0 : solto.s + dt;
     p.y = solto.y = alturaDoHeliSolto(solto.y0, solto.s, solto.apoio);
     if (!heliSoltoPousou(group.position.y, solto.apoio)) return;
     solto.ativo = false;
@@ -334,6 +337,17 @@ export function createHeli(deps) {
     group.position.y = -5000;
     vel.set(0, 0, 0);
   }
+  /* QUEM ENTRA NO MEIO da partida online: a pose que o servidor tem (a do último piloto; js/veiculos.js `assentar`).
+     Sem ela o helicóptero ficava no heliponto, a 114 m de onde os outros o viam. No ar, desce pela conta de sempre:
+     o servidor já o desce a 6 m/s dali (HELI_SOLTO), desde a hora do `init` (`idadeS` atrás: o boot do mundo) */
+  function assentar(x, y, z, ry, idadeS = 0) {
+    if (state.flying || api.destruido || ![x, y, z, ry].every(Number.isFinite)) return;
+    group.position.set(x, y, z);
+    yaw = ry; pitchK = 0; rollK = 0;
+    group.rotation.set(0, ry, 0, 'YXZ');
+    vel.set(0, 0, 0); remoteReady = false; remotePoseT = 0; solto.ativo = false;
+    if (!heliSoltoPousou(y, embaixo())) largar(0, Math.max(0, +idadeS || 0));
+  }
   /* solo, JOGAR DE NOVO: de volta ao heliponto (a pose vem do reset) */
   function restaurar() {
     api.destruido = false;
@@ -342,7 +356,7 @@ export function createHeli(deps) {
     group.visible = true;
     if (group.position.y < -1000) group.position.set(hs.x, hs.y + 0.05, hs.z);
   }
-  const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, profundidadeNaFuselagem, setRemotePose,
+  const api = { group, update, tryEnter, exit, assentoXR, remover, restaurar, assentar, profundidadeNaFuselagem, setRemotePose,
     destruido: false, semSustentacao: false, ondeSair: null, aoBater: null, teto: null, get vel() { return vel; },
     get semPilotoDescendo() { return solto.ativo; },
     /* metros do trem de pouso até o que há embaixo (telhado e água inclusive) */
