@@ -443,6 +443,7 @@ const match = {
   alturaDoChao: null,        // heightAt do relevo da semente (o helicóptero no chão)
   solo: null,                // o sólido da semente (montarSolo): coluna, paredes, rocha
   veiculos: null,            // id -> vida/estado/pose (montarVeiculos, no início da partida)
+  bombas: [],                // as bombas do posto: vida e estouro (montarBombas, no início da partida)
   heliOwner: null,           // socket.id de quem pilota o helicóptero
   flags: { golem: true, animais: true, zumbis: false, bots: 0, ciclo: 'auto', cidade: true, gas: GAS_DEFAULT, alien: true, tempo: TEMPO_DEFAULT }, // regras da sala (só o host altera)
   cityDestruction: { eventId: null, seed: null, state: 'intact', cinematicStartedAt: null, impactAt: null },
@@ -461,6 +462,7 @@ function resetRoundState() {
   match.carOwners = {};
   match.carSolto = {};
   match.veiculos = null;
+  match.bombas = [];
   match.heliOwner = null;
   match.alturaDoChao = null;
   match.solo = null;
@@ -649,6 +651,7 @@ function startMatch() {
   const mundo = mundoDaSemente(match.seed), frota = mundo && mundo.frota;
   if (!frota) console.error('[VEICULOS] frota indisponível nesta partida — veículo sem vida (regras não carregaram)');
   montarVeiculos(frota);
+  montarBombas(mundo);
   match.alturaDoChao = frota ? mundo.altura : null;
   match.solo = frota ? mundo.solo : null;
   match.plan.veiculos = [...match.veiculos.values()].map(resumoDoVeiculo);
@@ -924,13 +927,14 @@ function combatImmune(p) {
    que já passou pelo anti-teleporte do `state`. Ninguém mais move um veículo
    no servidor. O helicóptero (único) segue quem o pilota. */
 let VV = null;                  // js/veiculo-vida.js, carregado no boot
+let Explosivo = null;           // js/explosivo.js: a reta do estilhaço em lataria (a explosão da bomba do posto)
 let MundoNode = null;           // os módulos do mapa: relevo, planta, obstáculos, morro, baús
 // QA: encurta a queima nos testes; em produção vale VV.QUEIMA_S
 const VEICULO_QUEIMA_MS = process.env.VEICULO_QUEIMA_S ? Math.max(200, +process.env.VEICULO_QUEIMA_S * 1000 || 0) : null;
 function carregarRegrasDeVeiculo() {
   const url = f => require('url').pathToFileURL(path.join(__dirname, 'js', f)).href;
-  return Promise.all([import(url('veiculo-vida.js')), import(url('terrain.js')), import(url('config.js')), import(url('paredes.js'))])
-    .then(([vv, terrain, config, paredes]) => { VV = vv; MundoNode = { terrain, CFG: config.CFG, paredes }; })
+  return Promise.all([import(url('veiculo-vida.js')), import(url('terrain.js')), import(url('config.js')), import(url('paredes.js')), import(url('explosivo.js'))])
+    .then(([vv, terrain, config, paredes, explosivo]) => { VV = vv; Explosivo = explosivo; MundoNode = { terrain, CFG: config.CFG, paredes }; })
     .then(() => Promise.all([import(url('obstaculos.js')), import(url('maptoys-core.js')), import(url('vulcao-solido.js')),
       import(url('castle.js')), import(url('watchtower.js')), import(url('favela.js')), import(url('baus.js')), import(url('navecaida.js')), import(url('saida-veiculo.js'))]))
     .then(([obst, toys, vulcao, castelo, torre, favela, baus, disco, saida]) => { Object.assign(MundoNode, { obst, toys, vulcao, castelo, torre, favela, baus, disco, saida }); })
@@ -1196,6 +1200,18 @@ function montarVeiculos(frota) {
 }
 const veiculoPorId = v => (typeof v === 'number' || typeof v === 'string') && match.veiculos
   ? match.veiculos.get(String(v)) || null : null;
+/* AS BOMBAS DO POSTO (js/veiculo-vida.js BOMBA): a vida é daqui, como a do carro. Antes ela só estourava na tela de
+   quem jogou a granada, e online virou enfeite intocável. As da semente (`bombasDaPista`: os serviços que não pintam),
+   inteiras a cada partida; a oficina segue na lista do `abastecer`, que as lê daqui */
+function montarBombas(mundo) {
+  match.bombas = (mundo && mundo.bombas ? mundo.bombas.filter(s => !s.pinta) : [])
+    .map((b, i) => ({ i, x: b.x, y: b.y, z: b.z, vida: VV.BOMBA.VIDA, estourou: false, autor: null, estourouEm: 0 }));
+}
+const bombaPorIndice = i => (Number.isInteger(i) && match.bombas ? match.bombas[i] || null : null);
+const centroDaBomba = b => ({ x: b.x, y: b.y + VV.BOMBA.CENTRO_Y, z: b.z });
+/* a meia diagonal da caixa da bomba: a folga de alcance, como o `raio` do veículo */
+const RAIO_DA_BOMBA = () => Math.hypot(VV.BOMBA.MEIA_X, VV.BOMBA.MEIA_Z, (VV.BOMBA.Y1 - VV.BOMBA.Y0) / 2);
+const resumoDaBomba = (b, now = Date.now()) => ({ b: b.i, estourou: b.estourou, haS: b.estourou ? Math.round((now - b.estourouEm) / 100) / 10 : 0 });
 const resumoDoVeiculo = veh => ({ v: veh.id, tipo: veh.tipo, vida: Math.round(veh.vida), vidaMax: veh.vidaMax,
   estado: veh.estado, tinta: veh.tinta, pos: [veh.x, veh.y, veh.z], ry: veh.yaw,
   ...(veh.barro ? { barro: veh.barro, barroCor: veh.barroCor } : {}) });
@@ -1276,6 +1292,56 @@ function danificarVeiculo(veh, dano, autorId) {
   veh.explodeEm = Date.now() + (VEICULO_QUEIMA_MS || VV.QUEIMA_S * 1000);
   io.emit('vehicleBurning', { v: veh.id, pos: [veh.x, veh.y, veh.z], by: autorId });
 }
+function danificarBomba(b, dano, autorId) {
+  if (!b || b.estourou || !(dano > 0)) return;
+  b.vida = Math.max(0, b.vida - dano);
+  b.autor = autorId;
+  if (b.vida <= 0) estourarBomba(b);
+}
+/* a explosão em `pos` (um veículo, ou outra bomba) nas bombas inteiras: a reta de js/veiculo-vida.js `danoNaBomba`, a do
+   solo (js/posto.js `explosao`: a do veículo, raio 8, e a da bomba, 9, dão a mesma reta, presa a RAIO_M) */
+function ferirBombas(pos, kind, autorId) {
+  for (const b of match.bombas || []) {
+    if (b.estourou) continue;
+    const c = centroDaBomba(b), tira = VV.tetoNaBomba(Math.hypot(pos[0] - c.x, pos[1] - c.y, pos[2] - c.z)) * (kind === 'BAZUCA' ? VV.BOMBA.FOGUETE : 1);
+    danificarBomba(b, tira, autorId);
+  }
+}
+/* quem está perto da explosão em `pos` leva o dano de veículo que explode (VV.danoDaExplosaoDoVeiculo), com o crédito
+   para `autorId` (a vítima declara quem a feriu; vale se o servidor viu). `pular`: quem já morreu dentro */
+function ferirEmVolta(pos, fromPos, autorId, weapon, pular = null) {
+  const autor = autorId && players.get(autorId), now = Date.now();
+  for (const [id, p] of players) {
+    if (id === pular || p.spectator || !p.alive || combatImmune(p)) continue;
+    const dmg = VV.danoDaExplosaoDoVeiculo(Math.hypot(p.pos[0] - pos[0], p.pos[1] + 1 - pos[1], p.pos[2] - pos[2]));
+    if (dmg <= 0) continue;
+    if (autor && autorId !== id) (p.hitBy || (p.hitBy = {}))[autorId] = now;
+    io.to(id).emit('youWereHit', {
+      dmg, fromPos,
+      shooterId: autor ? autorId : null, shooterNick: autor ? autor.nick : null,
+      weapon,
+    });
+  }
+}
+/* A BOMBA ESTOURA, para todos ao mesmo tempo (confiável: é a fumaça e a queima na tela de cada um): fere em volta pela
+   regra da explosão de veículo, tira da lataria dos carros ao lado a reta do solo ('POSTO', js/explosivo.js, com o
+   multiplicador dela) e das outras bombas. A cadeia (bomba, carro, bomba) termina: cada bomba estoura uma vez e cada
+   carro queima uma vez, e o carro só explode depois da queima, pelo relógio */
+function estourarBomba(b) {
+  b.estourou = true; b.vida = 0; b.estourouEm = Date.now();
+  const c = centroDaBomba(b), pos = [c.x, c.y, c.z], autor = b.autor && players.get(b.autor);
+  io.emit('bombaEstourou', { b: b.i, pos, by: b.autor });
+  console.log(`[POSTO] bomba ${b.i} estourou${autor ? ` (${paraLog(autor.nick, 14)})` : ''}`);
+  ferirEmVolta(pos, pos, b.autor, 'POSTO');
+  const L = Explosivo && Explosivo.linhaDoVeiculo('POSTO');
+  if (L && match.veiculos) for (const veh of match.veiculos.values()) {
+    if (veh.estado !== 'inteiro') continue;
+    const d = VV.distanciaAoVeiculo(c, { x: veh.x, y: veh.y, z: veh.z, yaw: veh.yaw }, veh.tipo);
+    if (d >= L.raio) continue;
+    danificarVeiculo(veh, VV.danoExplosivoNoVeiculo('POSTO', Math.round(L.max * (1 - d / L.raio) + 20)), b.autor);
+  }
+  ferirBombas(pos, 'POSTO', b.autor);
+}
 function explodirVeiculo(veh) {
   veh.estado = 'destruido';
   const pos = [veh.x, veh.y, veh.z];
@@ -1284,40 +1350,29 @@ function explodirVeiculo(veh) {
   else if (match.carOwners[veh.id]) { delete match.carOwners[veh.id]; io.emit('carFree', { idx: veh.id }); }
   io.emit('vehicleExploded', { v: veh.id, pos });
   const autor = veh.autor && players.get(veh.autor);
-  const now = Date.now();
-  let mudou = false;
-  for (const [id, p] of players) {
-    if (p.spectator || !p.alive) continue;
-    if (id === dentro) {
-      // ainda dentro na explosão: morre (PUBG Mobile, Warzone)
-      p.alive = false;
-      p.placement = match.aliveCount;
-      match.lastDead = id;
-      freeCarsOf(id);
-      const killer = autor && veh.autor !== id && !autor.spectator ? autor : null;
-      if (killer) killer.kills++;
-      io.emit('playerKilled', {
-        victimId: id, victimNick: p.nick,
-        killerId: killer ? veh.autor : null, killerNick: killer ? killer.nick : null,
-        killerKills: killer ? killer.kills : 0,
-        weapon: 'VEÍCULO', byZone: false, cause: killer ? 'player' : 'explosion', placement: p.placement,
-      });
-      console.log(`[VEICULOS] ${p.nick} morreu dentro do veículo ${veh.id}`);
-      mudou = true;
-      match.aliveCount = Math.max(0, match.aliveCount - 1);
-      continue;
-    }
-    if (combatImmune(p)) continue;
-    const dmg = VV.danoDaExplosaoDoVeiculo(Math.hypot(p.pos[0] - pos[0], p.pos[1] + 1 - pos[1], p.pos[2] - pos[2]));
-    if (dmg <= 0) continue;
-    // crédito de kill: a vítima declara quem a feriu; vale se o servidor viu
-    if (autor && veh.autor !== id) (p.hitBy || (p.hitBy = {}))[veh.autor] = now;
-    io.to(id).emit('youWereHit', {
-      dmg, fromPos: [pos[0], pos[1] + 0.5, pos[2]],
-      shooterId: autor ? veh.autor : null, shooterNick: autor ? autor.nick : null,
-      weapon: 'VEICULO',
+  const p = dentro && players.get(dentro);
+  const mudou = !!(p && !p.spectator && p.alive);
+  if (mudou) {
+    // ainda dentro na explosão: morre (PUBG Mobile, Warzone)
+    const id = dentro;
+    p.alive = false;
+    p.placement = match.aliveCount;
+    match.lastDead = id;
+    freeCarsOf(id);
+    const killer = autor && veh.autor !== id && !autor.spectator ? autor : null;
+    if (killer) killer.kills++;
+    io.emit('playerKilled', {
+      victimId: id, victimNick: p.nick,
+      killerId: killer ? veh.autor : null, killerNick: killer ? killer.nick : null,
+      killerKills: killer ? killer.kills : 0,
+      weapon: 'VEÍCULO', byZone: false, cause: killer ? 'player' : 'explosion', placement: p.placement,
     });
+    console.log(`[VEICULOS] ${p.nick} morreu dentro do veículo ${veh.id}`);
+    match.aliveCount = Math.max(0, match.aliveCount - 1);
   }
+  // quem está perto leva o dano pela distância (crédito de kill para quem destruiu), e as bombas do posto também
+  ferirEmVolta(pos, [pos[0], pos[1] + 0.5, pos[2]], veh.autor, 'VEICULO', dentro);
+  ferirBombas(pos, 'VEICULO', veh.autor);
   if (mudou) { broadcastRoster(); checkVictory(); }
 }
 /* SEM PILOTO, O HELICÓPTERO DESCE (js/veiculo-vida.js HELI_SOLTO, a conta do cliente e dos bots):
@@ -1517,6 +1572,8 @@ io.on('connection', socket => {
       cityDestruction: match.cityDestruction,
       // quem entra no meio vê a mesma vida/estado dos veículos que todos veem
       veiculos: match.phase === 'PLAYING' && match.veiculos ? [...match.veiculos.values()].map(resumoDoVeiculo) : [],
+      // e as bombas do posto que já estouraram (a fumaça que falta)
+      bombas: match.phase === 'PLAYING' && match.bombas ? match.bombas.map(b => resumoDaBomba(b)) : [],
       players: roster(true).filter(p => p.id !== socket.id),
       globalTop: topRank(),
     });
@@ -1982,16 +2039,17 @@ io.on('connection', socket => {
      o bot) diz em que veículo acertou, o servidor confere alcance, origem,
      cadência e orçamento (os MESMOS do tiro em jogador) e é quem desconta
      a vida (js/veiculo-vida.js). */
+  /* `bomba` no lugar de `v`: a bomba do posto (js/veiculo-vida.js BOMBA), pelo MESMO portão */
   socket.on('vehicleHit', d => {
     const p = players.get(socket.id);
     if (!p || !d || !VV || match.phase !== 'PLAYING' || !p.alive) return;
-    const veh = veiculoPorId(d.v);
-    if (!veh || veh.estado !== 'inteiro') return;
+    const bomba = d.bomba !== undefined ? bombaPorIndice(d.bomba) : null, veh = bomba || d.bomba !== undefined ? null : veiculoPorId(d.v);
+    if (bomba ? bomba.estourou : !veh || veh.estado !== 'inteiro') return;
     const weapon = weaponCode(d.weapon);
     if (!weapon || !VV.DANO_BALA_MAX[weapon]) return;
-    if (combatImmune(p) || ocupanteDe(veh) === socket.id) return;
+    if (combatImmune(p) || (veh && ocupanteDe(veh) === socket.id)) return;
     const maxRange = weapon === 'ESCOPETA' ? 120 : 320;
-    if (dist3(p.pos, veh) > maxRange + VV.TIPOS[veh.tipo].raio) return;
+    if (dist3(p.pos, bomba ? centroDaBomba(bomba) : veh) > maxRange + (bomba ? RAIO_DA_BOMBA() : VV.TIPOS[veh.tipo].raio)) return;
     if (Array.isArray(d.fromPos)) {
       const f = d.fromPos.slice(0, 3).map(Number);
       if (f.length !== 3 || !f.every(Number.isFinite) ||
@@ -2000,7 +2058,8 @@ io.on('connection', socket => {
     const now = Date.now();
     const dano = VV.danoDeBalaNoVeiculo(weapon, +d.dmg);
     if (!consumirJanelas(p, dano, now) || !consumirTetoDeVeiculo(p, dano, now)) return;
-    danificarVeiculo(veh, dano, socket.id);
+    if (bomba) danificarBomba(bomba, dano, socket.id);
+    else danificarVeiculo(veh, dano, socket.id);
   });
 
   /* abastecer ao volante (VV.TANQUE): só o motorista, ao lado da bomba, parado há
@@ -2015,8 +2074,9 @@ io.on('connection', socket => {
     const veh = Number.isInteger(d.v) ? veiculoPorId(d.v) : null, mundo = mundoDaSemente(match.seed), now = Date.now();
     if (!veh || !mundo || veh.estado !== 'inteiro' || match.carOwners[d.v] !== socket.id) return responder({ ok: false });
     if (!veh.parado || now - veh.parado.t < VV.TANQUE.CONFERE_S * 1000 || now - (veh.poseT || 0) > 1000) return responder({ ok: false, motivo: 'espera' });
-    const onde = VV.bombaAoLado(mundo.bombas, veh, veh.tipo);
-    if (!onde) return responder({ ok: false, motivo: 'longe' });
+    // as bombas como estão NESTA partida (a estourada não serve); a garagem da oficina, como na semente
+    const aqui = mundo.bombas.map((s, i) => (s.pinta ? s : match.bombas[i] || s)), onde = VV.bombaAoLado(aqui, veh, veh.tipo);
+    if (!onde) return responder({ ok: false, motivo: VV.bombaAoLado(aqui, veh, veh.tipo, true) ? 'estourada' : 'longe' });
     if (onde.pinta) veh.tinta++;
     veh.parado.t = now;
     veh.vida = veh.vidaMax;
@@ -2029,21 +2089,24 @@ io.on('connection', socket => {
   socket.on('vehicleBlast', d => {
     const p = players.get(socket.id);
     if (!p || !d || !VV || match.phase !== 'PLAYING' || !p.alive) return;
-    const veh = veiculoPorId(d.v);
-    if (!veh || veh.estado !== 'inteiro') return;
+    const bomba = d.bomba !== undefined ? bombaPorIndice(d.bomba) : null, veh = bomba || d.bomba !== undefined ? null : veiculoPorId(d.v);
+    if (bomba ? bomba.estourou : !veh || veh.estado !== 'inteiro') return;
     const kind = d.kind === 'GRANADA' || d.kind === 'BAZUCA' ? d.kind : null;
-    if (!kind || combatImmune(p) || ocupanteDe(veh) === socket.id) return;
+    if (!kind || combatImmune(p) || (veh && ocupanteDe(veh) === socket.id)) return;
     const impact = Array.isArray(d.impactPos) ? d.impactPos.slice(0, 3).map(Number) : [];
     if (impact.length !== 3 || !impact.every(Number.isFinite)) return;
     if (Math.hypot(impact[0] - p.pos[0], impact[1] - p.pos[1], impact[2] - p.pos[2]) > (kind === 'BAZUCA' ? 340 : 80)) return;
-    // o estilhaço (7,5 m + folga de lag) até a lataria: centro + raio do tipo
-    if (dist3(impact, veh) > 12 + VV.TIPOS[veh.tipo].raio) return;
+    /* o estilhaço (7,5 m + folga de lag) até a lataria: centro + raio do tipo. A bomba não anda: a distância é a
+       de verdade, e o teto do pedido é a reta dela (VV.tetoNaBomba: zero a partir de RAIO_M) */
+    const c = bomba && centroDaBomba(bomba), teto = bomba ? VV.tetoNaBomba(Math.hypot(impact[0] - c.x, impact[1] - c.y, impact[2] - c.z)) : VV.EXPLOSIVO_MAX;
+    if (bomba ? teto <= 0 : dist3(impact, veh) > 12 + VV.TIPOS[veh.tipo].raio) return;
     const now = Date.now();
-    if (kind === 'BAZUCA' && !detonacaoAceita(p, impact, 'v' + veh.id, now)) return;
-    const dmgReq = Math.min(Math.max(+d.dmg || 0, 0), VV.EXPLOSIVO_MAX);
-    const dano = VV.danoExplosivoNoVeiculo(kind, dmgReq);
+    if (kind === 'BAZUCA' && !detonacaoAceita(p, impact, bomba ? 'b' + bomba.i : 'v' + veh.id, now)) return;
+    const dmgReq = Math.min(Math.max(+d.dmg || 0, 0), VV.EXPLOSIVO_MAX, teto);
+    const dano = bomba ? dmgReq * (kind === 'BAZUCA' ? VV.BOMBA.FOGUETE : 1) : VV.danoExplosivoNoVeiculo(kind, dmgReq);
     if (!consumirJanelas(p, dmgReq, now) || !consumirTetoDeVeiculo(p, dano, now)) return;
-    danificarVeiculo(veh, dano, socket.id);
+    if (bomba) danificarBomba(bomba, dano, socket.id);
+    else danificarVeiculo(veh, dano, socket.id);
   });
 
   socket.on('shotFired', d => {

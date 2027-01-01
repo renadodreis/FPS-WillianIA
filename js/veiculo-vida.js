@@ -126,11 +126,29 @@ export const DANO_BALA_MAX = Object.freeze({ FUZIL: 26, ESCOPETA: 88, DMR: 72, P
    nave/helicóptero". ×10 na bazuca = 1 300 no casco (a reta do estilhaço,
    js/explosivo.js, dá 130 em cima e 118 a 1 m): buggy e esportivo num
    foguete, caminhão e helicóptero em dois. Granada ×3 (390). O teto do
-   pedido é o mesmo do `explosionHit` da granada (130). POSTO é a bomba de
-   gasolina (js/posto.js), que só existe no solo: o servidor aceita dos
-   clientes apenas GRANADA e BAZUCA. */
+   pedido é o mesmo do `explosionHit` da granada (130). POSTO é a explosão da
+   bomba de gasolina (js/posto.js no solo; online quem a explode é o
+   servidor): dos clientes o servidor aceita apenas GRANADA e BAZUCA. */
 export const EXPLOSIVO_MAX = 130;
 export const MULT_EXPLOSIVO = Object.freeze({ BAZUCA: 10, GRANADA: 3, POSTO: 3 });
+
+/* A BOMBA DE GASOLINA DO POSTO (js/posto.js desenha a queima e a fumaça; a regra é esta, a mesma no
+   solo e no servidor). A vida, o que a explosão de perto tira dela (a reta da granada e do foguete
+   até RAIO_M do centro, no meio do corpo: `y + CENTRO_Y`; o foguete, carga pesada, tira FOGUETE
+   vezes) e a caixa desenhada do corpo, meia largura e meia funda na frente 'S' (js/paradas.js).
+   ONLINE ela é do servidor, como a vida do carro: a bala e o estilhaço vão pelo `vehicleHit` e
+   pelo `vehicleBlast` (com `bomba` no lugar de `v`), com as mesmas travas e o mesmo orçamento, e
+   a explosão dela é a do servidor para veículo (em jogador) e a do solo em lataria ('POSTO').
+   [INFERÊNCIA] 160: um foguete perto, ou duas granadas perto. */
+export const BOMBA = Object.freeze({ VIDA: 160, FOGUETE: 2, RAIO_M: 5, CENTRO_Y: 1, MEIA_X: 0.32, MEIA_Z: 0.46, Y0: 0.16, Y1: 1.9 });
+/* quanto a explosão (`dano` máximo no centro, raio `raio`) tira de uma bomba a `d` m do centro dela */
+export function danoNaBomba(d, raio, dano) {
+  const R = Math.min(raio, BOMBA.RAIO_M);
+  return d >= R ? 0 : Math.round(dano * (1 - d / R) + 20);
+}
+/* o teto do servidor para o estilhaço numa bomba a `d` m: a reta de todo explosivo (o `max` dela
+   é o do casco, EXPLOSIVO_MAX, menos o piso de 20) */
+export const tetoNaBomba = d => danoNaBomba(n(d), BOMBA.RAIO_M, EXPLOSIVO_MAX - 20);
 
 /* [LASTRO] PUBG 7.3: "Vehicles no longer explode instantly upon reaching 0
    HP. Instead, engines are now disabled and set on fire, causing the
@@ -219,10 +237,11 @@ export const bombasDaPista = heightAt => { const l = (paradasDoRelevo(heightAt)?
    bomba. O servidor conserta nela com o mesmo pedido, por isso ela entra na lista dele; `pinta`: ali o carro também troca de cor */
 export const BOX = Object.freeze({ MEIA: 1.6, FUNDO: 3.2 });
 export const servicosDaPista = heightAt => { const l = (paradasDoRelevo(heightAt)?.lugares || []).find(q => q.tipo === 'oficina'); return [...bombasDaPista(heightAt), ...(l ? [{ x: l.box.x, y: l.y, z: l.box.z, pinta: true }] : [])]; };
-export function bombaAoLado(bombas, pos, tipo) {
+/* a bomba inteira (ou, com `estouradas`, qualquer uma) ao lado de um carro do `tipo` em `pos` */
+export function bombaAoLado(bombas, pos, tipo, estouradas = false) {
   const R = TANQUE.ALCANCE_M + (tipo === 'caminhao' ? TANQUE.CAMINHAO_M : 0);
   let melhor = null, d0 = R;
-  for (const b of bombas) { const d = Math.hypot(pos.x - b.x, pos.z - b.z); if (!b.estourou && d < d0 && Math.abs(pos.y - b.y) < 2.5) { d0 = d; melhor = b; } }
+  for (const b of bombas) { const d = Math.hypot(pos.x - b.x, pos.z - b.z); if ((estouradas || !b.estourou) && d < d0 && Math.abs(pos.y - b.y) < 2.5) { d0 = d; melhor = b; } }
   return melhor;
 }
 export function frotaDoPlano(plano, heightAt = null) {

@@ -1608,7 +1608,8 @@ function onBotHit(world, bot, d, t) {
     a.alertT = t;
     a.perceived = true;
     a.meter = 1;
-    const explosive = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA';
+    // a bomba do posto que alguém estourou (server.js `estourarBomba`): o fromPos é a bomba, não quem atirou
+    const explosive = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA' || d.weapon === 'POSTO';
     const f = Array.isArray(d.fromPos) ? d.fromPos.slice(0, 3).map(Number) : null;
     const shooter = shooterFacing(world, d.shooterId);
     if (!explosive && f && f.length === 3 && f.every(Number.isFinite)) a.known = { x: f[0], y: f[1] - AI.EYE_H, z: f[2] };
