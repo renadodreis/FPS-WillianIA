@@ -28,8 +28,14 @@ const { CHROME, bootGame } = require('./helpers/harness');
 const ESPIA = `(() => {
   const R = window.__fatia = { q: 0, comecou: 0, fatias: [] };
   { const f = () => { R.q++; requestAnimationFrame(f); }; requestAnimationFrame(f); }
+  /* cada programa ligado: com o jogo na tela? dentro do desenho (o quadro espera o driver) ou fora dele? */
+  R.links = []; let desenhando = false;
+  { const K = WebGL2RenderingContext.prototype, src = K.shaderSource, at = K.attachShader, lk = K.linkProgram;
+    K.shaderSource = function (h, t) { h.__t = t; return src.call(this, h, t); }; K.attachShader = function (p, h) { (p.__h = p.__h || []).push(h.__t || ''); return at.call(this, p, h); };
+    K.linkProgram = function (p) { const t = (p.__h || []).join(); R.links.push({ nome: (t.match(/#define SHADER_NAME (\\S+)/) || [])[1] || '', jogo: R.comecou > 0, desenhando }); return lk.call(this, p); }; }
   let dentro = null;
   const iv = setInterval(() => { const G = window.__game, MP = window.__MP; if (!G || !G.state || !MP || !G.VistaVeiculo || !G.EventosVista) return; clearInterval(iv);
+    { const c = MP.composer, f = c.render; c.render = function (...a) { desenhando = true; try { return f.apply(this, a); } finally { desenhando = false; } }; }
     const vistas = new WeakSet(), sa = MP.THREE.BufferGeometry.prototype.setAttribute;
     MP.THREE.BufferGeometry.prototype.setAttribute = function (...a) { if (dentro && !vistas.has(this)) { vistas.add(this); dentro.tipos[this.type] = (dentro.tipos[this.type] || 0) + 1; } return sa.apply(this, a); };
     const espiar = (o, k, quem) => { const f = o[k]; o[k] = function (...a) { const antes = dentro, d = dentro = { quem, q: R.q, jogo: G.state.started, tipos: {} };
@@ -60,7 +66,7 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     await p.setViewport({ width: 1280, height: 720 });
     const segurados = []; let segura = true;
     await p.setRequestInterception(true);
-    p.on('request', q => { if (segura && /\/assets\/models\/Ve(%C3%AD|í)culos\//.test(q.url())) { segurados.push(q); presos++; } else q.continue(); });
+    p.on('request', q => { if (segura && /\/assets\/models\/(Ve(%C3%AD|í)culos\/|Personagens\/alien)/.test(q.url())) { segurados.push(q); presos++; } else q.continue(); });
     await p.goto(`http://localhost:${h.port}/?tier=alto`, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled") && !!(window.__fatia.passo || {}).pronto', { timeout: 150000, polling: 100 });
     const c = await p.evaluate(() => { const b = document.getElementById('btnNew').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
@@ -134,6 +140,16 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     t.diagnostic(JSON.stringify(pedidos));
     assert.ok(pedidos[200] > 0 && pedidos[200] <= 10 && pedidos[60] === pedidos[200], `longe, a fatia é pequena: ${JSON.stringify(pedidos)}`);
     assert.ok(pedidos[20] > pedidos[60] * 1.5 && pedidos[3] > pedidos[20] && pedidos[3] <= 30, `chegando, ela não cresceu: ${JSON.stringify(pedidos)}`);
+  });
+
+  /* o Visitante e os carros entravam na cena no quadro em que chegavam, e o programa deles era ligado no meio do desenho */
+  it('o programa do modelo que chega no jogo é ligado fora do desenho', async t => {
+    const o = await p.evaluate(() => { const nomes = new Set(); window.__MP.scene.traverse(m => { if (m.isMesh && (m.userData.importedCarModel || m.isSkinnedMesh)) for (const x of [].concat(m.material)) nomes.add(x.name); });
+      return { links: window.__fatia.links.filter(l => l.jogo), nomes: [...nomes], carros: window.__game.Car.vehicles.filter(v => v.modelStatus === 'ready').length }; });
+    const dele = o.links.filter(l => l.nome && (o.nomes.includes(l.nome) || ['eyes', 'default'].includes(l.nome)));
+    t.diagnostic(JSON.stringify({ dele, outros: o.links.filter(l => !dele.includes(l)).map(l => l.nome + (l.desenhando ? '*' : '')), carros: o.carros }));
+    assert.ok(dele.some(l => !l.desenhando) && o.carros >= 3, 'cenário: nenhum programa de modelo foi ligado com o jogo na tela');
+    assert.deepEqual(dele.filter(l => l.desenhando), [], 'programa de modelo ligado no meio do desenho');
   });
 
   it('nenhum erro de página', () => assert.deepEqual(erros, []));

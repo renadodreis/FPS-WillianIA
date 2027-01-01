@@ -34,7 +34,7 @@ export function volanteAnalogico(px, py) {
 
 export function createCar(deps) {
   const { getMove = () => null, damp, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, stampTrack = null,
-    surfaceAt = null, molhado = () => 0, nivelDaAgua = -Infinity, avisar = () => {}, groundAt = null } = deps;
+    surfaceAt = null, molhado = () => 0, nivelDaAgua = -Infinity, avisar = () => {}, groundAt = null, estrear = () => null } = deps;
   const Pisos = criarPisos({ surfaceAt, cidade: pisoDaRoda });
   /* REST longo: o raio da roda no cannon nasce no ponto de conexão e mede
      rest+raio. Com rest curto a conexão ficava ~0,4 m do chão e AFUNDAVA no
@@ -326,10 +326,8 @@ export function createCar(deps) {
   async function attachModel(v) {
     try {
       const tpl = await prepareTemplate(v.cfg);
-      // Remove só o placeholder; o grupo é a identidade usada pela física/multiplayer.
-      dropPlaceholder(v.group);
-      v.group.clear();
-      v.modelMetrics = tpl.metrics;
+      const novo = new THREE.Group(), rodas = [];
+      let corpo;
       if (tpl.rig) {
         const bodyRoot = new THREE.Group();
         bodyRoot.name = 'CarBody';
@@ -341,21 +339,14 @@ export function createCar(deps) {
           /* o vidro fundido na carroceria (o RX-7) é cor de vértice: quem estraga precisa saber qual */
           if (p.material.vertexColors) for (const f of p.fontes || []) if (v.cfg.vidros.includes(f.nome)) vidroDeVertice(...f.rgb);
         }
-        v.group.add(bodyRoot);
-        v.bodyRoot = bodyRoot;
-        v.visualWheels = tpl.rig.wheels.map((wr, i) => {
+        novo.add(corpo = bodyRoot);
+        tpl.rig.wheels.forEach((wr, i) => {
           const pivot = new THREE.Group();
           pivot.name = WHEEL_NAMES[i];
           pivot.position.copy(wr.center);
           for (const p of wr.parts) pivot.add(instantiateMesh(p, v.cfg));
-          v.group.add(pivot);
-          return pivot;
+          novo.add(pivot); rodas.push(pivot);
         });
-        v.wheelRig = tpl.rig.wheels.map(wr => ({
-          center: wr.center.clone(), radius: wr.radius, width: wr.width,
-          bakedSteer: wr.bakedSteer, tris: wr.tris, islands: wr.islands,
-        }));
-        v.wheelRigStatus = 'ready';
       } else {
         // fallback: GLB inteiro parado (rodas fundidas, sem duplicata) — o
         // veículo continua jogável e NENHUM hack move o visual pro terreno
@@ -370,12 +361,23 @@ export function createCar(deps) {
             obj.material.color.setHex(v.cfg.bodyTint);
           }
         });
-        v.group.add(root);
-        v.bodyRoot = root;
-        v.wheelRigStatus = 'fallback';
-        v.wheelRigError = tpl.rigError;
+        novo.add(corpo = root);
       }
-      v.group.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) receberLampadas(m); });   // a luz das paradas
+      novo.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) receberLampadas(m); });   // a luz das paradas
+      await estrear(novo);   // com o jogo andando, a silhueta fica na tela até o programa do modelo estar pronto
+      // Remove só o placeholder; o grupo é a identidade usada pela física/multiplayer.
+      dropPlaceholder(v.group);
+      v.group.clear();
+      for (const o of [...novo.children]) v.group.add(o);
+      v.modelMetrics = tpl.metrics; v.bodyRoot = corpo;
+      if (tpl.rig) {
+        v.visualWheels = rodas;
+        v.wheelRig = tpl.rig.wheels.map(wr => ({
+          center: wr.center.clone(), radius: wr.radius, width: wr.width,
+          bakedSteer: wr.bakedSteer, tris: wr.tris, islands: wr.islands,
+        }));
+        v.wheelRigStatus = 'ready';
+      } else { v.wheelRigStatus = 'fallback'; v.wheelRigError = tpl.rigError; }
       if (v.corNova != null) pintar(v, v.corNova);   // pintado antes de o modelo chegar (entrou no meio da partida)
       v.modelStatus = 'ready';
     } catch (err) {

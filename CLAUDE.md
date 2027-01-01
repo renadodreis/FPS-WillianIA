@@ -945,6 +945,9 @@ servidor e bots ao mesmo tempo.
   primeiro carro chegar da rede e, para quem clica cedo, saíam no jogo; e duas filas de modelo no mesmo quadro somam (a do
   carro e a do caminhão, a cada 12 quadros: 154 a 286 ms juntas, hoje em quadros diferentes). O teste disso segura os
   modelos na rede até o jogo começar (`test/modelo-depois-do-clique`): sem isso o PC rápido os recebe ainda no menu.
+- **Modelo que chega com o jogo andando só troca o corpo provisório depois do programa pronto** (`estrear`, game.js):
+  posto na cena no quadro em que chegava, o programa era ligado no meio do desenho e o quadro esperava o driver. Modelo
+  novo que vem da rede passa por ele (`test/modelo-depois-do-clique` cobra 0 programa de modelo ligado no desenho).
 - **A física não anda no menu, e o 1º passo do jogo montava o que é fixo** (a ordem do broadphase e os prismas do relevo
   debaixo dos carros parados): `aquecerMundo` (js/fisicaleve.js) faz isso no menu, com resultado igual bit a bit
   (`test/fisica-leve`). Cache nova do cannon-es que só nasce no primeiro passo entra ali.
@@ -989,7 +992,8 @@ servidor e bots ao mesmo tempo.
   uuid). O caco bate nas caixas que seguram o CORPO pela grade (`paredesEmVolta`) mais as lajes do lugar:
   pela lista do lugar, a prateleira de fora engolia o caco. E só assenta no apoio de BAIXO: encostado de
   lado, girava para a parede e para o chão em quadros alternados e não dormia (+27 % de trabalho; seis
-  granadas na barbearia ainda rolavam 5 s depois).
+  granadas na barbearia ainda rolavam 5 s depois). O PISO é de cada caco (`medirPiso`), não do
+  golpe: com um plano só, 43 de 300 cacos do balcão paravam a 1 m do chão.
 - **Escondido ainda custa.** A varredura de matrizes (js/matrizes.js) visita todo
   nó da cena: reserva que passa a partida invisível leva `pularEscondido`, e nó
   vazio de GLB se poda (`podar`, js/scenery.js; o barril tinha 25). Eram 1 130

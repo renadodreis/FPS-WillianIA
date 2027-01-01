@@ -754,6 +754,12 @@ const prewarm = noSeed(() => createPrewarm({ renderer, scene, camera, alvo: () =
   palco: new THREE.Scene(), olhoDoEnsaio: new THREE.PerspectiveCamera(), alvoDaSombra: () => composer.readBuffer,
   novaProfundidade: () => noSeed(() => new THREE.MeshDepthMaterial()) }));
 let prewarmBusy = false, prewarmNextAt = 0;
+/* MODELO QUE CHEGA DA REDE COM O JOGO ANDANDO (o Visitante, os carros): posto na cena no quadro em que chegava, o programa
+   dele era ligado no meio do desenho, e o quadro esperava o driver. Aqui o driver compila em segundo plano, e quem chama só
+   troca o corpo provisório depois. No menu não espera: lá quem prepara é a fila. No headset também não: o `warm` compila
+   para a tela. O teto é para o contexto perdido, em que a resposta não vem */
+const ESTREIA_MS = 2000;
+const estrear = raiz => (state.started && !XR.presenting ? Promise.race([prewarm.warm(raiz), new Promise(f => setTimeout(f, ESTREIA_MS))]).catch(() => {}) : null);
 /* As contagens de luz que uma partida visita, além da base (0: sol em
    cascatas, fogueira, vulcão, granada e o clarão da arma — todas sempre na
    cena): +4 da nave (br-game.js, buildShip) e +2 com a cidade caída (as
@@ -3970,7 +3976,7 @@ function playerDamage(dmg, fromPos, cause) {
 
 const Volcano = createVolcano({ scene, VOLCANO, player, playerDamage, csmMat, platforms, heightAt });
 
-const Car = createCar({ damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
+const Car = createCar({ estrear, damp, rand, _v1, _v2, heightAt, SFX, FX, scene, world, csmMat, Structures, ui, state, keys, CITY, stampTrack: Grass.stampTrack, getMove: moveDoHeadset,
   surfaceAt, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), nivelDaAgua: WATER_LEVEL, avisar: (msg, ms) => centerMsg(msg, ms), groundAt });
 world.addEventListener('postStep', () => { for (const v of Car.vehicles) segurarNaBorda(v.chassisBody, CFG.WORLD_SIZE); });
 
@@ -4304,7 +4310,7 @@ for (const a of [...Enemies.list, ...Skeletons.list, ...Night.list]) if (a.corpo
 /* ================================================================
    BOSS 2 — O VISITANTE (alien na cratera do deserto) -> arma PLASMA
    ================================================================ */
-const Alien = createAlien({ rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe,
+const Alien = createAlien({ estrear, rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures, Chars, barra: BarraChefe,
   semente: window.__MP_init && window.__MP_init.worldSeed, VOLCANO, sitios: Structures.sites.filter(s => s.type !== 'mercado' && s.type !== 'refúgio'),
   explodir: (p, kind) => Grenades.explode(p, kind), explodirFx: p => Grenades.explodeFx(p), avisar: (msg, ms) => centerMsg(msg, ms) });
 /* O DISCO DO VISITANTE (js/navecaida.js) segura bala, foguete e corpo: entra na composição

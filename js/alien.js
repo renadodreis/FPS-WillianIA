@@ -7,7 +7,7 @@ import { sorteador } from './mente.js';
 
 export function createAlien(deps) {
   const { rand, TAU, _v1, _v2, heightAt, biomeAt, WATER_LEVEL, CITY, SFX, FX, scene, csmMat, addScore, addKillFeed, showBanner, state, player, playerDamage, Bosses, Pickups, MFlags, setTimeScale, Structures = null, Chars = null, barra = null,
-    semente = 0, VOLCANO = null, sitios = [], explodir = null, explodirFx = null, avisar = null } = deps;
+    semente = 0, VOLCANO = null, sitios = [], explodir = null, explodirFx = null, avisar = null, estrear = () => null } = deps;
   /* O LUGAR DA QUEDA sai de um sorteio PRÓPRIO da semente (js/navecaida.js): o servidor
      e os bots o reconstroem para o disco segurar bala e corpo. Este laço é o de antes e
      fica, sem uso: ele GASTA do Math.random seedado, e o que vem depois (inimigos, bichos)
@@ -89,8 +89,9 @@ export function createAlien(deps) {
      "Take 001" em loop — FSM/hitbox/dano continuam os mesmos */
   let mixer = null, hasModel = false, animT = 0, animLeve = false;
   if (Chars) Chars.character('/assets/models/Personagens/alien.optimized.glb', { height: 3.7 })
-    .then(mold => {
+    .then(async mold => {
       const inst = mold.build();
+      await estrear(inst.root);   // com o jogo andando, o corpo de antes fica até o programa deste estar pronto
       group.traverse(o => { if (o.isMesh) o.visible = false; }); // corpo procedural some
       group.add(inst.root);
       mixer = inst.mixer;
