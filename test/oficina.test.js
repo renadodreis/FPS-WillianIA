@@ -125,6 +125,11 @@ describe('No jogo', () => {
     const r = await h.play(async () => {
       const G = window.__game, MP = window.__MP, Q = window.QA, b = G.Oficina.box, out = [];
       await G.Car.ready; G.player.invulnUntil = 1e12;
+      /* a fila do aquecimento drena no jogo a partir de 8 s (game.js, `drenarNoSolo`): sem esperar que ela acabe, os
+         programas DELA, que saem por tempo, caíam na conta da pintura */
+      const fila = () => (G.prewarm.stats.runs ? G.prewarm.stats.queued : 1), fim = performance.now() + 40000;
+      while (G.state.gameTime < 8.5 || (fila() && performance.now() < fim)) { Q.tick(12); await new Promise(ok => setTimeout(ok, 0)); }
+      const sobrou = fila();
       const cores = v => { const o = []; v.bodyRoot.traverse(m => { if (m.isMesh && m.userData.importedCarModel) o.push(m.material.color.getHex()); }); return o.join(); };
       const nomes = G.Car.vehicles.map(v => v.cfg.name), casos = ['ESPORTIVO GT', 'BUGGY', 'CAMINHÃO MILITAR'].map(n => nomes.lastIndexOf(n));
       for (const i of casos) {
@@ -140,10 +145,11 @@ describe('No jogo', () => {
       }
       G.Oficina.recomecar();
       casos.forEach((i, k) => { out[k].voltou = cores(G.Car.vehicles[i]) === out[k].antes; });
+      out.forEach(o => { o.sobrou = sobrou; });
       return out;
     });
     assert.equal(r.length, 3);
-    for (const c of r) { assert.ok(c.inteiro, `${c.nome} não entrou`); assert.ok(c.mudou, `${c.nome}: mesma cor`); assert.ok(c.vizinho, `${c.nome}: pintou o vizinho`); assert.ok(c.voltou, `${c.nome}: a cor não voltou`); assert.ok(c.viu); assert.equal(c.programas, 0, `${c.nome}: compilou`); }
+    for (const c of r) { assert.ok(c.inteiro, `${c.nome} não entrou`); assert.ok(c.mudou, `${c.nome}: mesma cor`); assert.ok(c.vizinho, `${c.nome}: pintou o vizinho`); assert.ok(c.voltou, `${c.nome}: a cor não voltou`); assert.ok(c.viu); assert.equal(c.sobrou, 0, 'cenário: a fila do aquecimento não acabou'); assert.equal(c.programas, 0, `${c.nome}: compilou`); }
     assert.deepEqual(h.pageErrors, []);
   });
 });
