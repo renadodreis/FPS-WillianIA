@@ -248,7 +248,8 @@ if ( vEst.w > 0.5 ) {
   por('fragmentShader', '#include <emissivemap_fragment>', '\ntotalEmissiveRadiance *= 1.0 - estApaga;');
 }
 
-/* deps: { THREE, Car, Veiculos }. `update(olho)` a cada quadro: quem está estragado, e as luzes quebradas em `v.luzQuebrada` */
+/* deps: { THREE, Car, Veiculos }. `update(olho)` a cada quadro: quem está estragado, e as luzes quebradas em `v.luzQuebrada`.
+   `recomecar()` depois de a vida voltar */
 export function criarEstrago({ THREE, Car, Veiculos }) {
   const poe = (u, i, x, y, z, w) => Object.assign(U[u].value[i], { x, y, z, w });
   const _X = new THREE.Vector3(), _Y = new THREE.Vector3();
@@ -285,5 +286,8 @@ export function criarEstrago({ THREE, Car, Veiculos }) {
       poe('uEstR', i, rodas[0][0], rodas[2][0], rodas[0][1] + (cfg.comDrop || 0) + rr, rr);
     }
   }
-  return { update, get desenhados() { return vivos.slice(0, N).map(it => it.id); } };
+  /* o reinício da partida (JOGAR DE NOVO, VOLTAR AO MENU) devolve a vida, e o menu desenha o mundo sem o quadro do jogo chegar
+     aqui: os uniforms se refazem na hora, da vida que ficou */
+  const recomecar = () => update(null);
+  return { update, recomecar, get desenhados() { return vivos.slice(0, N).map(it => it.id); } };
 }

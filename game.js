@@ -6075,6 +6075,7 @@ function resetarPartida() {
     b.torque.set(0, 0, 0);
     Car.wake(v);
   }
+  Estrago.recomecar();   // a vida voltou: a lataria também, já no menu (o quadro dele não refaz o estrago)
   Heli.group.position.set(I.heli[0], I.heli[1], I.heli[2]);
 
   /* ---- relógio e clima: mesma devolução que o startGame faz ---- */
