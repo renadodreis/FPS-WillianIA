@@ -30,7 +30,7 @@ async function mapa(semente) {
   P.forEach((p, i) => guarda(pecas, i, p.min[0], p.max[0], p.min[2], p.max[2]));
   // parede de prédio, muralha e portão também tapam, e não estão nas listas de peças (volume de colisão de móvel não tapa: não é desenhado)
   m.paredes.forEach((w, i) => { if (/^(lote#\d+(\/térreo)?|nexus\/(casca|muro|pilar)|castelo\/(foundation|wall|gate|keep|front).*)$/.test(m.origens[i])) guarda(muros, w, w.x0, w.x1, w.z0, w.z1); });
-  const tapado = (q, menos = -1) => q[1] < chao(q[0], q[2]) || (pecas.get(chave(q[0], q[2])) || []).some(i => i !== menos && dentro(q, P[i].min, P[i].max))
+  const tapado = (q, menos = -1, semVidro = false) => q[1] < chao(q[0], q[2]) || (pecas.get(chave(q[0], q[2])) || []).some(i => i !== menos && !(semVidro && P[i].quebra && P[i].quebra.tipo === 'vidro') && dentro(q, P[i].min, P[i].max))
     || (muros.get(chave(q[0], q[2])) || []).some(w => dentro(q, [w.x0, w.y0, w.z0], [w.x1, w.y1, w.z1]));
   return { P, pecas, tapado, chao };
 }
@@ -58,16 +58,19 @@ test('nenhuma peça do mapa divide a face com outra de cor diferente', async () 
   assert.strictEqual(achados.length, 0, `${achados.length} pares piscam:\n${achados.slice(0, 12).join('\n')}`);
 });
 
+/* o que está atrás do vidro da geladeira (`atras`) só aparece quando ele quebra (js/quebraveis.js): mede-se sem o vidro */
 test('quadro, espelho e cartaz aparecem: nenhum fica dentro da parede', async () => {
-  const achados = []; let chapas = 0;
+  const achados = []; let chapas = 0, atras = 0;
   for (const semente of SEMENTES) {
-    const M = await mapa(semente);
-    M.P.forEach((p, i) => {
+    const T = await mapa(semente), semVidro = { ...T, tapado: (q, menos) => T.tapado(q, menos, true) };
+    T.P.forEach((p, i) => {
+      const M = p.atras ? semVidro : T; if (p.atras) atras++;
       const fina = p.w <= 0.06 ? 0 : p.d <= 0.06 ? 2 : -1, medida = [p.w, p.h, p.d]; if (fina < 0 || Math.min(...medida.filter((_, q) => q !== fina)) < 0.3) return; chapas++;
       const some = [0, 1, 2].every(e => { const eixos = [0, 1, 2].filter(q => q !== e), m0 = eixos.map(q => p.min[q]), tam = eixos.map(q => medida[q]); return ['min', 'max'].every(lado => aVista(M, e, lado, p[lado][e], m0, tam, 0.001, i, [0.02, 0.26, 0.5, 0.74, 0.98]) === 0); });
       if (some) achados.push(ondeFica(semente, p));   // nem de lado: junta de muro e porta de armário são embutidas, mas a beirada aparece
     });
   }
+  assert.ok(atras > 200, `só ${atras} peças atrás de vidro: a marca se perdeu`);
   assert.ok(chapas > 800, `só ${chapas} chapas medidas`);
   assert.strictEqual(achados.length, 0, `${achados.length} chapas que ninguém vê:\n${achados.slice(0, 12).join('\n')}`);
 });
