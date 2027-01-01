@@ -22,7 +22,7 @@ const VIVOS = 3;
 /* ALCANCE: o farol baixo de verdade deixa ver de 40 a 60 m. ABRE: quanto o facho alarga por metro.
    LONGE_M: carro aceso além disso não ilumina chão que se veja; SOME_M antes dele o facho vai apagando (de uma vez, o
    asfalto acendia a 180 m). LEQUE: rad entre as 4 direções medidas. RENTE: m de cada lado da reta que a parede tem de cobrir */
-export const FACHO = Object.freeze({ VIVOS, ALCANCE: 55, CHEIO_ATE: 10, LARGO: 1.2, ABRE: 0.2, FORCA: 2.4, LONGE_M: 180, SOME_M: 60, LEQUE: 0.18, RENTE: 0.7 });
+export const FACHO = Object.freeze({ VIVOS, ALCANCE: 55, CHEIO_ATE: 10, LARGO: 1.2, ABRE: 0.2, FORCA: 2.4, LONGE_M: 180, SOME_M: 60, LEQUE: 0.18, RENTE: 0.7, FICA_M: 3 });
 /* cada um: onde está (x, z) e para onde aponta (x, z), com o comprimento valendo a força; e até onde vai (m) em cada direção */
 const vec4 = (v = 0) => ({ x: v, y: v, z: v, w: v, toArray(a, o) { a[o] = this.x; a[o + 1] = this.y; a[o + 2] = this.z; a[o + 3] = this.w; } });
 const LIVRE = FACHO.ALCANCE + 2;
@@ -60,12 +60,16 @@ function medirAte(ate, bate, x, y, z, fx, fz) {
 }
 
 /* o quadro: `carros` (js/car.js) com `aceso` já decidido, `eu` primeiro, e os outros pela distância até o olho */
-const _perto = [], meia = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const _perto = [], _acesos = new Set(), meia = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 export function apontarFachos(carros, eu, noite, olho, bate = null) {
   _perto.length = 0;
   const longe = v => (v === eu || !olho ? 0 : Math.hypot(v.group.position.x - olho.x, v.group.position.z - olho.z));
   for (const v of carros) if (v.aceso && !v.destruido && longe(v) < FACHO.LONGE_M) _perto.push(v);
-  if (_perto.length > 1) _perto.sort((a, b) => longe(a) - longe(b));
+  /* quem já tem facho só o perde para quem está FICA_M mais perto: dois carros lado a lado, com a posição tremendo da
+     rede, trocavam o último facho entre si quase 30 vezes por segundo */
+  const peso = v => (v === eu ? -Infinity : longe(v)) - (_acesos.has(v) ? FACHO.FICA_M : 0);
+  if (_perto.length > 1) _perto.sort((a, b) => peso(a) - peso(b));
+  _acesos.clear(); for (let i = 0; i < Math.min(FACHO.VIVOS, _perto.length); i++) _acesos.add(_perto[i]);
   const ates = UNIFORMS_DO_FACHO.uFachoAte.value;
   UNIFORMS_DO_FACHO.uFacho.value.forEach((u, i) => {
     const v = _perto[i], ate = ates[i];
