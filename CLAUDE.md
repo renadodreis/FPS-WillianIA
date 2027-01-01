@@ -589,6 +589,8 @@ escrita pelo validador — quem constrói não edita).
   entre o que os pontos pagam. Quem serve no balcão é `atende: 'loja'` ou `'lanche'` (js/civis.js). Candidato novo do USAR pede vaga em `cands`, hoje 10.
 - **O carro suja e o lava-rápido limpa** (`js/barro.js`): sem malha nem textura; os uniforms dizem onde estão os carros sujos, e entram no material
   deles e no do lote do headset pela MESMA função (`doCarro`, js/luzassada.js). Só a casca pega barro, nunca o painel (`test/barro`).
+  Online o barro é de quem dirige: vai DENTRO do `state` dele (0..100 e a cor), o servidor repassa só o de quem ele sabe que
+  dirige e o guarda para o `init`. Os outros viam limpo o carro com 63 % de barro (`test/barro-online`).
 - **Chão novo por cima do relevo diz ao pneu o que é** (`Car.pisos.ligar`): o pátio das paradas era asfalto na tela e grama para a física, e o
   chão batido (beira da pista, casas, celeiro, bases) também. O teste compara o piso com a COR pintada no relevo (`test/barro`).
 - **Evento para quem dirige nasce à FRENTE** (`aFrente`, js/eventos.js): 10 de 18 comboios nasciam para trás, avisavam e

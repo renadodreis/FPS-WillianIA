@@ -1197,7 +1197,15 @@ function montarVeiculos(frota) {
 const veiculoPorId = v => (typeof v === 'number' || typeof v === 'string') && match.veiculos
   ? match.veiculos.get(String(v)) || null : null;
 const resumoDoVeiculo = veh => ({ v: veh.id, tipo: veh.tipo, vida: Math.round(veh.vida), vidaMax: veh.vidaMax,
-  estado: veh.estado, tinta: veh.tinta, pos: [veh.x, veh.y, veh.z], ry: veh.yaw });
+  estado: veh.estado, tinta: veh.tinta, pos: [veh.x, veh.y, veh.z], ry: veh.yaw,
+  ...(veh.barro ? { barro: veh.barro, barroCor: veh.barroCor } : {}) });
+/* O BARRO do carro (js/barro.js), que só o motorista conta: 0..100 e a cor. É desenho, não regra; vai dentro do
+   `state` e do `playerUpdate` de quem dirige, e o servidor só o limita e o guarda para quem entra no meio */
+function barroDoPacote(d) {
+  const b = Math.round(+d.barro);
+  if (!Number.isFinite(b) || !Number.isInteger(d.barroCor) || d.barroCor < 0 || d.barroCor > 0xffffff) return null;
+  return [Math.max(0, Math.min(100, b)), d.barroCor];
+}
 /* quem está DENTRO: o motorista arbitrado, ou o piloto do helicóptero */
 function ocupanteDe(veh) {
   if (!veh) return null;
@@ -1405,6 +1413,8 @@ function poseDoOcupante(socketId, p, d) {
       // velocidade de quem dirige (o carro solto só rola se saiu rodando)
       if (dtv > 0.03 && dtv < 1) veh.vel = Math.hypot(p.pos[0] - veh.x, p.pos[2] - veh.z) / dtv;
       veh.x = p.pos[0]; veh.y = p.pos[1]; veh.z = p.pos[2]; veh.yaw = +d.rotY || 0; veh.poseT = agora;
+      const sujo = barroDoPacote(d);
+      if (sujo) [veh.barro, veh.barroCor] = sujo;
       const n = veh.parado;   // desde quando ele está parado aqui (abastecer)
       if (!n || Math.hypot(veh.x - n.x, veh.z - n.z) > VV.TANQUE.FOLGA_M) veh.parado = { x: veh.x, z: veh.z, t: agora };
     }
@@ -1860,6 +1870,7 @@ io.on('connection', socket => {
     const carDecl = Number.isInteger(d.car) ? d.car : -1;
     const noCarro = carDecl >= 0 && (!posseArbitrada() || match.carOwners[carDecl] === socket.id) ? carDecl : -1;
     const noHeli = !!d.heli && (!posseArbitrada() || match.heliOwner === socket.id);
+    const sujo = noCarro >= 0 ? barroDoPacote(d) : null;
     socket.volatile.broadcast.emit('playerUpdate', {
       ...(soltoAceito ? { solto: soltoAceito } : {}),
       id: socket.id, pos: p.pos, rotY: +d.rotY || 0,
@@ -1871,6 +1882,7 @@ io.on('connection', socket => {
       nick: p.nick, colors: p.colors, bot: !!p.bot, heldWeapon: p.heldWeapon,
       crouch: p.crouch,
       buz: noCarro >= 0 && d.buz ? 1 : undefined,   // buzina: só de quem o servidor sabe que dirige
+      ...(sujo ? { barro: sujo[0], barroCor: sujo[1] } : {}),   // e o barro do carro dele
       /* relógio do REMETENTE (performance.now dele): os outros desenham o
          boneco entre os pacotes pelo espaçamento de ENVIO, não de chegada
          (js/interp-rede.js). Só serve para desenho — nada aqui confia nele. */

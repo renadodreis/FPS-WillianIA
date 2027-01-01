@@ -447,6 +447,13 @@
     socket.on('vehicleExploded', d => { if (d) VEI.explodir(d.v, Array.isArray(d.pos) ? d.pos : null); });
     // entrou no meio: o estado de todos, com a idade do `init` (o boot do mundo passou desde que ele chegou)
     if (Array.isArray(INIT.veiculos)) VEI.aplicarLista(INIT.veiculos, INIT.chegouEm > 0 ? (performance.now() - INIT.chegouEm) / 1000 : 0);
+    /* o BARRO do carro dos outros (js/barro.js): o motorista manda 0..100 e a cor no `state`, o servidor repassa e guarda */
+    function sujar(v, d) {
+      if (!v || v.destruido || (G.state.driving && v === G.Car.atual) || !Number.isFinite(d.barro) || !Number.isInteger(d.barroCor)) return;
+      v.barro = Math.min(1, Math.max(0, d.barro / 100));
+      if (v.barroCor) v.barroCor.setHex(d.barroCor); else v.barroCor = new THREE.Color(d.barroCor);
+    }
+    if (Array.isArray(INIT.veiculos)) for (const e of INIT.veiculos) if (e && e.barro) sujar(G.Car.vehicles[e.v], e);
 
     /* =============== balística (projéteis com queda) =============== */
     const bullets = [];
@@ -1709,6 +1716,7 @@
       // só índice INTEIRO dentro da frota (NaN/Infinity/lixo viram "a pé")
       rp.car = Number.isInteger(d.car) && d.car >= 0 && d.car < G.Car.vehicles.length ? d.car : -1;
       rp.buzAte = d.buz && rp.car >= 0 ? performance.now() + 250 : 0;
+      if (rp.car >= 0) sujar(G.Car.vehicles[rp.car], d);
       rp.heli = !!d.heli;
       rp.bot = !!d.bot;
       // agachado (0..1), já limitado pelo servidor; lixo ou ausência = em pé
@@ -2095,6 +2103,8 @@
       if (largar >= 0) st.largar = largar;
       if (soltoDoTique) st.solto = soltoDoTique;
       if (car >= 0 && G.Buzina.tocando) st.buz = 1;
+      // o barro do carro (js/barro.js): só quem dirige o conta, e os outros o viam limpo
+      if (car >= 0 && G.Car.atual.barro !== undefined && G.Car.atual.barroCor) { st.barro = Math.round(G.Car.atual.barro * 100); st.barroCor = G.Car.atual.barroCor.getHex(); }
       // na nave o servidor valida e reconstrói TUDO pela posição local
       if (S.phase === 'SHIP' && shipLocalPos)
         st.shipLocal = [shipLocalPos.x, shipLocalPos.y, shipLocalPos.z];
