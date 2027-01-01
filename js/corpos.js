@@ -164,7 +164,7 @@ function criarIndividuo(especie, group, semente) {
     especie, group, md, ossos: Array.from({ length: N_OSSOS }, () => new THREE.Matrix4()),
     classe: 0, tinta: new THREE.Color(1, 1, 1), chao: null, pele: 0, cabelo: 0,
     /* o que o módulo do bicho escreve */
-    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false, senta: 0, agacha: 0, fala: 0, acena: 0, idade: 0, assento: 0.7, recua: 0 },
+    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false, senta: 0, agacha: 0, fala: 0, acena: 0, idade: 0, assento: 0.7, recua: 0, rende: 0 },
     // o que o corpo fez
     dor: novaDor(), acaso: semente * 0.618 % 1, tombo: TOMBO.peito, parado: false, ax: 0, ay: 0, az: 0,
     px: NaN, pz: NaN, py: 0, vx: 0, vz: 0, w: 0, pe: [novoPe(), novoPe()], fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
@@ -449,16 +449,17 @@ function abaixar(c, sen, aga, inc) {
 }
 const POSES = {
   /* CIVIL: braço contrário à perna. `mira` = susto (mãos na cabeça, tronco encolhido); `agacha`, escondido;
-     `senta`, no banco; `fala`, a mão direita que conversa; `acena`, ela no alto; `idade`, a coluna curva e o braço que quase não balança.
-     A BENGALA mora no osso da arma: na mão, em pé, do comprimento que falta até o chão */
+     `senta`, no banco; `fala`, a mão direita que conversa; `acena`, ela no alto; `idade`, a coluna curva e o braço que quase não balança;
+     `rende`, as duas mãos ao alto. A BENGALA mora no osso da arma: na mão, em pé, do comprimento que falta até o chão.
+     ARMADO (o motorista que desce para brigar, js/confronto.js): aí `mira` é o revólver à frente, nas duas mãos, subindo com `alto` */
   civil(c) {
-    const { ossos, md, pose: P } = c, corre = suave((c.vel - 2.2) / 1.6), m = c.mira, s = Math.sin(c.fase) * c.amp, resp = Math.sin(c.t * 1.5) * 0.01;
+    const { ossos, md, pose: P } = c, corre = suave((c.vel - 2.2) / 1.6), armado = (c.classe & CIVIL.ARMADO) !== 0, mi = armado ? c.mira : 0, m = armado ? 0 : c.mira, s = Math.sin(c.fase) * c.amp, resp = Math.sin(c.t * 1.5) * 0.01;
     const sen = P.senta, aga = P.agacha, id = P.idade, baixo = Math.max(sen, aga), bengala = (c.classe & CIVIL.BENGALA) !== 0;
     const inc = 0.03 + 0.2 * corre + 0.22 * m + 0.14 * id + 0.32 * aga - 0.04 * sen;
     pernas(c, inc, 0.02 + 0.1 * m);
     if (baixo > 0.001) abaixar(c, sen, aga, inc);
     junta(ossos[O.torso], ossos[O.pelve], 0, 0, 0, inc * 0.8 + resp + 0.25 * aga, c._giro * 1.9 * (1 - baixo), 0);
-    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco, 0.01, -inc * 0.7 + 0.35 * m - 0.12 * id - 0.2 * aga, P.cabeca * (1 - m) - c._giro, 0);
+    junta(ossos[O.cabeca], ossos[O.torso], 0, md.pescoco, 0.01, -inc * 0.7 + 0.35 * m - 0.12 * id - 0.2 * aga - P.alto * mi * 0.6, P.cabeca * (1 - m) * (1 - mi) - c._giro, 0);
     const balanco = (0.42 + 0.35 * corre) * (1 - 0.6 * id) * (1 - baixo), g = Math.sin(c.t * 2.3 + c.acaso * 6), h = Math.sin(c.t * 3.4 + c.acaso * 3);
     for (const [l, b] of [[1, O.bracoE], [-1, O.bracoD]]) {
       let bx = -l * balanco * s, ax = -0.18 - 1.25 * corre, bz = 0.09;
@@ -467,6 +468,8 @@ const POSES = {
       else if (l < 0 && P.fala > 0) { bx = mistura(bx, -0.38 + 0.12 * g, P.fala); ax = mistura(ax, -1.35 + 0.3 * h, P.fala); bz = mistura(bz, 0.22, P.fala); }
       if (l < 0 && P.acena > 0) { bx = mistura(bx, -2.75, P.acena); ax = mistura(ax, -0.35, P.acena); bz = mistura(bz, 0.18 + 0.3 * Math.sin(c.t * 7), P.acena); }   // braço no alto, de um lado ao outro
       bx = mistura(bx, -2.35, m); ax = mistura(ax, -2.0, m); bz = mistura(bz, 0.42, m);
+      if (P.rende > 0) { bx = mistura(bx, -2.9, P.rende); ax = mistura(ax, -0.75, P.rende); bz = mistura(bz, 0.36, P.rende); }
+      if (mi > 0) { bx = mistura(bx, (l < 0 ? -1.52 : -1.38) - P.alto, mi); ax = mistura(ax, l < 0 ? -0.06 : -0.5, mi); bz = mistura(bz, l < 0 ? -0.1 : -0.42, mi); }
       junta(ossos[b], ossos[O.torso], l * md.ombroX, md.ombroY, 0, bx, 0, l * bz);
       junta(ossos[b + 1], ossos[b], 0, -md.braco, 0, ax, 0, -l * 0.55 * m);
     }

@@ -22,8 +22,9 @@ export const O = Object.freeze(Object.fromEntries(OSSOS.map((k, i) => [k, i])));
    e BLINDAGEM, o colete dele, que cai quando quebra (js/chefe.js) */
 export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16, CHEFE: 32, BLINDAGEM: 64 });
 /* o que o CIVIL veste (js/civis.js). Bits próprios, mas nunca 2, 8, 32 nem 64: com eles o trecho do
-   índice (EXECUTIVO, CHEFE) e o clarão do tiro (FOGO) leriam a roupa como a do soldado */
-export const CIVIL = Object.freeze({ CALCA: 1, BERMUDA: 4, SAIA: 16, BONE: 128, LONGO: 256, MOCHILA: 512, AVENTAL: 1024, OBRA: 2048, BENGALA: 4096, CURTO: 8192 });
+   índice (EXECUTIVO, CHEFE) e o clarão do tiro (FOGO) leriam a roupa como a do soldado. ARMADO é o
+   revólver do motorista que desce para brigar (js/confronto.js): só ele o tem, e a pose mira com ele */
+export const CIVIL = Object.freeze({ CALCA: 1, BERMUDA: 4, SAIA: 16, BONE: 128, LONGO: 256, MOCHILA: 512, AVENTAL: 1024, OBRA: 2048, BENGALA: 4096, CURTO: 8192, ARMADO: 16384 });
 
 /* medidas do rig por espécie, em metros antes da escala do grupo.
    quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril.
@@ -369,6 +370,13 @@ function civil({ tubo, bloco }) {
   /* a bengala mora no osso da arma, que o civil não usa: a pose a põe na mão, em pé, do comprimento até o chão */
   bloco('arma', madeira, 0.026, 1, 0.026, { y: -0.5, chanfro: 0.008, classe: K.BENGALA });
   bloco('arma', madeira, 0.028, 0.028, 0.11, { y: -0.01, z: 0.035, chanfro: 0.008, classe: K.BENGALA });
+  /* o revólver, no mesmo osso (o antebraço direito): o cano segue o braço (-Y) e o cabo fica na mão. Com o braço
+     esticado à frente, +Z do antebraço é para cima. O clarão só acende no quadro do tiro (FOGO) */
+  const aco = { cor: 0x23262b, rug: 0.42, metal: 0.6 }, cabo = { cor: 0x3a2a1e, rug: 0.75 };
+  bloco('arma', aco, 0.03, 0.2, 0.036, { y: -0.36, z: 0.066, chanfro: 0.008, classe: K.ARMADO });
+  tubo('arma', aco, [[0, 0.03, 0.03], [0.07, 0.03, 0.03]], { y: -0.33, z: 0.045, lados: 7, classe: K.ARMADO });
+  bloco('arma', cabo, 0.028, 0.04, 0.1, { y: -0.29, z: 0.0, rx: 0.2, chanfro: 0.01, classe: K.ARMADO });
+  tubo('arma', { cor: 0xffe2a8, brilho: 0xffb545, forca: 6 }, [[0, 0, 0], [0.07, 0.055, 0.055], [0.24, 0, 0]], { y: -0.46, z: 0.066, rx: Math.PI, lados: 6, classe: CLASSE.FOGO });
   tubo('cabeca', pele, [[-0.07, 0.062, 0.066, 0, -0.012, 0.8], [0.08, 0.056, 0.06]], { lados: 8, aberto: true });
   /* rosto: queixo, maçãs, nariz, boca, orelhas, olhos e sobrancelha */
   tubo('cabeca', pele, [[0.03, 0.052, 0.062, 0, 0.034, 0.8], [0.07, 0.084, 0.1, 0, 0.022], [0.15, 0.104, 0.124, 0, 0.01], [0.23, 0.108, 0.128], [0.3, 0.088, 0.106, 0, -0.004], [0.335, 0, 0]], { lados: 12, quina: 2.1 });
