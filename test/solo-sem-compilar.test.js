@@ -74,9 +74,10 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     assert.equal(r.logo.pronto, false, 'cenário: o aquecimento já tinha acabado no clique (o caso não exercita a espera)');
     /* o que para o quadro é o programa ligado DENTRO do desenho (o do Visitante, chegando da rede: 2 programas, um quadro de
        60 ms em 5 de 5 entradas). O do modelo que chega agora sai em segundo plano (`estrear`, game.js), 8 ms por carro, e
-       só a conta total o via. A fila do menu caindo inteira no jogo são 16 a 32, e passa dos dois tetos */
+       só a conta total o via. A fila do menu caindo inteira no jogo são 16 a 32, e passa dos dois tetos.
+       O total, com a máquina cheia e TODOS os modelos chegando depois do clique: 12 medidos (carros 7, Visitante 2, corpo, morro) */
     assert.ok(r.noDesenho <= 1, `${r.noDesenho} programas ligados no meio do desenho nos 7 s de jogo (${r.antes} antes de entrar)`);
-    assert.ok(r.depois <= 9, `${r.depois} programas ligados nos 7 s de jogo (${r.antes} antes de entrar)`);
+    assert.ok(r.depois <= 14, `${r.depois} programas ligados nos 7 s de jogo (${r.antes} antes de entrar)`);
     assert.equal(r.logo.texto, '⏳ ENTRANDO NO JOGO...', 'o botão não disse que ouviu o clique');
     assert.ok(r.espera <= 1600, `o jogo levou ${r.espera} ms para entrar`);
     assert.ok(r.lock.length && r.lock.every(x => x[1]), `o mouse foi pedido sem o gesto: ${JSON.stringify(r.lock)}`);
