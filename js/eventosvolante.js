@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { PISTA } from './estrada.js';
 import { TRANSITO } from './transito.js';
+import { CAMINHAO, MEDIDAS_DO_CAMINHAO } from './frentedocaminhao.js';
 
 export const VOLANTE = Object.freeze(['bloqueio', 'fuga']);
 export const BLOQUEIO = Object.freeze({
@@ -54,7 +55,7 @@ export function querNaFuga(vao, vJogador) {
 }
 
 export function criarEventosDoVolante(T) {
-  const { cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, linhaDeVista, porSoldado, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
+  const { cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, linhaDeVista, porSoldado, pousar, tracarEm, porNaRota, traseira, premiar, adiante, bater, addScore, naPista, volante, alcanca, alturaNaPista,
     quieto, estorvo } = T;
   const A = cena.carros[0], B = cena.carros[cena.carros.length - 1], M = cena.barreira;   // o do estrado cheio é o último
   const _f = new THREE.Vector3(), _u = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -138,7 +139,7 @@ export function criarEventosDoVolante(T) {
     iniciar() {
       const eu = saida();
       if (!eu) return null;
-      const n = Math.ceil(FUGA.METROS / PASSO) + 1, ev = novo('fuga', player.pos.x, player.pos.z, { rota: new Float32Array(n * 7), n, feito: 0, s0: eu.s, dir: eu.dir, u: 0, v: FUGA.ESPERA, eu: 0, vEu: 0, colado: 0, cargas: 0, aPe: 0 });
+      const n = Math.ceil(FUGA.METROS / PASSO) + 1, ev = novo('fuga', player.pos.x, player.pos.z, { rota: new Float32Array(n * 7), n, feito: 0, s0: eu.s, dir: eu.dir, u: 0, v: FUGA.ESPERA, eu: 0, vEu: 0, colado: 0, cargas: 0, aPe: 0, lado: 0, desvio: null });
       mudar(ev, 'saindo');
       return ev;
     },
@@ -189,16 +190,47 @@ export function criarEventosDoVolante(T) {
         quer = vao > 0 ? Math.min(FUGA.MAX, Math.max(quer, ev.vEu + 9, 20)) : FUGA.ESPERA;
         if (some(B.position.x, B.position.y, B.position.z, 1.6, 150)) { B.on = false; ev.fim = ev.ganhou ? 'ganhou' : 'ignorado'; return; }
       }
-      if (vao < 0 && naFrente(B)) quer = 0;                    // ultrapassado: não bate em ninguém
-      ev.v += Math.max(-4 * dt, Math.min(FUGA.ACELERA * dt, quer - ev.v));
+      quer = naFrente(ev, quer, dt);
+      ev.v += Math.max(-(ev.freia ? CAMINHAO.FREIO : 4) * dt, Math.min(FUGA.ACELERA * dt, quer - ev.v));
       ev.u += ev.v * dt; B.giro += ev.v * dt / 0.46;
       /* parado na pista (ultrapassado, ou no fim da rota): o pisca-alerta, como o do trânsito (js/eventosdesenho.js o desenha) */
       B.parado = ev.v < TRANSITO.ALERTA_MS ? B.parado + dt : 0; B.alerta = B.parado > TRANSITO.ALERTA_S;
       if (ev.u >= Math.min(ev.feito, ev.n) * PASSO - 4) { ev.u = Math.min(ev.feito, ev.n) * PASSO - 4; ev.v = 0; ev.fim = ev.ganhou ? 'ganhou' : 'ignorado'; }
-      porNaRota(B, ev.rota, ev.u); ev.x = B.position.x; ev.z = B.position.z;
+      porNaRota(B, ev.rota, ev.u, ev.lado); ev.x = B.position.x; ev.z = B.position.z;
       if ((ev.som = (ev.som || 0) - dt) <= 0 && ev.v > 1 && SFX.motorLonge) { ev.som = 0.45; SFX.motorLonge(B.position); }
     },
   };
+  /* O QUE ESTÁ NA FAIXA DO CAMINHÃO EM FUGA (js/frentedocaminhao.js). Fuga que para em qualquer coisa não é fuga: carro
+     parado ou largado na faixa ele contorna pela outra, se ela está livre até depois dele (quem vem de frente conta o que anda
+     enquanto isso); sem ela, freia. O jogador que o fecha faz parar (e acende o pisca-alerta); o que vem de frente faz encostar
+     e parar. Só freia o que o desvio não tira da frente a tempo, e a batida que sobra é dos dois lados (`bater`) */
+  const { FRENTE, TRAS } = MEDIDAS_DO_CAMINHAO, _volta = {}, _outra = {};
+  function naFrente(ev, quer, dt) {
+    const v = ev.v, R = ev.rota;
+    if (ev.desvio && ev.u - TRAS > ev.desvio.ate && !adiante(R, ev.u, 0, v, FRENTE + 8 + v, _volta)) ev.desvio = null;
+    let alvo = ev.desvio ? CAMINHAO.OUTRA : 0;
+    const d = adiante(R, ev.u, ev.lado, v);
+    ev.freia = false;
+    if (d) {
+      const meu = d.quem !== 'carro';
+      if (!meu && !ev.desvio && d.vo < 2 && outraLivre(ev, v, d)) { ev.desvio = { ate: ev.u + FRENTE + d.m + 2 * d.L + 3 }; alvo = CAMINHAO.OUTRA; }
+      else if (d.quem === 'jogador' && d.vo < -2) alvo = CAMINHAO.ENCOSTA;
+      /* indo para o alvo, ele sai da frente a tempo? Senão, freia pelo que falta */
+      const sep = MEDIDAS_DO_CAMINHAO.MEIA + d.deLado + CAMINHAO.MARGEM, anda = sep - Math.abs(d.w - ev.lado);
+      const aTempo = Math.abs(d.w - alvo) >= sep && (v - d.vo) * (anda / CAMINHAO.LADO_MS) < d.m - 1;
+      if (!aTempo) { quer = Math.min(quer, Math.max(0, d.lim)); ev.freia = d.lim < v; }   // −1: encostado
+      ev.v = bater(ev.v, d);
+    }
+    ev.lado += Math.max(-CAMINHAO.LADO_MS * dt, Math.min(CAMINHAO.LADO_MS * dt, alvo - ev.lado));
+    return quer;
+  }
+  /* a outra faixa livre de um caminhão e meio atrás da traseira (quem está ao lado ou vem ultrapassando) até depois dele,
+     com quem vem de frente andando enquanto ele passa */
+  const ATRAS = 2 * (FRENTE + TRAS) + 6;
+  function outraLivre(ev, v, d) {
+    const de = Math.max(0, ev.u - ATRAS + FRENTE), janela = d.m + 2 * d.L + ATRAS + 10, o = adiante(ev.rota, de, CAMINHAO.OUTRA, v, janela + 90, _outra);
+    return !o || o.m > janela + Math.max(0, -o.vo) * (janela / Math.max(v, 4));
+  }
   /* onde `p` está ao longo da rota: anda do ponto anterior para o vizinho mais perto */
   function naRota(ev, p, u) {
     const R = ev.rota, d = i => (R[i * 7] - p.x) ** 2 + (R[i * 7 + 2] - p.z) ** 2, fim = ev.feito - 2;

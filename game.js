@@ -6518,7 +6518,8 @@ noSeed(() => {
       || (Structures.city.getState() === 'intact' && Eventos.diretor.relogio > 45 && Eventos.diretor.relogio < 104),
     emLuta: () => !Morro.dominado && (!!placarDoMorro || Morro.alarme.ligado || Chefe.acordado()),
     /* os da pista (js/eventosvolante.js): calados com a patrulha atrás ou no morro; e longe de civil e robô */
-    procurado: () => Procurado.nivel > 0, emMissao: () => !!Missions.noMorro, gente: () => Civis.list.concat(Patrulha.robos) });
+    procurado: () => Procurado.nivel > 0, emMissao: () => !!Missions.noMorro, gente: () => Civis.list.concat(Patrulha.robos),
+    ferirJogador: dano => playerDamage(dano, null, { type: 'caminhao' }), meuCarro: () => (state.driving ? Car.atual : null) });   // o caminhão de evento que não parou a tempo (js/frentedocaminhao.js)
   EventosVista = criarDesenhoDosEventos({ scene, csmMat, cena: Eventos.cena, vista: olhoMundo,
     modelo: () => Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR' && v.modelStatus === 'ready') });
   prewarm.schedule(EventosVista.raiz); prewarm.schedule(EventosVista.malhas[1]); prewarm.schedule(Car.lanternas);

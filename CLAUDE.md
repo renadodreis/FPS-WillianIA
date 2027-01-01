@@ -619,6 +619,12 @@ escrita pelo validador — quem constrói não edita).
 - **`Car.vehicles` não tem os caminhões dos eventos**: são corpos da frota
   (`Eventos.cena.carros`, velocidade em `c.item.corpo`). Quem reage a carro lê os
   dois: o comboio passava por dentro do cervo parado na faixa.
+- **O caminhão de evento vê pela ROTA e bate dos dois lados** (`js/frentedocaminhao.js`): o corpo dele no cannon é
+  cinemático, empurra como massa infinita e ele não sentia nada. Olhava 13 m em linha reta (a fuga, só depois de
+  ultrapassada): a 25 m/s entrava 1,35 m no carro parado, e o largado saía a 17–47 m/s. Alcance = reação + v²/2a + o
+  que quem vem de frente anda; a fuga contorna o largado pela outra faixa (livre desde ao lado dele), para diante do
+  jogador; na batida perde o que o outro ganhou (razão das massas), e a pé é atropelamento. O `lim` −1 é "encostado":
+  velocidade pedida nunca abaixo de 0 (ele dava ré). Mede-se a LATARIA, não centro a centro (`test/caminhao-na-faixa`).
 - **Canhão e atrações saem da SEMENTE** (`planejarAtracoes` em
   `js/maptoys-core.js`, via `construirObstaculos().atracoes`): antes cada
   módulo lia `Structures.sites` AO VIVO, que ganha o mercado e o refúgio

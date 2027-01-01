@@ -85,7 +85,7 @@ function criarFaixa({ pintar, apagar, aoMostrar, agora, marcar, desmarcar }) {
    `lado` é o do `ladoDe` de js/eventos.js; `alto`, quantos metros acima de mim ele estava.
    ================================================================ */
 const DE_ONDE = { 'à frente': 'de frente', 'atrás': 'pelas costas', 'à direita': 'pela direita', 'à esquerda': 'pela esquerda' };
-const QUEM = { boss: 'O Colosso', alien: 'O Visitante', ghost: 'Um fantasma', zombie: 'Um zumbi', skeleton: 'Um esqueleto', animal: 'Um bicho', enemy: 'Um tiro' };
+const QUEM = { boss: 'O Colosso', alien: 'O Visitante', ghost: 'Um fantasma', zombie: 'Um zumbi', skeleton: 'Um esqueleto', animal: 'Um bicho', enemy: 'Um tiro', caminhao: 'Um caminhão' };
 export function comoMorri({ causa, nome = '', dist = 0, alto = 0, lado = '', faltam = 0 }) {
   const quem = nome.replace(/-\d+$/, '') || QUEM[causa], doAlto = lado !== 'atrás' && alto > Math.max(3.5, dist * 0.25);
   const golpe = quem ? (dist < 3 ? `${quem} te pegou ${DE_ONDE[lado] || 'de perto'}` : `${quem} te acertou ${doAlto ? 'do alto' : DE_ONDE[lado]}, a ${Math.round(dist)} m`)

@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { sorteador, diretorDe } from './mente.js';
 import { corpoEmSolido, linhaLivre } from './aihelpers.js';
 import { criarEventosDoVolante, VOLANTE, BLOQUEIO } from './eventosvolante.js';
+import { naFaixa, candidatoDoCarro, candidatoDeGente, bater, alcance } from './frentedocaminhao.js';
 
 export const RITMO_EVENTO = Object.freeze({
   PRIMEIRO_S: [28, 42],    // do começo da partida ao primeiro
@@ -152,7 +153,9 @@ export function criarEventos(deps) {
     procurado = () => false, emMissao = () => false, gente = () => [],
     explodir = null, rastro = null,                     // o avião abatido: o estouro no chão e a fumaça da queda
     naPista = (x, z, tipo, q) => Pickups.spawn({ x, y: heightAt(x, z), z }, tipo, q),   // item grande na faixa (js/voltadapista.js)
-    frota = { por: () => null, tirar() {} } } = deps;   // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
+    frota = { por: () => null, tirar() {} },           // frota: vida e corpo dos caminhões (js/veiculos.js + cannon)
+    ferirJogador = () => {},                            // (dano): o caminhão de evento atropelou quem estava a pé
+    meuCarro = null } = deps;                           // () → o carro que o jogador dirige; sem ele, o que está no lugar dele
   const sorte = sorteador(semente ^ 0xE7E9705), combate = diretorDe(player);
   const diretor = criarDiretorDeEventos(sorte);
   /* tronco não conta: atrás de uma árvore sobra ombro dos dois lados */
@@ -573,11 +576,16 @@ export function criarEventos(deps) {
   const _c = { position: new V3(), quaternion: new THREE.Quaternion() };
   function tracarEm(R, i, s, dir) { assentar(_c, s, dir); _c.position.toArray(R, i * 7); _c.quaternion.toArray(R, i * 7 + 3); }
   const _q2 = new THREE.Quaternion();
-  function porNaRota(c, R, u) {
+  /* `lado`: m para a direita da faixa (o desvio da fuga); a altura segue o relevo de lá, menos na ponte */
+  function porNaRota(c, R, u, lado = 0) {
     const n = R.length / 7, k = Math.max(0, Math.min(n - 1.001, u / PASSO_ROTA)), i = Math.floor(k), t = k - i, a = i * 7, b = a + 7;
     c.position.set(R[a] + (R[b] - R[a]) * t, R[a + 1] + (R[b + 1] - R[a + 1]) * t, R[a + 2] + (R[b + 2] - R[a + 2]) * t);
     c.quaternion.fromArray(R, a + 3).slerp(_q2.fromArray(R, b + 3), t);
     _f.set(1, 0, 0).applyQuaternion(c.quaternion); c.yaw = Math.atan2(_f.x, _f.z);
+    if (lado) {
+      const x = c.position.x, z = c.position.z, rx = -Math.cos(c.yaw) * lado, rz = Math.sin(c.yaw) * lado, dy = heightAt(x + rx, z + rz) - heightAt(x, z);
+      c.position.x += rx; c.position.z += rz; if (Math.abs(dy) < 0.4) c.position.y += dy;
+    }
   }
   /* o para-choque de trás do último caminhão, onde fica a carga */
   const traseira = c => _p.set(c.position.x - Math.sin(c.yaw) * 3.3, c.position.y - 0.5, c.position.z - Math.cos(c.yaw) * 3.3);
@@ -636,7 +644,10 @@ export function criarEventos(deps) {
       if (ev.fase !== 'briga') {
         const freio = ev.fase === 'indo' ? Math.max(0, ev.resta) : Infinity;
         let quer = ev.fase === 'parado' ? 0 : Math.min(COMBOIO.VEL, Math.sqrt(2 * 2.2 * freio));
-        const barra = naFrente(cs[0]);
+        /* quem está na faixa do primeiro, pela rota e de lataria a lataria (js/frentedocaminhao.js): para a tempo, e a batida que
+           não deu para evitar tira velocidade dele também */
+        const na = cs[0].on ? adiante(ev.rota, ev.u, 0, ev.v) : null, barra = na && na.lim < 0.5;
+        if (na) { quer = Math.min(quer, Math.max(0, na.lim)); ev.v = bater(ev.v, na, state.gameTime, batidas, atropelou); }
         if (barra) { quer = 0; ev.preso += dt; } else ev.preso = 0;
         ev.v += Math.max(-7 * dt, Math.min(2.4 * dt, quer - ev.v));
         if (ev.fase === 'indo' && (ev.resta < 0.4 || (ev.v < 0.15 && ev.resta < 2))) { mudar(ev, 'parado'); ev.v = 0; }
@@ -697,17 +708,21 @@ export function criarEventos(deps) {
       }
     },
   };
-  /* gente ou carro no caminho do primeiro caminhão */
-  function naFrente(c) {
-    if (!c.on) return false;
-    if (!state.flying && noCaminho(c, player.pos)) return true;
-    for (const v of carros) if (!v.destruido && noCaminho(c, v.group.position)) return true;
-    return false;
+  /* QUEM ESTÁ NA FAIXA DO CAMINHÃO que está em `u` da rota `R`, `lado` m à direita dela, a `v` m/s: o jogador a pé e os
+     carros (o do jogador conta como dele), pela rota, de lataria a lataria (js/frentedocaminhao.js). Olhava 13 m em linha
+     reta: na curva a reta sai da pista, e a 16 m/s a freada pede 21 m */
+  const _cands = Array.from({ length: 64 }, () => ({})), _naFaixa = {}, batidas = new Map();
+  function adiante(R, u, lado, v, ate = Math.min(120, alcance(v, -30)), out = _naFaixa) {
+    let n = 0;
+    if (!state.flying && !state.driving && !player.dead) candidatoDeGente(_cands[n++], player.pos, player.radius || 0.42, player.vel, 'pe', player);
+    for (const k of carros) {
+      if (k.destruido || n >= _cands.length) continue;
+      const p = k.group.position, dele = state.driving && (meuCarro ? k === meuCarro() : Math.abs(p.x - player.pos.x) + Math.abs(p.z - player.pos.z) < 1);
+      if (Math.abs(p.y - R[Math.min(R.length / 7 - 1, Math.max(0, Math.round(u / PASSO_ROTA))) * 7 + 1]) < 6) candidatoDoCarro(_cands[n++], k, dele ? 'jogador' : 'carro');
+    }
+    return naFaixa(R, u, lado, ate, _cands, n, v, out);
   }
-  function noCaminho(c, p) {
-    const sx = Math.sin(c.yaw), sz = Math.cos(c.yaw), dx = p.x - c.position.x, dz = p.z - c.position.z, u = dx * sx + dz * sz;
-    return u > 1 && u < 13 && Math.abs(dx * sz - dz * sx) < 2.6 && Math.abs(p.y - c.position.y) < 4;
-  }
+  const atropelou = (dano, d) => { if (d.ref === player) ferirJogador(dano); };
   function ladoCoberto(c, i) {
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), dx = player.pos.x - c.position.x, dz = player.pos.z - c.position.z;
     const m = dx * -fz + dz * fx > 0 ? -1 : 1;           // o lado oposto ao jogador
@@ -888,7 +903,7 @@ export function criarEventos(deps) {
     V.on = !!state.driving; V.x = P.x; V.z = P.z;
   }
   const quieto = () => procurado() || emMissao();
-  const doVolante = criarEventosDoVolante({ cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, porSoldado: por, pousar, tracarEm, porNaRota, traseira, premiar, naFrente, addScore, naPista, volante, alcanca, alturaNaPista,
+  const doVolante = criarEventosDoVolante({ cena, player, state, Estrada, heightAt, frota, SFX, novo, mudar, dizer, livres, andavel, some, porSoldado: por, pousar, tracarEm, porNaRota, traseira, premiar, adiante, bater: (v, d) => bater(v, d, state.gameTime, batidas, atropelou), addScore, naPista, volante, alcanca, alturaNaPista,
     quieto, estorvo,
     linhaDeVista: (ax, ay, az, bx, by, bz) => linhaLivre(_olho.set(ax, ay, az), _p.set(bx, by, bz), mundo) && semTronco(ax, ay, az, bx, by, bz) });
   const EVENTOS = { suprimento, comboio, invasao, ...doVolante.eventos };
