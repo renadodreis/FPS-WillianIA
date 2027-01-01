@@ -141,6 +141,23 @@ describe('No jogo', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000
     for (const [i, n] of Object.entries(r)) assert.ok(n > 400, `carro ${i}: ${n} pixels a 30 m`);
   });
 
+  /* com gente ao volante o vidro vira fumê (js/cabines.js), um material à parte, que não trincava: 1 e 0 pixel */
+  it('com motorista, o vidro fumê do esportivo e do caminhão se vê de fora, e trinca', async t => {
+    const r = await h.play(async () => {
+      const { foto, mascara, item, olhar, motorista } = await window.__estrago(), G = window.__game, o = {}, n = x => x.reduce((a, y) => a + y, 0), de = [4.5, 1.6, 4.8];
+      for (const i of [6, 7]) {
+        const v = G.Car.vehicles[i], d = item(v), fume = []; motorista(v); d.vida = d.vidaMax; await olhar(v, de);
+        v.group.traverse(q => { if (q.name === 'vidroFume') fume.push(q); });
+        await foto(v, de); const a = await foto(v, de); fume.forEach(q => { q.visible = false; }); const sem = await foto(v, de); fume.forEach(q => { q.visible = true; });
+        d.vida = d.vidaMax * 0.1; await foto(v, de); const b = await foto(v, de); d.vida = d.vidaMax; motorista(v, false); await foto(v, de);
+        const vidro = mascara(a, sem), mudou = mascara(a, b); o[i] = [n(vidro), n(vidro.map((x, k) => x & mudou[k]))];
+      }
+      return o;
+    });
+    t.diagnostic(JSON.stringify(r));
+    for (const [i, [vidro, trincou]] of Object.entries(r)) { assert.ok(vidro > 200, `carro ${i}: ${vidro} pixels de vidro com motorista`); assert.ok(trincou > vidro * 0.15, `carro ${i}: ${trincou} de ${vidro} pixels do vidro trincaram`); }
+  });
+
   /* o olho do motorista (js/cabines.js), olhando o painel e o assoalho: abaixo da linha do vidro nada muda */
   it('de dentro, o painel e o assoalho ficam como estão', async t => {
     const r = await h.play(async () => {

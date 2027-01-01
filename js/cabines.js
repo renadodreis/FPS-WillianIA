@@ -26,6 +26,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noSeed } from './meshutils.js';
 import { pularEscondido } from './matrizes.js';
+import { receberLampadas } from './luzassada.js';
 
 /* Onde fica o OLHO de quem dirige, em metros no espaço do grupo do veículo
    (+X é a frente, +Z a direita). Medido nas malhas: teto a 18 cm ou mais da
@@ -371,10 +372,14 @@ export function criarCabines({ doc = typeof document === 'undefined' ? null : do
     }
   }
 
-  /* o vidro visto de fora com gente dentro: fumê, na mesma chapa */
+  /* o vidro visto de fora com gente dentro: fumê, na mesma chapa. Trinca como o outro (js/estrago.js): sem isto, o carro com
+     motorista perdia quase todo o estrago que se vê de longe */
   function vidracar(c, m, geo) {
     if (!geo) return;
-    fume ||= new THREE.MeshStandardMaterial({ color: 0x1b242b, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.38, depthWrite: false });
+    if (!fume) {
+      fume = receberLampadas(new THREE.MeshStandardMaterial({ color: 0x1b242b, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.38, depthWrite: false }));
+      fume.userData.vidro = true;
+    }
     const w = new THREE.Mesh(geo, fume);
     w.name = 'vidroFume'; w.position.copy(m.position); w.quaternion.copy(m.quaternion); w.scale.copy(m.scale);
     w.visible = false;
