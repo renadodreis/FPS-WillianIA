@@ -11,7 +11,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness.js');
-const { bootEmVR } = require('./helpers/iwer.js');
+const { bootEmVR, esperarAquecer } = require('./helpers/iwer.js');
 
 const COMANDOS = 6;   // o teto do pedido, por olho
 
@@ -20,7 +20,7 @@ describe('eventos do solo no VR', { skip: !CHROME && 'Chrome não encontrado', t
   before(async () => {
     h = await bootEmVR(o => bootGame({ ...o, online: false }), { port: 28510, emJogo: false });   // solo de verdade: online, o evento se cancela
     await h.page.waitForFunction('window.__game.EventosVista.pronto', { timeout: 60000 });
-    await new Promise(f => setTimeout(f, 4000));                 // o menu é a janela segura do prewarm
+    await esperarAquecer(h);                                     // o menu é a janela segura do prewarm
     await h.play(() => {
       const G = window.__game, MP = window.__MP, R = MP.renderer, T = MP.THREE, E = G.Eventos, P = MP.player;
       G.forceStart(); P.invulnUntil = 1e9; G.Env.tod = 0.42; G.Env.weather = 'limpo';

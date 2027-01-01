@@ -112,4 +112,21 @@ async function bootEmVR(bootGame, {
   return h;
 }
 
-module.exports = { runtimeEmulado, bootEmVR };
+/* O menu do headset termina de preparar o que a partida desenha (js/prewarm.js): é a mesma pergunta que o
+   JOGAR SOLO faz antes de soltar a partida, com 1 s de sossego (chega peça nova enquanto os modelos baixam).
+   Com 4 s fixos, a máquina cheia entrava antes da hora e lia "compilou no meio da partida". */
+async function esperarAquecer(h, max = 90000) {
+  const pronto = await h.play(async max => {
+    const t0 = performance.now(); let desde = 0;
+    while (performance.now() - t0 < max) {
+      await new Promise(f => setTimeout(f, 200));
+      if (!window.__game.prewarm.pronto(['vr0'])) desde = 0;
+      else if (!desde) desde = performance.now();
+      else if (performance.now() - desde > 1000) return true;
+    }
+    return false;
+  }, max);
+  if (!pronto) throw new Error(`o aquecimento do menu no headset não acabou em ${max / 1000} s`);
+}
+
+module.exports = { runtimeEmulado, bootEmVR, esperarAquecer };

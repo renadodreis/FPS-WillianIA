@@ -8,7 +8,7 @@
 const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness.js');
-const { bootEmVR } = require('./helpers/iwer.js');
+const { bootEmVR, esperarAquecer } = require('./helpers/iwer.js');
 
 const COMANDOS = 6;   // o teto dos eventos, por olho (test/eventos-vr.test.js)
 /* A sombra distante é redesenhada em metade dos quadros, e em mais deles quando a máquina está carregada e a
@@ -21,7 +21,7 @@ describe('eventos do volante no VR', { skip: !CHROME && 'Chrome não encontrado'
   before(async () => {
     h = await bootEmVR(o => bootGame({ ...o, online: false }), { port: 28517, emJogo: false });
     await h.page.waitForFunction('window.__game.EventosVista.pronto', { timeout: 60000 });
-    await new Promise(f => setTimeout(f, 4000));
+    await esperarAquecer(h);                                     // o menu é a janela segura do prewarm
     await h.play(async () => {
       const G = window.__game, MP = window.__MP, R = MP.renderer, T = MP.THREE, P = MP.player, E = G.Estrada; await G.Car.ready;
       G.forceStart(); G.Eventos.diretor.passo = () => null; P.invulnUntil = 1e12; G.Env.tod = 0.42; G.Env.weather = 'limpo'; G.Passos.calar(1e9);

@@ -74,14 +74,9 @@
       "count": 2
     }
   },
-  "test/eventos-volante-vr.test.js": {
-    "fps/espera-fixa-longa": {
-      "count": 1
-    }
-  },
   "test/eventos-vr.test.js": {
     "fps/espera-fixa-longa": {
-      "count": 3
+      "count": 2
     }
   },
   "test/gestos-celular.test.js": {
