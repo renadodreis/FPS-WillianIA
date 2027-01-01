@@ -10,6 +10,14 @@
    relevo atrás dela. Cada um leva, por isso, até onde vai em LEQUE direções (`bate`, as paredes da bala),
    e a reta de cada direção só conta parede da largura de RENTE dos dois lados: um poste não apaga a pista.
    ================================================================ */
+/* [z, altura, raio] no meio da lanterna MODELADA, de frente e de trás (js/car.js e, no caminhão do evento,
+   js/eventosdesenho.js) */
+export const LENTE = Object.freeze({
+  'BUGGY': [[0.53, -0.11, 0.075], [0.53, -0.125, 0.065]],
+  'ESPORTIVO GT': [[0.425, 0.12, 0.05], [0.45, 0.125, 0.05]],
+  'CAMINHÃO MILITAR': [[0.48, 0.135, 0.075], [0.445, 0.25, 0.05]],
+});
+
 const VIVOS = 3;
 /* ALCANCE: o farol baixo de verdade deixa ver de 40 a 60 m. ABRE: quanto o facho alarga por metro.
    LONGE_M: carro aceso além disso não ilumina chão que se veja; SOME_M antes dele o facho vai apagando (de uma vez, o

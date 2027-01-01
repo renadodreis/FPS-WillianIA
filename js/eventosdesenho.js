@@ -8,7 +8,8 @@
         o osso em escala zero;
      2. a lataria dos caminhões, instanciada;
      3. as rodas deles, instanciadas;
-     4. a fumaça vermelha, animada na placa: nada sobe por quadro.
+     4. a fumaça vermelha, animada na placa: nada sobe por quadro;
+     5. as lanternas acesas (caminhão e cavalete), em pontos: de noite.
    Fora de evento, ou com ele além da névoa, `visible` é falso: zero comandos.
    Nenhuma luz: o que brilha brilha por si. Os materiais nascem no boot e quem
    chama os aquece no menu (js/prewarm.js).
@@ -23,6 +24,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CALCO } from './eventos.js';
 import { BLOQUEIO, TABUAS } from './eventosvolante.js';
 import { fuseBody, corpoComSombra, materialDeCorpo } from './meshutils.js';
+import { LENTE } from './facho.js';
 
 const NEVOA = 425, SOMBRA_M = 75, TAU = Math.PI * 2;
 const tinta = (color, roughness = 0.85, metalness = 0, emissive = 0, emissiveIntensity = 1) =>
@@ -288,6 +290,69 @@ function criarFumaca() {
   return m;
 }
 
+/* ---------------- as lanternas ----------------
+   DE NOITE O CAMINHÃO NÃO SE VIA. Lataria verde-oliva escura na pista escura, e nada aceso atrás:
+   o facho do farol (js/facho.js) só clareia o chão, e quem perseguia a carga em fuga via o caminhão
+   a 28–55 m (de dia, a 120). A lanterna desenhada tem 10 cm: a 100 m, menos de um pixel. Então cada
+   lanterna é um PONTO, como os olhos de gato da pista (js/estradadesenho.js): tamanho em pixel com
+   piso, só do lado para onde ela aponta, e some com a névoa e com o dia. Sem luz do three, um
+   comando só, e nenhum quando nada está aceso. A luz do cavalete pisca como a de obra ("55 to 75
+   flashes per minute", MUTCD 2009, 6F.83); apagada, fica com APAGADA da força, e um quadro qualquer não a
+   perde (o piso é escolha nossa, sem lastro). TAM: m de lanterna na conta do pixel; MIN e MAX: pixels. */
+export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, N: 16,
+  TRAS: [1.6, 0.11, 0.05], FRENTE: [1.1, 0.99, 0.77], OBRA: [1.5, 0.82, 0.12] });
+const ATRIBUTOS = ['position', 'color', 'aRumo'], PES_COM_LUZ = [-1.75, 1.75];
+function criarLanternas() {
+  const N = LANTERNA.N, geo = new THREE.BufferGeometry();
+  for (const nome of ATRIBUTOS) geo.setAttribute(nome, new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.ShaderMaterial({
+    name: 'lanternasDoEvento', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uNoite: { value: 0 }, uEscala: { value: 400 }, uLonge: { value: NEVOA } },
+    vertexShader: /* glsl */`
+      attribute vec3 color; attribute vec3 aRumo; varying vec3 vCor; uniform float uNoite, uEscala, uLonge;
+      void main() {
+        vec4 v = modelViewMatrix * vec4( position, 1.0 );
+        gl_Position = projectionMatrix * v;
+        gl_Position.z -= 0.0004 * gl_Position.w;
+        float d = - v.z;
+        gl_PointSize = clamp( ${LANTERNA.TAM.toFixed(3)} * uEscala / max( d, 1.0 ), ${LANTERNA.MIN.toFixed(1)}, ${LANTERNA.MAX.toFixed(1)} );
+        vec3 ao = normalize( cameraPosition - ( modelMatrix * vec4( position, 1.0 ) ).xyz );
+        float lado = dot( aRumo, aRumo ) < 0.25 ? 1.0 : smoothstep( -0.05, 0.3, dot( ao, aRumo ) );
+        vCor = color * uNoite * lado * ( 1.0 - smoothstep( 0.72 * uLonge, uLonge, d ) ) * smoothstep( 0.5, 3.0, d );
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vCor;
+      void main() {
+        float r = length( gl_PointCoord - 0.5 ) * 2.0;
+        gl_FragColor = vec4( vCor * ( 1.0 - smoothstep( 0.3, 1.0, r ) ), 1.0 );
+        #include <colorspace_fragment>
+      }`,
+  });
+  const o = new THREE.Points(geo, mat);
+  o.name = 'evento-lanternas'; o.frustumCulled = false; o.renderOrder = 2; o.visible = false;
+  /* o tamanho em pixel sai da vista que desenha (no headset, cada olho) */
+  const _vp = new THREE.Vector4();
+  o.onBeforeRender = (r, sc, cam) => { r.getCurrentViewport(_vp); mat.uniforms.uEscala.value = _vp.w * 0.5 * cam.projectionMatrix.elements[5]; if (sc.fog) mat.uniforms.uLonge.value = sc.fog.far; };
+  let n = 0;
+  const P = geo.attributes.position.array, C = geo.attributes.color.array, D = geo.attributes.aRumo.array;
+  return {
+    o,
+    comecar() { n = 0; },
+    /* uma lanterna em `p`, da cor `cor` vezes `k`, virada para (rx, ry, rz) (zero: para todo lado) */
+    por(p, cor, k, rx = 0, ry = 0, rz = 0) {
+      if (n >= LANTERNA.N) return;
+      const i = n++ * 3;
+      P[i] = p.x; P[i + 1] = p.y; P[i + 2] = p.z; C[i] = cor[0] * k; C[i + 1] = cor[1] * k; C[i + 2] = cor[2] * k; D[i] = rx; D[i + 1] = ry; D[i + 2] = rz;
+    },
+    fechar(noite) {
+      o.visible = n > 0 && noite > 0.02;
+      geo.setDrawRange(0, n); mat.uniforms.uNoite.value = noite;
+      if (o.visible) for (const k of ATRIBUTOS) { geo.attributes[k].needsUpdate = true; geo.attributes[k].clearUpdateRanges(); geo.attributes[k].addUpdateRange(0, n * 3); }
+    },
+  };
+}
+
 /* ================================================================ */
 export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = () => null }) {
   /* `vista.position` é lida a CADA quadro: em XR é um getter (olhoMundo do game.js), e
@@ -324,12 +389,13 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     }
     return new Float32Array(out);
   })();
-  const fumaca = criarFumaca();
+  const fumaca = criarFumaca(), luzes = criarLanternas();
+  raiz.add(luzes.o);                      // depois do fuseBody: fora da malha única, e o aquecimento do menu a acha na raiz
   scene.add(raiz, fumaca);
 
   /* os caminhões chegam quando o GLB chega; até lá o evento não os mostra */
   const N = cena.carros.length;
-  let lataria = null, rodas = null, centros = [];
+  let lataria = null, rodas = null, centros = [], lampadas = [];
   function prepararCaminhao() {
     const v = modelo();
     if (lataria || !v || !v.bodyRoot || !v.visualWheels || v.visualWheels.length < 4) return !!lataria;
@@ -337,6 +403,14 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     if (!g || !r) return false;
     g.applyMatrix4(v.bodyRoot.matrix);
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
+    /* as lanternas MODELADAS, achadas na lataria como em js/car.js (raio de fora para dentro, em ±x, que é a frente e a traseira) */
+    const L = LENTE[v.cfg.name], rc = new THREE.Raycaster(), casca = new THREE.Mesh(g);
+    lampadas = L ? [1, -1].flatMap(sinal => [-1, 1].map(lado => {
+      const [z, y] = L[sinal > 0 ? 0 : 1];
+      rc.set(_v.set(sinal * 6, y, lado * z), new THREE.Vector3(-sinal, 0, 0));
+      const h = rc.intersectObject(casca, false)[0];
+      return h && { x: h.point.x + sinal * 0.04, y: h.point.y, z: h.point.z, sinal };
+    })).filter(Boolean) : [];
     const mat = materialDeCorpo(csmMat, { side: THREE.DoubleSide });   // a lataria do GLB é folha: por dentro também se vê
     const faz = (geo, n, nome) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = nome; m.visible = false; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); scene.add(m); return m; };
     lataria = faz(g, N, 'evento-lataria'); rodas = faz(r, N * 4, 'evento-rodas');
@@ -345,6 +419,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     return true;
   }
 
+  const _f = new THREE.Vector3(), _w0 = new THREE.Vector3();
   const _m = new THREE.Matrix4(), _w = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _um = new THREE.Vector3(1, 1, 1), _cx = new THREE.Box3(), _y = new THREE.Vector3(0, 1, 0), _x90 = new THREE.Quaternion().setFromAxisAngle(_y, Math.PI);
   const esconder = b => b.scale.setScalar(1e-6);
   /* às costas e a mais de 12 m a sombra não entra na vista (o mais alto tem 7 m e
@@ -363,9 +438,9 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   }
 
   const api = {
-    malhas: [soltas, fumaca], raiz, prepararCaminhao, formaDoAviao,
+    malhas: [soltas, fumaca], raiz, prepararCaminhao, formaDoAviao, lanternas: luzes.o,
     get pronto() { return !!lataria; },
-    update(dt, t, luz = 1) {
+    update(dt, t, luz = 1, noite = 0) {
       olho = vista.position; if (vista.getWorldDirection) vista.getWorldDirection(_frente);
       _cx.makeEmpty(); R2 = Infinity;
       let ha = false;
@@ -429,6 +504,22 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
           lataria.castShadow = dMin < SOMBRA_M && !atras(lataria.boundingSphere.center);
         }
       }
+      /* as lanternas: as do caminhão (a traseira sempre, o farol na frente) e as duas do cavalete em pé */
+      luzes.comecar();
+      for (let i = 0; i < N && lataria; i++) {
+        const c = cena.carros[i];
+        if (!c.on || Math.hypot(c.position.x - olho.x, c.position.z - olho.z) > NEVOA) continue;
+        _f.set(1, 0, 0).applyQuaternion(c.quaternion);
+        for (const l of lampadas) {
+          _v.set(l.x, l.y, l.z).applyQuaternion(c.quaternion).add(c.position);
+          luzes.por(_v, l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, 1, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
+        }
+      }
+      if (M.on && !M.quebrou && Math.hypot(M.x - olho.x, M.z - olho.z) < NEVOA) {
+        const k = (t * LANTERNA.PISCA_HZ) % 1 < 0.5 ? 1 : LANTERNA.APAGADA;
+        for (const x of PES_COM_LUZ) { _v.set(x, 0.56 + 0.66, 0).applyQuaternion(M.q).add(_w0.set(M.x, M.y, M.z)); luzes.por(_v, LANTERNA.OBRA, k); }   // a luz no alto dos pés de fora (montarCavalete)
+      }
+      luzes.fechar(noite);
       soltas.visible = ha;
       if (ha) { _cx.getBoundingSphere(soltas.boundingSphere); soltas.boundingSphere.radius += 2; soltas.castShadow = R2 < SOMBRA_M && !atras(soltas.boundingSphere.center); }
 

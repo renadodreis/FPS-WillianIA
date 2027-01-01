@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { apontarFachos } from './facho.js';
+import { apontarFachos, LENTE } from './facho.js';
 import * as CANNON from 'cannon-es';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildCarRig } from './carwheels.js';
@@ -497,11 +497,6 @@ export function createCar(deps) {
      Dirigindo não se atira, e a luz do clarão da arma está à toa: de noite ela vai
      para o chão à frente do carro. As lentes são discos acesos colados na lataria,
      achados por raio na malha do modelo, um lado por vez (`prepararLentes`, no menu). */
-  const LENTE = {   // [z, altura, raio] no meio da lanterna MODELADA, de frente e de trás
-    'BUGGY': [[0.53, -0.11, 0.075], [0.53, -0.125, 0.065]],
-    'ESPORTIVO GT': [[0.425, 0.12, 0.05], [0.45, 0.125, 0.05]],
-    'CAMINHÃO MILITAR': [[0.48, 0.135, 0.075], [0.445, 0.25, 0.05]],
-  };
   /* SETA: só quem o trânsito guia (`v.seta`: 1 direita, -1 esquerda). Um disco na frente e um atrás, de cada
      lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora. */
   const SETA = { cor: 0xff9a14, raio: 0.065, meio: 0.36, mat: null };

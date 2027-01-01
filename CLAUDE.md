@@ -509,6 +509,9 @@ escrita pelo validador — quem constrói não edita).
   (`paredeDoFacho`, js/car.js), retas que seguem o chão PISADO (`groundAt`; reta única passava por cima da oficina, e o relevo
   debaixo da ponte é o fundo do lago) e só veem PAREDE (`rayHitParedes`: carro, evento e vulcão são da composição da bala).
   Parede é o que tapa três retas paralelas: poste não.
+- **O facho só clareia o CHÃO: de noite, o que está NA pista precisa de luz própria** (`LANTERNA`, js/eventosdesenho.js: ponto com
+  piso em pixel, como os olhos de gato). O caminhão da fuga, escuro e sem nada aceso atrás, se distinguia a 28–55 m (de dia, 120);
+  lanterna de 10 cm é menos de um pixel a 100 m. Coisa nova que para na pista acende lá, e se mede na TELA (`test/eventos-noite`).
 - **Quem se mexe pergunta à lâmpada no vértice** (`comLampadas`, mesmo arquivo): carro, gente, arma e manga, com a
   mesma conta. Material novo de coisa que se mexe chama isso no fim do `onBeforeCompile` (ou `receberLampadas`, se é
   de fábrica: a marca o mantém no lote do headset). Até 6 lâmpadas por parada. `replace` de shader que não acha a
