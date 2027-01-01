@@ -861,9 +861,9 @@ servidor e bots ao mesmo tempo.
 - **O que o menu prepara não cabe num quadro só** (CPU 4× mais lenta, `test/menu-em-fatias`). Textura grande
   sobe em faixas (`subirEmFaixas`, js/subirtextura.js: o atlas do morro era 77–113 ms de `texSubImage2D` numa
   chamada), e conta que não precisa do quadro vai por `aosPoucos` (js/aospoucos.js): a planta do telhado do
-  mercado e do refúgio e a esfera da animação do Visitante. As lentes procuram a lataria com 3 ms por chamada
-  (`LENTE_MS`): fatia de tamanho fixo e pequena demais atrasa o fim, e em jogo o `preparar` só vem a cada 12 quadros
-  (uma malha por chamada deixava o carro dos outros apagado, `test/car-ocupantes`). O que aparece na tela (o modelo,
+  mercado e do refúgio e a esfera da animação do Visitante. Fatia pequena demais atrasa o fim
+  (em jogo o `preparar` dos veículos só vem a cada 12 quadros), e o que é fixo por modelo nem se calcula: o lugar das
+  lentes é dado (`LENTE`, js/facho.js), e `test/carro-provisorio` o confere na lataria. O que aparece na tela (o modelo,
   o corpo) continua no quadro em que chega; só a conta muda de quadro.
 
 ## Mundo mobiliado (lojas, paradas, cabanas, bases, torre, castelo)

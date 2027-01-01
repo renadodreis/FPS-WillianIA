@@ -495,12 +495,12 @@ export function createCar(deps) {
 
   /* FARÓIS E LUZ DE FREIO, sem luz nova: contagem de luz que muda recompila tudo.
      Dirigindo não se atira, e a luz do clarão da arma está à toa: de noite ela vai
-     para o chão à frente do carro. As lentes são discos acesos colados na lataria,
-     achados por raio na malha do modelo, um lado por vez (`prepararLentes`, no menu). */
+     para o chão à frente do carro. As lentes são discos acesos colados na lataria
+     (`prepararLentes`, no menu). */
   /* SETA: só quem o trânsito guia (`v.seta`: 1 direita, -1 esquerda). Um disco na frente e um atrás, de cada
      lado, debaixo da lanterna; a mesma malha serve às duas vistas, porque o disco só tem a face de fora. */
   const SETA = { cor: 0xff9a14, raio: 0.065, meio: 0.36, mat: null };
-  const MOLDE_LENTE = {};   // os discos de cada MODELO: a procura na lataria é uma só, e os carros iguais dividem a malha
+  const MOLDE_LENTE = {};   // os discos de cada MODELO: os carros iguais dividem a malha
   let clarao = null, noiteK = 0;
   /* o facho no chão (js/facho.js) para na parede da bala: m no plano até ela. A reta segue o chão em trechos de FACHO_TRECHO,
      à altura do farol: reta única ia para cima da parede quando o relevo atrás dela subia (a oficina). Só parede, não a
@@ -522,58 +522,33 @@ export function createCar(deps) {
     }
     return Infinity;
   };
-  const lentes = v => { while (prepararLentes(v)); return v.lentes || null; };
-  /* os raios de cada lente do modelo: [lado, altura, z, raio do disco] (farol, freio e as duas setas, dois discos cada) */
-  const discosDe = nome => {
-    const L = LENTE[nome], seta = l => [1, -1].map((sinal, i) => { const [z, y, raio] = L[i]; return [sinal, y - raio - SETA.raio, l * z, SETA.raio]; });
-    return { 1: [-1, 1].map(l => [1, L[0][1], l * L[0][0], L[0][2]]), [-1]: [-1, 1].map(l => [-1, L[1][1], l * L[1][0], L[1][2]]), 'seta-1': seta(-1), seta1: seta(1) };
-  };
-  /* A procura na lataria sai aos pedaços: um raio por malha, e cada chamada para quando passa de LENTE_MS (a primeira
-     malha sempre entra). Com as quatro setas juntas eram 100 a 175 ms num quadro do menu, num processador 4× mais
-     lento (o buggy, com a cabine, tem 64 mil triângulos). Num PC comum uma chamada ainda faz um lado inteiro, e o carro
-     acende tão cedo quanto antes: em jogo o `preparar` só vem a cada 12 quadros. O raio que passa por todas as malhas
-     fica com o acerto mais perto, como no `intersectObjects`, no eixo do carro: se ele se mexe entre uma chamada e
-     outra, nada muda. Com os oito pontos do modelo, os discos saem como antes, um lado por passo */
-  const LENTE_MS = 3;
+  const lentes = v => { prepararLentes(v); return v.lentes || null; };
+  /* os discos de um carro: farol, freio e as duas setas, 2 cm para fora da lataria (o lugar é o dado de LENTE, js/facho.js).
+     Devolve true na vez em que os cria */
   function prepararLentes(v) {
-    if (!v.bodyRoot || (v.lentes && v.lentes.seta !== undefined)) return false;
-    const t0 = performance.now();
-    do passoDaLente(v); while (v.lentes?.seta === undefined && performance.now() - t0 < LENTE_MS);
-    return true;
-  }
-  function passoDaLente(v) {
-    const molde = MOLDE_LENTE[v.cfg.name] ||= { ponto: new Map() }, D = discosDe(v.cfg.name);
-    const falta = Object.values(D).flat().find(([sinal, y, z]) => !molde.ponto.has(`${sinal} ${y} ${z}`));
-    if (falta) {
-      const [sinal, y, z] = falta, k = `${sinal} ${y} ${z}`, R = new THREE.Raycaster(), ms = [], o = new THREE.Vector3(), d = new THREE.Vector3();
-      const busca = v.buscaDaLente ||= new Map(), b = busca.get(k) || { j: 0, perto: null };   // a lista de malhas é a DESTE carro
-      R.layers.enableAll();
-      v.group.updateWorldMatrix(true, true);
-      v.bodyRoot.traverse(m => { if (m.isMesh) ms.push(m); });
-      o.set(sinal * 5, y, z).applyMatrix4(v.group.matrixWorld);
-      d.set(-sinal, 0, 0).applyQuaternion(v.group.quaternion);
-      R.set(o, d);
-      const h = b.j < ms.length && R.intersectObject(ms[b.j], false)[0];
-      if (h && (!b.perto || h.distance < b.perto.distance)) b.perto = { distance: h.distance, ponto: v.group.worldToLocal(h.point) };
-      if (++b.j >= ms.length) { molde.ponto.set(k, b.perto && b.perto.ponto); busca.delete(k); } else busca.set(k, b);
-      return;
-    }
-    const disco = (sinal, y, z, raio) => {
-      const p = molde.ponto.get(`${sinal} ${y} ${z}`);
-      return p ? [new THREE.CircleGeometry(raio, 12).rotateY(sinal * Math.PI / 2).translate(p.x + sinal * 0.02, p.y, p.z)] : [];
+    if (!v.bodyRoot || v.lentes) return false;
+    const L = LENTE[v.cfg.name], molde = MOLDE_LENTE[v.cfg.name] ||= {};
+    const disco = (i, lado, seta) => {
+      const [z, y, raio, x, xSeta] = L[i], sinal = i ? -1 : 1;
+      return new THREE.CircleGeometry(seta ? SETA.raio : raio, 12).rotateY(sinal * Math.PI / 2)
+        .translate((seta ? xSeta : x) + sinal * 0.02, seta ? y - raio - SETA.raio : y, lado * z);
     };
     // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
     const luzDe = cor => new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 });
-    const acende = (qual, mat) => {
-      if (molde[qual] === undefined) { const p = D[qual].flatMap(q => disco(...q)); molde[qual] = p.length ? mergeGeometries(p) : null; }
-      if (!molde[qual]) return null;
-      const m = new THREE.Mesh(molde[qual], mat());
+    const acende = (qual, discos, mat) => {
+      const m = new THREE.Mesh(molde[qual] ||= mergeGeometries(discos()), mat);
       pularEscondido(m).visible = false; v.group.add(m);
       return m;
     };
-    if (!v.lentes) v.lentes = { frente: noSeed(() => acende(1, () => luzDe(0xfff2cf))), tras: undefined };
-    else if (v.lentes.tras === undefined) v.lentes.tras = noSeed(() => acende(-1, () => luzDe(0xff2a1a)));
-    else v.lentes.seta = noSeed(() => [acende('seta-1', () => (SETA.mat ||= luzDe(SETA.cor))), acende('seta1', () => (SETA.mat ||= luzDe(SETA.cor)))]);
+    noSeed(() => {
+      SETA.mat ||= luzDe(SETA.cor);
+      v.lentes = {
+        frente: acende('frente', () => [disco(0, -1), disco(0, 1)], luzDe(0xfff2cf)),
+        tras: acende('tras', () => [disco(1, -1), disco(1, 1)], luzDe(0xff2a1a)),
+        seta: [-1, 1].map(lado => acende('seta' + lado, () => [disco(0, lado, true), disco(1, lado, true)], SETA.mat)),
+      };
+    });
+    return true;
   }
   /* `olho`: de onde se vê. O disco só tem a face de fora: de cada carro acende o
      da frente OU o de trás, e o pé do motorista, que no escuro ninguém vê, sai de

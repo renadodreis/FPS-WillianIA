@@ -10,12 +10,14 @@
    relevo atrás dela. Cada um leva, por isso, até onde vai em LEQUE direções (`bate`, as paredes da bala),
    e a reta de cada direção só conta parede da largura de RENTE dos dois lados: um poste não apaga a pista.
    ================================================================ */
-/* [z, altura, raio] no meio da lanterna MODELADA, de frente e de trás (js/car.js e, no caminhão do evento,
-   js/eventosdesenho.js) */
+/* [z, altura, raio, x, x da seta] no meio da lanterna MODELADA, de frente e de trás (js/car.js e, no caminhão do evento,
+   js/eventosdesenho.js). Os dois `x` são onde a lataria está ali, no eixo do carro, medidos na malha do modelo: modelo novo
+   ou mexido pede medida nova, e test/carro-provisorio acusa. Achados por raio em cada partida, custavam 100 a 175 ms num
+   quadro do menu (processador 4× mais lento); em pedaços, os carros levavam 6 s a mais para acender. */
 export const LENTE = Object.freeze({
-  'BUGGY': [[0.53, -0.11, 0.075], [0.53, -0.125, 0.065]],
-  'ESPORTIVO GT': [[0.425, 0.12, 0.05], [0.45, 0.125, 0.05]],
-  'CAMINHÃO MILITAR': [[0.48, 0.135, 0.075], [0.445, 0.25, 0.05]],
+  'BUGGY': [[0.53, -0.11, 0.075, 1.671, 1.698], [0.53, -0.125, 0.065, -1.664, -1.733]],
+  'ESPORTIVO GT': [[0.425, 0.12, 0.05, 1.614, 1.715], [0.45, 0.125, 0.05, -1.728, -1.754]],
+  'CAMINHÃO MILITAR': [[0.48, 0.135, 0.075, 2.553, 2.454], [0.445, 0.25, 0.05, -1.91, -1.875]],
 });
 
 const VIVOS = 3;

@@ -406,14 +406,9 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     if (!g || !r) return false;
     g.applyMatrix4(v.bodyRoot.matrix);
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
-    /* as lanternas MODELADAS, achadas na lataria como em js/car.js (raio de fora para dentro, em ±x, que é a frente e a traseira) */
-    const L = LENTE[v.cfg.name], rc = new THREE.Raycaster(), casca = new THREE.Mesh(g);
-    lampadas = L ? [1, -1].flatMap(sinal => [-1, 1].map(lado => {
-      const [z, y] = L[sinal > 0 ? 0 : 1];
-      rc.set(_v.set(sinal * 6, y, lado * z), new THREE.Vector3(-sinal, 0, 0));
-      const h = rc.intersectObject(casca, false)[0];
-      return h && { x: h.point.x + sinal * 0.04, y: h.point.y, z: h.point.z, sinal };
-    })).filter(Boolean) : [];
+    /* as lanternas MODELADAS, 4 cm para fora da lataria (LENTE, js/facho.js) */
+    const L = LENTE[v.cfg.name];
+    lampadas = L ? L.flatMap(([z, y, , x], i) => [-1, 1].map(lado => ({ x: x + (i ? -0.04 : 0.04), y, z: lado * z, sinal: i ? -1 : 1 }))) : [];
     const mat = materialDeCorpo(csmMat, { side: THREE.DoubleSide });   // a lataria do GLB é folha: por dentro também se vê
     const faz = (geo, n, nome) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = nome; m.visible = false; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); scene.add(m); return m; };
     lataria = faz(g, N, 'evento-lataria'); rodas = faz(r, N * 4, 'evento-rodas');
