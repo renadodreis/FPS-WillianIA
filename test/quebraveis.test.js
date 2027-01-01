@@ -1,0 +1,282 @@
+/* ================================================================
+   QA — o que quebra (js/quebraveis.js): garrafa, TV, vidro, lata, cadeira.
+
+   Anda pelo caminho do jogador: menu (é onde o aquecimento compila), partida,
+   a arma na mão e o gatilho do jogo (`mouse.clicked` no laço de sempre). Nada
+   de chamar `Quebra.bala` à mão: quem quebra é o tiro. Os dois caminhos da bala
+   que atravessam a sala — o hitscan do solo e o projétil do BR
+   (`window.__BR_ballistics`, armas com `projSpeed`) — e a granada de verdade
+   (`Grenades.explode` → `aoExplodir`).
+
+   O que se mede, e contra o quê:
+   • a peça SOME da malha desenhada (os vértices dela, no atributo que vai à
+     placa), não uma bandeira de estado;
+   • os cacos estão no GRAFO da cena, e depois de 5 s de jogo estão todos
+     parados, acima do chão que o corpo pisa e dentro da sala;
+   • parado, nada sobe à placa (a versão da matriz das instâncias não muda);
+   • a 1ª quebra não compila programa nem sobe textura (o menu já fez);
+   • vidro: trinca no 1º tiro e continua na tela, desaba no 2º; as paredes, a
+     lista que o servidor e os bots também leem, não mudam;
+   • VOLTAR AO MENU devolve cada vértice ao lugar.
+
+   REINJEÇÕES (medidas, cada uma deixa o arquivo vermelho): sem o `Quebra.bala` do hitscan no game.js, a
+   garrafa segue inteira; sem o do br-game.js, a vitrine do BR; sem o `Quebra.update` do laço, 0 instâncias
+   de caco; sem o `Quebra.recomecar` do `resetarPartida`, o menu fica com coisa quebrada; sem o
+   `Rockets.aoPassar`, o foguete atravessa a vitrine inteira; assentando também no apoio de lado, caco
+   rolando depois de 5 s; com as caixas só da lista do lugar, ou sem juntar de novo as caixas quando o caco sai
+   da região, caco dentro da parede.
+   Portas 21936 (solo) e 21938 (BR no celular).
+   ================================================================ */
+'use strict';
+const { describe, it, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { CHROME, bootGame, startBRMatch } = require('./helpers/harness');
+
+/* na página: de onde se vê o alvo, o gatilho do jogo e as leituras da malha */
+function instalar() {
+  const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra;
+  /* de onde se vê o alvo: a DIST dele, com a reta do olho livre e o chão na altura da sala */
+  const lugar = nome => Q.lugares.find(L => L.nome === nome);
+  const ficar = (o, dist, normal) => {
+    const L = o.lugar, cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2, rumos = [];
+    if (normal) rumos.push(Math.atan2(normal[1], normal[0]));
+    for (let i = 0; i < 16; i++) rumos.push(Math.atan2(cz - o.cz, cx - o.cx) + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8);
+    for (const a of rumos) {
+      const x = o.cx + Math.cos(a) * dist, z = o.cz + Math.sin(a) * dist, g = MP.groundAt(x, z, o.cy + 0.5);
+      const olho = new T.Vector3(x, g + 1.62, z), d = new T.Vector3(o.cx, o.cy, o.cz).sub(olho), len = d.length(); d.normalize();
+      if (MP.rayBlockedAt(olho, d, len) >= len - 0.05 && g > o.cy - 2.2 && g < o.cy + 0.3) {
+        const P = MP.player; P.pos.set(x, g, z); P.vel.set(0, 0, 0); P.onGround = true;
+        window.__qb.alvo = [o.cx, o.cy, o.cz];
+        return true;
+      }
+    }
+    return false;
+  };
+  const mirar = () => { const a = window.__qb.alvo; if (a) { const P = MP.player; MP.camera.position.set(P.pos.x, P.pos.y + 1.62, P.pos.z); MP.camera.lookAt(a[0], a[1], a[2]); } };
+  const tick = n => { for (let i = 0; i < n; i++) { mirar(); window.QA.tick(1); } };
+  const atirar = () => { G.mouse.clicked = G.mouse.shooting = true; tick(1); G.mouse.clicked = G.mouse.shooting = false; tick(2); };
+  /* a peça sumiu da malha desenhada? cada faixa dela com todos os vértices num ponto só */
+  const sumiu = o => o.faixas.every(f => { const a = o.geo.attributes.position.array, b = f.v0 * 3; for (let i = 1; i < f.n; i++) for (let k = 0; k < 3; k++) if (a[b + i * 3 + k] !== a[b + k]) return false; return true; });
+  const copia = o => o.faixas.map(f => Array.from(o.geo.attributes.position.array.subarray(f.v0 * 3, (f.v0 + f.n) * 3)));
+  const noGrafo = m => { for (let p = m; p; p = p.parent) { if (!p.visible) return false; if (p === MP.scene) return true; } return false; };
+  /* os cacos que existem: centro de cada instância */
+  /* caco com o centro dentro de uma parede (1 cm para dentro de cada face): a lista que segura o corpo e a bala */
+  const naParede = cs => cs.filter(c => G.Structures.walls.some(w => w.x0 !== undefined && c[0] > w.x0 + 0.01 && c[0] < w.x1 - 0.01 && c[1] > w.y0 + 0.01 && c[1] < w.y1 - 0.01 && c[2] > w.z0 + 0.01 && c[2] < w.z1 - 0.01)).length;
+  const cacos = () => { const m = Q.malha, a = m.instanceMatrix.array, out = []; for (let i = 0; i < m.count; i++) { const k = i * 16; if (a[k] || a[k + 1] || a[k + 2]) out.push([a[k + 12], a[k + 13], a[k + 14]]); } return out; };
+  /* o recheio de cada lugar é um LOD: só o DESENHO diz o que está à vista, e o que não está não quebra. Depois de
+     mudar de lugar, dois quadros de verdade (o tique do teste não desenha) */
+  const ver = () => new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f)));
+  window.__qb = { lugar, ficar, tick, atirar, sumiu, copia, noGrafo, cacos, naParede, ver, alvo: null };
+}
+
+describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {
+  let h;
+  before(async () => {
+    h = await bootGame({ port: 21936, online: false, autoStart: false });
+    await h.play(() => { delete window.__MP.composer.render; });   // o desenho é parte do que se mede (programa novo só sai desenhando)
+    // o menu é a janela do aquecimento: espera ele dizer que os programas da tela estão prontos
+    await h.page.waitForFunction('window.__game.prewarm.pronto(["pos0"])', { timeout: 90000, polling: 200 });
+    await h.play(() => {
+      const G = window.__game; G.forceStart(); G.player.invulnUntil = Infinity;
+      if (G.Eventos) G.Eventos.diretor.passo = () => null;         // nenhum evento cai no meio da medida
+    });
+    await h.page.waitForFunction('window.__game.state.started && window.__game.state.gameTime > 1 && !window.__game.prewarm.stats.queued', { timeout: 30000, polling: 100 });
+    await h.play(instalar);
+  });
+  after(async () => { if (h) await h.close(); });
+
+  it('garrafa no tiro do solo (hitscan): some da malha, os cacos caem e param, e nada compila', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, Q = G.Quebra, R = MP.renderer, q = window.__qb;
+      const L = q.lugar('bar'), o = L.objs.filter(b => b.tipo === 'garrafa' && b.estado === 0).sort((a, b) => Math.hypot(a.cx - (L.x0 + L.x1) / 2, a.cz - (L.z0 + L.z1) / 2) - Math.hypot(b.cx - (L.x0 + L.x1) / 2, b.cz - (L.z0 + L.z1) / 2))[0];
+      window.__qb.garrafa = { o, antes: q.copia(o) };
+      const lugarOk = q.ficar(o, 1.8); await q.ver();
+      G.mouse.aiming = true; q.tick(40);                                 // a mira no olho: o tiro sai sem espalhar
+      const arma = { nome: G.gun.name, hitscan: !G.gun.projSpeed };
+      const p0 = R.info.programs.length, t0 = R.info.memory.textures;
+      q.atirar();
+      const quebrou = o.estado === 2, sumiu = q.sumiu(o), inst = Q.malha.count, grafo = q.noGrafo(Q.malha);
+      q.tick(300);                                                        // 5 s de jogo
+      const e = Q.estado(), cs = q.cacos();
+      const abaixo = cs.filter(c => c[1] < MP.groundAt(c[0], c[2], c[1] + 0.05) - 0.03).length;
+      const fora = cs.filter(c => c[0] < L.x0 - 0.6 || c[0] > L.x1 + 0.6 || c[2] < L.z0 - 0.6 || c[2] > L.z1 + 0.6).length, parede = q.naParede(cs);
+      const v0 = Q.malha.instanceMatrix.version; q.tick(60); const subiu = Q.malha.instanceMatrix.version - v0;
+      G.mouse.aiming = false;
+      return { lugarOk, arma, quebrou, sumiu, inst, grafo, acordados: e.acordados, n: cs.length, abaixo, fora, parede, subiu, programas: R.info.programs.length - p0, texturas: R.info.memory.textures - t0 };
+    });
+    console.log(`      ${r.arma.nome}: ${r.inst} instâncias no quadro do tiro, ${r.n} cacos depois de 5 s, ${r.abaixo} abaixo do chão, ${r.fora} fora da sala`);
+    assert.ok(r.lugarOk, 'cenário: nenhum lugar de onde se vê a garrafa');
+    assert.ok(r.arma.hitscan, `cenário: ${r.arma.nome} não é hitscan`);
+    assert.ok(r.quebrou, 'a garrafa não quebrou com o tiro');
+    assert.ok(r.sumiu, 'a garrafa quebrou e continua desenhada');
+    assert.ok(r.inst > 0 && r.grafo, `cacos: ${r.inst} instâncias, no grafo ${r.grafo}`);
+    assert.equal(r.acordados, 0, 'cacos ainda rolando depois de 5 s');
+    assert.ok(r.n > 0, 'os cacos sumiram');
+    assert.equal(r.abaixo, 0, 'caco abaixo do chão');
+    assert.equal(r.fora, 0, 'caco atravessou a parede');
+    assert.equal(r.parede, 0, 'caco dentro da parede');
+    assert.equal(r.subiu, 0, 'parado, a malha dos cacos continua subindo à placa');
+    assert.equal(r.programas, 0, 'a 1ª quebra compilou programa');
+    assert.equal(r.texturas, 0, 'a 1ª quebra subiu textura');
+  });
+
+  it('vitrine: trinca no 1º tiro, desaba no 2º, e as paredes não mudam', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb, S = G.Structures;
+      const L = q.lugar('barbearia'), o = L.objs.find(b => b.tipo === 'janela');
+      const p = o.faixas[0].p, normal = p.w < p.d ? [1, 0] : [0, 1];
+      let lugarOk = q.ficar(o, 4, normal); if (!lugarOk) lugarOk = q.ficar(o, 4, [-normal[0], -normal[1]]);
+      await q.ver();
+      const olho = new T.Vector3(MP.player.pos.x, MP.player.pos.y + 1.62, MP.player.pos.z), d = new T.Vector3(o.cx, o.cy, o.cz).sub(olho).normalize();
+      const paredes = S.walls.length, visada = MP.rayBlockedAt(olho, d, 30);
+      G.mouse.aiming = true; q.tick(40);
+      q.atirar(); q.tick(6);
+      const um = { estado: o.estado, sumiu: q.sumiu(o), trinca: Q.malha.count };
+      q.atirar(); q.tick(6);
+      const dois = { estado: o.estado, sumiu: q.sumiu(o) };
+      q.tick(300);
+      const e = Q.estado(), rolando = Q.corpos().filter(c => c.estado === 1).map(c => { const f = []; for (let k = 0; k < 4; k++) { q.tick(1); const d = Q.corpos().find(x => x.c === c.c); f.push({ p: d.p.map(v => +v.toFixed(4)), q: d.q.map(v => +v.toFixed(4)), w: d.w.map(v => +v.toFixed(3)), parado: d.parado }); } return { h: c.h, f }; });
+      G.mouse.aiming = false;
+      return { rolando, parede: q.naParede(q.cacos()), n: q.cacos().length, lugarOk, um, dois, acordados: e.acordados, paredes: S.walls.length - paredes, visada: [visada, MP.rayBlockedAt(olho, d, 30)] };
+    });
+    assert.ok(r.lugarOk, 'cenário: nenhum lugar de onde se vê a vitrine');
+    assert.equal(r.um.estado, 1, '1º tiro não trincou');
+    assert.ok(!r.um.sumiu && r.um.trinca > 0, 'trincado, o vidro tem de continuar na tela, com a teia');
+    assert.equal(r.dois.estado, 2, '2º tiro não derrubou');
+    assert.ok(r.dois.sumiu, 'caiu e continua desenhado');
+    assert.equal(r.acordados, 0, 'caco rolando depois de 5 s: ' + JSON.stringify(r.rolando));
+    assert.ok(r.n > 20, `cenário: ${r.n} cacos`);
+    assert.equal(r.parede, 0, `${r.parede} de ${r.n} cacos dentro da parede`);
+    assert.equal(r.paredes, 0, 'a lista de paredes mudou');
+    assert.equal(r.visada[1], r.visada[0], 'a visada pela janela mudou');
+  });
+
+  it('foguete: passa pela vitrine e a leva junto, antes de explodir', async () => {
+    const r = await h.play(async () => {
+      const { G } = window.QA, q = window.__qb, baz = G.arsenal[3];
+      const L = q.lugar('mercadinho'), o = L.objs.find(b => b.tipo === 'janela'), p = o.faixas[0].p, normal = p.w < p.d ? [1, 0] : [0, 1];
+      const ok = q.ficar(o, 6, normal) || q.ficar(o, 6, [-normal[0], -normal[1]]);
+      await q.ver();
+      baz.locked = false; G.switchWeapon(3); baz.mag = baz.magSize; baz.reloading = false; q.tick(50);
+      let explodiu = null; const ex = G.Grenades.explode;
+      G.Grenades.explode = function (pos, kind, ...resto) { if (explodiu === null) explodiu = o.estado; return ex.call(this, pos, kind, ...resto); };
+      q.atirar(); for (let i = 0; i < 90 && explodiu === null; i++) q.tick(1);
+      G.Grenades.explode = ex;
+      const fim = o.estado; G.switchWeapon(0); q.tick(30);
+      return { ok, arma: baz.name, explodiu, fim };
+    });
+    assert.ok(r.ok, 'cenário: nenhum lugar de onde se vê a vitrine');
+    assert.notEqual(r.explodiu, null, `${r.arma}: o foguete não explodiu`);
+    assert.equal(r.explodiu, 2, 'o foguete atravessou a vitrine inteira e só a explosão a derrubou');
+  });
+
+  it('granada: a cadeira voa, tomba e para no chão; seis granadas por sala não passam da reserva nem deixam caco na parede', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb;
+      const L = q.lugar('bar'), cad = L.objs.filter(b => b.tipo === 'cadeira' && b.estado === 0);
+      const o = cad[0]; q.ficar(o, 2.5); await q.ver();
+      q.tick(2);
+      G.Grenades.explode(new T.Vector3(o.cx + 0.7, o.y0 + 0.1, o.cz + 0.2), 'GRANADA');
+      q.tick(2);
+      const voou = Q.corpos().filter(c => c.filhos > 1).map(c => Math.hypot(...c.v));
+      q.tick(420);                                                        // 7 s
+      const fim = Q.corpos().filter(c => c.filhos > 1).map(c => {
+        const chao = MP.groundAt(c.p[0], c.p[2], c.p[1]);
+        const baixo = c.p[1] - (Math.abs(c.up[1]) * c.h[1] + Math.sqrt(1 - c.up[1] * c.up[1]) * Math.max(c.h[0], c.h[2]));
+        return { estado: c.estado, folga: +(baixo - chao).toFixed(3) };
+      });
+      // a reserva: seis granadas em fila em cada sala, e o que voou tem de parar fora das paredes
+      const salas = [];
+      for (const nome of ['bar', 'barbearia', 'mercadinho']) {
+        const S = q.lugar(nome), z = (S.z0 + S.z1) / 2;
+        q.ficar(S.objs[0], 2.5); await q.ver();
+        for (let i = 0; i < 6; i++) G.Grenades.explode(new T.Vector3(S.x0 + (S.x1 - S.x0) * (i + 0.5) / 6, S.y0 + 0.3, z), 'GRANADA');
+        const e = Q.estado(); let t = 0;
+        for (; t < 1200 && Q.estado().acordados; t++) q.tick(1);
+        const cs = q.cacos();
+        const det = cs.map(c => [c, G.Structures.walls.find(w => w.x0 !== undefined && c[0] > w.x0 + 0.01 && c[0] < w.x1 - 0.01 && c[1] > w.y0 + 0.01 && c[1] < w.y1 - 0.01 && c[2] > w.z0 + 0.01 && c[2] < w.z1 - 0.01)]).filter(x => x[1]).map(([c, w]) => ({ c: c.map(v => +v.toFixed(3)), w: [w.x0, w.x1, w.y0, w.y1, w.z0, w.z1].map(v => +v.toFixed(3)), chaves: Object.keys(w).filter(k => !/^[xyz][01]$/.test(k)).join(','), naLista: S.paredes.includes(w), nParedes: S.paredes.length }));
+        salas.push({ det, nome, vagas: e.vagas, instancias: Q.malha.count, acordados: Q.estado().acordados, segundos: +(t / 60).toFixed(1), parede: q.naParede(cs), n: cs.length });
+      }
+      return { cadeiras: o.estado, voou, fim, salas, RESERVA: Q.malha.instanceMatrix.count };
+    });
+    console.log(`      cadeiras soltas ${r.voou.map(v => v.toFixed(1)).join(' ')} m/s, folga final ${r.fim.map(f => f.folga).join(' ')} m; ` + r.salas.map(x => `${x.nome}: ${x.n} cacos, ${x.vagas}/${r.RESERVA} vagas, parados em ${x.segundos} s`).join(' · '));
+    assert.equal(r.cadeiras, 2, 'a granada não soltou a cadeira');
+    assert.ok(r.voou.length && Math.max(...r.voou) > 1, 'a cadeira não voou');
+    for (const f of r.fim) { assert.equal(f.estado, 2, 'cadeira ainda rolando'); assert.ok(f.folga > -0.05 && f.folga < 0.5, `cadeira parada a ${f.folga} m do chão`); }
+    for (const x of r.salas) {
+      assert.ok(x.vagas <= r.RESERVA && x.instancias <= r.RESERVA, `${x.nome}: ${x.vagas} vagas numa reserva de ${r.RESERVA}`);
+      // parado em ~2–3 s; o teto de 8 s fica abaixo dos 12 s em que a idade faz dormir à força
+      assert.ok(x.acordados === 0 && x.segundos < 8, `${x.nome}: ${x.acordados} cacos rolando, ${x.segundos} s até parar`);
+      assert.ok(x.n > 50, `cenário: ${x.nome} com ${x.n} cacos`);
+      assert.equal(x.parede, 0, `${x.nome}: ${x.parede} de ${x.n} cacos dentro da parede ${JSON.stringify(x.det)}`);
+    }
+  });
+
+  it('VOLTAR AO MENU devolve tudo inteiro, vértice a vértice', async () => {
+    const r = await h.play(() => {
+      const G = window.__game, Q = G.Quebra, q = window.__qb, g = q.garrafa;
+      const quebrados = Q.objs.filter(o => o.estado).length;
+      G.voltarAoMenu();
+      const depois = q.copia(g.o);
+      let difere = 0; depois.forEach((f, i) => f.forEach((v, k) => { if (v !== g.antes[i][k]) difere++; }));
+      return { quebrados, restam: Q.objs.filter(o => o.estado).length, difere, instancias: Q.malha.count, visivel: Q.malha.visible, vivos: Q.estado().vivos + Q.estado().dormindo };
+    });
+    assert.ok(r.quebrados > 3, `cenário: só ${r.quebrados} quebrados`);
+    assert.equal(r.restam, 0, 'ficou coisa quebrada');
+    assert.equal(r.difere, 0, 'vértice da garrafa fora do lugar');
+    assert.ok(r.instancias === 0 && !r.visivel && r.vivos === 0, 'sobrou caco');
+  });
+
+  it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
+});
+
+/* O PROJÉTIL DO BR, no CELULAR (844 × 390, toque): a bala que voa (br-game.js `stepBullets`) atravessa o que quebra
+   e quebra pelo caminho. Online ninguém mais vê o que quebrou na tela deste jogador (é só efeito: nada disso segura
+   bala, visada ou corpo); por isso a garrafa e o vidro do outro lado continuam iguais para todos. Porta 21938. */
+describe('o que quebra: o projétil do BR no celular', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {
+  let h, host;
+  before(async () => {
+    h = await bootGame({ port: 21938, query: '?mobile=1', viewport: { width: 844, height: 390, hasTouch: true, isMobile: true, deviceScaleFactor: 2 },
+      extraEnv: { COUNTDOWN_S: '1', NEXT_IN_S: '300' } });
+    host = await startBRMatch(h, { serverPort: h.port, flags: { golem: false, alien: false, animais: false, cidade: false, gas: 'off' } });
+    await h.play(async () => {
+      const G = window.QA.G;
+      delete window.__MP.composer.render;        // o recheio só se acende desenhando (LOD): sem desenho, nada está à vista
+      await G.WeaponModels.ready;
+      for (const e of G.Enemies.list) { e.alive = false; if (e.group) e.group.visible = false; }
+      G.Skeletons.setEnabled(false);
+      G.player.invulnUntil = Infinity;
+    });
+    await h.play(instalar);
+  });
+  after(async () => { if (host) host.close(); if (h) await h.close(); });
+
+  /* a bala do BR anda no quadro do BR (`brTick`, no rAF da janela), não no tique do jogo: depois do gatilho, quadros de verdade */
+  it('a bala que voa trinca a vitrine e estoura a garrafa', async () => {
+    const r = await h.play(async () => {
+      const { G } = window.QA, Q = G.Quebra, q = window.__qb, fuzil = G.arsenal[0];
+      const quadros = n => new Promise(f => { const um = () => (n-- > 0 ? requestAnimationFrame(um) : f()); um(); });
+      fuzil.locked = false; G.switchWeapon(0); fuzil.mag = fuzil.magSize; fuzil.reloading = false; q.tick(40);
+      const arma = { nome: G.gun.name, projSpeed: G.gun.projSpeed, br: !!window.__BR_ballistics };
+      const L = q.lugar('barbearia'), o = L.objs.find(b => b.tipo === 'janela'), p = o.faixas[0].p, normal = p.w < p.d ? [1, 0] : [0, 1];
+      const vitrineOk = q.ficar(o, 4, normal) || q.ficar(o, 4, [-normal[0], -normal[1]]);
+      await q.ver();
+      G.mouse.aiming = true; q.tick(40); q.atirar(); await quadros(20);
+      const vitrine = { estado: o.estado, sumiu: q.sumiu(o) };
+      const B = q.lugar('bar'), g = B.objs.find(b => b.tipo === 'garrafa' && b.estado === 0 && q.ficar(b, 1.8));
+      await q.ver(); q.tick(40); q.atirar(); await quadros(20);
+      const garrafa = g && { estado: g.estado, sumiu: q.sumiu(g) };
+      G.mouse.aiming = false;
+      return { arma, vitrineOk, vitrine, garrafa, inst: Q.malha.count };
+    });
+    console.log(`      ${r.arma.nome} a ${r.arma.projSpeed} m/s: vitrine ${r.vitrine.estado}, garrafa ${r.garrafa && r.garrafa.estado}, ${r.inst} instâncias`);
+    assert.ok(r.arma.br && r.arma.projSpeed > 0, `cenário: ${r.arma.nome} não sai pelo projétil do BR`);
+    assert.ok(r.vitrineOk && r.garrafa, 'cenário: sem lugar de onde ver o alvo');
+    assert.equal(r.vitrine.estado, 1, 'a bala do BR não trincou a vitrine');
+    assert.ok(!r.vitrine.sumiu);
+    assert.equal(r.garrafa.estado, 2, 'a bala do BR não estourou a garrafa');
+    assert.ok(r.garrafa.sumiu);
+  });
+
+  it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
+});

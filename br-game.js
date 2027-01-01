@@ -660,6 +660,7 @@
           }
         }
         const blockD = MP.rayBlockedAt(b.p, _bp, Math.min(segLen, bestD), b.ignorar);
+        if (G.Quebra) G.Quebra.bala(b.p, _bp, Math.min(segLen, bestD, blockD));   // js/quebraveis.js: atravessa o que quebra
         const col = b.laser ? 0x52ffe6 : 0xffe9a8;
         if (blockD < Math.min(segLen, bestD)) { // terreno/parede/veículo inteiro
           _bv.copy(b.p).addScaledVector(_bp, blockD);

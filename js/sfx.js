@@ -602,6 +602,22 @@ export function createSFX(deps) {
       if (efeito('madeira', 0.62, pos, 'toy', BUS.world, 0.7 * variar())) { later(140, () => efeito('madeira', 0.34, pos, 'toy', BUS.world, 0.88 * variar())); return; }
       spat(pos, 'toy', BUS.world, 0.6, () => { noise(0.09, 0.5, 2400, 300, 0.9); blip(140, 0.12, 'square', 0.14, -70); later(55, () => noise(0.12, 0.34, 1500, 260, 1.1)); later(190, () => { noise(0.08, 0.16, 1900, 500, 1.4); blip(230, 0.06, 'triangle', 0.07); }); });
     },
+    /* O QUE QUEBRA (js/quebraveis.js): o vidro é o estalo do metal bem agudo e curto, o chiado alto e os
+       cacos tilintando depois, em tempos que não se repetem; a TV leva o estouro da tela e o chiado elétrico;
+       lata, caixa e cadeira são as amostras do banco de impactos (nenhuma amostra nova, nada da trilha) */
+    quebra(pos, tipo, grande = false) {
+      const vidro = tipo === 'garrafa' || tipo === 'copo' || tipo === 'lampada' || tipo === 'prato' || tipo === 'vidro' || tipo === 'espelho' || tipo === 'janela';
+      if (tipo === 'lata' || tipo === 'tinta') { if (!efeito('metal', 0.26, pos, 'small', BUS.world, (tipo === 'lata' ? 1.7 : 1.15) * variar())) spat(pos, 'small', BUS.world, 0.2, () => blip(620, 0.08, 'square', 0.06, -200)); return; }
+      if (tipo === 'caixa' || tipo === 'cadeira') { if (!efeito('madeira', 0.3, pos, 'small', BUS.world, (tipo === 'caixa' ? 1.35 : 0.95) * variar())) spat(pos, 'small', BUS.world, 0.2, () => noise(0.1, 0.3, 1800, 300, 1)); return; }
+      const v = grande ? 1.6 : 1, grave = tipo === 'prato' ? 0.75 : 1;
+      spat(pos, 'small', BUS.world, grande ? 1.1 : 0.6, () => {
+        if (amostras.disponivel('metal')) amostras.tocar('metal', dest, 0.16 * v, rand(2.1, 2.6) * grave);   // na mesma voz: `efeito` aqui dentro tocaria em 2D
+        noise(grande ? 0.42 : 0.2, 0.22 * v, 9500 * grave, 2600, 0.6);
+        if (tipo === 'tv') { blip(95, 0.18, 'sawtooth', 0.12, -40); later(40, () => noise(0.5, 0.1, 5200, 900, 3)); }
+        const n = vidro ? (grande ? 6 : 4) : 3;
+        for (let i = 0; i < n; i++) later(30 + i * rand(25, 70) * v, () => blip(rand(2300, 5600) * grave, rand(0.03, 0.08), i % 2 ? 'triangle' : 'sine', rand(0.02, 0.05) * v));
+      });
+    },
     caixaAbre(pos) {
       if (efeito('box', 0.35, pos, 'toy', BUS.world)) return;
       spat(pos, 'toy', BUS.world, 0.5, () => { noise(0.07, 0.3, 1800, 500, 1.2); blip(190, 0.1, 'square', 0.08, -60); later(130, () => { noise(0.2, 0.14, 900, 240, 0.8); blip(523, 0.12, 'triangle', 0.09); }); later(260, () => blip(784, 0.18, 'triangle', 0.1)); });

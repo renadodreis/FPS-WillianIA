@@ -106,6 +106,7 @@ export function createRockets(deps) {
       r.smokeAcc = 0;
       FX.spawnParticle(r.m.position, _v2.set(rand(-0.5, 0.5), rand(0.2, 0.8), rand(-0.5, 0.5)), 0x9b958c, 0.16, 0.5, -0.3);
     }
+    if (api.aoPassar) api.aoPassar(_prevR, r.m.position);
     let boom = r.m.position.y < heightAt(r.m.position.x, r.m.position.z) + 0.2; // terreno
     /* a ponta da ogiva vai 3 cm à frente do passo: a 60 m/s o passo é de 0,5 m,
        e o passo que termina EXATAMENTE na face não a conta (t = comprimento), e o
@@ -155,5 +156,7 @@ export function createRockets(deps) {
   function clear() {
     for (const r of pool) { r.live = false; r.m.visible = false; r.vel.set(0, 0, 0); r.smokeAcc = 0; }
   }
-  return { fire, update, clear, speed: ROCKET_SPEED };
+  /* `aoPassar(de, ate)`: cada passo do foguete, para quem atravessa o que não segura nada (js/quebraveis.js: o vidro) */
+  const api = { fire, update, clear, speed: ROCKET_SPEED, aoPassar: null };
+  return api;
 }

@@ -135,6 +135,7 @@ import { loadBindings, describeCode } from './js/keybinds.js';
 import { criarGuardasDaTorre } from './js/guardasdatorre.js';
 import { criarAtropelar } from './js/atropelar.js';
 import { criarPosto } from './js/posto.js';
+import { criarQuebraveis } from './js/quebraveis.js';
 import { criarOficina } from './js/oficina.js';
 import { criarLanchonete, SEM_LANCHE } from './js/lanchonete.js';
 import { criarLuneta } from './js/luneta.js';
@@ -3473,6 +3474,7 @@ function fire(t) {
     // a mão do headset atravessa a parede; o golpe parte do lado de cá dela
     const preso = tiroPreso(_rayOrig, _rayDir, _rayOrig);
     if (preso) { _rayOrig.copy(preso.origem); _rayDir.copy(preso.rumo); }
+    if (Quebra) Quebra.faca(_rayOrig, _rayDir, 2.6);
     if (window.__BR_melee) window.__BR_melee(_rayOrig, _rayDir, gun.dmg);
     marcarMiraQA(_rayOrig, _rayDir);
     marcarTiroQA(_rayOrig, _rayDir);
@@ -3775,6 +3777,7 @@ function fire(t) {
     // de dentro do helicóptero, a própria cauda não segura o tiro
     const meuVeiculo = Veiculos.meu();
     const blockT = rayBlockedAt(_rayOrig, _rayDir, Math.min(bestT, 240), meuVeiculo);
+    if (Quebra) Quebra.bala(_rayOrig, _rayDir, Math.min(blockT, bestT, 240));   // atravessa o que quebra, até onde parou
 
     if (blockT < bestT) {
       _hitPos.copy(_rayOrig).addScaledVector(_rayDir, blockT);
@@ -4207,7 +4210,7 @@ const extraTargets = [];
 const Bosses = [];
 const MFlags = { colosso: false, alien: false, night: false, chefe: false }; // marcos de missão
 
-const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => { Alien.disco.explosao(p, kind); if (Eventos) Eventos.explosao(p, kind); if (assustaCivis) assustaCivis(p); } });
+const Grenades = createGrenades({ clamp, rand, _v1, heightAt, groundAt, terrainNormal, rayBlockedAt, Structures, SFX, FX, scene, camera: olhoMundo, updateInvHUD, state, player, playerDamage, addTrauma, recoil, inventory, Car, Enemies, Bosses, extraTargets, aoExplodir: (p, kind) => { Alien.disco.explosao(p, kind); if (Eventos) Eventos.explosao(p, kind); if (assustaCivis) assustaCivis(p); if (Quebra) Quebra.explosao(p, kind); } });
 
 
 
@@ -4383,6 +4386,7 @@ const _rastroV = new THREE.Vector3();
 let Eventos = null, EventosVista = null, FrotaDeEvento = null; // suprimento, comboio e posto tomado (só solo) — fim do init
 let assustaCivis = null; // a explosão que os civis ouvem (js/civis.js) — fim do init
 let Posto = null;   // a bomba e a loja do posto de gasolina (js/posto.js), depois da pista
+let Quebra = null;  // garrafa, TV, vidro, lata, cadeira (js/quebraveis.js): nada disso segura bala
 let Oficina = null; // a garagem da estrada em que se entra de carro (js/oficina.js)
 let Pecas = null;   // o que ela vende para o carro (js/pecas.js)
 let Loja = null;       // o caixa do posto (js/loja.js)
@@ -5510,6 +5514,11 @@ function tick(forceDt) {
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
   Estrago.update(olhoMundo.position);
   if (Posto) Posto.update(dt);
+  if (Quebra) {
+    if (state.driving) { const b = Car.atual.chassisBody; Quebra.veiculo(b.position, b.quaternion, Car.atual.cfg.half, b.velocity); }
+    else if (!state.flying) Quebra.passante(player.pos, player.vel);
+    Quebra.update(dt);
+  }
   if (Oficina) Oficina.update(dt);
   if (Lanchonete) Lanchonete.update(dt);
   if (Luneta) Luneta.update(dt);
@@ -6046,6 +6055,7 @@ function resetarPartida() {
   GuardasDaTorre.recomecar();
   Atropelar.recomecar(); Racha.recomecar(); Manobras.recomecar(); Barro.recomecar(); Transito.recomecar(); Guincho.recomecar(); Confronto.recomecar();
   if (Posto) Posto.recomecar();
+  if (Quebra) Quebra.recomecar();
   if (Oficina) Oficina.recomecar();
   if (Lanchonete) Lanchonete.recomecar();
   if (Luneta) Luneta.recomecar();
@@ -6490,6 +6500,9 @@ Secrets = createSecrets({ scene, player, SFX, FX, csmMat, Structures, heightAt, 
 /* EVENTOS DO SOLO (js/eventos.js decide, js/eventosdesenho.js desenha). Depois do
    worldgen e em noSeed. No multijogador ficam desligados: quem nasce, morre e
    entrega prêmio ali é decidido no aparelho de cada um. */
+/* o que quebra: depois do mundo, com o sorteio próprio (js/quebraveis.js não toca o Math.random) */
+Quebra = criarQuebraveis({ scene, Structures, csmMat, FX, SFX, groundAt, rayBlockedAt, camera: olhoMundo });
+Rockets.aoPassar = Quebra.segmento;   // o foguete passa pelo vidro e o leva junto
 noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
     Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), calar: calarBanner, solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
@@ -6509,7 +6522,7 @@ noSeed(() => {
   const sono = Object.assign(document.createElement('div'), { id: 'sono' }); $('vignette').after(sono);
   Camas = criarCamas({ camas: paradasDe(Estrada, heightAt).lugares.flatMap(l => l.camas || []), Env, player, state, combate: diretorDe(player), tiro: lastShotInfo, avisar, solo: () => !window.__BR_active && !window.__MP_active,
     cortina: k => { sono.style.opacity = k; }, piscar: s => { if (XR.presenting) XR.conforto.piscar(s / 0.08); } });
-  Veiculos.aoExplodir = (p, raio, max, kind) => Posto.explosao(p, raio, max, kind);
+  Veiculos.aoExplodir = (p, raio, max, kind) => { Posto.explosao(p, raio, max, kind); Quebra.explosao(p, kind); };
   FrotaDeEvento = criarFrota({ Veiculos, CANNON, world });
   const _f = new THREE.Vector3(), feitas = paradasDe(Estrada, heightAt).lugares;
   Eventos = criarEventos({ player, state, Enemies, heightAt, slopeAt, WATER_LEVEL, Structures, obstaclesNear, retaNoRelevo, Estrada, atracoes: Object.values(Obstaculos.atracoes),
@@ -6686,7 +6699,7 @@ window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, Estrago, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, Confronto, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
-  GuardasDaTorre, Posto,
+  GuardasDaTorre, Posto, get Quebra() { return Quebra; },
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/malha-desenhada/arvores-colisor.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },

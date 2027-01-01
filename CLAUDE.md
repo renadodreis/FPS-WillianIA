@@ -972,6 +972,20 @@ servidor e bots ao mesmo tempo.
 - **A chuva pergunta ao telhado desenhado** (`climaDoCampo` e `climaDaCidade`,
   js/telhados.js; `plantaDoTelhado`, js/cover.js). Caixa em volta de uma planta
   em L seca o quintal.
+- **O que quebra é enfeite com física, nunca parede** (`js/quebraveis.js`): garrafa, copo, prato, lata, TV,
+  vidro de geladeira, espelho, cadeira, vitrine e janela. A marca mora no dado de quem desenha
+  (`quebra(k, tipo, …)` em js/mobilia-cidade.js e js/mobilia-estrada.js; o vidro da janela é `vidro` do kit
+  e `vidros` de js/paradas.js) e só pega peça NÃO sólida: a lista de paredes (corpo, bala, visada, servidor e
+  bots) não muda, então online cada um quebra na própria tela sem que isso proteja ninguém. A peça some da
+  malha fundida pelos vértices dela (a faixa que structures.js grava), os cacos são uma InstancedMesh de 640
+  vagas com física própria que dorme. Quem chama: hitscan e faca (game.js), projétil (br-game.js), foguete
+  (`Rockets.aoPassar`), explosão (`aoExplodir`), carro e corpo no laço. Coisa nova que quebra passa por
+  `test/quebraveis`, e o que se cria lá dentro é `semSorteio` (uma sequência só: com a semente de novo a
+  cada chamada, material, malha e geometria saíam com o mesmo uuid, e o aquecimento conhece material pelo
+  uuid). O caco bate nas caixas que seguram o CORPO pela grade (`paredesEmVolta`) mais as lajes do lugar:
+  pela lista do lugar, a prateleira de fora engolia o caco. E só assenta no apoio de BAIXO: encostado de
+  lado, girava para a parede e para o chão em quadros alternados e não dormia (+27 % de trabalho; seis
+  granadas na barbearia ainda rolavam 5 s depois).
 - **Escondido ainda custa.** A varredura de matrizes (js/matrizes.js) visita todo
   nó da cena: reserva que passa a partida invisível leva `pularEscondido`, e nó
   vazio de GLB se poda (`podar`, js/scenery.js; o barril tinha 25). Eram 1 130
