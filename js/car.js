@@ -12,6 +12,7 @@ import { TANQUE } from './veiculo-vida.js';
 import { pecaDe } from './pecas.js';
 import { pularEscondido } from './matrizes.js';
 import { receberLampadas } from './luzassada.js';
+import { vidroDeVertice, acesa } from './estrago.js';
 import { criarPisos } from './pisos.js';
 import { criarDinamica, atritoDaLataria, porParaChoque } from './fisicacarro.js';
 import { criarRastro } from './rastrocarro.js';
@@ -151,7 +152,8 @@ export function createCar(deps) {
     const group = new THREE.Group();
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(1, 1, 1),   // fica pelo sorteio do mundo, que ele gasta; o desenho é a silhueta
-      csmMat(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 })),
+      /* o material do modelo (a luz das paradas, o barro e o estrago, js/luzassada.js): a silhueta leva tiro como o carro */
+      receberLampadas(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.35, roughness: 0.5 })),
     );
     mesh.geometry.dispose(); mesh.geometry = noSeed(() => silhueta(cfg, color));
     mesh.castShadow = true;
@@ -237,6 +239,7 @@ export function createCar(deps) {
       // pintura fosca nos materiais sem textura: com o sol do deserto + bloom,
       // lataria clara e lisa estourava num clarão branco
       for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
+        if (m && cfg.vidros.includes(m.name)) m.userData.vidro = true;   // trinca, não risca (js/estrago.js)
         if (m && m.isMeshStandardMaterial && !m.map) {
           m.roughness = 0.85; m.metalness = 0.05;
           // albedo 1.0 sob o sol estoura o limiar do bloom (carro vira clarão):
@@ -333,7 +336,11 @@ export function createCar(deps) {
         // offset CONSTANTE carroceria–chassi: a geometria foi calibrada com a
         // origem no centro do collider; a origem física fica comDrop abaixo (CG)
         bodyRoot.position.y = v.cfg.comDrop || 0;
-        for (const p of tpl.rig.bodyParts) bodyRoot.add(instantiateMesh(p, v.cfg));
+        for (const p of tpl.rig.bodyParts) {
+          bodyRoot.add(instantiateMesh(p, v.cfg));
+          /* o vidro fundido na carroceria (o RX-7) é cor de vértice: quem estraga precisa saber qual */
+          if (p.material.vertexColors) for (const f of p.fontes || []) if (v.cfg.vidros.includes(f.nome)) vidroDeVertice(...f.rgb);
+        }
         v.group.add(bodyRoot);
         v.bodyRoot = bodyRoot;
         v.visualWheels = tpl.rig.wheels.map((wr, i) => {
@@ -544,7 +551,7 @@ export function createCar(deps) {
         .translate((seta ? xSeta : x) + sinal * 0.02, seta ? y - raio - SETA.raio : y, lado * z);
     };
     // luz própria num material de lataria: em VR ela entra no lote do carro, sem comando
-    const luzDe = cor => new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 });
+    const luzDe = cor => receberLampadas(new THREE.MeshStandardMaterial({ color: 0, emissive: cor, roughness: 1 }));   // o farol quebrado apaga (js/estrago.js)
     const acende = (qual, discos, mat) => {
       const m = new THREE.Mesh(molde[qual] ||= mergeGeometries(discos()), mat);
       pularEscondido(m).visible = false; v.group.add(m);
@@ -572,9 +579,9 @@ export function createCar(deps) {
       _lp.set((seta ? xSeta : x) + s * 0.04, seta ? y - raio - SETA.raio : y, lado * z).applyQuaternion(q).add(p);
       luzes.por(_lp, cor, k, _lf.x * s, _lf.y * s, _lf.z * s);
     };
-    for (let lado = -1; lado <= 1; lado += 2) {
-      if (v.aceso) por(0, lado, false, LANTERNA.FRENTE, noite);
-      if (v.aceso || freia) por(1, lado, false, LANTERNA.TRAS, (freia ? 1 : 0.55) * noite);
+    for (let lado = -1; lado <= 1; lado += 2) {   // a luz quebrada (js/estrago.js) não acende de longe
+      if (v.aceso && acesa(v.luzQuebrada, lado)) por(0, lado, false, LANTERNA.FRENTE, noite);
+      if ((v.aceso || freia) && acesa(v.luzQuebrada, lado, true)) por(1, lado, false, LANTERNA.TRAS, (freia ? 1 : 0.55) * noite);
       if (alerta) { por(0, lado, true, LANTERNA.SETA, alerta); por(1, lado, true, LANTERNA.SETA, alerta); }
     }
     if (pisca) { por(0, pisca, true, LANTERNA.SETA, noite); por(1, pisca, true, LANTERNA.SETA, noite); }
@@ -611,8 +618,10 @@ export function createCar(deps) {
     if (!luz) return;
     if (!aceso) { if (clarao) { luz.distance = clarao.distance; luz.decay = clarao.decay; clarao = null; } return; }
     clarao ||= { distance: luz.distance, decay: luz.decay };
-    luz.distance = 30; luz.decay = 1.4; luz.intensity = 42 * noite;
-    luz.position.set(cur.cfg.half[0] + 4.2, 0.9, 0).applyQuaternion(cur.group.quaternion).add(cur.group.position);
+    /* com um farol quebrado, metade da luz, do lado do que sobrou; com os dois, nada */
+    const esq = acesa(cur.luzQuebrada, -1), dir = acesa(cur.luzQuebrada, 1), lz = LENTE[cur.cfg.name][0][0];
+    luz.distance = 30; luz.decay = 1.4; luz.intensity = 42 * noite * (esq + dir) / 2;
+    luz.position.set(cur.cfg.half[0] + 4.2, 0.9, esq === dir ? 0 : dir ? lz : -lz).applyQuaternion(cur.group.quaternion).add(cur.group.position);
   }
   /* no monitor a vista abre com a velocidade: 68° parado, 84° no talo (em graus
      inteiros, porque cada mudança refaz as cascatas de sombra) */
@@ -679,7 +688,7 @@ export function createCar(deps) {
     // era consumido pelo LATERAL em rampas ≥12° e o forward saturava em ~zero —
     // buggy estolava parado em corredor dirigível (test/car-terrain-traversal)
     force: 1650, steer: 0.55, brake: 32, maxKmh: 72, grip: 1.9, engine: 'normal',
-    modelUrl: '/assets/models/Veículos/gumball-car.optimized.glb', modelYaw: Math.PI / 2,
+    modelUrl: '/assets/models/Veículos/gumball-car.optimized.glb', modelYaw: Math.PI / 2, vidros: ['PaletteMaterial002'],
     build: () => buildPlaceholder(CFG_BUGGY, 0xe8562a) };
   const CFG_TRUCK = { name: 'CAMINHÃO MILITAR', mass: 680, half: [2.7, 0.55, 1.05],
     wheelsVis: [[1.673, -0.387, 0.916], [1.673, -0.387, -0.916], [-0.812, -0.343, 0.916], [-0.812, -0.343, -0.916]],
@@ -692,13 +701,13 @@ export function createCar(deps) {
       { half: [2.7, 0.40, 1.05], off: [0, 0.15, 0] },
       { half: [1.0, 0.15, 0.95], off: [0.4, -0.40, 0] },
     ],
-    modelUrl: '/assets/models/Veículos/truck-drifter.optimized.glb', modelYaw: 0, militar: true,
+    modelUrl: '/assets/models/Veículos/truck-drifter.optimized.glb', modelYaw: 0, militar: true, vidros: ['PaletteMaterial002'],
     build: () => buildPlaceholder(CFG_TRUCK, 0x46523a) };
   const mkSport = c => ({ name: 'ESPORTIVO GT', mass: 420, half: [1.9, 0.32, 0.88],
     wheelsVis: [[1.14, -0.745, 0.61], [1.14, -0.745, -0.61], [-0.985, -0.744, 0.6], [-0.985, -0.744, -0.6]],
     wheelRVis: 0.28, wheelWVis: 0.24, groundOffset: -1.06, suspStiff: 26, comDrop: 0.5,
     force: 5200, steer: 0.5, brake: 60, maxKmh: 118, grip: 2.2, awd: true, engine: 'sport',
-    modelUrl: '/assets/models/Veículos/mazda-rx7.v2.glb', modelYaw: Math.PI,
+    modelUrl: '/assets/models/Veículos/mazda-rx7.v2.glb', modelYaw: Math.PI, vidros: ['Material_3', 'Material_4', 'Material_5'],
     bodyTint: c, bodyMaterial: '02_-_Default', // pinta a carroceria, preserva o resto
     build() { return buildPlaceholder(this, c); } });
   let cur = makeVehicle(CFG_BUGGY, 7.5, -6);

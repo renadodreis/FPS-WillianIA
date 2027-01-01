@@ -78,6 +78,7 @@ import { criarRacha } from './js/racha.js';
 import { criarManobras } from './js/manobras.js';
 import { criarLoja } from './js/loja.js';
 import { criarBarro } from './js/barro.js';
+import { criarEstrago } from './js/estrago.js';
 import { criarMapaDaPista, naBorda } from './js/mapadapista.js';
 import { criarGuincho } from './js/guincho.js';
 import { criarLampadasVivas, criarLuzAssada, receberLuzAssada } from './js/luzassada.js';
@@ -3990,6 +3991,8 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
   rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player, rocha: (x, z) => Volcano.chao(x, z) });
+/* o que o carro perdeu de vida aparece na lataria, e o farol quebrado apaga (js/estrago.js) */
+const Estrago = criarEstrago({ THREE, Car, Veiculos });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma
    grade suave dela, e a rocha passa dele em quase metade da superfície (a
    calota de lava cobre o poço da cratera). A bala e a visada param no que
@@ -5504,6 +5507,7 @@ function tick(forceDt) {
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
+  Estrago.update(olhoMundo.position);
   if (Posto) Posto.update(dt);
   if (Oficina) Oficina.update(dt);
   if (Lanchonete) Lanchonete.update(dt);
@@ -6671,7 +6675,7 @@ const __errors = [];
 window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
-  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
+  inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, Estrago, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
   GuardasDaTorre, Posto,
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/malha-desenhada/arvores-colisor.js é o que se VÊ */

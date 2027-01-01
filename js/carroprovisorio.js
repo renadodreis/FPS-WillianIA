@@ -8,9 +8,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const VIDRO = 0x1c2226, BORRACHA = 0x17181a;
-/* [x0, x1, y0, y1, meia largura, vidro?] no espaço do grupo; +X é a frente */
-const CONTORNO = {
+export const VIDRO = 0x1c2226;
+const BORRACHA = 0x17181a;
+/* [x0, x1, y0, y1, meia largura, vidro?] no espaço do grupo; +X é a frente. A cabine de vidro diz também onde fica o lado de
+   dentro do carro, que não estraga (js/estrago.js) */
+export const CONTORNO = {
   'BUGGY': [[-1.75, 1.8, -0.42, 0.05, 0.73], [-0.75, 0.6, 0.05, 0.54, 0.62, true]],
   'ESPORTIVO GT': [[-1.8, 0.45, -0.38, 0.3, 0.72], [0.45, 1.8, -0.38, 0.17, 0.72], [-0.95, 0.15, 0.3, 0.55, 0.55, true]],
   'CAMINHÃO MILITAR': [[-2, 2.5, -0.15, 0.45, 0.68], [-0.1, 0.8, 0.45, 1.85, 0.66, true], [0.8, 1.5, 0.45, 1.3, 0.66], [-2.2, -0.45, 0.45, 1.11, 0.72], [-2.35, -1.7, 1.11, 2.1, 0.64]],

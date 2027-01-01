@@ -66,7 +66,7 @@ const _perto = [], _acesos = new Set(), meia = (a, b, x) => { const t = Math.max
 export function apontarFachos(carros, eu, noite, olho, bate = null) {
   _perto.length = 0;
   const longe = v => (v === eu || !olho ? 0 : Math.hypot(v.group.position.x - olho.x, v.group.position.z - olho.z));
-  for (const v of carros) if (v.aceso && !v.destruido && longe(v) < FACHO.LONGE_M) _perto.push(v);
+  for (const v of carros) if (v.aceso && !v.destruido && (v.luzQuebrada & 3) !== 3 && longe(v) < FACHO.LONGE_M) _perto.push(v);
   /* quem já tem facho só o perde para quem está FICA_M mais perto: dois carros lado a lado, com a posição tremendo da
      rede, trocavam o último facho entre si quase 30 vezes por segundo */
   const peso = v => (v === eu ? -Infinity : longe(v)) - (_acesos.has(v) ? FACHO.FICA_M : 0);
@@ -77,8 +77,10 @@ export function apontarFachos(carros, eu, noite, olho, bate = null) {
     const v = _perto[i], ate = ates[i];
     if (!v) { u.x = u.y = u.z = u.w = 0; return; }
     const q = v.group.quaternion, p = v.group.position, m = v.cfg.half[0], some = 1 - meia(FACHO.LONGE_M - FACHO.SOME_M, FACHO.LONGE_M, longe(v));
-    const x = 1 - 2 * (q.y * q.y + q.z * q.z), z = 2 * (q.x * q.z - q.w * q.y), n = Math.hypot(x, z) || 1, k = noite * FACHO.FORCA * some * Math.min(1, n * 2) / n;   // a frente é +x; de pé na traseira não ilumina o chão
-    u.x = p.x + x / n * m; u.y = p.z + z / n * m; u.z = x * k; u.w = z * k;
+    /* o farol quebrado (js/estrago.js, bit 1 o esquerdo, 2 o direito) não ilumina: com um só, metade, saindo dele */
+    const esq = v.luzQuebrada & 1 ? 0 : 1, dir = v.luzQuebrada & 2 ? 0 : 1, lado = esq === dir ? 0 : (dir - esq) * LENTE[v.cfg.name][0][0];
+    const x = 1 - 2 * (q.y * q.y + q.z * q.z), z = 2 * (q.x * q.z - q.w * q.y), n = Math.hypot(x, z) || 1, k = noite * FACHO.FORCA * some * (esq + dir) / 2 * Math.min(1, n * 2) / n;   // a frente é +x; de pé na traseira não ilumina o chão
+    u.x = p.x + x / n * m - z / n * lado; u.y = p.z + z / n * m + x / n * lado; u.z = x * k; u.w = z * k;
     if (bate) medirAte(ate, bate, u.x, p.y, u.y, x / n, z / n);
     else ate.x = ate.y = ate.z = ate.w = LIVRE;
   });
