@@ -122,6 +122,7 @@ describe('Abastecer ao volante, no cliente', () => {
     }
     const e = monta(false, ao()); e.passa(3); e.respostas[0]({ ok: false, motivo: 'semResposta' });
     e.passa(0.1); assert.match(e.tela, /Sem resposta/); e.passa(1.9); assert.equal(e.pedidos.length, 1); e.passa(1); assert.equal(e.pedidos.length, 2, 'sem resposta, não pediu de novo');
+    const f = monta(false, ao()); f.passa(3.5); f.respostas[0]({ ok: false, motivo: 'semResposta' }); f.passa(0.1); f.kmh = 12; f.passa(0.05); assert.equal(f.tela, '', 'foi embora e o "fique parado" ficou na tela');
   });
 });
 

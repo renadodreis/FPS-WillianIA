@@ -106,6 +106,7 @@ describe('O serviço', () => {
     }
     const e = monta({ solo: false }); e.passa(3.5); e.respostas[0]({ ok: false, motivo: 'semResposta' });
     e.passa(0.1); assert.match(e.tela, /Sem resposta/); e.passa(2.4); assert.equal(e.pedidos.length, 1); e.passa(1); assert.equal(e.pedidos.length, 2, 'sem resposta, não pediu de novo');
+    const f = monta({ solo: false }); f.passa(3.5); f.respostas[0]({ ok: false, motivo: 'semResposta' }); f.passa(0.1); f.kmh = 12; f.passa(0.05); assert.equal(f.tela, '', 'foi embora e o "fique parado" ficou na tela');
   });
   it('a cor pela conta do servidor é a mesma de quem pinta uma vez depois da outra', () => {
     for (const f of [0xe0a21a, 0x2a6de8, undefined]) {

@@ -29,7 +29,7 @@ export const proximaTinta = (lista, atual) => lista[(lista.indexOf(atual) + 1) %
 export const tintaDe = (fabrica, n) => { const l = fabrica != null ? TINTAS.lataria : TINTAS.textura; return n > 0 ? l[(l.indexOf(fabrica) + n) % l.length] : null; };
 
 /* deps: { lugar (a oficina de paradasDe), Veiculos, Car, state, quemProcura (), avisar, banner, solo (), FX, som (), vetor (), Pecas (js/pecas.js), pontos () } */
-const PINTANDO = 'Na oficina… fique parado', ESPERA_S = 0.5;
+const PINTANDO = 'Na oficina… fique parado', SEM_RESPOSTA = 'Sem resposta do servidor: fique parado', ESPERA_S = 0.5;
 export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => null, avisar = () => {}, calar = () => {}, banner = () => {}, solo = () => true, FX = null, som = null, vetor, Pecas = null, pontos = () => 0 }) {
   const box = lugar && lugar.box, deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O');
   const _p = vetor(), _v = vetor(), pintados = new Set();
@@ -65,7 +65,7 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     pedido = 0;
     const motivo = r && r.motivo;
     if (motivo === 'espera') { conta = OFICINA.SERVICO_S - ESPERA_S; avisar(PINTANDO, 1000); return; }
-    if (motivo === 'semResposta') { conta = 1e-9; avisar('Sem resposta do servidor: fique parado', OFICINA.SERVICO_S * 1000); return; }   // conta de novo, sem anunciar a tinta outra vez
+    if (motivo === 'semResposta') { conta = 1e-9; avisar(SEM_RESPOSTA, OFICINA.SERVICO_S * 1000); return; }   // conta de novo, sem anunciar a tinta outra vez
     conta = -1;
     avisar(motivo === 'longe' ? 'Entre até o fundo da garagem' : 'A oficina não atendeu este carro', 2200);
   }
@@ -83,7 +83,7 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     else avisar(era ? 'A patrulha está vendo você: despiste e volte' : 'Carro consertado e pintado', 2400);
     if (som) som();
   }
-  const parou = () => { pedido = 0; if (conta > 0) { conta = 0; calar(PINTANDO); } };   // andou antes da hora: o aviso sai da tela com ele
+  const parou = () => { pedido = 0; if (conta > 0) { conta = 0; calar(PINTANDO); calar(SEM_RESPOSTA); } };   // andou antes da hora: o aviso sai da tela com ele
   const sair = () => { if (dentro && Pecas) Pecas.calar(); parou(); dentro = null; };
   function update(dt = 0) {
     if (!box) return;

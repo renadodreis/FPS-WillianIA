@@ -160,7 +160,7 @@ export function criarPosto(deps) {
      ONLINE "Tanque cheio" (e a força do motor) só vem com o SIM do servidor (`responder`): recusado, a tela dizia que
      encheu e a vida não voltava (medido: a rede voltando de uma queda manda o pedido antes da pose). `espera`: pede
      de novo em ESPERA_S; `semResposta`: conta de novo; o resto diz por que não encheu, uma vez por parada */
-  const ENCHENDO = 'Abastecendo… fique parado', ESPERA_S = 0.5;
+  const ENCHENDO = 'Abastecendo… fique parado', SEM_RESPOSTA = 'Sem resposta do servidor: fique parado', ESPERA_S = 0.5;
   let cheio = 0, vidaAntes = 0, noBico = null, pedido = 0, pedidos = 0;
   const ancora = { x: 0, z: 0 };
   function encheu(v) {
@@ -174,14 +174,14 @@ export function criarPosto(deps) {
     pedido = 0;
     const motivo = r && r.motivo;
     if (motivo === 'espera') { cheio = TANQUE.ENCHE_S - ESPERA_S; avisar(ENCHENDO, 1000); return; }
-    if (motivo === 'semResposta') { cheio = 0; avisar('Sem resposta do servidor: fique parado', TANQUE.ENCHE_S * 1000); return; }
+    if (motivo === 'semResposta') { cheio = 0; avisar(SEM_RESPOSTA, TANQUE.ENCHE_S * 1000); return; }
     cheio = -1;
     avisar(motivo === 'longe' ? 'Encoste na bomba para abastecer' : 'A bomba não atendeu este carro', 2200);
   }
   function abastecer(dt) {
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
     const b = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6 && bombaAoLado(bombas, v.group.position, it.tipo);
-    if (!b) { if (noBico && cheio >= 0) calar(ENCHENDO); noBico = null; cheio = 0; pedido = 0; return; }   // saiu antes: "fique parado" não fica na tela
+    if (!b) { if (noBico && cheio >= 0) { calar(ENCHENDO); calar(SEM_RESPOSTA); } noBico = null; cheio = 0; pedido = 0; return; }   // saiu antes: "fique parado" não fica na tela
     if (noBico !== v) {
       if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
       noBico = v; cheio = 0; pedido = 0; vidaAntes = it.vida; ancora.x = v.group.position.x; ancora.z = v.group.position.z;
