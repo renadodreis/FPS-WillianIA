@@ -103,10 +103,11 @@ describe('No jogo', { skip: !CHROME && 'Chrome não encontrado', timeout: 170000
       v.barro = 0; for (let k = 0; k < 4; k++) { poe(livre.x, livre.z, G.heightAt(livre.x, livre.z) + 0.9, 1, 0, 12); window.QA.tick(150); }
       G.keys.KeyW = false; const sujo = v.barro; v.barro = 0.6;
       const eixo = { S: [0, -1], N: [0, 1], L: [-1, 0], O: [1, 0] }[lugar.frente];      // da pista para dentro
-      const passa = () => { const p0 = pts(); poe(L.x - eixo[0] * 8, L.z - eixo[1] * 8, lugar.y + 0.9, eixo[0], eixo[1], 4); for (let i = 0; i < 260; i++) { G.keys.KeyW = Math.hypot(b.velocity.x, b.velocity.z) < 4; window.QA.tick(1); if (!(i % 10)) msg(); } G.keys.KeyW = false; return pts() - p0; };
+      let naSaida = null;                                                   // o muro do fundo abriu: quem segue reto chega à grama e volta a sujar. Vale a boca de trás do túnel, no asfalto
+      const passa = () => { naSaida = null; const p0 = pts(); poe(L.x - eixo[0] * 8, L.z - eixo[1] * 8, lugar.y + 0.9, eixo[0], eixo[1], 4); for (let i = 0; i < 260; i++) { G.keys.KeyW = Math.hypot(b.velocity.x, b.velocity.z) < 4; window.QA.tick(1); if (naSaida === null && (b.position.x - L.x) * eixo[0] + (b.position.z - L.z) * eixo[1] > 6) naSaida = v.barro; if (!(i % 10)) msg(); } G.keys.KeyW = false; return pts() - p0; };
       // o convite do lava-rápido tem o tempo dele na tela (relógio de parede)
       poe(L.x - eixo[0] * 12, L.z - eixo[1] * 12, lugar.y + 0.9, eixo[0], eixo[1], 0); window.QA.tick(20); msg(); await new Promise(f => setTimeout(f, 3200)); window.QA.tick(5);
-      const paga1 = passa(), depois = v.barro, paga2 = passa(); v.barro = 0.8; G.Barro.recomecar();
+      const paga1 = passa(), depois = naSaida, paga2 = passa(); v.barro = 0.8; G.Barro.recomecar();
       return { limpo, sujo, paga1, depois, paga2, eixo, novo: v.barro, falas: [...falas], erros: G.errors.length };
     });
     t.diagnostic(JSON.stringify(r)); assert.equal(r.erro, undefined);
