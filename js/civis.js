@@ -52,6 +52,8 @@ export const CIVIS = Object.freeze({
   PERTO_M: 90, MEIO_M: 200,      // todo quadro; um em quatro; daí para fora ninguém se mexe
   ALARME_M: 25,                  // quem viu alguém cair foge junto
   PES_M: 0.3, QUADRIL_M: 0.15,   // quem senta: os pés à frente da beira do banco, o quadril atrás dela
+  /* o motorista que o jogador fez parar (js/confronto.js): de mãos ao alto, ou xingando, por tanto tempo; e solta quem se afasta tanto */
+  RENDE_S: [9, 15], XINGA_S: [4.5, 7], SOLTA_M: 22,
 });
 
 const TAU = Math.PI * 2;
@@ -263,7 +265,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     const c = {
       civil: true, alive: true, enabled: true, id: i, nome: 'civil', L, group: g, corpo, passo: novoPasso(),
       vida: CIVIS.VIDA, estado: 'ROTINA', ate: 0, i: 0, sentido: 1, para: 0, sentado: 0, fala: 0, falaAte: 0,
-      ax: 0, az: 0, via: Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0 })), nVia: 0, iVia: 0, carro: false, ouviu: -99, buzinou: -99, mortoEm: -1, sumiu: false, volta: 0, deve: 0, ultimo: 0, v: null, chegou: false, chao: corpo.chao,
+      ax: 0, az: 0, via: Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0 })), nVia: 0, iVia: 0, carro: false, vai: false, ouviu: -99, buzinou: -99, mortoEm: -1, sumiu: false, volta: 0, deve: 0, ultimo: 0, v: null, chegou: false, chao: corpo.chao,
       pos() { return g.position; },
       hitSpheres() { return corpo.esferas(); },
       /* `causa`: 'tiro' | 'explosao' | 'carro' (do jogador) | 'outro' (de inimigo: não acusa) */
@@ -285,8 +287,9 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   const passos = civis.map(c => c);
 
   /* O MOTORISTA QUE DESCE DO CARRO (js/transito.js): o corpo é o de um civil que está longe e fora da
-     vista. Ele corre, se esconde, e volta à vida dele quando ninguém olha */
-  function descer(x, y, z, deX, deZ) {
+     vista. Ele corre, se esconde, e volta à vida dele quando ninguém olha. `modo` (js/confronto.js):
+     'foge', 'rende' (mãos ao alto, de frente para quem o parou) ou 'xinga' (e vai embora andando) */
+  function descer(x, y, z, deX, deZ, modo = 'foge') {
     let m = null, md = CIVIS.VOLTA_M;
     for (const c of civis) {
       const p = c.group.position, d = Math.hypot(p.x - player.pos.x, p.z - player.pos.z);
@@ -296,7 +299,9 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     m.emprestado = true; m.sentado = 0; m.fala = 0; m.deve = 0; m.corpo.pose.senta = 0;
     m.group.position.set(x, groundAt(x, z, y + 0.6), z); m.group.visible = true;
     Object.assign(m.passo, novoPasso());
-    assustar(m, deX, deZ, false); m.ate = relogio;            // já sai correndo
+    m.ouviu = relogio; m.vai = false;                         // o tiro que o fez parar já passou
+    if (modo === 'rende' || modo === 'xinga') { m.estado = modo === 'rende' ? 'RENDE' : 'XINGA'; m.ate = relogio + sorte(...(modo === 'rende' ? CIVIS.RENDE_S : CIVIS.XINGA_S)); m.ax = deX; m.az = deZ; }
+    else { assustar(m, deX, deZ, false); m.ate = relogio; }  // já sai correndo
     return m;
   }
   function devolver(c) {
@@ -524,11 +529,11 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
       }
       case 'FOGE': {
         if (c.sentado > 0) { c.sentado = Math.max(0, c.sentado - dt / 0.3); parar(c, dt, null); break; }
-        const fim = c.iVia >= c.nVia - 1, chegou = c.iVia < c.nVia && andarAte(c, c.via[c.iVia], c.carro ? 4.5 : c.L.corre, dt, fim ? 0.8 : 0.6, null, !fim);
+        const fim = c.iVia >= c.nVia - 1, chegou = c.iVia < c.nVia && andarAte(c, c.via[c.iVia], c.carro ? 4.5 : c.vai ? c.L.anda * 1.15 : c.L.corre, dt, fim ? 0.8 : 0.6, null, !fim);
         if (chegou && !fim) { c.iVia++; break; }
         if (c.iVia >= c.nVia || chegou || t > c.ate || c.passo.preso) {
           c.iVia = Math.min(c.iVia, c.nVia - 1);
-          if (c.carro) { c.estado = 'VOLTA'; c.carro = false; } else { c.estado = 'ESCONDE'; c.ate = t + sorte(...CIVIS.ESCONDE_S); }
+          if (c.carro) { c.estado = 'VOLTA'; c.carro = false; } else if (c.vai) { c.vai = false; c.estado = 'FICA'; c.ate = t - 10; } else { c.estado = 'ESCONDE'; c.ate = t + sorte(...CIVIS.ESCONDE_S); }   // quem foi embora andando olha para trás 5 s (FICA) e some quando ninguém vê
         }
         break;
       }
@@ -545,6 +550,13 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
         break;
       }
       case 'FICA': parar(c, dt, Math.atan2(player.pos.x - c.group.position.x, player.pos.z - c.group.position.z)); if (t > c.ate + 15) devolver(c); break;
+      /* parado por quem o fez descer, de frente para ele: rendido até ele se afastar ou o tempo passar, e aí corre; quem xinga vai embora andando */
+      case 'RENDE': case 'XINGA': {
+        const p = c.group.position, longe = Math.hypot(player.pos.x - p.x, player.pos.z - p.z) > CIVIS.SOLTA_M;
+        parar(c, dt, Math.atan2(player.pos.x - p.x, player.pos.z - p.z));
+        if (t > c.ate || longe) { c.vai = c.estado === 'XINGA'; c.ax = player.pos.x; c.az = player.pos.z; c.estado = 'FOGE'; fuga(c, false); }
+        break;
+      }
       case 'VOLTA': {
         /* pelo caminho da fuga, ao contrário; do começo dele, a rotina leva para casa */
         if (c.iVia > 0) { if (andarAte(c, c.via[c.iVia - 1], c.L.anda * 1.1, dt, c.iVia > 1 ? 0.6 : 0.45, null, c.iVia > 1) || c.passo.preso) c.iVia--; break; }
@@ -557,8 +569,9 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     P.mira += (susto - P.mira) * k;
     P.agacha += ((c.estado === 'ESCONDE' ? 1 : 0) - P.agacha) * Math.min(1, dt * 4);
     P.senta = c.sentado * c.sentado * (3 - 2 * c.sentado);
-    P.fala += ((c.estado === 'ROTINA' ? c.fala : 0) - P.fala) * Math.min(1, dt * 3);
-    P.acena += (((c.estado === 'ACENA' && c.sentado <= 0) || (c.estado === 'FICA' && t < c.ate) ? 1 : 0) - P.acena) * Math.min(1, dt * 5);
+    P.fala += ((c.estado === 'ROTINA' ? c.fala : c.estado === 'XINGA' ? 1 : 0) - P.fala) * Math.min(1, dt * 3);
+    P.rende += ((c.estado === 'RENDE' ? 1 : 0) - P.rende) * Math.min(1, dt * 5);
+    P.acena += (((c.estado === 'ACENA' && c.sentado <= 0) || (c.estado === 'FICA' && t < c.ate) || (c.estado === 'XINGA' && Math.sin(t * 3.1 + c.id) > 0.35) ? 1 : 0) - P.acena) * Math.min(1, dt * 5);
   }
 
   /* o morto some quando ninguém o vê; volta à casa dele, minutos depois, também fora da vista */
@@ -578,7 +591,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     c.group.position.set(p.x, p.y, p.z); c.group.rotation.y = L.giro; c.group.visible = ligado; c.sumiu = false;
     Object.assign(c.passo, novoPasso());
     c.corpo.classe = L.classe; c.corpo.viver();
-    const P = c.corpo.pose; P.mira = P.agacha = P.fala = 0; P.senta = c.sentado; P.cabeca = 0;
+    const P = c.corpo.pose; P.mira = P.agacha = P.fala = P.rende = 0; P.senta = c.sentado; P.cabeca = 0; c.vai = false;
     if (L.banco) { P.assento = (L.banco.topo - L.y) / L.escala + 0.1; P.recua = L.banco.recua / L.escala; }
   }
 
