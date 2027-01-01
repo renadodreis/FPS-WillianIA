@@ -5529,7 +5529,6 @@ function tick(forceDt) {
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
   Veiculos.update(dt, olhoMundo.position); // fumaça, fogo e o relógio da queima no solo
-  Estrago.update(olhoMundo.position);
   if (Posto) Posto.update(dt);
   if (Quebra) {
     if (state.driving) { const b = Car.atual.chassisBody; Quebra.veiculo(b.position, b.quaternion, Car.atual.cfg.half, b.velocity); }
@@ -5587,6 +5586,7 @@ function tick(forceDt) {
   if (Cannon) Cannon.update(dt, t);
   if (MapToys) MapToys.update(dt, t);
   if (Eventos) eventosDoQuadro(dt, t);
+  Estrago.update(olhoMundo.position);   // depois de TODO veículo andar: antes, a marca do caminhão da fuga ficava até 0,8 m atrás da lataria
   if (Secrets) Secrets.update(dt, t);
   FX.update(dt);
   Amb.update(dt, t);

@@ -146,6 +146,32 @@ describe('Estrago no helicóptero e nos caminhões dos eventos', { skip: !CHROME
     assert.equal(r.compilou, 0, 'compilou programa no meio do jogo');
   });
 
+  /* medido com o estrago lido antes de o caminhão andar: 0,27 m de atraso a 16 m/s e 60 quadros por segundo, 0,80 m a 20: o capô saía
+     limpo, cortado por uma reta. A âncora é a matriz da instância que a tela desenha */
+  it('andando, a marca acompanha a lataria desenhada, com qualquer tempo de quadro', async t => {
+    const r = await h.play(async () => {
+      const G = window.__game, MP = window.__MP, { comboio } = await window.__EH(), cb = await comboio();
+      if (!cb) return { erro: 'o comboio não começou' };
+      const { ev, C, itens } = cb, c = C.carros[0], malha = G.EventosVista.malhas[2], m = new MP.THREE.Matrix4(), a = new MP.THREE.Vector3(), o = [];
+      itens.forEach((i, k) => { i.vida = i.vidaMax * (k ? 1 : 0.1); });
+      for (const dt of [1 / 60, 1 / 30, 1 / 20]) {
+        let anda = 0;
+        for (let k = 0; k < 6; k++) {
+          MP.player.pos.set(c.position.x + 12, c.position.y, c.position.z); ev.v = 16; ev.resta = 1e4;
+          const antes = c.position.clone(); window.QA.tick(1, dt); anda = c.position.distanceTo(antes);
+        }
+        const vaga = MP.renderer.properties.get(malha.material).uniforms.uEstC.value.find(v => v.w > 0);
+        let longe = Infinity;
+        for (let k = 0; vaga && k < malha.count; k++) { malha.getMatrixAt(k, m); longe = Math.min(longe, a.setFromMatrixPosition(m).distanceTo(vaga)); }
+        o.push({ anda: +anda.toFixed(3), longe: +longe.toFixed(3) });
+      }
+      itens.forEach(i => { i.vida = i.vidaMax; }); G.Eventos.recomecar();
+      return { o };
+    });
+    t.diagnostic(JSON.stringify(r)); assert.equal(r.erro, undefined, r.erro);
+    for (const q of r.o) { assert.ok(q.anda > 0.1, `cenário: o caminhão não andou (${q.anda} m)`); assert.ok(q.longe < 0.01, `a marca ficou a ${q.longe} m da lataria`); }
+  });
+
   it('de noite, o caminhão acabado apaga o farol e a lanterna dele, e só os dele', async t => {
     const r = await h.play(async () => {
       const G = window.__game, { quadro, comboio } = await window.__EH(), cb = await comboio();

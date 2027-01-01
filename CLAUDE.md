@@ -624,7 +624,7 @@ escrita pelo validador — quem constrói não edita).
   `Veiculos.itens`). Os caminhões são UMA InstancedMesh sem atributo por instância: cada um é uma vaga com a caixa dele no mundo, e
   o vértice de cada instância só cai na sua (caixa maior que o casco marca o vizinho). Material com `customProgramCacheKey` sai
   do lote do headset: o do helicóptero leva `userData.loteCsm` (js/lotecena.js), senão 13 das 17 peças viram desenho a mais
-  (`test/estrago-heli-caminhao`).
+  (`test/estrago-heli-caminhao`). O `Estrago.update` roda depois de TODO veículo andar no quadro: antes, a marca ficava até 0,8 m atrás da lataria.
 - **Chão novo por cima do relevo diz ao pneu o que é** (`Car.pisos.ligar`): o pátio das paradas era asfalto na tela e grama para a física, e o
   chão batido (beira da pista, casas, celeiro, bases) também. O teste compara o piso com a COR pintada no relevo (`test/barro`).
 - **Evento para quem dirige nasce à FRENTE** (`aFrente`, js/eventos.js): 10 de 18 comboios nasciam para trás, avisavam e
