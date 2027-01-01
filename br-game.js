@@ -493,7 +493,7 @@
     socket.on('bombaEstourou', d => {
       if (!d || !G.Posto || !Number.isInteger(d.b)) return;
       if (Array.isArray(d.pos) && d.pos.length === 3 && d.pos.every(Number.isFinite)) remoteBlast(d.pos[0], d.pos[1], d.pos[2]);
-      G.Posto.aplicarEstouro(d.b, 0, false);
+      G.Posto.aplicarEstouro(d.b, 0, false, d.by === socket.id ? 'explosao' : 'outro');   // o bicho e o inimigo desta tela: só ela os conhece
     });
     if (G.Posto && Array.isArray(INIT.bombas)) G.Posto.aplicarLista(INIT.bombas);
     // entrou no meio: o estado de todos, com a idade do `init` (o boot do mundo passou desde que ele chegou)

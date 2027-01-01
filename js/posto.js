@@ -150,14 +150,16 @@ export function criarPosto(deps) {
     pintar(b, true);
     b.fumacaAte = agora() + POSTO.FUMACA_S; b.proxima = 0;
   }
-  /* ONLINE: o servidor disse que a bomba `i` estourou há `haS` segundos. O dano em volta é dele; aqui, a queima, a
-     fumaça que falta e (com `fx`) o clarão e o estrondo, sem dano */
-  function aplicarEstouro(i, haS = 0, fx = true) {
+  /* ONLINE: o servidor disse que a bomba `i` estourou há `haS` segundos. O dano em jogador e veículo é dele; aqui, a
+     queima, a fumaça que falta, (com `fx`) o clarão e o estrondo e, com `causa` (o estouro de AGORA, não o do
+     `init`), o dano em quem só existe nesta tela: bicho, inimigo e chefe (`ferirLocais`, js/grenades.js) */
+  function aplicarEstouro(i, haS = 0, fx = true, causa = null) {
     const b = bombas[i];
     if (!b || b.estourou) return;
     b.estourou = true; b.vida = 0;
     const G = getGrenades();
     if (fx && G && G.explodeFx) G.explodeFx(vetor().set(b.x, b.y + BOMBA.CENTRO_Y, b.z));
+    if (causa && G && G.ferirLocais) G.ferirLocais(vetor().set(b.x, b.y + BOMBA.CENTRO_Y, b.z), 'POSTO', null, causa);
     pintar(b, true);
     b.fumacaAte = agora() + POSTO.FUMACA_S - Math.max(0, +haS || 0); b.proxima = 0;
   }

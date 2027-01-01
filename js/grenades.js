@@ -89,6 +89,26 @@ export function createGrenades(deps) {
   const _alvoEm = new THREE.Vector3();
   function explode(p, kind = 'GRANADA', quem = null) {
     explodeFx(p);
+    ferirLocais(p, kind, quem);
+    if (window.__BR_splash) window.__BR_splash(p, raioDaExplosao(kind), 110, kind, quem); // BR: jogadores remotos, golem e lataria (a conta é de js/explosivo.js)
+    if (aoExplodir) aoExplodir(p, kind);   // o disco do Visitante (js/alien.js): não é alvo, é coisa que quebra
+    const dp = player.pos.distanceTo(p);
+    const meu = danoDaExplosao({ kind, d: dp, alvo: 'eu' });
+    if (meu > 0 && blastClear(p, player.pos)) playerDamage(meu, p, { type: 'explosion' });
+    // o carro sente a onda de choque
+    const dcx = Car.chassisBody.position.x - p.x, dcy = Car.chassisBody.position.y - p.y, dcz = Car.chassisBody.position.z - p.z;
+    const dc = Math.hypot(dcx, dcy, dcz);
+    if (dc < 9 && dc > 0.1 && blastClear(p, Car.chassisBody.position)) {
+      const f = 3800 * (1 - dc / 9) / dc;
+      Car.chassisBody.wakeUp(); // pode estar dormindo (PERF)
+      Car.chassisBody.applyImpulse(new CANNON.Vec3(dcx * f, Math.abs(dcy) * f + 600, dcz * f));
+    }
+  }
+  /* o dano em quem mora SÓ nesta tela: inimigo, chefe e bicho (o jogador, os outros jogadores e a lataria
+     são da conta de `explode` e, online, do servidor). Online a bomba do posto que o servidor estourou
+     passa só por aqui (js/posto.js `aplicarEstouro`): o cachorro encostado nela saía inteiro.
+     `causa` 'outro' = a explosão não é do jogador desta tela (o bicho não vem atrás dele) */
+  function ferirLocais(p, kind = 'GRANADA', quem = null, causa = 'explosao') {
     const R = raioDaExplosao(kind);
     const alvoDireto = quem && quem.alvo;
     for (const e of Enemies.list) {
@@ -124,21 +144,8 @@ export function createGrenades(deps) {
       const dano = danoDaExplosao({ kind, d, alvo: 'bicho', direto });
       if (dano > 0 && (direto || blastClear(p, targetPos))) {
         _n.copy(targetPos).sub(p).normalize();
-        a.damage(dano, p, _n, false, 'explosao');
+        a.damage(dano, p, _n, false, causa);
       }
-    }
-    if (window.__BR_splash) window.__BR_splash(p, R, 110, kind, quem); // BR: jogadores remotos, golem e lataria (a conta é de js/explosivo.js)
-    if (aoExplodir) aoExplodir(p, kind);   // o disco do Visitante (js/alien.js): não é alvo, é coisa que quebra
-    const dp = player.pos.distanceTo(p);
-    const meu = danoDaExplosao({ kind, d: dp, alvo: 'eu' });
-    if (meu > 0 && blastClear(p, player.pos)) playerDamage(meu, p, { type: 'explosion' });
-    // o carro sente a onda de choque
-    const dcx = Car.chassisBody.position.x - p.x, dcy = Car.chassisBody.position.y - p.y, dcz = Car.chassisBody.position.z - p.z;
-    const dc = Math.hypot(dcx, dcy, dcz);
-    if (dc < 9 && dc > 0.1 && blastClear(p, Car.chassisBody.position)) {
-      const f = 3800 * (1 - dc / 9) / dc;
-      Car.chassisBody.wakeUp(); // pode estar dormindo (PERF)
-      Car.chassisBody.applyImpulse(new CANNON.Vec3(dcx * f, Math.abs(dcy) * f + 600, dcz * f));
     }
   }
 
@@ -202,7 +209,7 @@ export function createGrenades(deps) {
     for (const n of pool) { n.live = false; n.g.visible = false; n.fuse = 0; n.vel.set(0, 0, 0); }
   }
   return {
-    throwNade, update, explode, explodeFx, clear,
+    throwNade, update, explode, explodeFx, ferirLocais, clear,
     Explosivo,   // a mesma tabela para o br-game.js (jogador remoto, golem e lataria)
     origemDoEstilhaco: (p, out) => origemDoEstilhaco(p, out, rayBlockedAt),
     // hooks de QA: onde e por quanto tempo o clarão está aceso
