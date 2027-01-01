@@ -98,3 +98,40 @@ export function aliviarMundo(world) {
   world.moveis = moveis;   // QA
   return world;
 }
+
+/* O PRIMEIRO PASSO MONTAVA O QUE É FIXO. No menu a física não anda, e o primeiro `step` do jogo era o
+   primeiro a consultar o broadphase: ordenava os ~1 370 corpos de uma lista fora de ordem (ordenação por
+   inserção, quadrática) e tabelava as paredes; e o casco de cada carro parado sobre o relevo montava os
+   prismas das células debaixo dele (o heightfield do cannon-es guarda cada um na primeira vez). Num
+   processador 4× mais lento o primeiro passo (um subpasso só) levava 59 a 69 ms, contra 20 a 27 dos seguintes;
+   aquecido, 39 a 59 (4 pares medidos juntos). O resto é o JIT do código do passo, que roda ali pela primeira vez.
+
+   Aqui sai o mesmo, com o menu na tela: um `aabbQuery` vazio (ordena e tabela, nada mais) e, par a par, o
+   teste de contato do casco com o relevo em modo `justTest`, que não cria contato nenhum. A lista fica
+   na mesma ordem (a ordenação é estável) e o prisma é função só da célula: o passo dá o mesmo número.
+   Um passo do gerador por par; `parar()` verdadeiro encerra (o jogo começou e o passo faz o resto). */
+export function* aquecerMundo(world, parar = () => false) {
+  const caixa = new CANNON.AABB();
+  world.broadphase.aabbQuery(world, caixa, []);
+  yield;
+  const { BOX, HEIGHTFIELD } = CANNON.Shape.types, fase = world.narrowphase;
+  const relevos = world.bodies.filter(b => b.shapes.some(s => s.type === HEIGHTFIELD));
+  const xi = new CANNON.Vec3(), xj = new CANNON.Vec3(), qi = new CANNON.Quaternion(), qj = new CANNON.Quaternion();
+  const filtra = (a, b) => (a.collisionFilterGroup & b.collisionFilterMask) && (b.collisionFilterGroup & a.collisionFilterMask);
+  for (const bi of world.moveis || world.bodies.filter(b => b.type !== CANNON.Body.STATIC)) {
+    for (const bj of relevos) {
+      if (parar()) return;
+      if (!filtra(bi, bj) || !bi.aabb.overlaps(bj.aabb)) continue;
+      bi.shapes.forEach((si, a) => {
+        if (si.type !== BOX) return;
+        bi.quaternion.vmult(bi.shapeOffsets[a], xi).vadd(bi.position, xi); bi.quaternion.mult(bi.shapeOrientations[a], qi);
+        bj.shapes.forEach((sj, b) => {
+          if (sj.type !== HEIGHTFIELD || !filtra(si, sj)) return;
+          bj.quaternion.vmult(bj.shapeOffsets[b], xj).vadd(bj.position, xj); bj.quaternion.mult(bj.shapeOrientations[b], qj);
+          fase.boxHeightfield(si, sj, xi, xj, qi, qj, bi, bj, si, sj, true);
+        });
+      });
+      yield;
+    }
+  }
+}

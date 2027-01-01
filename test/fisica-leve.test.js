@@ -130,4 +130,49 @@ describe('Física leve — a mesma conta do cannon-es', () => {
     assert.ok(achou > 5000, `o teste precisa achar gente (${achou})`);
     assert.ok(abertos < corpos * 0.25, `${abertos} caixas abertas de ${corpos}: voltou a percorrer todo mundo`);
   });
+
+  /* O AQUECIMENTO DO MENU (`aquecerMundo`) monta antes o que o primeiro passo montaria: a ordem da lista e os
+     prismas do relevo debaixo dos cascos. Âncoras do cannon-es: a ordenação por inserção (quantos vizinhos
+     fora de ordem ela recebe) e o guarda-prisma do heightfield. Depois dele, 300 passos idênticos aos de quem
+     não aqueceu, com parede EMPATADA no eixo (a ordenação tem de ser estável) e uma que chega depois. */
+  function comRelevo(semente, aquece) {
+    const r = sorteio(semente), w = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+    w.broadphase = L.ordenarSoSeMudou(SAP.installFastSAP(new CANNON.SAPBroadphase(w)));
+    L.aliviarMundo(w); w.allowSleep = true;
+    const data = []; for (let i = 0; i < 31; i++) { data.push([]); for (let j = 0; j < 31; j++) data[i].push(Math.sin(i * 0.7 + r()) * 0.8 + r() * 0.4); }
+    const hf = new CANNON.Body({ mass: 0 }); hf.addShape(new CANNON.Heightfield(data, { elementSize: 2 }));
+    hf.quaternion.set(-0.5, -0.5, -0.5, 0.5); hf.position.set(-30, 0, -30); hf.updateAABB(); w.addBody(hf);
+    const add = (massa, meio, x, y, z) => { const b = new CANNON.Body({ mass: massa, shape: new CANNON.Box(new CANNON.Vec3(...meio)) }); b.position.set(x, y, z); b.updateAABB(); b.allowSleep = true; b.sleepSpeedLimit = 0.15; b.sleepTimeLimit = 1.2; w.addBody(b); return b; };
+    for (let i = 0; i < 70; i++) { const x = (r() - 0.5) * 56, z = (r() - 0.5) * 56; add(0, [0.6, 1.5, 0.6], x, 1.5, z); if (i % 7 === 0) add(0, [0.6, 1.5, 0.6], x, 1.5, z + 9); }
+    const cascos = []; for (let i = 0; i < 8; i++) cascos.push(add(900, [2.2, 0.5, 1], (r() - 0.5) * 40, 2.4 + r(), (r() - 0.5) * 40));
+    if (aquece) for (const _ of L.aquecerMundo(w)) { /* tudo de uma vez */ }
+    add(0, [0.6, 1.5, 0.6], w.bodies[3].position.x, 1.5, -20);   // empata com uma que já está na lista
+    const sort = CANNON.SAPBroadphase.insertionSortX, guarda = CANNON.Heightfield.prototype.setCachedConvexTrianglePillar, primeiro = { fora: 0, prismas: 0 };
+    let medindo = true;
+    CANNON.SAPBroadphase.insertionSortX = function (a) { if (medindo) for (let i = 1; i < a.length; i++) if (a[i - 1].aabb.lowerBound.x > a[i].aabb.lowerBound.x) primeiro.fora++; return sort.call(this, a); };
+    CANNON.Heightfield.prototype.setCachedConvexTrianglePillar = function (...a) { if (medindo) primeiro.prismas++; return guarda.apply(this, a); };
+    const foto = [];
+    try {
+      for (let q = 0; q < 300; q++) {
+        w.step(1 / 60, 1 / 60 + (q % 3) * 0.004, 3); medindo = false;
+        if (q % 5 === 0) for (const b of cascos) foto.push(b.position.x, b.position.y, b.position.z, b.quaternion.x, b.quaternion.w, b.velocity.y, b.sleepState);
+      }
+    } finally { CANNON.SAPBroadphase.insertionSortX = sort; CANNON.Heightfield.prototype.setCachedConvexTrianglePillar = guarda; }
+    return { foto, primeiro, ordem: w.broadphase.axisList.map(b => w.bodies.indexOf(b)), dormiram: cascos.filter(b => b.sleepState === 2).length };
+  }
+
+  it('aquecida no menu, a física dá o mesmo número e o primeiro passo não monta nada', t => {
+    const vistos = [];
+    for (let s = 1; s <= 8; s++) {
+      const frio = comRelevo(s * 6007, false), quente = comRelevo(s * 6007, true);
+      vistos.push({ frio: frio.primeiro, quente: quente.primeiro, dormiram: frio.dormiram });
+      assert.deepEqual(quente.foto, frio.foto, `mundo ${s}: aquecido, o mundo andou diferente`);
+      assert.deepEqual(quente.ordem, frio.ordem, `mundo ${s}: a lista ficou noutra ordem`);
+      assert.ok(frio.primeiro.prismas > 20 && frio.primeiro.fora > 20, `cenário, mundo ${s}: o primeiro passo frio não montava nada (${JSON.stringify(frio.primeiro)})`);
+      assert.equal(quente.primeiro.prismas, 0, `mundo ${s}: o primeiro passo ainda montou ${quente.primeiro.prismas} prismas`);
+      assert.ok(quente.primeiro.fora <= 1, `mundo ${s}: o primeiro passo recebeu ${quente.primeiro.fora} vizinhos fora de ordem`);
+    }
+    t.diagnostic(JSON.stringify(vistos));
+    assert.ok(vistos.some(v => v.dormiram > 0) && vistos.some(v => v.dormiram < 8), `cenário: os cascos têm de pousar, e nem todos dormir (${vistos.map(v => v.dormiram)})`);
+  });
 });

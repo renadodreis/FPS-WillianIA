@@ -90,7 +90,7 @@ import { createPrewarm } from './js/prewarm.js';
 import { amostrasDaSessao } from './js/xr/xraquecer.js';
 import { createResolutionScaler } from './js/adaptivequality.js';
 import { installFastSAP } from './js/sapbroadphase.js';
-import { aliviarMundo, ordenarSoSeMudou } from './js/fisicaleve.js';
+import { aliviarMundo, aquecerMundo, ordenarSoSeMudou } from './js/fisicaleve.js';
 import { matrizesLeves } from './js/matrizes.js';
 import { autoTierSettings } from './js/gputier.js';
 import { createPerfHud } from './js/perfhud.js';
@@ -6921,3 +6921,6 @@ window.__MP = {
    loop CONTÍNUO (setAnimationLoop); o menu segue chamando prewarmIfIdle
    pros GLBs que ainda estão baixando (ver o fim de tick()). */
 startLoop();
+/* o que o primeiro passo da física montaria (a ordem do broadphase, os prismas do relevo debaixo dos carros
+   parados) sai com o menu na tela, um par por tarefa (js/fisicaleve.js) */
+aosPoucos(aquecerMundo(world, () => state.started));

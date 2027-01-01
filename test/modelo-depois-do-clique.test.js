@@ -12,7 +12,13 @@
    até o jogo começar), o quadro do navegador (`requestAnimationFrame`) e o
    TIPO de geometria que nasce dentro de cada fatia (o `setAttribute` do
    three). `LatheGeometry` só o corpo do motorista faz (a cabine não); a
-   do caminhão é a `BufferGeometry` em que o modelo é assado. Porta 4249.
+   do caminhão é a `BufferGeometry` em que o modelo é assado.
+
+   E O PRIMEIRO PASSO DA FÍSICA, que no menu não anda: ele ordenava a lista
+   dos corpos e montava os prismas do relevo debaixo dos carros parados (no
+   perfil, 100 ms de física no primeiro quadro, mediana de 8; aquecida no
+   menu, 61). Âncoras do cannon-es: a ordenação por inserção e o
+   guarda-prisma do heightfield. Porta 4249.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -29,6 +35,12 @@ const ESPIA = `(() => {
     const espiar = (o, k, quem) => { const f = o[k]; o[k] = function (...a) { const antes = dentro, d = dentro = { quem, q: R.q, jogo: G.state.started, tipos: {} };
       try { return f.apply(this, a); } finally { dentro = antes; if (Object.keys(d.tipos).length) R.fatias.push(d); } }; };
     espiar(G.VistaVeiculo, 'preparar', 'veiculo'); espiar(G.EventosVista, 'prepararCaminhao', 'caminhao');
+    /* o primeiro passo da física do jogo: quantos prismas do relevo ele montou e quantos vizinhos fora de ordem a lista tinha */
+    import('cannon-es').then(C => { const P = R.passo = { pronto: true, prismas: 0, fora: 0, n: 0 }, W = MP.world, st = W.step, so = C.SAPBroadphase.insertionSortX, gp = C.Heightfield.prototype.setCachedConvexTrianglePillar;
+      let medindo = false;
+      C.SAPBroadphase.insertionSortX = function (a) { if (medindo) for (let i = 1; i < a.length; i++) if (a[i - 1].aabb.lowerBound.x > a[i].aabb.lowerBound.x) P.fora++; return so.call(this, a); };
+      C.Heightfield.prototype.setCachedConvexTrianglePillar = function (...a) { if (medindo) P.prismas++; return gp.apply(this, a); };
+      W.step = function (...a) { const jogo = G.state.started; medindo = jogo && !P.n; if (jogo) P.n++; try { return st.apply(this, a); } finally { medindo = false; } }; });
     const S = G.state; let v = S.started;
     Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = R.q; v = x; } }); }, 5);
 })();`;
@@ -47,7 +59,7 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     await p.setRequestInterception(true);
     p.on('request', q => { if (segura && /\/assets\/models\/Ve(%C3%AD|í)culos\//.test(q.url())) { segurados.push(q); presos++; } else q.continue(); });
     await p.goto(`http://localhost:${h.port}/?tier=alto`, { waitUntil: 'domcontentloaded' });
-    await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled")', { timeout: 150000, polling: 'mutation' });
+    await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled") && !!(window.__fatia.passo || {}).pronto', { timeout: 150000, polling: 100 });
     const c = await p.evaluate(() => { const b = document.getElementById('btnNew').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     await p.mouse.click(c[0], c[1]);
     await p.waitForFunction('window.__fatia.comecou > 0', { timeout: 60000 });
@@ -75,6 +87,16 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     assert.equal(caminhao.length, 1, 'cenário: o caminhão não foi assado no jogo');
     const juntos = caminhao.filter(f => carro.has(f.q));
     assert.equal(juntos.length, 0, `no quadro ${juntos.map(f => f.q - r.comecou)} do jogo saíram a fatia do carro e a do caminhão`);
+  });
+
+  /* a física não anda no menu, e o primeiro passo do jogo era o primeiro a consultar o broadphase: ordenava os
+     ~1 370 corpos de uma lista fora de ordem e montava os prismas do relevo debaixo de cada carro parado */
+  it('o primeiro passo da física não monta o que é fixo: isso sai no menu', t => {
+    const P = r.passo;
+    t.diagnostic(JSON.stringify(P));
+    assert.ok(P && P.n > 1, 'cenário: a física não andou no jogo');
+    assert.equal(P.prismas, 0, `o primeiro passo montou ${P.prismas} prismas do relevo`);
+    assert.ok(P.fora <= 2, `o primeiro passo ordenou uma lista com ${P.fora} vizinhos fora de ordem`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(erros, []));
