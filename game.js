@@ -2773,7 +2773,10 @@ function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || v
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
 function prepararEventos() {
-  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) (state.started ? prewarm.warm : prewarm.schedule)(m);
+  /* com o jogo andando e nada na pista, o programa da lataria vai para a fila que drena no solo (drenarNoSolo, outro
+     quadro): assar e compilar no mesmo quadro eram 50 + 22 ms num celular lento */
+  const ja = state.started && (Eventos.atual || XR.presenting || window.__MP_active);
+  if (EventosVista && !EventosVista.pronto && noSeed(() => EventosVista.prepararCaminhao())) for (const m of EventosVista.malhas.slice(2)) (ja ? prewarm.warm : prewarm.schedule)(m);
 }
 /* A FILA DO AQUECIMENTO NO SOLO (js/prewarm.js, `drenar`): o que o menu entregou e o clique não esperou, e o que chegou com
    o jogo andando. Sem isto ela só andava na pausa, e o primeiro bloqueio compilava a lataria dos caminhões no meio da
@@ -5518,7 +5521,10 @@ function tick(forceDt) {
      clicou cedo levava a cabine de um carro e o caminhão do comboio juntos: 154 a 286 ms num processador 4× mais lento */
   const fatiaDoModelo = ++quadrosDeJogo % 12;
   if (!fatiaDoModelo) prepararVeiculos();
-  else if (fatiaDoModelo === 6 && !window.__BR_active) prepararEventos();   // sem isto o comboio de quem clicou depressa era invisível até a 1ª pausa
+  /* sem isto o comboio de quem clicou depressa era invisível até a 1ª pausa. Depois da entrada (DRENA_DEPOIS_S) e antes do 1º
+     evento (28 s), ou já, se há evento: a lataria do caminhão é uma conta de 26 a 33 ms num celular lento, e caía em cima dos
+     quadros da entrada */
+  else if (fatiaDoModelo === 6 && !window.__BR_active && (state.gameTime >= DRENA_DEPOIS_S || Eventos.atual)) prepararEventos();
   else if (fatiaDoModelo === 9) drenarNoSolo();   // a fila do aquecimento tem o quadro dela
   VistaVeiculo.ocupantes(dt);   // quem dirige aparece dirigindo, eu e os outros
   if (!heliAntesDoTiro) Heli.update(dt, t);
