@@ -26,6 +26,7 @@ import { BLOQUEIO, TABUAS } from './eventosvolante.js';
 import { fuseBody, corpoComSombra, materialDeCorpo } from './meshutils.js';
 import { LENTE } from './facho.js';
 import { criarLanternas, LANTERNA, setaAcesa, forcaDoAlerta } from './lanternas.js';
+import { comEstrago, acesa } from './estrago.js';
 
 const PES_COM_LUZ = [-1.75, 1.75];   // as duas luzes do cavalete
 /* m de altura de cada tábua; e de dia a luz do cavalete só acende onde a tábua sai com menos de DIA_PX pixel na tela:
@@ -358,9 +359,15 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
     /* as lanternas MODELADAS, 4 cm para fora da lataria (LENTE, js/facho.js) */
     const L = LENTE[v.cfg.name];
-    lampadas = L ? L.flatMap(([z, y, raio, x, xs], i) => [-1, 1].map(lado => ({ x: x + (i ? -0.04 : 0.04), y, z: lado * z, sinal: i ? -1 : 1,
+    lampadas = L ? L.flatMap(([z, y, raio, x, xs], i) => [-1, 1].map(lado => ({ x: x + (i ? -0.04 : 0.04), y, z: lado * z, sinal: i ? -1 : 1, lado, tras: !!i,
       xs: xs + (i ? -0.04 : 0.04), ys: y - raio - LANTERNA.SETA_M / 2 }))) : [];   // e a seta debaixo dela, onde o js/car.js põe a dos carros
     const mat = materialDeCorpo(csmMat, { side: THREE.DoubleSide });   // a lataria do GLB é folha: por dentro também se vê
+    /* O ESTRAGO (js/estrago.js), o do caminhão da frota: cada instância cai só na caixa do seu caminhão, e cada um mostra o dele.
+       Antes do corpo único, para o farol quebrado apagar também o brilho do vértice (`vBrilho`); o vidro é o do `aSup` (0,28,
+       o resto passa de 0,6: `assar`) */
+    const corpo = mat.onBeforeCompile;
+    mat.onBeforeCompile = function (sh, r) { comEstrago(sh, 'vSup.x < 0.5'); corpo.call(this, sh, r); };
+    mat.customProgramCacheKey = () => 'eventoLataria';
     const faz = (geo, n, nome) => { const m = new THREE.InstancedMesh(geo, mat, n); m.name = nome; m.visible = false; m.receiveShadow = true; m.boundingSphere = new THREE.Sphere(); scene.add(m); return m; };
     lataria = faz(g, N, 'evento-lataria'); rodas = faz(r, N * 4, 'evento-rodas');
     lataria.userData.sombraDepois = true;
@@ -463,7 +470,7 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
         if (!c.on || d > NEVOA || (noite <= 0.02 && k <= 0.02)) continue;
         _f.set(1, 0, 0).applyQuaternion(c.quaternion);
         for (const l of lampadas) {
-          if (noite > 0.02) luzes.por(_v.set(l.x, l.y, l.z).applyQuaternion(c.quaternion).add(c.position), l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, noite, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
+          if (noite > 0.02 && acesa(c.luzQuebrada, l.lado, l.tras)) luzes.por(_v.set(l.x, l.y, l.z).applyQuaternion(c.quaternion).add(c.position), l.sinal > 0 ? LANTERNA.FRENTE : LANTERNA.TRAS, noite, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
           if (k > 0.02) luzes.por(_v.set(l.xs, l.ys, l.z).applyQuaternion(c.quaternion).add(c.position), LANTERNA.SETA, k, _f.x * l.sinal, _f.y * l.sinal, _f.z * l.sinal);
         }
       }

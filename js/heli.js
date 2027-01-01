@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TIPOS, apoioDoHeli, alturaDoHeliSolto, heliSoltoBate, heliSoltoPousou } from './veiculo-vida.js';
 import { OLHO } from './cabines.js';
+import { comEstrago } from './estrago.js';
 
 export function createHeli(deps) {
   const { CFG, clamp, damp, _v1, groundAt, SFX, scene, camera, csmMat, Structures, ui, centerMsg, state, keys, mouse, player, chaseCamPos,
@@ -24,9 +25,19 @@ export function createHeli(deps) {
        abaixo de 20 quadros por segundo (o passo vai a 0,05 s no máximo) */
     online = () => typeof window !== 'undefined' && !!window.__BR_active } = deps;
   const group = new THREE.Group();
-  const body = csmMat(new THREE.MeshStandardMaterial({ color: 0x2b5e8c, metalness: 0.5, roughness: 0.3 }));
-  const dark = csmMat(new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 }));
-  const glassH = new THREE.MeshStandardMaterial({ color: 0xa8d8f0, metalness: 0.85, roughness: 0.08, transparent: true, opacity: 0.6 });
+  /* O ESTRAGO (js/estrago.js): o que a vida perdeu aparece na lataria e trinca o vidro, pela regra dos carros. No headset as
+     peças opacas vão para o lote do cenário (js/lotecena.js), que dá o estrago a toda peça: a marca `loteCsm` as mantém na
+     família do CSM, a mesma de antes */
+  const comLataria = (m, vidro) => {
+    const antes = m.onBeforeCompile;
+    m.onBeforeCompile = function (sh, r) { if (antes) antes.call(this, sh, r); comEstrago(sh, vidro); };
+    m.customProgramCacheKey = vidro ? () => 'heliVidro' : () => 'heliLataria';
+    if (!vidro) m.userData.loteCsm = true;
+    return m;
+  };
+  const body = comLataria(csmMat(new THREE.MeshStandardMaterial({ color: 0x2b5e8c, metalness: 0.5, roughness: 0.3 })), false);
+  const dark = comLataria(csmMat(new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.6 })), false);
+  const glassH = comLataria(new THREE.MeshStandardMaterial({ color: 0xa8d8f0, metalness: 0.85, roughness: 0.08, transparent: true, opacity: 0.6 }), true);
   function hp(geo, mat, x, y, z, o = {}) {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);

@@ -125,6 +125,7 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
      próprio (asfalto, pano, solo) fica de fora — a fusão apagaria o retoque */
   function tipoDeShader(m) {
     if (m.userData.lampadas) return 'puro';                   // o lote dos puros recebe a mesma luz e o mesmo barro (js/luzassada.js)
+    if (m.userData.loteCsm) return 'csm';                     // o helicóptero (js/heli.js): o CSM e o estrago, que o lote já dá
     if (Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey')) return null;
     if (!Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) return 'puro';
     return String(m.onBeforeCompile) === assinaturaCsm ? 'csm' : null;

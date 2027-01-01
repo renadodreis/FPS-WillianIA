@@ -238,7 +238,10 @@ if ( vEst.w > 0.5 ) {
 		diffuseColor.rgb = mix( diffuseColor.rgb * ( 1.0 - 0.22 * bacia * bacia * casca ), vec3( 0.008 ), furo * casca );
 		/* FULIGEM, com o carro perto do fogo (de 55 % de estrago para cima): preta e fosca, mais na frente, onde fica o motor.
 		   É o que se lê a 30 m, junto do vidro estilhaçado e da fumaça */
-		float fuligem = smoothstep( 0.0, 0.2, estV( uv * 1.3 + so * 0.7 ) * 0.7 + estV( uv * 6.0 + so ) * 0.3 + 0.25 * max( q.x, 0.0 ) - ( 1.4 - 0.75 * smoothstep( 0.55, 1.0, estD ) ) ) * casca;
+		/* a mancha é grande: no plano da peça, a troca de plano na quina redonda (a do helicóptero) virava uma emenda reta. Uma
+		   projeção só, que não depende da normal e não degenera em nenhuma das três faces */
+		vec2 uvF = p.xy + 0.55 * p.z;
+		float fuligem = smoothstep( 0.0, 0.2, estV( uvF * 1.3 + so * 0.7 ) * 0.7 + estV( uvF * 6.0 + so ) * 0.3 + 0.25 * max( q.x, 0.0 ) - ( 1.4 - 0.75 * smoothstep( 0.55, 1.0, estD ) ) ) * casca;
 		diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.012, 0.011, 0.01 ), fuligem * 0.92 );
 		roughnessFactor = mix( roughnessFactor, 1.0, fuligem ); metalnessFactor *= 1.0 - fuligem;
 		normal = normalize( mix( normal, estNormal, casca ) );
@@ -248,35 +251,84 @@ if ( vEst.w > 0.5 ) {
   por('fragmentShader', '#include <emissivemap_fragment>', '\ntotalEmissiveRadiance *= 1.0 - estApaga;');
 }
 
+/* o número de sorteio de um veículo: o índice na frota para os carros; o helicóptero e os caminhões dos eventos têm id de texto
+   ('heli', 'comboio0'...), e cada um sai com o seu. Puro */
+export function numeroDe(id) {
+  if (typeof id === 'number') return id;
+  let h = 0x811c9dc5;
+  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+  return 1000 + h % 100000;
+}
+
 /* deps: { THREE, Car, Veiculos }. `update(olho)` a cada quadro: quem está estragado, e as luzes quebradas em `v.luzQuebrada`.
-   `recomecar()` depois de a vida voltar */
+   Três famílias, a MESMA regra da vida: o carro da frota (o grupo dele), o helicóptero (`Heli.group`, sem roda, sem farol e sem
+   cabine) e o caminhão dos eventos (a pose é a do js/eventos.js, `c.position` e `c.quaternion`, e a forma é a do
+   caminhão da frota: é o mesmo GLB, js/eventosdesenho.js). Os caminhões são UMA InstancedMesh, e cada um estraga sozinho porque
+   a vaga é a caixa dele no mundo: o vértice da instância cai só na sua. `recomecar()` depois de a vida voltar */
 export function criarEstrago({ THREE, Car, Veiculos }) {
-  const poe = (u, i, x, y, z, w) => Object.assign(U[u].value[i], { x, y, z, w });
+  const poe = (u, i, x, y, z, w) => { const q = U[u].value[i]; q.x = x; q.y = y; q.z = z; q.w = w; };   // sem objeto novo por quadro
   const _X = new THREE.Vector3(), _Y = new THREE.Vector3();
   const vivos = [];
+  let caminhao = null;   // o cfg do caminhão da frota: a forma do caminhão dos eventos
+  /* a pose, a forma e quem guarda o estrago de cada item; null: não se desenha estragado (o destroço, o que não é veículo) */
+  function formaDe(it) {
+    const v = it.ref;
+    if (v && v.cfg && Car.vehicles.includes(v)) return v.destruido ? null : v.group;
+    if (it.tipo === 'heli' || it.tipo === 'caminhao') return it.grupo || null;
+    return null;
+  }
+  const visivel = (it, g) => (it.tipo === 'heli' || it.ref.cfg ? g.visible : g.on);
+  /* quem guarda `estrago` e `luzQuebrada`: o carro, o Heli, e o caminhão do evento (o que o js/eventosdesenho.js lê) */
+  const donoDe = (it, g) => (it.tipo === 'heli' || (it.ref && it.ref.cfg) ? it.ref : g);
+  const porLonge = (a, b) => a._longe - b._longe;
+  /* o que é fixo por modelo (as lentes, a cabine, o raio da roda): uma conta por modelo, não por quadro */
+  const formas = new Map();
+  function formaDoModelo(cfg) {
+    let f = formas.get(cfg);
+    if (!f) {
+      const r = Array.isArray(cfg.wheelRVis) ? cfg.wheelRVis : [cfg.wheelRVis];
+      f = { L: LENTE[cfg.name], cont: CONTORNO[cfg.name].find(c => c[5]), rr: Math.max(0, ...r) * 1.12 };
+      formas.set(cfg, f);
+    }
+    return f;
+  }
   function update(olho) {
     vivos.length = 0;
+    if (!caminhao) { const c = Car.vehicles.find(v => v.cfg.name === 'CAMINHÃO MILITAR'); caminhao = c ? c.cfg : null; }
     for (const it of Veiculos.itens) {
-      const v = it.ref;
-      if (!v || !v.cfg || !Car.vehicles.includes(v)) continue;   // o helicóptero e o comboio dos eventos têm desenho próprio
-      const d = v.destruido ? 0 : estragoDe(it.vida, it.vidaMax, it.estado);
-      v.estrago = d; v.luzQuebrada = d ? luzesQuebradas(it.id, d) : 0;
-      if (d <= 0 || !v.group.visible) continue;
-      const p = v.group.position, longe = olho ? Math.hypot(p.x - olho.x, p.z - olho.z) : 0;
+      const g = formaDe(it);
+      if (!g) { if (it.ref && it.ref.cfg) { it.ref.estrago = 0; it.ref.luzQuebrada = 0; } continue; }
+      const dono = donoDe(it, g);
+      if (it.tipo === 'caminhao' && !it.ref.cfg && !caminhao) continue;
+      const d = estragoDe(it.vida, it.vidaMax, it.estado);
+      dono.estrago = d; if (it._num === undefined) it._num = numeroDe(it.id);
+      dono.luzQuebrada = d && it.tipo !== 'heli' ? luzesQuebradas(it._num, d) : 0;
+      if (d <= 0 || !visivel(it, g)) continue;
+      const p = g.position, longe = olho ? Math.hypot(p.x - olho.x, p.z - olho.z) : 0;
       if (longe > ESTRAGO.LONGE_M) continue;
-      it._longe = v === Car.atual ? -1 : longe;
+      it._longe = it.ref === Car.atual ? -1 : longe;
       vivos.push(it);
     }
-    if (vivos.length > N) vivos.sort((a, b) => a._longe - b._longe);
+    if (vivos.length > N) vivos.sort(porLonge);
     for (let i = 0; i < N; i++) {
       const it = vivos[i];
       if (!it) { U.uEstC.value[i].w = 0; continue; }
-      const v = it.ref, g = v.group, cfg = v.cfg, T = TIPOS[it.tipo], L = LENTE[cfg.name], cont = CONTORNO[cfg.name].find(c => c[5]);
+      const g = formaDe(it), dono = donoDe(it, g), T = TIPOS[it.tipo], n = it._num;
       _X.set(1, 0, 0).applyQuaternion(g.quaternion); _Y.set(0, 1, 0).applyQuaternion(g.quaternion);
-      const rodas = cfg.wheelsVis, rr = Math.max(...[0, 1, 2, 3].map(k => (Array.isArray(cfg.wheelRVis) ? cfg.wheelRVis[k] : cfg.wheelRVis))) * 1.12;
-      poe('uEstC', i, g.position.x, g.position.y, g.position.z, v.estrago);
-      poe('uEstF', i, _X.x, _X.y, _X.z, (it.id * 0.6180339 % 1 + 1) % 1 * 97);
-      poe('uEstU', i, _Y.x, _Y.y, _Y.z, v.luzQuebrada);
+      poe('uEstC', i, g.position.x, g.position.y, g.position.z, dono.estrago);
+      poe('uEstF', i, _X.x, _X.y, _X.z, (n * 0.6180339 % 1 + 1) % 1 * 97);
+      poe('uEstU', i, _Y.x, _Y.y, _Y.z, dono.luzQuebrada);
+      if (it.tipo === 'heli') {
+        /* sem roda (raio zero), sem farol (as lentes longe de tudo) e sem cabine (vazia). As pás do rotor ficam dentro da caixa e
+           não pegam estrago: medido, 0 pixel mudado nelas de cima, de lado e de baixo, então não há exclusão para elas */
+        poe('uEstMin', i, T.casco.min[0], T.casco.min[1], T.casco.min[2], 0);
+        poe('uEstMax', i, T.casco.max[0], T.casco.max[1], T.casco.max[2], 0);
+        poe('uEstCab', i, 0, 0, 0, 0);
+        poe('uEstLF', i, 1e3, 1e3, 0, 0.01); poe('uEstLT', i, 1e3, 1e3, 0, 0.01);
+        poe('uEstR', i, 0, 0, 0, 0);
+        continue;
+      }
+      const cfg = it.ref.cfg || caminhao, { L, cont, rr } = formaDoModelo(cfg), rodas = cfg.wheelsVis;
       poe('uEstMin', i, T.casco.min[0], T.casco.min[1], T.casco.min[2], Math.abs(rodas[0][2]) - cfg.wheelWVis / 2 - 0.03);
       /* a cabine por dentro: do assoalho ao pé do vidro, o painel e o pé do motorista até 0,55 m à frente dele, e de lado até
          a porta por dentro (a soleira de quem senta no RX-7 fica a 0,6 m do meio, a lataria a 0,73). O teto fica de fora */
