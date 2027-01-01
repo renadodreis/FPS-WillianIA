@@ -20,9 +20,10 @@ const { CHROME, bootGame } = require('./helpers/harness');
 const { foraDoLugar } = require('./helpers/fora-do-lugar.js');
 
 const ESPIA = `(() => {
-  const R = window.__solo = { links: [], lock: [], clique: 0, comecou: 0 };
+  const R = window.__solo = { links: [], noDesenho: [], lock: [], clique: 0, comecou: 0 };
+  let desenhando = false;
   for (const K of [window.WebGL2RenderingContext, window.WebGLRenderingContext]) { if (!K) continue;
-    const f = K.prototype.linkProgram; K.prototype.linkProgram = function (p) { R.links.push(performance.now()); return f.call(this, p); }; }
+    const f = K.prototype.linkProgram; K.prototype.linkProgram = function (p) { R.links.push(performance.now()); if (desenhando) R.noDesenho.push(performance.now()); return f.call(this, p); }; }
   const rpl = Element.prototype.requestPointerLock;
   Element.prototype.requestPointerLock = function (...a) { R.lock.push([performance.now(), navigator.userActivation.isActive]); try { return rpl.apply(this, a); } catch (e) { return undefined; } };
   document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#btnNew')) R.clique = performance.now(); }, true);
@@ -34,6 +35,7 @@ const ESPIA = `(() => {
     /* o que o gerador disse por último ('espera': a tinta não chegou do outro núcleo) e, a cada desenho da cena, se faltava o morro e onde estava o olho */
     const nx = D.monta.next.bind(D.monta); D.monta.next = (...a) => { const q = nx(...a); M.ultimo = q.value; return q; };
     const iv2 = setInterval(() => { const MP = window.__MP; if (!MP || !MP.renderer) return; clearInterval(iv2); const rd = MP.renderer.render;
+      const cr = MP.composer.render; MP.composer.render = function (...a) { desenhando = true; try { return cr.apply(this, a); } finally { desenhando = false; } };
       MP.renderer.render = function (cena, cam) { if (cam === MP.camera && G.state.started) { const e = cam.matrixWorld.elements; M.desenhos.push([D.falta, M.ultimo === 'espera', e[12], e[13], e[14], cam.far]); } return rd.call(this, cena, cam); }; }, 5);
     const S = G.state; let v = S.started;
     Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = performance.now(); v = x; } }); }, 5);
@@ -62,15 +64,19 @@ describe('JOGAR SOLO assim que o botão solta', { skip: !CHROME && 'Chrome não 
     await p.waitForFunction('window.__solo.comecou > 0', { timeout: 10000 });
     await sleep(7200);
     const r = await play(() => { const R = window.__solo, c = R.clique, s = R.comecou;
-      return { espera: Math.round(s - c), antes: R.links.filter(t => t >= c && t < s).length, depois: R.links.filter(t => t >= s && t < s + 7000).length,
+      return { espera: Math.round(s - c), antes: R.links.filter(t => t >= c && t < s).length, depois: R.links.filter(t => t >= s && t < s + 7000).length, noDesenho: R.noDesenho.filter(t => t >= s && t < s + 7000).length,
         lock: R.lock.filter(x => x[0] >= c).map(x => [Math.round(x[0] - c), x[1]]) }; });
     return { ...r, logo };
   }
 
-  it('o jogo entra quando a fila do solo esvazia, em cerca de 1 s no máximo, o botão diz que ouviu, o gesto vale, e nada liga nos 7 s de jogo', async t => {
+  it('o jogo entra quando a fila do solo esvazia, em cerca de 1 s no máximo, o botão diz que ouviu, o gesto vale, e nada liga no desenho nos 7 s de jogo', async t => {
     const r = await clicar(); t.diagnostic(JSON.stringify(r));
     assert.equal(r.logo.pronto, false, 'cenário: o aquecimento já tinha acabado no clique (o caso não exercita a espera)');
-    assert.ok(r.depois <= 3, `${r.depois} programas ligados nos 7 s de jogo (${r.antes} antes de entrar)`);
+    /* o que para o quadro é o programa ligado DENTRO do desenho (o do Visitante, chegando da rede: 2 programas, um quadro de
+       60 ms em 5 de 5 entradas). O do modelo que chega agora sai em segundo plano (`estrear`, game.js), 8 ms por carro, e
+       só a conta total o via. A fila do menu caindo inteira no jogo são 16 a 32, e passa dos dois tetos */
+    assert.ok(r.noDesenho <= 1, `${r.noDesenho} programas ligados no meio do desenho nos 7 s de jogo (${r.antes} antes de entrar)`);
+    assert.ok(r.depois <= 9, `${r.depois} programas ligados nos 7 s de jogo (${r.antes} antes de entrar)`);
     assert.equal(r.logo.texto, '⏳ ENTRANDO NO JOGO...', 'o botão não disse que ouviu o clique');
     assert.ok(r.espera <= 1600, `o jogo levou ${r.espera} ms para entrar`);
     assert.ok(r.lock.length && r.lock.every(x => x[1]), `o mouse foi pedido sem o gesto: ${JSON.stringify(r.lock)}`);
