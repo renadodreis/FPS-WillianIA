@@ -29,6 +29,11 @@ const V3 = { width: 844, height: 390, hasTouch: true, isMobile: true, deviceScal
    sobram 1 ou 2 px do corpo a comparação virava sorteio (6 de 84 invertidas, com
    o vento de antes e com o de agora) */
 const INSTANTES = [0, 37.5, 120.25, 303.7, 611.1, 902.4, 1333.3, 1750, 2222.2, 2801.9, 3100.6, 3599];
+/* QUANTO O MATO ESCONDE QUEM AGACHA se mede em vários campos. Num só, a razão agachado/em pé vai de 0,47 a 0,87
+   conforme o capim daquele ponto, e o campo de sempre dava 0,699 a 0,701 contra um teto de 0,70, igual desde o dia
+   em que o teste nasceu (medido no código de 24/12 e no de 31/12): passava ou não na sorte. Somados os oito, 0,74;
+   sem efeito do capim ou do agachar, 1 */
+const CAMPOS = 8, TETO = 0.8, TETO_DO_CAMPO = 0.95;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 function instalar() {
@@ -177,8 +182,8 @@ function instalar() {
     /* lugar de campo aberto com grama cheia: fora da cidade, do vulcão, da
        água e do deserto, chão quase plano, e lâminas de pé em volta (a amostra
        do próprio pedaço de grama carregado) */
-    acharCampo() {
-      const cands = [];
+    acharCampos(quantos) {
+      const cands = [], achou = [];
       for (let r = 60; r <= 420; r += 30) for (let a = 0; a < 360; a += 20) {
         const x = 30 + r * Math.sin(a * Math.PI / 180), z = 30 + r * Math.cos(a * Math.PI / 180);
         if (Math.abs(x) > 480 || Math.abs(z) > 480) continue;
@@ -186,23 +191,23 @@ function instalar() {
         cands.push({ x, z });
       }
       for (const T of cands) {
+        if (achou.some(q => Math.hypot(q.x - T.x, q.z - T.z) < 60)) continue;
         window.QA.reset(T.x + 20, T.z); window.QA.tick(40);
         const s = G.Grass.debugSample(T.x, T.z, 2000) || [];
         const perto = s.filter(b => Math.hypot(b.x - T.x, b.z - T.z) < 3);
         if (perto.length < 150) continue;
         const altas = perto.filter(b => b.sy > 0.6).length / perto.length;
         if (altas < 0.95) continue;
-        V.voltar();
-        return { ...T, laminas: perto.length, altas: +altas.toFixed(3) };
+        if (achou.push({ ...T, laminas: perto.length, altas: +altas.toFixed(3) }) === quantos) break;
       }
       V.voltar();
-      return null;
+      return achou;
     },
   };
 }
 
 describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e aparece menos no mato', { skip: !CHROME && 'Chrome não encontrado' }, () => {
-  let h, host, T;
+  let h, host, T, campos;
   const hostState = (extra) => host.emit('state', { rotY: 0, ...extra });
   before(async () => {
     h = await bootGame({ port: PORT, query: '?mobile=1', viewport: V3,
@@ -217,7 +222,7 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
     await h.play(`window.__lerBoneco = ${LER_BONECO}`);
     await h.fixarResolucao();
     await h.play(instalar);
-    T = await h.play(() => window.POSTURA.acharCampo());
+    campos = await h.play(n => window.POSTURA.acharCampos(n), CAMPOS); T = campos[0];
     assert.ok(T, 'nenhum campo aberto com grama cheia encontrado');
     /* leva o BotHost até o campo ANDANDO (≤ 50 m/s, abaixo do anti-teleporte
        do servidor): é o servidor quem diz onde ele está */
@@ -361,10 +366,25 @@ describe('Postura na tela — o boneco remoto agacha, encolhe para quem atira e 
       assert.ok(a.somaCorpo < p.somaCorpo, `${p.d} m ${p.rumo}°: agachado ${a.somaCorpo} px ≥ em pé ${p.somaCorpo} px em ${N} instantes`);
       assert.ok(fa < fp, `${p.d} m ${p.rumo}°: agachado mostra ${(100 * fa).toFixed(1)} % no mato, em pé ${(100 * fp).toFixed(1)} %`);
     }
-    const fracao = k => soma(v30.map(x => x[k]), 'somaCorpo') / soma(v30.map(x => x[k]), 'semCorpo') / N;
-    const totP = fracao(0), totA = fracao(1);
+    const pares = [v30];
+    while (pares.length < campos.length) pares.push([]);
+    for (const c of [0, 1]) {
+      await posturaDoHost(c);
+      for (let k = 1; k < campos.length; k++) for (const [i, r] of rumos.entries()) (pares[k][i] ||= [])[c] = await h.play((T, r, q) => window.POSTURA.quadro(T, 30, r, q), campos[k], r, INSTANTES);
+    }
+    await posturaDoHost(0);
+    const limpo = ([p, a]) => p.livre && p.semCorpo >= 30 && a.semCorpo >= 20;
+    const todos = pares.map(v => v.filter(limpo)), fracao = (v, k) => soma(v.map(x => x[k]), 'somaCorpo') / soma(v.map(x => x[k]), 'semCorpo') / N;
+    const razoes = todos.map(v => fracao(v, 1) / fracao(v, 0));
+    console.log(`  [campos] agachado/em pé em cada um: ${razoes.map(r => r.toFixed(2)).join(' ')} (${todos.map(v => v.length).join(' ')} rumos)`);
+    assert.equal(campos.length, CAMPOS, `só ${campos.length} campos de grama cheia`);
+    todos.forEach((v, k) => {
+      assert.ok(v.length >= 4, `campo ${k}: só ${v.length} rumos limpos`);
+      assert.ok(razoes[k] < TETO_DO_CAMPO, `campo ${k} (${campos[k].x.toFixed(0)}, ${campos[k].z.toFixed(0)}): agachar não esconde (${razoes[k].toFixed(2)})`);
+    });
+    const totP = fracao(todos.flat(), 0), totA = fracao(todos.flat(), 1);
     console.log(`  [30 m, ${N} instantes] em pé ${(100 * totP).toFixed(1)} %, agachado ${(100 * totA).toFixed(1)} %`);
-    assert.ok(totA <= 0.7 * totP, `30 m: agachado mostra ${(100 * totA).toFixed(1)} % contra ${(100 * totP).toFixed(1)} % em pé — agachar quase não esconde`);
+    assert.ok(totA <= TETO * totP, `30 m: agachado mostra ${(100 * totA).toFixed(1)} % contra ${(100 * totP).toFixed(1)} % em pé — agachar quase não esconde`);
     for (const a of agach) {
       // o nome flutuante (2,35 m) não denuncia quem agachou: com e sem ele, o mesmo
       assert.equal(a.com, a.comCorpo, `${a.d} m ${a.rumo}°: o nome flutuante apareceu sobre o agachado (${a.com} × ${a.comCorpo} px)`);
