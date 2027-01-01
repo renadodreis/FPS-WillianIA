@@ -6533,6 +6533,10 @@ const Morro = noSeed(() => {
 });
 /* OS GUARDAS DA TORRE NEXUS (js/guardasdatorre.js): os andares 5, 7 e 9 e o terraço da bazuca. Só no solo */
 const GuardasDaTorre = noSeed(() => criarGuardasDaTorre({ Enemies, Structures, player, ativo: () => !window.__BR_active && !window.__MP_active, semente: Date.now() >>> 0 }));
+/* os postos deles se escolhem aqui, com o menu na tela, uma fileira por vez (js/aospoucos.js): no primeiro
+   pensamento eram 30 a 105 ms num quadro, um guarda por quadro, no primeiro segundo e meio do solo num
+   processador 4× mais lento. Sem sorteio do stream: o que o three criar lá dentro sai do PRNG do noSeed */
+aosPoucos((function* () { while (!noSeed(() => GuardasDaTorre.adiantar())) yield; })());
 /* A CIDADE VIVA (js/civis.js): gente comum pelo mapa. Quem abate civil vira PROCURADO
    (js/procurado.js) e a patrulha de robôs (js/patrulha.js) o caça. Só no solo, e antes do
    instantâneo da partida: os robôs guardados são soldados de js/enemies.js */

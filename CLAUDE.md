@@ -888,6 +888,10 @@ servidor e bots ao mesmo tempo.
   (em jogo o `preparar` dos veículos só vem a cada 12 quadros), e o que é fixo por modelo nem se calcula: o lugar das
   lentes é dado (`LENTE`, js/facho.js), e `test/carro-provisorio` o confere na lataria. O que aparece na tela (o modelo,
   o corpo) continua no quadro em que chega; só a conta muda de quadro.
+- **Conta adiantada no menu precisa de fatia também no jogo** (`adiantar`, js/guardasdatorre.js): o clique apressado
+  de um celular lento chega com 0 a 2 dos 14 postos da torre prontos, e o resto caía inteiro no `decidir` (até 105 ms
+  num quadro). Teste disso conta TRABALHO (visadas), não ms: com a máquina cheia o relógio mede a fila do sistema
+  (`test/guardas-no-menu`).
 
 ## Mundo mobiliado (lojas, paradas, cabanas, bases, torre, castelo)
 

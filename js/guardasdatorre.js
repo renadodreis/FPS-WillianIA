@@ -58,27 +58,42 @@ const NOME = 'Segurança', TINTA = [0x2b3340, 0x343c44, 0x2a2f38];
    Coordenadas do mundo. `fogo` vê pelo menos 2 dos 3 pontos da chegada, o mais perto
    da casa; `abrigo` não vê nenhum, o mais perto do fogo (até 3 m); `vistas`, todo
    lugar livre por perto (para quem o perdeu de vista procurar de onde vê-lo) */
-export function planejarPostos({ casa, y, chegadas, livre, ve, passa, dentro = () => true }) {
+export function planejarPostos(a) {
+  const g = planejarPostosAosPoucos(a);
+  for (;;) { const r = g.next(); if (r.done) return r.value; }
+}
+/* a mesma conta, uma fileira da grade por vez (js/aospoucos.js): são centenas de visadas por
+   posto, e os 14 postos custavam uns 0,35 s de conta num processador 4× mais lento */
+export function* planejarPostosAosPoucos({ casa, y, chegadas, livre, ve, passa, dentro = () => true }) {
   const c = [], olho = { x: 0, y: y + OLHO, z: 0 }, alvo = { x: 0, y: y + OLHO_DELE, z: 0 }, pe = { x: casa.x, y: y + 0.5, z: casa.z }, ali = { x: 0, y: y + 0.5, z: 0 };
   /* quantos pontos da chegada se veem dali; com folga, o pior de cinco olhos (o lugar e 0,3 m
      para cada lado): o corpo para a até 0,3 m do ponto, e numa fresta ele já não veria nada */
   const quantos = (x, z) => { let n = 0; olho.x = x; olho.z = z; for (const [ax, az] of chegadas) { alvo.x = ax; alvo.z = az; if (ve(olho, alvo)) n++; } return n; };
   const firme = (x, z) => Math.min(quantos(x, z), quantos(x + 0.3, z), quantos(x - 0.3, z), quantos(x, z + 0.3), quantos(x, z - 0.3));
   const M = Math.floor(RAIO / PASSO);
-  for (let i = -M; i <= M; i++) for (let k = -M; k <= M; k++) {
-    const dx = i * PASSO, dz = k * PASSO, x = casa.x + dx, z = casa.z + dz;
-    if (dx * dx + dz * dz > RAIO * RAIO || !dentro(x, z) || !livre(x, y, z)) continue;
-    ali.x = x; ali.z = z;
-    if ((i || k) && !passa(pe, ali)) continue;
-    const n = quantos(x, z);
-    c.push({ x, y, z, n, f: n ? firme(x, z) : 0, d: Math.hypot(dx, dz) });
+  for (let i = -M; i <= M; i++) {
+    for (let k = -M; k <= M; k++) {
+      const dx = i * PASSO, dz = k * PASSO, x = casa.x + dx, z = casa.z + dz;
+      if (dx * dx + dz * dz > RAIO * RAIO || !dentro(x, z) || !livre(x, y, z)) continue;
+      ali.x = x; ali.z = z;
+      if ((i || k) && !passa(pe, ali)) continue;
+      const n = quantos(x, z);
+      c.push({ x, y, z, n, f: n ? firme(x, z) : 0, d: Math.hypot(dx, dz) });
+    }
+    yield;      // uma fileira
   }
   const casaLivre = c.find(p => p.d === 0) || { x: casa.x, y, z: casa.z, n: 0, f: 0, d: 0 };
   const fogo = c.filter(p => p.f >= 2).sort((a, b) => a.d - b.d)[0] || c.filter(p => p.n >= 2).sort((a, b) => a.d - b.d)[0] || casaLivre;
   const longe = p => Math.hypot(p.x - fogo.x, p.z - fogo.z);
-  // o abrigo: nenhum dos três, nem com folga (o corpo que para a 0,3 m dele também fica tapado)
-  const abrigo = c.filter(p => p.n === 0 && longe(p) <= 3 && longe(p) >= 0.9 && Math.max(quantos(p.x + 0.3, p.z), quantos(p.x - 0.3, p.z), quantos(p.x, p.z + 0.3), quantos(p.x, p.z - 0.3)) === 0)
-    .sort((a, b) => longe(a) - longe(b))[0] || null;
+  /* o abrigo: nenhum dos três, nem com folga (o corpo que para a 0,3 m dele também fica tapado), o mais
+     perto do fogo. Os candidatos em ordem de distância (o `sort` é estável: no empate, a ordem da grade)
+     e a folga só de quem chega a vez: o primeiro que passa é o que a lista inteira daria */
+  let abrigo = null;
+  const perto = c.filter(p => p.n === 0 && longe(p) <= 3 && longe(p) >= 0.9).sort((a, b) => longe(a) - longe(b));
+  for (const p of perto) {
+    if (Math.max(quantos(p.x + 0.3, p.z), quantos(p.x - 0.3, p.z), quantos(p.x, p.z + 0.3), quantos(p.x, p.z - 0.3)) === 0) { abrigo = p; break; }
+    yield;
+  }
   return { fogo, abrigo, casa: casaLivre, vistas: c.sort((a, b) => a.d - b.d).slice(0, 40) };
 }
 
@@ -116,19 +131,54 @@ export function criarGuardasDaTorre({ Enemies, Structures, player, ativo = () =>
   const RADIO_S = 25;
   let alarme = -99, ritmo = 0, planejouEm = -1;
 
-  function planejar(e) {
-    const G = e.torre, chegadas = (G.k === N.floors ? CHEGADA.terraco : CHEGADA.andar).map(([x, z]) => [cx + x, cz + z]);
-    G.lugares = planejarPostos({ casa: { x: G.x, z: G.z }, y: G.y, chegadas, livre, ve, passa: ve, dentro: noAndar });
-    const f = G.lugares.fogo, [ax, az] = chegadas[0];
+  const chegadasDe = G => (G.k === N.floors ? CHEGADA.terraco : CHEGADA.andar).map(([x, z]) => [cx + x, cz + z]);
+  const pedido = (G, chegadas) => ({ casa: { x: G.x, z: G.z }, y: G.y, chegadas, livre, ve, passa: ve, dentro: noAndar });
+  function assentar(G, lugares, chegadas) {
+    G.lugares = lugares;
+    const f = lugares.fogo, [ax, az] = chegadas[0];
     G.olharBase = Math.atan2(ax - f.x, az - f.z);
+  }
+  function planejar(e) { const G = e.torre, ch = chegadasDe(G); assentar(G, planejarPostos(pedido(G, ch)), ch); }
+  /* A FILA DOS POSTOS. O posto não depende de quem joga, só da torre: a conta anda com o menu na
+     tela (game.js, por js/aospoucos.js) e, se o jogo começa antes do fim, no `decidir`, até
+     ORCAMENTO_MS por quadro. Era um guarda inteiro por quadro no primeiro pensamento: 30 a 105 ms
+     num quadro, por um segundo e meio, num processador 4× mais lento. Quem espera o posto fica
+     de sentinela na casa, como antes ficava até a vez dele. Com a torre no chão não se planeja:
+     o mundo sem ela daria lugar de tiro no ar, e um plano que a viu cair no meio é jogado fora */
+  const ORCAMENTO_MS = 8;
+  const torreCaida = () => !!(Structures.city && Structures.city.getState() === 'destroyed');
+  let fila = null;
+  function* preparar() {
+    for (const e of daTorre) {
+      const G = e.torre; if (G.lugares) continue;
+      const ch = chegadasDe(G), L = yield* planejarPostosAosPoucos(pedido(G, ch));
+      if (!G.lugares && !torreCaida()) { assentar(G, L, ch); yield true; }
+    }
+  }
+  const pronto = () => daTorre.every(e => e.torre.lugares);
+  /* anda a fila por até `ms` (0: uma fileira da grade), e para no posto que fica pronto: no
+     máximo um por chamada. true = todos têm o seu */
+  function adiantar(ms = 0) {
+    if (torreCaida()) { fila = null; return pronto(); }
+    const t0 = performance.now();
+    for (;;) {
+      if (!fila) { if (pronto()) return true; fila = preparar(); }
+      const r = fila.next();
+      if (r.done) { fila = null; continue; }
+      if (r.value === true || performance.now() - t0 >= ms) return pronto();
+    }
   }
   const lugarDe = G => (G.lugar === 'abrigo' && G.lugares.abrigo) || (G.lugar === 'vista' && G.vista) || (G.lugar === 'casa' ? G.lugares.casa : G.lugares.fogo);
 
   /* ================= O QUE ELE FAZ ================= */
   function decidir(e, dt, o) {
     const G = e.torre, t = o.t, p = e.group.position;
-    /* um por quadro: os 14 juntos eram metade do quadro mais longo da entrada (0,25 s num celular lento) */
-    if (!G.lugares) { if (planejouEm === t) { o.estado = 'PATRULHA'; return; } planejouEm = t; planejar(e); }
+    /* a fila anda uma vez por quadro, e no máximo um posto fica pronto nele: os 14 juntos eram metade
+       do quadro mais longo da entrada (0,25 s num celular lento), e um inteiro, até 0,1 s */
+    if (!G.lugares) {
+      if (planejouEm !== t) { planejouEm = t; adiantar(ORCAMENTO_MS); }
+      if (!G.lugares) { o.estado = 'PATRULHA'; return; }
+    }
     o.queda = 0.5; o.espaco = 0.6;
     if (!ativo()) { o.estado = 'PATRULHA'; return; }
     if (o.ve) { G.viuEm = t; alarme = t; }
@@ -199,5 +249,5 @@ export function criarGuardasDaTorre({ Enemies, Structures, player, ativo = () =>
     for (const e of daTorre) { e.group.visible = true; Object.assign(e.torre, { lugar: 'casa', desde: 0, ate: 0, viuEm: -99, alertaAte: -99, procurouEm: -99, vista: null, para: 0, vida: null }); }
   }
 
-  return { tropa, daTorre, update, recomecar, planejar, get caida() { return caida; }, get alarme() { return alarme; }, get ritmo() { return ritmo; } };
+  return { tropa, daTorre, update, recomecar, planejar, adiantar, get caida() { return caida; }, get alarme() { return alarme; }, get ritmo() { return ritmo; } };
 }
