@@ -12,16 +12,26 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 describe('aos poucos', () => {
+  /* cada passo leva 1 ms ou MAIS (a máquina cheia só alonga), então quem para no orçamento de 4 ms faz no máximo 4
+     passos numa tarefa (o que passa dele é o último); e o `setTimeout` da folga nunca chega cedo. Nada aqui depende
+     de a máquina estar livre */
   it('cada tarefa para no orçamento, descansa antes da seguinte, e o valor do gerador chega inteiro', async () => {
     const { aosPoucos } = await import('../js/aospoucos.js');
     const tarefas = []; let agora = null;
     const espera = ms => { const t = performance.now(); while (performance.now() - t < ms); };
-    function* trabalho() { for (let i = 0; i < 40; i++) { if (agora === null) { agora = performance.now(); setImmediate(() => { tarefas.push([agora, performance.now()]); agora = null; }); } espera(1); yield; } return 'pronto'; }
+    function* trabalho() {
+      for (let i = 0; i < 40; i++) {
+        if (agora === null) { agora = { ini: performance.now(), passos: 0 }; setImmediate(() => { tarefas.push(agora); agora = null; }); }
+        agora.passos++; espera(1); agora.ult = performance.now(); yield;
+      }
+      return 'pronto';
+    }
     const r = await aosPoucos(trabalho(), 4, 16);
+    await new Promise(ok => setImmediate(ok));   // a promessa resolve antes do fim de tarefa da última
     assert.equal(r, 'pronto');
-    const dura = tarefas.map(([a, b]) => b - a), folga = tarefas.slice(1).map(([a], i) => a - tarefas[i][1]);
-    assert.ok(tarefas.length >= 8, `${tarefas.length} tarefas para 40 ms de trabalho em fatias de 4 ms`);
-    assert.ok(Math.max(...dura) < 4 + 2.5, `a tarefa mais longa levou ${Math.max(...dura).toFixed(1)} ms`);
+    const passos = tarefas.map(t => t.passos), folga = tarefas.slice(1).map((t, i) => t.ini - tarefas[i].ult);   // do último passo de uma ao primeiro da outra
+    assert.equal(passos.reduce((a, b) => a + b, 0), 40, 'cenário: nem todo passo foi contado');
+    assert.ok(Math.max(...passos) <= 4, `uma tarefa fez ${Math.max(...passos)} passos de 1 ms num orçamento de 4 ms`);
     // o quadro cabe na folga: tarefa atrás de tarefa enchia o intervalo entre dois quadros
     assert.ok(Math.min(...folga) > 16 - 2, `a menor folga entre duas tarefas foi ${Math.min(...folga).toFixed(1)} ms`);
   });

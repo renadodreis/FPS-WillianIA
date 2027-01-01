@@ -30,7 +30,7 @@ const ESPIA = `(() => {
   const iv = setInterval(() => { const G = window.__game, MP = window.__MP; if (!G || !MP || !G.Car || !G.Cover) return; clearInterval(iv);
     /* cada volta de raio numa malha, com o instante em que começou, contado do início da chamada */
     const MR = MP.THREE.Mesh.prototype, rc = MR.raycast; let aqui = null;
-    MR.raycast = function (...a) { if (aqui) aqui.push(performance.now() - aqui.t0); return rc.apply(this, a); };
+    MR.raycast = function (...a) { const r = rc.apply(this, a); if (aqui) aqui.push(performance.now() - aqui.t0); return r; };
     const pl = G.Car.prepararLentes; G.Car.prepararLentes = function (v) { const c = aqui = Object.assign([], { t0: performance.now() }), r = pl.call(this, v); aqui = null; R.lentes.push([v.cfg.name, [...c], performance.now() - c.t0]); return r; };
     const ss = G.Structures.sites, ps = ss.push; ss.push = function (...a) { for (const s of a) if (s && (s.type === 'mercado' || s.type === 'refúgio')) R.sitios.push([s.type, R.q]); return ps.apply(this, a); };
     const rm = G.Cover.addRoofMask; G.Cover.addRoofMask = function (a) { if (a.sourceId === 'poi') R.tetos.push([R.q, a.x, a.z]); return rm.call(this, a); };
@@ -74,18 +74,19 @@ describe('o que o menu prepara sai em fatias', { skip: !CHROME && 'Chrome não e
     assert.ok(Math.abs(placa.m1 - placa.m0) < 0.1 * placa.m0, `nível 1 com média ${placa.m1.toFixed(1)} contra ${placa.m0.toFixed(1)} do nível 0: os níveis de baixo não saíram do atlas inteiro`);
   });
 
-  /* a chamada para quando passa do orçamento (LENTE_MS, js/car.js), e a primeira malha sempre entra: nenhuma volta
-     começa depois de 3 ms, com 1 ms de folga para o que a máquina cheia atrasa */
+  /* a chamada para quando passa do orçamento (LENTE_MS, js/car.js), e a primeira malha sempre entra: volta nova só
+     começa se a anterior TERMINOU antes de 3 ms. Medido no fim da volta, a máquina cheia não dá falso vermelho: o
+     atraso entre o fim de uma e o começo da outra só faz o laço parar mais cedo */
   it('as lentes dos carros procuram a lataria aos pedaços, dentro do orçamento', t => {
     const por = {};
     for (const [n, voltas, ms] of r.lentes) {
       const q = por[n] ||= { chamadas: 0, voltas: 0, maisDeUma: 0, tarde: 0, ms: 0 };
       q.chamadas++; q.voltas += voltas.length; q.maisDeUma += voltas.length > 1; q.ms = Math.max(q.ms, +ms.toFixed(1));
-      q.tarde = Math.max(q.tarde, +Math.max(0, ...voltas.slice(1)).toFixed(2));
+      q.tarde = Math.max(q.tarde, +Math.max(0, ...voltas.slice(0, -1)).toFixed(2));   // o fim de toda volta que teve outra depois
     }
     t.diagnostic(JSON.stringify(por));
     assert.ok(por.BUGGY && por.BUGGY.voltas >= 8 * 9, `cenário: as lentes do buggy não foram procuradas aqui ${JSON.stringify(por)}`);
-    for (const [n, q] of Object.entries(por)) assert.ok(q.tarde < 3 + 1, `${n}: uma volta de raio começou ${q.tarde} ms depois do início da chamada`);
+    for (const [n, q] of Object.entries(por)) assert.ok(q.tarde < 3, `${n}: uma volta terminou ${q.tarde} ms depois do início da chamada e ainda veio outra`);
   });
 
   it('a planta do telhado do mercado e do refúgio não chega no quadro do modelo', t => {
