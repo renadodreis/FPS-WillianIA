@@ -152,19 +152,24 @@ export function criarPosto(deps) {
       FX.spawnParticle(_fp, _fv, 0x2f2c29, 0.7 + 0.5 * fim, 2.4, -1);
     }
   }
-  /* parado ao lado da bomba, com o motorista dentro. Só enche se falta alguma coisa */
+  /* parado ao lado da bomba, com o motorista dentro. Só enche se falta alguma coisa. "Parado" é o do servidor
+     (server.js `abastecer`): o tempo DENTRO de FOLGA_M de onde parou (`ancora`). Só pela velocidade, quem arrastava
+     o carro a menos de PARADO_MS ouvia "Tanque cheio", e o servidor recusava calado */
   const ENCHENDO = 'Abastecendo… fique parado';
   let cheio = 0, vidaAntes = 0, noBico = null;
+  const ancora = { x: 0, z: 0 };
   function abastecer(dt) {
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
     const b = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6 && bombaAoLado(bombas, v.group.position, it.tipo);
     if (!b) { if (noBico && cheio >= 0) calar(ENCHENDO); noBico = null; cheio = 0; return; }   // saiu antes: "fique parado" não fica na tela
     if (noBico !== v) {
       if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
-      noBico = v; cheio = 0; vidaAntes = it.vida;
+      noBico = v; cheio = 0; vidaAntes = it.vida; ancora.x = v.group.position.x; ancora.z = v.group.position.z;
       avisar(ENCHENDO, TANQUE.ENCHE_S * 1000);
     }
     if (cheio < 0) return;                       // já encheu nesta parada
+    const p = v.group.position;
+    if (Math.hypot(p.x - ancora.x, p.z - ancora.z) > TANQUE.FOLGA_M) { ancora.x = p.x; ancora.z = p.z; cheio = 0; avisar(ENCHENDO, TANQUE.ENCHE_S * 1000); }   // andou: recomeça
     if (it.vida < vidaAntes) cheio = 0;          // apanhou: recomeça
     vidaAntes = it.vida;
     if ((cheio += dt) < TANQUE.ENCHE_S) return;

@@ -73,6 +73,18 @@ describe('O serviço', () => {
     const b = monta(); b.proc.abateu('civil', { x: 0, y: 0, z: 0 }); b.passa(2.5); b.proc.visto({ x: 0, y: 0, z: 0 }); b.passa(1);
     assert.equal(b.proc.nivel, 1, 'pintou na cara da patrulha e escapou'); assert.equal(b.cores.length, 1); assert.match(b.disse.at(-1), /despiste/);
   });
+  /* o mesmo do posto: o servidor conta o tempo parado dentro de FOLGA_M, e o carro que entra devagar pela garagem
+     ouvia "Carro consertado e pintado" sem conserto nem tinta */
+  it('entrando devagar pela garagem não pinta nem diz que pintou; parado, pinta', () => {
+    for (const solo of [false, true]) {
+      const c = monta({ solo, dx: -VV.BOX.FUNDO + 0.3 }), p = c.v.group.position; c.kmh = 0.6 * 3.6;
+      for (let t = 0; t < 4.5; t += 1 / 60) { p.x += 0.6 / 60; c.proc.update(1 / 60); c.of.update(1 / 60); }
+      assert.deepEqual([c.pedidos, c.cores, c.it.vida], [[], [], 200], `${solo ? 'solo' : 'online'}: pintou andando 2,7 m`);
+      assert.ok(!c.disse.some(m => /consertado/.test(m)), `${solo ? 'solo' : 'online'}: disse que consertou`);
+      c.kmh = 0; c.passa(3.5);
+      assert.ok(solo ? c.cores.length === 1 : c.pedidos.length === 1, `${solo ? 'solo' : 'online'}: parado não pintou`);
+    }
+  });
   it('online só pede, uma vez por entrada, também com o carro inteiro: pintar é motivo para vir', () => {
     for (const vida of [200, 900]) { const c = monta({ solo: false }); c.it.vida = vida; c.passa(8); assert.deepEqual(c.pedidos, [3]); assert.equal(c.it.vida, vida); assert.deepEqual(c.cores, []); }
   });

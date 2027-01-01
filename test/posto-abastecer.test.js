@@ -85,6 +85,18 @@ describe('Abastecer ao volante, no cliente', () => {
     const b = monta(true, { ...ao(), x: bombas[0].x - 9 }); b.passa(5); assert.equal(b.it.vida, 300);
     const c = monta(true, ao()); for (let i = 0; i < 5; i++) { c.passa(1); c.it.vida -= 10; } assert.equal(c.it.vida, 250);
   });
+  /* ARRASTANDO DEVAGAR pela bomba, abaixo dos PARADO_MS, o cliente contava 2,5 s, dizia "Tanque cheio" e pedia; o
+     servidor conta o tempo DENTRO de FOLGA_M e recusava calado (medido na partida online: a vida ficou onde estava).
+     O cliente conta como o servidor: andou mais que FOLGA_M de onde começou, começa de novo */
+  it('arrastando devagar pela bomba não enche nem diz que encheu; parado, enche', () => {
+    for (const solo of [false, true]) {
+      const c = monta(solo, { ...ao(), x: bombas[0].x - 3.4 }), p = c.v.group.position; c.kmh = 0.6 * 3.6;
+      for (let t = 0; t < 4; t += 1 / 60) { p.x += 0.6 / 60; c.posto.update(1 / 60); }
+      assert.deepEqual([c.pedidos, c.it.vida], [[], 300], `${solo ? 'solo' : 'online'}: encheu andando 2,4 m`); assert.doesNotMatch(c.tela, /cheio/i);
+      c.kmh = 0; c.passa(3);
+      assert.ok(solo ? c.it.vida === 900 : c.pedidos.length === 1, `${solo ? 'solo' : 'online'}: parado não encheu`);
+    }
+  });
   it('online só pede: a vida é do servidor', () => {
     const c = monta(false, ao()); c.passa(4);
     assert.deepEqual(c.pedidos, [0]); assert.equal(c.it.vida, 300);

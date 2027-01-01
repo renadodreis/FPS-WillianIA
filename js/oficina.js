@@ -33,6 +33,7 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
   const box = lugar && lugar.box, deLado = lugar && (lugar.frente === 'L' || lugar.frente === 'O');
   const _p = vetor(), _v = vetor(), pintados = new Set();
   let conta = 0, dentro = null, vidaAntes = 0, tinta = 0, gotas = 0, giro = 0, avisou = false;
+  const ancora = { x: 0, z: 0 };   // onde parou: o servidor conta o tempo DENTRO de FOLGA_M daqui (como no posto, js/posto.js)
 
   const nivel = () => { const q = quemProcura(); return q ? q.nivel : 0; };
   const noBox = p => {
@@ -79,7 +80,8 @@ export function criarOficina({ lugar, Veiculos, Car, state, quemProcura = () => 
     if (dentro !== v) { dentro = v; conta = 0; vidaAntes = it.vida; }
     if (conta < 0 && Pecas && solo()) { if (Car.speedKmh() < TANQUE.PARADO_MS * 3.6) Pecas.update(v, dt); else Pecas.calar(); return; }
     if (conta < 0 || Car.speedKmh() >= TANQUE.PARADO_MS * 3.6) { parou(); return; }
-    if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar(PINTANDO, OFICINA.SERVICO_S * 1000); }
+    if (conta && Math.hypot(p.x - ancora.x, p.z - ancora.z) > TANQUE.FOLGA_M) conta = 0;   // andou: recomeça
+    if (!conta) { tinta = proximaTinta(v.cfg.bodyTint != null ? TINTAS.lataria : TINTAS.textura, corDe(v)); avisou = true; avisar(PINTANDO, OFICINA.SERVICO_S * 1000); ancora.x = p.x; ancora.z = p.z; }
     if (it.vida < vidaAntes) conta = 0;            // apanhou: recomeça
     vidaAntes = it.vida;
     borrifar(v, dt);

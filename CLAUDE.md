@@ -468,6 +468,8 @@ escrita pelo validador — quem constrói não edita).
   `test/posto-abastecer` (nada em cima, um lado livre para sair) e nasce em
   `noSeed`. Abastecer ao volante (`TANQUE`) aumenta a força, nunca a velocidade
   máxima, que é a que o servidor conhece; online quem devolve a vida é ele.
+  "Parado" na bomba e na garagem é o do servidor: dentro de `FOLGA_M` de onde parou (`ancora`), não só abaixo
+  de `PARADO_MS`. Arrastando devagar, o cliente dizia "Tanque cheio" e o servidor recusava calado.
 - **A oficina da estrada funciona** (`js/oficina.js`): parar na garagem da direita conserta, pinta (`Car.pintar`) e
   tira a patrulha da cola de quem não está sendo visto. "Visto" é `olhadoEm`, só de robô que viu; `vistoEm` recomeça
   também quando a patrulha chega. A garagem fica VAZIA (`test/oficina` dirige os três modelos até o fundo: havia um
