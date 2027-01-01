@@ -87,8 +87,10 @@ describe('Trânsito da estrada', { skip: !CHROME && 'Chrome não encontrado', ti
 
   it('no posto: sai da faixa, para rente à bomba, enche e volta; com um carro na vaga ou uma bomba explodida, segue viagem', async () => {
     const vai = (tampa, quebra) => h.play((tampa, quebra) => {
-      const G = D.G, B = D.Tr.posto, E = D.E; D.por(B.s, 24 * B.dir * -1); let c = null;
+      const G = D.G, B = D.Tr.posto, E = D.E; const eixo = D.por(B.s, 24 * B.dir * -1); let c = null;
+      D.olhar(eixo.x, eixo.z);   // de frente para a pista: o carro só nasce fora da vista, e olhando ao longo dela a mão do posto não saía nunca
       for (let k = 0; k < 14 && (!c || c.dir !== B.dir); k++) c = D.carro(); if (!c || c.dir !== B.dir) return { nada: 1 };
+      const vem = E.pontoEm(B.s - B.dir * 60); D.olhar(vem.x, vem.z);   // e daqui em diante, para de onde ele vem: fora da vista, o de longe se recolhe
       const u = G.Car.vehicles[0], era = [u.chassisBody.position.clone(), u.chassisBody.quaternion.clone()];
       const pousa = (v, s, l, vel) => { const o = v.chassisBody, a = E.pontoEm(s), g = Math.atan2(-a.tz * B.dir, a.tx * B.dir), x = a.x - a.tz * B.dir * l, z = a.z + a.tx * B.dir * l; G.Car.wake(v); o.position.set(x, D.MP.heightAt(x, z) + 0.9, z); o.quaternion.set(0, Math.sin(g / 2), 0, Math.cos(g / 2)); o.velocity.set(a.tx * B.dir * vel, 0, a.tz * B.dir * vel); o.angularVelocity.set(0, 0, 0); o.previousPosition.copy(o.position); o.interpolatedPosition.copy(o.position); o.previousQuaternion.copy(o.quaternion); o.interpolatedQuaternion.copy(o.quaternion); };
       if (tampa) pousa(u, B.s, B.lado, 0);
