@@ -536,7 +536,7 @@ escrita pelo validador — quem constrói não edita).
   sem dormir (o buggy, com o mesmo 12, a 10°). Meça 5 min, não 30 s: o andar tremendo é de 1 km/h.
 - **Vão de ponta prende o carro**: entre duas coisas a 0,2–2,4 m a mais que o comprimento dele, cada ré e cada frente encostam e o
   endireitam, e a manobra não ganha ângulo (corredor de 4,2 m do quintal, bico do caminhão a 4,2 m do celeiro, varanda). Peça ou
-  vaga nova de parada passa por `test/carro-nao-prende` (busca em grade nos dois eixos, só onde um carro chega); mover uma peça
+  vaga nova de parada passa por `test/carro-nao-prende` (busca em grade nos dois eixos e nas diagonais, só onde um carro chega); mover uma peça
   para fechar um vão já abriu outro duas vezes.
 - **O trânsito da estrada são os carros das paradas** (`js/transito.js`, só no solo): saem da vaga e voltam para
   ela fora da vista, com a física de quem joga e `v.piloto` no lugar do teclado. Nada de carro novo (o índice da

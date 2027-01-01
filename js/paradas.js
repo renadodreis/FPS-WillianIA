@@ -286,7 +286,7 @@ const MONTAR = {
     }
     chaoDoPosto(k);
     k.vaga('esportivo', 9.8, 0.9, Math.PI / 2);
-    arEAgua(k, 5.7, -2.6);
+    arEAgua(k, 4.8, -4.9);   // ao lado dos pneus: diante da loja, com o carro na vaga, fechava um bolso
     lavaRapido(k, -22.4, -5.4);
     // loja
     salao(k, 8, 20, -12, -4, 3.3, B, { frente: [janela(10.6, 3.4, 0.7, 2.4), porta(14, 1.6, 2.3), janela(17.4, 3.4, 0.7, 2.4)], fundo: [porta(18.6, 1.2)], esq: [janela(-8, 2, 1.1, 2.1)], platibanda: 0.8 });
@@ -304,8 +304,8 @@ const MONTAR = {
     k.caixa(21.6, 22, 0, 6.4, 13.6, 14, 0x8b8a84); k.caixa(23.8, 24.2, 0, 6.4, 13.6, 14, 0x8b8a84);
     k.caixa(21.4, 24.4, 2.6, 6.6, 13.55, 14.05, V);
     k.letreiro('PRECOS', 22.9, 4.6, 14.07, 2.7, 3.7); k.letreiro('PRECOS', 22.9, 4.6, 13.53, 2.7, 3.7, true);
-    sucata(k, -13.2, -11.4, 0x5c6f6a); pilhaDePneus(k, 6.6, -5, 5); pilhaDePneus(k, 6.6, -5.9, 3);
-    k.caixa(-26.6, -26.3, 0, 2.1, -13.6, 4, 0xa39c8b); k.caixa(-26.6, 26.6, 0, 2.1, -13.9, -13.6, 0xa39c8b);
+    sucata(k, -13.2, -11.4, 0x5c6f6a); pilhaDePneus(k, 6.6, -4.2, 5); pilhaDePneus(k, 6.6, -5.1, 3);
+    k.caixa(-26.6, -26.3, 0, 2.1, -13.6, 4, 0xa39c8b); k.caixa(-15.2, 26.6, 0, 2.1, -13.9, -13.6, 0xa39c8b);   // aberto atrás do lava-rápido: o carro atravessa o túnel e sai pelos fundos (a 3,8 m do muro, não virava)
     // as quatro bombas (js/posto.js: consertar segurando USAR, explodir) e as prateleiras da loja
     return { bau: k.mundo(11, -11), balcao: retangulo(k.mundo(9, -10.3), k.mundo(12.6, -9.5)), loja: k.mundo(14, -7), lava: k.mundo(-22.4, -5.4), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
       prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)] };
@@ -323,7 +323,9 @@ const MONTAR = {
     k.luz(-6, 6, 3.02, 3.1, -7, -6.6, 0xffe2b0);
     k.letreiro('LANCHONETE', 0, 3.85, -2.78, 7.4, 0.9);
     // mesas de fora, com cobertura para quem chega atirando
-    for (const x of [-12, 12]) { k.caixa(x - 1, x + 1, 0.7, 0.8, -1.2, 0.2, MADEIRA); k.caixa(x - 0.5, x + 0.5, 0, 0.7, -0.7, -0.3, MADEIRA_ESCURA); for (const z of [-1.8, 0.5]) k.caixa(x - 1, x + 1, 0, 0.45, z, z + 0.35, MADEIRA); }
+    for (const x of [-12, 12]) { k.caixa(x - 1, x + 1, 0.7, 0.8, -1.2, 0.2, MADEIRA); k.caixa(x - 0.5, x + 0.5, 0, 0.7, -0.7, -0.3, MADEIRA_ESCURA); for (const z of [-1.8, 0.5]) k.caixa(x - 1, x + 1, 0, 0.45, z, z + 0.35, MADEIRA); 
+      // o vão entre o banco e o tampo, só para o corpo: a roda subia no banco e o caminhão encalhava no tampo
+      const c = k.caixa(x - 0.98, x + 0.98, 0, 0.78, -1.62, 0.67, MADEIRA); c.soCorpo = c.oculta = true; }
     for (let x = -9; x <= 9; x += 3) k.caixa(x - 0.06, x + 0.06, 0.05, 0.07, 3, 8, 0xb7b4aa, false);
     k.vaga('buggy', -4.5, 5.6, Math.PI / 2); posteDeLuz(k, -10.2, 4, 1);
     k.luz(-6, 6, 3.1, 3.18, -2.86, -2.5, 0xffe2b0);            // a da porta, debaixo da faixa
@@ -351,12 +353,15 @@ const MONTAR = {
     for (const x of [-5.8, -0.2]) k.luz(x - 0.9, x + 0.9, 3.8, 3.9, -2.86, -2.4, 0xfff0cc);
     oficina(k.mobilia());
     k.letreiro('OFICINA · BORRACHARIA', -1, 4.72, -2.78, 9.5, 0.75); k.letreiro('PINTURA E CONSERTO', -0.2, 3.6, -2.76, 3, 0.3);
+    // atrás do galpão passa gente, não carro: no corredor de 3,5 m ele entrava e não virava
+    // (a sucata de um lado, os engradados e o contêiner do outro)
+    k.caixa(5.4, 7, 0, 1.2, -16.5, -14.8, MADEIRA); k.caixa(5.5, 6.9, 1.2, 1.9, -16.4, -15.1, MADEIRA_ESCURA);
     // pátio: contêineres em L e sucata
-    k.caixa(10, 16.1, 0, 2.6, -14, -11.6, FERRUGEM); k.piso(10, 16.1, -14, -11.6, 2.6);
-    k.caixa(16.6, 19, 0, 2.6, -12, -5.9, 0x3d5a73); k.piso(16.6, 19, -12, -5.9, 2.6);
+    k.caixa(8.6, 14.7, 0, 2.6, -16.4, -14, FERRUGEM); k.piso(8.6, 14.7, -16.4, -14, 2.6);
+    k.caixa(19.2, 21.6, 0, 2.6, -14.4, -8.3, 0x3d5a73); k.piso(19.2, 21.6, -14.4, -8.3, 2.6);
     k.vaga('esportivo', -5.8, 3.4, -Math.PI / 2);   // diante do elevador: a garagem da direita fica livre para entrar (js/oficina.js)
-    sucata(k, 12.5, -7.5, 0x6d6a5a); sucata(k, 13, -3, 0x733c2c, -1); sucata(k, -16, -9, 0x4f5f4a);
-    sucata(k, -15.5, 7.5, 0x8b8578, -1);
+    sucata(k, 17, -15.2, 0x6d6a5a); sucata(k, 17, -13.3, 0x733c2c, -1);
+    sucata(k, -11.2, -15.4, 0x4f5f4a); sucata(k, -18.7, 7.5, 0x8b8578, -1);   // tudo encostado: a 4 e a 6,8 m do muro ou do galpão, o carro entrava de ponta e não virava
     k.caixa(-21.7, -21.4, 0, 1.9, -16.6, 8, 0x8c8371); k.caixa(-21.7, 21.7, 0, 1.9, -16.9, -16.6, 0x8c8371);
     return { bau: k.mundo(5.6, -11.6), box: k.mundo(-0.2, -7.6) };
   },
@@ -377,11 +382,8 @@ const MONTAR = {
       k.laje(x - 5.1, x + 5.1, 2.6, 2.74, z1 + 0.1, z1 + 2.3, telha[i]); k.telhado(x - 5, x + 5, z1, z1 + 2.2, 2.6);
       // dentro: cozinha, mesa com quatro cadeiras, sala com sofá e TV, quarto
       casa(k.mobilia(), x, i);
-      /* quintal: a cerca divide os FUNDOS, no meio do vão entre as casas, e não corre ao lado delas. Corria da frente ao
-         fundo, e entre ela e a parede sobrava um corredor de 4,2 m (5,6 do outro lado): o esportivo (4,19 m de diagonal)
-         que entrava atravessado não girava mais, e no meio do vão (4,9 de cada lado) ainda prendia 17 de 60
-         (test/quintal-carro). Atrás da casa mais funda (z −11), senão ao lado dela sobra um corredor de 4,9 m e 2 m */
-      k.caixa(x - 10.1, x - 9.9, 0, 1.1, -13, -11, MADEIRA);
+      /* quintal sem cerca entre as casas: ela sobrava a 4,2 m de uma parede e a 5,6 da outra, e o carro que entrava
+         atravessado não girava mais; no meio do vão (4,9 de cada lado) ainda prendia 17 de 60 (test/quintal-carro) */
       k.caixa(X(-3.9) - 0.9, X(-3.9) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);   // atrás da casa, não no vão: a 7 m da outra casa, o caminhão entrava e não virava
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);
@@ -402,7 +404,8 @@ const MONTAR = {
     k.caixa(-2.7, 2.7, 3.9, 4.2, 1.12, 1.16, W, false);
     // mezanino e a escada de fardos
     k.laje(-6.7, 6.7, 2.75, 2.95, -12.8, -8.2, MADEIRA); k.piso(-6.7, 6.7, -12.8, -8.2, 2.95);
-    for (const x of [-3.2, 3.2]) k.caixa(x - 0.14, x + 0.14, 0, 2.75, -8.5, -8.2, MADEIRA_ESCURA);
+    // à esquerda, um rente à parede e outro ao portão: no meio do vão, o carro batia nele em diagonal e não virava
+    for (const x of [-6.6, -2.55, 3.2]) k.caixa(x - 0.14, x + 0.14, 0, 2.75, -8.5, -8.2, MADEIRA_ESCURA);
     for (let i = 0; i < 5; i++) {
       const z1 = -2.7 - i, z0 = i === 4 ? -8.2 : z1 - 1, t = 0.59 * (i + 1);
       k.laje(4.7, 6.7, 0, t, z0, z1, H); k.piso(4.7, 6.7, z0, z1, t);
@@ -414,15 +417,17 @@ const MONTAR = {
     k.luz(-1, 1, 5.2, 5.28, -6.4, -6, 0xffdca0); k.luz(-1, 1, 5.2, 5.28, -2.6, -2.2, 0xffdca0);
     k.luz(-0.8, 0.8, 4.3, 4.4, 1.12, 1.6, 0xffdca0);           // e o do portão, por fora
     // lá fora: fardos soltos, carroça, cocho e a caixa d'água
-    /* nenhum vão em que o carro entre de ponta e não vire mais (test/carro-nao-prende): dois fardos tapam o vão de 4,2 m
-       entre o bico do caminhão e o celeiro (sobram 1,55 m, onde carro nenhum cabe); o fardo de lado fica encostado no celeiro (a 4,2 m da parede, o buggy de ré
-       nele e de nariz na parede não saía), e o da frente, junto do outro (a 5,5 m do caminhão, idem) */
-    for (const [x, z] of [[11, 3], [11.2, 4.4], [7.95, -3], [-12, 5], [6, 1.85], [6, 3.15]]) k.caixa(x - 0.8, x + 0.8, 0, 1.15, z - 0.6, z + 0.6, H);
+    /* nenhum vão em que o carro entre de ponta e não vire mais (test/carro-nao-prende): a vaga do caminhão fica a 8 m da
+       parede (a 4,2 m, não se virava; tapada com fardos, sobrava um bolso em diagonal entre eles, o poste e o caminhão), o
+       fardo de lado encosta no celeiro e o da frente, no outro */
+    for (const [x, z] of [[11, 3], [11.2, 4.4], [7.95, -3], [-12, 5]]) k.caixa(x - 0.8, x + 0.8, 0, 1.15, z - 0.6, z + 0.6, H);
     k.caixa(-13.6, -10.4, 0.55, 0.75, -4, -2.2, MADEIRA); k.caixa(-13.6, -10.4, 0.75, 1.25, -4, -3.9, MADEIRA); k.caixa(-13.6, -10.4, 0.75, 1.25, -2.3, -2.2, MADEIRA);
     k.laje(-13.4, -12.6, 0, 0.9, -4.12, -4.02, PNEU); k.laje(-13.4, -12.6, 0, 0.9, -2.18, -2.08, PNEU);
-    for (const x of [12.2, 15.8]) for (const z of [-11.8, -8.2]) k.caixa(x - 0.14, x + 0.14, 0, 5.2, z - 0.14, z + 0.14, MADEIRA_ESCURA);
-    k.laje(12, 16, 5.2, 5.4, -12, -8, MADEIRA); k.caixa(12.3, 15.7, 5.4, 7.9, -11.7, -8.3, 0x7f878b); k.piso(12.3, 15.7, -11.7, -8.3, 7.9);
-    k.vaga('caminhao', 6, 8, -Math.PI / 2); posteDeLuz(k, 10.2, 6, -1);
+    // a caixa d'água, a 8 m da parede, e o bebedouro entre os pés: o carro entrava ali em diagonal e não virava
+    for (const x of [15.2, 18.8]) for (const z of [-11.8, -8.2]) k.caixa(x - 0.14, x + 0.14, 0, 5.2, z - 0.14, z + 0.14, MADEIRA_ESCURA);
+    k.caixa(16.1, 17.9, 0, 0.62, -10.9, -9.1, 0x8b8a84); k.caixa(16.2, 17.8, 0.62, 0.625, -10.8, -9.2, 0x3d6f86, false);
+    k.laje(15, 19, 5.2, 5.4, -12, -8, MADEIRA); k.caixa(15.3, 18.7, 5.4, 7.9, -11.7, -8.3, 0x7f878b); k.piso(15.3, 18.7, -11.7, -8.3, 7.9);
+    k.vaga('caminhao', 6, 11.9, -Math.PI / 2); posteDeLuz(k, 10.2, 6, -1);
     sucata(k, -13.5, 11.5, 0x4c5e3a);
     return { bau: k.mundo(-5.6, -10) };
   },
@@ -435,6 +440,8 @@ const MONTAR = {
     for (const [a, b] of [[-7, -0.4], [0.4, 7]]) k.caixa(a, b, D, D + 0.85, -12.4, -12.24, 0x8b8a84);
     k.caixa(-0.4, 0.4, D, D + 0.45, -12.4, -12.24, 0x8b8a84);
     for (const a of [-7, 6.84]) k.caixa(a, a + 0.16, D, D + 0.85, -12.24, -8, 0x8b8a84);
+    // na frente, três passagens de gente: pelo tablado, que é laje, o carro entrava e ficava preso entre a luneta e os esteios
+    for (const [a, b] of [[-7, -4.3], [-3, -0.7], [0.7, 3], [4.3, 7]]) k.caixa(a, b, 0, D + 0.85, -8.02, -7.86, 0x8b8a84);
     for (const x of [-4.4, 4.4]) for (const z of [-11.4, -7.6]) k.caixa(x - 0.1, x + 0.1, 0.1, 3.6, z - 0.1, z + 0.1, MADEIRA_ESCURA);
     k.duasAguas(-5.2, 5.2, -12.2, -6.8, 3.6, 1.2, 0x5d3b30); k.telhado(-4.6, 4.6, -12, -7, 3.6);
     for (const x of [-2.6, 2.6]) { k.caixa(x - 0.8, x + 0.8, D, D + 0.44, -9.4, -9, MADEIRA); k.caixa(x - 0.8, x + 0.8, D + 0.44, D + 0.9, -9.08, -9, MADEIRA); }

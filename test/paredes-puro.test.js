@@ -262,7 +262,9 @@ describe('planta nova mantém os invariantes (varredura em Node)', () => {
     // 878 → 884: os postes de luz do celeiro, da lanchonete e do mirante (poste e braço)
     // 884 → 893: vãos em que o carro entrava de ponta e não virava (test/carro-nao-prende): dois fardos no bico do
     // caminhão e o feno debaixo do mezanino do celeiro, e o quarto esteio da varanda das seis casas
-    assert.equal(daEstrada, 893, 'a ponte e as paradas da semente 424242 deviam somar 893 paredes');
+    // 893 → 895: os dois fardos e as seis cercas saíram (abriam bolso novo e cerca solta); entraram o bebedouro e um
+    // esteio no celeiro, os engradados atrás da oficina, o guarda-corpo do mirante e o volume das mesas da lanchonete
+    assert.equal(daEstrada, 895, 'a ponte e as paradas da semente 424242 deviam somar 895 paredes');
   });
 });
 
