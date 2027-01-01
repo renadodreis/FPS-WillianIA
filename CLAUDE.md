@@ -947,6 +947,11 @@ servidor e bots ao mesmo tempo.
   primeiro carro chegar da rede e, para quem clica cedo, saíam no jogo; e duas filas de modelo no mesmo quadro somam (a do
   carro e a do caminhão, a cada 12 quadros: 154 a 286 ms juntas, hoje em quadros diferentes). O teste disso segura os
   modelos na rede até o jogo começar (`test/modelo-depois-do-clique`): sem isso o PC rápido os recebe ainda no menu.
+- **O que o modelo da rede monta com o jogo andando sai em PASSOS, e o que pode esperar espera a entrada** (`test/entrada-em-passos`):
+  a cabine é um gerador (`montar`, js/cabines.js: uma malha por `yield`, até `PASSO_MS` por chamada; `pronta` termina o resto
+  na hora de sentar), e a lataria do caminhão dos eventos só se assa depois de `DRENA_DEPOIS_S` ou com evento na pista
+  (de uma vez, 40–48 e 26–47 ms num celular lento, nos quadros da entrada). Peça nova da cabine entra com `yield` depois dela.
+  O nome da placa é lido do driver UMA vez, no boot (`gpuTier.gpu`): o `getParameter` de novo esperava a fila da placa.
 - **Modelo que chega com o jogo andando só troca o corpo provisório depois do programa pronto** (`estrear`, game.js):
   posto na cena no quadro em que chegava, o programa era ligado no meio do desenho e o quadro esperava o driver. Modelo
   novo que vem da rede passa por ele (`test/modelo-depois-do-clique` cobra 0 programa de modelo ligado no desenho).
