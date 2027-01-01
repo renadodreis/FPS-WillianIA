@@ -12,15 +12,18 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 describe('aos poucos', () => {
-  it('cada tarefa para no orçamento, e o valor do gerador chega inteiro', async () => {
+  it('cada tarefa para no orçamento, descansa antes da seguinte, e o valor do gerador chega inteiro', async () => {
     const { aosPoucos } = await import('../js/aospoucos.js');
     const tarefas = []; let agora = null;
     const espera = ms => { const t = performance.now(); while (performance.now() - t < ms); };
-    function* trabalho() { for (let i = 0; i < 40; i++) { if (agora === null) { agora = performance.now(); setImmediate(() => { tarefas.push(performance.now() - agora); agora = null; }); } espera(1); yield; } return 'pronto'; }
-    const r = await aosPoucos(trabalho(), 4);
+    function* trabalho() { for (let i = 0; i < 40; i++) { if (agora === null) { agora = performance.now(); setImmediate(() => { tarefas.push([agora, performance.now()]); agora = null; }); } espera(1); yield; } return 'pronto'; }
+    const r = await aosPoucos(trabalho(), 4, 16);
     assert.equal(r, 'pronto');
+    const dura = tarefas.map(([a, b]) => b - a), folga = tarefas.slice(1).map(([a], i) => a - tarefas[i][1]);
     assert.ok(tarefas.length >= 8, `${tarefas.length} tarefas para 40 ms de trabalho em fatias de 4 ms`);
-    assert.ok(Math.max(...tarefas) < 4 + 2.5, `a tarefa mais longa levou ${Math.max(...tarefas).toFixed(1)} ms`);
+    assert.ok(Math.max(...dura) < 4 + 2.5, `a tarefa mais longa levou ${Math.max(...dura).toFixed(1)} ms`);
+    // o quadro cabe na folga: tarefa atrás de tarefa enchia o intervalo entre dois quadros
+    assert.ok(Math.min(...folga) > 16 - 2, `a menor folga entre duas tarefas foi ${Math.min(...folga).toFixed(1)} ms`);
   });
 
   it('erro no gerador rejeita a promessa', async () => {
