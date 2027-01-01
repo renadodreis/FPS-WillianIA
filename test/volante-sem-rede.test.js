@@ -119,6 +119,25 @@ describe('ao volante, sem rede', () => {
     assert.deepEqual(punicao(srv, idA, tQueda), [], 'a queda e a volta custaram punição do anti-teleporte');
   });
 
+  /* num celular lento o quadro leva 150 ms e o `state` sai a cada 50: a pose vem repetida duas vezes e anda 3 m na terceira. O último par
+     de poses dizia 0, e o carro parava seco para os outros enquanto a tela dele rolava */
+  it('num aparelho lento (a pose anda a cada três pacotes) o carro rola como a 20 m/s', async t => {
+    const srv = await servidor(t), { a, plan } = await partida(t, srv);
+    const carros = plan.veiculos.filter(v => v.tipo !== 'heli'), car = carros.find(v => v.tipo === 'esportivo') || carros[0];
+    const fx = Math.cos(car.ry), fz = -Math.sin(car.ry);
+    let tEnvio = Math.round(performance.now());
+    const manda = async d => { tEnvio += 50; a.s.emit('state', { rotY: car.ry, t: tEnvio, ...d }); await sleep(50); };
+    for (let i = 0; i < 8; i++) await manda({ pos: [car.pos[0] + Math.sin(car.ry) * 2.5, car.pos[1], car.pos[2] + Math.cos(car.ry) * 2.5] });
+    await new Promise(ok => a.s.timeout(3000).emit('enterCar', { idx: car.v }, ok));
+    let p = car.pos.slice();
+    for (let i = 0; i < 39; i++) { if (i % 3 === 0) p = [p[0] + fx * 3, p[1], p[2] + fz * 3]; await manda({ pos: p, car: car.v }); }
+    const caiu = new Promise(ok => a.s.once('disconnect', ok)); a.s.io.engine.close(); await caiu;
+    let andou = 0;
+    for (let k = 0, antes = -1; k < 24 && (andou < 1 || andou - antes > 0.05); k++) { antes = andou; await sleep(500); andou = d2((await doServidor(srv.port, car.v)).pos, p); }
+    t.diagnostic(`rolou ${andou.toFixed(2)} m`);
+    assert.ok(andou > 17 && andou < 40, `a 20 m/s ele rola 28,57 m, e rolou ${andou.toFixed(2)}`);
+  });
+
   it('o helicóptero no ar desce a 6 m/s, o mesmo no servidor, no outro e no bot; de volta ele reencaixa sem salto nem punição', async t => {
     const srv = await servidor(t), { a, b, plan } = await partida(t, srv), idA = a.s.id;
     await Bots.loadVehicleRules();

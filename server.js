@@ -1459,14 +1459,19 @@ function cascoAtravessa(E, veh, x, y, z, a1) {
   }
   return false;
 }
-/* a velocidade do carro no plano, para ele rolar no rumo em que ia: pelo relógio de quem MANDOU (o da
-   chegada treme com a rede), quando os dois concordam em até 0,25 s; com o teto do carro solto */
-function rumoDoCarro(veh, pos, tRem, dtChegada) {
-  const dtr = Number.isFinite(tRem) && Number.isFinite(veh.tRem) ? (tRem - veh.tRem) / 1000 : NaN;
-  veh.tRem = Number.isFinite(tRem) ? tRem : NaN;
-  const dt = dtr > 0.03 && dtr < 1 && Math.abs(dtr - dtChegada) < 0.25 ? dtr : dtChegada;
-  if (!(dt > 0.03 && dt < 1)) { veh.vx = veh.vz = 0; return; }
-  const vx = (pos[0] - veh.x) / dt, vz = (pos[2] - veh.z) / dt, k = Math.min(1, CARRO_SOLTO_MS / (Math.hypot(vx, vz) || 1));   // a do carro solto por pacote
+/* a velocidade do carro no plano, para ele rolar no rumo em que ia. Nos últimos RUMO_MS, e não entre duas poses: num
+   aparelho lento a pose anda de tantos em tantos pacotes, e o último par dizia 0 ou o dobro (a 15 m/s o carro rolou 8,9 m
+   em vez dos 17). Pelo relógio de quem MANDOU (o da chegada treme com a rede), quando os dois concordam em até 0,25 s;
+   com o teto do carro solto */
+const RUMO_MS = 300;
+function rumoDoCarro(veh, pos, tRem, agora) {
+  const R = veh.rastro || (veh.rastro = []), ult = R[R.length - 1];
+  if (ult && agora - ult.c >= 1000) R.length = 0;
+  R.push({ c: agora, t: Number.isFinite(tRem) ? tRem : NaN, x: pos[0], z: pos[2] });
+  while (R.length > 2 && agora - R[1].c >= RUMO_MS) R.shift();
+  const a = R[0], dtc = (agora - a.c) / 1000, dtr = (tRem - a.t) / 1000, dt = dtr > 0.03 && Math.abs(dtr - dtc) < 0.25 ? dtr : dtc;
+  if (!(dt > 0.03)) { veh.vx = veh.vz = 0; return; }
+  const vx = (pos[0] - a.x) / dt, vz = (pos[2] - a.z) / dt, k = Math.min(1, CARRO_SOLTO_MS / (Math.hypot(vx, vz) || 1));   // a do carro solto por pacote
   veh.vx = vx * k; veh.vz = vz * k;
 }
 setInterval(() => {
@@ -1545,7 +1550,7 @@ function poseDoOcupante(socketId, p, d) {
       const agora = Date.now(), dtv = (agora - (veh.poseT || 0)) / 1000;
       // velocidade de quem dirige (o carro solto só rola se saiu rodando)
       if (dtv > 0.03 && dtv < 1) veh.vel = Math.hypot(p.pos[0] - veh.x, p.pos[2] - veh.z) / dtv;
-      rumoDoCarro(veh, p.pos, d.t, dtv);
+      rumoDoCarro(veh, p.pos, d.t, agora);
       veh.x = p.pos[0]; veh.y = p.pos[1]; veh.z = p.pos[2]; veh.yaw = +d.rotY || 0; veh.poseT = agora;
       const sujo = barroDoPacote(d);
       if (sujo) [veh.barro, veh.barroCor] = sujo;
@@ -1798,7 +1803,7 @@ io.on('connection', socket => {
     if (posseArbitrada() && owner !== socket.id && (!pertoDoVeiculo(p, veiculoPorId(idx))
       || !embarcaDaqui(p, veiculoPorId(idx), Array.isArray(p.pos) ? [p.pos[0], p.pos[1], p.pos[2], Date.now(), true] : null))) return cb({ ok: false });
     match.carOwners[idx] = socket.id;
-    { const veh = veiculoPorId(idx); if (veh) { veh.vel = veh.vx = veh.vz = 0; veh.semRede = null; } }   // a velocidade é de quem dirige AGORA
+    { const veh = veiculoPorId(idx); if (veh) { veh.vel = veh.vx = veh.vz = 0; veh.semRede = veh.rastro = null; } }   // a velocidade é de quem dirige AGORA
     socket.broadcast.emit('carTaken', { idx, id: socket.id });
     cb({ ok: true });
   });
