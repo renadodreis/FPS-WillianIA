@@ -380,8 +380,8 @@ const MONTAR = {
       /* quintal: a cerca divide os FUNDOS, no meio do vão entre as casas, e não corre ao lado delas. Corria da frente ao
          fundo, e entre ela e a parede sobrava um corredor de 4,2 m (5,6 do outro lado): o esportivo (4,19 m de diagonal)
          que entrava atravessado não girava mais, e no meio do vão (4,9 de cada lado) ainda prendia 17 de 60
-         (test/quintal-carro) */
-      k.caixa(x - 10.1, x - 9.9, 0, 1.1, z0 - 2, z0, MADEIRA);
+         (test/quintal-carro). Atrás da casa mais funda (z −11), senão ao lado dela sobra um corredor de 4,9 m e 2 m */
+      k.caixa(x - 10.1, x - 9.9, 0, 1.1, -13, -11, MADEIRA);
       k.caixa(X(-3.9) - 0.9, X(-3.9) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);   // atrás da casa, não no vão: a 7 m da outra casa, o caminhão entrava e não virava
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);

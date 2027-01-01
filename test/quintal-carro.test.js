@@ -60,7 +60,8 @@ it('atravessado no corredor do quintal, o carro sai manobrando', async () => {
       for (const k in K) K[k] = false;
       const p = C.mundo(C.meio, C.zm), fr = C.mundo(C.meio + 1, C.zm), yaw = Math.atan2(-(fr.z - p.z), fr.x - p.x);
       window.QA.reset(p.x + 30, p.z + 30); MP.player.invulnUntil = 1e12;
-      G.Car.wake(v); b.position.set(p.x, MP.heightAt(p.x, p.z) + 1, p.z); b.quaternion.setFromAxisAngle(new b.position.constructor(0, 1, 0), yaw);
+      v.steerCur = 0; G.Car.wake(v); b.position.set(p.x, MP.heightAt(p.x, p.z) + 1, p.z);   // volante no meio: o caso anterior não decide este
+      b.quaternion.setFromAxisAngle(new b.position.constructor(0, 1, 0), yaw);
       b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
       b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
       window.QA.tick(30);

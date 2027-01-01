@@ -72,7 +72,7 @@ it('nos vãos do celeiro, da lanchonete e das casas, o carro sai manobrando', as
         if (!(d - e < 7.8) || !alcanca(eixo === 'x' ? meio : w, eixo === 'x' ? w : meio)) continue;
         if (!vaos.some(v => v.eixo === eixo && Math.abs(v.meio - meio) < 0.6 && Math.abs(v.w - w) < 1.6)) vaos.push({ eixo, meio, w, comp: d - e });
       }
-      achados[L.tipo] = 0;
+      achados[L.tipo] = achados[L.tipo] || 0;
       for (const V of vaos) for (const nome of ['BUGGY', 'ESPORTIVO GT', 'CAMINHÃO MILITAR']) {
         const { v } = frota.find(o => o.v.cfg.name === nome && !o.v.destruido), b = v.chassisBody;
         if (V.comp < v.cfg.half[0] * 2 + 0.2 || V.comp > v.cfg.half[0] * 2 + 2.4) continue;
@@ -83,7 +83,8 @@ it('nos vãos do celeiro, da lanchonete e das casas, o carro sai manobrando', as
         const lx = V.eixo === 'x' ? V.meio : V.w, lz = V.eixo === 'x' ? V.w : V.meio;
         const p = mundo(lx, lz), fr = mundo(lx + (V.eixo === 'x' ? 1 : 0), lz + (V.eixo === 'z' ? 1 : 0));
         window.QA.reset(p.x + 30, p.z + 30); MP.player.invulnUntil = 1e12;
-        G.Car.wake(v); b.position.set(p.x, MP.heightAt(p.x, p.z) + 1, p.z); b.quaternion.setFromAxisAngle(new b.position.constructor(0, 1, 0), Math.atan2(-(fr.z - p.z), fr.x - p.x));
+        v.steerCur = 0; G.Car.wake(v); b.position.set(p.x, MP.heightAt(p.x, p.z) + 1, p.z);   // volante no meio: o caso anterior não decide este
+        b.quaternion.setFromAxisAngle(new b.position.constructor(0, 1, 0), Math.atan2(-(fr.z - p.z), fr.x - p.x));
         volta({ v, p: b.position.clone(), q: b.quaternion.clone() });
         window.QA.tick(30);
         MP.player.pos.set(b.position.x, b.position.y, b.position.z); G.tryToggleCar(); window.QA.tick(60);
