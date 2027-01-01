@@ -912,7 +912,10 @@ servidor e bots ao mesmo tempo.
   enquanto ele está além do `far` da câmera (`D.caixa`), e de uma vez ao alcance
   dela, antes do desenho (`morroDoQuadro`). De uma vez no 1º quadro era 0,25 a
   0,38 s num celular lento. A fatia não é menor que um passo do gerador: passo
-  novo do morro não passa de 6 % dele (`test/morro-em-fatias`).
+  novo do morro não passa de 6 % dele, e na GEOMETRIA (até o 'malha', o que a
+  página monta; a tinta é do worker) de 3 % (`test/morro-em-fatias`). Passo
+  menor custa quadros: num processador 4× mais lento o morro fica pronto ~4 s
+  mais tarde no jogo (16 → 20 s depois do clique), cada quadro no orçamento.
 - **Pano de janela é estreito** (12 cm, js/favelafachada.js): cortina deixa bala
   e visão passar, e larga ela escondia o soldado que atirava de dentro.
 - **Peça da cena nunca vira protótipo nem empresta a matriz.** O aquecimento
