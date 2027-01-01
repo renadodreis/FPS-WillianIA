@@ -77,6 +77,9 @@ const SEED = '424242';
    na lista quando o modelo 3D deles chega (o lugar é da semente), e o retrato saía antes ou
    depois disso conforme a demora do boot: com o morro deu 29. Agora ele espera os dois.
 
+   2027-01-01: o caminhão do celeiro estaciona 3,9 m mais longe da parede (test/carro-nao-prende);
+   nenhum outro número mudou.
+
    Fase 2 (2026-12-25, frente ARMAS): o DISCO do Visitante passou a segurar bala e corpo no
    servidor e nos bots, e para eles o reconstruírem o lugar dele saiu do stream para um
    sorteio PRÓPRIO da semente (js/navecaida.js). O laço antigo continua no js/alien.js
@@ -134,7 +137,7 @@ const ANTES = {
     { type: 'truck', x: 244.9, z: -211.38 },
     // as vagas das paradas da estrada (js/paradas.js, `vaga`), no fim: não gastam o sorteio do mundo
     { type: 'sport2', x: 159.8, z: 458.9 },
-    { type: 'truck', x: 336, z: 466 },
+    { type: 'truck', x: 336, z: 469.9 },
     { type: 'sport2', x: -465.4, z: 244.2 },   // 249,8 → 244,2: saiu da frente da garagem que pinta (js/oficina.js)
     { type: 'buggy', x: 84.5, z: -473.6 },
   ],
