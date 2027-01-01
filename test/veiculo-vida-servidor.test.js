@@ -13,7 +13,7 @@
    30 tiros de fuzil no buggy, 1 foguete — e a frota que o servidor anuncia
    conferida contra a que o processo dos BOTS monta da mesma semente por
    outro caminho (createBotTerrain + createBotSolids).
-   Portas 4120–4129 (faixa desta frente).
+   Porta do sistema (PORT=0).
    ================================================================ */
 'use strict';
 const { describe, it } = require('node:test');
@@ -27,22 +27,24 @@ const { io } = require('socket.io-client');
 
 const SERVER = path.join(__dirname, '..', 'server.js');
 const SEED = 424242;
-let porta = 0;
+let vez = 0;
 
 function spawnServer(env = {}) {
-  const port = 4120 + (porta++ % 10);
-  const rankFile = path.join(os.tmpdir(), `fps-veiculo-rank-${process.pid}-${port}-${Date.now()}.json`);
+  const rankFile = path.join(os.tmpdir(), `fps-veiculo-rank-${process.pid}-${vez++}-${Date.now()}.json`);
   const proc = spawn(process.execPath, [SERVER], {
-    env: { ...process.env, PORT: String(port), HOST_CODE: 'QA123', COUNTDOWN_S: '1', NEXT_IN_S: '60',
+    env: { ...process.env, PORT: '0', HOST_CODE: 'QA123', COUNTDOWN_S: '1', NEXT_IN_S: '60',
       GAS_DEFAULT: 'classica', WORLD_SEED: String(SEED), VEICULO_QUEIMA_S: '1', RANK_FILE: rankFile, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error('servidor não subiu')), 8000);
+    /* a porta é do sistema (PORT=0) e sai no log: fixa, duas cópias do projeto ao mesmo tempo a disputavam */
+    let log = '';
     proc.stdout.on('data', d => {
-      if (String(d).includes('Servidor BR no ar')) {
-        clearTimeout(to);
-        res({ port, proc, stop: () => new Promise(r => {
+      const m = (log += d).match(/Servidor BR no ar em http:\/\/localhost:(\d+)/);
+      if (m && !proc.subiu) {
+        proc.subiu = true; clearTimeout(to);
+        res({ port: +m[1], proc, stop: () => new Promise(r => {
           const done = () => { fs.rmSync(rankFile, { force: true }); r(); };
           if (proc.exitCode !== null) return done();
           proc.once('exit', done); proc.kill();
@@ -317,9 +319,11 @@ describe('vida, queima e explosão (autoritativas)', () => {
     await dirigeESai(a, T);
     const rola = collect(b.s, 'carRola');
     // decola com 8 m/s para cima e cai: 1,6 s no ar, apex ~3,3 m
+    /* a pose é a do instante em que sai, como no jogo: contando 0,1 s por volta, na máquina cheia a volta dura mais e o carro
+       do teste caía em câmera lenta, que o servidor recusa com razão (8 de 28 no pulo forte) */
     let n = 0;
-    for (let k = 1; k <= 16; k++) {
-      const tt = k * 0.1, p = T.at(20 + 2 * k), h = Math.max(0, 8 * tt - 4.9 * tt * tt);
+    for (let de = Date.now(), tt; (tt = (Date.now() - de) / 1000) <= 1.6;) {
+      const p = T.at(20 + 20 * tt), h = Math.max(0, 8 * tt - 4.9 * tt * tt);
       a.s.emit('carSolto', { idx: 0, pos: [p[0], p[1] + h, p[2]], rotY: 0 }); n++;
       await sleep(100);
     }
@@ -346,8 +350,8 @@ describe('vida, queima e explosão (autoritativas)', () => {
     const v0 = 14, y0 = chaoEm(0);
     let t1 = 0.2; while (y0 + v0 * t1 - 4.9 * t1 * t1 > chaoEm(t1)) t1 += 0.001;
     let n = 0;
-    for (let k = 1; k * 0.1 < t1; k++) {
-      const tt = k * 0.1, p = T.at(dEm(tt)), y = y0 + v0 * tt - 4.9 * tt * tt;
+    for (let de = Date.now(), tt; (tt = (Date.now() - de) / 1000) < t1;) {
+      const p = T.at(dEm(tt)), y = y0 + v0 * tt - 4.9 * tt * tt;
       if (tt > 0.15 && y - terrain.heightAt(p[0], p[2]) <= 1.6) { await sleep(100); continue; }
       a.s.emit('carSolto', { idx: 0, pos: [p[0], y, p[2]], rotY: 0 }); n++;
       await sleep(100);
