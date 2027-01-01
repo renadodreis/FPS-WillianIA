@@ -298,8 +298,8 @@ function criarFumaca() {
    piso, só do lado para onde ela aponta, e some com a névoa e com o dia. Sem luz do three, um
    comando só, e nenhum quando nada está aceso. A luz do cavalete pisca como a de obra ("55 to 75
    flashes per minute", MUTCD 2009, 6F.83); apagada, fica com APAGADA da força, e um quadro qualquer não a
-   perde (o piso é escolha nossa, sem lastro). TAM: m de lanterna na conta do pixel; MIN e MAX: pixels. */
-export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, N: 16,
+   perde (o piso é escolha nossa, sem lastro). TAM: m de lanterna na conta do pixel; MIN e MAX: pixels; FOLGA: m. */
+export const LANTERNA = Object.freeze({ TAM: 0.34, MIN: 3, MAX: 26, PISCA_HZ: 1.05, APAGADA: 0.3, N: 16, FOLGA: 2,
   TRAS: [1.6, 0.11, 0.05], FRENTE: [1.1, 0.99, 0.77], OBRA: [1.5, 0.82, 0.12] });
 const ATRIBUTOS = ['position', 'color', 'aRumo'], PES_COM_LUZ = [-1.75, 1.75];
 function criarLanternas() {
@@ -314,8 +314,11 @@ function criarLanternas() {
       void main() {
         vec4 v = modelViewMatrix * vec4( position, 1.0 );
         gl_Position = projectionMatrix * v;
-        gl_Position.z -= 0.0004 * gl_Position.w;
         float d = - v.z;
+        /* sai de trás da carga, que passa 2 m da traseira do último caminhão: a fundura é a de FOLGA m mais perto do olho, na mesma reta. Um recuo fixo na fundura
+           cresce com o quadrado da distância: a 110 m valia 30 m, e a lanterna aparecia através de morro e de casa */
+        vec4 perto = projectionMatrix * vec4( v.xyz * ( 1.0 - ${LANTERNA.FOLGA.toFixed(2)} / max( d, 1.0 ) ), 1.0 );
+        gl_Position.z = perto.z / perto.w * gl_Position.w;
         gl_PointSize = clamp( ${LANTERNA.TAM.toFixed(3)} * uEscala / max( d, 1.0 ), ${LANTERNA.MIN.toFixed(1)}, ${LANTERNA.MAX.toFixed(1)} );
         vec3 ao = normalize( cameraPosition - ( modelMatrix * vec4( position, 1.0 ) ).xyz );
         float lado = dot( aRumo, aRumo ) < 0.25 ? 1.0 : smoothstep( -0.05, 0.3, dot( ao, aRumo ) );

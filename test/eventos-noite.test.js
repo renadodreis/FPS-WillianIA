@@ -9,6 +9,9 @@
    A distância cobrada é a do projeto, 110 m (BLOQUEIO.VE_DE): a que o esportivo precisa a 118 km/h
    para sair 3,8 m de lado, com 1 s de reação, é 73 m; para parar, 92 (medidos na física do jogo).
    E nada disso pode compilar programa no meio da partida, nem acender de dia.
+   Cada lanterna também se mede sozinha (pixels que ela acende, e a cor): a carga em fuga mostra as duas vermelhas, o bloqueio
+   as duas de obra, e nenhuma atravessa uma parede 5 m antes do evento. VERMELHOS: `MIN: 1`; o rumo trocado; sem as luzes do
+   cavalete; o recuo fixo na fundura (a 110 m valia 30 m: a lanterna aparecia através de morro e de casa).
    Medido (tier baixo, 1280 × 720, 80 km/h, a 110 m): a fuga de noite limpa dá 18 pixels com 16 e 10 com 64; com
    chuva, 11 e 10. Sem as lanternas (`o.visible` sempre falso), 11 e 0, e 1 e 0: vermelho. O bloqueio e o comboio já
    se distinguiam no monitor pela silhueta dos caminhões contra o céu (139/37 e 67/40 com elas; ficam verdes sem elas):
@@ -54,6 +57,17 @@ describe('os eventos da pista à noite', { skip: !CHROME && 'Chrome não encontr
         }
         return { n16, n64 };
       };
+      /* cada lanterna sozinha: quantos pixels ela acende e de que cor; e quantos sobram, somadas, com uma parede preta 5 m antes do evento */
+      const lanternas = alvo => {
+        const L = V.lanternas; if (!L || !L.visible) return { cada: [], atras: 0 };
+        const g = L.geometry, n = g.drawRange.count, olho = MP.camera.position, soma = (A, B) => { const s = { px: 0, r: 0, g: 0, b: 0 }; for (let k = 0; k < A.length; k += 4) { const d = [0, 1, 2].map(c => A[k + c] - B[k + c]); if (Math.max(...d) >= 24) { s.px++; s.r += d[0]; s.g += d[1]; s.b += d[2]; } } return s; };
+        L.visible = false; const sem = ler(); L.visible = true;
+        const cada = Array.from({ length: n }, (_, i) => { g.setDrawRange(i, 1); return soma(ler(), sem); }); g.setDrawRange(0, n);
+        const muro = new T.Mesh(new T.PlaneGeometry(30, 30), new T.MeshBasicMaterial({ color: 0, side: T.DoubleSide, fog: false })), d = Math.hypot(alvo.x - olho.x, alvo.z - olho.z), k = (d - 5) / d;
+        muro.position.set(olho.x + (alvo.x - olho.x) * k, olho.y, olho.z + (alvo.z - olho.z) * k); muro.lookAt(olho); MP.scene.add(muro); muro.updateMatrixWorld(true);
+        const com = ler(); L.visible = false; const atras = soma(com, ler()).px; L.visible = true; MP.scene.remove(muro);
+        return { cada, atras };
+      };
       /* dirige a `kmh` em `clima` à hora `tod`, começa `tipo` e desenha quando o evento fica a `marca` m à frente */
       window.__N = async (tipo, tod, clima, kmh, marca) => {
         const vel = kmh / 3.6, amb = () => { G.Env.tod = tod; G.Env.weather = clima; };
@@ -82,7 +96,7 @@ describe('os eventos da pista à noite', { skip: !CHROME && 'Chrome não encontr
           const f = G.Eventos.volante, n = Math.hypot(f.vx, f.vz) || 1, u = ((a.x - P.pos.x) * f.vx + (a.z - P.pos.z) * f.vz) / n;
           if (u <= marca) {
             const r = { tipo, u: +u.toFixed(1), ...quadro(ev), acesas: !!(V.lanternas && V.lanternas.visible), novos: MP.renderer.info.programs.filter(q => !programas.has(q)).map(q => q.name) };
-            G.Eventos.recomecar();
+            r.luzes = lanternas(a); G.Eventos.recomecar();
             return r;
           }
         }
@@ -99,6 +113,13 @@ describe('os eventos da pista à noite', { skip: !CHROME && 'Chrome não encontr
       assert.ok(!r.erro, r.erro);
       t.diagnostic(`a ${r.u} m: ${r.n16} pixels com 16, ${r.n64} com 64`);
       assert.ok(visto(r), `${tipo} a ${r.u} m de noite: ${r.n16} pixels com 16 de diferença e ${r.n64} com 64 (pede 20, ou 2 acesos)`);
+      const vivas = r.luzes.cada.filter(l => l.px), vermelhas = vivas.filter(l => l.r > 2 * l.g), obra = vivas.filter(l => l.g > 2 * l.b && l.r <= 2 * l.g);
+      t.diagnostic(`lanternas: ${vivas.map(l => `${l.px} px (${l.r} ${l.g} ${l.b})`).join(', ')}; atrás da parede ${r.luzes.atras}`);
+      if (tipo === 'fuga') assert.ok(vivas.length === 2 && vermelhas.length === 2, `quem persegue vê as duas de trás, vermelhas: ${JSON.stringify(vivas)}`);
+      if (tipo === 'bloqueio') assert.equal(obra.length, 2, `as duas luzes do cavalete: ${JSON.stringify(vivas)}`);
+      const inteiras = { fuga: vermelhas, bloqueio: obra, comboio: vivas }[tipo].filter(l => l.px >= 4);   // no comboio, um caminhão tapa parte do outro
+      assert.ok(inteiras.length >= 2, `lanterna pequena demais (o piso em pixel não valeu): ${JSON.stringify(vivas)}`);
+      assert.equal(r.luzes.atras, 0, 'a lanterna aparece através da parede');
       assert.deepEqual(r.novos, [], `programa(s) compilado(s) com o evento na tela: ${r.novos.join(', ')}`);
     });
   }
