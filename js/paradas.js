@@ -375,8 +375,11 @@ const MONTAR = {
       k.laje(x - 5.1, x + 5.1, 2.6, 2.74, z1 + 0.1, z1 + 2.3, telha[i]); k.telhado(x - 5, x + 5, z1, z1 + 2.2, 2.6);
       // dentro: cozinha, mesa com quatro cadeiras, sala com sofá e TV, quarto
       casa(k.mobilia(), x, i);
-      // quintal
-      k.caixa(x - 9.4, x - 9.2, 0, 1.1, z0 - 2, z1 + 1.5, MADEIRA);
+      /* quintal: a cerca divide os FUNDOS, no meio do vão entre as casas, e não corre ao lado delas. Corria da frente ao
+         fundo, e entre ela e a parede sobrava um corredor de 4,2 m (5,6 do outro lado): o esportivo (4,19 m de diagonal)
+         que entrava atravessado não girava mais, e no meio do vão (4,9 de cada lado) ainda prendia 17 de 60
+         (test/quintal-carro) */
+      k.caixa(x - 10.1, x - 9.9, 0, 1.1, z0 - 2, z0, MADEIRA);
       k.caixa(X(7) - 0.9, X(7) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);
