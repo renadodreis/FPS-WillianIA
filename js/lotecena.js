@@ -60,13 +60,17 @@ const PARS = /* glsl */`
     return mat4(a.x, b.x, c.x, 0.0, a.y, b.y, c.y, 0.0, a.z, b.z, c.z, 0.0, a.w, b.w, c.w, 1.0);
   }`;
 const FRAG_PARS = '#include <common>\n  flat varying vec4 vParteCor;\n  flat varying vec4 vParteLuz;';
+/* o opaco leva também o vidro da peça (o 6º texel): o estrago trinca o vidro, e no lote o material é um para muitas peças */
+const VIDRO_PARS = '\n  flat varying float vParteVidro;';
 function comPartes(sh, comCor, translucido) {
+  const vidro = comCor && !translucido;
   sh.vertexShader = sh.vertexShader
     .replace('#include <batching_pars_vertex>', PARS + (comCor
-      ? '\n  flat varying vec4 vParteCor;\n  flat varying vec4 vParteLuz;' : ''))
+      ? '\n  flat varying vec4 vParteCor;\n  flat varying vec4 vParteLuz;' : '') + (vidro ? VIDRO_PARS : ''))
     .replace('#include <batching_vertex>', 'mat4 batchingMatrix = _matrizDaParte();' + (comCor ? `
       vParteCor = texelFetch(batchingTexture, _lugarDaParte() + ivec2(3, 0), 0);
-      vParteLuz = texelFetch(batchingTexture, _lugarDaParte() + ivec2(4, 0), 0);` : ''));
+      vParteLuz = texelFetch(batchingTexture, _lugarDaParte() + ivec2(4, 0), 0);` : '') + (vidro ? `
+      vParteVidro = texelFetch(batchingTexture, _lugarDaParte() + ivec2(5, 0), 0).x;` : ''));
   if (!comCor) return;
   if (translucido) {
     /* névoa e fagulha no mesmo comando: a cor sai multiplicada pela opacidade e
@@ -82,7 +86,7 @@ function comPartes(sh, comCor, translucido) {
     return;
   }
   sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', FRAG_PARS)
+    .replace('#include <common>', FRAG_PARS + VIDRO_PARS)
     .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vParteLuz.rgb;')
     .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= vParteCor.rgb;')
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vParteCor.a;')
@@ -238,8 +242,9 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
       for (const p of IGUAIS) mat[p] = base[p];
       if (translucido) { mat.blending = THREE.NormalBlending; mat.premultipliedAlpha = true; mat.side = THREE.DoubleSide; mat.forceSinglePass = true; }
       if (chave.startsWith('csm')) csmMat(mat);
+      mat.userData.vidroDaPeca = true;   // o estrago (js/estrago.js) lê o vidro da peça, não do material
       const doCsm = mat.onBeforeCompile;
-      mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); comPartes(sh, true, translucido); if (!translucido) doCarro(sh); };
+      mat.onBeforeCompile = function (sh, r) { doCsm.call(this, sh, r); comPartes(sh, true, translucido); if (!translucido) doCarro.call(this, sh); };
       mat.customProgramCacheKey = () => `loteCena|${chave.slice(0, 4)}`;
       materiais.set(id, mat);
     }
@@ -375,11 +380,11 @@ export function createLoteCena({ scene, csmMat, emXR, fora = () => [] }) {
         }
         continue;
       }
-      const b = m.emissive, k = m.emissiveIntensity;
+      const b = m.emissive, k = m.emissiveIntensity, vidro = m.userData.vidro ? 1 : 0;   // o vidro da peça: o estrago o trinca
       if (D[q] !== f(c.r) || D[q + 1] !== f(c.g) || D[q + 2] !== f(c.b) || D[q + 3] !== f(m.roughness) ||
-          D[q + 4] !== f(b.r * k) || D[q + 5] !== f(b.g * k) || D[q + 6] !== f(b.b * k) || D[q + 7] !== f(m.metalness)) {
+          D[q + 4] !== f(b.r * k) || D[q + 5] !== f(b.g * k) || D[q + 6] !== f(b.b * k) || D[q + 7] !== f(m.metalness) || D[q + 8] !== vidro) {
         D[q] = c.r; D[q + 1] = c.g; D[q + 2] = c.b; D[q + 3] = m.roughness;
-        D[q + 4] = b.r * k; D[q + 5] = b.g * k; D[q + 6] = b.b * k; D[q + 7] = m.metalness;
+        D[q + 4] = b.r * k; D[q + 5] = b.g * k; D[q + 6] = b.b * k; D[q + 7] = m.metalness; D[q + 8] = vidro;
         mudou = true;
       }
     }

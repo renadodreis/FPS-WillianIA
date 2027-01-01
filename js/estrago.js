@@ -120,9 +120,10 @@ float estTrinca( vec2 uv, vec2 so ) {
 }`;
 
 /* acrescenta o estrago ao shader de um MeshStandardMaterial. `vidro`: o material é vidro (o do buggy e o do caminhão
-   são materiais próprios; o do RX-7 e o da silhueta são cor de vértice, \`vidroDeVertice\`). Falha alto, como o barro */
+   são materiais próprios; o do RX-7 e o da silhueta são cor de vértice, \`vidroDeVertice\`), ou a expressão GLSL que diz se a
+   PEÇA é vidro (o lote do headset, js/lotecena.js: um material para muitas peças). Falha alto, como o barro */
 export function comEstrago(sh, vidro = false) {
-  Object.assign(sh.uniforms, U, { uEstVidroCor, uEstVidro: { value: vidro ? 1 : 0 } });
+  Object.assign(sh.uniforms, U, { uEstVidroCor, uEstVidro: { value: vidro === true ? 1 : 0 } });
   const por = (onde, marca, texto, antes = false) => { if (!sh[onde].includes(marca)) throw new Error('comEstrago: sem ' + marca); sh[onde] = sh[onde].replace(marca, m => (antes ? texto + m : m + texto)); };
   por('vertexShader', '#include <common>', GLSL_COMUM);
   por('vertexShader', '#include <project_vertex>', `
@@ -177,7 +178,7 @@ if ( vEst.w > 0.5 ) {
 	   a mancha riscada fica mais clara, não pisca */
 	float px = length( fwidth( uv ) );   // a derivada fica fora dos ramos; riscos e lascas são contas da lataria, lá dentro
 	/* a peça: vidro, farol ou lanterna, roda, a cabine por dentro */
-	bool vidro = uEstVidro > 0.5;
+	bool vidro = ${typeof vidro === 'string' ? `( ${vidro} )` : 'uEstVidro > 0.5'};
 	#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
 		for ( int k = 0; k < ${ESTRAGO.VIDROS}; k ++ ) if ( uEstVidroCor[ k ].x >= 0.0 && distance( vColor.rgb, uEstVidroCor[ k ] ) < 0.004 ) vidro = true;
 	#endif

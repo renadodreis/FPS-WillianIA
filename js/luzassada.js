@@ -146,9 +146,13 @@ if ( uLampK > 0.0 ) {
   por('fragmentShader', '#include <lights_physical_fragment>', `\ntotalEmissiveRadiance += ( diffuseColor.rgb + ${LUZ.RASANTE.toFixed(3)} ) * vLamp;`);
 }
 /* material de fábrica (o dos carros, do GLB): a luz das paradas, o barro (js/barro.js) e o estrago (js/estrago.js). A marca diz
-   ao lote do headset (js/lotecena.js) que ele continua sendo o de fábrica: o material do lote recebe os mesmos três. O three
-   chama isto como método do material (`this`), e o vidro é um uniform dele: o programa é um só */
-export function doCarro(sh) { comLampadas(sh); comBarro(sh); comEstrago(sh, !!(this && this.userData && this.userData.vidro)); }
+   ao lote do headset (js/lotecena.js) que ele continua sendo o de fábrica: o material do lote recebe os mesmos três, pela mesma
+   função. O three chama isto como método do material (`this`): o vidro é um uniform dele, e o programa é um só. O material do
+   lote é um para muitas peças, e nele o vidro é da PEÇA (`vidroDaPeca`: a textura do lote diz, js/lotecena.js) */
+export function doCarro(sh) {
+  const u = (this && this.userData) || {};
+  comLampadas(sh); comBarro(sh); comEstrago(sh, u.vidroDaPeca ? 'vParteVidro > 0.5' : !!u.vidro);
+}
 export function receberLampadas(mat) {
   if (mat.onBeforeCompile === doCarro || !mat.isMeshStandardMaterial) return mat;   // a marca vai no clone, a função não
   mat.userData.lampadas = true;
