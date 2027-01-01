@@ -913,7 +913,8 @@ servidor e bots ao mesmo tempo.
   dela, antes do desenho (`morroDoQuadro`). De uma vez no 1º quadro era 0,25 a
   0,38 s num celular lento. A fatia não é menor que um passo do gerador: passo
   novo do morro não passa de 6 % dele, e na GEOMETRIA (até o 'malha', o que a
-  página monta; a tinta é do worker) de 3 % (`test/morro-em-fatias`). Passo
+  página monta; a tinta é do worker) de 3 % (`test/morro-em-fatias`), e a fatia cresce
+  conforme o jogador chega ao alcance (`morroDoQuadro`): fixa, a sobra caía no quadro da chegada, 0,3 a 0,8 s num celular lento. Passo
   menor custa quadros: num processador 4× mais lento o morro fica pronto ~4 s
   mais tarde no jogo (16 → 20 s depois do clique), cada quadro no orçamento.
 - **Pano de janela é estreito** (12 cm, js/favelafachada.js): cortina deixa bala

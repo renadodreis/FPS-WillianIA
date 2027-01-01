@@ -76,6 +76,8 @@ describe('a malha do morro em fatias pequenas', { timeout: 240000 }, () => {
     assert.ok(rodadas[0].malha > 0, 'cenário: o gerador não disse quando a geometria ficou pronta');
     assert.ok(geometria.iguais, 'as quinze montagens não chegaram ao mesmo passo da malha');
     const { total, maior, onde } = maiorDe(geometria, t);
+    // juntar de novo duas ou três repartições passa por baixo dos 3 %: a contagem dos passos não (259 hoje)
+    assert.ok(rodadas[0].malha >= 240, `a geometria sai em ${rodadas[0].malha} passos: alguma repartição se juntou de novo`);
     assert.ok(maior <= total * 0.03, `o passo ${onde} levou ${maior.toFixed(1)} ms de ${total.toFixed(0)} da geometria (${(100 * maior / total).toFixed(1)} %)`);
   });
 });

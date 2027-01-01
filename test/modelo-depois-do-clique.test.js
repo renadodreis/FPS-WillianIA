@@ -103,7 +103,8 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     t.diagnostic(JSON.stringify({ leituras: caminhao.map(f => f.leituras || 0), ...paletas }));
     assert.equal(caminhao.length, 1, 'cenário: o caminhão não foi assado uma vez');
     assert.ok(paletas.malhas[0] > paletas.imagens, `cenário: ${paletas.malhas[0]} malhas com textura na lataria, ${paletas.imagens} texturas`);
-    assert.ok((caminhao[0].leituras || 0) <= paletas.imagens, `${caminhao[0].leituras} leituras de textura para ${paletas.imagens} paleta(s)`);
+    assert.ok(caminhao[0].leituras >= 1, 'cenário: a fatia do caminhão não leu paleta nenhuma (lida por outro caminho, esta conta não vê)');
+    assert.ok(caminhao[0].leituras <= paletas.imagens, `${caminhao[0].leituras} leituras de textura para ${paletas.imagens} paleta(s)`);
   });
 
   /* a física não anda no menu, e o primeiro passo do jogo era o primeiro a consultar o broadphase: ordenava os
@@ -113,7 +114,26 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     t.diagnostic(JSON.stringify(P));
     assert.ok(P && P.n > 1, 'cenário: a física não andou no jogo');
     assert.equal(P.prismas, 0, `o primeiro passo montou ${P.prismas} prismas do relevo`);
-    assert.ok(P.fora <= 2, `o primeiro passo ordenou uma lista com ${P.fora} vizinhos fora de ordem`);
+    // o mercado e o refúgio chegam da rede: depois do aquecimento, são 4 corpos parados para encaixar (sem ele, 19, e 282 prismas)
+    assert.ok(P.fora <= 8, `o primeiro passo ordenou uma lista com ${P.fora} vizinhos fora de ordem`);
+  });
+
+  /* quem clica cedo e corre para o morro: com a fatia fixa, o que sobrava (0,3 a 0,8 s num celular lento) caía todo no
+     quadro em que ele entra no alcance da câmera. O morro já está pronto aqui: o que se mede é quanto o laço do jogo PEDE */
+  it('a fatia do morro cresce conforme o jogador chega perto do alcance', async t => {
+    const pedidos = await p.evaluate(async () => {
+      const MP = window.__MP, D = window.__game.Structures.favela.desenho, cz = (D.caixa.min.z + D.caixa.max.z) / 2, out = {}, falta = Object.getOwnPropertyDescriptor(D, 'falta'), ad = D.adiantar;
+      let ms; Object.defineProperty(D, 'falta', { configurable: true, get: () => true }); D.adiantar = v => { ms = v; return true; };
+      for (const sobra of [200, 60, 20, 3]) {
+        const x = D.caixa.min.x - MP.camera.far - sobra; ms = null;
+        for (let i = 0; i < 3; i++) { MP.player.pos.set(x, MP.groundAt(x, cz, 999), cz); MP.player.vel.set(0, 0, 0); await new Promise(f => requestAnimationFrame(f)); }
+        out[sobra] = ms;
+      }
+      Object.defineProperty(D, 'falta', falta); D.adiantar = ad; return out;
+    });
+    t.diagnostic(JSON.stringify(pedidos));
+    assert.ok(pedidos[200] > 0 && pedidos[200] <= 10 && pedidos[60] === pedidos[200], `longe, a fatia é pequena: ${JSON.stringify(pedidos)}`);
+    assert.ok(pedidos[20] > pedidos[60] * 1.5 && pedidos[3] > pedidos[20] && pedidos[3] <= 30, `chegando, ela não cresceu: ${JSON.stringify(pedidos)}`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(erros, []));

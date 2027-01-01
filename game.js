@@ -858,7 +858,12 @@ function montarOMorro() {
 const _olhoDoMorro = new THREE.Vector3();
 function morroDoQuadro() {
   const D = Structures.favela.desenho, faltava = D.falta;
-  if (faltava && D.caixa.distanceToPoint(camera.getWorldPosition(_olhoDoMorro)) > camera.far && D.adiantar(XR.presenting ? 4 : 8)) return;
+  if (faltava) {
+    /* quanto mais perto do alcance, maior a fatia: quem nasce a 19 m dele e corre para lá tem uns 50 quadros, e com
+       8 ms fixos o resto (0,3 a 0,8 s num celular lento) caía todo no quadro da chegada */
+    const sobra = D.caixa.distanceToPoint(camera.getWorldPosition(_olhoDoMorro)) - camera.far;
+    if (sobra > 0 && D.adiantar((XR.presenting ? 4 : 8) * (1 + 2 * clamp(1 - sobra / 40, 0, 1)))) return;
+  }
   D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
   if (faltava && !D.falta) for (const m of D.malhas) prewarm.warm(m);
 }
