@@ -41,7 +41,9 @@ function spawnServer(env = {}, prefixo = 'fps-socket-rank') {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   return new Promise((res, rej) => {
-    const to = setTimeout(() => rej(new Error('servidor não subiu')), 5000);
+    /* sem subir no prazo, o processo MORRE junto: vivo, ele sobe depois, ninguém o derruba (o `t.after` é de quem
+       recebeu o servidor) e o pipe dele segura o arquivo de teste aberto — medido: 709,6 s num arquivo de 56 s */
+    const to = setTimeout(() => { proc.kill(); rej(new Error('servidor não subiu')); }, 5000);
     let saida = '', subiu = false;
     proc.stdout.on('data', d => {
       if (subiu) return;                       // o resto do log não interessa (o pipe segue lido)

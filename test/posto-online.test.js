@@ -27,11 +27,14 @@ async function outraPagina(h, fase) {
   const alvo = await h.browser.waitForTarget(t => (t._getTargetInfo && t._getTargetInfo().targetId === targetId) || t._targetId === targetId);
   const p = await alvo.page();
   p.on('pageerror', e => console.error('  [pageerror outra]', e.message));
+  // desde o primeiro script, como o harness faz na página dele: a reconexão em partida recarregaria a página no meio
+  await p.evaluateOnNewDocument(() => { window.__MP_reload = () => {}; });
+  let navegou = 0;
+  p.on('framenavigated', f => { if (f === p.mainFrame() && navegou++ > 1) console.error('  [outra página recarregou]', f.url()); });
   await p.setViewport({ width: 640, height: 360 });
   await p.goto(`http://localhost:${h.port}/?tier=baixo`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   const naFase = fase ? `window.__BR_debug.S.phase === ${JSON.stringify(fase)}` : 'window.__MP_init.phase === "PLAYING"';
   await p.waitForFunction(`window.__BR_debug && window.__BR_debug.S && ${naFase} && window.__MP_init && window.__MP.socket && window.__MP_init.id === window.__MP.socket.id && window.__game && window.__game.Posto`, { timeout: 90000 });
-  await p.evaluate(() => { window.__MP_reload = () => {}; });
   return p;
 }
 /* anda pelo servidor, em passos que o anti-teleporte aceita (1,8 m a cada 50 ms), pelo chão */
