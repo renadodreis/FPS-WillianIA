@@ -371,7 +371,9 @@ const MONTAR = {
       k.parede('z', z0 + 0.2, z1 - 0.2, X(1.7), 0, 2.8, 0xb8b0a0, [porta(z0 + 5.4, 1.1)], 0.16);
       // varanda
       k.caixa(x - 5, x + 5, 0, 0.12, z1 + 0.1, z1 + 2.2, 0x8d8779, false);
-      for (const a of [-4.7, 0, 4.7]) k.caixa(x + a - 0.09, x + a + 0.09, 0, 2.6, z1 + 1.9, z1 + 2.08, MADEIRA_ESCURA);
+      /* quatro esteios: com três (vão de 4,5 m), o buggy e o esportivo entravam na varanda de lado e, entre a parede e os
+         esteios, não viravam mais (test/carro-nao-prende). A 2,9 m, carro nenhum entra; gente, sim */
+      for (const a of [-4.7, -1.57, 1.57, 4.7]) k.caixa(x + a - 0.09, x + a + 0.09, 0, 2.6, z1 + 1.9, z1 + 2.08, MADEIRA_ESCURA);
       k.laje(x - 5.1, x + 5.1, 2.6, 2.74, z1 + 0.1, z1 + 2.3, telha[i]); k.telhado(x - 5, x + 5, z1, z1 + 2.2, 2.6);
       // dentro: cozinha, mesa com quatro cadeiras, sala com sofá e TV, quarto
       casa(k.mobilia(), x, i);
@@ -380,7 +382,7 @@ const MONTAR = {
          que entrava atravessado não girava mais, e no meio do vão (4,9 de cada lado) ainda prendia 17 de 60
          (test/quintal-carro) */
       k.caixa(x - 10.1, x - 9.9, 0, 1.1, z0 - 2, z0, MADEIRA);
-      k.caixa(X(7) - 0.9, X(7) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);
+      k.caixa(X(-3.9) - 0.9, X(-3.9) + 0.9, 0, 1, z0 - 1.4, z0 - 0.4, 0x6b5a38);   // atrás da casa, não no vão: a 7 m da outra casa, o caminhão entrava e não virava
       k.laje(x + 6.6, x + 6.72, 0, 1.1, 11.4, 11.52, MADEIRA_ESCURA); k.laje(x + 6.45, x + 6.87, 1.1, 1.4, 11.3, 11.62, 0x9a2f22);
       k.luz(X(-1.6) - 0.3, X(-1.6) + 0.3, 2.74, 2.8, z0 + 3.4, z0 + 4, 0xffd9a0);
       k.luz(X(0.4) - 0.25, X(0.4) + 0.25, 2.54, 2.6, z1 + 0.9, z1 + 1.3, 0xffd9a0);   // a da varanda

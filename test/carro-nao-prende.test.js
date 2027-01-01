@@ -5,7 +5,9 @@
    e cada frente encosta, e a manobra de três pontos não ganha ângulo. No celeiro
    eram quatro vãos assim (de 4,2 a 5,6 m): entre o portão e o caminhão na vaga,
    entre a parede de lado e um fardo, entre o caminhão e outro fardo, e debaixo do
-   mezanino, atrás do esteio.
+   mezanino, atrás do esteio. Nas casas, a varanda (esteios a 4,5 m: o carro
+   entrava de lado entre a parede e eles) e o caixote do quintal a 7 m da outra
+   casa (o caminhão).
    A busca é SISTEMÁTICA: grade de 1 m sobre a parada (58 × 48 m), nos dois
    eixos; vão = trecho livre entre duas peças (ou carros estacionados) de 0,2 a
    2,4 m mais comprido que o carro, num lugar aonde o carro chega (enchente a
@@ -19,12 +21,12 @@ const { it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { bootGame } = require('./helpers/harness');
 
-const PARADAS = ['celeiro', 'lanchonete'];
+const PARADAS = ['celeiro', 'lanchonete', 'casas'];
 let h;
 before(async () => { h = await bootGame({ port: 0, online: false }); });
 after(async () => { if (h) await h.close(); });
 
-it('nos vãos do celeiro e da lanchonete, o carro sai manobrando', async () => {
+it('nos vãos do celeiro, da lanchonete e das casas, o carro sai manobrando', async () => {
   const r = await h.play(async (PARADAS) => {
     const { G, MP } = window.QA; await G.Car.ready; MP.renderer.setAnimationLoop(null);
     MP.player.invulnUntil = 1e12; G.Eventos.diretor.passo = () => null;
