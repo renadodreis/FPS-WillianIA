@@ -104,7 +104,7 @@ async function stopServer(srv) {
 
 /* A PÁGINA QUE NÃO ABRIU diz onde parou: 1 em cada 100 subidas da bateria esgotava os 90 s (o normal são 7) e só sobrava
    "Waiting failed". Sem resposta em 4 s, quem está preso é o próprio JavaScript da página. */
-async function ondeParou(page, requestFailures) {
+async function ondeParou(page, requestFailures, presos = new Set()) {
   const diz = page.evaluate(() => {
     const rs = performance.getEntriesByType('resource'), m = window.__game && window.__game.MenuGate;
     return { ha_ms: Math.round(performance.now()), documento: document.readyState, aba: document.visibilityState, io: !!window.io, init: !!window.__MP_init, jogo: !!window.__game, mp: !!window.__MP,
@@ -113,7 +113,7 @@ async function ondeParou(page, requestFailures) {
   }).catch(e => ({ erro: String(e.message) }));
   let t; const mudo = new Promise(r => { t = setTimeout(r, 4000, { preso: 'a página não respondeu em 4 s' }); });
   const r = await Promise.race([diz, mudo]); clearTimeout(t);
-  return ` — onde parou: ${JSON.stringify({ ...r, falharam: requestFailures.slice(0, 5) })}`;
+  return ` — onde parou: ${JSON.stringify({ ...r, falharam: requestFailures.slice(0, 5), semResposta: [...presos].slice(0, 8).map(q => q.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 80)) })}`;
 }
 
 async function bootGame({
@@ -285,7 +285,8 @@ async function bootGame({
     if (viewport) await page.setViewport(viewport);
   const pageErrors = [];
   const consoleErrors = [];
-  const requestFailures = [];
+  const requestFailures = [], presos = new Set();
+  page.on('request', q => presos.add(q)); page.on('requestfinished', q => presos.delete(q)); page.on('requestfailed', q => presos.delete(q));
   page.on('pageerror', e => { pageErrors.push(e.message); console.error('  [pageerror]', e.message); });
   page.on('console', message => {
     if (message.type() === 'error') consoleErrors.push(message.text());
@@ -315,7 +316,7 @@ async function bootGame({
     timeout: 90000,
   });
   try { await page.waitForFunction('!!window.__game && !!window.__MP', { timeout: 90000 }); }
-  catch (e) { e.message += await ondeParou(page, requestFailures); throw e; }
+  catch (e) { e.message += await ondeParou(page, requestFailures, presos); throw e; }
   tempos.paginaAteJogo = Date.now() - tGoto;
     await page.evaluate((autoStartNaPagina, onlineNaPagina, transitoNaPagina) => {
       const G = window.__game, MP = window.__MP;

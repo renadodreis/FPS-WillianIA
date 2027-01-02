@@ -150,10 +150,11 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
         const x = D.caixa.min.x - MP.camera.far - sobra, n = out.pronta[sobra] = { warm: 0, estrear: 0 };
         for (let i = 0; i < 3; i++) { MP.player.pos.set(x, MP.groundAt(x, cz, 999), cz); MP.player.vel.set(0, 0, 0); await new Promise(f => requestAnimationFrame(f)); }
         A.warm = m => { n.warm++; return Promise.resolve(); }; A.estrear = m => { n.estrear++; return Promise.resolve(); };
-        let acabou = false; D.adiantar = () => { acabou = true; return false; }; let lidas = 0;
-        Object.defineProperty(D, 'falta', { configurable: true, get: () => !acabou && lidas++ < 1 });
+        /* o morro acaba no `update` do desenho: pela conta de leituras do `falta`, outro leitor dele gastava a única e nada saía */
+        let acabou = false; const up = D.update; D.adiantar = () => false; D.update = function (...a) { acabou = true; return up.apply(this, a); };
+        Object.defineProperty(D, 'falta', { configurable: true, get: () => !acabou });
         for (let i = 0; i < 3; i++) await new Promise(f => requestAnimationFrame(f));
-        A.warm = w; A.estrear = es; Object.defineProperty(D, 'falta', { configurable: true, get: () => true }); D.adiantar = v => { ms = v; return true; };
+        A.warm = w; A.estrear = es; D.update = up; Object.defineProperty(D, 'falta', { configurable: true, get: () => true }); D.adiantar = v => { ms = v; return true; };
       }
       Object.defineProperty(D, 'falta', falta); D.adiantar = ad; return out;
     });
