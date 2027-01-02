@@ -18,6 +18,8 @@ import { deixaSe } from './racha.js';
 import { sorteador } from './mente.js';
 import { MOLHADO } from './pisos.js';
 import { MOTORISTAS } from './motoristas.js';
+import { GUINCHO } from './guincho.js';
+import { GUARDA } from './paradas.js';
 
 const PARA = MOTORISTAS.PARA;
 
@@ -33,6 +35,15 @@ export const TRANSITO = Object.freeze({
   CHUVA_MS: 11,                    // m/s do jogador: daqui para cima, na chuva, quem chama para o racha nasce adiante
   LIDER: 9,                        // m/s²: o freio que quem corre supõe no carro da frente (o dele é o do racha, 6)
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
+  /* encostado, o lado de fora da lataria fica FOLGA_GUARDA m antes do guard-rail (GUARDA.LADO, lâmina de 9 cm): o caminhão em
+     4,8 m tinha 1 cm de folga, batia de frente na ponta dele e parava atravessado (8 de 9 trechos) */
+  FOLGA_GUARDA: 0.6,
+  /* quem o jogador faz parar ANDANDO (acima de ANDA_MS) encosta antes, em ENCOSTA_S no mínimo: parando na hora, a batida o
+     deixava atravessado onde estava (na frente da oficina, 7 de 7) */
+  ANDA_MS: 3, ENCOSTA_S: 4.5,
+  /* o carro que o motorista largou volta para a vaga depois de LARGADO_S, pela regra do guincho (js/guincho.js: longe do
+     jogador, fora da vista, a vaga livre). Antes ficava onde parou para sempre */
+  LARGADO_S: 30, CONFERE_S: 1,
   /* s parado fora do posto até o pisca-alerta (`v.alerta`, js/car.js): quem só freou, ou parou e já seguiu, não acende; e
      quem ultrapassa apaga e dá a seta. "em imobilizações ou situações de emergência" (CTB, art. 40, V) */
   ALERTA_S: 2, ALERTA_MS: 0.6,
@@ -44,6 +55,8 @@ export const TRANSITO = Object.freeze({
   POSTO: Object.freeze({ VE_M: [55, 95], SAI_M: 36, SETA_M: 75, MS: 5.5, ENCHE_S: 8, VEM_M: 45, DESISTE_S: 8 }),
 });
 const T = TRANSITO;
+/* o centro do carro encostado, do eixo: o caminhão mais para fora, até onde o guard-rail deixa */
+export const encostaDe = cfg => Math.min(T.ENCOSTA + (cfg.engine === 'truck' ? 0.7 : 0), GUARDA.LADO - 0.09 - cfg.half[2] - T.FOLGA_GUARDA);
 
 /* onde (x, z) cai no CIRCUITO, a partir de um palpite `s`. O `Estrada.em` devolve a via mais perto,
    e no entroncamento ela é o ramal: o carro virava para lá por um instante */
@@ -99,8 +112,8 @@ export function vagaDaBomba(E, bombas, folga = 3.6) {
    descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
 export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
   vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, molhado = () => 0, semente = 1 }) {
-  const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map();
-  let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true;
+  const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map(), largados = [];
+  let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true, confere = 0;
   const f = { x: 1, z: 0, cima: 1 };
   function frente(b) {
     const q = b.quaternion; f.x = 1 - 2 * (q.y * q.y + q.z * q.z); f.z = 2 * (q.x * q.z - q.w * q.y); f.cima = 1 - 2 * (q.x * q.x + q.z * q.z);
@@ -126,7 +139,22 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   /* o carro fica onde está, sem ninguém, com o pisca-alerta (menos no fundo do lago); o motorista desce do lado de quem dirige */
   function largar(c, corre = true, motivo = null) {
     const b = c.v.chassisBody; frente(b); soltar(c); c.v.alerta = !c.v.afogado;
+    if (!largados.some(l => l.v === c.v)) largados.push({ v: c.v, em: relogio });
     if (corre) descer(b.position.x + f.z * 1.9, b.position.y, b.position.z - f.x * 1.9, player.pos.x, player.pos.z, c.v, motivo, c);
+  }
+  /* o carro largado volta para a vaga quando ninguém vê nem um lugar nem o outro. Sai da lista quem o jogador dirigiu, quem o
+     trânsito tomou de novo, e o destruído e o afogado (esses são do guincho) */
+  function devolverLargados() {
+    for (let i = largados.length - 1; i >= 0; i--) {
+      const { v, em } = largados[i], h = casas.get(v);
+      if (!h || v.destruido || v.afogado || v.piloto || v === Car.atual) { largados.splice(i, 1); continue; }
+      if (relogio - em < T.LARGADO_S) continue;
+      const p = v.chassisBody.position;
+      if (plano(p, player.pos) < GUINCHO.LONGE_M || plano(h, player.pos) < GUINCHO.LONGE_M || visto(p.x, p.y + 0.8, p.z) || visto(h.x, h.y + 0.6, h.z)) continue;
+      if (Car.vehicles.some(o => o !== v && !o.destruido && plano(o.chassisBody.position, h) < GUINCHO.VAGA_M)) continue;
+      pose(v, h.x, h.y, h.z, h.qy, h.qw);
+      largados.splice(i, 1);
+    }
   }
   /* parado na vaga dele, inteiro, e sem ninguém olhando */
   function livre(v) {
@@ -165,7 +193,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   }
   /* o carro `v` ali, já andando com motorista */
   function colocar(v, { s, dir, a, x, z, y }, vel) {
-    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, parar: null, pararEm: 0, pararV: 0, perfil: '', vx0: NaN, vz0: 0, aponta: 0, fecha: 0, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, parar: null, pararEm: 0, pararV: 0, perfil: '', vx0: NaN, vz0: 0, aponta: 0, fecha: 0, encosta: 0, pararS: 1, ladoAntes: NaN, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
     const tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
     vel = vel || T.VEL[c.v.cfg.engine] * 0.8;
     pose(c.v, x, Math.max(heightAt(x, z), y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
@@ -276,7 +304,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       c.desvio = t;
     }
     const desvia = t - c.desvio < T.DESVIO_S;
-    q.faixa = (q.faixa || T.LADO) + Math.max(-(R ? 3 : c.posto ? 2.4 : 1.5) * dt, Math.min((R ? 3 : 2.4) * dt, (R && m >= 60 ? R.faixa : m < 60 || (desvia && !naBomba) || (c.parar && PARA[c.parar].encosta) ? T.ENCOSTA + (v.cfg.engine === 'truck' ? 0.7 : 0) : naBomba ? posto.lado : c.passa || T.LADO) - (q.faixa || T.LADO)));
+    q.faixa = (q.faixa || T.LADO) + Math.max(-(R ? 3 : c.posto ? 2.4 : 1.5) * dt, Math.min((R ? 3 : 2.4) * dt, (R && m >= 60 ? R.faixa : m < 60 || (desvia && !naBomba) ? encostaDe(v.cfg) : c.encosta ? c.encosta : naBomba ? posto.lado : c.passa || T.LADO) - (q.faixa || T.LADO)));
     if (!state.driving && !state.flying) ve(player.pos, 1.7, 0.4, true);
     for (const lista of gente()) for (const g of lista) if (g.alive) ve(g.group.position, 1.6, 0.4, false);
     /* atrás de um carro parado: espera, e passa por fora quando dá */
@@ -287,7 +315,8 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       if (daParaPassar(c, l)) { c.passa = l; c.reS = 5; c.reDe = q.s; c.atras = 0; }
     }
     let cruzeiro = desvia ? T.PASSA_MS : c.passa ? (Math.abs(q.lado * c.dir - c.passa) > 0.7 ? T.SAI_MS : T.PASSA_MS) : c.posto ? (c.posto === 1 && bomba > 45 ? 9 : T.POSTO.MS) : R ? R.vel : T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);
-    if (c.parar) cruzeiro = Math.max(0, c.pararV * (1 - (t - c.pararEm) / PARA[c.parar].s));   // manca até parar, ou freia de uma vez
+    /* manca até parar, ou freia e encosta; quem encosta e ainda não chegou ao acostamento vai devagar até ele (ENCOSTA_S a mais, no máximo) */
+    if (c.parar) cruzeiro = Math.max(0, c.pararV * (1 - (t - c.pararEm) / c.pararS), c.encosta && Math.abs(c.encosta - q.lado * c.dir) > 0.3 && t - c.pararEm < c.pararS + T.ENCOSTA_S ? 2.5 : 0);
     if (bomba + T.PARA_A < livreM) livreM = Math.max(0, bomba) + T.PARA_A - (c.posto === 2 ? 1 : 0.4);
     if (c.volta && Math.abs(q.lado * c.dir - T.LADO) < 0.8) c.volta = 0;
     v.seta = R ? 0 : setaDe(c, bomba);
@@ -296,7 +325,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     v.alerta = c.parado > T.ALERTA_S;
     /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
     const erro = q.faixa - q.lado * c.dir;
-    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
+    /* só na faixa, não a caminho dela: somando o erro de quem ainda vai para o acostamento, ele passava 0,5 m do ponto e o caminhão
+       batia no guard-rail. "A caminho": o erro fecha a mais de 0,25 m/s */
+    const lado = q.lado * c.dir, fecha = c.ladoAntes === c.ladoAntes ? (lado - c.ladoAntes) / Math.max(dt, 1e-3) * Math.sign(erro) : 0; c.ladoAntes = lado;
+    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8 && fecha < 0.25) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
     /* quem corre anda no limite do pneu, e na chuva o limite é outro: com o do seco ele saía 17 m da pista na mesma curva */
     const pega = 1 - (1 - MOLHADO) * molhado();
     guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd, R ? R.curva * pega : undefined, R ? R.freia * pega : undefined, R ? R.ate : undefined);
@@ -322,7 +354,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     }
   }
   const api = {
-    rodando, ocupados, casas, posto,
+    rodando, ocupados, casas, posto, largados,
     get ligado() { return ligado; }, set ligado(s) { ligado = s; if (!s) while (rodando.length) recolher(rodando[0]); },
     nascer, desafiar,
     /* o jogador o fez parar: `motivo` é uma chave de MOTORISTAS.PARA. Quem corre o racha não para; quem já está parando, segue parando */
@@ -330,6 +362,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       const c = rodando.find(c => c.v === v);
       if (!c || c.racha || c.parar || !PARA[motivo]) return false;
       const w = v.chassisBody.velocity; c.parar = motivo; c.pararEm = relogio; c.pararV = Math.hypot(w.x, w.z); c.passa = 0; c.reS = 0; c.re = 0;
+      /* andando, encosta antes de descer: do lado em que está (jogado para a outra mão pela batida, encosta na de lá) */
+      const anda = c.pararV > T.ANDA_MS, l = c.q.lado * c.dir;
+      c.encosta = PARA[motivo].encosta || anda ? encostaDe(v.cfg) * (l < -T.LADO ? -1 : 1) : 0;
+      c.pararS = anda && !PARA[motivo].encosta ? Math.max(PARA[motivo].s, T.ENCOSTA_S) : PARA[motivo].s;
       if (motivo !== 'pneu' && motivo !== 'motor' && motivo !== 'apontado') { c.buz = relogio; c.buzS = 1.1; }   // a buzina comprida de quem levou o susto
       return true;
     },
@@ -344,6 +380,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       relogio = t;
       if (!ligado || !ativo()) { while (rodando.length) recolher(rodando[0]); proximo = T.PRIMEIRO_S; return; }
       for (let i = rodando.length - 1; i >= 0; i--) dirigir(rodando[i], dt, t);
+      if (largados.length && (confere -= dt) <= 0) { confere = T.CONFERE_S; devolverLargados(); }
       if ((proximo -= dt) > 0) return;
       proximo = 2;
       for (const v of vagas) if (!casas.has(v)) livre(v);   // guarda a pose da vaga
@@ -358,7 +395,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       return true;
     },
     /* JOGAR DE NOVO: a frota já foi posta no lugar por quem chama */
-    recomecar() { while (rodando.length) soltar(rodando[0]); for (const v of vagas) v.alerta = false; proximo = T.PRIMEIRO_S; },
+    recomecar() { while (rodando.length) soltar(rodando[0]); largados.length = 0; for (const v of vagas) v.alerta = false; proximo = T.PRIMEIRO_S; },
   };
   return api;
 }
