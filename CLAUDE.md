@@ -595,6 +595,9 @@ escrita pelo validador — quem constrói não edita).
   Quem corre conta que o carro da frente ANDA (`anda`, `LIDER` em js/transito.js): sem isso, a 95 km/h ele via o jogador
   como coisa parada e ficava nos 66 m atrás, na mesma velocidade, até desistir.
   Quem corre anda no limite do pneu: conte com a chuva (`pega`), senão ele sai 17 m da pista. Teste de carro diz o tempo (`D.tempo`): o clima muda sozinho no meio do arquivo.
+  O primeiro convite vem aos `PRIMEIRO_S` (8 s) de pista, e o rival nasce logo adiante e já devagar se uma curva o esconde (por trás, na
+  serra, levava 40 s para alcançar). Quem foi INTERROMPIDO a caminho (alarme do morro, patrulha: `pode()` falso) não recusou nada e volta
+  depois do respiro; os 60 s são de quem saiu da pista ou deu meia-volta. Antes: 58 a 88 s de pista até o convite (`test/racha`).
   Quem troca de faixa perto do jogador pergunta de que LADO ele está: a faixa livre do outro lado era ir por dentro do carro dele. Ficou para trás no
   meio da ultrapassagem, volta para a mão. Defeito de 1 em 25 largadas se mede com cem largadas semeadas, não repetindo o teste.
 - **A carona** (`js/carona.js`, só no solo): quem espera no ponto de ônibus acena para quem chega dirigindo, entra sozinho com o carro parado
