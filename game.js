@@ -6652,6 +6652,7 @@ assustaCivis = Civis.explodiu;
   const listas = [Civis.list, Enemies.list];
   Transito = criarTransito({ posto: vagaDaBomba(Estrada, paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto').bombas),
     serve: () => !Posto.bombas.some(b => b.estourou) && !(Eventos && Eventos.atual && Eventos.atual.tipo === 'invasao' && Eventos.atual.lugar.tipo === 'posto'), Car, vagas: Car.vehicles.slice(-n), Estrada, heightAt, player, state, SFX, visto, gente: () => listas, vidaDe: vida, lastShotInfo,
+    consertar: v => { const it = Veiculos.itens.find(i => i.ref === v); if (it && it.vida < it.vidaMax) Veiculos.aplicarVida(it.id, it.vidaMax); },
     comboio: () => (Eventos ? Eventos.cena.carros : []), barreira: () => (Eventos ? Eventos.cena.barreira : null), ocupada: () => !!Eventos && NA_PISTA.includes(Eventos.diretor.ativo), descer: (...a) => (Confronto ? Confronto.descer(...a) : Civis.descer(...a)), ativo: soloSemSala, molhado: () => (Env.weather === 'chuva' ? Env.weatherK : 0), semente: Date.now() >>> 0 });
   Racha = criarRacha({ Transito, Estrada, Car, player, state, buzinada, creditar: Pickups.creditar, avisar: centerMsg, banner: avisar, mostrar: mostrarRacha, solo: soloSemSala,
     som: { valendo: () => SFX.pickup(), ganhou: () => SFX.pickup() },

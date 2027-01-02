@@ -45,7 +45,8 @@ export const TRANSITO = Object.freeze({
      quem atirou, e o armado desistia sem dar um tiro em 3 de 9 */
   ANDA_MS: 3, ENCOSTA_S: 4.5,
   /* o carro que o motorista largou volta para a vaga depois de LARGADO_S, pela regra do guincho (js/guincho.js: longe do
-     jogador, fora da vista, a vaga livre). Antes ficava onde parou para sempre */
+     jogador, fora da vista, a vaga livre). Antes ficava onde parou para sempre. E volta INTEIRO, como o destruído do
+     guincho (`consertar`): com o estrago, a vaga não o soltava mais (`livre` pede vida cheia) e era um carro a menos */
   LARGADO_S: 30, CONFERE_S: 1,
   /* s parado fora do posto até o pisca-alerta (`v.alerta`, js/car.js): quem só freou, ou parou e já seguiu, não acende; e
      quem ultrapassa apaga e dá a seta. "em imobilizações ou situações de emergência" (CTB, art. 40, V) */
@@ -123,9 +124,9 @@ export function vagaDaBomba(E, bombas, folga = 3.6) {
 
 /* deps: vagas = os carros das paradas; posto = vagaDaBomba(...), ou null; serve() = o posto atende (bombas inteiras, ninguém armado nele); visto(x, y, z) = o jogador vê o ponto?; gente() = as listas de
    quem anda a pé e não deve ser atropelado; comboio() = os caminhões dos eventos; barreira() = a madeira do bloqueio; ocupada() = evento NA ESTRADA (com qualquer um, ninguém ultrapassava);
-   descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
+   descer(x, z, deX, deZ) = o motorista a pé (js/civis.js); consertar(v) = a vida cheia de novo (o largado que volta para a vaga) */
 export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
-  vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, molhado = () => 0, semente = 1 }) {
+  vidaDe = () => 1, consertar = () => {}, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, molhado = () => 0, semente = 1 }) {
   const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map(), largados = [], temGuarda = guardasDe(E, heightAt);
   let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true, confere = 0;
   const f = { x: 1, z: 0, cima: 1 };
@@ -166,7 +167,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       const p = v.chassisBody.position;
       if (plano(p, player.pos) < GUINCHO.LONGE_M || plano(h, player.pos) < GUINCHO.LONGE_M || visto(p.x, p.y + 0.8, p.z) || visto(h.x, h.y + 0.6, h.z)) continue;
       if (Car.vehicles.some(o => o !== v && !o.destruido && plano(o.chassisBody.position, h) < GUINCHO.VAGA_M)) continue;
-      pose(v, h.x, h.y, h.z, h.qy, h.qw);
+      pose(v, h.x, h.y, h.z, h.qy, h.qw); consertar(v);
       largados.splice(i, 1);
     }
   }

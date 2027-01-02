@@ -13,7 +13,8 @@
    REINJEÇÕES: `c.bateu` falso em `parar`, o carro para na faixa (lado 1,9); sem `devolverLargados`, ele fica onde
    parou; sem a conta da vaga, ele volta com o jogador ao lado dela; sem o teste de vista, ele some à vista de quem
    olha de 110–130 m numa reta (de perto quem o segura é a distância; o lugar de onde se olha sai dos pixels dele na tela); FOLGA_GUARDA em 0 ou o acerto somando a caminho da faixa,
-   o caminhão bate no guard-rail. Porta 29947.
+   o caminhão bate no guard-rail; sem o `consertar` em `devolverLargados`, ele volta com 35 % de vida e o pneu murcho, e o
+   trânsito não o tira mais da vaga. Porta 29947.
    ================================================================ */
 'use strict';
 /* global D */
@@ -168,5 +169,59 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     const bateram = r.filter(t => t.bate > 0), pararam = r.filter(t => t.minV < 3);
     assert.equal(bateram.length, 0, `bateu no guard-rail em ${bateram.length} de ${r.length} trechos: ${JSON.stringify(bateram)}`);
     assert.equal(pararam.length, 0, `parou em ${pararam.length} de ${r.length} trechos`);
+  });
+
+  /* O LARGADO VOLTA INTEIRO, como o destruído do guincho: quem o largou o levou embora e o consertou. Medido em 215ceaa: com o pneu
+     furado pelo tiro e a vida em 35 %, ele voltava à vaga com os 35 % e o pneu murcho, e o trânsito nunca mais o tirava de lá (a
+     vaga só solta carro de vida cheia, js/transito.js `livre`): cada carro assim era um a menos na estrada até o JOGAR DE NOVO.
+     ÂNCORAS: a vida do item (a que o servidor e a oficina escrevem), o raio da roda na física e o carro andando de novo na pista */
+  it('largado com estrago (pneu furado e vida baixa) volta inteiro para a vaga, e o trânsito o usa de novo', async () => {
+    const r = await h.play(async () => {
+      const { G, MP, E, Tr } = D, QA = window.QA, T = MP.THREE, plano = (a, o) => Math.hypot(a.x - o.x, a.z - o.z);
+      const trucks = [...Tr.casas.keys(), ...G.Car.vehicles].filter(v => v.cfg.engine === 'truck'); for (const v of trucks) v.modelStatus = 'hold';
+      D.por(1500, 6); const c = D.carro(); for (const v of trucks) v.modelStatus = 'ready';
+      if (!c) return { semCarro: 1 };
+      c.perfil = 'medroso'; for (let i = 0; i < 200; i++) QA.tick(1);
+      const v = c.v, b = v.chassisBody, W = v.vehicle.wheelInfos, it = G.Veiculos.itens.find(i => i.ref === v), raios = W.map(w => w.radius), casa = Tr.casas.get(v);
+      /* o tiro no pneu pelo fire(), de lado e à frente dele, quando a roda do lado do jogador passa a menos de 11 m */
+      const w = new T.Vector3(1, 0, 0).applyQuaternion(b.quaternion).setY(0).normalize();
+      QA.reset(b.position.x - w.z * 9 + w.x * 14, b.position.z + w.x * 9 + w.z * 14); MP.player.invulnUntil = 1e12; G.switchWeapon(0); QA.tick(30);
+      let furou = false;
+      for (let i = 0; i < 400 && !furou; i++) {
+        let k = -1, bd = 1e9; W.forEach((q, j) => { const p = q.worldTransform.position, d = Math.hypot(p.x - MP.player.pos.x, p.z - MP.player.pos.z); if (d < bd) { bd = d; k = j; } });
+        if (bd < 11) { const p = W[k].worldTransform.position; QA.aimAt(p.x, p.y, p.z); G.gun.mag = 30; G.gun.reloading = false; G.gun.lastShot = -99; G.mouse.clicked = G.mouse.shooting = true; QA.tick(1); G.mouse.clicked = G.mouse.shooting = false; furou = true; }
+        else QA.tick(1);
+      }
+      for (let i = 0; i < 60 * 12 && Tr.rodando.includes(c); i++) QA.tick(1);
+      const out = { furou, largado: !Tr.rodando.includes(c), motivo: c.parar };
+      G.Veiculos.aplicarVida(it.id, it.vidaMax * 0.35);   // mais tiros na lataria, sem que ele reaja a eles: já desceu
+      QA.tick(2);
+      out.antes = { vida: +(it.vida / it.vidaMax).toFixed(3), murcha: Math.min(...W.map((q, j) => q.radius / raios[j])), estrago: +(v.estrago || 0).toFixed(3) };
+      /* longe dos dois e de costas: volta */
+      let lugar = null;
+      for (const m of [320, -320, 500, -500, 700, -700]) { const p = E.pontoEm(c.q.s + m), atras = E.pontoEm(c.q.s + m * 2.2); if (plano(p, b.position) > 150 && plano(p, casa) > 150) { lugar = [p, atras]; break; } }
+      if (!lugar) return { ...out, semLugar: 1 };
+      QA.reset(lugar[0].x, lugar[0].z); MP.player.invulnUntil = 1e12;
+      const naCasa = () => plano(b.position, casa);
+      let j = 0; for (; j < 90 * 30 && naCasa() > 1.5; j++) { QA.aimAt(lugar[1].x, MP.player.pos.y + 1.6, lugar[1].z); QA.tick(1, 1 / 30); }
+      out.voltouEm = naCasa() <= 1.5 ? j / 30 : null;
+      for (let i = 0; i < 60; i++) QA.tick(1);
+      out.depois = { vida: +(it.vida / it.vidaMax).toFixed(3), murcha: Math.min(...W.map((q, k) => q.radius / raios[k])), estrago: +(v.estrago || 0).toFixed(3), luz: v.luzQuebrada || 0 };
+      /* o trânsito o tira da vaga de novo: os outros seguros, e o jogador na pista longe da vaga dele */
+      const outros = [...Tr.casas.keys()].filter(q => q !== v); for (const q of outros) q.modelStatus = 'hold';
+      let p0 = null; for (let s = 0; s < E.comprimento && !p0; s += 50) { const a = E.pontoEm(s); if (plano(a, casa) > 250) p0 = a; }
+      Tr.ligado = false; Tr.ligado = true; QA.reset(p0.x - p0.tz * 8, p0.z + p0.tx * 8); MP.player.invulnUntil = 1e12;
+      let de = null; for (let i = 0; i < 3000 && !de; i++) { QA.tick(1); de = Tr.rodando.find(q => q.v === v); }
+      for (const q of outros) q.modelStatus = 'ready';
+      out.rodaDeNovo = !!de;
+      if (de) { for (let i = 0; i < 180; i++) QA.tick(1); out.velDeNovo = +D.vel(de).toFixed(2); }
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(!r.semCarro && !r.semLugar && r.furou && r.largado && r.motivo === 'pneu', `cenário: ${JSON.stringify(r)}`);
+    assert.ok(r.antes.vida < 0.4 && r.antes.murcha < 0.8 && r.antes.estrago > 0, `cenário: largado sem estrago ${JSON.stringify(r.antes)}`);
+    assert.ok(r.voltouEm !== null, 'longe e fora da vista, não voltou para a vaga');
+    assert.ok(r.depois.vida === 1 && r.depois.murcha > 0.999 && r.depois.estrago === 0 && r.depois.luz === 0, `voltou para a vaga estragado: ${JSON.stringify(r.depois)}`);
+    assert.ok(r.rodaDeNovo && r.velDeNovo > 4, `o trânsito não o usou de novo (${JSON.stringify(r)})`);
   });
 });
