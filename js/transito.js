@@ -13,6 +13,7 @@
    ou no vidro e arma apontada o fazem PARAR (`parar`), e o que ele faz ao descer
    é de js/confronto.js (foge, se rende, xinga ou desce armado).
    ================================================================ */
+import { deixaSe } from './racha.js';
 import { sorteador } from './mente.js';
 import { MOLHADO } from './pisos.js';
 import { MOTORISTAS } from './motoristas.js';
@@ -186,7 +187,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       const onde = lugarEm(s + dir * d, dir, 75), era = rodando.find(c => c.v === v);
       if (!onde) continue;
       if (era) soltar(era);
-      return colocar(v, onde, Math.max(8, d < 0 ? vel : vel - 0.35 * d));   // à frente, já devagar: é como js/racha.js o quer até ser alcançado
+      return colocar(v, onde, Math.max(8, d < 0 ? vel : vel - deixaSe(d)));   // à frente, já devagar: é como js/racha.js o quer até ser alcançado
     }
     return null;
   }

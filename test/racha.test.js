@@ -206,6 +206,24 @@ describe('O racha no jogo: o convite', { skip: !CHROME && 'Chrome não encontrad
     for (const x of r) assert.ok(x.em > 0 && x.em < 45 && x.menor > 2.4 && x.batidas === 0, JSON.stringify(x));
   });
 
+  /* no talo ele nasce à frente, devagar. Sem o teto de `deixaSe` (js/racha.js) o jogador chegava a 41 km/h de diferença a 15 m e batia na traseira dele */
+  it('a 112 km/h, o rival que nasce à frente é alcançado sem batida', async () => {
+    const r = await h.play(() => {
+      const o = []; D.tempo = 'limpo';
+      for (const s of [1800, 1800, 1400]) {
+        if (!D.por(s, 1)) return { nada: s };
+        D.ate('chega', 60, 112); const g = D.Ra.rival ? Math.round((D.Ra.rival.q.s - D.q.s) * D.dir) : 0;
+        const em = D.ate('convida', 60, 112);
+        o.push({ s, nasceu: g, em: Math.round(em), menor: +D.menor.toFixed(1), batidas: D.batidas });
+        D.Ra.recomecar();
+      }
+      return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(Array.isArray(r) && r.some(x => x.nasceu > 100), `cenário: nenhum nasceu à frente ${JSON.stringify(r)}`);
+    for (const x of r) assert.ok(x.em > 0 && x.menor > 2.4 && x.batidas === 0, JSON.stringify(x));
+  });
+
   /* ele andava no limite do pneu do SECO: na chuva saía 17 m da pista na curva dos 2 170 m e desistia lá fora */
   it('na chuva ele não sai da pista para alcançar, e convida', async () => {
     const r = await h.play(() => {
