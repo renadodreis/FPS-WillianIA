@@ -9,7 +9,8 @@
    jogador é a tecla.
    REINJEÇÕES (cada uma derruba o caso dela): `faixaLivre` que devolve sempre a direita, bate; `buzinada` ignorada,
    nunca vale; a volta da pista sem o módulo do comprimento, a chegada some; `pode` sempre verdadeiro, chama o procurado.
-   Sem `anda` (js/transito.js), a 95 km/h ele fica nos 66 m atrás e não emparelha.
+   Sem `anda` (js/transito.js), a 95 km/h ele fica nos 66 m atrás e não emparelha. Com o código de f607b4b o primeiro convite vem aos
+   58–88 s (o caso dos 45 s), e o interrompido a caminho volta aos 62,5 s.
    A corrida em si (ultrapassagem, chegada, prêmio) é de test/racha-corrida.test.js: juntos eram 4 minutos num arquivo só. Porta 29904.
    ================================================================ */
 'use strict';
@@ -107,6 +108,28 @@ describe('A conta do racha', () => {
     // acabado o evento, um respiro antes de o outro carro aparecer
     for (const t of v) assert.ok(t % 85 >= 60 + Ra.RACHA.RESPIRO_S, `convite ${(t % 85 - 60).toFixed(1)} s depois do evento`);
   });
+  /* o rival a caminho, e algo que não é recusa o interrompe (o alarme do morro, a patrulha): ele voltava só 60 s depois, como se o
+     jogador tivesse dado meia-volta. Medido no jogo, com o alarme do morro no caminho: o primeiro convite aos 110 s */
+  it('interrompido a caminho, ele volta depois do respiro; quem deu meia-volta espera 60 s', () => {
+    const volta = (corta) => {
+      const V = 20, eu = { x: 0, z: 0 }, vel = { x: 0, z: 0 }, rival = { q: { s: 0, lado: 1.9 }, v: { cfg: { maxKmh: 150, engine: 'sport' }, chassisBody: { velocity: { length: () => 26 } } } };
+      let t = 0, s = 1000, livre = true, sinal = 1, chegou = [];
+      const R = Ra.criarRacha({ Estrada: E, Transito: { ligado: true, rodando: [rival], desafiar: () => rival, livreEm: () => true }, Car: { cfg: { maxKmh: 150 }, chassisBody: { velocity: vel } },
+        player: { dead: false, pos: eu }, state: { driving: true }, buzinada: { t: -1 }, pode: () => livre });
+      R.chamar();
+      for (let era = ''; t < 200; t += 0.1) {
+        s += V * 0.1 * sinal; const a = E.pontoEm(s); eu.x = a.x - a.tz * 1.9; eu.z = a.z + a.tx * 1.9; vel.x = a.tx * V * sinal; vel.z = a.tz * V * sinal; rival.q.s = s - 90;
+        if (chegou.length === 1 && t - chegou[0] > 1 && t - chegou[0] < 4) { if (corta === 'pode') livre = false; else sinal = -1; } else { livre = true; sinal = 1; }
+        R.update(0.1, t);
+        if (R.fase === 'chega' && era !== 'chega') chegou.push(t);
+        era = R.fase;
+      }
+      return chegou.length > 1 ? chegou[1] - chegou[0] : Infinity;
+    };
+    const pode = volta('pode'), meia = volta('meia');
+    assert.ok(pode < Ra.RACHA.RESPIRO_S + 5, `interrompido, voltou em ${pode.toFixed(1)} s`);
+    assert.ok(meia >= 60, `meia-volta, voltou em ${meia.toFixed(1)} s`);
+  });
   it('quem não responde é chamado cada vez menos; aceitou, volta ao de antes', () => {
     const n = entre(dirige(2400)), R = Ra.RACHA;
     assert.ok(n[0] >= R.ENTRE_S * 2 && n[1] >= R.ENTRE_S * 4 && n[2] < R.ENTRE_S * 4 + 60, `sem resposta: ${n}`);
@@ -161,6 +184,26 @@ describe('O racha no jogo: o convite', { skip: !CHROME && 'Chrome não encontrad
       assert.ok(x.em > 0 && x.em < 60 && x.perto < 16, `não emparelhou: ${JSON.stringify(x)}`);
       assert.ok(x.menor > 2.4 && x.batidas === 0, `encostou: ${JSON.stringify(x)}`);
     }
+  });
+
+  /* o PRIMEIRO convite, sem `chamar`: o relógio do jogo desde que o carro pega a pista. Medido antes (80 km/h, 6 largadas):
+     71 a 106 s. Eram 45 s de espera, e o rival nascido à frente andava só 9 m/s mais devagar (de 290 m, 30 s para ser
+     alcançado); na chuva ele só nascia à frente, e sem curva que o escondesse não nascia. Quem não responde continua sendo
+     chamado cada vez menos (o caso de cima, na conta) */
+  it('o primeiro convite chega a quem acabou de pegar a pista em menos de 45 s, também na chuva', async () => {
+    const r = await h.play(() => {
+      const o = [];
+      for (const [s, tempo] of [[1000, 'limpo'], [2300, 'limpo'], [500, 'chuva'], [1400, 'limpo'], [1800, 'chuva']]) {
+        D.tempo = tempo; if (!D.por(s, 1)) return { nada: s };
+        const em = D.ate('convida', 90, 80);
+        o.push({ s, tempo, em: Math.round(em), menor: +D.menor.toFixed(1), batidas: D.batidas });
+        D.Ra.recomecar();
+      }
+      D.tempo = 'limpo'; return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(Array.isArray(r), JSON.stringify(r));
+    for (const x of r) assert.ok(x.em > 0 && x.em < 45 && x.menor > 2.4 && x.batidas === 0, JSON.stringify(x));
   });
 
   /* ele andava no limite do pneu do SECO: na chuva saía 17 m da pista na curva dos 2 170 m e desistia lá fora */

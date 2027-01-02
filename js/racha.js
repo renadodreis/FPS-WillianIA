@@ -12,7 +12,7 @@
 import { BOTAO } from './avisosdetela.js';
 
 export const RACHA = Object.freeze({
-  PRIMEIRO_S: 45, ENTRE_S: 150, KMH_MIN: 28,      // s de pista até o primeiro, e entre um e outro
+  PRIMEIRO_S: 8, ENTRE_S: 150, KMH_MIN: 28,       // s de pista até o primeiro (eram 45, e com a chegada dele o convite vinha aos 58–88 s), e entre um e outro
   RESPIRO_S: 8, IGNORA: 4,                        // s de sossego depois de um evento; quem não responde espera 2 e depois 4 vezes mais
   ALCANCA_S: 75, CONVIDA_S: 9, LADO_A_LADO: 12,   // até quando ele tenta chegar; quanto espera a resposta; m
   PISTA_M: 9, FORA_S: 5,                          // m do eixo que ainda é pista; s fora dela que perdem
@@ -20,7 +20,7 @@ export const RACHA = Object.freeze({
   /* o nível sobe a cada vitória do jogador e desce a cada derrota, de 0 a NIVEIS */
   NIVEIS: 4, RITMO: 0.91, RITMO_N: 0.02,          // da máxima do carro do jogador; mais isto por nível
   ESPERA_M: 25, ESPERA: 0.1, SOLTA: 0.75, ATRAS_M: 20, CORRE: 0.07, SUMIU_M: 60,   // muito à frente ele tira o pé, também na curva, e não some da vista; atrás, aperta
-  CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: 2,   // m/s² de lado; mais isto por nível, ou para alcançar
+  CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: 4,   // m/s² de lado; mais isto por nível, ou para alcançar (com 2, na serra ele ficava 25 s a 50 m atrás)
   FREIA: 6, ATE: 99, FOLGA: 3,                    // m/s²; m que ele olha à frente; m entre os dois lado a lado
   PERTO_M: 45, CARRO_M: 6, LARGO_M: 2.4, NA_FRENTE_M: 14, CEDE: 9,   // m atrás em que já escolhe o lado; m entre os meios em que estão lado a lado, e em que não se tocam; m de vantagem para voltar à frente do outro; m/s a menos para entrar atrás
   VE_S: 5, VEM_MS: 13,                            // s livres que a contramão pede, e a velocidade que ele supõe em quem vem nela: a 94 km/h os 110 m de antes eram menos de 3 s, e ele batia de frente
@@ -101,8 +101,10 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     }
     const some = !Transito.rodando.includes(c);
     if (fase !== 'corre') {
-      if (some || !p || !pode() || (b => (b.x * p.frente.tx + b.z * p.frente.tz) * dir)(Car.chassisBody.velocity) < 0) {
-        if ((fora += dt) > 1.5 || some) larga(some ? 20 : 60);
+      const livre = pode();
+      if (some || !p || !livre || (b => (b.x * p.frente.tx + b.z * p.frente.tz) * dir)(Car.chassisBody.velocity) < 0) {
+        /* quem saiu da pista ou deu meia-volta não quis: 60 s. Quem foi interrompido (o alarme do morro, a patrulha) não recusou nada: volta depois do respiro */
+        if ((fora += dt) > 1.5 || some) larga(some ? 20 : livre ? 60 : 0);
         return;
       }
       fora = 0;
@@ -113,7 +115,8 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
         teto = Math.min(c.v.cfg.maxKmh / 3.6, meu * ritmo, ele < eu - R.SUMIU_M ? Math.max(10, vel + 2) : Infinity), g = p ? volta(c.q.s - p.s) * dir : 99;   // g: quanto ele está à frente
       D.curva = R.CURVA[c.v.cfg.engine] + (fase === 'chega' ? R.PRESSA : R.CURVA_N * nivel);
       if (fase === 'corre' && folga) D.curva *= R.SOLTA;
-      D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, vel + Math.max(-9, Math.min(16, -g * 0.35))));
+      /* atrás, aperta; nascido à frente, deixa-se alcançar: anda devagar até o jogador chegar perto (eram 9 m/s a menos, e de 290 m ele levava 30 s) */
+      D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, vel + Math.min(16, -g * 0.35)));
       /* perto do jogador ele escolhe o lado que está livre; a contramão só sem ninguém vindo */
       if (p && g > -R.PERTO_M && g < 9) {
         let f = faixaLivre(p.lado, D.faixa);

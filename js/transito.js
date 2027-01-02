@@ -178,14 +178,15 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     const some = c => { const p = c.v.chassisBody.position; return plano(p, player.pos) > 75 && !visto(p.x, p.y + 0.8, p.z); };
     const v = vagas.filter(v => v.cfg.maxKmh >= Car.cfg.maxKmh * 0.95 && (livre(v) || rodando.some(c => c.v === v && some(c)))).sort((a, b) => b.cfg.maxKmh - a.cfg.maxKmh)[0];
     if (!v) return null;
-    const atras = [-80, -95, -110, -130, -150], adiante = [170, 210, 250, 290];
-    /* na chuva, só adiante: sem sair da pista, por trás ele não alcança quem anda a 95 km/h. Sem lugar escondido, tenta daqui a pouco */
+    const atras = [-80, -95, -110, -130, -150], adiante = [130, 170, 210, 250, 290];
+    /* na chuva, só adiante: sem sair da pista, por trás ele não alcança quem anda a 95 km/h. Sem lugar escondido, tenta daqui a pouco.
+       Os outros: logo adiante, se uma curva o esconde (na serra, por trás, ele levava 40 s para alcançar), senão por trás */
     const corre = vel > v.cfg.maxKmh / 3.6 - 6, chove = molhado() > 0.3 && vel > T.CHUVA_MS;
-    for (const d of chove ? adiante : corre ? adiante.concat(atras) : atras.concat(adiante)) {
+    for (const d of chove ? adiante : corre ? adiante.concat(atras) : adiante.slice(0, 2).concat(atras, adiante.slice(2))) {
       const onde = lugarEm(s + dir * d, dir, 75), era = rodando.find(c => c.v === v);
       if (!onde) continue;
       if (era) soltar(era);
-      return colocar(v, onde, Math.max(8, d < 0 ? vel : vel - 6));
+      return colocar(v, onde, Math.max(8, d < 0 ? vel : vel - 0.35 * d));   // à frente, já devagar: é como js/racha.js o quer até ser alcançado
     }
     return null;
   }
