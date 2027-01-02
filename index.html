@@ -431,7 +431,11 @@ try {
 /* VIGIA DO BOOT: se o módulo do jogo não chega a rodar (uma importação que
    falhou, ou 60 s sem nada), o botão do menu diz isso e recarrega no toque —
    antes ficava "CARREGANDO O MUNDO..." para sempre. O game.js marca
-   `__gameModulo` na 1ª linha; daí em diante o menu é dele. */
+   `__gameModulo` na 1ª linha; daí em diante o menu é dele.
+   O ERRO DE IMPORTAÇÃO TENTA DE NOVO SOZINHO, UMA VEZ. O celular que troca do
+   Wi-Fi para o 4G no meio do carregamento perde os pedidos em andamento
+   (ERR_NETWORK_CHANGED: 5 de 238 arquivos), e a rede já voltou: recarregar
+   resolve. Falhou de novo em menos de 2 min, aí é o botão. */
 (function () {
   function falhou() {
     if (window.__gameModulo) return;
@@ -448,11 +452,19 @@ try {
     b.addEventListener('click', function () { if (!window.__gameModulo) location.reload(); });
   }
   window.__falhaDoBoot = falhou;
+  window.__erroDoBoot = function () {
+    var antes = Infinity, b = document.getElementById('btnNew');
+    /* sem onde anotar (armazenamento bloqueado), não tenta: seria recarga sem fim */
+    try { antes = Date.now() - (+sessionStorage.getItem('bootTentou') || 0); sessionStorage.setItem('bootTentou', String(Date.now())); } catch (e) { antes = 0; }
+    if (window.__gameModulo || antes < 120000) return falhou();
+    if (b) b.textContent = 'A REDE OSCILOU · TENTANDO DE NOVO...';
+    setTimeout(function () { if (navigator.onLine === false) falhou(); else location.reload(); }, 1000);
+  };
   setTimeout(falhou, 60000);
 })();
 </script>
 
-<script type="module" src="game.js" onerror="window.__falhaDoBoot && window.__falhaDoBoot()"></script>
+<script type="module" src="game.js" onerror="window.__erroDoBoot && window.__erroDoBoot()"></script>
 <script src="ship-protocol.js"></script>
 <script src="brcolors.js"></script>
 <script src="multiplayer-client.js"></script>

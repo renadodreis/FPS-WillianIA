@@ -68,7 +68,8 @@ quebrou o jogo antes.
   `three@0.184.0` pelo alias `three-cliente` (o servidor e os bots seguem no
   `three` das dependências) — trocar a versão do cliente é decisão à parte.
   Tudo isso é `dependencies` (o Docker roda `--omit=dev`); árvore nova pede
-  `npm install`. E o `index.html` tem um VIGIA: se o módulo do jogo não roda
+  `npm install`. A importação que falha recarrega sozinha UMA vez (celular trocando de Wi-Fi para 4G: `ERR_NETWORK_CHANGED`; era
+  também a página de teste que "não abria" em 90 s). E o `index.html` tem um VIGIA: se o módulo do jogo não roda
   (erro de importação, ou 60 s), o botão diz e recarrega no toque — e tira o
   aviso de rotação da frente (`html.bootfalhou`): em retrato ele cobria o
   botão, e o "JOGAR ASSIM" dele só o módulo liga (E10). E se o módulo chegar

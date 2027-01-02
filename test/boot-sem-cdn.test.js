@@ -50,8 +50,9 @@ describe('o boot não depende do CDN', { skip: !CHROME && 'Chrome não encontrad
     const page = h.page;
     await page.setCacheEnabled(false);
     await page.setRequestInterception(true);
-    let bloquear = true;
+    let bloquear = true, paginas = 0;
     const portao = req => {
+      if (new URL(req.url()).pathname === '/') paginas++;
       if (bloquear && new URL(req.url()).pathname.startsWith('/vendor/three')) req.abort('failed');
       else req.continue();
     };
@@ -63,6 +64,7 @@ describe('o boot não depende do CDN', { skip: !CHROME && 'Chrome não encontrad
         { timeout: 20000, polling: 100 });
       const ms = Date.now() - t0;
       const rodou = await page.evaluate(() => !!window.__gameModulo);
+      assert.equal(paginas, 2, `com a falha que fica, ele tenta de novo uma vez só e avisa (a página foi pedida ${paginas} vezes)`);
       t.diagnostic(`aviso de falha em ${ms} ms`);
       assert.equal(rodou, false, 'cenário: o módulo rodou com a biblioteca bloqueada');
       assert.ok(ms < 15000, `o aviso demorou ${ms} ms (o erro da importação devia chegar antes do vigia de 60 s)`);
@@ -77,6 +79,20 @@ describe('o boot não depende do CDN', { skip: !CHROME && 'Chrome não encontrad
       page.off('request', portao);
       await page.setRequestInterception(false);
     }
+  });
+
+  it('(b2) a rede que oscila no meio do carregamento: o jogo tenta de novo sozinho, uma vez, e sobe sem toque', async t => {
+    const page = await h.browser.newPage();
+    try {
+      let quedas = 0, paginas = 0;
+      await page.setCacheEnabled(false); await page.setRequestInterception(true);
+      page.on('request', req => { const p = new URL(req.url()).pathname; if (p === '/') paginas++; if (p === '/js/armaria.js' && !quedas) { quedas++; req.abort('connectionaborted'); } else req.continue(); });
+      await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction('window.__gameModulo === true && !!window.__game', { timeout: 90000, polling: 200 });
+      t.diagnostic(JSON.stringify({ quedas, paginas }));
+      assert.equal(quedas, 1, 'cenário: nenhum arquivo do jogo se perdeu');
+      assert.equal(paginas, 2, `a página foi pedida ${paginas} vezes`);
+    } finally { await page.close(); }
   });
 
   it('(c) as bibliotecas saem com cache imutável e MIME de script', async () => {
