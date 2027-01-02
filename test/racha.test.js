@@ -226,6 +226,30 @@ describe('O racha no jogo: o convite', { skip: !CHROME && 'Chrome não encontrad
     for (const x of r) assert.ok(x.em > 0 && x.menor > 2.4 && x.batidas === 0, JSON.stringify(x));
   });
 
+  /* o jogador sai da curva acelerando, e o rival o media pela velocidade de agora: a 10 m dele a diferença era de 6,6 a 7,2 m/s (sempre, nas
+     mesmas largadas), e em metade delas havia batida. Com a aceleração na conta, de 1,7 a 4,4. Mede-se a diferença, que não é sorte */
+  it('quem sai da curva acelerando não chega ao rival rápido demais para ele', async () => {
+    const r = await h.play(() => {
+      const o = []; D.tempo = 'limpo';
+      for (const s of [1370, 1380, 1390, 1400]) {
+        if (!D.por(s, 1)) return { nada: s };
+        D.ate('chega', 60, 112); let dv = null, nasceu = null;
+        for (let n = 0; n < 2400 && dv === null; n++) {
+          D.guia(112); const c = D.Ra.rival; if (!c) break;
+          const g = (c.q.s - D.q.s) * D.dir, w = c.v.chassisBody.velocity, v = D.b.velocity; if (nasceu === null) nasceu = Math.round(g);
+          if (g < 10) dv = +(Math.hypot(v.x, v.z) - Math.hypot(w.x, w.z)).toFixed(1);
+        }
+        o.push({ s, nasceu, dv }); D.Ra.recomecar();
+      }
+      return o;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(Array.isArray(r), JSON.stringify(r));
+    const aFrente = r.filter(x => x.nasceu > 100 && x.dv !== null);
+    assert.ok(aFrente.length >= 2, `cenário: só ${aFrente.length} nasceram à frente ${JSON.stringify(r)}`);
+    for (const x of aFrente) assert.ok(x.dv < 5.5, `a 10 m dele, ${x.dv} m/s a mais: ${JSON.stringify(r)}`);
+  });
+
   /* ele andava no limite do pneu do SECO: na chuva saía 17 m da pista na curva dos 2 170 m e desistia lá fora */
   it('na chuva ele não sai da pista para alcançar, e convida', async () => {
     const r = await h.play(() => {

@@ -58,13 +58,15 @@ export function premio(n) {
 /* deps: { Transito, Estrada, Car, player, state, buzinada (js/buzina.js), creditar (Pickups), avisar, banner, pode () (ninguém atrás, nada acontecendo), solo (): foi para a partida online, acabou sem prêmio,
    mostrar (lugar, metros), som { valendo, ganhou } } */
 /* m/s a menos que o jogador, a `g` m à frente dele: devagar de longe (com 9 a menos, de 290 m ele levava 30 s), e já na velocidade dele
-   (menos SOBRA) ao ser alcançado. É o que ele ganha acelerando a PEGA m/s² até faltarem JUNTO m: com 0,35·g só, a 112 km/h o jogador chegava a 42 km/h de diferença e batia na traseira dele */
-const PEGA = 1.5, JUNTO = 12, SOBRA = 1.75;   // SOBRA: m/s que seguem a menos, para emparelhar
+   (menos SOBRA) ao ser alcançado. É o que ele ganha acelerando a PEGA m/s² até faltarem JUNTO m: com 0,35·g só, a 112 km/h o jogador chegava a 42 km/h de diferença e batia na traseira dele.
+   Quem sai de uma curva acelera a 3 m/s² enquanto ele responde: o que o jogador GANHA em 1 s entra na conta (`acelera`), e a folga vem aos 22 m. Pela velocidade
+   de agora, e só aos 12 m, chegava a 27 km/h de diferença na reta dos 1 375 m: 27 batidas em 55 largadas ali, hoje 5 em 51 */
+const PEGA = 2, JUNTO = 22, SOBRA = 2.2;   // SOBRA: m/s que seguem a menos, para emparelhar
 export const deixaSe = g => Math.min(0.35 * g, SOBRA + Math.sqrt(2 * PEGA * Math.max(0, g - JUNTO)));
 
 export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, mostrar = () => {}, som = {} }) {
   const L = E.comprimento, volta = d => d - Math.round(d / L) * L;
-  let espera = R.PRIMEIRO_S, sossego = 0, ignorou = 1, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, frente = 0, passou = 0, naTela = '';
+  let espera = R.PRIMEIRO_S, sossego = 0, ignorou = 1, vitorias = 0, nivel = 0, fase = '', c = null, dir = 1, desde = 0, junto = 0, fora = 0, alvo = null, eu = 0, ele = 0, antesEu = 0, antesEle = 0, dito = 0, frente = 0, passou = 0, naTela = '', velAntes = 0, acelera = 0;
   /* quem está na frente: o recado novo toma o lugar do que esperava a vez, e o que deixou de ser verdade não aparece */
   const lugar = (msg, ms) => { const eraEu = eu <= ele; avisar(msg, ms, { canal: 'racha', vale: () => fase === 'corre' && eu <= ele === eraEu }); };
   const zerar = () => { if (c) c.racha = null; c = null; fase = ''; alvo = null; fora = junto = 0; };
@@ -91,6 +93,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
   function passo(dt, t) {
     if (player.dead || !solo() || !Transito.ligado) { if (fase) larga(); return; }
     const vel = state.driving ? Math.hypot(Car.chassisBody.velocity.x, Car.chassisBody.velocity.z) : 0;
+    acelera += (Math.max(0, Math.min(4, (vel - velAntes) / Math.max(dt, 1e-3))) - acelera) * Math.min(1, dt * 4); velAntes = vel;
     const p = naPista();
     if (!fase) {
       if (!p || vel * 3.6 < R.KMH_MIN) return;
@@ -121,7 +124,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
         teto = Math.min(c.v.cfg.maxKmh / 3.6, meu * ritmo, ele < eu - R.SUMIU_M ? Math.max(10, vel + 2) : Infinity), g = p ? volta(c.q.s - p.s) * dir : 99;   // g: quanto ele está à frente
       D.curva = R.CURVA[c.v.cfg.engine] + (fase === 'chega' ? R.PRESSA[c.v.cfg.engine] : R.CURVA_N * nivel);
       if (fase === 'corre' && folga) D.curva *= R.SOLTA;
-      D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, g > 0 ? vel - deixaSe(g) : vel + Math.min(16, -g * 0.35)));
+      D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, g > 0 ? vel + acelera - deixaSe(g) : vel + Math.min(16, -g * 0.35)));
       /* perto do jogador ele escolhe o lado que está livre; a contramão só sem ninguém vindo */
       if (p && g > -R.PERTO_M && g < 9) {
         let f = faixaLivre(p.lado, D.faixa);
