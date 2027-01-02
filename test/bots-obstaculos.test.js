@@ -522,7 +522,7 @@ describe('B7 — bots não veem nem atiram através de pedra, árvore, cacto e P
    ================================================================ */
 const net = require('node:net');
 const os = require('node:os');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 
 async function portaLivre() {
   const base = 49100 + (process.pid % 400) * 2;

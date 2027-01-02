@@ -684,7 +684,7 @@ function pontoPerto(c, rMin, rMax, seed, quer, tentativas = 400) {
    ================================================================ */
 const net = require('node:net');
 const os = require('node:os');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 
 async function portaLivre() {
   const base = 47000 + (process.pid % 900) * 2;

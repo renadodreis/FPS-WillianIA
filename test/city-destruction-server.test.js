@@ -54,7 +54,7 @@ describe('CityDestructionProtocol (unidade)', () => {
 /* =============== SERVIDOR (integração socket) =============== */
 const path = require('node:path');
 const os = require('node:os');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 const { io } = require('socket.io-client');
 
 const SERVER = path.join(__dirname, '..', 'server.js');

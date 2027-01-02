@@ -15,7 +15,7 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os'), path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 const { io } = require('socket.io-client');
 const { soloDoServidor } = require('./helpers/solo-do-servidor.js');
 

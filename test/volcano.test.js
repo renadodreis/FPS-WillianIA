@@ -125,7 +125,7 @@ describe('Vulcão (canto do mapa + lava que machuca)', { skip: !CHROME && 'Chrom
 describe('Vulcão — servidor serve e cacheia o modelo', () => {
   let srv, base;
   before(async () => {
-    const { spawn } = require('node:child_process');
+    const { spawn } = require('./helpers/zelador');
     const os = require('node:os');
     const path = require('node:path');
     srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')],

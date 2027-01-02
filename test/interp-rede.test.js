@@ -17,7 +17,7 @@
 const { describe, it, before } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 const os = require('node:os');
 const fs = require('node:fs');
 const { io } = require('socket.io-client');

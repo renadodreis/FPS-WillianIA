@@ -376,6 +376,7 @@ describe('Modo solo — evento local de destruição sem servidor', { skip: !CHR
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader',
         '--use-gl=angle', '--use-angle=swiftshader', '--mute-audio', '--window-size=800,600'],
     });
+    require('./helpers/zelador').cuidar(browser.process());
     page = await browser.newPage();
     await page.goto(`http://localhost:${PORTA_SOLO}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction('!!window.__game && !!window.__MP && !!window.__CityDestruction',

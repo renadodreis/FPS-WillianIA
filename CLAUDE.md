@@ -1214,6 +1214,8 @@ mexer no repositório de outra pessoa — só com pedido explícito.
   de código e é porta ocupada. Já custou uma investigação inteira. `npm run
   test:vr` limpa órfão PROVADO (processo do `server.js` deste repo com pai
   morto) antes de rodar, e nunca encosta na porta 3000.
+  Hoje quem limpa é o zelador (`test/helpers/zelador.js`): teste que sobe o servidor à mão pega o `spawn` de lá, e quem abre o
+  navegador sem o `bootGame` chama `cuidar(browser.process())`. Morto o teste, seja como for, os dois vão junto.
 - **Monitor com `pgrep` casa com a própria linha de comando.** `until ! pgrep -f
   "run-tests"` nunca termina, porque o shell que o executa contém `run-tests`.
 - **Placar de suíte relatado por agente não vale sem o processo MORTO.** Em

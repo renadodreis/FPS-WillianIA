@@ -3,7 +3,7 @@
    (tick manual determinístico, reset, mira) e devolve play(). */
 'use strict';
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { spawn, cuidar } = require('./zelador');
 const { randomUUID } = require('node:crypto');
 const os = require('node:os');
 const path = require('node:path');
@@ -219,7 +219,7 @@ async function bootGame({
     ...(backend.env ? { env: { ...process.env, ...backend.env } } : {}),
     args: ['--no-sandbox', '--disable-dev-shm-usage', '--mute-audio',
       '--window-size=800,600', ...backend.args, ...chromeArgs],
-  }).then(b => { browser = b; tempos.navegador = Date.now() - t0; return b; });
+  }).then(b => { browser = b; cuidar(b.process()); tempos.navegador = Date.now() - t0; return b; });
   lancando.catch(() => {});   // a falha é lida no await abaixo; aqui só não vira rejeição solta
   try {
     if (livre) {

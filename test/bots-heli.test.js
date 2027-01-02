@@ -186,7 +186,7 @@ describe('bots não alvejam quem está no helicóptero (decisão do dono)', () =
    ================================================================ */
 const net = require('node:net');
 const os = require('node:os');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 
 async function portaLivre() {
   const base = 50100 + (process.pid % 400) * 2;

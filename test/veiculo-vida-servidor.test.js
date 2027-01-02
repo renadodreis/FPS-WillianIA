@@ -19,7 +19,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 const os = require('node:os');
 const path = require('node:path');
 const url = require('node:url');

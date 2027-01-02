@@ -11,7 +11,7 @@
 const { it } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 const { io } = require('socket.io-client');
 
 const dorme = ms => new Promise(r => setTimeout(r, ms));

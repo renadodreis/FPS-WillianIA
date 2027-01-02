@@ -251,6 +251,7 @@ describe('menu único — visual (DOM + CSS, sem WebGL)', { skip: !CHROME && 'Ch
     const puppeteer = require('puppeteer-core');
     browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new',
       args: ['--no-sandbox', '--disable-dev-shm-usage', '--hide-scrollbars'] });
+    require('./helpers/zelador').cuidar(browser.process());
   });
   after(async () => { if (browser) await browser.close(); });
 

@@ -14,7 +14,7 @@
    ================================================================ */
 'use strict';
 const fs = require('node:fs');
-const { spawn } = require('node:child_process');
+const { spawn } = require('./zelador');
 const os = require('node:os');
 const path = require('node:path');
 const { io } = require('socket.io-client');

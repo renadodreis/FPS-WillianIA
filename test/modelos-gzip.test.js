@@ -20,7 +20,8 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { spawn, execFileSync } = require('node:child_process');
+const { execFileSync } = require('node:child_process');
+const { spawn } = require('./helpers/zelador');
 
 const RAIZ = path.join(__dirname, '..');
 const MODELOS = path.join(RAIZ, 'assets', 'models');
