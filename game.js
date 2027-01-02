@@ -50,7 +50,7 @@ import { createFpBody } from './js/fpbody.js';
 import { createCharModels } from './js/charmodels.js';
 import { createScenery } from './js/scenery.js';
 import { createCar } from './js/car.js';
-import { ehParede } from './js/fisicacarro.js';
+import { atritoDaLataria, ehParede } from './js/fisicacarro.js';
 import { createHeli } from './js/heli.js';
 import { createGrenades } from './js/grenades.js';
 import { createRockets } from './js/rockets.js';
@@ -92,7 +92,7 @@ import { createPrewarm } from './js/prewarm.js';
 import { amostrasDaSessao } from './js/xr/xraquecer.js';
 import { createResolutionScaler } from './js/adaptivequality.js';
 import { installFastSAP } from './js/sapbroadphase.js';
-import { aliviarMundo, aquecerMundo, ordenarSoSeMudou } from './js/fisicaleve.js';
+import { aliviarMundo, aquecerMundo, ensaiarPasso, ensaiarRodas, ordenarSoSeMudou } from './js/fisicaleve.js';
 import { matrizesLeves } from './js/matrizes.js';
 import { autoTierSettings } from './js/gputier.js';
 import { createPerfHud } from './js/perfhud.js';
@@ -848,6 +848,18 @@ function prewarmIfIdle(nowMs) {
   if (vrAVista && !XR.presenting && !soloPedido) prepararSessao(ms / 2);   // a mesma fatia para os dois
   prewarm.fatia(contextosDoMenu(), Math.max(1, ms - (performance.now() - t0)), XR.presenting ? 2 : soloPedido ? 4 : 2);
 }
+/* O PRIMEIRO QUADRO DO JOGO ENSAIADO NO MENU, só no que não muda nada (js/fisicaleve.js): uma vez, o passo da
+   física num mundo à parte; e de 2 em 2 s o raio das rodas dos carros parados, no mundo do jogo, com resultado à
+   parte. Em tarefas de até 4 ms (aosPoucos). */
+let ensaioEm = 0, ensaiando = false, passoEnsaiado = false;
+function ensaiarNoMenu(nowMs) {
+  if (ensaiando || nowMs < ensaioEm || state.started || XR.presenting) return;
+  ensaiando = true; ensaioEm = nowMs + 2000;
+  let passo = null;
+  if (!passoEnsaiado) { passoEnsaiado = true; passo = aosPoucos(ensaiarPasso(w => { montarMundo(w); const l = new Set(); atritoDaLataria(w, l); return l; }, () => state.started)); }
+  Promise.resolve(passo).then(() => aosPoucos(ensaiarRodas(world, () => Car.vehicles.map(v => v.vehicle), () => state.started)))
+    .catch(() => {}).finally(() => { ensaiando = false; });
+}
 /* A MALHA DO MORRO É MONTADA COM O MENU NA TELA, uns ms por quadro: no carregamento eram 0,2 s
    de botão preso no PC e perto de 1 s num celular. Não consome sorteio (os objetos do three
    nasceram no createStructures), e quem começa antes do fim leva o resto no primeiro quadro */
@@ -919,11 +931,14 @@ const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
    era 47% da CPU do cliente. installFastSAP troca só a varredura por uma
    equivalente O(N × ativos) — mesmos pares, mesma ordem (js/sapbroadphase.js,
    equivalência provada em test/sap-broadphase.test.js). */
-world.broadphase = ordenarSoSeMudou(installFastSAP(new CANNON.SAPBroadphase(world)));
-aliviarMundo(world);
-world.allowSleep = true;
-world.defaultContactMaterial.friction = 0.3;
-world.defaultContactMaterial.restitution = 0.05;
+function montarMundo(w) {
+  w.broadphase = ordenarSoSeMudou(installFastSAP(new CANNON.SAPBroadphase(w)));
+  aliviarMundo(w);
+  w.allowSleep = true;
+  w.defaultContactMaterial.friction = 0.3;
+  w.defaultContactMaterial.restitution = 0.05;
+}
+montarMundo(world);
 
 /* heightfield na MESMA grade do PlaneGeometry visual (célula de 5 m, mesmos
    vértices, MESMA diagonal de triangulação) — física e malha descrevem a
@@ -5472,7 +5487,7 @@ function tick(forceDt) {
     reticulaDoQuadro(dt);   // menu/pausa: apaga (a cruz não pode voltar vermelha do quadro velho)
     renderFrame();
     // menu/lobby/pausa: melhor janela que existe pra linkar shader
-    if (forceDt === undefined) prewarmIfIdle(now);
+    if (forceDt === undefined) { prewarmIfIdle(now); ensaiarNoMenu(now); }
     soltarSolo(false);
     return;
   }

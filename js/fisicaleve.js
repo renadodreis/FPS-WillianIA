@@ -136,3 +136,71 @@ export function* aquecerMundo(world, parar = () => false) {
     }
   }
 }
+
+/* O RAIO DAS RODAS, ENSAIADO COM O MENU NA TELA. Parado, cada carro lança o raio das quatro rodas a cada
+   subpasso, e no primeiro quadro do jogo esse código (raio no mundo, consulta ao broadphase, raio no relevo e
+   nas caixas) rodava pela primeira vez. Aqui sai o MESMO raio (o do `castRay` do cannon-es: do ponto de
+   ligação da roda até o fim da suspensão em repouso, com o chassi fora da conta) num resultado à parte: a roda
+   não fica sabendo de nada, nenhum corpo se mexe e a ordem do broadphase é a que o passo faria (a ordenação é
+   estável). A primeira vez deixa o código compilado; as seguintes, de tempos em tempos no menu, só conferem a
+   ordem da lista (corpo que chegou depois) e mantêm o código em uso. Um carro por passo do gerador. */
+export function* ensaiarRodas(world, veiculos, parar = () => false) {
+  const de = new CANNON.Vec3(), dir = new CANNON.Vec3(), ate = new CANNON.Vec3(), res = new CANNON.RaycastResult();
+  for (const rv of veiculos()) {
+    if (parar()) return;
+    const b = rv && rv.chassisBody;
+    if (!b || b.world !== world) continue;
+    const resp = b.collisionResponse;
+    b.collisionResponse = false;
+    try {
+      for (const w of rv.wheelInfos) {
+        b.pointToWorldFrame(w.chassisConnectionPointLocal, de);
+        b.vectorToWorldFrame(w.directionLocal, dir);
+        dir.scale(w.suspensionRestLength + w.radius, dir);
+        de.vadd(dir, ate);
+        res.reset();
+        world.rayTest(de, ate, res);
+      }
+    } finally { b.collisionResponse = resp; }
+    yield;
+  }
+}
+
+/* O PASSO ENSAIADO NUM MUNDO À PARTE. O que o primeiro passo do jogo roda pela primeira vez (o passo do mundo, o solver,
+   o contato, o carro parado com as quatro rodas) é código do cannon-es, que a dica de compilação dos nossos módulos não
+   alcança: 41 funções compiladas no primeiro quadro. Aqui elas rodam com o menu na tela, num mundo de cinco corpos montado
+   como o do jogo (`montar`, que devolve a lista das latarias): chão de relevo, uma parede, um carro e uma caixa que cai nele. Nada disso encosta no mundo
+   do jogo. O único estado que os dois dividem são os contadores de número de corpo, forma, material e equação do
+   cannon-es: cada fatia devolve os que pegou, e o corpo que o jogo criar depois sai com o número de sempre.
+   Um passo do mundo por passo do gerador; `parar()` verdadeiro encerra (o jogo começou). */
+const CONTADORES = [CANNON.Body, CANNON.Shape, CANNON.Material, CANNON.ContactMaterial, CANNON.Equation, CANNON.Constraint];
+export function* ensaiarPasso(montar, parar = () => false, passos = 12) {
+  let w = null, b = null;
+  const fatia = f => { const antes = CONTADORES.map(C => C.idCounter); try { f(); } finally { CONTADORES.forEach((C, i) => { C.idCounter = antes[i]; }); } };
+  fatia(() => {
+    w = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) });
+    const latarias = montar(w);
+    const relevo = new CANNON.Body({ mass: 0 });
+    relevo.addShape(new CANNON.Heightfield([[0, 0.1, 0, 0.2], [0.1, 0, 0.1, 0], [0, 0.2, 0, 0.1], [0.1, 0, 0.1, 0]], { elementSize: 5 }));
+    relevo.quaternion.setFromEuler(-Math.PI / 2, 0, 0); relevo.position.set(-7.5, 0, 7.5);
+    const parede = new CANNON.Body({ mass: 0, position: new CANNON.Vec3(2.4, 1, 0) });
+    parede.addShape(new CANNON.Box(new CANNON.Vec3(0.2, 1, 2)));
+    b = new CANNON.Body({ mass: 1200, position: new CANNON.Vec3(0, 0.9, 0) });
+    b.addShape(new CANNON.Box(new CANNON.Vec3(2, 0.5, 0.9)));
+    const carro = new CANNON.RaycastVehicle({ chassisBody: b, indexRightAxis: 2, indexForwardAxis: 0, indexUpAxis: 1 });
+    for (const [x, z] of [[1.4, 0.8], [1.4, -0.8], [-1.4, 0.8], [-1.4, -0.8]])
+      carro.addWheel({ radius: 0.35, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionStiffness: 22, suspensionRestLength: 0.5,
+        frictionSlip: 1.4, dampingRelaxation: 3.5, dampingCompression: 4.4, maxSuspensionForce: 100000, rollInfluence: 0.01,
+        axleLocal: new CANNON.Vec3(0, 0, 1), chassisConnectionPointLocal: new CANNON.Vec3(x, 0, z), maxSuspensionTravel: 0.3, customSlidingRotationalSpeed: -30 });
+    const caixa = new CANNON.Body({ mass: 30, position: new CANNON.Vec3(0.5, 1.72, 0) });
+    caixa.addShape(new CANNON.Box(new CANNON.Vec3(0.3, 0.3, 0.3)));
+    for (const c of [relevo, parede, b, caixa]) w.addBody(c);
+    carro.addToWorld(w);
+    if (latarias) latarias.add(b);
+  });
+  yield;
+  for (let i = 0; i < passos && !parar(); i++) {
+    fatia(() => { b.velocity.x = i < passos / 2 ? 3 : -3; w.step(1 / 60, 1 / 60, 1); });
+    yield;
+  }
+}
