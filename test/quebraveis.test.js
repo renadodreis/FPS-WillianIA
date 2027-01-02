@@ -350,7 +350,7 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
       const jan = pegar('vidro', b => b.faixas[0].ecos);
       if (jan) {
         await q.ver(); q.tick(40);
-        const eco = jan.faixas[0].ecos[0], halo = () => eco.geo.attributes.aHalo.array[eco.v0 * 4 + 3];
+        const eco = jan.faixas[0].ecos[0], halo = () => Math.max(...eco.geo.attributes.aHalo.array.slice(eco.v0 * 4, eco.v0 * 4 + 3));   // a cor, não o tamanho: o ponto tem piso de 4 px
         out.janela = { luzAntes: Math.max(...pele(jan, 2)), haloAntes: halo() }; guardado.push({ o: jan, atr: atr(jan), halo: halo() });
         q.atirar(); q.tick(4); out.janela.um = jan.estado;
         q.atirar(); q.tick(4); out.janela.dois = jan.estado;
@@ -384,7 +384,7 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
       const quebrados = Q.objs.filter(o => o.estado).length;
       G.voltarAoMenu();
       /* o morro: a pele e a cor da TV e da janela, e o halo, de volta ao que eram antes do tiro (cópia do teste) */
-      const morroVolta = M.guardado.map(x => JSON.stringify(M.atr(x.o)) === JSON.stringify(x.atr) && (x.halo === undefined || x.o.faixas[0].ecos[0].geo.attributes.aHalo.array[x.o.faixas[0].ecos[0].v0 * 4 + 3] === x.halo));
+      const morroVolta = M.guardado.map(x => JSON.stringify(M.atr(x.o)) === JSON.stringify(x.atr) && (x.halo === undefined || Math.max(...x.o.faixas[0].ecos[0].geo.attributes.aHalo.array.slice(x.o.faixas[0].ecos[0].v0 * 4, x.o.faixas[0].ecos[0].v0 * 4 + 3)) === x.halo));
       const depois = q.copia(g.o);
       let difere = 0; depois.forEach((f, i) => f.forEach((v, k) => { if (v !== g.antes[i][k]) difere++; }));
       return { quebrados, restam: Q.objs.filter(o => o.estado).length, difere, instancias: Q.malha.count, visivel: Q.malha.visible, vivos: Q.estado().vivos + Q.estado().dormindo, morroVolta };

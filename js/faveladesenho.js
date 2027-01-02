@@ -119,7 +119,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
 }
 /* O QUE QUEBRA NO MORRO, no formato de js/quebraveis.js: cada marca de `quebra` (js/favelapecas.js) é um objeto, e eles se
    juntam por malha em lugares de CELULA m (um lugar só por malha faria toda bala que entra no morro olhar todos). A janela
-   acesa leva o halo dela junto (`ecos`: o tamanho dele vai a zero quando ela apaga) */
+   acesa leva o halo dela junto (`ecos`: a cor dele vai a zero quando ela apaga; só o tamanho não bastava, o ponto tem piso de 4 px) */
 const CELULA = 10;
 function quebraveisDoMorro(obras, halos) {
   const porLugar = new Map();
@@ -127,7 +127,7 @@ function quebraveisDoMorro(obras, halos) {
     const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2, z = (q.z0 + q.z1) / 2, k = o.m.name + ':' + Math.floor(x / CELULA) + ':' + Math.floor(z / CELULA);
     if (!porLugar.has(k)) porLugar.set(k, { malha: o.m, nome: 'morro', pecas: [] });
     const p = { x, y, z, w: q.x1 - q.x0, h: q.y1 - q.y0, d: q.z1 - q.z0, cor: q.op.cor ?? 0xb9d7df, quebra: { tipo: q.tipo }, tela: !!q.op.tela, vidro: !!q.op.vidro, normal: q.op.normal || null };
-    porLugar.get(k).pecas.push({ p, v0: q.v0, n: q.n, morta: q.op.morta || null, ecos: q.op.halo >= 0 ? [{ geo: halos, v0: q.op.halo, n: 1, morta: { aHalo: [null, null, null, 0] } }] : null });
+    porLugar.get(k).pecas.push({ p, v0: q.v0, n: q.n, morta: q.op.morta || null, ecos: q.op.halo >= 0 ? [{ geo: halos, v0: q.op.halo, n: 1, morta: { aHalo: [0, 0, 0, 0] } }] : null });
   }
   for (const o of obras) o.quebras = null;
   return [...porLugar.values()];
