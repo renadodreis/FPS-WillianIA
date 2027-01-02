@@ -102,6 +102,20 @@ async function stopServer(srv) {
   });
 }
 
+/* A PÁGINA QUE NÃO ABRIU diz onde parou: 1 em cada 100 subidas da bateria esgotava os 90 s (o normal são 7) e só sobrava
+   "Waiting failed". Sem resposta em 4 s, quem está preso é o próprio JavaScript da página. */
+async function ondeParou(page, requestFailures) {
+  const diz = page.evaluate(() => {
+    const rs = performance.getEntriesByType('resource'), m = window.__game && window.__game.MenuGate;
+    return { ha_ms: Math.round(performance.now()), documento: document.readyState, aba: document.visibilityState, io: !!window.io, init: !!window.__MP_init, jogo: !!window.__game, mp: !!window.__MP,
+      fases: m && m.bootFases, tela: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 200), pedidos: rs.length,
+      ultimos: rs.slice(-4).map(r => `${r.name.replace(location.origin, '')} ${Math.round(r.startTime)}-${Math.round(r.responseEnd)}`) };
+  }).catch(e => ({ erro: String(e.message) }));
+  let t; const mudo = new Promise(r => { t = setTimeout(r, 4000, { preso: 'a página não respondeu em 4 s' }); });
+  const r = await Promise.race([diz, mudo]); clearTimeout(t);
+  return ` — onde parou: ${JSON.stringify({ ...r, falharam: requestFailures.slice(0, 5) })}`;
+}
+
 async function bootGame({
   port,
   serverPort,
@@ -300,7 +314,8 @@ async function bootGame({
     waitUntil: 'domcontentloaded',
     timeout: 90000,
   });
-  await page.waitForFunction('!!window.__game && !!window.__MP', { timeout: 90000 });
+  try { await page.waitForFunction('!!window.__game && !!window.__MP', { timeout: 90000 }); }
+  catch (e) { e.message += await ondeParou(page, requestFailures); throw e; }
   tempos.paginaAteJogo = Date.now() - tGoto;
     await page.evaluate((autoStartNaPagina, onlineNaPagina, transitoNaPagina) => {
       const G = window.__game, MP = window.__MP;
