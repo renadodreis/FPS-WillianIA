@@ -983,6 +983,14 @@ servidor e bots ao mesmo tempo.
 - **A física não anda no menu, e o 1º passo do jogo montava o que é fixo** (a ordem do broadphase e os prismas do relevo
   debaixo dos carros parados): `aquecerMundo` (js/fisicaleve.js) faz isso no menu, com resultado igual bit a bit
   (`test/fisica-leve`). Cache nova do cannon-es que só nasce no primeiro passo entra ali.
+- **O primeiro quadro do jogo era código rodando pela primeira vez** (489 funções compiladas nele, de ~60 módulos). Todo
+  módulo do jogo (`game.js`, `js/*.js`) começa por `//# allFunctionsCalledOnLoad` (dica de compilação do V8: compila na
+  carga, não no primeiro uso); módulo novo leva a linha. O que é de fora (cannon-es) se ENSAIA no menu sem mudar nada:
+  o passo num mundo à parte (os contadores de número do cannon-es voltam) e o raio das rodas no mundo do jogo com
+  resultado à parte (`ensaiarPasso`, `ensaiarRodas`, js/fisicaleve.js). Ensaio novo prova que não muda corpo, roda,
+  contador nem sorteio (`test/primeiro-quadro`), e conta por executivo vira conta por andar (`lajesDoPosto`).
+  O teste mede o quadro ANTES de chamar o ensaio na página: chamado antes, ele aquece o código e o quadro sai frio por
+  obra do teste. E o assado da lataria do caminhão é gerador (`assar`, js/eventosdesenho.js): 4 ms por chamada.
 
 ## Mundo mobiliado (lojas, paradas, cabanas, bases, torre, castelo)
 
