@@ -18,7 +18,10 @@
    dos corpos e montava os prismas do relevo debaixo dos carros parados (no
    perfil, 100 ms de física no primeiro quadro, mediana de 8; aquecida no
    menu, 61). Âncoras do cannon-es: a ordenação por inserção e o
-   guarda-prisma do heightfield. Porta 4249.
+   guarda-prisma do heightfield.
+
+   E O VULCÃO, que também vem da rede: o programa e as texturas dele subiam no
+   desenho do primeiro quadro em que ele aparecia. Porta 4249.
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -34,6 +37,8 @@ const ESPIA = `(() => {
     K.shaderSource = function (h, t) { h.__t = t; return src.call(this, h, t); }; K.attachShader = function (p, h) { (p.__h = p.__h || []).push(h.__t || ''); return at.call(this, p, h); };
     K.linkProgram = function (p) { const t = (p.__h || []).join(); R.links.push({ nome: (t.match(/#define SHADER_NAME (\\S+)/) || [])[1] || '', jogo: R.comecou > 0, desenhando, q: R.q, p, pilha: R.comecou > 0 ? (new Error().stack.match(/at \\S+ \\(\\S+\\/(js\\/\\w+|game)\\.js/g) || []).slice(0, 4).join(' ') : '' }); return lk.call(this, p); };
     /* a primeira leitura de cada programa (o three confere o erro dele ali, esperando a placa): dentro do desenho ou fora? */
+    /* a textura que sobe DENTRO do desenho com o jogo na tela: de que imagem */
+    const texNoDesenho = window.__texNoDesenho = []; for (const n of ['texImage2D', 'texSubImage2D']) { const f = K[n]; K[n] = function (...a) { if (desenhando && R.comecou > 0) texNoDesenho.push(a[a.length - 1]); return f.apply(this, a); }; }
     const il = K.getProgramInfoLog; R.leituras = new Map();
     K.getProgramInfoLog = function (p) { if (!R.leituras.has(p)) R.leituras.set(p, { desenho: desenhando, jogo: R.comecou > 0 }); return il.call(this, p); }; }
   let dentro = null;
@@ -73,7 +78,7 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     await p.setViewport({ width: 1280, height: 720 });
     const segurados = []; let segura = true;
     await p.setRequestInterception(true);
-    p.on('request', q => { if (segura && /\/assets\/models\/(Ve(%C3%AD|í)culos\/|Personagens\/alien)/.test(q.url())) { segurados.push(q); presos++; } else q.continue(); });
+    p.on('request', q => { if (segura && /\/assets\/models\/(Ve(%C3%AD|í)culos\/|Personagens\/alien|volcano\.)/.test(q.url())) { segurados.push(q); presos++; } else q.continue(); });
     await p.goto(`http://localhost:${h.port}/?tier=alto`, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction('!!document.getElementById("btnNew") && !!window.__game && !document.getElementById("btnNew").classList.contains("disabled") && !!(window.__fatia.passo || {}).pronto', { timeout: 150000, polling: 100 });
     const c = await p.evaluate(() => { const b = document.getElementById('btnNew').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
@@ -211,6 +216,31 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     t.diagnostic(JSON.stringify(o));
     assert.ok(o.doMenu >= 50, `cenário: só ${o.doMenu} programas ligados no menu`);
     assert.deepEqual(o.noJogo, [], `${o.noJogo.length} programa(s) do menu, prontos quando o jogo começou, lidos pela primeira vez no desenho dele`);
+  });
+
+  /* o vulcão também vem da rede, e entrava na cena no instante em que chegava: com o jogo andando, a primeira vez que ele
+     aparecia na tela o programa dele era ligado no meio do desenho, e as duas texturas de 512 × 512 subiam ali (medido num
+     celular de 844 × 390 com o modelo segurado até o clique). Âncoras: o `linkProgram` e o `texSubImage2D` do WebGL, com a
+     imagem que cada um recebe, e as texturas do modelo desenhado */
+  it('o vulcão que chega no jogo liga o programa e sobe as texturas fora do desenho', async t => {
+    await p.waitForFunction('window.__game.Volcano.modelReady', { timeout: 60000, polling: 250 });
+    const o = await p.evaluate(async () => {
+      const MP = window.__MP, V = window.__game.Volcano, x = V.VOLCANO.x + V.VOLCANO.r * 0.5, z = V.VOLCANO.z, R = window.__fatia;
+      for (let i = 0; i < 20; i++) { MP.player.pos.set(x, MP.groundAt(x, z, 999), z); MP.player.vel.set(0, 0, 0); await new Promise(f => requestAnimationFrame(f)); }
+      const c = MP.camera, T = MP.THREE, fr = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+      const progs = new Set(), imagens = new Set(); let naVista = 0;
+      V.group.traverse(m => { if (!m.isMesh) return; if (fr.intersectsObject(m)) naVista++;
+        for (const x of [].concat(m.material)) { const pp = MP.renderer.properties.get(x); for (const pg of (pp.programs ? pp.programs.values() : [])) progs.add(pg.program);
+          for (const k of Object.keys(x)) if (x[k] && x[k].isTexture && x[k].image) imagens.add(x[k].image); } });
+      const dele = R.links.filter(l => progs.has(l.p));
+      return { naVista, imagens: imagens.size, ligados: dele.length, ligadosNoDesenho: dele.filter(l => l.desenhando).length, noJogo: dele.filter(l => l.jogo).length,
+        texturasNoDesenho: window.__texNoDesenho.filter(im => imagens.has(im)).length };
+    });
+    t.diagnostic(JSON.stringify(o));
+    assert.ok(o.naVista >= 1 && o.imagens >= 1, `cenário: o vulcão não está na vista, ou não tem textura: ${JSON.stringify(o)}`);
+    assert.ok(o.noJogo >= 1, 'cenário: o programa do vulcão não foi ligado com o jogo na tela (o modelo chegou antes do clique?)');
+    assert.equal(o.ligadosNoDesenho, 0, `${o.ligadosNoDesenho} programa(s) do vulcão ligado(s) no meio do desenho`);
+    assert.equal(o.texturasNoDesenho, 0, `${o.texturasNoDesenho} subida(s) de textura do vulcão no meio do desenho`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(erros, []));

@@ -11,7 +11,7 @@ import { montarVulcao, retaNoVulcao, topoDoVulcao, chaoDoVulcao, VULCAO_GLB } fr
 import { soCostas } from './sombra.js';
 
 export function createVolcano(deps) {
-  const { scene, VOLCANO, player, playerDamage, csmMat, platforms = null, heightAt = null } = deps;
+  const { scene, VOLCANO, player, playerDamage, csmMat, platforms = null, heightAt = null, estrear = () => null } = deps;
 
   const group = new THREE.Group();
   group.name = 'volcano';
@@ -68,8 +68,9 @@ export function createVolcano(deps) {
           csmMat(soCostas(o.material));   // o GLB é de dois lados e fechado
         }
       });
-      group.add(root);
-      api.modelReady = true;
+      /* chegou com o jogo andando (rede lenta): o programa e as texturas dele sobem fora do desenho antes de ele entrar
+         na cena (game.js, `estrear`); no menu, quem prepara é a fila, e ele entra na hora */
+      Promise.resolve(estrear(root)).then(() => { group.add(root); api.modelReady = true; });
     }, e => console.warn('[vulcão] modelo não carregou', e));
   }).catch(e => console.warn('[vulcão] modelo não carregou', e));
 
