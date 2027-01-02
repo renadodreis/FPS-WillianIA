@@ -49,6 +49,21 @@ describe('vulto de quem está na beira da pista, no celular', { timeout: 600000 
     }
   });
 
+  /* a marca `beira` de cada um contra a distância do lugar e da ronda dele até a pista: com VULTO.BEIRA em 900, a praça inteira virava vulto */
+  test('só tem vulto quem mora a menos de 9 m do eixo', async () => {
+    const r = await h.play(() => { const E = D.G.Estrada, dist = p => { const q = E.em(p.x, p.z); return q ? q.d : 1e9; };
+      return D.G.Civis.list.map(c => ({ beira: c.L.beira, d: Math.min(dist(c.L), ...(c.L.rota || []).map(dist)) })); });
+    assert.ok(r.some(c => c.beira) && r.some(c => !c.beira && c.d < 60), `cenário: alguém na beira e alguém perto dela (${JSON.stringify(r.map(c => Math.round(Math.min(c.d, 999))))})`);
+    for (const c of r) assert.equal(c.beira, c.d < 9, `a ${c.d.toFixed(1)} m do eixo`);
+  });
+
+  /* o lobby abre por cima do solo sem recarregar a página: o civil sumia e a figura dele ficava na beira da pista */
+  test('na partida online não fica vulto de quem não está lá', async () => {
+    assert.ok((await medir(100, 4.6, 0.5)).desenha, 'cenário: havia vulto');
+    const r = await h.play(() => { const V = D.MP.scene.getObjectByName('vultos'); window.__BR_active = true; window.QA.tick(3); const on = V.visible; window.__BR_active = false; window.QA.tick(3); return on; });
+    assert.equal(r, false);
+  });
+
   test('de perto o vulto não desenha, e longe da pista ninguém vira vulto', async () => {
     const perto = await medir(25, 4.6, 0.5);
     assert.ok(perto.desenha, 'o vulto estava na cena');

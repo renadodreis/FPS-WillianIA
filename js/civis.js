@@ -603,7 +603,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   function update(dt, t) {
     relogio = t; quadro++;
     const liga = ativo();
-    if (liga !== ligado) { ligado = liga; for (const c of civis) { c.enabled = liga; c.group.visible = liga && !c.sumiu; } }
+    if (liga !== ligado) { ligado = liga; if (vultos && !liga) vultos.update([], player.pos, 0); for (const c of civis) { c.enabled = liga; c.group.visible = liga && !c.sumiu; } }
     if (!liga) { susto.length = 0; return; }
     const px = player.pos.x, pz = player.pos.z;
     for (const c of civis) {

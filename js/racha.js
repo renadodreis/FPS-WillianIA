@@ -57,9 +57,9 @@ export function premio(n) {
 /* deps: { Transito, Estrada, Car, player, state, buzinada (js/buzina.js), creditar (Pickups), avisar, banner, pode () (ninguém atrás, nada acontecendo), solo (): foi para a partida online, acabou sem prêmio,
    mostrar (lugar, metros), som { valendo, ganhou } } */
 /* m/s a menos que o jogador, a `g` m à frente dele: devagar de longe (com 9 a menos, de 290 m ele levava 30 s), e já na velocidade dele
-   ao ser alcançado. É o que ele ganha acelerando a PEGA m/s² até faltarem JUNTO m: com 0,35·g só, a 112 km/h o jogador chegava a 42 km/h de diferença e batia na traseira dele */
-const PEGA = 1.5, JUNTO = 12;
-export const deixaSe = g => Math.min(0.35 * g, Math.sqrt(2 * PEGA * Math.max(0, g - JUNTO)));
+   (menos SOBRA) ao ser alcançado. É o que ele ganha acelerando a PEGA m/s² até faltarem JUNTO m: com 0,35·g só, a 112 km/h o jogador chegava a 42 km/h de diferença e batia na traseira dele */
+const PEGA = 1.5, JUNTO = 12, SOBRA = 1.75;   // SOBRA: m/s que seguem a menos, para emparelhar
+export const deixaSe = g => Math.min(0.35 * g, SOBRA + Math.sqrt(2 * PEGA * Math.max(0, g - JUNTO)));
 
 export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada, creditar = () => '', avisar = () => {}, banner = () => {}, pode = () => true, solo = () => true, mostrar = () => {}, som = {} }) {
   const L = E.comprimento, volta = d => d - Math.round(d / L) * L;
