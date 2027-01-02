@@ -1043,7 +1043,8 @@ servidor e bots ao mesmo tempo.
   pelo mesmo `quebra(k, tipo, …)`** (js/favelapecas.js; janela pintada em js/favelafachada.js), gravado no rascunho da
   obra e entregue em `desenho.quebraveis` depois do `fecha`: a malha é uma só e não muda. TV e janela pintada não somem,
   MORREM (`morta`: pele LISO, luz 0, no formato do atributo dela; `ecos`, o halo da janela acesa), e a volta ao menu
-  devolve o atributo byte a byte. Os lugares do morro entram aos poucos no `update` (as paredes numa grade, por índice: marcar a
+  devolve o atributo byte a byte. Os lugares do morro entram aos poucos no `update` (as paredes numa grade, por índice numa CÓPIA da lista, porque a cidade que cai no meio tira
+  paredes da viva: `test/quebraveis-cidade-cai`; marcar a
   parede mudaria a forma dela no V8; depois um lugar por quadro) e ficam num BLOCO no fim da lista, com uma caixa só: reta
   que não a toca pula os 101 (no bar, com a CPU 4× lenta, 13,8 µs por reta contra
   29–47 sem o bloco). **O caco de vidro é a cor que atravessa** (o `aBrilho` 1 do shader dos cacos): a tinta escura da

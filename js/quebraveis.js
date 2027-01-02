@@ -274,14 +274,15 @@ if ( vidroCaco ) diffuseColor.rgb = ${VIDRO_COR.toFixed(3)} * pow( diffuseColor.
      12 ms num quadro com a CPU 4× lenta, e olhando a lista toda, até 3,7 ms por lugar */
   const morro = Structures.favela && Structures.favela.desenho;
   const CEL = 8, PAREDES_POR_QUADRO = 400, POSTAS_POR_QUADRO = 600, FOLGA_M = 1.5;
-  let filaMorro = null, grade = null, selos = null, gx0 = 0, gz0 = 0, gnx = 0, gnz = 0, cursor = 0, selo = 0;   // a grade guarda o ÍNDICE da parede (marcar a parede mudaria a forma dela no V8)
+  let filaMorro = null, lista = null, grade = null, selos = null, gx0 = 0, gz0 = 0, gnx = 0, gnz = 0, cursor = 0, selo = 0;   // a grade guarda o ÍNDICE da parede (marcar a parede mudaria a forma dela no V8)
+  // índice numa CÓPIA da lista: a cidade que cai no meio do registro tira paredes da lista viva, e o índice guardado passava a ser de outra, ou de nenhuma
   const casa = (x, z) => Math.max(0, Math.min(gnx - 1, Math.floor((x - gx0) / CEL))) + gnx * Math.max(0, Math.min(gnz - 1, Math.floor((z - gz0) / CEL)));
   function paredesPerto(q) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const { p } of q.pecas) { x0 = Math.min(x0, p.x - p.w / 2); x1 = Math.max(x1, p.x + p.w / 2); z0 = Math.min(z0, p.z - p.d / 2); z1 = Math.max(z1, p.z + p.d / 2); }
     const out = [], a = casa(x0, z0), b = casa(x1, z1), ia = a % gnx, ib = b % gnx, ja = (a - ia) / gnx, jb = (b - ib) / gnx;
     selo++;
-    for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) for (const k of grade[i + j * gnx]) if (selos[k] !== selo) { selos[k] = selo; out.push(paredes[k]); }
+    for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) for (const k of grade[i + j * gnx]) if (selos[k] !== selo) { selos[k] = selo; out.push(lista[k]); }
     return out;
   }
   function doMorro() {
@@ -291,14 +292,14 @@ if ( vidroCaco ) diffuseColor.rgb = ${VIDRO_COR.toFixed(3)} * pow( diffuseColor.
       let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (const q of filaMorro) for (const { p } of q.pecas) { x0 = Math.min(x0, p.x - p.w / 2); x1 = Math.max(x1, p.x + p.w / 2); z0 = Math.min(z0, p.z - p.d / 2); z1 = Math.max(z1, p.z + p.d / 2); }
       gx0 = x0 - 0.5 - FOLGA_M; gz0 = z0 - 0.5 - FOLGA_M; gnx = Math.max(1, Math.ceil((x1 + 0.5 + FOLGA_M - gx0) / CEL)); gnz = Math.max(1, Math.ceil((z1 + 0.5 + FOLGA_M - gz0) / CEL));
-      grade = Array.from({ length: gnx * gnz }, () => []); selos = new Uint32Array(paredes.length);
+      grade = Array.from({ length: gnx * gnz }, () => []); lista = paredes.slice(); selos = new Uint32Array(lista.length);
       return;
     }
-    if (cursor < paredes.length) {
+    if (cursor < lista.length) {
       const X1 = gx0 + gnx * CEL, Z1 = gz0 + gnz * CEL;
       let pos = 0;
-      for (const fim = Math.min(paredes.length, cursor + PAREDES_POR_QUADRO); cursor < fim && pos < POSTAS_POR_QUADRO; cursor++) {
-        const w = paredes[cursor];
+      for (const fim = Math.min(lista.length, cursor + PAREDES_POR_QUADRO); cursor < fim && pos < POSTAS_POR_QUADRO; cursor++) {
+        const w = lista[cursor];
         if (w.noBullet || w.x1 < gx0 - FOLGA_M || w.x0 > X1 + FOLGA_M || w.z1 < gz0 - FOLGA_M || w.z0 > Z1 + FOLGA_M) continue;
         const a = casa(w.x0 - FOLGA_M, w.z0 - FOLGA_M), b = casa(w.x1 + FOLGA_M, w.z1 + FOLGA_M), ia = a % gnx, ib = b % gnx, ja = (a - ia) / gnx, jb = (b - ib) / gnx;
         for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) { grade[i + j * gnx].push(cursor); pos++; }
@@ -310,7 +311,7 @@ if ( vidroCaco ) diffuseColor.rgb = ${VIDRO_COR.toFixed(3)} * pow( diffuseColor.
       if (L) { lugarDe.set(L, lugares.length - 1); guardar(L.objs); break; }
     }
     if (!filaMorro.length) {
-      filaMorro = []; grade = selos = null; morroPronto = true;
+      filaMorro = []; lista = grade = selos = null; morroPronto = true;
       if (lugares.length > inicioDoMorro) {
         MB = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity };
         for (let i = inicioDoMorro; i < lugares.length; i++) { const L = lugares[i]; MB.x0 = Math.min(MB.x0, L.x0); MB.x1 = Math.max(MB.x1, L.x1); MB.y0 = Math.min(MB.y0, L.y0); MB.y1 = Math.max(MB.y1, L.y1); MB.z0 = Math.min(MB.z0, L.z0); MB.z1 = Math.max(MB.z1, L.z1); }
