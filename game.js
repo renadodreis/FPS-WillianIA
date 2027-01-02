@@ -136,6 +136,7 @@ import { loadBindings, describeCode } from './js/keybinds.js';
 import { criarGuardasDaTorre } from './js/guardasdatorre.js';
 import { criarAtropelar } from './js/atropelar.js';
 import { criarPosto } from './js/posto.js';
+import { criarFrentista } from './js/frentista.js';
 import { criarQuebraveis } from './js/quebraveis.js';
 import { criarOficina } from './js/oficina.js';
 import { criarLanchonete, SEM_LANCHE } from './js/lanchonete.js';
@@ -2784,7 +2785,7 @@ const VistaVeiculo = criarVistaVeiculo({ THREE, camera, XR, carro: () => Car, he
   fontes: () => { const s = renderer.xr.getSession && renderer.xr.getSession(); return s ? s.inputSources : null; },
   ocupados: () => (window.__BR_active || !Transito ? window.__BR_takenCars : Transito.ocupados),
   armazem: (() => { try { return window.localStorage; } catch { return null; } })() });
-let quadrosDeJogo = 0, Lampadas = null, Transito = null, Racha = null, Guincho = null, Manobras = null, Barro = null, Confronto = null;   // Transito: os carros da estrada (só solo), no fim do init
+let quadrosDeJogo = 0, Lampadas = null, Transito = null, Racha = null, Guincho = null, Manobras = null, Barro = null, Confronto = null, Frentista = null;   // Transito: os carros da estrada (só solo), no fim do init
 function prepararVeiculos() { const g = VistaVeiculo.preparar(XR.presenting || vrAVista); if (g) prewarm.schedule(g); }
 /* o caminhão do comboio sai do GLB da frota, que chega depois do boot. Com o jogo
    andando o programa dele compila em segundo plano: o comboio só vem minutos depois */
@@ -5558,6 +5559,7 @@ function tick(forceDt) {
   if (Frete) Frete.update(dt);
   if (Carona) Carona.update(dt);
   if (Camas) Camas.update(dt);
+  if (Frentista) Frentista.update(dt);   // antes dos civis: o caminho dele é deles
   Civis.update(dt, t); Procurado.update(dt, { morto: player.dead }); Patrulha.update(dt, t); Confronto.update(dt, t); pintarProcurado();   // fora do solo eles só se apagam
   if (!window.__BR_active) { Morro.update(dt, t); Enemies.update(dt, t); } // BR: sem inimigos comuns
   if (!window.__BR_active) GuardasDaTorre.update(dt);   // a torre caiu: os guardas dela somem com ela
@@ -6089,6 +6091,7 @@ function resetarPartida() {
   GuardasDaTorre.recomecar();
   Atropelar.recomecar(); Racha.recomecar(); Manobras.recomecar(); Barro.recomecar(); Transito.recomecar(); Guincho.recomecar(); Confronto.recomecar();
   if (Posto) Posto.recomecar();
+  if (Frentista) Frentista.recomecar();
   if (Quebra) Quebra.recomecar();
   if (Oficina) Oficina.recomecar();
   if (Lanchonete) Lanchonete.recomecar();
@@ -6540,7 +6543,7 @@ Rockets.aoPassar = Quebra.segmento;   // o foguete passa pelo vidro e o leva jun
 noSeed(() => {
   Posto = criarPosto({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242,
     Veiculos, Car, state, Pickups, getGrenades: () => Grenades, avisar: (msg, ms) => centerMsg(msg, ms), calar: calarBanner, solo: () => !window.__BR_active && !window.__MP_active, vetor: () => new THREE.Vector3(),
-    malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup() });
+    malha: () => scene.getObjectByName('estruturas'), FX, som: () => SFX.pickup(), frentista: () => Frentista });
   Pecas = criarPecas({ pontos: () => score, cobrar: p => addScore(-p, false), buzinando: () => Buzina.tocando, avisar: (msg, ms, regra) => centerMsg(msg, ms, regra), som: () => SFX.pickup() });
   Oficina = criarOficina({ Pecas, pontos: () => score, lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'oficina'), Veiculos, Car, state, quemProcura: () => Procurado, avisar: (msg, ms) => centerMsg(msg, ms), calar: calarBanner, banner: avisar,
     solo: () => !window.__BR_active && !window.__MP_active, FX, som: () => SFX.pickup(), vetor: () => new THREE.Vector3() });
@@ -6660,6 +6663,11 @@ Confronto = criarConfronto({ Enemies, Civis, Transito, Car, Veiculos, player, st
   diretor: diretorDe(player), SFX, FX, ativo: soloSemSala, semente: Date.now() >>> 0,
   mira: () => { miraOrigem(_cfO); miraDirecao(_cfD); return _cfMira; }, armado: () => !!gun && !gun.melee && !state.cinematic && (XR.presenting || adsT > 0.6) });
 Veiculos.aoBala = Confronto.bala;
+/* O FRENTISTA (js/frentista.js): o civil de uniforme das bombas. Atende quem para ao volante e o trânsito que abastece; só no solo */
+Frentista = criarFrentista({ lugar: paradasDe(Estrada, heightAt).lugares.find(l => l.tipo === 'posto'), Civis, Car, state, player, Posto: () => Posto, Transito: () => Transito,
+  serve: () => !!Posto && !Posto.bombas.some(b => b.estourou) && !(Eventos && Eventos.atual && Eventos.atual.tipo === 'invasao' && Eventos.atual.lugar.tipo === 'posto'),
+  avisar: (msg, ms) => centerMsg(msg, ms), ativo: soloSemSala, som: () => SFX.pickup(),
+  mira: () => { miraOrigem(_cfO); miraDirecao(_cfD); return _cfMira; }, armado: () => !!gun && !gun.melee && !state.cinematic && (XR.presenting || adsT > 0.6) });
 /* o selo do procurado (index.html #procurado): só escreve no DOM quando muda */
 let _seloAssin = -1;
 function pintarProcurado() {
@@ -6733,7 +6741,7 @@ window.addEventListener('error', e => __errors.push(String(e.message)));
 window.__game = {
   Tela, BarraChefe, Estrada, VoltaDaPista, Eventos, EventosVista, Morro, Chefe, state, player, Car, Heli, Veiculos, Enemies, arsenal, Boss, Alien, Bosses, criarGolem: () => criarGolem({ THREE, scene, heightAt, csmMat }), Grenades, Rockets, Pickups, Structures, Grass, LoteCena, VistaVeiculo, Volcano, Skeletons,
   inventory, keys, mouse, camera, Env, Missions, Interact, Animals, Night, MFlags, extraTargets, get Carona() { return Carona; }, Buzina, buzinada, Transito, Racha, Manobras, Barro, Estrago, get Loja() { return Loja; }, get Pecas() { return Pecas; }, Guincho, Lampadas, Civis, Patrulha, Procurado, Confronto, get Oficina() { return Oficina; }, get Lanchonete() { return Lanchonete; }, get Luneta() { return Luneta; }, get Frete() { return Frete; }, get Camas() { return Camas; },
-  GuardasDaTorre, Posto, get Quebra() { return Quebra; },
+  GuardasDaTorre, Posto, get Quebra() { return Quebra; }, get Frentista() { return Frentista; },
   /* QA: as árvores (posição, giro, escala, modelo) e as malhas que as desenham
      de perto — a âncora de test/malha-desenhada/arvores-colisor.js é o que se VÊ */
   treeSpots, get treeVariantMeshes() { return treeVariantMeshes; },

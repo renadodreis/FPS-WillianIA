@@ -31,18 +31,20 @@ function naParede(P, p) {
 describe('Civis: onde estão', () => {
   it('24 a 30 pelo mapa: cidade, praça, paradas da estrada, ponto de ônibus e morro; homens e mulheres de roupa variada', async () => {
     const P = await naCidade(M);
-    const n = P.lista.length, onde = new Set(P.lista.map(c => c.onde));
-    assert.ok(n >= 24 && n <= 30, `${n} civis`);
+    /* os do sorteio são 24 a 30; o frentista do posto (js/frentista.js) vem fixo DEPOIS deles, fora do sorteio */
+    const fr = P.lista[P.lista.length - 1]; assert.equal(fr.atende, 'bomba', 'o último da lista é o frentista');
+    const sorteio = P.lista.slice(0, -1), n = sorteio.length, onde = new Set(sorteio.map(c => c.onde));
+    assert.ok(n >= 24 && n <= 30, `${n} civis do sorteio`);
     for (const k of ['cidade', 'posto', 'lanchonete', 'onibus', 'morro']) assert.ok(onde.has(k), `ninguém em ${k}`);
-    const mulheres = P.lista.filter(c => c.mulher).length;
+    const mulheres = sorteio.filter(c => c.mulher).length;
     assert.ok(mulheres >= n / 3 && mulheres <= 2 * n / 3, `${mulheres} mulheres de ${n}`);
-    assert.ok(new Set(P.lista.map(c => c.tinta)).size >= 8, 'camisas de menos');
-    assert.ok(new Set(P.lista.map(c => c.classe)).size >= 8, 'roupas de menos');
-    const peles = P.lista.map(c => c.pele).sort((a, b) => a - b);
+    assert.ok(new Set(sorteio.map(c => c.tinta)).size >= 8, 'camisas de menos');
+    assert.ok(new Set(sorteio.map(c => c.classe)).size >= 8, 'roupas de menos');
+    const peles = sorteio.map(c => c.pele).sort((a, b) => a - b);
     assert.ok(peles[0] < 0.25 && peles[n - 1] > 0.75, `peles de ${peles[0].toFixed(2)} a ${peles[n - 1].toFixed(2)}`);
-    assert.ok(P.lista.filter(c => c.papel === 'senta').length >= 5, 'sentados de menos');
-    assert.ok(P.lista.filter(c => c.papel === 'conversa').length >= 4, 'conversas de menos');
-    assert.ok(P.lista.filter(c => c.papel === 'anda').length >= 6, 'quem anda de menos');
+    assert.ok(sorteio.filter(c => c.papel === 'senta').length >= 5, 'sentados de menos');
+    assert.ok(sorteio.filter(c => c.papel === 'conversa').length >= 4, 'conversas de menos');
+    assert.ok(sorteio.filter(c => c.papel === 'anda').length >= 6, 'quem anda de menos');
   });
 
   it('ninguém nasce no asfalto nem dentro de parede, e toda rota de quem anda fica fora do asfalto', async () => {

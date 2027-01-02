@@ -64,7 +64,7 @@ describe('Civis e procurado no jogo solo', { skip: !CHROME && 'Chrome não encon
     const r = await h.play(() => {
       const c = K.alvo(); if (!c) return { semAlvo: true };
       let vermelha = 0; K.ate(1, null, () => { K.olha(c.group.position); if (K.vermelha()) vermelha++; });
-      return { civis: K.C.list.length, vermelha, vivo: c.alive };
+      return { civis: K.C.list.filter(o => o.L.atende !== 'bomba').length, vermelha, vivo: c.alive };   // o frentista (js/frentista.js) vem fixo, fora do sorteio
     });
     assert.ok(!r.semAlvo, 'nenhum civil da conversa à vista a 10 m');
     assert.ok(r.civis >= 24 && r.civis <= 30, `${r.civis} civis`);

@@ -10,6 +10,8 @@
    - ABASTECER AO VOLANTE, no solo e na partida online: é só parar ao lado da
      bomba. Em TANQUE.ENCHE_S (js/veiculo-vida.js) o carro sai inteiro e com o
      motor mais forte por um minuto. Online quem devolve a vida é o servidor.
+   - O FRENTISTA (js/frentista.js, só no solo): quem para ao volante o chama (`frentista().chamar`); com o bico na mão dele
+     (ou completando, se chegou depois) o motor forte dura o dobro, e a fala de cheio é dele. Sem ele, tudo como sempre foi.
    - O LAVA-RÁPIDO molha quem passa por dentro dele de carro, e tira o barro (js/barro.js).
    - A BOMBA EXPLODE UMA VEZ: explosão de granada ou foguete perto dela tira
      a vida dela; em zero, ela estoura (`Grenades.explode(p, 'POSTO')`, a curva
@@ -61,7 +63,7 @@ export { danoNaBomba };
    malha () (a malha 'estruturas', onde a bomba está desenhada), FX, agora () em segundos } */
 export function criarPosto(deps) {
   const { lugar, worldSeed, Veiculos, Car, state, Pickups, getGrenades = () => null, avisar = () => {}, calar = () => {}, solo = () => true, vetor = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }) } = deps;
-  const { malha = () => null, FX = null, agora = () => performance.now() / 1000 } = deps;
+  const { malha = () => null, FX = null, agora = () => performance.now() / 1000, frentista = () => null } = deps;
   /* online: a sala está no ar e a rede dos veículos sabe levar a bomba ao servidor (br-game.js) */
   const rede = () => (!solo() && Veiculos && Veiculos.rede && Veiculos.rede.bombaBala ? Veiculos.rede : null);
   const bombas = (lugar && lugar.bombas ? lugar.bombas : []).map(b => ({ x: b.x, y: lugar.y, z: b.z, vida: POSTO.VIDA_BOMBA, estourou: false, fumacaAte: 0, proxima: 0, cores: null }));
@@ -186,13 +188,14 @@ export function criarPosto(deps) {
      ONLINE "Tanque cheio" (e a força do motor) só vem com o SIM do servidor (`responder`): recusado, a tela dizia que
      encheu e a vida não voltava (medido: a rede voltando de uma queda manda o pedido antes da pose). `espera`: pede
      de novo em ESPERA_S; `semResposta`: conta de novo; o resto diz por que não encheu, uma vez por parada */
-  const ENCHENDO = 'Abastecendo… fique parado', SEM_RESPOSTA = 'Sem resposta do servidor: fique parado', ESPERA_S = 0.5;
+  const ENCHENDO = 'Abastecendo… fique parado', VEM = 'Abastecendo · o frentista vem', SEM_RESPOSTA = 'Sem resposta do servidor: fique parado', ESPERA_S = 0.5;
   const ESTOURADA = 'Bomba estourada: não abastece';
   let cheio = 0, vidaAntes = 0, noBico = null, pedido = 0, pedidos = 0, disseEstourada = false;
   const ancora = { x: 0, z: 0 };
   function encheu(v) {
-    v.turbo = TANQUE.DURA_S;
-    avisar('Tanque cheio: motor mais forte por 1 min', 2200);
+    const f = solo() && frentista(), dele = !!f && f.encheu(v);
+    v.turbo = TANQUE.DURA_S * (dele ? 2 : 1);
+    avisar(dele ? 'Frentista: tanque cheio · motor forte por 2 min' : 'Tanque cheio: motor mais forte por 1 min', 2200);
     if (deps.som) deps.som();
   }
   function resposta(n, v, r) {
@@ -209,7 +212,7 @@ export function criarPosto(deps) {
     const v = state.driving && !state.paused ? Car.atual : null, it = v && Veiculos.itens.find(i => i.ref === v);
     const parado = it && it.inteiro && Car.speedKmh() < TANQUE.PARADO_MS * 3.6, b = parado && bombaAoLado(bombas, v.group.position, it.tipo);
     if (!b) {
-      if (noBico && cheio >= 0) { calar(ENCHENDO); calar(SEM_RESPOSTA); }   // saiu antes: "fique parado" não fica na tela
+      if (noBico && cheio >= 0) { calar(ENCHENDO); calar(VEM); calar(SEM_RESPOSTA); }   // saiu antes: "fique parado" não fica na tela
       noBico = null; cheio = 0; pedido = 0;
       // parado na estourada (ou ela estourou com ele ali): a tela diz por que não enche, uma vez por parada
       const morta = parado && bombaAoLado(bombas, v.group.position, it.tipo, true);
@@ -221,7 +224,8 @@ export function criarPosto(deps) {
     if (noBico !== v) {
       if (it.vida >= it.vidaMax && (v.turbo || 0) > TANQUE.DURA_S / 2) return;
       noBico = v; cheio = 0; pedido = 0; vidaAntes = it.vida; ancora.x = v.group.position.x; ancora.z = v.group.position.z;
-      avisar(ENCHENDO, TANQUE.ENCHE_S * 1000);
+      const f = solo() && frentista();
+      avisar(f && f.chamar(v, b) ? VEM : ENCHENDO, TANQUE.ENCHE_S * 1000);
     }
     if (cheio < 0) return;                       // já encheu nesta parada
     const p = v.group.position;
@@ -263,5 +267,5 @@ export function criarPosto(deps) {
     for (const b of bombas) { if (b.estourou) pintar(b, false); b.vida = POSTO.VIDA_BOMBA; b.estourou = false; b.fumacaAte = 0; }
     porItens = true; alvo = null;
   }
-  return { bombas, servico, explosao, bala, aplicarEstouro, aplicarLista, noLava, update, recomecar };
+  return { bombas, servico, explosao, bala, aplicarEstouro, aplicarLista, noLava, update, recomecar, get noBico() { return noBico; } };
 }

@@ -40,6 +40,7 @@ import { pularEscondido } from './matrizes.js';
 import { criarRotas } from './rota.js';
 import { sorteador, anguloCurto } from './mente.js';
 import { criarVultos, VULTO } from './vultos.js';
+import { FRENTISTA } from './frentista.js';
 
 export const CIVIS = Object.freeze({
   OUVE_M: 40,                    // tiro e explosão a esta distância assustam
@@ -230,6 +231,15 @@ export function lugaresDosCivis({ lugares = [], morro = null, groundAt, heightAt
     c.anda = idoso ? CIVIS.IDOSO : sorte(...CIVIS.ANDA);
     c.corre = idoso ? 2.2 : sorte(...CIVIS.CORRE);
   });
+  /* O FRENTISTA (js/frentista.js): o último da lista, de uniforme fixo. Não tira nada do sorteio dos outros, e quem já
+     estava continua com o mesmo lugar, a mesma roupa e o mesmo índice */
+  const posto = lugares.find(l => l.tipo === 'posto');
+  if (posto) {
+    const [gc, gs] = GIRO[posto.frente], [lx, lz] = FRENTISTA.CASA, K = CIVIL;
+    const f = { papel: 'fica', perfil: 'frentista', giro: anguloCurto(FRENTISTA.GIRO + Math.atan2(gs, gc)), par: -1, rota: null, banco: null, onde: 'posto', atende: 'bomba', frete: false,
+      ...ponto(posto.x + lx * gc + lz * gs, posto.z - lx * gs + lz * gc, posto.y + 1) };
+    if (bom(f, 'posto')) out.push(Object.assign(f, { classe: K.CALCA | K.CURTO | K.BONE | K.UNIFORME, mulher: false, tinta: FRENTISTA.TINTA, pele: 0.55, cabelo: 0.12, escala: 0.9, anda: 1.3, corre: 3.9 }));
+  }
   return { civis: out, recusas };
 }
 
@@ -362,7 +372,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   function morrer(c, dir, causa) {
     c.alive = false; c.estado = 'MORTO'; c.mortoEm = relogio; c.sumiu = false;
     const P = c.corpo.pose; P.senta = P.agacha = P.fala = P.mira = 0; c.sentado = 0;
-    c.corpo.classe &= ~CIVIL.BENGALA;                       // a bengala cai junto, e o osso dela vira braço
+    c.corpo.classe &= ~(CIVIL.BENGALA | CIVIL.BICO | CIVIL.RODO);   // a bengala (e o bico) cai junto, e o osso dela vira braço
     c.corpo.morrer(dir ? dir.x : 0, dir ? dir.z : 1);
     c.volta = relogio + sorte(...CIVIS.VOLTA_S);
     alarmar(c.group.position.x, c.group.position.z, CIVIS.ALARME_M, c);
@@ -493,8 +503,17 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   const casa = c => (c.L.rota ? c.L.rota[c.i] : c.L);
 
   /* ================= A ROTINA ================= */
+  /* o caminho que outro módulo traçou (o frentista, js/frentista.js): ponto a ponto, e no fim vira para `olha`.
+     `para`: o trecho fechou (um carro), espera ali */
+  function seguir(c, dt) {
+    const R = c.rumo;
+    if (R.i < R.n && !R.para) { if (andarAte(c, R.via[R.i], R.vel, dt, R.i === R.n - 1 ? 0.15 : 0.25)) R.i++; }   // freia em cada quina: quem passa rente a um carro não faz a curva aberta
+    else parar(c, dt, R.i < R.n ? null : R.olha);
+    c.corpo.pose.cabeca *= 0.9;
+  }
   function rotina(c, dt, t) {
     const L = c.L, P = c.corpo.pose;
+    if (c.rumo) { seguir(c, dt); return; }
     if (L.papel === 'anda') {
       const alvo = L.rota[c.i];
       if (t < c.para) { parar(c, dt, null); P.cabeca = Math.sin(t * 0.7 + c.id) * 0.7; return; }
@@ -577,6 +596,11 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     P.senta = c.sentado * c.sentado * (3 - 2 * c.sentado);
     P.fala += ((c.estado === 'ROTINA' ? c.fala : c.estado === 'XINGA' ? 1 : 0) - P.fala) * Math.min(1, dt * 3);
     P.rende += ((c.estado === 'RENDE' ? 1 : 0) - P.rende) * Math.min(1, dt * 5);
+    if (c.rumo !== undefined) {   // o frentista: o bico e o rodo na mão só no gesto, e a peça vem junto
+      const g = c.estado === 'ROTINA' && c.rumo && c.rumo.i >= c.rumo.n ? c.rumo.gesto : '';
+      P.bico += ((g === 'bico' ? 1 : 0) - P.bico) * Math.min(1, dt * 5); P.rodo += ((g === 'rodo' ? 1 : 0) - P.rodo) * Math.min(1, dt * 5);
+      c.corpo.classe = c.L.classe | (P.bico > 0.35 ? CIVIL.BICO : 0) | (P.rodo > 0.35 ? CIVIL.RODO : 0);
+    }
     P.acena += (((c.estado === 'ACENA' && c.sentado <= 0) || (c.estado === 'FICA' && t < c.ate) || (c.estado === 'XINGA' && Math.sin(t * 3.1 + c.id) > 0.35) ? 1 : 0) - P.acena) * Math.min(1, dt * 5);
   }
 
@@ -597,7 +621,8 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     c.group.position.set(p.x, p.y, p.z); c.group.rotation.y = L.giro; c.group.visible = ligado; c.sumiu = false;
     Object.assign(c.passo, novoPasso());
     c.corpo.classe = L.classe; c.corpo.viver();
-    const P = c.corpo.pose; P.mira = P.agacha = P.fala = P.rende = 0; P.senta = c.sentado; P.cabeca = 0; c.vai = false;
+    const P = c.corpo.pose; P.mira = P.agacha = P.fala = P.rende = P.bico = P.rodo = 0; P.senta = c.sentado; P.cabeca = 0; c.vai = false;
+    if (L.atende === 'bomba') c.rumo = null;          // quem segue caminho de fora (js/frentista.js) renasce sem ele
     if (L.banco) { P.assento = (L.banco.topo - L.y) / L.escala + 0.1; P.recua = L.banco.recua / L.escala; }
   }
 
@@ -628,5 +653,5 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     susto.length = 0;
   }
 
-  return { list: civis, acenar, embarcar, viajar, largar, update, recomecar, explodiu, descer, alarmar, estado: () => civis.map(c => c.estado) };
+  return { list: civis, acenar, embarcar, viajar, largar, update, recomecar, explodiu, descer, alarmar, assustar: (c, x, z) => assustar(c, x, z, false), estado: () => civis.map(c => c.estado) };
 }
