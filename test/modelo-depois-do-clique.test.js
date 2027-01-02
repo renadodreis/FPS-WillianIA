@@ -93,7 +93,7 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
   it('a fatia do carro e a do caminhão nunca caem no mesmo quadro', t => {
     const caminhao = r.fatias.filter(f => f.jogo && f.quem === 'caminhao'), carro = new Set(r.fatias.filter(f => f.jogo && f.quem === 'veiculo').map(f => f.q));
     t.diagnostic(JSON.stringify({ caminhao: caminhao.map(f => f.q - r.comecou), carro: [...carro].map(q => q - r.comecou) }));
-    assert.equal(caminhao.length, 1, 'cenário: o caminhão não foi assado no jogo');
+    assert.ok(caminhao.length >= 1, 'cenário: o caminhão não foi assado no jogo');   // em fatias (js/eventosdesenho.js): nenhuma no quadro do carro
     const juntos = caminhao.filter(f => carro.has(f.q));
     assert.equal(juntos.length, 0, `no quadro ${juntos.map(f => f.q - r.comecou)} do jogo saíram a fatia do carro e a do caminhão`);
   });
@@ -106,11 +106,13 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     const paletas = await p.evaluate(() => { const v = window.__game.Car.vehicles.find(q => q.cfg.name === 'CAMINHÃO MILITAR' && q.modelStatus === 'ready'), s = new Set(), malhas = [0, 0];
       for (const [i, raiz] of [v.bodyRoot, v.visualWheels[0]].entries()) raiz.traverse(o => { if (o.isMesh && o.material.map && o.material.map.image) { s.add(o.material.map.image); malhas[i]++; } });
       return { imagens: s.size, malhas }; });
+    /* o assado sai em fatias (js/eventosdesenho.js): a conta é a do assado inteiro, a soma delas */
+    const leituras = caminhao.reduce((a, f) => a + (f.leituras || 0), 0);
     t.diagnostic(JSON.stringify({ leituras: caminhao.map(f => f.leituras || 0), ...paletas }));
-    assert.equal(caminhao.length, 1, 'cenário: o caminhão não foi assado uma vez');
+    assert.ok(caminhao.length >= 1, 'cenário: o caminhão não foi assado');
     assert.ok(paletas.malhas[0] > paletas.imagens, `cenário: ${paletas.malhas[0]} malhas com textura na lataria, ${paletas.imagens} texturas`);
-    assert.ok(caminhao[0].leituras >= 1, 'cenário: a fatia do caminhão não leu paleta nenhuma (lida por outro caminho, esta conta não vê)');
-    assert.ok(caminhao[0].leituras <= paletas.imagens, `${caminhao[0].leituras} leituras de textura para ${paletas.imagens} paleta(s)`);
+    assert.ok(leituras >= 1, 'cenário: as fatias do caminhão não leram paleta nenhuma (lida por outro caminho, esta conta não vê)');
+    assert.ok(leituras <= paletas.imagens, `${leituras} leituras de textura para ${paletas.imagens} paleta(s)`);
   });
 
   /* a física não anda no menu, e o primeiro passo do jogo era o primeiro a consultar o broadphase: ordenava os

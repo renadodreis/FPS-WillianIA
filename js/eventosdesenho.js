@@ -205,6 +205,7 @@ function voar(p, M) {
 }
 
 /* ---------------- o caminhão do jogo (js/car.js já o pintou de guerra) ---------------- */
+const FATIA_MS = 4;
 const _c = new THREE.Color();
 /* A paleta é lida UMA vez por textura (`lidas`, de um assado), e cada texel convertido para luz linear uma vez: o caminhão
    tem várias malhas com a mesma paleta, e cada uma desenhava a textura numa tela, a lia inteira (`getImageData`) e
@@ -227,33 +228,41 @@ function lerPaleta(tex, lidas) {
   lidas.set(im, le);
   return le;
 }
-/* junta as malhas de `raiz` no espaço dela, com a cor da paleta no vértice */
-function assar(raiz, lidas = new Map()) {
-  raiz.updateWorldMatrix(true, true);
-  const inv = raiz.matrixWorld.clone().invert(), partes = [];
-  raiz.traverse(o => {
-    if (!o.isMesh || !o.geometry.attributes.normal) return;
-    const g = o.geometry, m = o.material, n = g.attributes.position.count, uv = g.attributes.uv;
-    const vidro = m.name === 'PaletteMaterial002';           // com alguém ao volante o vidro do modelo se esconde: aqui ele fica
-    if (!vidro && (!o.visible || m.transparent || m.isMeshBasicMaterial)) return;
-    const le = lerPaleta(m.map, lidas);
-    const out = new THREE.BufferGeometry(), ler = (a, k) => { const v = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) v[i * k + c] = a.getComponent(i, c); return new THREE.BufferAttribute(v, k); };
-    out.setAttribute('position', ler(g.attributes.position, 3)); out.setAttribute('normal', ler(g.attributes.normal, 3));
-    const cor = new Float32Array(n * 3), sup = new Float32Array(n * 2), bri = new Float32Array(n * 3), acesa = (m.emissive ? m.emissive.r : 0) * 0.8;   // farol
-    const s0 = vidro ? 0.28 : Math.max(0.6, m.roughness), s1 = vidro ? 0.4 : Math.min(0.3, m.metalness);
-    bri.fill(acesa);
-    for (let i = 0; i < n; i++) {
-      const c = (le && uv ? le(uv.getX(i), uv.getY(i)) : _c.setRGB(1, 1, 1)).multiply(m.color);
-      cor[i * 3] = c.r; cor[i * 3 + 1] = c.g; cor[i * 3 + 2] = c.b; sup[i * 2] = s0; sup[i * 2 + 1] = s1;
-    }
-    out.setAttribute('color', new THREE.BufferAttribute(cor, 3)); out.setAttribute('aSup', new THREE.BufferAttribute(sup, 2)); out.setAttribute('aBrilho', new THREE.BufferAttribute(bri, 3));
-    const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
-    out.setIndex(idx);
-    partes.push(out.applyMatrix4(o.matrixWorld.clone().premultiply(inv)));
-  });
+/* junta as malhas de `raiz` no espaço dela, com a cor da paleta no vértice. Uma malha por passo do gerador: de uma vez eram
+   50 ms num quadro de um celular lento (a lataria inteira do caminhão). A pose de cada malha é lida no passo dela, junto com a
+   da raiz (o caminhão pode andar entre um passo e outro) */
+function* assar(raiz, lidas = new Map()) {
+  const malhas = [];
+  raiz.traverse(o => { if (o.isMesh && o.geometry.attributes.normal) malhas.push(o); });
+  const partes = [];
+  for (const o of malhas) {
+    const out = assarMalha(raiz, o, lidas);
+    if (out) partes.push(out);
+    yield;
+  }
   const g = partes.length ? mergeGeometries(partes) : null;
   for (const p of partes) p.dispose();
   return g;
+}
+function assarMalha(raiz, o, lidas) {
+  raiz.updateWorldMatrix(true, true);
+  const g = o.geometry, m = o.material, n = g.attributes.position.count, uv = g.attributes.uv;
+  const vidro = m.name === 'PaletteMaterial002';           // com alguém ao volante o vidro do modelo se esconde: aqui ele fica
+  if (!vidro && (!o.visible || m.transparent || m.isMeshBasicMaterial)) return null;
+  const le = lerPaleta(m.map, lidas);
+  const out = new THREE.BufferGeometry(), ler = (a, k) => { const v = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let c = 0; c < k; c++) v[i * k + c] = a.getComponent(i, c); return new THREE.BufferAttribute(v, k); };
+  out.setAttribute('position', ler(g.attributes.position, 3)); out.setAttribute('normal', ler(g.attributes.normal, 3));
+  const cor = new Float32Array(n * 3), sup = new Float32Array(n * 2), bri = new Float32Array(n * 3), acesa = (m.emissive ? m.emissive.r : 0) * 0.8;   // farol
+  const s0 = vidro ? 0.28 : Math.max(0.6, m.roughness), s1 = vidro ? 0.4 : Math.min(0.3, m.metalness);
+  bri.fill(acesa);
+  for (let i = 0; i < n; i++) {
+    const c = (le && uv ? le(uv.getX(i), uv.getY(i)) : _c.setRGB(1, 1, 1)).multiply(m.color);
+    cor[i * 3] = c.r; cor[i * 3 + 1] = c.g; cor[i * 3 + 2] = c.b; sup[i * 2] = s0; sup[i * 2 + 1] = s1;
+  }
+  out.setAttribute('color', new THREE.BufferAttribute(cor, 3)); out.setAttribute('aSup', new THREE.BufferAttribute(sup, 2)); out.setAttribute('aBrilho', new THREE.BufferAttribute(bri, 3));
+  const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
+  out.setIndex(idx);
+  return out.applyMatrix4(o.matrixWorld.clone().premultiply(raiz.matrixWorld.clone().invert()));
 }
 
 /* ---------------- fumaça ---------------- */
@@ -351,10 +360,22 @@ export function criarDesenhoDosEventos({ scene, csmMat, cena, vista, modelo = ()
   /* os caminhões chegam quando o GLB chega; até lá o evento não os mostra */
   const N = cena.carros.length;
   let lataria = null, rodas = null, centros = [], lampadas = [];
+  /* O ASSADO EM FATIAS: cada chamada anda até `FATIA_MS` no assado e só a que o termina monta a malha (e devolve true). Quem
+     chama é o laço: no menu todo quadro, no jogo um em cada 12 (game.js, `prepararEventos`) */
+  let assando = null;
   function prepararCaminhao() {
     const v = modelo();
     if (lataria || !v || !v.bodyRoot || !v.visualWheels || v.visualWheels.length < 4) return !!lataria;
-    const lidas = new Map(), g = assar(v.bodyRoot, lidas), r = assar(v.visualWheels[0], lidas);
+    if (!assando || assando.raiz !== v.bodyRoot) {   // o modelo trocou no meio: recomeça
+      const lidas = new Map();
+      assando = { raiz: v.bodyRoot, it: (function* () { const g = yield* assar(v.bodyRoot, lidas), r = yield* assar(v.visualWheels[0], lidas); return { g, r }; })() };
+    }
+    const ate = performance.now() + FATIA_MS;
+    let passo;
+    do passo = assando.it.next(); while (!passo.done && performance.now() < ate);
+    if (!passo.done) return false;
+    assando = null;
+    const { g, r } = passo.value;
     if (!g || !r) return false;
     g.applyMatrix4(v.bodyRoot.matrix);
     centros = v.visualWheels.map((w, i) => ({ x: w.position.x, y: v.cfg.wheelsVis[i][1] + (v.cfg.comDrop || 0), z: w.position.z }));
