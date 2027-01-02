@@ -20,7 +20,7 @@ export const RACHA = Object.freeze({
   /* o nível sobe a cada vitória do jogador e desce a cada derrota, de 0 a NIVEIS */
   NIVEIS: 4, RITMO: 0.91, RITMO_N: 0.02,          // da máxima do carro do jogador; mais isto por nível
   ESPERA_M: 25, ESPERA: 0.1, SOLTA: 0.75, ATRAS_M: 20, CORRE: 0.07, SUMIU_M: 60,   // muito à frente ele tira o pé, também na curva, e não some da vista; atrás, aperta
-  CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: 4,   // m/s² de lado; mais isto por nível, ou para alcançar (com 2, na serra ele ficava 25 s a 50 m atrás)
+  CURVA: { sport: 4.6, normal: 4, truck: 3 }, CURVA_N: 0.4, PRESSA: { sport: 4, normal: 2, truck: 2 },   // m/s² de lado; mais isto por nível, ou para alcançar (o esportivo com 2, na serra, ficava 25 s a 50 m atrás; os outros não foram medidos com mais)
   FREIA: 6, ATE: 99, FOLGA: 3,                    // m/s²; m que ele olha à frente; m entre os dois lado a lado
   PERTO_M: 45, CARRO_M: 6, LARGO_M: 2.4, NA_FRENTE_M: 14, CEDE: 9,   // m atrás em que já escolhe o lado; m entre os meios em que estão lado a lado, e em que não se tocam; m de vantagem para voltar à frente do outro; m/s a menos para entrar atrás
   VE_S: 5, VEM_MS: 13,                            // s livres que a contramão pede, e a velocidade que ele supõe em quem vem nela: a 94 km/h os 110 m de antes eram menos de 3 s, e ele batia de frente
@@ -113,7 +113,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
     if (D) {
       const folga = ele < eu - R.ESPERA_M, ritmo = R.RITMO + R.RITMO_N * nivel + (ele > eu + R.ATRAS_M ? R.CORRE : folga ? -R.ESPERA : 0),
         teto = Math.min(c.v.cfg.maxKmh / 3.6, meu * ritmo, ele < eu - R.SUMIU_M ? Math.max(10, vel + 2) : Infinity), g = p ? volta(c.q.s - p.s) * dir : 99;   // g: quanto ele está à frente
-      D.curva = R.CURVA[c.v.cfg.engine] + (fase === 'chega' ? R.PRESSA : R.CURVA_N * nivel);
+      D.curva = R.CURVA[c.v.cfg.engine] + (fase === 'chega' ? R.PRESSA[c.v.cfg.engine] : R.CURVA_N * nivel);
       if (fase === 'corre' && folga) D.curva *= R.SOLTA;
       /* atrás, aperta; nascido à frente, deixa-se alcançar: anda devagar até o jogador chegar perto (eram 9 m/s a menos, e de 290 m ele levava 30 s) */
       D.vel = fase === 'corre' ? teto : Math.max(7, Math.min(c.v.cfg.maxKmh / 3.6, vel + Math.min(16, -g * 0.35)));
