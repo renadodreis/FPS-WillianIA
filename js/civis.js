@@ -653,5 +653,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
     susto.length = 0;
   }
 
-  return { list: civis, acenar, embarcar, viajar, largar, update, recomecar, explodiu, descer, alarmar, assustar: (c, x, z) => assustar(c, x, z, false), estado: () => civis.map(c => c.estado) };
+  /* quem não é civil e anda a pé na pista também vira vulto (o motorista armado, js/confronto.js), pela mesma regra da beira */
+  const incluirVulto = c => { if (vultos) vultos.incluir(c, o => naBeira(o.group.position.x, o.group.position.z)); };
+  return { list: civis, acenar, embarcar, viajar, largar, update, recomecar, explodiu, descer, alarmar, incluirVulto, assustar: (c, x, z) => assustar(c, x, z, false), estado: () => civis.map(c => c.estado) };
 }

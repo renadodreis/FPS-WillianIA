@@ -81,6 +81,7 @@ export function criarConfronto({ Enemies, Civis, Transito, Car, Veiculos = null,
   const e = Enemies.criar({ x: player.pos.x, y: C.GUARDA_Y, z: player.pos.z, tipo: 'soldado', especie: 'civil', nome: 'Motorista', classe: CIVIL.CALCA | CIVIL.CURTO | CIVIL.ARMADO,
     tinta: CAMISAS[0], pele: 0.4, cabelo: 0.2, escala: C.ESCALA, vida: C.VIDA, placa: 0, peso: C.PESO, volta: false, saque: false, soco: false, dorme: 1e4, arma: C.ARMA, mente });
   guardar();
+  if (Civis.incluirVulto) Civis.incluirVulto(e);   // a pé na pista, de longe, um vulto como o do civil (js/vultos.js)
 
   /* ================= O QUE ESTRAGA O CARRO ================= */
   /* um registro por carro da frota avariado: raios de fábrica, rodas murchas, motor. Nasce na primeira avaria e fica */

@@ -10,6 +10,8 @@
    do farol (js/facho.js) e a névoa, e a fundura testa contra o mundo (atrás do morro não aparece). De noite, além do
    facho, o vulto é tão escuro quanto o corpo: no asfalto escuro nenhum dos dois se vê, e fazê-lo brilhar seria inventar luz.
    Só quem está na beira (BEIRA m do eixo, `beira(c)`) entra: é quem o carro pode pegar. Um comando, e nenhum sem ninguém.
+   Quem não é civil entra por `incluir(c, beira)`: o motorista que desce ARMADO é um soldado (js/confronto.js), com a camisa no
+   corpo (`corpo.tinta`), e de dia, a 78 m, ele mudava 6 a 7 pixels na tela do celular enquanto o civil que desce do mesmo carro tinha o vulto.
    MIN: pixels de altura do vulto; ALTO: m do corpo na conta do pixel. CEDE: o vulto fica até o corpo ter CEDE·MIN pixels na
    conta, porque de longe a calça some no asfalto e o corpo aparece com 60 % da altura (a 65 m, 5 de 7,8). DIA e NOITE: a luz
    do vulto, de dia e de noite fora do facho (de noite o corpo desenhado tinha 0,22 da de dia, medido na mesma tela); N: vagas.
@@ -57,20 +59,25 @@ export function criarVultos({ THREE, scene, beira }) {
   const _vp = new THREE.Vector4();
   o.onBeforeRender = (r, sc, cam) => { r.getCurrentViewport(_vp); mat.uniforms.uEscala.value = _vp.w * 0.5 * cam.projectionMatrix.elements[5]; };
   scene.add(o);
-  const _c = new THREE.Color();
+  const _c = new THREE.Color(), mais = [], maisBeira = [];
+  let n = 0;
+  function por(c, olho) {
+    const p = c.group.position;
+    if (Math.abs(p.x - olho.x) + Math.abs(p.z - olho.z) > VULTO.LONGE_M) return;
+    const j = n++ * 3, s = c.group.scale.y;
+    P[j] = p.x; P[j + 1] = p.y + (c.sentado ? 0.62 : 0.92) * s; P[j + 2] = p.z;   // o meio do corpo, em pé ou sentado
+    if (c.L) _c.setHex(c.L.tinta); else if (c.corpo && c.corpo.tinta) _c.copy(c.corpo.tinta); else _c.setHex(c.tinta);
+    C[j] = _c.r; C[j + 1] = _c.g; C[j + 2] = _c.b;
+  }
   /* `gente`: quem pode aparecer ({ group, alive, L.tinta }); `olho`: de onde se vê */
   function update(gente, olho, noite) {
-    let n = 0;
-    for (let i = 0; i < gente.length; i++) {
-      const c = gente[i], p = c.group.position;
-      if (!c.alive || !c.group.visible || n >= N || !beira(c)) continue;
-      if (Math.abs(p.x - olho.x) + Math.abs(p.z - olho.z) > VULTO.LONGE_M) continue;
-      const j = n++ * 3, s = c.group.scale.y;
-      P[j] = p.x; P[j + 1] = p.y + (c.sentado ? 0.62 : 0.92) * s; P[j + 2] = p.z;   // o meio do corpo, em pé ou sentado
-      _c.setHex((c.L || c).tinta); C[j] = _c.r; C[j + 1] = _c.g; C[j + 2] = _c.b;
-    }
+    n = 0;
+    for (let i = 0; i < gente.length && n < N; i++) { const c = gente[i]; if (c.alive && c.group.visible && beira(c)) por(c, olho); }
+    for (let i = 0; i < mais.length && n < N; i++) { const c = mais[i]; if (c.alive && c.group.visible && maisBeira[i](c)) por(c, olho); }
     o.visible = n > 0; geo.setDrawRange(0, n); mat.uniforms.uNoite.value = noite;
     if (n) for (const a of [geo.attributes.position, geo.attributes.color]) { a.needsUpdate = true; a.clearUpdateRanges(); a.addUpdateRange(0, n * 3); }
   }
-  return { o, update };
+  /* quem não é civil, com a regra dele de estar na beira: `c` = { group, alive, corpo.tinta } */
+  function incluir(c, naBeira) { if (!mais.includes(c)) { mais.push(c); maisBeira.push(naBeira); } }
+  return { o, update, incluir };
 }
