@@ -63,6 +63,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const luz = mapaDeLuz(THREE, { x0: ext.x0 - 14, x1: ext.x1 + 10, z0: ext.z0 - 10, z1: ext.z1 + 10, y0: ext.y, lampadas, obras: pecas.filter(p => !p.noCollide || p.y1 - p.y0 > 0.5), chao: heightAt });
   const escala = celular ? 0.5 : 1, pilha = pilhaDePeles(THREE), atlas = atlasDaFavela(THREE, escala), oficina = abrirOficina(escala), u = peleDaFavela(THREE, mat, { pilha: pilha.tex, atlas: atlas.tex, luz });
   const obras = [...casca, ...miudo], linhas = malhaDeFios(), brilho = malhaDeHalos(u), malhas = obras.map(o => o.m);
+  const quebraveis = [];                                             // o que quebra (js/quebraveis.js), quando a malha estiver pronta
 
   const monta = (function* () {
     arruma(K); yield;
@@ -76,6 +77,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
     yield* desenharMoveis(K); yield;
     for (const o of obras) { o.fecha(); yield; }
     linhas.enche(fios); brilho.enche(halos); fios.length = halos.length = 0;
+    quebraveis.push(...quebraveisDoMorro(obras, brilho.m.geometry)); yield;
     yield 'malha';
     yield* luz.pinta;
     while (oficina && oficina.falta) yield 'espera';
@@ -93,7 +95,7 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
   const caixa = pecas.reduce((q, p) => q.expandByPoint(_p.set(p.x0, p.y0, p.z0)).expandByPoint(_p.set(p.x1, p.y1, p.z1)), new THREE.Box3()).expandByScalar(FOLGA_DA_CAIXA);
   let falta = true;
   return {
-    monta, malhas: [...malhas, linhas.m, brilho.m], uniforms: u, moveis, lampadas, caixa,
+    monta, malhas: [...malhas, linhas.m, brilho.m], uniforms: u, moveis, lampadas, caixa, quebraveis,
     /* até `ms` de montagem; devolve se ainda falta. Esperando a tinta, não insiste: ela chega entre um quadro e outro */
     adiantar(ms = Infinity) {
       for (let t = performance.now(), q; falta && (q = monta.next()).value !== 'espera' && performance.now() - t < ms;) falta = !q.done;
@@ -114,6 +116,21 @@ export function desenharFavela({ scene, montada, heightAt, csmMat, celular = fal
       linhas.m.visible = linhas.m.geometry.boundingSphere.distanceToPoint(_p) < 160;
     },
   };
+}
+/* O QUE QUEBRA NO MORRO, no formato de js/quebraveis.js: cada marca de `quebra` (js/favelapecas.js) é um objeto, e eles se
+   juntam por malha em lugares de CELULA m (um lugar só por malha faria toda bala que entra no morro olhar todos). A janela
+   acesa leva o halo dela junto (`ecos`: o tamanho dele vai a zero quando ela apaga) */
+const CELULA = 10;
+function quebraveisDoMorro(obras, halos) {
+  const porLugar = new Map();
+  for (const o of obras) for (const q of o.quebras || []) {
+    const x = (q.x0 + q.x1) / 2, y = (q.y0 + q.y1) / 2, z = (q.z0 + q.z1) / 2, k = o.m.name + ':' + Math.floor(x / CELULA) + ':' + Math.floor(z / CELULA);
+    if (!porLugar.has(k)) porLugar.set(k, { malha: o.m, nome: 'morro', pecas: [] });
+    const p = { x, y, z, w: q.x1 - q.x0, h: q.y1 - q.y0, d: q.z1 - q.z0, cor: q.op.cor ?? 0xb9d7df, quebra: { tipo: q.tipo }, tela: !!q.op.tela, vidro: !!q.op.vidro, normal: q.op.normal || null };
+    porLugar.get(k).pecas.push({ p, v0: q.v0, n: q.n, morta: q.op.morta || null, ecos: q.op.halo >= 0 ? [{ geo: halos, v0: q.op.halo, n: 1, morta: { aHalo: [null, null, null, 0] } }] : null });
+  }
+  for (const o of obras) o.quebras = null;
+  return [...porLugar.values()];
 }
 /* até onde vai a planta, meia largura e altura: ela passa da caixa de bala do vaso, e tapava a pichação atrás dele */
 const COPA = { vaso: [0.3, 0.9], pneu: [0.35, 1.15], vasoLuxo: [0.45, 1.8] };

@@ -99,18 +99,19 @@ export function criarQuebraveis(deps) {
 
   /* ================= o registro ================= */
   const objs = [], lugares = [];
-  let salvoN = 0;
   const vidroMat = semSorteio(() => new THREE.MeshStandardMaterial({ color: 0x9cc4d0, transparent: true, opacity: 0.3, roughness: 0.05, metalness: 0.25, depthWrite: false }));
   vidroMat.name = 'vidro-da-janela';
   const paredes = Structures.walls;
   const emCima = (o, w) => o.x1 - w.x0 > 0.004 && w.x1 - o.x0 > 0.004 && o.y1 - w.y0 > 0.004 && w.y1 - o.y0 > 0.004 && o.z1 - w.z0 > 0.004 && w.z1 - o.z0 > 0.004;
   const caixaDa = p => ({ x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2, z0: p.z - p.d / 2, z1: p.z + p.d / 2 });
   let descartados = 0;
-  for (const q of Structures.quebraveis || []) {
-    if (!q.malha) continue;
+  /* UM LUGAR: as peças marcadas de uma malha (e o vidro das janelas dela). `perto0`: as paredes que podem tocar o lugar
+     (a lista toda, ou a que o morro já filtrou) */
+  function registrar(q, perto0) {
+    if (!q.malha) return null;
     q.malha.updateWorldMatrix(true, false);
     const m = q.malha.matrixWorld.elements, ox = m[12], oy = m[13], oz = m[14];
-    const L = { malha: q.malha, nome: q.loja || q.malha.name, objs: [], x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity,
+    const L = { malha: q.malha, nome: q.loja || q.nome || q.malha.name, objs: [], x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity,
       paredes: null, cacos: 0, trincas: 0, vidros: null };
     const porMarca = new Map();
     for (const f of q.pecas) {
@@ -120,7 +121,7 @@ export function criarQuebraveis(deps) {
         porMarca.set(f.p.quebra, o);
       }
       const b = caixaDa(f.p);
-      o.faixas.push({ v0: f.v0, n: f.n, p: f.p, salvo: 0 });
+      o.faixas.push({ v0: f.v0, n: f.n, p: f.p, orig: null, morta: f.morta || null, ecos: f.ecos || null });
       o.x0 = Math.min(o.x0, b.x0); o.x1 = Math.max(o.x1, b.x1); o.y0 = Math.min(o.y0, b.y0); o.y1 = Math.max(o.y1, b.y1); o.z0 = Math.min(o.z0, b.z0); o.z1 = Math.max(o.z1, b.z1);
     }
     const vidros = q.vidros || [];
@@ -129,15 +130,14 @@ export function criarQuebraveis(deps) {
       L.x0 = Math.min(L.x0, b.x0); L.x1 = Math.max(L.x1, b.x1); L.y0 = Math.min(L.y0, b.y0); L.y1 = Math.max(L.y1, b.y1); L.z0 = Math.min(L.z0, b.z0); L.z1 = Math.max(L.z1, b.z1);
     }
     for (const o of porMarca.values()) { L.x0 = Math.min(L.x0, o.x0); L.x1 = Math.max(L.x1, o.x1); L.y0 = Math.min(L.y0, o.y0); L.y1 = Math.max(L.y1, o.y1); L.z0 = Math.min(L.z0, o.z0); L.z1 = Math.max(L.z1, o.z1); }
-    if (!(L.x0 < L.x1)) continue;
+    if (!(L.x0 < L.x1)) return null;
     // as paredes do lugar (com folga): onde o caco quica, e o que descarta quem mora dentro de um sólido
     const F = 1.5, perto = [];
-    for (const w of paredes) if (!w.noBullet && w.x1 > L.x0 - F && w.x0 < L.x1 + F && w.z1 > L.z0 - F && w.z0 < L.z1 + F && w.y1 > L.y0 - F && w.y0 < L.y1 + F) perto.push(w);
+    for (const w of perto0) if (!w.noBullet && w.x1 > L.x0 - F && w.x0 < L.x1 + F && w.z1 > L.z0 - F && w.z0 < L.z1 + F && w.y1 > L.y0 - F && w.y0 < L.y1 + F) perto.push(w);
     L.paredes = perto;
     for (const o of porMarca.values()) {
       if (perto.some(w => emCima(o, w))) { descartados++; continue; }
       if (!TIPOS[o.tipo]) continue;
-      for (const f of o.faixas) { f.salvo = salvoN; salvoN += f.n * 3; }
       o.cx = (o.x0 + o.x1) / 2; o.cy = (o.y0 + o.y1) / 2; o.cz = (o.z0 + o.z1) / 2;
       L.objs.push(o); objs.push(o);
     }
@@ -151,8 +151,7 @@ export function criarQuebraveis(deps) {
           const base = pos.length / 3;
           for (let i = 0; i < P.count; i++) { pos.push(P.getX(i) * v.w + v.x - ox, P.getY(i) * v.h + v.y - oy, P.getZ(i) * v.d + v.z - oz); nor.push(N.getX(i), N.getY(i), N.getZ(i)); }
           for (let i = 0; i < I.count; i++) idx.push(I.getX(i) + base);
-          const b = caixaDa(v), o = { tipo: 'janela', lugar: L, geo: null, faixas: [{ v0: base, n: P.count, p: v, salvo: salvoN, vidro: true }], estado: 0, ...b };
-          salvoN += P.count * 3;
+          const b = caixaDa(v), o = { tipo: 'janela', lugar: L, geo: null, faixas: [{ v0: base, n: P.count, p: v, orig: null, morta: null, vidro: true }], estado: 0, ...b };
           o.cx = v.x; o.cy = v.y; o.cz = v.z; o.janela = k;
           L.objs.push(o); objs.push(o);
         });
@@ -171,14 +170,26 @@ export function criarQuebraveis(deps) {
     }
     L.x0 -= 0.2; L.x1 += 0.2; L.y0 -= 0.2; L.y1 += 0.2; L.z0 -= 0.2; L.z1 += 0.2;
     lugares.push(L);
+    return L;
   }
-  /* o que volta no recomeço: as posições (e as cores da tela) de cada faixa, guardadas uma vez */
-  const salvo = new Float32Array(salvoN), salvoCor = new Map();
-  for (const o of objs) for (const f of o.faixas) {
-    const a = o.geo.attributes.position.array;
-    salvo.set(a.subarray(f.v0 * 3, (f.v0 + f.n) * 3), f.salvo);
-    if (f.p.tela && o.geo.attributes.color) salvoCor.set(f, o.geo.attributes.color.array.slice(f.v0 * 3, (f.v0 + f.n) * 3));
+  /* o que volta no recomeço: as posições (e a cor e a pele da tela que se apaga) de cada faixa, guardadas uma vez, num
+     bloco só por leva de objetos */
+  function guardar(os) {
+    let n = 0;
+    for (const o of os) for (const f of o.faixas) n += f.n * 3;
+    const bloco = new Float32Array(n);
+    let k = 0;
+    for (const o of os) for (const f of o.faixas) {
+      bloco.set(o.geo.attributes.position.array.subarray(f.v0 * 3, (f.v0 + f.n) * 3), k); f.orig = bloco.subarray(k, k + f.n * 3); k += f.n * 3;
+      if (f.p.tela || f.morta) for (const nome of ['color', 'aPele']) {
+        const at = o.geo.attributes[nome];
+        if (at) (f.origAtr || (f.origAtr = {}))[nome] = at.array.slice(f.v0 * at.itemSize, (f.v0 + f.n) * at.itemSize);
+      }
+      if (f.ecos) for (const e of f.ecos) for (const nome in e.morta) { const at = e.geo.attributes[nome]; if (at) (e.origAtr || (e.origAtr = {}))[nome] = at.array.slice(e.v0 * at.itemSize, (e.v0 + e.n) * at.itemSize); }
+    }
   }
+  for (const q of Structures.quebraveis || []) registrar(q, paredes);
+  guardar(objs);
 
   /* ================= a malha dos cacos ================= */
   const malha = semSorteio(() => {
@@ -237,6 +248,59 @@ export function criarQuebraveis(deps) {
   const acordados = new Int16Array(CORPOS);
   let nAcordados = 0, relogio = 0;
   const lugarDe = new Map(lugares.map((L, i) => [L, i]));
+
+  /* O MORRO (js/faveladesenho.js): a malha dele fica pronta depois, em fatias, no menu ou já no jogo. Pronta, ele entra
+     aos poucos, no update: primeiro as paredes que tocam o morro vão para uma grade de CEL m (até PAREDES_POR_QUADRO
+     olhadas e POSTAS_POR_QUADRO postas por quadro), depois um lugar por quadro, cada um olhando só as paredes das casas da grade em que cai. De uma vez eram
+     12 ms num quadro com a CPU 4× lenta, e olhando a lista toda, até 3,7 ms por lugar */
+  const morro = Structures.favela && Structures.favela.desenho;
+  const CEL = 8, PAREDES_POR_QUADRO = 400, POSTAS_POR_QUADRO = 600, FOLGA_M = 1.5;
+  let filaMorro = null, grade = null, selos = null, gx0 = 0, gz0 = 0, gnx = 0, gnz = 0, cursor = 0, selo = 0;   // a grade guarda o ÍNDICE da parede (marcar a parede mudaria a forma dela no V8)
+  const casa = (x, z) => Math.max(0, Math.min(gnx - 1, Math.floor((x - gx0) / CEL))) + gnx * Math.max(0, Math.min(gnz - 1, Math.floor((z - gz0) / CEL)));
+  function paredesPerto(q) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const { p } of q.pecas) { x0 = Math.min(x0, p.x - p.w / 2); x1 = Math.max(x1, p.x + p.w / 2); z0 = Math.min(z0, p.z - p.d / 2); z1 = Math.max(z1, p.z + p.d / 2); }
+    const out = [], a = casa(x0, z0), b = casa(x1, z1), ia = a % gnx, ib = b % gnx, ja = (a - ia) / gnx, jb = (b - ib) / gnx;
+    selo++;
+    for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) for (const k of grade[i + j * gnx]) if (selos[k] !== selo) { selos[k] = selo; out.push(paredes[k]); }
+    return out;
+  }
+  function doMorro() {
+    if (!filaMorro) {
+      if (!morro || morro.falta || !morro.quebraveis) return;
+      filaMorro = morro.quebraveis.slice();
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of filaMorro) for (const { p } of q.pecas) { x0 = Math.min(x0, p.x - p.w / 2); x1 = Math.max(x1, p.x + p.w / 2); z0 = Math.min(z0, p.z - p.d / 2); z1 = Math.max(z1, p.z + p.d / 2); }
+      gx0 = x0 - 0.5 - FOLGA_M; gz0 = z0 - 0.5 - FOLGA_M; gnx = Math.max(1, Math.ceil((x1 + 0.5 + FOLGA_M - gx0) / CEL)); gnz = Math.max(1, Math.ceil((z1 + 0.5 + FOLGA_M - gz0) / CEL));
+      grade = Array.from({ length: gnx * gnz }, () => []); selos = new Uint32Array(paredes.length);
+      return;
+    }
+    if (cursor < paredes.length) {
+      const X1 = gx0 + gnx * CEL, Z1 = gz0 + gnz * CEL;
+      let pos = 0;
+      for (const fim = Math.min(paredes.length, cursor + PAREDES_POR_QUADRO); cursor < fim && pos < POSTAS_POR_QUADRO; cursor++) {
+        const w = paredes[cursor];
+        if (w.noBullet || w.x1 < gx0 - FOLGA_M || w.x0 > X1 + FOLGA_M || w.z1 < gz0 - FOLGA_M || w.z0 > Z1 + FOLGA_M) continue;
+        const a = casa(w.x0 - FOLGA_M, w.z0 - FOLGA_M), b = casa(w.x1 + FOLGA_M, w.z1 + FOLGA_M), ia = a % gnx, ib = b % gnx, ja = (a - ia) / gnx, jb = (b - ib) / gnx;
+        for (let j = ja; j <= jb; j++) for (let i = ia; i <= ib; i++) { grade[i + j * gnx].push(cursor); pos++; }
+      }
+      return;
+    }
+    while (filaMorro.length) {                              // um lugar por quadro (o que não tem nada não conta)
+      const q = filaMorro.pop(), L = registrar(q, paredesPerto(q));
+      if (L) { lugarDe.set(L, lugares.length - 1); guardar(L.objs); break; }
+    }
+    if (!filaMorro.length) {
+      filaMorro = []; grade = selos = null; morroPronto = true;
+      if (lugares.length > inicioDoMorro) {
+        MB = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity };
+        for (let i = inicioDoMorro; i < lugares.length; i++) { const L = lugares[i]; MB.x0 = Math.min(MB.x0, L.x0); MB.x1 = Math.max(MB.x1, L.x1); MB.y0 = Math.min(MB.y0, L.y0); MB.y1 = Math.max(MB.y1, L.y1); MB.z0 = Math.min(MB.z0, L.z0); MB.z1 = Math.max(MB.z1, L.z1); }
+        M0 = inicioDoMorro; M1 = lugares.length;
+      }
+    }
+  }
+  let morroPronto = !morro, M0 = -1, M1 = -1, MB = null;
+  const inicioDoMorro = lugares.length;
 
   /* ---------- os lugares do golpe: as caixas de parede em volta, uma vez por quebra ---------- */
   const EVX = new Float32Array(LUGARES_EV * CAIXAS_EV * 6), EVN = new Uint8Array(LUGARES_EV), EVREF = new Uint16Array(LUGARES_EV), EVC = new Float32Array(LUGARES_EV * 2);
@@ -533,16 +597,30 @@ export function criarQuebraveis(deps) {
     o.trincas.length = 0;
   }
 
-  /* a faixa vira um ponto (some), ou volta ao que era */
+  /* a faixa vira um ponto (some), ou volta ao que era. A faixa `morta` (o vidro pintado na parede do morro) não some:
+     apaga, e a parede atrás dela continua lá */
   function esconder(o, soVidro) {
     const attr = o.geo.attributes.position, a = attr.array;
     for (const f of o.faixas) {
       if (soVidro && !f.p.vidro && !f.vidro) continue;
+      if (f.morta) { matar(o.geo, f); continue; }
       const k0 = f.v0 * 3;
       for (let i = 1; i < f.n; i++) { a[k0 + i * 3] = a[k0]; a[k0 + i * 3 + 1] = a[k0 + 1]; a[k0 + i * 3 + 2] = a[k0 + 2]; }
       attr.addUpdateRange(k0, f.n * 3);
     }
     attr.needsUpdate = true;
+  }
+  /* `morta`: o que cada atributo vira, componente a componente (null fica como está), no formato da malha dela; `ecos`, o
+     mesmo noutra malha (o halo da janela acesa) */
+  function matar(geo, f) {
+    if (f.ecos) for (const e of f.ecos) matar(e.geo, e);
+    for (const nome in f.morta) {
+      const at = geo.attributes[nome], v = f.morta[nome];
+      if (!at) continue;
+      const k = at.itemSize, arr = at.array;
+      for (let i = 0; i < f.n; i++) for (let c = 0; c < v.length; c++) if (v[c] !== null) arr[(f.v0 + i) * k + c] = v[c];
+      at.addUpdateRange(f.v0 * k, f.n * k); at.needsUpdate = true;
+    }
   }
   function apagarTela(o) {
     const attr = o.geo.attributes.color;
@@ -550,6 +628,7 @@ export function criarQuebraveis(deps) {
     _c.setHex(TELA_MORTA);
     for (const f of o.faixas) {
       if (!f.p.tela) continue;
+      if (f.morta) { matar(o.geo, f); continue; }
       for (let i = 0; i < f.n; i++) { const k = (f.v0 + i) * attr.itemSize; attr.array[k] = _c.r; attr.array[k + 1] = _c.g; attr.array[k + 2] = _c.b; }
       attr.addUpdateRange(f.v0 * attr.itemSize, f.n * attr.itemSize);
     }
@@ -557,10 +636,11 @@ export function criarQuebraveis(deps) {
   }
   function restaurar(o) {
     const attr = o.geo.attributes.position;
-    for (const f of o.faixas) { attr.array.set(salvo.subarray(f.salvo, f.salvo + f.n * 3), f.v0 * 3); attr.addUpdateRange(f.v0 * 3, f.n * 3); }
+    for (const f of o.faixas) {
+      attr.array.set(f.orig, f.v0 * 3); attr.addUpdateRange(f.v0 * 3, f.n * 3);
+      for (const [geo, q] of f.ecos ? [[o.geo, f], ...f.ecos.map(e => [e.geo, e])] : [[o.geo, f]]) if (q.origAtr) for (const nome in q.origAtr) { const at = geo.attributes[nome]; at.array.set(q.origAtr[nome], q.v0 * at.itemSize); at.addUpdateRange(q.v0 * at.itemSize, q.n * at.itemSize); at.needsUpdate = true; }
+    }
     attr.needsUpdate = true;
-    const cor = o.geo.attributes.color;
-    if (cor) for (const f of o.faixas) { const s = salvoCor.get(f); if (!s) continue; cor.array.set(s, f.v0 * 3); cor.addUpdateRange(f.v0 * 3, f.n * 3); cor.needsUpdate = true; }
     tirarTrincas(o);
     o.estado = 0;
   }
@@ -620,10 +700,12 @@ export function criarQuebraveis(deps) {
       tirarTrincas(o);
       esconder(o, true);
       const ev = novoLugarDeGolpe(L, px, py, pz), n = Math.max(8, Math.min(64, Math.round(area * 26))), tam = Math.sqrt(area / n) * 0.75;
-      const caixa = { x0: p.x - p.w / 2, x1: p.x + p.w / 2, y0: p.y - p.h / 2, y1: p.y + p.h / 2, z0: p.z - p.d / 2, z1: p.z + p.d / 2 };
+      /* o vidro pintado na parede (o morro) não tem o outro lado: os cacos nascem 5 cm para fora dela e caem para fora */
+      const nv = p.normal, fx = nv ? nv[0] : dx, fy = nv ? nv[1] : dy, fz = nv ? nv[2] : dz, sx = nv ? nv[0] * 0.05 : 0, sz = nv ? nv[2] * 0.05 : 0, s12 = nv ? 0.17 : 0;
+      const caixa = { x0: p.x - p.w / 2 + sx, x1: p.x + p.w / 2 + sx, y0: p.y - p.h / 2, y1: p.y + p.h / 2, z0: p.z - p.d / 2 + sz, z1: p.z + p.d / 2 + sz };
       const cor = o.tipo === 'espelho' ? COR_ESPELHO : COR_VIDRO, empurra = F >= 3 ? 4 * forca : 0.9;
-      cacos(ev, L, caixa, n, tam, cor, 1, dx, dy, dz, empurra, px, py, pz);
-      cacos(ev, L, { x0: px - 0.12, x1: px + 0.12, y0: py - 0.12, y1: py + 0.12, z0: pz - 0.12, z1: pz + 0.12 }, 12, 0.035, cor, 1, dx, dy, dz, empurra + 1.2, px, py, pz);
+      cacos(ev, L, caixa, n, tam, cor, 1, fx, fy, fz, empurra, px, py, pz);
+      cacos(ev, L, { x0: px - 0.12 + s12 * fx, x1: px + 0.12 + s12 * fx, y0: py - 0.12, y1: py + 0.12, z0: pz - 0.12 + s12 * fz, z1: pz + 0.12 + s12 * fz }, 12, 0.035, cor, 1, fx, fy, fz, empurra + 1.2, px, py, pz);
       som(o, px, py, pz, area > 0.5);
       return true;
     }
@@ -672,7 +754,11 @@ export function criarQuebraveis(deps) {
     if (!objs.length || !(len > 0)) return 0;
     const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z, fim = len + 0.05;
     let n = 0;
-    for (const L of lugares) {
+    for (let i = 0; i < lugares.length; i++) {
+      /* os lugares do morro são um bloco só no fim da lista: a reta que não toca a caixa dele pula o bloco inteiro (o
+         tiro do soldado é dez vezes mais frequente que o do jogador, e quase nunca passa pelo morro) */
+      if (i === M0 && slab(ox, oy, oz, dx, dy, dz, fim, MB.x0 - folga, MB.x1 + folga, MB.y0 - folga, MB.y1 + folga, MB.z0 - folga, MB.z1 + folga) < 0) { i = M1 - 1; continue; }
+      const L = lugares[i];
       if (slab(ox, oy, oz, dx, dy, dz, fim, L.x0 - folga, L.x1 + folga, L.y0 - folga, L.y1 + folga, L.z0 - folga, L.z1 + folga) < 0 || !lugarVisto(L)) continue;
       for (const b of L.objs) {
         if (b.estado === 2) continue;
@@ -703,7 +789,9 @@ export function criarQuebraveis(deps) {
     // olha de onde o estilhaço olha (js/estilhaco.js): rente ao chão, a reta sairia de dentro do piso
     const p = deps.rayBlockedAt ? origemDoEstilhaco(p0, _e, deps.rayBlockedAt) : p0;
     let n = 0;
-    for (const L of lugares) {
+    for (let i = 0; i < lugares.length; i++) {
+      if (i === M0 && (p.x < MB.x0 - R || p.x > MB.x1 + R || p.z < MB.z0 - R || p.z > MB.z1 + R || p.y < MB.y0 - R || p.y > MB.y1 + R)) { i = M1 - 1; continue; }
+      const L = lugares[i];
       if (p.x < L.x0 - R || p.x > L.x1 + R || p.z < L.z0 - R || p.z > L.z1 + R || p.y < L.y0 - R || p.y > L.y1 + R || !lugarVisto(L)) continue;
       for (const b of L.objs) {
         if (b.estado === 2) continue;
@@ -727,7 +815,9 @@ export function criarQuebraveis(deps) {
     let n = 0;
     // o inverso do giro do chassi, à mão
     const x = -quat.x, y = -quat.y, z = -quat.z, w = quat.w;
-    for (const L of lugares) {
+    for (let i = 0; i < lugares.length; i++) {
+      if (i === M0 && (pos.x < MB.x0 - raio || pos.x > MB.x1 + raio || pos.z < MB.z0 - raio || pos.z > MB.z1 + raio || pos.y < MB.y0 - raio || pos.y > MB.y1 + raio)) { i = M1 - 1; continue; }
+      const L = lugares[i];
       if (pos.x < L.x0 - raio || pos.x > L.x1 + raio || pos.z < L.z0 - raio || pos.z > L.z1 + raio || pos.y < L.y0 - raio || pos.y > L.y1 + raio || !lugarVisto(L)) continue;
       for (const b of L.objs) {
         if (b.estado === 2) continue;
@@ -766,6 +856,7 @@ export function criarQuebraveis(deps) {
   let olharEm = 0;
   function update(dt) {
     relogio += dt;
+    if (!morroPronto) doMorro();
     // as faíscas que ainda vêm (TV)
     for (let i = 0; i < FAISCAS; i++) if (FX_N[i] && relogio >= FX_T[i]) { faiscas(FX_P[i * 3], FX_P[i * 3 + 1], FX_P[i * 3 + 2], FX_N[i]); FX_N[i] = 0; }
     if (nAcordados) {
@@ -838,7 +929,7 @@ export function criarQuebraveis(deps) {
       for (const o of objs) { const t = porTipo[o.tipo] || (porTipo[o.tipo] = { total: 0, trincados: 0, quebrados: 0 }); t.total++; if (o.estado === 1) t.trincados++; if (o.estado === 2) t.quebrados++; }
       let vivos = 0, dormindo = 0;
       for (let c = 0; c < CORPOS; c++) { if (ESTADO[c] === 1) vivos++; else if (ESTADO[c] === 2) dormindo++; }
-      return { objetos: objs.length, descartados, lugares: lugares.length, porTipo, acordados: nAcordados, vivos, dormindo, vagas: RESERVA - nLivre, golpes, instancias: malha.count };
+      return { objetos: objs.length, descartados, lugares: lugares.length, morro: morroPronto, porTipo, acordados: nAcordados, vivos, dormindo, vagas: RESERVA - nLivre, golpes, instancias: malha.count };
     },
     /* QA: a pose de cada corpo vivo (centro e o eixo local "para cima" no mundo) */
     corpos() {

@@ -320,15 +320,70 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
     assert.equal(r.programas, 0, 'o tiro do soldado compilou programa');
   });
 
+  /* O MORRO DO VAGALUME: garrafa, copo, TV e a janela pintada na parede são marcas de `quebra` no dado
+     (js/favelapecas.js, js/favelafachada.js), registradas quando a malha do morro fica pronta, aos poucos. A TV
+     apaga e a janela pintada vira parede escura: o atributo que vai à placa muda (pele LISO, luz zero). Nada compila
+     e nada sobe de textura: é a mesma malha */
+  it('o morro: a garrafa estoura, a TV apaga e a janela pintada trinca e cai, com o halo dela', async () => {
+    await h.page.waitForFunction('window.__game.Quebra.estado().morro', { timeout: 120000, polling: 250 });
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, R = MP.renderer, Q = G.Quebra, q = window.__qb, out = { lugares: Q.lugares.filter(L => L.nome === 'morro').length, tipos: {} };
+      const doMorro = Q.lugares.filter(L => L.nome === 'morro').flatMap(L => L.objs);
+      for (const o of doMorro) out.tipos[o.tipo] = (out.tipos[o.tipo] || 0) + 1;
+      const pegar = (tipo, filtro = () => true) => { for (const o of doMorro.filter(b => b.tipo === tipo && b.estado === 0 && filtro(b))) for (const d of [2, 2.6, 1.5, 3.4]) { const n = o.faixas[0].p.normal; if (q.ficar(o, d, n ? [n[0], n[2]] : null)) return o; } return null; };
+      /* cópia própria do que vai à placa (pele, cor; o halo, à parte), tirada ANTES do tiro: o VOLTAR AO MENU compara com ela */
+      const atr = o => o.faixas.map(f => ['aPele', 'color'].map(k => { const a = o.geo.attributes[k]; return Array.from(a.array.subarray(f.v0 * a.itemSize, (f.v0 + f.n) * a.itemSize)); }));
+      const guardado = [];
+      const pele = (o, k) => o.faixas.map(f => { const a = o.geo.attributes.aPele.array, v = []; for (let i = 0; i < f.n; i++) v.push(a[(f.v0 + i) * 4 + k]); return v; }).flat();
+      const p0 = R.info.programs.length, t0 = R.info.memory.textures;
+      G.mouse.aiming = true;
+      const garrafa = pegar('garrafa');
+      if (garrafa) { await q.ver(); q.tick(40); q.atirar(); q.tick(4); out.garrafa = { estado: garrafa.estado, sumiu: q.sumiu(garrafa), cacos: Q.malha.count }; }
+      const tv = pegar('tv');
+      if (tv) { await q.ver(); q.tick(40); guardado.push({ o: tv, atr: atr(tv) }); const antes = pele(tv, 0); q.atirar(); q.tick(4); out.tv = { estado: tv.estado, peleAntes: [...new Set(antes)], peleDepois: [...new Set(pele(tv, 0))] }; }
+      const jan = pegar('vidro', b => b.faixas[0].ecos);
+      if (jan) {
+        await q.ver(); q.tick(40);
+        const eco = jan.faixas[0].ecos[0], halo = () => eco.geo.attributes.aHalo.array[eco.v0 * 4 + 3];
+        out.janela = { luzAntes: Math.max(...pele(jan, 2)), haloAntes: halo() }; guardado.push({ o: jan, atr: atr(jan), halo: halo() });
+        q.atirar(); q.tick(4); out.janela.um = jan.estado;
+        q.atirar(); q.tick(4); out.janela.dois = jan.estado;
+        out.janela.pele = [...new Set(pele(jan, 0))]; out.janela.luz = Math.max(...pele(jan, 2)); out.janela.halo = halo(); out.janela.sumiu = q.sumiu(jan);
+        q.tick(300); out.janela.parede = q.naParede(q.cacos()); out.janela.acordados = Q.estado().acordados;
+      }
+      G.mouse.aiming = false;
+      window.__qb.morro = { guardado, atr };
+      out.programas = R.info.programs.length - p0; out.texturas = R.info.memory.textures - t0;
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.lugares > 20 && r.tipos.garrafa > 10 && r.tipos.tv > 3 && r.tipos.vidro > 100, `o morro registrou pouco: ${JSON.stringify(r.tipos)} em ${r.lugares} lugares`);
+    assert.ok(r.garrafa && r.tv && r.janela, 'cenário: sem lugar de onde ver a garrafa, a TV ou a janela acesa');
+    assert.ok(r.garrafa.estado === 2 && r.garrafa.sumiu && r.garrafa.cacos > 0, `garrafa: ${JSON.stringify(r.garrafa)}`);
+    assert.equal(r.tv.estado, 2, 'a TV não quebrou');
+    assert.ok(!r.tv.peleAntes.includes(0) && r.tv.peleDepois.length === 1 && r.tv.peleDepois[0] === 0, `a tela não apagou: pele ${r.tv.peleAntes} → ${r.tv.peleDepois}`);
+    assert.equal(r.janela.um, 1, 'o 1º tiro não trincou a janela pintada');
+    assert.equal(r.janela.dois, 2, 'o 2º tiro não a derrubou');
+    assert.ok(r.janela.pele.length === 1 && r.janela.pele[0] === 0 && r.janela.luz === 0 && !r.janela.sumiu, `a janela caiu e não virou parede escura: ${JSON.stringify(r.janela)}`);
+    assert.ok(r.janela.haloAntes > 0 && r.janela.halo === 0, `o halo da janela acesa não apagou: ${r.janela.haloAntes} → ${r.janela.halo}`);
+    assert.equal(r.janela.parede, 0, 'caco da janela dentro da parede');
+    assert.equal(r.janela.acordados, 0, 'caco da janela rolando depois de 5 s');
+    assert.equal(r.programas, 0, 'quebrar no morro compilou programa');
+    assert.equal(r.texturas, 0, 'quebrar no morro subiu textura');
+  });
+
   it('VOLTAR AO MENU devolve tudo inteiro, vértice a vértice', async () => {
     const r = await h.play(() => {
-      const G = window.__game, Q = G.Quebra, q = window.__qb, g = q.garrafa;
+      const G = window.__game, Q = G.Quebra, q = window.__qb, g = q.garrafa, M = q.morro || { guardado: [] };
       const quebrados = Q.objs.filter(o => o.estado).length;
       G.voltarAoMenu();
+      /* o morro: a pele e a cor da TV e da janela, e o halo, de volta ao que eram antes do tiro (cópia do teste) */
+      const morroVolta = M.guardado.map(x => JSON.stringify(M.atr(x.o)) === JSON.stringify(x.atr) && (x.halo === undefined || x.o.faixas[0].ecos[0].geo.attributes.aHalo.array[x.o.faixas[0].ecos[0].v0 * 4 + 3] === x.halo));
       const depois = q.copia(g.o);
       let difere = 0; depois.forEach((f, i) => f.forEach((v, k) => { if (v !== g.antes[i][k]) difere++; }));
-      return { quebrados, restam: Q.objs.filter(o => o.estado).length, difere, instancias: Q.malha.count, visivel: Q.malha.visible, vivos: Q.estado().vivos + Q.estado().dormindo };
+      return { quebrados, restam: Q.objs.filter(o => o.estado).length, difere, instancias: Q.malha.count, visivel: Q.malha.visible, vivos: Q.estado().vivos + Q.estado().dormindo, morroVolta };
     });
+    assert.deepEqual(r.morroVolta, [true, true], 'a TV ou a janela do morro (ou o halo dela) não voltou ao que era');
     assert.ok(r.quebrados > 3, `cenário: só ${r.quebrados} quebrados`);
     assert.equal(r.restam, 0, 'ficou coisa quebrada');
     assert.equal(r.difere, 0, 'vértice da garrafa fora do lugar');

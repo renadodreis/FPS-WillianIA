@@ -22,7 +22,7 @@ export function lugar(o, m) {
   const lado = l => { if (l === 'T' || l === 'B') return l; const [x, z] = FACES[l], a = x * c + z * s, b = z * c - x * s; return a > 0.5 ? 'L' : a < -0.5 ? 'O' : b > 0.5 ? 'S' : 'N'; };
   const caixa = (x0, x1, y0, y1, z0, z1) => { const a = w(x0, y0, z0), b = w(x1, y1, z1); return { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: a[1], y1: b[1], z0: Math.min(a[2], b[2]), z1: Math.max(a[2], b[2]) }; };
   return {
-    w, m,
+    w, m, o,
     cx(x0, x1, y0, y1, z0, z1, e, op = {}) { o.caixa(caixa(x0, x1, y0, y1, z0, z1), e, { ...op, sem: [...(op.sem ?? 'B')].map(lado).join('') }); },
     /* desenho do atlas num retângulo da face `l`, a `dist` do plano */
     arte(nome, l, fixo, u0, u1, y0, y1, e) {
@@ -65,6 +65,20 @@ const dir = (w, x, y, z) => { const a = w(0, 0, 0), b = w(x, y, z); return [b[0]
 const claro = (hex, k) => { const f = s => clamp(Math.round((hex >> s & 255) * k), 0, 255) << s; return f(16) | f(8) | f(0); };
 
 /* planta de vaso: folhas em leque, dois lados */
+/* O QUE QUEBRA (js/quebraveis.js): o que `f` escreve na malha é um objeto só, do `tipo` (os de lá). `k` é o lugar de um
+   móvel ou a própria obra. `op.cor`: a dos cacos; `op.tela`: a TV, que apaga; `op.vidro`: vidro pintado na parede, que
+   apaga e cai em cacos (`op.normal`, para fora dela); `op.morta`: o que cada atributo vira quando apaga. A caixa sai
+   dos vértices escritos: é a que se vê */
+export function quebra(k, tipo, f, op = {}) {
+  const o = k.o || k, v0 = o.n;
+  f();
+  if (o.n === v0) return;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = v0 * 3, fim = o.n * 3; i < fim; i += 3) { const x = o.pos[i], y = o.pos[i + 1], z = o.pos[i + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  (o.quebras || (o.quebras = [])).push({ v0, n: o.n - v0, tipo, op, x0, x1, y0, y1, z0, z1 });
+}
+/* a tela apagada: pele lisa, quase preta, sem luz própria (os bytes são os da malha: a raiz da cor linear) */
+export const TELA_MORTA = { aPele: [P.LISO, null, 0, null], color: [...E(P.LISO, 0x0e1114).c, null] };
 function folhagem(q, y, alto, n, sem, cor = 0x3f7a34, x = 0, z = 0) {
   const r = sorteio(sem * 77 + 5);
   for (let i = 0; i < n; i++) {
@@ -86,9 +100,9 @@ export const DESENHO = {
   fogao(q, d) { q.cx(-0.28, 0.28, 0, 0.88, -0.29, 0.29, d(P.LISO, 0xdadcda), COSTAS); q.arte('fogao', 'S', 0.295, -0.27, 0.27, 0.10, 0.86, d(P.PORTA, 0x9c9c9c)); for (const x of [-0.13, 0.13]) for (const z of [-0.12, 0.13]) q.cx(x - 0.07, x + 0.07, 0.88, 0.89, z - 0.07, z + 0.07, d(P.LISO, PRETO), { sem: 'BNLO' }); },
   geladeira(q, d) { q.cx(-0.31, 0.31, 0, 1.56, -0.31, 0.31, d(P.LISO, 0xd4d7d3), CARA); q.arte('geladeira', 'S', 0.31, -0.31, 0.31, 0, 1.56, d(P.PORTA, 0x9c9c9c)); },
   armario(q, d) { q.cx(-0.55, 0.55, 0, 1.90, -0.25, 0.25, d(P.MADEIRA, 0x7a5232), CARA); q.arte('armario', 'S', 0.25, -0.55, 0.55, 0, 1.90, d(P.PORTA, 0x9c9c9c)); },
-  mesa(q, d) { const c = q.m.bar ? q.m.cor : 0x8a5a34; q.cx(-0.45, 0.45, 0.70, 0.75, -0.35, 0.35, d(q.m.bar ? P.LISO : P.MADEIRA, c), { sem: '' }); pes(q, 0.38, 0.28, 0.70, 0.022, d(P.LISO, q.m.bar ? c : 0x5a3a24)); if (q.m.bar) for (const [x, z] of [[-0.12, 0.05], [0.14, -0.08]]) q.cil(x, z, 0.038, 0.018, 0.75, 0.98, 3, d(P.LISO, x > 0.1 ? 0x2f6b3a : 0x7a4a1c, T.POLIDO), { tampa: null }); },
+  mesa(q, d) { const c = q.m.bar ? q.m.cor : 0x8a5a34; q.cx(-0.45, 0.45, 0.70, 0.75, -0.35, 0.35, d(q.m.bar ? P.LISO : P.MADEIRA, c), { sem: '' }); pes(q, 0.38, 0.28, 0.70, 0.022, d(P.LISO, q.m.bar ? c : 0x5a3a24)); if (q.m.bar) for (const [x, z] of [[-0.12, 0.05], [0.14, -0.08]]) { const c = x > 0.1 ? 0x2f6b3a : 0x7a4a1c; quebra(q, 'garrafa', () => q.cil(x, z, 0.038, 0.018, 0.75, 0.98, 3, d(P.LISO, c, T.POLIDO), { tampa: null }), { cor: c }); } },
   cadeira(q, d) { const e = d(P.LISO, q.m.cor); q.cx(-0.20, 0.20, 0.40, 0.45, -0.20, 0.21, e, { sem: 'BN' }); q.cx(-0.20, 0.20, 0.40, 0.82, -0.22, -0.18, e, { sem: 'BLO' }); pes(q, 0.17, 0.17, 0.40, 0.022, e); },
-  pia(q, d) { q.cx(-0.65, 0.65, 0, 0.84, -0.25, 0.23, d(P.LISO, 0xe4ddcb), COSTAS); q.cx(-0.65, 0.65, 0.84, 0.88, -0.26, 0.26, d(P.LISO, 0x8f8a80, T.POLIDO), COSTAS); q.cx(-0.42, -0.02, 0.875, 0.885, -0.14, 0.16, d(P.LISO, 0x55585a, T.POLIDO), { sem: 'BNSLO' }); q.vara([-0.22, 0.88, -0.2], [-0.22, 1.12, -0.12], 0.015, d(P.LISO, 0xbfc4c6, T.METAL)); for (const [x, h, c] of [[0.2, 0.18, 0xc8452f], [0.38, 0.12, 0xdadada], [0.5, 0.2, 0x3f8a5a]]) q.cil(x, -0.05, 0.06, 0.05, 0.88, 0.88 + h, 5, d(P.LISO, c), { tampa: null }); },
+  pia(q, d) { q.cx(-0.65, 0.65, 0, 0.84, -0.25, 0.23, d(P.LISO, 0xe4ddcb), COSTAS); q.cx(-0.65, 0.65, 0.84, 0.88, -0.26, 0.26, d(P.LISO, 0x8f8a80, T.POLIDO), COSTAS); q.cx(-0.42, -0.02, 0.875, 0.885, -0.14, 0.16, d(P.LISO, 0x55585a, T.POLIDO), { sem: 'BNSLO' }); q.vara([-0.22, 0.88, -0.2], [-0.22, 1.12, -0.12], 0.015, d(P.LISO, 0xbfc4c6, T.METAL)); for (const [x, h, c] of [[0.2, 0.18, 0xc8452f], [0.38, 0.12, 0xdadada], [0.5, 0.2, 0x3f8a5a]]) quebra(q, 'lata', () => q.cil(x, -0.05, 0.06, 0.05, 0.88, 0.88 + h, 5, d(P.LISO, c), { tampa: null }), { cor: c }); },
   freezer(q, d) { q.cx(-0.35, 0.35, 0, 1.86, -0.33, 0.33, d(P.LISO, 0xb82a1c), CARA); q.arte('freezer', 'S', 0.33, -0.35, 0.35, 0, 1.86, E(P.LETREIRO, 0xffffff, { luz: 0.55 })); },
   prateleira(q, d) { q.cx(-0.90, 0.90, 1.20, 1.95, -0.13, 0.12, d(P.MADEIRA, 0x5a3a24), FRENTE); q.arte('garrafas', 'S', 0.12, -0.90, 0.90, 1.20, 1.95, E(P.LETREIRO, 0xffffff, { luz: 0.4 })); },
   fliper(q, d) { q.cx(-0.31, 0.31, 0, 1.72, -0.33, 0.02, d(P.LISO, 0x2a1450)); q.cx(-0.31, 0.31, 0, 0.95, 0.02, 0.33, d(P.LISO, 0x3a1f66), FRENTE); q.arte('fliper', 'S', 0.33, -0.31, 0.31, 0, 0.95, E(P.LETREIRO, 0xffffff, { luz: 0.1 })); tela(q, 0.03, -0.27, 0.27, 1.02, 1.42); q.cx(-0.30, 0.30, 1.48, 1.70, 0.02, 0.05, E(P.LISO, 0xff4fd0, { luz: 0.7 })); },
@@ -274,7 +288,7 @@ export const DESENHO = {
   /* o bar debaixo da escada: couro na frente, pedra polida em cima e a fita de luz na beira */
   balcaoBar(q, d) {
     q.cx(-0.73, 0.73, 0, 1.02, -0.22, 0.20, d(P.MADEIRA, 0x4a2c1a), { sem: 'BT' }); q.cx(-0.75, 0.75, 1.02, 1.08, -0.26, 0.26, d(P.LISO, 0x26292c, T.POLIDO)); q.arte('capitone', 'S', 0.206, -0.69, 0.69, 0.10, 0.92, d(P.PORTA, 0x9c9c9c, T.RENTE)); q.quad([-0.73, 0.95, 0.21], [0.73, 0.95, 0.21], [0.73, 1.0, 0.21], [-0.73, 1.0, 0.21], E(P.LISO, 0xff3bd0, { luz: 0.6, tr: T.SEMPRE | T.RENTE }));
-    for (const [x, z, h, c] of [[-0.55, -0.08, 0.30, 0x2f6b3a], [-0.42, -0.02, 0.28, 0xb98a2c]]) q.cil(x, z, 0.05, 0.02, 1.08, 1.08 + h, 5, d(P.LISO, c, T.POLIDO), { tampa: null }); for (const x of [0.05, 0.25]) q.cil(x, 0.1, 0.03, 0.045, 1.08, 1.20, 5, d(P.LISO, 0xdfe9ec, T.POLIDO), { tampa: null }); q.cil(0.5, 0, 0.10, 0.13, 1.08, 1.28, 6, d(P.LISO, 0xaab0b4, T.METAL), { tampa: d(P.LISO, 0xdff4ff) });
+    for (const [x, z, h, c] of [[-0.55, -0.08, 0.30, 0x2f6b3a], [-0.42, -0.02, 0.28, 0xb98a2c]]) quebra(q, 'garrafa', () => q.cil(x, z, 0.05, 0.02, 1.08, 1.08 + h, 5, d(P.LISO, c, T.POLIDO), { tampa: null }), { cor: c }); for (const x of [0.05, 0.25]) quebra(q, 'copo', () => q.cil(x, 0.1, 0.03, 0.045, 1.08, 1.20, 5, d(P.LISO, 0xdfe9ec, T.POLIDO), { tampa: null }), { cor: 0xdfe9ec }); quebra(q, 'lata', () => q.cil(0.5, 0, 0.10, 0.13, 1.08, 1.28, 6, d(P.LISO, 0xaab0b4, T.METAL), { tampa: d(P.LISO, 0xdff4ff) }), { cor: 0xaab0b4 });
   },
   sinuca(q, d) { const m = d(P.MADEIRA, 0x5a2f18); q.cx(-1.10, 1.10, 0.58, 0.84, -0.62, 0.62, m, { sem: 'BT' }); q.tampo('sinuca', 0.84, -1.10, 1.10, -0.62, 0.62, d(P.PORTA, 0x9c9c9c)); for (const x of [-0.84, 0.84]) q.cx(x - 0.13, x + 0.13, 0, 0.58, -0.40, 0.40, m, { sem: 'BT' }); q.vara([-0.95, 0.87, -0.42], [0.35, 0.87, -0.5], 0.014, d(P.LISO, 0xe0c890)); },
   /* a pia comprida: armário branco, pedra preta, cuba, torneira, escorredor, cafeteira e a tábua */
@@ -369,7 +383,7 @@ DESENHO.bancoIgreja = DESENHO.banco;
 DESENHO.sofaVelho = (q, d) => { DESENHO.sofa(q, (p, c, t) => d(p, claro(c, 0.75), t)); };
 
 /* tela de TV ligada: brilha até de dia, e pisca */
-function tela(q, z, x0, x1, y0, y1) { q.arte('tv', 'S', z, x0, x1, y0, y1, E(P.LETREIRO, 0xffffff, { luz: 0.5, sem: q.m.x * 13, tr: T.SEMPRE | T.PISCA })); }
+function tela(q, z, x0, x1, y0, y1) { quebra(q, 'tv', () => q.arte('tv', 'S', z, x0, x1, y0, y1, E(P.LETREIRO, 0xffffff, { luz: 0.5, sem: q.m.x * 13, tr: T.SEMPRE | T.PISCA })), { tela: true, morta: TELA_MORTA }); }
 function barril(q, d, c) {
   const e = d(P.LISO, c), f = d(P.LISO, claro(c, 0.72));
   q.cil(0, 0, 0.29, 0.29, 0, 0.88, 8, e, { tampa: d(P.LISO, claro(c, 0.55)) }); for (const y of [0.27, 0.57]) q.cil(0, 0, 0.302, 0.302, y, y + 0.05, 8, f, { tampa: null });

@@ -9,7 +9,7 @@ import { PELE as P, TRACO as T } from './pelefavela.js';
 import { uvDaArte, proporcao } from './favelaatlas.js';
 import { AO_PE, MURO_NOBRE, PILAR, vaosDoMuro, vaoDeRipa, tintaAvulsa } from './favelaparede.js';
 import { bandeirinhas, bulbo, cordao, quente } from './favelaenfeites.js';
-import { lugar } from './favelapecas.js';
+import { lugar, quebra, TELA_MORTA } from './favelapecas.js';
 import { TIPOS } from './favelamoveis.js';
 import { CARTAZES, PICHO, nova } from './favelafachada.js';
 
@@ -120,7 +120,7 @@ function salaDoChefe(K) {
   const m = K.pecas.find(p => p.parte === 'mesa' && p.casa === c.id);
   if (m) {
     const x = (m.x0 + m.x1) / 2, z = (m.z0 + m.z1) / 2, y = m.y1, cx = (a, b, h0, h1, d0, d1, e) => o.caixa({ x0: x + a, x1: x + b, y0: y + h0, y1: y + h1, z0: z + d0, z1: z + d1 }, e);
-    cx(-0.26, 0.22, 0, 0.02, -0.2, 0.12, casa(P.LISO, 0x2a2d31)); cx(-0.26, 0.22, 0.02, 0.32, 0.10, 0.12, casa(P.LISO, 0x2a2d31)); o.face('N', z + 0.094, x - 0.24, x + 0.20, y + 0.04, y + 0.30, E(P.LETREIRO, 0xffffff, { luz: 0.5, tr: T.SEMPRE }), uvDaArte('tv'));
+    cx(-0.26, 0.22, 0, 0.02, -0.2, 0.12, casa(P.LISO, 0x2a2d31)); cx(-0.26, 0.22, 0.02, 0.32, 0.10, 0.12, casa(P.LISO, 0x2a2d31)); quebra(o, 'tv', () => o.face('N', z + 0.094, x - 0.24, x + 0.20, y + 0.04, y + 0.30, E(P.LETREIRO, 0xffffff, { luz: 0.5, tr: T.SEMPRE }), uvDaArte('tv')), { tela: true, morta: TELA_MORTA });
     for (const [a, d, n] of [[0.55, -0.2, 4], [0.76, -0.16, 3], [0.62, 0.12, 5]]) cx(a, a + 0.17, 0, n * 0.035, d, d + 0.09, casa(P.LISO, 0x6f9a5a));
     o.cilindro(x - 0.85, z, 0.09, 0.03, y, y + 0.30, 6, casa(P.LISO, 0xd2a437, { tr: T.METAL | T.DENTRO }), { tampa: null }); o.cilindro(x - 0.85, z, 0.17, 0.10, y + 0.28, y + 0.50, 8, E(P.LISO, 0xffd9a0, { luz: 0.55, tr: T.SEMPRE }));
   }
@@ -151,8 +151,8 @@ function cobertura(K) {
   if (bar) {
     const x = (bar.x0 + bar.x1) / 2, copo = E(P.LISO, 0xdfe9ec, { tr: T.POLIDO }), VIDROS = [0x2f6b3a, 0x8a5a1c, 0x7a1f1f, 0x3a5f8a, 0xb98a2c];
     for (const z of [bar.z0 + 0.5, (bar.z0 + bar.z1) / 2, bar.z1 - 0.5]) pendente(K, m, x, y + 0.06, z, 1.01);
-    for (let i = 0; i < 7; i++) { const a = x + 0.35 + (i % 2) * 0.16, z = bar.z0 + 0.35 + i * 0.36; m.cilindro(a, z, 0.045, 0.045, bar.y1, bar.y1 + 0.20, 5, E(P.LISO, VIDROS[i % 5], { tr: T.POLIDO }), { tampa: null }); m.cilindro(a, z, 0.045, 0.014, bar.y1 + 0.20, bar.y1 + 0.32, 5, E(P.LISO, VIDROS[i % 5], { tr: T.POLIDO })); }
-    for (const z of [0.5, 0.75, 1.6, 2.2]) m.cilindro(bar.x0 + 0.22, bar.z0 + z, 0.03, 0.045, bar.y1, bar.y1 + 0.12, 5, copo, { tampa: null });
+    for (let i = 0; i < 7; i++) { const a = x + 0.35 + (i % 2) * 0.16, z = bar.z0 + 0.35 + i * 0.36; quebra(m, 'garrafa', () => { m.cilindro(a, z, 0.045, 0.045, bar.y1, bar.y1 + 0.20, 5, E(P.LISO, VIDROS[i % 5], { tr: T.POLIDO }), { tampa: null }); m.cilindro(a, z, 0.045, 0.014, bar.y1 + 0.20, bar.y1 + 0.32, 5, E(P.LISO, VIDROS[i % 5], { tr: T.POLIDO })); }, { cor: VIDROS[i % 5] }); }
+    for (const z of [0.5, 0.75, 1.6, 2.2]) quebra(m, 'copo', () => m.cilindro(bar.x0 + 0.22, bar.z0 + z, 0.03, 0.045, bar.y1, bar.y1 + 0.12, 5, copo, { tampa: null }), { cor: 0xdfe9ec });
   }
   // o banco do deque é um colchonete: a faixa de pano em volta e três almofadas
   const b = da('banco');
