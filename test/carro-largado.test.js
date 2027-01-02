@@ -9,9 +9,9 @@
    meia largura (1 cm de folga, e o acerto da faixa o jogava 0,5 m além do ponto).
 
    ÂNCORAS: a pose do corpo na física (projetada na pista) e o contato dele com os corpos da pista no cannon
-   (o evento `collide`, com `sourceId: 'pista'`); o tiro sai pelo `fire()` do jogo.
-   REINJEÇÕES: `c.encosta` zerado em `parar`, o carro para na faixa (lado 1,9); sem `devolverLargados`, ele fica onde
-   parou; sem o teste de vista, ele some à vista de quem
+   (o evento `collide`, com `sourceId: 'pista'`).
+   REINJEÇÕES: `c.bateu` falso em `parar`, o carro para na faixa (lado 1,9); sem `devolverLargados`, ele fica onde
+   parou; sem a conta da vaga, ele volta com o jogador ao lado dela; sem o teste de vista, ele some à vista de quem
    olha de 110–130 m numa reta (de perto quem o segura é a distância; o lugar de onde se olha sai dos pixels dele na tela); FOLGA_GUARDA em 0 ou o acerto somando a caminho da faixa,
    o caminhão bate no guard-rail. Porta 29947.
    ================================================================ */
@@ -27,7 +27,7 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
   before(async () => {
     h = await palcoDoTransito(29947);
     await h.play(async () => {
-      const { G, E } = D, T = D.MP.THREE, { projetar } = await import('/js/transito.js');
+      const { E } = D, T = D.MP.THREE, { projetar } = await import('/js/transito.js');
       /* a pose na pista: o lado do eixo na mão do carro e o quanto ele está torto (0 alinhado, 90 atravessado) */
       D.naPista = c => {
         const b = c.v.chassisBody, p = b.position, q = projetar(E, c.q.s, p.x, p.z, {}), a = E.pontoEm(q.s);
@@ -35,29 +35,22 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
         if (e > Math.PI) e = 2 * Math.PI - e;
         return { lado: q.lado * c.dir, torto: (e > Math.PI / 2 ? Math.PI - e : e) * 180 / Math.PI, vel: b.velocity.length() };
       };
-      D.atirar = (x, y, z) => { window.QA.aimAt(x, y, z); G.gun.mag = 30; G.gun.reloading = false; G.gun.lastShot = -99; G.mouse.clicked = G.mouse.shooting = true; window.QA.tick(1); G.mouse.clicked = G.mouse.shooting = false; };
     });
   });
   after(async () => { if (h) await h.close(); });
 
-  it('parado ANDANDO (tiro no vidro): encosta antes de descer, alinhado; e volta para a vaga só longe e fora da vista', async () => {
+  it('batido ANDANDO: encosta antes de descer, alinhado; e volta para a vaga só longe e fora da vista', async () => {
     const r = await h.play(async () => {
-      const { G, MP, E, Tr } = D, QA = window.QA, T = MP.THREE, { FORMA } = await import('/js/motoristas.js');
-      /* o caminhão fica na vaga: o vidro dele fica acima da caixa de bala (o tiro na cabine não o acha), e o que ele sofre está no outro caso */
+      const { G, MP, E, Tr } = D, QA = window.QA;
+      /* o caminhão fica na vaga: o que ele sofre está no outro caso */
       const trucks = [...Tr.casas.keys(), ...G.Car.vehicles].filter(v => v.cfg.engine === 'truck'); for (const v of trucks) v.modelStatus = 'hold';
       D.por(1500, 6); const c = D.carro(); for (const v of trucks) v.modelStatus = 'ready';
       if (!c) return { semCarro: 1 };
       c.perfil = 'medroso'; for (let i = 0; i < 200; i++) QA.tick(1);
-      const b = c.v.chassisBody, w = new T.Vector3(1, 0, 0).applyQuaternion(b.quaternion).setY(0).normalize();
-      QA.reset(b.position.x - w.z * 9 + w.x * 16, b.position.z + w.x * 9 + w.z * 16); MP.player.invulnUntil = 1e12; G.switchWeapon(0); QA.tick(20);
-      const it = G.Veiculos.itens.find(i => i.ref === c.v), F = FORMA[it.tipo], antes = D.naPista(c);
-      /* o meio da cabine, acima da cintura: a zona do vidro (js/motoristas.js `zonaDoTiro`) */
-      for (let i = 0; i < 20 && !c.parar; i++) {
-        const alvo = new T.Vector3(F.L * (F.cab[0] + F.cab[1]) / 2, F.cintura + 0.3 - i % 3 * 0.12, 0).applyQuaternion(b.quaternion).add(b.position);
-        D.atirar(alvo.x, alvo.y, alvo.z); QA.tick(2);
-      }
-      const out = { antes, zona: G.Confronto.estado.zona, parar: c.parar, tipo: it.tipo };
-      let k = 0; for (; k < 60 * 10 && Tr.rodando.includes(c); k++) QA.tick(1);
+      /* a batida é a porta que o confronto usa (`Transito.parar(v, 'batida')`; quem a mede é test/confronto-jogo): aqui o tranco é dado no corpo */
+      const b = c.v.chassisBody, antes = D.naPista(c); b.angularVelocity.y += 0.6;
+      const out = { antes, parou: Tr.parar(c.v, 'batida'), parar: c.parar };
+      let k = 0; for (; k < 60 * 12 && Tr.rodando.includes(c); k++) QA.tick(1);
       out.desceuEm = k / 60; out.parado = D.naPista(c); out.alerta = !!c.v.alerta;
       const casa = Tr.casas.get(c.v), naCasa = () => Math.hypot(b.position.x - casa.x, b.position.z - casa.z);
       /* perto, olhando para ele: não some, mesmo passado o prazo */
@@ -92,6 +85,10 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
       /* `QA.aimAt` vira o JOGADOR (a vista de quem vê, js/transito.js `visto`, é a dele); o `D.olhar` só a câmera daquele quadro */
       for (let i = 0; i < 45 * 30; i++) { QA.aimAt(b.position.x, b.position.y + 1, b.position.z); QA.tick(1, 1 / 30); }
       out.vistoDeLonge = naCasa();
+      /* o jogador perto da VAGA e longe do carro: não volta, senão o carro nasce na frente dele */
+      QA.reset(casa.x + 30, casa.z); MP.player.invulnUntil = 1e12; out.daVaga = plano(MP.player.pos, casa); out.doCarro = plano(MP.player.pos, b.position);
+      for (let i = 0; i < 8 * 30; i++) { QA.aimAt(casa.x + 300, MP.player.pos.y + 1.6, casa.z); QA.tick(1, 1 / 30); }
+      out.pertoDaVaga = naCasa();
       /* longe e de costas: volta */
       const p = E.pontoEm(2400 + 320 * c.dir), atras = E.pontoEm(2400 + 700 * c.dir);
       QA.reset(p.x, p.z); MP.player.invulnUntil = 1e12;
@@ -101,9 +98,9 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     });
     console.log('      ' + JSON.stringify(r));
     assert.ok(!r.semCarro, 'nenhum carro nasceu');
-    assert.equal(r.zona, 'vidro'); assert.equal(r.parar, 'vidro');
+    assert.ok(r.parou); assert.equal(r.parar, 'batida');
     assert.ok(r.antes.vel > 6 && r.antes.lado > 0 && r.antes.lado < 3, `cenário: andando na mão dele (${JSON.stringify(r.antes)})`);
-    assert.ok(r.desceuEm < 8, `não parou em 8 s (${r.desceuEm})`);
+    assert.ok(r.desceuEm < 10, `não parou em 10 s (${r.desceuEm})`);
     assert.ok(r.parado.lado > 3.6, `parou na faixa, a ${r.parado.lado.toFixed(2)} m do eixo: encostado, o meio do carro passa de 3,6 m`);
     assert.ok(r.parado.torto < 10, `parou ${r.parado.torto.toFixed(1)}° torto`);
     assert.ok(r.alerta, 'largado sem o pisca-alerta');
@@ -112,6 +109,8 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     assert.ok(r.longe[0] > r.guincho && r.longe[1] > r.guincho, `cenário: o jogador perto demais para o guincho (${r.longe})`);
     assert.ok(r.pixels >= 8, `cenário: de nenhum lugar a 110–130 m o carro aparecia na tela (${r.pixels} pixels)`);
     assert.ok(r.vistoDeLonge > 50, `sumiu à vista do jogador a ${r.longe[0]} m (a ${r.vistoDeLonge.toFixed(1)} m da vaga)`);
+    assert.ok(r.daVaga < 60 && r.doCarro > r.guincho, `cenário: ${r.daVaga} m da vaga, ${r.doCarro} do carro`);
+    assert.ok(r.pertoDaVaga > 50, 'voltou para a vaga com o jogador a 30 m dela');
     assert.ok(r.voltouEm !== null, `longe e fora da vista, não voltou para a vaga em 60 s (a ${r.naCasa.toFixed(1)} m dela)`);
     assert.ok(!r.alertaNaCasa, 'na vaga com o pisca-alerta');
   });

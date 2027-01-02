@@ -16,19 +16,9 @@
    conta, porque de longe a calça some no asfalto e o corpo aparece com 60 % da altura (a 65 m, 5 de 7,8). DIA e NOITE: a luz
    do vulto, de dia e de noite fora do facho (de noite o corpo desenhado tinha 0,22 da de dia, medido na mesma tela); N: vagas.
    ================================================================ */
-import { GLSL_DO_FACHO, UNIFORMS_DO_FACHO, FACHO } from './facho.js';
+import { GLSL_DO_FACHO, UNIFORMS_DO_FACHO } from './facho.js';
 
-/* A FAIXA REFLETIVA, DE NOITE. Com o farol baixo, quem está a pé na beira só se via até onde o facho clareia o chão: no
-   celular, 15 pixels a 45 m, 9 a 60 m, 2 a 100 m. Na vida real é igual, e o que muda é o refletivo: "about 40 m with no
-   retroreflectors, 96 m with torso stripes, 156 m with wrist and ankle stripes" (Luoma, Schumann e Traube, 1996, farol
-   baixo; o número saiu do resumo, o texto inteiro não foi lido). O refletivo devolve a luz para quem a mandou: só acende
-   no leque do farol (o mesmo de js/facho.js, até RETRO_M) e para quem está junto do farol (OBS, rad: o ângulo, visto de quem
-   reflete, entre o farol e o olho: a câmera de quem dirige fica 9 m atrás do farol, quase na mesma reta, e visto do outro lado da
-   pista, a 70 m, o ângulo acendia 3 pixels que a vida real não acende). São as duas faixas de um colete, no
-   ponto do vulto (peito e cintura), da cor do farol: nada de luz nova, nem comando, nem programa a mais (é o mesmo material). */
-export const VULTO = Object.freeze({ MIN: 7, CEDE: 1.6, ALTO: 1.75, LARGO: 0.36, DIA: 0.8, NOITE: 0.22, BEIRA: 9, N: 8, LONGE_M: 320,
-  RETRO_M: 160, RETRO_DE: 0.6, OBS: [0.12, 0.26], RETRO: 1.4 });
-const f3 = n => n.toFixed(3);
+export const VULTO = Object.freeze({ MIN: 7, CEDE: 1.6, ALTO: 1.75, LARGO: 0.36, DIA: 0.8, NOITE: 0.22, BEIRA: 9, N: 8, LONGE_M: 320 });
 
 export function criarVultos({ THREE, scene, beira }) {
   const N = VULTO.N, geo = new THREE.BufferGeometry(), P = new Float32Array(N * 3), C = new Float32Array(N * 3);
@@ -39,44 +29,26 @@ export function criarVultos({ THREE, scene, beira }) {
     name: 'vultos', fog: true,   // opaco, com fundura: sem ela o que se desenha depois, mais longe, o cobria
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uEscala: { value: 400 }, uNoite: { value: 0 } }]),
     vertexShader: /* glsl */`
-      attribute vec3 color; varying vec3 vCor; varying float vK, vRetro; uniform float uEscala, uNoite;
+      attribute vec3 color; varying vec3 vCor; varying float vK; uniform float uEscala, uNoite;
       #include <fog_pars_vertex>
       ${GLSL_DO_FACHO}
-      /* o refletivo: no leque de cada farol, até RETRO_M, para quem olha de junto dele */
-      float retroEm( vec2 p ) {
-        float soma = 0.0; vec2 olho = normalize( cameraPosition.xz - p );
-        for ( int i = 0; i < ${FACHO.VIVOS}; i ++ ) {
-          vec4 q = uFacho[ i ]; float k = length( q.zw );
-          if ( k < 0.01 ) continue;
-          vec2 d = p - q.xy, r = q.zw / k;
-          float a = dot( d, r ), l = ( d.y * r.x - d.x * r.y ) / ( ${f3(FACHO.LARGO)} + ${f3(FACHO.ABRE)} * max( a, 0.0 ) );
-          float obs = dot( olho, normalize( q.xy - p ) );
-          soma += k * smoothstep( 4.0, 12.0, a ) * ( 1.0 - smoothstep( ${f3(VULTO.RETRO_DE * VULTO.RETRO_M)}, ${f3(VULTO.RETRO_M)}, a ) ) * exp( - l * l )
-            * smoothstep( ${f3(Math.cos(VULTO.OBS[1]))}, ${f3(Math.cos(VULTO.OBS[0]))}, obs );
-        }
-        return min( 2.0 * soma / ${f3(FACHO.FORCA)}, 1.0 );   // a metade do farol já acende a faixa inteira: refletivo é muito mais claro que pano
-      }
       void main() {
         vec4 mvPosition = modelViewMatrix * vec4( position, 1.0 );
         gl_Position = projectionMatrix * mvPosition;
         float alto = ${VULTO.ALTO.toFixed(3)} * uEscala / max( - mvPosition.z, 1.0 );   // os pixels do corpo desenhado
         gl_PointSize = ${VULTO.MIN.toFixed(1)};
         vK = step( alto, ${(VULTO.MIN * VULTO.CEDE).toFixed(2)} );
-        vec2 chao = ( modelMatrix * vec4( position, 1.0 ) ).xz;
-        vec3 luz = vec3( mix( ${VULTO.DIA.toFixed(3)}, ${VULTO.NOITE.toFixed(3)}, uNoite ) ) + fachoEm( chao ) * uNoite;
+        vec3 luz = vec3( mix( ${VULTO.DIA.toFixed(3)}, ${VULTO.NOITE.toFixed(3)}, uNoite ) ) + fachoEm( ( modelMatrix * vec4( position, 1.0 ) ).xz ) * uNoite;
         vCor = color * luz;
-        vRetro = uNoite > 0.02 ? retroEm( chao ) : 0.0;   // a força do farol já leva a noite
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */`
-      varying vec3 vCor; varying float vK, vRetro;
+      varying vec3 vCor; varying float vK;
       #include <fog_pars_fragment>
       void main() {
         vec2 q = gl_PointCoord - 0.5;
         if ( vK < 0.02 || abs( q.x ) > ${(VULTO.LARGO / 2).toFixed(3)} ) discard;
-        vec3 cor = vCor * ( q.y > 0.05 ? 0.45 : 1.0 );   // da cintura para baixo, a calça
-        float faixa = ( q.y > -0.36 && q.y < -0.21 ) || abs( q.y ) < 0.07 ? vRetro : 0.0;   // as duas do colete, no peito e na cintura: uma linha de pixel cada (no tornozelo, o mato da beira tapava)
-        gl_FragColor = vec4( mix( cor, vec3( 1.0, 0.93, 0.78 ) * ${f3(VULTO.RETRO)}, faixa ), 1.0 );
+        gl_FragColor = vec4( vCor * ( q.y > 0.05 ? 0.45 : 1.0 ), 1.0 );   // da cintura para baixo, a calça
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,

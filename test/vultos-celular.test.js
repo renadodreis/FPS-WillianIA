@@ -2,9 +2,6 @@
    Medido em f607b4b, 844 × 390 deitado, resolução cheia, de dia: um pedestre a 4,6 m do eixo, visto do volante,
    mudava 17 pixels a 51 m, 9 a 65 m, 3 a 104 m e 4 a 134 m. A 90 km/h, 65 m são 2,6 s. De noite o vulto tem a luz do corpo
    (não brilha), e além do facho do farol os dois somem no asfalto escuro.
-   DE NOITE, A FAIXA REFLETIVA (js/vultos.js, RETRO_M), numa reta (s = 3290), farol aceso: em 792598c, nenhum pixel claro dele
-   (150 acima do mesmo pixel sem ele, na soma dos canais) a 80, 100 e 130 m; com ela, 4, 6 e 5. A 60 m o corpo ainda se vê
-   (9 a 11 pixels) e a faixa dá 1 a 4. A pé, sem farol, nenhum; e de lado, longe do farol, nenhum (sem a conta do ângulo, 3).
    O MOTORISTA ARMADO (js/confronto.js) entra pelo `incluir`: de dia, a 78 m, mudava 6 a 7 pixels (3 subidas), e com o vulto 12 a 18;
    a 72 m o corpo sozinho dá de 3 a 28, conforme a pose. Ele some a 80 m do jogador.
    A medida é a diferença de pixels entre o quadro com ele e o mesmo quadro sem ele (canal > 24), no laço do jogo:
@@ -41,6 +38,8 @@ describe('vulto de quem está na beira da pista, no celular', { timeout: 600000 
       civ.group.position.set(0, -50, 0); civ.emprestado = false;
       for (let i = 0; i < 30 && K.fase === 'GUARDADO'; i++) { K.portao.fimEm = -1e9; K.descer(x, y, z, MP.player.pos.x, MP.player.pos.z, G.Car.vehicles[9], 'batida', { perfil: 'valente' }); }
       if (K.fase === 'GUARDADO') return { semArmado: 1 };
+      /* quem não sorteou a arma pôs um civil emprestado neste mesmo ponto, e o vulto DELE contava como o do armado */
+      for (const o of G.Civis.list) if (o.emprestado) { o.group.position.set(0, -50, 0); o.emprestado = false; }
       por = () => { c.group.position.set(x, y, z); c.group.visible = true; c.plan.x = x; c.plan.z = z; };
     }
     for (let k = 0; k < 3; k++) { por(); window.QA.tick(1); }
@@ -77,22 +76,6 @@ describe('vulto de quem está na beira da pista, no celular', { timeout: 600000 
       console.log(`      armado a ${d} m: ${r.n} pixels (o corpo sozinho, ${r.soCorpo})`);
       assert.ok(r.n >= 12, `a ${d} m o armado muda ${r.n} pixels (o corpo sozinho, ${r.soCorpo})`);
     }
-  });
-
-  test('de noite, no facho do farol, a faixa refletiva se vê de 80 a 130 m numa reta; a pé, sem farol, não acende', async () => {
-    for (const d of [80, 100, 130]) {   // a 60 m o corpo ainda se vê (9 a 11 pixels), e o vulto está no limite de ceder a ele: 1 a 4 pixels claros
-      const S = 3290, r = await medir(d, 4.6, 0, { S, sentado: true });   // numa reta: na curva o leque do farol passa ao lado
-      assert.ok(r.noite > 0.9 && r.farol, `cenário: noite ${r.noite}, farol ${r.farol}`);
-      console.log(`      ${d} m: ${r.claros} pixels claros, ${r.n} mudados`);
-      assert.ok(r.claros >= 2, `em ${S}, a ${d} m: ${r.claros} pixels claros`);
-    }
-    /* o refletivo devolve a luz para o farol: visto de lado, a 70 m, com o farol a 45 m dele, não acende (sem a conta do ângulo, 3 pixels) */
-    const deLado = await medir(45, 4.6, 0, { S: 3290, sentado: true, lateral: 70 });
-    assert.ok(deLado.farol && deLado.desenha && deLado.n >= 1, `cenário: ${JSON.stringify(deLado)}`);
-    assert.equal(deLado.claros, 0, 'visto de lado, longe do farol, a faixa acendeu');
-    const aPe = await medir(100, 4.6, 0, { S: 3290, aPe: true, sentado: true });
-    assert.ok(aPe.desenha && aPe.n >= 1, `cenário: o vulto estava na cena e na tela (${aPe.n} pixels)`);
-    assert.equal(aPe.claros, 0, 'a pé, sem farol, a faixa acendeu');
   });
 
   /* a marca `beira` de cada um contra a distância do lugar e da ronda dele até a pista: com VULTO.BEIRA em 900, a praça inteira virava vulto */

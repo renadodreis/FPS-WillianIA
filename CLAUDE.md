@@ -623,14 +623,14 @@ escrita pelo validador — quem constrói não edita).
   Atrás do caminhão ele não enxergava e ia embora sem atirar: sem ver, dá a volta até a ponta (`desvio`). Um
   confronto por vez (`criarPortao`). Matá-lo armado é defesa; rendido, é crime de civil. O pneu furado é o `radius` da roda, devolvido quando
   a vida volta cheia e no `recomecar`. Motivo novo entra em `MOTORISTAS.PARA` e no `reacaoDe`, e se mede com os sorteios de `test/motoristas`.
-- **Quem o jogador faz parar ANDANDO encosta antes de descer, e o carro largado volta para a vaga** (`c.encosta`, `devolverLargados`,
+- **Quem leva a BATIDA andando encosta antes de descer, e o carro largado volta para a vaga** (`c.bateu`, `devolverLargados`,
   js/transito.js): parando na hora, a batida na saída da oficina deixava o caminhão atravessado na frente dela para sempre (7 de 7).
+  O tiro no vidro não: encostando, ele parava a 23–40 m de quem atirou, e o armado desistia sem atirar.
   Encostado, a lataria fica `FOLGA_GUARDA` antes do guard-rail (`encostaDe`, que lê `GUARDA.LADO`), e o `acerto` da faixa só soma NA
-  faixa, não a caminho dela: com 1 cm de folga, ou somando na transição, o caminhão batia na ponta do guard-rail (8 de 9 trechos). A
+  faixa, não a caminho dela (menos na bomba: lá ele parava 0,9 m mais longe): com 1 cm de folga, ou somando na transição, o caminhão batia na ponta do guard-rail (8 de 9 trechos). A
   volta é a regra do guincho (longe, fora da vista do carro E da vaga, vaga livre) depois de `LARGADO_S` (`test/carro-largado`).
-- **Quem não é civil e anda na beira vira vulto por `Civis.incluirVulto`** (o motorista armado, js/confronto.js). De noite o vulto
-  tem as duas faixas de um colete refletivo (js/vultos.js, `retroEm`), que só acendem no leque do farol E para quem olha de junto
-  dele (`OBS`): visto do outro lado da pista não acende. Nada de luz nova nem programa a mais (`test/vultos-celular`).
+- **Quem não é civil e anda na beira vira vulto por `Civis.incluirVulto`** (o motorista armado, js/confronto.js). A faixa refletiva no
+  vulto, de noite, foi feita e saiu: ele cede ao corpo a uns 40 m, e a faixa apagava justo quando o farol chegava perto.
 - **O carro suja e o lava-rápido limpa** (`js/barro.js`): sem malha nem textura; os uniforms dizem onde estão os carros sujos, e entram no material
   deles e no do lote do headset pela MESMA função (`doCarro`, js/luzassada.js). Só a casca pega barro, nunca o painel (`test/barro`).
   Online o barro é de quem dirige: vai DENTRO do `state` dele (0..100 e a cor), o servidor repassa só o de quem ele sabe que

@@ -38,8 +38,9 @@ export const TRANSITO = Object.freeze({
   /* encostado, o lado de fora da lataria fica FOLGA_GUARDA m antes do guard-rail (GUARDA.LADO, lâmina de 9 cm): o caminhão em
      4,8 m tinha 1 cm de folga, batia de frente na ponta dele e parava atravessado (8 de 9 trechos) */
   FOLGA_GUARDA: 0.6,
-  /* quem o jogador faz parar ANDANDO (acima de ANDA_MS) encosta antes, em ENCOSTA_S no mínimo: parando na hora, a batida o
-     deixava atravessado onde estava (na frente da oficina, 7 de 7) */
+  /* quem leva a BATIDA andando (acima de ANDA_MS) encosta antes, em ENCOSTA_S no mínimo: parando na hora, ela o deixava
+     atravessado onde estava (na frente da oficina, 7 de 7). Só a batida: com o tiro no vidro também, ele parava a 23–40 m de
+     quem atirou, e o armado desistia sem dar um tiro em 3 de 9 */
   ANDA_MS: 3, ENCOSTA_S: 4.5,
   /* o carro que o motorista largou volta para a vaga depois de LARGADO_S, pela regra do guincho (js/guincho.js: longe do
      jogador, fora da vista, a vaga livre). Antes ficava onde parou para sempre */
@@ -193,7 +194,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   }
   /* o carro `v` ali, já andando com motorista */
   function colocar(v, { s, dir, a, x, z, y }, vel) {
-    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, parar: null, pararEm: 0, pararV: 0, perfil: '', vx0: NaN, vz0: 0, aponta: 0, fecha: 0, encosta: 0, pararS: 1, ladoAntes: NaN, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, parar: null, pararEm: 0, pararV: 0, perfil: '', vx0: NaN, vz0: 0, aponta: 0, fecha: 0, encosta: 0, bateu: false, pararS: 1, ladoAntes: NaN, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
     const tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
     vel = vel || T.VEL[c.v.cfg.engine] * 0.8;
     pose(c.v, x, Math.max(heightAt(x, z), y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
@@ -316,7 +317,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     }
     let cruzeiro = desvia ? T.PASSA_MS : c.passa ? (Math.abs(q.lado * c.dir - c.passa) > 0.7 ? T.SAI_MS : T.PASSA_MS) : c.posto ? (c.posto === 1 && bomba > 45 ? 9 : T.POSTO.MS) : R ? R.vel : T.VEL[v.cfg.engine] * (t - c.pressa < T.PRESSA_S ? T.PRESSA : 1);
     /* manca até parar, ou freia e encosta; quem encosta e ainda não chegou ao acostamento vai devagar até ele (ENCOSTA_S a mais, no máximo) */
-    if (c.parar) cruzeiro = Math.max(0, c.pararV * (1 - (t - c.pararEm) / c.pararS), c.encosta && Math.abs(c.encosta - q.lado * c.dir) > 0.3 && t - c.pararEm < c.pararS + T.ENCOSTA_S ? 2.5 : 0);
+    if (c.parar) cruzeiro = Math.max(0, c.pararV * (1 - (t - c.pararEm) / c.pararS), c.bateu && Math.abs(c.encosta - q.lado * c.dir) > 0.3 && t - c.pararEm < c.pararS + T.ENCOSTA_S ? 2.5 : 0);
     if (bomba + T.PARA_A < livreM) livreM = Math.max(0, bomba) + T.PARA_A - (c.posto === 2 ? 1 : 0.4);
     if (c.volta && Math.abs(q.lado * c.dir - T.LADO) < 0.8) c.volta = 0;
     v.seta = R ? 0 : setaDe(c, bomba);
@@ -326,9 +327,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
     const erro = q.faixa - q.lado * c.dir;
     /* só na faixa, não a caminho dela: somando o erro de quem ainda vai para o acostamento, ele passava 0,5 m do ponto e o caminhão
-       batia no guard-rail. "A caminho": o erro fecha a mais de 0,25 m/s */
+       batia no guard-rail. "A caminho": o erro fecha a mais de 0,25 m/s. Na bomba não: lá ele para antes de o acerto juntar, a 0,9 m
+       a mais dela */
     const lado = q.lado * c.dir, fecha = c.ladoAntes === c.ladoAntes ? (lado - c.ladoAntes) / Math.max(dt, 1e-3) * Math.sign(erro) : 0; c.ladoAntes = lado;
-    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8 && fecha < 0.25) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
+    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8 && (fecha < 0.25 || c.posto)) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
     /* quem corre anda no limite do pneu, e na chuva o limite é outro: com o do seco ele saía 17 m da pista na mesma curva */
     const pega = 1 - (1 - MOLHADO) * molhado();
     guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd, R ? R.curva * pega : undefined, R ? R.freia * pega : undefined, R ? R.ate : undefined);
@@ -362,10 +364,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       const c = rodando.find(c => c.v === v);
       if (!c || c.racha || c.parar || !PARA[motivo]) return false;
       const w = v.chassisBody.velocity; c.parar = motivo; c.pararEm = relogio; c.pararV = Math.hypot(w.x, w.z); c.passa = 0; c.reS = 0; c.re = 0;
-      /* andando, encosta antes de descer: do lado em que está (jogado para a outra mão pela batida, encosta na de lá) */
-      const anda = c.pararV > T.ANDA_MS, l = c.q.lado * c.dir;
-      c.encosta = PARA[motivo].encosta || anda ? encostaDe(v.cfg) * (l < -T.LADO ? -1 : 1) : 0;
-      c.pararS = anda && !PARA[motivo].encosta ? Math.max(PARA[motivo].s, T.ENCOSTA_S) : PARA[motivo].s;
+      /* batido andando, encosta antes de descer: do lado em que está (jogado para a outra mão pela batida, encosta na de lá) */
+      const l = c.q.lado * c.dir; c.bateu = motivo === 'batida' && c.pararV > T.ANDA_MS;
+      c.encosta = PARA[motivo].encosta || c.bateu ? encostaDe(v.cfg) * (l < -T.LADO ? -1 : 1) : 0;
+      c.pararS = c.bateu ? T.ENCOSTA_S : PARA[motivo].s;
       if (motivo !== 'pneu' && motivo !== 'motor' && motivo !== 'apontado') { c.buz = relogio; c.buzS = 1.1; }   // a buzina comprida de quem levou o susto
       return true;
     },
