@@ -101,15 +101,19 @@ export function createEnemies(deps) {
      as caixas `noCollide` de js/paredes.js com topo no piso do posto; sem
      nenhuma (a cidade caiu), vale o terreno.
      ================================================================ */
+  /* UMA LISTA POR ANDAR, não uma por executivo: cada um varria as ~1 130 paredes no primeiro quadro do jogo
+     (de 20 a 26 ms dele num processador 4× mais lento), e os do mesmo andar achavam as mesmas lajes */
+  const lajesPorAndar = new Map();
+  let lajesN = -1, lajesU = null;
   function lajesDoPosto(e) {
     if (!e.plan || e.plan.floorY === undefined) return null;
     const walls = Structures.walls;
     if (!walls) return null;
-    if (e._lajesN !== walls.length || e._lajesU !== walls[walls.length - 1]) {
-      e._lajes = walls.filter(b => b.noCollide && Math.abs(b.y1 - e.plan.floorY) < 1e-3);
-      e._lajesN = walls.length; e._lajesU = walls[walls.length - 1];
-    }
-    return e._lajes;
+    if (lajesN !== walls.length || lajesU !== walls[walls.length - 1]) { lajesPorAndar.clear(); lajesN = walls.length; lajesU = walls[walls.length - 1]; }
+    const y = e.plan.floorY;
+    let lajes = lajesPorAndar.get(y);
+    if (!lajes) lajesPorAndar.set(y, lajes = walls.filter(b => b.noCollide && Math.abs(b.y1 - y) < 1e-3));
+    return lajes;
   }
   const sobre = (lajes, x, z) => {
     for (let i = 0; i < lajes.length; i++) {
