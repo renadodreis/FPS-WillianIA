@@ -15,6 +15,7 @@ import { BOTAO } from './avisosdetela.js';
 export const RACHA = Object.freeze({
   PRIMEIRO_S: 8, ENTRE_S: 150, KMH_MIN: 28,       // s de pista até o primeiro (eram 45, e com a chegada dele o convite vinha aos 58–88 s), e entre um e outro
   RESPIRO_S: 8, IGNORA: 4,                        // s de sossego depois de um evento; quem não responde espera 2 e depois 4 vezes mais
+  TENTA_S: 0.5,                                   // s até procurar de novo onde ele nasça escondido. De 3 em 3 s a 80 km/h, 66 m de pista por vez, pulava a curva certa e perdia mais 15 s (54 s até o convite, na chuva)
   ALCANCA_S: 75, CONVIDA_S: 9, LADO_A_LADO: 12,   // até quando ele tenta chegar; quanto espera a resposta; m
   PISTA_M: 9, FORA_S: 5,                          // m do eixo que ainda é pista; s fora dela que perdem
   MIN_M: 700,                                     // a chegada é a primeira parada depois disto
@@ -103,7 +104,7 @@ export function criarRacha({ Transito, Estrada: E, Car, player, state, buzinada,
       const b = Car.chassisBody.velocity;
       dir = b.x * p.frente.tx + b.z * p.frente.tz > 0 ? 1 : -1;
       c = Transito.desafiar(p.s, dir, vel);
-      if (!c) { espera = 3; return; }
+      if (!c) { espera = R.TENTA_S; return; }
       c.racha = { vel, faixa: 1.9, curva: 0, freia: R.FREIA, ate: R.ATE };
       fase = 'chega'; desde = t; junto = 0;
       return;

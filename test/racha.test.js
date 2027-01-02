@@ -206,6 +206,21 @@ describe('O racha no jogo: o convite', { skip: !CHROME && 'Chrome não encontrad
     for (const x of r) assert.ok(x.em > 0 && x.em < 45 && x.menor > 2.4 && x.batidas === 0, JSON.stringify(x));
   });
 
+  /* sem lugar escondido para nascer, ele procura de novo logo adiante. De 3 em 3 s (66 m de pista a 80 km/h) pulava a curva que servia: em
+     s=500, na chuva, 3 de 9 convites vinham aos 55 s; de meio em meio, 12 de 12 em até 42 s */
+  it('sem lugar para nascer, procura de novo em menos de 1 s', async () => {
+    const r = await h.play(() => {
+      D.tempo = 'limpo'; if (!D.por(1000, 1)) return { nada: 1 };
+      const de = D.Tr.desafiar, em = []; let i = 0;
+      D.Tr.desafiar = () => { em.push(i); return null; };
+      for (; i < 60 * 20; i++) D.guia(80);
+      D.Tr.desafiar = de; D.Ra.recomecar();
+      return { n: em.length, vaos: em.slice(1).map((q, k) => (q - em[k]) / 60) };
+    });
+    assert.ok(r.n > 3, `cenário: quase não procurou ${JSON.stringify(r)}`);
+    assert.ok(Math.max(...r.vaos) < 1, `ficou ${Math.max(...r.vaos)} s sem procurar`);
+  });
+
   /* no talo ele nasce à frente, devagar. Sem o teto de `deixaSe` (js/racha.js) o jogador chegava a 41 km/h de diferença a 15 m e batia na traseira dele */
   it('a 112 km/h, o rival que nasce à frente é alcançado sem batida', async () => {
     const r = await h.play(() => {
