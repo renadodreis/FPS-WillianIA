@@ -33,7 +33,7 @@ describe('O trânsito visto por quem dirige', { skip: !CHROME && 'Chrome não en
     b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
     window.QA.tick(20); D.P.pos.set(b.position.x + 1.6 * a.tz * dir, b.position.y, b.position.z - 1.6 * a.tx * dir); G.tryToggleCar();
     const it = G.Veiculos.itens.find(i => i.ref === v), vel = [];
-    const o = { vida: it && +(it.vida / it.vidaMax).toFixed(2), semMotor: !!v.semMotor, dentro: G.state.driving && G.Car.atual === v, carros: 0, viu: 0, aVista: [], m: 0, batidas: [], buz: 0 }, vis = new Map(); D.buz = 0; let ultima = -99;
+    const o = { vida: it && +(it.vida / it.vidaMax).toFixed(2), semMotor: !!v.semMotor, dentro: G.state.driving && G.Car.atual === v, carros: 0, viu: 0, aVista: [], m: 0, batidas: [], buz: 0, presos: 0 }, vis = new Map(); D.buz = 0; let ultima = -99, preso = 0;
     for (let i = 0; i < 60 * 60 * min && G.state.driving; i++) {
       M.projetar(E, q.s, b.position.x, b.position.z, q);
       let livre = Infinity; if (faixa > 1) for (const k of G.Car.vehicles) if (k !== v && !k.destruido) livre = Math.min(livre, M.naFrente(E, q, dir, k.chassisBody.position.x, k.chassisBody.position.z, 2.4, 99) - 2.4);   // fora da mão, quem dirige não tira o pé
@@ -41,6 +41,11 @@ describe('O trânsito visto por quem dirige', { skip: !CHROME && 'Chrome não en
       M.guiar(E, q, dir, b.position.x, b.position.z, f.x / n, f.z / n, Math.hypot(b.velocity.x, b.velocity.z), 75 / 3.6, livre, cmd, 5, 6, 99);
       G.keys.KeyW = cmd.gas > 0.05; G.keys.KeyS = cmd.gas < -0.3; G.keys.KeyA = cmd.esterco > 0.08; G.keys.KeyD = cmd.esterco < -0.08;
       const x0 = b.position.x, z0 = b.position.z; window.QA.tick(1); o.m += Math.hypot(b.position.x - x0, b.position.z - z0);
+      /* quem guia aqui não dá ré: depois de uma batida, encostado no outro, ficava ali até o fim (1 em 9 voltas, com e sem mudança
+         no trânsito). A batida já está na conta; 3 s parado, ele segue de 25 m adiante */
+      if ((preso = i > 300 && b.velocity.length() < 1 ? preso + 1 : 0) > 180) { preso = 0; o.presos++; q.s += 25; const k = E.pontoEm(q.s), x = k.x - k.tz * faixa, z = k.z + k.tx * faixa, r = Math.atan2(-k.tz, k.tx);
+        b.position.set(x, Math.max(D.MP.heightAt(x, z), E.em(x, z).y) + 1, z); b.quaternion.set(0, Math.sin(r / 2), 0, Math.cos(r / 2)); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+        b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion); }
       if (i % 600 === 0) vel.push(Math.round(b.velocity.length() * 3.6));
       for (const c of D.Tr.rodando) {
         const p = c.v.chassisBody.position, d = Math.hypot(p.x - b.position.x, p.z - b.position.z);
