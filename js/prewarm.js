@@ -256,13 +256,16 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     }
   }
 
-  async function warmRoot(root) {
+  async function warmRoot(root) { return warmNovos(collectNew(root)); }
+  async function warmNovos({ materials, textures, donos }, ate = 0) {
     const started = (typeof performance !== 'undefined' ? performance : Date).now();
-    const { materials, textures, donos } = collectNew(root);
     if (!materials.length) return { materials: 0, textures: 0, ms: 0, skipped: true };
-    const ligados = compile(soEstes(donos));   // o `compile` do three é síncrono: os programas já existem aqui
-    paraLer(materials);                       // na fila antes da espera, senão o `pronto` não os via
-    await ligados;
+    if (ate > 0 && donos.length > 1) await aosPedacos(donos, materials, ate);
+    else {
+      const ligados = compile(soEstes(donos));   // o `compile` do three é síncrono: os programas já existem aqui
+      paraLer(materials);                       // na fila antes da espera, senão o `pronto` não os via
+      await ligados;
+    }
     const uploaded = uploadTextures(textures);
     const ms = (typeof performance !== 'undefined' ? performance : Date).now() - started;
     stats.runs++;
@@ -270,6 +273,40 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     stats.textures += uploaded;
     stats.lastMs = ms;
     return { materials: materials.length, textures: uploaded, ms, skipped: false };
+  }
+
+  /* O FLUSH COM O CLIQUE ESPERANDO (o solo guarda o clique até 1 s, game.js `pedirSolo`): numa rede lenta o que chegou no
+     menu ainda está por ligar, e o `compile` da raiz inteira ligava tudo num quadro só (29 programas, num processador 4×
+     mais lento um quadro de 450 ms, o dobro dos vizinhos). Com um prazo, os donos vão em pedaços, um por quadro, do
+     tamanho que cabe nos quadros que faltam até ele: a entrada não espera mais por isso, e o que sobrar no prazo (ou no
+     clique que entra antes, `acabarJa`) sai de uma vez, como antes. */
+  const pedacos = new Set();
+  function aosPedacos(donos, materials, ate) {
+    const p = { i: 0, esperas: [] };
+    const passo = n => {
+      if (p.i >= donos.length) return;
+      const j = Math.min(donos.length, p.i + n);
+      p.esperas.push(compile(soEstes(donos.slice(p.i, j)))); p.i = j;
+      if (p.i >= donos.length) { pedacos.delete(p); paraLer(materials); }
+    };
+    p.acabar = () => passo(Infinity);
+    pedacos.add(p);
+    return new Promise(ok => {
+      /* o quadro que falta se mede SEM o pedaço: com ele, pedaço grande alongava o quadro, e o quadro longo pedia pedaço maior */
+      let antes = 0, gasto = 0, quadro = 50;
+      const vez = () => {
+        const t = agora();
+        if (antes) quadro = Math.max(16, t - antes - gasto);
+        antes = t;
+        passo(Math.ceil((donos.length - p.i) / Math.max(1, Math.floor((ate - t) / quadro))));
+        gasto = agora() - t;
+        if (p.i < donos.length) { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(vez); else setTimeout(vez, 16); }
+        else Promise.all(p.esperas).then(ok, ok);
+      };
+      vez();
+      // sem quadro (aba escondida) o prazo vale pelo relógio
+      setTimeout(() => { if (p.i < donos.length) { p.acabar(); Promise.all(p.esperas).then(ok, ok); } }, Math.max(0, ate - agora()));
+    });
   }
 
   /* CONTEXTOS (2026-12-24). O three guarda um programa por material POR situação
@@ -585,6 +622,8 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     /* O clique entrou no teto de 1 s com a fila por ler: lê agora o que o driver já aprontou, ainda com o menu na tela.
        Senão quem lê é o primeiro desenho do jogo. */
     lerJa() { try { ler(Infinity); } catch (e) { stats.errors++; porLer.length = 0; } },
+    /* o clique entrou antes do prazo do flush em pedaços: o que faltava liga agora, com o menu na tela */
+    acabarJa() { for (const p of [...pedacos]) try { p.acabar(); } catch (e) { stats.errors++; } },
     /* Um modelo chegou com o jogo andando: liga os programas dele UM por quadro, e cumpre com tudo pronto. */
     estrear,
 
@@ -596,12 +635,21 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     entregar,
 
     /* Janela segura chegou: drena a fila e revisa a cena principal. */
-    async flush() {
+    /* `prazo()`: o instante até o qual ligar aos pedaços (0 = de uma vez, como sempre). É perguntado a cada raiz: o flush
+       que começou antes do clique espera a placa entre uma raiz e a outra, e a cena caía inteira depois dele */
+    async flush({ prazo = () => 0 } = {}) {
       const totals = { materials: 0, textures: 0, ms: 0, skipped: true };
       const roots = queue.splice(0, queue.length);
       roots.push(scene); emCurso += roots.length;
-      for (const root of roots) {
-        const r = await warmRoot(root); emCurso--;
+      while (roots.length) {
+        const ate = prazo();
+        let r;
+        if (ate > 0) {
+          /* as que faltam vão juntas: uma depois da outra, a segunda cairia inteira no prazo da primeira */
+          const juntas = roots.splice(0, roots.length), novos = { materials: [], textures: new Set(), donos: [] };
+          for (const root of juntas) { const n = collectNew(root); novos.materials.push(...n.materials); novos.donos.push(...n.donos); for (const t of n.textures) novos.textures.add(t); }
+          try { r = await warmNovos(novos, ate); } finally { emCurso -= juntas.length; }
+        } else { r = await warmRoot(roots.shift()); emCurso--; }
         totals.materials += r.materials;
         totals.textures += r.textures;
         totals.ms += r.ms;

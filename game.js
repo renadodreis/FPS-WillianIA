@@ -835,7 +835,8 @@ function prewarmIfIdle(nowMs) {
     prewarmBusy = true;
     prewarmNextAt = nowMs + 1000;
     // sem await no loop: rejeição aqui viraria unhandledrejection no console
-    Promise.resolve(prewarm.flush()).catch(() => {}).finally(() => { prewarmBusy = false; });
+    /* com o clique do solo esperando, em pedaços até o teto dele (a rede lenta deixa o que chegou no menu por ligar) */
+    Promise.resolve(prewarm.flush({ prazo: () => (soloPedido ? soloPedido.prazo - 50 : 0) })).catch(() => {}).finally(() => { prewarmBusy = false; });
     return;
   }
   /* as contagens da partida só ANTES de ela começar: a pausa do BR não para o
@@ -899,12 +900,13 @@ function morroDoQuadro() {
 const soloPronto = () => !Structures.favela.desenho.falta && prewarm.pronto([XR.presenting ? 'vr0' : 'pos0']);
 function pedirSolo(trusted) {
   if (soloPronto()) { startGame(trusted); return; }
-  soloPedido = { trusted, ate: setTimeout(() => soltarSolo(true), 1000) };
+  soloPedido = { trusted, prazo: performance.now() + 1000, ate: setTimeout(() => soltarSolo(true), 1000) };
   paintMenu();
 }
 function soltarSolo(jaDeu) {
   if (!soloPedido || (!jaDeu && !soloPronto())) return;
   const { trusted, ate } = soloPedido; soloPedido = null; clearTimeout(ate);
+  prewarm.acabarJa();   // o flush em pedaços que ainda não acabou (js/prewarm.js, `aosPedacos`)
   prewarm.lerJa();   // no teto de 1 s sobra programa por ler, e o primeiro desenho do jogo esperava a placa por eles
   startGame(trusted);
   paintMenu();
