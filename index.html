@@ -432,10 +432,11 @@ try {
    falhou, ou 60 s sem nada), o botão do menu diz isso e recarrega no toque —
    antes ficava "CARREGANDO O MUNDO..." para sempre. O game.js marca
    `__gameModulo` na 1ª linha; daí em diante o menu é dele.
-   O ERRO DE IMPORTAÇÃO TENTA DE NOVO SOZINHO, UMA VEZ. O celular que troca do
+   O ERRO DE IMPORTAÇÃO TENTA DE NOVO SOZINHO, ATÉ 3 VEZES. O celular que troca do
    Wi-Fi para o 4G no meio do carregamento perde os pedidos em andamento
-   (ERR_NETWORK_CHANGED: 5 de 238 arquivos), e a rede já voltou: recarregar
-   resolve. Falhou de novo em menos de 2 min, aí é o botão. */
+   (ERR_NETWORK_CHANGED: 5 de 238 arquivos), e recarregar resolve. Três, e cada
+   vez esperando mais, porque a rede pisca várias vezes seguidas ao trocar: com uma só, 2 de 133 aberturas paravam aqui. A conta
+   recomeça depois de 2 min. */
 (function () {
   function falhou() {
     if (window.__gameModulo) return;
@@ -453,12 +454,16 @@ try {
   }
   window.__falhaDoBoot = falhou;
   window.__erroDoBoot = function () {
-    var antes = Infinity, b = document.getElementById('btnNew');
+    var ESPERA = [1000, 2500, 5000], agora = Date.now(), b = document.getElementById('btnNew'), n = ESPERA.length, antes;
     /* sem onde anotar (armazenamento bloqueado), não tenta: seria recarga sem fim */
-    try { antes = Date.now() - (+sessionStorage.getItem('bootTentou') || 0); sessionStorage.setItem('bootTentou', String(Date.now())); } catch (e) { antes = 0; }
-    if (window.__gameModulo || antes < 120000) return falhou();
+    try {
+      antes = (sessionStorage.getItem('bootTentou') || '0 0').split(' ');
+      n = agora - antes[1] < 120000 ? +antes[0] : 0;
+      sessionStorage.setItem('bootTentou', (n + 1) + ' ' + (n ? antes[1] : agora));
+    } catch (e) { n = ESPERA.length; }
+    if (window.__gameModulo || !(n < ESPERA.length)) return falhou();
     if (b) b.textContent = 'A REDE OSCILOU · TENTANDO DE NOVO...';
-    setTimeout(function () { if (navigator.onLine === false) falhou(); else location.reload(); }, 1000);
+    setTimeout(function () { if (navigator.onLine === false) falhou(); else location.reload(); }, ESPERA[n]);
   };
   setTimeout(falhou, 60000);
 })();

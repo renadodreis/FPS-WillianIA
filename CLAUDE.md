@@ -68,8 +68,8 @@ quebrou o jogo antes.
   `three@0.184.0` pelo alias `three-cliente` (o servidor e os bots seguem no
   `three` das dependências) — trocar a versão do cliente é decisão à parte.
   Tudo isso é `dependencies` (o Docker roda `--omit=dev`); árvore nova pede
-  `npm install`. A importação que falha recarrega sozinha UMA vez (celular trocando de Wi-Fi para 4G: `ERR_NETWORK_CHANGED`; era
-  também a página de teste que "não abria" em 90 s). E o `index.html` tem um VIGIA: se o módulo do jogo não roda
+  `npm install`. A importação que falha recarrega sozinha até 3 vezes, esperando mais a cada uma (celular trocando de Wi-Fi para 4G:
+  `ERR_NETWORK_CHANGED`, que vem em rajada; era também a página de teste que "não abria" em 90 s). E o `index.html` tem um VIGIA: se o módulo do jogo não roda
   (erro de importação, ou 60 s), o botão diz e recarrega no toque — e tira o
   aviso de rotação da frente (`html.bootfalhou`): em retrato ele cobria o
   botão, e o "JOGAR ASSIM" dele só o módulo liga (E10). E se o módulo chegar
@@ -599,6 +599,8 @@ escrita pelo validador — quem constrói não edita).
   O primeiro convite vem aos `PRIMEIRO_S` (8 s) de pista, e o rival nasce logo adiante e já devagar se uma curva o esconde (por trás, na
   serra, levava 40 s para alcançar). Quem foi INTERROMPIDO a caminho (alarme do morro, patrulha: `pode()` falso) não recusou nada e volta
   depois do respiro; os 60 s são de quem saiu da pista ou deu meia-volta. Antes: 58 a 88 s de pista até o convite (`test/racha`).
+  Nascido à frente, ele conta o que o jogador GANHA em 1 s (`acelera`): medindo só a velocidade de agora, quem saía da curva acelerando chegava 25 km/h
+  mais rápido e batia na traseira dele em metade das largadas daquela reta.
   Quem troca de faixa perto do jogador pergunta de que LADO ele está: a faixa livre do outro lado era ir por dentro do carro dele. Ficou para trás no
   meio da ultrapassagem, volta para a mão. Defeito de 1 em 25 largadas se mede com cem largadas semeadas, não repetindo o teste.
 - **A carona** (`js/carona.js`, só no solo): quem espera no ponto de ônibus acena para quem chega dirigindo, entra sozinho com o carro parado

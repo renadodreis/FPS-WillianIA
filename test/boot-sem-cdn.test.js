@@ -13,7 +13,7 @@
        toque recarrega — e, liberada, o jogo sobe;
    (c) as bibliotecas saem com cache imutável (a versão vai no caminho).
 
-   Porta 4163.
+   Porta 4163 (a da rodada vem do harness: QA_PORTAS a desloca).
    ================================================================ */
 'use strict';
 const { describe, it, before, after } = require('node:test');
@@ -21,11 +21,11 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const { CHROME, bootGame } = require('./helpers/harness.js');
 
-const PORT = 4163;
+let PORT;
 
 describe('o boot não depende do CDN', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h;
-  before(async () => { h = await bootGame({ port: PORT }); });
+  before(async () => { h = await bootGame({ port: 4163 }); PORT = h.port; });
   after(async () => { if (h) await h.close(); });
 
   it('(a) todo script do boot vem do próprio servidor', async t => {
@@ -64,7 +64,7 @@ describe('o boot não depende do CDN', { skip: !CHROME && 'Chrome não encontrad
         { timeout: 20000, polling: 100 });
       const ms = Date.now() - t0;
       const rodou = await page.evaluate(() => !!window.__gameModulo);
-      assert.equal(paginas, 2, `com a falha que fica, ele tenta de novo uma vez só e avisa (a página foi pedida ${paginas} vezes)`);
+      assert.equal(paginas, 4, `com a falha que fica, ele tenta três vezes e avisa (a página foi pedida ${paginas} vezes)`);
       t.diagnostic(`aviso de falha em ${ms} ms`);
       assert.equal(rodou, false, 'cenário: o módulo rodou com a biblioteca bloqueada');
       assert.ok(ms < 15000, `o aviso demorou ${ms} ms (o erro da importação devia chegar antes do vigia de 60 s)`);
@@ -81,17 +81,17 @@ describe('o boot não depende do CDN', { skip: !CHROME && 'Chrome não encontrad
     }
   });
 
-  it('(b2) a rede que oscila no meio do carregamento: o jogo tenta de novo sozinho, uma vez, e sobe sem toque', async t => {
+  it('(b2) a rede que oscila no meio do carregamento: o jogo tenta de novo sozinho, também quando ela pisca duas vezes, e sobe sem toque', async t => {
     const page = await h.browser.newPage();
     try {
-      let quedas = 0, paginas = 0;
+      let quedas = 0, paginas = 0, caiu = 0;
       await page.setCacheEnabled(false); await page.setRequestInterception(true);
-      page.on('request', req => { const p = new URL(req.url()).pathname; if (p === '/') paginas++; if (p === '/js/armaria.js' && !quedas) { quedas++; req.abort('connectionaborted'); } else req.continue(); });
+      page.on('request', req => { const p = new URL(req.url()).pathname; if (p === '/') paginas++; if (p === '/js/armaria.js' && quedas < 2 && caiu !== paginas) { caiu = paginas; quedas++; req.abort('connectionaborted'); } else req.continue(); });
       await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction('window.__gameModulo === true && !!window.__game', { timeout: 90000, polling: 200 });
       t.diagnostic(JSON.stringify({ quedas, paginas }));
-      assert.equal(quedas, 1, 'cenário: nenhum arquivo do jogo se perdeu');
-      assert.equal(paginas, 2, `a página foi pedida ${paginas} vezes`);
+      assert.equal(quedas, 2, 'cenário: os arquivos do jogo não se perderam duas vezes');
+      assert.equal(paginas, 3, `a página foi pedida ${paginas} vezes`);
     } finally { await page.close(); }
   });
 
