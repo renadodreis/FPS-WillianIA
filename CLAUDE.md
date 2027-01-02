@@ -996,6 +996,11 @@ servidor e bots ao mesmo tempo.
 - **Modelo que chega com o jogo andando só troca o corpo provisório depois do programa pronto** (`estrear`, game.js):
   posto na cena no quadro em que chegava, o programa era ligado no meio do desenho e o quadro esperava o driver. Modelo
   novo que vem da rede passa por ele (`test/modelo-depois-do-clique` cobra 0 programa de modelo ligado no desenho).
+  E ele liga **UM programa por quadro** (`estrear`, js/prewarm.js; o `drenar` do solo e o morro além do alcance também):
+  o `warm` ligava todos juntos, até 5 num quadro, 9 a 28 ms cada num processador 4× mais lento, e o primeiro desenho
+  ainda lia o programa (a conferência de erro espera a placa). O transparente dos dois lados é uma peça por lado, e o
+  material que outra estreia ainda liga espera por ela: o 2º carro do mesmo modelo entrava e ligava no desenho. O
+  mesmo teste conta programas por quadro e quem leu cada um primeiro. Chamar `warm` com o jogo andando volta ao burst.
 - **A física não anda no menu, e o 1º passo do jogo montava o que é fixo** (a ordem do broadphase e os prismas do relevo
   debaixo dos carros parados): `aquecerMundo` (js/fisicaleve.js) faz isso no menu, com resultado igual bit a bit
   (`test/fisica-leve`). Cache nova do cannon-es que só nasce no primeiro passo entra ali.

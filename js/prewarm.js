@@ -135,6 +135,90 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     return done;
   }
 
+  /* O MODELO QUE CHEGA COM O JOGO ANDANDO, UM PROGRAMA POR QUADRO. O `warm` liga todos de uma vez: montar o texto de um
+     programa e entregá-lo ao driver são 9 a 28 ms num processador 4× mais lento, e um carro traz até três, fora as
+     texturas, que subiam todas juntas depois (no pior quadro da chegada da frota, mediana de 64 ms de programa contra 27
+     um por vez, e 29 a 32 de textura contra 12 a 19). Aqui, a cada quadro, UM passo: as peças até a primeira que liga programa novo (as outras dividem programa e
+     saem de graça), ou a espera do driver, ou a primeira leitura de um programa pronto (uniformes e atributos: o que o
+     primeiro desenho dele faria, com a conferência de erro, esperando a placa), ou uma textura. A chave é a do desenho
+     de verdade (o alvo do pós, as luzes da cena), e a promessa só cumpre com tudo pronto: quem chama troca o corpo
+     provisório depois. Em segundo plano (sem quadro) não anda: quem chama tem o teto dele. */
+  const estreias = [];
+  let estreiaNoQuadro = false;
+  const programas = () => ((renderer.info && renderer.info.programs) || []).length;
+  /* o transparente dos dois lados são DOIS programas (o three o desenha costas e frente, e liga os dois no mesmo
+     `compile`): aqui cada lado é uma peça, com o lado que o desenho dele vai pedir */
+  function pecasDe(donos, novos) {
+    const pecas = [], vistas = new Set();
+    for (const o of donos) for (const m of lista(o.material)) {
+      const k = m && chaveDe(o, m);
+      if (!m || !novos.has(m) || vistas.has(k)) continue;
+      vistas.add(k);
+      if (m.transparent && m.side === 2 && !m.forceSinglePass) pecas.push([o, m, 1], [o, m, 0]);
+      else pecas.push([o, m, m.side]);
+    }
+    return pecas;
+  }
+  function compilarPeca1([o, m, lado]) {
+    const anterior = renderer.getRenderTarget ? renderer.getRenderTarget() : null, dele = m.side;
+    try {
+      if (alvo && renderer.setRenderTarget) renderer.setRenderTarget(alvo() || null);
+      m.side = lado;
+      renderer.compile(folha(o, m), camera, scene);
+      return renderer.properties.get(m).currentProgram;
+    } finally {
+      m.side = dele;
+      if (alvo && renderer.setRenderTarget) renderer.setRenderTarget(anterior);
+    }
+  }
+  function passoDaEstreia() {
+    estreiaNoQuadro = false;
+    const e = estreias[0];
+    if (!e) return;
+    try {
+      if (e.i < e.pecas.length) {
+        const antes = programas(), t = agora();
+        while (e.i < e.pecas.length && programas() === antes && agora() - t < 2) {
+          const p = compilarPeca1(e.pecas[e.i++]);
+          if (p && !e.progs.includes(p)) e.progs.push(p);
+        }
+      } else if (e.progs.some(p => p.isReady && !p.isReady())) {
+        // o driver ainda liga: nada a fazer neste quadro
+      } else if (e.lidos < e.progs.length) {
+        const p = e.progs[e.lidos++];
+        p.getUniforms(); p.getAttributes();
+      } else if (e.texturas.length) {
+        renderer.initTexture(e.texturas.shift()); stats.textures++;
+      } else { estreias.shift(); stats.runs++; stats.materials += e.materiais; e.ok(true); }
+    } catch (x) {
+      stats.errors++; estreias.shift(); e.ok(false);
+    }
+    if (estreias.length) agendarEstreia();
+  }
+  function agendarEstreia() {
+    if (estreiaNoQuadro) return;
+    estreiaNoQuadro = true;
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(passoDaEstreia); else setTimeout(passoDaEstreia, 16);
+  }
+  /* o material que outra estreia ainda liga: o segundo carro do mesmo modelo divide o material com o primeiro, e entrava
+     na cena (o material já conhecido) antes de o programa dele existir, que então ligava no desenho */
+  const ligando = new Map();   // material → promessa da estreia dele
+  function estrear(root) {
+    const esperar = new Set();
+    try { root.traverse(o => { for (const m of lista(o.material)) if (m && ligando.has(m)) esperar.add(ligando.get(m)); }); } catch (e) { stats.errors++; }
+    const { materials, textures, donos } = collectNew(root);
+    if (renderer && materials.length && typeof renderer.compile === 'function') {
+      const nova = new Promise(ok => {
+        estreias.push({ pecas: pecasDe(donos, new Set(materials)), i: 0, progs: [], lidos: 0, texturas: [...textures].filter(t => t.image && !t.isRenderTargetTexture), materiais: materials.length, ok });
+        agendarEstreia();
+      });
+      for (const m of materials) ligando.set(m, nova);
+      nova.then(() => { for (const m of materials) if (ligando.get(m) === nova) ligando.delete(m); });
+      esperar.add(nova);
+    }
+    return esperar.size ? Promise.all(esperar).then(r => r.every(Boolean)) : Promise.resolve(false);
+  }
+
   async function warmRoot(root) {
     const started = (typeof performance !== 'undefined' ? performance : Date).now();
     const { materials, textures, donos } = collectNew(root);
@@ -458,6 +542,8 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     /* Linka tudo que ainda falta na raiz dada (padrão: a cena toda).
        Chame só em janela segura — boot, lobby, contagem regressiva. */
     warm(root = scene) { return warmRoot(root); },
+    /* Um modelo chegou com o jogo andando: liga os programas dele UM por quadro, e cumpre com tudo pronto. */
+    estrear,
 
     /* Um GLB terminou de carregar durante a partida: guarda pra depois
        em vez de travar o frame agora. */
@@ -484,12 +570,13 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     /* NO JOGO SOLO A JANELA SEGURA NÃO VOLTA: o `flush` é do menu e da pausa, e o que chegou à fila depois do clique
        (o carro cujo GLB veio com o jogo andando, a lataria do caminhão dos eventos montada no último segundo do menu)
        ficava nela a partida inteira e compilava no quadro em que aparecia: no primeiro bloqueio, a lataria do caminhão
-       da vaga a 253 m e a dos caminhões do evento. Aqui sai UMA raiz por chamada; true = havia o que aquecer. */
+       da vaga a 253 m e a dos caminhões do evento. Aqui sai UMA raiz por chamada, um programa por quadro (`estrear`: de
+       uma vez, a cabine e o motorista que chegam com o carro eram até 3 programas num quadro só); true = havia o que aquecer. */
     async drenar() {
       const root = queue.shift();
       if (!root) return false;
       emCurso++;
-      try { await warmRoot(root); } finally { emCurso--; }
+      try { await estrear(root); } finally { emCurso--; }
       return true;
     },
 

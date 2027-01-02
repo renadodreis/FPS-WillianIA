@@ -759,9 +759,10 @@ let prewarmBusy = false, prewarmNextAt = 0;
 /* MODELO QUE CHEGA DA REDE COM O JOGO ANDANDO (o Visitante, os carros): posto na cena no quadro em que chegava, o programa
    dele era ligado no meio do desenho, e o quadro esperava o driver. Aqui o driver compila em segundo plano, e quem chama só
    troca o corpo provisório depois. No menu não espera: lá quem prepara é a fila. No headset também não: o `warm` compila
-   para a tela. O teto é para o contexto perdido, em que a resposta não vem */
-const ESTREIA_MS = 2000;
-const estrear = raiz => (state.started && !XR.presenting ? Promise.race([prewarm.warm(raiz), new Promise(f => setTimeout(f, ESTREIA_MS))]).catch(() => {}) : null);
+   para a tela. Um programa por quadro (js/prewarm.js, `estrear`): todos de uma vez eram 13 a 28 ms de um quadro só num
+   processador 4× mais lento. O teto é para o contexto perdido, em que a resposta não vem, e para a aba em segundo plano */
+const ESTREIA_MS = 6000;
+const estrear = raiz => (state.started && !XR.presenting ? Promise.race([prewarm.estrear(raiz), new Promise(f => setTimeout(f, ESTREIA_MS))]).catch(() => {}) : null);
 /* As contagens de luz que uma partida visita, além da base (0: sol em
    cascatas, fogueira, vulcão, granada e o clarão da arma — todas sempre na
    cena): +4 da nave (br-game.js, buildShip) e +2 com a cidade caída (as
@@ -878,14 +879,17 @@ function montarOMorro() {
 const _olhoDoMorro = new THREE.Vector3();
 function morroDoQuadro() {
   const D = Structures.favela.desenho, faltava = D.falta;
+  let longe = false;
   if (faltava) {
     /* quanto mais perto do alcance, maior a fatia: quem nasce a 19 m dele e corre para lá tem uns 50 quadros, e com
        8 ms fixos o resto (0,3 a 0,8 s num celular lento) caía todo no quadro da chegada */
     const sobra = D.caixa.distanceToPoint(camera.getWorldPosition(_olhoDoMorro)) - camera.far;
-    if (sobra > 0 && D.adiantar((XR.presenting ? 4 : 8) * (1 + 2 * clamp(1 - sobra / 40, 0, 1)))) return;
+    longe = sobra > 0;
+    if (longe && D.adiantar((XR.presenting ? 4 : 8) * (1 + 2 * clamp(1 - sobra / 40, 0, 1)))) return;
   }
   D.update(camera, Env.nightK, Env.goldenK, XR.presenting);
-  if (faltava && !D.falta) for (const m of D.malhas) prewarm.warm(m);
+  /* além do alcance da câmera, um programa por quadro (js/prewarm.js, `estrear`): de uma vez eram 3 num quadro só */
+  if (faltava && !D.falta) for (const m of D.malhas) (longe && !XR.presenting ? prewarm.estrear : prewarm.warm)(m);
 }
 /* JOGAR SOLO NO INSTANTE EM QUE O BOTÃO SOLTA: o aquecimento do menu ainda não tinha
    acabado, e o resto (16 a 32 programas no PC, 30 no celular) ligava nos primeiros 7 s de

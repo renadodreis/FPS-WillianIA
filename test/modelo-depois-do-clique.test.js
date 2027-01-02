@@ -32,7 +32,10 @@ const ESPIA = `(() => {
   R.links = []; let desenhando = false;
   { const K = WebGL2RenderingContext.prototype, src = K.shaderSource, at = K.attachShader, lk = K.linkProgram;
     K.shaderSource = function (h, t) { h.__t = t; return src.call(this, h, t); }; K.attachShader = function (p, h) { (p.__h = p.__h || []).push(h.__t || ''); return at.call(this, p, h); };
-    K.linkProgram = function (p) { const t = (p.__h || []).join(); R.links.push({ nome: (t.match(/#define SHADER_NAME (\\S+)/) || [])[1] || '', jogo: R.comecou > 0, desenhando }); return lk.call(this, p); }; }
+    K.linkProgram = function (p) { const t = (p.__h || []).join(); R.links.push({ nome: (t.match(/#define SHADER_NAME (\\S+)/) || [])[1] || '', jogo: R.comecou > 0, desenhando, q: R.q, p, pilha: R.comecou > 0 ? (new Error().stack.match(/at \\S+ \\(\\S+\\/(js\\/\\w+|game)\\.js/g) || []).slice(0, 4).join(' ') : '' }); return lk.call(this, p); };
+    /* a primeira leitura de cada programa (o three confere o erro dele ali, esperando a placa): dentro do desenho ou fora? */
+    const il = K.getProgramInfoLog; R.leituras = new Map();
+    K.getProgramInfoLog = function (p) { if (!R.leituras.has(p)) R.leituras.set(p, desenhando); return il.call(this, p); }; }
   let dentro = null;
   const iv = setInterval(() => { const G = window.__game, MP = window.__MP; if (!G || !G.state || !MP || !G.VistaVeiculo || !G.EventosVista) return; clearInterval(iv);
     { const c = MP.composer, f = c.render; c.render = function (...a) { desenhando = true; try { return f.apply(this, a); } finally { desenhando = false; } }; }
@@ -152,6 +155,28 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     t.diagnostic(JSON.stringify({ dele, outros: o.links.filter(l => !dele.includes(l)).map(l => l.nome + (l.desenhando ? '*' : '')), carros: o.carros }));
     assert.ok(dele.some(l => !l.desenhando) && o.carros >= 3, 'cenário: nenhum programa de modelo foi ligado com o jogo na tela');
     assert.deepEqual(dele.filter(l => l.desenhando), [], 'programa de modelo ligado no meio do desenho');
+  });
+
+  /* e ligava TODOS de uma vez: um carro traz até três programas novos, 7 a 9 ms cada só de montar e entregar ao driver num
+     processador 4× mais lento, no mesmo quadro (js/prewarm.js, `estrear`). Agora um por quadro; e a primeira leitura de cada
+     um (uniformes, atributos e a conferência de erro, que espera a placa) sai fora do desenho, como no aquecimento do menu.
+     Âncoras: o `linkProgram` e o `getProgramInfoLog` do WebGL, o `requestAnimationFrame` do navegador */
+  it('o modelo que chega no jogo liga um programa por quadro, e o desenho não é quem o lê primeiro', async t => {
+    const o = await p.evaluate(() => { const R = window.__fatia, MP = window.__MP, nomes = new Set(), progs = new Set();
+      MP.scene.traverse(m => { if (m.isMesh && (m.userData.importedCarModel || m.isSkinnedMesh)) for (const x of [].concat(m.material)) {
+        nomes.add(x.name); const pp = MP.renderer.properties.get(x); for (const pg of (pp.programs ? pp.programs.values() : [])) progs.add(pg.program); } });
+      const dele = R.links.filter(l => l.jogo && l.nome && (nomes.has(l.nome) || ['eyes', 'default'].includes(l.nome)));
+      const porQuadro = {}, quem = {}; for (const l of dele) { porQuadro[l.q] = (porQuadro[l.q] || 0) + 1; quem[l.q] = (quem[l.q] || '') + l.nome + ' [' + l.pilha + '] '; }
+      const doJogo = [...progs].filter(pg => dele.some(l => l.p === pg));
+      return { porQuadro, quem, ligados: dele.length, lidos: doJogo.filter(pg => R.leituras.has(pg)).length, noDesenho: doJogo.filter(pg => R.leituras.get(pg) === true).length,
+        lidosNoDesenho: doJogo.filter(pg => R.leituras.get(pg) === true).map(pg => dele.find(l => l.p === pg).nome), doJogo: doJogo.length }; });
+    t.diagnostic(JSON.stringify(o));
+    assert.ok(o.ligados >= 3 && o.doJogo >= 3, `cenário: ${o.ligados} programas de modelo ligados com o jogo na tela`);
+    const pior = Math.max(...Object.values(o.porQuadro));
+    assert.ok(pior <= 1, `${pior} programas de modelo ligados num quadro só: ${JSON.stringify(o.porQuadro)}`);
+    assert.equal(o.noDesenho, 0, `${o.noDesenho} de ${o.doJogo} programas de modelo lidos pela primeira vez no meio do desenho`);
+    /* e todos lidos antes de o modelo aparecer: o que ninguém leu ainda seria lido pelo primeiro desenho dele */
+    assert.equal(o.lidos, o.doJogo, `${o.doJogo - o.lidos} programa(s) de modelo ainda por ler quando ele já estava na cena`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(erros, []));
