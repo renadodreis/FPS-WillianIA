@@ -19,7 +19,7 @@ import { sorteador } from './mente.js';
 import { MOLHADO } from './pisos.js';
 import { MOTORISTAS } from './motoristas.js';
 import { GUINCHO } from './guincho.js';
-import { GUARDA } from './paradas.js';
+import { GUARDA, moveisDe } from './paradas.js';
 
 const PARA = MOTORISTAS.PARA;
 
@@ -35,9 +35,11 @@ export const TRANSITO = Object.freeze({
   CHUVA_MS: 11,                    // m/s do jogador: daqui para cima, na chuva, quem chama para o racha nasce adiante
   LIDER: 9,                        // m/s²: o freio que quem corre supõe no carro da frente (o dele é o do racha, 6)
   OUVE_M: 45, TOMA_MS: 3, BLOQUEIO_M: 30, ENCOSTA: 4.1,
-  /* encostado, o lado de fora da lataria fica FOLGA_GUARDA m antes do guard-rail (GUARDA.LADO, lâmina de 9 cm): o caminhão em
-     4,8 m tinha 1 cm de folga, batia de frente na ponta dele e parava atravessado (8 de 9 trechos) */
-  FOLGA_GUARDA: 0.6,
+  /* encostado AO LADO do guard-rail (GUARDA.LADO, lâmina de 9 cm), e de GUARDA_M antes dele, o lado de fora da lataria fica
+     FOLGA_GUARDA m antes: o caminhão em 4,8 m tinha 1 cm de folga, batia de frente na ponta dele e parava atravessado (8 de 9
+     trechos). Onde não há guard-rail ele vai até onde der: encostando menos na pista toda, quem vinha na contramão batia em 13
+     carros em 8 voltas (5 de frente), e assim em 1 */
+  FOLGA_GUARDA: 0.6, GUARDA_M: 40,
   /* quem leva a BATIDA andando (acima de ANDA_MS) encosta antes, em ENCOSTA_S no mínimo: parando na hora, ela o deixava
      atravessado onde estava (na frente da oficina, 7 de 7). Só a batida: com o tiro no vidro também, ele parava a 23–40 m de
      quem atirou, e o armado desistia sem dar um tiro em 3 de 9 */
@@ -56,8 +58,19 @@ export const TRANSITO = Object.freeze({
   POSTO: Object.freeze({ VE_M: [55, 95], SAI_M: 36, SETA_M: 75, MS: 5.5, ENCHE_S: 8, VEM_M: 45, DESISTE_S: 8 }),
 });
 const T = TRANSITO;
-/* o centro do carro encostado, do eixo: o caminhão mais para fora, até onde o guard-rail deixa */
-export const encostaDe = cfg => Math.min(T.ENCOSTA + (cfg.engine === 'truck' ? 0.7 : 0), GUARDA.LADO - 0.09 - cfg.half[2] - T.FOLGA_GUARDA);
+/* o centro do carro encostado, do eixo: o caminhão mais para fora, e ao lado do guard-rail só até onde ele deixa */
+export const encostaDe = (cfg, guarda) => Math.min(T.ENCOSTA + (cfg.engine === 'truck' ? 0.7 : 0), guarda ? GUARDA.LADO - 0.09 - cfg.half[2] - T.FOLGA_GUARDA : Infinity);
+/* de 4 em 4 m do circuito, e por lado: há guard-rail dali a GUARDA_M m, no rumo de quem tem aquele lado à direita? */
+export function guardasDe(E, heightAt) {
+  const n = Math.ceil(E.comprimento / 4), de = { 1: new Uint8Array(n), '-1': new Uint8Array(n) };
+  for (const g of moveisDe(E, heightAt).corpos) {
+    if (!g.guarda) continue;
+    const q = E.em(g.x, g.z); if (!q || q.via !== 0) continue;
+    const a = E.pontoEm(q.s), l = -(g.x - a.x) * a.tz + (g.z - a.z) * a.tx > 0 ? 1 : -1;
+    for (let m = -T.GUARDA_M; m <= g.hx + 6; m += 2) de[l][Math.floor(((q.s + m * l) % E.comprimento + E.comprimento) % E.comprimento / 4) % n] = 1;
+  }
+  return (s, lado) => de[lado < 0 ? -1 : 1][Math.floor((s % E.comprimento + E.comprimento) % E.comprimento / 4) % n] === 1;
+}
 
 /* onde (x, z) cai no CIRCUITO, a partir de um palpite `s`. O `Estrada.em` devolve a via mais perto,
    e no entroncamento ela é o ramal: o carro virava para lá por um instante */
@@ -113,7 +126,7 @@ export function vagaDaBomba(E, bombas, folga = 3.6) {
    descer(x, z, deX, deZ) = o motorista a pé (js/civis.js) */
 export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state, SFX, visto, gente = () => [], comboio = () => [], barreira = () => null, ocupada = () => false,
   vidaDe = () => 1, lastShotInfo = null, descer = () => {}, posto = null, serve = () => true, ativo = () => true, molhado = () => 0, semente = 1 }) {
-  const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map(), largados = [];
+  const sorte = sorteador(semente), rodando = [], ocupados = new Set(), casas = new Map(), largados = [], temGuarda = guardasDe(E, heightAt);
   let proximo = T.PRIMEIRO_S, relogio = 0, ligado = true, confere = 0;
   const f = { x: 1, z: 0, cima: 1 };
   function frente(b) {
@@ -304,8 +317,8 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       if (t - c.desvio > T.DESVIO_S) { c.buz = t; c.buzS = 0.6; }
       c.desvio = t;
     }
-    const desvia = t - c.desvio < T.DESVIO_S;
-    q.faixa = (q.faixa || T.LADO) + Math.max(-(R ? 3 : c.posto ? 2.4 : 1.5) * dt, Math.min((R ? 3 : 2.4) * dt, (R && m >= 60 ? R.faixa : m < 60 || (desvia && !naBomba) ? encostaDe(v.cfg) : c.encosta ? c.encosta : naBomba ? posto.lado : c.passa || T.LADO) - (q.faixa || T.LADO)));
+    const desvia = t - c.desvio < T.DESVIO_S, guarda = encostaDe(v.cfg, true) < encostaDe(v.cfg) && temGuarda(q.s, c.dir);   // só o caminhão: o carro encostado não alcança a lâmina
+    q.faixa = (q.faixa || T.LADO) + Math.max(-(R ? 3 : c.posto ? 2.4 : 1.5) * dt, Math.min((R ? 3 : 2.4) * dt, (R && m >= 60 ? R.faixa : m < 60 || (desvia && !naBomba) ? encostaDe(v.cfg, guarda) : c.encosta ? c.encosta : naBomba ? posto.lado : c.passa || T.LADO) - (q.faixa || T.LADO)));
     if (!state.driving && !state.flying) ve(player.pos, 1.7, 0.4, true);
     for (const lista of gente()) for (const g of lista) if (g.alive) ve(g.group.position, 1.6, 0.4, false);
     /* atrás de um carro parado: espera, e passa por fora quando dá */
@@ -327,10 +340,10 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     /* quem mira adiante corta a curva por dentro (até 1 m): o acerto o traz para o meio da faixa em que ele quer estar */
     const erro = q.faixa - q.lado * c.dir;
     /* só na faixa, não a caminho dela: somando o erro de quem ainda vai para o acostamento, ele passava 0,5 m do ponto e o caminhão
-       batia no guard-rail. "A caminho": o erro fecha a mais de 0,25 m/s. Na bomba não: lá ele para antes de o acerto juntar, a 0,9 m
-       a mais dela */
+       batia no guard-rail. "A caminho": o erro fecha a mais de 0,25 m/s. Só ali e em quem encosta para descer: na bomba ele para
+       antes de o acerto juntar, a 0,9 m a mais dela, e longe do guard-rail quem desvia precisa do lugar todo */
     const lado = q.lado * c.dir, fecha = c.ladoAntes === c.ladoAntes ? (lado - c.ladoAntes) / Math.max(dt, 1e-3) * Math.sign(erro) : 0; c.ladoAntes = lado;
-    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8 && (fecha < 0.25 || c.posto)) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
+    if (R) q.acerto = 0; else if (vel > 1 && c.reS === 0 && Math.abs(erro) < 1.8 && (fecha < 0.25 || c.posto || !(guarda || c.encosta))) q.acerto = Math.max(-1.4, Math.min(1.4, (q.acerto || 0) + erro * dt * 0.9));
     /* quem corre anda no limite do pneu, e na chuva o limite é outro: com o do seco ele saía 17 m da pista na mesma curva */
     const pega = 1 - (1 - MOLHADO) * molhado();
     guiar(E, q, c.dir, p.x, p.z, f.x, f.z, vel, cruzeiro, livreM, c.cmd, R ? R.curva * pega : undefined, R ? R.freia * pega : undefined, R ? R.ate : undefined);
@@ -366,7 +379,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
       const w = v.chassisBody.velocity; c.parar = motivo; c.pararEm = relogio; c.pararV = Math.hypot(w.x, w.z); c.passa = 0; c.reS = 0; c.re = 0;
       /* batido andando, encosta antes de descer: do lado em que está (jogado para a outra mão pela batida, encosta na de lá) */
       const l = c.q.lado * c.dir; c.bateu = motivo === 'batida' && c.pararV > T.ANDA_MS;
-      c.encosta = PARA[motivo].encosta || c.bateu ? encostaDe(v.cfg) * (l < -T.LADO ? -1 : 1) : 0;
+      c.encosta = PARA[motivo].encosta || c.bateu ? encostaDe(v.cfg, true) * (l < -T.LADO ? -1 : 1) : 0;
       c.pararS = c.bateu ? T.ENCOSTA_S : PARA[motivo].s;
       if (motivo !== 'pneu' && motivo !== 'motor' && motivo !== 'apontado') { c.buz = relogio; c.buzS = 1.1; }   // a buzina comprida de quem levou o susto
       return true;

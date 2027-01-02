@@ -28,6 +28,7 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     h = await palcoDoTransito(29947);
     await h.play(async () => {
       const { E } = D, T = D.MP.THREE, { projetar } = await import('/js/transito.js');
+      { const r = document.getElementById('setAutoRes'); r.value = '0'; r.onchange(); }   // com a máquina cheia a resolução caía, e o carro a 120 m sumia da conta de pixels
       /* a pose na pista: o lado do eixo na mão do carro e o quanto ele está torto (0 alinhado, 90 atravessado) */
       D.naPista = c => {
         const b = c.v.chassisBody, p = b.position, q = projetar(E, c.q.s, p.x, p.z, {}), a = E.pontoEm(q.s);
@@ -54,7 +55,8 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
       out.desceuEm = k / 60; out.parado = D.naPista(c); out.alerta = !!c.v.alerta;
       const casa = Tr.casas.get(c.v), naCasa = () => Math.hypot(b.position.x - casa.x, b.position.z - casa.z);
       /* perto, olhando para ele: não some, mesmo passado o prazo */
-      for (let i = 0; i < 45 * 30; i++) { D.olhar(b.position.x, b.position.z); QA.tick(1, 1 / 30); }
+      { const e = E.pontoEm(c.q.s); QA.reset(b.position.x + e.tz * c.dir * 14, b.position.z - e.tx * c.dir * 14); MP.player.invulnUntil = 1e12; out.aoLado = Math.hypot(MP.player.pos.x - b.position.x, MP.player.pos.z - b.position.z); }
+      for (let i = 0; i < 45 * 30; i++) { QA.aimAt(b.position.x, b.position.y + 1, b.position.z); QA.tick(1, 1 / 30); }
       out.vistoNaCasa = naCasa();
       /* longe dos dois (o guincho pede LONGE_M), olhando para ele: é a vista que o segura, não a distância. O lugar se escolhe pela
          TELA (pixels que o carro muda), não pela visada do jogo: de um lugar escolhido a esmo, a curva ou o morro o tapavam */
@@ -104,6 +106,7 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     assert.ok(r.parado.lado > 3.6, `parou na faixa, a ${r.parado.lado.toFixed(2)} m do eixo: encostado, o meio do carro passa de 3,6 m`);
     assert.ok(r.parado.torto < 10, `parou ${r.parado.torto.toFixed(1)}° torto`);
     assert.ok(r.alerta, 'largado sem o pisca-alerta');
+    assert.ok(r.aoLado < 30, `cenário: o jogador a ${r.aoLado} m do carro`);
     assert.ok(r.vistoNaCasa > 50, `sumiu debaixo do olho do jogador (a ${r.vistoNaCasa.toFixed(1)} m da vaga)`);
     assert.ok(r.naLista, 'cenário: o carro não estava entre os largados');
     assert.ok(r.longe[0] > r.guincho && r.longe[1] > r.guincho, `cenário: o jogador perto demais para o guincho (${r.longe})`);
@@ -131,15 +134,16 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
       const longos = trechos.filter(t => t[1] - t[0] > 5 && t[0] > 60 && t[1] < E.comprimento - 60);
       let bate = 0; cam.chassisBody.addEventListener('collide', ev => { if (ev.body && ev.body.userData && ev.body.userData.sourceId === 'pista' && ev.body.shapes[0].halfExtents.y === 0.6) bate++; });
       const out = [];
-      for (const [a, b, l] of longos) {
+      /* de 40 m antes (ainda indo para o acostamento) e de 90 (já encostado, onde não há guard-rail, mais para fora) */
+      for (const [a, b, l, antes] of longos.flatMap(t => [[...t, 40], [...t, 90]])) {
         const outros = [...Tr.casas.keys()].filter(v => v !== cam); for (const o of outros) o.modelStatus = 'hold';
         let c = null; Tr.ligado = false; Tr.ligado = true;
         const p0 = E.pontoEm((a + E.comprimento / 2) % E.comprimento); QA.reset(p0.x + p0.tz * l * 20, p0.z - p0.tx * l * 20); MP.player.invulnUntil = 1e12;   // longe da vaga dele: perto, ele não sai
         for (let i = 0; i < 3000 && !c; i++) { QA.tick(1); c = Tr.rodando.find(r => r.v === cam); }
         for (const o of outros) o.modelStatus = 'ready';
         if (!c) { out.push({ a, semCarro: 1 }); continue; }
-        /* 40 m antes do trecho, no meio da mão de quem tem o guard-rail à direita, a 7 m/s */
-        const dir = l, s0 = dir > 0 ? a - 40 : b + 40, q = E.pontoEm(s0), x = q.x - q.tz * dir * 1.9, z = q.z + q.tx * dir * 1.9, ang = Math.atan2(-q.tz * dir, q.tx * dir), bo = cam.chassisBody;
+        /* antes do trecho, no meio da mão de quem tem o guard-rail à direita, a 7 m/s */
+        const dir = l, s0 = dir > 0 ? Math.max(5, a - antes) : Math.min(E.comprimento - 5, b + antes), q = E.pontoEm(s0), x = q.x - q.tz * dir * 1.9, z = q.z + q.tx * dir * 1.9, ang = Math.atan2(-q.tz * dir, q.tx * dir), bo = cam.chassisBody;
         G.Car.wake(cam); bo.position.set(x, MP.heightAt(x, z) + 1, z); bo.quaternion.set(0, Math.sin(ang / 2), 0, Math.cos(ang / 2)); bo.velocity.set(q.tx * dir * 7, 0, q.tz * dir * 7); bo.angularVelocity.set(0, 0, 0);
         bo.previousPosition.copy(bo.position); bo.interpolatedPosition.copy(bo.position); bo.previousQuaternion.copy(bo.quaternion); bo.interpolatedQuaternion.copy(bo.quaternion);
         c.dir = dir; c.q.s = s0; c.q.faixa = 1.9; c.q.acerto = 0; c.ladoAntes = NaN;
@@ -153,13 +157,13 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
           if (k > 60 && pr.s > a - 10 && pr.s < b + 10) minV = Math.min(minV, bo.velocity.length());
           if ((pr.s - (dir > 0 ? b : a)) * dir > 20) break;
         }
-        out.push({ a: Math.round(a), b: Math.round(b), l, bate, minV: +minV.toFixed(2), faixa: +c.q.faixa.toFixed(2), rodando: Tr.rodando.includes(c) });
+        out.push({ a: Math.round(a), b: Math.round(b), l, antes, bate, minV: +minV.toFixed(2), faixa: +c.q.faixa.toFixed(2), rodando: Tr.rodando.includes(c) });
       }
       return out;
     });
     console.log('      ' + JSON.stringify(r));
     assert.ok(!r.semCaminhao, 'sem caminhão na frota da estrada');
-    assert.ok(r.length >= 6 && r.every(t => !t.semCarro && t.rodando), `cenário: o caminhão passou pelos trechos (${JSON.stringify(r)})`);
+    assert.ok(r.length >= 12 && r.every(t => !t.semCarro && t.rodando), `cenário: o caminhão passou pelos trechos (${JSON.stringify(r)})`);
     assert.ok(r.every(t => t.faixa > 3.9), 'cenário: ele estava encostado');
     const bateram = r.filter(t => t.bate > 0), pararam = r.filter(t => t.minV < 3);
     assert.equal(bateram.length, 0, `bateu no guard-rail em ${bateram.length} de ${r.length} trechos: ${JSON.stringify(bateram)}`);

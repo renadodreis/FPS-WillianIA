@@ -78,10 +78,11 @@ describe('a entrada do solo sem quadro longo', { skip: !CHROME && 'Chrome não e
     assert.ok(gt.length >= 2 && gt.every(c => c.jogo), `cenário: ${gt.length} cabines do esportivo montadas com o jogo na tela`);
     const poucos = gt.filter(c => c.ms.length < 2);   // numa chamada só era a cabine inteira
     assert.equal(poucos.length, 0, `${poucos.length} cabine(s) do esportivo saíram numa chamada só: ${JSON.stringify(poucos.map(c => c.ms.length))}`);
-    /* a parte do maior passo na cabine inteira, na mediana: passo único é 1. Os passos miúdos vão juntos até 2 ms (PASSO_MS),
-       então numa máquina rápida são poucos */
-    const partes = gt.map(c => Math.max(...c.ms) / c.ms.reduce((a, b) => a + b, 0)).sort((a, b) => a - b), mediana = partes[Math.floor(partes.length / 2)];
-    assert.ok(mediana <= 0.7, `o maior passo é ${(mediana * 100).toFixed(0)} % da cabine (mediana de ${partes.length}): ${partes.map(x => x.toFixed(2)).join(' ')}`);
+    /* a parte do maior passo na cabine inteira: passo único é 1. Os passos miúdos vão juntos até 2 ms (PASSO_MS), então numa
+       máquina rápida são poucos. Vale a MENOR das cabines: um passo que perde o processador no meio só cresce (com a máquina
+       cheia a mediana foi a 0,76, com uma de 0,55), e um passo grande demais aparece em todas */
+    const partes = gt.map(c => Math.max(...c.ms) / c.ms.reduce((a, b) => a + b, 0)).sort((a, b) => a - b);
+    assert.ok(partes[0] <= 0.7, `o maior passo é ${(partes[0] * 100).toFixed(0)} % da cabine, na melhor de ${partes.length}: ${partes.map(x => x.toFixed(2)).join(' ')}`);
   });
 
   it('a lataria do caminhão dos eventos sai depois da entrada, antes do primeiro evento', t => {

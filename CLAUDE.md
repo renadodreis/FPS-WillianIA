@@ -626,7 +626,7 @@ escrita pelo validador — quem constrói não edita).
 - **Quem leva a BATIDA andando encosta antes de descer, e o carro largado volta para a vaga** (`c.bateu`, `devolverLargados`,
   js/transito.js): parando na hora, a batida na saída da oficina deixava o caminhão atravessado na frente dela para sempre (7 de 7).
   O tiro no vidro não: encostando, ele parava a 23–40 m de quem atirou, e o armado desistia sem atirar.
-  Encostado, a lataria fica `FOLGA_GUARDA` antes do guard-rail (`encostaDe`, que lê `GUARDA.LADO`), e o `acerto` da faixa só soma NA
+  Encostado ao lado do guard-rail (`guardasDe`), e só ali, a lataria do caminhão fica `FOLGA_GUARDA` antes dele, e o `acerto` da faixa só soma NA
   faixa, não a caminho dela (menos na bomba: lá ele parava 0,9 m mais longe): com 1 cm de folga, ou somando na transição, o caminhão batia na ponta do guard-rail (8 de 9 trechos). A
   volta é a regra do guincho (longe, fora da vista do carro E da vaga, vaga livre) depois de `LARGADO_S` (`test/carro-largado`).
 - **Quem não é civil e anda na beira vira vulto por `Civis.incluirVulto`** (o motorista armado, js/confronto.js). A faixa refletiva no

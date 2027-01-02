@@ -564,7 +564,7 @@ export function moveisDaPista(E, heightAt) {
           const t = (k + 0.5) / Math.round(L / 1.2), y = ya + (yb - ya) * t;
           out.circulos.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, r: GUARDA.CIRCULO, y0: y - 1, y1: y + 0.8 });
         }
-        out.corpos.push({ x: mx, y: my + 0.6, z: mz, hx: L / 2 + 0.05, hy: 0.6, hz: 0.09, tx, tz, inclina: Math.atan2(yb - ya, L) });
+        out.corpos.push({ x: mx, y: my + 0.6, z: mz, hx: L / 2 + 0.05, hy: 0.6, hz: 0.09, tx, tz, inclina: Math.atan2(yb - ya, L), guarda: true });
       }
     }
   }
