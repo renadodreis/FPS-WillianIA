@@ -58,6 +58,8 @@ const armadilha = (pilha = false) => `(() => {
   window.__RNG_PAREDES = T;
   let atual = Math.random, semeada = null;
   const DE_ESTRUTURAS = /[/]js[/](structures|paredes)[.]js/;
+  /* só o NOME do arquivo de cada quadro da pilha: escrita por extenso (linha e coluna), 1,66 milhão de pilhas levavam o boot a 74 s, no limite dos 90 */
+  const deEstruturas = (_, quadros) => quadros.some(q => DE_ESTRUTURAS.test(q.getScriptNameOrSourceURL() || ''));
   Object.defineProperty(Math, 'random', {
     configurable: true,
     get() { return atual; },
@@ -66,10 +68,11 @@ const armadilha = (pilha = false) => `(() => {
         const orig = fn;
         semeada = ${pilha ? `function () {
           T.semeadas++;
-          const lim = Error.stackTraceLimit; Error.stackTraceLimit = 14;
-          const s = String(new Error().stack);
-          Error.stackTraceLimit = lim;
-          if (DE_ESTRUTURAS.test(s)) T.deEstruturas++;
+          const lim = Error.stackTraceLimit, prep = Error.prepareStackTrace; Error.stackTraceLimit = 14;
+          Error.prepareStackTrace = deEstruturas;
+          const sim = new Error().stack;
+          Error.stackTraceLimit = lim; Error.prepareStackTrace = prep;
+          if (sim === true) T.deEstruturas++;
           return orig();
         }` : 'function () { T.semeadas++; return orig(); }'};
         atual = semeada;
