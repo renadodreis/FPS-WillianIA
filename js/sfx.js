@@ -53,57 +53,102 @@ export function createSFX(deps) {
   const portaria = VB.criarPortaria(), varBicho = VB.variador();
   let ultimoBicho = null;       // QA: último som de bicho entregue
 
+  /* O GRAFO SE MONTA ANTES DO GESTO (`preparar`, no menu, em tarefas de até 4 ms) e só é ADOTADO no gesto (`init`). No
+     celular o primeiro toque é o JOGAR, e o `init` inteiro caía nele: num processador 4× mais lento, 100 ms (57 só do
+     construtor do AudioContext, que não precisa de gesto; o que precisa é o `resume`, e ele continua no gesto). Enquanto não
+     é adotado, `ctx` segue nulo e todo som é o no-op de antes: nada toca, nada se agenda num contexto suspenso para sair
+     de uma vez no destravar. O ruído é preenchido na ADOÇÃO, como sempre foi: ele tira do Math.random, que depois do
+     carregamento é o sorteio semeado, e no menu ele comeria do sorteio em outra hora (8 ms). A ordem dos nós é a de antes. */
+  let montagem = null, montado = null;
+  function* montar() {
+    const c = new (window.AudioContext || window.webkitAudioContext)();
+    yield;
+    const m = { ctx: c, BUS: {} };
+    const makeBus = (gain, threshold, ratio) => {
+      const g = c.createGain(); g.gain.value = gain;
+      if (!ratio) { g.connect(m.master); return g; }
+      const k = c.createDynamicsCompressor();
+      k.threshold.value = threshold; k.knee.value = 20; k.ratio.value = ratio;
+      k.attack.value = 0.004; k.release.value = 0.16;
+      g.connect(k); k.connect(m.partida);
+      return g;
+    };
+    m.master = c.createGain(); m.master.gain.value = SETTINGS.vol;
+    m.partida = c.createGain();
+    m.filtroAgua = c.createBiquadFilter();
+    m.filtroAgua.type = 'lowpass'; m.filtroAgua.Q.value = -3;
+    m.filtroAgua.frequency.value = Math.min(20000, c.sampleRate / 2);
+    m.partida.connect(m.filtroAgua);
+    m.ambiente = c.createGain(); m.ambiente.connect(m.partida);
+    // rede de proteção final: nada clipa mesmo com 24 vozes + sua arma juntas
+    const lim = c.createDynamicsCompressor();
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20;
+    lim.attack.value = 0.002; lim.release.value = 0.12;
+    // O compressor ainda deixa passar o primeiro transiente de disparos
+    // simultâneos. A curva só dobra os picos acima de -2 dBFS.
+    const teto = c.createWaveShaper();
+    teto.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+      const x = i / 512 - 1, pico = Math.abs(x);
+      return pico <= 0.8 ? x : Math.sign(x) * (0.8 + 0.16 * Math.tanh((pico - 0.8) / 0.16));
+    });
+    m.master.connect(lim); lim.connect(teto); teto.connect(c.destination);
+    yield;
+    // weapons: compressão leve, só cola — sua arma mantém o punch.
+    // world: herda o -18/6 que era o compressor global; agora ele só age
+    //   sobre a MULTIDÃO (é a multidão que abafa a multidão, não você).
+    // ui/music: sem compressão — hitmarker e dano em VOCÊ cortam o caos.
+    m.BUS.weapons = makeBus(0.82, -11, 3);
+    m.acustica = criarAcustica(c, m.BUS.weapons, m.ambiente, m.filtroAgua, m.master);
+    m.BUS.world = makeBus(0.74, -18, 6);
+    m.BUS.ui = makeBus(0.78, 0, 0);
+    m.BUS.music = makeBus(1.0, 0, 0);
+    yield;
+    m.len = c.sampleRate * 1.2;   // com 44,1 kHz não é inteiro, e o laço do ruído vai até ele: o mesmo número de sorteios de antes
+    m.noiseBuf = c.createBuffer(1, m.len, c.sampleRate);
+    return m;
+  }
+  /* avança a montagem até `ate` (performance.now); true = pronta */
+  function avancar(ate) {
+    if (montado) return true;
+    if (!montagem) montagem = montar();
+    try {
+      for (;;) {
+        const r = montagem.next();
+        if (r.done) { montado = r.value; montagem = null; return true; }
+        if (performance.now() >= ate) return false;
+      }
+    } catch (e) { montagem = null; throw e; }
+  }
+  /* no menu, fora de qualquer gesto: o que o `init` faria, menos o destravar. Devolve uma promessa da montagem pronta */
+  function preparar(ms = 4, pausa = 16) {
+    if (ctx || montado) return Promise.resolve(true);
+    return new Promise(ok => {
+      const vez = () => {
+        if (ctx) { ok(true); return; }
+        let pronto;
+        try { pronto = avancar(performance.now() + ms); } catch (e) { ok(false); return; }
+        if (pronto) ok(true); else setTimeout(vez, pausa);
+      };
+      setTimeout(vez, 0);
+    });
+  }
   function init() {
     if (ctx) return amostras.pronto;
     try {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      master = ctx.createGain(); master.gain.value = SETTINGS.vol;
-      partida = ctx.createGain();
-      filtroAgua = ctx.createBiquadFilter();
-      filtroAgua.type = 'lowpass'; filtroAgua.Q.value = -3;
-      filtroAgua.frequency.value = Math.min(20000, ctx.sampleRate / 2);
-      partida.connect(filtroAgua);
-      ambiente = ctx.createGain(); ambiente.connect(partida);
-      // rede de proteção final: nada clipa mesmo com 24 vozes + sua arma juntas
-      const lim = ctx.createDynamicsCompressor();
-      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20;
-      lim.attack.value = 0.002; lim.release.value = 0.12;
-      // O compressor ainda deixa passar o primeiro transiente de disparos
-      // simultâneos. A curva só dobra os picos acima de -2 dBFS.
-      const teto = ctx.createWaveShaper();
-      teto.curve = Float32Array.from({ length: 1025 }, (_, i) => {
-        const x = i / 512 - 1, pico = Math.abs(x);
-        return pico <= 0.8 ? x : Math.sign(x) * (0.8 + 0.16 * Math.tanh((pico - 0.8) / 0.16));
-      });
-      master.connect(lim); lim.connect(teto); teto.connect(ctx.destination);
-      // weapons: compressão leve, só cola — sua arma mantém o punch.
-      // world: herda o -18/6 que era o compressor global; agora ele só age
-      //   sobre a MULTIDÃO (é a multidão que abafa a multidão, não você).
-      // ui/music: sem compressão — hitmarker e dano em VOCÊ cortam o caos.
-      BUS.weapons = makeBus(0.82, -11, 3);
-      acustica = criarAcustica(ctx, BUS.weapons, ambiente, filtroAgua, master);
-      BUS.world = makeBus(0.74, -18, 6);
-      BUS.ui = makeBus(0.78, 0, 0);
-      BUS.music = makeBus(1.0, 0, 0);
+      avancar(Infinity);
+      const m = montado;
+      montado = null;
+      ({ master, partida, filtroAgua, ambiente, acustica, noiseBuf } = m);
+      Object.assign(BUS, m.BUS);
       dest = BUS.world;
-      const len = ctx.sampleRate * 1.2;
-      noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
+      const d = noiseBuf.getChannelData(0), len = m.len;
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      ctx = m.ctx;
       amostras = criarAmostras(ctx);
       folego = amostras.camada('folego', partida);
       rotor = amostras.camada('heli', BUS.world);
       return amostras.pronto;
     } catch (e) { ctx = null; }
-  }
-  function makeBus(gain, threshold, ratio) {
-    const g = ctx.createGain(); g.gain.value = gain;
-    if (!ratio) { g.connect(master); return g; }
-    const c = ctx.createDynamicsCompressor();
-    c.threshold.value = threshold; c.knee.value = 20; c.ratio.value = ratio;
-    c.attack.value = 0.004; c.release.value = 0.16;
-    g.connect(c); c.connect(partida);
-    return g;
   }
   function ensure() { // UI do menu pode tocar antes de o jogo começar
     if (!ctx) init();
@@ -430,6 +475,7 @@ export function createSFX(deps) {
   }
 
   return {
+    preparar,
     init,
     resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); },
     /* liga o listener na câmera e o probe de oclusão (game.js passa rayBlockedAt) */

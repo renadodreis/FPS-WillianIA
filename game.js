@@ -7010,3 +7010,6 @@ startLoop();
 /* o que o primeiro passo da física montaria (a ordem do broadphase, os prismas do relevo debaixo dos carros
    parados) sai com o menu na tela, um par por tarefa (js/fisicaleve.js) */
 aosPoucos(aquecerMundo(world, () => state.started));
+/* o som se monta com o menu na tela, e o gesto (o 1º toque, que no celular é o JOGAR) só o destrava: montado nele, eram
+   100 ms do toque num processador 4× mais lento (js/sfx.js, `preparar`) */
+SFX.preparar();
