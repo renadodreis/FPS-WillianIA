@@ -142,8 +142,11 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
      saem de graça), ou a espera do driver, ou a primeira leitura de um programa pronto (uniformes e atributos: o que o
      primeiro desenho dele faria, com a conferência de erro, esperando a placa), ou uma textura. A chave é a do desenho
      de verdade (o alvo do pós, as luzes da cena), e a promessa só cumpre com tudo pronto: quem chama troca o corpo
-     provisório depois. Em segundo plano (sem quadro) não anda: quem chama tem o teto dele. */
-  const estreias = [];
+     provisório depois. Enquanto o driver liga o de um modelo, o passo do quadro é do modelo seguinte. Sem quadro (segundo
+     plano, e o headset, que para os quadros da janela) quem anda é o relógio: depois de
+     SEM_QUADRO_MS sem um, a cada 50 ms até o quadro voltar. Mais curto que isso, um quadro de 300 ms ganhava dois passos. */
+  const estreias = [], SEM_QUADRO_MS = 1000;
+  let semQuadro = false;
   let estreiaNoQuadro = false;
   const programas = () => ((renderer.info && renderer.info.programs) || []).length;
   /* o transparente dos dois lados são DOIS programas (o three o desenha costas e frente, e liga os dois no mesmo
@@ -173,37 +176,38 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
   }
   function passoDaEstreia() {
     estreiaNoQuadro = false;
-    const e = estreias[0];
-    if (!e) {
+    const e = estreias.find(e => e.i < e.pecas.length || e.progs.every(p => !p.isReady || p.isReady()));
+    if (!estreias.length) {
       // sem estreia, UMA leitura do que o `warm` ligou (o clique chega antes de o menu lê-los todos)
       try { ler(agora() + 2, 1); } catch (x) { stats.errors++; porLer.length = 0; }
       if (porLer.length) agendarEstreia();
       return;
     }
-    try {
+    if (e) try {
       if (e.i < e.pecas.length) {
         const antes = programas(), t = agora();
         while (e.i < e.pecas.length && programas() === antes && agora() - t < 2) {
           const p = compilarPeca1(e.pecas[e.i++]);
           if (p && !e.progs.includes(p)) e.progs.push(p);
         }
-      } else if (e.progs.some(p => p.isReady && !p.isReady())) {
-        // o driver ainda liga: nada a fazer neste quadro
       } else if (e.lidos < e.progs.length) {
         const p = e.progs[e.lidos++];
         p.getUniforms(); p.getAttributes();
       } else if (e.texturas.length) {
         renderer.initTexture(e.texturas.shift()); stats.textures++;
-      } else { estreias.shift(); stats.runs++; stats.materials += e.materiais; e.ok(true); }
+      } else { estreias.splice(estreias.indexOf(e), 1); stats.runs++; stats.materials += e.materiais; e.ok(true); }
     } catch (x) {
-      stats.errors++; estreias.shift(); e.ok(false);
+      stats.errors++; estreias.splice(estreias.indexOf(e), 1); e.ok(false);
     }
     if (estreias.length) agendarEstreia();
   }
   function agendarEstreia() {
     if (estreiaNoQuadro) return;
     estreiaNoQuadro = true;
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(passoDaEstreia); else setTimeout(passoDaEstreia, 16);
+    let foi = false;
+    const passo = doRelogio => { if (foi) return; foi = true; semQuadro = doRelogio; clearTimeout(relogio); passoDaEstreia(); };
+    const relogio = setTimeout(passo, semQuadro ? 50 : SEM_QUADRO_MS, true);
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => passo(false));
   }
   /* o material que outra estreia ainda liga: o segundo carro do mesmo modelo divide o material com o primeiro, e entrava
      na cena (o material já conhecido) antes de o programa dele existir, que então ligava no desenho */
@@ -578,6 +582,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     /* Linka tudo que ainda falta na raiz dada (padrão: a cena toda).
        Chame só em janela segura — boot, lobby, contagem regressiva. */
     warm(root = scene) { return warmRoot(root); },
+    /* O clique entrou no teto de 1 s com a fila por ler: lê agora o que o driver já aprontou, ainda com o menu na tela.
+       Senão quem lê é o primeiro desenho do jogo. */
+    lerJa() { try { ler(Infinity); } catch (e) { stats.errors++; porLer.length = 0; } },
     /* Um modelo chegou com o jogo andando: liga os programas dele UM por quadro, e cumpre com tudo pronto. */
     estrear,
 

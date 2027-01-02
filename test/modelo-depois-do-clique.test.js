@@ -144,10 +144,23 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
         for (let i = 0; i < 3; i++) { MP.player.pos.set(x, MP.groundAt(x, cz, 999), cz); MP.player.vel.set(0, 0, 0); await new Promise(f => requestAnimationFrame(f)); }
         out[sobra] = ms;
       }
+      /* e a malha que fica pronta: além do alcance, os programas dela saem um por quadro (`estrear`); ao alcance, de uma vez */
+      const A = window.__game.prewarm, w = A.warm, es = A.estrear; out.pronta = {};
+      for (const sobra of [60, -20]) {
+        const x = D.caixa.min.x - MP.camera.far - sobra, n = out.pronta[sobra] = { warm: 0, estrear: 0 };
+        for (let i = 0; i < 3; i++) { MP.player.pos.set(x, MP.groundAt(x, cz, 999), cz); MP.player.vel.set(0, 0, 0); await new Promise(f => requestAnimationFrame(f)); }
+        A.warm = m => { n.warm++; return Promise.resolve(); }; A.estrear = m => { n.estrear++; return Promise.resolve(); };
+        let acabou = false; D.adiantar = () => { acabou = true; return false; }; let lidas = 0;
+        Object.defineProperty(D, 'falta', { configurable: true, get: () => !acabou && lidas++ < 1 });
+        for (let i = 0; i < 3; i++) await new Promise(f => requestAnimationFrame(f));
+        A.warm = w; A.estrear = es; Object.defineProperty(D, 'falta', { configurable: true, get: () => true }); D.adiantar = v => { ms = v; return true; };
+      }
       Object.defineProperty(D, 'falta', falta); D.adiantar = ad; return out;
     });
     t.diagnostic(JSON.stringify(pedidos));
     assert.ok(pedidos[200] > 0 && pedidos[200] <= 10 && pedidos[60] === pedidos[200], `longe, a fatia é pequena: ${JSON.stringify(pedidos)}`);
+    assert.ok(pedidos.pronta[60].estrear >= 1 && !pedidos.pronta[60].warm, `além do alcance, o morro ligou tudo de uma vez: ${JSON.stringify(pedidos.pronta)}`);
+    assert.ok(pedidos.pronta[-20].warm >= 1, `ao alcance, o programa não pode esperar o quadro: ${JSON.stringify(pedidos.pronta)}`);
     assert.ok(pedidos[20] > pedidos[60] * 1.5 && pedidos[3] > pedidos[20] && pedidos[3] <= 30, `chegando, ela não cresceu: ${JSON.stringify(pedidos)}`);
   });
 
@@ -185,7 +198,9 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
 
   /* o que o menu ligou e não desenhou (a arma, o acabamento dela) era lido pela primeira vez no desenho dos primeiros quadros
      do jogo: a conferência de erro pergunta ao driver pelo registro do programa e dos shaders, e o quadro espera a placa
-     (js/prewarm.js, `ler`). Num celular lento, 3 a 5 leituras e 20 a 92 ms do primeiro quadro */
+     (js/prewarm.js, `ler`). Num celular lento, 3 a 5 leituras e 20 a 92 ms do primeiro quadro. Quem clica cedo entra no teto
+     de 1 s com a fila pela metade: o que o driver aprontou é lido ali, no clique (`lerJa`); sem isso este caso falhava em 4 de 11
+     com a máquina cheia */
   it('o que o menu ligou não é lido pela primeira vez no desenho do jogo', async t => {
     const o = await p.evaluate(() => { const R = window.__fatia, doMenu = R.links.filter(l => !l.jogo);
       const noJogo = doMenu.filter(l => { const x = R.leituras.get(l.p); return x && x.desenho && x.jogo; });

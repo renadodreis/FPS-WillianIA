@@ -905,6 +905,7 @@ function pedirSolo(trusted) {
 function soltarSolo(jaDeu) {
   if (!soloPedido || (!jaDeu && !soloPronto())) return;
   const { trusted, ate } = soloPedido; soloPedido = null; clearTimeout(ate);
+  prewarm.lerJa();   // no teto de 1 s sobra programa por ler, e o primeiro desenho do jogo esperava a placa por eles
   startGame(trusted);
   paintMenu();
 }
