@@ -28,6 +28,7 @@
    Nada alocado por quadro: as caixas dos carros e o caminho são vetores guardados.
    ================================================================ */
 import { TANQUE, TIPOS } from './veiculo-vida.js';
+import { CORPO_R } from './saida-veiculo.js';
 
 export const FRENTISTA = Object.freeze({
   CASA: [-3.5, 1.95], GIRO: 0,         // local do posto (js/paradas.js): a ponta da ilha do lado da loja, virado para as bombas
@@ -215,6 +216,12 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
       const B = caixaDe(v, caixas[nCaixas++]); B.v = v; B.guia = state.driving && Car.atual === v;
       if (rodando) for (const o of rodando) if (o.v === v) B.guia = true;
     }
+    /* o jogador a pé também é caixa (sem motorista, sem corredor): o caminho passa a CORPO_R + CORPO_M + 5 cm dele */
+    const q = player.pos;
+    if (!state.driving && !state.flying && !player.dead && nCaixas < caixas.length && Math.abs(q.x - lugar.x) < 40 && Math.abs(q.z - lugar.z) < 40) {
+      const B = caixas[nCaixas++], m = CORPO_R + 0.05 - F.FOLGA_M;
+      B.x = q.x; B.z = q.z; B.y = q.y; B.fx = 1; B.fz = 0; B.hl = m; B.hw = m; B.anda = 0; B.v = null; B.guia = false;
+    }
   }
   const caixaDo = v => { for (let q = 0; q < nCaixas; q++) if (caixas[q].v === v) return caixas[q]; return null; };
   /* o ponto do anel mais perto de (x, z): o lado e onde nele */
@@ -314,6 +321,17 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     c.rumo = rumo; rumo.n = rumo.i = 0; rumo.olha = c.group.rotation.y; rumo.gesto = ''; rumo.para = false; fase = 'preso';
   }
   const livre = c => !!c && c.alive && c.enabled && !c.emprestado && c.estado === 'ROTINA';
+  /* O JOGADOR A PÉ no trecho de agora (de onde ele está até o próximo ponto): ele para e espera, como diante do carro. Quem desce
+     do carro com ele no bico desce atrás ou do outro lado (js/saida-veiculo.js, `gente`), que é o caminho de volta dele: sem isto
+     ele passava por dentro do jogador (0,1 m entre os dois). Afastar-se vale sempre (a folga é a de onde ele começa). */
+  function jogadorNoTrecho(c) {
+    if (state.driving || state.flying || player.dead || rumo.i >= rumo.n) return false;
+    const p = c.group.position, a = via[rumo.i], q = player.pos;
+    if (Math.abs(q.y - p.y) > 1.8) return false;
+    const dx = a.x - p.x, dz = a.z - p.z, L2 = dx * dx + dz * dz, t = L2 > 1e-9 ? Math.max(0, Math.min(1, ((q.x - p.x) * dx + (q.z - p.z) * dz) / L2)) : 0;
+    const lim = Math.min(CORPO_R + F.CORPO_M + 0.05, Math.hypot(q.x - p.x, q.z - p.z) - 0.02);
+    return t > 0 && Math.hypot(q.x - p.x - dx * t, q.z - p.z - dz * t) < lim;
+  }
   const chegou = () => rumo.i >= rumo.n;
 
   /* ---------------- o que o posto pergunta ---------------- */
@@ -385,7 +403,9 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
       }
     }
     if (fase === 'sai') {
-      espera += dt; medir();
+      /* esperando o jogador sair do caminho, o prazo não corre: desistir no meio da volta pela quina o poria num caminho novo
+         que começa rente à lataria, e esse não passa no `trechoLivre` (3 mm) */
+      medir(); rumo.para = jogadorNoTrecho(c); if (!rumo.para) espera += dt;
       let perto = false; for (let q = 0; q < nCaixas; q++) if (caixas[q].guia && (ateACaixa(caixas[q], p.x, p.z) < 2.5 || noCorredor(caixas[q], p.x, p.z))) perto = true;
       if ((!perto && chegou()) || espera > F.DESISTE_S) casa(c);
       return;
@@ -416,7 +436,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     /* o trecho planejado (de onde ele começou, ou do ponto anterior), não o de onde ele está: na quina ele passa um pouco
        por fora, e dali a reta até o próximo ponto rasparia a lataria que o trecho de verdade não raspa */
     const i = Math.min(rumo.i, rumo.n - 1), a = via[Math.max(0, i)], ax = i > 0 ? via[i - 1].x : rumo.x0, az = i > 0 ? via[i - 1].z : rumo.z0;
-    const ok = fase !== 'preso' && rumo.n > 0 && trechoLivre(ax, az, a.x, a.z, caixas, nCaixas);
+    const ok = fase !== 'preso' && rumo.n > 0 && trechoLivre(ax, az, a.x, a.z, caixas, nCaixas) && !jogadorNoTrecho(c);
     rumo.para = !ok;
     if (ok) { espera = 0; return; }
     espera += dt;

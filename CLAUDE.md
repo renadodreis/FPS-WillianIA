@@ -622,7 +622,9 @@ escrita pelo validador — quem constrói não edita).
   inclusive colado ao meio-fio, e a ponta do bico chega à lataria (o último passo sai do anel, `noToque`, e volta por ele). A lataria
   é a SUPERFÍCIE (triângulos, `test/helpers/lataria-pagina.js`), nunca a caixa das malhas nem o `cfg.half`: rodas e lona passam até
   0,6 m do corpo, e "a menos de 6 cm da caixa" era o bico 14–30 cm no ar. O último passo mira o perfil do modelo na altura da ponta
-  (`perfilDe`, das caixas de bala); colado ao meio-fio ele serve por trás ou dá a volta pela quina (`toqueDe`). Carro
+  (`perfilDe`, das caixas de bala); colado ao meio-fio ele serve por trás ou dá a volta pela quina (`toqueDe`). Quem desce do
+  carro não desce em cima de gente (`gente`, js/saida-veiculo.js, só no solo), e o jogador a pé fecha o trecho dele como um
+  carro (`jogadorNoTrecho`): descendo por trás, no caminho de volta dele, ele atravessava o jogador. Carro
   que vem para cima dele é da regra de todo civil: outra, por distância, o fazia fugir de quem ia embora. O trânsito que ele
   atende é de `test/frentista-transito`. O aviso do centro anda no relógio da PAREDE: teste que lê a fala tica no ritmo dela.
 - **O motorista que o jogador faz parar reage** (`js/motoristas.js` a regra, `js/confronto.js` o jogo, só no solo): batida forte, faixa fechada

@@ -15,13 +15,16 @@
      duas ilhas, nos três carros;
    - o carro que vem depressa para cima dele e a arma apontada (com a mira erguida) o assustam; quem passa ao largo ou vai
      embora, a arma baixa ou apontada para o lado, não;
+   - quem desce do carro com ele no bico não desce em cima dele (js/saida-veiculo.js, `gente`), e na volta ele espera o
+     jogador a pé sair do caminho: o corpo dele nunca entra no colisor do jogador (0,42 m);
    - as falas cabem no painel do headset (26 letras antes do ` · `).
 
    REINJEÇÕES (feitas à mão, com número, no relatório da entrega): sem o
    corredor à frente do carro no `lugarAoLado`; sem o dobro do motor no
    `Posto.encheu`; `apontada` sem o `armado()`; `toqueDe` fora do `lugarAoLado` (o bico
    no ar colado ao meio-fio); a caixa do `cfg.half` no lugar do perfil desenhado
-   (`perfilDe`); a pose do bico de antes (ponta a 0,88 m).
+   (`perfilDe`); a pose do bico de antes (ponta a 0,88 m); sem `gente` na saída do carro; sem o
+   `jogadorNoTrecho` e sem a caixa do jogador no `medir`.
    ================================================================ */
 /* global FR */
 'use strict';
@@ -107,6 +110,21 @@ const PREPARA = () => {
       }
       G.state.driving = false; return o;
     },
+    /* o jogador desce do carro com ele no bico e fica 8 s parado onde desceu; depois vai embora. O CORPO dele (as esferas) contra o
+       colisor do jogador (o cilindro de 0,42 m do game.js, do pé à cabeça), e quanto tempo ele leva para chegar em casa */
+    async descer(nome, lx, lz) {
+      FR.parar(nome, lx, lz); const f = G.Frentista, c = FR.c(), o = { nome, lx, fases: [], desceu: null, folga: 99, casa: null };
+      let k0 = -1;
+      for (let k = 0; k < 60 * 60; k++) {
+        Q.tick(1); if (o.fases[o.fases.length - 1] !== f.fase) o.fases.push(f.fase);
+        if (k0 < 0 && f.fase === 'bico' && c.corpo.pose.bico > 0.9) { G.tryToggleCar(); k0 = k; o.desceu = G.state.driving ? null : [+(P.pos.x - L.x).toFixed(2), +(P.pos.z - L.z).toFixed(2)]; }
+        if (k0 < 0) continue;
+        if (k < k0 + 60 * 8) for (const q of c.corpo.esferas()) if (q.c.y > P.pos.y - q.r && q.c.y < P.pos.y + 1.7 + q.r) o.folga = Math.min(o.folga, +(Math.hypot(q.c.x - P.pos.x, q.c.z - P.pos.z) - q.r - 0.42).toFixed(3));
+        if (k === k0 + 60 * 8) Q.reset(L.x + 12, L.z + 14);
+        if (k > k0 + 60 * 8 && f.fase === 'casa') { o.casa = +((k - k0) / 60 - 8).toFixed(1); break; }
+      }
+      G.state.driving = false; return o;
+    },
     /* só o tempo do tanque, sem esperar por ele */
     async encher(nome, lx, lz) {
       const { v, it, t0 } = FR.parar(nome, lx, lz), o = { cheio: null, falas: [], barro: null, turbo: 0 };
@@ -186,6 +204,22 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
       assert.ok(o.bico !== null && o.bico < 0.06, `${onde}: a ponta do bico ficou a ${o.bico} m da lataria (${o.fases})`);
       assert.ok(o.lataria >= 0, `${onde}: o corpo entrou ${-o.lataria} m na lataria desenhada`);
       assert.equal(o.ilha, 0, `${onde}: ${o.ilha} quadros com os pés na laje da ilha`);
+    }
+  });
+
+  /* o buggy colado do lado de dentro das ilhas: o bico é do lado da porta, e quem descia por ela caía 0,63 m dele (um corpo
+     dentro do outro); descendo por trás, no caminho de volta dele, ele passava por dentro do jogador (0,1 m entre os dois) */
+  it('quem desce do carro com ele no bico não desce em cima dele, e ele não passa por dentro de quem desceu', async () => {
+    const r = [];
+    for (const [nome, lx, lz] of [['BUGGY', -5.1, 5.6], ['BUGGY', -12.4, 5.5], ['BUGGY', -8.9, 5.6], ['ESPORTIVO GT', -5.13, 5.6], ['CAMINHÃO MILITAR', -5.3, 5.5]]) {
+      r.push(await h.play(async (n, x, z) => { await FR.limpar(); return FR.descer(n, x, z); }, nome, lx, lz));
+    }
+    console.log('      ' + JSON.stringify(r));
+    for (const o of r) {
+      const onde = `${o.nome} em ${o.lx}`;
+      assert.ok(o.desceu, `${onde}: o jogador não desceu (${o.fases})`);
+      assert.ok(o.folga > 0, `${onde}: o corpo dele entrou ${-o.folga} m no do jogador (desceu em ${o.desceu})`);
+      assert.ok(o.casa !== null && o.casa < 30, `${onde}: com o jogador longe, ele não voltou para casa (${o.fases})`);
     }
   });
 

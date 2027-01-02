@@ -4038,7 +4038,9 @@ const Veiculos = criarVeiculos({ Car, Heli, FX, rand, state,
   painel: ui.speedo,
   aoApanhar: de => { setaDoGolpe(de); if (XR.presenting) { XRGolpe.dano(de, 0, false); XRTato.emitir('dano', { dano: 6, letal: false }); } },
   codigoDaArma: g => ARMA_POR_INDICE[arsenal.indexOf(g)] || null,
-  rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player, rocha: (x, z) => Volcano.chao(x, z) });
+  rayBlockedAt, Structures, groundAt, heightAt, obstaclesNear, player, rocha: (x, z) => Volcano.chao(x, z),
+  /* ninguém desce do carro em cima de quem está a pé (o frentista no bico): só se desce com o jogo andando, depois do Civis */
+  gente: () => Civis.list.filter(c => c.alive && c.enabled && !c.sumiu).map(c => c.group.position) });
 /* o que o carro perdeu de vida aparece na lataria, e o farol quebrado apaga (js/estrago.js) */
 const Estrago = criarEstrago({ THREE, Car, Veiculos });
 /* ...e a rocha DESENHADA do vulcão (js/vulcao-solido.js): o relevo é uma

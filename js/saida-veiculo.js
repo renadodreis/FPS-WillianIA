@@ -16,7 +16,9 @@
      • a reta do banco até ele, nas alturas de canela, cintura e peito, não
        cruza nada que segure o corpo ou a bala (parede, guarda-corpo,
        tronco, outro veículo);
-     • o corpo inteiro cabe ali (fora de parede, árvore, pedra e veículo);
+     • o corpo inteiro cabe ali (fora de parede, árvore, pedra, veículo e
+       GENTE: o frentista no bico do lado da porta recebia o jogador 0,63 m
+       dele, um corpo dentro do outro; `gente` só existe no solo);
      • com o veículo no chão (ou pairando baixo), há chão a até 1,6 m do piso
        dele — sair de um telhado não é cair dele. No ar, sair é pular, como
        sempre foi.
@@ -42,6 +44,7 @@ const FOLGA = 0.12;                             // da lataria ao corpo
 const MAIS_LONGE = 0.7;                         // a segunda tentativa de cada lado
 const ALTURAS = [0.35, 0.9, 1.5];               // canela, cintura e peito: as retas do banco até a saída
 const PEITO = 1.2;
+export const GENTE_R = 0.32;                    // o corpo de quem anda a pé (js/civis.js, `como.r`)
 
 /* o banco de cada tipo, no referencial do chassi: o OLHO de js/cabines.js (que importa three e não
    entra no servidor; test/saida-veiculo confere que são os mesmos números) */
@@ -109,8 +112,8 @@ export function saidaSegura(pose, tipo, mundo, { forcar = false } = {}) {
 /* O MUNDO DO CLIENTE para a saída: as paredes (corpo e bala), os
    obstáculos (árvore, pedra, cacto) na faixa de altura deles e os outros
    veículos. `frota()` → itens de js/veiculos.js ({ tipo, inteiro, pose });
-   `ignorar` = o item do veículo de que se sai. */
-export function criarMundoDaSaida({ groundAt, collide, segBlocked, obstaclesNear = () => [], frota = () => [], heightAt = null, rocha = null }) {
+   `gente()` → os pés de quem está a pé ali ({ x, y, z }); `ignorar` = o item do veículo de que se sai. */
+export function criarMundoDaSaida({ groundAt, collide, segBlocked, obstaclesNear = () => [], frota = () => [], gente = () => [], heightAt = null, rocha = null }) {
   const q = { x: 0, y: 0, z: 0 };
   /* um ponto dentro do que segura o corpo: o empurrão de raio mínimo o move */
   const naParede = (x, y, z, r, h) => {
@@ -133,6 +136,7 @@ export function criarMundoDaSaida({ groundAt, collide, segBlocked, obstaclesNear
         if (!it || !it.inteiro || it === ignorar || !it.pose) continue;
         for (const h of ALTURAS) { q.x = p.x; q.y = p.y + h; q.z = p.z; if (distanciaAoVeiculo(q, it.pose, it.tipo) < CORPO_R) return true; }
       }
+      for (const o of gente()) if (Math.abs(o.y - p.y) < CORPO_H && Math.hypot(o.x - p.x, o.z - p.z) < CORPO_R + GENTE_R) return true;
       return false;
     },
     barra(a, b) {
