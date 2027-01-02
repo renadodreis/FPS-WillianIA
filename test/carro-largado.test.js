@@ -11,7 +11,8 @@
    ÂNCORAS: a pose do corpo na física (projetada na pista) e o contato dele com os corpos da pista no cannon
    (o evento `collide`, com `sourceId: 'pista'`); o tiro sai pelo `fire()` do jogo.
    REINJEÇÕES: `c.encosta` zerado em `parar`, o carro para na faixa (lado 1,9); sem `devolverLargados`, ele fica onde
-   parou; sem o teste de vista, ele some à vista de quem olha de 130 m (de perto quem o segura é a distância); FOLGA_GUARDA em 0 ou o acerto somando a caminho da faixa,
+   parou; sem o teste de vista, ele some à vista de quem
+   olha de 110–130 m numa reta (de perto quem o segura é a distância; o lugar de onde se olha sai dos pixels dele na tela); FOLGA_GUARDA em 0 ou o acerto somando a caminho da faixa,
    o caminhão bate no guard-rail. Porta 29947.
    ================================================================ */
 'use strict';
@@ -62,16 +63,37 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
       /* perto, olhando para ele: não some, mesmo passado o prazo */
       for (let i = 0; i < 45 * 30; i++) { D.olhar(b.position.x, b.position.z); QA.tick(1, 1 / 30); }
       out.vistoNaCasa = naCasa();
-      /* longe dos dois (o guincho pede LONGE_M), olhando para ele: é a vista que o segura, não a distância */
-      const { GUINCHO } = await import('/js/guincho.js'), lugares = [130, -130].map(m => E.pontoEm(c.q.s + m * c.dir)), plano = (a, o) => Math.hypot(a.x - o.x, a.z - o.z);
-      const ve = lugares.sort((u, w) => plano(w, casa) - plano(u, casa))[0];
+      /* longe dos dois (o guincho pede LONGE_M), olhando para ele: é a vista que o segura, não a distância. O lugar se escolhe pela
+         TELA (pixels que o carro muda), não pela visada do jogo: de um lugar escolhido a esmo, a curva ou o morro o tapavam */
+      const { GUINCHO } = await import('/js/guincho.js'), plano = (a, o) => Math.hypot(a.x - o.x, a.z - o.z);
+      const gl = MP.renderer.getContext(), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, A = new Uint8Array(W * H * 4), B = new Uint8Array(W * H * 4);
+      const foto = buf => { MP.scene.updateMatrixWorld(true); delete MP.composer.render; MP.composer.render(); MP.composer.render = () => {}; gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, buf); };
+      const malhas = []; c.v.group.traverse(o => { if (o.isMesh && o.visible) malhas.push(o); });   // as MALHAS: com o grupo escondido o carro sai da vaga do estrago
+      const naTela = () => { foto(A); for (const o of malhas) o.visible = false; foto(B); for (const o of malhas) o.visible = true; let n = 0; for (let i = 0; i < A.length; i += 4) if (Math.max(Math.abs(A[i] - B[i]), Math.abs(A[i + 1] - B[i + 1]), Math.abs(A[i + 2] - B[i + 2])) > 24) n++; return n; };
+      /* o carro largado vai para uma reta (2170–2665 do circuito), no acostamento (na altura da pista, que pode passar acima do
+         relevo): longe da vaga de todos, e nela nada tapa a vista */
+      const r0 = E.pontoEm(2400), ang = Math.atan2(-r0.tz * c.dir, r0.tx * c.dir), rx = r0.x - r0.tz * c.dir * 3.8, rz = r0.z + r0.tx * c.dir * 3.8;
+      b.position.set(rx, Math.max(MP.heightAt(rx, rz), E.em(rx, rz).y) + 1, rz); b.quaternion.set(0, Math.sin(ang / 2), 0, Math.cos(ang / 2)); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+      b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+      c.q.s = 2400; c.v.group.position.set(b.position.x, b.position.y, b.position.z); c.v.group.quaternion.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);   // o desenho segue o corpo no quadro, e aqui não há quadro
+      /* sem quadro no meio: longe do jogador e fora da vista, ele voltaria no quadro seguinte. A câmera vai a cada lugar só para a foto */
+      let ve = null;
+      for (const m of [-130, -110, 130, 110]) {
+        const l = E.pontoEm(2400 + m * c.dir);
+        if (plano(l, b.position) < GUINCHO.LONGE_M + 5 || plano(l, casa) < GUINCHO.LONGE_M + 5) continue;
+        MP.camera.position.set(l.x, Math.max(MP.heightAt(l.x, l.z), E.em(l.x, l.z).y) + 1.62, l.z); MP.camera.lookAt(b.position.x, b.position.y, b.position.z); MP.camera.updateMatrixWorld(true);
+        const n = naTela(); if (!ve || n > ve.n) ve = { n, x: l.x, z: l.z };
+      }
+      out.naLista = Tr.largados.some(l => l.v === c.v);
       QA.reset(ve.x, ve.z); MP.player.invulnUntil = 1e12;
-      out.longe = [plano(MP.player.pos, b.position), plano(MP.player.pos, casa)].map(m => +m.toFixed(1)); out.guincho = GUINCHO.LONGE_M;
+      out.longe = [plano(MP.player.pos, b.position), plano(MP.player.pos, casa)].map(m => +m.toFixed(1)); out.guincho = GUINCHO.LONGE_M; out.pixels = ve.n;
+      for (let i = 0; i < 30; i++) { QA.aimAt(b.position.x, b.position.y + 1, b.position.z); QA.tick(1, 1 / 30); }
+      out.naReta = D.naPista(c);
       /* `QA.aimAt` vira o JOGADOR (a vista de quem vê, js/transito.js `visto`, é a dele); o `D.olhar` só a câmera daquele quadro */
       for (let i = 0; i < 45 * 30; i++) { QA.aimAt(b.position.x, b.position.y + 1, b.position.z); QA.tick(1, 1 / 30); }
       out.vistoDeLonge = naCasa();
       /* longe e de costas: volta */
-      const p = E.pontoEm(c.q.s + 320 * c.dir), atras = E.pontoEm(c.q.s + 700 * c.dir);
+      const p = E.pontoEm(2400 + 320 * c.dir), atras = E.pontoEm(2400 + 700 * c.dir);
       QA.reset(p.x, p.z); MP.player.invulnUntil = 1e12;
       let j = 0; for (; j < 60 * 30 && naCasa() > 1.5; j++) { QA.aimAt(atras.x, MP.player.pos.y + 1.6, atras.z); QA.tick(1, 1 / 30); }
       out.voltouEm = naCasa() <= 1.5 ? j / 30 : null; out.alertaNaCasa = !!c.v.alerta; out.naCasa = naCasa();
@@ -86,7 +108,9 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     assert.ok(r.parado.torto < 10, `parou ${r.parado.torto.toFixed(1)}° torto`);
     assert.ok(r.alerta, 'largado sem o pisca-alerta');
     assert.ok(r.vistoNaCasa > 50, `sumiu debaixo do olho do jogador (a ${r.vistoNaCasa.toFixed(1)} m da vaga)`);
+    assert.ok(r.naLista, 'cenário: o carro não estava entre os largados');
     assert.ok(r.longe[0] > r.guincho && r.longe[1] > r.guincho, `cenário: o jogador perto demais para o guincho (${r.longe})`);
+    assert.ok(r.pixels >= 8, `cenário: de nenhum lugar a 110–130 m o carro aparecia na tela (${r.pixels} pixels)`);
     assert.ok(r.vistoDeLonge > 50, `sumiu à vista do jogador a ${r.longe[0]} m (a ${r.vistoDeLonge.toFixed(1)} m da vaga)`);
     assert.ok(r.voltouEm !== null, `longe e fora da vista, não voltou para a vaga em 60 s (a ${r.naCasa.toFixed(1)} m dela)`);
     assert.ok(!r.alertaNaCasa, 'na vaga com o pisca-alerta');
