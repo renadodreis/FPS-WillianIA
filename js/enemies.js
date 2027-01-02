@@ -306,6 +306,9 @@ export function createEnemies(deps) {
   const RENTE = 1.1, PARA_A = 2.2, _eR = new THREE.Vector3(), _eRumo = new THREE.Vector3();
   function risco(de, ate, heli = null) {
     _eRumo.copy(ate).sub(de); let L = _eRumo.length(); _eRumo.divideScalar(L || 1);
+    /* a bala voou até `ate` (o corpo, a parede, o chão): o que quebra no caminho quebra (js/quebraveis.js). É a reta
+       inteira do traçante, antes de ele ser encurtado perto do olho */
+    if (deps.aoBala && L > 0) deps.aoBala(de, _eRumo, L);
     _eR.copy(heli ? meioDe(heli, _pOlho) : olhoDoJogador(_pOlho)).sub(de);
     const ao = _eR.dot(_eRumo), fora2 = _eR.lengthSq() - ao * ao;
     if (ao > 0 && fora2 < RENTE * RENTE) L = Math.min(L, ao - Math.sqrt(PARA_A * PARA_A - fora2));

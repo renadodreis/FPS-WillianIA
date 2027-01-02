@@ -282,6 +282,44 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
     }
   });
 
+  /* O TIRO DO SOLDADO (js/enemies.js `risco`): o jogador 1,6 m para dentro de uma vitrine, o soldado 9 m para fora, em
+     ATACAR. A bala dele cruza o vidro e o quebra pelo caminho, no laço de sempre. O que quebrou tem de estar na reta
+     do cano dele ao jogador (medida aqui, pela posição dos dois), não em outro lugar da sala */
+  it('o tiro do soldado quebra a vitrine que cruza, e só o que está na reta dele', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb, P = MP.player, E = G.Enemies;
+      const jaQuebrados = new Set(Q.objs.filter(x => x.estado));          // o que os casos de antes quebraram fica fora da conta
+      let o = null, fora = null;
+      for (const b of Q.lugares.flatMap(l => l.objs).filter(b => b.tipo === 'janela' && b.estado === 0 && b.lugar.nome !== 'morro')) {
+        const L = b.lugar, p = b.faixas[0].p, nx = p.w < p.d ? Math.sign(b.cx - (L.x0 + L.x1) / 2) : 0, nz = p.w < p.d ? 0 : Math.sign(b.cz - (L.z0 + L.z1) / 2);
+        if (!q.ficar(b, 1.6, [-nx, -nz]) || (P.pos.x - b.cx) * nx + (P.pos.z - b.cz) * nz > 0) continue;     // dentro
+        const x = b.cx + nx * 9, z = b.cz + nz * 9, g = MP.groundAt(x, z, b.cy + 0.5);
+        const cano = new T.Vector3(x, g + 1.45, z), peito = new T.Vector3(P.pos.x, P.pos.y + 1.2, P.pos.z), d = peito.clone().sub(cano), len = d.length(); d.normalize();
+        if (Math.abs(g - P.pos.y) > 0.6 || MP.rayBlockedAt(cano, d, len) < len - 0.1) continue;
+        o = b; fora = [x, g, z]; break;
+      }
+      if (!o) return { semLugar: 1 };
+      const e = E.list.find(x => x.alive && !x.heavy && !x.plan);
+      e.group.position.set(fora[0], fora[1], fora[2]); e.home = { x: fora[0], z: fora[2] }; e.waypoints = [{ x: fora[0], z: fora[2] }];
+      e.yaw = Math.atan2(P.pos.x - fora[0], P.pos.z - fora[2]);
+      e.fsm = 'ATACAR'; e.losT = 0; e.lastKnown.copy(P.pos); e.senseAcc = 0; e.burstLeft = 3; e.nextShot = 0; e.nextBurst = 0;
+      window.__qb.alvo = [fora[0], fora[1] + 1.5, fora[2]];
+      await q.ver();
+      const p0 = MP.renderer.info.programs.length;
+      let tiros = 0, fl = 0, t = 0;
+      for (; t < 600 && o.estado < 2; t++) { q.tick(1); if (e.flashT > fl) tiros++; fl = e.flashT; }
+      /* a reta do cano (onde o soldado ficou) ao peito do jogador; o que quebrou está a até 1,2 m dela */
+      const c = e.group.position, a = new T.Vector3(c.x, c.y + 1.45, c.z), b = new T.Vector3(P.pos.x, P.pos.y + 1.2, P.pos.z), seg = new T.Line3(a, b), pt = new T.Vector3();
+      const quebrados = Q.objs.filter(x => x.estado && !jaQuebrados.has(x)).map(x => ({ tipo: x.tipo, lugar: x.lugar.nome, longe: +seg.closestPointToPoint(new T.Vector3(x.cx, x.cy, x.cz), true, pt).distanceTo(new T.Vector3(x.cx, x.cy, x.cz)).toFixed(2) }));
+      return { lugar: o.lugar.nome, estado: o.estado, tiros, segundos: +(t / 60).toFixed(2), quebrados, programas: MP.renderer.info.programs.length - p0 };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(!r.semLugar && r.tiros > 0, `cenário: ${JSON.stringify(r)}`);
+    assert.equal(r.estado, 2, `${r.tiros} tiros do soldado através da vitrine e ela seguiu ${r.estado ? 'só trincada' : 'inteira'}`);
+    for (const x of r.quebrados) assert.ok(x.longe < 1.2, `quebrou ${x.tipo} (${x.lugar}) a ${x.longe} m da reta do tiro`);
+    assert.equal(r.programas, 0, 'o tiro do soldado compilou programa');
+  });
+
   it('VOLTAR AO MENU devolve tudo inteiro, vértice a vértice', async () => {
     const r = await h.play(() => {
       const G = window.__game, Q = G.Quebra, q = window.__qb, g = q.garrafa;

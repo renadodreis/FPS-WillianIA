@@ -4216,7 +4216,8 @@ function setTimeScale(v) { timeScale = v; }
 const comoComer = () => (aparelhoEmUso() === 'pc' ? ` (${Passos.controle('eat', 'pc')} para comer)` : '');
 const Pickups = createPickups({ heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, SFX, scene, Structures, obstaclesNear, WATER_LEVEL, state, arsenal, addScore, ganhar, avisar, liberarArma, anotarAbate, comoComer, showBanner, centerMsg, getGun: () => gun, updateAmmoHUD, updateInvHUD, updateArmorHUD, player, inventory }); // criado antes: Enemies dropa loot
 const Chars = createCharModels();
-const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state, Veiculos });
+const Enemies = createEnemies({ somImpacto, somDosPassos, CFG, clamp, lerp, damp, rand, TAU, _v1, _v2, _v3, heightAt, groundAt, worldSeed: ((window.__MP_init && window.__MP_init.worldSeed) >>> 0) || 424242, retaNoRelevo, slopeAt, terrainNormal, WATER_LEVEL, obstaclesNear, SFX, FX, scene, csmMat, Structures, addScore, addKillFeed, player, playerDamage, addTrauma, Car, Pickups, knuckleMat, lastShotInfo, Chars, state, Veiculos,
+  aoBala: (de, rumo, len) => { if (Quebra) Quebra.bala(de, rumo, len); } });   // o tiro deles também quebra o que cruza (js/quebraveis.js)
 
 /* registro do último tiro do player (os inimigos "ouvem") */
 /* alvos extras (animais, zumbis, fantasmas) e lista de bosses */
