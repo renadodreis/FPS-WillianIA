@@ -507,7 +507,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
      `para`: o trecho fechou (um carro), espera ali */
   function seguir(c, dt) {
     const R = c.rumo;
-    if (R.i < R.n && !R.para) { if (andarAte(c, R.via[R.i], R.vel, dt, R.i === R.n - 1 ? 0.15 : 0.25)) R.i++; }   // freia em cada quina: quem passa rente a um carro não faz a curva aberta
+    if (R.i < R.n && !R.para) { if (andarAte(c, R.via[R.i], R.vel, dt, R.i === R.n - 1 ? R.chega : 0.25)) R.i++; }   // freia em cada quina: quem passa rente a um carro não faz a curva aberta
     else parar(c, dt, R.i < R.n ? null : R.olha);
     c.corpo.pose.cabeca *= 0.9;
   }

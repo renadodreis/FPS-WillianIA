@@ -10,8 +10,9 @@
      módulo usa) nem na bomba, e os pés nem na laje da ilha nem adiante do carro;
    - morto ou fugido, o posto é o de sempre: mesma fala, mesmo tempo, mesmo
      motor forte, barro intacto;
-   - chegar depressa e apontar a arma (com a mira erguida) o assustam; a arma
-     baixa ou apontada para o lado, não;
+   - a ponta do bico chega à lataria (menos de 6 cm);
+   - o carro que vem depressa para cima dele e a arma apontada (com a mira erguida) o assustam; quem passa ao largo ou vai
+     embora, a arma baixa ou apontada para o lado, não;
    - as falas cabem no painel do headset (26 letras antes do ` · `).
 
    REINJEÇÕES (feitas à mão, com número, no relatório da entrega): sem o
@@ -63,7 +64,7 @@ const PREPARA = () => {
     /* o atendimento inteiro, até ele voltar para casa (ou 45 s de jogo: entre as ilhas ele volta pelo fundo, andando) */
     async atender(nome, lx, lz, ler = false) {
       const { v, it, t0 } = FR.parar(nome, lx, lz), f = G.Frentista, c = FR.c(), b = v.chassisBody; Q.tick(1); const casco = lataria(v);
-      const o = { nome, fases: [], falas: [], cheio: null, turbo: 0, barro: null, lataria: 99, bomba: 99, ilha: 0, frente: 0, casa: false, estado: '' };
+      const o = { nome, fases: [], falas: [], cheio: null, turbo: 0, barro: null, lataria: 99, bomba: 99, bico: null, ilha: 0, frente: 0, casa: false, estado: '' };
       let ult = '';
       for (let k = 0; k < 60 * 45; k++) {
         Q.tick(1); if (ler) await real();
@@ -78,6 +79,9 @@ const PREPARA = () => {
           o.lataria = Math.min(o.lataria, +(casco.distanceToPoint(pt.copy(q.c).applyMatrix4(inv)) * e - q.r).toFixed(3));
           for (const bo of G.Posto.bombas) { const ex = Math.max(Math.abs(q.c.x - bo.x) - 0.41, 0), ez = Math.max(Math.abs(q.c.z - bo.z) - 0.42, 0); o.bomba = Math.min(o.bomba, +(Math.hypot(ex, ez) - q.r).toFixed(3)); }
         }
+        /* a PONTA do bico (js/corpoforma.js: 0,58 m abaixo do osso 'arma'), com o gesto pronto, até a lataria */
+        if (f.fase === 'bico' && c.corpo.pose.bico > 0.9) { const a = c.corpo.ossos.at(-1).elements, g = c.group, S = Math.sin(g.rotation.y), C = Math.cos(g.rotation.y), x = a[12] - 0.58 * a[4], y = a[13] - 0.58 * a[5], z = a[14] - 0.58 * a[6], s = g.scale.y;
+          o.bico = +(casco.distanceToPoint(pt.set(p.x + (x * C + z * S) * s, p.y + y * s, p.z + (z * C - x * S) * s).applyMatrix4(inv)) * e).toFixed(3); o.alturaDoBico = +(y * s).toFixed(2); }
         pt.copy(p).applyMatrix4(inv);
         if (pt.x > casco.max.x && pt.x < casco.max.x + 5 / e && pt.z > casco.min.z - 0.3 / e && pt.z < casco.max.z + 0.3 / e) o.frente++;
         if ([-10.5, -3.5].some(ix => Math.abs(lx2 - ix) < 0.7) && lz2 > 2.4 && lz2 < 8.6) o.ilha++;
@@ -98,6 +102,17 @@ const PREPARA = () => {
     },
   };
 };
+
+describe('O caminho do frentista, na conta', () => {
+  it('não cruza à frente de quem tem motorista; cruza à frente do carro vazio, e nunca por dentro dele', async () => {
+    const { trechoLivre } = await import('../js/frentista.js');
+    const B = { x: 0, z: 0, fx: 1, fz: 0, hl: 2.2, hw: 1, anda: 0, guia: true }, livre = (x, guia) => trechoLivre(x, -4, x, 4, [{ ...B, guia }], 1);
+    assert.equal(livre(4, true), false, 'passou à frente de quem dirige');
+    assert.equal(livre(4, false), true, 'carro vazio fechou a frente');
+    assert.equal(livre(-4, true), true, 'atrás de quem dirige, parado, estava fechado');
+    for (const g of [true, false]) assert.equal(livre(0, g), false, 'por dentro do carro');
+  });
+});
 
 describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não encontrado' }, () => {
   let h, DURA;
@@ -132,6 +147,7 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
       if (r.ler) assert.ok(r.falas.some(s => s.startsWith('Frentista:')), `falas: ${r.falas}`);
       assert.ok(r.lataria >= 0, `o corpo entrou ${-r.lataria} m na lataria desenhada`);
       assert.ok(r.bomba >= 0, `o corpo entrou ${-r.bomba} m na bomba`);
+      if (!rente) assert.ok(r.bico !== null && r.bico < 0.06, `a ponta do bico ficou a ${r.bico} m da lataria`);
       assert.equal(r.ilha, 0, `${r.ilha} quadros com os pés na laje da ilha`);
       assert.equal(r.frente, 0, `${r.frente} quadros adiante do carro`);
       assert.equal(r.estado, 'ROTINA');
@@ -158,26 +174,27 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
     assert.notEqual(r.estadoFugido, 'ROTINA');
     assert.equal(r.vivoDepois, false);
     assert.ok(Math.abs(r.vivo.cheio - r.fugido.cheio) < 0.05, `com ele ${r.vivo.cheio} s, sem ele ${r.fugido.cheio} s`);
-    assert.ok(r.vivo.turbo > DURA * 1.9 || r.vivo.fase === 'bico' || r.vivo.fase === 'vai', `com ele: ${JSON.stringify(r.vivo)}`);
+    assert.ok(r.vivo.falas.some(f => /^Frentista: (completou|tanque cheio)/.test(f)), `com ele: ${JSON.stringify(r.vivo)}`);
   });
 
-  it('chegar depressa assusta; passar devagar, não', async () => {
+  /* `dz`: a que distância dele passa a reta do carro. 12 m é quem só passa pelo pátio; a pista fica a 17 m */
+  it('vir depressa para cima dele assusta; devagar, ao largo ou indo embora, não', async () => {
     const r = await h.play(async () => {
-      const passa = async kmh => {
-        await FR.limpar(); const c = FR.c(), v = FR.G.Car.vehicles.filter(o => o.cfg.name === 'ESPORTIVO GT').pop(), b = v.chassisBody, L = FR.L;
+      const passa = async (kmh, dz, de = -25) => {
+        await FR.limpar(); const c = FR.c(), v = FR.G.Car.vehicles.filter(o => o.cfg.name === 'ESPORTIVO GT').pop(), b = v.chassisBody, casa = c.group.position.clone();
         FR.G.Car.setCur(v); FR.G.state.driving = true; let menor = 99, estado = 'ROTINA';
         for (let k = 0; k < 60 * 3; k++) {
-          const x = L.x - 25 + k / 60 * kmh / 3.6, z = L.z + 14;
-          b.position.set(x, FR.MP.groundAt(x, z, L.y + 1) + 0.7, z); b.quaternion.set(0, 0, 0, 1); b.velocity.set(kmh / 3.6, 0, 0); b.angularVelocity.set(0, 0, 0); b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position);
+          const x = casa.x + de + k / 60 * kmh / 3.6, z = casa.z + dz; if (x > casa.x - 4 && dz < 4 && de < 0) break;   // para antes de bater nele
+          b.position.set(x, FR.MP.groundAt(x, z, FR.L.y + 1) + 0.7, z); b.quaternion.set(0, 0, 0, 1); b.velocity.set(kmh / 3.6, 0, 0); b.angularVelocity.set(0, 0, 0); b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position);
           FR.Q.tick(1); const p = c.group.position; menor = Math.min(menor, Math.hypot(p.x - x, p.z - z)); if (c.estado !== 'ROTINA') { estado = c.estado; break; }
         }
-        FR.G.state.driving = false; return { kmh, estado, menor: +menor.toFixed(1) };
+        FR.G.state.driving = false; return { kmh, dz, de, estado, menor: +menor.toFixed(1) };
       };
-      return [await passa(65), await passa(25)];
+      return [await passa(65, 3), await passa(25, 12), await passa(65, 12), await passa(65, 3, 5)];
     });
     console.log('      ' + JSON.stringify(r));
-    assert.notEqual(r[0].estado, 'ROTINA', `a 65 km/h a ${r[0].menor} m: ${r[0].estado}`);
-    assert.equal(r[1].estado, 'ROTINA', `a 25 km/h a ${r[1].menor} m: ${r[1].estado}`);
+    assert.notEqual(r[0].estado, 'ROTINA', 'a 65 km/h para cima dele: nada');
+    for (const o of r.slice(1)) assert.equal(o.estado, 'ROTINA', `${o.de > 0 ? 'indo embora' : 'passando a ' + o.dz + ' m'}, a ${o.kmh} km/h, ele se assustou a ${o.menor} m`);
   });
 
   it('a arma apontada para ele com a mira erguida assusta; baixa ou para o lado, não', async () => {

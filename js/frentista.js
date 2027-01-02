@@ -37,7 +37,7 @@ export const FRENTISTA = Object.freeze({
   COMPLETA_S: 1.2, LIMPA_S: 1.8, SUJO: 0.04, ESPERA_S: 4,   // com o bico na mão dele (ou completando) o motor forte dura o dobro
   TRANSITO_S: 0.6,                     // sai de perto do carro do trânsito quando falta isto para ele sair (ele sai para o outro lado)
   PERTO_M: 80,                         // o jogador mais longe que isto: ninguém chama, ele fica em casa
-  ASSUSTA_KMH: 45, ASSUSTA_M: 18,      // chegar assim perto dele é susto, como tiro
+  TOCA_M: 0.13,                        // o último passo, fora do anel: o corpo a isto da caixa do carro, e o bico chega à lataria
   APONTA_M: 12, APONTA_S: 0.5, APONTA_RAIO: 0.6,
   REPLANEJA_S: 0.5, DESISTE_S: 6,
 });
@@ -97,12 +97,14 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
   let civil = null;
   const quem = () => (civil && civil.L.atende === 'bomba' ? civil : (civil = Civis.list.find(c => c.L.atende === 'bomba') || null));
   /* o caminho que o civil segue (js/civis.js `seguir`) e o que o Dijkstra usa: tudo guardado */
-  const via = Array.from({ length: 16 }, () => ({ x: 0, y: lugar ? lugar.y : 0, z: 0 })), rumo = { via, n: 0, i: 0, vel: F.CORRE_MS, olha: 0, gesto: '', para: false, x0: 0, z0: 0 };
+  const via = Array.from({ length: 16 }, () => ({ x: 0, y: lugar ? lugar.y : 0, z: 0 })), rumo = { via, n: 0, i: 0, vel: F.CORRE_MS, olha: 0, gesto: '', para: false, larga: false, chega: 0.15, x0: 0, z0: 0 };
   const caixas = Array.from({ length: 24 }, () => ({ x: 0, y: 0, z: 0, fx: 1, fz: 0, hl: 1, hw: 1, anda: 0, guia: false, v: null })); let nCaixas = 0;
   const dist = new Float64Array(N + 2), de = new Int16Array(N + 2), feito = new Uint8Array(N + 2), px = new Float64Array(N + 2), pz = new Float64Array(N + 2);
   const lig = Array.from({ length: N + 2 }, () => []);
   if (A) { for (const [i, j] of A.arestas) { lig[i].push(j); lig[j].push(i); } A.nos.forEach((q, i) => { px[i] = q.x; pz[i] = q.z; }); }
   const _o = { x: 0, z: 0, lado: -1, t: 0 }, _alvo = { x: 0, z: 0, lado: -1, t: 0 }, _casa = { x: 0, z: 0, lado: -1, t: 0 };
+  /* o ponto do anel de onde ele deu o último passo até a lataria: dali para fora ele volta por este ponto, não em reta pela ilha */
+  const _anel = { x: 0, z: 0 }, _toque = { x: 0, z: 0 }; let noToque = false;
   let fase = 'casa', alvo = null, bomba = null, doJogador = false, ate = 0, relogio = 0, espera = 0, replaneja = 0, aponta = 0, limpou = null, tanque = '';
 
   /* as caixas dos carros perto do posto; `guia`: tem motorista (o do jogador, ou um do trânsito) */
@@ -143,6 +145,17 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     }
     return melhor < Infinity;
   }
+  /* o último passo: do lugar `P` no anel, reto para a lataria, até TOCA_M dela. Só se não entra no corredor nem perto de outro carro */
+  function passoAteOCarro(B, P) {
+    const d = ateACaixa(B, P.x, P.z), k = d - F.CORPO_M - F.TOCA_M; if (k < 0.05) return false;
+    const r = rumoPara(P.x, P.z, B), x = P.x + Math.sin(r) * k, z = P.z + Math.cos(r) * k;
+    if (noCorredor(B, x, z)) return false;
+    for (let q = 0; q < nCaixas; q++) if (caixas[q] !== B && (ateACaixa(caixas[q], x, z) < F.CORPO_M + F.FOLGA_M || (caixas[q].guia && noCorredor(caixas[q], x, z)))) return false;
+    _anel.x = P.x; _anel.z = P.z; _toque.x = x; _toque.z = z;
+    return true;
+  }
+  /* um trecho só, até `P`: o último passo, e a volta dele para o anel (que só se afasta do carro) */
+  function umPasso(c, P, olha, gesto) { const p = c.group.position; via[0].x = P.x; via[0].z = P.z; rumo.n = 1; rumo.i = 0; rumo.vel = F.VOLTA_MS; rumo.olha = olha; rumo.gesto = gesto; rumo.para = false; rumo.larga = P === _anel; rumo.chega = P === _anel ? 0.15 : 0.06; rumo.x0 = p.x; rumo.z0 = p.z; }
   /* quem começa e quem chega se ligam às pontas do lado deles; fora do anel, a todo nó a menos de 6 m */
   function pontas(k, P, lista) {
     lista.length = 0;
@@ -151,7 +164,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
   }
   /* o caminho de `c` até `P` (um ponto do anel), pelo Dijkstra sobre os trechos livres. Falso: não há */
   function tracar(c, P, vel, olha, gesto) {
-    const p = c.group.position, lS = lig[S], lG = lig[G];
+    const q = c.group.position, p = noToque ? _anel : q, sai = noToque ? 1 : 0, lS = lig[S], lG = lig[G];   // encostado no carro: o caminho começa no anel
     px[S] = p.x; pz[S] = p.z; px[G] = P.x; pz[G] = P.z;
     noAnel(p.x, p.z, _o); if (Math.hypot(_o.x - p.x, _o.z - p.z) > 0.4) _o.lado = -1;
     pontas(S, _o, lS); pontas(G, P, lG);
@@ -170,10 +183,12 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
       }
     }
     if (!(dist[G] < Infinity)) return false;
-    let n = 0; for (let k = G; k !== S; k = de[k]) n++;
+    let n = sai; for (let k = G; k !== S; k = de[k]) n++;
     if (n > via.length) return false;
-    for (let k = G, m = n - 1; m >= 0; m--, k = de[k]) { via[m].x = px[k]; via[m].z = pz[k]; }
-    rumo.n = n; rumo.i = 0; rumo.vel = vel; rumo.olha = olha; rumo.gesto = gesto; rumo.para = false; rumo.x0 = p.x; rumo.z0 = p.z;
+    for (let k = G, m = n - 1; m >= sai; m--, k = de[k]) { via[m].x = px[k]; via[m].z = pz[k]; }
+    if (sai) { via[0].x = _anel.x; via[0].z = _anel.z; rumo.larga = true; }
+    rumo.chega = 0.15;
+    rumo.n = n; rumo.i = 0; rumo.vel = vel; rumo.olha = olha; rumo.gesto = gesto; rumo.para = false; rumo.x0 = q.x; rumo.z0 = q.z;
     c.rumo = rumo;
     return true;
   }
@@ -216,7 +231,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
   function encheu(v) {
     if (alvo !== v || !doJogador) return false;
     if (segura(v)) { tanque = 'dele'; depois(); return true; }
-    if (fase === 'vai') tanque = 'cheio';
+    if (fase === 'vai' || fase === 'encosta') tanque = 'cheio';
     return false;
   }
   /* o que vem depois do bico: o rodo, com o carro sujo; senão fica um pouco ao lado e volta */
@@ -239,15 +254,13 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     relogio += dt;
     const c = quem();
     if (!A || !c) return;
-    if (!ativo()) { if (fase !== 'casa') { fase = 'casa'; alvo = null; c.rumo = null; } return; }
-    if (!livre(c)) { if (fase !== 'fora') { fase = 'fora'; alvo = null; bomba = null; c.rumo = null; } aponta = 0; return; }   // fugiu, se escondeu, morreu: o serviço acabou
+    if (!ativo()) { if (fase !== 'casa') { fase = 'casa'; alvo = null; noToque = false; c.rumo = null; } return; }
+    if (!livre(c)) { if (fase !== 'fora') { fase = 'fora'; alvo = null; bomba = null; noToque = false; c.rumo = null; } aponta = 0; return; }   // fugiu, se escondeu, morreu: o serviço acabou
     const p = c.group.position;
+    if (noToque && rumo.larga && rumo.i > 0) noToque = false;   // já está no anel
     if (fase === 'casa' && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) > F.PERTO_M) return;
-    /* quem chega rápido e quem aponta a arma para ele o assustam: o susto de todo civil (js/civis.js) */
-    if (state.driving && Car.atual && Car.speedKmh() > F.ASSUSTA_KMH) {
-      const q = Car.atual.group.position;
-      if (Math.hypot(q.x - p.x, q.z - p.z) < F.ASSUSTA_M) { Civis.assustar(c, q.x, q.z); return; }
-    }
+    /* quem aponta a arma para ele o assusta. Do carro que vem para cima dele quem cuida é a rotina de todo civil (CARRO_S, CARRO_M de
+       js/civis.js): uma regra daqui, por distância e velocidade, o fazia fugir de quem ia embora e de quem só passava na pista */
     if (apontada(c, dt)) { aponta = 0; Civis.assustar(c, player.pos.x, player.pos.z); return; }
     if (fase === 'fora') casa(c);                        // voltou à rotina, onde a fuga começou: para casa, pelo anel
     const T = Transito(), P = Posto();
@@ -269,12 +282,14 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
       let ficou = !alvo.destruido;
       if (ficou && doJogador) ficou = state.driving && Car.atual === alvo && !!P && P.noBico === alvo;
       else if (ficou) { ficou = false; if (T) for (const o of T.rodando) if (o.v === alvo && o.posto === 2 && o.enche > F.TRANSITO_S) ficou = true; }
-      if (!ficou) { alvo = null; bomba = null; fase = 'sai'; espera = 0; rumo.n = rumo.i; rumo.gesto = ''; rumo.para = false; }
+      if (!ficou) { alvo = null; bomba = null; fase = 'sai'; espera = 0;
+        if (noToque) umPasso(c, _anel, c.group.rotation.y, ''); else { rumo.n = rumo.i; rumo.gesto = ''; rumo.para = false; }
+      }
     }
     if (fase === 'sai') {
       espera += dt; medir();
       let perto = false; for (let q = 0; q < nCaixas; q++) if (caixas[q].guia && (ateACaixa(caixas[q], p.x, p.z) < 2.5 || noCorredor(caixas[q], p.x, p.z))) perto = true;
-      if (!perto || espera > F.DESISTE_S) casa(c);
+      if ((!perto && chegou()) || espera > F.DESISTE_S) casa(c);
       return;
     }
     if (fase === 'feito') { if (relogio > ate) casa(c); return; }
@@ -291,7 +306,12 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
       return;
     }
     if (chegou() && fase === 'volta') { c.rumo = null; fase = 'casa'; return; }
-    if (chegou() && fase === 'vai') { fase = 'bico'; ate = relogio + F.COMPLETA_S; return; }
+    if (chegou() && fase === 'vai') {   // ao lado do carro: o último passo, até o bico tocar a lataria
+      medir(); const B = caixaDo(alvo);
+      if (B && passoAteOCarro(B, _alvo)) { noToque = true; umPasso(c, _toque, rumoPara(_toque.x, _toque.z, B), 'bico'); }
+      fase = 'encosta'; espera = 0; return;
+    }
+    if (fase === 'encosta') { espera += dt; if (espera > 3) rumo.i = rumo.n; if (chegou()) { fase = 'bico'; espera = 0; ate = relogio + F.COMPLETA_S; } return; }
     if (fase === 'bico') return;
     /* andando (ou preso): o trecho de agora continua livre? Carro que entrou nele: espera ali, e refaz o caminho de tempos em tempos */
     medir();
@@ -308,6 +328,6 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     if (B && lugarAoLado(B, bomba, !doJogador, _alvo) && tracar(c, _alvo, rumo.vel, rumoPara(_alvo.x, _alvo.z, B), rumo.gesto)) return;
     casa(c);
   }
-  function recomecar() { fase = 'casa'; alvo = null; bomba = null; doJogador = false; limpou = null; tanque = ''; aponta = 0; espera = 0; const c = quem(); if (c) c.rumo = null; }
+  function recomecar() { fase = 'casa'; alvo = null; bomba = null; doJogador = false; limpou = null; tanque = ''; aponta = 0; espera = 0; noToque = false; const c = quem(); if (c) c.rumo = null; }
   return { update, recomecar, chamar, encheu, quem, anel: A, get fase() { return fase; }, get alvo() { return alvo; }, get aponta() { return aponta; } };
 }

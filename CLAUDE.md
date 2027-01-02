@@ -612,7 +612,9 @@ escrita pelo validador — quem constrói não edita).
   e um trecho que passa rente à lataria ou pelo corredor adiante de quem dirige fecha (`trechoLivre`). O ganho é o motor forte em
   dobro e o barro fora; encher mais depressa foi medido e saiu (ele chega com o tanque quase cheio). Sem ele, o posto é o de
   sempre. Vaga, peça ou carro novo no pátio passa por `test/frentista`: o CORPO (esferas de acerto) contra a lataria DESENHADA,
-  inclusive colado ao meio-fio. O aviso do centro anda no relógio da PAREDE: teste que lê a fala tica no ritmo dela.
+  inclusive colado ao meio-fio, e a ponta do bico chega à lataria (o último passo sai do anel, `noToque`, e volta por ele). Carro
+  que vem para cima dele é da regra de todo civil: outra, por distância, o fazia fugir de quem ia embora. O trânsito que ele
+  atende é de `test/frentista-transito`. O aviso do centro anda no relógio da PAREDE: teste que lê a fala tica no ritmo dela.
 - **O motorista que o jogador faz parar reage** (`js/motoristas.js` a regra, `js/confronto.js` o jogo, só no solo): batida forte, faixa fechada
   por `FECHA_S`, arma apontada de perto e o tiro do JOGADOR (`Veiculos.aoBala`, sem `de`) no pneu, no motor ou no vidro fazem o carro parar
   (`Transito.parar`), e quem desce foge, se rende, xinga ou desce armado. Ultrapassar não é motivo. O armado é UM soldado guardado desde a carga
