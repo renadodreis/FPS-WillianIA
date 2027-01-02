@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    QUEM ESTÁ A PÉ NA BEIRA DA PISTA, VISTO DE LONGE NO CELULAR.
    Medido no celular deitado (844 × 390, resolução cheia), de dia: um pedestre na faixa tinha 13 pixels de
