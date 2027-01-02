@@ -165,7 +165,7 @@ function criarIndividuo(especie, group, semente) {
     especie, group, md, ossos: Array.from({ length: N_OSSOS }, () => new THREE.Matrix4()),
     classe: 0, tinta: new THREE.Color(1, 1, 1), chao: null, pele: 0, cabelo: 0,
     /* o que o módulo do bicho escreve */
-    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false, senta: 0, agacha: 0, fala: 0, acena: 0, idade: 0, assento: 0.7, recua: 0, rende: 0 },
+    pose: { mira: 0, alto: 0, cabeca: 0, golpe: -1, aviso: 0, impacto: 0, fogo: false, senta: 0, agacha: 0, fala: 0, acena: 0, idade: 0, assento: 0.7, recua: 0, rende: 0, bico: 0, rodo: 0 },
     // o que o corpo fez
     dor: novaDor(), acaso: semente * 0.618 % 1, tombo: TOMBO.peito, parado: false, ax: 0, ay: 0, az: 0,
     px: NaN, pz: NaN, py: 0, vx: 0, vz: 0, w: 0, pe: [novoPe(), novoPe()], fase: semente * 2.4 % TAU, vel: 0, dx: 0, dz: 1, amp: 0, mira: 0, t: semente * 7.3 % 10, brilho: 1,
@@ -470,6 +470,10 @@ const POSES = {
       if (l < 0 && P.acena > 0) { bx = mistura(bx, -2.75, P.acena); ax = mistura(ax, -0.35, P.acena); bz = mistura(bz, 0.18 + 0.3 * Math.sin(c.t * 7), P.acena); }   // braço no alto, de um lado ao outro
       bx = mistura(bx, -2.35, m); ax = mistura(ax, -2.0, m); bz = mistura(bz, 0.42, m);
       if (P.rende > 0) { bx = mistura(bx, -2.9, P.rende); ax = mistura(ax, -0.75, P.rende); bz = mistura(bz, 0.36, P.rende); }
+      /* o frentista (js/frentista.js): `bico`, o braço direito à frente e para baixo, com o bico no tanque; `rodo`, ele no alto, indo e
+         vindo no para-brisa. O esquerdo acompanha: na cintura com o bico, apoiado no carro com o rodo */
+      if (P.bico > 0) { bx = mistura(bx, l < 0 ? -1.05 : -0.3, P.bico); ax = mistura(ax, l < 0 ? -0.45 : -0.9, P.bico); bz = mistura(bz, l < 0 ? 0.12 : 0.3, P.bico); }
+      if (P.rodo > 0) { const vai = Math.sin(c.t * 4.2); bx = mistura(bx, l < 0 ? -1.85 + 0.15 * vai : -1.2, P.rodo); ax = mistura(ax, l < 0 ? -0.55 : -0.3, P.rodo); bz = mistura(bz, l < 0 ? 0.1 + 0.4 * vai : 0.15, P.rodo); }
       if (mi > 0) { bx = mistura(bx, (l < 0 ? -1.52 : -1.38) - P.alto, mi); ax = mistura(ax, l < 0 ? -0.06 : -0.5, mi); bz = mistura(bz, l < 0 ? -0.1 : -0.42, mi); }
       junta(ossos[b], ossos[O.torso], l * md.ombroX, md.ombroY, 0, bx, 0, l * bz);
       junta(ossos[b + 1], ossos[b], 0, -md.braco, 0, ax, 0, -l * 0.55 * m);

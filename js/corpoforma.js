@@ -24,8 +24,10 @@ export const O = Object.freeze(Object.fromEntries(OSSOS.map((k, i) => [k, i])));
 export const CLASSE = Object.freeze({ SOLDADO: 1, EXECUTIVO: 2, COLETE: 4, FOGO: 8, MOCHILA: 16, CHEFE: 32, BLINDAGEM: 64 });
 /* o que o CIVIL veste (js/civis.js). Bits próprios, mas nunca 2, 8, 32 nem 64: com eles o trecho do
    índice (EXECUTIVO, CHEFE) e o clarão do tiro (FOGO) leriam a roupa como a do soldado. ARMADO é o
-   revólver do motorista que desce para brigar (js/confronto.js): só ele o tem, e a pose mira com ele */
-export const CIVIL = Object.freeze({ CALCA: 1, BERMUDA: 4, SAIA: 16, BONE: 128, LONGO: 256, MOCHILA: 512, AVENTAL: 1024, OBRA: 2048, BENGALA: 4096, CURTO: 8192, ARMADO: 16384 });
+   revólver do motorista que desce para brigar (js/confronto.js): só ele o tem, e a pose mira com ele.
+   UNIFORME é a faixa refletiva do frentista (js/frentista.js); BICO e RODO, o que ele tem na mão quando serve. Os dois
+   moram no osso da arma, que js/corpos.js `moldar` não reparte em bolas: só ali cabe bit acima de 32768 (a chave é osso * 2^16 + classe) */
+export const CIVIL = Object.freeze({ CALCA: 1, BERMUDA: 4, SAIA: 16, BONE: 128, LONGO: 256, MOCHILA: 512, AVENTAL: 1024, OBRA: 2048, BENGALA: 4096, CURTO: 8192, ARMADO: 16384, UNIFORME: 32768, BICO: 65536, RODO: 131072 });
 
 /* medidas do rig por espécie, em metros antes da escala do grupo.
    quadril = coxa + canela + tornozelo; ombro e pescoço contam do quadril.
@@ -368,6 +370,18 @@ function civil({ tubo, bloco }) {
   tubo('torso', faixa, [[0.25, 0.212, 0.159], [0.3, 0.216, 0.161]], { lados: 13, quina: 2.25, aberto: true, classe: K.OBRA });
   tubo('cabeca', amarelo, [[0.24, 0.128, 0.14, 0, -0.004, 0.8], [0.3, 0.12, 0.132, 0, -0.008], [0.36, 0.078, 0.09, 0, -0.012], [0.38, 0, 0, 0, -0.012]], { lados: 11, classe: K.OBRA });
   bloco('cabeca', amarelo, 0.3, 0.014, 0.3, { y: 0.24, z: 0.02, chanfro: 0.006, topo: [1, 1], classe: K.OBRA });
+  /* o uniforme do frentista: a faixa refletiva no peito e nas canelas, por cima da camisa (a cor dela é a `tinta`) e do jeans */
+  const refletiva = { cor: 0xe8ecd8, rug: 0.35, brilho: 0xe8ecd8, forca: 0.3 };   // a fita devolve a luz: de noite ela ainda se lê
+  tubo('torso', refletiva, [[0.22, 0.197, 0.15], [0.29, 0.205, 0.154]], { lados: 13, quina: 2.25, aberto: true, classe: K.UNIFORME });
+  for (const [l] of LADOS) tubo('canela' + l, refletiva, [[-0.33, 0.071, 0.081], [-0.27, 0.073, 0.083]], { lados: 9, aberto: true, classe: K.UNIFORME });
+  /* o bico da bomba na mão dele (a mangueira fica no desenho da bomba): o cabo na mão, a cabeça e a ponta cromada seguindo o braço (-Y) */
+  const verde = { cor: 0x3f8a4a, rug: 0.5 }, cromo = { cor: 0xc9ccd0, rug: 0.3, metal: 0.7 }, borracha = { cor: 0x141516, rug: 0.9 };
+  bloco('arma', verde, 0.036, 0.11, 0.05, { y: -0.3, chanfro: 0.012, classe: K.BICO });
+  bloco('arma', verde, 0.046, 0.1, 0.07, { y: -0.39, z: 0.015, chanfro: 0.014, classe: K.BICO });
+  tubo('arma', cromo, [[0, 0.012, 0.012], [0.15, 0.009, 0.009]], { y: -0.43, z: 0.03, rx: Math.PI, lados: 6, classe: K.BICO });
+  /* o rodo do para-brisa: o cabo segue o braço e a borracha atravessa a ponta */
+  bloco('arma', cromo, 0.022, 0.5, 0.022, { y: -0.55, chanfro: 0.006, classe: K.RODO });
+  bloco('arma', borracha, 0.32, 0.05, 0.035, { y: -0.81, chanfro: 0.008, classe: K.RODO });
   /* a bengala mora no osso da arma, que o civil não usa: a pose a põe na mão, em pé, do comprimento até o chão */
   bloco('arma', madeira, 0.026, 1, 0.026, { y: -0.5, chanfro: 0.008, classe: K.BENGALA });
   bloco('arma', madeira, 0.028, 0.028, 0.11, { y: -0.01, z: 0.035, chanfro: 0.008, classe: K.BENGALA });
