@@ -342,7 +342,8 @@ describe('O motorista que reage, no jogo', { skip: !CHROME && 'Chrome não encon
         if (forte) { const q = new T.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), Math.PI)); pousar(b.position.x + w.x * 6.5, b.position.z + w.z * 6.5, q, -w.x * 8, -w.z * 8); }
         else pousar(b.position.x - w.x * 3.95, b.position.z - w.z * 3.95, b.quaternion, w.x * (V + 2), w.z * (V + 2));
         let motivo = null, dvMax = 0, perto = 1e9; const w0 = new T.Vector3().copy(b.velocity);
-        for (let i = 0; i < 60 * 8 && D.Tr.rodando.includes(c); i++) {
+        /* 16 s: batido andando, ele encosta antes de descer (js/transito.js: ENCOSTA_S dos dois lados e as duas rés de RE_BATIDA_S, até 12,6 s, e a freada) */
+        for (let i = 0; i < 60 * 16 && D.Tr.rodando.includes(c); i++) {
           QA.tick(1); if (c.parar && !motivo) motivo = c.parar;
           if (i < 90) { dvMax = Math.max(dvMax, Math.hypot(b.velocity.x - w0.x, b.velocity.z - w0.z)); perto = Math.min(perto, Math.hypot(mb.position.x - b.position.x, mb.position.z - b.position.z)); }
           w0.copy(b.velocity);

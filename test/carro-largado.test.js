@@ -119,6 +119,55 @@ describe('O carro que o motorista larga na pista', { skip: !CHROME && 'Chrome n�
     assert.ok(!r.alertaNaCasa, 'na vaga com o pisca-alerta');
   });
 
+  /* A BATIDA DE VERDADE: o carro do jogador, pela física, de frente (a 8 e a 14 m/s, e fica ali, bico com bico) e de lado (a 12 m/s,
+     no meio dele). Medido em 215ceaa com 18 batidas assim (sonda com a mesma conta, nos dois sentidos da pista): 15 paravam na faixa
+     ou mais de 10° tortos, a 0,6–1,6 s da batida. A de frente que o parava contava "não andava" (a velocidade de DEPOIS da batida);
+     a parada da batida o fazia descer antes de sair do lugar; o carro do jogador colado na frente não o deixava encostar; e a de lado
+     o jogava para a outra mão, de onde ele cruzava a pista de volta. Depois, 2 de 18: as duas de lado, com o carro do jogador
+     prensado na lateral dele. A 14 m/s de frente o carro do jogador fica colado no bico dele: sem a ré, 2 de 3 desciam na faixa
+     (contra 0 de 11 com ela). Aqui a de frente tem de encostar sempre, e a de lado, uma das duas (o trânsito é sorteado).
+     ÂNCORA: a pose do corpo na física quando o motorista desce */
+  it('batido com força pelo carro do jogador, de frente e de lado: encosta alinhado antes de descer', async () => {
+    const r = await h.play(async () => {
+      const { G, MP, E, Tr } = D, QA = window.QA, T = MP.THREE, Car = G.Car, out = [];
+      for (const [cen, S, lad] of [['frente14', 2580, 9], ['frente', 900, -9], ['lado', 3300, 9], ['frente14', 1500, -9], ['frente14', 600, 9], ['lado', 2000, -9]]) {
+        G.restartMatch(); for (const e of G.Enemies.list) if (e !== G.Confronto.e) { e.alive = false; e.deadT = 99; e.respawnT = Infinity; if (e.group) e.group.visible = false; }
+        MP.player.invulnUntil = 1e12; QA.tick(2);
+        const meu = Car.vehicles.find(v => !v.destruido && v.cfg.name === 'ESPORTIVO GT' && !Tr.rodando.some(q => q.v === v));
+        const pb = meu.chassisBody.position; QA.reset(pb.x + 2.5, pb.z); G.tryToggleCar(); QA.tick(2);
+        if (!G.state.driving) { out.push({ cen, naoEntrou: 1 }); continue; }
+        const mb = Car.atual.chassisBody, pousar = (x, z, q, vx, vz) => {
+          mb.position.set(x, MP.groundAt(x, z, 999) + 0.7, z); mb.quaternion.set(q.x, q.y, q.z, q.w); mb.velocity.set(vx, 0, vz); mb.angularVelocity.set(0, 0, 0);
+          for (const n of ['previousPosition', 'interpolatedPosition']) mb[n].copy(mb.position);
+          for (const n of ['previousQuaternion', 'interpolatedQuaternion']) mb[n].copy(mb.quaternion);
+        };
+        const a = E.pontoEm(S); pousar(a.x - a.tz * lad, a.z + a.tx * lad, mb.quaternion, 0, 0); QA.tick(30);
+        const trucks = [...Tr.casas.keys(), ...Car.vehicles].filter(v => v.cfg.engine === 'truck' && v !== Car.atual); for (const v of trucks) v.modelStatus = 'hold';
+        while (Tr.rodando.length) { Tr.ligado = false; Tr.ligado = true; }
+        let c = null; for (let i = 0; i < 2700 && !c; i++) { QA.tick(1); c = Tr.rodando[0]; }
+        for (const v of trucks) v.modelStatus = 'ready';
+        if (!c) { out.push({ cen, semCarro: 1 }); G.tryToggleCar(); QA.tick(2); continue; }
+        c.perfil = 'medroso'; for (let i = 0; i < 150; i++) QA.tick(1);
+        const b = c.v.chassisBody, w = new T.Vector3(1, 0, 0).applyQuaternion(b.quaternion).setY(0).normalize(), V = D.vel(c), antes = D.naPista(c);
+        const giro = ang => new T.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), ang));
+        if (cen === 'frente') pousar(b.position.x + w.x * 6.5, b.position.z + w.z * 6.5, giro(Math.PI), -w.x * 8, -w.z * 8);
+        else if (cen === 'frente14') pousar(b.position.x + w.x * 8, b.position.z + w.z * 8, giro(Math.PI), -w.x * 14, -w.z * 14);
+        else { const n = new T.Vector3(-w.z, 0, w.x), x = b.position.x + w.x * V * 0.45, z = b.position.z + w.z * V * 0.45; pousar(x + n.x * 5.5, z + n.z * 5.5, giro(-Math.PI / 2), -n.x * 12, -n.z * 12); }
+        let i = 0; for (; i < 60 * 16 && Tr.rodando.includes(c); i++) QA.tick(1);
+        out.push({ cen, S, V: +V.toFixed(1), antes, motivo: c.parar, desceuEm: Tr.rodando.includes(c) ? null : +(i / 60).toFixed(2), fim: D.naPista(c) });
+        G.tryToggleCar(); QA.tick(2);
+      }
+      return out;
+    });
+    for (const o of r) console.log('      ' + JSON.stringify(o));
+    assert.ok(r.every(o => o.motivo === 'batida' && o.antes.vel > 6), `cenário: nem toda batida foi forte com o carro andando (${JSON.stringify(r)})`);
+    assert.ok(r.every(o => o.desceuEm !== null), 'bateu e o motorista não desceu em 16 s');
+    /* encostado e alinhado (o meio do carro a mais de 3,6 m do eixo, de qualquer lado) ou jogado para fora da pista */
+    const bem = o => (Math.abs(o.fim.lado) > 3.6 && o.fim.torto < 10) || Math.abs(o.fim.lado) > 5, mal = r.filter(o => !bem(o)).map(o => [o.cen, o.S, o.fim]);
+    assert.ok(r.filter(o => o.cen !== 'lado').every(bem), `de frente, parou na faixa ou torto: ${JSON.stringify(mal)}`);
+    assert.ok(r.filter(o => o.cen === 'lado').some(bem), `de lado, nenhuma encostou: ${JSON.stringify(mal)}`);
+  });
+
   it('o caminhão encostado passa rente ao guard-rail sem bater nele nem parar', async () => {
     const r = await h.play(async () => {
       const { G, MP, E, Tr } = D, QA = window.QA, { projetar } = await import('/js/transito.js'), { moveisDaPista } = await import('/js/paradas.js');
