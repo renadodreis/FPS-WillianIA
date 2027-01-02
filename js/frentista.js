@@ -47,6 +47,7 @@ export const FRENTISTA = Object.freeze({
   ENCOSTA_M: 0.02,                     // o bico entra isto na lataria: o passo dele para até 6 cm antes (js/civis.js `chega`)
   APONTA_M: 12, APONTA_S: 0.5, APONTA_RAIO: 0.6,
   REPLANEJA_S: 0.5, DESISTE_S: 6,
+  REFAZ: 2,                            // chegou ao lado e o último passo não chega (o carro se mexeu): quantas vezes o lugar é refeito
 });
 const F = FRENTISTA, GIRO = { S: [1, 0], L: [0, 1], N: [-1, 0], O: [0, -1] };
 
@@ -204,7 +205,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     for (const q of pilares) if (Math.hypot(x - q.x, z - q.z) < F.PILAR_M) return false;   // nem no pilar da cobertura
     return true;
   };
-  let prazo = 3, fase = 'casa', alvo = null, bomba = null, doJogador = false, ate = 0, relogio = 0, espera = 0, replaneja = 0, aponta = 0, limpou = null, tanque = '';
+  let prazo = 3, refeitos = 0, fase = 'casa', alvo = null, bomba = null, doJogador = false, ate = 0, relogio = 0, espera = 0, replaneja = 0, aponta = 0, limpou = null, tanque = '';
 
   /* as caixas dos carros perto do posto; `guia`: tem motorista (o do jogador, ou um do trânsito) */
   function medir() {
@@ -307,7 +308,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     medir();
     const B = caixaDo(v);
     if (!B || !lugarAoLado(B, b, !jogador, _alvo) || !tracar(c, _alvo, F.CORRE_MS, rumoPara(_alvo.x, _alvo.z, B), 'bico')) return false;
-    alvo = v; bomba = b; doJogador = jogador; fase = 'vai'; espera = 0; limpou = null; tanque = '';
+    alvo = v; bomba = b; doJogador = jogador; fase = 'vai'; espera = 0; limpou = null; tanque = ''; refeitos = 0;
     return true;
   }
   /* para casa, pelo anel; sem caminho, espera onde está */
@@ -426,8 +427,11 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     if (chegou() && fase === 'volta') { c.rumo = null; fase = 'casa'; return; }
     if (chegou() && fase === 'vai') {   // ao lado do carro: o último passo, até o bico tocar a lataria
       medir(); const B = caixaDo(alvo);
-      if (B && passoAteOCarro(B, _alvo)) { noToque = true; umPasso(c, true, _toque.olha, 'bico'); prazo = 2 + 2 * _toque.passo / F.VOLTA_MS; }   // pela quina, o passo tem 3 m
-      fase = 'encosta'; espera = 0; return;
+      if (B && passoAteOCarro(B, _alvo)) { noToque = true; umPasso(c, true, _toque.olha, 'bico'); prazo = 2 + 2 * _toque.passo / F.VOLTA_MS; fase = 'encosta'; espera = 0; refeitos = 0; return; }   // pela quina, o passo tem 3 m
+      /* o carro assentou (2 cm bastam) e daqui o passo não chega mais à lataria: servir daqui era o bico no ar. O lugar de novo,
+         com a caixa de agora; sem ele, não serve (o posto é o de sempre) */
+      if (B && ++refeitos <= F.REFAZ && lugarAoLado(B, bomba, !doJogador, _alvo) && tracar(c, _alvo, F.CORRE_MS, rumoPara(_alvo.x, _alvo.z, B), 'bico')) return;
+      refeitos = 0; casa(c); return;
     }
     if (fase === 'encosta') { espera += dt; if (espera > prazo) rumo.i = rumo.n; if (chegou()) { fase = 'bico'; espera = 0; ate = relogio + F.COMPLETA_S; } return; }
     if (fase === 'bico') return;
@@ -449,6 +453,6 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     if (B && lugarAoLado(B, bomba, !doJogador, _alvo) && tracar(c, _alvo, rumo.vel, rumoPara(_alvo.x, _alvo.z, B), rumo.gesto)) return;
     casa(c);
   }
-  function recomecar() { fase = 'casa'; alvo = null; bomba = null; doJogador = false; limpou = null; tanque = ''; aponta = 0; espera = 0; noToque = false; const c = quem(); if (c) c.rumo = null; }
+  function recomecar() { refeitos = 0; fase = 'casa'; alvo = null; bomba = null; doJogador = false; limpou = null; tanque = ''; aponta = 0; espera = 0; noToque = false; const c = quem(); if (c) c.rumo = null; }
   return { update, recomecar, chamar, encheu, quem, anel: A, get fase() { return fase; }, get alvo() { return alvo; }, get aponta() { return aponta; } };
 }

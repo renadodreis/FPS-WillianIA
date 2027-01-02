@@ -22,7 +22,7 @@
    REINJEÇÕES (feitas à mão, com número, no relatório da entrega): sem o
    corredor à frente do carro no `lugarAoLado`; sem o dobro do motor no
    `Posto.encheu`; `apontada` sem o `armado()`; `toqueDe` fora do `lugarAoLado` (o bico
-   no ar colado ao meio-fio); a caixa do `cfg.half` no lugar do perfil desenhado
+   no ar colado ao meio-fio); servir da chegada sem o último passo (o carro que assentou depois do plano); a caixa do `cfg.half` no lugar do perfil desenhado
    (`perfilDe`); a pose do bico de antes (ponta a 0,88 m); sem `gente` na saída do carro; sem o
    `jogadorNoTrecho` e sem a caixa do jogador no `medir`.
    ================================================================ */
@@ -100,9 +100,12 @@ const PREPARA = () => {
     /* só até o bico: o carro parado em (lx, lz), e o que sai quando ele segura o bico (ou a fase em que parou, em 16 s) */
     async ateOBico(nome, lx, lz) {
       const { v } = FR.parar(nome, lx, lz), f = G.Frentista, c = FR.c(); Q.tick(1); const casco = lataria(v);
-      const o = { nome, lx, lz, fases: [], bico: null, lataria: 99, ilha: 0 };
+      const o = { nome, lx, lz, fases: [], bico: null, lataria: 99, ilha: 0, lugares: 0 };
+      let lugar = '';
       for (let k = 0, n = 0; k < 60 * 16 && n < 20; k++) {
         Q.tick(1); if (o.fases[o.fases.length - 1] !== f.fase) o.fases.push(f.fase);
+        /* quantos lugares ao lado do carro ele escolheu a caminho (o fim do caminho dele na fase 'vai') */
+        const R = c.rumo; if (f.fase === 'vai' && R && R.n) { const q = R.via[R.n - 1], s = `${q.x.toFixed(2)},${q.z.toFixed(2)}`; if (s !== lugar) { lugar = s; o.lugares++; } }
         v.group.updateWorldMatrix(true, false); inv.copy(v.group.matrixWorld).invert(); const e = v.group.matrixWorld.getMaxScaleOnAxis(), p = c.group.position;
         for (const q of c.corpo.esferas()) o.lataria = Math.min(o.lataria, +casco.esfera(pt.copy(q.c).applyMatrix4(inv), q.r, e).toFixed(3));
         if ([-10.5, -3.5].some(ix => Math.abs(p.x - L.x - ix) < 0.7) && p.z - L.z > 2.4 && p.z - L.z < 8.6) o.ilha++;
@@ -208,6 +211,22 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
       assert.ok(o.lataria >= 0, `${onde}: o corpo entrou ${-o.lataria} m na lataria desenhada`);
       assert.equal(o.ilha, 0, `${onde}: ${o.ilha} quadros com os pés na laje da ilha`);
     }
+  });
+
+  /* O CARRO QUE ASSENTA DEPOIS DO PLANO. O caminhão encostado na bomba da ilha leste, por dentro: ele planeja com o carro ainda
+     descendo, e na chegada (2,3 cm mais baixo) o último passo dali cai em cima da ilha e não vale. Servia assim mesmo, da ponta
+     do anel, atrás do caminhão: a ponta do bico a 1,13–1,16 m da lataria. Agora ele refaz o lugar com a caixa de agora */
+  it('o carro que ainda assentava quando ele planejou: ele refaz o lugar, e a ponta do bico chega à lataria', async () => {
+    const r = [];
+    for (const lx of [-4.9, -4.92, -4.95]) r.push(await h.play(async (n, x, z) => { await FR.limpar(); return FR.ateOBico(n, x, z); }, 'CAMINHÃO MILITAR', lx, 5.6));
+    console.log('      ' + JSON.stringify(r));
+    for (const o of r) {
+      const onde = `${o.nome} em ${o.lx}`;
+      assert.ok(o.bico !== null && o.bico < 0.06, `${onde}: a ponta do bico ficou a ${o.bico} m da lataria (${o.fases})`);
+      assert.ok(o.lataria >= 0, `${onde}: o corpo entrou ${-o.lataria} m na lataria desenhada`);
+      assert.equal(o.ilha, 0, `${onde}: ${o.ilha} quadros com os pés na laje da ilha`);
+    }
+    assert.ok(r.some(o => o.lugares > 1), `ninguém refez o lugar: o cenário não pega o carro que assentou (${JSON.stringify(r)})`);
   });
 
   /* o buggy colado do lado de dentro das ilhas: o bico é do lado da porta, e quem descia por ela caía 0,63 m dele (um corpo

@@ -622,7 +622,9 @@ escrita pelo validador — quem constrói não edita).
   inclusive colado ao meio-fio, e a ponta do bico chega à lataria (o último passo sai do anel, `noToque`, e volta por ele). A lataria
   é a SUPERFÍCIE (triângulos, `test/helpers/lataria-pagina.js`), nunca a caixa das malhas nem o `cfg.half`: rodas e lona passam até
   0,6 m do corpo, e "a menos de 6 cm da caixa" era o bico 14–30 cm no ar. O último passo mira o perfil do modelo na altura da ponta
-  (`perfilDe`, das caixas de bala); colado ao meio-fio ele serve por trás ou dá a volta pela quina (`toqueDe`). Quem desce do
+  (`perfilDe`, das caixas de bala); colado ao meio-fio ele serve por trás ou dá a volta pela quina (`toqueDe`). O passo se
+  refaz NA CHEGADA com a caixa de agora, e sem ele não se serve: 2 cm de carro assentando punham o passo na ilha, e ele servia do anel,
+  com o bico 1,1 m no ar (refaz o lugar, `REFAZ`, ou volta). Quem desce do
   carro não desce em cima de gente (`gente`, js/saida-veiculo.js, só no solo), e o jogador a pé fecha o trecho dele como um
   carro (`jogadorNoTrecho`): descendo por trás, no caminho de volta dele, ele atravessava o jogador. Carro
   que vem para cima dele é da regra de todo civil: outra, por distância, o fazia fugir de quem ia embora. O trânsito que ele
