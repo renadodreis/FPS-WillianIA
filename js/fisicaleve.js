@@ -143,26 +143,28 @@ export function* aquecerMundo(world, parar = () => false) {
    ligação da roda até o fim da suspensão em repouso, com o chassi fora da conta) num resultado à parte: a roda
    não fica sabendo de nada, nenhum corpo se mexe e a ordem do broadphase é a que o passo faria (a ordenação é
    estável). A primeira vez deixa o código compilado; as seguintes, de tempos em tempos no menu, só conferem a
-   ordem da lista (corpo que chegou depois) e mantêm o código em uso. Um carro por passo do gerador. */
+   ordem da lista (corpo que chegou depois) e mantêm o código em uso. A ordem primeiro, sozinha, e depois um raio por passo do
+   gerador: um carro inteiro com a ordenação era uma tarefa de 34 a 72 ms (processador 4× mais lento). */
 export function* ensaiarRodas(world, veiculos, parar = () => false) {
   const de = new CANNON.Vec3(), dir = new CANNON.Vec3(), ate = new CANNON.Vec3(), res = new CANNON.RaycastResult();
+  world.broadphase.aabbQuery(world, new CANNON.AABB(), []);
+  yield;
   for (const rv of veiculos()) {
-    if (parar()) return;
     const b = rv && rv.chassisBody;
-    if (!b || b.world !== world) continue;
-    const resp = b.collisionResponse;
-    b.collisionResponse = false;
-    try {
-      for (const w of rv.wheelInfos) {
-        b.pointToWorldFrame(w.chassisConnectionPointLocal, de);
-        b.vectorToWorldFrame(w.directionLocal, dir);
-        dir.scale(w.suspensionRestLength + w.radius, dir);
-        de.vadd(dir, ate);
-        res.reset();
-        world.rayTest(de, ate, res);
-      }
-    } finally { b.collisionResponse = resp; }
-    yield;
+    if (!b) continue;
+    for (const w of rv.wheelInfos) {
+      if (parar()) return;
+      if (b.world !== world) break;
+      b.pointToWorldFrame(w.chassisConnectionPointLocal, de);
+      b.vectorToWorldFrame(w.directionLocal, dir);
+      dir.scale(w.suspensionRestLength + w.radius, dir);
+      de.vadd(dir, ate);
+      res.reset();
+      const resp = b.collisionResponse;
+      b.collisionResponse = false;
+      try { world.rayTest(de, ate, res); } finally { b.collisionResponse = resp; }
+      yield;
+    }
   }
 }
 

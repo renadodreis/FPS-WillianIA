@@ -94,7 +94,7 @@ describe('o primeiro quadro do solo', { skip: !CHROME && 'Chrome não encontrado
       W.rayTest = function (...a) { n++; return rt.apply(this, a); };
       const iv = setInterval(() => { if (n >= 40 && !window.__game.state.started) { clearInterval(iv); W.rayTest = rt; setTimeout(ok, 2500); } }, 100); }));
     const r = await play(async () => {
-      const { ensaiarRodas, ensaiarPasso } = await import('/js/fisicaleve.js');
+      const fl = await import('/js/fisicaleve.js'), { ensaiarRodas, ensaiarPasso } = fl;
       const CANNON = await import('cannon-es');
       const G = window.__game, W = window.__MP.world, B = W.broadphase, L = B.axisList, k = ['x', 'y', 'z'][B.axisIndex];
       const v3 = v => [v.x, v.y, v.z], q4 = q => [q.x, q.y, q.z, q.w];
@@ -103,29 +103,49 @@ describe('o primeiro quadro do solo', { skip: !CHROME && 'Chrome não encontrado
         ...v3(b.previousPosition), ...v3(b.interpolatedPosition), ...q4(b.interpolatedQuaternion), ...v3(b.aabb.lowerBound), ...v3(b.aabb.upperBound)];
       const roda = w => { const o = []; for (const [n, x] of Object.entries(w)) { if (typeof x === 'number' || typeof x === 'boolean') o.push(n, x); else if (x && typeof x.x === 'number') o.push(n, ...v3(x)); }
         const rr = w.raycastResult; o.push('rr', rr.hasHit, rr.distance, rr.hitFaceIndex, rr.suspensionLength, rr.directionWorld ? v3(rr.directionWorld) : 0, ...v3(rr.hitPointWorld), ...v3(rr.hitNormalWorld), rr.body && rr.body.id); return o; };
-      const foto = () => JSON.stringify({ corpos: W.bodies.map(corpo), lista: L.map(b => b.id), rodas: G.Car.vehicles.map(v => v.vehicle.wheelInfos.map(roda)),
-        mundo: [W.stepnumber, W.time, W.accumulator, W.contacts.length, B.dirty, W.bodies.length],
+      const foto = (w = W, carros = G.Car.vehicles.map(v => v.vehicle)) => JSON.stringify({ corpos: w.bodies.map(corpo), lista: w.broadphase.axisList.map(b => b.id), rodas: carros.map(v => v.wheelInfos.map(roda)),
+        mundo: [w.stepnumber, w.time, w.accumulator, w.contacts.length, w.broadphase.dirty, w.bodies.length],
         contadores: [CANNON.Body, CANNON.Shape, CANNON.Material, CANNON.ContactMaterial, CANNON.Equation, CANNON.Constraint].map(C => C.idCounter) });
       const antes = foto(), ordemAntes = L.slice();
       let sorteios = 0; const mr = Math.random; Math.random = function () { sorteios++; return mr.call(this); };
-      let carros = 0, raios = 0; const rt = W.rayTest; W.rayTest = function (...a) { raios++; return rt.apply(this, a); };
+      let raios = 0; const rt = W.rayTest; W.rayTest = function (...a) { raios++; return rt.apply(this, a); };
       let passos = 0, mini = null;
       try {
-        for (const _ of ensaiarRodas(W, () => G.Car.vehicles.map(v => v.vehicle))) carros++;
+        for (const _ of ensaiarRodas(W, () => G.Car.vehicles.map(v => v.vehicle))) ;
         /* o passo ensaiado num mundo à parte, montado como o do jogo; os contadores de número do cannon-es voltam */
         for (const _ of ensaiarPasso(w => { mini = w; w.allowSleep = true; return null; })) passos++;
       } finally { Math.random = mr; W.rayTest = rt; }
       const depois = foto();
+      /* NUM MUNDO NOVO, que o ensaio nunca viu: no do jogo o ensaio automático já passou, e o que ele ligasse e não desligasse já estaria
+         na foto de antes (com o `collisionResponse` sem volta, este caso ficava verde e os carros parados, sem colisão) */
+      const novo = (() => {
+        const { aliviarMundo, aquecerMundo, ordenarSoSeMudou } = fl, w = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.82, 0) }), carros = [];
+        w.broadphase = ordenarSoSeMudou(new CANNON.SAPBroadphase(w)); aliviarMundo(w); w.allowSleep = true;
+        const chao = new CANNON.Body({ mass: 0 }); chao.addShape(new CANNON.Box(new CANNON.Vec3(40, 1, 40))); chao.position.set(0, -1, 0); w.addBody(chao);
+        for (let i = 0; i < 3; i++) {
+          const b = new CANNON.Body({ mass: 1200, position: new CANNON.Vec3(8 * i - 8, 0.7, 0) }); b.addShape(new CANNON.Box(new CANNON.Vec3(2, 0.5, 0.9)));
+          const c = new CANNON.RaycastVehicle({ chassisBody: b, indexRightAxis: 2, indexForwardAxis: 0, indexUpAxis: 1 });
+          for (const [x, z] of [[1.4, 0.8], [1.4, -0.8], [-1.4, 0.8], [-1.4, -0.8]]) c.addWheel({ radius: 0.35, directionLocal: new CANNON.Vec3(0, -1, 0), suspensionRestLength: 0.5, axleLocal: new CANNON.Vec3(0, 0, 1), chassisConnectionPointLocal: new CANNON.Vec3(x, 0, z) });
+          w.addBody(b); c.addToWorld(w); carros.push(c);
+        }
+        for (const _ of aquecerMundo(w)) ;
+        const a = JSON.parse(foto(w, carros)); let n = 0, achou = 0; const rtN = w.rayTest; w.rayTest = function (de, ate, res) { n++; rtN.call(this, de, ate, res); if (res.hasHit && res.body === chao) achou++; };
+        for (const _ of ensaiarRodas(w, () => carros)) ;
+        for (const _ of ensaiarPasso(x => { x.allowSleep = true; return null; })) ;
+        const d = JSON.parse(foto(w, carros));
+        return { n, achou, difs: Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(d[k])) };
+      })();
       /* a ordem que o passo faria: a mesma lista, ordenada de forma estável pela caixa no eixo do broadphase */
       const esperada = ordemAntes.slice().sort((a, b) => a.aabb.lowerBound[k] - b.aabb.lowerBound[k]).map(b => b.id);
       const difs = []; const A = JSON.parse(antes), D = JSON.parse(depois);
       for (const chave of ['corpos', 'rodas', 'mundo', 'contadores']) if (JSON.stringify(A[chave]) !== JSON.stringify(D[chave])) difs.push(chave);
-      return { carros, raios, sorteios, difs, ordemCerta: JSON.stringify(D.lista) === JSON.stringify(esperada), ordenada: L.every((b, i) => !i || L[i - 1].aabb.lowerBound[k] <= b.aabb.lowerBound[k]),
+      return { novo, raios, sorteios, difs, ordemCerta: JSON.stringify(D.lista) === JSON.stringify(esperada), ordenada: L.every((b, i) => !i || L[i - 1].aabb.lowerBound[k] <= b.aabb.lowerBound[k]),
         veiculos: G.Car.vehicles.length, corposN: W.bodies.length, passos, passosMini: mini ? mini.stepnumber : 0, contatosMini: mini ? mini.contacts.length : 0 };
     });
     t.diagnostic(JSON.stringify(r));
-    assert.ok(r.carros === r.veiculos && r.veiculos > 5, `cenário: o ensaio passou por ${r.carros} de ${r.veiculos} carros`);
+    assert.ok(r.veiculos > 5, `cenário: ${r.veiculos} carros`);
     assert.equal(r.raios, r.veiculos * 4, 'cenário: um raio por roda');
+    assert.deepEqual(r.novo, { n: 12, achou: 12, difs: [] }, 'num mundo que nunca foi ensaiado, o ensaio mudou alguma coisa');
     assert.ok(r.passosMini >= 10 && r.contatosMini > 0, `cenário: o mundo à parte andou ${r.passosMini} passos com ${r.contatosMini} contatos`);
     assert.deepEqual(r.difs, [], `o ensaio mudou: ${r.difs.join(', ')}`);
     assert.equal(r.sorteios, 0, `o ensaio sorteou ${r.sorteios} vezes`);
