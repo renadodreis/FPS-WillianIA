@@ -481,15 +481,15 @@ describe('prewarm — nada fica para o ataque', () => {
 
   /* O MODELO QUE CHEGA COM O JOGO ANDANDO. O quadro é o nosso: cada `quadro()` é um requestAnimationFrame */
   describe('estreia: um programa por quadro', () => {
-    let fila, antes;
+    let fila, antes, solto;
     const quadro = async () => { const q = fila; fila = []; for (const f of q) f(); await new Promise(r => setImmediate(r)); };
-    beforeEach(() => { fila = []; antes = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = f => fila.push(f); });
-    afterEach(() => { if (antes) globalThis.requestAnimationFrame = antes; else delete globalThis.requestAnimationFrame; });
+    beforeEach(() => { solto = false; fila = []; antes = globalThis.requestAnimationFrame; globalThis.requestAnimationFrame = f => fila.push(f); });
+    afterEach(() => { solto = true; if (antes) globalThis.requestAnimationFrame = antes; else delete globalThis.requestAnimationFrame; });
     const carro = (...ms) => { const g = new T.Group(); for (const m of ms) g.add(caixa(m)); return g; };
     const ate = async (p, n = 60) => { let foi = false, i = 0; p.then(() => { foi = true; }); while (!foi && i < n) { await quadro(); i++; } return foi ? i : Infinity; };
 
     it('o segundo carro do mesmo modelo espera o programa que o primeiro ainda liga', async () => {
-      let pronto = false; const k = montar({ pronto: () => pronto }), m = new T.MeshStandardMaterial(), entrou = [];
+      let pronto = false; const k = montar({ pronto: () => pronto || solto }), m = new T.MeshStandardMaterial(), entrou = [];
       k.pw.estrear(carro(m)).then(() => entrou.push(1)); k.pw.estrear(carro(m)).then(() => entrou.push(2));
       for (let i = 0; i < 10; i++) await quadro();
       assert.equal(k.programs.length, 1, 'cenário: o material é um só');
@@ -511,7 +511,7 @@ describe('prewarm — nada fica para o ataque', () => {
     it('enquanto o driver liga o de um modelo, o quadro serve ao seguinte', async () => {
       const k = montar(), lento = new T.MeshStandardMaterial(), b = carro(new T.MeshStandardMaterial());
       const a = k.pw.estrear(carro(lento)), segundo = k.pw.estrear(b);
-      await quadro(); k.programs[0].isReady = () => false;
+      await quadro(); k.programs[0].isReady = () => solto;   // solto: o caso que falha no meio não prende o arquivo
       assert.ok(await ate(segundo) < 10, 'o segundo modelo ficou parado atrás do que o driver ainda liga');
       k.programs[0].isReady = () => true;
       assert.ok(await ate(a) < 10);
