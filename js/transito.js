@@ -60,6 +60,9 @@ export const TRANSITO = Object.freeze({
   /* e quem encosta vai a ENCOSTA_MS mirando PERTO_ENCOSTA m adiante (quem anda, 7): a 2,5 m/s, mirando longe, ele chegava ao
      acostamento devagar demais (o que falta caía pela metade a cada 2,5 s) e o prazo acabava a 0,6–1 m dele, em 4 de 5 batidas de lado */
   ENCOSTA_MS: 4, PERTO_ENCOSTA: 3.5,
+  /* já a PASSOU_M para fora da linha de encostar, para ali, torto mesmo: a batida que o deixa atravessado o fazia procurar o
+     alinhamento acelerando para fora da pista, até 25 m do eixo (8 de 27 batidas de lado e de quina) */
+  PASSOU_M: 1,
   /* o carro que o motorista largou volta para a vaga depois de LARGADO_S, pela regra do guincho (js/guincho.js: longe do
      jogador, fora da vista, a vaga livre). Antes ficava onde parou para sempre. E volta INTEIRO, como o destruído do
      guincho (`consertar`): com o estrago, a vaga não o soltava mais (`livre` pede vida cheia) e era um carro a menos */
@@ -224,7 +227,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
   }
   /* o carro `v` ali, já andando com motorista */
   function colocar(v, { s, dir, a, x, z, y }, vel) {
-    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, parar: null, pararEm: 0, pararV: 0, perfil: '', vx0: NaN, vz0: 0, aponta: 0, fecha: 0, encosta: 0, bateu: false, pararS: 1, encostando: false, trava: 0, vAntes: 0, reBat: 0, reB: 0, ladoAntes: NaN, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
+    const c = { v, dir, q: { s, lado: 0, d: 0 }, parado: 0, pressa: -99, preso: 0, re: 0, vira: 0, buz: -1, dePara: 0, vida: 1, em: relogio, racha: null, atras: 0, passa: 0, volta: 0, reS: 0, posto: 0, foi: false, enche: 0, espera: 0, desvio: -99, parar: null, pararEm: 0, pararV: 0, perfil: '', vx0: NaN, vz0: 0, aponta: 0, fecha: 0, encosta: 0, bateu: false, pararS: 1, encostando: false, trava: 0, vAntes: 0, reBat: 0, reB: 0, passou: false, ladoAntes: NaN, cmd: { gas: 0, esterco: 0, mao: false, para: false } };
     const tx = a.tx * dir, tz = a.tz * dir, ang = Math.atan2(-tz, tx), base = casas.get(c.v).y - heightAt(casas.get(c.v).x, casas.get(c.v).z);
     vel = vel || T.VEL[c.v.cfg.engine] * 0.8;
     pose(c.v, x, Math.max(heightAt(x, z), y) + base, z, Math.sin(ang / 2), Math.cos(ang / 2), tx * vel, tz * vel);
@@ -358,7 +361,8 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
          trazia de volta para o meio da pista) */
       const l = q.lado * c.dir, lado = l < -T.LADO ? -1 : l > T.LADO ? 1 : Math.sign(c.encosta);
       if (lado !== Math.sign(c.encosta)) { c.encosta = -c.encosta; q.faixa = l; }
-      const a = E.pontoEm(q.s), ali = Math.abs(f.x * a.tx + f.z * a.tz); c.encostando = t - c.pararEm < c.pararS + T.ENCOSTA_S && ((c.encosta - q.lado * c.dir) * Math.sign(c.encosta) > 0.3 || ali < COS_ALINHA);
+      const a = E.pontoEm(q.s), ali = Math.abs(f.x * a.tx + f.z * a.tz), falta = (c.encosta - l) * Math.sign(c.encosta);
+      c.passou = falta <= -T.PASSOU_M; c.encostando = t - c.pararEm < c.pararS + T.ENCOSTA_S && !c.passou && (falta > 0.3 || ali < COS_ALINHA);
     }
     if (c.parar) cruzeiro = Math.max(0, c.pararV * (1 - (t - c.pararEm) / c.pararS), c.encostando ? T.ENCOSTA_MS : 0);
     q.perto = c.encostando ? T.PERTO_ENCOSTA : 0;
@@ -394,7 +398,7 @@ export function criarTransito({ Car, vagas, Estrada: E, heightAt, player, state,
     if (c.reB > 0) {
       c.reB = (c.reDe - q.s) * c.dir > T.RE_BATIDA_M ? 0 : Math.max(0, c.reB - dt);
       c.cmd.gas = c.reB > 0 && paraTras < T.RE_BATIDA_MS ? -0.6 : 0; c.cmd.mao = c.reB === 0; c.cmd.para = false; c.cmd.esterco *= -1; c.preso = 0; c.re = 0;
-    }
+    } else if (c.passou) { c.cmd.gas = 0; c.cmd.mao = true; }   // só com o pé no freio ele ainda deslizava 3 m
     /* quem fecha a pista ouve: um toque depressa, e outros mais compridos enquanto não sai */
     c.dePara = c.cmd.para && dele ? c.dePara + dt : 0;
     if (dele && livreM < 14 && t > c.buz + (c.dePara > 0 ? 3.5 : 6)) { c.buz = t; c.buzS = c.dePara > 4 ? 0.9 : 0.35; }
