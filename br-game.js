@@ -1795,7 +1795,7 @@
        ================================================================ */
     const _blastAt = new THREE.Vector3(), _lastBlast = new THREE.Vector3();
     let lastBlastT = 0;
-    function remoteBlast(x, y, z) {
+    function remoteBlast(x, y, z, kind = 'GRANADA') {
       const now = Date.now();
       if (now - lastBlastT < 700 &&
           Math.hypot(_lastBlast.x - x, _lastBlast.y - y, _lastBlast.z - z) < 10) return;
@@ -1803,6 +1803,7 @@
       _lastBlast.set(x, y, z);
       _blastAt.set(x, y, z);
       G.Grenades.explodeFx(_blastAt); // SÓ efeito: o dano é do servidor
+      if (G.Quebra) G.Quebra.explosao(_blastAt, kind);   // e o que quebra em volta, nesta tela (js/quebraveis.js)
     }
     function scheduleRemoteBlast(from, to) {
       const ms = Math.min(6000, from.distanceTo(to) / (G.Rockets.speed || 34) * 1000);
@@ -1814,7 +1815,7 @@
          já no lobby seguinte — nas coordenadas da partida velha. */
       setTimeout(() => {
         if (window.__BR_active && S.matchNum === daPartida &&
-            (S.phase === 'PLAY' || S.phase === 'SPECT')) remoteBlast(x, y, z);
+            (S.phase === 'PLAY' || S.phase === 'SPECT')) remoteBlast(x, y, z, 'BAZUCA');
       }, ms);
     }
 
@@ -1834,6 +1835,8 @@
         if (len > 1e-4) {
           _bp.multiplyScalar(1 / len);
           const blockD = MP.rayBlockedAt(from, _bp, len);
+          // a bala dele quebra nesta tela o que cruza (js/quebraveis.js: é só efeito, não segura nada); o foguete, no estouro
+          if (G.Quebra && rp.heldWeapon !== 'BAZUCA') G.Quebra.bala(from, _bp, Math.min(len, blockD));
           if (blockD < len) {
             to.copy(from).addScaledVector(_bp, blockD);
             if (rp.heldWeapon !== 'BAZUCA') MP.somImpacto(to);
@@ -1869,7 +1872,7 @@
       const f = d.fromPos, estouro = d.weapon === 'GRANADA' || d.weapon === 'BAZUCA' || d.weapon === 'POSTO';
       // granada/bazuca: o fromPos É o ponto de impacto. O estouro acontece
       // mesmo que a cobertura anule o dano — a explosão existiu ali.
-      if (estouro) remoteBlast(f[0], f[1], f[2]);
+      if (estouro) remoteBlast(f[0], f[1], f[2], d.weapon);
       /* cobertura: recusa o dano só se o TRONCO E a CABEÇA estão tampados. Um
          ponto só (pé + 1 m) dentro de um sólido recusava tudo — inclusive o tiro
          na cabeça que a tela do atirador mostrava (laudo afb1ae8, §4.5–6).

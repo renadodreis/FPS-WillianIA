@@ -339,8 +339,8 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
 });
 
 /* O PROJÉTIL DO BR, no CELULAR (844 × 390, toque): a bala que voa (br-game.js `stepBullets`) atravessa o que quebra
-   e quebra pelo caminho. Online ninguém mais vê o que quebrou na tela deste jogador (é só efeito: nada disso segura
-   bala, visada ou corpo); por isso a garrafa e o vidro do outro lado continuam iguais para todos. Porta 21938. */
+   e quebra pelo caminho. Cada tela quebra o que vê: a bala e o foguete dos OUTROS também quebram aqui, pelo que o
+   servidor já repassa (é só efeito: nada disso segura bala, visada ou corpo). Porta 21938. */
 describe('o que quebra: o projétil do BR no celular', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {
   let h, host;
   before(async () => {
@@ -384,6 +384,59 @@ describe('o que quebra: o projétil do BR no celular', { skip: !CHROME && 'Chrom
     assert.ok(!r.vitrine.sumiu);
     assert.equal(r.garrafa.estado, 2, 'a bala do BR não estourou a garrafa');
     assert.ok(r.garrafa.sumiu);
+  });
+
+  /* O TIRO E O FOGUETE DE OUTRO JOGADOR: o servidor repassa o `shotFired` dele (`playerFired`), e nesta tela a bala
+     quebra o que cruza e o foguete, no estouro (`remoteBlast`), o que está em volta. Nada de pacote novo, e só efeito:
+     as paredes e a visada não mudam. O outro fica 7 m fora de uma vitrine e este jogador, 3 m dentro */
+  it('o tiro e o foguete de outro jogador quebram o que cruzam, nesta tela', async () => {
+    const wait = ms => new Promise(f => setTimeout(f, ms));
+    const c = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb, P = MP.player;
+      for (const b of Q.lugares.flatMap(l => l.objs).filter(b => b.tipo === 'janela' && b.estado === 0 && b.lugar.nome !== 'morro')) {
+        const L = b.lugar, p = b.faixas[0].p, nx = p.w < p.d ? Math.sign(b.cx - (L.x0 + L.x1) / 2) : 0, nz = p.w < p.d ? 0 : Math.sign(b.cz - (L.z0 + L.z1) / 2);
+        const perto = L.objs.filter(x => x !== b && x.tipo !== 'janela' && Math.hypot(x.cx - b.cx, x.cz - b.cz) < 5).length;
+        if (perto < 3 || !q.ficar(b, 3, [-nx, -nz]) || (P.pos.x - b.cx) * nx + (P.pos.z - b.cz) * nz > 0) continue;
+        const x = b.cx + nx * 7, z = b.cz + nz * 7, g = MP.groundAt(x, z, b.cy + 0.5);
+        const de = new T.Vector3(x, g + 1.5, z), d = new T.Vector3(b.cx, b.cy, b.cz).sub(de), len = d.length(); d.normalize();
+        if (Math.abs(g - P.pos.y) > 0.6 || MP.rayBlockedAt(de, d, len + 1.5) < len + 1.4) continue;
+        window.__qb.alvo = [x, g + 1.5, z]; await q.ver(); q.tick(2);
+        window.__qb.remoto = b;
+        const alem = [b.cx + d.x * 1.5, b.cy + d.y * 1.5, b.cz + d.z * 1.5];
+        return { de: [x, g, z], tiro: [alem[0], alem[1] - 1, alem[2]], foguete: [b.cx - nx * 1.5, MP.groundAt(b.cx - nx * 1.5, b.cz - nz * 1.5, b.cy) + 0.4 - 1, b.cz - nz * 1.5], lugar: L.nome, perto, paredes: G.Structures.walls.length };
+      }
+      return null;
+    });
+    assert.ok(c, 'cenário: nenhuma vitrine de onde os dois se vejam');
+    /* o outro ANDA até lá (o anti-teleporte recusa o salto): passos de 4,2 m a cada 60 ms, pelo chão, a partir de onde o
+       servidor o tem (a pose de rede que chega a esta tela) */
+    const rede = () => h.play(id => { const rp = window.__BR_debug.remotes.get(id); return rp && [rp.targetPos.x, rp.targetPos.y, rp.targetPos.z]; }, host.id);
+    let pos = await rede();
+    for (let i = 0; i < 24 && !pos; i++) { await wait(500); pos = await rede(); }       // a pose dele chega pelo pulso de 5 s do harness
+    assert.ok(pos, 'cenário: o outro jogador não está nesta tela');
+    const caminho = await h.play((de, ate) => { const MP = window.QA.MP, n = Math.ceil(Math.hypot(ate[0] - de[0], ate[2] - de[2]) / 4.2), out = []; for (let i = 1; i <= n; i++) { const x = de[0] + (ate[0] - de[0]) * i / n, z = de[2] + (ate[2] - de[2]) * i / n; out.push([x, i === n ? ate[1] : MP.groundAt(x, z, 999), z]); } return out; }, pos, c.de);
+    for (const p of caminho) { host.emit('state', { pos: p, rotY: 0, heldWeapon: 'FUZIL', ship: false, fall: false }); await wait(60); }
+    await wait(700);
+    pos = await rede();
+    assert.ok(Math.hypot(pos[0] - c.de[0], pos[2] - c.de[2]) < 1, `cenário: o outro não chegou à vitrine (${pos.map(v => v.toFixed(1))})`);
+    const ler = () => h.play(nome => { const Q = window.QA.G.Quebra, b = window.__qb.remoto; return { janela: b.estado, lugar: Q.lugares.filter(L => L.nome === nome).flatMap(L => L.objs).filter(x => x.estado).length, paredes: window.QA.G.Structures.walls.length }; }, c.lugar);
+    const antes = await ler();
+    const um = [];
+    for (let i = 0; i < 2; i++) {
+      host.emit('shotFired', { weapon: 'FUZIL', fromPos: [c.de[0], c.de[1] + 1.5, c.de[2]], toPos: c.tiro });
+      await wait(500); um.push((await ler()).janela);
+    }
+    const depoisDoTiro = await ler();
+    host.emit('state', { pos: c.de, rotY: 0, heldWeapon: 'BAZUCA', ship: false, fall: false });
+    await wait(300);
+    host.emit('shotFired', { weapon: 'BAZUCA', fromPos: [c.de[0], c.de[1] + 1.5, c.de[2]], toPos: c.foguete });
+    await wait(1500);
+    const fim = await ler();
+    console.log(`      ${c.lugar}: vitrine ${um.join(' → ')}; o foguete quebrou ${fim.lugar - depoisDoTiro.lugar} de ${c.perto} peças perto dela`);
+    assert.equal(antes.janela, 0, 'cenário: a vitrine já estava quebrada');
+    assert.deepEqual(um, [1, 2], 'o tiro do outro jogador não trincou e derrubou a vitrine nesta tela');
+    assert.ok(fim.lugar > depoisDoTiro.lugar, 'o foguete do outro jogador estourou e não quebrou nada em volta');
+    assert.equal(fim.paredes, c.paredes, 'a lista de paredes mudou');
   });
 
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
