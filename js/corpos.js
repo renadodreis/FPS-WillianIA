@@ -470,9 +470,11 @@ const POSES = {
       if (l < 0 && P.acena > 0) { bx = mistura(bx, -2.75, P.acena); ax = mistura(ax, -0.35, P.acena); bz = mistura(bz, 0.18 + 0.3 * Math.sin(c.t * 7), P.acena); }   // braço no alto, de um lado ao outro
       bx = mistura(bx, -2.35, m); ax = mistura(ax, -2.0, m); bz = mistura(bz, 0.42, m);
       if (P.rende > 0) { bx = mistura(bx, -2.9, P.rende); ax = mistura(ax, -0.75, P.rende); bz = mistura(bz, 0.36, P.rende); }
-      /* o frentista (js/frentista.js): `bico`, o braço direito à frente e para baixo, com o bico no tanque; `rodo`, ele no alto, indo e
+      /* o frentista (js/frentista.js): `bico`, o braço direito à frente e para baixo, com o bico no tanque (a ponta a ~0,7 m do chão, a
+         altura da lataria dos três carros: mais alto, no esportivo e no buggy ela ficava acima do ombro do carro, no ar; a medida dela
+         é `BICO_F/L/Y` de js/frentista.js); `rodo`, ele no alto, indo e
          vindo no para-brisa. O esquerdo acompanha: na cintura com o bico, apoiado no carro com o rodo */
-      if (P.bico > 0) { bx = mistura(bx, l < 0 ? -0.85 : -0.3, P.bico); ax = mistura(ax, l < 0 ? -0.3 : -0.9, P.bico); bz = mistura(bz, l < 0 ? 0.12 : 0.3, P.bico); }
+      if (P.bico > 0) { bx = mistura(bx, l < 0 ? -0.62 : -0.3, P.bico); ax = mistura(ax, l < 0 ? -0.18 : -0.9, P.bico); bz = mistura(bz, l < 0 ? 0.12 : 0.3, P.bico); }
       if (P.rodo > 0) { const vai = Math.sin(c.t * 4.2); bx = mistura(bx, l < 0 ? -1.85 + 0.15 * vai : -1.2, P.rodo); ax = mistura(ax, l < 0 ? -0.55 : -0.3, P.rodo); bz = mistura(bz, l < 0 ? 0.1 + 0.4 * vai : 0.15, P.rodo); }
       if (mi > 0) { bx = mistura(bx, (l < 0 ? -1.52 : -1.38) - P.alto, mi); ax = mistura(ax, l < 0 ? -0.06 : -0.5, mi); bz = mistura(bz, l < 0 ? -0.1 : -0.42, mi); }
       junta(ossos[b], ossos[O.torso], l * md.ombroX, md.ombroY, 0, bx, 0, l * bz);

@@ -10,14 +10,18 @@
      módulo usa) nem na bomba, e os pés nem na laje da ilha nem adiante do carro;
    - morto ou fugido, o posto é o de sempre: mesma fala, mesmo tempo, mesmo
      motor forte, barro intacto;
-   - a ponta do bico chega à lataria (menos de 6 cm);
+   - a ponta do bico chega à lataria (menos de 6 cm da SUPERFÍCIE desenhada, os triângulos: a caixa que envolve o carro
+     tem as rodas e a lona, e o bico a 14–30 cm dela passava), também com o carro colado ao meio-fio, dos dois lados das
+     duas ilhas, nos três carros;
    - o carro que vem depressa para cima dele e a arma apontada (com a mira erguida) o assustam; quem passa ao largo ou vai
      embora, a arma baixa ou apontada para o lado, não;
    - as falas cabem no painel do headset (26 letras antes do ` · `).
 
    REINJEÇÕES (feitas à mão, com número, no relatório da entrega): sem o
    corredor à frente do carro no `lugarAoLado`; sem o dobro do motor no
-   `Posto.encheu`; `apontada` sem o `armado()`.
+   `Posto.encheu`; `apontada` sem o `armado()`; `toqueDe` fora do `lugarAoLado` (o bico
+   no ar colado ao meio-fio); a caixa do `cfg.half` no lugar do perfil desenhado
+   (`perfilDe`); a pose do bico de antes (ponta a 0,88 m).
    ================================================================ */
 /* global FR */
 'use strict';
@@ -25,6 +29,7 @@ const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { CHROME, bootGame } = require('./helpers/harness');
 const { cabeNoPainel } = require('./helpers/morro-node');
+const { LATARIA } = require('./helpers/lataria-pagina');
 
 const PREPARA = () => {
   const { G, MP } = window.QA, Q = window.QA, T = MP.THREE, L = { x: 150, z: 458, y: G.Posto.bombas[0].y }, P = MP.player;
@@ -33,14 +38,9 @@ const PREPARA = () => {
   /* o aviso do centro anda no relógio da PAREDE (js/avisosdetela.js): quem lê a fala tica no ritmo dela */
   const el = document.getElementById('centerMsg'), msg = () => (el && el.style.opacity !== '0' ? el.textContent : '');
   const real = () => new Promise(ok => setTimeout(ok, 1000 / 60));
-  const inv = new T.Matrix4(), m = new T.Matrix4(), bb = new T.Box3(), pt = new T.Vector3();
+  const inv = new T.Matrix4(), pt = new T.Vector3();
   const tirar = (o, i) => { const q = o.chassisBody.position; q.set(L.x + 40 + i * 6, MP.groundAt(L.x + 40 + i * 6, L.z - 70, L.y + 30) + 1.2, L.z - 70); o.chassisBody.velocity.set(0, 0, 0); o.chassisBody.previousPosition.copy(q); o.chassisBody.interpolatedPosition.copy(q); };
-  /* a lataria DESENHADA no referencial do chassi: as malhas do carro (não o corpo de quem dirige, que é esqueleto) */
-  const lataria = v => {
-    const cx = new T.Box3(); v.group.updateWorldMatrix(true, true); inv.copy(v.group.matrixWorld).invert();
-    v.group.traverse(o => { if (!o.isMesh || o.isSkinnedMesh || !o.geometry || !o.visible) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.copy(o.geometry.boundingBox).applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)); cx.union(bb); });
-    return cx;
-  };
+  const lataria = v => window.__lataria(v);   // test/helpers/lataria-pagina.js
   window.FR = {
     G, MP, Q, L, T, msg,
     c: () => G.Frentista.quem(),
@@ -76,18 +76,35 @@ const PREPARA = () => {
            carro (a frente é +X), e os pés contra o corredor adiante dela */
         v.group.updateWorldMatrix(true, false); inv.copy(v.group.matrixWorld).invert(); const e = v.group.matrixWorld.getMaxScaleOnAxis();
         for (const q of c.corpo.esferas()) {
-          o.lataria = Math.min(o.lataria, +(casco.distanceToPoint(pt.copy(q.c).applyMatrix4(inv)) * e - q.r).toFixed(3));
+          o.lataria = Math.min(o.lataria, +casco.esfera(pt.copy(q.c).applyMatrix4(inv), q.r, e).toFixed(3));
           for (const bo of G.Posto.bombas) { const ex = Math.max(Math.abs(q.c.x - bo.x) - 0.41, 0), ez = Math.max(Math.abs(q.c.z - bo.z) - 0.42, 0); o.bomba = Math.min(o.bomba, +(Math.hypot(ex, ez) - q.r).toFixed(3)); }
         }
-        /* a PONTA do bico (js/corpoforma.js: 0,58 m abaixo do osso 'arma'), com o gesto pronto, até a lataria */
-        if (f.fase === 'bico' && c.corpo.pose.bico > 0.9) { const a = c.corpo.ossos.at(-1).elements, g = c.group, S = Math.sin(g.rotation.y), C = Math.cos(g.rotation.y), x = a[12] - 0.58 * a[4], y = a[13] - 0.58 * a[5], z = a[14] - 0.58 * a[6], s = g.scale.y;
-          o.bico = +(casco.distanceToPoint(pt.set(p.x + (x * C + z * S) * s, p.y + y * s, p.z + (z * C - x * S) * s).applyMatrix4(inv)) * e).toFixed(3); o.alturaDoBico = +(y * s).toFixed(2); }
+        /* a PONTA do bico (js/corpoforma.js: 0,58 m abaixo do osso 'arma'), com o gesto pronto, até a SUPERFÍCIE desenhada */
+        if (f.fase === 'bico' && c.corpo.pose.bico > 0.9) o.bico = FR.ponta(c, casco, inv, e);
         pt.copy(p).applyMatrix4(inv);
         if (pt.x > casco.max.x && pt.x < casco.max.x + 5 / e && pt.z > casco.min.z - 0.3 / e && pt.z < casco.max.z + 0.3 / e) o.frente++;
         if ([-10.5, -3.5].some(ix => Math.abs(lx2 - ix) < 0.7) && lz2 > 2.4 && lz2 < 8.6) o.ilha++;
         if (f.fase === 'casa' && k > 60) { o.casa = true; break; }
       }
       o.ler = ler; o.turbo = +v.turbo.toFixed(1); o.barro = +(v.barro || 0).toFixed(2); o.estado = c.estado; o.car = [+(b.position.x - L.x).toFixed(2), +(b.position.z - L.z).toFixed(2)];
+      G.state.driving = false; return o;
+    },
+    /* a ponta do bico do civil `c` até a superfície desenhada do carro (`casco`, `inv`, `e`: de `lataria`) */
+    ponta(c, casco, inv, e) {
+      const a = c.corpo.ossos.at(-1).elements, g = c.group, p = g.position, S = Math.sin(g.rotation.y), C = Math.cos(g.rotation.y), x = a[12] - 0.58 * a[4], y = a[13] - 0.58 * a[5], z = a[14] - 0.58 * a[6], s = g.scale.y;
+      return +(casco.ate(pt.set(p.x + (x * C + z * S) * s, p.y + y * s, p.z + (z * C - x * S) * s).applyMatrix4(inv), 1 / e) * e).toFixed(3);
+    },
+    /* só até o bico: o carro parado em (lx, lz), e o que sai quando ele segura o bico (ou a fase em que parou, em 16 s) */
+    async ateOBico(nome, lx, lz) {
+      const { v } = FR.parar(nome, lx, lz), f = G.Frentista, c = FR.c(); Q.tick(1); const casco = lataria(v);
+      const o = { nome, lx, lz, fases: [], bico: null, lataria: 99, ilha: 0 };
+      for (let k = 0, n = 0; k < 60 * 16 && n < 20; k++) {
+        Q.tick(1); if (o.fases[o.fases.length - 1] !== f.fase) o.fases.push(f.fase);
+        v.group.updateWorldMatrix(true, false); inv.copy(v.group.matrixWorld).invert(); const e = v.group.matrixWorld.getMaxScaleOnAxis(), p = c.group.position;
+        for (const q of c.corpo.esferas()) o.lataria = Math.min(o.lataria, +casco.esfera(pt.copy(q.c).applyMatrix4(inv), q.r, e).toFixed(3));
+        if ([-10.5, -3.5].some(ix => Math.abs(p.x - L.x - ix) < 0.7) && p.z - L.z > 2.4 && p.z - L.z < 8.6) o.ilha++;
+        if (f.fase === 'bico' && c.corpo.pose.bico > 0.9 && ++n === 20) o.bico = FR.ponta(c, casco, inv, e);
+      }
       G.state.driving = false; return o;
     },
     /* só o tempo do tanque, sem esperar por ele */
@@ -119,7 +136,7 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
   before(async () => {
     h = await bootGame({ port: 29760, online: false, flags: { cidade: false } });
     await h.play(async () => { await window.QA.G.Car.ready; window.__MP.renderer.setAnimationLoop(null); });
-    await h.play(PREPARA);
+    await h.play(LATARIA); await h.play(PREPARA);
     DURA = await h.play(async () => (await import('/js/veiculo-vida.js')).TANQUE.DURA_S);
   });
   after(async () => { if (h) await h.close(); });
@@ -147,12 +164,30 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
       if (r.ler) assert.ok(r.falas.some(s => s.startsWith('Frentista:')), `falas: ${r.falas}`);
       assert.ok(r.lataria >= 0, `o corpo entrou ${-r.lataria} m na lataria desenhada`);
       assert.ok(r.bomba >= 0, `o corpo entrou ${-r.bomba} m na bomba`);
-      if (!rente) assert.ok(r.bico !== null && r.bico < 0.06, `a ponta do bico ficou a ${r.bico} m da lataria`);
+      assert.ok(r.bico !== null && r.bico < 0.06, `a ponta do bico ficou a ${r.bico} m da lataria${rente ? ' (colado ao meio-fio)' : ''}`);
       assert.equal(r.ilha, 0, `${r.ilha} quadros com os pés na laje da ilha`);
       assert.equal(r.frente, 0, `${r.frente} quadros adiante do carro`);
       assert.equal(r.estado, 'ROTINA');
     });
   }
+
+  /* COLADO AO MEIO-FIO (a parada mais comum: o carro encosta na ilha), dos dois lados das duas ilhas, nos três carros. O lado
+     dele fica dentro do carro: ele serve por trás, ou dá a volta pela traseira até o outro lado. Entre o caminhão e o pilar da
+     cobertura (as faixas de fora) não há por onde passar, e ele não vem: o posto é o de sempre */
+  const MEIA = { 'ESPORTIVO GT': 0.88, BUGGY: 0.85, 'CAMINHÃO MILITAR': 1.05 }, RENTE = [];
+  for (const nome of Object.keys(MEIA)) for (const [borda, lado] of [[-2.8, 1], [-4.2, -1], [-9.8, 1], [-11.2, -1]]) RENTE.push([nome, +(borda + lado * (MEIA[nome] + 0.05)).toFixed(2), nome === 'CAMINHÃO MILITAR' ? 5.5 : 5.6]);
+  it('colado ao meio-fio, dos dois lados das duas ilhas, nos três carros: a ponta do bico chega à lataria', async () => {
+    const r = [];
+    for (const [nome, lx, lz] of RENTE) r.push(await h.play(async (n, x, z) => { await FR.limpar(); return FR.ateOBico(n, x, z); }, nome, lx, lz));
+    console.log('      ' + JSON.stringify(r));
+    for (const o of r) {
+      const onde = `${o.nome} em ${o.lx}`, pilar = o.nome === 'CAMINHÃO MILITAR' && (o.lx > -2 || o.lx < -12);
+      if (pilar) { assert.deepEqual(o.fases, ['casa'], `${onde}: entre o pilar e o caminhão ele veio (${o.fases})`); continue; }
+      assert.ok(o.bico !== null && o.bico < 0.06, `${onde}: a ponta do bico ficou a ${o.bico} m da lataria (${o.fases})`);
+      assert.ok(o.lataria >= 0, `${onde}: o corpo entrou ${-o.lataria} m na lataria desenhada`);
+      assert.equal(o.ilha, 0, `${onde}: ${o.ilha} quadros com os pés na laje da ilha`);
+    }
+  });
 
   it('morto ou fugido, o posto é o de sempre; e com ele o tanque enche no mesmo tempo (o ganho é o motor e o barro)', async () => {
     const r = await h.play(async () => {

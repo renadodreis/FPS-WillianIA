@@ -15,6 +15,10 @@
    quem tem motorista (FRENTE_M; atrás, se ele anda de ré). Fechado o trecho, ele espera onde está; sem caminho ou sem
    lugar do lado do carro, não vem, e o posto funciona como sempre funcionou.
 
+   O BICO NA LATARIA. Do anel, o último passo (`toqueDe`) o leva até onde a ponta do bico encosta na lataria DESENHADA na
+   altura dela (`perfilDe`, as caixas de bala do modelo), reto ou pela quina do carro: colado ao meio-fio, o lado dele fica
+   dentro do carro, e ele serve por trás ou do outro lado. Entre o caminhão e o pilar da cobertura não há por onde: não vem.
+
    O trânsito que abastece (js/transito.js `c.posto`) também é atendido, de lado e atrás do meio do carro (ali o
    motorista dele não o vê como gente na faixa), só se dá tempo de chegar, e ele se afasta TRANSITO_S antes de o carro sair,
    que sai para a pista, do lado de lá.
@@ -23,7 +27,7 @@
    Nenhuma malha, luz ou material novo: o corpo é o dos civis, o bico e o rodo são peças dele (js/corpoforma.js).
    Nada alocado por quadro: as caixas dos carros e o caminho são vetores guardados.
    ================================================================ */
-import { TANQUE } from './veiculo-vida.js';
+import { TANQUE, TIPOS } from './veiculo-vida.js';
 
 export const FRENTISTA = Object.freeze({
   CASA: [-3.5, 1.95], GIRO: 0,         // local do posto (js/paradas.js): a ponta da ilha do lado da loja, virado para as bombas
@@ -37,7 +41,9 @@ export const FRENTISTA = Object.freeze({
   COMPLETA_S: 1.2, LIMPA_S: 1.8, SUJO: 0.04, ESPERA_S: 4,   // com o bico na mão dele (ou completando) o motor forte dura o dobro
   TRANSITO_S: 0.6,                     // sai de perto do carro do trânsito quando falta isto para ele sair (ele sai para o outro lado)
   PERTO_M: 80,                         // o jogador mais longe que isto: ninguém chama, ele fica em casa
-  TOCA_M: 0.13,                        // o último passo, fora do anel: o corpo a isto da caixa do carro, e o bico chega à lataria
+  PILAR_M: 0.6,                        // do corpo ao meio do pilar da cobertura (js/paradas.js `pilares`, meia largura 0,22)
+  BICO_F: 0.52, BICO_L: -0.3, BICO_Y: 0.7,    // a ponta do bico com o gesto pronto (js/corpos.js `bico`), medida: à frente do corpo, para o lado (−X dele) e acima do pé
+  ENCOSTA_M: 0.02,                     // o bico entra isto na lataria: o passo dele para até 6 cm antes (js/civis.js `chega`)
   APONTA_M: 12, APONTA_S: 0.5, APONTA_RAIO: 0.6,
   REPLANEJA_S: 0.5, DESISTE_S: 6,
 });
@@ -74,6 +80,90 @@ export function trechoLivre(ax, az, bx, bz, caixas, n) {
   return true;
 }
 
+/* o rumo do ponto (x, z) para o ponto mais perto da lataria */
+export function rumoPara(x, z, B) {
+  const dx = x - B.x, dz = z - B.z, u = Math.max(-B.hl, Math.min(B.hl, dx * B.fx + dz * B.fz)), w = Math.max(-B.hw, Math.min(B.hw, -dx * B.fz + dz * B.fx));
+  return Math.atan2(B.x + B.fx * u - B.fz * w - x, B.z + B.fz * u + B.fx * w - z);
+}
+/* A LATARIA DESENHADA, de cada modelo, uma vez (js/veiculo-vida.js TIPOS: as caixas de bala, tiradas do modelo, no referencial
+   do chassi, +X a frente). `pecas`: a planta de cada peça, do chão até a cabeça dele (o corpo não entra em nenhuma). `faces`:
+   para cada face (+u, −u, +w, −w), de 10 em 10 cm ao longo dela, até onde a lataria vem na ALTURA DA PONTA do bico. A caixa
+   que envolve tudo não serve: as rodas do caminhão saem 0,37 m do lado dele, e a lona 0,6 m da traseira de baixo, e o bico
+   que parava na caixa ficava 14 a 30 cm no ar (o esportivo, o buggy e o caminhão, de lado). Sem o modelo, o `cfg.half` */
+const PERFIS = new Map();
+export function perfilDe(v) {
+  const nome = v && v.cfg ? v.cfg.name : '', ja = PERFIS.get(nome); if (ja) return ja;
+  const T = Object.values(TIPOS).find(t => t.nome === nome), h = v && v.cfg ? v.cfg.half : [1, 0.5, 1];
+  const chao = T ? -T.acimaDoChao : -h[1], cx = T ? T.caixas : [{ min: [-h[0], chao, -h[2]], max: [h[0], chao + 1.2, h[2]] }];
+  const pecas = cx.filter(c => c.max[1] > chao + 0.05 && c.min[1] < chao + 1.8).map(c => [c.min[0], c.max[0], c.min[2], c.max[2]]);
+  const yc = chao + F.BICO_Y, naPonta = cx.filter(c => c.min[1] < yc + 0.05 && c.max[1] > yc - 0.05);
+  const x0 = Math.min(...pecas.map(c => c[0])), x1 = Math.max(...pecas.map(c => c[1])), z0 = Math.min(...pecas.map(c => c[2])), z1 = Math.max(...pecas.map(c => c[3]));
+  /* face k: normal (nu, nw); ao longo, de `a` a `b`: as amostras [ao longo, até onde vem] */
+  const faces = [[1, 0, z0, z1], [-1, 0, z0, z1], [0, 1, x0, x1], [0, -1, x0, x1]].map(([nu, nw, a, b]) => {
+    const amostras = [];
+    for (let t = Math.ceil(a * 10) / 10; t <= b; t += 0.1) {
+      let d = -Infinity;
+      for (const c of naPonta) {
+        const lo = nu ? c.min[2] : c.min[0], hi = nu ? c.max[2] : c.max[0]; if (t < lo || t > hi) continue;
+        d = Math.max(d, nu > 0 ? c.max[0] : nu < 0 ? -c.min[0] : nw > 0 ? c.max[2] : -c.min[2]);
+      }
+      if (d > -Infinity) amostras.push(t, d);
+    }
+    return { nu, nw, lo: a, hi: b, amostras: Float64Array.from(amostras) };
+  });
+  const P = { pecas, faces };
+  PERFIS.set(nome, P);
+  return P;
+}
+/* do ponto (x, z) à peça mais perto do carro desenhado `P`: 0 dentro */
+export function ateODesenho(B, P, x, z) {
+  const dx = x - B.x, dz = z - B.z, u = dx * B.fx + dz * B.fz, w = -dx * B.fz + dz * B.fx;
+  let d = Infinity;
+  for (const c of P.pecas) d = Math.min(d, Math.hypot(Math.max(c[0] - u, u - c[1], 0), Math.max(c[2] - w, w - c[3], 0)));
+  return d;
+}
+/* O ÚLTIMO PASSO: do ponto (x, z) do anel até o lugar em que a PONTA do bico (BICO_F à frente do corpo e BICO_L para o lado,
+   medidos na pose dele, js/corpos.js) fica na lataria desenhada (`perfilDe`), de frente para ela. O lugar vai em `out` (com
+   `olha`, o rumo do corpo). Falso se o passo passa pelo corredor de `B` ou rente ao carro desenhado, ou chega perto de outro
+   carro (ou do corredor de quem tem motorista); `atras`, também se sai de trás do meio do carro; `fora(x, z)` falso, se pisa
+   onde não pode (dentro do anel: a ilha e a bomba). Sem este passo o bico fica no ar: colado ao meio-fio, o lugar mais perto
+   era a quina da frente, de onde ele não podia dar o passo */
+export function toqueDe(B, P, x, z, caixas, n, atras, out, fora = null) {
+  let melhor = Infinity;
+  /* um trecho do passo, de 10 em 10 cm: fora do corredor, longe do desenho e dos outros carros, onde se pode pisar */
+  const livre = (ax, az, bx, bz) => {
+    const k = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.1));
+    for (let j = 1; j <= k; j++) {
+      const px = ax + (bx - ax) * j / k, pz = az + (bz - az) * j / k;
+      if (noCorredor(B, px, pz) || ateODesenho(B, P, px, pz) < F.CORPO_M + 0.05 || (fora && !fora(px, pz))) return false;
+      for (let q = 0; q < n; q++) if (caixas[q] !== B && (ateACaixa(caixas[q], px, pz) < F.CORPO_M + F.FOLGA_M || (caixas[q].guia && noCorredor(caixas[q], px, pz)))) return false;
+    }
+    return true;
+  };
+  const mundoX = (u, w) => B.x + B.fx * u - B.fz * w, mundoZ = (u, w) => B.z + B.fz * u + B.fx * w;
+  for (const { nu, nw, amostras, lo, hi } of P.faces) {
+    /* de frente para a face (o corpo olha para −n), o lado dele (+X do corpo) é (−nw, nu) no referencial do carro: a ponta
+       cai BICO_L ao longo da face */
+    const lado = (nu ? nu : -nw) * F.BICO_L;
+    for (let i = 0; i < amostras.length; i += 2) {
+      const ao = amostras[i] - lado, fundo = amostras[i + 1] + F.BICO_F - F.ENCOSTA_M;
+      const bu = nu ? nu * fundo : ao, bw = nu ? ao : nw * fundo, tx = mundoX(bu, bw), tz = mundoZ(bu, bw);
+      if (Math.hypot(tx - x, tz - z) >= melhor || (atras && bu > -0.4) || ateODesenho(B, P, tx, tz) < F.CORPO_M + 0.05 || (fora && !fora(tx, tz))) continue;
+      /* reto, ou pela QUINA (do outro lado do carro, colado ao meio-fio: ele dá a volta por trás), na linha do corpo além da
+         ponta da face */
+      for (let q = 0; q < 3; q++) {
+        let cx = x, cz = z, cu = bu;
+        if (q) { const fim = q === 1 ? lo - F.CORPO_M - 0.15 : hi + F.CORPO_M + 0.15, w = nu ? fim : bw; cu = nu ? bu : fim; cx = mundoX(cu, w); cz = mundoZ(cu, w); }
+        const passo = Math.hypot(cx - x, cz - z) + Math.hypot(tx - cx, tz - cz);
+        if (passo >= melhor || (q && (ateODesenho(B, P, cx, cz) < F.CORPO_M + 0.05 || noCorredor(B, cx, cz) || (fora && !fora(cx, cz)) || (atras && cu > -0.4)))) continue;
+        if (!(q ? livre(x, z, cx, cz) && livre(cx, cz, tx, tz) : livre(x, z, tx, tz))) continue;
+        melhor = passo; out.passo = passo; out.x = tx; out.z = tz; out.canto = q > 0; out.cx = cx; out.cz = cz; out.olha = Math.atan2(-(B.fx * nu - B.fz * nw), -(B.fz * nu + B.fx * nw));
+      }
+    }
+  }
+  return melhor < Infinity;
+}
+
 /* O ANEL: seis pontos por ilha (as quatro quinas e o meio de cada ponta), em volta, e as duas travessias.
    `lugar`: o posto de js/paradas.js. Devolve { nos: [{x, z}], arestas: [[i, j]], lados: [[i, j]] (onde se para ao lado do carro) } */
 export function anelDoPosto(lugar) {
@@ -104,8 +194,16 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
   if (A) { for (const [i, j] of A.arestas) { lig[i].push(j); lig[j].push(i); } A.nos.forEach((q, i) => { px[i] = q.x; pz[i] = q.z; }); }
   const _o = { x: 0, z: 0, lado: -1, t: 0 }, _alvo = { x: 0, z: 0, lado: -1, t: 0 }, _casa = { x: 0, z: 0, lado: -1, t: 0 };
   /* o ponto do anel de onde ele deu o último passo até a lataria: dali para fora ele volta por este ponto, não em reta pela ilha */
-  const _anel = { x: 0, z: 0 }, _toque = { x: 0, z: 0 }; let noToque = false;
-  let fase = 'casa', alvo = null, bomba = null, doJogador = false, ate = 0, relogio = 0, espera = 0, replaneja = 0, aponta = 0, limpou = null, tanque = '';
+  const _anel = { x: 0, z: 0 }, _toque = { x: 0, z: 0, olha: 0, canto: false, cx: 0, cz: 0, passo: 0 }, _t = { ..._toque }; let noToque = false;
+  /* fora do anel das ilhas (o último passo não pisa na ilha nem chega à bomba) */
+  const pilares = (lugar && lugar.pilares) || [];
+  const foraDoAnel = (x, z) => {
+    const [c, s] = GIRO[lugar.frente], dx = x - lugar.x, dz = z - lugar.z, lx = dx * c - dz * s, lz = dx * s + dz * c;
+    if (lz > F.PONTAS[0] + 0.1 && lz < F.PONTAS[1] - 0.1 && F.ILHAS.some(ix => Math.abs(lx - ix) < F.LADO_M - 0.1)) return false;
+    for (const q of pilares) if (Math.hypot(x - q.x, z - q.z) < F.PILAR_M) return false;   // nem no pilar da cobertura
+    return true;
+  };
+  let prazo = 3, fase = 'casa', alvo = null, bomba = null, doJogador = false, ate = 0, relogio = 0, espera = 0, replaneja = 0, aponta = 0, limpou = null, tanque = '';
 
   /* as caixas dos carros perto do posto; `guia`: tem motorista (o do jogador, ou um do trânsito) */
   function medir() {
@@ -129,10 +227,11 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     }
     return melhor;
   }
-  /* o lugar ao lado do carro `B`: no anel, encostado sem tocar, fora do corredor dele e longe dos outros carros; perto da
-     bomba. `atras`: só atrás do meio do carro (o do trânsito não vê ali gente na faixa, js/transito.js `naFrente`) */
+  /* o lugar ao lado do carro `B`: no anel, encostado sem tocar, fora do corredor dele e longe dos outros carros, e de onde o
+     último passo (`toqueDe`) leva o bico à lataria; perto da bomba. `atras`: só atrás do meio do carro (o do trânsito não vê
+     ali gente na faixa, js/transito.js `naFrente`) */
   function lugarAoLado(B, b, atras, out) {
-    let melhor = Infinity; const r = F.CORPO_M + F.FOLGA_M;
+    let melhor = Infinity; const r = F.CORPO_M + F.FOLGA_M, pf = perfilDe(B.v);
     for (let k = 0; k < A.lados.length; k++) {
       const [i, j] = A.lados[k], a = A.nos[i], e = A.nos[j], n = Math.ceil(Math.hypot(e.x - a.x, e.z - a.z) / 0.25);
       for (let m = 0; m <= n; m++) {
@@ -140,22 +239,26 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
         if (d < r || d > F.CORPO_M + F.ALCANCE_M || noCorredor(B, x, z) || (atras && (x - B.x) * B.fx + (z - B.z) * B.fz > -0.4)) continue;
         let livre = true; for (let q = 0; q < nCaixas; q++) if (caixas[q] !== B && (ateACaixa(caixas[q], x, z) < r || (caixas[q].guia && noCorredor(caixas[q], x, z)))) livre = false;
         const nota = d + 0.35 * Math.hypot(x - b.x, z - b.z);
-        if (livre && nota < melhor) { melhor = nota; out.lado = k; out.t = m / n; out.x = x; out.z = z; }
+        if (livre && nota < melhor && toqueDe(B, pf, x, z, caixas, nCaixas, atras, _t, foraDoAnel)) { melhor = nota; out.lado = k; out.t = m / n; out.x = x; out.z = z; }
       }
     }
     return melhor < Infinity;
   }
-  /* o último passo: do lugar `P` no anel, reto para a lataria, até TOCA_M dela. Só se não entra no corredor nem perto de outro carro */
+  /* o último passo, do lugar `P` no anel (o carro pode ter se mexido desde o plano: refeito com a caixa de agora) */
   function passoAteOCarro(B, P) {
-    const d = ateACaixa(B, P.x, P.z), k = d - F.CORPO_M - F.TOCA_M; if (k < 0.05) return false;
-    const r = rumoPara(P.x, P.z, B), x = P.x + Math.sin(r) * k, z = P.z + Math.cos(r) * k;
-    if (noCorredor(B, x, z)) return false;
-    for (let q = 0; q < nCaixas; q++) if (caixas[q] !== B && (ateACaixa(caixas[q], x, z) < F.CORPO_M + F.FOLGA_M || (caixas[q].guia && noCorredor(caixas[q], x, z)))) return false;
-    _anel.x = P.x; _anel.z = P.z; _toque.x = x; _toque.z = z;
+    if (!toqueDe(B, perfilDe(B.v), P.x, P.z, caixas, nCaixas, !doJogador, _toque, foraDoAnel)) return false;
+    _anel.x = P.x; _anel.z = P.z;
     return true;
   }
-  /* um trecho só, até `P`: o último passo, e a volta dele para o anel (que só se afasta do carro) */
-  function umPasso(c, P, olha, gesto) { const p = c.group.position; via[0].x = P.x; via[0].z = P.z; rumo.n = 1; rumo.i = 0; rumo.vel = F.VOLTA_MS; rumo.olha = olha; rumo.gesto = gesto; rumo.para = false; rumo.larga = P === _anel; rumo.chega = P === _anel ? 0.15 : 0.06; rumo.x0 = p.x; rumo.z0 = p.z; }
+  /* o último passo (`ida`: do anel até a lataria, pela quina se for o caso) ou a volta dele para o anel, pelo mesmo caminho */
+  function umPasso(c, ida, olha, gesto) {
+    const p = c.group.position; let n = 0;
+    if (!ida && _toque.canto) { via[n].x = _toque.cx; via[n++].z = _toque.cz; }
+    if (ida && _toque.canto) { via[n].x = _toque.cx; via[n++].z = _toque.cz; }
+    via[n].x = ida ? _toque.x : _anel.x; via[n++].z = ida ? _toque.z : _anel.z;
+    rumo.n = n; rumo.i = 0; rumo.vel = F.VOLTA_MS; rumo.olha = olha; rumo.gesto = gesto; rumo.para = false; rumo.larga = !ida; rumo.chega = ida ? 0.06 : 0.15; rumo.x0 = p.x; rumo.z0 = p.z;
+  }
+  const saida = () => (_toque.canto ? 2 : 1);   // quantos pontos até o anel, encostado no carro
   /* quem começa e quem chega se ligam às pontas do lado deles; fora do anel, a todo nó a menos de 6 m */
   function pontas(k, P, lista) {
     lista.length = 0;
@@ -164,7 +267,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
   }
   /* o caminho de `c` até `P` (um ponto do anel), pelo Dijkstra sobre os trechos livres. Falso: não há */
   function tracar(c, P, vel, olha, gesto) {
-    const q = c.group.position, p = noToque ? _anel : q, sai = noToque ? 1 : 0, lS = lig[S], lG = lig[G];   // encostado no carro: o caminho começa no anel
+    const q = c.group.position, p = noToque ? _anel : q, sai = noToque ? saida() : 0, lS = lig[S], lG = lig[G];   // encostado no carro: o caminho começa no anel (pela quina)
     px[S] = p.x; pz[S] = p.z; px[G] = P.x; pz[G] = P.z;
     noAnel(p.x, p.z, _o); if (Math.hypot(_o.x - p.x, _o.z - p.z) > 0.4) _o.lado = -1;
     pontas(S, _o, lS); pontas(G, P, lG);
@@ -186,17 +289,12 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     let n = sai; for (let k = G; k !== S; k = de[k]) n++;
     if (n > via.length) return false;
     for (let k = G, m = n - 1; m >= sai; m--, k = de[k]) { via[m].x = px[k]; via[m].z = pz[k]; }
-    if (sai) { via[0].x = _anel.x; via[0].z = _anel.z; rumo.larga = true; }
+    if (sai) { if (sai > 1) { via[0].x = _toque.cx; via[0].z = _toque.cz; } via[sai - 1].x = _anel.x; via[sai - 1].z = _anel.z; rumo.larga = true; }
     rumo.chega = 0.15;
     rumo.n = n; rumo.i = 0; rumo.vel = vel; rumo.olha = olha; rumo.gesto = gesto; rumo.para = false; rumo.x0 = q.x; rumo.z0 = q.z;
     c.rumo = rumo;
     return true;
   }
-  /* o rumo do ponto (x, z) para o ponto mais perto da lataria */
-  const rumoPara = (x, z, B) => {
-    const dx = x - B.x, dz = z - B.z, u = Math.max(-B.hl, Math.min(B.hl, dx * B.fx + dz * B.fz)), w = Math.max(-B.hw, Math.min(B.hw, -dx * B.fz + dz * B.fx));
-    return Math.atan2(B.x + B.fx * u - B.fz * w - x, B.z + B.fz * u + B.fx * w - z);
-  };
   /* vai até o carro `v`, parado ao lado da bomba `b`. Verdadeiro: ele vem */
   function ir(c, v, b, jogador) {
     medir();
@@ -257,7 +355,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     if (!ativo()) { if (fase !== 'casa') { fase = 'casa'; alvo = null; noToque = false; c.rumo = null; } return; }
     if (!livre(c)) { if (fase !== 'fora') { fase = 'fora'; alvo = null; bomba = null; noToque = false; c.rumo = null; } aponta = 0; return; }   // fugiu, se escondeu, morreu: o serviço acabou
     const p = c.group.position;
-    if (noToque && rumo.larga && rumo.i > 0) noToque = false;   // já está no anel
+    if (noToque && rumo.larga && rumo.i >= saida()) noToque = false;   // já está no anel
     if (fase === 'casa' && Math.hypot(player.pos.x - p.x, player.pos.z - p.z) > F.PERTO_M) return;
     /* quem aponta a arma para ele o assusta. Do carro que vem para cima dele quem cuida é a rotina de todo civil (CARRO_S, CARRO_M de
        js/civis.js): uma regra daqui, por distância e velocidade, o fazia fugir de quem ia embora e de quem só passava na pista */
@@ -283,7 +381,7 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
       if (ficou && doJogador) ficou = state.driving && Car.atual === alvo && !!P && P.noBico === alvo;
       else if (ficou) { ficou = false; if (T) for (const o of T.rodando) if (o.v === alvo && o.posto === 2 && o.enche > F.TRANSITO_S) ficou = true; }
       if (!ficou) { alvo = null; bomba = null; fase = 'sai'; espera = 0;
-        if (noToque) umPasso(c, _anel, c.group.rotation.y, ''); else { rumo.n = rumo.i; rumo.gesto = ''; rumo.para = false; }
+        if (noToque) umPasso(c, false, c.group.rotation.y, ''); else { rumo.n = rumo.i; rumo.gesto = ''; rumo.para = false; }
       }
     }
     if (fase === 'sai') {
@@ -308,10 +406,10 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     if (chegou() && fase === 'volta') { c.rumo = null; fase = 'casa'; return; }
     if (chegou() && fase === 'vai') {   // ao lado do carro: o último passo, até o bico tocar a lataria
       medir(); const B = caixaDo(alvo);
-      if (B && passoAteOCarro(B, _alvo)) { noToque = true; umPasso(c, _toque, rumoPara(_toque.x, _toque.z, B), 'bico'); }
+      if (B && passoAteOCarro(B, _alvo)) { noToque = true; umPasso(c, true, _toque.olha, 'bico'); prazo = 2 + 2 * _toque.passo / F.VOLTA_MS; }   // pela quina, o passo tem 3 m
       fase = 'encosta'; espera = 0; return;
     }
-    if (fase === 'encosta') { espera += dt; if (espera > 3) rumo.i = rumo.n; if (chegou()) { fase = 'bico'; espera = 0; ate = relogio + F.COMPLETA_S; } return; }
+    if (fase === 'encosta') { espera += dt; if (espera > prazo) rumo.i = rumo.n; if (chegou()) { fase = 'bico'; espera = 0; ate = relogio + F.COMPLETA_S; } return; }
     if (fase === 'bico') return;
     /* andando (ou preso): o trecho de agora continua livre? Carro que entrou nele: espera ali, e refaz o caminho de tempos em tempos */
     medir();

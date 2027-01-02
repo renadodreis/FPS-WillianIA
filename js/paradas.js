@@ -192,6 +192,8 @@ const janela = (c, l, y0 = 0.95, y1 = 2.0) => ({ a: c - l / 2, b: c + l / 2, y0,
 
 /* ---------------- o posto, peça por peça ---------------- */
 const AMARELO = 0xd9a520, TINTA = 0xb7b4aa, BORRACHA = 0x141516;
+/* os pilares da cobertura do posto (meia largura 0,22): o frentista (js/frentista.js) dá a volta neles */
+const PILARES_DO_POSTO = [[-13.5, 2.2], [-13.5, 8.8], [-0.5, 2.2], [-0.5, 8.8]];
 /* A BOMBA: o corpo é UMA caixa (é ela que js/posto.js conhece); o resto é chapa rente a ele, na mesma
    malha, para queimar junto. Cada carro para de um lado dela, em x: visor, teclas, bico e mangueira nos dois */
 function bomba(k, x, z, cor, claro) {
@@ -283,7 +285,7 @@ const MONTAR = {
     const V = 0x9a2f22, B = 0xd8d4c8;
     k.laje(-17, 3, 4.7, 5.35, 0, 11, B); k.telhado(-17, 3, 0, 11, 4.7); k.piso(-17, 3, 0, 11, 5.35);
     k.caixa(-17.06, 3.06, 4.86, 5.12, -0.06, 11.06, V, false);
-    for (const x of [-13.5, -0.5]) for (const z of [2.2, 8.8]) k.caixa(x - 0.22, x + 0.22, 0, 4.7, z - 0.22, z + 0.22, B);
+    for (const [x, z] of PILARES_DO_POSTO) k.caixa(x - 0.22, x + 0.22, 0, 4.7, z - 0.22, z + 0.22, B);
     for (const x of [-10.5, -3.5]) {
       k.caixa(x - 0.7, x + 0.7, 0, 0.16, 2.4, 8.6, 0x9a988f, false);
       for (const l of [-1, 1]) for (let i = 0; i < 5; i++) k.caixa(x + l * 0.705 - 0.02, x + l * 0.705 + 0.02, 0.02, 0.145, 2.5 + i * 1.24, 3.12 + i * 1.24, AMARELO, false);   // meio-fio pintado
@@ -317,7 +319,7 @@ const MONTAR = {
     k.caixa(-26.6, -26.3, 0, 2.1, -13.6, 4, 0xa39c8b); k.caixa(-15.2, 26.6, 0, 2.1, -13.9, -13.6, 0xa39c8b);   // aberto atrás do lava-rápido: o carro atravessa o túnel e sai pelos fundos (a 3,8 m do muro, não virava)
     // as quatro bombas (js/posto.js: consertar segurando USAR, explodir) e as prateleiras da loja
     return { bau: k.mundo(11, -11), balcao: retangulo(k.mundo(9, -10.3), k.mundo(12.6, -9.5)), loja: k.mundo(14, -7), lava: k.mundo(-22.4, -5.4), bombas: [[-10.5, 3.9], [-10.5, 7.1], [-3.5, 3.9], [-3.5, 7.1]].map(([x, z]) => k.mundo(x, z)),
-      prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)] };
+      prateleiras: [k.mundo(12.2, -7.0), k.mundo(15.4, -7.0), k.mundo(15.4, -8.2)], pilares: PILARES_DO_POSTO.map(([x, z]) => k.mundo(x, z)) };
   },
   /* LANCHONETE (o balcão serve: js/lanchonete.js): salão comprido de janela corrida, balcão, mesas fixas */
   lanchonete(k) {
