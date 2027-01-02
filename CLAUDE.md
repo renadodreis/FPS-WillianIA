@@ -1021,6 +1021,18 @@ servidor e bots ao mesmo tempo.
   granadas na barbearia ainda rolavam 5 s depois). O PISO é de cada caco (`medirPiso`), não do
   golpe: com um plano só, 43 de 300 cacos do balcão paravam a 1 m do chão. O TAMANHO é `tamanhoDoCaco`: os cacos somam a área do
   vidro da peça, até a metade dela (um terço da maior medida dava 34 pixels por caco a 3 m no celular, lasca que não se lê).
+  **Quebra o tiro de QUEM a tela vê**: soldado, guarda e motorista armado pelo `risco` de js/enemies.js (a reta inteira,
+  antes de o traçante encurtar perto do olho: `deps.aoBala`), e online o tiro e o foguete dos outros pelo `playerFired` e
+  pelo `remoteBlast` (br-game.js), sem pacote novo. Tiro novo que desenha traçante passa por um desses. **O morro quebra
+  pelo mesmo `quebra(k, tipo, …)`** (js/favelapecas.js; janela pintada em js/favelafachada.js), gravado no rascunho da
+  obra e entregue em `desenho.quebraveis` depois do `fecha`: a malha é uma só e não muda. TV e janela pintada não somem,
+  MORREM (`morta`: pele LISO, luz 0, no formato do atributo dela; `ecos`, o halo da janela acesa), e a volta ao menu
+  devolve o atributo byte a byte. Os lugares do morro entram aos poucos no `update` (as paredes numa grade, por índice: marcar a
+  parede mudaria a forma dela no V8; depois um lugar por quadro) e ficam num BLOCO no fim da lista, com uma caixa só: reta
+  que não a toca pula os 101 (no bar, com a CPU 4× lenta, 13,8 µs por reta contra
+  29–47 sem o bloco). **O caco de vidro é a cor que atravessa** (o `aBrilho` 1 do shader dos cacos): a tinta escura da
+  garrafa saturada e acesa, o reflexo do ambiente tingido por ela. Sem isso, a garrafa marrom era uma lasca cinza (saturação
+  mediana 0,16 na tela do celular a 3 m; com, 0,77).
 - **Escondido ainda custa.** A varredura de matrizes (js/matrizes.js) visita todo
   nó da cena: reserva que passa a partida invisível leva `pularEscondido`, e nó
   vazio de GLB se poda (`podar`, js/scenery.js; o barril tinha 25). Eram 1 130
