@@ -35,7 +35,7 @@ const ESPIA = `(() => {
     K.linkProgram = function (p) { const t = (p.__h || []).join(); R.links.push({ nome: (t.match(/#define SHADER_NAME (\\S+)/) || [])[1] || '', jogo: R.comecou > 0, desenhando, q: R.q, p, pilha: R.comecou > 0 ? (new Error().stack.match(/at \\S+ \\(\\S+\\/(js\\/\\w+|game)\\.js/g) || []).slice(0, 4).join(' ') : '' }); return lk.call(this, p); };
     /* a primeira leitura de cada programa (o three confere o erro dele ali, esperando a placa): dentro do desenho ou fora? */
     const il = K.getProgramInfoLog; R.leituras = new Map();
-    K.getProgramInfoLog = function (p) { if (!R.leituras.has(p)) R.leituras.set(p, desenhando); return il.call(this, p); }; }
+    K.getProgramInfoLog = function (p) { if (!R.leituras.has(p)) R.leituras.set(p, { desenho: desenhando, jogo: R.comecou > 0 }); return il.call(this, p); }; }
   let dentro = null;
   const iv = setInterval(() => { const G = window.__game, MP = window.__MP; if (!G || !G.state || !MP || !G.VistaVeiculo || !G.EventosVista) return; clearInterval(iv);
     { const c = MP.composer, f = c.render; c.render = function (...a) { desenhando = true; try { return f.apply(this, a); } finally { desenhando = false; } }; }
@@ -54,7 +54,11 @@ const ESPIA = `(() => {
       C.Heightfield.prototype.setCachedConvexTrianglePillar = function (...a) { if (medindo) P.prismas++; return gp.apply(this, a); };
       W.step = function (...a) { const jogo = G.state.started; medindo = jogo && !P.n; if (jogo) P.n++; try { return st.apply(this, a); } finally { medindo = false; } }; });
     const S = G.state; let v = S.started;
-    Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) R.comecou = R.q; v = x; } }); }, 5);
+    /* no quadro em que o jogo começa, quem do menu o driver já terminou (a pergunta não espera a placa): o que ainda liga
+       é outra conta (o clique entra em até 1 s, pronto ou não) */
+    const gl = MP.renderer.getContext(), ext = gl.getExtension('KHR_parallel_shader_compile');
+    const prontos = () => { R.prontoNoInicio = new Set(); for (const l of R.links) if (!R.leituras.has(l.p) && (!ext || gl.getProgramParameter(l.p, ext.COMPLETION_STATUS_KHR))) R.prontoNoInicio.add(l.p); };
+    Object.defineProperty(S, 'started', { configurable: true, get: () => v, set(x) { if (x && !v) { R.comecou = R.q; prontos(); } v = x; } }); }, 5);
 })();`;
 
 describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chrome não encontrado', timeout: 240000 }, () => {
@@ -168,8 +172,8 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
       const dele = R.links.filter(l => l.jogo && l.nome && (nomes.has(l.nome) || ['eyes', 'default'].includes(l.nome)));
       const porQuadro = {}, quem = {}; for (const l of dele) { porQuadro[l.q] = (porQuadro[l.q] || 0) + 1; quem[l.q] = (quem[l.q] || '') + l.nome + ' [' + l.pilha + '] '; }
       const doJogo = [...progs].filter(pg => dele.some(l => l.p === pg));
-      return { porQuadro, quem, ligados: dele.length, lidos: doJogo.filter(pg => R.leituras.has(pg)).length, noDesenho: doJogo.filter(pg => R.leituras.get(pg) === true).length,
-        lidosNoDesenho: doJogo.filter(pg => R.leituras.get(pg) === true).map(pg => dele.find(l => l.p === pg).nome), doJogo: doJogo.length }; });
+      return { porQuadro, quem, ligados: dele.length, lidos: doJogo.filter(pg => R.leituras.has(pg)).length, noDesenho: doJogo.filter(pg => (R.leituras.get(pg) || {}).desenho).length,
+        lidosNoDesenho: doJogo.filter(pg => (R.leituras.get(pg) || {}).desenho).map(pg => dele.find(l => l.p === pg).nome), doJogo: doJogo.length }; });
     t.diagnostic(JSON.stringify(o));
     assert.ok(o.ligados >= 3 && o.doJogo >= 3, `cenário: ${o.ligados} programas de modelo ligados com o jogo na tela`);
     const pior = Math.max(...Object.values(o.porQuadro));
@@ -177,6 +181,20 @@ describe('o modelo do carro que chega depois do clique', { skip: !CHROME && 'Chr
     assert.equal(o.noDesenho, 0, `${o.noDesenho} de ${o.doJogo} programas de modelo lidos pela primeira vez no meio do desenho`);
     /* e todos lidos antes de o modelo aparecer: o que ninguém leu ainda seria lido pelo primeiro desenho dele */
     assert.equal(o.lidos, o.doJogo, `${o.doJogo - o.lidos} programa(s) de modelo ainda por ler quando ele já estava na cena`);
+  });
+
+  /* o que o menu ligou e não desenhou (a arma, o acabamento dela) era lido pela primeira vez no desenho dos primeiros quadros
+     do jogo: a conferência de erro pergunta ao driver pelo registro do programa e dos shaders, e o quadro espera a placa
+     (js/prewarm.js, `ler`). Num celular lento, 3 a 5 leituras e 20 a 92 ms do primeiro quadro */
+  it('o que o menu ligou não é lido pela primeira vez no desenho do jogo', async t => {
+    const o = await p.evaluate(() => { const R = window.__fatia, doMenu = R.links.filter(l => !l.jogo);
+      const noJogo = doMenu.filter(l => { const x = R.leituras.get(l.p); return x && x.desenho && x.jogo; });
+      return { doMenu: doMenu.length, lidosNoMenu: doMenu.filter(l => { const x = R.leituras.get(l.p); return x && !x.jogo; }).length,
+        prontosPorLer: R.prontoNoInicio.size, noJogo: noJogo.filter(l => R.prontoNoInicio.has(l.p)).map(l => l.nome || '?'),
+        aindaLigando: noJogo.filter(l => !R.prontoNoInicio.has(l.p)).map(l => l.nome || '?') }; });
+    t.diagnostic(JSON.stringify(o));
+    assert.ok(o.doMenu >= 50, `cenário: só ${o.doMenu} programas ligados no menu`);
+    assert.deepEqual(o.noJogo, [], `${o.noJogo.length} programa(s) do menu, prontos quando o jogo começou, lidos pela primeira vez no desenho dele`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(erros, []));

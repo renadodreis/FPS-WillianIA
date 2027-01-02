@@ -174,7 +174,12 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
   function passoDaEstreia() {
     estreiaNoQuadro = false;
     const e = estreias[0];
-    if (!e) return;
+    if (!e) {
+      // sem estreia, UMA leitura do que o `warm` ligou (o clique chega antes de o menu lê-los todos)
+      try { ler(agora() + 2, 1); } catch (x) { stats.errors++; porLer.length = 0; }
+      if (porLer.length) agendarEstreia();
+      return;
+    }
     try {
       if (e.i < e.pecas.length) {
         const antes = programas(), t = agora();
@@ -219,11 +224,41 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     return esperar.size ? Promise.all(esperar).then(r => r.every(Boolean)) : Promise.resolve(false);
   }
 
+  /* A PRIMEIRA LEITURA DE UM PROGRAMA ESPERA A PLACA. O `compileAsync` espera o programa ficar pronto, mas não o lê: a
+     leitura (uniformes, atributos e a conferência de erro, que pergunta ao driver pelo registro do programa e dos dois
+     shaders) ficava para o primeiro desenho. A arma, o acabamento dela e o que o menu não mostra eram lidos no primeiro
+     quadro do jogo: 3 a 5 leituras, 20 a 92 ms dele num processador 4× mais lento. As fatias do menu (`fatia`) só liam o
+     programa que elas mesmas ligavam, e o que o `warm` já tinha ligado vinha pronto para elas, sem leitura. Aqui cada
+     programa que o `warm` liga espera numa fila e é lido já pronto: nas fatias do menu (um terço delas), e fora delas um por
+     quadro. O `pronto` conta a fila: quem clica cedo espera o menu lê-la (até o teto de 1 s do solo), e o menu lento de um
+     celular deixava 30 a 50 por ler. */
+  const porLer = [], lidos = new WeakSet();
+  function paraLer(materials) {
+    const { properties } = renderer;
+    if (!properties) return;
+    for (const m of materials) {
+      const progs = properties.get(m).programs;
+      if (progs) for (const p of progs.values()) if (!lidos.has(p)) { lidos.add(p); porLer.push(p); }
+    }
+    if (porLer.length) agendarEstreia();
+  }
+  function ler(fim, n = Infinity) {
+    for (let i = 0; i < porLer.length && n > 0 && agora() < fim; ) {
+      const p = porLer[i];
+      if (!p.program) { porLer.splice(i, 1); continue; }        // o three já o descartou
+      if (p.isReady && !p.isReady()) { i++; continue; }
+      porLer.splice(i, 1); n--;
+      p.getUniforms(); p.getAttributes();                       // o que o menu já desenhou está lido: sai de graça
+    }
+  }
+
   async function warmRoot(root) {
     const started = (typeof performance !== 'undefined' ? performance : Date).now();
     const { materials, textures, donos } = collectNew(root);
     if (!materials.length) return { materials: 0, textures: 0, ms: 0, skipped: true };
-    await compile(soEstes(donos));
+    const ligados = compile(soEstes(donos));   // o `compile` do three é síncrono: os programas já existem aqui
+    paraLer(materials);                       // na fila antes da espera, senão o `pronto` não os via
+    await ligados;
     const uploaded = uploadTextures(textures);
     const ms = (typeof performance !== 'undefined' ? performance : Date).now() - started;
     stats.runs++;
@@ -432,6 +467,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     const fim = agora() + ms;
     haEnsaio = contextos.some(c => c.miniatura);
     try {
+      ler(Math.min(fim, agora() + Math.max(2, ms / 3)));
       const inteira = varrer();
       if (!luzesDaCena) return true;   // sem a conta das luzes não há chave certa
       for (const c of contextos) {
@@ -533,7 +569,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     },
     /* os programas de tudo o que se conhece já estão prontos nestes contextos? */
     pronto(ids) {
-      return varreduras > 0 && !chegou && ids.every(id => {
+      return varreduras > 0 && !chegou && !porLer.length && ids.every(id => {
         const e = estados.get(id);
         return !!e && !e.fila.length && !e.espera.length && !(e.estreias && e.estreias.length) && e.lidas === varreduras;
       });
@@ -587,6 +623,6 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
        relinka o programa. Esquecer o que foi aquecido força novo warm. */
     invalidate() { warmed.clear(); estados.clear(); familias.clear(); comSombra.clear(); vistos.clear(); },
 
-    get stats() { return { ...stats, queued: queue.length + emCurso, warmed: warmed.size }; },
+    get stats() { return { ...stats, queued: queue.length + emCurso, warmed: warmed.size, porLer: porLer.length }; },
   };
 }

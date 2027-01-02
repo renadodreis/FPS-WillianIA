@@ -1001,6 +1001,9 @@ servidor e bots ao mesmo tempo.
   ainda lia o programa (a conferência de erro espera a placa). O transparente dos dois lados é uma peça por lado, e o
   material que outra estreia ainda liga espera por ela: o 2º carro do mesmo modelo entrava e ligava no desenho. O
   mesmo teste conta programas por quadro e quem leu cada um primeiro. Chamar `warm` com o jogo andando volta ao burst.
+  E a PRIMEIRA LEITURA do programa (uniformes e a conferência de erro, que espera a placa) é trabalho à parte: o
+  `compileAsync` não a faz, e o que o menu ligou sem desenhar (a arma) era lido no 1º quadro do jogo. O `warm` põe cada
+  programa numa fila que se lê já pronto (`ler`); o mesmo teste cobra 0 programa do menu lido no desenho do jogo.
 - **A física não anda no menu, e o 1º passo do jogo montava o que é fixo** (a ordem do broadphase e os prismas do relevo
   debaixo dos carros parados): `aquecerMundo` (js/fisicaleve.js) faz isso no menu, com resultado igual bit a bit
   (`test/fisica-leve`). Cache nova do cannon-es que só nasce no primeiro passo entra ali.
