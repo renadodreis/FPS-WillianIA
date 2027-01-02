@@ -30,7 +30,8 @@
    0 → 0; sem o `Quebra.explosao` do `remoteBlast`, o foguete dele quebra 0; sem o `doMorro` do update, o morro nunca
    registra; sem o `matar`, a pele da TV fica 17 → 17; sem os `ecos`, o halo fica 0,5 → 0,5; sem a volta do `origAtr`,
    a TV e a janela do morro não voltam no menu; sem a cor que atravessa no shader dos cacos, saturação mediana 0,50
-   (com ela, 0,75–0,77; antes de tudo, 0,16).
+   (com ela, 0,75–0,77; antes de tudo, 0,16). Com o `Quebra.explosao` de volta no `Veiculos.aoExplodir`, o estouro de
+   carro e o da bomba varrem os lugares 2 vezes.
    Portas 21936 (solo) e 21938 (BR no celular).
    ================================================================ */
 'use strict';
@@ -244,6 +245,21 @@ describe('o que quebra', { skip: !CHROME && 'Chrome não encontrado', timeout: 2
     assert.ok(r.estado === 2 && r.perto > 5, `cenário: ${JSON.stringify(r)}`);
     assert.equal(r.longe, 0, 'a teia da TV ficou no ar, e presa na reserva');
     assert.equal(r.varreu, 1, 'a mesma granada varreu os lugares mais de uma vez');
+  });
+
+  /* a explosão de carro e a da bomba do posto passam pelo Grenades, que as leva ao que quebra, e pelo estilhaço nos
+     veículos (js/veiculos.js), que também as levava: duas varreduras por estouro, custo e cacos em dobro. Âncora: quantos
+     estouros o Grenades fez */
+  it('cada estouro varre os lugares uma vez, de qualquer tipo', async () => {
+    const r = await h.play(() => {
+      const { G, MP } = window.QA, Q = G.Quebra, P = MP.player, out = {}, ex = Q.explosao, gx = G.Grenades.explode;
+      let varreu = 0, estouros = 0; Q.explosao = function (...a) { varreu++; return ex.apply(this, a); };
+      try { for (const k of ['GRANADA', 'BAZUCA', 'VEICULO', 'POSTO']) { varreu = 0; estouros = 0; G.Grenades.explode = function (...a) { estouros++; return gx.apply(this, a); };
+        G.Grenades.explode(P.pos.clone().setY(P.pos.y + 40), k); G.Grenades.explode = gx; out[k] = [estouros, varreu]; } } finally { Q.explosao = ex; G.Grenades.explode = gx; }
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    for (const [k, [estouros, varreu]] of Object.entries(r)) assert.equal(varreu, estouros, `${k}: ${varreu} varreduras para ${estouros} estouro(s)`);
   });
 
   it('granada: a cadeira voa, tomba e para no chão; seis granadas por sala não passam da reserva nem deixam caco na parede', async () => {
@@ -490,13 +506,16 @@ describe('o que quebra: o projétil do BR no celular', { skip: !CHROME && 'Chrom
     const depoisDoTiro = await ler();
     host.emit('state', { pos: c.de, rotY: 0, heldWeapon: 'BAZUCA', ship: false, fall: false });
     await wait(300);
+    await h.play(() => { const Q = window.QA.G.Quebra, ex = Q.__ex = Q.explosao; window.__varreu = 0; Q.explosao = function (...a) { window.__varreu++; return ex.apply(this, a); }; });
     host.emit('shotFired', { weapon: 'BAZUCA', fromPos: [c.de[0], c.de[1] + 1.5, c.de[2]], toPos: c.foguete });
     await wait(1500);
+    const varreu = await h.play(() => { const Q = window.QA.G.Quebra; Q.explosao = Q.__ex; return window.__varreu; });
     const fim = await ler();
     console.log(`      ${c.lugar}: vitrine ${um.join(' → ')}; o foguete quebrou ${fim.lugar - depoisDoTiro.lugar} de ${c.perto} peças perto dela`);
     assert.equal(antes.janela, 0, 'cenário: a vitrine já estava quebrada');
     assert.deepEqual(um, [1, 2], 'o tiro do outro jogador não trincou e derrubou a vitrine nesta tela');
     assert.ok(fim.lugar > depoisDoTiro.lugar, 'o foguete do outro jogador estourou e não quebrou nada em volta');
+    assert.equal(varreu, 1, `o foguete do outro varreu os lugares ${varreu} vez(es)`);
     assert.equal(fim.paredes, c.paredes, 'a lista de paredes mudou');
   });
 
