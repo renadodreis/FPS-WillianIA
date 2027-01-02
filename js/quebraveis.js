@@ -53,6 +53,7 @@ export const RESERVA = 640;            // instâncias (cacos, peças soltas e tr
 const CORPOS = 300, FILHOS = 5, LUGARES_EV = 64, CAIXAS_EV = 64, RAIO_EV = 3.5;
 const G = 9.8, DORME_V2 = 0.03, DORME_S = 0.3, PISO_M = 0.25;
 const ALCANCE_EXPLOSAO = { GRANADA: 6.5, BAZUCA: 7.5 };
+const VIDRO_COR = 0.38;   // o canal mais forte da cor do caco de vidro, linear
 const COR_VIDRO = 0xb9d7df, COR_ESPELHO = 0xcfe2e8, COR_TRINCA = 0xeaf4f6, TELA_MORTA = 0x0e1114;
 
 /* O TAMANHO DO CACO: os `n` cacos somam a área do vidro da peça. Um terço da maior medida (o de antes) dava à garrafa
@@ -199,14 +200,31 @@ export function criarQuebraveis(deps) {
     const antes = mat.onBeforeCompile, chave = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
     const por = (sh, onde, marca, texto) => { if (!sh[onde].includes(marca)) throw new Error('quebraveis: sem ' + marca); sh[onde] = sh[onde].replace(marca, marca + texto); };
     /* `aBrilho`: 0 fosco (madeira, lata, papelão), 1 vidro (liso e com reflexo), 2 trinca (clara, com brilho
-       próprio, para a teia se ler contra a tela apagada e contra o fundo da janela) */
+       próprio, para a teia se ler contra a tela apagada e contra o fundo da janela).
+       O CACO DE VIDRO é a cor que ATRAVESSA, não a tinta da garrafa: a tinta escura (0x7a4a1c) num caco fosco era uma
+       lasca marrom no chão. Ela sobe até o canal mais forte valer VIDRO_COR e ganha saturação (o âmbar e o verde de garrafa, no mesmo tom),
+       parte da luz direta passa (o caco não é parede) e a do céu entra pelos dois lados. O vidro se lê pelo BRILHO: cada
+       caco tem uma faceta própria (a fração de `aBrilho` em volta de 1) e, quando ela espelha o alto do céu para o olho,
+       acende. Com o olho andando, acendem outros, como caco no chão */
     mat.onBeforeCompile = function (sh, rr) {
       if (antes) antes.call(this, sh, rr);
       por(sh, 'vertexShader', '#include <common>', '\nattribute float aBrilho; varying float vBrilho;');
       por(sh, 'vertexShader', '#include <begin_vertex>', '\nvBrilho = aBrilho;');
       por(sh, 'fragmentShader', '#include <common>', '\nvarying float vBrilho;');
-      por(sh, 'fragmentShader', '#include <roughnessmap_fragment>', '\nroughnessFactor = vBrilho > 0.5 ? 0.16 : roughnessFactor;');
-      por(sh, 'fragmentShader', '#include <metalnessmap_fragment>', '\nmetalnessFactor = vBrilho > 0.5 && vBrilho < 1.5 ? 0.3 : metalnessFactor;');
+      por(sh, 'fragmentShader', '#include <color_fragment>', `\nbool vidroCaco = vBrilho > 0.5 && vBrilho < 1.5;
+if ( vidroCaco ) diffuseColor.rgb = ${VIDRO_COR.toFixed(3)} * pow( diffuseColor.rgb / max( max( diffuseColor.r, diffuseColor.g ), max( diffuseColor.b, 0.02 ) ), vec3( 1.6 ) );`);
+      por(sh, 'fragmentShader', '#include <roughnessmap_fragment>', '\nroughnessFactor = vidroCaco ? 0.06 : vBrilho > 0.5 ? 0.16 : roughnessFactor;');
+      por(sh, 'fragmentShader', '#include <metalnessmap_fragment>', '\nmetalnessFactor = vidroCaco ? 0.0 : metalnessFactor;');
+      por(sh, 'fragmentShader', '#include <lights_fragment_end>', `\nif ( vidroCaco ) {
+	vec3 olho = normalize( vViewPosition ), cima = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), fase = vec3( 91.0, 57.0, 33.0 ) * ( vBrilho - 1.0 );
+	vec3 faceta = normalize( normal + 0.9 * sin( fase ) );
+	float ndv = abs( dot( faceta, olho ) ), ceu = dot( irradiance, vec3( 0.3333 ) );
+	vec3 tinge = 0.3 + 0.7 * diffuseColor.rgb / ${VIDRO_COR.toFixed(3)};
+	reflectedLight.directDiffuse *= 0.6;
+	reflectedLight.indirectSpecular *= tinge;   // o reflexo do ambiente no rasante apagava a cor: a luz que volta do caco atravessou o vidro
+	reflectedLight.indirectDiffuse += irradiance * diffuseColor.rgb * 0.5;
+	reflectedLight.indirectSpecular += ( irradiance * ( 0.02 + 0.1 * pow( 1.0 - ndv, 4.0 ) ) + ceu * 2.5 * pow( max( dot( reflect( - olho, faceta ), cima ), 0.0 ), 12.0 ) ) * tinge;
+}`);
       por(sh, 'fragmentShader', '#include <emissivemap_fragment>', '\ntotalEmissiveRadiance += diffuseColor.rgb * ( vBrilho > 1.5 ? 0.45 : 0.07 );');
       comLampadas(sh);
     };
@@ -367,7 +385,8 @@ export function criarQuebraveis(deps) {
     FILHO[c * FILHOS + NF[c]++] = s;
     OFF[s * 3] = ox; OFF[s * 3 + 1] = oy; OFF[s * 3 + 2] = oz; ESC[s * 3] = sx; ESC[s * 3 + 1] = sy; ESC[s * 3 + 2] = sz;
     if (cor !== corHex) { corHex = cor; _cf.setHex(cor); }   // a conversão de cor (três potências) uma vez por peça, não por caco
-    COR[s * 3] = _cf.r * tom; COR[s * 3 + 1] = _cf.g * tom; COR[s * 3 + 2] = _cf.b * tom; BRILHO[s] = brilho;
+    COR[s * 3] = _cf.r * tom; COR[s * 3 + 1] = _cf.g * tom; COR[s * 3 + 2] = _cf.b * tom;
+    BRILHO[s] = brilho === 1 ? 1 + 0.9 * (((s * 0.6180339) % 1) - 0.5) : brilho;   // o vidro leva a faceta da vaga na fração (sem sorteio)
     corSuja = true;
     return s;
   }

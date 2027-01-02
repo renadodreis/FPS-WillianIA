@@ -25,6 +25,12 @@
    `Rockets.aoPassar`, o foguete atravessa a vitrine inteira; assentando também no apoio de lado, caco
    rolando depois de 5 s; com as caixas só da lista do lugar, ou sem juntar de novo as caixas quando o caco sai
    da região, caco dentro da parede.
+   A PARTE DOIS (REINJEÇÕES medidas, cada uma deixa o caso vermelho): sem o `aoBala` do createEnemies no game.js,
+   12 tiros do soldado pela vitrine e ela inteira; sem o `Quebra.bala` do `playerFired`, a vitrine do outro jogador
+   0 → 0; sem o `Quebra.explosao` do `remoteBlast`, o foguete dele quebra 0; sem o `doMorro` do update, o morro nunca
+   registra; sem o `matar`, a pele da TV fica 17 → 17; sem os `ecos`, o halo fica 0,5 → 0,5; sem a volta do `origAtr`,
+   a TV e a janela do morro não voltam no menu; sem a cor que atravessa no shader dos cacos, saturação mediana 0,50
+   (com ela, 0,75–0,77; antes de tudo, 0,16).
    Portas 21936 (solo) e 21938 (BR no celular).
    ================================================================ */
 'use strict';
@@ -492,6 +498,47 @@ describe('o que quebra: o projétil do BR no celular', { skip: !CHROME && 'Chrom
     assert.deepEqual(um, [1, 2], 'o tiro do outro jogador não trincou e derrubou a vitrine nesta tela');
     assert.ok(fim.lugar > depoisDoTiro.lugar, 'o foguete do outro jogador estourou e não quebrou nada em volta');
     assert.equal(fim.paredes, c.paredes, 'a lista de paredes mudou');
+  });
+
+  /* O CACO DE GARRAFA NA TELA DO CELULAR, A 3 m: era uma lasca marrom acinzentada (saturação mediana 0,17 na garrafa
+     0x6b3d1a); vidro se lê pela cor que atravessa. Mede os pixels que os cacos mudam na tela (a mesma foto com e sem a
+     malha deles), de dia, com a resolução fixa */
+  it('o caco da garrafa marrom tem cor de vidro na tela do celular, a 3 m', async () => {
+    const r = await h.play(async () => {
+      const { G, MP } = window.QA, T = MP.THREE, Q = G.Quebra, q = window.__qb, P = MP.player;
+      const ar = document.getElementById('setAutoRes'); if (ar) { ar.value = '0'; ar.onchange(); }
+      G.Env.tod = 0.5; G.Env.weather = 'limpo';
+      const L = q.lugar('bar'), o = L.objs.filter(b => b.tipo === 'garrafa' && b.estado === 0 && b.faixas[0].p.cor === 0x6b3d1a && q.ficar(b, 1.8))[0];
+      if (!o) return { semGarrafa: 1 };
+      q.ficar(o, 1.8); await q.ver(); G.mouse.aiming = true; q.tick(40);
+      for (let i = 0; i < 3 && o.estado < 2; i++) { G.gun.mag = G.gun.magSize; G.gun.reloading = false; q.atirar(); await new Promise(f => requestAnimationFrame(() => requestAnimationFrame(f))); q.tick(20); }
+      q.tick(240); G.mouse.aiming = false;
+      const m = Q.malha, a = m.instanceMatrix.array, c = new T.Vector3(); let n = 0;
+      for (let s = 0; s < m.count; s++) { const b = s * 16; if (!(a[b] || a[b + 1] || a[b + 2]) || Math.hypot(a[b + 12] - o.cx, a[b + 14] - o.cz) > 1.5) continue; c.x += a[b + 12]; c.y += a[b + 13]; c.z += a[b + 14]; n++; }
+      if (!n) return { estado: o.estado, semCacos: 1 };
+      c.multiplyScalar(1 / n);
+      let x = 0, z = 0, g = 0, achou = false;
+      for (let t = 0; t < 72 && !achou; t++) {            // a 3 m (e 2,6 e 3,4), no chão da sala ou com os cacos no balcão
+        const an = t / 24 * Math.PI * 2, r = [3, 2.6, 3.4][Math.floor(t / 24)]; x = c.x + Math.cos(an) * r; z = c.z + Math.sin(an) * r; g = MP.groundAt(x, z, c.y + 1);
+        const ol = new T.Vector3(x, g + 1.62, z), d = c.clone().sub(ol), len = d.length(); d.normalize();
+        achou = g > c.y - 1.3 && g < c.y + 0.3 && MP.rayBlockedAt(ol, d, len) >= len - 0.1;
+      }
+      if (!achou) return { semVisada: 1 };
+      P.pos.set(x, g, z); window.__qb.alvo = null;
+      const cam = MP.camera, filhos = cam.children.map(f => [f, f.visible]); filhos.forEach(([f]) => { f.visible = false; });
+      const quadro = () => { cam.position.set(x, g + 1.62, z); cam.lookAt(c); cam.updateMatrixWorld(true); MP.scene.updateMatrixWorld(true); MP.composer.render(); };
+      for (let t = 0; t < 2; t++) { window.QA.tick(1, 0); quadro(); }
+      const gl = MP.renderer.getContext(), ler = () => { quadro(); const w = gl.drawingBufferWidth, hh = gl.drawingBufferHeight, b = new Uint8Array(w * hh * 4); gl.readPixels(0, 0, w, hh, gl.RGBA, gl.UNSIGNED_BYTE, b); return b; };
+      const A = ler(); m.visible = false; const B = ler(); m.visible = true; ler();
+      filhos.forEach(([f, v]) => { f.visible = v; });
+      const sat = [];
+      for (let t = 0; t < A.length; t += 4) if (Math.max(Math.abs(A[t] - B[t]), Math.abs(A[t + 1] - B[t + 1]), Math.abs(A[t + 2] - B[t + 2])) >= 24) { const mx = Math.max(A[t], A[t + 1], A[t + 2]); sat.push(mx ? (mx - Math.min(A[t], A[t + 1], A[t + 2])) / mx : 0); }
+      sat.sort((p, k) => p - k);
+      return { n, px: sat.length, satMed: sat.length ? +sat[sat.length >> 1].toFixed(2) : 0 };
+    });
+    console.log('      ' + JSON.stringify(r));
+    assert.ok(r.px > 80, `cenário: ${JSON.stringify(r)}`);
+    assert.ok(r.satMed >= 0.65, `o caco da garrafa marrom saiu lasca acinzentada na tela: saturação mediana ${r.satMed} em ${r.px} pixels`);
   });
 
   it('nenhum erro de página', () => assert.deepEqual(h.pageErrors, []));
