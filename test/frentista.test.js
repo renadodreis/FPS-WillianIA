@@ -168,10 +168,13 @@ describe('O frentista do posto, no jogo solo', { skip: !CHROME && 'Chrome não e
 
   /* os dois 'rente', colados ao meio-fio da ilha: o lado dele fica DENTRO do carro, e no segundo o trecho dele perto da
      bomba fica adiante da frente, no corredor. Ele atende da quina, de fora do corredor */
-  const ATENDE = [['ESPORTIVO GT', -0.3, 4.4], ['ESPORTIVO GT', -13.3, 5.6], ['ESPORTIVO GT', -7.6, 3.9], ['ESPORTIVO GT', -1.85, 4.4, 'rente'], ['ESPORTIVO GT', -1.85, 5.0, 'rente'], ['BUGGY', -0.2, 6.6], ['BUGGY', -13.3, 5.6], ['CAMINHÃO MILITAR', 0.0, 5.6], ['CAMINHÃO MILITAR', -13.45, 5.6]];
+  const ATENDE = [['ESPORTIVO GT', -0.3, 4.4], ['ESPORTIVO GT', -13.3, 5.6], ['ESPORTIVO GT', -7.6, 3.9], ['ESPORTIVO GT', -1.85, 4.4, 'rente'], ['ESPORTIVO GT', -1.85, 5.0, 'rente'], ['BUGGY', -0.2, 6.6], ['BUGGY', -13.3, 5.6], ['CAMINHÃO MILITAR', 0.0, 5.6], ['CAMINHÃO MILITAR', -13.45, 5.6],
+    /* o caminhão colado por dentro das ilhas: na volta do rodo o braço passava deitado à frente e entrava 4,7 cm na carroceria; e
+       entre as ilhas ele parava na quina, para sempre (o trecho da quina ao anel, conferido pela caixa do `cfg.half`, fechava por 3 mm) */
+    ['CAMINHÃO MILITAR', -8.6, 5.5, 'rente'], ['CAMINHÃO MILITAR', -5.4, 5.5, 'rente']];
   const com = {};
   for (const [nome, lx, lz, rente] of ATENDE) {
-    it(`${nome} ${rente ? `colado à ilha leste (z ${lz})` : lx > -5 ? 'na ilha leste' : lx > -9 ? 'entre as ilhas' : 'na ilha oeste'}: vem, abastece, passa o rodo e volta sem entrar no carro, na bomba nem na frente`, async () => {
+    it(`${nome} ${rente ? `colado à ilha ${lx < -7 ? 'oeste' : 'leste'} (x ${lx}, z ${lz})` : lx > -5 ? 'na ilha leste' : lx > -9 ? 'entre as ilhas' : 'na ilha oeste'}: vem, abastece, passa o rodo e volta sem entrar no carro, na bomba nem na frente`, async () => {
       const r = await h.play(async (n, x, z, ler) => { await FR.limpar(); return FR.atender(n, x, z, ler); }, nome, lx, lz, !Object.keys(com).length);
       console.log('      ' + JSON.stringify(r));
       com[`${nome}${lx}`] = r;

@@ -436,7 +436,10 @@ export function criarFrentista({ lugar, Civis, Car, state, player, Posto = () =>
     /* o trecho planejado (de onde ele começou, ou do ponto anterior), não o de onde ele está: na quina ele passa um pouco
        por fora, e dali a reta até o próximo ponto rasparia a lataria que o trecho de verdade não raspa */
     const i = Math.min(rumo.i, rumo.n - 1), a = via[Math.max(0, i)], ax = i > 0 ? via[i - 1].x : rumo.x0, az = i > 0 ? via[i - 1].z : rumo.z0;
-    const ok = fase !== 'preso' && rumo.n > 0 && trechoLivre(ax, az, a.x, a.z, caixas, nCaixas) && !jogadorNoTrecho(c);
+    /* encostado no carro, os primeiros pontos (a quina e o anel) são o passo que o `toqueDe` já provou contra a lataria DESENHADA;
+       pela caixa do `cfg.half` o trecho da quina passa 3 mm rente a ela, fechava, e ele ficava ali para sempre (o caminhão entre as ilhas) */
+    const passo = noToque && rumo.larga && i < saida();
+    const ok = fase !== 'preso' && rumo.n > 0 && (passo || trechoLivre(ax, az, a.x, a.z, caixas, nCaixas)) && !jogadorNoTrecho(c);
     rumo.para = !ok;
     if (ok) { espera = 0; return; }
     espera += dt;
