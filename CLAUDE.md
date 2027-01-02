@@ -529,6 +529,11 @@ escrita pelo validador — quem constrói não edita).
   pisca também de dia (Type B, MUTCD 6F.83), alternada, e só onde a tábua tem menos de um pixel (`DIA_PX`, js/eventosdesenho.js):
   de perto ela seria um comando a mais no teto do headset. Peça nova que se deve ver na pista se mede em 844 × 390
   (`test/bloqueio-dia-celular`).
+- **Quem está a pé na beira da pista vira VULTO de longe** (`criarVultos`, js/vultos.js, chamado no fim do `Civis.update`): no celular o
+  pedestre tinha 3 pixels a 104 m de dia. Um ponto opaco com piso de 7 px na cor da roupa, que só desenha enquanto o corpo tem menos de
+  `CEDE`·7 px (de longe a calça some no asfalto), com fundura (sem ela o que vinha depois o cobria). De noite tem a luz do corpo: fora
+  do facho não aparece, de propósito. Quem entra: `L.beira` (o lugar a menos de `BEIRA` m do eixo) ou o emprestado; nada de carona.
+  A medida é na TELA, numa janela em volta dele (`test/vultos-celular`): de noite o céu muda pixels entre dois desenhos.
 - **Carro aceso se vê de longe por um PONTO, não pelo disco** (`criarLanternas`, js/lanternas.js): o disco na lataria tem 10 cm, e a
   60 m sumia. Tamanho em pixel com piso, só do lado para onde a luz aponta, um comando para a frota toda. Ele sai da lataria por um
   recuo em METROS na fundura: fixo, atravessava morro e casa. Luz nova de coisa que se mexe na pista entra por ele (`test/carros-noite`).

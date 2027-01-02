@@ -38,6 +38,7 @@ import { corposDe, LONGE } from './corpos.js';
 import { pularEscondido } from './matrizes.js';
 import { criarRotas } from './rota.js';
 import { sorteador, anguloCurto } from './mente.js';
+import { criarVultos, VULTO } from './vultos.js';
 
 export const CIVIS = Object.freeze({
   OUVE_M: 40,                    // tiro e explosão a esta distância assustam
@@ -255,8 +256,12 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
   const sorte = sorteador(semente), civis = [], _lado = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2), _f = new THREE.Vector3();
   const susto = [];                                  // explosões avisadas de fora (Grenades)
   let relogio = 0, quadro = 0, ligado = true;
+  /* de longe, quem está na beira da pista é um vulto com piso em pixel (js/vultos.js) */
+  const vultos = estrada ? criarVultos({ THREE, scene, beira: c => c.estado !== 'VIAJA' && (c.emprestado || c.L.beira) }) : null;   // o emprestado desceu de um carro; quem vai de carona está dentro dele
+  const naBeira = (x, z) => { const q = estrada && estrada.em(x, z); return !!q && q.d < VULTO.BEIRA; };
 
   lista.forEach((L, i) => {
+    L.beira = naBeira(L.x, L.z) || !!(L.rota && L.rota.some(p => naBeira(p.x, p.z)));
     const g = new THREE.Group();
     g.position.set(L.x, L.y, L.z); g.rotation.y = L.giro; g.scale.setScalar(L.escala);
     scene.add(pularEscondido(g));
@@ -614,6 +619,7 @@ export function criarCivis({ THREE, scene, csmMat = null, Structures, obstaclesN
       c.corpo.quadro(q);
     }
     susto.length = 0;
+    if (vultos) vultos.update(civis, player.pos, scene.userData.noite || 0);
   }
 
   function recomecar() {
