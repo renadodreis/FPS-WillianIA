@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    INVENTÁRIO — a lista do desktop (TAB) e a bandeja do celular (INV).
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O CORPO DESENHADO COMO ALVO.
 

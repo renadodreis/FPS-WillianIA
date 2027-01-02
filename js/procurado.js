@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    PROCURADO: quem abate civil passa a ser caçado por um tempo.
 

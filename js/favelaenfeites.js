@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE ENFEITA A FAVELA E NÃO BARRA NADA: fio, roupa no varal, bandeirinha,
    cordão de lâmpadas, antena, mural, letreiro, planta, pipa.

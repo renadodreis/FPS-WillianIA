@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O GOLEM DA FORTALEZA (sala online): o corpo dele.
 

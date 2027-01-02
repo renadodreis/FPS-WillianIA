@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    MATRIZ SÓ DE QUEM SE MEXEU.
 

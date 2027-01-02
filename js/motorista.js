@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    QUEM DIRIGE: um corpo sentado, com as mãos no volante e o pé no pedal.
 

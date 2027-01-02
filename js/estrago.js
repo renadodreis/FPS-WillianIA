@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O ESTRAGO NO CARRO. O carro levava tiro e batida e continuava com cara de novo: só a porcentagem no
    painel e a fumaça no fim. Aqui o que ele PERDEU DE VIDA aparece na lataria: risco e tinta raspada,

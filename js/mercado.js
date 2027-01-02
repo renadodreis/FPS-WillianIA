@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O MERCADO DA BEIRA DA CIDADE (mercado.glb), peça por peça.
 

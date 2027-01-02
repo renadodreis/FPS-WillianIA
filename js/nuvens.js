@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    NUVENS: O MESMO RUÍDO, LIDO DE UMA TEXTURA.
 

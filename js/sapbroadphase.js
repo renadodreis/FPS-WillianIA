@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    BROADPHASE SAP — mesma resposta, sem o laço quadrático.
 

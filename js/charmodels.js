@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Personagens 3D rigados (inimigos/boss): carregamento com cache, clone de
    esqueleto por instância (SkeletonUtils) e normalização pé-no-chão.
    Cada build() devolve { root, mixer, actions } — quem chama pendura o root

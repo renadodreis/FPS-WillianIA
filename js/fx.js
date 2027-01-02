@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    EFEITOS — object pooling: nada é criado/destruído durante o loop.
 

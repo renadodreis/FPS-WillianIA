@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Rig visual de rodas dos veículos: os GLBs vêm com as rodas fundidas na
    carroceria (agrupadas por material, sem nós próprios e sem animações).
    Este módulo recorta as 4 rodas por REGIÃO GEOMÉTRICA calibrada por ativo

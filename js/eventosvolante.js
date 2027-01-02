@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    EVENTOS PARA QUEM ESTÁ DIRIGINDO: bloqueio na pista e carga em fuga.
 

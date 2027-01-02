@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O CORPO DOS BICHOS: a passada, a pose e a forma dos que vivem perto
    de gente (vira-lata e galinha).

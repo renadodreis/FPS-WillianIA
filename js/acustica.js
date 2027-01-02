@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Reflexões da arma local e adaptação do ouvido a explosões próximas.
    Um grafo por contexto. UI e música passam fora dele. */
 export function criarAcustica(ctx, armas, ambiente, entrada, saida) {

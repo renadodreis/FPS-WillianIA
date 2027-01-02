@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O FACHO DO FAROL NO CHÃO.
    O farol era o clarão da arma emprestado (js/car.js, `farol`): uma luz pontual a 4 m do

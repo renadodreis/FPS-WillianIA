@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A FÍSICA DE QUEM DIRIGE.
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O ROJÃO DO OLHEIRO (js/guarnicao.js decide quando).
 

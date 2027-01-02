@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A LUZ AMBIENTE VEM DO CÉU, não de uma sala.
 

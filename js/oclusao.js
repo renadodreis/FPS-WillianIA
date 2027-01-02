@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OCLUSÃO DA ASSISTÊNCIA DE MIRA — o que a TELA desenha e o tiro não
    conhece.

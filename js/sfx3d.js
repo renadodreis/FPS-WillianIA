@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Áudio espacial — NÚCLEO PURO (sem WebAudio, sem THREE, sem DOM).
    Toda a política que decide QUEM toca, QUÃO ALTO e QUÃO ABAFADO

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Cobertura de céu — fonte central e BARATA de "está debaixo de teto?".
    Retângulos de telhado (prédios da cidade, torre, lajes, estruturas do
    campo) num hash espacial + um provider dinâmico (cabine da nave em

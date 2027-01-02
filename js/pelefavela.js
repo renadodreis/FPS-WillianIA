@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A PELE DA FAVELA: um material só para o morro inteiro.
 

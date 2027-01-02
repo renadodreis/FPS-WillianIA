@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    REMAPEAMENTO DE TECLAS — módulo PURO (sem DOM, sem three).
 

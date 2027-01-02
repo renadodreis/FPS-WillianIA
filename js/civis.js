@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS CIVIS: gente comum pelo mapa, que vive a vida e foge do tiro.
 

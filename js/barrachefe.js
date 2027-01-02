@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    BARRA DE VIDA DE CHEFE: uma só na tela, a do chefe acordado mais perto.
 

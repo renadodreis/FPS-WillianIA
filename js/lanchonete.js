@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A LANCHONETE da pista (js/paradas.js desenha; aqui ela funciona).
 

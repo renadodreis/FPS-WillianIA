@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A FAVELA DESENHADA. O dado (casas, paredes, pisos, caminhos) é de
    js/favela.js e os móveis, de js/favelamoveis.js; aqui só há malha.

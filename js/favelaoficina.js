@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A OFICINA (worker): pinta as peles e o atlas do morro em outro núcleo,
    enquanto a página monta a malha. No telefone era 0,75 s de tela parada no

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 import * as THREE from 'three';
 import { apontarFachos, LENTE } from './facho.js';
 import { criarLanternas, LANTERNA, setaAcesa, forcaDoAlerta } from './lanternas.js';

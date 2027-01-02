@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A PELE DA CIDADE: asfalto, calçada, concreto e vidro.
 

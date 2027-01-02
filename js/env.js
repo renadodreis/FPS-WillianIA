@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AMBIENTE DINÂMICO — ciclo dia/noite, estrelas, chuva e neve.
    Horário e clima vêm do js/climate.js (determinístico por seed+tempo,

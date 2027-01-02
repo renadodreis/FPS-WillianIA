@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Worker do minimapa (PARALELISMO): recebe um Float32Array compacto de posições
    e desenha o radar num OffscreenCanvas — fora da thread principal do jogo.
    Layout do buffer: [yaw, px, pz, carX, carZ, alcance em metros,

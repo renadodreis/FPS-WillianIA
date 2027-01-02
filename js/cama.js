@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AS CAMAS DAS CASAS DA ESTRADA (js/mobilia-estrada.js desenha; aqui servem).
 

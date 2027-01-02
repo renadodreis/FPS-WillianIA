@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS BAÚS DA PARTIDA, PELA SEMENTE. Puro: sem three, sem DOM.
 

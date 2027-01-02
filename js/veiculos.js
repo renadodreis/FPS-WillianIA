@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    VEÍCULOS COM VIDA — o lado do CLIENTE.
 

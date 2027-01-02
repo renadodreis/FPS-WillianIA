@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS JOGADORES DA SALA NUM COMANDO SÓ.
 

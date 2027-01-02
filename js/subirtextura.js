@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    TEXTURA GRANDE SOBE EM FAIXAS. O atlas do morro (2048 × 2048, 16 MB) subia para a placa numa chamada só, no
    aquecimento do menu: num processador 4 vezes mais lento, 77 a 113 ms de `texSubImage2D` num quadro. Aqui a

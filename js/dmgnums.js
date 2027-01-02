@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 export function createDmgNums(deps) {
   // `xr()` devolve o retorno de combate do headset (js/xr/xrgolpe.js) ou null
   const { rand, _v1, camera, xr = () => null } = deps;

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Classificação CENTRAL de biomas — fonte única dos pesos/limiares que antes
    viviam espalhados em game.js (cores da malha), grass.js e scenery.js.
    Prioridade explícita: water → shore → volcanic → urban → alpine → ruído

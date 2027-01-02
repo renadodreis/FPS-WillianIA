@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* helpers de IA compartilhados entre as criaturas (PvE) */
 import * as THREE from 'three';
 import { retaNaMalha } from './obstaculos.js';

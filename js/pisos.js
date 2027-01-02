@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O PISO DEBAIXO DA RODA: `pisoEm(x, z)`.
 

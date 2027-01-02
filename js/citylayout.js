@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    CITY_LAYOUT — fonte única do desenho urbano (dados + máscara espacial).
    PURO: sem THREE, sem DOM, sem Math.random. Determinístico e testável

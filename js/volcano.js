@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* vulcão: modelo GLB no canto do mapa + poço de lava na cratera que dá
    dano contínuo. O CHÃO continua sendo o terreno (heightmap 2D do modelo
    baked em terrain.js); a BALA e a visada conhecem também a rocha

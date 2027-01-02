@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O LUAR: a lua, o céu da noite e a conta da luz de cada hora.
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* lagos nas bacias do terreno — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { ALEM_DA_BORDA } from './borda.js';

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Castelo do boss: encaixe determinístico sobre o terreno sem deformar a
    superfície canônica. O módulo publica uma descrição única de layout,
    colisores e pisos; o GLB é apenas o adapter visual assíncrono. */

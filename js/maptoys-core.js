@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Atrações do mapa — NÚCLEO PURO (sem THREE/DOM).
    Matemática das 5 brincadeiras: cama elástica, aros de acrobacia,

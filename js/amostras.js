@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Efeitos originais do Sound. Cada banco é um FLAC com 50 ms de guarda entre
    cortes. Início e duração em segundos no PCM, independentes do sampleRate do
    aparelho. Nos loops a emenda já tem crossfade no arquivo. */

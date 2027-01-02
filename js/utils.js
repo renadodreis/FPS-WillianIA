@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* utilidades puras + temporarios compartilhados (evita alocacao no loop) */
 import * as THREE from 'three';
 

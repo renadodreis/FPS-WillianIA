@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE O CARRO DEIXA NO CHÃO E NO AR: marca de pneu, poeira e pedrisco.
 

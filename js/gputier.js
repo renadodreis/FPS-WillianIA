@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AUTO-TIER DE QUALIDADE — o primeiro boot para de ser uma aposta.
 

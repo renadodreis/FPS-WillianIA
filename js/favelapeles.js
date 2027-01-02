@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AS 16 PELES DO MORRO, pintadas em código: 2 × 2 m cada, uma camada da
    `pilha` de js/pelefavela.js. R é o claro-escuro, G diz onde vale a tinta do

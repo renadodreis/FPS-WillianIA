@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OBSTÁCULOS — o que barra a bala FORA das construções, como DADO PURO:
    árvores, pedras, cactos, a tenda do acampamento e os POIs (mercado,

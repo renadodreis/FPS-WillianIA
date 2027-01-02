@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    EVENTOS DO SOLO: suprimento, comboio e posto tomado.
 

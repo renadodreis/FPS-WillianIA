@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A PATRULHA: os robôs que caçam quem é PROCURADO (js/procurado.js).
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS GUARDAS DA TORRE NEXUS
 

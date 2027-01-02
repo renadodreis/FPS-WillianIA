@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O MUNDO NÃO ACABA NA BORDA.
 

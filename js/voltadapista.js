@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE FAZER DIRIGINDO — só no solo.
 

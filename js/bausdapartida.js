@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS BAÚS DA PARTIDA ONLINE, do lado de quem joga. ONDE eles ficam é do servidor
    (js/baus.js, no `init`): aqui eles são desenhados, abertos, e pousados de novo

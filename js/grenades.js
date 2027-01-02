@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    GRANADAS — arco físico, quique no terreno, explosão em área
    ================================================================ */

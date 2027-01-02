@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE SE VÊ DOS EVENTOS (js/eventos.js decide, aqui se desenha).
 

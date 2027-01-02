@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    SEGREDOS DO MAPA 🗝️ — três recompensas para quem explora.
 

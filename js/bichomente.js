@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE O BICHO SABE E DO QUE ELE FOGE. Puro: sem THREE, sem sorteio.
 

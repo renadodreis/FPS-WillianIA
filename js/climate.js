@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Clima/dia-noite DETERMINÍSTICO e compartilhado — fonte única usada pelo
    solo (js/env.js, relógio da sessão) e pelo Battle Royale (relógio da
    partida). Funções PURAS de (seed, tempo): mesmo estado em todo cliente,

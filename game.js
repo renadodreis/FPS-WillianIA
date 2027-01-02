@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 import * as THREE from 'three';
 import { noSeed } from './js/meshutils.js';
 import * as CANNON from 'cannon-es';

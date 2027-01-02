@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O MOTORISTA QUE REAGE (só no solo): a regra, sem THREE nem física.
 

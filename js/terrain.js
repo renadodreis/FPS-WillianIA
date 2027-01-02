@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* terreno: funcao de altura compartilhada (fBm de simplex), plataformas,
    grade de obstaculos e nivel da agua — a UNICA fonte de verdade do chao.
    Factory: a permutacao do SimplexNoise consome Math.random, que precisa

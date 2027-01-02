@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AS FACHADAS DA FAVELA: janela, porta, loja, cano, cartaz, pichação.
 

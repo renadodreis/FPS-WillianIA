@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    DETECÇÃO DE DISPOSITIVO MÓVEL — módulo PURO (sem DOM, sem three).
 

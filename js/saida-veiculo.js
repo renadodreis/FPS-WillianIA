@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    SAIR E ENTRAR DE VEÍCULO — a regra única do carro e do helicóptero.
 

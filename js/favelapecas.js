@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    COMO SE DESENHA CADA MÓVEL DA FAVELA.
 

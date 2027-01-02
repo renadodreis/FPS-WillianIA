@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* TRABALHO QUE NÃO PRECISA SAIR NUM QUADRO: um gerador, tocado em tarefas de até `ms`, com `pausa` ms de folga entre
    uma e outra. Sem a folga, as tarefas vinham uma atrás da outra e enchiam o intervalo entre dois quadros: a conta
    saía do quadro em que o modelo chega e alongava os seguintes (num processador 4× mais lento, era ela a maior conta

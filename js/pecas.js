@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AS PEÇAS DA OFICINA (só no solo): o carro parado na garagem, e a BUZINA compra.
 

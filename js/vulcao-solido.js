@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O VULCÃO DESENHADO COMO SÓLIDO — puro (sem three, sem DOM): o mesmo
    código no navegador, no servidor e no processo dos bots.

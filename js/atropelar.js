@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    ATROPELAR — o único atropelamento do jogo (contrato da fase 2: CIDADE e
    BICHOS só implementam `damage(dano, onde, dir, cabeca, 'carro')`).

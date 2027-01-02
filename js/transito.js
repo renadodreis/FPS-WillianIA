@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O TRÂNSITO DA ESTRADA (só no solo). Não há carro novo: quem anda são os das
    paradas (js/paradas.js, `vaga`), enquanto ninguém olha para a vaga deles, com a

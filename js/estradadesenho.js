@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A ESTRADA DESENHADA. O dado (traçado, altura, móveis) é de js/estrada.js;
    aqui só há malha e shader.

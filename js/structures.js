@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    CONSTRUÇÕES — torres de vigia, cabanas, ruínas, cidade e o forte
    Tudo mesclado em UMA malha com vertex colors (1 draw call) +

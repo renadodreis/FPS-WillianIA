@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    ARMARIA — as armas modeladas por código.
 

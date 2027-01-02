@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O CARRO ENQUANTO O MODELO NÃO CHEGA. No 4G o jogo começa de 2 a 7 s antes de
    os modelos dos carros chegarem, e ao lado da barraca do começo havia um tijolo

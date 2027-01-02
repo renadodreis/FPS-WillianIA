@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A LOJA DO POSTO (js/paradas.js desenha; aqui ela vende).
 

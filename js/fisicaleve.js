@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A FÍSICA SÓ ANDA NO QUE ANDA.
 

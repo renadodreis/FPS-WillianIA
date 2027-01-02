@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A BUZINA. Ao volante não se atira, e o aperto do tiro estava à toa: clique no
    PC, o botão do ATIRAR (que vira BUZINA) no celular, e no headset o botão de

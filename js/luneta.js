@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A LUNETA DO MIRANTE (js/paradas.js desenha; aqui ela funciona).
 

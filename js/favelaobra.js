@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A OBRA: junta face por face a malha da favela, com os atributos que o
    material de js/pelefavela.js lê (pele, semente, brilho, bandeiras).

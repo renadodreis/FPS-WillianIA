@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    ESCALA ADAPTATIVA DE RESOLUÇÃO — controlador puro (sem three, sem DOM).
 

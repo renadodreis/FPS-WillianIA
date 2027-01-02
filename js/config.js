@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    CONSTANTES AJUSTÁVEIS — mexa aqui para calibrar qualidade/perf
    ================================================================ */

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    FOGUETES da bazuca — projétil físico com rastro de fumaça
    ================================================================ */

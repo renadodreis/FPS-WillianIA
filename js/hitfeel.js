@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    GAME FEEL DE COMBATE — camada de tela (DOM + FX poolado).
    O QUE decidir mora em js/hitfeel-core.js; aqui só se DESENHA.

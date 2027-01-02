@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A OFICINA da pista (js/paradas.js desenha; aqui ela funciona).
 

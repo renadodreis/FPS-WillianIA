@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A FORMA DO SOLDADO ONLINE: a geometria de um boneco, com as seis armas e o
    paraquedas, e a conta que dobra cotovelo e joelho.

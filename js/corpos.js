@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS INIMIGOS DO SOLO, UM COMANDO DE DESENHO POR ESPÉCIE.
 

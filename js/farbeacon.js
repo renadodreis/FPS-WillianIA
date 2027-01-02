@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    FAROL — o feixe de findability que ATRAVESSA o plano far.
 

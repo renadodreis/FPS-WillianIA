@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* interação (tecla E): baús, bazuca, veículos — extraído de game.js; deps explícitas */
 import { buildChest, assentarBaus, BRILHO, FACHO_M, TAMPA_ABERTA } from './chestmodel.js';
 import { lugarDoBau, veOBau } from './baus.js';

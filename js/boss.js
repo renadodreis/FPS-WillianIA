@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* COLOSSO — guardião do forte — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';

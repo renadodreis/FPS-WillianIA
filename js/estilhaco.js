@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* DE ONDE O ESTILHAÇO OLHA. A cobertura de uma explosão é medida de um ponto
    0,2 m acima dela, para o desnível do chão não esconder ninguém. Só que subir
    às cegas atravessa o que estiver em cima: numa lataria inclinada 3,3° na

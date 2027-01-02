@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    INTERPOLAÇÃO DE SNAPSHOTS — jogadores remotos. Núcleo PURO (sem DOM,
    sem THREE, sem rede): roda igual no navegador e no `node --test`.

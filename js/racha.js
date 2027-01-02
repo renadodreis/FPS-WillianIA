@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O RACHA DA ESTRADA (só no solo). Um carro das paradas (js/transito.js) alcança
    quem dirige, emparelha e buzina. Buzinou de volta, está valendo: ganha quem

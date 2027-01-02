@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    TORRE DE VIGIA — CONTRATO GEOMÉTRICO PURO (sem THREE, sem DOM).
 

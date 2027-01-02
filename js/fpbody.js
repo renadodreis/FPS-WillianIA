@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Corpo do jogador em primeira pessoa — helldiver rigado (51 ossos).
    Substitui as mãos-caixa: o corpo inteiro fica pendurado na câmera e os
    braços são resolvidos por IK de 2 ossos mirando as MESMAS âncoras

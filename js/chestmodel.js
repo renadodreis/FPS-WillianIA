@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Modelo de BAÚ compartilhado — solo (js/interact.js) e BR (br-game.js).
    Arca de tábuas com cintas de ferro e friso dourado; corpo OCO: aberto,

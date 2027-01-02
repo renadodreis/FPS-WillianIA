@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    MORRO DO VAGALUME: a favela como DADO PURO.
 

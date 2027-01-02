@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    PRIMEIROS PASSOS — o jogo ensina a jogar, um passo por vez.
 

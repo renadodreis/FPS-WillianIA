@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE QUEBRA — garrafa, copo, prato, abajur, lata, lata de tinta, caixa,
    cadeira, TV e monitor, vidro de geladeira e de freezer, espelho e janela.

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* vida ambiente: borboletas, pássaros, fogueira, bandeiras — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';

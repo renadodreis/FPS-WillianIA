@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    LUZ PONTUAL SÓ ONDE ELA ALCANÇA.
 

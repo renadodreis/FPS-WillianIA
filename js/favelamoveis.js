@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS MÓVEIS DA FAVELA: o que há dentro das casas, nas lajes e nos becos.
 

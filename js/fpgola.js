@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O ALTO DO CORPO EM PRIMEIRA PESSOA: gola e ombros baixados, tronco FECHADO.
 

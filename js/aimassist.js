@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    ASSISTÊNCIA DE MIRA DO TOQUE — núcleo PURO.
 

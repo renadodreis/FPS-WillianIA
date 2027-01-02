@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A CABINE DE QUEM DIRIGE EM VR.
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    POR ONDE IR, num lugar que já traz os caminhos prontos.
 

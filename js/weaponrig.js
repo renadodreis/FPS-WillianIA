@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Rig declarativo das armas em primeira pessoa.
    Fonte única de: pose de ADS por mira (eixo óptico eye→front mapeado pro -Z
    da câmera), âncoras de empunhadura/boca, acessórios de mira (tecla T) e

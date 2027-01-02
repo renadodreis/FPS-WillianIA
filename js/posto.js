@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O POSTO DE GASOLINA da pista (js/paradas.js desenha; aqui ele funciona).
 

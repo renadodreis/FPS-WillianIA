@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O FUZIL DE OURO, o troféu do dono do morro (js/chefe.js).
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Canhão de Circo — NÚCLEO PURO (sem THREE, sem DOM).
    O MESMO código roda no navegador (js/cannon.js importa isto) e nos

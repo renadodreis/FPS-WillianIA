@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    MANOBRAS (só no solo): dirigir bem rende. Três coisas contam, e todas saem do
    que a física já mede (js/fisicacarro.js):

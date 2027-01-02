@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O BARRO NO CARRO. Fora da pista o carro suja, mais depressa no molhado; atravessar
    o rio tira um pouco, e o LAVA-RÁPIDO do posto tira tudo e paga pelo que tirou.

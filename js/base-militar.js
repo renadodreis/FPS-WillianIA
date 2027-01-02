@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A BASE MILITAR POR DENTRO — o acabamento das duas bases. Dado PURO, no kit de
    js/mobilia-estrada.js: o que se vê é o que segura a bala, no cliente, no servidor

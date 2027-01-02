@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A ESTRADA — circuito fechado em volta do mapa, com dois ramais que entram
    na cidade. Dado PURO (sem three, sem DOM, sem Math.random): cliente,

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Veste o arsenal com as armas da armaria (js/armaria.js): troca o desenho
    procedural de js/weapons.js pela arma forjada, pendura as peças que se mexem
    (carregador, ferrolho, telha, gatilho) nos nós que o jogo já anima e põe a

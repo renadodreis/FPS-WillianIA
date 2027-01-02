@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Voz dos bichos — NÚCLEO PURO (sem WebAudio, sem THREE, sem DOM).
    Cada som é uma RECEITA: partes com onda, curva de frequência, envelope,

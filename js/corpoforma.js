@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A FORMA DOS INIMIGOS DO SOLO: soldado (com o Executivo), esqueleto, zumbi e
    robô, modelados por código, uma geometria por espécie.

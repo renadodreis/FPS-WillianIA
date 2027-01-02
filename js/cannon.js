@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Canhão de Circo 🎪 — atração física num ponto vazio do mapa.
    Chegue na clareira deserta, mire virando o corpo, aperte E e seja

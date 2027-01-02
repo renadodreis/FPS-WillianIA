@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE ESTÁ NA FRENTE DO CAMINHÃO DE EVENTO (o comboio e a carga em fuga).
 

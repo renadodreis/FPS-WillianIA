@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O MOTORISTA QUE O JOGADOR FEZ PARAR, NO JOGO (só no solo). A regra é de
    js/motoristas.js; aqui ela encontra o trânsito (js/transito.js), o corpo dos

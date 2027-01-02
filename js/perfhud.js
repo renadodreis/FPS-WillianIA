@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OVERLAY DE DIAGNÓSTICO (F3 ou ?perf=1)
 

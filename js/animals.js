@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* animais — cervos e lobos no mato, vira-latas e galinhas no morro e nas paradas.
    Corpo e passada: js/bichoforma.js. O que cada um sabe: js/bichomente.js. Anda pelo
    js/passo.js dos inimigos (parede, pedra, água, barranco), e quantos mordem juntos é

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    ONDE O PRÊMIO CAI. Puro: sem three, sem DOM, sem sorteio.
 

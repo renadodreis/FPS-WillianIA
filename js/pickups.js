@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    PICKUPS — o que cai do inimigo e o que espera nas construções.
    O QUE cai é js/recompensa.js e ONDE é js/entrega.js; aqui é como se vê e como

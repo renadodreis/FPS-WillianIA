@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    TÉRREO OCO DOS PRÉDIOS DA CIDADE — CONTRATO PURO (sem THREE/DOM).
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O DISCO CAÍDO DO VISITANTE — puro (sem three), o MESMO no cliente, no
    servidor e nos bots.

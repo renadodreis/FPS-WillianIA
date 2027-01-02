@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS LUGARES DO MORRO QUE TÊM CARA PRÓPRIA: a sala do chefe, o baile, o
    mirante, o muro da mansão, o paredão do campinho.

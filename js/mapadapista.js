@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O RADAR DE QUEM DIRIGE. A pé ele mostra 95 m; no carro isso são 3 s de pista,
    e as paradas nem apareciam nele. Ao volante (e voando) ele abre, e cada parada

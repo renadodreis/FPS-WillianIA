@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    GAME FEEL DE COMBATE — núcleo PURO (sem DOM, sem THREE, sem rede).
    Roda igual no navegador e no `node --test`.

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ESQUELETOS: moram em ruína, torre e cabana, e guardam o lugar deles. Um por
    lugar. Percebem por visão e som, vêm até dois de cada vez, erram o golpe em
    quem sai da frente, perdem o rastro e voltam para casa (js/mente.js decide,

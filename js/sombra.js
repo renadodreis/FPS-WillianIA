@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A SOMBRA ENCOSTA EM QUEM A FAZ.
 

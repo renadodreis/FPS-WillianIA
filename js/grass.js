@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* grama instanciada com vento no vertex shader — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { noSeed } from './meshutils.js';

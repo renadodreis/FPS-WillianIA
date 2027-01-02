@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O COLETE NO CORPO DE QUEM JOGA: 50, 100 e 150 de proteção.
 

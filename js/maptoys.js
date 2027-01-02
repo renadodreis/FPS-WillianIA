@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    Atrações do mapa 🎪 — mais entretenimento em pontos vazios, leve e
    client-side (zero servidor, zero worldgen: geometria em noSeed pós-init).

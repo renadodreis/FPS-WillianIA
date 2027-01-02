@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE O INIMIGO SABE, E QUANTOS VÊM DE CADA VEZ.
 

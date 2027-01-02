@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    AS PAREDES DA FAVELA: cada face de cada caixa do dado, com a pele do lugar
    onde ela está.

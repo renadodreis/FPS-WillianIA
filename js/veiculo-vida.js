@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    VEÍCULO COM VIDA — a regra ÚNICA, como dado puro.
 

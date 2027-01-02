@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O SOM DE QUEM DIRIGE. Gravações em loop sobre o motor harmônico.
 

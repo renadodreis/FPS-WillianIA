@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    MENU INICIAL — câmera cinematográfica + vida da tela de título.
 

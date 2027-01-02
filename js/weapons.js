@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* arsenal em primeira pessoa: materiais, modelos procedurais e registro */
 import * as THREE from 'three';
 import { pularEscondido } from './matrizes.js';

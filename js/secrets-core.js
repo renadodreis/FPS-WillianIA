@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    SEGREDOS DO MAPA — NÚCLEO PURO (sem THREE, sem DOM).
 

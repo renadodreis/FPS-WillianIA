@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* GERADO por scripts/caixas-dos-carros.mjs a partir dos modelos desenhados: não edite.
    Caixas de bala dos carros, no referencial do chassi: [x0, y0, z0, x1, y1, z1]. */
 export const CAIXAS_DOS_CARROS = {

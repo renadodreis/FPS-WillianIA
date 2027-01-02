@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS AVISOS NA TELA do computador e do celular (no headset quem fala é
    js/xr/xravisos.js). Puro: o DOM e o relógio entram por fora.

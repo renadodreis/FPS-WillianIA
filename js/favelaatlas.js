@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O ATLAS DA FAVELA: tudo o que tem letra ou desenho próprio, numa folha só.
 

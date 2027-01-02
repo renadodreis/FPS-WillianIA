@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    PAREDES — o mundo SÓLIDO das construções como DADO PURO.
 

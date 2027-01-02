@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O GUINCHO (só no solo): veículo que explodiu, ou carro que ficou debaixo
    d'água, volta inteiro à vaga dele depois de VOLTA_S. Antes não voltava até a

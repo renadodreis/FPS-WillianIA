@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O QUE A ESTRADA TEM DE SÓLIDO — a ponte, as paradas e os móveis da pista.
    Dado PURO.

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    OS QUATRO TÉRREOS DA CIDADE COM CARA E NOME — dado PURO (sem three).
 

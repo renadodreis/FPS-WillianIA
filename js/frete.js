@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O FRETE DO CELEIRO (js/paradas.js desenha; aqui ele funciona).
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    TELHADOS DO CAMPO — cabana, torre de vigia e barraca da base militar. Dado PURO: os
    triângulos que js/structures.js desenha são os que seguram bala (js/obstaculos.js).

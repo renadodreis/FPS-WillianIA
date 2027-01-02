@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    EXPLOSIVO — a tabela ÚNICA de raio e dano de área, como dado puro.
 

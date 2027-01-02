@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    O DONO DO MORRO, o chefe da favela.
 

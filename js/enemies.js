@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* SOLDADOS: patrulham um lugar, percebem por visão e som, investigam, chamam
    quem está ao lado, brigam de uma distância que dá para responder e voltam ao
    posto. Quem sabe o quê e quantos atiram juntos é js/mente.js; o passo é

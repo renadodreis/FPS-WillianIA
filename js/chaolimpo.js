@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    CHÃO LIMPO — onde o mato não nasce: a pegada de tudo que é construção.
 

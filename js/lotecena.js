@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    LOTE DO CENÁRIO — em VR, muitas peças viram UM comando de desenho.
 

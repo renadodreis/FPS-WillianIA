@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* CRIATURAS DA NOITE.
    ZUMBI: levanta do chão longe do jogador, vaga devagar, percebe por visão e
    som, agarra de frente. Lento e forte. FANTASMA: atravessa parede, vem reto e

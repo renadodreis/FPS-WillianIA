@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A MOBÍLIA DA ESTRADA — o acabamento e o recheio das paradas. Dado PURO,
    no dialeto de js/paradas.js (coordenadas locais, frente para +z).

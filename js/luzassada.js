@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A LUZ DAS LÂMPADAS DAS PARADAS, ASSADA NO VÉRTICE (`aLuz`).
    A lâmpada do teto (js/paradas.js, `luz`) brilhava e não iluminava:

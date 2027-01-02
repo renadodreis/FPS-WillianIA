@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    ACABAMENTO DE ARMA — tirado da própria geometria, sem textura.
 

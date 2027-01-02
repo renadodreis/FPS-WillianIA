@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* Cenário 3D: converte GLBs em geometria "assada" pra instancing barato
    (árvores) e em props únicos (mercado, casa da árvore, barris).
    As árvores viram UMA BufferGeometry com vertex colors (cores dos materiais

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    LANTERNAS ACESAS, DE NOITE, VISTAS DE LONGE: as dos eventos da pista (js/eventosdesenho.js) e as de todo carro
    aceso (`farol`, js/car.js).

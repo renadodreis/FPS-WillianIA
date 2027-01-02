@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    PREWARM — linkagem antecipada de programas WebGL e upload de textura.
 

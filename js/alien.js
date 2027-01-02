@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* VISITANTE — boss alienígena — extraído de game.js; deps explícitas */
 import * as THREE from 'three';
 import { noHelicoptero } from './aihelpers.js';

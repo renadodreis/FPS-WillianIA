@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================== áudio WebAudio (bancos de efeitos + reserva procedural) ==================
    Espacialização: sons com origem no MUNDO passam por um PannerNode tirado de
    um POOL reciclado (js/sfx3d.js manda na política); sons que saem da SUA

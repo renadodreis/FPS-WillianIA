@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    A CARONA: quem espera no ponto de ônibus pede para ir junto.
 

@@ -1,3 +1,4 @@
+//# allFunctionsCalledOnLoad
 /* ================================================================
    CONTROLES DE TOQUE — analógico, olhar por arrasto e botões.
 
