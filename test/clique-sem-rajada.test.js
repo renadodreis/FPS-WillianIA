@@ -5,8 +5,10 @@
    chegou no menu ainda está por ligar, e o `flush` ligava tudo de uma vez:
    num celular de 844 × 390, processador 4× mais lento e rede de 1,6 Mbit/s,
    29 programas num quadro de 450 ms logo depois do clique (os vizinhos, 150
-   a 350). Agora vão em pedaços até o teto do clique, e o que sobrar no teto
-   sai de uma vez, como antes: a entrada não espera mais.
+   a 350). Agora o flush começa no quadro seguinte ao clique e vai em pedaços
+   até o teto dele, e o que sobrar no teto sai de uma vez, como antes: a
+   entrada não espera mais. A conta dos pedaços, quadro a quadro, está em
+   test/prewarm (relógio do teste).
 
    O cenário é posto pelo teste, sem depender da hora em que o modelo chega:
    30 malhas de programa próprio entram na cena no instante do clique, numa
@@ -64,11 +66,13 @@ describe('o clique no solo não liga uma rajada de programas num quadro só', { 
     const c = await p.evaluate(() => { const b = document.getElementById('btnNew').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     try {
-      /* o clique cai logo antes do flush seguinte (o menu faz um por segundo): ele começa com o clique esperando, e a janela
-         tem quadros para os pedaços. Espera um flush que acabou depressa e clica 800 ms depois do começo dele */
+      /* o clique cai 250 ms depois do começo de um flush já acabado, a hora ruim: na vez seguinte (o menu faz um por
+         segundo) sobravam 200 ms até o prazo, um quadro, e tudo caía nele ({"4":30}, [6,24]). Com o clique o flush
+         começa no quadro seguinte, seja qual for a hora. (Clicando 800 ms depois, a vez seguinte caía no começo da janela,
+         e o teste passava sem isso.) */
       for (let i = 0; ; i++) {
         const f = await p.evaluate(() => { const F = window.__raj.flushes, x = F[F.length - 1]; return x && x.t1 ? { t0: x.t0, t1: x.t1, agora: performance.now() } : null; });
-        if (f && f.t1 - f.t0 < 600 && f.agora - f.t0 < 700) { await new Promise(ok => setTimeout(ok, Math.max(0, 800 - (f.agora - f.t0)))); break; }
+        if (f && f.agora - f.t0 < 200) { await new Promise(ok => setTimeout(ok, Math.max(0, 250 - (f.agora - f.t0)))); break; }
         if (i > 400) throw new Error('cenário: nenhum flush curto no menu');
         await new Promise(ok => setTimeout(ok, 25));
       }

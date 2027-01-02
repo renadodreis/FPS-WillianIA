@@ -755,7 +755,7 @@ const perfHud = createPerfHud({ renderer,
 const prewarm = noSeed(() => createPrewarm({ renderer, scene, camera, alvo: () => (XR.presenting ? null : composer.readBuffer),
   palco: new THREE.Scene(), olhoDoEnsaio: new THREE.PerspectiveCamera(), alvoDaSombra: () => composer.readBuffer,
   novaProfundidade: () => noSeed(() => new THREE.MeshDepthMaterial()) }));
-let prewarmBusy = false, prewarmNextAt = 0;
+let prewarmBusy = false, prewarmNextAt = 0, vezGuardada = 0, menuAntes = 0, quadroDoMenu = 50;
 /* MODELO QUE CHEGA DA REDE COM O JOGO ANDANDO (o Visitante, os carros): posto na cena no quadro em que chegava, o programa
    dele era ligado no meio do desenho, e o quadro esperava o driver. Aqui o driver compila em segundo plano, e quem chama só
    troca o corpo provisório depois. No menu não espera: lá quem prepara é a fila. No headset também não: o `warm` compila
@@ -826,6 +826,8 @@ function aquecerForaDaCena(raiz) {
 /* Janela segura = menu, lobby ou pausa. Aqui ninguém sente meio segundo
    de compilação; no meio do combate seria o travamento que queremos matar. */
 function prewarmIfIdle(nowMs) {
+  const d = nowMs - menuAntes; menuAntes = nowMs;
+  quadroDoMenu = d > 0 && d < 1000 ? d : 50;   // quanto dura o quadro do menu (a volta da partida não conta)
   prewarm.sombras();
   if (prewarmBusy) return;
   /* no menu e na sala do headset quem prepara são as fatias dos contextos de VR: o `flush` compila
@@ -833,10 +835,11 @@ function prewarmIfIdle(nowMs) {
      nenhuma desenha, como o nome de quem entra na sala, numa camada à parte (1 programa na contagem) */
   if (nowMs >= prewarmNextAt && !(XR.presenting && !state.started)) {
     prewarmBusy = true;
-    prewarmNextAt = nowMs + 1000;
+    /* o flush adiantado pelo clique (`pedirSolo`) devolve a vez que já estava marcada: o que chega depois dele ainda tem ela */
+    prewarmNextAt = vezGuardada > nowMs ? vezGuardada : nowMs + 1000; vezGuardada = 0;
     // sem await no loop: rejeição aqui viraria unhandledrejection no console
     /* com o clique do solo esperando, em pedaços até o teto dele (a rede lenta deixa o que chegou no menu por ligar) */
-    Promise.resolve(prewarm.flush({ prazo: () => (soloPedido ? soloPedido.prazo - 50 : 0) })).catch(() => {}).finally(() => { prewarmBusy = false; });
+    Promise.resolve(prewarm.flush({ prazo: () => (soloPedido ? soloPedido.prazo - 50 : 0), quadro: quadroDoMenu })).catch(() => {}).finally(() => { prewarmBusy = false; });
     return;
   }
   /* as contagens da partida só ANTES de ela começar: a pausa do BR não para o
@@ -901,6 +904,9 @@ const soloPronto = () => !Structures.favela.desenho.falta && prewarm.pronto([XR.
 function pedirSolo(trusted) {
   if (soloPronto()) { startGame(trusted); return; }
   soloPedido = { trusted, prazo: performance.now() + 1000, ate: setTimeout(() => soltarSolo(true), 1000) };
+  /* o flush em pedaços começa no quadro seguinte ao clique, não na vez dele (um por segundo): começando 800 ms depois
+     do clique, sobrava um quadro até o prazo e os 30 programas do teste caíam nele */
+  vezGuardada = prewarmNextAt; prewarmNextAt = 0;
   paintMenu();
 }
 function soltarSolo(jaDeu) {

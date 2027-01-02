@@ -524,3 +524,50 @@ describe('prewarm — nada fica para o ataque', () => {
     });
   });
 });
+
+/* O FLUSH COM O CLIQUE DO SOLO ESPERANDO (game.js `pedirSolo`: o clique espera até 1 s, o prazo é 950 ms). O relógio, o
+   quadro e o temporizador são do teste; a âncora é a conta dele: quantos quadros COMEÇAM antes do prazo, contados a partir
+   do começo do flush, e nenhum quadro pode levar mais que a sua parte. O flush começa no quadro seguinte ao clique (game.js
+   zera `prewarmNextAt` no clique), então o começo cai entre 0 e um quadro depois dele. */
+describe('prewarm — o flush com o clique esperando se espalha pelos quadros até o prazo', () => {
+  const N = 30, CLIQUE = 10000, PRAZO = CLIQUE + 950;
+  async function rodar(F, s) {
+    const guardado = { p: Object.getOwnPropertyDescriptor(globalThis, 'performance'), raf: globalThis.requestAnimationFrame, st: globalThis.setTimeout };
+    let relogio = CLIQUE, q = 0, raf = [], timers = [];
+    const porQuadro = {}, tick = () => new Promise(r => setImmediate(r));
+    Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: { now: () => relogio } });
+    globalThis.requestAnimationFrame = f => raf.push(f);
+    globalThis.setTimeout = (f, ms = 0) => timers.push({ em: relogio + ms, f });
+    try {
+      const objs = Array.from({ length: N }, () => node([], mat()));
+      const renderer = { initTexture() {}, compile() {}, compileAsync(root) { let n = 0; root.traverse(() => n++); porQuadro[q] = (porQuadro[q] || 0) + n; return Promise.resolve(); } };
+      const pw = P.createPrewarm({ renderer, scene: node(objs), camera });
+      relogio = CLIQUE + s;
+      let feito = false, solto = false;
+      pw.flush({ prazo: () => (solto ? 0 : PRAZO), quadro: F }).then(() => { feito = true; });
+      for (let k = 0; k < 100 && !feito; k++) {
+        await tick();
+        const prox = relogio + F;
+        for (const t of timers.splice(0).sort((a, b) => a.em - b.em)) if (t.em < prox) { relogio = Math.max(relogio, t.em); q = 'prazo'; t.f(); await tick(); } else timers.push(t);
+        if (!solto && prox >= CLIQUE + 1000) { relogio = CLIQUE + 1000; solto = true; q = 'clique'; pw.acabarJa(); await tick(); }
+        relogio = prox; q = k + 1;
+        for (const f of raf.splice(0)) f(relogio);
+      }
+      await tick();
+      return porQuadro;
+    } finally {
+      if (guardado.p) Object.defineProperty(globalThis, 'performance', guardado.p);
+      if (guardado.raf) globalThis.requestAnimationFrame = guardado.raf; else delete globalThis.requestAnimationFrame;
+      globalThis.setTimeout = guardado.st;
+    }
+  }
+  for (const F of [150, 300]) for (const s of [0, F / 3, (2 * F) / 3]) {
+    it(`quadros de ${F} ms, o flush começando ${s} ms depois do clique`, async () => {
+      let quadros = 0; for (let t = CLIQUE + s; t < PRAZO; t += F) quadros++;
+      const r = await rodar(F, s), soma = Object.values(r).reduce((a, b) => a + b, 0), pior = Math.max(...Object.values(r));
+      assert.equal(soma, N, `cenário: ${soma} de ${N} ligados: ${JSON.stringify(r)}`);
+      assert.ok(!r.prazo && !r.clique, `sobrou para o prazo ou para o clique: ${JSON.stringify(r)}`);
+      assert.ok(pior <= Math.ceil(N / quadros), `${pior} de ${N} num quadro só, com ${quadros} quadros até o prazo: ${JSON.stringify(r)}`);
+    });
+  }
+});

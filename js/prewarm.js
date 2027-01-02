@@ -257,10 +257,10 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
   }
 
   async function warmRoot(root) { return warmNovos(collectNew(root)); }
-  async function warmNovos({ materials, textures, donos }, ate = 0) {
+  async function warmNovos({ materials, textures, donos }, ate = 0, quadro = 50) {
     const started = (typeof performance !== 'undefined' ? performance : Date).now();
     if (!materials.length) return { materials: 0, textures: 0, ms: 0, skipped: true };
-    if (ate > 0 && donos.length > 1) await aosPedacos(donos, materials, ate);
+    if (ate > 0 && donos.length > 1) await aosPedacos(donos, materials, ate, quadro);
     else {
       const ligados = compile(soEstes(donos));   // o `compile` do three é síncrono: os programas já existem aqui
       paraLer(materials);                       // na fila antes da espera, senão o `pronto` não os via
@@ -281,7 +281,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
      tamanho que cabe nos quadros que faltam até ele: a entrada não espera mais por isso, e o que sobrar no prazo (ou no
      clique que entra antes, `acabarJa`) sai de uma vez, como antes. */
   const pedacos = new Set();
-  function aosPedacos(donos, materials, ate) {
+  function aosPedacos(donos, materials, ate, quadro0) {
     const p = { i: 0, esperas: [] };
     const passo = n => {
       if (p.i >= donos.length) return;
@@ -293,12 +293,15 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
     pedacos.add(p);
     return new Promise(ok => {
       /* o quadro que falta se mede SEM o pedaço: com ele, pedaço grande alongava o quadro, e o quadro longo pedia pedaço maior */
-      let antes = 0, gasto = 0, quadro = 50;
+      /* o 1º pedaço usa o quadro que o jogo mediu antes dele (`quadro0`): com 50 ms de palpite e quadros de 300, ele
+         levava 3 de 30 e deixava 27 para o único quadro seguinte */
+      let antes = 0, gasto = 0, quadro = Math.max(16, quadro0 || 50);
       const vez = () => {
         const t = agora();
         if (antes) quadro = Math.max(16, t - antes - gasto);
         antes = t;
-        passo(Math.ceil((donos.length - p.i) / Math.max(1, Math.floor((ate - t) / quadro))));
+        /* os quadros que faltam CONTAM este: sem ele, com 450 ms por vir e quadros de 300 ms sobrava um quadro, e 28 de 30 caíam juntos */
+        passo(Math.ceil((donos.length - p.i) / (1 + Math.max(0, Math.floor((ate - t) / quadro)))));
         gasto = agora() - t;
         if (p.i < donos.length) { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(vez); else setTimeout(vez, 16); }
         else Promise.all(p.esperas).then(ok, ok);
@@ -636,8 +639,9 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
 
     /* Janela segura chegou: drena a fila e revisa a cena principal. */
     /* `prazo()`: o instante até o qual ligar aos pedaços (0 = de uma vez, como sempre). É perguntado a cada raiz: o flush
-       que começou antes do clique espera a placa entre uma raiz e a outra, e a cena caía inteira depois dele */
-    async flush({ prazo = () => 0 } = {}) {
+       que começou antes do clique espera a placa entre uma raiz e a outra, e a cena caía inteira depois dele.
+       `quadro`: quanto dura o quadro agora (ms), para o tamanho do primeiro pedaço */
+    async flush({ prazo = () => 0, quadro = 50 } = {}) {
       const totals = { materials: 0, textures: 0, ms: 0, skipped: true };
       const roots = queue.splice(0, queue.length);
       roots.push(scene); emCurso += roots.length;
@@ -648,7 +652,7 @@ export function createPrewarm({ renderer, scene, camera, alvo = null, palco = nu
           /* as que faltam vão juntas: uma depois da outra, a segunda cairia inteira no prazo da primeira */
           const juntas = roots.splice(0, roots.length), novos = { materials: [], textures: new Set(), donos: [] };
           for (const root of juntas) { const n = collectNew(root); novos.materials.push(...n.materials); novos.donos.push(...n.donos); for (const t of n.textures) novos.textures.add(t); }
-          try { r = await warmNovos(novos, ate); } finally { emCurso -= juntas.length; }
+          try { r = await warmNovos(novos, ate, quadro); } finally { emCurso -= juntas.length; }
         } else { r = await warmRoot(roots.shift()); emCurso--; }
         totals.materials += r.materials;
         totals.textures += r.textures;
