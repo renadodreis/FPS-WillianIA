@@ -607,6 +607,12 @@ escrita pelo validador — quem constrói não edita).
   impulso do tanque. Os limites saem de uma volta de verdade a 80 km/h, que não pode dar nenhuma (`test/manobras`).
 - **A loja do posto vende** (`js/loja.js`, só no solo): um botão só, no caixa; oferece o que mais falta e cabe (`cabe`/`falta`, js/recompensa.js),
   entre o que os pontos pagam. Quem serve no balcão é `atende: 'loja'` ou `'lanche'` (js/civis.js). Candidato novo do USAR pede vaga em `cands`, hoje 10.
+- **O frentista das bombas** (`js/frentista.js`, só no solo) é um civil de verdade, o ÚLTIMO de `lugaresDosCivis`, fixo e fora do
+  sorteio: os 30 de antes saem idênticos. Quem para ao volante o chama; ele anda só pelo ANEL das ilhas (a laje da ilha não é piso),
+  e um trecho que passa rente à lataria ou pelo corredor adiante de quem dirige fecha (`trechoLivre`). O ganho é o motor forte em
+  dobro e o barro fora; encher mais depressa foi medido e saiu (ele chega com o tanque quase cheio). Sem ele, o posto é o de
+  sempre. Vaga, peça ou carro novo no pátio passa por `test/frentista`: o CORPO (esferas de acerto) contra a lataria DESENHADA,
+  inclusive colado ao meio-fio. O aviso do centro anda no relógio da PAREDE: teste que lê a fala tica no ritmo dela.
 - **O motorista que o jogador faz parar reage** (`js/motoristas.js` a regra, `js/confronto.js` o jogo, só no solo): batida forte, faixa fechada
   por `FECHA_S`, arma apontada de perto e o tiro do JOGADOR (`Veiculos.aoBala`, sem `de`) no pneu, no motor ou no vidro fazem o carro parar
   (`Transito.parar`), e quem desce foge, se rende, xinga ou desce armado. Ultrapassar não é motivo. O armado é UM soldado guardado desde a carga
