@@ -291,6 +291,10 @@ escrita pelo validador — quem constrói não edita).
   mira passa pelo helicóptero (a câmera de perseguição fica 10 m atrás). XR
   mantém a ordem antiga (contrato de frame do corpo/arma); dirigindo também
   (física, e não se atira dirigindo).
+- **O som se monta no menu e o 1º toque só o ADOTA** (`preparar`/`init`, js/sfx.js): até a adoção `ctx` fica nulo,
+  porque som agendado num contexto suspenso sai todo de uma vez no `resume`. O ruído é preenchido na adoção (tira do
+  sorteio semeado). Teste disso não lê `navigator.userActivation` (o `evaluate` do puppeteer ativa a página) e põe a
+  regra de autoplay à mão: o Chrome sem cabeça deixa tocar sempre (`test/som-no-gesto`).
 - **O `click` do MESMO toque é do botão apertado** (js/touchcontrols.js,
   `engolirFantasma`). O `preventDefault()` do `pointerdown` corta só o mouse
   de compatibilidade; o `click` do toque sai mesmo assim e o Chrome o entrega
