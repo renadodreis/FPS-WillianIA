@@ -49,8 +49,11 @@ describe('a regra do motorista (js/motoristas.js)', () => {
     const z = (x, y, q) => R.zonaDoTiro(x, y, q, rodas, F).zona;
     assert.equal(z(1.1, -0.35, 0.75), 'pneu'); assert.equal(R.zonaDoTiro(-1.2, -0.2, -0.7, rodas, F).roda, 3);
     assert.equal(z(0, 0.4, 0.5), 'vidro'); assert.equal(z(1.5, 0, 0.2), 'motor'); assert.equal(z(-1.6, 0, 0.3), 'lataria'); assert.equal(z(0, -0.1, 0.74), 'lataria');
-    const T = R.FORMA.caminhao;   // a cabine do caminhão é na frente; a carroceria, atrás, é lataria
-    assert.equal(R.zonaDoTiro(1.6, 1.5, 0.3, [], T).zona, 'vidro'); assert.equal(R.zonaDoTiro(-1.5, 1.5, 0.3, [], T).zona, 'lataria'); assert.equal(R.zonaDoTiro(2.3, 0.4, 0, [], T).zona, 'motor');
+    /* o caminhão: pontos no vidro DESENHADO (o PaletteMaterial002 do modelo, no referencial do chassi): para-brisa, lateral, teto e a
+       janela da carroceria; a carroceria em volta dela é lataria, e o capô é motor. Em cima do capô, a 1,5 m, não há desenho */
+    const T = R.FORMA.caminhao, zt = (x, y, q) => R.zonaDoTiro(x, y, q, [], T).zona;
+    for (const p of [[0.95, 0.87, -0.15], [0.82, 1.18, 0.19], [0.38, 0.87, -0.57], [0.25, 1.19, 0.52], [1.03, 0.62, -0.69], [0.41, 1.93, 0.17], [0.07, 1.81, -0.64], [-1.57, 1.59, -0.64], [-1.51, 1.44, 0.64]]) assert.equal(zt(...p), 'vidro', `vidro em ${p}`);
+    assert.equal(zt(-1.0, 1.5, 0.6), 'lataria'); assert.equal(zt(-1.55, 1.0, 0.64), 'lataria'); assert.equal(zt(2.3, 0.4, 0), 'motor'); assert.equal(zt(1.6, 0.6, 0), 'motor'); assert.notEqual(zt(1.6, 1.5, 0.3), 'vidro');
   });
 
   it('o portão: um por vez, e o intervalo conta do fim', () => {

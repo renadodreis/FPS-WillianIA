@@ -14,7 +14,9 @@
    fica vermelha; `procurado.abateu` em toda morte, a defesa acende o PROCURADO;
    sem `Confronto.recomecar` no resetarPartida, o pneu continua furado e o armado
    de pé depois do VOLTAR AO MENU; `c.aponta` sem o teste do raio, aponta para o
-   lado e ele para; sem o limiar de batida, o encosto de leve faz descer.
+   lado e ele para; sem o limiar de batida, o encosto de leve faz descer; a FORMA
+   antiga do caminhão (cabine acima de 1 m e de 0,76 m para a frente), 4 de 54 tiros
+   no vidro contam e o tiro na janela dele andando dá 'lataria' três vezes.
    Regra pura e centenas de encontros: test/motoristas. Porta 29941.
    ================================================================ */
 'use strict';
@@ -70,6 +72,115 @@ describe('O motorista que reage, no jogo', { skip: !CHROME && 'Chrome não encon
     assert.ok(r.vFim < 0.8 && r.alerta, `parado ${r.vFim} m/s, alerta ${r.alerta}`);
     assert.equal(r.ultima && r.ultima.motivo, 'pneu');
     assert.ok(r.civis >= 1, 'ninguém desceu do carro');
+  });
+
+  /* O VIDRO É O DESENHADO: as malhas do material de vidro do modelo (`cfg.vidros`, o que o estrago trinca), amostradas triângulo a
+     triângulo. Cada amostra que a TELA mostra de fora (o 1º triângulo do carro na reta do olho é ela: `Raycaster` no corpo desenhado)
+     leva um tiro pelo `fire()`, sem o cone do quadril. A bala tem de parar numa caixa junto dele (a menos de 15 cm) e contar como vidro.
+     Medido em 215ceaa: a bala parava em todos, mas no caminhão só 4 de 54 contavam como vidro (a FORMA de js/motoristas.js punha a
+     cabine em cima do capô, a 1,5 m, onde não há desenho), e atirar na janela dele andando só o fazia acelerar */
+  it('o tiro no vidro desenhado de cada carro para na lataria e conta como vidro; o caminhão andando para e o motorista desce', async () => {
+    const r = await h.play(() => {
+      const { G, MP, E, Tr } = D, QA = window.QA, T = MP.THREE;
+      D.deNovo(); if (Tr.casas.size < 4) D.carro();
+      Tr.ligado = false;
+      const rc = new T.Raycaster(), out = {};
+      /* no meio de uma reta PLANA (a 2400 fica num aterro: de lado o jogador ficava 7 m abaixo, e o tiro entrava no chão), parado e alinhado */
+      let S = 0, pior = Infinity;
+      for (let s = 100; s < E.comprimento - 100; s += 20) {
+        const a = E.pontoEm(s), y = E.em(a.x, a.z); if (!y || y.via !== 0 || Math.abs(a.curva) > 0.004) continue;
+        let m = 0; for (const l of [-8, -5, 0, 5, 8]) for (const f of [-8, 0, 8]) m = Math.max(m, Math.abs(MP.groundAt(a.x - a.tz * l + a.tx * f, a.z + a.tx * l + a.tz * f, 999) - y.y));
+        if (m < pior) { pior = m; S = s; }
+      }
+      out.reta = { S, pior: +pior.toFixed(3) };
+      const pousar = (v, s, vel = 0) => {
+        const a = E.pontoEm(s), ang = Math.atan2(-a.tz, a.tx), b = v.chassisBody; G.Car.wake(v);
+        b.position.set(a.x, Math.max(MP.heightAt(a.x, a.z), E.em(a.x, a.z).y) + 1, a.z); b.quaternion.set(0, Math.sin(ang / 2), 0, Math.cos(ang / 2)); b.velocity.set(a.tx * vel, 0, a.tz * vel); b.angularVelocity.set(0, 0, 0);
+        b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion);
+        return a;
+      };
+      const voltar = v => { const k = Tr.casas.get(v), b = v.chassisBody; G.Car.wake(v); b.position.set(k.x, k.y, k.z); b.quaternion.set(0, k.qy, 0, k.qw); b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+        b.previousPosition.copy(b.position); b.interpolatedPosition.copy(b.position); b.previousQuaternion.copy(b.quaternion); b.interpolatedQuaternion.copy(b.quaternion); };
+      /* sem o cone do quadril: o tiro vai para onde se mira (o vidro tem peças de 20 cm) */
+      G.switchWeapon(0); const cone = [G.gun.spreadHip, G.gun.spreadAds]; G.gun.spreadHip = G.gun.spreadAds = 0;
+      for (const tipo of ['buggy', 'caminhao']) {
+        const v = [...Tr.casas.keys()].find(q => G.Veiculos.itens.find(i => i.ref === q).tipo === tipo); if (!v) { out[tipo] = { semCarro: 1 }; continue; }
+        const it = G.Veiculos.itens.find(i => i.ref === v), a = pousar(v, S), b = v.chassisBody;
+        QA.reset(a.x + a.tx * 40, a.z + a.tz * 40); MP.player.invulnUntil = 1e12;
+        for (let i = 0; i < 90; i++) QA.tick(1);
+        v.group.updateWorldMatrix(true, true);
+        const corpo = [], vidros = []; v.bodyRoot.traverse(o => { if (o.isMesh && o.visible) { corpo.push(o); if ([].concat(o.material).some(m => m.userData.vidro)) vidros.push(o); } });
+        const o = { tris: 0, tiros: 0, vidro: 0, longe: 0, zonas: {} }, c = new T.Vector3(b.position.x, b.position.y, b.position.z);
+        for (const m of vidros) {
+          const P = m.geometry.attributes.position, I = m.geometry.index, n = I ? I.count : P.count, q = k => new T.Vector3().fromBufferAttribute(P, I ? I.getX(k) : k).applyMatrix4(m.matrixWorld);
+          for (let i = 0; i < n; i += 3) {
+            const A = q(i), e1 = q(i + 1).sub(A), e2 = q(i + 2).sub(A), nn = e1.clone().cross(e2).normalize(); o.tris++;
+            if (nn.dot(A.clone().sub(c)) < 0) nn.negate();
+            for (const [s, t] of [[1 / 3, 1 / 3], [0.15, 0.15], [0.7, 0.15], [0.15, 0.7]]) {
+              const p = A.clone().addScaledVector(e1, s).addScaledVector(e2, t), hz = new T.Vector3(nn.x, 0, nn.z);
+              if (hz.length() < 0.3) hz.set(a.tx, 0, a.tz); hz.normalize();
+              QA.reset(p.x + hz.x * 6, p.z + hz.z * 6); MP.player.invulnUntil = 1e12; QA.aimAt(p.x, p.y, p.z); QA.tick(6);
+              const olho = MP.camera.getWorldPosition(new T.Vector3()), d = p.clone().sub(olho), L = d.length(); d.normalize();
+              rc.set(olho, d); rc.far = L + 1; const vis = rc.intersectObjects(corpo, false)[0];
+              if (!vis || vis.object !== m || Math.abs(vis.distance - L) > 0.02) continue;   // outra peça do carro na frente: a tela não o mostra daqui
+              const hit = G.Veiculos.raio(olho, d, L + 2);
+              G.Confronto.estado.zona = ''; it.vida = it.vidaMax; D.atirar(p.x, p.y, p.z); o.tiros++;
+              const z = G.Confronto.estado.zona || '-'; o.zonas[z] = (o.zonas[z] || 0) + 1; if (z === 'vidro') o.vidro++;
+              if (!hit || hit.alvo !== it || Math.abs(hit.t - L) > 0.15) o.longe++;
+            }
+          }
+        }
+        it.vida = it.vidaMax; voltar(v);
+        out[tipo] = o;
+      }
+      G.gun.spreadHip = cone[0]; G.gun.spreadAds = cone[1];
+      /* o caminhão ANDANDO: o tiro na janela desenhada da cabine, e ele para como os outros */
+      const cam = [...Tr.casas.keys()].find(q => q.cfg.engine === 'truck'), outros = [...Tr.casas.keys()].filter(q => q !== cam);
+      for (const q of outros) q.modelStatus = 'hold';
+      /* longe da vaga dele (perto, ele não sai) */
+      const casa = Tr.casas.get(cam); let p0 = null; for (let s = 0; s < E.comprimento && !p0; s += 50) { const a = E.pontoEm(s); if (Math.hypot(a.x - casa.x, a.z - casa.z) > 250) p0 = a; }
+      Tr.ligado = true; QA.reset(p0.x - p0.tz * 8, p0.z + p0.tx * 8); MP.player.invulnUntil = 1e12;
+      let c = null; for (let i = 0; i < 3000 && !c; i++) { QA.tick(1); c = Tr.rodando.find(k => k.v === cam); }
+      for (const q of outros) q.modelStatus = 'ready';
+      if (!c) { out.andando = { semCarro: 1 }; return out; }
+      c.perfil = 'medroso'; for (let i = 0; i < 120; i++) QA.tick(1);
+      const b = cam.chassisBody, w = new T.Vector3(1, 0, 0).applyQuaternion(b.quaternion).setY(0).normalize();
+      /* de lado, a 8 m e 1,5 m à frente do meio dele: a reta chega quase de frente à janela (de longe, de viés, ela entra pela quina da cabine) */
+      QA.reset(b.position.x - w.z * 8 + w.x * 1.5, b.position.z + w.x * 8 + w.z * 1.5); MP.player.invulnUntil = 1e12; QA.tick(1);
+      const vidro = []; cam.bodyRoot.traverse(o => { if (o.isMesh && [].concat(o.material).some(m => m.userData.vidro)) vidro.push(o); });
+      /* o meio da janela da cabine do lado do jogador: os triângulos de vidro da cabine (x > −0,5 no chassi) que olham para ele, pela área */
+      cam.group.updateWorldMatrix(true, true);
+      const m = vidro.find(o => o.visible), P = m.geometry.attributes.position, I = m.geometry.index, pb = [], nm = new T.Matrix3().getNormalMatrix(m.matrixWorld);
+      const paraMim = new T.Vector3(MP.player.pos.x - b.position.x, 0, MP.player.pos.z - b.position.z).normalize();
+      for (let i = 0; i < (I ? I.count : P.count); i += 3) {
+        const [A, B, C] = [0, 1, 2].map(k => new T.Vector3().fromBufferAttribute(P, I ? I.getX(i + k) : i + k)), n = B.clone().sub(A).cross(C.clone().sub(A)), g = A.clone().add(B).add(C).divideScalar(3);
+        const w = g.clone().applyMatrix4(m.matrixWorld), l = w.clone().applyMatrix4(new T.Matrix4().copy(cam.group.matrixWorld).invert());
+        if (l.x > -0.5 && Math.abs(n.clone().applyMatrix3(nm).normalize().dot(paraMim)) > 0.6 && (w.x - b.position.x) * paraMim.x + (w.z - b.position.z) * paraMim.z > 0) pb.push([g, n.length()]);
+      }
+      const area = pb.reduce((s, [, k]) => s + k, 0), meio = pb.reduce((s, [p, k]) => s.addScaledVector(p, k / area), new T.Vector3()), va = D.vel(c);
+      const zonas = [];
+      for (let k = 0; k < 3 && !c.parar; k++) {
+        cam.group.updateWorldMatrix(true, true);
+        const alvo = meio.clone().applyMatrix4(m.matrixWorld);
+        G.Confronto.estado.zona = ''; D.atirar(alvo.x, alvo.y, alvo.z); zonas.push(G.Confronto.estado.zona); QA.tick(3);
+      }
+      out.andando = { va, parar: c.parar, zonas, janela: pb.length };
+      for (let i = 0; i < 60 * 10 && Tr.rodando.includes(c); i++) QA.tick(1);
+      out.andando.desceu = !Tr.rodando.includes(c); out.andando.ultima = G.Confronto.estado.ultima; out.andando.vFim = D.vel(c);
+      return out;
+    });
+    console.log('      ' + JSON.stringify(r));
+    /* o buggy é a comparação (280 de 358 em 215ceaa); o caso é o caminhão */
+    for (const tipo of ['buggy', 'caminhao']) {
+      const o = r[tipo];
+      assert.ok(r.reta.pior < 0.3 && !o.semCarro && o.tiros >= 12, `cenário (${tipo}): ${JSON.stringify(o)} ${JSON.stringify(r.reta)}`);
+      assert.equal(o.longe, 0, `${tipo}: em ${o.longe} de ${o.tiros} tiros no vidro a bala não parou junto dele`);
+    }
+    const k = r.caminhao.vidro / r.caminhao.tiros;
+    assert.ok(k >= 0.9 && k >= r.buggy.vidro / r.buggy.tiros, `caminhão: só ${r.caminhao.vidro} de ${r.caminhao.tiros} tiros no vidro contaram como vidro ${JSON.stringify(r.caminhao.zonas)} (buggy: ${r.buggy.vidro} de ${r.buggy.tiros})`);
+    assert.ok(!r.andando.semCarro && r.andando.va > 4, `cenário: o caminhão não andava ${JSON.stringify(r.andando)}`);
+    assert.ok(r.andando.janela > 0 && r.andando.zonas[0] === 'vidro' && r.andando.parar === 'vidro', `o tiro na janela do caminhão andando: ${JSON.stringify(r.andando)}`);
+    assert.ok(r.andando.desceu && r.andando.ultima && r.andando.ultima.motivo === 'vidro', `não desceu pelo vidro: ${JSON.stringify(r.andando)}`);
   });
 
   it('armado: desce, grita antes do primeiro tiro, fica atrás do carro, é alvo, e matá-lo em defesa não acende o PROCURADO', async () => {

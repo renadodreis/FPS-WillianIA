@@ -86,11 +86,15 @@ export function criarPortao(intervalo = M.INTERVALO_S) {
 /* A FORMA DE CADA CARRO para saber onde o tiro pegou, no referencial do chassi (olham +X, y a partir do
    centro do chassi; js/caixas-carros.js): `L`, meio comprimento (a planta de js/veiculo-vida.js);
    `cintura`, a linha das janelas; a cabine vai de `cab[0]·L` a `cab[1]·L`; o motor, de `motor·L` para a
-   frente, abaixo da cintura. O caminhão tem a cabine e o motor na frente, e a carroceria atrás */
+   frente, abaixo da cintura (ou do `capo`, se ele sobe mais). `janelas`: vidro fora da cabine, [x0, x1, y0, y1] em metros.
+   O caminhão tem a cabine no meio, o motor na frente e a carroceria atrás. Os números dele são os do VIDRO DESENHADO
+   (o material PaletteMaterial002 do truck-drifter, no referencial do chassi): para-brisa e laterais de x −0,02 a 1,09 e
+   y 0,51 a 2,03, e duas janelas da carroceria em x −1,64 a −1,45. A forma antiga punha a cabine de 0,76 a 2,59 m e acima
+   de 1 m, em cima do capô, onde não há desenho: 4 de 54 tiros no vidro contavam (test/confronto-jogo) */
 export const FORMA = Object.freeze({
   buggy: Object.freeze({ L: 1.73, cintura: 0.12, cab: [-0.55, 0.42], motor: 0.45 }),
   esportivo: Object.freeze({ L: 1.82, cintura: 0.17, cab: [-0.55, 0.42], motor: 0.45 }),
-  caminhao: Object.freeze({ L: 2.54, cintura: 1.0, cab: [0.3, 1.02], motor: 0.55 }),
+  caminhao: Object.freeze({ L: 2.54, cintura: 0.5, capo: 0.7, cab: [-0.03, 0.445], motor: 0.445, janelas: Object.freeze([Object.freeze([-1.67, -1.42, 1.25, 1.78])]) }),
 });
 /* ONDE O TIRO PEGOU: (x, y, z) no referencial do chassi; `rodas`: [x, y, z, raio] de cada roda, no mesmo
    referencial; `F`: a FORMA do carro. Devolve 'pneu' (e `roda`), 'vidro', 'motor' ou 'lataria' */
@@ -101,6 +105,7 @@ export function zonaDoTiro(x, y, z, rodas, F, out = { zona: '', roda: -1 }) {
     if (Math.hypot(x - r[0], y - r[1], z - r[2]) < r[3] + 0.06) { out.zona = 'pneu'; out.roda = i; return out; }
   }
   const u = x / F.L;
-  out.zona = y > F.cintura && u > F.cab[0] && u < F.cab[1] ? 'vidro' : u > F.motor && y <= F.cintura ? 'motor' : 'lataria';
+  out.zona = y > F.cintura && u > F.cab[0] && u < F.cab[1] ? 'vidro' : u > F.motor && y <= (F.capo || F.cintura) ? 'motor' : 'lataria';
+  if (out.zona === 'lataria' && F.janelas) for (const j of F.janelas) if (x > j[0] && x < j[1] && y > j[2] && y < j[3]) out.zona = 'vidro';
   return out;
 }
