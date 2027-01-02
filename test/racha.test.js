@@ -213,9 +213,10 @@ describe('O racha no jogo: o convite', { skip: !CHROME && 'Chrome não encontrad
       for (const s of [1800, 1800, 1400]) {
         if (!D.por(s, 1)) return { nada: s };
         D.ate('chega', 60, 112); const g = D.Ra.rival ? Math.round((D.Ra.rival.q.s - D.q.s) * D.dir) : 0;
-        const em = D.ate('convida', 60, 112);
-        for (let i = 0; i < 60 * 8; i++) D.guia(112);      // a batida vinha também logo depois do convite
-        o.push({ s, nasceu: g, em: Math.round(em), menor: +D.menor.toFixed(1), batidas: D.batidas });
+        const em = D.ate('convida', 60, 112), menor = D.menor;
+        /* a batida vinha também logo depois do convite. Dali em diante só ela conta: o piloto do teste não desvia e passa ao lado dele (2,2 a 3,9 m, em 7 largadas iguais) */
+        for (let i = 0; i < 60 * 8; i++) D.guia(112);
+        o.push({ s, nasceu: g, em: Math.round(em), menor: +menor.toFixed(1), batidas: D.batidas });
         D.Ra.recomecar();
       }
       return o;
